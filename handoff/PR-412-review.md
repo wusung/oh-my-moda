@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-412-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 9496edeb17994131a36c20612752eed20cf7add4
+**Review：** PASS
+
+判定：PASS。PR #412（D-021-swe-20261870）經 PR.diff 全文與驗收條件核對後通過。
+
+檢查項目：自動檢查列表（checks.md）各項皆無異常——無 crates/ 外的 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、未碰觸 scripts／hooks／.claude／.github／AGENTS.md、無資源／策略路徑、無憑證；diff 中的 4 個檔案與 commit 訊息一致，無與任務無關的改動。
+
+REQ 與驗收條件：本 PR 以 FR-174-05／FR-174-13／FR-175-10 為依據（無 REQ- 編號，故未另行檢索需求檔）。settings.rs 將 parse_fallback_model_flag 收斂為純 parse-stage（逗號分割、trim、空值／非字串捨棄、依序去重、上限 3、"default" 展開），空值回傳 None，移除 filter-stage 政策過濾與其警告；setup.rs 僅於 filter stage 呼叫 filter_fallback_chain 一次，全部被模型政策剔除時 fallback_model = None 且僅發單一「模型政策移除」警告，parse-stage 空值則保留 settings 鏈，符合 FR-174-05 與 FR-174-13／FR-175-10。
+
+正確性：簽章相符（settings.rs 兩參數版與 setup.rs 呼叫一致；oh_my_moda_config::model_policy::filter_fallback_chain 為 pub，簽章 (&[String], &ModelPolicy) → (Vec<String>, usize) 可被 cli 呼叫），無遺漏的舊簽章呼叫站點。未發現邏輯錯誤、對使用者輸入的 unwrap、被吞掉的錯誤、已刪除的既有行為（政策過濾僅遷移階段，行為保留）或資安問題。
+
+測試：cli/tests.rs 新增 d021_fallback_model_all_excluded_is_unset_single_warning，settings/tests.rs 新增 parse stage 不查詢政策與全空值為 None 兩測試，皆與驗收條件（全部被剔除→未設且單一警告；parse-stage 空值→保留 settings 鏈）對應。
+
+結論：建議 PASS，platform 以 merge commit 合併入 main。
