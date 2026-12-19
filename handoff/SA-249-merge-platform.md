@@ -28,3 +28,5 @@
 - SA-249 與 SA-238 為同一 REQ 重複登錄；本 PR 合入後建議結案 SA-249，FR-238-05 併入 SA-155 排程。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #390 9ed188c1479adae79303392a081c42f352de91b5（pr_merge.py）
