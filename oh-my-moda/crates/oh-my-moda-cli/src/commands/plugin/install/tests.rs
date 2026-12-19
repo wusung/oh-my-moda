@@ -1,0 +1,109 @@
+use super::*;
+use oh_my_moda_agent::skills::SkillDefinition;
+use std::path::PathBuf;
+use std::time::Duration;
+
+fn test_skill(install: Option<String>) -> SkillDefinition {
+    SkillDefinition {
+        name: "test-plugin".to_string(),
+        description: String::new(),
+        dir: PathBuf::from("/tmp/test-plugin"),
+        script_path: None,
+        timeout: Duration::from_secs(30),
+        install,
+        body: String::new(),
+    }
+}
+
+#[test]
+fn no_install_command_yields_both_false() {
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let (printed, failed) = rt.block_on(run_install_commands(&[test_skill(None)]));
+    assert!(!printed, "commandPrinted 應為 false");
+    assert!(!failed, "commandFailed 應為 false");
+}
+
+#[test]
+fn multiple_skills_without_install_command_yields_both_false() {
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let (printed, failed) = rt.block_on(run_install_commands(&[
+        test_skill(None),
+        test_skill(None),
+    ]));
+    assert!(!printed);
+    assert!(!failed);
+}
+
+#[test]
+fn install_command_writing_stderr_sets_command_printed() {
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let (printed, failed) = rt.block_on(run_install_command(
+        "echo install-message >&2",
+        Duration::from_secs(30),
+    ));
+    assert!(printed, "stderr 有寫入時 commandPrinted 應為 true");
+    assert!(!failed, "正常退出時 commandFailed 應為 false");
+}
+
+#[test]
+fn install_command_exit_one_sets_command_failed() {
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let (printed, failed) = rt.block_on(run_install_command("exit 1", Duration::from_secs(30)));
+    assert!(!printed, "無 stderr 寫入時 commandPrinted 應為 false");
+    assert!(failed, "exit 1 時 commandFailed 應為 true");
+}
+
+#[test]
+fn install_command_stderr_and_exit_one_sets_both() {
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let (printed, failed) = rt.block_on(run_install_command(
+        "echo install-message >&2; exit 1",
+        Duration::from_secs(30),
+    ));
+    assert!(printed);
+    assert!(failed);
+}
+
+#[test]
+fn install_command_timed_out_sets_command_failed() {
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let start = std::time::Instant::now();
+    let (printed, failed) = rt.block_on(run_install_command("sleep 10", Duration::from_millis(200)));
+    let elapsed = start.elapsed();
+    assert!(!printed, "逾時 kill 且無 stderr 寫入時 commandPrinted 應為 false");
+    assert!(failed, "逾時 kill 時 commandFailed 應為 true");
+    assert!(
+        elapsed < Duration::from_secs(5),
+        "應在逾時後不久即返回，實際花費 {elapsed:?}"
+    );
+}
+
+#[test]
+fn install_command_exit_zero_no_stderr_both_false() {
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let (printed, failed) = rt.block_on(run_install_command("exit 0", Duration::from_secs(30)));
+    assert!(!printed);
+    assert!(!failed);
+}
+
+#[test]
+fn run_install_commands_aggregates_any_failure() {
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let (printed, failed) = rt.block_on(run_install_commands(&[
+        test_skill(Some("exit 0".to_string())),
+        test_skill(Some("exit 1".to_string())),
+    ]));
+    assert!(!printed);
+    assert!(failed, "任一命令失敗即 commandFailed 為 true");
+}
+
+#[test]
+fn run_install_commands_aggregates_any_printed() {
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let (printed, failed) = rt.block_on(run_install_commands(&[
+        test_skill(Some("echo noise >&2".to_string())),
+        test_skill(None),
+    ]));
+    assert!(printed, "任一命令寫入 stderr 即 commandPrinted 為 true");
+    assert!(!failed);
+}
