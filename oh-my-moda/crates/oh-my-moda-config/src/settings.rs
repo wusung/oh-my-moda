@@ -3,7 +3,7 @@ use dirs::home_dir;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::collections::HashSet;
-use std::env;
+#[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 use std::fs;
 use std::path::{Path, PathBuf};
 mod context;
@@ -76,7 +76,7 @@ fn claude_settings_env() -> HashMap<String, String> {
 /// then its legacy `OMD_*`／`ANTHROPIC_*` aliases with a once-per-process warning —
 /// then in `~/.claude/settings.json`'s `env` block (deprecated fallback; the file
 /// itself triggers a once-per-process warning when a value is taken from it).
-fn env_or_claude(key: &str) -> Option<String> {
+pub(crate) fn env_or_claude(key: &str) -> Option<String> {
     if let Some(v) = crate::env::lookup_env(key) {
         return Some(v);
     }
@@ -185,6 +185,7 @@ pub struct Settings {
     pub disable_bypass_gate: permission_gate::GateState,
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
+    #[serde(default)] pub providers: crate::credentials::ProvidersSettings, // REQ-221 FR-221-08 `providers.<id>.apiKey`
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -214,6 +215,7 @@ impl Default for Settings {
                 output_style: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
+                providers: Default::default(),
         }
     }
 }
@@ -848,6 +850,7 @@ impl Settings {
             disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,
             tools: parse_tools_value(obj.get("tools")),
+            providers: section!("providers", crate::credentials::ProvidersSettings),
             allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
             disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
@@ -946,19 +949,10 @@ impl Settings {
             .unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string())
     }
 
-    /// Get the effective API key.
-    ///
-    /// Fallback chain: `model.api_key` in settings → `OMMD_AUTH_TOKEN` →
-    /// `OMMD_API_KEY` (env first, then `~/.claude/settings.json` `env` for each;
-    /// legacy `ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_API_KEY` honored with a warning) →
-    /// `MODA_API_KEY` (legacy compatibility).
+    /// Effective API key, FR-221-08 order (shared with `auth status`, see [`crate::credentials`]):
+    /// `providers.moda.apiKey`／`model.api_key` → credential store → `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`／`MODA_API_KEY`.
     pub fn model_api_key(&self) -> Option<String> {
-        if !self.model.api_key.is_empty() {
-            return Some(self.model.api_key.clone());
-        }
-        env_or_claude("OMMD_AUTH_TOKEN")
-            .or_else(|| env_or_claude("OMMD_API_KEY"))
-            .or_else(|| env::var("MODA_API_KEY").ok().filter(|v| !v.is_empty()))
+        crate::credentials::resolve_model_key(self).map(|k| k.value)
     }
 }
 
