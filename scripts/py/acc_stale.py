@@ -22,6 +22,11 @@
   起因 c)（2026-12-20）：SA-113 修正 PR #396 在 main 合併於 12-19 21:09（72e486c29），qa 12-20 01:38 對 ea688b711（不含修正）實測 FAIL；
     rc.3 以 cherry-pick b4cfeded2 帶入、部署 c5ad76799。b) 比時間（合併早於實測）不成立 → ACC-FRESH，推進器要 PM 標 Redo 重派已修好的任務。
 
+撤回（2026-12-20 ACC-WITHDRAWN，與佔位同屬最先判）：main 上驗收檔最新一輪（acc_latest 範圍）的最後一個判定行是 `ACCEPTANCE WITHDRAWN`
+  （PM 依 ACCEPT-procedure-pm.md「## PM 撤回判定」段撤回先前判定，舊判定行保留）→ 過期「PM 撤回判定」，accepted 不成立、規則 6① 排 qa（不推 PM）；
+  qa 之後追加的「## 重驗」段成為最新一輪，其 PASS／FAIL 照常生效。`verdict` 子命令（lib-roles.sh acc_verdict）對 WITHDRAWN 印空＝無判定。
+  起因：SA-110 PM 在 89a0096ca 撤回 PASS（backlog 改回 Deployed），撤回段沒有判定行 → acc_verdict 仍讀到舊 PASS，規則 6③ 推 PM 標 Done。
+
 佔位（2026-12-20 起，最先判）：main 上驗收檔最新一輪是「## 重驗」段、但沒有 qa 實測結果行（`QA 實測：PASS|FAIL`，
   舊格式 `QA 重驗：PASS|FAIL` 亦可；ACCEPT-procedure-qa.md 步驟 3／5）→ 過期「最新重驗段尚無 qa 實測」，accepted 不成立、規則 6① 排 qa。
   不要求實測表格：SA-172／SA-245 的 12-19 重驗段是條列格式、無表格但有實測結果行，要求表格會誤判。
@@ -35,6 +40,7 @@
   acc_stale.py --root R [--deployed H] <ID>        exit 0＝過期、1＝未過期或沒有驗收檔；印一行 `ACC-STALE <ID> <原因>`／`ACC-FRESH <ID>`／`ACC-NONE <ID>`
   acc_stale.py --root R [--deployed H] plan <ID…>  乾跑：每個 ID 印一行（同上），最後一行 `ACC-PLAN <過期數>/<總數>`；exit 0
   acc_stale.py --root R pending <ID…>              每個待 PM 判定的 ID 印一行（只印 ID）；有任一 exit 0，沒有 exit 1
+  acc_stale.py verdict < 驗收檔                     最新一輪最後一個判定行：印 PASS／FAIL；沒有判定或是 WITHDRAWN → 不印；exit 0
 """
 import json
 import re
@@ -47,7 +53,7 @@ import pr_lib as L  # noqa: E402
 
 ID_RE = re.compile(r"^[A-Za-z]+-[0-9A-Za-z-]+$")
 REDO_RE = re.compile(r"(?m)^## 重驗")
-VERDICT_RE = re.compile(r"(?m)^\s*ACCEPTANCE (PASS|FAIL)")
+VERDICT_RE = re.compile(r"(?m)^\s*ACCEPTANCE (PASS|FAIL|WITHDRAWN)")
 QA_RESULT_RE = re.compile(r"(?m)^\s*\**QA (?:實測|重驗)\**\s*[:：]\s*\**(?:PASS|FAIL)")
 DEPLOY_RE = re.compile(r"部署\s*`?ommd`?\s*@\s*`?([0-9a-f]{7,40})\b")
 PICK_RE = re.compile(r"\(cherry picked from commit ([0-9a-f]{40})\)")
@@ -63,6 +69,18 @@ def latest_round(text):
 def placeholder(text):
     """最新一輪是「## 重驗」段、但沒有 qa 實測結果行（例「## 重驗（待 qa）」佔位）→ True。"""
     return bool(REDO_RE.search(text)) and not QA_RESULT_RE.search(latest_round(text))
+
+
+def last_verdict(text):
+    """最新一輪（latest_round）最後一個判定行：PASS／FAIL／WITHDRAWN；沒有 → None。"""
+    v = VERDICT_RE.findall(latest_round(text))
+    return v[-1] if v else None
+
+
+def verdict(text):
+    """同 lib-roles.sh acc_verdict：PASS／FAIL；沒有判定或 PM 已撤回（WITHDRAWN）→ None（待重驗）。"""
+    v = last_verdict(text)
+    return None if v == "WITHDRAWN" else v
 
 
 def awaiting_verdict(text):
@@ -223,8 +241,11 @@ def check(ctx, i, deployed=None):
     commits = acc_commits(ctx, i)
     if not commits or not any(ctx.git("cat-file", "-e", f"main:{p}")[0] == 0 for p in acc_paths(ctx, i)):
         return "none", ""
-    if placeholder(main_text(ctx, i) or ""):
+    text = main_text(ctx, i) or ""
+    if placeholder(text):
         return "stale", "最新重驗段尚無 qa 實測"
+    if last_verdict(text) == "WITHDRAWN":
+        return "stale", "PM 撤回判定"
     a = commits[0][1]
     c = code_commit_after(ctx, i, a)
     if c:
@@ -248,8 +269,13 @@ def line(i, st, why):
 
 
 def main(argv):
+    if argv == ["verdict"]:
+        v = verdict(sys.stdin.read())
+        if v:
+            print(v)
+        return 0
     if len(argv) < 3 or argv[0] != "--root":
-        print("ACC-ERROR 用法：acc_stale.py --root R [--deployed H] <ID> | plan <ID…> | pending <ID…>")
+        print("ACC-ERROR 用法：acc_stale.py --root R [--deployed H] <ID> | plan <ID…> | pending <ID…>；acc_stale.py verdict < 驗收檔")
         return 2
     ctx = L.Ctx(argv[1])
     dep = None

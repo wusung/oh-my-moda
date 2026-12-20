@@ -4,6 +4,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 /// 在臨時工作目錄中執行測試本體，避免污染使用者的實際 ~/.claude/mcp.json 與 .mcp.json。
+/// D-053：local scope 寫 ~/.ommd.json，本檔一律用 project scope；local 的測試在 crate tests/（HOME 為 tempdir）。
 /// 閉包內可自行建立 tokio Runtime 並 `block_on` 需要非同步的子命令（add/list/get 均為 async）。
 /// `TEST_CWD_MUTEX`（定義於 mod.rs）序列化行程全域 `env::current_dir()` 的變更，
 /// 與 `add_json` 測試共用，避免 bin 目標內並行測試賽跑。
@@ -31,7 +32,7 @@ fn add_then_list_shows_server() {
                 "node".to_string(),
                 vec!["-v".to_string()],
                 "stdio".to_string(),
-                "local".to_string(),
+                "project".to_string(),
                 vec![],
                 vec![],
                 None,
@@ -62,7 +63,7 @@ fn remove_then_get_not_found() {
                 "https://mcp.sentry.dev/mcp".to_string(),
                 vec![],
                 "http".to_string(),
-                "local".to_string(),
+                "project".to_string(),
                 vec![],
                 vec![],
                 None,
@@ -117,7 +118,7 @@ fn reset_project_choices_clears_approval() {
                 "node".to_string(),
                 vec![],
                 "stdio".to_string(),
-                "local".to_string(),
+                "project".to_string(),
                 vec![],
                 vec![],
                 None,

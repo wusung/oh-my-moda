@@ -53,3 +53,5 @@
 - `agent`／`session`／`plugin` 等子命令路徑沒有接 CLI 旗標（這些路徑本來就沒有讀 `--permission-mode` 等權限旗標）；不在 PM 判定的 Redo 範圍內。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #470 409c3248d860b0d1fd2b6981554fea5023bbc812（pr_merge.py）

@@ -16,8 +16,8 @@ ommd /forward-subagent 123e4567-e89b-12d3-a456-426614174000 "read /path/to/file"
 
 ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，以及改進的權限提示格式。
 
-- `--allowed-tools <tool1>,<tool2>,...`：指定允許的工具清單，只有在此清單中的工具才會被允許執行（若未設定則預設允許所有工具）。
-- `--disallowed-tools <tool1>,<tool2>,...`：指定禁止的工具清單，列表中的工具將被拒絕執行（與 `--allowed-tools` 合併時，disallowed 優先）。
+- `--allowed-tools <規則>...`：清單項目併入 `permissions.allow`，符合的工具呼叫不經詢問直接放行；未列出的工具依原本的權限模式處理。
+- `--disallowed-tools <規則>...`：清單項目併入 `permissions.deny`，deny 優先於 allow。詳細用法見「--allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）」。
 - 權限提示現在會顯示工具的易讀名稱與參數摘要，例如：
   - `● Bash(ls -l)` 表示即將執行 Bash 工具，參數為 `ls -l`。
   - `⎿ file.txt` 表示工具執行結果的摘要。
@@ -283,6 +283,7 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 ```
 
 - 每個 session 第一次用到某個伺服器時才啟動（lazy），之後重複使用同一個程序；ommd 結束時一併結束。
+- 結束時的清理（D-036 Redo）：ommd 正常結束、`-p` 完成，或收到 SIGINT（Ctrl+C）／SIGTERM／SIGHUP 時，會依序關閉伺服器的 stdin、等候寬限時間、送 SIGTERM、再送 SIGKILL。即使伺服器忽略 stdin 關閉或 SIGTERM，或仍有工具呼叫在執行，ommd 結束約 2 秒後也不會殘留 MCP 伺服器程序。ommd 本身的結束狀態不變。
 - 支援 `tools/list`、`tools/call`、`resources/read`。工具回 `isError: true` 時，該 tool_result 標為錯誤。
 - 伺服器的 stderr 會被擷取，不混入 ommd 的輸出。
 - 伺服器程序中途結束後，之後的呼叫回 `not running`，不會自動重啟（對齊 Claude Code）。
@@ -1353,3 +1354,101 @@ Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序�
 - `ommd auto-mode critique` 的預設 max_tokens 改為 16384；回應為空時以非 0 結束。
 
 （對應 D-048）
+
+### MCP 設定範圍、OAuth 探索與 --no-browser（D-053）
+
+`ommd mcp add`／`remove`／`get`／`list` 的設定範圍（scope）對齊 Claude Code：
+
+| scope | 存放位置 | 說明 |
+|---|---|---|
+| `local`（預設） | `~/.ommd.json` 的 `projects.<目前目錄>.mcpServers` | 只對自己、只在這個專案生效；不進版本控制。檔案權限 0600，寫入時保留檔內其他鍵 |
+| `project` | `./.mcp.json` | 與團隊共用，可提交到 repo |
+| `user` | `~/.claude/mcp.json` | 所有專案都可用（未變） |
+
+```bash
+ommd mcp add --scope local my-db -- npx -y @example/db-mcp
+ommd mcp add --scope project --transport http docs https://mcp.example.com/mcp
+ommd mcp list            # 依 local → project → user 列出
+ommd mcp remove my-db    # 未指定 scope 時依 local、project、user 順序找
+```
+
+- 設定欄位寫入時一律用 `type`（例：`"type": "http"`）；舊的 `"transport": "http"` 仍可讀取。
+- 升級注意：之前以 local scope 加在 `./.mcp.json` 的伺服器，升級後會顯示為 project scope，設定不會遺失。
+- `ommd mcp reset-project-choices` 只處理 project scope（`./.mcp.json`），不影響 local 伺服器。
+- 不支援 WebSocket：`--transport ws|wss|websocket` 或 `ws://`／`wss://` 目標會被拒絕（exit 非 0），stderr 列出可用的 `stdio`、`sse`、`http`。
+
+`ommd mcp login <server>`：
+
+- 先依 RFC 9728（`/.well-known/oauth-protected-resource`）找授權伺服器，再依 RFC 8414（`/.well-known/oauth-authorization-server`）取得 `authorization_endpoint` 與 `token_endpoint`。探索失敗時退回 `<server>/oauth/authorize`、`<server>/oauth/token`，並在 stderr 註明。
+- 預設會嘗試開啟瀏覽器（xdg-open／open／rundll32），開不了就印出 URL。
+- `--no-browser`：不開瀏覽器，只印授權 URL（適合 SSH、遠端主機）。
+
+```bash
+ommd mcp login docs --no-browser
+```
+
+（對應 D-053）
+
+### memory write 一定更新 MEMORY.md 索引（D-055）
+
+`ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。
+
+```bash
+ommd --project my-project memory write marker -c "部署前先跑 smoke test"
+ommd --project my-project memory list      # 印出 MEMORY.md 索引
+ommd --project my-project memory read marker
+ommd --project my-project memory delete marker
+```
+
+- `write` 先寫入 `<name>.md`，成功後才更新 `MEMORY.md`。索引格式與 Claude Code 相同：`- [<name>](<name>.md) — <摘要>`。
+- 摘要取內容 frontmatter 的 `description`；沒有 frontmatter，或 description 為空時，改用名稱。
+- 內容自帶 frontmatter 時原樣寫入，不會再多包一層。
+- 同一個名稱寫兩次，索引仍只有一行（原位更新）；手寫在 `MEMORY.md` 的其他行會保留。
+- 舊版留下 0 byte 的 `MEMORY.md` 時，下次 `write` 會依目錄內容重建索引；`list` 遇到空索引時改列目錄掃描結果。
+- 錯誤（名稱不合法、`read` 不存在的名稱等）會在 stderr 印 `Error: …` 並以 exit 1 結束。例：`Error: Memory file not found: <name>`。
+
+（對應 D-055）
+
+### 互動模式依設定選用模型（D-056）
+
+修正前，互動模式（`ommd`、`ommd --interactive`）沒帶 `--model` 時固定送出 `moda`，端點回 400。修正後與 `-p` 用同一套規則決定模型，優先順序如下：
+
+1. `--model <名稱>`
+2. settings.json 的 `model`
+3. 環境變數 `OMMD_MODEL`（`ANTHROPIC_MODEL` 只當舊名相容）
+4. 都沒設時用 `moda`
+
+歡迎畫面的 `Model:` 顯示實際送出的模型名稱。
+
+```bash
+OMMD_MODEL=my-model ommd          # 歡迎畫面顯示 Model: my-model
+ommd --model other-model          # --model 優先
+```
+
+（對應 D-056）
+
+### --allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）
+
+用工具規則放行或拒絕工具呼叫，對齊 Claude Code。別名為 `--allowedTools`／`--disallowedTools`；可重複指定；清單項目可用逗號或空白分隔，括號內的空白不會被切開。
+
+```bash
+ommd -p "整理 git 狀態" --allowed-tools "Bash(git *) Edit"
+ommd -p "..." --disallowed-tools Bash          # 模型完全看不到 Bash 工具
+ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Write
+```
+
+- 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 只放行以 `git` 開頭的命令。
+- 同時指定 `--allowed-tools "Bash(git *)"` 與 `--disallowed-tools Bash` 時，deny 優先，整個 Bash 都會被拒絕。只想放行 git，請單獨使用 `--allowed-tools "Bash(git *)"`。
+- 只寫工具名稱的 deny（例：`Bash`）會把該工具從送給模型的工具清單中移除；`-p` 與互動模式都一樣。
+- 沒有用 `--tools` 或 settings `tools` 明確指定工具時，allow 清單點名的內建工具會一併開放（例：`--allowed-tools Edit` 會開放 Edit）。
+- 未知工具：印出 `ommd: warning: --allowed-tools: ignoring '<項目>': …` 到 stderr，該項目不套用，程式繼續執行（exit 0）。
+- settings.json 頂層也可以設 `allowedTools`／`disallowedTools`（字串或陣列，也接受 snake_case），會與 CLI 清單合併：
+
+```json
+{ "disallowedTools": ["Bash"], "allowedTools": ["Bash(git *)", "Edit"] }
+```
+
+- 查看目前清單：互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
+- 尚未支援：`agent`、`session`、`plugin` 等子命令不讀取這兩個 CLI 旗標。
+
+（對應 SA-013）

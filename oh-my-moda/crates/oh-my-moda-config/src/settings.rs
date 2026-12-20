@@ -41,16 +41,8 @@ where
         Seq(Vec<String>),
     }
     match ToolsValue::deserialize(deserializer)? {
-        ToolsValue::String(s) => {
-            let mut v = Vec::new();
-            for part in s.split(|c: char| c == ',' || c.is_whitespace()) {
-                let part = part.trim();
-                if !part.is_empty() {
-                    v.push(part.to_string());
-                }
-            }
-            Ok(Some(v))
-        }
+        // REQ-013：括號內不切（`"Bash(git *) Edit"` → 兩項）。
+        ToolsValue::String(s) => Ok(Some(crate::tool_rules::split_tool_list(&s))),
         ToolsValue::Seq(seq) => Ok(Some(seq)),
     }
 }
@@ -173,13 +165,13 @@ pub struct Settings {
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
-    #[serde(default)]
+    #[serde(default, alias = "allowedTools")]
     #[serde(deserialize_with = "deserialize_tools")]
     pub allowed_tools: Option<Vec<String>>,
     /// Disallowed tools list (from `--disallowed-tools` CLI).
     /// None means no denylist restriction.
     /// Some(Vec) means these tools are disallowed.
-    #[serde(default)]
+    #[serde(default, alias = "disallowedTools")]
     #[serde(deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
     /// Selected output style (REQ-075). `None` means Default. Written to
@@ -925,6 +917,8 @@ impl Settings {
             model_policy_raw,
             tools: parse_tools_value(obj.get("tools")),
             providers: section!("providers", crate::credentials::ProvidersSettings),
+            allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
+            disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
             ..Settings::default()
         };
