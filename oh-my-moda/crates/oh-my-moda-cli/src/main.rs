@@ -39,6 +39,7 @@ mod interactive;
 mod paste;
 mod prompt_sigint;
 mod session_helpers;
+mod session_plugins;
 mod setup;
 mod tools;
 use app::*;

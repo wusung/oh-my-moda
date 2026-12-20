@@ -164,10 +164,10 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 std::process::exit(1);
             }
         }
-        // Extracted files live in the agent-owned temp dir; drop the
-        // downloaded archive now.
+        // Extracted files live in the agent-owned temp dir; drop the downloaded archive now.
         }
     }
+    crate::session_plugins::load_installed_plugins(&mut agent, args.safe_mode, args.bare); // D-092：在 --plugin-dir/--plugin-url 之後，明確指定者優先
     // REQ-200: render tool calls/results and intermediate model text in the
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
