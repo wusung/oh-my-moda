@@ -96,6 +96,35 @@ MODULE-LINT OK 455
 ### 共同
 試跑性質：不開 PR、不改 backlog、不 push、不通知 lead／platform。未執行 `cargo test`/`build`/`clippy`（依 handoff 禁止）。正式 Redo 由 swe-20262003 處理。
 
+### 第三階段（Steps 13-18）
+**commit:** `9f5bb6b1e`
+**變更：** 3 files changed, 114 insertions(+), 2 deletions(-)
+
+- `crates/oh-my-moda-model/src/model_limits.rs`：新增 `cached_models_json(client, url, api_key)` 程序內快取（連失敗結果 `None` 也快取，同一 url 只抓一次）；逾時 5 秒，不在持有 Mutex guard 時 `.await`，逾時/連線錯誤/非 2xx/JSON 解析失敗皆回 `None`，不印東西、不記錄金鑰。
+- `crates/oh-my-moda-model/src/anthropic.rs`：新欄位 `use_model_limits: bool`（`with_timeouts` 設 `true`；`with_default_max_tokens` 設 `false`；`with_model` 複製欄位）；新私有 async 方法 `default_max_tokens_for_request(&self, api_key)`（`use_model_limits` false 時回 `default_max_tokens`；否則快取抓 JSON，有結果時回 `limits_from_models_json(...).default_max_tokens()`，無時回 `default_max_tokens`）；`generate_with_events` 組 payload 前先 `let default = self.default_max_tokens_for_request(&api_key).await;`，兩個 resolve 函式改傳 `default`；新增 `use crate::model_limits::{cached_models_json, limits_from_models_json};` import。
+- `crates/oh-my-moda-model/src/model_limits/tests.rs`：新增 `#[tokio::test] cached_models_json_connection_failure_returns_none_and_caches`（連不上的 url 第一次、第二次都回 None）。
+
+**cargo check 末行（無錯誤）：**
+```
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.26s
+```
+
+**module_lint 末行：**
+```
+MODULE-LINT OK 455
+```
+
+### 陷阱分析（Reply 回答，未改測試）
+
+(1) stub 收到 `GET /v1/models` 時會怎樣：
+`sa039`、`sa012`、`sa133` 的 `start_sse_mock` 用同一個腳本隊列與 `idx` 計數器。每個連線（含 `GET /v1/models`）都會：把 request body 推入 `requests`、`responses.get(idx)` 取腳本、`idx += 1`、依 body 是否含 `"stream":true` 回 `sse` 或 `json`。`GET /v1/models` 不含 `stream: true`，會被當作普通 JSON 要求，吃掉一個腳本回應並回 `scripted.json`（一個完整 Messages 回應），而不是 404 或空回應。
+
+(2) 哪些測試可能因此失敗：
+`sa133_unchecked_action.rs`（主模型 tool_use → 分類器 → 主模型收尾，腳本 3 筆）與 `sa039_forward_subagent_text.rs`（3 筆腳本）、`sa012_output_format.rs`（請求順序嚴格）。一旦每次 `generate_with_events` 前多發一次 `GET /v1/models`，mock 會吃掉第一個腳本回應，導致主模型拿到錯誤的 SSE/JSON 腳本，請求順序與預期不符，測試可能失敗（例如 `sa133` 的主模型本該拿到 `sse_tool_use`，卻拿到分類器的腳本；或 `requests.len()` 與預期不符）。
+
+(3) 建議的處理方式：
+**只分析，不改測試。** 建議由正式 Redo 的 PR 在合併前，以 `cargo test` 跑全套 `crates/oh-my-moda-cli/tests/` 與 crate 內部測試，確認哪些 stub 被多出來的 GET 影響；若失敗，由 Lead 裁決是改 stub 腳本（在開頭加一筆回應 /v1/models）還是改 `cached_models_json` 快取策略（例如只在非 mock 環境抓、或讓測試可注入 fake）。本試跑不跑 `cargo test`（依 handoff 禁止），故不做任何測試檔異動。
+
 ## 第二階段（OMMD-WATCH 2026-12-20 追加）：解析模型清單的上限（Lead 裁決 (a) 的解析部分）
 
 同一 worktree、同一分支，接在 ba89de5f2 之後。
