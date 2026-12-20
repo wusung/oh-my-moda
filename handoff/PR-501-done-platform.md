@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50588993929 base=50586163159 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-066.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-066.md（新建，含 CI lint FAIL run 50588028633 退回紀錄）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### acceptEdits 只自動放行工作目錄內的編輯（D-066）」（commit 54cd4b592）。
+- 清理：worktree 已移除；`Deleted branch D-066-swe-20261982 (was d649008b9)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 15:58
+**Done：** 2026-12-20 15:58

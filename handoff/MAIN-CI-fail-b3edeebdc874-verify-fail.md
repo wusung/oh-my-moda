@@ -23,3 +23,9 @@ main CI build-test 14 個測試 FAIL，全部是 `no model configured`。根因�
 
 ## 完工
 commit 後 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-CI-fail-b3edeebdc874`，在下方 Reply 寫 commit、PR 與 9 個測試結果。
+
+## Reply（swe-20262007，2026-12-20）
+- commit：b3d7c5971（只改 4 支測試＋筆記，補 `OMMD_MODEL=moda`；未動 d060_max_tokens.rs、common、實作）
+- PR：#513 https://github.com/wusung/oh-my-moda/pull/513（TASKPR OPEN）
+- 9 個測試：sa104_background_flow 3 passed、sa133_unchecked_action 5 passed、sa202 3 passed、sa202_interactive_tools 1 passed，0 failed
+- `cargo test --workspace --no-fail-fast`：僅 d060_max_tokens（cli 3＋model 2）FAILED，屬 D-060 Redo
