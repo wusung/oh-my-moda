@@ -884,6 +884,24 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 
 `forward subagent text` 讓子代理的文字輸出能正確轉發至父代理，`--forward-subagent-text` 旗標控制此行為，支援流式 JSON 輸出。
 
+- `--forward-subagent-text` 只能與 `--print` 加 `--output-format stream-json` 併用；缺任一項會印 `Error: --forward-subagent-text requires --print and --output-format=stream-json` 並以 exit 2 結束。
+- 開啟後，子代理（Agent 工具）產生的文字會以 `assistant` 事件輸出，事件**頂層**帶 `parent_tool_use_id`（呼叫該子代理的 tool_use id），方便區分主代理與子代理的輸出。未加旗標時不轉發。
+
+```bash
+ommd -p --output-format stream-json --forward-subagent-text "用 Agent 工具查一下 README"
+```
+
+`ommd forward-subagent` 子命令直接把一段 prompt 交給指定子代理，模型解析與 `-p` 相同（`--model`、settings、環境變數）：
+
+```bash
+ommd forward-subagent --subagent-type explore --prompt "列出 src 目錄" \
+  --metadata '{"forward_to":"file","file_path":"/tmp/out.txt"}' \
+  --parent-tool-use-id toolu_parent
+```
+
+- `--metadata` 的 `forward_to` 可為 `stdout`（輸出直接印出）或 `file`（需同時給 `file_path`，否則報錯）；其他值報錯。
+- `--parent-tool-use-id` 與 `--forward-subagent-text` 併用時寫入事件的 `parent_tool_use_id`，未給則為 null。
+
 （對應 SA-039）
 
 ### --forward-subagent-text 旗標（對應 SA-091）
