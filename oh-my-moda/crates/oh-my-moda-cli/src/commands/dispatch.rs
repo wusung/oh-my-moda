@@ -78,7 +78,7 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
             commands::install::run(install_args);
         }
         Some(Commands::Keybindings) => commands::keybindings::run(),
-        Some(Commands::Doctor) => commands::doctor::run(),
+        Some(Commands::Doctor) => commands::doctor::run().await,
         Some(Commands::Hooks) => commands::hooks::run(),
         Some(Commands::Purge(purge_args)) => {
             commands::purge::run(purge_args);
