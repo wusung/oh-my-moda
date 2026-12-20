@@ -383,7 +383,8 @@ for dj in "$MAIN_STAMP" "$LINES"/v*/deployed.json; do
   else ok=$(stamp_ok "$dj") || continue; read -r sv rh _ <<<"$ok"              # 並行槽：須通過驗證，且只回歸尚未正式的 rc
        git -C $ROOT rev-parse -q --verify "refs/tags/v${sv%-rc.*}" >/dev/null && continue; fi
   if [ -n "$rh" ] && compgen -G "$RSDIR/tests/acceptance/*.sh" >/dev/null && ! git -C $ROOT cat-file -e "main:$RS/docs/bootstrap/regress-$rh.md" 2>/dev/null \
-     && flock -n "$COORD/.regress.lock" true && [ $(( $(date +%s) - $(stat -c %Y "$COORD/.regress-try-$rh" 2>/dev/null || echo 0) )) -ge 3600 ]; then
+     && flock -n "$COORD/.regress.lock" true && [ $(( $(date +%s) - $(stat -c %Y "$COORD/.regress-try-$rh" 2>/dev/null || echo 0) )) -ge 3600 ] \
+     && python3 -I "$(dirname "$0")/py/mem_gate.py" --root "$ROOT" check regress >/dev/null; then   # 可用記憶體不足：不啟動、不寫戳記（mem_gate.py）
     touch "$COORD/.regress-try-$rh"   # 失敗（沒寫出報告）時 1 小時內不重試
     REGRESS_STAMP=$([ "$dj" != "$MAIN_STAMP" ] && echo "$dj") setsid bash "$(dirname "$0")/regress-acceptance.sh" >> "$COORD/regress-last.log" 2>&1 < /dev/null &
     log pump "驗收回歸 $rh（${sv:-?}）→ regress-acceptance.sh（背景）"; break
