@@ -47,3 +47,5 @@
 - WebSocket 傳輸實際支援：D-087；本單僅拒絕
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #553 d75b8fffe9f7c424455ce6e174da132518fc13d2（pr_merge.py）
