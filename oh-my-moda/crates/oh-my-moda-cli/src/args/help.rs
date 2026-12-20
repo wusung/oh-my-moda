@@ -23,14 +23,25 @@ pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
                                        blocks writes into other linked worktrees
                                        of the same repository, and only when the
                                        cwd is a linked git worktree or an
-                                       EnterWorktree session is active; reads are never isolated —
-                                       readable paths outside the cwd (including
-                                       ~/.config/ credential paths) are NOT protected.
+                                       EnterWorktree session is active; with auto prompts,
+                                       reads outside the cwd (including ~/.config/
+                                       credential paths) are auto-approved and NOT
+                                       protected.
                                        NOTE: ommd auto != CC auto — ommd has
                                        NO classifier safety net; it approves
                                        unconditionally (modulo deny rules).
     ommd --permission-prompts deny   ~ CC dontAsk: never prompt; unmatched
                                        calls are denied.
+
+  Reads outside the working directories (D-067, Claude Code parity):
+  - Under manual (default), acceptEdits and plan, Read/Glob/Grep run without
+    a prompt only inside the working directories (cwd + settings
+    permissions.additionalDirectories). Reads outside them require approval:
+    "ommd requested permissions to read from <path>, but you haven't granted
+    it yet." Under `--print` (no prompt handler) such reads are denied.
+  - auto and bypassPermissions allow reads outside the working directories;
+    dontAsk denies them unless an allow rule matches.
+  - An allow rule such as `Read(/etc/**)` grants the read; deny rules still win.
 
   Permission decision order: deny rules > ask rules > allow rules > mode default.
   - deny rules always win, including under bypassPermissions.
@@ -75,7 +86,8 @@ PLAN MODE (REQ-203)
   - Enter: `--permission-mode plan`, `permissions.mode: "plan"` in settings,
     the `/plan` slash command (toggles plan <-> manual), or the model's
     EnterPlanMode tool.
-  - In plan mode read-only tools (Read/Glob/Grep) run normally; Write/Edit and
+  - In plan mode read-only tools (Read/Glob/Grep) run normally inside the
+    working directories (reads outside them require approval); Write/Edit and
     non-read-only Bash return a plan placeholder and do not modify files.
   - The model submits its plan with the ExitPlanMode tool (tool_input
     {"plan": string}; hook matcher `ExitPlanMode`). The plan is written to

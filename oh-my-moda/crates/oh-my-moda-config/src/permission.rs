@@ -22,8 +22,10 @@ pub mod scope;
 /// 工具呼叫的分類（供 acceptEdits 矩陣判斷）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolClass {
-    /// Read/Glob/Grep 等唯讀工具（Manual 模式免提示；FR-153-05/OQ-3）
+    /// Read/Glob/Grep 等唯讀工具，目標在工作目錄內或未帶路徑（Manual 模式免提示；FR-153-05/OQ-3）
     ReadOnly,
+    /// read/glob/grep 目標在工作目錄外（D-067）；內含正規化後的絕對路徑
+    ReadOutsideWorkingDirs(PathBuf),
     /// write/edit（檔案編輯），目標在工作目錄內或未帶路徑
     FileEdit,
     /// write/edit 目標在工作目錄外（D-066）；內含正規化後的絕對路徑
@@ -236,11 +238,11 @@ pub fn fs_command_in_cwd(tokens: &[String], cwd: &Path, home: Option<&Path>) -> 
     true
 }
 
-/// 分類一次工具呼叫。`cwd`／`home` 由呼叫端提供。write/edit 會以檔案系統
-/// canonicalize 目標路徑判斷是否在工作目錄內（D-066，`scope`）。
+/// 分類一次工具呼叫。`cwd`／`home` 由呼叫端提供。read/glob/grep（D-067）與
+/// write/edit（D-066）會以檔案系統 canonicalize 目標路徑判斷是否在工作目錄內（`scope`）。
 pub fn classify_tool(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>) -> ToolClass {
     match tool_name {
-        "read" | "glob" | "grep" => ToolClass::ReadOnly,
+        "read" | "glob" | "grep" => scope::classify_read(tool_name, args, cwd, home),
         "write" | "edit" => scope::classify_file_edit(args, cwd),
         "bash" => match args.get("command").and_then(Value::as_str) {
             Some(cmd) => match tokenize_bash(cmd) {
@@ -397,19 +399,11 @@ pub fn decide(
         RuleDecision::Allow(_) => clamp(Decision::Allow),
         RuleDecision::Unmatched => {
             let d = match mode {
-                PermissionMode::Manual => match class {
-                    ToolClass::ReadOnly => Decision::Allow,
-                    _ => Decision::Prompt {
-                        reason: "Manual mode: per-call approval required".to_string(),
-                    },
-                },
+                PermissionMode::Manual => scope::read_allow_or_prompt(class, "Manual mode: per-call approval required"),
                 PermissionMode::Accept | PermissionMode::AcceptEdits => scope::accept_edits_decision(class),
-                PermissionMode::Plan => match class {
-                    ToolClass::ReadOnly => Decision::Allow,
-                    _ => Decision::Prompt {
-                        reason: "Plan mode: write operations require approval before execution".to_string(),
-                    },
-                },
+                PermissionMode::Plan => {
+                    scope::read_allow_or_prompt(class, "Plan mode: write operations require approval before execution")
+                }
                 PermissionMode::Auto => Decision::Allow,
                 PermissionMode::DontAsk => Decision::Deny {
                     reason: "permission denied: DontAsk 模式未命中 allow 規則，預設拒絕".to_string(),

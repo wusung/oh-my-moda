@@ -1,4 +1,4 @@
-//! 工作目錄範圍判斷（D-066；SA-307 `auto`、D-067 讀取共用）。
+//! 工作目錄範圍判斷（D-066 寫入；D-067 讀取；SA-307 `auto` 共用）。
 //!
 //! 工作目錄＝canonicalize(cwd) ∪ user/managed/custom `permissions.additionalDirectories`
 //! （`block::working_directories`，project 層不匯入，FR-172-05）。
@@ -56,6 +56,7 @@ pub fn classify_file_edit(args: &serde_json::Value, cwd: &Path) -> ToolClass {
 pub fn accept_edits_decision(class: ToolClass) -> Decision {
     match class {
         ToolClass::ReadOnly | ToolClass::FileEdit | ToolClass::FsCommandInCwd => Decision::Allow,
+        ToolClass::ReadOutsideWorkingDirs(path) => read_outside_prompt(&path),
         ToolClass::FileEditOutsideWorkingDirs(path) => Decision::Prompt {
             reason: format!(
                 "ommd requested permissions to write to {}, but you haven't granted it yet.",
@@ -68,5 +69,81 @@ pub fn accept_edits_decision(class: ToolClass) -> Decision {
     }
 }
 
+/// read／glob／grep 的分類（D-067）：讀取目標在工作目錄外時回 `ReadOutsideWorkingDirs`，
+/// 其餘（含未帶路徑＝cwd）回 `ReadOnly`。`~` 開頭但沒有 home 時視為範圍外（fail-closed）。
+pub fn classify_read(tool_name: &str, args: &serde_json::Value, cwd: &Path, home: Option<&Path>) -> ToolClass {
+    let Some(raw) = read_target(tool_name, args) else {
+        return ToolClass::ReadOnly;
+    };
+    let Some(target) = expand_home(raw, home) else {
+        return ToolClass::ReadOutsideWorkingDirs(PathBuf::from(raw));
+    };
+    if within_working_directories(&target, cwd) {
+        return ToolClass::ReadOnly;
+    }
+    let shown = resolve(&target, cwd).unwrap_or_else(|| lexical_normalize(&cwd.join(&target)));
+    ToolClass::ReadOutsideWorkingDirs(shown)
+}
+
+/// 各工具的讀取路徑參數：read 取 `path`（相容 `file_path`）；grep 取 `path`；
+/// glob 取 `path`，沒有時取 `pattern` 第一個含萬用字元的元件之前的目錄。
+fn read_target<'a>(tool_name: &str, args: &'a serde_json::Value) -> Option<&'a str> {
+    let get = |key: &str| args.get(key).and_then(serde_json::Value::as_str).filter(|s| !s.is_empty());
+    match tool_name {
+        "read" => get("path").or_else(|| get("file_path")),
+        "grep" => get("path"),
+        "glob" => get("path").or_else(|| get("pattern").map(glob_base)),
+        _ => None,
+    }
+}
+
+/// glob pattern 中第一個含萬用字元（`*?[{`）的元件之前的目錄；無萬用字元時回整個 pattern。
+pub fn glob_base(pattern: &str) -> &str {
+    let Some(i) = pattern.find(['*', '?', '[', '{']) else {
+        return pattern;
+    };
+    match pattern[..i].rfind('/') {
+        Some(0) => "/",
+        Some(j) => &pattern[..j],
+        None => "",
+    }
+}
+
+/// `~`／`~/x` 展開到 home；沒有 home 時回 None。其餘原樣。
+fn expand_home(raw: &str, home: Option<&Path>) -> Option<PathBuf> {
+    if raw == "~" {
+        return home.map(Path::to_path_buf);
+    }
+    match raw.strip_prefix("~/") {
+        Some(rest) => home.map(|h| h.join(rest)),
+        None => Some(PathBuf::from(raw)),
+    }
+}
+
+/// 工作目錄外讀取的提示（對標 CC 訊息）。
+pub fn read_outside_prompt(path: &Path) -> Decision {
+    Decision::Prompt {
+        reason: format!(
+            "ommd requested permissions to read from {}, but you haven't granted it yet.",
+            path.display()
+        ),
+    }
+}
+
+/// Manual／Plan 在未命中規則時的模式矩陣：工作目錄內唯讀放行、工作目錄外讀取依 CC 提示，
+/// 其餘以 `reason` 提示。
+pub fn read_allow_or_prompt(class: ToolClass, reason: &str) -> Decision {
+    match class {
+        ToolClass::ReadOnly => Decision::Allow,
+        ToolClass::ReadOutsideWorkingDirs(path) => read_outside_prompt(&path),
+        _ => Decision::Prompt {
+            reason: reason.to_string(),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod read_tests;

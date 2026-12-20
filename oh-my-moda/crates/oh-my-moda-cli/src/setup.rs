@@ -178,7 +178,7 @@ pub(crate) fn auto_permission_prompts_warning() -> Option<String> {
         "ommd: warning: auto permission prompts are in effect (--permission-prompts auto): \
          all tool calls are auto-approved; ommd has NO sandbox. Path isolation only blocks writes \
          into other linked worktrees of the same repository, and only when the cwd is a linked git \
-         worktree or an EnterWorktree session is active; reads are never isolated — readable paths outside the cwd \
+         worktree or an EnterWorktree session is active; with auto prompts, approval prompts for reads outside the cwd are auto-approved, so paths outside the cwd \
          (including ~/.config/ credential paths) are NOT protected."
             .to_string(),
     )

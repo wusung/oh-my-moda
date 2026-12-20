@@ -154,11 +154,11 @@ async fn test_permission_checking() {
     let loop_ = loop_with_mode(PermissionMode::Manual);
     assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "ls /tmp"})).await));
     assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
-    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await)); // D-067：cwd 外讀取需核准
     let loop_ = loop_with_mode(PermissionMode::AcceptEdits);
     for t in ["write", "edit"] { assert!(gate_is_allow(loop_.permission_gate(t, &json!({"path": "d066-x"})).await)); } // D-066：cwd 內放行
     for t in ["write", "edit"] { assert!(gate_requires_prompt(loop_.permission_gate(t, &json!({"path": "/tmp/x"})).await)); } // cwd 外需核准
-    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await)); // D-067
     assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "curl http://example.com"})).await));
     let cwd = std::env::current_dir().unwrap();
     let fs_cmd = json!({"command": "mkdir -p ./sa153-test-dir"});
@@ -184,7 +184,7 @@ async fn test_permission_checking() {
     let loop_ = loop_with_mode(PermissionMode::Plan);
     assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
     assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
-    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await)); // D-067
     let loop_ = loop_with_mode(PermissionMode::Auto);
     // REQ-180：Auto mode 需要分類器 verdict；測試環境無分類器伺服器，分類器呼叫失敗
     // → fail-closed → 非互動（stdin 非 TTY）Deny。

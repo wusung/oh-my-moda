@@ -19,7 +19,6 @@
   "oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs::interactive_loop": 241,
   "oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs::handle_connection": 127,
   "oh-my-moda/crates/oh-my-moda-cli/src/tools.rs::register_effective_tools": 103,
-  "oh-my-moda/crates/oh-my-moda-config/src/permission.rs::decide": 108,
   "oh-my-moda/crates/oh-my-moda-config/src/settings.rs::load_with_report": 120,
   "oh-my-moda/crates/oh-my-moda-config/src/settings.rs::merge_and_validate": 120,
   "oh-my-moda/crates/oh-my-moda-model/src/anthropic.rs::translate_prompt": 148

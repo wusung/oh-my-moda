@@ -6,6 +6,8 @@ use super::ToolPermission;
 /// 純 Manual 模式（`prompts = User` 且非 `deny_instead_of_prompting`）保留
 /// 原始 `reason`；其餘 deny/auto 路徑改用中性說詞，避免與模式語意
 /// 矛盾（拒絕／放行行為本身不變）。
+/// CC 對標的範圍訊息（`ommd requested permissions to …`，D-066／D-067）不含模式說詞，
+/// 原樣保留（`-p` 拒絕時模型要看到 `requested permissions to read from`）。
 pub(super) fn on_prompt_permission(
     mode: PermissionMode,
     prompts: PermissionPrompts,
@@ -14,6 +16,7 @@ pub(super) fn on_prompt_permission(
     reason: &str,
 ) -> ToolPermission {
     let reason = if matches!(mode, PermissionMode::Manual)
+        && !reason.starts_with("ommd requested permissions to ")
         && (deny_instead_of_prompting || !matches!(prompts, PermissionPrompts::User))
     {
         "per-call approval required"
