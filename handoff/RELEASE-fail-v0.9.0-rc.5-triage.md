@@ -35,8 +35,10 @@
 
 **同步 forward-merge 到 main：** rel-swe 完成 backport commit 後，從 main 開 `RELEASE-v0.9.0-sa210-revert`、`git cherry-pick -x` backport 的 commit，寫合併單（Task ID 欄＝SA-210）走一般批次 forward-merge 到 main。
 
-**派給：** rel-swe-20262094（next_n swe，REL_CAP=2 尚有名額）。
+**派給：** rel-swe-20262094（已完成）。
 
-**交接單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-backport-v0.9.0-rel-swe-20262094.md`
+**交接單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-backport-v0.9.0-rel-swe-20262094.md`（Reply 已寫結果）
 
-**預計驗證：** worktree 內 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 皆 0 failure；release/v0.9.0 可乾淨建構 rc.5。
+**結果：** rel-swe 已完成 `git revert -m 1 062ce2df112a` 並 commit（`38fca2100` "Revert 'Merge pull request #219 from wusung/SA-210-swe-20261510'"），worktree 乾淨。`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 與主線一致（auth×3、plugin install×1 為環境/主線既有紅燈，非本任務回歸）。已由 rel-triage 執行 `backport-register.sh --seal SA-210-backport-v0.9.0` → `BACKPORT OK SA-210-backport-v0.9.0 38fca2100211`。
+
+**下一步（待執行）：** 從 main 開 `RELEASE-v0.9.0-sa210-revert`、`git cherry-pick -x 38fca2100`，走一般批次 forward-merge 到 main；release.sh 下一輪合併 SA-210-backport-v0.9.0，v0.9.0-rc.5 出版即可恢復。
