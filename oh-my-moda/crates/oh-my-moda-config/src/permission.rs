@@ -238,11 +238,21 @@ pub fn fs_command_in_cwd(tokens: &[String], cwd: &Path, home: Option<&Path>) -> 
     true
 }
 
+/// EnterPlanMode／ExitPlanMode（含 snake_case 登記名）：只切換 session 模式、不改檔案。
+pub fn is_plan_mode_tool(tool_name: &str) -> bool {
+    matches!(
+        tool_name.to_ascii_lowercase().replace('_', "").as_str(),
+        "enterplanmode" | "exitplanmode"
+    )
+}
+
 /// 分類一次工具呼叫。`cwd`／`home` 由呼叫端提供。read/glob/grep（D-067）與
 /// write/edit（D-066）會以檔案系統 canonicalize 目標路徑判斷是否在工作目錄內（`scope`）。
 pub fn classify_tool(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>) -> ToolClass {
     match tool_name {
         "read" | "glob" | "grep" => scope::classify_read(tool_name, args, cwd, home),
+        // FR-203-03／PM 2026-12-20：ExitPlanMode 本身即審批 UI，不走寫入權限閘（CC 不跳 y/n）。
+        name if is_plan_mode_tool(name) => ToolClass::ReadOnly,
         "write" | "edit" => scope::classify_file_edit(args, cwd),
         "bash" => match args.get("command").and_then(Value::as_str) {
             Some(cmd) => match tokenize_bash(cmd) {
