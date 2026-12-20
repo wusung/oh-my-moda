@@ -238,7 +238,7 @@ pub struct Args {
     #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
     pub(crate) permission_prompts: Option<PermissionPrompts>,
 
-    /// Permission mode for the agent: manual (default), plan, accept, auto.
+    /// Permission mode for the agent: manual (default), plan, accept, auto; Claude Code aliases default, acceptEdits, dontAsk.
     /// See the PERMISSIONS section below (ommd --help) for the full semantics.
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     pub(crate) permission_mode: Option<PermissionMode>,
@@ -329,8 +329,12 @@ pub(crate) fn parse_permission_mode(s: &str) -> Result<PermissionMode, String> {
         "plan" => Ok(PermissionMode::Plan),
         "accept" => Ok(PermissionMode::Accept),
         "auto" => Ok(PermissionMode::Auto),
+        // D-057：Claude Code 的 --permission-mode 值（default／acceptEdits／dontAsk）。
+        "default" => Ok(PermissionMode::Manual),
+        "acceptedits" => Ok(PermissionMode::AcceptEdits),
+        "dontask" => Ok(PermissionMode::DontAsk),
         _ => Err(format!(
-            "invalid permission mode '{}': expected one of 'manual', 'plan', 'accept', 'auto'",
+            "invalid permission mode '{}': expected one of 'manual', 'plan', 'accept', 'auto', 'default', 'acceptEdits', 'dontAsk'",
             s
         )),
     }

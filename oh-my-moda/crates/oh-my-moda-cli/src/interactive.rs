@@ -102,10 +102,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     io::stdout().flush().unwrap();
 
     let current_dir = current_dir_display();
-    // Apply --permission-mode flag if provided
-    if let Some(mode) = args.permission_mode {
-        settings.permissions.mode = mode;
-    }
+    apply_permission_mode(&mut settings, args.permission_mode); // D-057
     let settings = Arc::new(settings);
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
