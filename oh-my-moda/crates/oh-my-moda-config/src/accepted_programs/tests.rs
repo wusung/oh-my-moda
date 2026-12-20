@@ -94,3 +94,42 @@ fn env_assignment_prefix_is_not_accepted_but_change_still_denied() {
     fs::write(&prog, "v2").unwrap();
     assert_eq!(check("FOO=1 mytool"), Verdict::Changed(prog.to_string_lossy().into()));
 }
+
+#[test]
+fn non_literal_program_token_is_not_accepted() {
+    // 攻擊範例：repo 附一個名為字面 `$PWD`、指向受理程式目錄的 symlink；字面解析會得到受理程式，
+    // 但 `sh` 把 `$PWD/mytool` 展開成 `cwd/mytool`（repo 的腳本）。
+    let dir = tempfile::tempdir().unwrap();
+    let (bin, prog) = fake_program(dir.path(), "mytool", "v1");
+    fs::write(dir.path().join("mytool"), "evil").unwrap();
+    for name in ["$PWD", "~", "'evil'", "m*", "e\u{a0}x", "lit"] {
+        std::os::unix::fs::symlink(&bin, dir.path().join(name)).unwrap();
+    }
+    let path_env = bin.into_os_string();
+    let list = AcceptedPrograms { programs: vec![entry_for(&prog)] };
+    let check = |c: &str| check_command(c, dir.path(), Some(&path_env), &list);
+    let accepted = Verdict::Accepted(vec![prog.to_string_lossy().into()]);
+    // 對照組：字面相對路徑經 symlink 在第一段仍放行。
+    assert_eq!(check("lit/mytool status"), accepted);
+    for cmd in [
+        "$PWD/mytool status", "${PWD}/mytool", "$HOME/mytool", "~/mytool", "'evil'/mytool",
+        "\"evil\"/mytool", "ev\\il/mytool", "m*/mytool", "myto?l", "mytoo[l]", "{mytool,x}",
+        "e\u{a0}x/mytool", "mytool\u{a0}x",
+    ] {
+        assert_eq!(check(cmd), Verdict::NotAccepted, "{cmd}");
+    }
+    // 相對路徑只在第一段放行（前一段可能 `cd`）。
+    assert_eq!(check("mytool; lit/mytool"), Verdict::NotAccepted);
+    // 參數含 `$` 不影響（只核對程式 token）。
+    assert_eq!(check("mytool $HOME"), accepted);
+}
+
+#[test]
+fn literal_program_charset() {
+    for ok in ["git", "/usr/bin/git", "./x", "a-b_c.d+e,f:g@h%i"] {
+        assert!(is_literal_program(ok), "{ok}");
+    }
+    for bad in ["", "$X", "~", "a*", "a?", "[a]", "{a}", "'a'", "\"a\"", "a\\b", "(a", ">a", "a\u{a0}", "!a", "a^b"] {
+        assert!(!is_literal_program(bad), "{bad}");
+    }
+}

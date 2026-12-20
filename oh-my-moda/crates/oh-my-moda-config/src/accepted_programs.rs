@@ -7,7 +7,11 @@
 //!   任一已受理程式自受理後變更 → [`Verdict::Changed`]（閘門拒絕，請使用者重新受理）；
 //!   其餘 → [`Verdict::NotAccepted`]（照一般權限流程）。
 //!
-//! 命令切段為保守詞法切分（不理會引號）：切得越細，要核對的程式越多，只會更難放行。
+//! 命令切段為保守詞法切分（不理會引號），只以 `sh` 的詞分隔字元（空白、tab）分詞。
+//! 閘門以字面路徑核對程式，但 `sh -c` 執行前會做變數、`~`、glob、引號、反斜線等展開，
+//! 核對的檔案與實際執行的檔案可能不同；所以程式 token 必須是純字面（[`is_literal_program`]：
+//! 只含英數與 `/._+,:@%-`），否則不自動放行（例：`$PWD/git`、`~/bin/git`、`'evil'/git`、`g*t`）。
+//! 相對路徑程式（`./x`、`dir/x`）只在第一段放行：前面的段（如 `cd`）可能改變目錄。
 //! 含命令替換（`$(`、反引號、`<(`、`>(`）的命令不自動放行。
 //! 任一段以環境變數設定（`VAR=value`）開頭的命令也不自動放行：`sh -c` 執行時會套用
 //! `PATH=`、`LD_PRELOAD=`、`DYLD_*` 等設定，實際執行的程式／載入的程式碼可能不是核對過的檔案。
@@ -83,24 +87,44 @@ pub fn hash_file(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", Sha256::digest(&bytes)))
 }
 
+/// 命令切段字元（`&&`、`||`、`;`、`|`、`&`、換行）。
+const SEGMENT_SEPARATORS: [char; 4] = ['\n', ';', '|', '&'];
+
+/// `sh` 的詞分隔字元。不用 `split_whitespace`：U+00A0 等 Unicode 空白在 `sh` 是詞的一部分，
+/// 若當成分隔，`evil/git<U+00A0>x` 會被核對成 `evil/git`，實際卻執行 `evil/git<U+00A0>x`。
+const SHELL_BLANKS: [char; 2] = [' ', '\t'];
+
+/// 一段命令依 `sh` 詞分隔字元切出的詞。
+fn shell_words(segment: &str) -> impl Iterator<Item = &str> {
+    segment.split(SHELL_BLANKS).filter(|w| !w.is_empty())
+}
+
 /// 命令中各段（以 `&&`、`||`、`;`、`|`、`&`、換行切分）的程式名稱；略過開頭的 `VAR=value`。
 pub fn command_programs(command: &str) -> Vec<String> {
     command
-        .split(['\n', ';', '|', '&'])
-        .filter_map(|seg| {
-            seg.split_whitespace()
-                .find(|tok| !is_env_assignment(tok))
-                .map(str::to_string)
-        })
+        .split(SEGMENT_SEPARATORS)
+        .filter_map(|seg| shell_words(seg).find(|tok| !is_env_assignment(tok)).map(str::to_string))
         .collect()
 }
 
 /// 是否有任一段以環境變數設定（`VAR=value`）開頭（含只有設定、沒有程式的段，如 `PATH=./x; git`）。
 pub fn has_env_assignment_prefix(command: &str) -> bool {
     command
-        .split(['\n', ';', '|', '&'])
-        .filter_map(|seg| seg.split_whitespace().next())
+        .split(SEGMENT_SEPARATORS)
+        .filter_map(|seg| shell_words(seg).next())
         .any(is_env_assignment)
+}
+
+/// 程式 token 是否為純字面（`sh` 不會改寫）：非空且只含 ASCII 英數與 `/._+,:@%-`。
+/// 排除 `$`（變數展開）、`~`（家目錄展開）、`*?[]`（glob）、`{}`（brace 展開）、
+/// 引號與反斜線（去引號／跳脫）、括號與重導向等 shell 語法，以及非 ASCII 字元。
+pub fn is_literal_program(tok: &str) -> bool {
+    !tok.is_empty() && tok.chars().all(|c| c.is_ascii_alphanumeric() || "/._+,:@%-".contains(c))
+}
+
+/// 相對路徑程式（含 `/` 但非絕對路徑）：解析結果取決於執行當下的目錄。
+fn is_relative_path(tok: &str) -> bool {
+    tok.contains('/') && !tok.starts_with('/')
 }
 
 fn is_env_assignment(tok: &str) -> bool {
@@ -140,7 +164,12 @@ pub fn check_command(
     let mut all_accepted = !programs.is_empty()
         && !["$(", "`", "<(", ">("].iter().any(|s| command.contains(s))
         && !has_env_assignment_prefix(command);
-    for name in &programs {
+    for (i, name) in programs.iter().enumerate() {
+        // 非字面 token 以字面核對沒有意義（`sh` 實際執行的是展開後的檔案），也不解析。
+        if !is_literal_program(name) || (i > 0 && is_relative_path(name)) {
+            all_accepted = false;
+            continue;
+        }
         let resolved = resolve_program(name, cwd, path_env);
         let entry = resolved.as_ref().and_then(|p| {
             let key = p.to_string_lossy();
