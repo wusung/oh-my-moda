@@ -1,7 +1,5 @@
 use crate::*;
 use crate::commands::args::agent_prompt::AgentPromptArgs;
-use crate::commands::args::forward_subagent::ForwardSubagentArgs;
-pub(crate) use crate::args::help::AFTER_LONG_HELP;
 use crate::commands::auth::AuthCommands;
 use crate::commands::background::BackgroundCommands;
 use crate::commands::checkpoint::CheckpointArgs;
@@ -14,47 +12,27 @@ use crate::commands::statusline::StatusLineArgs;
 use crate::commands::todo::TodoCommand;
 use crate::commands::usage::UsageArgs;
 use crate::commands::vim::VimArgs;
+pub(crate) use self::apply::{apply_max_turns, apply_settings_arg};
+pub(crate) use self::instance::InstanceCommands;
+pub(crate) use self::marketplace::MarketplaceSubcommands;
+pub(crate) use self::parse::{parse_permission_mode, parse_permission_prompt_tool, parse_permission_prompts};
+pub(crate) use self::plugin::PluginCommands;
+pub(crate) use self::subagent::SubagentCommands;
+pub(crate) use self::validate::{validate_session_name, validate_worktree_name};
 use serde_json;
 use std::path::{Path, PathBuf};
 
+mod apply;
 mod help;
-#[derive(Debug, clap::Subcommand)]
-pub(crate) enum SubagentCommands {
-    /// Create a new subagent
-    Create {
-        /// Agent type to create
-        #[clap(long)]
-        agent: String,
-        /// Isolation mode (none, worktree, remote)
-        #[clap(long, default_value = "none")]
-        isolation: String,
-        /// JSON string or file path containing custom agent types
-        #[clap(long)]
-        agents: Option<String>,
-        /// Treat --agents as a file path
-        #[clap(long, action = clap::ArgAction::SetTrue)]
-        agents_file: bool,
-    },
-    /// List all active subagents
-    List,
-    /// Get status of a subagent
-    Status {
-        /// UUID of the subagent
-        uuid: String,
-    },
-    /// Terminate a subagent
-    Terminate {
-        /// UUID of the subagent
-        uuid: String,
-    },
-    /// Send a message to a subagent
-    Send {
-        /// UUID of the subagent
-        uuid: String,
-        /// Message to send
-        message: String,
-    },
-}
+mod instance;
+mod marketplace;
+mod parse;
+mod plugin;
+mod subagent;
+mod validate;
+
+pub(crate) use crate::args::help::AFTER_LONG_HELP;
+
 #[derive(Debug, clap::Parser)]
 #[command(bin_name = "ommd", author, version = ommd_version(), about, long_about = None, disable_version_flag = true)]
 #[command(after_long_help = AFTER_LONG_HELP)]
@@ -331,110 +309,6 @@ impl Args {
     }
 }
 
-/// Parse the --permission-prompts value; deprecated aliases print one deprecation line on stderr
-/// (REQ-043 AC-043-08). Invalid values exit 1 with the allowed choices (AC-043-01, CC parity;
-/// clap's own usage errors exit 2).
-pub(crate) fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
-    let value = PermissionPrompts::from_str_value(s).unwrap_or_else(|_| {
-        eprintln!("error: option '--permission-prompts <target>' argument '{s}' is invalid. Allowed choices are host, none.");
-        std::process::exit(1);
-    });
-    if let Some(note) = PermissionPrompts::deprecation(s) {
-        eprintln!("{note}");
-    }
-    Ok(value)
-}
-
-/// Parse the --permission-prompt-tool value (`mcp__<server>__<tool>`, REQ-043 FR-043-04).
-pub(crate) fn parse_permission_prompt_tool(s: &str) -> Result<String, String> {
-    match oh_my_moda_config::permission_prompts::split_prompt_tool(s) {
-        Some(_) => Ok(s.to_string()),
-        None if s == "stdio" => Err("'stdio' (SDK control protocol) is not supported; use an MCP tool mcp__<server>__<tool>".into()),
-        None => Err(format!("invalid permission prompt tool '{s}': expected mcp__<server>__<tool>")),
-    }
-}
-
-/// Parse the --permission-mode value. Returns an error listing valid values on failure.
-pub(crate) fn parse_permission_mode(s: &str) -> Result<PermissionMode, String> {
-    PermissionMode::from_str_value(s)
-}
-/// Validate a user-supplied worktree name: ASCII alphanumerics plus '-', '_' and '.',
-/// no leading/trailing '.', no "..", no ".lock" suffix (invalid as a git ref component).
-pub(crate) fn validate_worktree_name(name: &str) -> Result<(), String> {
-    if name.is_empty() {
-        return Err("worktree name must not be empty".to_string());
-    }
-    if name.len() > 64 {
-        return Err(format!("worktree name '{}' is too long (max 64 chars)", name));
-    }
-    if !name
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
-    {
-        return Err(format!(
-            "invalid worktree name '{}': only ASCII letters, digits, '-', '_' and '.' are allowed",
-            name
-        ));
-    }
-    if name.starts_with('.') || name.ends_with('.') {
-        return Err(format!("invalid worktree name '{}': must not start or end with '.'", name));
-    }
-    if name.contains("..") {
-        return Err(format!("invalid worktree name '{}': must not contain '..'", name));
-    }
-    if name.ends_with(".lock") {
-        return Err(format!("invalid worktree name '{}': must not end with '.lock'", name));
-    }
-    Ok(())
-}
-/// NFR-056-02: validate `--name` before any session-store access; rejects empty/whitespace-only names and names longer than 300 Unicode scalar values; never logs the name itself.
-pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
-    if name.trim().is_empty() {
-        return Err("--name must not be empty".to_string());
-    }
-    let len = name.chars().count();
-    if len > 300 {
-        return Err(format!("--name is too long ({} characters, max 300)", len));
-    }
-    Ok(())
-}
-/// REQ-196：`--max-turns` 僅 `--print` 模式可用；`print` 為 true 時設定 `-p` 上限（旗標 > `OMMD_MAX_ITERATIONS` > `-p` 預設無上限）；純互動模式下印出錯誤並 `exit 2`，指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
-pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
-    if print {
-        oh_my_moda_agent::loop_::configure_print_mode(max_turns);
-    } else if max_turns.is_some() {
-        eprintln!("Error: --max-turns is only supported with --print (-p). Use 'ommd -p \"<prompt>\" --max-turns N' or set OMMD_MAX_ITERATIONS to override the iteration limit in interactive mode.");
-        std::process::exit(2);
-    }
-}
-/// `--settings` 的 file-or-json 解析（Claude Code parity：main.rs 僅保留分派）。
-/// JSON 物件字串寫入臨時檔案，作為 custom（最高優先級）settings source 載入；
-/// 否則原樣回傳為檔案路徑。在 tokio 執行緒啟動前由 main.rs 呼叫。
-pub(crate) fn apply_settings_arg(settings: &Option<PathBuf>) {
-    if let Some(value) = settings {
-        let resolved = resolve_settings_file(value);
-        // SAFETY: tokio runtime 與任何子執行緒啟動前呼叫，
-        // 環境變數不會被並行存取。
-        unsafe {
-            std::env::set_var("OMMD_SETTINGS_FILE", resolved.as_os_str());
-        }
-    }
-}
-
-/// 解析 `--settings` 值（Claude Code parity：file-or-json）。
-/// 若值為 JSON 物件字串（以 `{` 開頭且可解析），寫入臨時檔案並回傳該路徑，
-/// 使其作為 custom（最高優先級）settings source 載入；否則原樣回傳為檔案路徑。
-fn resolve_settings_file(value: &Path) -> PathBuf {
-    let trimmed = value.to_str().unwrap_or("").trim();
-    if trimmed.starts_with('{') && serde_json::from_str::<serde_json::Value>(trimmed).is_ok() {
-        let tmp_path = std::env::temp_dir().join("ommd-settings-override.json");
-        if std::fs::write(&tmp_path, trimmed).is_ok() {
-            return tmp_path;
-        }
-    }
-    value.to_path_buf()
-}
-
 #[cfg(test)]
 mod tests;
 
@@ -559,210 +433,4 @@ pub(crate) enum Commands {
     Usage(UsageArgs),
     /// 管理超額用量額度（REQ-081）。非互動模式下不發請求。
     UsageCredits,
-}
-#[derive(Debug, clap::Subcommand)]
-pub(crate) enum PluginCommands {
-    /// Install a plugin
-    Install {
-        /// Name or URL of the plugin to install
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
-        /// Specific version to install
-        #[arg(long)]
-        version: Option<String>,
-        /// Force reinstallation
-        #[arg(long, action = clap::ArgAction::SetTrue)]
-        force: bool,
-        /// Output the install result as JSON, including `commandPrinted` and
-        /// `commandFailed` (REQ-121)
-        #[arg(long, action = clap::ArgAction::SetTrue)]
-        json: bool,
-    },
-    /// List installed plugins
-    List {
-        /// Show detailed information
-        #[arg(long, action = clap::ArgAction::SetTrue)]
-        verbose: bool,
-    },
-    /// Enable a plugin
-    Enable {
-        /// Name of the plugin to enable
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
-    },
-    /// Disable a plugin
-    Disable {
-        /// Name of the plugin to disable
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
-    },
-    /// Uninstall a plugin (alias: remove)
-    #[command(alias = "remove")]
-    Uninstall {
-        /// Name of the plugin to uninstall
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
-        /// Remove all associated data
-        #[arg(long, action = clap::ArgAction::SetTrue)]
-        purge: bool,
-    },
-    /// Update a plugin to the latest version
-    Update {
-        /// Name of the plugin to update (if omitted, updates all plugins)
-        #[arg(value_name = "PLUGIN")]
-        plugin: Option<String>,
-        /// Force update even if already up to date
-        #[arg(long, action = clap::ArgAction::SetTrue)]
-        force: bool,
-    },
-    /// Validate a plugin or marketplace manifest at <path>
-    Validate {
-        /// Path of the plugin directory or marketplace manifest to validate
-        #[arg(value_name = "PATH")]
-        path: String,
-        /// Treat warnings as errors (non-zero exit code when any warning is reported)
-        #[arg(long, action = clap::ArgAction::SetTrue)]
-        strict: bool,
-    },
-    /// Show detailed information about a plugin
-    Details {
-        /// Name of the plugin to show details for
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
-    },
-    /// Initialize a new plugin project
-    Init {
-        /// Name of the plugin
-        #[arg(value_name = "NAME")]
-        name: String,
-        /// Directory to create the plugin in (defaults to ~/.claude/skills/)
-        #[arg(long, value_name = "DIRECTORY")]
-        directory: Option<String>,
-        /// Description of the plugin
-        #[arg(long)]
-        description: Option<String>,
-        /// Author of the plugin
-        #[arg(long)]
-        author: Option<String>,
-    },
-    /// Create a new plugin project (alias for init)
-    New {
-        /// Name of the plugin
-        #[arg(value_name = "NAME")]
-        name: String,
-        /// Directory to create the plugin in (defaults to ~/.claude/skills/)
-        #[arg(long, value_name = "DIRECTORY")]
-        directory: Option<String>,
-        /// Description of the plugin
-        #[arg(long)]
-        description: Option<String>,
-        /// Author of the plugin
-        #[arg(long)]
-        author: Option<String>,
-    },
-    /// Run tests for a plugin
-    Test {
-        /// Name of the plugin to test
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
-        /// Run tests in verbose mode
-        #[arg(long, action = clap::ArgAction::SetTrue)]
-        verbose: bool,
-    },
-    /// Evaluate a plugin's performance or functionality
-    Eval {
-        /// Name of the plugin to evaluate
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
-        /// Target to evaluate against (e.g., a benchmark, a specific feature)
-        #[arg(long)]
-        target: Option<String>,
-        /// Options for the evaluation
-        #[arg(long)]
-        options: Option<String>,
-    },
-    /// Manage plugin marketplace
-    Marketplace {
-        #[command(subcommand)]
-        subcommand: MarketplaceSubcommands,
-    },
-    /// Remove unused plugins and associated data
-    Prune {
-        /// Skip confirmation prompt
-        #[arg(long, action = clap::ArgAction::SetTrue)]
-        yes: bool,
-    },
-    /// Restore a plugin from set-aside files
-    RestoreSetAside {
-        /// Name of the plugin to restore
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
-        /// Options for restoration
-        #[arg(long)]
-        options: Option<String>,
-    },
-    /// Tag a plugin version
-    Tag {
-        /// Name of the plugin to tag
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
-        /// Tag name to apply
-        #[arg(long)]
-        name: String,
-        /// Options for tagging
-        #[arg(long)]
-        options: Option<String>,
-    },
-    /// Configure a plugin's settings
-    Configure {
-        /// Name of the plugin to configure
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
-        /// Options for configuration
-        #[arg(long)]
-        options: Option<String>,
-    },
-}
-#[derive(Debug, clap::Subcommand)]
-pub(crate) enum MarketplaceSubcommands {
-    /// Search for plugins in the marketplace
-    Search {
-        /// Search query
-        #[arg(value_name = "QUERY")]
-        query: String,
-        /// Maximum number of results to return
-        #[arg(long, default_value_t = 10)]
-        limit: u32,
-    },
-    /// Show details about a marketplace plugin
-    Info {
-        /// Name or ID of the plugin to show info for
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
-    },
-}
-#[derive(Debug, clap::Subcommand)]
-pub(crate) enum InstanceCommands {
-    /// List all Herdr instances
-    List,
-    /// Start an agent instance
-    Start {
-        /// Label of the instance (e.g., swe-3, lead, pm)
-        label: String,
-    },
-    /// Stop an agent instance
-    Stop {
-        /// Pane ID of the instance (e.g., wD:pT)
-        pane_id: String,
-    },
-    /// Restart an agent instance
-    Restart {
-        /// Pane ID of the instance (e.g., wD:pT)
-        pane_id: String,
-    },
-    /// Get logs for an agent instance
-    Logs {
-        /// Pane ID of the instance (e.g., wD:pT)
-        pane_id: String,
-    },
 }
