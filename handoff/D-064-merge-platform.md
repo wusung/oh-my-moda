@@ -2,11 +2,29 @@
 **PR:** #497 https://github.com/wusung/oh-my-moda/pull/497
 **分支：** D-064-swe-20261966
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-064-swe-20261966
-**Head：** 452c795f8dc4cd781976ade854d359f9c92c83d6
+**Head：** 51e7f05a71db9f335e6b451dc6f246e3013a3902
 **標題：** D-064: 預設模型不再寫死 moda，未設定時列出可用模型並報錯
-**開立：** task_pr.py 2026-12-20 12:50:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 13:10:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**Task ID:** D-064
+**分支：** D-064-swe-20261966
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-064-swe-20261966
+
+## 本次修正（swe-20261977，CI run 50582827843 退回）
+- 原因：CI NEWFAIL 6（d049_print_text_streaming 1 項、d052_mcp_session_load 5 項），stderr `ommd: no model configured…`。這兩個測試檔是分支開出後才進 main，依賴舊的隱含 `moda` 預設；CI 跑的是與 main 合併後的結果。
+- 修正：`git merge main`（不 rebase），在兩檔啟動 ommd 的地方加 `.env("OMMD_MODEL", "moda")`，與其他 34 個測試檔做法相同；斷言未改。
+  - `crates/oh-my-moda-cli/tests/d052_mcp_session_load.rs:54`
+  - `crates/oh-my-moda-cli/tests/d049_print_text_streaming.rs:116`
+- 驗證（merge main 後）：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast`：d049、d052 全過；只有 `sa201_paste_collapse::sa201_non_bracketed_paste_5_lines_submitted_once` 失敗（`prompt never appeared; output: ""`，PTY 啟動時序），單檔重跑 3 次中 2 次 `4 passed; 0 failed`，屬不穩定測試，上一輪 CI 該項 PASS。
+
+```
+51e7f05a7 D-064: d049／d052 測試啟動 ommd 時明確設定 OMMD_MODEL=moda（main 新增測試依賴舊的隱含預設模型）
+5538ac49a Merge branch 'main' into D-064-swe-20261966
+452c795f8 D-064: 預設模型不再寫死 moda，未設定時列出可用模型並報錯
+```
+
+---
 ## 裁決對照
 
 | 裁決 | 實作（檔案:行號） | 測試 |
