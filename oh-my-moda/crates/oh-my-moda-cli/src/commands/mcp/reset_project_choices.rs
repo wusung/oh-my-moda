@@ -13,6 +13,7 @@ pub(crate) fn run() -> Result<()> {
     }
     for cfg in servers.values_mut() {
         cfg.approved = false;
+        cfg.rejected = false;
     }
     save_config(&path, &servers)
         .with_context(|| format!("failed to update MCP config {}", path.display()))?;

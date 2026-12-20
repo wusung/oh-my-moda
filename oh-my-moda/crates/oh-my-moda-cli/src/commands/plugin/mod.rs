@@ -82,7 +82,7 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
             uninstall::run(plugin, purge);
         }
         PluginCommands::Update { plugin, force } => {
-            update::run(plugin, force, &args, &mcp_config);
+            update::run(plugin, force, &args, &mcp_config).await;
         }
         PluginCommands::Validate { path, strict } => {
             validate::run(path, strict);

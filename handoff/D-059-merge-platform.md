@@ -36,3 +36,5 @@
 這個 PR 不搬遷也不刪除使用者已經誤寫在 `<cwd>/~/.moda/plans/` 的舊計畫檔（不刪使用者資料）。這些檔案會留在原專案目錄，retention 也不會清理，需要時由使用者自行移除。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #478 cd3a3142b3e68c260336720e9efc571de28e63ee（pr_merge.py）

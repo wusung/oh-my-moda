@@ -176,13 +176,10 @@ pub fn sweep(sessions_dir: &Path, plans_dir: Option<&Path>, days: u64, now: Syst
     stats
 }
 
-/// 解析 `permissions.plansDirectory`（空＝預設 `~/.moda/plans`；`~/` 展開為 HOME）。
+/// 解析 `permissions.plansDirectory`：與 ExitPlanMode 共用 `oh_my_moda_config::plans_dir::resolve_plans_dir`（D-059）；
+/// HOME 取不到時回 `None`（不清理 plans，不退回 cwd 相對路徑）。
 pub fn plans_dir(setting: &str) -> Option<PathBuf> {
-    let raw = if setting.is_empty() { "~/.moda/plans" } else { setting };
-    match raw.strip_prefix("~/") {
-        Some(rest) => dirs::home_dir().map(|h| h.join(rest)),
-        None => Some(PathBuf::from(raw)),
-    }
+    oh_my_moda_config::plans_dir::resolve_plans_dir(setting).ok()
 }
 
 /// 背景 sweep 執行緒（[`finish_startup_sweep`] 取出後限時等待）。

@@ -42,6 +42,9 @@ pub struct McpServerConfig {
     /// 是否已核准。false/未設 = 未核准（⏸ Pending approval，不得建立連線）。
     #[serde(default)]
     pub approved: bool,
+    /// 專案 `.mcp.json` 伺服器在啟動詢問時被拒絕（D-052）；`reset-project-choices` 清除。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rejected: bool,
 }
 
 /// 磁碟上配置檔的頂層形狀：{ "mcpServers": { ... } }（只用於寫入；讀取見 `compat`）。

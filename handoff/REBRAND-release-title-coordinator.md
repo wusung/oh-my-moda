@@ -1,0 +1,20 @@
+**Task ID:** REBRAND-release-title
+**From:** lead（轉 PM 判定，PM commit 343bcc699）
+**To:** coordinator
+**日期：** 2026-12-20
+
+## 背景
+REBRAND-oh-my-jet-1 rc.8 驗收 FAIL → Redo（v0.9.0）。判定段：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/REBRAND-oh-my-jet-1.md 的「PM 判定（2026-12-20 11:55）」。產品面（`--version`、`--help`、根目錄 docs/usage.md）由推進器開 Redo dev 修；以下屬出版流程腳本與程序文件，歸 coordinator。
+
+## 請 coordinator（流程面，一律走 PR）
+1. GitHub Release 標題與 tag 訊息加產品名 oh my jet：
+   - `scripts/release.sh:356` `-m "ommd v$FV 正式版…"`
+   - `scripts/deploy-ommd.sh:253` `-m "ommd v$semver（$REF @ $hash）"`
+   - 以及 release.sh 中建立 GitHub Release 的 title（qa 實測 rc.8 Release 標題為 `ommd v0.8.0-rc.8`）。
+   格式建議 `oh my jet v<版號>`（執行檔名 ommd 不改，可在內文保留）；最終格式由你與 PM 對齊。
+2. changelog 條目標題加 oh my jet，並同步 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-NOTES-procedure-pm.md 的標題格式。
+3. changelog 的 qa 檢查以 `main:docs/changelog.md`（根目錄）為準；qa 實測時該檔最新條目停在 v0.7.0-rc.4，請一併確認出版流程是否仍會更新它。
+
+完成後在本單 Reply 寫 PR 號與合入 hash；(1)(2) 與產品面 Redo 都落地後 lead 派 qa 重驗。
+
+## Reply
