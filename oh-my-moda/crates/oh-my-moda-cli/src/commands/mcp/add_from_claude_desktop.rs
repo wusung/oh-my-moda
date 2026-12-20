@@ -1,4 +1,4 @@
-use super::config::{config_path_for_scope, load_config, save_config, Scope, McpServerConfig};
+use super::config::{load_scope, save_scope, scope_location, McpServerConfig, Scope};
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
 use std::env::consts::OS;
@@ -67,8 +67,8 @@ pub(crate) fn run(scope: String) -> Result<()> {
         .ok_or_else(|| anyhow::anyhow!("Claude Desktop config 缺少 mcpServers"))?;
 
     let cwd = std::env::current_dir().context("failed to get current directory")?;
-    let path = config_path_for_scope(scope, &cwd);
-    let mut servers_map = load_config(&path)?;
+    let location = scope_location(scope, &cwd);
+    let mut servers_map = load_scope(scope, &cwd)?;
     let mut imported = 0;
     for (name, entry) in servers {
         if servers_map.contains_key(name) {
@@ -112,8 +112,8 @@ pub(crate) fn run(scope: String) -> Result<()> {
         );
         imported += 1;
     }
-    save_config(&path, &servers_map)
-        .with_context(|| format!("failed to write MCP config {}", path.display()))?;
-    println!("從 Claude Desktop 匯入 {} 個 MCP 伺服器（scope={}, 檔案：{}）", imported, scope.as_str(), path.display());
+    save_scope(scope, &cwd, &servers_map)
+        .with_context(|| format!("failed to write MCP config {}", location))?;
+    println!("從 Claude Desktop 匯入 {} 個 MCP 伺服器（scope={}, 檔案：{}）", imported, scope.as_str(), location);
     Ok(())
 }

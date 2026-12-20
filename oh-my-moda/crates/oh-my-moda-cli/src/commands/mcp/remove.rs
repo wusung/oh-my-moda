@@ -1,4 +1,4 @@
-use super::config::{config_path_for_scope, load_config, save_config, Scope};
+use super::config::{load_scope, save_scope, scope_location, Scope};
 use anyhow::{bail, Context, Result};
 
 pub(crate) fn run(name: String, scope: Option<String>) -> Result<()> {
@@ -8,20 +8,20 @@ pub(crate) fn run(name: String, scope: Option<String>) -> Result<()> {
         None => None,
     };
 
-    // 未指定 scope 時，從實際擁有該伺服器的 scope 移除（依序檢查 local 與 user）。
+    // 未指定 scope 時，從實際擁有該伺服器的 scope 移除（依序檢查 local、project、user）。
     let scopes_to_try = match scope {
         Some(s) => vec![s],
-        None => vec![Scope::Local, Scope::User],
+        None => vec![Scope::Local, Scope::Project, Scope::User],
     };
 
     let mut removed_from = None;
     for s in scopes_to_try {
-        let path = config_path_for_scope(s, &cwd);
-        let mut servers = load_config(&path)?;
+        let location = scope_location(s, &cwd);
+        let mut servers = load_scope(s, &cwd)?;
         if servers.remove(&name).is_some() {
-            save_config(&path, &servers)
-                .with_context(|| format!("failed to update MCP config {}", path.display()))?;
-            removed_from = Some((s, path));
+            save_scope(s, &cwd, &servers)
+                .with_context(|| format!("failed to update MCP config {}", location))?;
+            removed_from = Some((s, location));
             break;
         }
     }
@@ -36,7 +36,7 @@ pub(crate) fn run(name: String, scope: Option<String>) -> Result<()> {
         "MCP server '{}' 已從 scope={} 移除（檔案：{}）",
         name,
         s.as_str(),
-        path.display()
+        path
     );
     Ok(())
 }
