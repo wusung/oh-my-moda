@@ -15,6 +15,6 @@
 - 該 tool_result **不含 `denied`/`deny`** 關鍵字，導致 `ok 7` 第三個條件（`grep -qi 'denied\|deny'`）不成立，判定為「結果不明」（ng 7）。
 - 結論：**非 `05f4f5c8d` 引入的 ommd 程式碼 regression，而是 D-034 驗收腳本 `ok 7` 關鍵字匹配過嚴**（未比對 Claude Code 對標的拒絕措辭 `needs approval`/`not granted`/`NOT performed`），屬「腳本本身寫錯」。
 
-**裁決：** `**不需修（ommd 程式碼）：** D-034 第 7 步驟失敗歸因於驗收腳本 `ok 7` 關鍵字匹配過嚴，ommd 執行檔 `05f4f5c8d` 行為正確（default `-p` 確實拒絕 Write），無需派 rel-swe，亦不登錄 ommd defect。交 qa 修 `oh-my-moda/tests/acceptance/D-034.sh` ok 7，將拒絕關鍵字擴展為 `denied|deny|needs approval|not granted|NOT performed`（或等值表示「未授權、動作未執行、不得重試」的措辭），下次驗收時重跑 D-034。
+**不需修：** D-034 第 7 步驟失敗歸因於驗收腳本 `oh-my-moda/tests/acceptance/D-034.sh` `ok 7`（line 142）關鍵字匹配過嚴，非 `05f4f5c8d` 引入的 ommd 程式碼 regression。部署版 `05f4f5c8d`（oh-my-moda-cli 0.9.0-rc.4）在 `--print`（headless）＋ default `prompts=User` 且無 `--permission-prompt-tool` 時，確實拒絕了 Write（檔案 `repo/handoff/c7.md` 未建立；tool_result 為 `...Manual mode: per-call approval required ... this call needs approval ... so it was not granted. The action was NOT performed ...`，符合 D-034 AC「default 模式仍詢問／拒絕」），但 tool_result 不含 `denied`/`deny` 關鍵字，導致 `ok 7` 判定「結果不明」。派出的修正單：無（不需派 rel-swe；不登錄 ommd defect）。處置：交 qa 修 `ok 7`，將拒絕關鍵字擴展為 `denied|deny|needs approval|not granted|NOT performed`（或等值表示「未授權、動作未執行、不得重試」），下次驗收時重跑 D-034。
 
 **證據：** `regress-05f4f5c8d.md` D-034 失敗明細（fail=1，第 7 步驟 ng）；`D-034.sh:140-142`；`crates/oh-my-moda-agent/src/loop_/prompt_answer.rs:44-50` (`host_unanswered_message`)；`crates/oh-my-moda-agent/src/loop_/d009_manual_reason.rs:4-30`；`crates/oh-my-moda-config/src/permission.rs:412-413`（Manual mode Prompt reason）。

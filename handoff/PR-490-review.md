@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-490-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 7a6e5c5d1e353f057a113fcf626a0d76cac2f1b5
+**Review：** FAIL
+- SA-303｜實作缺陷｜oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs 新增 `writeln!(io::stdout(), "Goodbye!")`，卻只匯入 `std::io`，未匯入 `std::io::Write`；`writeln!` 需 `Write` 特質才能解析 `write_fmt`，會導致 `cargo check --workspace --tests` 編譯失敗（E0599），CI build/test/lint 無法通過。可補 `use std::io::Write;` 後重送。

@@ -13,3 +13,41 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+## Reply
+
+- CI：RUN 50645447096 commit=09b458dcac16dccb6680e32644c21e0897398f10 branch=MAIN-CI-fail-904d240601a1-sa043-sa074
+JOB changes success
+JOB build-test failure
+JOB windows-build success
+JOB scripts-e2e success
+JOB deps success
+JOB fmt success
+JOB lint success
+JOB release-bin skipped
+FAILED sa043_permission_prompts::ac043_02_none_denies_automatically
+FAILED sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+FAILED sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+FAILED sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+FAILED sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+BASE 50643806608 failed=8
+BASEFAIL sa043_permission_prompts::ac043_02_none_denies_automatically
+BASEFAIL sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+BASEFAIL sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+BASEFAIL sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+BASEFAIL sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+BASEFAIL sa074_run_loop::ac016_01_run_with_print_sends_initial_prompt_then_exit_rc0
+FIXED sa074_run_loop::ac016_01_run_with_print_sends_initial_prompt_then_exit_rc0
+CI NOREGRESS run=50645447096 base=50643806608 known=8 → CI NOREGRESS run=50645447096 base=50643806608 known=8（sa043 7 個失敗為 base 已知失敗，未回歸；sa074_run_loop 1 個已修復 FIXED）
+- 報告：docs/test-reports/MAIN-CI.md 新建並寫入 PR #534 段（commit 8d525dcc2）
+- QA：docs/qa/MAIN-CI.md 新建並寫入 PR #534 段（commit 8d525dcc2）
+- usage：無需改動（本 PR 僅修測試 mock，無使用者入口功能）
+- 清理：worktree remove MAIN-CI-fail-904d240601a1-sa043-sa074（rc=0）並 git branch -d MAIN-CI-fail-904d240601a1-sa043-sa074（rc=0，分支已刪除）
+- 通知 lead wD:pT：herdr agent prompt wD:pT "MAIN-CI 已經 PR #534 合入 main（96c62d76654c），報告 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/MAIN-CI.md"，agent_prompted 已送達
+- 不通知 coordinator，不改 changelog
+**收尾完成：** 2026-12-21 01:50
+**Done：** 2026-12-21 01:50
