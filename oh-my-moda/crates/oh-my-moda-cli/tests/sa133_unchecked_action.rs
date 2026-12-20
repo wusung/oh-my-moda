@@ -182,7 +182,12 @@ struct Run {
 }
 
 /// 以 `--print` 跑一次：模型先要求 Bash `touch <marker>`，之後依 `script` 回覆。
+/// D-070：不帶 `--permission-prompts`（`-p` 預設 deny）；明示 `--permission-prompts auto` 會跳過分類器。
 fn run_print(tag: &str, settings: Option<&str>, format: &str, envs: &[(&str, &str)], script: Vec<Scripted>) -> Run {
+    run_print_args(tag, settings, format, envs, &[], script)
+}
+
+fn run_print_args(tag: &str, settings: Option<&str>, format: &str, envs: &[(&str, &str)], args: &[&str], script: Vec<Scripted>) -> Run {
     let home = tempfile::Builder::new().prefix(&format!("ommd-sa133-{tag}-home-")).tempdir().unwrap();
     let memory = tempfile::Builder::new().prefix(&format!("ommd-sa133-{tag}-mem-")).tempdir().unwrap();
     let work: TempDir = tempfile::Builder::new().prefix(&format!("ommd-sa133-{tag}-work-")).tempdir().unwrap();
@@ -196,8 +201,7 @@ fn run_print(tag: &str, settings: Option<&str>, format: &str, envs: &[(&str, &st
         .arg("run the requested tool then reply done")
         .arg("--output-format")
         .arg(format)
-        .arg("--permission-prompts")
-        .arg("auto")
+        .args(args)
         .env("HOME", home.path())
         .env("OMMD_MEMORY_DIR", memory.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
@@ -305,4 +309,30 @@ fn sa133_c_auto_mode_off_does_not_trigger() {
     let res = result_event(&r.stdout);
     assert_eq!(res["is_error"], false, "{res}");
     assert!(!r.requests.iter().any(|b| b.contains("permission classifier")), "no classifier outside auto mode");
+}
+
+// ---- D-070：明示 --permission-prompts auto 不走分類器；分類器拒絕如實說明（共用上方 mock） ----
+const D070_SETTINGS: &str = r#"{"permissions":{"defaultMode":"auto"}}"#;
+
+#[test]
+fn d070_a_explicit_prompts_auto_runs_tool_without_classifier() {
+    let r = run_print_args("d070-a", Some(D070_SETTINGS), "json", &[], &["--permission-prompts", "auto"], vec![sse_text("done", 1, 1)]);
+    assert_eq!(r.code, 0, "stdout={} stderr={}", r.stdout, r.stderr);
+    assert!(r.marker_exists, "explicit --permission-prompts auto must run the tool");
+    assert!(!r.requests.iter().any(|b| b.contains("permission classifier")), "classifier must not be consulted");
+    assert!(r.stderr.contains("auto-approved"), "existing warning kept: {}", r.stderr);
+}
+
+#[test]
+fn d070_b_classifier_deny_tool_result_explains_reason_and_override() {
+    let script = vec![sse_text("deny", 1, 1), sse_text("done", 1, 1)];
+    let r = run_print("d070-b", Some(D070_SETTINGS), "json", &[], script);
+    assert!(!r.marker_exists, "classifier deny must not run the tool");
+    assert!(r.requests.iter().any(|b| b.contains("permission classifier")), "classifier must be consulted");
+    let follow_up = r.requests.last().expect("follow-up request after tool_result");
+    assert!(follow_up.contains("分類器拒絕"), "tool_result must state the classifier denial: {follow_up}");
+    assert!(follow_up.contains("--permission-mode bypassPermissions") && follow_up.contains("acceptEdits"), "{follow_up}");
+    assert!(r.stderr.contains("decided by the permission classifier"), "startup notice on stderr: {}", r.stderr);
+    assert!(!r.stderr.contains("auto-approved"), "no auto-approved claim without the flag: {}", r.stderr);
+    assert!(!r.stdout.contains("permission classifier;"), "notice must not leak into json stdout: {}", r.stdout);
 }
