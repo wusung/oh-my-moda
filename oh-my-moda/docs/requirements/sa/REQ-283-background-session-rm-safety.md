@@ -63,6 +63,7 @@ graph LR
 ## 開放問題（待裁決）
 - OQ-1（PM）：REQ-062 FR-062-05 是否直接引用本 REQ 作為安全條件正本，或把本 REQ 內容併回 REQ-062。
 - OQ-2（Lead）：無 upstream 時「未推送」的比較基準（建立會話時的 base commit 或預設分支）。
+  - **Lead 裁決（2026-12-20）：** 依序取第一個可得者：(1) 建立會話時記錄的 base commit（會話建立時必須寫入會話紀錄）；(2) 無紀錄（舊會話）時，取與 repo 預設分支（`origin/HEAD` 指向的分支，無則本機 `main`、再無則 `master`）的 merge-base；(3) 兩者都無法判定時視為「有未推送 commit」，拒絕刪除並回報 `<commit>@<worktree-id>`（fail-closed）。理由：base commit 精確界定該會話自己產生的 commit，以預設分支為基準會把從其他功能分支開出的會話誤判；無法判定時寧可要使用者以 `--discard-unpushed` 明確放棄，也不靜默刪除使用者的工作。拒絕訊息須註明採用的基準（base／merge-base／無法判定）。
 
 ## 變更紀錄
 - 2026-12-20：初版（官方文件缺口巡檢，cc-changelog UPTODATE v2.1.353）。
