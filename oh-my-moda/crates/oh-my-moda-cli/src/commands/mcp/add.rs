@@ -93,6 +93,7 @@ pub(crate) async fn run(
             headers,
             scope: Some(scope.as_str().to_string()),
             approved: true, // 使用者透過 CLI 明確新增，預設核准
+            rejected: false,
             client_id,
             callback_port,
         },
