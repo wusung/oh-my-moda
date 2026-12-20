@@ -1,7 +1,7 @@
 **Task ID:** SA-210-backport-v0.8.0
 **From:** rel-triage
-**To:** rel-swe-20262095
-**Assignee:** rel-swe-20262095
+**To:** rel-swe-20262098
+**Assignee:** rel-swe-20262098
 **Background:** 出版 v0.8.0-rc.16 失敗：revert SA-210（commit `062ce2df112a`，PR #219，修改 `interactive.rs` +70、`render.rs` +48）在 release/v0.8.0（HEAD `ce675cd8a`，v0.8.0-rc.15）發生內容衝突（兩檔皆 CONFLICT），`git revert --continue` 無法進行，導致 v0.8.0-rc.16 出版失敗，主執行檔仍停在 rc.15。SA-210 擁有這兩個檔的改動，歸屬 SA-210。
 **Scope：** 在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-210-backport-v0.8.0`（基底 `v0.8.0-rc.15`，已由 `backport-register.sh SA-210 0.8.0` 建立分支 `SA-210-backport-v0.8.0`）上只做讓本線恢復的最小修正：執行 `git revert -m 1 062ce2df112a`，解 `interactive.rs` 與 `render.rs` 的衝突，commit。不寫合併單、不合併 main、不改 `.github/`、`scripts/`、不整檔格式化。
 **Acceptance Criteria:** `git revert -m 1 062ce2df112a` 完成並 commit（`git log -1` 顯示 revert 訊息）；worktree 內 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 皆 0 failure。
