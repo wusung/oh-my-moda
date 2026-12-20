@@ -1,6 +1,6 @@
 # REQ-016：`--tools` 限定可用的內建工具
 
-**狀態：** SA 改寫待 PM 採用（2026-12-20；backlog SA-017，PM DONE-NOEVID 更正為 Pending）
+**狀態：** PM 已採用（2026-12-20，backlog e45f4129a；backlog SA-017）
 
 ## 功能描述
 `--tools <tools...>` 決定本次 session 模型拿得到哪些**內建**工具：`""` 為全部移除，`default` 為預設集合，或列出工具名。它只管「工具在不在模型的工具清單裡」，不管權限；權限由 `--allowedTools`／`--disallowedTools`／`permissions.*` 決定（REQ-013、REQ-153）。MCP 工具不受 `--tools` 影響。
@@ -165,6 +165,18 @@ graph LR
 - **OQ-4：照 CC 實測字面對標。** `system/init.tools` 顯示 `Task`；送模型的工具定義、模型回的 `tool_use.name`、stream-json 的 tool_use／tool_result 事件、hook `tool_name` 一律 `Agent`（同 CC T01／T10）。`--tools`／`--allowed-tools`／`--disallowed-tools`／權限規則同時接受 `Task` 與 `Agent`（同一工具）。理由：產品原則對標 CC；SDK／stream-json 消費端是照 CC 輸出寫的，init 用 `Task`、事件用 `Agent` 才不失配。init 字面與實際工具名不同屬 CC 既有行為，在 FR-016-09 註明，不視為缺陷。
 - 實作提醒：init 清單產生處只做這一個顯示對應（`Agent`→`Task`），不改工具註冊名；與 D-069（CC 工具名）同單或先後派時，對應表放在 D-069 的工具名常數旁，避免兩處各寫一份。
 
+- **PM 裁決（2026-12-20，backlog e45f4129a）**
+  - OQ-1：小寫名保留一版，作為 CC 名稱的別名，並在 stderr 印 deprecation，下一個 minor 移除。與 D-069（工具改用 CC 名稱）同策略，建議同單或先後派。AC-016-04 依別名期間斷言（結果為 Bash、Read，stderr 一行 deprecation）。
+  - OQ-2：未知名稱完全靜默（對標 CC，不印提示；沒有平台需求，不設例外）。
+  - OQ-3：預設集合＝ommd 現行實際註冊的完整內建工具（`Agent::new` 預設）。
+    - 含 Glob／Grep：沿用 SA-202 OQ-3 PM 裁決；ommd 沒有 bfs／ugrep 綁定，所以全平台註冊。
+    - ommd 專有的 fs／memory／mcp／subagent 系列暫時保留，以免既有工作流回歸；要縮減另立 REQ。
+    - 移除 `tools.rs` 的 bash-only 遺留（同 D-068）。
+  - OQ-4（`Task`／`Agent` 名稱）：交 Lead。
+  - OQ-5：設定檔 `tools` 鍵保留一版並印 deprecation（改用 `--tools` 或 `permissions.deny`），下一個 minor 移除。
+  - AC-016-12：REQ-250 AC-250-R04 已隨本 REQ 修訂（SA 2026-12-20）。
+
 ## 變更紀錄
 - 初版：依 `claude --help` 建立（佔位 AC）。
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）：補 CC 官方文件引文與黑箱實測 T01～T21；確認 `""` 合法、未知名稱靜默忽略、大小寫敏感、MCP 不受影響、`--allowedTools` 不加工具、CC 無 `tools` 設定鍵；列出 ommd 缺口（`tools.rs:197-220`、互動模式不套用、預設 bash-only 遺留）；新增 OQ-1～5；標註 REQ-250 AC-250-R04 須修正。
+- 2026-12-20：PM 採用（e45f4129a），OQ 裁決寫入開放問題段；REQ-250 AC-250-R04 同步修訂。
