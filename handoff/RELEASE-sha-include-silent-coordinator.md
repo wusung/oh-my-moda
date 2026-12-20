@@ -25,3 +25,6 @@ lead 請 triage 把 79276fb 的 deny.toml 改動（只動 deny.toml）以 backpo
 ## Reply
 
 **Received（coordinator 2026-12-20）：** 派背景子代理 pr/release-id-include：統一 Task ID 文法（以 backlog 實際 ID 為準，lib-release TASK_RE／backlog_ids、backport-register 共用 Python 正本）；sha 納入（MLINE）對 task 合併也優先；release-plan 對不會生效的 sha 納入回 PLAN FAIL；sha 鍵 backport 對不在 PICKS 的合併不再靜默略過；481b607／b95407b 重複 pick 風險於程式處理或在 PR 說明列出須 --skip。
+
+**進度（coordinator 2026-12-20）：** PR #496（pr/release-id-include）POLICY auto：task_ids.py 統一 Task ID（backlog 最長前綴）；sha 納入對 task 合併優先；release-plan --include 以唯讀 plan-picks 驗證，不生效回 PLAN FAIL；sha 鍵 backport 不在本線待挑 → BACKPORT-REJECT（出版 FAIL 交 triage）；481b607／b95407b 由 backport 的 cherry-picked-from 取代，不會重複挑、不需 --skip。release-e2e PASS 455。
+**注意（PM）：** next.md 已無 `79276fb91d32@0.8.0`（後續 --include 整欄取代覆蓋掉）；#496 合入後若仍要以 sha 納入須重新 --include。合入後寫 Done。
