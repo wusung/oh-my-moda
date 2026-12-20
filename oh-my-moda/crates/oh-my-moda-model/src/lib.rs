@@ -3,6 +3,7 @@ pub mod client_timeouts;
 pub mod error;
 pub mod moda;
 pub mod safeguard;
+pub mod tls;
 pub mod traits;
 
 pub use anthropic::AnthropicModel;

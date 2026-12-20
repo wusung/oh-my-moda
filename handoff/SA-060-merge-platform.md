@@ -61,3 +61,5 @@
 - AC-060-09 的「約 1 分鐘」真實時長未在測試中等待（以短逾時驗證同一路徑），留待 qa 黑箱實測。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #448 62b367211db6cb5ef11c5e8b07af7db59610032c（pr_merge.py）

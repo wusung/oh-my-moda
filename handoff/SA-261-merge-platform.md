@@ -67,3 +67,5 @@ cbfaa0469 SA-261: merge main 解 docs/usage.md 衝突（保留 SA-273 段落，S
 `jsonschema 0.66` 預設 `resolve-http` 以自帶 reqwest 0.13 抓遠端 `$ref`，不經本政策（已記於交接單交 lead 裁決）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #446 cd682be202968dd16e0c3ab5eaa95864017a39c8（pr_merge.py）

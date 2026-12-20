@@ -15,3 +15,19 @@
 5. 在本檔 Reply 寫 commit hash 與步驟 2、3 證據，`herdr agent prompt wD:pT` 通知 lead。
 
 **Reply:**
+- qa（2026-12-20，部署 ommd 0.8.0-rc.6）：commit **7f5edc29b**
+- Step 0／1：已核對 36cafc61c 的 `export HOME="$SB/acc-purge-home"` 位於第 5 行，在首個 ommd 呼叫（原第 21 行）之前。另加防呆：HOME 不在 $SB 內或等於真實 HOME 即 ABORT；`unset CLAUDE_CONFIG_DIR`。fixture 改放到 purge.rs 實際讀寫的位置：`$HOME/.claude.json`（projects 的鍵為 acc-purge-proj、other-proj 的絕對路徑）＋`$HOME/.claude/projects/<key>/{transcripts,tasks,file-history}`。AC-069-01 驗 sha256 不變；AC-069-02 用 jq 驗本專案條目已移除、other-proj 條目與資料保留；AC-069-03 驗 `--all -y` 後 projects 條目數為 0。
+- Step 0 尾段：PR #452 仍 OPEN，main 上沒有 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/.regress-skip`，**尚未移除 SA-089 行**，待 #452 合入後處理（SA-089 已在隔離下 5/5 PASS，屆時可直接移除）。
+- Step 2 稽核：
+  - SA-221：不需（第 10 行 `export HOME="$SB/.home"`，已隔離）
+  - SA-090：不需（所有 $BIN 呼叫都經 `ommd_clean` 帶 `HOME="$H"`，即 $SB/.sa090-home）
+  - SA-066：**隔離**（mcp add 會寫使用者設定）→ `HOME=$SB/acc-mcp-home`
+  - SA-086：**隔離**（mcp add/remove/login）→ `HOME=$SB/acc-mcp-home`
+  - SA-084：**隔離**（auth login/logout；原本的 `rm -f ~/.moda/auth.json` 會刪真實檔）→ `HOME=$SB/acc-auth-home`
+  - SA-063：不需（第 9 行 `export HOME="$SB"`）
+  - SA-083：不需（第 9 行 `export HOME="$SB"`）
+- Step 3：前後 sha256 相同
+  - 前：`3a7e34f792a1825e8091e1805a639c2394ecedeb3108fb85afabf30119fcc816 ~/.claude.json`；`b449219efb2d0382a9a97f06a01156ac4e51ab150b058c45f4696eec40d5b505 ~/.ommd/settings.json`
+  - 後：同上兩值
+  - SA-089（/tmp/sa089-iso）：PASS 1～5，exit 0
+  - 附帶：SA-084 PASS 1～5；SA-086 PASS 1～6；SA-066 FAIL 1/2/5/6（腳本本身過時，FAIL 訊息寫死「子命令不可用」；同組 AC 由 SA-086 驗過全 PASS，與 HOME 隔離無關，建議淘汰 SA-066 或改指向 SA-086）。這 3 支跑完後，真實檔 sha256 仍相同。

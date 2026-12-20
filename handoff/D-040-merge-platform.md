@@ -39,3 +39,5 @@ a79dbb48b D-040: unix 專屬權限碼加 cfg(unix)，修 Windows 建置
 **最終以 PR CI 的 windows-build job 判定。**
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #442 051006f8e917ef26f8d1e7179310ff994b11cb7a（pr_merge.py）

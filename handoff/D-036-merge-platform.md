@@ -1,34 +1,47 @@
 **Task ID:** D-036
-**PR:** #434 https://github.com/wusung/oh-my-moda/pull/434
-**分支：** D-036-swe-20261895
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-036-swe-20261895
-**Head：** bd34074c6300041b5dca6530156e028057804b3d
-**標題：** D-036: stdio MCP client（oh-my-moda-mcp），mcp call_tool／read_resource 接上
-**開立：** task_pr.py 2026-12-20 05:00:39（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #456 https://github.com/wusung/oh-my-moda/pull/456
+**分支：** D-036-swe-20261917
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-036-swe-20261917
+**Head：** cf1e5af025c678f90cb508e614b0611092bb2671
+**標題：** Redo MCP server 子程序隨 ommd 結束收掉
+**開立：** task_pr.py 2026-12-20 08:13:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## D-036：MCP stdio transport
+## D-036 Redo：MCP server 子程序隨 ommd 結束收掉
 
-- **Task ID：** D-036
-- **分支：** D-036-swe-20261895
-- **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-036-swe-20261895
-- **交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-036-swe-20261895.md
-- **git log --oneline main..HEAD：**
-  - `bd34074c6 D-036: stdio MCP client（新 crate oh-my-moda-mcp），mcp 工具 call_tool／read_resource 接上`
+- **Task ID:** D-036（Redo，驗收 FAIL #1d）
+- **分支:** D-036-swe-20261917
+- **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-036-swe-20261917
+- **交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-036-swe-20261917.md
+- **退回依據:** docs/acceptance/D-036.md（PM 判定 2026-12-20 07:44:59）
 
-## 改了哪些檔與原因
-- `oh-my-moda/crates/oh-my-moda-mcp/`（新 crate；client／connection／pool／stderr_tail／timeouts 各一檔）：spawn `command`/`args`/`env`，換行分隔 JSON-RPC 2.0；`initialize`（protocolVersion `2025-06-18`，clientInfo `ommd`）→ `notifications/initialized`；`tools/list`、`tools/call`、`resources/read`；交握逾時 `MCP_TIMEOUT`（預設 30000 ms）、單次請求逾時 `MCP_TOOL_TIMEOUT`（預設 600000 ms），錯誤含 server、method、環境變數名；stderr 擷取不混入 ommd 輸出；`kill_on_drop`；同 server 每 session lazy spawn 一次，程序結束後回 `not running` 不自動重啟（對齊 Claude Code）。
-- `oh-my-moda/Cargo.toml`、`crates/oh-my-moda-agent/Cargo.toml`：加入新 crate 與依賴。
-- `crates/oh-my-moda-agent/src/tool/mcp.rs`：call_tool／read_resource 接上 client；`isError: true` → 工具錯誤；成功結果移除 `isError` 欄位（loop_.rs:891 以 `contains("Error")` 判錯，否則成功也被標錯）；url-only server → `HTTP MCP transport not yet supported`；`list_servers` 不變。
-- `crates/oh-my-moda-agent/tests/mcp_stdio_tool_test.rs`（新，5 項）、`crates/oh-my-moda-mcp/tests/stdio_client_test.rs`（新，12 項，`python3 -I` 假 server `tests/fixtures/fake_mcp_server.py`）。
-- `crates/oh-my-moda-agent/tests/mcp_strict_test.rs`：alpha 改用不存在的指令（原 `npx -y alpha-mcp` 接上 transport 後會真的下載執行）。
+```
+cf1e5af02 D-036: Redo MCP server 子程序隨 ommd 結束收掉（process::exit／SIGINT／SIGTERM／SIGHUP）
+```
 
-## 驗收條件（交接單）
-- 交握、tools/call 成功、isError、resources/read、逾時（交握＋請求）、server 程序結束後的錯誤：測試涵蓋，全數通過。
-- url-only server 明確錯誤：測試涵蓋。
-- 本機：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 1322 passed／2 failed（`tool::todo` 測試共用環境變數的既有競爭，`--test-threads=1` 6/6 通過，todo 檔與 main 無差異；CI nextest 每測試獨立行程）；`module_lint.py` → `MODULE-LINT OK 341`。
-- 黑箱：假 Anthropic 端點＋假 MCP server，`timeout 60 ommd --mcp-config … --permission-prompts auto -p "call tool echo on server t with text hi"` → exit 0；tool_result `{"content":[{"text":"hi","type":"text"}]}`、`is_error: false`；結束後無殘留 server 程序。
+### 退回原因 → 修正
+| 退回條件（原文） | 修正 |
+|---|---|
+| #1d「ommd 結束 2 秒後不理會 stdin EOF 的 server 仍存活（未 kill）」；根因 `default.rs` `std::process::exit(0)` 使 `kill_on_drop` 不生效 | 新檔 `crates/oh-my-moda-mcp/src/child_registry.rs`：全域子程序登記表（atomic 陣列存 pid＋stdin fd，signal-safe）。首次 spawn 時註冊 `atexit`（涵蓋全部 `std::process::exit` 路徑與 main 正常返回）及 SIGINT／SIGTERM／SIGHUP handler（僅在處置為預設時安裝，處理完恢復預設並 re-raise，結束狀態不變）。收尾：關 stdin → 寬限 500ms → SIGTERM → 寬限 → SIGKILL → waitpid |
+| PM Redo 範圍 1：McpClientPool 明確 `shutdown()` | `McpClientPool::shutdown()`／`McpClient::shutdown()`：關 stdin、寬限後 kill 並 wait；stdin 自 I/O 鎖拆出，工具執行中也能關；之後的呼叫回報 not running、不重新 spawn |
+| PM Redo 範圍 2：所有結束路徑（process::exit、Ctrl-C、SIGTERM）先 shutdown，登記表放新檔 | 同上 atexit＋訊號 handler；未改 app.rs／default.rs（195 處 process::exit 皆由 atexit 涵蓋）。非 Unix 以 `child_registry_stub.rs` no-op（windows-build） |
+| PM Redo 範圍 3：stub server 忽略 stdin EOF（linger）且工具執行中；`ommd -p` 結束後 PID 不存在 | 假 server 新增 `linger`／`stubborn`（另忽略 SIGTERM）模式與 `FAKE_MCP_PID_FILE`／`FAKE_MCP_SLEEP_LOG`／`FAKE_MCP_SLEEP_SECS`。`crates/oh-my-moda-cli/tests/d036_mcp_shutdown.rs`：mock 模型令 ommd 呼叫 sleep（30s），`MCP_TOOL_TIMEOUT=1000` 逾時後回答並 `process::exit(0)`，斷言 server PID 2 秒內不存在。`crates/oh-my-moda-mcp/tests/shutdown_test.rs`：pool.shutdown（linger、stubborn）、process::exit（linger、stubborn）、SIGTERM（ommd 仍因 SIGTERM 結束）共 5 項 |
+
+### 驗證
+- `cargo check --workspace --tests`：Finished。
+- `cargo test -p oh-my-moda-mcp`：shutdown_test 5 passed、stdio_client_test 12 passed。
+- `cargo test -p oh-my-moda-cli --test d036_mcp_shutdown`：1 passed。
+- 反向驗證：停用 atexit／訊號安裝後 shutdown_test 3 項 FAIL（`server … still alive 2 s after std::process::exit(0)`／`after SIGTERM`），還原後通過。
+- `cargo test --workspace --no-fail-fast`：passed 1398、failed 1 —— `commands::plugin::install::tests::run_install_commands_aggregates_any_failure`（`assertion failed: !printed`，plugin install 路徑，本 PR 未觸及），單獨重跑 `test result: ok. 1 passed`，判定既有 flaky。
+- `module_lint.py`：MODULE-LINT OK。
+
+### 驗收條件
+- #1d：linger server 且工具執行中，`ommd -p` 結束 2 秒後 `pgrep` 找不到該 server。
+- 其餘 #1～#5 行為不變（stdio_client_test、mcp_stdio_tool_test 通過）。
+
+### 未做（範圍外）
+- tools/list 接線：屬 SA-183。
+- MCP 錯誤 tool_result 的 is_error 判定：屬 D-038。
+- 已知限制：若同一行程另以 tokio::signal 註冊同一訊號（目前僅 `ommd mcp serve`，該模式不 spawn MCP client），本 handler 不安裝於非預設處置，不覆寫他人 handler。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #434 9a7ec85e5cdf3c424bd645b2702d05131f6dcc3c（pr_merge.py）

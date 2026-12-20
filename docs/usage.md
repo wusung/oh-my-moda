@@ -521,11 +521,38 @@ ommd auth logout                                    # 清除
 
 （對應 SA-048）
 
-### ultrareview 功能（對應 SA-060）
+### ommd ultrareview 多代理深度審查（對應 SA-060 / REQ-060）
 
-提供程式碼審查回饋，透過 `/code-review --stack` 等方式對堆疊分支進行多維度審查，產出可操作的審查發現。
+`ommd ultrareview [target] [options]` 在本機以 4 個審查代理並行審查變更，再由 1 個驗證代理複核，輸出全部發現（含 Nit／Pre-existing，不設上限）。4 個審查代理分別負責：正確性、資安、慣例（AGENTS.md／CLAUDE.md／REVIEW.md）、測試與回歸。互動模式中的 `/code-review ultra [target]` 執行同一套審查。
 
-（對應 SA-060）
+**target**：
+
+- 省略：目前分支相對預設分支的變更。
+- 數字或 `#數字`：PR／MR，以 `gh pr diff`／`glab mr diff` 取得；取不到就停止，不會改審目前分支。
+- 其他字串：視為基礎分支，審查 `<base>...HEAD`；分支不存在時報錯。
+
+**options**：
+
+| 選項 | 說明 |
+|---|---|
+| `--json` | stdout 只輸出 JSON（含 `failed_agents`） |
+| `--post` | 把結果以一則一般留言發到 PR／MR（`gh pr comment`／`glab mr note`）；target 不是 PR 時先報錯 |
+| `--no-post` | 不發留言 |
+| `--timeout <minutes>` | 整體逾時，預設 45，最小 1；逾時以非零結束、不印結果 |
+| `--trust-workspace` | 略過工作區信任確認 |
+
+- 工作區信任：未加 `--trust-workspace`、且目前資料夾不在 `~/.config/ommd/trusted-folders` 時，在終端機上會詢問並記住；非終端機（如 CI）直接報錯。
+- 部分代理失敗：成功的審查代理 ≥ 2 時照常完成，並在輸出與 `--json` 的 `failed_agents` 註明；少於 2 時以非零結束、不印結果。
+- 不接雲端審查服務，全部在本機以目前設定的模型執行。
+
+```bash
+ommd ultrareview                         # 審目前分支
+ommd ultrareview 448 --post              # 審 PR #448 並把結果發成留言
+ommd ultrareview main --json > review.json
+ommd ultrareview --timeout 10 --trust-workspace
+```
+
+（對應 SA-060 / REQ-060）
 
 ### claude doctor 子命令（對應 SA-065）
 
@@ -598,6 +625,27 @@ ommd auth logout                                    # 清除
 `ommd auto-mode` 提供 config、defaults、critique、reset 等子命令，管理自動模式的設定與預設值。
 
 （對應 SA-087）
+
+### settings autoMode 規則改用自然語言字串（D-044）
+
+settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`hard_deny` 都是**字串陣列**，每條規則用一句自然語言描述，對標 Claude Code：
+
+```json
+{
+  "autoMode": {
+    "environment": ["Trusted repo: github.com/acme"],
+    "allow": ["Read files"],
+    "soft_deny": ["Never push to main"]
+  }
+}
+```
+
+- 舊格式（含 `label`／`tool`／`pattern` 的物件）仍可讀入，會轉成一句字串規則（例如 `bash:ls（tool=bash, pattern=ls *）`）；寫回設定時一律輸出字串。
+- 單一壞元素（例如數字 `42`）只略過該條，並警告 `autoMode.<分類>[<索引>]`，其餘規則照常生效；某分類整個不是陣列時只略過該分類。警告不含設定內容。
+- `ommd auto-mode config` 列出合併後的字串規則；`--label <文字>` 改為不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對命中的規則仍會命中）。
+- 內建預設規則同樣是字串，可用 `ommd auto-mode defaults` 查看。
+
+（對應 D-044）
 
 ### ommd purge 子命令（對應 SA-089）
 
@@ -972,7 +1020,7 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 - `--fix`：產生修正 patch 並以 `git apply` 套用到工作區。
 - 給了未知旗標會指出是哪一個，並列出所有有效旗標。
 
-輸出為編號清單，每項含 `檔案:行號`、標籤（Pre-existing／Nit／Security）與 Suggested fix；沒有問題時顯示 `Code review found no issues.`。`/code-review ultra`（雲端審查）尚未支援，會直接報錯、不在本機審查。此指令只能由使用者輸入，模型不會自行啟動。
+輸出為編號清單，每項含 `檔案:行號`、標籤（Pre-existing／Nit／Security）與 Suggested fix；沒有問題時顯示 `Code review found no issues.`。`/code-review ultra [target]` 改走本機多代理深度審查（同 `ommd ultrareview`，見該段），不能與 `--comment`、`--fix`、`--include-*`、`--max-findings` 併用。此指令只能由使用者輸入，模型不會自行啟動。
 
 ```text
 /code-review                         # medium，審目前分支已提交的變更
@@ -1151,7 +1199,12 @@ ls ~/.claude/usage-data/report-*.html
 
 ### cleanupPeriodDays 會話保留期清除（SA-176）
 
-settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動時背景 sweep 刪除超期 session（`~/.moda/sessions/<uuid>.json` 與 `<uuid>.messages.jsonl`），孤兒 messages.jsonl 一併清，損壞 record 不刪，fail-open 不影響啟動。
+settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動時背景 sweep 刪除超期 session（`~/.moda/sessions/<id>.json` 與 `<id>.messages.jsonl`），孤兒 messages.jsonl 一併清，損壞 record 不刪，fail-open 不影響啟動。
+
+- sessions 目錄的檔名不限 UUID：record 可解析、且其中的 `id` 欄位等於檔名主幹才會被清除，其他 JSON 不動。孤兒 `.messages.jsonl` 同樣不限 UUID，`.` 開頭的隱藏檔不清。
+- plans：預設目錄 `~/.moda/plans` 內的超期 plan 檔一併清除（檔名不限形式）；自訂 `plansDirectory` 只清 UUID 檔名的 plan，不會刪到使用者自己的檔案（例如 `notes-1.md`）。
+- 啟動不等待 sweep；`ommd session list` 等短命子命令結束前最多等 2 秒讓 sweep 完成，逾時就放棄，不影響 exit code 與輸出。
+- 修改 `cleanupPeriodDays` 後，下次啟動 ommd 時生效；`--no-session-persistence` 不影響清除。
 
 （對應 SA-176）
 
@@ -1187,3 +1240,37 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 - 未列入對應的外掛不受影響。
 
 （對應 SA-273 / REQ-267）
+
+### TLS 拒絕非 CA／限定其他用途的根與中繼憑證（SA-261 / REQ-255，breaking）
+
+對標 Claude Code 2.1.347。ommd 所有 HTTPS 連線（模型端點、WebFetch、plugin／install／update 下載、MCP OAuth 與健康檢查）改由 rustls 驗證憑證（不再使用 OpenSSL），信任錨仍取自系統憑證庫（含 `SSL_CERT_FILE`／`SSL_CERT_DIR`），並額外拒絕：
+
+- 受信根憑證或中繼憑證未標示為 CA（缺 `basicConstraints CA:TRUE`）→ 錯誤含 `certificate is not a CA`；
+- 根或中繼憑證帶 `keyUsage` 但不含 `keyCertSign`，或帶 `extendedKeyUsage` 但不含 `serverAuth`（限定其他用途）→ 錯誤含 `certificate not valid for this usage`。
+
+**受影響情形**：企業 TLS 攔截 proxy、自建 CA 或內部 LiteLLM／moda 端點，若把非 CA 的自簽伺服器憑證直接加入系統信任庫當作根，或自建 CA／中繼的 keyUsage、EKU 限定為 clientAuth、codeSigning 等其他用途，升級後連線會失敗，錯誤訊息會指出是哪一張憑證（subject）與原因。
+
+**處理步驟**：
+
+1. 重新簽發：根與中繼憑證設 `basicConstraints = critical, CA:TRUE`；有 `keyUsage` 時含 `keyCertSign`（建議加 `cRLSign`）；有 `extendedKeyUsage` 時含 `serverAuth`，或不設 EKU。例（OpenSSL 擴充設定）：`basicConstraints=critical,CA:TRUE`、`keyUsage=critical,keyCertSign,cRLSign`。
+2. 以新 CA 重簽伺服器憑證，伺服器送出完整鏈（leaf＋中繼）。
+3. 把新根憑證加入系統信任庫（Linux：`/usr/local/share/ca-certificates/` 後執行 `update-ca-certificates`；macOS：鑰匙圈；Windows：憑證管理員），或以 `SSL_CERT_FILE` 指向含新根的 PEM。
+4. 移除舊副本：從系統信任庫與 `SSL_CERT_FILE`／`SSL_CERT_DIR` 刪除舊的非 CA 或限定用途的憑證，避免混用。
+
+（對應 SA-261）
+
+### MCP 事件訂閱（SA-267 / REQ-261，Beta，預設關閉）
+
+開啟後，stdio MCP 伺服器主動推送的事件會即時顯示，不需要再發請求。此功能預設關閉，在 settings.json 頂層加入：
+
+```json
+{ "mcpEventSubscriptions": true }
+```
+
+- 設定層：一般設定層由第一個含此鍵的層決定；managed 設定優先於使用者與專案設定。非布林值視為未設定（關閉）。
+- 顯示的事件：
+  - `notifications/message`：stderr 印一行 `MCP <server>: [<level>] <內容>`。
+  - `notifications/resources/updated`：stderr 印一行 `MCP <server>: resource updated <uri>`。
+- 資源訂閱：伺服器的 capabilities 宣告 `resources.subscribe` 時，第一次讀取某個資源（read_resource）後，會對該 URI 送一次 `resources/subscribe`；伺服器沒宣告就不訂閱。訂閱失敗不重試。
+- 事件只寫 stderr，`-p` 模式的 stdout 只有回答，可安全接管線。摘要會去除控制字元，最長 240 字。
+- 關閉時（預設）行為與先前相同：不送 subscribe，伺服器推送的通知直接丟棄。

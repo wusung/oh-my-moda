@@ -14,7 +14,7 @@ pub mod checkpoint;
 mod worktree;
 pub mod vim;
 pub mod statusline;
-pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
+pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
@@ -892,7 +892,7 @@ impl Settings {
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
         let checkpoint = section!("checkpoint", CheckpointSettings);
-        let auto_mode = section!("autoMode", AutoModeSettings);
+        let auto_mode = crate::auto_mode::parse_section(obj.get("autoMode"), &mut failures);
         let output_style = section!("outputStyle", Option<String>);
         let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);

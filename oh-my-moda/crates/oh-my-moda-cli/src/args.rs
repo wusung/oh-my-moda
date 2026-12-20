@@ -250,7 +250,7 @@ pub struct Args {
     /// Auto-compact window for this session (REQ-094): tokens (`100000`, `500k`), `N%`, `0` (off), `auto`.
     #[arg(long, value_name = "WINDOW")]
     pub(crate) autocompact: Option<String>,
-    /// Path to MCP server config JSON file ({"mcpServers": {...}}).
+    /// Path to MCP server config JSON file ({"mcpServers": {...}}). MCP server event subscriptions (beta) are off by default; enable with `"mcpEventSubscriptions": true` in settings.json.
     #[arg(long, value_name = "PATH")]
     pub(crate) mcp_config: Option<String>,
 
@@ -526,6 +526,8 @@ pub(crate) enum Commands {
     /// 管理待辦事項（REQ-241）：`ommd todo <list|create|mark_complete|remove>`。
     #[command(subcommand)]
     Todo(TodoCommand),
+    /// 本機 moda 多代理程式碼審查（REQ-060；對標 `claude ultrareview`）。
+    Ultrareview(crate::commands::ultrareview::UltrareviewArgs),
     /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
     Vim(VimArgs),
     /// Session 用量與預估花費（REQ-081）。`/cost` 與 `/stats` 為別名。

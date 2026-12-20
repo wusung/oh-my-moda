@@ -1,0 +1,19 @@
+//! Presentation of server-pushed MCP events (SA-267／REQ-261 AC-261-02).
+//!
+//! When `mcpEventSubscriptions` is on, each event is written to stderr as one
+//! line (`MCP <server>: <summary>`): visible in the interactive session and,
+//! in `-p` mode, kept out of stdout.
+
+use oh_my_moda_mcp::{McpEvent, McpEventSink};
+use std::sync::Arc;
+
+/// Event sink for this session, or `None` when subscriptions are off
+/// (default; notifications are then dropped as before).
+pub fn session_sink() -> Option<McpEventSink> {
+    sink_if(oh_my_moda_config::mcp_events::enabled())
+}
+
+/// Stderr sink when `enabled`, otherwise `None`.
+pub fn sink_if(enabled: bool) -> Option<McpEventSink> {
+    enabled.then(|| Arc::new(|ev: McpEvent| eprintln!("{}", ev.line())) as McpEventSink)
+}

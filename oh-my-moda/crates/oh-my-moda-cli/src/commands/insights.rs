@@ -1,6 +1,7 @@
 //! `ommd insights` — 本機使用模式分析報告（REQ-082 / FR-082-01～06）。
 //!
-//! 掃描本機會話歷史（僅本機），挑選最多 200 個過往未分析的會話進行分析，過短會話自動略過；
+//! 掃描本機會話歷史（僅本機），報告涵蓋全部會話：分析最近最多 200 個會話（過短會話自動略過），
+//! 每會話分析結果快取於 `analyzed-sessions.json`，未變動者不重算（D-043，見 `insights/cache.rs`）；
 //! 報告輸出為獨立自包含 HTML 檔至 `~/.claude/usage-data/report.html` 並保留帶時間戳副本，
 //! 依 `cleanupPeriodDays`（預設 30 天）於啟動時清理逾期檔案。標頭顯示 `analyzed sessions (total total)`。
 //! 目前分析為本機啟發式計算，不發計費 API 請求，符合 REQ-082 FR-082-05／AC-082-05（本機啟發式，token 用量不計入 /usage 統計）。
@@ -8,7 +9,7 @@
 use crate::*;
 use chrono::Utc;
 use oh_my_moda_agent::cli_session_store::SessionStore;
-use oh_my_moda_agent::history::{entry_tokens, read_history, HistoryEntry};
+use oh_my_moda_agent::history::{entry_tokens, HistoryEntry};
 use oh_my_moda_config::settings::Settings;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -26,7 +27,7 @@ const DEFAULT_CLEANUP_DAYS: u64 = 30;
 const USAGE_DATA_SUBPATH: &str = ".claude/usage-data";
 /// 報告檔名（FR-082-02）。
 const REPORT_NAME: &str = "report.html";
-/// 已分析會話狀態檔名。
+/// 每會話分析快取檔名（D-043）。
 const ANALYZED_STATE_NAME: &str = "analyzed-sessions.json";
 /// 佔位會話 ID（與 SessionStore 一致，REQ-010，不納入分析）。
 const PLACEHOLDER_ID: &str = "00000000-0000-0000-0000-000000000001";
@@ -71,49 +72,15 @@ pub(crate) fn run(_args: InsightsArgs) {
         let _ = cleanup_old_reports(&dir, days);
     }
 
-    let analyzed = load_analyzed(&dir);
     let store = SessionStore::with_default_dir();
-    let sessions = store.list_sessions();
-
-    let mut total = 0usize;
-    let mut new_analyzed: HashSet<String> = analyzed.clone();
-    let mut results: Vec<SessionAnalysis> = Vec::new();
-
-    for rec in &sessions {
-        if rec.id == PLACEHOLDER_ID {
-            continue;
-        }
-        if analyzed.contains(&rec.id) {
-            continue;
-        }
-        // total 統計所有非佔位、尚未分析的會話，不受已分析數上限（MAX_SESSIONS）截斷（AC-082-04）。
-        total += 1;
-        if results.len() >= MAX_SESSIONS {
-            continue;
-        }
-
-        let Ok(id) = uuid::Uuid::parse_str(&rec.id) else {
-            continue;
-        };
-        let path = store.messages_path(&id);
-        let Ok(entries) = read_history(&path) else {
-            continue;
-        };
-        if is_short_session(&entries) {
-            continue;
-        }
-        let analysis = analyze_session(&rec.id, &entries);
-        results.push(analysis);
-        new_analyzed.insert(rec.id.clone());
-    }
-
-    if let Err(e) = save_analyzed(&dir, &new_analyzed) {
-        eprintln!("ommd insights: 儲存已分析會話狀態失敗：{e}");
+    let (collected, next_cache) = cache::collect(&store, &cache::load(&dir));
+    if let Err(e) = cache::save(&dir, &next_cache) {
+        eprintln!("ommd insights: 儲存會話分析快取失敗：{e}");
         std::process::exit(1);
     }
 
     let auto_available = auto_mode_available(&settings);
-    let report = aggregate(&results, total, auto_available);
+    let report = aggregate(&collected.sessions, collected.total, auto_available);
     let html = generate_html(&report);
 
     match write_report(&html, &dir) {
@@ -361,24 +328,6 @@ fn cleanup_old_reports(dir: &Path, days: u64) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 載入已分析會話集合。
-fn load_analyzed(dir: &Path) -> HashSet<String> {
-    let path = dir.join(ANALYZED_STATE_NAME);
-    let content = match fs::read_to_string(&path) {
-        Ok(c) => c,
-        Err(_) => return HashSet::new(),
-    };
-    serde_json::from_str::<Vec<String>>(&content).unwrap_or_default().into_iter().collect()
-}
-
-/// 儲存已分析會話集合。
-fn save_analyzed(dir: &Path, analyzed: &HashSet<String>) -> std::io::Result<()> {
-    let path = dir.join(ANALYZED_STATE_NAME);
-    let mut v: Vec<String> = analyzed.iter().cloned().collect();
-    v.sort();
-    fs::write(&path, serde_json::to_string_pretty(&v).unwrap_or_default())
-}
-
 /// auto mode 是否可用（settings 有 autoMode 規則）。
 fn auto_mode_available(settings: &Settings) -> bool {
     let am = &settings.auto_mode;
@@ -405,6 +354,8 @@ fn escape_html(s: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
 }
+
+mod cache;
 
 #[cfg(test)]
 mod tests;

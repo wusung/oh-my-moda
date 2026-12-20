@@ -25,14 +25,17 @@ fn redact_hides_credential_in_messages() {
 #[test]
 fn save_credential_writes_0600_file() {
     // NFR-079-01／AC-079-02：檔案 0600、目錄 0700，檔內憑證與輸入一致。
-    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().expect("建立臨時目錄");
     let path = dir.path().join(".ommd").join("token.json");
     save_credential(&path, "cred-value-not-a-secret").expect("寫入憑證檔");
-    let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o600);
-    let dmode = std::fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777;
-    assert_eq!(dmode, 0o700);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let dmode = std::fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777;
+        assert_eq!(dmode, 0o700);
+    }
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(v["token"], "cred-value-not-a-secret");
 }

@@ -5,6 +5,7 @@
 
 use super::*;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs as unix_fs;
 use std::path::PathBuf;
 
@@ -99,6 +100,8 @@ fn restore_writes_snapshot_content() {
     assert_eq!(fs::read_to_string(&file).unwrap(), "v1");
 }
 
+// symlink 建立用 unix API（Windows 需特權），僅 unix（D-040）。
+#[cfg(unix)]
 #[test]
 fn restore_symlink_skipped_and_target_untouched() {
     let root = tempfile::tempdir().unwrap();
