@@ -96,6 +96,35 @@ MODULE-LINT OK 455
 ### 共同
 試跑性質：不開 PR、不改 backlog、不 push、不通知 lead／platform。未執行 `cargo test`/`build`/`clippy`（依 handoff 禁止）。正式 Redo 由 swe-20262003 處理。
 
+### 第三階段（Steps 13-18）
+**commit:** `9f5bb6b1e`
+**變更：** 3 files changed, 114 insertions(+), 2 deletions(-)
+
+- `crates/oh-my-moda-model/src/model_limits.rs`：新增 `cached_models_json(client, url, api_key)` 程序內快取（連失敗結果 `None` 也快取，同一 url 只抓一次）；逾時 5 秒，不在持有 Mutex guard 時 `.await`，逾時/連線錯誤/非 2xx/JSON 解析失敗皆回 `None`，不印東西、不記錄金鑰。
+- `crates/oh-my-moda-model/src/anthropic.rs`：新欄位 `use_model_limits: bool`（`with_timeouts` 設 `true`；`with_default_max_tokens` 設 `false`；`with_model` 複製欄位）；新私有 async 方法 `default_max_tokens_for_request(&self, api_key)`（`use_model_limits` false 時回 `default_max_tokens`；否則快取抓 JSON，有結果時回 `limits_from_models_json(...).default_max_tokens()`，無時回 `default_max_tokens`）；`generate_with_events` 組 payload 前先 `let default = self.default_max_tokens_for_request(&api_key).await;`，兩個 resolve 函式改傳 `default`；新增 `use crate::model_limits::{cached_models_json, limits_from_models_json};` import。
+- `crates/oh-my-moda-model/src/model_limits/tests.rs`：新增 `#[tokio::test] cached_models_json_connection_failure_returns_none_and_caches`（連不上的 url 第一次、第二次都回 None）。
+
+**cargo check 末行（無錯誤）：**
+```
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.26s
+```
+
+**module_lint 末行：**
+```
+MODULE-LINT OK 455
+```
+
+### 陷阱分析（Reply 回答，未改測試）
+
+(1) stub 收到 `GET /v1/models` 時會怎樣：
+`sa039`、`sa012`、`sa133` 的 `start_sse_mock` 用同一個腳本隊列與 `idx` 計數器。每個連線（含 `GET /v1/models`）都會：把 request body 推入 `requests`、`responses.get(idx)` 取腳本、`idx += 1`、依 body 是否含 `"stream":true` 回 `sse` 或 `json`。`GET /v1/models` 不含 `stream: true`，會被當作普通 JSON 要求，吃掉一個腳本回應並回 `scripted.json`（一個完整 Messages 回應），而不是 404 或空回應。
+
+(2) 哪些測試可能因此失敗：
+`sa133_unchecked_action.rs`（主模型 tool_use → 分類器 → 主模型收尾，腳本 3 筆）與 `sa039_forward_subagent_text.rs`（3 筆腳本）、`sa012_output_format.rs`（請求順序嚴格）。一旦每次 `generate_with_events` 前多發一次 `GET /v1/models`，mock 會吃掉第一個腳本回應，導致主模型拿到錯誤的 SSE/JSON 腳本，請求順序與預期不符，測試可能失敗（例如 `sa133` 的主模型本該拿到 `sse_tool_use`，卻拿到分類器的腳本；或 `requests.len()` 與預期不符）。
+
+(3) 建議的處理方式：
+**只分析，不改測試。** 建議由正式 Redo 的 PR 在合併前，以 `cargo test` 跑全套 `crates/oh-my-moda-cli/tests/` 與 crate 內部測試，確認哪些 stub 被多出來的 GET 影響；若失敗，由 Lead 裁決是改 stub 腳本（在開頭加一筆回應 /v1/models）還是改 `cached_models_json` 快取策略（例如只在非 mock 環境抓、或讓測試可注入 fake）。本試跑不跑 `cargo test`（依 handoff 禁止），故不做任何測試檔異動。
+
 ## 第二階段（OMMD-WATCH 2026-12-20 追加）：解析模型清單的上限（Lead 裁決 (a) 的解析部分）
 
 同一 worktree、同一分支，接在 ba89de5f2 之後。
@@ -170,3 +199,40 @@ MODULE-LINT OK 455
 16. Bash：module_lint（同 Step 4）。
 17. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd add -A oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd commit -m "D-060: anthropic 路徑依模型清單上限決定 max_tokens 預設（試跑）"`。
 18. 在 `## Reply` 的第二階段之後加「### 第三階段」：commit、cargo check 末行、lint 末行，以及陷阱的三個回答。
+
+（第三階段修正 commit 8c60e423e，OMMD-WATCH 審查通過；cargo check -p model -p cli --tests Finished、lint OK 455。）
+
+## 第四階段（OMMD-WATCH 2026-12-20 追加）：moda 路徑共用同一套（Lead 裁決「anthropic 與 moda 共用同一個函式」）
+
+同一 worktree、同一分支，接在 8c60e423e 之後。
+
+### 背景（OMMD-WATCH 以 8c60e423e 核對）
+- `$WT/crates/oh-my-moda-model/src/moda.rs`（261 行）：
+  - `generate`（:90 起）組 payload 時 `"max_tokens": resolve_max_tokens(DEFAULT_MAX_TOKENS)`（約 :113）；
+  - 請求是 `POST {endpoint}/chat/completions`，認證 header 是 `Authorization: Bearer <key>`（:125-126），**不是** anthropic 的 `x-api-key`；
+  - `self.endpoint` 本身已含 `/v1`（例：`https://api.moda.ai/v1`），所以模型清單網址是 `{endpoint}/models`；
+  - `self.model` 是 `Option<String>`，`generate` 內已解出 `model: &str`；
+  - `fn with_model`（:165）用結構字面值建構 `ModaModel`。
+- `$WT/crates/oh-my-moda-model/src/model_limits.rs` 的 `cached_models_json(client, url, api_key)` 寫死 anthropic header。
+
+### 範圍
+1. `model_limits.rs`：
+   - 新增 `pub async fn cached_models_json_with_headers(client: &reqwest::Client, url: &str, headers: &[(&str, String)]) -> Option<serde_json::Value>`，把現有的抓取與快取邏輯搬進來，header 改由參數逐一加入；
+   - 原 `cached_models_json(client, url, api_key)` 改成一行委派：傳 `[("x-api-key", api_key.to_string()), ("anthropic-version", "2023-06-01".to_string())]`。簽名不變，anthropic.rs 不用改；
+   - 快取鍵維持 url。
+2. `moda.rs` 的 `generate`：在組 payload 前算
+   `let default = match cached_models_json_with_headers(&self.client, &format!("{}/models", self.endpoint.trim_end_matches('/')), &[("Authorization", format!("Bearer {}", api_key))]).await { Some(json) => limits_from_models_json(&json, model).default_max_tokens(), None => DEFAULT_MAX_TOKENS };`
+   再把 `resolve_max_tokens(DEFAULT_MAX_TOKENS)` 改成 `resolve_max_tokens(default)`，並更新 :110 附近的註解。若 `generate` 會因此超過 100 行，就把這段抽成 `impl ModaModel` 的私有 async 方法。
+3. 測試加在 `model_limits/tests.rs`：`cached_models_json_with_headers` 對另一個連不上的網址（例如 `http://127.0.0.1:1/v1/moda-models`）回 None，並且 `MODELS_CACHE` 有這個鍵。**不要用和既有測試相同的網址**：快取是全程序共用的，網址相同會互相干擾。
+
+### 陷阱
+- 金鑰只能放進 header，不能出現在快取鍵、錯誤訊息或任何輸出裡。
+- 不要改 `with_model`：`ModaModel` 這次沒有加欄位，字面值不用動。若你加了欄位，就要一起補。
+
+### Steps（第四階段）
+19. Read `moda.rs` 第 1-10、50-135、160-175 行，以及 `model_limits.rs` 全檔。證據：貼行號。
+20. Edit 範圍 1～3。證據：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd diff --stat`。
+21. Bash：`cd $WT && timeout 600 cargo check -p oh-my-moda-model -p oh-my-moda-cli --tests 2>&1 | tail -30`（最多 2 次；禁止 cargo test／build／clippy）。
+22. Bash：module_lint（同 Step 4）。
+23. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd add -A oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd commit -m "D-060: moda 路徑共用模型清單上限（試跑）"`。
+24. 在 `## Reply` 加「### 第四階段」：commit、cargo check 末行、lint 末行。

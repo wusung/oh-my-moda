@@ -2,20 +2,24 @@
 **PR:** #509 https://github.com/wusung/oh-my-moda/pull/509
 **分支：** D-070-swe-20261997
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-070-swe-20261997
-**Head：** 7d77841da911c0cf3dd0a812845c4b5aebc9594c
+**Head：** 93668599978a4b305171973ede3f411de67ec869
 **標題：** D-070: 明示 --permission-prompts auto 不走分類器、auto 模式警告與拒絕訊息如實
-**開立：** task_pr.py 2026-12-20 18:23:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 18:58:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-070　**分支：** D-070-swe-20261997　**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-070-swe-20261997
 
-## 本次修正（swe-20262036，退回原因：CI FAIL run 50609940565，head 99df6cde2）
-- 失敗 job 為 `scripts-e2e`，推進器判定與 main 027416557bdf 當時的失敗相同（main 壞掉，PR CI 在壞的 main 上跑）。
-- 處置：`git merge main`（本機 main ae2eac83e，不 rebase），無衝突；合入內容在 `oh-my-moda/` 下只有需求文件。本任務程式碼未改，重推觸發新 CI。
-- `MODULE-LINT OK 456`。
-- 筆記：`docs/notes/swe/D-070.md`（新增 `## 2026-12-20 swe-20262036`）。
+## 本次修正（swe-20262040，退回原因：CI FAIL run 50612934957，head 7d77841da）
+- 以 `gh run view 50612934957 --log-failed` 實查，兩個 job 失敗：
+  - `scripts-e2e`：`test_swe_facts_multi_wt.MultiWorktree.test_bash_swe_wt`。main 在 9059969fb（#518，暫存 repo 補複製 task_ids.py）已修好。處置：`git merge main`（本機 main 8a1560d08，不 rebase），無衝突。
+  - `build-test`：13 項 `no model configured`（d057_print_permission_mode 4、cli d060_max_tokens 3、model d060_max_tokens 2、sa202 2、sa202_interactive_tools 1、sa104_background_flow 1）。main 11f5c6b90 的 CI（run 50613747584）也有同樣的失敗，這些測試檔與 main 相同（`git diff main HEAD` 不含），屬 main 既有問題（D-064 拿掉預設模型後未補 `OMMD_MODEL`）。依範圍規則本任務不修，請 lead 另開單。
+- 合入後核對 SA-203 改的 `loop_.rs`：mode 改由 `plan_mode.get()` 經 `apply_gate`，`auto_gate::gate(prompts, …)` 的接點不變。
+- 本任務程式碼未改；`MODULE-LINT OK 458`。筆記：`docs/notes/swe/D-070.md`（新增 `## 2026-12-20 swe-20262040`）。
 
 ```
+936685999 D-070: 合入 main（8a1560d08）取得 #518 test_swe_facts_multi_wt 修正重跑 CI；build-test 13 項 no model configured 屬 main 既有失敗，本任務程式碼未改
+7a5262a20 Merge branch 'main' into D-070-swe-20261997
+bafe4e019 Merge branch 'main' into D-070-swe-20261997
 7d77841da D-070: 合入 main（ae2eac83e）重跑 CI；scripts-e2e 失敗屬 main 027416557bdf 當時壞掉，本任務程式碼未改
 07ac4a414 Merge branch 'main' into D-070-swe-20261997
 99df6cde2 D-070: 合入 main 解 loop_.rs mod 宣告衝突（保留 accepted_program_gate 與 auto_gate，依字母序）
@@ -24,12 +28,10 @@ b42e7ba57 D-070: 合入 main 解 setup.rs mod 宣告衝突；sa133 測試補 OMM
 c4d756534 D-070: 明示 --permission-prompts auto 不走分類器、auto 模式警告與拒絕訊息如實
 ```
 
-## 本機測試（合入 main ae2eac83e 後）
+## 本機測試（合入 main 後）
 - `cargo check --workspace --tests` 通過。
-- `cargo test --workspace --no-fail-fast`：130 個 test result，1717 passed／15 failed。
-  - D-070 相關全部通過：`loop_::auto_gate` 4/4、`setup::auto_mode_notice` 4/4、`sa133_unchecked_action` 7/7（含 d070_a／d070_b）。
-  - 13 項 `no model configured`（`d057_print_permission_mode` 4、`cli d060_max_tokens` 3、`model d060_max_tokens` 2、`sa202` 2、`sa202_interactive_tools` 1、`sa104_background_flow` 1）：測試檔與 main 相同，屬 main 既有問題（D-064 拿掉預設模型後未設 `OMMD_MODEL`），不在本任務範圍。
-  - 2 項 `d018_input_echo`（PTY 逾時）：全套併發負載下的時序問題；單獨重跑 `ok. 4 passed; 0 failed`，測試檔與 main 相同。
+- `cargo test --workspace --no-fail-fast`：133 個 test result，1735 passed／13 failed；13 項即上述 main 既有的 `no model configured`。
+- D-070 相關全部通過：`loop_::auto_gate` 4/4、`setup::auto_mode_notice` 4/4、`sa133_unchecked_action` 7/7（含 d070_a／d070_b）。
 
 ---
 
@@ -49,6 +51,6 @@ c4d756534 D-070: 明示 --permission-prompts auto 不走分類器、auto 模式�
 
 ## 已知（不在本項）
 - `-p` 預設的 `note: --print is non-interactive; tool calls denied by default` 在 auto 模式下會與分類器 note 同時出現，文字不夠精確；屬 D-006／D-057 範圍，未改。
-- main 既有 13 項 `no model configured` 測試失敗需另開單補 `OMMD_MODEL`，請 lead 裁決。
+- main 既有 13 項 `no model configured` 測試失敗（CI build-test 會因此仍 FAIL）需另開單補 `OMMD_MODEL`，請 lead 裁決。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

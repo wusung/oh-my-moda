@@ -11,6 +11,7 @@ skip() { echo "SKIP $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 
 unset $(env | grep -oE '^(OMMD|MODA|ANTHROPIC)_[A-Z0-9_]*') 2>/dev/null   # 含 OMMD_MODEL_READ_TIMEOUT_SECS：用預設 120 秒
+export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id
 ROOT="$SB/acc-d049"; rm -rf "$ROOT" "$SB/D-049-home"; mkdir -p "$ROOT/proj" || exit 2
 export HOME="$SB/D-049-home"; mkdir -p "$HOME"
 TK="d049-test-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
