@@ -2,11 +2,39 @@
 **PR:** #492 https://github.com/wusung/oh-my-moda/pull/492
 **分支：** SA-305-swe-20261957
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957
-**Head：** 1a4496aa03af1d18dde96584ad8c3b5291ccf773
+**Head：** 9ca05065bf731cdb138868bb032e767d831ae458
 **標題：** SA-305: MCP tools/list 接線，以 mcp__<server>__<tool> 個別工具提供（REQ-287）
-**開立：** task_pr.py 2026-12-20 12:08:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 13:02:38（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**Task ID:** SA-305　**分支:** SA-305-swe-20261957　**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957
+
+## 本次修正（2026-12-20 swe-20261974，退回原因：與 main 衝突）
+`git merge main`（不 rebase）後處理：
+| 項目 | 處置 | 原因 |
+|---|---|---|
+| `oh-my-moda-config/src/lib.rs` | `mcp_rules`、`mcpjson_choices` 兩 mod 並存 | 兩邊各新增一個模組 |
+| `oh-my-moda-model/src/anthropic.rs` | `tool_name_limit` 與 D-049 `generate` 文件註解並存 | 同一位置各自新增 |
+| `scripts/module-baseline.json` | loop_.rs 取 main 的 1269；loop_.rs 把 `use std::pin::Pin;`／`use std::future::Future;` 合為一行 | 基準只能下修；合併後因 `mod mcp_sync;` 多 1 行 |
+| `oh-my-moda-cli/tests/d052_mcp_session_load.rs`（main 新進 D-052） | 改呼叫 `mcp__<server>__echo`；未載入 server 以 `Tool mcp__<server>__echo not found` 判定；刪除 `strict-mcp-config: MCP server 'proj'` 斷言 | 通用 `mcp` 工具已依 FR-287-08 移除，未載入的 server 不提供工具；strict 時的拒絕改由「工具不存在＋未 spawn」驗證 |
+
+D-052 的 scope 合併設定（`setup.rs::resolve_mcp_config`）經 `mcp_tool::install` 傳入 hub，行為面無需改動。
+
+```
+$ git log --oneline main..HEAD
+9ca05065b SA-305: merge main 解衝突（D-052 測試改用 mcp__<server>__echo）
+1a4496aa0 SA-305: MCP tools/list 接線，以 mcp__<server>__<tool> 個別工具提供（REQ-287）
+```
+
+本輪驗證：
+- `cargo check --workspace --tests`：EXIT 0
+- `cargo test -p oh-my-moda-cli --test d052_mcp_session_load`：5 passed; 0 failed
+- `cargo test --workspace --no-fail-fast`：118 個 test result 中 117 個 ok；唯一失敗 `commands::plugin::install::tests::run_install_commands_aggregates_any_failure`（`assertion failed: !printed`，只執行 `exit 0`／`exit 1`，`run_install_command` 本分支未改，與前一輪同類平行負載偶發），單獨重跑 3 次 9/9 ok。CI 為最終判定。
+- `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 421
+
+---
+（以下為原 PR 說明）
+
 ## 摘要
 每個 MCP server 完成 initialize 後平行呼叫 `tools/list`，把每個工具以 `mcp__<server>__<tool>` 個別工具提供給模型；呼叫走 D-036 stdio transport；失敗的 server 不註冊工具並在 stderr 說明；權限規則以全名、依 Claude Code 語意比對。需求：`oh-my-moda/docs/requirements/sa/REQ-287-mcp-tools-list-wiring.md`。
 
