@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-553-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 524ab80666a7f2464a05713cd293ab5d54745126
+**Review：** PASS
+
+D-053 單一任務（PR #553，head 524ab80666a7f2464a05713cd293ab5d54745126），逐條核對驗收條件與 REQ-066：
+- AC #6：`mcp add-json type:websocket` 拒絕，exit≠0，不寫入設定（整合測試 h 已覆蓋 rc 與不寫入）；`type:ws` 暫時拒絕，stderr 註明「ommd 尚未支援 WebSocket 傳輸（D-087）」（i）；`streamable-http` 接受為 http 別名，寫入 `type=http` 且不寫 `transport` 鍵（j、k）；`mcp add --transport` 未變更，維持 stdio/sse/http。
+- 移除了 `add_json.rs` 寫死的 `allow_websocket=true` 與其陳舊註解，改由 `resolve_transport` 統一解析 `type`；`mcp add` 路徑未碰。
+- 新增 `add_json/tests.rs` 單元測試 3 筆、`tests/d053_mcp_scope.rs` h～k 4 筆整合測試；`docs/notes/swe/D-053.md` 補 Redo 筆記。
+- 無與任務無關的改動；無 scripts/hooks/.claude/.github/AGENTS.md 變動；無備份／暫存檔；無巢狀重複目錄；無 crates/ 外不會編譯的 .rs；無憑證；checks.md 自動檢查項目皆清。
+
+非阻塞觀察：REQ-066 AC-066-04(a)/(b) 對訊息內容有更精確要求（`unknown "type"`；ws 訊息須含伺服器名稱），與本單合併單「列出 stdio/sse/http/ws」的描述不完全一致，建議於 D-087 併入處理或由 SA/PM 對齊訊息文案；不影響本 PR 拒絕/不寫入/別名的核心行為，不阻合入。
