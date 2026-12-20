@@ -301,6 +301,8 @@
 |`/security-review` 資安審查|審查目前分支相對 origin 預設分支的 diff 之資安風險，需 `origin` remote【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P2，M）|REQ-280-security-review-command.md|
 |`/reload-plugins`／`/reload-skills`|免重啟重新載入 plugin 與 skill；MCP 工具集合變動時預設警告略過，`--force` 執行【來源: https://code.claude.com/docs/en/commands】|未實作|M2（P2，M）|REQ-281-reload-plugins-skills.md|
 |`/team-onboarding` 上手指南|分析過去 30 天會話、命令、MCP 使用，產生 markdown 上手指南【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P3，S）|REQ-282-team-onboarding-command.md|
+|`rm` 安全移除背景會話|未推送 commit／未提交變更時拒絕並回報 `<commit>@<worktree-id>`；`--discard-unpushed`、`--force-remove-worktree`；對話保留【來源: claude rm --help（2.1.353）】|未實作|M2（P2，M）|REQ-283-background-session-rm-safety.md|
+|`gateway` 選項對標（`--config` YAML、`--check config`）|CC 只有 `--config <path>` 與 `--check <checks...>`（Available: config），REQ-101 的 `--port`／`--host`／`--tls-*` 不存在；`--check config` 驗證檔案、YAML、必填 listen／upstreams／session／store【來源: claude gateway --help（2.1.353）＋sa 實測】|未實作|M3（P3，S）|REQ-284-gateway-config-check.md|
 
 ## Changelog 比對紀錄
 
@@ -382,6 +384,8 @@
 - 官方文件巡檢 2026-12-20 `/heapdump`：不適用：輸出 JavaScript heap snapshot，ommd 為 Rust 實作
 - 官方文件巡檢 2026-12-20 `/bug`：不適用：回報對象為 Anthropic；回饋功能已由 REQ-150 SendFeedback 涵蓋
 - 官方文件巡檢 2026-12-20 `/pr-comments`、`/ultraplan`：不適用：官方已移除
+- 官方文件巡檢 2026-12-20（`claude --help` 與各子命令 `--help` 選項逐一比對 REQ 全文，cc-changelog UPTODATE v2.1.353）：`rm --discard-unpushed`／`--force-remove-worktree`、`gateway --check`／`--config`：已建 REQ-283、REQ-284
+- 官方文件巡檢 2026-12-20 `plugin tag`、`plugin restore-set-aside`：不適用（已涵蓋）：REQ-063 已列兩子命令
 - v2.1.341 Fixed sessions starting in auto mode when `"defaultMode": "default"` is at the top level of your managed or user settings; they now start in manual mode：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed plugins and skills from your claude.ai account not syncing when `DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when your editor's telemetry is off in VS Code：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed remote MCP servers asking you to sign in again after several sessions used them at once, and your answer to a server's question sometimes being lost：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
