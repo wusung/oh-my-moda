@@ -14,6 +14,14 @@ use std::time::SystemTime;
 /// herdr 工作區，也不會建立或刪除任何 tab／pane。
 const FAKE_HERDR_DIR: &str = "ommd-d004-fake-herdr";
 
+/// `env::set_var("OMMD_HERDR_CMD")` 與 `herdr_cmd()` 內的 `env::var("OMMD_HERDR_CMD")`
+/// 皆操作行程全域環境變數；cargo 測試預設多執行緒並行，兩者交錯是未定義
+/// 行為（Rust std 文件：set_var 不得與其他執行緒的環境變數存取並行）。
+/// CI 上會讀到錯誤/空路徑，導致 `Command::new` 失敗並被 `expect` panic。
+/// 每個測試在「安裝假 herdr → 呼叫 instance 函式」整段持此鎖，串行化
+/// set_var 與 var，避免 CI 偶發性失敗。
+static FAKE_HERDR_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn fake_herdr_script_content() -> String {
     r#"#!/bin/bash
 # 假 herdr，僅供 D-004 測試使用；不操作真實 herdr。
@@ -79,6 +87,7 @@ fn install_fake_herdr() {
 
 #[test]
 fn test_list_instances_fake_herdr() {
+    let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let instances = instance::list_instances();
     assert!(instances.is_array(), "list_instances 應回傳陣列：{instances:?}");
@@ -97,6 +106,7 @@ fn test_list_instances_fake_herdr() {
 
 #[test]
 fn test_start_instance_fixed_label_fake_herdr() {
+    let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::start_instance("lead");
     assert_eq!(
@@ -109,6 +119,7 @@ fn test_start_instance_fixed_label_fake_herdr() {
 
 #[test]
 fn test_start_instance_swe_label_fake_herdr() {
+    let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::start_instance("swe-123");
     assert_eq!(
@@ -121,6 +132,7 @@ fn test_start_instance_swe_label_fake_herdr() {
 
 #[test]
 fn test_start_instance_invalid_label_no_herdr() {
+    let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::start_instance("invalid-label");
     assert!(result.get("error").is_some());
@@ -135,6 +147,7 @@ fn test_start_instance_invalid_label_no_herdr() {
 
 #[test]
 fn test_stop_instance_fake_herdr() {
+    let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::stop_instance("wD:pFAKE");
     assert_eq!(result.get("status").and_then(|v| v.as_str()), Some("stopped"));
@@ -149,6 +162,7 @@ fn test_stop_instance_invalid_pane() {
 
 #[test]
 fn test_restart_instance_fake_herdr() {
+    let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::restart_instance("wD:pFAKE");
     assert_eq!(
@@ -160,6 +174,7 @@ fn test_restart_instance_fake_herdr() {
 
 #[test]
 fn test_logs_instance_fake_herdr() {
+    let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::logs_instance("wD:pFAKE");
     assert_eq!(

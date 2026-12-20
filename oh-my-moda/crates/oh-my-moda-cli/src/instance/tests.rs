@@ -7,6 +7,14 @@ use std::os::unix::fs::PermissionsExt;
 
 use super::*;
 
+/// `env::set_var("OMMD_HERDR_CMD")` 與 `herdr_cmd()` 內的 `env::var("OMMD_HERDR_CMD")`
+/// 皆操作行程全域環境變數；cargo 測試預設多執行緒並行，兩者交錯是未定義
+/// 行為（Rust std 文件：set_var 不得與其他執行緒的環境變數存取並行）。
+/// CI 上會讀到錯誤/空路徑，導致 `Command::new` 失敗並被 `expect` panic。
+/// 每個測試在「安裝假 herdr → 呼叫 instance 函式」整段持此鎖，串行化
+/// set_var 與 var，避免 CI 偶發性失敗。
+static FAKE_HERDR_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// 安裝假 herdr 到獨立目錄，並透過 `OMMD_HERDR_CMD` 指定其絕對路徑，
 /// 不碰 PATH，避免測試二進位檔內不同 process 因 PATH 競爭而呼叫真 herdr。
 fn install_fake_herdr() {
@@ -42,6 +50,7 @@ fn install_fake_herdr() {
 
 #[test]
 fn start_instance_swe_label_reads_pane_id_from_root_pane() {
+    let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = start_instance("swe-123");
     assert_eq!(result.get("pane_id").and_then(|v| v.as_str()), Some("wD:pAB"));
@@ -51,6 +60,7 @@ fn start_instance_swe_label_reads_pane_id_from_root_pane() {
 
 #[test]
 fn start_instance_swe_label_missing_root_pane_pane_id_is_error() {
+    let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = start_instance("swe-456");
     assert!(result.get("error").is_some());
@@ -64,6 +74,7 @@ fn start_instance_swe_label_missing_root_pane_pane_id_is_error() {
 
 #[test]
 fn start_instance_invalid_label_returns_error_without_herdr() {
+    let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = start_instance("invalid-label");
     assert!(result.get("error").is_some());
@@ -75,6 +86,7 @@ fn start_instance_invalid_label_returns_error_without_herdr() {
 
 #[test]
 fn list_instances_returns_array_with_fake_herdr() {
+    let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let instances = list_instances();
     assert!(instances.is_array());
