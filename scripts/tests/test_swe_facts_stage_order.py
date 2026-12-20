@@ -29,7 +29,9 @@ def age(p, sec):
     os.utime(p, (t, t))
 
 
-class StageOrder(unittest.TestCase):
+class Repo(unittest.TestCase):
+    """共用拋棄式 repo（D-31-swe-83 worktree、派工單）；本身沒有測試。"""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.tmp.name).resolve() / "repo"
@@ -85,6 +87,8 @@ class StageOrder(unittest.TestCase):
     def stage(self):
         return swe_facts.facts(self.ctx, LBL)
 
+
+class StageOrder(Repo):
     # ① 同 head 只改說明重推（task_pr.py 允許）／已合入
     def test_desc_only_label_fix_is_wait(self):
         """D-031 #420：merge-guard 以「純文件」退回 → 同 head 只改說明重推，紀錄比退回檔新且說明含「**純文件：** 是」→ wait，不是 fix。"""
@@ -184,6 +188,53 @@ class StageOrder(unittest.TestCase):
         self.assertEqual(self.stage()[0], "start")
         self.record(merged=True, path=self.hd / "archive" / f"{TID}-merge-platform.md", branch=f"{TID}-swe-1")
         self.assertEqual(self.stage()[0], "start")
+
+
+class BackportSealed(Repo):
+    """backport 派工單（<TaskID>-backport-vX.Y.Z-<label>.md）：分支已封存（登記 head＝tip）→ done（2026-12-20 swe-20261908／SA-103-backport-v0.8.0 被判 handoff）。
+    另建 backport 分支與派工單（比 Repo 的派工單新，成為本 label 最新派工單）。"""
+    BR = "SA-7-backport-v0.8.0"
+
+    def setUp(self):
+        super().setUp()
+        self.reg = pathlib.Path(self.tmp.name) / "backports"
+        self._bpreg = os.environ.get("BPREG")
+        os.environ["BPREG"] = str(self.reg)
+        self.bwt = pathlib.Path(f"{self.root}-wt") / self.BR
+        self.git("worktree", "add", "-q", "-b", self.BR, str(self.bwt), "main")
+        (self.bwt / "b.txt").write_text("b\n")
+        self.git("add", "b.txt", cwd=self.bwt)
+        self.git("commit", "-qm", "SA-7: backport", cwd=self.bwt)
+        self.btip = self.git("rev-parse", "HEAD", cwd=self.bwt)
+        (self.hd / f"{self.BR}-{LBL}.md").write_text(f"**Task ID:** SA-7（出版線 backport）\n**Worktree:** {self.bwt}（分支 {self.BR}）\n")
+
+    def tearDown(self):
+        if self._bpreg is None:
+            os.environ.pop("BPREG", None)
+        else:
+            os.environ["BPREG"] = self._bpreg
+        super().tearDown()
+
+    def seal(self, head):
+        self.reg.write_text(f"{self.BR} SA-7 0.8.0 - {'b' * 40} -\n{self.BR} SA-7 0.8.0 {head} {'b' * 40} -\n")
+
+    def test_backport_sealed_is_done(self):
+        self.assertEqual(self.stage()[0], "handoff", "未封存 → 照常 handoff")
+        self.seal(self.btip)
+        st, tid, msg = self.stage()
+        self.assertEqual((st, tid), ("done", "SA-7"), msg)
+        self.assertIn("已封存", msg)
+
+    def test_backport_tip_moved_or_dirty_not_done(self):
+        self.seal(self.btip)
+        (self.bwt / "b.txt").write_text("c\n")
+        self.assertNotEqual(self.stage()[0], "done", "有未提交改動 → 不算完工")
+        self.git("commit", "-qam", "SA-7: more", cwd=self.bwt)
+        self.assertEqual(self.stage()[0], "handoff", "封存後又 commit（tip≠登記 head）→ 不算完工")
+
+    def test_backport_registered_unsealed_not_done(self):
+        self.reg.write_text(f"{self.BR} SA-7 0.8.0 - {'b' * 40} -\n")
+        self.assertEqual(self.stage()[0], "handoff")
 
 
 if __name__ == "__main__":
