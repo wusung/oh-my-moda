@@ -18,3 +18,8 @@
 
 ## Reply
 （platform 填寫：commit hash、改動行號）
+- commit 539caef4f（只改 /home/ubuntu/Workspace/oh-my-moda/docs/usage.md）
+- 改動行號：1501～1502（兩條拒絕規則由「錯誤含 …」改為「拒絕連線（內部原因為 …）」，避免與實測矛盾）；1504（刪除「錯誤訊息會指出是哪一張憑證（subject）與原因」）；1506 新增「**已知問題**」一行（D-083，v0.10.0 修正，含檢查 basicConstraints／keyUsage／EKU 指引）
+- 依據：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-261.md 第 18 行實測
+**完成：** 2026-12-20 18:51
+**Done：** 2026-12-20 18:51
