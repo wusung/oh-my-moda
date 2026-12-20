@@ -29,6 +29,7 @@ allow = [
   "Unicode-3.0",
   "CDLA-Permissive-2.0",   # webpki-roots（Mozilla 根憑證資料）
   "MPL-2.0",               # option-ext（檔案層級 copyleft，不修改其原始碼即可隨 MIT 散布）
+  "MIT-0",                 # borrow-or-share（jsonschema 相依；MIT 去掉署名要求，OSI 核准）
 ]
 confidence-threshold = 0.8
 
@@ -50,6 +51,11 @@ license-files = []
 
 [[licenses.clarify]]
 crate = "oh-my-moda-hooks"
+expression = "MIT"
+license-files = []
+
+[[licenses.clarify]]
+crate = "oh-my-moda-mcp"
 expression = "MIT"
 license-files = []
 
