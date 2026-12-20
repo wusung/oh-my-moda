@@ -2,25 +2,30 @@
 **PR:** #475 https://github.com/wusung/oh-my-moda/pull/475
 **分支：** SA-117-swe-20261935
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-117-swe-20261935
-**Head：** c3a29ed674e626313a4d232ceee6b236510b3651
+**Head：** 39d49654bf47b2f4edbacaa31dfc23c2d24033aa
 **標題：** Redo accept-program 允許清單接上 Bash 權限閘門
-**開立：** task_pr.py 2026-12-20 13:27:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 14:33:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-117（PR 檢查沒過，修正：review agent FAIL，head 7d6f99b8e）
+**Task ID:** SA-117（PR 與 main 衝突，修正：head c3a29ed67）
 **Branch:** SA-117-swe-20261935
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-117-swe-20261935
-**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-117-swe-20261980.md
+**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-117-swe-20261991.md
 **REQ:** docs/requirements/sa/REQ-108-accept-program.md
 
 ## Commits
 ```
+39d49654b SA-117: merge main 解 oh-my-moda-config/Cargo.toml 依賴衝突（保留 chrono 與 sha2）
 c3a29ed67 SA-117: 程式 token 必須是純字面才放行（堵 $PWD／~／glob／引號展開繞過核對）
 7d6f99b8e SA-117: 環境變數前綴命令不自動放行（堵 PATH=／LD_PRELOAD= 繞過核對）
 85d2bc3da SA-117: Redo accept-program 允許清單接上 Bash 權限閘門（AC-108-01）
 ```
 
-## 本次修正（PR #475 review agent FAIL，head 7d6f99b8e）
+## 本次修正（PR #475 與 main 衝突，head c3a29ed67）
+- `git merge main`（不 rebase）。唯一衝突：`crates/oh-my-moda-config/Cargo.toml` `[dependencies]`，本分支加 `sha2`、main 加 `chrono` → 兩者都保留。無行為改動。
+- 自動合併檔已核對：`oh-my-moda-config/src/lib.rs` 只多 `pub mod accepted_programs;`；`scripts/module-baseline.json` 保留本分支下修值。
+
+## 前一輪修正（PR #475 review agent FAIL，head 7d6f99b8e）
 | 退回原因 | 修正 |
 |---|---|
 | `resolve_program` 以字面路徑解析程式 token，但 `sh -c` 會先做變數／glob 展開；`$PWD/git`（repo 附字面 `$PWD` symlink → /usr/bin）被核對成已受理 git，實際執行 `cwd/git`；`$HOME/…`、`$OLDPWD/…`、`*?[` 同類 | 改用白名單：`is_literal_program` 只接受 ASCII 英數與 `/._+,:@%-`。含 `$`、`~`、`*?[]`、`{}`、引號、反斜線、括號／重導向、非 ASCII 字元的程式 token 一律 NotAccepted，且不解析 |
@@ -41,9 +46,9 @@ c3a29ed67 SA-117: 程式 token 必須是純字面才放行（堵 $PWD／~／glob
 - AC-108-02／03 行為不變。
 
 ## 驗證
-- `cargo check --workspace --tests`：通過。
-- `cargo test --workspace --no-fail-fast`：全部 test result 加總 1469 passed、0 failed。
-- `module_lint.py`：MODULE-LINT OK 412。
+- `cargo check --workspace --tests`（merge 後）：通過。
+- `cargo test --workspace --no-fail-fast`（merge 後）：跑 3 次全量；第 2 次無任何 FAILED；第 3 次加總 1637 passed、1 failed（`d018_input_echo::d018_backspace_edits_line`，PTY 啟動逾時、輸出為空、10 秒）。該測試檔單獨重跑 3 次皆 4 passed／0 failed，屬負載下時序不穩，與本任務無關。
+- `module_lint.py`：MODULE-LINT OK 428。
 
 ## 未做
 - 無：退回檔沒有標示屬其他任務的條件。
