@@ -17,6 +17,9 @@ pub struct InstalledPlugin {
     /// 已被 `pluginRedirects` 導向的目標副本；設定時本筆為已停用的來源（SA-273）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redirected_to: Option<String>,
+    /// 安裝目錄（本機路徑或 git 安裝位置）；新會話依此自動載入（D-092）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +55,7 @@ pub(crate) fn apply_plugin_redirects(
                 installed_at: plugin.installed_at.clone(),
                 options: plugin.options.clone(),
                 redirected_to: None,
+                path: None,
             });
         }
         if let Some(src) = out.plugins.iter_mut().find(|p| p.name == plugin.name) {
@@ -62,17 +66,24 @@ pub(crate) fn apply_plugin_redirects(
     out
 }
 
+/// 註冊檔路徑（不建立目錄；唯讀路徑用，避免會話啟動時寫入家目錄）。
+fn registry_file() -> anyhow::Result<PathBuf> {
+    let home = dirs::home_dir().context("無法取得家目錄")?;
+    Ok(home.join(".ommd").join("plugins").join("registry.json"))
+}
+
 /// 回傳註冊檔路徑，必要時建立目錄。
 pub(crate) fn registry_path() -> anyhow::Result<PathBuf> {
-    let home = dirs::home_dir().context("無法取得家目錄")?;
-    let dir = home.join(".ommd").join("plugins");
-    std::fs::create_dir_all(&dir).map_err(|e| anyhow::anyhow!("無法建立外掛註冊目錄: {e}"))?;
-    Ok(dir.join("registry.json"))
+    let path = registry_file()?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| anyhow::anyhow!("無法建立外掛註冊目錄: {e}"))?;
+    }
+    Ok(path)
 }
 
 /// 讀取註冊檔；不存在則回傳空註冊。
 pub(crate) fn load_registry() -> anyhow::Result<PluginRegistry> {
-    let path = registry_path()?;
+    let path = registry_file()?;
     if !path.exists() {
         return Ok(PluginRegistry::default());
     }
