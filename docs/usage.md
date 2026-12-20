@@ -578,6 +578,22 @@ ommd ultrareview --timeout 10 --trust-workspace
 
 （對應 SA-076）
 
+### --json-schema 不抓取遠端 $ref（D-045）
+
+`--json-schema <PATH>` 只解析本機的 `$ref`，不會為了 schema 連網：
+
+- 支援：同檔內參照（`#/$defs/...`、`#/definitions/...`）與本機檔案 `file://...`。
+- 拒絕：`http://`、`https://` 等遠端 `$ref`。ommd 不發出任何連線，以 exit 1 結束，stderr 為 `Error: --json-schema: remote $ref not allowed: <url>`。
+- 需要外部 schema 時，先下載到本機，再改用 `file://` 絕對路徑或內嵌到 `$defs`。
+
+```bash
+curl -o /tmp/addr.json https://example.com/schemas/address.json
+# schema.json 內改寫為 {"$ref": "file:///tmp/addr.json"}
+ommd -p "..." --json-schema schema.json
+```
+
+（對應 D-045）
+
 ### --startup-download 旗標（對應 SA-078）
 
 `--startup-download` 啟動時下載必要檔案，內建重試機制與 SHA256 驗證，確保檔案完整性與可用性。
