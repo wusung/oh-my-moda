@@ -13,3 +13,6 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-305` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## Reply
+lead 2026-12-20（work_audit 稽核 PR #492 73 分無進展）：`git merge-tree --write-tree main SA-305-swe-20261957` → 只有 `oh-my-moda/crates/oh-my-moda-mcp/src/pool.rs` 內容衝突；原 swe tab 已關，以 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-fix-start.sh SA-305` 開修正 swe → `SWE-FIX STARTED swe-20261990 wD:p2A0`，交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-305-swe-20261990.md。SA-305 屬 SPRINT-FOCUS 目標清單 C（High In Progress），優先佔名額。
