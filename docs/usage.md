@@ -1258,3 +1258,19 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 4. 移除舊副本：從系統信任庫與 `SSL_CERT_FILE`／`SSL_CERT_DIR` 刪除舊的非 CA 或限定用途的憑證，避免混用。
 
 （對應 SA-261）
+
+### MCP 事件訂閱（SA-267 / REQ-261，Beta，預設關閉）
+
+開啟後，stdio MCP 伺服器主動推送的事件會即時顯示，不需要再發請求。此功能預設關閉，在 settings.json 頂層加入：
+
+```json
+{ "mcpEventSubscriptions": true }
+```
+
+- 設定層：一般設定層由第一個含此鍵的層決定；managed 設定優先於使用者與專案設定。非布林值視為未設定（關閉）。
+- 顯示的事件：
+  - `notifications/message`：stderr 印一行 `MCP <server>: [<level>] <內容>`。
+  - `notifications/resources/updated`：stderr 印一行 `MCP <server>: resource updated <uri>`。
+- 資源訂閱：伺服器的 capabilities 宣告 `resources.subscribe` 時，第一次讀取某個資源（read_resource）後，會對該 URI 送一次 `resources/subscribe`；伺服器沒宣告就不訂閱。訂閱失敗不重試。
+- 事件只寫 stderr，`-p` 模式的 stdout 只有回答，可安全接管線。摘要會去除控制字元，最長 240 字。
+- 關閉時（預設）行為與先前相同：不送 subscribe，伺服器推送的通知直接丟棄。
