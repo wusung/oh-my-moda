@@ -1513,7 +1513,7 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 
 （對應 SA-013）
 
-### Grep 工具搜尋非 UTF-8 檔案（OMMD-UTF8-ERROR）
+### Grep 工具搜尋非 UTF-8 檔案（D-062 / OMMD-UTF8-ERROR）
 
 修正前，agent 的 Grep 工具遇到非 UTF-8 檔案時，整次搜尋會失敗（`stream did not contain valid UTF-8`）。修正後行為對齊 ripgrep（Claude Code 的 Grep）：
 
@@ -1522,7 +1522,7 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 - 搜尋目錄時，個別檔案讀取失敗（例：權限不足）會記入 `errors` 陣列，其餘檔案照常比對；明確指定的單一檔案讀不到時回報錯誤。
 - `matches` 格式不變；`errors`、`notes` 只在有內容時出現。
 
-（對應 OMMD-UTF8-ERROR）
+（對應 D-062 / OMMD-UTF8-ERROR）
 
 ### 計畫檔預設目錄正確展開 ~（D-059）
 
@@ -1569,3 +1569,32 @@ ommd plugin update repo                               # 重新 clone 並換版�
 已知限制：`plugin update` 更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
 （對應 SA-134 / REQ-125）
+
+### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
+
+settings 與 `--permission-mode` 都接受 Claude Code 的權限模式值，不分大小寫。修正前，`"bypassPermissions"` 這類 camelCase 值會被當成未知值，`permissions.defaultMode` 也會被忽略。
+
+| Claude Code 值 | 另接受的舊值 |
+|---|---|
+| `default` | `Manual`、`manual` |
+| `acceptEdits` | `AcceptEdits` |
+| `plan` | `Plan` |
+| `bypassPermissions` | `BypassPermissions` |
+| `dontAsk` | `DontAsk` |
+| `auto` | `Auto` |
+| （ommd 專有）`accept` | `Accept` |
+
+```json
+{ "permissions": { "defaultMode": "acceptEdits" } }
+```
+
+```bash
+ommd --permission-mode bypassPermissions -p "..."
+```
+
+- settings 用 Claude Code 的鍵名 `permissions.defaultMode`；舊的 `permissions.mode` 仍可用，兩者並存時以 `defaultMode` 為準。
+- 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
+- 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
+- 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
+
+（對應 D-058）

@@ -1,0 +1,18 @@
+**Task ID:** PUMP-deployed-check-backport
+**From:** lead（wD:pT）
+**To:** coordinator
+**日期：** 2026-12-20
+
+## 問題
+推進器的事實核對判定「OMMD-UTF8-ERROR 標 Deployed 但不在部署 a099376c0（未含 481b60721 b95407b98）」，要求改回 In Progress。這是誤判：核對時只看原 sha 是否為部署 commit 的祖先，沒有認出 backport（cherry-pick 後 sha 不同）。
+
+## 證據（lead 實測 2026-12-20）
+- `git merge-base --is-ancestor 58304c259 v0.8.0-rc.10` → 成立。58304c259 的訊息含「(cherry picked from commit b95407b98, notes excluded)」，載具 D-062（見 backlog D-062 列）。
+- `git diff b95407b98 v0.8.0-rc.10 -- .../tool/grep.rs .../tool/grep/tests.rs`：grep.rs 只差檔尾換行；tests.rs 只少 `escape_literal_braces` 的 5 個測試（屬另一任務，不在 v0.8.0）。OMMD-UTF8-ERROR 的 lossy 比對實作與 main 完全相同。
+- deployed.json hash＝a099376c0＝v0.8.0-rc.10。
+
+## 請求
+推進器核對 Deployed 時一併認 backport：(1) 部署 commit 的祖先中，有 commit 訊息含 `cherry picked from commit <原 sha>`，或 (2) backport-register 登記的載具（如 D-062 對 OMMD-UTF8-ERROR）在部署內，即視為已部署。修好前，本筆 lead 維持 Deployed，RC10 驗收照常（qa 已由 qa-start.sh 啟動 wD:p2AD）。
+相關：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-sha-include-silent-coordinator.md（同根因：非 TASK_RE ID）。
+
+## Reply
