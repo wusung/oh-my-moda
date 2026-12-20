@@ -393,6 +393,7 @@ blk_tabs() {   # → herdr tab list JSON（BLK_TABS_JSON 有值時沿用推進�
   jq -e '.result.tabs|type=="array"' <<<"$j" >/dev/null 2>&1 || return 1; printf '%s\n' "$j"; }
 swe_wt() {   # <label> <Task ID> → 該 swe 的 worktree（swe_facts 同一順序；swe-ommd 試跑 worktree 不算）
   local wts w; wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -v -- '-swe-ommd\(/[^/]*\)\?$')
+  w=$(python3 -I "$ROOT/scripts/py/swe_facts.py" --root "$ROOT" --wt "$1") && [ -n "$w" ] && { echo "$w"; return 0; }   # 派工單分支／Worktree 欄指定的 worktree 優先（同 Task ID 多個 worktree，2026-12-20 SWEFACTS-stale-worktree）
   w=$(grep -E -- "/$2-$1(/[^/]+)?\$" <<<"$wts" | head -1); [ -n "$w" ] || w=$(grep -E -- "/$2-[^/]+(/[^/]+)?\$" <<<"$wts" | head -1)
   [ -n "$w" ] || w=$(grep -E -- "/$2(/[^/]+)?\$" <<<"$wts" | head -1)   # swe-fix-start.sh 的修正單以分支名為 ID（worktree 名＝ID）
   [ -n "$w" ] || w=$(mr_wt "$HANDOFF_DIR/$2-merge-platform.md" "$2")

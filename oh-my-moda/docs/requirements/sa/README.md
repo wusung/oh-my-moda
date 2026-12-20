@@ -75,7 +75,7 @@
 |最大 token 數 (--max-tokens)| `claude --help` 顯示 `--max-tokens <num>` 選項 {: .claude-help} | 未實作 | M1 |REQ-015-max-tokens.md|
 |執行模式 (-r / --run)| `ommd --help` 顯示 `-r, --run` 選項 {: .claude-help} | 未實作 | M1 |REQ-016-run.md|
 |停用斜線命令 (--disable-slash-commands，與 REQ-027-disable-slash-commands 重複)| `ommd --help` 顯示 `--disable-slash-commands` 選項 {: .claude-help} | 未實作 | M1 |REQ-018-disable-slash-commands.md|
-|JSON Schema 驗證 (--json-schema)| `claude --help` 顯示 `--json-schema <schema>` 選項 {: .claude-help} | 未實作 | M1 |REQ-019-json-schema.md|
+|結構化輸出 (--json-schema)| 值為 JSON 字串（過渡一版接受檔案路徑）；以 StructuredOutput 工具取得結果，不符時工具錯誤回饋、5 次失敗 `error_max_structured_output_retries` exit 1；result 加 `structured_output`；不驗證輸入（移除 validate_input）【來源: claude --help；CC 2.1.353 黑箱實測】 | PM 已採用（SA-310；現行實作驗輸入、非 CC） | v0.9.0 |REQ-019-json-schema.md|
 |互動模式 (--interactive)| `ommd --help` 顯示 `--interactive` 選項 {: .claude-help} | 未實作 | M1 |REQ-020-interactive.md|
 |啟動下載 (--startup-download)| `ommd --help` 顯示 `--startup-download` 選項 {: .claude-help} | 未實作 | M1 |REQ-235-startup-download.md|
 |啟動下載 (舊版)| `--startup-download` 選項的舊版實作【來源: ommd --help】| 未實作 | M1 | REQ-021-startup-download.md |

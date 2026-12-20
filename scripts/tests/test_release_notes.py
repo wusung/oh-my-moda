@@ -33,6 +33,18 @@ class T(unittest.TestCase):
     def test_notes_exact_section(self):
         self.assertEqual(rn.notes("v0.2.0", CHANGELOG), "- SA-001：乙\n- SA-212：丙")
 
+    def test_notes_product_heading(self):
+        text = "## oh my jet v0.9.0-rc.1（2026-12-20，部署 abc1234）\n- SA-1：新\n\n" + CHANGELOG
+        self.assertEqual(rn.notes("v0.9.0-rc.1", text), "- SA-1：新")
+        self.assertIsNone(rn.notes("v0.9.0", text), "正式版不得誤配 rc 段落")
+        self.assertEqual(rn.notes("v0.2.0", text), "- SA-001：乙\n- SA-212：丙", "舊格式段落照常辨識")
+
+    def test_title(self):
+        self.assertEqual(rn.title("v0.9.0-rc.1"), "oh my jet v0.9.0-rc.1")
+        r = run("title", "v0.9.0")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "oh my jet v0.9.0"))
+        self.assertEqual(run("title", "0.9.0").returncode, 1)
+
     def test_notes_not_confused_with_rc(self):
         self.assertEqual(rn.notes("v0.2.0-rc.1", CHANGELOG), "- rc 段")
         self.assertNotIn("rc 段", rn.notes("v0.2.0", CHANGELOG))

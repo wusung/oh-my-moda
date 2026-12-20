@@ -33,7 +33,7 @@ pub use webfetch::WebFetchTool;
 pub use mcp::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use sendmessage::SendMessageTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};
-pub use todo::TodoWrite;
+pub use todo::{TodoContext, TodoWrite};
 pub use agent::AgentTool;
 pub use enter_plan_mode::EnterPlanMode;
 pub use enter_worktree_tool::EnterWorktreeTool;

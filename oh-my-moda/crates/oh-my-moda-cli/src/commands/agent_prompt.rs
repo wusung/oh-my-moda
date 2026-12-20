@@ -21,7 +21,7 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, mcp_conf
     let settings = Arc::new(settings);
     let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
     let api_key = settings.model_api_key();
-    let model = Arc::new(ModaModel::new(endpoint, api_key));
+    let model = Arc::new(ModaModel::new(endpoint, api_key).with_default_model(settings.resolved_model()));
     let mut agent = Agent::new(model, settings.clone());
     // Register tools based on effective tools configuration
     let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);

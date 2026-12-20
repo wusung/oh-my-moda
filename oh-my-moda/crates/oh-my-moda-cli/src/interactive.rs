@@ -436,6 +436,7 @@ async fn handle_input_line(
     if is_exit {
         return false;
     }
+    if crate::setup::model_unset::block_unset_turn(agent).await { return true; } // D-064：未設模型不送請求
     let result = goal_loop::run_turn(agent, input.to_string(), active_session).await; // SA-118：可中斷
     if result.is_err() {
         *model_err = true;

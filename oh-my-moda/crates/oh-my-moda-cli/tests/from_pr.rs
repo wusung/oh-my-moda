@@ -7,6 +7,8 @@ fn ommd(sessions_dir: &Path) -> Command {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     cmd.env("OMMD_SESSIONS_DIR", sessions_dir);
     common::with_mock_env(&mut cmd);
+    // D-064: no implicit default model any more; pin one explicitly.
+    cmd.env("OMMD_MODEL", "moda");
     cmd
 }
 

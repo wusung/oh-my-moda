@@ -28,7 +28,7 @@ fn build_agent(args: &Args, mcp_config: &McpConfig) -> Agent {
     let mut agent = Agent::new(Arc::new(ModaModel::new(
         settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
         settings.model_api_key()
-    )), settings.clone());
+    ).with_default_model(settings.resolved_model())), settings.clone());
     agent.register_tool(BashTool::new());
     agent.register_tool(ReadTool::new());
     agent.register_tool(WriteTool::new());

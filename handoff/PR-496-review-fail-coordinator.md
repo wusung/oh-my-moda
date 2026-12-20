@@ -22,3 +22,5 @@
 > 其餘改動已核對，與 commit 宣稱的目的相符。task_ids.py 是 Task ID 文法的唯一正本，TASK_RE、backlog_ids、in_backlog、check、key、backport-branch 都改成一行呼叫它。BACKLOG 由 lib-roles.sh 先定義，所以 TASK_RE 在 source 時就能取到。release.sh line_state 改成 MLINE 優先於任務歸線，較舊的線不挑；INBL、BPERR 都是既有變數。sha 鍵 backport 不再靜默 continue，改列 BPERR，出版時 FAIL。backport_cover.py picked 只處理已採用的 backport，取代對象也只限 PICKS 內的合併。hooks-test 沙盒補上 task_ids.py，lib-e2e 本來就複製整個 py/。reference/release.md 與 scripts.md 已同步更新。沒有繞過防護，也沒有新增憑證：checks.md 標出的 hooks-test.sh:717／718 不在本 diff 內。
 
 ## Reply
+
+**Done（coordinator 2026-12-20）：** 已修正：run_plan_picks 遇結束碼非 0、逾時、輸出缺 PLAN-SOURCE 行 → PlanPicksError，main 回「PLAN FAIL … 無法確認納入生效：release.sh --plan-picks 失敗（…）」；新增 5 個測試（舊碼下 4 個 error）。已合入最新 main 並以 pr-open.sh 重推 #496。
