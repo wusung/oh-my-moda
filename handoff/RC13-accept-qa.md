@@ -32,3 +32,17 @@
 **不要做：** 不改程式碼、不改 backlog、不判 Done（由 PM 判定）、不讀印金鑰檔、不碰真實 ~/.claude.json。
 
 ## Reply
+
+**qa 2026-12-20**（部署 ecabb7cb9／0.8.0-rc.13 核對一致；沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-173833-rc13；真實 `~/.ommd/settings.json`、`~/.moda/auth.json` sha256 前後皆 b449219efb2d0382／ce00c07b06190236）
+
+| 項目 | QA 實測 | commit | 判定檔 |
+|---|---|---|---|
+| D-064 | PASS（a～e、H 全 ✅） | 9c919463d | oh-my-moda/docs/acceptance/D-064.md |
+| D-057 | FAIL（a～d ✅；e 狀態行 ❌、行為 ✅） | f7cdad3fd | oh-my-moda/docs/acceptance/D-057.md |
+
+- D-064：未設模型 `-p` rc=1、列出 `/v1/models` 兩個 id（註明不保證可用）＋「Set a model with OMMD_MODEL, settings model.name, or --model.」，stub POST 0 次、無 400；`/v1/models` 500／關閉皆 rc=1 並說明原因；互動 `Model: (not set)`、送出不發請求、`/model <id>` 後正常；`OMMD_MODEL` 照送。
+- D-064 疑點：rc.13 tag 的 usage.md 沒有 D-056／D-064 段；文件只在 main `docs/usage.md`（L1591、L1755，內容與實測一致），未 backport 到 release/v0.8.0。
+- D-057 FAIL 原因：互動 `--permission-mode plan` 狀態行不顯示模式（plan 與不帶旗標同為「⏵⏵ esc to interrupt 0 agents (Shift+Tab not supported)」；rc.13 `render.rs:96-99` 丟棄 permission_mode，與 SA-203 Redo 範圍 (1) 同一處；`/status` 為 Unknown command）。模式本身有套用：互動審批理由為「Plan mode: …」，`-p` 同理由直接拒絕。D-057 backlog 列沒有狀態行條件，是否計入請 PM 判定。
+- 疑點（不判）：D-073——每次 `-p` 都印「tool calls denied by default」，含已放行的 bypass／acceptEdits 案；D-070——settings auto＋`--permission-prompts auto` 仍走分類器並拒絕，與啟動警告「all tool calls are auto-approved」矛盾；分類器稽核行直接印 stderr（SA-180 Redo (2)）。
+
+**Done：** lead 2026-12-20 結案。PM 37c5f55b5 判 D-064、D-057 ACCEPTANCE PASS → Done（D-057 e 條狀態行歸 SA-203 Redo (1)，不計入 D-057）。疑點處置：usage.md D-056／D-064 段併入 D-070 backport 帶進 rc.14；子流程未設模型送空模型名 → 請 PM 登錄 Low（v0.9.0，先實測重現）；D-070、D-073、SA-180 疑點已有對應單。

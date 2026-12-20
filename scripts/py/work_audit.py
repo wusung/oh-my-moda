@@ -36,7 +36,7 @@
            被取代：task PR 的 Task ID 另有編號較大的本 repo 帳號 OPEN task PR → lead（NEXT pr-superseded：以 scripts/py/pr_close.py --superseded-by 關閉；
            使用者 2026-12-13「非資源/決策的 PR ，自動請 sa/pm/lead 安排人員關」），優先於上列狀態。
   backlog  backlog Pending／Redo 且沒有 swe 在做（swe tab 的最新派工單、<ID>-* worktree 未合入、未合入的合併單分支、OPEN PR head <ID>-*、
-           Redo 的 .redo-<ID> 開工紀錄晚於驗收檔，同 redo_handled）→ 負責 lead（Redo 需求待釐清 → pm，同 needs_clarify；釐清完成註明不需重派 → 結）。
+           Redo 的 .redo-<ID> 開工紀錄晚於驗收檔，同 redo_handled）→ 負責 lead（Redo 需求待釐清 → pm，同 needs_clarify；釐清完成註明不需重派、或 backlog 列含 [no-redo-dispatch]（redo_hold.py）→ 結）。
            名額（CAP 2，Redo 保留 1，同規則 3；CAP 2 時有 Redo 則 Pending 最多 1）已滿 → QUEUED（排隊，不算逾時）；有空位時依 backlog 順序取前幾項為「待派工」，
            最後進展＝最近一次派工（*-swe-<n>.md）或交合併單（名額空出）的時間。
 狀態：OK（未結、門檻內有進展）／QUEUED（依設計排隊；backlog 名額已滿，或合併單已交給 task PR 追蹤）／STALE（超過門檻沒有進展）／ORPHAN（沒有對應角色、角色的 tab 不存在、負責機制被暫停）／
@@ -68,6 +68,7 @@ sys.dont_write_bytecode = True   # 唯讀承諾（report／jsonl）：import pr_
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 import blocker_backport as BB  # noqa: E402
+import redo_hold  # noqa: E402  backlog 列含 [no-redo-dispatch] → Redo 不催（2026-12-20 REDO-hold-SA-058）
 import redo_stale  # noqa: E402
 import swe_cap as SC  # noqa: E402
 import pr_pump as P  # noqa: E402
@@ -808,10 +809,13 @@ def audit_backlog(f, items):
     last = max([mtime(p) for p in f.ctx.handoff.glob("*-swe-*.md") if re.search(r"-swe-[0-9]+\.md$", p.name)]
                + [mtime(p) for p in f.ctx.handoff.glob("*-merge-platform.md")] + [0.0])
     redo, pend = [], []
+    held = redo_hold.load(f.root / f.rs / "docs" / "requirements" / "backlog.md")
     for id_, st, _ in f.backlog:
         if st not in ("Pending", "Redo") or dispatched(id_):
             continue
         if st == "Redo":
+            if id_ in held:   # PM 標 [no-redo-dispatch]：維持 Redo、不派不催（同 lib-roles.sh redo_next）
+                continue
             ap, at = acc_text(f, id_)
             lat = acc_latest(at)
             if re.search(r"^\s*\*\*釐清完成：\*\*.*不需重派", lat, re.M):
