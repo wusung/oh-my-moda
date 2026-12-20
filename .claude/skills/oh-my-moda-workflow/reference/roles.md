@@ -72,6 +72,7 @@
   | 等其他任務（前置未滿足） | `Blocked`，Notes 寫前置 Task ID | 前置任務沒有 backlog 列時開單交 PM 登錄 |
   | 作廢（永久不做） | `作廢`，Notes 寫理由 | 無；**只用於需求本身取消**，不得用於延期、等釐清或等前置 |
   | 續做 | 不變 | 同一分支重派 swe（派工單寫沿用分支與退回單路徑） |
+  | 維持 Redo 但不再派 dev（例：已裁決併入他項，但須維持 Redo 到某版 promote；2026-12-20 REDO-hold-SA-058） | `Redo`，Notes 加固定標記 `[no-redo-dispatch]`＋理由與移除時點 | 無；推進器規則 3 不派 Redo dev、不推 PM 釐清／判定，work_audit 不催（`scripts/py/redo_hold.py`，automation.md 規則 3）；改其他狀態或要恢復派工時由 PM 移除標記 |
 
 - 決定寫在交接單 `## Reply`，附理由。
 

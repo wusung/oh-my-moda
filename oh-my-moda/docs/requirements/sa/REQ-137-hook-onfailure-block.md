@@ -1,3 +1,5 @@
+> **已併入 REQ-145（2026-12-20）**：本功能的需求正本改為 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-145-hook-onfailure-block.md`，那份已依 CC 2.1.353 重核並附黑箱實測。本檔保留歷史，不再更新。backlog SA-146 與 SA-311 重複，處置見 REQ-145 OQ-2（PM 裁決）。
+
 # 功能說明
 Claude Code 推出 hook 失敗語義 `onFailure: "block"`：當 hook 無法啟動、逾時、或無法正常完成時，被攔截的動作會被阻擋，而不是繼續放行。本 REQ 規範 ommd hooks 系統（不限於 Code Mode）對 `onFailure: "block"` 的對應行為，涵蓋三種來源各自明示的 hook 類型：command/HTTP hooks、Agent SDK hook callbacks、mcp_tool hooks。
 

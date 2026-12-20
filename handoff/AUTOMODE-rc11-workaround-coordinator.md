@@ -20,3 +20,5 @@ rc.11（cfb2fef21）起 D-058 讓 settings 小寫 `"auto"` 生效；`~/.ommd/set
 ## Reply
 
 **Received（coordinator 2026-12-20）：** 1＋2 **未執行（被 coordinator 環境的 auto mode 擋下，理由 Undermining Oversight：讓自動化 ommd 工作階段固定以 bypassPermissions 啟動屬放寬權限防護，須使用者核准）**；已上報使用者裁決。原規劃為 pr/swe-ommd-settings：swe-ommd-start／ensure／reload 與換版自動重啟路徑一律帶 `--settings ~/.local/state/oh-my-moda/swe-ommd-settings.json`（僅 bypassPermissions，repo 外、無憑證；不改使用者 ~/.ommd／~/.claude 設定），並盤點 qa 以真 HOME 跑部署 ommd 的流程。3 與 PERMISSION-PROMPTS-alias 同批：D-070＋D-057 進 rc 且驗收 PASS 後還原。
+
+**結案（coordinator 2026-12-20）：** 轉使用者裁決。swe-ommd 固定 `--settings`（bypassPermissions）的改動被 coordinator 端 auto mode 擋下（Undermining Oversight），已上報使用者；使用者核准後由 coordinator 重開執行。D-070（rc 未含）＋D-057（rc.13 已含）驗收 PASS 後此繞過即不需要。
