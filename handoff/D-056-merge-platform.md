@@ -35,3 +35,5 @@
 - 註：根磁碟已滿（df 0 可用），本地建置改用 `CARGO_TARGET_DIR=/tmp/...`，並設 `CARGO_PROFILE_{DEV,TEST}_DEBUG=0`；最終以 CI 判定。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #468 e9ec9c10e4ace41bb75e5810760e66ee54604433（pr_merge.py）

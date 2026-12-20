@@ -30,7 +30,7 @@ is_agent_session() { [ "${ANTHROPIC_BASE_URL:-}" = http://127.0.0.1:4000 ] || [ 
 # safe_text <文字> [最多字數，預設 400]：進 herdr 訊息／log 前去控制字元（含換行）、以 UTF-8 字元截斷（不切斷多位元組字元；無效位元組去掉）
 safe_text() { local LC_ALL=C.UTF-8 s; s=$(printf '%s' "$1" | tr -d '[:cntrl:]'); s=${s:0:${2:-400}}
   if command -v iconv >/dev/null; then printf '%s' "$s" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null; else printf '%s' "$s"; fi; }
-# push_main：以 push-remote.sh 一般模式推本機 main 與 v* tag；回傳 push-remote 的 exit（0＝PUSH OK／PUSH SKIP、1＝FAIL、4＝gitleaks），最後一行存 PUSH_LAST
+# push_main：以 push-remote.sh 一般模式推本機 main 與 v* tag；回傳 push-remote 的 exit（0＝PUSH OK／PUSH SKIP、1＝FAIL（含 gitleaks 執行錯誤）、4＝gitleaks 發現疑似憑證），最後一行存 PUSH_LAST
 push_main() { local o rc; o=$(bash "$ROOT/scripts/push-remote.sh" 2>&1 </dev/null); rc=$?; PUSH_LAST=$(tail -1 <<<"$o"); return "$rc"; }
 
 log() { echo "$(ts) [$1] ${*:2}" >> "$LOG"; }

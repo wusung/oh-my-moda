@@ -472,6 +472,7 @@ def batch_skip_taskpr(ctx, rows):
 # PR 說明的 merge-guard 例外標記（task_guard.py 檢查、swe_facts.py 判「只改說明已修好」共用；2026-12-20 由 task_guard.py 搬來）
 # 第一分支 \*\*\s*是：「**純文件：** 是」「**純文件:** 是（…）」（冒號後先是收尾的 **，再是「是」）；第二分支 是\s*\*\*：「**純文件： 是**」
 RE_DOC_ONLY = re.compile(r"^\s*\*\*純文件[：:]\s*(?:\*\*\s*是|是\s*\*\*)", re.M)   # 也收「**純文件： 是**」（2026-12-15 #159 粗體包到「是」被判沒標記，重推同 head 卡住）
+RE_CFG_ONLY = re.compile(r"^\s*\*\*純設定[：:]\s*(?:\*\*\s*是|是\s*\*\*)", re.M)   # 只改 CI／工具設定（deny.toml 等）；同 RE_DOC_ONLY 寫法（2026-12-20 #460 借用純文件）
 RE_BIG_DEL = re.compile(r"^\s*\*\*大量刪除(?:：|:)\*\*\s*\S", re.M)
 BODY_MARK = "<!-- task_pr.py：以下為 PR 說明 -->"   # task_pr.py 寫的 PR 紀錄標記（task_pr.BODY_MARK 引用本常數）
 
