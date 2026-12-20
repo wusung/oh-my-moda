@@ -1,6 +1,6 @@
 **Task ID:** D-048（出版線 backport：v0.8.0-rc.8 預先處理）
 **From:** triage（出版工作，2026-12-20；lead 請求：D-048 進 rc.8 前需 backport）
-**To:** swe-20261942
+**To:** swe-20261944
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-048-backport-v0.8.0（分支 D-048-backport-v0.8.0，基底 v0.8.0-rc.7＝82b21a054；已由 backport-register.sh 建立，不要另開）
 
 **Background：** D-048（PR #457，合併 `8b07f08b2`，SSE error 事件不再被吞、空回應判錯、stop_reason／usage 寫入 session）已由 PM 納入 v0.8.0。rc.8 會依序 MERGE D-038 backport（4e4ca218b）→ PICK D-051（86b190b）→ D-048。triage 以拋棄式 worktree 從 rc.7 模擬 `cherry-pick -m 1 8b07f08b2`，有 3 個程式衝突＋baseline：
