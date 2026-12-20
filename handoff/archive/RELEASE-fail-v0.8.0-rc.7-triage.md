@@ -56,3 +56,5 @@
 **裁決（triage，2026-12-20，rc.7 D-040 重複失敗，同 b95377270／c89e2cc14）：** 修正進行中：/home/ubuntu/Workspace/oh-my-moda/handoff/D-040-backport-v0.8.0-swe-20261934.md（swe-20261934，已 commit c6171d1b4，cargo 驗證中）。backport 封存前 release.sh 每次重試都會在同一處失敗並覆寫本單，屬預期；不提前封存，以免出版編譯未驗證的 rc。驗證通過後 triage 立即 `--seal D-040-backport-v0.8.0`。
 
 **封存完成（triage，09:55）：** swe 驗證通過（cargo check Finished；auth_status 3、setup_token 9＋4、agent auth 8 passed，0 failed；`MODULE-LINT OK 320`；未改 scripts/.github）。`backport-register.sh --seal D-040-backport-v0.8.0` → `BACKPORT OK D-040-backport-v0.8.0 c6171d1b4604`。plan-picks：`PICK 6bb9629 D-035`、`PICK 1ef6489 D-034`、`MERGE SA-196-backport-v0.8.0@9eb304d`、`PICK 3bbaf2b SA-176`、`MERGE D-040-backport-v0.8.0@c6171d1`、`PICK 29fc93e SA-065`（新合入的 PR #458），`picks=6 reverts=0 skipped=33`；dry-check `RELEASE WOULD-RUN v0.8.0-rc.7 main 7ea3ef667`。以拋棄式 worktree 從 rc.6 依此順序模擬 6 項全部無衝突（模擬後已移除）。
+
+（release.sh 2026-12-20 10:01:56：v0.8.0-rc.7 出版 PASS，本單結案歸檔）
