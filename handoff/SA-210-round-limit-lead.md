@@ -38,3 +38,9 @@
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 09785ee5cb85c0352c52f431a9d141d05ff06e91 續做|作廢|排除 <理由>`；只對 head 09785ee5cb85 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
 
 **裁決：** 09785ee5cb85c0352c52f431a9d141d05ff06e91 排除 到下一版；分支反覆與 main 衝突且 CI 失敗（run 50608631344），SA-210 需求（Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串）仍有效，由 PM 以 release-plan.sh 排除；PR #489 關閉，merge-platform 歸檔。
+
+## 處理結果（2026-12-21 lead）
+- PR #489：已以 `python3 -I scripts/py/pr_close.py 489 --superseded-by 545 --reason "輪數上限 6 次，lead 裁決排除到下一版；且已被 PR #545 取代"` 關閉（PR-CLOSE OK #489，已被 PR #545 取代）
+- Backlog SA-210：Status 改為 Pending（排除到下一版）
+- merge-platform：已移至 `handoff/archive/SA-210-merge-platform.md`
+- exclude-pm：`handoff/SA-210-exclude-pm.md` 已建立，等待 PM 以 release-plan.sh 排除

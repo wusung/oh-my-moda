@@ -38,3 +38,9 @@
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 116374a2bf3b03080bcd3c03b70dfe55e364f692 續做|作廢|排除 <理由>`；只對 head 116374a2bf3b 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
 
 **裁決：** 116374a2bf3b03080bcd3c03b70dfe55e364f692 排除 到下一版；分支反覆與 main 衝突且 CI 失敗（run 50608408038），SA-305 需求（MCP tools/list 接線，以 mcp__<server>__<tool> 個）仍有效，由 PM 以 release-plan.sh 排除；PR #492 關閉，merge-platform 歸檔。
+
+## 處理結果（2026-12-21 lead）
+- PR #492：已以 `python3 -I scripts/py/pr_close.py 492 --reason "輪數上限 6 次，lead 裁決排除到下一版；分支反覆與 main 衝突、CI 失敗"` 關閉（PR-CLOSE OK #492）
+- Backlog SA-305：Status 改為 Pending（排除到下一版）
+- merge-platform：已移至 `handoff/archive/SA-305-merge-platform.md`
+- exclude-pm：`handoff/SA-305-exclude-pm.md` 已建立，等待 PM 以 release-plan.sh 排除
