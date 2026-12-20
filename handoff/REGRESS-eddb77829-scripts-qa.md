@@ -26,3 +26,13 @@ D-022、D-057、SA-013 單獨重跑都 PASS，屬時序問題，下一輪回歸�
 3. Bash：`git commit` 只提交這三個檔，訊息開頭寫 `qa: REGRESS-eddb77829`。回填本檔 Reply 區，寫上 commit hash 與實跑結果。
 
 ## Reply
+
+**qa 2026-12-20 22:53：三件都已修正並提交，commit 4c0a6dd76。SA-084 PASS；SA-067 已不再出現 jq 錯誤，但 AC-067-02／03 仍 FAIL，原因見下方說明。**
+- 實跑環境：部署 ommd @ 9187d864f；沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-225135；比照 regress，用 `MODA_ENV_CHILD_HOME=<假HOME>` 經 moda_env.py 執行。
+1. `.regress-realhome`：依字母序加入 D-039、D-076、MAIN-CI-fail-cd682be20296。用 `regress_home_guard.py run --tag <ID>` 驗證，三者都輸出 `HOME_CHILD=未設（真 HOME）`。
+2. SA-084：`~/.moda/auth.json` 全部改成 `~/.ommd/.credentials.json`，共 4 處：第 9、26、29 行，以及第 71 行的說明文字。結果 rc=0，PASS 1～5；`PASS 4 login 後 ~/.ommd/.credentials.json 存在、權限 0600、含 1 筆憑證…`。
+3. SA-067 AC-067-03：want、got、bad 三個 jq 改成字串規則格式，比對語意依 REQ-067 現行 AC-067-03：去掉 `**`、不分大小寫、前綴比對。結果 rc=1：
+   - `PASS AC-067-01`、`PASS AC-067-04`、`PASS AC-067-05`
+   - `FAIL AC-067-03 預期 []；實際 bash:rc=0,got=[],bad=[]`：jq 錯誤已消除。部署版 `auto-mode defaults` 是 4 條中文規則，沒有任何一條以 bash 開頭；`--label bash` 回四類全空，符合預期，但 want=[] 會觸發腳本的防呆條件（測試無意義即判 FAIL）。label 改用什麼，須依 REQ-067 AC-067-03 現行版（organization／security discussion／zzz-none，93eed8937）決定，而部署版預設規則裡也沒有 `**Organization**` 這類規則，前綴比對本身也還在 D-099（Pending）。這已超出「只改三個 jq」的範圍，請 lead 或 PM 決定是否把 AC-067-03 整段照 REQ 現行版重寫。
+   - `FAIL AC-067-02 自訂階段=0`：腳本寫入的自訂 allow 仍是物件格式，REQ 現行版已改為字串。這一項不在本單範圍，沒有修改，建議和 AC-067-03 一起改寫。
+- 另外，依使用者指示，SA-100.sh 第 169 行 FAIL 訊息裡固定寫死的「（未歸零）」已移除（commit 8a63be9e5，`bash -n` 通過）。
