@@ -1,4 +1,4 @@
-use super::config::{load_scope, save_scope, scope_location, Scope};
+use super::config::{load_scope, load_user_new_only, load_user_scope, remove_from_old_user_config, save_scope, scope_location, Scope};
 use anyhow::{bail, Context, Result};
 
 pub(crate) fn run(name: String, scope: Option<String>) -> Result<()> {
@@ -17,12 +17,31 @@ pub(crate) fn run(name: String, scope: Option<String>) -> Result<()> {
     let mut removed_from = None;
     for s in scopes_to_try {
         let location = scope_location(s, &cwd);
-        let mut servers = load_scope(s, &cwd)?;
-        if servers.remove(&name).is_some() {
-            save_scope(s, &cwd, &servers)
-                .with_context(|| format!("failed to update MCP config {}", location))?;
-            removed_from = Some((s, location));
-            break;
+        match s {
+            Scope::User => {
+                // user scope 可見集合含舊檔相容讀取（~/.claude/mcp.json）；寫入只碰新位置，
+                // 舊檔同名條目一併移除，不自動遷移。
+                let visible = load_user_scope(&cwd)?;
+                if !visible.contains_key(&name) {
+                    continue;
+                }
+                let mut servers = load_user_new_only(&cwd)?;
+                servers.remove(&name);
+                save_scope(s, &cwd, &servers)
+                    .with_context(|| format!("failed to update MCP config {}", location))?;
+                remove_from_old_user_config(&name, &cwd)?;
+                removed_from = Some((s, location));
+                break;
+            }
+            _ => {
+                let mut servers = load_scope(s, &cwd)?;
+                if servers.remove(&name).is_some() {
+                    save_scope(s, &cwd, &servers)
+                        .with_context(|| format!("failed to update MCP config {}", location))?;
+                    removed_from = Some((s, location));
+                    break;
+                }
+            }
         }
     }
 
