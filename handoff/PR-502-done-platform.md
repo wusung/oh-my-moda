@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50615446066 base=50609939812 known=18`
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-043.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-043.md（追加「## PR #502（Redo）」，含 4 次衝突＋1 次 CI FAIL 退回）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「-p 權限提示由誰回答：--permission-prompts host／none 與 --permission-prompt-tool（SA-043 / REQ-043）」段；commit 6f71db8e0
+- 清理：worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-043-swe-20261981 已移除；分支 SA-043-swe-20261981 已以 -d 刪除
+- 通知：已以 herdr 通知 lead（wD:pT）
+**收尾完成：** 2026-12-20 20:09
+**Done：** 2026-12-20 20:09

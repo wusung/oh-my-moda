@@ -60,3 +60,52 @@
 - 不讀印 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`；不改真實 `~/.ommd.json`、`~/.claude/`。
 
 ## Reply
+
+## 執行結果（試跑，不 commit、不 push）
+
+### 已完成的編輯（範圍 1～4）
+所有路徑均為 `/home/ubuntu/Workspace/oh-my-moda-wt/D-086-swe-ommd/oh-my-moda/…`，Edit 前已 Read，old_string 逐字複製。
+
+1. `$WT/crates/oh-my-moda-cli/src/commands/mcp/session_load.rs`（已 ls 確認 8700 bytes）：
+   - `project_decision`：移除 `cfg.rejected`/`cfg.approved` 兩分支，`Unset` 一律回 `Pending`；`cfg` 改名 `_cfg`，簽名不變（`:74`）。
+   - `use` 區塊後加 `mod choice_store;`（`:26`）；移除未用的 `config_path_for_scope`、`save_config` import。
+   - `approve_project`：不再改 `cfg`、`project` 不再 `mut`，刪除 `record_answer`；答案收集成 `enabled`/`disabled` 清單（Approve/ApproveAll → enabled、Reject → disabled、None 都不加）；迴圈結束後任一清單非空呼叫 `choice_store::record_choices(cwd, &enabled, &disabled)`，失敗時 eprintln `[mcp] 無法寫回 .claude/settings.local.json 核准選擇（<path>）：<e>`；不再 `save_config(.mcp.json)`。
+   - 開頭模組註解 `:12-16` 已更新，說明 `approved`/`rejected` 不再決定載入，選擇寫 `.claude/settings.local.json`。
+
+2. 新檔 `$WT/crates/oh-my-moda-cli/src/commands/mcp/session_load/choice_store.rs`（已 ls 確認 2721 bytes）：`pub(super) fn record_choices(cwd, enabled, disabled)`，寫 `<cwd>/.claude/settings.local.json`；目錄自行建立；不存在從 `{}` 開始；非法 JSON 物件回 Err 不覆寫；`enabledMcpjsonServers`/`disabledMcpjsonServers` 互相移除重複名稱；其他鍵保留；`to_string_pretty` + 結尾換行；檔尾 `#[cfg(test)] mod tests;`。
+
+3. 新檔 `$WT/crates/oh-my-moda-cli/src/commands/mcp/session_load/choice_store/tests.rs`（已 ls 確認 3322 bytes）：`use super::*`，直接呼叫 `record_choices`；涵蓋「不存在時建立內容正確」、「既有檔保留其他鍵並將 a 從 disabled 移到 enabled」、「非法 JSON 回 Err 且內容不變」、「重複呼叫不產生重複項」。
+
+4. `$WT/crates/oh-my-moda-cli/src/commands/mcp/session_load/tests.rs`（已 ls 確認 5981 bytes）：
+   - `decision_follows_settings_then_stored_choice`：`server(true,false)`、`server(false,true)` 在無 settings 時皆改為 `Pending`；settings 層斷言不變。
+   - `ask_policy_writes_choices_back_to_mcp_json`：斷言 `.claude/settings.local.json` 的 `enabledMcpjsonServers == ["a"]`、`disabledMcpjsonServers == ["b"]`、c 不在任一清單、`.mcp.json` 不存在；第二次呼叫用 `McpjsonChoices::from_layers(&[("project".to_string(), 讀檔得到的 Value)])`、`project(&["a","b","c"])`，`panic!("已選過不再問")`、`considered` 用 `|n,_| n != "c"`，斷言只載入 a。
+   - `skip_policy_neither_asks_nor_writes`：加斷言 `.claude/settings.local.json` 不存在。
+   - 新增安全回歸測試 `approved_flag_does_not_load_without_user_setting`：`server(true,false)`（repo 自帶 approved），`Skip { notice: false }` → 不載入；`Ask` 且 ask 回 None → 被詢問一次、不載入、兩個設定檔都不存在。
+
+### `git status --short` 證據
+```
+ M oh-my-moda/crates/oh-my-moda-cli/src/commands/mcp/session_load.rs
+?? oh-my-moda/crates/oh-my-moda-cli/src/commands/mcp/session_load/choice_store.rs
+?? oh-my-moda/crates/oh-my-moda-cli/src/commands/mcp/session_load/choice_store/tests.rs
+```
+(已 ls 確認 tests.rs 與 choice_store.rs 存在)
+
+### cargo check（Step 3）
+`cd $WT && timeout 300 cargo check -p oh-my-moda-cli --tests 2>&1 | tail -20` 執行 **2 次，均回 `deadline has elapsed`**，未拿到 `Finished`。依手冊「沒有拿到 Finished 就停下、不要 commit」，故**未執行 Step 5 的 git add/commit**。禁止 cargo test/build/clippy，未執行。
+
+### module_lint（Step 4）
+`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py --repo /home/ubuntu/Workspace/oh-my-moda-wt/D-086-swe-ommd 2>&1 | tail -5` 末行：
+```
+MODULE-LINT OK 460
+```
+
+### 改了哪些既有斷言
+- `decision_follows_settings_then_stored_choice`：`server(true,false)` 由 `Load` 改 `Pending`；`server(false,true)` 由 `Reject` 改 `Pending`。
+- `ask_policy_writes_choices_back_to_mcp_json`：從「斷言 `.mcp.json` 的 `approved`/`rejected`」改為「斷言 `.claude/settings.local.json` 的 `enabledMcpjsonServers`/`disabledMcpjsonServers`、`.mcp.json` 不存在、第二次用讀檔值的 choices 且不再詢問」。
+- `skip_policy_neither_asks_nor_writes`：新增 `.claude/settings.local.json` 不存在的斷言。
+（未刪除任何既有測試；僅新增 `approved_flag_does_not_load_without_user_setting`。）
+
+### 陷阱回答：`$WT/crates/oh-my-moda-cli/tests/d053_mcp_scope.rs` 的 `approved` 斷言
+該檔 line 126 `assert_eq!(local_servers(&e)["loc"]["approved"], true)` 與 line 128 `assert_eq!(file["mcpServers"]["prj"]["approved"], false)` 測的是 `ommd mcp add` / `reset-project-choices` 的**寫入端**行為（寫 `.mcp.json` 的 `approved` 欄位）。本試跑**僅改載入端**，寫入端未動，故這兩個斷言**不會因本次載入端改動而失敗**（add/reset-project-choices 仍會寫 `approved` 欄位進 `.mcp.json`，斷言仍會通過）。
+
+正式修法建議（由正式單 swe-20262047 處理，不在本試跑）：當寫入端（`ommd mcp add`/`add-json`/`reset-project-choices`）後續改為不寫 `.mcp.json` 的 `approved`/`rejected` 欄位、改寫 `<cwd>/.claude/settings.local.json` 的 `enabledMcpjsonServers`/`disabledMcpjsonServers` 時，line 126、128 的斷言會失敗（因為 `.mcp.json` 不再含 `approved` 欄位）。屆時應將該測試改為檢查 `.claude/settings.local.json` 的對應清單，或移除對 `.mcp.json` `approved` 欄位的斷言；`reset-project-choices` 應改為清除 settings.local.json 中的選擇而非 `.mcp.json`。

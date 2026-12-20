@@ -22,3 +22,9 @@
 
 ## Reply
 （platform 填寫：commit hash、改動行號）
+- commit b7a0e5b22（只改 /home/ubuntu/Workspace/oh-my-moda/docs/usage.md）
+- 行號：283～305 新增「### MCP 伺服器錯誤訊息：Server message 列（SA-131 / REQ-122）」，位於 deniedMcpServers 段之前；內容依 get.rs:45-51、server_message.rs（1000 字元截斷、控制字元去除）與 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-131.md 第 9～15 行實測
+- 已知限制已寫：/mcp 選單（SA-304）、C1 控制字元（D-091，v0.10.0）
+- dry-run：`ANNOUNCE OK v0.9.0-rc.3 → wD:p12（dry-run，未送出）`
+**完成：** 2026-12-20 20:04
+**Done：** 2026-12-20 20:04
