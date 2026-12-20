@@ -21,8 +21,8 @@ elif [ "$DJ" = "$MAIN_STAMP" ]; then   # 主執行檔的手動部署（非 rc）
   [[ $H =~ ^[0-9a-f]{7,40}$ && $BIN =~ ^[a-z0-9-]+$ ]] || { echo "REGRESS SKIP 部署紀錄格式不符"; exit 0; }
 else echo "REGRESS SKIP $DJ 驗證不過（semver／hash 與 rc tag 不符）"; exit 0; fi
 TD=${REGRESS_DIR:-$RSDIR/tests/acceptance}; REL=$RS/docs/bootstrap/regress-$H.md; REP=$ROOT/$REL
-# HOME 防護（INCIDENT-claude-json-purge）：每支腳本經 regress_home_guard.py run 執行，前後比對使用者 HOME 設定檔；Claude Code 設定被改 → exit 86、不還原、中止本輪（HGSTOP）；$TD/.regress-skip 列的腳本 SKIP
-HG=(python3 -I "$ROOT/scripts/py/regress_home_guard.py" run --log "$LOG" --tag)
+# HOME 防護（INCIDENT-claude-json-purge）：每支腳本經 regress_home_guard.py run 執行，以隔離 HOME 執行（$TD/.regress-realhome 例外），前後比對真 HOME 設定檔與新增路徑；命中 → exit 86、不還原、中止本輪（HGSTOP）；$TD/.regress-skip 列的腳本 SKIP
+HG=(python3 -I "$ROOT/scripts/py/regress_home_guard.py" run --log "$LOG" --accdir "$TD" --tag)
 mkdir -p "$(dirname "$REP")"   # 2026-12-07：目錄不存在時報告寫不出、同一 hash 每輪重跑
 [ -n "${REGRESS_DRY:-}" ] && REP=$REGRESS_DRY   # 測試用：報告寫到指定檔，不 commit、不寫 triage 單
 [ "${1:-}" = --force ] || ! git -C $ROOT cat-file -e "main:$REL" 2>/dev/null || { echo "REGRESS SKIP $H 已有回歸報告"; exit 0; }

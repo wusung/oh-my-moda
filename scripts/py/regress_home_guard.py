@@ -5,7 +5,11 @@
 `~/.claude.json` 的 projects（含 Claude Code 信任旗標），2026-12-20 03:13、05:32、06:52 共 3 次。
 
 用法：
-  regress_home_guard.py run [--log <patrol.log>] [--tag <TaskID>] -- <指令> [參數…]
+  regress_home_guard.py run [--log <patrol.log>] [--accdir <驗收腳本目錄>] [--tag <TaskID>] -- <指令> [參數…]
+    工作目錄＝沙盒（regress-acceptance.sh 先 cd 沙盒）；--tag 可帶 `base:<腳本檔名>`（基準執行檔重跑），TaskID 由此推得。
+    **隔離 HOME（預設）**：建空的假 HOME（mkdtemp，0700，不放任何複本），以 `MODA_ENV_CHILD_HOME=<假 HOME>` 傳給指令鏈中的
+      moda_env.py（金鑰仍以真 HOME 讀，子行程 HOME 換成假 HOME）；結束後刪掉假 HOME（只刪本程式建的暫存目錄）。
+      例外：<accdir>/.regress-realhome 列的 TaskID（每行 `<TaskID> <原因>`）用真 HOME。
     執行前把下列 HOME 設定檔各複製一份到私有暫存目錄（目錄 0700、檔案 0600）並記 sha256，執行後比對：
       ~/.claude.json、~/.claude/settings.json、~/.claude/settings.local.json、~/.ommd/settings.json（ommd 使用者設定，
       oh-my-moda-config permission_rules.rs／settings.rs）。不存在的檔案記為「不存在」。
@@ -16,8 +20,14 @@
       不還原、不改寫、不搬移 ~/.claude* 底下任何東西；命中 → exit 86（STOP_RC，覆蓋指令的 exit code），呼叫端中止整輪回歸。
       ~/.claude/settings*.json 以 sha256 比對；~/.claude.json 只在「破壞性改動」時命中（真實 Claude Code 工作階段隨時會寫它）——
       檔案消失／不是 JSON 物件、執行前的 projects 條目消失、hasTrustDialogAccepted 由 true 變成非 true；其餘雜湊差異視為並行寫入。
-    ommd 自己的 ~/.ommd/settings.json → 以執行前複本還原（執行前不存在、執行後出現 → 改名為 `<檔>.regress-moved-<時間>`，不刪）；
+    ommd 自己的 ~/.ommd/settings.json → 以執行前複本覆寫還原（執行前不存在、執行後出現 → 不刪不搬，只判 FAIL）；
       只有它改動時 exit 1（指令本身非 0 時沿用其 exit code）。
+    **新增路徑（只列路徑、不讀內容）**：執行前後列出 ~/.claude/projects 第一層、~/.moda 與 ~/.ommd 整棵（不跟隨符號連結）的路徑，
+      取新增者。可歸因於測試的 → 印 `FAIL HOME-GUARD 測試寫入使用者 HOME ~/<路徑>（…中止本輪回歸）`、exit 86：
+        ~/.claude/projects 新增第一層項目名稱不以 `-` 開頭（不是編碼後的絕對路徑），或名稱含沙盒目錄名；
+        ~/.moda、~/.ommd 新增路徑含沙盒目錄名或沙盒絕對路徑。
+      其餘新增（真實 Claude Code／ommd 工作階段並行寫入）只記 patrol.log `[regress] HOME-GUARD 新增（未判失敗）<TaskID> …`。
+      真 HOME 裡的東西一律不刪、不搬。
     無改動 → exit＝指令的 exit code，本程式不印任何東西。
     --log：每個改動在 patrol.log 加一行 `<時間> [regress] HOME-GUARD <TaskID> …`。
     正常結束後刪掉暫存目錄；還原失敗時保留並在輸出寫明路徑（內容只有使用者自己的設定檔複本）。
@@ -44,6 +54,10 @@ FORBIDDEN_DIRS = (".config/litellm-moda", ".config/claude-oauth", ".config/nvidi
 FORBIDDEN_FILES = ("Workspace/.env", ".ommd/token.json")
 FORBIDDEN_WORDS = ("token", "key", "secret", "credential")
 SKIP_FILE = ".regress-skip"
+REALHOME_FILE = ".regress-realhome"
+WATCH_TOP = ".claude/projects"          # 只看第一層
+WATCH_TREES = (".moda", ".ommd")        # 整棵
+MAX_SHOWN = 5
 
 
 def is_forbidden(rel):
@@ -123,7 +137,7 @@ def write_atomic(p, data, mode):
         raise
 
 
-def check(home, snap, stamp):
+def check(home, snap):
     """比對；只還原 ~/.ommd 底下的檔。→ (FAIL 說明行清單, 還原是否全部成功, 是否命中 Claude Code 設定)。"""
     fails, ok, stop = [], True, False
     for rel, p in guarded_files(home):
@@ -147,9 +161,7 @@ def check(home, snap, stamp):
             continue
         try:
             if h0 is None:
-                moved = p.with_name(f"{p.name}.regress-moved-{stamp}")
-                os.replace(p, moved)
-                fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（執行中新建；已移到 {moved.name}）")
+                fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（執行中新建；未刪除未搬移，交使用者處理）")
             else:
                 write_atomic(p, Path(copy).read_bytes(), mode)
                 fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（{'被刪除' if h1 is None else '內容改變'}；已還原）")
@@ -159,12 +171,67 @@ def check(home, snap, stamp):
     return fails, ok, stop
 
 
-def log_line(logf, tag, msg):
+def list_paths(home):
+    """→ 路徑集合（HOME 相對）：~/.claude/projects 第一層＋~/.moda、~/.ommd 整棵。只列名稱，不讀內容、不跟隨符號連結。"""
+    out = set()
+    try:
+        out.update(f"{WATCH_TOP}/{n}" for n in os.listdir(home / WATCH_TOP))
+    except OSError:
+        pass
+    for t in WATCH_TREES:
+        for d, dirs, files in os.walk(home / t, onerror=lambda e: None):
+            rd = os.path.relpath(d, home)
+            out.update(f"{rd}/{n}" for n in dirs + files)
+    return out
+
+
+def attributable(rel, sandbox):
+    """新增路徑是否可歸因於測試（見檔頭）。sandbox：沙盒絕對路徑（工作目錄）。"""
+    name = Path(sandbox).name if sandbox not in ("", "/") else ""
+    if rel.startswith(WATCH_TOP + "/"):
+        top = rel[len(WATCH_TOP) + 1:]
+        return not top.startswith("-") or (bool(name) and name in top)
+    return bool(name) and (name in rel or sandbox in rel)
+
+
+def new_paths(before, after, sandbox):
+    """→ (可歸因清單, 其他清單)，皆排序；排除 GUARDED（由 check 處理）。"""
+    new = sorted(after - before - set(GUARDED))
+    hit = [r for r in new if attributable(r, sandbox)]
+    return hit, [r for r in new if r not in hit]
+
+
+def listed(d, fname, tid):
+    """<d>/<fname> 每行 `<TaskID> <原因>`：列到 → 原因字串；沒列或檔案不存在 → None。"""
+    if not d:
+        return None
+    try:
+        lines = (Path(d) / fname).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for ln in lines:
+        ln = ln.strip()
+        if not ln or ln.startswith("#"):
+            continue
+        t, _, why = ln.partition(" ")
+        if t == tid:
+            return why.strip() or "（未寫原因）"
+    return None
+
+
+def task_id(tag):
+    t = tag.removeprefix("base:")
+    for suf in (".sh", ".py"):
+        t = t.removesuffix(suf)
+    return t
+
+
+def log_line(logf, msg):
     if not logf:
         return
     try:
         with open(logf, "a", encoding="utf-8") as f:
-            f.write(f"{time.strftime('%F %T')} [regress] HOME-GUARD {tag} {msg}\n")
+            f.write(f"{time.strftime('%F %T')} [regress] HOME-GUARD {msg}\n")
     except OSError:
         pass
 
@@ -174,28 +241,48 @@ def cmd_run(a):
         print("HOME-GUARD ERROR 缺少指令", file=sys.stderr)
         return 2
     home = Path.home()
+    sandbox = os.getcwd()
+    tid = task_id(a.tag)
     tmp = Path(tempfile.mkdtemp(prefix="regress-home-"))   # mkdtemp 建立 0700
     try:
         snap = snapshot(home, tmp)
+        before = list_paths(home)
     except OSError as e:
         shutil.rmtree(tmp, ignore_errors=True)
         print(f"FAIL HOME-GUARD 快照失敗（{type(e).__name__}），未執行")
-        log_line(a.log, a.tag, f"快照失敗 {type(e).__name__}，未執行")
+        log_line(a.log, f"{a.tag} 快照失敗 {type(e).__name__}，未執行")
         return 1
+    env = dict(os.environ)
+    fake = None
+    if listed(a.accdir, REALHOME_FILE, tid) is None:
+        fake = Path(tempfile.mkdtemp(prefix=f"regress-fakehome-{tid[:40]}-"))   # 空目錄，不放任何複本
+        env["MODA_ENV_CHILD_HOME"] = str(fake)
     try:
-        rc = subprocess.run(a.cmd, check=False).returncode
+        rc = subprocess.run(a.cmd, check=False, env=env).returncode
     except OSError as e:
         print(f"HOME-GUARD ERROR 無法執行指令：{type(e).__name__}", file=sys.stderr)
         rc = 127
+    finally:
+        if fake:
+            shutil.rmtree(fake, ignore_errors=True)
     sys.stdout.flush()
-    fails, ok, stop = check(home, snap, time.strftime("%Y%m%d-%H%M%S"))
+    hit, other = new_paths(before, list_paths(home), sandbox)
+    fails, ok, stop = check(home, snap)
     if not ok:
         fails.append(f"FAIL HOME-GUARD 執行前複本保留在 {tmp}")
     else:
         shutil.rmtree(tmp, ignore_errors=True)
+    for r in hit[:MAX_SHOWN]:
+        fails.append(f"FAIL HOME-GUARD 測試寫入使用者 HOME ~/{r}（新增；未刪除未搬移，交使用者處理；中止本輪回歸）")
+    if len(hit) > MAX_SHOWN:
+        fails.append(f"FAIL HOME-GUARD 測試寫入使用者 HOME 另 {len(hit) - MAX_SHOWN} 筆（中止本輪回歸）")
+    stop = stop or bool(hit)
     for line in fails:
         print(line)
-        log_line(a.log, a.tag, line.removeprefix("FAIL HOME-GUARD "))
+        log_line(a.log, f"{a.tag} " + line.removeprefix("FAIL HOME-GUARD "))
+    if other:
+        log_line(a.log, f"新增（未判失敗）{a.tag} " + "、".join(f"~/{r}" for r in other[:MAX_SHOWN])
+                 + (f" 等 {len(other)} 筆" if len(other) > MAX_SHOWN else ""))
     if stop:
         return STOP_RC
     if fails and rc == 0:
@@ -204,19 +291,11 @@ def cmd_run(a):
 
 
 def cmd_skip(a):
-    try:
-        lines = (Path(a.dir) / SKIP_FILE).read_text(encoding="utf-8").splitlines()
-    except OSError:
+    why = listed(a.dir, SKIP_FILE, a.id)
+    if why is None:
         return 1
-    for ln in lines:
-        ln = ln.strip()
-        if not ln or ln.startswith("#"):
-            continue
-        tid, _, why = ln.partition(" ")
-        if tid == a.id:
-            print(why.strip() or "（未寫原因）")
-            return 0
-    return 1
+    print(why)
+    return 0
 
 
 def main(argv=None):
@@ -225,6 +304,7 @@ def main(argv=None):
     r = sub.add_parser("run", add_help=False)
     r.add_argument("--log")
     r.add_argument("--tag", default="-")
+    r.add_argument("--accdir")
     r.add_argument("cmd", nargs=argparse.REMAINDER)
     s = sub.add_parser("skip", add_help=False)
     s.add_argument("dir")
@@ -232,7 +312,7 @@ def main(argv=None):
     try:
         a = ap.parse_args(argv)
     except SystemExit:
-        print("HOME-GUARD ERROR 用法：run [--log f] [--tag id] -- <指令…> | skip <目錄> <TaskID>", file=sys.stderr)
+        print("HOME-GUARD ERROR 用法：run [--log f] [--accdir d] [--tag id] -- <指令…> | skip <目錄> <TaskID>", file=sys.stderr)
         return 2
     if a.op == "run":
         if a.cmd and a.cmd[0] == "--":
@@ -240,7 +320,7 @@ def main(argv=None):
         return cmd_run(a)
     if a.op == "skip":
         return cmd_skip(a)
-    print("HOME-GUARD ERROR 用法：run [--log f] [--tag id] -- <指令…> | skip <目錄> <TaskID>", file=sys.stderr)
+    print("HOME-GUARD ERROR 用法：run [--log f] [--accdir d] [--tag id] -- <指令…> | skip <目錄> <TaskID>", file=sys.stderr)
     return 2
 
 

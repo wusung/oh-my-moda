@@ -1,0 +1,3 @@
+# regress-acceptance.sh 隔離 HOME 例外清單（scripts/py/regress_home_guard.py 讀取）：每行「<TaskID> <原因>」，# 起頭與空行忽略。
+# 預設每支驗收腳本以空的假 HOME 執行（moda_env.py 以真 HOME 讀金鑰，子行程 HOME 換成假 HOME；假 HOME 不放任何憑證複本）。
+# 只有確實需要真 HOME 的腳本才列在這裡，並寫明原因；列入的腳本仍受 HOME 防護比對（改動 Claude Code 設定或寫入可歸因路徑即中止本輪）。
