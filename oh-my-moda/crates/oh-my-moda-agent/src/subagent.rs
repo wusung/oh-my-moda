@@ -139,6 +139,25 @@ impl SubagentManager {
             default_isolation: Some(IsolationMode::None),
         };
         self.register_agent_type(default_agent);
+        // SA-039：Agent tool schema 的 subagent_type enum（對標 Claude Code 內建類型）
+        // 必須可解析，否則 Agent tool 一律回 "Unknown agent type"、子代理不執行。
+        for (name, description) in [
+            ("claude", "Catch-all agent for any task"),
+            ("claude-code-guide", "Answers questions about Claude Code features"),
+            ("explore", "Read-only search agent"),
+            ("fork", "Fork of the current agent"),
+            ("general-purpose", "General-purpose agent for multi-step tasks"),
+            ("plan", "Software architect agent for implementation plans"),
+            ("statusline-setup", "Configures the status line"),
+        ] {
+            self.register_agent_type(AgentType {
+                name: name.to_string(),
+                description: description.to_string(),
+                prompt: "You are a helpful AI assistant.".to_string(),
+                tools: vec![],
+                default_isolation: Some(IsolationMode::None),
+            });
+        }
     }
 
     /// Register a new agent type. Overwrites any existing type with the same name.

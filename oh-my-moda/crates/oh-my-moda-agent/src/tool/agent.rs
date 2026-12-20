@@ -87,17 +87,6 @@ impl AgentTool {
         *self.parent_tool_use_id.lock().unwrap() = Some(id);
     }
 
-    /// REQ-071: `Tool` trait hook to configure forwarding from the CLI.
-    fn set_forward_subagent_text(
-        &mut self,
-        v: bool,
-        forwarder: Option<std::sync::Arc<dyn Fn(serde_json::Value) + Send + Sync>>,
-    ) {
-        self.forward_subagent_text = v;
-        if let Some(f) = forwarder {
-            self.event_forwarder = Some(f);
-        }
-    }
 }
 
 #[async_trait]
@@ -273,6 +262,8 @@ impl Tool for AgentTool {
                     if let Some(msg) = event.get_mut("message") {
                         msg["parent_tool_use_id"] = json!(parent);
                     }
+                    // SA-039：對標 Claude Code SDK 訊息，parent_tool_use_id 在事件頂層。
+                    event["parent_tool_use_id"] = json!(parent);
                     if let Some(f) = &forwarder {
                         f(event);
                     }
@@ -295,5 +286,19 @@ impl Tool for AgentTool {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    /// REQ-071／SA-039：`Tool` trait hook to configure forwarding from the CLI.
+    /// 必須實作在 `impl Tool` 內：CLI 透過 `&mut dyn Tool` 呼叫，放在 inherent
+    /// impl 會落到 trait 預設的 no-op，旗標永不生效。
+    fn set_forward_subagent_text(
+        &mut self,
+        v: bool,
+        forwarder: Option<std::sync::Arc<dyn Fn(serde_json::Value) + Send + Sync>>,
+    ) {
+        self.forward_subagent_text = v;
+        if let Some(f) = forwarder {
+            self.event_forwarder = Some(f);
+        }
     }
 }
