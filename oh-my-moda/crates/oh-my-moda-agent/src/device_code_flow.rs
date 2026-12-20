@@ -1,7 +1,7 @@
 use crate::agent::Agent;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::anthropic::AnthropicModel;
-use crate::tool::{AgentTool, BashTool, EditTool, FsTool, GlobTool, GrepTool, MemoryTool, McpTool, ReadTool, TerminateSubagentTool, WriteTool};
+use crate::tool::{AgentTool, BashTool, EditTool, FsTool, GlobTool, GrepTool, MemoryTool, ReadTool, TerminateSubagentTool, WriteTool};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::sleep;
@@ -45,12 +45,6 @@ impl DeviceCodeFlowHandler {
             self.settings.as_ref(),
         ));
         agent.register_tool(MemoryTool::from_env());
-        agent.register_tool(McpTool::with_config(
-            self.settings.clone(),
-            oh_my_moda_config::mcp::McpConfig::empty(),
-            false,
-            false,
-        ));
         agent.register_tool(CreateSubagentTool::new(agent.subagent_manager.clone()));
         agent.register_tool(GetSubagentTool::new(agent.subagent_manager.clone()));
         agent.register_tool(ListSubagentsTool::new(agent.subagent_manager.clone()));

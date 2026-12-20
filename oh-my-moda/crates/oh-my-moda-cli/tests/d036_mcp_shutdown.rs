@@ -69,10 +69,10 @@ fn read_request(stream: &mut std::net::TcpStream) {
     }
 }
 
-fn tool_use_response(input: serde_json::Value) -> String {
+fn tool_use_response(name: &str, input: serde_json::Value) -> String {
     serde_json::json!({
         "id": "msg_mock", "type": "message", "role": "assistant", "model": "mock",
-        "content": [{"type": "tool_use", "id": "toolu_1", "name": "mcp", "input": input}],
+        "content": [{"type": "tool_use", "id": "toolu_1", "name": name, "input": input}],
         "stop_reason": "tool_use", "usage": {"input_tokens": 1, "output_tokens": 1}
     })
     .to_string()
@@ -114,9 +114,8 @@ fn print_mode_exit_kills_lingering_mcp_server_with_tool_running() {
     let memory = tempfile::tempdir().unwrap();
     let mcp_config = write_mcp_config(work.path());
     let port = start_mock(vec![
-        tool_use_response(
-            serde_json::json!({"operation": "call_tool", "server_name": "t", "tool_name": "sleep", "tool_args": {}}),
-        ),
+        // SA-305：MCP 工具以 mcp__<server>__<tool> 個別提供。
+        tool_use_response("mcp__t__sleep", serde_json::json!({})),
         text_response("D036-DONE"),
     ]);
 

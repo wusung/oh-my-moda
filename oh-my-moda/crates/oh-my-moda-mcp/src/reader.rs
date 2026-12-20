@@ -20,6 +20,9 @@ pub(crate) type Reply = Result<Value, Value>;
 pub(crate) struct Pending {
     pub(crate) waiters: HashMap<u64, oneshot::Sender<Reply>>,
     pub(crate) eof: bool,
+    /// Set by `notifications/tools/list_changed` (SA-305 FR-287-11); cleared
+    /// by [`crate::McpClient::take_tools_changed`].
+    pub(crate) tools_changed: bool,
 }
 
 pub(crate) async fn run(
@@ -40,7 +43,12 @@ pub(crate) async fn run(
                     let reply = server_request_reply(req_id, method);
                     let _ = write_line(&stdin, &reply).await;
                 }
-                None => notify_sink(&server, sink.as_ref(), method, &frame),
+                None => {
+                    if method.as_str() == Some("notifications/tools/list_changed") {
+                        pending.lock().unwrap().tools_changed = true;
+                    }
+                    notify_sink(&server, sink.as_ref(), method, &frame)
+                }
             }
             continue;
         }

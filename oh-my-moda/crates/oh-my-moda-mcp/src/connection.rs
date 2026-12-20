@@ -95,6 +95,12 @@ impl StdioConnection {
         })
     }
 
+    /// Whether `notifications/tools/list_changed` arrived since the last call
+    /// (the flag is cleared).
+    pub(crate) fn take_tools_changed(&self) -> bool {
+        std::mem::take(&mut self.pending.lock().unwrap().tools_changed)
+    }
+
     pub(crate) fn is_closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)
     }

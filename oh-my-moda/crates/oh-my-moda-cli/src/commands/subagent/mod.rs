@@ -12,7 +12,7 @@ pub(crate) async fn run(subagent_cmd: SubagentCommands, args: Args, mcp_config: 
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
     let mut agent = Agent::new(model, settings.clone());
-    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+    oh_my_moda_agent::tool::mcp_tool::install(&mut agent, settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted); // SA-305
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;

@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, TodoWrite};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, TodoWrite};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
@@ -100,7 +100,6 @@ fn get_ommd_default_tools(
             Arc::clone(&settings),
         )),
         Arc::new(MemoryTool::from_env()),
-        Arc::new(McpTool::new(Arc::clone(&settings))),
         // Bash tool (core)
         Arc::new(BashTool::new()),
         // Plan mode tools
@@ -146,7 +145,6 @@ fn get_tools_by_names(
             "grep" => Some(Arc::new(GrepTool::new())),
             "webfetch" => Some(Arc::new(WebFetchTool::new())),
             "memory" => Some(Arc::new(MemoryTool::from_env())),
-            "mcp" => Some(Arc::new(McpTool::new(Arc::clone(&settings)))),
             "agent" => Some(Arc::new(AgentTool::with_settings(
                 Arc::clone(&subagent_manager),
                 Arc::clone(&settings),

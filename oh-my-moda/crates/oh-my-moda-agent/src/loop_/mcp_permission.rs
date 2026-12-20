@@ -1,226 +1,83 @@
+//! FR-266／SA-272 參數級規則與 SA-305 FR-287-09 共用同一套 MCP 工具名比對：
+//! 權限閘門對已註冊的 `mcp__<server>__<tool>` 工具以 `mcp_rules` 評估。
 use super::*;
+use crate::tool::mcp_tool::{McpHub, McpServerTool};
 use crate::tool::Tool;
-use async_trait::async_trait;
-use futures::Stream;
-use oh_my_moda_model::traits::GenerationChunk;
+use oh_my_moda_config::mcp::McpConfig;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::any::Any;
 
-// ---------- FR-266 / AC-266-01：參數級 deny 規則阻擋符合條件的 mcp 呼叫 ----------
+const NAME: &str = "mcp__github__create_pull_request";
 
-/// Mock model that issues one mcp call then answers.
-struct McpMockModel {
-    args: Value,
-    called: AtomicUsize,
-}
-
-#[async_trait]
-impl Model for McpMockModel {
-    async fn generate(
-        &self,
-        _prompt: &str,
-        _tools: Option<Vec<Value>>,
-    ) -> Result<Generation, anyhow::Error> {
-        if self.called.fetch_add(1, Ordering::SeqCst) == 0 {
-            Ok(Generation {
-                usage: None,
-                text: "call mcp".to_string(),
-                tool_calls: vec![ToolCall {
-                    id: "call_1".to_string(),
-                    name: "mcp".to_string(),
-                    args: self.args.clone(),
-                }],
-            })
-        } else {
-            Ok(Generation {
-                usage: None,
-                text: "done".to_string(),
-                tool_calls: Vec::new(),
-            })
-        }
-    }
-
-    async fn stream(
-        &self,
-        _prompt: &str,
-        _tools: Option<Vec<Value>>,
-    ) -> Result<
-        Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>,
-        anyhow::Error,
-    > {
-        let r#gen = self.generate(_prompt, _tools).await?;
-        Ok(Box::pin(futures::stream::once(async move {
-            Ok(GenerationChunk {
-                text: Some(r#gen.text),
-                tool_calls: Some(r#gen.tool_calls),
-            })
-        })))
-    }
-}
-
-/// Test tool standing in for `mcp`: counts invocations.
-struct McpCountingTool {
-    calls: Arc<AtomicUsize>,
-}
-
-#[async_trait]
-impl Tool for McpCountingTool {
-    fn name(&self) -> &'static str { "mcp" }
-    fn description(&self) -> &'static str { "Counts mcp invocations" }
-    fn input_schema(&self) -> Value {
-        json!({ "type": "object", "properties": { "operation": { "type": "string" }, "server_name": { "type": "string" }, "tool_name": { "type": "string" }, "tool_args": { "type": "object" } }, "required": ["operation"] })
-    }
-    async fn invoke(&self, _args: Value) -> Result<Value, anyhow::Error> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        Ok(json!({ "ok": true }))
-    }
-    fn as_any(&self) -> &(dyn Any + 'static) { self }
-}
-
-#[tokio::test]
-async fn test_mcp_parameter_level_deny_blocks_call() {
-    let mut settings = Settings::default();
-    settings.permissions.mode = PermissionMode::DontAsk;
-    settings.permissions.prompts = PermissionPrompts::Deny;
-    settings.permissions.deny = vec!["mcp__github__create_pull_request(repo:acme*)".to_string()];
+/// Loop whose tool table holds one MCP tool `mcp__github__create_pull_request`.
+fn loop_with_mcp_tool(settings: Settings) -> AgenticLoop {
     let settings = Arc::new(settings);
+    let cfg = McpConfig::from_str(r#"{"mcpServers":{"github":{"command":"ommd-test-no-such-mcp-command"}}}"#).unwrap();
+    let hub = McpHub::new(settings.clone(), cfg, false, false);
+    let tool = McpServerTool::from_listing(&hub, "github", &json!({"name": "create_pull_request"})).unwrap();
+    let mut tools: HashMap<String, Arc<dyn Tool>> = HashMap::new();
+    tools.insert(NAME.to_string(), Arc::new(tool));
+    let model = oh_my_moda_model::anthropic::AnthropicModel::new("http://127.0.0.1:9".into(), None, "m".into());
+    AgenticLoop::new(Arc::new(model), tools, settings)
+}
 
-    let calls = Arc::new(AtomicUsize::new(0));
-    let mut tools = HashMap::new();
-    tools.insert(
-        "mcp".to_string(),
-        Arc::new(McpCountingTool { calls: calls.clone() }) as Arc<dyn Tool>,
-    );
-    let mock_model = McpMockModel {
-        args: json!({
-            "operation": "call_tool",
-            "server_name": "github",
-            "tool_name": "create_pull_request",
-            "tool_args": {"repo": "acme-org", "title": "hi"}
-        }),
-        called: AtomicUsize::new(0),
-    };
+fn settings(mode: PermissionMode, deny: &[&str], ask: &[&str]) -> Settings {
+    let mut s = Settings::default();
+    s.permissions.mode = mode;
+    s.permissions.prompts = PermissionPrompts::Deny;
+    s.permissions.deny = deny.iter().map(|r| r.to_string()).collect();
+    s.permissions.ask = ask.iter().map(|r| r.to_string()).collect();
+    s
+}
 
-    let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-    let result = loop_.run("go".to_string(), None).await;
-    assert!(result.is_ok());
-    assert_eq!(calls.load(Ordering::SeqCst), 0, "deny rule must block the mcp call");
+fn args(repo: &str) -> Value {
+    json!({"repo": repo, "title": "hi"})
+}
+
+const RULE: &str = "mcp__github__create_pull_request(repo:acme*)";
+
+#[tokio::test]
+async fn parameter_level_deny_blocks_call() {
+    let l = loop_with_mcp_tool(settings(PermissionMode::DontAsk, &[RULE], &[]));
+    assert!(matches!(l.permission_gate(NAME, &args("acme-org")).await, ToolPermission::Deny(_)));
 }
 
 #[tokio::test]
-async fn test_mcp_parameter_level_deny_blocks_in_bypass_permissions() {
+async fn parameter_level_deny_blocks_in_bypass_permissions() {
     // BypassPermissions 下 deny 規則仍須生效（FR-153-05 / AC-266-01）。
-    let mut settings = Settings::default();
-    settings.permissions.mode = PermissionMode::BypassPermissions;
-    settings.permissions.prompts = PermissionPrompts::Deny;
-    settings.permissions.deny = vec!["mcp__github__create_pull_request(repo:acme*)".to_string()];
-    let settings = Arc::new(settings);
-
-    let calls = Arc::new(AtomicUsize::new(0));
-    let mut tools = HashMap::new();
-    tools.insert(
-        "mcp".to_string(),
-        Arc::new(McpCountingTool { calls: calls.clone() }) as Arc<dyn Tool>,
-    );
-    let mock_model = McpMockModel {
-        args: json!({
-            "operation": "call_tool",
-            "server_name": "github",
-            "tool_name": "create_pull_request",
-            "tool_args": {"repo": "acme-org", "title": "hi"}
-        }),
-        called: AtomicUsize::new(0),
-    };
-
-    let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-    let result = loop_.run("go".to_string(), None).await;
-    assert!(result.is_ok());
-    assert_eq!(calls.load(Ordering::SeqCst), 0, "deny rule must block even in BypassPermissions");
+    let l = loop_with_mcp_tool(settings(PermissionMode::BypassPermissions, &[RULE], &[]));
+    assert!(matches!(l.permission_gate(NAME, &args("acme-org")).await, ToolPermission::Deny(_)));
 }
 
 #[tokio::test]
-async fn test_mcp_parameter_level_deny_non_matching_param_allows() {
-    // 參數不符合時不應阻擋：BypassPermissions 預設放行，但 deny 規則仍生效。
-    let mut settings = Settings::default();
-    settings.permissions.mode = PermissionMode::BypassPermissions;
-    settings.permissions.prompts = PermissionPrompts::Deny;
-    settings.permissions.deny = vec!["mcp__github__create_pull_request(repo:acme*)".to_string()];
-    let settings = Arc::new(settings);
-
-    let calls = Arc::new(AtomicUsize::new(0));
-    let mut tools = HashMap::new();
-    tools.insert(
-        "mcp".to_string(),
-        Arc::new(McpCountingTool { calls: calls.clone() }) as Arc<dyn Tool>,
-    );
-    let mock_model = McpMockModel {
-        args: json!({
-            "operation": "call_tool",
-            "server_name": "github",
-            "tool_name": "create_pull_request",
-            "tool_args": {"repo": "other-org", "title": "hi"}
-        }),
-        called: AtomicUsize::new(0),
-    };
-
-    let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-    let result = loop_.run("go".to_string(), None).await;
-    assert!(result.is_ok());
-    assert_eq!(calls.load(Ordering::SeqCst), 1, "non-matching param should be allowed");
+async fn parameter_level_deny_non_matching_param_allows() {
+    let l = loop_with_mcp_tool(settings(PermissionMode::BypassPermissions, &[RULE], &[]));
+    assert!(matches!(l.permission_gate(NAME, &args("other-org")).await, ToolPermission::Allow));
 }
 
-// ---------- FR-266-02 / AC-266-02：ask 規則命中時非互動預設拒絕 ----------
+#[tokio::test]
+async fn parameter_level_ask_denies_in_non_interactive() {
+    // FR-266-02 / AC-266-02：ask 規則命中時非互動預設拒絕，理由含規則原文。
+    let l = loop_with_mcp_tool(settings(PermissionMode::BypassPermissions, &[], &[RULE]));
+    match l.permission_gate(NAME, &args("acme-org")).await {
+        ToolPermission::Deny(reason) => assert!(reason.contains(RULE), "{reason}"),
+        _ => panic!("ask rule in non-interactive should deny"),
+    }
+    assert!(matches!(l.permission_gate(NAME, &args("other-org")).await, ToolPermission::Allow));
+}
 
 #[tokio::test]
-async fn test_mcp_parameter_level_ask_denies_in_non_interactive() {
-    // BypassPermissions 預設放行，但 ask/deny 規則仍生效（FR-153-05）。
-    let mut settings = Settings::default();
-    settings.permissions.mode = PermissionMode::BypassPermissions;
-    settings.permissions.prompts = PermissionPrompts::Deny;
-    settings.permissions.ask = vec!["mcp__github__create_pull_request(repo:acme*)".to_string()];
-    let settings = Arc::new(settings);
-
-    let loop_ = AgenticLoop::new(
-        Arc::new(McpMockModel {
-            args: json!({}),
-            called: AtomicUsize::new(0),
-        }),
-        HashMap::new(),
-        settings.clone(),
-    );
-    let decision = loop_
-        .permission_gate(
-            "mcp",
-            &json!({
-                "operation": "call_tool",
-                "server_name": "github",
-                "tool_name": "create_pull_request",
-                "tool_args": {"repo": "acme-org", "title": "hi"}
-            }),
-        )
-        .await;
-    let reason = match &decision {
-        ToolPermission::Deny(reason) => reason.clone(),
-        other => panic!("ask rule in non-interactive should deny"),
-    };
-    assert!(
-        reason.contains("mcp__github__create_pull_request(repo:acme*)"),
-        "deny reason should contain the ask rule text"
-    );
-
-    // 非 call_tool 操作不應被參數級規則攔截
-    let decision2 = loop_
-        .permission_gate(
-            "mcp",
-            &json!({
-                "operation": "list_servers",
-                "server_name": "github",
-            }),
-        )
-        .await;
-    assert!(matches!(decision2, ToolPermission::Allow), "list_servers should be allowed");
+async fn server_level_deny_and_unanchored_allow() {
+    // FR-287-09：deny mcp__github 涵蓋整個 server；allow mcp__* 不放行。
+    let l = loop_with_mcp_tool(settings(PermissionMode::DontAsk, &["mcp__github"], &[]));
+    assert!(matches!(l.permission_gate(NAME, &args("x")).await, ToolPermission::Deny(_)));
+    let mut s = settings(PermissionMode::Manual, &[], &[]);
+    s.permissions.allow = vec!["mcp__*".into()];
+    let l = loop_with_mcp_tool(s);
+    assert!(!matches!(l.permission_gate(NAME, &args("x")).await, ToolPermission::Allow), "unanchored allow glob must not auto-approve");
+    let mut s = settings(PermissionMode::Manual, &[], &[]);
+    s.permissions.allow = vec!["mcp__github__*".into()];
+    let l = loop_with_mcp_tool(s);
+    assert!(matches!(l.permission_gate(NAME, &args("x")).await, ToolPermission::Allow));
 }

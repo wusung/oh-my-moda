@@ -7,6 +7,7 @@ use crate::plan_mode::PlanModeState;
 mod d009_manual_reason;
 mod empty_response;
 mod max_turns;
+mod mcp_sync;
 mod merge_args;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 use max_turns::LimitSource;
@@ -337,7 +338,7 @@ impl AgenticLoop {
     /// 收集所有工具的 OpenAI 函式定義（run 與 run_streaming 共用）。
     fn tool_definitions(&self) -> Vec<Value> {
         let mut tool_definitions = Vec::new();
-        for (_name, tool) in &self.tools {
+        for (_name, tool) in self.tools.iter().filter(|(_, t)| !crate::tool::mcp_tool::is_hub(t.as_ref())) { // SA-305
             tool_definitions.push(json!({
                 "type": "function",
                 "function": {
@@ -414,8 +415,8 @@ impl AgenticLoop {
             }
         }
         let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
-        let rule = if tool_name == "mcp" {
-            oh_my_moda_config::permission_rules::evaluate_mcp_for_tool_args(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, tool_args)
+        let rule = if let Some(decision) = crate::tool::mcp_tool::rule_decision(&self.tools, tool_name, settings, tool_args) {
+            decision // SA-305 FR-287-09：mcp__<server>__<tool> 以 CC 語意比對
         } else {
             oh_my_moda_config::permission_rules::evaluate_rules(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, &mapped, arg.as_deref())
         };
@@ -827,7 +828,7 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            let tool_definitions = self.tool_definitions();
+            let tool_definitions = self.synced_tool_definitions().await;
 
             // Generate a response from the model with tool definitions.
             // An event sink registered via SA-012 streams raw model SSE events
@@ -970,7 +971,7 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            let tool_definitions = self.tool_definitions();
+            let tool_definitions = self.synced_tool_definitions().await;
 
             // Generate a response from the model with tool definitions (REQ-174 fallback chain).
             let model_spinner =

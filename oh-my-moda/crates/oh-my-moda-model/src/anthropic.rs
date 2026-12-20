@@ -387,6 +387,10 @@ fn legacy_env(name: &str) -> Option<String> {
 
 #[async_trait]
 impl Model for AnthropicModel {
+    fn tool_name_limit(&self) -> usize {
+        crate::traits::ANTHROPIC_TOOL_NAME_MAX
+    }
+
     async fn generate(
         &self,
         prompt: &str,

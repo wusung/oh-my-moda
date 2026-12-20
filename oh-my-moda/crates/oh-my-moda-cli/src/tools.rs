@@ -61,7 +61,7 @@ fn base_effective_tools(cli_tools: Option<&Vec<String>>, settings: &Settings) ->
         tools.clone()
     } else {
         // Default for ommd: bash-only plus non-overlapping built-ins
-        // Non-overlapping built-ins: agent (AgentTool), memory (MemoryTool), mcp (McpTool),
+        // Non-overlapping built-ins: agent (AgentTool), memory (MemoryTool), mcp (MCP servers → mcp__<server>__<tool>, SA-305),
         // and subagent management tools (create_subagent, get_subagent, list_subagents, terminate_subagent)
         vec![
             "bash".to_string(),
@@ -148,12 +148,8 @@ pub(crate) fn register_effective_tools(
                 }
             }
             "mcp" => {
-                agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(
-                        Arc::new(settings.clone()),
-                        mcp_config.clone(),
-                        strict_mcp_config,
-                        restricted,
-                    ));
+                // SA-305：MCP 唯一註冊點；工具以 mcp__<server>__<tool> 個別提供
+                oh_my_moda_agent::tool::mcp_tool::install(agent, Arc::new(settings.clone()), mcp_config.clone(), strict_mcp_config, restricted);
             }
             "create_subagent" => {
                 if !restricted {

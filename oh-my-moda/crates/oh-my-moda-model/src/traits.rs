@@ -76,7 +76,19 @@ pub trait Model: Send + Sync {
     fn model_name(&self) -> Option<String> {
         None
     }
+
+    /// Longest tool name this endpoint accepts (SA-305, Lead OQ-3). Tools
+    /// whose name is longer are not offered to the model. Defaults to the
+    /// moda／OpenAI-compatible limit; the Anthropic Messages model overrides.
+    fn tool_name_limit(&self) -> usize {
+        OPENAI_COMPAT_TOOL_NAME_MAX
+    }
 }
+
+/// Tool-name limit of the Anthropic Messages API path (REQ-287 NFR-287-03).
+pub const ANTHROPIC_TOOL_NAME_MAX: usize = 128;
+/// Tool-name limit of moda／OpenAI-compatible (`chat/completions`) paths.
+pub const OPENAI_COMPAT_TOOL_NAME_MAX: usize = 64;
 
 /// Token usage of a single model call. `None` when the endpoint does not
 /// report usage (older/abstract endpoints). Values are best-effort as

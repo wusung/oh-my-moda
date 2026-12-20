@@ -12,6 +12,10 @@ pub const PROTOCOL_VERSION: &str = "2025-06-18";
 /// `clientInfo.name` sent in `initialize`.
 pub const CLIENT_NAME: &str = "ommd";
 
+/// Upper bound on `tools/list` pages (guards against a server that keeps
+/// returning a `nextCursor`).
+const MAX_TOOL_PAGES: usize = 100;
+
 /// A connected (handshaken) MCP server.
 pub struct McpClient {
     name: String,
@@ -76,6 +80,40 @@ impl McpClient {
     /// `tools/list` result (`{"tools": [...]}`).
     pub async fn list_tools(&self) -> Result<Value> {
         self.request("tools/list", json!({})).await
+    }
+
+    /// Every tool from `tools/list`, following `nextCursor` until the last
+    /// page (SA-305 FR-287-01). Each page is bounded by the startup timeout
+    /// (`MCP_TIMEOUT`): tool discovery is part of connecting the server.
+    pub async fn list_all_tools(&self) -> Result<Vec<Value>> {
+        let mut tools = Vec::new();
+        let mut cursor: Option<String> = None;
+        for _ in 0..MAX_TOOL_PAGES {
+            let params = match &cursor {
+                Some(c) => json!({"cursor": c}),
+                None => json!({}),
+            };
+            let page = self.conn.request("tools/list", params, self.timeouts.startup, "MCP_TIMEOUT").await?;
+            if let Some(list) = page.get("tools").and_then(Value::as_array) {
+                tools.extend(list.iter().cloned());
+            }
+            cursor = page.get("nextCursor").and_then(Value::as_str).filter(|c| !c.is_empty()).map(str::to_string);
+            if cursor.is_none() {
+                return Ok(tools);
+            }
+        }
+        bail!("MCP server '{}' returned more than {} tools/list pages", self.name, MAX_TOOL_PAGES)
+    }
+
+    /// Whether the server sent `notifications/tools/list_changed` since the
+    /// last call (SA-305 FR-287-11).
+    pub fn take_tools_changed(&self) -> bool {
+        self.conn.take_tools_changed()
+    }
+
+    /// `resources/list` result (`{"resources": [...]}`).
+    pub async fn list_resources(&self) -> Result<Value> {
+        self.request("resources/list", json!({})).await
     }
 
     /// `tools/call` result (`{"content": [...], "isError": bool}`).

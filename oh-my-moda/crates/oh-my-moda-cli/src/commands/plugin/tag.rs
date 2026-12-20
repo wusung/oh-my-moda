@@ -25,7 +25,7 @@ pub(crate) fn run(plugin: String, name: String, options: Option<String>, args: &
     agent.register_tool(GlobTool::new());
     agent.register_tool(GrepTool::new());
     agent.register_tool(WebFetchTool::new());
-    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+    oh_my_moda_agent::tool::mcp_tool::install(&mut agent, settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted); // SA-305
 
     // Check if plugin exists in loaded plugins
     let mut found = false;

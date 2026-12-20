@@ -1,6 +1,6 @@
 {
  "file": {
-  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs": 1278,
+  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs": 1270,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs": 972,
   "oh-my-moda/crates/oh-my-moda-cli/src/main.rs": 248,
   "oh-my-moda/crates/oh-my-moda-config/src/permission/tests.rs": 906,
@@ -20,7 +20,6 @@
   "oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs::interactive_loop": 241,
   "oh-my-moda/crates/oh-my-moda-cli/src/main.rs::main": 141,
   "oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs::handle_connection": 127,
-  "oh-my-moda/crates/oh-my-moda-cli/src/tools.rs::register_effective_tools": 103,
   "oh-my-moda/crates/oh-my-moda-config/src/permission.rs::decide": 115,
   "oh-my-moda/crates/oh-my-moda-config/src/settings.rs::load_with_report": 120,
   "oh-my-moda/crates/oh-my-moda-config/src/settings.rs::merge_and_validate": 120,

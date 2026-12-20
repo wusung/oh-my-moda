@@ -111,14 +111,13 @@ pub const KNOWN_TOOLS: &[&str] = &[
     "cronlist",
     "crondelete",
     "remotetrigger",
+    "listmcpresourcestool", "readmcpresourcetool", // SA-305（Lead OQ-2）
 ];
 
+/// `mcp__<server>`（整個 server，SA-305 FR-287-09）、`mcp__*` 與 `mcp__<server>__<tool>`。
 fn is_tool_name(s: &str) -> bool {
     if s.starts_with("mcp__") {
         let segs: Vec<&str> = s[5..].split("__").collect();
-        if segs.len() < 2 {
-            return false;
-        }
         for (i, seg) in segs.iter().enumerate() {
             if seg.is_empty() {
                 return false;
@@ -549,7 +548,7 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
 
 /// 解析規則為（工具名, pattern）。裸工具名（無括號）回傳 `None` pattern（視為 `Tool(**)`）。
 /// 解析規則與 [`check_rule`] 相同（平衡括號、引號內括號不計深度）。
-fn parse_rule_parts(rule: &str) -> Option<(String, Option<String>)> {
+pub(crate) fn parse_rule_parts(rule: &str) -> Option<(String, Option<String>)> {
     parse_rule(rule)
         .ok()
         .map(|p| (p.tool, p.pattern.map(|p| p.trim().to_string())))
@@ -559,7 +558,7 @@ fn parse_rule_parts(rule: &str) -> Option<(String, Option<String>)> {
 /// - 結尾 `:*` 視為 ` *`（`Bash(git:*)` ≡ `Bash(git *)`）。
 /// - 結尾 ` *` 且該 `*` 為 pattern 中唯一萬用字元時，同時比對去掉 ` *` 後的裸前綴
 ///   （`Bash(git *)` 也命中 `git`）。
-fn pattern_matches(pattern: &str, value: &str) -> bool {
+pub(crate) fn pattern_matches(pattern: &str, value: &str) -> bool {
     let owned;
     let p = match pattern.strip_suffix(":*") {
         Some(base) => {
@@ -581,7 +580,7 @@ fn pattern_matches(pattern: &str, value: &str) -> bool {
 
 /// glob 比對：`*` 匹配任意（含空）字元序列；`**` 行為相同。無 `*` 時為精確比對。
 /// pattern 區分大小寫（命令與路徑本身區分大小寫）。
-fn glob_match(pattern: &str, value: &str) -> bool {
+pub(crate) fn glob_match(pattern: &str, value: &str) -> bool {
     let p: Vec<char> = pattern.chars().collect();
     let v: Vec<char> = value.chars().collect();
     let (mut pi, mut vi) = (0usize, 0usize);
