@@ -439,25 +439,7 @@ impl Default for HookCommand {
     }
 }
 
-/// Permission mode for the agent.
-#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq)]
-pub enum PermissionMode {
-    /// Require approval for each tool invocation.
-    #[default]
-    Manual,
-    /// Allow the agent to auto-accept tool invocations that are read-only and have no side effects.
-    Plan,
-    /// Allow the agent to auto-accept tool invocations that are read-only and have no side effects, and also allow the agent to create files and directories.
-    Accept,
-    /// Allow auto-accept with edits (legacy name).
-    AcceptEdits,
-    /// Auto mode (legacy name).
-    Auto,
-    /// BypassPermissions (legacy name).
-    BypassPermissions,
-    /// DontAsk (legacy name).
-    DontAsk,
-}
+pub use crate::permission_mode::PermissionMode;
 /// Who answers permission prompts for the agent.
 ///
 /// This is independent of [`PermissionMode`]: the mode decides *whether* a
@@ -876,6 +858,7 @@ impl Settings {
             }
         };
 
+        let obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
         let mut failures: Vec<String> = Vec::new();
         macro_rules! section {
             ($key:literal, $ty:ty) => {{
