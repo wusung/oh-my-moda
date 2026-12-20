@@ -25,3 +25,5 @@ f0e5a5c64 REGRESS-9187d864f: slash_commands 新增 /usage /cost /stats /mcp，�
 - D-033、SA-100、SA-117、SA-131 驗收腳本：需以 moda_env.py 在沙盒黑箱實測（本工作區無模型端點，無法在此執行）。
 
 與 main 衝突：無（本變更為 slash_commands.rs 純增補及新檔，main 未同一行修改），未 rebase。
+
+**已合入：** PR #538 18c6bf3ff89f3e98ad9e8bdc44b572531d646f64（pr_merge.py）

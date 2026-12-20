@@ -44,3 +44,5 @@
 退回檔無「屬其他任務」條件，無未做項目。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #527 cd05351472b551abb9d730f1962306cfb17bd3e0（pr_merge.py）
