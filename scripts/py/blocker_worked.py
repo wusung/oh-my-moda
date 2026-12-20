@@ -17,6 +17,8 @@ blocker_idle_scan 只比對 Task ID（swe_busy_ids）與 To 欄的 swe label，�
         blocker_backport.branches_of（<TaskID>-backport-v<X.Y.Z>）、Task ID；worktree：**Worktree:** 欄＋上述分支在 git worktree list 的路徑
         與 <root>-wt/<分支>（存在者）。
       pane cwd：環境變數 BLK_TABS_JSON／BLK_PANES_JSON（herdr tab list／pane list JSON）；空 → 自行呼叫 herdr（失敗略過 ③）。
+  work_audit.py 以 import 呼叫 worker(root, 單, slots, herdr)（→ (label, 理由)｜None）：swe／rel-swe 單的 tab 已關，但另有活著的 swe 依同一判定在做
+      → 歸該 swe、不判 ORPHAN（2026-12-21 D-060-backport-v0.8.0-swe-20262062 被報 ORPHAN，實際 swe-20262091 在做）。
 """
 import argparse
 import json
@@ -78,14 +80,15 @@ def herdr_json(env, *args):
     return j.get("result", {}) if isinstance(j, dict) else {}
 
 
-def pane_cwds(labels):
-    """label → [cwd, foreground_cwd…]（只查 labels 內的 tab）。"""
-    tabs = herdr_json("BLK_TABS_JSON", "tab", "list").get("tabs") or []
+def pane_cwds(labels, herdr=None):
+    """label → [cwd, foreground_cwd…]（只查 labels 內的 tab）。herdr＝(tab list result, pane list result)：呼叫端已取得時傳入，不再呼叫 herdr。"""
+    tr, pr = herdr if herdr else (herdr_json("BLK_TABS_JSON", "tab", "list"), herdr_json("BLK_PANES_JSON", "pane", "list"))
+    tabs = (tr or {}).get("tabs") or []
     tid2l = {t.get("tab_id"): t.get("label") for t in tabs if isinstance(t, dict) and t.get("label") in labels}
     if not tid2l:
         return {}
     out = {}
-    for p in herdr_json("BLK_PANES_JSON", "pane", "list").get("panes") or []:
+    for p in (pr or {}).get("panes") or []:
         if isinstance(p, dict) and p.get("tab_id") in tid2l:
             out.setdefault(tid2l[p["tab_id"]], []).extend(c for c in (p.get("cwd"), p.get("foreground_cwd")) if c)
     return out
@@ -96,7 +99,8 @@ def inside(c, w):
     return c == w or c.startswith(w + "/")
 
 
-def worked(root, path, slots):
+def worker(root, path, slots, herdr=None):
+    """→ (label, 理由)｜None；work_audit.py 以 import 呼叫（swe 單的 tab 已關但另有 swe 在做 → 不判 ORPHAN）。"""
     text = SF.read(path)
     if not text:
         return None
@@ -109,15 +113,20 @@ def worked(root, path, slots):
         ht = SF.read(h)
         hit = sorted(ticket_tokens(ht) & (brs | wts))
         if hit:
-            return f"{lbl} 的派工單 {h} 分支／worktree 欄＝本單 {hit[0]}"
+            return lbl, f"{lbl} 的派工單 {h} 分支／worktree 欄＝本單 {hit[0]}"
         if tid and BT.task_id(h, ht) == tid:
-            return f"{lbl} 的派工單 {h} Task ID＝本單 {tid}"
+            return lbl, f"{lbl} 的派工單 {h} Task ID＝本單 {tid}"
     if wts:
-        for lbl, cs in sorted(pane_cwds({lb for lb, _ in rows}).items()):
+        for lbl, cs in sorted(pane_cwds({lb for lb, _ in rows}, herdr).items()):
             w = next((w for c in cs for w in sorted(wts) if inside(c, w)), "")
             if w:
-                return f"{lbl} 的 pane cwd 在本單 worktree {w} 內"
+                return lbl, f"{lbl} 的 pane cwd 在本單 worktree {w} 內"
     return None
+
+
+def worked(root, path, slots, herdr=None):
+    r = worker(root, path, slots, herdr)
+    return r[1] if r else None
 
 
 def main(argv=None):
