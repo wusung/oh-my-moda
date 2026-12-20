@@ -17,9 +17,9 @@
 #     （GitHub 上已合併 PR、本機尚未同步）→ PUSH SKIP …（等 pr-land 同步）exit 0，不通知 triage；pr-land.sh 本身呼叫時（繼承持鎖的 fd 9）不受鎖限制。
 #   - 推 main 前以 scripts/py/push_policy.py 檢查 origin/main..main 的淨改動：命中 pr_policy push 類別清單（user-merge 清單＋流程腳本／skill；2026-12-12）→ PUSH FAIL「敏感路徑須走 PR，由使用者合併」＋檔案（使用者 2026-12-09）；
 #     已在 origin 上的 commit 不在範圍內（使用者在 GitHub 合併後本機同步再推不受影響）；--branch 模式不檢查（PR 分支本來就走 PR）。
-#   - push 前以 gitleaks 掃 origin/main..main 的新 commit；有疑似憑證就不推，log 並請 lead 以【上報使用者】轉 coordinator（不改寫歷史）。
+#   - push 前以 gitleaks 掃 origin/main..main 的新 commit；有疑似憑證就不推，log 並請 lead 以【上報使用者】轉 coordinator（不改寫歷史）；gitleaks 執行錯誤也不推，但回報為工具錯誤（2026-12-20）。
 #   - agent 仍不得 push（git-guard）；只有本腳本會 push。
-# 最後一行：PUSH OK <範圍> | PUSH SKIP <原因> | PUSH FAIL <原因>；exit 0（OK／SKIP）、1（FAIL）、4（gitleaks 發現疑似憑證：release.sh 據此走 fail()，不退回本機）
+# 最後一行：PUSH OK <範圍> | PUSH SKIP <原因> | PUSH FAIL <原因>；exit 0（OK／SKIP）、1（FAIL，含 gitleaks 執行錯誤）、4（gitleaks 發現疑似憑證：release.sh 據此走 fail()，不退回本機）
 set -uo pipefail
 export OMMD_PUSH_OK=1   # .git/hooks/pre-push 只放行本腳本（2026-12-07 安全審查）
 . "$(dirname "$0")/lib-roles.sh"
@@ -36,12 +36,13 @@ WHAT="push main 到 GitHub"; QUIET=""   # --branch 模式改為批次分支的�
 fail() { log push "FAIL $1"
   [ -n "$QUIET" ] && [ "${2:-}" != alert ] || command herdr agent prompt "$LEAD" "推進器（事實核對）：$WHAT 失敗：$1。不要 fetch／pull／force，請查明後回報；涉及憑證或改寫歷史請以【上報使用者】送 coordinator。$NS" >/dev/null 2>&1
   echo "PUSH FAIL $1"; [ "${2:-}" = alert ] && exit 4; exit 1; }
-# leaks <git log 範圍…> <說明>：gitleaks 掃範圍內的 commit；沒有 gitleaks → FAIL；發現疑似憑證 → FAIL alert（exit 4）
-leaks() { local what=${*: -1} rep=$COORD/.push-gitleaks.json hits
+# leaks <git log 範圍…> <說明>：gitleaks 掃範圍內的 commit（判定見 scripts/py/gitleaks_scan.py）；沒有 gitleaks → FAIL；發現疑似憑證（報告非空）→ FAIL alert（exit 4）；
+#   gitleaks 執行錯誤（exit 非 0 但報告空／非 JSON，例：磁碟滿 2026-12-20）→ 仍拒推、exit 1，訊息不稱憑證；stderr 存 $COORD/.push-gitleaks.err
+leaks() { local what=${*: -1} r rc
   command -v gitleaks >/dev/null || fail "沒有安裝 gitleaks（~/.local/bin/gitleaks），不推"
-  gitleaks git --log-opts="${*:1:$#-1}" --redact --no-banner --exit-code 1 -f json -r "$rep" . >/dev/null 2>&1 && return 0
-  hits=$(jq -r '[.[]|"\(.RuleID) \(.File)@\(.Commit[0:7])"]|unique|join("; ")' "$rep" 2>/dev/null | cut -c1-400)
-  fail "gitleaks 在 $what 發現疑似憑證：${hits:-見 $rep}" alert; }
+  r=$(python3 -I "$ROOT/scripts/py/gitleaks_scan.py" --report "$COORD/.push-gitleaks.json" --stderr "$COORD/.push-gitleaks.err" --log-opts "${*:1:$#-1}" 2>&1 | tail -1); rc=$?   # pipefail：python 的 exit
+  [ "$rc" = 0 ] && return 0; [ "$rc" = 4 ] && fail "gitleaks 在 $what 發現疑似憑證：${r#LEAKS FOUND }" alert
+  fail "gitleaks 執行錯誤（非憑證）：${r#LEAKS ERROR }"; }
 # --branch batch-<id>：批次分支推上 GitHub 開 PR（使用者 2026-12-07：「這一段進 main 改用發 gh PR 送 merge」；pr-merge.sh 呼叫）或跑 CI（platform 批次步驟 3，2026-12-08）
 if [ "${1:-}" = --branch ]; then
   # PR_RE（非批次 PR 分支）、REL_RE（出版分支）：lib-batch.sh
