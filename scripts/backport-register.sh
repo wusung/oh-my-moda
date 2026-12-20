@@ -29,8 +29,7 @@ base_of() { # <X.Y.Z> → 基底 tag（凍結線沒有 rc 時＝切點 main comm
 
 if [ "${1:-}" = --seal ]; then
   br=${2:-}; flags=-; [ "${3:-}" = --allow-sensitive ] && flags=allow-sensitive
-  [[ $br =~ ^([A-Z]+-[0-9]+[a-z]?|[0-9a-f]{12})-backport-v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || die "分支名須為 <TaskID|sha12>-backport-v<X.Y.Z>：${br:-（空）}"
-  key=${BASH_REMATCH[1]}; v=${BASH_REMATCH[2]}
+  read -r key v < <(python3 -I "$ROOT/scripts/py/task_ids.py" backport-branch "$BACKLOG" "$br") || die "分支名須為 <TaskID|sha12>-backport-v<X.Y.Z>：${br:-（空）}"   # TaskID 文法正本 task_ids.py
   head=$(g rev-parse -q --verify "refs/heads/$br") || die "沒有分支 $br"
   bt=$(base_of "$v") || die "v$v 不是待正式線或 hotfix 線"; base=$(g rev-parse "$bt^{commit}")
   [ "$head" != "$base" ] && g merge-base --is-ancestor "$base" "$head" || die "$br 不是從 $bt 開出或沒有新 commit"
@@ -47,7 +46,7 @@ fi
 
 key=${1:-}; v=${2:-}; v=${v#v}; front=""
 [[ $v =~ $SEMVER_RE ]] || die "用法：backport-register.sh <TaskID|main 合併 sha> <X.Y.Z> ｜ --seal <分支> [--allow-sensitive]"
-if [[ $key =~ ^[A-Z]+-[0-9]+[a-z]?$ ]]; then
+if python3 -I "$ROOT/scripts/py/task_ids.py" key "$BACKLOG" "$key"; then   # backlog 的 ID（OMMD-UTF8-ERROR 等）或舊格式 <大寫>-<數字>
   [ -n "$(task_merges_of "$key")" ] || front=1   # 先修本線（2026-12-09）：main 上還沒有該任務的合併也可登記
 elif [[ $key =~ ^[0-9a-f]{7,40}$ ]]; then
   c=$(main_merge "$key") || die "$key 不是 main 上的合併"; key=${c:0:12}
