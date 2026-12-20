@@ -1163,6 +1163,22 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 
 （對應 D-033）
 
+### 長回應一律以串流接收（D-049）
+
+修正前，`-p` 文字模式與 `ommd auto-mode critique` 等以非串流方式呼叫模型。回應生成超過讀取逾時（預設 120 秒）時，在等待回應開頭時就被切斷，stdout 沒有任何輸出（例：`-p --max-tokens 16000`）。修正後對齊 Claude Code，所有模型呼叫一律以串流接收：
+
+- 讀取逾時只看兩個串流事件之間的間隔，生成總時長不受限。只要模型持續輸出，長回應可以完整收到。
+- 事件間隔超過讀取逾時才以 `read timeout` 結束，可用 `OMMD_MODEL_READ_TIMEOUT_SECS` 放寬。
+- 串流中途的 error 事件、截斷、`max_tokens`、overloaded 重試，處理方式與 D-048 相同。
+- 後端或代理忽略串流、直接回傳 JSON 本體時，照樣解析，結果相同。
+- 呼叫方式與輸出格式不變。
+
+```bash
+ommd -p --max-tokens 16000 "寫一份完整的設計文件"
+```
+
+（對應 D-049）
+
 ### 工具被拒絕時 tool_result 標記 is_error（D-035）
 
 工具呼叫被拒絕時，送回模型的 tool_result 與 `--output-format stream-json` 輸出的 tool_result 事件都標記 `"is_error": true`（原本是 `false`）。拒絕訊息文字不變。
