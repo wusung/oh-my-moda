@@ -159,7 +159,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             }
         }
     }
-    // Register BashTool for /run command
+    oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), args.name.clone()), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
     agent.register_tool(oh_my_moda_agent::tool::BashTool::new());
     // FR-045-02/03/04: load the plugin archive downloaded from --plugin-url.
     if !args.safe_mode {
@@ -324,6 +324,7 @@ fn read_stdin_units(
     paste_session: &mut Option<(String, String)>,
     paste_state: &mut PasteState,
 ) -> Option<Vec<String>> {
+    let _leave = oh_my_moda_cli::statusline::LeavePromptOnDrop; // REQ-076：讀到輸入即停止就地改寫狀態列
     if let Some(q) = pending_prompt.take() {
         if args_run {
             println!("{q}");
