@@ -303,6 +303,17 @@ $ ommd mcp get deny
 
 （對應 SA-131）
 
+### .mcp.json 的 approved 旗標不再自動核准（D-086）
+
+clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": true` 不會再被當成核准，不會自動載入或執行其 stdio 指令（安全對齊 Claude Code）：
+
+- 啟動時只看 `McpjsonChoices`（disabled > enableAll / enabled），不讀 `.mcp.json` 的 `approved`／`rejected`；舊旗標一律視為未核准、會重新詢問。
+- 互動回答會寫進 `<cwd>/.claude/settings.local.json`：Approve／ApproveAll 寫入 `enabledMcpjsonServers`，Reject 寫入 `disabledMcpjsonServers`；同名會從另一清單移除；只改這兩鍵、保留其他鍵，暫存檔＋rename；檔案不存在則建立，非 JSON 物件時報錯不覆寫。
+- `ommd mcp list`／`mcp get` 對自帶核准的條目不再跑健康檢查；`-p` 行為不變，未核准不載入、不詢問，stderr 印一行提示。
+- `ommd mcp reset-project-choices` 現在清的是 `.claude/settings.local.json` 中 `.mcp.json` 列出的名稱，`.mcp.json` 本身不會被改。
+
+（對應 D-086）
+
 ### deniedMcpServers：以政策隱藏 MCP 伺服器（SA-124 / REQ-115）
 
 在 settings（managed／custom／user／project 任一層）加 `deniedMcpServers` 陣列，被列入的 MCP 伺服器不會出現在 `ommd mcp list`／`get`／`login`，也不會被 `--mcp-config` 載入。
@@ -839,6 +850,12 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 ### goal 指令（對應 SA-110）
 
 `ommd /goal <條件>` 設定、查看或清除目標條件（別名 stop/off/reset/none/cancel）。空條件回傳「Goal condition must not be empty.」、超過 4,000 字元回傳「Goal condition too long (max 4000 characters).」；設定後介面層分別印出對應訊息。`handle_input_line` 在助手輸出結束後評估目標條件，傳入「條件＋完整對話」歷史快照；評估器僅從對話判斷且不呼叫工具，呼叫失敗時保留 goal 並回錯誤，不誤判為 Impossible。
+
+（對應 SA-110）
+
+### goal 寫入 session transcript 與 --resume 還原（對應 SA-110）
+
+目標條件的變動會寫入 session transcript（.messages.jsonl），只寫入檔案，不進入對話緩衝。`--resume` / `--continue` 會從 transcript 還原 active goal，並將計時归零；goal 循環中的使用者輸入會排隊不遺失，不會與下一行黏合。
 
 （對應 SA-110）
 
@@ -1875,6 +1892,21 @@ echo "exit=$?"
 - 要恢復舊行為（仍回報成功、退出碼 0），設定 `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1`（也接受 `true`／`yes`／`on`）。這只影響結束狀態，無法核實的動作仍會被拒絕，不會改成放行。
 
 （對應 SA-133 / REQ-124）
+
+### auto mode 明示 --permission-prompts auto 不送分類器（D-070）
+
+設定 `permissions.defaultMode="auto"` 時，權限判定的行為視 `--permission-prompts` 旗標而定：
+
+- 明示 `--permission-prompts auto`：不呼叫分類器，工具呼叫直接放行；分類器相關的 deny 規則、sandbox、安全閘與工作目錄圍欄仍在 `decide()` 之前先判定，故 deny 規則在此模式下仍優先拒絕。不顯示 "auto-approved" 字串。
+- 未明示 `--permission-prompts auto`（或未帶任何 prompts 旗標）：走分類器判定；分類器拒絕或不可用時，tool_result 寫明原因與覆寫方式（`--permission-mode bypassPermissions`、`acceptEdits`，或明示 `--permission-prompts auto`）。啟動時 stderr 印一行分類器說明，同一行程最多一次。
+- 已知限制：`-p` 預設的 `note: --print is non-interactive; tool calls denied by default` 可能與分類器說明同時出現，文字不夠精確（屬 D-006／D-057 範圍，未改）。
+
+```bash
+ommd --permission-prompts auto -p "整理測試"   # 不送分類器，直接執行
+ommd -p --permission-mode auto "整理測試"     # 走分類器判定
+```
+
+（對應 D-070）
 
 ### 未設定模型時不再自動使用 moda（D-064）
 
