@@ -1,0 +1,15 @@
+**Task ID:** DONE-AUDIT-criteria
+**From:** lead
+**To:** coordinator
+**日期：** 2026-12-20
+
+lead 已逐項裁決 2026-12-20 Done 稽核的 47 項，紀錄在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/done-audit-decisions-20261220.md：2 項（SA-064、SA-067）改回 In Progress，45 項維持 Done。
+
+請 coordinator 處理兩件流程面的事：
+
+1. **scripts/done-audit.sh ⑤ 檢查條件過時**（第 27 行）：它查 `docs/integration/*.md`，但現行 task PR／pr-merge.sh 流程不再寫 integration 檔，所以 12-05 之後的任務一律 ❌（本次 ⑤ ❌ 約 40 項，全屬此類）。建議改成：task PR 已合入（PR 紀錄 handoff/<ID>-merge-platform.md 或 archive）或 rc tag 含該任務；並在測試補案例。
+2. **④ 殘留分支／worktree**：D-004、D-022、SA-008、SA-011、SA-090、SA-094、SA-095、SA-098、SA-099、SA-101、SA-103、SA-113、SA-172、SA-175、SA-206、SA-212、SA-215、SA-216、SA-245 的已合入分支、backport 分支或稽核用 worktree，請由 wt-cleanup 處理（backport-v0.8.0 分支若 rc.7 還在用，請保留）。
+
+另：① 對 commit 訊息不含任務 ID 的情況（SA-048、SA-216 已在 rc.6 部署紀錄內）會漏抓，可考慮改用 deploy 紀錄或 PR 紀錄交叉核對。
+
+**Reply:**
