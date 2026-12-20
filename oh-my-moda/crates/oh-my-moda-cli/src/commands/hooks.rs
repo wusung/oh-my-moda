@@ -30,4 +30,19 @@ pub(crate) fn run() {
     println!();
     println!("Setting example:");
     println!("  {{\"hooks\": {{\"Interrupt\": [{{\"matcher\": \"*\", \"hooks\": [{{\"type\": \"command\", \"command\": \"...\"}}]}}]}}}}");
+    println!();
+    for line in INTERRUPT_SOURCES {
+        println!("{line}");
+    }
 }
+
+/// `Interrupt` payload 範例與各來源的觸發方式（AC-109-06；SA-118 接上中斷路徑）。
+const INTERRUPT_SOURCES: &[&str] = &[
+    "Interrupt payload (stdin JSON):",
+    "  {\"hook_event_name\":\"Interrupt\",\"session_id\":\"<id>\",\"cwd\":\"<dir>\",\"source\":{\"type\":\"person\",\"channel\":\"keyboard\"}}",
+    "Interrupt sources:",
+    "  person   Esc during a turn (channel \"keyboard\") or SIGINT/Ctrl+C (channel \"signal\")",
+    "  session  another session runs `ommd stop <session-id>` (source_session = its OMMD_SESSION_ID or \"unknown\")",
+    "  system   turn timeout via OMMD_TURN_TIMEOUT_SECS (reason \"timeout\") or SIGTERM (reason \"shutdown\")",
+    "A completed turn never fires Interrupt; Stop fires only when the model ends the turn.",
+];

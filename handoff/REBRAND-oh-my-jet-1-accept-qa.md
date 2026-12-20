@@ -34,3 +34,5 @@ qa 2026-12-20 11:41（部署 ommd @ 00525cb26，v0.8.0-rc.8；沙盒 /home/ubunt
 - ❌ #5 Release 標題 `ommd v0.8.0-rc.8`；docs/changelog.md 最新條目停在 v0.7.0-rc.4，無 oh my jet。
 - ❌ #6 oh-my-moda/docs/usage.md（47 行，`# ommd 使用指南`）0 次 oh my jet；backlog 所稱「usage.md 含 oh my jet」是根目錄 docs/usage.md 第 235 行描述歡迎框標題，請 PM 判定以哪份為準。
 - 真實 ~/.ommd/settings.json（b449219e…）、~/.moda/auth.json（ce00c07b…）sha256 前後不變；未讀印金鑰、未碰 ~/.claude.json、未改程式碼與 backlog。
+
+**Done：** lead 2026-12-20 結案：QA 實測 FAIL（6e0e45dfa），PM 判 Redo（343bcc699，v0.9.0）；產品面由 Redo dev 修、出版標題轉 /home/ubuntu/Workspace/oh-my-moda/handoff/REBRAND-release-title-coordinator.md，兩者落地後另開重驗單。qa tab 已關，無須接手。

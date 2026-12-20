@@ -2,9 +2,9 @@
 **PR:** #476 https://github.com/wusung/oh-my-moda/pull/476
 **分支：** D-057-swe-20261936
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-057-swe-20261936
-**Head：** e7907518ed24716aff49b300384886c0843014f6
+**Head：** 53ccb0b24ae48856732ed118bea7f11543f45ebd
 **標題：** D-057: -p 套用 --permission-mode
-**開立：** task_pr.py 2026-12-20 11:31:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 12:09:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 問題

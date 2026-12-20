@@ -2,20 +2,26 @@
 **PR:** #486 https://github.com/wusung/oh-my-moda/pull/486
 **分支：** SA-096-swe-20261949
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261949
-**Head：** b83db3ec4f0f877756d2919009137948a1fdf566
+**Head：** 03efed610182b7dd347d17decf0aca26ff1b3e68
 **標題：** Redo 實作 statusLine 執行端（REQ-076 AC-01～06）
-**開立：** task_pr.py 2026-12-20 11:15:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 12:41:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-096（Redo：驗收失敗退回）
 **分支：** SA-096-swe-20261949
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261949
-**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-swe-20261949.md
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-swe-20261949.md；修正單 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-swe-20261967.md
 
 ## Commits（git log --oneline main..HEAD）
 ```
+03efed610 SA-096: 合入 main 解 lib.rs 模組宣告衝突（statusline＋turn_interrupt 並存）
 b83db3ec4 SA-096: Redo 實作 statusLine 執行端（REQ-076）
 ```
+
+## 本次修正（修正單 SA-096-swe-20261967：PR #486 與 main 衝突）
+- `git merge main`（未 rebase）：唯一衝突在 `crates/oh-my-moda-cli/src/lib.rs`，main 新增 `pub mod turn_interrupt;` 與本分支 `pub mod statusline;` 在同一位置，兩行依字母序並存；args.rs、interactive.rs、settings.rs 自動合併。
+- 合併後實測：`cargo check --workspace --tests` EXIT=0；`cargo test --workspace --no-fail-fast` TEST_EXIT=0，115 個 suite 1584 passed／0 failed（`tests/sa096_statusline.rs` 5 passed）；`module_lint` MODULE-LINT OK 415（interactive.rs 794 行、settings.rs 1514 行）。
+- 筆記：`docs/notes/swe/SA-096.md` 新增 `## 2026-12-20 swe-20261967`。
 
 ## 退回原因 → 修正（docs/acceptance/SA-096.md，PM 2026-12-20 08:55 更正判定）
 | 退回原文 | 修正 |

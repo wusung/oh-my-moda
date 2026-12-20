@@ -9,6 +9,7 @@ use std::pin::Pin;
 use std::time::Duration;
 use tokio::time::timeout;
 
+mod json_body;
 mod response;
 pub mod retry;
 mod sse;
@@ -403,28 +404,14 @@ fn legacy_env(name: &str) -> Option<String> {
 
 #[async_trait]
 impl Model for AnthropicModel {
+    /// D-049：一律以串流請求累積完整結果（丟棄事件），長生成不會在等回應標頭時
+    /// 觸發閒置讀取逾時；錯誤處理與 [`Model::generate_with_events`] 相同（D-048）。
     async fn generate(
         &self,
         prompt: &str,
         tools: Option<Vec<Value>>,
     ) -> Result<Generation, anyhow::Error> {
-        let api_key = self.get_api_key().ok_or_else(|| self.missing_key_error())?;
-
-        let (system, messages) = translate_prompt(prompt);
-        let mut payload = serde_json::json!({
-            "model": self.model,
-            "max_tokens": max_tokens_from_env(self.default_max_tokens),
-            "messages": messages,
-        });
-        if let Some(system) = system {
-            payload["system"] = serde_json::Value::String(system);
-        }
-
-        if let Some(tools) = tools {
-            payload["tools"] = serde_json::to_value(translate_tools(tools))?;
-        }
-
-        self.retry.run(|| self.request_once(&api_key, &payload)).await
+        self.generate_with_events(prompt, tools, &mut |_| {}).await
     }
 
     async fn generate_with_events(

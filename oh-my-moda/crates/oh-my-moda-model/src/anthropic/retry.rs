@@ -33,25 +33,6 @@ impl RetryPolicy {
         }
         Some(self.base_delay.saturating_mul(1u32 << attempt.min(16)))
     }
-
-    /// 執行 `call`，可重試的錯誤依 [`RetryPolicy::next_delay`] 等待後再試（非串流路徑用）。
-    pub(crate) async fn run<T, F, Fut>(&self, mut call: F) -> Result<T, anyhow::Error>
-    where
-        F: FnMut() -> Fut,
-        Fut: std::future::Future<Output = Result<T, anyhow::Error>>,
-    {
-        let mut attempt = 0;
-        loop {
-            match call().await {
-                Err(e) => match self.next_delay(attempt, &e) {
-                    Some(delay) => tokio::time::sleep(delay).await,
-                    None => return Err(e),
-                },
-                ok => return ok,
-            }
-            attempt += 1;
-        }
-    }
 }
 
 /// overloaded 且尚未輸出內容（串流事件），或 HTTP 529／503。
