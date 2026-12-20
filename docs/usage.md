@@ -137,6 +137,13 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 - 設定檔可用 `permissions.mode`（或 `permissions.defaultMode`，見 D-058）設為 `plan`。
 - 不支援 Shift+Tab 循環切換模式，請改用 `/plan` 或 `--permission-mode`。
 - `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
+- 互動模式中 `/plan` 會切換整個 session 的模式，寫入類工具立即依新模式判定；`/permission-mode` 查詢顯示目前模式。計畫模式開啟時底部狀態行顯示 `⏸ plan mode on · esc to interrupt …`。
+- 模型呼叫 ExitPlanMode 時不再先跳 y/n 權限詢問，直接顯示計畫內容與核准選單，用 ↑/↓（或數字鍵）移動、Enter 選擇：
+  * `accept-auto`：核准並切到 AcceptEdits 模式。
+  * `accept-manual`：核准並切到 Manual 模式，之後每次編輯逐次審批。
+  * `accept-bypass`：只在 session 原本就是 bypassPermissions 時出現。
+  * `keep-planning`：不核准、留在計畫模式；接著可輸入要模型修改的內容（Enter 略過），這段回饋會回傳給模型。
+- 計畫檔目錄用 `permissions.plansDirectory` 設定（相容舊寫法 `permissions.plans_directory`）。目錄不存在時以 0700 建立，已存在的目錄不改權限；目錄無法寫入時 ExitPlanMode 失敗，模式維持不變。
 
 使用範例：
 ```bash

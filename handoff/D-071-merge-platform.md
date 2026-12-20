@@ -39,3 +39,5 @@
 沒有 /proc 時 `start_ticks` 回 None，偵測不到 pid 重用；「已結束紀錄不送訊號」與「killpg 前核對 getpgid」兩項仍有效。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #512 3319376acecae8a68ecd08f97be9d7874a21f7a1（pr_merge.py）

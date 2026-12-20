@@ -54,3 +54,8 @@
 | D-044 | FAIL | 539aff333 | oh-my-moda/docs/acceptance/D-044.md（新建；#6 auto mode 分類器未帶使用者 autoMode 規則；backlog 修法「規則生效」vs lead 指引限 CLI，範圍待 PM；已送 triage） |
 | SA-261 | PASS | 46596d267 | oh-my-moda/docs/acceptance/SA-261.md（新建；另送 triage：憑證拒絕錯誤訊息被吞成泛用連線錯誤） |
 | D-050 | PASS | 057413016＋29deb7a24 | oh-my-moda/docs/acceptance/D-050.md（新建；另送 triage：--agents 自訂類型執行時退回 default prompt，若 PM 認定屬「可用」則 #6 改 FAIL） |
+| SA-294 | PASS | 77849d09c | oh-my-moda/docs/acceptance/SA-294.md（新建；rc.1 eddb77829 驗；PM 已判 PASS f65080821） |
+| SA-016 | PASS | 136375965 | oh-my-moda/docs/acceptance/SA-016.md（## 重驗，改以 v0.9.0-rc.2 b2581e467 驗；上輪 ❌ #1～#5 已修） |
+| SA-013 | PASS | bbf8c4cbb | oh-my-moda/docs/acceptance/SA-013.md（## 重驗，rc.2；疑點：--allowed-tools 未列工具仍在 tools 清單、-p 下被拒，若 PM 要求移除則 #1 改 FAIL） |
+| SA-039 | FAIL | 1105fcbc9 | oh-my-moda/docs/acceptance/SA-039.md（## 重驗，rc.2；AC-039-01(b) thinking 未轉發；PM 已判 FAIL bdcbbefa4） |
+| SA-096 | PASS | d376c27ff | oh-my-moda/docs/acceptance/SA-096.md（## 重驗，rc.2；上輪「執行端未實作」已修，AC-076-01～06 PTY 實測全 ✅） |

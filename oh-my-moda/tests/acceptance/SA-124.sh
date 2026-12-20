@@ -8,7 +8,12 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
-W="$SB/sa124-acc"; rm -rf "$W"; mkdir -p "$W/home/.ommd" "$W/.claude"; cd "$W" || exit 2
+# 隔離 HOME（INCIDENT-claude-json-purge）；清除外部 OMMD_*／MODA_*／ANTHROPIC_*／CLAUDE_CODE_* 環境變數
+export HOME="$SB/SA-124-home"; mkdir -p "$HOME"
+for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+# 本腳本只用 mcp list／mcp get，不需模型；保險起見把 API 端點指向本機無人監聽的埠（不送外部請求）
+export ANTHROPIC_BASE_URL=http://127.0.0.1:9; export ANTHROPIC_API_KEY="sk-stub-$RANDOM$RANDOM"
+W="$SB/sa124-acc-$$-$RANDOM"; mkdir -p "$W/home/.ommd" "$W/.claude"; cd "$W" || exit 2
 URL=https://connectors.example.invalid/mcp
 cat > .mcp.json <<EOF
 { "mcpServers": {
