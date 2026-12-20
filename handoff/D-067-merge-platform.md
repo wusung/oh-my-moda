@@ -2,11 +2,36 @@
 **PR:** #517 https://github.com/wusung/oh-my-moda/pull/517
 **分支：** D-067-swe-20262013
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-067-swe-20262013
-**Head：** 496a58ac1a573790098def7238678b38c2ad5179
+**Head：** 1f105a24cd60bd44def63d1f24d0f219593167a6
 **標題：** D-067: default／acceptEdits／plan 下工作目錄外讀取需核准（對標 CC）
-**開立：** task_pr.py 2026-12-20 16:56:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 17:19:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**Task ID:** D-067
+**分支：** D-067-swe-20262013
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-067-swe-20262013
+
+## 本次修正（2026-12-20 swe-20262021，CI run 50604594875 FAIL job=scripts-e2e）
+- 唯一失敗：`test_swe_facts_multi_wt.MultiWorktree.test_bash_swe_wt`。**非本任務缺陷，未改程式**：
+  - 本分支未改 `scripts/`；分支 head 單獨跑該測試 3/3 OK。
+  - PR CI 跑在「head＋main」merge ref。main `b521c5a9e` 讓 `blocker_backport.py` `import task_ids`，`4722ed186` 的測試暫存 repo 未複製 `task_ids.py` → `ModuleNotFoundError: No module named 'task_ids'`（以 `git archive main scripts` 實跑重現）。
+  - 修正已在 `pr/swewt-test-taskids`（`9059969fb`，尚未合入 main）；依範圍規則不在本單重複修。該 PR 合入 main 後重跑 CI 即可。
+- 本次 commit 只有筆記 `docs/notes/swe/D-067.md`。
+
+```
+1f105a24c D-067: 記錄 CI scripts-e2e 失敗根因（main 既有：test_swe_facts_multi_wt 未複製 task_ids.py，修正在 pr/swewt-test-taskids）
+496a58ac1 D-067: default／acceptEdits／plan 下工作目錄外的讀取改為需核准
+```
+
+### 本輪本機驗證
+- `cargo check --workspace --tests`：`Finished dev profile ... in 20.35s`
+- `cargo test --workspace --no-fail-fast`：128 個 test binary，1678 passed／16 failed。
+  - 14 個同前輪既有 FAIL（sa104 1、sa133 5、sa202 2、sa202_interactive_tools 1、d060_max_tokens cli 3＋model 2）。
+  - `commands::plugin::install::tests::run_install_commands_aggregates_any_failure`：單獨跑 2/2 通過；`sa201_bracketed_paste_10_lines_submitted_once_in_full`（PTY，`prompt never appeared`）：單獨跑 1/2 通過。皆屬負載下不穩定，不涉讀取權限程式碼。
+
+---
+（以下為原 PR 說明）
+
 ## 摘要
 D-067：default（manual）／acceptEdits／plan 模式原本對 read／glob／grep 不看路徑一律放行，模型可不經核准讀取 cwd 外任意檔案。改為只有工作目錄（cwd＋`permissions.additionalDirectories`）內自動放行，範圍外回 Prompt，訊息對標 CC：`ommd requested permissions to read from {path}, but you haven't granted it yet.`；`-p` 無 handler 時照既有流程拒絕。
 
@@ -34,5 +59,6 @@ D-067：default（manual）／acceptEdits／plan 模式原本對 read／glob／g
 
 ## 注意
 - tests/acceptance/ 未改；依賴 cwd 外讀取的 4 支驗收腳本由 lead 另交 qa。
+
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
