@@ -22,3 +22,5 @@ c865b9327 MAIN-CI-fail-7f61bcab4065: 修正 instance::test_logs_instance_fake_he
 - cargo test -p oh-my-moda-cli --test instance --no-fail-fast 通過（含 test_logs_instance_fake_herdr；本機重複 30 次，--test-threads=8 全綠）
 - cargo check --workspace --tests 通過
 - cargo test --workspace --no-fail-fast：除 oh-my-moda-agent auth 與 oh-my-moda-cli auth_status 測試外全綠；這兩組失敗與本次改動無關（均未觸碰 oh-my-moda-agent 或 auth_status.rs），為主線既有環境/預設差異（OMMD_AUTH_TOKEN vs OMMD_API_KEY、憑證儲存斷言），屬其他任務，不實作。
+
+**已合入：** PR #543 2f581ee12a05f3cfe04d685896ce6abf66cecfdf（pr_merge.py）
