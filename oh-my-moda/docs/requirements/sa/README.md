@@ -36,8 +36,8 @@
 |最小化模式 (--bare)| 基於 `claude --help` 顯得的 `--bare` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作最小化模式地） | M1 |REQ-021-bare.md|
 |Beta 功能選項 (--betas)| 基於 `claude --help` 顯得的 `--betas <betas...>` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作 Beta 功能選項地） | M1 |REQ-022-betas.md|
 |簡要訊息模式 (--brief)| 基於 `claude --help` 顯得的 `--brief` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作簡要訊息模式地） | M1 |REQ-023-brief.md|
-|Chrome 模式 (--chrome)| 基於 `claude --help` 顯得的 `--chrome` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作 Chrome 模式地） | M1 |REQ-024-chrome.md|
-|--no-chrome| Turn off Claude in Chrome【來源: claude --help】 | 未實作 | M1 |REQ-058-no-chrome.md|
+|`--chrome`／`--no-chrome`（Claude in Chrome）| 瀏覽器自動化整合需 Anthropic 擴充功能與 claude.ai 帳號，API key 登入下兩旗標靜默不生效；ommd 只做旗標相容（接受、不生效、`--help` 註明、debug log），不含 `/chrome`【來源: claude --help；https://code.claude.com/docs/en/chrome；CC 2.1.353 黑箱實測】 | PM 已採用（SA-024，OQ-1＝A） | — |REQ-024-chrome.md|
+|--no-chrome| 已併入 REQ-024（PM 2026-12-20，57bb45803）【來源: claude --help】 | 已併入 REQ-024 | — |REQ-058-no-chrome.md|
 |Cloud 功能 (--cloud)| 基於 `claude --help` 顯示的 `--cloud <description\\|session_id\\|url>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 Cloud 功能地） | M1 |REQ-103-cloud.md|
 |自建環境 (--environment)| `claude --help` 顯示 `--environment <environment_id>` 選項，說明「Create a new cloud session that runs on the given self-hosted environment (ccpool_...)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自建環境選項） | M1 |REQ-033-environment.md|
 |桌面應用程式模式 (--desktop)| 基於 `claude --help` 顯得的 `--desktop` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作桌面應用程式模式地） | M1 |REQ-026-desktop.md|
