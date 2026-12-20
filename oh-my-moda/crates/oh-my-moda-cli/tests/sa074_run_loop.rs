@@ -40,6 +40,12 @@ fn start_mock() -> (u16, Arc<AtomicUsize>) {
                     }
                 }
             }
+            // D-060：ommd 先打 GET /v1_models 取模型上限；回 404，不佔腳本回覆
+            if buf.starts_with(b"GET ") {
+                let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = s.flush();
+                continue;
+            }
             counter.fetch_add(1, Ordering::SeqCst);
             let text = String::from_utf8_lossy(&buf).to_string();
             let body: serde_json::Value = text.find("\r\n\r\n")

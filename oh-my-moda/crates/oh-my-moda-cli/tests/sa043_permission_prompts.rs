@@ -42,6 +42,12 @@ fn mock(responses: Vec<String>) -> (u16, Arc<Mutex<Vec<String>>>) {
                     }
                 }
             }
+            // D-060：ommd 先打 GET /v1_models 取模型上限；回 404，不佔腳本回覆
+            if buf.starts_with(b"GET ") {
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
+            }
             let body = responses.get(idx).cloned().unwrap_or_else(|| text_response("(exhausted)"));
             let resp = format!(
                 "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
