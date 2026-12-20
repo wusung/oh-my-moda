@@ -254,6 +254,7 @@ impl Tool for AgentTool {
             let model = self.model.lock().unwrap().clone();
             let mut exec_agent = Agent::new(model, settings);
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
+            exec_agent.is_subagent = true;
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,
