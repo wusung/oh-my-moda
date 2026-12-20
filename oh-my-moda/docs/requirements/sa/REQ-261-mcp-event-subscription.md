@@ -45,7 +45,7 @@ FR-261-04（D-098）：訂閱改由模型透過內建工具 `McpEvents` 發起�
   - 工具結果在 server 回應之前就回傳；server 之後拒絕時，以通知告知模型。
 - **CC 範例**（binary 原文）：`McpEvents({ server: 'ci', event: 'build.finished', arguments: {branch: 'main'}, description: 'builds of main' })`。
 FR-261-05（D-098）：每一次訂閱都必須經使用者核准。
-- 在互動模式跳權限提示，標題比照 CC：`Claude wants to subscribe to …`。提示要顯示 server、事件類型、`arguments` 與 `description`。
+- 在互動模式跳權限提示，標題比照 CC：開頭為 `Claude wants to subscribe to `，後面接事件類型與 server 名稱（例：`Claude wants to subscribe to build.finished`）。提示要顯示 server、事件類型、`arguments` 與 `description`。
 - 以下情況一律拒絕訂閱，不發出 subscribe 請求，訊息比照 CC 原文：
   - `bypassPermissions` 模式：`Claude cannot subscribe to MCP events in bypassPermissions mode`。
   - 沒有人可以核准的會話（例如 `dontAsk`、`-p`）：`Only a person can approve an MCP event subscription, and nobody can be asked in this session.`
@@ -83,7 +83,7 @@ AC-261-04（FR-261-05，D-098）：核准流程。
 - `bypassPermissions` 下呼叫訂閱：直接拒絕，tool_result 含 `cannot subscribe to MCP events in bypassPermissions mode`，stub 沒收到請求。
 - subagent 呼叫訂閱：拒絕，訊息含 `Only the main session can subscribe`；subagent 呼叫列出則成功。
 - 已核准的訂閱在 `/tasks` 中可見，按 `x` 後 stub 收到 unsubscribe（或連線不再收到事件）。
-- 已核准的訂閱在會話切換到 `bypassPermissions` 後被停止，模型收到 `[Subscription stopped: the session has switched to a mode that bypasses permissions …]`。
+- 已核准的訂閱在會話切換到 `bypassPermissions` 後被停止，模型收到 `[Subscription stopped: the session has switched to a mode that bypasses permissions, and it was approved under one that asks.]`。
 AC-261-02：訂閱後，MCP 伺服器推送的事件能在 Claude Code 會話中可見。
 - D-098 後的驗法：stub server 在訂閱核准後推送一個 `build.finished` 事件。
 - 下一筆主對話請求含事件通知，內容包含 server、事件類型與資料。
