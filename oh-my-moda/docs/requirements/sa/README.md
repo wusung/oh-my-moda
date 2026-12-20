@@ -125,7 +125,7 @@
 |互動學習課程 (/powerup)| 官方文件 commands：`/powerup`：Start an interactive lesson to learn Claude Code features. Each lesson is an interactive task that teaches a specific concept or feature.{: .doc} | 未實作 | M3 |REQ-098-powerup-command.md|
 |終端機設定 (/terminal-setup)| 官方文件命令：`/terminal-setup`：Configure terminal settings such as prompt, colors, and font via an interactive interface or direct parameters.{: .doc} | 未實作 | M3 |REQ-099-terminal-setup-command.md|
 |讀取/寫取控制| `/access` 管理 Claude Code 存取資源的權限，例如檔案、目錄或服務的存取控制。 | 未實作 | M3 |REQ-100-access-command.md|
-|網關 (gateway)| `gateway` 啟動企業驗證/遙測網關，用於在企業環境中管理 Claude Code 的連線與資料上傳。 | 未實作 | M3 |REQ-101-gateway-command.md|
+|網關 (gateway)| `gateway` 啟動企業驗證/遙測網關，用於在企業環境中管理 Claude Code 的連線與資料上傳。 | 不採用（PM 2026-12-20，見 backlog SA-302） | — |REQ-101-gateway-command.md|
 | accept-program 子命令 | `claude accept-program [path]`：讓 Claude Code 執行剛移動或新安裝的程式（如 git 或 bwrap）。未提供 path 則列出最近變更的程式。【來源: claude --help】 | 未實作 | M1 | REQ-108-accept-program.md |
 | Interrupt hook event | Claude Code 2.1.335 changelog：turn 被中斷時觸發 `Interrupt` hook，payload 標明由人、另一個 session 或系統停止。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-109-interrupt-hook.md |
 | /code-review REVIEW.md | `/code-review` 支援根目錄預設分支 `REVIEW.md` 與已提交變更路徑上層資料夾的 `REVIEW.md`；大檔／括號路徑／大型 repo 不得靜默略過。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-110-code-review-review-md.md |
@@ -301,8 +301,8 @@
 |`/security-review` 資安審查|審查目前分支相對 origin 預設分支的 diff 之資安風險，需 `origin` remote【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P2，M）|REQ-280-security-review-command.md|
 |`/reload-plugins`／`/reload-skills`|免重啟重新載入 plugin 與 skill；MCP 工具集合變動時預設警告略過，`--force` 執行【來源: https://code.claude.com/docs/en/commands】|未實作|M2（P2，M）|REQ-281-reload-plugins-skills.md|
 |`/team-onboarding` 上手指南|分析過去 30 天會話、命令、MCP 使用，產生 markdown 上手指南【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P3，S）|REQ-282-team-onboarding-command.md|
-|`rm` 安全移除背景會話|未推送 commit／未提交變更時拒絕並回報 `<commit>@<worktree-id>`；`--discard-unpushed`、`--force-remove-worktree`；對話保留【來源: claude rm --help（2.1.353）】|未實作|M2（P2，M）|REQ-283-background-session-rm-safety.md|
-|`gateway` 選項對標（`--config` YAML、`--check config`）|CC 只有 `--config <path>` 與 `--check <checks...>`（Available: config），REQ-101 的 `--port`／`--host`／`--tls-*` 不存在；`--check config` 驗證檔案、YAML、必填 listen／upstreams／session／store【來源: claude gateway --help（2.1.353）＋sa 實測】|未實作|M3（P3，S）|REQ-284-gateway-config-check.md|
+|`rm` 安全移除背景會話|未推送 commit／未提交變更時拒絕並回報 `<commit>@<worktree-id>`；`--discard-unpushed`、`--force-remove-worktree`；對話保留【來源: claude rm --help（2.1.353）】|未實作（SA-301）|M2（P2，M）|REQ-283-background-session-rm-safety.md|
+|`gateway` 選項對標（`--config` YAML、`--check config`）|CC 只有 `--config <path>` 與 `--check <checks...>`（Available: config），REQ-101 的 `--port`／`--host`／`--tls-*` 不存在；`--check config` 驗證檔案、YAML、必填 listen／upstreams／session／store【來源: claude gateway --help（2.1.353）＋sa 實測】|不採用（PM 2026-12-20，見 backlog SA-302）|—|REQ-284-gateway-config-check.md|
 
 ## Changelog 比對紀錄
 

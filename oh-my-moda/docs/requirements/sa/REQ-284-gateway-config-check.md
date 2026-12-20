@@ -1,6 +1,6 @@
 # REQ-284：`ommd gateway` 選項對標（`--config` YAML、`--check config`）
 
-**狀態：** 草案（2026-12-20，SA）
+**狀態：** 不採用（PM 2026-12-20，見 backlog SA-302）——moda 不需要企業 gateway（moda 端點本身即 LiteLLM proxy）；與 REQ-101 一併不採用，不立任務。
 
 ## 功能描述
 REQ-101 定義的 `gateway` 選項（`--port`、`--host`、`--tls-cert`、`--tls-key`）與 Claude Code 實際介面不符。Claude Code 的 `claude gateway` 只有 `--config <path>`（gateway YAML 設定）與 `--check <checks...>`（執行檢查後結束，不啟動）。依對標原則，REQ-101 與 CC 衝突屬缺口；本 REQ 定義正確介面與 `--check config` 的驗證行為。
@@ -66,9 +66,10 @@ graph LR
 ```
 
 ## 開放問題（待裁決）
-- OQ-1（PM）：moda 平台是否需要企業 gateway（moda 端點本身已是 LiteLLM proxy）；若不需要，REQ-101 與本 REQ 一併標不採用。
-- OQ-2（PM）：REQ-101 FR-101-01／AC-101-01／02 是否由 sa 直接改寫為本 REQ 內容，或保留 REQ-101 只描述伺服器本體。
+- OQ-1（已裁決，PM 2026-12-20）：moda 不需要企業 gateway；本 REQ 與 REQ-101 一併不採用。
+- OQ-2（隨 OQ-1 失效）：REQ-101 FR-101-01／AC-101-01／02 是否由 sa 直接改寫為本 REQ 內容，或保留 REQ-101 只描述伺服器本體。
 - OQ-3（Lead）：`listen`／`upstreams`／`session`／`store` 內部欄位 schema；CC 未公開完整 schema，需另查官方文件或以最小欄位起步。
 
 ## 變更紀錄
 - 2026-12-20：初版（官方文件缺口巡檢，cc-changelog UPTODATE v2.1.353）。
+- 2026-12-20：PM 裁決不採用（backlog SA-302 作廢，18029444a）。
