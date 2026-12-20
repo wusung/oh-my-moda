@@ -164,6 +164,62 @@ fn canonicalize_fail_closed_denied() {
     assert!(m.contains("fail-closed"));
 }
 
+/// D-066 Redo：`collect_extra_dirs` 讀 `permissions.additionalDirectories`（CC 格式），
+/// 不再讀設定檔頂層 `additionalDirectories`；project 層不匯入（FR-172-05 / OQ-2）。
+fn settings_file(tag: &str, content: &str, tmp: &TempDir) -> (String, PathBuf) {
+    let p = tmp.path().join(format!("{tag}.json"));
+    std::fs::write(&p, content).expect("write settings file");
+    (tag.to_string(), p)
+}
+
+#[test]
+fn extra_dirs_reads_permissions_additional_directories() {
+    let tmp = TempDir::new().expect("tmp dir");
+    let layers = vec![settings_file(
+        "user",
+        r#"{"permissions":{"additionalDirectories":["/run/extra","rel/extra"]}}"#,
+        &tmp,
+    )];
+    let dirs = crate::block::collect_extra_dirs(&layers);
+    assert_eq!(
+        dirs,
+        vec![PathBuf::from("/run/extra"), PathBuf::from("rel/extra")]
+    );
+}
+
+#[test]
+fn extra_dirs_ignores_top_level_additional_directories() {
+    let tmp = TempDir::new().expect("tmp dir");
+    let layers = vec![settings_file("user", r#"{"additionalDirectories":["/run/extra"]}"#, &tmp)];
+    assert!(crate::block::collect_extra_dirs(&layers).is_empty());
+}
+
+#[test]
+fn extra_dirs_skips_project_layer() {
+    let tmp = TempDir::new().expect("tmp dir");
+    let layers = vec![settings_file(
+        "project",
+        r#"{"permissions":{"additionalDirectories":["/run/extra"]}}"#,
+        &tmp,
+    )];
+    assert!(crate::block::collect_extra_dirs(&layers).is_empty());
+}
+
+#[test]
+fn extra_dirs_ignores_malformed_and_wrong_types() {
+    let tmp = TempDir::new().expect("tmp dir");
+    let layers = vec![
+        settings_file("user", "not json", &tmp),
+        settings_file("user2", r#"{"permissions":{}}"#, &tmp),
+        settings_file(
+            "user3",
+            r#"{"permissions":{"additionalDirectories":["/run/ok", 123, true]}}"#,
+            &tmp,
+        ),
+    ];
+    assert_eq!(crate::block::collect_extra_dirs(&layers), vec![PathBuf::from("/run/ok")]);
+}
+
 /// memory 讀取納入 blockReads（OQ-8）。
 #[test]
 fn memory_read_blocked() {
