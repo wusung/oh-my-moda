@@ -2,6 +2,7 @@ use crate::*;
 use oh_my_moda_agent::auth::{AuthManager, Credential, CredentialMethod};
 use std::io::{self, BufRead, Read};
 use std::process;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -77,12 +78,17 @@ pub(crate) fn run(
                 eprintln!("Error: 登入逾時（5 分鐘）：等待 API 金鑰輸入，未儲存任何憑證");
                 process::exit(1);
             }
+            ReadResult::Interrupted => {
+                // with_echo_disabled 已在 read 返回時還原終端回顯；這裡輸出明確訊息並以 130 結束（AC-064-05）。
+                eprintln!("Error: 登入取消（Ctrl-C），未儲存任何憑證");
+                process::exit(130);
+            }
         }
     } else {
         let reader = StdinReader(io::stdin());
         match read_stdin_with_timeout(reader, LOGIN_TIMEOUT_SECS) {
             ReadResult::Key(k) => k,
-            ReadResult::Empty => {
+            ReadResult::Empty | ReadResult::Interrupted => {
                 eprintln!("Error: 登入取消：未從 stdin 讀取到 API 金鑰（輸入已結束），未儲存任何憑證");
                 process::exit(1);
             }
@@ -169,7 +175,13 @@ pub(crate) fn secret_prompt(provider: &str) -> String {
 }
 
 /// TTY 下以不回顯的提示讀入 API 金鑰，預設 5 分鐘逾時（NFR-221-03）。
+/// 讀取期間攔截 SIGINT（Ctrl-C 取消）：讀取被中斷時回傳 `ReadResult::Interrupted`，
+/// 呼叫端輸出明確取消訊息並以 130 結束，不寫入任何憑證（AC-064-05）。
+#[cfg(unix)]
 fn read_secret_with_timeout() -> ReadResult {
+    SIGINT_RECEIVED.store(false, Ordering::SeqCst);
+    install_sigint_handler();
+
     let (tx, rx) = mpsc::channel();
     let _ = thread::spawn(move || {
         let line = with_echo_disabled(|| {
@@ -178,6 +190,37 @@ fn read_secret_with_timeout() -> ReadResult {
             buf.trim_end_matches(['\n', '\r']).to_string()
         });
         eprintln!(); // ECHO 關閉時 Enter 不換行，補上換行
+        let _ = tx.send(line);
+    });
+
+    let result = match rx.recv_timeout(Duration::from_secs(LOGIN_TIMEOUT_SECS)) {
+        Ok(key) => {
+            if key.is_empty() {
+                if SIGINT_RECEIVED.load(Ordering::SeqCst) {
+                    ReadResult::Interrupted
+                } else {
+                    ReadResult::Empty
+                }
+            } else {
+                ReadResult::Key(key)
+            }
+        }
+        Err(_) => ReadResult::TimedOut,
+    };
+
+    restore_sigint_handler();
+    result
+}
+
+/// 非 Unix 平台：無終端訊號概念，維持原本行為。
+#[cfg(not(unix))]
+fn read_secret_with_timeout() -> ReadResult {
+    let (tx, rx) = mpsc::channel();
+    let _ = thread::spawn(move || {
+        let mut buf = String::new();
+        let _ = io::stdin().read_line(&mut buf);
+        let line = buf.trim_end_matches(['\n', '\r']).to_string();
+        eprintln!();
         let _ = tx.send(line);
     });
     match rx.recv_timeout(Duration::from_secs(LOGIN_TIMEOUT_SECS)) {
@@ -191,6 +234,49 @@ fn read_secret_with_timeout() -> ReadResult {
         Err(_) => ReadResult::TimedOut,
     }
 }
+
+/// 全域旗標：SIGINT 是否已在讀取期間到達。
+static SIGINT_RECEIVED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(unix)]
+use std::sync::Mutex;
+#[cfg(unix)]
+static OLD_SIGINT: Mutex<Option<libc::sigaction>> = Mutex::new(None);
+
+#[cfg(unix)]
+extern "C" fn sigint_handler(_signo: libc::c_int) {
+    SIGINT_RECEIVED.store(true, Ordering::SeqCst);
+}
+
+#[cfg(unix)]
+fn install_sigint_handler() {
+    use libc::{sigaction, sigemptyset, SIGINT};
+    unsafe {
+        let mut old: libc::sigaction = std::mem::zeroed();
+        let mut new: libc::sigaction = std::mem::zeroed();
+        new.sa_sigaction = sigint_handler as usize;
+        let _ = sigemptyset(&mut new.sa_mask);
+        new.sa_flags = 0; // 不設 SA_RESTART，讓阻塞的 read 被訊號中斷
+        let _ = sigaction(SIGINT, &new, &mut old);
+        *OLD_SIGINT.lock().unwrap() = Some(old);
+    }
+}
+
+#[cfg(unix)]
+fn restore_sigint_handler() {
+    use libc::{sigaction, SIGINT};
+    unsafe {
+        if let Some(old) = OLD_SIGINT.lock().unwrap().take() {
+            let _ = sigaction(SIGINT, &old, std::ptr::null_mut());
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn install_sigint_handler() {}
+
+#[cfg(not(unix))]
+fn restore_sigint_handler() {}
 
 /// 在 TTY 上暫時關閉 ECHO 再執行 f，結束後回復（不回顯秘密輸入）；非 Unix 平台直接執行。
 #[cfg(unix)]
@@ -221,6 +307,7 @@ enum ReadResult {
     Key(String),
     Empty,
     TimedOut,
+    Interrupted, // TTY 讀取期間收到 SIGINT（Ctrl-C 取消）
 }
 
 /// `auth login` 的 stdin 讀取（非 TTY：讀一行，無逾時；`reader` 生產環境為 `StdinReader`，
