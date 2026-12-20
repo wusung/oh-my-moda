@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50621334108 base=50619444506 known=5`
+- 報告：新建 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-086.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-086.md；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 補「.mcp.json 的 approved 旗標不再自動核准（D-086）」段（settings.local.json、reset-project-choices 行為）；commit 78d54f305（只改 usage）
+- 清理：worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-086-swe-20262047 已移除；分支 D-086-swe-20262047 已以 -d 刪除
+- 通知：已以 herdr 通知 lead（wD:pT）
+**收尾完成：** 2026-12-20 23:44
+**Done：** 2026-12-20 23:44
