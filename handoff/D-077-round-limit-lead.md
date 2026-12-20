@@ -24,3 +24,9 @@
 **來源：** 推進器：分支 `D-077-swe-20262037` 的 PR #521 第 6 次退回：CI FAIL（run 50657610346）
 **先前退回的 head：** 28ec48287288、379b341b7a58、38486db5beb0、93105c0ea1c9、fffee30239b3（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-077-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 7 次（head 796c1c13b2bed279970892332cad53c27e522e5d）
+**來源：** 推進器：分支 `D-077-swe-20262037` 的 PR #521 第 7 次退回：merge-guard FAIL
+**先前退回的 head：** 28ec48287288、379b341b7a58、38486db5beb0、93105c0ea1c9、f08b336b49b4、fffee30239b3（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-077-verify-fail.md）
+**已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** 796c1c13b2bed279970892332cad53c27e522e5d 續做|作廢|排除 <理由>`；只對 head 796c1c13b2be 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
