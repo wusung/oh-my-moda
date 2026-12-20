@@ -1,3 +1,4 @@
+use crate::max_tokens::{DEFAULT_MAX_TOKENS, resolve_max_tokens};
 use crate::traits::{Generation, GenerationChunk, Model, ToolCall};
 use async_trait::async_trait;
 use futures::Stream;
@@ -94,19 +95,13 @@ impl Model for ModaModel {
             "content": prompt
         }));
 
-        let max_tokens = std::env::var("OMMD_MAX_TOKENS")
-            .ok()
-            .and_then(|v| v.parse::<u32>().ok())
-            .filter(|&n| n >= 1);
-
+        // D-060：與 anthropic 路徑同一解析與優先序，未設定時送 32000。
         let mut payload = serde_json::json!({
             "model": self.model,
             "messages": messages,
-            "stream": false
+            "stream": false,
+            "max_tokens": resolve_max_tokens(DEFAULT_MAX_TOKENS),
         });
-        if let Some(n) = max_tokens {
-            payload["max_tokens"] = serde_json::json!(n);
-        }
 
         if let Some(tools) = tools {
             payload["tools"] = serde_json::to_value(tools)?;
