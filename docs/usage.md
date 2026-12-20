@@ -1583,7 +1583,7 @@ ommd --project my-project memory delete marker
 1. `--model <名稱>`
 2. settings.json 的 `model`
 3. 環境變數 `OMMD_MODEL`（`ANTHROPIC_MODEL` 只當舊名相容）
-4. 都沒設時用 `moda`
+4. 都沒設時不自動挑選模型（見 D-064）
 
 歡迎畫面的 `Model:` 顯示實際送出的模型名稱。
 
@@ -1723,3 +1723,21 @@ echo "exit=$?"
 - 要恢復舊行為（仍回報成功、退出碼 0），設定 `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1`（也接受 `true`／`yes`／`on`）。這只影響結束狀態，無法核實的動作仍會被拒絕，不會改成放行。
 
 （對應 SA-133 / REQ-124）
+
+### 未設定模型時不再自動使用 moda（D-064）
+
+ommd 不再把 `moda` 當成預設模型。`--model`、settings.json 的 `model`、`OMMD_MODEL` 都沒設定時：
+
+- `-p`：不送出對話請求。ommd 會向端點查詢 `/v1/models`，在 stderr 列出可用的模型 id 與設定方式，然後以非 0 結束。這份清單由端點回報，不保證每個模型都可用。`/v1/models` 查詢失敗或逾時時，會說明無法取得清單與原因，同樣以非 0 結束。
+- 互動模式：歡迎畫面顯示 `Model: (not set)`。送出訊息時不會發請求，會話不結束；用 `/model <id>` 設定後即可正常對話。
+- 別名展開與 `model_policy` 的行為不變。enforce 改道時，警告中原本的模型顯示為 `(未設定)`。
+
+```bash
+ommd -p "hi"                           # 未設模型：列出 /v1/models 並以非 0 結束
+export OMMD_MODEL=<上面列出的 id>       # 或在 settings.json 設定 "model"
+ommd -p "hi"
+```
+
+已知限制：`ommd auto-mode critique` 等少數路徑在未設模型時，仍會以空的模型名稱送出請求，由端點回報錯誤。
+
+（對應 D-064）
