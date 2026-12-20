@@ -58,3 +58,5 @@ AC-203-02（互動 `/plan` 開↔關、狀態行含 plan）、AC-203-03（方向
 - 上列 18 個 main 既有測試失敗：屬 D-060／SA-133／SA-104／SA-202／D-057。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #510 5536e062cbf04b85e1d79585a9d8b92cff700614（pr_merge.py）

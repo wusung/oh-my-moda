@@ -55,7 +55,46 @@
 
 ## Reply
 
-（第一階段 commit ba89de5f2，OMMD-WATCH 審查通過。Step 6 的 Reply 沒寫，請在第二階段一併補上。）
+### 第一階段（Steps 1-6）
+**commit:** `ba89de5f2`
+**變更：** 4 files changed, 102 insertions(+), 8 deletions(-)
+
+- `crates/oh-my-moda-model/src/max_tokens.rs`：新增 `pick_max_tokens`、`resolve_max_tokens_ommd_only`、`default_from_limits`；`resolve_max_tokens` 改呼叫 `pick_max_tokens`（行為不變）。
+- `crates/oh-my-moda-model/src/max_tokens/tests.rs`：新測試檔（純函式，不設環境變數），涵蓋 `default_from_limits` 6 組與 `pick_max_tokens` 5 組測試。
+- `crates/oh-my-moda-model/src/anthropic.rs`：新增 `cc_max_tokens_env: bool` 欄位（`with_timeouts` 設 `true`），新增 `without_cc_max_tokens_env()` builder，請求體依欄位選 `resolve_max_tokens` 或 `resolve_max_tokens_ommd_only`，`with_model` 結構字面值已補該欄位。
+- `crates/oh-my-moda-cli/src/commands/auto_mode/critique.rs`：`.with_default_max_tokens(CRITIQUE_MAX_TOKENS)` 後接 `.without_cc_max_tokens_env()`，並更新註解。
+
+**cargo check 末行（無錯誤）：**
+```
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 20s
+```
+（63 warnings 為舊有，非本次新增）
+
+**module_lint 末行：**
+```
+MODULE-LINT OK 453
+```
+
+### 第二階段（Steps 7-12）
+**commit:** `d1ad077c7`
+**變更：** 3 files changed, 160 insertions(+)
+
+- `crates/oh-my-moda-model/src/lib.rs`：加一行 `pub mod model_limits;`（字母序在 `max_tokens` 與 `moda` 之間）。
+- `crates/oh-my-moda-model/src/model_limits.rs`：新增 `ModelLimits` struct、`limits_from_models_json` 解析函式、`default_max_tokens()` 委派 `default_from_limits`。
+- `crates/oh-my-moda-model/src/model_limits/tests.rs`：純函式測試，覆蓋 9 組情境（見 handoff 範圍第 3 點）。
+
+**cargo check 末行（無錯誤）：**
+```
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.91s
+```
+
+**module_lint 末行：**
+```
+MODULE-LINT OK 455
+```
+
+### 共同
+試跑性質：不開 PR、不改 backlog、不 push、不通知 lead／platform。未執行 `cargo test`/`build`/`clippy`（依 handoff 禁止）。正式 Redo 由 swe-20262003 處理。
 
 ## 第二階段（OMMD-WATCH 2026-12-20 追加）：解析模型清單的上限（Lead 裁決 (a) 的解析部分）
 
