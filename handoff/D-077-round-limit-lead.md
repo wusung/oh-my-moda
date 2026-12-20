@@ -10,6 +10,7 @@
 
 ## Reply
 
+**Done：** D-077 輪數上限裁決已完成（2026-12-21 lead）。PR #521 已關閉（PR-CLOSE OK #521）；backlog D-077 改為 Pending（排除到下一版）；`handoff/D-077-merge-platform.md` 已移至 `handoff/archive/`；`handoff/D-077-exclude-pm.md` 已建立，等待 PM 以 release-plan.sh 排除。詳見檔尾 `## 處理結果（2026-12-21 lead）` 段。
 ## 退回第 4 次（head 28ec482872880db235c1debe9c88647136c3637f）
 **來源：** 推進器：分支 `D-077-swe-20262037` 的 PR #521 第 4 次退回：CI FAIL（run 50647901170）
 **先前退回的 head：** 379b341b7a58、38486db5beb0、93105c0ea1c9（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-077-verify-fail.md）

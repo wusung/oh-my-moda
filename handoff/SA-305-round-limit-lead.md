@@ -10,6 +10,7 @@
 
 ## Reply
 
+**Done：** SA-305 輪數上限裁決已完成（2026-12-21 lead）。PR #492 已關閉（PR-CLOSE OK #492）；backlog SA-305 改為 Pending（排除到下一版）；`handoff/SA-305-merge-platform.md` 已移至 `handoff/archive/`；`handoff/SA-305-exclude-pm.md` 已建立，等待 PM 以 release-plan.sh 排除。詳見檔尾 `## 處理結果（2026-12-21 lead）` 段。
 ## 退回第 4 次（head 11d85ac75fb21e5652aff54a6fe5950ef01d7138）
 **來源：** 推進器：分支 `SA-305-swe-20261957` 的 PR #492 第 4 次退回：與 main 衝突
 **先前退回的 head：** 1a4496aa03af、9ca05065bf73、b8a1a049b405（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-305-verify-fail.md）

@@ -29,7 +29,7 @@ use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
 use crate::loop_helpers::main_tool_arg;
-use crate::classifier::classifier_model_from_env;
+use crate::classifier::{classifier_model_from_env, classifier_model_from_settings_file};
 /// Check if we should show permission notifications (NOT in auto/accept/dontAsk mode).
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
     matches!(mode, PermissionMode::Manual) ||
@@ -452,7 +452,9 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::Allow => {
                 // Auto mode：放行前經權限分類器（REQ-180）；明示 --permission-prompts auto 不走分類器（D-070）。
                 if matches!(mode, PermissionMode::Auto) {
-                    let classifier_model = classifier_model_from_env();
+                    // FR-180-03：shell 環境變數 ＞ settings `env` 區塊；未設時依 FR-180-02 主模型。
+                    let classifier_model = classifier_model_from_env()
+                        .or_else(|| classifier_model_from_settings_file());
                     let classify = crate::classifier::classifier_gate(
                         settings,
                         classifier_model.as_deref(),

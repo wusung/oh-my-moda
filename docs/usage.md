@@ -1844,6 +1844,16 @@ ommd plugin update repo                               # 重新 clone 並換版�
 
 （對應 SA-134 / REQ-125）
 
+### plugin install --json 純 JSON 輸出（SA-130）
+
+`ommd plugin install ... --json` 時 stdout 僅含單一 JSON 物件，不含人類可讀訊息，可直接交給 jq 解析：
+- 純名稱分支（`owner/repo`）的「註冊外掛…」訊息與 `--force` 的「Force 重新安裝外掛…」訊息在 `--json` 時一律抑制，不印到 stdout。
+- 安裝前的來源位址訊息改印到 stderr，不會混進 JSON 輸出。
+- JSON 物件含兩個布林欄位：`commandPrinted`（是否印出安裝訊息）、`commandFailed`（安裝是否失敗）。
+- 安裝失敗時 `commandFailed` 為 `true`，仍以單一 JSON 物件輸出，不額外印人類可讀錯誤到 stdout。
+
+（對應 SA-130 / REQ-121）
+
 ### 已安裝且啟用的外掛在新會話自動載入（D-092）
 
 已安裝且 `enabled` 的外掛會在新會話（互動與 `-p`）中自動載入；`disabled` 不載入；safe mode／`--bare` 不載入。載入依據 `~/.ommd/plugins/registry.json`，對每個 `enabled` 條目呼叫 `Agent::load_plugin_dir`；registry 壞檔、缺路徑、目錄不見、載入失敗時只在 stderr 印 `Warning:`，會話照常，registry 不存在視為空。
