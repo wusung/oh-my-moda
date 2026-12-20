@@ -1,6 +1,6 @@
 # REQ-288：prompt 型 hook 本體（`type: "prompt"`）
 
-**狀態：** 草案（2026-12-20，SA；backlog SA-306，PM 5816dd30e；SA-128／REQ-119 的前置）
+**狀態：** 已採用（PM 2026-12-20，5f1df9b85；backlog SA-306，SA-128／REQ-119 的前置）
 
 ## 功能描述
 hooks 設定支援 `type: "prompt"`：事件觸發時，ommd 把 hook 輸入 JSON 與使用者寫的提示詞送給模型做單次評估，模型以 JSON（`ok`／`reason`／`impossible`）回傳決策，ommd 依事件把決策轉成放行、拒絕工具呼叫、讓回合繼續等結果。
@@ -269,3 +269,4 @@ graph LR
 
 ## 變更紀錄
 - 2026-12-20：初版（SA；PM 派工 SA-306，依官方 hooks 文件與 CC 2.1.353 黑箱實測 T1～T18）。
+- 2026-12-20：PM 採用（5f1df9b85）；OQ-1 裁決 fail-open、忽略 prompt hook 上的 onFailure，FR-288-10、AC-288-07／08 不變；OQ-2、OQ-3 交 Lead。
