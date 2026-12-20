@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `SA-111-swe-20262057` 的 PR #535 第 4 次退回：merge-guard FAIL
 **先前退回的 head：** 7f45f6d93b99、b9aea8af6a6d、cf2d57541fc6（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-111-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head e7da5c7fc8dee108809d2361742bf91c3b53b744）
+**來源：** 推進器：分支 `SA-111-swe-20262057` 的 PR #535 第 5 次退回：與 main 衝突
+**先前退回的 head：** 3ac22943e577、7f45f6d93b99、b9aea8af6a6d、cf2d57541fc6（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-111-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
