@@ -5,7 +5,7 @@ use crate::paste::{
 };
 use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_cli::line_input::{NextLine, stdin_pre_typed};
-use std::io::{self, BufRead};
+use std::io;
 use std::time::{Duration, Instant};
 use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
@@ -69,9 +69,8 @@ impl AutoRecap {
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
 pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>, is_teleport: bool) {
-    // D-018: the TTY line discipline keeps ECHO; typed characters echo per
-    // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
-    // restore on exit.
+    // REQ-285: a TTY stdin enters raw mode at the first prompt (line_editor); this guard restores it.
+    let _terminal = oh_my_moda_cli::line_editor::SessionGuard::new();
     let mut pretype_gate = render::PretypeGate::new();
     oh_my_moda_cli::line_input::enable_iutf8(); // D-020: best-effort, failure ignored
     // REQ-037: process --file specs before entering interactive loop
@@ -190,13 +189,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut recap = AutoRecap::new();
 
     let mut pending_prompt = initial_prompt;
-    // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
-    // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
-    let bracketed_enabled = render::interactive();
-    if bracketed_enabled {
-        print!("\x1b[?2004h");
-        let _ = io::stdout().flush();
-    }
+    // REQ-201 FR-201-02 bracketed paste（DECSET 2004）由 line_editor 進出 raw 時開關（FR-285-05）。
     let mut paste_state = PasteState::new(
         args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir),
     );
@@ -205,12 +198,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     /// bracketed paste 進行中的待合併狀態：(ESC[200~ 之前的一般文字，貼上內容累積)。
     /// before 與折疊佔位符及 201~ 後的文字合併為單一輸入單元，一次貼上不拆成多次提交（FR-201-02，AC-201-03）。
     let mut paste_session: Option<(String, String)> = None;
-    let restore_bracketed = || {
-        if bracketed_enabled {
-            print!("\x1b[?2004l");
-            let _ = io::stdout().flush();
-        }
-    };
     // REQ-207 FR-207-04: fixed bottom bar status line, re-printed every turn
     // below the submitted input so it stays at the bottom of the fixed area.
     let mut bottom_status: Option<String>;
@@ -240,8 +227,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             &mut paste_state,
         ) {
             None => {
-                restore_bracketed();
-                println!("Goodbye!");
+                let _ = writeln!(io::stdout(), "Goodbye!"); // stdin EOF 常伴隨終端掛斷：寫入失敗不 panic（REQ-285）
                 break 'repl;
             }
             Some(inputs) => inputs,
@@ -261,7 +247,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             input = strip_zero_width(&input).trim().to_string();
             pretype_gate.admit(&mut input);
             let input = input.trim();
-            // The TTY already echoed the line (D-018); replay needs its own copy on non-TTY stdin.
+            // The line editor already echoed the line on a TTY (REQ-285); replay needs its own copy on non-TTY stdin.
             if args.replay_user_messages && !render::interactive() {
                 println!("{}", input);
             }
@@ -296,7 +282,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             let mut quiet = false;
             if !handle_input_line(input, &slash_handler, &agent, active_session, &mut recap, &mut quiet).await
             {
-                restore_bracketed();
                 should_continue = false;
                 break;
             }
@@ -326,14 +311,11 @@ fn read_stdin_units(
         println!("{q}");
         return Some(vec![format!("{q}\n")]);
     }
-    match oh_my_moda_cli::line_input::next_stdin_line(is_interactive) {
+    // REQ-285：TTY 走 raw 行編輯器（貼上爆發與 bracketed paste 由它併成一個單元），非 TTY 走整行讀取。
+    match oh_my_moda_cli::line_editor::next_line(is_interactive, stdin_pre_typed) {
         NextLine::Eof => None,
         NextLine::Skip => Some(vec![]),
-        NextLine::Line(mut raw) => {
-            // 預先輸入不做 drain 併入（各行各自提交）；阻塞後資料塊視為貼上爆發（FR-201-02，AC-201-01/05）。
-            if is_interactive && !stdin_pre_typed {
-                drain_available_stdin(&mut raw, false);
-            }
+        NextLine::Line(raw) => {
             let mut inputs = Vec::new();
             process_stdin_line(&raw, paste_session, paste_state, &mut inputs);
             // bracketed paste 結束標記 ESC[201~ 無 `\n`；paste 進行中以 cbreak mode 續讀至完成（AC-201-01）。
@@ -435,7 +417,8 @@ async fn handle_input_line(
     if is_exit {
         return false;
     }
-    let result = agent.lock().unwrap().run(input.to_string(), None).await;
+    // REQ-285 FR-285-06：回合中 Ctrl-C 中斷該回合、回到提示。
+    let Some(result) = oh_my_moda_cli::line_editor::interruptible(agent.lock().unwrap().run(input.to_string(), None)).await else { return true };
     if result.is_err() {
         *model_err = true;
     } else {
@@ -522,47 +505,12 @@ async fn handle_teleport_to(
     true
 }
 
-/// 讀取 stdin 目前核心緩衝區內「已可用」的完整行，併入 `buf`；不阻塞。
-/// 僅在互動 TTY 下使用：將一次貼上爆發的多行合併為單一 stdin 資料塊（FR-201-02，AC-201-05）。
+/// 續讀 stdin 剩餘資料塊並併入 `buf`：只剩非 TTY 的 bracketed paste 續讀（ESC[201~ 無 `\n`，AC-201-01）；
+/// TTY 的貼上由 line_editor 併成單一單元（REQ-285）。
 #[cfg(unix)]
-/// 續讀 stdin 剩餘資料塊並併入 `buf`；bracketed paste 進行中切換 cbreak mode，
-/// 以讀取無 `\n` 結尾的 ESC[201~（AC-201-01）。
-#[cfg(unix)]
-fn drain_available_stdin(buf: &mut String, in_bracketed_paste: bool) {
+fn drain_available_stdin(buf: &mut String, _in_bracketed_paste: bool) {
     use std::os::fd::AsRawFd;
-    let fd = std::io::stdin().as_raw_fd();
-    if in_bracketed_paste {
-        drain_available_stdin_paste(buf, fd);
-        return;
-    }
-    // 鎖定 stdin 並在整個續讀期間重用同一個 StdinLock，避免內部緩衝區
-    // 的未讀數據靜默丟失（FR-201-02，AC-201-05）。
-    let mut locked = std::io::stdin().lock();
-    let mut more = String::new();
-    loop {
-        let readable = unsafe {
-            let mut pfd: libc::pollfd = libc::pollfd {
-                fd,
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            libc::poll(&mut pfd, 1, 0) > 0 && pfd.revents & libc::POLLIN != 0
-        };
-        if !readable {
-            break;
-        }
-        more.clear();
-        match locked.read_line(&mut more) {
-            Ok(0) => break, // EOF：不再併入
-            Ok(_) => {
-                buf.push_str(&more);
-                if !more.ends_with('\n') {
-                    break; // 未完整的行：不阻塞等待，下一次 read_line 續讀
-                }
-            }
-            Err(_) => break,
-        }
-    }
+    drain_available_stdin_paste(buf, std::io::stdin().as_raw_fd());
 }
 
 /// bracketed paste 續讀：暫時關閉 ICANON 以讀取無 `\n` 的 ESC[201~，讀完恢復 canonical mode。

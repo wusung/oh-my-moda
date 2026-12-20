@@ -14,6 +14,7 @@ oh-my-moda-model  = { path = "../oh-my-moda-model" }
 oh-my-moda-agent  = { path = "../oh-my-moda-agent" }
 oh-my-moda-ui     = { path = "../oh-my-moda-ui" }
 oh-my-moda-hooks  = { path = "../oh-my-moda-hooks" }
+oh-my-moda-mcp    = { path = "../oh-my-moda-mcp" }
 clap = { workspace = true, features = ["derive"] }
 tokio = { workspace = true, features = ["full"] }
 reqwest = { workspace = true }

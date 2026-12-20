@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use std::any::Any;
 use std::env;
 use std::fs;
-use std::io::{self, IsTerminal, Write};
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -88,7 +88,7 @@ impl ExitWorktreeTool {
         print!("工作樹 '{}' 內有未提交的變更，是否仍要移除？[y/N]: ", path.display());
         let _ = std::io::stdout().flush();
         let mut input = String::new();
-        match io::stdin().read_line(&mut input) {
+        match crate::stdin_line::read_line(&mut input) {
             Ok(0) => Ok(false), // EOF
             Ok(_) => Ok(input.trim().to_ascii_lowercase() == "y"),
             Err(_) => Ok(false),

@@ -4,15 +4,20 @@
 //! (REQ-154). No TUI framework; plain text plus optional ANSI SGR.
 //!
 //! Behaviour contract:
-//! - User echo keeps the `> ` prefix (OQ-1 / FR-154-02). Stdin ICANON/ECHO
-//!   are left enabled for the whole session (D-018): the line discipline
-//!   echoes each typed character as it is received and handles erase
-//!   (backspace) itself, so typed input is visible per keystroke and
-//!   editable before Enter. Lines typed ahead of the prompt are kernel-echoed
-//!   at type time and are never re-printed by the application
-//!   (FR-154-04/05, as ruled in D-018: the whole-session ECHO-off design of
-//!   SA-154 is void). Non-TTY stdin: no prompt, no echo, assistant text
-//!   only (FR-154-12).
+//! - User echo keeps the `> ` prefix (OQ-1 / FR-154-02). A TTY stdin runs in
+//!   raw mode from the first prompt to the end of the session (REQ-285,
+//!   replacing the D-018 cooked-mode contract): ICANON/ECHO/ISIG are off,
+//!   OPOST stays on, and `crate::line_editor` reads every key itself, echoes
+//!   it immediately and handles Backspace per character (CJK width 2).
+//!   Keys typed while the model is answering are buffered by the line
+//!   editor's reader thread and are NOT echoed then; they are drawn once into
+//!   the next prompt's input line, so nothing is ever shown twice
+//!   (FR-154-04/05 kept). Lines typed before raw mode was entered were
+//!   already echoed by the kernel and are not echoed again. Bracketed paste
+//!   (DECSET 2004) is on while raw; termios and `ESC[?2004l` are restored on
+//!   every exit path (guard, atexit, panic hook, SIGTERM/SIGHUP).
+//!   Non-TTY stdin: no raw mode, no prompt, no echo, assistant text only
+//!   (FR-154-12).
 //! - Assistant answers are wrapped in a blank line, a literal `assistant`
 //!   marker line, the answer, and a trailing blank line (FR-154-01/02).
 //!   The marker is a fixed, greppable ASCII string.
@@ -70,7 +75,7 @@ pub fn prompt(name: Option<&str>) -> String {
 /// standalone `assistant` label line, FR-207-07; `* ` without a UTF-8 locale,
 /// same fallback as the tool headers, REQ-200 OQ-1).
 /// No-op when stdin is not a TTY (FR-154-12). The first `\n` ends the `> ` prompt line
-/// (kernel echo leaves the cursor at line start, but the prompt itself is
+/// (the line editor echoes Enter as a line break, but the prompt itself is
 /// printed without a trailing newline); the second is the separator blank line.
 pub fn assistant_begin() {
     if !interactive() {

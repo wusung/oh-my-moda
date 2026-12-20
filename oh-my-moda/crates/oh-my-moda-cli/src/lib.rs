@@ -2,6 +2,7 @@ pub mod cloud_session;
 pub mod filter;
 pub mod instance;
 pub mod json_schema;
+pub mod line_editor;
 pub mod line_input;
 pub mod memory;
 pub mod remote_client_addr;

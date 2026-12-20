@@ -387,7 +387,7 @@ pub async fn prompt_permission_force(description: &str) -> Result<bool, anyhow::
 
         let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
             let mut input = String::new();
-            let n = std::io::stdin().read_line(&mut input)?;
+            let n = crate::stdin_line::read_line(&mut input)?;
             Ok((n, input))
         }).await?;
 
