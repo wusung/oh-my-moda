@@ -2,24 +2,25 @@
 **PR:** #457 https://github.com/wusung/oh-my-moda/pull/457
 **分支：** D-048-swe-20261914
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-048-swe-20261914
-**Head：** b1d67a4fa7513b5d5924c2db3e3075ce85404f00
+**Head：** ee8309c9c827fd51e29488ce86b44d3c6c287d0b
 **標題：** D-048: 串流錯誤不再被吞（error 事件／截斷／空回應）
-**開立：** task_pr.py 2026-12-20 08:34:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 08:52:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-048（defect，High，v0.8.0 線）
 **分支：** D-048-swe-20261914
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-048-swe-20261914
-**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-048-swe-20261914.md；修正輪 /home/ubuntu/Workspace/oh-my-moda/handoff/D-048-swe-20261921.md
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-048-swe-20261914.md；修正輪 handoff/D-048-swe-20261921.md、handoff/D-048-swe-20261924.md
 
-## 本次修正（退回：與 main 衝突，handoff/D-048-verify-fail.md）
-- `git merge main`（不 rebase）。衝突兩處：
-  - `agent/src/loop_.rs` mod 清單：本分支 `mod empty_response;` 與 main `mod max_turns;` 兩者保留，維持字母序。
-  - `scripts/module-baseline.json` loop_.rs 基準：本分支 1359、main 1287 → 取合併後實際行數 1278。
+## 本次修正（退回：與 main 衝突，head b1d67a4fa，handoff/D-048-verify-fail.md）
+- `git merge main`（不 rebase）。衝突一處：`crates/oh-my-moda-model/src/lib.rs` mod 清單，本分支 `pub mod stop_reason;` 與 main（SA-261）`pub mod tls;` 兩者保留，維持字母序。
+- 核對 `git diff HEAD...main`：main 未改 `model/src/anthropic.rs`（本分支拆出 sse／response／retry 的來源檔），無隱性衝突。
+- `scripts/module-baseline.json`：自動合併，loop_.rs 基準 1278＝實際行數。
 - 筆記：`docs/notes/swe/D-048.md`。
 
 ## Commits（main..HEAD）
 ```
+ee8309c9c D-048: merge main 解衝突（model lib.rs mod 清單保留 stop_reason／tls）
 b1d67a4fa D-048: merge main 解衝突（loop_.rs mod 清單保留 empty_response／max_turns；loop_.rs 基準 1278）
 1b89d9ce8 D-048: 串流 error 事件與截斷回報錯誤、overloaded 重試、空回應不靜默結束
 ```
@@ -39,9 +40,9 @@ b1d67a4fa D-048: merge main 解衝突（loop_.rs mod 清單保留 empty_response
 - overloaded／529／503 有限重試；其他錯誤與空回應不重試。
 - 空回應（text 與 tool_calls 皆空）回報錯誤並附 stop_reason／usage。
 
-## 測試證據（merge 後）
+## 測試證據（merge 後，head ee8309c9c）
 - `cargo check --workspace --tests`：通過。
-- `cargo test --workspace --no-fail-fast`：97 個 test result，96 個 0 failed；唯一失敗 `d018_input_echo::d018_backspace_edits_line`（`prompt never appeared; output: ""`，PTY 時序，全量並行負載下），單獨重跑 3 次皆 `test result: ok. 4 passed; 0 failed`；本任務未改該模組。
-- `module_lint.py --base main`：MODULE-LINT OK 370。
+- `cargo test --workspace --no-fail-fast`：exit 0；100 個 test result 全部 0 failed（最後一行 `test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`）。
+- `module_lint.py --base main`：MODULE-LINT OK 378。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

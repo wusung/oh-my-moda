@@ -32,3 +32,5 @@
 - `cargo test --workspace --no-fail-fast`：除 4 項既有並行不穩定測試外全 ok（`tool::todo::tests` 2 項、`commands::plugin::install::tests` 2 項；未被本 PR 觸及，todo `--test-threads=1` 6/6 ok，plugin::install 單獨重跑 9/9 ok）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #451 f46e11df942e37d43f02d29ea335dd3bfd8dca7a（pr_merge.py）
