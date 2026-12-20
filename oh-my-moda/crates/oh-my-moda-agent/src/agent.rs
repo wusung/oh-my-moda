@@ -336,7 +336,6 @@ impl Agent {
         metadata: Option<serde_json::Value>,
         parent_tool_use_id: Option<String>,
     ) -> Result<serde_json::Value, Error> {
-        eprintln!("forward_subagent called with subagent_type: {}, prompt: {}", subagent_type, prompt);
         // Parse forward_to from metadata first
         let forward_target = if let Some(metadata) = &metadata {
             if let Some(forward_to) = metadata.get("forward_to").and_then(|v| v.as_str()) {
@@ -423,6 +422,7 @@ impl Agent {
             if let Some(msg) = event.get_mut("message") {
                 msg["parent_tool_use_id"] = serde_json::json!(parent);
             }
+            event["parent_tool_use_id"] = serde_json::json!(parent);
             println!("{}", event);
         })));
     }
@@ -696,6 +696,7 @@ impl Agent {
                 temp_agent.subagent_manager = agent_subagent_manager;
                 temp_agent.loaded_plugins = agent_loaded_plugins;
                 temp_agent.history_recorder = self.history_recorder.clone();
+                temp_agent.plan_mode = self.plan_mode.clone(); // FR-203-05：/plan 切換須寫回本 session 的模式
 
                 // Now call the skill manager's handle_slash_command with our temporary agent
                 skill_manager.handle_slash_command(input, &mut temp_agent).await

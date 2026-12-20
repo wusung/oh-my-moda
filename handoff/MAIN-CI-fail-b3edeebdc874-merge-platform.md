@@ -2,9 +2,9 @@
 **PR:** #513 https://github.com/wusung/oh-my-moda/pull/513
 **分支：** MAIN-CI-fail-b3edeebdc874-swe-20262007
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-b3edeebdc874-swe-20262007
-**Head：** f114bd1f93bfba614bbe61e5997941f3494bcb45
+**Head：** d4996a03df4720d28ac1f0f8f577277976e09122
 **標題：** MAIN-CI-fail-b3edeebdc874: 整合測試補設 OMMD_MODEL（對齊 D-064）
-**開立：** task_pr.py 2026-12-20 17:14:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 17:45:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** MAIN-CI-fail-b3edeebdc874
@@ -39,3 +39,5 @@ b3d7c5971 MAIN-CI-fail-b3edeebdc874: sa104/sa133/sa202 整合測試補設 OMMD_M
 - sa104／sa133／sa202／sa202_interactive_tools 9 個＋d057_print_permission_mode 4 個轉綠；只改測試，不改實作，不動 d060_max_tokens.rs
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #513 7cd62c69148407d83e2265e41d7818415d7ac66a（pr_merge.py）

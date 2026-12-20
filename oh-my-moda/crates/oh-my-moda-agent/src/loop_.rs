@@ -48,7 +48,7 @@ fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
         }
         "glob" => true,
         "grep" => true,
-        _ => false,
+        _ => oh_my_moda_config::permission::is_plan_mode_tool(tool_name), // FR-203-03：plan 控制工具不受 plan 短路
     }
 }
 /// 權限閘門結果（SA-153）。
@@ -415,7 +415,7 @@ impl AgenticLoop {
                 }
             }
         }
-        let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
+        let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(self.plan_mode.get(), settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
         let rule = accepted_program_gate::apply(tool_name, tool_args, &cwd, if let Some(decision) = crate::tool::mcp_tool::rule_decision(&self.tools, tool_name, settings, tool_args) { // SA-117：accept-program 允許清單
             decision // SA-305 FR-287-09：mcp__<server>__<tool> 以 CC 語意比對
         } else {
@@ -1018,7 +1018,7 @@ impl AgenticLoop {
                         }
                         ToolPermission::NeedsPrompt(reason) => {
                             // Check if we should show permission notifications based on mode and prompts
-                            if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
+                            if should_show_permission_notification(&self.plan_mode.get(), &self.settings.permissions.prompts) {
                                 // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
                                 // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
                             } else {

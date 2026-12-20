@@ -14,6 +14,8 @@ use anyhow::Result;
 use std::sync::{Arc, Mutex};
 use oh_my_moda_model::Model;
 
+pub mod login;
+pub mod logout;
 pub mod output_style;
 
 /// A skill that has been loaded (validated) in this session.
@@ -151,6 +153,8 @@ impl SkillManager {
             }
             "/context" => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
             "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),
+            "/login" => Ok(Some(login::handle(&parts))),
+            "/logout" => Ok(Some(logout::handle(&parts))),
             "/output-style" => self.handle_output_style(parts, agent).await,
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
@@ -247,7 +251,7 @@ impl SkillManager {
     async fn handle_permission_mode(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
         if parts.len() == 1 {
             // Get current permission mode
-            Ok(Some(format!("Current permission mode: {:?}", agent.settings.permissions.mode)))
+            Ok(Some(format!("Current permission mode: {:?}", agent.plan_mode.get())))
         } else if parts.len() == 2 {
             // Set permission mode
             let new_mode = match parts[1].to_lowercase().as_str() {
@@ -581,6 +585,8 @@ impl SkillManager {
         help.push_str("  /config - Show current configuration\n");
         help.push_str("  /context - Visualize context window usage as a colored grid (REQ-080)\n");
         help.push_str("  /keybindings - Create or open ~/.claude/keybindings.json and list validation warnings (REQ-078)\n");
+        help.push_str("  /login [provider] - Log in: pick a provider and paste an API key (hidden; REQ-221)\n");
+        help.push_str("  /logout [provider] - Log out: remove stored credentials (REQ-221)\n");
         help.push_str("  /permission-mode [mode] - Get or set permission mode\n");
         help.push_str("  /plan - Toggle plan mode (readonly explore, write via ExitPlanMode approval)\n");
         help.push_str("  /permissions [list|add|remove] - List permission rules (invalid rules are marked) or add/remove one\n");
@@ -622,7 +628,7 @@ impl SlashCommandHandler {
         // Clone the Arc to avoid holding the lock across the await point
         let agent_clone = self.agent.clone();
         // Extract what we need from the agent while holding the lock
-        let (model, settings, subagent_manager, loaded_plugins, history_recorder) = {
+        let (model, settings, subagent_manager, loaded_plugins, history_recorder, plan_mode) = {
             let agent_lock = agent_clone.lock().expect("Failed to lock agent");
             (
                 agent_lock.model.clone(),
@@ -630,6 +636,7 @@ impl SlashCommandHandler {
                 agent_lock.subagent_manager.clone(),
                 agent_lock.loaded_plugins.clone(),
                 agent_lock.history_recorder.clone(),
+                agent_lock.plan_mode.clone(),
             )
         }; // lock is dropped here
 
@@ -638,6 +645,7 @@ impl SlashCommandHandler {
         temp_agent.subagent_manager = subagent_manager;
         temp_agent.loaded_plugins = loaded_plugins;
         temp_agent.history_recorder = history_recorder;
+        temp_agent.plan_mode = plan_mode; // FR-203-05：/plan、/permission-mode 須改到本 session 的模式
 
         // Delegate to the temporary agent's handle_slash_command method.
         let result = temp_agent.handle_slash_command(input).await?;

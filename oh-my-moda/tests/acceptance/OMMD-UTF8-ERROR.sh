@@ -13,6 +13,7 @@ command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 ERR='stream did not contain valid UTF-8'
 
 unset $(env | grep -oE '^(OMMD|MODA|ANTHROPIC)_[A-Z0-9_]*') 2>/dev/null
+export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id
 ROOT="$SB/acc-utf8"; [ -d "$ROOT" ] && chmod -R u+rwx "$ROOT" 2>/dev/null; rm -rf "$ROOT" "$SB/OMMD-UTF8-ERROR-home"; mkdir -p "$ROOT/proj" || exit 2
 export HOME="$SB/OMMD-UTF8-ERROR-home"; mkdir -p "$HOME"
 TK="utf8-test-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n')"

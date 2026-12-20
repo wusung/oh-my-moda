@@ -1,7 +1,6 @@
 use crate::*;
 
 pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<String>, metadata: Option<String>, parent_tool_use_id: Option<String>, args: Args) {
-    eprintln!("CLI: calling forward_subagent with subagent_type: {}, prompt: {}", subagent_type, prompt);
     // Extract needed args fields before calling load_settings to avoid moving parts of args
     let permission_prompts = args.permission_prompts;
     let safe_mode = args.safe_mode;
@@ -13,9 +12,9 @@ pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<S
     // Set permission mode to DontAsk to avoid prompts for forward-subagent
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
-    let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
-    let api_key = settings.model_api_key();
-    let model = Arc::new(ModaModel::new(endpoint, api_key).with_default_model(settings.resolved_model()));
+    // SA-039：與 `-p` 主路徑相同走 build_model（Anthropic Messages，D-037），
+    // 原 ModaModel 打 /chat/completions，子代理在 Anthropic 端點上無法執行。
+    let model = Arc::new(build_model(&settings, args.model.as_deref()));
     let mut agent = Agent::new(model, settings.clone());
     // Register tools based on effective tools configuration
     let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
