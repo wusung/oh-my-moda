@@ -253,6 +253,10 @@ impl Tool for AgentTool {
             let settings = self.settings.as_ref().unwrap().clone();
             let model = self.model.lock().unwrap().clone();
             let mut exec_agent = Agent::new(model, settings);
+            // D-084：沿用工具的 subagent_manager（含自訂類型），否則
+            // set_default_agent_type 找不到自訂名稱就退回 "default"，並印
+            // fallback 警告到 stderr，自訂 agent 的 tools 限制也失效。
+            exec_agent.subagent_manager = self.subagent_manager.clone();
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent

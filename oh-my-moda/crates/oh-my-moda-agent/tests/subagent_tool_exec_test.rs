@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use futures::stream::{self, Stream};
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
+use oh_my_moda_model::moda::ModaModel;
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model, ToolCall};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -136,4 +137,100 @@ async fn subagent_write_denied_by_deny_instead_of_prompting_and_turn_continues()
     assert_eq!(prompts.len(), 2, "subagent 收到拒絕後應續行（第 2 次請求），實際 {}", prompts.len());
     assert!(prompts[1].contains("denyInsteadOfPrompting"), "subagent 第 2 次請求應帶 denyInsteadOfPrompting 拒絕 tool_result：{}", prompts[1]);
     assert!(out.contains("MAIN_AFTER_AGENT_CONTINUED"), "主回合未續行：{out}");
+}
+
+// ---------- D-084: --agents 自訂類型委派沿用工具的 subagent_manager ----------
+
+/// 模型：主 agent 第一次回 Agent 工具呼叫；之後每次 generate 皆為 subagent
+/// exec_agent.run，將其 prompt（含系統提示，即自訂 agent type 的 prompt）
+/// 記錄下來，再回純文字。
+struct D084Model {
+    sub_prompts: Arc<Mutex<Vec<String>>>,
+    calls: Mutex<usize>,
+}
+
+#[async_trait]
+impl Model for D084Model {
+    async fn generate(&self, prompt: &str, _tools: Option<Vec<Value>>) -> anyhow::Result<Generation> {
+        let n = {
+            let mut c = self.calls.lock().unwrap();
+            *c += 1;
+            *c
+        };
+        if n == 1 {
+            // 主 agent：委派給自訂 agent type custom-reviewer。
+            return Ok(call(
+                "toolu_ag1",
+                "Agent",
+                json!({
+                    "description": "review",
+                    "prompt": "please review",
+                    "subagent_type": "custom-reviewer"
+                }),
+            ));
+        }
+        // subagent exec_agent.run：prompt 含系統提示（自訂 agent type 的 prompt）。
+        self.sub_prompts.lock().unwrap().push(prompt.to_string());
+        Ok(text("sub done"))
+    }
+
+    async fn stream(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
+        Ok(Box::pin(stream::once(async move {
+            Ok(GenerationChunk {
+                text: None,
+                tool_calls: None,
+            })
+        })))
+    }
+}
+
+#[tokio::test]
+async fn d084_custom_agent_type_gets_custom_system_prompt() {
+    let mut settings = Settings::default();
+    settings.permissions.prompts = PermissionPrompts::Auto;
+    let model = Arc::new(D084Model {
+        sub_prompts: Arc::new(Mutex::new(Vec::new())),
+        calls: Mutex::new(0),
+    });
+    let agent = Agent::new(model.clone(), Arc::new(settings.clone()));
+    agent
+        .subagent_manager
+        .load_agent_types_from_json(
+            r#"{"name":"custom-reviewer","description":"d","prompt":"You are a custom reviewer. REVIEW_PROMPT_MARKER","tools":["read"]}"#,
+            false,
+        )
+        .unwrap();
+
+    let out = agent.run("go".to_string(), None).await.expect("main run");
+    let sub_prompts = model.sub_prompts.lock().unwrap().clone();
+
+    assert!(!sub_prompts.is_empty(), "subagent 應被執行（exec_agent.run）");
+    assert!(
+        sub_prompts
+            .iter()
+            .any(|p| p.contains("REVIEW_PROMPT_MARKER")),
+        "subagent system prompt 應含自訂 prompt，實際：{sub_prompts:?}"
+    );
+    assert!(out.contains("sub done"), "主回合應續行：{out}");
+}
+
+#[test]
+fn d084_set_default_agent_type_keeps_custom_type_without_fallback() {
+    let mut agent = Agent::new(
+        Arc::new(ModaModel::new("mock_endpoint".to_string(), None)),
+        Arc::new(Settings::default()),
+    );
+    agent
+        .subagent_manager
+        .load_agent_types_from_json(
+            r#"{"name":"custom-reviewer","description":"d","prompt":"p"}"#,
+            false,
+        )
+        .unwrap();
+    agent.set_default_agent_type(Some("custom-reviewer".to_string()));
+    assert_eq!(agent.default_agent_type(), Some("custom-reviewer"));
 }
