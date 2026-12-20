@@ -10,8 +10,11 @@ STALE（未合入、閒置 > 24 小時 → 只刪 target/）永遠不會自動�
 不阻塞推進器一輪；wt-cleanup 之後接 wt_target_gc.py --apply（已合入／PR 已關閉、閒置 worktree 只刪 target/）。
 2026-12-20 14:xx（磁碟又到 95%，自動清理釋出約 0）：改為先跑 wt_target_gc.py --apply（磁碟 ≥ DISK_CLEAN_PCT 時不要求合入、
 閒置門檻 2 小時；釋出量遠大於 wt-cleanup）再跑 wt-cleanup.sh --apply；兩步各記釋出 GB（shutil.disk_usage 前後 free 差）。
+2026-12-20 19:xx（磁碟 94%，ommd-sandbox/ 約 51G、269 個一次性沙盒從未清）：target-gc 之後、wt-cleanup 之前加跑
+sandbox_gc.py --apply（閒置 ≥ SANDBOX_KEEP_H〔24；磁碟壓力下 SANDBOX_PRESSURE_KEEP_H 6〕小時、無 pane／行程 cwd、非符號連結、
+非長駐清單的頂層沙盒整個刪除），記 [gc] sandbox removed=<n> freed=<X>G 一行。
 
-觸發（任一成立就依序跑 wt_target_gc.py --apply、wt-cleanup.sh --apply；分類與刪除範圍由這兩支決定，本檔不刪任何東西）：
+觸發（任一成立就依序跑 wt_target_gc.py --apply、sandbox_gc.py --apply、wt-cleanup.sh --apply；分類與刪除範圍由這三支決定，本檔不刪任何東西）：
   (a) 本輪刪了遠端分支（原觸發）；
   (b) 距上次執行 ≥ WT_CLEAN_EVERY 秒（預設 21600；戳記 docs/coordination/.pump/wt-cleanup-at）；
   (c) oh-my-moda-wt 所在檔案系統用量 ≥ DISK_CLEAN_PCT %（預設 85；shutil.disk_usage，同 df 的 used/(used+avail)）。
@@ -21,6 +24,7 @@ STALE（未合入、閒置 > 24 小時 → 只刪 target/）永遠不會自動�
   推送由規則 15（work_audit.py 未結的 *-coordinator.md）處理，本檔不呼叫 herdr。
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -183,22 +187,40 @@ def run_target_gc(ctx):
         return f"WT-TARGET-GC FAIL {e.__class__.__name__}"
 
 
+def run_sandbox_gc(ctx):
+    """target-gc 之後：閒置、沒人在用的 ommd-sandbox/ 頂層沙盒整個刪除（sandbox_gc.py）。→ [gc] 行內容 'sandbox removed=<n> freed=<X>G'。"""
+    try:
+        r = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve().parent / "sandbox_gc.py"), "--root", str(ctx.root), "--apply"],
+                           capture_output=True, text=True, timeout=1800)
+        lines = [x for x in (r.stdout or "").splitlines() if x.strip()]
+        last = lines[-1] if lines else f"（無輸出，exit {r.returncode}）"
+    except subprocess.TimeoutExpired:
+        last = "SANDBOX-GC FAIL 逾時 1800 秒"
+    except OSError as e:
+        last = f"SANDBOX-GC FAIL {e.__class__.__name__}"
+    m = re.search(r"removed=(\d+) .*freed=([\d.]+G)", last)
+    return f"sandbox removed={m[1]} freed={m[2]}" + ("" if last.startswith("SANDBOX-GC DONE") else f"（{last[:160]}）") if m \
+        else f"sandbox removed=0 freed=0.0G（{last[:160]}）"
+
+
 def freed_gb(a, b):
     """兩次 usage() 之間釋出的 GB（free 增量，不為負）；查不到 → '?'。"""
     return f"{max(0, b[3] - a[3]) / GB:.1f}GB" if a and b else "?"
 
 
 def execute(ctx, wt, before, why, now):
-    """依觸發先跑 wt_target_gc.py --apply、再跑 wt-cleanup.sh --apply，清理後仍 ≥ DISK_ALERT_PCT 則上報。→ (是否執行清理, 是否寫上報單)。"""
+    """依觸發先跑 wt_target_gc.py --apply、sandbox_gc.py --apply，再跑 wt-cleanup.sh --apply，清理後仍 ≥ DISK_ALERT_PCT 則上報。→ (是否執行清理, 是否寫上報單)。"""
     after, result = before, ""
     if why:
         touch(ctx, WT_STAMP, now)
         tgc = run_target_gc(ctx)
         mid = usage(wt)
+        ctx.log("gc", run_sandbox_gc(ctx))   # 釋出量取自 sandbox_gc.py 自己的 freed=
+        mid2 = usage(wt)
         result = run_cleanup(ctx)
         after = usage(wt)
         pa = f"{before[0]:.0f}%→{after[0]:.0f}%" if before and after else "?"
-        ctx.log("gc", f"target-gc（釋出 {freed_gb(before, mid)}）：{tgc[:160]}；wt-cleanup.sh --apply（釋出 {freed_gb(mid, after)}）：{result[:200]}"
+        ctx.log("gc", f"target-gc（釋出 {freed_gb(before, mid)}）：{tgc[:160]}；wt-cleanup.sh --apply（釋出 {freed_gb(mid2, after)}）：{result[:200]}"
                       f"（觸發：{'、'.join(why)}；磁碟 {pa}）")
     wrote = False
     if after and after[0] >= env_num("DISK_ALERT_PCT", 95) and now - mtime(ctx.pump_dir / ALERT_STAMP) >= env_num("DISK_ALERT_EVERY", 21600):

@@ -10,17 +10,20 @@
 //! - `--strict-mcp-config`：不載入任何 scope（由呼叫端略過本模組）。
 //! - `deniedMcpServers`（REQ-115）對所有 scope 生效；被隱藏者不詢問核准。
 //! - 專案 `.mcp.json`：依 `disabledMcpjsonServers` > `enableAllProjectMcpServers`／
-//!   `enabledMcpjsonServers` > 條目上已存的選擇（`approved`／`rejected`）決定；都沒有時
-//!   互動模式詢問並把選擇寫回 `.mcp.json`（與 `ommd mcp reset-project-choices` 同一處），
+//!   `enabledMcpjsonServers` 決定（設定層含 `.claude/settings.local.json`）；都沒有時
+//!   互動模式詢問並把選擇寫進 `<cwd>/.claude/settings.local.json`（`local_choices`），
 //!   非互動模式不詢問、不載入，stderr 印一行提示。
+//! - D-086：`.mcp.json` 條目上的 `approved`／`rejected` 一律忽略（進版控的檔不得自帶核准）。
 
-use super::config::{config_path_for_scope, load_scope, save_config, McpServerConfig, Scope};
+use super::config::{load_scope, McpServerConfig, Scope};
 use oh_my_moda_config::denied_mcp::DeniedMcpServers;
 use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
 use oh_my_moda_config::mcpjson_choices::{McpjsonChoices, SettingsVerdict};
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 use std::path::Path;
+
+pub(crate) mod local_choices;
 
 /// 未核准的 `.mcp.json` 伺服器如何處理。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,20 +45,19 @@ pub(crate) enum ProjectDecision {
 /// 互動詢問的回答。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Answer {
-    /// 使用此伺服器（寫回 `approved: true`）。
+    /// 使用此伺服器（加進 settings.local.json 的 `enabledMcpjsonServers`）。
     Approve,
     /// 使用本專案所有 `.mcp.json` 伺服器（其餘待核准者一併核准）。
     ApproveAll,
-    /// 不使用此伺服器（寫回 `rejected: true`）。
+    /// 不使用此伺服器（加進 settings.local.json 的 `disabledMcpjsonServers`）。
     Reject,
 }
 
-pub(crate) fn project_decision(name: &str, cfg: &McpServerConfig, choices: &McpjsonChoices) -> ProjectDecision {
+/// 只看設定層（D-086：不讀 `.mcp.json` 條目上的 `approved`／`rejected`）。
+pub(crate) fn project_decision(name: &str, choices: &McpjsonChoices) -> ProjectDecision {
     match choices.verdict(name) {
         SettingsVerdict::Disabled => ProjectDecision::Reject,
         SettingsVerdict::Enabled => ProjectDecision::Load,
-        SettingsVerdict::Unset if cfg.rejected => ProjectDecision::Reject,
-        SettingsVerdict::Unset if cfg.approved => ProjectDecision::Load,
         SettingsVerdict::Unset => ProjectDecision::Pending,
     }
 }
@@ -117,7 +119,7 @@ pub(crate) fn load_scoped(
 /// 回傳可載入的專案伺服器；`considered` 為 false 者（被 local 覆蓋或被拒絕政策隱藏）不詢問、不回傳。
 fn approve_project(
     cwd: &Path,
-    mut project: BTreeMap<String, McpServerConfig>,
+    project: BTreeMap<String, McpServerConfig>,
     choices: &McpjsonChoices,
     policy: PendingPolicy,
     ask: &mut dyn FnMut(&str, &McpServerConfig) -> Option<Answer>,
@@ -125,13 +127,13 @@ fn approve_project(
 ) -> BTreeMap<String, McpServerConfig> {
     let mut loaded = BTreeMap::new();
     let mut skipped = Vec::new();
+    let (mut enabled, mut disabled) = (Vec::new(), Vec::new());
     let mut approve_all = false;
-    let mut changed = false;
-    for (name, cfg) in project.iter_mut() {
+    for (name, cfg) in &project {
         if !considered(name, cfg) {
             continue;
         }
-        let load = match project_decision(name, cfg, choices) {
+        let load = match project_decision(name, choices) {
             ProjectDecision::Load => true,
             ProjectDecision::Reject => false,
             ProjectDecision::Pending => match policy {
@@ -142,8 +144,12 @@ fn approve_project(
                 PendingPolicy::Ask => {
                     let answer = if approve_all { Some(Answer::ApproveAll) } else { ask(name, cfg) };
                     approve_all |= answer == Some(Answer::ApproveAll);
-                    changed |= answer.is_some();
-                    record_answer(cfg, answer)
+                    match answer {
+                        Some(Answer::Approve | Answer::ApproveAll) => enabled.push(name.clone()),
+                        Some(Answer::Reject) => disabled.push(name.clone()),
+                        None => {}
+                    }
+                    matches!(answer, Some(Answer::Approve | Answer::ApproveAll))
                 }
             },
         };
@@ -151,11 +157,9 @@ fn approve_project(
             loaded.insert(name.clone(), cfg.clone());
         }
     }
-    if changed {
-        let path = config_path_for_scope(Scope::Project, cwd);
-        if let Err(e) = save_config(&path, &project) {
-            eprintln!("[mcp] 無法寫回 .mcp.json 核准選擇（{}）：{:#}", path.display(), e);
-        }
+    if let Err(e) = local_choices::record(cwd, &enabled, &disabled) {
+        let path = local_choices::settings_local_path(cwd);
+        eprintln!("[mcp] 無法寫入 .mcp.json 核准選擇（{}）：{:#}", path.display(), e);
     }
     if policy == (PendingPolicy::Skip { notice: true }) && !skipped.is_empty() {
         eprintln!(
@@ -164,23 +168,6 @@ fn approve_project(
         );
     }
     loaded
-}
-
-/// 把回答寫進條目，回傳是否載入。
-fn record_answer(cfg: &mut McpServerConfig, answer: Option<Answer>) -> bool {
-    match answer {
-        Some(Answer::Approve | Answer::ApproveAll) => {
-            cfg.approved = true;
-            cfg.rejected = false;
-            true
-        }
-        Some(Answer::Reject) => {
-            cfg.approved = false;
-            cfg.rejected = true;
-            false
-        }
-        None => false,
-    }
 }
 
 fn to_entry(cfg: &McpServerConfig) -> Option<McpServerEntry> {

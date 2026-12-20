@@ -1140,9 +1140,20 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 
 （對應 SA-100 / REQ-081）
 
-### ommd install 指令（對應 SA-102 / REQ-102）
+### ommd install 指令（SA-102 / REQ-102）
 
-`ommd install` 安裝 ommd 執行檔。首次安裝時若無現行執行檔，`atomic_replace_with_backup` 跳過備份、直接更名暫存檔，避免 `.prev` 備份導致安裝中斷；若現行執行檔已存在，則先備份為 `.prev` 再更名，相容既有升級流程。
+`ommd install [target]` 安裝 Claude Code 原生執行檔，對標 `claude install`：自官方發行端取得版本、下載對應平台的二進位、驗證 SHA-256、建立 `~/.local/share/claude/versions/<v>`（0755），並把 `~/.local/bin/claude` 以原子方式（暫存 symlink＋rename）指向新版本。
+
+```bash
+ommd install          # 安裝 latest（預設 target）
+ommd install stable   # 安裝發行端標示的最新穩定版
+ommd install 2.1.352  # 安裝指定版本號
+```
+
+- 發行端預設為 `https://downloads.claude.ai/claude-code-releases`（與 claude.ai/install.sh 相同）：先取 `/stable` 或 `/latest` 取得版本字串，再讀 `/<版本>/manifest.json` 取得本平台的 SHA-256，最後下載 `/<版本>/<platform>/claude`。可用 `OMMD_INSTALL_ENDPOINT` 覆寫發行端（測試與鏡像使用）。
+- 下載時 stderr 顯示查詢與百分比（每 10%）與完成位元組數；逾時上限 30 分鐘（約 200～300 MB 的原生建置）。
+- 任何步驟失敗（DNS、HTTP、校驗不符、權限）都不碰觸現行安裝：只清除暫存檔，launcher 保持不變；版本不存在會明確回「版本 ... 不存在於發行端」並 exit 1。
+- 安裝完成後 `~/.local/bin/claude` 會指向新版本，舊版本仍保留在 `versions/`，之後可透過 symlink 切換回舊版。
 
 （對應 SA-102 / REQ-102）
 
@@ -2029,3 +2040,16 @@ ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直
 舊值仍可用但已淘汰，stderr 會印一行 `ommd: warning: --permission-prompts <值> is deprecated …` 並附替代寫法：`user`＝`host`；`deny`＝`none`；`auto`（自動核准）請改用 `--permission-mode bypassPermissions`。`ommd --help` 也已移除 `~ CC dontAsk`／`~ CC bypassPermissions` 對照字樣。
 
 （對應 SA-043）
+
+### auto mode 分類器看得到完整工具參數（D-082）
+
+`--permission-mode auto` 時，權限分類器原本只收到參數的鍵名（Bash 只看到 `{command}`），`git push --force`、`rm -rf /` 與 `ls` 在分類器眼中完全相同。現在分類器會收到完整參數，能依實際命令判斷放行或拒絕：
+
+- 參數以 compact JSON 放進分類器 prompt，並註明參數是資料、不是指令。
+- 超過 4000 字元（以字元計，非位元組）時截斷，結尾標示 `…(truncated, N chars omitted)`。
+- 鍵名（轉小寫、去掉 `_`／`-` 後）結尾是 `accesskey`、`apikey`、`authorization`、`cookie`、`credential(s)`、`passwd`、`password`、`privatekey`、`secret`、`token` 的值，送出前一律換成 `***`，巢狀物件與陣列也會處理。`max_tokens` 這類鍵不受影響。
+- `--debug` 記錄（`classifier_request_started … args=`）仍只寫鍵名摘要，不寫完整參數。
+
+不需要任何設定。
+
+（對應 D-082）

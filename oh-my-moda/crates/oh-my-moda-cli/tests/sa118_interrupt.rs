@@ -41,7 +41,8 @@ fn fixture(hook_tail: &str) -> Fixture {
     Fixture { _root: root, home, work, interrupt_dir, payload }
 }
 
-fn read_request(stream: &mut std::net::TcpStream) {
+/// 回傳是否為 GET（D-060）。
+fn read_request(stream: &mut std::net::TcpStream) -> bool {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut buf = Vec::new();
     let mut tmp = [0u8; 8192];
@@ -62,6 +63,7 @@ fn read_request(stream: &mut std::net::TcpStream) {
             }
         }
     }
+    buf.starts_with(b"GET ")
 }
 
 /// stub：第 1 個請求回 `first`（None＝也掛住），之後的請求掛住 30 秒不回。
@@ -70,10 +72,17 @@ fn start_stub(first: Option<String>) -> u16 {
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
         let mut held = Vec::new();
-        for (i, stream) in listener.incoming().take(8).enumerate() {
+        let mut i = 0usize; // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+        for stream in listener.incoming().take(10) {
             let Ok(mut stream) = stream else { break };
-            read_request(&mut stream);
-            match (i, &first) {
+            if read_request(&mut stream) {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
+            }
+            i += 1;
+            match (i - 1, &first) {
                 (0, Some(body)) => {
                     let resp = format!(
                         "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
