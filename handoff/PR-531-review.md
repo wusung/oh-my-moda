@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-531-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5c226377a6656eab3d43f6e4d2cabaa6c3947e5c
+**Review：** PASS
+
+審查摘要：commit 訊息「略過 cargo test 的 main run 不算綠、MAIN-CI-fail triage 單依失敗簽章去重」與 diff 內容一致，無無關改動。
+1. `scripts/py/main_broken.py` `main_state`：origin/main 已完成的 push run 由新到舊逐一檢查；success 但 `run_skipped` 判定為略過 cargo test（ci-result.sh `SKIPPED`）的 run 不算綠也不算紅、往更舊找；最近的 run 全部略過 → `unknown`；`run-verdict-<run>` 永久快取 `skip`/`pass`。
+2. `run_green` 新增 `sha` 參數：有快取以快取為準（`skip` 回 False）；success 且給定 sha 時以 `run_skipped` 判定，避免把只改文件的 skip  run 當綠；`green_after` 改為先比 commit、再 merge-base、最後才呼叫 `run_green`，減少無必要的 GitHub 查詢。
+3. `red_triage` 新增 `fail_sig`／`ticket_sig`：簽章＝排序後的失敗測試鍵（無 → ABORT 目標 → build → 失敗 job），寫新單時寫入 `.pump/main-red-sig-<sha12>`；未修的既有單簽章相同 → `MAINFIX SKIP <ID> 同一失敗已有 <單>`（另寫 `main-red-dup` 標記）、不同簽章 → 照開新單、任一邊無簽章 → 維持原「已有未結單則擋」行為，與 lifecycle.md §3.11 及 automation.md 規則 10 的 2026-12-20 補充一致。
+4. 三份 reference 檔（automation.md 規則 10、lifecycle.md §3.11、scripts.md main_broken.py 列）已同步更新，與程式行為一致；`scripts/tests/test_main_broken.py` 補充 SkippedRun 與簽章去重（同一簽章不開新單／不同簽章照開）測試。
+5. 未發現：正確性缺陷（邏輯錯、錯誤被吞、引號/跳脫）、刪除既有行為、繞過 hooks/git-guard/merge-guard/權限設定、憑證或憑證路徑外洩、備份/暫存檔、衝突標記。

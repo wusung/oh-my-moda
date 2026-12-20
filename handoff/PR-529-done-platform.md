@@ -13,3 +13,35 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+## Reply
+
+- CI：RUN 50640620957 commit=d09831bcecfb846749e93b6b5b2f9828aa13eeef branch=D-092-swe-20262051
+JOB changes success
+JOB build-test failure
+JOB windows-build success
+JOB lint success
+JOB scripts-e2e success
+JOB fmt success
+JOB deps success
+JOB release-bin skipped
+FAILED d060_max_tokens::a_cli_default_is_32000
+FAILED d060_max_tokens::b_cli_claude_code_max_output_tokens
+FAILED d060_max_tokens::d_cli_flag_wins_over_both_env_vars
+FAILED d060_max_tokens::f_moda_claude_code_max_output_tokens_used
+FAILED d060_max_tokens::f_moda_default_is_32000
+BASE 50621898238 failed=5
+BASEFAIL d060_max_tokens::a_cli_default_is_32000
+BASEFAIL d060_max_tokens::b_cli_claude_code_max_output_tokens
+BASEFAIL d060_max_tokens::d_cli_flag_wins_over_both_env_vars
+BASEFAIL d060_max_tokens::f_moda_claude_code_max_output_tokens_used
+BASEFAIL d060_max_tokens::f_moda_default_is_32000
+CI NOREGRESS run=50640620957 base=50621898238 known=5 → CI NOREGRESS run=50640620957 base=50621898238 known=5（build-test failure 為 base 既有 5 個 d060_max_tokens 失敗，未回歸）
+- 報告：docs/test-reports/D-092.md 新建並寫入 PR #529 段（commit 01319128b）
+- QA：docs/qa/D-092.md 新建並寫入 PR #529 段（commit 01319128b）
+- usage：docs/usage.md 新增「已安裝且啟用的外掛在新會話自動載入（D-092）」教學段（commit 01319128b）
+- 清理：worktree remove D-092-swe-20262051（rc=0）並 git branch -d D-092-swe-20262051（rc=0，分支已刪除）
+- 通知 lead wD:pT：herdr agent prompt wD:pT "D-092 已經 PR #529 合入 main（ab85bca0779d），報告 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-092.md"，agent_prompted 已送達（lead pane 為 working 狀態，訊息排隊）
+- 不通知 coordinator，不改 changelog
+**收尾完成：** 2026-12-21 01:25
+**Done：** 2026-12-21 01:25
