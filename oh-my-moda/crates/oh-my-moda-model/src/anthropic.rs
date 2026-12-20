@@ -1,4 +1,5 @@
 use crate::client_timeouts::ClientTimeouts;
+use crate::max_tokens::{DEFAULT_MAX_TOKENS, resolve_max_tokens};
 use crate::traits::{Generation, GenerationChunk, Model};
 use async_trait::async_trait;
 use futures::Stream;
@@ -202,22 +203,12 @@ pub(crate) fn translate_tools(tools: Vec<Value>) -> Vec<Value> {
         .collect()
 }
 
-/// Read the `--max-tokens` override from `OMMD_MAX_TOKENS`, falling back to
-/// `default` (4096 unless set via `with_default_max_tokens`, D-048). Invalid / < 1 values are
-/// rejected earlier by `args::apply_max_tokens`, so this is defensive only.
-fn max_tokens_from_env(default: u32) -> u32 {
-    std::env::var("OMMD_MAX_TOKENS")
-        .ok()
-        .and_then(|v| v.parse::<u32>().ok())
-        .filter(|&n| n >= 1)
-        .unwrap_or(default)
-}
-
 /// The Anthropic Messages API client.
 ///
 /// `POST {endpoint}/v1/messages` (or `{endpoint}/messages` when the base URL
 /// already ends in `/v1`), `x-api-key` + `anthropic-version: 2023-06-01` headers,
-/// `max_tokens` defaults to 4096 and may be overridden via `--max-tokens` (REQ-015).
+/// `max_tokens` defaults to 32000 (D-060) and may be overridden via `--max-tokens`／
+/// `OMMD_MAX_TOKENS`／`CLAUDE_CODE_MAX_OUTPUT_TOKENS` (REQ-015, D-060).
 pub struct AnthropicModel {
     client: Client,
     endpoint: String,
@@ -255,11 +246,11 @@ impl AnthropicModel {
             model,
             timeouts,
             retry: RetryPolicy::default(),
-            default_max_tokens: 4096,
+            default_max_tokens: DEFAULT_MAX_TOKENS,
         }
     }
 
-    /// 未設 `--max-tokens`／`OMMD_MAX_TOKENS` 時的 `max_tokens`（預設 4096；D-048 critique 用）。
+    /// 未設 `--max-tokens`／`OMMD_MAX_TOKENS`／`CLAUDE_CODE_MAX_OUTPUT_TOKENS` 時的 `max_tokens`（預設 32000；D-048 critique 用）。
     pub fn with_default_max_tokens(mut self, max_tokens: u32) -> Self {
         self.default_max_tokens = max_tokens;
         self
@@ -402,7 +393,7 @@ impl Model for AnthropicModel {
         let (system, messages) = translate_prompt(prompt);
         let mut payload = serde_json::json!({
             "model": self.model,
-            "max_tokens": max_tokens_from_env(self.default_max_tokens),
+            "max_tokens": resolve_max_tokens(self.default_max_tokens),
             "messages": messages,
         });
         if let Some(system) = system {
@@ -432,7 +423,7 @@ impl Model for AnthropicModel {
         let (system, messages) = translate_prompt(prompt);
         let mut payload = serde_json::json!({
             "model": self.model,
-            "max_tokens": max_tokens_from_env(self.default_max_tokens),
+            "max_tokens": resolve_max_tokens(self.default_max_tokens),
             "messages": messages,
             "stream": true,
         });
