@@ -1403,7 +1403,21 @@ ls ~/.claude/usage-data/report-*.html
 
 ### accept-program 子命令（SA-117）
 
-`claude accept-program [path]`：指定 path 時將該程式加入允許清單、未指定時顯示最近變更的程式清單、提供 --help；不改變運行時狀態、不存在路徑報錯並回傳非零退出。
+`ommd accept-program [path]`：指定 path 時將該程式加入允許清單、未指定時顯示最近變更的程式清單、提供 --help；不存在路徑報錯並回傳非零退出。允許清單存在 `~/.moda/accepted-programs.json`（可用 `OMMD_ACCEPT_PROGRAM_DATA_FILE` 改位置），記錄每個程式的大小與 SHA-256。
+
+受理後對 Bash 工具的效果（權限閘門）：
+
+- Bash 命令沒有命中任何 allow／deny／ask 規則，且命令中每個程式都已受理、大小與 SHA-256 都與受理時相符 → 視同 allow，直接執行（`-p` 預設 Manual 模式也不再被拒）。已命中規則的命令維持規則原判。
+- 已受理的程式之後被改動 → 不論權限模式一律拒絕，訊息提示執行 `ommd accept-program <path>` 重新受理。
+- 以下情況不自動放行，照一般權限流程處理：任一段帶環境變數前綴或獨立設定段（例：`PATH=./evil git status`、`LD_PRELOAD=./x.so git status`）；程式 token 不是純字面（含 `$`、`~`、glob、大括號、引號、反斜線、非 ASCII）；第二段起使用相對路徑程式；含 `$(`、反引號、`<(`、`>(`。
+- denyRead、sandbox 與 safety 檢查仍先於此閘門執行。受理 `env`、`sh` 這類可代為執行任意程式的程式，等同放行任意程式，請避免。
+
+範例：
+
+```bash
+ommd accept-program /usr/bin/git
+ommd -p "執行 git status"   # 模型呼叫 Bash `git status` 會直接放行
+```
 
 （對應 SA-117）
 
