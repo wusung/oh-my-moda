@@ -65,18 +65,16 @@ async fn d070_b_classifier_deny_explains_reason_and_override() {
 }
 
 #[tokio::test]
-async fn d070_b_classifier_unavailable_falls_back_to_allow() {
-    // 分類器不可用時，非互動不應封鎖操作（D-105）；Auto mode 已放行，deny 規則已先行執行。
-    let failed1 = async { ClassifierDecision::Failed("classifier unavailable".to_string()) };
-    assert!(matches!(
-        gate(PermissionPrompts::Deny, false, failed1).await,
-        ToolPermission::Allow
-    ));
-    let failed2 = async { ClassifierDecision::Failed("classifier unavailable".to_string()) };
-    assert!(matches!(
-        gate(PermissionPrompts::User, false, failed2).await,
-        ToolPermission::Allow
-    ));
+async fn d070_b_classifier_unavailable_returns_classifier_failed() {
+    // 分類器不可用時，非互動不應自動放行：回傳 ClassifierFailed，由
+    // classifier_failed_denied 處理（非互動拒絕、互動詢問，FR-180-05 / SA-133）。
+    for prompts in [PermissionPrompts::Deny, PermissionPrompts::User] {
+        let failed = async { ClassifierDecision::Failed("classifier unavailable".to_string()) };
+        assert!(matches!(
+            gate(prompts, false, failed).await,
+            ToolPermission::ClassifierFailed(_)
+        ));
+    }
 }
 
 #[tokio::test]
