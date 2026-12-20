@@ -202,7 +202,7 @@ RC=$(cat "$C/rc"); GS=$(git -C "$C/proj" status --porcelain)
 echo "  -p rc=$RC；stdout=$(head -c 120 "$C/stdout")；git status=[${GS}]；tool_result=$(trs)"
 if [ "$RC" = 0 ] && grep -q 'PLAN-TEXT-SA203' "$C/stdout" && [ -z "$GS" ]; then ok 2e "plan mode 下 -p 不阻塞、exit 0、stdout 為計畫文字、未寫檔"; else ng 2e "-p plan mode：rc=$RC、stdout/寫檔不符"; fi
 PT=$(jq -r '[.tools[]|select(test("PlanMode"))]|join(",")' "$C/stub.log" | head -1)
-info 2f "-p 送給模型的工具清單含：${PT:-（無 PlanMode 工具）}（D-065 範圍，不計分）"
+if [ -z "$PT" ]; then ok 2f "-p 工具清單不含 EnterPlanMode／ExitPlanMode（D-065）"; else ng 2f "-p 工具清單仍含 PlanMode 工具（$PT）"; fi
 }
 
 want 3 && {
