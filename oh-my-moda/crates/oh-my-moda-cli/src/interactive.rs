@@ -11,6 +11,7 @@ use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
 mod goal_command;
 mod goal_loop;
+mod prompt_sigint;
 
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
 /// when prompt suggestions are enabled (FR-249-04, numbered).
@@ -230,7 +231,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         // REQ-201：收集本次讀取產生的輸入單元（FR-201-02）。
         let inputs = match read_stdin_units(
             &mut pending_prompt,
-            args.run,
             render::interactive(),
             stdin_pre_typed,
             &mut paste_session,
@@ -309,24 +309,25 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 /// 讀取下一組輸入單元（FR-201-02）；bracketed paste 跨多次 read_line 時合併為一個單元，`None`=EOF。
 fn read_stdin_units(
     pending_prompt: &mut Option<String>,
-    args_run: bool,
     is_interactive: bool,
     stdin_pre_typed: bool,
     paste_session: &mut Option<(String, String)>,
     paste_state: &mut PasteState,
 ) -> Option<Vec<String>> {
+    // SA-074 / REQ-016 AC-016-01：初始 prompt（含 `--run --print "<p>"`）一律送出，不只回顯。
     if let Some(q) = pending_prompt.take() {
-        if args_run {
-            println!("{q}");
-            return Some(vec![]);
-        }
         println!("{q}");
         return Some(vec![format!("{q}\n")]);
     }
-    match oh_my_moda_cli::line_input::next_stdin_line(is_interactive) {
+    // REQ-016 FR-016-03：等待提示列輸入期間接管 Ctrl+C（第一次提示、第二次正常結束 rc 0）。
+    let sigint = prompt_sigint::PromptSigint::install(is_interactive);
+    let next = oh_my_moda_cli::line_input::next_stdin_line(is_interactive);
+    drop(sigint);
+    match next {
         NextLine::Eof => None,
         NextLine::Skip => Some(vec![]),
         NextLine::Line(mut raw) => {
+            prompt_sigint::reset();
             // 預先輸入不做 drain 併入（各行各自提交）；阻塞後資料塊視為貼上爆發（FR-201-02，AC-201-01/05）。
             if is_interactive && !stdin_pre_typed {
                 drain_available_stdin(&mut raw, false);
