@@ -730,6 +730,18 @@ class Backlog(Base):
         self.assertIsNotNone(self.status("SA-2"), "開工後 PR 紀錄已歸檔 → 未處理")
 
 
+    def test_redo_hold_token(self):
+        """backlog 列含 [no-redo-dispatch]（redo_hold.py，2026-12-20 REDO-hold-SA-058）→ 維持 Redo 但不列待派工；移除標記 → 列出。"""
+        b = self.root / "oh-my-moda" / "docs" / "requirements" / "backlog.md"
+        self.backlog([("SA-2", "Redo"), ("SA-3", "Pending")])
+        plain = b.read_text()
+        b.write_text(plain.replace("| SA-2 | sa | item SA-2 | Redo | High | lead | n |", "| SA-2 | sa | item SA-2 | Redo | High | lead | n [no-redo-dispatch] |"))
+        out = self.run_wa()
+        self.assertIsNone(self.status("SA-2", out), "有標記 → 不催")
+        self.assertEqual(self.status("SA-3", out)[1:], ("backlog", "lead"), "Pending 照常列出")
+        b.write_text(plain)
+        self.assertEqual(self.status("SA-2")[1:], ("backlog", "lead"), "沒有標記 → 待派 Redo")
+
 class RoleMap(unittest.TestCase):
     """角色對照與 reference/roles.md、lib-roles.sh、pr_lib.py 一致。"""
     ROLES_MD = REPO / ".claude" / "skills" / "oh-my-moda-workflow" / "reference" / "roles.md"
