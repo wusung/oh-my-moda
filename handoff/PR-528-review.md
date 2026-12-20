@@ -19,7 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-528-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
-**Head：** d842360f7d2ac5b210adf9e46b2d9474dbf6eba
+**Head：** d842360f7d2aac5b210adf9e46b2d9474dbf6eba
 **Review：** PASS
 
 SA-110（PR #528，對應 REQ-091）：審查完畢，判定 PASS。全部改動限於目標範圍，與驗收條件及 PM Redo 範圍一致。
