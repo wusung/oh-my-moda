@@ -44,3 +44,5 @@
 | 真 HOME sha256 | 前後一致 ✅ |
 
 **待 PM 判定：** lead 派工裁決只寫「預設 32000」，backlog 範圍 (1) 與本單項目 1 則要求依模型清單取上限、不超過 context。若範圍已縮小，1b／1c 可另立後續項；否則屬 D-060 未完成。
+
+**Done：** lead 2026-12-20 結案。qa a29c0bfc3 實測 D-060 FAIL（1b／1b2／1c 未採用模型清單上限與 context；5c critique 被 CLAUDE_CODE_MAX_OUTPUT_TOKENS 覆寫），PM a085f7cd4 判 Redo（實作缺陷，留 v0.8.0）。lead 裁決寫於 backlog D-060 列，已派 /home/ubuntu/Workspace/oh-my-moda/handoff/D-060-swe-20262003.md，PR #514（764fa595e）待 review；合入後試疊 rc 並請 PM --include，新 rc 另開驗收單。第 32 行 -p 提示不符已由 PM 登錄 D-073（Low，v0.9.0）。
