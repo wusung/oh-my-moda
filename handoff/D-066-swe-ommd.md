@@ -41,3 +41,27 @@
 - 不讀印 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`；不改真實 `~/.ommd/`、`~/.claude/`。
 
 ## Reply
+
+執行完成（試跑，成果不進系統：不開 PR、不改 backlog、不 push、不通知 lead／platform）。
+
+**commit：** `393b43f07`（`D-066: 工作目錄改讀 permissions.additionalDirectories（保留頂層相容，試跑）`），`git status --short` 乾淨。
+
+**新檔（已 ls 確認存在）：**
+- `/home/ubuntu/Workspace/oh-my-moda-wt/D-066-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/block/extra_dirs.rs`
+- `/home/ubuntu/Workspace/oh-my-moda-wt/D-066-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/block/extra_dirs/tests.rs`
+
+**cargo check 末行：**
+```
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.27s
+```
+（第 2 次嘗試；第 1 次因 `extra_dirs.rs:11` `//!` 位置錯誤（E0753）失敗，已改為 `///` 再跑通。只出現現有無關 warnings，無新增錯誤。）
+
+**module_lint 末行：**
+```
+MODULE-LINT OK 470
+```
+
+**修改內容：**
+- `block.rs`：在 `use crate::permission::{normalize_path, path_within};` 之後加 `mod extra_dirs;`；`extra_working_dirs()` 改為 `out.extend(extra_dirs::dirs_from_settings(&obj));`，其餘（跳過 project 層、讀檔失敗略過）不動；更新第 141-142 行註解，寫明讀取 `permissions.additionalDirectories` 與頂層 `additionalDirectories`。`block.rs` 行數未增加。
+- `extra_dirs.rs`：新增 `pub(super) fn dirs_from_settings(obj)`，先取 `permissions.additionalDirectories`（CC 格式），再取頂層 `additionalDirectories`；只收字串元素，非陣列當無、非字串略過，同一路徑只收一次，順序 permissions 在前、頂層在後。
+- `extra_dirs/tests.rs`：6 個單元測試，對應交接單列舉的全部情境。
