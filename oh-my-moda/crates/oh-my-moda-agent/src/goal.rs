@@ -21,6 +21,7 @@ pub mod checkin;
 pub mod errors;
 pub mod evaluator;
 pub mod stall;
+pub mod transcript;
 
 /// Maximum condition length in characters (FR-091-01).
 pub const GOAL_MAX_CONDITION_CHARS: usize = 4000;
