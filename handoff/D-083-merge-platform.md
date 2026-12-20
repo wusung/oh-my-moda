@@ -24,3 +24,5 @@ D-083: 連線錯誤逐層揭露 TLS 原因與憑證 subject
 交接單 D-083-swe-20262109.md（AC 全部完成；不合併 main、不動 worktree、不寫測試報告/QA）
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #554 30253470a488053d08b1eff53530c44570a9db14（pr_merge.py）
