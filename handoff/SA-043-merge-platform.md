@@ -2,9 +2,9 @@
 **PR:** #502 https://github.com/wusung/oh-my-moda/pull/502
 **分支：** SA-043-swe-20261981
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-043-swe-20261981
-**Head：** 65188fddc490e904c5dd16e4ee57d8e9a8857b01
+**Head：** b130995ba36af31d97e086615201a3dd8264d1ad
 **標題：** Redo --permission-prompts 對標 CC：host／none＋舊值別名＋--permission-prompt-tool
-**開立：** task_pr.py 2026-12-20 13:55:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 15:02:19（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-043（Redo）
@@ -14,8 +14,28 @@
 **REQ:** docs/requirements/sa/REQ-043-permission-prompts.md（PM 2026-12-20 採用，OQ-1 選 B）
 
 ```
+b130995ba SA-043: 合併 main 解 default.rs mod 宣告與 module-baseline.json 衝突（依合併後實測下修）
+3742714ee SA-043: 合併 main 解 module-baseline.json 衝突（依合併後實際行數）
 65188fddc SA-043: Redo --permission-prompts 對標 CC（host／none＋舊值別名、--permission-prompt-tool）
 ```
+
+## 本次修正（swe-20261998，第二次衝突退回）
+- 退回原因：PR #502（head 3742714ee）與 main 衝突（handoff/SA-043-verify-fail.md「重驗」節）。
+- `git merge main`（未 rebase）：衝突兩處。
+  - `crates/oh-my-moda-cli/src/commands/default.rs`：mod 宣告，本分支 `print_prompts`、main `unchecked_action`，兩個都保留並依字母序排列。
+  - `scripts/module-baseline.json`：以 `module_lint.py --write-baseline` 依合併後實測重寫；對 main 每項只下修（loop_.rs 1266→1196、tests.rs 972→971、settings.rs 1497→1454、process_tool_call 120→117、run_streaming 208→204、default.rs::run 277→269）。
+- 合併後驗證：
+  - `cargo check --workspace --tests`：通過。
+  - `module_lint.py --base main`：MODULE-LINT OK 437。
+  - `cargo test --workspace --no-fail-fast`：1669 passed、1 failed。
+    - 失敗的是 `commands::plugin::install::tests::run_install_commands_aggregates_any_failure`（`assertion failed: !printed`），本分支沒有改到該處。
+    - 根因：`commands/mcp/tests.rs` 與 `commands/mcp/add_json/tests.rs` 會把行程 cwd 切到暫存目錄並刪除；同時跑的 install 測試啟動 `sh` 時，stderr 會出現 `sh: 0: getcwd() failed`。這是 main 既有的競態，屬其他任務（SA-086／SA-121），本單不修。
+    - 重跑結果：單獨跑 3 次都 `ok. 9 passed`；`cargo test -p oh-my-moda-cli --bin ommd` 再跑 2 次都 `ok. 259 passed; 0 failed`。
+
+## 前次修正（swe-20261994，衝突退回）
+- 退回原因：PR #502 與 main 衝突（handoff/SA-043-verify-fail.md）。
+- `git merge main`（未 rebase）：只有 `scripts/module-baseline.json` 衝突；依合併後 `wc -l` 填 loop_.rs 1199、loop_/tests.rs 971，main.rs 合併後 192 行（≤200）不列。程式碼自動合併無衝突。
+- 合併後驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` exit 0，全部 test result 合計 1658 passed、0 failed；`module_lint.py`：MODULE-LINT OK 432。
 
 ## 退回原因 → 修正
 退回原因（backlog Notes）：「現行實作（user／auto／deny）不符改寫後的 REQ。Redo 範圍：FR-043-01～06（含新增 `--permission-prompt-tool <mcp tool>`）、AC-043-01～08」。

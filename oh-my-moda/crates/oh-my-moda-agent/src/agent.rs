@@ -618,9 +618,6 @@ impl Agent {
                         budget_label
                     );
                 }
-                // Also output the actual tools list for debugging
-                let tool_names: Vec<String> = self.tools.keys().cloned().collect();
-                eprintln!("ommd: tools: [{}]", tool_names.join(","));
             }
             loop_.history = injected;
             loop_.history_recorder = Some(recorder.clone());

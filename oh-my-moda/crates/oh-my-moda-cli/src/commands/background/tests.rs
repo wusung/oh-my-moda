@@ -22,6 +22,7 @@ fn write_record(dir: &TempDir, id: &str, name: &str, created_unix: u64) {
         created_unix,
         cwd: None,
         agent_type: "default".to_string(),
+        ..Default::default()
     };
     let raw = serde_json::to_string(&record).expect("serialize");
     std::fs::write(dir.path().join(format!("{id}.json")), raw).expect("write record");
@@ -91,4 +92,23 @@ fn list_orders_newest_first() {
     let store = BackgroundSessionStore::new(dir.path().to_path_buf());
     let names: Vec<_> = store.list().into_iter().filter_map(|s| s.name).collect();
     assert_eq!(names, ["new", "old"]);
+}
+
+/// AC-104-01: a "running" record whose process is gone reports "exited" and may be removed.
+#[test]
+fn dead_process_is_exited_and_removable() {
+    let (_dir, store) = temp_store();
+    let short = store.create(Some("gone".to_string()), None, "default").expect("create");
+    let mut rec = store.find(&short).expect("find");
+    rec.pid = Some(i32::MAX);
+    store.save(&rec).expect("save");
+    assert_eq!(store.find(&short).expect("find").live_status(), "exited");
+    store.remove(&short).expect("remove exited session");
+}
+
+/// AC-104-03: `logs` prints only the most recent lines.
+#[test]
+fn recent_lines_keeps_tail() {
+    assert_eq!(logs::recent_lines(b"a\nb\nc\n", 2), b"b\nc\n");
+    assert_eq!(logs::recent_lines(b"a\nb", 5), b"a\nb");
 }
