@@ -13,3 +13,39 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+## Reply
+
+- CI：RUN 50667954360 commit=8677864196ea7246f68e7d1c5683a93864b3083a branch=SA-111-swe-20262057
+JOB changes success
+JOB deps success
+JOB lint success
+JOB scripts-e2e success
+JOB fmt success
+JOB windows-build success
+JOB build-test failure
+JOB release-bin skipped
+FAILED sa043_permission_prompts::ac043_02_none_denies_automatically
+FAILED sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+FAILED sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+FAILED sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+FAILED sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+BASE 50664800996 failed=7
+BASEFAIL sa043_permission_prompts::ac043_02_none_denies_automatically
+BASEFAIL sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+BASEFAIL sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+BASEFAIL sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+BASEFAIL sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+CI NOREGRESS run=50667954360 base=50664800996 known=7 → CI NOREGRESS run=50667954360 base=50664800996 known=7（7 個失敗均為 base 已知失敗 sa043×7，未回歸）
+- 報告：docs/test-reports/SA-111.md 追加 PR #535 段（commit e99b51cea）
+- QA：docs/qa/SA-111.md 追加 PR #535 段（commit e99b51cea）
+- usage：docs/usage.md 第 1200 行已有「/recap Session recap（對應 SA-111 / REQ-092）」教學段，足夠，不重複新增；不改 changelog
+- 清理：worktree remove SA-111-swe-20262057（rc=0）並 git branch -d SA-111-swe-20262057（rc=0，分支已刪除）
+- 通知 lead wD:pT：herdr agent prompt wD:pT "SA-111 已經 PR #535 合入 main（ea0ee044b6ec），報告 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-111.md"，agent_prompted 已送達（lead pane 為 working 狀態，訊息排隊）
+- 不通知 coordinator
+**收尾完成：** 2026-12-21 03:53
+**Done：** 2026-12-21 03:53

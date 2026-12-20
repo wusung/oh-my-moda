@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-540-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 62dbb2b786e942c93f899d1c427c097e0bb28404
+**Review：** PASS
+
+判定摘要：
+本 PR（D-060-swe-20262062，head 62dbb2b786e942c93f899d1c427c097e0bb28404）為 D-060 backport v0.8.0 衝突修正之重推。D-060 程式碼（commit 904d240，PR #514）已併入 main（fe09fa9ee 為 main 祖先），分支經 `git merge main` 解決與 main 的 38 個衝突檔（以 main 版本為準），分支 tree 與 main 對齊，僅保留 docs/notes/swe/D-060.md 筆記（新增 `## 2026-12-21 swe-20262084` 段，記錄 PR #540 與 main 衝突退回的結果／根因／教訓）。
+
+核對結果：驗收條件「分支 tree 與 main 僅差 docs/notes/swe/D-060.md；PR 能與 main 乾淨合併（無衝突）」已滿足，分支已與 main 對齊且能乾淨合併。程式碼改動僅 `oh-my-moda/crates/oh-my-moda-cli/tests/sa043_permission_prompts.rs` 追加 D-060 GET /v1_models 預檢（回 404 並 continue，不佔腳本回覆），與 D-060 resolve_max_tokens 改為 async 後 ommd 先打 GET /v1_models 相關，無明顯正確性 bug、無 unwrap/panic 於使用者輸入、無錯誤被吞掉。無刪除既有行為、無與任務無關的程式邏輯改動、無改 scripts／hooks、無備份／暫存檔、無巢狀重複目錄、無 crates/ 外不會編譯的 .rs、無憑證。docs/bootstrap/ommd-watch.md 追加的 D-017 閒置紀錄為自動產生的 watch 記錄，非缺陷；其餘 handoff/、docs/notes/swe/、docs/qa/、docs/test-reports/ 檔案為各任務紀錄與合併收尾，不影響本任務合併。
+
+建議合入 main。
