@@ -53,3 +53,5 @@ e7907518e D-057: merge main，解 module-baseline 衝突（interactive_loop 實�
 5. 旗標不得繞過 disableBypassPermissionsMode／disableAutoMode（apply_gate）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #476 66cfb62ee8bcc6dde3bf2d316613f75528c4c0e4（pr_merge.py）

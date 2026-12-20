@@ -67,6 +67,12 @@ sa_deliver_check() {   # <sa pane>：sa 已 idle 時呼叫
 sa_rule5() {
   local p=${RESIDENT[sa]} cc k c m msg pre="" last=$COORD/.cc-changelog-last cd=$COORD/.pump
   is_idle "$p" || return 0   # 2026-12-09 審查 Q10：sa 忙碌就不跑 cc-changelog（push 也不會送）
+  # 暫停研究新功能（PM 2026-12-20 SPRINT-FOCUS AC 1：趕工期間不產新 REQ）：$COORD/.pump/hold-sa-research 內放到期 epoch；未到期整段略過，到期自動刪檔恢復
+  local hu; hu=$(cat "$cd/hold-sa-research" 2>/dev/null)
+  if [[ $hu =~ ^[0-9]+$ ]]; then
+    if [ "$(date +%s)" -lt "$hu" ]; then return 0; fi
+    rm -f "$cd/hold-sa-research"; log pump "sa 研究暫停到期（hold-sa-research），恢復規則 5"
+  fi
   mkdir -p "$cd"; sa_deliver_check "$p"
   cc=$(timeout "${CC_TIMEOUT:-45}" bash "$ROOT/scripts/cc-changelog.sh" 2>/dev/null < /dev/null | tail -1)
   case "$cc" in
@@ -393,6 +399,7 @@ blk_tabs() {   # → herdr tab list JSON（BLK_TABS_JSON 有值時沿用推進�
   jq -e '.result.tabs|type=="array"' <<<"$j" >/dev/null 2>&1 || return 1; printf '%s\n' "$j"; }
 swe_wt() {   # <label> <Task ID> → 該 swe 的 worktree（swe_facts 同一順序；swe-ommd 試跑 worktree 不算）
   local wts w; wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -v -- '-swe-ommd\(/[^/]*\)\?$')
+  w=$(python3 -I "$ROOT/scripts/py/swe_facts.py" --root "$ROOT" --wt "$1") && [ -n "$w" ] && { echo "$w"; return 0; }   # 派工單分支／Worktree 欄指定的 worktree 優先（同 Task ID 多個 worktree，2026-12-20 SWEFACTS-stale-worktree）
   w=$(grep -E -- "/$2-$1(/[^/]+)?\$" <<<"$wts" | head -1); [ -n "$w" ] || w=$(grep -E -- "/$2-[^/]+(/[^/]+)?\$" <<<"$wts" | head -1)
   [ -n "$w" ] || w=$(grep -E -- "/$2(/[^/]+)?\$" <<<"$wts" | head -1)   # swe-fix-start.sh 的修正單以分支名為 ID（worktree 名＝ID）
   [ -n "$w" ] || w=$(mr_wt "$HANDOFF_DIR/$2-merge-platform.md" "$2")

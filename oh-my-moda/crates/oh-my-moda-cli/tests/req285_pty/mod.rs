@@ -123,13 +123,16 @@ impl PtySession {
         }
         // SAFETY: 標準 posix_openpt／fork／execve 流程；子程序只呼叫 async-signal-safe 函式後 exec。
         unsafe {
-            let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+            // O_CLOEXEC：並行測試 fork 的子程序不繼承別的測試的 pty（dup2 到 0/1/2 會清掉旗標）。
+            let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC);
             assert!(master >= 0, "posix_openpt failed");
             assert_eq!(libc::grantpt(master), 0);
             assert_eq!(libc::unlockpt(master), 0);
-            let name = libc::ptsname(master);
-            assert!(!name.is_null());
-            let slave = libc::open(name, libc::O_RDWR | libc::O_NOCTTY);
+            // ptsname_r：ptsname 回傳共用靜態緩衝區，並行測試會讀到別的測試的 slave 名稱，
+            // 子程序因此接到別人的 pty（本測試無輸出、對方多一個 ommd）。
+            let mut name = [0 as libc::c_char; 128];
+            assert_eq!(libc::ptsname_r(master, name.as_mut_ptr(), name.len()), 0, "ptsname_r failed");
+            let slave = libc::open(name.as_ptr(), libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC);
             assert!(slave >= 0, "open pty slave failed");
             let cbin = CString::new(BIN).unwrap();
             let argv: Vec<CString> = std::iter::once(cbin.clone()).chain(args.iter().map(|a| CString::new(*a).unwrap())).collect();

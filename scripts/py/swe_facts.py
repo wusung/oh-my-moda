@@ -16,7 +16,11 @@ Task ID：最新的派工單 handoff/*-<label>.md 的「Task ID:」欄（swe-fix
   pump 傳入 herdr pane 的 cwd／foreground_cwd，落在 <root>-wt/<TaskID>-… worktree 內 → 以該 worktree 為準、Task ID 取目錄名前綴；
   PR 紀錄 <TaskID>-merge-platform.md 的 **Worktree:**／**分支：** 指向該 worktree → 視為已開 task PR（wait，推進器規則 2 關 tab），
   否則依分支 commit 推本人（handoff 階段提示以 task_pr.py 開 PR）。
-worktree：/<ID>-<label> → /<ID>-* → 合併單 **Worktree:** 欄（mr_wt）；修正單沿用他人命名的 worktree 時，**Worktree:** 欄指向它且較新的合併單視同本任務的合併單。
+worktree：pane cwd 所在、屬本任務（或派工單指定）的 worktree → 派工單「分支／Worktree」欄（**Worktree:**／**分支：**／**分支／worktree（…）：**／「（分支 X」）
+  指向的既有 worktree → /<ID>-<label> → /<ID>-* → 合併單 **Worktree:** 欄（mr_wt）；修正單沿用他人命名的 worktree 時，**Worktree:** 欄指向它且較新的合併單視同本任務的合併單。
+  （2026-12-20 SWEFACTS-stale-worktree：同 Task ID 多個 worktree 時 /<ID>-* 取 git worktree list 先出現的作廢舊分支，
+   swe-20261955／67／68 被推「SA-104-swe-20261622 未開 PR」等錯誤分支；hooks、patrol 只傳 label 不傳 cwd，故派工單欄位排在 cwd 之後。）
+另一用法：swe_facts.py --root R --wt <label> → 印該 label 最新派工單指定的既有 worktree（沒有印空行）；lib-roles.sh swe_wt 一行呼叫，同一順序。
 """
 import os
 import re
@@ -145,6 +149,36 @@ def cwd_worktree(ctx, cwds, paths):
     return "", ""
 
 
+TICKET_FIELD_RE = re.compile(r"(?m)^\*\*[^*\n]*(?:[Ww]orktree|分支)[^*\n]*\*\*(.*)$")   # 派工單的分支／worktree 欄位行
+TICKET_PAREN_RE = re.compile(r"（分支\s*`?([A-Za-z0-9._/-]+)")
+
+
+def ticket_worktree(root, text, wts):
+    """派工單指定的既有任務 worktree（<root>-wt/ 下）：欄位行（**Worktree:**／**分支：**／**分支／worktree（…）：**）提到的路徑或分支，
+    其次內文「（分支 X」；沒有 → ""。"""
+    base = f"{root}-wt/"
+    paths = {w for w, _ in wts if w.startswith(base)}
+    by_br = {b: w for w, b in wts if b and w in paths}
+
+    def pick(tok):
+        tok = tok.strip("`*").rstrip("/")
+        tok = tok[:-len("/oh-my-moda")] if tok.endswith("/oh-my-moda") else tok
+        return tok if tok in paths else by_br.get(tok, "")
+    toks = [t for m in TICKET_FIELD_RE.finditer(text) for t in re.split(r"[\s／，、；（）()]+", m.group(1)) if t]
+    toks += [m.group(1) for m in TICKET_PAREN_RE.finditer(text)]
+    return next((w for w in map(pick, toks) if w), "")
+
+
+def latest_ticket(hd, lbl):
+    tickets = sorted((p for p in hd.glob(f"*-{lbl}.md") if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
+    return tickets[0] if tickets else None
+
+
+def same_task(name, tid):
+    """worktree 目錄名是否屬 Task ID tid（<tid>、<tid>-…，或兩者去掉結尾 swe 段後相同）。"""
+    return name == tid or name.startswith(tid + "-") or (L.task_id(name) or name) == (L.task_id(tid) or tid)
+
+
 def record_points_to(mr, wt, br):
     """PR 紀錄（合併單）的 **Worktree:** 或 **分支：** 是否指向此 worktree／分支。"""
     try:
@@ -161,11 +195,10 @@ def record_points_to(mr, wt, br):
 def facts(ctx, lbl, cwds=()):
     root, rs, hd = ctx.root, ctx.rs, ctx.handoff
     TASKPR = root / "scripts" / "py" / "task_pr.py"
-    tickets = sorted((p for p in hd.glob(f"*-{lbl}.md") if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
     wts = L.worktree_list(ctx)
     paths = [w for w, _ in wts]
-    h = tickets[0] if tickets else None
-    cwt = ""
+    h = latest_ticket(hd, lbl)
+    cwt = tw = ""
     if h:
         text = h.read_text(encoding="utf-8", errors="replace")
         m = re.search(rf"Task ID:\**\s*({L.TASK_RE}(?:-[A-Za-z0-9._]+)*)", text)
@@ -175,6 +208,7 @@ def facts(ctx, lbl, cwds=()):
         if full != tid and ((hd / f"{full}-merge-platform.md").exists() or (hd / f"{full}-verify-fail.md").exists()):
             tid = full
         ht, hs = mtime(h), str(h)
+        tw = ticket_worktree(root, text, wts)
         sealed = backport_sealed(ctx, h, wts)
         if sealed:
             return ("done", tid, f"backport 分支 {sealed} 已封存（登記 head＝分支 tip；backport 不開 task PR，封存即完工，派工單 {hs}）；不要再 commit、不要開 task PR。")
@@ -215,7 +249,10 @@ def facts(ctx, lbl, cwds=()):
         args = ["log", "-1", "main", "--grep", tid, "--format=%h", *([f"--since=@{since}"] if since is not None else []), "--", f"{rs}/crates"]
         return bool(ctx.git(*args)[1].strip())
 
-    wt = cwt or next((w for w in paths if re.search(rf"/{re.escape(tid)}-{re.escape(lbl)}(/[^/]+)?$", w)), "") \
+    # 同 Task ID 多個 worktree：pane cwd（屬本任務或即派工單指定者）＞ 派工單分支／Worktree 欄 ＞ 名稱規則（2026-12-20 SWEFACTS-stale-worktree）
+    pw = cwd_worktree(ctx, cwds, paths)[0] if cwds and not cwt else ""
+    pw = pw if pw and (pw == tw or same_task(Path(pw).name, tid)) else ""
+    wt = cwt or pw or tw or next((w for w in paths if re.search(rf"/{re.escape(tid)}-{re.escape(lbl)}(/[^/]+)?$", w)), "") \
         or next((w for w in paths if re.search(rf"/{re.escape(tid)}-[^/]+(/[^/]+)?$", w)), "")
     wt = wt or mr_wt(ctx, mr, tid, wts)   # 修正單沿用他人命名的 worktree（如 SA-204b → SA-204-swe-1082）
     if wt and not handed():
@@ -282,8 +319,13 @@ def facts(ctx, lbl, cwds=()):
 
 def main(argv):
     if len(argv) < 3 or argv[0] != "--root":
-        print("unknown\t?\t用法：swe_facts.py --root <repo> <label> [<pane cwd>…]")
+        print("unknown\t?\t用法：swe_facts.py --root <repo> <label> [<pane cwd>…]｜--root <repo> --wt <label>")
         return 2
+    if argv[2] == "--wt":   # lib-roles.sh swe_wt：最新派工單指定的既有 worktree
+        ctx = L.Ctx(argv[1])
+        h = latest_ticket(ctx.handoff, argv[3]) if len(argv) > 3 else None
+        print(ticket_worktree(ctx.root, h.read_text(encoding="utf-8", errors="replace"), L.worktree_list(ctx)) if h else "")
+        return 0
     print("\t".join(facts(L.Ctx(argv[1]), argv[2], tuple(c for c in argv[3:] if c))))
     return 0
 

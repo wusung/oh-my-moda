@@ -2,11 +2,31 @@
 **PR:** #509 https://github.com/wusung/oh-my-moda/pull/509
 **分支：** D-070-swe-20261997
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-070-swe-20261997
-**Head：** c4d756534a4f1bf642892e425f054e1b8f8d9952
+**Head：** b42e7ba57c9191aac586dd325180e40f4f70f995
 **標題：** D-070: 明示 --permission-prompts auto 不走分類器、auto 模式警告與拒絕訊息如實
-**開立：** task_pr.py 2026-12-20 15:15:44（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 16:21:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**Task ID:** D-070　**分支：** D-070-swe-20261997　**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-070-swe-20261997
+
+## 本次修正（swe-20262010，退回原因：與 main 衝突）
+- `git merge main`（不 rebase）：衝突只在 `cli/src/setup.rs` 子模組宣告，`auto_mode_notice`（本任務）與 `model_unset`（D-064）兩行並存、依字母序。
+- `tests/sa133_unchecked_action.rs` 補 `.env("OMMD_MODEL", "moda")`：D-064 起無預設模型，未設時 7/7 失敗（`no model configured`）；補上後 7/7 通過（含 d070_a／d070_b）。
+- 筆記：`docs/notes/swe/D-070.md`。
+
+```
+b42e7ba57 D-070: 合入 main 解 setup.rs mod 宣告衝突；sa133 測試補 OMMD_MODEL（D-064 起無預設模型）
+c4d756534 D-070: 明示 --permission-prompts auto 不走分類器、auto 模式警告與拒絕訊息如實
+```
+
+## 本機測試（合入 main 後）
+- `cargo check --workspace --tests` OK；`MODULE-LINT OK 441`。
+- `cargo test --workspace --no-fail-fast`：127 個 test result，1666 passed／11 failed。
+  - 9 項是 main 既有問題，不在本任務範圍、未改：`cli/tests/d060_max_tokens.rs`（3）、`model/tests/d060_max_tokens.rs`（2）、`sa202.rs`（2）、`sa202_interactive_tools.rs`（1）、`sa104_background_flow.rs`（1）。這些測試檔與 main 逐字相同，失敗訊息都是 `no model configured`／未設模型不發請求：D-064 補 `OMMD_MODEL` 時，D-060／SA-202 的測試還沒進 main（語意衝突）。需另開單補 `OMMD_MODEL`，請 lead 裁決。
+  - 2 項 `d018_input_echo`（PTY 20 秒逾時）只在全套並行時失敗，單獨重跑 4/4 ok，屬不穩定測試。
+
+---
+
 ## 問題
 - `loop_.rs` Auto 分支在 `decide()` 回 Allow 後一律呼叫分類器、不看 `prompts`：settings `defaultMode="auto"`（D-058 起生效）時，明示 `--permission-prompts auto` 仍被分類器拒絕（triage 實測 `classifier_request_deny`），與啟動警告「all tool calls are auto-approved」矛盾。
 - 未明示時，分類器拒絕／不可用的 tool_result 沒寫原因與覆寫方式；啟動也沒有說明由分類器判定。
