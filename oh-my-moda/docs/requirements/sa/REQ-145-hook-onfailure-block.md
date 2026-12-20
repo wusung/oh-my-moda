@@ -275,10 +275,12 @@ flowchart LR
   - 選項 A：對標 CC，`-p` 不印；互動模式顯示 `<hook name> hook failed` 提示。
   - 選項 B：維持 D-075 的寫法，在 stderr 印一行，列為 moda 例外。
   - **SA 建議 A。** 需要可見性的 hook 應設 `"block"`；CC 只有 managed hook 才在 `-p` 印警告（2.1.348），ommd 沒有 managed hook。
+  - **PM 裁決（2026-12-20，backlog 4bc15c375、242e28965）：A。** 對標 CC：`-p` 不在 stderr 印提示；互動模式顯示 `<hook name> hook failed`。D-075 原裁決中「stderr 印出」一句由本裁決取代。已寫入 FR-145-02、AC-145-06。
 - **OQ-2（PM）：SA-146 與 SA-311 重複。**
   - backlog 第 217 列 SA-146（REQ-137，2026-12-06）就是同一功能，D-075 備註所稱「REQ-145 沒有任務列」不成立。
   - OMMD-WATCH 在 cb5202669 把 SA-146 派給 swe-ommd 試跑，範圍是「Stop 失敗加 `onFailure=block` 時改 Block」。這與 CC 文件和實測 T19 相反（onFailure 對 Stop 無效），也與本 REQ 的 FR-145-06 衝突。
   - 建議：SA-146 標成「併入 SA-311」並關閉；試跑成果不採用。請 PM 通知 OMMD-WATCH 或 lead。
+  - **PM 裁決（2026-12-20）：** SA-146 已改 Superseded，併入 SA-311。OMMD-WATCH 的試跑成果（Stop 失敗加 block 改成 Block）不採用；Stop 行為以 FR-145-06 為準。REQ-137 的併入註記維持現狀。
 - **OQ-3（Lead）：** 非法值時「同檔 permissions 不套用」要擋在哪一層，是設定載入（`oh-my-moda-config`）還是 hooks crate。由 Lead 決定；行為以 FR-145-07 為準。
   - **Lead 裁決（2026-12-20）：擋在設定載入層（`oh-my-moda-config`）。** 理由：「同一個設定檔的 `permissions` 不套用」是以檔案為單位的合併決策，只有逐檔解析、合併 settings 的 config 層知道某個 hook 來自哪個檔，也知道該檔的 permissions 是否要略過。config 已有逐檔 fail-closed 的機制（`settings.rs` 的 `permissions_fail_closed`／`fail_closed_source`）可以沿用。hooks crate（`oh-my-moda-hooks`）只接收驗證過的 hook，不重複驗證，也不碰 permissions。做法：`onFailure` 的型別與驗證放在 config 的 hooks 設定解析（新檔，例如 `settings/hook_on_failure.rs`，依模組化規則）。遇到非法值時：
     - 移除該 hook。
@@ -294,3 +296,7 @@ flowchart LR
   - 併入 D-075（FR-145-02），新增同 rc 出版條件（FR-145-10）。
   - 舊開放問題四項都已由 CC 行為回答。
   - 新增 OQ-1～3。
+- 2026-12-20：PM 採用（backlog 4bc15c375、242e28965）。
+  - 狀態改為「已採用」。
+  - 寫回裁決：OQ-1＝A（`-p` 不印、互動模式顯示 `<hook name> hook failed`，寫入 FR-145-02 與 AC-145-06）；OQ-2 SA-146 Superseded，試跑成果不採用。
+  - 一併收錄 Lead 的 OQ-3 裁決：擋在 config 載入層。

@@ -243,7 +243,7 @@
 ## 配置和功能選項
 | 自動壓縮視窗 | 自動壓縮對話視窗以管理上下文大小【來源: ommd --help】 | 未實作 | M2 | REQ-107-autocompact.md |
 | 排除動態系統提示詞節錄 | 能夠排除特定的動態系統提示詞節錄【來源: ommd --help】 | 未實作 | M2 | REQ-144-exclude-dynamic-system-prompt-sections.md |
-| Hook `onFailure`（`"continue"`／`"block"`）＋PreToolUse 失敗預設不阻擋（D-075） | 寫在每個 hook handler 上；`"block"` 時失敗（無法啟動、逾時、exit 非 0／2、JSON 不合 schema）視同 exit 2，Stop 類事件與 async hook 無效；未設＝不阻擋；沒有全域預設；非法值該 hook 不載入且同檔 permissions 不套用【來源: https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails；CC 2.1.353 黑箱 T01～T25】 | 未實作（ommd PreToolUse 失敗 fail-closed，不認 onFailure）；SA-311＋D-075 同 rc；待 PM 採用 | v0.9.0 | REQ-145-hook-onfailure-block.md |
+| Hook `onFailure`（`"continue"`／`"block"`）＋PreToolUse 失敗預設不阻擋（D-075） | 寫在每個 hook handler 上；`"block"` 時失敗（無法啟動、逾時、exit 非 0／2、JSON 不合 schema）視同 exit 2，Stop 類事件與 async hook 無效；未設＝不阻擋；沒有全域預設；非法值該 hook 不載入且同檔 permissions 不套用【來源: https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails；CC 2.1.353 黑箱 T01～T25】 | 未實作（ommd PreToolUse 失敗 fail-closed，不認 onFailure）；SA-311＋D-075 同 rc；PM 已採用（OQ-1＝A；SA-146 Superseded） | v0.9.0 | REQ-145-hook-onfailure-block.md |
 | 內建插件分頁 | 在 plugin 介面中顯示內建插件的分頁【來源: ommd --help】 | 未實作 | M2 | REQ-146-plugin-builtin-tab.md |
 | 插件manifest壞欄位忽略提示 | 當插件manifest中有錯誤欄位時提供提示但忽略那些欄位【來源: ommd --help】 | 未實作 | M2 | REQ-147-plugin-manifest-field-note.md |
 | 跨會話訊息 | 在不同會話間傳送訊息的功能【來源: ommd --help】 | 未實作 | M2 | REQ-148-cross-session-messaging.md |
