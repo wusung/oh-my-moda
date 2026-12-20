@@ -46,3 +46,17 @@ fn empty_list_readable_when_no_program() {
     assert!(out.contains("尚無受理程式"));
     assert!(!out.contains("Error"));
 }
+
+/// SA-117 / AC-108-01：CLI 寫入的允許清單被 Bash 權限閘門讀到（受理前未放行、受理後放行）。
+#[test]
+fn accepted_list_is_honored_by_permission_check() {
+    use oh_my_moda_config::accepted_programs::{check_command, load, Verdict};
+    let dir = tempfile::tempdir().unwrap();
+    let data_file = dir.path().join("accepted-programs.json");
+    let bin = std::env::current_exe().unwrap().canonicalize().unwrap();
+    let cmd = format!("{} --help", bin.display());
+    assert_eq!(check_command(&cmd, dir.path(), None, &load(&data_file)), Verdict::NotAccepted);
+    run_with(Some(&bin), &data_file).unwrap();
+    let verdict = check_command(&cmd, dir.path(), None, &load(&data_file));
+    assert_eq!(verdict, Verdict::Accepted(vec![bin.to_string_lossy().into()]));
+}
