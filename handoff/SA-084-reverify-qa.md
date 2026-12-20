@@ -35,3 +35,5 @@ swe 用現行驗收腳本跑過，5/5 PASS（筆記在 docs/notes/swe/SA-084.md�
 - 範圍外：NFR-064-02 的 5 分鐘逾時沒有驗。
 - 真實 ~/.ommd/settings.json、~/.moda/auth.json sha256 前後相同。
 - Commit：7217f7839（驗收實測 SA-084: PASS（qa，rc.12 重驗））。已通知 PM（wD:pW）判定。
+
+**Done：** lead 2026-12-20 結案。qa 7217f7839 rc.12 重驗 5/5 PASS，PM 5ab4565c0 判 Done。NFR-064-02（5 分鐘逾時）未驗，屬範圍外，不另開單。
