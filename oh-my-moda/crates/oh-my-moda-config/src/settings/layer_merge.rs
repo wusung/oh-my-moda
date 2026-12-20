@@ -52,6 +52,35 @@ pub(crate) fn merge_layer(base: &mut Map<String, Value>, over: Map<String, Value
     }
 }
 
+/// 將 managed 層「已設定」的欄位覆蓋進 file 層底座（managed 為最上層）。
+/// 僅當 managed 欄位與預設值不等時才覆蓋，故 managed 未設的鍵仍取 file 層。
+/// 權限三組、tools 3 組、pluginRedirects、policy 四鍵、fallbackModel 不在此處處理，
+/// 由 `merge_and_validate` 依現行規則單獨合併（managed-only 鍵與權限驗證沿用現行）。
+pub(crate) fn overlay_managed(base: &mut Settings, managed: &Settings) {
+    let def = Settings::default();
+    macro_rules! overlay {
+        ($field:ident) => {
+            if managed.$field != def.$field {
+                base.$field = managed.$field.clone();
+            }
+        };
+    }
+    overlay!(model);
+    overlay!(keybindings);
+    overlay!(hooks);
+    overlay!(skills);
+    overlay!(context);
+    overlay!(worktree);
+    overlay!(sandbox);
+    overlay!(vim);
+    overlay!(checkpoint);
+    overlay!(statusline);
+    overlay!(output_style);
+    overlay!(auto_mode);
+    overlay!(providers);
+    overlay!(disable_auto_mode);
+}
+
 /// 依分段解析失敗清單（`"key：原因"` 或 `"key.sub：原因"`）移除該層的壞欄位，
 /// 避免壞值在合併時覆蓋低層的正確值。
 pub(crate) fn strip_failed(obj: &mut Map<String, Value>, failures: &[String]) {

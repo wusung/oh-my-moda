@@ -4,7 +4,7 @@ use serde::Deserialize;
 ///
 /// 定義檢查點功能的各項參數：是否啟用、每會話上限、快照清理週期。
 /// 所有欄位皆可選、缺省為安全預設。
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct CheckpointSettings {
     /// 是否啟用檢查點（預設 true）。
     #[serde(default)]

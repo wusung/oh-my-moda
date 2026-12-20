@@ -278,7 +278,7 @@ fn resolve_model_alias(model: &ModelSettings) -> String {
         }
     }
 }
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ModelSettings {
     /// The default model to use. If empty, we use the moda model.
     pub name: String,
@@ -334,7 +334,7 @@ impl<'de> Deserialize<'de> for ModelSettings {
 fn default_plans_directory() -> String {
     "~/.moda/plans".to_string()
 }
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct PermissionsSettings {
     /// Permission mode for the agent.
     #[serde(default)]
@@ -373,7 +373,7 @@ pub struct PermissionsSettings {
     #[serde(skip)]
     pub prompt_tool: Option<String>,
 }
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct KeybindingsSettings {
     /// Keybindings are a map from action to key sequence.
     pub bindings: HashMap<String, String>,
@@ -382,7 +382,7 @@ pub struct KeybindingsSettings {
 /// names (e.g. "PreToolUse", "Stop") directly to matcher groups:
 /// `{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "..."}]}]}}`
 /// `#[serde(transparent)]` makes this wrapper deserialize as that inner map.
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 #[serde(transparent)]
 pub struct HooksSettings {
     /// Map from event name to matcher groups.
@@ -438,7 +438,7 @@ pub use crate::permission_mode::PermissionMode;
 pub use crate::permission_prompts::PermissionPrompts;
 
 /// Skills configuration
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct SkillsSettings {
     /// List of directories to search for skills. Empty means use built-in skills only.
     #[serde(default)]
@@ -1057,6 +1057,7 @@ fn merge_and_validate(
     let mut settings = match (&file_layer, &managed) {
         (Some((_, _, f, _)), Some((_, _, m, _))) => {
             let mut s = f.clone();
+            layer_merge::overlay_managed(&mut s, m);
             s.permissions.allow = [m.permissions.allow.clone(), f.permissions.allow.clone()].concat();
             s.permissions.deny = [m.permissions.deny.clone(), f.permissions.deny.clone()].concat();
             s.permissions.ask = [m.permissions.ask.clone(), f.permissions.ask.clone()].concat();
