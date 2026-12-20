@@ -155,6 +155,7 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
   - cwd 內 Write 與 touch 執行；
   - cwd 外寫入（如 `echo x > /tmp/…`）**未執行**，tool_result 含 `safety check` 字樣（對標 E 段）。
 - AC-289-08：舊值／舊鍵（`--permission-mode accept`、`permissions.mode`、PascalCase）的行為依 OQ-1、OQ-2 裁決補寫。
+  - PM 裁決後：別名期間，`--permission-mode accept` 等同 `acceptEdits`；`--permission-mode Manual`／`ACCEPTEDITS` 等大小寫不符但可對應到正式值者照常生效；設定 `permissions.mode` 在沒有 `defaultMode` 時生效、兩者都有時以 `defaultMode` 為準；PascalCase 設定值（`BypassPermissions` 等）對應到正式值。以上每一種都 exit 0 並在 stderr 印一行 deprecation（含正式寫法），`-p` 的 stdout 不混入。完全無法對應的值（`bogus`）照 FR-289-01／02 處理，不屬別名。
 
 ## 相依
 - REQ-153：模式矩陣語意。本 REQ 取代其中「值域」相關敘述與 FR-153-21 的 `auto` 對照。
@@ -199,6 +200,13 @@ graph LR
 - **OQ-5（Lead）`auto` 的「低風險直接放行」範圍**
   - CC 實測：讀取（含 cwd 外）、cwd 內編輯與 fs 指令會放行。
   - 是否直接重用 ommd acceptEdits 的 ToolClass 分類，再加上 cwd 外的唯讀，由 Lead 決定。
+
+### PM 裁決（2026-12-20）
+- **OQ-1：`accept` 與大小寫都給一版過渡。** `accept` 保留為 `acceptEdits` 的別名；大小寫不符但可對應正式值的輸入（`Manual`、`AcceptEdits` 等）照常生效；兩者都在 stderr 印 deprecation，下一個 minor 版移除，之後大小寫敏感、`accept` 為 CLI 錯誤（對標 CC）。與 REQ-043 OQ-1 同一策略、同一移除時點。
+- **OQ-2：`defaultMode` 為正式鍵；`permissions.mode` 與 PascalCase 值別名一版並印 deprecation。** 兩鍵並存時以 `defaultMode` 為準。D-058 的 alias 修法與本裁決一致（屬過渡期行為），但須補 deprecation；別名期滿後 PascalCase 為無效值（退 `default`＋doctor Invalid settings），`permissions.mode` 不再讀取。
+- **OQ-3：照 CC，project／local 設定的 `auto`、`bypassPermissions` 靜默不生效，不加 doctor 提示。** 理由：產品原則對標 CC；此行為是安全邊界（防止 clone 下來的專案自行提高權限），不是 moda 平台需要。
+- **OQ-4：選 A，`auto` 對標 CC。** 審查類動作在沒有分類器時拒絕，訊息對標 E 段。理由：與 REQ-043 OQ-1 否決 C 案相同——撞名而語意相反，且現行「一律放行」等同 `bypassPermissions`，要一律放行的使用者改用 `bypassPermissions`。此變更須寫入 changelog 的不相容變更說明；`--permission-prompts auto`（REQ-043 別名期內維持自動核准）不受本項影響。
+- OQ-5 交 Lead，派工時裁決。
 
 ## 變更紀錄
 - 2026-12-20：初版（SA；PM 派工確認 REQ-153 是否足以作為 SA-307 的 REQ → 不足，另立本 REQ；CC 2.1.353 黑箱實測 A～E）。
