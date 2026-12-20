@@ -94,6 +94,35 @@ mod linux {
         assert!(!status.success(), "sleep should have been killed: {status}");
     }
 
+    /// Production layout: daemonize forks after setsid, so the supervisor
+    /// (record pid) is a non-leader member of the recorded group. Stopping it
+    /// must signal the whole group, taking the worker down too.
+    #[test]
+    fn non_leader_supervisor_stops_whole_group() {
+        use std::os::unix::process::CommandExt;
+        let mut worker = Command::new("sleep").arg("30").process_group(0).spawn().expect("leader");
+        let group = worker.id() as i32;
+        let mut sup = Command::new("sleep").arg("30").process_group(group).spawn().expect("member");
+        let pid = sup.id() as i32;
+        assert_ne!(pid, group);
+        assert!(terminate(&record("running", pid, Some(group), start_ticks(pid))));
+        assert!(!sup.wait().expect("wait member").success());
+        assert!(!worker.wait().expect("wait leader").success(), "worker left orphaned");
+    }
+
+    /// A recorded pgid the verified pid no longer belongs to is not signalled.
+    #[test]
+    fn foreign_group_is_not_signalled() {
+        use std::os::unix::process::CommandExt;
+        let (mut target, pid) = spawn_sleep();
+        let other = Command::new("sleep").arg("30").process_group(0).spawn().expect("other");
+        let rec = record("running", pid, Some(other.id() as i32), start_ticks(pid));
+        assert!(terminate(&rec));
+        assert!(!target.wait().expect("wait target").success());
+        assert!(still_alive(other.id() as i32), "foreign group was signalled");
+        cleanup(other);
+    }
+
     /// Records without `pid_start` fall back to the executable check: an
     /// unrelated `sleep` is not this test binary, so it is not ours.
     #[test]

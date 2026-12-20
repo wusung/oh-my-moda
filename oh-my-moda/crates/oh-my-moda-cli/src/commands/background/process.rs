@@ -26,7 +26,7 @@ pub(crate) fn alive(_pid: i32) -> bool {
 }
 
 /// Stop the session's processes: SIGTERM to its process group (only when the
-/// verified supervisor is the group leader) or to the pid, then SIGKILL after
+/// verified supervisor is still in the recorded group) or to the pid, then SIGKILL after
 /// a grace period. Records that are no longer running, or whose pid is now
 /// another process, are not signalled. Returns true when a live process was
 /// signalled.
@@ -40,7 +40,12 @@ pub(crate) fn terminate(record: &BackgroundSessionRecord) -> bool {
     };
     // SAFETY: getpgrp has no preconditions.
     let own_group = unsafe { libc::getpgrp() };
-    let group = record.pgid.filter(|g| *g == pid && *g > 1 && *g != own_group);
+    // daemonize forks again after setsid, so the supervisor is not the group
+    // leader; the group is safe to signal while the verified supervisor is
+    // still a member (a live member keeps the pgid number from being reused).
+    // SAFETY: getpgid only queries the group of a verified pid.
+    let current = unsafe { libc::getpgid(pid) };
+    let group = record.pgid.filter(|g| *g == current && *g > 1 && *g != own_group);
     let send = |sig: libc::c_int| match group {
         // SAFETY: plain signal delivery to a verified pid / process group it leads.
         Some(g) => unsafe { libc::killpg(g, sig) },
