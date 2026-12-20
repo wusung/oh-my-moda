@@ -1624,3 +1624,21 @@ ommd --permission-mode bypassPermissions -p "..."
 - 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
 
 （對應 D-058）
+
+### -p 的 auto mode 無法核實動作時以失敗結束（SA-133 / REQ-124）
+
+在 `-p`（非互動）模式使用 auto mode 時，如果分類器無法核實某個工具呼叫，該呼叫照樣被拒絕；整個回合跑完後，這次執行會改以失敗結束，不再回報成功（對齊 Claude Code）：
+
+- `--output-format json`／`stream-json`：result 帶 `"is_error": true`、`"subtype": "error_during_execution"`，`errors` 含 `auto mode could not verify action <工具>: <分類器訊息>`。
+- 文字輸出：回答照常印出，上述訊息寫到 stderr。
+- 三種輸出格式的退出碼都是 1，CI／腳本可用退出碼判斷。
+- 只在 `-p` 生效；互動模式不受影響。沒有使用 auto mode 時不會觸發。
+
+```bash
+ommd -p "清理暫存檔" --output-format json | jq '.is_error, .errors'
+echo "exit=$?"
+```
+
+- 要恢復舊行為（仍回報成功、退出碼 0），設定 `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1`（也接受 `true`／`yes`／`on`）。這只影響結束狀態，無法核實的動作仍會被拒絕，不會改成放行。
+
+（對應 SA-133 / REQ-124）
