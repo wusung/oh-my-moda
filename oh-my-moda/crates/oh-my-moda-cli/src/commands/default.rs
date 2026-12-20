@@ -126,6 +126,23 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         oh_my_moda_cli::json_schema::validate_input(schema.as_ref(), &prompt_text);
         let output_format = args.output_format.as_str();
+        // REQ-081 FR-081-06：非互動 `-p` 下的 /usage /cost /usage-credits 在本機攔截，
+        // 不送任何網路請求，與互動斜線指令行為一致（AC-081-05）。
+        if output_format == "text" {
+            let trimmed = prompt_text.trim();
+            if trimmed == "/usage" || trimmed == "/cost" {
+                commands::usage::run(
+                    commands::usage::UsageArgs { detail: false, window: None },
+                    active_session.map(|u| u.to_string()),
+                )
+                .await;
+                return;
+            }
+            if trimmed == "/usage-credits" {
+                commands::usage::run_usage_credits(true);
+                return;
+            }
+        }
         let session_id_out = active_session
             .map(|u| u.to_string())
             .unwrap_or_else(|| Uuid::new_v4().to_string());

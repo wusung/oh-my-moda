@@ -149,6 +149,7 @@ async fn handle_connection(
         (*settings.as_ref()).clone(),
         temp_agent.subagent_manager.clone(),
         Arc::new(Mutex::new(temp_agent)),
+        None,
     );
 
     // Interaction loop

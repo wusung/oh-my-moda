@@ -182,6 +182,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()),
         subagent_manager.clone(),
         agent.clone(),
+        active_session,
     );
 
     let mut recap = AutoRecap::new();

@@ -353,13 +353,51 @@ impl AgenticLoop {
         tool_definitions
     }
     /// 把助手訊息的工具呼叫陣列寫入訊息清單與歷史紀錄（run 與 run_streaming 共用）。
+    ///
+    /// MCP 工具在歷史檔中記為 `mcp__{server}__{tool_name}`（Claude Code 命名），
+    /// 以便用量 breakdown 能依伺服器歸因（REQ-081 FR-081-05 / AC-081-04）。
+    /// 傳送到模型端的訊息（`messages`）維持原始工具名，不影響工具呼叫路由。
     fn record_assistant_tool_calls(&mut self, messages: &mut Vec<Generation>, generation: &Generation) {
         messages.push(Generation {
             usage: None,
             text: generation.text.clone(),
             tool_calls: generation.tool_calls.clone(),
         });
-        self.record_assistant(generation);
+        let history_generation = if generation
+            .tool_calls
+            .iter()
+            .any(|tc| tc.name == "mcp")
+        {
+            let mut g = generation.clone();
+            g.tool_calls = g
+                .tool_calls
+                .into_iter()
+                .map(|tc| {
+                    if tc.name == "mcp" {
+                        let server = tc
+                            .args
+                            .get("server_name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("mcp");
+                        let tool = tc
+                            .args
+                            .get("tool_name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("tool");
+                        oh_my_moda_model::traits::ToolCall {
+                            name: format!("mcp__{server}__{tool}"),
+                            ..tc
+                        }
+                    } else {
+                        tc
+                    }
+                })
+                .collect();
+            g
+        } else {
+            generation.clone()
+        };
+        self.record_assistant(&history_generation);
     }
     /// Append an entry to the session history file (if recording is enabled).
     fn record_history(&self, entry: crate::history::HistoryEntry) {

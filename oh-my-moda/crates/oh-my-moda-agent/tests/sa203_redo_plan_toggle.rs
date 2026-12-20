@@ -106,7 +106,7 @@ async fn interactive_slash_handler_toggles_the_shared_agent_mode() {
     let agent = Agent::new(model.clone(), Arc::new(Settings::default()));
     let manager = agent.subagent_manager.clone();
     let shared = Arc::new(Mutex::new(agent));
-    let handler = SlashCommandHandler::new(model.as_ref(), Settings::default(), manager, shared.clone());
+    let handler = SlashCommandHandler::new(model.as_ref(), Settings::default(), manager, shared.clone(), None);
     assert!(handler.handle_command("/plan").await.unwrap().starts_with("Enabled plan mode"));
     assert_eq!(shared.lock().unwrap().plan_mode.get(), PermissionMode::Plan);
     assert_eq!(handler.handle_command("/plan").await.unwrap(), "Exited plan mode. Switched to manual mode.");
