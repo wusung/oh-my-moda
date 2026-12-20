@@ -1328,3 +1328,14 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 - 資源訂閱：伺服器的 capabilities 宣告 `resources.subscribe` 時，第一次讀取某個資源（read_resource）後，會對該 URI 送一次 `resources/subscribe`；伺服器沒宣告就不訂閱。訂閱失敗不重試。
 - 事件只寫 stderr，`-p` 模式的 stdout 只有回答，可安全接管線。摘要會去除控制字元，最長 240 字。
 - 關閉時（預設）行為與先前相同：不送 subscribe，伺服器推送的通知直接丟棄。
+
+### Bash 工具逾時終止整個行程群組（D-051）
+
+Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序與孫程序，不再只殺掉外層 shell，也不再留下孤兒程序繼續執行（例：`sleep`、`npm run dev`、背景啟動的伺服器）。
+
+- Unix：每個指令在獨立的行程群組執行。逾時時先送 `SIGTERM` 給整個群組，2 秒寬限後仍存活者送 `SIGKILL`。工具呼叫被中斷（例：使用者按 Esc）時直接送 `SIGKILL`。
+- Windows：以 `taskkill /T /F` 終止整棵行程樹。
+- 指令正常結束時，stdout、stderr、結束碼都與先前相同。
+- 注意：指令在獨立的行程群組執行，會讀取終端機（`/dev/tty`）的互動式指令會被暫停，直到逾時。請改用非互動參數（例：`-y`、`--no-input`）。
+
+（對應 D-051）
