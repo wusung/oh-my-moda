@@ -47,9 +47,14 @@ impl AuthManager {
     }
 }
 
-/// Active provider = the model the current request would use (FR-221-08).
+/// D-064：未設定模型時的憑證庫 provider id（與 `ommd auth login` 預設 provider 相同；
+/// 這是憑證庫的 provider 鍵，不是送給端點的模型名）。
+pub const DEFAULT_AUTH_PROVIDER: &str = "moda";
+
+/// Active provider = the model the current request would use (FR-221-08)；
+/// 未設定模型時為 [`DEFAULT_AUTH_PROVIDER`]（D-064：模型不再預設為 "moda"）。
 pub fn active_provider(settings: &Settings) -> String {
-    settings.model_name()
+    settings.resolved_model().unwrap_or_else(|| DEFAULT_AUTH_PROVIDER.to_string())
 }
 
 /// Resolve the authoritative auth source for `provider` (FR-221-08 priority).
