@@ -113,6 +113,7 @@ fn print_text_mode_long_generation_streams_past_read_timeout() {
         .env("OMMD_SESSIONS_DIR", sessions.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
         .env("OMMD_MODEL_READ_TIMEOUT_SECS", "1")
         .env_remove("OMMD_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")

@@ -144,7 +144,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         };
         let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()));
         // BOOT-2: wire the tool loop based on effective tools configuration
-        let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
+        let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
         print_output_style::handle(&prompt_text, &print_agent); // REQ-075 FR-075-07
