@@ -1,0 +1,32 @@
+use super::*;
+
+fn settings(mode: PermissionMode, prompts: PermissionPrompts) -> Settings {
+    let mut s = Settings::default();
+    s.permissions.mode = mode;
+    s.permissions.prompts = prompts;
+    s
+}
+
+#[test]
+fn d070_notice_only_for_auto_mode_without_explicit_prompts_auto() {
+    assert!(needs_notice(&settings(PermissionMode::Auto, PermissionPrompts::User)));
+    assert!(needs_notice(&settings(PermissionMode::Auto, PermissionPrompts::Deny)));
+    assert!(!needs_notice(&settings(PermissionMode::Auto, PermissionPrompts::Auto)));
+    assert!(!needs_notice(&settings(PermissionMode::Manual, PermissionPrompts::User)));
+}
+
+#[test]
+fn d070_notice_text_is_truthful() {
+    assert!(AUTO_MODE_CLASSIFIER_NOTICE.contains("permission classifier"));
+    assert!(!AUTO_MODE_CLASSIFIER_NOTICE.contains("auto-approved"));
+    assert!(AUTO_MODE_CLASSIFIER_NOTICE.contains("bypassPermissions") && AUTO_MODE_CLASSIFIER_NOTICE.contains("acceptEdits"));
+}
+
+#[test]
+fn d070_cli_permission_mode_applied_before_notice() {
+    let mut s = settings(PermissionMode::Manual, PermissionPrompts::User);
+    let mut warnings = Vec::new();
+    apply_permission_mode(&mut s, Some(PermissionMode::Auto), &mut warnings);
+    assert_eq!(s.permissions.mode, PermissionMode::Auto);
+    assert!(needs_notice(&s));
+}

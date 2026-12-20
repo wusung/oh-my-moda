@@ -93,19 +93,17 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
     // FR-249-01 / AC-249-01：前四行 = Session（app.rs 已印）、單行啟動警告（多條合併）、版本號、
     // 然後才是「Type /help for available commands.」。
-    let (mut settings, warnings) = collect_startup_warnings(
+    let (mut settings, mut warnings) = collect_startup_warnings(
         args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(),
     );
+    // Apply --permission-mode before printing warnings (D-070: auto-mode notice reflects the final mode).
+    crate::setup::auto_mode_notice::apply_permission_mode(&mut settings, args.permission_mode, &mut warnings);
     if !warnings.is_empty() { eprintln!("{}", warnings.join(" ; ")); }
     println!("{}", ommd_version());
     println!("Type /help for available commands.");
     io::stdout().flush().unwrap();
 
     let current_dir = current_dir_display();
-    // Apply --permission-mode flag if provided
-    if let Some(mode) = args.permission_mode {
-        settings.permissions.mode = mode;
-    }
     let settings = Arc::new(crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools)); // REQ-013
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.

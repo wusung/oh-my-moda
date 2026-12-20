@@ -4,6 +4,7 @@ use crate::tool::Tool;
 use crate::tool::sandbox::bash_deny_reason;
 use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
+mod auto_gate;
 mod d009_manual_reason;
 mod debug_tools;
 mod empty_response;
@@ -25,7 +26,7 @@ use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
 use crate::loop_helpers::{main_tool_arg, stdin_echo_suspended};
-use crate::classifier::{ClassifierDecision, classifier_model_from_env};
+use crate::classifier::classifier_model_from_env;
 /// Check if we should show permission notifications (NOT in auto/accept/dontAsk mode).
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
     matches!(mode, PermissionMode::Manual) ||
@@ -452,26 +453,18 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(reason),
             _ if scratchpad_allow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Allow => {
-                // Auto mode：放行前必須經過權限分類器（REQ-180）。
+                // Auto mode：放行前經權限分類器（REQ-180）；明示 --permission-prompts auto 不走分類器（D-070）。
                 if matches!(mode, PermissionMode::Auto) {
-                    return match crate::classifier::classifier_gate(
+                    let classifier_model = classifier_model_from_env();
+                    let classify = crate::classifier::classifier_gate(
                         settings,
-                        classifier_model_from_env().as_deref(),
+                        classifier_model.as_deref(),
                         tool_name,
                         tool_args,
                         &self.session_id,
                         interactive,
-                    ).await {
-                        ClassifierDecision::Allow => ToolPermission::Allow,
-                        ClassifierDecision::Deny(msg) => ToolPermission::Deny(msg),
-                        ClassifierDecision::Failed(msg) => {
-                            if interactive {
-                                ToolPermission::ClassifierFailed(msg)
-                            } else {
-                                ToolPermission::Deny(msg)
-                            }
-                        }
-                    };
+                    );
+                    return auto_gate::gate(prompts, interactive, classify).await;
                 }
                 ToolPermission::Allow
             }
@@ -625,7 +618,7 @@ impl AgenticLoop {
         if crate::classifier::prompt_permission_force(&description).await? {
             return Ok(None);
         }
-        let denied_msg = format!("Permission denied (deny) for tool {tool_name}: {description}");
+        let denied_msg = format!("Permission denied (deny) for tool {tool_name}: {}", auto_gate::classifier_unavailable_msg(&description));
         guard.record(tool_name, tool_args, &denied_msg);
         if render_tool_events {
             crate::tool_render::render_tool_result(&denied_msg, true);

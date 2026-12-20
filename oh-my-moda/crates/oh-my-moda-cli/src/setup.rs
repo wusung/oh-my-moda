@@ -4,6 +4,8 @@ use oh_my_moda_agent::tool::worktree_access;
 use serde_json::Value;
 use std::path::Path;
 
+pub(crate) mod auto_mode_notice;
+
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
     let src = src.as_ref();
@@ -252,6 +254,8 @@ pub(crate) fn collect_startup_warnings(
             warnings.push(w);
         }
     }
+    // D-070：auto 模式且未明示 --permission-prompts auto → 如實說明由分類器判定。
+    warnings.extend(auto_mode_notice::auto_mode_classifier_notice(&settings));
     // REQ-094 FR-094-02：auto-compact 視窗優先序 --autocompact ＞ CLAUDE_CODE_AUTOCOMPACT_WINDOW
     // ＞ settings autoCompactWindow ＞ 舊鍵 context.autocompact ＞ 預設 50%；非法值警告並略過。
     let (window, window_warnings) = oh_my_moda_config::autocompact_window::resolve_startup(
