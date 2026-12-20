@@ -31,7 +31,7 @@ A. v0.8.0 正式版（最優先）
    - PM 判定：D-038（Deployed，QA PASS 待 PM）。
    - qa 驗收中待完成：D-020、SA-060、SA-088、SA-092、SA-093、SA-271。
    - 無驗收檔，qa 補驗：SA-070、SA-105、SA-220。
-   - 狀態欄異常（release-status 讀不到狀態）：SA-066、SA-085、SA-214、SA-258——PM 修 backlog 列。
+   - 狀態不是 Done／Redo、會卡住 `promote_gate.py`（第 119 行主線只認 Done、Redo）：SA-066、SA-258 為 Blocked（驗收 FAIL、等前置）；SA-085、SA-214 為 作廢（release-status 只是不顯示）。PM 處置：SA-066、SA-258 於最後一個 rc 部署後依驗收結果判 Redo（註明前置）；作廢任務仍在 v0.8.0 rc 任務清單，gate 會一直 WAIT——請 lead 轉 coordinator 裁決 gate 是否把「作廢」視同已判定，或由 release 計畫排除其合併（流程面，非 PM 可改）。
    - 最後一個 rc 部署後，依條件⑤ 全部任務須有晚於部署的判定，lead 安排 qa 回歸＋PM 判定一輪。
 3. 20 張未結出版阻斷單（REGRESS-*、RELEASE-fail-v0.2.0／v0.6.0／v0.7.0）：triage 逐張結案或確認已失效。
 
@@ -50,4 +50,4 @@ E. 不在本期
 - Excluded／Blocked／Rejected：SA-205、SA-208、SA-209、SA-241、SA-240。
 - 所有 Medium／Low 新派工暫停（已 In Progress 的照常收尾），含 SA-306、SA-307、SA-043、D-065、D-061；lead 在 A～D 有空位時才取。
 
-PM 後續：D-038 判定、4 列狀態欄修正本輪內完成；D-057／D-060／D-064 合入即 --include。
+PM 後續：D-038 判定本輪內完成；D-057／D-060／D-064 合入即 --include；最後一個 rc 部署後的判定一輪由 PM 執行。（更正 14:50：先前寫「4 列狀態欄異常、PM 修 backlog」不正確，backlog 狀態欄正常，見上方 A2 第 4 點。）
