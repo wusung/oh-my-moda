@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50596155844 base=50595652272 known=0`
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-117.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-117.md（追加「## PR #475」，含 2 次 review FAIL＋2 次衝突退回紀錄）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md SA-117 段更正 `claude`→`ommd`，補允許清單位置與 Bash 權限閘門行為；commit ae2eac83e
+- 清理：worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-117-swe-20261935 已移除；分支 SA-117-swe-20261935 已以 -d 刪除
+- 通知：已以 herdr 通知 lead（wD:pT）
+**收尾完成：** 2026-12-20 18:16
+**Done：** 2026-12-20 18:16
