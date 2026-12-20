@@ -41,3 +41,5 @@
 - 本機：`cargo check --workspace --tests` OK；`cargo test --workspace --no-fail-fast` passed 1496／failed 2，失敗僅 `d018_input_echo` pty 平行偶發，`--test-threads=1` 單獨重跑 4/4 通過；d033（4）、d048（19）全通過；`module_lint.py` → `MODULE-LINT OK 386`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #482 d6ddb934a1a0fdb4cb04256455fdb4646da5720d（pr_merge.py）

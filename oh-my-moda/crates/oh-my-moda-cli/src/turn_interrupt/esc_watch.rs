@@ -1,0 +1,152 @@
+//! turn 期間在 TTY 上監看 Esc（SA-118／REQ-109 AC-109-01）。
+//!
+//! 背景執行緒每個週期：取得 stdin 鎖 → 暫時關閉 ICANON（保留 ECHO／ISIG）→
+//! poll 100ms → 讀取可讀位元組 → 還原 termios → 釋放鎖。
+//! - 單獨的 ESC（其後無位元組，或緊接另一個 ESC）視為按下 Esc；
+//!   方向鍵等 `ESC [ …` 序列不算。
+//! - 其餘位元組存入 `stdin_gate` pending，下一次讀行時取用（預先輸入不遺失）。
+//! - turn 內的 y/n 提示宣告等待時（`stdin_gate::prompt_waiting`）不讀 stdin。
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
+
+const ESC: u8 = 0x1b;
+
+pub(crate) struct EscWatch {
+    stop: Arc<AtomicBool>,
+    pressed: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl EscWatch {
+    /// stdin 與 stdout 皆為 TTY 時啟動；否則回傳 None。
+    pub(crate) fn start() -> Option<Self> {
+        use std::io::IsTerminal;
+        if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+            return None;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let pressed = Arc::new(AtomicBool::new(false));
+        let (s, p) = (stop.clone(), pressed.clone());
+        let handle = std::thread::Builder::new()
+            .name("ommd-esc-watch".to_string())
+            .spawn(move || imp::watch_loop(&s, &p))
+            .ok()?;
+        Some(Self { stop, pressed, handle: Some(handle) })
+    }
+
+    pub(crate) fn pressed(&self) -> bool {
+        self.pressed.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for EscWatch {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+/// 拆出 Esc 按鍵：回傳 `(是否按下 Esc, 其餘位元組)`。
+/// 單獨的 ESC（位於結尾或緊接另一個 ESC）＝按鍵；`ESC [ A` 等序列原樣保留。
+pub(crate) fn split_esc(bytes: &[u8]) -> (bool, Vec<u8>) {
+    let mut rest = Vec::with_capacity(bytes.len());
+    let mut pressed = false;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let next = bytes.get(i + 1);
+        if !pressed && b == ESC && (next.is_none() || next == Some(&ESC)) {
+            pressed = true;
+        } else {
+            rest.push(b);
+        }
+        i += 1;
+    }
+    (pressed, rest)
+}
+
+#[cfg(unix)]
+mod imp {
+    use super::{ESC, split_esc};
+    use oh_my_moda_ui::stdin_gate;
+    use std::io::BufRead;
+    use std::os::fd::AsRawFd;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    const IDLE: Duration = Duration::from_millis(50);
+
+    pub(super) fn watch_loop(stop: &AtomicBool, pressed: &AtomicBool) {
+        while !stop.load(Ordering::SeqCst) {
+            if stdin_gate::prompt_waiting() {
+                std::thread::sleep(IDLE);
+                continue;
+            }
+            let Some(bytes) = read_cycle() else {
+                std::thread::sleep(IDLE);
+                continue;
+            };
+            let (esc, rest) = split_esc(&bytes);
+            stdin_gate::push_pending(&rest);
+            if esc {
+                pressed.store(true, Ordering::SeqCst);
+                return;
+            }
+        }
+    }
+
+    /// 一個監看週期。`None`＝stdin 已關閉或讀取失敗（呼叫方稍候再試）；`Some(空)`＝無輸入。
+    fn read_cycle() -> Option<Vec<u8>> {
+        let stdin = std::io::stdin();
+        let mut locked = stdin.lock();
+        let fd = stdin.as_raw_fd();
+        let mut orig: libc::termios = unsafe { std::mem::zeroed() };
+        if unsafe { libc::tcgetattr(fd, &mut orig) } != 0 {
+            return None;
+        }
+        let mut raw = orig;
+        raw.c_lflag &= !libc::ICANON;
+        raw.c_cc[libc::VMIN] = 1;
+        raw.c_cc[libc::VTIME] = 0;
+        unsafe { libc::tcsetattr(fd, libc::TCSANOW, &raw) };
+        let mut out = Vec::new();
+        let mut ok = true;
+        if poll_readable(fd, 100) && !stdin_gate::prompt_waiting() {
+            ok = read_available(&mut locked, &mut out);
+            // 結尾的 ESC 可能是序列開頭：短暫等待後續位元組再判定。
+            if ok && out.last() == Some(&ESC) && poll_readable(fd, 30) {
+                ok = read_available(&mut locked, &mut out);
+            }
+        }
+        unsafe { libc::tcsetattr(fd, libc::TCSANOW, &orig) };
+        ok.then_some(out)
+    }
+
+    fn poll_readable(fd: i32, timeout_ms: i32) -> bool {
+        let mut pfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        unsafe { libc::poll(&mut pfd, 1, timeout_ms) > 0 && pfd.revents & libc::POLLIN != 0 }
+    }
+
+    /// 讀取一次（含 std 內部緩衝）；EOF 或錯誤回傳 false。
+    fn read_available(locked: &mut std::io::StdinLock<'_>, out: &mut Vec<u8>) -> bool {
+        match locked.fill_buf() {
+            Ok(buf) if !buf.is_empty() => {
+                out.extend_from_slice(buf);
+                let n = buf.len();
+                locked.consume(n);
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+#[cfg(not(unix))]
+mod imp {
+    use std::sync::atomic::AtomicBool;
+    pub(super) fn watch_loop(_stop: &AtomicBool, _pressed: &AtomicBool) {}
+}

@@ -22,8 +22,7 @@ use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
-use std::pin::Pin;
-use std::future::Future;
+use std::{future::Future, pin::Pin};
 use crate::loop_helpers::{main_tool_arg, stdin_echo_suspended};
 use crate::classifier::{ClassifierDecision, classifier_model_from_env};
 /// Check if we should show permission notifications (NOT in auto/accept/dontAsk mode).
@@ -666,7 +665,7 @@ impl AgenticLoop {
             let _ = std::io::stdout().flush();
             let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
                 let mut input = String::new();
-                let n = std::io::stdin().read_line(&mut input)?;
+                let n = oh_my_moda_ui::stdin_gate::read_line(&mut input)?;
                 Ok((n, input))
             }).await?;
 

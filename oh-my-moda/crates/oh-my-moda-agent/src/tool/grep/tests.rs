@@ -123,3 +123,81 @@ async fn grep_brace_pattern_still_works() {
 
     assert_eq!(matches.len(), 2);
 }
+
+// ---- OMMD-UTF8-ERROR Redo：lossy 比對非 UTF-8 文字、只略過含 NUL 的二進位檔 ----
+
+#[tokio::test]
+async fn grep_latin1_single_file_matches_lossily() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("latin1.txt");
+    fs::write(&file, b"caf\xe9 NEEDLE_LATIN1\nplain\n").unwrap();
+
+    let tool = GrepTool::new();
+    let args = json!({ "pattern": "NEEDLE", "path": file.to_str().unwrap() });
+    let result = tool.invoke(args).await.unwrap();
+    let matches = matches_of(&result);
+
+    assert_eq!(matches.len(), 1, "{matches:?}");
+    assert!(matches[0].ends_with(":1:caf\u{FFFD} NEEDLE_LATIN1"), "{matches:?}");
+    assert!(result.get("errors").is_none());
+}
+
+#[tokio::test]
+async fn grep_directory_with_non_utf8_files_matches_text_and_skips_binary() {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("good.txt"), "hello NEEDLE_OK\n").unwrap();
+    fs::write(dir.path().join("latin1.txt"), b"caf\xe9 NEEDLE_LATIN1\n").unwrap();
+    fs::write(dir.path().join("bin.dat"), b"NEEDLE_BIN\n\xff\xfe\x00bin\n").unwrap();
+
+    let tool = GrepTool::new();
+    let args = json!({ "pattern": "NEEDLE", "path": dir.path().to_str().unwrap() });
+    let result = tool.invoke(args).await.unwrap();
+    let matches = matches_of(&result);
+
+    assert_eq!(matches.len(), 2, "{matches:?}");
+    assert!(matches.iter().any(|m| m.contains("good.txt") && m.contains("NEEDLE_OK")));
+    assert!(matches.iter().any(|m| m.contains("latin1.txt") && m.contains("NEEDLE_LATIN1")));
+    assert!(!matches.iter().any(|m| m.contains("NEEDLE_BIN")), "binary must be skipped: {matches:?}");
+    assert!(result.get("errors").is_none(), "{result}");
+}
+
+#[tokio::test]
+async fn grep_explicit_binary_file_reports_note() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("bin.dat");
+    fs::write(&file, b"NEEDLE\n\x00rest\n").unwrap();
+
+    let tool = GrepTool::new();
+    let args = json!({ "pattern": "NEEDLE", "path": file.to_str().unwrap() });
+    let result = tool.invoke(args).await.unwrap();
+
+    assert!(matches_of(&result).is_empty());
+    let notes = result.get("notes").and_then(|v| v.as_array()).expect("notes");
+    assert!(notes[0].as_str().unwrap().contains("binary file skipped"), "{notes:?}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn grep_directory_unreadable_file_reported_not_fatal() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("good.txt"), "hello NEEDLE_OK\n").unwrap();
+    let locked = dir.path().join("locked.txt");
+    fs::write(&locked, "NEEDLE_LOCKED\n").unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read(&locked).is_ok() {
+        return; // 以 root 執行時權限無效，略過
+    }
+
+    let tool = GrepTool::new();
+    let args = json!({ "pattern": "NEEDLE", "path": dir.path().to_str().unwrap() });
+    let result = tool.invoke(args).await.unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+
+    let matches = matches_of(&result);
+    assert_eq!(matches.len(), 1, "{matches:?}");
+    assert!(matches[0].contains("NEEDLE_OK"));
+    let errors = result.get("errors").and_then(|v| v.as_array()).expect("errors");
+    assert!(errors[0].as_str().unwrap().contains("locked.txt"), "{errors:?}");
+}
