@@ -24,3 +24,5 @@
 - 版本混跑的問題由 coordinator 修 regress-acceptance.sh（開始時固定執行檔），與本判定互不衝突。
 
 **不需修：** ommd 無回歸。11 項皆因驗收腳本沒有跟上 D-064 的模型設定要求；腳本修正交 qa（目前沒有 qa tab，經 lead 轉交）。
+
+**coordinator 更正（2026-12-20 19:10）：** 不重跑 ecabb7cb9。qa 已補模型（cc3c1e23d），11 項＋D-062 在 rc.13 實跑 PASS；但 rc.13 已不在任何槽（v0.8.0 並行槽 18:51 換成 rc.14 6ea70c357），重跑只能測 rc.14，結果不屬 ecabb7cb9。改由 rc.14／v0.9.0-rc.2 的回歸（推進器照常觸發）涵蓋；執行檔中途換版的根因修正為 pr/regress-pin-bin（#520，bash_lint 違規改以新分支取代中）。
