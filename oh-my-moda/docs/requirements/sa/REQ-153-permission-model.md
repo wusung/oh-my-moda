@@ -1,3 +1,5 @@
+> **2026-12-20 註（SA）：** 權限模式的值域、別名、設定鍵 `permissions.defaultMode`、設定來源範圍，以及 ommd `auto` 與 CC `auto` 的語意核對，改由 REQ-289-permission-mode-values.md（SA-307）規定。FR-153-21 的 `--permission-prompts` 對照表已被 REQ-043（2026-12-20 改寫）取代。本 REQ 的模式矩陣語意不變。
+
 # 功能描述
 ommd 的非互動／權限模型對齊 Claude Code：正式定義 `--print` 的預設 deny（CC dontAsk 語意）與 `--permission-prompts auto` 明示 opt-in 語意、六種 permission mode 與 allow／ask／deny 規則的完整優先序矩陣、settings.json 解析失敗時的寧嚴勿縱策略、Bash 工具的 OS 級邊界（沙盒／路徑限制）評估，以及 `--permission-prompts` 與 CC permission modes 的對應表。本 REQ 是 REQ-002-permission-mode.md（mode 列舉，僅 `claude --help` 層級）與 REQ-043-permission-prompts.md（旗標本身）的上位規格，並接續 BOOT-3 已落地的最小 deny 實作（deny > auto、`Tool(pattern)` 語法、解析失敗不靜默），定義其上的完整語義。
 
@@ -148,3 +150,4 @@ M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。
   - FR-153-21 對應表 `auto` 列加註明示 opt-in；
   - A 節標題、來源註記、repo 事實段落更新；「BOOT-2 PM 裁決：不變更」敘述改為本次重議裁決記錄。
   - 本裁決不及於 REQ-012（見 handoff/SA-165-ruling-ack-reply.md §REQ-012，另案處理）。FR-153-06、FR-153-19 等其餘 FR 不變更；M2 核准範圍不變。不刪除 git 歷史；正文以最新語意為準。
+- 2026-12-20：檔首加註：值域／別名／`auto` 語意核對移至 REQ-289，FR-153-21 對照表由 REQ-043 取代（SA）。

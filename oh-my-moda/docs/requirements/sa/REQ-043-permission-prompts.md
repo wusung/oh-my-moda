@@ -1,6 +1,6 @@
 # REQ-043：`--permission-prompts <target>`（誰回答權限提示）
 
-**狀態：** 草案修訂（2026-12-20，SA；PM 派工：依 CC 2.1.353 實測寫明 host／none 語意並對照 ommd user／auto／deny；起因 D-059 附帶觀察、D-065）
+**狀態：** 已採用（PM 2026-12-20，47c7fbe00；backlog SA-043 Redo；OQ-1 選 B、OQ-2 另立 SA-307（REQ-289）、OQ-3 不在範圍）
 
 ## 功能描述
 `--permission-prompts` 決定 `-p`（`--print`）執行時，權限提示由誰回答：
@@ -184,3 +184,4 @@ graph LR
 ## 變更紀錄
 - 2026-12-06：初版（依 `claude --help`，值未定）。
 - 2026-12-20：全面改寫（SA）：依 CC 2.1.353 黑箱實測 P1～P16 寫明 host／none 語意，對照 ommd user／auto／deny，新增 `--permission-prompt-tool` FR，列 OQ-1～3 給 PM。
+- 2026-12-20：PM 採用（47c7fbe00），OQ 裁決寫入「PM 裁決」段與 AC-043-08；`auto` 別名移除的前置 SA-307 規格見 REQ-289-permission-mode-values.md。
