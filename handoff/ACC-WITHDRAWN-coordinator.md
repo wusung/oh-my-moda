@@ -1,0 +1,11 @@
+**Task ID:** ACC-WITHDRAWN
+**From:** pm（經 lead 轉，2026-12-20）
+**To:** coordinator
+**Background:** SA-110 PM 在 89a0096ca 撤回原 PASS（改回 Deployed 待重驗），但 lib-roles.sh `acc_verdict` 取最後一個 `ACCEPTANCE PASS|FAIL` 行，撤回段沒有判定行 → 推進器仍讀到舊 PASS、推 PM 標 Done；PM 以追加「## 重驗（待 qa）」段（dd3d90bef）暫時繞過。
+**要做：**
+1. ACCEPT-procedure-pm.md 定撤回寫法：判定段最後一行 `ACCEPTANCE WITHDRAWN`（附理由），backlog 改回 Deployed。
+2. `acc_verdict` 讀到最後一個判定行是 WITHDRAWN → 視為無判定；`acc_stale.py` 對 WITHDRAWN 判 ACC-STALE「PM 撤回判定」→ 規則 6① 排 qa（不推 PM）。
+**排程：** 2 會改 scripts/py/acc_stale.py，等 PR #447（pr/acc-stale-deploy-hash）合入後再開分支，避免衝突；1 與 2 同一個 PR 合入後才生效（先寫文件會讓 PM 用了工具卻還讀舊 PASS）。
+**暫行：** PM 撤回時照 dd3d90bef 方式追加「## 重驗（待 qa）」段（#447 合入後佔位段會判 STALE 排 qa）。
+
+## Reply

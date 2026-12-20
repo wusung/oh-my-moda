@@ -155,6 +155,7 @@ review_running() { # review tab 是否在跑：開工紀錄的 pane 還在（建
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" review-running; }
 redo_clarify_ids() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && echo "$i"; done | tr '\n' ' '; }
 redo_next() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && continue; no_redispatch "$a" && continue
+  python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending "$i" >/dev/null && continue   # qa 已追加「## 重驗」段、待 PM 判定或改 Done → 不派 dev（推進器規則 3 改推 PM；2026-12-20 SA-113 swe-20261898）
   redo_handled "$i" || { echo "$i"; return 0; }; done; return 1; }
 redo_active() {   # 目前在做 Redo 的 swe tab（其最新交接單的 Task ID 是 Redo）
   local l h id r=" $(redo_ids) "
@@ -202,7 +203,7 @@ is_deployed() { local d l sv r
     [ "$r" = 2 ] || return "$r"; fi
   l=$(last_code_commit "$1")
   [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null; }
-# 驗收是否仍有效：main 上有驗收檔且未過期。過期＝驗收後有標題帶 ID 的 crates commit，或有該任務 swe 分支（<ID>-swe-…）的 PR 合併比最後一輪 qa 實測新（2026-12-18：rc.3 約 26 項以修正前的 FAIL 標 Redo）；規則見 scripts/py/acc_stale.py 檔頭
+# 驗收是否仍有效：main 上有驗收檔且未過期。過期＝驗收後有標題帶 ID 的 crates commit，或有該任務 swe 分支（<ID>-swe-…）的 PR 合併比最後一輪 qa 實測新（2026-12-18：rc.3 約 26 項以修正前的 FAIL 標 Redo），或實測部署不含、目前部署含該任務程式 commit（2026-12-20 SA-113）；規則見 scripts/py/acc_stale.py 檔頭
 acc_stale() { python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" "$1" >/dev/null; }   # bash-ok: 既有函式本體改為一行呼叫 scripts/py/acc_stale.py（函式定義行必觸發 function 類別）
 accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }
 # 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL
