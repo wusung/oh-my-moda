@@ -13,3 +13,41 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+## Reply
+
+- CI：RUN 50658612440 commit=9476bd8a692218c4397c850caf255c04ca50f2f3 branch=D-096-swe-20262049
+JOB changes success
+JOB windows-build success
+JOB scripts-e2e success
+JOB deps success
+JOB lint success
+JOB build-test failure
+JOB fmt success
+JOB release-bin skipped
+FAILED sa043_permission_prompts::ac043_02_none_denies_automatically
+FAILED sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+FAILED sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+FAILED sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+FAILED sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+BASE 50655312945 failed=8
+BASEFAIL sa043_permission_prompts::ac043_02_none_denies_automatically
+BASEFAIL sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+BASEFAIL sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+BASEFAIL sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+BASEFAIL sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+BASEFAIL sa074_run_loop::ac016_01_run_with_print_sends_initial_prompt_then_exit_rc0
+FIXED sa074_run_loop::ac016_01_run_with_print_sends_initial_prompt_then_exit_rc0
+CI NOREGRESS run=50658612440 base=50655312945 known=8 → CI NOREGRESS run=50658612440 base=50655312945 known=8（sa043 7 個失敗與 sa074_run_loop 1 個皆為 base 已知失敗，未回歸；sa074 FIXED）
+- 報告：docs/test-reports/D-096.md 新建並寫入 PR #527 段（commit a4b3c45ff）
+- QA：docs/qa/D-096.md 新建並寫入 PR #527 段（commit a4b3c45ff）
+- usage：docs/usage.md 新增「settings 各層逐鍵深合併（D-096）」教學段（commit a4b3c45ff）；不改 changelog
+- 清理：worktree remove D-096-swe-20262049（rc=0）並 git branch -d D-096-swe-20262049（rc=0，分支已刪除）
+- 通知 lead wD:pT：herdr agent prompt wD:pT "D-096 已經 PR #527 合入 main（cd05351472b5），報告 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-096.md"，agent_prompted 已送達（lead pane 為 working 狀態，訊息排隊）
+- 不通知 coordinator
+**收尾完成：** 2026-12-21 02:56
+**Done：** 2026-12-21 02:56

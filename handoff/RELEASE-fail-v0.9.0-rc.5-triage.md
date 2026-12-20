@@ -53,3 +53,23 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**決定：** v0.9.0-rc.5 出版阻斷，派 rel-swe 修本線；不自行改程式碼（triage 規則 §8.3）。
+
+**根因：** SA-203（PR #510，merge b2581e467）在 `oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs` 兩處變更導致 ac043 權限模式測試回歸：
+1. 行 420 `apply_gate(self.plan_mode.get(), …)` 脫離 `settings.permissions.mode`（plan_mode 預設 Manual）→ `bypassPermissions` 不再放行（ac043_03）。
+2. run_streaming 權限提示分支改用 `should_show_permission_notification(plan_mode, prompts)`（Manual 永遠 true）→ 非互動 `-p` 下 none/deny 不自動拒絕、host+prompt_tool 不諮詢 prompt tool（ac043_02/04/05/06/08_legacy_deny）。
+CI build-test 失敗，scripts-e2e 卡 in_progress，ci-result.sh 無法判定，release.sh 判定「沒有 CI 結果，不出版」。
+
+**派工：** 修正分支 `SA-203-backport-v0.9.0`（已由 triage 建立，基底 v0.9.0-rc.4），worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-203-backport-v0.9.0/oh-my-moda`。交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-203-backport-v0.9.0-rel-swe.md`。
+
+**修正範圍（最小）：** 僅改 `loop_.rs` 兩處：
+- 行 420：`apply_gate(self.plan_mode.get(), settings.permissions.prompts, …)` → `apply_gate(settings.permissions.mode, settings.permissions.prompts, …)`（REQ-173：gate 以 settings 模式決策）。
+- run_streaming 權限提示分支：改為呼叫 `self.answer_prompt(...)`，`Allow(updated)` 帶入 updated_input 繼續執行、`Deny(msg)` 拒絕並 `continue`；與 process_tool_call（行 514-526）同一套邏輯。使 none/deny 自動拒絕並回 "denied automatically"+is_error，host+prompt_tool 諮詢 prompt tool，非互動 fail-fast 拒絕 "needs approval"。
+不動 SA-203 plan mode 其他行為（plan placeholder、Enter/ExitPlanMode、plan 檔寫入）；不改 scripts/、.claude/、.github/、Cargo.lock、build.rs。
+
+**驗證方式：** `cargo test -p oh-my-moda-cli --test sa043_permission_prompts --no-fail-fast` 的 ac043_01~ac043_08 與 ac016_01 全 pass、0 失敗；`cargo check --workspace --tests` 無編譯錯誤。
+
+**後續：** swe commit 後 triage 執行 `backport-register.sh --seal SA-203-backport-v0.9.0`；release.sh 下一輪合併該分支出版 v0.9.0-rc.5。同一修正從 main 開 `RELEASE-v0.9.0-<slug>`，`git cherry-pick -x` backport commit，`python3 -I scripts/py/task_pr.py open RELEASE-v0.9.0-<slug>` 走一般批次 forward-merge 到 main。
+
+**缺陷登錄：** 請 PM 登錄 defect（Source=defect，SA-203 權限模式回歸擋部署，優先度最高），依據 `/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.9.0-rc.5-triage.md`；只是同步登錄，不等 PM。
