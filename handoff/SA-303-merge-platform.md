@@ -2,11 +2,74 @@
 **PR:** #490 https://github.com/wusung/oh-my-moda/pull/490
 **分支：** SA-303-swe-20261953
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20261953
-**Head：** b942d3c5a11427e4a6836108ad615e8c9298556a
+**Head：** 7ed34c9480748fe94777906b1fcdeb770f50cc18
 **標題：** SA-303: 互動輸入改為 raw-mode 行編輯器（REQ-285）
-**開立：** task_pr.py 2026-12-20 16:04:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 17:49:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**Task ID：** SA-303　**分支：** SA-303-swe-20261953　**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20261953
+
+## 本次修正（第五次退回：CI FAIL run 50604721473 job=scripts-e2e，head c1330abec，handoff/SA-303-verify-fail.md）
+**結論：該 run 的兩個失敗 job 都在 main 上原樣重現，不是本單造成；本輪只合併 main（55 個 commit，無衝突），未改程式碼。**
+- **scripts-e2e**：唯一失敗是 `test_swe_facts_multi_wt.MultiWorktree.test_bash_swe_wt`（`swe_wt` 回傳舊 worktree SA-104-swe-1622）。main ea49ffb9f 的 CI run 50605635429 出現**同一個 AssertionError**，main 下一次 run（50608859392）scripts-e2e 通過；本機在本分支連跑 5 次都 OK → 屬偶發。本單對 `scripts/` 只改 `module-baseline.json` 一行（`interactive_loop` 223）。不屬本單範圍、未修，回報 lead（腳本測試的 worktree 選擇在 CI 上偶發）。
+- **build-test（同一次 run 也失敗）**：nextest 18 項失敗，與 main cf7f43660 的 run 50608859392（1683 passed、18 failed）**失敗名單 diff 完全相同**：d057_print_permission_mode 4、cli d060_max_tokens 3、sa104 `bg_session_records_output_and_attach_resumes` 1、sa133_unchecked_action 5、sa202 2、sa202_interactive_tools 1、model d060_max_tokens `f_moda_*` 2。這些測試檔與 main 位元組相同（`git diff main` 空），錯誤為 D-064 `no model configured`。注意：main 最新幾次 success 的 run 是只改文件的 run（build-test 被略過），不是 main 綠燈的證據。不屬本單範圍、未修。
+
+### 本輪驗證
+- `cargo check --workspace --tests`：通過。`python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 462；與 main 相比基準檔只差 `interactive_loop` 223 一行。
+- `cargo test --workspace --no-fail-fast`：127 個 target ok，合計 1736 passed、18 failed（就是上面那 18 項，main 同樣失敗）。本單相關全部通過：req285_ctrl_keys 5、req285_echo_edit 4、req285_non_tty 4、req285_restore 6、req285_typeahead_paste 3、sa118_interrupt 5、sa201_paste_collapse 4、sa096_statusline 5。
+
+### Commits
+```
+7ed34c948 SA-303: 合併 main（無衝突）；CI 失敗（scripts-e2e test_bash_swe_wt 偶發、build-test 18 項）於 main 同樣重現，非本單造成，記錄於筆記
+e4baf4da3 Merge branch 'main' into SA-303-swe-20261953
+c1330abec SA-303: 合併 main 解 module-baseline.json 衝突（interactive_loop 重算 223）；req285_pty 改用 ptsname_r＋O_CLOEXEC 修並行測試接錯 pty
+b942d3c5a SA-303: 合併 main 解衝突（interactive.rs 保留 D-064 block_unset_turn＋SA-118 run_turn；d018 維持刪除，D-064 OMMD_MODEL 移植到 req285 測試 helper）
+ecca006d1 SA-303: 合併 main 解 module-baseline.json 衝突（interactive_loop 以 --write-baseline 重算為 226，main.rs::main 依 main 刪除）
+c391cb30d Merge branch 'main' into SA-303-swe-20261953
+d44a157ff SA-303: 合併 main 解衝突，整合 SA-118 回合中斷與 stdin_gate
+648e89f69 SA-303: 互動輸入改為 raw-mode 行編輯器（REQ-285）
+```
+
+### 驗收條件
+REQ-285 AC-285-01～11（對照表見以下前一輪說明，未變）。
+
+---
+（以下為前一輪 PR 說明）
+
+**Task ID：** SA-303　**分支：** SA-303-swe-20261953　**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20261953
+
+## 本次修正（第四次退回：與 main 衝突，head b942d3c5a，handoff/SA-303-verify-fail.md）
+以 `git merge main`（不 rebase；main 新增 51 個 commit）解衝突：
+- **文字衝突只有 `scripts/module-baseline.json` 的 `interactive_loop`**（本單 226 vs main 238，D-057 PR #476）。處置：取 main 版後跑 `module_lint.py --write-baseline` 重算為 223；與 main 相比基準檔只差這一行。`interactive.rs` 自動合併（D-057 的 `apply_permission_mode` 一行）。
+- **語意檢查**：`git diff b942d3c5a...main -- crates` 的 stdin 相關新增只有 D-057 測試檔的子程序 `Stdio::null()`；無 termios／`stdin_gate`／`turn_interrupt` 改動。
+
+## 附帶修正：req285 PTY 測試在並行時接錯 pty（本單測試 helper）
+- 現象：全套測試中 `req285_restore` 的 ac08b（exit 0 後 ICANON/ECHO 仍關）、ac08e（`prompt never appeared; output: ""`）失敗，單獨重跑通過。並行壓測（同一 test binary 72 次、每次 6 執行緒）重現 1 次：ac08c 的 pty 收到兩個 ommd 的輸出，ac08e 無輸出。
+- 根因：`tests/req285_pty/mod.rs` 用 `libc::ptsname`（回傳共用靜態緩衝區、非 thread-safe），並行測試讀到別的測試的 slave 名稱，子程序接到別人的 pty。
+- 修正：改用 `ptsname_r`；master／slave 以 `O_CLOEXEC` 開啟，避免並行 fork 的子程序繼承別的測試的 pty fd。修正後同一壓測 72/72 通過。
+- **未修（屬其他任務的測試檔，回報 lead）**：`sa202_interactive_tools.rs:37`、`sa154_interactive_rendering.rs:151`、`d064_default_model.rs:229`、`sa096_statusline.rs:58`、`d023_interactive_tool_rendering.rs:194`、`sa201_paste_collapse.rs:117` 同樣使用 `libc::ptsname`，有相同並行風險。
+
+### 本輪驗證
+- `cargo check --workspace --tests`：通過。`python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 452。
+- `cargo test --workspace --no-fail-fast`：132 個 test target，合計 1700 passed、18 failed；本單相關全通過：req285_ctrl_keys 5、req285_echo_edit 4、req285_non_tty 4、req285_restore 6、req285_typeahead_paste 3、sa118_interrupt 5、sa201_paste_collapse 4、sa096_statusline 5。
+- **18 項失敗不是本單造成（測試檔與 main 位元組相同，錯誤為 D-064 的 `no model configured`，測試未設 `OMMD_MODEL`），未修：** d057_print_permission_mode（4，本輪 main 新增）、sa133_unchecked_action（5）、sa202（3）、cli d060_max_tokens（3）、model d060_max_tokens `f_moda_*`（2）、sa104 `bg_session_records_output_and_attach_resumes`（1）。
+
+### Commits
+```
+c1330abec SA-303: 合併 main 解 module-baseline.json 衝突（interactive_loop 重算 223）；req285_pty 改用 ptsname_r＋O_CLOEXEC 修並行測試接錯 pty
+b942d3c5a SA-303: 合併 main 解衝突（interactive.rs 保留 D-064 block_unset_turn＋SA-118 run_turn；d018 維持刪除，D-064 OMMD_MODEL 移植到 req285 測試 helper）
+ecca006d1 SA-303: 合併 main 解 module-baseline.json 衝突（interactive_loop 以 --write-baseline 重算為 226，main.rs::main 依 main 刪除）
+c391cb30d Merge branch 'main' into SA-303-swe-20261953
+d44a157ff SA-303: 合併 main 解衝突，整合 SA-118 回合中斷與 stdin_gate
+648e89f69 SA-303: 互動輸入改為 raw-mode 行編輯器（REQ-285）
+```
+
+### 驗收條件
+REQ-285 AC-285-01～11（對照表見以下前一輪說明，未變）。
+
+---
+（以下為前一輪 PR 說明）
+
 **Task ID：** SA-303　**分支：** SA-303-swe-20261953　**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20261953
 
 ## 本次修正（第三次退回：與 main 衝突，head ecca006d1，handoff/SA-303-verify-fail.md）
@@ -134,5 +197,3 @@ d44a157ff SA-303: 合併 main 解衝突，整合 SA-118 回合中斷與 stdin_ga
 - `/copy` 選單（`copy_command.rs:173`）仍直接鎖 stdin，raw 會話中與讀鍵執行緒競爭，未納入本單。
 - panic hook 對被 tokio 捕捉的 task panic 也會還原 termios（之後 session 以 cooked 繼續）。
 - Windows 不進 raw，維持整行讀取（`cfg(unix)`，D-040 先例）。
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -2,37 +2,39 @@
 **PR:** #517 https://github.com/wusung/oh-my-moda/pull/517
 **分支：** D-067-swe-20262013
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-067-swe-20262013
-**Head：** 496a58ac1a573790098def7238678b38c2ad5179
+**Head：** 45ae5b097cea51e9f71b27a383ce8a765c52df11
 **標題：** D-067: default／acceptEdits／plan 下工作目錄外讀取需核准（對標 CC）
-**開立：** task_pr.py 2026-12-20 16:56:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 18:08:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 摘要
-D-067：default（manual）／acceptEdits／plan 模式原本對 read／glob／grep 不看路徑一律放行，模型可不經核准讀取 cwd 外任意檔案。改為只有工作目錄（cwd＋`permissions.additionalDirectories`）內自動放行，範圍外回 Prompt，訊息對標 CC：`ommd requested permissions to read from {path}, but you haven't granted it yet.`；`-p` 無 handler 時照既有流程拒絕。
+**Task ID:** D-067
+**分支：** D-067-swe-20262013
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-067-swe-20262013
 
-## Lead 裁決逐條對應
-1. `ToolClass::ReadOutsideWorkingDirs(PathBuf)`（`permission.rs`）；`scope::classify_read(tool_name, args, cwd, home)` 放 `permission/scope.rs`（149 行，未達 200，不開 `scope/read.rs`）；`classify_tool` 的 read/glob/grep 分支只改成呼叫它。簽名多 `home`：用於展開 `~`（`classify_tool` 原本就有），無 home 時 `~` 開頭 fail-closed 視為範圍外。
-2. 路徑參數：read `path`（相容 `file_path`）、grep `path`、glob `path`，無 `path` 時取 pattern 第一個含 `*?[{` 元件之前的目錄（`glob_base`）；沒帶路徑＝cwd。相對 pattern 也套用（`../x/*` 視為範圍外），比裁決更嚴。範圍判斷沿用 D-066 `within_working_directories`／`resolve`（symlink canonicalize、`..` 正規化、解析失敗 fail-closed）。
-3. 模式矩陣：Manual／Plan 改呼叫 `scope::read_allow_or_prompt`、AcceptEdits 的 `accept_edits_decision` 加分支 → 範圍外 Prompt；Auto／BypassPermissions Allow、DontAsk Deny（未改）；範圍內維持 Allow。`-p` default 模式下 `loop_/d009_manual_reason.rs` 原本會把原因改寫為 `per-call approval required`，改為 `ommd requested permissions to …` 開頭的原因原樣保留，模型才看得到 CC 訊息。
-4. 規則優先序不變：deny／denyRead 優先；`Read(/etc/**)` allow 命中照放行（測試 h）。
-5. **`--add-dir` 旗標不在本單，屬 SA-015（Pending）**：本單只用 `block::working_directories` 現有集合（cwd＋additionalDirectories）；SA-015 把旗標值併進這個集合後即自動生效。
-6. `--help`：help.rs PERMISSIONS 段新增「Reads outside the working directories」小節、plan 段補「工作目錄內」；`--permission-prompts auto` 說明（help.rs、args.rs、setup.rs）把「reads are never isolated」改為「auto prompts 會自動核准 cwd 外讀取的提示」。
+## 本次修正（2026-12-20 swe-20262031，CI run 50606798680 FAIL job=scripts-e2e）
+- 失敗仍是 `test_swe_facts_multi_wt.MultiWorktree.test_bash_swe_wt`：main 既有缺陷（測試暫存 repo 沒複製 `task_ids.py`）。以 `git archive main scripts` 跑 CI 同一指令可重現。
+- main 的 scripts-e2e 綠燈是「scripts 沒變動 → 略過」；本分支改了 `scripts/module-baseline.json`（D-067 的 `decide()` 下修基準），才觸發實跑而被擋。
+- 修正 PR #518（`pr/swewt-test-taskids` `9059969fb`）仍 OPEN。前一輪只重推、不改程式，CI 原樣 FAIL。**Lead 範圍裁決（swe 代行，理由）**：一行改動、內容與 `9059969fb` 逐字相同，帶進本分支可解除阻塞，#518 之後合入不會衝突；不另做其他 scripts 修改。
+- 已 `merge main`（無衝突），本分支才有 `scripts/py/task_ids.py`。
+- build-test 失敗：本機 18 個與 main CI run 50609259881 的失敗清單逐條相同（d057 4、d060 5、sa104 1、sa133 5、sa202 2、sa202_interactive_tools 1），皆為 main 既有，本單未修。
 
-其他：`decide()` 由 108 行降到 100 內，`scripts/module-baseline.json` 以 `--write-baseline` 移除該項（只下修）。`loop_/tests.rs::test_permission_checking` 的 3 行舊斷言（Manual／AcceptEdits／Plan 讀 /tmp/x → Allow，即本缺陷行為）原地改為 requires_prompt（淨行數 0，該檔在基準上限）。
+```
+45ae5b097 Merge branch 'main' into D-067-swe-20262013
+d4b9597f9 D-067: test_bash_swe_wt 暫存 repo 補複製 task_ids.py（同 PR #518 9059969fb 內容；main 既有缺陷，本分支改 scripts/ 觸發 scripts-e2e 實跑而擋下）
+1f105a24c D-067: 記錄 CI scripts-e2e 失敗根因（main 既有：test_swe_facts_multi_wt 未複製 task_ids.py，修正在 pr/swewt-test-taskids）
+496a58ac1 D-067: default／acceptEdits／plan 下工作目錄外的讀取改為需核准
+```
 
-## 測試
-- `crates/oh-my-moda-config/src/permission/scope/read_tests.rs`（10）：(a) 三模式讀 /etc/hostname → Prompt＋CC 訊息；(b) cwd 內／未帶路徑 → Allow；(c) additionalDirectories；(d) Auto／Bypass Allow、DontAsk Deny；(e) glob `/etc/*.conf` 範圍外、`src/**/*.rs` 範圍內；(f) grep `../`；(g) symlink（檔案＋目錄）；(h) allow 命中放行、deny 仍優先；`file_path` 鍵；`~` 無 home fail-closed。
-- `crates/oh-my-moda-cli/tests/d067_read_outside_cwd.rs`（2，127.0.0.1 stub＋假 token）：`-p` 在預設／default／acceptEdits／plan 下 read /etc/hostname，tool_result 含 `requested permissions to read from` 與路徑；cwd 內 read 正常回內容。
+### 本輪本機驗證
+- `cargo check --workspace --tests`：`Finished dev profile ... in 27.19s`
+- `cargo test --workspace --no-fail-fast`：131 個 test binary，1716 passed／18 failed（清單＝main CI 既有 18 個）；`d067_read_outside_cwd` 2 passed。
+- `python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'`：700 個測試，`test_bash_swe_wt` 通過；唯一失敗 `test_pr_lib.WorkerEnv.test_spawned_child_env_has_no_pane_vars` 是因為本機 herdr pane 環境變數，用 `env -i` 跑 OK（CI 不受影響）。
+- `module_lint.py`：`MODULE-LINT OK 453`
 
-## 步驟 7 輸出
-- `cargo check --workspace --tests`：`Finished dev profile ... in 4.79s`
-- `cargo test --workspace --no-fail-fast`：128 個 test binary，1678 passed／16 failed。
-  - 14 個既有 FAIL（`no model configured`，D-064 造成）：MAIN-CI-fail-b3edeebdc874 範圍的 sa104_background_flow 1、sa133_unchecked_action 5、sa202 2、sa202_interactive_tools 1；D-060 Redo 範圍的 d060_max_tokens（cli 3＋model 2）。本單未修。
-  - 2 個 `d018_input_echo`（PTY 互動測試，不涉工具呼叫／權限）：兩次全量失敗的子測試不同（`prompt never appeared`／逾時），單獨跑 4 次皆 4/4 通過，屬負載下時序不穩定。
-  - 本單新增 12 個測試全數通過；`oh-my-moda-agent --lib` 347 passed。
-- `python3 -I scripts/py/module_lint.py`：`MODULE-LINT OK 443`
-
-## 注意
-- tests/acceptance/ 未改；依賴 cwd 外讀取的 4 支驗收腳本由 lead 另交 qa。
+## 驗收條件（沿用原 PR）
+1. default（manual）／acceptEdits／plan 下 read／glob／grep 工作目錄（cwd＋additionalDirectories）外 → Prompt，訊息 `ommd requested permissions to read from {path}, but you haven't granted it yet.`；範圍內 Allow。
+2. Auto／BypassPermissions Allow、DontAsk Deny 不變；deny 優先、allow 規則命中照放行。
+3. symlink／`..`／glob base 跳出視為範圍外；`-p` 無 handler 照既有流程拒絕且原因原樣給模型。
+4. `--add-dir` 旗標屬 SA-015（Pending），不在本單；tests/acceptance/ 依賴 cwd 外讀取的 4 支腳本由 lead 另交 qa。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
