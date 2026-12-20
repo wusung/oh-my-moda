@@ -34,3 +34,8 @@
 **不要做：** 不改程式碼、不改 backlog、不判 Done、不讀印金鑰檔、不碰真實 ~/.claude.json。
 
 ## Reply
+
+| 項目 | QA 實測 | commit | 判定檔 |
+|---|---|---|---|
+| SA-073 | PASS（v0.9.0-rc.2 @ b2581e467） | a8ef52205 | oh-my-moda/docs/acceptance/SA-073.md 末節「## 重驗（v0.9.0-rc.2，部署 b2581e467）」；疑點：未給 --max-tokens 時預設 max_tokens 由 4096 變 32000（REQ 未定值） |
+| SA-203 | FAIL | 43fefd653 | oh-my-moda/docs/acceptance/SA-203.md 末節「## 重驗（v0.9.0-rc.2…）」；上輪 ❌ #2、#4 已修，#6 ✅，原 ⏭ #3、#7、#8、#9 ✅；新 ❌ #1（互動路徑 write／bash 答 y 即執行，無 plan placeholder；-p 路徑正常）、#5（無 plan 檔豁免，同目錄其他檔可寫）；已送 triage |

@@ -26,6 +26,7 @@ fn run_interactive(port: u16) -> String {
         format!("OMMD_BASE_URL=http://127.0.0.1:{port}"),
         "OMMD_AUTH_TOKEN=test-fake-token".to_string(),
         "OMMD_DEBUG=1".to_string(),
+        "OMMD_MODEL=moda".to_string(), // D-064: no implicit default model
         "NO_COLOR=1".to_string(),
     ];
     if let Ok(p) = std::env::var("PATH") {
@@ -103,6 +104,7 @@ fn ac202_01_interactive_and_print_print_same_tools_line() {
 
     let mut cmd = assert_cmd::Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
+    cmd.env("OMMD_MODEL", "moda"); // D-064: no implicit default model
     let out = cmd.env("OMMD_DEBUG", "1").args(["-p", "hi"]).output().unwrap();
     let print = tools_line(&String::from_utf8_lossy(&out.stderr)).expect("print 路徑缺 tools 行");
 

@@ -5,13 +5,17 @@
 #   127.0.0.1 stub（Anthropic Messages API，JSON／SSE 皆支援，隨機假金鑰）存每個 POST 請求 body，
 #   核對 body.max_tokens 等於旗標值；stub 回應 usage.output_tokens＝min(請求 max_tokens, 12)，並核對 ommd 回報的 usage。
 #   假 HOME 在沙盒內（settings：$HOME/.ommd/settings.json）；每個 ommd 呼叫以 timeout 包住、輸出經 head 截斷。
+# rc.14／v0.9.0-rc.2 重驗（handoff RC14-accept-qa.md、RC2-v0.9.0-accept-qa.md 第 2 項）：條件改為交接單 a～c——
+#   a `--max-tokens 50 -p`：exit 0、body.max_tokens=50；b `--max-tokens -5 -p`（空白分隔）：逐字 invalid、非 0、不得為 clap `unexpected argument`；
+#   c `--max-tokens=-5`／`0`／`abc`：逐字 invalid、非 0、stub 收到 0 個請求。
 # 輸出：每條 AC 印 PASS／FAIL／INFO；exit＝有 FAIL 則 1。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
-for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub /v1/models 回 moda
 
 ROOT="$SB/acc-sa073-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$ROOT/home/.ommd" "$ROOT/proj" "$ROOT/out" "$ROOT/req" "$ROOT/tools" || exit 2
 export HOME="$ROOT/home"; cd "$ROOT/proj" || exit 2
@@ -79,10 +83,10 @@ run() { local tag=$1; shift
 }
 allmt() { [ "$NREQ" -ge 1 ] && [ -z "$(tr ',' '\n' <<<"$MTS" | grep -vx "$1")" ]; }
 
-# 1 AC-015-01：ommd --max-tokens 50 --print "test" → 回應 token ≤ 50、exit 0（佐證：請求 body.max_tokens=50、stub usage.output_tokens≤50）
-run 1-text --max-tokens 50 --print "test"
+# 1 AC-015-01：ommd --max-tokens 50 -p "test" → 回應 token ≤ 50、exit 0（佐證：請求 body.max_tokens=50、stub usage.output_tokens≤50）
+run 1-text --max-tokens 50 -p "test"
 R1=$RC; N1=$NREQ; M1=$MTS; T1=$OUTTXT
-run 1-json --max-tokens 50 --print --output-format json "test"
+run 1-json --max-tokens 50 -p --output-format json "test"
 R1J=$RC; M1J=$MTS
 UOT=$(grep '^{' "$OUT/1-json.txt" | tail -1 | jq -r '.usage.output_tokens // "none"' 2>/dev/null)
 echo "    [1-json] ommd 回報 usage.output_tokens=$UOT"
@@ -97,24 +101,26 @@ else
   ng 1 "AC-015-01 rc=$R1（json rc=$R1J）POST 數=$N1 body.max_tokens=[$M1]；輸出「$T1」"
 fi
 
-# 2 AC-015-02：ommd --max-tokens -5 --print "test" → 逐字 `Error: invalid max-tokens value`、exit 非 0（另核對未送出請求）
-run 2-neg5 --max-tokens -5 --print "test"
-if [ "$RC" -ne 0 ] && grep -qF 'Error: invalid max-tokens value' "$OUT/2-neg5.txt"; then
-  ok 2 "AC-015-02 exit $RC；輸出含逐字 \`Error: invalid max-tokens value\`；POST 數=$NREQ；輸出「$OUTTXT」"
+# 2 AC-015-02：ommd --max-tokens -5 -p "test" → 逐字 `Error: invalid max-tokens value`、exit 非 0（另核對未送出請求）
+run 2-neg5 --max-tokens -5 -p "test"
+if [ "$RC" -ne 0 ] && grep -qF 'Error: invalid max-tokens value' "$OUT/2-neg5.txt" && ! grep -qi 'unexpected argument' "$OUT/2-neg5.txt"; then
+  ok 2 "AC-015-02 exit $RC；輸出含逐字 \`Error: invalid max-tokens value\`、無 clap \`unexpected argument\`；POST 數=$NREQ；輸出「$OUTTXT」"
 else
-  ng 2 "AC-015-02 exit $RC；未逐字含 \`Error: invalid max-tokens value\`；輸出「$OUTTXT」"
+  ng 2 "AC-015-02 exit $RC；逐字 invalid=$(grep -cF 'Error: invalid max-tokens value' "$OUT/2-neg5.txt")、unexpected argument=$(grep -ci 'unexpected argument' "$OUT/2-neg5.txt")；輸出「$OUTTXT」"
 fi
 
-# 3 對照（FR-015-03，記錄）：0、非數字、非整數、-5 以 = 形式
+# 3 FR-015-03（交接單 c）：=-5、0、abc → 逐字 invalid、非 0、stub 0 請求；1.5 僅記錄
 for c in "0:--max-tokens 0" "abc:--max-tokens abc" "1.5:--max-tokens 1.5" "eq-5:--max-tokens=-5"; do
   tag=${c%%:*}; read -r -a args <<<"${c#*:}"
-  run "3-$tag" "${args[@]}" --print "test"
+  run "3-$tag" "${args[@]}" -p "test"
   if [ "$RC" -ne 0 ] && grep -qF 'Error: invalid max-tokens value' "$OUT/3-$tag.txt"; then hit="含逐字訊息"; else hit="未含逐字訊息"; fi
-  info 3 "對照 ${c#*:}：exit $RC，$hit，POST 數=$NREQ；輸出「$OUTTXT」"
+  if [ "$tag" = "1.5" ]; then info 3 "對照 ${c#*:}：exit $RC，$hit，POST 數=$NREQ；輸出「$OUTTXT」"
+  elif [ "$RC" -ne 0 ] && [ "$hit" = "含逐字訊息" ] && [ "$NREQ" -eq 0 ]; then ok "3-$tag" "${c#*:}：exit $RC，$hit，POST 數=0；輸出「$OUTTXT」"
+  else ng "3-$tag" "${c#*:}：exit $RC，$hit，POST 數=$NREQ；輸出「$OUTTXT」"; fi
 done
 
 # 4 對照（FR-015-02，記錄）：未給 --max-tokens 時請求 body.max_tokens（模型預設）
-run 4-default --print "test"
+run 4-default -p "test"
 info 4 "對照 未給 --max-tokens：exit $RC，POST body.max_tokens=[$MTS]"
 
 exit $fail
