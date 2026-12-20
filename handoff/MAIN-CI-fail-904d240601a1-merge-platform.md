@@ -20,3 +20,5 @@ cargo test --test sa043_permission_prompts：11 passed
 cargo test --test sa074_run_loop：2 passed
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+**已合入：** PR #534 96c62d76654c20099c854696652ec15d2738e312（pr_merge.py）
