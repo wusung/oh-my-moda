@@ -32,3 +32,15 @@
 - 環境警告（非本單）：每次執行印 `warning: settings 區段無法解析…/home/ubuntu/.ommd/settings.json：autoMode`，不影響本測試。
 
 QA 實測：FAIL（待 PM 判定）
+
+## PM 判定（2026-12-20 10:05:00）
+- 核對結果：qa 在 c5ad76799 黑箱實測 SWE-3a／3b，grep 工具對非 UTF-8 檔仍回 `stream did not contain valid UTF-8`，目錄搜尋整次失敗，證據充分。PM 補核目前部署 rc.6：`git merge-base --is-ancestor 481b60721 c01e74c31` 不成立；c01e74c31 的 `tool/grep.rs:117`、`:129` 仍是 `fs::read_to_string(path)?`；deployed.json 的 tasks 也不含本單。修正從未進入任何部署，backlog 標 Deployed 不成立。
+- 修正設計裁決（qa 疑點）：main 上 PR #401 的 `search_file`（`grep.rs:146-161`）在 `from_utf8` 失敗時整檔略過、不讀檔時也靜默略過，所以 Latin-1 等非 UTF-8 文字檔內的比對（例 `NEEDLE_LATIN1`）會被靜默丟失。Claude Code 的 Grep（ripgrep）會繼續比對非 UTF-8 文字，只略過含 NUL 的二進位檔。依「對標 Claude Code」原則，現行修正不足，不接受此差異。
+**分類：** 實作缺陷 —— 已部署版仍然重現原錯誤，而且 main 上的修正行為與 Claude Code 不一致。Redo 範圍：
+  1. 非 UTF-8 文字檔以 lossy 解碼（`String::from_utf8_lossy`）後照常比對；
+  2. 含 NUL 的二進位檔才略過（對齊 ripgrep 的二進位判定）；
+  3. 單一檔案讀取失敗時不讓整次查詢失敗，但不可在沒有任何提示的情況下吞掉所有錯誤；
+  4. 補測試：目錄內有非 UTF-8 檔時 good.txt 仍命中、Latin-1 檔的 NEEDLE_LATIN1 也命中、二進位檔略過。
+  - tool_result `is_error` 問題由 D-035 追蹤，不在本單範圍。
+- 修正合入 main 後，由 PM 裁決歸線並 `--include` 進 rc；qa 在含修正的部署上重驗 SWE-3a／3b，並加驗 Latin-1 命中。
+ACCEPTANCE FAIL
