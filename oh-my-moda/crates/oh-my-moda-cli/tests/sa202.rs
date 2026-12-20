@@ -28,6 +28,7 @@ fn ac202_01_debug_prints_registered_tools_to_stderr_in_print_mode() {
 fn ac202_01_tools_line_printed_once_per_turn_and_sorted() {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
+    cmd.env("OMMD_MODEL", "moda"); // D-064: no implicit default model
     let out = cmd.env("OMMD_DEBUG", "1").args(["-p", "hi"]).output().unwrap();
     assert!(out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -80,6 +81,7 @@ fn ac202_03_04_print_mode_system_has_base_then_agents_md_then_append() {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
     cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_MODEL", "moda") // D-064: no implicit default model
         .current_dir(proj.path())
         .args(["-p", "hi", "--append-system-prompt", "APPEND_MARKER_XYZ"])
         .assert()
