@@ -96,6 +96,8 @@ pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>, is_telepo
         }
     };
     agent.history_recorder = Some(oh_my_moda_agent::history::HistoryRecorder::open(path, entries));
+    // D-063：todowrite 注入會話 context、bash 子程序匯出 OMMD_SESSION_ID。
+    agent.bind_session(SessionStore::default_dir(), &id);
     if is_teleport {
         agent.teleport_mode = true;
         agent.teleport_origin = Some(id);

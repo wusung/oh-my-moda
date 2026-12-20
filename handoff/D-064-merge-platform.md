@@ -68,3 +68,5 @@
 - `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 409；`settings.rs` 1514→1513，基準同步下修
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #497 bbdd97e98295e121ea5143d678395ba2b672ef12（pr_merge.py）

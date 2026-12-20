@@ -7,6 +7,7 @@ use serde_json::Value;
 mod print_debug;
 mod print_output_style;
 mod print_permissions;
+mod unchecked_action;
 
 /// REQ-071: configure Agent tool for subagent text forwarding in `--print` mode.
 fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
@@ -147,12 +148,12 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         };
         let print_settings = std::sync::Arc::new(crate::tools::with_tool_rules(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()), &args.allowed_tools, &args.disallowed_tools));
         // BOOT-2: wire the tool loop based on effective tools configuration
-        let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
+        let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
         print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
-        load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
+        load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
         let strict_mcp_config = args.strict_mcp_config;
@@ -219,16 +220,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, prompt_text, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
-                match output_format {
-                    "json" | "stream-json" => {
-                        println!("{}", make_result(false, "success", &answer));
-                    }
-                    _ => {
-                        println!("{}", answer);
-                    }
-                }
-                let _ = io::stdout().flush();
-                std::process::exit(0);
+                unchecked_action::finish(output_format, &answer, &make_result); // REQ-124
             }
             Err(e) => {
                 let msg = crate::commands::setup_token::describe_model_error(&e, &print_settings);

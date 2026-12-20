@@ -86,7 +86,7 @@ fn run(home: &TempDir, port: u16, args: &[&str], stdin: &str) -> Output {
         .env_remove("MODA_API_KEY")
         .env_remove("ANTHROPIC_AUTH_TOKEN")
         .env_remove("ANTHROPIC_API_KEY")
-        .env_remove("OMMD_MODEL")
+        .env("OMMD_MODEL", "moda")
         .env_remove("OMMD_SETTINGS_FILE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -418,6 +418,7 @@ async fn handle_input_line(
     if is_exit {
         return false;
     }
+    if crate::setup::model_unset::block_unset_turn(agent).await { return true; } // D-064：未設模型不送請求
     // SA-118／REQ-285 FR-285-06：Esc／Ctrl-C（raw 會話由行編輯器回報）等中斷該回合、回到提示。
     let result = goal_loop::run_turn(agent, input.to_string(), active_session).await;
     if result.is_err() {

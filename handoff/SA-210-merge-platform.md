@@ -2,9 +2,9 @@
 **PR:** #489 https://github.com/wusung/oh-my-moda/pull/489
 **分支：** SA-210-swe-20261952
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952
-**Head：** f511807a4750f94ae8696222a4243f3e192718dc
+**Head：** 691ca7a937898e1152b8321a1e30f3e20263b7f8
 **標題：** Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串
-**開立：** task_pr.py 2026-12-20 13:08:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 15:23:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-210（Redo）
@@ -59,5 +59,22 @@ AC-207-02／05／06／11（REQ-207），並確認 AC-207-04 維持 ✅。
 - 推進器通知的是舊 head 7543fc5e；遠端已是 49a93ab3a。main 之後又前進到 b2bde2a62，再 `git merge main`（f511807a4）：沒有衝突，main 只帶進 handoff/docs，`oh-my-moda/` 與 `scripts/` 和 49a93ab3a 完全相同。
 - 驗證：`module_lint.py` `MODULE-LINT OK 414`；`cargo check --workspace --tests` Finished；`cargo test --workspace --no-fail-fast` passed=1587 failed=0。
 
+
+## 本輪（swe-20262000）：PR #489 與 main 衝突修正（第三次）
+- 退回原因：SA-210-verify-fail.md「重驗：PR #489 與 main 衝突（head f511807a4）」。
+- 做法：`git merge main`（a0a30a53f，未 rebase）。衝突 2 處：
+  - `loop_.rs::run`：main 把 OMMD_DEBUG 工具清單輸出改為 `debug_tools::announce(..)`（刪舊區塊）；本分支同段以 `ThinkingIndicator` 取代 Spinner。解法：取 main 的 `debug_tools::announce`，不保留舊 OMMD_DEBUG 區塊（避免重複輸出），保留 `ThinkingIndicator::start`。
+  - `scripts/module-baseline.json`：以 `module_lint.py --write-baseline` 取合併後實際值（loop_.rs 1266→1260、run 131→128、run_streaming 208→205，全為下修）。
+- 之後 main 前進到 33d88c1cb，再 `git merge main`（691ca7a93）無衝突。
+- 驗證（691ca7a93）：`module_lint.py` `MODULE-LINT OK 435`；`cargo check --workspace --tests` Finished；`cargo test --workspace --no-fail-fast` passed=1660 failed=0。第一次全量（44534c5a0 前、load avg ~30）d018_input_echo 3 項逾時（輸出為空），單獨重跑 6 次中 4 次 `ok. 4 passed`、2 次逾時，與本分支改動無關（啟動即無輸出）；第二次全量 0 failed。clippy 本機被 CARGO-GATE 擋（cargo 並行上限），由 CI 判定。
+
+```
+691ca7a93 Merge branch 'main' into SA-210-swe-20261952
+44534c5a0 SA-210: merge main 解衝突（loop_.rs 取 main debug_tools::announce＋本分支 ThinkingIndicator；module-baseline 下修為實際值）
+f511807a4 Merge branch 'main' into SA-210-swe-20261952
+49a93ab3a SA-210: merge main 解衝突（module-baseline.json loop_.rs 取合併後實際值 1263）
+7543fc5ed SA-210: merge main 解衝突（interactive.rs 保留 SA-118 goal_loop::run_turn＋FR-207-05/06 begin_turn／print_completed）
+c829171fd SA-210: Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串
+```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

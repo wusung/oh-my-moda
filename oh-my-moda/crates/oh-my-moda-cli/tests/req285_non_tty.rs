@@ -16,6 +16,7 @@ fn piped(args: &[&str], url: Option<&str>, input: &[u8]) -> std::process::Output
         .env("HOME", home.path())
         .env("OMMD_SESSIONS_DIR", home.path().join("sessions"))
         .env("OMMD_AUTH_TOKEN", random_key())
+        .env("OMMD_MODEL", "moda") // D-064：不再有隱含預設模型
         .env("NO_COLOR", "1")
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .stdin(Stdio::piped())

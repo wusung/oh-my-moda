@@ -1,5 +1,5 @@
 //! D-056: 互動模式沒帶 `--model` 時，模型解析須與 `-p` 一致
-//! （`Settings::model_name()`：settings `model` → `OMMD_MODEL` → "moda"），
+//! （`Settings::model_name()`：settings `model` → `OMMD_MODEL` → 未設定〔D-064 起不再退回 "moda"〕），
 //! 不得寫死 `moda`。Claude Code 互動與 `-p` 用同一套模型解析順序。
 //!
 //! 所有流量導向 127.0.0.1 stub；HOME 為 tempdir，不碰真實 ~/.ommd／~/.claude。

@@ -107,6 +107,8 @@ impl PtySession {
             ("OMMD_SESSIONS_DIR".into(), sessions.path().to_string_lossy().into_owned()),
             ("OMD_SESSIONS_DIR".into(), sessions.path().to_string_lossy().into_owned()),
             ("OMMD_AUTH_TOKEN".into(), random_key()),
+            // D-064：不再有隱含預設模型，測試明確指定。
+            ("OMMD_MODEL".into(), "moda".into()),
             ("NO_COLOR".into(), "1".into()),
             ("LC_ALL".into(), "C.UTF-8".into()),
         ];
