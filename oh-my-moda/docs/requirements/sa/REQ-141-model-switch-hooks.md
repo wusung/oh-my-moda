@@ -40,6 +40,8 @@ Claude Code changelog，2.1.251（2026-08-28），逐字原文（行內 code 的
 - NFR-141-03：annotate 內容長度受限（沿用 hooks 一般上限），不得無限制注入 transcript。
 - NFR-141-04：staleness 與 re-cache cost 為估計值；呈現時必須標示為估計，不得呈現為精確帳單或承諾值。
 - NFR-141-05：PreModelSwitch 的 block/confirm 不得繞過權限／政策系統中對同一模型選擇的既有禁止規則（兩者同時存在時，任一為拒絕即不得切換）。
+- NFR-141-06（自 REQ-149 NFR-149-02 併入）：多個 hooks 同時生效時，執行順序與結果合併必須確定（同一設定重跑結果相同），規則寫入文件。
+- NFR-141-07（自 REQ-149 NFR-149-01／03 併入）：hook 輸入至少含當前模型、目標模型、切換原因（觸發來源）；hook 執行不得顯著增加切換延遲（上限依 NFR-141-02）。
 
 # 驗收條件（可測試）
 - AC-141-01：設定一個 PreModelSwitch hook 回傳 block（帶原因）；使用者執行 `/model X` → 模型未切換；畫面顯示該原因；會話內前後兩次請求的回應模型一致。
@@ -49,6 +51,7 @@ Claude Code changelog，2.1.251（2026-08-28），逐字原文（行內 code 的
 - AC-141-05：以 `--resume` 進入一個閒置超過快取 TTL 的會話時，SessionStart hook 收到 staleness 與 estimated re-cache cost 兩項資訊（欄位依裁決）；以全新會話進入時，這兩項不存在或明示不適用。
 - AC-141-06：PreModelSwitch hook 故意以非零退出碼結束且未設 `onFailure` → 切換照常生效（fail-open）；設 `onFailure: "block"` → 切換被阻擋且原因可見。
 - AC-141-07：PreModelSwitch 與既有權限拒絕規則同時存在且皆拒絕 → 切換不生效（兩道 gate 任一拒絕即拒絕）。
+- AC-141-08（自 REQ-149 AC-149-07 併入）：同時設定 PreModelSwitch 與 PostModelSwitch hook 各寫入時間戳記錄；`/model X` 後記錄順序為 PreModelSwitch → 模型切換生效 → PostModelSwitch，且 PreModelSwitch 收到的輸入含當前與目標模型。
 
 # 開放問題（待確認，不自行決定）
 - 觸發範圍：哪些模型切換觸發這兩個事件？僅使用者主動 `/model`？包含系統自動 fallback／降級（如 overload）？包含 effort 切換或快速模式切換？包含服務端 SSE 切換？
@@ -62,6 +65,8 @@ Claude Code changelog，2.1.251（2026-08-28），逐字原文（行內 code 的
 - 與 REQ-124（-p auto mode）、REQ-128（denyInsteadOfPrompting）的互動：`-p` 下的 confirm。
 - agent teams／subagents 內部的模型切換是否觸發（若觸發，annotate 呈現於哪個會話）。
 - SessionStart 目前 ommd 僅列於 PARITY 為「BOOT-3（Pending）」的整體 hooks 範圍；本 REQ 依賴的 SessionStart 實作範圍以 BOOT-3 裁決為準。
+- （自 REQ-149 併入）PreModelSwitch hook 能否讀取並修改目標模型（而非只 block／confirm／annotate）？
+- （自 REQ-149 併入）未設定任何 model switch hook 時是否有全域預設行為？
 
 # 相依
 - REQ-004-hooks.md（hooks 系統總體）、REQ-113-preskill-shell-command-hook.md（hook 事件家族先例與輸出形態）
@@ -72,3 +77,6 @@ Claude Code changelog，2.1.251（2026-08-28），逐字原文（行內 code 的
 
 # 建議里程碑
 M3 — 依賴 hooks 基礎（BOOT-3）與權限 gate；與 REQ-137／REQ-124／REQ-128 同批或相鄰批次實作較合理；實際排程由 PM 依 backlog 決定。
+
+# 變更紀錄
+- 2026-12-20：REQ-149-model-switch-hooks.md 併入本 REQ（PM 2026-12-20；本 REQ 為正本，backlog SA-150 引用）。搬入 REQ-149 獨有條文：NFR-141-06（多 hook 確定性順序）、NFR-141-07（hook 輸入含當前／目標模型與原因、延遲）、AC-141-08（Pre → 切換 → Post 順序），以及兩則開放問題。REQ-149 AC-149-02（PostModelSwitch 可阻擋）與本 REQ FR-141-05 衝突，不搬入，以 FR-141-05 為準。

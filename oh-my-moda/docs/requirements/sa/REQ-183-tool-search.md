@@ -54,7 +54,7 @@ Claude Code 的 **tool search（工具搜尋）**：MCP 工具預設不全部放
 
 # 功能需求 (FR)
 
-- FR-183-01：**前置條件**：本 REQ 僅在 REQ-005（MCP 傳輸：stdio＋HTTP JSON-RPC、tools/list、動態工具註冊）落地後可實作；本 REQ 不含 MCP 傳輸本體。
+- FR-183-01：**前置條件**：本 REQ 僅在 REQ-005（MCP 傳輸：stdio＋HTTP JSON-RPC）、D-036（stdio transport）與 REQ-287（tools/list 接線與 `mcp__<server>__<tool>` 個別工具註冊，SA-305）落地後可實作；本 REQ 不含 MCP 傳輸本體，也不含 tools/list 接線（2026-12-20 起改由 SA-305／REQ-287 負責），只負責 deferred 載入與 `ToolSearch`。
 - FR-183-02：**啟用條件**：tool search 僅在下列條件全部成立時啟用：(a) 會話模型支援（Opus 4／Sonnet 4／Haiku 4.5 或更新；moda 端點上無法判別世代時，以 moda 平台書面確認為準，未確認前不啟用）；(b) `ENABLE_TOOL_SEARCH` ≠ `false` 且 `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` 未設；(c) 非 HIPAA-config session（若 ommd 未來支援）；(d) 目標端點（直連 moda 或 gateway）接受 `defer_loading`／`tool_reference`（以首次請求的 4xx/422 為探測訊號，見 FR-183-08）。不滿足 → 全部 MCP 工具啟動即載入（現行行為）。
 - FR-183-03：**環境變數語意**：`ENABLE_TOOL_SEARCH` ∈ {（未設）, `true`, `auto`, `auto:N`, `false`}。`auto`／`auto:N`（N∈[0,100] 整數，非法則 fallback 為 `auto`）＝門檻模式：session 啟動時計算 deferred 工具定義總 token 數占 model context window 的比例，< 門檻（預設 10%）→ 啟動即載入；≥ 門檻 → tool search 啟用；一旦於該會話啟用，後續即使降回門檻下仍維持 deferred（sticky）。`false` → 全部 upfront，不可被 `--tools` 或其他設定重新開啟。
 - FR-183-04：**ToolSearch 工具**：註冊內建工具 `ToolSearch`（權限預設允許、不提示；可被 `permissions.deny`／`--disallowedTools` 以 `ToolSearch` 名拒絕，拒絕後 MCP 工具改為啟動即載入但請求仍可能帶 `defer_loading` placeholder）。查詢分雙模式（OQ-1 Lead 裁決 2026-12-05；CC 為金標準、best-effort 相容，見「相容性聲明」）：
@@ -111,7 +111,8 @@ ommd 實作為 **Claude Code 相容子集（best-effort compatibility）**，不
 
 # 相依
 
-- REQ-005-mcp.md（MCP 傳輸與 tools/list；本 REQ 的硬前置）
+- REQ-005-mcp.md（MCP 傳輸；本 REQ 的硬前置）
+- REQ-287-mcp-tools-list-wiring.md（tools/list 接線與個別工具註冊，SA-305；本 REQ 的硬前置，PM 2026-12-20）
 - REQ-052-strict-mcp-config.md（allow-list 閘門，已實作）
 - REQ-169-deferred-tool-resume.md（`tool_deferred` 語意相近但不同；命名需在實作時避免混淆）
 - REQ-029-model.md／REQ-013-model-selection.md（wire 層 `defer_loading` 欄位出口；GA，無 beta header）
@@ -128,3 +129,4 @@ PM 已裁決（2026-12-05）：**Deferred**（不排程、不實作降級版；�
 - 2026-12-05：初版（SA 巡檢新增；來源：https://code.claude.com/docs/en/mcp.md `Scale with MCP tool search` 節與 https://code.claude.com/docs/en/tools-reference.md（皆 2026-12-05 讀取）；ommd 現況：無 MCP 傳輸、無 ToolSearch、無 defer_loading 支援；`permission_rules.rs` 已含 `toolsearch` token；與 REQ-169 分工見本文「功能說明」）。
 - 2026-12-05（修訂，依 handoff/SA-183-ruling-lead.md＋PM 裁決）：OQ-1 定案 → FR-183-04 改寫為雙模式（select／關鍵字 AND 子字串）、新增 AC-183-11～16、新增「相容性聲明」節；OQ-5 定案 → FR-183-08／NFR-183-03 改寫（首 byte 前可重送一次；串流開始後絕不重送；response-bytes-received 布林判定，不解析 body）；OQ-3／OQ-4 定案 → v1 不做 alwaysLoad（FR-183-06 改標 v1 不實作、debug `alwaysload-ignored (v1)`）、v1 不實作 WaitForMcpServers（見 FR-183-07／相容性聲明）；OQ-2 維持封鎖，待 moda probe（platform 於 BATCH-20261205-2123 完成後執行）；開放問題全數標已裁決；里程碑依 PM 裁決定為 M4（排 REQ-005 之後）。
 - 2026-12-05（再修訂，依 PM 2026-12-05 Deferred 裁決，probe 結果見 handoff/SA-183-oq2-probe-result.md）：OQ-2 改列「已裁決：Deferred」——probe 3/3 額度已用盡，主上游 503（hosted vLLM 連線失敗）、fallback（OpenAI 相容 sglang）對 tool_search server tool 回 400（`tools[0]` 缺 `function` 欄位）、`tool_reference`／`defer_loading` 是否被轉發無法確認（分類 (iv)）；解除封鎖條件：(a) moda 上游恢復後重跑同一 probe（3 請求上限）取得 200 且回應含預期結構，或 (b) moda／litellm 官方書面確認 server tool 轉發行為（或原生 `/v1/messages` 轉發）；不重跑 probe；不實作降級版（FR-183-02(d) 探測設計保留）；REQ-005 前置不變。FR-183-09 改 GA 語意：tool search 為 GA 功能，無 beta 字串、不帶 `anthropic-beta` header（FR-183-08／FR-183-02(d)／Gateway／Wire／相依同步移除 beta header 依賴；Foundry 相關敘述標明 GA 前歷史行為）。里程碑改為 Deferred（不排程、不得派工）。moda 上游故障屬外部平台事件，非 ommd 缺陷（Lead 記入 incidents，非本 REQ 範圍）。
+- 2026-12-20：tools/list 接線改由 SA-305（REQ-287）負責（PM backlog 87e8638a5）；FR-183-01 與相依段同步。

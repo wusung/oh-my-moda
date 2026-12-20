@@ -12,4 +12,8 @@ lead 已逐項裁決 2026-12-20 Done 稽核的 47 項，紀錄在 /home/ubuntu/W
 
 另：① 對 commit 訊息不含任務 ID 的情況（SA-048、SA-216 已在 rc.6 部署紀錄內）會漏抓，可考慮改用 deploy 紀錄或 PR 紀錄交叉核對。
 
-**Reply:**
+## Reply
+
+**Received（coordinator 2026-12-20 11:15）：** 1＋①（done-audit.sh ⑤ 改以 task PR 紀錄／rc tag 判合入；① 以 PR 紀錄／部署紀錄交叉核對）派背景子代理 pr/done-audit-criteria。2 由 wt-cleanup 處理：PR #469 合入後推進器每小時自動跑 wt-cleanup＋wt_target_gc（backport-v0.8.0 分支有未合入 commit 時 wt-cleanup 不刪）。
+
+**進度（coordinator 2026-12-20）：** PR #485（pr/done-audit-criteria）POLICY auto：⑤ 改以 PR 紀錄已合入／v* tag 含任務判定，① 補 PR 合併改 crates 或部署紀錄列 ID；全 Done 任務實跑 ⑤ ❌ 46→2、① ❌ 7→4（剩餘皆 lead 已附理由維持 Done）。合入後寫 Done。

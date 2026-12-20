@@ -247,7 +247,7 @@
 | 內建插件分頁 | 在 plugin 介面中顯示內建插件的分頁【來源: ommd --help】 | 未實作 | M2 | REQ-146-plugin-builtin-tab.md |
 | 插件manifest壞欄位忽略提示 | 當插件manifest中有錯誤欄位時提供提示但忽略那些欄位【來源: ommd --help】 | 未實作 | M2 | REQ-147-plugin-manifest-field-note.md |
 | 跨會話訊息 | 在不同會話間傳送訊息的功能【來源: ommd --help】 | 未實作 | M2 | REQ-148-cross-session-messaging.md |
-| 模型切換 Hooks | 在模型切換時觸發的 PreModelSwitch/PostModelSwitch Hooks【來源: ommd --help】 | 未實作 | M2 | REQ-149-model-switch-hooks.md |
+| 模型切換 Hooks | 在模型切換時觸發的 PreModelSwitch/PostModelSwitch Hooks【來源: ommd --help】 | 已併入 REQ-141（PM 2026-12-20） | — | REQ-149-model-switch-hooks.md |
 | SendFeedback 工具 | 提供回饋草稿功能的 SendFeedback 工具【來源: ommd --help】 | 未實作 | M2 | REQ-150-sendfeedback-tool.md |
 | 權限模型對齊 | 使權限模型與 Claude Code 官方文件對齊【來源: ommd --help】 | 未實作 | M2 | REQ-152-permission-model.md |
 | Plan 模式 | 提供規劃模式來設計實作策略【來源: ommd --help】 | 未實作 | M2 | REQ-203-plan-mode.md |
@@ -303,6 +303,9 @@
 |`/team-onboarding` 上手指南|分析過去 30 天會話、命令、MCP 使用，產生 markdown 上手指南【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P3，S）|REQ-282-team-onboarding-command.md|
 |`rm` 安全移除背景會話|未推送 commit／未提交變更時拒絕並回報 `<commit>@<worktree-id>`；`--discard-unpushed`、`--force-remove-worktree`；對話保留【來源: claude rm --help（2.1.353）】|未實作（SA-301）|M2（P2，M）|REQ-283-background-session-rm-safety.md|
 |`gateway` 選項對標（`--config` YAML、`--check config`）|CC 只有 `--config <path>` 與 `--check <checks...>`（Available: config），REQ-101 的 `--port`／`--host`／`--tls-*` 不存在；`--check config` 驗證檔案、YAML、必填 listen／upstreams／session／store【來源: claude gateway --help（2.1.353）＋sa 實測】|不採用（PM 2026-12-20，見 backlog SA-302）|—|REQ-284-gateway-config-check.md|
+|互動輸入 raw-mode line editor|取代 D-018 cooked mode：逐鍵回顯、backspace／UTF-8、type-ahead、bracketed paste（REQ-201）、Ctrl-C／Ctrl-D 對標 CC、結束與 panic 還原終端；重定 d018_input_echo AC【來源: https://code.claude.com/docs/en/interactive-mode】|未實作（SA-303）|M1（P1，L）|REQ-285-raw-mode-line-editor.md|
+|互動選單命令 `/effort` `/mcp` `/plugin` `/model` `/config`|共用選單元件（↑↓、Enter、Esc）；`/effort` 引 REQ-086、`/plugin` 引 REQ-063／REQ-146、`/config` 補設定面板與 key=value、`/mcp` 清單與 reconnect／enable／disable、`/model` 清單來自 moda 端點【來源: https://code.claude.com/docs/en/commands】|未實作（SA-304，依賴 SA-303）|M2（P2，L）|REQ-286-interactive-menu-commands.md|
+|MCP tools/list 接線（`mcp__<server>__<tool>` 個別工具）|每個 server initialize 後 tools/list，工具以 `mcp__<server>__<tool>` 提供給模型（名稱、description、inputSchema 取自 tools/list，呼叫走 D-036 stdio）；失敗不註冊並在 stderr／`--debug` 寫明 server 與原因；allow／deny 以全名比對對標 CC，參數級依 REQ-266；接手 REQ-183 原列的 tools/list 前提【來源: https://code.claude.com/docs/en/permissions、https://code.claude.com/docs/en/mcp；D-036 PM 判定】|未實作（SA-305）|M2（P1，M）|REQ-287-mcp-tools-list-wiring.md|
 
 ## Changelog 比對紀錄
 

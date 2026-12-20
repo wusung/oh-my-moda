@@ -312,7 +312,8 @@ impl SkillManager {
         match parts.get(1).copied() {
             None | Some("list") => {
                 let inspection = inspect_permission_rules();
-                let mut out = permission_rules::render_inspection(&inspection);
+                let mut out = oh_my_moda_config::tool_rules::render_tool_rules(&agent.settings); // REQ-013 FR-013-05
+                out.push_str(&permission_rules::render_inspection(&inspection));
                 // REQ-173：追加閘門狀態行（啟用時含來源；未啟用時明示未啟用）。
                 let st = &agent.settings;
                 out.push_str(&oh_my_moda_config::permission_gate::render_gate_lines(&st.disable_bypass_gate, &st.disable_auto_gate));

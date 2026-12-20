@@ -14,7 +14,7 @@
 4. `git -C /home/ubuntu/Workspace/oh-my-moda commit -m "INCIDENT-claude-json-purge: 驗收腳本隔離 HOME（SA-089 等）" -- <改到的腳本絕對路徑>`（訊息結尾附 Co-Authored-By 行）。證據：commit hash。
 5. 在本檔 Reply 寫 commit hash 與步驟 2、3 證據，`herdr agent prompt wD:pT` 通知 lead。
 
-**Reply:**
+## Reply
 - qa（2026-12-20，部署 ommd 0.8.0-rc.6）：commit **7f5edc29b**
 - Step 0／1：已核對 36cafc61c 的 `export HOME="$SB/acc-purge-home"` 位於第 5 行，在首個 ommd 呼叫（原第 21 行）之前。另加防呆：HOME 不在 $SB 內或等於真實 HOME 即 ABORT；`unset CLAUDE_CONFIG_DIR`。fixture 改放到 purge.rs 實際讀寫的位置：`$HOME/.claude.json`（projects 的鍵為 acc-purge-proj、other-proj 的絕對路徑）＋`$HOME/.claude/projects/<key>/{transcripts,tasks,file-history}`。AC-069-01 驗 sha256 不變；AC-069-02 用 jq 驗本專案條目已移除、other-proj 條目與資料保留；AC-069-03 驗 `--all -y` 後 projects 條目數為 0。
 - Step 0 尾段：PR #452 仍 OPEN，main 上沒有 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/.regress-skip`，**尚未移除 SA-089 行**，待 #452 合入後處理（SA-089 已在隔離下 5/5 PASS，屆時可直接移除）。

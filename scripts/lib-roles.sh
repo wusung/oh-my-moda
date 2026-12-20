@@ -30,7 +30,7 @@ is_agent_session() { [ "${ANTHROPIC_BASE_URL:-}" = http://127.0.0.1:4000 ] || [ 
 # safe_text <文字> [最多字數，預設 400]：進 herdr 訊息／log 前去控制字元（含換行）、以 UTF-8 字元截斷（不切斷多位元組字元；無效位元組去掉）
 safe_text() { local LC_ALL=C.UTF-8 s; s=$(printf '%s' "$1" | tr -d '[:cntrl:]'); s=${s:0:${2:-400}}
   if command -v iconv >/dev/null; then printf '%s' "$s" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null; else printf '%s' "$s"; fi; }
-# push_main：以 push-remote.sh 一般模式推本機 main 與 v* tag；回傳 push-remote 的 exit（0＝PUSH OK／PUSH SKIP、1＝FAIL、4＝gitleaks），最後一行存 PUSH_LAST
+# push_main：以 push-remote.sh 一般模式推本機 main 與 v* tag；回傳 push-remote 的 exit（0＝PUSH OK／PUSH SKIP、1＝FAIL（含 gitleaks 執行錯誤）、4＝gitleaks 發現疑似憑證），最後一行存 PUSH_LAST
 push_main() { local o rc; o=$(bash "$ROOT/scripts/push-remote.sh" 2>&1 </dev/null); rc=$?; PUSH_LAST=$(tail -1 <<<"$o"); return "$rc"; }
 
 log() { echo "$(ts) [$1] ${*:2}" >> "$LOG"; }
@@ -121,7 +121,8 @@ pending_count() { rg -c '\|\s*Pending\s*\|' "$BACKLOG" 2>/dev/null || echo 0; }
 redo_ids() { rg -oP '^\|\s*\K[A-Za-z]+-[0-9A-Za-z-]+(?=\s*\|(?:[^|]*\|){1,2}?\s*Redo\s*\|)' "$BACKLOG" 2>/dev/null | tr '\n' ' '; }
 redo_handled() {   # id → 0＝已有人處理（合併單在佇列／驗證失敗待修、或已派工且之後沒有新的驗收／稽核結果）
   local id=$1 mr=$HANDOFF_DIR/$1-merge-platform.md m t f
-  if [ -f "$mr" ]; then case "$(merge_facts "$mr" | cut -f1)" in pending|fail) return 0 ;; esac; fi
+  # PR 紀錄已合入或早於 backlog 改 Redo → 不算處理中（2026-12-20 SA-096／SA-104，scripts/py/merge_record.py）
+  if [ -f "$mr" ]; then case "$(merge_facts "$mr" | cut -f1)" in pending|fail) python3 -I "$ROOT/scripts/py/merge_record.py" --root "$ROOT" handles-redo "$id" "$mr" >/dev/null && return 0 ;; esac; fi
   m=$COORD/.redo-$id; [ -f "$m" ] || return 1
   python3 -I "$ROOT/scripts/py/redo_stale.py" --root "$ROOT" "$id" "$m" && return 1   # 開工後 PR 紀錄已歸檔（lead 作廢 task PR）→ 重派
   t=$(cat "$m"); for f in "$ROOT"/{,$RS/}docs/acceptance/$id.md "$ROOT"/{,$RS/}docs/qa/audit/$id.md; do
@@ -205,9 +206,9 @@ is_deployed() { local d l sv r
 # 驗收是否仍有效：main 上有驗收檔且未過期。過期＝驗收後有標題帶 ID 的 crates commit，或有該任務 swe 分支（<ID>-swe-…）的 PR 合併比最後一輪 qa 實測新（2026-12-18：rc.3 約 26 項以修正前的 FAIL 標 Redo），或實測部署不含、目前部署含該任務程式 commit（2026-12-20 SA-113）；規則見 scripts/py/acc_stale.py 檔頭
 acc_stale() { python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" "$1" >/dev/null; }   # bash-ok: 既有函式本體改為一行呼叫 scripts/py/acc_stale.py（函式定義行必觸發 function 類別）
 accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }
-# 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL
+# 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL（撤回：ACCEPTANCE WITHDRAWN，2026-12-20 SA-110）
 acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$1.md" 2>/dev/null && break; done \
-  | acc_latest | grep -oP '^\s*ACCEPTANCE \K(PASS|FAIL)' | tail -1; }   # 判定行可帶附註，如「ACCEPTANCE PASS（AC-10 除外…）」
+  | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
   # 實作與階段（start／dev／decide／handoff／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
@@ -225,12 +226,13 @@ mr_wt() {   # 合併單對應的 worktree：①合併單 **Worktree:** 欄（實
   echo "$w"; }
 merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 main 有其 commit）／fail（verify-fail 比合併單新，等 lead）／pending（待下一輪批次）／trial（swe-ommd 試跑，不進批次）
   # 不用 commit 時間判斷：swe 先 commit 才寫合併單，commit 一定早於合併單。worktree 在＝還沒合入（PASS 後 platform 才移除）。
-  local mr=$1 id t vf wt
+  local mr=$1 id t vf wt f
   id=$(basename "$mr" -merge-platform.md); t=$(stat -c %Y "$mr"); vf=$HANDOFF_DIR/$id-verify-fail.md
   wt=$(mr_wt "$mr" "$id")
   # swe-ommd 只是試跑，成果不進系統（使用者 2026-12-06：「ommd 做的事不算在進度，他有可能做不完這個事。所以單純就是拿工作來試跑。但成果不進系統」）：不進批次
   # 以分支名判斷（2026-12-06：SA-200-swe-ommd 目錄裡放的是 swe-1083 的分支 SA-200-swe-1083）
   case "$( [ -n "$wt" ] && git -C "$wt" branch --show-current 2>/dev/null)" in *-swe-ommd) printf 'trial\t%s\tswe-ommd 試跑的合併單，不進批次（成果不進系統）\n' "$id"; return ;; esac
+  f=$(python3 -I "$ROOT/scripts/py/merge_record.py" --root "$ROOT" merged "$mr") && { printf 'done\t%s\t%s（merge_record.py）\n' "$id" "$f"; return; }   # 已合入行／Head 已在 main（2026-12-20 SA-096）
   if [ -n "$wt" ]; then
     # 分支若已是 main 祖先（0 commits ahead），合併為 no-op：即使 worktree 因驗收保留也視為 done
     # 2026-12-06 起 test 在合入 main 後才跑：沒過的任務分支已在 main（0 commits ahead），先看 verify-fail
