@@ -13,3 +13,10 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50557985464 base=50554179186 known=0`。
+- deps failure：`licenses FAILED`（borrow-or-share `MIT-0` 被拒、`oh-my-moda-mcp = 0.1.0 is unlicensed`），baseline deps success；與 PR #446 收尾所記相同，已交 lead。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-045.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-045.md（新建）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### --json-schema 不抓取遠端 $ref（D-045）」（commit 72c33f5eb）。
+- 清理：worktree 已移除；`Deleted branch D-045-swe-20261915 (was 7270ea8eb)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 09:46
+**Done：** 2026-12-20 09:46
