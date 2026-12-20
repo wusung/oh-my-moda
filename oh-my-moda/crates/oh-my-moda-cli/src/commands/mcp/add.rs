@@ -58,16 +58,8 @@ pub(crate) async fn run(
         .await;
     }
 
-    let mut env_map = BTreeMap::new();
-    for e in &env {
-        let (k, v) = parse_env_kv(e)?;
-        env_map.insert(k, v);
-    }
-    let mut headers = BTreeMap::new();
-    for h in &header {
-        let (k, v) = parse_header_kv(h)?;
-        headers.insert(k, v);
-    }
+    let env_map = parse_kv_list(&env, parse_env_kv)?;
+    let headers = parse_kv_list(&header, parse_header_kv)?;
 
     // client_secret 不寫入設定檔（NFR-066-01）：非 --web 的 add 不需要秘密，
     // OAuth 登入由 `ommd mcp login` 另行處理；這裡不提示也不儲存。
@@ -115,6 +107,14 @@ pub(crate) async fn run(
         location
     );
     Ok(())
+}
+
+/// 把 `KEY=VALUE`／`Name: Value` 清單依對應的解析函式轉成有序 map。
+fn parse_kv_list(
+    items: &[String],
+    parse: fn(&str) -> Result<(String, String)>,
+) -> Result<BTreeMap<String, String>> {
+    items.iter().map(|s| parse(s)).collect()
 }
 
 /// 解析 OAuth client secret：--client-secret > MCP_CLIENT_SECRET 環境變數 > 互動提示（僅終端機）。
