@@ -1,3 +1,4 @@
+use crate::child_registry;
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
 use oh_my_moda_config::mcp::McpServerEntry;
@@ -9,29 +10,40 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Mutex;
 
-struct Io {
-    stdin: ChildStdin,
-    lines: Lines<BufReader<ChildStdout>>,
-}
-
 /// One spawned stdio MCP server speaking newline-delimited JSON-RPC 2.0.
 ///
-/// Requests are serialized: a request holds the I/O lock until its response
-/// (matched by `id`) arrives. Notifications from the server are skipped;
-/// server-to-client requests get a minimal reply (`ping` → `{}`, anything
-/// else → method-not-found) so the server never blocks on us.
+/// Requests are serialized: a request holds the stdout lock until its
+/// response (matched by `id`) arrives. Notifications from the server are
+/// skipped; server-to-client requests get a minimal reply (`ping` → `{}`,
+/// anything else → method-not-found) so the server never blocks on us.
+/// stdin has its own lock, held only per written line, so
+/// [`StdioConnection::shutdown`] can close it while a request is in flight.
 pub(crate) struct StdioConnection {
     server: String,
+    pid: Option<u32>,
     child: Mutex<Child>,
-    io: Mutex<Io>,
+    /// `None` once [`StdioConnection::shutdown`] closed it.
+    stdin: Mutex<Option<ChildStdin>>,
+    lines: Mutex<Lines<BufReader<ChildStdout>>>,
     next_id: AtomicU64,
     closed: AtomicBool,
     stderr: StderrTail,
 }
 
+impl Drop for StdioConnection {
+    /// The child is about to be killed by `kill_on_drop` and reaped by tokio;
+    /// stop tracking it so its pid／fd are never touched again.
+    fn drop(&mut self) {
+        child_registry::unregister(self.pid);
+    }
+}
+
 impl StdioConnection {
     /// Spawn the server process. The child is killed when the connection is
-    /// dropped (`kill_on_drop`), and its stderr is captured, never inherited.
+    /// dropped (`kill_on_drop`) and is recorded in the process-wide
+    /// `child_registry`, so it is also shut down when ommd leaves through
+    /// `std::process::exit` or a terminating signal. Its stderr is captured,
+    /// never inherited.
     pub(crate) fn spawn(server: &str, entry: &McpServerEntry) -> Result<Self> {
         let command = entry
             .command
@@ -54,10 +66,16 @@ impl StdioConnection {
             Some(err) => StderrTail::capture(err),
             None => StderrTail::default(),
         };
+        let pid = child.id();
+        if let Some(pid) = pid {
+            child_registry::register(pid, stdin_fd(&stdin));
+        }
         Ok(Self {
             server: server.to_string(),
+            pid,
             child: Mutex::new(child),
-            io: Mutex::new(Io { stdin, lines: BufReader::new(stdout).lines() }),
+            stdin: Mutex::new(Some(stdin)),
+            lines: Mutex::new(BufReader::new(stdout).lines()),
             next_id: AtomicU64::new(1),
             closed: AtomicBool::new(false),
             stderr,
@@ -102,24 +120,36 @@ impl StdioConnection {
         if let Some(p) = params {
             msg["params"] = p;
         }
-        let mut io = self.io.lock().await;
-        match write_line(&mut io.stdin, &msg).await {
+        let written = write_line(&self.stdin, &msg).await;
+        match written {
             Ok(()) => Ok(()),
-            Err(e) => {
-                drop(io);
-                Err(self.exited(method, e).await)
-            }
+            Err(e) => Err(self.exited(method, e).await),
         }
+    }
+
+    /// Shut the server down the MCP stdio way: close its stdin, give it
+    /// `GRACE` to exit, then kill it, and reap it in every case. Works while
+    /// a request is still in flight (its read fails once stdout closes).
+    pub(crate) async fn shutdown(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        child_registry::forget_stdin(self.pid);
+        drop(self.stdin.lock().await.take());
+        let mut child = self.child.lock().await;
+        if tokio::time::timeout(child_registry::GRACE, child.wait()).await.is_err() {
+            let _ = child.start_kill();
+            let _ = child.wait().await;
+        }
+        child_registry::unregister(self.pid);
     }
 
     /// Write the request and read lines until the matching response.
     /// Outer error: transport failure (EOF／broken pipe). Inner error: the
     /// JSON-RPC `error` object returned by the server.
     async fn exchange(&self, id: u64, msg: &Value) -> std::io::Result<Result<Value, Value>> {
-        let mut io = self.io.lock().await;
-        write_line(&mut io.stdin, msg).await?;
+        let mut lines = self.lines.lock().await;
+        write_line(&self.stdin, msg).await?;
         loop {
-            let Some(line) = io.lines.next_line().await? else {
+            let Some(line) = lines.next_line().await? else {
                 return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "stdout closed"));
             };
             let Ok(frame) = serde_json::from_str::<Value>(line.trim()) else {
@@ -128,7 +158,7 @@ impl StdioConnection {
             if frame.get("method").is_some() {
                 if let Some(req_id) = frame.get("id") {
                     let reply = server_request_reply(req_id, &frame["method"]);
-                    write_line(&mut io.stdin, &reply).await?;
+                    write_line(&self.stdin, &reply).await?;
                 }
                 continue;
             }
@@ -154,7 +184,10 @@ impl StdioConnection {
         self.closed.store(true, Ordering::SeqCst);
         let mut child = self.child.lock().await;
         let status = match tokio::time::timeout(Duration::from_millis(500), child.wait()).await {
-            Ok(Ok(s)) => format!(" ({})", s),
+            Ok(Ok(s)) => {
+                child_registry::unregister(self.pid);
+                format!(" ({})", s)
+            }
             _ => String::new(),
         };
         anyhow!(
@@ -176,9 +209,24 @@ fn server_request_reply(id: &Value, method: &Value) -> Value {
     }
 }
 
-async fn write_line(stdin: &mut ChildStdin, msg: &Value) -> std::io::Result<()> {
+#[cfg(unix)]
+fn stdin_fd(stdin: &ChildStdin) -> i32 {
+    use std::os::unix::io::AsRawFd;
+    stdin.as_raw_fd()
+}
+
+#[cfg(not(unix))]
+fn stdin_fd(_stdin: &ChildStdin) -> i32 {
+    -1
+}
+
+async fn write_line(stdin: &Mutex<Option<ChildStdin>>, msg: &Value) -> std::io::Result<()> {
     let mut line = msg.to_string();
     line.push('\n');
+    let mut stdin = stdin.lock().await;
+    let Some(stdin) = stdin.as_mut() else {
+        return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "stdin closed by shutdown"));
+    };
     stdin.write_all(line.as_bytes()).await?;
     stdin.flush().await
 }
