@@ -44,3 +44,10 @@ commit 後 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py o
 5. 不要動 d060_max_tokens.rs（歸 D-060 Redo PR #514），不改實作。
 
 **分類：** 實作缺陷
+
+## Reply（swe-20262020，2026-12-20，追加修正）
+- merge main：d39ed81a2（帶進 d057_print_permission_mode.rs）
+- commit：f114bd1f9（d057 在 `.env("OMMD_AUTH_TOKEN", "test-fake-token")` 後加 `.env("OMMD_MODEL", "moda") // D-064：未設模型不送請求`，與 triage backport 逐字相同，**共 1 處**；另更新筆記）
+- PR：#513 已更新（TASKPR OPEN f114bd1f9）
+- d057_print_permission_mode：4 passed；sa104 3／sa133 5／sa202 3／sa202_interactive_tools 1 passed
+- `cargo check --workspace --tests` Finished；`cargo test --workspace --no-fail-fast` 只有 d060_max_tokens（cli 3＋model 2）FAILED，屬 D-060 Redo #514；未動 d060_max_tokens.rs、未改實作

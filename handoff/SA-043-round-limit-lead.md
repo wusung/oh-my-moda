@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `SA-043-swe-20261981` 的 PR #502 第 4 次退回：與 main 衝突
 **先前退回的 head：** 3742714ee548、65188fddc490、b130995ba36a（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 7294e5f527932235389c147e0e9c705b3253b23f）
+**來源：** 推進器：分支 `SA-043-swe-20261981` 的 PR #502 第 5 次退回：與 main 衝突
+**先前退回的 head：** 3742714ee548、3d5ae567596e、65188fddc490、b130995ba36a（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
