@@ -30,3 +30,5 @@ bff47c488 D-100: 修正 managed settings 一般純量在 file 層存在時不生
 - cargo check --workspace --tests：通過（exit 0，僅預先存在 dead-code 警告）
 - cargo test --workspace --no-fail-fast：oh-my-moda-config 345 測試全通過；其餘失敗為預先存在（auth source resolution、permission checking loop、auth_status，與本次修正無關）
 - module_lint：MODULE-LINT OK 481
+
+**已合入：** PR #542 cf3fed496947ed6ae7eed086fae078316dc8e0c4（pr_merge.py）

@@ -26,3 +26,17 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**裁決：** 採用 TRIAGE-procedure §12 (a) 方案，在 release/v0.8.0 線上回滾肇事任務 SA-210（commit `062ce2df112a`），再 forward-merge 到 main。
+
+**根因：** `release/v0.8.0`（HEAD `ce675cd8a`，v0.8.0-rc.15）上 `git revert 062ce2d`（SA-210，PR #219，修改 `interactive.rs` +70、`render.rs` +48）發生內容衝突（兩檔皆 CONFLICT），`git revert --continue` 無法進行，導致 `v0.8.0-rc.16` 出版失敗，主執行檔仍停在 rc.15。SA-210 擁有這兩個檔的改動，歸屬 SA-210。
+
+**修正分支：** `SA-210-backport-v0.8.0`，基底 `v0.8.0-rc.15`（release/v0.8.0 切點），由 rel-swe 執行 `git revert -m 1 062ce2df112a` 並解衝突，commit 後 `backport-register.sh --seal SA-210-backport-v0.8.0`。
+
+**同步 forward-merge 到 main：** rel-swe 完成 backport commit 後，從 main 開 `RELEASE-v0.8.0-sa210-revert`、`git cherry-pick -x` backport 的 commit，寫合併單（Task ID 欄＝SA-210）走一般批次 forward-merge 到 main。
+
+**派給：** rel-swe-20262095（next_n swe），**排隊中** — rel-swe 名額已滿 2/2（目前兩個均為 v0.9.0 backport：SA-110-backport-v0.9.0、SA-210-backport-v0.9.0）。v0.8.0-rc.16 出版阻斷優先，等待現有 rel-swe 開出 PR 後由推進器關 tab 釋放名額，隨即開 rel-swe-20262095 tab 派工。
+
+**交接單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-backport-v0.8.0-rel-swe-20262095.md`（已就緒，含完整 Steps 與 Acceptance Criteria）
+
+**預計驗證：** worktree 內 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 皆 0 failure；release/v0.8.0 可乾淨建構 rc.16。
