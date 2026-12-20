@@ -1,7 +1,7 @@
 **Task ID:** SA-110-backport-v0.8.0
 **From:** rel-triage
-**To:** rel-swe-20262104
-**Assignee:** rel-swe-20262104
+**To:** rel-swe-20262107
+**Assignee:** rel-swe-20262107
 **Background:** 出版 v0.8.0-rc.16 失敗：SA-110（PR #528，merge commit 49551a9eb，修改 `crates/oh-my-moda-cli/src/commands/line_input.rs`、`oh-my-moda/crates/oh-my-moda-ui/src/stdin_gate.rs` 等）cherry-pick 到 release/v0.8.0（HEAD `ce675cd8a`，基底 v0.8.0-rc.15）發生內容衝突，導致 v0.8.0-rc.16 出版失敗。SA-110 擁有這些檔的改動，歸屬 SA-110。
 **Scope：** 在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-110-backport-v0.8.0`（基底 `v0.8.0-rc.15`，已由 `backport-register.sh SA-110 0.8.0` 建立分支 `SA-110-backport-v0.8.0`）上只做讓 cherry-pick 恢復的最小衝突解決：執行 `git cherry-pick 49551a9eb`，解 `crates/oh-my-moda-cli/src/commands/line_input.rs`、`oh-my-moda/crates/oh-my-moda-ui/src/stdin_gate.rs` 與其他衝突檔的衝突，commit。不寫合併單、不合併 main、不改 `.github/`、`scripts/`、不整檔格式化。
 **Acceptance Criteria:** `git cherry-pick 49551a9eb` 完成並 commit（`git log -1` 顯示 cherry-pick 訊息）；worktree 內 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 皆 0 failure。
