@@ -13,7 +13,7 @@ sys.path.append(str(HERE.parent / "py"))
 import ci_log_parse as C  # noqa: E402
 
 ST = "cargo test"
-FIX = HERE / "fixtures" / "ci-log-unknown-step-50623227639.txt"
+FIXES = [HERE / "fixtures" / f"ci-log-unknown-step-{r}.txt" for r in (50623227639, 50623906373)]   # PR #505 run、PR #522 的基準 run
 
 
 def row(step, msg, ts="2026-12-20T12:13:07.9255020Z"):
@@ -49,17 +49,19 @@ class Normalize(unittest.TestCase):
         self.assertEqual(steps(out), [ST, "Set up job", ST])
         self.assertIn("\ngarbage\n", out)
 
-    def test_real_fixture(self):
-        """真 log 節錄（run 50623227639）：標記段改為 cargo test，標記後的 grep 摘要步驟仍是 UNKNOWN STEP。"""
-        r = subprocess.run([sys.executable, "-I", str(HERE.parent / "py" / "ci_log_parse.py"), ST],
-                           input=FIX.read_bytes(), capture_output=True, check=True)
-        out = r.stdout.decode()
-        labeled = [line for line in out.split("\n") if line.startswith(f"build-test\t{ST}\t")]
-        self.assertTrue(labeled[0].endswith(" ommd-ci: nextest"))
-        self.assertTrue(labeled[-1].endswith(" ommd-ci: end nextest=100 doctest=0"))
-        fails = [line for line in labeled if "        FAIL [" in line]
-        self.assertEqual(len(fails), 10)   # 5 個執行中狀態行＋Summary 後 5 行；grep 步驟重印的 5 行不算
-        self.assertEqual(len(out.split("\n")), len(FIX.read_text().split("\n")))
+    def test_real_fixtures(self):
+        """真 log 節錄（PR run 50623227639、基準 run 50623906373）：標記段改為 cargo test，標記後的 grep 摘要步驟仍是 UNKNOWN STEP。"""
+        for fix in FIXES:
+            with self.subTest(fix=fix.name):
+                r = subprocess.run([sys.executable, "-I", str(HERE.parent / "py" / "ci_log_parse.py"), ST],
+                                   input=fix.read_bytes(), capture_output=True, check=True)
+                out = r.stdout.decode()
+                labeled = [line for line in out.split("\n") if line.startswith(f"build-test\t{ST}\t")]
+                self.assertTrue(labeled[0].endswith(" ommd-ci: nextest"))
+                self.assertTrue(labeled[-1].endswith(" ommd-ci: end nextest=100 doctest=0"))
+                fails = [line for line in labeled if "        FAIL [" in line]
+                self.assertEqual(len(fails), 10)   # 5 個執行中狀態行＋Summary 後 5 行；grep 步驟重印的 5 行不算
+                self.assertEqual(len(out.split("\n")), len(fix.read_text().split("\n")))
 
     def test_usage(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:

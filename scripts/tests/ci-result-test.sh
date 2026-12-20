@@ -236,8 +236,13 @@ for k in a_cli_default_is_32000 b_cli_claude_code_max_output_tokens d_cli_flag_w
   has "UNKNOWN STEP 鍵 d060_max_tokens::$k" "^FAILED d060_max_tokens::$k\$"; done
 lacks "UNKNOWN STEP log 不算中止" '^ABORT '
 runs runs_main.json "$(run 141 "$C3" completed push main "$M1")"; jobs 141 success failure
-cp "$SRC/scripts/tests/fixtures/ci-log-unknown-step-50623227639.txt" "$FX/log_141.txt"
-ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "基準 log 也是 UNKNOWN STEP → 同一批失敗 NOREGRESS" '^CI NOREGRESS run=140 base=141 known=5$' 0
+cp "$SRC/scripts/tests/fixtures/ci-log-unknown-step-50623906373.txt" "$FX/log_141.txt"   # 真基準 run（b4655e2c9，PR #522 誤判 BASE failed=0）
+ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "基準 log 也是 UNKNOWN STEP → 同一批失敗 NOREGRESS（不是 NEWFAIL 5）" '^CI NOREGRESS run=140 base=141 known=5$' 0
+has "基準 UNKNOWN STEP log 失敗集合＝5" '^BASE 141 failed=5$'
+{ cat "$FX/log_141.txt"; printf 'build-test\tUNKNOWN STEP\t2026-12-20T12:21:37.0000000Z %s\n' 'ommd-ci: nextest' '        FAIL [   0.010s] (9/9) oh-my-moda-cli::d061_new brand_new' 'ommd-ci: end nextest=100 doctest=0'; } > "$FX/log_140.txt"
+ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "PR log 多一個失敗（基準 UNKNOWN STEP）→ NEWFAIL 只列新增的" '^CI NEWFAIL 1 d061_new::brand_new run=140 base=141$' 1
+cp "$SRC/scripts/tests/fixtures/ci-log-unknown-step-50623906373.txt" "$FX/log_140.txt"
+ci --sha "$C4" --timeout 0; chk "run 50623906373 的 log 當 PR run 解析也是 tests=5" '^CI FAIL 140 tests=5 d060_max_tokens::a_cli_default_is_32000,' 1
 
 echo "== 15 ci-changes.sh（changes job）：只改文件 → code=false；scripts／deps 依路徑；出版分支、無基準、pr/ PR 的規則"
 CR=$T/chg; mkdir -p "$CR/scripts"; cp "$SRC/scripts/ci-changes.sh" "$SRC/scripts/ci-diff-base.sh" "$CR/scripts/"
