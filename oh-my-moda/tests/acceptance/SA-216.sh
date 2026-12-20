@@ -42,7 +42,9 @@ else
 fi
 
 # AC-214-05：工具呼叫進度於 stream_event 中可觀察（需模型端點回應）
-out=$(timeout 60 "$BIN" --output-format stream-json --include-partial-messages -p "讀取 /etc/hostname" </dev/null 2>&1); rc=$?
+# D-067：讀取目標改為沙盒 cwd 內自建的 sample.txt（原為 /etc/hostname）。本條驗的是 stream_event 中的工具進度，不是讀 cwd 外。
+printf 'line1\n' > "$SB/sample.txt"
+out=$(timeout 60 "$BIN" --output-format stream-json --include-partial-messages -p "讀取 sample.txt" </dev/null 2>&1); rc=$?
 if printf '%s\n' "$out" | grep -q 'stream_event'; then
   ok 5 "stream_event 事件含工具呼叫進度訊息（rc=$rc）"
 elif printf '%s\n' "$out" | grep -qiE '402|authentication|not available|餘額'; then
