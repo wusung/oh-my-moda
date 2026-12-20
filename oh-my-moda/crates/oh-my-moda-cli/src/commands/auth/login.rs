@@ -64,6 +64,9 @@ pub(crate) fn run(
     };
 
     let key = if is_tty {
+        // FR-221-02：TTY 下顯示不回顯的輸入提示（提示寫到 stderr，不混入 stdout）。
+        eprint!("{}", secret_prompt(&provider));
+        let _ = io::stderr().flush();
         match read_secret_with_timeout() {
             ReadResult::Key(k) => k,
             ReadResult::Empty => {
@@ -160,6 +163,11 @@ pub(crate) fn parse_provider_selection(input: &str) -> Result<usize, ()> {
     }
 }
 
+/// TTY 登入時的金鑰輸入提示（FR-221-02；可單元測試）。
+pub(crate) fn secret_prompt(provider: &str) -> String {
+    format!("貼上 {provider} 的 API 金鑰（輸入不會顯示，Enter 送出，Ctrl-C 取消）：")
+}
+
 /// TTY 下以不回顯的提示讀入 API 金鑰，預設 5 分鐘逾時（NFR-221-03）。
 fn read_secret_with_timeout() -> ReadResult {
     let (tx, rx) = mpsc::channel();
@@ -169,6 +177,7 @@ fn read_secret_with_timeout() -> ReadResult {
             let _ = io::stdin().read_line(&mut buf);
             buf.trim_end_matches(['\n', '\r']).to_string()
         });
+        eprintln!(); // ECHO 關閉時 Enter 不換行，補上換行
         let _ = tx.send(line);
     });
     match rx.recv_timeout(Duration::from_secs(LOGIN_TIMEOUT_SECS)) {

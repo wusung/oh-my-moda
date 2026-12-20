@@ -12,6 +12,11 @@
       （登記之後才合入 main 的同任務合併不算，與 PICKS 的取代規則相同）。
   backport_cover.py keep -- <-<main 合併>…>（「--」：token 以 - 開頭）
       印未被取代的 REVS 行（原樣、原順序）。
+  backport_cover.py --root <repo> picked <基底> <head>
+      stdin＝release.sh 的 PICKS 行（「merge <main 合併> <標籤>」；其他行略過）。印一行：分支 <基底>..<head> 的 commit 訊息中
+      「(cherry picked from commit <sha>」（7 位以上）指到的待挑合併（40 位，以空白分隔；沒有＝空行）。
+      用途（2026-12-20 RELEASE-sha-include-silent）：載具 backport（例：D-062-backport-v0.8.0 以 cherry-pick -x 帶進
+      OMMD-UTF8-ERROR 的 481b607／b95407b）已含該合併的內容，release.sh 讓該 backport 取代它、不再重挑（避免重複／空 cherry-pick）。
 release.sh 把 cover 的輸出接在 PICKS 的 backport 項目尾端（「branch <分支> <鍵> <head> <涵蓋的 main 合併…> -<被取代的 revert…>」）；
 apply_items 合併 backport 時，「-」項從合併清單（NEWM）移除，合併訊息記 `This reverts commit <承載>`（_replay 推算一致）。
 """
@@ -51,6 +56,21 @@ def cover(root, key, tip, text):
     return ["-" + m for m in out]
 
 
+RE_PICKED = re.compile(r"\(cherry picked from commit ([0-9a-f]{7,40})")
+
+
+def picked(root, base, head, text):
+    r = subprocess.run(["git", "-C", root, "log", "--format=%B", f"{base}..{head}"], stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, errors="replace")
+    shas = set(RE_PICKED.findall(r.stdout)) if r.returncode == 0 else set()
+    out = []
+    for line in text.splitlines():
+        f = line.split()
+        if len(f) >= 2 and f[0] == "merge" and f[1] not in out and any(f[1].startswith(s) for s in shas):
+            out.append(f[1])
+    return out
+
+
 def keep(tokens, text):
     drop = {t.lstrip("-") for t in tokens}
     return [line for line, _lab, merge in rev_rows(text) if merge not in drop]
@@ -63,12 +83,17 @@ def main(argv=None):
     c = sub.add_parser("cover")
     c.add_argument("key")
     c.add_argument("tip")
+    p = sub.add_parser("picked")
+    p.add_argument("base")
+    p.add_argument("head")
     k = sub.add_parser("keep")
     k.add_argument("tokens", nargs="*")
     a = ap.parse_args(argv)
     text = sys.stdin.read()
     if a.cmd == "cover":
         print(" ".join(cover(a.root, a.key, a.tip, text)))
+    elif a.cmd == "picked":
+        print(" ".join(picked(a.root, a.base, a.head, text)))
     else:
         for line in keep(a.tokens, text):
             print(line)

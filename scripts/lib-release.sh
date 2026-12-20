@@ -9,7 +9,8 @@ MANI=$RFLAGS/manifest             # 每個 rc／正式版 tag 含哪些 main 合
 BPREG=$RFLAGS/backports           # backport 分支登記（backport-register.sh 寫入）
 mkdir -p "$RFLAGS" "$LINES"
 PLAN=${PLAN:-$ROOT/docs/releases/next.md}
-TASK_RE='\b[A-Z]+-[0-9]+[a-z]?\b'
+# Task ID：backlog 中最長的前綴 ID（MAIN-CI-fail-<hex>、OMMD-UTF8-ERROR…）＋舊格式 [A-Z]+-[0-9]+[a-z]?；文法正本 scripts/py/task_ids.py
+TASK_RE=$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/py/task_ids.py" pcre "${BACKLOG:-}")
 SEMVER_RE='^[0-9]+\.[0-9]+\.[0-9]+$'
 
 # 計畫欄位。設了 PLAN_TEXT（release.sh：main 上已 commit 的計畫）就讀它，否則讀檔案 $PLAN（release-plan.sh 寫入用）
@@ -101,7 +102,7 @@ task_in_tag() { local ms; ms=$(task_merges_of "$1"); [ -n "$ms" ] || return 2
 CUTD=$RFLAGS/cut
 declare -gA _CUTC=()
 cut_file() { echo "$CUTD/v$1.txt"; }
-backlog_ids() { grep -oP '^\|\s*\K[A-Z]+-[0-9]+[a-z]?(?=\s*\|)' "$BACKLOG" 2>/dev/null | sort -u; }
+backlog_ids() { python3 -I "$(dirname "${BASH_SOURCE[0]}")/py/task_ids.py" backlog "$BACKLOG"; }   # bash-ok: 取代舊 grep 定義（呼叫端 open_line_tasks 有 grep -P 不能改）；ID 文法正本 task_ids.py
 cut_field() { awk -v k="$2" '$1=="#" && $2==k {$1=$2=""; sub(/^ +/, ""); print; exit}' <<<"$1"; }   # <紀錄全文> <欄位>
 # cut_check <X.Y.Z> <紀錄全文> → 無效時印原因（return 1）
 cut_check() {

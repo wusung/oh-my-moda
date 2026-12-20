@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50593211420 base=50590941934 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-057.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-057.md（新建）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### -p 也套用 --permission-mode（D-057）」（commit 06b4af8a2）。
+- 清理：worktree 已移除；`Deleted branch D-057-swe-20261936 (was dc97a7bf7)`。
+- lead（wD:pT）已通知（含 SA-202 AC-202-02 可重驗）。
+**收尾完成：** 2026-12-20 16:59
+**Done：** 2026-12-20 16:59

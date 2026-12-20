@@ -57,3 +57,5 @@
 - SA-153 7c 的判定在 rc.12 必定 FAIL（理由見上），要另開單修判定條件。
 - SA-204 所有 ommd 呼叫都沒有 `</dev/null`，`--help` 也沒有 timeout；SA-153 第 175 行 `"$BIN" --help` 也一樣。
 - SA-202 預設 BIN 是 `ommd-moda`，這支 wrapper 從 `$HOME` 讀金鑰，假 HOME 下會失敗。回歸傳的是 `ommd`，不受影響；手動照註解用預設值跑會失敗。
+
+**Done：** lead 2026-12-20 結案。3abebcc6e 改 4 支腳本，4 處皆非測 cwd 外讀取，改讀沙盒內檔案，判定條件未改；修改前後結果一致（差異僅模型輸出不穩定項）。順帶發現的處置：(1) SA-153 7c 判定 `! grep "tool calls denied by default"` 在 rc.12 必 FAIL，根因是 D-073（-p 提示一律印出）；D-073 修好後重驗 7c，不另開單。(2) SA-204／SA-153 缺 `</dev/null`／timeout、SA-202 預設 BIN 為 ommd-moda：屬 qa 腳本衛生，qa 下次改到這些腳本時一併修，不擋 D-067。

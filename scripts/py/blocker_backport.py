@@ -20,7 +20,10 @@ import re
 import subprocess
 import sys
 
-BRANCH_RE = re.compile(r"(?<![A-Za-z0-9_-])((?:[A-Z]+-[0-9]+[a-z]?|[0-9a-f]{12})-backport-v\d+\.\d+\.\d+)(?![0-9.])")
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import task_ids  # noqa: E402  Task ID 文法正本（OMMD-UTF8-ERROR-backport-v0.8.0 等；2026-12-20）
+
+BRANCH_RE = re.compile(rf"(?<![A-Za-z0-9_-])((?:{task_ids.GRAMMAR}|[0-9a-f]{{12}})-backport-v\d+\.\d+\.\d+)(?![0-9.])")
 
 
 def git(root, *args):

@@ -1020,6 +1020,62 @@ fi
 OPEN_AFTER=0 rel --dry-check
 chk "OA OPEN_AFTER=0（預設）不限時段也不限次數"              bash -c '! grep -qF "整合" <<<"$1" && ! grep -qF "每天一次" <<<"$1"' _ "$OUT"
 
+echo "== ID Task ID 文法＝backlog 的 ID（非數字結尾）；sha 納入對 task 合併也生效、不生效 → PLAN FAIL；sha 鍵 backport 不靜默略過；載具 backport 帶進的合併不重挑（2026-12-20 RELEASE-sha-include-silent）"
+fresh id
+AUTO=ZT-AUTO-fail-abc123
+echo "| $AUTO | 自動開單 | internal | Pending |" >> "$R/oh-my-moda/docs/requirements/backlog.md"; g commit -q -m "backlog: $AUTO" -- oh-my-moda/docs/requirements/backlog.md
+task ZT-901 swe-1 a.rs "A v1"; rel
+chk "ID 前置 rc.1 PASS"                                     last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+task "$AUTO" swe-1 auto.rs "auto fix"; task ZT-902 swe-1 b.rs "B v1"
+mA=$(mergeof "$AUTO" swe-1); m902=$(mergeof ZT-902 swe-1)
+rel --plan-picks 0.2.0
+chk "ID 非數字結尾的 backlog ID 認得（開放線，不是「不在 backlog」）"  out_has "SKIP   ${mA:0:7} $AUTO｜不屬本線（開放線）"
+plan --include "$AUTO@0.2.0"
+chk "ID --include <非數字結尾 ID>@0.2.0 → PLAN OK"          last_re '^PLAN OK '
+rel --plan-picks 0.2.0
+chk "ID 納入後挑該任務合併"                                 out_has "PICK   ${mA:0:7} $AUTO｜"
+plan --include "${AUTO}-swe-1@0.2.0"
+chk "ID 分支名整段不是 Task ID（不在 backlog）→ PLAN FAIL"  last_re "^PLAN FAIL ${AUTO}-swe-1 不在 backlog"
+plan --include "${mA:0:9}@0.2.0"
+chk "ID task 合併的 sha 納入 → PLAN OK 並附生效確認"        bash -c 'grep -q "^PLAN OK" <<<"$1" && grep -qF "（納入 $2@0.2.0：v0.2.0 下一個 rc 挑此合併）" <<<"$1"' _ "$OUT" "${mA:0:12}"
+rel --plan-picks 0.2.0
+chk "ID sha 納入優先於任務歸線（task 合併也挑）"            out_has "PICK   ${mA:0:7} $AUTO｜"
+plan --skip "${mA:0:9}"; cp "$R/docs/releases/next.md" "$G/plan-before.md"
+plan --include "${mA:0:9}@0.2.0"
+chk "ID sha 同時在略過 → PLAN FAIL（不回靜默 PLAN OK）"      last_re "^PLAN FAIL 納入 ${mA:0:12}@0\\.2\\.0 不會生效：v0\\.2\\.0 仍不挑此合併（計畫略過）"
+chk "ID PLAN FAIL 不改計畫檔"                               bash -c 'cmp -s "$1" "$2"' _ "$G/plan-before.md" "$R/docs/releases/next.md"
+plan --skip
+plan --include "${mA:0:9}@0.1.9"
+chk "ID sha 納入到不是待正式線的舊版號 → PLAN FAIL"         last_re "^PLAN FAIL 納入 ${mA:0:12}@0\\.1\\.9 不會生效：v0\\.1\\.9 不是待正式線"
+plan --include "${mA:0:9}@0.2.0" "${mA:0:9}@0.3.0"
+chk "ID 同一 sha 兩個版號 → PLAN FAIL"                      last_re '^PLAN FAIL .*同一合併同時納入 v0\.2\.0 與 v0\.3\.0'
+plan --include "${m902:0:9}@0.3.0"
+chk "ID sha 納入到開放線 → PLAN OK（附註已含）"             bash -c 'grep -q "^PLAN OK" <<<"$1" && grep -qF "v0.3.0 是開放線" <<<"$1"' _ "$OUT"
+# 載具 backport（ZT-910，main 上沒有其合併）以 cherry-pick -x 帶進 $AUTO 的合併；sha 納入 $AUTO 後由載具取代、不重挑
+plan --include "${mA:0:9}@0.2.0"
+OUT=$(cd "$R" && bash scripts/backport-register.sh ZT-910 0.2.0 2>&1)
+chk "ID 載具 backport 登記"                                 last_re '^BACKPORT OK ZT-910-backport-v0\.2\.0 v0\.2\.0-rc\.1$'
+BW=$R-wt/ZT-910-backport-v0.2.0; git -C "$BW" cherry-pick -x -m 1 "$mA" >/dev/null 2>&1
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-910-backport-v0.2.0 2>&1)
+chk "ID 載具 backport 封存"                                 last_re '^BACKPORT OK ZT-910-backport-v0\.2\.0 '
+g worktree remove --force "$BW"
+rel --plan-picks 0.2.0
+chk "ID 載具 backport 取代帶進的合併、不再 PICK"            bash -c 'grep -qF "  MERGE  ZT-910-backport-v0.2.0@" <<<"$1" && grep -q "^  MERGE  ZT-910-backport-v0.2.0@.*取代 $2" <<<"$1" && ! grep -q "^  PICK   $2" <<<"$1"' _ "$OUT" "${mA:0:7}"
+rel
+chk "ID rc.2 PASS、含 auto.rs"                              bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.2" <<<"$1" && git -C "$2" cat-file -e v0.2.0-rc.2:oh-my-moda/crates/oh-my-moda-cli/src/auto.rs' _ "$OUT" "$R"
+chk "ID 合併清單：$AUTO 合併由載具承載（沒有另外 cherry-pick）"  bash -c 'grep -q "^$2 " "$1" && [ "$(git -C "$3" log --no-merges --format=%B v0.2.0-rc.1..v0.2.0-rc.2 | grep -c "cherry picked from commit $2")" = 1 ]' _ "$(MANIF v0.2.0-rc.2)" "$mA" "$R"
+# sha 鍵 backport：該合併（ZT-902，開放線）不在本線待挑 → BACKPORT-REJECT（不靜默略過）
+OUT=$(cd "$R" && bash scripts/backport-register.sh "$AUTO" 0.2.0 2>&1)
+chk "ID backport-register 收非數字結尾的 TaskID"            last_re "^BACKPORT OK $AUTO-backport-v0\\.2\\.0 v0\\.2\\.0-rc\\.2$"
+g worktree remove --force "$R-wt/$AUTO-backport-v0.2.0"; g branch -q -D "$AUTO-backport-v0.2.0"
+k902=${m902:0:12}
+OUT=$(cd "$R" && bash scripts/backport-register.sh "$k902" 0.2.0 2>&1)
+BW=$R-wt/$k902-backport-v0.2.0; printf 'bp\n' > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/b.rs"; git -C "$BW" add -A; git -C "$BW" commit -q -m "ZT-902: bp"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal "$k902-backport-v0.2.0" 2>&1)
+chk "ID sha 鍵 backport 封存"                               last_re "^BACKPORT OK $k902-backport-v0\\.2\\.0 "
+rel --plan-picks 0.2.0
+chk "ID sha 鍵 backport 的合併不在本線待挑 → BACKPORT-REJECT"  out_has "$k902-backport-v0.2.0 的鍵 $k902 不是本線待挑的合併（不屬本線（"
+
 echo "== NC 全程：本機不編譯（使用者 2026-12-10）——所有案例都沒有呼叫 cargo"
 chk "NC 假 cargo 從未被呼叫（$E_LOG/cargo.log 不存在）"     fmissing "$E_LOG/cargo.log"
 e2e_safe_end
