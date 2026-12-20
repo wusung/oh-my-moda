@@ -233,9 +233,19 @@ pub fn fs_command_in_cwd(tokens: &[String], cwd: &Path, home: Option<&Path>) -> 
 }
 
 /// 分類一次工具呼叫。`cwd`／`home` 由呼叫端提供（保持純函式）。
+/// EnterPlanMode／ExitPlanMode（含 snake_case 登記名）：只切換 session 模式、不改檔案。
+pub fn is_plan_mode_tool(tool_name: &str) -> bool {
+    matches!(
+        tool_name.to_ascii_lowercase().replace('_', "").as_str(),
+        "enterplanmode" | "exitplanmode"
+    )
+}
+
 pub fn classify_tool(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>) -> ToolClass {
     match tool_name {
         "read" | "glob" | "grep" => ToolClass::ReadOnly,
+        // FR-203-03／PM 2026-12-20：ExitPlanMode 本身即審批 UI，不走寫入權限閘（CC 不跳 y/n）。
+        name if is_plan_mode_tool(name) => ToolClass::ReadOnly,
         "write" | "edit" => ToolClass::FileEdit,
         "bash" => match args.get("command").and_then(Value::as_str) {
             Some(cmd) => match tokenize_bash(cmd) {
