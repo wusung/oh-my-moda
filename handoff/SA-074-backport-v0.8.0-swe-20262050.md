@@ -30,3 +30,28 @@ triage 已在拋棄式 worktree 模擬：照下面的方式解衝突後，MODULE
 **完工：** 在下方 Reply 寫 commit hash、與 ae3598477 的差異（模組位置、刪掉的 LeavePromptOnDrop、補的測試設定）與驗證摘要；triage 收到後執行 `backport-register.sh --seal SA-074-backport-v0.8.0`。
 
 ## Reply
+
+**狀態：** 完成（swe-20262050，2026-12-20）。Received 時主 tree `5814e7a8f`、AGENTS.md 45 行。
+**Commit：** `21dfa2486`（分支 SA-074-backport-v0.8.0，父 6ea70c357＝v0.8.0-rc.14；單一 commit，含 `(cherry picked from commit ae3598477)`）。未開 PR、未合併、未寫合併單。
+
+**與 ae3598477 的差異：**
+- 模組位置：`prompt_sigint` 由 `src/prompt_sigint.rs`（main.rs `mod prompt_sigint;`）改為 interactive 子模組 `src/interactive/prompt_sigint.rs`＋`src/interactive/prompt_sigint/tests.rs`（git mv，內容不變）；`interactive.rs` 第 14 行宣告 `mod prompt_sigint;`；呼叫端 2 處 `crate::prompt_sigint::` → `prompt_sigint::`（`PromptSigint::install`、`reset()`），無其他呼叫端。main.rs 不變（248 行）。
+- `interactive.rs` `read_stdin_units` 衝突：刪除 `let _leave = oh_my_moda_cli::statusline::LeavePromptOnDrop;`，保留 SA-074 註解與其後程式碼。interactive.rs 792 行（≤800）。
+- `scripts/module-baseline.json`：`git restore --source=HEAD` 取本線版本。
+- 測試設定：未補。`tests/sa074_run_loop.rs` 已帶 `OMMD_MODEL=mock`（第 79 行）。
+
+**核對：**
+- `git diff --stat v0.8.0-rc.14 HEAD -- scripts/ .github/`：無輸出
+- `wc -l main.rs`：248
+- `rg -n 'LeavePromptOnDrop' oh-my-moda/crates`：無輸出（rc=1）
+- `module_lint.py`：`MODULE-LINT OK 343`（baseline 未改）
+
+**驗證：**
+- `cargo check --workspace --tests`：Finished（僅 warning）
+- `cargo test -p oh-my-moda-cli --test sa074_run_loop`：2 passed; 0 failed（ac016_01、fr016_03）
+- `cargo test -p oh-my-moda-cli --no-fail-fast`：567 passed、3 failed，3 項皆與本改動無關，單獨重跑全部通過：
+  - `commands::mcp::tests::unapproved_server_shows_pending_approval`：`讀取目前目錄失敗: NotFound`（平行測試 cwd 競態）；單獨重跑 1 passed
+  - `d018_backspace_edits_line`、`d018_echo_restored_after_session_exit`：本機 litellm 端點回 `HTTP 400 No connected db`／PTY 提示逾時；`--test d018_input_echo` 重跑 4 passed
+- 請 triage 執行 `backport-register.sh --seal SA-074-backport-v0.8.0`。
+
+**triage 封存（2026-12-20）：** 核對 21dfa2486（父 6ea70c357＝v0.8.0-rc.14）、worktree 乾淨、scripts/.github 無變動、main.rs 248 行 → `backport-register.sh --seal SA-074-backport-v0.8.0` → `BACKPORT OK SA-074-backport-v0.8.0 21dfa24865b3`；`release.sh --plan-picks 0.8.0` → `MERGE SA-074-backport-v0.8.0@21dfa24 SA-074｜backport，取代 ae35984`，picks=1。
