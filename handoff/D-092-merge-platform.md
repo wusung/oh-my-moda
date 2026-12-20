@@ -58,3 +58,5 @@ d09831bce D-092: 筆記記錄 CI FAIL 實查（d060 為 main 既有、plugin_url
 - `cargo test -p oh-my-moda-cli --test d092_session_plugins` 7 passed；`--bin ommd session_plugins` 4 passed；`module_lint.py` OK。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #529 ab85bca0779d412326b6f27f00f99b830a75bfd6（pr_merge.py）

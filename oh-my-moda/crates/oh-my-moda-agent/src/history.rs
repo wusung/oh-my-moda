@@ -291,6 +291,17 @@ impl HistoryRecorder {
         }
     }
 
+    /// 只寫入檔案、不進對話緩衝的附加行（例：REQ-091 goal 事件）。
+    /// `read_history` 會略過非 `HistoryEntry` 的行，所以不影響對話注入。
+    pub fn record_raw(&self, value: &serde_json::Value) {
+        if !self.file_ok {
+            return;
+        }
+        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
+            let _ = writeln!(f, "{}", value);
+        }
+    }
+
     /// 記錄一筆助手回應（D-048）：檔案中的 assistant 行另附 `stop_reason` 與
     /// `usage`（input／output tokens），對齊 Claude Code transcript 的
     /// `message.stop_reason`／`message.usage`；讀回時 serde 忽略這些欄位。

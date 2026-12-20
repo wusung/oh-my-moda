@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-528-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d842360f7d2aac5b210adf9e46b2d9474dbf6eba
+**Review：** PASS
+
+SA-110（PR #528，對應 REQ-091）：審查完畢，判定 PASS。全部改動限於目標範圍，與驗收條件及 PM Redo 範圍一致。
+
+驗收條件對齊：AC-091-06（--resume / --continue 還原 active goal，started_at 歸零，達成／失敗紀錄保留）透過 goal/transcript.rs 的 restore 與 session_helpers::attach_history 實作，並由新增的 sa110_goal_resume 整合測試以 127.0.0.1 stub 模擬端點驗證；AC-091-01／FR-091-03／FR-091-06（goal 的 set／not_yet_met／achieved／failed／cleared 事件寫入 messages.jsonl transcript，clear 後 state 為 null 不再還原）透過 HistoryRecorder::record_raw 附加寫入且不進對話緩衝，單元測試已驗證 read_history 不受既有對話注入影響。FR-091-02／NFR-091-02（目標迴圈中使用者輸入不遺失）透過 line_input::may_drain_stdin 與 stdin_gate::has_pending 修正，pending 未取完前不續讀 fd，避免第二行字元卡住 pending 或與下一行黏合；互動式 read_stdin_units 已切換使用，pty＋stub 時序與單元測試皆正確。
+
+碼檢與自動檢查：cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 1771 passed，其餘 5 失敗全在 d060_max_tokens，本 PR 未觸碰 model crate，歸因本機未設 OMMD_MODEL 的環境問題，CI 為最終判定；module_lint.py MODULE-LINT OK 465。無 crates/ 外的 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無資源或策略路徑、無憑證；docs/notes/swe/SA-110.md 僅補重筆記。
+
+非阻礙項目：AC-091-05 背景 subagent check-in 依賴 SA-191（尚未部署），交接單已標記未做，SA-191 上線後重驗；d060_max_tokens 失敗不算本 PR 缺陷。

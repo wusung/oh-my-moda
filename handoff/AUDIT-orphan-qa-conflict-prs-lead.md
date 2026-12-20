@@ -31,3 +31,13 @@
 3. **#489（SA-210，High，Redo）第三**：互動佈局對齊 Redo，已有 PR #219 合入 main（95c5a8a8），驗收 FAIL 需重做。swe 名額不足時**排除至下一版**，由推進器 Redo 流程在名額釋放後重派。
 
 swe 名額 4/4 目前被 D-092、D-077、D-067 verify-fail 修正佔用，以上順序在名額釋放後依序填入。
+
+### 3. 規則 10 執行結果（2026-12-21）
+
+三個 PR 的 verify-fail 均已有「退回原因：衝突」段落，且負責 swe tab 不存在。依 P1＞High 順序以 `swe-fix-start.sh` 開修正 swe：
+
+- **#490 SA-303 (P1)**：✅ `SWE-FIX STARTED swe-20262063 wD:p2EP`，交接單 `handoff/SA-303-swe-20262063.md`，正在原 worktree `SA-303-swe-20261953` 執行 `git merge main` 解衝突，重推後 review 重審新 head。
+- **#492 SA-305 (High)**：⏸ `SWE-FIX SKIP swe 已達上限 4/4，排隊`，名額釋放後續開 `SA-305-swe-20261957` 解衝突。
+- **#489 SA-210 (High)**：⏸ `SWE-FIX SKIP swe 已達上限 4/4，排隊`，名額釋放後續開 `SA-210-swe-20261952` 解衝突（原先裁決排除至下一版，此處為回歸線衝突修正，優先於新 Pending 派工）。
+
+> 補充：PM 推送要求派發 `swe-20262063` 作為新 Pending 任務，該標籤已被 SA-303 swe-fix 佔用（`wD:p2EP`），無法重複使用。若要派新 Pending，須改用下一個編號；但 D-100 仍被 #527（OPEN）封鎖，目前無可派的 High Pending 項目。

@@ -55,3 +55,5 @@ c4d756534 D-070: 明示 --permission-prompts auto 不走分類器、auto 模式�
 - main 既有 5 項 `d060_max_tokens` `no model configured` 測試失敗（CI build-test 可能因此仍 FAIL），需另開單補 `OMMD_MODEL`，請 lead 裁決。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #509 8e49bbd4fc37f8a1baee12feb014b5bda402581e（pr_merge.py）

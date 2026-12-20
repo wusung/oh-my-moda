@@ -52,3 +52,5 @@ d842360f7 Merge branch 'main' into SA-110-swe-20262048
 - goal 相關檔案有改動，#2、#3、#4、#7、#8、#9 需要回歸。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #528 49551a9ebf13424ea8d1ec3f86849335e60c2e97（pr_merge.py）
