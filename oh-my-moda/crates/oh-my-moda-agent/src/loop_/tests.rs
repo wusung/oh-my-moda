@@ -237,7 +237,7 @@ async fn test_permission_prompts_auto_approves() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
-    assert!(loop_.prompt_permission("Execute bash command: ls").await.unwrap());
+    assert!(matches!(loop_.answer_prompt("bash", &json!({}), "t1", "Execute bash command: ls").await.unwrap(), super::prompt_answer::PromptAnswer::Allow(None)));
 }
 
 #[tokio::test]
@@ -252,7 +252,7 @@ async fn test_permission_prompts_deny_denies() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
-    assert!(!loop_.prompt_permission("Execute bash command: ls").await.unwrap());
+    assert!(matches!(loop_.answer_prompt("bash", &json!({}), "t1", "Execute bash command: ls").await.unwrap(), super::prompt_answer::PromptAnswer::Deny(m) if m.contains("denied automatically")));
 }
 
 // --- Hook integration tests (BOOT-3) ---
@@ -461,9 +461,8 @@ fn test_permission_prompts_from_str_value() {
     // Invalid value rejected with a helpful message
     let err = PermissionPrompts::from_str_value("bogus").unwrap_err();
     assert!(err.contains("bogus"));
-    assert!(err.contains("user"));
-    assert!(err.contains("auto"));
-    assert!(err.contains("deny"));
+    assert!(err.contains("host"));
+    assert!(err.contains("none"));
 }
 
 

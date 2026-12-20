@@ -12,6 +12,7 @@ pub mod output_style;
 pub mod permission;
 pub mod permission_gate;
 pub mod permission_mode;
+pub mod permission_prompts;
 pub mod permission_rules;
 pub mod plans_dir;
 pub mod retention;

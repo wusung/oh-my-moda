@@ -8,6 +8,7 @@ mod d009_manual_reason;
 mod empty_response;
 mod max_turns;
 mod merge_args;
+mod prompt_answer;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 use max_turns::LimitSource;
 mod safety_gate;
@@ -17,13 +18,13 @@ use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::io::{IsTerminal, Write};
+use std::io::IsTerminal;
 use std::path::PathBuf;
 use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
-use crate::loop_helpers::{main_tool_arg, stdin_echo_suspended};
+use crate::loop_helpers::main_tool_arg;
 use crate::classifier::{ClassifierDecision, classifier_model_from_env};
 /// Check if we should show permission notifications (NOT in auto/accept/dontAsk mode).
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
@@ -441,7 +442,7 @@ impl AgenticLoop {
         match oh_my_moda_config::permission::decide(
             mode,
             prompts,
-            interactive,
+            prompt_answer::decide_interactive(settings, interactive),
             class,
             &rule,
             settings.permissions_fail_closed,
@@ -505,6 +506,7 @@ impl AgenticLoop {
         }
 
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
+        let mut updated_input: Option<Value> = None; // REQ-043：prompt tool 的 updatedInput
         match self.permission_gate(&tool_call.name, &tool_call.args).await {
                 ToolPermission::Deny(msg) => {
                     guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
@@ -516,13 +518,9 @@ impl AgenticLoop {
                 }
                 ToolPermission::NeedsPrompt(reason) => {
                     let description = format!("{}: {}", crate::classifier::tool_description(&tool_call.name, &tool_call.args), reason);
-                    match self.prompt_permission(&description).await? {
-                        true => {
-                            // User granted permission, proceed with tool execution
-                        }
-                        false => {
-                            // User denied permission
-                            let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                    match self.answer_prompt(&tool_call.name, &tool_call.args, &tool_call.id, &description).await? {
+                        prompt_answer::PromptAnswer::Allow(updated) => updated_input = updated,
+                        prompt_answer::PromptAnswer::Deny(denied_msg) => {
                             guard.record(&tool_call.name, &tool_call.args, &denied_msg);
                             if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
                                 crate::tool_render::render_tool_result(&denied_msg, true);
@@ -542,7 +540,7 @@ impl AgenticLoop {
                 }
         }
 
-        let merged_args = merge_args::merge_global_args(&tool_call.args, arguments);
+        let merged_args = merge_args::merge_global_args(updated_input.as_ref().unwrap_or(&tool_call.args), arguments);
 
         // REQ-189 FR-189-04/09：worktree 內部存取隔離（僅允許 worktree 內或 .worktreeinclude 路徑）。
         if let Some(deny_msg) = worktree_access::deny_message(&tool_call.name, &merged_args, &self.settings) {
@@ -631,70 +629,6 @@ impl AgenticLoop {
         }
         tool_results.push(denied_msg.clone());
         Ok(Some(denied_msg))
-    }
-
-    /// Prompt the user for permission to execute a tool
-    async fn prompt_permission(&self, description: &str) -> Result<bool, anyhow::Error> {
-        // Permission prompts target selects who answers the prompt.
-        match self.settings.permissions.prompts {
-            // FR-200-05: prompts=auto must not print a per-call approval line.
-            PermissionPrompts::Auto => return Ok(true),
-            // prompts=deny: refuse silently per call; the denial surfaces via the
-            // tool result block (FR-200-02), not a separate notice line.
-            PermissionPrompts::Deny => return Ok(false),
-            PermissionPrompts::User => {}
-        }
-
-        // FR-153-02：非互動（stdin 不是 TTY）且 --permission-prompts user 時，
-        // 首次需要權限的呼叫即以明確錯誤拒絕——不阻塞、不 EOF 迴圈。
-        if !std::io::stdin().is_terminal() {
-            eprintln!(
-                "--permission-prompts user but stdin is not an interactive terminal; refusing the tool call that requires permission (fail-fast): {}",
-                description
-            );
-            return Ok(false);
-        }
-
-        loop {
-            // Prompt the user
-            println!("\nPermission required for: {}", description);
-            print!("Allow this action? [y/n]: ");
-            let _ = std::io::stdout().flush();
-
-            // Read user input
-            let _ = std::io::stdout().flush();
-            let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
-                let mut input = String::new();
-                let n = oh_my_moda_ui::stdin_gate::read_line(&mut input)?;
-                Ok((n, input))
-            }).await?;
-
-            // EOF on stdin (non-interactive environments) defaults to deny.
-            let input = match read_result {
-                Ok((0, _)) => {
-                    eprintln!("stdin closed; denying permission by default");
-                    return Ok(false);
-                }
-                Ok((_, input)) => {
-                    // When kernel ECHO is off (not the default since D-018),
-                    // echo the answer line ourselves.
-                    if stdin_echo_suspended() {
-                        print!("{input}");
-                        let _ = std::io::stdout().flush();
-                    }
-                    input.trim().to_lowercase()
-                }
-                Err(_) => return Ok(false),
-            };
-
-            match input.as_str() {
-                "y" | "yes" => return Ok(true),
-                "n" | "no" => return Ok(false),
-                _ => {
-                    println!("Please enter 'y' for yes or 'n' for no.");
-                }
-            }
-        }
     }
 
     /// Convert internal message format to OpenAI message format
@@ -1026,11 +960,7 @@ impl AgenticLoop {
                                 // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
                             } else {
                                 // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
-                                let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
-                                    "{}：{}",
-                                    crate::classifier::tool_description(&tool_call.name, &tool_call.args),
-                                    reason
-                                ));
+                                let denied_msg = prompt_answer::auto_denied_message(self.settings.permissions.prompts, &tool_call.name, &tool_call.args, &reason);
                                 guard.record(&tool_call.name, &tool_call.args, &denied_msg);
                                 messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
                                 self.record_tool_result(&tool_call_id, &denied_msg);

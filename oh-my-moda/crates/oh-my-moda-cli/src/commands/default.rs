@@ -6,6 +6,7 @@ use serde_json::Value;
 
 mod print_output_style;
 mod print_permissions;
+mod print_prompts;
 
 /// REQ-071: configure Agent tool for subagent text forwarding in `--print` mode.
 fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
@@ -134,17 +135,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         let stats = std::sync::Arc::new(std::sync::Mutex::new(PrintStats::default()));
         let started = std::time::Instant::now();
-        // D-006: --print is non-interactive; default to deny (Claude Code
-        // parity, dontAsk semantics: unmatched tool calls are rejected).
-        // --permission-prompts auto remains available as an explicit opt-in.
-        let effective_prompts = match args.permission_prompts {
-            Some(p) => Some(p),
-            None => {
-                eprintln!("ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)");
-                Some(PermissionPrompts::Deny)
-            }
-        };
-        let print_settings = std::sync::Arc::new(crate::tools::with_tool_rules(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()), &args.allowed_tools, &args.disallowed_tools));
+        // REQ-043：--print 預設 host（CC 預設）；無 --permission-prompt-tool 時需要核准的呼叫直接拒絕。
+        let print_settings = print_prompts::apply(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()), args.permission_prompt_tool.as_deref(), &mcp_config);
+        let print_settings = std::sync::Arc::new(crate::tools::with_tool_rules(print_settings, &args.allowed_tools, &args.disallowed_tools));
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
