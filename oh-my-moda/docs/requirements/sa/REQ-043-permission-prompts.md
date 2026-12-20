@@ -131,6 +131,7 @@
 - AC-043-06：`--permission-prompts none --permission-prompt-tool …` 時，呼叫被拒，stub 收到 0 次 tools/call。
 - AC-043-07：`ommd --help` 的 PERMISSIONS 段不再出現 `deny ~ CC dontAsk`。
 - AC-043-08：舊值 `user`／`auto`／`deny` 的行為依 OQ-1 裁決補寫。
+  - PM 裁決後（OQ-1 選 B）：`--permission-prompts deny` 行為同 `none`、`user` 行為同 `host`，`auto` 維持現行自動核准；三者都 exit 0 照常執行，並在 stderr 各印一行 deprecation（含替代寫法：`deny`→`none`、`user`→`host` 或不帶旗標、`auto`→`--permission-mode bypassPermissions`）；`host`／`none` 不印 deprecation。
 
 ## 相依
 - REQ-153：權限模型、模式矩陣、deny 優先。
@@ -174,6 +175,11 @@ graph LR
 - **OQ-3（PM）SDK stdio control 協定**
   - `--permission-prompt-tool stdio` 搭配 stream-json `can_use_tool`（P12／P13）是 Agent SDK 的核准管道。
   - ommd 是否要支援（另開 REQ）？
+
+### PM 裁決（2026-12-20）
+- **OQ-1：選 B（過渡）。** 接受 `host`／`none`（預設 `host`）；舊值 `user`／`auto`／`deny` 保留為別名並在 stderr 印 deprecation（行為見 AC-043-08），移除時點＝下一個 minor 版，且須在 OQ-2 的替代路徑（SA-307）已部署之後。理由：產品原則對標 CC，但 qa 驗收腳本、swe-ommd 與既有使用者大量使用 `--permission-prompts auto`，A 會讓它們一次全壞；C 的 `auto` 與 CC `--permission-mode auto`（分類器）撞名、語意相反，不符合 moda 例外條件（非平台需要）。`ommd --help` 的 PERMISSIONS 段依 FR-043-06 改寫，並標明舊值已棄用。
+- **OQ-2：一併排程。** 另立 SA-307：`--permission-mode` 接受 CC 值（`default`、`acceptEdits`、`plan`、`auto`、`dontAsk`、`bypassPermissions`），規格依 REQ-153；`auto` 別名移除須等 SA-307 部署。SA-043 本身（host／none＋別名）不依賴 SA-307，可先做。
+- **OQ-3：不在本版範圍，不另開 REQ。** SDK stdio control（`--permission-prompt-tool stdio`＋`can_use_tool`）屬 Agent SDK 整合，ommd 目前無 SDK 使用情境；日後有 SDK 需求時由 sa 另提 REQ。FR-043-04 的 `--permission-prompt-tool <mcp tool>` 保留在本 REQ 範圍。
 
 ## 變更紀錄
 - 2026-12-06：初版（依 `claude --help`，值未定）。
