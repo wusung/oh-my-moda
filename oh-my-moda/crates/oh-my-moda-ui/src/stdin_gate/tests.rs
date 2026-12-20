@@ -1,0 +1,32 @@
+use super::*;
+
+/// pending 為全域狀態：本檔所有斷言集中在單一測試，避免並行測試互相干擾。
+#[test]
+fn pending_and_prompt_flag() {
+    let _ = take_pending_line();
+    let _ = take_pending_line();
+
+    // 未完成的一行全部取出，標記為不完整。
+    push_pending(b"ab");
+    assert_eq!(take_pending_line(), (b"ab".to_vec(), false));
+    assert_eq!(take_pending_line(), (Vec::new(), false));
+
+    // 含換行時只取到第一個 `\n`，其餘保留且順序不變。
+    push_pending(b"yes\nno");
+    push_pending(b"\n");
+    assert_eq!(take_pending_line(), (b"yes\n".to_vec(), true));
+    assert_eq!(take_pending_line(), (b"no\n".to_vec(), true));
+
+    // 完整一行在 pending 時，read_line 不必讀 stdin。
+    push_pending(b"y\n");
+    let mut line = String::new();
+    assert_eq!(read_line(&mut line).unwrap(), 2);
+    assert_eq!(line, "y\n");
+
+    // 提示等待標記隨 guard 生滅。
+    assert!(!prompt_waiting());
+    let guard = PromptGuard::new();
+    assert!(prompt_waiting());
+    drop(guard);
+    assert!(!prompt_waiting());
+}
