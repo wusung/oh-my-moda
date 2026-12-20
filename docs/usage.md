@@ -856,6 +856,14 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 
 `agent loop 對齊` 使 ommd 的代理循環行為與 Claude Code 保持一致，包括互動模式、工具呼叫與回應呈現等方面。
 
+- `-p` 也套用 `--append-system-prompt`（之前只在互動模式生效）。system prompt 的組成順序為：基本提示 → AGENTS.md → `--append-system-prompt` 內容。
+- `OMMD_DEBUG=1`：每個回合在 stderr 印一行實際送給模型的工具清單，依名稱排序；`-p` 與互動模式一致。`OMMD_DEBUG` 必須設為非空值才會生效。
+
+```bash
+ommd -p --append-system-prompt "回答一律使用繁體中文" "說明這個 repo"
+OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
+```
+
 （對應 SA-202）
 
 ### /context 指令（對應 SA-099 / REQ-080）
