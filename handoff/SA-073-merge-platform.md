@@ -40,3 +40,5 @@
 - AC-015-02：`ommd --max-tokens -5 --print "test"` → `Error: invalid max-tokens value`，exit 非 0
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #516 849e4a9cdec4c6fad135a7d638f05efea1ad8040（pr_merge.py）
