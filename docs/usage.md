@@ -1452,3 +1452,14 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 - 尚未支援：`agent`、`session`、`plugin` 等子命令不讀取這兩個 CLI 旗標。
 
 （對應 SA-013）
+
+### Grep 工具搜尋非 UTF-8 檔案（OMMD-UTF8-ERROR）
+
+修正前，agent 的 Grep 工具遇到非 UTF-8 檔案時，整次搜尋會失敗（`stream did not contain valid UTF-8`）。修正後行為對齊 ripgrep（Claude Code 的 Grep）：
+
+- 非 UTF-8 文字檔（例：Latin-1）照常比對。無法解碼的位元組顯示為 `�`，例：`path:1:caf� NEEDLE`。
+- 含 NUL 位元組的檔案視為二進位檔：搜尋目錄時靜默略過；明確指定單一檔案時回傳空的 `matches`，並在 `notes` 附 `binary file skipped (found "\0" byte around offset N)`。
+- 搜尋目錄時，個別檔案讀取失敗（例：權限不足）會記入 `errors` 陣列，其餘檔案照常比對；明確指定的單一檔案讀不到時回報錯誤。
+- `matches` 格式不變；`errors`、`notes` 只在有內容時出現。
+
+（對應 OMMD-UTF8-ERROR）
