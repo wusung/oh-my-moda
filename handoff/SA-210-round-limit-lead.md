@@ -36,3 +36,5 @@
 **先前退回的 head：** 691ca7a93789、7543fc5ed69a、8573ed0929e3、a7fcc48a28e0、c829171fd1dd、f511807a4750（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 09785ee5cb85c0352c52f431a9d141d05ff06e91 續做|作廢|排除 <理由>`；只對 head 09785ee5cb85 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** 09785ee5cb85c0352c52f431a9d141d05ff06e91 排除 到下一版；分支反覆與 main 衝突且 CI 失敗（run 50608631344），SA-210 需求（Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串）仍有效，由 PM 以 release-plan.sh 排除；PR #489 關閉，merge-platform 歸檔。
