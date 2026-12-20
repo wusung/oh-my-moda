@@ -53,6 +53,17 @@ if [ -z "$BASEBIN" ] && [ -n "$lf" ] && [ -x "$pbin" ]; then
   [[ $bv =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$bv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$lf^{commit}" 2>/dev/null)" ] \
     && BASEBIN=$pbin
 fi
+# 固定執行檔（2026-12-20 REGRESS-ecabb7cb9 誤判：v0.8.0-rc.13 回歸跑約 1 小時，中途 18:23 主執行檔換成 v0.9.0-rc.1，
+#   後半段腳本測到別版、報 11 項假新失敗）：開始時把受測與基準執行檔複製進沙盒，之後一律用副本；rc 部署紀錄另核對 --version。
+BIN0=$BIN; case $BIN0 in /*) ;; *) BIN0=$HOME/.cargo/bin/$BIN0 ;; esac
+pin_bin() { # <來源> <名稱> → 印副本路徑；失敗回 1
+  local d=$SB/.regress-bin; mkdir -p "$d" && cp -p "$1" "$d/$2" && chmod u+x "$d/$2" && echo "$d/$2"; }
+BIN=$(pin_bin "$BIN0" "$(basename "$BIN0")") || { echo "REGRESS SKIP 複製受測執行檔失敗（$BIN0）"; exit 1; }
+PINV=$(env -i PATH=/usr/bin:/bin HOME="$HOME" timeout 10 "$BIN" --version 2>/dev/null | awk 'NR==1{print $2}')
+SVF=$(jq -r '.semver // ""' "$DJ" 2>/dev/null)
+if [[ $SVF =~ -rc\.[0-9]+$ ]] && [ "$PINV" != "$SVF" ]; then
+  log regress "略過 $H：受測執行檔版本 ${PINV:-?} ≠ 部署紀錄 $SVF（$BIN0 已被換掉）"; echo "REGRESS SKIP $H 執行檔版本 ${PINV:-?} 與部署紀錄 $SVF 不符"; exit 0; fi
+if [ -n "$BASEBIN" ]; then BASEBIN=$(pin_bin "$BASEBIN" "base-$(basename "$BASEBIN")") || BASEBIN=; fi
 base_fails() { # <腳本> → 0＝基準執行檔也 FAIL（既有缺口）
   [ -n "$BASEBIN" ] || return 1
   [ "${rc:-}" = 86 ] && return 1   # HOME-GUARD 已命中（rc=86）：不以基準執行檔重跑同一支腳本（避免二次破壞真 HOME；review PR-452）
@@ -96,7 +107,7 @@ for s in "${S[@]}"; do
   fi
   [ -n "$HGSTOP" ] && { [[ " $newfail" == *" $id "* ]] || newfail+="$id "; log regress "HOME-GUARD 中止本輪（${HGSTOP# } 改動 Claude Code 設定）"; break; }   # 一定寫 triage 單（腳本未隔離 HOME → 交 qa）
 done
-{ echo "# 驗收回歸 $H（$BIN $(jq -r '.semver // ""' "$DJ")；$(date '+%F %T')；沙盒 $SB）"
+{ echo "# 驗收回歸 $H（$BIN0 ${PINV:-$(jq -r '.semver // ""' "$DJ")}，固定副本 $BIN；$(date '+%F %T')；沙盒 $SB）"
   echo "上一份：${prev:-（無）}。腳本：$TD（${#S[@]} 支）。"
   echo; echo "| Task | 結果 | PASS | FAIL | SKIP | 耗時 | 腳本 commit |"; echo "|---|---|---|---|---|---|---|"; printf '%s' "$rows"
   [ -n "$detail" ] && { echo; echo "## 失敗明細"; printf '%s' "$detail"; }
@@ -110,9 +121,9 @@ if [ -n "$newfail" ] && [ -z "${REGRESS_DRY:-}" ]; then
 **Task ID:** REGRESS-$H（驗收回歸：已驗收功能在部署 $H 後壞掉）
 **From:** regress-acceptance.sh（自動）
 **To:** rel-triage（出版專用臨時 tab，推進器規則 3c 以 scripts/py/rel_start.py 開）
-**Background:** 部署 $H（$BIN）後重跑 qa 納管的驗收腳本，以下任務新出現失敗（上一份報告 ${prev:-無} 中為 PASS 或未列）：${newfail% }。報告：$REP。
+**Background:** 部署 $H（$BIN0 ${PINV:-}）後重跑 qa 納管的驗收腳本，以下任務新出現失敗（上一份報告 ${prev:-無} 中為 PASS 或未列）：${newfail% }。報告：$REP。
 **Scope:** 依 handoff/TRIAGE-procedure.md 判定根因與歸屬（哪個 commit 弄壞、屬哪個任務），請 rel-pm 登錄 defect、rel-triage 派 rel-swe（\`rel-swe-<n>\`，上限 REL_CAP）從 main 修、走批次（修正分支命名 \`REGRESS-$H-<swe>\` 會自動 cherry-pick 到部署 $H 的待正式線與更新的線；用 \`<TaskID>-…\` 命名時該 TaskID 須屬於該線，或請 PM \`release-plan.sh --include <TaskID>@<版號>\`）；腳本本身有誤（環境、逾時、腳本寫錯）時寫明，交 qa 修腳本（下次驗收時重寫）。
-**Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；重現：\`cd <新沙盒> && bash $TD/<TaskID>.sh <沙盒> $BIN\`。
+**Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；重現：\`cd <新沙盒> && bash $TD/<TaskID>.sh <沙盒> $BIN0\`。
 
 ## Reply
 EOF
