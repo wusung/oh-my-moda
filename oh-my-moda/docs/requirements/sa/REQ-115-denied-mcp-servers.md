@@ -18,6 +18,11 @@
 - FR-115-05：managed settings 的 `deniedMcpServers` 優先序不變（managed > user > project），且本語義變更不得放寬任何既有拒絕清單的效果（安全方向：名稱型項目僅縮小範圍，URL 型項目範圍不變）。
 - FR-115-06：啟動時若 `deniedMcpServers` 同時含名稱與 URL 項目，兩者都須生效；衝突（某項目同時被兩者命中）以「拒絕」為準。
 - FR-115-07：`/status` 或 `/mcp` 的診斷輸出應能區分「被政策隱藏」與「不存在」，至少在 debug log 中提供。
+- FR-115-08（Lead 裁決 2026-12-20，見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-124-swe-20261881.md）：`deniedMcpServers` 是陣列，每個元素是物件，寫法對齊 CC managed settings：
+  - 名稱型：`{ "serverName": "<名稱>" }`。
+  - URL 型：`{ "serverUrl": "<URL>" }`。
+  - 其他形狀在載入時報錯，錯誤要能定位到設定檔與元素位置。其他形狀包括：字串元素（例 `"name:example"`）、沒有這兩個鍵的物件、值不是字串。
+- FR-115-09（Lead 裁決）：URL 比對前只做兩種正規化：scheme 與 host 轉小寫、去掉結尾的 `/`。其餘部分精確比對，不做子網域或模糊推斷（NFR-115-02）。
 
 # 非功能需求
 - NFR-115-01：隱藏動作不得發起對 connector 端點的額外網路請求（純本地過濾）。
@@ -25,9 +30,17 @@
 - NFR-115-03：變更 `deniedMcpServers` 後無需重啟即依一般 settings 熱重載行為生效（或明示需重啟）。
 
 # 驗收條件（可測試）
-- AC-115-01：設定 `deniedMcpServers: ["name:example"]`（名稱型）時，名稱為 `example` 的 connector 不出現；同 URL 下名稱為 `example2` 的 connector 仍然出現。
-- AC-115-02：設定 `deniedMcpServers` 為 `https://<host>/mcp`（URL 型）時，該 URL 下所有名稱的 connector 均不出現。
-- AC-115-03：同時設定 name 與 URL 兩種項目時，兩者皆生效。
+- AC-115-01：名稱型。
+  - 設定 `"deniedMcpServers": [{ "serverName": "example" }]`。
+  - 名稱為 `example` 的 server 不出現；同 URL 下名稱為 `example2` 的 server 仍然出現。
+- AC-115-02：URL 型。
+  - 設定 `"deniedMcpServers": [{ "serverUrl": "https://<host>/mcp" }]`。
+  - 該 URL 下所有名稱的 server 都不出現。
+  - 正規化：寫成 `HTTPS://<HOST>/mcp/` 時效果相同；`https://<host>/mcp2` 不受影響（精確比對）。
+- AC-115-03：同時設定 `{ "serverName": … }` 與 `{ "serverUrl": … }` 兩種項目時，兩者都生效。
+- AC-115-06：形狀錯誤。
+  - 設定 `"deniedMcpServers": ["name:example"]`（字串元素）或 `[{ "foo": "x" }]` 時，載入報錯。
+  - 錯誤訊息含設定檔路徑與元素索引（例 `deniedMcpServers[0]`）。
 - AC-115-04：移除名稱型項目後，對應 connector 重新出現（熱重載或重啟後）。
 - AC-115-05：project settings 的 `deniedMcpServers` 不得覆寫 managed settings 的同名設定。
 
@@ -42,5 +55,23 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
 
 # 開放問題
 - changelog 未說明「名稱型」的確切鍵格式（是否為 `"name:xxx"` 前綴、或裸名稱、或與 URL 同陣列的字串型別區分規則）；實作前需對照官方 settings 文件或實測確認。
+  - **已裁決（Lead 2026-12-20）：** 物件型 `{ "serverName" }`／`{ "serverUrl" }`，見 FR-115-08。
 - URL 正規化規則（尾斜線、預設埠、大小寫）未述明。
+  - **已裁決（Lead）：** 只把 scheme 與 host 轉小寫、去掉結尾 `/`，其餘精確比對，見 FR-115-09。
 - 被隱藏項目在 telemetry 中是否計數，未述明。
+  - **已裁決（Lead）：** 不計數，本專案沒有對應的遙測。
+- OQ-4（PM，2026-12-20 SA 對照官方文件新增）：CC managed-mcp 文件與 Lead 裁決的範圍有兩處差異。
+  - 差異一：CC 的 `deniedMcpServers` 還接受 `{ "serverCommand": [...] }`（stdio server 依指令精確比對）。
+  - 差異二：CC 的 `serverUrl` 支援 `*` 萬用字元，原文例 `{ "serverUrl": "https://*.untrusted.example.com/*" }`。
+  - 來源：https://code.claude.com/docs/en/managed-mcp「Policy-based control with allowlists and denylists」，2026-12-20 讀取。
+  - 本次只依 Lead 裁決修訂，沒有把這兩項加進 FR；SA-124 已依裁決實作並 PASS。
+  - 是否補齊（另立任務），或列為 moda 例外，請 PM 裁決。
+  - SA 建議另立任務補齊：對標 CC，且萬用字元屬於 CC 寫法，不算模糊推斷。
+
+# 變更紀錄
+- 2026-12-05：初版，依 CC 2.1.330 changelog 撰寫。
+- 2026-12-20：依 Lead 裁決（/home/ubuntu/Workspace/oh-my-moda/handoff/SA-124-swe-20261881.md）修訂（SA-124 PASS 後 PM 派工）。
+  - 新增 FR-115-08（物件型 `serverName`／`serverUrl`，其他形狀載入報錯）與 FR-115-09（URL 正規化）。
+  - AC-115-01～03 改用物件寫法，新增 AC-115-06（形狀錯誤）。
+  - 三項舊開放問題標為已裁決。
+  - 新增 OQ-4：CC 的 `serverCommand` 與 `serverUrl` 萬用字元，待 PM 裁決。
