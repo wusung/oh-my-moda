@@ -9,3 +9,10 @@
 **暫行：** PM 撤回時照 dd3d90bef 方式追加「## 重驗（待 qa）」段（#447 合入後佔位段會判 STALE 排 qa）。
 
 ## Reply
+
+**進度（coordinator 2026-12-20 09:52）：** PR #447 已合入（08:59），已派背景子代理 pr/acc-withdrawn（ACCEPT-procedure-pm.md 撤回段格式＋acc_verdict／acc_latest／acc_stale／work_audit 支援 WITHDRAWN，同一 PR）。
+
+**進度（coordinator 2026-12-20 10:05）：** PR #474（pr/acc-withdrawn）已開，POLICY auto；合入後寫 Done。
+**裁決：** regress-acceptance.sh:87 掃全檔 `ACCEPTANCE PASS` 不改——撤回後舊 PASS 仍算「已驗收」，回歸失敗會擋正式版，屬保守方向（撤回即代表未確認通過，擋下合理）；改用 acc_verdict 會連帶放寬「重驗段未判定」的情形，放寬出版閘門不在本單範圍。
+
+**進度（coordinator 2026-12-20 11:15）：** PR #474 POLICY auto，排在 review 佇列；合入後寫 Done。

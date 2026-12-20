@@ -43,3 +43,5 @@ ba1a1f825 D-055: memory write 先寫檔再更新索引、空描述用名稱、CC
 - `module_lint.py --repo <worktree>`：MODULE-LINT OK 372
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #467 3bdbe3c53b2c64837f32c78004a8daea20a6a726（pr_merge.py）

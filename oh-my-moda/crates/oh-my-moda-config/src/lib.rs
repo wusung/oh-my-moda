@@ -14,5 +14,6 @@ pub mod permission_rules;
 pub mod retention;
 pub mod safety_refusal;
 pub mod settings;
+pub mod tool_rules;
 pub use settings::*;
 pub use output_style::*;

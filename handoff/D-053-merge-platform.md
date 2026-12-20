@@ -56,3 +56,5 @@
 - 執行期（agent）載入 local scope 的 `~/.ommd.json` 伺服器不在本單範圍。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #461 4d6cae050974e66b128df7c6c398d73b05b64d7a（pr_merge.py）

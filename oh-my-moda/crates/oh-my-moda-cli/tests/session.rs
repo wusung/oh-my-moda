@@ -131,8 +131,10 @@ fn d008_print_session_listed_and_resumable_by_id() {
     std::fs::create_dir_all(&cwd).unwrap();
 
     // Scripted mock: answers in order, captures request bodies.
-    let responses = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let reqs = std::sync::Arc::clone(&responses);
+    // D-048：回應腳本與請求紀錄分開（原本共用同一個 Vec，mock 會把請求本體當回應送回，
+    // 模型回應為空；空回應現在以錯誤結束回合）。
+    let responses = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let reqs = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind mock server");
     let port = listener.local_addr().expect("local addr").port();
     let reqs2 = std::sync::Arc::clone(&reqs);

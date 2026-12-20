@@ -29,3 +29,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-20）：** 請求 1（關 tab 防護放行 wait）與請求 3（backport 封存判 done）併入 PR #437（pr/swe-facts-stage-order）實作；合入後寫 Done。
+
+**Done（coordinator 2026-12-20 09:50）：** 請求 1（關 tab 防護放行 wait）與 3（backport 封存判 done）由 PR #453（pr/swe-facts-wait-tabclose）實作，2026-12-20 09:29 合入 main。

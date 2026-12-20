@@ -85,6 +85,8 @@ pub trait Model: Send + Sync {
 pub struct Usage {
     pub input_tokens: u64,
     pub output_tokens: u64,
+    /// D-048：回應的 `stop_reason`（endpoint 有回報時）；隨 usage 一起寫入 session transcript。
+    pub stop_reason: Option<crate::stop_reason::StopReason>,
 }
 
 /// The response from a model generation.

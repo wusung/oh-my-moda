@@ -1,0 +1,138 @@
+//! `ommd doctor` probes whose result depends on the environment (REQ-065
+//! FR-065-03): search self-test, auto-update configuration, shell start time.
+
+use oh_my_moda_agent::tool::{GrepTool, Tool};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Instant;
+
+/// Env var that disables non-essential traffic (FR-065-06).
+pub(super) const TRAFFIC_ENV: &str = "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC";
+/// Env var that disables the auto-updater (Claude Code compatible).
+pub(super) const AUTOUPDATER_ENV: &str = "DISABLE_AUTOUPDATER";
+const SEARCH_PROBE_TEXT: &str = "ommd doctor search probe\n";
+const SEARCH_PROBE_PATTERN: &str = r"search\s+probe";
+
+/// Truthy env value: `1`, `true`, `yes`, `on` (case-insensitive).
+pub(super) fn truthy(v: &str) -> bool {
+    matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
+}
+
+pub(super) fn env_truthy(key: &str) -> bool {
+    std::env::var(key).map(|v| truthy(&v)).unwrap_or(false)
+}
+
+/// Runs the built-in Grep tool (the same engine the agent uses) against a probe
+/// file under `base` and reports `OK (bundled)` or `failed (<reason>)`.
+pub(super) async fn search_status(base: &Path) -> String {
+    match search_self_test(base).await {
+        Ok(()) => "OK (bundled)".to_string(),
+        Err(e) => format!("failed ({e})"),
+    }
+}
+
+async fn search_self_test(base: &Path) -> Result<(), String> {
+    let dir = tempfile::Builder::new()
+        .prefix("ommd-doctor-")
+        .tempdir_in(base)
+        .map_err(|e| format!("cannot create probe dir in {}: {e}", base.display()))?;
+    let file = dir.path().join("probe.txt");
+    std::fs::write(&file, SEARCH_PROBE_TEXT).map_err(|e| format!("cannot write probe file: {e}"))?;
+    let args = serde_json::json!({
+        "pattern": SEARCH_PROBE_PATTERN,
+        "path": dir.path().to_string_lossy(),
+    });
+    let out = GrepTool::new()
+        .invoke(args)
+        .await
+        .map_err(|e| format!("grep error: {e}"))?;
+    let hits = out.get("matches").and_then(Value::as_array).map_or(0, Vec::len);
+    if hits == 1 {
+        Ok(())
+    } else {
+        Err(format!("expected 1 match, got {hits}"))
+    }
+}
+
+/// Settings files in precedence order (managed first), parsed as raw JSON/YAML values.
+pub(super) fn settings_json(paths: &[PathBuf]) -> Vec<(PathBuf, Value)> {
+    paths
+        .iter()
+        .filter_map(|p| {
+            let text = std::fs::read_to_string(p).ok()?;
+            let yaml = p.extension().is_some_and(|e| e == "yaml" || e == "yml");
+            let v: Value = if yaml {
+                serde_yaml::from_str(&text).ok()?
+            } else {
+                serde_json::from_str(&text).ok()?
+            };
+            Some((p.clone(), v))
+        })
+        .collect()
+}
+
+/// Auto-update state, Claude Code precedence: process env, then settings
+/// (`env.DISABLE_AUTOUPDATER`, `autoUpdates: false`), else `enabled`.
+pub(super) fn auto_updates_status(
+    env: &dyn Fn(&str) -> Option<String>,
+    settings: &[(PathBuf, Value)],
+) -> String {
+    for key in [TRAFFIC_ENV, AUTOUPDATER_ENV] {
+        if env(key).is_some_and(|v| truthy(&v)) {
+            return format!("disabled (set by env: {key})");
+        }
+    }
+    for (path, v) in settings {
+        let settings_env = v.get("env").and_then(|e| e.get(AUTOUPDATER_ENV));
+        let env_disabled = match settings_env {
+            Some(Value::String(s)) => truthy(s),
+            Some(Value::Bool(b)) => *b,
+            Some(Value::Number(n)) => n.as_i64() == Some(1),
+            _ => false,
+        };
+        if env_disabled {
+            return format!("disabled (set by settings env: {AUTOUPDATER_ENV} in {})", path.display());
+        }
+        if v.get("autoUpdates").and_then(Value::as_bool) == Some(false) {
+            return format!("disabled (set by config: autoUpdates in {})", path.display());
+        }
+    }
+    "enabled".to_string()
+}
+
+/// `autoUpdatesChannel` from the highest-precedence settings file, default `latest`.
+pub(super) fn auto_update_channel(settings: &[(PathBuf, Value)]) -> String {
+    settings
+        .iter()
+        .find_map(|(_, v)| v.get("autoUpdatesChannel").and_then(Value::as_str))
+        .unwrap_or("latest")
+        .to_string()
+}
+
+/// Fastest of 3 runs of `<shell> --version` (no startup files read).
+pub(super) fn shell_start_line() -> String {
+    let shell = std::env::var("SHELL")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/bin/sh".to_string());
+    let mut best: Option<u128> = None;
+    for _ in 0..3 {
+        let start = Instant::now();
+        let status = Command::new(&shell)
+            .arg("--version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if let Err(e) = status {
+            return format!("- Shell start: failed ({shell}: {e})");
+        }
+        let ms = start.elapsed().as_millis();
+        best = Some(best.map_or(ms, |b| b.min(ms)));
+    }
+    format!(
+        "- Shell start, without startup files: {} ms (fastest of 3 runs of {shell} --version)",
+        best.unwrap_or(0)
+    )
+}

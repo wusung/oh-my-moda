@@ -34,3 +34,22 @@ fn parse_env_and_header_kv() {
     );
     assert!(parse_header_kv("NO_COLON").is_err());
 }
+
+/// D-053：讀取 `type` 優先、沒有才讀舊 `transport`；寫入只用 `type`。
+#[test]
+fn type_field_preferred_over_legacy_transport() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join(".mcp.json");
+    fs::write(
+        &path,
+        r#"{"mcpServers":{"a":{"type":"http","url":"u"},"b":{"transport":"sse","url":"u"},"c":{"type":"http","transport":"sse","url":"u"}}}"#,
+    )
+    .unwrap();
+    let servers = load_config(&path).unwrap();
+    assert_eq!(servers["a"].transport, "http");
+    assert_eq!(servers["b"].transport, "sse");
+    assert_eq!(servers["c"].transport, "http");
+    save_config(&path, &servers).unwrap();
+    let raw = fs::read_to_string(&path).unwrap();
+    assert!(raw.contains(r#""type": "sse""#) && !raw.contains("\"transport\""), "{raw}");
+}

@@ -5,11 +5,15 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 W="$SB/acc-D-036"; rm -rf "$W"; mkdir -p "$W"
+# 隔離 HOME（INCIDENT-claude-json-purge）；真實模型只經 moda_env.py 注入的 OMMD_BASE_URL／OMMD_MODEL／OMMD_AUTH_TOKEN，其餘 MODA_*／ANTHROPIC_*／OMMD_API_KEY 清掉
+export HOME="$SB/D-036-home"; rm -rf "$HOME"; mkdir -p "$HOME"
+for v in $(env | sed -n 's/^\(\(MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p') OMMD_API_KEY; do unset "$v"; done
 
-# 沙盒內最小 stdio MCP server（換行分隔 JSON-RPC 2.0）：argv[1]=收訊紀錄檔，argv[2]=模式（hang-init：不回 initialize；linger：stdin 關閉後仍存活 60 秒，模擬不理會 EOF 的 server）
+# 沙盒內最小 stdio MCP server（換行分隔 JSON-RPC 2.0）：argv[1]=收訊紀錄檔，argv[2]=模式（hang-init：不回 initialize；linger：stdin 關閉後仍存活 60 秒，模擬不理會 EOF 的 server；linger-noterm：linger＋忽略 SIGTERM）
 cat > "$W/srv.py" <<'EOF'
-import sys, json, os, time
+import sys, json, os, time, signal
 log = open(sys.argv[1], 'a'); mode = sys.argv[2] if len(sys.argv) > 2 else ""
+if "noterm" in mode: signal.signal(signal.SIGTERM, signal.SIG_IGN)
 log.write("SPAWN pid=%d env=%s\n" % (os.getpid(), os.environ.get("D036_ENV", ""))); log.flush()
 sys.stderr.write("STDERR-LEAK-D036\n"); sys.stderr.flush()
 def send(o): sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
@@ -27,18 +31,18 @@ for line in sys.stdin:
         n = m["params"]["name"]; a = m["params"].get("arguments") or {}
         if n == "echo": send({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": "ECHO-D036:" + str(a.get("text", ""))}], "isError": False}})
         elif n == "boom": send({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": "BOOM-D036 failure"}], "isError": True}})
-        elif n == "slow": time.sleep(20); send({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": "SLOW-DONE"}]}})
+        elif n == "slow": log.write("SLOW-START\n"); log.flush(); time.sleep(20); send({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": "SLOW-DONE"}]}})
         else: send({"jsonrpc": "2.0", "id": i, "error": {"code": -32602, "message": "unknown tool"}})
     elif meth == "resources/read":
         send({"jsonrpc": "2.0", "id": i, "result": {"contents": [{"uri": m["params"]["uri"], "mimeType": "text/plain", "text": "RES-D036-CONTENT"}]}})
     elif i is not None:
         send({"jsonrpc": "2.0", "id": i, "error": {"code": -32601, "message": "method not found"}})
 log.write("EOF\n"); log.flush()
-if mode == "linger": time.sleep(60)
+if "linger" in mode: time.sleep(60)
 EOF
 srv() { printf '{"command":"python3","args":["-I","%s/srv.py","%s/%s"%s],"env":{"D036_ENV":"ENVOK-D036"}}' "$W" "$W" "$1" "${2:+,\"$2\"}"; }
 printf '{"mcpServers":{"t":%s,"lz":%s}}' "$(srv a.log linger)" "$(srv lz.log)" > "$W/a.json"
-printf '{"mcpServers":{"t":%s,"h":%s,"u":{"url":"http://127.0.0.1:9/mcp"}}}' "$(srv b.log)" "$(srv h.log hang-init)" > "$W/b.json"
+printf '{"mcpServers":{"t":%s,"h":%s,"u":{"url":"http://127.0.0.1:9/mcp"}}}' "$(srv b.log linger)" "$(srv h.log hang-init)" > "$W/b.json"
 printf '{"mcpServers":{"t":%s}}' "$(srv c.log)" > "$W/c.json"
 alive() { pgrep -f "$W/srv.py" >/dev/null && echo yes || echo no; }
 
@@ -65,9 +69,6 @@ else ng 1b "server 未收到 tools/call 或 resources/read：$(grep RX <<<"$rx" 
 # 1b-list tools/list：McpTool 無觸發 tools/list 的 operation，黑箱不可達
 grep -q '"method":"tools/list"' <<<"$rx" && ok 1b-list "server 收到 tools/list" || skip 1b-list "ommd 無觸發 tools/list 的路徑（mcp 工具僅 list_servers／call_tool／read_resource），黑箱未觀測；原始碼見驗收檔"
 
-# 1d server stderr 不混入 ommd 輸出；ommd 結束後子程序收掉
-grep -q 'STDERR-LEAK-D036' <<<"$outA" && ng 1d "server stderr 混入 ommd 輸出" || { [ "$aliveA" = no ] && ok 1d "輸出無 server stderr 字樣；不理會 stdin EOF 的 server 在 ommd 結束 2 秒後已不存在" || ng 1d "server stderr 未混入，但 ommd 結束 2 秒後不理會 stdin EOF 的 server 仍存活（未 kill）：$psA"; }
-
 # 1e 同一 server 同一 session 只 spawn 一次；未使用的 server 不 spawn（lazy）
 nsp=$(grep -c '^SPAWN' "$W/a.log" 2>/dev/null); ncall=$(grep -c '"method":"tools/call"' "$W/a.log" 2>/dev/null)
 if [ "${nsp:-0}" = 1 ] && [ "${ncall:-0}" -ge 2 ] && [ ! -e "$W/lz.log" ]; then ok 1e "server t 收 ${ncall} 次 tools/call 只 spawn 1 次；未使用的 lz 未啟動"
@@ -84,7 +85,12 @@ else ng 2 "echo=$r_echo res=$r_res boom(is_error true)=$r_boom list_servers=$r_l
 # Run B：逾時（MCP_TIMEOUT／MCP_TOOL_TIMEOUT=3000 ms）與 url-only server
 outB=$(MCP_TIMEOUT=3000 MCP_TOOL_TIMEOUT=3000 timeout 100 "$BIN" -p --permission-prompts auto --mcp-config "$W/b.json" --output-format stream-json --verbose \
   "Use the mcp tool for each step, in order, one call per step, continue even if a step fails: (1) call_tool on server t, tool_name slow, tool_args {}. (2) call_tool on server h, tool_name echo, tool_args {\"text\":\"x\"}. (3) call_tool on server u, tool_name echo, tool_args {\"text\":\"x\"}. Then print every tool result or error verbatim." </dev/null 2>&1 | head -400)
-jB=$(grep '^{' <<<"$outB"); pkill -f "$W/srv.py" 2>/dev/null
+jB=$(grep '^{' <<<"$outB"); sleep 2; aliveB=$(alive); psB=$(pgrep -af "$W/srv.py" | head -3); slowB=$(grep -c SLOW-START "$W/b.log" 2>/dev/null); pkill -f "$W/srv.py" 2>/dev/null
+
+# 1d server stderr 不混入 ommd 輸出；ommd 結束後子程序收掉（重驗：Run A linger server；Run B linger server 且 slow 工具執行中被 MCP_TOOL_TIMEOUT 放棄）
+if grep -q 'STDERR-LEAK-D036' <<<"$outA$outB"; then ng 1d "server stderr 混入 ommd 輸出"
+elif [ "$aliveA" = no ] && [ "$aliveB" = no ] && [ "${slowB:-0}" -ge 1 ]; then ok 1d "輸出無 server stderr；Run A（linger）與 Run B（linger＋slow 執行中，SLOW-START×$slowB）ommd 結束 2 秒後 pgrep -af srv.py 皆無"
+else ng 1d "Run A 存活=$aliveA（$psA）；Run B 存活=$aliveB slow 啟動=${slowB:-0}（$psB）"; fi
 
 NQ='[^"\\]*'   # 截到 JSON 跳脫引號前
 # 1c 逾時：交握與單次請求都有逾時，可用 MCP_TIMEOUT／MCP_TOOL_TIMEOUT 覆寫，錯誤寫明 server 與方法
@@ -101,9 +107,72 @@ h3=$(grep '"type":"tool_result"' <<<"$jB" | grep -o '[^"\\]*HTTP MCP transport n
 skip 4 "原始碼證據，未黑箱：rg -n '#\[tokio::test\]' crates/oh-my-moda-mcp/tests/stdio_client_test.rs"
 
 # 5 完工黑箱：--mcp-config <cfg> -p "call tool echo on server t with text hi"
-outC=$(timeout 80 "$BIN" --mcp-config "$W/c.json" --permission-prompts auto -p "call tool echo on server t with text hi" </dev/null 2>&1 | head -200)
-if grep -q 'ECHO-D036:hi' <<<"$outC" && grep -q '"name":"echo"' "$W/c.log" 2>/dev/null; then ok 5 "回覆含 ECHO-D036:hi，server 收到 tools/call echo"
+# 真實模型對此模糊提示偶爾不用 mcp 工具（rc.8 重驗首跑 1 次），最多嘗試 2 次；印出嘗試次數
+for try5 in 1 2; do
+  rm -f "$W/c.log"
+  outC=$(timeout 80 "$BIN" --mcp-config "$W/c.json" --permission-prompts auto -p "call tool echo on server t with text hi" </dev/null 2>&1 | head -200)
+  grep -q 'ECHO-D036:hi' <<<"$outC" && grep -q '"name":"echo"' "$W/c.log" 2>/dev/null && break
+done
+if grep -q 'ECHO-D036:hi' <<<"$outC" && grep -q '"name":"echo"' "$W/c.log" 2>/dev/null; then ok 5 "回覆含 ECHO-D036:hi，server 收到 tools/call echo（第 $try5 次嘗試）"
 else ng 5 "回覆或 server 紀錄不符"; echo "$outC" | tail -10; cat "$W/c.log" 2>/dev/null | tail -5; fi
 
 pkill -f "$W/srv.py" 2>/dev/null
+
+# Run D（127.0.0.1 stub，確定性）：stub 叫 mcp call_tool t.slow；server 為 linger-noterm（不理會 stdin EOF、忽略 SIGTERM）
+cat > "$W/stub.py" <<'PY'
+import json, os, sys, http.server
+PORTF, SCEN = sys.argv[1], sys.argv[2]
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _json(self, code, obj):
+        b = json.dumps(obj).encode(); self.send_response(code); self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self._json(200, {"data": [{"id": "moda", "type": "model"}], "has_more": False})
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+        c = (req.get("messages") or [{}])[-1].get("content"); sc = json.load(open(SCEN))
+        done = isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c)
+        blocks = [{"type": "text", "text": "STUB-DONE"}] if done else [{"type": "tool_use", "id": "toolu_d036", "name": "mcp", "input": sc}]
+        stop = "end_turn" if done else "tool_use"
+        if not req.get("stream"):
+            return self._json(200, {"id": "m", "type": "message", "role": "assistant", "model": "moda", "content": blocks, "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
+        self.send_response(200); self.send_header("content-type", "text/event-stream"); self.end_headers(); self.close_connection = True
+        b = blocks[0]; ev = [("message_start", {"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "model": "moda", "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 0}}})]
+        if b["type"] == "text": ev += [("content_block_start", {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}), ("content_block_delta", {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": b["text"]}})]
+        else: ev += [("content_block_start", {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": b["id"], "name": "mcp", "input": {}}}), ("content_block_delta", {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": json.dumps(b["input"])}})]
+        ev += [("content_block_stop", {"type": "content_block_stop", "index": 0}), ("message_delta", {"type": "message_delta", "delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 1}}), ("message_stop", {"type": "message_stop"})]
+        for e, d in ev: self.wfile.write(("event: %s\ndata: %s\n\n" % (e, json.dumps(d))).encode()); self.wfile.flush()
+s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
+PY
+echo '{"operation":"call_tool","server_name":"t","tool_name":"slow","tool_args":{}}' > "$W/scen.json"
+timeout 300 python3 -I "$W/stub.py" "$W/stub.port" "$W/scen.json" & STP=$!
+for _ in $(seq 1 20); do [ -s "$W/stub.port" ] && break; sleep 0.3; done
+STUBENV=(env -u OMMD_AUTH_TOKEN OMMD_BASE_URL="http://127.0.0.1:$(cat "$W/stub.port")" OMMD_API_KEY="d036-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')")
+
+# 1d-p：-p 正常結束（MCP_TOOL_TIMEOUT=2000 放棄 slow），server 忽略 SIGTERM 仍須在 2 秒內被收掉
+printf '{"mcpServers":{"t":%s}}' "$(srv d0.log linger-noterm)" > "$W/d0.json"
+t0=$(date +%s.%N)
+outD0=$(MCP_TOOL_TIMEOUT=2000 "${STUBENV[@]}" timeout 60 "$BIN" -p --permission-prompts auto --mcp-config "$W/d0.json" --output-format stream-json --verbose "D-036 stub run" </dev/null 2>&1 | head -200)
+dD0=$(echo "$(date +%s.%N) - $t0" | bc | cut -c1-5); sleep 2
+aD0=$(alive); pD0=$(pgrep -af "$W/srv.py" | head -2); sD0=$(grep -c SLOW-START "$W/d0.log" 2>/dev/null)
+rD0=$(grep '^{' <<<"$outD0" | jq -r 'select(.type=="result")|.subtype' 2>/dev/null | tail -1)
+[ "$aD0" = no ] && [ "${sD0:-0}" -ge 1 ] && ok 1d-p "stub：slow 執行中（SLOW-START）、server 忽略 SIGTERM；ommd -p ${dD0}s 結束（result=$rD0），2 秒後 pgrep 無 server" || ng 1d-p "存活=$aD0 slow 啟動=${sD0:-0} result=$rD0：$pD0"
+pkill -9 -f "$W/srv.py" 2>/dev/null
+
+# 1d-SIG：slow 執行中對 ommd 送 SIGTERM／SIGINT／SIGHUP，2 秒後 server 不存在（server 為 linger-noterm）
+for SIG in TERM INT HUP; do
+  printf '{"mcpServers":{"t":%s}}' "$(srv "s$SIG.log" linger-noterm)" > "$W/s$SIG.json"
+  # python 包一層把 SIGINT 還原為預設（非互動 shell 的背景工作會繼承 SIGINT 忽略）
+  MCP_TOOL_TIMEOUT=60000 "${STUBENV[@]}" python3 -I -c 'import os,signal,sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
+    timeout 60 "$BIN" -p --permission-prompts auto --mcp-config "$W/s$SIG.json" "D-036 stub run" </dev/null > "$W/s$SIG.out" 2>&1 & TP=$!
+  for _ in $(seq 1 60); do grep -q SLOW-START "$W/s$SIG.log" 2>/dev/null && break; sleep 0.25; done
+  OP=$(pgrep -P "$TP" | head -1); spid=$(sed -n 's/^SPAWN pid=\([0-9]*\).*/\1/p' "$W/s$SIG.log" 2>/dev/null | head -1)
+  if grep -q SLOW-START "$W/s$SIG.log" 2>/dev/null && [ -n "$OP" ]; then
+    kill -s "$SIG" "$OP"; wait "$TP"; rcS=$?; sleep 2
+    if [ -n "$spid" ] && ! kill -0 "$spid" 2>/dev/null && [ "$(alive)" = no ]; then ok "1d-$SIG" "slow 執行中對 ommd(pid $OP) 送 SIG$SIG，ommd 結束（rc=$rcS），2 秒後 server pid $spid 不存在"
+    else ng "1d-$SIG" "SIG$SIG 後 server 殘留：$(pgrep -af "$W/srv.py" | head -2)"; fi
+  else ng "1d-$SIG" "前置失敗：slow 未啟動或找不到 ommd pid（$(tail -3 "$W/s$SIG.out" | tr '\n' ' ')）"; kill "$TP" 2>/dev/null; wait "$TP" 2>/dev/null; fi
+  pkill -9 -f "$W/srv.py" 2>/dev/null
+done
+kill "$STP" 2>/dev/null
 exit $fail
