@@ -5,7 +5,7 @@
 同一 tag、同一收件 pane、全文相同 → 不重送（<repo>/docs/coordination/.pump/announced-<tag>-<pane> 記全文 sha256；2026-12-16 v0.6.0 通知送了兩次）；--force 強制重送。
 
 內容全部取自事實來源，不經 shell 組字串（changelog 的反引號、$()、引號原樣送達）：
-  - changelog：<repo> 的 main 上 docs/changelog.md 的 `## <tag>` 段落（release_notes.notes）
+  - changelog：<repo> 的 main 上 docs/changelog.md 的 `## [oh my jet ]<tag>` 段落（release_notes.notes）
   - 部署：~/.local/state/oh-my-moda/deployed.json，或並行槽 lines/vX.Y.Z/deployed.json
     （rc tag 須 semver 完全相同；正式版 tag 須 X.Y.Z 相同）
   - 教學：main 上 docs/usage.md 中提到本版各任務 ID 的段落標題
@@ -138,7 +138,7 @@ def build(tag, repo, state):
         raise Fail(f"{REF}:docs/changelog.md 找不到 ## {tag} 段落")
     if "\\n" in body:
         raise Fail(f"## {tag} 段落含字面 \\n（應為真換行）")
-    head = re.compile(r"^## " + re.escape(tag) + r"(?=$|[\s（(])")
+    head = release_notes.head_re(tag)
     heading = next(ln for ln in changelog.splitlines() if head.match(ln))
     status = backlog.statuses(show(repo, backlog.PATH)) if release_notes.parse(tag)[1] is None else None
     main, _, redo_ids, moved = release_notes.split_redo(body, status)
@@ -197,7 +197,7 @@ def build(tag, repo, state):
             install = (f"正式版 asset {url}（--version 為 {pkg} {tag[1:]}）；本機 {binpath} 目前仍是 {dep.get('version', '?')}，"
                        f"推進器規則 1g（scripts/py/install_release.py）驗證後換成正式版")
     text = (
-        f"【版本更新】ommd {tag}（部署 {dhash}，執行檔 {dep.get('version', '?')}，tag {'、'.join(tags)}），任務 {'、'.join(ids) or '無'}"
+        f"【版本更新】{release_notes.title(tag)}（部署 {dhash}，執行檔 {dep.get('version', '?')}，tag {'、'.join(tags)}），任務 {'、'.join(ids) or '無'}"
         f"{'；' + release_notes.REDO_TITLE + '：' + '、'.join(redo_ids) if redo_ids else ''}。\n"
         f"changelog：\n{heading}\n{body}\n"
         f"使用方式教學：{repo}/docs/usage.md 的 {'；'.join(teach) if teach else '（本版無使用者可見變化，無教學段落）'}。\n"

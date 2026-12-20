@@ -15,7 +15,7 @@ TRICKY = "- SA-900: 新增 `--list-models` 旗標；`touch PWNED-BT` 與 $(touch
 
 CHANGELOG = f"""# Changelog
 
-## v9.1.0（2026-12-09，BATCH-1，部署 abcdef12，tag v9.1.0）
+## oh my jet v9.1.0（2026-12-09，BATCH-1，部署 abcdef12，tag v9.1.0）
 {TRICKY}
 - SA-901: `--fork-session` 旗標搭配 `--resume` 或 `--continue`。
   REQ：oh-my-moda/docs/requirements/sa/REQ-901-x.md（SA）
@@ -187,8 +187,9 @@ class AnnounceTest(unittest.TestCase):
         r = self.run_announce("v9.1.0", "--dry-run")
         self.assertEqual(r.returncode, 0, r.stdout)
         first = r.stdout.splitlines()[0]
-        self.assertTrue(first.startswith("【版本更新】ommd v9.1.0（部署 abcdef12"), first)
+        self.assertTrue(first.startswith("【版本更新】oh my jet v9.1.0（部署 abcdef12"), first)
         self.assertTrue(first.endswith("任務 SA-900、SA-901、D-902。"), first)
+        self.assertIn("\n## oh my jet v9.1.0（2026-12-09", r.stdout, "新格式段落標題（產品名在前）照常辨識")
         self.assertNotIn("SA-998", r.stdout)
         self.assertNotIn("SA-999", r.stdout)
         self.assertIn("「--list-models 旗標（SA-900）」（SA-900）", r.stdout)
