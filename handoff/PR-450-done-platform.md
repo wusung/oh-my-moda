@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50550197269 base=50546541477 known=0`；windows-build failure 為預期（head 不含 D-040）。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-267.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-267.md 檔尾追加「## PR #450」；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### MCP 事件訂閱（SA-267 / REQ-261，Beta，預設關閉）」（commit cbba05904）。
+- 清理：worktree 已移除；`Deleted branch SA-267-swe-20261910 (was 7dae01d97)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 08:45
+**Done：** 2026-12-20 08:45
