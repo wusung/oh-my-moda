@@ -42,4 +42,4 @@ M2 — 隨 hooks 系統一併交付；改動面小。
 - changelog 未列出完整支援的別名集合，也未說明別名對應的模型版本由何處決定（內建表 vs. provider 別名）；實作前需對照官方文件或實測確認。
 - 別名是否區分大小寫、是否容忍空白，未述明。
 - 別名跨 provider（如 Bedrock／Foundry 上的 `sonnet`）的解析差異（如 2.1.332 所述 `sonnet` 在 Bedrock 停在 Sonnet 4.5、Agent Platform／Foundry 對應 5.5）是否原樣繼承主會話規則，未述明——本 REQ 之 FR-119-02 假設繼承。
-- oh-my-moda 是否已有 prompt 型 hooks（相對於 command/http hooks）需先確認；若無，本 REQ 與 prompt hook 本體一併排程。
+- oh-my-moda 是否已有 prompt 型 hooks（相對於 command/http hooks）需先確認；若無，本 REQ 與 prompt hook 本體一併排程。（已確認：無；prompt hook 本體見 REQ-288-prompt-hook.md（SA-306），本 REQ 依賴 REQ-288，2026-12-20）
