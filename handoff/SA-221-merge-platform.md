@@ -58,3 +58,5 @@ db3283953 SA-221: Redo 模型請求路徑依 FR-221-08 讀憑證庫、憑證庫�
 - main 共同失敗的 14 個測試：屬 D-060 Redo 與 MAIN-CI-fail-b3edeebdc874，本單不改（避免衝突）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #462 3fbdcc12088e6563ccd55b4efee033147c0c77d8（pr_merge.py）
