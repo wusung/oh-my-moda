@@ -130,3 +130,43 @@ MODULE-LINT OK 455
 10. Bash：module_lint（同 Step 4）。
 11. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd add -A oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd commit -m "D-060: model_limits 解析模型清單的輸出上限與 context（試跑）"`。
 12. 在 `## Reply` 寫兩個階段的結果（兩個 commit、cargo check 末行、lint 末行）。
+
+（第二階段 commit d1ad077c7，OMMD-WATCH 審查通過；cargo check -p oh-my-moda-model --tests Finished、lint OK 455。）
+
+## 第三階段（OMMD-WATCH 2026-12-20 追加）：抓清單、快取，接進 anthropic 路徑（Lead 裁決 (a)(b) 的 anthropic 部分）
+
+同一 worktree、同一分支，接在 d1ad077c7 之後。**moda 路徑（moda.rs）不在本階段。**
+
+### 背景（OMMD-WATCH 以 d1ad077c7 核對）
+- `$WT/crates/oh-my-moda-model/src/anthropic.rs`：
+  - `generate_with_events`（:418 起，async）在 :427-436 組 payload，`max_tokens` 依 `cc_max_tokens_env` 選 `resolve_max_tokens(self.default_max_tokens)` 或 `resolve_max_tokens_ommd_only(...)`；
+  - `list_models`（:321 起）示範了 GET `/v1/models` 的寫法：`self.models_url()`、header `x-api-key` 與 `anthropic-version: 2023-06-01`；
+  - `get_api_key`（:375）；`with_default_max_tokens`（:279）；`with_model` 結構字面值（約 :475-485）。
+  - 檔案 591 行，上限 800。
+- Lead 裁決：程序內只抓一次並快取；逾時 5 秒；失敗就當作清單沒有上限；使用者明確設定（`--max-tokens`／env）時照設定。critique 不套用清單。
+
+### 範圍
+1. `model_limits.rs` 新增：
+   - `pub async fn cached_models_json(client: &reqwest::Client, url: &str, api_key: &str) -> Option<serde_json::Value>`：
+     - 以 `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Option<serde_json::Value>>>>` 依 url 快取，**連失敗結果（None）也快取**，同一 url 只抓一次；
+     - **不得在持有 Mutex guard 時 `.await`**：先上鎖查表、clone 結果、放鎖；沒有才發請求；拿到結果再上鎖寫入；
+     - 請求用 `tokio::time::timeout(Duration::from_secs(5), ...)`，header 與 `list_models` 相同；逾時、連線錯誤、非 2xx、JSON 解析失敗都回 None。不印任何東西、不記錄金鑰。
+2. `anthropic.rs`：
+   - 新欄位 `use_model_limits: bool`：`with_timeouts` 設 `true`；`with_default_max_tokens` 內同時設 `false`（呼叫端指定了固定預設，例如 critique，就不套用清單）；`with_model` 字面值要複製這個欄位。
+   - 新私有 async 方法 `async fn default_max_tokens_for_request(&self, api_key: &str) -> u32`：`use_model_limits` 為 false 時回 `self.default_max_tokens`；否則 `cached_models_json(&self.client, &self.models_url(), api_key)`，有結果時回 `limits_from_models_json(&json, &self.model).default_max_tokens()`，沒有時回 `self.default_max_tokens`。
+   - `generate_with_events` 在組 payload 前先 `let default = self.default_max_tokens_for_request(&api_key).await;`，兩個 resolve 函式改傳 `default`。env 優先序不變（resolve 函式本身處理）。
+3. 測試加在 `$WT/crates/oh-my-moda-model/src/model_limits/tests.rs`：
+   - `#[tokio::test]`：`cached_models_json` 對 `http://127.0.0.1:1/v1/models`（連不上）回 None，第二次呼叫也回 None。
+   - 不要寫需要真的 HTTP 伺服器的測試。
+
+### 陷阱（請在 Reply 回答，不要改這些測試）
+- 現在每次 `generate_with_events` 前都可能多一個 `GET /v1/models`。crate `tests/` 與 `$WT/crates/oh-my-moda-cli/tests/` 有不少 stub 伺服器依**請求順序**回應腳本，例如 `$WT/crates/oh-my-moda-cli/tests/sa133_unchecked_action.rs` 的 `start_sse_mock(responses)`（:34 起）。多出來的 GET 可能吃掉一個腳本回應，讓測試失敗。
+- 請用 `rg -n 'fn start_sse_mock|requests.len\(\)|requests.last\(\)' $WT/crates --type rust` 等方式找出受影響的 stub，讀其中 2 個的請求處理段，在 Reply 回答：(1) stub 收到 `GET /v1/models` 時會怎樣（會不會消耗腳本回應、回什麼）；(2) 哪些測試可能因此失敗；(3) 你建議的處理方式。**只分析，不改測試、不跑 cargo test。**
+
+### Steps（第三階段）
+13. Read `anthropic.rs` 第 270-300、316-392、418-445、470-490 行與 `model_limits.rs` 全檔。證據：貼行號。
+14. Edit 實作範圍 1～3。證據：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd diff --stat`。
+15. Bash：`cd $WT && timeout 600 cargo check -p oh-my-moda-model -p oh-my-moda-cli --tests 2>&1 | tail -30`（最多 2 次；禁止 cargo test／build／clippy）。
+16. Bash：module_lint（同 Step 4）。
+17. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd add -A oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd commit -m "D-060: anthropic 路徑依模型清單上限決定 max_tokens 預設（試跑）"`。
+18. 在 `## Reply` 的第二階段之後加「### 第三階段」：commit、cargo check 末行、lint 末行，以及陷阱的三個回答。
