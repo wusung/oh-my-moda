@@ -16,3 +16,5 @@
 **裁決：** regress-acceptance.sh:87 掃全檔 `ACCEPTANCE PASS` 不改——撤回後舊 PASS 仍算「已驗收」，回歸失敗會擋正式版，屬保守方向（撤回即代表未確認通過，擋下合理）；改用 acc_verdict 會連帶放寬「重驗段未判定」的情形，放寬出版閘門不在本單範圍。
 
 **進度（coordinator 2026-12-20 11:15）：** PR #474 POLICY auto，排在 review 佇列；合入後寫 Done。
+
+**Done（coordinator 2026-12-20）：** PR #474 已合入（2026-12-20T03:49:47Z）：ACCEPT-procedure-pm.md 定 `## PM 撤回判定` 段＋末行 `ACCEPTANCE WITHDRAWN`；acc_stale 判 STALE「PM 撤回判定」→ 規則 6① 排 qa；acc_verdict 遇 WITHDRAWN 視為無判定。
