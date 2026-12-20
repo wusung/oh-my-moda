@@ -19,3 +19,5 @@
 2. 改完在本單 Reply 寫 commit hash，並通知 PM（別名移除可排程）。
 
 ## Reply
+
+**Received（coordinator 2026-12-20）：** 依觸發條件等待：SA-307 rc 部署 PASS 前不改。屆時一次改 swe-ommd 腳本與 oh-my-moda/tests/acceptance/*.sh 的 `--permission-prompts auto` → `--permission-mode bypassPermissions`，並與 AUTOMODE-rc11-workaround 的 `--settings` 暫行繞過一起還原；完成寫 commit hash 並通知 PM。
