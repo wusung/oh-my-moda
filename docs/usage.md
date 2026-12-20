@@ -1569,3 +1569,32 @@ ommd plugin update repo                               # 重新 clone 並換版�
 已知限制：`plugin update` 更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
 （對應 SA-134 / REQ-125）
+
+### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
+
+settings 與 `--permission-mode` 都接受 Claude Code 的權限模式值，不分大小寫。修正前，`"bypassPermissions"` 這類 camelCase 值會被當成未知值，`permissions.defaultMode` 也會被忽略。
+
+| Claude Code 值 | 另接受的舊值 |
+|---|---|
+| `default` | `Manual`、`manual` |
+| `acceptEdits` | `AcceptEdits` |
+| `plan` | `Plan` |
+| `bypassPermissions` | `BypassPermissions` |
+| `dontAsk` | `DontAsk` |
+| `auto` | `Auto` |
+| （ommd 專有）`accept` | `Accept` |
+
+```json
+{ "permissions": { "defaultMode": "acceptEdits" } }
+```
+
+```bash
+ommd --permission-mode bypassPermissions -p "..."
+```
+
+- settings 用 Claude Code 的鍵名 `permissions.defaultMode`；舊的 `permissions.mode` 仍可用，兩者並存時以 `defaultMode` 為準。
+- 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
+- 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
+- 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
+
+（對應 D-058）
