@@ -40,3 +40,5 @@ auto mode 權限分類器 prompt 只帶 `summarize_args` 的鍵名摘要（bash 
 `MODULE-LINT OK 456`；classifier.rs 472 行（≤800）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #522 43143b5f612c9104381b9de4b5e05fec3ec8166b（pr_merge.py）

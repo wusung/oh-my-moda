@@ -686,6 +686,15 @@ ommd -p --max-tokens 64000 "..."                   # 旗標優先於環境變數
 
 `--run` 進入持續互動模式，讓 ommd 在非 TTY 環境下保持會話持續運行，適合自動化腳本與長時間任務。
 
+- `ommd --run --print "<prompt>"`：進入互動模式並顯示提示列，初始 prompt 會直接送給模型並顯示回應（不再只回顯不送出）；之後可繼續輸入，輸入 `exit` 以 exit 0 結束。
+- 沒有 `--run` 的 `--print` 行為不變（印出回應後結束）。
+- 互動提示列等待輸入時按 Ctrl+C（對標 Claude Code，所有互動提示列都適用）：第一次清掉本行已打的字並顯示 `Press Ctrl-C again to exit`；第二次正常結束，exit 0。模型回應進行中的 Ctrl+C 行為不變。
+- `--run` 只有長旗標；`-r` 是 `--resume`。
+
+```bash
+ommd --run --print "列出目前目錄的檔案"
+```
+
 （對應 SA-074）
 
 ### --json-schema 旗標（對應 SA-076）
