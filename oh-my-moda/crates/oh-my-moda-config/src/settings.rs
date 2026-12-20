@@ -3,7 +3,7 @@ use dirs::home_dir;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::collections::HashSet;
-use std::env;
+#[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 use std::fs;
 use std::path::{Path, PathBuf};
 mod context;
@@ -76,7 +76,7 @@ fn claude_settings_env() -> HashMap<String, String> {
 /// then its legacy `OMD_*`／`ANTHROPIC_*` aliases with a once-per-process warning —
 /// then in `~/.claude/settings.json`'s `env` block (deprecated fallback; the file
 /// itself triggers a once-per-process warning when a value is taken from it).
-fn env_or_claude(key: &str) -> Option<String> {
+pub(crate) fn env_or_claude(key: &str) -> Option<String> {
     if let Some(v) = crate::env::lookup_env(key) {
         return Some(v);
     }
@@ -185,6 +185,7 @@ pub struct Settings {
     pub disable_bypass_gate: permission_gate::GateState,
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
+    #[serde(default)] pub providers: crate::credentials::ProvidersSettings, // REQ-221 FR-221-08 `providers.<id>.apiKey`
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -214,6 +215,7 @@ impl Default for Settings {
                 output_style: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
+                providers: Default::default(),
         }
     }
 }
@@ -358,11 +360,17 @@ pub struct PermissionsSettings {
     #[serde(rename = "disableAutoMode")]
     pub disable_auto_mode: permission_gate::GateValue,
     /// Directory for saving plan files (default: "~/.moda/plans")
-    #[serde(default = "default_plans_directory")]
+    #[serde(default = "default_plans_directory", rename = "plansDirectory", alias = "plans_directory")]
     pub plans_directory: String,
     /// 設為 true 時整體封鎖所有寫入工作樹外的檔案嘗試（REQ-189 FR-189-10）。
     #[serde(default)]
     pub block_writes_outside_working_directories: bool,
+    /// REQ-043：`--print` 執行（無終端回答者；`host` 只由 `prompt_tool` 回答）。僅 CLI 設定。
+    #[serde(skip)]
+    pub headless: bool,
+    /// REQ-043 FR-043-04：`--permission-prompt-tool mcp__<server>__<tool>`。僅 CLI 設定。
+    #[serde(skip)]
+    pub prompt_tool: Option<String>,
 }
 #[derive(Debug, Deserialize, Clone, Default)]
 pub struct KeybindingsSettings {
@@ -426,56 +434,7 @@ impl Default for HookCommand {
 }
 
 pub use crate::permission_mode::PermissionMode;
-/// Who answers permission prompts for the agent.
-///
-/// This is independent of [`PermissionMode`]: the mode decides *whether* a
-/// prompt is needed; this setting decides *who answers* that prompt.
-#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum PermissionPrompts {
-    /// Interactively ask the user to approve or deny (default).
-    #[default]
-    User,
-    /// Automatically approve permission prompts without asking.
-    Auto,
-    /// Automatically deny permission prompts without asking.
-    Deny,
-}
-
-impl PermissionPrompts {
-    /// All valid target values, in canonical order.
-    pub const ALL: [PermissionPrompts; 3] = [
-        PermissionPrompts::User,
-        PermissionPrompts::Auto,
-        PermissionPrompts::Deny,
-    ];
-
-    /// Parse a target value (case-insensitive). Returns `Err` with a message listing valid values.
-    pub fn from_str_value(value: &str) -> Result<Self, String> {
-        match value.to_ascii_lowercase().as_str() {
-            "user" => Ok(PermissionPrompts::User),
-            "auto" => Ok(PermissionPrompts::Auto),
-            "deny" => Ok(PermissionPrompts::Deny),
-            other => Err(format!(
-                "invalid permission-prompts target '{}': expected one of 'user', 'auto', 'deny'",
-                other
-            )),
-        }
-    }
-    /// Canonical string form used for parsing and display.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            PermissionPrompts::User => "user",
-            PermissionPrompts::Auto => "auto",
-            PermissionPrompts::Deny => "deny",
-        }
-    }
-}
-impl std::fmt::Display for PermissionPrompts {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
+pub use crate::permission_prompts::PermissionPrompts;
 
 /// Skills configuration
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -891,6 +850,7 @@ impl Settings {
             disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,
             tools: parse_tools_value(obj.get("tools")),
+            providers: section!("providers", crate::credentials::ProvidersSettings),
             allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
             disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
@@ -989,19 +949,10 @@ impl Settings {
             .unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string())
     }
 
-    /// Get the effective API key.
-    ///
-    /// Fallback chain: `model.api_key` in settings → `OMMD_AUTH_TOKEN` →
-    /// `OMMD_API_KEY` (env first, then `~/.claude/settings.json` `env` for each;
-    /// legacy `ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_API_KEY` honored with a warning) →
-    /// `MODA_API_KEY` (legacy compatibility).
+    /// Effective API key, FR-221-08 order (shared with `auth status`, see [`crate::credentials`]):
+    /// `providers.moda.apiKey`／`model.api_key` → credential store → `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`／`MODA_API_KEY`.
     pub fn model_api_key(&self) -> Option<String> {
-        if !self.model.api_key.is_empty() {
-            return Some(self.model.api_key.clone());
-        }
-        env_or_claude("OMMD_AUTH_TOKEN")
-            .or_else(|| env_or_claude("OMMD_API_KEY"))
-            .or_else(|| env::var("MODA_API_KEY").ok().filter(|v| !v.is_empty()))
+        crate::credentials::resolve_model_key(self).map(|k| k.value)
     }
 }
 

@@ -20,3 +20,7 @@
 **Received（coordinator 2026-12-20）：** 派背景子代理 pr/deployed-backport：部署核對除「原 sha 為部署祖先」外，另認部署獨有祖先中 `cherry picked from commit <sha>` 與 backport 登記檔已封存且在部署內的載具；同步 acc_stale 等同類判斷。
 
 **進度（coordinator 2026-12-20）：** PR #511（pr/deployed-backport，POLICY auto）：新增 deploy_picks.py——部署祖先、或 main..部署 範圍內 cherry-pick（7～40 位前綴、可接附註、被 revert 不算）、或已封存且在部署內的 backport 登記；deploy_contains、acc_stale 條件 c、lib-roles is_deployed 共用。真 repo：OMMD-UTF8-ERROR 對 cfb2fef21／a099376c0 由 DEPLOY-MISSING 改為 DEPLOY-IN（cherry-pick 481b60721、b95407b98）。合入後寫 Done。
+
+**進度（coordinator 2026-12-20）：** PR #511 已解 main 衝突重推（head e1f2d126f），等 review／合併。
+
+**進度（coordinator 2026-12-20）：** PR #511 review FAIL 兩項已修（855e48b1c：鍵＝ID 只認登記時 main 已含 commit；分支範圍限本身 commit＋revert 排除），再解 main 衝突重推 head 63a756448，等 review／合併。

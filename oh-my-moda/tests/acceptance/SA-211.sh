@@ -11,6 +11,7 @@ ROOT="$SB/acc-sa211"; rm -rf "$ROOT"; mkdir -p "$ROOT/home" "$ROOT/oh-my-moda" |
 # 隔離 HOME（INCIDENT-claude-json-purge）：memory 寫入只落在假 HOME
 export HOME="$ROOT/home"; cd "$ROOT/oh-my-moda" || exit 2
 unset OMMD_AUTH_TOKEN OMMD_API_KEY MODA_API_KEY OMMD_BASE_URL OMMD_PROJECT ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL
+export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub 不檢查 model，用 moda
 P="$HOME/.claude/projects"
 MARK="SA211-MARK-$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 TK="sa211-test-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n')"   # stub 專用假金鑰

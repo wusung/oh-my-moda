@@ -190,3 +190,24 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #489 與 main 衝突（head 8573ed0929e3bf2c4dcff44b4fc88d714dc7ef0d）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-210-swe-20261952` 的 PR #489 與 main 衝突（head 8573ed0929e3bf2c4dcff44b4fc88d714dc7ef0d），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #489 CI FAIL（run 50608631344）（head a7fcc48a28e018d3ff85a5e8f21f9ee6999a1d62）
+**來源：** 任務分支 `SA-210-swe-20261952` 的 PR #489 CI FAIL（run 50608631344）（head a7fcc48a28e018d3ff85a5e8f21f9ee6999a1d62），PR https://github.com/wusung/oh-my-moda/pull/489
+**失敗項目**：CI FAIL（run 50608631344）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 50608631344 job=scripts-e2e
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+**lead 處置（2026-12-20 19:10，工作歸屬稽核）：** 實測 `git merge-tree --write-tree main SA-210-swe-*`（分支 head 3cfef490f）衝突在 `oh-my-moda/crates/.../render.rs`，確為衝突退回；本檔已有衝突退回段，由推進器規則 10 以 swe-fix-start.sh 開 swe 在原 worktree `git merge main` 解衝突、task_pr.py 重推（lead 不代解）。目前 swe 4/4 已滿，等名額。另：PR #489 的 CI 失敗同屬 main 互鎖（#513／#514），由 /home/ubuntu/Workspace/oh-my-moda/handoff/D-060-unblock-main-swe.md 解；swe 併 main 時請在 #514 合入之後併，可一次帶入修正。

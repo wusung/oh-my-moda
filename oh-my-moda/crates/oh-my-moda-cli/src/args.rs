@@ -100,7 +100,7 @@ pub struct Args {
 /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
-    /// Print the response to stdout and exit (non-interactive); prompt from PROMPT arguments or stdin when none given and stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive implies `--permission-prompts deny`; paste collapsing disabled (REQ-201 OQ-4).
+    /// Print the response to stdout and exit (non-interactive); prompt from PROMPT arguments or stdin when none given and stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive: permission prompts are answered by `--permission-prompt-tool` or denied (`--permission-prompts host`, default); paste collapsing disabled (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
     /// JSON Schema file path used to validate CLI input/output (REQ-019).
@@ -118,7 +118,7 @@ pub struct Args {
     #[arg(long, value_name = "N")]
     pub(crate) max_turns: Option<u32>,
     /// Maximum tokens the model may generate (REQ-015).
-    #[arg(long, value_name = "N")]
+    #[arg(long, value_name = "N", allow_negative_numbers = true)]
     pub(crate) max_tokens: Option<String>,
     /// Output format for --print mode: text (default), json, or stream-json (JSONL events)
     #[arg(long, value_name = "FORMAT", default_value = "text", value_parser = ["text", "json", "stream-json"])]
@@ -239,16 +239,18 @@ pub struct Args {
     #[clap(long, action = clap::ArgAction::SetTrue)]
     pub(crate) agents_file: bool,
 
-    /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny).
-    /// `auto` auto-approves ALL tool calls; ommd has NO sandbox. Path isolation only blocks writes
-    /// into other linked worktrees of the same repository, and only when the cwd is a linked git
-    /// worktree or an EnterWorktree session is active; reads are never isolated — readable paths outside the cwd
-    /// (including ~/.config/ credential paths) are NOT protected.
-    /// Note: `--print` without this flag implies `deny` (Claude Code parity); `auto` is an explicit opt-in.
-    /// See the PERMISSIONS section below (ommd --help) for the full semantics, the mapping to
-    /// Claude Code permission modes, and current limitations.
+    /// Who answers permission prompts with --print: "host" (--permission-prompt-tool; default) or
+    /// "none" (nobody: anything that would prompt is denied automatically; the permission mode
+    /// still decides everything else). Deprecated aliases (stderr warning): user (= host),
+    /// deny (= none), auto (auto-approve; use --permission-mode bypassPermissions instead).
+    /// See the PERMISSIONS section below (ommd --help) for the full semantics.
     #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
     pub(crate) permission_prompts: Option<PermissionPrompts>,
+
+    /// MCP tool (mcp__<server>__<tool>, server from --mcp-config) that answers permission prompts
+    /// with --print; it returns {"behavior":"allow","updatedInput":{..}} or {"behavior":"deny","message":".."}.
+    #[arg(long, value_name = "TOOL", value_parser = parse_permission_prompt_tool)]
+    pub(crate) permission_prompt_tool: Option<String>,
 
     /// Permission mode for the agent: default, acceptEdits, plan, bypassPermissions, dontAsk, auto (Claude Code values; legacy manual/accept accepted).
     /// See the PERMISSIONS section below (ommd --help) for the full semantics.
@@ -329,9 +331,27 @@ impl Args {
     }
 }
 
-/// Parse the --permission-prompts value. Returns an error listing valid values on failure.
+/// Parse the --permission-prompts value; deprecated aliases print one deprecation line on stderr
+/// (REQ-043 AC-043-08). Invalid values exit 1 with the allowed choices (AC-043-01, CC parity;
+/// clap's own usage errors exit 2).
 pub(crate) fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
-    PermissionPrompts::from_str_value(s)
+    let value = PermissionPrompts::from_str_value(s).unwrap_or_else(|_| {
+        eprintln!("error: option '--permission-prompts <target>' argument '{s}' is invalid. Allowed choices are host, none.");
+        std::process::exit(1);
+    });
+    if let Some(note) = PermissionPrompts::deprecation(s) {
+        eprintln!("{note}");
+    }
+    Ok(value)
+}
+
+/// Parse the --permission-prompt-tool value (`mcp__<server>__<tool>`, REQ-043 FR-043-04).
+pub(crate) fn parse_permission_prompt_tool(s: &str) -> Result<String, String> {
+    match oh_my_moda_config::permission_prompts::split_prompt_tool(s) {
+        Some(_) => Ok(s.to_string()),
+        None if s == "stdio" => Err("'stdio' (SDK control protocol) is not supported; use an MCP tool mcp__<server>__<tool>".into()),
+        None => Err(format!("invalid permission prompt tool '{s}': expected mcp__<server>__<tool>")),
+    }
 }
 
 /// Parse the --permission-mode value. Returns an error listing valid values on failure.

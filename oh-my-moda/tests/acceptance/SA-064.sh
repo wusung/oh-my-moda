@@ -5,18 +5,21 @@
 # 安全：一律沙盒假 HOME（$SB/home）；開頭 unset OMMD_*/MODA_*/ANTHROPIC_* 憑證環境變數；
 #       K＝每次執行隨機產生的測試金鑰（不讀任何真實金鑰）；OMMD_BASE_URL 指向 127.0.0.1 stub（只記錄請求數，用來證明 auth 指令不發網路請求）。
 #       每個 ommd 呼叫：timeout 60 "$BIN" … </dev/null 2>&1 | head -200（login 以 printf 餵 stdin 取代 </dev/null）。
-# 憑證檔路徑依 rc.6 現行實作：$HOME/.moda/auth.json（SA-221 Redo 後改 ~/.ommd/.credentials.json，屆時隨 SA-221 回歸）。
+# 憑證檔路徑：2026-12-20 v0.9.0-rc.2 重驗起依 SA-221 Redo 改 $HOME/.ommd/.credentials.json（舊 $HOME/.moda/auth.json 只檢查不得產生）。
+# 隔離 HOME：$SB/SA-064-home（INCIDENT-claude-json-purge）；unset 擴及 CLAUDE_CODE_*。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 
 mkdir -p "$SB" || exit 2; SB=$(cd "$SB" && pwd -P)
-for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Z0-9_]*\)=.*/\1/p'); do unset "$v"; done
-ROOT="$SB/acc-sa064"; rm -rf "$ROOT"; mkdir -p "$ROOT/home" "$ROOT/proj" "$ROOT/out" || exit 2
-export HOME="$ROOT/home"; cd "$ROOT/proj" || exit 2
+for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+ROOT="$SB/acc-sa064-$$"; mkdir -p "$ROOT/proj" "$ROOT/out" || exit 2
+export HOME="$SB/SA-064-home"; [ -e "$HOME" ] && HOME="$SB/SA-064-home-$$"; mkdir -p "$HOME" || exit 2; cd "$ROOT/proj" || exit 2
 case "$HOME" in /home/ubuntu/Workspace/ommd-sandbox/*) ;; *) echo "HOME 不在沙盒：$HOME"; exit 2;; esac
 K="sa064-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-STORE="$HOME/.moda/auth.json"
+STORE="$HOME/.ommd/.credentials.json"
+LEGACY="$HOME/.moda/auth.json"
+clear_store() { rm -f "$STORE" "$LEGACY"; }
 OUT="$ROOT/out"; n=0
 mask() { sed -e "s/$K/<K>/g"; }
 
@@ -79,7 +82,7 @@ else ng 2 "login rc=$L2；status rc=$R2 loggedIn=$(jq -r .loggedIn <<<"$S2" 2>/d
 
 # ===== AC-064-03：未登入時 logout 不報錯（冪等），exit 0 =====
 echo "# AC-064-03"
-rm -rf "$HOME/.moda"
+clear_store
 logout; O3A=$?; E3A=$(grep -ciE 'error|錯誤|panic' "$OUT/o$n.txt")
 logout; O3B=$?; E3B=$(grep -ciE 'error|錯誤|panic' "$OUT/o$n.txt")
 st; S3=$STATUS
@@ -90,29 +93,28 @@ else ng 3 "logout rc=$O3A/$O3B、錯誤字樣行數=$E3A/$E3B、loggedIn=$(jq -r
 # ===== AC-064-04：憑證檔 0600；金鑰不在任何日誌/輸出中完整出現 =====
 echo "# AC-064-04"
 login "$K" --provider moda; L4=$?
-MODE=$(stat -c %a "$STORE" 2>/dev/null || echo 無檔); DMODE=$(stat -c %a "$HOME/.moda" 2>/dev/null || echo 無)
+MODE=$(stat -c %a "$STORE" 2>/dev/null || echo 無檔); DMODE=$(stat -c %a "$(dirname "$STORE")" 2>/dev/null || echo 無); LEG4=$([ -e "$LEGACY" ] && echo 有 || echo 無)
 INSTORE=$(grep -cF -- "$K" "$STORE" 2>/dev/null || echo 0)
 st; st --text
 PROJK=$(rg -l -uuu -F -- "$K" "$ROOT/proj" 2>/dev/null | wc -l)
 HK=$(rg -l -uuu -F -- "$K" "$HOME" 2>/dev/null | grep -vxF "$STORE" | wc -l)
 OK4=$(rg -l -uuu -F -- "$K" "$OUT" 2>/dev/null | wc -l)
 NOUT=$(ls "$OUT" | wc -l)
-echo "    憑證檔=$STORE 權限=$MODE（目錄 $DMODE）；憑證檔含 K 行數=$INSTORE（只計數不印）"
+echo "    憑證檔=$STORE 權限=$MODE（目錄 $DMODE）；舊路徑 $LEGACY：$LEG4；憑證檔含 K 行數=$INSTORE（只計數不印）"
 echo "    K 出現於：專案目錄 $PROJK 檔、HOME（除憑證檔）$HK 檔、ommd 全部輸出擷取 $OK4/$NOUT 檔"
-if [ $L4 -eq 0 ] && [ "$MODE" = 600 ] && [ "$PROJK" -eq 0 ] && [ "$HK" -eq 0 ] && [ "$OK4" -eq 0 ]; then
+if [ $L4 -eq 0 ] && [ "$MODE" = 600 ] && [ "$LEG4" = 無 ] && [ "$PROJK" -eq 0 ] && [ "$HK" -eq 0 ] && [ "$OK4" -eq 0 ]; then
   ok 4 "憑證檔 $STORE 權限 600；K 未出現在任何日誌/輸出/專案目錄"
-else ng 4 "login rc=$L4、權限=$MODE、K 洩漏：proj=$PROJK HOME=$HK 輸出=$OK4"; fi
+else ng 4 "login rc=$L4、權限=$MODE、舊路徑=$LEG4、K 洩漏：proj=$PROJK HOME=$HK 輸出=$OK4"; fi
 
 # ===== AC-064-05：取消（非 TTY 空輸入/EOF；TTY Ctrl-C）→ 明確錯誤、exit≠0、不殘留憑證檔 =====
 echo "# AC-064-05"
-logout >/dev/null; rm -rf "$HOME/.moda"
+logout >/dev/null; clear_store
 # (a) 非 TTY 空行
-login "" --provider moda; C5A=$?; M5A=$(head -1 "$OUT/l$n.txt"); F5A=$([ -e "$STORE" ] && echo 有 || echo 無)
+login "" --provider moda; C5A=$?; M5A=$(head -1 "$OUT/l$n.txt"); F5A=$([ -e "$STORE" ] || [ -e "$LEGACY" ] && echo 有 || echo 無)
 # (b) 非 TTY 立即 EOF
 n=$((n+1)); timeout 60 "$BIN" auth login --provider moda </dev/null 2>&1 | head -200 >"$OUT/l$n.txt"; C5B=${PIPESTATUS[0]}
-M5B=$(head -1 "$OUT/l$n.txt"); F5B=$([ -e "$STORE" ] && echo 有 || echo 無)
+M5B=$(head -1 "$OUT/l$n.txt"); F5B=$([ -e "$STORE" ] || [ -e "$LEGACY" ] && echo 有 || echo 無)
 echo "    [login </dev/null #$n] rc=$C5B $M5B"
-# (c) TTY Ctrl-C 不在本腳本：環境 hook 禁止 ommd 搭配 script/tmux 等 PTY 包裝執行；觀察結果另記於驗收檔。
 LEFT=$(find "$HOME" -type f 2>/dev/null | sed "s|$HOME/||" | tr '\n' ' ')
 echo "    憑證檔殘留：空行=$F5A EOF=$F5B；HOME 內檔案：${LEFT:-無}"
 CLEAR5=0; for m in "$M5A" "$M5B"; do grep -qE '取消|逾時|cancel|timeout' <<<"$m" && CLEAR5=$((CLEAR5+1)); done
@@ -120,8 +122,46 @@ if [ $C5A -ne 0 ] && [ $C5B -ne 0 ] && [ "$CLEAR5" = 2 ] && [ "$F5A$F5B" = 無�
   ok 5 "取消（空輸入／EOF）exit≠0（$C5A/$C5B）、錯誤訊息明確、無憑證檔殘留（5 分鐘逾時路徑超出 60s 上限，未黑箱實測）"
 else ng 5 "rc 空行=$C5A EOF=$C5B；明確訊息 $CLEAR5/2；殘留 $F5A/$F5B；HOME 檔案：${LEFT:-無}"; fi
 
+# (5b) TTY 下 Ctrl-C 取消（python pty 160x40，回 CPR；看到金鑰提示後送 ^C）→ 須有明確錯誤訊息、無憑證檔
+cat > "$ROOT/pty.py" <<'PY2'
+import os, pty, sys, time, select, struct, fcntl, termios, signal
+binp, outf = sys.argv[1], sys.argv[2]
+pid, fd = pty.fork()
+if pid == 0:
+    # bash 非互動背景/替換行程會繼承 SIGINT/SIGQUIT 忽略；還原為預設，才等同使用者終端按 Ctrl-C
+    for sg in (signal.SIGINT, signal.SIGQUIT, signal.SIGTERM, signal.SIGHUP): signal.signal(sg, signal.SIG_DFL)
+    os.execvp("timeout", ["timeout", "30", binp, "auth", "login", "--provider", "moda"])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
+buf = b""; t = time.time(); sent = None
+while time.time() - t < 20:
+    r, _, _ = select.select([fd], [], [], 0.2)
+    if r:
+        try: d = os.read(fd, 4096)
+        except OSError: break
+        if not d: break
+        buf += d
+        if b"\x1b[6n" in d: os.write(fd, b"\x1b[1;1R")
+    if sent is None and ("Ctrl-C".encode() in buf or time.time() - t > 5):
+        time.sleep(0.3); os.write(fd, b"\x03"); sent = len(buf)
+for _ in range(50):
+    w, st = os.waitpid(pid, os.WNOHANG)
+    if w: break
+    time.sleep(0.2)
+else:
+    os.kill(pid, signal.SIGKILL); _, st = os.waitpid(pid, 0)
+open(outf, "wb").write(buf)
+print(os.waitstatus_to_exitcode(st), sent if sent is not None else -1)
+PY2
+n=$((n+1)); timeout 60 python3 -I "$ROOT/pty.py" "$BIN" "$OUT/p$n.txt" >"$ROOT/pty.rc" 2>&1; read -r C5C POS5C <"$ROOT/pty.rc"; C5C=${C5C:-999}; POS5C=${POS5C:-0}
+PROMPT5C=$(grep -c 'Ctrl-C' "$OUT/p$n.txt"); AFTER5C=$(tail -c +$((POS5C+1)) "$OUT/p$n.txt" | tr -d '\r' | sed '/^[[:space:]]*$/d')
+F5C=$([ -e "$STORE" ] || [ -e "$LEGACY" ] && echo 有 || echo 無)
+echo "    [PTY login ^C #$n] rc=$C5C 提示含 Ctrl-C=$PROMPT5C；^C 之後輸出：${AFTER5C:-（無）}；憑證檔殘留=$F5C"
+if [ "$C5C" -ne 0 ] && [ "$F5C" = 無 ] && grep -qE '取消|cancel' <<<"$AFTER5C"; then
+  ok 5b "TTY Ctrl-C：exit=$C5C、有明確取消訊息、無憑證檔殘留"
+else ng 5b "TTY Ctrl-C：exit=$C5C、^C 後輸出=${AFTER5C:-（無）}（AC-064-05 要求明確錯誤訊息）、殘留=$F5C"; fi
+
 # ===== NFR-064-01 附帶：auth 指令全程無網路請求 =====
 REQS=$(wc -l <"$ROOT/stub.log"); echo "# 附帶：stub 收到請求數=$REQS（auth status/login/logout 全程）"
 
-rm -rf "$HOME/.moda"
+clear_store
 exit $fail

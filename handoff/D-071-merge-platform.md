@@ -2,38 +2,42 @@
 **PR:** #512 https://github.com/wusung/oh-my-moda/pull/512
 **分支：** D-071-swe-20262002
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-071-swe-20262002
-**Head：** 9758f5e336c28f797282126c47fa85d8aef2c7a7
+**Head：** 794d803090e834dbbf0a34fd81c6a350b69b7ac3
 **標題：** D-071: 背景會話 stop／respawn 送訊號前核對程序身分（防 pid 重用誤殺）
-**開立：** task_pr.py 2026-12-20 15:45:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 17:41:05（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 改動摘要
-背景會話 `stop`／`kill`／`respawn` 送 SIGTERM／SIGKILL／killpg 前核對程序身分，避免會話結束後 pid／pgid 被系統重用時誤殺無關程序。commit 9758f5e33。
+**Task ID:** D-071
+**分支：** D-071-swe-20262002
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-071-swe-20262002
 
-## Lead 裁決逐條對應
-1. 新檔 `commands/background/identity.rs`（mod.rs 依字母序 `mod identity;`）：`parse_starttime`（從最後一個 `)` 後切欄位取第 22 欄）、`start_ticks`（Linux 讀 /proc/<pid>/stat，非 Linux 回 None）、`same_process`（alive 且 starttime 相符；無 pid_start 時 Linux 比對 /proc/<pid>/exe 與 current_exe 的 canonical 路徑，非 Linux 只看 alive）。
-2. `BackgroundSessionRecord` 加 `#[serde(default)] pid_start: Option<u64>`；`supervise()` 寫 pid 時一併寫 `pid_start = identity::start_ticks(pid)`。
-3. `terminate()`：status != running 或已有 exit_code → 回 false 不送訊號；`same_process` 不符 → 回 false；`killpg` 只在 `pgid == pid`；`wait_gone` 改用 `same_process`。
-4. `live_status()`／`is_alive()` 改用 `same_process(pid, self.pid_start)`。
-5. stop／respawn 輸出文字與流程未改。
+## 本次修正（回應 PR #512 review FAIL）
+- **問題**：舊條件 `record.pgid.filter(|g| *g == pid ...)` 假設 supervisor 是群組 leader。但 Cargo.lock 鎖定的 daemonize 0.5.0 在 `execute_child` 中先 setsid 再 fork 一次，所以 supervisor 的 pgid＝已結束的中間程序 pid，正式環境不會走 killpg，worker 會成為孤兒。
+- **修正**（`process.rs`）：改為 `libc::getpgid(pid) == record.pgid`（pid 已先通過 `same_process` 身分核對）且 `>1`、不等於自身群組時才 killpg，否則只 kill(pid)。已驗證的 supervisor 仍是該群組成員，群組號碼就不會被核心重用，因此 killpg 不會打到無關程序。
+- **新增測試**（`identity/tests.rs`）：
+  - `non_leader_supervisor_stops_whole_group`：用 `process_group` 建「leader（代表 worker）＋非 leader 成員（代表 supervisor，紀錄 pid）」，terminate 後兩者都被終止。把修正還原成舊條件後，此測試 FAIL（worker 存活，30 秒後才結束），證明能抓到本缺陷。
+  - `foreign_group_is_not_signalled`：紀錄 pgid 指向 pid 不屬於的群組時，只終止 pid，另一個群組存活。
+- stop／kill／respawn 的輸出與流程未改。
 
-## 測試（crates/oh-my-moda-cli/src/commands/background/identity/tests.rs，需 /proc 的案例在 cfg(target_os = "linux")）
-- (a) `reused_pid_is_not_signalled_and_reports_exited`：pid_start=starttime+1、pgid=pid → terminate false，sleep 仍存活
-- (b) `stopped_record_is_not_signalled`
-- (c) `matching_identity_is_terminated`：terminate true，wait() 拿到被殺的結束狀態
-- (d) 同 (a)：`live_status()=="exited"`、`is_alive()==false`
-- (e) `parse_starttime_handles_comm_with_spaces_and_parens`
-- (f) `old_record_without_pid_start_deserializes`
-- 另加 `legacy_record_falls_back_to_executable_check`
-測試只對自己 spawn 的 sleep 送訊號。
+## Commits（main..HEAD）
+```
+794d80309 D-071: killpg 改核對 supervisor 目前 pgid（daemonize setsid 後再 fork，supervisor 非 leader）
+47cb18c77 Merge origin/main into D-071-swe-20262002（多分支共同失敗、main 已前進：自動重新判定，shared_recheck.py）
+9758f5e33 D-071: 背景會話 stop／respawn 送訊號前核對程序身分（starttime／exe），已結束紀錄不送訊號
+```
 
 ## 本機驗證
-- `cargo check --workspace --tests`：`Finished dev profile ... in 2m 48s`
-- `cargo test --workspace --no-fail-fast`：1652 ok、14 FAILED；本單 6 個 identity 測試全部 ok。
-- 14 個失敗全是既有問題：d060_max_tokens（cli 3、model 2）、sa104_background_flow 1、sa133_unchecked_action 5、sa202 2、sa202_interactive_tools 1。錯誤訊息都是 `no model configured`，由基底已含的 D-064（452c795f8，預設模型不再寫死）帶入。在基底 b2edf9b39 的獨立 worktree 跑同一批測試，各 binary 失敗數完全相同（3／1／5／2／1／2）。
-- `python3 -I scripts/py/module_lint.py`：`MODULE-LINT OK 437`
+- `cargo check --workspace --tests`：Finished `dev` profile
+- `cargo test -p oh-my-moda-cli identity`：8 個 identity 測試全部 ok
+- `cargo test --workspace --no-fail-fast`：1662 passed、14 failed。這 14 個失敗與前一輪、基底完全相同（d060_max_tokens cli 3／model 2、sa104_background_flow 1、sa133_unchecked_action 5、sa202 2、sa202_interactive_tools 1），原因是 `no model configured`，屬既有問題（D-064 帶入），與本單無關；sa104 在 `--bg -p` 第一步的輸出就失敗，沒有執行到 stop／terminate。
+- `module_lint.py`：MODULE-LINT OK 439
+
+## 驗收條件（沿用原 PR）
+(a) pid 重用時不送訊號、程序存活；(b) 已停止的紀錄不送訊號；(c) 身分相符時終止；(d) 重用時 live_status＝exited、is_alive＝false；(e) comm 含空白與括號時能正確解析；(f) 沒有 pid_start 的舊紀錄能正常反序列化；新增：supervisor 不是 leader 時停止整個群組（含 worker）。
 
 ## 非 Linux 限制
-沒有 /proc，`start_ticks` 回 None，`same_process` 退回只看 alive，所以偵測不到 pid 重用；不過「已結束紀錄不送訊號」與「killpg 只在 pgid == pid」兩項仍然有效。
+沒有 /proc 時 `start_ticks` 回 None，偵測不到 pid 重用；「已結束紀錄不送訊號」與「killpg 前核對 getpgid」兩項仍有效。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #512 3319376acecae8a68ecd08f97be9d7874a21f7a1（pr_merge.py）
