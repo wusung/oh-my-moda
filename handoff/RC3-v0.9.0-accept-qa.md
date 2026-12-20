@@ -37,3 +37,5 @@ qa 另有交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-eddb77829-s
 - 4 舊格式紀錄 ✅：沒有 pid_start 且 exe 是 sleep 時，判為 exited、不送訊號。反向對照：沒有 pid_start 但 exe 是 ommd 時，stop 能結束 supervisor 與 worker。
 
 **lead 結案（2026-12-20）：** qa 實測 4 點皆 PASS，PM 已判 ACCEPTANCE PASS，D-071 驗收 Done（72d19985f）。RC3 v0.9.0-rc.3 驗收單結案，無待辦。
+
+**結案（coordinator 代記 2026-12-21）：** 見上方「lead 結案（2026-12-20）」行；角色前綴寫法 work_audit 不認，代補本行。
