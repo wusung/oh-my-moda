@@ -15,7 +15,7 @@ pub(crate) fn run(yes: bool, args: &Args, mcp_config: &McpConfig) {
     let mut agent = Agent::new(Arc::new(ModaModel::new(
         settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
         settings.model_api_key()
-    )), settings.clone());
+    ).with_default_model(settings.resolved_model())), settings.clone());
 
     // Register basic tools
     agent.register_tool(BashTool::new());

@@ -27,8 +27,10 @@ pub mod subagent;
 pub mod slash_commands;
 pub mod todo;
 pub mod session;
+mod session_binding;
 pub mod tool_usage_policy;
 mod tool_render;
+pub mod unchecked_action;
 
 pub use agent::Agent;
 pub use loop_::AgenticLoop;

@@ -17,13 +17,17 @@ use serde_json::Value;
 use crate::permission_rules::RuleDecision;
 use crate::settings::{PermissionMode, PermissionPrompts};
 
+pub mod scope;
+
 /// 工具呼叫的分類（供 acceptEdits 矩陣判斷）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolClass {
     /// Read/Glob/Grep 等唯讀工具（Manual 模式免提示；FR-153-05/OQ-3）
     ReadOnly,
-    /// write/edit（檔案編輯）
+    /// write/edit（檔案編輯），目標在工作目錄內或未帶路徑
     FileEdit,
+    /// write/edit 目標在工作目錄外（D-066）；內含正規化後的絕對路徑
+    FileEditOutsideWorkingDirs(PathBuf),
     /// Bash 中被辨識為「僅操作工作目錄內路徑」的 fs 指令（acceptEdits 放行範圍）
     FsCommandInCwd,
     /// 其他（需完整權限流程）
@@ -106,7 +110,7 @@ pub fn tokenize_bash(cmd: &str) -> Option<Vec<String>> {
 }
 
 /// 詞法正規化（不碰檔案系統）：`.` 丟棄、`..` 彈出上一層、`~` 展開到 home。
-fn lexical_normalize(path: &Path) -> PathBuf {
+pub(crate) fn lexical_normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for comp in path.components() {
         match comp {
@@ -232,11 +236,12 @@ pub fn fs_command_in_cwd(tokens: &[String], cwd: &Path, home: Option<&Path>) -> 
     true
 }
 
-/// 分類一次工具呼叫。`cwd`／`home` 由呼叫端提供（保持純函式）。
+/// 分類一次工具呼叫。`cwd`／`home` 由呼叫端提供。write/edit 會以檔案系統
+/// canonicalize 目標路徑判斷是否在工作目錄內（D-066，`scope`）。
 pub fn classify_tool(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>) -> ToolClass {
     match tool_name {
         "read" | "glob" | "grep" => ToolClass::ReadOnly,
-        "write" | "edit" => ToolClass::FileEdit,
+        "write" | "edit" => scope::classify_file_edit(args, cwd),
         "bash" => match args.get("command").and_then(Value::as_str) {
             Some(cmd) => match tokenize_bash(cmd) {
                 Some(tokens) if fs_command_in_cwd(&tokens, cwd, home) => ToolClass::FsCommandInCwd,
@@ -398,14 +403,7 @@ pub fn decide(
                         reason: "Manual mode: per-call approval required".to_string(),
                     },
                 },
-                PermissionMode::Accept | PermissionMode::AcceptEdits => match class {
-                    ToolClass::ReadOnly | ToolClass::FileEdit | ToolClass::FsCommandInCwd => {
-                        Decision::Allow
-                    }
-                    ToolClass::Other => Decision::Prompt {
-                        reason: "AcceptEdits mode only automatically allows read-only tools, file editing, and fs commands within working directory".to_string(),
-                    },
-                },
+                PermissionMode::Accept | PermissionMode::AcceptEdits => scope::accept_edits_decision(class),
                 PermissionMode::Plan => match class {
                     ToolClass::ReadOnly => Decision::Allow,
                     _ => Decision::Prompt {

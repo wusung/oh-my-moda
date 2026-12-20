@@ -49,3 +49,5 @@
 - 無（驗收檔未列屬其他任務的條件）。`api`／model 請求類別未加：`loop_.rs` 在模組基準內不可變大，需另開拆檔單。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #495 515e2fc014711397c2e63fe821a5bb76eb662af8（pr_merge.py）

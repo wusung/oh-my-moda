@@ -8,7 +8,13 @@ use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
 mod proc_group;
 
 /// A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.
-pub struct BashTool;
+pub struct BashTool {
+    /// D-063：目前會話 id；設定時以 `Command::env` 匯出 `OMMD_SESSION_ID` 給子程序。
+    session_id: Option<String>,
+}
+
+/// D-063：子程序可讀到目前會話 id 的環境變數名稱（與 `ommd usage`、todowrite 一致）。
+pub const SESSION_ID_ENV: &str = "OMMD_SESSION_ID";
 
 /// Default timeout for bash commands, per NFL-001.01.
 const DEFAULT_BASH_TIMEOUT_SECS: u64 = 30;
@@ -36,7 +42,12 @@ fn bash_timeout_secs() -> u64 {
 
 impl BashTool {
     pub fn new() -> Self {
-        Self
+        Self { session_id: None }
+    }
+
+    /// D-063：綁定目前會話；子程序環境帶 `OMMD_SESSION_ID=<session_id>`。
+    pub fn with_session_id(session_id: impl Into<String>) -> Self {
+        Self { session_id: Some(session_id.into()) }
     }
 }
 
@@ -93,6 +104,10 @@ impl Tool for BashTool {
         // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
         if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {
             cmd.env("OMMD_SCRATCHPAD_DIR", dir);
+        }
+        // D-063：子程序 env 匯出目前會話 id（不改本行程環境）。
+        if let Some(id) = &self.session_id {
+            cmd.env(SESSION_ID_ENV, id);
         }
         let output =
             proc_group::output_with_timeout(cmd, Duration::from_secs(bash_timeout_secs())).await?;

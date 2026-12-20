@@ -98,7 +98,7 @@ def changelog(v: str) -> dict | None:
                 cur["md"] += line
     if v != "all":
         def hit(title: str) -> bool:
-            head = title.split("（", 1)[0].strip()
+            head = title.split("（", 1)[0].strip().removeprefix("oh my jet ")   # 新標題 `oh my jet v…`（2026-12-20）
             return head == v or ("-rc." not in v and head.startswith(v + "-rc."))
         secs = [x for x in secs if hit(x["title"])]
     return {"version": v, "file": "docs/changelog.md", "sections": [{**x, "md": x["md"].strip()} for x in secs]}

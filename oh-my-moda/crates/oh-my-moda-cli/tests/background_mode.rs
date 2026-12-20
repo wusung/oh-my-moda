@@ -8,6 +8,8 @@ mod common;
 fn ommd() -> Command {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
+    // D-064: no implicit default model any more; pin one explicitly.
+    cmd.env("OMMD_MODEL", "moda");
     cmd
 }
 
