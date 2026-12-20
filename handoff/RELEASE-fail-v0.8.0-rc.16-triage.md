@@ -55,4 +55,8 @@
 
 SA-102 已完成並封存（BACKPORT OK SA-102-backport-v0.8.0 30b5981636b4），tests 全通過。forward-merge 分支 RELEASE-v0.8.0-sa102-cherrypick 已建（空 commit fa2058784，SA-102 已在 main 上），待 batch-merge 合入。
 
-當前出版阻斷改為 SA-110：cherry-pick 49551a9eb 到 release/v0.8.0 衝突（line_input.rs、stdin_gate.rs 等）。已建立 backport 分支 SA-110-backport-v0.8.0（基底 v0.8.0-rc.15，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-110-backport-v0.8.0）。正等待 rel-swe 名額釋放（目前 2/2：rel-swe-20262098 done、rel-swe-20262102 working）後派 swe 解決衝突並 commit。
+當前出版阻斷改為 SA-110：cherry-pick 49551a9eb 到 release/v0.8.0 衝突（line_input.rs、stdin_gate.rs 等）。
+- Backport 分支 SA-110-backport-v0.8.0 已建立（基底 v0.8.0-rc.15，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-110-backport-v0.8.0，clean 於 ce675cd8a）。
+- 交接單：handoff/SA-110-backport-v0.8.0-rel-swe-20262104.md（rel-swe-20262104，tab wD:t2F5，pane wD:p2H2）。
+- Cherry-pick 目標 49551a9eb 已確認存在。
+- rel-swe-20262104 tab（wD:t2F5，pane wD:p2H2）已建立並 dispatch 交接單，agent 已就緒（agent_status=done → working），正執行 `git cherry-pick 49551a9eb`、解決衝突、commit、cargo check/test。
