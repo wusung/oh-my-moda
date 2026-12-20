@@ -175,7 +175,7 @@ pub(crate) async fn async_main(mut args: Args) {
     }
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+        let settings = load_cli_settings(&args, args.permission_prompts); // D-057
         let client = build_model(&settings, None);
         match client.list_models().await {
             Ok(models) => {
@@ -192,7 +192,7 @@ pub(crate) async fn async_main(mut args: Args) {
     }
     // BOOT-1b: an explicit --model must exist in the endpoint's model list.
     if let Some(requested) = args.model.as_deref() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+        let settings = load_cli_settings(&args, args.permission_prompts); // D-057
         // REQ-175 FR-175-08(a)：--model 不合規 → 拒絕啟動（fail-closed）。
         if !settings.model_allowed(requested) {
             if let Some(msg) = settings.model_reject_message(requested) {
@@ -212,7 +212,7 @@ pub(crate) async fn async_main(mut args: Args) {
 
     // Handle device code flow authentication (SA-205)
     if args.device_code_flow {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+        let settings = load_cli_settings(&args, args.permission_prompts); // D-057
 
         // Import required modules for device code flow
         use oh_my_moda_agent::device_code_flow::DeviceCodeFlowHandler;

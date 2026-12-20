@@ -142,7 +142,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 Some(PermissionPrompts::Deny)
             }
         };
-        let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()));
+        let print_settings = std::sync::Arc::new(load_cli_settings(&args, effective_prompts)); // D-057：-p 套用 --permission-mode
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
@@ -319,7 +319,7 @@ async fn handle_file_specs_cli(args: &Args) -> Result<(), String> {
     if args.file.is_empty() {
         return Ok(());
     }
-    let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+    let settings = load_cli_settings(args, args.permission_prompts); // D-057
     startup::process_file_specs(args.file.clone(), &settings).await.map_err(|e| e.to_string())
 }
 
