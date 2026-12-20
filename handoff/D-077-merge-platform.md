@@ -2,9 +2,9 @@
 **PR:** #521 https://github.com/wusung/oh-my-moda/pull/521
 **分支：** D-077-swe-20262037
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-077-swe-20262037
-**Head：** 93105c0ea1c9d0adbf97f94d6ccc45413b71da2e
+**Head：** ff0b1b0cd6336febb876f4c567c5434816ecfc31
 **標題：** D-077: 歷史注入保留 user／assistant 角色
-**開立：** task_pr.py 2026-12-20 18:52:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 22:51:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 問題

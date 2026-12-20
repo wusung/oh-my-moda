@@ -53,6 +53,12 @@ fn start_capture_mock() -> (u16, Arc<Mutex<Vec<String>>>) {
                     Err(_) => break,
                 }
             }
+            if buf.starts_with(b"GET ") {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
+            }
             bodies_clone.lock().expect("lock").push(String::from_utf8_lossy(&buf).into_owned());
             let body = r#"{"id":"msg_mock","type":"message","role":"assistant","model":"mock","content":[{"type":"text","text":"MOCK_ANSWER"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}"#;
             let resp = format!(

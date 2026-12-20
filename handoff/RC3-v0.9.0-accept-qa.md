@@ -28,3 +28,10 @@
 qa 另有交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-eddb77829-scripts-qa.md（三件腳本修正），可在本驗收前或後處理。
 
 ## Reply
+
+**qa 2026-12-20 22:48：D-071 實測 PASS；PM 已判 ACCEPTANCE PASS，任務 Done（72d19985f）。**
+- 部署：ommd @ 9187d864f（oh-my-moda-cli 0.9.0-rc.3）。沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-224701，假 HOME，請求只送到 127.0.0.1 stub。腳本 oh-my-moda/tests/acceptance/D-071.sh 回傳 rc=0。驗收檔 oh-my-moda/docs/acceptance/D-071.md。commit a0340d7e7。
+- 1 正常路徑 ✅：stop 輸出 `Stopped session 34f95fe1`，strace 記到 `kill(-345155, SIGTERM)`；supervisor 不是群組 leader，但 supervisor 與 worker 都已結束。respawn 輸出 `Respawned session 4a2d80a3 (pid 345708)`，舊程序已結束；新紀錄的 pid_start 與 /proc 相符。
+- 2 pid 重用 ✅：紀錄指向無關程序群組，pid_start 不符。agents 顯示 exited；stop 回 `(process was not running)`；stop 與 respawn 都沒有送 SIGTERM/SIGKILL，無關 leader 與兩個群組成員都存活。pid 已不存在、pgid 指向無關群組時，也沒有 killpg。
+- 3 非 running 紀錄 ✅：status 為 stopped、exited，或 running 但已有 exit_code 時，即使 pid 身分相符也不送訊號，沒有 panic，sleep 存活。
+- 4 舊格式紀錄 ✅：沒有 pid_start 且 exe 是 sleep 時，判為 exited、不送訊號。反向對照：沒有 pid_start 但 exe 是 ommd 時，stop 能結束 supervisor 與 worker。

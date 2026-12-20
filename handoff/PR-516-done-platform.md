@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50605922422 base=50605635429 known=18`
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-073.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-073.md（追加「## PR #516（Redo）」）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md SA-073 段補有效值、錯誤訊息與 exit code、負數處理與範例；commit b2ea172f7
+- 清理：worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-073-swe-20262015 已移除；分支 SA-073-swe-20262015 已以 -d 刪除
+- 通知：已以 herdr 通知 lead（wD:pT）
+**收尾完成：** 2026-12-20 20:20
+**Done：** 2026-12-20 20:20
