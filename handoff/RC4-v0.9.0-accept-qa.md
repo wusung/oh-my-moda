@@ -38,3 +38,18 @@
 4. 順序：RC15（SA-074，v0.8.0 並行槽）→ 本單 → REGRESS-eddb77829 的 SA-067 改寫。
 
 ## Reply
+
+**qa 2026-12-20 23:00：兩項實測都 PASS（待 PM 判定）。**
+- 部署：主執行檔 ommd @ 05f4f5c8d（`--version`＝0.9.0-rc.4）；假 HOME，請求只送 127.0.0.1 stub。
+- 項目 1 SA-043：新建腳本與驗收檔，commit 60a4612cf。沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-225953，腳本 rc=0，AC-043-01～08 全部 PASS。
+  - bogus：exit 1，stderr 列出 host, none。
+  - none：未執行，is_error=true，訊息含 denied automatically。none＋bypassPermissions 時照常執行。
+  - 預設 host 與明寫 host、沒有 handler：被拒，訊息含 needs approval。
+  - prompt tool（qa 自寫 stdio MCP）：allow 時執行，tools/call 1 次；deny 時 tool_result 原樣為 SA043-PERM-DENY-X。none＋prompt tool 時 tools/call 0 次。
+  - --help 不含 `deny ~ CC dontAsk`。
+  - deny／user／auto 三個舊值都 exit 0，stderr 各 1 行 deprecation，並附替代寫法。
+  - 判定檔：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-043.md。
+- 項目 2 SA-074：commit 4e6766eba（腳本與 rc.15 相同，未修改）。沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-225744，rc=0，PASS 1／2／4。
+  - `--run --print "test"`：stub 收到 1 個請求（user「test」），畫面出現 STUB-ECHO[test]。
+  - Ctrl+C：第一次顯示 `Press Ctrl-C again to exit` 並回到 `> `，之後輸入照常送出；第二次結束，RC 0。
+  - 判定檔：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-074.md 檔尾「## 重驗（v0.9.0-rc.4，部署 05f4f5c8d；…）」。
