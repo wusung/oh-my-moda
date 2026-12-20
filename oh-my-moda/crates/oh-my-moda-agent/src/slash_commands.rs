@@ -292,10 +292,10 @@ impl SkillManager {
             // Toggle plan mode via shared PlanModeState (FR-203-05).
             if agent.plan_mode.get() == PermissionMode::Plan {
                 agent.plan_mode.set(PermissionMode::Manual);
-                Ok(Some("Plan mode disabled. Switched to manual mode.".to_string()))
+                Ok(Some("Exited plan mode. Switched to manual mode.".to_string()))
             } else {
                 agent.plan_mode.set(PermissionMode::Plan);
-                Ok(Some("Plan mode enabled. You can now explore and create plans. Use ExitPlanMode to submit your plan for approval.".to_string()))
+                Ok(Some("Enabled plan mode. Read-only tools run normally; use ExitPlanMode to submit your plan for approval.".to_string()))
             }
         } else {
             Ok(Some("Usage: /plan - Toggle plan mode".to_string()))
