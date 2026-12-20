@@ -51,7 +51,8 @@ pub struct ModaModel {
     client: Client,
     endpoint: String,
     api_key: Option<String>,
-    model: String,
+    /// D-064：未設定時為 `None`（不再寫死 `"moda"`）；送請求前回錯。
+    model: Option<String>,
 }
 
 impl ModaModel {
@@ -66,8 +67,14 @@ impl ModaModel {
             client: Client::new(),
             endpoint,
             api_key,
-            model: "moda".to_string(),
+            model: None,
         }
+    }
+
+    /// D-064：由呼叫端傳入模型（通常是 `Settings::resolved_model()`）；`None` 表示未設定。
+    pub fn with_default_model(mut self, model: Option<String>) -> Self {
+        self.model = model.filter(|m| !m.is_empty());
+        self
     }
 
     /// Helper function to get the API key from the instance or environment.
@@ -88,6 +95,9 @@ impl Model for ModaModel {
         let api_key = self
             .get_api_key()
             .ok_or_else(|| anyhow::anyhow!("MODA_API_KEY not set"))?;
+        let model = self.model.as_deref().ok_or_else(|| {
+            anyhow::anyhow!("no model configured: set OMMD_MODEL, settings model.name, or --model")
+        })?;
 
         let mut messages = Vec::new();
         messages.push(serde_json::json!({
@@ -97,7 +107,7 @@ impl Model for ModaModel {
 
         // D-060：與 anthropic 路徑同一解析與優先序，未設定時送 32000。
         let mut payload = serde_json::json!({
-            "model": self.model,
+            "model": model,
             "messages": messages,
             "stream": false,
             "max_tokens": resolve_max_tokens(DEFAULT_MAX_TOKENS),
@@ -157,12 +167,12 @@ impl Model for ModaModel {
             client: self.client.clone(),
             endpoint: self.endpoint.clone(),
             api_key: self.api_key.clone(),
-            model: model.to_string(),
+            model: Some(model.to_string()),
         }))
     }
 
     fn model_name(&self) -> Option<String> {
-        Some(self.model.clone())
+        self.model.clone()
     }
 }
 

@@ -4,6 +4,8 @@ use oh_my_moda_agent::tool::worktree_access;
 use serde_json::Value;
 use std::path::Path;
 
+pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
+
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
     let src = src.as_ref();
