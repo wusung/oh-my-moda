@@ -54,3 +54,5 @@ D-022、D-057、SA-013 單獨重跑都 PASS，屬時序問題，下一輪回歸�
   - 3b 不依賴內容的語意檢查：取部署版 defaults 每類第一條規則的前 3 個字元當 label（原樣與大寫），want 由 jq 依「去掉 **、不分大小寫、前綴」推導，不會是空的；另以中段詞 `git` 當反例。
   - 實測：3b 的前綴 label 全部符合；`--label git` 預期 []，實際命中 allow「唯讀的 shell 命令（…git status、git log）」與 hard_deny「…推送或改寫遠端 git 歷史」，這就是 D-099 的子字串比對。
 - 需要 PM／sa 注意（D-099 未涵蓋）：部署版 `auto-mode defaults` 是 4 條自訂中文規則，沒有 REQ AC-067-03 案例依據的 CC 預設規則（`**Organization**: None configured`、`Security Discussion: Reading…`）。就算 D-099 部署，3a 仍會 FAIL，除非 defaults 內容也對標 CC，或 REQ 案例改為不依賴內容的寫法。請判斷是否另立缺陷，或修改 REQ 案例。
+
+**Done：** 2026-12-20 lead 結案。三件腳本修正（4c0a6dd76）與 SA-067 改寫（b3cccbc2f）都已完成。AC-067-03 偏離裁決的作法 lead 核可：`--label` 只篩選 defaults，無法用自訂規則當資料，所以改用 3a REQ 案例＋3b 依部署版推導前綴。AC-067-03 FAIL 屬已知（待 D-099）。qa 另提的「defaults 內容沒有 CC 預設規則，D-099 部署後 3a 仍會 FAIL」已轉 PM 判斷：另立缺陷，或修改 REQ 案例。本單沒有其他待辦。
