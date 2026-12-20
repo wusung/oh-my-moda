@@ -19,3 +19,7 @@
 8. 本檔 Reply 寫 commit hash 與各條 PASS/FAIL，`herdr agent prompt wD:pT` 通知 lead。
 
 **Reply:**
+- 2026-12-20 qa：commit 29ac5f0bc（/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-221.md 新增「## 重驗（rc.6 c01e74c31）」、/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-221.sh 改 stub 版）。`ommd --version` = 0.8.0-rc.6。stub＋隨機 K，未用真實金鑰、未讀金鑰檔、全程假 HOME。
+  - AC-221-01 PASS｜02 FAIL（-p 無金鑰錯誤未提示 `ommd auth login`）｜03 FAIL（login 寫入 `~/.moda/auth.json` 600/700、status=credential-store，但 -p「no API key configured」，stub 0 請求）｜04 FAIL（(a) 實送 env 無效金鑰 401；(b) `providers.moda.apiKey` 未被辨識）｜05 FAIL｜06 PASS（logout 冪等；但因憑證庫本就未被請求使用，#3 修正後需重驗）｜07 PASS（ps／HOME／輸出／status --text 皆不含 K）｜08 PASS（真實 TTY Ctrl-C → 130，憑證檔不存在／不變）｜09 FAIL（`/login`、`/logout` 為 Unknown command；herdr pane wD:p277 取證後已關閉）。
+  - 根因：憑證庫只被 `auth status` 讀，模型請求路徑不讀。輔助：`OMMD_API_KEY=<K>` 時 source=env:OMMD_API_KEY（符合 tests.rs:67）；activeProvider 實為模型名（預設模型名剛好是 moda，設 model=some-model-id 時顯示 some-model-id）。
+  - QA 實測：FAIL（待 PM 判定）。
