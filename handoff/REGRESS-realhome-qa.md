@@ -47,3 +47,5 @@ D-058 MODA_ENV_CHILD_HOME=/tmp/regress-fakehome-D-058-mj8oo6lg   rc=0   （對�
 HOME-GUARD 沒有輸出 FAIL（真 HOME 設定檔沒有被改動）。
 
 **附註：** 本單步驟 4 寫「以 `--help` 確認」，但腳本本來就不支援 `--help`；建議另案補 `realhome <目錄> <TaskID>` 查詢子命令（與 `skip` 對稱），讓 regress 報告可以列出哪些腳本用了真 HOME。不擋本單。BOOT-3 以真 HOME 重跑仍受 D-070 影響，照本單限制不處理。
+
+**Done：** lead 2026-12-20 結案。4456a16a0 補 BOOT-3／D-005／D-040／SA-065 四行，qa 以 `run --accdir … --tag <ID>` 實跑確認四項改用真 HOME、未列者（D-058）仍為假 HOME。附註「regress_home_guard.py 補 realhome 查詢子命令」屬流程工具，非阻塞，交 coordinator 自行評估。
