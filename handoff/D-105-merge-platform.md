@@ -40,3 +40,5 @@ f8b2972df D-105: 修正 lint 回歸，將 loop_/tests.rs 收線回基準內
 - 殘餘失敗 `sa201_paste_collapse` 2 個時序測試：既有失敗，與本任務（auto mode 權限分類器）無關，不在本 diff 內，不實作（依退回檔範圍規則，在 PR 說明註明）。
 
 PR 保持開著，重推後同一張 PR 更新、重新 review；不合併、不移除 worktree。
+
+**已合入：** PR #539 85643a3fb34a44a3ab1355f52c1213047c52d9c3（pr_merge.py）

@@ -38,3 +38,9 @@
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 7a6e5c5d1e353f057a113fcf626a0d76cac2f1b5 續做|作廢|排除 <理由>`；只對 head 7a6e5c5d1e35 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
 
 **裁決：** 7a6e5c5d1e353f057a113fcf626a0d76cac2f1b5 排除 到下一版；分支反覆與 main 衝突、CI 失敗（scripts-e2e，run 50613116668）且 review agent 多次 FAIL，SA-303 需求（互動輸入改為 raw-mode 行編輯器 REQ-285）仍有效，由 PM 以 release-plan.sh 排除；PR #490 關閉，merge-platform 歸檔。
+
+## 處理結果（2026-12-21 lead）
+- PR #490：已以 `python3 -I scripts/py/pr_close.py 490 --reason "輪數上限 6 次，lead 裁決排除到下一版；分支反覆與 main 衝突、CI 失敗、review agent 多次 FAIL"` 關閉（PR-CLOSE OK #490）
+- Backlog SA-303：Status 改為 Pending（排除到下一版）
+- merge-platform：已移至 `handoff/archive/SA-303-merge-platform.md`
+- exclude-pm：`handoff/SA-303-exclude-pm.md` 已建立，等待 PM 以 release-plan.sh 排除

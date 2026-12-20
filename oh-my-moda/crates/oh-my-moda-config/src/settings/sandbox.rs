@@ -12,7 +12,7 @@ use serde::Deserialize;
 use std::path::PathBuf;
 
 /// `sandbox` 設定區段頂層。
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct SandboxSettings {
     /// 是否啟用沙箱（user／project settings，或 `/sandbox` 會話內切換）。
     #[serde(default)]
@@ -42,7 +42,7 @@ pub struct SandboxSettings {
 }
 
 /// `sandbox.filesystem`：檔案系統寫入／讀取限制。
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct SandboxFilesystem {
     /// 允許寫入的路徑前綴（擴充預設工作目錄與每使用者暫存目錄；allowWrite）。
     #[serde(rename = "allowWrite", default)]
@@ -56,7 +56,7 @@ pub struct SandboxFilesystem {
 }
 
 /// `sandbox.network`：網路限制。
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct SandboxNetwork {
     /// 出站 proxy 地址（host:port），所有連線一律經由此代理。
     #[serde(default)]
@@ -67,7 +67,7 @@ pub struct SandboxNetwork {
 }
 
 /// `sandbox.certificateMasking`：憑證遮罩。
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct SandboxCertificateMasking {
     /// 需遮罩的憑證檔路徑；在白名單網域請求時由出口 proxy 代換為真值。
     #[serde(default)]

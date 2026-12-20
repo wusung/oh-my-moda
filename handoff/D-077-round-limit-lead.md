@@ -32,3 +32,9 @@
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 796c1c13b2bed279970892332cad53c27e522e5d 續做|作廢|排除 <理由>`；只對 head 796c1c13b2be 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
 
 **裁決：** 796c1c13b2bed279970892332cad53c27e522e5d 排除 到下一版；分支反覆與 main 衝突、CI 連續失敗（d077_history_roles 6 項，run 50657610346）且 merge-guard 多次失敗（改動 handoff/ 檔案），D-077 需求（default／acceptEdits／plan 下工作目錄外讀取需核准）仍有效，由 PM 以 release-plan.sh 排除；PR #521 關閉，merge-platform 歸檔。
+
+## 處理結果（2026-12-21 lead）
+- PR #521：已以 `python3 -I scripts/py/pr_close.py 521 --reason "輪數上限 6 次，lead 裁決排除到下一版；分支反覆與 main 衝突、CI 連續失敗、merge-guard 多次失敗"` 關閉（PR-CLOSE OK #521）
+- Backlog D-077：Status 改為 Pending（排除到下一版）
+- merge-platform：已移至 `handoff/archive/D-077-merge-platform.md`
+- exclude-pm：`handoff/D-077-exclude-pm.md` 已建立，等待 PM 以 release-plan.sh 排除

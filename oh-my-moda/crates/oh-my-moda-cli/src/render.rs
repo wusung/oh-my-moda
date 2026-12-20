@@ -112,9 +112,10 @@ pub fn mode_indicator(mode: PermissionMode) -> Option<&'static str> {
 
 /// REQ-207 FR-207-04 / FR-207-12: the fixed bottom bar's single status line.
 /// Kept as one line so it can sit at the very bottom of the screen.
-/// Shift+Tab mode cycling is NOT supported in this batch (AC-203-07, OQ-4).
+/// Format: `{label or ⏵⏵} (shift+tab to cycle) esc to interrupt {N} agents`
+/// (REQ-207 FR-207-04; matches the idle-detection regex in scripts/lib-roles.sh).
 pub fn fixed_bottom_status(permission_mode: PermissionMode, agent_count: usize) -> String {
-    let base = format!("esc to interrupt {agent_count} agents (Shift+Tab not supported)");
+    let base = format!("(shift+tab to cycle) esc to interrupt {agent_count} agents");
     match mode_indicator(permission_mode) {
         Some(label) => format!("{label} · {base}"),
         None => format!("⏵⏵ {base}"),

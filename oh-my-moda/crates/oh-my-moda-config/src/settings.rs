@@ -278,7 +278,7 @@ fn resolve_model_alias(model: &ModelSettings) -> String {
         }
     }
 }
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ModelSettings {
     /// The default model to use. If empty, we use the moda model.
     pub name: String,
@@ -334,7 +334,7 @@ impl<'de> Deserialize<'de> for ModelSettings {
 fn default_plans_directory() -> String {
     "~/.moda/plans".to_string()
 }
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct PermissionsSettings {
     /// Permission mode for the agent.
     #[serde(default)]
@@ -373,7 +373,7 @@ pub struct PermissionsSettings {
     #[serde(skip)]
     pub prompt_tool: Option<String>,
 }
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct KeybindingsSettings {
     /// Keybindings are a map from action to key sequence.
     pub bindings: HashMap<String, String>,
@@ -382,7 +382,7 @@ pub struct KeybindingsSettings {
 /// names (e.g. "PreToolUse", "Stop") directly to matcher groups:
 /// `{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "..."}]}]}}`
 /// `#[serde(transparent)]` makes this wrapper deserialize as that inner map.
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 #[serde(transparent)]
 pub struct HooksSettings {
     /// Map from event name to matcher groups.
@@ -438,7 +438,7 @@ pub use crate::permission_mode::PermissionMode;
 pub use crate::permission_prompts::PermissionPrompts;
 
 /// Skills configuration
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct SkillsSettings {
     /// List of directories to search for skills. Empty means use built-in skills only.
     #[serde(default)]
@@ -1057,6 +1057,7 @@ fn merge_and_validate(
     let mut settings = match (&file_layer, &managed) {
         (Some((_, _, f, _)), Some((_, _, m, _))) => {
             let mut s = f.clone();
+            layer_merge::overlay_managed(&mut s, m);
             s.permissions.allow = [m.permissions.allow.clone(), f.permissions.allow.clone()].concat();
             s.permissions.deny = [m.permissions.deny.clone(), f.permissions.deny.clone()].concat();
             s.permissions.ask = [m.permissions.ask.clone(), f.permissions.ask.clone()].concat();
@@ -1127,33 +1128,14 @@ fn merge_and_validate(
         match_mode,
         enforce,
     };
-    // Merge tools: managed overrides file, if both are None then None.
-    let tools = if let Some((_, _, m, _)) = managed.as_ref() {
-        m.tools.clone()
-    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
-        f.tools.clone()
-    } else {
-        None
-    };
-    settings.tools = tools;
-    // Merge allowed_tools: managed overrides file, if both are None then None.
-    let allowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
-        m.allowed_tools.clone()
-    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
-        f.allowed_tools.clone()
-    } else {
-        None
-    };
-    settings.allowed_tools = allowed_tools;
-    // Merge disallowed_tools: managed overrides file, if both are None then None.
-    let disallowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
-        m.disallowed_tools.clone()
-    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
-        f.disallowed_tools.clone()
-    } else {
-        None
-    };
-    settings.disallowed_tools = disallowed_tools;
+    // Merge tools / allowed_tools / disallowed_tools：managed 優先；managed `None`＝明確未設，
+    // 兩者皆無則 `None`。行為與舊 `if let` 鏈相同，改由 layer_merge 單一函式表達，不成長
+    // settings.rs 與 merge_and_validate 的行數。
+    settings.tools = layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.tools.clone());
+    settings.allowed_tools =
+        layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.allowed_tools.clone());
+    settings.disallowed_tools =
+        layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.disallowed_tools.clone());
     // REQ-267 FR-267-01：pluginRedirects 僅讀受管理層；使用者／專案層設定一律忽略（SA-273 Redo）。
     settings.plugin_redirects = managed.as_ref().map(|(_, _, m, _)| m.plugin_redirects.clone()).unwrap_or_default();
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。

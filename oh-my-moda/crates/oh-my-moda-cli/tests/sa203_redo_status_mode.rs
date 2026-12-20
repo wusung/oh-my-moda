@@ -6,14 +6,14 @@ use oh_my_moda_config::settings::PermissionMode;
 #[test]
 fn status_line_shows_plan_mode() {
     let s = fixed_bottom_status(PermissionMode::Plan, 0);
-    assert_eq!(s, "⏸ plan mode on · esc to interrupt 0 agents (Shift+Tab not supported)");
+    assert_eq!(s, "⏸ plan mode on · (shift+tab to cycle) esc to interrupt 0 agents");
 }
 
 #[test]
 fn status_line_manual_unchanged_and_other_modes_labelled() {
     assert_eq!(
         fixed_bottom_status(PermissionMode::Manual, 2),
-        "⏵⏵ esc to interrupt 2 agents (Shift+Tab not supported)"
+        "⏵⏵ (shift+tab to cycle) esc to interrupt 2 agents"
     );
     assert!(fixed_bottom_status(PermissionMode::AcceptEdits, 0).starts_with("⏵⏵ accept edits on · "));
     assert!(fixed_bottom_status(PermissionMode::BypassPermissions, 0).starts_with("⏵⏵ bypass permissions on · "));

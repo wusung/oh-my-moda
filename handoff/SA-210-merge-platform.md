@@ -30,3 +30,7 @@ ef5595c94 SA-210: Redo 還原底部列字串為 REQ-207 FR-207-04 (shift+tab to 
 ## 驗收條件
 - AC-207-04 底部列：`⏵⏵ (shift+tab to cycle) esc to interrupt N agents`
 - AC-207-10 現有測試相容：`cargo test --workspace`（預設環境缺失憑證導致的 auth/loop 失敗除外，CI 最終判定）
+
+**已合入：** PR #545 bc18d8583eeda5a93fe439cb142d84375106b5f1（pr_merge.py）
+
+**已合入：** PR #545 bc18d8583eeda5a93fe439cb142d84375106b5f1（pr_merge.py）
