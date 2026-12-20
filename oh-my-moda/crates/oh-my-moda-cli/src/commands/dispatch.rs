@@ -75,7 +75,7 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
         }
         Some(Commands::Insights(args)) => commands::insights::run(args),
         Some(Commands::Install(install_args)) => {
-            commands::install::run(install_args);
+            commands::install::run(install_args).await;
         }
         Some(Commands::Keybindings) => commands::keybindings::run(),
         Some(Commands::Doctor) => commands::doctor::run().await,

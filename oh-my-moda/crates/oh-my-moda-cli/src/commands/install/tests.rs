@@ -41,28 +41,6 @@ fn is_version_validates_correctly() {
 }
 
 #[test]
-fn release_url_builds_correctly() {
-    unsafe {
-        std::env::set_var("OMMD_INSTALL_ENDPOINT", "https://example.dev/v1/install");
-    }
-    assert_eq!(
-        release_url(&InstallTarget::Stable),
-        "https://example.dev/v1/install/stable"
-    );
-    assert_eq!(
-        release_url(&InstallTarget::Latest),
-        "https://example.dev/v1/install/latest"
-    );
-    assert_eq!(
-        release_url(&InstallTarget::Version("1.2.3".to_string())),
-        "https://example.dev/v1/install/1.2.3"
-    );
-    unsafe {
-        std::env::remove_var("OMMD_INSTALL_ENDPOINT");
-    }
-}
-
-#[test]
 fn verify_sha256_matches_and_mismatch() {
     let content = b"hello world";
     let expected = format!("{:x}", sha2::Sha256::digest(content));
@@ -79,57 +57,52 @@ fn verify_sha256_matches_and_mismatch() {
 }
 
 #[test]
-fn atomic_replace_with_backup_creates_prev() {
-    let dir = tempfile::tempdir().unwrap();
-    let install_path = dir.path().join("claude");
-    fs::write(&install_path, b"old-version-binary").unwrap();
-
-    let temp = dir.path().join(".ommd-install-1.tmp");
-    fs::write(&temp, b"new-version-binary").unwrap();
-
-    let prev = dir.path().join("claude.prev");
-    atomic_replace_with_backup(&install_path, &temp, &prev).unwrap();
-
-    // 現行檔已換成新版本。
-    assert_eq!(fs::read(&install_path).unwrap(), b"new-version-binary");
-    // .prev 備份保留舊版本。
-    assert_eq!(fs::read(&prev).unwrap(), b"old-version-binary");
-    // 暫存檔已被消耗。
-    assert!(!temp.exists());
+fn version_prefix_rejects_non_version_bodies() {
+    assert!(is_version_prefix("2.1.352"));
+    assert!(is_version_prefix("2.1.352-beta.1"));
+    assert!(!is_version_prefix("2.1"));
+    assert!(!is_version_prefix("<html>error</html>"));
+    assert!(!is_version_prefix("2.1.3 extra"));
+    assert!(!is_version_prefix(""));
 }
 
 #[test]
-fn atomic_replace_failure_leaves_original_intact() {
-    let dir = tempfile::tempdir().unwrap();
-    let install_path = dir.path().join("claude");
-    fs::write(&install_path, b"original").unwrap();
-
-    // temp 路徑位於不存在的目錄，rename 會失敗。
-    let temp = dir.path().join("nonexistent").join("temp.bin");
-    let prev = dir.path().join("claude.prev");
-
-    let err = atomic_replace_with_backup(&install_path, &temp, &prev).unwrap_err();
-    assert!(matches!(err, InstallError::Io(_)));
-
-    // 原始檔未被修改。
-    assert_eq!(fs::read(&install_path).unwrap(), b"original");
-    assert!(!dir.path().join("claude.prev").exists());
+fn platform_string_matches_manifest_keys() {
+    assert_eq!(platform_string("linux", "x64", false), "linux-x64");
+    assert_eq!(platform_string("linux", "arm64", true), "linux-arm64-musl");
+    assert_eq!(platform_string("darwin", "arm64", false), "darwin-arm64");
 }
 
 #[test]
-fn atomic_replace_with_backup_missing_exe_skips_backup() {
+fn layout_follows_claude_code_native_paths() {
+    let l = InstallLayout::under(Path::new("/h"));
+    assert_eq!(l.versions_dir, PathBuf::from("/h/.local/share/claude/versions"));
+    assert_eq!(l.launcher, PathBuf::from("/h/.local/bin/claude"));
+}
+
+#[cfg(unix)]
+#[test]
+fn switch_launcher_creates_then_replaces_symlink() {
     let dir = tempfile::tempdir().unwrap();
-    let install_path = dir.path().join("claude");
-    assert!(!install_path.exists());
+    let v1 = dir.path().join("v1");
+    let v2 = dir.path().join("v2");
+    fs::write(&v1, b"one").unwrap();
+    fs::write(&v2, b"two").unwrap();
+    let launcher = dir.path().join("bin").join("claude");
 
-    let temp = dir.path().join(".ommd-install-1.tmp");
-    fs::write(&temp, b"new-version-binary").unwrap();
+    // 首次安裝：launcher 不存在。
+    switch_launcher(&launcher, &v1).unwrap();
+    assert_eq!(fs::read_link(&launcher).unwrap(), v1);
 
-    let prev = dir.path().join("claude.prev");
-    atomic_replace_with_backup(&install_path, &temp, &prev).unwrap();
-
-    // 暫存檔更名為現行執行檔，不產生 .prev 備份。
-    assert_eq!(fs::read(&install_path).unwrap(), b"new-version-binary");
-    assert!(!prev.exists());
-    assert!(!temp.exists());
+    // 更新安裝：覆蓋既有 symlink。
+    switch_launcher(&launcher, &v2).unwrap();
+    assert_eq!(fs::read_link(&launcher).unwrap(), v2);
+    assert_eq!(fs::read(&launcher).unwrap(), b"two");
+    // 不留暫存 symlink。
+    let leftovers: Vec<_> = fs::read_dir(launcher.parent().unwrap())
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+        .collect();
+    assert!(leftovers.is_empty());
 }
