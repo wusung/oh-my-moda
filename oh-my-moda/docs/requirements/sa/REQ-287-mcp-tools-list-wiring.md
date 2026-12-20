@@ -103,5 +103,9 @@ graph LR
 - OQ-2（Lead）：通用 `mcp` 工具的去留（FR-287-08：tools/call 部分移除；resources 讀取是否保留或另以 CC 的 resource 工具形式提供）。
 - OQ-3（Lead）：MCP 工具名正規化後超過模型端點工具名限制（moda／OpenAI 相容端點常見 64 字元）時的處置；CC 文件只寫 128。
 
+### Lead 裁決（2026-12-20）
+- **OQ-2：通用 `mcp` 工具整個不再提供給模型**；resources 改以 CC 的兩個工具形式提供：`ListMcpResourcesTool`（輸入 `server` 選填；回各 server 的 `resources/list`）與 `ReadMcpResourceTool`（輸入 `server`、`uri`；走 D-036 的 `resources/read`）。兩者只在至少一個 server 連線成功時註冊，權限規則以這兩個工具名比對。現有通用工具的實作檔改為這兩個工具的轉接（不留兩套）；`/mcp`、`ommd mcp` 不受影響。理由：對標 CC 的工具面；保留通用工具會讓模型在個別工具與通用工具間二選一，正是 D-036 qa #5 不穩的來源。
+- **OQ-3：依實際送出的端點套上限，超過就不註冊，不截斷、不雜湊。** Anthropic Messages 路徑上限 128（NFR-287-03）；moda／OpenAI 相容路徑上限 64。超過時依 FR-287-06 在 stderr 輸出一行，含 server、原始工具名、正規化後長度與該端點上限；其餘工具照常。理由：權限規則與使用者設定以全名比對，截斷或雜湊會讓名稱不可預測且可能撞名（FR-287-07）；明確不註冊＋訊息最可除錯。上限值放單一常數，與端點型別綁定，測試對兩種端點各驗一次。
+
 ## 變更紀錄
 - 2026-12-20：初版（依 PM backlog 87e8638a5；依據 D-036.md PM 判定 #5 疑點）。
