@@ -59,3 +59,13 @@
 | SA-013 | PASS | bbf8c4cbb | oh-my-moda/docs/acceptance/SA-013.md（## 重驗，rc.2；疑點：--allowed-tools 未列工具仍在 tools 清單、-p 下被拒，若 PM 要求移除則 #1 改 FAIL） |
 | SA-039 | FAIL | 1105fcbc9 | oh-my-moda/docs/acceptance/SA-039.md（## 重驗，rc.2；AC-039-01(b) thinking 未轉發；PM 已判 FAIL bdcbbefa4） |
 | SA-096 | PASS | d376c27ff | oh-my-moda/docs/acceptance/SA-096.md（## 重驗，rc.2；上輪「執行端未實作」已修，AC-076-01～06 PTY 實測全 ✅） |
+| SA-064 | FAIL | 2c622c1e2 | oh-my-moda/docs/acceptance/SA-064.md（## 重驗，rc.2；#5b TTY Ctrl-C 取消無訊息；PM 已判 FAIL 28e4bf521） |
+| SA-124 | PASS | 4d3be0ca0 | oh-my-moda/docs/acceptance/SA-124.md（## 重驗，rc.2；上輪 AC-115-01～05 ❌ 已修；疑點：REQ 字串格式 vs 實作物件格式） |
+| SA-104 | PASS | d2cd973ee | oh-my-moda/docs/acceptance/SA-104.md（## 重驗，rc.2；--bg 實程序＋PTY attach；疑點：respawn 重送原 prompt、D-077） |
+| SA-117 | PASS | 0888d598c | oh-my-moda/docs/acceptance/SA-117.md（## 重驗，rc.2；上輪 #1 ❌ 已修；疑點：hash 變更拒絕訊息像 settings deny） |
+| SA-142 | PASS | b881987ac | oh-my-moda/docs/acceptance/SA-142.md（新建，rc.2；疑點：--strict 失敗時仍印 ✓ valid） |
+| SA-130 | FAIL | 8e4a9c2bb | oh-my-moda/docs/acceptance/SA-130.md（新建，rc.2；依 REQ-121；#6 `name@marketplace --json` stdout 先印註冊行致 jq 失敗；若 AC-121-06 僅涵蓋本地外掛可改判；已送 triage） |
+| SA-133 | PASS | 7aa32e0b3 | oh-my-moda/docs/acceptance/SA-133.md（新建，rc.2；依 REQ-124；註：b2581e467 無 CI run） |
+| SA-131 | FAIL | e463d6125 | oh-my-moda/docs/acceptance/SA-131.md（新建，rc.2；依 REQ-122；AC-122-01～05 在 `mcp get` 全 ✅；❌ 互動 `/mcp` Unknown command，backlog 註歸 SA-304，請拆判；另送 triage：C1 控制字元未過濾） |
+| SA-134 | FAIL | e7d873daa | oh-my-moda/docs/acceptance/SA-134.md（新建，rc.2；依 REQ-125；CLI 三種位址 ✅；❌ AC-01(c)(d) 互動 /plugin 未實作、技能未載入，AC-05(a) 單段名稱不報錯（與 PR #479 lead 決定衝突），請裁；已送 triage） |
+| SA-252 | FAIL | 8efef7536 | oh-my-moda/docs/acceptance/SA-252.md（新建，rc.2；依 REQ-242；❌ AC-242-01／02 請求中無縮排／命名慣例（code_conventions 未接入），AC-242-03 ✅；已送 triage） |
