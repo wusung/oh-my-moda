@@ -2,9 +2,9 @@
 **PR:** #513 https://github.com/wusung/oh-my-moda/pull/513
 **分支：** MAIN-CI-fail-b3edeebdc874-swe-20262007
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-b3edeebdc874-swe-20262007
-**Head：** f114bd1f93bfba614bbe61e5997941f3494bcb45
+**Head：** d4996a03df4720d28ac1f0f8f577277976e09122
 **標題：** MAIN-CI-fail-b3edeebdc874: 整合測試補設 OMMD_MODEL（對齊 D-064）
-**開立：** task_pr.py 2026-12-20 17:14:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 17:27:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** MAIN-CI-fail-b3edeebdc874
