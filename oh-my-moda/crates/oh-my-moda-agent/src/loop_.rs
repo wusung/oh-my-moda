@@ -6,6 +6,7 @@ use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
 mod max_turns;
 mod merge_args;
+mod tool_error;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 use max_turns::LimitSource;
 use oh_my_moda_config::block::block_decision;
@@ -486,7 +487,8 @@ impl AgenticLoop {
 
     /// Process a single tool call, handling permissions, hooks, and execution.
     /// Updates guard and tool_results as side effects.
-    /// Returns (result, is_error)：權限／hook 拒絕、找不到工具、執行失敗一律 is_error=true（D-035）。
+    /// Returns (result, is_error)：權限／hook 拒絕、找不到工具、執行失敗一律 is_error=true（D-035）；
+    /// Bash 非 0 結束碼由 tool_error 判定（D-038）。呼叫端直接採用，不再以字串猜測。
     /// Returns Err if the tool call should abort the loop due to no-progress detection.
     async fn process_tool_call(
         &mut self,
@@ -582,7 +584,7 @@ impl AgenticLoop {
                 &crate::tool_render::display_name(&tool_call.name),
             );
             let invoke_result = match tool.invoke(merged_args).await {
-                Ok(res) => (res, false),
+                Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
                 Err(e) => (json!({"error": format!("{:#}", e)}), true),
             };
             if let Some(spinner) = tool_spinner {
@@ -875,7 +877,7 @@ impl AgenticLoop {
                     let hook_cwd = std::env::current_dir()
                         .map(|p| p.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    let (result_string, flagged_error) = match self.process_tool_call(
+                    let (result_string, is_error) = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
                         &_hook_cwd,
@@ -887,9 +889,6 @@ impl AgenticLoop {
                         Ok(result) => result,
                         Err(e) => return Err(self.stop_after_tool_error(e, &tool_call_id, &mut messages, &mut turn_fallback, &guard, turn).await),
                     };
-                    let is_error = flagged_error || result_string.starts_with("exit code: ") ||
-                                   result_string.contains("Error") ||
-                                   result_string.contains("error:");
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
             } else {
@@ -1087,7 +1086,7 @@ impl AgenticLoop {
                         }
                     }
 
-                    let (result_string, flagged_error) = match self.process_tool_call(
+                    let (result_string, is_error) = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
                         &_hook_cwd,
@@ -1099,14 +1098,6 @@ impl AgenticLoop {
                         Ok(result) => result,
                         Err(e) => return Err(self.stop_after_tool_error(e, &tool_call_id, &mut messages, &mut turn_fallback, &guard, turn).await),
                     };
-                    let is_error = flagged_error || result_string.starts_with("exit code: ") ||
-                                   result_string.contains("Error") ||
-                                   result_string.contains("error:") ||
-                                   result_string.starts_with("Permission denied") ||
-                                   result_string.contains("Hook denied") ||
-                                   result_string == "Tool not found" ||
-                                   result_string.contains("denied:") ||
-                                   result_string.contains("planned (not executed, plan mode)");
                     let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
                     messages.push(tool_result_message(&tool_call_id.clone(), result_string.clone(), is_error));
                     self.record_tool_result(&tool_call_id.clone(), &result_string);
