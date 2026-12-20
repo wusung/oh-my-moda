@@ -27,30 +27,36 @@ pub(crate) async fn run(memory_cmd: MemoryCommand, args: Args) {
             // from the memory directory scan. Empty output when empty.
             match oh_my_moda_cli::memory::list_output(&project) {
                 Ok(out) => print!("{}", out),
-                Err(e) => eprintln!("Error: {}", e),
+                Err(e) => fail(e),
             }
             return;
         }
         MemoryCommand::Read(args) => {
             match oh_my_moda_cli::memory::read_memory(&project, &args.name) {
                 Ok(content) => println!("{}", content),
-                Err(e) => eprintln!("Error: {}", e),
+                Err(e) => fail(e),
             }
             return;
         }
         MemoryCommand::Write(args) => {
             match oh_my_moda_cli::memory::write_memory(&project, &args.name, &args.content) {
                 Ok(()) => println!("Memory file updated: {}", args.name),
-                Err(e) => eprintln!("Error: {}", e),
+                Err(e) => fail(e),
             }
             return;
         }
         MemoryCommand::Delete(args) => {
             match oh_my_moda_cli::memory::delete_memory(&project, &args.name) {
                 Ok(()) => println!("Memory file deleted: {}", args.name),
-                Err(e) => eprintln!("Error: {}", e),
+                Err(e) => fail(e),
             }
             return;
         }
     }
+}
+
+/// D-055: memory subcommand errors go to stderr and exit non-zero.
+fn fail(e: anyhow::Error) -> ! {
+    eprintln!("Error: {:#}", e);
+    std::process::exit(1);
 }

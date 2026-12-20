@@ -46,3 +46,5 @@ b1d67a4fa D-048: merge main 解衝突（loop_.rs mod 清單保留 empty_response
 - `module_lint.py --base main`：MODULE-LINT OK 378。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #457 8b07f08b25d00ef56223d7bcde88be8bd196dce2（pr_merge.py）

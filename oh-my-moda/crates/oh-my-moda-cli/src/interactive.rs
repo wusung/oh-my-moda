@@ -106,14 +106,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let settings = Arc::new(settings);
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
-    let model_name = if let Some(model) = args.model.clone() {
-        model
-    } else {
-        // Use "moda" as the explicit default for ommd when no model is specified via --model
-        // This avoids falling back to ANTHROPIC_* variables which may be set in the environment
-        // (e.g., from the Claude Code session powering this tool)
-        "moda".to_string()
-    };
+    // D-056：與 -p 共用 settings.model_name()；ANTHROPIC_MODEL 只當舊名，見 settings.rs。
+    let model_name = args.model.clone().unwrap_or_else(|| settings.model_name());
 
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));

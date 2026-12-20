@@ -15,3 +15,17 @@
 **完工：** commit 後在下方 Reply 寫 commit hash 與驗證摘要；triage 收到後執行 `backport-register.sh --seal D-040-backport-v0.8.0`。
 
 ## Reply
+
+**swe-20261934（2026-12-20）：完成**
+
+- Received：repo `eed98cedf`，AGENTS.md 45 行；worktree 基底 `v0.8.0-rc.6`。
+- **Commit：** `c6171d1b4`（分支 D-040-backport-v0.8.0；訊息尾 `(cherry picked from commit 051006f8e917ef26f8d1e7179310ff994b11cb7a)`）。
+- 衝突：只有 `oh-my-moda/crates/oh-my-moda-agent/tests/code_review_gh_test.rs`（DU），依單 `git rm` 後 `cherry-pick --continue`；無其他衝突。
+- `git diff --stat HEAD~1 HEAD -- scripts/ .github/`：無輸出。
+- `git diff --stat HEAD~1 HEAD`：14 files changed, 124 insertions(+), 19 deletions(-)（docs/notes/swe/D-040.md、agent auth/store.rs、cli setup_token.rs(+tests)、paste.rs、checkpoint/tests.rs、instance/tests.rs、tests/{auth_status,d018_input_echo,d023_interactive_tool_rendering,instance,sa090_setup_token,sa154_interactive_rendering,sa201_paste_collapse}.rs）。
+- `cargo check --workspace --tests`：Finished（僅既有 warning）。
+- `cargo test -p oh-my-moda-cli --test auth_status`：3 passed, 0 failed。
+- `cargo test -p oh-my-moda-cli setup_token`：9 passed + 4 passed, 0 failed。
+- `cargo test -p oh-my-moda-agent auth`：8 passed, 0 failed。
+- `module_lint.py`：`MODULE-LINT OK 320`（exit 0；另列 2 筆 SHRINK 資訊，非本 commit 檔案，未改基準）。
+- 未改 `.github/`、`scripts/`；未開 PR、未寫合併單、未合併 main。請 triage 執行 `backport-register.sh --seal D-040-backport-v0.8.0`。

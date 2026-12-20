@@ -37,3 +37,5 @@
 - `module_lint.py`：`MODULE-LINT OK 363`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #459 86b190b29d3e48afc8e65b581c735fa051103d3e（pr_merge.py）

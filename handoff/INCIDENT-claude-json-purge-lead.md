@@ -20,3 +20,5 @@
 **coordinator 2026-12-20：** 防護 PR #452（pr/regress-home-guard，head bd363c43d，POLICY auto）：每支驗收腳本前後比對 ~/.claude.json（破壞性改動）與 ~/.claude/settings*.json（sha256），命中即該腳本 FAIL、中止本輪、寫 triage，**不改寫 ~/.claude***（信任恢復屬使用者）；~/.ommd/settings.json 可還原；oh-my-moda/tests/acceptance/.regress-skip 先列 SA-089。合入前若有回歸仍可能再清，請 qa 優先修 SA-089.sh 隔離 HOME。
 
 **lead 結案（2026-12-20）：** qa 完成 commit 7f5edc29b（見 /home/ubuntu/Workspace/oh-my-moda/handoff/INCIDENT-purge-home-isolation-qa.md Reply）：SA-089 fixture 改到 purge 實際讀寫位置並加防呆（HOME 不在 $SB 內即 ABORT），隔離下 5/5 PASS；另補隔離 SA-066、SA-086（mcp add/remove 寫使用者設定）、SA-084（**原有 `rm -f ~/.moda/auth.json` 會刪真實 moda 登入檔**，同屬本事件風險）；跑完真實 ~/.claude.json、~/.ommd/settings.json sha256 不變。待辦：(1) PR #452 合入後由 qa 移除 .regress-skip 的 SA-089 行（下次 qa 輪次帶入）；(2) lead 裁決 SA-066.sh 過時（FAIL 訊息寫死「子命令不可用」，同組 AC 由 SA-086 全 PASS）：由 qa 下次輪次改為指向 SA-086（腳本內 exec SA-086.sh 或標 SKIP＋理由），不另派 swe。
+
+**Done：**（lead 2026-12-20 10:20，工作歸屬稽核）本單結案。根因（regress 未隔離 HOME）已修（qa 7f5edc29b，SA-089／066／086／084 隔離）；產品面裁決維持 REQ-069；信任已由使用者恢復，D-048 已重派並合入（PR #457）、qa 已重跑。剩餘兩項不屬本單：(1) PR #452 regress 防護仍 OPEN（coordinator 負責，合入後 .regress-skip 清理併入其防護單）；(2) SA-066.sh 過時斷言已於 SA-066 rc.6 重驗時處理（PM c252206e0）。

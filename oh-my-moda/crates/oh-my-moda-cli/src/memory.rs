@@ -1,8 +1,7 @@
 use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
 use serde::{Deserialize, Serialize};
-use std::fs::{self, File};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Memory command subcommands
@@ -98,7 +97,9 @@ pub fn get_memory_dir(project: &str) -> PathBuf {
         .join("memory")
 }
 
-/// List all memory files
+/// List all memory files as `(name, description)`, sorted by name.
+/// `MEMORY.md` (the index) is not a memory entry. An empty description falls
+/// back to the name (D-055), so every memory file gets an index line.
 pub fn list_memories(project: &str) -> Result<Vec<(String, String)>> {
     let memory_dir = get_memory_dir(project);
     if !memory_dir.exists() {
@@ -108,16 +109,20 @@ pub fn list_memories(project: &str) -> Result<Vec<(String, String)>> {
 
     let mut memories = Vec::new();
     for entry in fs::read_dir(&memory_dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.extension().map_or(false, |ext| ext == "md") {
+        let path = entry?.path();
+        if path.extension().map_or(false, |ext| ext == "md") && !is_index_file(&path) {
             let name = path.file_stem().unwrap().to_string_lossy().into_owned();
             let content = fs::read_to_string(&path)?;
-            let description = extract_description(&content).unwrap_or_default();
+            let description = extract_description(&content).unwrap_or_else(|| name.clone());
             memories.push((name, description));
         }
     }
+    memories.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(memories)
+}
+
+fn is_index_file(path: &Path) -> bool {
+    path.file_name().map_or(false, |f| f == "MEMORY.md")
 }
 
 /// Path of the MEMORY.md index for a project.
@@ -131,25 +136,28 @@ fn index_line(name: &str, description: &str) -> String {
 }
 
 /// Output for `ommd memory list` (REQ-008 / FR-008-09, CC-aligned):
-/// - If a MEMORY.md index exists, print it verbatim (it is the CC `/memory`
-///   index; opens for editing without conversion).
+/// - If a non-empty MEMORY.md index exists, print it verbatim (it is the CC
+///   `/memory` index; opens for editing without conversion).
 /// - Otherwise scan *.md files and print CC-format index lines.
 /// Returns an empty string when there is nothing to list.
 pub fn list_output(project: &str) -> Result<String> {
     let index = index_path(project);
     if index.exists() {
-        return fs::read_to_string(&index).context("Failed to read MEMORY.md");
+        let text = fs::read_to_string(&index).context("Failed to read MEMORY.md")?;
+        if !text.trim().is_empty() {
+            return Ok(text);
+        }
     }
-    let memories = list_memories(project)?;
-    if memories.is_empty() {
-        return Ok(String::new());
-    }
+    Ok(render_index(&list_memories(project)?))
+}
+
+fn render_index(memories: &[(String, String)]) -> String {
     let mut out = String::new();
-    for (name, description) in &memories {
+    for (name, description) in memories {
         out.push_str(&index_line(name, description));
         out.push('\n');
     }
-    Ok(out)
+    out
 }
 
 /// Read a memory file
@@ -158,50 +166,49 @@ pub fn read_memory(project: &str, name: &str) -> Result<String> {
     let memory_dir = get_memory_dir(project);
     let path = memory_dir.join(format!("{}.md", name));
     if !path.exists() {
-        anyhow::bail!("Memory file not found");
+        anyhow::bail!("Memory file not found: {}", name);
     }
     fs::read_to_string(path).context("Failed to read memory file")
 }
 
-/// Write a memory file
+/// Write a memory file, then update the MEMORY.md index (D-055: the file is
+/// written first so a failed write never leaves a dangling index entry).
+/// Content that already carries a frontmatter block is written verbatim;
+/// otherwise a frontmatter block is generated (reusing an existing one).
 pub fn write_memory(project: &str, name: &str, content: &str) -> Result<()> {
     validate_memory_name(name)?;
     let memory_dir = get_memory_dir(project);
-    fs::create_dir_all(&memory_dir)?;
+    fs::create_dir_all(&memory_dir)
+        .with_context(|| format!("Failed to create {}", memory_dir.display()))?;
     let path = memory_dir.join(format!("{}.md", name));
 
-    // Parse existing frontmatter or create new
-    let frontmatter = if path.exists() {
-        let existing_content = fs::read_to_string(&path)?;
-        serde_yaml::from_str::<MemoryFrontmatter>(&existing_content.split("---").nth(1).unwrap_or(""))
-            .unwrap_or_else(|_| MemoryFrontmatter {
-                name: name.to_string(),
-                description: String::new(),
-                metadata: MemoryMetadata {
-                    node_type: default_node_type(),
-                    memory_type: "reference".to_string(),
-                },
-            })
+    let body = if split_frontmatter(content).is_some() {
+        content.to_string()
     } else {
-        MemoryFrontmatter {
-            name: name.to_string(),
-            description: String::new(),
-            metadata: MemoryMetadata {
-                node_type: default_node_type(),
-                memory_type: "reference".to_string(),
-            },
-        }
+        let frontmatter = existing_frontmatter(&path).unwrap_or_else(|| new_frontmatter(name));
+        format!("---\n{}---\n{}\n", serde_yaml::to_string(&frontmatter)?, content)
     };
+    fs::write(&path, &body).with_context(|| format!("Failed to write {}", path.display()))?;
 
-    // Update MEMORY.md
-    update_memory_index(project, name, &frontmatter.description)?;
+    let description = extract_description(&body).unwrap_or_else(|| name.to_string());
+    update_memory_index(project, name, Some(&description))
+}
 
-    // Write file
-    let mut file = File::create(&path)?;
-    writeln!(file, "---")?;
-    writeln!(file, "{}---", serde_yaml::to_string(&frontmatter)?)?;
-    writeln!(file, "{}", content)?;
-    Ok(())
+fn new_frontmatter(name: &str) -> MemoryFrontmatter {
+    MemoryFrontmatter {
+        name: name.to_string(),
+        description: String::new(),
+        metadata: MemoryMetadata {
+            node_type: default_node_type(),
+            memory_type: "reference".to_string(),
+        },
+    }
+}
+
+fn existing_frontmatter(path: &Path) -> Option<MemoryFrontmatter> {
+    let existing = fs::read_to_string(path).ok()?;
+    let (yaml, _) = split_frontmatter(&existing)?;
+    serde_yaml::from_str(yaml).ok()
 }
 
 /// Delete a memory file
@@ -210,57 +217,73 @@ pub fn delete_memory(project: &str, name: &str) -> Result<()> {
     let memory_dir = get_memory_dir(project);
     let path = memory_dir.join(format!("{}.md", name));
     if !path.exists() {
-        anyhow::bail!("Memory file not found");
+        anyhow::bail!("Memory file not found: {}", name);
     }
     fs::remove_file(path)?;
-    update_memory_index(project, name, "")?; // Remove from index
-    Ok(())
+    update_memory_index(project, name, None) // Remove from index
 }
 
-/// Update MEMORY.md index
-fn update_memory_index(project: &str, name: &str, description: &str) -> Result<()> {
-    let memory_dir = get_memory_dir(project);
-    let index_path = memory_dir.join("MEMORY.md");
-    let mut memories = list_memories(project)?;
-
-    // Remove existing entry
-    memories.retain(|(n, _)| n != name);
-    if !description.is_empty() {
-        memories.push((name.to_string(), description.to_string()));
-    }
-
-    // Sort by name
-    memories.sort_by(|a, b| a.0.cmp(&b.0));
-
-    // Write index in CC MEMORY.md format: one `- [title](file.md) — description`
-    // line per entry, no header (matches Claude Code's auto-memory index).
-    let mut file = File::create(&index_path)?;
-    for (name, description) in memories {
-        writeln!(file, "{}", index_line(&name, &description))?;
-    }
-    Ok(())
-}
-
-/// Extract description from memory file
-fn extract_description(content: &str) -> Option<String> {
-    let frontmatter_end = content.find("---\n").and_then(|start| {
-        content[start + 4..].find("---\n").map(|end| start + 4 + end + 4)
-    }).unwrap_or(0);
-    let frontmatter = &content[..frontmatter_end];
-    let yaml_content = frontmatter.trim_start_matches("---\n").trim_end_matches("---\n");
-    let frontmatter: MemoryFrontmatter = serde_yaml::from_str(yaml_content).unwrap_or_else(|_| MemoryFrontmatter {
-        name: String::new(),
-        description: String::new(),
-        metadata: MemoryMetadata {
-            node_type: default_node_type(),
-            memory_type: "reference".to_string(),
-        },
-    });
-    if frontmatter.description.is_empty() {
-        None
+/// Upsert (`Some`) or remove (`None`) one entry in the MEMORY.md index.
+/// An existing non-empty index is edited line by line: the entry pointing at
+/// `<name>.md` is replaced in place (never appended twice) and every other
+/// line is kept. A missing or empty index is rebuilt from the directory scan.
+fn update_memory_index(project: &str, name: &str, description: Option<&str>) -> Result<()> {
+    let index = index_path(project);
+    let existing = if index.exists() {
+        fs::read_to_string(&index).context("Failed to read MEMORY.md")?
     } else {
-        Some(frontmatter.description)
+        String::new()
+    };
+    let out = if existing.trim().is_empty() {
+        render_index(&list_memories(project)?)
+    } else {
+        upsert_index_text(&existing, name, description)
+    };
+    fs::write(&index, out).context("Failed to write MEMORY.md")
+}
+
+fn upsert_index_text(existing: &str, name: &str, description: Option<&str>) -> String {
+    let target = format!("]({}.md)", name);
+    let mut lines: Vec<String> = Vec::new();
+    let mut placed = false;
+    for line in existing.lines() {
+        if !line.contains(&target) {
+            lines.push(line.to_string());
+        } else if let (Some(d), false) = (description, placed) {
+            lines.push(index_line(name, d));
+            placed = true;
+        }
     }
+    if let (Some(d), false) = (description, placed) {
+        lines.push(index_line(name, d));
+    }
+    let mut out = lines.join("\n");
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out
+}
+
+/// Split `---\n<yaml>---\n<body>` into `(yaml, body)`.
+fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
+    let rest = content.strip_prefix("---\n").or_else(|| content.strip_prefix("---\r\n"))?;
+    let mut idx = 0;
+    for line in rest.split_inclusive('\n') {
+        if line.trim_end() == "---" {
+            return Some((&rest[..idx], &rest[idx + line.len()..]));
+        }
+        idx += line.len();
+    }
+    None
+}
+
+/// Extract the frontmatter `description` (single line), if non-empty.
+fn extract_description(content: &str) -> Option<String> {
+    let (yaml, _) = split_frontmatter(content)?;
+    let value: serde_yaml::Value = serde_yaml::from_str(yaml).ok()?;
+    let description = value.get("description")?.as_str()?;
+    let description = description.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!description.is_empty()).then_some(description)
 }
 
 #[cfg(test)]

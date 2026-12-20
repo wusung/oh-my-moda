@@ -1,4 +1,4 @@
-use super::config::config_path_for_scope;
+use super::config::scope_location;
 use super::health::check;
 use super::server_message::render_health;
 use anyhow::{bail, Result};
@@ -10,9 +10,8 @@ pub(crate) async fn run(name: String) -> Result<()> {
     let Some((scope, _, cfg)) = found else {
         bail!("找不到 MCP 伺服器 '{}'（請先用 'ommd mcp add' 新增，或確認名稱與 scope 是否正確）", name);
     };
-    let path = config_path_for_scope(*scope, &cwd);
     println!("MCP 伺服器：{}", name);
-    println!("  檔案：{}", path.display());
+    println!("  檔案：{}", scope_location(*scope, &cwd));
     println!("  範圍：{}", scope.as_str());
     println!("  傳輸：{}", cfg.transport);
     if cfg.transport == "stdio" {

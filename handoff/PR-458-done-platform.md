@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50558856967 base=50557218697 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-065.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-065.md 檔尾追加「## PR #458（Redo）」；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md「### ommd doctor 子命令（對應 SA-065）」改寫（commit 5fb86b607）。
+- 清理：worktree 已移除；`Deleted branch SA-065-swe-20261918 (was 781450813)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 09:54
+**Done：** 2026-12-20 09:54

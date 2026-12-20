@@ -283,6 +283,7 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 ```
 
 - 每個 session 第一次用到某個伺服器時才啟動（lazy），之後重複使用同一個程序；ommd 結束時一併結束。
+- 結束時的清理（D-036 Redo）：ommd 正常結束、`-p` 完成，或收到 SIGINT（Ctrl+C）／SIGTERM／SIGHUP 時，會依序關閉伺服器的 stdin、等候寬限時間、送 SIGTERM、再送 SIGKILL。即使伺服器忽略 stdin 關閉或 SIGTERM，或仍有工具呼叫在執行，ommd 結束約 2 秒後也不會殘留 MCP 伺服器程序。ommd 本身的結束狀態不變。
 - 支援 `tools/list`、`tools/call`、`resources/read`。工具回 `isError: true` 時，該 tool_result 標為錯誤。
 - 伺服器的 stderr 會被擷取，不混入 ommd 的輸出。
 - 伺服器程序中途結束後，之後的呼叫回 `not running`，不會自動重啟（對齊 Claude Code）。
@@ -1328,3 +1329,100 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 - 資源訂閱：伺服器的 capabilities 宣告 `resources.subscribe` 時，第一次讀取某個資源（read_resource）後，會對該 URI 送一次 `resources/subscribe`；伺服器沒宣告就不訂閱。訂閱失敗不重試。
 - 事件只寫 stderr，`-p` 模式的 stdout 只有回答，可安全接管線。摘要會去除控制字元，最長 240 字。
 - 關閉時（預設）行為與先前相同：不送 subscribe，伺服器推送的通知直接丟棄。
+
+### Bash 工具逾時終止整個行程群組（D-051）
+
+Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序與孫程序，不再只殺掉外層 shell，也不再留下孤兒程序繼續執行（例：`sleep`、`npm run dev`、背景啟動的伺服器）。
+
+- Unix：每個指令在獨立的行程群組執行。逾時時先送 `SIGTERM` 給整個群組，2 秒寬限後仍存活者送 `SIGKILL`。工具呼叫被中斷（例：使用者按 Esc）時直接送 `SIGKILL`。
+- Windows：以 `taskkill /T /F` 終止整棵行程樹。
+- 指令正常結束時，stdout、stderr、結束碼都與先前相同。
+- 注意：指令在獨立的行程群組執行，會讀取終端機（`/dev/tty`）的互動式指令會被暫停，直到逾時。請改用非互動參數（例：`-y`、`--no-input`）。
+
+（對應 D-051）
+
+### 模型串流錯誤與空回應不再靜默結束（D-048）
+
+修正前，模型回應中途出錯或被截斷時，ommd 可能直接結束、不顯示任何訊息。修正後一律回報錯誤（`-p` 以非 0 結束）：
+
+- 串流中收到 API `error` 事件 → `API error (<type>): <message>`。非串流請求收到 HTTP 200 但本體為 error，也一樣回報。
+- 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。
+- `stop_reason` 為 `max_tokens`（輸出達上限被截斷）→ 回報錯誤。需要較長的輸出時，以 `--max-tokens` 或 `OMMD_MAX_TOKENS` 調高上限。
+- 模型回傳空回應（沒有文字、也沒有工具呼叫）→ `model returned an empty response (...)`，括號內附 stop_reason 與 usage。
+- 自動重試：`overloaded_error`（尚未輸出任何內容時）與 HTTP 503／529，最多重試 2 次（間隔 1 秒、2 秒），仍失敗才進入 fallback 模型鏈。其他錯誤、截斷與空回應不重試。
+- 會話記錄 `messages.jsonl` 的 assistant 行會附上 `stop_reason` 與 `usage`，方便事後排查；resume 不受影響。
+- `ommd auto-mode critique` 的預設 max_tokens 改為 16384；回應為空時以非 0 結束。
+
+（對應 D-048）
+
+### MCP 設定範圍、OAuth 探索與 --no-browser（D-053）
+
+`ommd mcp add`／`remove`／`get`／`list` 的設定範圍（scope）對齊 Claude Code：
+
+| scope | 存放位置 | 說明 |
+|---|---|---|
+| `local`（預設） | `~/.ommd.json` 的 `projects.<目前目錄>.mcpServers` | 只對自己、只在這個專案生效；不進版本控制。檔案權限 0600，寫入時保留檔內其他鍵 |
+| `project` | `./.mcp.json` | 與團隊共用，可提交到 repo |
+| `user` | `~/.claude/mcp.json` | 所有專案都可用（未變） |
+
+```bash
+ommd mcp add --scope local my-db -- npx -y @example/db-mcp
+ommd mcp add --scope project --transport http docs https://mcp.example.com/mcp
+ommd mcp list            # 依 local → project → user 列出
+ommd mcp remove my-db    # 未指定 scope 時依 local、project、user 順序找
+```
+
+- 設定欄位寫入時一律用 `type`（例：`"type": "http"`）；舊的 `"transport": "http"` 仍可讀取。
+- 升級注意：之前以 local scope 加在 `./.mcp.json` 的伺服器，升級後會顯示為 project scope，設定不會遺失。
+- `ommd mcp reset-project-choices` 只處理 project scope（`./.mcp.json`），不影響 local 伺服器。
+- 不支援 WebSocket：`--transport ws|wss|websocket` 或 `ws://`／`wss://` 目標會被拒絕（exit 非 0），stderr 列出可用的 `stdio`、`sse`、`http`。
+
+`ommd mcp login <server>`：
+
+- 先依 RFC 9728（`/.well-known/oauth-protected-resource`）找授權伺服器，再依 RFC 8414（`/.well-known/oauth-authorization-server`）取得 `authorization_endpoint` 與 `token_endpoint`。探索失敗時退回 `<server>/oauth/authorize`、`<server>/oauth/token`，並在 stderr 註明。
+- 預設會嘗試開啟瀏覽器（xdg-open／open／rundll32），開不了就印出 URL。
+- `--no-browser`：不開瀏覽器，只印授權 URL（適合 SSH、遠端主機）。
+
+```bash
+ommd mcp login docs --no-browser
+```
+
+（對應 D-053）
+
+### memory write 一定更新 MEMORY.md 索引（D-055）
+
+`ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。
+
+```bash
+ommd --project my-project memory write marker -c "部署前先跑 smoke test"
+ommd --project my-project memory list      # 印出 MEMORY.md 索引
+ommd --project my-project memory read marker
+ommd --project my-project memory delete marker
+```
+
+- `write` 先寫入 `<name>.md`，成功後才更新 `MEMORY.md`。索引格式與 Claude Code 相同：`- [<name>](<name>.md) — <摘要>`。
+- 摘要取內容 frontmatter 的 `description`；沒有 frontmatter，或 description 為空時，改用名稱。
+- 內容自帶 frontmatter 時原樣寫入，不會再多包一層。
+- 同一個名稱寫兩次，索引仍只有一行（原位更新）；手寫在 `MEMORY.md` 的其他行會保留。
+- 舊版留下 0 byte 的 `MEMORY.md` 時，下次 `write` 會依目錄內容重建索引；`list` 遇到空索引時改列目錄掃描結果。
+- 錯誤（名稱不合法、`read` 不存在的名稱等）會在 stderr 印 `Error: …` 並以 exit 1 結束。例：`Error: Memory file not found: <name>`。
+
+（對應 D-055）
+
+### 互動模式依設定選用模型（D-056）
+
+修正前，互動模式（`ommd`、`ommd --interactive`）沒帶 `--model` 時固定送出 `moda`，端點回 400。修正後與 `-p` 用同一套規則決定模型，優先順序如下：
+
+1. `--model <名稱>`
+2. settings.json 的 `model`
+3. 環境變數 `OMMD_MODEL`（`ANTHROPIC_MODEL` 只當舊名相容）
+4. 都沒設時用 `moda`
+
+歡迎畫面的 `Model:` 顯示實際送出的模型名稱。
+
+```bash
+OMMD_MODEL=my-model ommd          # 歡迎畫面顯示 Model: my-model
+ommd --model other-model          # --model 優先
+```
+
+（對應 D-056）

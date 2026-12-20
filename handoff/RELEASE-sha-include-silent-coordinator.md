@@ -1,0 +1,21 @@
+**Task ID:** RELEASE-sha-include-silent
+**From:** lead（轉 PM 的發現；PM 無法直接送 coordinator）
+**To:** coordinator
+**日期：** 2026-12-20
+
+## 問題：release-plan 的 sha 納入對 task 合併靜默失效
+- PM 以 `release-plan.sh --include 79276fb91d32@0.8.0`（9de9a0612）納入 PR #460（MAIN-CI-fail-cd682be20296，deny.toml 授權修正），回 PLAN OK；又補登 backlog（b4ff7543e）並重跑 --include（7d018b5e0）。
+- `release.sh --plan-picks 0.8.0` 仍為 `SKIP 79276fb MAIN-CI-fail-cd682be20296｜不屬本線（不在 backlog）`，picks=4。
+- PM 讀碼的根因：
+  1. `scripts/lib-release.sh:12` `TASK_RE='\b[A-Z]+-[0-9]+[a-z]?\b'` 與 `backlog_ids`（:104）比不到 `MAIN-CI-fail-<hex>` 這類自動開單 ID，OWNER／INBL 永遠沒有它。
+  2. sha@版號納入只寫進 MLINE；`scripts/release.sh:198` 只對非 task 合併看 MLINE，此合併被分類為 task，所以 sha 納入被忽略，release-plan 卻回 PLAN OK（靜默失效）。
+
+## 請修（流程腳本）
+- task 合併也採用 sha 納入（MLINE 優先於 task 歸線），或讓 TASK_RE／backlog_ids 接受自動 ID（MAIN-CI-fail-<hex>、RELEASE-fail-…）。
+- release-plan.sh 對不會生效的 sha 納入要報錯（PLAN FAIL），不可回 PLAN OK。
+- 補 scripts/tests 案例。
+
+## 本次 rc.8 的處置（不等腳本修）
+lead 請 triage 把 79276fb 的 deny.toml 改動（只動 deny.toml）以 backport 帶進 release/v0.8.0，見 triage 回覆。
+
+**Reply:**

@@ -1,10 +1,12 @@
 use super::config::{list_all, set_token};
+use super::oauth_discovery::{discover, OAuthEndpoints};
 use anyhow::{bail, Context, Result};
 use std::io::{IsTerminal, Write};
 
-/// FR-066-09：對 HTTP/SSE/claude.ai connector 啟動 OAuth 流程；--no-browser 僅印出授權 URL，
-/// 不嘗試開啟瀏覽器（本實作預設亦不開啟瀏覽器，並印出 URL 供貼回 redirect URL）。
-pub(crate) async fn run(name: String, _no_browser: bool) -> Result<()> {
+/// FR-066-09：對 HTTP/SSE/claude.ai connector 啟動 OAuth 流程。
+/// D-053：授權端點以 OAuth metadata discovery 取得（失敗退回 `<server>/oauth/authorize`）；
+/// --no-browser 只印授權 URL，未帶時嘗試開瀏覽器（失敗退回印 URL）。
+pub(crate) async fn run(name: String, no_browser: bool) -> Result<()> {
     let cwd = std::env::current_dir()?;
     let servers = list_all(&cwd)?;
     let Some((_, _, cfg)) = servers.iter().find(|(_, n, _)| n == &name) else {
@@ -18,20 +20,43 @@ pub(crate) async fn run(name: String, _no_browser: bool) -> Result<()> {
         );
     }
     let url = cfg.url.as_deref().unwrap_or("");
+    let base = url.trim_end_matches('/');
+    let endpoints = match discover(url).await {
+        Ok(e) => e,
+        Err(e) => {
+            eprintln!("OAuth metadata discovery 失敗（{e}），改用 {base}/oauth/authorize");
+            OAuthEndpoints {
+                authorization_endpoint: format!("{base}/oauth/authorize"),
+                token_endpoint: None,
+            }
+        }
+    };
+    let token_endpoint = endpoints
+        .token_endpoint
+        .clone()
+        .unwrap_or_else(|| format!("{base}/oauth/token"));
     let authorize_url = format_oauth_authorize_url(
-        url,
+        &endpoints.authorization_endpoint,
         cfg.client_id.as_deref(),
         cfg.callback_port.unwrap_or(3456),
     );
     println!("=== MCP OAuth 授權（{}）===", name);
     println!("授權 URL：{}", authorize_url);
-    println!("請在瀏覽器中開啟上述 URL 完成授權，然後將重新導向的完整 URL 貼回這裡。");
+    if no_browser {
+        println!("請在瀏覽器中開啟上述 URL 完成授權，然後將重新導向的完整 URL 貼回這裡。");
+    } else if let Err(e) = super::browser::open(&authorize_url) {
+        eprintln!("無法開啟瀏覽器（{e}），請手動開啟上述授權 URL。");
+        println!("請在瀏覽器中開啟上述 URL 完成授權，然後將重新導向的完整 URL 貼回這裡。");
+    } else {
+        println!("已嘗試以瀏覽器開啟授權 URL；完成授權後將重新導向的完整 URL 貼回這裡。");
+    }
     println!("（NFR-066-01：OAuth client secret 不會寫入設定檔或日誌。）");
 
     let redirect = read_redirect_url()?;
     let code = extract_authorization_code(&redirect)
         .context("redirect URL 中未找到授權碼（code 參數）")?;
-    let token = exchange_token(url, cfg.client_id.as_deref(), cfg.callback_port, &code).await?;
+    let token =
+        exchange_token(&token_endpoint, cfg.client_id.as_deref(), cfg.callback_port, &code).await?;
     set_token(&name, &token)
         .with_context(|| format!("failed to save OAuth token for '{}'", name))?;
     println!(
@@ -71,22 +96,23 @@ fn extract_authorization_code(redirect: &str) -> Result<String> {
     bail!("redirect URL 中未找到 code 參數");
 }
 
-fn format_oauth_authorize_url(server_url: &str, client_id: Option<&str>, callback_port: u16) -> String {
-    let base = server_url.trim_end_matches('/');
+/// 以授權端點（discovery 結果或退回值）組授權 URL；端點已帶 query 時以 `&` 接續。
+fn format_oauth_authorize_url(endpoint: &str, client_id: Option<&str>, callback_port: u16) -> String {
+    let sep = if endpoint.contains('?') { '&' } else { '?' };
     let redirect_uri = format!("http://127.0.0.1:{callback_port}/callback");
     match client_id {
         Some(id) => format!(
-            "{base}/oauth/authorize?client_id={id}&redirect_uri={redirect_uri}&response_type=code&state=ommd"
+            "{endpoint}{sep}client_id={id}&redirect_uri={redirect_uri}&response_type=code&state=ommd"
         ),
         None => format!(
-            "{base}/oauth/authorize?redirect_uri={redirect_uri}&response_type=code&state=ommd"
+            "{endpoint}{sep}redirect_uri={redirect_uri}&response_type=code&state=ommd"
         ),
     }
 }
 
-/// 向伺服器 token 端點換取 access token。
+/// 向 token 端點（discovery 的 token_endpoint，或退回 `<server>/oauth/token`）換取 access token。
 async fn exchange_token(
-    server_url: &str,
+    token_endpoint: &str,
     client_id: Option<&str>,
     callback_port: Option<u16>,
     code: &str,
@@ -100,7 +126,7 @@ async fn exchange_token(
         callback_port.unwrap_or(3456)
     );
     let resp = client
-        .post(format!("{}/oauth/token", server_url.trim_end_matches('/')))
+        .post(token_endpoint)
         .json(&serde_json::json!({
             "grant_type": "authorization_code",
             "code": code,
