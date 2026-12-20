@@ -1,9 +1,10 @@
 use crate::*;
-use crate::commands::background::register_bg_session;
+use crate::commands::background::note_worker_conversation;
 use oh_my_moda_agent::tool::Tool;
 use std::sync::Arc;
 use serde_json::Value;
 
+mod print_debug;
 mod print_output_style;
 mod print_permissions;
 
@@ -23,6 +24,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
     resume_without_prompt(&mut args, resolved_session); // D-008: 無 prompt 的非互動續接
     // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
+    note_worker_conversation(active_session); // REQ-104: attach resumes this conversation
     // REQ-037: process --file specs before any other work
     if let Err(e) = handle_file_specs_cli(&args).await {
         eprintln!("{e}");
@@ -120,7 +122,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
         }
-        register_background_session(&args);
         oh_my_moda_cli::json_schema::validate_input(schema.as_ref(), &prompt_text);
         let output_format = args.output_format.as_str();
         let session_id_out = active_session
@@ -149,7 +150,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
-        print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-075 FR-075-07；REQ-013 FR-013-05
+        print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
@@ -303,14 +304,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         let strict_mcp_config = args.strict_mcp_config; let is_teleport = args.teleport.is_some();
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
-    }
-}
-
-/// REQ-062 / FR-062-07: register a background session for `--bg`, printing its short id
-/// to stderr. Errors are reported on stderr; the caller decides whether to exit.
-fn register_background_session(args: &Args) {
-    if args.background {
-        let _ = register_bg_session(args.name.clone(), args.agent.clone());
     }
 }
 

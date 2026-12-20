@@ -132,11 +132,20 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
   * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
 - 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning）。
 
+- `/plan` 的輸出與 Claude Code 相同：進入時顯示 `Enabled plan mode. …`，離開時顯示 `Exited plan mode. …`。
+- 計畫檔存放於 `plansDirectory`（預設 `~/.moda/plans`，目錄權限 0700、檔案權限 0600，檔名為 `<session-id>-<seq>.md`）。非 TTY 環境下不顯示核准選單，也不會卡住等待輸入。
+- 設定檔可用 `permissions.mode`（或 `permissions.defaultMode`，見 D-058）設為 `plan`。
+- 不支援 Shift+Tab 循環切換模式，請改用 `/plan` 或 `--permission-mode`。
+- `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
+
 使用範例：
 ```bash
 ommd /plan
 ommd --permission-mode plan
+ommd --help | sed -n '/PLAN MODE/,/^$/p'
 ```
+
+（對應 SA-203）
 
 ### --vscode-insiders 旗標（對應 SA-222）
 
@@ -629,6 +638,23 @@ ommd -p "..." --json-schema schema.json
 ### 背景工作階段指令遷移（對應 SA-104）
 
 `ommd agents`、`ommd attach`、`ommd logs`、`ommd stop`、`ommd kill`、`ommd rm`、`ommd respawn` 等背景工作階段指令已遷移為頂層子命令，各子命令僅做分派，領域邏輯在 `commands::background`。不存在的會話會回報明確錯誤並結束非零。
+
+`--bg`（或 `--background`）會在背景啟動真正的 ommd 程序執行該次對話，終端機立即返回：
+
+```bash
+ommd --bg -p "整理 CHANGELOG"   # 背景執行
+ommd agents                     # 列出 ID、名稱、狀態（running／exited／stopped）與 PID
+ommd logs <id>                  # 印出該會話最近 200 行輸出（stdout＋stderr）
+ommd attach <id>                # 重播並跟隨輸出，結束後以 --resume 在前景接續對話
+ommd stop <id>                  # 或 kill：終止程序群組，印 Stopped session <id>
+ommd respawn <id>               # 終止舊程序並以原參數加 --resume 重啟，印 Respawned session <id> (pid N)
+ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <id>
+```
+
+- `stop`／`kill` 先送 SIGTERM，3 秒後仍存活就送 SIGKILL。
+- `rm` 遇到仍在執行的會話會拒絕，請先 `stop`。
+- 每個會話有自己的日誌檔，存在背景會話目錄中。
+- 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
 
 （對應 SA-104）
 

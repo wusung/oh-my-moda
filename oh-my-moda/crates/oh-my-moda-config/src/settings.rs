@@ -872,7 +872,6 @@ impl Settings {
         let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
-
         let fail_closed = failures
             .iter()
             .any(|f| f.starts_with("permissions：") || f.starts_with("sandbox："));
@@ -891,6 +890,7 @@ impl Settings {
             auto_mode,
             output_style,
             vim,
+            statusline: section!("statusLine", statusline::StatusLineSettings), // REQ-076 / SA-096
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）

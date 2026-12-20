@@ -2,13 +2,38 @@
 **PR:** #492 https://github.com/wusung/oh-my-moda/pull/492
 **分支：** SA-305-swe-20261957
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957
-**Head：** 9ca05065bf731cdb138868bb032e767d831ae458
+**Head：** b8a1a049b4052334b78ede34b07ec758b2e1b2a4
 **標題：** SA-305: MCP tools/list 接線，以 mcp__<server>__<tool> 個別工具提供（REQ-287）
-**開立：** task_pr.py 2026-12-20 13:02:38（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 14:26:18（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-305　**分支:** SA-305-swe-20261957　**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957
 
+## 本次修正（2026-12-20 swe-20261990，退回原因：與 main 衝突，head 9ca05065b）
+`git merge main`（不 rebase）後處理：
+| 項目 | 處置 | 原因 |
+|---|---|---|
+| `oh-my-moda-mcp/src/pool.rs`（唯一文字衝突） | 保留本分支每 server 一個 `slots`（NFR-287-02 平行連線），併入 main SA-016 的 `debug::log("mcp", …)`（pool 建立、啟動、失敗、連線成功四行） | 兩邊改同一函式 |
+| `agent/src/tool/mcp_tool/report.rs` | FR-287-06 除錯細節：`--debug` 類別 `mcp` 啟用時寫 `debug::log("mcp", …)`，否則沿用 `OMMD_DEBUG` | SA-016 合入後 ommd 已有 `--debug [filter]`（對標 CC），原 PR 說明「ommd 沒有 `--debug` 旗標」不再成立 |
+| `cli/tests/sa305_mcp_tools_list.rs` | 新增 `ac_287_06_debug_flag_mcp_category_writes_detail` | 驗證 `--debug=mcp` 輸出 `[DEBUG] [mcp] MCP server "t": command=…` 與 `-32042`，stdout 不含 |
+
+語意衝突檢查：`git diff 914c66bfe main -- oh-my-moda/crates` 中 main 新進程式與測試沒有使用通用 `mcp` 工具（`"operation": "call_tool"`／`HUB_KEY`）。
+
+```
+$ git log --oneline main..HEAD
+b8a1a049b SA-305: merge main 解衝突（pool.rs slot＋SA-016 debug log 並存；FR-287-06 細節接 --debug=mcp）
+9ca05065b SA-305: merge main 解衝突（D-052 測試改用 mcp__<server>__echo）
+1a4496aa0 SA-305: MCP tools/list 接線，以 mcp__<server>__<tool> 個別工具提供（REQ-287）
+```
+
+本輪驗證：
+- `cargo check --workspace --tests`：EXIT 0
+- `cargo test -p oh-my-moda-cli --test sa305_mcp_tools_list --test d052_mcp_session_load --test sa016_debug`：12／5／8 passed; 0 failed
+- `cargo test --workspace --no-fail-fast`：124 個 test result 中 123 個 ok；唯一失敗 `d018_input_echo`（`d018_per_key_echo_visible_before_enter`、`d018_backspace_edits_line`：`prompt never appeared; output: ""`，PTY 在平行負載下 10 s 逾時；本分支未改 d018 路徑），單獨重跑 3 次 4/4 ok。CI 為最終判定。
+- `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 433
+
+---
+（以下為前一輪 PR 說明）
 ## 本次修正（2026-12-20 swe-20261974，退回原因：與 main 衝突）
 `git merge main`（不 rebase）後處理：
 | 項目 | 處置 | 原因 |
@@ -72,7 +97,7 @@ AC-287-01 在舊碼（main 78499b4bb）上 FAIL：tools 只有 `"mcp"`，沒有 
 
 ## 注意
 - `tests/acceptance/D-036.sh`、`SA-272.sh` 仍以通用 `mcp` 工具撰寫（prompt 與 stub），需由 qa 更新後再執行 AC-287-13。
-- ommd 沒有 `--debug` 旗標，FR-287-06 的除錯細節以 `OMMD_DEBUG=1` 輸出；JSON-RPC 錯誤碼也已包含在一般的 stderr 行內。
+- FR-287-06 的除錯細節以 `--debug`／`--debug=mcp`（SA-016 合入後）或 `OMMD_DEBUG=1` 輸出；JSON-RPC 錯誤碼也已包含在一般的 stderr 行內。（2026-12-20 swe-20261990 更新）
 - 互動模式的 MCP 連線時機在第一次送出 prompt 時，不在啟動時。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -407,4 +407,29 @@ pub(crate) fn apply_config(args: &mut Args) {
             }
         }
     }
+    apply_debug(args);
+}
+
+/// REQ-016：依 `--debug [filter]`／`--debug-file <path>` 啟用偵錯模式（在 `--config` 覆寫之後）。
+/// `--debug-file` 無法開啟時印出錯誤並以 exit 1 結束；無效過濾器只警告（NFR-016-03）。
+pub(crate) fn apply_debug(args: &Args) {
+    use oh_my_moda_config::debug;
+    match debug::init(args.debug.as_deref(), args.debug_file.as_deref()) {
+        Ok(warnings) => warnings.iter().for_each(|w| eprintln!("{w}")),
+        Err(e) => {
+            eprintln!("Error: {e}");
+            std::process::exit(1);
+        }
+    }
+    let Some(cfg) = debug::config() else { return };
+    // 權限分類器既有的 debug 管道（REQ-180）與 --debug-file 寫同一檔。
+    if let Some(f) = debug::file_handle() {
+        use oh_my_moda_agent::classifier::{set_debug_sink, DebugSink};
+        set_debug_sink(Some(std::sync::Arc::new(DebugSink::File(std::sync::Arc::new(std::sync::Mutex::new(f))))));
+    }
+    debug::log_with("startup", || {
+        let cwd = std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default();
+        let mode = if args.print { "print" } else if args.command.is_some() { "subcommand" } else { "interactive" };
+        format!("ommd {} starting; mode={mode}; cwd={cwd}; debug filter: {}", crate::ommd_version(), cfg.filter.describe())
+    });
 }
