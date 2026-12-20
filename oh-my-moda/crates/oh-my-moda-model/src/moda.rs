@@ -1,4 +1,4 @@
-use crate::max_tokens::{DEFAULT_MAX_TOKENS, resolve_max_tokens};
+use crate::max_tokens::resolve_max_tokens;
 use crate::traits::{Generation, GenerationChunk, Model, ToolCall};
 use async_trait::async_trait;
 use futures::Stream;
@@ -105,12 +105,14 @@ impl Model for ModaModel {
             "content": prompt
         }));
 
-        // D-060：與 anthropic 路徑同一解析與優先序，未設定時送 32000。
+        // D-060：與 anthropic 路徑同一函式（明確設定 > 模型清單上限／context/2 > 32000）。
+        let max_tokens =
+            resolve_max_tokens(&self.client, &self.endpoint, Some(&api_key), model).await;
         let mut payload = serde_json::json!({
             "model": model,
             "messages": messages,
             "stream": false,
-            "max_tokens": resolve_max_tokens(DEFAULT_MAX_TOKENS),
+            "max_tokens": max_tokens,
         });
 
         if let Some(tools) = tools {

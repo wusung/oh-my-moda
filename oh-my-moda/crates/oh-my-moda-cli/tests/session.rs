@@ -108,3 +108,4 @@ fn session_stop_kill_rm_respawn_missing_report_errors() {
             .stderr(predicate::str::contains(format!("Session not found: {NIL_UUID}")));
     }
 }
+
