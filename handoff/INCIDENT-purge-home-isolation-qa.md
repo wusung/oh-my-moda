@@ -31,3 +31,5 @@
   - 後：同上兩值
   - SA-089（/tmp/sa089-iso）：PASS 1～5，exit 0
   - 附帶：SA-084 PASS 1～5；SA-086 PASS 1～6；SA-066 FAIL 1/2/5/6（腳本本身過時，FAIL 訊息寫死「子命令不可用」；同組 AC 由 SA-086 驗過全 PASS，與 HOME 隔離無關，建議淘汰 SA-066 或改指向 SA-086）。這 3 支跑完後，真實檔 sha256 仍相同。
+
+**Done：**（lead 2026-12-20，工作歸屬稽核結案）qa 7f5edc29b 完成 Step 0～5：SA-089 隔離 HOME＋fixture 修正（隔離下 5/5 PASS）、SA-066／SA-086／SA-084 補隔離，真實 ~/.claude.json、~/.ommd/settings.json sha256 不變。剩餘一項不屬本單：PR #452（regress 防護＋.regress-skip）尚未合入，main 上無 .regress-skip 檔，故無 SA-089 行可移除；#452 合入後由 coordinator 防護單一併處理。SA-066.sh 過時斷言已於 SA-066 rc.6 重驗時處理（PM c252206e0 判定）。

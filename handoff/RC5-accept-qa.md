@@ -15,3 +15,4 @@
 每項完成即 commit（驗收檔＋腳本，`git -C /home/ubuntu/Workspace/oh-my-moda commit -- <絕對路徑…>`），全部完成後在下方 Reply 寫各項結果與 commit hash，通知 PM（wD:pW）判定。不改 backlog、不寫判定行。
 
 ## Reply
+**Done：**（lead 2026-12-20，工作歸屬稽核結案）本單五項已由其他 qa 輪次完成，不再執行：D-032 Done（7100486e9）、D-033 Done（e896a7384）、SA-090 Done（53791936f）、SA-103 Done（4e8a62230）——推進器規則 6 開的 qa（wD:p26R）於 rc.5／rc.6 驗收；SA-065 由 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-065-qa-retest.md 路徑在 rc.6 重驗 FAIL（1020de84d）→ PM 判 Redo（8198b836e），Redo PR 已開。本單無剩餘項目。
