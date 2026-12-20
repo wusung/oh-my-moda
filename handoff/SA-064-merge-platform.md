@@ -41,3 +41,7 @@ Ctrl-C 取消邏輯保留（輸出 "Error: 登入取消（Ctrl-C），未儲存�
 - `python3 -I scripts/py/module_lint.py --repo .`：MODULE-LINT OK 498（exit 0）。
 
 不合併、不移除 worktree、不直接執行 gh；推進器之後會關本 tab。
+
+**已合入：** PR #551 5c0b83b031065c5e8d90f43c996975f0bbeebfba（pr_merge.py）
+
+**已合入：** PR #551 5c0b83b031065c5e8d90f43c996975f0bbeebfba（pr_merge.py）
