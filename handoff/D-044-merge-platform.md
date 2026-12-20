@@ -34,3 +34,5 @@
 - 實測（HOME 隔離）：settings `{"autoMode":{"environment":["Trusted repo: github.com/acme"],"soft_deny":["Never push to main"]}}` → `ommd auto-mode config` 列出兩條字串規則，沒有 `invalid type` 警告；舊格式＋壞元素 `42` → `["bash:ls（tool=bash, pattern=ls *）","Read files"]`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #449 368586855bd181b3359d9b7d0483f8bdb01c30c0（pr_merge.py）
