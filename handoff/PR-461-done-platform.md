@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50563242946 base=50560064688 known=0`；全部 job success。前次退回（run 50562103568 job=lint，add.rs::run 102 > 100）已記入 docs/qa/D-053.md。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-053.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-053.md（新建）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### MCP 設定範圍、OAuth 探索與 --no-browser（D-053）」（commit 12b5305c7）。
+- 清理：worktree 已移除；`Deleted branch D-053-swe-20261922 (was 5c6929c8b)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 10:52
+**Done：** 2026-12-20 10:52
