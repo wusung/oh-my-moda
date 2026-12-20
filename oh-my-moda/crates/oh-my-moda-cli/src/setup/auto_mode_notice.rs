@@ -28,11 +28,10 @@ pub(crate) fn auto_mode_classifier_notice(settings: &Settings) -> Option<String>
     Some(AUTO_MODE_CLASSIFIER_NOTICE.to_string())
 }
 
-/// 互動模式：先套用 `--permission-mode`，再依最終模式補上說明（啟動警告列印前呼叫）。
-pub(crate) fn apply_permission_mode(settings: &mut Settings, mode: Option<PermissionMode>, warnings: &mut Vec<String>) {
-    if let Some(mode) = mode {
-        settings.permissions.mode = mode;
-    }
+/// 先以 D-057 `apply_permission_mode` 套用 `--permission-mode`（含 REQ-173 閘門），
+/// 再依最終模式補上說明（啟動警告列印前呼叫）。
+pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<PermissionMode>, warnings: &mut Vec<String>) {
+    super::apply_permission_mode(settings, mode);
     warnings.extend(auto_mode_classifier_notice(settings));
 }
 

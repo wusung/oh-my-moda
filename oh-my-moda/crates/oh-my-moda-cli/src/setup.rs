@@ -255,8 +255,6 @@ pub(crate) fn collect_startup_warnings(
             warnings.push(w);
         }
     }
-    // D-070：auto 模式且未明示 --permission-prompts auto → 如實說明由分類器判定。
-    warnings.extend(auto_mode_notice::auto_mode_classifier_notice(&settings));
     // REQ-094 FR-094-02：auto-compact 視窗優先序 --autocompact ＞ CLAUDE_CODE_AUTOCOMPACT_WINDOW
     // ＞ settings autoCompactWindow ＞ 舊鍵 context.autocompact ＞ 預設 50%；非法值警告並略過。
     let (window, window_warnings) = oh_my_moda_config::autocompact_window::resolve_startup(
@@ -283,8 +281,38 @@ pub(crate) fn load_settings(
     fallback_model: Option<&str>,
     autocompact: Option<&str>,
 ) -> Settings {
-    let (settings, warnings) =
+    let (settings, mut warnings) =
         collect_startup_warnings(permission_prompts, safe_mode, fallback_model, autocompact);
+    // D-070：auto 模式且未明示 --permission-prompts auto → 如實說明由分類器判定。
+    warnings.extend(auto_mode_notice::auto_mode_classifier_notice(&settings));
+    for line in &warnings {
+        eprintln!("{line}");
+    }
+    settings
+}
+
+/// D-057：把 `--permission-mode` 套到已載入的 settings（旗標優先於 settings 檔的
+/// `permissions.mode`）。互動模式與 `--print` 共用；套用後重跑 REQ-173 閘門，
+/// 旗標不得繞過 disableBypassPermissionsMode／disableAutoMode。
+pub(crate) fn apply_permission_mode(settings: &mut Settings, mode: Option<PermissionMode>) {
+    let Some(mode) = mode else { return };
+    let (gate_mode, gate_prompts) = oh_my_moda_config::permission_gate::apply_gate(
+        mode,
+        settings.permissions.prompts,
+        &settings.disable_bypass_gate,
+        &settings.disable_auto_gate,
+    );
+    settings.permissions.mode = gate_mode;
+    settings.permissions.prompts = gate_prompts;
+}
+
+/// D-057：載入 settings ＋ `apply_permission_mode`（CLI 入口共用；`prompts` 由呼叫端給，
+/// 讓 `--print` 傳入其 deny 預設）。
+pub(crate) fn load_cli_settings(args: &Args, prompts: Option<PermissionPrompts>) -> Settings {
+    let (mut settings, mut warnings) =
+        collect_startup_warnings(prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+    // D-070：旗標套用後才決定 auto 模式說明（--permission-mode 可覆寫 settings defaultMode）。
+    auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings);
     for line in &warnings {
         eprintln!("{line}");
     }

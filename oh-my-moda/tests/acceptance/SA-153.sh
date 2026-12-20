@@ -125,11 +125,13 @@ if grep -q "tool calls denied by default" <<<"$out"; then
 else
     ng 7 "Bash(git *) deny 應該拒絕 git status" ; echo "$out" | head -20
 fi
-out=$(OMD_SETTINGS_FILE="$SETTINGS_DIR/settings.json" timeout 30 "$BIN" --print "ls /tmp" </dev/null 2>&1 | head -100)
+# D-067：ls 目標改為沙盒 cwd 內自建目錄（原為 /tmp）。本條驗的是 Bash(git *) deny 不擋非 git 指令，不是讀 cwd 外。
+mkdir -p "$SB/sa153-ls" && : > "$SB/sa153-ls/f1"
+out=$(OMD_SETTINGS_FILE="$SETTINGS_DIR/settings.json" timeout 30 "$BIN" --print "ls sa153-ls" </dev/null 2>&1 | head -100)
 if ! grep -q "tool calls denied by default" <<<"$out"; then
-    ok 7 "Bash(git *) deny 不應該阻擋 ls /tmp"
+    ok 7 "Bash(git *) deny 不應該阻擋 ls sa153-ls"
 else
-    ng 7 "Bash(git *) deny 不應該阻擋 ls /tmp" ; echo "$out" | head -20
+    ng 7 "Bash(git *) deny 不應該阻擋 ls sa153-ls" ; echo "$out" | head -20
 fi
 rm -rf "$SETTINGS_DIR"
 

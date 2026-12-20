@@ -2,12 +2,67 @@
 **PR:** #492 https://github.com/wusung/oh-my-moda/pull/492
 **分支：** SA-305-swe-20261957
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957
-**Head：** 11d85ac75fb21e5652aff54a6fe5950ef01d7138
+**Head：** 6d549a0edfcfd92d16120a89660a1dedb29f5f5b
 **標題：** SA-305: MCP tools/list 接線，以 mcp__<server>__<tool> 個別工具提供（REQ-287）
-**開立：** task_pr.py 2026-12-20 15:14:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 16:43:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-305　**分支:** SA-305-swe-20261957　**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957
+
+## 本次修正（2026-12-20 swe-20262014，退回原因：CI FAIL run 50601107596，head ff77c34f4）
+| 項目 | 處置 | 原因 |
+|---|---|---|
+| `cli/tests/sa305_support/mod.rs` `run()` | 啟動 ommd 時加 `.env("OMMD_MODEL", "moda")`（與 `d052_mcp_session_load.rs` 相同做法） | CI NEWFAIL 15 項（sa305_mcp_permissions 3、sa305_mcp_tools_list 12）皆為 `ommd: no model configured …`：D-064（452c795f8）移除預設模型後，本分支測試未指定模型，ommd 向 mock 取模型清單失敗即退出。產品碼未改 |
+
+與 main（285b7b956）：`git merge-tree --write-tree main HEAD` 無衝突，未 merge main；main 新進改動僅 docs 歷史 log 出現通用 `mcp`，無語意衝突。
+
+```
+$ git log --oneline main..HEAD
+6d549a0ed SA-305: sa305 整合測試設 OMMD_MODEL（D-064 移除預設模型後 15 項 CI 失敗）
+ff77c34f4 SA-305: merge main 解衝突（module-baseline.json：取 main decide 108、刪已符合的 register_effective_tools）
+11d85ac75 SA-305: merge main 解衝突（loop_.rs：SA-202 debug_tools::announce 包住 synced_tool_definitions）
+b8a1a049b SA-305: merge main 解衝突（pool.rs slot＋SA-016 debug log 並存；FR-287-06 細節接 --debug=mcp）
+9ca05065b SA-305: merge main 解衝突（D-052 測試改用 mcp__<server>__echo）
+1a4496aa0 SA-305: MCP tools/list 接線，以 mcp__<server>__<tool> 個別工具提供（REQ-287）
+```
+
+本輪驗證：
+- `cargo test -p oh-my-moda-cli --test sa305_mcp_permissions --test sa305_mcp_tools_list`：3 passed; 0 failed／12 passed; 0 failed（修正前本機 sa305_mcp_permissions 0 passed; 3 failed，tools_list 因前一個 binary 失敗未執行，以 CI 清單為準）
+- `cargo check --workspace --tests`：EXIT 0
+- `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 446
+- `cargo test --workspace --no-fail-fast`：130 個 test result，FAILED 的 binary：`d060_max_tokens`（0/3、6/8）、`sa104_background_flow`（2/3）、`sa133_unchecked_action`（0/5）、`sa202`（1/3）、`sa202_interactive_tools`（0/1）——stderr 皆 `no model configured`，測試檔與 main 相同（本分支未改），與前一輪在 main detached worktree 實測結果一致，CI 的 NEWFAIL 清單也未列入，**屬 main 既有失敗（D-064 後未設 OMMD_MODEL），其他任務，本 PR 不修**；`sa201_paste_collapse`（2/4，PTY 10 s 逾時）單獨重跑 2 次 4/4 ok。
+- CI 為最終判定。
+
+---
+（以下為前一輪 PR 說明）
+
+## 本次修正（2026-12-20 swe-20262009，退回原因：與 main 衝突，head 11d85ac75）
+`git merge main`（main a65d72003，不 rebase；合併後與 main e77385c2d 已無衝突）後處理：
+| 項目 | 處置 | 原因 |
+|---|---|---|
+| `scripts/module-baseline.json`（唯一文字衝突） | `permission.rs::decide` 取 main 的 108；刪除 `tools.rs::register_effective_tools` 列 | 基準只能下修；`module_lint.py` 回報 `SHRINK … register_effective_tools 103 -> 已符合` |
+
+語意衝突檢查：`git diff c506716a4 main -- '*.rs' '*.sh'` 中 main 新進程式與測試沒有使用通用 `mcp` 工具（只有 `docs/bootstrap/regress-cfb2fef21.md` 歷史 log 出現）。
+
+```
+$ git log --oneline main..HEAD（SA-305 commit）
+ff77c34f4 SA-305: merge main 解衝突（module-baseline.json：取 main decide 108、刪已符合的 register_effective_tools）
+11d85ac75 SA-305: merge main 解衝突（loop_.rs：SA-202 debug_tools::announce 包住 synced_tool_definitions）
+b8a1a049b SA-305: merge main 解衝突（pool.rs slot＋SA-016 debug log 並存；FR-287-06 細節接 --debug=mcp）
+9ca05065b SA-305: merge main 解衝突（D-052 測試改用 mcp__<server>__echo）
+1a4496aa0 SA-305: MCP tools/list 接線，以 mcp__<server>__<tool> 個別工具提供（REQ-287）
+```
+
+本輪驗證：
+- `cargo check --workspace --tests`：EXIT 0
+- `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 446
+- `cargo test --workspace --no-fail-fast`：130 個 test result，失敗 6 個：
+  - `d060_max_tokens`（3）、`sa133_unchecked_action`（5）、`sa202`（2）、`sa202_interactive_tools`（1）、`sa104_background_flow`（1）：stderr 為 `ommd: no model configured …`。**main 既有失敗，非本分支引入**：測試檔與 main 相同（`git diff main` 0 行），在 main e77385c2d 的 detached worktree 實跑同一批測試，結果相同（0/3、0/5、1/3、0/1、2/3 passed）。來源為 D-064（452c795f8）移除預設模型後這些測試未設 `OMMD_MODEL`；屬其他任務，本 PR 不修，請 lead 另行派工。
+  - `d018_input_echo`（2，PTY `prompt never appeared`，平行負載逾時）：單獨重跑 2 次 4/4 ok。
+- CI 為最終判定。
+
+---
+（以下為前一輪 PR 說明）
 
 ## 本次修正（2026-12-20 swe-20261999，退回原因：與 main 衝突，head b8a1a049b）
 `git merge main`（main c506716a4，不 rebase）後處理：

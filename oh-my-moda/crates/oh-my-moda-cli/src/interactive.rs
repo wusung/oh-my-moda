@@ -96,8 +96,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let (mut settings, mut warnings) = collect_startup_warnings(
         args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(),
     );
-    // Apply --permission-mode before printing warnings (D-070: auto-mode notice reflects the final mode).
-    crate::setup::auto_mode_notice::apply_permission_mode(&mut settings, args.permission_mode, &mut warnings);
+    crate::setup::auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings); // D-057 閘門套用後才決定 D-070 說明
     if !warnings.is_empty() { eprintln!("{}", warnings.join(" ; ")); }
     println!("{}", ommd_version());
     println!("Type /help for available commands.");

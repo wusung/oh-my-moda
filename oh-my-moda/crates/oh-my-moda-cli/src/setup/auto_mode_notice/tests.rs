@@ -26,7 +26,16 @@ fn d070_notice_text_is_truthful() {
 fn d070_cli_permission_mode_applied_before_notice() {
     let mut s = settings(PermissionMode::Manual, PermissionPrompts::User);
     let mut warnings = Vec::new();
-    apply_permission_mode(&mut s, Some(PermissionMode::Auto), &mut warnings);
+    apply_mode_with_notice(&mut s, Some(PermissionMode::Auto), &mut warnings);
     assert_eq!(s.permissions.mode, PermissionMode::Auto);
     assert!(needs_notice(&s));
+}
+
+#[test]
+fn d070_cli_bypass_overrides_settings_auto_no_notice() {
+    let mut s = settings(PermissionMode::Auto, PermissionPrompts::User);
+    let mut warnings = Vec::new();
+    apply_mode_with_notice(&mut s, Some(PermissionMode::BypassPermissions), &mut warnings);
+    assert!(!needs_notice(&s));
+    assert!(warnings.is_empty());
 }
