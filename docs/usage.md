@@ -221,6 +221,23 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 
 `--debug` 啟用命令列除錯輸出；`--debug-file <路徑>` 將除錯記錄寫入指定檔案，供 troubleshooting 使用。
 
+- `-d, --debug [filter]`：除錯訊息寫到 stderr，格式為 `<時間> [DEBUG] [<類別>] <訊息>`。目前的類別有 `startup`、`hooks`、`mcp`。
+- 只看指定類別：`--debug=hooks,mcp`。排除指定類別：`--debug='!hooks,!mcp'`。同時混用包含與排除時，會顯示警告並列出全部類別。
+- `--debug-file <路徑>`：除錯訊息改為附加寫入檔案、不寫 stderr，並自動啟用除錯模式；上層目錄會自動建立。檔案無法開啟時以 exit 1 結束。auto mode 分類器的除錯紀錄也會寫入同一檔案。
+- `/debug`（互動模式）或 `ommd -p "/debug"`：顯示目前是否啟用、過濾條件與輸出位置，不送出模型請求。
+
+```bash
+ommd --debug --print "test"                    # stderr 出現 [startup]／[mcp]／[hooks] 行
+ommd --debug=hooks,mcp --print "test"          # 只留 hooks、mcp
+ommd --debug='!hooks,!mcp' --print "test"      # 排除 hooks、mcp
+ommd --debug-file /tmp/ommd-debug.log -p "test"
+ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: only hooks, mcp／Output: stderr
+```
+
+注意：hook 的指令字串會原樣寫入除錯紀錄；若 hook command 內嵌 token，請避免開啟 `hooks` 類別，或妥善保管日誌檔。尚未提供 `api` 類別（模型請求）。
+
+（對應 SA-016）
+
 ### 互動模式啟動畫面（SA-210）
 
 啟動時顯示歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色；對話區／輸入區／底部列等佈局與視覺呈現對齊 Claude Code。
