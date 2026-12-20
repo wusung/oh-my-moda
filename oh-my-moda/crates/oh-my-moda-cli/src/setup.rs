@@ -101,6 +101,8 @@ pub(crate) fn check_restricted_dry_run(args: &Args) {
 /// An unreadable or invalid --mcp-config is fatal (exit 1): silently ignoring
 /// the file would be worse than failing fast. In strict mode with no
 /// --mcp-config, an empty allow-list is returned (no MCP servers may load).
+/// D-052: outside strict mode, servers from the local／project／user scopes are
+/// merged in (`commands::mcp::session_load`); --mcp-config entries win on name clashes.
 pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
     check_restricted_dry_run(args);
     // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
@@ -111,7 +113,7 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             std::process::exit(1);
         }
     };
-    match args.mcp_config.as_deref() {
+    let flag = match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
             Ok(cfg) => {
                 let cfg = denied.filter_mcp_config(cfg);
@@ -138,6 +140,25 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             }
             McpConfig::empty()
         }
+    };
+    if args.strict_mcp_config {
+        return flag;
+    }
+    let scoped = crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);
+    crate::commands::mcp::session_load::merge_flag(scoped, flag)
+}
+
+/// D-052: interactive sessions ask about unapproved `.mcp.json` servers; `-p` skips
+/// them with a one-line notice; subcommands (`ommd mcp list`…) skip them silently.
+fn mcp_pending_policy(args: &Args) -> crate::commands::mcp::session_load::PendingPolicy {
+    use crate::commands::mcp::session_load::PendingPolicy;
+    use std::io::IsTerminal;
+    if args.command.is_some() {
+        PendingPolicy::Skip { notice: false }
+    } else if !args.print && std::io::stdin().is_terminal() {
+        PendingPolicy::Ask
+    } else {
+        PendingPolicy::Skip { notice: true }
     }
 }
 
@@ -363,4 +384,29 @@ pub(crate) fn apply_config(args: &mut Args) {
             }
         }
     }
+    apply_debug(args);
+}
+
+/// REQ-016：依 `--debug [filter]`／`--debug-file <path>` 啟用偵錯模式（在 `--config` 覆寫之後）。
+/// `--debug-file` 無法開啟時印出錯誤並以 exit 1 結束；無效過濾器只警告（NFR-016-03）。
+pub(crate) fn apply_debug(args: &Args) {
+    use oh_my_moda_config::debug;
+    match debug::init(args.debug.as_deref(), args.debug_file.as_deref()) {
+        Ok(warnings) => warnings.iter().for_each(|w| eprintln!("{w}")),
+        Err(e) => {
+            eprintln!("Error: {e}");
+            std::process::exit(1);
+        }
+    }
+    let Some(cfg) = debug::config() else { return };
+    // 權限分類器既有的 debug 管道（REQ-180）與 --debug-file 寫同一檔。
+    if let Some(f) = debug::file_handle() {
+        use oh_my_moda_agent::classifier::{set_debug_sink, DebugSink};
+        set_debug_sink(Some(std::sync::Arc::new(DebugSink::File(std::sync::Arc::new(std::sync::Mutex::new(f))))));
+    }
+    debug::log_with("startup", || {
+        let cwd = std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default();
+        let mode = if args.print { "print" } else if args.command.is_some() { "subcommand" } else { "interactive" };
+        format!("ommd {} starting; mode={mode}; cwd={cwd}; debug filter: {}", crate::ommd_version(), cfg.filter.describe())
+    });
 }

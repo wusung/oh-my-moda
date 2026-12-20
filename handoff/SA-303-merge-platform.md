@@ -2,11 +2,55 @@
 **PR:** #490 https://github.com/wusung/oh-my-moda/pull/490
 **分支：** SA-303-swe-20261953
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20261953
-**Head：** 648e89f6984f07e0708a12834a4ecf3d4c8b7f76
+**Head：** ecca006d1fe999cebd71d722279593c5400a729f
 **標題：** SA-303: 互動輸入改為 raw-mode 行編輯器（REQ-285）
-**開立：** task_pr.py 2026-12-20 11:45:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 14:49:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**Task ID：** SA-303　**分支：** SA-303-swe-20261953　**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20261953
+
+## 本次修正（第二次退回：與 main 衝突，head c391cb30d，handoff/SA-303-verify-fail.md）
+以 `git merge main`（不 rebase；main 新增 130 個 commit）解衝突：
+- **文字衝突只有 `scripts/module-baseline.json`**：本單 `interactive_loop` 226 vs main 241，以及 main 已刪除的 `main.rs::main`（SA-104 拆出 daemon）。處置：取 main 版後跑 `module_lint.py --write-baseline` 重算 → `interactive_loop` 下修為 226、`main.rs::main` 維持刪除；與 main 相比基準檔只差這一行。
+- **語意檢查（同期合入、碰 stdin／終端／中斷者）**：
+  - SA-096 statusLine（REQ-076）：`repl_bottom_prompt` 先印狀態列與提示框再交給行編輯器；就地改寫用 ESC 7／ESC 8 存回游標、不改輸入列；raw 會話保留 OPOST，`writeln!` 不變階梯。`read_stdin_units` 的 `LeavePromptOnDrop` 與 `line_editor::next_line` 並存。
+  - SA-104 背景會話：`ommd stop <id>` 經 `turn_interrupt::request_stop`，raw 分支的 `wait_source` 仍每 200ms 輪詢 stop 要求；daemon／respawn 的 stdin 為 /dev/null（非 TTY → 不進 raw）。
+  - 無需改程式碼。
+
+### 本輪驗證
+- `cargo check --workspace --tests`：通過。
+- `cargo test --workspace --no-fail-fast`：127 個 test target 全部 `test result: ok`，合計 1670 passed、0 failed（前輪的 `run_install_commands_aggregates_any_failure` 偶發失敗本輪未出現）。
+- 重點：req285_*（22 項）、sa118_interrupt 5、sa201_paste_collapse 4、sa096_statusline 5、sa104_background_flow 3、background_mode 3 全通過。
+- `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK。
+
+### Commits
+```
+ecca006d1 SA-303: 合併 main 解 module-baseline.json 衝突（interactive_loop 以 --write-baseline 重算為 226，main.rs::main 依 main 刪除）
+c391cb30d Merge branch 'main' into SA-303-swe-20261953
+d44a157ff SA-303: 合併 main 解衝突，整合 SA-118 回合中斷與 stdin_gate
+648e89f69 SA-303: 互動輸入改為 raw-mode 行編輯器（REQ-285）
+```
+
+---
+（以下為前一輪 PR 說明）
+
+## 本次修正（PR 退回：與 main 衝突，handoff/SA-303-verify-fail.md）
+以 `git merge main` 解衝突（不 rebase）。衝突 5 檔來自同期合入的 SA-118（PR #480，REQ-109 回合中斷），兩邊各自新增了「會話中途讀一行」入口與回合中斷路徑；除文字衝突外有語意衝突：SA-118 的 Esc 監看器在回合中讀 stdin 並暫改 termios，會與 raw 會話的讀鍵執行緒搶 stdin。整合方式：
+- **確認提示讀行統一用 `oh_my_moda_ui::stdin_gate`**（main 版）：本單的註冊機制併入 `stdin_gate::set_reader`（`oh-my-moda-ui/src/stdin_gate.rs`），刪除 `oh-my-moda-agent/src/stdin_line.rs`；classifier／loop_／enter／exit_worktree 取 main 版，`session_helpers.rs` 改用 `stdin_gate`。`exit_plan_mode.rs`、`ui/input.rs` 也因此在 raw 會話中由行編輯器讀。
+- **回合中斷一律走 SA-118 `goal_loop::run_turn`**（interactive.rs 取 main 版；`/goal` 自動續行回合同樣適用）。移除 `line_editor::interruptible`，改為 `line_editor::arm_turn_keys()`：`turn_interrupt::run` 在行編輯器已啟動時不啟動 `EscWatch`，改輪詢讀鍵執行緒回報的中斷鍵：Ctrl-C → `Person{channel:"signal"}`（raw 下 ISIG 關，與 SIGINT 同義）、單獨 Esc → `Person{channel:"keyboard"}`（AC-109-01）。中斷訊息改為 SA-118 的 `Interrupted · by user (…)`，並觸發 `Interrupt` hook。
+- 測試：`req285_ac06_ctrl_c_interrupts_running_turn` 改驗 `Interrupted · by user (signal)`；新增 `req285_esc_interrupts_running_turn_in_raw_session`。
+- 第二次 `merge main`（D-052 PR #484）無衝突；D-052 的 `.mcp.json` 核准詢問只在 setup 階段（進入 raw 之前）讀 stdin，不受影響。
+
+### 本輪驗證
+- `cargo check --workspace --tests`：通過。
+- `cargo test --workspace --no-fail-fast`：119 個 test target 中 118 個 ok；唯一失敗同前輪 `oh-my-moda-cli --bin ommd` 的 `commands::plugin::install::tests::run_install_commands_aggregates_any_failure`（未改動區域），整個 bin 重跑 2 次皆 `test result: ok. 257 passed; 0 failed`。
+- req285_*（23 項）、sa118_interrupt（5 項）、sa201_paste_collapse（4 項）全通過。
+- `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK。
+
+
+---
+（以下為原 PR 說明；Lead 裁決 2／3 的 `interruptible`、`stdin_line` 落點已由上述整合取代）
+
 ## 摘要
 互動模式（stdin 為 TTY）輸入改為 ommd 自行逐鍵讀取的 raw-mode 行編輯器（REQ-285），取代 D-018 cooked mode。只做輸入層；不做游標移動、歷史、選單、補全。非 TTY 走現行 `line_input` 整行讀取，不變。
 

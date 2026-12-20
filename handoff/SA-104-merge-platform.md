@@ -2,9 +2,9 @@
 **PR:** #481 https://github.com/wusung/oh-my-moda/pull/481
 **分支：** SA-104-swe-20261947
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261947
-**Head：** b20aaa4b0f7bf89a8431f0f239cd37358624847c
+**Head：** d4c96e4efc961082d1b787bc291e339b9c122178
 **標題：** Redo 背景會話改為真實程序（logs/attach/stop/rm/respawn）
-**開立：** task_pr.py 2026-12-20 11:31:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 12:49:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-104（Redo：PM 更正判定 ACCEPTANCE FAIL，實作缺陷；本輪修 PR #481 與 main 衝突）
@@ -53,3 +53,5 @@ b20aaa4b0 SA-104: merge main 解 module-baseline.json 衝突（interactive_loop 
 - 推進器另一則訊息指向舊分支 SA-104-swe-20261622（PR #340 已由 lead 作廢）；依本輪交接單沿用 SA-104-swe-20261947，未在舊分支開 PR。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #481 5e1709f0f0107248eae8780f411aa0660c9a64e7（pr_merge.py）
