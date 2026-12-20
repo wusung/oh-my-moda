@@ -441,7 +441,7 @@ async fn handle_input_line(
     if is_exit {
         return false;
     }
-    let result = agent.lock().unwrap().run(input.to_string(), None).await;
+    let result = goal_loop::run_turn(agent, input.to_string(), active_session).await; // SA-118：可中斷
     if result.is_err() {
         *model_err = true;
     } else {

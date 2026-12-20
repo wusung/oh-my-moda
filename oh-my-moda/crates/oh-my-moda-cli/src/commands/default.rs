@@ -215,7 +215,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 },
             })
         };
-        match print_agent.run(prompt_text, None).await {
+        match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, prompt_text, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
                 match output_format {

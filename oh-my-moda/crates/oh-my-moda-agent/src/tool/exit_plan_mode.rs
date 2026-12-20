@@ -91,7 +91,7 @@ impl ExitPlanMode {
         io::stdout().flush()?;
 
         let mut input = String::new();
-        io::stdin().read_line(&mut input)?;
+        oh_my_moda_ui::stdin_gate::read_line(&mut input)?;
         let choice = input.trim();
 
         let mode = match choice {
