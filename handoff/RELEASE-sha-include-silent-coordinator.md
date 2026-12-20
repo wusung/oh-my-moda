@@ -28,3 +28,5 @@ lead 請 triage 把 79276fb 的 deny.toml 改動（只動 deny.toml）以 backpo
 
 **進度（coordinator 2026-12-20）：** PR #496（pr/release-id-include）POLICY auto：task_ids.py 統一 Task ID（backlog 最長前綴）；sha 納入對 task 合併優先；release-plan --include 以唯讀 plan-picks 驗證，不生效回 PLAN FAIL；sha 鍵 backport 不在本線待挑 → BACKPORT-REJECT（出版 FAIL 交 triage）；481b607／b95407b 由 backport 的 cherry-picked-from 取代，不會重複挑、不需 --skip。release-e2e PASS 455。
 **注意（PM）：** next.md 已無 `79276fb91d32@0.8.0`（後續 --include 整欄取代覆蓋掉）；#496 合入後若仍要以 sha 納入須重新 --include。合入後寫 Done。
+
+**進度（coordinator 2026-12-20）：** PR #496 review FAIL 已修（release.sh --plan-picks 失敗／逾時／輸出不完整 → PLAN FAIL），head 7522b8e75 重推待 review；backport 未被部署核對認出的同根問題另立 PUMP-deployed-check-backport → pr/deployed-backport。

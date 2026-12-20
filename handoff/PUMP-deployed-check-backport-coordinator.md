@@ -16,3 +16,5 @@
 相關：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-sha-include-silent-coordinator.md（同根因：非 TASK_RE ID）。
 
 ## Reply
+
+**Received（coordinator 2026-12-20）：** 派背景子代理 pr/deployed-backport：部署核對除「原 sha 為部署祖先」外，另認部署獨有祖先中 `cherry picked from commit <sha>` 與 backport 登記檔已封存且在部署內的載具；同步 acc_stale 等同類判斷。

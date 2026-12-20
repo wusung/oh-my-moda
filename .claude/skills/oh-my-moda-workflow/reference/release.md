@@ -126,6 +126,8 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 ## changelog 與版本更新（PM）
 - **changelog 只由 PM 寫**：其他角色不得修改；PM 以 Edit／Write 工具在 `changelog-*` 分支的 worktree 改。強制機制：2026-12-10 edit-guard 移除後，「只准 PM、只在 changelog-* worktree」改為流程規則（無 hook 擋 Edit／Write）；git-guard 只准 PM（label pm 或出版專用 rel-pm，2026-12-13）把 `changelog-*` ff 合入 main；platform 不寫 changelog、不送【版本更新】。使用方式教學 `docs/usage.md` 由 platform 寫。
 - 部署 PASS 後推進器規則 14 偵測 `docs/changelog.md` 沒有該部署 hash 的段落 → 推 rel-pm（出版專用臨時 tab）執行 `handoff/RELEASE-NOTES-procedure-pm.md`。
+- **正本只有 repo 根目錄的 `docs/changelog.md`（main 上）**：每個 rc 與正式版都寫在這裡（`oh-my-moda/docs/` 下沒有 changelog）。changelog 在部署之後才寫入 main，所以部署 commit（`git show <部署hash>:docs/changelog.md`）本來就沒有該版段落；qa／驗收查 changelog 一律看 `main:docs/changelog.md`（REBRAND-oh-my-jet-1 PM 判定 #5，2026-12-20）。
+- **產品名 oh my jet**（REBRAND-oh-my-jet-1 PM 判定 #5，2026-12-20）：changelog 段落標題、GitHub Release 標題、tag 訊息、【版本更新】一律寫 `oh my jet v<版號>`；執行檔名 `ommd` 不改，可寫在內文。新段落標題 `## oh my jet v<semver>（<日期>，BATCH-<id>，部署 <hash>）`；舊段落 `## v<semver>（…）` 不回頭改，`release_notes.head_re`（release_notes.py／announce.py 共用）與 dashboard 兩種都辨識。tag 訊息：deploy-ommd.sh `oh my jet v<semver>（ommd，<REF> @ <hash>）`、release.sh 正式版 `oh my jet v<X.Y.Z> 正式版（ommd；候選版 …）`。
 - **候選版也要有完整 changelog**（使用者 2026-12-13）：`## vX.Y.Z-rc.N` 段落列出該候選版相對上一個正式版的全部任務（出版報告「任務」＋「含前版任務」），不是只列本次 rc 新增的；Redo 的照舊放 `### 未通過驗收，待重做`。
 - **Redo 的任務不寫成新功能**（2026-12-09）：正式版段落中 backlog 為 Redo 的任務，PM 寫在該段落最後的 `### 未通過驗收，待重做` 小節（不列或列在此節，不得列在功能清單）。`release_notes.py notes`（GitHub Release 內文）與 `announce.py`（【版本更新】）共用 `release_notes.render`：小節內的項目一律集中到段落最後、附「不是本版功能」說明；正式版另把功能清單裡 backlog 為 Redo 的項目移過去（rc 不依 backlog 移：rc 尚未驗收，Redo 是前一版的判定）。backlog 是「現在」的狀態，任務日後改 Done 時只有寫進小節的才會留下，所以 announce.py 對正式版遇到功能清單裡的 Redo 任務一律 `ANNOUNCE FAIL`，要 PM 先移進小節（凍結在 changelog）；【版本更新】第一行「任務」只列功能，另列「未通過驗收，待重做：…」，不查這些任務的教學段落。rc 的例外（2026-12-20，v0.8.0-rc.1 把判定早於部署的 SA-089／093／203 列成功能）：出版報告 `docs/releases/<rc>.md`「含前版任務」帶入、不在「任務」行的任務，若 backlog 為 Redo 且判定早於本 rc 部署，寫 changelog 時已知未通過，PM 須寫進 `### 未通過驗收，待重做`；announce.py 對 rc 遇到這種任務寫在功能清單也 `ANNOUNCE FAIL`（本 rc 新合入的任務尚待重新驗收，照舊不依 backlog）。
 - 流程（開 WT 改完直接 merge 進 main，不經 platform 批次、不經 integrate.sh、不跑其他流程）：從 main 開 `changelog-<部署hash>` worktree → 只改其中的 `docs/changelog.md` 並 commit → 主 tree `git merge --ff-only changelog-<部署hash>`（主 tree 的 merge 只放行 PM 的 `changelog-*` 分支，`git-guard.sh`）→ 移除 worktree 與分支 → 送 coordinator `【版本更新】`。
@@ -139,8 +141,9 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 
 ## GitHub Release 頁面規則（使用者 2026-12-09：打 tag＝出版）
 - **tag 推上 GitHub 就自動建立 Release**：`.github/workflows/release.yml`（`push` `v*` tag 觸發）在代管 runner 以該 tag 原始碼建置 `ommd`（`OMMD_VERSION`＝tag 版號，所以 Release 附的執行檔 `--version` 是正式版號；正式版的 asset 由推進器規則 1g 驗證後裝成本機主執行檔，見「正式版」節）、附 build provenance、上傳 `ommd-<tag>-x86_64-unknown-linux-gnu.tar.gz`＋`.sha256`。
+- 標題＝`oh my jet <tag>`（`release_notes.py title`；2026-12-20 前為 `ommd <tag>`）；既有 Release 重跑 workflow 時一併改標題。
 - rc → `--prerelease`；正式版 → 只有最大的正式版標 latest（補建舊版不搶）。
-- 內文＝main 上 `docs/changelog.md` 的 `## <tag>` 段落（`scripts/py/release_notes.py notes`）；changelog 晚於 tag 時先放預設說明，PM 寫入 main 後 `.github/workflows/release-notes-sync.yml` 自動更新所有 Release 內文。**改 Release 內文＝改 changelog**，不得在 GitHub 上手改。
+- 內文＝main 上 `docs/changelog.md` 的 `## [oh my jet ]<tag>` 段落（`scripts/py/release_notes.py notes`）；changelog 晚於 tag 時先放預設說明，PM 寫入 main 後 `.github/workflows/release-notes-sync.yml` 自動更新所有 Release 內文。**改 Release 內文＝改 changelog**，不得在 GitHub 上手改。
 - 補建或重建：`gh workflow run release.yml -f tag=<tag>`（既有 Release 會覆蓋附件並更新內文）。
 - agent 不得 `gh release create／edit／delete`（git-guard 擋）；Release 只由上述 workflow 建立與更新。
 - 過去（2026-12-09 前）本節寫「由 release.sh 以 gh release create 建立」，但 release.sh 從未實作，v0.1.x～v0.3.0 都沒有 Release 頁；v0.2.0、v0.3.0 已由 workflow 補建。
