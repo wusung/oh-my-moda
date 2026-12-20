@@ -1128,33 +1128,14 @@ fn merge_and_validate(
         match_mode,
         enforce,
     };
-    // Merge tools: managed overrides file, if both are None then None.
-    let tools = if let Some((_, _, m, _)) = managed.as_ref() {
-        m.tools.clone()
-    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
-        f.tools.clone()
-    } else {
-        None
-    };
-    settings.tools = tools;
-    // Merge allowed_tools: managed overrides file, if both are None then None.
-    let allowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
-        m.allowed_tools.clone()
-    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
-        f.allowed_tools.clone()
-    } else {
-        None
-    };
-    settings.allowed_tools = allowed_tools;
-    // Merge disallowed_tools: managed overrides file, if both are None then None.
-    let disallowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
-        m.disallowed_tools.clone()
-    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
-        f.disallowed_tools.clone()
-    } else {
-        None
-    };
-    settings.disallowed_tools = disallowed_tools;
+    // Merge tools / allowed_tools / disallowed_tools：managed 優先；managed `None`＝明確未設，
+    // 兩者皆無則 `None`。行為與舊 `if let` 鏈相同，改由 layer_merge 單一函式表達，不成長
+    // settings.rs 與 merge_and_validate 的行數。
+    settings.tools = layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.tools.clone());
+    settings.allowed_tools =
+        layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.allowed_tools.clone());
+    settings.disallowed_tools =
+        layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.disallowed_tools.clone());
     // REQ-267 FR-267-01：pluginRedirects 僅讀受管理層；使用者／專案層設定一律忽略（SA-273 Redo）。
     settings.plugin_redirects = managed.as_ref().map(|(_, _, m, _)| m.plugin_redirects.clone()).unwrap_or_default();
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。

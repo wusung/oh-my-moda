@@ -81,6 +81,20 @@ pub(crate) fn overlay_managed(base: &mut Settings, managed: &Settings) {
     overlay!(disable_auto_mode);
 }
 
+/// `Option<T>` 欄位的 managed/file 優先合併：managed 層若存在則取其值（`None`＝該層明確未設），
+/// 否則取 file 層，兩者皆無則 `None`。行為與 `merge_and_validate` 對 tools 三組的舊 `if let`
+/// 鏈完全相同，僅壓縮為單一表達式以不成長 settings.rs 與 merge_and_validate 的行數。
+pub(crate) fn opt_managed_or_file<T: Clone>(
+    managed: &Option<(String, PathBuf, Settings, FallbackParse)>,
+    file_layer: &Option<(String, PathBuf, Settings, FallbackParse)>,
+    get: impl Fn(&Settings) -> Option<T>,
+) -> Option<T> {
+    managed
+        .as_ref()
+        .and_then(|(_, _, m, _)| get(m))
+        .or_else(|| file_layer.as_ref().and_then(|(_, _, f, _)| get(f)))
+}
+
 /// 依分段解析失敗清單（`"key：原因"` 或 `"key.sub：原因"`）移除該層的壞欄位，
 /// 避免壞值在合併時覆蓋低層的正確值。
 pub(crate) fn strip_failed(obj: &mut Map<String, Value>, failures: &[String]) {
