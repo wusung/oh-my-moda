@@ -106,6 +106,7 @@ pub(crate) fn run(scope: String) -> Result<()> {
                 headers: BTreeMap::new(),
                 scope: Some(scope.as_str().to_string()),
                 approved: true,
+                rejected: false,
                 client_id: None,
                 callback_port: None,
             },

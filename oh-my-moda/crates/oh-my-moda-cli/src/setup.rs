@@ -103,6 +103,8 @@ pub(crate) fn check_restricted_dry_run(args: &Args) {
 /// An unreadable or invalid --mcp-config is fatal (exit 1): silently ignoring
 /// the file would be worse than failing fast. In strict mode with no
 /// --mcp-config, an empty allow-list is returned (no MCP servers may load).
+/// D-052: outside strict mode, servers from the local／project／user scopes are
+/// merged in (`commands::mcp::session_load`); --mcp-config entries win on name clashes.
 pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
     check_restricted_dry_run(args);
     // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
@@ -113,7 +115,7 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             std::process::exit(1);
         }
     };
-    match args.mcp_config.as_deref() {
+    let flag = match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
             Ok(cfg) => {
                 let cfg = denied.filter_mcp_config(cfg);
@@ -140,6 +142,25 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             }
             McpConfig::empty()
         }
+    };
+    if args.strict_mcp_config {
+        return flag;
+    }
+    let scoped = crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);
+    crate::commands::mcp::session_load::merge_flag(scoped, flag)
+}
+
+/// D-052: interactive sessions ask about unapproved `.mcp.json` servers; `-p` skips
+/// them with a one-line notice; subcommands (`ommd mcp list`…) skip them silently.
+fn mcp_pending_policy(args: &Args) -> crate::commands::mcp::session_load::PendingPolicy {
+    use crate::commands::mcp::session_load::PendingPolicy;
+    use std::io::IsTerminal;
+    if args.command.is_some() {
+        PendingPolicy::Skip { notice: false }
+    } else if !args.print && std::io::stdin().is_terminal() {
+        PendingPolicy::Ask
+    } else {
+        PendingPolicy::Skip { notice: true }
     }
 }
 

@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50570690316 base=50568777854 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-134.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-134.md（新建）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### plugin install 支援 git 位址（SA-134 / REQ-125）」（commit 1a09c0d9e）。
+- 清理：worktree 已移除；`Deleted branch SA-134-swe-20261939 (was 6fa1a7478)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 12:17
+**Done：** 2026-12-20 12:17

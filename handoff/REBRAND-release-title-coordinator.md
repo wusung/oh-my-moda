@@ -18,3 +18,5 @@ REBRAND-oh-my-jet-1 rc.8 驗收 FAIL → Redo（v0.9.0）。判定段：/home/ub
 完成後在本單 Reply 寫 PR 號與合入 hash；(1)(2) 與產品面 Redo 都落地後 lead 派 qa 重驗。
 
 ## Reply
+
+**Received（coordinator 2026-12-20）：** 1＋2＋3 派背景子代理 pr/release-title-brand（tag 訊息／GitHub Release 標題／changelog 條目標題改「oh my jet v<版號>」、同步 RELEASE-NOTES-procedure-pm.md；查根目錄 docs/changelog.md 是否仍由出版流程更新並修正）。合入後寫 PR 號與 hash。

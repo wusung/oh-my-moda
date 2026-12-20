@@ -2,9 +2,9 @@
 **PR:** #489 https://github.com/wusung/oh-my-moda/pull/489
 **分支：** SA-210-swe-20261952
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952
-**Head：** c829171fd1dd392cc6037dcd02a90d67c62b176b
+**Head：** 7543fc5ed69ad7df80be056c49ac6cc3dfef7a5e
 **標題：** Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串
-**開立：** task_pr.py 2026-12-20 11:30:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 12:36:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-210（Redo）
@@ -14,6 +14,7 @@
 **REQ：** docs/requirements/sa/REQ-207-interactive-layout.md
 
 ```
+7543fc5ed SA-210: merge main 解衝突（interactive.rs 保留 SA-118 goal_loop::run_turn＋FR-207-05/06 begin_turn／print_completed）
 c829171fd SA-210: Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串
 ```
 
@@ -42,5 +43,10 @@ c829171fd SA-210: Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，�
 
 ## 驗收條件
 AC-207-02／05／06／11（REQ-207），並確認 AC-207-04 維持 ✅。
+
+## 本輪（swe-20261968）：PR #489 與 main 衝突修正
+- 退回原因：SA-210-verify-fail.md「重驗：PR #489 與 main 衝突（head c829171f）」。
+- 做法：`git merge main`（未 rebase）。唯一衝突是 `oh-my-moda-cli/src/interactive.rs::handle_input_line`：main（SA-118）改呼叫可中斷的 `goal_loop::run_turn(..)`，本分支在同一處加 `thinking_status::begin_turn()` 與 `ok` 旗標。解法：保留 `begin_turn()` → `goal_loop::run_turn(..)` → `ok` 判斷 → `print_completed()`，SA-118 的中斷功能不回退。
+- 驗證：`cargo check --workspace --tests` Finished；`cargo test --workspace --no-fail-fast` passed=1572 failed=0；`module_lint.py` `MODULE-LINT OK 410`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
