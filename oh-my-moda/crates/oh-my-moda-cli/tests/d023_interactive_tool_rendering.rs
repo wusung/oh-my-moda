@@ -10,6 +10,8 @@
 //! The pty harness mirrors `sa154_interactive_rendering.rs`; the scripted
 //! mock mirrors `boot2_tool_loop.rs` (duplicated because tests cannot import
 //! each other). `cargo test` is intentionally NOT run here (platform runs it).
+// pty harness 直接呼叫 POSIX libc（fork／posix_openpt…），僅 unix 編譯（D-040）。
+#![cfg(unix)]
 
 use std::io::{Read, Write};
 use std::net::TcpListener;

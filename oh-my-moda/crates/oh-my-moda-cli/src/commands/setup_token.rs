@@ -1,6 +1,7 @@
 use crate::*;
 use chrono::Utc;
 use std::io::{BufRead, Read as _, Write as _};
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::process;
 
@@ -63,6 +64,7 @@ pub(crate) fn parse_credential(raw: &str) -> Option<String> {
 }
 
 /// 關閉終端機回顯讀一行，讀完（含失敗）一律還原終端機設定。
+#[cfg(unix)]
 fn read_line_no_echo() -> std::io::Result<String> {
     use std::os::fd::AsRawFd;
     let fd = std::io::stdin().as_raw_fd();
@@ -78,6 +80,37 @@ fn read_line_no_echo() -> std::io::Result<String> {
     let mut line = String::new();
     let result = std::io::stdin().lock().read_line(&mut line);
     unsafe { libc::tcsetattr(fd, libc::TCSANOW, &original) };
+    result.map(|_| line)
+}
+
+/// 非 unix（Windows）：以 crossterm raw mode 讀按鍵，不回顯；Enter 結束，
+/// 讀完（含失敗）一律離開 raw mode（D-040）。
+#[cfg(not(unix))]
+fn read_line_no_echo() -> std::io::Result<String> {
+    use crossterm::event::{read, Event, KeyCode, KeyEventKind, KeyModifiers};
+    crossterm::terminal::enable_raw_mode()?;
+    let mut line = String::new();
+    let result = loop {
+        match read() {
+            Ok(Event::Key(k)) if k.kind != KeyEventKind::Release => match k.code {
+                KeyCode::Enter => break Ok(()),
+                KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => {
+                    line.clear();
+                    break Ok(());
+                }
+                KeyCode::Char(c) => line.push(c),
+                KeyCode::Backspace => {
+                    line.pop();
+                }
+                _ => {}
+            },
+            Ok(Event::Paste(text)) => line.push_str(&text),
+            Ok(_) => {}
+            Err(e) => break Err(e),
+        }
+    };
+    let _ = crossterm::terminal::disable_raw_mode();
+    eprintln!();
     result.map(|_| line)
 }
 
@@ -113,12 +146,13 @@ pub(crate) fn save_credential(path: &std::path::Path, credential: &str) -> std::
         created_at: Utc::now().to_rfc3339(),
     })
     .map_err(std::io::Error::other)?;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    // Windows 無 POSIX 權限位元，略過 0600（D-040）。
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options.open(path)?;
+    #[cfg(unix)]
     file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
     file.write_all(content.as_bytes())
 }
@@ -161,7 +195,12 @@ pub(crate) fn remove_setup_token_file() -> usize {
     }
 }
 
+/// 確保 credential 目錄為 0700（Windows 無 POSIX 權限位元，略過，D-040）。
+#[cfg(not(unix))]
+fn set_dir_permissions(_dir: &std::path::Path) {}
+
 /// 確保 credential 目錄為 0700。
+#[cfg(unix)]
 fn set_dir_permissions(dir: &std::path::Path) {
     if let Ok(meta) = std::fs::metadata(dir) {
         if meta.permissions().mode() & 0o777 != 0o700 {

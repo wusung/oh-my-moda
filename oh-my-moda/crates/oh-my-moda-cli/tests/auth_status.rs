@@ -5,6 +5,7 @@
 
 use assert_cmd::Command;
 use serde_json::Value;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 fn ommd() -> Command {
@@ -80,12 +81,17 @@ fn login_then_status_shows_credential_store() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let mode = std::fs::metadata(&cred_file)
-        .expect("憑證檔應被建立")
-        .permissions()
-        .mode()
-        & 0o777;
-    assert_eq!(mode, 0o600, "憑證檔權限應為 0600，實際 {mode:o}");
+    assert!(cred_file.is_file(), "憑證檔應被建立");
+    // POSIX 權限位元僅 unix 可驗（Windows 不 chmod，D-040）。
+    #[cfg(unix)]
+    {
+        let mode = std::fs::metadata(&cred_file)
+            .expect("憑證檔應被建立")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "憑證檔權限應為 0600，實際 {mode:o}");
+    }
 
     let v = auth_status(home.path(), &[]);
     assert_eq!(v["loggedIn"], true);
