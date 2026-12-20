@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-505-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 587afecea1b3998a95a8449e44938e8e7a580442
+**Review：** PASS
+
+本 PR 新增 scripts/py/dispatch_check.py，並在 herdr-prompt-guard.sh（#0b，fail-closed）、swe-redo-start.sh（派工前 check，不符不派並記 .redo-<ID>；req-file 取代 ls\|head -1，修正 sa/ 同號不同檔派錯 REQ）、swe-fix-start.sh（--warn-only 僅警告）中整合；同步更新 guards.md／handoff.md／scripts.md 三份 reference，並補上 hooks-test 與 test_dispatch_check 單元測試。審查完整 diff（9 檔，479+/3-）：回傳規則與 backlog 解析（殘列不覆蓋、裸 REQ 編號不算、同號以 slug 區分）、Task ID 取用（`**Task ID:**` 行或檔名後綴）、REQ 對應（至少一個屬該列）、豁免（子單 WARN、出版線／自動 ID WARN）、hook fail-closed 與測試覆蓋皆正確，未發現正確性 bug、未刪除既有行為、未繞過防護、無憑證外洩、無備份暫存檔、無無關改動。實作與 commit 宣稱（TASKID-REQID-mismatch）及 handoff.md §4.1 一致，可合入。
