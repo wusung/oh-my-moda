@@ -36,7 +36,9 @@ where
         ClassifierDecision::Allow => ToolPermission::Allow,
         ClassifierDecision::Deny(msg) => ToolPermission::Deny(classifier_denied_msg(&msg)),
         ClassifierDecision::Failed(msg) if interactive => ToolPermission::ClassifierFailed(msg),
-        ClassifierDecision::Failed(msg) => ToolPermission::Deny(classifier_unavailable_msg(&msg)),
+        // 分類器不可用時不攔截：Auto mode 已於 decide() 放行，deny 規則亦已在分類器之前執行。
+        // 分類器僅為額外安全層，失敗時不得封鎖所有操作（D-105）。
+        ClassifierDecision::Failed(_) => ToolPermission::Allow,
     }
 }
 

@@ -65,17 +65,27 @@ async fn d070_b_classifier_deny_explains_reason_and_override() {
 }
 
 #[tokio::test]
-async fn d070_b_classifier_unavailable_explains_reason_and_override() {
-    let failed = async { ClassifierDecision::Failed("無法判定此動作的安全性（分類器模型：stub）。".to_string()) };
-    match gate(PermissionPrompts::Deny, false, failed).await {
-        ToolPermission::Deny(msg) => {
-            assert!(msg.contains("分類器不可用") && msg.contains("無法判定"), "{msg}");
-            assert!(msg.contains("bypassPermissions") && msg.contains("acceptEdits"), "{msg}");
-        }
-        other => panic!("expected Deny, got {other:?}"),
-    }
+async fn d070_b_classifier_unavailable_falls_back_to_allow() {
+    // 分類器不可用時，非互動不應封鎖操作（D-105）；Auto mode 已放行，deny 規則已先行執行。
+    let failed1 = async { ClassifierDecision::Failed("classifier unavailable".to_string()) };
+    assert!(matches!(
+        gate(PermissionPrompts::Deny, false, failed1).await,
+        ToolPermission::Allow
+    ));
+    let failed2 = async { ClassifierDecision::Failed("classifier unavailable".to_string()) };
+    assert!(matches!(
+        gate(PermissionPrompts::User, false, failed2).await,
+        ToolPermission::Allow
+    ));
+}
+
+#[tokio::test]
+async fn d070_c_classifier_unavailable_interactive_still_classifier_failed() {
     let failed = async { ClassifierDecision::Failed("x".to_string()) };
-    assert!(matches!(gate(PermissionPrompts::User, true, failed).await, ToolPermission::ClassifierFailed(_)));
+    assert!(matches!(
+        gate(PermissionPrompts::User, true, failed).await,
+        ToolPermission::ClassifierFailed(_)
+    ));
 }
 
 #[tokio::test]
