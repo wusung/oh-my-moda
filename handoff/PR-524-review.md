@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-524-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4161cb442041b43c16f4688c2f30ca2dc4f5c6f9
+**Review：** PASS
+
+SA-102（PR #524）：
+已核對 REQ-102 安裝子命令驗收條件。`install::run` 已改為 async fn，直接 `.await` fetch_release／apply_install，不再在 async dispatch 內另建 tokio runtime，修掉巢狀 runtime panic（exit 101）；預設發行端已改為官方 `https://downloads.claude.ai/claude-code-releases`（`OMMD_INSTALL_ENDPOINT` 仍可覆寫）；安裝版面為 `~/.local/share/claude/versions/<v>`（0755）與 `~/.local/bin/claude` 原子 symlink 切換；驗證前失敗只清暫存檔，不碰觸現行安裝（NFR-102-02）；stderr 輸出查詢與下載進度百分比（NFR-102-01）。
+
+AC-102-01／02／03：新增整合測試 `tests/sa102_install.rs` 6 通過（mock 發行端 latest／stable／1.2.3、更新切換 symlink、未知版本 exit 1 且 launcher 不變、無效目標 exit 2，斷言 exit≠101 與無 "Cannot start a runtime"），單元測試 `commands::install::tests` 通過；`cargo check --workspace --tests` Finished；workspace 測試 1739 passed／5 failed，失敗全在未動過的 d060_max_tokens 路徑；module_lint MODULE-LINT OK 454。合併單亦列實機實測（暫存 HOME）：`ommd install stable` 下載 319918768 bytes，`claude --version` = 2.1.352，exit 0。
+AC-102-04（回應進行中佇列）：未實作，合併單已標 ⏭，非本輪實作缺陷。
+
+未發現正確性 bug、吞掉的錯誤、與任務無關的改動、scripts/hooks/.claude/.github/AGENTS.md 變更、備份暫存檔、巢狀重複目錄或憑證。判定 PASS，可合入 main。
