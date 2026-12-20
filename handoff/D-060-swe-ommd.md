@@ -54,3 +54,40 @@
 - 不讀印 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+（第一階段 commit ba89de5f2，OMMD-WATCH 審查通過。Step 6 的 Reply 沒寫，請在第二階段一併補上。）
+
+## 第二階段（OMMD-WATCH 2026-12-20 追加）：解析模型清單的上限（Lead 裁決 (a) 的解析部分）
+
+同一 worktree、同一分支，接在 ba89de5f2 之後。
+
+### 背景
+- `$WT/crates/oh-my-moda-model/src/anthropic.rs` `list_models`（約 :321-365）以 `GET {endpoint}/v1/models` 取 `{"data":[{"id":...}, ...]}`，只回 id 清單。Lead 裁決：不改它的簽名，另開函式。
+- 本階段只做**解析**，不做抓取、快取與逾時。
+
+### 範圍
+1. 新檔 `$WT/crates/oh-my-moda-model/src/model_limits.rs`，在 `$WT/crates/oh-my-moda-model/src/lib.rs` 的 `pub mod` 清單依字母序加一行 `pub mod model_limits;`，位置在 `pub mod max_tokens;` 與 `pub mod moda;` 之間。
+2. 內容：
+   - `#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)] pub struct ModelLimits { pub output: Option<u32>, pub context: Option<u32> }`
+   - `pub fn limits_from_models_json(json: &serde_json::Value, model_id: &str) -> ModelLimits`：在 `json["data"]` 陣列找 `id == model_id` 的那筆，取：
+     - `output`：`max_output_tokens` 優先，沒有再取 `max_tokens`；
+     - `context`：`context_window` 優先，沒有再取 `max_input_tokens`。
+     - 欄位必須是 ≥1 的整數才採用（`as_u64`，0 或非整數視為沒有；超過 u32 上限也視為沒有）。找不到該 id、沒有 `data` 陣列都回 `ModelLimits::default()`。
+   - `impl ModelLimits { pub fn default_max_tokens(&self) -> u32 { crate::max_tokens::default_from_limits(self.output, self.context) } }`
+3. 測試放 `$WT/crates/oh-my-moda-model/src/model_limits/tests.rs`，`model_limits.rs` 檔尾加 `#[cfg(test)]` 與 `mod tests;` 兩行。用 `serde_json::json!` 建資料，至少覆蓋：
+   - 只有 `max_tokens: 8192` → output Some(8192)、`default_max_tokens()` 8192；
+   - `max_output_tokens: 4096` 與 `max_tokens: 8192` 同時存在 → output 4096；
+   - 只有 `context_window: 8000` → context Some(8000)、`default_max_tokens()` 4000；
+   - `context_window: 16000` 與 `max_input_tokens: 9000` 同時存在 → context 16000；
+   - `max_tokens: 0` → output None；
+   - 找不到 id、沒有 data → default，`default_max_tokens()` 32000；
+   - 清單有兩筆模型時取對的那筆。
+4. 不要接進主迴圈，不要改 `list_models`，不要做網路請求。
+
+### Steps（第二階段）
+7. Read `$WT/crates/oh-my-moda-model/src/lib.rs` 與 `anthropic.rs` 第 316-370 行。證據：貼行號。
+8. Write 新檔兩個、Edit `lib.rs` 一行。證據：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd status --short`。
+9. Bash：`cd $WT && timeout 600 cargo check -p oh-my-moda-model --tests 2>&1 | tail -30`（最多 2 次；禁止 cargo test／build／clippy）。
+10. Bash：module_lint（同 Step 4）。
+11. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd add -A oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd commit -m "D-060: model_limits 解析模型清單的輸出上限與 context（試跑）"`。
+12. 在 `## Reply` 寫兩個階段的結果（兩個 commit、cargo check 末行、lint 末行）。
