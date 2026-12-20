@@ -63,6 +63,10 @@ for ((k = 0; k < HCN; k++)); do
 done
 if [[ "$cmd" == *"herdr tab create"* ]]; then exit 0; fi
 
+# 0b. 派工單 Task ID／REQ 核對（2026-12-20 TASKID-REQID-mismatch：SA-121／SA-122 派工單把 REQ 編號當 Task ID）：agent prompt／pane send-text（swe-ommd）帶的
+#     絕對路徑交接單，To 或檔名為 (rel-)swe-<n>／swe-ommd 者，Task ID 須在 backlog、引用 REQ 須屬該列；判斷在 dispatch_check.py（失敗 fail-closed）
+r=$(python3 -I "$ROOT/scripts/py/dispatch_check.py" --root "$ROOT" hook <<<"$cmd" 2>&1) || deny dispatch-taskid "$(tail -1 <<<"${r:-已攔截：dispatch_check.py 執行失敗，為安全起見擋下；請回報 coordinator 修 hook}")"
+
 # 0. swe-ommd 的第一個 pane 只能跑 ommd（使用者 2026-12-06：「swe-ommd 還是要用 ommd 跑」；2026-12-07：「左邊固定要開 ommd 相關的操作」）。
 #    起因 2026-12-07 06:30 監控 pane 因 ommd 回 HTTP 400，對左邊 pane 送 Ctrl+C 後輸入 moda 繞過。
 #    擋：對該 pane 以 pane run／send-text 送出 moda／claude，或 agent start 到該 pane。ommd 出錯 → 回報 triage，不換 agent。

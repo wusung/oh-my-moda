@@ -46,6 +46,7 @@ cat > "$H" <<EOF
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
 EOF
+python3 -I "$ROOT/scripts/py/dispatch_check.py" --root "$ROOT" check --warn-only "$H" >&2   # 派工單 Task ID／REQ 核對（只警告：ID 沿用已派過的 PR，REQ 只可能出現在 PM 釐清結論；2026-12-20）
 pane=$(herdr tab create --workspace $WS --label "$L" --cwd "$cwd" --no-focus | jq -r .result.root_pane.pane_id)
 [ -n "$pane" ] && [ "$pane" != null ] || { echo "SWE-FIX SKIP 建立 tab 失敗"; exit 1; }
 herdr pane run "$pane" moda >/dev/null
