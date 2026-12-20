@@ -100,7 +100,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     println!("{}", ommd_version());
     println!("Type /help for available commands.");
     io::stdout().flush().unwrap();
-
     let current_dir = current_dir_display();
     apply_permission_mode(&mut settings, args.permission_mode); // D-057
     let settings = Arc::new(crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools)); // REQ-013
@@ -182,6 +181,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()),
         subagent_manager.clone(),
         agent.clone(),
+        active_session,
     );
 
     let mut recap = AutoRecap::new();

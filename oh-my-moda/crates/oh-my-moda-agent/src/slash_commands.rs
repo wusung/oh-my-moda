@@ -5,6 +5,7 @@ use oh_my_moda_config::permission_rules::writable_settings_path;
 use oh_my_moda_config::settings::{inspect_permission_rules, PermissionMode, Settings};
 use oh_my_moda_config::settings::statusline;
 use oh_my_moda_config::output_style::DEFAULT_STYLE;
+use oh_my_moda_config::model_pricing::load_managed;
 use oh_my_moda_config::permission_rules::{self, AddOutcome, RuleList};
 use std::collections::HashMap;
 use std::borrow::Borrow;
@@ -14,6 +15,9 @@ use uuid::Uuid;
 use anyhow::Result;
 use std::sync::{Arc, Mutex};
 use oh_my_moda_model::Model;
+
+use crate::cli_session_store::SessionStore;
+use crate::commands::usage::{build_usage_output, session_stats, usage_credits_output};
 
 pub mod login;
 pub mod logout;
@@ -642,6 +646,9 @@ impl SkillManager {
 #[derive(Clone)]
 pub struct SlashCommandHandler {
     agent: Arc<Mutex<Agent>>,
+    /// Currently active interactive session (if any); `/usage`/`/cost` read that
+    /// session's local history to show usage.
+    session_id: Option<Uuid>,
 }
 impl SlashCommandHandler {
     /// Create a new SlashCommandHandler.
@@ -649,13 +656,15 @@ impl SlashCommandHandler {
     /// The `model`, `settings`, and `subagent_manager` are required by the CLI
     /// but are not used directly in this implementation; they are kept for
     /// compatibility with the CLI's constructor.
+    /// `session_id` is the currently active interactive session (if any).
     pub fn new(
         _model: &dyn Model,
         _settings: Settings,
         _subagent_manager: Arc<SubagentManager>,
         agent: Arc<Mutex<Agent>>,
+        session_id: Option<Uuid>,
     ) -> Self {
-        SlashCommandHandler { agent }
+        SlashCommandHandler { agent, session_id }
     }
 
     /// Handle a slash command input.
@@ -680,6 +689,19 @@ impl SlashCommandHandler {
                 agent_lock.plan_mode.clone(),
             )
         }; // lock is dropped here
+
+        // REQ-081：互動斜線指令 /usage /cost /usage-credits，共用 ommd usage 的計算，
+        // 不另寫一套；讀取目前會話的本機歷史（self.session_id）。
+        if input == "/cost" || input == "/usage" {
+            let model = settings.model_name();
+            let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+            let store = SessionStore::with_default_dir();
+            let stats = self.session_id.as_ref().and_then(|id| session_stats(&store, id, &model));
+            return Ok(build_usage_output(stats.as_ref(), &pricing));
+        }
+        if input == "/usage-credits" {
+            return Ok(usage_credits_output(false));
+        }
 
         // Create a temporary agent for handling the command
         let mut temp_agent = Agent::new(model, settings);
