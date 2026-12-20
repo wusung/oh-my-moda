@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-536-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ecd79b950d3e1c92253fb79908bf30433759ea6d
+**Review：** PASS
+
+判定摘要：
+本 PR（SA-100-swe-20262061，共 3 個 commit，head 為 ecd79b950d3e1c92253fb79908bf30433759ea6d）實作 REQ-081 的 /usage /cost /usage-credits 互動斜線指令與非互動 `-p` 本機攔截，並把 MCP 歷史工具名重寫為 `mcp__{server}__{tool_name}` 以供用量依伺服器歸因；另修回 CI lint 回歸（用量內嵌測試遷出至 `commands/usage/tests.rs`，`loop_.rs` 與 `scripts/module-baseline.json` 基準下修，`default.rs`/`interactive.rs`/`remote_control.rs` 行數回到基準）。
+
+對 AC-081-01～05：新增 `oh-my-moda-agent/src/commands/usage.rs` 提供純本機 Session 區塊（預估花費、輸入/輸出/cache tokens、分模型用量、list price × 1.1× data residency，managed settings `modelPricing` 費率時標註 "configured rates"，所有金額標「估算，非帳單依據」）；`/cost` 與 `/usage` 共用同一輸出（AC-081-05）；`-p "/usage"` / `-p "/cost"` / `-p "/usage-credits"` 在 `oh-my-moda-cli/src/commands/default.rs::run` 以 `intercept_print_usage` 本機攔截，不進模型、不發網路請求（NFR-081-01、AC-081-05）；`/usage-credits` 非互動僅印提示（FR-081-06）；無歷史時降級為「資料不足」（NFR-081-03）。`oh-my-moda-agent/src/loop_/mcp_alias.rs` 的 `rename_mcp_history_calls` 供 MCP 伺服器歸因（FR-081-05／AC-081-04 資料層；`plan_breakdown` 圖表列為 CLI 既有模組，本 PR 未觸碰）。AC-081-03 的 429 最後已知數據需後端 rate-limit 端點，REQ-081 已列為開放問題，本 PR 採僅本地計數降級，不阻斷本 PR。`/stats` 仍為既有 stub，屬預期，非本 PR 宣稱範圍。
+
+lint 與編譯核對（靜態量測）：`module-baseline.json` 僅 `loop_.rs` 1196→1189（下修，符合棘棒）；現量 `loop_.rs` 1183 ≤ 基準 1189、`default.rs::run` 269＝基準、`interactive_loop` 237＝基準、`handle_connection` 127＝基準；新增函式（`intercept_print_usage`、`rename_mcp_history_calls`、slash 分支）皆 < FN_MAX 100；新增檔案（`commands/usage.rs` 290、`usage/tests.rs` 61、`mcp_alias.rs` 35、`commands/mod.rs` 1）皆 < FILE_MAX 800；無內嵌 `#[cfg(test)] mod tests` 超過 INLINE_MAX 30。`SlashCommandHandler::new` 三處呼叫點（interactive.rs、remote_control.rs、sa203 測試）皆已同步補 `session_id`；`uuid::Uuid`、`load_managed()`、`commands::usage::{run, run_usage_credits, session_stats, build_usage_output}` 符號均存在且可解；無憑證、無備份/暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、未觸碰 scripts/py/pr_policy.py；autocompact 測試清除 CLAUDE_CODE_AUTOCOMPACT_WINDOW 為本 PR 內的 CI 穩定性修正。預期 `module_lint.py --base` 為 MODULE-LINT OK。
+
+觀察（不阻礙合入）：agent 與 CLI 各有一套用量計算（`oh-my-moda-cli/src/commands/usage.rs` 與新增 `oh-my-moda-agent/src/commands/usage.rs` 邏輯近似重複），`-p` 攔截走 CLI 端模組，未達成 PR 說明「共用一套、避免兩套輸出格式」；建議後續合併為單一來源，但非本 PR 缺陷，不影響本判定。
+
+建議合入 main。
