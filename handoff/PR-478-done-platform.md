@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50570482505 base=50568777854 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-059.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-059.md（新建）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### 計畫檔預設目錄正確展開 ~（D-059）」（commit acb1eb09d）。
+- 清理：worktree 已移除；`Deleted branch D-059-swe-20261941 (was bdc25ad7f)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 12:12
+**Done：** 2026-12-20 12:12

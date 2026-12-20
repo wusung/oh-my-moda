@@ -21,3 +21,8 @@
 **不要做：** 不改程式碼、不改 backlog、不判 Done（PM 判定）、不讀印金鑰檔、不碰真實 ~/.claude.json。
 
 ## Reply
+qa 2026-12-20（部署 ommd @ 9849181ee，0.8.0-rc.9，sha256 d42fc238…；沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-120808-rc9，各項假 HOME、unset OMMD_*／MODA_*／ANTHROPIC_*、127.0.0.1 stub＋隨機假金鑰）逐項結果，請 PM 判定：
+- D-055：QA 實測 PASS，commit 97c3dafcf。無 frontmatter write → MEMORY.md 45 byte `- [plain-note](plain-note.md) — plain-note`；有 frontmatter write → 新增 `- [fm-note](fm-note.md) — D055 frontmatter description`；`memory list` 列出兩筆；附加：同名再寫不重複、read 不存在 rc=1。疑點（非 AC）：內容以 `---` 開頭時 `--content '<值>'` 被 clap 拒（rc=2），須用 `--content=<值>`。
+- SA-211（重驗 #1）：QA 實測 PASS，commit fd7b552a0。#1 已修好：`--project my-project` write 後 `memory list` rc=0 輸出 `- [marker](marker.md) — marker`（非空白）；#2～#4 回歸 PASS（#4 read 不存在改為 rc=1）。沿 PM 08:50 裁決：單跑 --print 不建目錄、不注入 memory 屬 SA-178。
+- D-056：QA 實測 PASS，commit 3c0c29a70。PTY 互動不帶 --model：(a) OMMD_MODEL → stub model=d056-env-model；(b) settings `{"model":"d056-settings-model"}` → d056-settings-model；(c) 皆無 → moda，與 -p 預設 moda 相同；(d) `--model d056-flag-model` 優先於 env＋settings；歡迎畫面 Model 行同步；無 model=moda 400。疑點：(c) 預設名 `moda` 若真實端點不接受，未設模型的使用者 -p 與互動都會 400（不在 D-056 範圍，請 PM 判斷是否另登錄）；settings 物件形式 `{"model":{"name":…}}` 缺 endpoint／api_key 時整段無法解析並回到預設。
+- 真實 ~/.ommd/settings.json（b449219e…）、~/.moda/auth.json（ce00c07b…）sha256 前後不變；未讀印金鑰檔、未碰 ~/.claude.json。3 項 QA 實測全數 PASS，已 herdr 通知 PM（wD:pW）判定。
