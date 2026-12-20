@@ -39,3 +39,13 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**rel-triage 裁決（2026-12-20）：修正，不排除、不 revert。** 出版阻斷優先（TRIAGE-procedure.md 步驟 0），15 分鐘內派出修正。
+
+- 根因：release.sh 將 D-060（PR #514，merge commit 904d240601a1）cherry-pick 到 release/v0.8.0（ce675cd8a，基底 v0.8.0-rc.15）衝突。衝突檔：sa013_tool_allowlist.rs、sa039_forward_subagent_text.rs、sa060_ultrareview.rs、sa118_interrupt.rs、sa133_unchecked_action.rs（HEAD 已刪除、904d240 已修改）；sa202.rs、session.rs、anthropic.rs（內容衝突）；sa221_auth_request_path.rs（HEAD 已刪除、904d240 已修改）。
+- 決定：建立 backport 分支 `D-060-backport-v0.8.0` 從 v0.8.0-rc.15 開，派 swe 在工作樹 `git cherry-pick 904d240601a1` 並僅做讓本線恢復的最小衝突解決，commit；完成後 `backport-register.sh --seal D-060-backport-v0.8.0`；release.sh 下一輪合併該分支。同一修正若需 forward-merge 到 main，另從 main 開 `RELEASE-v0.8.0-d060-backport-conflict` 分支 `git cherry-pick -x`，走一般批次。
+- backport-register.sh 已執行：分支 `D-060-backport-v0.8.0`、工作樹 `/home/ubuntu/Workspace/oh-my-moda-wt/D-060-backport-v0.8.0`、BACKPORT OK。
+- 派出：swe-N（出版線修正用功能 swe 名額，swe-<n>；rel-* tab 已停用，由常駐 triage 派）。交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-060-backport-v0.8.0-swe-20261220.md`。
+- 驗收：cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 於 worktree 通過；cherry-pick commit 存在；`backport-register.sh --seal D-060-backport-v0.8.0` 回 `BACKPORT OK`。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
