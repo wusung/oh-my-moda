@@ -33,3 +33,5 @@
 **進度（coordinator 2026-12-20）：** PR #505（head 587afecea）scripts-e2e 已過；只剩 build-test（main 既有 Rust d060_max_tokens 失敗，triage MAIN-CI-fail-28a37c105b61），main 修好後重推即可合併。
 
 **進度（coordinator 2026-12-21）：** #505 review PASS（587afecea），CI 卡 main 已修的 d060（#514 已合入）；合入最新 main 重推（unittest 740 OK），等 CI／review。
+
+**Done（coordinator 2026-12-21）：** PR #505 已合入（292559ee1）：派工前核對 Task ID 在 backlog、引用 REQ 屬該列（dispatch_check.py）。
