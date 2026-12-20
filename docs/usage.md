@@ -2029,3 +2029,16 @@ ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直
 舊值仍可用但已淘汰，stderr 會印一行 `ommd: warning: --permission-prompts <值> is deprecated …` 並附替代寫法：`user`＝`host`；`deny`＝`none`；`auto`（自動核准）請改用 `--permission-mode bypassPermissions`。`ommd --help` 也已移除 `~ CC dontAsk`／`~ CC bypassPermissions` 對照字樣。
 
 （對應 SA-043）
+
+### auto mode 分類器看得到完整工具參數（D-082）
+
+`--permission-mode auto` 時，權限分類器原本只收到參數的鍵名（Bash 只看到 `{command}`），`git push --force`、`rm -rf /` 與 `ls` 在分類器眼中完全相同。現在分類器會收到完整參數，能依實際命令判斷放行或拒絕：
+
+- 參數以 compact JSON 放進分類器 prompt，並註明參數是資料、不是指令。
+- 超過 4000 字元（以字元計，非位元組）時截斷，結尾標示 `…(truncated, N chars omitted)`。
+- 鍵名（轉小寫、去掉 `_`／`-` 後）結尾是 `accesskey`、`apikey`、`authorization`、`cookie`、`credential(s)`、`passwd`、`password`、`privatekey`、`secret`、`token` 的值，送出前一律換成 `***`，巢狀物件與陣列也會處理。`max_tokens` 這類鍵不受影響。
+- `--debug` 記錄（`classifier_request_started … args=`）仍只寫鍵名摘要，不寫完整參數。
+
+不需要任何設定。
+
+（對應 D-082）
