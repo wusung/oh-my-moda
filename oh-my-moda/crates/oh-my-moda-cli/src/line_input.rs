@@ -26,11 +26,34 @@ pub fn read_raw_line<R: BufRead>(reader: &mut R) -> io::Result<RawLine> {
     if reader.read_until(b'\n', &mut buf)? == 0 {
         return Ok(RawLine::Eof);
     }
+    Ok(decode_line(buf))
+}
+
+/// SA-118：先取 turn 期間 Esc 監看器保留的預先輸入（`stdin_gate` pending），
+/// 不足一行時再從 `reader` 讀完，確保 turn 中打的字不遺失、順序不變。
+pub fn read_raw_line_with_pending<R: BufRead>(reader: &mut R) -> io::Result<RawLine> {
+    let (mut buf, complete) = oh_my_moda_ui::stdin_gate::take_pending_line();
+    if !complete {
+        reader.read_until(b'\n', &mut buf)?;
+    }
+    if buf.is_empty() {
+        return Ok(RawLine::Eof);
+    }
+    Ok(decode_line(buf))
+}
+
+/// REQ-091（SA-110 Redo）：讀完一行後可否再續讀 fd 併入同一批（貼上爆發偵測）。
+/// turn 期間打的字（pending）在時間上早於 fd 上的資料；pending 還有位元組時
+/// 續讀 fd 會把較晚的資料（例如第二行的 Enter）接到第一行後面，第二行因此
+/// 卡在 pending、之後與下一行黏在一起。pending 未取完前不續讀，逐行依序處理。
+pub fn may_drain_stdin(is_interactive: bool, stdin_pre_typed: bool) -> bool {
+    is_interactive && !stdin_pre_typed && !oh_my_moda_ui::stdin_gate::has_pending()
+}
+
+fn decode_line(buf: Vec<u8>) -> RawLine {
     match String::from_utf8(buf) {
-        Ok(text) => Ok(RawLine::Text(text)),
-        Err(e) => Ok(RawLine::InvalidUtf8(
-            String::from_utf8_lossy(e.as_bytes()).into_owned(),
-        )),
+        Ok(text) => RawLine::Text(text),
+        Err(e) => RawLine::InvalidUtf8(String::from_utf8_lossy(e.as_bytes()).into_owned()),
     }
 }
 
