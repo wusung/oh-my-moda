@@ -1741,3 +1741,17 @@ ommd -p "hi"
 已知限制：`ommd auto-mode critique` 等少數路徑在未設模型時，仍會以空的模型名稱送出請求，由端點回報錯誤。
 
 （對應 D-064）
+
+### 會話內工具取得目前會話 ID（D-063）
+
+修正前，`OMMD_SESSION_ID` 沒有被設定，TodoWrite 在互動模式與 `-p` 下都會失敗，在會話內執行的 `ommd usage` 也取不到目前會話。修正後，會話載入時（新會話、`-p`、`--resume`／`--continue`、`/teleport`），工具會綁定目前的會話 ID：
+
+- TodoWrite：待辦清單寫入目前會話，不需要另外設定環境變數。
+- Bash 工具：執行的指令可以讀到環境變數 `OMMD_SESSION_ID`，值等於目前會話的 ID。ommd 本身的行程環境不受影響。
+- 切換會話（resume、`/teleport`）後，綁定的 ID 會跟著更新。
+
+```bash
+ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
+```
+
+（對應 D-063）
