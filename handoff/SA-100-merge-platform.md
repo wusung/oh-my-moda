@@ -33,3 +33,5 @@ b497dd14c SA-100: Redo 互動斜線指令 /usage /cost /usage-credits 與 MCP �
 驗收條件：AC-081-01～05 與 PR #536 說明一致，本輪僅修 lint 回歸，不變更功能。
 
 不合併、不直接執行 gh；推進器之後會開 review tab 與合併。
+
+**已合入：** PR #536 01285a9145ccf8ca4cb1b1e4e6a5f01010a10977（pr_merge.py）

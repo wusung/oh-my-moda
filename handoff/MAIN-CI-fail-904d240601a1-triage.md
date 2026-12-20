@@ -25,6 +25,6 @@
 
 **驗收（已驗證 2026-12-21）：** `ci-result.sh --sha 95b36dcb2` → `JOB build-test success`、`CI PASS 50663816639`（run 50663816639, commit 95b36dcb2）。d060 維持 FIXED，sa043 與 sa074_run_loop 全 Pass。（PR #534 已合入，fix 在 main 上；merge commit 96c62d766 是 HEAD 95b36dcb2 的 ancestor。）
 
-本單結案，不再派出新 swe（fix 已合入 main）。
+**不需修：** PR #534（commit 09b458dca）已合入 main（merge commit 96c62d766），CI build-test 已驗證綠燈（run 50663816639，commit 95b36dcb2），sa043 與 sa074_run_loop 全 Pass，修正在 main 上，無需再派 swe 或開新 PR。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>

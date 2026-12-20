@@ -2,30 +2,41 @@
 **PR:** #539 https://github.com/wusung/oh-my-moda/pull/539
 **分支：** D-105-swe-20262081
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-105-swe-20262081
-**Head：** 6b83cc055d65f161b25fc63ef0be2c3fd7769a39
+**Head：** f8b2972dfc7919751e82bb2c5fc1bbb256edaff8
 **標題：** D-105: 修正 auto mode 權限分類器攔截所有檔案操作（擋部署）
-**開立：** task_pr.py 2026-12-21 03:14:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-21 04:00:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 根因分析
+## D-105：PR 檢查沒過，修正（swe-20262088）
 
-Auto mode 權限分類器（REQ-180）在 `crates/oh-my-moda-agent/src/loop_/auto_gate.rs` 中，於 `gate()` 函式的 `ClassifierDecision::Failed` 分支下，非互動環境直接回傳 `ToolPermission::Allow`（D-105 原始做法）。這導致 `sa133_unchecked_action`（SA-133 / REQ-124）的兩個測試失敗：auto mode 分類器不可用時，`--print` 執行不應放行工具，而應拒絕並以 `auto mode could not verify action` 結束（exit 1）。
+Task ID：D-105
+分支：D-105-swe-20262081
+Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-105-swe-20262081
+HEAD：f8b2972df
 
-`loop_.rs:599` 明確註記「分類器失敗不可自動核准，不得放寬為放行」，與 `classifier_failed_denied` 的 fail-closed 行為（FR-180-05）一致：非互動時拒絕，互動時強制詢問使用者。
+## 本次修正與原因
 
-## 修正檔案
+CI 失敗為 `job=lint`（run 50668236889，head 6b83cc055）：`scripts/py/module_lint.py` 回報 `oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs` 980 行 > 基準 971、`invoke` 226 > 基準 217。根因是上一輪 6b83cc055 在 `loop_with_mode` 加入分類器端點設定、在 `test_permission_checking` 改為 `ClassifierFailed` 斷言，使 baseline 內兩項皆成長 9 行；lint 棘輪規定基準內項目變大即 FAIL，基準只能下修不能調高。
 
-- `crates/oh-my-moda-agent/src/loop_/auto_gate.rs:41`：`ClassifierDecision::Failed(msg)` 由 `ToolPermission::Allow` 改為 `ToolPermission::ClassifierFailed(msg)`，由 `classifier_failed_denied` 處理——非互動時拒絕並 `record`（供 `take_failure()` → exit 1），互動時強制詢問使用者。deny 規則與硬性邊界仍在 `decide()` 之前先行拒絕，不受影響。
-- `crates/oh-my-moda-agent/src/loop_/auto_gate/tests.rs`：`d070_b_classifier_unavailable_falls_back_to_allow` 改為 `d070_b_classifier_unavailable_returns_classifier_failed`（非互動下失敗回 `ClassifierFailed`，而非 `Allow`）。
-- `crates/oh-my-moda-agent/src/loop_/tests.rs`：`loop_with_mode` 加 `settings.model.endpoint = "http://127.0.0.1:9"` 確保 Auto mode 下分類器不可用（不受 `ANTHROPIC_*` 環境變數影響）；Auto mode 測試由 `gate_is_allow` 改為 `ClassifierFailed`。
+本輪僅收線（不改測試行為）：
+- `loop_/tests.rs` 980->970（<= 基準 971）：壓縮 `loop_with_mode` 與 Auto mode 斷言的註解為單行，移除兩處多餘空行。
+- `scripts/module-baseline.json`：以 `--write-baseline` 下修 `loop_/tests.rs` 971->970（僅下修，未調高）。
+- `docs/notes/swe/D-105.md`：補上本輪筆記（結果、根因、教訓）。
 
-## 驗收條件
+## main..HEAD
+
+f8b2972df D-105: 修正 lint 回歸，將 loop_/tests.rs 收線回基準內
+6b83cc055 D-105: 修正 auto mode 分類器失敗時非互動應拒絕而非放行，修復 SA-133 回歸
+38b8ab022 D-105: 修正 auto mode 權限分類器不攔截所有檔案操作，確保 D-017 試跑可異動檔案並 commit
+
+## 驗收條件（clean env 本機驗證）
 
 - `cargo check --workspace --tests`：通過。
-- `cargo test --workspace --no-fail-fast`（乾淨 env，模擬 CI）：
+- `cargo test --workspace --no-fail-fast`：
   - `loop_::auto_gate::tests`（d070）：5/5 通過
   - `loop_::tests::test_permission_checking`：通過
-  - `sa133_unchecked_action`：7/7 通過（之前 CI 失敗的兩個現已通過）
-  - 僅剩預先存在且與本任務無關的 `sa043_permission_prompts`（7 個）與 `--bin ommd` `plugin::install`（1 個），基底上同樣失敗，與 D-105 修正無關。
+  - `sa133_unchecked_action`：7/7 通過（CI 失敗的兩個現已通過）
+  - `module-lint`：MODULE-LINT OK
+- 殘餘失敗 `sa201_paste_collapse` 2 個時序測試：既有失敗，與本任務（auto mode 權限分類器）無關，不在本 diff 內，不實作（依退回檔範圍規則，在 PR 說明註明）。
 
-Commit：6b83cc055（分支 D-105-swe-20262081，從 main 開）。
+PR 保持開著，重推後同一張 PR 更新、重新 review；不合併、不移除 worktree。
