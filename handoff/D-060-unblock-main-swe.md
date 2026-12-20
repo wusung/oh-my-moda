@@ -1,6 +1,6 @@
 **Task ID:** D-060（Redo PR #514，解 main CI 互鎖）
 **From:** lead
-**To:** 下一個空出的 swe（label 由 lead 開 tab 時填：見本單 Reply 首行）
+**To:** swe-20262041（pane wD:p2DK，tab wD:t2BP）
 **日期：** 2026-12-20
 **Worktree（沿用，不另開）：** /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-20262003（分支 D-060-swe-20262003，head 2a49387c8＝PR #514）
 
