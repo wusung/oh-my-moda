@@ -38,3 +38,5 @@
 > 其餘部分核對無誤：moda_env.py 的 MODA_ENV_CHILD_HOME 金鑰仍以真 HOME 讀取，子行程換 HOME、清 XDG_*、pop 掉變數本身，並檢查必須是已存在的絕對路徑；regress_home_guard.py 的 detect-only／ommd 還原／憑證檔排除／新增路徑歸因／假 HOME 清理都符合檔頭與 reference，測試涵蓋完整；base_fails 內 `[ $? = 86 ]` 取到的是命令替換的結束碼（正確）；HGSTOP 讓報告結尾不再是「新出現：無）」，release.sh:345 不會放行；lib-e2e.sh 會複製 scripts/py/*.py，e2e 可以跑到 guard；checks.md 標出的 moda-master-key 只是路徑與說明文字，不是憑證內容。reference 已同步更新。
 
 ## Reply
+
+**Done（coordinator 2026-12-20）：** 已修正（rc=86 時 `base_fails` 開頭即 return 1，不以基準執行檔重跑），因 bash_lint 逐 commit 判違規改以單一 commit 重開為 PR #488（pr/regress-home-guard2）；#452 已關閉。
