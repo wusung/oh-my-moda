@@ -54,7 +54,7 @@
 |--dry-run| Dry-run mode: simulate MCP server execution without actually running commands【來源: ommd --help】 | 未實作 | M2 |REQ-210-dry-run.md|
 |--ide| Automatically connect to IDE on startup【來源: claude --help】 | 未實作 | M2 |REQ-041-ide.md|
 |--no-session-persistence| Don't save sessions to disk; they can't be resumed【來源: claude --help】 | 未實作 | M2 |REQ-057-no-session-persistence.md|
-|--permission-prompts <target>| Who answers permission prompts with【來源: claude --help】 | 未實作 | M2 |REQ-043-permission-prompts.md|
+|--permission-prompts <target>| `-p` 下誰回答權限提示：`host`（預設，SDK host 或 `--permission-prompt-tool`；無 handler 即拒絕）／`none`（一律自動拒絕，不問 prompt tool）；不改變權限模式；CC 2.1.353 實測 P1～P16，對照 ommd user／auto／deny，相容策略待 PM（OQ-1～3）【來源: claude --help；CC 2.1.353 黑箱實測】 | 部分（ommd 值為 user／auto／deny，與 CC 不同） | M2 |REQ-043-permission-prompts.md|
 |--plugin-dir <path>| Load a plugin from a directory or .zip【來源: claude --help】 | 未實作 | M2 |REQ-044-plugin-dir.md|
 |--plugin-url <url>| Fetch a plugin .zip from a URL for this session【來源: claude --help】 | 未實作 | M2 |REQ-045-plugin-url.md|
 |--prompt-suggestions [value]| Turn on prompt suggestions. In print/SDK mode, provides suggestions for the next user input【來源: claude --help】。**v1 範圍（2026-12-05 PM 裁決縮小）：僅旗標＋互動模式靜態建議清單＋`false` 關閉；print 模式一律不輸出；上下文建議與 Tab 接受移至 REQ-198** | 已實作（僅 v1：旗標＋靜態清單；部署於 8a95f74；驗收 FAIL→縮小範圍重驗中） | M2（v1 已交付） |REQ-046-prompt-suggestions.md|
