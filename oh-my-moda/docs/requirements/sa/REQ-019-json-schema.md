@@ -143,6 +143,14 @@ graph LR
   - OQ-B：依 CC 重寫本 REQ（JSON 字串參數、StructuredOutput 工具、`structured_output` 欄位、不符時以工具錯誤回饋）。檔案路徑寫法保留一版別名：值不是合法 JSON、且是存在的檔案時讀檔並印 deprecation，下一個 minor 移除（FR-019-02）。
 - **OQ-1（Lead）**：`StructuredOutput` 的工具實作位置（`agent/src/tool/structured_output.rs`），以及與 `-p` 結束流程的接點。
 - **OQ-2（Lead）**：schema 為非物件型別（如 `{"type":"array"}`）時，CC 原樣作為工具 `input_schema`（J8）。moda 端點的模型是否接受非物件 input_schema 未驗證；不接受時的處理由 Lead 決定。
+- **Lead 裁決（2026-12-20）**
+  - OQ-1 位置與接點：
+    - 工具本體放 `crates/oh-my-moda-agent/src/tool/structured_output.rs`（單元測試放 `tool/structured_output/tests.rs`）。工具持有已編譯的 schema、失敗次數，以及共用結果槽 `Arc<Mutex<Option<Value>>>`；驗證通過就寫入槽並回成功的 tool_result，不通過就回 `is_error: true`，內容為 `Output does not match required schema: <instance_path>: <message>`（J3）。`jsonschema` 依賴從 cli crate 移到 agent crate，或讓兩邊都依賴；驗證共用同一個函式。
+    - 只在 `-p` 且有 `--json-schema` 時註冊，不進互動模式，也不受 `--tools` 過濾（REQ-016）。註冊與結束流程放 cli 新檔 `crates/oh-my-moda-cli/src/structured_output.rs`：組工具、跑完一輪後讀結果槽、沒呼叫工具時補一次 `[structured-output-enforce]` 提示（J2），最後組 result 的 `structured_output`／`result` 欄位，或 `error_max_structured_output_retries` 加 exit 1（J5）。`commands/default.rs` 只呼叫這個模組的一兩個函式，取代現在的 `validate_input`／`validate_output` 呼叫點（第 126、222 行）。
+    - 第 5 次失敗時要中止這一輪：沿用 `turn_interrupt` 既有的取消機制，由工具觸發取消、cli 依失敗次數判定 subtype。若沒有可以從工具觸發的取消點，就在 agent crate 開新檔加最小掛點，不往 `loop_.rs`（1266 行、已超標）塞邏輯。成功呼叫工具後照 J1，不強制結束這一輪。
+  - OQ-2 非物件 schema：先照 CC 原樣送出（AC-019-03）。swe 實作時以 `python3 -I scripts/py/moda_env.py` 對 moda 實測一次 `{"type":"array"}`，結果貼在 PR：
+    - 接受：維持原樣。
+    - 回 4xx：只在頂層 type 不是 `object` 時，改送 `{"type":"object","properties":{"value":<schema>},"required":["value"]}`，驗證與輸出前取出 `value`。這屬於 moda 平台例外，PR 要附實測證據，並回報 PM 核准例外（AGENTS.md 產品原則）。
 
 ## 變更紀錄
 - 初版：依 `claude --help` 建立（誤寫為驗證 CLI 輸入，值為檔案路徑）。
