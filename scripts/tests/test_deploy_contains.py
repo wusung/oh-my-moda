@@ -127,6 +127,121 @@ class DeployContains(unittest.TestCase):
         self.assertEqual(out[0], f"DEPLOY-IN SA-7 {tip[:9]} 合併清單 v0.8.0-rc.4")
         self.assertTrue(out[1].startswith("DEPLOY-MISSING SA-8 ") and m2[:9] in out[1])
 
+    def code_commit(self, i, rel="oh-my-moda/crates/u.rs"):
+        """main 上標題帶 ID 的程式 commit（無任務合併的舊流程，例 OMMD-UTF8-ERROR 481b60721）→ sha。"""
+        self.write(rel, f"{i}\n")
+        return self.commit(f"{i}: 改 {rel}")
+
+    def release_tip(self, base, msgs=()):
+        """從 base 切 release/v0.8.0，依序做 msgs 的 commit（(訊息, 要 cherry-pick 的 sha 或 None)）→ tip。"""
+        self.release_branch_from(base)
+        self.write("oh-my-moda/crates/rel.rs", "rc\n")
+        self.commit("rc")
+        for msg, pick in msgs:
+            if pick:
+                self.git("cherry-pick", "-n", pick)
+            else:
+                self.write("oh-my-moda/crates/bp.rs", "bp\n")
+            self.commit(msg)
+        tip = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        return tip
+
+    def test_cherry_pick_x_of_code_commit(self):
+        """main 有任務 commit X、release 線 cherry-pick -x X、部署＝release tip → IN；沒有 pick → MISSING。"""
+        base = self.git("rev-parse", "HEAD")
+        x = self.code_commit("OMMD-UTF8-ERROR")
+        nopick = self.release_tip(base)
+        self.deploy(nopick)
+        rc, out = self.cli("OMMD-UTF8-ERROR")
+        self.assertEqual((rc, out), (1, [f"DEPLOY-MISSING OMMD-UTF8-ERROR 標 Deployed 但不在部署 {nopick[:9]}（未含 {x[:9]}）"]))
+        self.git("checkout", "-q", "release/v0.8.0")
+        self.git("cherry-pick", "-x", x)
+        tip = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        self.deploy(tip)
+        self.assertEqual(self.cli("OMMD-UTF8-ERROR"), (0, [f"DEPLOY-IN OMMD-UTF8-ERROR {tip[:9]} cherry-pick {x[:9]}"]))
+
+    def test_short_pick_note_with_manifest(self):
+        """D-062 58304c259：pick 訊息短 sha＋「, notes excluded)」，部署是有合併清單的 rc tag（清單沒有該 commit）→ IN
+        （PUMP-deployed-check-backport 2026-12-20：舊判定有清單就只看清單、且 regex 要求緊接右括號 → 誤報 MISSING）。"""
+        base = self.git("rev-parse", "HEAD")
+        x = self.code_commit("OMMD-UTF8-ERROR")
+        tip = self.release_tip(base, [(f"D-062 backport: OMMD-UTF8-ERROR\n\n(cherry picked from commit {x[:9]}, notes excluded)", x)])
+        self.git("tag", "v0.8.0-rc.10", tip)
+        self.deploy(tip, "0.8.0-rc.10")
+        mani = self.state / "release" / "manifest"
+        mani.mkdir(parents=True)
+        (mani / "v0.8.0-rc.10.txt").write_text(f"{base} {base}\n", encoding="utf-8")
+        self.assertEqual(self.cli("OMMD-UTF8-ERROR"), (0, [f"DEPLOY-IN OMMD-UTF8-ERROR {tip[:9]} cherry-pick {x[:9]}"]))
+
+    def test_reverted_pick_is_missing(self):
+        """release 線 pick 之後又被標準 revert → 不算在部署內。"""
+        base = self.git("rev-parse", "HEAD")
+        x = self.code_commit("SA-20")
+        self.release_branch_from(base)
+        self.git("cherry-pick", "-x", x)
+        p = self.git("rev-parse", "HEAD")
+        self.git("revert", "--no-edit", p)
+        tip = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        self.deploy(tip)
+        self.assertEqual(self.cli("SA-20")[0], 1)
+
+    def register(self, *lines):
+        p = self.state / "release" / "backports"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("".join(ln + "\n" for ln in lines), encoding="utf-8")
+
+    def test_backport_register(self):
+        """c) backport 登記：分支 commit 沒有 pick trailer、標題帶任務 ID（載具 D-062）→ 封存且 head 在部署內才算 IN。"""
+        base = self.git("rev-parse", "HEAD")
+        x = self.code_commit("OMMD-UTF8-ERROR")
+        self.release_branch_from(base)
+        self.git("checkout", "-q", "-b", "D-062-backport-v0.8.0")
+        self.write("oh-my-moda/crates/u.rs", "OMMD-UTF8-ERROR\n")
+        head = self.commit("D-062 backport: OMMD-UTF8-ERROR Redo 手動移植")
+        self.git("checkout", "-q", "main")
+        m = self.git("rev-parse", "main")
+        self.deploy(head)
+        self.assertEqual(self.cli("OMMD-UTF8-ERROR")[0], 1, "沒有登記")
+        self.register(f"D-062-backport-v0.8.0 D-062 0.8.0 - {m} -")
+        self.assertEqual(self.cli("OMMD-UTF8-ERROR")[0], 1, "登記未封存")
+        self.register(f"D-062-backport-v0.8.0 D-062 0.8.0 - {m} -", f"D-062-backport-v0.8.0 D-062 0.8.0 {head} {m} -")
+        want = f"DEPLOY-IN OMMD-UTF8-ERROR {head[:9]} backport D-062-backport-v0.8.0"
+        self.assertEqual(self.cli("OMMD-UTF8-ERROR"), (0, [want]))
+        self.assertEqual(self.cli("D-062"), (0, [f"DEPLOY-IN D-062 {head[:9]} backport D-062-backport-v0.8.0"]),
+                         "載具本身沒有 main commit：鍵＝ID")
+        self.deploy(base)
+        self.assertEqual(self.cli("OMMD-UTF8-ERROR")[0], 1, "head 不在部署內")
+        _ = x
+
+    def test_backport_register_sha_key(self):
+        """c) 鍵是 main 合併 sha12 → 該合併算在部署內。"""
+        base = self.git("rev-parse", "HEAD")
+        mg, _c = self.pr_merge(30, "SA-30-swe-1")
+        self.release_branch_from(base)
+        self.git("checkout", "-q", "-b", f"{mg[:12]}-backport-v0.8.0")
+        self.write("oh-my-moda/crates/a.rs", "port\n")
+        head = self.commit("port")
+        self.git("checkout", "-q", "main")
+        self.deploy(head)
+        self.register(f"{mg[:12]}-backport-v0.8.0 {mg[:12]} 0.8.0 {head} {mg} -")
+        self.assertEqual(self.cli("SA-30"), (0, [f"DEPLOY-IN SA-30 {head[:9]} backport {mg[:12]}-backport-v0.8.0"]))
+
+    def test_strict(self):
+        """--strict（is_deployed）：只有 DEPLOY-IN 才 exit 0。"""
+        self.deploy(self.git("rev-parse", "HEAD"))
+        self.pr_merge(31, "D-031-swe-1", rel="scripts/x.sh")
+        p = subprocess.run([sys.executable, "-I", str(PY), "--root", str(self.root), "--state", str(self.state),
+                            "--strict", "D-031"], capture_output=True, text=True, check=False)
+        self.assertEqual(p.returncode, 1)
+        self.pr_merge(32, "SA-32-swe-1")
+        self.deploy(self.git("rev-parse", "HEAD"))
+        p = subprocess.run([sys.executable, "-I", str(PY), "--root", str(self.root), "--state", str(self.state),
+                            "--strict", "SA-32"], capture_output=True, text=True, check=False)
+        self.assertEqual(p.returncode, 0)
+
     def test_scripts_only_exempt(self):
         """只改 scripts/ 的任務（D-031）不在部署也放行。"""
         self.deploy(self.git("rev-parse", "HEAD"))
