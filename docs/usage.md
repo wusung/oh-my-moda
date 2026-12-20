@@ -1485,3 +1485,27 @@ rm -r './~'
 ```
 
 （對應 D-059）
+
+### plugin install 支援 git 位址（SA-134 / REQ-125）
+
+`ommd plugin install` 可直接從 git repo 安裝外掛，接受三種位址（對齊 Claude Code `/plugin install <git address>`）：
+
+```bash
+ommd plugin install git@github.com:owner/repo.git     # SSH
+ommd plugin install https://github.com/owner/repo.git # HTTPS（.git 可省略）
+ommd plugin install owner/repo                        # 簡寫，固定指向 github.com
+ommd plugin install owner/repo --json                 # 輸出 JSON 報告
+ommd plugin list                                      # 來源欄顯示 git 位址
+ommd plugin update repo                               # 重新 clone 並換版；不帶名稱時更新全部
+```
+
+- 安裝前會印出來源位址；使用 `--json` 時印到 stderr，不會混進 JSON 輸出。外掛自帶的安裝命令照原本規則執行。
+- 外掛 clone 到 `~/.ommd/plugins/git/<host>/<owner>/<repo>`，安裝後同一個會話就能使用。
+- 位址格式不合法時，在連網前就拒絕（exit 2），並列出支援的格式。HTTPS 位址內含帳號或 token 時也會拒絕，錯誤訊息不會回顯這些認證資訊；私有 repo 請改用 SSH，或在 git 設定 credential helper。
+- clone 失敗或 repo 內沒有外掛定義時，不會留下半安裝的目錄或註冊；更新換版失敗時保留舊版。
+- 不支援 `#ref` 指定分支或 tag。
+- 原有的來源行為不變：本機路徑、`.zip`、不是 `<owner>/<repo>` 形式的 http(s) URL，以及不含 `/` 的 marketplace 名稱。
+
+已知限制：`plugin update` 更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
+
+（對應 SA-134 / REQ-125）
