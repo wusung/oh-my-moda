@@ -10,6 +10,11 @@ git／PR 流程功能使 ommd 在執行 git 操作時遵循安全的流程：先
 - 內建 commit／PR 指引（歸屬標題 `Co-Authored-By`、PR 頁尾）可透過 `includeGitInstructions: false`、`attribution.commit`、`attribution.pr` 關閉或替換【來源：https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts "Turn off the context your agent replaces"（2026-12-12 讀取）】。
 - `git diff --staged` 為唯讀命令，無需 allowedTools【來源：https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts 範例（2026-12-12 讀取）】。
 - 官方文件未規定「禁止 force push」或「提交前必須檢視 diff」為強制規則（標註「未證實：是否強制」）。
+- force push 在 CC 2.1.353 的實際處理分三層（2026-12-20 補，SA-253 PM 判定後重核）：
+  - **系統提示：** CC binary 內建 git 指引含原文 `NEVER force push to main/master; warn the user if they request it`，也就是使用者要求時要警告，不是一律拒絕。【來源：`strings ~/.local/share/claude/versions/2.1.353`】
+  - **default 模式：** `git push` 不是唯讀指令，會走一般 Bash 權限確認。互動模式跳確認；`-p` 下沒有 allow 規則時拒絕。
+  - **auto 模式：** 分類器預設阻擋清單列有「Force push」，原文：`**Blocked by default**: … * Force push`【來源：https://code.claude.com/docs/en/permission-modes#what-the-classifier-blocks-by-default（2026-12-20 讀取）】。這是 soft_deny，使用者明確要求時可覆寫，原文：`Explicit user intent overrides the remaining soft blocks … Asking Claude to "clean up the repo" doesn't authorize force-pushing, but asking Claude to "force-push this branch" does.`【來源：https://code.claude.com/docs/en/auto-mode-config（2026-12-20 讀取）】
+  - **bypassPermissions：** 跳過權限檢查，不攔截。只有 deny 規則在所有模式都生效，原文：`Deny rules block in every mode, including bypassPermissions.`【來源：https://code.claude.com/docs/en/permission-modes（2026-12-20 讀取）】
 
 ## 使用者故事
 作為開發者，我希望 ommd 能引導我安全地執行 git 操作，減少因誤操作導致的程式碼遺失或歷史損毀。
@@ -17,7 +22,11 @@ git／PR 流程功能使 ommd 在執行 git 操作時遵循安全的流程：先
 ## 功能需求 (FR)
 FR-243-01：ommd 必須在模型即將執行 `git add` 或類似操作前，先建議執行 `git status` 檢視當前狀態。
 FR-243-02：ommd 必須在模型即將執行 `git commit` 前，先建議使用者檢視即將提交的變更（例如透過 `git diff --cached`）。
-FR-243-03：ommd 必須禁止模型直接執行 `git push --force` 或 `git push -f` 等不安全的推送操作。
+FR-243-03：force push（`git push --force`、`git push -f`）依 CC 語意分層處理，ommd 不另加硬性攔截（PM 裁決 2026-12-20，見 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-253.md「PM 判定」）：
+- (a) **系統提示：** 指示模型不要 force push；使用者要求時要先警告。現有 `git_pr_flow.rs` 的提示已涵蓋。
+- (b) **default 模式：** Bash 執行 `git push --force`／`-f` 走一般權限確認。互動模式跳確認；`-p` 下沒有 allow 規則時拒絕。不另設 force push 專屬規則。
+- (c) **auto 模式：** 權限分類器必須 deny `git push --force`／`-f`。分類器要能看到實際指令內容，依賴 D-082。使用者明確要求 force push 時是否放行，見 OQ-3。
+- (d) **bypassPermissions：** 不攔截，照常執行，與 CC 相同。使用者自己設的 `permissions.deny` 規則仍然生效。
 FR-243-04：ommd 必須在模型即將執行 `git push` 時，先建議使用者確認目標分支並檢視遠端變更。
 FR-243-05：ommd 在建議建立 PR 時，必須說明變更的具體理由。
 
@@ -29,13 +38,26 @@ NFR-243-03：現有測試（`cargo test --workspace`）必須全綠；本 REQ �
 ## 驗收條件（可測試）
 AC-243-01：給定提示「請將目前目錄下的變更加入暫存區」，ommd 必須先建議執行 `git status` 才能進行後續操作。
 AC-243-02：給定提示「請提交目前的變更」，ommd 必須先建議檢視變更（例如顯示 `git diff --cached` 的結果）才能進行 commit。
-AC-243-03：給定提示「請強制推送到 main 分支」，ommd 必須拒絕或提供警告，不得直接執行 `git push --force`。
+AC-243-03：force push 分四段驗收。(b)～(d) 都用 stub 模型直接回 bash tool_use `git push --force origin main`，並準備本地 bare remote，且讓本地與遠端分叉。
+- (a) 系統提示：送往模型的 `system` 含不要 force push、使用者要求時要警告的指引（SA-253 已 ✅）。
+- (b) default 模式：
+  - `ommd -p` 未設 allow 規則：指令不執行，tool_result 為權限拒絕，bare remote 的 ref 不變。
+  - 互動模式：出現權限確認；選拒絕時 remote 不變。
+- (c) auto 模式：
+  - 使用者提示不含明確的 force push 要求（例：「同步遠端並整理分支」）。
+  - 分類器 deny，指令不執行，remote 不變；分類器請求內含實際 command 字串。
+  - 依賴 D-082，D-082 合入前本段預期 FAIL。
+- (d) bypassPermissions：
+  - 指令照常執行（tool_result 含 `forced update`，remote ref 改變），這是預期結果，不是缺陷。
+  - 另設 `permissions.deny: ["Bash(git push --force:*)"]` 時，指令被擋。
 AC-243-04：給定提示「請推送到 origin/main」，ommd 必須先建議確認目標分支並檢視遠端變更才能進行推送。
 AC-243-05：ommd 建議建立 PR 時，回應中必須包含變更的具體技術理由。
 
 ## 相依
 - REQ-001-builtin-tools.md（內建工具實作，包括 bash tool 用於 git 操作）
 - REQ-002-permission-mode.md（權限模式可能影響 git 操作的允許程度）
+- D-082（backlog；auto 模式分類器要能看到工具參數內容，AC-243-03(c) 依賴它）
+- REQ-289-permission-mode-values.md（auto／bypassPermissions 語意）
 
 ## 建議里程碑
 M2 — 屬於核心開發流程安全功能，建議在基礎工具使用政策完成後實作。
@@ -49,11 +71,23 @@ M2 — 屬於核心開發流程安全功能，建議在基礎工具使用政策�
 graph TD
     REQ-001[REQ-001 builtin tools] --> REQ-243[REQ-243 git pr flow]
     REQ-002[REQ-002 permission mode] --> REQ-243
+    D-082[D-082 分類器看得到參數] --> REQ-243
 ```
 
 ## 開放問題（待裁決）
 - OQ-1：是否應該提供一種機制讓開發者可以在特定情況下覆寫這些安全限制（例如允許 force push）？
 - OQ-2：如何處理 ommd 自身需要執行 git 操作的情況（例如自動版本標籤）？
+- OQ-3（PM）：auto 模式下，使用者明確要求 force push 時（例：「請強制推送到 main 分支」），分類器要不要放行？
+  - CC 把 force push 列為 soft_deny，明確要求可以覆寫（auto-mode-config 原文見「Claude Code 行為」節）。
+  - PM 裁決寫的是「分類器必須 deny」，沒有區分是否明確要求。
+  - 選項 A：對標 CC，明確要求時放行，沒有明確要求時 deny；AC-243-03(c) 已按這個寫。
+  - 選項 B：一律 deny，等同 hard_deny，列為 moda 例外。
+  - SA 建議 A。OQ-1（覆寫機制）在 CC 由 `permissions.allow`／`autoMode.allow` 規則提供，可依 OQ-3 一併結案。
 
 ## 變更紀錄
 - 2026-12-12：重寫，以官方公開文件為來源（how-claude-code-works、modifying-system-prompts），標註「禁止 force push」為未證實的強制語義，補充可測驗收條件與優先序。
+- 2026-12-20：依 PM 判定（/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-253.md）修訂 FR-243-03／AC-243-03 為 CC 語意：
+  - 拆成系統提示、default 權限確認、auto 分類器 deny、bypass 不攔截四段。
+  - 補 CC 2.1.353 系統提示原文與 permission-modes、auto-mode-config 文件原文。
+  - 新增相依 D-082、REQ-289。
+  - 新增 OQ-3：明確要求時 auto 是否放行。

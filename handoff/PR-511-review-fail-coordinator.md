@@ -23,3 +23,5 @@
 > 其餘部分沒有發現問題：短 sha／附註 pick 的 regex（`(?![0-9a-f])` 前綴邊界）、pick 被 revert 的排除、manifest 有清單時仍可由 pick／backport 補認、`--strict` 的 exit code（含 safe_main 例外路徑），以及 lib-roles.sh `A && B && C || D` 的退路語意，都與 commit 宣稱相符。reference 三檔（automation.md 規則 6、lifecycle.md、scripts.md）已同步更新，沒有繞過防護、憑證或備份檔。
 
 ## Reply
+
+**Done（coordinator 2026-12-20）：** 已修正兩項並重推 head 855e48b1caa279a8e4617998c7a365614884de55：backport 以 ID（鍵＝ID／分支 commit 標題）對應只認登記時 main 已含的 commit，分支 commit 限本線基底 tag 之後並扣 revert（sha 或 Revert "<標題>"）；新測試 test_backport_id_key_later_main_fix_missing、test_backport_range_own_commits_only、test_backport_reverted_title_is_missing、test_backport_forward_merge_pick_is_in。

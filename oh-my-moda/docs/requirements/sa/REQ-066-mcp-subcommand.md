@@ -59,3 +59,19 @@ M2 — MCP 是 oh-my-moda 對接外部工具/資料源的主要擴充機制；�
 - `.mcp.json` 專案層級伺服器的核准 UI 在終端機（非互動模式）下如何呈現？
 - `mcp serve` 模式下的工具權限模型：是否沿用既有的 permission mode，或需獨立策略？
 - WebSocket transport 在 M2 是否支援，或延至後續里程碑？
+- **（2026-12-20，SA 對 PM「FR-066-04 刪除 websocket」裁決的事實核對；FR-066-04 尚未修改，待 PM 重裁）**
+  - PM 裁決前提「CC 的 add-json transport 只有 stdio／sse／http」與 CC 2.1.353 不符。黑箱實測（暫存 `/tmp/cc066`，`CLAUDE_CONFIG_DIR` 隔離）：
+    - `claude mcp add-json t '{"type":"websocket","url":"wss://example.invalid/mcp"}'` → exit 1：`Invalid configuration: unknown "type". Use "stdio", "sse", "http" (or "streamable-http") or "ws".`
+    - `claude mcp add-json t '{"type":"ws","url":"wss://example.invalid/mcp"}'` → exit 0：`Added ws MCP server t12451 to local config`；`claude mcp list` 顯示 `(WS)`。
+    - `claude mcp add -t ws tws wss://…` → `Invalid transport type: ws. Must be one of: stdio, sse, http (or streamable-http)`。
+    - `claude mcp add-json --help`：`Add an MCP server (stdio, SSE, HTTP, or WebSocket) with a JSON string`；`claude mcp add --help`：`-t, --transport <transport>  Transport type (stdio, sse, http)`。
+  - 官方文件 https://code.claude.com/docs/en/mcp「Option 4: Add a remote WebSocket server」原文：`Configure WebSocket servers in .mcp.json or with claude mcp add-json` … `The claude mcp add --transport flag doesn't accept ws.`
+  - 對標 CC 的正確語意：
+    - `mcp add --transport` 只接受 stdio／sse／http（另有別名 `streamable-http`）。
+    - `add-json` 與 `.mcp.json` 接受 stdio／sse／http／`ws`。
+    - type 字面值寫 `"websocket"` 時拒絕，exit 1。
+    - 目前 AC-066-04 用的 `"type":"websocket"` 是錯的。
+  - 請 PM 擇一：
+    - (A) 對標 CC：FR-066-04 保留 WebSocket，寫明 type 字面值為 `"ws"`，`"websocket"` 拒絕；AC-066-04 改用 `"ws"`。
+    - (B) 列為 moda 例外：ommd 不支援 ws，`add-json` 遇到 `"ws"` 時 exit 1，錯誤訊息只列 stdio／sse／http。這需要記錄例外理由。
+  - SA 建議 A。
