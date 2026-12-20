@@ -37,3 +37,5 @@ qa 2026-12-20（部署 ommd @ cfb2fef21，oh-my-moda-cli 0.8.0-rc.11；沙盒 /h
   6. 共通：`--print "<值>"` 會印出 `deprecated … (removal planned for 0.3.0)`，版本號已經過時（目前 0.8.0）。
 - 真實 ~/.ommd/settings.json（b449219e…）、~/.moda/auth.json（ce00c07b…）sha256 前後不變；未讀印金鑰檔、未碰 ~/.claude.json、未改程式碼與 backlog。
 - 已 herdr 通知 PM（wD:pW）判定。
+
+**Done：** lead 2026-12-20 結案。qa 五項皆已回報，PM 已判定：backlog SA-076／SA-078／SA-079＝Done；SA-073（--max-tokens 負值空白分隔）、SA-074（--run 初始 prompt 未送出）＝Redo（v0.9.0，由推進器派）。qa tab 已關，無剩餘項目。

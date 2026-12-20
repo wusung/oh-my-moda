@@ -209,6 +209,7 @@ fn new_name_base_url_honored_and_wire_unchanged() {
     let (mut cmd, _home, _sessions, _cwd) = base_command("new-base");
     cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "tok-new-name")
+        .env("OMMD_MODEL", "moda")
         .arg("--print")
         .arg("hello");
     let out = run_with_deadline(cmd);
@@ -237,6 +238,7 @@ fn legacy_base_url_falls_back_with_single_warning() {
     let (mut cmd, _home, _sessions, _cwd) = base_command("legacy-base");
     cmd.env("ANTHROPIC_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("ANTHROPIC_AUTH_TOKEN", "legacy-secret-token")
+        .env("OMMD_MODEL", "moda")
         .arg("--print")
         .arg("hello");
     let out = run_with_deadline(cmd);
@@ -272,6 +274,7 @@ fn new_name_wins_over_legacy() {
         // 舊名指向不可達位址；若被採用會連線失敗
         .env("ANTHROPIC_BASE_URL", "http://127.0.0.1:1")
         .env("ANTHROPIC_AUTH_TOKEN", "legacy-secret-token")
+        .env("OMMD_MODEL", "moda")
         .arg("--print")
         .arg("hello");
     let out = run_with_deadline(cmd);
@@ -433,6 +436,7 @@ fn ommd_auth_token_env_used_for_auth_header() {
     let (mut cmd, _home, _sessions, _cwd) = base_command("env-token");
     cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "tok-from-env")
+        .env("OMMD_MODEL", "moda")
         .arg("--print")
         .arg("hello");
     let out = run_with_deadline(cmd);

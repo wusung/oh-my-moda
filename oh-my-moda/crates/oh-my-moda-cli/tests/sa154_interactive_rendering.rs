@@ -134,6 +134,7 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
             sessions.path().to_string_lossy().into_owned(),
         ),
         ("OMMD_AUTH_TOKEN".into(), "test-fake-token".into()),
+        ("OMMD_MODEL".into(), "moda".into()),
     ];
     if let Ok(path) = std::env::var("PATH") {
         envs.push(("PATH".into(), path));
@@ -476,7 +477,7 @@ fn ac154_05_print_mode_has_no_interactive_decorations() {
             .env("OMMD_BASE_URL", &url)
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env_remove("OMMD_API_KEY")
-            .env_remove("OMMD_MODEL")
+            .env("OMMD_MODEL", "moda")
             .env_remove("OMMD_SETTINGS_FILE")
             .stdin(Stdio::null())
             .output()

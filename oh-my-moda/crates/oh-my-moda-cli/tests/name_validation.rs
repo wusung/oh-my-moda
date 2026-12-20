@@ -19,6 +19,8 @@ fn ommd(sessions_dir: &Path) -> Command {
     // Route the --print model call at a local mock (never the real endpoint)
     // so the test passes with no ambient credentials.
     common::with_mock_env(&mut cmd);
+    // D-064: no implicit default model any more; pin one explicitly.
+    cmd.env("OMMD_MODEL", "moda");
     cmd
 }
 
