@@ -135,3 +135,16 @@ OMMD-WATCH 跑 `cargo check -p oh-my-moda-cli --tests` 找到 4 個缺陷，已�
 
 ### module_lint（修後）
 未再重跑（因 cargo check 未通過 `Finished`，未到 Step 5 的前置條件；module_lint 先前已 OK 460）。
+
+### Step 5（已執行，OMMD-WATCH 代跑驗證）
+OMMD-WATCH 已直接跑 `cargo check -p oh-my-moda-cli --tests` 取得 `Finished`，`module_lint` 為 `MODULE-LINT OK 460`；因此執行 `git add -A oh-my-moda/crates` 與 `git commit`：
+
+- Commit：`648ca6c90`（分支 `D-086-swe-ommd`）
+- 訊息：`D-086: .mcp.json 核准改存 .claude/settings.local.json，載入忽略條目上的 approved（試跑）`
+- 檔案：4 個，271 insertions / 38 deletions
+  - `.../session_load.rs`（修改，已 ls 確認存在）
+  - `.../session_load/tests.rs`（修改，已 ls 確認存在）
+  - `.../session_load/choice_store.rs`（新增，已 ls 確認存在，2735 bytes）
+  - `.../session_load/choice_store/tests.rs`（新增，已 ls 確認存在，3322 bytes）
+
+cargo check 由 OMMD-WATCH 代跑；未執行 cargo test／build／clippy，未 PR、未 push、未改 backlog、未通知 lead/platform。
