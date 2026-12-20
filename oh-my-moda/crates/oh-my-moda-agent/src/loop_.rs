@@ -837,14 +837,11 @@ impl AgenticLoop {
                 let tool_names: Vec<String> = self.tools.keys().cloned().collect();
                 eprintln!("ommd: tools: [{}]", tool_names.join(", "));
             }
-            let model_spinner =
-                crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
+            let thinking = crate::thinking_status::ThinkingIndicator::start(self.render_tool_events);
             let gen_result = self
                 .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
                 .await;
-            if let Some(spinner) = model_spinner {
-                spinner.stop().await;
-            }
+            crate::thinking_status::finish(thinking, &gen_result).await;
             let generation = empty_response::reject_empty(gen_result?)?;
             self.emit_assistant_event(&generation);
 
@@ -973,14 +970,11 @@ impl AgenticLoop {
             let tool_definitions = self.tool_definitions();
 
             // Generate a response from the model with tool definitions (REQ-174 fallback chain).
-            let model_spinner =
-                crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
+            let thinking = crate::thinking_status::ThinkingIndicator::start(self.render_tool_events);
             let gen_result = self
                 .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
                 .await;
-            if let Some(spinner) = model_spinner {
-                spinner.stop().await;
-            }
+            crate::thinking_status::finish(thinking, &gen_result).await;
             let generation = empty_response::reject_empty(gen_result?)?;
 
             // Send the model's text response to the callback

@@ -25,6 +25,7 @@ pub mod skills;
 pub mod tool;
 pub mod subagent;
 pub mod slash_commands;
+pub mod thinking_status;
 pub mod todo;
 pub mod session;
 pub mod tool_usage_policy;

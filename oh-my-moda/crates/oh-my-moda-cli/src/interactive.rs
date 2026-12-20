@@ -435,14 +435,19 @@ async fn handle_input_line(
     if is_exit {
         return false;
     }
+    oh_my_moda_agent::thinking_status::begin_turn(); // REQ-207 FR-207-05/06 計時起點
     let result = agent.lock().unwrap().run(input.to_string(), None).await;
-    if result.is_err() {
-        *model_err = true;
-    } else {
+    let ok = result.is_ok();
+    if ok {
         recap.note_turn();
+    } else {
+        *model_err = true;
     }
     // REQ-091：輸出結果；有 active goal 時評估並自動續行（goal_loop.rs）。
     goal_loop::drive(&agent, input.to_string(), result).await;
+    if ok {
+        oh_my_moda_agent::thinking_status::print_completed(); // FR-207-06
+    }
     !is_exit
 }
 

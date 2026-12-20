@@ -40,7 +40,7 @@
 
 ### Shift+Tab
 
-`Shift+Tab` 模式循環**本批次不實作**（AC-203-07、OQ-4）。狀態行已明示「Shift+Tab not supported」。計畫模式的正式進入途徑為 `/plan`、`--permission-mode plan`、及 `permissions.mode: "plan"`。
+`Shift+Tab` 模式循環**本批次不實作**（AC-203-07、OQ-4）。狀態行沿用 REQ-207 FR-207-04 的固定文字 `⏵⏵ (shift+tab to cycle) esc to interrupt N agents`，按 Shift+Tab 不切換模式。計畫模式的正式進入途徑為 `/plan`、`--permission-mode plan`、及 `permissions.mode: "plan"`。
 
 ### 相關規格
 

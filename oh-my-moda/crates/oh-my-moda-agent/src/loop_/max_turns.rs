@@ -200,13 +200,11 @@ impl AgenticLoop {
         messages.push(Generation { usage: None, text: prompt.to_string(), tool_calls: Vec::new() });
         let formatted_prompt = self.format_messages_for_openai(messages);
         let tool_definitions = self.tool_definitions();
-        let spinner = crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
+        let thinking = crate::thinking_status::ThinkingIndicator::start(self.render_tool_events);
         let gen_result = self
             .generate_with_fallback(&formatted_prompt, &tool_definitions, turn_fallback)
             .await;
-        if let Some(spinner) = spinner {
-            spinner.stop().await;
-        }
+        crate::thinking_status::finish(thinking, &gen_result).await;
         match gen_result {
             Ok(generation) => {
                 if !generation.tool_calls.is_empty() {

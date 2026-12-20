@@ -39,7 +39,7 @@ fn color_enabled() -> bool {
 
 /// Locale-based UTF-8 detection (OQ-1). Uses first-set-wins precedence: LC_ALL > LC_CTYPE > LANG.
 /// No locale variable naming a UTF-8 encoding → treat the terminal as non-UTF-8.
-fn utf8_locale() -> bool {
+pub(crate) fn utf8_locale() -> bool {
     for key in ["LC_ALL", "LC_CTYPE", "LANG"] {
         if let Ok(v) = std::env::var(key) {
             let v = v.to_ascii_lowercase();

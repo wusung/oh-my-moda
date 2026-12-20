@@ -535,9 +535,16 @@ fn ac200_04_spinner_shown_and_cleared() {
         b"go\n/exit\n",
     );
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
+    // REQ-207 FR-207-05 refines the model-wait indicator format.
     assert!(
-        run.text.contains("Thinking ("),
-        "model-wait spinner expected:\n{:?}",
+        run.text.contains("✻ Thinking… (") && run.text.contains(" · ↓ 0.0k tokens)"),
+        "model-wait indicator expected:\n{:?}",
+        run.text
+    );
+    // REQ-207 FR-207-06: elapsed summary after the answer.
+    assert!(
+        run.text.contains("SPIN_DONE") && run.text.contains("Completed in "),
+        "completed summary expected:\n{:?}",
         run.text
     );
     assert!(
