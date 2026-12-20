@@ -14,4 +14,9 @@
 5. Bash（cwd /home/ubuntu/Workspace/oh-my-moda-wt/SA-110-backport-v0.9.0/oh-my-moda）：`cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast`，貼最後結果行，確認 0 失敗。
 6. 回覆 commit hash 給 triage；接著 triage 執行 `backport-register.sh --seal SA-110-backport-v0.9.0`。
 **不要做：** 不合併 main、不寫合併單、不直接執行 gh、不 prompt platform、不改 backlog、不移除 worktree。
-**Reply：** （供 swe 填寫：commit hash、cherry-pick 結果、測試結果）
+**Reply：**
+
+- Cherry-pick 成功：commit `1631f1c2d`（Merge pull request #528 from wusung/SA-110-swe-20262048），14 files changed, +417/-4
+- cargo check --workspace --tests：Finished（0 error）
+- cargo test --workspace --no-fail-fast：exit code 0
+- 工作tree 乾淨，可由 triage 執行 `backport-register.sh --seal SA-110-backport-v0.9.0`
