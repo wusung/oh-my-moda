@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50581778866 base=50580264064 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-016.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-016.md 檔尾追加「## PR #495（Redo）」；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md「### 除錯選項（SA-016）」補 filter、--debug-file、/debug（commit a16fc3d9c）。
+- 清理：worktree 已移除；`Deleted branch SA-016-swe-20261965 (was 1cd1a884b)`。
+- lead（wD:pT）已通知（含 QA 重測提醒）。
+**收尾完成：** 2026-12-20 15:26
+**Done：** 2026-12-20 15:26

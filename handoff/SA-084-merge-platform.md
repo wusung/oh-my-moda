@@ -38,3 +38,5 @@ bc4549b49 SA-084: merge-guard 退回（純文件 PR 缺標記），補筆記；P
 AC-064-01～05（REQ-064-auth-command.md）：現行驗收腳本全數 PASS。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #503 6294e46f12c1a78b505a766e5a1a91f9e5217113（pr_merge.py）

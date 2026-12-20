@@ -43,3 +43,8 @@ backlog：Status 維持 `Pending`（續做，不變，無須改檔）。PR 紀�
 **來源：** 推進器：分支 `SA-221-swe-20261920` 的 PR #462 第 4 次退回：與 main 衝突
 **先前退回的 head：** 3e9fd3eb936f、856a1d008007、db3283953f48（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-221-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 689ba812e8a207e2990dd22b395fbb6040387a86）
+**來源：** 推進器：分支 `SA-221-swe-20261920` 的 PR #462 第 5 次退回：與 main 衝突
+**先前退回的 head：** 34472352b674、3e9fd3eb936f、856a1d008007、db3283953f48（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-221-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

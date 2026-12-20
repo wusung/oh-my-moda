@@ -39,3 +39,5 @@ qa 2026-12-20（部署 ommd @ cfb2fef21，oh-my-moda-cli 0.8.0-rc.11；沙盒 /h
   5. keep-planning 也會寫 plan 檔；既有唯讀 plansDirectory 會被強制 chmod 0700 後寫入。
 - 真實 ~/.ommd/settings.json（b449219e…）、~/.moda/auth.json（ce00c07b…）sha256 前後不變；未讀印金鑰檔、未碰 ~/.claude.json、未改程式碼與 backlog。
 - 已 herdr 通知 PM（wD:pW）判定（agent prompt 已送達，PM 轉 working）。
+
+**Done：** lead 2026-12-20 結案。qa 兩項皆已回報（D-058 PASS 3e14ba924、SA-203 FAIL 600e96ad7），PM 已判定：backlog D-058＝Done、SA-203＝Redo（v0.9.0，由推進器派 Redo；swe-20261996 進行中）。qa tab 已關，無剩餘項目。

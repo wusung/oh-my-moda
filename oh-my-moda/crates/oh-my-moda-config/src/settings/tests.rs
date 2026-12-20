@@ -308,7 +308,7 @@ fn test_default_settings() {
     }
 
     let settings = Settings::default();
-    assert_eq!(settings.model_name(), "moda");
+    assert_eq!((settings.resolved_model(), settings.model_name()), (None, String::new())); // D-064：不再寫死 "moda"
     assert!(settings.model_endpoint().is_none());
     assert_eq!(settings.model_endpoint_or_default(), DEFAULT_MODEL_ENDPOINT);
     assert!(settings.model_api_key().is_none());
@@ -393,7 +393,7 @@ fn test_safe_mode_ignores_custom_settings_file() {
     let safe = Settings::load_with_safe_mode(true).unwrap();
     assert_eq!(safe.permissions.prompts, PermissionPrompts::User);
     assert_eq!(safe.model.name, "");
-    assert_eq!(safe.model_name(), "moda");
+    assert_eq!((safe.resolved_model(), safe.model_name()), (None, String::new())); // D-064：未設模型＝None
     assert!(safe.permissions.deny.is_empty());
     assert!(safe.keybindings.bindings.is_empty());
     assert!(safe.hooks.hooks.is_empty());
@@ -1113,7 +1113,7 @@ fn req175_enforce_reroutes_default_and_warns() {
     assert!(report
         .warnings
         .iter()
-        .any(|w| w.contains("enforceAvailableModels") && w.contains("moda") && w.contains("claude-haiku-4-5")));
+        .any(|w| w.contains("enforceAvailableModels") && w.contains("(未設定)") && w.contains("claude-haiku-4-5")));
     assert!(report.settings.startup_model_error().is_none());
     let _ = std::fs::remove_dir_all(&base);
 }

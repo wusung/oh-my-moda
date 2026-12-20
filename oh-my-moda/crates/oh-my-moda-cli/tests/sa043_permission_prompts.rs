@@ -115,6 +115,8 @@ fn run_with_settings(flags: &[&str], perm: Option<&str>, settings: Option<&str>)
         .env("OMMD_MEMORY_DIR", home.path().join("memory"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        // D-064：未設模型不送請求，測試需明設模型。
+        .env("OMMD_MODEL", "moda")
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")

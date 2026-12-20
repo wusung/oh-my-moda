@@ -136,7 +136,7 @@ async fn handle_connection(
     let settings = Arc::new(report.settings);
     let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
     let api_key = settings.model_api_key();
-    let model = Arc::new(ModaModel::new(endpoint, api_key));
+    let model = Arc::new(ModaModel::new(endpoint, api_key).with_default_model(settings.resolved_model()));
 
     // Create tools map (empty for now, tools are loaded via Agent)
     let tools: HashMap<String, Arc<dyn oh_my_moda_agent::tool::Tool>> = HashMap::new();
