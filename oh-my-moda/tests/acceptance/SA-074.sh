@@ -7,6 +7,7 @@
 # 注意：`-r` 已屬 `--resume`，REQ 中的 `-r` 記為疑點不判（只 INFO）。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub /v1/models 回 moda
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 info() { echo "INFO $1 $2"; }

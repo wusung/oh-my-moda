@@ -8,6 +8,7 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id
 
 ROOT="$SB/acc-d058"; rm -rf "$ROOT"; mkdir -p "$ROOT/home/.ommd" "$ROOT/proj" "$ROOT/out" || exit 2
 export HOME="$ROOT/home"; SETTINGS="$HOME/.ommd/settings.json"

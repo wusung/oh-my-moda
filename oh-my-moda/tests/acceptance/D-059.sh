@@ -10,6 +10,7 @@ skip() { echo "SKIP $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 
 unset $(env | grep -oE '^(OMMD|MODA|ANTHROPIC)_[A-Z0-9_]*') 2>/dev/null
+export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id
 ROOT="$SB/acc-d059"; rm -rf "$ROOT" "$SB/D-059-home"; mkdir -p "$ROOT/proj" || exit 2
 export HOME="$SB/D-059-home"; mkdir -p "$HOME"
 TK="d059-test-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
