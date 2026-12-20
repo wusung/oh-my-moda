@@ -51,3 +51,30 @@ E. 不在本期
 - 所有 Medium／Low 新派工暫停（已 In Progress 的照常收尾），含 SA-306、SA-307、SA-043、D-065、D-061；lead 在 A～D 有空位時才取。
 
 PM 後續：D-038 判定本輪內完成；D-057／D-060／D-064 合入即 --include；最後一個 rc 部署後的判定一輪由 PM 執行。（更正 14:50：先前寫「4 列狀態欄異常、PM 修 backlog」不正確，backlog 狀態欄正常，見上方 A2 第 4 點。）
+
+### Lead（2026-12-20 14:55）— AC 3 決定
+依據：`gh pr list --state open`（19 張：17 task PR＋#496、#500 流程 PR）、handoff/*-verify-fail.md、handoff/PR-*-review.md、backlog。
+
+**規則**
+1. 派工只從 PM 目標清單（A→B→C→D）取；E 與所有 Medium／Low 不開新單。已在跑的 SA-043 Redo（swe-20261981）照常收尾，不中斷。
+2. 名額順序：A 的修正（衝突／CI FAIL）＞ C 的 open PR 修正＞ B 未合入者的修正＞ D 新開。同一層內先修已開 PR、後開新單。
+3. 新開 Pending 只在 A～C 都沒有待修項目、且 open PR 的審查佇列不再增長時才開。
+
+**已執行（本輪）**
+- A1 D-064 PR #497（CI NEWFAIL 6＋與 main 衝突，無 swe 負責）：`bash scripts/swe-fix-start.sh D-064` → `SWE-FIX STARTED swe-20261983 wD:p2AM`。
+- A1 D-057 PR #476（與 main 反覆衝突，scripts/module-baseline.json，無 swe 負責）：`bash scripts/swe-fix-start.sh D-057` → `SWE-FIX STARTED swe-20261984 wD:p2AN`。
+- A1 D-060 PR #487：目前 MERGEABLE，等 review／CI；不動。
+- A2 作廢任務卡 gate：已轉 coordinator /home/ubuntu/Workspace/oh-my-moda/handoff/PROMOTE-GATE-voided-coordinator.md（promote_gate.py:119；lead 建議 A：作廢視同已判定）。
+
+**open PR 處置（18 張 task PR 的瓶頸在審查，不在 swe）**
+- #486～#499 中只有 #488、#493 有 PR-*-review.md；其餘 MERGEABLE 但未審。審查由推進器 review tab 逐張處理，lead 不另開 swe。
+- 建議審查優先序（請 coordinator 巡檢時對照推進器 review 佇列）：A：#487 D-060 → B／C：#490 SA-303、#492 SA-305、#499 D-063 → D：#462 SA-221、#491 SA-202、#493 SA-203、#489 SA-210 → 其他：#473、#475、#481、#486、#494、#495、#498；流程 PR #496（解 OMMD-UTF8-ERROR 類 TASK_RE 問題）、#500（REBRAND 流程面）由 coordinator 依 POLICY 合併。
+- open PR 一旦 CI／review FAIL 或衝突，推進器開修正 swe；屬 A～D 的優先佔名額。
+
+**In Progress 52 項**
+- 多數是「已合入 main、等 rc 部署＋驗收」：v0.8.0 線依 A2 由 qa 補驗＋PM 判定；v0.9.0 線（含 B 的 SA-249／253／254／261／294）等 v0.8.0 正式版後 v0.9.0 rc 部署再驗，本期不另派 swe。
+- C 逐項：D-052（#484 已合入，等 v0.9.0 rc）；D-063（PR #499 等審）；D-066（swe-20261982 開發中）；SA-305（PR #492 等審）；SA-184、D-030（有 verify-fail 檔，等推進器名額開修正 swe，lead 在 A 修正完成後優先處理）；SA-209-swe-ommd-edit-failure-defect：swe-ommd 使用面紀錄，lead 判定屬流程／試跑觀察，不派 swe（同 E 第 2 點）。
+- B 的 SA-303（PR #490 等審）。
+
+**D 新開順序**：D-067（等 D-066 合入、coordinator 完成 /home/ubuntu/Workspace/oh-my-moda/handoff/D-067-readscope-scripts-coordinator.md 盤點，同一路徑判斷函式接續做）→ 其餘 D 項多為 Redo，由推進器 Redo 流程開，lead 不另派。
+**v0.8.0 最後 rc 部署後**：lead 寫 qa 回歸交接單（v0.8.0 全部任務），PM 判定一輪。
