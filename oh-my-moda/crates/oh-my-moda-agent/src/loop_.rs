@@ -4,6 +4,7 @@ use crate::tool::Tool;
 use crate::tool::sandbox::bash_deny_reason;
 use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
+mod empty_response;
 mod max_turns;
 mod merge_args;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
@@ -366,18 +367,9 @@ impl AgenticLoop {
 
     /// Record an assistant message (with or without tool calls).
     fn record_assistant(&self, generation: &Generation) {
-        self.record_history(crate::history::HistoryEntry::Assistant {
-            text: generation.text.clone(),
-            tool_calls: generation
-                .tool_calls
-                .iter()
-                .map(|tc| crate::history::HistoryToolCall {
-                    id: tc.id.clone(),
-                    name: tc.name.clone(),
-                    arguments: tc.args.clone(),
-                })
-                .collect(),
-        });
+        if let Some(rec) = &self.history_recorder {
+            rec.record_assistant(generation); // D-048：附 stop_reason／usage
+        }
     }
 
     /// Record a tool result message (keeps tool_use/tool_result pairs intact).
@@ -851,7 +843,7 @@ impl AgenticLoop {
             if let Some(spinner) = model_spinner {
                 spinner.stop().await;
             }
-            let generation = gen_result?;
+            let generation = empty_response::reject_empty(gen_result?)?;
             self.emit_assistant_event(&generation);
 
             // FR-200-03: intermediate model text in a tool-calling turn is
@@ -990,7 +982,7 @@ impl AgenticLoop {
             if let Some(spinner) = model_spinner {
                 spinner.stop().await;
             }
-            let generation = gen_result?;
+            let generation = empty_response::reject_empty(gen_result?)?;
 
             // Send the model's text response to the callback
             if !generation.text.is_empty() {
@@ -1277,7 +1269,6 @@ impl AgenticLoop {
             .join(", ");
         Err(anyhow::anyhow!("all fallback models exhausted ({summary})"))
     }
-
 }
 #[cfg(test)]
 mod tests;

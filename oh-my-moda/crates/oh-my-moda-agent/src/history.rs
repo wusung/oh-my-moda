@@ -284,6 +284,43 @@ impl HistoryRecorder {
             }
         }
     }
+
+    /// 記錄一筆助手回應（D-048）：檔案中的 assistant 行另附 `stop_reason` 與
+    /// `usage`（input／output tokens），對齊 Claude Code transcript 的
+    /// `message.stop_reason`／`message.usage`；讀回時 serde 忽略這些欄位。
+    pub fn record_assistant(&self, generation: &Generation) {
+        let entry = HistoryEntry::Assistant {
+            text: generation.text.clone(),
+            tool_calls: generation
+                .tool_calls
+                .iter()
+                .map(|tc| HistoryToolCall {
+                    id: tc.id.clone(),
+                    name: tc.name.clone(),
+                    arguments: tc.args.clone(),
+                })
+                .collect(),
+        };
+        if let Ok(mut guard) = self.entries.lock() {
+            guard.push(entry.clone());
+        }
+        if !self.file_ok {
+            return;
+        }
+        let Ok(mut value) = serde_json::to_value(&entry) else {
+            return;
+        };
+        if let Some(u) = generation.usage {
+            value["stop_reason"] = u.stop_reason.map(|r| r.as_str()).into();
+            value["usage"] = serde_json::json!({
+                "input_tokens": u.input_tokens,
+                "output_tokens": u.output_tokens,
+            });
+        }
+        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
+            let _ = writeln!(f, "{}", value);
+        }
+    }
 }
 
 /// Read a history JSONL file. Missing file → empty history. Corrupt lines
