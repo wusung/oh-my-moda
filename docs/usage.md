@@ -1339,3 +1339,17 @@ Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序�
 - 注意：指令在獨立的行程群組執行，會讀取終端機（`/dev/tty`）的互動式指令會被暫停，直到逾時。請改用非互動參數（例：`-y`、`--no-input`）。
 
 （對應 D-051）
+
+### 模型串流錯誤與空回應不再靜默結束（D-048）
+
+修正前，模型回應中途出錯或被截斷時，ommd 可能直接結束、不顯示任何訊息。修正後一律回報錯誤（`-p` 以非 0 結束）：
+
+- 串流中收到 API `error` 事件 → `API error (<type>): <message>`。非串流請求收到 HTTP 200 但本體為 error，也一樣回報。
+- 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。
+- `stop_reason` 為 `max_tokens`（輸出達上限被截斷）→ 回報錯誤。需要較長的輸出時，以 `--max-tokens` 或 `OMMD_MAX_TOKENS` 調高上限。
+- 模型回傳空回應（沒有文字、也沒有工具呼叫）→ `model returned an empty response (...)`，括號內附 stop_reason 與 usage。
+- 自動重試：`overloaded_error`（尚未輸出任何內容時）與 HTTP 503／529，最多重試 2 次（間隔 1 秒、2 秒），仍失敗才進入 fallback 模型鏈。其他錯誤、截斷與空回應不重試。
+- 會話記錄 `messages.jsonl` 的 assistant 行會附上 `stop_reason` 與 `usage`，方便事後排查；resume 不受影響。
+- `ommd auto-mode critique` 的預設 max_tokens 改為 16384；回應為空時以非 0 結束。
+
+（對應 D-048）
