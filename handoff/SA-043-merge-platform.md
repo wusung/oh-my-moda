@@ -2,9 +2,9 @@
 **PR:** #502 https://github.com/wusung/oh-my-moda/pull/502
 **分支：** SA-043-swe-20261981
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-043-swe-20261981
-**Head：** 65188fddc490e904c5dd16e4ee57d8e9a8857b01
+**Head：** 3742714ee5486491508b90554b59d959b560655c
 **標題：** Redo --permission-prompts 對標 CC：host／none＋舊值別名＋--permission-prompt-tool
-**開立：** task_pr.py 2026-12-20 13:55:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 14:48:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-043（Redo）
@@ -14,8 +14,14 @@
 **REQ:** docs/requirements/sa/REQ-043-permission-prompts.md（PM 2026-12-20 採用，OQ-1 選 B）
 
 ```
+3742714ee SA-043: 合併 main 解 module-baseline.json 衝突（依合併後實際行數）
 65188fddc SA-043: Redo --permission-prompts 對標 CC（host／none＋舊值別名、--permission-prompt-tool）
 ```
+
+## 本次修正（swe-20261994，衝突退回）
+- 退回原因：PR #502 與 main 衝突（handoff/SA-043-verify-fail.md）。
+- `git merge main`（未 rebase）：只有 `scripts/module-baseline.json` 衝突；依合併後 `wc -l` 填 loop_.rs 1199、loop_/tests.rs 971，main.rs 合併後 192 行（≤200）不列。程式碼自動合併無衝突。
+- 合併後驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` exit 0，全部 test result 合計 1658 passed、0 failed；`module_lint.py`：MODULE-LINT OK 432。
 
 ## 退回原因 → 修正
 退回原因（backlog Notes）：「現行實作（user／auto／deny）不符改寫後的 REQ。Redo 範圍：FR-043-01～06（含新增 `--permission-prompt-tool <mcp tool>`）、AC-043-01～08」。

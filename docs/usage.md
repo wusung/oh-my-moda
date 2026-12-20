@@ -639,6 +639,23 @@ ommd -p "..." --json-schema schema.json
 
 `ommd agents`、`ommd attach`、`ommd logs`、`ommd stop`、`ommd kill`、`ommd rm`、`ommd respawn` 等背景工作階段指令已遷移為頂層子命令，各子命令僅做分派，領域邏輯在 `commands::background`。不存在的會話會回報明確錯誤並結束非零。
 
+`--bg`（或 `--background`）會在背景啟動真正的 ommd 程序執行該次對話，終端機立即返回：
+
+```bash
+ommd --bg -p "整理 CHANGELOG"   # 背景執行
+ommd agents                     # 列出 ID、名稱、狀態（running／exited／stopped）與 PID
+ommd logs <id>                  # 印出該會話最近 200 行輸出（stdout＋stderr）
+ommd attach <id>                # 重播並跟隨輸出，結束後以 --resume 在前景接續對話
+ommd stop <id>                  # 或 kill：終止程序群組，印 Stopped session <id>
+ommd respawn <id>               # 終止舊程序並以原參數加 --resume 重啟，印 Respawned session <id> (pid N)
+ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <id>
+```
+
+- `stop`／`kill` 先送 SIGTERM，3 秒後仍存活就送 SIGKILL。
+- `rm` 遇到仍在執行的會話會拒絕，請先 `stop`。
+- 每個會話有自己的日誌檔，存在背景會話目錄中。
+- 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
+
 （對應 SA-104）
 
 ### auth 子命令族（對應 SA-084）
@@ -1607,3 +1624,21 @@ ommd --permission-mode bypassPermissions -p "..."
 - 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
 
 （對應 D-058）
+
+### -p 的 auto mode 無法核實動作時以失敗結束（SA-133 / REQ-124）
+
+在 `-p`（非互動）模式使用 auto mode 時，如果分類器無法核實某個工具呼叫，該呼叫照樣被拒絕；整個回合跑完後，這次執行會改以失敗結束，不再回報成功（對齊 Claude Code）：
+
+- `--output-format json`／`stream-json`：result 帶 `"is_error": true`、`"subtype": "error_during_execution"`，`errors` 含 `auto mode could not verify action <工具>: <分類器訊息>`。
+- 文字輸出：回答照常印出，上述訊息寫到 stderr。
+- 三種輸出格式的退出碼都是 1，CI／腳本可用退出碼判斷。
+- 只在 `-p` 生效；互動模式不受影響。沒有使用 auto mode 時不會觸發。
+
+```bash
+ommd -p "清理暫存檔" --output-format json | jq '.is_error, .errors'
+echo "exit=$?"
+```
+
+- 要恢復舊行為（仍回報成功、退出碼 0），設定 `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1`（也接受 `true`／`yes`／`on`）。這只影響結束狀態，無法核實的動作仍會被拒絕，不會改成放行。
+
+（對應 SA-133 / REQ-124）

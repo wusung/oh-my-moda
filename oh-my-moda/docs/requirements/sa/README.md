@@ -23,8 +23,8 @@
 |設定檔層級| `claude --help` 顯示的 `--settings`、`--setting-sources` 選項，官方文件有用戶/專案/本地設定層級【來源: claude --help】 | 未實作 | M1 |REQ-011-config-layers.md|
 |非互動模式 (-p / 輸出格式)| `claude --help` 顯得的 `-p/--print` 選項及各種 `--output-format`【來源: claude --help】 | 已實作（oh-my-moda 透過終端機互動，但支援非互動模式） | M0 |REQ-012-non-interactive.md|
 |工具允許清單 (allowed/disallowed tools)| 基於 `claude --help` 顯得的 `--allowed-tools` 與 `--disallowed-tools` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作工具允許清單機制） | M1 |REQ-013-tool-allowlist.md|
-|自定義代理 (--agents)| 基於 `claude --help` 顯得的 `--agents` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自定義代理載入機地） | M1 |REQ-014-custom-agents.md|
-|代理指定 (--agent)| `claude --help` 顯示 `--agent <agent>` 選項，說明「Agent for the current session. Overrides the 'agent' setting.」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作代理指定選項） | M1 |REQ-035-agent.md|
+|自定義代理 (--agents)| 已併入 REQ-035（SA 2026-12-20，PM 建議合併）【來源: claude --help】 | 已併入 REQ-035 | — |REQ-014-custom-agents.md|
+| 代理指定與自訂代理（--agent／--agents／設定 agent） | CC 2.1.353：--agents 接受 {名稱:定義} JSON，-p 時可為檔案路徑，啟動時逐欄驗證、錯誤則 exit 1；--agent 讓主會話以代理身分執行（取代系統提示、限制工具、換模型），找不到時 exit 1；設定 agent 為專案預設，--agent 優先【來源: claude --help；https://code.claude.com/docs/en/sub-agents、/cli-reference（2026-12-20）；SA 黑箱實測】 | 部分實作（JSON 格式不相容；-p 不套用 --agent；--agent 只追加提示；無 agent 設定鍵；--agents-file 非 CC） | v0.9.0 | REQ-035-agent.md |
 |agent-prompt 子命令| ommd 必須實作 agent-prompt 子命令，允許使用者透過名稱或標籤向特定代理發送提示詞【來源: ommd --help】 | 未實作（oh-my-moda 目前未實作 agent-prompt 子命令） | M2 |REQ-217-agent-prompt.md|
 |自訂存取目錄 (--add-dir)| 基於 `claude --help` 顯得的 `--add-dir <directories...>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自訂存取目錄機地） | M1 |REQ-015-add-dir.md|
 |啟動時檔案下載 (--file)| `claude --help` 顯示 `--file <specs...>` 選項，說明「Files to download at startup. Format: file_id:relative_path (e.g., --file file_abc:doc.txt file_def:img.png)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作啟動時檔案下載選項） | M1 |REQ-037-file.md|
