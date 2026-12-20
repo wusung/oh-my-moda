@@ -5,6 +5,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 mod print_output_style;
+mod print_permissions;
 
 /// REQ-071: configure Agent tool for subagent text forwarding in `--print` mode.
 fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
@@ -143,12 +144,12 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 Some(PermissionPrompts::Deny)
             }
         };
-        let print_settings = std::sync::Arc::new(load_cli_settings(&args, effective_prompts)); // D-057：-p 套用 --permission-mode
+        let print_settings = std::sync::Arc::new(crate::tools::with_tool_rules(load_cli_settings(&args, effective_prompts), &args.allowed_tools, &args.disallowed_tools)); // D-057：-p 套用 --permission-mode；REQ-013
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
-        print_output_style::handle(&prompt_text, &print_agent); // REQ-075 FR-075-07
+        print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
@@ -157,7 +158,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let strict_mcp_config = args.strict_mcp_config;
         let print_plan_mode = print_agent.plan_mode.clone();
         register_effective_tools(&mut print_agent, &effective_tools, &print_settings, print_plan_mode, &mcp_config, strict_mcp_config, false);
-        configure_agent_forwarding(&mut print_agent, args.forward_subagent_text);
+        configure_agent_forwarding(&mut print_agent, args.forward_subagent_text); crate::tools::remove_denied_tools(&mut print_agent); // REQ-013
         attach_history(&mut print_agent, active_session, false);
         if output_format != "text" {
             let stats_sink = std::sync::Arc::clone(&stats);

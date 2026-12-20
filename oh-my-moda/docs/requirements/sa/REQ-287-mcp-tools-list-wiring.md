@@ -70,7 +70,7 @@ https://code.claude.com/docs/en/mcp（2026-12-20 擷取）：
 - AC-287-07（tools/list 逾時）：stub 不回 `tools/list`，`MCP_TIMEOUT=1000` → 約 1 秒後放棄，該 server 無工具，stderr 寫明逾時。
 - AC-287-08（deny）：settings deny `mcp__t__slow` → 請求 tools 陣列不含 `mcp__t__slow`、含 `mcp__t__echo`；deny `mcp__t` 或 `mcp__*` → 不含任何 `mcp__t__*`。
 - AC-287-09（allow）：`-p` 下 allow `mcp__t__*` → `mcp__t__echo` 呼叫不需核准即執行；allow `mcp__*` → 不放行（依現行非互動規則拒絕或詢問）；allow `mcp__t__echo(text:hi)` → 不放行。
-- AC-287-10（參數級規則一致）：REQ-266 的參數級 deny `mcp__t__echo(text:secret*)` 對 `mcp__t__echo {"text":"secret1"}` 生效，對 `{"text":"ok"}` 不生效（依 SA-272 實作，驗證共用工具名比對）。
+- AC-287-10（參數級規則一致）：只以 `--disallowedTools 'mcp__t__echo(text:secret*)'` 驗證（PM 2026-12-20 OQ-1(a)）：對 `mcp__t__echo {"text":"secret1"}` 拒絕（stub 未收到 tools/call，tool_result 為權限拒絕且 is_error），對 `{"text":"ok"}` 正常執行（依 SA-272 實作，驗證共用工具名比對）。設定檔來源的參數級規則依 REQ-266，不在本 AC。
 - AC-287-11（名稱衝突）：stub 回 `a.b` 與 `a_b` 兩工具 → 兩者都不註冊，stderr 寫明衝突。
 - AC-287-12（list_changed）：stub 在第一次 tools/call 後送 `notifications/tools/list_changed` 並新增 `extra` → 之後的模型請求含 `mcp__t__extra`。
 - AC-287-13（D-036 #5 回歸）：以真實 moda 模型執行 D-036.sh Run A 的提示 10 次，模型都以 `mcp__t__echo` 成功呼叫（不再出現「看不到 server t」）。
@@ -99,7 +99,7 @@ graph LR
 ```
 
 ## 開放問題（待裁決）
-- OQ-1（PM）：CC 官方 permissions 文件（2026-12-20 擷取）寫「To match a parameter on an MCP tool, pass a deny rule with `--disallowedTools`. When Claude Code loads a settings file, it skips any `mcp__` rule that has parentheses.」，與 REQ-266（依 2.1.352 changelog「Added support in settings files for deny and ask rules on one parameter of an MCP tool」）不一致。REQ-266／SA-272 是否改為只接受 `--disallowedTools`、設定檔中帶括號的 `mcp__` 規則略過並列入無效設定警告，請 PM 裁決；本 REQ AC-287-10 依裁決調整規則來源。
+- OQ-1（PM 2026-12-20 裁決＋SA 實測）：(a) AC-287-10 改只用 `--disallowedTools` 驗證（已修訂）；(b) REQ-266／SA-272 暫不改；(c) SA 以 CC 2.1.353 黑箱實測：設定檔中帶括號的 `mcp__` 參數級 deny **實際生效**、互動啟動與 `claude doctor` 皆無無效設定提示，官方文件「略過」與實際不符，結果記於 REQ-266「CC 2.1.353 黑箱實測」節。
 - OQ-2（Lead）：通用 `mcp` 工具的去留（FR-287-08：tools/call 部分移除；resources 讀取是否保留或另以 CC 的 resource 工具形式提供）。
 - OQ-3（Lead）：MCP 工具名正規化後超過模型端點工具名限制（moda／OpenAI 相容端點常見 64 字元）時的處置；CC 文件只寫 128。
 
@@ -109,3 +109,4 @@ graph LR
 
 ## 變更紀錄
 - 2026-12-20：初版（依 PM backlog 87e8638a5；依據 D-036.md PM 判定 #5 疑點）。
+- 2026-12-20：PM 採用（backlog 758baa7c7，SA-305）；OQ-1 裁決：AC-287-10 改只用 `--disallowedTools` 驗證；CC 實測結果寫入 REQ-266。

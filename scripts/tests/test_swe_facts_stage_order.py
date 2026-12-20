@@ -97,6 +97,12 @@ class StageOrder(Repo):
         st, tid, msg = self.stage()
         self.assertEqual((st, tid), ("wait", TID), msg)
 
+    def test_desc_only_config_mark_is_wait(self):
+        """「純文件」退回（訊息同列純設定標記）→ 補「**純設定：** 是」重推也算已修好（2026-12-20 純設定標記，同 task_guard.py）。"""
+        self.reject("> crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」，純設定任務寫「**純設定：** 是」\n")
+        self.record(body="**純設定：** 是\n")
+        self.assertEqual(self.stage()[0], "wait")
+
     def test_desc_only_without_mark_still_fix(self):
         """紀錄比退回檔新但說明沒有對應標記 → 仍 fix（沒修就重推）。"""
         self.reject()
