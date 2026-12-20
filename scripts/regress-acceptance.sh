@@ -28,6 +28,11 @@ mkdir -p "$(dirname "$REP")"   # 2026-12-07：目錄不存在時報告寫不出�
 [ "${1:-}" = --force ] || ! git -C $ROOT cat-file -e "main:$REL" 2>/dev/null || { echo "REGRESS SKIP $H 已有回歸報告"; exit 0; }
 mapfile -t S < <(find "$TD" -maxdepth 1 -type f \( -name "*.sh" -o -name "*.py" \) 2>/dev/null | sort)
 [ ${#S[@]} -gt 0 ] || { echo "REGRESS SKIP 沒有驗收腳本（$TD）"; exit 0; }
+# 固定執行檔（REGRESS-ecabb7cb9，2026-12-20：回歸途中部署換掉執行檔，後半段腳本測到別版）：開始時複製到私有暫存目錄、驗 --version（＝部署紀錄 semver）與 sha256，
+#   整輪只用副本 $PBIN；副本目錄放 PATH 最前面（腳本以名稱呼叫 ommd／ommd-moda 也拿到副本）。結束時 finish 把固定版本寫進報告首行，來源中途被換則註明。
+PIN=$(python3 -I "$ROOT/scripts/py/regress_pin.py" pin --stamp "$DJ" "$BIN") && read -r PD PBIN _ <<<"$PIN" || { echo "REGRESS SKIP ${PIN:-固定執行檔失敗}"; exit 1; }
+trap 'python3 -I "$ROOT/scripts/py/regress_pin.py" clean "$PD"' EXIT
+export PATH="$PD:$PATH"
 SB=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
 [ -d "$SB" ] || { echo "REGRESS SKIP 建沙盒失敗"; exit 1; }
 log regress "開始 $H（${#S[@]} 支腳本，沙盒 $SB）"
@@ -53,12 +58,14 @@ if [ -z "$BASEBIN" ] && [ -n "$lf" ] && [ -x "$pbin" ]; then
   [[ $bv =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$bv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$lf^{commit}" 2>/dev/null)" ] \
     && BASEBIN=$pbin
 fi
+# 基準執行檔同樣固定（副本名＝受測執行檔名稱，base_fails 以 PATH 最前面的 $BPD 讓腳本以名稱呼叫也拿到基準版）；固定失敗 → 視同找不到基準執行檔
+[ -z "$BASEBIN" ] || { BPIN=$(python3 -I "$ROOT/scripts/py/regress_pin.py" pin --into "$PD" --name "$(basename "$BIN")" --expect "${bv:-}" "$BASEBIN") && read -r BPD BASEBIN _ <<<"$BPIN" || BASEBIN=""; }
 base_fails() { # <腳本> → 0＝基準執行檔也 FAIL（既有缺口）
   [ -n "$BASEBIN" ] || return 1
   [ "${rc:-}" = 86 ] && return 1   # HOME-GUARD 已命中（rc=86）：不以基準執行檔重跑同一支腳本（避免二次破壞真 HOME；review PR-452）
   local bsb out; bsb=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
   [ -d "$bsb" ] || return 1
-  out=$(cd "$bsb" && "${HG[@]}" "base:$(basename "$1")" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
+  out=$(cd "$bsb" && PATH="$BPD:$PATH" "${HG[@]}" "base:$(basename "$1")" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
   [ $? = 86 ] && { HGSTOP="$HGSTOP 基準:$(basename "$1")"; return 1; }   # 基準重跑也改了 Claude Code 設定：算新失敗、中止本輪
   grep -q '^FAIL' <<<"$out"; }
 rows=""; detail=""; nfail=0; newfail=""; HGSTOP=""
@@ -77,9 +84,9 @@ for s in "${S[@]}"; do
   sk=$(python3 -I "$ROOT/scripts/py/regress_home_guard.py" skip "$TD" "$id") && { rows+="| $id | SKIP（.regress-skip：$sk） | - | - | - | - | - |"$'\n'; echo "SKIP $id $sk"; log regress "SKIP $id：$sk"; continue; }
   contained "$id" || { rows+="| $id | 不在此版 | - | - | - | - | - |"$'\n'; continue; }
   if [[ "$s" == *.py ]]; then
-    out=$(cd "$SB" && "${HG[@]}" "$id" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" python3 -I "$s" "$SB" "$BIN" </dev/null 2>&1)
+    out=$(cd "$SB" && "${HG[@]}" "$id" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" python3 -I "$s" "$SB" "$PBIN" </dev/null 2>&1)
   else
-    out=$(cd "$SB" && "${HG[@]}" "$id" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$s" "$SB" "$BIN" </dev/null 2>&1)
+    out=$(cd "$SB" && "${HG[@]}" "$id" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$s" "$SB" "$PBIN" </dev/null 2>&1)
   fi
   rc=$?
   p=$(grep -c '^PASS' <<<"$out"); f=$(grep -c '^FAIL' <<<"$out"); k=$(grep -c '^SKIP' <<<"$out")
@@ -101,6 +108,7 @@ done
   echo; echo "| Task | 結果 | PASS | FAIL | SKIP | 耗時 | 腳本 commit |"; echo "|---|---|---|---|---|---|---|"; printf '%s' "$rows"
   [ -n "$detail" ] && { echo; echo "## 失敗明細"; printf '%s' "$detail"; }
   echo; [ $nfail -eq 0 ] && echo "REGRESS PASS" || echo "REGRESS FAIL $nfail（新出現：${newfail:-無}）${HGSTOP:+ HOME-GUARD 中止於${HGSTOP}，其餘腳本未跑}"; } > "$REP"
+python3 -I "$ROOT/scripts/py/regress_pin.py" finish "$PD" "$REP" --log "$LOG"   # 首行改記固定副本的版本；來源中途被換 → 報告註明
 # 正式版由 release.sh --promote 打（依序；回歸沒有新失敗＋任務皆已判定），本腳本只產報告（2026-12-07 審查 P0-1）
 [ -n "${REGRESS_DRY:-}" ] || { git -C $ROOT add "$REL" && git -C $ROOT commit -q -m "驗收回歸 $H: $([ $nfail -eq 0 ] && echo PASS || echo "FAIL $nfail")" -- "$REL" >/dev/null 2>&1 \
   || log regress "報告 commit 失敗（$REL）"; }
