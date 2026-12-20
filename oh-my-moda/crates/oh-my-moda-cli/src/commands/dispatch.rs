@@ -47,6 +47,7 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
             commands::stop::run(id);
         },
         Some(Commands::Todo(todo_cmd)) => commands::todo::run(todo_cmd),
+        Some(Commands::Ultrareview(ua)) => commands::ultrareview::run(ua, args).await,
         Some(Commands::Kill { id }) => {
             commands::kill::run(id);
         },

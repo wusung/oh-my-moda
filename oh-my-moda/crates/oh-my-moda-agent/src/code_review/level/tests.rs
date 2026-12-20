@@ -55,3 +55,16 @@ fn level_parse_round_trip() {
     assert_eq!(Level::parse("ultra"), None);
     assert_eq!(Level::parse("HIGH"), None);
 }
+
+// REQ-060 OQ-3：ultra＝4 審查＋1 驗證、all、全顯示。
+#[test]
+fn plan_ultra_four_reviewers_one_verify() {
+    let p = ultra_plan();
+    assert_eq!(
+        p.reviewers,
+        vec![Reviewer::Correctness, Reviewer::Security, Reviewer::Conventions, Reviewer::Regression]
+    );
+    assert!(p.verify);
+    assert_eq!(p.max_findings, None);
+    assert!(p.show_minor);
+}
