@@ -40,6 +40,15 @@
 - FR-115-11（PM 裁決 OQ-4，D-094，v0.10.0）：`serverCommand` 以完整指令陣列精確比對 stdio server。
   - 比對範圍是設定中的指令加參數，所有元素依序逐一相同才算命中；少一個或多一個參數都不命中。
   - 不比對 `env`。
+- FR-115-12（PM 裁決 OQ-5，併入 D-094）：`serverCommand` 與 `serverUrl` 的值在比對前先展開 `${VAR}` 與 `${VAR:-default}`。規則依 CC managed-mcp 文件「Environment variables in serverCommand and serverUrl entries」。
+  - 政策項目與 server 設定值兩邊都要展開：
+    - **server 設定值**：從當下的行程環境展開，與 `.mcp.json` 其他欄位相同。
+    - **政策項目**：從「釘選環境」展開，也就是 ommd 啟動時的環境，加上 managed settings 的 `env`。專案層或使用者層 settings 設的變數，不能改變政策項目的意思。
+  - `deniedMcpServers` 的補值規則：
+    - 變數在啟動環境沒有值，也沒有 `:-default` 時，改從 repo 外的設定檔（使用者層、managed 層）的 `env` 補值。這只會讓項目比對到更多 server，不會讓它變窄。
+    - 展開後即使改變了 URL 的 scheme、host 或 path 範圍，這個項目仍然生效。
+  - 範例：項目寫成 `["${HOME}/bin/server"]`，`.mcp.json` 的 server 寫同一個參照或寫展開後的路徑，兩者都命中。
+  - `serverName` 不展開。
 
 # 非功能需求
 - NFR-115-01：隱藏動作不得發起對 connector 端點的額外網路請求（純本地過濾）。
@@ -74,6 +83,14 @@
     - 以完全相同指令啟動的 stdio server 不出現。
     - 缺少 `-y`，或多一個 `--flag` 的 server 仍然出現。
     - 指令相同、`env` 不同的 server 不出現（`env` 不比對）。
+- AC-115-09（FR-115-12，D-094）：變數展開。
+  - managed 設定 `[{ "serverCommand": ["${HOME}/bin/server"] }]`：
+    - `.mcp.json` 有 server A 指令為 `["${HOME}/bin/server"]`、server B 指令為 `["<HOME 的實際路徑>/bin/server"]`，兩者都不出現。
+  - managed 設定 `[{ "serverUrl": "https://${MCP_HOST:-blocked.example.com}/*" }]`，啟動環境未設 `MCP_HOST`：
+    - `https://blocked.example.com/api` 不出現。
+  - 啟動環境設 `MCP_HOST=a.example.com`，同時在專案層 `.claude/settings.json` 的 `env` 設 `MCP_HOST=b.example.com`：
+    - 政策項目展開為 `a.example.com`；`https://a.example.com/api` 不出現，`https://b.example.com/api` 仍然出現（專案層不能改變政策項目）。
+  - `{ "serverName": "${X}" }` 只比對名稱字面值 `${X}`。
 - AC-115-04：移除名稱型項目後，對應 connector 重新出現（熱重載或重啟後）。
 - AC-115-05：project settings 的 `deniedMcpServers` 不得覆寫 managed settings 的同名設定。
 
@@ -103,6 +120,7 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
   - **PM 裁決（2026-12-20）：** 對標 CC，`serverCommand` 與 `serverUrl` 萬用字元另立 D-094（v0.10.0）。萬用字元是 CC 寫法，不算 NFR-115-02 的模糊推斷。SA-124 的驗收結果不回頭改。
     - 已寫入：FR-115-08 放寬形狀清單；新增 FR-115-10、FR-115-11；NFR-115-02 加例外；新增 AC-115-07、AC-115-08；AC-115-06 補驗項。
 - OQ-5（PM，2026-12-20 新增，非阻擋）：CC 在比對前，會先展開 `serverCommand`／`serverUrl` 中的 `${VAR}` 與 `${VAR:-default}`（政策項目從釘選的環境展開，v2.1.219 起）。D-094 範圍沒有包含這一點，是否一併納入請 PM 裁決。SA 建議列入 D-094 的後續項，不擋 v0.10.0。
+  - **PM 裁決（2026-12-20，afc8b2cc1 後）：** `${VAR}` 展開併入 D-094。已寫入 FR-115-12、AC-115-09。
 
 # 變更紀錄
 - 2026-12-05：初版，依 CC 2.1.330 changelog 撰寫。
@@ -116,3 +134,4 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
   - 新增 FR-115-10（`serverUrl` 萬用字元）、FR-115-11（`serverCommand`）。
   - 新增 AC-115-07／08，AC-115-06 補驗項；NFR-115-02 加例外。
   - 新增 OQ-5（環境變數展開）。
+- 2026-12-20：PM 裁決 OQ-5，`${VAR}` 展開併入 D-094；新增 FR-115-12 與 AC-115-09。
