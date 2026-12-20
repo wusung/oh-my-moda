@@ -1,123 +1,133 @@
 //! `ommd doctor` — installation health diagnostic (REQ-065).
 //!
-//! Prints an installation health report to stdout and exits 0. Covers version,
-//! commit hash, platform, install path, settings source, search, auto-update
-//! status, API connectivity, remote control, organisation policy and
-//! subscription verification. All probes are read-only and fast (NFR-065-01:
-//! the whole report is generated well under 5 s).
+//! Prints an installation health report to stdout and exits 0. Output format
+//! follows REQ-065「輸出範例與格式規則」(aligned with Claude Code 2.1.353
+//! `claude doctor`): `Key: value` lines, untitled sections with `- ` items,
+//! status words instead of yes/no, a closing summary sentence. All probes are
+//! read-only and fast (NFR-065-01: well under 5 s).
+
+mod checks;
 
 use crate::*;
 
-use oh_my_moda_config::settings::Settings;
+use checks::TRAFFIC_ENV;
+use oh_my_moda_config::settings::{Settings, SettingsReport};
 use std::env;
 use std::fmt::Write;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::Duration;
 
 /// TCP connect timeout for the API connectivity probe (FR-065-03).
 const API_PROBE_TIMEOUT_SECS: u64 = 2;
 /// TCP connect timeout for the remote-control availability probe (FR-065-04).
 const REMOTE_CONTROL_PROBE_TIMEOUT_SECS: u64 = 1;
-/// Default remote-control bind address (see `main.rs`).
+/// Default remote-control bind address (see `app.rs`).
 const REMOTE_CONTROL_DEFAULT_ADDR: &str = "127.0.0.1:15001";
 /// Organisation-policy (managed settings) default file (REQ-008 / REQ-173).
 const MANAGED_SETTINGS_DEFAULT: &str = "/etc/oh-my-moda/managed-settings.json";
+/// Embedded by `build.rs`: commit of the source tree this binary was built from.
+const BUILD_COMMIT: &str = env!("OMMD_BUILD_COMMIT");
 
-pub(crate) fn run() {
+pub(crate) async fn run() {
     let report = Settings::load_with_report(false);
-    let settings_source_line = settings_source(&report);
-    let settings = report.settings;
-
+    let mut issues = 0usize;
     let mut out = String::new();
-    writeln!(out, "ommd doctor").unwrap();
-    writeln!(out, "===========").unwrap();
-    writeln!(out).unwrap();
+    writeln!(out, "ommd doctor\n").unwrap();
 
     // FR-065-02: identity.
-    writeln!(out, "Version: {}", ommd_version()).unwrap();
+    let method = install_method();
+    writeln!(out, "Running: {method} ({})", ommd_version()).unwrap();
     writeln!(out, "Commit: {}", commit_hash()).unwrap();
-    writeln!(
-        out,
-        "Platform: {} {}",
-        std::env::consts::OS,
-        std::env::consts::ARCH
-    )
-    .unwrap();
-    writeln!(out, "Install path: {}", install_path().display()).unwrap();
-    writeln!(out, "Install method: {}", install_method()).unwrap();
-    writeln!(out, "Settings: {settings_source_line}").unwrap();
+    writeln!(out, "Platform: {}", platform()).unwrap();
+    writeln!(out, "Path: {}", install_dir()).unwrap();
+    writeln!(out, "Config install method: not configured — ommd does not record an install method").unwrap();
 
-    writeln!(out).unwrap();
+    // FR-065-03: search, auto-updates.
+    let search = checks::search_status(&env::temp_dir()).await;
+    issues += usize::from(search.starts_with("failed"));
+    writeln!(out, "Search: {search}").unwrap();
+    let paths: Vec<PathBuf> = report.sources.iter().map(|s| s.path.clone()).collect();
+    let settings_json = checks::settings_json(&paths);
+    let auto = checks::auto_updates_status(&|k| env::var(k).ok(), &settings_json);
+    writeln!(out, "Auto-updates: {auto}").unwrap();
+    writeln!(out, "Auto-update channel: {}", checks::auto_update_channel(&settings_json)).unwrap();
+    writeln!(out, "Last update attempt: not recorded — ommd update does not keep an attempt log").unwrap();
 
-    // FR-065-03: search.
-    writeln!(out, "Search:").unwrap();
-    writeln!(out, "  Available: yes").unwrap();
+    // FR-065-05: organisation policy.
+    writeln!(out, "Managed settings (remote): not fetched — ommd has no remote managed settings service").unwrap();
+    let policy = organization_policy(&report);
+    issues += usize::from(policy.starts_with("failed"));
+    writeln!(out, "Organization policy: {policy}").unwrap();
 
-    let traffic_disabled = non_essential_traffic_disabled();
+    // FR-065-03 / FR-065-06: API connectivity (not tested when traffic is disabled).
+    writeln!(out, "\nAPI connectivity").unwrap();
+    writeln!(out, "{}", api_connectivity_line(&report.settings)).unwrap();
 
-    // FR-065-03: auto-updates (honors CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC per FR-065-06).
-    if traffic_disabled {
-        writeln!(out, "Auto-updates: disabled").unwrap();
-    } else {
-        writeln!(out, "Auto-updates: enabled").unwrap();
-    }
+    // FR-065-04 / FR-065-05: remote control & subscription verification.
+    writeln!(out, "\nRemote Control").unwrap();
+    writeln!(out, "Remote Control requires authorized keys in OMMD_REMOTE_KEYS or ~/.config/ommd/remote-authorized-keys.").unwrap();
+    writeln!(out, "- Listener: {}", remote_control_listener()).unwrap();
+    let keys = if authorized_keys_configured() { "configured" } else { "not configured" };
+    writeln!(out, "- Authorized keys: {keys}").unwrap();
+    writeln!(out, "- Subscription verification: not configured — ommd has no subscription service").unwrap();
+    writeln!(out, "- Feature flags: none — ommd has no feature-flag service").unwrap();
 
-    // FR-065-03 / FR-065-06: API connectivity (skipped when traffic is disabled).
-    if traffic_disabled {
-        writeln!(
-            out,
-            "API connectivity: skipped (CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1)"
-        )
-        .unwrap();
-    } else {
-        let reachable = api_connectivity_reachable(&settings);
-        writeln!(out, "API connectivity: {}", bool_yes_no(reachable)).unwrap();
-    }
+    writeln!(out, "\nThis machine").unwrap();
+    writeln!(out, "{}", checks::shell_start_line()).unwrap();
 
-    writeln!(out).unwrap();
-
-    // FR-065-04: remote control.
-    writeln!(out, "Remote control:").unwrap();
-    writeln!(out, "  Available: {}", bool_yes_no(remote_control_available())).unwrap();
-    writeln!(
-        out,
-        "  Authorized keys: {}",
-        bool_yes_no(authorized_keys_configured())
-    )
-    .unwrap();
-    writeln!(out, "  Feature flags: none").unwrap();
-
-    // FR-065-05: organisation policy & subscription verification.
-    writeln!(out, "Organization policy: {}", organization_policy()).unwrap();
-    writeln!(
-        out,
-        "Subscription verification: {}",
-        subscription_verification()
-    )
-    .unwrap();
-
+    writeln!(out, "\n{}", summary_line(issues)).unwrap();
+    writeln!(out, "\nTo re-check after changing settings or environment, run ommd doctor again.").unwrap();
     print!("{out}");
 }
 
-/// Git commit hash of the build, or `OMMD_COMMIT` if set, or `unknown`.
-fn commit_hash() -> String {
-    if let Ok(v) = env::var("OMMD_COMMIT") {
-        if !v.is_empty() {
-            return v;
-        }
-    }
-    match Command::new("git").args(["rev-parse", "HEAD"]).output() {
-        Ok(output) if output.status.success() => {
-            String::from_utf8_lossy(&output.stdout).trim().to_string()
-        }
-        _ => "unknown".to_string(),
+fn summary_line(issues: usize) -> String {
+    match issues {
+        0 => "No installation issues found.".to_string(),
+        1 => "1 installation issue found.".to_string(),
+        n => format!("{n} installation issues found."),
     }
 }
 
-fn install_path() -> PathBuf {
-    env::current_exe().unwrap_or_else(|_| PathBuf::from("ommd"))
+/// Build commit (12 chars): `OMMD_COMMIT` runtime override, else the commit
+/// embedded at build time, else `unknown`. Never depends on the cwd.
+fn commit_hash() -> String {
+    pick_commit(env::var("OMMD_COMMIT").ok(), BUILD_COMMIT)
+}
+
+fn pick_commit(override_commit: Option<String>, build: &str) -> String {
+    let full = override_commit
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| build.trim().to_string());
+    if full.is_empty() {
+        "unknown".to_string()
+    } else {
+        full.chars().take(12).collect()
+    }
+}
+
+/// `<os>-<arch>` with Claude Code naming (`linux-x64`, `darwin-arm64`).
+fn platform() -> String {
+    let os = match env::consts::OS {
+        "macos" => "darwin",
+        "windows" => "win32",
+        other => other,
+    };
+    let arch = match env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => other,
+    };
+    format!("{os}-{arch}")
+}
+
+/// Directory containing the running `ommd` executable.
+fn install_dir() -> String {
+    match env::current_exe() {
+        Ok(p) => p.parent().map(|d| d.display().to_string()).unwrap_or_else(|| p.display().to_string()),
+        Err(e) => format!("unknown — {e}"),
+    }
 }
 
 /// How the `ommd` binary was installed, guessed from its location.
@@ -131,32 +141,24 @@ fn install_method() -> String {
             return "cargo".to_string();
         }
         if exe.starts_with(home.join(".local").join("state").join("oh-my-moda")) {
-            return "deploy script (moda platform)".to_string();
+            return "deploy".to_string();
         }
     }
     "custom".to_string()
 }
 
-fn settings_source(report: &oh_my_moda_config::settings::SettingsReport) -> String {
-    match report.sources.first() {
-        Some(src) => format!("{} {}", src.layer, src.path.display()),
-        None => "factory defaults (no settings file)".to_string(),
+fn api_connectivity_line(settings: &Settings) -> String {
+    if checks::env_truthy(TRAFFIC_ENV) {
+        return format!("- Not tested: {TRAFFIC_ENV} is set");
     }
-}
-
-/// `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` disables non-essential traffic
-/// probes (auto-updates, API connectivity) per FR-065-06.
-fn non_essential_traffic_disabled() -> bool {
-    env::var("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC")
-        .map(|v| v.eq_ignore_ascii_case("1"))
-        .unwrap_or(false)
-}
-
-fn api_connectivity_reachable(settings: &Settings) -> bool {
-    let Some(addr) = endpoint_socket_addr(&settings.model_endpoint_or_default()) else {
-        return false;
+    let endpoint = settings.model_endpoint_or_default();
+    let Some(addr) = endpoint_socket_addr(&endpoint) else {
+        return format!("- {endpoint}: failed (invalid endpoint)");
     };
-    TcpStream::connect_timeout(&addr, Duration::from_secs(API_PROBE_TIMEOUT_SECS)).is_ok()
+    match TcpStream::connect_timeout(&addr, Duration::from_secs(API_PROBE_TIMEOUT_SECS)) {
+        Ok(_) => format!("- {endpoint}: OK"),
+        Err(e) => format!("- {endpoint}: failed ({e})"),
+    }
 }
 
 /// Extracts `host:port` from a model endpoint URL; defaults to port 443.
@@ -171,48 +173,38 @@ fn endpoint_socket_addr(endpoint: &str) -> Option<std::net::SocketAddr> {
     format!("{host}:{port}").to_socket_addrs().ok()?.next()
 }
 
-fn remote_control_available() -> bool {
-    let addr = env::var("OMMD_REMOTE_BIND")
-        .ok()
+fn remote_control_listener() -> String {
+    let addr = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_BIND")
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| REMOTE_CONTROL_DEFAULT_ADDR.to_string());
-    let addr: std::net::SocketAddr = match addr.parse() {
-        Ok(a) => a,
-        Err(_) => return false,
+    let Ok(sock) = addr.parse::<std::net::SocketAddr>() else {
+        return format!("failed (invalid OMMD_REMOTE_BIND: {addr})");
     };
-    TcpStream::connect_timeout(&addr, Duration::from_secs(REMOTE_CONTROL_PROBE_TIMEOUT_SECS)).is_ok()
+    match TcpStream::connect_timeout(&sock, Duration::from_secs(REMOTE_CONTROL_PROBE_TIMEOUT_SECS)) {
+        Ok(_) => format!("OK ({addr})"),
+        Err(_) => format!("not running ({addr})"),
+    }
 }
 
 fn authorized_keys_configured() -> bool {
     !crate::remote_control::load_authorized_keys().is_empty()
 }
 
-fn bool_yes_no(b: bool) -> &'static str {
-    if b {
-        "yes"
-    } else {
-        "no"
+/// Managed settings loaded → `OK`; present but not loadable → `failed`; else `not configured`.
+fn organization_policy(report: &SettingsReport) -> String {
+    if let Some(src) = report.sources.iter().find(|s| s.layer == "managed") {
+        return format!("OK (managed settings: {})", src.path.display());
     }
-}
-
-fn organization_policy() -> String {
-    if let Some(f) = env::var("OMMD_MANAGED_SETTINGS_FILE")
-        .ok()
-        .filter(|v| !v.is_empty())
-    {
-        return format!("managed {f}");
-    }
+    let configured = oh_my_moda_config::env::lookup_env("OMMD_MANAGED_SETTINGS_FILE");
     let default = PathBuf::from(MANAGED_SETTINGS_DEFAULT);
-    if default.exists() {
-        return format!("managed {}", default.display());
+    match configured {
+        Some(f) => format!("failed (managed settings could not be loaded: {f})"),
+        None if default.exists() => {
+            format!("failed (managed settings could not be loaded: {})", default.display())
+        }
+        None => format!("not configured — no managed settings file at {MANAGED_SETTINGS_DEFAULT}"),
     }
-    "none".to_string()
-}
-
-fn subscription_verification() -> &'static str {
-    // ommd does not operate a subscription service; nothing to verify.
-    "not configured"
 }
 
 #[cfg(test)]
