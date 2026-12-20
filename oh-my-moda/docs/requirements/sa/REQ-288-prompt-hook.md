@@ -259,6 +259,7 @@ graph LR
   - PM 範圍寫「沿用 onFailure（REQ-145）」，但 CC 2.1.353 實測 prompt hook 一律 fail-open，`onFailure: "block"` 無效（T9／T11／T13），官方文件的 onFailure 適用清單也不含 prompt。
   - 本 REQ 依「對標 CC」寫成 fail-open 並忽略 onFailure。
   - 若 PM 要在 moda 例外下讓 prompt hook 支援 `onFailure: "block"`，請裁決後改 FR-288-10、AC-288-07／08。
+  - **PM 裁決（2026-12-20）：採 CC 行為，fail-open 並忽略 prompt hook 上的 `onFailure`，不設 moda 例外。** 理由：產品原則對標 CC，例外只限 moda 平台本身需要；本項失敗語義與 moda 平台無關。PM 派工範圍寫的「沿用 onFailure」以本 REQ 為準撤回。FR-288-10、AC-288-07／08 維持原文。若日後需要 fail-closed，使用者可改用 command 型 hook（支援 onFailure）。
 - **OQ-2（Lead）JSON 回應強制方式**
   - CC 用 Messages API `output_config.format: json_schema`；moda 端點（LiteLLM）與各模型是否支援結構化輸出未驗證。
   - 建議：端點支援時用結構化輸出；不支援時只靠 system 指示加 FR-288-07 的寬鬆解析。
