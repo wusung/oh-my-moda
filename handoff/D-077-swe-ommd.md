@@ -90,18 +90,19 @@
 
 （OMMD-WATCH 審查：3f75a7857 通過，我獨立跑 cargo check -p oh-my-moda-agent --tests Finished、lint OK 456。Reply 的 (c) 仍不正確：`autocompact.rs:71` 的 `generation_tokens(&Generation)` 對 `g.text` 做 `estimate_tokens`，而 `g.text` 已帶前綴，所以 token 估算**包含**前綴，不是「在 HistoryEntry 層級、加前綴前」。不影響「不外洩」的結論。這一點只記錄，不用改。）
 
-### 第二階段（moda 路徑，已停止，未完成）
+### 第二階段（moda 路徑，已完成）
 
-**狀態：第 10 步（`cargo check -p oh-my-moda-model --tests`）未拿到 `Finished`，步驟 11～13 已停止，不執行 module_lint、不 commit、不寫第二階段 commit，依 handoff 約束。**
+**Commit：** `911fcfe18`（新 commit，其上為 `3f75a7857`）；3 files changed（messages.rs、messages/tests.rs 新增，moda.rs 修改）。
 
-**Step 10 結果（兩次皆未完成）：**
-- 第 1 次：`deadline has elapsed`（逾時，算一次）；
-- 第 2 次：編譯錯誤 `E0308` mismatched types（`moda/messages.rs:12` 型別標註 `&[Value]` 與 `Vec<Value>` 不匹配）。錯誤已修正（移除錯誤型別標註，讓 `arr` 為 `Vec<Value>`），但仍未拿到 `Finished`，故**不 commit**（符合「第 2 次仍沒有拿到 Finished 就停下」）。
+**cargo check 末行：** `Finished dev profile [unoptimized + debuginfo] target(s) in 1.49s`（`cargo check -p oh-my-moda-model --tests` 通過，僅 workspace 預設警告，與此變更無關）。
 
-**已完成的異動（未 commit）：**
-- 新增 `crates/oh-my-moda-model/src/moda/messages.rs`（含 `prompt_messages` 與內嵌 `tests`）；
-- 新增 `crates/oh-my-moda-model/src/moda/messages/tests.rs`（`messages.rs` 檔尾 `#[cfg(test)] mod tests;`，直接呼叫 `prompt_messages`）；
-- `moda.rs`：加 `mod messages;`，`generate` 的 messages 建法改為 `let messages = messages::prompt_messages(prompt);`（替換原先的 5 行 `let mut messages = Vec::new(); messages.push(...)`）。
+**lint 末行：** `MODULE-LINT OK 458`。
+
+**更正回報：** `crates/oh-my-moda-model/src/moda/messages/tests.rs` 確實存在（與 `messages.rs` 同目錄）；測試置於該檔，`messages.rs` 檔尾已改為兩行 `#[cfg(test)]` 與 `mod tests;`，不再內嵌 `mod tests { }` 區塊，符合交接單要求與 module_lint。
+
+**步驟 8～13：** Step 8 Read 已完成；Step 9 Write/Edit 已完成；Step 10 cargo check Finished（第 1 次即通過）；Step 11 module_lint OK；Step 12 commit `911fcfe18`；Step 13 本區塊已寫入。
+
+未開 PR、未 push、未改 backlog、未通知 lead/platform，符合試跑約束。
 
 ## 第二階段（OMMD-WATCH 2026-12-20 追加）：moda 路徑
 
