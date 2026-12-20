@@ -2,9 +2,9 @@
 **PR:** #461 https://github.com/wusung/oh-my-moda/pull/461
 **分支：** D-053-swe-20261922
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-053-swe-20261922
-**Head：** 0b0a07ce797d514f171fa4b6b3d974b51302fd88
+**Head：** 5c6929c8b8627a2094ccb6c49e0e07100bbcb9de
 **標題：** D-053: mcp scope 儲存與欄位對齊 Claude Code
-**開立：** task_pr.py 2026-12-20 08:56:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 09:08:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-053
@@ -12,7 +12,13 @@
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-053-swe-20261922
 **交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-053-swe-20261922.md
 
+## 本次修正（swe-20261927，PR #461 CI FAIL run 50562103568 job=lint）
+- 原因：`VIOLATION fn oh-my-moda/crates/oh-my-moda-cli/src/commands/mcp/add.rs::run 102 > 100`。
+- 修正：`add.rs::run` 的 env／header 迴圈改呼叫新 helper `parse_kv_list`（同檔，行為不變），`run` 降到 100 行以內。
+- 筆記：`docs/notes/swe/D-053.md`。
+
 ## git log --oneline main..HEAD
+5c6929c8b D-053: add::run 抽出 parse_kv_list 修 module_lint 函式行數超標（102 > 100）
 0b0a07ce7 D-053: mcp local scope 改存 ~/.ommd.json、type 欄位、OAuth discovery、--no-browser、拒絕 ws
 
 ## 改動（crates/oh-my-moda-cli/src/commands/mcp/）
@@ -42,8 +48,8 @@
 
 ## 測試
 - `cargo check --workspace --tests` 通過
-- `cargo test --workspace --no-fail-fast`：只有 `plugin::install::install_command_timed_out_sets_command_failed` 失敗（已知干擾 D-054），單獨重跑 9 passed
-- `module_lint`：MODULE-LINT OK 372
+- `cargo test --workspace --no-fail-fast`（5c6929c8b）：exit 0，合計 1448 passed／0 failed；`d053_mcp_scope` 8 passed
+- `python3 -I scripts/py/module_lint.py --base $(git merge-base main HEAD)`（5c6929c8b）：MODULE-LINT OK 373
 
 ## 不在範圍
 - user scope 位置（`~/.claude/mcp.json`）維持不變。
