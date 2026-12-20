@@ -148,3 +148,10 @@ OMMD-WATCH 已直接跑 `cargo check -p oh-my-moda-cli --tests` 取得 `Finished
   - `.../session_load/choice_store/tests.rs`（新增，已 ls 確認存在，3322 bytes）
 
 cargo check 由 OMMD-WATCH 代跑；未執行 cargo test／build／clippy，未 PR、未 push、未改 backlog、未通知 lead/platform。
+
+### 新增修正 commit（OMMD-WATCH 審查 648ca6c90 後）
+- Commit：`1f94cf356`（分支 `D-086-swe-ommd`）
+- 訊息：`D-086: 安全回歸測試用 repo 自帶 approved: true 條目（session_load/tests.rs）`
+- 變更：`session_load/tests.rs`，2 insertions / 2 deletions
+  - `approved_flag_does_not_load_without_user_setting` 兩處 `project(&["a"])` 改為 `[("a".to_string(), server(true, false))].into_iter().collect::<BTreeMap<_, _>>()`，使測試確實模擬 repo 自帶 `approved: true` 的情況，擋住舊程式碼回歸。
+- cargo check 由 OMMD-WATCH 代跑（不用再跑）；禁止 cargo test。
