@@ -1,6 +1,6 @@
 # REQ-035：`--agent` 與 `--agents`（自訂代理定義與以代理身分執行主會話）
 
-**狀態：** 待 PM 採用（SA 2026-12-20 依 CC 2.1.353 重核改寫；backlog SA-035，併入 SA-014／REQ-014；PM DONE-NOEVID 核對 23f8095e6）
+**狀態：** PM 已採用（2026-12-20；OQ-1／2／5 已裁決，OQ-3／4／6 待 Lead）（SA 2026-12-20 依 CC 2.1.353 重核改寫；backlog SA-035，併入 SA-014／REQ-014；PM DONE-NOEVID 核對 23f8095e6）
 
 ## 功能描述
 對標 Claude Code 的兩個啟動選項與一個設定鍵：
@@ -268,9 +268,11 @@ graph LR
   - `--agents-file` 不是 CC 選項（t30 `unknown option`），REQ-213 依據的文件敘述在 CC 文件中找不到；ommd 舊格式（陣列、單一物件含 `name`、欄位 `default_isolation`）在 CC 全部是錯誤。
   - 選項：A 直接移除、改照 CC；B 保留一版作為別名並在 stderr 印 deprecation，下一個 minor 移除。
   - SA 建議 B，與 REQ-289 OQ-1 同一過渡策略；REQ-213 改 Rejected（只保留過渡期別名說明）。
+  - **PM 裁決（2026-12-20）：採 B。** `--agents-file` 與 ommd 舊 JSON 格式（陣列、含 `name` 的單一物件、`default_isolation`）保留一個 minor，使用時 stderr 印一次 deprecation 指向 CC 格式 `--agents`；下一個 minor 移除。AC-035-07 補寫：過渡期舊格式 exit 0＋deprecation，移除後 exit 1。backlog SA-215（--agents-file，已 Done）加註棄用。
 - **OQ-2（PM）代理 `model` 欄位的值域（moda 例外候選）**
   - CC 接受別名（`sonnet`／`opus`／`haiku`／`inherit`）與完整 model id；ommd 模型清單來自 moda 端點。
   - SA 建議：接受 moda 端點清單內的 id 與 ommd 既有別名，`inherit`＝沿用主會話模型；別名對不到時的行為由 Lead 定（建議啟動時 exit 1 並列出可用模型）。此為 moda 平台例外，需 PM 核准。
+  - **PM 裁決（2026-12-20）：核准為 moda 平台例外。** 理由：模型清單來自 moda 端點，CC 的 `sonnet`／`opus`／`haiku` 別名在 moda 不一定對得到。值域＝moda 端點清單內的 model id＋ommd 既有別名＋`inherit`（沿用主會話模型）；對不到時的行為由 Lead 定（PM 同意 SA 建議：啟動時 exit 1 並列出可用模型）。
 - **OQ-3（Lead）`--model` 與代理 `model` 同時給時誰優先**
   - 文件未寫，本次未實測。建議 Lead 派工前以 `claude -p go --agents '{"r":{…,"model":"haiku"}}' --agent r --model sonnet` 實測後照 CC。
 - **OQ-4（Lead）互動模式是否套用代理 `permissionMode`**
@@ -278,9 +280,11 @@ graph LR
 - **OQ-5（PM）互動模式 header `@<name>` 與「列出可用代理」**
   - CC 以 header `@<name>` 顯示目前代理，列出可用代理靠 `/agents` 指令與 init `agents`；舊 REQ-014 AC-014-04／05 要求的「顯示目前代理、列出可用代理的指令」在 CC 對應 `/agents`。
   - SA 建議：本 REQ 只納入 header `@<name>` 與 init `agents`；`/agents` 指令另立 REQ（或併入 REQ-006），避免範圍擴大。
+  - **PM 裁決（2026-12-20）：採 SA 建議。** 本 REQ 只做 header `@<name>` 與 init `agents`；`/agents` 指令另立 REQ，SPRINT-FOCUS 結束（2026-12-22 03:00）後由 SA 提交，不併入本 REQ。
 - **OQ-6（Lead）`--resume`／`--continue` 時的 `--agents` 驗證與代理遺失警告**
   - CC 文件：resume 時 inline JSON 不驗證、檔案每次驗證；原代理遺失時印警告後以預設工具續接。本次未實測。建議列入第 2 段派工，Lead 實測後補 AC。
 
 ## 變更紀錄
 - （原版，日期未記）初版：`--agent`／`--agents` 基本 FR、AC 以 `Agent type: demo` placeholder 判定。
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）。合併 REQ-014（SA-014）為本 REQ 正本；黑箱實測 A～C（`/tmp/cc-sa014/out/`）；改寫 FR／AC 對標 CC 的 record 格式、逐欄驗證錯誤、`-p` 檔案路徑、`--agent` 不存在 exit 1、主會話取代系統提示／限制工具／換模型、設定鍵 `agent`；移除 `Agent type: …` placeholder AC 與 `default` 代理 fallback；`--agents-file` 列為非 CC 選項（OQ-1）。
+- 2026-12-20：PM 裁決 OQ-1＝B（舊格式與 --agents-file 別名一版＋deprecation）、OQ-2 核准 moda 例外（moda 端點 id＋ommd 別名＋inherit）、OQ-5 採 SA 建議（/agents 另立 REQ）；OQ-3／4／6 待 Lead。
