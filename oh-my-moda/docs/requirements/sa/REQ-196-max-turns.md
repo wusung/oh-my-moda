@@ -95,10 +95,13 @@ omd 現況（缺口，即 D-019）：
 | 超限輸出（json/stream-json） | `subtype=error_max_turns`，無 `result` | `subtype=error_max_turns`，`result`=wrap-up 非空 | 偏離，OQ-3 確認 |
 | Wrap-up 收斂 | 無 | 有（FR-196-05） | Lead 裁決有意新增 |
 | 上限環境變數 | 無（CC 無 env） | `OMMD_MAX_ITERATIONS`（過渡 `OMD_MAX_ITERATIONS`） | ommd 擴充（相容既有部署） |
-| 上限作用域 | 每 agentic turn（不含最終文字 turn） | 同（OQ-2 裁決） | 對齊 |
+| 上限作用域 | 每 agentic turn（不含最終文字 turn） | wrap-up turn 計入 `--max-turns`（Lead OQ-2(b)） | **有意偏離**：見下列「剛好 N 回合」 |
+| 任務剛好需要 N 回合（`--max-turns N`，N-1 個工具回合＋最終文字） | 第 N 回合為最終文字 → `success`，exit 0 | 第 N 回合被 wrap-up 佔用，模型無機會回最終文字 → `subtype=error_max_turns`，exit 1 | **有意偏離**（Lead OQ-2(b) 的副作用；PM 2026-12-20 判定不計 FAIL，依據 `docs/acceptance/SA-196.md` 疑點 C）。實測：`--max-turns 3`＋2 步任務 → 2 次工具＋1 次 wrap-up，`error_max_turns`。需要確保完成時把上限設為 N+1 |
+| `--max-turns 1` 收尾 | 無 wrap-up | 不送 wrap-up 請求給模型，收尾為 ommd **本地摘要**（非 FR-196-05 所寫「模型產出收尾訊息」） | **有意偏離**（OQ-2(b) 下的折衷：上限 1 時已無回合可給模型收尾；依據 `docs/acceptance/SA-196.md` 疑點 D，已載於 `docs/usage.md`） |
 | stream-json 佇列訊息 | 保留至下一 turn（各自上限） | FR-196-10 規格化 | 實作視現有 stream-json 支援度 |
 | no-progress 偵測 | 無對應公開行為 | 連續 3 次相同工具呼叫中止（D-005，不變） | ommd 既有強化，保留 |
 
 # 變更紀錄
 
 - 2026-12-05：初版。來源：Lead 交接單 handoff/D-019-req-sa.md；defect D-019（issue wusung/oh-my-moda#2，2026-12-05 使用者回報）；CC 行為依 code.claude.com/docs/en/cli-reference（`--max-turns` 條目，2026-12-05 讀取）與 code.claude.com/docs/en/agent-sdk/agent-loop（turn 定義、`error_max_turns`、無預設上限、無 wrap-up，2026-12-05 讀取）；ommd 現況依 `loop_.rs`（`DEFAULT_MAX_ITERATIONS`、`parse_u32_env`、LoopGuard、超限路徑）、`main.rs`（`error_max_turns` 於 `-p` 錯誤路徑輸出）、`sa012_output_format.rs`（`sa012_error_max_turns` 測試）實查。
+- 2026-12-20：依 PM（SA-196 驗收 PASS，8ce188dfc）於 Parity 附錄明列兩項有意偏離：wrap-up 計入 `--max-turns`（剛好 N 回合任務 ommd 為 `error_max_turns`、CC 為 success）與 `--max-turns 1` 本地摘要收尾；「上限作用域」列由「對齊」更正為有意偏離。依據 `docs/acceptance/SA-196.md` 疑點 C／D。
