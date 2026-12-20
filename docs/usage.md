@@ -323,6 +323,17 @@ Agent 工具啟動的 subagent 現在沿用主對話當下的模型（含 `/mode
 
 （對應 D-037）
 
+### Agent 工具的 subagent_type 只列可用類型（D-050）
+
+模型呼叫 Agent 工具時，`subagent_type` 可選的值改由實際登記的類型清單產生，不再列出沒有實作的類型。
+
+- 內建類型：`general-purpose`、`default`、`explorer`、`plan`、`code-review`、`claude-code-guide`。另外，用 `--agents` 載入的自訂類型也會出現在清單中，並且可以建立。
+- 未指定 `subagent_type` 時，預設使用 `general-purpose`（對齊 Claude Code）。
+- 已移除：`fork`、`claude`、`explore`、`statusline-setup`。這些類型原本列在清單上，選了卻會失敗。
+- 指定不存在的類型時，錯誤訊息會列出可用類型，例：`Invalid subagent_type: X. Expected one of [...]`。
+
+（對應 D-050）
+
 ### --no-chrome 選項（SA-058 / REQ-058）
 
 `ommd`（`claude`）啟動參數新增 `--no-chrome`（SetTrue bool）：
