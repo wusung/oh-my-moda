@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50578335594 base=50577598723 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-058.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-058.md（新建）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）」（commit c383803d9）。
+- 清理：worktree 已移除；`Deleted branch D-058-swe-20261940 (was e35f4977a)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 13:32
+**Done：** 2026-12-20 13:32
