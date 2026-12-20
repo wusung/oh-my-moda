@@ -2,11 +2,40 @@
 **PR:** #490 https://github.com/wusung/oh-my-moda/pull/490
 **分支：** SA-303-swe-20261953
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20261953
-**Head：** ecca006d1fe999cebd71d722279593c5400a729f
+**Head：** b942d3c5a11427e4a6836108ad615e8c9298556a
 **標題：** SA-303: 互動輸入改為 raw-mode 行編輯器（REQ-285）
-**開立：** task_pr.py 2026-12-20 14:49:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 16:04:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**Task ID：** SA-303　**分支：** SA-303-swe-20261953　**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20261953
+
+## 本次修正（第三次退回：與 main 衝突，head ecca006d1，handoff/SA-303-verify-fail.md）
+以 `git merge main`（不 rebase；main 新增 122 個 commit）解衝突，衝突 2 檔皆來自 D-064（PR #497，未設模型不送請求）：
+- **`crates/oh-my-moda-cli/src/interactive.rs` `handle_input_line`**：兩邊都保留——先 `setup::model_unset::block_unset_turn`（D-064），再 `goal_loop::run_turn`（SA-118／REQ-285 FR-285-06 可中斷回合）。
+- **`tests/d018_input_echo.rs`（modify/delete）**：本單已把它改寫為 `req285_*`，維持刪除；main 對它的改動（D-064：PTY 測試明確設 `OMMD_MODEL=moda`）移植到取代檔 `tests/req285_pty/mod.rs`（PTY 環境）與 `tests/req285_non_tty.rs`（`env_clear` 的管線環境）。
+- 語意檢查：`git diff ecca006d1...main -- crates` 無 stdin／termios／`stdin_gate`／`turn_interrupt` 相關新增（唯一 stdin 改動是子程序 `Stdio::null()`）。
+- `module-baseline.json` 無衝突；與 main 相比仍只差 `interactive_loop` 226 一行。
+
+### 本輪驗證
+- `cargo check --workspace --tests`：通過。`python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 447。
+- `cargo test --workspace --no-fail-fast`：合計 1686 passed、14 failed；本單測試全通過：req285_ctrl_keys 5、req285_echo_edit 4、req285_non_tty 4、req285_restore 6、req285_typeahead_paste 3、sa118_interrupt 5、sa201_paste_collapse 4、sa096_statusline 5。
+- **14 項失敗不是本單造成，main 本身就會失敗（不在本單範圍、未修）：** `oh-my-moda-cli` d060_max_tokens（3）、sa104_background_flow `bg_session_records_output_and_attach_resumes`（1）、sa133_unchecked_action（5）、sa202（2）；`oh-my-moda-model` d060_max_tokens `f_moda_*`（2）。測試檔與 main 位元組相同（`git diff main` 空），錯誤為 D-064 的 `no model configured`（測試未設 `OMMD_MODEL`）。在 main（ace979cf2）的 detached worktree 實跑，結果完全相同：cli d060 0/3、sa104 2 passed 1 failed、sa133 0/5、sa202 1 passed 2 failed、model d060 6 passed 2 failed。應由 D-064 後續單補這些測試的模型設定。
+
+### Commits
+```
+b942d3c5a SA-303: 合併 main 解衝突（interactive.rs 保留 D-064 block_unset_turn＋SA-118 run_turn；d018 維持刪除，D-064 OMMD_MODEL 移植到 req285 測試 helper）
+ecca006d1 SA-303: 合併 main 解 module-baseline.json 衝突（interactive_loop 以 --write-baseline 重算為 226，main.rs::main 依 main 刪除）
+c391cb30d Merge branch 'main' into SA-303-swe-20261953
+d44a157ff SA-303: 合併 main 解衝突，整合 SA-118 回合中斷與 stdin_gate
+648e89f69 SA-303: 互動輸入改為 raw-mode 行編輯器（REQ-285）
+```
+
+### 驗收條件
+REQ-285 AC-285-01～11（對照表見以下前一輪說明，未變）。
+
+---
+（以下為前一輪 PR 說明）
+
 **Task ID：** SA-303　**分支：** SA-303-swe-20261953　**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20261953
 
 ## 本次修正（第二次退回：與 main 衝突，head c391cb30d，handoff/SA-303-verify-fail.md）

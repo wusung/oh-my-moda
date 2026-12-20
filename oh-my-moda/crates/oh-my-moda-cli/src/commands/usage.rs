@@ -4,10 +4,16 @@
 //! 所有花費數字為本機估算（list price × data residency 1.1×，非帳單依據）。
 //! `/cost` 與 `/stats` 為 `/usage` 別名。
 
-use crate::*;
+mod breakdown;
+mod plan;
+
+pub(crate) use breakdown::Window;
+#[cfg(test)]
+use breakdown::plan_breakdown;
 use clap::Args;
 use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_agent::history::{estimate_tokens, read_history, HistoryEntry};
+use oh_my_moda_config::model_pricing::{ModelPricing, PriceRule};
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -40,14 +46,6 @@ struct SessionStats {
     total_output_tokens: u64,
     total_cache_read_tokens: u64,
     total_cache_write_tokens: u64,
-}
-
-/// plan usage breakdown 的單一資源項（share ≥10% 才列出）。
-#[derive(Debug, Clone, Default)]
-struct ResourceUsage {
-    name: String,
-    tokens: u64,
-    share: f64,
 }
 
 /// 模型定價表（list price，僅供本機估算；非官方帳單）。
@@ -110,9 +108,28 @@ fn model_price_table() -> HashMap<String, ModelPrice> {
     m
 }
 
-/// 查詢模型定價（未知模型回傳 None）。
+/// 正規化模型名稱：小寫、去掉 provider 前綴（`anthropic/`）。
+fn normalize_model(model: &str) -> String {
+    let lower = model.trim().to_ascii_lowercase();
+    lower.rsplit('/').next().unwrap_or(&lower).to_string()
+}
+
+/// 查詢模型 list price：先比對完整名稱（`.`／`-` 版號皆可），再依 opus／sonnet／haiku
+/// 家族取最新一代；未知模型回傳 None。
 fn model_price(model: &str) -> Option<ModelPrice> {
-    model_price_table().get(model).cloned()
+    let table = model_price_table();
+    let norm = normalize_model(model);
+    if let Some(p) = table.get(&norm) {
+        return Some(p.clone());
+    }
+    let dotted = norm.replacen("-4-5", "-4.5", 1).replacen("-3-5", "-3.5", 1);
+    if let Some(p) = table.get(&dotted) {
+        return Some(p.clone());
+    }
+    let family = [("opus", "claude-opus-4.5"), ("sonnet", "claude-sonnet-4.5"), ("haiku", "claude-haiku-3.5")]
+        .iter()
+        .find(|(f, _)| norm.contains(f))?;
+    table.get(family.1).cloned()
 }
 
 /// 計算單一模型的預估花費（USD）。
@@ -125,25 +142,48 @@ fn estimated_cost_usd(usage: &ModelUsage, price: ModelPrice, pricing_factor: f64
     cost * pricing_factor * DATA_RESIDENCY_FACTOR
 }
 
-/// 從 history entries 統計用量（純函式，未分模型時歸入 "default"）。
-fn stats_from_history(entries: &[HistoryEntry]) -> SessionStats {
+/// 依 managed settings `modelPricing` 解析單一模型的花費：
+/// 回傳 `(花費, 是否採用組織費率)`；無 list price 也無組織費率時回傳 `None`。
+fn model_cost(model: &str, usage: &ModelUsage, pricing: &ModelPricing) -> Option<(f64, bool)> {
+    let list = model_price(model);
+    match pricing.rule_for(model) {
+        Some(PriceRule::Multiplier(f)) => list.map(|p| (estimated_cost_usd(usage, p, f), true)),
+        Some(PriceRule::Rates(r)) => {
+            let p = ModelPrice {
+                input_per_million: r.input,
+                output_per_million: r.output,
+                cache_read_per_million: r.cache_read,
+                cache_write_per_million: r.cache_write,
+            };
+            Some((estimated_cost_usd(usage, p, 1.0), true))
+        }
+        None => list.map(|p| (estimated_cost_usd(usage, p, 1.0), false)),
+    }
+}
+
+/// 從 history entries 統計用量（純函式；全部歸入目前模型 `model`）。
+/// tool result 會回送給模型，計為 input tokens。
+fn stats_from_history(entries: &[HistoryEntry], model: &str) -> SessionStats {
     let mut stats = SessionStats::default();
     for entry in entries {
         match entry {
             HistoryEntry::User { text } => {
                 stats.total_input_tokens += estimate_tokens(text);
             }
-            HistoryEntry::Assistant { text, .. } => {
+            HistoryEntry::Assistant { text, tool_calls } => {
                 stats.total_output_tokens += estimate_tokens(text);
+                for call in tool_calls {
+                    stats.total_output_tokens += estimate_tokens(&call.arguments.to_string());
+                }
             }
             HistoryEntry::ToolResult { content, .. } => {
-                stats.total_output_tokens += estimate_tokens(content);
+                stats.total_input_tokens += estimate_tokens(content);
             }
         }
     }
     if stats.total_input_tokens > 0 || stats.total_output_tokens > 0 {
         stats.models.insert(
-            "default".to_string(),
+            model.to_string(),
             ModelUsage {
                 input_tokens: stats.total_input_tokens,
                 output_tokens: stats.total_output_tokens,
@@ -154,38 +194,10 @@ fn stats_from_history(entries: &[HistoryEntry]) -> SessionStats {
     stats
 }
 
-/// 讀取指定 session 的歷史並統計。
-fn session_stats(session_id: &uuid::Uuid) -> Option<SessionStats> {
-    let store = SessionStore::with_default_dir();
-    let path = store.messages_path(session_id);
-    let entries = read_history(&path).ok()?;
-    Some(stats_from_history(&entries))
-}
-
-/// 計算 plan usage breakdown（按資源歸因，share ≥10% 才列出，依 tokens 降冪）。
-fn plan_breakdown(resources: &[(&str, u64)]) -> Vec<ResourceUsage> {
-    let total: u64 = resources.iter().map(|(_, t)| *t).sum();
-    if total == 0 {
-        return Vec::new();
-    }
-    let mut out: Vec<ResourceUsage> = resources
-        .iter()
-        .map(|(name, tokens)| ResourceUsage {
-            name: name.to_string(),
-            tokens: *tokens,
-            share: *tokens as f64 / total as f64 * 100.0,
-        })
-        .filter(|r| r.share >= 10.0)
-        .collect();
-    out.sort_by(|a, b| b.tokens.cmp(&a.tokens));
-    out
-}
-
-/// 從 managed settings 取得定價因子（預設 1.0＝list price）。
-fn managed_pricing_factor(_settings: &oh_my_moda_config::settings::Settings) -> f64 {
-    // REQ-081 FR-081-02：managed settings 有 modelPricing 時使用其費率。
-    // 目前組織管理平面未實作，預設 list price（因子 1.0）。
-    1.0
+/// 讀取指定 session 的歷史並統計（歷史檔不存在 → None）。
+fn session_stats(store: &SessionStore, session_id: &uuid::Uuid, model: &str) -> Option<SessionStats> {
+    let entries = read_history(&store.messages_path(session_id)).ok()?;
+    Some(stats_from_history(&entries, model))
 }
 
 /// `ommd usage` / `ommd cost` / `ommd stats` 參數。
@@ -194,50 +206,65 @@ pub(crate) struct UsageArgs {
     /// 顯示詳細分解（技能／subagent／plugin／MCP server 歸因）。
     #[clap(long, action = clap::ArgAction::SetTrue)]
     pub(crate) detail: bool,
+    /// 歸因視窗：`d`（24h，預設）或 `w`（7d）；指定時隱含 --detail。
+    #[clap(long, value_parser = breakdown::parse_window)]
+    pub(crate) window: Option<Window>,
 }
 
-/// 執行 `ommd usage` / `ommd cost` / `ommd stats`（讀取 OMMD_SESSION_ID 環境變數）。
-pub(crate) fn run(args: UsageArgs) {
-    let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
-    let pricing_factor = managed_pricing_factor(&settings);
+fn now_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
 
+/// 執行 `ommd usage` / `ommd cost` / `ommd stats`。
+/// session 取自 `OMMD_SESSION_ID`，其次為全域 `--session-id`。
+pub(crate) async fn run(args: UsageArgs, session_flag: Option<String>) {
+    let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
+    let model = settings.model_name();
+    let (pricing, warnings) = oh_my_moda_config::model_pricing::load_managed();
+    for w in &warnings {
+        eprintln!("ommd usage：{w}");
+    }
+    let store = SessionStore::with_default_dir();
     let session_id = std::env::var("OMMD_SESSION_ID")
         .ok()
-        .and_then(|s| uuid::Uuid::parse_str(&s).ok());
-    let stats = session_id.as_ref().and_then(|id| session_stats(id));
+        .or(session_flag)
+        .and_then(|s| uuid::Uuid::parse_str(s.trim()).ok());
+    let stats = session_id.as_ref().and_then(|id| session_stats(&store, id, &model));
 
-    print!("{}", build_usage_output(stats.as_ref(), pricing_factor, args.detail));
-}
-
-/// 執行 `ommd usage` 並以指定 session ID 回傳輸出字串（供斜線命令使用）。
-pub(crate) fn run_with_session(session_id: Option<&uuid::Uuid>, args: UsageArgs) -> String {
-    let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
-    let pricing_factor = managed_pricing_factor(&settings);
-    let stats = session_id.and_then(|id| session_stats(id));
-    build_usage_output(stats.as_ref(), pricing_factor, args.detail)
+    let mut out = build_usage_output(stats.as_ref(), &pricing);
+    out.push('\n');
+    out.push_str(&plan::section(now_unix()).await);
+    if args.detail || args.window.is_some() {
+        let window = args.window.unwrap_or_default();
+        let att = breakdown::collect_window(&SessionStore::default_dir(), window, std::time::SystemTime::now());
+        out.push('\n');
+        out.push_str(&breakdown::render(&att, window));
+    }
+    print!("{out}");
 }
 
 /// 建構 Session 區塊與 Prompt cache 行（有 stats 時）。
-fn build_usage_section(stats: &SessionStats, pricing_factor: f64, detail: bool) -> String {
+fn build_usage_section(stats: &SessionStats, pricing: &ModelPricing) -> String {
     let mut out = String::new();
-    let rate_label = if pricing_factor < 1.0 {
-        " (at your organization's configured rates)"
-    } else {
-        ""
-    };
-
     let mut total_cost = 0.0;
-    for (model, usage) in &stats.models {
-        if let Some(price) = model_price(model) {
-            total_cost += estimated_cost_usd(usage, price, pricing_factor);
-        }
+    let mut configured = false;
+    let mut models: Vec<_> = stats.models.iter().collect();
+    models.sort_by(|a, b| a.0.cmp(b.0));
+    let costs: Vec<_> = models.iter().map(|(m, u)| model_cost(m, u, pricing)).collect();
+    for (cost, org) in costs.iter().flatten() {
+        total_cost += cost;
+        configured |= *org;
     }
+    let rate_label = if configured { " (at your organization's configured rates)" } else { "" };
 
     writeln!(out, "ommd usage").unwrap();
     writeln!(out, "============").unwrap();
     writeln!(out).unwrap();
     writeln!(out, "Session 區塊：").unwrap();
-    writeln!(out, "  預估花費：${:.2}{}（估算，非帳單依據）", total_cost, rate_label).unwrap();
+    writeln!(out, "  Estimated cost（預估花費）：${:.4}{}（估算，非帳單依據）", total_cost, rate_label).unwrap();
     writeln!(out, "  總輸入 tokens：{}", stats.total_input_tokens).unwrap();
     writeln!(out, "  總輸出 tokens：{}", stats.total_output_tokens).unwrap();
     if stats.total_cache_read_tokens > 0 {
@@ -253,12 +280,7 @@ fn build_usage_section(stats: &SessionStats, pricing_factor: f64, detail: bool) 
     writeln!(out, "  行數增刪：本機未記錄").unwrap();
     writeln!(out).unwrap();
     writeln!(out, "分模型用量：").unwrap();
-    for (model, usage) in &stats.models {
-        let price = match model_price(model) {
-            Some(p) => p,
-            None => continue,
-        };
-        let cost = estimated_cost_usd(usage, price, pricing_factor);
+    for ((model, usage), cost) in models.iter().zip(&costs) {
         writeln!(out, "  {}:", model).unwrap();
         writeln!(out, "    input: {} tokens", usage.input_tokens).unwrap();
         writeln!(out, "    output: {} tokens", usage.output_tokens).unwrap();
@@ -268,31 +290,25 @@ fn build_usage_section(stats: &SessionStats, pricing_factor: f64, detail: bool) 
         if usage.cache_write_tokens > 0 {
             writeln!(out, "    cache write: {} tokens", usage.cache_write_tokens).unwrap();
         }
-        writeln!(out, "    預估花費：${:.2}（估算，非帳單依據）", cost).unwrap();
+        match cost {
+            Some((c, _)) => writeln!(out, "    預估花費：${:.4}（估算，非帳單依據）", c).unwrap(),
+            None => writeln!(
+                out,
+                "    預估花費：無 list price，未計入（可由 managed settings modelPricing 設定費率）"
+            )
+            .unwrap(),
+        }
     }
     writeln!(out).unwrap();
     writeln!(out, "Prompt cache：no prompt caching reported by the API").unwrap();
-
-    if detail {
-        writeln!(out).unwrap();
-        writeln!(out, "Plan usage breakdown（本機近似，不含其他裝置/claude.ai）：").unwrap();
-        let breakdown = plan_breakdown(&[]);
-        if breakdown.is_empty() {
-            writeln!(out, "  （無可用歸因資料）").unwrap();
-        } else {
-            for r in &breakdown {
-                writeln!(out, "  {}: {} tokens ({:.0}% share)", r.name, r.tokens, r.share).unwrap();
-            }
-        }
-    }
     out
 }
 
-/// 建構完整的 usage 輸出字串（含無 session 時的降級訊息）。
-fn build_usage_output(stats: Option<&SessionStats>, pricing_factor: f64, detail: bool) -> String {
+/// 建構 Session 輸出字串（含無 session 時的降級訊息）。
+fn build_usage_output(stats: Option<&SessionStats>, pricing: &ModelPricing) -> String {
     let mut out = String::new();
     match stats {
-        Some(s) => out.push_str(&build_usage_section(s, pricing_factor, detail)),
+        Some(s) => out.push_str(&build_usage_section(s, pricing)),
         None => {
             writeln!(out, "ommd usage").unwrap();
             writeln!(out, "============").unwrap();

@@ -51,3 +51,5 @@
 - 預設用量端點：moda／LiteLLM 無 plan usage 端點（REQ-081 開放問題），未設 `OMMD_USAGE_ENDPOINT` 時不發請求並明示。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #506 4143413afab4bd392c02459e7cc9debe369a8c74（pr_merge.py）
