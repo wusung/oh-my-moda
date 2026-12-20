@@ -381,6 +381,7 @@ blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交�
     case "$(backlog_status "$re" 2>/dev/null)" in Done|Deployed|Verified) return 0 ;; esac
   fi
   reply_section "$f" | grep -qP '^\s*\*\*(Done|結案|作廢|取消|不需修)[^*]*\*\*' && return 0
+  reply_section "$f" | python3 -I "$ROOT/scripts/py/close_marker.py" base && return 0   # 結案標記單一定義（上一行既有判定依 bash_lint 保留不改；本行補 **完成：**，2026-12-20）
   # 已被後續事實取代：單（ID 與內文）提到的候選版全都已出版（tag 存在）；或提到的出版阻斷單全都在 Reply 判「**不需修：**」
   #   （2026-12-08 真系統試算：RELEASE-fail-v0.1.4-rc.3-swe-fix 在 rc.3 出版後、INTEGRATE-fail-8cb5941-fix 在原單判不需修後仍會被誤判閒置）
   local txt v r n=0 ok=0 rf; txt="$id $(cat "$f" 2>/dev/null)"
