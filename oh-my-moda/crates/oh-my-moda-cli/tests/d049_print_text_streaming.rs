@@ -71,6 +71,12 @@ fn start_slow_backend() -> u16 {
             let Ok(mut stream) = stream else { break };
             let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
             let body = read_request(&mut stream);
+            if body.is_empty() {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆（GET 無 body）
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
+            }
             let evs = sse_events();
             if body.contains("\"stream\":true") {
                 let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
