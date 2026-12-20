@@ -20,13 +20,30 @@
 - FR-115-07：`/status` 或 `/mcp` 的診斷輸出應能區分「被政策隱藏」與「不存在」，至少在 debug log 中提供。
 - FR-115-08（Lead 裁決 2026-12-20，見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-124-swe-20261881.md）：`deniedMcpServers` 是陣列，每個元素是物件，寫法對齊 CC managed settings：
   - 名稱型：`{ "serverName": "<名稱>" }`。
-  - URL 型：`{ "serverUrl": "<URL>" }`。
-  - 其他形狀在載入時報錯，錯誤要能定位到設定檔與元素位置。其他形狀包括：字串元素（例 `"name:example"`）、沒有這兩個鍵的物件、值不是字串。
-- FR-115-09（Lead 裁決）：URL 比對前只做兩種正規化：scheme 與 host 轉小寫、去掉結尾的 `/`。其餘部分精確比對，不做子網域或模糊推斷（NFR-115-02）。
+  - URL 型：`{ "serverUrl": "<URL 或含 * 的 URL 樣式>" }`（萬用字元見 FR-115-10）。
+  - 指令型：`{ "serverCommand": ["npx", "-y", "@modelcontextprotocol/server-filesystem", "."] }`（指令與全部參數依序列出），值為非空的字串陣列（見 FR-115-11；PM 裁決 OQ-4，D-094 放寬）。
+  - 每個物件只能有上述其中一個鍵。
+  - 其他形狀在載入時報錯，錯誤要能定位到設定檔與元素位置。其他形狀包括：
+    - 字串元素，例 `"name:example"`。
+    - 三個鍵都沒有的物件，或同時有兩個以上鍵的物件。
+    - `serverName`／`serverUrl` 的值不是字串。
+    - `serverCommand` 的值不是非空字串陣列。
+- FR-115-09（Lead 裁決）：URL 比對前只做兩種正規化：scheme 與 host 轉小寫、去掉結尾的 `/`。不含 `*` 的部分精確比對，不做子網域或模糊推斷（NFR-115-02）。
+- FR-115-10（PM 裁決 OQ-4，D-094，v0.10.0）：`serverUrl` 支援 `*` 萬用字元，規則依 CC managed-mcp 文件「How serverUrl entries match」。
+  - `*` 可出現在 scheme、host、port、path 任一段；整個 scheme 也可以是 `*`。例：`*://staging.example.com:*/*`。
+  - host 比對不分大小寫，忽略結尾的 FQDN 點；path 分大小寫。
+  - 沒寫 port 時：
+    - host 寫成完整名稱：只比對該 scheme 的預設 port（https 443、http 80）。
+    - host 含 `*`：比對所有 port。
+  - 樣式沒有 path 時，比對該 host 的所有 path。
+  - 萬用字元是 CC 寫法，不算 NFR-115-02 所禁止的模糊推斷。
+- FR-115-11（PM 裁決 OQ-4，D-094，v0.10.0）：`serverCommand` 以完整指令陣列精確比對 stdio server。
+  - 比對範圍是設定中的指令加參數，所有元素依序逐一相同才算命中；少一個或多一個參數都不命中。
+  - 不比對 `env`。
 
 # 非功能需求
 - NFR-115-01：隱藏動作不得發起對 connector 端點的額外網路請求（純本地過濾）。
-- NFR-115-02：規則比對為精確字串比對（名稱比對名稱、URL 比對正規化後的 URL）；不做模糊或子網域推斷。
+- NFR-115-02：規則比對為精確比對：名稱比對名稱、URL 比對正規化後的 URL、指令比對完整陣列。不做模糊或子網域推斷；唯一例外是 `serverUrl` 中明寫的 `*` 萬用字元（FR-115-10）。
 - NFR-115-03：變更 `deniedMcpServers` 後無需重啟即依一般 settings 熱重載行為生效（或明示需重啟）。
 
 # 驗收條件（可測試）
@@ -41,6 +58,22 @@
 - AC-115-06：形狀錯誤。
   - 設定 `"deniedMcpServers": ["name:example"]`（字串元素）或 `[{ "foo": "x" }]` 時，載入報錯。
   - 錯誤訊息含設定檔路徑與元素索引（例 `deniedMcpServers[0]`）。
+  - D-094 後補驗：`[{ "serverCommand": [] }]`、`[{ "serverCommand": "npx" }]`、`[{ "serverName": "a", "serverUrl": "https://h/mcp" }]` 也都載入報錯。
+  - D-094 後補驗：`[{ "serverCommand": ["node", "server.js"] }]` 正常載入，不報錯。
+- AC-115-07（FR-115-10，D-094）：`serverUrl` 萬用字元。
+  - 設定 `[{ "serverUrl": "https://*.untrusted.example.com/*" }]`：
+    - `https://a.untrusted.example.com/mcp` 與 `https://a.untrusted.example.com:8443/mcp` 都不出現（host 含 `*` 時比對所有 port）。
+    - `https://untrusted.example.com.evil.com/mcp` 仍然出現。
+  - 設定 `[{ "serverUrl": "https://staging.example.com/*" }]`：
+    - `https://staging.example.com/api` 不出現。
+    - `https://staging.example.com:8443/api` 仍然出現（完整 host 只比對預設 port）。
+  - 設定 `[{ "serverUrl": "*://staging.example.com:*/*" }]`：上述兩個 staging server 都不出現。
+  - host 大小寫：`https://Staging.Example.com/*` 與小寫寫法效果相同。
+- AC-115-08（FR-115-11，D-094）：`serverCommand` 精確比對。
+  - 設定 `[{ "serverCommand": ["npx", "-y", "@modelcontextprotocol/server-filesystem", "."] }]`：
+    - 以完全相同指令啟動的 stdio server 不出現。
+    - 缺少 `-y`，或多一個 `--flag` 的 server 仍然出現。
+    - 指令相同、`env` 不同的 server 不出現（`env` 不比對）。
 - AC-115-04：移除名稱型項目後，對應 connector 重新出現（熱重載或重啟後）。
 - AC-115-05：project settings 的 `deniedMcpServers` 不得覆寫 managed settings 的同名設定。
 
@@ -67,6 +100,9 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
   - 本次只依 Lead 裁決修訂，沒有把這兩項加進 FR；SA-124 已依裁決實作並 PASS。
   - 是否補齊（另立任務），或列為 moda 例外，請 PM 裁決。
   - SA 建議另立任務補齊：對標 CC，且萬用字元屬於 CC 寫法，不算模糊推斷。
+  - **PM 裁決（2026-12-20）：** 對標 CC，`serverCommand` 與 `serverUrl` 萬用字元另立 D-094（v0.10.0）。萬用字元是 CC 寫法，不算 NFR-115-02 的模糊推斷。SA-124 的驗收結果不回頭改。
+    - 已寫入：FR-115-08 放寬形狀清單；新增 FR-115-10、FR-115-11；NFR-115-02 加例外；新增 AC-115-07、AC-115-08；AC-115-06 補驗項。
+- OQ-5（PM，2026-12-20 新增，非阻擋）：CC 在比對前，會先展開 `serverCommand`／`serverUrl` 中的 `${VAR}` 與 `${VAR:-default}`（政策項目從釘選的環境展開，v2.1.219 起）。D-094 範圍沒有包含這一點，是否一併納入請 PM 裁決。SA 建議列入 D-094 的後續項，不擋 v0.10.0。
 
 # 變更紀錄
 - 2026-12-05：初版，依 CC 2.1.330 changelog 撰寫。
@@ -75,3 +111,8 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
   - AC-115-01～03 改用物件寫法，新增 AC-115-06（形狀錯誤）。
   - 三項舊開放問題標為已裁決。
   - 新增 OQ-4：CC 的 `serverCommand` 與 `serverUrl` 萬用字元，待 PM 裁決。
+- 2026-12-20：PM 採用 de7020ba8／089e76cde，並裁決 OQ-4。
+  - 依 D-094 放寬 FR-115-08 的形狀清單。
+  - 新增 FR-115-10（`serverUrl` 萬用字元）、FR-115-11（`serverCommand`）。
+  - 新增 AC-115-07／08，AC-115-06 補驗項；NFR-115-02 加例外。
+  - 新增 OQ-5（環境變數展開）。
