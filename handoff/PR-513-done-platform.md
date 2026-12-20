@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50607558207 base=50605635429 known=18`（13 個 FIXED；剩 d060_max_tokens 5 個屬 D-060 PR #514）
+- 報告：新建 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/MAIN-CI-fail-b3edeebdc874.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/MAIN-CI-fail-b3edeebdc874.md；只改測試、無使用者入口，未改 usage；commit 0790720eb
+- 清理：worktree /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-b3edeebdc874-swe-20262007 已移除；分支 MAIN-CI-fail-b3edeebdc874-swe-20262007 已以 -d 刪除
+- 通知：已以 herdr 通知 lead（wD:pT）
+**收尾完成：** 2026-12-20 19:51
+**Done：** 2026-12-20 19:51

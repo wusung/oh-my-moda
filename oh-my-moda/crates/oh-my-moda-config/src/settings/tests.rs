@@ -418,7 +418,7 @@ fn test_permission_prompts_from_str_value() {
     assert_eq!(PermissionPrompts::from_str_value("AUTO").unwrap(), PermissionPrompts::Auto);
     assert_eq!(PermissionPrompts::from_str_value("Deny").unwrap(), PermissionPrompts::Deny);
     let err = PermissionPrompts::from_str_value("bogus").unwrap_err();
-    assert!(err.contains("user") && err.contains("auto") && err.contains("deny"));
+    assert!(err.contains("host") && err.contains("none"));
 }
 
 fn make_settings(allow: Vec<&str>, deny: Vec<&str>) -> Settings {

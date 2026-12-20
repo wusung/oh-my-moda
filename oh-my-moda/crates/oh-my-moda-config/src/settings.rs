@@ -366,6 +366,12 @@ pub struct PermissionsSettings {
     /// 設為 true 時整體封鎖所有寫入工作樹外的檔案嘗試（REQ-189 FR-189-10）。
     #[serde(default)]
     pub block_writes_outside_working_directories: bool,
+    /// REQ-043：`--print` 執行（無終端回答者；`host` 只由 `prompt_tool` 回答）。僅 CLI 設定。
+    #[serde(skip)]
+    pub headless: bool,
+    /// REQ-043 FR-043-04：`--permission-prompt-tool mcp__<server>__<tool>`。僅 CLI 設定。
+    #[serde(skip)]
+    pub prompt_tool: Option<String>,
 }
 #[derive(Debug, Deserialize, Clone, Default)]
 pub struct KeybindingsSettings {
@@ -429,56 +435,7 @@ impl Default for HookCommand {
 }
 
 pub use crate::permission_mode::PermissionMode;
-/// Who answers permission prompts for the agent.
-///
-/// This is independent of [`PermissionMode`]: the mode decides *whether* a
-/// prompt is needed; this setting decides *who answers* that prompt.
-#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum PermissionPrompts {
-    /// Interactively ask the user to approve or deny (default).
-    #[default]
-    User,
-    /// Automatically approve permission prompts without asking.
-    Auto,
-    /// Automatically deny permission prompts without asking.
-    Deny,
-}
-
-impl PermissionPrompts {
-    /// All valid target values, in canonical order.
-    pub const ALL: [PermissionPrompts; 3] = [
-        PermissionPrompts::User,
-        PermissionPrompts::Auto,
-        PermissionPrompts::Deny,
-    ];
-
-    /// Parse a target value (case-insensitive). Returns `Err` with a message listing valid values.
-    pub fn from_str_value(value: &str) -> Result<Self, String> {
-        match value.to_ascii_lowercase().as_str() {
-            "user" => Ok(PermissionPrompts::User),
-            "auto" => Ok(PermissionPrompts::Auto),
-            "deny" => Ok(PermissionPrompts::Deny),
-            other => Err(format!(
-                "invalid permission-prompts target '{}': expected one of 'user', 'auto', 'deny'",
-                other
-            )),
-        }
-    }
-    /// Canonical string form used for parsing and display.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            PermissionPrompts::User => "user",
-            PermissionPrompts::Auto => "auto",
-            PermissionPrompts::Deny => "deny",
-        }
-    }
-}
-impl std::fmt::Display for PermissionPrompts {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
+pub use crate::permission_prompts::PermissionPrompts;
 
 /// Skills configuration
 #[derive(Debug, Deserialize, Clone, Default)]

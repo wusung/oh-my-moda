@@ -280,6 +280,29 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 （對應 SA-066）
 
+### MCP 伺服器錯誤訊息：Server message 列（SA-131 / REQ-122）
+
+`ommd mcp get <name>` 對已核准的遠端 HTTP MCP 伺服器做健康檢查時，若伺服器回傳 JSON-RPC 錯誤，會多顯示一列伺服器自己的錯誤訊息，方便判斷是權杖、權限還是政策問題：
+
+```
+$ ommd mcp get deny
+  ...
+  健康檢查：不可達（JSON-RPC 錯誤 -32000）
+  Server message（來源：遠端伺服器）：forbidden: bad token
+```
+
+- 健康檢查列保留 JSON-RPC 錯誤碼；HTTP 狀態非 200（例如 403）但本體是 JSON-RPC 錯誤時同樣顯示。錯誤的 `data` 欄位不顯示。
+- 伺服器正常回應時不顯示這一列；伺服器恢復正常後再查，也不會殘留之前的訊息。
+- 非 JSON-RPC 的失敗（例如 HTTP 401）只顯示 HTTP 狀態，例如 `不可達（HTTP 401 Unauthorized）`，不顯示 Server message。
+- 這一列只是顯示：不重新連線、不重試，也不改變 `.mcp.json` 等的核准狀態。
+- 訊息超過 1000 字元會截斷並標示 `…（已截斷，超過 1000 字元）`；ESC、CR、BEL 等控制字元會去除，不會在終端機執行控制序列。
+
+已知限制：
+- 互動模式的 `/mcp` 選單尚未提供（SA-304），目前只能用 `ommd mcp get` 查看。
+- C1 控制字元（例如 U+009B）尚未過濾（D-091，預定 v0.10.0 修正）。
+
+（對應 SA-131）
+
 ### deniedMcpServers：以政策隱藏 MCP 伺服器（SA-124 / REQ-115）
 
 在 settings（managed／custom／user／project 任一層）加 `deniedMcpServers` 陣列，被列入的 MCP 伺服器不會出現在 `ommd mcp list`／`get`／`login`，也不會被 `--mcp-config` 載入。
@@ -628,6 +651,14 @@ ommd doctor
 ### --max-tokens 旗標（對應 SA-073）
 
 `--max-tokens <N>` 控制模型輸出的最大 token 數，防止回應過長導致成本過高或輸出截斷。
+
+- `N` 必須是 ≥ 1 的整數。`0`、負數、小數或非數字（例如 `--max-tokens -5`、`--max-tokens=-5`、`abc`、`1.5`）都會印 `Error: invalid max-tokens value` 並以 exit 1 結束；這項檢查在連線模型之前進行。
+- 空白分隔的負數（`--max-tokens -5`）也會進入上述檢查，不再被當成未知旗標（exit 2）。`--max-tokens --print` 這類寫法不會把下一個旗標當成值。
+
+```bash
+ommd --max-tokens 50 -p "test"    # 請求的 max_tokens=50
+ommd --max-tokens -5 -p "test"    # Error: invalid max-tokens value，exit 1
+```
 
 （對應 SA-073）
 
@@ -1961,3 +1992,31 @@ Hook 腳本若需要呼叫模型端點，請自行從憑證檔或其他來源取
 session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目錄，在 Unix 上權限設為 `700`（僅擁有者可存取）；目錄已存在時也會改成 `700`。
 
 （對應 SEC-ommd-env）
+
+### -p 權限提示由誰回答：--permission-prompts host／none 與 --permission-prompt-tool（SA-043 / REQ-043）
+
+`ommd -p` 沒有終端機可以詢問權限，對標 Claude Code，改由兩個旗標決定「需要核准的工具呼叫」怎麼處理（不會讀取終端機輸入）：
+
+- `--permission-prompts host`（預設）：交給 `--permission-prompt-tool` 指定的 MCP 工具回答；沒有指定時，該次呼叫被拒並回傳「needs approval」給模型。
+- `--permission-prompts none`：沒有人回答，需要核准的呼叫一律自動拒絕，不會詢問 prompt tool；模型收到的 tool_result 說明動作未執行、不要宣稱成功也不要重試。其他判定仍由 `--permission-mode` 決定。
+- 只接受 `host`、`none`；其他值以 exit 1 結束並列出可用值。
+
+`--permission-prompt-tool mcp__<server>__<tool>`：用 `--mcp-config` 載入的 MCP 伺服器上的工具回答權限詢問。ommd 傳入 `{tool_name, input, tool_use_id}`，工具回傳：
+
+```json
+{"behavior":"allow","updatedInput":{ ... }}
+{"behavior":"deny","message":"原因"}
+```
+
+- `allow`：以 `updatedInput` 取代原參數後執行（仍經過 worktree 隔離檢查）。
+- `deny`：`message` 原樣作為 tool_result 回給模型。
+- 伺服器不在 `--mcp-config` 中時以 exit 1 結束；`stdio`（SDK 控制協定）不支援，會明確報錯。
+
+```bash
+ommd -p --mcp-config approver.json --permission-prompt-tool mcp__approver__check "修改 README"
+ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直接拒絕
+```
+
+舊值仍可用但已淘汰，stderr 會印一行 `ommd: warning: --permission-prompts <值> is deprecated …` 並附替代寫法：`user`＝`host`；`deny`＝`none`；`auto`（自動核准）請改用 `--permission-mode bypassPermissions`。`ommd --help` 也已移除 `~ CC dontAsk`／`~ CC bypassPermissions` 對照字樣。
+
+（對應 SA-043）

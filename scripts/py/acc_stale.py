@@ -12,7 +12,10 @@
      且該任務有程式 commit「在目前部署內、不在實測部署內」→ 過期。任務的程式 commit＝main 上該任務的 PR／批次合併
      （`Merge pull request #N from <owner>/<ID>-swe-…`、`Merge branch '<ID>-…'`；對第一親代的改動須含 crates／Cargo.*，
      只補筆記或空合併的不算）＋標題帶 ID 的非 merge crates commit；
-     「在部署內」＝是部署 commit 的祖先，或部署的 release 線（main..<部署>）有 `(cherry picked from commit <該 commit>)`。
+     「在部署內」＝是部署 commit 的祖先，或部署的 release 線（main..<部署>）有 `cherry picked from commit <該 commit>`
+     （7～40 位前綴、後面可接附註；被 revert 的 pick 不算），或 backport 登記（deployed.json 同目錄 release/backports）有已封存、
+     head 在部署內、鍵／分支 commit 標題對應該任務的分支（以 ID 對應只認登記時 main 已含的 commit；deploy_picks.py；2026-12-20 PUMP-deployed-check-backport：
+     D-062 backport 58304c259「(cherry picked from commit b95407b98, notes excluded)」舊式只認 40 位緊接右括號）。
      只比 hash 不同不算：新 rc 對已實測過且已含修正的任務不觸發重驗。實測 hash 或部署 hash 解析不到 → 本條不判。
      backlog（工作目錄 oh-my-moda/docs/requirements/backlog.md）狀態為 Done 的任務不判 c)，只看 a)／b)
      （coordinator 2026-12-20 PR #447：Done 項的回歸由回歸測試負責；c) 對 rc.4 乾跑會讓 12 項 Done 重排 qa、可能卡正式版閘門）。
@@ -49,6 +52,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import backlog  # noqa: E402
+import deploy_picks  # noqa: E402
 import pr_lib as L  # noqa: E402
 
 ID_RE = re.compile(r"^[A-Za-z]+-[0-9A-Za-z-]+$")
@@ -56,7 +60,6 @@ REDO_RE = re.compile(r"(?m)^## 重驗")
 VERDICT_RE = re.compile(r"(?m)^\s*ACCEPTANCE (PASS|FAIL|WITHDRAWN)")
 QA_RESULT_RE = re.compile(r"(?m)^\s*\**QA (?:實測|重驗)\**\s*[:：]\s*\**(?:PASS|FAIL)")
 DEPLOY_RE = re.compile(r"部署\s*`?ommd`?\s*@\s*`?([0-9a-f]{7,40})\b")
-PICK_RE = re.compile(r"\(cherry picked from commit ([0-9a-f]{40})\)")
 STAMP = Path.home() / ".local" / "state" / "oh-my-moda" / "deployed.json"
 
 
@@ -199,14 +202,9 @@ def task_commits(ctx, i):
     return out
 
 
-def picked_into(ctx, d):
-    """部署 d 的 release 線（main..d）cherry-pick 來源 commit 集合。"""
-    rc, o, _ = ctx.git("log", "--format=%B", f"main..{d}")
-    return set(PICK_RE.findall(o)) if rc == 0 else set()
-
-
-def contains(ctx, d, picks, c):
-    return ctx.git("merge-base", "--is-ancestor", c, d)[0] == 0 or c in picks
+def deployment(ctx, h):
+    """部署 h 的內容查詢（deploy_picks.Deploy：祖先、main..h 的 cherry-pick、已封存且在 h 內的 backport 登記）。"""
+    return deploy_picks.Deploy(ctx, h, str(STAMP.parent / "release" / "backports"))
 
 
 def touches_code(ctx, c):
@@ -229,9 +227,9 @@ def deploy_gap(ctx, i, deployed=None):
     t, d = tested_hash(ctx, i), deployed_hash(ctx, deployed)
     if not t or not d or t == d:
         return None
-    pd, pt = picked_into(ctx, d), picked_into(ctx, t)
+    pd, pt = deployment(ctx, d), deployment(ctx, t)
     for c in task_commits(ctx, i):
-        if contains(ctx, d, pd, c) and not contains(ctx, t, pt, c) and touches_code(ctx, c):
+        if pd.contains(i, c) and not pt.contains(i, c) and touches_code(ctx, c):
             return d[:9], t[:9], c[:9]
     return None
 

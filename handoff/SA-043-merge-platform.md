@@ -138,3 +138,5 @@ b130995ba SA-043: 合併 main 解 default.rs mod 宣告與 module-baseline.json 
 - `tests/sa043_permission_prompts.rs`：`test result: ok. 11 passed; 0 failed`。
 - `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK。
 - 注意：qa 驗收腳本與 swe-ommd 使用 `--permission-prompts auto`，別名期內行為不變，只會在 stderr 多一行 deprecation。
+
+**已合入：** PR #502 75567f217f79d2054b2d2dcce8b5c4aba7d313f1（pr_merge.py）
