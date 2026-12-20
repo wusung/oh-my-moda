@@ -853,6 +853,12 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 
 （對應 SA-110）
 
+### goal 寫入 session transcript 與 --resume 還原（對應 SA-110）
+
+目標條件的變動會寫入 session transcript（.messages.jsonl），只寫入檔案，不進入對話緩衝。`--resume` / `--continue` 會從 transcript 還原 active goal，並將計時归零；goal 循環中的使用者輸入會排隊不遺失，不會與下一行黏合。
+
+（對應 SA-110）
+
 ### blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄（對應 SA-172）
 
 `blockReads` 與 `blockWritesOutsideWorkingDirectories` 設定工作目錄圍欄，限制沙箱內的檔案讀寫範圍，防止存取工作目錄外的資源。
