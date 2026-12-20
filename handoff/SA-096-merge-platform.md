@@ -52,3 +52,5 @@ b83db3ec4 SA-096: Redo 實作 statusLine 執行端（REQ-076）
 在 herdr pane 以 `ommd` 互動模式重驗 AC-01～05：設定 `~/.ommd/settings.json` 的 `statusLine`；AC-06 用 `ommd statusline delete` 或互動模式的 `/statusline delete`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #486 131fbce0622201d5bbbd51576b21cbc0e2b8cf38（pr_merge.py）
