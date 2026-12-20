@@ -22,3 +22,5 @@ D-084：`--agents` 自訂類型經 `Agent` 工具委派時，子代理沿用工�
 commit `677127637` (worktree 分支 D-084-swe-20262110)
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #555 2b829394a6d595c4df866bd8828d57af91e66012（pr_merge.py）
