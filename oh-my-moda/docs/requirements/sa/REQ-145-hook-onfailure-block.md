@@ -2,8 +2,8 @@
 
 ## 狀態
 
-草案（2026-12-20 依 CC 2.1.353 重核，待 PM 採用）。backlog：SA-311（本 REQ）＋ D-075（PreToolUse 預設，見 FR-145-02）。兩列必須同一個 rc 出版（FR-145-10）。
-backlog 另有 SA-146（REQ-137，同一功能，2026-12-06 登錄）。兩列重複，處置見 OQ-2。
+已採用（PM 2026-12-20，backlog 4bc15c375、242e28965）。backlog：SA-311（本 REQ）＋ D-075（PreToolUse 預設，見 FR-145-02）。兩列必須同一個 rc 出版（FR-145-10）。
+SA-146（REQ-137，同一功能）已改 Superseded，併入 SA-311（OQ-2 裁決）。
 
 ## 功能描述
 
@@ -157,7 +157,9 @@ ommd 目前都沒有這些情況。
   - PreToolUse hook 失敗時照常執行工具。失敗包括：無法啟動、逾時、exit code 不是 0 或 2、JSON 輸出不合 schema。
   - 失敗細節不送給模型。
   - 要取代現行 fail-closed 行為（`hook.rs:22`、`:141-144`）。
-  - 使用者提示方式見 OQ-1。
+  - 使用者提示（OQ-1＝A，對標 CC）：
+    - `-p` 不在 stderr 印任何提示（CC T01）。
+    - 互動模式在 transcript 顯示 `<hook name> hook failed` 提示，例如 `PreToolUse:Bash hook failed`，下面接失敗細節。
 - **FR-145-03 設 `"block"` 時視同 exit 2：**
   - 失敗時，該事件依 exit 2 的效果處理。ommd 現有事件中只有 PreToolUse 適用：不執行工具，回給模型一個 is_error 的 tool_result。
   - 日後新增的事件依 CC「Exit code 2 behavior per event」表處理，例如：UserPromptSubmit 不送出 prompt；PostToolUse 把訊息送給模型；PermissionRequest 拒絕。
@@ -218,7 +220,8 @@ ommd 目前都沒有這些情況。
 - **AC-145-06（D-075）：**
   - 設定：AC-145-01～03 的失敗情境，`onFailure` 未設或設為 `"continue"`。
   - 結果：Bash 都會執行；下一輪送給模型的請求中沒有 hook 的 stderr。
-  - 使用者提示依 OQ-1 裁決驗證。
+  - `ommd -p` 的 stderr 不含任何 hook 失敗提示（OQ-1＝A）。
+  - 互動模式（ommd 已部署執行檔，herdr pane 實測）：transcript 出現 `PreToolUse:Bash hook failed`。
 - **AC-145-07：**
   - 設定：`"onFailure":"block"` 只寫在 matcher 群組層，hook 以 exit 1 結束。
   - 結果：Bash 會執行。
@@ -277,6 +280,10 @@ flowchart LR
   - OMMD-WATCH 在 cb5202669 把 SA-146 派給 swe-ommd 試跑，範圍是「Stop 失敗加 `onFailure=block` 時改 Block」。這與 CC 文件和實測 T19 相反（onFailure 對 Stop 無效），也與本 REQ 的 FR-145-06 衝突。
   - 建議：SA-146 標成「併入 SA-311」並關閉；試跑成果不採用。請 PM 通知 OMMD-WATCH 或 lead。
 - **OQ-3（Lead）：** 非法值時「同檔 permissions 不套用」要擋在哪一層，是設定載入（`oh-my-moda-config`）還是 hooks crate。由 Lead 決定；行為以 FR-145-07 為準。
+  - **Lead 裁決（2026-12-20）：擋在設定載入層（`oh-my-moda-config`）。** 理由：「同一個設定檔的 `permissions` 不套用」是以檔案為單位的合併決策，只有逐檔解析、合併 settings 的 config 層知道某個 hook 來自哪個檔，也知道該檔的 permissions 是否要略過。config 已有逐檔 fail-closed 的機制（`settings.rs` 的 `permissions_fail_closed`／`fail_closed_source`）可以沿用。hooks crate（`oh-my-moda-hooks`）只接收驗證過的 hook，不重複驗證，也不碰 permissions。做法：`onFailure` 的型別與驗證放在 config 的 hooks 設定解析（新檔，例如 `settings/hook_on_failure.rs`，依模組化規則）。遇到非法值時：
+    - 移除該 hook。
+    - stderr 印出 FR-145-07 規定的警告（設定檔路徑、欄位路徑、允許值）。
+    - 若該 hook 屬於 PreToolUse，標記「該檔 permissions 不套用」，合併時略過該檔的 `permissions` 區塊。
 
 ## 變更紀錄
 
