@@ -1,0 +1,24 @@
+//! `permissions.plansDirectory` 解析（D-059）：ExitPlanMode 寫入與 session 保留期清理共用，
+//! 兩邊必須得到同一個目錄。
+
+use std::path::PathBuf;
+
+/// 未設定 plansDirectory 時的預設值。
+pub const DEFAULT_PLANS_DIR: &str = "~/.moda/plans";
+
+/// 解析 plansDirectory：
+/// - 空字串＝`<HOME>/.moda/plans`；
+/// - `~` 或 `~/…` 展開為 HOME（HOME 取不到時回錯，不退回 cwd 相對路徑）；
+/// - 其他（絕對或相對路徑）原樣回傳，相對路徑以 cwd 為準（沿用既有語意）。
+pub fn resolve_plans_dir(setting: &str) -> anyhow::Result<PathBuf> {
+    let raw = if setting.is_empty() { DEFAULT_PLANS_DIR } else { setting };
+    let rest = match raw.strip_prefix('~') {
+        Some("") => "",
+        Some(r) if r.starts_with('/') => r.trim_start_matches('/'),
+        _ => return Ok(PathBuf::from(raw)),
+    };
+    let home = dirs::home_dir()
+        .filter(|h| !h.as_os_str().is_empty())
+        .ok_or_else(|| anyhow::anyhow!("cannot resolve plansDirectory {raw:?}: HOME directory not found"))?;
+    Ok(if rest.is_empty() { home } else { home.join(rest) })
+}

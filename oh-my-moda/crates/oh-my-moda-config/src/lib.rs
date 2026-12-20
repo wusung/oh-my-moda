@@ -9,6 +9,7 @@ pub mod output_style;
 pub mod permission;
 pub mod permission_gate;
 pub mod permission_rules;
+pub mod plans_dir;
 pub mod retention;
 pub mod settings;
 pub use settings::*;
