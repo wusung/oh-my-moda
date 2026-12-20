@@ -156,8 +156,11 @@ async fn test_permission_checking() {
     assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
     assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
     let loop_ = loop_with_mode(PermissionMode::AcceptEdits);
-    assert!(gate_is_allow(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
-    assert!(gate_is_allow(loop_.permission_gate("edit", &json!({"path": "/tmp/x"})).await));
+    // D-066：acceptEdits 只自動放行工作目錄內的 write／edit；cwd 外需核准。
+    assert!(gate_is_allow(loop_.permission_gate("write", &json!({"path": "d066-x"})).await));
+    assert!(gate_is_allow(loop_.permission_gate("edit", &json!({"path": "d066-x"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("edit", &json!({"path": "/tmp/x"})).await));
     assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
     assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "curl http://example.com"})).await));
     let cwd = std::env::current_dir().unwrap();
