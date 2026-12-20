@@ -58,6 +58,11 @@ pub fn take_pending_line() -> (Vec<u8>, bool) {
     }
 }
 
+/// 取出全部 pending 位元組（逐鍵讀取的選單用，見 `select_menu`）。
+pub fn take_pending_bytes() -> Vec<u8> {
+    std::mem::take(&mut *lock_pending())
+}
+
 /// 提示用的 `read_line`：宣告等待、先取 pending，再從 stdin 讀完該行。
 /// 回傳值同 [`std::io::Stdin::read_line`]（本次附加的位元組數）。
 pub fn read_line(buf: &mut String) -> io::Result<usize> {
