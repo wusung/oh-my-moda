@@ -26,3 +26,5 @@
 - 前一輪全量的 d018_input_echo 2 個 PTY 失敗為間歇：單獨重跑 2 次皆 `ok. 4 passed`，本輪全量亦通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #514 904d240601a1518ab29e0932e8f3d8503bcf537d（pr_merge.py）

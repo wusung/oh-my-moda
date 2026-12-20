@@ -2,20 +2,22 @@
 **PR:** #517 https://github.com/wusung/oh-my-moda/pull/517
 **分支：** D-067-swe-20262013
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-067-swe-20262013
-**Head：** 8a37618106073f682c6b5cf584f81a7ff9f9f720
+**Head：** f98c11d3bf69e19714fc495aa66b8a5ddea72bf4
 **標題：** D-067: default／acceptEdits／plan 下工作目錄外讀取需核准（對標 CC）
-**開立：** task_pr.py 2026-12-20 19:08:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 22:56:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-067
 **分支：** D-067-swe-20262013
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-067-swe-20262013
 
-## 本次修正（2026-12-20 swe-20262042，與 main 衝突）
-- `git merge main`（main `1c012fe87`，不 rebase）。唯一衝突：`oh-my-moda-config/src/permission.rs` `classify_tool`。main 的 SA-203（`de0c4085b`）新增 `is_plan_mode_tool` 與 ExitPlanMode → `ReadOnly` 分支；本單把 `read|glob|grep` 改為 `scope::classify_read`。兩邊都保留，`git diff main -- permission.rs` 只剩 D-067 改動。
-- 前一輪的 scripts-e2e 修正（`d4b9597f9`，同 PR #518 `9059969fb` 內容）保留。
+## 本次修正（2026-12-20 swe-20262054，與 main 衝突）
+- `git merge main`（main `98e4d5856`，不 rebase）。衝突：`oh-my-moda-cli/src/args.rs`（permission_prompts doc comment）、`args/help.rs`（PERMISSIONS 段）。main 的 SA-043（`65188fddc`）把 `--permission-prompts` 改為 CC 值 host／none 並整段重寫；衝突區塊採 main 新版，D-067 獨立段落（help.rs「Reads outside the working directories」、PLAN MODE 補述、setup.rs 警告）保留。
+- `git diff main...HEAD --stat`：10 files changed, 488 insertions(+), 23 deletions(-)；與目前 main `4b5a2b863` 試合併（merge-tree）無衝突。
 
 ```
+f98c11d3b D-067: merge main（解 args.rs／args/help.rs 衝突：採 SA-043 host／none 新版 --permission-prompts 說明，保留 D-067 讀取範圍段落）
+8a3761810 Merge branch 'main' into D-067-swe-20262013
 9551a716a D-067: merge main（解 permission.rs classify_tool 衝突：保留 SA-203 is_plan_mode_tool 分支與 D-067 classify_read）
 45ae5b097 Merge branch 'main' into D-067-swe-20262013
 d4b9597f9 D-067: test_bash_swe_wt 暫存 repo 補複製 task_ids.py（同 PR #518 9059969fb 內容；main 既有缺陷，本分支改 scripts/ 觸發 scripts-e2e 實跑而擋下）
@@ -24,9 +26,11 @@ d4b9597f9 D-067: test_bash_swe_wt 暫存 repo 補複製 task_ids.py（同 PR #51
 ```
 
 ### 本輪本機驗證
-- `cargo check --workspace --tests`：`Finished dev profile ... in 29.34s`
-- `cargo test --workspace --no-fail-fast`：134 個 test binary；18 failed，清單與前輪記錄的 main 既有失敗相同（d057 4、d060_max_tokens 5、sa104 bg_session 1、sa133 5、sa202 系 3；其中 14 個為 `no model configured`），本單未修。`d067_read_outside_cwd`：`test result: ok. 2 passed; 0 failed`。
-- `module_lint.py`：`MODULE-LINT OK 455`
+- `cargo check --workspace --tests`：`Finished dev profile ... in 33.03s`
+- `cargo test --workspace --no-fail-fast`：136 個 test result，3 個 FAILED binary：
+  - d060_max_tokens（cli 3＋model 2）：main 既有失敗，PR #514 修，本單未修。
+  - d018_input_echo `d018_backspace_edits_line`（PTY 時序，負載下不穩）：單獨重跑 `test result: ok. 4 passed; 0 failed`。
+- `d067_read_outside_cwd`：`test result: ok. 2 passed; 0 failed`
 
 ## 驗收條件（沿用原 PR）
 1. default（manual）／acceptEdits／plan 下 read／glob／grep 工作目錄（cwd＋additionalDirectories）外 → Prompt，訊息 `ommd requested permissions to read from {path}, but you haven't granted it yet.`；範圍內 Allow。

@@ -40,6 +40,11 @@ fn start_stub(key: String) -> (u16, Arc<Mutex<Vec<bool>>>) {
                     }
                 }
             }
+            // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不記錄
+            if buf.starts_with(b"GET ") {
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                continue;
+            }
             let head = String::from_utf8_lossy(&buf).to_lowercase();
             let ok = head.lines().any(|l| l.strip_prefix("x-api-key:").map(str::trim) == Some(key.to_lowercase().as_str()));
             log2.lock().unwrap().push(ok);
