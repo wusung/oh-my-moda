@@ -13,3 +13,7 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-21 CI NOREGRESS run=50690938461 base=50688223658 known=7（7 個 sa043 失敗均為 base 已知，未回歸）；docs/test-reports/D-053.md 與 docs/qa/D-053.md 檔尾已追加 `## PR #553` 段落（usage.md 第 1653 行已有「MCP 設定範圍、OAuth 探索與 --no-browser（D-053）」段，不重複）；已 commit 746e06a1f（僅 pathspec 兩份報告檔）；worktree 與分支 D-053-swe-20262105 已清理；lead wD:pT 已通知（不通知 coordinator）。
+
+**Done：** PR #553 D-053 收尾完成，CI 未回歸，報告已歸檔。

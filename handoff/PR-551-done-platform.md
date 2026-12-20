@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾未完成（阻塞於 clean-up）：** 2026-12-21 CI NOREGRESS run=50692300141 base=50685983479 known=7（7 個 sa043 失敗均為 base 已知，未回歸）；docs/test-reports/SA-064.md 與 docs/qa/SA-064.md 檔尾已追加 `## PR #551` 段落（usage.md 第 543 行已有「ommd auth 子命令（SA-221 / SA-064 / REQ-221）」段，不重複）；已 commit f370261ee（僅 pathspec 兩份報告檔）。
+
+**阻塞：** `git worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/SA-064-swe-20262101` 失敗（rc=128）：worktree 內有未追蹤檔案 `PR-body-SA-064.md`（PR #551 的 PR body 紀錄）。未使用 `--force`，故分支 `SA-064-swe-20262101` 也未刪除（branch -d rc=1）。
+
+**下一步：** 交給 triage 處理 worktree 內 untracked 檔案的處置與分支刪除；清理完成後再補通知 lead wD:pT（本次不通知，不通知 coordinator）。
