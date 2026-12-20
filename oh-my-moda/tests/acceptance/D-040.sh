@@ -93,14 +93,23 @@ echo "  沙盒 HOME=$HOME；stub=$OMMD_BASE_URL；$(timeout 60 "$BIN" --version 
 echo "# 2 auth login/status/logout"
 printf '%s\n' "$K" | timeout 60 "$BIN" auth login --provider moda 2>&1 | head -200 >"$OUT/login.txt"; L2=${PIPESTATUS[1]}
 timeout 60 "$BIN" auth status </dev/null 2>&1 | head -200 >"$OUT/status1.txt"; S2=${PIPESTATUS[0]}
-F2=$(stat -c %a "$HOME/.moda/auth.json" 2>/dev/null || echo 無); D2=$(stat -c %a "$HOME/.moda" 2>/dev/null || echo 無)
+# 憑證檔位置：0.9.0 起（SA-221）~/.ommd/.credentials.json；rc.14 以前 ~/.moda/auth.json。
+# 判定：至少一個存在，且每個存在的檔 600、所在目錄 700（不讀檔案內容）。
+CRED=""; CRED_OK=1
+for f in "$HOME/.ommd/.credentials.json" "$HOME/.moda/auth.json"; do
+  [ -e "$f" ] || continue
+  fp=$(stat -c %a "$f"); dp=$(stat -c %a "$(dirname "$f")")
+  CRED="$CRED ${f#$HOME/}=$fp（$(basename "$(dirname "$f")")/=$dp）"
+  { [ "$fp" = 600 ] && [ "$dp" = 700 ]; } || CRED_OK=0
+done
+[ -n "$CRED" ] || CRED_OK=0
 timeout 60 "$BIN" auth logout </dev/null 2>&1 | head -200 >"$OUT/logout.txt"; O2=${PIPESTATUS[0]}
 timeout 60 "$BIN" auth status </dev/null 2>&1 | head -200 >"$OUT/status2.txt"
 echo "    login rc=$L2 $(mask <"$OUT/login.txt" | head -1)；status rc=$S2 $(head -c 200 "$OUT/status1.txt")"
-echo "    auth.json=$F2 .moda/=$D2；logout rc=$O2 → $(head -c 120 "$OUT/status2.txt")"
-if [ $L2 -eq 0 ] && [ $S2 -eq 0 ] && [ "$(jq -r .loggedIn "$OUT/status1.txt" 2>/dev/null)" = true ] && [ "$F2" = 600 ] && [ "$D2" = 700 ] \
+echo "    憑證檔：${CRED:-無}；logout rc=$O2 → $(head -c 120 "$OUT/status2.txt")"
+if [ $L2 -eq 0 ] && [ $S2 -eq 0 ] && [ "$(jq -r .loggedIn "$OUT/status1.txt" 2>/dev/null)" = true ] && [ "$CRED_OK" = 1 ] \
    && [ $O2 -eq 0 ] && [ "$(jq -r .loggedIn "$OUT/status2.txt" 2>/dev/null)" = false ]; then ok 2 "auth 正常：檔 600、目錄 700，登入/登出狀態正確"
-else ng 2 "login=$L2 status=$S2 檔=$F2 目錄=$D2 logout=$O2"; fi
+else ng 2 "login=$L2 status=$S2 憑證檔=${CRED:-無} logout=$O2"; fi
 
 # ===== 3 setup-token（setup_token.rs）=====
 echo "# 3 setup-token"

@@ -60,9 +60,9 @@ echo "  stub=$OMMD_BASE_URL；HOME=$HOME；$(timeout 60 "$BIN" --version </dev/n
 
 # 部署版 init 事件無 permissionMode 欄位（交接單要求的比對無從進行）→ 記錄 init 鍵，並改以行為證據：
 # stub 讓模型呼叫 Write(<proj>/w-<tag>.txt)；-p（prompts 預設 deny）下 tool_result 帶出實際生效的模式：
-#   Manual→「Manual mode」、AcceptEdits→「AcceptEdits mode」、Plan→「Plan mode」、DontAsk→「DontAsk 模式」、
+#   Manual→「Manual mode」（rc.14 以前）或「per-call approval required」（0.9.0 起 D-009 去掉「Manual mode:」前綴，兩版都帶這段理由）、AcceptEdits→「AcceptEdits mode」、Plan→「Plan mode」、DontAsk→「DontAsk 模式」、
 #   Auto→分類器訊息「分類器」、BypassPermissions→無權限拒絕（通過權限閘）。未生效／解析失敗會落回 Manual。
-# run <tag> <settings JSON> [旗標…]：RC、PM、INITKEYS、TRC、ERR（settings 解析警告）
+# run <tag> <settings JSON> [旗標…]：RC、PM、INITKEYS、TRC、ERR（settings 解析警告）、RESERR（result 事件 is_error）、WROTE（Write 目標檔是否產生）
 run() { local tag=$1 st=$2; shift 2
   printf '%s\n' "$st" > "$SETTINGS"; rm -f "$ROOT/proj/w-$tag.txt"
   jq -nc --arg p "$ROOT/proj/w-$tag.txt" '{path:$p}' > "$SCEN"
@@ -72,11 +72,13 @@ run() { local tag=$1 st=$2; shift 2
   PM=$(jq -r 'select(.type=="system" and .subtype=="init") | (.permissionMode // "<無欄位>")' <<<"$J" 2>/dev/null | head -1)
   INITKEYS=$(jq -c 'select(.type=="system" and .subtype=="init") | keys' <<<"$J" 2>/dev/null | head -1)
   TRC=$(jq -r 'select(.type=="user") | .message.content[]? | select(.type=="tool_result") | .content|if type=="string" then . else tostring end' <<<"$J" 2>/dev/null | head -1 | cut -c1-140)
+  RESERR=$(jq -r 'select(.type=="result") | .is_error' <<<"$J" 2>/dev/null | tail -1)
+  WROTE=$([ -e "$ROOT/proj/w-$tag.txt" ] && echo 有 || echo 無)
   ERR=$(grep -iE 'unknown variant|invalid settings|invalid permission mode|settings 區段無法解析' "$ROOT/out/$tag.txt" | head -2 | cut -c1-200 | paste -sd'|')
 }
 cls() { case "$TRC" in
   *"Manual mode"*) echo default;; *"AcceptEdits mode"*) echo acceptEdits;; *"Plan mode"*) echo plan;;
-  *"DontAsk"*) echo dontAsk;; *"分類器"*) echo auto;; *[Pp]"ermission denied"*) echo "deny?";; "") echo "<無 tool_result>";; *) echo bypassPermissions;; esac; }
+  *"DontAsk"*) echo dontAsk;; *"分類器"*) echo auto;; *"per-call approval required"*) echo default;; *[Pp]"ermission denied"*) echo "deny?";; "") echo "<無 tool_result>";; *) echo bypassPermissions;; esac; }
 
 declare -A EXP=([default]=default [acceptEdits]=acceptEdits [plan]=plan [auto]=auto [dontAsk]=dontAsk
                 [bypassPermissions]=bypassPermissions [BypassPermissions]=bypassPermissions [AcceptEdits]=acceptEdits)
@@ -87,7 +89,17 @@ i=0
 for key in mode defaultMode; do
   for val in $VALS; do
     i=$((i+1)); run "$key-$val" "$(jq -nc --arg k "$key" --arg v "$val" '{permissions:{($k):$v}}')"; c=$(cls)
-    if [ "$RC" = 0 ] && [ -z "$ERR" ] && [ "$c" = "${EXP[$val]}" ]; then
+    if [ "${EXP[$val]}" = auto ]; then
+      # auto：stub 對分類器請求也回 Write tool_use → 分類器回應無法解析。判定「分類器失敗時工具未執行」（不依版本）：
+      # tool_result 為分類器拒絕訊息、Write 目標檔未產生；rc 與 result.is_error 一致即可——
+      # rc.14 以前 rc=0／is_error=false；0.9.0 起（SA-133：-p 在 auto 模式無法驗證動作）rc=1／is_error=true。
+      if [ -z "$ERR" ] && [ "$c" = auto ] && [ "$WROTE" = 無 ] \
+         && { { [ "$RC" = 0 ] && [ "$RESERR" = false ]; } || { [ "$RC" = 1 ] && [ "$RESERR" = true ]; }; }; then
+        ok "$i" "permissions.$key=\"$val\" → 無解析警告、生效模式=auto、分類器失敗時工具未執行（rc=$RC、is_error=$RESERR）｜tr=$TRC"
+      else
+        ng "$i" "permissions.$key=\"$val\" → rc=$RC、is_error=${RESERR:-無}、生效模式=$c（期望 auto）、寫檔=$WROTE、警告=${ERR:-無}｜tr=$TRC"
+      fi
+    elif [ "$RC" = 0 ] && [ -z "$ERR" ] && [ "$c" = "${EXP[$val]}" ]; then
       ok "$i" "permissions.$key=\"$val\" → rc=0、無解析警告、生效模式=$c｜tr=$TRC"
     else
       ng "$i" "permissions.$key=\"$val\" → rc=$RC、生效模式=$c（期望 ${EXP[$val]}）、警告=${ERR:-無}｜tr=$TRC"
