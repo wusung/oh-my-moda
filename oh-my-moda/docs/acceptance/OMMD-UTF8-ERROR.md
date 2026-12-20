@@ -69,3 +69,10 @@ ACCEPTANCE FAIL
 - D-062（出版載具）不另寫驗收檔，結果同步本檔。
 
 QA 實測：PASS（待 PM 判定）
+
+## PM 判定（2026-12-20 13:45）
+- 核對結果：判定最後一個「## 重驗（rc.10）」段。腳本 main:oh-my-moda/tests/acceptance/OMMD-UTF8-ERROR.sh 存在；部署 a099376c0（0.8.0-rc.10）與 deployed.json 一致；修正以載具 D-062 的 backport 58304c259（#401＋#472）進 rc.10（merge-base --is-ancestor 成立）。上一輪 ❌ 的 SWE-3a／SWE-3b 與 PM Redo 條件 R1～R3b 全數 ✅；無 ⏭。Redo 條件 4（補測試）以 PR #472 報告 docs/test-reports/OMMD-UTF8-ERROR.md 為據，非黑箱條件。
+- 單檔指定二進位檔時回 `notes` 略過訊息、ripgrep 回 `binary file matches`：屬觀察，不在條件內；CC 的 Grep 工具對此情境的回傳未實測，不登錄缺陷。
+- 出版載具 D-062 隨本項同步 Done。
+
+ACCEPTANCE PASS
