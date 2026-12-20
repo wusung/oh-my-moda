@@ -39,6 +39,7 @@ FR-261-04（D-098）：訂閱改由模型透過內建工具 `McpEvents` 發起�
   - `arguments`（物件）：訂閱參數，須符合該事件類型的 `inputSchema`。
   - `description`（字串）：給使用者看的一行說明，顯示在訂閱旁；訂閱時必填。
   - `timeout_ms`（數字，選填）：訂閱的期限，單位毫秒；沒給就沒有期限。
+- 傳遞方式不開放參數（OQ-3 Lead 裁決）：事件型別支援推送就用推送，否則輪詢。這與 CC 省略該參數時的行為相同。
 - **列出：** 不帶 `event` 呼叫。每筆結果含 server、事件類型名稱與說明、訂閱參數的 JSON Schema（`inputSchema`），以及事件資料的 JSON Schema（`payloadSchema`）。
 - **訂閱：** 帶 `server`、`event`、`description`、`arguments` 呼叫。
   - 缺 `server` 或 `description` 時拒絕，訊息比照 CC：`subscribing to an event needs server and description`。
@@ -141,6 +142,11 @@ graph TD
   - 它的鍵名在 CC 2.1.353 binary 的字串中找不到。
   - 開啟 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1` 跑 `-p` 時，送往 API 的工具清單（22 個）也沒有 McpEvents，因為需要 claude.ai 帳號與互動模式。
   - FR-261-04 先不列這個參數，由 Lead 決定是否加入與命名；不影響 AC。
+  - **Lead 裁決（2026-12-20，記於 backlog D-098 列）：** 先不加推送／輪詢的選填參數。
+    - 行為固定為 CC 省略該參數時的預設：事件型別支援推送就推送，否則輪詢。
+    - CC 鍵名未經實測確認前，不自行命名，避免與 CC 不一致。
+    - 日後取得 CC tool schema 原文後再另開單補上。
+    - 已寫入 FR-261-04。
 
 ## 變更紀錄
 - 2026-12-17：新建，根據 Claude Code 2.1.349 changelog，定義 MCP 伺服器事件訂閱需求。
@@ -151,3 +157,4 @@ graph TD
   - 新增 FR-261-04～06（McpEvents 工具、核准流程、事件通知；D-098），依 CC 官方文件與 2.1.353 binary 原文。
   - AC-261-01 改寫，新增 AC-261-03／04，AC-261-02 補 D-098 後的驗法。
   - 新增 OQ-3（推送或輪詢參數的鍵名）。
+- 2026-12-20：OQ-3 標為已裁決（Lead，backlog D-098 列）：不開放推送／輪詢參數，固定採 CC 預設；FR-261-04 補一行說明。
