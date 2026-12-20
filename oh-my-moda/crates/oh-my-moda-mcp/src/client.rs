@@ -106,6 +106,12 @@ impl McpClient {
         self.initialize_result["capabilities"]["resources"]["subscribe"].as_bool() == Some(true)
     }
 
+    /// Close the server's stdin, wait the grace period, kill it if still
+    /// running, and reap it. Later requests report the server as not running.
+    pub async fn shutdown(&self) {
+        self.conn.shutdown().await
+    }
+
     async fn request(&self, method: &str, params: Value) -> Result<Value> {
         self.conn
             .request(method, params, self.timeouts.request, "MCP_TOOL_TIMEOUT")

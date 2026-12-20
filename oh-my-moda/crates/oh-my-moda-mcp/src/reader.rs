@@ -2,14 +2,14 @@
 //! JSON-RPC frame: responses to their waiting request, server requests to a
 //! minimal reply, notifications to the optional event sink (SA-267).
 
-use crate::connection::write_line;
+use crate::connection::{write_line, SharedStdin};
 use crate::events::{McpEvent, McpEventSink};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::{ChildStdin, ChildStdout};
-use tokio::sync::{oneshot, Mutex};
+use tokio::process::ChildStdout;
+use tokio::sync::oneshot;
 
 /// A JSON-RPC response: `Ok(result)` or `Err(error object)`.
 pub(crate) type Reply = Result<Value, Value>;
@@ -25,7 +25,7 @@ pub(crate) struct Pending {
 pub(crate) async fn run(
     server: String,
     stdout: ChildStdout,
-    stdin: Arc<Mutex<ChildStdin>>,
+    stdin: SharedStdin,
     pending: Arc<std::sync::Mutex<Pending>>,
     sink: Option<McpEventSink>,
 ) {
