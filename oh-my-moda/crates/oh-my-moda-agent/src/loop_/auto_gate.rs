@@ -36,7 +36,9 @@ where
         ClassifierDecision::Allow => ToolPermission::Allow,
         ClassifierDecision::Deny(msg) => ToolPermission::Deny(classifier_denied_msg(&msg)),
         ClassifierDecision::Failed(msg) if interactive => ToolPermission::ClassifierFailed(msg),
-        ClassifierDecision::Failed(msg) => ToolPermission::Deny(classifier_unavailable_msg(&msg)),
+        // 分類器不可用：回傳 ClassifierFailed，由 classifier_failed_denied 處理——
+        // 互動時強制詢問使用者，非互動時拒絕（fail-closed，FR-180-05 / SA-133）。
+        ClassifierDecision::Failed(msg) => ToolPermission::ClassifierFailed(msg),
     }
 }
 
