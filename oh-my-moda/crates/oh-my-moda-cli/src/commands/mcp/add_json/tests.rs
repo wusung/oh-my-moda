@@ -14,7 +14,7 @@ fn add_json_missing_type_defaults_to_stdio() {
     let result = run(
         "piped".to_string(),
         r#"{"command":"true"}"#.to_string(),
-        "local".to_string(),
+        "project".to_string(),
         None,
     );
     let _ = env::set_current_dir(&prev);
