@@ -92,5 +92,54 @@ class T(unittest.TestCase):
         self.assertEqual(RI.main(["--root", "/nonexistent", "--plan", "/nonexistent", "D-035@0.8.0"]), 0)
 
 
+class PlanPicksFailClosed(unittest.TestCase):
+    """release.sh --plan-picks 失敗、逾時、輸出不完整 → PlanPicksError（review PR-496：不可靜默 PLAN OK）。"""
+
+    def _run(self, fake):
+        import subprocess
+        from unittest import mock
+        with mock.patch.object(RI.subprocess, "run", side_effect=fake):
+            return RI.run_plan_picks("/nonexistent", "plan\n")
+
+    def test_nonzero_exit(self):
+        import subprocess
+        fake = lambda *a, **k: subprocess.CompletedProcess(a, 1, "PLAN-SOURCE x\n", "boom")
+        with self.assertRaises(RI.PlanPicksError):
+            self._run(fake)
+
+    def test_missing_plan_source(self):
+        import subprocess
+        fake = lambda *a, **k: subprocess.CompletedProcess(a, 0, "PLAN-PICKS v0.9.0 picks=0\n", "")
+        with self.assertRaises(RI.PlanPicksError):
+            self._run(fake)
+
+    def test_timeout(self):
+        import subprocess
+        def fake(*a, **k):
+            raise subprocess.TimeoutExpired("release.sh", 900)
+        with self.assertRaises(RI.PlanPicksError):
+            self._run(fake)
+
+    def test_ok(self):
+        import subprocess
+        fake = lambda *a, **k: subprocess.CompletedProcess(a, 0, "PLAN-SOURCE x\nPLAN-PICKS v0.8.0 picks=1\n", "")
+        self.assertIn("PLAN-PICKS", self._run(fake))
+
+    def test_main_reports_plan_fail(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+        buf = io.StringIO()
+        with mock.patch.object(RI.MM, "merges", return_value=[(SHA, "", "task")]), \
+             mock.patch.object(RI.L, "Ctx", return_value=None), \
+             mock.patch.object(RI, "plan_with", return_value="plan\n"), \
+             mock.patch.object(RI, "run_plan_picks", side_effect=RI.PlanPicksError("exit 1")), \
+             redirect_stdout(buf):
+            rc = RI.main(["--root", "/nonexistent", "--plan", "/nonexistent", f"{SHA[:12]}@0.8.0"])
+        self.assertEqual(rc, 1)
+        last = buf.getvalue().strip().splitlines()[-1]
+        self.assertTrue(last.startswith("PLAN FAIL"), last)
+        self.assertIn("release.sh --plan-picks 失敗", last)
+
 if __name__ == "__main__":
     unittest.main()

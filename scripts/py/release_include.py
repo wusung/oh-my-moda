@@ -102,13 +102,27 @@ def tag_versions(root):
     return {m.group(0).lstrip("v") for t in r.stdout.split() if (m := re.match(r"^v\d+\.\d+\.\d+$", t))}
 
 
+class PlanPicksError(Exception):
+    """release.sh --plan-picks 失敗、逾時或輸出不完整。"""
+
+
 def run_plan_picks(root, plan_text):
     rel = Path(__file__).resolve().parent.parent / "release.sh"
     with tempfile.TemporaryDirectory(prefix="release-include-") as d:
         p = os.path.join(d, "next.md")
         Path(p).write_text(plan_text, encoding="utf-8")
-        r = subprocess.run(["bash", str(rel), "--plan-picks"], cwd=root, env=dict(os.environ, PLAN=p),
-                           capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=900)
+        try:
+            r = subprocess.run(["bash", str(rel), "--plan-picks"], cwd=root, env=dict(os.environ, PLAN=p),
+                               capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=900)
+        except subprocess.TimeoutExpired:
+            raise PlanPicksError("逾時（900 秒）")
+        except OSError as e:
+            raise PlanPicksError(f"無法執行（{e}）")
+    # 結束碼非 0 或輸出不完整（沒有 PLAN-SOURCE 行）→ 不能用來判定，否則缺線會被誤判「已含」而靜默 OK（review PR-496）
+    if r.returncode != 0:
+        raise PlanPicksError(f"exit {r.returncode}")
+    if not any(l.startswith("PLAN-SOURCE ") for l in r.stdout.splitlines()):
+        raise PlanPicksError("輸出不完整（沒有 PLAN-SOURCE 行）")
     return r.stdout
 
 
@@ -136,7 +150,13 @@ def main(argv=None):
         if not any(h.startswith(sha) for h in bm):
             print(f"PLAN FAIL 納入 {sha}@{v} 不會生效：不是 main 上的任務／回歸／出版修正或其他分支的 PR／批次合併（release.sh 只挑這些）")
             return 1
-    secs = sections(run_plan_picks(a.root, plan_with(a.plan, a.tokens)))
+    try:
+        out = run_plan_picks(a.root, plan_with(a.plan, a.tokens))
+    except PlanPicksError as e:
+        sha, v = shas[0]
+        print(f"PLAN FAIL 納入 {sha}@{v} 不會生效：無法確認納入生效：release.sh --plan-picks 失敗（{e}）")
+        return 1
+    secs = sections(out)
     tags = tag_versions(a.root)
     for sha, v in shas:
         ok, why = judge(sha, v, secs, tags)
