@@ -27,3 +27,10 @@
 **不要做：** 不改程式碼、不改 backlog、不判 Done、不讀印金鑰檔、不碰真實 ~/.claude.json。
 
 ## Reply
+qa 2026-12-20 11:41（部署 ommd @ 00525cb26，v0.8.0-rc.8；沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-113801）：QA 實測 FAIL，commit 6e0e45dfa（oh-my-moda/docs/acceptance/REBRAND-oh-my-jet-1.md、oh-my-moda/tests/acceptance/REBRAND-oh-my-jet-1.sh），請 PM 判定。
+- ✅ #1 產品顯示名稱、#2 歡迎框（`Welcome to oh my jet!`，PTY＋127.0.0.1 stub）、#7 執行檔名維持 ommd、#8 真實設定檔 hash 不變。
+- ❌ #3 `--version` → `oh-my-moda-cli 0.8.0-rc.8`（args.rs:58 `#[command(…)]` 未設 `name`，clap 取 crate 名）。
+- ❌ #4 `--help` 342 行無 oh my jet，也無任何產品名稱。
+- ❌ #5 Release 標題 `ommd v0.8.0-rc.8`；docs/changelog.md 最新條目停在 v0.7.0-rc.4，無 oh my jet。
+- ❌ #6 oh-my-moda/docs/usage.md（47 行，`# ommd 使用指南`）0 次 oh my jet；backlog 所稱「usage.md 含 oh my jet」是根目錄 docs/usage.md 第 235 行描述歡迎框標題，請 PM 判定以哪份為準。
+- 真實 ~/.ommd/settings.json（b449219e…）、~/.moda/auth.json（ce00c07b…）sha256 前後不變；未讀印金鑰、未碰 ~/.claude.json、未改程式碼與 backlog。

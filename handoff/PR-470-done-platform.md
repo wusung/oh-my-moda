@@ -13,3 +13,10 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50565146841 base=50562333076 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-013.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-013.md 檔尾追加「## PR #470（Redo）」；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增 SA-013 段落，並更正開頭「權限提示與自動允許清單」兩行不符實作的描述（commit 522c1bc54）。
+- 待 PM：AC-013-03 原文與 Claude Code deny 優先語意衝突，實作依 CC；已記入 QA 並告知 lead。
+- 清理：worktree 已移除；`Deleted branch SA-013-swe-20261930 (was 6ccf73778)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 11:35
+**Done：** 2026-12-20 11:35
