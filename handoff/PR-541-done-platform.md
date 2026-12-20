@@ -13,3 +13,39 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+## Reply
+
+- CI：RUN 50670212915 commit=2a3a79198d2a30a632e234f8030e549799c9d12b branch=SA-130-swe-20262082
+JOB changes success
+JOB build-test failure
+JOB lint success
+JOB scripts-e2e success
+JOB deps success
+JOB windows-build success
+JOB fmt success
+JOB release-bin skipped
+FAILED sa043_permission_prompts::ac043_02_none_denies_automatically
+FAILED sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+FAILED sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+FAILED sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+FAILED sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+BASE 50661728468 failed=7
+BASEFAIL sa043_permission_prompts::ac043_02_none_denies_automatically
+BASEFAIL sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+BASEFAIL sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+BASEFAIL sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+BASEFAIL sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+CI NOREGRESS run=50670212915 base=50661728468 known=7 → CI NOREGRESS run=50670212915 base=50661728468 known=7（7 個失敗均為 base 已知失敗 sa043×7，未回歸）
+- 報告：docs/test-reports/SA-130.md 新建並寫入 PR #541 段（commit 6a0e1941c）
+- QA：docs/qa/SA-130.md 新建並寫入 PR #541 段（commit 6a0e1941c）
+- usage：docs/usage.md 新增「plugin install --json 純 JSON 輸出（SA-130）」教學段（commit 6a0e1941c）；不改 changelog
+- 清理：worktree remove SA-130-swe-20262082（rc=0）並 git branch -d SA-130-swe-20262082（rc=0，分支已刪除）
+- 通知 lead wD:pT：herdr agent prompt wD:pT "SA-130 已經 PR #541 合入 main（152a5f2407f4），報告 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-130.md"，agent_prompted 已送達
+- 不通知 coordinator，不改 changelog
+**收尾完成：** 2026-12-21 05:49
+**Done：** 2026-12-21 05:49

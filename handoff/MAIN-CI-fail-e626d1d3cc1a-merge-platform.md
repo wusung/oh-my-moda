@@ -22,3 +22,5 @@ git log --oneline main..HEAD：
 - docs/notes/swe/MAIN-CI-fail-e626d1d3cc1a.md：補 2026-12-21 swe-20262093 筆記（結果、根因、教訓）。
 
 原因：main CI lint 因 crates/oh-my-moda-cli/src/args.rs 802 行 > FILE_MAX 800 失敗（VIOLATION file ...args.rs 802 > 800，MODULE-LINT FAIL 1），且 args.rs 未列入基準檔，revert SA-078 不會降低行數，故以模組化拆分修正；不改變 CLI 行為。
+
+**已合入：** PR #547 357ee338fef5cd09e58c5d777bec3e218196a2f7（pr_merge.py）
