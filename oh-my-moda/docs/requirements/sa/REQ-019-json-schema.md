@@ -150,7 +150,7 @@ graph LR
     - 第 5 次失敗時要中止這一輪：沿用 `turn_interrupt` 既有的取消機制，由工具觸發取消、cli 依失敗次數判定 subtype。若沒有可以從工具觸發的取消點，就在 agent crate 開新檔加最小掛點，不往 `loop_.rs`（1266 行、已超標）塞邏輯。成功呼叫工具後照 J1，不強制結束這一輪。
   - OQ-2 非物件 schema：先照 CC 原樣送出（AC-019-03）。swe 實作時以 `python3 -I scripts/py/moda_env.py` 對 moda 實測一次 `{"type":"array"}`，結果貼在 PR：
     - 接受：維持原樣。
-    - 回 4xx：只在頂層 type 不是 `object` 時，改送 `{"type":"object","properties":{"value":<schema>},"required":["value"]}`，驗證與輸出前取出 `value`。這屬於 moda 平台例外，PR 要附實測證據，並回報 PM 核准例外（AGENTS.md 產品原則）。
+    - 回 4xx：只在頂層 type 不是 `object` 時，改送 `{"type":"object","properties":{"value":<schema>},"required":["value"]}`，驗證與輸出前取出 `value`。這屬於 moda 平台例外，PM 已附條件預先核准（backlog SA-310 列）：PR 附 moda 實測證據並寫明採用哪一種，changelog 註記，不必再等核准。
 
 ## 變更紀錄
 - 初版：依 `claude --help` 建立（誤寫為驗證 CLI 輸入，值為檔案路徑）。
