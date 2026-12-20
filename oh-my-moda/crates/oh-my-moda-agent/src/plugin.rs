@@ -149,7 +149,7 @@ pub async fn download_plugin_url(url: &str) -> anyhow::Result<tempfile::NamedTem
         ),
     }
 
-    let client = reqwest::Client::builder()
+    let client = oh_my_moda_model::tls::client_builder()
         .timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|e| anyhow::anyhow!("cannot build HTTP client: {e}"))?;
