@@ -1,6 +1,6 @@
 use super::config::{
-    load_scope, parse_env_kv, parse_header_kv, parse_transport, save_scope, scope_location,
-    McpServerConfig, Scope,
+    load_scope, parse_env_kv, parse_header_kv, parse_transport, prepare_add, save_scope,
+    scope_location, McpServerConfig, Scope,
 };
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
@@ -65,16 +65,8 @@ pub(crate) async fn run(
     // OAuth 登入由 `ommd mcp login` 另行處理；這裡不提示也不儲存。
     let cwd = std::env::current_dir().context("failed to get current directory")?;
     let location = scope_location(scope, &cwd);
-    let mut servers = load_scope(scope, &cwd)?;
-    if servers.contains_key(&name) {
-        bail!(
-            "MCP server '{}' 已存在於 {}（scope={})，請先用 'ommd mcp remove {}' 移除或改用其他名稱",
-            name,
-            location,
-            scope.as_str(),
-            name
-        );
-    }
+    // user scope：寫入只碰新位置（不自動遷移舊檔條目）；重複檢查以含舊檔相容讀取的可見集合為準。
+    let mut servers = prepare_add(scope, &cwd, &location, &name)?;
     let is_stdio = transport == "stdio";
     let (command, url) = if is_stdio {
         (Some(command_or_url.clone()), None)
