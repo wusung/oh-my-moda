@@ -27,3 +27,5 @@
 - 依據：各任務最新合入 main 的 commit 主旨與改動檔皆屬本身功能——SA-073 b1edcf32b（--max-tokens）、SA-074 d3efdec33／a5ec4ea77（--run）、SA-076 b1f3b3d46／7e766fa27（json_schema.rs）、SA-078 1f48aacc1（--startup-download）、SA-079 629d79d4e（--config）、SA-013 409c3248d（tool_rules.rs、tests/sa013_tool_allowlist.rs）；驗收檔引的也是正確 REQ。
 - 真正問題：SA-073／074／076／079 的 Redo 原因是舊部署「旗標不存在 exit 2」，Redo swe 只交筆記、不觸發重驗，形成循環。lead 實測部署 rc.11（cfb2fef21）`timeout 20 ommd --help` 已含 `--startup-download`、`--json-schema`、`--max-tokens`、`--run`、`--config`——五項皆應交 qa 在 rc.11 重驗，不再派 Redo swe（已轉 PM 改狀態／排重驗）。SA-078 FAIL 為訊息文字不符（`Startup file downloaded to:` vs REQ `Startup files downloaded`），重驗仍 FAIL 才派修正。SA-013 #470 不在 rc.11（v0.9.0），等 v0.9.0 rc 重驗。
 - 建議（流程面）：修好的 swe-redo-start.sh 以 backlog 列「per REQ-….md」決定 REQ 檔；另 REQ-016 有 debug／run／tools 三個同號檔。B 類為 swe-ommd 試跑或舊單，不影響現行實作，不處理。
+
+**進度（coordinator 2026-12-20）：** PR #505 review PASS（f72ceecc4）但該 head CI 卡在 main 既有失敗（scripts-e2e 由 #518 修、build-test 為 main Rust d060）；已合入最新 main 重推，等 CI／review／合併。
