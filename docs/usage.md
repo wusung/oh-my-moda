@@ -132,11 +132,20 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
   * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
 - 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning）。
 
+- `/plan` 的輸出與 Claude Code 相同：進入時顯示 `Enabled plan mode. …`，離開時顯示 `Exited plan mode. …`。
+- 計畫檔存放於 `plansDirectory`（預設 `~/.moda/plans`，目錄權限 0700、檔案權限 0600，檔名為 `<session-id>-<seq>.md`）。非 TTY 環境下不顯示核准選單，也不會卡住等待輸入。
+- 設定檔可用 `permissions.mode`（或 `permissions.defaultMode`，見 D-058）設為 `plan`。
+- 不支援 Shift+Tab 循環切換模式，請改用 `/plan` 或 `--permission-mode`。
+- `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
+
 使用範例：
 ```bash
 ommd /plan
 ommd --permission-mode plan
+ommd --help | sed -n '/PLAN MODE/,/^$/p'
 ```
+
+（對應 SA-203）
 
 ### --vscode-insiders 旗標（對應 SA-222）
 
