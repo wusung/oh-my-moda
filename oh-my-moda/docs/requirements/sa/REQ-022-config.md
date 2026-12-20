@@ -5,6 +5,7 @@
 > - **SA 建議（待 PM 裁決，OQ-A）**：比照 REQ-043／REQ-289 的過渡做法——`--config` 保留一個版本，使用時 stderr 印 deprecation，指向 `--settings`；下一個 minor 移除。不再對 `--config` 增修功能（max_tokens 數字問題不另修）。
 >   - 替代選項 B：立即移除。
 >   - 替代選項 C：作為 moda 例外保留。不建議，因為沒有平台需求，而且與 `--settings` 重複。
+> - **PM 裁決（2026-12-20，OQ-A）：採 SA 建議（A）。** `--config` 保留一個 minor，使用時 stderr 印一次 deprecation（指向 `--settings <file-or-json>`），下一個 minor 移除；不再對 `--config` 增修功能（max_tokens 數字不套用問題不修）；`--help` 標示 deprecated。實作由 backlog SA-308 承接（v0.9.0 加 deprecation，v0.10.0 移除）。
 > - 以下保留原文作為紀錄。
 
 # 功能說明
@@ -31,3 +32,4 @@
 
 # 變更紀錄
 - 2026-12-20：SA 重核：`--config` 非 CC 選項（CC 用 `--settings`，ommd 已有），建議 deprecation 一版後移除，待 PM 裁決（PM DONE-NOEVID 核對 23f8095e6）。
+- 2026-12-20：PM 裁決 OQ-A＝A（deprecation 一版後移除），由 backlog SA-308 實作。
