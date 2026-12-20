@@ -303,6 +303,17 @@ $ ommd mcp get deny
 
 （對應 SA-131）
 
+### .mcp.json 的 approved 旗標不再自動核准（D-086）
+
+clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": true` 不會再被當成核准，不會自動載入或執行其 stdio 指令（安全對齊 Claude Code）：
+
+- 啟動時只看 `McpjsonChoices`（disabled > enableAll / enabled），不讀 `.mcp.json` 的 `approved`／`rejected`；舊旗標一律視為未核准、會重新詢問。
+- 互動回答會寫進 `<cwd>/.claude/settings.local.json`：Approve／ApproveAll 寫入 `enabledMcpjsonServers`，Reject 寫入 `disabledMcpjsonServers`；同名會從另一清單移除；只改這兩鍵、保留其他鍵，暫存檔＋rename；檔案不存在則建立，非 JSON 物件時報錯不覆寫。
+- `ommd mcp list`／`mcp get` 對自帶核准的條目不再跑健康檢查；`-p` 行為不變，未核准不載入、不詢問，stderr 印一行提示。
+- `ommd mcp reset-project-choices` 現在清的是 `.claude/settings.local.json` 中 `.mcp.json` 列出的名稱，`.mcp.json` 本身不會被改。
+
+（對應 D-086）
+
 ### deniedMcpServers：以政策隱藏 MCP 伺服器（SA-124 / REQ-115）
 
 在 settings（managed／custom／user／project 任一層）加 `deniedMcpServers` 陣列，被列入的 MCP 伺服器不會出現在 `ommd mcp list`／`get`／`login`，也不會被 `--mcp-config` 載入。
