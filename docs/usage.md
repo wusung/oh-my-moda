@@ -990,11 +990,24 @@ ommd autocompact auto
 - Fail-open 語義：hook 失敗時只記錄警告、一律回傳 Allow，不恢復已中斷的 turn（FR-109-07）。
 - `ommd hooks` 列出 Interrupt 與其語義，符合 AC-109-06 的等效說明。
 
-端到端觸發（AC-109-01～04）需另一個整合工作補齊，本 PR 交付的是事件定義、payload 與 fail-open 執行能力。
+觸發時機：turn 執行中被中斷時觸發。turn 先停止（進行中的工具與 Bash 行程群組一併終止），再執行 Interrupt hook。turn 正常完成時不觸發。互動模式、`/goal` 迴圈與 `-p` 都適用。
+
+| 中斷方式 | source.type | 其他欄位 |
+|---|---|---|
+| 互動模式按 Esc | `person` | `channel: "keyboard"`；畫面顯示 `Interrupted · by user (keyboard)` 後回到提示列 |
+| Ctrl+C／SIGINT | `person` | `channel: "signal"` |
+| 另一個 session 執行 `ommd stop <id>` | `session` | `source_session` 取要求方的 `OMMD_SESSION_ID`，取不到時為 `"unknown"` |
+| 超過 `OMMD_TURN_TIMEOUT_SECS` 秒 | `system` | `reason: "timeout"` |
+| SIGTERM | `system` | `reason: "shutdown"` |
+
+- 執行中 turn 的 id 可在 `~/.moda/interrupts/*.running` 查到（`OMMD_INTERRUPT_DIR` 可改目錄）。對不存在、也沒有在執行的 id 執行 `ommd stop`，仍回 not found。
+- hook 以非 0 結束時，stderr 顯示 `Interrupt hook failed`，turn 仍保持中斷。
 
 使用範例：
 ```bash
-ommd hooks
+ommd hooks                          # 列出 Interrupt、payload 範例與三種來源說明
+OMMD_TURN_TIMEOUT_SECS=60 ommd -p "長時間任務"
+OMMD_SESSION_ID=my-session ommd stop <id>
 ```
 
 （對應 SA-118 / REQ-109）
