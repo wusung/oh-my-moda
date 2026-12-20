@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 08:18:51
+**Done：** 2026-12-20 08:18:51
+
+CI NOREGRESS run=50549181788 base=50546541477 known=0（windows-build failure：分支 merge-base b2942b281d63 早於 D-040，錯誤為 D-040 已修的 unix 權限 API；windows-build job 只跑 `cargo build --workspace`，合入後 main 已含 D-040）；報告兩份檔尾追加 ## PR #448；docs/usage.md ultrareview 段落依實作改寫（原內容誤寫成 /code-review --stack）、/code-review 段落「ultra 尚未支援」改為接本機審查；commit 942cc52c1（3 檔）；worktree 移除、`git branch -d` 成功（was 480afe91e）。herdr 通知 lead（wD:pT）已送達（agent_prompted）；未通知 coordinator。平台觀察交 lead：crates/oh-my-moda-agent/tests/ultrareview_test.rs 用 unix PermissionsExt 未加 `#![cfg(unix)]`，Windows 上跑測試會編譯失敗（目前 CI 不編譯 Windows 測試）。
