@@ -2,24 +2,26 @@
 **PR:** #535 https://github.com/wusung/oh-my-moda/pull/535
 **分支：** SA-111-swe-20262057
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-111-swe-20262057
-**Head：** 3ac22943e5775b7472b24a9893cae322521d9908
-**標題：** Redo 自動 recap 接上終端焦點偵測與 sessionRecap 開關
-**開立：** task_pr.py 2026-12-21 01:52:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** e7da5c7fc8dee108809d2361742bf91c3b53b744
+**標題：** Redo 自動 recap 接上終端焦點偵測與 sessionRecap 開關（修正 merge-guard FAIL，handoff/ 與 main 對齊）
+**開立：** task_pr.py 2026-12-21 02:26:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-111
 **分支:** SA-111-swe-20262057
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-111-swe-20262057
-**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-111-swe-20262057.md
-**REQ:** docs/requirements/sa/REQ-092-session-recap.md
+**Head:** e7da5c7fc8dee108809d2361742bf91c3b53b744
 
-本次修正（解 PR #535 兩項退回，SA-111-verify-fail.md）：
+本次修正（解 PR #535 兩項退回，SA-111-verify-fail.md，分類皆為實作缺陷）：
 
-1. `git merge main` 併入 main（不 rebase／force），解 PR #535 與 main 的衝突；唯一內容衝突於 `oh-my-moda/crates/oh-my-moda-ui/src/stdin_gate.rs` 的 `has_pending()` 註解，已保留 REQ-092 與 REQ-091 說明。
-2. 本地 `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast`：唯 `oh-my-moda-cli --test auth_status`（3）、`--test sa074_run_loop`（1）、`oh-my-moda-agent --lib` auth/loop_（4）失敗，皆為本機環境（無憑證／無模型端點），與 SA-111 變更無關（前述檔皆非本任務異動，cf2d57541 未碰過）；CI 仍為最終判定。
-3. 同步寫入 `docs/notes/swe/SA-111.md` 2026-12-21 swe-20262075 筆記（結果／根因／教訓）。
+1. `git merge main` 併入 main（不 rebase／force），解 PR #535 與 main 的衝突；commit 16280c19d。
+2. handoff/ 與 main 保持一致：task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）。branch 上早期「同步 PR 紀錄」commits 帶入的 handoff/ 異動（D-077-merge-platform.md、D-077-round-limit-lead.md、D-105-swe-20262081.md、PR-527-review.md、PR-538-review.md、SA-100-merge-platform.md、SA-111-merge-platform.md）皆已還回 main 版本；`git diff main --stat -- handoff/` 為空；本地 `python3 -I scripts/py/task_guard.py main HEAD` → `GUARD PASS HEAD crates/ +775 −53`。
+3. 本地 `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 僅 auth_status（憑證/ENV）、oh-my-moda-agent --lib（auth/loop，無模型端點）與 sa201/d018 互動測試抖動失敗，皆已在 main 復現相同失敗，與 SA-111 recap 變更無關（cf2d57541 只動 recap/auto_recap/session_recap/stdin_gate 與 tests，未碰前述檔）；CI 仍為最終判定。
+4. 同步寫入 docs/notes/swe/SA-111.md 2026-12-21 swe-20262080 筆記（結果／根因／教訓），與修正同一個 commit e7da5c7fc。
 
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-111-swe-20262057 log --oneline main..HEAD`：
+e7da5c7fc SA-111: 修正 PR #535 merge-guard FAIL（branch handoff/ 與 main 對齊），並補 2026-12-21 swe-20262080 筆記
+16280c19d SA-111: 以 git merge main 併入 main，解 PR #535 與 main 的衝突（handoff/ 以 main 版本為準，branch 不動 handoff/）
 3ac22943e SA-111: 修正 PR 紀錄 handoff/SA-111-merge-platform.md，移除 merge 衝突標記，head 對準 7f45f6d93
 7f45f6d93 SA-111: 補 2026-12-21 swe-20262075 筆記（結果／根因／教訓）
 c5e777efe SA-111: 以 git merge main 併入 main，解 PR #535 與 main 的衝突
