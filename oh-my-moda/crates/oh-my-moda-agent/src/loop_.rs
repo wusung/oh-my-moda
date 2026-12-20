@@ -665,7 +665,7 @@ impl AgenticLoop {
             let _ = std::io::stdout().flush();
             let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
                 let mut input = String::new();
-                let n = std::io::stdin().read_line(&mut input)?;
+                let n = oh_my_moda_ui::stdin_gate::read_line(&mut input)?;
                 Ok((n, input))
             }).await?;
 

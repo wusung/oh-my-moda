@@ -1,5 +1,6 @@
 pub mod input;
 pub mod renderer;
+pub mod stdin_gate;
 pub mod vim_mode;
 
 pub use input::Input;

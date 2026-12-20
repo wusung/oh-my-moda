@@ -343,7 +343,7 @@ miss=$(for r in $(ls "$SA_DIR" 2>/dev/null | grep -oP '^REQ-\K[0-9]+' | sort -u)
 sa_rule5   # lib-roles.sh：cc-changelog.sh NEW → 900 秒；UPTODATE／FAIL → 6 小時（FAIL 推原訊息退路）
 
 # 6 驗收（§4.2 C；使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）
-#   ①已部署、沒有驗收檔或驗收已過期（驗收後有帶 ID 的程式碼 commit，或該任務 <ID>-swe-… 的 PR 合併比最後一輪 qa 實測新＝修正後重新部署，或最後一輪實測的部署不含、目前部署含該任務程式 commit〔含 cherry-pick〕，acc_stale → scripts/py/acc_stale.py）→ 收集後由 qa 執行 ACCEPT-procedure-qa.md（重驗在原檔末尾追加「## 重驗」段；一次最多 QA_ACCEPT_MAX 項；qa tab 不存在時以 qa-start.sh 開）
+#   ①已部署、沒有驗收檔或驗收已過期（驗收後有帶 ID 的程式碼 commit，或該任務 <ID>-swe-… 的 PR 合併比最後一輪 qa 實測新＝修正後重新部署，或最後一輪實測的部署不含、目前部署含該任務程式 commit〔含 cherry-pick〕，或 PM 撤回判定〔ACCEPTANCE WITHDRAWN〕，acc_stale → scripts/py/acc_stale.py）→ 收集後由 qa 執行 ACCEPT-procedure-qa.md（重驗在原檔末尾追加「## 重驗」段；一次最多 QA_ACCEPT_MAX 項；qa tab 不存在時以 qa-start.sh 開）
 #   ②有驗收檔但沒有判定行（qa 已實測）→ 推 PM 執行 ACCEPT-procedure-pm.md 判定
 #   ③已判定 PASS／FAIL 但 backlog 仍是 Deployed → 推 PM 標 Done／Redo（SA-047、D-004 曾停在這裡）
 #   backlog 標 Deployed 的項目一律納入（舊流程的任務沒有 swe 交接單、程式 commit 也未必帶 ID，如 SA-048、SA-059），不再要求 is_deployed。
@@ -508,6 +508,6 @@ fi
 #    未結的交接單／出版阻斷單／合併單／PR／backlog 待派工超過門檻（預設 60 分、出版阻斷 30 分）沒有進展 → 推負責角色；推過仍逾時 ≥2 倍門檻（或 ≥4 倍）、
 #    負責方不是 pane（使用者、推進器）、ORPHAN（沒有角色、tab 不存在、負責機制暫停如 hold-batch）→【回覆 coordinator】。判定、門檻與理由見 scripts/py/work_audit.py 檔頭。
 #    觸發事件：同推進器（handoff 寫入、refs、agent 狀態）；備援：600 秒定時；work_audit.py 自帶 300 秒節流、gh 結果快取 600 秒。放最後：其他規則同一輪先推。
-# 16 退回 PR 逾時重新裁決＋殘留遠端分支回收（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：判定、門檻、刪除條件見 scripts/py/pr_gc.py 檔頭
-while IFS=$'\t' read -r gk gq gp gm; do push "$gk" "$gq" "$gp" "$gm"; done < <(python3 -I "$ROOT/scripts/py/pr_gc.py" --root "$ROOT" pump)
+# 16 退回 PR 逾時重新裁決＋殘留遠端分支回收（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：判定、門檻、刪除條件見 scripts/py/pr_gc.py 檔頭；去掉 herdr pane 變數同 pr_pump.worker_env（2026-12-20：pane 內執行被 review_merge_denied 拒，分支回收與磁碟清理從未執行）
+while IFS=$'\t' read -r gk gq gp gm; do push "$gk" "$gq" "$gp" "$gm"; done < <(env -u HERDR_PANE_ID -u HERDR_TAB_ID -u HERDR_ENV OMMD_PUMP_WORKER=1 python3 -I "$ROOT/scripts/py/pr_gc.py" --root "$ROOT" pump)
 while IFS=$'\t' read -r wk wq wp wm; do push "$wk" "$wq" "$wp" "$wm"; done < <(python3 -I "$ROOT/scripts/py/work_audit.py" --root "$ROOT" pump)
