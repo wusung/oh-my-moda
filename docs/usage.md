@@ -890,6 +890,31 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 
 `write_status_line` 會以 JSON round-trip 寫回 `statusLine` 區段並保留設定檔中其他鍵，同時產生旁站腳本 `statusline.sh`；`remove_status_line` 會移除該區段及其旁站腳本。
 
+**執行方式（SA-096 Redo）**：互動模式會實際執行 `statusLine.command`，輸出顯示在提示框上方。
+
+- 以 `sh -c` 執行。stdin 傳入一份 JSON，環境變數帶 `COLUMNS`／`LINES`。JSON 主要欄位：
+  - `model.{id,display_name}`、`cwd`、`workspace.{current_dir,project_dir,added_dirs}`
+  - `session_id`、`session_name`、`transcript_path`、`version`、`output_style.name`
+  - `context_window.{total_input_tokens,total_output_tokens,context_window_size,used_percentage,remaining_percentage,current_usage}`
+  - `cost.*`、`exceeds_200k_tokens`
+- 觸發時機：會話開始時，以及 `command` 變更時立即執行；其他事件以 300ms 合併後執行。新事件會取消仍在執行的腳本。`refreshInterval` 大於 0 時，從上次開始執行起每 N 秒重跑。
+- 逾時：5 秒後終止整個行程群組，保留上一次的輸出。stdout 最多讀 64KB；stderr 只寫入 debug log。
+- 安全過濾：只保留顏色（SGR）與超連結（OSC 8）。其他控制序列（例：清畫面 `ESC[2J`、剪貼簿 OSC 52）與控制字元一律移除。
+- 刪除設定：`ommd statusline delete`，或在互動模式輸入 `/statusline delete`。
+
+範例腳本：
+
+```bash
+#!/bin/sh
+jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
+```
+
+限制：
+- token 用量依對話紀錄估算（與 `/context` 同源）。
+- `cost.*` 目前固定為 0；`rate_limits.*`、`prompt_cache.*`、`vim`、`pr`、`worktree` 欄位尚未提供。
+- 腳本若把背景子行程留著（例：`sleep 30 & echo x`），會等到逾時，輸出為空。
+- 輸入超過一行時，就地更新可能偏移一行，下一個提示框會恢復正常。
+
 （對應 SA-096 / REQ-076 / FR-076-01）
 
 ### keybindings 自訂快捷鍵（對應 SA-098 / REQ-078）
