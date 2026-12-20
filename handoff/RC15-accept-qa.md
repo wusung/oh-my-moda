@@ -25,3 +25,12 @@
 4. 回填本檔 Reply（項目、QA 實測、commit、判定檔），再通知 PM 判定。
 
 ## Reply
+
+**qa 2026-12-20 22:57：SA-074 實測 PASS（待 PM 判定）。**
+- 項目：SA-074 Redo，v0.8.0-rc.15 @ ce675cd8a，使用並行槽 /home/ubuntu/.local/state/oh-my-moda/lines/v0.8.0/bin/ommd（`--version`＝0.8.0-rc.15）。沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-225617，假 HOME，請求只送 stub。
+- QA 實測：腳本 rc=0，`PASS 1`、`PASS 2`、`PASS 4`；#3（`-r`）依 PM 既有裁決不判。
+  - AC-016-01 ✅：`--run --print "test"` 時 stub 收到 1 個請求，首則 user 為「test」，畫面出現 `● STUB-ECHO[test]`；輸入 exit 後 RC 0。
+  - FR-016-03 ✅：第一次 Ctrl+C 顯示 `Press Ctrl-C again to exit` 並回到 `> `，之後輸入 afterctrlc 照常送出；第二次 Ctrl+C 顯示 `Goodbye!`，RC 0。
+  - 腳本另修 PTY 驅動器：改為由子程序取得控制終端，不再經 timeout 轉送，所以 `^C` 會產生真正的 SIGINT。rc.11 的 Ctrl+C INFO 是在沒有控制終端的情況下量的，不能作為依據。
+- commit：4a50998c5（只含 SA-074.md、SA-074.sh）。
+- 判定檔：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-074.md 檔尾「## 重驗（v0.8.0-rc.15，部署 ce675cd8a；…）」。
