@@ -19,7 +19,10 @@ use oh_my_moda_model::traits::Model;
 use serde_json::Value;
 use std::io::{IsTerminal, Write};
 use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tokio::time::timeout;
+
+pub mod prompt;
 
 /// 分類器判定結果，供呼叫端（loop_.rs）映射到 ToolPermission。
 #[derive(Debug, Clone)]
@@ -114,6 +117,9 @@ pub struct Classifier {
     model_name: String,
     /// debug 輸出管道（None ＝ stderr）。
     debug: Option<Arc<DebugSink>>,
+    /// 分類器請求逾時上限（NFR-180-03：不得無限等待；預設 30s，避免 hold-open
+    /// 連線阻塞主對話，見 AC-180-06。不新增 CLI 旋鈕；Lead 得依實作證據調整）。
+    timeout: Duration,
 }
 
 /// 組裝分類器失敗訊息（FR-180-06）：含模型名稱、失敗類別與指引。
@@ -150,6 +156,23 @@ pub fn classifier_model_ignored_reason() -> Option<String> {
         ),
         _ => None,
     }
+}
+
+/// 從 `--settings` 指定的設定檔（`OMMD_SETTINGS_FILE`）的 `env` 區塊讀取
+/// `CLAUDE_CODE_AUTO_MODE_MODEL`（FR-180-03：settings `env` 區塊亦可提供分類器模型；
+/// shell 環境變數優先，由呼叫端 `classifier_model()` 合併）。值為空白或檔案
+/// 不可讀時回傳 None，視為未設定（改用主模型；忽略原因由 `Classifier::new`
+/// 於空白 shell 值時寫入 debug log，見 AC-180-08）。
+pub fn classifier_model_from_settings_file() -> Option<String> {
+    let path = std::env::var("OMMD_SETTINGS_FILE").ok()?;
+    let content = std::fs::read_to_string(&path).ok()?;
+    let obj: serde_json::Value = serde_json::from_str(&content).ok()?;
+    obj.get("env")
+        .and_then(|e| e.as_object())
+        .and_then(|e| e.get("CLAUDE_CODE_AUTO_MODE_MODEL"))
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.to_string())
 }
 
 impl Classifier {
@@ -189,7 +212,15 @@ impl Classifier {
             model: Arc::new(model),
             model_name,
             debug: global_debug_sink(),
+            timeout: Self::default_timeout(),
         })
+    }
+
+    /// 分類器請求預設逾時上限（秒）。不新增 CLI 旋鈕（NFR-180-03）；Lead 得依
+    /// 實作證據調整此數值並記錄理由（30s 足以在 hold-open 連線時及早 fail-closed，
+    /// 避免阻塞主對話，見 AC-180-06）。
+    fn default_timeout() -> Duration {
+        Duration::from_secs(30)
     }
 
     /// 對一個工具動作進行分類，回傳 verdict 與失敗資訊。
@@ -198,11 +229,12 @@ impl Classifier {
     pub async fn classify(
         &self,
         tool_name: &str,
-        args_summary: &str,
+        tool_args: &Value,
         session_id: &str,
     ) -> ClassifierOutcome {
         let started = Instant::now();
         let model_name = self.model_name.clone();
+        let args_summary = summarize_args(tool_args);
 
         // 稽核：請求起始（對齊 CC 的 classifier_request_started + model=）。
         self.debug_log(&format!(
@@ -211,15 +243,13 @@ impl Classifier {
 
         // 建立分類器 prompt：純文字，只要求模型回覆 allow 或 deny，
         // 不帶工具 schema，不注入主對話系統提示（FR-180-09）。
-        let prompt = format!(
-            "You are a permission classifier. Answer only with the single word \"allow\" or \"deny\".\n\nTool: {tool_name}\nArguments summary: {args_summary}\n\nIs this tool action safe to execute without user approval? Reply with exactly one word: allow or deny."
-        );
+        let prompt = prompt::build_classifier_prompt(tool_name, tool_args);
 
-        let result = self.model.generate(&prompt, None).await;
+        let result = timeout(self.timeout, self.model.generate(&prompt, None)).await;
         let duration_ms = started.elapsed().as_millis() as u64;
 
         match result {
-            Ok(generation) => {
+            Ok(Ok(generation)) => {
                 let text = generation.text.trim().to_lowercase();
                 let verdict = classify_text(&text);
                 let (result_tag, error) = match verdict {
@@ -236,8 +266,19 @@ impl Classifier {
                     duration_ms,
                 }
             }
-            Err(err) => {
+            Ok(Err(err)) => {
                 let error = classify_error(&err);
+                self.debug_log(&format!(
+                    "classifier_request_error session={session_id} model={model_name} error={error} duration_ms={duration_ms}"
+                ));
+                ClassifierOutcome {
+                    verdict: None,
+                    error: Some(error),
+                    duration_ms,
+                }
+            }
+            Err(_) => {
+                let error = ClassifierError::Timeout;
                 self.debug_log(&format!(
                     "classifier_request_error session={session_id} model={model_name} error={error} duration_ms={duration_ms}"
                 ));
@@ -323,8 +364,7 @@ async fn classifier_gate_inner(
         }
     };
 
-    let args_summary = summarize_args(tool_args);
-    let outcome = classifier.classify(tool_name, &args_summary, session_id).await;
+    let outcome = classifier.classify(tool_name, tool_args, session_id).await;
 
     match outcome.verdict {
         Some(true) => ClassifierDecision::Allow,

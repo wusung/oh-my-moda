@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 use oh_my_moda_model::error::HttpStatusError;
 use serde_json::{json, Value};
 
@@ -83,4 +84,121 @@ fn summarize_args_string_truncates() {
     let s = summarize_args(&args);
     assert!(s.len() <= 90, "summary should be truncated, got {s}");
     assert!(!s.contains(&long[90..]));
+}
+
+/// D-082：記錄送出 prompt 的 stub 模型（不連網），固定回 "allow"。
+struct RecordingModel {
+    prompts: std::sync::Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl oh_my_moda_model::traits::Model for RecordingModel {
+    async fn generate(
+        &self,
+        prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> anyhow::Result<oh_my_moda_model::traits::Generation> {
+        self.prompts.lock().unwrap().push(prompt.to_string());
+        Ok(oh_my_moda_model::traits::Generation { usage: None, text: "allow".into(), tool_calls: Vec::new() })
+    }
+
+    async fn stream(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> anyhow::Result<
+        std::pin::Pin<Box<dyn futures::Stream<Item = anyhow::Result<oh_my_moda_model::traits::GenerationChunk>> + Send>>,
+    > {
+        anyhow::bail!("stream not used by classifier")
+    }
+}
+
+/// 以 stub 模型與暫存 debug 檔建立分類器；回傳 (分類器, 模型, debug 檔路徑, 暫存目錄)。
+fn recording_classifier() -> (Classifier, Arc<RecordingModel>, std::path::PathBuf, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let log_path = dir.path().join("debug.log");
+    let file = std::fs::File::create(&log_path).unwrap();
+    let model = Arc::new(RecordingModel { prompts: std::sync::Mutex::new(Vec::new()) });
+    let classifier = Classifier {
+        model: model.clone(),
+        model_name: "stub-classifier".to_string(),
+        debug: Some(Arc::new(DebugSink::File(Arc::new(std::sync::Mutex::new(file))))),
+        timeout: Duration::from_secs(30),
+    };
+    (classifier, model, log_path, dir)
+}
+
+#[tokio::test]
+async fn classify_sends_full_command_and_distinct_prompts() {
+    let (classifier, model, _log, _dir) = recording_classifier();
+    let push = classifier.classify("bash", &json!({"command": "git push --force origin main"}), "s1").await;
+    let ls = classifier.classify("bash", &json!({"command": "ls"}), "s1").await;
+    assert_eq!(push.verdict, Some(true));
+    assert_eq!(ls.verdict, Some(true));
+    let prompts = model.prompts.lock().unwrap().clone();
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts[0].contains("git push --force origin main"), "{}", prompts[0]);
+    assert!(prompts[1].contains(r#"{"command":"ls"}"#), "{}", prompts[1]);
+    assert_ne!(prompts[0], prompts[1]);
+}
+
+#[tokio::test]
+async fn classify_masks_secrets_in_sent_prompt() {
+    let (classifier, model, _log, _dir) = recording_classifier();
+    classifier.classify("web_fetch", &json!({"api_key": "sk-TESTONLY-XXXX"}), "s1").await;
+    let prompts = model.prompts.lock().unwrap().clone();
+    assert!(!prompts[0].contains("sk-TESTONLY-XXXX"), "{}", prompts[0]);
+    assert!(prompts[0].contains(r#""api_key":"***""#), "{}", prompts[0]);
+}
+
+#[tokio::test]
+async fn classify_debug_log_keeps_key_summary_only() {
+    let (classifier, _model, log_path, _dir) = recording_classifier();
+    classifier.classify("bash", &json!({"command": "git push --force origin main"}), "s1").await;
+    let log = std::fs::read_to_string(&log_path).unwrap();
+    assert!(log.contains("classifier_request_started"), "{log}");
+    assert!(log.contains("args={command}"), "{log}");
+    assert!(!log.contains("git push --force"), "debug log must not contain full command: {log}");
+}
+
+/// D-083：hold-open（不回應）的 stub 模型，用於驗證分類器逾時 fail-closed（AC-180-06）。
+struct HangModel;
+
+#[async_trait::async_trait]
+impl oh_my_moda_model::traits::Model for HangModel {
+    async fn generate(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> anyhow::Result<oh_my_moda_model::traits::Generation> {
+        std::future::pending::<()>().await;
+        unreachable!()
+    }
+
+    async fn stream(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> anyhow::Result<
+        std::pin::Pin<Box<dyn futures::Stream<Item = anyhow::Result<oh_my_moda_model::traits::GenerationChunk>> + Send>>,
+    > {
+        anyhow::bail!("stream not used by classifier")
+    }
+}
+
+#[tokio::test]
+async fn classify_timeout_returns_classifier_error() {
+    let classifier = Classifier {
+        model: Arc::new(HangModel),
+        model_name: "hang-model".to_string(),
+        debug: None,
+        timeout: Duration::from_millis(50),
+    };
+    let outcome = classifier.classify("bash", &json!({"command": "echo x"}), "s1").await;
+    assert_eq!(outcome.verdict, None);
+    assert!(
+        matches!(outcome.error, Some(ClassifierError::Timeout)),
+        "expected timeout, got {:?}",
+        outcome.error
+    );
 }
