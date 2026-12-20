@@ -13,19 +13,23 @@ pub use store::{default_store_path, JsonCredentialStore};
 mod tests;
 
 use crate::auth::store::CredentialStore;
+use oh_my_moda_config::credentials::{self as cfg_creds, KeySource};
 use oh_my_moda_config::settings::Settings;
 use std::path::Path;
 
-/// Env var fallback chain for the moda provider (FR-221-08, layer 4).
-const ENV_VARS: &[&str] = &["OMMD_AUTH_TOKEN", "OMMD_API_KEY", "MODA_API_KEY"];
+pub use oh_my_moda_config::credentials::DEFAULT_PROVIDER;
 
 pub struct AuthManager {
     store: JsonCredentialStore,
 }
 
 impl AuthManager {
+    /// Open `~/.ommd/.credentials.json`, migrating a legacy `~/.moda/auth.json` first (FR-221-09).
     pub fn new() -> anyhow::Result<Self> {
         let path = default_store_path().ok_or_else(|| anyhow::anyhow!("cannot determine home directory"))?;
+        if let Some(legacy) = cfg_creds::legacy_store_path() {
+            store::migrate_legacy_store(&legacy, &path)?;
+        }
         let store = JsonCredentialStore::open(&path)?;
         Ok(Self { store })
     }
@@ -47,67 +51,49 @@ impl AuthManager {
     }
 }
 
-/// D-064：未設定模型時的憑證庫 provider id（與 `ommd auth login` 預設 provider 相同；
-/// 這是憑證庫的 provider 鍵，不是送給端點的模型名）。
-pub const DEFAULT_AUTH_PROVIDER: &str = "moda";
-
-/// Active provider = the model the current request would use (FR-221-08)；
-/// 未設定模型時為 [`DEFAULT_AUTH_PROVIDER`]（D-064：模型不再預設為 "moda"）。
-pub fn active_provider(settings: &Settings) -> String {
-    settings.resolved_model().unwrap_or_else(|| DEFAULT_AUTH_PROVIDER.to_string())
+/// Active provider id (FR-221-06): the provider serving the current model.
+/// First stage: every model is served through the moda endpoint.
+pub fn active_provider(_settings: &Settings) -> String {
+    DEFAULT_PROVIDER.to_string()
 }
 
 /// Resolve the authoritative auth source for `provider` (FR-221-08 priority).
 ///
-/// Layer 1: settings-specified key.
-/// Layer 2: credential store OAuth/device credential.
-/// Layer 3: credential store API key.
-/// Layer 4: environment variables.
-/// Layer 5: none.
+/// Uses the same resolver as the model request path
+/// (`oh_my_moda_config::credentials::resolve_with`), so `auth status` always
+/// reports the source whose key is actually sent:
+/// settings (`providers.<id>.apiKey`／`model.api_key`) > credential store
+/// (OAuth/device before API key) > environment variables > none.
 pub fn resolve_auth_source(
     settings: &Settings,
     credentials: &[Credential],
     provider: &str,
     config_path: Option<&Path>,
 ) -> AuthSource {
-    // Layer 1: settings-specified key.
-    if !settings.model.api_key.is_empty() {
-        let path = config_path
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "settings".to_string());
-        return AuthSource::Config {
-            path,
-            method: CredentialMethod::ApiKey,
+    let store = |p: &str| {
+        let pick = |m: &[CredentialMethod]| {
+            credentials
+                .iter()
+                .find(|c| c.provider == p && m.contains(&c.method) && !c.value.is_empty())
+                .map(|c| (c.value.clone(), format!("{:?}", c.method)))
         };
-    }
-    // Layer 2: credential store OAuth/device.
-    if let Some(method) = credentials
-        .iter()
-        .find(|c| {
-            c.provider == provider
-                && matches!(c.method, CredentialMethod::OAuth | CredentialMethod::Device)
-        })
-        .map(|c| c.method)
-    {
-        return AuthSource::CredentialStore { method };
-    }
-    // Layer 3: credential store API key.
-    if credentials
-        .iter()
-        .any(|c| c.provider == provider && c.method == CredentialMethod::ApiKey)
-    {
-        return AuthSource::CredentialStore {
+        pick(&[CredentialMethod::OAuth, CredentialMethod::Device]).or_else(|| pick(&[CredentialMethod::ApiKey]))
+    };
+    match cfg_creds::resolve_with(settings, provider, store).map(|k| k.source) {
+        Some(KeySource::Config) => AuthSource::Config {
+            path: config_path
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "settings".to_string()),
             method: CredentialMethod::ApiKey,
-        };
+        },
+        Some(KeySource::CredentialStore { method }) => AuthSource::CredentialStore {
+            method: match method.as_str() {
+                "OAuth" => CredentialMethod::OAuth,
+                "Device" => CredentialMethod::Device,
+                _ => CredentialMethod::ApiKey,
+            },
+        },
+        Some(KeySource::Env(var)) => AuthSource::Env { var, method: CredentialMethod::ApiKey },
+        None => AuthSource::None,
     }
-    // Layer 4: environment variables.
-    for var in ENV_VARS {
-        if std::env::var(var).map(|v| !v.is_empty()).unwrap_or(false) {
-            return AuthSource::Env {
-                var: var.to_string(),
-                method: CredentialMethod::ApiKey,
-            };
-        }
-    }
-    AuthSource::None
 }

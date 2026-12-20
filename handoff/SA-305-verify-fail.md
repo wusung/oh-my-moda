@@ -27,3 +27,30 @@ lead 2026-12-20（work_audit 稽核 PR #492 73 分無進展）：`git merge-tree
 
 ### Reply（b8a1a049b 輪）
 lead 2026-12-20：`git merge-tree --write-tree main SA-305-swe-20261957` → `CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs`（SA-202 #491 f96173efe2af 合入後新增；pool.rs 已於前輪解掉）。以 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-fix-start.sh SA-305` 開修正 swe → `SWE-FIX STARTED swe-20261999 wD:p2BE`。
+
+## 重驗：PR #492 與 main 衝突（head 11d85ac75fb21e5652aff54a6fe5950ef01d7138）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-305-swe-20261957` 的 PR #492 與 main 衝突（head 11d85ac75fb21e5652aff54a6fe5950ef01d7138），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-305` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #492 CI FAIL（run 50601107596）（head ff77c34f4d72183156f5e21c6fa4eb3c5f420134）
+**來源：** 任務分支 `SA-305-swe-20261957` 的 PR #492 CI FAIL（run 50601107596）（head ff77c34f4d72183156f5e21c6fa4eb3c5f420134），PR https://github.com/wusung/oh-my-moda/pull/492
+**失敗項目**：CI FAIL（run 50601107596）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 15 sa305_mcp_permissions::ac_287_08_deny_rules_remove_tools_from_the_request,sa305_mcp_permissions::ac_287_09_allow_rules_follow_claude_code,sa305_mcp_permissions::ac_287_10_parameter_level_disallowed_tools_rule,sa305_mcp_tools_list::ac_287_01_each_tool_is_offered_with_its_description_and
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-305` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #492 與 main 衝突（head 6d549a0edfcfd92d16120a89660a1dedb29f5f5b）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-305-swe-20261957` 的 PR #492 與 main 衝突（head 6d549a0edfcfd92d16120a89660a1dedb29f5f5b），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-305` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷

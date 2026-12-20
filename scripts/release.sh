@@ -76,7 +76,7 @@ g() { git -C $ROOT "$@" 9>&-; }   # 9>&-：git 可能在背景跑 gc --auto，�
 last_rc() { g tag -l "v$1-rc.*" | sort -V | tail -1; }
 next_rc() { bash "$ROOT/scripts/next-rc.sh" "$1" "$ROOT" 9>&-; }   # 與 ci.yml release-bin 共用（審查 B4）
 tag_ts()  { g for-each-ref --format='%(creatordate:unix)' "refs/tags/$1"; }
-in_backlog() { grep -xF -f <(grep -oP '^\|\s*\K[A-Z]+-[0-9]+[a-z]?(?=\s*\|)' "$BACKLOG" | sort -u); }
+in_backlog() { python3 -I "$ROOT/scripts/py/task_ids.py" member "$BACKLOG"; }   # bash-ok: 取代舊 grep 定義（呼叫端 ALL= 有 grep -P 不能改）；ID 文法正本 task_ids.py
 uniq_ids() { tr ' ' '\n' | grep -oP "$TASK_RE" | sort -u | paste -sd' '; }
 minus()    { comm -23 <(tr ' ' '\n' <<<"$1" | grep . | sort -u) <(tr ' ' '\n' <<<"$2" | grep . | sort -u) | paste -sd' '; }
 has()      { [[ " $1 " == *" $2 "* ]]; }
@@ -197,8 +197,9 @@ line_state() {
   while read -r c; do INCUT[$c]=1; done < <(g rev-list --merges "$CUT")
   while read -r c k key lab; do
     [ -n "$c" ] || continue
-    w=""; if [ "$k" = task ]; then has "$want" "$key" && w=1
-    elif [ "$kind" = pending ] && [ -n "${MLINE[$c]:-}" ] && ! vgt "${MLINE[$c]}" "$v"; then w=1; fi
+    # MLINE（回歸／出版修正的歸線、計畫 **納入：** <sha>@<版號>）優先於任務歸線：task 合併的 sha 納入也生效（2026-12-20 RELEASE-sha-include-silent）
+    w=""; if [ "$kind" = pending ] && [ -n "${MLINE[$c]:-}" ]; then vgt "${MLINE[$c]}" "$v" || w=1
+    elif [ "$k" = task ]; then has "$want" "$key" && w=1; fi
     if [ "$kind" = pending ] && [ -n "${APP[$c]:-}" ] && [ -z "${MAINM[$c]:-}" ]; then REVS+=("${CAR[$c]} $lab $c main已revert")
     elif [ -n "$w" ]; then
       if [ -n "${APP[$c]:-}" ]; then :
@@ -213,7 +214,7 @@ line_state() {
       REVS+=("${CAR[$c]} $lab $c 不屬本線")
     elif [ -z "${INCUT[$c]:-}" ]; then
       case $k in
-        task)  x=$(has "$UNASSIGNED" "$key" && echo 開放線 || { [ -n "${OWNER[$key]:-}" ] && echo "v${OWNER[$key]}"; } || echo 不在 backlog) ;;
+        task)  x=$( { [ -n "${MLINE[$c]:-}" ] && echo "納入 v${MLINE[$c]}"; } || { has "$UNASSIGNED" "$key" && echo 開放線; } || { [ -n "${OWNER[$key]:-}" ] && echo "v${OWNER[$key]}"; } || echo "$([ -n "${INBL[$key]:-}" ] && echo 未歸任何線 || echo 不在 backlog)（要進本線：**納入：** ${c:0:12}@$v）") ;;
         other) x="非任務分支（要進本線：**納入：** ${c:0:12}@$v）" ;;
         *)     x="歸 v${MLINE[$c]:-?}" ;;
       esac
@@ -239,9 +240,12 @@ line_state() {
     rcov=$(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" --root "$ROOT" cover "$bkey" "$tip")
     # 沒有可取代的合併：登記當下 main 上沒有該任務的任何合併 → 先修本線的 backport（2026-12-09），照樣採用；否則（任務合併已在本線）不採用
     if [ -z "$cov$rcov" ]; then
-      [[ $bkey =~ ^[0-9a-f]{7,40}$ ]] && continue
+      # sha 鍵：該合併不在本線待挑、也不在基底 → 不靜默略過，列 BPERR（出版 FAIL 交 triage；要進本線先 **納入：** <sha>@<版號>）
+      [[ $bkey =~ ^[0-9a-f]{7,40}$ ]] && { c=$(g rev-parse -q --verify "$bkey^{commit}"); [ -n "${APP[$c]:-}${INCUT[$c]:-}" ] || BPERR+="$br 的鍵 $bkey 不是本線待挑的合併（$(printf '%s\n' "${SKIPS[@]}" | grep -F "$c" | cut -d' ' -f3-)；要進本線：release-plan.sh --include $bkey@$v）；"; continue; }
       for c in $(task_merges_of "$bkey"); do g merge-base --is-ancestor "$c" "$tip" && continue 2; done
     fi
+    # 分支上 cherry-pick -x 帶進的待挑合併（「(cherry picked from commit <sha>」）也由本 backport 取代，不再重挑（例：D-062 載具帶 481b607／b95407b）
+    cov=$( { tr ' ' '\n' <<<"$cov"; printf '%s\n' "${PICKS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" --root "$ROOT" picked "$BASE" "$head" | tr ' ' '\n'; } | grep . | sort -u | paste -sd' ')
     mapfile -t PICKS < <(printf '%s\n' "${PICKS[@]}" | awk -v cov=" $cov " '!($1=="merge" && index(cov, " " $2 " "))' | grep .)
     [ -z "$rcov" ] || mapfile -t REVS < <(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" keep -- $rcov)
     PICKS+=("branch $br $bkey $head $cov $rcov")

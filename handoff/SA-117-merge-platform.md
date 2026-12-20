@@ -48,3 +48,5 @@ c3a29ed67 SA-117: 程式 token 必須是純字面才放行（堵 $PWD／~／glob
 - 已知限制（非退回項）：核對與執行之間檔案被替換（TOCTOU）無法由閘門排除；使用者受理 `env`、`sh` 等可代為執行任意程式的程式，等同自行放行任意程式。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #475 ea49ffb9f98ab8ad49c8d917ec3081a91a294543（pr_merge.py）

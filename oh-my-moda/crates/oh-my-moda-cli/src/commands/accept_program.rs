@@ -6,67 +6,17 @@
 //! 退出碼結束（NFR-108-01／02）。
 //!
 //! 允許清單預設寫 `~/.moda/accepted-programs.json`（與 sessions/paste-cache 同一
-//! ~/.moda 慣例），可用 `OMMD_ACCEPT_PROGRAM_DATA_FILE` 覆寫（測試用）。
+//! ~/.moda 慣例），可用 `OMMD_ACCEPT_PROGRAM_DATA_FILE` 覆寫（測試用）。資料模型與
+//! 讀取在 `oh_my_moda_config::accepted_programs`，agent 的 Bash 權限閘門讀同一份清單：
+//! 受理且大小／SHA-256 相符的程式視同 allow 規則放行，受理後變更則拒絕（SA-117、AC-108-01）。
 
-use crate::*;
 use oh_my_moda_agent::cli_session_store::atomic_write;
+use oh_my_moda_config::accepted_programs::{
+    data_file, hash_file, load as load_programs, AcceptedProgram,
+};
 use oh_my_moda_config::env::ensure_dir_700;
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process;
-
-const DATA_FILE_NAME: &str = "accepted-programs.json";
-const DATA_FILE_ENV: &str = "OMMD_ACCEPT_PROGRAM_DATA_FILE";
-
-/// 允許清單單一筆記錄。
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct AcceptedProgram {
-    /// 使用者給定的路徑。
-    pub(crate) path: String,
-    /// 正規化後的絕對路徑（主鍵）。
-    pub(crate) canonical_path: String,
-    /// 程式檔案的 SHA-256 雜湊（十六進位）。
-    pub(crate) hash: String,
-    /// 檔案大小（位元組）。
-    pub(crate) size: u64,
-    /// 受理時間（UTC ISO-8601）。
-    pub(crate) accepted_at: String,
-}
-
-/// 允許清單容器。
-#[derive(Debug, Default, Serialize, Deserialize)]
-pub(crate) struct AcceptedPrograms {
-    pub(crate) programs: Vec<AcceptedProgram>,
-}
-
-/// 允許清單檔路徑：`OMMD_ACCEPT_PROGRAM_DATA_FILE` > `~/.moda/accepted-programs.json`。
-fn data_file() -> PathBuf {
-    std::env::var(DATA_FILE_ENV)
-        .ok()
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            dirs::home_dir()
-                .unwrap_or_else(PathBuf::new)
-                .join(".moda")
-                .join(DATA_FILE_NAME)
-        })
-}
-
-/// 載入允許清單；檔案不存在或損壞時回傳空清單（fail-open）。
-fn load_programs(path: &Path) -> AcceptedPrograms {
-    match std::fs::read_to_string(path) {
-        Ok(raw) => serde_json::from_str(&raw).unwrap_or_default(),
-        Err(_) => AcceptedPrograms::default(),
-    }
-}
-
-/// SHA-256 雜湊檔案內容。
-fn hash_file(path: &Path) -> Result<String, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("無法讀取檔案 '{}': {}", path.display(), e))?;
-    Ok(format!("{:x}", Sha256::digest(&bytes)))
-}
 
 /// 目前 UTC 時間（ISO-8601）。
 fn now_utc() -> String {

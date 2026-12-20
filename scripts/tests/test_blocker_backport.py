@@ -60,6 +60,11 @@ class T(unittest.TestCase):
         self.assertEqual(bb.branches_of(p), ["0123456789ab-backport-v1.2.3", BR])
         self.assertEqual(bb.branches_of(self.tk), [BR])
 
+    def test_branch_parse_backlog_style_ids(self):
+        """非數字結尾的 Task ID（task_ids.GRAMMAR；2026-12-20 OMMD-UTF8-ERROR）也認得。"""
+        p = self.ticket("Y.md", 1000, body="OMMD-UTF8-ERROR-backport-v0.8.0、MAIN-CI-fail-cd682be20296-backport-v0.8.0")
+        self.assertEqual(bb.branches_of(p), ["MAIN-CI-fail-cd682be20296-backport-v0.8.0", "OMMD-UTF8-ERROR-backport-v0.8.0", BR])
+
     def test_no_branch_not_done(self):
         p = os.path.join(self.hd, "FIX-1.md")
         with open(p, "w") as fh:
