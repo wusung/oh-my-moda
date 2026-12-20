@@ -91,7 +91,7 @@ async fn moda_sent(ommd: Option<&str>, claude: Option<&str>) -> Value {
     let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     set_env(ommd, claude);
     let (base, handle) = one_shot(MODA_REPLY).await;
-    let model = ModaModel::new(base, Some(random_key()));
+    let model = ModaModel::new(base, Some(random_key())).with_default_model(Some("test-model".into())); // D-064：無預設模型
     let out = model.generate("hi", None).await;
     set_env(None, None);
     out.expect("generate");
