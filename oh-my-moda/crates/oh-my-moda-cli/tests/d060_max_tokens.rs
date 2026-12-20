@@ -66,6 +66,7 @@ fn sent_max_tokens(env: &[(&str, &str)], extra: &[&str]) -> Value {
         .env("OMMD_SESSIONS_DIR", sessions.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", key)
+        .env("OMMD_MODEL", "moda") // D-064：未設模型不送請求
         .env_remove("OMMD_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")
         .env_remove("OMMD_MAX_TOKENS")
