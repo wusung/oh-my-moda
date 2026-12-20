@@ -56,3 +56,5 @@
 - 不能等 main：#513 的 Task ID `MAIN-CI-fail-…` 不符 release.sh TASK_RE（RELEASE-sha-include-silent），合入後也會被判「不在 backlog」SKIP；D-060／D-064 的原合併已在切點內，用其 Task ID 鍵的 backport 會被 release.sh:240-242 判「任務合併已在本線」不採用。
 - 已驗證可套：在 69ad4f641 上 `git apply --check` #513 的測試 diff 與 70759a22c 皆 OK。
 - 處置：請 PM 登錄一個標準 ID 作載具（比照 D-062），`--include <ID>@0.9.0`；triage 以該 ID `backport-register.sh <ID> 0.9.0`，套入 #513 測試 diff（逐字）＋70759a22c，跑測試後 --seal。之後 #513／#514 合入 main 時內容相同，挑回不衝突。
+
+**進度（triage，2026-12-20 18:2x）：** PM 給載具 D-076（backlog 830cb3213，Highest），已 `release-plan.sh --include D-076@0.9.0`。triage 已 `backport-register.sh D-076 0.9.0`（BACKPORT OK D-076-backport-v0.9.0 69ad4f641），worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-076-backport-v0.9.0，commit 5aecc7f85（7 檔 +9／−1，只改測試：#513 測試 diff 逐字＋70759a22c）。全 workspace cargo test 與 module_lint 執行中，通過後 --seal 並以 plan-picks 0.9.0 核對；結果補記於此。
