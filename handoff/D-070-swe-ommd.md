@@ -43,7 +43,9 @@
 - Step 2：新建 `crates/oh-my-moda-agent/src/loop_/auto_gate.rs`（純函式 `auto_decision` + 兩個訊息組裝函式）與 `crates/oh-my-moda-agent/src/loop_/auto_gate/tests.rs`（3 測試：(a) prompts Auto→Allow，(b) Deny("x")→含「分類器拒絕」/bypassPermissions/acceptEdits/"x"，(c) Failed("y")+非互動→含「分類器不可用」與覆寫方式）。`loop_.rs` 加 `mod auto_gate;`（字母序在 `mod accepted_program_gate;` 之後）並將 Auto 分支改為 `auto_gate::auto_decision(prompts, decision, interactive)`。
 - Step 4：`cargo check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 成功，末行 `Finished dev profile [unoptimized + debuginfo] target(s) in 0.90s`（僅既有測試 warnings，無錯誤）。
 - Step 5：`module_lint.py` 末行 `MODULE-LINT OK 454`（loop_.rs 1266→1264，符合基準只能減不能增）。
-- Step 6：commit `b4b23f89c`，4 個檔變更（105 insertions，10 deletions），未 push，試跑不進系統。
+- Step 6（首輪）：commit `b4b23f89c`，4 個檔變更（105 insertions，10 deletions），未 push，試跑不進系統。
+- OMMD-WATCH 審查發現 `auto_gate.rs` 缺 `#[cfg(test)] mod tests;`，tests.rs 未被編譯。已檔尾補上，重跑 `cargo check -p oh-my-moda-agent --tests` 成功，末行 `Finished dev profile [unoptimized + debuginfo] target(s) in 3.87s`（測試模組真正被編譯，僅 warnings 無錯誤）。
+- Step 6（補輪）：新 commit `dcf66863b`（非 amend），1 個檔變更（3 insertions），工作目錄乾淨。最終 commit 為 `dcf66863b`，未 push。
 
 - 不開 PR、不跑 task_pr.py、不改 backlog、不 push、不 fetch、不 git stash。
 - 不 cargo test／build／clippy。
