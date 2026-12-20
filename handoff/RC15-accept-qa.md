@@ -34,3 +34,5 @@
   - 腳本另修 PTY 驅動器：改為由子程序取得控制終端，不再經 timeout 轉送，所以 `^C` 會產生真正的 SIGINT。rc.11 的 Ctrl+C INFO 是在沒有控制終端的情況下量的，不能作為依據。
 - commit：4a50998c5（只含 SA-074.md、SA-074.sh）。
 - 判定檔：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-074.md 檔尾「## 重驗（v0.8.0-rc.15，部署 ce675cd8a；…）」。
+
+**Done：** 2026-12-20 lead 結案。rc.15 唯一新進項目 SA-074，qa 實測 PASS（4a50998c5），PM 判 ACCEPTANCE PASS → Done（32ee4189e）。本單沒有待辦；v0.8.0 promote 仍等 D-060（#514）與 D-070（#509）。
