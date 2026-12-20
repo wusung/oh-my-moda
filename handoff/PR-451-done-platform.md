@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50551111955 base=50549826163 known=0`；windows-build failure 為預期（head 不含 D-040）。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-043.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-043.md（新建）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### Insights 重複執行涵蓋全部會話（D-043）」（commit cb8322eba）。
+- 清理：worktree 已移除；`Deleted branch D-043-swe-20261913 (was 1f04144ef)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 08:55
+**Done：** 2026-12-20 08:55
