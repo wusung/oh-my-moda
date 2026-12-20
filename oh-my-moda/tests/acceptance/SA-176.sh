@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-176（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-176-session-retention.md）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# rc.7 重驗版（部署 82b21a054）：
+# rc.7 重驗版（部署 82b21a054）：#8 改為兩個 -p 並行實測（& + wait）；#12 改為 script -qec 實操 /resume picker。
 # - 每個情境各用獨立假 HOME（$SB/acc-sa176/<情境>/home），互不污染；HOME 一律指向沙盒。
 # - 模型請求打 127.0.0.1 stub（只接受本次隨機產生的 K）；OMMD_BASE_URL、OMMD_API_KEY=K。
 # - 預置資料同時含非 UUID id（沿用前次 FAIL 的 exp-0001 等）與 UUID id（ommd 實際檔名形狀）；
@@ -9,6 +9,7 @@
 # - 啟動路徑兩種都驗：`-p`（headless，打 stub）與 `session list`（短命子命令，前次 FAIL 的路徑）。
 # - 每個 ommd 呼叫：timeout 60 緊接 ommd、</dev/null、2>&1 或分流至檔、前景執行。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+export HOME="$SB/SA-176-home"; mkdir -p "$HOME"   # 隔離 HOME（INCIDENT-claude-json-purge 2026-12-20）；各情境另以 HOME="$H"（皆在 $SB 下）覆寫
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
@@ -140,8 +141,24 @@ echo "  [ac07] rc=$RC stdout=$(head -c 120 "$D/stdout" | tr '\n' ' ') stderr=$(h
 if [ $RC -eq 0 ] && [ "$(tr -d '\n' < "$D/stdout")" = STUB-OK ] && ! grep -qiE 'sweep|cleanup|panic' "$D/stderr"; then ok 7 "目錄不存在：rc=0，stdout 僅 STUB-OK，stderr 無 sweep／panic"
 else ng 7 "目錄不存在：rc=$RC"; fi
 
-# 8 AC-176-08：雙 ommd 並行
-skip 8 "需兩個 ommd 同時啟動；環境規則禁止 ommd 背景執行（&／nohup／setsid），不可觸達"
+# 8 AC-176-08：兩個 ommd 同時啟動（雙 sweep）→ 無 panic、exit 皆 0、檔案最終一致
+newhome ac08; s=$(setf s1 '{"cleanupPeriodDays": 1}'); XA=$(U); XB=$(U); KA=$(U)
+mkrec exp-0008 $((NOW-40*DAY)); mkrec "$XA" $((NOW-40*DAY)); mkrec "$XB" $((NOW-40*DAY))
+mkrec keep-0008 $((NOW-12*3600)); mkrec "$KA" $((NOW-12*3600))
+printf 'o\n' > "$S/orph-0008.messages.jsonl"; touch -d '40 days ago' "$S/orph-0008.messages.jsonl"
+SUM0=$(cd "$S" && sha256sum keep-0008.json keep-0008.messages.jsonl "$KA.json" "$KA.messages.jsonl")
+HOME="$H" timeout 60 "$BIN" --settings "$s" -p "reply OK" </dev/null >"$D/o1" 2>"$D/e1" & P1=$!
+HOME="$H" timeout 60 "$BIN" --settings "$s" -p "reply OK" </dev/null >"$D/o2" 2>"$D/e2" & P2=$!
+wait $P1; R1=$?; wait $P2; R2=$?
+SUM1=$(cd "$S" && sha256sum keep-0008.json keep-0008.messages.jsonl "$KA.json" "$KA.messages.jsonl" 2>&1)
+NEWN=$(ls "$S" | grep -vxE "(keep-0008|$KA)\.(json|messages\.jsonl)" | grep -cvE '^[0-9a-f-]{36}\.(json|messages\.jsonl)$')
+BADJ=0; for f in "$S"/*.json; do jq -e . "$f" >/dev/null 2>&1 || BADJ=$((BADJ+1)); done
+echo "  [ac08] rc1=$R1 rc2=$R2 stdout1=$(tr -d '\n' <"$D/o1") stdout2=$(tr -d '\n' <"$D/o2") panic=$(cat "$D/e1" "$D/e2" | grep -ci panic) 非 UUID 殘檔=$NEWN 無效 json=$BADJ 啟動後：$(ls "$S" | tr '\n' ' ')"
+if [ $R1 -eq 0 ] && [ $R2 -eq 0 ] && ! cat "$D/e1" "$D/e2" | grep -qi panic \
+   && gone "$S/exp-0008.json" "$S/exp-0008.messages.jsonl" "$S/$XA.json" "$S/$XA.messages.jsonl" "$S/$XB.json" "$S/$XB.messages.jsonl" "$S/orph-0008.messages.jsonl" \
+   && [ "$SUM0" = "$SUM1" ] && [ "$NEWN" -eq 0 ] && [ "$BADJ" -eq 0 ]; then
+  ok 8 "雙 -p 並行：rc 皆 0、無 panic、過期／孤兒檔刪除、保留檔 sha256 不變、無殘留暫存檔、所有 json 合法"
+else ng 8 "雙 -p 並行不符（rc1=$R1 rc2=$R2）"; head -c 400 "$D/e1" "$D/e2"; fi
 
 # 9 AC-176-09：非 debug 零輸出、OMMD_DEBUG=1 一行統計、json 不污染
 newhome ac09; s=$(setf s1 '{"cleanupPeriodDays": 1}'); mkrec "$(U)" $((NOW-40*DAY))
@@ -171,8 +188,27 @@ runp "$s" --no-session-persistence; echo "  [ac11] rc=$RC 啟動後：$(lsS)"
 if [ $RC -eq 0 ] && gone "$S/pers-0011.json" "$S/pers-0011.messages.jsonl" "$S/$X.json" "$S/$X.messages.jsonl" && [ -z "$(ls -A "$S")" ]; then
   ok 11 "--no-session-persistence：過期檔刪除，且未新增本次 session 檔"; else ng 11 "--no-session-persistence 行為不符 rc=$RC"; fi
 
-# 12 AC-176-12：/resume picker
-skip 12 "/resume picker 為互動式；已刪 session 檔案不存在（#1）即不可能被列出，picker 本身未黑箱實操"
+# 12 AC-176-12：/resume picker 不列出已被 sweep 刪除的 session（script -qec 實操互動模式）
+# picker 每列：[n] <id 前 8 碼>  <時間>  <name 或首則訊息>；以 name（EXPNAME0012／KEEPNAME0012）與 id 前綴比對。
+# 對照組：cleanupPeriodDays=100（不刪）時 picker 必須列出 EXPNAME0012，證明比對字串有效。
+rs12() { # rs12 <情境> <cleanupPeriodDays>：預置後實操 /resume，輸出去 ANSI 後存 $D/screen
+  newhome "$1"; local s; s=$(setf s "{\"cleanupPeriodDays\": $2}")
+  printf '{"id":"aaaa0012-1111-4111-8111-111111111111","created_unix":%s,"last_used_unix":%s,"runs":1,"pr":null,"name":"EXPNAME0012","cwd":"%s","task":null}\n' $((NOW-40*DAY)) $((NOW-40*DAY)) "$D/proj" > "$S/aaaa0012-1111-4111-8111-111111111111.json"
+  printf '{"role":"user","content":"expired first msg"}\n' > "$S/aaaa0012-1111-4111-8111-111111111111.messages.jsonl"
+  printf '{"id":"bbbb0012-2222-4222-8222-222222222222","created_unix":%s,"last_used_unix":%s,"runs":1,"pr":null,"name":"KEEPNAME0012","cwd":"%s","task":null}\n' $((NOW-3600)) $((NOW-3600)) "$D/proj" > "$S/bbbb0012-2222-4222-8222-222222222222.json"
+  printf '{"role":"user","content":"keep first msg"}\n' > "$S/bbbb0012-2222-4222-8222-222222222222.messages.jsonl"
+  touch -d "@$((NOW-40*DAY))" "$S"/aaaa0012-*; touch -d "@$((NOW-3600))" "$S"/bbbb0012-*
+  { sleep 4; printf '/resume'; sleep 1; printf '\r'; sleep 3; printf '\r'; sleep 1; printf '/exit'; sleep 0.5; printf '\r'; sleep 2; } \
+    | HOME="$H" script -qec "timeout 30 $BIN --settings $s" /dev/null 2>&1 | head -c 200000 > "$D/raw"
+  sed -e 's/\x1b\[[0-9;?]*[a-zA-Z]//g' -e 's/\x1b[()][0-9A-Za-z]//g' -e 's/\x1b[=>]//g' "$D/raw" | tr '\r' '\n' > "$D/screen"
+  echo "  [$1] picker：$(grep -E 'Resume which session|^ *\[[0-9]+\] ' "$D/screen" | tr '\n' '|' | head -c 400)"; }
+rs12 ac12ctl 100; CTL_E=$(grep -cE '^ *\[[0-9]+\] aaaa0012 .*EXPNAME0012' "$D/screen")
+rs12 ac12 1
+HDR=$(grep -c 'Resume which session' "$D/screen")
+HAS_K=$(grep -cE '^ *\[[0-9]+\] bbbb0012 .*KEEPNAME0012' "$D/screen"); HAS_E=$(grep -cE 'aaaa0012|EXPNAME0012' "$D/screen")
+if [ "$CTL_E" -ge 1 ] && [ "$HDR" -ge 1 ] && [ "$HAS_K" -ge 1 ] && [ "$HAS_E" -eq 0 ] && gone "$S"/aaaa0012-*; then
+  ok 12 "/resume picker：保留 session（bbbb0012 KEEPNAME0012）列出、已刪 session（aaaa0012 EXPNAME0012）未列出；對照組（100 天）有列出"
+else ng 12 "/resume picker 不符（對照列出=$CTL_E picker=$HDR 保留列出=$HAS_K 已刪出現=$HAS_E）"; tail -30 "$D/screen"; fi
 
 verdict 13 "過期 plan（sess-0013-1、UUID-1）刪除，較新 plan 保留"
 # 13 補充：唯讀自訂 plansDirectory 不影響啟動
