@@ -58,3 +58,27 @@ fn auto_recap_shows_when_all_conditions_met() {
         false
     ));
 }
+
+#[test]
+fn config_command_ignores_other_config_forms() {
+    assert_eq!(config_command("/config"), None);
+    assert_eq!(config_command("/config model"), None);
+    assert_eq!(config_command("/help"), None);
+}
+
+#[test]
+fn config_command_rejects_bad_toggle_without_writing() {
+    let out = config_command("/config sessionRecap maybe").unwrap();
+    assert!(out.contains("用法"), "{out}");
+}
+
+#[test]
+fn summary_quotes_latest_user_input() {
+    let entries = vec![
+        HistoryEntry::User { text: "first".into() },
+        HistoryEntry::Assistant { text: "a".into(), tool_calls: vec![] },
+        HistoryEntry::User { text: "latest".into() },
+    ];
+    let out = generate_summary(&entries);
+    assert!(out.contains("「latest」"), "{out}");
+}

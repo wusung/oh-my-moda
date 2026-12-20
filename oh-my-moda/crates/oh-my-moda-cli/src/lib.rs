@@ -4,6 +4,7 @@ pub mod instance;
 pub mod json_schema;
 pub mod line_input;
 pub mod memory;
+pub mod prompt_sigint;
 pub mod remote_client_addr;
 pub mod render;
 pub mod session;
