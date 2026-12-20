@@ -64,13 +64,14 @@ if [ $a2a = 1 ] && [ $a2b = 1 ]; then
   ok AC-067-02 "自訂 allow 生效、其餘三類為預設；reset -y（rc=0）後 config == defaults，設定檔移除 autoMode、保留 qaKeep"
 else ng AC-067-02 "自訂階段=$a2a reset 階段=$a2b"; fi
 
-# AC-067-03 defaults --label "bash" 僅輸出 label 以 bash 開頭（不分大小寫）的規則
-want=$(jq -c '[.[]?[]?.label|select(ascii_downcase|startswith("bash"))]|sort' "$W/defaults.json")
+# AC-067-03 defaults --label "bash" 僅輸出規則字串以 bash 開頭（去掉 **、不分大小寫）的規則
+# D-044 起四類皆為規則字串陣列（無 label 欄位）；前綴語意依 REQ-067 AC-067-03（D-099）
+want=$(jq -c '[.[]?[]?|strings|select(gsub("\\*\\*";"")|ascii_downcase|startswith("bash"))]|sort' "$W/defaults.json")
 res=""
 for lb in bash BASH Bash; do
   om auto-mode defaults --label "$lb"; rc=$?
-  got=$(jq -c '[.[]?[]?.label]|sort' "$W/out" 2>/dev/null)
-  bad=$(jq -c '[.[]?[]?.label|select(ascii_downcase|startswith("bash")|not)]' "$W/out" 2>/dev/null)
+  got=$(jq -c '[.[]?[]?]|sort' "$W/out" 2>/dev/null)
+  bad=$(jq -c '[.[]?[]?|select((type!="string") or (gsub("\\*\\*";"")|ascii_downcase|startswith("bash")|not))]' "$W/out" 2>/dev/null)
   res="$res $lb:rc=$rc,got=$got,bad=$bad"
   if [ $rc -ne 0 ] || [ "$got" != "$want" ] || [ "$bad" != "[]" ] || [ "$want" = "[]" ]; then a3=0; break; else a3=1; fi
 done
