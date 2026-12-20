@@ -32,3 +32,5 @@ git log main..HEAD:
 - cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 通過（非 D-079 相關既有紅燈除外：oh-my-moda-config auth 與 cli auth_status/d018 為預先存在失敗，與 D-079 無關）。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #550 4a3562b60f7aa466f1a7b89dd08d1051d11e99ca（pr_merge.py）

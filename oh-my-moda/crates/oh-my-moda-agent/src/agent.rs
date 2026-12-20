@@ -83,47 +83,56 @@ pub struct Agent {
     pub goal: Option<crate::goal::GoalState>,
 }
 
+/// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供
+/// EnterPlanMode／ExitPlanMode，對齊 Claude Code（D-065）。
+fn is_non_interactive() -> bool {
+    matches!(env::var("OMMD_NONINTERACTIVE"), Ok(v) if v == "1")
+}
+
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
 fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
     plan_mode: PlanModeState,
 ) -> Vec<Arc<dyn Tool>> {
-    vec![
-        // Non-overlapping built-in tools (always available in ommd default)
-        Arc::new(CreateSubagentTool::new(subagent_manager.clone())),
-        Arc::new(ListSubagentsTool::new(subagent_manager.clone())),
-        Arc::new(GetSubagentTool::new(subagent_manager.clone())),
-        Arc::new(TerminateSubagentTool::new(subagent_manager.clone())),
-        Arc::new(AgentTool::with_settings(
-            Arc::clone(&subagent_manager),
-            Arc::clone(&settings),
-        )),
-        Arc::new(MemoryTool::from_env()),
-        Arc::new(McpTool::new(Arc::clone(&settings))),
-        // Bash tool (core)
-        Arc::new(BashTool::new()),
-        // Plan mode tools
-        Arc::new(EnterPlanMode::new(plan_mode.clone())),
-        Arc::new(ExitPlanMode::new(
+    let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
+    // Non-overlapping built-in tools (always available in ommd default)
+    tools.push(Arc::new(CreateSubagentTool::new(subagent_manager.clone())));
+    tools.push(Arc::new(ListSubagentsTool::new(subagent_manager.clone())));
+    tools.push(Arc::new(GetSubagentTool::new(subagent_manager.clone())));
+    tools.push(Arc::new(TerminateSubagentTool::new(subagent_manager.clone())));
+    tools.push(Arc::new(AgentTool::with_settings(
+        Arc::clone(&subagent_manager),
+        Arc::clone(&settings),
+    )));
+    tools.push(Arc::new(MemoryTool::from_env()));
+    tools.push(Arc::new(McpTool::new(Arc::clone(&settings))));
+    // Bash tool (core)
+    tools.push(Arc::new(BashTool::new()));
+    // File system tools
+    tools.push(Arc::new(ReadTool::new()));
+    tools.push(Arc::new(WriteTool::new()));
+    tools.push(Arc::new(EditTool::new()));
+    tools.push(Arc::new(FsTool::new()));
+    tools.push(Arc::new(GlobTool::new()));
+    tools.push(Arc::new(GrepTool::new()));
+    tools.push(Arc::new(WebFetchTool::new()));
+    tools.push(Arc::new(TodoWrite::new()));
+    // Worktree tools (REQ-189)
+    tools.push(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))));
+    tools.push(Arc::new(ExitWorktreeTool::new()));
+    // -p（OMMD_NONINTERACTIVE=1）／非互動段不註冊 EnterPlanMode／ExitPlanMode，對齊 Claude Code：
+    // CC 2.1.353 在 -p 下不提供這兩個工具（D-065；REQ-203 FR-203-07／10、AC-203-02 非互動段）。
+    if !is_non_interactive() {
+        tools.push(Arc::new(EnterPlanMode::new(plan_mode.clone())));
+        tools.push(Arc::new(ExitPlanMode::new(
             Arc::clone(&settings),
             plan_mode.clone(),
             Uuid::new_v4().to_string(),
             PlanSeq::default(),
-        )),
-        // File system tools
-        Arc::new(ReadTool::new()),
-        Arc::new(WriteTool::new()),
-        Arc::new(EditTool::new()),
-        Arc::new(FsTool::new()),
-        Arc::new(GlobTool::new()),
-        Arc::new(GrepTool::new()),
-        Arc::new(WebFetchTool::new()),
-        Arc::new(TodoWrite::new()),
-        // Worktree tools (REQ-189)
-        Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))),
-        Arc::new(ExitWorktreeTool::new()),
-    ]
+        )));
+    }
+    tools
 }
 
 /// Get tools by their names (used when specific tools are requested via --tools or settings.tools)
