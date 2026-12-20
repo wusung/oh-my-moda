@@ -589,6 +589,26 @@ ommd doctor
 
 （對應 SA-073）
 
+### max_tokens 預設 32000 與 CLAUDE_CODE_MAX_OUTPUT_TOKENS（D-060）
+
+主迴圈送給模型的 `max_tokens` 預設改為 32000，並接受 Claude Code 的環境變數。優先順序如下：
+
+1. `--max-tokens <N>`
+2. `OMMD_MAX_TOKENS`
+3. `CLAUDE_CODE_MAX_OUTPUT_TOKENS`（Claude Code 相容）
+4. 預設 32000
+
+```bash
+CLAUDE_CODE_MAX_OUTPUT_TOKENS=8000 ommd -p "..."   # 沿用 Claude Code 的設定
+ommd -p --max-tokens 64000 "..."                   # 旗標優先於環境變數
+```
+
+- 只接受大於等於 1 的整數。空值、0 或非數字會被忽略，改用下一層。
+- Anthropic 與 moda 兩種端點套用同一套規則。moda 端點原本未設定時不送 `max_tokens`，現在會送 32000。
+- `ommd auto-mode critique` 仍維持自己的預設值 16384。
+
+（對應 D-060）
+
 ### --run 旗標（對應 SA-074）
 
 `--run` 進入持續互動模式，讓 ommd 在非 TTY 環境下保持會話持續運行，適合自動化腳本與長時間任務。
