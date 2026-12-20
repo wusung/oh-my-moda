@@ -27,20 +27,7 @@ pub(crate) fn run(
     sso: bool,
     console: bool,
 ) {
-    let method = match method {
-        None | Some("api-key") => CredentialMethod::ApiKey,
-        Some("oauth") | Some("device") => {
-            eprintln!(
-                "Error: --method {} 尚未實作（第一階段僅支援 api-key；M3-M6 排入第二階段），請使用 --method api-key",
-                method.unwrap()
-            );
-            process::exit(1);
-        }
-        Some(m) => {
-            eprintln!("Error: 未知登入方式 '{m}'（預期 api-key｜oauth｜device）");
-            process::exit(1);
-        }
-    };
+    let method = resolve_login_method(method);
 
     // 第一階段僅支援 api-key；--sso／--console 旗標先不拒絕，以 api-key 方式繼續，
     // 端點 OAuth/Console 流程於 M3-M6 實作（REQ-064 FR-064-02／03）。
@@ -49,54 +36,12 @@ pub(crate) fn run(
     }
 
     let is_tty = io::stdin().is_terminal();
-    let provider = match provider {
-        Some(p) if !p.is_empty() => p.to_string(),
-        Some(_) => {
-            eprintln!("Error: --provider 不得為空字串");
-            process::exit(1);
-        }
-        None => {
-            if is_tty {
-                select_provider_interactive()
-            } else {
-                DEFAULT_PROVIDER.to_string()
-            }
-        }
-    };
+    let provider = resolve_login_provider(provider, is_tty);
 
     let key = if is_tty {
-        // FR-221-02：TTY 下顯示不回顯的輸入提示（提示寫到 stderr，不混入 stdout）。
-        eprint!("{}", secret_prompt(&provider));
-        let _ = io::stderr().flush();
-        match read_secret_with_timeout() {
-            ReadResult::Key(k) => k,
-            ReadResult::Empty => {
-                eprintln!("Error: 登入取消：未輸入 API 金鑰，未儲存任何憑證");
-                process::exit(1);
-            }
-            ReadResult::TimedOut => {
-                eprintln!("Error: 登入逾時（5 分鐘）：等待 API 金鑰輸入，未儲存任何憑證");
-                process::exit(1);
-            }
-            ReadResult::Interrupted => {
-                // with_echo_disabled 已在 read 返回時還原終端回顯；這裡輸出明確訊息並以 130 結束（AC-064-05）。
-                eprintln!("Error: 登入取消（Ctrl-C），未儲存任何憑證");
-                process::exit(130);
-            }
-        }
+        read_tty_key(&provider)
     } else {
-        let reader = StdinReader(io::stdin());
-        match read_stdin_with_timeout(reader, LOGIN_TIMEOUT_SECS) {
-            ReadResult::Key(k) => k,
-            ReadResult::Empty | ReadResult::Interrupted => {
-                eprintln!("Error: 登入取消：未從 stdin 讀取到 API 金鑰（輸入已結束），未儲存任何憑證");
-                process::exit(1);
-            }
-            ReadResult::TimedOut => {
-                eprintln!("Error: 登入逾時（5 分鐘）：等待 stdin API 金鑰輸入，未儲存任何憑證");
-                process::exit(1);
-            }
-        }
+        read_stdin_key()
     };
 
     let mut mgr = match AuthManager::new() {
@@ -122,6 +67,81 @@ pub(crate) fn run(
     if let Err(e) = mgr.upsert(credential) {
         eprintln!("Error: 儲存憑證失敗：{e}");
         process::exit(1);
+    }
+}
+
+/// 解析 `--method`；oauth／device 尚未實作，直接結束行程（第一階段僅支援 api-key）。
+fn resolve_login_method(method: Option<&str>) -> CredentialMethod {
+    match method {
+        None | Some("api-key") => CredentialMethod::ApiKey,
+        Some("oauth") | Some("device") => {
+            eprintln!(
+                "Error: --method {} 尚未實作（第一階段僅支援 api-key；M3-M6 排入第二階段），請使用 --method api-key",
+                method.unwrap()
+            );
+            process::exit(1);
+        }
+        Some(m) => {
+            eprintln!("Error: 未知登入方式 '{m}'（預期 api-key｜oauth｜device）");
+            process::exit(1);
+        }
+    }
+}
+
+/// 解析登入提供者：給了非空字串即用；TTY 下未給則互動選擇，非 TTY 未給則預設 `moda`。
+fn resolve_login_provider(provider: Option<&str>, is_tty: bool) -> String {
+    match provider {
+        Some(p) if !p.is_empty() => p.to_string(),
+        Some(_) => {
+            eprintln!("Error: --provider 不得為空字串");
+            process::exit(1);
+        }
+        None => {
+            if is_tty {
+                select_provider_interactive()
+            } else {
+                DEFAULT_PROVIDER.to_string()
+            }
+        }
+    }
+}
+
+/// TTY 下以不回顯提示讀入 API 金鑰；使用者取消（Ctrl-C）輸出明確訊息並以 130 結束，不寫憑證（AC-064-05）。
+fn read_tty_key(provider: &str) -> String {
+    // FR-221-02：TTY 下顯示不回顯的輸入提示（提示寫到 stderr，不混入 stdout）。
+    eprint!("{}", secret_prompt(provider));
+    let _ = io::stderr().flush();
+    match read_secret_with_timeout() {
+        ReadResult::Key(k) => k,
+        ReadResult::Empty => {
+            eprintln!("Error: 登入取消：未輸入 API 金鑰，未儲存任何憑證");
+            process::exit(1);
+        }
+        ReadResult::TimedOut => {
+            eprintln!("Error: 登入逾時（5 分鐘）：等待 API 金鑰輸入，未儲存任何憑證");
+            process::exit(1);
+        }
+        ReadResult::Interrupted => {
+            // with_echo_disabled 已在 read 返回時還原終端回顯；這裡輸出明確訊息並以 130 結束（AC-064-05）。
+            eprintln!("Error: 登入取消（Ctrl-C），未儲存任何憑證");
+            process::exit(130);
+        }
+    }
+}
+
+/// 非 TTY 從 stdin 讀一行當 API 金鑰；輸入結束或空輸入皆視為使用者取消，不寫憑證。
+fn read_stdin_key() -> String {
+    let reader = StdinReader(io::stdin());
+    match read_stdin_with_timeout(reader, LOGIN_TIMEOUT_SECS) {
+        ReadResult::Key(k) => k,
+        ReadResult::Empty | ReadResult::Interrupted => {
+            eprintln!("Error: 登入取消：未從 stdin 讀取到 API 金鑰（輸入已結束），未儲存任何憑證");
+            process::exit(1);
+        }
+        ReadResult::TimedOut => {
+            eprintln!("Error: 登入逾時（5 分鐘）：等待 stdin API 金鑰輸入，未儲存任何憑證");
+            process::exit(1);
+        }
     }
 }
 
