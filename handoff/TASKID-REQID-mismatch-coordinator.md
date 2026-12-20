@@ -14,3 +14,5 @@
 2. 查一下其他歷史交接單是否有同樣的 REQ 編號當 Task ID 情形（`handoff/SA-1[0-9][0-9]-swe-*.md` 的 Task ID 對 backlog REQ 欄），有則列給 PM 更正。
 
 ## Reply
+
+**Received（coordinator 2026-12-20）：** 1＋2 派背景子代理 pr/dispatch-taskid-check（派工單 Task ID 須在 backlog、引用 REQ 須與該列一致，不符即擋；歷史單唯讀掃描，結果列給 PM）。

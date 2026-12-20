@@ -1,0 +1,55 @@
+**Task ID:** SA-043
+**PR:** #502 https://github.com/wusung/oh-my-moda/pull/502
+**分支：** SA-043-swe-20261981
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-043-swe-20261981
+**Head：** 65188fddc490e904c5dd16e4ee57d8e9a8857b01
+**標題：** Redo --permission-prompts 對標 CC：host／none＋舊值別名＋--permission-prompt-tool
+**開立：** task_pr.py 2026-12-20 13:55:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+
+<!-- task_pr.py：以下為 PR 說明 -->
+**Task ID:** SA-043（Redo）
+**分支:** SA-043-swe-20261981
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-043-swe-20261981
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-swe-20261981.md
+**REQ:** docs/requirements/sa/REQ-043-permission-prompts.md（PM 2026-12-20 採用，OQ-1 選 B）
+
+```
+65188fddc SA-043: Redo --permission-prompts 對標 CC（host／none＋舊值別名、--permission-prompt-tool）
+```
+
+## 退回原因 → 修正
+退回原因（backlog Notes）：「現行實作（user／auto／deny）不符改寫後的 REQ。Redo 範圍：FR-043-01～06（含新增 `--permission-prompt-tool <mcp tool>`）、AC-043-01～08」。
+
+| 條件 | 修正 | 測試（tests/sa043_permission_prompts.rs） |
+|---|---|---|
+| FR-01／AC-01 只接受 host／none，非法值 exit 1 | `config/permission_prompts.rs`：`host`（預設）／`none`；非法值印 `Allowed choices are host, none.`，exit 1 | `ac043_01_invalid_target_exits_1_listing_host_none` |
+| FR-02／AC-02 none 自動拒絕 | tool_result 為 CC P3 文字（含 `denied automatically`），is_error true，exit 0 | `ac043_02_none_denies_automatically` |
+| FR-05／AC-03 模式已放行的呼叫照常執行 | none 不改模式 | `ac043_03_none_with_bypass_permissions_runs`（見下方「未做」） |
+| FR-03／AC-04 -p 預設 host，無 handler 拒絕 | -p 預設由 deny 改 host；tool_result 含 `needs approval`；不再讀終端（NFR-043-01） | `ac043_04_default_host_without_handler_denies_needs_approval` |
+| FR-04／AC-05 `--permission-prompt-tool mcp__<server>__<tool>` | 新旗標；經已註冊的 `mcp` 工具（沿用 `--mcp-config` allow-list）呼叫，傳 `{tool_name, input, tool_use_id}`；allow 時套用 `updatedInput`、deny 時 `message` 原樣為 tool_result；server 不在 `--mcp-config` 時 exit 1；`stdio` 回錯誤（OQ-3 不在範圍） | `ac043_05_prompt_tool_allow_runs_call`、`ac043_05_prompt_tool_deny_message_is_tool_result`、`prompt_tool_server_missing_from_mcp_config_exits_1` |
+| AC-06 none 不問 prompt tool | none 優先 | `ac043_06_none_never_asks_prompt_tool`（stub 0 次 tools/call） |
+| FR-06／AC-07 help 改寫 | PERMISSIONS 段改為 host／none／prompt tool＋舊值棄用對照，移除 `deny ~ CC dontAsk`、`auto ~ CC bypassPermissions` | `ac043_07_help_drops_misleading_cc_mapping` |
+| AC-08 舊值別名＋deprecation | `deny`→none、`user`→host、`auto` 維持自動核准；stderr 各印一行 deprecation 含替代寫法；host／none 不印 | `ac043_08_legacy_values_warn_with_replacement`、`ac043_08_legacy_deny_behaves_like_none` |
+
+其他：
+- 終端 y/n 詢問從 `loop_.rs` 搬到 `loop_/prompt_answer.rs`，避免超基準的 `loop_.rs` 變大。
+- `PermissionPrompts` 從 `settings.rs` 搬出。
+- `scripts/module-baseline.json` 只下修。
+- 既有測試配合新語意更新：`permissions_noninteractive.rs`、`tool_result_is_error_test.rs`、settings／loop 單元測試。
+- settings.json `permissions.prompts` 也接受 `host`／`none`。
+
+## 未做（範圍規則）
+- **AC-043-03 的 CLI 旗標版本**：`-p` 目前不套用 `--permission-mode`。REQ-289 記為「D-057，修正中」，屬其他任務。本 PR 依 AC-043-03「或 ommd 對應模式」，改用設定檔 `permissions.mode = bypassPermissions` 驗證。D-057 合入後，`--permission-mode bypassPermissions` 會走同一條路徑。
+- **OQ-3 SDK stdio control 協定**：PM 裁決不在範圍，所以 `--permission-prompt-tool stdio` 會明確報錯。
+- **舊值別名移除**：依 OQ-1，在下一個 minor 版且 SA-307 部署後才移除，本單不做。
+
+## 驗證
+- `cargo check --workspace --tests`：通過。
+- `cargo test --workspace --no-fail-fast`：1608 passed、2 failed。
+  - 失敗的兩個是 `sa201_paste_collapse` 的 PTY 測試，當時正同時編譯另一份樹，負載高。
+  - 單獨重跑兩次都是 `test result: ok. 4 passed; 0 failed`，判定為負載下 10 秒逾時造成的不穩定，與本改動無關。
+- `tests/sa043_permission_prompts.rs`：`test result: ok. 11 passed; 0 failed`。
+- `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK。
+- 注意：qa 驗收腳本與 swe-ommd 使用 `--permission-prompts auto`，別名期內行為不變，只會在 stderr 多一行 deprecation。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -1,5 +1,5 @@
 use crate::agent::Agent;
-use crate::subagent::{ForwardTarget, SubagentManager};
+use crate::subagent::{ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
 use crate::tool::Tool;
 use async_trait::async_trait;
 use oh_my_moda_model::anthropic::AnthropicModel;
@@ -113,8 +113,12 @@ impl Tool for AgentTool {
                 },
                 "subagent_type": {
                     "type": "string",
-                    "enum": ["fork", "claude", "claude-code-guide", "explore", "general-purpose", "plan", "statusline-setup"],
-                    "description": "The type of specialized agent to use for this task"
+                    // D-050：由實際登記清單產生（內建＋使用者自訂）。
+                    "enum": self.subagent_manager.agent_type_names(),
+                    "description": format!(
+                        "The type of specialized agent to use for this task (default: {})",
+                        DEFAULT_SUBAGENT_TYPE
+                    )
                 },
                 "model": {
                     "type": "string",
@@ -148,12 +152,12 @@ impl Tool for AgentTool {
 
         // Check subagent_type
         if let Some(subagent_type) = args.get("subagent_type").and_then(|v| v.as_str()) {
-            let valid_types = ["fork", "claude", "claude-code-guide", "explore", "general-purpose", "plan", "statusline-setup"];
-            if !valid_types.contains(&subagent_type) {
+            // D-050：與 schema enum 同一來源（SubagentManager 登記清單）。
+            if self.subagent_manager.get_agent_type(subagent_type).is_none() {
                 return Err(format!(
-                    "Invalid subagent_type: {}. Expected: 'fork' or one of [{}]",
+                    "Invalid subagent_type: {}. Expected one of [{}]",
                     subagent_type,
-                    valid_types.join(", ")
+                    self.subagent_manager.agent_type_names().join(", ")
                 ));
             }
         }
@@ -220,7 +224,7 @@ impl Tool for AgentTool {
         let subagent_type = args
             .get("subagent_type")
             .and_then(|v| v.as_str())
-            .unwrap_or("default")
+            .unwrap_or(DEFAULT_SUBAGENT_TYPE)
             .to_string();
 
         let parent_id = self.parent_tool_use_id.lock().unwrap().clone();

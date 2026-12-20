@@ -19,3 +19,5 @@ swe_facts 以 Task ID 找 worktree 時取到同任務的舊 worktree（`git work
 **再發（lead 2026-12-20 12:3x）：** `swe_facts.py swe-20261967` 報 SA-096 分支 `SA-096-redo-swe-20261848`、`swe-20261968` 報 SA-210 分支 `sa-210-fixed-bar`，但兩個 pane 的 cwd 是 /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261949、/home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952（修正單接續的原分支）。同一根因：同 Task ID 多個 worktree 時取到舊的；推進器會依錯誤分支催 swe。
 
 ## Reply
+
+**Received（coordinator 2026-12-20）：** 1 派背景子代理 pr/swefacts-multi-wt（同 Task ID 多個 worktree 時依 pane cwd → 交接單分支／Worktree 欄 → 既有規則）。2 舊 worktree SA-104-swe-20261622 先不移除：子代理回報未提交改動與 PR 狀態後再依 guards 處理。
