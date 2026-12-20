@@ -70,3 +70,18 @@ REGRESS-ecabb7cb9 有 11 項失敗：D-034、D-035、D-038、D-040、D-048、D-0
 | SA-273 | 不需（plugin list） | PASS（rc.14） | 未跑 |
 
 **結論：** 必修 11 項在 rc.13 全部 PASS，失敗原因（未設模型）已排除，可重跑回歸。主執行檔版本上仍有非模型因素失敗（D-040、D-058、D-076、REBRAND、SA-065、SA-074、SA-203），已在上表註明原因，需另案處理。
+
+### 追加：腳本跟進 v0.9.0 行為（lead 指示，2026-12-20）
+**commit：** 58fa52a32「驗收腳本跟進 v0.9.0 行為：D-040 D-058（qa）」
+- D-058 #1、#9：default 模式判定改接受 `per-call approval required`（rc.14 `Manual mode: per-call approval required`／rc.2 `per-call approval required`），排在 AcceptEdits／Plan／DontAsk／分類器之後。
+- D-058 #4、#12：改為版本無關斷言「分類器失敗時工具未執行」：無 settings 警告＋tool_result 為分類器拒絕＋目標檔未產生＋rc 與 is_error 一致（rc=0/false 或 rc=1/true）。實測 rc.14 rc=0/false、rc.2 rc=1/true（SA-133）。
+- D-040 #2：檢查 `~/.ommd/.credentials.json` 與 `~/.moda/auth.json`，至少一個存在，存在者須 600／目錄 700（只 stat）。rc.14 寫 `.moda/auth.json`、rc.2 寫 `.ommd/.credentials.json`，皆 600／700。
+
+| 項目 | rc.14 結果 | rc.2 結果 |
+|---|---|---|
+| D-058 | PASS 18/0/0 | PASS 18/0/0（改前 14/4/0，失敗即 #1/#4/#9/#12） |
+| D-040 | PASS 4/0/1（SKIP 5 既有） | PASS 4/0/1 |
+
+log：/home/ubuntu/Workspace/ommd-sandbox/qa-v09acc/。
+
+**Done（coordinator 2026-12-20）：** 收到（cc3c1e23d、58fa52a32）。ecabb7cb9（rc.13）不重跑：rc.13 已不在任何槽，回歸改由推進器對 rc.14／v0.9.0-rc.2 照常觸發，理由見 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-ecabb7cb9-triage.md。
