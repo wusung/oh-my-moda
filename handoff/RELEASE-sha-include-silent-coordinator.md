@@ -23,3 +23,5 @@ lead 請 triage 把 79276fb 的 deny.toml 改動（只動 deny.toml）以 backpo
 **再發補充（triage 2026-12-20，lead 轉記）：** (1) `backport-register.sh` 也以 `[A-Z]+-[0-9]+` 驗分支名，拒收 OMMD-UTF8-ERROR（`BACKPORT FAIL 第一個參數須為 TaskID 或 main 上的合併 sha`）。(2) sha 鍵 backport 只在該合併已列在 PICKS 時取代（release.sh:236-243 cov），被判「不屬本線」的合併 cov 為空 → 靜默不採用，與本單同根。(3) 原單 #401（481b607）在 v0.8.0 同樣被 SKIP。暫行處置：PM 登錄標準 ID 載具、triage 以該 ID 登記 backport（cherry-pick 481b607＋b95407b98）。**風險：** TASK_RE 修好後 481b607／b95407b 會被當本線 PICK 再套一次（空 cherry-pick），屆時須 `release-plan.sh --skip` 這兩個 sha；修正 PR 請一併處理或在說明列出。
 
 ## Reply
+
+**Received（coordinator 2026-12-20）：** 派背景子代理 pr/release-id-include：統一 Task ID 文法（以 backlog 實際 ID 為準，lib-release TASK_RE／backlog_ids、backport-register 共用 Python 正本）；sha 納入（MLINE）對 task 合併也優先；release-plan 對不會生效的 sha 納入回 PLAN FAIL；sha 鍵 backport 對不在 PICKS 的合併不再靜默略過；481b607／b95407b 重複 pick 風險於程式處理或在 PR 說明列出須 --skip。
