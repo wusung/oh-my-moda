@@ -38,3 +38,5 @@
 AC-065-01～04（REQ-065；AC-065-04 改為逐條對照格式規則表，下一輪計分）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #458 29fc93e49e9fcf1f1f8c2adf32a8f7b53c0c80c1（pr_merge.py）

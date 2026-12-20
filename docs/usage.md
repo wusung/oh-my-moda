@@ -16,8 +16,8 @@ ommd /forward-subagent 123e4567-e89b-12d3-a456-426614174000 "read /path/to/file"
 
 ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，以及改進的權限提示格式。
 
-- `--allowed-tools <tool1>,<tool2>,...`：指定允許的工具清單，只有在此清單中的工具才會被允許執行（若未設定則預設允許所有工具）。
-- `--disallowed-tools <tool1>,<tool2>,...`：指定禁止的工具清單，列表中的工具將被拒絕執行（與 `--allowed-tools` 合併時，disallowed 優先）。
+- `--allowed-tools <規則>...`：清單項目併入 `permissions.allow`，符合的工具呼叫不經詢問直接放行；未列出的工具依原本的權限模式處理。
+- `--disallowed-tools <規則>...`：清單項目併入 `permissions.deny`，deny 優先於 allow。詳細用法見「--allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）」。
 - 權限提示現在會顯示工具的易讀名稱與參數摘要，例如：
   - `● Bash(ls -l)` 表示即將執行 Bash 工具，參數為 `ls -l`。
   - `⎿ file.txt` 表示工具執行結果的摘要。
@@ -132,11 +132,20 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
   * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
 - 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning）。
 
+- `/plan` 的輸出與 Claude Code 相同：進入時顯示 `Enabled plan mode. …`，離開時顯示 `Exited plan mode. …`。
+- 計畫檔存放於 `plansDirectory`（預設 `~/.moda/plans`，目錄權限 0700、檔案權限 0600，檔名為 `<session-id>-<seq>.md`）。非 TTY 環境下不顯示核准選單，也不會卡住等待輸入。
+- 設定檔可用 `permissions.mode`（或 `permissions.defaultMode`，見 D-058）設為 `plan`。
+- 不支援 Shift+Tab 循環切換模式，請改用 `/plan` 或 `--permission-mode`。
+- `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
+
 使用範例：
 ```bash
 ommd /plan
 ommd --permission-mode plan
+ommd --help | sed -n '/PLAN MODE/,/^$/p'
 ```
+
+（對應 SA-203）
 
 ### --vscode-insiders 旗標（對應 SA-222）
 
@@ -283,6 +292,7 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 ```
 
 - 每個 session 第一次用到某個伺服器時才啟動（lazy），之後重複使用同一個程序；ommd 結束時一併結束。
+- 結束時的清理（D-036 Redo）：ommd 正常結束、`-p` 完成，或收到 SIGINT（Ctrl+C）／SIGTERM／SIGHUP 時，會依序關閉伺服器的 stdin、等候寬限時間、送 SIGTERM、再送 SIGKILL。即使伺服器忽略 stdin 關閉或 SIGTERM，或仍有工具呼叫在執行，ommd 結束約 2 秒後也不會殘留 MCP 伺服器程序。ommd 本身的結束狀態不變。
 - 支援 `tools/list`、`tools/call`、`resources/read`。工具回 `isError: true` 時，該 tool_result 標為錯誤。
 - 伺服器的 stderr 會被擷取，不混入 ommd 的輸出。
 - 伺服器程序中途結束後，之後的呼叫回 `not running`，不會自動重啟（對齊 Claude Code）。
@@ -554,9 +564,22 @@ ommd ultrareview --timeout 10 --trust-workspace
 
 （對應 SA-060 / REQ-060）
 
-### claude doctor 子命令（對應 SA-065）
+### ommd doctor 子命令（對應 SA-065）
 
-`ommd doctor` 診斷 Claude Code 安裝狀態、設定檔與 API 連線，輸出健康檢查報告，協助排除環境問題。
+`ommd doctor` 診斷 ommd 的安裝狀態、設定檔與 API 連線，輸出健康檢查報告，協助排除環境問題。
+
+```bash
+ommd doctor
+```
+
+輸出格式（對齊 Claude Code）：標題 `ommd doctor`，接著是 `Key: value` 行，以及 `API connectivity`、`Remote Control`、`This machine` 三段；條列以 `- ` 開頭，補充原因用 ` — ` 接在狀態之後。
+
+- `Commit:`：顯示 build 時嵌入的 commit（12 碼），與目前所在目錄是不是 git repo 無關。可用環境變數 `OMMD_COMMIT` 在執行期覆寫。
+- `Search:`：在 `$TMPDIR` 建探測檔，以內建搜尋引擎實測，結果為 `OK (bundled)` 或 `failed (<原因>)`。失敗會計入結尾的問題數。
+- `Auto-updates:`：依序看 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`、`DISABLE_AUTOUPDATER`、settings（managed 優先）的 `env.DISABLE_AUTOUPDATER` 與 `autoUpdates: false`，停用時標出是哪個來源停用的。`Auto-update channel` 取 settings 的 `autoUpdatesChannel`，預設為 `latest`。
+- 設了 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 時，API connectivity 顯示 `Not tested: …`。
+- 狀態詞為 `OK`／`disabled`／`not fetched`／`not configured`／`failed (…)`。ommd 沒有的機制（Config install method、Last update attempt、Managed settings (remote)）會照實顯示 `not configured — …` 等狀態。
+- 結尾：沒有問題時為 `No installation issues found.`，有問題時為 `N installation issue(s) found.`，再接一行提示：改過設定或環境後重新執行 `ommd doctor`。
 
 （對應 SA-065）
 
@@ -976,11 +999,24 @@ ommd autocompact auto
 - Fail-open 語義：hook 失敗時只記錄警告、一律回傳 Allow，不恢復已中斷的 turn（FR-109-07）。
 - `ommd hooks` 列出 Interrupt 與其語義，符合 AC-109-06 的等效說明。
 
-端到端觸發（AC-109-01～04）需另一個整合工作補齊，本 PR 交付的是事件定義、payload 與 fail-open 執行能力。
+觸發時機：turn 執行中被中斷時觸發。turn 先停止（進行中的工具與 Bash 行程群組一併終止），再執行 Interrupt hook。turn 正常完成時不觸發。互動模式、`/goal` 迴圈與 `-p` 都適用。
+
+| 中斷方式 | source.type | 其他欄位 |
+|---|---|---|
+| 互動模式按 Esc | `person` | `channel: "keyboard"`；畫面顯示 `Interrupted · by user (keyboard)` 後回到提示列 |
+| Ctrl+C／SIGINT | `person` | `channel: "signal"` |
+| 另一個 session 執行 `ommd stop <id>` | `session` | `source_session` 取要求方的 `OMMD_SESSION_ID`，取不到時為 `"unknown"` |
+| 超過 `OMMD_TURN_TIMEOUT_SECS` 秒 | `system` | `reason: "timeout"` |
+| SIGTERM | `system` | `reason: "shutdown"` |
+
+- 執行中 turn 的 id 可在 `~/.moda/interrupts/*.running` 查到（`OMMD_INTERRUPT_DIR` 可改目錄）。對不存在、也沒有在執行的 id 執行 `ommd stop`，仍回 not found。
+- hook 以非 0 結束時，stderr 顯示 `Interrupt hook failed`，turn 仍保持中斷。
 
 使用範例：
 ```bash
-ommd hooks
+ommd hooks                          # 列出 Interrupt、payload 範例與三種來源說明
+OMMD_TURN_TIMEOUT_SECS=60 ommd -p "長時間任務"
+OMMD_SESSION_ID=my-session ommd stop <id>
 ```
 
 （對應 SA-118 / REQ-109）
@@ -1135,6 +1171,22 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 ```
 
 （對應 D-033）
+
+### 長回應一律以串流接收（D-049）
+
+修正前，`-p` 文字模式與 `ommd auto-mode critique` 等以非串流方式呼叫模型。回應生成超過讀取逾時（預設 120 秒）時，在等待回應開頭時就被切斷，stdout 沒有任何輸出（例：`-p --max-tokens 16000`）。修正後對齊 Claude Code，所有模型呼叫一律以串流接收：
+
+- 讀取逾時只看兩個串流事件之間的間隔，生成總時長不受限。只要模型持續輸出，長回應可以完整收到。
+- 事件間隔超過讀取逾時才以 `read timeout` 結束，可用 `OMMD_MODEL_READ_TIMEOUT_SECS` 放寬。
+- 串流中途的 error 事件、截斷、`max_tokens`、overloaded 重試，處理方式與 D-048 相同。
+- 後端或代理忽略串流、直接回傳 JSON 本體時，照樣解析，結果相同。
+- 呼叫方式與輸出格式不變。
+
+```bash
+ommd -p --max-tokens 16000 "寫一份完整的設計文件"
+```
+
+（對應 D-049）
 
 ### 工具被拒絕時 tool_result 標記 is_error（D-035）
 
@@ -1315,3 +1367,243 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 - 資源訂閱：伺服器的 capabilities 宣告 `resources.subscribe` 時，第一次讀取某個資源（read_resource）後，會對該 URI 送一次 `resources/subscribe`；伺服器沒宣告就不訂閱。訂閱失敗不重試。
 - 事件只寫 stderr，`-p` 模式的 stdout 只有回答，可安全接管線。摘要會去除控制字元，最長 240 字。
 - 關閉時（預設）行為與先前相同：不送 subscribe，伺服器推送的通知直接丟棄。
+
+### Bash 工具逾時終止整個行程群組（D-051）
+
+Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序與孫程序，不再只殺掉外層 shell，也不再留下孤兒程序繼續執行（例：`sleep`、`npm run dev`、背景啟動的伺服器）。
+
+- Unix：每個指令在獨立的行程群組執行。逾時時先送 `SIGTERM` 給整個群組，2 秒寬限後仍存活者送 `SIGKILL`。工具呼叫被中斷（例：使用者按 Esc）時直接送 `SIGKILL`。
+- Windows：以 `taskkill /T /F` 終止整棵行程樹。
+- 指令正常結束時，stdout、stderr、結束碼都與先前相同。
+- 注意：指令在獨立的行程群組執行，會讀取終端機（`/dev/tty`）的互動式指令會被暫停，直到逾時。請改用非互動參數（例：`-y`、`--no-input`）。
+
+（對應 D-051）
+
+### 模型串流錯誤與空回應不再靜默結束（D-048）
+
+修正前，模型回應中途出錯或被截斷時，ommd 可能直接結束、不顯示任何訊息。修正後一律回報錯誤（`-p` 以非 0 結束）：
+
+- 串流中收到 API `error` 事件 → `API error (<type>): <message>`。非串流請求收到 HTTP 200 但本體為 error，也一樣回報。
+- 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。
+- `stop_reason` 為 `max_tokens`（輸出達上限被截斷）→ 回報錯誤。需要較長的輸出時，以 `--max-tokens` 或 `OMMD_MAX_TOKENS` 調高上限。
+- 模型回傳空回應（沒有文字、也沒有工具呼叫）→ `model returned an empty response (...)`，括號內附 stop_reason 與 usage。
+- 自動重試：`overloaded_error`（尚未輸出任何內容時）與 HTTP 503／529，最多重試 2 次（間隔 1 秒、2 秒），仍失敗才進入 fallback 模型鏈。其他錯誤、截斷與空回應不重試。
+- 會話記錄 `messages.jsonl` 的 assistant 行會附上 `stop_reason` 與 `usage`，方便事後排查；resume 不受影響。
+- `ommd auto-mode critique` 的預設 max_tokens 改為 16384；回應為空時以非 0 結束。
+
+（對應 D-048）
+
+### MCP 設定範圍、OAuth 探索與 --no-browser（D-053）
+
+`ommd mcp add`／`remove`／`get`／`list` 的設定範圍（scope）對齊 Claude Code：
+
+| scope | 存放位置 | 說明 |
+|---|---|---|
+| `local`（預設） | `~/.ommd.json` 的 `projects.<目前目錄>.mcpServers` | 只對自己、只在這個專案生效；不進版本控制。檔案權限 0600，寫入時保留檔內其他鍵 |
+| `project` | `./.mcp.json` | 與團隊共用，可提交到 repo |
+| `user` | `~/.claude/mcp.json` | 所有專案都可用（未變） |
+
+```bash
+ommd mcp add --scope local my-db -- npx -y @example/db-mcp
+ommd mcp add --scope project --transport http docs https://mcp.example.com/mcp
+ommd mcp list            # 依 local → project → user 列出
+ommd mcp remove my-db    # 未指定 scope 時依 local、project、user 順序找
+```
+
+- 設定欄位寫入時一律用 `type`（例：`"type": "http"`）；舊的 `"transport": "http"` 仍可讀取。
+- 升級注意：之前以 local scope 加在 `./.mcp.json` 的伺服器，升級後會顯示為 project scope，設定不會遺失。
+- `ommd mcp reset-project-choices` 只處理 project scope（`./.mcp.json`），不影響 local 伺服器。
+- 不支援 WebSocket：`--transport ws|wss|websocket` 或 `ws://`／`wss://` 目標會被拒絕（exit 非 0），stderr 列出可用的 `stdio`、`sse`、`http`。
+
+`ommd mcp login <server>`：
+
+- 先依 RFC 9728（`/.well-known/oauth-protected-resource`）找授權伺服器，再依 RFC 8414（`/.well-known/oauth-authorization-server`）取得 `authorization_endpoint` 與 `token_endpoint`。探索失敗時退回 `<server>/oauth/authorize`、`<server>/oauth/token`，並在 stderr 註明。
+- 預設會嘗試開啟瀏覽器（xdg-open／open／rundll32），開不了就印出 URL。
+- `--no-browser`：不開瀏覽器，只印授權 URL（適合 SSH、遠端主機）。
+
+```bash
+ommd mcp login docs --no-browser
+```
+
+（對應 D-053）
+
+### 會話自動載入各 scope 的 MCP 伺服器（D-052）
+
+修正前，會話只載入 `--mcp-config` 指定的伺服器，用 `ommd mcp add` 加入的伺服器在對話中無法使用（`MCP server '<name>' is not configured`）。修正後，會話啟動時合併 local、project、user 三個 scope（位置見 D-053 段落），對齊 Claude Code：
+
+- 同名伺服器的優先順序：local > project > user；`--mcp-config` 檔內的同名條目再覆蓋上述設定。
+- `--strict-mcp-config`：只使用 `--mcp-config` 指定的檔案，不載入任何 scope。
+- settings 的 `deniedMcpServers` 對所有 scope 都生效，被擋下的伺服器不會詢問核准。
+
+專案 `.mcp.json`（project scope）的伺服器要先核准才會載入，判定順序：
+
+1. settings 的 `disabledMcpjsonServers` 列出者：不載入。
+2. `enableAllProjectMcpServers: true`，或列在 `enabledMcpjsonServers`：載入。
+3. 依先前的選擇（寫在 `.mcp.json` 條目上的 approved／rejected）。
+
+尚未決定的伺服器：
+
+| 模式 | 行為 |
+|---|---|
+| 互動模式（`ommd`，stdin 為終端機） | 逐一詢問：`[y] 使用此伺服器 / [a] 使用本專案所有 .mcp.json 伺服器 / [N] 不使用`。答案寫回 `.mcp.json`，直接按 Enter 視為不使用 |
+| `-p` | 不詢問、不載入，stderr 印一行提示 |
+| 子命令（例：`ommd mcp list`） | 不詢問、不提示 |
+
+```json
+{ "enabledMcpjsonServers": ["docs"], "disabledMcpjsonServers": ["legacy"] }
+```
+
+- `[a]` 只核准這次詢問的伺服器；之後 `.mcp.json` 新增的伺服器仍會再詢問。要全部自動核准，請設 `enableAllProjectMcpServers: true`。
+- `ommd mcp reset-project-choices` 會清除已存的核准與拒絕選擇，下次啟動時重新詢問。
+
+（對應 D-052）
+
+### memory write 一定更新 MEMORY.md 索引（D-055）
+
+`ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。
+
+```bash
+ommd --project my-project memory write marker -c "部署前先跑 smoke test"
+ommd --project my-project memory list      # 印出 MEMORY.md 索引
+ommd --project my-project memory read marker
+ommd --project my-project memory delete marker
+```
+
+- `write` 先寫入 `<name>.md`，成功後才更新 `MEMORY.md`。索引格式與 Claude Code 相同：`- [<name>](<name>.md) — <摘要>`。
+- 摘要取內容 frontmatter 的 `description`；沒有 frontmatter，或 description 為空時，改用名稱。
+- 內容自帶 frontmatter 時原樣寫入，不會再多包一層。
+- 同一個名稱寫兩次，索引仍只有一行（原位更新）；手寫在 `MEMORY.md` 的其他行會保留。
+- 舊版留下 0 byte 的 `MEMORY.md` 時，下次 `write` 會依目錄內容重建索引；`list` 遇到空索引時改列目錄掃描結果。
+- 錯誤（名稱不合法、`read` 不存在的名稱等）會在 stderr 印 `Error: …` 並以 exit 1 結束。例：`Error: Memory file not found: <name>`。
+
+（對應 D-055）
+
+### 互動模式依設定選用模型（D-056）
+
+修正前，互動模式（`ommd`、`ommd --interactive`）沒帶 `--model` 時固定送出 `moda`，端點回 400。修正後與 `-p` 用同一套規則決定模型，優先順序如下：
+
+1. `--model <名稱>`
+2. settings.json 的 `model`
+3. 環境變數 `OMMD_MODEL`（`ANTHROPIC_MODEL` 只當舊名相容）
+4. 都沒設時用 `moda`
+
+歡迎畫面的 `Model:` 顯示實際送出的模型名稱。
+
+```bash
+OMMD_MODEL=my-model ommd          # 歡迎畫面顯示 Model: my-model
+ommd --model other-model          # --model 優先
+```
+
+（對應 D-056）
+
+### --allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）
+
+用工具規則放行或拒絕工具呼叫，對齊 Claude Code。別名為 `--allowedTools`／`--disallowedTools`；可重複指定；清單項目可用逗號或空白分隔，括號內的空白不會被切開。
+
+```bash
+ommd -p "整理 git 狀態" --allowed-tools "Bash(git *) Edit"
+ommd -p "..." --disallowed-tools Bash          # 模型完全看不到 Bash 工具
+ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Write
+```
+
+- 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 只放行以 `git` 開頭的命令。
+- 同時指定 `--allowed-tools "Bash(git *)"` 與 `--disallowed-tools Bash` 時，deny 優先，整個 Bash 都會被拒絕。只想放行 git，請單獨使用 `--allowed-tools "Bash(git *)"`。
+- 只寫工具名稱的 deny（例：`Bash`）會把該工具從送給模型的工具清單中移除；`-p` 與互動模式都一樣。
+- 沒有用 `--tools` 或 settings `tools` 明確指定工具時，allow 清單點名的內建工具會一併開放（例：`--allowed-tools Edit` 會開放 Edit）。
+- 未知工具：印出 `ommd: warning: --allowed-tools: ignoring '<項目>': …` 到 stderr，該項目不套用，程式繼續執行（exit 0）。
+- settings.json 頂層也可以設 `allowedTools`／`disallowedTools`（字串或陣列，也接受 snake_case），會與 CLI 清單合併：
+
+```json
+{ "disallowedTools": ["Bash"], "allowedTools": ["Bash(git *)", "Edit"] }
+```
+
+- 查看目前清單：互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
+- 尚未支援：`agent`、`session`、`plugin` 等子命令不讀取這兩個 CLI 旗標。
+
+（對應 SA-013）
+
+### Grep 工具搜尋非 UTF-8 檔案（D-062 / OMMD-UTF8-ERROR）
+
+修正前，agent 的 Grep 工具遇到非 UTF-8 檔案時，整次搜尋會失敗（`stream did not contain valid UTF-8`）。修正後行為對齊 ripgrep（Claude Code 的 Grep）：
+
+- 非 UTF-8 文字檔（例：Latin-1）照常比對。無法解碼的位元組顯示為 `�`，例：`path:1:caf� NEEDLE`。
+- 含 NUL 位元組的檔案視為二進位檔：搜尋目錄時靜默略過；明確指定單一檔案時回傳空的 `matches`，並在 `notes` 附 `binary file skipped (found "\0" byte around offset N)`。
+- 搜尋目錄時，個別檔案讀取失敗（例：權限不足）會記入 `errors` 陣列，其餘檔案照常比對；明確指定的單一檔案讀不到時回報錯誤。
+- `matches` 格式不變；`errors`、`notes` 只在有內容時出現。
+
+（對應 D-062 / OMMD-UTF8-ERROR）
+
+### 計畫檔預設目錄正確展開 ~（D-059）
+
+修正前，沒有設定 `plansDirectory` 時，`ExitPlanMode` 會把計畫檔寫到目前專案底下一個名為 `~` 的目錄（`<專案>/~/.moda/plans/`），而不是家目錄。修正後：
+
+- 未設定 `plansDirectory`：計畫檔寫到 `~/.moda/plans/`（家目錄）。
+- settings 的 `plansDirectory` 寫 `~` 或 `~/…` 時，會展開為家目錄；其他路徑（含相對路徑）照原樣使用。
+- 寫入計畫檔與 `cleanupPeriodDays` 清理用的是同一個目錄。
+- 取不到家目錄時回報錯誤，不會退回寫到目前目錄。
+
+```json
+{ "plansDirectory": "~/my-plans" }
+```
+
+舊版誤寫的計畫檔不會被自動搬移或刪除。如果專案底下有 `~` 目錄，確認內容後可自行移除（注意加引號，避免 shell 把 `~` 展開成家目錄）：
+
+```bash
+ls './~/.moda/plans/'
+rm -r './~'
+```
+
+（對應 D-059）
+
+### plugin install 支援 git 位址（SA-134 / REQ-125）
+
+`ommd plugin install` 可直接從 git repo 安裝外掛，接受三種位址（對齊 Claude Code `/plugin install <git address>`）：
+
+```bash
+ommd plugin install git@github.com:owner/repo.git     # SSH
+ommd plugin install https://github.com/owner/repo.git # HTTPS（.git 可省略）
+ommd plugin install owner/repo                        # 簡寫，固定指向 github.com
+ommd plugin install owner/repo --json                 # 輸出 JSON 報告
+ommd plugin list                                      # 來源欄顯示 git 位址
+ommd plugin update repo                               # 重新 clone 並換版；不帶名稱時更新全部
+```
+
+- 安裝前會印出來源位址；使用 `--json` 時印到 stderr，不會混進 JSON 輸出。外掛自帶的安裝命令照原本規則執行。
+- 外掛 clone 到 `~/.ommd/plugins/git/<host>/<owner>/<repo>`，安裝後同一個會話就能使用。
+- 位址格式不合法時，在連網前就拒絕（exit 2），並列出支援的格式。HTTPS 位址內含帳號或 token 時也會拒絕，錯誤訊息不會回顯這些認證資訊；私有 repo 請改用 SSH，或在 git 設定 credential helper。
+- clone 失敗或 repo 內沒有外掛定義時，不會留下半安裝的目錄或註冊；更新換版失敗時保留舊版。
+- 不支援 `#ref` 指定分支或 tag。
+- 原有的來源行為不變：本機路徑、`.zip`、不是 `<owner>/<repo>` 形式的 http(s) URL，以及不含 `/` 的 marketplace 名稱。
+
+已知限制：`plugin update` 更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
+
+（對應 SA-134 / REQ-125）
+
+### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
+
+settings 與 `--permission-mode` 都接受 Claude Code 的權限模式值，不分大小寫。修正前，`"bypassPermissions"` 這類 camelCase 值會被當成未知值，`permissions.defaultMode` 也會被忽略。
+
+| Claude Code 值 | 另接受的舊值 |
+|---|---|
+| `default` | `Manual`、`manual` |
+| `acceptEdits` | `AcceptEdits` |
+| `plan` | `Plan` |
+| `bypassPermissions` | `BypassPermissions` |
+| `dontAsk` | `DontAsk` |
+| `auto` | `Auto` |
+| （ommd 專有）`accept` | `Accept` |
+
+```json
+{ "permissions": { "defaultMode": "acceptEdits" } }
+```
+
+```bash
+ommd --permission-mode bypassPermissions -p "..."
+```
+
+- settings 用 Claude Code 的鍵名 `permissions.defaultMode`；舊的 `permissions.mode` 仍可用，兩者並存時以 `defaultMode` 為準。
+- 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
+- 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
+- 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
+
+（對應 D-058）

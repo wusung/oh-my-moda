@@ -41,16 +41,8 @@ where
         Seq(Vec<String>),
     }
     match ToolsValue::deserialize(deserializer)? {
-        ToolsValue::String(s) => {
-            let mut v = Vec::new();
-            for part in s.split(|c: char| c == ',' || c.is_whitespace()) {
-                let part = part.trim();
-                if !part.is_empty() {
-                    v.push(part.to_string());
-                }
-            }
-            Ok(Some(v))
-        }
+        // REQ-013：括號內不切（`"Bash(git *) Edit"` → 兩項）。
+        ToolsValue::String(s) => Ok(Some(crate::tool_rules::split_tool_list(&s))),
         ToolsValue::Seq(seq) => Ok(Some(seq)),
     }
 }
@@ -173,13 +165,13 @@ pub struct Settings {
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
-    #[serde(default)]
+    #[serde(default, alias = "allowedTools")]
     #[serde(deserialize_with = "deserialize_tools")]
     pub allowed_tools: Option<Vec<String>>,
     /// Disallowed tools list (from `--disallowed-tools` CLI).
     /// None means no denylist restriction.
     /// Some(Vec) means these tools are disallowed.
-    #[serde(default)]
+    #[serde(default, alias = "disallowedTools")]
     #[serde(deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
     /// Selected output style (REQ-075). `None` means Default. Written to
@@ -439,25 +431,7 @@ impl Default for HookCommand {
     }
 }
 
-/// Permission mode for the agent.
-#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq)]
-pub enum PermissionMode {
-    /// Require approval for each tool invocation.
-    #[default]
-    Manual,
-    /// Allow the agent to auto-accept tool invocations that are read-only and have no side effects.
-    Plan,
-    /// Allow the agent to auto-accept tool invocations that are read-only and have no side effects, and also allow the agent to create files and directories.
-    Accept,
-    /// Allow auto-accept with edits (legacy name).
-    AcceptEdits,
-    /// Auto mode (legacy name).
-    Auto,
-    /// BypassPermissions (legacy name).
-    BypassPermissions,
-    /// DontAsk (legacy name).
-    DontAsk,
-}
+pub use crate::permission_mode::PermissionMode;
 /// Who answers permission prompts for the agent.
 ///
 /// This is independent of [`PermissionMode`]: the mode decides *whether* a
@@ -867,6 +841,7 @@ impl Settings {
             }
         };
 
+        let obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
         let mut failures: Vec<String> = Vec::new();
         macro_rules! section {
             ($key:literal, $ty:ty) => {{
@@ -897,7 +872,6 @@ impl Settings {
         let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
-
         let fail_closed = failures
             .iter()
             .any(|f| f.starts_with("permissions：") || f.starts_with("sandbox："));
@@ -916,12 +890,15 @@ impl Settings {
             auto_mode,
             output_style,
             vim,
+            statusline: section!("statusLine", statusline::StatusLineSettings), // REQ-076 / SA-096
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
             disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,
             tools: parse_tools_value(obj.get("tools")),
+            allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
+            disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
             ..Settings::default()
         };

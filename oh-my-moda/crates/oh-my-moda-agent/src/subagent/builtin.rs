@@ -1,0 +1,35 @@
+//! 內建 subagent 類型清單（D-050）。
+//!
+//! 這是內建類型的唯一來源：`SubagentManager::new` 依此登記，Agent 工具的
+//! `subagent_type` schema enum 與參數檢查都從 manager 的登記清單產生
+//! （含 `--agents` 載入的使用者自訂類型），不另建寫死陣列。
+//! 清單一行一筆、依名稱字母序。
+
+use super::{AgentType, IsolationMode};
+
+/// 未指定 `subagent_type` 時使用的類型（對標 Claude Code）。
+pub const DEFAULT_SUBAGENT_TYPE: &str = "general-purpose";
+
+const SUBAGENT_SUFFIX: &str = " 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。";
+
+fn builtin(name: &str, description: &str, prompt: &str, tools: &[&str]) -> AgentType {
+    AgentType {
+        name: name.to_string(),
+        description: description.to_string(),
+        prompt: format!("{prompt}{SUBAGENT_SUFFIX}"),
+        tools: tools.iter().map(|t| t.to_string()).collect(),
+        default_isolation: Some(IsolationMode::None),
+    }
+}
+
+/// 回傳所有內建 subagent 類型。tools 為空代表可用全部工具。
+pub fn builtin_agent_types() -> Vec<AgentType> {
+    vec![
+        builtin("claude-code-guide", "Answers questions about Claude Code (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; Claude Agent SDK; Claude API; Claude Tag (Claude in Slack); and plugin eval.", "You are an expert on Claude Code and related topics. Provide accurate, helpful information based on the official documentation and common usage patterns.", &[]),
+        builtin("code-review", "Reviews code for correctness, style, and potential issues.", "You are a code reviewer. Analyze the provided code for bugs, security vulnerabilities, style issues, and improvements. Be thorough and constructive.", &["read", "edit"]),
+        builtin("default", "General purpose agent for a wide range of tasks.", "You are a helpful AI assistant capable of handling various tasks using available tools.", &[]),
+        builtin("explorer", "Explores and searches codebases to find relevant information.", "You are a code explorer. Search through files, understand code structure, and locate specific information as requested.", &["glob", "grep", "read"]),
+        builtin("general-purpose", "General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks.", "You are a general-purpose agent. Research complex questions, search for code, and execute multi-step tasks using the available tools, then report the result concisely.", &[]),
+        builtin("plan", "Helps design implementation plans and considers architectural trade-offs.", "You are a software architect. Create step-by-step plans, identify critical files, and consider architectural trade-offs for implementing features.", &[]),
+    ]
+}

@@ -9,16 +9,19 @@ pub(crate) static TEST_CWD_MUTEX: Mutex<()> = Mutex::new(());
 mod add;
 mod add_from_claude_desktop;
 mod add_json;
+mod browser;
 mod config;
 mod get;
 mod health;
 mod list;
 mod login;
 mod logout;
+mod oauth_discovery;
 mod remove;
 mod reset_project_choices;
 mod server_message;
 mod serve;
+pub(crate) mod session_load;
 
 #[cfg(test)]
 mod tests;

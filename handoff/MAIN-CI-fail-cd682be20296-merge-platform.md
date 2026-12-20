@@ -37,3 +37,5 @@ aa4174873 MAIN-CI-fail-cd682be20296: deny.toml 白名單加 MIT-0（borrow-or-sh
 - 其餘 CI job 與 main 相同。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #460 79276fb91d328a652281b848d44a754ecdaea1de（pr_merge.py）

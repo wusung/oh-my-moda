@@ -22,7 +22,7 @@
 - FR-062-02：`ommd attach <id|name>` 必須將終端接到指定背景會話；`<id>` 接受 `ommd --bg` 印出的短 ID，亦接受會話名稱的前綴。
 - FR-062-03：`ommd logs <id|name>` 必須輸出該背景會話最近的終端輸出，不改變會話執行狀態。
 - FR-062-04：`ommd stop <id>`（別名 `kill`）必須停止指定背景會話；停止後其對話記錄必須保留，且可用 `ommd attach <id>` 或 `ommd --resume <id>` 重新開啟。
-- FR-062-05：`ommd rm <id>` 必須僅在安全時移除背景會話（刪除會話條目與其 worktree）；對話記錄必須保留且仍可經 `--resume` 列出。
+- FR-062-05：`ommd rm <id>` 必須僅在安全時移除背景會話（刪除會話條目與其 worktree）；對話記錄必須保留且仍可經 `--resume` 列出。「安全」條件與 `--discard-unpushed`／`--force-remove-worktree` 以 REQ-283（SA-301）為正本（PM 2026-12-20 裁決）。
 - FR-062-06：`ommd respawn [id]` 必須以當前版本重啟指定背景會話；`--all` 時重啟所有背景會話。
 - FR-062-07：所有子命令在找不到指定 `<id|name>` 時，必須輸出明確錯誤訊息並以非零退出碼結束。
 
@@ -48,6 +48,9 @@
 M2 — 背景會話生命週期管理，建議於 `--background` 基本能力完成後實作
 
 # 開放問題
-- `rm` 的「安全」判定條件為何（僅限已 stopped 的會話？或會先嘗試 stop？）？
+- `rm` 的「安全」判定條件為何（僅限已 stopped 的會話？或會先嘗試 stop？）？——已裁決（PM 2026-12-20）：以 REQ-283 為正本。
 - `respawn` 時會話的對話上下文如何處理（保留完整歷史 vs 重新開始）？
 - `agents` 是否需要 JSON 輸出格式（`--output-format json`）以利腳本化？
+
+# 變更紀錄
+- 2026-12-20：FR-062-05 加引用 REQ-283（rm 安全條件正本，PM 裁決 REQ-283 OQ-1）；開放問題「rm 安全判定」標已裁決。

@@ -65,6 +65,12 @@ pub struct Args {
     /// Verbose output
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) verbose: bool,
+    /// Enable debug mode with optional category filtering (e.g., "hooks,mcp" or "!hooks,!mcp")
+    #[arg(short = 'd', long = "debug", value_name = "filter", num_args = 0..=1, default_missing_value = "")]
+    pub(crate) debug: Option<String>,
+    /// Write debug logs to a specific file path (implicitly enables debug mode)
+    #[arg(long = "debug-file", value_name = "path")]
+    pub(crate) debug_file: Option<PathBuf>,
     /// Enable device code flow authentication mode
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) device_code_flow: bool,
@@ -82,6 +88,12 @@ pub struct Args {
     /// --tools flag：要開放的內建工具清單；`std::vec::Vec<String>`（clap derive 將 `Vec<T>` 視為多值，見 parse_tools，REL-v0.1.4）。
     #[arg(long, value_name = "TOOLS", value_parser = crate::tools::parse_tools)]
     pub(crate) tools: Option<std::vec::Vec<String>>,
+    /// Tools that run without prompting, e.g. "Bash(git *) Edit" (comma or space separated; REQ-013)
+    #[arg(long = "allowed-tools", visible_alias = "allowedTools", value_name = "TOOLS")]
+    pub(crate) allowed_tools: Vec<String>,
+    /// Tools that are denied and removed from the model's tools, e.g. "Bash" (REQ-013)
+    #[arg(long = "disallowed-tools", visible_alias = "disallowedTools", value_name = "TOOLS")]
+    pub(crate) disallowed_tools: Vec<String>,
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     pub(crate) disable_slash_commands: bool,
@@ -238,7 +250,7 @@ pub struct Args {
     #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
     pub(crate) permission_prompts: Option<PermissionPrompts>,
 
-    /// Permission mode for the agent: manual (default), plan, accept, auto.
+    /// Permission mode for the agent: default, acceptEdits, plan, bypassPermissions, dontAsk, auto (Claude Code values; legacy manual/accept accepted).
     /// See the PERMISSIONS section below (ommd --help) for the full semantics.
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     pub(crate) permission_mode: Option<PermissionMode>,
@@ -324,16 +336,7 @@ pub(crate) fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, Str
 
 /// Parse the --permission-mode value. Returns an error listing valid values on failure.
 pub(crate) fn parse_permission_mode(s: &str) -> Result<PermissionMode, String> {
-    match s.to_lowercase().as_str() {
-        "manual" => Ok(PermissionMode::Manual),
-        "plan" => Ok(PermissionMode::Plan),
-        "accept" => Ok(PermissionMode::Accept),
-        "auto" => Ok(PermissionMode::Auto),
-        _ => Err(format!(
-            "invalid permission mode '{}': expected one of 'manual', 'plan', 'accept', 'auto'",
-            s
-        )),
-    }
+    PermissionMode::from_str_value(s)
 }
 /// Validate a user-supplied worktree name: ASCII alphanumerics plus '-', '_' and '.',
 /// no leading/trailing '.', no "..", no ".lock" suffix (invalid as a git ref component).
@@ -519,7 +522,8 @@ pub(crate) enum Commands {
     Keybindings,
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),
-    /// 設定與查詢 statusLine（REQ-076 / FR-076-05）。
+    /// 設定與查詢 statusLine（REQ-076 / FR-076-05）：`ommd statusline <描述>|delete`。
+    #[command(name = "statusline")]
     StatusLine(StatusLineArgs),
     /// 停止指定的背景會話（REQ-104 FR-104-04；對標 `claude stop|kill`）。
     Stop { id: String },

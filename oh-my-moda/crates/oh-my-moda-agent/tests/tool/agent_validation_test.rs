@@ -45,7 +45,7 @@ fn test_validate_args_invalid_subagent_type() {
     });
     assert_eq!(
         tool.validate_args(&args).unwrap_err(),
-        "Invalid subagent_type: invalid_type. Expected: 'fork' or one of [fork, claude, claude-code-guide, explore, general-purpose, plan, statusline-setup]"
+        "Invalid subagent_type: invalid_type. Expected one of [claude-code-guide, code-review, default, explorer, general-purpose, plan]"
     );
 }
 
@@ -101,7 +101,7 @@ fn test_validate_args_valid() {
     let args = json!({
         "description": "Test",
         "prompt": "Test prompt",
-        "subagent_type": "fork",
+        "subagent_type": "general-purpose",
         "model": "sonnet",
         "effort": "high",
         "isolation": "worktree"

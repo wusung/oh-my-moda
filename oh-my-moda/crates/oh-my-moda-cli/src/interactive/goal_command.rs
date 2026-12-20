@@ -114,9 +114,12 @@ pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name:
         return None;
     }
     let agents = agent.lock().unwrap().subagent_manager.list_subagents().len();
+    // REQ-076：statusLine 列印在分隔線上方，並觸發一次更新（SA-096）。
+    oh_my_moda_cli::statusline::before_prompt(&agent.lock().unwrap());
     render::fixed_bottom_divider().ok();
     print!("{}", render::input_prompt(name));
     let _ = io::stdout().flush();
+    oh_my_moda_cli::statusline::enter_prompt();
     let base = render::fixed_bottom_status(agents);
     match goal_status(agent) {
         Some(gs) => Some(format!("{base}  {gs}")),

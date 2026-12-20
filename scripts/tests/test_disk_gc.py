@@ -79,6 +79,31 @@ class DiskGc(unittest.TestCase):
         self.assertEqual(self.cleanups(), [["bash", str(self.root / "scripts" / "wt-cleanup.sh"), "--apply"]])
         self.assertIn("刪除 2 條遠端分支", self.ctx.log_file.read_text())
 
+    def test_eval_logged_every_time(self):
+        """2026-12-20：每次評估都記 [gc] DISK <pct>% wt-cleanup=<觸發|none>（原本只在執行時記，沒執行＝完全沒有 log）。"""
+        self.stamp(D.WT_STAMP, H)
+        self.pump([50])
+        self.pump([90, 80])
+        lines = [x for x in self.ctx.log_file.read_text().splitlines() if "[gc] DISK" in x]
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].endswith("[gc] DISK 50% wt-cleanup=none"), lines[0])
+        self.assertTrue(lines[1].endswith("[gc] DISK 90% wt-cleanup=磁碟 90% ≥ 85%"), lines[1])
+        self.assertTrue(any(c[0] == sys.executable and c[2].endswith("wt_target_gc.py") and c[-1] == "--apply" for c in self.calls),
+                        "wt-cleanup 之後接 wt_target_gc.py --apply")
+
+    def test_background_spawns_worker(self):
+        self.stamp(D.WT_STAMP, H)
+        with mock.patch.object(D.subprocess, "Popen") as po, mock.patch.dict(os.environ, {"HERDR_PANE_ID": "wD:p1"}):
+            os.environ.pop("DISK_GC_SYNC", None)
+            with mock.patch.object(D.shutil, "disk_usage", return_value=du_of(90)):
+                self.assertEqual(D.pump(self.ctx, 0, time.time(), background=True), (True, False))
+        cmd, kw = po.call_args[0][0], po.call_args[1]
+        self.assertEqual(cmd[2:6], [str(pathlib.Path(D.__file__).resolve()), "--root", str(self.root), "run"])
+        self.assertIn("磁碟 90% ≥ 85%", cmd)
+        self.assertNotIn("HERDR_PANE_ID", kw["env"], "背景 worker 去掉 pane 變數")
+        self.assertTrue(kw["start_new_session"])
+        self.assertEqual(self.cleanups(), [], "推進器一輪內不同步執行")
+
     def test_every_trigger_and_stamp(self):
         self.stamp(D.WT_STAMP, 7 * H)
         now = time.time()

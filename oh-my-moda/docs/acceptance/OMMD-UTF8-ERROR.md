@@ -44,3 +44,35 @@ QA 實測：FAIL（待 PM 判定）
   - tool_result `is_error` 問題由 D-035 追蹤，不在本單範圍。
 - 修正合入 main 後，由 PM 裁決歸線並 `--include` 進 rc；qa 在含修正的部署上重驗 SWE-3a／3b，並加驗 Latin-1 命中。
 ACCEPTANCE FAIL
+
+## 重驗（rc.10，部署 ommd @ a099376c0（oh-my-moda-cli 0.8.0-rc.10，含 D-062 backport 58304c259＝#401＋#472）；qa 實測 2026-12-20 13:19；腳本 oh-my-moda/tests/acceptance/OMMD-UTF8-ERROR.sh）
+驗收條件：上一輪 ❌ 的 SWE-3a／SWE-3b，加 PM Redo 條件 1～3（R1 Latin-1 lossy 命中、R2 含 NUL 二進位略過、R3 單檔讀取失敗不讓整次查詢失敗、R3b 失敗不可無提示）；依 /home/ubuntu/Workspace/oh-my-moda/handoff/RC10-accept-qa.md 項目 3。PM-1／SWE-1／SWE-2（文件／CI 條件）本輪不重跑，腳本已移除。
+環境：腳本改為 127.0.0.1 stub＋隨機假金鑰（不經 moda_env.py、不讀金鑰檔）；stub 第 1 回合固定呼叫 `grep(pattern=NEEDLE, path=<情境>)`，記錄 ommd 回送的 tool_result 原文。HOME＝`<沙盒>/OMMD-UTF8-ERROR-home`，cwd＝`<沙盒>/acc-utf8/proj`；`ommd -p --permission-prompts auto --max-turns 3 "Search NEEDLE with grep."`。
+測試資料（`d/`）：(a) `a-utf8.txt`＝`hello NEEDLE_OK ünicode`；(b) `b-latin1.txt`＝`caf\xe9 NEEDLE_LATIN1 na\xefve \xff\xfe end`（無 NUL，od -c 確認 351/357/377/376 位元組）；(c) `c-binary.bin`＝`NEEDLE_BIN\x00\x01\x02\xff\nNEEDLE_BIN2`；`e-locked.txt`＝`NEEDLE_LOCKED`，chmod 000。
+
+| # | 驗收條件 | 驗證指令 | 真實輸出摘要 | 實測結果 |
+|---|---|---|---|---|
+| 0 | 前提：四情境 grep 都執行、tool_result 回送模型 | stub log `select(.n_assistant==1).tool_results` | dir／latin1／binary／locked 皆有 tool_result；ommd rc 皆 0 | ✅ |
+| SWE-3a | 目錄含非 UTF-8 檔不回 UTF-8 錯誤，正常檔仍命中 | grep path=`d` | `{"errors":["d/e-locked.txt: Permission denied (os error 13)"],"matches":["d/a-utf8.txt:1:hello NEEDLE_OK ünicode","d/b-latin1.txt:1:caf� NEEDLE_LATIN1 na�ve �� end"]}`；無 `stream did not contain valid UTF-8` | ✅ |
+| SWE-3b | 直接指定非 UTF-8 單檔不回 UTF-8 錯誤 | grep path=`d/b-latin1.txt` | `{"matches":["d/b-latin1.txt:1:caf� NEEDLE_LATIN1 na�ve �� end"]}` | ✅ |
+| R1 | Latin-1 以 lossy 解碼比對，不得靜默略過 | 目錄與單檔結果 grep `NEEDLE_LATIN1` | 目錄＝有、單檔＝有；非 UTF-8 位元組顯示為 U+FFFD | ✅ |
+| R2 | 含 NUL 二進位檔略過 | 目錄結果不含 `NEEDLE_BIN`；grep path=`d/c-binary.bin` | 目錄 matches 無 c-binary.bin；單檔 `{"matches":[],"notes":["d/c-binary.bin: binary file skipped (found \"\\0\" byte around offset 10)"]}` | ✅ |
+| R3 | 單檔讀取失敗（chmod 000）不讓整次查詢失敗 | grep path=`d`（含 e-locked.txt） | rc=0，`is_error:false`，a／b 兩檔照常命中，`NEEDLE_LOCKED` 未出現 | ✅ |
+| R3b | 讀取失敗不可無任何提示 | 目錄與單檔結果 grep `e-locked\|permission denied` | 目錄 `"errors":["d/e-locked.txt: Permission denied (os error 13)"]`；單檔 path=`d/e-locked.txt` → `{"error":"d/e-locked.txt: Permission denied (os error 13)"}`，`is_error:true` | ✅ |
+
+腳本整體：exit=0，約 15 秒。真實 `~/.ommd/settings.json`、`~/.moda/auth.json` sha256 前後不變（見 RC10 Reply）。
+
+### 不符合與疑點
+- SWE-3a／SWE-3b（上一輪 ❌，原因為部署不含修正）：本輪部署含 backport 58304c259（`git merge-base --is-ancestor 58304c259 a099376c0` 成立；a099376c0 的 grep.rs:117/142 改為 `fs::read`、:191 `String::from_utf8_lossy`、:121 二進位略過訊息），黑箱已不再回傳 UTF-8 錯誤，已修好。
+- PM Redo 1～3 黑箱皆符合；Redo 4（補測試）屬原始碼條件，本輪未查。
+- 對標 ripgrep 差異（觀察，非條件）：目錄搜尋時二進位檔靜默略過（ripgrep 同樣行為）；單檔指定二進位檔時以 `notes` 回報略過，ripgrep 則回 `binary file matches`。是否需對齊由 PM 判斷。
+- D-062（出版載具）不另寫驗收檔，結果同步本檔。
+
+QA 實測：PASS（待 PM 判定）
+
+## PM 判定（2026-12-20 13:45）
+- 核對結果：判定最後一個「## 重驗（rc.10）」段。腳本 main:oh-my-moda/tests/acceptance/OMMD-UTF8-ERROR.sh 存在；部署 a099376c0（0.8.0-rc.10）與 deployed.json 一致；修正以載具 D-062 的 backport 58304c259（#401＋#472）進 rc.10（merge-base --is-ancestor 成立）。上一輪 ❌ 的 SWE-3a／SWE-3b 與 PM Redo 條件 R1～R3b 全數 ✅；無 ⏭。Redo 條件 4（補測試）以 PR #472 報告 docs/test-reports/OMMD-UTF8-ERROR.md 為據，非黑箱條件。
+- 單檔指定二進位檔時回 `notes` 略過訊息、ripgrep 回 `binary file matches`：屬觀察，不在條件內；CC 的 Grep 工具對此情境的回傳未實測，不登錄缺陷。
+- 出版載具 D-062 隨本項同步 Done。
+
+ACCEPTANCE PASS

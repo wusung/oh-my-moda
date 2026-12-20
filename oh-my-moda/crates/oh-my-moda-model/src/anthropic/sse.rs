@@ -1,0 +1,186 @@
+//! Anthropic Messages SSE 串流解析（自 `generate_with_events` 的 `process_line` 閉包移出；D-048）。
+//!
+//! 與原閉包相同：每個 `data:` JSON 事件先送 sink，再累積 text／tool_use／usage。
+//! D-048 新增：`error` 事件回 Err（[`StreamApiError`]）；沒收到 `message_stop`
+//! 就結束時 [`SseAccumulator::finish`] 回 Err，不再回空的 Ok；`stop_reason=max_tokens`
+//! （`message_delta.delta.stop_reason`）也回 Err（[`super::sse_error::MaxTokensError`]）。
+
+use super::AnthropicModel;
+use super::sse_error::{StreamApiError, check_stop_reason, truncated_stream_error};
+use crate::stop_reason::StopReason;
+use crate::traits::{Generation, ToolCall, Usage};
+use futures::StreamExt as _;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+/// 串流累積狀態。
+#[derive(Default)]
+pub(crate) struct SseAccumulator {
+    text: String,
+    /// index → (id, name, partial_json)
+    tool_blocks: BTreeMap<i64, (String, String, String)>,
+    usage: Option<Usage>,
+    stop_reason: Option<String>,
+    saw_stop: bool,
+}
+
+fn usage_field(u: &Value, name: &str, prev: u64) -> u64 {
+    u.get(name).and_then(Value::as_u64).unwrap_or(prev)
+}
+
+impl SseAccumulator {
+    /// 已輸出文字或 tool_use（決定 overloaded 可否重試）。
+    fn output_started(&self) -> bool {
+        !self.text.is_empty() || !self.tool_blocks.is_empty()
+    }
+
+    /// 處理一行 SSE：`event:`、註解、空行略過；只有 `data:` 帶 JSON。
+    pub(crate) fn feed_line(
+        &mut self,
+        line: &str,
+        sink: &mut (dyn FnMut(Value) + Send + '_),
+    ) -> Result<(), anyhow::Error> {
+        let line = line.trim_end_matches(['\n', '\r']);
+        let Some(data) = line.strip_prefix("data:") else {
+            return Ok(());
+        };
+        let data = data.trim();
+        if data.is_empty() || data == "[DONE]" {
+            return Ok(());
+        }
+        let Ok(event) = serde_json::from_str::<Value>(data) else {
+            return Ok(());
+        };
+        sink(event.clone());
+        self.apply(&event)
+    }
+
+    fn apply(&mut self, event: &Value) -> Result<(), anyhow::Error> {
+        match event.get("type").and_then(Value::as_str) {
+            Some("message_start") => {
+                if let Some(u) = event.pointer("/message/usage") {
+                    self.usage = Some(Usage {
+                        input_tokens: usage_field(u, "input_tokens", 0),
+                        output_tokens: usage_field(u, "output_tokens", 0),
+                        stop_reason: None,
+                    });
+                }
+            }
+            Some("content_block_start") => {
+                let index = event.get("index").and_then(Value::as_i64).unwrap_or(-1);
+                let block = event.get("content_block").cloned().unwrap_or(Value::Null);
+                if block.get("type").and_then(Value::as_str) == Some("tool_use") {
+                    let s = |k: &str| block.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+                    self.tool_blocks.insert(index, (s("id"), s("name"), String::new()));
+                }
+            }
+            Some("content_block_delta") => self.apply_delta(event),
+            Some("message_delta") => {
+                if let Some(r) = event.pointer("/delta/stop_reason").and_then(Value::as_str) {
+                    self.stop_reason = Some(r.to_string());
+                }
+                if let Some(u) = event.get("usage") {
+                    let prev = self.usage.unwrap_or_default();
+                    self.usage = Some(Usage {
+                        input_tokens: usage_field(u, "input_tokens", prev.input_tokens),
+                        output_tokens: usage_field(u, "output_tokens", prev.output_tokens),
+                        stop_reason: prev.stop_reason,
+                    });
+                }
+            }
+            Some("message_stop") => self.saw_stop = true,
+            Some("error") => {
+                let err = StreamApiError::from_event(event, self.output_started())
+                    .expect("type is error");
+                return Err(anyhow::Error::new(err));
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn apply_delta(&mut self, event: &Value) {
+        let index = event.get("index").and_then(Value::as_i64).unwrap_or(-1);
+        let Some(delta) = event.get("delta") else {
+            return;
+        };
+        match delta.get("type").and_then(Value::as_str) {
+            Some("text_delta") => {
+                if let Some(t) = delta.get("text").and_then(Value::as_str) {
+                    self.text.push_str(t);
+                }
+            }
+            Some("input_json_delta") => {
+                let partial = delta.get("partial_json").and_then(Value::as_str);
+                if let (Some(partial), Some(entry)) = (partial, self.tool_blocks.get_mut(&index)) {
+                    entry.2.push_str(partial);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// 串流結束：沒收到 `message_stop` 或 `stop_reason=max_tokens`（上限 `max_tokens`）→ Err；
+    /// 否則組成 [`Generation`]。
+    pub(crate) fn finish(self, max_tokens: u64) -> Result<Generation, anyhow::Error> {
+        if !self.saw_stop {
+            return Err(truncated_stream_error());
+        }
+        check_stop_reason(self.stop_reason.as_deref(), max_tokens)?;
+        let stop_reason = self.stop_reason.as_deref().map(StopReason::parse);
+        let usage = match (self.usage, stop_reason) {
+            (Some(u), r) => Some(Usage { stop_reason: r, ..u }),
+            (None, Some(r)) => Some(Usage { stop_reason: Some(r), ..Usage::default() }),
+            (None, None) => None,
+        };
+        let tool_calls = self
+            .tool_blocks
+            .into_values()
+            .map(|(id, name, partial_json)| {
+                let args = if partial_json.trim().is_empty() {
+                    Value::Object(serde_json::Map::new())
+                } else {
+                    serde_json::from_str(&partial_json)
+                        .unwrap_or_else(|_| json!({"_raw_arguments": partial_json}))
+                };
+                ToolCall { id, name, args }
+            })
+            .collect();
+        Ok(Generation {
+            text: self.text,
+            tool_calls,
+            usage,
+        })
+    }
+}
+
+impl AnthropicModel {
+    /// 送出一次串流請求並讀完整個 SSE 回應（不含重試）。
+    pub(super) async fn stream_once(
+        &self,
+        api_key: &str,
+        payload: &Value,
+        sink: &mut (dyn FnMut(Value) + Send + '_),
+    ) -> Result<Generation, anyhow::Error> {
+        let host = self.host();
+        let response = self.send(api_key, payload, true).await?;
+        if super::json_body::is_json_response(&response) {
+            return self.read_json_body(response, payload).await;
+        }
+        let mut acc = SseAccumulator::default();
+        let mut stream = response.bytes_stream();
+        let mut buf: Vec<u8> = Vec::with_capacity(16 * 1024);
+        while let Some(chunk) = stream.next().await {
+            let bytes = chunk.map_err(|e| self.timeouts.describe("stream read from", &host, &e))?;
+            buf.extend_from_slice(&bytes);
+            while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = buf.drain(..=pos).collect();
+                acc.feed_line(&String::from_utf8_lossy(&line), sink)?;
+            }
+        }
+        if !buf.is_empty() {
+            acc.feed_line(&String::from_utf8_lossy(&buf), sink)?;
+        }
+        acc.finish(payload["max_tokens"].as_u64().unwrap_or(0))
+    }
+}

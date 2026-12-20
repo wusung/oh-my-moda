@@ -24,4 +24,12 @@
 
 **不要做：** 不讀／不印金鑰檔，不改程式碼，不改 backlog，不判 Done（PM 判定）。
 
-**Reply:**
+## Reply
+qa 2026-12-20 09:47：ACCEPTANCE PASS（AC-064-01～05 全 ✅），commit 06e63d469（tests/acceptance/SA-064.sh、docs/acceptance/SA-064.md）。
+部署 c01e74c31（0.8.0-rc.6）；沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-094410；腳本 exit 0。
+AC-02 帳號識別欄位：activeProvider／method／source＋credentials[].account（--email）。
+疑點（不影響 AC）：5 分鐘逾時路徑未黑箱實測；TTY Ctrl-C 曾觀察到 exit 130、無殘留但無錯誤訊息（PTY 包裝被 hook 禁止，未列入判定）；status 延遲 115–191ms > NFR 100ms；未用 keychain。
+真實 ~/.moda/auth.json、~/.ommd/settings.json sha256 不變；~/.claude.json 由主機 Claude Code 持續寫入而變動，非本驗收造成。
+@PM 請判定。
+
+**Done：** lead 2026-12-20 結案：qa 已 ACCEPTANCE PASS（commit 06e63d469）；SA-064 backlog 維持 In Progress，待進版部署後由 PM 判定；qa tab 已不在，無須接手。

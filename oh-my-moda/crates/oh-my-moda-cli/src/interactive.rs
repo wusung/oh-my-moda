@@ -106,17 +106,11 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     if let Some(mode) = args.permission_mode {
         settings.permissions.mode = mode;
     }
-    let settings = Arc::new(settings);
+    let settings = Arc::new(crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools)); // REQ-013
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
-    let model_name = if let Some(model) = args.model.clone() {
-        model
-    } else {
-        // Use "moda" as the explicit default for ommd when no model is specified via --model
-        // This avoids falling back to ANTHROPIC_* variables which may be set in the environment
-        // (e.g., from the Claude Code session powering this tool)
-        "moda".to_string()
-    };
+    // D-056：與 -p 共用 settings.model_name()；ANTHROPIC_MODEL 只當舊名，見 settings.rs。
+    let model_name = args.model.clone().unwrap_or_else(|| settings.model_name());
 
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
@@ -159,7 +153,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             }
         }
     }
-    // Register BashTool for /run command
+    oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), args.name.clone()), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
     agent.register_tool(oh_my_moda_agent::tool::BashTool::new());
     // FR-045-02/03/04: load the plugin archive downloaded from --plugin-url.
     if !args.safe_mode {
@@ -182,7 +176,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // keeping their output byte-identical (FR-200-07).
     agent.render_tool_events = true;
     attach_history(&mut agent, active_session, is_teleport);
-    let agent = Arc::new(std::sync::Mutex::new(agent));
+    let agent = Arc::new(std::sync::Mutex::new(crate::tools::drop_denied_tools(agent))); // REQ-013：裸名 deny 的工具自模型移除
 
     // Initialize SlashCommandHandler
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
@@ -324,6 +318,7 @@ fn read_stdin_units(
     paste_session: &mut Option<(String, String)>,
     paste_state: &mut PasteState,
 ) -> Option<Vec<String>> {
+    let _leave = oh_my_moda_cli::statusline::LeavePromptOnDrop; // REQ-076：讀到輸入即停止就地改寫狀態列
     if let Some(q) = pending_prompt.take() {
         if args_run {
             println!("{q}");
@@ -441,7 +436,7 @@ async fn handle_input_line(
     if is_exit {
         return false;
     }
-    let result = agent.lock().unwrap().run(input.to_string(), None).await;
+    let result = goal_loop::run_turn(agent, input.to_string(), active_session).await; // SA-118：可中斷
     if result.is_err() {
         *model_err = true;
     } else {

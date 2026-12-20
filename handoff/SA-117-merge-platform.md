@@ -1,33 +1,52 @@
 **Task ID:** SA-117
-**PR:** #362 https://github.com/wusung/oh-my-moda/pull/362
-**分支：** SA-117-swe-20261786
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-117-swe-20261786
-**Head：** 8050d67725ae0c8dcf12ab07e9dcbc761dd9d016
-**標題：** SA-117 Accept program (REQ-108)
-**開立：** task_pr.py 2026-12-19 08:45:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #475 https://github.com/wusung/oh-my-moda/pull/475
+**分支：** SA-117-swe-20261935
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-117-swe-20261935
+**Head：** c3a29ed674e626313a4d232ceee6b236510b3651
+**標題：** Redo accept-program 允許清單接上 Bash 權限閘門
+**開立：** task_pr.py 2026-12-20 13:27:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-117
-分支: SA-117-swe-20261786
-worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-117-swe-20261786/oh-my-moda
-派交付: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-117-swe-20261786.md
+**Task ID:** SA-117（PR 檢查沒過，修正：review agent FAIL，head 7d6f99b8e）
+**Branch:** SA-117-swe-20261935
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-117-swe-20261935
+**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-117-swe-20261980.md
+**REQ:** docs/requirements/sa/REQ-108-accept-program.md
 
-本次修正與原因:
-PR #362 merge-guard FAIL（退回檔 handoff/SA-117-verify-fail.md）：crates/ 沒有任何改動，且 PR 說明未寫「**純文件：** 是」。本任務確實無程式碼缺口（accept-program [path]，REQ-108 / FR-108-01～04，NFR-108-01／02，AC-108-01～03 已於 main 實作，SA-086／SA-104 時代提交），屬純文件任務，不 fabricate 程式碼以湊 crates/ diff。本輪僅補派工筆記（docs/notes/swe/SA-117.md 2026-12-19 swe-20261788 節，記錄退回項目、根因、教訓），並在此說明標註「純文件：是」，重推同一張 PR 重新 review。
+## Commits
+```
+c3a29ed67 SA-117: 程式 token 必須是純字面才放行（堵 $PWD／~／glob／引號展開繞過核對）
+7d6f99b8e SA-117: 環境變數前綴命令不自動放行（堵 PATH=／LD_PRELOAD= 繞過核對）
+85d2bc3da SA-117: Redo accept-program 允許清單接上 Bash 權限閘門（AC-108-01）
+```
 
-**純文件：** 是
+## 本次修正（PR #475 review agent FAIL，head 7d6f99b8e）
+| 退回原因 | 修正 |
+|---|---|
+| `resolve_program` 以字面路徑解析程式 token，但 `sh -c` 會先做變數／glob 展開；`$PWD/git`（repo 附字面 `$PWD` symlink → /usr/bin）被核對成已受理 git，實際執行 `cwd/git`；`$HOME/…`、`$OLDPWD/…`、`*?[` 同類 | 改用白名單：`is_literal_program` 只接受 ASCII 英數與 `/._+,:@%-`。含 `$`、`~`、`*?[]`、`{}`、引號、反斜線、括號／重導向、非 ASCII 字元的程式 token 一律 NotAccepted，且不解析 |
+| 同類（本輪主動一起堵） | ① 分詞改用 `sh` 的分隔字元（空白、tab），不用 `split_whitespace`：避免 `evil/git<U+00A0>x` 被核對成 `evil/git`。② 相對路徑程式（`./x`、`dir/x`）只在第一段放行：前一段（如 `cd`）可能改變目錄 |
+| 模組註解「切得越細只會更難放行」前提不成立 | 改寫模組說明：核對對象必須等於 sh 實際執行對象，故要求程式 token 為純字面 |
 
-git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-117-swe-20261786 log --oneline main..HEAD:
-8050d6772 SA-117: PR #362 merge-guard 修正，補說明純文件任務（無 crates/ 變更）
-9e109f381 SA-117: accept-program 已於 main 實作（REQ-108），補派工筆記與驗證紀錄
+測試：`accepted_programs/tests.rs::non_literal_program_token_is_not_accepted`（重現退回原文的 symlink 攻擊：`$PWD`、`~`、`'evil'`、`m*`、U+00A0 名稱的 symlink 指向受理程式目錄，cwd 另放 evil 同名腳本；`$PWD/mytool`、`${PWD}/…`、`$HOME/…`、`~/…`、引號、反斜線、glob、brace、U+00A0 皆 NotAccepted；對照組 `lit/mytool` 仍 Accepted；`mytool; lit/mytool` NotAccepted；參數含 `$` 不影響）、`literal_program_charset`。
 
-驗收條件:
-- AC-108-01：執行 `claude accept-program /usr/bin/git` 後寫入允許清單（SHA-256、大小、路徑），端對端驗證通過。
-- AC-108-02：`claude accept-program` 輸出最近變更的程式清單，格式易讀（依受理時間遞減）。
-- AC-108-03：`claude accept-program --help` 顯示命令說明（clap 自帶）。
-- FR-108-01～04、NFR-108-01／02 均有對應實作與單元測試（3 passed：accept_and_list_round_trip、nonexistent_path_errors_with_clear_message、empty_list_readable_when_no_program）。
-- 本機 `cargo check --workspace --tests` 通過；`cargo test -p oh-my-moda-cli --bin ommd accept_program` 3 passed；`cargo test --workspace --no-fail-fast` 僅 main 上既有無關 flaky 互動測試 sa154_interactive_rendering 失敗（單獨執行 7 passed），與本分支無關。
+## 前一輪內容（保留）
+- 資料模型與讀取在 `oh_my_moda_config::accepted_programs`；`loop_::permission_gate` 經 `loop_/accepted_program_gate.rs::apply` 讀 `accepted-programs.json`，核對大小與 SHA-256。全部受理且相符、未命中規則 → 視同 allow；受理後變更 → Deny（任何模式）。
+- 不自動放行：命令替換（`$(`、反引號、`<(`、`>(`）、任一段環境變數前綴（`PATH=`、`LD_*`、`DYLD_*` 等）、任一段程式未受理、非字面程式 token。帶前綴呼叫已變更的受理程式仍回 Changed（拒絕）。
 
-不合併、不直接執行 gh，交由推進器開 review tab 與 pr-merge.sh 合併。
+## 驗收條件（qa 重驗 AC-108-01）
+- stub 端點或真實模型，`ommd -p`（預設 Manual、非互動），模型呼叫 Bash `git status`：受理前被拒。
+- `ommd accept-program /usr/bin/git` 後重跑：同一呼叫放行並執行。
+- `PATH=./evil git status`、`LD_PRELOAD=./x.so git status`、`$PWD/git status`（cwd 有字面 `$PWD` symlink → /usr/bin）：即使 git 已受理也不自動放行（照原權限流程，非互動 Manual 拒絕）。
+- 改動受理程式 → 拒絕，訊息含 `ommd accept-program`。
+- AC-108-02／03 行為不變。
 
-**已合入：** PR #362 3959b17d79ca533d1726fcf04327745c3ea2cb9b（pr_merge.py）
+## 驗證
+- `cargo check --workspace --tests`：通過。
+- `cargo test --workspace --no-fail-fast`：全部 test result 加總 1469 passed、0 failed。
+- `module_lint.py`：MODULE-LINT OK 412。
+
+## 未做
+- 無：退回檔沒有標示屬其他任務的條件。
+- 已知限制（非本輪退回項）：核對與執行之間檔案被替換（TOCTOU）無法由閘門排除；使用者受理 `env`、`sh` 等可代為執行任意程式的程式，等同自行放行任意程式。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

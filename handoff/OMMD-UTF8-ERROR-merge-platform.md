@@ -1,30 +1,47 @@
 **Task ID:** OMMD-UTF8-ERROR
-**PR:** #401 https://github.com/wusung/oh-my-moda/pull/401
-**分支：** OMMD-UTF8-ERROR-swe-20261850
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/OMMD-UTF8-ERROR-swe-20261850
-**Head：** 3064f9d0d3f01059c0c90795d81a4807dddc176e
-**標題：** OMMD-UTF8-ERROR: Grep UTF-8 stream error
-**開立：** task_pr.py 2026-12-19 22:17:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #472 https://github.com/wusung/oh-my-moda/pull/472
+**分支：** OMMD-UTF8-ERROR-swe-20261932
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/OMMD-UTF8-ERROR-swe-20261932
+**Head：** 2bda83212f7d0ee9e41b2e5d03abb31b8867555f
+**標題：** Redo grep 非 UTF-8 文字 lossy 比對、只略過二進位檔
+**開立：** task_pr.py 2026-12-20 09:47:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** OMMD-UTF8-ERROR
-**分支:** OMMD-UTF8-ERROR-swe-20261850
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/OMMD-UTF8-ERROR-swe-20261850/oh-my-moda
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/OMMD-UTF8-ERROR-swe-20261850.md（lead→swe-20261850）；相關 /home/ubuntu/Workspace/oh-my-moda/handoff/OMMD-UTF8-ERROR-pm.md（coordinator→PM，backlog 已登錄 line 330 Pending/High）
-**git log --oneline main..HEAD:**
-3064f9d0d FIX-OMMD-UTF8-ERROR: ommd Grep 工具遇二進位與無效 UTF-8 檔案不再中止整次查詢
+**Task ID:** OMMD-UTF8-ERROR（Redo）
+**分支：** OMMD-UTF8-ERROR-swe-20261932
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/OMMD-UTF8-ERROR-swe-20261932
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/OMMD-UTF8-ERROR-swe-20261932.md
+**驗收檔：** docs/acceptance/OMMD-UTF8-ERROR.md（PM 判定 2026-12-20 10:05，實作缺陷）
 
-**改了哪些檔與原因：**
-- `crates/oh-my-moda-agent/src/tool/grep.rs`：改用 `fs::read()` 讀位元組並以 `str::from_utf8()` 驗證，二進位／不可讀檔案靜默略過，避免 `fs::read_to_string()` 對無效 UTF-8 串流拋出 "stream did not contain valid UTF-8" 導致 Grep(SA-207) 整次失敗；`walkdir` 讀取錯誤亦略過並繼續下一個檔；不存在路徑仍回錯。
-- `crates/oh-my-moda-agent/src/tool/grep/tests.rs`（新增）：5 單元測試（文字檔多行比對、二進位檔略過不出錯、目錄遞迴略過二進位檔、不存在路徑回錯、`Ultrareview {` 大括號 pattern 仍可比對）。
+```
+2bda83212 OMMD-UTF8-ERROR: Redo grep 對非 UTF-8 文字 lossy 比對、只略過含 NUL 二進位檔、讀檔錯誤回報於 errors
+```
 
-依 AGENTS.md 模組化規則：測試放對應 `tests.rs` 子模組，不動既有實作檔（除修復必須）；`search_file` 為自由函式（≤100 行），grep.rs ≤800 行，無 inline tests，module_lint PASS。
+## 逐條對應 PM Redo 範圍（`crates/oh-my-moda-agent/src/tool/grep.rs`）
+1. **非 UTF-8 文字檔 lossy 比對**：`search_bytes` 以 `String::from_utf8_lossy` 解碼後逐列比對；Latin-1 `caf\xe9 NEEDLE_LATIN1` 命中，輸出 `path:1:caf� NEEDLE_LATIN1`。
+2. **只略過含 NUL 的二進位檔**：`nul_offset` 判定；目錄遞迴時靜默略過（同 ripgrep）；明確指定單一二進位檔時回 `matches: []` 並附 `notes: ["<path>: binary file skipped (found \"\\0\" byte around offset N)"]`。
+3. **單檔失敗不讓整次失敗、但不靜默吞錯**：目錄遞迴中讀檔失敗與 walkdir 錯誤記入 `errors` 陣列，其餘檔照常比對；明確指定的單一檔讀不到時回錯（同 ripgrep 對明確路徑的行為）。`errors`／`notes` 只在非空時輸出，`matches` 格式不變。
+4. **補測試**（`tool/grep/tests.rs`）：`grep_latin1_single_file_matches_lossily`、`grep_directory_with_non_utf8_files_matches_text_and_skips_binary`（good.txt＋Latin-1 命中、二進位略過）、`grep_explicit_binary_file_reports_note`、`grep_directory_unreadable_file_reported_not_fatal`。
 
-**驗收條件：**
-- `cargo check --workspace --tests`：PASS（僅既有警告，無錯誤）。
-- `cargo test --workspace --no-fail-fast`：所有目標 PASS，唯 `oh-my-moda-cli::commands::plugin::install::tests::install_command_exit_one_sets_command_failed` 在全量並行執行時 FAILED，單獨執行 PASS；為預先存在的順序相關/環境 flaky，與本 Grep UTF-8 修改（oh-my-moda-agent crate）無關，不阻塞。
-- Grep 對無效 UTF-8 輸入不再回傳 "stream did not contain valid UTF-8" 錯誤（已以新增測試驗證）。
+## 未做（範圍外）
+- tool_result `is_error` 標記：PM 判定由 D-035 追蹤。
+- 部署／歸線：合入後由 PM 裁決歸線並 `--include` 進 rc（PM 判定原文）。
 
-純文件：否；大量刪除：否。
+## 給 QA 重驗的注意事項
+- 驗收腳本測資 `bad.txt = caf\xe9 NEEDLE_LATIN1\n\xff\xfe\x00bin\n` **含 NUL**，依 ripgrep／本修正屬二進位檔，目錄搜尋會略過，`NEEDLE_LATIN1` 不會出現（Claude Code Grep＝rg 亦同）。加驗 Latin-1 命中需另用不含 NUL 的檔（例 `latin1.txt = caf\xe9 NEEDLE_LATIN1\n`）。SWE-3a／3b（不回 UTF-8 錯誤、good.txt 命中）不受影響；3b 指定 bad.txt 會得到空 matches＋binary notes。
 
-**已合入：** PR #401 481b607210bf587e02303645bc2264b0f800c683（pr_merge.py）
+## 驗證
+- `cargo check --workspace --tests`：Finished，無錯誤。
+- `cargo test --workspace --no-fail-fast`：rc=0；100 個 suite 合計 1457 passed、0 failed。
+- `cargo test -p oh-my-moda-agent --lib tool::grep`：`test result: ok. 14 passed; 0 failed`。
+- `scripts/py/module_lint.py`：`MODULE-LINT OK 373`。
+
+## 驗收條件
+- SWE-1／SWE-2：如上。
+- SWE-3a：目錄含非 UTF-8 檔，不回 `stream did not contain valid UTF-8`，good.txt 的 NEEDLE_OK 命中。
+- SWE-3b：單一非 UTF-8 檔不回該錯誤。
+- 加驗：Latin-1（無 NUL）檔 NEEDLE_LATIN1 命中；含 NUL 檔略過。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #472 b95407b98b51baebd7112ea925833464d9898c7b（pr_merge.py）

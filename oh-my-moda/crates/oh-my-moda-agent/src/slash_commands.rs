@@ -158,6 +158,7 @@ impl SkillManager {
             "/clear" => Ok(Some(self.handle_clear())),
             "/code-review" => crate::code_review::command::handle(&parts, agent.model.clone()).await,
             "/copy" => crate::copy_command::handle_copy_command(parts, agent).await,
+            "/debug" => Ok(Some(oh_my_moda_config::debug::status().trim_end().to_string())), // REQ-016 FR-016-06
             "/review" => crate::code_review::command::handle(&parts, agent.model.clone()).await,
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
@@ -294,10 +295,10 @@ impl SkillManager {
             // Toggle plan mode via shared PlanModeState (FR-203-05).
             if agent.plan_mode.get() == PermissionMode::Plan {
                 agent.plan_mode.set(PermissionMode::Manual);
-                Ok(Some("Plan mode disabled. Switched to manual mode.".to_string()))
+                Ok(Some("Exited plan mode. Switched to manual mode.".to_string()))
             } else {
                 agent.plan_mode.set(PermissionMode::Plan);
-                Ok(Some("Plan mode enabled. You can now explore and create plans. Use ExitPlanMode to submit your plan for approval.".to_string()))
+                Ok(Some("Enabled plan mode. Read-only tools run normally; use ExitPlanMode to submit your plan for approval.".to_string()))
             }
         } else {
             Ok(Some("Usage: /plan - Toggle plan mode".to_string()))
@@ -312,7 +313,8 @@ impl SkillManager {
         match parts.get(1).copied() {
             None | Some("list") => {
                 let inspection = inspect_permission_rules();
-                let mut out = permission_rules::render_inspection(&inspection);
+                let mut out = oh_my_moda_config::tool_rules::render_tool_rules(&agent.settings); // REQ-013 FR-013-05
+                out.push_str(&permission_rules::render_inspection(&inspection));
                 // REQ-173：追加閘門狀態行（啟用時含來源；未啟用時明示未啟用）。
                 let st = &agent.settings;
                 out.push_str(&oh_my_moda_config::permission_gate::render_gate_lines(&st.disable_bypass_gate, &st.disable_auto_gate));
@@ -573,6 +575,7 @@ impl SkillManager {
         help.push_str("  /clear - Clear the terminal screen\n");
         help.push_str("  /code-review [low|medium|high|xhigh|max] [target] [flags] - Review changes for bugs; alias /review (REQ-276)\n");
         help.push_str("  /copy [N] - Copy the last (or Nth-latest) assistant response to clipboard (REQ-095)\n");
+        help.push_str("  /debug - Show debug mode status, category filter and output (REQ-016)\n");
         help.push_str("  /goal [<condition>|clear] - Set/show/clear a session completion-condition loop (REQ-091)\n");
         help.push_str("  /run <command> - Execute a bash command\n");
         help.push_str("  /config - Show current configuration\n");

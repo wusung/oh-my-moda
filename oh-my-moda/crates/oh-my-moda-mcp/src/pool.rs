@@ -12,7 +12,10 @@ use tokio::sync::Mutex;
 /// Each server is spawned lazily on first use and at most once per session:
 /// a server whose process exited stays cached and keeps reporting that it is
 /// not running (no silent respawn). A failed handshake is not cached, so the
-/// next call tries again. All children are killed when the pool is dropped.
+/// next call tries again. [`McpClientPool::shutdown`] stops every server
+/// (close stdin → grace → kill → reap); children are also killed when the
+/// pool is dropped, and on `std::process::exit`／SIGINT／SIGTERM／SIGHUP via
+/// the process-wide child registry.
 pub struct McpClientPool {
     config: McpConfig,
     timeouts: McpTimeouts,
@@ -23,6 +26,9 @@ pub struct McpClientPool {
 
 impl McpClientPool {
     pub fn new(config: McpConfig, timeouts: McpTimeouts) -> Self {
+        oh_my_moda_config::debug::log_with("mcp", || {
+            format!("MCP pool created: {} configured server(s) [{}]", config.len(), config.server_names().join(", "))
+        });
         Self { config, timeouts, clients: Mutex::new(HashMap::new()), sink: None }
     }
 
@@ -37,6 +43,20 @@ impl McpClientPool {
         self.timeouts
     }
 
+    /// Shut down every server started by this pool (concurrently). The
+    /// clients stay cached, so later calls report them as not running
+    /// instead of respawning.
+    pub async fn shutdown(&self) {
+        let clients: Vec<Arc<McpClient>> = self.clients.lock().await.values().cloned().collect();
+        let mut tasks = Vec::new();
+        for client in clients {
+            tasks.push(tokio::spawn(async move { client.shutdown().await }));
+        }
+        for task in tasks {
+            let _ = task.await;
+        }
+    }
+
     /// Return the connected client for `name`, starting it if needed.
     pub async fn client(&self, name: &str) -> Result<Arc<McpClient>> {
         let mut clients = self.clients.lock().await;
@@ -47,7 +67,15 @@ impl McpClientPool {
             .config
             .get(name)
             .ok_or_else(|| anyhow!("MCP server '{}' is not configured in --mcp-config", name))?;
-        let client = Arc::new(McpClient::connect(name, entry, self.timeouts, self.sink.clone()).await?);
+        oh_my_moda_config::debug::log("mcp", format!("starting MCP server {name:?}"));
+        let client = match McpClient::connect(name, entry, self.timeouts, self.sink.clone()).await {
+            Ok(c) => Arc::new(c),
+            Err(e) => {
+                oh_my_moda_config::debug::log("mcp", format!("MCP server {name:?} failed to start: {e:#}"));
+                return Err(e);
+            }
+        };
+        oh_my_moda_config::debug::log("mcp", format!("MCP server {name:?} connected"));
         clients.insert(name.to_string(), client.clone());
         Ok(client)
     }
