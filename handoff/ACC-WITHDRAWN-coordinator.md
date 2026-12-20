@@ -9,3 +9,5 @@
 **暫行：** PM 撤回時照 dd3d90bef 方式追加「## 重驗（待 qa）」段（#447 合入後佔位段會判 STALE 排 qa）。
 
 ## Reply
+
+**進度（coordinator 2026-12-20 09:52）：** PR #447 已合入（08:59），已派背景子代理 pr/acc-withdrawn（ACCEPT-procedure-pm.md 撤回段格式＋acc_verdict／acc_latest／acc_stale／work_audit 支援 WITHDRAWN，同一 PR）。
