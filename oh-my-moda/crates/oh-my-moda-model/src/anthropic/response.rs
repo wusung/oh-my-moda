@@ -1,7 +1,7 @@
 //! Anthropic Messages 單次請求（自 `generate` 移出；D-048）。
 //!
-//! [`AnthropicModel::send`] 為串流與非串流共用的送出＋HTTP 狀態檢查；
-//! [`AnthropicModel::request_once`] 為非串流單次請求（不含重試）。
+//! [`AnthropicModel::send`] 為送出＋HTTP 狀態檢查；[`parse_message`] 解析非串流格式本體
+//! （D-049 起僅作為串流請求收到 JSON 本體時的後備，見 `json_body.rs`）。
 //! D-048 新增：HTTP 200 但本體為 `{"type":"error",...}` 時回 Err，不再回空的 Ok；
 //! `stop_reason=max_tokens` 截斷也回 Err（[`super::sse_error::MaxTokensError`]）。
 
@@ -45,20 +45,6 @@ impl AnthropicModel {
             }));
         }
         Ok(response)
-    }
-
-    /// 非串流單次請求（不含重試）。
-    pub(super) async fn request_once(
-        &self,
-        api_key: &str,
-        payload: &Value,
-    ) -> Result<Generation, anyhow::Error> {
-        let response = self.send(api_key, payload, false).await?;
-        let response_json: Value = response
-            .json()
-            .await
-            .map_err(|e| self.timeouts.describe_body(&self.host(), &e))?;
-        parse_message(&response_json, payload["max_tokens"].as_u64().unwrap_or(0))
     }
 }
 
