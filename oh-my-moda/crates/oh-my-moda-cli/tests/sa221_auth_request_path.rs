@@ -87,6 +87,8 @@ impl Env {
         ] {
             cmd.env_remove(v);
         }
+        // D-064：未設模型時 -p 直接報錯，測試明確指定模型。
+        cmd.env("OMMD_MODEL", "sa221-test-model");
         for (k, v) in extra_env {
             cmd.env(k, v);
         }

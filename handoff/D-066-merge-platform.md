@@ -46,3 +46,5 @@ acceptEdits（含 `Accept` 別名）對 `ToolClass::FileEdit` 一律 `Allow`，�
 ommd 目前沒有 `--add-dir` 旗標；本單範圍＝cwd＋`permissions.additionalDirectories`，`--add-dir` 待另案。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #501 8d774d4c7b8d1288c559fc11ad0c1751f4cadfb4（pr_merge.py）

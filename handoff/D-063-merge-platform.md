@@ -26,3 +26,5 @@
 - 對照部署版 ommd 同一個指令 → `EMPTY`（可重現修正前的缺陷）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #499 d7b94808ee5ccbdff6368c14b97e3d8b6f27b89f（pr_merge.py）

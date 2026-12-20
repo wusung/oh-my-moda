@@ -85,11 +85,12 @@ jobs:
           tags=$(git ls-remote --tags --refs "https://github.com/$GH_REPO" 'v*' | awk -F/ '{print $3}')
           # shellcheck disable=SC2086
           latest=$(python3 -I tools/scripts/py/release_notes.py latest "$TAG" $tags)
+          title=$(python3 -I tools/scripts/py/release_notes.py title "$TAG")   # oh my jet <tag>（2026-12-20）
           case $TAG in *-rc.*) kind=(--prerelease --latest=false) ;; *) kind=(--latest="$latest") ;; esac
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
-            gh release edit "$TAG" --notes-file notes.md "${kind[@]}"
+            gh release edit "$TAG" --title "$title" --notes-file notes.md "${kind[@]}"
           else
-            gh release create "$TAG" dist/* --verify-tag --title "ommd $TAG" --notes-file notes.md "${kind[@]}"
+            gh release create "$TAG" dist/* --verify-tag --title "$title" --notes-file notes.md "${kind[@]}"
           fi
           echo "RELEASE OK $TAG ${kind[*]}" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -51,6 +51,7 @@ impl Sandbox {
             .env("HOME", self.home.path())
             .env("OMMD_MEMORY_DIR", self.memory.path())
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_MODEL", "moda")
             .env_remove("OMMD_API_KEY")
             .env_remove("MODA_API_KEY")
             .env_remove("OMMD_SETTINGS_FILE")

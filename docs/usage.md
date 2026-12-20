@@ -221,6 +221,23 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 
 `--debug` 啟用命令列除錯輸出；`--debug-file <路徑>` 將除錯記錄寫入指定檔案，供 troubleshooting 使用。
 
+- `-d, --debug [filter]`：除錯訊息寫到 stderr，格式為 `<時間> [DEBUG] [<類別>] <訊息>`。目前的類別有 `startup`、`hooks`、`mcp`。
+- 只看指定類別：`--debug=hooks,mcp`。排除指定類別：`--debug='!hooks,!mcp'`。同時混用包含與排除時，會顯示警告並列出全部類別。
+- `--debug-file <路徑>`：除錯訊息改為附加寫入檔案、不寫 stderr，並自動啟用除錯模式；上層目錄會自動建立。檔案無法開啟時以 exit 1 結束。auto mode 分類器的除錯紀錄也會寫入同一檔案。
+- `/debug`（互動模式）或 `ommd -p "/debug"`：顯示目前是否啟用、過濾條件與輸出位置，不送出模型請求。
+
+```bash
+ommd --debug --print "test"                    # stderr 出現 [startup]／[mcp]／[hooks] 行
+ommd --debug=hooks,mcp --print "test"          # 只留 hooks、mcp
+ommd --debug='!hooks,!mcp' --print "test"      # 排除 hooks、mcp
+ommd --debug-file /tmp/ommd-debug.log -p "test"
+ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: only hooks, mcp／Output: stderr
+```
+
+注意：hook 的指令字串會原樣寫入除錯紀錄；若 hook command 內嵌 token，請避免開啟 `hooks` 類別，或妥善保管日誌檔。尚未提供 `api` 類別（模型請求）。
+
+（對應 SA-016）
+
 ### 互動模式啟動畫面（SA-210）
 
 啟動時顯示歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色；對話區／輸入區／底部列等佈局與視覺呈現對齊 Claude Code。
@@ -322,6 +339,17 @@ Agent 工具啟動的 subagent 現在沿用主對話當下的模型（含 `/mode
 - Agent 工具的 `model` 參數（如 sonnet、opus）目前只做格式檢查，尚未套用到 subagent。
 
 （對應 D-037）
+
+### Agent 工具的 subagent_type 只列可用類型（D-050）
+
+模型呼叫 Agent 工具時，`subagent_type` 可選的值改由實際登記的類型清單產生，不再列出沒有實作的類型。
+
+- 內建類型：`general-purpose`、`default`、`explorer`、`plan`、`code-review`、`claude-code-guide`。另外，用 `--agents` 載入的自訂類型也會出現在清單中，並且可以建立。
+- 未指定 `subagent_type` 時，預設使用 `general-purpose`（對齊 Claude Code）。
+- 已移除：`fork`、`claude`、`explore`、`statusline-setup`。這些類型原本列在清單上，選了卻會失敗。
+- 指定不存在的類型時，錯誤訊息會列出可用類型，例：`Invalid subagent_type: X. Expected one of [...]`。
+
+（對應 D-050）
 
 ### --no-chrome 選項（SA-058 / REQ-058）
 
@@ -589,6 +617,26 @@ ommd doctor
 
 （對應 SA-073）
 
+### max_tokens 預設 32000 與 CLAUDE_CODE_MAX_OUTPUT_TOKENS（D-060）
+
+主迴圈送給模型的 `max_tokens` 預設改為 32000，並接受 Claude Code 的環境變數。優先順序如下：
+
+1. `--max-tokens <N>`
+2. `OMMD_MAX_TOKENS`
+3. `CLAUDE_CODE_MAX_OUTPUT_TOKENS`（Claude Code 相容）
+4. 預設 32000
+
+```bash
+CLAUDE_CODE_MAX_OUTPUT_TOKENS=8000 ommd -p "..."   # 沿用 Claude Code 的設定
+ommd -p --max-tokens 64000 "..."                   # 旗標優先於環境變數
+```
+
+- 只接受大於等於 1 的整數。空值、0 或非數字會被忽略，改用下一層。
+- Anthropic 與 moda 兩種端點套用同一套規則。moda 端點原本未設定時不送 `max_tokens`，現在會送 32000。
+- `ommd auto-mode critique` 仍維持自己的預設值 16384。
+
+（對應 D-060）
+
 ### --run 旗標（對應 SA-074）
 
 `--run` 進入持續互動模式，讓 ommd 在非 TTY 環境下保持會話持續運行，適合自動化腳本與長時間任務。
@@ -836,6 +884,14 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 
 `agent loop 對齊` 使 ommd 的代理循環行為與 Claude Code 保持一致，包括互動模式、工具呼叫與回應呈現等方面。
 
+- `-p` 也套用 `--append-system-prompt`（之前只在互動模式生效）。system prompt 的組成順序為：基本提示 → AGENTS.md → `--append-system-prompt` 內容。
+- `OMMD_DEBUG=1`：每個回合在 stderr 印一行實際送給模型的工具清單，依名稱排序；`-p` 與互動模式一致。`OMMD_DEBUG` 必須設為非空值才會生效。
+
+```bash
+ommd -p --append-system-prompt "回答一律使用繁體中文" "說明這個 repo"
+OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
+```
+
 （對應 SA-202）
 
 ### /context 指令（對應 SA-099 / REQ-080）
@@ -889,6 +945,31 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 ```
 
 `write_status_line` 會以 JSON round-trip 寫回 `statusLine` 區段並保留設定檔中其他鍵，同時產生旁站腳本 `statusline.sh`；`remove_status_line` 會移除該區段及其旁站腳本。
+
+**執行方式（SA-096 Redo）**：互動模式會實際執行 `statusLine.command`，輸出顯示在提示框上方。
+
+- 以 `sh -c` 執行。stdin 傳入一份 JSON，環境變數帶 `COLUMNS`／`LINES`。JSON 主要欄位：
+  - `model.{id,display_name}`、`cwd`、`workspace.{current_dir,project_dir,added_dirs}`
+  - `session_id`、`session_name`、`transcript_path`、`version`、`output_style.name`
+  - `context_window.{total_input_tokens,total_output_tokens,context_window_size,used_percentage,remaining_percentage,current_usage}`
+  - `cost.*`、`exceeds_200k_tokens`
+- 觸發時機：會話開始時，以及 `command` 變更時立即執行；其他事件以 300ms 合併後執行。新事件會取消仍在執行的腳本。`refreshInterval` 大於 0 時，從上次開始執行起每 N 秒重跑。
+- 逾時：5 秒後終止整個行程群組，保留上一次的輸出。stdout 最多讀 64KB；stderr 只寫入 debug log。
+- 安全過濾：只保留顏色（SGR）與超連結（OSC 8）。其他控制序列（例：清畫面 `ESC[2J`、剪貼簿 OSC 52）與控制字元一律移除。
+- 刪除設定：`ommd statusline delete`，或在互動模式輸入 `/statusline delete`。
+
+範例腳本：
+
+```bash
+#!/bin/sh
+jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
+```
+
+限制：
+- token 用量依對話紀錄估算（與 `/context` 同源）。
+- `cost.*` 目前固定為 0；`rate_limits.*`、`prompt_cache.*`、`vim`、`pr`、`worktree` 欄位尚未提供。
+- 腳本若把背景子行程留著（例：`sleep 30 & echo x`），會等到逾時，輸出為空。
+- 輸入超過一行時，就地更新可能偏移一行，下一個提示框會恢復正常。
 
 （對應 SA-096 / REQ-076 / FR-076-01）
 
@@ -1502,7 +1583,7 @@ ommd --project my-project memory delete marker
 1. `--model <名稱>`
 2. settings.json 的 `model`
 3. 環境變數 `OMMD_MODEL`（`ANTHROPIC_MODEL` 只當舊名相容）
-4. 都沒設時用 `moda`
+4. 都沒設時不自動挑選模型（見 D-064）
 
 歡迎畫面的 `Model:` 顯示實際送出的模型名稱。
 
@@ -1624,3 +1705,53 @@ ommd --permission-mode bypassPermissions -p "..."
 - 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
 
 （對應 D-058）
+
+### -p 的 auto mode 無法核實動作時以失敗結束（SA-133 / REQ-124）
+
+在 `-p`（非互動）模式使用 auto mode 時，如果分類器無法核實某個工具呼叫，該呼叫照樣被拒絕；整個回合跑完後，這次執行會改以失敗結束，不再回報成功（對齊 Claude Code）：
+
+- `--output-format json`／`stream-json`：result 帶 `"is_error": true`、`"subtype": "error_during_execution"`，`errors` 含 `auto mode could not verify action <工具>: <分類器訊息>`。
+- 文字輸出：回答照常印出，上述訊息寫到 stderr。
+- 三種輸出格式的退出碼都是 1，CI／腳本可用退出碼判斷。
+- 只在 `-p` 生效；互動模式不受影響。沒有使用 auto mode 時不會觸發。
+
+```bash
+ommd -p "清理暫存檔" --output-format json | jq '.is_error, .errors'
+echo "exit=$?"
+```
+
+- 要恢復舊行為（仍回報成功、退出碼 0），設定 `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1`（也接受 `true`／`yes`／`on`）。這只影響結束狀態，無法核實的動作仍會被拒絕，不會改成放行。
+
+（對應 SA-133 / REQ-124）
+
+### 未設定模型時不再自動使用 moda（D-064）
+
+ommd 不再把 `moda` 當成預設模型。`--model`、settings.json 的 `model`、`OMMD_MODEL` 都沒設定時：
+
+- `-p`：不送出對話請求。ommd 會向端點查詢 `/v1/models`，在 stderr 列出可用的模型 id 與設定方式，然後以非 0 結束。這份清單由端點回報，不保證每個模型都可用。`/v1/models` 查詢失敗或逾時時，會說明無法取得清單與原因，同樣以非 0 結束。
+- 互動模式：歡迎畫面顯示 `Model: (not set)`。送出訊息時不會發請求，會話不結束；用 `/model <id>` 設定後即可正常對話。
+- 別名展開與 `model_policy` 的行為不變。enforce 改道時，警告中原本的模型顯示為 `(未設定)`。
+
+```bash
+ommd -p "hi"                           # 未設模型：列出 /v1/models 並以非 0 結束
+export OMMD_MODEL=<上面列出的 id>       # 或在 settings.json 設定 "model"
+ommd -p "hi"
+```
+
+已知限制：`ommd auto-mode critique` 等少數路徑在未設模型時，仍會以空的模型名稱送出請求，由端點回報錯誤。
+
+（對應 D-064）
+
+### 會話內工具取得目前會話 ID（D-063）
+
+修正前，`OMMD_SESSION_ID` 沒有被設定，TodoWrite 在互動模式與 `-p` 下都會失敗，在會話內執行的 `ommd usage` 也取不到目前會話。修正後，會話載入時（新會話、`-p`、`--resume`／`--continue`、`/teleport`），工具會綁定目前的會話 ID：
+
+- TodoWrite：待辦清單寫入目前會話，不需要另外設定環境變數。
+- Bash 工具：執行的指令可以讀到環境變數 `OMMD_SESSION_ID`，值等於目前會話的 ID。ommd 本身的行程環境不受影響。
+- 切換會話（resume、`/teleport`）後，綁定的 ID 會跟著更新。
+
+```bash
+ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
+```
+
+（對應 D-063）
