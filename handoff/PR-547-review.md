@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-547-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4ee3cf468c6377273b64575ed91aee1731224106
+**Review：** PASS
+
+判定摘要：本 PR 為純粹的模組化重構，未改變 CLI 行為。將 `oh-my-moda/crates/oh-my-moda-cli/src/args.rs` 內的 `SubagentCommands`、`PluginCommands`、`MarketplaceSubcommands`、`InstanceCommands` 四大子命令列舉，以及 `parse_permission_*`、`validate_*`、`apply_*` 解析／驗證函式，搬移至新建 `src/args/apply.rs`、`instance.rs`、`marketplace.rs`、`parse.rs`、`plugin.rs`、`subagent.rs`、`validate.rs` 七子模組；`args.rs` 以 `mod` 宣告（字母序一行一筆）註冊並以 `pub(crate) use self::...` 重出口，保持既有 `crate::args::*` 路徑相容（main.rs `use args::*` 可直接解析）。`args.rs` 行數已由 802 行降至 436 行，低於 FILE_MAX 800，消除 module_lint 新違規；新增檔案皆在 crates/ 內、各自遠小於 800 行。未動 scripts/hooks/.claude/.github/AGENTS.md，無備份暫存檔、巢狀重複目錄、crates/ 外 .rs 檔或憑證；doc comment 中的 REQ-043／REQ-121／REQ-196／NFR-056-02 追溯註記原樣保留。未發現刪除既有行為、與任務無關改動、panic/unwrap 或吞錯等明顯正確性缺陷。微觀察：args.rs 遷移後 `use serde_json;` 與 `std::path::{Path, PathBuf}` 中裸 `Path` 未再使用，會產生 unused-import 警告（非編譯錯誤，不影響 module_lint），建議併入清理。符合驗收條件，建議合入。
