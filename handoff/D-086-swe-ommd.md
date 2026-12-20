@@ -109,3 +109,29 @@ MODULE-LINT OK 460
 該檔 line 126 `assert_eq!(local_servers(&e)["loc"]["approved"], true)` 與 line 128 `assert_eq!(file["mcpServers"]["prj"]["approved"], false)` 測的是 `ommd mcp add` / `reset-project-choices` 的**寫入端**行為（寫 `.mcp.json` 的 `approved` 欄位）。本試跑**僅改載入端**，寫入端未動，故這兩個斷言**不會因本次載入端改動而失敗**（add/reset-project-choices 仍會寫 `approved` 欄位進 `.mcp.json`，斷言仍會通過）。
 
 正式修法建議（由正式單 swe-20262047 處理，不在本試跑）：當寫入端（`ommd mcp add`/`add-json`/`reset-project-choices`）後續改為不寫 `.mcp.json` 的 `approved`/`rejected` 欄位、改寫 `<cwd>/.claude/settings.local.json` 的 `enabledMcpjsonServers`/`disabledMcpjsonServers` 時，line 126、128 的斷言會失敗（因為 `.mcp.json` 不再含 `approved` 欄位）。屆時應將該測試改為檢查 `.claude/settings.local.json` 的對應清單，或移除對 `.mcp.json` `approved` 欄位的斷言；`reset-project-choices` 應改為清除 settings.local.json 中的選擇而非 `.mcp.json`。
+
+## 修正結果（OMMD-WATCH 回饋，已修但未 commit）
+
+OMMD-WATCH 跑 `cargo check -p oh-my-moda-cli --tests` 找到 4 個缺陷，已全數修正：
+
+1. `choice_store.rs`：`let set_names` 改為 `let mut set_names`（closure 會改捕獲的 `obj`，必須 `mut`）。
+2. `choice_store.rs`：`settings_dir = cwd.join(".claude")` 再 `settings_dir.join(SETTINGS_LOCAL)` 會寫到 `<cwd>/.claude/.claude/settings.local.json`，`McpjsonChoices` 讀不到。改為 `let path = cwd.join(SETTINGS_LOCAL)`，用 `path.parent()` 建目錄。
+3. `choice_store.rs`：`obj[key] = ...` 在 `serde_json::Map` 新鍵上會 panic。改為 `obj.insert(key.to_string(), Value::Array(...))`。
+4. `session_load.rs` 模組註解（`:12-13`）：仍寫著「`enabledMcpjsonServers` > 條目上已存的選擇（`approved`/`rejected`）決定」，與新行為矛盾。改為「`enabledMcpjsonServers` 決定；條目上的 `approved`/`rejected` 不再決定是否載入。選擇寫入使用者本機設定 `<cwd>/.claude/settings.local.json`；」。
+
+修完後再跑 `cargo check -p oh-my-moda-cli --tests`（快取已熱，這一輪重新計次，最多 2 次，逾時也算）與 `module_lint`，兩者都通過才執行 Step 5 的 `git add -A oh-my-moda/crates && git commit`（訊息同上），然後在 Reply 補 commit 結果。禁止 cargo test。
+
+### `git status --short`（修後）
+```
+ M crates/oh-my-moda-cli/src/commands/mcp/session_load.rs
+ M crates/oh-my-moda-cli/src/commands/mcp/session_load/tests.rs
+?? crates/oh-my-moda-cli/src/commands/mcp/session_load/choice_store.rs
+?? crates/oh-my-moda-cli/src/commands/mcp/session_load/choice_store/tests.rs
+```
+(已 ls 確認所有檔案存在)
+
+### cargo check（修後）
+`cargo check -p oh-my-moda-cli --tests` 執行 **2 次，均回 `deadline has elapsed`**，未拿到 `Finished`。依手冊「沒有拿到 Finished 就停下、不要 commit」，故**未執行 Step 5 的 git add/commit**。禁止 cargo test/build/clippy，未執行。
+
+### module_lint（修後）
+未再重跑（因 cargo check 未通過 `Finished`，未到 Step 5 的前置條件；module_lint 先前已 OK 460）。
