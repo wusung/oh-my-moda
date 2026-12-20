@@ -22,3 +22,8 @@
 - 指定範圍 SA-1xx：SA-121-swe-20261825（應為 SA-130）、SA-122-swe-20261826（應為 SA-131）——PM 已更正。
 - **A. swe-redo-start.sh 取錯 REQ 檔（Redo 可能照錯的需求實作）：** SA-013（單上 model-selection，屬 SA-071）、SA-018（disable-slash-commands，屬 SA-075）、SA-073（add-dir，屬 SA-015）、SA-074（debug，屬 SA-016）、SA-076（allow-dangerously-skip-permissions，屬 SA-019）、SA-078（bare，屬 SA-021）、SA-079（betas，屬 SA-022）。SA-073／074／076／078／079 目前仍 Redo，請核對其 Redo 實作是否偏離本身 REQ（max-tokens／run／json-schema／startup-download／config）。
 - **B. 人工派工單引用別項 REQ：** SA-203-swe-ommd（引 REQ-003）、SA-206-swe-1197／SA-206-swe-ommd（引 REQ-107）、SA-220-swe-ommd（引 REQ-004）、SA-245-swe-20261360（引 REQ-245／REQ-029，該列 REQ-243）。
+
+**lead 核對 A（2026-12-20）：六項皆「未偏離」，錯引只在交接單 REQ 欄，不重派 swe。**
+- 依據：各任務最新合入 main 的 commit 主旨與改動檔皆屬本身功能——SA-073 b1edcf32b（--max-tokens）、SA-074 d3efdec33／a5ec4ea77（--run）、SA-076 b1f3b3d46／7e766fa27（json_schema.rs）、SA-078 1f48aacc1（--startup-download）、SA-079 629d79d4e（--config）、SA-013 409c3248d（tool_rules.rs、tests/sa013_tool_allowlist.rs）；驗收檔引的也是正確 REQ。
+- 真正問題：SA-073／074／076／079 的 Redo 原因是舊部署「旗標不存在 exit 2」，Redo swe 只交筆記、不觸發重驗，形成循環。lead 實測部署 rc.11（cfb2fef21）`timeout 20 ommd --help` 已含 `--startup-download`、`--json-schema`、`--max-tokens`、`--run`、`--config`——五項皆應交 qa 在 rc.11 重驗，不再派 Redo swe（已轉 PM 改狀態／排重驗）。SA-078 FAIL 為訊息文字不符（`Startup file downloaded to:` vs REQ `Startup files downloaded`），重驗仍 FAIL 才派修正。SA-013 #470 不在 rc.11（v0.9.0），等 v0.9.0 rc 重驗。
+- 建議（流程面）：修好的 swe-redo-start.sh 以 backlog 列「per REQ-….md」決定 REQ 檔；另 REQ-016 有 debug／run／tools 三個同號檔。B 類為 swe-ommd 試跑或舊單，不影響現行實作，不處理。
