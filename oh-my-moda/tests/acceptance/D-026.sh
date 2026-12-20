@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-026（交接：/home/ubuntu/Workspace/oh-my-moda/handoff/D-026-qa-retest.md；AC 來源 handoff/D-026-merge-platform.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# D-026：session 與工作樹 task 不符時拒絕復用（fail-closed，exit 2），且不發模型請求。
+# D-026：session 與工作樹 task 不符時拒絕復用（fail-closed），且不發模型請求。--session-id／--resume 不符 → exit 2；
+# --continue 不符 → 視為沒有可續接的會話：exit 1＋'no recent session to continue'（PM 2026-12-20 06:26:20 裁決，見 docs/acceptance/D-026.md，與 Claude Code `claude -c` 一致）。
 # #4 以沙盒內 fake Anthropic 端點（127.0.0.1 隨機埠）計算模型請求次數；HOME、OMMD_SESSIONS_DIR 都在沙盒內，不讀寫 ~/.ommd、~/.moda。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
@@ -88,10 +89,11 @@ if [ "$(cat "$W/bad_sid.rc")" = 2 ] && mismatch_err bad_sid && [ "$(cat "$W/bad_
 else ng 4a "--session-id 不符組不符預期（rc=$(cat "$W/bad_sid.rc") 請求=$(cat "$W/bad_sid.req")）"; fi
 # 觀察（非 AC，不計 PASS/FAIL）：被拒絕的會話檔是否被改寫（load_or_create 先記 runs／last_used 再做 task 檢查）
 echo "  [觀察] --session-id 不符被拒後，會話檔 $([ "$shaA" = "$shaA2" ] && echo 未改寫 || echo "已改寫（runs／last_used_unix 被更新）")"
-# 4b：--continue 不符 → exit 2、stderr 含 Error、0 次模型請求
-if [ "$(cat "$W/bad_cont.rc")" = 2 ] && grep -q 'Error' "$W/bad_cont.err" && [ "$(cat "$W/bad_cont.req")" = 0 ]; then
-  ok 4b "--continue 於 SA-204 目錄（會話 task=SA-001）→ exit 2、Error、0 次模型請求"
-else ng 4b "--continue 不符組不符預期（預期 exit 2；實際 rc=$(cat "$W/bad_cont.rc") 請求=$(cat "$W/bad_cont.req") stderr=$(head -c 200 "$W/bad_cont.err" | tr '\n' ' ')）"; fi
+# 4b：--continue 不符 → most_recent_for_cwd 先濾掉 task 不符會話 → exit 1、stderr 含 no recent session、0 次模型請求
+#     （PM 2026-12-20 06:26:20 裁決：exit 2 只適用 --session-id／--resume；--continue 以 exit 1 回報沒有可續接的會話）
+if [ "$(cat "$W/bad_cont.rc")" = 1 ] && grep -q 'no recent session' "$W/bad_cont.err" && [ "$(cat "$W/bad_cont.req")" = 0 ]; then
+  ok 4b "--continue 於 SA-204 目錄（會話 task=SA-001）→ exit 1、no recent session to continue、0 次模型請求"
+else ng 4b "--continue 不符組不符預期（預期 exit 1＋no recent session＋0 次請求；實際 rc=$(cat "$W/bad_cont.rc") 請求=$(cat "$W/bad_cont.req") stderr=$(head -c 200 "$W/bad_cont.err" | tr '\n' ' ')）"; fi
 # 4c：對照組（SA-001 目錄）兩條指令正常進入：rc≠2、無 task 不符訊息、有模型請求並取得假端點回覆
 okc=1
 for l in ok_sid ok_cont; do
