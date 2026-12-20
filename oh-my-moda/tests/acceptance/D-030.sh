@@ -7,13 +7,50 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
+# RC1-v0.9.0-accept 共同規則：清掉繼承的 OMMD_*/MODA_*/ANTHROPIC_*/CLAUDE_CODE_*，只留下面明確設定者
+for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 # 隔離 HOME（INCIDENT-claude-json-purge）：所有 ~/$HOME 路徑落在沙盒，不碰真實 ~/.claude*、~/.moda、~/.ommd
 export HOME="$SB/D-030-home"; mkdir -p "$HOME"
 # 本 Task 專屬子目錄；session 檔以 OMMD_SESSIONS_DIR 導向此處
 W="$SB/qa-D-030.$$"; mkdir -p "$W/sessions" \
   "$W/wt/D-9301-qa-alpha/oh-my-moda" "$W/wt/D-9302-qa-beta/oh-my-moda"
-trap 'rm -rf "$W"' EXIT
 export OMMD_SESSIONS_DIR="$W/sessions"
+# 模型請求一律送 127.0.0.1 stub（隨機假金鑰；stub 記錄 method/path 到 $W/req.log），OMMD_MODEL＝stub 清單內 id
+export OMMD_API_KEY="d030-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')" OMMD_MODEL=moda
+cat > "$W/stub.py" <<'PY'
+import json, sys, http.server
+PORTF, LOG = sys.argv[1], sys.argv[2]
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _log(self): open(LOG, "a").write("%s %s\n" % (self.command, self.path))
+    def _json(self, obj):
+        b = json.dumps(obj).encode()
+        self.send_response(200); self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self._log(); self._json({"data": [{"id": "moda", "type": "model", "display_name": "moda"}], "has_more": False})
+    def do_POST(self):
+        self._log(); req = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+        model = req.get("model", "moda")
+        if not req.get("stream"):
+            return self._json({"id": "msg_stub", "type": "message", "role": "assistant", "model": model, "content": [{"type": "text", "text": "OK"}],
+                               "stop_reason": "end_turn", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
+        self.send_response(200); self.send_header("content-type", "text/event-stream"); self.end_headers()
+        for e, d in [("message_start", {"type": "message_start", "message": {"id": "msg_stub", "type": "message", "role": "assistant", "model": model, "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 0}}}),
+                     ("content_block_start", {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+                     ("content_block_delta", {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "OK"}}),
+                     ("content_block_stop", {"type": "content_block_stop", "index": 0}),
+                     ("message_delta", {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 1}}),
+                     ("message_stop", {"type": "message_stop"})]:
+            self.wfile.write(("event: %s\ndata: %s\n\n" % (e, json.dumps(d))).encode()); self.wfile.flush()
+        self.close_connection = True
+s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
+PY
+timeout 300 python3 -I "$W/stub.py" "$W/port" "$W/req.log" & SP=$!
+trap 'kill $SP 2>/dev/null; rm -rf "$W"' EXIT
+for _ in $(seq 1 20); do [ -s "$W/port" ] && break; sleep 0.3; done
+[ -s "$W/port" ] || { echo "stub 未啟動"; exit 2; }
+export OMMD_BASE_URL="http://127.0.0.1:$(cat "$W/port")"
+echo "  stub=$OMMD_BASE_URL；HOME=$HOME；OMMD_MODEL=$OMMD_MODEL"
 A="$W/wt/D-9301-qa-alpha/oh-my-moda"; B="$W/wt/D-9302-qa-beta/oh-my-moda"
 uuid() { python3 -I -c 'import uuid; print(uuid.uuid4())'; }
 rec_task() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("task"))' "$OMMD_SESSIONS_DIR/$1.json" 2>/dev/null; }
@@ -73,4 +110,5 @@ fi
 skip 6 "原始碼證據，未黑箱：rg -n -- \"--task\" scripts/swe-ommd-{start,reload,ensure}.sh"
 # 7 cargo check / cargo test 通過（CI 判定，非 qa 黑箱範圍）
 skip 7 "CI 判定，未黑箱"
+echo "  stub 請求紀錄（method path）：$(sort "$W/req.log" 2>/dev/null | uniq -c | tr '\n' ';')"
 exit $fail
