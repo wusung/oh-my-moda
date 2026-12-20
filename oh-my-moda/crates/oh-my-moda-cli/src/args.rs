@@ -217,7 +217,7 @@ pub struct Args {
     pub(crate) no_session_persistence: bool,
 
     /// Run in background mode (daemon)
-    #[arg(short = 'b', long)]
+    #[arg(short = 'b', long, visible_alias = "bg")]
     pub(crate) background: bool,
 
     /// Enable or disable prompt suggestions (default: true)
