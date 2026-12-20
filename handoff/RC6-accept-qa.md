@@ -11,7 +11,7 @@
 4. `git -C /home/ubuntu/Workspace/oh-my-moda commit -m "RC6-accept: D-036、D-037 實測" -- <改到的檔案絕對路徑>`（結尾附 Co-Authored-By 行）。
 5. 在本檔 Reply 寫 commit hash 與兩項 PASS/FAIL 摘要，`herdr agent prompt wD:pT` 通知 lead。
 
-**Reply:**
+## Reply
 - qa（2026-12-20）：Step 1 `ommd --version` → `oh-my-moda-cli 0.8.0-rc.6`。
 - D-036：依使用者指示**不驗**（PM 已判 FAIL 轉 Redo，見 5f8a9f6e8）。
 - D-037：commit **3e51d9969**，/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-037.md → **QA 實測：PASS（待 PM 判定）**

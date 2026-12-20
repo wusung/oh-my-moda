@@ -4,7 +4,9 @@
 # PM 裁決（backlog SA-196）：OQ-1＝互動防呆上限 1000；OQ-4＝互動模式 --max-turns 拒絕（exit 2）；OQ-5＝OMD_MAX_ITERATIONS 後備＋棄用警告；
 # Lead OQ-2(b)＝wrap-up 計入 --max-turns；OQ-2(c)＝no-progress 路徑一律先 wrap-up；PM 疑點 A＝-p 未設上限時無上限。
 # 全部模型請求走 127.0.0.1 stub（Anthropic Messages API／SSE），金鑰 K＝每次執行隨機產生，stub 只接受 K；不讀任何真實憑證。
-# 規則：每個 ommd 呼叫皆為 `timeout 60 <ommd> … </dev/null 2>&1 | head -200`；不用 PTY（互動條件 #1／#7／#9b SKIP，見驗收檔）。
+# 規則：-p 呼叫為 `timeout 60 <ommd> … </dev/null 2>&1 | head -200`（R9 1005 回合放寬為 timeout 240）；
+# 互動條件 G7（AC-196-01／07／09b）以 `script -qec "timeout N $BIN …" /dev/null` PTY 實操、延遲送鍵（qa 重驗 2026-12-20）。
+# AC-196-07 需 1000 回合（PTY 約 160 秒），於 stub 啟動後即在背景開跑，G7 處 wait 後判定，使整支腳本維持 5 分鐘內。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REPO=/home/ubuntu/Workspace/oh-my-moda; DEPLOY=82b21a054
 ok()   { echo "PASS $1 $2"; }
@@ -12,8 +14,8 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
 for v in $(env | grep -oE '^(OMMD|MODA|ANTHROPIC|OMD)_[A-Za-z0-9_]*'); do unset "$v"; done
-W="$SB/.sa196"; rm -rf "$W"; mkdir -p "$W/home" "$W/proj" || exit 2
-export HOME="$W/home"; cd "$W/proj" || exit 2
+W="$SB/.sa196"; rm -rf "$W" "$SB/SA-196-home"; mkdir -p "$W/proj" || exit 2
+export HOME="$SB/SA-196-home"; mkdir -p "$HOME"; cd "$W/proj" || exit 2
 K="sa196-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
 # ---- stub：Anthropic Messages API（127.0.0.1） ----
@@ -108,10 +110,11 @@ s.serve_forever()
 PY
 STUB_KEY="$K" timeout 900 python3 -I "$W/stub.py" "$W" >/dev/null 2>&1 &
 SP=$!
-trap 'kill $SP 2>/dev/null' EXIT
+I7P=""
+trap 'kill $SP $I7P 2>/dev/null' EXIT
 for _ in $(seq 50); do [ -s "$W/port" ] && break; sleep 0.1; done
 [ -s "$W/port" ] || { echo "FAIL 0 stub 未啟動"; exit 1; }
-export OMMD_BASE_URL="http://127.0.0.1:$(cat "$W/port")" OMMD_API_KEY="$K" OMMD_MODEL=mock OMMD_MEMORY_DIR="$W/home/mem"
+export OMMD_BASE_URL="http://127.0.0.1:$(cat "$W/port")" OMMD_API_KEY="$K" OMMD_MODEL=mock OMMD_MEMORY_DIR="$HOME/mem"
 echo "INFO stub=$OMMD_BASE_URL 假 HOME=$HOME 版本：$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1)"
 
 # run <tag> <ommd 參數…>：輸出（stdout+stderr）存 $W/<tag>.out，RC＝ommd exit code
@@ -122,6 +125,14 @@ reqs()  { grep -c "^$1 " "$W/mock.log" 2>/dev/null || true; }
 wraps() { grep -c "^$1 WRAPUP-${2:-}" "$W/mock.log" 2>/dev/null || true; }
 res()   { grep '"type":"result"' <<<"$OUT" | tail -1; }   # 最後一個 result 事件（json／stream-json）
 AP=(-p --permission-prompts auto)
+# 互動 PTY 去除 ANSI 控制碼
+strip() { sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$1" | tr '\r' '\n'; }
+
+# G7 AC-196-07 背景開跑（互動、預設上限、注入 1001 個工具回合）：送提示詞 → 等 stub 收到 wrap-up 或最終回答 → 送 /exit
+{ sleep 3; printf 'MOCKSTEPS=1001 MOCKTAG=i7 do task\r'
+  for _ in $(seq 270); do grep -q '^i7 \(WRAPUP\|FINAL\)' "$W/mock.log" 2>/dev/null && break; sleep 1; done
+  sleep 4; printf '/exit\r'; sleep 3; } 2>/dev/null | script -qec "timeout 285 $BIN --permission-prompts auto" /dev/null 2>&1 | tail -c 300000 >"$W/i7.out" &
+I7P=$!
 
 # ===== 先前 FAIL 條件重驗 =====
 
@@ -182,7 +193,8 @@ if grep -q 'no progress detected' <<<"$rs" && [ "$n" -le 3 ] && [ "$w" = 1 ] && 
 else ng R8 "no-progress：工具 $n 次、wrap-up $w 次、subtype=$st、result 首行：$(head -1 <<<"$rs" | cut -c1-150)"; fi
 
 # R9 疑點 A：-p 未設上限 → 無迭代上限（超過互動防呆值 1000：1005 個工具回合完成）
-run un -p --permission-prompts auto --output-format json "MOCKSTEPS=1005 MOCKTAG=un do task"
+# 本條需 1005 回合（請求本文隨回合成長），timeout 放寬為 240 秒（原 60 秒於約 826 回合被 timeout 截斷）
+timeout 240 "$BIN" -p --permission-prompts auto --output-format json "MOCKSTEPS=1005 MOCKTAG=un do task" </dev/null 2>&1 | head -200 >"$W/un.out"; RC=${PIPESTATUS[0]}; OUT=$(cat "$W/un.out")
 r=$(res); st=$(jq -r '.subtype' <<<"$r" 2>/dev/null); rs=$(jq -r '.result // ""' <<<"$r" 2>/dev/null); n=$(steps un)
 if [ "$RC" = 0 ] && [ "$st" = success ] && [ "$n" = 1005 ] && grep -q 'FINAL-DONE-1005' <<<"$rs"; then ok R9 "-p 無上限：1005 個工具回合完成，exit=0 subtype=success result=$rs"
 else ng R9 "-p 無上限：exit=$RC subtype=$st 工具 $n 次 result 首行：$(head -1 <<<"$rs" | cut -c1-150)"; fi
@@ -255,7 +267,25 @@ wu=$(awk 'f{print} /^Wrap-up:/{f=1}' "$W/t1.out")
 if grep -q '已完成' <<<"$wu" && grep -q '未完成' <<<"$wu" && grep -q '下一步' <<<"$wu"; then ok G6 "--max-turns 1 收尾非空且含 已完成/未完成/下一步：$(tr '\n' ' ' <<<"$wu" | cut -c1-160)"
 else ng G6 "--max-turns 1 收尾：$(tr '\n' ' ' <<<"$wu" | cut -c1-160)"; fi
 
-skip G7 "AC-196-01／07／09b 互動 PTY 條件：本輪規則禁止 script/tmux 驅動 ommd，未重驗；互動上限值 1000 以原始碼 loop_/max_turns.rs DEFAULT_MAX_ITERATIONS_INTERACTIVE 佐證"
+# G7 AC-196-01 互動（PTY，無 -p）16 個工具回合完成、輸出最終回答，全程無 maximum iterations
+{ sleep 3; printf 'MOCKSTEPS=16 MOCKTAG=i1 do task\r'; sleep 15; printf '/exit\r'; sleep 3; } 2>/dev/null | script -qec "timeout 60 $BIN --permission-prompts auto" /dev/null 2>&1 | head -c 2000000 >"$W/i1.out"
+o=$(strip "$W/i1.out"); n=$(steps i1)
+if [ "$n" = 16 ] && grep -q 'FINAL-DONE-16' <<<"$o" && ! grep -q 'maximum iterations' <<<"$o" && [ "$(wraps i1)" = 0 ]; then ok G7 "AC-196-01 互動 PTY：工具 $n 次後輸出 FINAL-DONE-16，無 maximum iterations、無 wrap-up；結尾：$(grep -a 'Goodbye' <<<"$o" | head -1)"
+else ng G7 "AC-196-01 互動 PTY：工具 $n 次；FINAL-DONE-16=$(grep -c 'FINAL-DONE-16' <<<"$o")；maximum iterations=$(grep -c 'maximum iterations' <<<"$o")；wrap-up=$(wraps i1)"; grep -av '^\s*$' <<<"$o" | tail -8 | cut -c1-200; fi
+
+# G7 AC-196-09b 互動（PTY）帶初始提示詞 ommd --max-turns 3 "hi" 亦須拒絕（exit 2，不送模型請求）
+{ sleep 3; printf '/exit\r'; sleep 1; } 2>/dev/null | script -qec "timeout 20 $BIN --max-turns 3 'hi MOCKTAG=i9'; echo EXITCODE=\$?" /dev/null 2>&1 | head -c 200000 >"$W/i9.out"
+o=$(strip "$W/i9.out"); ec=$(grep -ao 'EXITCODE=[0-9]*' <<<"$o" | tail -1)
+if [ "$ec" = EXITCODE=2 ] && grep -q 'only supported with --print' <<<"$o" && [ "$(reqs i9)" = 0 ]; then ok G7 "AC-196-09b PTY 互動 --max-turns 3 \"hi\" 被拒 $ec，模型請求 0：$(grep -a '^Error' <<<"$o" | head -1 | cut -c1-120)"
+else ng G7 "AC-196-09b PTY 互動 --max-turns 3 \"hi\"：$ec 請求 $(reqs i9)；$(head -3 <<<"$o" | tr '\n' ' ' | cut -c1-200)"; fi
+
+# G7 AC-196-07 互動預設上限 1000（背景已開跑，注入 1001 個工具回合）→ 觸發 wrap-up 並結束
+wait "$I7P"; I7P=""
+o=$(strip "$W/i7.out"); n=$(steps i7); w=$(wraps i7 MAX); q=$(reqs i7)
+lim=$(grep -a 'exceeded maximum iterations (1000)' <<<"$o" | head -1); src=$(grep -a '^Limit 1000 set by interactive default' <<<"$o" | head -1 | cut -c1-60)
+if [ "$n" = 999 ] && [ "$w" = 1 ] && [ "$q" = 1000 ] && [ -n "$lim" ] && [ -n "$src" ] && grep -q 'WRAPUP-MOCK' <<<"$o" && [ "$(grep -c '^i7 FINAL' "$W/mock.log")" = 0 ]; then
+  ok G7 "AC-196-07 互動預設上限：注入 1001 回合 → 工具 $n 次＋wrap-up $w 次（共 $q 次請求）後停止；畫面：$(sed 's/^ommd: //' <<<"$lim")／$src…／WRAPUP-MOCK；/exit 後 $(grep -a -c 'Goodbye' <<<"$o" | sed 's/^0$/未見 Goodbye/;s/^[1-9].*/Goodbye/')"
+else ng G7 "AC-196-07 互動預設上限：工具 $n 次、wrap-up $w 次、請求 $q 次、超限訊息=[$lim]、來源=[$src]、WRAPUP-MOCK=$(grep -c WRAPUP-MOCK <<<"$o")"; grep -av '^\s*$' <<<"$o" | tail -8 | cut -c1-200; fi
 
 # 稽核：全部請求皆帶 K，無未授權請求
 bad=$(grep -vc 'auth===K' "$W/mock.log" 2>/dev/null || true)

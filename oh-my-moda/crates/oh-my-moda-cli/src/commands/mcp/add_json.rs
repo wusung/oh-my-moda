@@ -1,4 +1,4 @@
-use super::config::{config_path_for_scope, load_config, parse_transport, save_config, Scope, McpServerConfig};
+use super::config::{load_scope, parse_transport, save_scope, scope_location, McpServerConfig, Scope};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -54,13 +54,13 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
     let transport = parse_transport(kind, allow_websocket)?;
 
     let cwd = std::env::current_dir().context("failed to get current directory")?;
-    let path = config_path_for_scope(scope, &cwd);
-    let mut servers = load_config(&path)?;
+    let location = scope_location(scope, &cwd);
+    let mut servers = load_scope(scope, &cwd)?;
     if servers.contains_key(&name) {
         bail!(
             "MCP server '{}' 已存在於 {}（scope={})，請先用 'ommd mcp remove {}' 移除或改用其他名稱",
             name,
-            path.display(),
+            location,
             scope.as_str(),
             name
         );
@@ -81,14 +81,14 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
             callback_port: None,
         },
     );
-    save_config(&path, &servers)
+    save_scope(scope, &cwd, &servers)
         .with_context(|| format!("failed to write MCP server '{}'", name))?;
     println!(
         "MCP server '{}' 已透過 add-json 註冊（scope={}, transport={}, 檔案：{}）",
         name,
         scope.as_str(),
         transport_for_print,
-        path.display()
+        location
     );
     Ok(())
 }

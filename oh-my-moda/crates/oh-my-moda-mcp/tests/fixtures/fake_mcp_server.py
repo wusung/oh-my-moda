@@ -1,14 +1,20 @@
 """Fake stdio MCP server for ommd tests (run with python3 -I).
 
-argv[1] mode: "normal" (default), "hang_init" (never answers initialize) or
+argv[1] mode: "normal" (default), "hang_init" (never answers initialize),
 "events" (declares resources.subscribe; pushes notifications/message and
-notifications/resources/updated right after notifications/initialized).
+notifications/resources/updated right after notifications/initialized),
+"linger" (ignores stdin EOF: stays alive 60 s after stdin closes), or
+"stubborn" (linger and also ignores SIGTERM, so only SIGKILL ends it).
 FAKE_MCP_SPAWN_LOG env: if set, one line is appended per process start.
 FAKE_MCP_SUBSCRIBE_LOG env: if set, each resources/subscribe uri is appended.
-Tools: echo (returns text), fail (isError), sleep (sleeps 5 s), die (exits 3).
+FAKE_MCP_PID_FILE env: if set, the process id is written there at start.
+FAKE_MCP_SLEEP_LOG env: if set, "sleep" is appended when the sleep tool starts.
+FAKE_MCP_SLEEP_SECS env: duration of the sleep tool (default 5).
+Tools: echo (returns text), fail (isError), sleep (sleeps), die (exits 3).
 """
 import json
 import os
+import signal
 import sys
 import time
 
@@ -17,6 +23,12 @@ log = os.environ.get("FAKE_MCP_SPAWN_LOG")
 if log:
     with open(log, "a") as f:
         f.write("spawn\n")
+pid_file = os.environ.get("FAKE_MCP_PID_FILE")
+if pid_file:
+    with open(pid_file, "w") as f:
+        f.write(str(os.getpid()))
+if MODE == "stubborn":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
 state = {"initialized": False}
 
@@ -40,7 +52,11 @@ def call_tool(params):
     if name == "fail":
         return text("boom", True)
     if name == "sleep":
-        time.sleep(5)
+        sleep_log = os.environ.get("FAKE_MCP_SLEEP_LOG")
+        if sleep_log:
+            with open(sleep_log, "a") as f:
+                f.write("sleep\n")
+        time.sleep(float(os.environ.get("FAKE_MCP_SLEEP_SECS", "5")))
         return text("slept")
     if name == "die":
         sys.stderr.write("fake server dying\n")
@@ -104,3 +120,6 @@ for line in sys.stdin:
     line = line.strip()
     if line:
         handle(json.loads(line))
+
+if MODE in ("linger", "stubborn"):
+    time.sleep(60)

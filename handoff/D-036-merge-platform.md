@@ -47,3 +47,5 @@ cf1e5af02 D-036: Redo MCP server 子程序隨 ommd 結束收掉（process::exit�
 - 已知限制：若同一行程另以 tokio::signal 註冊同一訊號（目前僅 `ommd mcp serve`，該模式不 spawn MCP client），本 handler 不安裝於非預設處置，不覆寫他人 handler。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #456 73df8c3fc03289499e2d8bcd84e54d1614738587（pr_merge.py）

@@ -61,7 +61,7 @@ e2e_real_state() {
     git -C "$SRC_REPO" worktree list 2>/dev/null | grep -cF "$E"
     stat -c %Y "$st/deployed.json" 2>/dev/null; ls "$st/lines" 2>/dev/null
     [ -e "$st" ] && echo state=y || echo state=n
-    ls -la "$st/release/" "$st/release/cut" 2>&1 | md5sum; } | paste -sd' '
+    ls -A "$st/release/" "$st/release/cut" 2>&1 | md5sum; } | paste -sd' '   # 只比名稱：ls -la 的 . ／.. 與子目錄 mtime 會被線上推進器改動而誤報（2026-12-20 多支 e2e SAFE 誤判）
 }
 e2e_src_status() { GIT_OPTIONAL_LOCKS=0 git -C "$SRC" status --porcelain 2>&1; }
 # 真 repo 的 e2e 特有痕跡（refname objectname／status 路徑／含暫存目錄的 worktree）；真 repo 不存在時為空

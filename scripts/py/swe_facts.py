@@ -9,7 +9,7 @@
       done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜unknown（推不出 Task ID）
 規則順序（2026-12-20 SWEFACTS-desc-only-fix）：PR 紀錄屬本分支（**分支：**／**Worktree:**）且有「**已合入：**」→ wait（沒有 worktree 時含 handoff/archive/ 的紀錄 → done，不判 start）
   ＞ PR 紀錄 **Head：** ＝分支 HEAD、無未提交改動 → wait（不看派工單 mtime：swe 追加 ## Reply 不退回 handoff；退回檔比紀錄新、或 HEAD＝退回 head 且非「只改說明已修好」→ 仍 fix／conflict）
-  ＞ 退回 head／mtime 判斷。「只改說明已修好」：退回檔最後一段是 merge-guard 退回且原因全屬「純文件／大量刪除」標記類，紀錄比退回檔新且說明含對應標記（task_guard.py 同一 regex，正本 pr_lib.py）。
+  ＞ 退回 head／mtime 判斷。「只改說明已修好」：退回檔最後一段是 merge-guard 退回且原因全屬「純文件／大量刪除」標記類，紀錄比退回檔新且說明含對應標記（「純文件」退回收「**純文件：** 是」或「**純設定：** 是」；task_guard.py 同一 regex，正本 pr_lib.py）。
 Task ID：最新的派工單 handoff/*-<label>.md 的「Task ID:」欄（swe-fix 的 <分支名 ID>-<label>.md 有對應單據時以分支名 ID 為準）；
   沒有派工單 → worktree <TaskID>-<label>；worktree 也清掉了 → 最新一張指向 *-<label> worktree 的合併單；
   都沒有 → pane cwd 退路（2026-12-12，swe-1352 在 SA-016-swe-1092 worktree 工作、label 對不上任何單據而被判 unknown）：
@@ -35,7 +35,8 @@ DECIDE_RE = re.compile(r"請\s*[Ll]ead\s*裁決|無(額外|任何)?(程式碼)?�
 MERGED_RE = re.compile(r"(?m)^\*\*已合入：\*\*\s*(\S.*)$")   # pr_merge.py 合入後追加在 PR 紀錄末行
 HEAD_RE = re.compile(r"(?m)^\*\*Head(?:：|:)\*\*\s*`?([0-9a-f]{40})")   # task_pr.py 寫的 PR 紀錄欄位
 # merge-guard 只靠 PR 說明標記就能修的退回原因（task_pr.py 同 head 只改說明重推的放行條件）→ 對應標記
-LABEL_FIX = (("純文件", L.RE_DOC_ONLY), ("大量刪除", L.RE_BIG_DEL))   # 與 task_guard.py 同一 regex（正本 pr_lib）
+# 「純文件」退回（訊息同列兩種標記）補「**純文件：** 是」或「**純設定：** 是」皆算（2026-12-20 純設定標記）
+LABEL_FIX = (("純文件", (L.RE_DOC_ONLY, L.RE_CFG_ONLY)), ("大量刪除", (L.RE_BIG_DEL,)))   # 與 task_guard.py 同一 regex（正本 pr_lib）
 
 
 def read(p):
@@ -68,8 +69,8 @@ def label_fixed(vf, rec):
         return False
     why = [x for x in lines[idx[-1] + 1:] if x.startswith(">")]
     body = read(rec)
-    need = [rx for k, rx in LABEL_FIX if any(k in x for x in why)]
-    return bool(why) and all(any(k in x for k, _ in LABEL_FIX) for x in why) and all(rx.search(body) for rx in need)
+    need = [rxs for k, rxs in LABEL_FIX if any(k in x for x in why)]
+    return bool(why) and all(any(k in x for k, _ in LABEL_FIX) for x in why) and all(any(rx.search(body) for rx in rxs) for rxs in need)
 
 
 def asks_lead(h):
@@ -266,7 +267,7 @@ def facts(ctx, lbl, cwds=()):
             return ("wait", tid, f"已開 task PR（紀錄 {mr}），等 review／CI／合併；這段時間不要改分支（衝突或退回時推進器另行通知）。")
         return ("handoff", tid, f"分支 {br} 已有 {n} 個 commit，但還沒開 task PR（沒有比交接單新的 PR 紀錄 {mr}）。下一步（commit 前本機 cargo check／test 應已通過）："
                 f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} --title \"<一句摘要>\" --body-file -，PR 說明從 stdin 餵（heredoc，結束標記加引號；內容：Task ID、分支、worktree、"
-                "交接單路徑、git log --oneline main..HEAD、改了哪些檔與原因、驗收條件；純文件任務加「**純文件：** 是」，crates 淨刪超過 150 行加「**大量刪除：** <理由>」），"
+                "交接單路徑、git log --oneline main..HEAD、改了哪些檔與原因、驗收條件；純文件任務加「**純文件：** 是」（純設定任務加「**純設定：** 是」），crates 淨刪超過 150 行加「**大量刪除：** <理由>」），"
                 "看最後一行 TASKPR OPEN。不直接執行 gh、不 prompt platform、不合併、不移除 worktree。")
     # worktree／分支已被合入收尾清掉：PR 紀錄（含已封存到 handoff/archive/）有「**已合入：**」且屬本 swe → done，不叫 swe 重建 worktree（2026-12-20 D-031）
     for rec in (mr, hd / "archive" / f"{tid}-merge-platform.md"):

@@ -23,7 +23,7 @@
 
 **不要做：** 不改程式碼、不改 backlog、不判 Done（PM 判定）、不讀印金鑰檔、不碰真實 ~/.claude.json。
 
-**Reply:**
+## Reply
 qa 2026-12-20（部署 82b21a054，0.8.0-rc.7）逐項結果，請 PM 判定：
 - D-035：ACCEPTANCE PASS，commit f28e69ee4。permissions.deny／PreToolUse hook（exit 2 與 permissionDecision:deny）拒絕時 tool_result is_error=true；允許的工具 is_error=false。觀察（D-038，不計分）：允許的 Bash 成功但輸出含 "Error" 字樣時仍被標 true。
 - SA-176：ACCEPTANCE PASS，commit f4d294da7。超期 session（含 UUID／非 UUID、孤兒 messages、無 messages record）刪除，未超期保留；-p 與 session list 兩條路徑皆符合。疑點：AC-176-09 寫 --debug，實作只有 OMMD_DEBUG；AC-176-08（並行）、-12（/resume）未驗。
@@ -32,3 +32,5 @@ qa 2026-12-20（部署 82b21a054，0.8.0-rc.7）逐項結果，請 PM 判定：
 - D-040：ACCEPTANCE PASS，commit 48de5a50c。CI run 50567364237（82b21a054）windows-build=success（rc.6 對照 failure）；Linux auth／setup-token／ExitPlanMode 權限 600／700 無回歸。疑點：(1) 同 run deps job failure（cargo deny：MIT-0、oh-my-moda-mcp unlicensed），release 與 main 的 deny.toml 皆未修；(2) 新發現既有缺陷建議立案：未設 plansDirectory 時計畫檔寫到 <cwd>/~/.moda/plans（字面 ~，未展開），落在專案目錄。
 - SA-196：ACCEPTANCE PASS，commit 003a997d4。--max-turns 1 文字模式 exit=1；json／stream-json 最後 result subtype=error_max_turns；未超限 success、env 與旗標優先序、-p 無上限（1005 回合）皆無回歸。疑點 C：收尾回合算進上限，任務剛好 N 回合時判超限（CC 為 success），屬 lead 已裁決的有意偏離，建議寫進 REQ Parity 附錄；互動 PTY 條件未重驗。
 真實 ~/.moda/auth.json（ce00c07b…）、~/.ommd/settings.json（b449219e…）sha256 前後不變。6 項全數 ACCEPTANCE PASS，請 PM 判定。
+
+**Done：** lead 2026-12-20 結案：6 項 ACCEPTANCE PASS 已交 PM 判定，PM 已全數判 Done（D-035、SA-176、D-034、SA-065、D-040、SA-196）；qa tab 已不在，無須接手。rc.8 驗收另開 RC8-accept-qa.md。

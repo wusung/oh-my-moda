@@ -2,9 +2,9 @@
 **PR:** #462 https://github.com/wusung/oh-my-moda/pull/462
 **分支：** SA-221-swe-20261920
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-221-swe-20261920
-**Head：** db3283953f48c19b17c16b09c7ded3747361c8cf
+**Head：** 856a1d0080070be6e500042eae254e801ba8eeee
 **標題：** Redo 請求路徑依優先序讀憑證庫＋憑證庫改 ~/.ommd/.credentials.json＋/login /logout
-**開立：** task_pr.py 2026-12-20 09:02:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 10:34:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-221（Redo：rc.6 驗收 FAIL #2 #3 #4 #5 #9，PM 判定 2026-12-20 08:40）
@@ -14,8 +14,17 @@
 **驗收檔：** /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-221.md（以最後的 PM 判定段為正本）
 
 ```
+856a1d008 SA-221: merge main，解 anthropic.rs／module-baseline.json 與 D-048 衝突
 db3283953 SA-221: Redo 模型請求路徑依 FR-221-08 讀憑證庫、憑證庫改 ~/.ommd/.credentials.json、/login /logout
 ```
+
+## 本輪（swe-20261943，2026-12-20）：解 main 衝突
+- 退回原因：PR #462（head db3283953）與 main 衝突（handoff/SA-221-verify-fail.md 最後一段）。
+- `git merge main`（00578fcef，未 rebase）。衝突：
+  - `oh-my-moda-model/src/anthropic.rs`：保留 SA-221 的 `with_key_resolver`／`missing_key_error` 與 D-048 的 `with_default_max_tokens`／`with_retry_policy`；`generate_with_events` 無金鑰錯誤改用 `missing_key_error()`（AC-221-02 提示 `ommd auth login`），移除 D-048 已不需要的 `StreamExt` import。
+  - `scripts/module-baseline.json`：依 main 刪除 `generate_with_events` 基準（D-048 已降到上限內）。
+- 本輪無其他行為改動。
+- 本機：`cargo check --workspace --tests` Finished 0 error；`cargo test --workspace --no-fail-fast` EXIT=0，105 suites，1508 passed / 0 failed；`module_lint.py` MODULE-LINT OK。
 
 ## 根因
 `resolve_auth_source` 只在 `auth status` 呼叫；請求路徑 `Settings::model_api_key()` 只看 `model.api_key`＋env，兩邊的優先序不同，所以登入後 `-p` 仍然回 no API key，status 回報的 source 也和實際送出的金鑰不一致。

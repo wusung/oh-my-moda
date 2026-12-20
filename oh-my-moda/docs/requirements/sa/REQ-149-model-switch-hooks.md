@@ -1,3 +1,5 @@
+> **狀態：已併入 REQ-141（PM 2026-12-20）** —— 正本為 REQ-141-model-switch-hooks.md；本檔獨有條文已搬入 REQ-141（NFR-141-06／07、AC-141-08、開放問題兩則），不另立任務。
+
 # 功能描述
 Model 切換 hooks（PreModelSwitch／PostModelSwitch）是一對 hook 事件，在模型切換發生前和發生後被觸發，允許對模型切換進行攔截、註解或阻擋。
 
@@ -46,3 +48,4 @@ M3 — 範圍聚焦於特定 hook event 的實作，依賴現有 hooks 系統；
 
 # 變更紀錄
 - 2026-12-06：初始版本，根據Claude Code changelog撰寫。
+- 2026-12-20：標已併入 REQ-141（PM 2026-12-20）。

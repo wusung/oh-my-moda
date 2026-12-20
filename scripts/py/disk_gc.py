@@ -4,11 +4,16 @@
 各有 oh-my-moda/target）；手動 wt-cleanup.sh --apply 釋出約 60G。原本只有規則 16 刪了遠端分支才接著跑 wt-cleanup，
 STALE（未合入、閒置 > 24 小時 → 只刪 target/）永遠不會自動清。
 
-觸發（任一成立就跑 wt-cleanup.sh --apply；分類與刪除範圍完全由 wt-cleanup 決定，本檔不刪任何東西）：
+2026-12-20（根檔案系統再度 100%）：本檔自 12-18 合入後從未執行——pr_gc.py 把整個每小時區塊放在 review_merge_denied 之後，
+推進器在 coordinator-watch.sh 的 herdr pane 內執行而被拒，且不留 log。修正：每次評估都記 [gc] DISK <pct>% wt-cleanup=<觸發|none>；
+磁碟清理不受 review_merge_denied 限制；推進器呼叫時清理改背景執行（`disk_gc.py --root R run --why …`，.pump/disk-gc.lock 同時最多一個），
+不阻塞推進器一輪；wt-cleanup 之後接 wt_target_gc.py --apply（已合入／PR 已關閉、閒置 worktree 只刪 target/）。
+
+觸發（任一成立就跑 wt-cleanup.sh --apply＋wt_target_gc.py --apply；分類與刪除範圍由這兩支決定，本檔不刪任何東西）：
   (a) 本輪刪了遠端分支（原觸發）；
   (b) 距上次執行 ≥ WT_CLEAN_EVERY 秒（預設 21600；戳記 docs/coordination/.pump/wt-cleanup-at）；
   (c) oh-my-moda-wt 所在檔案系統用量 ≥ DISK_CLEAN_PCT %（預設 85；shutil.disk_usage，同 df 的 used/(used+avail)）。
-  每次執行記 patrol.log [gc] 一行（觸發原因、前後用量、wt-cleanup 最後一行）。
+  每次執行記 patrol.log [gc] 一行（觸發原因、前後用量、wt-cleanup 與 target-gc 最後一行）。
 上報：清理後（沒清理則為當下）用量 ≥ DISK_ALERT_PCT %（預設 95）→ 寫／覆寫 handoff/DISK-full-coordinator.md
   （df 數字＋前 10 大 worktree 的 target/ 大小；每 DISK_ALERT_EVERY 秒最多一次，預設 21600，戳記 .pump/disk-alert-at），
   推送由規則 15（work_audit.py 未結的 *-coordinator.md）處理，本檔不呼叫 herdr。
@@ -16,6 +21,7 @@ STALE（未合入、閒置 > 24 小時 → 只刪 target/）永遠不會自動�
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -24,6 +30,7 @@ ALERT_STAMP = "disk-alert-at"
 HANDOFF = "DISK-full-coordinator.md"
 DU_BUDGET = 120   # 量 target/ 的總秒數上限（逐一 du，超過就停）
 GB = 1024 ** 3
+PANE_VARS = ("HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_ENV")   # 同 pr_pump.PANE_VARS
 
 
 def env_num(k, d):
@@ -148,18 +155,42 @@ def write_alert(ctx, wt, before, after, why, result):
         return False
 
 
-def pump(ctx, deleted, now):
-    """規則 16 每小時區塊：依觸發執行 wt-cleanup.sh --apply，清理後仍 ≥ DISK_ALERT_PCT 則上報。→ (是否執行清理, 是否寫上報單)。"""
+def evaluate(ctx, deleted, now):
+    """→ (wt, 用量, 觸發原因)，並記一行 [gc] DISK <pct>% wt-cleanup=<觸發|none>（每次評估都記，靜默＝沒評估；2026-12-20 起）。"""
     wt = wt_dir(ctx)
-    before = usage(wt)
-    why = triggers(ctx, deleted, now, before[0] if before else None)
+    u = usage(wt)
+    why = triggers(ctx, deleted, now, u[0] if u else None)
+    ctx.log("gc", fmt_line(u, why))
+    return wt, u, why
+
+
+def fmt_line(u, why):
+    return f"DISK {u[0]:.0f}% wt-cleanup={'、'.join(why) or 'none'}" if u else f"DISK ? wt-cleanup={'、'.join(why) or 'none'}"
+
+
+def run_target_gc(ctx):
+    """wt-cleanup 之後：已合入／PR 已關閉、閒置 worktree 只刪 target/（wt_target_gc.py）。→ 最後一行。"""
+    try:
+        r = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve().parent / "wt_target_gc.py"), "--root", str(ctx.root), "--apply"],
+                           capture_output=True, text=True, timeout=1800)
+        lines = [x for x in (r.stdout or "").splitlines() if x.strip()]
+        return lines[-1] if lines else f"（無輸出，exit {r.returncode}）"
+    except subprocess.TimeoutExpired:
+        return "WT-TARGET-GC FAIL 逾時 1800 秒"
+    except OSError as e:
+        return f"WT-TARGET-GC FAIL {e.__class__.__name__}"
+
+
+def execute(ctx, wt, before, why, now):
+    """依觸發執行 wt-cleanup.sh --apply＋wt_target_gc.py --apply，清理後仍 ≥ DISK_ALERT_PCT 則上報。→ (是否執行清理, 是否寫上報單)。"""
     after, result = before, ""
     if why:
         touch(ctx, WT_STAMP, now)
         result = run_cleanup(ctx)
+        tgc = run_target_gc(ctx)
         after = usage(wt)
         pa = f"{before[0]:.0f}%→{after[0]:.0f}%" if before and after else "?"
-        ctx.log("gc", f"wt-cleanup.sh --apply（觸發：{'、'.join(why)}；磁碟 {pa}）：{result[:200]}")
+        ctx.log("gc", f"wt-cleanup.sh --apply（觸發：{'、'.join(why)}；磁碟 {pa}）：{result[:200]}；target-gc：{tgc[:160]}")
     wrote = False
     if after and after[0] >= env_num("DISK_ALERT_PCT", 95) and now - mtime(ctx.pump_dir / ALERT_STAMP) >= env_num("DISK_ALERT_EVERY", 21600):
         touch(ctx, ALERT_STAMP, now)
@@ -168,8 +199,59 @@ def pump(ctx, deleted, now):
     return bool(why), wrote
 
 
+def spawn(ctx, why):
+    """背景執行清理（wt-cleanup --apply 可達 30 分鐘，不阻塞推進器一輪）；去掉 herdr pane 變數（同 pr_pump.worker_env）。"""
+    env = {k: v for k, v in os.environ.items() if k not in PANE_VARS}
+    cmd = [sys.executable, "-I", str(Path(__file__).resolve()), "--root", str(ctx.root), "run"] + [x for w in why for x in ("--why", w)]
+    try:
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, close_fds=True, env=env)
+        return True
+    except OSError as e:
+        ctx.log("gc", f"disk_gc 背景清理啟動失敗：{e.__class__.__name__}")
+        return False
+
+
+def pump(ctx, deleted, now, background=False):
+    """規則 16 每小時區塊。background＝推進器呼叫：觸發時 touch 戳記後背景執行 execute，立即回傳 (True, False)。"""
+    wt, before, why = evaluate(ctx, deleted, now)
+    if why and background and os.environ.get("DISK_GC_SYNC") != "1":   # DISK_GC_SYNC=1：測試用，同步執行
+        touch(ctx, WT_STAMP, now)
+        return spawn(ctx, why), False
+    return execute(ctx, wt, before, why, now)
+
+
+def worker(root, why):
+    """背景程序：同時最多一個（.pump/disk-gc.lock）。"""
+    import fcntl
+    import pr_lib as L
+    ctx, now = L.Ctx(root), time.time()
+    try:
+        ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+        lk = open(ctx.pump_dir / "disk-gc.lock", "a")
+        fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        ctx.log("gc", "上一輪磁碟清理仍在執行，略過")
+        return 0
+    except OSError:
+        lk = None   # 磁碟滿開不了鎖檔：照跑（wt-cleanup 自帶 flock）
+    wt = wt_dir(ctx)
+    execute(ctx, wt, usage(wt), why, now)
+    return 0
+
+
 def plan_line(ctx, now):
-    """乾跑：→ 'DISK <pct>% wt-cleanup=<觸發|none>'（不執行、不寫戳記）。"""
+    """乾跑：→ 'DISK <pct>% wt-cleanup=<觸發|none>'（不執行、不寫戳記、不記 log）。"""
     u = usage(wt_dir(ctx))
-    why = triggers(ctx, 0, now, u[0] if u else None)
-    return f"DISK {u[0]:.0f}% wt-cleanup={'、'.join(why) or 'none'}" if u else "DISK ? wt-cleanup=?"
+    return fmt_line(u, triggers(ctx, 0, now, u[0] if u else None))
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", required=True)
+    ap.add_argument("cmd", choices=("run",))
+    ap.add_argument("--why", action="append", default=[])
+    a = ap.parse_args()
+    sys.path.append(str(Path(__file__).resolve().parent))
+    sys.exit(worker(a.root, a.why or ["手動"]))

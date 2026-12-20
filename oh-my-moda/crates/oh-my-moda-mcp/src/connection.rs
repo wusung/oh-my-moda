@@ -1,3 +1,4 @@
+use crate::child_registry;
 use crate::events::McpEventSink;
 use crate::reader::{self, Pending, Reply};
 use crate::stderr_tail::StderrTail;
@@ -13,6 +14,10 @@ use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{oneshot, Mutex};
 use tokio::task::JoinHandle;
 
+/// The server's stdin, shared with the reader task; `None` once
+/// [`StdioConnection::shutdown`] closed it.
+pub(crate) type SharedStdin = Arc<Mutex<Option<ChildStdin>>>;
+
 /// One spawned stdio MCP server speaking newline-delimited JSON-RPC 2.0.
 ///
 /// A background reader task owns the server's stdout: responses are matched
@@ -22,8 +27,9 @@ use tokio::task::JoinHandle;
 /// are enabled (SA-267) and are dropped otherwise.
 pub(crate) struct StdioConnection {
     server: String,
+    pid: Option<u32>,
     child: Mutex<Child>,
-    stdin: Arc<Mutex<ChildStdin>>,
+    stdin: SharedStdin,
     pending: Arc<std::sync::Mutex<Pending>>,
     next_id: AtomicU64,
     closed: AtomicBool,
@@ -32,14 +38,21 @@ pub(crate) struct StdioConnection {
 }
 
 impl Drop for StdioConnection {
+    /// The child is about to be killed by `kill_on_drop` and reaped by tokio;
+    /// stop the reader and stop tracking the child so its pid／fd are never
+    /// touched again.
     fn drop(&mut self) {
         self.reader.abort();
+        child_registry::unregister(self.pid);
     }
 }
 
 impl StdioConnection {
     /// Spawn the server process. The child is killed when the connection is
-    /// dropped (`kill_on_drop`), and its stderr is captured, never inherited.
+    /// dropped (`kill_on_drop`) and is recorded in the process-wide
+    /// `child_registry`, so it is also shut down when ommd leaves through
+    /// `std::process::exit` or a terminating signal. Its stderr is captured,
+    /// never inherited.
     pub(crate) fn spawn(server: &str, entry: &McpServerEntry, sink: Option<McpEventSink>) -> Result<Self> {
         let command = entry
             .command
@@ -62,11 +75,16 @@ impl StdioConnection {
             Some(err) => StderrTail::capture(err),
             None => StderrTail::default(),
         };
-        let stdin = Arc::new(Mutex::new(stdin));
+        let pid = child.id();
+        if let Some(pid) = pid {
+            child_registry::register(pid, stdin_fd(&stdin));
+        }
+        let stdin = Arc::new(Mutex::new(Some(stdin)));
         let pending = Arc::new(std::sync::Mutex::new(Pending::default()));
         let reader = tokio::spawn(reader::run(server.to_string(), stdout, stdin.clone(), pending.clone(), sink));
         Ok(Self {
             server: server.to_string(),
+            pid,
             child: Mutex::new(child),
             stdin,
             pending,
@@ -124,6 +142,21 @@ impl StdioConnection {
         }
     }
 
+    /// Shut the server down the MCP stdio way: close its stdin, give it
+    /// `GRACE` to exit, then kill it, and reap it in every case. Works while
+    /// a request is still in flight (its waiter fails once stdout closes).
+    pub(crate) async fn shutdown(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        child_registry::forget_stdin(self.pid);
+        drop(self.stdin.lock().await.take());
+        let mut child = self.child.lock().await;
+        if tokio::time::timeout(child_registry::GRACE, child.wait()).await.is_err() {
+            let _ = child.start_kill();
+            let _ = child.wait().await;
+        }
+        child_registry::unregister(self.pid);
+    }
+
     /// Register a waiter for `id`, write the request and wait for the reader
     /// task to deliver the matching response. Outer error: transport failure
     /// (EOF／broken pipe). Inner error: the JSON-RPC `error` object.
@@ -152,7 +185,10 @@ impl StdioConnection {
         self.closed.store(true, Ordering::SeqCst);
         let mut child = self.child.lock().await;
         let status = match tokio::time::timeout(Duration::from_millis(500), child.wait()).await {
-            Ok(Ok(s)) => format!(" ({})", s),
+            Ok(Ok(s)) => {
+                child_registry::unregister(self.pid);
+                format!(" ({})", s)
+            }
             _ => String::new(),
         };
         anyhow!(
@@ -166,14 +202,28 @@ impl StdioConnection {
     }
 }
 
+#[cfg(unix)]
+fn stdin_fd(stdin: &ChildStdin) -> i32 {
+    use std::os::unix::io::AsRawFd;
+    stdin.as_raw_fd()
+}
+
+#[cfg(not(unix))]
+fn stdin_fd(_stdin: &ChildStdin) -> i32 {
+    -1
+}
+
 fn stdout_closed() -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "stdout closed")
 }
 
-pub(crate) async fn write_line(stdin: &Mutex<ChildStdin>, msg: &Value) -> std::io::Result<()> {
+pub(crate) async fn write_line(stdin: &Mutex<Option<ChildStdin>>, msg: &Value) -> std::io::Result<()> {
     let mut line = msg.to_string();
     line.push('\n');
     let mut stdin = stdin.lock().await;
+    let Some(stdin) = stdin.as_mut() else {
+        return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "stdin closed by shutdown"));
+    };
     stdin.write_all(line.as_bytes()).await?;
     stdin.flush().await
 }

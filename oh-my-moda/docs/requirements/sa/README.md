@@ -125,7 +125,7 @@
 |互動學習課程 (/powerup)| 官方文件 commands：`/powerup`：Start an interactive lesson to learn Claude Code features. Each lesson is an interactive task that teaches a specific concept or feature.{: .doc} | 未實作 | M3 |REQ-098-powerup-command.md|
 |終端機設定 (/terminal-setup)| 官方文件命令：`/terminal-setup`：Configure terminal settings such as prompt, colors, and font via an interactive interface or direct parameters.{: .doc} | 未實作 | M3 |REQ-099-terminal-setup-command.md|
 |讀取/寫取控制| `/access` 管理 Claude Code 存取資源的權限，例如檔案、目錄或服務的存取控制。 | 未實作 | M3 |REQ-100-access-command.md|
-|網關 (gateway)| `gateway` 啟動企業驗證/遙測網關，用於在企業環境中管理 Claude Code 的連線與資料上傳。 | 未實作 | M3 |REQ-101-gateway-command.md|
+|網關 (gateway)| `gateway` 啟動企業驗證/遙測網關，用於在企業環境中管理 Claude Code 的連線與資料上傳。 | 不採用（PM 2026-12-20，見 backlog SA-302） | — |REQ-101-gateway-command.md|
 | accept-program 子命令 | `claude accept-program [path]`：讓 Claude Code 執行剛移動或新安裝的程式（如 git 或 bwrap）。未提供 path 則列出最近變更的程式。【來源: claude --help】 | 未實作 | M1 | REQ-108-accept-program.md |
 | Interrupt hook event | Claude Code 2.1.335 changelog：turn 被中斷時觸發 `Interrupt` hook，payload 標明由人、另一個 session 或系統停止。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-109-interrupt-hook.md |
 | /code-review REVIEW.md | `/code-review` 支援根目錄預設分支 `REVIEW.md` 與已提交變更路徑上層資料夾的 `REVIEW.md`；大檔／括號路徑／大型 repo 不得靜默略過。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-110-code-review-review-md.md |
@@ -247,7 +247,7 @@
 | 內建插件分頁 | 在 plugin 介面中顯示內建插件的分頁【來源: ommd --help】 | 未實作 | M2 | REQ-146-plugin-builtin-tab.md |
 | 插件manifest壞欄位忽略提示 | 當插件manifest中有錯誤欄位時提供提示但忽略那些欄位【來源: ommd --help】 | 未實作 | M2 | REQ-147-plugin-manifest-field-note.md |
 | 跨會話訊息 | 在不同會話間傳送訊息的功能【來源: ommd --help】 | 未實作 | M2 | REQ-148-cross-session-messaging.md |
-| 模型切換 Hooks | 在模型切換時觸發的 PreModelSwitch/PostModelSwitch Hooks【來源: ommd --help】 | 未實作 | M2 | REQ-149-model-switch-hooks.md |
+| 模型切換 Hooks | 在模型切換時觸發的 PreModelSwitch/PostModelSwitch Hooks【來源: ommd --help】 | 已併入 REQ-141（PM 2026-12-20） | — | REQ-149-model-switch-hooks.md |
 | SendFeedback 工具 | 提供回饋草稿功能的 SendFeedback 工具【來源: ommd --help】 | 未實作 | M2 | REQ-150-sendfeedback-tool.md |
 | 權限模型對齊 | 使權限模型與 Claude Code 官方文件對齊【來源: ommd --help】 | 未實作 | M2 | REQ-152-permission-model.md |
 | Plan 模式 | 提供規劃模式來設計實作策略【來源: ommd --help】 | 未實作 | M2 | REQ-203-plan-mode.md |
@@ -301,6 +301,11 @@
 |`/security-review` 資安審查|審查目前分支相對 origin 預設分支的 diff 之資安風險，需 `origin` remote【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P2，M）|REQ-280-security-review-command.md|
 |`/reload-plugins`／`/reload-skills`|免重啟重新載入 plugin 與 skill；MCP 工具集合變動時預設警告略過，`--force` 執行【來源: https://code.claude.com/docs/en/commands】|未實作|M2（P2，M）|REQ-281-reload-plugins-skills.md|
 |`/team-onboarding` 上手指南|分析過去 30 天會話、命令、MCP 使用，產生 markdown 上手指南【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P3，S）|REQ-282-team-onboarding-command.md|
+|`rm` 安全移除背景會話|未推送 commit／未提交變更時拒絕並回報 `<commit>@<worktree-id>`；`--discard-unpushed`、`--force-remove-worktree`；對話保留【來源: claude rm --help（2.1.353）】|未實作（SA-301）|M2（P2，M）|REQ-283-background-session-rm-safety.md|
+|`gateway` 選項對標（`--config` YAML、`--check config`）|CC 只有 `--config <path>` 與 `--check <checks...>`（Available: config），REQ-101 的 `--port`／`--host`／`--tls-*` 不存在；`--check config` 驗證檔案、YAML、必填 listen／upstreams／session／store【來源: claude gateway --help（2.1.353）＋sa 實測】|不採用（PM 2026-12-20，見 backlog SA-302）|—|REQ-284-gateway-config-check.md|
+|互動輸入 raw-mode line editor|取代 D-018 cooked mode：逐鍵回顯、backspace／UTF-8、type-ahead、bracketed paste（REQ-201）、Ctrl-C／Ctrl-D 對標 CC、結束與 panic 還原終端；重定 d018_input_echo AC【來源: https://code.claude.com/docs/en/interactive-mode】|未實作（SA-303）|M1（P1，L）|REQ-285-raw-mode-line-editor.md|
+|互動選單命令 `/effort` `/mcp` `/plugin` `/model` `/config`|共用選單元件（↑↓、Enter、Esc）；`/effort` 引 REQ-086、`/plugin` 引 REQ-063／REQ-146、`/config` 補設定面板與 key=value、`/mcp` 清單與 reconnect／enable／disable、`/model` 清單來自 moda 端點【來源: https://code.claude.com/docs/en/commands】|未實作（SA-304，依賴 SA-303）|M2（P2，L）|REQ-286-interactive-menu-commands.md|
+|MCP tools/list 接線（`mcp__<server>__<tool>` 個別工具）|每個 server initialize 後 tools/list，工具以 `mcp__<server>__<tool>` 提供給模型（名稱、description、inputSchema 取自 tools/list，呼叫走 D-036 stdio）；失敗不註冊並在 stderr／`--debug` 寫明 server 與原因；allow／deny 以全名比對對標 CC，參數級依 REQ-266；接手 REQ-183 原列的 tools/list 前提【來源: https://code.claude.com/docs/en/permissions、https://code.claude.com/docs/en/mcp；D-036 PM 判定】|未實作（SA-305）|M2（P1，M）|REQ-287-mcp-tools-list-wiring.md|
 
 ## Changelog 比對紀錄
 
@@ -382,6 +387,8 @@
 - 官方文件巡檢 2026-12-20 `/heapdump`：不適用：輸出 JavaScript heap snapshot，ommd 為 Rust 實作
 - 官方文件巡檢 2026-12-20 `/bug`：不適用：回報對象為 Anthropic；回饋功能已由 REQ-150 SendFeedback 涵蓋
 - 官方文件巡檢 2026-12-20 `/pr-comments`、`/ultraplan`：不適用：官方已移除
+- 官方文件巡檢 2026-12-20（`claude --help` 與各子命令 `--help` 選項逐一比對 REQ 全文，cc-changelog UPTODATE v2.1.353）：`rm --discard-unpushed`／`--force-remove-worktree`、`gateway --check`／`--config`：已建 REQ-283、REQ-284
+- 官方文件巡檢 2026-12-20 `plugin tag`、`plugin restore-set-aside`：不適用（已涵蓋）：REQ-063 已列兩子命令
 - v2.1.341 Fixed sessions starting in auto mode when `"defaultMode": "default"` is at the top level of your managed or user settings; they now start in manual mode：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed plugins and skills from your claude.ai account not syncing when `DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when your editor's telemetry is off in VS Code：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed remote MCP servers asking you to sign in again after several sessions used them at once, and your answer to a server's question sometimes being lost：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
