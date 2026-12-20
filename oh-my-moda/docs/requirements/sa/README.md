@@ -247,7 +247,7 @@
 | 內建插件分頁 | 在 plugin 介面中顯示內建插件的分頁【來源: ommd --help】 | 未實作 | M2 | REQ-146-plugin-builtin-tab.md |
 | 插件manifest壞欄位忽略提示 | 當插件manifest中有錯誤欄位時提供提示但忽略那些欄位【來源: ommd --help】 | 未實作 | M2 | REQ-147-plugin-manifest-field-note.md |
 | 跨會話訊息 | 在不同會話間傳送訊息的功能【來源: ommd --help】 | 未實作 | M2 | REQ-148-cross-session-messaging.md |
-| 模型切換 Hooks | 在模型切換時觸發的 PreModelSwitch/PostModelSwitch Hooks【來源: ommd --help】 | 未實作 | M2 | REQ-149-model-switch-hooks.md |
+| 模型切換 Hooks | 在模型切換時觸發的 PreModelSwitch/PostModelSwitch Hooks【來源: ommd --help】 | 已併入 REQ-141（PM 2026-12-20） | — | REQ-149-model-switch-hooks.md |
 | SendFeedback 工具 | 提供回饋草稿功能的 SendFeedback 工具【來源: ommd --help】 | 未實作 | M2 | REQ-150-sendfeedback-tool.md |
 | 權限模型對齊 | 使權限模型與 Claude Code 官方文件對齊【來源: ommd --help】 | 未實作 | M2 | REQ-152-permission-model.md |
 | Plan 模式 | 提供規劃模式來設計實作策略【來源: ommd --help】 | 未實作 | M2 | REQ-203-plan-mode.md |
