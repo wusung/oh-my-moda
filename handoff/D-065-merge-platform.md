@@ -12,3 +12,5 @@
 - sa202_interactive_tools.rs：ac202_01 對齊 D-065，互動路徑含 EnterPlanMode/ExitPlanMode，print 路徑不含（SA-203 ac203-02f/2g 對齊；SA-202 AC-202-01 一致性斷言改為分別驗證兩路徑）
 - `cargo check --workspace --tests` 通過；`sa202_interactive_tools::ac202_01_interactive_and_print_print_same_tools_line` 測試通過
 - Task ID: D-065；改 agent.rs、SA-203.sh、sa202_interactive_tools.rs
+
+**已合入：** PR #546 2bcacddf08222abe69eb72ed67ae7afff452a7cf（pr_merge.py）
