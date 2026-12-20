@@ -57,14 +57,7 @@ pub(crate) fn generate_summary(entries: &[HistoryEntry]) -> String {
         match e {
             HistoryEntry::User { text } => {
                 user_turns += 1;
-                if last_user.is_none() {
-                    last_user = Some(
-                        text.trim()
-                            .chars()
-                            .take(60)
-                            .collect::<String>(),
-                    );
-                }
+                last_user = Some(text.trim().chars().take(60).collect::<String>());
             }
             HistoryEntry::Assistant { .. } => {
                 assistant_turns += 1;
@@ -96,9 +89,7 @@ fn cap_chars(s: &str, max: usize) -> String {
 ///
 /// Gated by the `sessionRecap` setting, the minimum turn count, the idle
 /// duration since the last turn, and "never twice in a row" (FR-092-01/02).
-/// 互動迴圈目前改用 `AutoRecap` 狀態機（見 `interactive.rs`）；此函式保留
-/// 供未來 `/config sessionRecap` 開關與純函數測試複用，故允許 dead code。
-#[allow(dead_code)]
+/// 互動迴圈的 `AutoRecap`（`interactive/auto_recap.rs`）在重新聚焦時以此判定。
 pub(crate) fn should_show_auto_recap(
     session_recap: bool,
     turn_count: u32,
@@ -109,6 +100,32 @@ pub(crate) fn should_show_auto_recap(
         && turn_count >= AUTO_RECAP_MIN_TURNS
         && idle >= Duration::from_secs(AUTO_RECAP_IDLE_SECS)
         && !recap_shown
+}
+
+/// `/config sessionRecap [on|off]`（FR-092-04）：顯示或切換自動 recap 開關並寫回 settings。
+/// 非此指令回傳 `None`（交給一般 `/config`）。
+pub(crate) fn config_command(input: &str) -> Option<String> {
+    use oh_my_moda_config::{autocompact_window::settings_candidates, session_recap};
+    let mut parts = input.split_whitespace();
+    if parts.next() != Some("/config") {
+        return None;
+    }
+    let key = parts.next()?;
+    if !key.eq_ignore_ascii_case(session_recap::KEY) && !key.eq_ignore_ascii_case("session-recap") {
+        return None;
+    }
+    let state = |on: bool| if on { "on" } else { "off" };
+    let Some(arg) = parts.next() else {
+        return Some(format!("Session recap: {}（`/config sessionRecap on|off` 切換）", state(session_recap::enabled())));
+    };
+    let Some(on) = session_recap::parse_toggle(arg) else {
+        return Some(format!("用法：/config sessionRecap on|off（收到：{arg}）"));
+    };
+    let path = session_recap::write_path(&settings_candidates());
+    Some(match session_recap::persist(&path, on) {
+        Ok(()) => format!("Session recap: {}（已寫入 {}）", state(on), path.display()),
+        Err(e) => format!("Error: {e}"),
+    })
 }
 
 #[cfg(test)]

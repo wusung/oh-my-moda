@@ -6,11 +6,13 @@ use crate::paste::{
 use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_cli::line_input::{NextLine, stdin_pre_typed};
 use std::io::{self, BufRead};
-use std::time::{Duration, Instant};
+
 use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
+mod auto_recap;
 mod goal_command;
 mod goal_loop;
+use auto_recap::{AutoRecap, WatchOutcome};
 
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
 /// when prompt suggestions are enabled (FR-249-04, numbered).
@@ -22,42 +24,6 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, sugges
         println!("{block}");
     }
     let _ = io::stdout().flush();
-}
-
-/// REQ-092: 自動 recap 的狀態與觸發判斷（從 `interactive_loop` 抽出，控制單一函式長度）。
-struct AutoRecap {
-    last_turn_at: Option<Instant>,
-    turn_count: u32,
-    recap_shown: bool,
-}
-
-impl AutoRecap {
-    fn new() -> Self {
-        Self {
-            last_turn_at: None,
-            turn_count: 0,
-            recap_shown: false,
-        }
-    }
-
-    /// 閒置且符合條件時顯示自動 recap（同一會話不重複顯示，never twice in a row）。
-    fn maybe_show(&mut self, store: &SessionStore, active_session: Option<Uuid>) {
-        let Some(id) = active_session else { return };
-        let Some(at) = self.last_turn_at else { return };
-        if at.elapsed() >= Duration::from_secs(commands::recap::AUTO_RECAP_IDLE_SECS)
-            && self.turn_count >= commands::recap::AUTO_RECAP_MIN_TURNS
-            && !self.recap_shown
-        {
-            println!("{}", commands::recap::generate_summary_for_session(store, &id));
-            self.recap_shown = true;
-        }
-    }
-
-    /// 記錄一次完成的助手回合。
-    fn note_turn(&mut self) {
-        self.last_turn_at = Some(Instant::now());
-        self.turn_count = self.turn_count.saturating_add(1);
-    }
 }
 
 /// Interactive loop for handling slash commands.
@@ -215,9 +181,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // 的「僅提交一次」觀感被額外的 `> ` 破壞）。僅對貼上輸入生效。
     let mut skip_next_prompt = false;
     'repl: loop {
-        // REQ-092-01/02: 自動 recap（閒置≥3min、≥3輪、sessionRecap on、未顯示過）。
-        recap.maybe_show(&SessionStore::with_default_dir(), active_session);
-
         // REQ-207 FR-207-04: fixed bottom bar status line；貼上後模型錯誤時省略提示符（AC-201-05）。
         let show_prompt = !skip_next_prompt;
         skip_next_prompt = false;
@@ -234,6 +197,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             stdin_pre_typed,
             &mut paste_session,
             &mut paste_state,
+            (&mut recap, active_session), // REQ-092：提示列等待時監看終端焦點
         ) {
             None => {
                 restore_bracketed();
@@ -312,6 +276,7 @@ fn read_stdin_units(
     stdin_pre_typed: bool,
     paste_session: &mut Option<(String, String)>,
     paste_state: &mut PasteState,
+    (recap, active_session): (&mut AutoRecap, Option<Uuid>),
 ) -> Option<Vec<String>> {
     let _leave = oh_my_moda_cli::statusline::LeavePromptOnDrop; // REQ-076：讀到輸入即停止就地改寫狀態列
     // SA-074 / REQ-016 AC-016-01：初始 prompt（含 `--run --print "<p>"`）一律送出，不只回顯。
@@ -321,12 +286,22 @@ fn read_stdin_units(
     }
     // REQ-016 FR-016-03：等待提示列輸入期間接管 Ctrl+C（第一次提示、第二次正常結束 rc 0）。
     let sigint = crate::prompt_sigint::PromptSigint::install(is_interactive);
+    // REQ-092 FR-092-01/02：失焦後回來且符合條件時顯示自動 recap（顯示後重印提示列）。
+    match auto_recap::watch_idle_focus(recap, active_session) {
+        WatchOutcome::Proceed => {}
+        WatchOutcome::Recap(line) => {
+            println!("\r\x1b[2K{line}");
+            return Some(vec![]);
+        }
+        WatchOutcome::Eof => return None,
+    }
     let next = oh_my_moda_cli::line_input::next_stdin_line(is_interactive);
     drop(sigint);
     match next {
         NextLine::Eof => None,
         NextLine::Skip => Some(vec![]),
-        NextLine::Line(mut raw) => {
+        NextLine::Line(raw) => {
+            let mut raw = auto_recap::strip_focus_seqs(raw); // REQ-092
             crate::prompt_sigint::reset();
             // 預先輸入不做 drain 併入（各行各自提交）；阻塞後資料塊視為貼上爆發（FR-201-02，AC-201-01/05）。
             if oh_my_moda_cli::line_input::may_drain_stdin(is_interactive, stdin_pre_typed) {
@@ -395,6 +370,11 @@ async fn handle_input_line(
                 println!("尚無可摘要的會話。");
             }
         }
+        return true;
+    }
+    // REQ-092 FR-092-04：`/config sessionRecap [on|off]` 開關（自動 recap）。
+    if let Some(out) = commands::recap::config_command(input) {
+        println!("{out}");
         return true;
     }
 
@@ -530,6 +510,8 @@ async fn handle_teleport_to(
 fn drain_available_stdin(buf: &mut String, in_bracketed_paste: bool) {
     use std::os::fd::AsRawFd;
     let fd = std::io::stdin().as_raw_fd();
+    // REQ-092：焦點監看交回的預先輸入（pending）屬於同一波資料，先併入。
+    buf.push_str(&String::from_utf8_lossy(&oh_my_moda_ui::stdin_gate::take_pending_bytes()));
     if in_bracketed_paste {
         drain_available_stdin_paste(buf, fd);
         return;
