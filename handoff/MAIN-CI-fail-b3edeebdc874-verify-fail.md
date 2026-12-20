@@ -51,3 +51,5 @@ commit 後 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py o
 - PR：#513 已更新（TASKPR OPEN f114bd1f9）
 - d057_print_permission_mode：4 passed；sa104 3／sa133 5／sa202 3／sa202_interactive_tools 1 passed
 - `cargo check --workspace --tests` Finished；`cargo test --workspace --no-fail-fast` 只有 d060_max_tokens（cli 3＋model 2）FAILED，屬 D-060 Redo #514；未動 d060_max_tokens.rs、未改實作
+- 17:2x 再 merge main（d4996a03d，帶進 SA-117 #475），重推 TASKPR OPEN #513 d4996a03d；`cargo check --workspace --tests` Finished
+- **給 lead（非本單範圍）**：`cargo test -p oh-my-moda-cli --bin ommd` 連跑 3 次：FAILED／ok／FAILED，失敗項不固定（`commands::plugin::install::tests::run_install_commands_aggregates_any_failure` `assertion failed: !printed`、`install_command_timed_out_sets_command_failed`），屬 flaky（plugin install 子行程測試），本 PR 未碰該模組；CI 若因此紅建議另開單
