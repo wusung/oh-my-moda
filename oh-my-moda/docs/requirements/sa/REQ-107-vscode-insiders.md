@@ -1,6 +1,6 @@
 # REQ-107：VS Code／VS Code Insiders 支援（重核 `--vscode-insiders`）
 
-**狀態：** 建議不採用（待 PM 裁決）——CC 沒有 `--vscode-insiders` 選項，也沒有「內建程式碼編輯器」；ommd 現有的 `--vscode-insiders` 內建編輯器是依錯誤需求做出的非 CC 功能，建議移除。CC 的 VS Code（含 Insiders）支援是「VS Code 擴充功能＋CLI 以 `--ide`／`/ide` 連線」，屬 REQ-041 範圍。
+**狀態：** PM 已採用（2026-12-20，backlog d5db65cdf；OQ-1＝B：`--vscode-insiders` 印 deprecation 並 exit 1 指向 `--ide`，下一個 minor 移除，SA-309）。backlog SA-222 指向本檔。
 
 > **backlog 對應：** backlog SA-222（列名 `REQ-222-vscode-insiders.md`，該檔不存在）指的就是本檔 REQ-107-vscode-insiders.md。
 
@@ -50,8 +50,10 @@
 - 作為使用 VS Code Insiders 的開發者，我希望 ommd 在 Insiders 的整合終端執行時，能像 CC 一樣連到編輯器（此需求歸 REQ-041）。
 
 ## 功能需求（FR）
-依 OQ-1 建議（移除非 CC 功能）：
-- **FR-107-01 移除旗標**：移除 `--vscode-insiders`；移除後 `ommd --vscode-insiders` 為 CLI 未知選項錯誤，exit 非 0（對標 #1；是否先保留一版 deprecation 見 OQ-1）。
+依 PM 裁決 OQ-1＝B（過渡一版後移除非 CC 功能）：
+- **FR-107-01 旗標過渡與移除**：
+  - 本版：`--vscode-insiders` 仍可辨識，但不進入編輯器。stderr 印一行 deprecation，說明 Claude Code 沒有此選項、請改用 `--ide`，然後 exit 1。
+  - 下一個 minor（SA-309）：移除旗標，`ommd --vscode-insiders` 成為 CLI 未知選項錯誤（對標 #1）。
 - **FR-107-02 移除編輯器**：移除 `crates/oh-my-moda-cli/src/editor/` 與 `interactive.rs`、`commands/default.rs` 中的呼叫分支；`main.rs` 移除 `mod editor;`。移除後依 AGENTS.md 以 `module_lint.py --write-baseline` 下修基準（刪除 `scripts/module-baseline.json` 中兩筆 `editor/keys.rs` 項目）。
 - **FR-107-03 文件**：`ommd --help` 與 `docs/usage.md`（repo 根目錄，現有 `--vscode-insiders` 段落）不再出現此旗標；`docs/changelog.md` 列為不相容變更。歷史紀錄（`docs/releases/`、`docs/coordination/`）不改。
 - **FR-107-04 VS Code Insiders 對標轉交**：VS Code（含 Insiders）的連線需求在 REQ-041 重核時處理，本 REQ 不定義連線行為（見 OQ-2、OQ-3）。
@@ -61,7 +63,9 @@
 - NFR-107-02：移除後 `cargo test` 測試清單只少 editor 相關測試，其他測試與 main 相同。
 
 ## 驗收條件（AC）
-- AC-107-01：`ommd --vscode-insiders </dev/null` exit 非 0，stderr 含 `--vscode-insiders`（clap 未知選項訊息）。若 OQ-1 選過渡一版：改為 exit 1 並印 deprecation（含「CC 無此選項，請改用 `--ide`」之意），且不進入編輯器。
+- AC-107-01：
+  - 本版：`ommd --vscode-insiders </dev/null` 時，exit 1，stderr 一行 deprecation 含 `--vscode-insiders` 與 `--ide`，不進入編輯器，stdout 空。
+  - SA-309 之後：exit 非 0，stderr 為 CLI 未知選項訊息。
 - AC-107-02：`rg -n -i 'vscode_insiders|vscode-insiders|handle_vscode_insiders_mode' crates/` 無結果；`crates/oh-my-moda-cli/src/editor/` 不存在。
 - AC-107-03：`ommd --help` 不含 `vscode-insiders`。
 - AC-107-04：`cargo test --workspace` PASS；`scripts/py/module_lint.py` PASS；`rg -n 'editor/' scripts/module-baseline.json` 無結果。
@@ -100,6 +104,12 @@ graph LR
   - CC 執行檔含 Insiders 路徑字串（黑箱 #3），但行為未記載、未實測。
   - SA 建議 REQ-041 重核時，在有 VS Code Insiders 的機器以 `claude --ide`、`/ide` 實測後再決定是否對標。
 
+- **PM 裁決（2026-12-20，backlog d5db65cdf）**
+  - OQ-1＝B：本版 `--vscode-insiders` 印 deprecation 並 exit 1，指向 `--ide`；下一個 minor 移除旗標與 editor 模組（SA-309）。FR-107-01、AC-107-01 已改。
+  - OQ-2：VS Code 整合範圍歸 REQ-041。
+  - OQ-3：交 Lead。
+
 ## 變更紀錄
 - 2026-12-06：初版（49a77cea9；誤稱 `claude --help` 有 `--vscode-insiders`，需求寫成終端內建編輯器）。
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）：確認 CC 無 `--vscode-insiders`，CC 的 VS Code／Insiders 支援為擴充功能＋`--ide`／`/ide`；狀態改「建議不採用（待 PM 裁決）」，FR／AC 改為移除 ommd 的非 CC 編輯器並轉交 REQ-041；註明 backlog SA-222 指向本檔；新增 OQ-1～3。
+- 2026-12-20：PM 採用（d5db65cdf），OQ-1＝B，FR-107-01／AC-107-01 改為過渡一版（deprecation＋exit 1）後由 SA-309 移除。

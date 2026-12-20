@@ -1,6 +1,6 @@
 # REQ-034：花費上限 `--max-budget-usd <amount>`（`-p` 模式）
 
-**狀態：** 待 PM 審核（2026-12-20 依 CC 2.1.353 重核改寫；backlog SA-034 Pending）
+**狀態：** PM 已採用（2026-12-20，backlog d5db65cdf；OQ-1＝A；backlog SA-034）
 
 ## 功能描述
 在 `-p` 模式設定單次執行的預估花費上限（美元）。
@@ -139,7 +139,7 @@
 - `/usage` 價格表（`commands/usage.rs`）：建議抽成共用模組，見 OQ-2。
 
 ## 建議里程碑
-開放線（v0.9.0 之後，依 lead 排程；SPRINT-FOCUS 期間不派）。須先由 PM 裁決 OQ-1。
+開放線（v0.9.0 之後，依 lead 排程；SPRINT-FOCUS 期間不派）。OQ-1 已裁決（A）。
 
 ## 優先序與規模
 P2／M：
@@ -175,6 +175,12 @@ graph LR
   - FR-034-06、FR-034-07 依文件撰寫，本次未以子 agent 實測。
   - 建議實作前由 Lead 以假 API 補測 `Budget limit reached` 文字與背景子 agent 停止時點，再補 AC。
 
+- **PM 裁決（2026-12-20，backlog d5db65cdf）**
+  - OQ-1＝A（moda 例外）：價格依序取自 moda 端點的單價 → settings `modelPricing` → 預設價。
+    - 用到預設價時，結果標 `costBasis: "unknown"`。
+    - 預設價與 `/usage` 一致。
+  - OQ-2～4：交 Lead。
+
 ## 變更紀錄
 - （初版，日期未記）FR-034-01～03、NFR-034-01～02、AC-034-01～02。
   - 錯誤訊息寫 `Budget limit of $<amount> USD exceeded.`，非 CC 文字。
@@ -182,3 +188,4 @@ graph LR
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）。
   - 以黑箱實測 B1～B11 更正錯誤文字（text：`Error: Exceeded USD budget (<amount>)`；json：`error_max_budget_usd`＋`Reached maximum budget ($<amount>)`）、exit 1、檢查時點、值驗證、stream-json 多輪、互動模式忽略。
   - 新增 moda 計價開放問題。
+- 2026-12-20：PM 採用（d5db65cdf），OQ-1＝A 寫入。

@@ -1,6 +1,6 @@
 # REQ-027：`--disable-slash-commands` 停用所有 skills 與命令
 
-**狀態：** SA 改寫待 PM 採用（2026-12-20；backlog SA-027，PM DONE-NOEVID 更正為 Pending）
+**狀態：** PM 已採用（2026-12-20，backlog d5db65cdf；backlog SA-027，v0.9.0）
 
 ## 功能描述
 `--disable-slash-commands` 讓本次 session 不提供任何 skill 與斜線命令（內建命令、自訂命令、skills、外掛 skills 全部）：清單為空、模型拿不到 `Skill` 工具、使用者輸入 `/名稱` 不會被執行。session 本身照常啟動與對話，hooks、外掛載入、CLAUDE.md、其他工具都不受影響。
@@ -78,11 +78,11 @@
 - **FR-027-05 互動模式的 `/` 開頭輸入**：
   - 輸入 `/` 不顯示命令選單或補全；輸入中顯示 `No commands match "/<輸入>"`。
   - Enter 後顯示 `Unknown command: /<名稱>`；有參數時再顯示 `Args from unknown skill: <參數>`；不送模型（I04、I05）。
-  - 包含 `/exit`、`/quit`；離開改用 Ctrl-C／Ctrl-D（ommd 的無斜線 `exit`／`quit` 字詞見 OQ-3）。
+  - 包含 `/exit`、`/quit`；離開改用 Ctrl-C／Ctrl-D（ommd 的無斜線 `exit`／`quit` 字詞照常可用，PM 裁決 OQ-3）。
   - 以 `/` 開頭但為路徑的輸入（第一個詞含第二個 `/`）照一般訊息送模型（I06；判定規則與未加旗標時相同）。
 - **FR-027-06 不影響其他機制**：hooks、外掛載入（除其 skills／命令外）、CLAUDE.md／AGENTS.md、MCP 工具、權限、`--tools` 都不受影響（D10～D12）。
 - **FR-027-07 REQ-126 連動**：停用時 slash 參數補全與選單 Enter 語意一併停用（REQ-126 FR-126-05）。
-- **FR-027-08 說明文字**：`--help` 改為「Disable all skills and commands」語意（中文說明可另寫，見 OQ-4）。
+- **FR-027-08 說明文字**：`--help` 改用 CC 原文 `Disable all skills and commands`（PM 裁決 OQ-4）。
 
 ## 非功能需求（NFR）
 - NFR-027-01：旗標只在啟動時決定，session 內不可由其他命令恢復（因為命令全停用）。
@@ -133,6 +133,12 @@ graph LR
 - **OQ-4（PM）說明文字**
   - 現行說明「Disable all slash commands」比 CC「Disable all skills and commands」範圍窄，易誤解為只影響斜線輸入。建議改用 CC 文字。
 
+- **PM 裁決（2026-12-20，backlog d5db65cdf）**
+  - OQ-3：不改；無斜線的 `exit`／`quit` 照常可用。
+  - OQ-4：`--help` 改為 CC 文字（FR-027-08 已改）。
+  - OQ-1、OQ-2：交 Lead。
+
 ## 變更紀錄
 - 初版：依 `claude --help` 建立（AC-027-01 為「Desktop mode requested…」佔位）。
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）：CC 旗標語意為「停用所有 skills 與命令」而非「`/` 輸入轉一般文字」；補 `--help` 與 CLI reference 引文；`-p` 黑箱實測 D01～D13（清單為空、移除 Skill 工具、`/skill` 原文送模型、內建命令回 `isn't available in this environment.`、hooks 照常）與互動 tmux 實測 I01～I07（照常啟動、無選單、`Unknown command:` 不送模型）；確認 ommd 互動模式 exit 2 缺陷（`commands/default.rs:248-251`）與 `-p` 未處理；新增 OQ-1～4。
+- 2026-12-20：PM 採用（d5db65cdf），OQ-3／OQ-4 裁決寫入，FR-027-04、FR-027-08 同步。

@@ -1,6 +1,6 @@
 # REQ-031：`-p` 輸入格式 `--input-format text|stream-json`（含 `--output-format` 值域核對）
 
-**狀態：** 待 PM 審核（2026-12-20 依 CC 2.1.353 重核改寫；backlog SA-031 Pending）
+**狀態：** PM 已採用（2026-12-20，backlog d5db65cdf；backlog SA-031）
 
 ## 功能描述
 讓 `ommd -p` 對標 Claude Code 的 `--input-format`：
@@ -177,9 +177,20 @@ graph LR
 - 舊 FR-031-03／AC-031-03「`--json-schema` 驗證輸入資料」：CC 的 `--json-schema` 是「structured output validation」，驗證的是輸出，不是輸入；屬 REQ-019-json-schema。
   - 另請 PM 留意：ommd 現行 `json_schema::validate_input`（`default.rs:126`）驗證 prompt 輸入，同樣非 CC 行為，建議在 REQ-019 核對。
 
+- **PM 裁決（2026-12-20，backlog d5db65cdf）**
+  - OQ-1：照 CC，不設過渡；changelog 列為不相容變更（`echo x | ommd -p go` 改為一併送出 stdin）。
+  - OQ-2：核准，REQ-012 FR-012-07 已修訂為每輪 `system/init` → … → `result`。
+  - OQ-3：
+    - (a) `--output-format` 非法值改為 exit 1；
+    - (b) `-p --output-format stream-json` 未加 `--verbose` 時，過渡一版：印 deprecation、照常輸出，下一個 minor 改為報錯 exit 1。
+    - 兩項都歸 REQ-012，已修訂 REQ-012 FR-012-09、FR-012-10、AC-012-10／11。
+  - `json_schema::validate_input` 已在 REQ-019 核對（2026-12-20 核對一節）。
+  - OQ-4：交 Lead。
+
 ## 變更紀錄
 - （初版，日期未記）FR-031-01～04、NFR-031-01～02、AC-031-01～04；含 yaml 等非 CC 值。
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）。
   - 範圍縮為 `--input-format`，`--output-format` 只核對值域；`--json-schema`、`--prompt-suggestions` 移出，歸 REQ-019、REQ-046。
   - 刪除 yaml 等非 CC 值，列於「非 CC 項目」。
   - 新增 text 合併、stream-json 多輪、錯誤訊息等規格（黑箱實測 I1～I13、O1～O6）。
+- 2026-12-20：PM 採用（d5db65cdf），OQ-1～3 裁決寫入；REQ-012 與 REQ-019 同步修訂／核對。

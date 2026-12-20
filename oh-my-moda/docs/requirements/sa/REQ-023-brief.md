@@ -1,6 +1,6 @@
 # REQ-023：`--brief`（SendUserMessage 工具開關）
 
-**狀態：** 待 PM 審核（2026-12-20 依 CC 2.1.353 重核改寫；backlog SA-023 Pending）。CC 的 SendUserMessage 行為在本機無法觀察，本 REQ 只對標可觀察部分，其餘列 OQ-1。
+**狀態：** PM 已採用（2026-12-20，backlog d5db65cdf）：第一階段（接受旗標、`--help` 加註）排程；第二階段（SendUserMessage 工具）Deferred（OQ-1＝A）。backlog SA-023。
 
 ## 功能描述
 CC `--help` 記載 `--brief` 會開啟 SendUserMessage 工具，讓 Claude 透過該工具傳訊息給使用者。
@@ -125,6 +125,11 @@ graph LR
 - **OQ-3（Lead）旗標放在哪個檔**
   - 依 AGENTS.md 模組化規則，在 `args.rs` 加一個欄位即可。`args.rs` 目前 748 行，接近 800 行上限，是否改放子模組由 Lead 決定。
 
+- **PM 裁決（2026-12-20，backlog d5db65cdf）**
+  - OQ-1＝A：第二階段 Deferred，每次 CC 升版重測。
+  - OQ-2：核准 `--help` 加註「（目前無作用）」；這與 CC 文字不同，屬 moda 例外。
+  - OQ-3：交 Lead。
+
 ## 變更紀錄
 - （初版，日期未記）FR-023-01～04、NFR-023-01～04、AC-023-01～04。
   - AC 多為「具體行為需根據實作定義」等不可測敘述。
@@ -134,3 +139,4 @@ graph LR
   - 官方文件無 `--brief` 與 SendUserMessage 條目。
   - 規格改為兩階段：第一階段接受旗標、不改行為；第二階段待 OQ-1。
   - 刪除無 CC 依據的「查看模式狀態」需求與不可測 AC。
+- 2026-12-20：PM 採用（d5db65cdf），OQ-1＝A（Deferred）、OQ-2 核准加註。
