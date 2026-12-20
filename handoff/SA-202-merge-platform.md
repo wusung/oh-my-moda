@@ -48,3 +48,5 @@ ed1e2e3e1 SA-202: 合併 main 解 module-baseline 衝突（loop_.rs 取合併後
 REQ-202 AC-202-01～08（docs/requirements/sa/REQ-202-agent-loop-parity.md）；重驗：`bash oh-my-moda/tests/acceptance/SA-202.sh <沙盒> ommd-moda ommd`，設 `OMMD_REPO` 以跑 1c／7。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #491 f96173efe2afa84a3a362bfa4328a1b231039712（pr_merge.py）
