@@ -50,10 +50,30 @@ fn test_settings() -> Settings {
 }
 
 #[test]
-fn active_provider_uses_settings_model_name() {
+fn active_provider_is_provider_id_not_model_name() {
+    // FR-221-06：activeProvider 為 provider id，不是模型名。
     let mut s = test_settings();
-    s.model.name = "gpt-5".to_string();
-    assert_eq!(active_provider(&s), "gpt-5");
+    s.model.name = "nim/some-model".to_string();
+    assert_eq!(active_provider(&s), "moda");
+}
+
+#[test]
+fn resolve_auth_source_providers_api_key_beats_store_and_env() {
+    // AC-221-04(b)：settings `providers.moda.apiKey` 為第 1 層，source 以 config: 開頭。
+    let mut s = test_settings();
+    s.providers.insert(
+        "moda".to_string(),
+        oh_my_moda_config::credentials::ProviderSettings { api_key: "sk-cfg".to_string() },
+    );
+    let source = with_envs(&[("OMMD_API_KEY", "sk-env")], || {
+        resolve_auth_source(
+            &s,
+            &[test_credential("moda", CredentialMethod::ApiKey)],
+            "moda",
+            Some(Path::new(".claude/settings.json")),
+        )
+    });
+    assert_eq!(source.source_str(), "config:.claude/settings.json");
 }
 
 #[test]
@@ -164,4 +184,29 @@ fn resolve_auth_source_ignores_other_providers() {
     });
     assert_eq!(source, AuthSource::None);
     assert!(!source.logged_in());
+}
+
+#[test]
+fn legacy_store_is_migrated_with_tight_permissions() {
+    // FR-221-09：舊 `~/.moda/auth.json` 搬到 `~/.ommd/.credentials.json`（0600／0700），舊檔移除。
+    use crate::auth::store::{migrate_legacy_store, CredentialStore, JsonCredentialStore};
+    let home = tempfile::tempdir().unwrap();
+    let legacy = home.path().join(".moda").join("auth.json");
+    let mut old = JsonCredentialStore::open(&legacy).unwrap();
+    old.upsert(test_credential("moda", CredentialMethod::ApiKey)).unwrap();
+    let path = home.path().join(".ommd").join(".credentials.json");
+    assert!(migrate_legacy_store(&legacy, &path).unwrap());
+    assert!(!legacy.exists());
+    let migrated = JsonCredentialStore::open(&path).unwrap().list().unwrap();
+    assert_eq!(migrated.len(), 1);
+    assert_eq!(migrated[0].provider, "moda");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(mode(path.parent().unwrap()), 0o700);
+    }
+    // 新檔已存在時不再遷移。
+    assert!(!migrate_legacy_store(&legacy, &path).unwrap());
 }

@@ -1,0 +1,56 @@
+//! REQ-221 FR-221-08 優先順序單元測試（不讀真實憑證檔；憑證庫以閉包注入）。
+use super::*;
+
+fn store_with(key: &'static str) -> impl FnOnce(&str) -> Option<(String, String)> {
+    move |p: &str| (p == DEFAULT_PROVIDER).then(|| (key.to_string(), "ApiKey".to_string()))
+}
+
+#[test]
+fn providers_api_key_beats_store() {
+    let mut s = Settings::default();
+    s.providers.insert("moda".into(), ProviderSettings { api_key: "cfg-key".into() });
+    let r = resolve_with(&s, "moda", store_with("store-key")).unwrap();
+    assert_eq!(r.value, "cfg-key");
+    assert_eq!(r.source, KeySource::Config);
+}
+
+#[test]
+fn legacy_model_api_key_is_config_layer() {
+    let mut s = Settings::default();
+    s.model.api_key = "legacy-key".into();
+    let r = resolve_with(&s, "moda", store_with("store-key")).unwrap();
+    assert_eq!((r.value.as_str(), r.source), ("legacy-key", KeySource::Config));
+}
+
+#[test]
+fn store_used_when_no_config_key() {
+    let r = resolve_with(&Settings::default(), "moda", store_with("store-key")).unwrap();
+    assert_eq!(r.value, "store-key");
+    assert_eq!(r.source, KeySource::CredentialStore { method: "ApiKey".into() });
+}
+
+#[test]
+fn other_provider_config_is_ignored() {
+    let mut s = Settings::default();
+    s.providers.insert("other".into(), ProviderSettings { api_key: "x".into() });
+    let r = resolve_with(&s, "moda", store_with("store-key")).unwrap();
+    assert_eq!(r.value, "store-key");
+}
+
+#[test]
+fn store_json_prefers_oauth_and_matches_provider() {
+    let json = r#"{"version":1,"credentials":[
+        {"provider":"other","method":"ApiKey","created_at":"t","value":"o"},
+        {"provider":"moda","method":"ApiKey","created_at":"t","value":"k"},
+        {"provider":"moda","method":"OAuth","created_at":"t","value":"tok"}]}"#;
+    assert_eq!(store_key_from_json(json, "moda"), Some(("tok".into(), "OAuth".into())));
+    assert_eq!(store_key_from_json(json, "other"), Some(("o".into(), "ApiKey".into())));
+    assert_eq!(store_key_from_json(json, "none"), None);
+    assert_eq!(store_key_from_json("not json", "moda"), None);
+}
+
+#[test]
+fn resolved_key_debug_hides_value() {
+    let r = ResolvedKey { value: "secret-value".into(), source: KeySource::Config };
+    assert!(!format!("{r:?}").contains("secret-value"));
+}
