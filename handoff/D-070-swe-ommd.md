@@ -37,7 +37,14 @@
 6. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-070-swe-ommd add -A oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-070-swe-ommd commit -m "D-070: 明示 --permission-prompts auto 不走分類器、分類器拒絕訊息附原因與覆寫方式（試跑）"`。證據：commit hash。
 7. 在本檔 `## Reply` 寫結果（commit、cargo check 末行、lint 末行、sa133 處理）。
 
-## 不要做
+## Reply
+
+- sa133 處理：不受影響，未刪改測試。`sa133_unchecked_action.rs:193` 的 `run_print` 已在中斷前移除了 `--permission-prompts auto`，故 `prompts` 非 `PermissionPrompts::Auto`；Auto 模式（`defaultMode="auto"`）仍走分類器，SA-133 (a)/(b) 依賴的「Auto 模式走分類器」前提保持成立，(c) auto mode off 亦不觸發分類器。3 個測試皆未動。
+- Step 2：新建 `crates/oh-my-moda-agent/src/loop_/auto_gate.rs`（純函式 `auto_decision` + 兩個訊息組裝函式）與 `crates/oh-my-moda-agent/src/loop_/auto_gate/tests.rs`（3 測試：(a) prompts Auto→Allow，(b) Deny("x")→含「分類器拒絕」/bypassPermissions/acceptEdits/"x"，(c) Failed("y")+非互動→含「分類器不可用」與覆寫方式）。`loop_.rs` 加 `mod auto_gate;`（字母序在 `mod accepted_program_gate;` 之後）並將 Auto 分支改為 `auto_gate::auto_decision(prompts, decision, interactive)`。
+- Step 4：`cargo check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 成功，末行 `Finished dev profile [unoptimized + debuginfo] target(s) in 0.90s`（僅既有測試 warnings，無錯誤）。
+- Step 5：`module_lint.py` 末行 `MODULE-LINT OK 454`（loop_.rs 1266→1264，符合基準只能減不能增）。
+- Step 6：commit `b4b23f89c`，4 個檔變更（105 insertions，10 deletions），未 push，試跑不進系統。
+
 - 不開 PR、不跑 task_pr.py、不改 backlog、不 push、不 fetch、不 git stash。
 - 不 cargo test／build／clippy。
 - 不讀印 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
