@@ -21,10 +21,11 @@
 3. 開 worktree：Bash `git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b changelog-<hash> /home/ubuntu/Workspace/oh-my-moda-wt/changelog-<hash> main`，貼輸出。
    寫入 changelog：Read `/home/ubuntu/Workspace/oh-my-moda-wt/changelog-<hash>/docs/changelog.md` 前 10 行，用 Edit 在最上方插入一節。格式：
    ```
-   ## v<semver>（<YYYY-MM-DD>，BATCH-<id>，部署 <hash>）
+   ## oh my jet v<semver>（<YYYY-MM-DD>，BATCH-<id>，部署 <hash>）
    ```
+   （2026-12-20 起標題加產品名 oh my jet（REBRAND-oh-my-jet-1 PM 判定 #5；執行檔名 ommd 不改，內文可照寫）；之前的段落 `## v<semver>（…）` 不回頭改，腳本兩種都認。正本是 repo 根目錄 main 的 `docs/changelog.md`，每個 rc 與正式版都寫這一份。）
    （semver 為空＝舊流程部署，標題沿用 `## <YYYY-MM-DD> BATCH-<id>（部署 <hash>）`）
-   （2026-12-07 起：部署的是候選版，semver 形如 `0.1.4-rc.1`，標題照寫 `## v0.1.4-rc.1（…）`；出版報告在 `/home/ubuntu/Workspace/oh-my-moda/docs/releases/v<semver>.md`，任務清單以它為準。qa 通過打正式版 `v0.1.4` 時不另寫一節。）
+   （2026-12-07 起：部署的是候選版，semver 形如 `0.1.4-rc.1`，標題照寫 `## oh my jet v0.1.4-rc.1（…）`；出版報告在 `/home/ubuntu/Workspace/oh-my-moda/docs/releases/v<semver>.md`，任務清單以它為準。qa 通過打正式版 `v0.1.4` 時不另寫一節。）
    （**候選版段落要列出候選版的全部內容**（使用者 2026-12-13：「候選中的話，應該要有 changelog」）：任務清單＝出版報告的「- 任務：」**加上**「- 含前版任務：」，也就是上一個正式版之後這個候選版帶給使用者的全部任務，不是只列本次 rc 新增的。起因：v0.5.0-rc.2／rc.3 段落只有「未通過驗收」小節，SA-016／SA-062／SA-063／SA-207／SA-210 等實際出貨的功能沒有出現在任何段落。backlog 為 Redo 的照舊放 `### 未通過驗收，待重做`。）
    ```
    - <TaskID>: <使用者看得到的變化，一句話>
@@ -41,7 +42,7 @@
 5. 送 coordinator 版本更新（skill reference/handoff.md §4.1 B.8 ③、reference/release.md「changelog 與版本更新（PM）」）——**一律用 announce.py，不得自己組 herdr agent prompt**（herdr-prompt-guard 會擋；起因 2026-12-09：本步驟舊範本用雙引號組指令，changelog 的反引號被 shell 當命令替換吃掉，使用者收到「新增  旗標」）：
    - 先預覽：Bash `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py v<semver> --dry-run`，貼全文與最後一行。
    - 確認無誤後送出：Bash `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py v<semver>`，貼 herdr 回傳 JSON 與最後一行 `ANNOUNCE OK v<semver> → wD:p12`。
-   - 內容由腳本自動取 main 的 docs/changelog.md `## v<semver>` 段落、deployed.json（並行槽 lines/vX.Y.Z/）、docs/usage.md 教學段落標題；標頭任務只列 changelog 段落內的 Task ID。
+   - 內容由腳本自動取 main 的 docs/changelog.md `## [oh my jet ]v<semver>` 段落、deployed.json（並行槽 lines/vX.Y.Z/）、docs/usage.md 教學段落標題；標頭任務只列 changelog 段落內的 Task ID。
    - `ANNOUNCE FAIL <原因>` 時不會送出：段落不存在或含字面 \n → 回步驟 3 修 changelog；REQ 路徑不存在 → 修正 changelog 的路徑；使用者可見任務沒有教學段落 → 寫交接單請 platform 補 docs/usage.md，補好後重跑；部署紀錄不符 → 核對 deployed.json 與 changelog 標題的部署 hash；`… 在 backlog 是 Redo …不得列為本版功能` → 回步驟 3 把該任務移到 `### 未通過驗收，待重做` 小節。
 
 **一次性待辦（第一次執行本程序時處理）：** 目前有兩份 changelog：

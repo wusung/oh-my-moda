@@ -213,6 +213,7 @@ fn d008_print_session_listed_and_resumable_by_id() {
             .env("OMMD_SESSIONS_DIR", sessions)
             .env("OMMD_BASE_URL", base_url)
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_MODEL", "moda")
             .env_remove("OMMD_API_KEY")
             .env_remove("MODA_API_KEY")
             .env_remove("OMMD_SETTINGS_FILE")

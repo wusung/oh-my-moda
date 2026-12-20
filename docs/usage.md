@@ -221,6 +221,23 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 
 `--debug` 啟用命令列除錯輸出；`--debug-file <路徑>` 將除錯記錄寫入指定檔案，供 troubleshooting 使用。
 
+- `-d, --debug [filter]`：除錯訊息寫到 stderr，格式為 `<時間> [DEBUG] [<類別>] <訊息>`。目前的類別有 `startup`、`hooks`、`mcp`。
+- 只看指定類別：`--debug=hooks,mcp`。排除指定類別：`--debug='!hooks,!mcp'`。同時混用包含與排除時，會顯示警告並列出全部類別。
+- `--debug-file <路徑>`：除錯訊息改為附加寫入檔案、不寫 stderr，並自動啟用除錯模式；上層目錄會自動建立。檔案無法開啟時以 exit 1 結束。auto mode 分類器的除錯紀錄也會寫入同一檔案。
+- `/debug`（互動模式）或 `ommd -p "/debug"`：顯示目前是否啟用、過濾條件與輸出位置，不送出模型請求。
+
+```bash
+ommd --debug --print "test"                    # stderr 出現 [startup]／[mcp]／[hooks] 行
+ommd --debug=hooks,mcp --print "test"          # 只留 hooks、mcp
+ommd --debug='!hooks,!mcp' --print "test"      # 排除 hooks、mcp
+ommd --debug-file /tmp/ommd-debug.log -p "test"
+ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: only hooks, mcp／Output: stderr
+```
+
+注意：hook 的指令字串會原樣寫入除錯紀錄；若 hook command 內嵌 token，請避免開啟 `hooks` 類別，或妥善保管日誌檔。尚未提供 `api` 類別（模型請求）。
+
+（對應 SA-016）
+
 ### 互動模式啟動畫面（SA-210）
 
 啟動時顯示歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色；對話區／輸入區／底部列等佈局與視覺呈現對齊 Claude Code。
@@ -322,6 +339,17 @@ Agent 工具啟動的 subagent 現在沿用主對話當下的模型（含 `/mode
 - Agent 工具的 `model` 參數（如 sonnet、opus）目前只做格式檢查，尚未套用到 subagent。
 
 （對應 D-037）
+
+### Agent 工具的 subagent_type 只列可用類型（D-050）
+
+模型呼叫 Agent 工具時，`subagent_type` 可選的值改由實際登記的類型清單產生，不再列出沒有實作的類型。
+
+- 內建類型：`general-purpose`、`default`、`explorer`、`plan`、`code-review`、`claude-code-guide`。另外，用 `--agents` 載入的自訂類型也會出現在清單中，並且可以建立。
+- 未指定 `subagent_type` 時，預設使用 `general-purpose`（對齊 Claude Code）。
+- 已移除：`fork`、`claude`、`explore`、`statusline-setup`。這些類型原本列在清單上，選了卻會失敗。
+- 指定不存在的類型時，錯誤訊息會列出可用類型，例：`Invalid subagent_type: X. Expected one of [...]`。
+
+（對應 D-050）
 
 ### --no-chrome 選項（SA-058 / REQ-058）
 
@@ -1555,7 +1583,7 @@ ommd --project my-project memory delete marker
 1. `--model <名稱>`
 2. settings.json 的 `model`
 3. 環境變數 `OMMD_MODEL`（`ANTHROPIC_MODEL` 只當舊名相容）
-4. 都沒設時用 `moda`
+4. 都沒設時不自動挑選模型（見 D-064）
 
 歡迎畫面的 `Model:` 顯示實際送出的模型名稱。
 
@@ -1695,3 +1723,35 @@ echo "exit=$?"
 - 要恢復舊行為（仍回報成功、退出碼 0），設定 `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1`（也接受 `true`／`yes`／`on`）。這只影響結束狀態，無法核實的動作仍會被拒絕，不會改成放行。
 
 （對應 SA-133 / REQ-124）
+
+### 未設定模型時不再自動使用 moda（D-064）
+
+ommd 不再把 `moda` 當成預設模型。`--model`、settings.json 的 `model`、`OMMD_MODEL` 都沒設定時：
+
+- `-p`：不送出對話請求。ommd 會向端點查詢 `/v1/models`，在 stderr 列出可用的模型 id 與設定方式，然後以非 0 結束。這份清單由端點回報，不保證每個模型都可用。`/v1/models` 查詢失敗或逾時時，會說明無法取得清單與原因，同樣以非 0 結束。
+- 互動模式：歡迎畫面顯示 `Model: (not set)`。送出訊息時不會發請求，會話不結束；用 `/model <id>` 設定後即可正常對話。
+- 別名展開與 `model_policy` 的行為不變。enforce 改道時，警告中原本的模型顯示為 `(未設定)`。
+
+```bash
+ommd -p "hi"                           # 未設模型：列出 /v1/models 並以非 0 結束
+export OMMD_MODEL=<上面列出的 id>       # 或在 settings.json 設定 "model"
+ommd -p "hi"
+```
+
+已知限制：`ommd auto-mode critique` 等少數路徑在未設模型時，仍會以空的模型名稱送出請求，由端點回報錯誤。
+
+（對應 D-064）
+
+### 會話內工具取得目前會話 ID（D-063）
+
+修正前，`OMMD_SESSION_ID` 沒有被設定，TodoWrite 在互動模式與 `-p` 下都會失敗，在會話內執行的 `ommd usage` 也取不到目前會話。修正後，會話載入時（新會話、`-p`、`--resume`／`--continue`、`/teleport`），工具會綁定目前的會話 ID：
+
+- TodoWrite：待辦清單寫入目前會話，不需要另外設定環境變數。
+- Bash 工具：執行的指令可以讀到環境變數 `OMMD_SESSION_ID`，值等於目前會話的 ID。ommd 本身的行程環境不受影響。
+- 切換會話（resume、`/teleport`）後，綁定的 ID 會跟著更新。
+
+```bash
+ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
+```
+
+（對應 D-063）

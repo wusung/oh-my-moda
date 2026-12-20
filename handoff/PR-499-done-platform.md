@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50585950576 base=50583304627 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-063.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-063.md（新建）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### 會話內工具取得目前會話 ID（D-063）」（commit 7c9743445）。
+- 清理：worktree 已移除；`Deleted branch D-063-swe-20261979 (was 320ba90a0)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 15:45
+**Done：** 2026-12-20 15:45

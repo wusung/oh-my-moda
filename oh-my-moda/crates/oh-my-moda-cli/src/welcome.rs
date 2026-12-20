@@ -48,7 +48,7 @@ pub fn welcome_box(current_dir: &str, model_name: &str, ascii: bool) -> String {
         format!("Welcome to {PRODUCT_NAME}!"),
         String::new(),
         format!("Current directory: {current_dir}"),
-        format!("Model: {model_name}"),
+        format!("Model: {}", if model_name.is_empty() { "(not set)" } else { model_name }), // D-064
     ];
     let mut out = format!("{}{rule}{}", g.tl, g.tr);
     for row in rows {
