@@ -139,24 +139,40 @@ fn block_config() -> BlockConfig {
 }
 
 /// working directories 之外的額外目錄：user / managed / custom 層的
-/// `additionalDirectories`（repo / project 層不匯入，FR-172-05 / OQ-2）。
-fn extra_working_dirs() -> Vec<PathBuf> {
+/// `permissions.additionalDirectories`（CC 格式；repo / project 層不匯入，FR-172-05 / OQ-2）。
+/// 僅讀 `permissions.additionalDirectories`，不再讀設定檔頂層 `additionalDirectories`
+///（D-066 缺陷：CC 格式鍵不生效，頂層鍵反而生效）。
+/// `layers` 可供測試傳入控管的設定檔路徑；生產端由 `extra_working_dirs()` 傳入所有層。
+pub(crate) fn collect_extra_dirs(layers: &[(String, PathBuf)]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
-    for (layer, path) in all_setting_layers() {
+    for (layer, path) in layers {
         if !path.exists() || layer == "project" {
             continue;
         }
         let Ok(content) = std::fs::read_to_string(path) else { continue };
         let Ok(value) = serde_json::from_str::<Value>(&content) else { continue };
         let Value::Object(obj) = value else { continue };
-        let Value::Array(arr) = obj.get("additionalDirectories").cloned().unwrap_or(Value::Array(vec![])) else { continue };
+        let permissions = match obj.get("permissions") {
+            Some(Value::Object(p)) => p,
+            _ => continue,
+        };
+        let Value::Array(arr) = permissions
+            .get("additionalDirectories")
+            .cloned()
+            .unwrap_or(Value::Array(vec![]))
+        else {
+            continue;
+        };
         for entry in arr {
             let Value::String(s) = entry else { continue };
-            let p = PathBuf::from(s);
-            out.push(p);
+            out.push(PathBuf::from(s));
         }
     }
     out
+}
+
+fn extra_working_dirs() -> Vec<PathBuf> {
+    collect_extra_dirs(&all_setting_layers())
 }
 
 static BLOCK_EXTRA_DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
@@ -165,7 +181,7 @@ fn block_extra_dirs() -> Vec<PathBuf> {
     BLOCK_EXTRA_DIRS.get_or_init(extra_working_dirs).clone()
 }
 
-/// working directories = canonicalize(cwd) ∪ user/managed/custom additionalDirectories。
+/// working directories = canonicalize(cwd) ∪ user/managed/custom `permissions.additionalDirectories`。
 pub(crate) fn working_directories(cwd: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     let cwd_abs = if cwd.is_absolute() {
