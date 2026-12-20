@@ -19,3 +19,8 @@
 **來源：** 推進器：分支 `D-060-swe-20262062` 的 PR #540 第 5 次退回：merge-guard FAIL
 **先前退回的 head：** 00f4fcdcabeb、10c564c89c44、62dbb2b786e9、a8d3f88528e6（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-060-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head ce4b95a5524ef3f9319ccf218fe6064f095252be）
+**來源：** 推進器：分支 `D-060-swe-20262062` 的 PR #540 第 6 次退回：merge-guard FAIL
+**先前退回的 head：** 00f4fcdcabeb、10c564c89c44、5eb72a31b0a4、62dbb2b786e9、a8d3f88528e6（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-060-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
