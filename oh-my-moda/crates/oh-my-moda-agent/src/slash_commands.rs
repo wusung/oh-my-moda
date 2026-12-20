@@ -583,6 +583,7 @@ impl SkillManager {
         help.push_str("  /goal [<condition>|clear] - Set/show/clear a session completion-condition loop (REQ-091)\n");
         help.push_str("  /run <command> - Execute a bash command\n");
         help.push_str("  /config - Show current configuration\n");
+        help.push_str("  /config sessionRecap [on|off] - Show or toggle automatic session recap (REQ-092)\n");
         help.push_str("  /context - Visualize context window usage as a colored grid (REQ-080)\n");
         help.push_str("  /keybindings - Create or open ~/.claude/keybindings.json and list validation warnings (REQ-078)\n");
         help.push_str("  /login [provider] - Log in: pick a provider and paste an API key (hidden; REQ-221)\n");
