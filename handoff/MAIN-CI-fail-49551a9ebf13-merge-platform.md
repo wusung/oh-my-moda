@@ -30,3 +30,5 @@ d7666c923 MAIN-CI-fail-49551a9ebf13: 併入 main 並解決 sa074 mock 合併衝�
 - cargo test --test sa043_permission_prompts：11 passed，0 failed
 - cargo test --test sa074_run_loop：2 passed，0 failed
 - cargo check --workspace --tests：通過
+
+**已合入：** PR #537 96ecf3733b26782c4b6d8aecf6c9c906dedc397b（pr_merge.py）
