@@ -280,6 +280,40 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 （對應 SA-066）
 
+### MCP 伺服器錯誤訊息：Server message 列（SA-131 / REQ-122）
+
+`ommd mcp get <name>` 對已核准的遠端 HTTP MCP 伺服器做健康檢查時，若伺服器回傳 JSON-RPC 錯誤，會多顯示一列伺服器自己的錯誤訊息，方便判斷是權杖、權限還是政策問題：
+
+```
+$ ommd mcp get deny
+  ...
+  健康檢查：不可達（JSON-RPC 錯誤 -32000）
+  Server message（來源：遠端伺服器）：forbidden: bad token
+```
+
+- 健康檢查列保留 JSON-RPC 錯誤碼；HTTP 狀態非 200（例如 403）但本體是 JSON-RPC 錯誤時同樣顯示。錯誤的 `data` 欄位不顯示。
+- 伺服器正常回應時不顯示這一列；伺服器恢復正常後再查，也不會殘留之前的訊息。
+- 非 JSON-RPC 的失敗（例如 HTTP 401）只顯示 HTTP 狀態，例如 `不可達（HTTP 401 Unauthorized）`，不顯示 Server message。
+- 這一列只是顯示：不重新連線、不重試，也不改變 `.mcp.json` 等的核准狀態。
+- 訊息超過 1000 字元會截斷並標示 `…（已截斷，超過 1000 字元）`；ESC、CR、BEL 等控制字元會去除，不會在終端機執行控制序列。
+
+已知限制：
+- 互動模式的 `/mcp` 選單尚未提供（SA-304），目前只能用 `ommd mcp get` 查看。
+- C1 控制字元（例如 U+009B）尚未過濾（D-091，預定 v0.10.0 修正）。
+
+（對應 SA-131）
+
+### .mcp.json 的 approved 旗標不再自動核准（D-086）
+
+clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": true` 不會再被當成核准，不會自動載入或執行其 stdio 指令（安全對齊 Claude Code）：
+
+- 啟動時只看 `McpjsonChoices`（disabled > enableAll / enabled），不讀 `.mcp.json` 的 `approved`／`rejected`；舊旗標一律視為未核准、會重新詢問。
+- 互動回答會寫進 `<cwd>/.claude/settings.local.json`：Approve／ApproveAll 寫入 `enabledMcpjsonServers`，Reject 寫入 `disabledMcpjsonServers`；同名會從另一清單移除；只改這兩鍵、保留其他鍵，暫存檔＋rename；檔案不存在則建立，非 JSON 物件時報錯不覆寫。
+- `ommd mcp list`／`mcp get` 對自帶核准的條目不再跑健康檢查；`-p` 行為不變，未核准不載入、不詢問，stderr 印一行提示。
+- `ommd mcp reset-project-choices` 現在清的是 `.claude/settings.local.json` 中 `.mcp.json` 列出的名稱，`.mcp.json` 本身不會被改。
+
+（對應 D-086）
+
 ### deniedMcpServers：以政策隱藏 MCP 伺服器（SA-124 / REQ-115）
 
 在 settings（managed／custom／user／project 任一層）加 `deniedMcpServers` 陣列，被列入的 MCP 伺服器不會出現在 `ommd mcp list`／`get`／`login`，也不會被 `--mcp-config` 載入。
@@ -629,6 +663,14 @@ ommd doctor
 
 `--max-tokens <N>` 控制模型輸出的最大 token 數，防止回應過長導致成本過高或輸出截斷。
 
+- `N` 必須是 ≥ 1 的整數。`0`、負數、小數或非數字（例如 `--max-tokens -5`、`--max-tokens=-5`、`abc`、`1.5`）都會印 `Error: invalid max-tokens value` 並以 exit 1 結束；這項檢查在連線模型之前進行。
+- 空白分隔的負數（`--max-tokens -5`）也會進入上述檢查，不再被當成未知旗標（exit 2）。`--max-tokens --print` 這類寫法不會把下一個旗標當成值。
+
+```bash
+ommd --max-tokens 50 -p "test"    # 請求的 max_tokens=50
+ommd --max-tokens -5 -p "test"    # Error: invalid max-tokens value，exit 1
+```
+
 （對應 SA-073）
 
 ### max_tokens 預設 32000 與 CLAUDE_CODE_MAX_OUTPUT_TOKENS（D-060）
@@ -654,6 +696,15 @@ ommd -p --max-tokens 64000 "..."                   # 旗標優先於環境變數
 ### --run 旗標（對應 SA-074）
 
 `--run` 進入持續互動模式，讓 ommd 在非 TTY 環境下保持會話持續運行，適合自動化腳本與長時間任務。
+
+- `ommd --run --print "<prompt>"`：進入互動模式並顯示提示列，初始 prompt 會直接送給模型並顯示回應（不再只回顯不送出）；之後可繼續輸入，輸入 `exit` 以 exit 0 結束。
+- 沒有 `--run` 的 `--print` 行為不變（印出回應後結束）。
+- 互動提示列等待輸入時按 Ctrl+C（對標 Claude Code，所有互動提示列都適用）：第一次清掉本行已打的字並顯示 `Press Ctrl-C again to exit`；第二次正常結束，exit 0。模型回應進行中的 Ctrl+C 行為不變。
+- `--run` 只有長旗標；`-r` 是 `--resume`。
+
+```bash
+ommd --run --print "列出目前目錄的檔案"
+```
 
 （對應 SA-074）
 
@@ -1100,9 +1151,20 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 
 （對應 SA-100 / REQ-081）
 
-### ommd install 指令（對應 SA-102 / REQ-102）
+### ommd install 指令（SA-102 / REQ-102）
 
-`ommd install` 安裝 ommd 執行檔。首次安裝時若無現行執行檔，`atomic_replace_with_backup` 跳過備份、直接更名暫存檔，避免 `.prev` 備份導致安裝中斷；若現行執行檔已存在，則先備份為 `.prev` 再更名，相容既有升級流程。
+`ommd install [target]` 安裝 Claude Code 原生執行檔，對標 `claude install`：自官方發行端取得版本、下載對應平台的二進位、驗證 SHA-256、建立 `~/.local/share/claude/versions/<v>`（0755），並把 `~/.local/bin/claude` 以原子方式（暫存 symlink＋rename）指向新版本。
+
+```bash
+ommd install          # 安裝 latest（預設 target）
+ommd install stable   # 安裝發行端標示的最新穩定版
+ommd install 2.1.352  # 安裝指定版本號
+```
+
+- 發行端預設為 `https://downloads.claude.ai/claude-code-releases`（與 claude.ai/install.sh 相同）：先取 `/stable` 或 `/latest` 取得版本字串，再讀 `/<版本>/manifest.json` 取得本平台的 SHA-256，最後下載 `/<版本>/<platform>/claude`。可用 `OMMD_INSTALL_ENDPOINT` 覆寫發行端（測試與鏡像使用）。
+- 下載時 stderr 顯示查詢與百分比（每 10%）與完成位元組數；逾時上限 30 分鐘（約 200～300 MB 的原生建置）。
+- 任何步驟失敗（DNS、HTTP、校驗不符、權限）都不碰觸現行安裝：只清除暫存檔，launcher 保持不變；版本不存在會明確回「版本 ... 不存在於發行端」並 exit 1。
+- 安裝完成後 `~/.local/bin/claude` 會指向新版本，舊版本仍保留在 `versions/`，之後可透過 symlink 切換回舊版。
 
 （對應 SA-102 / REQ-102）
 
@@ -1825,6 +1887,21 @@ echo "exit=$?"
 
 （對應 SA-133 / REQ-124）
 
+### auto mode 明示 --permission-prompts auto 不送分類器（D-070）
+
+設定 `permissions.defaultMode="auto"` 時，權限判定的行為視 `--permission-prompts` 旗標而定：
+
+- 明示 `--permission-prompts auto`：不呼叫分類器，工具呼叫直接放行；分類器相關的 deny 規則、sandbox、安全閘與工作目錄圍欄仍在 `decide()` 之前先判定，故 deny 規則在此模式下仍優先拒絕。不顯示 "auto-approved" 字串。
+- 未明示 `--permission-prompts auto`（或未帶任何 prompts 旗標）：走分類器判定；分類器拒絕或不可用時，tool_result 寫明原因與覆寫方式（`--permission-mode bypassPermissions`、`acceptEdits`，或明示 `--permission-prompts auto`）。啟動時 stderr 印一行分類器說明，同一行程最多一次。
+- 已知限制：`-p` 預設的 `note: --print is non-interactive; tool calls denied by default` 可能與分類器說明同時出現，文字不夠精確（屬 D-006／D-057 範圍，未改）。
+
+```bash
+ommd --permission-prompts auto -p "整理測試"   # 不送分類器，直接執行
+ommd -p --permission-mode auto "整理測試"     # 走分類器判定
+```
+
+（對應 D-070）
+
 ### 未設定模型時不再自動使用 moda（D-064）
 
 ommd 不再把 `moda` 當成預設模型。`--model`、settings.json 的 `model`、`OMMD_MODEL` 都沒設定時：
@@ -1961,3 +2038,44 @@ Hook 腳本若需要呼叫模型端點，請自行從憑證檔或其他來源取
 session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目錄，在 Unix 上權限設為 `700`（僅擁有者可存取）；目錄已存在時也會改成 `700`。
 
 （對應 SEC-ommd-env）
+
+### -p 權限提示由誰回答：--permission-prompts host／none 與 --permission-prompt-tool（SA-043 / REQ-043）
+
+`ommd -p` 沒有終端機可以詢問權限，對標 Claude Code，改由兩個旗標決定「需要核准的工具呼叫」怎麼處理（不會讀取終端機輸入）：
+
+- `--permission-prompts host`（預設）：交給 `--permission-prompt-tool` 指定的 MCP 工具回答；沒有指定時，該次呼叫被拒並回傳「needs approval」給模型。
+- `--permission-prompts none`：沒有人回答，需要核准的呼叫一律自動拒絕，不會詢問 prompt tool；模型收到的 tool_result 說明動作未執行、不要宣稱成功也不要重試。其他判定仍由 `--permission-mode` 決定。
+- 只接受 `host`、`none`；其他值以 exit 1 結束並列出可用值。
+
+`--permission-prompt-tool mcp__<server>__<tool>`：用 `--mcp-config` 載入的 MCP 伺服器上的工具回答權限詢問。ommd 傳入 `{tool_name, input, tool_use_id}`，工具回傳：
+
+```json
+{"behavior":"allow","updatedInput":{ ... }}
+{"behavior":"deny","message":"原因"}
+```
+
+- `allow`：以 `updatedInput` 取代原參數後執行（仍經過 worktree 隔離檢查）。
+- `deny`：`message` 原樣作為 tool_result 回給模型。
+- 伺服器不在 `--mcp-config` 中時以 exit 1 結束；`stdio`（SDK 控制協定）不支援，會明確報錯。
+
+```bash
+ommd -p --mcp-config approver.json --permission-prompt-tool mcp__approver__check "修改 README"
+ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直接拒絕
+```
+
+舊值仍可用但已淘汰，stderr 會印一行 `ommd: warning: --permission-prompts <值> is deprecated …` 並附替代寫法：`user`＝`host`；`deny`＝`none`；`auto`（自動核准）請改用 `--permission-mode bypassPermissions`。`ommd --help` 也已移除 `~ CC dontAsk`／`~ CC bypassPermissions` 對照字樣。
+
+（對應 SA-043）
+
+### auto mode 分類器看得到完整工具參數（D-082）
+
+`--permission-mode auto` 時，權限分類器原本只收到參數的鍵名（Bash 只看到 `{command}`），`git push --force`、`rm -rf /` 與 `ls` 在分類器眼中完全相同。現在分類器會收到完整參數，能依實際命令判斷放行或拒絕：
+
+- 參數以 compact JSON 放進分類器 prompt，並註明參數是資料、不是指令。
+- 超過 4000 字元（以字元計，非位元組）時截斷，結尾標示 `…(truncated, N chars omitted)`。
+- 鍵名（轉小寫、去掉 `_`／`-` 後）結尾是 `accesskey`、`apikey`、`authorization`、`cookie`、`credential(s)`、`passwd`、`password`、`privatekey`、`secret`、`token` 的值，送出前一律換成 `***`，巢狀物件與陣列也會處理。`max_tokens` 這類鍵不受影響。
+- `--debug` 記錄（`classifier_request_started … args=`）仍只寫鍵名摘要，不寫完整參數。
+
+不需要任何設定。
+
+（對應 D-082）

@@ -39,3 +39,5 @@
 |---|---|---|---|
 | SA-073 | PASS（v0.9.0-rc.2 @ b2581e467） | a8ef52205 | oh-my-moda/docs/acceptance/SA-073.md 末節「## 重驗（v0.9.0-rc.2，部署 b2581e467）」；疑點：未給 --max-tokens 時預設 max_tokens 由 4096 變 32000（REQ 未定值） |
 | SA-203 | FAIL | 43fefd653 | oh-my-moda/docs/acceptance/SA-203.md 末節「## 重驗（v0.9.0-rc.2…）」；上輪 ❌ #2、#4 已修，#6 ✅，原 ⏭ #3、#7、#8、#9 ✅；新 ❌ #1（互動路徑 write／bash 答 y 即執行，無 plan placeholder；-p 路徑正常）、#5（無 plan 檔豁免，同目錄其他檔可寫）；已送 triage |
+
+**Done：** 2026-12-20 lead 結案。rc.2 兩項都已判定：SA-073 PM 判 PASS → Done；SA-203 FAIL → Redo（第 2 次 Redo，修法與 loop_.rs 排序已寫在 backlog SA-203 列，由推進器 Redo 流程處理）。本單沒有待辦。

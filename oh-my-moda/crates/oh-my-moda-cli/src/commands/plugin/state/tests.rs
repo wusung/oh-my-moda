@@ -10,6 +10,7 @@ fn test_plugin(name: &str, enabled: bool, options: serde_json::Value) -> Install
         installed_at: "t".to_string(),
         options,
         redirected_to: None,
+        path: None,
     }
 }
 

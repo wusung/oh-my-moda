@@ -85,6 +85,12 @@ fn start_capturing_mock() -> (u16, Captured) {
                     Err(_) => break,
                 }
             }
+            if buf.starts_with(b"GET ") {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
+            }
             if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
                 let headers = String::from_utf8_lossy(&buf[..pos]).to_lowercase();
                 let body = String::from_utf8_lossy(&buf[pos + 4..]).to_string();

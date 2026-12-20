@@ -53,6 +53,12 @@ fn start_mock(log: Arc<Mutex<Vec<String>>>) -> u16 {
                     }
                 }
             }
+            if buf.starts_with(b"GET ") {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = s.flush();
+                continue;
+            }
             let body = String::from_utf8_lossy(&buf).to_string();
             let k = kind(&body);
             log.lock().unwrap().push(k.to_string());
