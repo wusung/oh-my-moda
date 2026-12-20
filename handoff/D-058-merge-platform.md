@@ -54,3 +54,5 @@
 `/permission-mode` 斜線命令（oh-my-moda-agent/src/slash_commands.rs）仍自有 manual/plan/accept/auto 解析，未在本單更動。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #477 ef07ef911460d4cd5df7f3e8cd514e554ceb3e42（pr_merge.py）

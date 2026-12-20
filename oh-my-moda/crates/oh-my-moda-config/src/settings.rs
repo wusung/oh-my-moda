@@ -431,25 +431,7 @@ impl Default for HookCommand {
     }
 }
 
-/// Permission mode for the agent.
-#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq)]
-pub enum PermissionMode {
-    /// Require approval for each tool invocation.
-    #[default]
-    Manual,
-    /// Allow the agent to auto-accept tool invocations that are read-only and have no side effects.
-    Plan,
-    /// Allow the agent to auto-accept tool invocations that are read-only and have no side effects, and also allow the agent to create files and directories.
-    Accept,
-    /// Allow auto-accept with edits (legacy name).
-    AcceptEdits,
-    /// Auto mode (legacy name).
-    Auto,
-    /// BypassPermissions (legacy name).
-    BypassPermissions,
-    /// DontAsk (legacy name).
-    DontAsk,
-}
+pub use crate::permission_mode::PermissionMode;
 /// Who answers permission prompts for the agent.
 ///
 /// This is independent of [`PermissionMode`]: the mode decides *whether* a
@@ -859,6 +841,7 @@ impl Settings {
             }
         };
 
+        let obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
         let mut failures: Vec<String> = Vec::new();
         macro_rules! section {
             ($key:literal, $ty:ty) => {{
@@ -889,7 +872,6 @@ impl Settings {
         let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
-
         let fail_closed = failures
             .iter()
             .any(|f| f.starts_with("permissions：") || f.starts_with("sandbox："));
@@ -908,6 +890,7 @@ impl Settings {
             auto_mode,
             output_style,
             vim,
+            statusline: section!("statusLine", statusline::StatusLineSettings), // REQ-076 / SA-096
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）

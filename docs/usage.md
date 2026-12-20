@@ -132,11 +132,20 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
   * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
 - 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning）。
 
+- `/plan` 的輸出與 Claude Code 相同：進入時顯示 `Enabled plan mode. …`，離開時顯示 `Exited plan mode. …`。
+- 計畫檔存放於 `plansDirectory`（預設 `~/.moda/plans`，目錄權限 0700、檔案權限 0600，檔名為 `<session-id>-<seq>.md`）。非 TTY 環境下不顯示核准選單，也不會卡住等待輸入。
+- 設定檔可用 `permissions.mode`（或 `permissions.defaultMode`，見 D-058）設為 `plan`。
+- 不支援 Shift+Tab 循環切換模式，請改用 `/plan` 或 `--permission-mode`。
+- `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
+
 使用範例：
 ```bash
 ommd /plan
 ommd --permission-mode plan
+ommd --help | sed -n '/PLAN MODE/,/^$/p'
 ```
+
+（對應 SA-203）
 
 ### --vscode-insiders 旗標（對應 SA-222）
 
@@ -580,6 +589,26 @@ ommd doctor
 
 （對應 SA-073）
 
+### max_tokens 預設 32000 與 CLAUDE_CODE_MAX_OUTPUT_TOKENS（D-060）
+
+主迴圈送給模型的 `max_tokens` 預設改為 32000，並接受 Claude Code 的環境變數。優先順序如下：
+
+1. `--max-tokens <N>`
+2. `OMMD_MAX_TOKENS`
+3. `CLAUDE_CODE_MAX_OUTPUT_TOKENS`（Claude Code 相容）
+4. 預設 32000
+
+```bash
+CLAUDE_CODE_MAX_OUTPUT_TOKENS=8000 ommd -p "..."   # 沿用 Claude Code 的設定
+ommd -p --max-tokens 64000 "..."                   # 旗標優先於環境變數
+```
+
+- 只接受大於等於 1 的整數。空值、0 或非數字會被忽略，改用下一層。
+- Anthropic 與 moda 兩種端點套用同一套規則。moda 端點原本未設定時不送 `max_tokens`，現在會送 32000。
+- `ommd auto-mode critique` 仍維持自己的預設值 16384。
+
+（對應 D-060）
+
 ### --run 旗標（對應 SA-074）
 
 `--run` 進入持續互動模式，讓 ommd 在非 TTY 環境下保持會話持續運行，適合自動化腳本與長時間任務。
@@ -629,6 +658,23 @@ ommd -p "..." --json-schema schema.json
 ### 背景工作階段指令遷移（對應 SA-104）
 
 `ommd agents`、`ommd attach`、`ommd logs`、`ommd stop`、`ommd kill`、`ommd rm`、`ommd respawn` 等背景工作階段指令已遷移為頂層子命令，各子命令僅做分派，領域邏輯在 `commands::background`。不存在的會話會回報明確錯誤並結束非零。
+
+`--bg`（或 `--background`）會在背景啟動真正的 ommd 程序執行該次對話，終端機立即返回：
+
+```bash
+ommd --bg -p "整理 CHANGELOG"   # 背景執行
+ommd agents                     # 列出 ID、名稱、狀態（running／exited／stopped）與 PID
+ommd logs <id>                  # 印出該會話最近 200 行輸出（stdout＋stderr）
+ommd attach <id>                # 重播並跟隨輸出，結束後以 --resume 在前景接續對話
+ommd stop <id>                  # 或 kill：終止程序群組，印 Stopped session <id>
+ommd respawn <id>               # 終止舊程序並以原參數加 --resume 重啟，印 Respawned session <id> (pid N)
+ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <id>
+```
+
+- `stop`／`kill` 先送 SIGTERM，3 秒後仍存活就送 SIGKILL。
+- `rm` 遇到仍在執行的會話會拒絕，請先 `stop`。
+- 每個會話有自己的日誌檔，存在背景會話目錄中。
+- 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
 
 （對應 SA-104）
 
@@ -810,6 +856,14 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 
 `agent loop 對齊` 使 ommd 的代理循環行為與 Claude Code 保持一致，包括互動模式、工具呼叫與回應呈現等方面。
 
+- `-p` 也套用 `--append-system-prompt`（之前只在互動模式生效）。system prompt 的組成順序為：基本提示 → AGENTS.md → `--append-system-prompt` 內容。
+- `OMMD_DEBUG=1`：每個回合在 stderr 印一行實際送給模型的工具清單，依名稱排序；`-p` 與互動模式一致。`OMMD_DEBUG` 必須設為非空值才會生效。
+
+```bash
+ommd -p --append-system-prompt "回答一律使用繁體中文" "說明這個 repo"
+OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
+```
+
 （對應 SA-202）
 
 ### /context 指令（對應 SA-099 / REQ-080）
@@ -863,6 +917,31 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 ```
 
 `write_status_line` 會以 JSON round-trip 寫回 `statusLine` 區段並保留設定檔中其他鍵，同時產生旁站腳本 `statusline.sh`；`remove_status_line` 會移除該區段及其旁站腳本。
+
+**執行方式（SA-096 Redo）**：互動模式會實際執行 `statusLine.command`，輸出顯示在提示框上方。
+
+- 以 `sh -c` 執行。stdin 傳入一份 JSON，環境變數帶 `COLUMNS`／`LINES`。JSON 主要欄位：
+  - `model.{id,display_name}`、`cwd`、`workspace.{current_dir,project_dir,added_dirs}`
+  - `session_id`、`session_name`、`transcript_path`、`version`、`output_style.name`
+  - `context_window.{total_input_tokens,total_output_tokens,context_window_size,used_percentage,remaining_percentage,current_usage}`
+  - `cost.*`、`exceeds_200k_tokens`
+- 觸發時機：會話開始時，以及 `command` 變更時立即執行；其他事件以 300ms 合併後執行。新事件會取消仍在執行的腳本。`refreshInterval` 大於 0 時，從上次開始執行起每 N 秒重跑。
+- 逾時：5 秒後終止整個行程群組，保留上一次的輸出。stdout 最多讀 64KB；stderr 只寫入 debug log。
+- 安全過濾：只保留顏色（SGR）與超連結（OSC 8）。其他控制序列（例：清畫面 `ESC[2J`、剪貼簿 OSC 52）與控制字元一律移除。
+- 刪除設定：`ommd statusline delete`，或在互動模式輸入 `/statusline delete`。
+
+範例腳本：
+
+```bash
+#!/bin/sh
+jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
+```
+
+限制：
+- token 用量依對話紀錄估算（與 `/context` 同源）。
+- `cost.*` 目前固定為 0；`rate_limits.*`、`prompt_cache.*`、`vim`、`pr`、`worktree` 欄位尚未提供。
+- 腳本若把背景子行程留著（例：`sleep 30 & echo x`），會等到逾時，輸出為空。
+- 輸入超過一行時，就地更新可能偏移一行，下一個提示框會恢復正常。
 
 （對應 SA-096 / REQ-076 / FR-076-01）
 
@@ -1513,7 +1592,7 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 
 （對應 SA-013）
 
-### Grep 工具搜尋非 UTF-8 檔案（OMMD-UTF8-ERROR）
+### Grep 工具搜尋非 UTF-8 檔案（D-062 / OMMD-UTF8-ERROR）
 
 修正前，agent 的 Grep 工具遇到非 UTF-8 檔案時，整次搜尋會失敗（`stream did not contain valid UTF-8`）。修正後行為對齊 ripgrep（Claude Code 的 Grep）：
 
@@ -1522,7 +1601,7 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 - 搜尋目錄時，個別檔案讀取失敗（例：權限不足）會記入 `errors` 陣列，其餘檔案照常比對；明確指定的單一檔案讀不到時回報錯誤。
 - `matches` 格式不變；`errors`、`notes` 只在有內容時出現。
 
-（對應 OMMD-UTF8-ERROR）
+（對應 D-062 / OMMD-UTF8-ERROR）
 
 ### 計畫檔預設目錄正確展開 ~（D-059）
 
@@ -1569,3 +1648,50 @@ ommd plugin update repo                               # 重新 clone 並換版�
 已知限制：`plugin update` 更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
 （對應 SA-134 / REQ-125）
+
+### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
+
+settings 與 `--permission-mode` 都接受 Claude Code 的權限模式值，不分大小寫。修正前，`"bypassPermissions"` 這類 camelCase 值會被當成未知值，`permissions.defaultMode` 也會被忽略。
+
+| Claude Code 值 | 另接受的舊值 |
+|---|---|
+| `default` | `Manual`、`manual` |
+| `acceptEdits` | `AcceptEdits` |
+| `plan` | `Plan` |
+| `bypassPermissions` | `BypassPermissions` |
+| `dontAsk` | `DontAsk` |
+| `auto` | `Auto` |
+| （ommd 專有）`accept` | `Accept` |
+
+```json
+{ "permissions": { "defaultMode": "acceptEdits" } }
+```
+
+```bash
+ommd --permission-mode bypassPermissions -p "..."
+```
+
+- settings 用 Claude Code 的鍵名 `permissions.defaultMode`；舊的 `permissions.mode` 仍可用，兩者並存時以 `defaultMode` 為準。
+- 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
+- 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
+- 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
+
+（對應 D-058）
+
+### -p 的 auto mode 無法核實動作時以失敗結束（SA-133 / REQ-124）
+
+在 `-p`（非互動）模式使用 auto mode 時，如果分類器無法核實某個工具呼叫，該呼叫照樣被拒絕；整個回合跑完後，這次執行會改以失敗結束，不再回報成功（對齊 Claude Code）：
+
+- `--output-format json`／`stream-json`：result 帶 `"is_error": true`、`"subtype": "error_during_execution"`，`errors` 含 `auto mode could not verify action <工具>: <分類器訊息>`。
+- 文字輸出：回答照常印出，上述訊息寫到 stderr。
+- 三種輸出格式的退出碼都是 1，CI／腳本可用退出碼判斷。
+- 只在 `-p` 生效；互動模式不受影響。沒有使用 auto mode 時不會觸發。
+
+```bash
+ommd -p "清理暫存檔" --output-format json | jq '.is_error, .errors'
+echo "exit=$?"
+```
+
+- 要恢復舊行為（仍回報成功、退出碼 0），設定 `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1`（也接受 `true`／`yes`／`on`）。這只影響結束狀態，無法核實的動作仍會被拒絕，不會改成放行。
+
+（對應 SA-133 / REQ-124）

@@ -37,10 +37,10 @@ CC 行為要點（2026-12-06 讀取）：
 - **FR-203-04（核准＝模式切換）**：核准後 session permission mode 由 plan 切換為所選模式（FR-203-03 的 ①/②/bypass），立即生效並顯示一行確認；`Plan→X` 切換記入 session log；再次進入 plan 需重新 EnterPlanMode 或 `/plan`。
 - **FR-203-05（啟用途徑補齊）**：`/plan` slash command 真正切換 mode（開↔關），不再只印訊息；`--permission-mode plan`（或等價 `--permission-mode=plan`）CLI 旗標；settings `permissions.defaultMode: "plan"`（若 `defaultMode` 已支援 plan 字串則僅驗證可用）。互動模式 `Shift+Tab` 循環**本批不做**（Lead 裁決 2026-12-06，見 OQ-4）；`Shift+Tab` 模式狀態機列後續獨立 REQ。
 - **FR-203-06（plan 檔豁免）**：當前 session 的 plan 檔為唯一允許在 plan mode 下寫入的路徑（即使其他路徑全部擋下），且不觸發 REQ-172 類保護路徑警告；`plansDirectory` 之外的寫入一律走 FR-203-01 的 placeholder。
-- **FR-203-07（非互動語義）**：`-p` 且 plan mode：編輯封鎖照常生效；模型輸出即計畫文字；ExitPlanMode 不彈 UI，其參數 `plan` 直接作為 `-p` 最終輸出印出（或以 `--output-format json` 包在結果 JSON 中），程序隨後結束——對齊「plan 審批只能在互動端完成」的 CC 語義。`-p` 預設不得因 plan mode 掛起等待輸入。
+- **FR-203-07（非互動語義）**：`-p` 且 plan mode：編輯封鎖照常生效；模型輸出即計畫文字；ExitPlanMode 不彈 UI，其參數 `plan` 直接作為 `-p` 最終輸出印出（或以 `--output-format json` 包在結果 JSON 中），程序隨後結束——對齊「plan 審批只能在互動端完成」的 CC 語義。`-p` 預設不得因 plan mode 掛起等待輸入。**【PM 修訂 2026-12-20，對標 CC，由 D-065 落地】** 「ExitPlanMode 參數作為 `-p` 最終輸出」一句作廢：CC 2.1.353 在 `-p`／SDK 非互動下不提供 EnterPlanMode／ExitPlanMode（硬呼叫回 is_error `No such tool available: ExitPlanMode. ExitPlanMode is disabled for this session, in subagents as well as here.`）；`-p` 且 plan mode 時，最終輸出＝模型的計畫文字（見 AC-203-06），編輯封鎖照常、不掛起、不自動退出 plan。
 - **FR-203-08（設定項）**：settings 新增 `permissions.plansDirectory`（string，預設 `~/.moda/plans`）；`showClearContextOnPlanAccept`（bool，預設 false；**本批不實作**，見 OQ-7 裁決——僅選配記載、AC 不驗；未來獨立 REQ 再議）；`useAutoModeDuringPlan` 不適用（ommd 無 auto classifier）——於文件註明忽略。以上未知鍵維持現行「靜默忽略」並加文件說明（不 fail）。
 - **FR-203-09（模式狀態可觀測）**：status line / 啟動 banner / session log 顯示目前 permission mode（含 `plan`）；核准切換時印一行 `plan mode → acceptEdits`。
-- **FR-203-10（工具註冊與文件）**：EnterPlanMode／ExitPlanMode 註冊進互動與 `-p` 預設工具集（同 REQ-202 的註冊單一化）；`--help`／docs 列出 plan 模式行為與 `/plan`。
+- **FR-203-10（工具註冊與文件）**：EnterPlanMode／ExitPlanMode 註冊進互動預設工具集（同 REQ-202 的註冊單一化）；**【PM 修訂 2026-12-20】** `-p`／SDK 非互動（含 subagent）不註冊兩工具（對標 CC，見 D-065）；`--help`／docs 列出 plan 模式行為與 `/plan`。
 
 # 非功能需求
 
@@ -62,7 +62,7 @@ CC 行為要點（2026-12-06 讀取）：
 # 驗收條件（可測試）
 
 - AC-203-01：`settings.permissions.mode=plan` 下，Read/Glob/Grep 工具正常回傳結果（修正現況 loop_.rs 短路）；Write/Edit/Bash 非唯讀指令回傳 plan-placeholder、**檔案未被修改**（git status 乾淨）。
-- AC-203-02：互動 session 中 `/plan` 進入 plan mode（狀態行顯示 `plan`），再 `/plan` 退出回 Manual；非互動 `--print` 呼叫 ExitPlanMode 不阻塞、退出碼 0、stdout 含 plan 全文。
+- AC-203-02：互動 session 中 `/plan` 進入 plan mode（狀態行顯示 `plan`），再 `/plan` 退出回 Manual；~~非互動 `--print` 呼叫 ExitPlanMode 不阻塞、退出碼 0、stdout 含 plan 全文。~~ **【PM 修訂 2026-12-20】** 非互動部分改為：`--print` 在 plan mode 下不阻塞、退出碼 0、stdout 為計畫文字（同 AC-203-06）；不要求 `-p` 提供或呼叫 ExitPlanMode（CC 在 `-p` 不提供，D-065 負責移除）。
 - AC-203-03：模型在 plan 模式下呼叫 ExitPlanMode → TUI 顯示 plan 全文＋審批選項；選「核准並逐項核准」→ mode 變 Manual 且隨後 Edit 呼叫觸發逐次審批；選「繼續規劃」→ mode 維持 plan、模型收到「使用者要求繼續規劃：<回饋>」。
 - AC-203-04：審批核准後 `~/.moda/plans/`（或 plansDirectory 設定值）出現 plan 檔、權限 0600、內容為模型提交的 plan 原文；`plansDirectory` 指到唯讀目錄時 ExitPlanMode 失敗且 mode 不變、錯誤進 tool_result。
 - AC-203-05：plan 檔豁免——plan mode 下模型以 Write 寫 plan 檔路徑成功、寫同目錄其他檔案被 placeholder 擋下。
@@ -95,3 +95,4 @@ M2（建議與 REQ-202 agent loop 對齊同批或緊接其後：plan mode 是 FR
 
 - 2026-12-06：初版。來源：CC permission-modes／tools-reference／settings-reference（2026-12-06 讀取）；ommd 現況自測（PermissionMode::Plan 列舉、loop_.rs 全工具短路、permission gate 唯讀放行被架空、/plan 假切換、無 plan 檔案／無 ExitPlanMode 實作）；修正 REQ-002 plan 語意過時描述。
 - 2026-12-06：落地 Lead 裁決（handoff/REQ-204-203-lead-rulings.md）：OQ-2（選單范式：方向鍵＋Enter、英文文案 accept-auto／accept-manual／keep-planning＋bypass 變體；Ctrl+G 不納入本批）、OQ-3（matcher＝`ExitPlanMode`，不改 PreToolUse schema，tool_input={plan}，exit 2 語意同既有工具，hook 先於 plan 檔寫入）、OQ-4（Shift+Tab 本批不做，AC-203-07 取 --help/docs 分支）、OQ-5（retention 跟隨 REQ-176，REQ-176 新增 FR-176-12）、OQ-7（showClearContextOnPlanAccept 不實作，選配記載、AC 不驗）；FR-203-03／05／08、AC-203-07 同步更新。OQ-1／OQ-6 已裁決。
+- 2026-12-20：PM 修訂（對標 CC；lead 於 rc.11 驗收指出 AC-203-02 與 D-065 方向相反）：FR-203-07「ExitPlanMode 參數作為 -p 最終輸出」作廢、FR-203-10 `-p` 不註冊 EnterPlanMode／ExitPlanMode、AC-203-02 非互動段改為「plan mode 下 -p 不阻塞、exit 0、輸出計畫文字」。依據：sa CC 2.1.353 黑箱實測 /home/ubuntu/Workspace/oh-my-moda/handoff/D-059-sa-cc-exitplanmode.md。實作由 D-065（v0.9.0）負責；SA-203 驗收不以 -p 下 ExitPlanMode 行為判定，AC-203-04 的 plan 檔核准流程以互動（PTY）路徑驗。

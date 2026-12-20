@@ -30,6 +30,7 @@ pub mod todo;
 pub mod session;
 pub mod tool_usage_policy;
 mod tool_render;
+pub mod unchecked_action;
 
 pub use agent::Agent;
 pub use loop_::AgenticLoop;

@@ -1,0 +1,30 @@
+//! REQ-124（SA-133）：`-p` 執行結束時，若 auto mode 曾無法核實某個動作，
+//! 整次執行以失敗結束——json／stream-json 的 result `is_error: true`、
+//! subtype `error_during_execution`、`errors` 帶可辨識訊息；text 輸出把訊息寫到
+//! stderr；三種輸出退出碼一律 1（FR-124-01／04、NFR-124-01）。已輸出的
+//! partial／stream 事件不受影響（NFR-124-03）。
+//! `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR` 為真時退回原行為（FR-124-02）。
+
+use oh_my_moda_agent::unchecked_action;
+use serde_json::Value;
+use std::io::{self, Write};
+
+/// 輸出成功回答或無法核實的失敗結果後結束行程。
+pub(super) fn finish(output_format: &str, answer: &str, make_result: &dyn Fn(bool, &str, &str) -> Value) -> ! {
+    let failure = unchecked_action::take_failure();
+    match (output_format, &failure) {
+        ("json" | "stream-json", Some(action)) => {
+            let mut result = make_result(true, "error_during_execution", answer);
+            result["errors"] = serde_json::json!([action.message()]);
+            println!("{result}");
+        }
+        ("json" | "stream-json", None) => println!("{}", make_result(false, "success", answer)),
+        (_, Some(action)) => {
+            println!("{answer}");
+            eprintln!("ommd: {}", action.message());
+        }
+        (_, None) => println!("{answer}"),
+    }
+    let _ = io::stdout().flush();
+    std::process::exit(if failure.is_some() { 1 } else { 0 });
+}

@@ -41,3 +41,5 @@
 AC-203-01～09（REQ-203-plan-mode.md）。#3、#5 需要互動與模型參與，維持原本的 ⏭ 理由。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #493 43fe6a071572d0b548153948fa6bd49ea3ba4de2（pr_merge.py）
