@@ -4,6 +4,7 @@ use crate::tool::Tool;
 use crate::tool::sandbox::bash_deny_reason;
 use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
+mod accepted_program_gate;
 mod d009_manual_reason;
 mod debug_tools;
 mod empty_response;
@@ -415,11 +416,11 @@ impl AgenticLoop {
             }
         }
         let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
-        let rule = if let Some(decision) = crate::tool::mcp_tool::rule_decision(&self.tools, tool_name, settings, tool_args) {
+        let rule = accepted_program_gate::apply(tool_name, tool_args, &cwd, if let Some(decision) = crate::tool::mcp_tool::rule_decision(&self.tools, tool_name, settings, tool_args) { // SA-117：accept-program 允許清單
             decision // SA-305 FR-287-09：mcp__<server>__<tool> 以 CC 語意比對
         } else {
             oh_my_moda_config::permission_rules::evaluate_rules(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, &mapped, arg.as_deref())
-        };
+        });
         let class = oh_my_moda_config::permission::classify_tool(
             tool_name,
             tool_args,
@@ -542,7 +543,6 @@ impl AgenticLoop {
                     }
                 }
         }
-
         let merged_args = merge_args::merge_global_args(&tool_call.args, arguments);
 
         // REQ-189 FR-189-04/09：worktree 內部存取隔離（僅允許 worktree 內或 .worktreeinclude 路徑）。
