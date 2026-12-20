@@ -26,3 +26,7 @@
 **不要做：** 不改程式碼、不改 backlog、不判 Done、不讀印金鑰檔、不碰真實 ~/.claude.json。
 
 ## Reply
+
+| 項目 | QA 實測 | commit | 判定檔 |
+|---|---|---|---|
+| SA-073 | PASS（rc.14 @ 6ea70c357，並行槽 `--version`＝0.8.0-rc.14） | a8ef52205 | oh-my-moda/docs/acceptance/SA-073.md「## 重驗（rc.14，部署 6ea70c357）」節；a～c 全 ✅，b 不再被 clap 攔（rc.11 ❌ 已修） |
