@@ -116,6 +116,7 @@ fn ommd_cmd(port: u16) -> Command {
     cmd.env("HOME", home.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
         .env_remove("OMMD_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")
         .env_remove("OMMD_NONINTERACTIVE")

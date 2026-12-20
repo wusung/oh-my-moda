@@ -126,6 +126,7 @@ fn print_mode_exit_kills_lingering_mcp_server_with_tool_running() {
         .env("OMMD_MEMORY_DIR", memory.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda") // D-064: no implicit default model
         .env("MCP_TOOL_TIMEOUT", "1000")
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")

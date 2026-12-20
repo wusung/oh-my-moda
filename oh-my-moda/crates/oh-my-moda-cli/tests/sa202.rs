@@ -13,6 +13,7 @@ mod common;
 fn ac202_01_debug_prints_registered_tools_to_stderr_in_print_mode() {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
+    cmd.env("OMMD_MODEL", "moda");
     cmd.env("OMMD_DEBUG", "1")
         .args(["-p", "hi"])
         .assert()
