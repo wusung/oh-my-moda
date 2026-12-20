@@ -1388,3 +1388,23 @@ ommd mcp login docs --no-browser
 ```
 
 （對應 D-053）
+
+### memory write 一定更新 MEMORY.md 索引（D-055）
+
+`ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。
+
+```bash
+ommd --project my-project memory write marker -c "部署前先跑 smoke test"
+ommd --project my-project memory list      # 印出 MEMORY.md 索引
+ommd --project my-project memory read marker
+ommd --project my-project memory delete marker
+```
+
+- `write` 先寫入 `<name>.md`，成功後才更新 `MEMORY.md`。索引格式與 Claude Code 相同：`- [<name>](<name>.md) — <摘要>`。
+- 摘要取內容 frontmatter 的 `description`；沒有 frontmatter，或 description 為空時，改用名稱。
+- 內容自帶 frontmatter 時原樣寫入，不會再多包一層。
+- 同一個名稱寫兩次，索引仍只有一行（原位更新）；手寫在 `MEMORY.md` 的其他行會保留。
+- 舊版留下 0 byte 的 `MEMORY.md` 時，下次 `write` 會依目錄內容重建索引；`list` 遇到空索引時改列目錄掃描結果。
+- 錯誤（名稱不合法、`read` 不存在的名稱等）會在 stderr 印 `Error: …` 並以 exit 1 結束。例：`Error: Memory file not found: <name>`。
+
+（對應 D-055）
