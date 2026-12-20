@@ -39,4 +39,4 @@
 
 ## Reply
 
-**處理（coordinator 2026-12-20）：** 已修正（rc=86 時 `base_fails` 開頭即 return 1，不以基準執行檔重跑），因 bash_lint 逐 commit 判違規改以單一 commit 重開為 PR #488（pr/regress-home-guard2）；#452 已關閉。
+**Done（coordinator 2026-12-20）：** 已修正（rc=86 時 `base_fails` 開頭即 return 1，不以基準執行檔重跑），因 bash_lint 逐 commit 判違規改以單一 commit 重開為 PR #488（pr/regress-home-guard2）；#452 已關閉。
