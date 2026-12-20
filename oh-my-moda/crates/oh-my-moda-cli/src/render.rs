@@ -99,15 +99,31 @@ pub fn assistant_end() {
 
 /// Status-line (footer) text: permission mode, interrupt hint, agent count.
 pub fn bottom_bar_text(permission_mode: PermissionMode, agent_count: usize) -> String {
-    // Shift+Tab mode cycling is NOT supported in this batch (AC-203-07, OQ-4).
-    let _ = permission_mode;
-    format!("⏵⏵ esc to interrupt {agent_count} agents (Shift+Tab not supported)")
+    fixed_bottom_status(permission_mode, agent_count)
+}
+
+/// Current-mode label for the status line (FR-203-05; wording follows Claude Code).
+/// Manual (CC `default`) shows no label.
+pub fn mode_indicator(mode: PermissionMode) -> Option<&'static str> {
+    match mode {
+        PermissionMode::Manual => None,
+        PermissionMode::Plan => Some("⏸ plan mode on"),
+        PermissionMode::Accept | PermissionMode::AcceptEdits => Some("⏵⏵ accept edits on"),
+        PermissionMode::Auto => Some("⏵⏵ auto mode on"),
+        PermissionMode::BypassPermissions => Some("⏵⏵ bypass permissions on"),
+        PermissionMode::DontAsk => Some("⏵⏵ don't ask on"),
+    }
 }
 
 /// REQ-207 FR-207-04 / FR-207-12: the fixed bottom bar's single status line.
 /// Kept as one line so it can sit at the very bottom of the screen.
-pub fn fixed_bottom_status(agent_count: usize) -> String {
-    format!("⏵⏵ esc to interrupt {agent_count} agents (Shift+Tab not supported)")
+/// Shift+Tab mode cycling is NOT supported in this batch (AC-203-07, OQ-4).
+pub fn fixed_bottom_status(permission_mode: PermissionMode, agent_count: usize) -> String {
+    let base = format!("esc to interrupt {agent_count} agents (Shift+Tab not supported)");
+    match mode_indicator(permission_mode) {
+        Some(label) => format!("{label} · {base}"),
+        None => format!("⏵⏵ {base}"),
+    }
 }
 
 /// REQ-207 FR-207-03 / FR-154-02: the input prompt shown inside the input box,

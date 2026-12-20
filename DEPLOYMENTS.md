@@ -754,3 +754,45 @@
 - ommd oh-my-moda-cli 0.8.0-rc.13
 - sha256: e4f412d60320e569
 - 來源: CI run 50607526397
+
+## 2026-12-20 18:27:03 v0.9.0-rc.1
+- Commit: eddb77829
+- Tasks: CC-ALLTOOLS D-008 D-009 D-021 D-025-swe-ommd-handoff-execution-defect D-030 D-031 D-039 D-043 D-044 D-045 D-050 D-052 D-053 D-063 D-066 D-076 MAIN-CI-fail-cd682be20296 OMMD-UTF8-ERROR REBRAND-oh-my-jet-1 SA-013 SA-060-swe-ommd-handoff-location-defect SA-060-swe-ommd-verify-fail SA-064 SA-067 SA-121 SA-122 SA-124 SA-133 SA-134 SA-142 SA-206-swe-ommd-task-mismatch-defect SA-209-swe-ommd-edit-failure-defect SA-249 SA-251 SA-252 SA-253 SA-254 SA-261 SA-267 SA-294 SEC-ommd-env
+- ommd oh-my-moda-cli 0.9.0-rc.1
+- sha256: 3fbf1ac7f88d40fc
+- 來源: CI run 50612565003
+
+## 2026-12-20 18:51:12 v0.8.0-rc.14（並行版號線，/home/ubuntu/.local/state/oh-my-moda/lines/v0.8.0/bin/ommd）
+- Commit: 6ea70c357
+- Tasks: D-004 D-020 D-022 D-025 D-026 D-027 D-028 D-032 D-033 D-034 D-035 D-036 D-037 D-038 D-040 D-048 D-049 D-051 D-055 D-056 D-057 D-058 D-059 D-060 D-062 D-064 SA-008 SA-048 SA-058 SA-060 SA-065 SA-066 SA-070 SA-073 SA-074 SA-076 SA-078 SA-079 SA-081 SA-082 SA-083 SA-084 SA-085 SA-086 SA-087 SA-088 SA-089 SA-090 SA-091 SA-092 SA-093 SA-094 SA-095 SA-096 SA-097 SA-098 SA-099 SA-100 SA-101 SA-102 SA-103 SA-104 SA-105 SA-107 SA-110 SA-111 SA-113 SA-117 SA-118 SA-172 SA-173 SA-175 SA-176 SA-180 SA-196 SA-197 SA-201 SA-211 SA-213 SA-214 SA-215 SA-216 SA-217 SA-220 SA-221 SA-238 SA-242 SA-245 SA-250 SA-255 SA-258 SA-271 SA-272 SA-273
+- ommd oh-my-moda-cli 0.8.0-rc.14
+- sha256: 3dbc69d7f5715f37
+- 來源: CI run 50614879079
+
+## 2026-12-20 19:00:24 v0.9.0-rc.2
+- Commit: b2581e467
+- Tasks: CC-ALLTOOLS D-008 D-009 D-021 D-025-swe-ommd-handoff-execution-defect D-030 D-031 D-039 D-043 D-044 D-045 D-050 D-052 D-053 D-063 D-066 D-076 MAIN-CI-fail-cd682be20296 OMMD-UTF8-ERROR REBRAND-oh-my-jet-1 SA-013 SA-060-swe-ommd-handoff-location-defect SA-060-swe-ommd-verify-fail SA-064 SA-067 SA-121 SA-122 SA-124 SA-133 SA-134 SA-142 SA-206-swe-ommd-task-mismatch-defect SA-209-swe-ommd-edit-failure-defect SA-249 SA-251 SA-252 SA-253 SA-254 SA-261 SA-267 SA-294 SEC-ommd-env
+- ommd oh-my-moda-cli 0.9.0-rc.2
+- sha256: 7df5a10481b80bdd
+- 來源: CI run 50615695694
+
+## 2026-12-20 19:53:14 v0.9.0-rc.3
+- Commit: 9187d864f
+- Tasks: CC-ALLTOOLS D-008 D-009 D-021 D-025-swe-ommd-handoff-execution-defect D-030 D-031 D-039 D-043 D-044 D-045 D-050 D-052 D-053 D-063 D-066 D-071 D-076 MAIN-CI-fail-cd682be20296 OMMD-UTF8-ERROR REBRAND-oh-my-jet-1 SA-013 SA-060-swe-ommd-handoff-location-defect SA-060-swe-ommd-verify-fail SA-064 SA-067 SA-121 SA-122 SA-124 SA-133 SA-134 SA-142 SA-206-swe-ommd-task-mismatch-defect SA-209-swe-ommd-edit-failure-defect SA-249 SA-251 SA-252 SA-253 SA-254 SA-261 SA-267 SA-294 SEC-ommd-env
+- ommd oh-my-moda-cli 0.9.0-rc.3
+- sha256: 0d7c3b5afadc0710
+- 來源: CI run 50620870984
+
+## 2026-12-20 22:47:41 v0.8.0-rc.15（並行版號線，/home/ubuntu/.local/state/oh-my-moda/lines/v0.8.0/bin/ommd）
+- Commit: ce675cd8a
+- Tasks: D-004 D-020 D-022 D-025 D-026 D-027 D-028 D-032 D-033 D-034 D-035 D-036 D-037 D-038 D-040 D-048 D-049 D-051 D-055 D-056 D-057 D-058 D-059 D-060 D-062 D-064 SA-008 SA-048 SA-058 SA-060 SA-065 SA-066 SA-070 SA-073 SA-074 SA-076 SA-078 SA-079 SA-081 SA-082 SA-083 SA-084 SA-085 SA-086 SA-087 SA-088 SA-089 SA-090 SA-091 SA-092 SA-093 SA-094 SA-095 SA-096 SA-097 SA-098 SA-099 SA-100 SA-101 SA-102 SA-103 SA-104 SA-105 SA-107 SA-110 SA-111 SA-113 SA-117 SA-118 SA-172 SA-173 SA-175 SA-176 SA-180 SA-196 SA-197 SA-201 SA-211 SA-213 SA-214 SA-215 SA-216 SA-217 SA-220 SA-221 SA-238 SA-242 SA-245 SA-250 SA-255 SA-258 SA-271 SA-272 SA-273
+- ommd oh-my-moda-cli 0.8.0-rc.15
+- sha256: 5dc635232beb9d99
+- 來源: CI run 50638792933
+
+## 2026-12-20 22:55:12 v0.9.0-rc.4
+- Commit: 05f4f5c8d
+- Tasks: CC-ALLTOOLS D-008 D-009 D-021 D-025-swe-ommd-handoff-execution-defect D-030 D-031 D-039 D-043 D-044 D-045 D-050 D-052 D-053 D-063 D-066 D-071 D-076 MAIN-CI-fail-cd682be20296 OMMD-UTF8-ERROR REBRAND-oh-my-jet-1 SA-013 SA-043 SA-060-swe-ommd-handoff-location-defect SA-060-swe-ommd-verify-fail SA-064 SA-067 SA-121 SA-122 SA-124 SA-133 SA-134 SA-142 SA-206-swe-ommd-task-mismatch-defect SA-209-swe-ommd-edit-failure-defect SA-249 SA-251 SA-252 SA-253 SA-254 SA-261 SA-267 SA-294 SEC-ommd-env
+- ommd oh-my-moda-cli 0.9.0-rc.4
+- sha256: cf5c379b57f06986
+- 來源: CI run 50639602768

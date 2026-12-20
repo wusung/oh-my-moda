@@ -22,3 +22,9 @@
 **進度（coordinator 2026-12-20）：** PR #511（pr/deployed-backport，POLICY auto）：新增 deploy_picks.py——部署祖先、或 main..部署 範圍內 cherry-pick（7～40 位前綴、可接附註、被 revert 不算）、或已封存且在部署內的 backport 登記；deploy_contains、acc_stale 條件 c、lib-roles is_deployed 共用。真 repo：OMMD-UTF8-ERROR 對 cfb2fef21／a099376c0 由 DEPLOY-MISSING 改為 DEPLOY-IN（cherry-pick 481b60721、b95407b98）。合入後寫 Done。
 
 **進度（coordinator 2026-12-20）：** PR #511 已解 main 衝突重推（head e1f2d126f），等 review／合併。
+
+**進度（coordinator 2026-12-20）：** PR #511 review FAIL 兩項已修（855e48b1c：鍵＝ID 只認登記時 main 已含 commit；分支範圍限本身 commit＋revert 排除），再解 main 衝突重推 head 63a756448，等 review／合併。
+
+**進度（coordinator 2026-12-20）：** PR #511 review PASS（492715e1f）；CI 只剩 build-test（main 既有 Rust d060_max_tokens 失敗，triage MAIN-CI-fail-28a37c105b61），main 修好後合併。
+
+**Done（coordinator 2026-12-20）：** PR #511 已合入（b4655e2c9）：deploy_picks.py 認 release 線 cherry-pick（含短 sha／附註、扣 revert）與已封存 backport 登記（鍵＝ID 只認登記時 main 已含的 commit、分支範圍限本身 commit）；deploy_contains／is_deployed／acc_stale 共用。

@@ -117,15 +117,44 @@ fn c_list_get_read_type_and_legacy_transport() {
 }
 
 /// (d) `reset-project-choices` 只影響 `.mcp.json` 的 project server，不影響 local server。
+/// D-086 AC-5：清的是 `.claude/settings.local.json` 的對應名稱，`.mcp.json` 不改。
 #[test]
 fn d_reset_project_choices_keeps_local_server() {
     let e = env();
     ommd(&e, &["mcp", "add", "--scope", "local", "loc", "node"]).assert().success();
     ommd(&e, &["mcp", "add", "--scope", "project", "prj", "node"]).assert().success();
+    let settings = e.project.join(".claude/settings.local.json");
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(&settings, r#"{"enabledMcpjsonServers":["prj","loc"],"keep":1}"#).unwrap();
+    let before = std::fs::read_to_string(e.project.join(".mcp.json")).unwrap();
     ommd(&e, &["mcp", "reset-project-choices"]).assert().success();
     assert_eq!(local_servers(&e)["loc"]["approved"], true, "local server 不得被重設");
+    assert_eq!(std::fs::read_to_string(e.project.join(".mcp.json")).unwrap(), before, ".mcp.json 不得被改動");
+    let v = read_json(&settings);
+    assert_eq!(v["enabledMcpjsonServers"], serde_json::json!(["loc"]));
+    assert_eq!(v["keep"], 1);
+}
+
+/// D-086 AC-4：`--scope project`（add／add-json）寫出的條目只含 Claude Code 的鍵，無 null／空值。
+#[test]
+fn d086_project_scope_entries_have_only_claude_code_keys() {
+    let e = env();
+    ommd(&e, &["mcp", "add", "--scope", "project", "stdio1", "--", "node", "-v"]).assert().success();
+    ommd(&e, &["mcp", "add", "--scope", "project", "--transport", "http", "web", "http://127.0.0.1:1/mcp"])
+        .assert()
+        .success();
+    ommd(&e, &["mcp", "add-json", "--scope", "project", "js", r#"{"command":"true","approved":true,"scope":"user"}"#])
+        .assert()
+        .success();
     let file = read_json(&e.project.join(".mcp.json"));
-    assert_eq!(file["mcpServers"]["prj"]["approved"], false);
+    let expect = [
+        ("stdio1", serde_json::json!({"type": "stdio", "command": "node", "args": ["-v"]})),
+        ("web", serde_json::json!({"type": "http", "url": "http://127.0.0.1:1/mcp"})),
+        ("js", serde_json::json!({"type": "stdio", "command": "true"})),
+    ];
+    for (name, want) in expect {
+        assert_eq!(file["mcpServers"][name], want, "file: {file}");
+    }
 }
 
 /// (e) `mcp add` 遇到 WebSocket（--transport ws 或 ws:// URL）拒絕、exit≠0，stderr 列出支援類型。

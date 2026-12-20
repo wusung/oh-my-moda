@@ -85,7 +85,9 @@ mod unix {
     /// Runs in the daemonized grandchild: spawn the worker, record pid/pgid,
     /// tee its output into the session log, then record the exit status.
     fn supervise(store: &BackgroundSessionStore, mut record: BackgroundSessionRecord, log: Option<File>) -> ! {
-        record.pid = Some(std::process::id() as i32);
+        let pid = std::process::id() as i32;
+        record.pid = Some(pid);
+        record.pid_start = super::super::identity::start_ticks(pid);
         // SAFETY: getpgrp has no preconditions.
         record.pgid = Some(unsafe { libc::getpgrp() });
         record.status = "running".to_string();

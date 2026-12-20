@@ -10,6 +10,7 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 info() { echo "INFO $1 $2"; }
 unset $(env | sed -n 's/^\(OMMD_[A-Za-z0-9_]*\|MODA_[A-Za-z0-9_]*\|ANTHROPIC_[A-Za-z0-9_]*\|OMD_[A-Za-z0-9_]*\|CLAUDE_CODE_AUTO_MODE_MODEL\)=.*/\1/p')
+export OMMD_MODEL=fake-model   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id
 
 ROOT="$SB/acc-d034"; rm -rf "$ROOT"; mkdir -p "$ROOT/home" "$ROOT/outside" "$ROOT/cfg" || exit 2
 export HOME="$ROOT/home"

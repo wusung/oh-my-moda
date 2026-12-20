@@ -137,6 +137,13 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 - 設定檔可用 `permissions.mode`（或 `permissions.defaultMode`，見 D-058）設為 `plan`。
 - 不支援 Shift+Tab 循環切換模式，請改用 `/plan` 或 `--permission-mode`。
 - `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
+- 互動模式中 `/plan` 會切換整個 session 的模式，寫入類工具立即依新模式判定；`/permission-mode` 查詢顯示目前模式。計畫模式開啟時底部狀態行顯示 `⏸ plan mode on · esc to interrupt …`。
+- 模型呼叫 ExitPlanMode 時不再先跳 y/n 權限詢問，直接顯示計畫內容與核准選單，用 ↑/↓（或數字鍵）移動、Enter 選擇：
+  * `accept-auto`：核准並切到 AcceptEdits 模式。
+  * `accept-manual`：核准並切到 Manual 模式，之後每次編輯逐次審批。
+  * `accept-bypass`：只在 session 原本就是 bypassPermissions 時出現。
+  * `keep-planning`：不核准、留在計畫模式；接著可輸入要模型修改的內容（Enter 略過），這段回饋會回傳給模型。
+- 計畫檔目錄用 `permissions.plansDirectory` 設定（相容舊寫法 `permissions.plans_directory`）。目錄不存在時以 0700 建立，已存在的目錄不改權限；目錄無法寫入時 ExitPlanMode 失敗，模式維持不變。
 
 使用範例：
 ```bash
@@ -272,6 +279,40 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 - `mcp serve`：啟動 TCP JSON-RPC 接聽，供 MCP Client 連接。
 
 （對應 SA-066）
+
+### MCP 伺服器錯誤訊息：Server message 列（SA-131 / REQ-122）
+
+`ommd mcp get <name>` 對已核准的遠端 HTTP MCP 伺服器做健康檢查時，若伺服器回傳 JSON-RPC 錯誤，會多顯示一列伺服器自己的錯誤訊息，方便判斷是權杖、權限還是政策問題：
+
+```
+$ ommd mcp get deny
+  ...
+  健康檢查：不可達（JSON-RPC 錯誤 -32000）
+  Server message（來源：遠端伺服器）：forbidden: bad token
+```
+
+- 健康檢查列保留 JSON-RPC 錯誤碼；HTTP 狀態非 200（例如 403）但本體是 JSON-RPC 錯誤時同樣顯示。錯誤的 `data` 欄位不顯示。
+- 伺服器正常回應時不顯示這一列；伺服器恢復正常後再查，也不會殘留之前的訊息。
+- 非 JSON-RPC 的失敗（例如 HTTP 401）只顯示 HTTP 狀態，例如 `不可達（HTTP 401 Unauthorized）`，不顯示 Server message。
+- 這一列只是顯示：不重新連線、不重試，也不改變 `.mcp.json` 等的核准狀態。
+- 訊息超過 1000 字元會截斷並標示 `…（已截斷，超過 1000 字元）`；ESC、CR、BEL 等控制字元會去除，不會在終端機執行控制序列。
+
+已知限制：
+- 互動模式的 `/mcp` 選單尚未提供（SA-304），目前只能用 `ommd mcp get` 查看。
+- C1 控制字元（例如 U+009B）尚未過濾（D-091，預定 v0.10.0 修正）。
+
+（對應 SA-131）
+
+### .mcp.json 的 approved 旗標不再自動核准（D-086）
+
+clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": true` 不會再被當成核准，不會自動載入或執行其 stdio 指令（安全對齊 Claude Code）：
+
+- 啟動時只看 `McpjsonChoices`（disabled > enableAll / enabled），不讀 `.mcp.json` 的 `approved`／`rejected`；舊旗標一律視為未核准、會重新詢問。
+- 互動回答會寫進 `<cwd>/.claude/settings.local.json`：Approve／ApproveAll 寫入 `enabledMcpjsonServers`，Reject 寫入 `disabledMcpjsonServers`；同名會從另一清單移除；只改這兩鍵、保留其他鍵，暫存檔＋rename；檔案不存在則建立，非 JSON 物件時報錯不覆寫。
+- `ommd mcp list`／`mcp get` 對自帶核准的條目不再跑健康檢查；`-p` 行為不變，未核准不載入、不詢問，stderr 印一行提示。
+- `ommd mcp reset-project-choices` 現在清的是 `.claude/settings.local.json` 中 `.mcp.json` 列出的名稱，`.mcp.json` 本身不會被改。
+
+（對應 D-086）
 
 ### deniedMcpServers：以政策隱藏 MCP 伺服器（SA-124 / REQ-115）
 
@@ -499,7 +540,7 @@ ommd auth logout                                    # 清除
 
 （對應 SA-250 / REQ-239 / AC-239-02）
 
-### ommd auth 子命令（SA-221 / REQ-221）
+### ommd auth 子命令（SA-221 / SA-064 / REQ-221）
 
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
@@ -516,7 +557,7 @@ ommd auth logout                                    # 清除
 
 未設任何金鑰時，請求錯誤訊息只列端點 host，並提示執行 `ommd auth login`（或互動模式 `/login`）或設定 `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`。舊版憑證庫 `~/.moda/auth.json` 仍可讀取，首次載入時自動搬到 `~/.ommd/.credentials.json` 並刪除舊檔。
 
-（對應 SA-221 / REQ-221）
+（對應 SA-221 / SA-064 / REQ-221）
 
 ### ommd classifier 分類器（SA-180 / REQ-180）
 
@@ -622,6 +663,14 @@ ommd doctor
 
 `--max-tokens <N>` 控制模型輸出的最大 token 數，防止回應過長導致成本過高或輸出截斷。
 
+- `N` 必須是 ≥ 1 的整數。`0`、負數、小數或非數字（例如 `--max-tokens -5`、`--max-tokens=-5`、`abc`、`1.5`）都會印 `Error: invalid max-tokens value` 並以 exit 1 結束；這項檢查在連線模型之前進行。
+- 空白分隔的負數（`--max-tokens -5`）也會進入上述檢查，不再被當成未知旗標（exit 2）。`--max-tokens --print` 這類寫法不會把下一個旗標當成值。
+
+```bash
+ommd --max-tokens 50 -p "test"    # 請求的 max_tokens=50
+ommd --max-tokens -5 -p "test"    # Error: invalid max-tokens value，exit 1
+```
+
 （對應 SA-073）
 
 ### max_tokens 預設 32000 與 CLAUDE_CODE_MAX_OUTPUT_TOKENS（D-060）
@@ -647,6 +696,15 @@ ommd -p --max-tokens 64000 "..."                   # 旗標優先於環境變數
 ### --run 旗標（對應 SA-074）
 
 `--run` 進入持續互動模式，讓 ommd 在非 TTY 環境下保持會話持續運行，適合自動化腳本與長時間任務。
+
+- `ommd --run --print "<prompt>"`：進入互動模式並顯示提示列，初始 prompt 會直接送給模型並顯示回應（不再只回顯不送出）；之後可繼續輸入，輸入 `exit` 以 exit 0 結束。
+- 沒有 `--run` 的 `--print` 行為不變（印出回應後結束）。
+- 互動提示列等待輸入時按 Ctrl+C（對標 Claude Code，所有互動提示列都適用）：第一次清掉本行已打的字並顯示 `Press Ctrl-C again to exit`；第二次正常結束，exit 0。模型回應進行中的 Ctrl+C 行為不變。
+- `--run` 只有長旗標；`-r` 是 `--resume`。
+
+```bash
+ommd --run --print "列出目前目錄的檔案"
+```
 
 （對應 SA-074）
 
@@ -713,6 +771,20 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 
 （對應 SA-104）
 
+### stop／respawn 送訊號前核對程序身分（D-071）
+
+`ommd stop`、`ommd kill`、`ommd respawn` 送出訊號前，會先確認紀錄中的 PID 仍是當初啟動的那個背景 ommd 程序，避免 PID 被系統重新分配給其他程序後誤殺：
+
+- 會話已記為 `exited`／`stopped`，或已有結束碼：不送任何訊號。
+- Linux 上以 `/proc/<pid>/stat` 的啟動時間核對；升級前建立、沒有啟動時間的舊紀錄改核對 `/proc/<pid>/exe`。身分不符時視為已結束：`ommd agents` 顯示 `exited`，`stop` 不送訊號。
+- 身分相符時才終止；只有該程序目前仍屬於紀錄中的程序群組時才終止整個群組（連同 worker），否則只終止該 PID。
+
+已知限制：
+- 非 Linux（沒有 `/proc`）無法偵測 PID 重用，只有「已結束紀錄不送訊號」與群組核對兩項保護。
+- 升級前就在執行的背景會話，若舊的 ommd 執行檔已被替換，可能被判定為 `exited`，`stop` 不會終止它，請以 `ommd agents` 顯示的 PID 手動結束。
+
+（對應 D-071）
+
 ### auth 子命令族（對應 SA-084）
 
 `ommd auth` 提供登入、登出與狀態三個子命令，支援 `--email`、`--sso`、`--console`、`--json`、`--text` 等選項，管理認證來源與憑證。
@@ -731,11 +803,22 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 
 （對應 SA-086）
 
-### auto-mode 子命令群組（對應 SA-087）
+### auto-mode 子命令群組（SA-087 / SA-067）
 
-`ommd auto-mode` 提供 config、defaults、critique、reset 等子命令，管理自動模式的設定與預設值。
+`ommd auto-mode` 不需啟動互動會話即可檢視、評估與重置 auto mode 規則（`environment`、`allow`、`soft_deny`、`hard_deny` 四類）：
 
-（對應 SA-087）
+- `ommd auto-mode config`：印出目前生效的規則 JSON。使用者設定有覆寫的類別以使用者值為準，未設定的類別以內建預設填充；只輸出 JSON，可接 `| jq`。
+- `ommd auto-mode defaults [--label <文字>]`：印出內建預設規則 JSON；`--label` 以不分大小寫的子字串比對過濾規則。
+- `ommd auto-mode critique [--model <模型>]`：請模型評估使用者自訂的規則並給回饋；未指定 `--model` 時用設定的主模型。使用者設定沒有任何 autoMode 規則時只印「無需評估」並結束。這是群組中唯一會呼叫模型 API 的子命令。
+- `ommd auto-mode reset [-y|--yes]`：從可寫入的設定檔（`OMMD_SETTINGS_FILE`，或依序找到的 `ommd.json`／`.claude/settings.json` 等）移除 `autoMode` 區段，恢復內建預設。互動終端機會詢問 `[y/N]`；非互動環境必須加 `-y`，否則拒絕並以非 0 結束。設定檔不存在或沒有 `autoMode` 區段時不做任何變更。寫入採暫存檔＋rename。
+
+```bash
+ommd auto-mode config | jq '.allow'
+ommd auto-mode defaults --label bash
+ommd auto-mode reset -y
+```
+
+（對應 SA-087 / SA-067）
 
 ### settings autoMode 規則改用自然語言字串（D-044）
 
@@ -753,8 +836,8 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 
 - 舊格式（含 `label`／`tool`／`pattern` 的物件）仍可讀入，會轉成一句字串規則（例如 `bash:ls（tool=bash, pattern=ls *）`）；寫回設定時一律輸出字串。
 - 單一壞元素（例如數字 `42`）只略過該條，並警告 `autoMode.<分類>[<索引>]`，其餘規則照常生效；某分類整個不是陣列時只略過該分類。警告不含設定內容。
-- `ommd auto-mode config` 列出合併後的字串規則；`--label <文字>` 改為不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對命中的規則仍會命中）。
-- 內建預設規則同樣是字串，可用 `ommd auto-mode defaults` 查看。
+- `ommd auto-mode config` 列出合併後的字串規則。
+- 內建預設規則同樣是字串，可用 `ommd auto-mode defaults` 查看；`ommd auto-mode defaults --label <文字>` 以不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對命中的規則仍會命中）。
 
 （對應 D-044）
 
@@ -872,6 +955,24 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 ### forward subagent text（對應 SA-039）
 
 `forward subagent text` 讓子代理的文字輸出能正確轉發至父代理，`--forward-subagent-text` 旗標控制此行為，支援流式 JSON 輸出。
+
+- `--forward-subagent-text` 只能與 `--print` 加 `--output-format stream-json` 併用；缺任一項會印 `Error: --forward-subagent-text requires --print and --output-format=stream-json` 並以 exit 2 結束。
+- 開啟後，子代理（Agent 工具）產生的文字會以 `assistant` 事件輸出，事件**頂層**帶 `parent_tool_use_id`（呼叫該子代理的 tool_use id），方便區分主代理與子代理的輸出。未加旗標時不轉發。
+
+```bash
+ommd -p --output-format stream-json --forward-subagent-text "用 Agent 工具查一下 README"
+```
+
+`ommd forward-subagent` 子命令直接把一段 prompt 交給指定子代理，模型解析與 `-p` 相同（`--model`、settings、環境變數）：
+
+```bash
+ommd forward-subagent --subagent-type explore --prompt "列出 src 目錄" \
+  --metadata '{"forward_to":"file","file_path":"/tmp/out.txt"}' \
+  --parent-tool-use-id toolu_parent
+```
+
+- `--metadata` 的 `forward_to` 可為 `stdout`（輸出直接印出）或 `file`（需同時給 `file_path`，否則報錯）；其他值報錯。
+- `--parent-tool-use-id` 與 `--forward-subagent-text` 併用時寫入事件的 `parent_tool_use_id`，未給則為 null。
 
 （對應 SA-039）
 
@@ -1050,9 +1151,20 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 
 （對應 SA-100 / REQ-081）
 
-### ommd install 指令（對應 SA-102 / REQ-102）
+### ommd install 指令（SA-102 / REQ-102）
 
-`ommd install` 安裝 ommd 執行檔。首次安裝時若無現行執行檔，`atomic_replace_with_backup` 跳過備份、直接更名暫存檔，避免 `.prev` 備份導致安裝中斷；若現行執行檔已存在，則先備份為 `.prev` 再更名，相容既有升級流程。
+`ommd install [target]` 安裝 Claude Code 原生執行檔，對標 `claude install`：自官方發行端取得版本、下載對應平台的二進位、驗證 SHA-256、建立 `~/.local/share/claude/versions/<v>`（0755），並把 `~/.local/bin/claude` 以原子方式（暫存 symlink＋rename）指向新版本。
+
+```bash
+ommd install          # 安裝 latest（預設 target）
+ommd install stable   # 安裝發行端標示的最新穩定版
+ommd install 2.1.352  # 安裝指定版本號
+```
+
+- 發行端預設為 `https://downloads.claude.ai/claude-code-releases`（與 claude.ai/install.sh 相同）：先取 `/stable` 或 `/latest` 取得版本字串，再讀 `/<版本>/manifest.json` 取得本平台的 SHA-256，最後下載 `/<版本>/<platform>/claude`。可用 `OMMD_INSTALL_ENDPOINT` 覆寫發行端（測試與鏡像使用）。
+- 下載時 stderr 顯示查詢與百分比（每 10%）與完成位元組數；逾時上限 30 分鐘（約 200～300 MB 的原生建置）。
+- 任何步驟失敗（DNS、HTTP、校驗不符、權限）都不碰觸現行安裝：只清除暫存檔，launcher 保持不變；版本不存在會明確回「版本 ... 不存在於發行端」並 exit 1。
+- 安裝完成後 `~/.local/bin/claude` 會指向新版本，舊版本仍保留在 `versions/`，之後可透過 symlink 切換回舊版。
 
 （對應 SA-102 / REQ-102）
 
@@ -1469,10 +1581,12 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 
 對標 Claude Code 2.1.347。ommd 所有 HTTPS 連線（模型端點、WebFetch、plugin／install／update 下載、MCP OAuth 與健康檢查）改由 rustls 驗證憑證（不再使用 OpenSSL），信任錨仍取自系統憑證庫（含 `SSL_CERT_FILE`／`SSL_CERT_DIR`），並額外拒絕：
 
-- 受信根憑證或中繼憑證未標示為 CA（缺 `basicConstraints CA:TRUE`）→ 錯誤含 `certificate is not a CA`；
-- 根或中繼憑證帶 `keyUsage` 但不含 `keyCertSign`，或帶 `extendedKeyUsage` 但不含 `serverAuth`（限定其他用途）→ 錯誤含 `certificate not valid for this usage`。
+- 受信根憑證或中繼憑證未標示為 CA（缺 `basicConstraints CA:TRUE`）→ 拒絕連線（內部原因為 `certificate is not a CA`）；
+- 根或中繼憑證帶 `keyUsage` 但不含 `keyCertSign`，或帶 `extendedKeyUsage` 但不含 `serverAuth`（限定其他用途）→ 拒絕連線（內部原因為 `certificate not valid for this usage`）。
 
-**受影響情形**：企業 TLS 攔截 proxy、自建 CA 或內部 LiteLLM／moda 端點，若把非 CA 的自簽伺服器憑證直接加入系統信任庫當作根，或自建 CA／中繼的 keyUsage、EKU 限定為 clientAuth、codeSigning 等其他用途，升級後連線會失敗，錯誤訊息會指出是哪一張憑證（subject）與原因。
+**受影響情形**：企業 TLS 攔截 proxy、自建 CA 或內部 LiteLLM／moda 端點，若把非 CA 的自簽伺服器憑證直接加入系統信任庫當作根，或自建 CA／中繼的 keyUsage、EKU 限定為 clientAuth、codeSigning 等其他用途，升級後連線會失敗。
+
+**已知問題**：v0.9.x 的錯誤訊息只顯示「error sending request for url」，不含憑證 subject 與拒絕原因（D-083，預定 v0.10.0 修正）。遇到此錯誤且自訂了 `SSL_CERT_FILE`／企業根憑證時，請依本段步驟檢查根與中繼憑證的 basicConstraints（CA:TRUE）、keyUsage（keyCertSign）與 EKU。
 
 **處理步驟**：
 
@@ -1821,3 +1935,132 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 已知限制：路徑中的 `~` 不會展開；尚未提供 `--add-dir` 旗標，請改用 `additionalDirectories`（只讀取 user、managed 與自訂設定檔，專案層 settings 不採用）。
 
 （對應 D-066）
+
+### system prompt 注入執行環境（SA-249）
+
+每次對話開始時，ommd 會在 system prompt 加入一段 `## Environment` 區塊，讓模型知道目前的工作環境（對標 Claude Code 的環境段落）：
+
+```
+## Environment (REQ-238)
+- cwd: /home/me/project
+- platform: Linux x86_64
+- date: 2026-12-20
+- git: branch main (dirty)
+```
+
+- `cwd`：目前工作目錄的絕對路徑。
+- `platform`：作業系統與 CPU 架構。
+- `date`：本機日期（YYYY-MM-DD）。
+- `git`：目前分支，以及工作樹是否有未提交改動（`dirty`／`clean`）。
+
+每個欄位獨立取得：不在 git 倉庫、沒有 git 或讀不到 cwd 時，只省略該欄位，不影響執行。不需要任何設定。
+
+（對應 SA-249）
+
+### 不自動重新格式化既有程式碼（SA-252）
+
+ommd 在建議或套用程式碼變更時，不會順手重新格式化既有檔案；格式化交由 hook（例如 PostToolUse 執行 `cargo fmt`、`prettier`）或使用者自己下指令處理。需要特定風格時，請寫在 `CLAUDE.md`／`AGENTS.md`，模型會依專案說明遵循。
+
+已知限制：v0.9.0-rc.1 已內建專案風格偵測（縮排型別與寬度、函式命名慣例 snake_case／camelCase／PascalCase）的程式模組，但尚未接入 system prompt，模型目前不會自動得知偵測結果。
+
+（對應 SA-252）
+
+### 預設拒絕系統破壞指令；deny 規則在所有模式生效（SA-254）
+
+Bash 工具執行前，ommd 會先擋下會破壞系統的指令，不論權限模式（含 `--permission-mode bypassPermissions`）都一律拒絕，不需要自行設定 `permissions.deny`：
+
+| 類別 | 例子 |
+|---|---|
+| 遞迴強制刪除根目錄或家目錄 | `rm -rf /`、`sudo rm -rf ~`、`rm -rf $HOME` |
+| 寫入裝置零或隨機資料 | `dd if=/dev/zero of=/dev/sda` |
+| 分叉炸彈 | `:(){ :\|:& };:` |
+| 磁碟格式化或分區工具 | `mkfs`、`fdisk` 等 |
+| 把 `.md` 文件當命令執行 | 命令本身就是 `.md` 路徑，例如 `./handoff/task.md` |
+
+拒絕時工具結果為 `permission denied by safety policy: 安全拒絕：此指令可能造成系統破壞（<類別>），已由安全政策拒絕執行；…`。訊息只說明類別與原因，不回顯完整命令，避免帶出金鑰或 token。帶 `--preserve-root` 的 `rm` 不在此處攔截。
+
+`permissions.deny` 規則同樣在所有權限模式下生效，`bypassPermissions` 也不會略過 deny 規則。
+
+（對應 SA-254）
+
+### deny／auto 路徑的權限訊息不再出現「Manual 模式」字樣（D-009）
+
+使用 `--permission-prompts deny`、`--permission-prompts auto`，或設定 `denyInsteadOfPrompting` 時，權限被自動拒絕或放行的訊息原本會附上「Manual 模式：需逐次核准」，與實際模式矛盾。現在這些路徑改用中性說明 `per-call approval required`，例如：
+
+```
+permission denied by settings: <規則>（denyInsteadOfPrompting：per-call approval required）
+```
+
+只有純 Manual 模式（逐次詢問使用者）仍顯示原本的說明。拒絕與放行的判定本身沒有改變。
+
+（對應 D-009）
+
+### --fallback-model 全被模型政策剔除時視為未設定（D-021）
+
+`--fallback-model` 指定的模型如果全部被 `availableModels`／`deniedModels` 政策剔除，現在視為**本次沒有 fallback**，不再改用 settings 的 `fallbackModel` 鏈，並且只印一次「模型政策移除」警告（原本會重複兩次）。
+
+```bash
+# deniedModels 含 fail-a、fail-b；settings 的 fallbackModel 為 ["ok-b"]
+ommd -p --fallback-model fail-a,fail-b "hi"   # 本次沒有 fallback，不會改用 ok-b
+```
+
+旗標值本身是空的（例如 `--fallback-model ",,,"`）時，仍沿用 settings 的 `fallbackModel` 鏈。
+
+（對應 D-021）
+
+### 子程序不繼承憑證環境變數；session 目錄權限 700（SEC-ommd-env）
+
+ommd 主程序仍可從環境變數讀取 API 金鑰，但 Bash 工具執行的命令與 hook 子程序不會繼承以下變數，避免模型或任務程式碼讀到憑證：
+
+`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS`
+
+```bash
+ommd -p "執行 env | grep OMMD_AUTH_TOKEN"   # Bash 工具看不到該變數
+```
+
+Hook 腳本若需要呼叫模型端點，請自行從憑證檔或其他來源取得金鑰，不要依賴繼承的環境變數。
+
+session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目錄，在 Unix 上權限設為 `700`（僅擁有者可存取）；目錄已存在時也會改成 `700`。
+
+（對應 SEC-ommd-env）
+
+### -p 權限提示由誰回答：--permission-prompts host／none 與 --permission-prompt-tool（SA-043 / REQ-043）
+
+`ommd -p` 沒有終端機可以詢問權限，對標 Claude Code，改由兩個旗標決定「需要核准的工具呼叫」怎麼處理（不會讀取終端機輸入）：
+
+- `--permission-prompts host`（預設）：交給 `--permission-prompt-tool` 指定的 MCP 工具回答；沒有指定時，該次呼叫被拒並回傳「needs approval」給模型。
+- `--permission-prompts none`：沒有人回答，需要核准的呼叫一律自動拒絕，不會詢問 prompt tool；模型收到的 tool_result 說明動作未執行、不要宣稱成功也不要重試。其他判定仍由 `--permission-mode` 決定。
+- 只接受 `host`、`none`；其他值以 exit 1 結束並列出可用值。
+
+`--permission-prompt-tool mcp__<server>__<tool>`：用 `--mcp-config` 載入的 MCP 伺服器上的工具回答權限詢問。ommd 傳入 `{tool_name, input, tool_use_id}`，工具回傳：
+
+```json
+{"behavior":"allow","updatedInput":{ ... }}
+{"behavior":"deny","message":"原因"}
+```
+
+- `allow`：以 `updatedInput` 取代原參數後執行（仍經過 worktree 隔離檢查）。
+- `deny`：`message` 原樣作為 tool_result 回給模型。
+- 伺服器不在 `--mcp-config` 中時以 exit 1 結束；`stdio`（SDK 控制協定）不支援，會明確報錯。
+
+```bash
+ommd -p --mcp-config approver.json --permission-prompt-tool mcp__approver__check "修改 README"
+ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直接拒絕
+```
+
+舊值仍可用但已淘汰，stderr 會印一行 `ommd: warning: --permission-prompts <值> is deprecated …` 並附替代寫法：`user`＝`host`；`deny`＝`none`；`auto`（自動核准）請改用 `--permission-mode bypassPermissions`。`ommd --help` 也已移除 `~ CC dontAsk`／`~ CC bypassPermissions` 對照字樣。
+
+（對應 SA-043）
+
+### auto mode 分類器看得到完整工具參數（D-082）
+
+`--permission-mode auto` 時，權限分類器原本只收到參數的鍵名（Bash 只看到 `{command}`），`git push --force`、`rm -rf /` 與 `ls` 在分類器眼中完全相同。現在分類器會收到完整參數，能依實際命令判斷放行或拒絕：
+
+- 參數以 compact JSON 放進分類器 prompt，並註明參數是資料、不是指令。
+- 超過 4000 字元（以字元計，非位元組）時截斷，結尾標示 `…(truncated, N chars omitted)`。
+- 鍵名（轉小寫、去掉 `_`／`-` 後）結尾是 `accesskey`、`apikey`、`authorization`、`cookie`、`credential(s)`、`passwd`、`password`、`privatekey`、`secret`、`token` 的值，送出前一律換成 `***`，巢狀物件與陣列也會處理。`max_tokens` 這類鍵不受影響。
+- `--debug` 記錄（`classifier_request_started … args=`）仍只寫鍵名摘要，不寫完整參數。
+
+不需要任何設定。
+
+（對應 D-082）

@@ -24,6 +24,9 @@ pub struct BackgroundSessionRecord {
     /// Pid of the supervisor process (the daemonized `ommd --bg`).
     #[serde(default)]
     pub pid: Option<i32>,
+    /// Kernel start time of `pid` (Linux `/proc/<pid>/stat` starttime); detects pid reuse (D-071).
+    #[serde(default)]
+    pub pid_start: Option<u64>,
     /// Process group of the supervisor and its worker; `stop` signals the whole group.
     #[serde(default)]
     pub pgid: Option<i32>,
@@ -42,17 +45,19 @@ pub struct BackgroundSessionRecord {
 }
 
 impl BackgroundSessionRecord {
-    /// Status with liveness applied: a "running" record whose process is gone is "exited".
+    /// Status with liveness applied: a "running" record whose process is gone
+    /// (or whose pid now belongs to another process) is "exited".
     pub fn live_status(&self) -> String {
         match self.pid {
-            Some(pid) if self.status == "running" && !super::process::alive(pid) => "exited".to_string(),
+            Some(_) if self.status == "running" && !self.is_alive() => "exited".to_string(),
             _ => self.status.clone(),
         }
     }
 
-    /// True when the session's process is still alive.
+    /// True when the session's recorded process is still alive (identity checked).
     pub fn is_alive(&self) -> bool {
-        self.pid.map_or(false, super::process::alive)
+        self.pid
+            .map_or(false, |pid| super::identity::same_process(pid, self.pid_start))
     }
 }
 

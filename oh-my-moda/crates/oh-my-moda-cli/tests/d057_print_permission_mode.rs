@@ -79,6 +79,13 @@ fn start_stub(target: &Path, classifier_reply: &'static str) -> (u16, Arc<Mutex<
         let mut main_turns = 0usize;
         for stream in listener.incoming().take(32) {
             let Ok(mut stream) = stream else { break };
+            // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+            let mut head = [0u8; 4];
+            if matches!(stream.peek(&mut head), Ok(4)) && &head == b"GET " {
+                let _ = read_request(&mut stream);
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                continue;
+            }
             let body = read_request(&mut stream);
             let (sse_body, json_body) = if body.contains(CLASSIFIER_MARK) {
                 turn(serde_json::json!([{"type":"text","text":classifier_reply}]), "end_turn")
@@ -142,6 +149,7 @@ fn run_print(mode: Option<&str>, classifier_reply: &'static str) -> Outcome {
         .env("OMMD_MEMORY_DIR", memory.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda") // D-064：未設模型不送請求
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")
