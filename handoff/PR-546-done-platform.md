@@ -13,3 +13,7 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-21 CI NOREGRESS run=50685928130 base=50670972931 known=7（7 個 sa043 失敗均為 base 已知，未回歸）；docs/test-reports/D-065.md 與 docs/qa/D-065.md 已 commit 3e11d363e（usage.md 無 D-065 段落，無使用者入口，不改動）；worktree 與分支 D-065-swe-20262092 已清理；lead wD:pT 已通知（不通知 coordinator）。
+
+**Done：** PR #546 D-065 收尾完成，CI 未回歸，報告已歸檔。
