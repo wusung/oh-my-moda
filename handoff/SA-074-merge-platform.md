@@ -50,3 +50,5 @@ cd946e05b Merge branch 'main' into SA-074-swe-20262019
 - FR-016-03：`--run` 提示列 Ctrl+C 兩次 → rc 0。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #519 ae35984771e1925d8c1cd2f3c56cf107cef258bd（pr_merge.py）

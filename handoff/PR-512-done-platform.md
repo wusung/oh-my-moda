@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50610493137 base=50609939812 known=18`
+- 報告：新建 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-071.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-071.md（含 review FAIL head 47cb18c7749a 退回紀錄）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「stop／respawn 送訊號前核對程序身分（D-071）」段；commit 1b2102b4f
+- 清理：worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-071-swe-20262002 已移除；分支 D-071-swe-20262002 已以 -d 刪除
+- 通知：已以 herdr 通知 lead（wD:pT）
+**收尾完成：** 2026-12-20 19:37
+**Done：** 2026-12-20 19:37
