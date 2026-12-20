@@ -41,7 +41,7 @@ class SweSeq(unittest.TestCase):
         return r.returncode, r.stdout.strip()
 
     def test_concurrent_two_processes_never_same_number(self):
-        code = ("import sys; sys.path.insert(0, %r); import swe_seq\n"
+        code = ("import sys; sys.path.append(%r); import swe_seq\n"
                 "for _ in range(40): print(swe_seq.alloc(%r, floor=0), flush=True)\n") % (str(SS.parent), str(self.root))
         ps = [subprocess.Popen([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE, text=True, env=self.env())
               for _ in range(2)]
