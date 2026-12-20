@@ -7,6 +7,7 @@
 # 判定以 `-p --output-format stream-json --verbose` 的 user 事件 tool_result.is_error 為準；送回模型的 request body 為輔助證據。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 obs()  { echo "OBS  $1 $2"; }

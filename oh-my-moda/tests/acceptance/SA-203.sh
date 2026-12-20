@@ -11,6 +11,7 @@ info() { echo "INFO $1 $2"; }
 want() { [[ "$WANT" == *" $1 "* ]]; }
 command -v jq >/dev/null && command -v git >/dev/null || { echo "需要 jq、git"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub /v1/models 回 moda
 SB_HOME0=$HOME
 
 ROOT="$SB/acc-sa203-$(date +%H%M%S)"; mkdir -p "$ROOT/tools" || exit 2

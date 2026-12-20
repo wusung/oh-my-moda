@@ -61,3 +61,5 @@
 
 **封存（triage，2026-12-20）：** `BACKPORT OK D-076-backport-v0.9.0 5aecc7f85251`。驗證：cargo test --workspace --no-fail-fast passed=1722 failed=0；MODULE-LINT OK 452。plan-picks 0.9.0：`REVERT 8c2e6d9 D-023`（既有）＋`MERGE D-076-backport-v0.9.0@5aecc7f`，picks=1 reverts=1；dry-check `RELEASE WOULD-RUN v0.9.0-rc.1`。PM 交辦單：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-sha-include-silent-coordinator.md（MAIN-CI-fail ID 不被 release.sh 認的根因追蹤）。
 **不需修：** 本線已由 D-076 backport 修復，下一輪 release.sh 重試 rc.1。
+
+（release.sh 2026-12-20 18:27:08：v0.9.0-rc.1 出版 PASS，本單結案歸檔）

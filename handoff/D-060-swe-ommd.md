@@ -199,3 +199,40 @@ MODULE-LINT OK 455
 16. Bash：module_lint（同 Step 4）。
 17. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd add -A oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd commit -m "D-060: anthropic 路徑依模型清單上限決定 max_tokens 預設（試跑）"`。
 18. 在 `## Reply` 的第二階段之後加「### 第三階段」：commit、cargo check 末行、lint 末行，以及陷阱的三個回答。
+
+（第三階段修正 commit 8c60e423e，OMMD-WATCH 審查通過；cargo check -p model -p cli --tests Finished、lint OK 455。）
+
+## 第四階段（OMMD-WATCH 2026-12-20 追加）：moda 路徑共用同一套（Lead 裁決「anthropic 與 moda 共用同一個函式」）
+
+同一 worktree、同一分支，接在 8c60e423e 之後。
+
+### 背景（OMMD-WATCH 以 8c60e423e 核對）
+- `$WT/crates/oh-my-moda-model/src/moda.rs`（261 行）：
+  - `generate`（:90 起）組 payload 時 `"max_tokens": resolve_max_tokens(DEFAULT_MAX_TOKENS)`（約 :113）；
+  - 請求是 `POST {endpoint}/chat/completions`，認證 header 是 `Authorization: Bearer <key>`（:125-126），**不是** anthropic 的 `x-api-key`；
+  - `self.endpoint` 本身已含 `/v1`（例：`https://api.moda.ai/v1`），所以模型清單網址是 `{endpoint}/models`；
+  - `self.model` 是 `Option<String>`，`generate` 內已解出 `model: &str`；
+  - `fn with_model`（:165）用結構字面值建構 `ModaModel`。
+- `$WT/crates/oh-my-moda-model/src/model_limits.rs` 的 `cached_models_json(client, url, api_key)` 寫死 anthropic header。
+
+### 範圍
+1. `model_limits.rs`：
+   - 新增 `pub async fn cached_models_json_with_headers(client: &reqwest::Client, url: &str, headers: &[(&str, String)]) -> Option<serde_json::Value>`，把現有的抓取與快取邏輯搬進來，header 改由參數逐一加入；
+   - 原 `cached_models_json(client, url, api_key)` 改成一行委派：傳 `[("x-api-key", api_key.to_string()), ("anthropic-version", "2023-06-01".to_string())]`。簽名不變，anthropic.rs 不用改；
+   - 快取鍵維持 url。
+2. `moda.rs` 的 `generate`：在組 payload 前算
+   `let default = match cached_models_json_with_headers(&self.client, &format!("{}/models", self.endpoint.trim_end_matches('/')), &[("Authorization", format!("Bearer {}", api_key))]).await { Some(json) => limits_from_models_json(&json, model).default_max_tokens(), None => DEFAULT_MAX_TOKENS };`
+   再把 `resolve_max_tokens(DEFAULT_MAX_TOKENS)` 改成 `resolve_max_tokens(default)`，並更新 :110 附近的註解。若 `generate` 會因此超過 100 行，就把這段抽成 `impl ModaModel` 的私有 async 方法。
+3. 測試加在 `model_limits/tests.rs`：`cached_models_json_with_headers` 對另一個連不上的網址（例如 `http://127.0.0.1:1/v1/moda-models`）回 None，並且 `MODELS_CACHE` 有這個鍵。**不要用和既有測試相同的網址**：快取是全程序共用的，網址相同會互相干擾。
+
+### 陷阱
+- 金鑰只能放進 header，不能出現在快取鍵、錯誤訊息或任何輸出裡。
+- 不要改 `with_model`：`ModaModel` 這次沒有加欄位，字面值不用動。若你加了欄位，就要一起補。
+
+### Steps（第四階段）
+19. Read `moda.rs` 第 1-10、50-135、160-175 行，以及 `model_limits.rs` 全檔。證據：貼行號。
+20. Edit 範圍 1～3。證據：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd diff --stat`。
+21. Bash：`cd $WT && timeout 600 cargo check -p oh-my-moda-model -p oh-my-moda-cli --tests 2>&1 | tail -30`（最多 2 次；禁止 cargo test／build／clippy）。
+22. Bash：module_lint（同 Step 4）。
+23. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd add -A oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-ommd commit -m "D-060: moda 路徑共用模型清單上限（試跑）"`。
+24. 在 `## Reply` 加「### 第四階段」：commit、cargo check 末行、lint 末行。

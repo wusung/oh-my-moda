@@ -12,6 +12,7 @@ skip() { echo "SKIP $1 $2"; }
 
 mkdir -p "$SB" || exit 2; SB=$(cd "$SB" && pwd -P)
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id
 # gh 唯讀查詢在切換沙盒 HOME 之前執行（沿用使用者既有 gh 登入，不讀取其設定檔內容）
 J=$(cd /home/ubuntu/Workspace/oh-my-moda && gh run view "$RUN" --json headSha,conclusion,jobs 2>&1)
 J6=$(cd /home/ubuntu/Workspace/oh-my-moda && gh run view "$RUN_RC6" --json headSha,jobs 2>&1)
