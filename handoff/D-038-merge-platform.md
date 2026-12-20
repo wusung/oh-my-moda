@@ -46,3 +46,5 @@ cb939a7d3 D-038: tool_result is_error 改由結構化結果判定，移除字串
 - `module_lint.py --repo .`：`MODULE-LINT OK 359`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #444 c05267d14ea2890c441fb5f8b280730238eaa3b5（pr_merge.py）

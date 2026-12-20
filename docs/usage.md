@@ -1133,6 +1133,21 @@ ommd -p "..." --output-format stream-json | jq -c 'select(.type == "user") | .me
 
 （對應 D-035）
 
+### is_error 依結構化結果判定（D-038）
+
+tool_result 的 `is_error` 改依工具實際結果判定，不再從輸出文字猜測：
+
+- 工具成功，輸出卻含 `Error`／`error:` 字樣（例：`grep Error log.txt`、讀到含錯誤訊息的檔案）→ `"is_error": false`（修正前會誤標為 true）。
+- Bash 指令結束碼非 0，或被訊號中止 → `"is_error": true`（對標 Claude Code）。
+- 工具執行失敗、權限拒絕、hook deny、找不到工具 → `"is_error": true`（同 D-035）。
+- 互動模式與 `-p`（含 `--output-format stream-json`）判定一致。
+
+```bash
+ommd -p "執行 false" --output-format stream-json | jq -c 'select(.type == "user") | .message.content[]? | select(.type == "tool_result") | .is_error'
+```
+
+（對應 D-038）
+
 ### instance 測試操作真實 herdr（D-004）
 
 instance 測試現在會操作真實 herdr（建 swe-999 tab、對 lead 打 moda/esc），並修正 instance root_pane 路徑與 ETXTBSY 並行寫入競態。instance 整合測試 9/9，cargo test/workspace 全綠。

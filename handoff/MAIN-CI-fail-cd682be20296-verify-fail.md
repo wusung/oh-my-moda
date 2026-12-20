@@ -11,3 +11,14 @@
 **建議修正點：** 在修正 worktree 改 deny.toml（Edit），跑 `cargo deny check licenses`（若本機無 cargo-deny 則 `cargo install cargo-deny --locked` 後跑）與 `cargo deny check bans advisories` 確認無新錯；commit 訊息以 `MAIN-CI-fail-cd682be20296:` 開頭；`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-CI-fail-cd682be20296` 開 PR。不要 rebase／force，不直接執行 gh。
 
 **分類：** 實作缺陷（CI 設定）
+
+## 重驗：PR #460 merge-guard FAIL（head aa4174873369138d319714a6f86c182827372acd）
+**來源：** 任務分支 `MAIN-CI-fail-cd682be20296-swe-20261923` 的 PR #460 merge-guard FAIL（head aa4174873369138d319714a6f86c182827372acd），PR https://github.com/wusung/oh-my-moda/pull/460
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-CI-fail-cd682be20296` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
