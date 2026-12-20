@@ -272,6 +272,7 @@ impl Classifier {
 /// 執行一次分類器閘門判定，回傳 ClassifierDecision（loop_.rs 再映射到 ToolPermission）。
 ///
 /// 失敗時 fail-closed，組裝含模型名、失敗類別與指引的訊息（FR-180-05 / FR-180-06）。
+/// 失敗（無法核實）時另記錄到 `unchecked_action`，供 `-p` 以失敗結束（REQ-124 FR-124-01）。
 pub async fn classifier_gate(
     settings: &Settings,
     classifier_model: Option<&str>,
@@ -280,10 +281,31 @@ pub async fn classifier_gate(
     session_id: &str,
     interactive: bool,
 ) -> ClassifierDecision {
-    let shown = match tool_args.get("command").and_then(Value::as_str) {
+    let decision =
+        classifier_gate_inner(settings, classifier_model, tool_name, tool_args, session_id, interactive).await;
+    if let ClassifierDecision::Failed(msg) = &decision {
+        crate::unchecked_action::record(&shown_action(tool_name, tool_args), msg);
+    }
+    decision
+}
+
+/// 動作顯示字串：有 `command` 參數時為 `Tool(cmd)`，否則為工具名稱。
+fn shown_action(tool_name: &str, tool_args: &Value) -> String {
+    match tool_args.get("command").and_then(Value::as_str) {
         Some(cmd) => format!("{tool_name}({cmd})"),
         None => tool_name.to_string(),
-    };
+    }
+}
+
+async fn classifier_gate_inner(
+    settings: &Settings,
+    classifier_model: Option<&str>,
+    tool_name: &str,
+    tool_args: &Value,
+    session_id: &str,
+    _interactive: bool,
+) -> ClassifierDecision {
+    let shown = shown_action(tool_name, tool_args);
     let model_name = classifier_model
         .map(|s| s.to_string())
         .unwrap_or_else(|| settings.model_name());

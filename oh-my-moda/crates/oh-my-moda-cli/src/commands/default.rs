@@ -5,6 +5,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 mod print_output_style;
+mod unchecked_action;
 
 /// REQ-071: configure Agent tool for subagent text forwarding in `--print` mode.
 fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
@@ -218,16 +219,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         match print_agent.run(prompt_text, None).await {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
-                match output_format {
-                    "json" | "stream-json" => {
-                        println!("{}", make_result(false, "success", &answer));
-                    }
-                    _ => {
-                        println!("{}", answer);
-                    }
-                }
-                let _ = io::stdout().flush();
-                std::process::exit(0);
+                unchecked_action::finish(output_format, &answer, &make_result); // REQ-124
             }
             Err(e) => {
                 let msg = crate::commands::setup_token::describe_model_error(&e, &print_settings);
