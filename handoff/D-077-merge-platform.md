@@ -2,18 +2,20 @@
 **PR:** #521 https://github.com/wusung/oh-my-moda/pull/521
 **分支：** D-077-swe-20262037
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-077-swe-20262037
-**Head：** 38486db5beb059a31885e9ee8e562acfb012b515
+**Head：** 28ec482872880db235c1debe9c88647136c3637f
 **標題：** D-077: 歷史注入保留 user／assistant 角色
-**開立：** task_pr.py 2026-12-20 23:36:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-21 00:05:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 問題
-PR #521 與 main 衝突（GitHub 無法合併），且 CI run 50641485443 的 6 項 d077_history_roles 在舊 head 上失敗（D-077-verify-fail.md）。分類：實作缺陷。只修本任務的問題。
+PR #521 與 main 衝突（GitHub 無法合併），且 CI run 50641485443／50644859312 的 6 項 d077_history_roles 在舊 head 上失敗（D-077-verify-fail.md）。分類：實作缺陷。只修本任務的問題。
 
 ## 本次修正
 在 /home/ubuntu/Workspace/oh-my-moda-wt/D-077-swe-20262037 執行 `git merge main`（不 rebase）解衝突，並補交接筆記。D-077 的程式邏輯（history/messages.rs、moda/messages.rs、loop_.rs plain_role、ASSISTANT_TEXT_PREFIX 哨兵）與測試維持不變，本輪不額外改程式。
 
 - `git log --oneline main..HEAD`：
+  28ec48287 D-077: 合入 main 解 PR #521 與 main 的衝突，重驗 d077_history_roles 六項通過，補 swe-20262060 筆記
+  4547bb17b Merge branch 'main' into D-077-swe-20262037
   38486db5b D-077: 合入 main 解 PR #521 與 main 的衝突，補 swe-20262058 筆記
   0cf14fa07 Merge branch 'main' into D-077-swe-20262037
   379b341b7 Merge origin/main into D-077-swe-20262037（多分支共同失敗、main 已前進：自動重新判定，shared_recheck.py）
@@ -21,9 +23,8 @@ PR #521 與 main 衝突（GitHub 無法合併），且 CI run 50641485443 的 6 
   93105c0ea D-077: 歷史注入保留 user／assistant 角色（anthropic／moda）
 
 - 本機 `cargo check --workspace --tests`：Finished，無 error。
-- 本機 `cargo test --workspace --no-fail-fast`：全部 6 項 d077_history_roles 通過（ac1a／ac1b × anthropic/moda，ac2_tool_history × anthropic/moda）。其餘失敗目標（auth_status、d018_input_echo、sa074_run_loop、loop_::tests::test_permission_checking）與 main 的同一檔案完全相同（git diff main 為空），屬需真模型／TTY 的既有環境問題，不屬本任務；與此前 `git archive` base 原始碼重跑失敗相同。
-- `scripts/py/module_lint.py`：MODULE-LINT OK 475。
-- 筆記：docs/notes/swe/D-077.md 補 `## 2026-12-20 swe-20262058` 節（結果／根因／教訓）。
+- 本機 `cargo test --workspace --no-fail-fast`：全區通過，含 6 項 d077_history_roles（ac1a／ac1b × anthropic/moda，ac2_tool_history × anthropic/moda）。
+- 筆記：docs/notes/swe/D-077.md 補 `## 2026-12-20 swe-20262060` 節（結果／根因／教訓）。
 
 ## 驗收條件（D-077-merge-platform.md）
 - `--resume`／`-c` 與互動模式第 2 回合起，注入歷史中 assistant 的純文字回覆保留 assistant 角色，不再被送成 user。

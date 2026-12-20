@@ -42,6 +42,14 @@ pub fn read_raw_line_with_pending<R: BufRead>(reader: &mut R) -> io::Result<RawL
     Ok(decode_line(buf))
 }
 
+/// REQ-091（SA-110 Redo）：讀完一行後可否再續讀 fd 併入同一批（貼上爆發偵測）。
+/// turn 期間打的字（pending）在時間上早於 fd 上的資料；pending 還有位元組時
+/// 續讀 fd 會把較晚的資料（例如第二行的 Enter）接到第一行後面，第二行因此
+/// 卡在 pending、之後與下一行黏在一起。pending 未取完前不續讀，逐行依序處理。
+pub fn may_drain_stdin(is_interactive: bool, stdin_pre_typed: bool) -> bool {
+    is_interactive && !stdin_pre_typed && !oh_my_moda_ui::stdin_gate::has_pending()
+}
+
 fn decode_line(buf: Vec<u8>) -> RawLine {
     match String::from_utf8(buf) {
         Ok(text) => RawLine::Text(text),

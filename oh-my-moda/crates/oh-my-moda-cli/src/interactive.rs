@@ -92,16 +92,16 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
     // FR-249-01 / AC-249-01：前四行 = Session（app.rs 已印）、單行啟動警告（多條合併）、版本號、
     // 然後才是「Type /help for available commands.」。
-    let (mut settings, warnings) = collect_startup_warnings(
+    let (mut settings, mut warnings) = collect_startup_warnings(
         args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(),
     );
+    crate::setup::auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings); // D-057 閘門套用後才決定 D-070 說明
     if !warnings.is_empty() { eprintln!("{}", warnings.join(" ; ")); }
     println!("{}", ommd_version());
     println!("Type /help for available commands.");
     io::stdout().flush().unwrap();
 
     let current_dir = current_dir_display();
-    apply_permission_mode(&mut settings, args.permission_mode); // D-057
     let settings = Arc::new(crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools)); // REQ-013
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
@@ -163,10 +163,10 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 std::process::exit(1);
             }
         }
-        // Extracted files live in the agent-owned temp dir; drop the
-        // downloaded archive now.
+        // Extracted files live in the agent-owned temp dir; drop the downloaded archive now.
         }
     }
+    crate::session_plugins::load_installed_plugins(&mut agent, args.safe_mode, args.bare); // D-092：在 --plugin-dir/--plugin-url 之後，明確指定者優先
     // REQ-200: render tool calls/results and intermediate model text in the
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
@@ -320,7 +320,7 @@ fn read_stdin_units(
         NextLine::Line(mut raw) => {
             crate::prompt_sigint::reset();
             // 預先輸入不做 drain 併入（各行各自提交）；阻塞後資料塊視為貼上爆發（FR-201-02，AC-201-01/05）。
-            if is_interactive && !stdin_pre_typed {
+            if oh_my_moda_cli::line_input::may_drain_stdin(is_interactive, stdin_pre_typed) {
                 drain_available_stdin(&mut raw, false);
             }
             let mut inputs = Vec::new();
