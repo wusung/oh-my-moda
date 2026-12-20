@@ -151,7 +151,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
         print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
-        load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
+        load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
         // Resolve MCP config for print mode
         let mcp_config = resolve_mcp_config(&args);

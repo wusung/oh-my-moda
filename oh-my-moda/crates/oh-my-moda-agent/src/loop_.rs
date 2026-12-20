@@ -5,6 +5,7 @@ use crate::tool::sandbox::bash_deny_reason;
 use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
 mod d009_manual_reason;
+mod debug_tools;
 mod empty_response;
 mod max_turns;
 mod merge_args;
@@ -827,16 +828,12 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            let tool_definitions = self.tool_definitions();
+            let tool_definitions = debug_tools::announce(self.tool_definitions());
 
             // Generate a response from the model with tool definitions.
             // An event sink registered via SA-012 streams raw model SSE events
             // (wrapped as `stream_event` when enabled); REQ-174 wraps the call
             // in the fallback-model chain (5xx-only switching).
-            if env::lookup_env("OMMD_DEBUG").is_some() {
-                let tool_names: Vec<String> = self.tools.keys().cloned().collect();
-                eprintln!("ommd: tools: [{}]", tool_names.join(", "));
-            }
             let model_spinner =
                 crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
             let gen_result = self
@@ -970,7 +967,7 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            let tool_definitions = self.tool_definitions();
+            let tool_definitions = debug_tools::announce(self.tool_definitions());
 
             // Generate a response from the model with tool definitions (REQ-174 fallback chain).
             let model_spinner =
