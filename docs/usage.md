@@ -283,6 +283,7 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 ```
 
 - 每個 session 第一次用到某個伺服器時才啟動（lazy），之後重複使用同一個程序；ommd 結束時一併結束。
+- 結束時的清理（D-036 Redo）：ommd 正常結束、`-p` 完成，或收到 SIGINT（Ctrl+C）／SIGTERM／SIGHUP 時，會依序關閉伺服器的 stdin、等候寬限時間、送 SIGTERM、再送 SIGKILL。即使伺服器忽略 stdin 關閉或 SIGTERM，或仍有工具呼叫在執行，ommd 結束約 2 秒後也不會殘留 MCP 伺服器程序。ommd 本身的結束狀態不變。
 - 支援 `tools/list`、`tools/call`、`resources/read`。工具回 `isError: true` 時，該 tool_result 標為錯誤。
 - 伺服器的 stderr 會被擷取，不混入 ommd 的輸出。
 - 伺服器程序中途結束後，之後的呼叫回 `not running`，不會自動重啟（對齊 Claude Code）。
