@@ -521,11 +521,38 @@ ommd auth logout                                    # 清除
 
 （對應 SA-048）
 
-### ultrareview 功能（對應 SA-060）
+### ommd ultrareview 多代理深度審查（對應 SA-060 / REQ-060）
 
-提供程式碼審查回饋，透過 `/code-review --stack` 等方式對堆疊分支進行多維度審查，產出可操作的審查發現。
+`ommd ultrareview [target] [options]` 在本機以 4 個審查代理並行審查變更，再由 1 個驗證代理複核，輸出全部發現（含 Nit／Pre-existing，不設上限）。4 個審查代理分別負責：正確性、資安、慣例（AGENTS.md／CLAUDE.md／REVIEW.md）、測試與回歸。互動模式中的 `/code-review ultra [target]` 執行同一套審查。
 
-（對應 SA-060）
+**target**：
+
+- 省略：目前分支相對預設分支的變更。
+- 數字或 `#數字`：PR／MR，以 `gh pr diff`／`glab mr diff` 取得；取不到就停止，不會改審目前分支。
+- 其他字串：視為基礎分支，審查 `<base>...HEAD`；分支不存在時報錯。
+
+**options**：
+
+| 選項 | 說明 |
+|---|---|
+| `--json` | stdout 只輸出 JSON（含 `failed_agents`） |
+| `--post` | 把結果以一則一般留言發到 PR／MR（`gh pr comment`／`glab mr note`）；target 不是 PR 時先報錯 |
+| `--no-post` | 不發留言 |
+| `--timeout <minutes>` | 整體逾時，預設 45，最小 1；逾時以非零結束、不印結果 |
+| `--trust-workspace` | 略過工作區信任確認 |
+
+- 工作區信任：未加 `--trust-workspace`、且目前資料夾不在 `~/.config/ommd/trusted-folders` 時，在終端機上會詢問並記住；非終端機（如 CI）直接報錯。
+- 部分代理失敗：成功的審查代理 ≥ 2 時照常完成，並在輸出與 `--json` 的 `failed_agents` 註明；少於 2 時以非零結束、不印結果。
+- 不接雲端審查服務，全部在本機以目前設定的模型執行。
+
+```bash
+ommd ultrareview                         # 審目前分支
+ommd ultrareview 448 --post              # 審 PR #448 並把結果發成留言
+ommd ultrareview main --json > review.json
+ommd ultrareview --timeout 10 --trust-workspace
+```
+
+（對應 SA-060 / REQ-060）
 
 ### claude doctor 子命令（對應 SA-065）
 
@@ -972,7 +999,7 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 - `--fix`：產生修正 patch 並以 `git apply` 套用到工作區。
 - 給了未知旗標會指出是哪一個，並列出所有有效旗標。
 
-輸出為編號清單，每項含 `檔案:行號`、標籤（Pre-existing／Nit／Security）與 Suggested fix；沒有問題時顯示 `Code review found no issues.`。`/code-review ultra`（雲端審查）尚未支援，會直接報錯、不在本機審查。此指令只能由使用者輸入，模型不會自行啟動。
+輸出為編號清單，每項含 `檔案:行號`、標籤（Pre-existing／Nit／Security）與 Suggested fix；沒有問題時顯示 `Code review found no issues.`。`/code-review ultra [target]` 改走本機多代理深度審查（同 `ommd ultrareview`，見該段），不能與 `--comment`、`--fix`、`--include-*`、`--max-findings` 併用。此指令只能由使用者輸入，模型不會自行啟動。
 
 ```text
 /code-review                         # medium，審目前分支已提交的變更
