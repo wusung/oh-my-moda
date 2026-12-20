@@ -19,3 +19,8 @@
 **來源：** 推進器：分支 `D-067-swe-20262013` 的 PR #517 第 5 次退回：CI FAIL（run 50642203382）
 **先前退回的 head：** 1f105a24cd60、45ae5b097cea、496a58ac1a57、8a3761810607（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-067-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head b826ae7867c209446a0e90a6749777e8897beed1）
+**來源：** 推進器：分支 `D-067-swe-20262013` 的 PR #517 第 6 次退回：CI FAIL（run 50646563432）
+**先前退回的 head：** 1f105a24cd60、45ae5b097cea、496a58ac1a57、8a3761810607、d86db92f3080（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-067-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
