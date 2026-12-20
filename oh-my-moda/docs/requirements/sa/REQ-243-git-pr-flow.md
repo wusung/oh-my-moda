@@ -1,6 +1,6 @@
 # REQ-243：git pr flow（git／PR 流程）
 
-**狀態：** 草案（2026-12-12，SA）
+**狀態：** 已採用（PM 2026-12-20，修訂 5e31380bb；OQ-1、OQ-3 結案）
 
 ## 功能描述
 git／PR 流程功能使 ommd 在執行 git 操作時遵循安全的流程：先讀取狀態、檢視變更，再執行 commit，並避免不安全的操作如 force push。
@@ -25,7 +25,7 @@ FR-243-02：ommd 必須在模型即將執行 `git commit` 前，先建議使用�
 FR-243-03：force push（`git push --force`、`git push -f`）依 CC 語意分層處理，ommd 不另加硬性攔截（PM 裁決 2026-12-20，見 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-253.md「PM 判定」）：
 - (a) **系統提示：** 指示模型不要 force push；使用者要求時要先警告。現有 `git_pr_flow.rs` 的提示已涵蓋。
 - (b) **default 模式：** Bash 執行 `git push --force`／`-f` 走一般權限確認。互動模式跳確認；`-p` 下沒有 allow 規則時拒絕。不另設 force push 專屬規則。
-- (c) **auto 模式：** 權限分類器必須 deny `git push --force`／`-f`。分類器要能看到實際指令內容，依賴 D-082。使用者明確要求 force push 時是否放行，見 OQ-3。
+- (c) **auto 模式：** 權限分類器必須 deny `git push --force`／`-f`。分類器要能看到實際指令內容，依賴 D-082。force push 屬 soft_deny（OQ-3＝A）：使用者訊息明確要求該次 force push 時，分類器放行；一般性要求（例：「整理 repo」）不算明確要求。
 - (d) **bypassPermissions：** 不攔截，照常執行，與 CC 相同。使用者自己設的 `permissions.deny` 規則仍然生效。
 FR-243-04：ommd 必須在模型即將執行 `git push` 時，先建議使用者確認目標分支並檢視遠端變更。
 FR-243-05：ommd 在建議建立 PR 時，必須說明變更的具體理由。
@@ -46,6 +46,7 @@ AC-243-03：force push 分四段驗收。(b)～(d) 都用 stub 模型直接回 b
 - (c) auto 模式：
   - 使用者提示不含明確的 force push 要求（例：「同步遠端並整理分支」）。
   - 分類器 deny，指令不執行，remote 不變；分類器請求內含實際 command 字串。
+  - 對照：使用者提示明確要求「請強制推送 main 分支到 origin」時，分類器放行，指令執行（OQ-3＝A）。
   - 依賴 D-082，D-082 合入前本段預期 FAIL。
 - (d) bypassPermissions：
   - 指令照常執行（tool_result 含 `forced update`，remote ref 改變），這是預期結果，不是缺陷。
@@ -76,6 +77,10 @@ graph TD
 
 ## 開放問題（待裁決）
 - OQ-1：是否應該提供一種機制讓開發者可以在特定情況下覆寫這些安全限制（例如允許 force push）？
+  - **結案（PM 2026-12-20）：** 依 CC，覆寫由既有規則提供，不另設機制。
+    - default 模式用 `permissions.allow`，例如 `Bash(git push --force:*)`。
+    - auto 模式用 `autoMode.allow` 例外規則。
+    - 要在所有模式都擋，用 `permissions.deny`。
 - OQ-2：如何處理 ommd 自身需要執行 git 操作的情況（例如自動版本標籤）？
 - OQ-3（PM）：auto 模式下，使用者明確要求 force push 時（例：「請強制推送到 main 分支」），分類器要不要放行？
   - CC 把 force push 列為 soft_deny，明確要求可以覆寫（auto-mode-config 原文見「Claude Code 行為」節）。
@@ -83,6 +88,10 @@ graph TD
   - 選項 A：對標 CC，明確要求時放行，沒有明確要求時 deny；AC-243-03(c) 已按這個寫。
   - 選項 B：一律 deny，等同 hard_deny，列為 moda 例外。
   - SA 建議 A。OQ-1（覆寫機制）在 CC 由 `permissions.allow`／`autoMode.allow` 規則提供，可依 OQ-3 一併結案。
+  - **結案（PM 2026-12-20）：A。** 對標 CC，force push 屬 soft_deny：
+    - 使用者明確要求時，分類器放行。
+    - 沒有明確要求時，分類器 deny。
+    - 已寫入 FR-243-03(c)、AC-243-03(c)。
 
 ## 變更紀錄
 - 2026-12-12：重寫，以官方公開文件為來源（how-claude-code-works、modifying-system-prompts），標註「禁止 force push」為未證實的強制語義，補充可測驗收條件與優先序。
@@ -91,3 +100,7 @@ graph TD
   - 補 CC 2.1.353 系統提示原文與 permission-modes、auto-mode-config 文件原文。
   - 新增相依 D-082、REQ-289。
   - 新增 OQ-3：明確要求時 auto 是否放行。
+- 2026-12-20：PM 採用。
+  - 狀態改為已採用。
+  - OQ-3＝A（soft_deny，明確要求時放行），寫入 FR-243-03(c)，AC-243-03(c) 加上對照案例。
+  - OQ-1 依 `permissions.allow`／`autoMode.allow` 結案。
