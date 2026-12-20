@@ -156,6 +156,7 @@ review_running() { # review tab 是否在跑：開工紀錄的 pane 還在（建
 redo_clarify_ids() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && echo "$i"; done | tr '\n' ' '; }
 redo_next() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && continue; no_redispatch "$a" && continue
   python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending "$i" >/dev/null && continue   # qa 已追加「## 重驗」段、待 PM 判定或改 Done → 不派 dev（推進器規則 3 改推 PM；2026-12-20 SA-113 swe-20261898）
+  python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" held "$i" && continue   # backlog 列含 [no-redo-dispatch] → 維持 Redo 但不派 dev（redo_hold.py；2026-12-20 REDO-hold-SA-058）
   redo_handled "$i" || { echo "$i"; return 0; }; done; return 1; }
 redo_active() {   # 目前在做 Redo 的 swe tab（其最新交接單的 Task ID 是 Redo）
   local l h id r=" $(redo_ids) "
