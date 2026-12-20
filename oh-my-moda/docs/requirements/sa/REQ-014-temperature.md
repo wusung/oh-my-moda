@@ -1,3 +1,8 @@
+> **2026-12-20 SA 重核：非 Claude Code 選項，建議 PM 將 backlog SA-072 改 Rejected。**
+> - 證據：CC 2.1.353 `claude -p hi --temperature 0.5` → `error: unknown option '--temperature'`；`claude --help` 沒有 temperature 相關選項。
+> - ommd 現況：`crates/oh-my-moda-cli/src/args.rs` 沒有 `--temperature`（rg 無結果），所以不需要移除程式碼。
+> - 依「對標 Claude Code」原則，本 REQ 不實作；以下保留原文作為紀錄。
+
 # 功能說明
 `--temperature <value>` 允許使用者設定抽樣溫度，以控制生成回應的隨機性與多樣性。值介於 0.0~2.0，預設 0.7。
 
@@ -20,3 +25,6 @@
 # 驗收條件（可測試）
 - AC-014-01：執行 `ommd --temperature 1.2 --print "test"` 時，系統回傳 `Temperature set to 1.2`（或在後續生成過程中體現）且退出碼 0。
 - AC-014-02：執行 `ommd --temperature 3 --print "test"` 時，系統回報 `Error: temperature must be between 0.0 and 2.0` 並退出碼非 0。
+
+# 變更紀錄
+- 2026-12-20：SA 重核：非 CC 選項，建議 Rejected（PM DONE-NOEVID 核對 23f8095e6）。

@@ -1,3 +1,5 @@
+> **已併入 REQ-024（PM 2026-12-20，backlog 57bb45803，REQ-024 OQ-2）。** `--no-chrome` 在 API key 登入下與 `--chrome` 一樣不生效，沒有可獨立驗收的行為。backlog SA-058 在 v0.8.0 promote 後改為 Superseded by SA-024。以下保留原文作為紀錄，不再維護。
+
 # 功能描述
 --no-chrome 選項用於關閉 Claude Code 在 Chrome 模式下的運行，即不在 Chrome 瀏覽器中打開介面。
 
