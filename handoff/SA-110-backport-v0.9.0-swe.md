@@ -1,6 +1,6 @@
 **Task ID:** SA-110-backport-v0.9.0（出版阻斷，可搶佔 swe 名額）
 **From:** lead（wD:pT）
-**To:** rel-swe-20262069（出版阻斷，搶佔 rel-swe 名額）
+**To:** rel-swe-20262072（出版阻斷，搶佔 rel-swe 名額；Codex 需瀏覽器登入，改用 pane run 直接執行 git）
 **日期：** 2026-12-21
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-110-backport-v0.9.0（分支 SA-110-backport-v0.9.0，基底 v0.9.0-rc.4 @ 05f4f5c8d）
 **背景：** v0.9.0-rc.5 卡出版，SA-110（PR #528，merge 49551a9eb）需 backport 到 release/v0.9.0。backport 分支已從 v0.9.0-rc.14 建立，工作樹就緒。

@@ -2,9 +2,9 @@
 **PR:** #535 https://github.com/wusung/oh-my-moda/pull/535
 **分支：** SA-111-swe-20262057
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-111-swe-20262057
-**Head：** 747d01498bdd56284f973dca9ecce6267df27c87
+**Head：** b9aea8af6a6d18022288e26a6982e748726f4377
 **標題：** Redo 自動 recap 接上終端焦點偵測與 sessionRecap 開關
-**開立：** task_pr.py 2026-12-21 01:08:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-21 01:11:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-111
