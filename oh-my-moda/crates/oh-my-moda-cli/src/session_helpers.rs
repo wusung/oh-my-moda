@@ -216,7 +216,7 @@ pub(crate) fn pick_session_interactive() -> Option<Uuid> {
         print!("Enter number (empty to cancel): ");
         let _ = io::stdout().flush();
         let mut line = String::new();
-        match oh_my_moda_agent::stdin_line::read_line(&mut line) {
+        match oh_my_moda_ui::stdin_gate::read_line(&mut line) {
             Ok(0) => {
                 println!();
                 return None;

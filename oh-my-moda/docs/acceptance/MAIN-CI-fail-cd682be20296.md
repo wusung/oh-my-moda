@@ -16,3 +16,8 @@
 - 交接單要求末行寫 `ACCEPTANCE PASS`，與常設程序 handoff/ACCEPT-procedure-qa.md AC 3（qa 不得寫 ACCEPTANCE 行，由 PM 判定後補）衝突；依常設程序與 rc.7 先例寫 `QA 實測：` 行。
 
 QA 實測：PASS（待 PM 判定）
+
+## PM 判定（2026-12-20 11:40）
+- 核對結果：腳本 main:oh-my-moda/tests/acceptance/MAIN-CI-fail-cd682be20296.sh 存在。PM 自行重跑 gh run view 50572549295：headSha 00525cb26f00…（＝deployed.json rc.8）、headBranch release/v0.8.0、conclusion success、deps job success；git show 00525cb26:oh-my-moda/deny.toml 第 32 行含 MIT-0、第 58～59 行 oh-my-moda-mcp clarify MIT。修正經 D-036 backport c0f53ee95 進 rc.8，與 backlog 驗收條件「rc 的 CI run deps job success」相符。rc.7 對照 run 50567364237 deps failure，修正生效。腳本 #1～#3 依賴 gh 登入，屬環境前提，非缺陷。
+
+ACCEPTANCE PASS

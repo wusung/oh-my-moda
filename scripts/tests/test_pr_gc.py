@@ -91,7 +91,8 @@ class PrGc(unittest.TestCase):
     def run_gc(self, cmd, **env):
         e = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": self.tmp.name, "PR_GH_LOGIN": "me", "PRLAND_REPO": "o/r", "FAKE_LOG": str(self.log),
              "FAKE_DIR": self.tmp.name, "FAKE_BARE": str(self.bare),
-             "WT_CLEAN_EVERY": str(10 ** 12), "DISK_CLEAN_PCT": "101", "DISK_ALERT_PCT": "101", **env}   # 預設關掉 disk_gc 的定期／磁碟觸發
+             "WT_CLEAN_EVERY": str(10 ** 12), "DISK_CLEAN_PCT": "101", "DISK_ALERT_PCT": "101", "DISK_GC_SYNC": "1", **env}   # 預設關掉 disk_gc 的定期／磁碟觸發、同步執行
+        e = {k: v for k, v in e.items() if v is not None}
         r = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "pr_gc.py"), "--root", str(self.root), cmd],
                            capture_output=True, text=True, env=e, timeout=120)
         return r.returncode, r.stdout.strip().splitlines()
@@ -180,6 +181,49 @@ class PrGc(unittest.TestCase):
         (pathlib.Path(self.tmp.name) / "prs.json").write_text("not json")
         self.run_gc("pump", PR_GC_SCAN_SEC="0", BRANCH_GC_SEC="0", DISK_CLEAN_PCT="0")
         self.assertEqual(self.log.read_text().count("wt-cleanup --apply"), 2, "gh 失敗時磁碟清理照跑")
+
+    def patrol(self):
+        f = self.root / "docs" / "coordination" / "patrol.log"
+        return f.read_text() if f.exists() else ""
+
+    def test_pane_env_still_runs_disk_gc(self):
+        """2026-12-20 根因：推進器在 herdr pane 內執行（HERDR_PANE_ID）→ review_merge_denied 拒，原本整個每小時區塊（含 disk_gc）靜默跳過。
+        修正後：分支回收略過並記 [gc]，磁碟評估照跑並記 [gc] DISK 行，達門檻 → wt-cleanup --apply。"""
+        h = self.branch("SA-5-swe-1", merge=True)
+        self.prs([self.pr(1, "SA-5-swe-1", h, "MERGED", closed=iso(H))])
+        before = self.remote()
+        self.run_gc("pump", HERDR_PANE_ID="wD:p99", DISK_CLEAN_PCT="0")
+        self.assertEqual(self.remote(), before, "pane 內 → 不刪遠端分支")
+        logs = self.patrol()
+        self.assertIn("[gc] 遠端分支回收略過：在 platform 以外的 herdr pane wD:p99 內執行", logs)
+        self.assertRegex(logs, r"\[gc\] DISK \d+% wt-cleanup=磁碟 \d+% ≥ 0%")
+        self.assertEqual(self.log.read_text().count("wt-cleanup --apply"), 1, "trigger 路徑有到 wt-cleanup")
+        self.assertTrue((self.root / "docs" / "coordination" / ".pump" / "wt-cleanup-at").exists())
+        self.run_gc("pump", PR_GC_SCAN_SEC="0", BRANCH_GC_SEC="0", WT_CLEAN_EVERY="0")
+        self.assertEqual(self.patrol().count("[gc] DISK "), 2, "每次評估一行")
+        self.assertEqual(before - self.remote(), {"SA-5-swe-1"}, "去掉 pane 變數（pump.sh 的呼叫方式）→ 回收")
+
+    def test_disk_none_logged(self):
+        self.run_gc("pump")
+        self.assertRegex(self.patrol(), r"\[gc\] DISK \d+% wt-cleanup=none", "未觸發也記一行，靜默＝沒評估")
+        self.assertFalse(self.log.read_text().count("wt-cleanup --apply"))
+
+    def test_disk_gc_background(self):
+        """推進器路徑（無 DISK_GC_SYNC）：pump 立即回傳，背景 worker 執行 wt-cleanup 並記 [gc]。"""
+        t0 = time.time()
+        self.run_gc("pump", DISK_CLEAN_PCT="0", DISK_GC_SYNC=None)
+        self.assertLess(time.time() - t0, 60)
+        end = time.time() + 60
+        while time.time() < end and "wt-cleanup.sh --apply（觸發" not in self.patrol():
+            time.sleep(0.2)
+        self.assertIn("wt-cleanup.sh --apply（觸發：磁碟", self.patrol())
+        self.assertIn("target-gc：WT-TARGET-GC", self.patrol())
+        self.assertEqual(self.log.read_text().count("wt-cleanup --apply"), 1)
+
+    def test_pump_sh_strips_pane_vars(self):
+        line = next(x for x in (SCRIPTS / "pump.sh").read_text().splitlines() if "pr_gc.py" in x and x.startswith("while"))
+        for v in ("HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_ENV"):
+            self.assertIn(f"-u {v}", line, "pump.sh 須去掉 pane 變數呼叫 pr_gc.py（同 pr_pump.worker_env）")
 
 
 if __name__ == "__main__":

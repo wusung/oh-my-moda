@@ -6,7 +6,9 @@
 //! （REQ-201 AC-201-05）。
 //!
 //! Ctrl-C 在行編輯器沒有讀取、且有進行中的回合（[`arm_interrupt`]）時不入佇列，
-//! 直接中斷該回合（FR-285-06）；兩者皆無時丟棄。
+//! 記為該回合的中斷鍵（FR-285-06），由 `turn_interrupt` 輪詢 [`take_interrupt`]；
+//! 兩者皆無時丟棄。回合中的單獨 Esc 同樣記為中斷鍵（REQ-109 AC-109-01：raw 會話
+//! 期間 stdin 由本執行緒獨佔，SA-118 的 Esc 監看器不啟動）。
 
 use super::decode::{Decoder, Input};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -33,7 +35,17 @@ struct State {
     eof: bool,
     reading: bool,
     paused: bool,
-    interrupt: Option<tokio::sync::oneshot::Sender<()>>,
+    /// 有進行中的回合（按鍵可中斷）。
+    armed: bool,
+    /// 回合中按下的中斷鍵（尚未被 `take_interrupt` 取走）。
+    fired: Option<TurnKey>,
+}
+
+/// 中斷進行中回合的按鍵。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurnKey {
+    CtrlC,
+    Esc,
 }
 
 struct Shared {
@@ -85,6 +97,10 @@ fn is_ctrl_c(input: &Input) -> bool {
     matches!(input, Input::Key(KeyEvent { code: KeyCode::Char('c'), modifiers, .. }) if modifiers.contains(KeyModifiers::CONTROL))
 }
 
+fn is_esc(input: &Input) -> bool {
+    matches!(input, Input::Key(KeyEvent { code: KeyCode::Esc, .. }))
+}
+
 fn push(batch: u64, inputs: Vec<Input>) {
     if inputs.is_empty() {
         return;
@@ -93,9 +109,11 @@ fn push(batch: u64, inputs: Vec<Input>) {
     let mut st = lock();
     for input in inputs {
         if !st.reading && is_ctrl_c(&input) {
-            if let Some(tx) = st.interrupt.take() {
-                let _ = tx.send(());
-            }
+            fire(&mut st, TurnKey::CtrlC);
+            continue;
+        }
+        if !st.reading && st.armed && is_esc(&input) {
+            fire(&mut st, TurnKey::Esc);
             continue;
         }
         st.items.push_back(Item { batch, echoed: false, at, input });
@@ -189,26 +207,39 @@ pub fn continues_batch(batch: u64) -> bool {
     lock().items.front().map(|i| i.batch == batch).unwrap_or(false)
 }
 
-/// 回合開始：登記中斷通道，Ctrl-C 送到回傳的 receiver。讀鍵執行緒未啟動回 `None`。
-pub fn arm_interrupt() -> Option<tokio::sync::oneshot::Receiver<()>> {
-    if !started() {
-        return None;
+fn fire(st: &mut State, key: TurnKey) {
+    if st.armed {
+        st.armed = false;
+        st.fired = Some(key);
     }
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    lock().interrupt = Some(tx);
-    Some(rx)
 }
 
-/// 回合結束：撤銷中斷通道。
+/// 回合開始：之後的 Ctrl-C／Esc 記為中斷鍵。讀鍵執行緒未啟動回 false。
+pub fn arm_interrupt() -> bool {
+    if !started() {
+        return false;
+    }
+    let mut st = lock();
+    st.armed = true;
+    st.fired = None;
+    true
+}
+
+/// 取出回合中按下的中斷鍵。
+pub fn take_interrupt() -> Option<TurnKey> {
+    lock().fired.take()
+}
+
+/// 回合結束：撤銷中斷登記。
 pub fn disarm_interrupt() {
-    lock().interrupt = None;
+    let mut st = lock();
+    st.armed = false;
+    st.fired = None;
 }
 
 /// 觸發進行中回合的中斷（行編輯器在回合中的確認提示收到 Ctrl-C 時用）。
 pub fn fire_interrupt() {
-    if let Some(tx) = lock().interrupt.take() {
-        let _ = tx.send(());
-    }
+    fire(&mut lock(), TurnKey::CtrlC);
 }
 
 /// 暫停／恢復讀鍵（外部互動程式執行期間把終端交出去）。

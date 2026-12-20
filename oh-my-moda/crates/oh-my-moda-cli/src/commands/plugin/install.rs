@@ -51,11 +51,14 @@ pub(crate) async fn run(
 ) {
     let mut agent = build_agent(args, mcp_config);
 
-    // 解析 plugin[@marketplace] 規格
-    let (name, source) = parse_plugin_spec(&plugin);
-    let version = version.as_deref().unwrap_or("").to_string();
-
     let plugin_path = std::path::Path::new(&plugin);
+    // git 位址（REQ-125）以 repo 名稱為外掛名稱、位址為來源；其餘解析 plugin[@marketplace] 規格
+    let git = resolve_git_source(&plugin, plugin_path.exists());
+    let (name, source) = match &git {
+        Some(g) => (g.repo.clone(), g.address.clone()),
+        None => parse_plugin_spec(&plugin),
+    };
+    let version = version.as_deref().unwrap_or("").to_string();
     let mut installed_from: Option<String> = None;
 
     // 本地路徑安裝時，以目錄名稱為外掛名稱（較易於後續 enable/disable/uninstall 指稱）。
@@ -69,7 +72,11 @@ pub(crate) async fn run(
     let mut command_printed = false;
     let mut command_failed = false;
 
-    if plugin.starts_with("http://") || plugin.starts_with("https://") {
+    if let Some(g) = &git {
+        let (path, printed, failed) = git_install::install_from_git(g, json).await;
+        (command_printed, command_failed) = (printed, failed);
+        installed_from = Some(path);
+    } else if plugin.starts_with("http://") || plugin.starts_with("https://") {
         let (path, printed, failed) = install_from_url(&plugin, json).await;
         command_printed = printed;
         command_failed = failed;
@@ -268,6 +275,14 @@ async fn run_install_command(command: &str, timeout: Duration) -> (bool, bool) {
     (printed, exit_failed || drained.is_err())
 }
 
+/// 判斷是否為 git 位址；形狀像 git 位址但無法解析時印錯誤並以退出碼 2 結束（不發網路請求）。
+fn resolve_git_source(plugin: &str, path_exists: bool) -> Option<git_source::GitSource> {
+    git_source::classify(plugin, path_exists).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(2);
+    })
+}
+
 fn parse_plugin_spec(spec: &str) -> (String, String) {
     // 支援 name@marketplace；若無 @ 則 source 預設為 "default"
     if let Some(at) = spec.rfind('@') {
@@ -282,6 +297,9 @@ fn parse_plugin_spec(spec: &str) -> (String, String) {
         (spec.to_string(), "default".to_string())
     }
 }
+
+pub(super) mod git_install;
+pub(super) mod git_source;
 
 #[cfg(test)]
 mod tests;

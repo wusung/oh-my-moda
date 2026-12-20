@@ -153,6 +153,13 @@ scan; chk "B1 ID 為其他 ID 前綴（FIX-ZT-1 vs FIX-ZT-10 的 commit／合併
 echo 2 > "$R/oh-my-moda/crates/oh-my-moda-cli/src/zt_1.rs"; g add -A; g commit -q -m "fix loop (FIX-ZT-1)"
 scan; chk "B1 commit 訊息含整詞 FIX-ZT-1 → 已結"         bash -c '! grep -q "FIX-ZT-1	" <<<"$1"' _ "$OUT"
 rm -f "$R/handoff/FIX-ZT-1.md" "$R/handoff/FIX-ZT-10-merge-platform.md"
+# 2026-12-20 D-056：PR 紀錄以 Task ID 命名（task_pr.py：<TaskID>-merge-platform.md），單自己的 ID 是檔名主幹 → 以紀錄的分支／worktree 認領（blocker_taskpr.py）
+ticket ZT-901-swe-7 30 '**Worktree:** /x/ZT-901-swe-7（分支 ZT-901-swe-7）'; sed -i 's/^\*\*Task ID:\*\* .*/**Task ID:** ZT-901/' "$R/handoff/ZT-901-swe-7.md"; touch -d "-30 minutes" "$R/handoff/ZT-901-swe-7.md"
+printf '**Task ID:** ZT-901\n**分支：** ZT-901-swe-1\n**Worktree:** /x/ZT-901-swe-1\n' > "$R/handoff/ZT-901-merge-platform.md"
+scan; chk "B1 Task ID 的 PR 紀錄屬他分支 → 仍閒置"  bash -c 'grep -q "^ZT-901-swe-7	" <<<"$(tr " " "\n" <<<"$1")"' _ "$OUT"
+printf '**Task ID:** ZT-901\n**分支：** ZT-901-swe-7\n**Worktree:** /x/ZT-901-swe-7\n' > "$R/handoff/ZT-901-merge-platform.md"
+scan; chk "B1 Task ID 的 PR 紀錄屬本單分支（D-056）→ 已結"  bash -c '! grep -q "ZT-901-swe-7" <<<"$1"' _ "$OUT"
+rm -f "$R/handoff/ZT-901-swe-7.md" "$R/handoff/ZT-901-merge-platform.md"
 ticket FIX-ZT-D 30 '也提到 v0.1.3-rc.9（已出版）'
 scan; chk "B1 提到的候選版只有部分已出版 → 仍閒置"       bash -c 'grep -q FIX-ZT-D <<<"$1"' _ "$OUT"
 rm -f "$R/handoff/FIX-ZT-D.md"

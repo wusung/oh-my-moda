@@ -1,4 +1,4 @@
-//! REQ-285 AC-285-06／07：Ctrl-C 與 Ctrl-D。
+//! REQ-285 AC-285-06／07：Ctrl-C 與 Ctrl-D；raw 會話中 Esc 中斷回合（REQ-109 AC-109-01）。
 #![cfg(unix)]
 
 mod req285_pty;
@@ -43,12 +43,33 @@ fn req285_ac06_ctrl_c_interrupts_running_turn() {
     assert!(wait_bodies(&bodies, 1, WAIT), "request never arrived");
     let start = Instant::now();
     s.write_all(b"\x03");
-    assert!(s.wait_for("Interrupted.", Duration::from_secs(5)), "turn must be interrupted: {:?}", s.text());
+    // SA-118 的中斷訊息；raw 會話的 Ctrl-C 與 SIGINT 同為 channel=signal。
+    assert!(s.wait_for("Interrupted · by user (signal)", Duration::from_secs(5)), "turn must be interrupted: {:?}", s.text());
     assert!(start.elapsed() < Duration::from_secs(10), "interrupt must not wait for the response");
     assert!(!s.text().contains(ANSWER));
     // 回到提示：輸入仍逐鍵回顯，/exit 正常結束。
     s.write_all(b"/ex");
     assert!(s.wait_for("/ex", WAIT));
+    s.write_all(b"it\r");
+    assert_eq!(s.finish().0, Exit::Code(0));
+}
+
+/// REQ-109 AC-109-01 × REQ-285：raw 會話中模型回應時按 Esc → 該回合中斷（channel=keyboard）、
+/// 回到提示；讀鍵執行緒獨佔 stdin，Esc 不得遺失或被另一個監看器搶走。
+#[test]
+fn req285_esc_interrupts_running_turn_in_raw_session() {
+    let (url, bodies) = start_mock(Duration::from_secs(20));
+    let mut s = PtySession::spawn("esc", &["--interactive"], Some(&url), &[]);
+    s.wait_prompt();
+    s.write_all(b"slow question\r");
+    assert!(wait_bodies(&bodies, 1, WAIT), "request never arrived");
+    let start = Instant::now();
+    s.write_all(b"\x1b");
+    assert!(s.wait_for("Interrupted · by user (keyboard)", Duration::from_secs(5)), "turn must be interrupted: {:?}", s.text());
+    assert!(start.elapsed() < Duration::from_secs(10), "interrupt must not wait for the response");
+    assert!(!s.text().contains(ANSWER));
+    s.write_all(b"/ex");
+    assert!(s.wait_for("/ex", WAIT), "prompt must echo again: {:?}", s.text());
     s.write_all(b"it\r");
     assert_eq!(s.finish().0, Exit::Code(0));
 }

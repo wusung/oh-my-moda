@@ -35,7 +35,7 @@ impl Input {
         print!("{}", prompt);
         io::stdout().flush()?;
         let mut input = String::new();
-        io::stdin().read_line(&mut input)?;
+        crate::stdin_gate::read_line(&mut input)?;
         Ok(input.trim().to_string())
     }
 }
