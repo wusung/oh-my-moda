@@ -88,7 +88,9 @@ pub(crate) async fn run(
         installed_from = Some(path);
     } else {
         // 純外掛名稱：從市場來源註冊（不下載，亦無 install 命令可執行）
-        println!("註冊外掛 '{}'（來源：{}）", name, source);
+        if !json {
+            println!("註冊外掛 '{}'（來源：{}）", name, source);
+        }
     }
 
     // 寫入註冊（冪等：同名外掛重複安裝會更新）
@@ -109,7 +111,7 @@ pub(crate) async fn run(
         // URL 安裝的下載檔是暫存檔，不持久化；本機路徑與 git 安裝記錄絕對路徑（D-092）。
         path: persistent_path(git.is_some(), &plugin, installed_from.as_deref()),
     };
-    persist_plugin_entry(&mut reg, entry, force, &name);
+    persist_plugin_entry(&mut reg, entry, force, json, &name);
 
     if let Some(path) = installed_from {
         match agent.load_plugin_dir(&path) {
@@ -153,10 +155,11 @@ fn persistent_path(is_git: bool, plugin: &str, installed_from: Option<&str>) -> 
 }
 
 /// 將外掛條目寫入／更新註冊（冪等：同名外掛重複安裝會更新）；寫入失敗則離開程序。
-fn persist_plugin_entry(reg: &mut PluginRegistry, entry: InstalledPlugin, force: bool, name: &str) {
+/// `json` 為 true 時 stdout 必須保留純 JSON（--force 重新安裝訊息不印至 stdout）。
+fn persist_plugin_entry(reg: &mut PluginRegistry, entry: InstalledPlugin, force: bool, json: bool, name: &str) {
     if let Some(pos) = reg.plugins.iter().position(|p| p.name == entry.name) {
         reg.plugins[pos] = entry;
-        if force {
+        if force && !json {
             println!("Force 重新安裝外掛：{}", name);
         }
     } else {
