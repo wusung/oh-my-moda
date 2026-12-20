@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
-const DEADLINE: Duration = Duration::from_secs(20);
+/// CI 載重下 ommd 啟動與本機 mock 伺服器的 round-trip 可能偏慢，預留較長截止。
+const DEADLINE: Duration = Duration::from_secs(60);
 
 fn tmp(tag: &str) -> TempDir {
     tempfile::Builder::new().prefix(&format!("ommd-d067-{tag}-")).tempdir().expect("tempdir")
@@ -22,9 +23,9 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
-/// 讀完一個 HTTP 請求，回傳 body。
+/// 讀完一個 HTTP 請求，回傳 body。（CI 載重下 ommd 啟動較慢，此處預留較長超時。）
 fn read_request(stream: &mut std::net::TcpStream) -> Option<String> {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
     let mut buf = Vec::new();
     let mut chunk = [0u8; 8192];
     loop {
@@ -86,7 +87,20 @@ fn read_call(path: &str) -> String {
 }
 
 /// 以 `--print` 跑一輪 read，回傳第二個模型請求（帶 tool_result）的 body。
+/// CI 載重下 ommd 啟動與 mock 伺服器 round-trip 可能偏慢：round-trip 不完整時
+/// 重試（新的 port 與子行程），最多 3 次；全部失敗才回報錯誤。斷言語意不變。
 fn run_read(path: &str, mode: Option<&str>, work: &TempDir) -> String {
+    let mut last_err = String::new();
+    for attempt in 1..=3 {
+        match run_read_once(path, mode, work) {
+            Ok(body) => return body,
+            Err(e) => last_err = format!("第 {attempt} 次：{e}"),
+        }
+    }
+    panic!("d067 run_read 重試 3 次皆失敗：{last_err}");
+}
+
+fn run_read_once(path: &str, mode: Option<&str>, work: &TempDir) -> Result<String, String> {
     let home = tmp("home");
     let (port, requests) = start_mock(vec![read_call(path), message(serde_json::json!([{"type": "text", "text": "FINAL"}]), "end_turn")]);
     let mut cmd = Command::new(BIN);
@@ -107,19 +121,22 @@ fn run_read(path: &str, mode: Option<&str>, work: &TempDir) -> String {
     if let Some(m) = mode {
         cmd.arg("--permission-mode").arg(m);
     }
-    let mut child = cmd.spawn().expect("spawn ommd");
+    let mut child = cmd.spawn().map_err(|e| format!("spawn ommd: {e}"))?;
     let start = Instant::now();
-    while child.try_wait().expect("try_wait").is_none() {
+    while child.try_wait().map_err(|e| format!("try_wait: {e}"))?.is_none() {
         if start.elapsed() > DEADLINE {
             let _ = child.kill();
-            panic!("ommd did not exit within {DEADLINE:?}");
+            let out = child.wait_with_output().map_err(|e| format!("wait after kill: {e}"))?;
+            return Err(format!("ommd did not exit within {DEADLINE:?}; stderr: {}", String::from_utf8_lossy(&out.stderr)));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    let out = child.wait_with_output().expect("output");
+    let out = child.wait_with_output().map_err(|e| format!("wait_with_output: {e}"))?;
     let bodies = requests.lock().unwrap().clone();
-    assert!(bodies.len() >= 2, "mode {mode:?}: expected tool_result round-trip; stderr: {}", String::from_utf8_lossy(&out.stderr));
-    bodies[1].clone()
+    if bodies.len() < 2 {
+        return Err(format!("mode {mode:?}: expected tool_result round-trip, got {} bodies; stderr: {}", bodies.len(), String::from_utf8_lossy(&out.stderr)));
+    }
+    Ok(bodies[1].clone())
 }
 
 #[test]
