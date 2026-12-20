@@ -43,7 +43,7 @@ async fn check_http(cfg: &McpServerConfig) -> HealthStatus {
         Some(u) if !u.is_empty() => u,
         _ => return HealthStatus::Unreachable("缺少伺服器 URL".to_string()),
     };
-    let client = match reqwest::Client::builder()
+    let client = match oh_my_moda_model::tls::client_builder()
         .timeout(Duration::from_secs(HEALTH_TIMEOUT_SECS))
         .build()
     {
