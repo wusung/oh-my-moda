@@ -16,8 +16,8 @@ ommd /forward-subagent 123e4567-e89b-12d3-a456-426614174000 "read /path/to/file"
 
 ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，以及改進的權限提示格式。
 
-- `--allowed-tools <tool1>,<tool2>,...`：指定允許的工具清單，只有在此清單中的工具才會被允許執行（若未設定則預設允許所有工具）。
-- `--disallowed-tools <tool1>,<tool2>,...`：指定禁止的工具清單，列表中的工具將被拒絕執行（與 `--allowed-tools` 合併時，disallowed 優先）。
+- `--allowed-tools <規則>...`：清單項目併入 `permissions.allow`，符合的工具呼叫不經詢問直接放行；未列出的工具依原本的權限模式處理。
+- `--disallowed-tools <規則>...`：清單項目併入 `permissions.deny`，deny 優先於 allow。詳細用法見「--allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）」。
 - 權限提示現在會顯示工具的易讀名稱與參數摘要，例如：
   - `● Bash(ls -l)` 表示即將執行 Bash 工具，參數為 `ls -l`。
   - `⎿ file.txt` 表示工具執行結果的摘要。
@@ -1426,3 +1426,29 @@ ommd --model other-model          # --model 優先
 ```
 
 （對應 D-056）
+
+### --allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）
+
+用工具規則放行或拒絕工具呼叫，對齊 Claude Code。別名為 `--allowedTools`／`--disallowedTools`；可重複指定；清單項目可用逗號或空白分隔，括號內的空白不會被切開。
+
+```bash
+ommd -p "整理 git 狀態" --allowed-tools "Bash(git *) Edit"
+ommd -p "..." --disallowed-tools Bash          # 模型完全看不到 Bash 工具
+ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Write
+```
+
+- 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 只放行以 `git` 開頭的命令。
+- 同時指定 `--allowed-tools "Bash(git *)"` 與 `--disallowed-tools Bash` 時，deny 優先，整個 Bash 都會被拒絕。只想放行 git，請單獨使用 `--allowed-tools "Bash(git *)"`。
+- 只寫工具名稱的 deny（例：`Bash`）會把該工具從送給模型的工具清單中移除；`-p` 與互動模式都一樣。
+- 沒有用 `--tools` 或 settings `tools` 明確指定工具時，allow 清單點名的內建工具會一併開放（例：`--allowed-tools Edit` 會開放 Edit）。
+- 未知工具：印出 `ommd: warning: --allowed-tools: ignoring '<項目>': …` 到 stderr，該項目不套用，程式繼續執行（exit 0）。
+- settings.json 頂層也可以設 `allowedTools`／`disallowedTools`（字串或陣列，也接受 snake_case），會與 CLI 清單合併：
+
+```json
+{ "disallowedTools": ["Bash"], "allowedTools": ["Bash(git *)", "Edit"] }
+```
+
+- 查看目前清單：互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
+- 尚未支援：`agent`、`session`、`plugin` 等子命令不讀取這兩個 CLI 旗標。
+
+（對應 SA-013）
