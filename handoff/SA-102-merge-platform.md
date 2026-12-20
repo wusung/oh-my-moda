@@ -42,3 +42,5 @@
 - AC-102-04（回應進行中佇列）：未實作，沿用驗收檔判定 ⏭（需互動會話，非本輪實作缺陷）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #524 00d7bed7486ea6456c56afd5591f2dbf5c034ec0（pr_merge.py）

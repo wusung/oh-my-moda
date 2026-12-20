@@ -57,3 +57,14 @@
 ## 項目 3：SA-100（由 RC1 轉入，2026-12-20 lead 追加）
 - RC1 的 SA-100 重驗沒有完成：腳本已改成黑箱實測（c07584521、8a63be9e5），但沒有實跑結果。
 - 用本單的主執行檔（v0.9.0-rc.4 05f4f5c8d）實跑 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-100.sh，在 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-100.md 加「## 重驗（v0.9.0-rc.4，部署 05f4f5c8d）」節，結果接在上方 Reply 之後。
+
+**qa 2026-12-20 23:03（項目 3 SA-100）：實測 FAIL（待 PM 判定）。commit faea853bc。**
+- 部署：ommd @ 05f4f5c8d（0.9.0-rc.4）；沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-230059；腳本 SA-100.sh @ 8a63be9e5 未修改，rc=1。
+- `FAIL 1`、`PASS 2`、`PASS 3`、`FAIL 4`、`FAIL 5`。
+  - AC-081-02 ✅：managed modelPricing 0.5 時為 $0.0991＝list price $0.1981 的 50%，並標註 configured rates。
+  - AC-081-03 ✅：429 且有 25 分鐘前快照時顯示 Last-known 與快照年齡；沒有快照時顯示明確錯誤。
+  - AC-081-01 ❌、AC-081-05 ❌：互動 `/usage` 回 `Unknown command: /usage`；`-p "/usage-credits"` 被當成 prompt 送到模型（1 筆請求）。slash_commands.rs:146-171 沒有 /usage、/cost、/usage-credits。只有 CLI 子命令 `ommd usage`／`cost`／`stats`／`usage-credits` 有實作。另外 `/clear` 後同一會話花費沒有歸零（$0.0991）。
+  - AC-081-04 ❌：MCP 呼叫在歷史中記為通用名 `mcp`，breakdown 顯示「資料不足」、沒有列出 bigdata；改成 CC 命名 `mcp__bigdata__query` 後也一樣。d／w 視窗切換正常。
+- 判定檔：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-100.md 檔尾「## 重驗（v0.9.0-rc.4，部署 05f4f5c8d；…）」。
+
+**Done：** 2026-12-20 lead 結案。PM 判定：SA-043 PASS → Done；SA-074 v0.9.0 PASS（50cb04ca5）；SA-100 FAIL（AC-081-01／04／05）→ Redo（d8c0d7fa4，範圍見 backlog SA-100 列，由推進器 Redo 流程處理）。本單沒有待辦。
