@@ -24,3 +24,5 @@ CI lint（module_lint）FAIL：`crates/oh-my-moda-cli/src/commands/plugin/instal
 AC-121-06：`name@marketplace --json` 與 `--force --json` 的 stdout 僅含單一 JSON 物件，兩欄型別為 boolean，jq 解析不失敗（sa130_plugin_install_json.rs，2 passed；`cargo test -p oh-my-moda-cli --test sa130_plugin_install_json`）。
 本機驗收：`cargo check --workspace --tests` 通過；`scripts/py/module_lint.py` → `MODULE-LINT OK 479`；`cargo test --workspace --no-fail-fast` 僅 auth、auth_status 與 loop 既存環境失敗（7 個，與前輪一致，未動這兩個模組；CI 為最終判定）。
 AC-121-01～05：先前已通過，本 Redo 範圍不重做（backlog triage 2026-12-20）。
+
+**已合入：** PR #541 152a5f2407f4b37d0ef75e73e93196330ebf4589（pr_merge.py）
