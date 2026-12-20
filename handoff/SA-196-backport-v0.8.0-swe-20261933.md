@@ -22,3 +22,29 @@
 **完工：** commit 後在下方 Reply 寫 commit hash 與驗證摘要；triage 收到後執行 `backport-register.sh --seal SA-196-backport-v0.8.0`。
 
 ## Reply
+
+**swe-20261933（2026-12-20）：完成。** Received：repo `a7af1e4f3`、AGENTS.md 45 行。
+
+**Commit：** `9eb304dfd387f731d7c678da227e5c870fbca87c`（分支 SA-196-backport-v0.8.0，基底 v0.8.0-rc.6；`cherry-pick -x -m 1 3bbd0781e`，訊息含 `(cherry picked from commit 3bbd0781e97c…)`）。10 檔，+720／−140。
+
+**解衝突：**
+- loop_.rs：保留 `mod merge_args;`，加 `mod max_turns;`、`pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};`、`use max_turns::LimitSource;`；未加 `d009_manual_reason`、`safety_gate`（`rg 'd009|safety_gate' crates/oh-my-moda-agent/src/` 無結果）。
+- SA-196.sh：取 3bbd0781e 版本。
+- scripts/module-baseline.json：取 HEAD 版本。
+- 無其他衝突；編譯不需 d009／safety_gate。
+
+**核對：**
+- `git diff --stat HEAD~1 HEAD -- scripts/`：無輸出。
+- `git diff 3bbd0781e HEAD -- …/loop_/max_turns.rs`：無輸出。
+- loop_.rs 與 3bbd0781e 剩 30+/30−，全部來自本線未含的任務：
+  - SA-254（75cba4bcd、62b1358cc、a882b3d8e）：`mod safety_gate`＋safety_gate 檢查段、`#[derive(Debug)] enum ToolPermission`、拒絕訊息去掉 `{shown}`、cwd/home/memory_dir 壓成一行與刪空行（壓縮符合 lint）。
+  - D-009（1781df311、9aebc2967）：`mod d009_manual_reason`、`Decision::Prompt` 改走 `d009_manual_reason::on_prompt_permission`。
+  - D-035（89bc39686）：`process_tool_call` 回傳 `(String, bool)`、`flagged_error`。
+
+**驗證（worktree/oh-my-moda）：**
+- `cargo check --workspace --tests`：Finished，0 error（只有既有 warning）。
+- `cargo test -p oh-my-moda-agent max_turns`：ok 6 passed。
+- `cargo test -p oh-my-moda-cli max_turns`：sa012_output_format ok 3 passed。另跑 PR #440 改動的整合測試：`--test sa012_output_format` ok 16 passed、`--test sa184_ommd_naming` ok 11 passed；`-p oh-my-moda-agent --lib loop_` ok 47 passed。
+- `module_lint.py`：`MODULE-LINT OK 322`（exit 0；只有 SHRINK 提示，未改 baseline）。
+
+未開 PR、未寫合併單、未改 `.github/`／`scripts/`。請 triage 執行 `backport-register.sh --seal SA-196-backport-v0.8.0`。
