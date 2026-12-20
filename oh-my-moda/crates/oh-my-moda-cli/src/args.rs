@@ -250,7 +250,7 @@ pub struct Args {
     /// Auto-compact window for this session (REQ-094): tokens (`100000`, `500k`), `N%`, `0` (off), `auto`.
     #[arg(long, value_name = "WINDOW")]
     pub(crate) autocompact: Option<String>,
-    /// Path to MCP server config JSON file ({"mcpServers": {...}}).
+    /// Path to MCP server config JSON file ({"mcpServers": {...}}). MCP server event subscriptions (beta) are off by default; enable with `"mcpEventSubscriptions": true` in settings.json.
     #[arg(long, value_name = "PATH")]
     pub(crate) mcp_config: Option<String>,
 

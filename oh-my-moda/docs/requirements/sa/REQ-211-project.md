@@ -21,7 +21,7 @@
 
 # 驗收條件（可測試）
 - AC-211-01：執行 `ommd --project my-project --print "test"` → 應建立或使用 `~/.claude/projects/my-project/memory/` 目錄作為 memory 存放位置（可透過 `ommd memory list` 驗證）。
-- AC-211-02：未指定 `--project` 時，memory 目錄應根據當前目錄名稱編碼後產生（例如當前目錄為 `oh-my-moda` → `oh-my-moda`）。
+- AC-211-02：未指定 `--project` 時，memory 目錄應以當前工作目錄的**完整路徑**編碼後產生：非英數字元一律換成 `-`（對標 Claude Code 專案目錄編碼）。例：cwd 為 `/home/u/ws/oh-my-moda` → `-home-u-ws-oh-my-moda`；cwd 為 `/home/u/my.proj_v2` → `-home-u-my-proj-v2`。只取目錄名（`oh-my-moda`）不符。
 - AC-211-03：指定包含特殊字元的專案名稱（如 `my project@test`）後，所產生的 slug 應為 `my-project-test`，且 memory 路徑正確。
 - AC-211-04：變更 `--project` 後，後續的 `ommd memory` 操作應作用於新指定的專案目錄。
 
@@ -38,3 +38,4 @@ M1 — 為基本 memory 功能的延伸。
 
 # 變更紀錄
 - 2026-12-06：初版。依據 ommd --help 中 `--project` 說明撰寫。
+- 2026-12-20：依 PM 要求（SA-211 rc.6 重驗）修正 AC-211-02 例句：由只取目錄名改為 cwd 完整路徑編碼（非英數字元換 `-`），與 FR-211-02 及 Claude Code 一致。

@@ -8,6 +8,7 @@ pub mod glob;
 pub mod grep;
 pub mod webfetch;
 pub mod mcp;
+pub mod mcp_events;
 pub mod sendmessage;
 pub mod subagent;
 pub mod todo;

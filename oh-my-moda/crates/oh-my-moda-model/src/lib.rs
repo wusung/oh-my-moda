@@ -4,6 +4,7 @@ pub mod error;
 pub mod moda;
 pub mod safeguard;
 pub mod stop_reason;
+pub mod tls;
 pub mod traits;
 
 pub use anthropic::{AnthropicModel, RetryPolicy};

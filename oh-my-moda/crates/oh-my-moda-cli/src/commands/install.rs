@@ -159,7 +159,7 @@ fn release_url(target: &InstallTarget) -> String {
 
 /// 向發佈端查詢指定目標的版本資訊（NFR-102-02：30 秒逾時）。
 async fn fetch_release(target: &InstallTarget) -> Result<Release, InstallError> {
-    let client = reqwest::Client::builder()
+    let client = oh_my_moda_model::tls::client_builder()
         .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
         .build()
         .map_err(InstallError::from)?;
@@ -177,7 +177,7 @@ async fn fetch_release(target: &InstallTarget) -> Result<Release, InstallError> 
 
 /// 將 URL 內容下載至指定檔案，並在 stderr 回報進度（NFR-102-01）。
 async fn download_to_file(url: &str, dest: &Path) -> Result<(), InstallError> {
-    let client = reqwest::Client::builder()
+    let client = oh_my_moda_model::tls::client_builder()
         .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
         .build()
         .map_err(InstallError::from)?;
