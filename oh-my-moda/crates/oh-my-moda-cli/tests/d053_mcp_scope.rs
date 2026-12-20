@@ -281,3 +281,88 @@ fn g_no_browser_only_prints_url() {
     let opened = std::fs::read_to_string(&marker).expect("未帶 --no-browser 時應呼叫 xdg-open");
     assert!(opened.contains("/mcp/oauth/authorize?"), "{opened}");
 }
+
+/// (h) `mcp add-json` 型別 `websocket` 必須拒絕（CC 同義訊息列出 stdio/sse/http/ws），exit≠0，不寫入設定。
+#[test]
+fn h_add_json_websocket_rejected() {
+    let e = env();
+    ommd(
+        &e,
+        &[
+            "mcp",
+            "add-json",
+            "--scope",
+            "project",
+            "w3",
+            r#"{"type":"websocket","url":"ws://127.0.0.1:9/x"}"#,
+        ],
+    )
+    .assert()
+    .failure()
+    .stderr(predicate::str::contains("expected one of stdio, sse, http, ws"));
+    assert!(!e.project.join(".mcp.json").exists());
+}
+
+/// (i) `mcp add-json` 型別 `ws` 暫時拒絕，stderr 註明 D-087，exit≠0。
+#[test]
+fn i_add_json_ws_rejected() {
+    let e = env();
+    ommd(
+        &e,
+        &[
+            "mcp",
+            "add-json",
+            "--scope",
+            "project",
+            "w4",
+            r#"{"type":"ws","url":"ws://127.0.0.1:9/x"}"#,
+        ],
+    )
+    .assert()
+    .failure()
+    .stderr(predicate::str::contains("尚未支援 WebSocket 傳輸（D-087）"));
+}
+
+/// (j) `mcp add-json` 接受 `streamable-http` 作為 http 別名，寫入 type=http，不寫 transport。
+#[test]
+fn j_add_json_streamable_http_alias() {
+    let e = env();
+    ommd(
+        &e,
+        &[
+            "mcp",
+            "add-json",
+            "--scope",
+            "project",
+            "sh",
+            r#"{"type":"streamable-http","url":"http://127.0.0.1:9/mcp"}"#,
+        ],
+    )
+    .assert()
+    .success();
+    let file = read_json(&e.project.join(".mcp.json"));
+    assert_eq!(file["mcpServers"]["sh"]["type"], "http");
+    assert!(file["mcpServers"]["sh"].get("transport").is_none());
+}
+
+/// (k) `mcp add-json` 接受 `type:"http"`，寫入 type=http（不寫 transport 鍵）。
+#[test]
+fn k_add_json_http_type_written() {
+    let e = env();
+    ommd(
+        &e,
+        &[
+            "mcp",
+            "add-json",
+            "--scope",
+            "project",
+            "ht",
+            r#"{"type":"http","url":"http://127.0.0.1:9/mcp"}"#,
+        ],
+    )
+    .assert()
+    .success();
+    let file = read_json(&e.project.join(".mcp.json"));
+    assert_eq!(file["mcpServers"]["ht"]["type"], "http");
+    assert!(file["mcpServers"]["ht"].get("transport").is_none());
+}
