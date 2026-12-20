@@ -1,7 +1,7 @@
 **Task ID:** MAIN-CI-fail-904d240601a1
 **PR:** #534 https://github.com/wusung/oh-my-moda/pull/534
 **分支：** MAIN-CI-fail-904d240601a1-sa043-sa074
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-904d240601a1-swe-20261220
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-904d240601a1-sa043-sa074
 **Head：** 09b458dcac16dccb6680e32644c21e0897398f10
 **標題：** MAIN-CI-fail-904d240601a1: 修 sa043/sa074_run_loop 新失敗（D-060 Redo GET /v1/models 衝突）
 **開立：** task_pr.py 2026-12-20 23:42:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
