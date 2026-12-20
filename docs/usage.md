@@ -1157,6 +1157,12 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 
 （對應 SA-100 / REQ-081）
 
+### /mcp 斜線命令（REGRESS-9187d864f）
+
+`/mcp` 在互動會話中開啟 MCP 伺服器管理面，輸出導向 `ommd mcp get <name>` 與 `ommd mcp list`，可檢視已核准遠端 HTTP MCP 伺服器的健康狀態與 JSON-RPC 錯誤訊息（Server message 列），不重新連線、不重試，也不改變 `.mcp.json` 核准狀態。`/mcp` 已在 slash_commands.rs 註冊並列入 get_help，對應 REQ-066 / REQ-122。
+
+（對應 REGRESS-9187d864f）
+
 ### ommd install 指令（SA-102 / REQ-102）
 
 `ommd install [target]` 安裝 Claude Code 原生執行檔，對標 `claude install`：自官方發行端取得版本、下載對應平台的二進位、驗證 SHA-256、建立 `~/.local/share/claude/versions/<v>`（0755），並把 `~/.local/bin/claude` 以原子方式（暫存 symlink＋rename）指向新版本。
