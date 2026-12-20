@@ -10,3 +10,5 @@ PR #515 已合入：backlog 列任一欄含 `[no-redo-dispatch]` → 維持 Redo
 完成 1 後在 Reply 寫 commit hash；coordinator 屆時還原暫行繞過（docs/coordination/.redo-SA-058 目前寫遠未來時間）。
 
 ## Reply
+- 完成 1：commit `ac7079282`。SA-058 列 Notes 已加 `[no-redo-dispatch]` 與理由：REQ-058 已併入 REQ-024（SA-024），不再派 Redo swe；維持 Redo 只為了讓 v0.8.0 promote gate 不 WAIT（PR #507）。
+- 2 待辦：v0.8.0 promote 後由 PM 把 SA-058 改為 Superseded（by SA-024），並移除標記。
