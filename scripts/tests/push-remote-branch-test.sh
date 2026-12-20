@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # push-remote.sh --branch 的沙盒測試：假 repo（被測腳本複製後改指向它）＋本機 bare repo 當 origin＋假 gh／gitleaks／herdr。
-# 覆蓋：遠端沒有分支 → 推；遠端是祖先 → 直接推（不刪）；遠端不是祖先（批次重建）→ 先刪再推（不 force）；非 batch-*／release/v<X.Y.Z>／hotfix/v<X.Y.Z> → 拒絕（含 release/foo、release/v1.2、前導零 v01.2.3／v1.02.3、main）；沒有 OMMD_RELEASE_PUSH 的出版分支 → 拒絕；gitleaks 發現 → exit 4（含只補推 tag 路徑）；release／hotfix 推送與重設／重建後先刪再推；
+# 覆蓋：遠端沒有分支 → 推；遠端是祖先 → 直接推（不刪）；遠端不是祖先（批次重建）→ 先刪再推（不 force）；非 batch-*／release/v<X.Y.Z>／hotfix/v<X.Y.Z> → 拒絕（含 release/foo、release/v1.2、前導零 v01.2.3／v1.02.3、main）；沒有 OMMD_RELEASE_PUSH 的出版分支 → 拒絕；gitleaks 發現 → exit 4（含只補推 tag 路徑）；gitleaks 執行錯誤（exit 1、報告空）→ exit 1、訊息「執行錯誤（非憑證）」；release／hotfix 推送與重設／重建後先刪再推；
 #       --quiet 失敗不通知 triage、非 quiet 失敗通知；刪除失敗 → FAIL 且遠端不變。
 #       pr/<slug>（2026-12-08）：OMMD_PR_PUSH=1 才推；拒絕 pr/、pr/A、pr/../x、pr/a/b、pr/a..b、main；重建 → 先刪再推。
 # 用法：bash scripts/tests/push-remote-branch-test.sh     相依：bash、git、jq、coreutils、flock
@@ -14,7 +14,7 @@ export HOME=$T/home GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$T/home/.gitconfig
 mkdir -p "$HOME"; printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
 R=$T/repo; O=$T/origin.git; FB=$T/bin; L=$T/log; mkdir -p "$R/scripts/py" "$FB" "$L"
 REAL=/home/ubuntu/Workspace/oh-my-moda
-for s in push-remote.sh lib-roles.sh lib-batch.sh py/pr_lib.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in push-remote.sh lib-roles.sh lib-batch.sh py/pr_lib.py py/gitleaks_scan.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -q "$REAL" "$R/scripts/push-remote.sh" "$R/scripts/lib-roles.sh" "$R/scripts/lib-batch.sh" "$R/scripts/py/pr_lib.py" && { echo "ABORT 複製的腳本仍指向真 repo"; exit 2; }
 git init -q --bare "$O"
 g() { git -C "$R" "$@"; }
@@ -29,7 +29,14 @@ case "\$1 \$2" in
   *) exit 1 ;;
 esac
 EOF
-printf '#!/usr/bin/env bash\n[ -e "%s/gitleaks-fail" ] && exit 1\nexit 0\n' "$L" > "$FB/gitleaks"   # $L/gitleaks-fail 存在＝發現疑似憑證
+# 假 gitleaks：$L/gitleaks-fail＝發現疑似憑證（報告 1 筆、exit 1）；$L/gitleaks-err＝工具錯誤（磁碟滿：stderr FTL、報告 0 byte、exit 1）
+cat > "$FB/gitleaks" <<EOF
+#!/usr/bin/env bash
+rep=; while [ \$# -gt 0 ]; do [ "\$1" = -r ] && rep=\$2; shift; done
+[ -e "$L/gitleaks-err" ] && { : > "\$rep"; echo "FTL failed to write report error=\"write \$rep: no space left on device\"" >&2; exit 1; }
+[ -e "$L/gitleaks-fail" ] && { echo '[{"RuleID":"generic-api-key","File":"r4.txt","Commit":"abcdef0123456789"}]' > "\$rep"; exit 1; }
+echo '[]' > "\$rep"; exit 0
+EOF
 printf '#!/usr/bin/env bash\necho "herdr $*" >> "%s/herdr.log"\n' "$L" > "$FB/herdr"
 chmod +x "$FB"/*; export PATH=$FB:$PATH
 
@@ -145,6 +152,16 @@ touch "$L/gitleaks-fail"
 pr; ok "只補推 tag：gitleaks → PUSH FAIL、exit 4、tag 沒推" bash -c '[[ $(tail -1 <<<"$1") == "PUSH FAIL gitleaks 在 tag 指向"* ]] && [ "$2" = 4 ] && ! git --git-dir="$3" rev-parse -q --verify refs/tags/v9.9.9-rc.1 >/dev/null' _ "$OUT" "$RC" "$O"
 rm -f "$L/gitleaks-fail"
 pr; ok "只補推 tag：gitleaks 通過 → 推 tag" bash -c '[[ $(tail -1 <<<"$1") == "PUSH SKIP main 與 origin/main 相同"* ]] && git --git-dir="$2" rev-parse -q --verify refs/tags/v9.9.9-rc.1 >/dev/null' _ "$OUT" "$O"
+
+echo "== 11 gitleaks 執行錯誤（exit 1、報告 0 byte，2026-12-20 磁碟滿）→ 仍拒推、exit 1、訊息不稱憑證、stderr 存檔"
+: > "$L/herdr.log"; touch "$L/gitleaks-err"; before=$(rhead "$RB")
+rpr --branch "$RB" --quiet; ok "--branch 工具錯誤 → PUSH FAIL 執行錯誤（非憑證）、exit 1、遠端不變" bash -c '[[ $(tail -1 <<<"$1") == "PUSH FAIL gitleaks 執行錯誤（非憑證）：FTL failed to write report"*"no space left on device"* ]] && [ "$2" = 1 ] && [ "$3" = "$4" ]' _ "$OUT" "$RC" "$(rhead "$RB")" "$before"
+ok "--quiet 工具錯誤不通知 triage" bash -c '! grep -q . "$1"' _ "$L/herdr.log"
+ok "stderr 存在 \$COORD/.push-gitleaks.err" grep -q "no space left on device" "$R/docs/coordination/.push-gitleaks.err"
+pr; ok "一般模式工具錯誤 → exit 1、不稱憑證" bash -c '[[ $(tail -1 <<<"$1") == "PUSH FAIL gitleaks 執行錯誤（非憑證）："* ]] && [ "$2" = 1 ]' _ "$OUT" "$RC"
+ok "通知 triage 的文字是執行錯誤、不含「疑似憑證」" bash -c 'grep -q "gitleaks 執行錯誤（非憑證）" "$1" && ! grep -q 疑似憑證 "$1"' _ "$L/herdr.log"
+rm -f "$L/gitleaks-err"; touch "$L/gitleaks-fail"; rpr --branch "$RB" --quiet; ok "錯誤排除後的發現不受舊錯誤影響 → exit 4" bash -c '[[ $(tail -1 <<<"$1") == "PUSH FAIL gitleaks 在"*"發現疑似憑證"* ]] && [ "$2" = 4 ]' _ "$OUT" "$RC"
+rm -f "$L/gitleaks-fail"
 
 echo
 [ "$NF" -eq 0 ] || { echo "失敗摘要："; printf '  - %s\n' "${FAILS[@]}"; }

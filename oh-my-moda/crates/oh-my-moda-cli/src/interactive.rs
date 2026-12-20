@@ -106,7 +106,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     if let Some(mode) = args.permission_mode {
         settings.permissions.mode = mode;
     }
-    let settings = Arc::new(settings);
+    let settings = Arc::new(crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools)); // REQ-013
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
     // D-056：與 -p 共用 settings.model_name()；ANTHROPIC_MODEL 只當舊名，見 settings.rs。
@@ -176,7 +176,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // keeping their output byte-identical (FR-200-07).
     agent.render_tool_events = true;
     attach_history(&mut agent, active_session, is_teleport);
-    let agent = Arc::new(std::sync::Mutex::new(agent));
+    let agent = Arc::new(std::sync::Mutex::new(crate::tools::drop_denied_tools(agent))); // REQ-013：裸名 deny 的工具自模型移除
 
     // Initialize SlashCommandHandler
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
@@ -435,7 +435,7 @@ async fn handle_input_line(
     if is_exit {
         return false;
     }
-    let result = agent.lock().unwrap().run(input.to_string(), None).await;
+    let result = goal_loop::run_turn(agent, input.to_string(), active_session).await; // SA-118：可中斷
     if result.is_err() {
         *model_err = true;
     } else {

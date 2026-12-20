@@ -1,43 +1,52 @@
 **Task ID:** SA-210
-**PR:** #219 https://github.com/wusung/oh-my-moda/pull/219
-**分支：** SA-210-swe-20261510
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261510
-**Head：** 052182f475e515f5123c0b40c16b8c8a6611b9ee
-**標題：** SA-210: 修正 CI lint job=lint FAIL（interactive_loop 拆分輔助函式）並簽記根因教訓
-**開立：** task_pr.py 2026-12-16 23:06:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #489 https://github.com/wusung/oh-my-moda/pull/489
+**分支：** SA-210-swe-20261952
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952
+**Head：** 7543fc5ed69ad7df80be056c49ac6cc3dfef7a5e
+**標題：** Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串
+**開立：** task_pr.py 2026-12-20 12:36:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-210
-Branch: SA-210-swe-20261510
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261510
-PR: #219（同一張 PR 重推，修正後重新 review）
+**Task ID:** SA-210（Redo）
+**分支：** SA-210-swe-20261952
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20261952.md
+**REQ：** docs/requirements/sa/REQ-207-interactive-layout.md
 
-本次修正與原因：
-- CI lint job FAIL（merge-guard 擋下 PR #219，SA-210-verify-fail.md「重驗：PR #219 CI FAIL（run 49817739093）」：CI FAIL 49817739093 job=lint）。
-  - 程式碼修正（已在 1ac3b56d）：將 interactive_loop 內的目前目錄顯示與底部提示符／狀態列印表拆為 current_dir_display() 與 repl_bottom_prompt() 兩個輔助函式，interactive_loop 從 289 行縮為 266 行，落在 AGENTS.md 單一函式 ≤ 100 行上限與基準 277 行內。module_lint --base main：MODULE-LINT OK 185；bash_lint main..HEAD：BASH-LINT OK 3。
-  - 本機驗證（swe worktree，cargo_gate 僅放行 check/test）：cargo check --workspace--tests 通過；cargo test --workspace--no-fail-fast 全綠（0 failed）。cargo clippy 僅在 GitHub Actions 執行（cargo_gate 擋本機 clippy），以 CI 作為最終判定。
-- render::input_prompt 已在 80470a3a 改回 ASCII `>`，符合 REQ-207 FR-207-03／09、AC-207-03／09（PM 釐清 2026-12-16，不變更 REQ-207）。
-- 本次 commit 052182f4 簽記 docs/notes/swe/SA-210.md 的 CI lint 失敗根因與教訓（swe-20261526 節）。
+```
+7543fc5ed SA-210: merge main 解衝突（interactive.rs 保留 SA-118 goal_loop::run_turn＋FR-207-05/06 begin_turn／print_completed）
+c829171fd SA-210: Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串
+```
 
-git log --oneline main..HEAD:
-052182f4 SA-210: 簽記 CI lint job=lint FAIL（PR #219）根因與教訓（swe-20261526）
-1ac3b56d SA-210: 拆分 interactive_loop 輔助函式，使單一函式落在模組化上限
-80470a3a SA-210: 將 render::input_prompt 輸入提示符從 ❯ 改回 ASCII >，符合 REQ-207 FR-207-03／09 與 AC-207-03／09
-95c5a8a8 SA-210: 互動佈局固定底部區（❯ 輸入列、● 助手回應、分隔線與狀態列）
+## 逐條對應退回原因（docs/acceptance/SA-210.md 最後一次重驗，ommd @ 78bf1e5c）
 
-驗收條件（REQ-207 AC-207-01 ~ AC-207-13）：
-- cargo check --workspace--tests：通過
-- cargo test --workspace--no-fail-fast：全綠（0 failed）
+| # | 退回原文 | 根因 | 修正 |
+|---|---|---|---|
+| 2 | 未見助手回應／`● ` 標記（互動模式下模型呼叫迴路未產生回應） | 互動模式寫死模型 `moda`；D-056（76ff50c10，已在 main）修正，但不在 78bf1e5c | 本 PR 不再改；d023 pty 測試輸出可見 `● SPIN_DONE`，待以含 D-056 的版本重驗 |
+| 5 | 未見 `✻ Thinking…` 進度指示 | 原始碼無此格式，只有 REQ-200 的 `⠋ Thinking (3s)` | 新檔 `agent/src/thinking_status.rs`：`✻ Thinking… (<5s／2m 5s> · ↓ <2.1k> tokens)`，自使用者回合起算、累計本回合 output tokens，回應到達即清除 |
+| 6 | 未見 `Completed in` 耗時摘要 | 未實作 | 回合成功後印 `Completed in <時間>`（TTY 才印） |
+| 11 | 未見工作中進度與輸入框持續顯示 | 同 #5（腳本檢查 `✻ Thinking…`＋`> ` 提示列） | 同 #5 |
 
-只修本任務的問題，不動與提示符無關的檔案。
-筆記：docs/notes/swe/SA-210.md 2026-12-16 swe-20261526 節（與修正同一個 commit 052182f4）。
+**額外（防回歸）：** SA-203（bb9c47f88）把底部列改為 `⏵⏵ esc to interrupt N agents (Shift+Tab not supported)`，會讓 12-17 已 ✅ 的 AC-207-04 與 `scripts/lib-roles.sh:94` 閒置判定失效。還原為 FR-207-04 字面 `⏵⏵ (shift+tab to cycle) esc to interrupt N agents`；AC-203-07 依 REQ-203 以 docs 滿足（docs/usage.md 已同步）。
 
-**已合入：** PR #219 062ce2df112a9420026c445d9b7fc0538b5b25fd（pr_merge.py）
+## 未做項目與原因
+- **AC-207-01 字面「Welcome to Claude Code!」**：與 REQ-249 FR-249-02（不得顯示該字串）及 REBRAND-oh-my-jet 衝突，現為「Welcome to oh my jet!」。屬需求衝突，請 PM／SA 更新 REQ-207 AC-207-01，本 PR 不改。
+- **`↓` token 數**：模型呼叫非串流，等待中只能顯示本回合已完成的 generation output tokens（第一輪為 `0.0k`），多輪工具回合會累加。
+- #3、#7、#8、#12～#15 為 ⏭ 項，非本輪退回項目，未改。
 
-## Reply（協調員裁決，2026-12-17）
+## 驗證
+- `cargo check --workspace --tests`：Finished
+- `cargo test --workspace --no-fail-fast`：passed=1518 failed=2；兩項為 d018_input_echo（20s 逾時，全量並行負載），單獨重跑兩次 `test result: ok. 4 passed; 0 failed`，且同改動第一次全量跑時通過
+- `cargo test -p oh-my-moda-cli --test d023_interactive_tool_rendering`：`test result: ok. 10 passed; 0 failed`（ac200_04 pty 輸出含 `✻ Thinking… (0s · ↓ 0.0k tokens)`、`● SPIN_DONE`、`Completed in 2s`）
+- module_lint OK（loop_.rs 基準下修）；cargo clippy 無 error
+- 沙盒 pty 實測（debug 執行檔）：`> reply with exactly: PONG` 輸入緊接提示符、`✻ Thinking… (0s · ↓ 0.0k tokens)`、底部列 `⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents`；本 shell 無端點憑證，真實回應以 mock pty 測試為證
 
-**根因：** 部署二進位 ommd @ 78bf1e5c 建置自 release/v0.6.0 分支（Dec 15），該分支為單檔 main.rs 架構（251 行，內嵌 `mod interactive;` 等），與 main 的模組化架構（main.rs 僅 2 行分派，interactive.rs/session.rs 獨立模組）完全不同。PR #219 (SA-210) 已合入 main（merge commit 062ce2df），修正了 interactive_loop（拆分 current_dir_display()/repl_bottom_prompt() 輔助函式、提示符改回 `>`、固定底部區佈局），但 release/v0.6.0 未同步。`--print` 非互動模式正常（model endpoint 無誤），但互動模式下 `agent.run()` 路徑未產生助手回應，AC-207-02/05/06/11 失敗。**這不是原始碼缺陷，也不是需求待釐清，是部署管線／版本同步問題：release/v0.6.0 落後於 main，未重新建置部署。** 不以「缺陷」登記 PM defect。
+## 驗收條件
+AC-207-02／05／06／11（REQ-207），並確認 AC-207-04 維持 ✅。
 
-**裁決：** 修到好（擋出版，triage 裁決）。依 release.md 第 115-120 節 hotfix 流程：PM 執行 `bash scripts/release-plan.sh --hotfix v0.6.0 SA-210`，release.sh 從 v0.6.0 正式版 tag 重建 `hotfix/v0.6.1`，cherry-pick PR #219 合併（062ce2df），CI PASS 後部署並行槽並打正式版 v0.6.1，再以新二進位重跑 SA-210 驗收（AC-207-01~15 皆須 PASS）。
+## 本輪（swe-20261968）：PR #489 與 main 衝突修正
+- 退回原因：SA-210-verify-fail.md「重驗：PR #489 與 main 衝突（head c829171f）」。
+- 做法：`git merge main`（未 rebase）。唯一衝突是 `oh-my-moda-cli/src/interactive.rs::handle_input_line`：main（SA-118）改呼叫可中斷的 `goal_loop::run_turn(..)`，本分支在同一處加 `thinking_status::begin_turn()` 與 `ok` 旗標。解法：保留 `begin_turn()` → `goal_loop::run_turn(..)` → `ok` 判斷 → `print_completed()`，SA-118 的中斷功能不回退。
+- 驗證：`cargo check --workspace --tests` Finished；`cargo test --workspace --no-fail-fast` passed=1572 failed=0；`module_lint.py` `MODULE-LINT OK 410`。
 
-**派發：** 派發 rel-swe 在 hotfix/v0.6.1 分支上執行同步＋重建＋重新驗收；完成後於本檔寫回執行結果與部署版本號。不直接 push main（handoff/ 為敏感路徑，需經 PR）；release/* 分支 agent 不得直接寫入（git-guard）。
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

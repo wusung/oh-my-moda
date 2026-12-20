@@ -43,3 +43,5 @@
 - 加驗：Latin-1（無 NUL）檔 NEEDLE_LATIN1 命中；含 NUL 檔略過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #472 b95407b98b51baebd7112ea925833464d9898c7b（pr_merge.py）

@@ -51,3 +51,5 @@ qa 重驗建議（herdr pane＋stub 端點）：設定 Interrupt hook `cat > /tm
 - 本機 clippy 受 cargo-gate 阻擋（CARGO-GATE BLOCK clippy），以 CI 為準
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #480 3a81a6095e01d5d2dae5ae5b51211858290049fb（pr_merge.py）

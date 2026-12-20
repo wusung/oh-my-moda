@@ -13,12 +13,31 @@ use oh_my_moda_agent::goal::{self, checkin, errors, stall};
 use oh_my_moda_agent::subagent::SubAgentStatus;
 use oh_my_moda_agent::Agent;
 use oh_my_moda_cli::render;
+use oh_my_moda_cli::turn_interrupt::{self, TurnInterrupted};
 use std::sync::{Arc, Mutex};
+use uuid::Uuid;
+
+/// SA-118：本互動 session 的識別（`ommd stop <id>` 與 Interrupt payload 用）。
+static SESSION: Mutex<Option<Uuid>> = Mutex::new(None);
+
+/// 以可中斷方式執行一個回合（Esc／Ctrl+C／`ommd stop`／逾時，REQ-109）。
+pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompt: String, active: Option<Uuid>) -> anyhow::Result<String> {
+    if active.is_some() {
+        *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = active;
+    }
+    turn(agent, prompt).await
+}
+
+async fn turn(agent: &Arc<Mutex<Agent>>, prompt: String) -> anyhow::Result<String> {
+    let key = turn_interrupt::session_key(*SESSION.lock().unwrap_or_else(|e| e.into_inner()));
+    let guard = agent.lock().unwrap();
+    turn_interrupt::run_agent_turn(&guard, prompt, key, render::interactive()).await
+}
 
 /// `/goal` 指令：處理設定／查詢／清除；設定成功時立即開始第一回合（FR-091-01）。
 pub async fn command(input: &str, agent: &Arc<Mutex<Agent>>) -> bool {
     if let Some(prompt) = super::goal_command::handle_goal_command(input, agent) {
-        let result = agent.lock().unwrap().run(prompt.clone(), None).await;
+        let result = turn(agent, prompt.clone()).await;
         drive(agent, prompt, result).await;
     }
     true
@@ -33,6 +52,11 @@ pub async fn drive(agent: &Arc<Mutex<Agent>>, mut prompt: String, mut result: an
                 let _ = render::assistant_block(&answer);
                 after_success(agent, &prompt, &answer).await
             }
+            // SA-118：中斷不是失敗：顯示中斷來源，交還控制，不重試也不續行 goal。
+            Err(e) if e.is::<TurnInterrupted>() => {
+                println!("{e}");
+                return;
+            }
             Err(e) => {
                 eprintln!("ommd: {e}");
                 after_error(agent, &prompt, &e.to_string())
@@ -40,7 +64,7 @@ pub async fn drive(agent: &Arc<Mutex<Agent>>, mut prompt: String, mut result: an
         };
         let Some(p) = next else { return };
         prompt = p;
-        result = agent.lock().unwrap().run(prompt.clone(), None).await;
+        result = turn(agent, prompt.clone()).await;
     }
 }
 

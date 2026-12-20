@@ -1,6 +1,8 @@
 use crate::*;
 
-pub(crate) fn run(plugin: Option<String>, force: bool, args: &Args, mcp_config: &McpConfig) {
+mod git;
+
+pub(crate) async fn run(plugin: Option<String>, force: bool, args: &Args, mcp_config: &McpConfig) {
     // Actual plugin update logic
     let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
@@ -25,6 +27,9 @@ pub(crate) fn run(plugin: Option<String>, force: bool, args: &Args, mcp_config: 
         println!("Updating plugin: {}", plugin_name);
         if force {
             println!("Force update enabled");
+        }
+        if git::update_named(&plugin_name).await {
+            return;
         }
 
         // Find the plugin in loaded plugins
@@ -57,6 +62,7 @@ pub(crate) fn run(plugin: Option<String>, force: bool, args: &Args, mcp_config: 
         if force {
             println!("Force update enabled");
         }
+        git::update_all().await;
         println!("In a full implementation, this would:");
         println!("  1. Check all loaded plugins for updates");
         println!("  2. Download latest versions for those with updates available");

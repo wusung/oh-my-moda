@@ -35,7 +35,7 @@ pub enum InterruptSource {
 
 impl InterruptSource {
     /// 將來源轉換為 payload 裡的 `source` 欄位（FR-109-03 可機器判讀）。
-    pub(crate) fn to_json_value(&self) -> Value {
+    pub fn to_json_value(&self) -> Value {
         match self {
             InterruptSource::Person { channel } => {
                 json!({"type": "person", "channel": channel})

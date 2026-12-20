@@ -12,8 +12,12 @@
         (a) 退回 PR：印 TSV「key<TAB>冷卻秒<TAB>pane<TAB>訊息」給 pump.sh push（同 work_audit.py pump）。
         (b) 分支回收：每 BRANCH_GC_SEC（預設 3600）秒最多一次（.pump/branch-gc-at），實際刪遠端分支、記 patrol.log [gc]，
             只放行推進器背景程序（pr_lib.review_merge_denied）。
-        (c) 同一個每小時區塊接著 disk_gc.pump：有刪除、距上次 ≥ WT_CLEAN_EVERY（6 小時）或磁碟 ≥ DISK_CLEAN_PCT（85%）→ wt-cleanup.sh --apply
-            （其分類與每步重查即安全判斷）；清理後仍 ≥ DISK_ALERT_PCT（95%）→ handoff/DISK-full-coordinator.md（詳見 disk_gc.py）。gh 失敗時 (c) 仍執行。
+        (c) 同一個每小時區塊接著 disk_gc.pump（每次評估記 [gc] DISK <pct>% wt-cleanup=<觸發|none>）：有刪除、距上次 ≥ WT_CLEAN_EVERY（6 小時）
+            或磁碟 ≥ DISK_CLEAN_PCT（85%）→ 背景執行 wt-cleanup.sh --apply＋wt_target_gc.py --apply（其分類與每步重查即安全判斷）；
+            清理後仍 ≥ DISK_ALERT_PCT（95%）→ handoff/DISK-full-coordinator.md（詳見 disk_gc.py）。gh 失敗、(b) 被拒時 (c) 仍執行。
+        2026-12-20 根因修正：pump.sh 在 coordinator-watch.sh 的 herdr pane 內執行、繼承 HERDR_PANE_ID，review_merge_denied 拒絕 →
+            (b)(c) 自 2026-12-14 起從未執行且不留 log（branch-gc-at／wt-cleanup-at 戳記不存在），根檔案系統 12-20 再度滿 100%。
+            pump.sh 改以 env -u 去掉 pane 變數呼叫；被拒時記 [gc] 一行，(c) 不再受此限制。
   plan：乾跑（使用者要的實跑輸出）：印 (a) 會推的訊息、(b) 每條遠端分支的判定與 (c) 一行 DISK <pct>% wt-cleanup=<觸發|none>，不推、不刪、不寫狀態檔。
 
 (a) 退回 PR 逾時（PR_REJECT_STALE_SEC，預設 86400）：
@@ -213,9 +217,14 @@ def main(argv):
     if a.cmd == "pump":
         for k, c, pane, m in pushes:
             print(f"{k}\t{c}\t{pane}\t{L.safe_text(m, 1500)}")
-        if not L.review_merge_denied() and due(ctx, "branch-gc-at", env_int("BRANCH_GC_SEC", 3600), now):
-            plan = branch_plan(ctx, prs, cwds, now) if prs is not None else None
-            D.pump(ctx, gc_apply(ctx, plan) if plan else 0, now)
+        if due(ctx, "branch-gc-at", env_int("BRANCH_GC_SEC", 3600), now):
+            denied, deleted = L.review_merge_denied(), 0
+            if denied:   # 2026-12-20：原本整個區塊（含 disk_gc）靜默跳過，推進器在 coordinator-watch 的 pane 內執行時從未跑過
+                ctx.log("gc", f"遠端分支回收略過：{denied}（推進器應以 pump.sh 去掉 herdr pane 變數呼叫）")
+            elif prs is not None:
+                plan = branch_plan(ctx, prs, cwds, now)
+                deleted = gc_apply(ctx, plan) if plan else 0
+            D.pump(ctx, deleted, now, background=True)   # 磁碟清理不涉合併權限：不受 review_merge_denied 限制
         return 0
     for k, c, pane, m in pushes:
         print(f"PRSTALE {k} → {pane}：{m[:200]}")

@@ -82,6 +82,12 @@ pub struct Args {
     /// --tools flag：要開放的內建工具清單；`std::vec::Vec<String>`（clap derive 將 `Vec<T>` 視為多值，見 parse_tools，REL-v0.1.4）。
     #[arg(long, value_name = "TOOLS", value_parser = crate::tools::parse_tools)]
     pub(crate) tools: Option<std::vec::Vec<String>>,
+    /// Tools that run without prompting, e.g. "Bash(git *) Edit" (comma or space separated; REQ-013)
+    #[arg(long = "allowed-tools", visible_alias = "allowedTools", value_name = "TOOLS")]
+    pub(crate) allowed_tools: Vec<String>,
+    /// Tools that are denied and removed from the model's tools, e.g. "Bash" (REQ-013)
+    #[arg(long = "disallowed-tools", visible_alias = "disallowedTools", value_name = "TOOLS")]
+    pub(crate) disallowed_tools: Vec<String>,
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     pub(crate) disable_slash_commands: bool,
