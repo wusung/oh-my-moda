@@ -626,6 +626,27 @@ ommd ultrareview --timeout 10 --trust-workspace
 
 （對應 SA-087）
 
+### settings autoMode 規則改用自然語言字串（D-044）
+
+settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`hard_deny` 都是**字串陣列**，每條規則用一句自然語言描述，對標 Claude Code：
+
+```json
+{
+  "autoMode": {
+    "environment": ["Trusted repo: github.com/acme"],
+    "allow": ["Read files"],
+    "soft_deny": ["Never push to main"]
+  }
+}
+```
+
+- 舊格式（含 `label`／`tool`／`pattern` 的物件）仍可讀入，會轉成一句字串規則（例如 `bash:ls（tool=bash, pattern=ls *）`）；寫回設定時一律輸出字串。
+- 單一壞元素（例如數字 `42`）只略過該條，並警告 `autoMode.<分類>[<索引>]`，其餘規則照常生效；某分類整個不是陣列時只略過該分類。警告不含設定內容。
+- `ommd auto-mode config` 列出合併後的字串規則；`--label <文字>` 改為不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對命中的規則仍會命中）。
+- 內建預設規則同樣是字串，可用 `ommd auto-mode defaults` 查看。
+
+（對應 D-044）
+
 ### ommd purge 子命令（對應 SA-089）
 
 `ommd purge [path]` 清除指定路徑的快取與暫存檔案，釋放磁碟空間並重置相關狀態。
