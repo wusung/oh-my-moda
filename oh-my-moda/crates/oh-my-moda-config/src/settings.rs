@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use dirs::home_dir;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 mod context;
+mod layer_merge;
 pub mod keybindings;
 pub mod sandbox;
 pub mod plugin_redirects;
@@ -672,13 +673,8 @@ impl Settings {
     }
 
     /// Load settings and report invalid permission rules (SA-125 / REQ-116).
-    /// Sources, in order of precedence (first readable file wins for non-permission keys):
-    ///   1. managed settings (`$OMMD_MANAGED_SETTINGS_FILE`; else `/etc/oh-my-moda/managed-settings.json`).
-    ///   2. $OMMD_SETTINGS_FILE (legacy `OMD_SETTINGS_FILE`)
-    ///   3. ./ommd.json or ./ommd.yaml|yml
-    ///   4. ./.claude/settings.json|yaml
-    ///   5. ~/.ommd/settings.json|yaml or ~/.ommd/settings.yml
-    ///   6. ~/.claude/settings.json|yaml (deprecated fallback; warns once per process)
+    /// D-096：非 managed 層逐鍵深合併（低→高）：~/.claude → ~/.ommd → ./.claude/settings.* → ./ommd.*
+    /// → ./.claude/settings.local.json → $OMMD_SETTINGS_FILE（見 [`layer_merge`]）；managed 最高。
     /// Invalid rules are dropped from `permissions.allow`/`deny` and reported via [`SettingsReport::issues`] (FR-116-04/05/06).
     pub fn load_with_report(safe_mode: bool) -> SettingsReport {
         if safe_mode {
@@ -732,55 +728,11 @@ impl Settings {
             }
         }
 
-        // 2-5. User/project file (first readable wins, as before).
-        if let Some(f) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
-            if !Path::new(&f).exists() {
-                warnings.push(format!("OMMD_SETTINGS_FILE 指向的檔案不存在，已略過：{f}"));
-            }
-        }
-        let mut file_layer: Option<(String, PathBuf, Settings, FallbackParse)> = None;
-        for (layer, path) in candidate_settings_paths() {
-            if !path.exists() {
-                continue;
-            }
-            if is_user_claude_settings(&path) {
-                crate::env::warn_claude_settings_once();
-            }
-            match Self::from_file(&path) {
-                Ok(parsed) => {
-                    for f in &parsed.failures {
-                        warnings.push(format!(
-                            "settings 區段無法解析（fail-closed: {}）：{}：{}",
-                            if parsed.fail_closed { "是" } else { "否" },
-                            path.display(),
-                            f
-                        ));
-                    }
-                    if parsed.fail_closed {
-                        fail_closed = true;
-                        if fail_closed_source.is_none() {
-                            fail_closed_source = Some(path.display().to_string());
-                        }
-                    }
-                    sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
-                    file_layer = Some((layer, path, parsed.settings, parsed.fallback));
-                    break;
-                }
-                Err(e) => {
-                    // 語法損毀：不得 fall-through 到後續候選檔（其 deny 規則可能因此被靜默略過）。
-                    // 標記 fail-closed 並停止搜尋；不採用任何 allow 效果。
-                    fail_closed = true;
-                    if fail_closed_source.is_none() {
-                        fail_closed_source = Some(path.display().to_string());
-                    }
-                    note_failure(
-                        "settings 檔無法解析",
-                        &format!("{}：{e:#}", path.display()),
-                        &mut warnings,
-                    );
-                    break;
-                }
-            }
+        // 2-5. 非 managed 層逐鍵深合併（D-096）。
+        let (file_layer, file_fail) = layer_merge::load_file_layers(&mut warnings, &mut sources);
+        if let Some(src) = file_fail {
+            fail_closed = true;
+            fail_closed_source.get_or_insert(src);
         }
         let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layer, &mut warnings); // REQ-173：merge 取走各層前評估
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
@@ -804,39 +756,11 @@ impl Settings {
     /// 分段解析 settings 檔（FR-153-12/13/15）：各 section 獨立解析；permissions/sandbox 失敗 → `fail_closed`；整檔不可讀 → `Err`。
     fn from_file<P: AsRef<Path>>(path: P) -> Result<ParsedSettings> {
         let path = path.as_ref();
-        if !path.exists() {
-            anyhow::bail!("File does not exist: {}", path.display());
-        }
+        Ok(Self::from_obj(layer_merge::read_obj(path)?, path))
+    }
 
-        let content = fs::read_to_string(path)
-            .with_context(|| format!("Failed to read settings file: {}", path.display()))?;
-
-        let is_yaml = matches!(
-            path.extension().and_then(|s| s.to_str()),
-            Some("yaml") | Some("yml")
-        );
-        let value: serde_json::Value = if is_yaml {
-            let y: serde_yaml::Value = serde_yaml::from_str(&content).with_context(|| {
-                format!("Failed to parse YAML settings file: {}", path.display())
-            })?;
-            serde_json::to_value(&y).with_context(|| {
-                format!("Failed to convert YAML settings file: {}", path.display())
-            })?
-        } else {
-            serde_json::from_str(&content).with_context(|| {
-                format!("Failed to parse JSON settings file: {}", path.display())
-            })?
-        };
-        let obj = match value {
-            serde_json::Value::Object(m) => m,
-            _ => {
-                anyhow::bail!(
-                    "settings 檔頂層必須是 JSON 物件：{}",
-                    path.display()
-                )
-            }
-        };
-
+    /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
+    fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
         let obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
         let mut failures: Vec<String> = Vec::new();
         macro_rules! section {
@@ -899,7 +823,7 @@ impl Settings {
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
             ..Settings::default()
         };
-        Ok(ParsedSettings { settings, failures, fail_closed, fallback })
+        ParsedSettings { settings, failures, fail_closed, fallback }
     }
 
     /// Fallback chain: `model.name` in settings → `OMMD_MODEL` (env, then
@@ -1293,7 +1217,7 @@ fn merge_and_validate(
 /// 來源設定檔（用於警告與 `/permissions` 顯示）。
 #[derive(Debug, Clone)]
 pub struct SettingsSource {
-    /// "managed" | "user" | "project" | "custom"
+    /// "managed" | "user" | "project" | "local" | "custom"
     pub layer: String,
     pub path: PathBuf,
 }
@@ -1368,7 +1292,7 @@ fn is_user_claude_settings(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// 使用者／專案層設定檔候選（依優先序），附 layer 標籤。
+/// 非 managed 設定檔候選（高→低優先序：custom → local → project → user），附 layer 標籤。
 /// user 層新增 `~/.ommd/settings.json`（優先）；`~/.claude/settings.json` 降為後備。
 pub(crate) fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
@@ -1387,17 +1311,19 @@ pub(crate) fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
         // Default: all sources allowed
         HashSet::from(["user".to_string(), "project".to_string(), "local".to_string()])
     };
-    // Project sources
-    if allowed_sources.contains(&"project".to_string()) {
+    if allowed_sources.contains("local") {
+        out.push(("local".to_string(), PathBuf::from(".claude/settings.local.json")));
+    }
+    if allowed_sources.contains("project") {
         for f in ["ommd.json", "ommd.yaml", "ommd.yml"] {
             out.push(("project".to_string(), PathBuf::from(f)));
         }
-        for f in [".claude/settings.local.json", ".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
+        for f in [".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
             out.push(("project".to_string(), PathBuf::from(f)));
         }
     }
     // User sources
-    if allowed_sources.contains(&"user".to_string()) {
+    if allowed_sources.contains("user") {
         if let Some(home) = home_dir() {
             for f in ["settings.json", "settings.yaml", "settings.yml"] {
                 out.push(("user".to_string(), home.join(".ommd").join(f)));
@@ -1407,7 +1333,6 @@ pub(crate) fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
             }
         }
     }
-    // Local source (if needed) - we ignore for now as not implemented
     out
 }
 
@@ -1433,7 +1358,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
             )),
         }
     }
-    // 使用者／專案層：只顯示第一個可讀檔（與載入邏輯一致）
+    // 非 managed 層：逐層列出（D-096：各層深合併，規則跨層串接）
     for (layer, path) in candidate_settings_paths() {
         if !path.exists() {
             continue;
@@ -1447,7 +1372,6 @@ pub fn inspect_permission_rules() -> PermissionInspection {
                     warnings.push(format!("settings 區段無法解析：{}：{}", path.display(), f));
                 }
                 push_inspected(&mut rules, &parsed.settings, &layer, &path);
-                break;
             }
             Err(e) => warnings.push(format!(
                 "settings 檔無法解析：{}：{e:#}",
