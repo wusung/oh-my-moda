@@ -1463,3 +1463,25 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 - `matches` 格式不變；`errors`、`notes` 只在有內容時出現。
 
 （對應 OMMD-UTF8-ERROR）
+
+### 計畫檔預設目錄正確展開 ~（D-059）
+
+修正前，沒有設定 `plansDirectory` 時，`ExitPlanMode` 會把計畫檔寫到目前專案底下一個名為 `~` 的目錄（`<專案>/~/.moda/plans/`），而不是家目錄。修正後：
+
+- 未設定 `plansDirectory`：計畫檔寫到 `~/.moda/plans/`（家目錄）。
+- settings 的 `plansDirectory` 寫 `~` 或 `~/…` 時，會展開為家目錄；其他路徑（含相對路徑）照原樣使用。
+- 寫入計畫檔與 `cleanupPeriodDays` 清理用的是同一個目錄。
+- 取不到家目錄時回報錯誤，不會退回寫到目前目錄。
+
+```json
+{ "plansDirectory": "~/my-plans" }
+```
+
+舊版誤寫的計畫檔不會被自動搬移或刪除。如果專案底下有 `~` 目錄，確認內容後可自行移除（注意加引號，避免 shell 把 `~` 展開成家目錄）：
+
+```bash
+ls './~/.moda/plans/'
+rm -r './~'
+```
+
+（對應 D-059）
