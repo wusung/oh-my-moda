@@ -1,6 +1,6 @@
 **Task ID:** SA-196（出版線 backport：v0.8.0-rc.7 阻斷修正）
 **From:** triage（出版工作，2026-12-20；依 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.8.0-rc.7-triage.md）
-**To:** swe-20261932
+**To:** swe-20261933
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-196-backport-v0.8.0（分支 SA-196-backport-v0.8.0，基底 v0.8.0-rc.6；已由 backport-register.sh 建立，不要另開）
 
 **Background：** release.sh 出 v0.8.0-rc.7 時 cherry-pick `3bbd0781e`（Merge PR #440，SA-196 --max-turns 錯誤訊息／--help／no-progress wrap-up）有 3 個衝突（triage 已以拋棄式 worktree 模擬確認）：
