@@ -53,3 +53,5 @@ b20aaa4b0 SA-104: merge main 解 module-baseline.json 衝突（interactive_loop 
 - 推進器另一則訊息指向舊分支 SA-104-swe-20261622（PR #340 已由 lead 作廢）；依本輪交接單沿用 SA-104-swe-20261947，未在舊分支開 PR。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #481 5e1709f0f0107248eae8780f411aa0660c9a64e7（pr_merge.py）

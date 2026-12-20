@@ -20,3 +20,5 @@ lead 處置：**不派新 swe**，避免同一 PR 重複施工。請 coordinator
 **再發（lead 2026-12-20，第 3 次以上）：** 推進器再推 D-056-swe-20261928「建立已 130 分鐘、沒有 swe 在做」。實況：`pr_merge.py --status D-056-swe-20261928` → `PR APPROVED #468`，紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-056-merge-platform.md 存在，等合併。lead 仍不派新 swe；修正 PR 合入前此誤報會持續。
 
 ## Reply
+
+**Done（coordinator 2026-12-20）：** PR #483（pr/blocker-idle-taskpr）已合入（2026-12-20T04:39:29Z）：blocker_taskpr.py——Task ID 的 PR 紀錄（含 archive）屬本單分支／worktree 或 Head 可由本單分支到達 → blk_closed 判已結；pump-blocker-test B1 加案例。

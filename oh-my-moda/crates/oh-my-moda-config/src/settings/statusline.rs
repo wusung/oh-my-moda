@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// `statusLine` 設定區段頂層（JSON 鍵為 camelCase，與 settings.json 對齊）。
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusLineSettings {
     /// 命令類型；目前僅支援 `command`。
