@@ -39,10 +39,14 @@ main 最新 push run 50648679932（commit 49551a9eb，PR #528 SA-110 merge）CI 
 
 **裁決：修正。** 採用 PR #534 已驗證的修正，直接在 `sa043_permission_prompts.rs` 與 `sa074_run_loop.rs` 加入 GET /v1_models 偵測，回 404 並 continue。revert D-060 不合適（D-060 是已上線功能，revert 會破壞 release/v0.9.0 與 v0.8.0 backport）。
 
-**後續動作：**
+**後續動作（全部完成）：**
 
-1. 寫 `handoff/MAIN-CI-fail-49551a9ebf13-verify-fail.md`（分類：實作缺陷）。
-2. 派 swe 從 origin/main 開 worktree，修正兩檔 mock，commit，以 `task_pr.py open MAIN-CI-fail-49551a9ebf13` 開 PR。
-3. 驗證：`cargo test --test sa043_permission_prompts`（11 passed）、`cargo test --test sa074_run_loop`（2 passed）。
+1. 寫 `handoff/MAIN-CI-fail-49551a9ebf13-verify-fail.md`（分類：實作缺陷）— 已完成。
+2. 派 swe-20262068 從 origin/main 開 worktree（/home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-49551a9ebf13-swe-20262068），修正兩檔 mock（sa043_permission_prompts.rs、sa074_run_loop.rs 加入 GET /v1_models 預檢，回 404 並 continue），commit d7666c923（併入 main 解決 PR #537 衝突），以 `task_pr.py open MAIN-CI-fail-49551a9ebf13` 開 PR — 已完成，PR #537 狀態 OPEN。
+3. 驗證：`cargo test --test sa043_permission_prompts` 11 passed、`cargo test --test sa074_run_loop` 2 passed、`cargo check --workspace --tests` 通過 — 已完成（auth_status 與 oh-my-moda-agent --lib 失敗與本任務無關，歸其他任務／CI 環境處理）。
 
 **交接單路徑：** `/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-49551a9ebf13-triage.md`（本單）
+
+**PR 紀錄：** `/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-49551a9ebf13-merge-platform.md`（PR #537，head d7666c923）
+
+本單結案，靜候 merge-guard／CI／review 通過後由 pr-merge.sh 合併；不自行 gh merge、不移除 worktree。

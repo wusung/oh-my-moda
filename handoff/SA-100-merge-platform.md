@@ -2,9 +2,9 @@
 **PR:** #536 https://github.com/wusung/oh-my-moda/pull/536
 **分支：** SA-100-swe-20262061
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20262061
-**Head：** b497dd14c4b88c351ddf45a6f7e60055e8cb9bd5
+**Head：** 7c3bde3419e3d0c4d14e2b77431b7701ba2cc6f9
 **標題：** SA-100 Redo：互動斜線指令 /usage /cost /usage-credits 與 MCP 用量依伺服器歸因
-**開立：** task_pr.py 2026-12-21 00:35:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-21 01:29:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-100
