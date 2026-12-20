@@ -15,8 +15,12 @@
 
 - Step 1：`ci-result.sh --sha 904d240601a1 --baseline 904d240601a1^1` → BASE 50640967820 failed=5（d060_max_tokens 5 項，預存在）；CI NEWFAIL 8（sa043_permission_prompts ×7 + sa074_run_loop ×1），run=50641420391 base=50640967820。PR #514 將 5 項 d060 FIXED，但造成 8 項新失敗。
 - Step 2：`git show --stat 904d240601a1`：PR #514 (D-060 Redo) 改動 `max_tokens.rs`、`model_limits.rs`（新檔）、`anthropic.rs`、`moda.rs`、`critique.rs` 等，核心改動是 `resolve_max_tokens` 由同步改為 async，在發訊息前先對 `GET /v1/models` 抓模型上限。
-- 根因：sa043_permission_prompts 的自有 `mock()`（`crates/oh-my-moda-cli/tests/sa043_permission_prompts.rs:17`）不處理 `GET /v1/models`。D-060 Redo 讓 `resolve_max_tokens` 先打這個請求，佔用 mock 連線槽位 #0 並儲存空 body，使 `bodies.get(1)`（原為工具結果，應含 `"denied automatically"`）變成初始訊息 JSON，7 項 sa043 斷言失敗。`start_echo_mock`（common/mod.rs）已在 PR #514 裡補了 GET /v1_models 404+continue，但 sa043 的 mock 漏了。sa074_run_loop ×1 待 swe 進一步確認是否同根因（critique.rs 單行改動）。
-- 派出：從 main 開 worktree＋swe-N，修 sa043 mock 加入 GET /v1_models 404+continue（參照 common/mod.rs 第 62-68 行），並確認 sa074_run_loop；通過 `cargo test --workspace --no-fail-fast` 後 commit，以 `task_pr.py open` 開 PR。
+- 根因（已確認兩者同根因）：PR #514 (D-060 Redo) 將 `resolve_max_tokens` 由同步改為 async，於發訊息前先對 `GET /v1/models` 抓模型上限。
+  - sa043_permission_prompts：自有 `mock()` 未處理 `GET /v1/models`，佔用 mock 連線槽位 #0 並儲存空 body，使 `bodies.get(1)`（原為工具結果，應含 `"denied automatically"`）變成初始訊息 JSON，7 項 sa043 斷言失敗。
+  - sa074_run_loop：`start_mock()` 未處理 `GET /v1/models`，mock hits 從 1 變 2，`assert_eq!(hits.load(), 1)` 失敗。
+  - 修：兩者 mock 循環皆加入 `GET /v1_models` 偵測，回 404 並 `continue`（不儲存 body、不計入 hits、不消耗 canned response），參照 `common/mod.rs` `start_echo_mock`（第 62-68 行）。
+- 派出：從 main 開 worktree `MAIN-CI-fail-904d240601a1-swe-20261220`，修 `sa043_permission_prompts.rs` 與 `sa074_run_loop.rs`，commit `09b458dca`，cargo test sa043 11/11 Pass、sa074 2/2 Pass。
+- PR：#534（branch `MAIN-CI-fail-904d240601a1-sa043-sa074`，commit `09b458dca`），等 merge-guard／CI／review 通過後由 pr-merge.sh 合併。
 - 同時請 PM 登錄 defect（Source=defect，優先度最高／擋部署），不等 PM。
 
 **驗收：** CI build-test job 於 main 上綠燈（0 失敗），d060 維持 FIXED，sa043 與 sa074_run_loop 全 Pass。
