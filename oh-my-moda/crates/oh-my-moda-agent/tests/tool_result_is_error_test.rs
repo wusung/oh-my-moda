@@ -137,13 +137,13 @@ async fn hook_deny_tool_result_is_error() {
 
 #[tokio::test]
 async fn non_interactive_ask_default_deny_tool_result_is_error() {
-    // `ommd -p` 預設 --permission-prompts deny：需要詢問的呼叫直接拒絕。
+    // `--permission-prompts none`（舊值 deny）：需要詢問的呼叫直接拒絕（REQ-043 P3 訊息）。
     let settings = base_settings(PermissionMode::Manual, PermissionPrompts::Deny);
     let (results, calls) = run_and_collect("bash", settings).await;
     let r = only_result(&results);
     assert_eq!(calls, 0, "ask-denied tool must not execute");
     assert_eq!(r["is_error"], json!(true), "ask default deny must mark is_error: {r}");
-    assert!(r["content"].as_str().unwrap().starts_with("Permission denied (deny) for tool bash"), "message text unchanged: {r}");
+    assert!(r["content"].as_str().unwrap().contains("denied automatically"), "none denial text: {r}");
 }
 
 #[tokio::test]
