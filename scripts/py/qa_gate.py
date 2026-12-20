@@ -68,7 +68,7 @@ def last_commit(ctx, *paths):
 
 
 def accepted(ctx, i):
-    """同 lib-roles.sh accepted：main 上有 docs/acceptance/<ID>.md，且未過期（acc_stale.py：驗收後沒有帶 ID 的 crates commit、也沒有該任務 swe 分支的 PR 合併）。"""
+    """同 lib-roles.sh accepted：main 上有 docs/acceptance/<ID>.md，且未過期（acc_stale.py：驗收後沒有帶 ID 的 crates commit、也沒有該任務 swe 分支的 PR 合併，且實測部署不缺目前部署含的該任務程式 commit）。"""
     return acc_stale.check(ctx, i)[0] == "fresh"
 
 
