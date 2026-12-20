@@ -9,6 +9,7 @@ mod common;
 fn safe_mode_version_shows_version() {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
+    cmd.env("OMMD_MODEL", "moda");
     cmd.args(["--safe-mode", "--version"])
         .assert()
         .success()
@@ -20,6 +21,7 @@ fn safe_mode_version_shows_version() {
 fn safe_mode_prints_indicator() {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
+    cmd.env("OMMD_MODEL", "moda");
     cmd.args(["--safe-mode", "--print", "hello"])
         .assert()
         .success()
@@ -34,6 +36,7 @@ fn safe_mode_prints_indicator() {
 fn safe_mode_print_still_works() {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
+    cmd.env("OMMD_MODEL", "moda");
     cmd.args(["--safe-mode", "--print", "hello"])
         .assert()
         .success()
@@ -46,6 +49,7 @@ fn safe_mode_print_still_works() {
 fn safe_mode_ignores_plugin_dir() {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
+    cmd.env("OMMD_MODEL", "moda");
     cmd.args([
         "--safe-mode",
         "--plugin-dir",
@@ -64,6 +68,7 @@ fn safe_mode_ignores_plugin_dir() {
 fn without_safe_mode_invalid_plugin_dir_fails() {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
+    cmd.env("OMMD_MODEL", "moda");
     cmd.args([
         "--plugin-dir",
         "/nonexistent/path/to/plugins",
@@ -79,6 +84,7 @@ fn without_safe_mode_invalid_plugin_dir_fails() {
 fn no_safe_mode_no_indicator() {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
+    cmd.env("OMMD_MODEL", "moda");
     cmd.args(["--print", "hello"])
         .assert()
         .success()

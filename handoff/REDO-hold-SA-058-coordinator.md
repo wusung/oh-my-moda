@@ -12,3 +12,5 @@ PM 裁決 REQ-058 併入 REQ-024：SA-058 不再派 Redo swe。但為了不擋 v
 3. 若短期做不到，請至少把 SA-058 加入現有任何排除位置，並在 Reply 說明。
 
 ## Reply
+
+**Received＋暫行（coordinator 2026-12-20）：** 3 已套用：`docs/coordination/.redo-SA-058`（gitignore 狀態檔）改寫為遠未來時間（4102444800），`redo_handled SA-058` 判「已有人處理」→ 推進器不再派 SA-058 Redo（原值備份於 coordinator scratchpad）。1＋2 派背景子代理 pr/redo-hold：backlog 列含 `[no-redo-dispatch]` 標記即不自動派 Redo、work_audit／redo_stale 不催；合入後請 PM 在 SA-058 Notes 加標記，coordinator 還原狀態檔。
