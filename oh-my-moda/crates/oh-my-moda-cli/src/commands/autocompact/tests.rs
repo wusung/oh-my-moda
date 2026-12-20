@@ -17,6 +17,13 @@ fn test_path() -> PathBuf {
     std::env::temp_dir().join(format!("ommd-autocompact-test-{pid}-{id}-{n}.json"))
 }
 
+/// 清除可能干擾 `show_window` 的環境變數，確保測試不受 CI / 外部
+/// `CLAUDE_CODE_AUTOCOMPACT_WINDOW` 設定影響（effective_window 會優先讀取此變數）。
+fn clear_autocompact_env() {
+    // SAFETY: 環境變數操作在單執行緒測試中安全；僅移除本測試模組關心的單一變數。
+    unsafe { let _ = std::env::remove_var("CLAUDE_CODE_AUTOCOMPACT_WINDOW"); }
+}
+
 fn read_auto_compact_window(path: &Path) -> Option<String> {
     let root: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     root.get("autoCompactWindow")
@@ -107,6 +114,7 @@ fn set_percent_writes_settings() {
 #[test]
 fn show_window_reads_top_level_settings() {
     // AC-094-05：頂層 autoCompactWindow 可被顯示為目前值。
+    clear_autocompact_env();
     let path = test_path();
     fs::write(&path, r#"{"autoCompactWindow":"25%"}"#).unwrap();
     assert!(run_with_path(&path, None).is_ok());
@@ -115,6 +123,7 @@ fn show_window_reads_top_level_settings() {
 
 #[test]
 fn show_window_default_when_no_settings() {
+    clear_autocompact_env();
     let path = test_path();
     fs::write(&path, "{}").unwrap();
     assert!(run_with_path(&path, None).is_ok());

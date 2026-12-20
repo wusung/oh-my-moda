@@ -6,6 +6,7 @@ use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
 mod empty_response;
 mod max_turns;
+mod mcp_alias;
 mod merge_args;
 mod tool_error;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
@@ -44,7 +45,7 @@ fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
         }
         "glob" => true,
         "grep" => true,
-        _ => false,
+        _ => oh_my_moda_config::permission::is_plan_mode_tool(tool_name), // FR-203-03：plan 控制工具不受 plan 短路
     }
 }
 /// 權限閘門結果（SA-153）。
@@ -349,15 +350,8 @@ impl AgenticLoop {
         }
         tool_definitions
     }
-
-    /// 把助手訊息的工具呼叫陣列寫入訊息清單與歷史紀錄（run 與 run_streaming 共用）。
     fn record_assistant_tool_calls(&mut self, messages: &mut Vec<Generation>, generation: &Generation) {
-        messages.push(Generation {
-            usage: None,
-            text: generation.text.clone(),
-            tool_calls: generation.tool_calls.clone(),
-        });
-        self.record_assistant(generation);
+        self.record_assistant(&mcp_alias::rename_mcp_history_calls(messages, generation));
     }
     /// Append an entry to the session history file (if recording is enabled).
     fn record_history(&self, entry: crate::history::HistoryEntry) {
@@ -410,7 +404,7 @@ impl AgenticLoop {
                 }
             }
         }
-        let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
+        let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(self.plan_mode.get(), settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
         let rule = if tool_name == "mcp" {
             oh_my_moda_config::permission_rules::evaluate_mcp_for_tool_args(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, tool_args)
         } else {
@@ -503,7 +497,6 @@ impl AgenticLoop {
         if render_tool_events {
             crate::tool_render::render_tool_call(&tool_call.name, &tool_call.args);
         }
-
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
         match self.permission_gate(&tool_call.name, &tool_call.args).await {
                 ToolPermission::Deny(msg) => {
@@ -728,7 +721,6 @@ impl AgenticLoop {
                     tool_calls.push(json!(tc));
                 }
                 assistant_message.insert("tool_calls".to_string(), json!(tool_calls));
-
                 openai_messages.push(json!(assistant_message));
             } else {
                 // Check if this is a tool result message with prefix
@@ -866,6 +858,18 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
+                    if self.plan_mode.get() == PermissionMode::Plan {
+                        if !is_readonly_tool(&tool_call.name, &tool_call.args) {
+                            let plan_msg = format!(
+                                "tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval",
+                                tool_call.name
+                            );
+                            guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
+                            self.push_tool_result(&mut messages, &tool_call_id, plan_msg.clone(), false);
+                            tool_results.push(plan_msg.clone());
+                            continue;
+                        }
+                    }
                     let hook_cwd = std::env::current_dir()
                         .map(|p| p.to_string_lossy().into_owned())
                         .unwrap_or_default();

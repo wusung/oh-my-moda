@@ -5,15 +5,22 @@ use oh_my_moda_config::permission_rules::writable_settings_path;
 use oh_my_moda_config::settings::{inspect_permission_rules, PermissionMode, Settings};
 use oh_my_moda_config::settings::statusline;
 use oh_my_moda_config::output_style::DEFAULT_STYLE;
+use oh_my_moda_config::model_pricing::load_managed;
 use oh_my_moda_config::permission_rules::{self, AddOutcome, RuleList};
 use std::collections::HashMap;
 use std::borrow::Borrow;
+use std::fmt::Write;
 use std::path::PathBuf;
 use uuid::Uuid;
 use anyhow::Result;
 use std::sync::{Arc, Mutex};
 use oh_my_moda_model::Model;
 
+use crate::cli_session_store::SessionStore;
+use crate::commands::usage::{build_usage_output, session_stats, usage_credits_output};
+
+pub mod login;
+pub mod logout;
 pub mod output_style;
 
 /// A skill that has been loaded (validated) in this session.
@@ -589,6 +596,9 @@ impl SkillManager {
 #[derive(Clone)]
 pub struct SlashCommandHandler {
     agent: Arc<Mutex<Agent>>,
+    /// Currently active interactive session (if any); `/usage`/`/cost` read that
+    /// session's local history to show usage.
+    session_id: Option<Uuid>,
 }
 impl SlashCommandHandler {
     /// Create a new SlashCommandHandler.
@@ -596,13 +606,15 @@ impl SlashCommandHandler {
     /// The `model`, `settings`, and `subagent_manager` are required by the CLI
     /// but are not used directly in this implementation; they are kept for
     /// compatibility with the CLI's constructor.
+    /// `session_id` is the currently active interactive session (if any).
     pub fn new(
         _model: &dyn Model,
         _settings: Settings,
         _subagent_manager: Arc<SubagentManager>,
         agent: Arc<Mutex<Agent>>,
+        session_id: Option<Uuid>,
     ) -> Self {
-        SlashCommandHandler { agent }
+        SlashCommandHandler { agent, session_id }
     }
 
     /// Handle a slash command input.
@@ -616,7 +628,7 @@ impl SlashCommandHandler {
         // Clone the Arc to avoid holding the lock across the await point
         let agent_clone = self.agent.clone();
         // Extract what we need from the agent while holding the lock
-        let (model, settings, subagent_manager, loaded_plugins, history_recorder) = {
+        let (model, settings, subagent_manager, loaded_plugins, history_recorder, plan_mode) = {
             let agent_lock = agent_clone.lock().expect("Failed to lock agent");
             (
                 agent_lock.model.clone(),
@@ -624,17 +636,37 @@ impl SlashCommandHandler {
                 agent_lock.subagent_manager.clone(),
                 agent_lock.loaded_plugins.clone(),
                 agent_lock.history_recorder.clone(),
+                agent_lock.plan_mode.clone(),
             )
         }; // lock is dropped here
+
+        // REQ-081：互動斜線指令 /usage /cost /usage-credits，共用 ommd usage 的計算，
+        // 不另寫一套；讀取目前會話的本機歷史（self.session_id）。
+        if input == "/cost" || input == "/usage" {
+            let model = settings.model_name();
+            let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+            let store = SessionStore::with_default_dir();
+            let stats = self.session_id.as_ref().and_then(|id| session_stats(&store, id, &model));
+            return Ok(build_usage_output(stats.as_ref(), &pricing));
+        }
+        if input == "/usage-credits" {
+            return Ok(usage_credits_output(false));
+        }
 
         // Create a temporary agent for handling the command
         let mut temp_agent = Agent::new(model, settings);
         temp_agent.subagent_manager = subagent_manager;
         temp_agent.loaded_plugins = loaded_plugins;
         temp_agent.history_recorder = history_recorder;
+        temp_agent.plan_mode = plan_mode; // FR-203-05：/plan、/permission-mode 須改到本 session 的模式
 
         // Delegate to the temporary agent's handle_slash_command method.
         let result = temp_agent.handle_slash_command(input).await?;
+        // 將 /plan /permission-mode 的模式切換寫回本 session
+        {
+            let mut agent_lock = agent_clone.lock().expect("Failed to lock agent");
+            agent_lock.plan_mode = temp_agent.plan_mode.clone();
+        }
         match result {
             Some(r) => Ok(r),
             None => Err(format!("Unknown slash command: {}", input).into()),

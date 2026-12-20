@@ -1,5 +1,4 @@
 use crate::*;
-use crate::commands::background::register_bg_session;
 use oh_my_moda_agent::tool::Tool;
 use std::sync::Arc;
 use serde_json::Value;
@@ -19,16 +18,14 @@ fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
 }
 
 pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
-    // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
-    let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
+    let active_session = ensure_active_session(resolved_session, args.no_session_persistence); // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
     // REQ-037: process --file specs before any other work
     if let Err(e) = handle_file_specs_cli(&args).await {
         eprintln!("{e}");
         std::process::exit(1);
     }
     if args.safe_mode && (args.plugin_dir.is_some() || args.plugin_url.is_some()) {
-        // REQ-051 / FR-051-02 / AC-051-02: plugins are custom configuration; ignore them in safe mode.
-        eprintln!("Safe mode: ignoring --plugin-dir/--plugin-url (plugins are disabled in safe mode)");
+        eprintln!("Safe mode: ignoring --plugin-dir/--plugin-url (plugins are disabled in safe mode)"); // REQ-051 / FR-051-02 / AC-051-02
     }
     // FR-044-01/02/03, NFR-044-02: fail fast on an invalid plugin path (AC-044-03), regardless of code path.
     if !args.safe_mode {
@@ -118,9 +115,9 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
         }
-        register_background_session(&args);
         oh_my_moda_cli::json_schema::validate_input(schema.as_ref(), &prompt_text);
         let output_format = args.output_format.as_str();
+        if intercept_print_usage(&prompt_text, output_format) { return; }
         let session_id_out = active_session
             .map(|u| u.to_string())
             .unwrap_or_else(|| Uuid::new_v4().to_string());
@@ -306,11 +303,26 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
     }
 }
 
-/// REQ-062 / FR-062-07: register a background session for `--bg`, printing its short id
-/// to stderr. Errors are reported on stderr; the caller decides whether to exit.
-fn register_background_session(args: &Args) {
-    if args.background {
-        let _ = register_bg_session(args.name.clone(), args.agent.clone());
+/// 非互動 `-p` 下的 `/usage` / `/cost` / `/usage-credits` 在本機攔截，
+/// 不發任何網路請求，與互動斜線指令行為一致（AC-081-05）。
+/// 命中則執行並回傳 `true`，否則回傳 `false`。
+fn intercept_print_usage(
+    prompt_text: &str,
+    output_format: &str,
+) -> bool {
+    if output_format != "text" {
+        return false;
+    }
+    match prompt_text.trim() {
+        "/usage" | "/cost" => {
+            commands::usage::run(commands::usage::UsageArgs { detail: false });
+            true
+        }
+        "/usage-credits" => {
+            commands::usage::run_usage_credits(true);
+            true
+        }
+        _ => false,
     }
 }
 
