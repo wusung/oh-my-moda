@@ -652,6 +652,14 @@ ommd doctor
 
 `--max-tokens <N>` 控制模型輸出的最大 token 數，防止回應過長導致成本過高或輸出截斷。
 
+- `N` 必須是 ≥ 1 的整數。`0`、負數、小數或非數字（例如 `--max-tokens -5`、`--max-tokens=-5`、`abc`、`1.5`）都會印 `Error: invalid max-tokens value` 並以 exit 1 結束；這項檢查在連線模型之前進行。
+- 空白分隔的負數（`--max-tokens -5`）也會進入上述檢查，不再被當成未知旗標（exit 2）。`--max-tokens --print` 這類寫法不會把下一個旗標當成值。
+
+```bash
+ommd --max-tokens 50 -p "test"    # 請求的 max_tokens=50
+ommd --max-tokens -5 -p "test"    # Error: invalid max-tokens value，exit 1
+```
+
 （對應 SA-073）
 
 ### max_tokens 預設 32000 與 CLAUDE_CODE_MAX_OUTPUT_TOKENS（D-060）
