@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50616995960 base=50614850915 known=18`
+- 報告：新建 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-082.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-082.md；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「auto mode 分類器看得到完整工具參數（D-082）」段；commit 8df073474
+- 清理：worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-082-swe-20262039 已移除；分支 D-082-swe-20262039 已以 -d 刪除
+- 通知：已以 herdr 通知 lead（wD:pT）
+**收尾完成：** 2026-12-20 23:01
+**Done：** 2026-12-20 23:01

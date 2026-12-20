@@ -106,6 +106,8 @@ pub(crate) async fn run(
         installed_at: now,
         options: Default::default(),
         redirected_to: None,
+        // URL 安裝的下載檔是暫存檔，不持久化；本機路徑與 git 安裝記錄絕對路徑（D-092）。
+        path: persistent_path(git.is_some(), &plugin, installed_from.as_deref()),
     };
     persist_plugin_entry(&mut reg, entry, force, &name);
 
@@ -138,6 +140,16 @@ pub(crate) async fn run(
     } else {
         println!("外掛 '{}' 已安裝並啟用", display_name);
     }
+}
+
+/// 新會話自動載入用的安裝路徑：URL 下載安裝（暫存檔）不記錄；git 與本機路徑取絕對路徑（D-092）。
+fn persistent_path(is_git: bool, plugin: &str, installed_from: Option<&str>) -> Option<String> {
+    if !is_git && (plugin.starts_with("http://") || plugin.starts_with("https://")) {
+        return None;
+    }
+    let path = Path::new(installed_from?);
+    let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    Some(abs.to_string_lossy().into_owned())
 }
 
 /// 將外掛條目寫入／更新註冊（冪等：同名外掛重複安裝會更新）；寫入失敗則離開程序。

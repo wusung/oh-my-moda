@@ -58,7 +58,7 @@ pub fn take_pending_line() -> (Vec<u8>, bool) {
     }
 }
 
-/// pending 是否有尚未取用的位元組（REQ-092：有預先輸入時不進入焦點監看）。
+/// pending 是否有尚未取用的位元組（REQ-092：有預先輸入時不進入焦點監看；REQ-091：讀 fd 前先確認，避免較晚的 fd 資料插到 pending 前面）。
 pub fn has_pending() -> bool {
     !lock_pending().is_empty()
 }

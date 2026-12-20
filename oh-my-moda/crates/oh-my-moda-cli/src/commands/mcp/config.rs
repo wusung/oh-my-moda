@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 mod compat;
 pub mod local_store;
+mod project_file;
 
 /// MCP 伺服器註冊檔的單一伺服器定義（與 ~/.claude/mcp.json 及專案 .mcp.json 相容）。
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
@@ -118,11 +119,13 @@ pub fn load_scope(scope: Scope, cwd: &Path) -> Result<BTreeMap<String, McpServer
     }
 }
 
-/// 寫入指定範圍的伺服器（local 只改 ~/.ommd.json 的本專案 mcpServers，保留其他鍵）。
+/// 寫入指定範圍的伺服器（local 只改 ~/.ommd.json 的本專案 mcpServers，保留其他鍵；
+/// project 只寫 Claude Code 的鍵，D-086）。
 pub fn save_scope(scope: Scope, cwd: &Path, servers: &BTreeMap<String, McpServerConfig>) -> Result<()> {
     match scope {
         Scope::Local => local_store::save(cwd, servers),
-        _ => save_config(&config_path_for_scope(scope, cwd), servers),
+        Scope::Project => project_file::save(&config_path_for_scope(scope, cwd), servers),
+        Scope::User => save_config(&config_path_for_scope(scope, cwd), servers),
     }
 }
 
@@ -153,11 +156,18 @@ pub fn save_config(path: &Path, servers: &BTreeMap<String, McpServerConfig>) -> 
 /// 列出所有範圍的伺服器（local → project → user），每項附帶所在 scope，依名稱排序
 /// （穩定排序：同名時 local 優先，與 Claude Code 的範圍優先序相同）。
 /// 被 `deniedMcpServers` 隱藏者不列出（REQ-115 FR-115-03；原因寫 debug log）。
+/// D-086：project 伺服器的 `approved` 依設定層 `enabledMcpjsonServers` 等判定，不信任 `.mcp.json`。
 pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
+    use oh_my_moda_config::mcpjson_choices::{McpjsonChoices, SettingsVerdict};
     let denied = oh_my_moda_config::denied_mcp::DeniedMcpServers::load()?;
+    let choices = McpjsonChoices::load();
     let mut out: Vec<(Scope, String, McpServerConfig)> = Vec::new();
     for scope in [Scope::Local, Scope::Project, Scope::User] {
-        for (name, cfg) in load_scope(scope, cwd)? {
+        for (name, mut cfg) in load_scope(scope, cwd)? {
+            if scope == Scope::Project {
+                cfg.approved = choices.verdict(&name) == SettingsVerdict::Enabled;
+                cfg.rejected = false;
+            }
             if !denied.hide_and_log(&name, cfg.url.as_deref()) {
                 out.push((scope, name, cfg));
             }

@@ -49,11 +49,13 @@ class DiskGc(unittest.TestCase):
             if cmd[0] == "du":
                 n = {"a": 5, "b": 50, "c": 20}.get(pathlib.Path(cmd[-1]).parents[1].name, 1)
                 return subprocess.CompletedProcess(cmd, 0, f"{n * G}\t{cmd[-1]}\n", "")
+            if cmd[0] == sys.executable and cmd[2].endswith("sandbox_gc.py"):
+                return subprocess.CompletedProcess(cmd, 0, "DEL x\nSANDBOX-GC DONE removed=3 skipped=0 freed=12.5G mode=pressure\n", "")
             return subprocess.CompletedProcess(cmd, 0, f"MERGED x\n{out}\n", "")
         return run
 
     def pump(self, pcts, deleted=0, now=None, **env):
-        """pcts：依序回傳的磁碟用量（清理前、target-gc 後、wt-cleanup 後；不足時重複最後一個）。→ (ran, wrote)"""
+        """pcts：依序回傳的磁碟用量（清理前、target-gc 後、sandbox-gc 後、wt-cleanup 後；不足時重複最後一個）。→ (ran, wrote)"""
         seq = iter(pcts)
         with mock.patch.dict(os.environ, env), mock.patch.object(D.shutil, "disk_usage", side_effect=lambda p: du_of(next(seq, pcts[-1]))), \
                 mock.patch.object(D.subprocess, "run", side_effect=self.fake_run()):
@@ -127,13 +129,24 @@ class DiskGc(unittest.TestCase):
     def test_target_gc_first_and_freed_logged(self):
         """2026-12-20 14:xx：target-gc 釋出量遠大於 wt-cleanup → 先跑 target-gc，兩步各記釋出 GB。"""
         self.stamp(D.WT_STAMP, 60)
-        self.assertEqual(self.pump([95, 85, 84]), (True, False))
-        kinds = [("tgc" if c[0] == sys.executable else c[0]) for c in self.calls]
-        self.assertEqual(kinds, ["tgc", "bash"], "target-gc 在 wt-cleanup 之前")
+        self.assertEqual(self.pump([95, 85, 85, 84]), (True, False))
+        kinds = [(pathlib.Path(c[2]).stem if c[0] == sys.executable else c[0]) for c in self.calls]
+        self.assertEqual(kinds, ["wt_target_gc", "sandbox_gc", "bash"], "target-gc、sandbox-gc 在 wt-cleanup 之前")
+        self.assertEqual(self.calls[1][-3:], ["--root", str(self.root), "--apply"])
         log = self.ctx.log_file.read_text()
         self.assertIn("[gc] target-gc（釋出 100.0GB）：", log)
+        self.assertIn("[gc] sandbox removed=3 freed=12.5G\n", log, "2026-12-20 19:xx：沙盒回收一行")
         self.assertIn("；wt-cleanup.sh --apply（釋出 10.0GB）：WT-CLEANUP DONE", log)
         self.assertIn("磁碟 95%→84%", log)
+
+    def test_sandbox_gc_failure_line(self):
+        """sandbox_gc.py 失敗／PARTIAL 仍記一行 [gc] sandbox removed=<n> freed=<X>G，附原始最後一行。"""
+        with mock.patch.object(D.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "SANDBOX-GC FAIL herdr pane／tab list 失敗，拒絕 --apply\n", "")):
+            self.assertEqual(D.run_sandbox_gc(self.ctx), "sandbox removed=0 freed=0.0G（SANDBOX-GC FAIL herdr pane／tab list 失敗，拒絕 --apply）")
+        with mock.patch.object(D.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "SANDBOX-GC PARTIAL removed=2 skipped=1 freed=3.0G mode=normal\n", "")):
+            self.assertEqual(D.run_sandbox_gc(self.ctx), "sandbox removed=2 freed=3.0G（SANDBOX-GC PARTIAL removed=2 skipped=1 freed=3.0G mode=normal）")
+        with mock.patch.object(D.subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 1800)):
+            self.assertEqual(D.run_sandbox_gc(self.ctx), "sandbox removed=0 freed=0.0G（SANDBOX-GC FAIL 逾時 1800 秒）")
 
     def test_alert_after_cleanup(self):
         self.stamp(D.WT_STAMP, 60)

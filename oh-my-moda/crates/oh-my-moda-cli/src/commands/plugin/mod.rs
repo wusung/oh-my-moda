@@ -16,7 +16,7 @@ mod eval;
 mod marketplace;
 mod prune;
 mod restore_set_aside;
-mod state;
+pub(crate) mod state;
 mod tag;
 mod configure;
 
