@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use uuid::Uuid;
 
 /// On-disk record of a background session (one JSON file per session).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BackgroundSessionRecord {
     /// Full session UUID.
     pub id: String,
@@ -21,6 +21,39 @@ pub struct BackgroundSessionRecord {
     pub cwd: Option<String>,
     /// Agent type used for respawn.
     pub agent_type: String,
+    /// Pid of the supervisor process (the daemonized `ommd --bg`).
+    #[serde(default)]
+    pub pid: Option<i32>,
+    /// Process group of the supervisor and its worker; `stop` signals the whole group.
+    #[serde(default)]
+    pub pgid: Option<i32>,
+    /// File receiving the session's terminal output (`logs` prints it).
+    #[serde(default)]
+    pub log_path: Option<String>,
+    /// Conversation (session store) UUID the worker persists to; `attach` resumes it.
+    #[serde(default)]
+    pub conversation_id: Option<String>,
+    /// Arguments the session was started with (without argv[0]); `respawn` reuses them.
+    #[serde(default)]
+    pub argv: Vec<String>,
+    /// Worker exit code once the session has exited.
+    #[serde(default)]
+    pub exit_code: Option<i32>,
+}
+
+impl BackgroundSessionRecord {
+    /// Status with liveness applied: a "running" record whose process is gone is "exited".
+    pub fn live_status(&self) -> String {
+        match self.pid {
+            Some(pid) if self.status == "running" && !super::process::alive(pid) => "exited".to_string(),
+            _ => self.status.clone(),
+        }
+    }
+
+    /// True when the session's process is still alive.
+    pub fn is_alive(&self) -> bool {
+        self.pid.map_or(false, super::process::alive)
+    }
 }
 
 /// File-based store of background sessions (one JSON file per session).
@@ -69,25 +102,49 @@ impl BackgroundSessionStore {
         cwd: Option<String>,
         agent_type: &str,
     ) -> Result<String, String> {
-        oh_my_moda_config::env::ensure_dir_700(&self.dir)
-            .map_err(|e| format!("cannot create background session dir: {e}"))?;
+        self.create_record(name, cwd, agent_type, Vec::new()).map(|r| r.short_id)
+    }
+
+    /// Create and persist a new background session record (status "running").
+    pub fn create_record(
+        &self,
+        name: Option<String>,
+        cwd: Option<String>,
+        agent_type: &str,
+        argv: Vec<String>,
+    ) -> Result<BackgroundSessionRecord, String> {
         let id = Uuid::new_v4();
-        let short_id = Self::short_id(&id);
         let record = BackgroundSessionRecord {
             id: id.to_string(),
-            short_id: short_id.clone(),
+            short_id: Self::short_id(&id),
             name,
             status: "running".to_string(),
             created_unix: now_unix(),
             cwd,
             agent_type: agent_type.to_string(),
+            log_path: Some(self.dir.join(format!("{id}.log")).to_string_lossy().into_owned()),
+            argv,
+            ..Default::default()
         };
-        let serialized = serde_json::to_string_pretty(&record)
+        self.save(&record)?;
+        Ok(record)
+    }
+
+    /// Write `record` to its JSON file (creating the store directory 0700).
+    pub fn save(&self, record: &BackgroundSessionRecord) -> Result<(), String> {
+        oh_my_moda_config::env::ensure_dir_700(&self.dir)
+            .map_err(|e| format!("cannot create background session dir: {e}"))?;
+        let id = Uuid::parse_str(&record.id).map_err(|e| format!("invalid id: {e}"))?;
+        let serialized = serde_json::to_string_pretty(record)
             .map_err(|e| format!("cannot serialize background session: {e}"))?;
-        let path = self.record_path(&id);
-        oh_my_moda_agent::cli_session_store::atomic_write(&path, &serialized)
-            .map_err(|e| format!("cannot write background session: {e}"))?;
-        Ok(short_id)
+        oh_my_moda_agent::cli_session_store::atomic_write(&self.record_path(&id), &serialized)
+            .map_err(|e| format!("cannot write background session: {e}"))
+    }
+
+    /// Resolve `ref_` or return the machine-parsable not-found error (NFR-062-03).
+    pub fn find_or_err(&self, ref_: &str) -> Result<BackgroundSessionRecord, String> {
+        self.find(ref_)
+            .ok_or_else(|| format!("Error: background session \"{ref_}\" not found"))
     }
 
     /// List all background sessions, newest first.
@@ -141,7 +198,7 @@ impl BackgroundSessionStore {
             })
     }
 
-    fn get(&self, id: &Uuid) -> Option<BackgroundSessionRecord> {
+    pub(crate) fn get(&self, id: &Uuid) -> Option<BackgroundSessionRecord> {
         let path = self.record_path(id);
         fs::read_to_string(&path)
             .ok()
@@ -150,54 +207,43 @@ impl BackgroundSessionStore {
 
     /// Set the status of the session identified by `ref_`.
     pub fn set_status(&self, ref_: &str, status: &str) -> Result<(), String> {
-        let session = self.find(ref_).ok_or_else(|| {
-            format!(
-                "Error: background session \"{ref_}\" not found",
-            )
-        })?;
-        let mut record = session;
+        let mut record = self.find_or_err(ref_)?;
         record.status = status.to_string();
-        let id = Uuid::parse_str(&record.id).map_err(|e| format!("invalid id: {e}"))?;
-        let serialized = serde_json::to_string_pretty(&record)
-            .map_err(|e| format!("cannot serialize background session: {e}"))?;
-        oh_my_moda_agent::cli_session_store::atomic_write(&self.record_path(&id), &serialized)
-            .map_err(|e| format!("cannot write background session: {e}"))?;
-        Ok(())
+        self.save(&record)
     }
 
-    /// Remove the session identified by `ref_`. Only allowed when stopped.
-    pub fn remove(&self, ref_: &str) -> Result<(), String> {
-        let session = self.find(ref_).ok_or_else(|| {
-            format!(
-                "Error: background session \"{ref_}\" not found",
-            )
-        })?;
-        if session.status != "stopped" {
+    /// Remove the session identified by `ref_` and its log. Refused while its
+    /// process is still running (stopped and exited sessions can be removed).
+    pub fn remove(&self, ref_: &str) -> Result<BackgroundSessionRecord, String> {
+        let session = self.find_or_err(ref_)?;
+        let status = session.live_status();
+        if status == "running" {
             return Err(format!(
-                "Error: cannot remove background session \"{ref_}\": session is {} (stop it first)",
-                session.status
+                "Error: cannot remove background session \"{ref_}\": session is {status} (stop it first)"
             ));
         }
         let id = Uuid::parse_str(&session.id).map_err(|e| format!("invalid id: {e}"))?;
-        let path = self.record_path(&id);
-        fs::remove_file(&path).map_err(|e| format!("cannot remove background session: {e}"))?;
-        Ok(())
+        fs::remove_file(self.record_path(&id))
+            .map_err(|e| format!("cannot remove background session: {e}"))?;
+        if let Some(log) = session.log_path.as_deref() {
+            let _ = fs::remove_file(log);
+        }
+        Ok(session)
     }
 }
 
-/// REQ-062 / FR-062-07: register a background session for `--bg` and print its short id
-/// to stderr (keeping stdout machine-readable for `--print` output).
-pub(crate) fn register_bg_session(name: Option<String>, agent: Option<String>) -> Result<(), String> {
+/// Worker side of `--bg`: record the conversation UUID this worker persists to,
+/// so `attach` can resume it. No-op outside a background worker.
+pub(crate) fn note_worker_conversation(conversation: Option<Uuid>) {
+    let (Some(record_id), Some(conversation)) =
+        (std::env::var(super::daemon::WORKER_ENV).ok(), conversation)
+    else {
+        return;
+    };
     let store = BackgroundSessionStore::with_default_dir();
-    let cwd = std::env::current_dir()
-        .ok()
-        .map(|p| p.to_string_lossy().into_owned());
-    match store.create(name, cwd, agent.as_deref().unwrap_or("default")) {
-        Ok(short_id) => {
-            eprintln!("{short_id}");
-            Ok(())
-        }
-        Err(e) => Err(e),
+    if let Some(mut record) = Uuid::parse_str(&record_id).ok().and_then(|id| store.get(&id)) {
+        record.conversation_id = Some(conversation.to_string());
+        let _ = store.save(&record);
     }
 }
 
