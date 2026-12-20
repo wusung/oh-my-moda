@@ -7,7 +7,8 @@
 | ID | 事實 | 處置 |
 |---|---|---|
 | SA-064 | PR #413 合併 c67c0de19，`git tag --contains` 為空（未進任何 rc）；⑥⑦ ❌ | Done → In Progress；請 PM 排入出版，rc 部署 PASS 後 qa 驗收 |
-| SA-067 | PR #410 合併 63336c508，`git tag --contains` 為空；deployed.json＝c01e74c31（rc.6）不含；backlog「標 Deployed」不成立；PM c936bb02e 的 PASS 是 main 建置 | Done → In Progress；請 PM 排入出版，部署版重驗後再判 Done |
+| ~~SA-067~~ | **更正（同日，PM 指出）：** PR #410 只加測試（`git diff --stat` 117 行，全為 tests.rs＋swe 筆記）；驗收檔頭為「部署 ommd @ c5ad76799」，c5ad76799 在 rc.3～rc.6 內，行為已部署且部署版驗收 PASS。lead 原判「PASS 是 main 建置」錯誤 | 撤回，恢復 Done |
+| SA-064 補充 | PR #413 同樣只加測試（tests/auth_status.rs 33 行），auth 行為已部署；但 docs/acceptance/SA-064.md 不存在（⑦ ❌），從未驗收 | 維持 In Progress；缺的是部署版驗收，不是出版 |
 
 ## 維持 Done（45 項）與理由
 
