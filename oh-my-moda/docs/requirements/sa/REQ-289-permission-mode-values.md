@@ -1,6 +1,6 @@
 # REQ-289：`--permission-mode` 與 `permissions.defaultMode` 接受 Claude Code 的值
 
-**狀態：** 草案（2026-12-20，SA；backlog SA-307，PM 依 REQ-043 OQ-2 裁決立項）
+**狀態：** 已採用（PM 2026-12-20，968c693c5；backlog SA-307；OQ-1～4 已裁決，OQ-5 交 Lead）
 
 ## 功能描述
 讓 ommd 的權限模式在 CLI（`--permission-mode`）與設定檔（`permissions.defaultMode`）都接受 Claude Code 的值，大小寫與 CC 相同。ommd 現有舊值依 OQ-1 保留為別名並印 deprecation。並核對 ommd `auto` 與 CC `auto` 的語意（同名但語意不同）。
@@ -210,3 +210,4 @@ graph LR
 
 ## 變更紀錄
 - 2026-12-20：初版（SA；PM 派工確認 REQ-153 是否足以作為 SA-307 的 REQ → 不足，另立本 REQ；CC 2.1.353 黑箱實測 A～E）。
+- 2026-12-20：PM 採用（968c693c5），裁決寫入「PM 裁決」段與 AC-289-08：OQ-1 `accept` 與大小寫不符的值作為別名保留一版並印 deprecation；OQ-2 `permissions.defaultMode` 為正式鍵，`permissions.mode` 與 PascalCase 值作為別名保留一版並印 deprecation；OQ-3 project／local 設定的 `auto`／`bypassPermissions` 照 CC 靜默忽略；OQ-4 選 A（ommd `auto` 對標 CC 無分類器路徑）；OQ-5 交 Lead。
