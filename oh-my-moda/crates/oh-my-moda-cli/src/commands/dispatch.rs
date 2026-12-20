@@ -94,7 +94,7 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
             commands::vim::run(vim_args);
         }
         Some(Commands::Usage(usage_args)) => {
-            commands::usage::run(usage_args);
+            commands::usage::run(usage_args, args.session_id.clone()).await;
         }
         Some(Commands::UsageCredits) => {
             commands::usage::run_usage_credits(args.print);

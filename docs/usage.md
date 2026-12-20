@@ -1020,6 +1020,18 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
 - `/usage` 不發送新的計費 API 請求（僅讀本機統計與 rate-limit 端點），開啟時間 < 300ms（快取命中時）。
 - `/usage-credits` 在非互動模式（`-p`）不送出請求，僅印出提示。
 
+CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
+- Session：取 `OMMD_SESSION_ID`（其次為全域 `--session-id`）的歷史；模型名稱取目前生效模型（`OMMD_MODEL`／settings `model.name`）。無 list price 的模型標示「未計入」，可由 `modelPricing` 指定費率。
+- `modelPricing`（只讀 managed settings：`$OMMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）：數字＝所有模型 list price 倍率（例 `0.5`）；物件＝各模型倍率或每 1M tokens 費率（`{"<model>": {"input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75}, "*": 0.8}`）。
+- Plan usage：`OMMD_USAGE_ENDPOINT` 指定用量端點（GET，回應 `{"five_hour": {"utilization": 42, "resets_at": "..."}, "seven_day": {...}}`）；未設定時不發請求。成功時快照寫入 session 目錄 `usage-snapshot.json`；端點失敗（含 429）時顯示 60 分鐘內快照並標註 `Showing last-known usage` 與快照年齡，無快照則顯示明確錯誤。
+- Breakdown：`--detail` 顯示；`--window d|w`（或 `24h|7d`）切換視窗並隱含 `--detail`。資料來源為 session 目錄內修改時間落在視窗內的 `*.messages.jsonl`。
+
+目前尚未支援（上方部分項目為 REQ-081 目標）：
+- 互動畫面按鍵 `d`／`w`／`r`：ommd 尚無互動 `/usage` 畫面。請改用 `--window d|w` 切換視窗，重試則再執行一次 `ommd usage`。
+- `/clear` 後 Session 區塊歸零、API／牆鐘時長、Prompt cache 細項：會話歷史檔沒有這些資料，目前不顯示。
+- moda／LiteLLM 沒有 plan usage 端點：未設定 `OMMD_USAGE_ENDPOINT` 時不顯示方案用量。
+- `modelPricing` 的單一模型鍵以模型原名精確比對；帶 `anthropic/` 前綴或寫成 `-4-5` 的模型名對不到單一模型鍵，只會套用 `*`。
+
 使用範例：
 ```bash
 ommd /usage
@@ -1706,6 +1718,22 @@ ommd --permission-mode bypassPermissions -p "..."
 
 （對應 D-058）
 
+### -p 也套用 --permission-mode（D-057）
+
+修正前，`--permission-mode` 只在互動模式生效，`ommd -p --permission-mode <模式>` 會被忽略。修正後對齊 Claude Code，`-p` 與 `--file` 也會套用，且旗標優先於 settings 的 `permissions.defaultMode`／`mode`：
+
+```bash
+ommd -p --permission-mode plan "重構這個模組"          # 只規劃、不寫檔
+ommd -p --permission-mode acceptEdits "修正 lint 錯誤"  # 工作目錄內的編輯自動放行（見 D-066）
+ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定
+```
+
+- 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
+- 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
+- 已知限制：旗標被政策降級時，不會輸出警告；互動模式下的斜線命令處理器尚未套用這個旗標。
+
+（對應 D-057）
+
 ### -p 的 auto mode 無法核實動作時以失敗結束（SA-133 / REQ-124）
 
 在 `-p`（非互動）模式使用 auto mode 時，如果分類器無法核實某個工具呼叫，該呼叫照樣被拒絕；整個回合跑完後，這次執行會改以失敗結束，不再回報成功（對齊 Claude Code）：
@@ -1741,3 +1769,34 @@ ommd -p "hi"
 已知限制：`ommd auto-mode critique` 等少數路徑在未設模型時，仍會以空的模型名稱送出請求，由端點回報錯誤。
 
 （對應 D-064）
+
+### 會話內工具取得目前會話 ID（D-063）
+
+修正前，`OMMD_SESSION_ID` 沒有被設定，TodoWrite 在互動模式與 `-p` 下都會失敗，在會話內執行的 `ommd usage` 也取不到目前會話。修正後，會話載入時（新會話、`-p`、`--resume`／`--continue`、`/teleport`），工具會綁定目前的會話 ID：
+
+- TodoWrite：待辦清單寫入目前會話，不需要另外設定環境變數。
+- Bash 工具：執行的指令可以讀到環境變數 `OMMD_SESSION_ID`，值等於目前會話的 ID。ommd 本身的行程環境不受影響。
+- 切換會話（resume、`/teleport`）後，綁定的 ID 會跟著更新。
+
+```bash
+ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
+```
+
+（對應 D-063）
+
+### acceptEdits 只自動放行工作目錄內的編輯（D-066）
+
+權限模式 `acceptEdits`（含 ommd 的 `accept` 別名）原本會自動放行所有 Write／Edit，不檢查路徑。修正後對齊 Claude Code：
+
+- 工作目錄（目前目錄）內，以及 settings `permissions.additionalDirectories` 列出的目錄內：自動放行。
+- 範圍外：改為詢問核准，訊息為 `ommd requested permissions to write to <path>, but you haven't granted it yet.`。`-p` 沒有核准途徑，因此會拒絕。
+- 用 `../` 跳出工作目錄，或經由 symlink 指向外部的路徑，都視為範圍外；無法解析的路徑也一律視為範圍外。
+- 其他權限模式（`default`、`plan`、`auto`、`bypassPermissions`、`dontAsk`）與其他工具不受影響。
+
+```json
+{ "permissions": { "defaultMode": "acceptEdits", "additionalDirectories": ["/srv/shared-docs"] } }
+```
+
+已知限制：路徑中的 `~` 不會展開；尚未提供 `--add-dir` 旗標，請改用 `additionalDirectories`（只讀取 user、managed 與自訂設定檔，專案層 settings 不採用）。
+
+（對應 D-066）

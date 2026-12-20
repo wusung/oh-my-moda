@@ -9,6 +9,9 @@
 set -u
 SB=${1:?沙盒}; BIN=${2:-ommd-moda}; RAW=${3:-ommd}
 cd "$SB" || exit 2
+# D-067：工作目錄外的讀取要核准（-p 直接拒絕）。#2 的 t.txt、#6 的 np.txt 要落在 cwd 內；
+# 改用 cwd 的實體絕對路徑，避免傳入相對路徑或經過 symlink 的沙盒路徑時，提示中的路徑不在 cwd 底下。
+SB=$(pwd -P)
 fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
