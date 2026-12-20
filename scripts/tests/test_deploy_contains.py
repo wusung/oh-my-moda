@@ -229,6 +229,73 @@ class DeployContains(unittest.TestCase):
         self.register(f"{mg[:12]}-backport-v0.8.0 {mg[:12]} 0.8.0 {head} {mg} -")
         self.assertEqual(self.cli("SA-30"), (0, [f"DEPLOY-IN SA-30 {head[:9]} backport {mg[:12]}-backport-v0.8.0"]))
 
+    def strict(self, *ids):
+        return subprocess.run([sys.executable, "-I", str(PY), "--root", str(self.root), "--state", str(self.state),
+                               "--strict", *ids], capture_output=True, text=True, check=False).returncode
+
+    def backport_branch(self, br, frm, msg, rel="oh-my-moda/crates/bp.rs"):
+        """從 frm 開 br、commit 一次 → head（回到 main）。"""
+        self.git("checkout", "-q", "-b", br, frm)
+        self.write(rel, f"{br}\n")
+        head = self.commit(msg)
+        self.git("checkout", "-q", "main")
+        return head
+
+    def test_backport_id_key_later_main_fix_missing(self):
+        """PR #511 review：鍵＝ID 的 backport 已封存部署，之後 main 再合入同 ID 修正（未進本線）→ MISSING、--strict 不算已部署。"""
+        base = self.git("rev-parse", "HEAD")
+        self.pr_merge(40, "SA-40-swe-1")
+        m = self.git("rev-parse", "main")
+        head = self.backport_branch("SA-40-backport-v0.8.0", base, "SA-40 backport: 本線修正")
+        self.register(f"SA-40-backport-v0.8.0 SA-40 0.8.0 {head} {m} -")
+        self.deploy(head)
+        self.assertEqual(self.cli("SA-40"), (0, [f"DEPLOY-IN SA-40 {head[:9]} backport SA-40-backport-v0.8.0"]))
+        m2, _ = self.pr_merge(41, "SA-40-swe-2")
+        self.assertEqual(self.cli("SA-40"), (1, [f"DEPLOY-MISSING SA-40 標 Deployed 但不在部署 {head[:9]}（未含 {m2[:9]}）"]))
+        self.assertEqual(self.strict("SA-40"), 1)
+
+    def test_backport_forward_merge_pick_is_in(self):
+        """先修本線：登記後 main 才有的 commit 若 cherry-pick -x 自 backport 分支 commit（RELEASE-v… forward-merge）→ IN。"""
+        base = self.git("rev-parse", "HEAD")
+        m = self.git("rev-parse", "main")
+        head = self.backport_branch("D-080-backport-v0.8.0", base, "D-080 backport: 本線修正")
+        self.register(f"D-080-backport-v0.8.0 D-080 0.8.0 {head} {m} -")
+        self.git("cherry-pick", "-x", head)
+        self.deploy(head)
+        self.assertEqual(self.cli("D-080"), (0, [f"DEPLOY-IN D-080 {head[:9]} backport D-080-backport-v0.8.0"]))
+
+    def test_backport_range_own_commits_only(self):
+        """PR #511 review：分支 commit 只取本線基底 tag 之後（不含 release 線上其他 commit 的標題）。"""
+        base = self.git("rev-parse", "HEAD")
+        self.code_commit("SA-41")
+        self.release_branch_from(base)
+        self.write("oh-my-moda/crates/rel.rs", "rc\n")
+        self.commit("SA-41 本線註記（非 pick）")
+        self.git("tag", "v0.8.0-rc.1")
+        self.git("checkout", "-q", "main")
+        head = self.backport_branch("D-070-backport-v0.8.0", "v0.8.0-rc.1", "D-070 backport: 其他修正")
+        self.register(f"D-070-backport-v0.8.0 D-070 0.8.0 {head} {self.git('rev-parse', 'main')} -")
+        self.deploy(head)
+        self.assertEqual(self.cli("SA-41")[0], 1)
+        self.assertEqual(self.cli("D-070")[0], 0)
+
+    def test_backport_reverted_title_is_missing(self):
+        """PR #511 review：release 線之後有 Revert "<backport 標題>" → 標題比對取消（同 cherry-pick 路徑扣 revert）。"""
+        base = self.git("rev-parse", "HEAD")
+        self.code_commit("OMMD-UTF8-ERROR")
+        m = self.git("rev-parse", "main")
+        t = "D-062 backport: OMMD-UTF8-ERROR Redo 手動移植"
+        head = self.backport_branch("D-062-backport-v0.8.0", base, t, rel="oh-my-moda/crates/u.rs")
+        self.register(f"D-062-backport-v0.8.0 D-062 0.8.0 {head} {m} -")
+        self.release_branch_from(head)
+        self.deploy(head)
+        self.assertEqual(self.cli("OMMD-UTF8-ERROR")[0], 0)
+        self.git("revert", "--no-commit", head)
+        tip = self.commit(f'Revert "{t}"')
+        self.git("checkout", "-q", "main")
+        self.deploy(tip)
+        self.assertEqual(self.cli("OMMD-UTF8-ERROR")[0], 1)
+
     def test_strict(self):
         """--strict（is_deployed）：只有 DEPLOY-IN 才 exit 0。"""
         self.deploy(self.git("rev-parse", "HEAD"))

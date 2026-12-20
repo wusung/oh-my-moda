@@ -14,7 +14,7 @@
      只補筆記或空合併的不算）＋標題帶 ID 的非 merge crates commit；
      「在部署內」＝是部署 commit 的祖先，或部署的 release 線（main..<部署>）有 `cherry picked from commit <該 commit>`
      （7～40 位前綴、後面可接附註；被 revert 的 pick 不算），或 backport 登記（deployed.json 同目錄 release/backports）有已封存、
-     head 在部署內、鍵／分支 commit 標題對應該任務的分支（deploy_picks.py；2026-12-20 PUMP-deployed-check-backport：
+     head 在部署內、鍵／分支 commit 標題對應該任務的分支（以 ID 對應只認登記時 main 已含的 commit；deploy_picks.py；2026-12-20 PUMP-deployed-check-backport：
      D-062 backport 58304c259「(cherry picked from commit b95407b98, notes excluded)」舊式只認 40 位緊接右括號）。
      只比 hash 不同不算：新 rc 對已實測過且已含修正的任務不觸發重驗。實測 hash 或部署 hash 解析不到 → 本條不判。
      backlog（工作目錄 oh-my-moda/docs/requirements/backlog.md）狀態為 Done 的任務不判 c)，只看 a)／b)

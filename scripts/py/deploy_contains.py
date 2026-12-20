@@ -16,8 +16,10 @@
      - 都可（清單沒有時仍查，2026-12-20 PUMP-deployed-check-backport）：main..部署 上有「cherry picked from commit X」
        （7～40 位，後面可接附註，例「(cherry picked from commit b95407b98, notes excluded)」；被 revert 的 pick 不算）、
        X＝該合併或該合併帶入的任一 commit（release 線 cherry-pick，例 SA-113 72e486c29 → b4cfeded2）；
-       或 backport 登記檔 <state>/release/backports 有已封存、head 在部署內的分支，鍵＝ID、鍵（sha12）＝該 commit、
-       或分支 commit 標題帶 ID／cherry-pick 該 commit（例 D-062-backport-v0.8.0 58304c259 帶 OMMD-UTF8-ERROR）。
+       或 backport 登記檔 <state>/release/backports 有已封存、head 在部署內的分支，鍵（sha12）＝該 commit、分支 commit
+       cherry-pick 該 commit（或反向：該 commit pick 分支 commit），或鍵＝ID／分支自己的 commit 標題帶 ID（例 D-062-backport-v0.8.0
+       58304c259 帶 OMMD-UTF8-ERROR）——以 ID 對應只認登記時 main 已含的 commit，之後才合入 main 的同 ID 修正仍須在部署內
+       （PR #511 review）；分支 commit 被 revert（sha 或 Revert "<標題>"）者不算。細節見 deploy_picks.py。
   4. 都找不到程式改動（沒有合併也沒有帶 ID 的程式 commit）→ 有鍵＝ID 的已部署 backport（先修本線）→ DEPLOY-IN，
      否則 DEPLOY-NOCODE（無法判定，不擋）；沒有部署紀錄 → DEPLOY-UNKNOWN（不擋）。
 
