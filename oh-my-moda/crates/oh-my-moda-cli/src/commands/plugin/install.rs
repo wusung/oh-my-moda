@@ -95,22 +95,14 @@ pub(crate) async fn run(
 
     // 寫入註冊（冪等：同名外掛重複安裝會更新）
     let mut reg = load_registry().unwrap_or_default();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-        .to_string();
-    let entry = InstalledPlugin {
-        name: display_name.clone(),
-        version: version.clone(),
-        enabled: true,
-        source: source.clone(),
-        installed_at: now,
-        options: Default::default(),
-        redirected_to: None,
-        // URL 安裝的下載檔是暫存檔，不持久化；本機路徑與 git 安裝記錄絕對路徑（D-092）。
-        path: persistent_path(git.is_some(), &plugin, installed_from.as_deref()),
-    };
+    let entry = build_plugin_entry(
+        display_name.clone(),
+        version.clone(),
+        source.clone(),
+        installed_from.as_deref(),
+        git.is_some(),
+        &plugin,
+    );
     persist_plugin_entry(&mut reg, entry, force, json, &name);
 
     if let Some(path) = installed_from {
@@ -124,24 +116,14 @@ pub(crate) async fn run(
         }
     }
 
-    if json {
-        let report = InstallJsonReport {
-            plugin: display_name,
-            source,
-            version,
-            command_printed,
-            command_failed,
-        };
-        match serde_json::to_string(&report) {
-            Ok(report_str) => println!("{report_str}"),
-            Err(e) => {
-                eprintln!("Error: PLG_INSTALL_JSON 序列化失敗：{e}");
-                std::process::exit(1);
-            }
-        }
-    } else {
-        println!("外掛 '{}' 已安裝並啟用", display_name);
-    }
+    emit_install_report(
+        json,
+        &display_name,
+        &source,
+        &version,
+        command_printed,
+        command_failed,
+    );
 }
 
 /// 新會話自動載入用的安裝路徑：URL 下載安裝（暫存檔）不記錄；git 與本機路徑取絕對路徑（D-092）。
@@ -168,6 +150,63 @@ fn persist_plugin_entry(reg: &mut PluginRegistry, entry: InstalledPlugin, force:
     if let Err(e) = save_registry(reg) {
         eprintln!("Error: PLG_INSTALL_REGISTRY_WRITE 寫入外掛註冊失敗：{e}");
         std::process::exit(1);
+    }
+}
+
+/// 建立外掛註冊條目（冪等：同名外掛重複安裝會更新）。
+fn build_plugin_entry(
+    display_name: String,
+    version: String,
+    source: String,
+    installed_from: Option<&str>,
+    is_git: bool,
+    plugin: &str,
+) -> InstalledPlugin {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+        .to_string();
+    // URL 安裝的下載檔是暫存檔，不持久化；本機路徑與 git 安裝記錄絕對路徑（D-092）。
+    InstalledPlugin {
+        name: display_name,
+        version,
+        enabled: true,
+        source,
+        installed_at: now,
+        options: Default::default(),
+        redirected_to: None,
+        path: persistent_path(is_git, plugin, installed_from),
+    }
+}
+
+/// 印出安裝結果：--json 時 stdout 僅含單一 JSON 物件（commandPrinted／commandFailed 兩布林欄位），
+/// 非 --json 時印人類可讀訊息。
+fn emit_install_report(
+    json: bool,
+    display_name: &str,
+    source: &str,
+    version: &str,
+    command_printed: bool,
+    command_failed: bool,
+) {
+    if !json {
+        println!("外掛 '{}' 已安裝並啟用", display_name);
+        return;
+    }
+    let report = InstallJsonReport {
+        plugin: display_name.to_string(),
+        source: source.to_string(),
+        version: version.to_string(),
+        command_printed,
+        command_failed,
+    };
+    match serde_json::to_string(&report) {
+        Ok(report_str) => println!("{report_str}"),
+        Err(e) => {
+            eprintln!("Error: PLG_INSTALL_JSON 序列化失敗：{e}");
+            std::process::exit(1);
+        }
     }
 }
 
