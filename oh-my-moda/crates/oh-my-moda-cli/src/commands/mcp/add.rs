@@ -159,7 +159,7 @@ async fn register_claude_ai_connector(
     client_secret: Option<&str>,
     callback_port: Option<u16>,
 ) -> Result<()> {
-    let client = reqwest::Client::builder()
+    let client = oh_my_moda_model::tls::client_builder()
         .timeout(Duration::from_secs(10))
         .build()
         .context("failed to build HTTP client for claude.ai connector API")?;

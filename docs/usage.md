@@ -554,9 +554,22 @@ ommd ultrareview --timeout 10 --trust-workspace
 
 （對應 SA-060 / REQ-060）
 
-### claude doctor 子命令（對應 SA-065）
+### ommd doctor 子命令（對應 SA-065）
 
-`ommd doctor` 診斷 Claude Code 安裝狀態、設定檔與 API 連線，輸出健康檢查報告，協助排除環境問題。
+`ommd doctor` 診斷 ommd 的安裝狀態、設定檔與 API 連線，輸出健康檢查報告，協助排除環境問題。
+
+```bash
+ommd doctor
+```
+
+輸出格式（對齊 Claude Code）：標題 `ommd doctor`，接著是 `Key: value` 行，以及 `API connectivity`、`Remote Control`、`This machine` 三段；條列以 `- ` 開頭，補充原因用 ` — ` 接在狀態之後。
+
+- `Commit:`：顯示 build 時嵌入的 commit（12 碼），與目前所在目錄是不是 git repo 無關。可用環境變數 `OMMD_COMMIT` 在執行期覆寫。
+- `Search:`：在 `$TMPDIR` 建探測檔，以內建搜尋引擎實測，結果為 `OK (bundled)` 或 `failed (<原因>)`。失敗會計入結尾的問題數。
+- `Auto-updates:`：依序看 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`、`DISABLE_AUTOUPDATER`、settings（managed 優先）的 `env.DISABLE_AUTOUPDATER` 與 `autoUpdates: false`，停用時標出是哪個來源停用的。`Auto-update channel` 取 settings 的 `autoUpdatesChannel`，預設為 `latest`。
+- 設了 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 時，API connectivity 顯示 `Not tested: …`。
+- 狀態詞為 `OK`／`disabled`／`not fetched`／`not configured`／`failed (…)`。ommd 沒有的機制（Config install method、Last update attempt、Managed settings (remote)）會照實顯示 `not configured — …` 等狀態。
+- 結尾：沒有問題時為 `No installation issues found.`，有問題時為 `N installation issue(s) found.`，再接一行提示：改過設定或環境後重新執行 `ommd doctor`。
 
 （對應 SA-065）
 
@@ -577,6 +590,22 @@ ommd ultrareview --timeout 10 --trust-workspace
 `--json-schema` 啟用 JSON Schema 驗證，對輸入或輸出內容依預先定義的 schema 進行結構驗證。
 
 （對應 SA-076）
+
+### --json-schema 不抓取遠端 $ref（D-045）
+
+`--json-schema <PATH>` 只解析本機的 `$ref`，不會為了 schema 連網：
+
+- 支援：同檔內參照（`#/$defs/...`、`#/definitions/...`）與本機檔案 `file://...`。
+- 拒絕：`http://`、`https://` 等遠端 `$ref`。ommd 不發出任何連線，以 exit 1 結束，stderr 為 `Error: --json-schema: remote $ref not allowed: <url>`。
+- 需要外部 schema 時，先下載到本機，再改用 `file://` 絕對路徑或內嵌到 `$defs`。
+
+```bash
+curl -o /tmp/addr.json https://example.com/schemas/address.json
+# schema.json 內改寫為 {"$ref": "file:///tmp/addr.json"}
+ommd -p "..." --json-schema schema.json
+```
+
+（對應 D-045）
 
 ### --startup-download 旗標（對應 SA-078）
 
@@ -1133,6 +1162,21 @@ ommd -p "..." --output-format stream-json | jq -c 'select(.type == "user") | .me
 
 （對應 D-035）
 
+### is_error 依結構化結果判定（D-038）
+
+tool_result 的 `is_error` 改依工具實際結果判定，不再從輸出文字猜測：
+
+- 工具成功，輸出卻含 `Error`／`error:` 字樣（例：`grep Error log.txt`、讀到含錯誤訊息的檔案）→ `"is_error": false`（修正前會誤標為 true）。
+- Bash 指令結束碼非 0，或被訊號中止 → `"is_error": true`（對標 Claude Code）。
+- 工具執行失敗、權限拒絕、hook deny、找不到工具 → `"is_error": true`（同 D-035）。
+- 互動模式與 `-p`（含 `--output-format stream-json`）判定一致。
+
+```bash
+ommd -p "執行 false" --output-format stream-json | jq -c 'select(.type == "user") | .message.content[]? | select(.type == "tool_result") | .is_error'
+```
+
+（對應 D-038）
+
 ### instance 測試操作真實 herdr（D-004）
 
 instance 測試現在會操作真實 herdr（建 swe-999 tab、對 lead 打 moda/esc），並修正 instance root_pane 路徑與 ETXTBSY 並行寫入競態。instance 整合測試 9/9，cargo test/workspace 全綠。
@@ -1178,6 +1222,16 @@ ls ~/.claude/usage-data/report-*.html
 ```
 
 （對應 SA-101）
+
+### Insights 重複執行涵蓋全部會話（D-043）
+
+修正前，第二次執行 `ommd insights` 會把第一次已分析過的會話排除，報告標頭只剩新會話（例：「分析 30 sessions (30 total)」）。修正後每次報告都涵蓋全部會話：
+
+- 標頭的 total 為全部會話數；分析範圍為最近使用的 200 個非過短會話（例：230 個會話時兩次皆為「200 sessions (230 total)」）。
+- `~/.claude/usage-data/analyzed-sessions.json` 改為每會話分析快取：會話檔大小與修改時間未變就沿用上次結果，不重算；只有變動過的會話會重新分析。
+- 舊版格式或損壞的快取檔不會報錯，下一次執行時自動以新格式覆寫。
+
+（對應 D-043）
 
 ### Cloud 功能（SA-103）
 
@@ -1240,3 +1294,62 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 - 未列入對應的外掛不受影響。
 
 （對應 SA-273 / REQ-267）
+
+### TLS 拒絕非 CA／限定其他用途的根與中繼憑證（SA-261 / REQ-255，breaking）
+
+對標 Claude Code 2.1.347。ommd 所有 HTTPS 連線（模型端點、WebFetch、plugin／install／update 下載、MCP OAuth 與健康檢查）改由 rustls 驗證憑證（不再使用 OpenSSL），信任錨仍取自系統憑證庫（含 `SSL_CERT_FILE`／`SSL_CERT_DIR`），並額外拒絕：
+
+- 受信根憑證或中繼憑證未標示為 CA（缺 `basicConstraints CA:TRUE`）→ 錯誤含 `certificate is not a CA`；
+- 根或中繼憑證帶 `keyUsage` 但不含 `keyCertSign`，或帶 `extendedKeyUsage` 但不含 `serverAuth`（限定其他用途）→ 錯誤含 `certificate not valid for this usage`。
+
+**受影響情形**：企業 TLS 攔截 proxy、自建 CA 或內部 LiteLLM／moda 端點，若把非 CA 的自簽伺服器憑證直接加入系統信任庫當作根，或自建 CA／中繼的 keyUsage、EKU 限定為 clientAuth、codeSigning 等其他用途，升級後連線會失敗，錯誤訊息會指出是哪一張憑證（subject）與原因。
+
+**處理步驟**：
+
+1. 重新簽發：根與中繼憑證設 `basicConstraints = critical, CA:TRUE`；有 `keyUsage` 時含 `keyCertSign`（建議加 `cRLSign`）；有 `extendedKeyUsage` 時含 `serverAuth`，或不設 EKU。例（OpenSSL 擴充設定）：`basicConstraints=critical,CA:TRUE`、`keyUsage=critical,keyCertSign,cRLSign`。
+2. 以新 CA 重簽伺服器憑證，伺服器送出完整鏈（leaf＋中繼）。
+3. 把新根憑證加入系統信任庫（Linux：`/usr/local/share/ca-certificates/` 後執行 `update-ca-certificates`；macOS：鑰匙圈；Windows：憑證管理員），或以 `SSL_CERT_FILE` 指向含新根的 PEM。
+4. 移除舊副本：從系統信任庫與 `SSL_CERT_FILE`／`SSL_CERT_DIR` 刪除舊的非 CA 或限定用途的憑證，避免混用。
+
+（對應 SA-261）
+
+### MCP 事件訂閱（SA-267 / REQ-261，Beta，預設關閉）
+
+開啟後，stdio MCP 伺服器主動推送的事件會即時顯示，不需要再發請求。此功能預設關閉，在 settings.json 頂層加入：
+
+```json
+{ "mcpEventSubscriptions": true }
+```
+
+- 設定層：一般設定層由第一個含此鍵的層決定；managed 設定優先於使用者與專案設定。非布林值視為未設定（關閉）。
+- 顯示的事件：
+  - `notifications/message`：stderr 印一行 `MCP <server>: [<level>] <內容>`。
+  - `notifications/resources/updated`：stderr 印一行 `MCP <server>: resource updated <uri>`。
+- 資源訂閱：伺服器的 capabilities 宣告 `resources.subscribe` 時，第一次讀取某個資源（read_resource）後，會對該 URI 送一次 `resources/subscribe`；伺服器沒宣告就不訂閱。訂閱失敗不重試。
+- 事件只寫 stderr，`-p` 模式的 stdout 只有回答，可安全接管線。摘要會去除控制字元，最長 240 字。
+- 關閉時（預設）行為與先前相同：不送 subscribe，伺服器推送的通知直接丟棄。
+
+### Bash 工具逾時終止整個行程群組（D-051）
+
+Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序與孫程序，不再只殺掉外層 shell，也不再留下孤兒程序繼續執行（例：`sleep`、`npm run dev`、背景啟動的伺服器）。
+
+- Unix：每個指令在獨立的行程群組執行。逾時時先送 `SIGTERM` 給整個群組，2 秒寬限後仍存活者送 `SIGKILL`。工具呼叫被中斷（例：使用者按 Esc）時直接送 `SIGKILL`。
+- Windows：以 `taskkill /T /F` 終止整棵行程樹。
+- 指令正常結束時，stdout、stderr、結束碼都與先前相同。
+- 注意：指令在獨立的行程群組執行，會讀取終端機（`/dev/tty`）的互動式指令會被暫停，直到逾時。請改用非互動參數（例：`-y`、`--no-input`）。
+
+（對應 D-051）
+
+### 模型串流錯誤與空回應不再靜默結束（D-048）
+
+修正前，模型回應中途出錯或被截斷時，ommd 可能直接結束、不顯示任何訊息。修正後一律回報錯誤（`-p` 以非 0 結束）：
+
+- 串流中收到 API `error` 事件 → `API error (<type>): <message>`。非串流請求收到 HTTP 200 但本體為 error，也一樣回報。
+- 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。
+- `stop_reason` 為 `max_tokens`（輸出達上限被截斷）→ 回報錯誤。需要較長的輸出時，以 `--max-tokens` 或 `OMMD_MAX_TOKENS` 調高上限。
+- 模型回傳空回應（沒有文字、也沒有工具呼叫）→ `model returned an empty response (...)`，括號內附 stop_reason 與 usage。
+- 自動重試：`overloaded_error`（尚未輸出任何內容時）與 HTTP 503／529，最多重試 2 次（間隔 1 秒、2 秒），仍失敗才進入 fallback 模型鏈。其他錯誤、截斷與空回應不重試。
+- 會話記錄 `messages.jsonl` 的 assistant 行會附上 `stop_reason` 與 `usage`，方便事後排查；resume 不受影響。
+- `ommd auto-mode critique` 的預設 max_tokens 改為 16384；回應為空時以非 0 結束。
+
+（對應 D-048）

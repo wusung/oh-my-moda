@@ -1,5 +1,5 @@
 use crate::client_timeouts::ClientTimeouts;
-use crate::traits::{Generation, GenerationChunk, Model, ToolCall, Usage};
+use crate::traits::{Generation, GenerationChunk, Model};
 use async_trait::async_trait;
 use futures::Stream;
 use futures::stream::once;
@@ -8,6 +8,12 @@ use serde_json::{Value, json};
 use std::pin::Pin;
 use std::time::Duration;
 use tokio::time::timeout;
+
+mod response;
+pub mod retry;
+mod sse;
+pub mod sse_error;
+pub use retry::RetryPolicy;
 
 /// Translate the `prompt` argument (a JSON array of OpenAI-style chat
 /// messages, as produced by `AgenticLoop::format_messages_for_openai`) into an
@@ -197,14 +203,14 @@ pub(crate) fn translate_tools(tools: Vec<Value>) -> Vec<Value> {
 }
 
 /// Read the `--max-tokens` override from `OMMD_MAX_TOKENS`, falling back to
-/// the Anthropic Messages API default of 4096. Invalid / < 1 values are
+/// `default` (4096 unless set via `with_default_max_tokens`, D-048). Invalid / < 1 values are
 /// rejected earlier by `args::apply_max_tokens`, so this is defensive only.
-fn max_tokens_from_env() -> u32 {
+fn max_tokens_from_env(default: u32) -> u32 {
     std::env::var("OMMD_MAX_TOKENS")
         .ok()
         .and_then(|v| v.parse::<u32>().ok())
         .filter(|&n| n >= 1)
-        .unwrap_or(4096)
+        .unwrap_or(default)
 }
 
 /// The Anthropic Messages API client.
@@ -220,6 +226,8 @@ pub struct AnthropicModel {
     key_resolver: Option<KeyResolver>,
     model: String,
     timeouts: ClientTimeouts,
+    retry: RetryPolicy,
+    default_max_tokens: u32,
 }
 
 /// 每次請求呼叫的金鑰解析器（回傳機密值，呼叫端不得記錄）。
@@ -252,6 +260,8 @@ impl AnthropicModel {
             key_resolver: None,
             model,
             timeouts,
+            retry: RetryPolicy::default(),
+            default_max_tokens: 4096,
         }
     }
 
@@ -267,6 +277,18 @@ impl AnthropicModel {
             "no API key configured for model endpoint host {}: run `ommd auth login` (or /login in interactive mode), or set OMMD_AUTH_TOKEN or OMMD_API_KEY",
             self.host()
         )
+    }
+
+    /// 未設 `--max-tokens`／`OMMD_MAX_TOKENS` 時的 `max_tokens`（預設 4096；D-048 critique 用）。
+    pub fn with_default_max_tokens(mut self, max_tokens: u32) -> Self {
+        self.default_max_tokens = max_tokens;
+        self
+    }
+
+    /// 指定 overloaded 重試策略（D-048；測試以 0 延遲注入）。
+    pub fn with_retry_policy(mut self, retry: RetryPolicy) -> Self {
+        self.retry = retry;
+        self
     }
 
     fn messages_url(&self) -> String {
@@ -391,7 +413,7 @@ impl Model for AnthropicModel {
         let (system, messages) = translate_prompt(prompt);
         let mut payload = serde_json::json!({
             "model": self.model,
-            "max_tokens": max_tokens_from_env(),
+            "max_tokens": max_tokens_from_env(self.default_max_tokens),
             "messages": messages,
         });
         if let Some(system) = system {
@@ -402,74 +424,7 @@ impl Model for AnthropicModel {
             payload["tools"] = serde_json::to_value(translate_tools(tools))?;
         }
 
-        let url = self.messages_url();
-        let host = self.host();
-
-        let response = self
-            .client
-            .post(&url)
-            .header("x-api-key", &api_key)
-            .header("anthropic-version", "2023-06-01")
-            .header("content-type", "application/json")
-            .json(&payload)
-            .send()
-            .await
-            .map_err(|e| self.timeouts.describe("request to", &host, &e))?;
-
-        let status = response.status();
-        if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
-            let snippet: String = body.chars().take(200).collect();
-            return Err(anyhow::Error::new(crate::error::HttpStatusError {
-                host,
-                status: status.as_u16(),
-                snippet,
-            }));
-        }
-
-        let response_json: Value = response
-            .json()
-            .await
-            .map_err(|e| self.timeouts.describe_body(&host, &e))?;
-
-        // Concatenate all text blocks; tool_use blocks are surfaced via `tool_calls`.
-        let text = response_json["content"]
-            .as_array()
-            .map(|blocks| {
-                blocks
-                    .iter()
-                    .filter(|b| b["type"].as_str() == Some("text"))
-                    .filter_map(|b| b["text"].as_str())
-                    .collect::<Vec<_>>()
-                    .join("")
-            })
-            .unwrap_or_default();
-
-        let tool_calls: Vec<ToolCall> = response_json["content"]
-            .as_array()
-            .map(|blocks| {
-                blocks
-                    .iter()
-                    .filter(|b| b["type"].as_str() == Some("tool_use"))
-                    .map(|b| ToolCall {
-                        id: b["id"].as_str().unwrap_or("").to_string(),
-                        name: b["name"].as_str().unwrap_or("").to_string(),
-                        args: b.get("input").cloned().unwrap_or(Value::Null),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        let usage = response_json.get("usage").map(|u| Usage {
-            input_tokens: u.get("input_tokens").and_then(Value::as_u64).unwrap_or(0),
-            output_tokens: u.get("output_tokens").and_then(Value::as_u64).unwrap_or(0),
-        });
-
-        Ok(Generation {
-            usage,
-            text,
-            tool_calls,
-        })
+        self.retry.run(|| self.request_once(&api_key, &payload)).await
     }
 
     async fn generate_with_events(
@@ -478,14 +433,12 @@ impl Model for AnthropicModel {
         tools: Option<Vec<Value>>,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<Generation, anyhow::Error> {
-        use futures::StreamExt as _;
-
         let api_key = self.get_api_key().ok_or_else(|| self.missing_key_error())?;
 
         let (system, messages) = translate_prompt(prompt);
         let mut payload = serde_json::json!({
             "model": self.model,
-            "max_tokens": max_tokens_from_env(),
+            "max_tokens": max_tokens_from_env(self.default_max_tokens),
             "messages": messages,
             "stream": true,
         });
@@ -497,162 +450,18 @@ impl Model for AnthropicModel {
             payload["tools"] = serde_json::to_value(translate_tools(tools))?;
         }
 
-        let url = self.messages_url();
-        let host = self.host();
-
-        let response = self
-            .client
-            .post(&url)
-            .header("x-api-key", &api_key)
-            .header("anthropic-version", "2023-06-01")
-            .header("content-type", "application/json")
-            .header("accept", "text/event-stream")
-            .json(&payload)
-            .send()
-            .await
-            .map_err(|e| self.timeouts.describe("request to", &host, &e))?;
-
-        let status = response.status();
-        if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
-            let snippet: String = body.chars().take(200).collect();
-            return Err(anyhow::Error::new(crate::error::HttpStatusError {
-                host,
-                status: status.as_u16(),
-                snippet,
-            }));
-        }
-
-        // One line of an SSE stream is either `event: ...`, `data: ...`, a
-        // comment/keep-alive (`:...`), or empty. Only `data:` lines carry JSON.
-        let mut process_line =
-            |line: &str,
-             text: &mut String,
-             tool_blocks: &mut std::collections::BTreeMap<i64, (String, String, String)>,
-             usage: &mut Option<Usage>| {
-                let line = line.trim_end_matches(['\n', '\r']);
-                let Some(data) = line.strip_prefix("data:") else {
-                    return;
-                };
-                let data = data.trim();
-                if data.is_empty() || data == "[DONE]" {
-                    return;
-                }
-                let Ok(event) = serde_json::from_str::<Value>(data) else {
-                    return;
-                };
-                sink(event.clone());
-                match event.get("type").and_then(Value::as_str) {
-                    Some("message_start") => {
-                        if let Some(u) = event.pointer("/message/usage") {
-                            *usage = Some(Usage {
-                                input_tokens: u
-                                    .get("input_tokens")
-                                    .and_then(Value::as_u64)
-                                    .unwrap_or(0),
-                                output_tokens: u
-                                    .get("output_tokens")
-                                    .and_then(Value::as_u64)
-                                    .unwrap_or(0),
-                            });
-                        }
-                    }
-                    Some("content_block_start") => {
-                        let index = event.get("index").and_then(Value::as_i64).unwrap_or(-1);
-                        let block = event.get("content_block").cloned().unwrap_or(Value::Null);
-                        if block.get("type").and_then(Value::as_str) == Some("tool_use") {
-                            let id = block
-                                .get("id")
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_string();
-                            let name = block
-                                .get("name")
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_string();
-                            tool_blocks.insert(index, (id, name, String::new()));
-                        }
-                    }
-                    Some("content_block_delta") => {
-                        let index = event.get("index").and_then(Value::as_i64).unwrap_or(-1);
-                        let delta = event.get("delta").cloned().unwrap_or(Value::Null);
-                        match delta.get("type").and_then(Value::as_str) {
-                            Some("text_delta") => {
-                                if let Some(t) = delta.get("text").and_then(Value::as_str) {
-                                    text.push_str(t);
-                                }
-                            }
-                            Some("input_json_delta") => {
-                                if let Some(partial) =
-                                    delta.get("partial_json").and_then(Value::as_str)
-                                {
-                                    if let Some(entry) = tool_blocks.get_mut(&index) {
-                                        entry.2.push_str(partial);
-                                    }
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                    Some("message_delta") => {
-                        if let Some(u) = event.get("usage") {
-                            let prev = usage.unwrap_or_default();
-                            *usage = Some(Usage {
-                                input_tokens: u
-                                    .get("input_tokens")
-                                    .and_then(Value::as_u64)
-                                    .unwrap_or(prev.input_tokens),
-                                output_tokens: u
-                                    .get("output_tokens")
-                                    .and_then(Value::as_u64)
-                                    .unwrap_or(prev.output_tokens),
-                            });
-                        }
-                    }
-                    _ => {}
-                }
-            };
-
-        let mut stream = response.bytes_stream();
-        let mut buf: Vec<u8> = Vec::with_capacity(16 * 1024);
-        let mut text = String::new();
-        let mut tool_blocks: std::collections::BTreeMap<i64, (String, String, String)> =
-            std::collections::BTreeMap::new();
-        let mut usage: Option<Usage> = None;
-
-        while let Some(chunk) = stream.next().await {
-            let bytes = chunk.map_err(|e| self.timeouts.describe("stream read from", &host, &e))?;
-            buf.extend_from_slice(&bytes);
-            while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
-                let line: Vec<u8> = buf.drain(..=pos).collect();
-                let line = String::from_utf8_lossy(&line);
-                process_line(&line, &mut text, &mut tool_blocks, &mut usage);
+        // D-048：overloaded（尚未輸出內容前）依 `self.retry` 重試；截斷串流等其他錯誤直接回 Err。
+        let mut attempt = 0;
+        loop {
+            match self.stream_once(&api_key, &payload, sink).await {
+                Err(e) => match self.retry.next_delay(attempt, &e) {
+                    Some(delay) => tokio::time::sleep(delay).await,
+                    None => return Err(e),
+                },
+                ok => return ok,
             }
+            attempt += 1;
         }
-        if !buf.is_empty() {
-            let line = String::from_utf8_lossy(&buf).into_owned();
-            process_line(&line, &mut text, &mut tool_blocks, &mut usage);
-        }
-
-        let tool_calls: Vec<ToolCall> = tool_blocks
-            .into_iter()
-            .map(|(_, (id, name, partial_json))| {
-                let args = if partial_json.trim().is_empty() {
-                    Value::Object(serde_json::Map::new())
-                } else {
-                    serde_json::from_str(&partial_json)
-                        .unwrap_or_else(|_| json!({"_raw_arguments": partial_json}))
-                };
-                ToolCall { id, name, args }
-            })
-            .collect();
-
-        Ok(Generation {
-            text,
-            tool_calls,
-            usage,
-        })
     }
 
     async fn stream(
@@ -677,6 +486,8 @@ impl Model for AnthropicModel {
             key_resolver: self.key_resolver.clone(),
             model: model.to_string(),
             timeouts: self.timeouts,
+            retry: self.retry,
+            default_max_tokens: self.default_max_tokens,
         }))
     }
 

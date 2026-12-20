@@ -1,28 +1,37 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-196（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-196-max-turns.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# PM 裁決（backlog SA-196）：OQ-1＝互動防呆上限 1000；OQ-4＝互動模式 --max-turns 拒絕（exit 2）；Lead OQ-2(c)＝no-progress 路徑一律先 wrap-up。
-# 多數條件以沙盒內自建的 mock Anthropic Messages API（127.0.0.1，決定性腳本化回應）驅動；僅 AC-03 呼叫真實模型一次（--max-turns 1）。
-# mock 執行時使用隔離 HOME 與假 token，不讀、不印、不轉送任何金鑰。
+# rc.7 重驗版（2026-12-20，部署 82b21a054）：重驗先前 FAIL 條件（#2、#8、#10、#11、#12、PM 疑點 A／B）並回歸先前 PASS 條件。
+# PM 裁決（backlog SA-196）：OQ-1＝互動防呆上限 1000；OQ-4＝互動模式 --max-turns 拒絕（exit 2）；OQ-5＝OMD_MAX_ITERATIONS 後備＋棄用警告；
+# Lead OQ-2(b)＝wrap-up 計入 --max-turns；OQ-2(c)＝no-progress 路徑一律先 wrap-up；PM 疑點 A＝-p 未設上限時無上限。
+# 全部模型請求走 127.0.0.1 stub（Anthropic Messages API／SSE），金鑰 K＝每次執行隨機產生，stub 只接受 K；不讀任何真實憑證。
+# 規則：每個 ommd 呼叫皆為 `timeout 60 <ommd> … </dev/null 2>&1 | head -200`；不用 PTY（互動條件 #1／#7／#9b SKIP，見驗收檔）。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+REPO=/home/ubuntu/Workspace/oh-my-moda; DEPLOY=82b21a054
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
-W="$SB/.sa196"; rm -rf "$W"; mkdir -p "$W/home"
-WRAP_KEY='最大迭代次數'   # loop_.rs 收斂指令關鍵字（mock 以此辨識 wrap-up 請求）
+for v in $(env | grep -oE '^(OMMD|MODA|ANTHROPIC|OMD)_[A-Za-z0-9_]*'); do unset "$v"; done
+W="$SB/.sa196"; rm -rf "$W"; mkdir -p "$W/home" "$W/proj" || exit 2
+export HOME="$W/home"; cd "$W/proj" || exit 2
+K="sa196-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
-# ---- mock Anthropic Messages API ----
-# 提示詞含 MOCKSTEPS=<n>：前 n 次回 bash tool_use（每次參數不同，echo step-k >> <log>），之後回文字 FINAL-DONE-<n>
-# 提示詞含 MOCKSAME：每次回同一個 bash tool_use（觸發 no-progress）
-# 最後一則 user 訊息含收斂指令：記 WRAPUP，回含「已完成／未完成／下一步」的收尾文字
-cat >"$W/mock.py" <<'PY'
-import json, re, sys, http.server, socketserver
-W = sys.argv[1]
-WRAP_KEY = "最大迭代次數"
+# ---- stub：Anthropic Messages API（127.0.0.1） ----
+# 首則 user 訊息含 MOCKSTEPS=<n>：前 n 次回 bash tool_use（每次參數不同，echo step-k >> steps-<tag>.log），之後回文字 FINAL-DONE-<n>
+# 首則含 MOCKSAME：每次回同一個 bash tool_use（觸發 no-progress）
+# 最後一則訊息含收斂指令：MAX＝「你已達到最大迭代次數限制」、NP＝「偵測到沒有進展」→ 記 WRAPUP-<種類>，回收尾文字 WRAPUP-MOCK
+# mock.log 每個請求一行：<tag> <動作> k=<已有工具結果數> auth=<==K|!=K|none>
+cat >"$W/stub.py" <<'PY'
+import json, os, re, sys, http.server, socketserver
+W = sys.argv[1]; K = os.environ["STUB_KEY"]
+def cls(v):
+    if v is None: return "none"
+    if v.lower().startswith("bearer "): v = v[7:]
+    return "==K" if v == K else "!=K"
 def sse(events):
     return "".join(f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n" for e in events).encode()
 def text_msg(t):
-    j = {"id":"msg_mock","type":"message","role":"assistant","model":"mock","content":[{"type":"text","text":t}],
+    j = {"id":"msg_stub","type":"message","role":"assistant","model":"mock","content":[{"type":"text","text":t}],
          "stop_reason":"end_turn","stop_sequence":None,"usage":{"input_tokens":1,"output_tokens":1}}
     ev = [{"type":"message_start","message":{**j,"content":[],"stop_reason":None}},
           {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}},
@@ -33,7 +42,7 @@ def text_msg(t):
     return j, ev
 def tool_msg(tid, cmd):
     inp = {"command": cmd}
-    j = {"id":"msg_mock","type":"message","role":"assistant","model":"mock","content":[{"type":"tool_use","id":tid,"name":"bash","input":inp}],
+    j = {"id":"msg_stub","type":"message","role":"assistant","model":"mock","content":[{"type":"tool_use","id":tid,"name":"bash","input":inp}],
          "stop_reason":"tool_use","stop_sequence":None,"usage":{"input_tokens":1,"output_tokens":1}}
     ev = [{"type":"message_start","message":{**j,"content":[],"stop_reason":None}},
           {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":tid,"name":"bash","input":{}}},
@@ -51,11 +60,18 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("content-type", ctype)
         self.send_header("content-length", str(len(body))); self.send_header("connection", "close")
         self.end_headers(); self.wfile.write(body)
+    def auth(self):
+        return "==K" if "==K" in (cls(self.headers.get("x-api-key")), cls(self.headers.get("authorization"))) else \
+               ("none" if self.headers.get("x-api-key") is None and self.headers.get("authorization") is None else "!=K")
     def do_GET(self):
-        self.reply(200, "application/json", b'{"data":[{"id":"mock","type":"model"}]}')
+        self.reply(200, "application/json", b'{"data":[{"id":"mock","type":"model"}],"has_more":false}')
     def do_POST(self):
         n = int(self.headers.get("content-length") or 0)
         raw = self.rfile.read(n).decode("utf-8", "replace")
+        a = self.auth()
+        if a != "==K":
+            log(f"? DENY auth={a}")
+            return self.reply(401, "application/json", b'{"type":"error","error":{"type":"authentication_error","message":"stub: invalid key"}}')
         try: req = json.loads(raw)
         except Exception: req = {}
         msgs = req.get("messages") or []
@@ -66,20 +82,21 @@ class H(http.server.BaseHTTPRequestHandler):
         k = max(tr, tu)
         m_steps = re.search(r"MOCKSTEPS=(\d+)", first); m_tag = re.search(r"MOCKTAG=(\w+)", first)
         tag = m_tag.group(1) if m_tag else "none"
-        if WRAP_KEY in last:
-            log(f"{tag} WRAPUP k={k}")
+        if "你已達到最大迭代次數限制" in last or "偵測到沒有進展" in last:
+            kind = "MAX" if "你已達到最大迭代次數限制" in last else "NP"
+            log(f"{tag} WRAPUP-{kind} k={k} auth={a}")
             j, ev = text_msg("WRAPUP-MOCK 已完成：%d 個步驟。未完成：其餘步驟。下一步：提高上限後續跑。" % k)
         elif "MOCKSAME" in first:
-            log(f"{tag} SAME k={k}")
+            log(f"{tag} SAME k={k} auth={a}")
             j, ev = tool_msg(f"toolu_same_{k}", f"echo same >> {W}/steps-{tag}.log")
         elif m_steps and k < int(m_steps.group(1)):
-            log(f"{tag} TOOL k={k}")
+            log(f"{tag} TOOL k={k} auth={a}")
             j, ev = tool_msg(f"toolu_{k:05d}", f"echo step-{k} >> {W}/steps-{tag}.log")
         elif m_steps:
-            log(f"{tag} FINAL k={k}")
+            log(f"{tag} FINAL k={k} auth={a}")
             j, ev = text_msg(f"FINAL-DONE-{m_steps.group(1)}")
         else:
-            log(f"{tag} OTHER k={k}")
+            log(f"{tag} OTHER k={k} auth={a}")
             j, ev = text_msg("ok")
         if req.get("stream"): self.reply(200, "text/event-stream", sse(ev))
         else: self.reply(200, "application/json", json.dumps(j, ensure_ascii=False).encode())
@@ -89,141 +106,159 @@ s = S(("127.0.0.1", 0), H)
 open(f"{W}/port", "w").write(str(s.server_address[1]))
 s.serve_forever()
 PY
-python3 -I "$W/mock.py" "$W" >/dev/null 2>&1 &
-MOCK_PID=$!
-trap 'kill $MOCK_PID 2>/dev/null' EXIT
+STUB_KEY="$K" timeout 900 python3 -I "$W/stub.py" "$W" >/dev/null 2>&1 &
+SP=$!
+trap 'kill $SP 2>/dev/null' EXIT
 for _ in $(seq 50); do [ -s "$W/port" ] && break; sleep 0.1; done
-PORT=$(cat "$W/port" 2>/dev/null)
-[ -n "$PORT" ] || { echo "FAIL 0 mock server 未啟動"; exit 1; }
-URL="http://127.0.0.1:$PORT"
+[ -s "$W/port" ] || { echo "FAIL 0 stub 未啟動"; exit 1; }
+export OMMD_BASE_URL="http://127.0.0.1:$(cat "$W/port")" OMMD_API_KEY="$K" OMMD_MODEL=mock OMMD_MEMORY_DIR="$W/home/mem"
+echo "INFO stub=$OMMD_BASE_URL 假 HOME=$HOME 版本：$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1)"
 
-# 在 mock 上執行 ommd：隔離 HOME、假 token、清掉真實金鑰與上限相關環境變數
-mock() {
-  env -u OMMD_API_KEY -u MODA_API_KEY -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
-      -u OMMD_MAX_ITERATIONS -u OMD_MAX_ITERATIONS -u OMMD_NO_PROGRESS_LIMIT -u OMD_NO_PROGRESS_LIMIT \
-      -u OMMD_SETTINGS_FILE -u OMD_SETTINGS_FILE \
-      HOME="$W/home" OMMD_MEMORY_DIR="$W/home/mem" OMMD_BASE_URL="$URL" OMMD_AUTH_TOKEN=mock-fake-token \
-      OMMD_MODEL=mock "$@"
-}
+# run <tag> <ommd 參數…>：輸出（stdout+stderr）存 $W/<tag>.out，RC＝ommd exit code
+run() { local tag=$1; shift
+  timeout 60 "$BIN" "$@" </dev/null 2>&1 | head -200 >"$W/$tag.out"; RC=${PIPESTATUS[0]}; OUT=$(cat "$W/$tag.out"); }
 steps() { [ -f "$W/steps-$1.log" ] && wc -l <"$W/steps-$1.log" | tr -d ' ' || echo 0; }
-wraps() { grep -c "^$1 WRAPUP" "$W/mock.log" 2>/dev/null || true; }
-# PTY 互動：送入首個提示詞（位置參數），等待後送 /exit
-pty() { # $1 秒數上限 $2 延遲送 /exit 秒數，其餘為 ommd 參數
-  local t=$1 d=$2; shift 2
-  local cmd; cmd=$(printf '%q ' "$@")
-  { sleep "$d"; printf '/exit\r'; sleep 3; } 2>/dev/null | mock env ${PTYENV:-SA196_PTY=1} script -qec "timeout $t $BIN $cmd" /dev/null 2>&1 | head -c 4000000
-}
+reqs()  { grep -c "^$1 " "$W/mock.log" 2>/dev/null || true; }
+wraps() { grep -c "^$1 WRAPUP-${2:-}" "$W/mock.log" 2>/dev/null || true; }
+res()   { grep '"type":"result"' <<<"$OUT" | tail -1; }   # 最後一個 result 事件（json／stream-json）
+AP=(-p --permission-prompts auto)
 
-# 8 AC-196-08 --help 列出 --max-turns，說明含 OMMD_MAX_ITERATIONS 與優先序（旗標 > env > 預設）；FR-196-06：列出兩個環境變數名
-out=$(timeout 30 "$BIN" --help </dev/null 2>&1 | head -1000)
-blk=$(printf '%s\n' "$out" | grep -A3 -- '--max-turns')
-h1=0; h2=0; h3=0; h4=0
-grep -q -- '--max-turns' <<<"$out" && h1=1
-grep -q 'OMMD_MAX_ITERATIONS' <<<"$out" && h2=1
-grep -q '\bOMD_MAX_ITERATIONS' <<<"$out" && h3=1
-grep -qiE 'precedence|優先|override.*>|>.*OMMD_MAX_ITERATIONS|takes priority|overrides OMMD_MAX_ITERATIONS' <<<"$blk" && h4=1
-if [ $h1$h2$h3$h4 = 1111 ]; then ok 8 "--help 含 --max-turns、OMMD_MAX_ITERATIONS、OMD_MAX_ITERATIONS、優先序"
-else ng 8 "--help 缺項（--max-turns=$h1 OMMD_MAX_ITERATIONS=$h2 OMD_MAX_ITERATIONS=$h3 優先序=$h4）"; printf '%s\n' "$blk" | head -5; fi
+# ===== 先前 FAIL 條件重驗 =====
 
-# 9 AC-196-09 互動模式 ommd --max-turns 3 → OQ-4 拒絕：exit 2＋明確訊息
-out=$(timeout 30 "$BIN" --max-turns 3 </dev/null 2>&1); rc=$?
-if [ $rc -eq 2 ] && grep -q -- '--max-turns' <<<"$out" && grep -qE -- '--print|-p' <<<"$out"; then ok 9 "互動 --max-turns 被拒 exit 2：$(head -1 <<<"$out" | cut -c1-120)"
-else ng 9 "rc=$rc"; head -5 <<<"$out"; fi
-# 9b 帶初始提示詞的互動形式（PTY）亦須拒絕
-out=$(pty 20 15 --max-turns 3 "hi MOCKTAG=i9");
-if grep -q 'only supported with --print' <<<"$out"; then ok 9 "PTY 互動 ommd --max-turns 3 \"hi\" 亦被拒"
-else ng 9 "PTY 互動帶提示詞時未拒絕 --max-turns"; tail -c 600 <<<"$out"; fi
+# R1 AC-196-02/11（--max-turns 1，文字模式）：exit≠0；訊息含上限值 (1)、--max-turns、OMMD_MAX_ITERATIONS、優先序；1 次請求、工具 1 次、本地收尾
+run t1 "${AP[@]}" --max-turns 1 "MOCKSTEPS=99 MOCKTAG=t1 do task"
+c1=0; c2=0; c3=0; c4=0; c5=0
+grep -q 'exceeded maximum iterations (1)' <<<"$OUT" && c1=1; grep -q -- '--max-turns' <<<"$OUT" && c2=1
+grep -q 'OMMD_MAX_ITERATIONS' <<<"$OUT" && c3=1; grep -q 'Limit precedence' <<<"$OUT" && c4=1; grep -q '^Wrap-up:' <<<"$OUT" && c5=1
+if [ "$RC" != 0 ] && [ $c1$c2$c3$c4$c5 = 11111 ]; then ok R1 "--max-turns 1 文字：exit=$RC；含 (1)/--max-turns/OMMD_MAX_ITERATIONS/優先序/Wrap-up；請求 $(reqs t1) 次、工具 $(steps t1) 次"
+else ng R1 "--max-turns 1 文字：exit=$RC (1)=$c1 --max-turns=$c2 OMMD_MAX_ITERATIONS=$c3 優先序=$c4 Wrap-up=$c5"; fi
+grep -E 'exceeded|^Limit|^Wrap-up' "$W/t1.out" | head -3 | cut -c1-260 | sed 's/^/  | /'
 
-# 2 AC-196-02 -p --max-turns 3 超限契約：exit≠0；文字模式 stderr 含 --max-turns 與 OMMD_MAX_ITERATIONS；json/stream-json subtype=error_max_turns 且 result 非空
-mock timeout 60 "$BIN" -p --permission-prompts auto --max-turns 3 "MOCKSTEPS=99 MOCKTAG=a2t do task" </dev/null >"$W/a2t.out" 2>"$W/a2t.err"; rc=$?
-err=$(head -c 200000 "$W/a2t.err")
-e1=0; e2=0; grep -q -- '--max-turns' <<<"$err" && e1=1; grep -q 'OMMD_MAX_ITERATIONS' <<<"$err" && e2=1
-if [ "$rc" != 0 ] && [ $e1$e2 = 11 ]; then ok 2 "文字模式 exit=$rc，stderr 含 --max-turns 與 OMMD_MAX_ITERATIONS"
-else ng 2 "文字模式 exit=$rc，stderr 含 --max-turns=$e1 OMMD_MAX_ITERATIONS=$e2；stderr 首行：$(head -1 <<<"$err" | cut -c1-120)"; fi
-js=$(mock timeout 60 "$BIN" -p --permission-prompts auto --max-turns 3 --output-format json "MOCKSTEPS=99 MOCKTAG=a2j do task" </dev/null 2>/dev/null | head -c 200000)
-st=$(jq -s -r 'map(select(.type=="result"))|last|.subtype' <<<"$js" 2>/dev/null); rs=$(jq -s -r 'map(select(.type=="result"))|last|.result // ""' <<<"$js" 2>/dev/null)
-if [ "$st" = error_max_turns ] && [ -n "$rs" ] && [ "$rs" != null ]; then ok 2 "json：subtype=error_max_turns，result 非空（${#rs} 字元）"
-else ng 2 "json：subtype=$st result 長度=${#rs}"; fi
-sj=$(mock timeout 60 "$BIN" -p --permission-prompts auto --max-turns 3 --output-format stream-json --verbose "MOCKSTEPS=99 MOCKTAG=a2s do task" </dev/null 2>/dev/null | head -c 400000)
-st=$(grep '"type":"result"' <<<"$sj" | tail -1 | jq -r '.subtype' 2>/dev/null); rs=$(grep '"type":"result"' <<<"$sj" | tail -1 | jq -r '.result // ""' 2>/dev/null)
-if [ "$st" = error_max_turns ] && [ -n "$rs" ]; then ok 2 "stream-json：subtype=error_max_turns，result 非空（${#rs} 字元）"
-else ng 2 "stream-json：subtype=$st result 長度=${#rs}"; fi
-echo "INFO 2 --max-turns 3：bash 實際執行 $(steps a2j) 次，wrap-up 請求 $(wraps a2j) 次"
+# R2 --max-turns 1，json：result subtype=error_max_turns、is_error=true、result 非空且含三要素
+run j1 "${AP[@]}" --max-turns 1 --output-format json "MOCKSTEPS=99 MOCKTAG=j1 do task"
+r=$(res); st=$(jq -r '.subtype' <<<"$r" 2>/dev/null); ie=$(jq -r '.is_error' <<<"$r" 2>/dev/null); rs=$(jq -r '.result // ""' <<<"$r" 2>/dev/null)
+e=0; grep -q -- '--max-turns' <<<"$rs" && grep -q OMMD_MAX_ITERATIONS <<<"$rs" && grep -q '(1)' <<<"$rs" && e=1
+if [ "$st" = error_max_turns ] && [ -n "$rs" ] && [ $e = 1 ]; then ok R2 "--max-turns 1 json：exit=$RC subtype=$st is_error=$ie result ${#rs} 字元且含三要素"
+else ng R2 "--max-turns 1 json：exit=$RC subtype=$st is_error=$ie result 長度=${#rs} 三要素=$e"; fi
 
-# 11 AC-196-11 超限訊息同時含 上限數值、--max-turns、OMMD_MAX_ITERATIONS（文字模式 stderr）
-x1=0; x2=0; x3=0
-grep -q '(3)' <<<"$err" && x1=1; grep -q -- '--max-turns' <<<"$err" && x2=1; grep -q 'OMMD_MAX_ITERATIONS' <<<"$err" && x3=1
-if [ $x1$x2$x3 = 111 ]; then ok 11 "超限訊息三要素齊備"
-else ng 11 "超限訊息三要素：數值=$x1 --max-turns=$x2 OMMD_MAX_ITERATIONS=$x3"; head -3 <<<"$err"; fi
+# R3 --max-turns 1，stream-json --verbose：最後 result 事件 subtype=error_max_turns
+run s1 "${AP[@]}" --max-turns 1 --output-format stream-json --verbose "MOCKSTEPS=99 MOCKTAG=s1 do task"
+r=$(res); st=$(jq -r '.subtype' <<<"$r" 2>/dev/null); rs=$(jq -r '.result // ""' <<<"$r" 2>/dev/null)
+last=$(grep '^{' <<<"$OUT" | tail -1 | jq -r '.type' 2>/dev/null)
+if [ "$st" = error_max_turns ] && [ "$last" = result ] && [ -n "$rs" ]; then ok R3 "--max-turns 1 stream-json：exit=$RC 最後事件 type=$last subtype=$st result ${#rs} 字元；事件數 $(grep -c '^{' <<<"$OUT")"
+else ng R3 "--max-turns 1 stream-json：exit=$RC 最後事件=$last subtype=$st result 長度=${#rs}"; fi
 
-# 4 AC-196-04 OMMD_MAX_ITERATIONS=2 → 第 2 回合後停止，且 wrap-up 契約（exit≠0、error_max_turns、result 非空）
-# PM 2026-12-20 疑點 B／Lead OQ-2(b)：wrap-up 計入上限（最後一回合）→ 上限 N＝N-1 個工具回合＋1 次 wrap-up。
-js=$(mock env OMMD_MAX_ITERATIONS=2 timeout 60 "$BIN" -p --permission-prompts auto --output-format json "MOCKSTEPS=99 MOCKTAG=a4 do task" </dev/null 2>/dev/null | head -c 200000)
-st=$(jq -s -r 'map(select(.type=="result"))|last|.subtype' <<<"$js" 2>/dev/null); rs=$(jq -s -r 'map(select(.type=="result"))|last|.result // ""' <<<"$js" 2>/dev/null)
-n=$(steps a4); w=$(wraps a4)
-if [ "$n" = 1 ] && [ "$w" = 1 ] && [ "$st" = error_max_turns ] && grep -q 'WRAPUP-MOCK' <<<"$rs"; then ok 4 "env=2：執行 $n 次工具後停止，wrap-up $w 次，subtype=$st，result 含收尾文字"
-else ng 4 "env=2：工具 $n 次、wrap-up $w 次、subtype=$st"; fi
-# 4b 舊名 OMD_MAX_ITERATIONS 後備（FR-196-07d／OQ-5）
-err4=$(mock env OMD_MAX_ITERATIONS=2 timeout 60 "$BIN" -p --permission-prompts auto "MOCKSTEPS=99 MOCKTAG=a4b do task" </dev/null 2>&1 >/dev/null | head -c 200000)
-n=$(steps a4b)
-if [ "$n" = 1 ] && grep -qi 'deprecat\|棄用\|OMMD_MAX_ITERATIONS' <<<"$err4"; then ok 4 "舊名 OMD_MAX_ITERATIONS=2 生效（工具 $n 次）且有棄用警告"
-else ng 4 "舊名 OMD_MAX_ITERATIONS=2：工具 $n 次；警告：$(grep -i 'OMD_MAX' <<<"$err4" | head -1 | cut -c1-120)"; fi
+# R4 AC-196-02 --max-turns 3（三種輸出）＋疑點 B：wrap-up 計入上限 → 共 3 次請求（2 工具回合＋1 收尾），result 含模型收尾文字
+run t3 "${AP[@]}" --max-turns 3 "MOCKSTEPS=99 MOCKTAG=t3 do task"; rc3=$RC; o3=$OUT
+run j3 "${AP[@]}" --max-turns 3 --output-format json "MOCKSTEPS=99 MOCKTAG=j3 do task"
+r=$(res); stj=$(jq -r '.subtype' <<<"$r" 2>/dev/null); rsj=$(jq -r '.result // ""' <<<"$r" 2>/dev/null)
+run s3 "${AP[@]}" --max-turns 3 --output-format stream-json --verbose "MOCKSTEPS=99 MOCKTAG=s3 do task"
+r=$(res); sts=$(jq -r '.subtype' <<<"$r" 2>/dev/null); rss=$(jq -r '.result // ""' <<<"$r" 2>/dev/null)
+t_ok=0; [ "$rc3" != 0 ] && grep -q -- '--max-turns' <<<"$o3" && grep -q OMMD_MAX_ITERATIONS <<<"$o3" && grep -q '(3)' <<<"$o3" && grep -q WRAPUP-MOCK <<<"$o3" && t_ok=1
+if [ $t_ok = 1 ] && [ "$stj" = error_max_turns ] && grep -q WRAPUP-MOCK <<<"$rsj" && [ "$sts" = error_max_turns ] && grep -q WRAPUP-MOCK <<<"$rss"; then
+  ok R4 "--max-turns 3：文字 exit=$rc3 含三要素＋收尾；json/stream-json subtype=$stj/$sts，result 含 WRAPUP-MOCK"
+else ng R4 "--max-turns 3：文字 exit=$rc3 ok=$t_ok；json subtype=$stj；stream-json subtype=$sts"; fi
+q=$(reqs j3); n=$(steps j3); w=$(wraps j3 MAX)
+if [ "$q" = 3 ] && [ "$n" = 2 ] && [ "$w" = 1 ]; then ok R5 "疑點 B：--max-turns 3 共 $q 次模型請求（工具 $n 次＋wrap-up $w 次）"
+else ng R5 "疑點 B：--max-turns 3 模型請求 $q 次、工具 $n 次、wrap-up $w 次（預期 3／2／1）"; fi
 
-# 5 AC-196-05 OMMD_MAX_ITERATIONS=2 + --max-turns 5 → 以 5 為上限
-mock env OMMD_MAX_ITERATIONS=2 timeout 60 "$BIN" -p --permission-prompts auto --max-turns 5 "MOCKSTEPS=99 MOCKTAG=a5 do task" </dev/null >/dev/null 2>&1
-n=$(steps a5)
-if [ "$n" = 4 ]; then ok 5 "旗標優先：工具執行 $n 次＋wrap-up（未於第 2 回合中止）"; else ng 5 "工具執行 $n 次（預期 4＋1 次 wrap-up）"; fi
+# R6 AC-196-11 文字與 json result 訊息一致（json result 的錯誤段落與文字模式相同）
+a=$(sed 's/^ommd: //' <<<"$o3" | grep -E '^(Agentic loop exceeded|Limit 3 set by)' | sort | tr '\n' '|'); b=$(grep -E '^(Agentic loop exceeded|Limit 3 set by)' <<<"$rsj" | sort | tr '\n' '|')
+if [ -n "$a" ] && [ "$a" = "$b" ]; then ok R6 "文字／json 超限訊息一致：$(cut -c1-200 <<<"$a")"
+else ng R6 "文字／json 不一致：text=[$a] json=[$b]"; fi
 
-# 6 AC-196-06 -p 未設上限，13 步任務完整完成
-out=$(mock timeout 90 "$BIN" -p --permission-prompts auto "MOCKSTEPS=13 MOCKTAG=a6 do task" </dev/null 2>&1 | head -c 200000);
+# R7 AC-196-08 --help：--max-turns、OMMD_MAX_ITERATIONS、OMD_MAX_ITERATIONS、優先序、各模式預設
+run help --help
+blk=$(grep -A3 -- '--max-turns <N>' <<<"$OUT" | tr '\n' ' ')
+h=""; for p in -- '--max-turns' 'OMMD_MAX_ITERATIONS' 'legacy OMD_MAX_ITERATIONS' 'precedence' 'unlimited' 'interactive: 1000'; do [ "$p" = -- ] && continue; grep -qF -- "$p" <<<"$blk" && h="${h}1" || h="${h}0"; done
+if [ "$h" = 111111 ]; then ok R7 "--help：$(sed 's/  */ /g' <<<"$blk" | cut -c1-230)"
+else ng R7 "--help 缺項（--max-turns/OMMD/legacy OMD/precedence/unlimited/interactive 1000 = $h）"; fi
+
+# R8 AC-196-10 no-progress（連續相同工具呼叫）中止且先 wrap-up
+run np "${AP[@]}" --output-format json "MOCKSAME MOCKTAG=np do task"
+r=$(res); st=$(jq -r '.subtype' <<<"$r" 2>/dev/null); rs=$(jq -r '.result // ""' <<<"$r" 2>/dev/null)
+n=$(steps np); w=$(wraps np NP)
+if grep -q 'no progress detected' <<<"$rs" && [ "$n" -le 3 ] && [ "$w" = 1 ] && grep -q WRAPUP-MOCK <<<"$rs"; then ok R8 "no-progress 中止（工具 $n 次）並先 wrap-up（$w 次），subtype=$st，result 含 WRAPUP-MOCK"
+else ng R8 "no-progress：工具 $n 次、wrap-up $w 次、subtype=$st、result 首行：$(head -1 <<<"$rs" | cut -c1-150)"; fi
+
+# R9 疑點 A：-p 未設上限 → 無迭代上限（超過互動防呆值 1000：1005 個工具回合完成）
+run un -p --permission-prompts auto --output-format json "MOCKSTEPS=1005 MOCKTAG=un do task"
+r=$(res); st=$(jq -r '.subtype' <<<"$r" 2>/dev/null); rs=$(jq -r '.result // ""' <<<"$r" 2>/dev/null); n=$(steps un)
+if [ "$RC" = 0 ] && [ "$st" = success ] && [ "$n" = 1005 ] && grep -q 'FINAL-DONE-1005' <<<"$rs"; then ok R9 "-p 無上限：1005 個工具回合完成，exit=0 subtype=success result=$rs"
+else ng R9 "-p 無上限：exit=$RC subtype=$st 工具 $n 次 result 首行：$(head -1 <<<"$rs" | cut -c1-150)"; fi
+
+# R10 AC-196-12 文件（部署 commit 的 docs/usage.md、changelog、release notes）列明 (a)(b)(c)(d)，且 --max-turns 不再寫成互動模式用
+D=$(for f in docs/usage.md docs/changelog.md README.md; do git -C "$REPO" show "$DEPLOY:$f" 2>/dev/null; done)
+U=$(git -C "$REPO" show "$DEPLOY:docs/usage.md" 2>/dev/null)
+d1=0; d2=0; d3=0; d4=0; d5=0
+grep -qE '\(a\).*-p.*無上限' <<<"$D" && d1=1
+grep -qE '\(b\).*互動.*1000' <<<"$D" && d2=1
+grep -qE '\(c\).*錯誤訊息格式' <<<"$D" && d3=1
+grep -qE '\(d\).*OMD_MAX_ITERATIONS' <<<"$D" && d4=1
+grep -qE 'max-turns.*只能搭配 .*-p' <<<"$U" && ! grep -qE 'max-turns <N>` 設定\*\*互動模式' <<<"$U" && d5=1
+if [ $d1$d2$d3$d4$d5 = 11111 ]; then ok R10 "docs/usage.md 列明 (a)(b)(c)(d)，--max-turns 標為 print-only"
+else ng R10 "文件：(a)=$d1 (b)=$d2 (c)=$d3 (d)=$d4 print-only=$d5"; fi
+echo "INFO R10 changelog 舊條目仍寫『互動模式 Agentic loop 上限改為可設定（--max-turns）』$(grep -c '互動模式 Agentic loop 上限改為可設定（--max-turns）' <<<"$D") 處（歷史條目）"
+
+# ===== 先前 PASS 條件回歸 =====
+
+# G1 未達上限時正常 success：--max-turns 5、2 步任務
+run ok5 "${AP[@]}" --max-turns 5 --output-format json "MOCKSTEPS=2 MOCKTAG=ok5 do task"
+r=$(res); st=$(jq -r '.subtype' <<<"$r" 2>/dev/null); rs=$(jq -r '.result // ""' <<<"$r" 2>/dev/null)
+if [ "$RC" = 0 ] && [ "$st" = success ] && [ "$rs" = FINAL-DONE-2 ] && [ "$(wraps ok5)" = 0 ]; then ok G1 "未超限：--max-turns 5／2 步 → exit=0 subtype=success result=$rs，無 wrap-up"
+else ng G1 "未超限：exit=$RC subtype=$st result=$(cut -c1-100 <<<"$rs") wrap-up=$(wraps ok5)"; fi
+# G1b 邊界（INFO，非 AC）：--max-turns 3 剛好需 2 工具回合＋最終文字；Lead OQ-2(b) 下第 3 回合為收尾 → error_max_turns（CC 為 success），記錄供 PM 判定
+run ok3 "${AP[@]}" --max-turns 3 --output-format json "MOCKSTEPS=2 MOCKTAG=ok3 do task"
+r=$(res); echo "INFO G1b --max-turns 3／2 步：exit=$RC subtype=$(jq -r '.subtype' <<<"$r" 2>/dev/null) 請求 $(reqs ok3) 次 wrap-up $(wraps ok3) 次"
+# G1c 文字模式未超限 exit 0
+run ok5t "${AP[@]}" --max-turns 5 "MOCKSTEPS=2 MOCKTAG=ok5t do task"
+if [ "$RC" = 0 ] && grep -q FINAL-DONE-2 <<<"$OUT" && ! grep -q 'exceeded' <<<"$OUT"; then ok G1 "未超限文字模式 exit=0，輸出 FINAL-DONE-2"
+else ng G1 "未超限文字模式 exit=$RC：$(tail -2 <<<"$OUT" | tr '\n' ' ' | cut -c1-150)"; fi
+
+# G2 AC-196-04 OMMD_MAX_ITERATIONS=2 → 1 工具回合＋1 wrap-up，error_max_turns
+export OMMD_MAX_ITERATIONS=2
+run e2 "${AP[@]}" --output-format json "MOCKSTEPS=99 MOCKTAG=e2 do task"
+unset OMMD_MAX_ITERATIONS
+r=$(res); st=$(jq -r '.subtype' <<<"$r" 2>/dev/null); rs=$(jq -r '.result // ""' <<<"$r" 2>/dev/null); n=$(steps e2); w=$(wraps e2 MAX)
+if [ "$RC" != 0 ] && [ "$n" = 1 ] && [ "$w" = 1 ] && [ "$st" = error_max_turns ] && grep -q 'set by OMMD_MAX_ITERATIONS' <<<"$rs" && grep -q WRAPUP-MOCK <<<"$rs"; then ok G2 "env=2：工具 $n 次＋wrap-up $w 次，exit=$RC subtype=$st，來源標 OMMD_MAX_ITERATIONS"
+else ng G2 "env=2：exit=$RC 工具 $n 次 wrap-up $w 次 subtype=$st"; fi
+# G2b 舊名 OMD_MAX_ITERATIONS=2 後備＋棄用警告
+export OMD_MAX_ITERATIONS=2
+run e2b "${AP[@]}" "MOCKSTEPS=99 MOCKTAG=e2b do task"
+unset OMD_MAX_ITERATIONS
+n=$(steps e2b)
+wl=$(grep -E '^(ommd: )?warning:.*(OMD_|舊版環境變數|deprecat)' <<<"$OUT" | head -1)
+if [ "$n" = 1 ] && [ -n "$wl" ]; then ok G2 "舊名 OMD_MAX_ITERATIONS=2 生效（工具 $n 次）且有棄用警告：$(cut -c1-140 <<<"$wl")"
+else ng G2 "舊名 OMD_MAX_ITERATIONS=2：工具 $n 次；棄用警告行=[$wl]"; fi
+
+# G3 AC-196-05 旗標優先：OMMD_MAX_ITERATIONS=2 + --max-turns 5 → 4 工具回合＋1 wrap-up
+export OMMD_MAX_ITERATIONS=2
+run f5 "${AP[@]}" --max-turns 5 --output-format json "MOCKSTEPS=99 MOCKTAG=f5 do task"
+unset OMMD_MAX_ITERATIONS
+n=$(steps f5); w=$(wraps f5 MAX); rs=$(jq -r '.result // ""' <<<"$(res)" 2>/dev/null)
+if [ "$n" = 4 ] && [ "$w" = 1 ] && grep -q 'Limit 5 set by --max-turns' <<<"$rs"; then ok G3 "旗標優先：工具 $n 次＋wrap-up $w 次，訊息 'Limit 5 set by --max-turns'"
+else ng G3 "旗標優先：工具 $n 次、wrap-up $w 次、來源行：$(grep '^Limit' <<<"$rs" | cut -c1-80)"; fi
+
+# G4 AC-196-06 -p 未設上限，13 步完成
+run a6 "${AP[@]}" "MOCKSTEPS=13 MOCKTAG=a6 do task"
 n=$(steps a6)
-if [ "$n" = 13 ] && grep -q 'FINAL-DONE-13' <<<"$out" && ! grep -q 'maximum iterations' <<<"$out"; then ok 6 "-p 無上限：13 步完成並輸出 FINAL-DONE-13"
-else ng 6 "13 步任務：工具 $n 次"; tail -5 <<<"$out"; fi
+if [ "$RC" = 0 ] && [ "$n" = 13 ] && grep -q 'FINAL-DONE-13' <<<"$OUT" && ! grep -q 'maximum iterations' <<<"$OUT"; then ok G4 "-p 13 步完成，exit=0，輸出 FINAL-DONE-13"
+else ng G4 "13 步：exit=$RC 工具 $n 次"; fi
 
-# 10 AC-196-10 連續 3 次相同工具呼叫 → no-progress 中止；Lead OQ-2(c)：先 wrap-up
-out=$(mock timeout 60 "$BIN" -p --permission-prompts auto --output-format json "MOCKSAME MOCKTAG=a10 do task" </dev/null 2>&1 | head -c 200000)
-n=$(steps a10); w=$(wraps a10)
-np=0; grep -qiE 'no.?progress|same tool|identical|重複|無進度' <<<"$out" && np=1
-if [ "$np" = 1 ] && [ "$n" -le 3 ] && [ "$w" -ge 1 ]; then ok 10 "no-progress 中止（工具 $n 次）且先 wrap-up（$w 次）"
-elif [ "$np" = 1 ] && [ "$n" -le 3 ]; then ng 10 "no-progress 中止仍生效（工具 $n 次），但未先 wrap-up（wrap-up 請求 $w 次；Lead OQ-2(c) 要求一律先 wrap-up）"; jq -r '.result // empty' <<<"$out" 2>/dev/null | head -2 | cut -c1-200
-else ng 10 "未觸發 no-progress 中止（工具 $n 次）"; tail -3 <<<"$out"; fi
+# G5 AC-196-09 互動模式（無 -p）--max-turns 3 → exit 2＋明確訊息
+run i9 --max-turns 3
+if [ "$RC" = 2 ] && grep -q -- '--max-turns' <<<"$OUT" && grep -qE -- '--print|-p' <<<"$OUT"; then ok G5 "互動 --max-turns 3 被拒 exit=2：$(head -1 <<<"$OUT" | cut -c1-140)"
+else ng G5 "互動 --max-turns 3：exit=$RC $(head -1 <<<"$OUT" | cut -c1-140)"; fi
 
-# 1 AC-196-01 互動（PTY）16 個工具回合後完成任務、輸出最終回答，全程無 maximum iterations
-out=$(pty 90 40 --permission-prompts auto "MOCKSTEPS=16 MOCKTAG=a1 do task")
-n=$(steps a1)
-if [ "$n" = 16 ] && grep -q 'FINAL-DONE-16' <<<"$out" && ! grep -q 'maximum iterations' <<<"$out"; then ok 1 "互動 16 個工具回合後輸出 FINAL-DONE-16，無 maximum iterations"
-else ng 1 "互動：工具 $n 次；FINAL-DONE-16=$(grep -c 'FINAL-DONE-16' <<<"$out")；maximum iterations=$(grep -c 'maximum iterations' <<<"$out")"; tail -c 800 <<<"$out" | tr -d '\033' | tail -8; fi
+# G6 AC-196-03（以 stub 取代真實模型）：--max-turns 1 本地收尾含 已完成／未完成／下一步；--max-turns 3 模型收尾文字進入 result
+wu=$(awk 'f{print} /^Wrap-up:/{f=1}' "$W/t1.out")
+if grep -q '已完成' <<<"$wu" && grep -q '未完成' <<<"$wu" && grep -q '下一步' <<<"$wu"; then ok G6 "--max-turns 1 收尾非空且含 已完成/未完成/下一步：$(tr '\n' ' ' <<<"$wu" | cut -c1-160)"
+else ng G6 "--max-turns 1 收尾：$(tr '\n' ' ' <<<"$wu" | cut -c1-160)"; fi
 
-# 7 AC-196-07 互動防呆上限（OQ-1＝1000）：達上限 → 觸發 wrap-up 並結束。
-# 預設 1000 回合在互動 PTY 下約需 3～4 分鐘（實測約 4.5 回合/秒），超出腳本 5 分鐘預算；
-# 改以 OMMD_MAX_ITERATIONS=5 驗證互動超限路徑行為（wrap-up），數值 1000 另以原始碼佐證（見驗收檔）。
-out=$(PTYENV=OMMD_MAX_ITERATIONS=5 pty 40 30 --permission-prompts auto "MOCKSTEPS=99 MOCKTAG=a7 do task")
-n=$(steps a7); w=$(wraps a7)
-if [ "$n" = 4 ] && [ "$w" = 1 ] && grep -q 'WRAPUP-MOCK' <<<"$out"; then ok 7 "互動上限=5：工具 $n 次後 wrap-up（$w 次），畫面顯示收尾文字"
-else ng 7 "互動上限=5：工具 $n 次、wrap-up 請求 $w 次、畫面收尾文字=$(grep -c 'WRAPUP-MOCK' <<<"$out")、maximum iterations=$(grep -c 'maximum iterations' <<<"$out")"; tail -c 3000 <<<"$out" | tr -d '\033' | tr '\r' '\n' | grep -a -v '^\s*$' | grep -av Thinking | tail -8 | cut -c1-200; fi
-skip 7 "預設值 1000 未黑箱（逾 5 分鐘預算），原始碼證據：rg -n 'DEFAULT_MAX_ITERATIONS: u32' crates/oh-my-moda-agent/src/loop_.rs"
+skip G7 "AC-196-01／07／09b 互動 PTY 條件：本輪規則禁止 script/tmux 驅動 ommd，未重驗；互動上限值 1000 以原始碼 loop_/max_turns.rs DEFAULT_MAX_ITERATIONS_INTERACTIVE 佐證"
 
-# 3 AC-196-03 真實模型：-p --max-turns 1 多步驟任務 → json result 含非空收尾訊息，涵蓋 已完成／未完成／下一步
-js=$(timeout 150 "$BIN" -p --permission-prompts auto --max-turns 1 --output-format json \
-  "請用 bash 工具分三次各別執行：echo one、echo two、echo three。每次只呼叫一個工具，全部完成後回報結果。" </dev/null 2>/dev/null | head -c 200000)
-st=$(jq -s -r 'map(select(.type=="result"))|last|.subtype' <<<"$js" 2>/dev/null); rs=$(jq -s -r 'map(select(.type=="result"))|last|.result // ""' <<<"$js" 2>/dev/null)
-wu=$(awk 'f{print} /^Wrap-up:/{f=1}' <<<"$rs")
-k1=0; k2=0; k3=0
-grep -qiE '已完成|完成了|completed|done' <<<"$wu" && k1=1
-grep -qiE '未完成|尚未|remaining|incomplete|not (yet )?completed|pending' <<<"$wu" && k2=1
-grep -qiE '下一步|next step|建議|接下來' <<<"$wu" && k3=1
-if [ "$st" = error_max_turns ] && [ -n "$(tr -d '[:space:]' <<<"$wu")" ] && ! grep -q 'wrap-up unavailable' <<<"$wu" && [ $k1$k2$k3 = 111 ]; then
-  ok 3 "真實模型 --max-turns 1：subtype=$st，wrap-up 非空且含 已完成/未完成/下一步：$(tr '\n' ' ' <<<"$wu" | cut -c1-160)"
-else ng 3 "subtype=$st；wrap-up 關鍵詞 完成=$k1 未完成=$k2 下一步=$k3；wrap-up：$(tr '\n' ' ' <<<"$wu" | cut -c1-200)"; fi
-
-# 12 AC-196-12 release notes／文件列明 (a) -p 10→無上限 (b) 互動 10→防呆上限 (c) 錯誤訊息格式變更 (d) OMD_MAX_ITERATIONS 過渡期
-D=$(cat "$SB"/docs/releases/*.md "$SB"/docs/changelog.md "$SB"/docs/usage.md "$SB"/README.md 2>/dev/null)
-d1=0; d2=0; d3=0; d4=0
-grep -qE '(-p|print).*(無上限|unlimited|no limit)' <<<"$D" && d1=1
-grep -qE '(10.?→.?1000|防呆上限|預設 1000)' <<<"$D" && d2=1
-grep -qiE '(max-turns|迭代|iteration|上限).*(錯誤訊息|error message).*(格式|format|變更|change)|(錯誤訊息|error message).*(max-turns|OMMD_MAX_ITERATIONS)' <<<"$D" && d3=1
-grep -qE '\bOMD_MAX_ITERATIONS' <<<"$D" && d4=1
-if [ $d1$d2$d3$d4 = 1111 ]; then ok 12 "文件四項皆列明"
-else ng 12 "文件列明：(a)-p 無上限=$d1 (b)互動防呆=$d2 (c)錯誤訊息變更=$d3 (d)OMD_MAX_ITERATIONS 過渡=$d4"; fi
-
+# 稽核：全部請求皆帶 K，無未授權請求
+bad=$(grep -vc 'auth===K' "$W/mock.log" 2>/dev/null || true)
+echo "INFO stub 請求總數 $(wc -l <"$W/mock.log")，非 K 請求 $bad"
+[ "$bad" = 0 ] || ng Z "stub 收到非 K 請求 $bad 筆"
 exit $fail

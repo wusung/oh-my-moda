@@ -49,7 +49,7 @@ impl ClientTimeouts {
 
     /// 建立不設總時限、只設連線與閒置讀取逾時的 client。
     pub fn build_client(&self) -> Client {
-        Client::builder()
+        crate::tls::client_builder()
             .connect_timeout(self.connect)
             .read_timeout(self.read)
             .build()

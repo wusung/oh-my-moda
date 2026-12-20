@@ -1,7 +1,6 @@
 use anyhow::{Context, Result};
 use dirs::home_dir;
 use oh_my_moda_config::settings::{DEFAULT_MODEL_ENDPOINT, Settings};
-use reqwest::Client;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Write;
@@ -49,7 +48,7 @@ pub async fn download_file(
     let base = endpoint.trim_end_matches('/');
     let url = format!("{}/files/{}/content", base, file_id);
 
-    let client = Client::new();
+    let client = oh_my_moda_model::tls::client();
     let response = client
         .get(&url)
         .header(
@@ -161,7 +160,7 @@ pub async fn run_startup_download() -> ! {
 
 /// 單次取得啟動檔案位元組。網路/HTTP 錯誤向上傳播以供重試。
 async fn fetch_startup_bytes() -> Result<Vec<u8>> {
-    let client = Client::new();
+    let client = oh_my_moda_model::tls::client();
     let response = client
         .get(STARTUP_FILE_URL)
         .send()

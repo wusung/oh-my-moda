@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/blocker_backport.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -441,6 +441,8 @@ expect deny "C4 關 swe tab（fix 階段：批次驗證 FAIL 退回）、沒有�
 why "C4 理由含階段 fix" "階段 fix"
 git -C "$W6" diff main > "$R/handoff/backup/ZT-903/ZT-903.patch"; touch -d '+1 minute' "$R/handoff/backup/ZT-903/ZT-903.patch"
 expect allow "C4 fix 階段：備份比工作樹新 → 放行關 tab" $HP "$(bj 'herdr tab close wD:t6')" $ME
+rm -rf "$R/handoff/backup" "$R/handoff/ZT-903-verify-fail.md"; touch "$R/handoff/ZT-903-merge-platform.md"   # PR 紀錄比派工單新、無退回、無備份 → swe_facts wait
+expect allow "wait 階段（已開 task PR，無備份）→ 放行關 tab（同推進器規則 2，2026-12-20）" $HP "$(bj 'herdr tab close wD:t6')" $ME
 rm -rf "$R/handoff/backup" "$R/handoff/ZT-903-"*.md; g worktree remove --force "$W6"; set_tabs "${DEFTABS[@]}"
 W7=$R-wt/ZT-904-swe-7; g worktree add -q -b ZT-904-swe-7 "$W7" main; printf '# 派工\n**Task ID:** ZT-904\n\n## Reply\n結論：功能已在 main，無變更，請 Lead 裁決。\n' > "$R/handoff/ZT-904-swe-7.md"; set_tabs "${DEFTABS[@]}" wD:t7=swe-7
 expect allow "decide 階段（swe 回報無變更、0 commit、無改動）→ 放行關 tab 釋放名額（2026-12-14）" $HP "$(bj 'herdr tab close wD:t7')" $ME; rm -f "$R/handoff/ZT-904-"*.md; g worktree remove --force "$W7"; set_tabs "${DEFTABS[@]}"

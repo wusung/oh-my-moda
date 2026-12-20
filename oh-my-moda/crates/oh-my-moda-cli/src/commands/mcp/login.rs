@@ -1,6 +1,5 @@
 use super::config::{list_all, set_token};
 use anyhow::{bail, Context, Result};
-use reqwest::Client;
 use std::io::{IsTerminal, Write};
 
 /// FR-066-09：對 HTTP/SSE/claude.ai connector 啟動 OAuth 流程；--no-browser 僅印出授權 URL，
@@ -92,7 +91,7 @@ async fn exchange_token(
     callback_port: Option<u16>,
     code: &str,
 ) -> Result<String> {
-    let client = Client::builder()
+    let client = oh_my_moda_model::tls::client_builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .context("failed to build HTTP client")?;

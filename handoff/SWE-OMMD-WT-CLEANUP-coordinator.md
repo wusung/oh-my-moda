@@ -33,3 +33,5 @@ WT-CLEANUP DRY merged=0 stale=0 active=68 orphan=9 freed=0.0GB
 - PR #436 合入後，推進器規則 16（disk_gc，每 6 小時或磁碟 ≥85%）會自動 --apply；之後我核對備份與計數再寫 Done。
 
 **進度（coordinator 2026-12-20）：** PR #436 在 review 佇列（未合入）；目前 swe-ommd worktree 81 個。合入並 --apply 後核對備份與計數再寫 Done。
+
+**Done（coordinator，2026-12-20 09:40）：** 磁碟滿事件後實跑 `wt-cleanup.sh --apply`（#436 工具）：swe-ommd worktree 剩 3（`git worktree list | rg -c -- '-swe-ommd( |$)'`＝3），備份 36 份在 handoff/backup/swe-ommd/；根磁碟 100%→90%（184G 可用，含先前手動刪 45 個已合入閒置 worktree 的 target/ 155G）。

@@ -16,3 +16,9 @@
 - 執行時 stderr 有 `warning: settings 區段無法解析…/home/ubuntu/.ommd/settings.json：autoMode：invalid type: string "…"`，為環境設定警告，與本條件無關。
 
 QA 實測：PASS（待 PM 判定）
+
+## PM 判定（2026-12-20 10:15:00）
+- 核對結果：本單的核心條件 #4（grep 對字面 `Ultrareview {` 不再產生 regex parse error）由 qa 在部署 c5ad76799 黑箱 ✅：tool_result 命中 `ultra.txt:2`，沒有 parse error，證據充分。PM 補核目前部署 rc.6：修正 commit `700b49c59` 是 c01e74c31 的祖先，c01e74c31 的 `tool/grep.rs:13`、`:109` 仍有 `escape_literal_braces`，rc.3 的實測適用 rc.6；`acc_stale` 為 fresh。
+- #1～#3 ⏭ 都是 swe 過程性條件（cargo check、已 commit、已寫合併單），不是功能未實作：部署版能成功建置執行；qa 以 git 查證修正 commit 與合併單都存在，可以接受。
+- qa 疑點：PR #402 另加的「非 UTF-8 檔略過」邏輯沒有進入部署，而且設計與 Claude Code 不一致，已在 OMMD-UTF8-ERROR 判 FAIL → Redo（84a8cd3d1）一併處理，不在本單範圍。
+ACCEPTANCE PASS

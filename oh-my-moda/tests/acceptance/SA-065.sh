@@ -1,87 +1,201 @@
 #!/usr/bin/env bash
-# 驗收腳本 SA-065（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-065-doctor-command.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# doctor 為唯讀指令（不在 INCIDENT-claude-json-purge 須隔離 HOME 之列），且需讀真實 ~/.ommd/settings.json 才能測 API 連線，故不改 HOME；結尾比對 settings.json sha256 不變。
-# 不讀、不印金鑰；ommd 呼叫一律 timeout＋</dev/null。
+# 驗收腳本 SA-065（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-065-doctor-command.md，
+# 格式規則以 commit dae43dbf3「輸出範例與格式規則」為準）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+# rc.7 重驗版（2026-12-20）：HOME＝沙盒假 HOME；開頭 unset OMMD_*／MODA_*／ANTHROPIC_*；
+# API 連線改指向 127.0.0.1 stub（OMMD_BASE_URL＋隨機 OMMD_API_KEY=K），stub 記錄 TCP 連線次數（doctor 只做 TCP 探測），
+# 用來證明「有測／沒測」API 連線。不讀、不印任何真實金鑰；真實 ~/.ommd/settings.json、~/.moda/auth.json 只比 sha256。
+# 每個 ommd 呼叫：timeout 60 <bin> … </dev/null 2>&1 | head -200。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; SB=$(pwd -P); fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
-unset OMMD_COMMIT
-sha_cfg() { sha256sum "$HOME/.ommd/settings.json" 2>/dev/null | cut -c1-16; }
-cfg_before=$(sha_cfg)
+info() { echo "INFO $1 $2"; }
 
-# fixture：兩個 cwd —— (a) 非 git 目錄（GIT_CEILING_DIRECTORIES 擋住上層沙盒 repo）；(b) 新建 git repo，HEAD 為已知 commit。
-# build commit 與 cwd 無關，兩處 Commit 欄應相同、不是 unknown，且不得等於 fixture repo 的 HEAD。
-NOGIT="$SB/sa065-nogit"; FIXREPO="$SB/sa065-fixrepo"
-rm -rf "$NOGIT" "$FIXREPO"; mkdir -p "$NOGIT" "$FIXREPO"
-git -C "$FIXREPO" init -q && GIT_AUTHOR_NAME=sa065 GIT_AUTHOR_EMAIL=sa065@invalid GIT_COMMITTER_NAME=sa065 GIT_COMMITTER_EMAIL=sa065@invalid git -C "$FIXREPO" commit -q --allow-empty -m fixture
-FIXHEAD=$(git -C "$FIXREPO" rev-parse HEAD)
-export GIT_CEILING_DIRECTORIES="$SB"
+REAL_HOME=$HOME
+sha_real() { sha256sum "$REAL_HOME/.ommd/settings.json" "$REAL_HOME/.moda/auth.json" 2>/dev/null | cut -c1-16 | tr '\n' ' '; }
+real_before=$(sha_real)
+EXPECT=$(jq -r .hash "$REAL_HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null); EXPECT=${EXPECT:-82b21a054}
 
-t0=$(date +%s%N)
-out=$(cd "$NOGIT" && env -u CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC timeout 30 "$BIN" doctor </dev/null 2>&1); code=$?
-ms=$(( ($(date +%s%N) - t0) / 1000000 ))
-outr=$(cd "$FIXREPO" && env -u CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC timeout 30 "$BIN" doctor </dev/null 2>&1); coder=$?
-echo "--- ommd doctor（cwd=非 git 目錄，exit $code，${ms}ms）"; printf '%s\n' "$out" | head -40
-echo "--- ommd doctor（cwd=fixture repo HEAD=$FIXHEAD，exit $coder）"; printf '%s\n' "$outr" | grep -E '^Commit:'
-field() { printf '%s\n' "$1" | sed -n "s/^$2: //p" | head -1; }
+unset $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p') 2>/dev/null
+unset CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC DISABLE_AUTOUPDATER
+ROOT="$SB/acc-sa065"; rm -rf "$ROOT"; mkdir -p "$ROOT/home" "$ROOT/nogit" "$ROOT/fixrepo" "$ROOT/out" || exit 2
+export HOME="$ROOT/home" GIT_CEILING_DIRECTORIES="$SB"
+OUT="$ROOT/out"; K="sa065-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
-# AC-065-01：版本、提交 hash、平台、安裝路徑等基本資訊，且無錯誤
-c_nogit=$(field "$out" Commit); c_repo=$(field "$outr" Commit)
-v=$(field "$out" Version); p=$(field "$out" Platform); ip=$(field "$out" 'Install path')
-miss=""; for k in Version Platform 'Install path' 'Install method'; do [ -n "$(field "$out" "$k")" ] || miss="$miss $k"; done
-if [ "$code" -ne 0 ] || printf '%s\n' "$out" | grep -qiE 'HTTP 4[0-9][0-9]|error'; then
-  ng 1 "doctor 非零退出或含錯誤（exit $code）"
-elif [ -n "$miss" ]; then
-  ng 1 "缺欄位：$miss"
-elif [ "$c_nogit" = unknown ] || [ "$c_repo" = "$FIXHEAD" ] || [ "$c_nogit" != "$c_repo" ]; then
-  ng 1 "Commit 非 build commit：cwd 非 git → '$c_nogit'；cwd=fixture repo → '$c_repo'（fixture HEAD $FIXHEAD）。其餘 Version=$v Platform=$p Install path=$ip"
-else
-  ok 1 "Version=$v Commit=$c_nogit Platform=$p Install path=$ip，exit 0，與 cwd 無關"
+# ---- fixture：非 oh-my-moda 的 git repo（已知 HEAD）＋非 git 目錄 ----
+git -C "$ROOT/fixrepo" init -q && GIT_AUTHOR_NAME=sa065 GIT_AUTHOR_EMAIL=sa065@invalid GIT_COMMITTER_NAME=sa065 \
+  GIT_COMMITTER_EMAIL=sa065@invalid git -C "$ROOT/fixrepo" commit -q --allow-empty -m fixture
+FIXHEAD=$(git -C "$ROOT/fixrepo" rev-parse HEAD)
+
+# ---- 127.0.0.1 stub：記錄每個 TCP 連線（verify_request）與 HTTP 請求（金鑰只記 ==K／!=K） ----
+cat > "$ROOT/stub.py" <<'PY'
+import json, os, sys, http.server
+K = os.environ["STUB_VALID_KEY"]; PORTF, LOG = sys.argv[1], sys.argv[2]
+def log(s):
+    with open(LOG, "a") as f: f.write(s + "\n")
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _any(self):
+        v = self.headers.get("x-api-key") or (self.headers.get("authorization") or "").removeprefix("Bearer ")
+        log(f"{self.command} {self.path} key={'==K' if v == K else ('none' if not v else '!=K')}")
+        b = json.dumps({"data": [], "has_more": False}).encode()
+        self.send_response(200); self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    do_GET = do_POST = do_HEAD = _any
+class S(http.server.ThreadingHTTPServer):
+    def verify_request(self, request, client_address):
+        log(f"CONNECT from {client_address[0]}"); return True
+s = S(("127.0.0.1", 0), H)
+open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
+PY
+STUB_VALID_KEY="$K" timeout 200 python3 -I "$ROOT/stub.py" "$ROOT/port" "$ROOT/stub.log" & SP=$!
+trap 'kill $SP 2>/dev/null' EXIT
+for _ in $(seq 1 20); do [ -s "$ROOT/port" ] && break; sleep 0.2; done
+STUB="http://127.0.0.1:$(cat "$ROOT/port")"; : > "$ROOT/stub.log"
+conns() { grep -c '^CONNECT' "$ROOT/stub.log"; }
+echo "  stub=$STUB；假 HOME=$HOME；fixture HEAD=$FIXHEAD；預期 build commit=$EXPECT"
+
+# doctor <名稱> <cwd> [env …]：輸出存 $OUT/<名稱>.txt，回傳 doctor 的 exit code；DMS＝耗時 ms
+doctor() { local name=$1 dir=$2; shift 2; local t0; t0=$(date +%s%N)
+  ( cd "$dir" && env OMMD_BASE_URL="$STUB" OMMD_API_KEY="$K" "$@" timeout 60 "$BIN" doctor </dev/null 2>&1 | head -200
+    exit "${PIPESTATUS[0]}" ) >"$OUT/$name.txt"; local rc=$?
+  DMS=$(( ($(date +%s%N) - t0) / 1000000 )); echo "--- [$name] cwd=${dir#$SB/} env=[$*] exit=$rc ${DMS}ms"; return $rc; }
+field() { sed -n "s/^$2: //p" "$OUT/$1.txt" | head -1; }
+
+# =========================== AC-065-01 ===========================
+: > "$ROOT/stub.log"
+doctor base "$ROOT/nogit"; rc_base=$?; ms_base=$DMS; n_base=$(conns)
+cat "$OUT/base.txt"
+doctor repo "$ROOT/fixrepo"; rc_repo=$?
+grep -E '^Commit:' "$OUT/repo.txt"
+c1=$(field base Commit); c2=$(field repo Commit)
+miss=""; for k in Running Commit Platform Path 'Config install method'; do [ -n "$(field base "$k")" ] || miss="$miss [$k]"; done
+if [ "$rc_base" -ne 0 ] || [ "$rc_repo" -ne 0 ]; then ng 1 "exit 非 0（非 git=$rc_base、fixture repo=$rc_repo）"
+elif [ -n "$miss" ]; then ng 1 "缺欄位：$miss"
+elif [ "$c1" != "$c2" ] || [ "$c1" = unknown ] || ! [[ "$c1" =~ ^[0-9a-f]{12}$ ]] || [ "${FIXHEAD:0:12}" = "$c1" ] \
+     || [[ "$c1" != "$EXPECT"* && "$EXPECT" != "$c1"* ]]; then
+  ng 1 "Commit 非 build commit：非 git='$c1'、fixture repo='$c2'、fixture HEAD=${FIXHEAD:0:12}、預期前綴 $EXPECT"
+else ok 1 "Commit 非 git=$c1、fixture repo=$c2（相同、前綴 $EXPECT、≠ fixture HEAD ${FIXHEAD:0:12}）；Running=$(field base Running) Platform=$(field base Platform) Path=$(field base Path)；exit 0"
 fi
 
-# AC-065-02：搜尋、自動更新、API 連線、遠端控制、組織政策、訂閱驗證狀態
-miss=""; for k in 'Search' 'Auto-updates' 'API connectivity' 'Remote control' 'Organization policy' 'Subscription verification'; do
-  printf '%s\n' "$out" | grep -qE "^$k:" || miss="$miss [$k]"; done
-# API 連線須是真的檢查：base URL 指向關閉的埠時應為 no
-dead=$(cd "$NOGIT" && env -u CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC OMMD_BASE_URL=http://127.0.0.1:9 timeout 30 "$BIN" doctor </dev/null 2>&1 | grep -E '^API connectivity:')
-api=$(field "$out" 'API connectivity')
-echo "--- OMMD_BASE_URL=http://127.0.0.1:9 → $dead"
-if [ -z "$miss" ] && [ "$api" = yes ] && [ "$dead" = "API connectivity: no" ]; then
-  ok 2 "六項皆輸出；API connectivity 正常=yes、死埠=no（實際檢查）"
-else
-  ng 2 "缺項：${miss:-無}；API connectivity 正常='$api'、死埠='$dead'"
-fi
+# =========================== AC-065-02 ===========================
+r2=""; add() { r2="$r2 $*"; }
+grep -qE '^Search: OK' "$OUT/base.txt" || add "baseline Search 非 OK"
+grep -qx 'Auto-updates: enabled' "$OUT/base.txt" || add "baseline Auto-updates 非 enabled"
+grep -qE '^Organization policy: ' "$OUT/base.txt" || add "缺 Organization policy"
+grep -qx 'API connectivity' "$OUT/base.txt" || add "缺 API connectivity 段"
+grep -qx 'Remote Control' "$OUT/base.txt" || add "缺 Remote Control 段"
+grep -qE '^- Subscription verification: ' "$OUT/base.txt" || add "缺 Subscription verification"
+grep -qxF -- "- $STUB: OK" "$OUT/base.txt" || add "API 連線對 stub 非 OK"
+[ "$n_base" -ge 1 ] || add "stub 未收到 TCP 連線（$n_base）"
+# Search 實際檢查：(a) PATH 不含 rg（內建引擎，不應依賴 rg）；(b) TMPDIR 指向不存在目錄 → 自測無法建立探測檔 → failed
+mkdir -p "$ROOT/norgbin"; for t in sh bash env git timeout "$BIN"; do ln -sf "$(command -v "$t")" "$ROOT/norgbin/${t##*/}"; done
+command -v rg >/dev/null && echo "    系統 PATH 有 rg：$(command -v rg)；norgbin 內 rg：$(PATH="$ROOT/norgbin" command -v rg || echo 無)"
+doctor norg "$ROOT/nogit" PATH="$ROOT/norgbin"; s_norg=$(field norg Search)
+doctor tmpbad "$ROOT/nogit" TMPDIR="$ROOT/no-such-tmp"; s_bad=$(field tmpbad Search); sum_bad=$(grep -E 'installation issues? found\.$' "$OUT/tmpbad.txt")
+echo "    Search：PATH 無 rg → '$s_norg'；TMPDIR 不存在 → '$s_bad'；總結 → '$sum_bad'"
+[[ "$s_bad" == failed* ]] || add "TMPDIR 壞掉時 Search 未變 failed"
+[ "$sum_bad" = "1 installation issue found." ] || add "Search failed 未反映到總結"
+# Auto-updates 讀設定：沙盒 HOME settings autoUpdates=false；settings env.DISABLE_AUTOUPDATER；process env DISABLE_AUTOUPDATER=1
+mkdir -p "$HOME/.ommd"
+echo '{"autoUpdates": false}' > "$HOME/.ommd/settings.json"; doctor au_cfg "$ROOT/nogit"; a_cfg=$(field au_cfg 'Auto-updates')
+echo '{"env": {"DISABLE_AUTOUPDATER": "1"}}' > "$HOME/.ommd/settings.json"; doctor au_senv "$ROOT/nogit"; a_senv=$(field au_senv 'Auto-updates')
+rm -f "$HOME/.ommd/settings.json"; doctor au_env "$ROOT/nogit" DISABLE_AUTOUPDATER=1; a_env=$(field au_env 'Auto-updates')
+echo "    Auto-updates：baseline='$(field base Auto-updates)'；autoUpdates=false → '$a_cfg'；settings env → '$a_senv'；env → '$a_env'"
+[[ "$a_cfg" == "disabled (set by config: autoUpdates in $HOME/.ommd/settings.json)" ]] || add "autoUpdates=false 未反映"
+[[ "$a_senv" == disabled*DISABLE_AUTOUPDATER* ]] || add "settings env.DISABLE_AUTOUPDATER 未反映"
+[ "$a_env" = "disabled (set by env: DISABLE_AUTOUPDATER)" ] || add "env DISABLE_AUTOUPDATER=1 未反映"
+# API 連線死埠（覆寫 OMMD_BASE_URL）
+doctor dead "$ROOT/nogit" OMMD_BASE_URL=http://127.0.0.1:9
+d_line=$(grep -E '^- http://127\.0\.0\.1:9: ' "$OUT/dead.txt"); echo "    死埠：$d_line"
+[[ "$d_line" == "- http://127.0.0.1:9: failed"* ]] || add "死埠 API 連線未 failed"
+if [ -z "$r2" ]; then ok 2 "六項皆輸出；API stub OK（TCP 連線 $n_base 次）、死埠 failed；Search 隨 TMPDIR 變 failed；Auto-updates 隨 settings/env 變 disabled"
+else ng 2 "$r2"; fi
+[[ "$s_norg" == "OK (bundled)" ]] && info 2 "PATH 不含 rg 時 Search 仍 OK (bundled)：搜尋為內建 regex 引擎（GrepTool），不依賴 rg"
 
-# AC-065-03：CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 → Auto-updates: disabled 且不測試 API 連線（strace 確認無 TCP connect）
-ST="$SB/sa065-strace.log"; rm -f "$ST"
-if command -v strace >/dev/null; then
-  out3=$(cd "$NOGIT" && CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 strace -f -qq -e trace=connect -o "$ST" timeout 30 "$BIN" doctor </dev/null 2>&1); code3=$?
-  nconn=$(grep -E 'AF_INET6?' "$ST" 2>/dev/null | grep -vc 'htons(15001)')
-else
-  out3=$(cd "$NOGIT" && CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 timeout 30 "$BIN" doctor </dev/null 2>&1); code3=$?; nconn=NA
-fi
-echo "--- CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1（exit $code3；除 remote-control 本機探測 15001 外 TCP connect 次數：$nconn）"
-printf '%s\n' "$out3" | grep -E '^(Auto-updates|API connectivity):'
-if [ "$code3" -eq 0 ] && printf '%s\n' "$out3" | grep -qx 'Auto-updates: disabled' \
-   && printf '%s\n' "$out3" | grep -qE '^API connectivity: skipped' && [ "$nconn" = 0 ]; then
-  ok 3 "Auto-updates: disabled；API connectivity: skipped；strace 無對外 TCP connect"
-else
-  ng 3 "exit $code3；輸出：$(printf '%s\n' "$out3" | grep -E '^(Auto-updates|API connectivity):' | tr '\n' ' ')；對外 connect=$nconn"
-fi
+# =========================== AC-065-03 ===========================
+: > "$ROOT/stub.log"
+doctor off "$ROOT/nogit" CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1; rc_off=$?; n_off=$(conns)
+grep -E '^Auto-updates:|^- Not tested' "$OUT/off.txt"
+if [ "$rc_off" -eq 0 ] && grep -qx 'Auto-updates: disabled (set by env: CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC)' "$OUT/off.txt" \
+   && grep -qx -- '- Not tested: CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set' "$OUT/off.txt" && [ "$n_off" -eq 0 ] && [ "$n_base" -ge 1 ]; then
+  ok 3 "Auto-updates: disabled (set by env: …)；API connectivity「- Not tested: … is set」；stub TCP 連線 0 次（對照組 $n_base 次）"
+else ng 3 "exit $rc_off；stub 連線 $n_off（對照 $n_base）；$(grep -E '^Auto-updates:|^- (Not tested|http)' "$OUT/off.txt" | tr '\n' ' ')"; fi
 
-# AC-065-04：格式一致（標題＋分隔線、頂層 `Key: value`、群組標題 `Key:` 後接兩格縮排 `  Key: value`、布林值 yes/no）
-bad=$(printf '%s\n' "$out" | sed -n '4,$p' | grep -vE '^$|^[A-Z][A-Za-z -]*: .+$|^[A-Z][A-Za-z -]*:$|^  [A-Z][A-Za-z -]*: .+$')
-boolbad=$(printf '%s\n' "$out" | grep -E '^ *(Available|Authorized keys|API connectivity): ' | grep -vE ': (yes|no|skipped .*)$')
-hdr=$(printf '%s\n' "$out" | sed -n '1,2p' | tr '\n' '|')
-if [ "$hdr" = "ommd doctor|===========|" ] && [ -z "$bad" ] && [ -z "$boolbad" ] && [ "$ms" -lt 5000 ]; then
-  ok 4 "標題/分隔線、縮排、冒號後一空白、布林值 yes/no 全部一致；耗時 ${ms}ms（NFR<5s）"
-else
-  ng 4 "格式不一致：標題='$hdr'；不合規行='$bad'；布林值異常='$boolbad'；耗時 ${ms}ms"
-fi
+# =========================== AC-065-04（dae43dbf3 格式規則逐條） ===========================
+cat > "$ROOT/fmt.py" <<'PY'
+import re, sys
+KEYS = ["Running", "Commit", "Platform", "Path", "Config install method", "Search", "Auto-updates",
+        "Auto-update channel", "Last update attempt", "Managed settings (remote)", "Organization policy"]
+SECTIONS = ["API connectivity", "Remote Control", "This machine"]
+text = open(sys.argv[1], encoding="utf-8").read()
+L = text.split("\n")
+if L and L[-1] == "": L = L[:-1]
+res = []
+def chk(name, cond, why=""): res.append((name, bool(cond), why))
+# 1 標題
+chk("R1 標題", L[0:2] == ["ommd doctor", ""] and not any(re.fullmatch(r"[=\-]{3,}", x) for x in L), repr(L[0:2]))
+# 段落切分
+blocks, cur = [], []
+for x in L[2:]:
+    if x == "": blocks.append(cur); cur = []
+    else: cur.append(x)
+blocks.append(cur)
+chk("R4 段間恰一空白行", all(blocks), "存在連續空白行" if not all(blocks) else "")
+info = blocks[0] if blocks else []
+# 2 基本資訊區
+keys = [x.split(": ", 1)[0] for x in info]
+kv_ok = all(re.fullmatch(r"[A-Z][a-z0-9 ()\-]*: \S.*", x) and not x.endswith(".") and not re.match(r"[^:]+:  ", x) for x in info)
+chk("R2 Key: value 不縮排／冒號後一空白／sentence case／行尾無句號", kv_ok, [x for x in info if not re.fullmatch(r"[A-Z][a-z0-9 ()\-]*: \S.*", x) or x.endswith(".")])
+chk("R2 Key 順序", keys == KEYS, keys)
+# 4/5/6 段落、條列、段說明句
+secs = blocks[1:4]
+sec_ok, why = True, []
+for want, b in zip(SECTIONS, secs):
+    if not b or b[0] != want: sec_ok = False; why.append(f"段標題 {b[:1]} != {want}"); continue
+    body = b[1:]; items = [x for x in body if x.startswith("- ")]
+    nonitem = [x for x in body if not x.startswith("- ")]
+    if not items: sec_ok = False; why.append(f"{want} 無條列")
+    if len(nonitem) > 1 or (nonitem and (body[0] != nonitem[0] or not nonitem[0].endswith("."))): sec_ok = False; why.append(f"{want} 說明句不合規 {nonitem}")
+chk("R4 段標題（API connectivity／Remote Control／This machine，不縮排、無冒號、無底線）", sec_ok and len(secs) == 3, why)
+chk("R5 條列行首 `- ` 不縮排、無 └├•／兩空白縮排", not any(re.match(r"\s", x) or re.search("[└├•]", x) for x in L), "")
+chk("R6 段說明句（Remote Control 前提句，句號結尾）", len(secs) >= 2 and len(secs[1]) > 1 and not secs[1][1].startswith("- ") and secs[1][1].endswith("."), secs[1][1:2] if len(secs) > 1 else "")
+# 7 狀態值
+vals = [x.split(": ", 1)[1] for x in info if ": " in x] + [x[2:].split(": ", 1)[1] for x in L if x.startswith("- ") and ": " in x[2:]]
+bad_bool = [v for v in vals if re.match(r"(yes|no|true|false)\b", v, re.I)]
+kv = dict(x.split(": ", 1) for x in info if ": " in x)
+st_ok = (kv.get("Search", "").startswith(("OK", "failed")) and re.match(r"(enabled|disabled)\b", kv.get("Auto-updates", "")) is not None
+         and kv.get("Managed settings (remote)", "").startswith("not fetched"))
+chk("R7 狀態值不用 yes/no/true/false；用 OK／enabled／disabled／not fetched", not bad_bool and st_ok, bad_bool or kv)
+# 3 補充說明／em dash
+dash_bad = [x for x in L if re.search(r"(?<! )—|—(?! )|  —|—  ", x) or re.search(r"\s--?\s", x[2:] if x.startswith("- ") else x)]
+paren_bad = [x for x in L if re.search(r"[A-Za-z0-9]\((?!s\))", x)]
+chk("R3 補充說明 ` (…)` 前有空白；原因用 ` — `（U+2014），不用 -／--", not dash_bad and not paren_bad, dash_bad + paren_bad)
+# 8 數值
+ms = [x for x in L if re.search(r"\d+ms\b", x)]
+chk("R8 數字與單位間一空白", not ms and any(re.search(r"\d+ ms\b", x) for x in L), ms)
+# 9 結尾
+tail = blocks[4:] if len(blocks) >= 6 else []
+end_ok = len(blocks) == 6 and len(blocks[4]) == 1 and len(blocks[5]) == 1 \
+    and re.fullmatch(r"(No installation issues found|\d+ installation issues? found)\.", blocks[4][0]) and blocks[5][0].endswith(".")
+chk("R9 結尾總結句＋提示句（各獨立段、句號結尾）", end_ok, tail)
+# 10 標點
+nonascii = sorted({c for x in L for c in x if ord(c) > 127 and c != "—"})
+trail = [x for x in L if x != x.rstrip()]
+chk("R10 半形 ASCII（em dash 除外）、行尾無多餘空白", not nonascii and not trail and not text.endswith("\n\n"), nonascii + trail)
+for n, okk, why in res: print(("OK  " if okk else "BAD ") + n + ("" if okk else f"  ← {why}"))
+sys.exit(0 if all(o for _, o, _ in res) else 1)
+PY
+fmt_all=0; fmt_sum=""
+for f in off base tmpbad au_cfg; do
+  echo "--- 格式檢查 [$f]"; python3 -I "$ROOT/fmt.py" "$OUT/$f.txt" | tee "$OUT/fmt-$f.log"; r=${PIPESTATUS[0]}
+  [ "$r" -eq 0 ] || { fmt_all=1; fmt_sum="$fmt_sum [$f: $(grep '^BAD' "$OUT/fmt-$f.log" | cut -c5- | tr '\n' ';')]"; }
+done
+if [ "$fmt_all" -eq 0 ] && [ "$ms_base" -lt 5000 ]; then ok 4 "10 條格式規則在 4 份輸出（traffic off／baseline／Search failed／autoUpdates=false）全數符合；耗時 ${ms_base}ms（NFR<5s）"
+else ng 4 "格式不符：${fmt_sum:-無}；耗時 ${ms_base}ms"; fi
 
-cfg_after=$(sha_cfg)
-echo "INFO ~/.ommd/settings.json sha256 前後：$cfg_before / $cfg_after"
-[ "$cfg_before" = "$cfg_after" ] || ng 0 "doctor 改動了使用者設定檔"
-rm -rf "$NOGIT" "$FIXREPO"
+grep -q 'key=' "$ROOT/stub.log" && info 0 "stub 收到 HTTP 請求：$(grep 'key=' "$ROOT/stub.log" | sort | uniq -c | tr '\n' ' ')"
+real_after=$(sha_real)
+echo "INFO 真實 ~/.ommd/settings.json、~/.moda/auth.json sha256 前：$real_before／後：$real_after"
+[ "$real_before" = "$real_after" ] || ng 0 "真實設定／憑證檔被改動"
+grep -rlF "$K" "$OUT" >/dev/null 2>&1 && ng 0 "測試金鑰 K 出現在 doctor 輸出（不應印出金鑰）"
 exit $fail

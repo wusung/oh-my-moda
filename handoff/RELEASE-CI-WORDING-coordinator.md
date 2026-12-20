@@ -14,3 +14,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-20）：** 1 派背景子代理（pr/release-ci-wording：報告列判定 job＋run 整體結論與非阻擋失敗 job）。2 裁決：windows-build 不擋出版（triage 已判不需修、main_broken 已列非阻擋），寫入 release.md「出版只以 build-test 判定」。PR 合入後寫 Done。
+
+**進度（coordinator 2026-12-20 09:50）：** PR #454 CI 全綠（build-test／scripts-e2e／lint 等 SUCCESS），POLICY auto，排在 review 佇列（pump：未核准，review tab 尚未判定）；無需另行處置，合入後寫 Done。

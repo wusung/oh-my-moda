@@ -28,6 +28,8 @@
    ```
    - 每條條件輸出一行 `PASS|FAIL|SKIP <#> <說明>`；有 FAIL 就 `exit 1`。需要的測試檔、hooks、settings、CLAUDE.md 由腳本在沙盒內自行產生，不改 `~/.claude/`、不依賴沙盒外的檔案；不讀不印任何金鑰。
    - 需要互動的：腳本內用 `script -qec "timeout 60 $BIN …" /dev/null` 搭配延遲送鍵；只能看原始碼的條件用 `skip <#> "原始碼證據，未黑箱：rg …"`（原始碼檢查寫在驗收檔，不放進腳本）。
+   - **隔離 HOME（INCIDENT-claude-json-purge 2026-12-20）**：腳本開頭 `export HOME="$SB/<ID>-home"; mkdir -p "$HOME"`，所有 `~`／`$HOME` 路徑都落在沙盒；不得 rm／改寫真實 `~/.claude*`、`~/.moda`、`~/.ommd`。
+   - **⏭／SKIP 只用於環境限制**（例：需 claude.ai 帳號、需實體裝置）。功能未實作、選項／子命令不存在（`unexpected argument` 等）一律 ❌／FAIL，不得寫「非 ommd 缺陷」；「需互動 TTY」要用 `script -qec` 或 herdr pane 實操（先例 SA-221 AC-09），不得 ⏭。
    - 不得引用 swe 或 platform 的測試報告當證據；不得估計或補寫輸出。
    - 實測：Bash `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<ID>.sh <沙盒> <bin> 2>&1 | tail -60`（回歸 regress-acceptance.sh 同樣經 moda_env.py 執行）；驗收檔的「真實輸出摘要」取自這次執行的輸出。
 5. Write `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/<ID>.md`：
@@ -38,7 +40,7 @@
    | 1 | ... | ... | ... | ✅/❌/⏭ |
    ## 不符合與疑點
    - #n：實際…；預期（對標 Claude Code／REQ 原文）…
-   QA 實測：PASS（待 PM 判定）   ← 全部 ✅ 才寫 PASS；任一 ❌ 寫 FAIL；有 ⏭ 時在上一節說明
+   QA 實測：PASS（待 PM 判定）   ← 全部 ✅ 才寫 PASS；任一 ❌ 寫 FAIL；有 ⏭ 時在上一節說明環境限制（全部 ⏭ 不得寫 PASS）
    ```
    **重驗**（該檔已存在＝上一輪驗收後 Redo 修正又重新部署；使用者 2026-12-06）：不覆寫、不刪舊內容。Bash `tail -5 <驗收檔>` 確認舊內容，再用 Bash heredoc 在檔案**末尾追加**一段，標題必須以 `## 重驗` 開頭（推進器與 PM 只看最後一個 `## 重驗` 之後的內容）：
    ```

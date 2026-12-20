@@ -18,3 +18,5 @@
   - SA-137.sh PASS 1～6（#2：subagent 模型請求數 2、收到 tool_result、output=SUBAGENT_TURN_CONTINUED）
   - 真實模型（moda_env，假 HOME）：主 agent 只呼叫 Agent ×1；strace execve 有 `sh -c "cat nonce.txt"`；Agent tool_result output＝隨機 nonce `D037-fe5d568278f9`，status completed
   - 附帶觀察：模型猜 subagent_type（general-purpose／fork／claude）都回 Unknown agent type，非本單範圍，交 PM 裁定。
+
+**Done：**（lead 2026-12-20，工作歸屬稽核結案）D-037 QA PASS（3e51d9969）→ PM 判定 Done（8198b836e）；D-036 依 PM 判定 FAIL 轉 Redo，本單不驗（Redo 合入後另派驗收）；附帶觀察 subagent_type 已登錄 D-050。本單無剩餘項目。

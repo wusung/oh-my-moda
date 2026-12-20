@@ -41,3 +41,5 @@
 - NFR-261-02：cargo check --workspace --tests 通過；cargo test --workspace 僅既有 flaky `tool::todo::tests::missing_session_id_env_errors`（env 競態，未改動該檔；lib 重跑 326/326）；MODULE-LINT OK 355。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #450 41c140ee7fd9e2511d786fa5eadadec765232f42（pr_merge.py）
