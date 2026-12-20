@@ -1408,3 +1408,21 @@ ommd --project my-project memory delete marker
 - 錯誤（名稱不合法、`read` 不存在的名稱等）會在 stderr 印 `Error: …` 並以 exit 1 結束。例：`Error: Memory file not found: <name>`。
 
 （對應 D-055）
+
+### 互動模式依設定選用模型（D-056）
+
+修正前，互動模式（`ommd`、`ommd --interactive`）沒帶 `--model` 時固定送出 `moda`，端點回 400。修正後與 `-p` 用同一套規則決定模型，優先順序如下：
+
+1. `--model <名稱>`
+2. settings.json 的 `model`
+3. 環境變數 `OMMD_MODEL`（`ANTHROPIC_MODEL` 只當舊名相容）
+4. 都沒設時用 `moda`
+
+歡迎畫面的 `Model:` 顯示實際送出的模型名稱。
+
+```bash
+OMMD_MODEL=my-model ommd          # 歡迎畫面顯示 Model: my-model
+ommd --model other-model          # --model 優先
+```
+
+（對應 D-056）
