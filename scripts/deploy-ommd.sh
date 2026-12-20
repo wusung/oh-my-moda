@@ -250,7 +250,7 @@ echo "$v；sha256 $sha；來源 $SRCNOTE"
 printf '\n## %s%s%s\n- Commit: %s\n- Tasks: %s\n- %s\n- sha256: %s\n- 來源: %s\n' "$now" "${semver:+ v$semver}" "${LROOT:+（並行版號線，$BIN）}" "$hash" "$*" "$name $v" "$sha" "$SRCNOTE" >> $ROOT/DEPLOYMENTS.md
 git -C $ROOT commit -q -m "deploy: $name @ $hash ($*)" -- DEPLOYMENTS.md || echo "（DEPLOYMENTS.md commit 失敗，部署本身已完成）"
 # deploy-<時間>-<hash> tag 2026-12-07 起停用：出版部署以 vX.Y.Z-rc.N 標記，每次部署（含手動、--rollback）記在 DEPLOYMENTS.md 與 deployed.json；既有 deploy-* tag 保留不刪
-[ -n "$semver" ] && { OMMD_RELEASE_TAG=1 git -C $ROOT tag -a "v$semver" -m "ommd v$semver（$REF @ $hash）" "$hash" >/dev/null 2>&1 && echo "== tag v$semver → $hash" || echo "（v$semver tag 已存在，未覆寫）"; }
+[ -n "$semver" ] && { OMMD_RELEASE_TAG=1 git -C $ROOT tag -a "v$semver" -m "oh my jet v$semver（ommd，$REF @ $hash）" "$hash" >/dev/null 2>&1 && echo "== tag v$semver → $hash" || echo "（v$semver tag 已存在，未覆寫）"; }
 # 常駐 swe-ommd 換上新版並還原 session（等該輪完工；背景執行，不影響部署結果）
 [ -n "$LROOT" ] || setsid bash "$(dirname "$0")/swe-ommd-reload.sh" >/dev/null 2>&1 < /dev/null &
 echo "DEPLOY PASS $hash（來源：$SRCNOTE；sha256 $sha）"

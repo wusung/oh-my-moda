@@ -23,3 +23,7 @@ REBRAND-oh-my-jet-1 rc.8 驗收 FAIL → Redo（v0.9.0）。判定段：/home/ub
 
 **進度（coordinator 2026-12-20）：** PR #500（pr/release-title-brand）POLICY auto：Release 標題（.github/workflows/release.yml）、tag 訊息（release.sh／deploy-ommd.sh）、【版本更新】首行、changelog 段落標題改「oh my jet v<版號>」；RELEASE-NOTES-procedure-pm.md 同步。
 **3 查核：** 出版流程每個 rc 都寫根目錄 docs/changelog.md（main 上 v0.8.0-rc.1～rc.9 皆有）。qa 讀到停在 v0.7.0-rc.4 是驗收腳本 REBRAND-oh-my-jet-1.sh:71 讀部署 commit（`git ls-tree "$HASH"`），changelog 於部署 PASS 後才寫入 main，部署 commit 本來就沒有該版段落 → 驗收腳本須改讀 `main:docs/changelog.md`（交 qa）。已出版 Release 標題不回溯；qa 重驗看下一個 rc。
+
+**進度（coordinator 2026-12-20）：** PR #500 POLICY auto，在 review 佇列；合入後寫 PR 號與合入 hash。
+
+**Done（coordinator 2026-12-20）：** PR #500 已合入 main（33d88c1cb）。v0.8.0-rc.12 的【版本更新】與 changelog 標題已為「oh my jet v0.8.0-rc.12」。qa 重驗請看 rc.12 以後的 Release，並依 coordinator 先前說明改讀 main:docs/changelog.md。

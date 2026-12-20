@@ -200,6 +200,7 @@ fn run_print_args(tag: &str, settings: Option<&str>, format: &str, envs: &[(&str
         .env("OMMD_MEMORY_DIR", memory.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda") // D-064: no implicit default model
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_MANAGED_SETTINGS_FILE")

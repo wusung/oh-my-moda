@@ -1,0 +1,208 @@
+# REQ-030：系統提示自訂旗標（`--system-prompt`／`--system-prompt-file`／`--append-system-prompt`／`--append-system-prompt-file`）
+
+**狀態：** PM 已採用（2026-12-20，backlog d5db65cdf；backlog SA-030）
+
+> 檔名已由 `REQ-030-hooks.md` 改為 `REQ-030-system-prompt-flags.md`（PM 裁決 OQ-4，2026-12-20；舊標題「Hooks 和系統提示詞自訂」）。本 REQ 不含任何 hooks 內容：hooks 由 REQ-004 涵蓋；README 舊列另列的 `--include-hook-events`、`--include-partial-messages` 屬 REQ-012，`--replay-user-messages` 屬 REQ-049，`--system-prompt-snapshot` 屬 REQ-155，`--exclude-dynamic-system-prompt-sections` 屬 REQ-144。檔名是否改為 `REQ-030-system-prompt-flags.md` 見 OQ-4。
+
+## 功能描述
+讓使用者在啟動時以 CLI 旗標取代或附加 system prompt，行為對標 Claude Code：
+
+- `--system-prompt <prompt>`：以文字取代整個預設 system prompt。
+- `--system-prompt-file <path>`：以檔案內容取代整個預設 system prompt。
+- `--append-system-prompt <prompt>`：在預設（或取代後的）system prompt 末尾附加文字。
+- `--append-system-prompt-file <path>`：在末尾附加檔案內容。
+
+四個旗標在互動模式與 `-p` 模式都生效，可互相組合。
+
+## 現況（ommd，main bf2c1371e）
+- 只有 `--append-system-prompt`：`crates/oh-my-moda-cli/src/args.rs:148-150`（`append_system_prompt: Option<String>`）。
+  - 互動模式套用：`crates/oh-my-moda-cli/src/interactive.rs:142`。
+  - `-p` 已套用：`crates/oh-my-moda-cli/src/commands/default.rs:156`（REQ-202 FR-202-06）。backlog SA-030 備註「`-p` 不套用」已過時。
+  - 另在 subagent／session／agent_prompt／forward_subagent 命令套用（`commands/subagent/mod.rs:17`、`commands/session/mod.rs:55`、`commands/agent_prompt.rs:52`、`commands/forward_subagent.rs:46`）。
+- 組裝：`crates/oh-my-moda-agent/src/agent.rs:496-547` `system_prompt_parts`，附加文字是最後一段，各段以 `\n\n` 連接（`agent.rs:541`）。
+- **缺口**
+  - 無 `--system-prompt`、`--system-prompt-file`、`--append-system-prompt-file`（rc.11 實測 `unexpected argument`，見 backlog SA-030）。
+  - 重複給 `--append-system-prompt` 時，clap `Option<String>` 預設行為為報錯，CC 是後者覆蓋前者（見實測 S9）。
+  - CLAUDE.md 內容放在 system prompt 內（`agent.rs:523-525`）。若直接整段取代，CLAUDE.md 會一併消失；CC 的 CLAUDE.md 不在 system prompt 內，取代後仍送給模型（實測 S11）。
+
+## Claude Code 行為（來源）
+
+### 官方文件（https://code.claude.com/docs/en/cli-reference ，2026-12-20 讀取，逐字引用）
+- 旗標表：
+  - `--system-prompt`：「Replace the entire system prompt with custom text」
+  - `--system-prompt-file`：「Load system prompt from a file, replacing the default prompt」
+  - `--append-system-prompt`：「Append custom text to the end of the default system prompt」
+  - `--append-system-prompt-file`：「Load additional system prompt text from a file and append to the default prompt」
+- 「System prompt flags」段：
+  - 「Claude Code provides five flags for customizing the system prompt. Four set its text, and with `--system-prompt-snapshot` you control whether a conversation keeps the text it started with. All five work in both interactive and non-interactive modes.」
+  - 「You can combine these flags. To replace the default prompt and still append your own text, pass `--append-system-prompt` or `--append-system-prompt-file` together with `--system-prompt` or `--system-prompt-file`. With Claude Code v2.1.283 or later, you can also pass a flag together with its own file form, such as `--append-system-prompt` with `--append-system-prompt-file`, and Claude Code uses both.」
+  - 「Claude receives the default system prompt followed by the contents of `style.md`, a blank line, and then `Always reply in French`. The file's contents come first even if you pass `--append-system-prompt` before `--append-system-prompt-file`.」
+  - 「Replacing drops all of the default prompt, including tool guidance and safety instructions, so you take responsibility for whatever your task still needs.」
+  - `__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__`：「add a line containing only `__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__` between the instructions and the context. The text above that line gets its own cache breakpoint. Requires Claude Code v2.1.275 or later.」（prompt cache 斷點，見 OQ-3）
+- `claude --help`（2.1.353）：
+  - 列出 `--system-prompt <prompt>  System prompt to use for the session`、`--append-system-prompt <prompt>  Add text to the end of the default system prompt`。
+  - `-file` 兩個形式不在 `--help` 旗標清單中，只在 `--bare` 說明出現：「Explicitly provide context via: --system-prompt[-file], --append-system-prompt[-file], …」。實測可用（S5、S6）。
+
+### CC 2.1.353 黑箱實測（2026-12-20，SA）
+
+**環境**
+- 本機假 Anthropic Messages API（`127.0.0.1:18430`），隔離 `CLAUDE_CONFIG_DIR`，假金鑰 `sk-ant-dummy-000`，`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`。
+- `-p` 指令基底：`claude -p go --output-format stream-json --verbose <旗標>`；互動模式以 pty 驅動輸入 `go`。
+- 判讀：假 API 記錄主請求 body 的 `system` 陣列。CC 固定送 3 個 system block：
+  1. billing header（`x-anthropic-billing-header: …`）；
+  2. 一行身分句；
+  3. 正文（預設約 7,000 字，含 `# Environment`、`# Context management` 等段）。
+- 證據：`/tmp/cc-sa030/out/<案例>/api.jsonl`（暫存，未進 repo）。
+
+| # | 旗標 | 第 3 個 system block（正文）實際內容 | 結果 |
+|---|---|---|---|
+| S1 | （無） | 預設正文，7,019 字 | 基準 |
+| S2 | `--system-prompt "REPLACE-MARK-XYZ"` | `REPLACE-MARK-XYZ`（16 字） | 預設正文整段被取代 |
+| S3 | `--append-system-prompt "APPEND-MARK-XYZ"` | 預設正文 ＋ `\n\nAPPEND-MARK-XYZ` | 附加在末尾，以一個空行分隔 |
+| S4 | `--system-prompt R --append-system-prompt A` | `R\n\nA` | 先取代再附加 |
+| S5 | `--system-prompt-file sp.txt`（內容 `FILE-SYS-PROMPT-MARK\n`） | `FILE-SYS-PROMPT-MARK\n`（保留檔尾換行） | 與 S2 相同語意 |
+| S6 | `--append-system-prompt-file ap.txt` | 預設正文 ＋ `\n\nFILE-APPEND-MARK\n` | 與 S3 相同語意 |
+| S7 | `--system-prompt X --system-prompt-file sp.txt`（兩種順序都測） | `FILE-SYS-PROMPT-MARK\n\nX` | 兩者都用，**檔案在前、文字在後，與參數順序無關** |
+| S8 | `--append-system-prompt X --append-system-prompt-file ap.txt` | 預設正文 ＋ `\n\nFILE-APPEND-MARK\n\nX` | 同 S7：檔案在前（與文件一致） |
+| S9 | `--append-system-prompt A1 --append-system-prompt A2` | 預設正文 ＋ `\n\nA2` | 同一旗標重複給，**後者覆蓋**，不報錯 |
+| S10 | `--system-prompt ""` | 正文 block 不送出（只剩 billing header 與身分句） | 空字串＝取代成空 |
+| S11 | 專案有 `CLAUDE.md`，分別測無旗標／`--system-prompt R`／`--append-system-prompt A` | CLAUDE.md 內容三種情況都在第一則 user message（`<system-reminder>`），不在 system | 取代 system prompt **不會**丟掉 CLAUDE.md；平台、cwd、日期等環境資訊也在 user message，取代後仍在 |
+| S12 | `--system-prompt-file /tmp/cc-sa030/nope.txt` | — | exit 1，stderr `Error: System prompt file not found: /tmp/cc-sa030/nope.txt`，未發出 API 請求 |
+| S13 | `--append-system-prompt-file /tmp/cc-sa030/nope.txt` | — | exit 1，stderr `Error: Append system prompt file not found: /tmp/cc-sa030/nope.txt`，未發出 API 請求 |
+| S14 | 互動模式：`claude --system-prompt TTY-REPLACE --append-system-prompt TTY-APPEND`，輸入 `go` | `TTY-REPLACE\n\nTTY-APPEND` | 互動模式同樣生效 |
+
+**附帶觀察（不列入 ommd 需求）**
+- CC 第 2 個 block 的身分句會變：
+  - 無附加旗標時：`You are a Claude agent, built on Anthropic's Claude Agent SDK.`；
+  - 有 `--append-system-prompt[-file]` 時：`You are Claude Code, Anthropic's official CLI for Claude, running within the Claude Agent SDK.`；
+  - 互動模式：`You are Claude Code, Anthropic's official CLI for Claude.`。
+- `--system-prompt` 只取代正文，不取代身分句與 billing header。這兩個 block 屬 CC／Anthropic 平台內部用途，ommd 是否保留自己的身分前綴見 OQ-1。
+
+## 使用者故事
+- 作為在 CI 中把 ommd 當非程式用途 agent 的整合者，我用 `ommd -p --system-prompt-file ./persona.txt "…"` 完全換掉預設提示，讓模型不帶 coding 指引。
+- 作為一般開發者，我用 `ommd --append-system-prompt "Always reply in zh-TW"`，保留預設行為只加一條規則。
+- 作為從 Claude Code 遷移的使用者，我原本的腳本旗標原封不動可在 ommd 執行，結果相同。
+
+## 功能需求（FR）
+- **FR-030-01 `--system-prompt <prompt>`**
+  - 以 `<prompt>` 取代 ommd 預設 system prompt 正文：核心提示、工具使用政策、git/PR 流程、agent type 區塊、環境段、scratchpad 說明、輸出風格段都不再送出。
+  - 送出內容為 `<prompt>` 原文，不 trim。
+  - 空字串：正文為空，不送出空的 system 段（對標 S10）。
+- **FR-030-02 `--system-prompt-file <path>`**
+  - 讀取檔案內容（UTF-8，原樣保留含檔尾換行），語意同 FR-030-01。
+  - 檔案不存在或無法讀取：exit 1，stderr `Error: System prompt file not found: <path>`，不發出任何 API 請求（對標 S12）。
+- **FR-030-03 `--append-system-prompt <prompt>`**
+  - 在正文（預設或取代後）末尾加 `\n\n<prompt>`。
+  - 同一旗標重複給時取最後一個，不報錯（對標 S9）。
+- **FR-030-04 `--append-system-prompt-file <path>`**
+  - 讀檔附加，語意同 FR-030-03。
+  - 檔案不存在：exit 1，stderr `Error: Append system prompt file not found: <path>`，不發請求（對標 S13）。
+- **FR-030-05 組合順序**
+  - 最終正文 ＝ 取代段（或預設正文）＋ 附加段。各段以 `\n\n` 連接。
+  - 取代段：`--system-prompt-file` 內容在前、`--system-prompt` 文字在後（兩者都給時，對標 S7）。
+  - 附加段：`--append-system-prompt-file` 內容在前、`--append-system-prompt` 文字在後（對標 S8）。
+  - 順序與命令列參數順序無關。
+- **FR-030-06 適用模式**
+  - 互動模式、`-p` 模式、`--resume`／`--continue` 新會話都套用。
+  - resume 時沿用首次請求記錄的 prompt 的規則屬 REQ-155，不在本 REQ。
+- **FR-030-07 CLAUDE.md 與環境資訊不隨取代消失**
+  - 使用 `--system-prompt[-file]` 時，CLAUDE.md（含 AGENTS.md 等 ommd 等效記憶檔）與環境資訊仍須送給模型（對標 S11）。
+  - 在 system 內或 user message 內，依 REQ-238 的注入位置規則。
+- **FR-030-08 子 agent**
+  - 本 REQ 的四個旗標只作用於主會話 system prompt。
+  - 子 agent 的附加提示屬 `--append-subagent-system-prompt`（另案，見 OQ-5）。
+  - ommd 現行把 `--append-system-prompt` 套進 subagent 命令（`commands/subagent/mod.rs:17`）：`ommd subagent` 是 ommd 自有子命令，維持現狀，不在本 REQ 改。
+- **FR-030-09 `--help`**：`ommd --help` 列出 `--system-prompt` 與 `--append-system-prompt`。兩個 `-file` 形式與 CC 一樣不列於清單，但須可用；`--bare` 說明文字提及 `--system-prompt[-file]`、`--append-system-prompt[-file]`。
+
+## 非功能需求（NFR）
+- NFR-030-01：檔案讀取在第一個 API 請求前完成；讀檔失敗不得產生任何網路請求或 session 檔。
+- NFR-030-02：system prompt 內容不寫入 stderr／log（`--debug` 除外），避免使用者放入的私有指示外洩。
+- NFR-030-03：檔案大小不設上限（對標 CC，未見上限）；超大檔由模型端回錯，ommd 照 REQ-012 錯誤路徑輸出。
+
+## 驗收條件（AC）
+以假 API（記錄主請求 body）黑箱測試。「正文」指 ommd 送出的 system prompt 文字：Anthropic 格式為 `system`，OpenAI 相容格式為 role=`system` 的訊息。下文的 ommd 預設段落標記指 `tool_usage_policy` 段的任一固定句。
+
+- AC-030-01：`ommd -p go --system-prompt "REPLACE-MARK-XYZ"`
+  - 正文含 `REPLACE-MARK-XYZ`；
+  - 不含預設段落標記；
+  - exit 0。
+- AC-030-02：`ommd -p go --append-system-prompt "APPEND-MARK-XYZ"`
+  - 正文含預設段落標記；
+  - 正文以 `\n\nAPPEND-MARK-XYZ` 結尾。
+- AC-030-03：`ommd -p go --system-prompt R --append-system-prompt A`：正文結尾為 `R\n\nA`，且不含預設段落標記。
+- AC-030-04：`printf 'FILE-SYS-MARK\n' > sp.txt; ommd -p go --system-prompt-file sp.txt`：正文含 `FILE-SYS-MARK\n`，不含預設段落標記。
+- AC-030-05：`ommd -p go --append-system-prompt-file ap.txt`（內容 `FILE-APPEND-MARK\n`）：正文以 `\n\nFILE-APPEND-MARK\n` 結尾。
+- AC-030-06：`ommd -p go --system-prompt X --system-prompt-file sp.txt` 與參數對調的版本，兩者正文都以 `FILE-SYS-MARK\n\nX` 結尾。
+- AC-030-07：`ommd -p go --append-system-prompt X --append-system-prompt-file ap.txt`，以及參數對調的版本：正文都以 `FILE-APPEND-MARK\n\nX` 結尾。
+- AC-030-08：`ommd -p go --append-system-prompt A1 --append-system-prompt A2`：exit 0，正文以 `\n\nA2` 結尾，不含 `A1`。
+- AC-030-09：`ommd -p go --system-prompt-file /nonexistent`：
+  - exit 1；
+  - stderr 為 `Error: System prompt file not found: /nonexistent`；
+  - 假 API 收到 0 個請求。
+  - `--append-system-prompt-file /nonexistent` 同理，訊息為 `Error: Append system prompt file not found: /nonexistent`。
+- AC-030-10：專案根目錄 `CLAUDE.md` 內容為 `CLAUDEMD-MARK-777`，執行 `ommd -p go --system-prompt R`：主請求（system 或 messages 任一處）含 `CLAUDEMD-MARK-777`。
+- AC-030-11：互動模式以 pty 啟動 `ommd --system-prompt TTY-R --append-system-prompt TTY-A`，輸入 `go`：主請求正文結尾為 `TTY-R\n\nTTY-A`。
+- AC-030-12：`ommd --help` 含 `--system-prompt` 與 `--append-system-prompt` 兩列。
+
+## 相依
+- REQ-155：`--system-prompt-snapshot`（首次請求記錄、resume 沿用）。本 REQ 決定「文字內容」，REQ-155 決定「何時重建」。
+- REQ-144：`--exclude-dynamic-system-prompt-sections`，使用 `--system-prompt[-file]` 時不生效。
+- REQ-238：環境與記憶注入位置（FR-030-07 依其規則）。
+- REQ-202：`-p` 已疊加 `--append-system-prompt`（FR-202-06）。
+- REQ-237：核心 system prompt（被取代的對象）。
+- REQ-004：hooks（原檔名誤歸，與本 REQ 無功能相依）。
+
+## 建議里程碑
+開放線（v0.9.0 之後，依 lead 排程；SPRINT-FOCUS 期間不派）。
+
+## 優先序與規模
+P2／S：
+- 新增三個旗標；
+- 改組裝函式為「取代段＋附加段」；
+- CLAUDE.md 在取代時另行保留（FR-030-07）。
+
+`system_prompt_parts` 位於 `agent.rs`（檔案已超標時，取代邏輯另開 `agent/system_prompt_override.rs`，依 AGENTS.md 模組化規則）。
+
+## 依賴關係圖
+```mermaid
+graph LR
+  R237[REQ-237 核心 system prompt] --> R030[REQ-030 system prompt 旗標]
+  R238[REQ-238 環境與記憶注入位置] --> R030
+  R030 --> R155[REQ-155 system prompt snapshot]
+  R030 --> R144[REQ-144 排除動態段落]
+```
+
+## 開放問題
+- **OQ-1（Lead）身分前綴**
+  - CC 取代時保留獨立的身分句 block（附帶觀察）。
+  - ommd 是否在取代後仍保留一行 ommd 身分句？
+  - 建議：不保留，`--system-prompt` 送出的正文只有使用者文字。理由：CC 的身分句與 billing header 屬 Anthropic 平台內部用途；ommd 送 moda 端點，不需要；文件寫的是「Replace the entire system prompt」。
+- **OQ-2（Lead）取代時 CLAUDE.md 的位置**
+  - ommd 現在把 CLAUDE.md 放在 system 內。
+  - 建議：取代時把 CLAUDE.md 移到第一則 user message（與 CC 一致），不另做「取代但保留 CLAUDE.md 段」的特例。若 REQ-238 已規劃整體搬移，本 REQ 直接依賴它。
+- **OQ-3（PM）`__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__`**
+  - CC 以該行切出 prompt cache 斷點，屬 Anthropic prompt caching 機制。moda 端點是否支援 cache 斷點未確認。
+  - 建議：本 REQ 不實作，該行文字原樣送出（不剝除）；moda 支援 cache 控制後另立 REQ。
+- **OQ-4（PM）檔名與 README 列**
+  - 建議把檔名改為 `REQ-030-system-prompt-flags.md`，README 第 49 列改為本 REQ 範圍。
+  - 列中其他旗標已各有 REQ，改列「見 REQ-012／049／144／155」。
+- **OQ-5（PM）`--append-subagent-system-prompt[-file]`**
+  - CC 有此旗標（cli-reference：「Only applies in non-interactive mode with `-p`. Requires Claude Code v2.1.205 or later」）。ommd 無此旗標，且未見既有 REQ。
+  - 建議另立 REQ，不併入本 REQ。
+
+- **PM 裁決（2026-12-20，backlog d5db65cdf）**
+  - OQ-3：`__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__` 不實作快取分段，原樣送出。
+  - OQ-4：核准改名為 `REQ-030-system-prompt-flags.md`（已改）。
+  - OQ-5：`--append-subagent-system-prompt` 在 sprint 後另開 REQ。
+  - OQ-1、OQ-2：交 Lead。
+
+## 變更紀錄
+- （初版，日期未記）原標題「Hooks 和系統提示詞自訂」，FR-030-01～04、NFR-030-01～02、AC-030-01～03。
+- 2026-12-05：勘誤（PM 裁決，handoff/SA-155-pm-ruling.md，OQ-2）。`--system-prompt-snapshot <id>` 原描述與 CC 不符，FR-030-03、FR-030-04、AC-030-03、NFR-030-02 作廢，替代規格見 REQ-155。原始版本可於 git log 查閱。
+- 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）。
+  - 標題改為 system prompt 四旗標，移除 hooks 用語（hooks 屬 REQ-004）。
+  - 新增 `-file` 兩形式、組合順序、重複旗標、空字串、檔案不存在、CLAUDE.md 保留等規格（黑箱實測 S1～S14）。
+  - 舊 AC-030-01「在 REPL 前顯示設定的系統提示」非 CC 行為，刪除。
+  - 舊 NFR-030-01「處理時間不超過啟動時間 5%」無法驗證，刪除。
+  - 更正現況：`-p` 已套用 `--append-system-prompt`（default.rs:156）。
+- 2026-12-20：PM 採用（d5db65cdf），OQ-3～5 裁決寫入；檔名改為 REQ-030-system-prompt-flags.md。

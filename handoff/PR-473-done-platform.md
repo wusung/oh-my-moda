@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50584179761 base=50583304627 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-133.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-133.md（新建，含兩次衝突退回紀錄）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### -p 的 auto mode 無法核實動作時以失敗結束（SA-133 / REQ-124）」（commit 11afb57a4）。
+- 清理：worktree 已移除；`Deleted branch SA-133-swe-20261931 (was b347c562e)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 14:51
+**Done：** 2026-12-20 14:51
