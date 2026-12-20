@@ -65,6 +65,12 @@ pub struct Args {
     /// Verbose output
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) verbose: bool,
+    /// Enable debug mode with optional category filtering (e.g., "hooks,mcp" or "!hooks,!mcp")
+    #[arg(short = 'd', long = "debug", value_name = "filter", num_args = 0..=1, default_missing_value = "")]
+    pub(crate) debug: Option<String>,
+    /// Write debug logs to a specific file path (implicitly enables debug mode)
+    #[arg(long = "debug-file", value_name = "path")]
+    pub(crate) debug_file: Option<PathBuf>,
     /// Enable device code flow authentication mode
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) device_code_flow: bool,
