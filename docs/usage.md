@@ -1498,10 +1498,12 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 
 對標 Claude Code 2.1.347。ommd 所有 HTTPS 連線（模型端點、WebFetch、plugin／install／update 下載、MCP OAuth 與健康檢查）改由 rustls 驗證憑證（不再使用 OpenSSL），信任錨仍取自系統憑證庫（含 `SSL_CERT_FILE`／`SSL_CERT_DIR`），並額外拒絕：
 
-- 受信根憑證或中繼憑證未標示為 CA（缺 `basicConstraints CA:TRUE`）→ 錯誤含 `certificate is not a CA`；
-- 根或中繼憑證帶 `keyUsage` 但不含 `keyCertSign`，或帶 `extendedKeyUsage` 但不含 `serverAuth`（限定其他用途）→ 錯誤含 `certificate not valid for this usage`。
+- 受信根憑證或中繼憑證未標示為 CA（缺 `basicConstraints CA:TRUE`）→ 拒絕連線（內部原因為 `certificate is not a CA`）；
+- 根或中繼憑證帶 `keyUsage` 但不含 `keyCertSign`，或帶 `extendedKeyUsage` 但不含 `serverAuth`（限定其他用途）→ 拒絕連線（內部原因為 `certificate not valid for this usage`）。
 
-**受影響情形**：企業 TLS 攔截 proxy、自建 CA 或內部 LiteLLM／moda 端點，若把非 CA 的自簽伺服器憑證直接加入系統信任庫當作根，或自建 CA／中繼的 keyUsage、EKU 限定為 clientAuth、codeSigning 等其他用途，升級後連線會失敗，錯誤訊息會指出是哪一張憑證（subject）與原因。
+**受影響情形**：企業 TLS 攔截 proxy、自建 CA 或內部 LiteLLM／moda 端點，若把非 CA 的自簽伺服器憑證直接加入系統信任庫當作根，或自建 CA／中繼的 keyUsage、EKU 限定為 clientAuth、codeSigning 等其他用途，升級後連線會失敗。
+
+**已知問題**：v0.9.x 的錯誤訊息只顯示「error sending request for url」，不含憑證 subject 與拒絕原因（D-083，預定 v0.10.0 修正）。遇到此錯誤且自訂了 `SSL_CERT_FILE`／企業根憑證時，請依本段步驟檢查根與中繼憑證的 basicConstraints（CA:TRUE）、keyUsage（keyCertSign）與 EKU。
 
 **處理步驟**：
 
