@@ -446,6 +446,7 @@ blocker_idle_scan() {   # [<blocker_fix_tickets 輸出> <swe_slots 輸出>] → 
     [[ "$busy" == *" $id "* || "$busy" == *" $tid "* ]] && continue
     # 單的 To 已指定某個 swe-<數字>，且該 tab 還在 → 有 swe 在做
     to=$(grep -m1 -E '^\*\*(To|Assignee)(:|：)\*\*' "$f" | grep -oE '(rel-)?swe-[0-9]+' | head -1); [ -n "$to" ] && [[ "$busy" == *" $to "* ]] && continue
+    BLK_TABS_JSON="${tabs-}" BLK_PANES_JSON="${panes-}" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" worked "$f" <<<"$slots" >/dev/null 2>&1 && continue   # swe 派工單分支／worktree 欄＝本單分支、Task ID 相同或 pane cwd 在本單 worktree 內（2026-12-21 D-060-backport）
     blk_closed "$id" "$f" "$c" && continue
     printf '%s\t%s\t%s\t%s\n' "$id" "$f" $(( now - c )) "$tri"
   done <<<"$tk"; }
