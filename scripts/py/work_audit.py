@@ -8,7 +8,7 @@
 工作項類型與判定（沿用既有腳本的判定，出處寫在各函式註解）：
   handoff  交接單 handoff/*-<角色>.md（角色依檔名尾碼，ROLE_PANES／EPHEMERAL_ROLES；tests/test_work_audit.py 與 reference/roles.md 交叉測試）。
            範圍：建立（git 首次加入 main 與 mtime 取較早者，同 lib-roles.sh blk_created）在 HANDOFF_WINDOW_S 內。
-           未結：Reply 區（「## Reply」到下一個「## 」標題，同 pump.sh is_reply_done）沒有結案標記（CLOSE_RE：blk_closed 的 Done／結案／作廢／取消／不需修，
+           未結：Reply 區（「## Reply」到下一個「## 」標題，同 pump.sh is_reply_done）沒有結案標記（close_marker.CLOSE_RE：blk_closed 的 Done／結案／作廢／取消／不需修／完成〔只認 **完成：**／**完成**，**完成度：** 等不算〕，
            規則 1e 的規劃完成、10b 的裁決完成、needs_clarify 的釐清完成），也沒有引用其他交接單的絕對路徑（已派出／轉交，同 is_reply_done）。
            Reply 區之後若最後一段是輪數上限單檔尾追加的「## 退回第 N 次…」段，該段內的結案標記同樣算（round_tail）；
            *-round-limit-lead.md 另認：pr_lib.round_waiting 為 False 且 main 有該 Task ID 的程式碼 commit（同 code_landed）。
@@ -67,6 +67,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True   # 唯讀承諾（report／jsonl）：import pr_lib／pr_pump 不在 scripts/py 留 __pycache__（dashboard 沙盒的 git status 會變）
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
+from close_marker import CLOSE_RE  # noqa: E402,F401  單一定義（含 **完成：**，2026-12-20）
 import blocker_backport as BB  # noqa: E402
 import redo_hold  # noqa: E402  backlog 列含 [no-redo-dispatch] → Redo 不催（2026-12-20 REDO-hold-SA-058）
 import redo_stale  # noqa: E402
@@ -97,7 +98,6 @@ SUFFIX_RE = re.compile(r"-(rel-triage|rel-pm|rel-swe-[0-9]+|lead|pm|sa|triage|pl
 REL_BLOCKER_RE = re.compile(r"^(RELEASE-fail-|REGRESS-)")   # 出版線阻斷單 → rel-triage
 SKIP_RE = re.compile(r"(-merge-platform|-swe-ommd|-verify-fail|-deploy-fail)\.md$|^PR-[0-9]+-review\.md$|procedure|template", re.I)
 NOFIX_RE = re.compile(r"\*\*不需修[：:](\*\*|[^*\n]+\*\*)")   # **不需修：** 理由，或粗體包整句 **不需修：理由**（2026-12-19 triage 寫法）
-CLOSE_RE = re.compile(r"^\s*\*\*(Done|結案|作廢|取消|不需修|規劃完成|裁決完成|釐清完成)[^*]*\*\*")
 TASK_ID_RE = re.compile(r"Task ID(?::|：)\**\s*`?([A-Z]+-[0-9]+[a-z]?)")                  # 同 lib-roles.sh TASK_RE（backlog ID）
 SWE_TID_RE = re.compile(r"(?m)^\*\*Task ID(?::|：)\*\*\s*`?([A-Za-z0-9][A-Za-z0-9._-]{0,63})")  # 同 blk_tid：派工單 Task ID 可為非 backlog ID（DEVELOP-REGRESS-37237a7-mainfix）
 BRANCH_RE = re.compile(r"^\s*(?:[-*]\s*)?\**(?:Branch(?: name)?|分支)\**\s*(?::|：)\s*\**\s*`?([A-Za-z0-9][A-Za-z0-9._/-]*)", re.M)

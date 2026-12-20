@@ -39,3 +39,9 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+**裁決：** 已派修正，不以「請 PM 登錄」結案。
+**根因：** release.sh 在 release/v0.8.0（ce675cd8a，基底 v0.8.0-rc.15）上 cherry-pick D-060（merge 904d24060，PR #514）衝突，5 個測試檔 modify/delete 衝突、sa202.rs／session.rs／anthropic.rs 內容衝突，卡出版 v0.8.0 這條線。
+**派出：** swe-20262062，分支 D-060-backport-v0.8.0（已從 v0.8.0-rc.15 開立，工作樹 /home/ubuntu/Workspace/oh-my-moda-wt/D-060-backport-v0.8.0），只做最小衝突解決讓 cherry-pick 通過，不改 .github/／scripts/、不整檔格式化，不寫合併單、不合併 main。
+**修正單絕對路徑：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-060-backport-v0.8.0-swe-20262062.md
+**驗證方式：** swe 在該 worktree 內 `git cherry-pick 904d24060` 並解決衝突、commit 後 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 皆 0 失敗；回報 commit hash 給 triage，接著由 triage 執行 `backport-register.sh --seal D-060-backport-v0.8.0`，release.sh 下一輪合併本線。
+**同步登錄 defect：** 已請 PM 登錄 defect（Source=defect，優先度最高／擋部署），不等 PM。

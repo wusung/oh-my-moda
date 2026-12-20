@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-527-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 1004f6bc8f6b5fadd38be11a7053a176f475faec
+**Review：** FAIL
+
+- D-096｜實作缺陷｜OMMD_SETTINGS_FILE（CLI／自訂設定層）只做「檔案不存在」警告，未被納入 `layer_merge::load_file_layers` 的逐層深合併；使用者指定的該設定檔不會生效，違背合併單所列「層級低→高 … → ./.claude/settings.local.json → OMMD_SETTINGS_FILE／--settings；managed 最高」的設計（改動摘要第 32 點）。
+
+其餘改動（非 managed 層 low→high 逐層深合併、物件遞迴、純量高層覆蓋、陣列串接去重、fallbackModel 整體取代、各層分段解析並剔除壞欄位、整檔語法錯誤 fail-closed 僅略過該層、`local` 層與 OMMD_SETTING_SOURCES 控制、`/permissions` 列出所有層、safe mode 不載入任何層、`scripts/module-baseline.json` 僅動 settings.rs 1447→1371 並移除 load_with_report fn 基準）與合併單驗收條件及 REQ-116／REQ-173／REQ-174 相關規格一致；新增 `settings/layer_merge/tests.rs` 9 項單元測試邏輯正確，未動 `mcpjson_choices.rs`，亦無 scripts／hooks／憑證／巢狀重複目錄／備份暫存檔問題。
+
+另發現交付 diff 檔結構瑕疵：`docs/notes/swe/D-096.md` 作為新檔出現兩次（兩個不同 blob，swe-20262055 衝突處置筆記與 swe-20262049 功能筆記），以此 diff 打補丁會於第二次新增同一檔案時失敗，建議合併為單一檔案後重推。
