@@ -33,3 +33,18 @@ fn non_tty_invalid_line_is_an_error() {
     let err = classify(raw, false, &mut Vec::new()).unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);
 }
+
+/// SA-110 Redo（REQ-091 NFR-091-02）：goal 迴圈中打的第二行字元在 pending、
+/// Enter 晚到 fd 時，第二行不得遺失或與下一行黏在一起。
+#[test]
+fn pending_partial_line_is_not_overtaken_by_later_stdin() {
+    let _ = oh_my_moda_ui::stdin_gate::take_pending_bytes();
+    oh_my_moda_ui::stdin_gate::push_pending(b"/goal stop\n/goal");
+    let mut fd = Cursor::new(b"\n/exit\n".to_vec());
+    assert_eq!(read_raw_line_with_pending(&mut fd).unwrap(), RawLine::Text("/goal stop\n".into()));
+    assert!(!may_drain_stdin(true, false), "pending 未取完不得續讀 fd");
+    assert_eq!(read_raw_line_with_pending(&mut fd).unwrap(), RawLine::Text("/goal\n".into()));
+    assert!(may_drain_stdin(true, false));
+    assert!(!may_drain_stdin(false, false) && !may_drain_stdin(true, true));
+    assert_eq!(read_raw_line_with_pending(&mut fd).unwrap(), RawLine::Text("/exit\n".into()));
+}
