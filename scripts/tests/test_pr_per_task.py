@@ -208,6 +208,27 @@ class Guard(Repo):
         self.assertEqual(self.guard(h, "**純文件： 是**\n"), [], "粗體包到「是」也算（#159）")
         self.assertTrue(self.guard(h, "**純文件： 否**\n"))
 
+    def test_config_only(self):
+        """只改 CI／工具設定（＋文件）→ 規則 2 不需標記（2026-12-20 #460 deny.toml 借用純文件）；混其他非 crates 改動仍依舊規則。"""
+        _, h = self.branch("SA-4-c", {"oh-my-moda/deny.toml": "[bans]\n", ".github/workflows/ci.yml": "on: push\n", "docs/x.md": "doc\n"})
+        self.assertEqual(self.guard(h), [])
+        for p in ("rustfmt.toml", "oh-my-moda/clippy.toml", "oh-my-moda/.cargo/config.toml", "oh-my-moda/rust-toolchain.toml"):
+            with self.subTest(p=p):
+                self.git("checkout", "-q", "main")
+                _, h = self.branch(f"SA-4-c{len(p)}", {p: "x\n"})
+                self.assertEqual(self.guard(h), [])
+        self.git("checkout", "-q", "main")
+        _, h = self.branch("SA-4-m", {"oh-my-moda/deny.toml": "[bans]\n", "scripts/py/x.py": "x = 1\n"})
+        f = self.guard(h)
+        self.assertTrue(f and "crates/ 沒有任何改動" in f[0] and "**純設定：** 是" in f[0], f)
+        self.assertEqual(self.guard(h, "**純設定：** 是\n"), [])
+        self.assertEqual(self.guard(h, "**純設定： 是**\n"), [])
+        self.assertTrue(self.guard(h, "**純設定：** 否\n"))
+        self.git("checkout", "-q", "main")
+        _, h = self.branch("SA-4-d", {"docs/y.md": "doc\n"})
+        self.assertTrue(self.guard(h), "只改文件仍須「**純文件：** 是」")
+        self.assertFalse(G.is_config("oh-my-moda/crates/x/deny.toml"))
+
     def test_big_delete(self):
         lines = "".join(f"// {i}\n" for i in range(10))
         _, h = self.branch("SA-5-a", {"oh-my-moda/crates/x/src/lib.rs": lines})
