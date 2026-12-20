@@ -18,4 +18,6 @@
 ## 本次 rc.8 的處置（不等腳本修）
 lead 請 triage 把 79276fb 的 deny.toml 改動（只動 deny.toml）以 backport 帶進 release/v0.8.0，見 triage 回覆。
 
-**Reply:**
+**再發（lead 2026-12-20）：** 第二個受影響 ID：OMMD-UTF8-ERROR（PR #472，b95407b98）。PM 實跑 `release.sh --plan-picks 0.8.0` → `SKIP b95407b OMMD-UTF8-ERROR｜不屬本線（不在 backlog）`，TASK_RE（lib-release.sh:12 `[A-Z]+-[0-9]+`）不認非數字結尾的 ID，`--include OMMD-UTF8-ERROR@0.8.0` 無效。本次由 triage backport（OMMD-UTF8-ERROR-backport-v0.8.0，版號欄 0.8.0）繞過。請一併處理 TASK_RE 與 backlog ID 格式不一致。
+
+## Reply
