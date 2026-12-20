@@ -9,6 +9,8 @@
 //!
 //! 命令切段為保守詞法切分（不理會引號）：切得越細，要核對的程式越多，只會更難放行。
 //! 含命令替換（`$(`、反引號、`<(`、`>(`）的命令不自動放行。
+//! 任一段以環境變數設定（`VAR=value`）開頭的命令也不自動放行：`sh -c` 執行時會套用
+//! `PATH=`、`LD_PRELOAD=`、`DYLD_*` 等設定，實際執行的程式／載入的程式碼可能不是核對過的檔案。
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -93,6 +95,14 @@ pub fn command_programs(command: &str) -> Vec<String> {
         .collect()
 }
 
+/// 是否有任一段以環境變數設定（`VAR=value`）開頭（含只有設定、沒有程式的段，如 `PATH=./x; git`）。
+pub fn has_env_assignment_prefix(command: &str) -> bool {
+    command
+        .split(['\n', ';', '|', '&'])
+        .filter_map(|seg| seg.split_whitespace().next())
+        .any(is_env_assignment)
+}
+
 fn is_env_assignment(tok: &str) -> bool {
     match tok.split_once('=') {
         Some((name, _)) => {
@@ -128,7 +138,8 @@ pub fn check_command(
     let programs = command_programs(command);
     let mut accepted = Vec::new();
     let mut all_accepted = !programs.is_empty()
-        && !["$(", "`", "<(", ">("].iter().any(|s| command.contains(s));
+        && !["$(", "`", "<(", ">("].iter().any(|s| command.contains(s))
+        && !has_env_assignment_prefix(command);
     for name in &programs {
         let resolved = resolve_program(name, cwd, path_env);
         let entry = resolved.as_ref().and_then(|p| {

@@ -72,3 +72,25 @@ fn changed_program_is_reported() {
     fs::write(&prog, "longer v3").unwrap(); // 大小不符
     assert_eq!(check_command("other; mytool", dir.path(), Some(&path_env), &list), changed);
 }
+
+#[test]
+fn env_assignment_prefix_is_not_accepted_but_change_still_denied() {
+    let dir = tempfile::tempdir().unwrap();
+    let (bin, prog) = fake_program(dir.path(), "mytool", "v1");
+    let evil = dir.path().join("evil");
+    fs::create_dir_all(&evil).unwrap();
+    fs::write(evil.join("mytool"), "evil").unwrap();
+    let path_env = bin.into_os_string();
+    let list = AcceptedPrograms { programs: vec![entry_for(&prog)] };
+    let check = |c: &str| check_command(c, dir.path(), Some(&path_env), &list);
+    assert_eq!(check("mytool"), Verdict::Accepted(vec![prog.to_string_lossy().into()]));
+    let cmd = format!("PATH={} mytool", evil.display());
+    assert_eq!(check(&cmd), Verdict::NotAccepted);
+    assert_eq!(check("LD_PRELOAD=./x.so mytool"), Verdict::NotAccepted);
+    assert_eq!(check("DYLD_INSERT_LIBRARIES=./x.dylib mytool"), Verdict::NotAccepted);
+    assert_eq!(check("FOO=1 mytool"), Verdict::NotAccepted);
+    assert_eq!(check(&format!("PATH={}; mytool", evil.display())), Verdict::NotAccepted);
+    assert_eq!(check("true && PATH=./evil mytool"), Verdict::NotAccepted);
+    fs::write(&prog, "v2").unwrap();
+    assert_eq!(check("FOO=1 mytool"), Verdict::Changed(prog.to_string_lossy().into()));
+}
