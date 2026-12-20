@@ -10,6 +10,8 @@
 行為：確保 litellm-moda.service 啟動；清掉 ANTHROPIC_*／OMMD_API_KEY；設 OMMD_BASE_URL=http://127.0.0.1:4000、
   OMMD_MODEL 與 OMMD_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL（CLAUDE_MODA_MODEL 覆寫，預設同 ~/.local/bin/moda），
   執行時才讀 ~/.config/litellm-moda/master_key 放進子行程環境 OMMD_AUTH_TOKEN，然後 exec 指令。
+隔離 HOME（INCIDENT-claude-json-purge，2026-12-20）：設 `MODA_ENV_CHILD_HOME=<目錄>` 時，金鑰仍以真 HOME 讀取，子行程的 HOME 換成該目錄
+  （須已存在；regress_home_guard.py 在沙盒內建空目錄，不放任何憑證複本），並清掉 XDG_{CONFIG,DATA,STATE,CACHE}_HOME，免得設定與資料寫回真 HOME。
 安全：金鑰只進子行程環境、只送往本機 proxy；本腳本不印出、不寫檔、不放進參數；agent 仍不得自行讀金鑰檔（git-guard 照擋）。
 輸出：指令無法執行 → stderr `MODA-ENV FAIL <原因>`，exit 1（用法錯 exit 2）；讀不到金鑰或 proxy 起不來 → stderr `MODA-ENV WARN …`、
   照常執行（不帶金鑰，同改動前行為；CI／e2e 假 HOME 走這條）；其餘沒有自己的輸出（exec 後由指令決定）。
@@ -51,8 +53,14 @@ def ensure_proxy():
         warn(f"systemctl 失敗：{type(e).__name__}")
 
 
+XDG = ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")
+
+
 def build_env(env, token):
-    env = {k: v for k, v in env.items() if k not in CLEAR}
+    child_home = env.pop("MODA_ENV_CHILD_HOME", "")
+    env = {k: v for k, v in env.items() if k not in CLEAR and not (child_home and k in XDG)}
+    if child_home:
+        env["HOME"] = child_home
     m = env.get("CLAUDE_MODA_MODEL") or DEFAULT_MODEL
     env.update(OMMD_BASE_URL=BASE_URL, OMMD_MODEL=m, OMMD_DEFAULT_OPUS_MODEL=m, OMMD_DEFAULT_SONNET_MODEL=m, OMMD_DEFAULT_HAIKU_MODEL=m)
     if token:
@@ -63,6 +71,9 @@ def build_env(env, token):
 def main(argv):
     if not argv:
         fail("用法：moda_env.py <指令> [參數…]", 2)
+    ch = os.environ.get("MODA_ENV_CHILD_HOME", "")
+    if ch and not (os.path.isabs(ch) and os.path.isdir(ch)):
+        fail("MODA_ENV_CHILD_HOME 須為已存在的絕對路徑目錄")
     try:
         token = key_file().read_text(encoding="utf-8").strip()
     except OSError:
