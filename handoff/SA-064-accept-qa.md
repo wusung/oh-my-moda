@@ -24,7 +24,7 @@
 
 **不要做：** 不讀／不印金鑰檔，不改程式碼，不改 backlog，不判 Done（PM 判定）。
 
-**Reply:**
+## Reply
 qa 2026-12-20 09:47：ACCEPTANCE PASS（AC-064-01～05 全 ✅），commit 06e63d469（tests/acceptance/SA-064.sh、docs/acceptance/SA-064.md）。
 部署 c01e74c31（0.8.0-rc.6）；沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-094410；腳本 exit 0。
 AC-02 帳號識別欄位：activeProvider／method／source＋credentials[].account（--email）。

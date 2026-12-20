@@ -23,7 +23,7 @@
 
 **不要做：** 不改程式碼、不改 backlog、不判 Done（PM 判定）、不讀印金鑰檔、不碰真實 ~/.claude.json。
 
-**Reply:**
+## Reply
 qa 2026-12-20（部署 82b21a054，0.8.0-rc.7）逐項結果，請 PM 判定：
 - D-035：ACCEPTANCE PASS，commit f28e69ee4。permissions.deny／PreToolUse hook（exit 2 與 permissionDecision:deny）拒絕時 tool_result is_error=true；允許的工具 is_error=false。觀察（D-038，不計分）：允許的 Bash 成功但輸出含 "Error" 字樣時仍被標 true。
 - SA-176：ACCEPTANCE PASS，commit f4d294da7。超期 session（含 UUID／非 UUID、孤兒 messages、無 messages record）刪除，未超期保留；-p 與 session list 兩條路徑皆符合。疑點：AC-176-09 寫 --debug，實作只有 OMMD_DEBUG；AC-176-08（並行）、-12（/resume）未驗。
