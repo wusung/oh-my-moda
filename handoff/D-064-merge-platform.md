@@ -2,16 +2,29 @@
 **PR:** #497 https://github.com/wusung/oh-my-moda/pull/497
 **分支：** D-064-swe-20261966
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-064-swe-20261966
-**Head：** 51e7f05a71db9f335e6b451dc6f246e3013a3902
+**Head：** 42e45e0cca89d4de0733850efa9212e790d1c59a
 **標題：** D-064: 預設模型不再寫死 moda，未設定時列出可用模型並報錯
-**開立：** task_pr.py 2026-12-20 13:10:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 13:46:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-064
 **分支：** D-064-swe-20261966
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-064-swe-20261966
 
-## 本次修正（swe-20261977，CI run 50582827843 退回）
+## 本次修正（swe-20261983，推進器退回：與 main 衝突，head 51e7f05a7）
+- 原因：main 的 D-058 將 `PermissionMode` 移到 `permission_mode.rs`，`settings.rs` 變 1496 行並下修 `scripts/module-baseline.json` 同一行（1497）；本分支先前也下修該行（1513），同行衝突。
+- 修正：`git merge main`（不 rebase），基準取合併後實際 `wc -l` = 1496；`module_lint.py`：MODULE-LINT OK 415。無程式碼改動。
+- main 新增的整合測試 `d058_permission_mode_cli.rs` 只跑 `--version`（提早結束，不需模型），不需補 `OMMD_MODEL`。
+- 驗證（merge 後）：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast`：118 組 test result 全 ok，合計 1595 passed、0 failed。
+
+```
+42e45e0cc Merge branch 'main' into D-064-swe-20261966（解 module-baseline settings.rs 基準衝突，取合併後實際 1496 行）
+51e7f05a7 D-064: d049／d052 測試啟動 ommd 時明確設定 OMMD_MODEL=moda（main 新增測試依賴舊的隱含預設模型）
+5538ac49a Merge branch 'main' into D-064-swe-20261966
+452c795f8 D-064: 預設模型不再寫死 moda，未設定時列出可用模型並報錯
+```
+
+## 前一輪修正（swe-20261977，CI run 50582827843 退回）
 - 原因：CI NEWFAIL 6（d049_print_text_streaming 1 項、d052_mcp_session_load 5 項），stderr `ommd: no model configured…`。這兩個測試檔是分支開出後才進 main，依賴舊的隱含 `moda` 預設；CI 跑的是與 main 合併後的結果。
 - 修正：`git merge main`（不 rebase），在兩檔啟動 ommd 的地方加 `.env("OMMD_MODEL", "moda")`，與其他 34 個測試檔做法相同；斷言未改。
   - `crates/oh-my-moda-cli/tests/d052_mcp_session_load.rs:54`
