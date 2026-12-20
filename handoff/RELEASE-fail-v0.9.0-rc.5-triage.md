@@ -53,3 +53,12 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+**裁決：** 已派修正，不以「請 PM 登錄」結案。
+**根因：** v0.9.0-rc.5（release/v0.9.0 @ c1cccbb33，CI run 50648732454 build-test failure）引入測試回歸；rc.4 基底（v0.9.0-rc.4，81fde8e） sa043/sa074 全部通過，確認非 rc.4 既有缺陷。
+- sa074_run_loop::ac016_01（確定失敗）：`--run --print` mock 應收到 1 個請求，實際 2 個（`tests/sa074_run_loop.rs:181`）。
+- sa043_permission_prompts（CI 上 8 組失敗）：`--permission-prompts none` 未自動拒絕，probe 檔被建立（`tests/sa043_permission_prompts.rs:160`）。本地單獨跑通過，與完整 workspace 並行時失敗，疑為 rc.5 改動導致的測試間干擾。
+**初步歸屬：** SA-110（line_input.rs `may_drain_stdin`、interactive.rs stdin drain、goal_loop/goal_command/session_helpers，SA-110 合併 PR #528），root cause 待 swe 二分確認；SA-102 install.rs（+349 行）與 `--permission-prompts`/`--run --print` 無直接關聯，較不可能。
+**派出：** swe-N（lead 指派，出版阻斷可搶佔 swe 名額），分支 SA-110-backport-v0.9.0（已從 v0.9.0-rc.4 開立，工作樹 /home/ubuntu/Workspace/oh-my-moda-wt/SA-110-backport-v0.9.0），只做最小修正讓 sa043/sa074 通過，不改 .github/／scripts/、不整檔格式化，不寫合併單、不合併 main。
+**修正單絕對路徑：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-110-backport-v0.9.0-swe.md
+**驗證方式：** swe 在該 worktree 內 `cargo test -p oh-my-moda-cli --test sa043_permission_prompts --test sa074_run_loop` 0 失敗，且 `cargo test --workspace --no-fail-fast` 0 失敗；commit 後回報 hash 給 triage；接著由 triage 執行 `backport-register.sh --seal SA-110-backport-v0.9.0`，release.sh 下一輪合併本線；同一修正從 main 開 `RELEASE-v0.9.0-<slug>`，`git cherry-pick -x` 走一般批次 forward-merge 到 main。
+**同步登錄 defect：** SA-110 已在 backlog（Redo），視為已登錄（Source=defect，優先度最高／擋部署），不需 PM 重複登錄。
