@@ -81,5 +81,22 @@ class T(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (0, "\n"))
 
 
+    def test_picked_trailers_cover_pending_picks(self):
+        """載具 backport 以 cherry-pick -x 帶進的合併（D-062 帶 481b607／b95407b）：只回在 PICKS 的、短 sha 也比對（2026-12-20）。"""
+        r = self.root
+        git(r, "checkout", "-q", "-b", "D-062-backport-v0.8.0", self.a)
+        base = self.a
+        git(r, "commit", "-q", "--allow-empty", "-m", f"x\n\n(cherry picked from commit {self.b})")
+        git(r, "commit", "-q", "--allow-empty", "-m", f"y\n\n(cherry picked from commit {self.a2[:9]}, notes excluded)")
+        head = git(r, "rev-parse", "HEAD")
+        git(r, "checkout", "-q", "main")
+        picks = f"merge {self.b} OMMD-UTF8-ERROR\nmerge {self.a2} OMMD-UTF8-ERROR\nmerge {'f' * 40} SA-001\nbranch X-backport-v0.8.0 X h\n"
+        self.assertEqual(bc.picked(r, base, head, picks), [self.b, self.a2])
+        self.assertEqual(bc.picked(r, base, head, f"merge {'f' * 40} SA-001\n"), [])
+        cli = self.run_cli("picked", base, head, stdin=picks)
+        self.assertEqual((cli.returncode, cli.stdout), (0, f"{self.b} {self.a2}\n"))
+        self.assertEqual(self.run_cli("picked", base, base, stdin=picks).stdout, "\n")
+
+
 if __name__ == "__main__":
     unittest.main()

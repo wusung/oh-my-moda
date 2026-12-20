@@ -338,7 +338,6 @@ impl Agent {
         metadata: Option<serde_json::Value>,
         parent_tool_use_id: Option<String>,
     ) -> Result<serde_json::Value, Error> {
-        eprintln!("forward_subagent called with subagent_type: {}, prompt: {}", subagent_type, prompt);
         // Parse forward_to from metadata first
         let forward_target = if let Some(metadata) = &metadata {
             if let Some(forward_to) = metadata.get("forward_to").and_then(|v| v.as_str()) {
@@ -425,6 +424,7 @@ impl Agent {
             if let Some(msg) = event.get_mut("message") {
                 msg["parent_tool_use_id"] = serde_json::json!(parent);
             }
+            event["parent_tool_use_id"] = serde_json::json!(parent);
             println!("{}", event);
         })));
     }
