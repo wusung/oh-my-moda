@@ -2,33 +2,36 @@
 **PR:** #462 https://github.com/wusung/oh-my-moda/pull/462
 **分支：** SA-221-swe-20261920
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-221-swe-20261920
-**Head：** 3e9fd3eb936f88da0dbd7e982c78b2b35d5a9697
+**Head：** 34472352b674e994e59fe3df69bdf7a7cd3ed522
 **標題：** Redo 請求路徑依優先序讀憑證庫＋憑證庫改 ~/.ommd/.credentials.json＋/login /logout
-**開立：** task_pr.py 2026-12-20 12:03:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 12:55:43（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-221（Redo：rc.6 驗收 FAIL #2 #3 #4 #5 #9，PM 判定 2026-12-20 08:40）
 **分支：** SA-221-swe-20261920
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-221-swe-20261920
-**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-221-swe-20261920.md（本輪：handoff/SA-221-swe-20261961.md）
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-221-swe-20261920.md（本輪：handoff/SA-221-swe-20261972.md）
 **驗收檔：** /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-221.md（以最後的 PM 判定段為正本）
 
 ```
+34472352b SA-221: merge main，解 anthropic.rs generate 與 D-049 衝突
 3e9fd3eb9 SA-221: merge main，解 settings.rs 與 REQ-013 allowed_tools 衝突
 856a1d008 SA-221: merge main，解 anthropic.rs／module-baseline.json 與 D-048 衝突
 db3283953 SA-221: Redo 模型請求路徑依 FR-221-08 讀憑證庫、憑證庫改 ~/.ommd/.credentials.json、/login /logout
 ```
 （`git log --oneline --first-parent main..HEAD`）
 
-## 本輪（swe-20261961，2026-12-20）：解 main 衝突
-- 退回原因：PR #462（head 856a1d008）與 main 衝突（handoff/SA-221-verify-fail.md 最後一段）。
-- `git merge main`（b5d06dfab，落後 139 commit，未 rebase）。唯一衝突：
-  - `oh-my-moda-config/src/settings.rs` `Settings` 初始化：保留本分支 `providers`（SA-221）與 main 的 `allowed_tools`／`disallowed_tools`（REQ-013），三行並存。
+## 本輪（swe-20261972，2026-12-20）：解 main 衝突
+- 退回原因：PR #462（head 3e9fd3eb9）與 main 衝突（handoff/SA-221-verify-fail.md 最後一段）。
+- `git merge main`（2d064eb71，落後 91 commit，未 rebase）。唯一衝突：
+  - `oh-my-moda-model/src/anthropic.rs` `Model::generate`：main D-049 改為委派 `generate_with_events`；取 main 版本。SA-221 行為不變：`generate_with_events` 與 `list_models` 已走 `missing_key_error()`，`get_api_key` 含 `key_resolver`。
+- `git diff main -- crates/oh-my-moda-model/src/anthropic.rs` 只剩 SA-221 改動（`key_resolver`、`with_key_resolver`、`missing_key_error`）。
 - 本輪無其他行為改動。
-- 本機：`cargo check --workspace --tests` Finished 0 error；`cargo test --workspace --no-fail-fast` EXIT=0，110 suites，1555 passed / 0 failed；`module_lint.py` MODULE-LINT OK。
+- 本機：`cargo check --workspace --tests` Finished 0 error；`cargo test --workspace --no-fail-fast` EXIT=0，116 suites，1602 passed / 0 failed；`module_lint.py` MODULE-LINT OK 418。
 
-## 前輪（swe-20261943）：解 main 衝突
-- `anthropic.rs` 保留 SA-221 `with_key_resolver`／`missing_key_error` 與 D-048 `with_default_max_tokens`／`with_retry_policy`；`module-baseline.json` 依 main 刪除 `generate_with_events` 基準。
+## 前輪
+- swe-20261961：解 `settings.rs` 與 REQ-013 衝突（`providers`／`allowed_tools`／`disallowed_tools` 並存）。
+- swe-20261943：`anthropic.rs` 保留 SA-221 `with_key_resolver`／`missing_key_error` 與 D-048 `with_default_max_tokens`／`with_retry_policy`；`module-baseline.json` 依 main。
 
 ## 根因（Redo 主體）
 `resolve_auth_source` 只在 `auth status` 呼叫；請求路徑 `Settings::model_api_key()` 只看 `model.api_key`＋env，兩邊優先序不同，登入後 `-p` 仍回 no API key，status 的 source 與實際送出的金鑰不一致。

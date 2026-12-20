@@ -30,6 +30,9 @@ pub struct McpClientPool {
 
 impl McpClientPool {
     pub fn new(config: McpConfig, timeouts: McpTimeouts) -> Self {
+        oh_my_moda_config::debug::log_with("mcp", || {
+            format!("MCP pool created: {} configured server(s) [{}]", config.len(), config.server_names().join(", "))
+        });
         Self { config, timeouts, slots: Mutex::new(HashMap::new()), sink: None }
     }
 
@@ -76,7 +79,15 @@ impl McpClientPool {
         if let Some(client) = slot.as_ref() {
             return Ok(client.clone());
         }
-        let client = Arc::new(McpClient::connect(name, entry, self.timeouts, self.sink.clone()).await?);
+        oh_my_moda_config::debug::log("mcp", format!("starting MCP server {name:?}"));
+        let client = match McpClient::connect(name, entry, self.timeouts, self.sink.clone()).await {
+            Ok(c) => Arc::new(c),
+            Err(e) => {
+                oh_my_moda_config::debug::log("mcp", format!("MCP server {name:?} failed to start: {e:#}"));
+                return Err(e);
+            }
+        };
+        oh_my_moda_config::debug::log("mcp", format!("MCP server {name:?} connected"));
         *slot = Some(client.clone());
         Ok(client)
     }

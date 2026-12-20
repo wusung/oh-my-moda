@@ -26,3 +26,5 @@ qa 2026-12-20（部署 ommd @ 9849181ee，0.8.0-rc.9，sha256 d42fc238…；沙�
 - SA-211（重驗 #1）：QA 實測 PASS，commit fd7b552a0。#1 已修好：`--project my-project` write 後 `memory list` rc=0 輸出 `- [marker](marker.md) — marker`（非空白）；#2～#4 回歸 PASS（#4 read 不存在改為 rc=1）。沿 PM 08:50 裁決：單跑 --print 不建目錄、不注入 memory 屬 SA-178。
 - D-056：QA 實測 PASS，commit 3c0c29a70。PTY 互動不帶 --model：(a) OMMD_MODEL → stub model=d056-env-model；(b) settings `{"model":"d056-settings-model"}` → d056-settings-model；(c) 皆無 → moda，與 -p 預設 moda 相同；(d) `--model d056-flag-model` 優先於 env＋settings；歡迎畫面 Model 行同步；無 model=moda 400。疑點：(c) 預設名 `moda` 若真實端點不接受，未設模型的使用者 -p 與互動都會 400（不在 D-056 範圍，請 PM 判斷是否另登錄）；settings 物件形式 `{"model":{"name":…}}` 缺 endpoint／api_key 時整段無法解析並回到預設。
 - 真實 ~/.ommd/settings.json（b449219e…）、~/.moda/auth.json（ce00c07b…）sha256 前後不變；未讀印金鑰檔、未碰 ~/.claude.json。3 項 QA 實測全數 PASS，已 herdr 通知 PM（wD:pW）判定。
+
+**Done：** lead 2026-12-20 結案。qa 已回報 3 項 QA 實測 PASS（97c3dafcf、fd7b552a0、3c0c29a70）；PM 已判定 D-055 → Done（7eb67eec2）、SA-211＋D-056 → Done（f61822269），backlog 三列皆為 Done。D-056 疑點（預設 model=moda 真實端點 400）已由 PM 另登錄 D-064 並派工（swe-20261966，PR 已開）。

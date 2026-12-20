@@ -1,35 +1,47 @@
 **Task ID:** SA-039
-**PR:** #292 https://github.com/wusung/oh-my-moda/pull/292
-**分支：** SA-039-swe-20261652
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-039-swe-20261652
-**Head：** d7cb74873a01d3a3d0176122849e8a84dcc856ab
-**標題：** forward_subagent 文字轉發：event_sink 不再以 parent_tool_use_id 為門檻
-**開立：** task_pr.py 2026-12-18 02:11:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #498 https://github.com/wusung/oh-my-moda/pull/498
+**分支：** SA-039-swe-20261978
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-039-swe-20261978
+**Head：** 85dc017b70904e21d626d8e4ef9d8e666307d0dd
+**標題：** Redo --forward-subagent-text 端到端生效（內建 agent type＋trait 方法修正）
+**開立：** task_pr.py 2026-12-20 13:26:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-039
-**分支:** SA-039-swe-20261652
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-039-swe-20261652
+**Task ID:** SA-039（Redo）
+**分支：** SA-039-swe-20261978
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-039-swe-20261978
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-039-swe-20261978.md
 
-本次修正與原因：
-PR #292 被 review agent 退回（handoff/SA-039-verify-fail.md，分類：實作缺陷），且 CI lint 失敗（run 50118039166）：`forward_subagent()` 的 `event_sink` 僅在 `parent_tool_use_id` 為 `Some` 時安裝，但全部呼叫端皆傳入 `None`，`--forward-subagent-text` 開啟後不會實際輸出任何子代理事件，AC-039-01／02 未達成；另 `args.rs` 804 行、`agent.rs::forward_subagent` 115 行超過模組上限，不在 module-baseline。
+```
+85dc017b7 SA-039: Redo --forward-subagent-text 端到端生效（註冊內建 agent type、trait 方法修正、forward-subagent 走 build_model）
+```
 
-修正：
-- `oh-my-moda/crates/oh-my-moda-agent/src/agent.rs`：`forward_subagent_text` 開啟時一律安裝 `event_sink`，不再以 `parent_tool_use_id` 為門檻；無 id 時將 `parent_tool_use_id` 輸出為 `null`（REQ-039/071）；把 sink 安裝與 `forward_target` 處理拆為 `install_forward_event_sink` / `forward_subagent_output` 兩個私有函式，使 `forward_subagent` 單一函式降至 100 行內（CI lint 通過）。
-- `oh-my-moda/crates/oh-my-moda-cli/src/args.rs`：CLI `forward-subagent` 新增 `--parent-tool-use-id` 選項，作為 CLI 路徑的 `parent_tool_use_id` 來源並傳至 `Agent::forward_subagent()`（生產呼叫點）；壓縮註解使單檔 ≤ 800 行。
-- `oh-my-moda/crates/oh-my-moda-agent/tests/forward_subagent_test.rs`：已有 `with_parent_tool_use_id`、`without_parent_tool_use_id`、`text_disabled` 三項測試（端到端驗證）。
-- `docs/notes/swe/SA-039.md`：補 `swe-20261659` 筆記（結果／根因／教訓）。
+## 背景
+PM 2026-12-18 判 FAIL 沿用 2026-12-04 @a153fcc 的驗收證據（PR #292 合入前）。本輪以 CLI＋mock Messages API 端到端實測 main（db09fc63a），確認仍不生效：`-p --output-format stream-json --forward-subagent-text` 呼叫 Agent tool 回 `{"error":"Unknown agent type: general-purpose"}`，零筆轉發訊息。
 
-`git log --oneline main..HEAD`：
-9737efe26 SA-039: Redo forward_subagent text forwarding with parent_tool_use_id
-d83b5c7a9 SA-039: forward_subagent 事件輸出不再以 parent_tool_use_id 為門檻
-d7cb74873 SA-039: forward_subagent sink 不再以 parent_tool_use_id 為門檻，並修正 CI lint 違規
+## 逐條對應退回原因的修正
+| 退回原因 | 根因 | 修正 |
+|---|---|---|
+| AC-039-01／04：副代理未執行、輸出未轉發 | `SubagentManager` 只註冊 `default`；Agent tool schema enum 的 subagent_type（general-purpose、explore、plan…）全未註冊 | `subagent.rs` 註冊 Claude Code 內建類型 |
+| AC-039-01／03：轉發機制無生產路徑生效 | `AgentTool::set_forward_subagent_text` 寫在 inherent impl；CLI 經 `&mut dyn Tool` 呼叫落到 trait 預設 no-op（實測 invoke 時 fwd=false） | 移入 `impl Tool for AgentTool` |
+| REQ-039 FR-039-02：parent_tool_use_id | 只寫在 `message` 內 | 事件頂層加 `parent_tool_use_id`（對標 Claude Code SDK 訊息），保留 message 內欄位 |
+| AC-039-02：forward_to=file 未落盤 | `forward-subagent` 子命令用 `ModaModel`（/chat/completions），與 `-p` 主路徑 `build_model` 不一致 | 改用 `build_model`；移除除錯 eprintln |
 
-驗收條件（REQ-039）：
-- AC-039-01：`--print --output-format=stream-json --forward-subagent-text` 時，子代理的 text/thinking 訊息會以 assistant/user 訊息形式出現在輸出中。
-- AC-039-02：轉發的訊息包含正確的 `parent_tool_use_id`。
-- AC-039-03：未使用 `--forward-subagent-text` 或未使用 `--print --output-format=stream-json` 時，子代理訊息不會被轉發。
+## 驗收條件與證據（新增 `crates/oh-my-moda-cli/tests/sa039_forward_subagent_text.rs`，CLI 二進位＋mock 端點）
+- `sa039_forwards_subagent_text_with_parent_tool_use_id`：子代理 text 以 assistant 事件輸出，頂層 `parent_tool_use_id == "toolu_parent"`；主代理訊息為 null（REQ AC-039-01／02）
+- `sa039_no_forward_without_flag`：未加旗標不轉發（REQ AC-039-03）
+- `sa039_flag_requires_print_stream_json`：非 stream-json 拒絕（REQ AC-039-03）
+- `sa039_forward_subagent_command_writes_file`：`ommd forward-subagent --metadata '{"forward_to":"file",...}'` 子代理執行、檔案內容＝子代理輸出（驗收檔 AC-039-02）
+- `sa039_forward_subagent_command_stdout`：forward_to=stdout 輸出到 stdout（驗收檔 AC-039-01）
+- 修正前在 main 跑同一測試：forwards 測試 FAIL（Unknown agent type／零轉發），修正後 5 passed
 
-本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 均通過（0 失敗）。module_lint OK。CI 仍為最終判定。
+## 本機測試
+- `cargo check --workspace --tests`：通過
+- `cargo test --workspace --no-fail-fast`：116 組，唯一失敗 `commands::plugin::install::tests::install_command_exit_zero_no_stderr_both_false`（與本改動無關的檔案；單獨重跑 3 次皆 `test result: ok. 1 passed`，並行負載下 flaky）
+- `module_lint.py`：MODULE-LINT OK（agent.rs 800 行）
 
-**已合入：** PR #292 a027d9f44b08129fa68dd40734857deb85a4994c（pr_merge.py）
+## 未做
+- 驗收檔 AC-039-03「stderr 擷取」：副代理為行程內物件，無 stderr 管線；現行 REQ-039 已無此條件。
+- 主代理一般事件頂層補 `parent_tool_use_id: null`（loop_.rs，屬 stream-json 格式通用項，非本任務範圍）。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -1,16 +1,19 @@
 //! SA-305 FR-287-06：MCP 工具註冊失敗一律寫 stderr 一行（server＋原因）；
-//! `OMMD_DEBUG` 開啟時另寫完整細節。stdout 與 `--output-format json` 不受影響。
+//! 偵錯模式（`--debug`／`--debug=mcp`，REQ-016）或 `OMMD_DEBUG` 開啟時另寫完整細節。
+//! stdout 與 `--output-format json` 不受影響。
 
 use super::adapter::McpServerTool;
 use oh_my_moda_config::mcp::McpServerEntry;
 
-fn debug_enabled() -> bool {
+fn env_debug_enabled() -> bool {
     oh_my_moda_config::env::lookup_env("OMMD_DEBUG").is_some_and(|v| !v.is_empty())
 }
 
-/// Detail line, only with `OMMD_DEBUG`.
+/// Detail line: `--debug` category `mcp` (REQ-016), else `OMMD_DEBUG`.
 pub(crate) fn debug(line: &str) {
-    if debug_enabled() {
+    if oh_my_moda_config::debug::enabled_for("mcp") {
+        oh_my_moda_config::debug::log("mcp", line);
+    } else if env_debug_enabled() {
         eprintln!("ommd: debug: {line}");
     }
 }

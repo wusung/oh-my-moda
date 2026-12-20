@@ -28,3 +28,5 @@
 - `module_lint.py`：MODULE-LINT OK 401。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #494 cc650a95f4beaacd51b7e65fb7a793299fb00143（pr_merge.py）

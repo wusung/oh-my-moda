@@ -111,6 +111,16 @@ fn ac_287_06_tools_list_error_registers_nothing_and_is_reported() {
     assert!(!debug.stdout.contains("-32042"), "stdout: {}", debug.stdout);
 }
 
+/// FR-287-06 × REQ-016：`--debug=mcp` 也輸出完整細節（類別 `mcp`）。
+#[test]
+fn ac_287_06_debug_flag_mcp_category_writes_detail() {
+    let servers = json!({"t": stub(json!({"STUB_LIST": "error"}))});
+    let out = run(servers, vec![text("SA305-DONE")], &["--debug=mcp"], &[], None);
+    assert!(out.success, "stderr: {}", out.stderr);
+    assert!(out.stderr.contains("[DEBUG] [mcp] MCP server \"t\": command=") && out.stderr.contains("-32042"), "stderr: {}", out.stderr);
+    assert!(!out.stdout.contains("-32042"), "stdout: {}", out.stdout);
+}
+
 #[test]
 fn ac_287_07_tools_list_timeout_gives_up_after_mcp_timeout() {
     let out = run(json!({"t": stub(json!({"STUB_LIST": "hang"}))}), vec![text("SA305-DONE")], &[], &[("MCP_TIMEOUT", "1000")], None);

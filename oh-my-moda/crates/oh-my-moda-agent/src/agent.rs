@@ -5,7 +5,7 @@ use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyle
 use serde_json::json;
 use crate::AgenticLoop;
 use crate::scratchpad::Scratchpad;
-use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
+use crate::subagent::ForwardTarget;
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
 use crate::plan_mode::{PlanModeState, PlanSeq};
@@ -250,7 +250,6 @@ impl Agent {
         // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
         //（大小寫敏感，拼錯退回 Default，見 OutputStyleSet::selected）。
         agent.output_styles.set_selected(agent.settings.output_style.clone());
-        agent.register_builtin_agent_types();
 
         // Determine which tools to register based on configuration
         let tools_to_register = match &agent.settings.tools {
@@ -467,54 +466,6 @@ impl Agent {
         let mut exec_agent = Agent::new(model, Arc::new(settings));
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent
-    }
-
-    /// Register built-in agent types.
-    fn register_builtin_agent_types(&mut self) {
-        // Claude Code Guide agent type
-        self.subagent_manager.register_agent_type(AgentType {
-            name: "claude-code-guide".to_string(),
-            description: "Answers questions about Claude Code (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; Claude Agent SDK; Claude API; Claude Tag (Claude in Slack); and plugin eval.".to_string(),
-            prompt: "You are an expert on Claude Code and related topics. Provide accurate, helpful information based on the official documentation and common usage patterns. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
-            tools: vec![], // Empty means all tools are available
-            default_isolation: Some(IsolationMode::None),
-        });
-
-        // Code Review agent type
-        self.subagent_manager.register_agent_type(AgentType {
-            name: "code-review".to_string(),
-            description: "Reviews code for correctness, style, and potential issues.".to_string(),
-            prompt: "You are a code reviewer. Analyze the provided code for bugs, security vulnerabilities, style issues, and improvements. Be thorough and constructive. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
-            tools: vec!["read".to_string(), "edit".to_string()], // Example: limit to read and edit for code review
-            default_isolation: Some(IsolationMode::None),
-        });
-
-        // Explorer agent type
-        self.subagent_manager.register_agent_type(AgentType {
-            name: "explorer".to_string(),
-            description: "Explores and searches codebases to find relevant information.".to_string(),
-            prompt: "You are a code explorer. Search through files, understand code structure, and locate specific information as requested. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
-            tools: vec!["glob".to_string(), "grep".to_string(), "read".to_string()], // Tools for exploration
-            default_isolation: Some(IsolationMode::None),
-        });
-
-        // Planning agent type
-        self.subagent_manager.register_agent_type(AgentType {
-            name: "plan".to_string(),
-            description: "Helps design implementation plans and considers architectural trade-offs.".to_string(),
-            prompt: "You are a software architect. Create step-by-step plans, identify critical files, and consider architectural trade-offs for implementing features. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
-            tools: vec![], // All tools available for planning
-            default_isolation: Some(IsolationMode::None),
-        });
-
-        // Default agent type (if no type is specified, use a general purpose agent)
-        self.subagent_manager.register_agent_type(AgentType {
-            name: "default".to_string(),
-            description: "General purpose agent for a wide range of tasks.".to_string(),
-            prompt: "You are a helpful AI assistant capable of handling various tasks using available tools. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
-            tools: vec![],
-            default_isolation: Some(IsolationMode::None),
-        });
     }
 
     /// Register a tool with the agent.
