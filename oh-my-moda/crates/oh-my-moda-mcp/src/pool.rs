@@ -11,7 +11,10 @@ use tokio::sync::Mutex;
 /// Each server is spawned lazily on first use and at most once per session:
 /// a server whose process exited stays cached and keeps reporting that it is
 /// not running (no silent respawn). A failed handshake is not cached, so the
-/// next call tries again. All children are killed when the pool is dropped.
+/// next call tries again. [`McpClientPool::shutdown`] stops every server
+/// (close stdin → grace → kill → reap); children are also killed when the
+/// pool is dropped, and on `std::process::exit`／SIGINT／SIGTERM／SIGHUP via
+/// the process-wide child registry.
 pub struct McpClientPool {
     config: McpConfig,
     timeouts: McpTimeouts,
@@ -25,6 +28,20 @@ impl McpClientPool {
 
     pub fn timeouts(&self) -> McpTimeouts {
         self.timeouts
+    }
+
+    /// Shut down every server started by this pool (concurrently). The
+    /// clients stay cached, so later calls report them as not running
+    /// instead of respawning.
+    pub async fn shutdown(&self) {
+        let clients: Vec<Arc<McpClient>> = self.clients.lock().await.values().cloned().collect();
+        let mut tasks = Vec::new();
+        for client in clients {
+            tasks.push(tokio::spawn(async move { client.shutdown().await }));
+        }
+        for task in tasks {
+            let _ = task.await;
+        }
     }
 
     /// Return the connected client for `name`, starting it if needed.
