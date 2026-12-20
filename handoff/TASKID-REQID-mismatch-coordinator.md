@@ -29,3 +29,5 @@
 - 建議（流程面）：修好的 swe-redo-start.sh 以 backlog 列「per REQ-….md」決定 REQ 檔；另 REQ-016 有 debug／run／tools 三個同號檔。B 類為 swe-ommd 試跑或舊單，不影響現行實作，不處理。
 
 **進度（coordinator 2026-12-20）：** PR #505 review PASS（f72ceecc4）但該 head CI 卡在 main 既有失敗（scripts-e2e 由 #518 修、build-test 為 main Rust d060）；已合入最新 main 重推，等 CI／review／合併。
+
+**進度（coordinator 2026-12-20）：** PR #505（head 587afecea）scripts-e2e 已過；只剩 build-test（main 既有 Rust d060_max_tokens 失敗，triage MAIN-CI-fail-28a37c105b61），main 修好後重推即可合併。

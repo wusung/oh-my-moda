@@ -652,6 +652,14 @@ ommd doctor
 
 `--max-tokens <N>` 控制模型輸出的最大 token 數，防止回應過長導致成本過高或輸出截斷。
 
+- `N` 必須是 ≥ 1 的整數。`0`、負數、小數或非數字（例如 `--max-tokens -5`、`--max-tokens=-5`、`abc`、`1.5`）都會印 `Error: invalid max-tokens value` 並以 exit 1 結束；這項檢查在連線模型之前進行。
+- 空白分隔的負數（`--max-tokens -5`）也會進入上述檢查，不再被當成未知旗標（exit 2）。`--max-tokens --print` 這類寫法不會把下一個旗標當成值。
+
+```bash
+ommd --max-tokens 50 -p "test"    # 請求的 max_tokens=50
+ommd --max-tokens -5 -p "test"    # Error: invalid max-tokens value，exit 1
+```
+
 （對應 SA-073）
 
 ### max_tokens 預設 32000 與 CLAUDE_CODE_MAX_OUTPUT_TOKENS（D-060）
@@ -677,6 +685,15 @@ ommd -p --max-tokens 64000 "..."                   # 旗標優先於環境變數
 ### --run 旗標（對應 SA-074）
 
 `--run` 進入持續互動模式，讓 ommd 在非 TTY 環境下保持會話持續運行，適合自動化腳本與長時間任務。
+
+- `ommd --run --print "<prompt>"`：進入互動模式並顯示提示列，初始 prompt 會直接送給模型並顯示回應（不再只回顯不送出）；之後可繼續輸入，輸入 `exit` 以 exit 0 結束。
+- 沒有 `--run` 的 `--print` 行為不變（印出回應後結束）。
+- 互動提示列等待輸入時按 Ctrl+C（對標 Claude Code，所有互動提示列都適用）：第一次清掉本行已打的字並顯示 `Press Ctrl-C again to exit`；第二次正常結束，exit 0。模型回應進行中的 Ctrl+C 行為不變。
+- `--run` 只有長旗標；`-r` 是 `--resume`。
+
+```bash
+ommd --run --print "列出目前目錄的檔案"
+```
 
 （對應 SA-074）
 

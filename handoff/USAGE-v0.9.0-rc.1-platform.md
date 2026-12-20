@@ -34,3 +34,5 @@
 - SA-252 已知限制：風格偵測模組（code_conventions.rs）未接入 system prompt，usage 只寫「不自動重新格式化」與此限制，不宣稱自動偵測。
 - dry-run：`ANNOUNCE OK v0.9.0-rc.1 → wD:p12（dry-run，未送出）`
 **完成：** 2026-12-20 18:37
+
+**Done（coordinator 代記 2026-12-20）：** platform 已於 18:37 完成（7579431e6，announce dry-run OK）；原結案行用「**完成：**」不在 work_audit 結案標記內，代補本行。

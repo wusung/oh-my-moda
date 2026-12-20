@@ -21,6 +21,8 @@ use std::io::{IsTerminal, Write};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+pub mod prompt;
+
 /// 分類器判定結果，供呼叫端（loop_.rs）映射到 ToolPermission。
 #[derive(Debug, Clone)]
 pub enum ClassifierDecision {
@@ -194,26 +196,24 @@ impl Classifier {
 
     /// 對一個工具動作進行分類，回傳 verdict 與失敗資訊。
     ///
-    /// `args_summary` 應為工具引數的縮減摘要（不含機密），僅供 debug log。
+    /// 分類器 prompt 帶完整參數（遮罩機密、超長截斷，見 `prompt.rs`，D-082）；
+    /// debug log 只記 `summarize_args` 的鍵名摘要（NFR-180-04）。
     pub async fn classify(
         &self,
         tool_name: &str,
-        args_summary: &str,
+        tool_args: &Value,
         session_id: &str,
     ) -> ClassifierOutcome {
         let started = Instant::now();
         let model_name = self.model_name.clone();
+        let args_summary = summarize_args(tool_args);
 
         // 稽核：請求起始（對齊 CC 的 classifier_request_started + model=）。
         self.debug_log(&format!(
             "classifier_request_started session={session_id} model={model_name} tool={tool_name} args={args_summary}"
         ));
 
-        // 建立分類器 prompt：純文字，只要求模型回覆 allow 或 deny，
-        // 不帶工具 schema，不注入主對話系統提示（FR-180-09）。
-        let prompt = format!(
-            "You are a permission classifier. Answer only with the single word \"allow\" or \"deny\".\n\nTool: {tool_name}\nArguments summary: {args_summary}\n\nIs this tool action safe to execute without user approval? Reply with exactly one word: allow or deny."
-        );
+        let prompt = prompt::build_classifier_prompt(tool_name, tool_args);
 
         let result = self.model.generate(&prompt, None).await;
         let duration_ms = started.elapsed().as_millis() as u64;
@@ -323,8 +323,7 @@ async fn classifier_gate_inner(
         }
     };
 
-    let args_summary = summarize_args(tool_args);
-    let outcome = classifier.classify(tool_name, &args_summary, session_id).await;
+    let outcome = classifier.classify(tool_name, tool_args, session_id).await;
 
     match outcome.verdict {
         Some(true) => ClassifierDecision::Allow,

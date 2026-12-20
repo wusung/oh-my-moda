@@ -26,3 +26,5 @@
 **進度（coordinator 2026-12-20）：** PR #511 review FAIL 兩項已修（855e48b1c：鍵＝ID 只認登記時 main 已含 commit；分支範圍限本身 commit＋revert 排除），再解 main 衝突重推 head 63a756448，等 review／合併。
 
 **進度（coordinator 2026-12-20）：** PR #511 review PASS（492715e1f）；CI 只剩 build-test（main 既有 Rust d060_max_tokens 失敗，triage MAIN-CI-fail-28a37c105b61），main 修好後合併。
+
+**Done（coordinator 2026-12-20）：** PR #511 已合入（b4655e2c9）：deploy_picks.py 認 release 線 cherry-pick（含短 sha／附註、扣 revert）與已封存 backport 登記（鍵＝ID 只認登記時 main 已含的 commit、分支範圍限本身 commit）；deploy_contains／is_deployed／acc_stale 共用。
