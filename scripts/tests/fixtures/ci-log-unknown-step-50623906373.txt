@@ -1,0 +1,182 @@
+build-test	UNKNOWN STEP	﻿2026-12-20T12:18:22.1092032Z Current runner version: '2.338.2'
+build-test	UNKNOWN STEP	2026-12-20T12:18:22.1110246Z ##[group]Runner Image Provisioner
+build-test	UNKNOWN STEP	2026-12-20T12:18:22.1110865Z Hosted Compute Agent
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.4179331Z warning: unused dependency `markdown`
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.4179746Z  --> crates/oh-my-moda-ui/Cargo.toml:9:1
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.4179982Z   |
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.4180169Z 9 | markdown = { workspace = true }
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.4180397Z   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.4180603Z   |
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.4180816Z help: consider removing the dependency on `markdown`
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.4181145Z warning: `oh-my-moda-ui` (manifest) generated 3 warnings
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.4187117Z     Finished `dev` profile [unoptimized] target(s) in 10.53s
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6452796Z ##[group]Run echo "ommd-ci: nextest" | tee "$RUNNER_TEMP/test.log"
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6453119Z ^[[36;1mecho "ommd-ci: nextest" | tee "$RUNNER_TEMP/test.log"^[[0m
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6453484Z ^[[36;1mcargo nextest run --workspace --no-fail-fast --color never 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rn=${PIPESTATUS[0]}^[[0m
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6453858Z ^[[36;1mecho "ommd-ci: doctest" | tee -a "$RUNNER_TEMP/test.log"^[[0m
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6454184Z ^[[36;1mcargo test --workspace --doc --no-fail-fast 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rd=${PIPESTATUS[0]}^[[0m
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6454695Z ^[[36;1mecho "ommd-ci: end nextest=$rn doctest=$rd"^[[0m
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6454890Z ^[[36;1m[ "$rn" -eq 0 ] && [ "$rd" -eq 0 ]^[[0m
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6486717Z shell: /usr/bin/bash -e {0}
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6486868Z env:
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6486992Z   CARGO_TERM_COLOR: never
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6487134Z   CARGO_INCREMENTAL: 0
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6487274Z   CARGO_PROFILE_DEV_DEBUG: 0
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6487473Z   GIT_CONFIG_GLOBAL: /dev/null
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6487621Z   CACHE_ON_FAILURE: false
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.6487762Z ##[endgroup]
+build-test	UNKNOWN STEP	2026-12-20T12:20:50.7689707Z ommd-ci: nextest
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.7986029Z         PASS [   0.029s] ( 715/1769) oh-my-moda-cli::d057_print_permission_mode d057_print_without_mode_denies_write
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8063221Z         PASS [   0.008s] ( 716/1769) oh-my-moda-cli::d058_permission_mode_cli permission_mode_invalid_lists_valid_values
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8111432Z         PASS [   0.005s] ( 717/1769) oh-my-moda-cli::d059_plans_dir_default d059_plans_dir_default_expands_home_and_matches_retention
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8193930Z         PASS [   0.032s] ( 718/1769) oh-my-moda-cli::d058_permission_mode_cli permission_mode_bypass_permissions_accepted
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8343853Z         FAIL [   0.023s] ( 719/1769) oh-my-moda-cli::d060_max_tokens a_cli_default_is_32000
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8344613Z   stdout ───
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8344741Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8344822Z     running 1 test
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8345077Z     test a_cli_default_is_32000 ... FAILED
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8345253Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8345322Z     failures:
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8345391Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8345441Z     failures:
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8345563Z         a_cli_default_is_32000
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8345660Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8345824Z     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.02s
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8346028Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8346095Z   stderr ───
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8346161Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8346353Z     thread 'a_cli_default_is_32000' (9121) panicked at crates/oh-my-moda-cli/tests/d060_max_tokens.rs:78:5:
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8346863Z     ommd failed: ExitStatus(unix_wait_status(256)); stderr: warning: --print with a value is deprecated; use 'ommd -p "<prompt>"' instead (removal planned for 0.3.0)
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8347669Z     ommd: warning: sandbox unavailable — ommd has NO sandbox and NO path isolation — 未偵測到 bubblewrap (bwrap) 與 socat，shell 命令將在無沙箱隔離下執行
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8348361Z     ommd: no model configured, and the list of available models could not be fetched (unexpected model list response from 127.0.0.1: missing "data" array).
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8348753Z     Set a model with OMMD_MODEL, settings model.name, or --model.
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8348905Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8349035Z     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8349199Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8428216Z         FAIL [   0.023s] ( 720/1769) oh-my-moda-cli::d060_max_tokens b_cli_claude_code_max_output_tokens
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8428808Z   stdout ───
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8429367Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8429686Z     running 1 test
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8430037Z     test b_cli_claude_code_max_output_tokens ... FAILED
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8430353Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8430556Z     failures:
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8430774Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8430962Z     failures:
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8431268Z         b_cli_claude_code_max_output_tokens
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8431602Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8432045Z     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.02s
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8432474Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8432748Z   stderr ───
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8432953Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8433369Z     thread 'b_cli_claude_code_max_output_tokens' (9133) panicked at crates/oh-my-moda-cli/tests/d060_max_tokens.rs:78:5:
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8434307Z     ommd failed: ExitStatus(unix_wait_status(256)); stderr: warning: --print with a value is deprecated; use 'ommd -p "<prompt>"' instead (removal planned for 0.3.0)
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8435628Z     ommd: warning: sandbox unavailable — ommd has NO sandbox and NO path isolation — 未偵測到 bubblewrap (bwrap) 與 socat，shell 命令將在無沙箱隔離下執行
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8436596Z     ommd: no model configured, and the list of available models could not be fetched (unexpected model list response from 127.0.0.1: missing "data" array).
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8437333Z     Set a model with OMMD_MODEL, settings model.name, or --model.
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8437690Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8437990Z     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8438363Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8574636Z         FAIL [   0.023s] ( 721/1769) oh-my-moda-cli::d060_max_tokens d_cli_flag_wins_over_both_env_vars
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8575364Z   stdout ───
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8575601Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8575831Z     running 1 test
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8576211Z     test d_cli_flag_wins_over_both_env_vars ... FAILED
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8576523Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8576713Z     failures:
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8576925Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8577144Z     failures:
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8577448Z         d_cli_flag_wins_over_both_env_vars
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8577737Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8578112Z     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.02s
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8578557Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8578806Z   stderr ───
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8579023Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8579557Z     thread 'd_cli_flag_wins_over_both_env_vars' (9142) panicked at crates/oh-my-moda-cli/tests/d060_max_tokens.rs:78:5:
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8580542Z     ommd failed: ExitStatus(unix_wait_status(256)); stderr: warning: --print with a value is deprecated; use 'ommd -p "<prompt>"' instead (removal planned for 0.3.0)
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8581850Z     ommd: warning: sandbox unavailable — ommd has NO sandbox and NO path isolation — 未偵測到 bubblewrap (bwrap) 與 socat，shell 命令將在無沙箱隔離下執行
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8582814Z     ommd: no model configured, and the list of available models could not be fetched (unexpected model list response from 127.0.0.1: missing "data" array).
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8583604Z     Set a model with OMMD_MODEL, settings model.name, or --model.
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8583953Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8584256Z     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8584655Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:16.8652345Z         PASS [   0.022s] ( 722/1769) oh-my-moda-cli::d064_default_model d064_a_print_without_model_lists_models_and_fails
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4258979Z         PASS [   0.017s] (1728/1769) oh-my-moda-model::d060_max_tokens e_invalid_claude_code_value_ignored
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4419514Z         PASS [   0.016s] (1729/1769) oh-my-moda-model::d060_max_tokens e_invalid_ommd_falls_through_to_claude_code
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4573380Z         FAIL [   0.015s] (1730/1769) oh-my-moda-model::d060_max_tokens f_moda_claude_code_max_output_tokens_used
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4573968Z   stdout ───
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4574047Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4574100Z     running 1 test
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4574375Z     test f_moda_claude_code_max_output_tokens_used ... FAILED
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4574589Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4574669Z     failures:
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4574802Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4574873Z     failures:
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4575078Z         f_moda_claude_code_max_output_tokens_used
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4575273Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4575539Z     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.01s
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4575861Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4575981Z   stderr ───
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4576088Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4576789Z     thread 'f_moda_claude_code_max_output_tokens_used' (15517) panicked at crates/oh-my-moda-model/tests/d060_max_tokens.rs:97:9:
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4577447Z     generate: no model configured: set OMMD_MODEL, settings model.name, or --model
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4577911Z     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4578180Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4731065Z         FAIL [   0.016s] (1731/1769) oh-my-moda-model::d060_max_tokens f_moda_default_is_32000
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4731546Z   stdout ───
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4731627Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4731895Z     running 1 test
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4732035Z     test f_moda_default_is_32000 ... FAILED
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4732152Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4732202Z     failures:
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4732276Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4732327Z     failures:
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4732450Z         f_moda_default_is_32000
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4732539Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4732726Z     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.01s
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4732930Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4732993Z   stderr ───
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4733063Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4733242Z     thread 'f_moda_default_is_32000' (15519) panicked at crates/oh-my-moda-model/tests/d060_max_tokens.rs:97:9:
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4733595Z     generate: no model configured: set OMMD_MODEL, settings model.name, or --model
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4733888Z     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4734054Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:33.4898828Z         PASS [   0.017s] (1732/1769) oh-my-moda-model::sa261_tls_ca_policy sa261_ac01_root_without_ca_flag_refused
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.1937729Z         PASS [   3.331s] (1769/1769) oh-my-moda-model::d049_long_generation_streaming a_generate_streams_long_generation_past_read_timeout
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.1938690Z ────────────
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.1938970Z      Summary [  25.521s] 1769 tests run: 1764 passed, 5 failed, 1 skipped
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.1939285Z         FAIL [   0.023s] ( 719/1769) oh-my-moda-cli::d060_max_tokens a_cli_default_is_32000
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.1940012Z         FAIL [   0.023s] ( 720/1769) oh-my-moda-cli::d060_max_tokens b_cli_claude_code_max_output_tokens
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.1940644Z         FAIL [   0.023s] ( 721/1769) oh-my-moda-cli::d060_max_tokens d_cli_flag_wins_over_both_env_vars
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.1941001Z         FAIL [   0.015s] (1730/1769) oh-my-moda-model::d060_max_tokens f_moda_claude_code_max_output_tokens_used
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.1941336Z         FAIL [   0.016s] (1731/1769) oh-my-moda-model::d060_max_tokens f_moda_default_is_32000
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.1962430Z error: test run failed
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.2007893Z ommd-ci: doctest
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.3444299Z    Doc-tests oh_my_moda_agent
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.9470791Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.9471237Z running 0 tests
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.9472302Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.9472571Z test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+build-test	UNKNOWN STEP	2026-12-20T12:21:35.9472774Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8736411Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8736803Z test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8737114Z 
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8821893Z ommd-ci: end nextest=100 doctest=0
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8830314Z ##[error]Process completed with exit code 1.
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8860347Z ##[group]Run grep -E '^ *(FAIL|FAIL \+ LEAK|LEAK-FAIL|SIG[A-Z0-9]+|ABORT|TIMEOUT) \[|^test .* FAILED$|^error: (doc)?test failed|^error: [0-9]+ targets? failed|process didn.t exit successfully' "$RUNNER_TEMP/test.log" | sort -u | head -50 || true
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8861183Z ^[[36;1mgrep -E '^ *(FAIL|FAIL \+ LEAK|LEAK-FAIL|SIG[A-Z0-9]+|ABORT|TIMEOUT) \[|^test .* FAILED$|^error: (doc)?test failed|^error: [0-9]+ targets? failed|process didn.t exit successfully' "$RUNNER_TEMP/test.log" | sort -u | head -50 || true^[[0m
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8891882Z shell: /usr/bin/bash -e {0}
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8892028Z env:
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8892149Z   CARGO_TERM_COLOR: never
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8892288Z   CARGO_INCREMENTAL: 0
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8892425Z   CARGO_PROFILE_DEV_DEBUG: 0
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8892567Z   GIT_CONFIG_GLOBAL: /dev/null
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8892709Z   CACHE_ON_FAILURE: false
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8892846Z ##[endgroup]
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8969058Z         FAIL [   0.015s] (1730/1769) oh-my-moda-model::d060_max_tokens f_moda_claude_code_max_output_tokens_used
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8969667Z         FAIL [   0.016s] (1731/1769) oh-my-moda-model::d060_max_tokens f_moda_default_is_32000
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8969965Z         FAIL [   0.023s] ( 719/1769) oh-my-moda-cli::d060_max_tokens a_cli_default_is_32000
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8970287Z         FAIL [   0.023s] ( 720/1769) oh-my-moda-cli::d060_max_tokens b_cli_claude_code_max_output_tokens
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8970612Z         FAIL [   0.023s] ( 721/1769) oh-my-moda-cli::d060_max_tokens d_cli_flag_wins_over_both_env_vars
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8997248Z ##[group]Run {
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8997413Z ^[[36;1m{^[[0m
+build-test	UNKNOWN STEP	2026-12-20T12:21:36.8997543Z ^[[36;1m  echo "### build-test"^[[0m
