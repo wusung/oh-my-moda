@@ -52,6 +52,9 @@
 - CI run 50646413272 on release/v0.9.0 at f629ba9fd：build-test job FAILED，但 `cargo test` log 尚不可讀（run 仍 in_progress，`gh run view --log-failed` 回 "logs will be available when it is complete"）。ci-result.sh 回 CI PENDING 逾時。
 - Evidence log：PR #522 (D-082)、PR #514 (D-060)、PR #524 (SA-102) 已 merge 到 release/v0.9.0（HEAD f629ba9fd）。本地 release/v0.9.0 ref 仍為 05f4f5c8d（`git fetch` 被 git-guard 攔，以本機為準）。
 - 對照 main：同樣的 D-060 (PR #514) 在 main 上造成 sa043_permission_prompts ×7 + sa074_run_loop ×1 新失敗（根因：`resolve_max_tokens` 改為 async，於發訊息前先打 `GET /v1/models`；sa043 `mock()` 與 sa074 `start_mock()` 未處理此請求，導致連線槽位位移），已在 PR #534 修正（兩者 mock 循環加入 `GET /v1_models` 404+continue，參照 `common/mod.rs` `start_echo_moc`）。D-060 合入 release/v0.9.0 但未帶同 PR #534 的 mock 修正 → 高機率重現同一失敗。
-- 決策：建立 D-060-backport-v0.9.0 backport 分支與工作樹（從 v0.9.0-rc.4 開），預先備妥。待 CI log 確認失敗項後，若為 sa043/sa074，派 swe 在該 worktree 套用同樣修正（sa043_permission_prompts.rs、sa074_run_loop.rs 加入 GET /v1_models 處理），commit，然後 `backport-register.sh --seal D-060-backport-v0.9.0`；release.sh 下一輪合併。若 CI log 顯示其他失敗，再依實際裁決。
+- 決策：D-060-backport-v0.9.0 backport 分支與工作樹已建立（`backport-register.sh D-060 0.9.0` → `BACKPORT OK D-060-backport-v0.9.0 v0.9.0-rc.4`，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-060-backport-v0.9.0`，HEAD 05f4f5c8d）。待 CI log 確認失敗項後：
+  - 若為 sa043/sa074（與 main 一致）：派 swe 在該 worktree 套用同樣修正（sa043_permission_prompts.rs、sa074_run_loop.rs 加入 `GET /v1_models` 404+continue，參照 `common/mod.rs` `start_echo_mock`），commit，然後 `backport-register.sh --seal D-060-backport-v0.9.0`；release.sh 下一輪合併。
+  - 若 CI log 顯示其他失敗：再依實際裁決，不預判。
+- CI 狀態：run 50646413272 仍 in_progress，`gh run view --log-failed` 回 "logs will be available when it is complete"；ci-result.sh 回 CI PENDING 逾時。待 CI 完成後再貼真實輸出做最終裁決。
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
