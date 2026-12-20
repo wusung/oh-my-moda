@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/blocker_backport.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py py/task_ids.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/blocker_backport.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -333,6 +333,16 @@ expect deny "prompt 自己" $HP "$(bj "herdr agent prompt wD:p50 \"看 $R/handof
 expect allow "prompt 別人＋存在的交接單絕對路徑" $HP "$(bj "herdr agent prompt wD:pT \"Read $R/handoff/ZT-902-lead.md\"")" $ME
 expect deny "交接單相對路徑" $HP "$(bj 'herdr agent prompt wD:pT "Read handoff/ZT-902-lead.md"')" $ME
 expect deny "交接單絕對路徑但不存在" $HP "$(bj "herdr agent prompt wD:pT \"Read $R/handoff/ZT-999-nope.md\"")" $ME
+# 派工單 Task ID／REQ 核對（dispatch_check.py；2026-12-20 SA-121／SA-122 把 REQ 編號當 Task ID）
+printf '| ZT-930 | sa | x REQ：docs/requirements/sa/REQ-921-foo.md | Pending | M | lead | n |\n| ZT-921 | sa | y | Pending | M | lead | 依 REQ-912-bar.md |\n' >> "$R/oh-my-moda/docs/requirements/backlog.md"
+for t in ZT-921-swe-7 ZT-930-swe-7 ZT-955-swe-7 ZT-921-swe-ommd ZT-921-lead; do printf '**Task ID:** %s\n**To:** %s\n**Steps:** Read %s/oh-my-moda/docs/requirements/sa/REQ-921-foo.md（REQ-921）\n' "${t%%-swe*}" "${t#ZT-9[0-9][0-9]-}" "$R" > "$R/handoff/$t.md"; done
+expect deny "派工單 Task ID 用 REQ 編號（ZT-921 列記 REQ-912，單引用 REQ-921）" $HP "$(bj "herdr agent prompt wD:pT \"請執行 $R/handoff/ZT-921-swe-7.md\"")" $ME
+why "REQ 不符提示正確 Task ID" "ZT-930"
+expect allow "派工單 Task ID 與 REQ 相符" $HP "$(bj "herdr agent prompt wD:pT \"請執行 $R/handoff/ZT-930-swe-7.md\"")" $ME
+expect deny "派工單 Task ID 不在 backlog" $HP "$(bj "herdr agent prompt wD:pT \"請執行 $R/handoff/ZT-955-swe-7.md\"")" $ME
+why "不在 backlog" "不在 backlog"
+expect deny "swe-ommd 派工（pane send-text）REQ 不符" $HP "$(bj "herdr pane send-text wD:p88 \"請執行 $R/handoff/ZT-921-swe-ommd.md\" && herdr pane send-keys wD:p88 enter")" $ME
+expect allow "非派工單（To 非 swe）不核對" $HP "$(bj "herdr agent prompt wD:pT \"Read $R/handoff/ZT-921-lead.md\"")" $ME
 expect deny "送 coordinator 一般進度" $HP "$(bj 'herdr agent prompt wD:p12 "SA-040 完成"')" $ME
 expect allow "送 coordinator【回覆 coordinator】" $HP "$(bj 'herdr agent prompt wD:p12 "【回覆 coordinator】已查"')" $ME
 expect allow "送 coordinator【上報使用者】" $HP "$(bj 'herdr agent prompt wD:p12 "【上報使用者】需要權限"')" $ME

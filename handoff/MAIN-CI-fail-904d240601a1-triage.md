@@ -20,9 +20,9 @@
   - sa074_run_loop：`start_mock()` 未處理 `GET /v1/models`，mock hits 從 1 變 2，`assert_eq!(hits.load(), 1)` 失敗。
   - 修：兩者 mock 循環皆加入 `GET /v1_models` 偵測，回 404 並 `continue`（不儲存 body、不計入 hits、不消耗 canned response），參照 `common/mod.rs` `start_echo_mock`（第 62-68 行）。
 - 派出：從 main 開 worktree `MAIN-CI-fail-904d240601a1-swe-20261220`（後已移除），修 `sa043_permission_prompts.rs` 與 `sa074_run_loop.rs`，commit `09b458dca`，cargo test sa043 11/11 Pass、sa074 2/2 Pass。MERGE-UNKNOWN 裁決後補建 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-904d240601a1-sa043-sa074`（HEAD `09b458dca`），合併單 Worktree 欄已更正。
-- PR：#534（branch `MAIN-CI-fail-904d240601a1-sa043-sa074`，commit `09b458dca`），commit 不在 main 上（`merge-base --is-ancestor 09b458dca main` = 否）。merge_facts 回傳 `pending MAIN-CI-fail-904d240601a1 待批次驗證`。等 push PR / pr-merge.sh 以 gh pr merge 合併 PR #534 到 main。
+- PR：#534（branch `MAIN-CI-fail-904d240601a1-sa043-sa074`，commit `09b458dca`），**已合入 main**（merge commit `96c62d76654c20099c854696652ec15d2738e312`，pr_merge.py）。merge-facts 現為 done。合併單 Worktree 欄已更正為 `/home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-904d240601a1-sa043-sa074`。
 - 同時請 PM 登錄 defect（Source=defect，優先度最高／擋部署），不等 PM。
 
-**驗收：** CI build-test job 於 main 上綠燈（0 失敗），d060 維持 FIXED，sa043 與 sa074_run_loop 全 Pass。（pending，等 PR #534 合入 main）
+**驗收：** CI build-test job 於 main 上綠燈（0 失敗），d060 維持 FIXED，sa043 與 sa074_run_loop 全 Pass。（PR #534 已合入，fix 在 main 上）
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>

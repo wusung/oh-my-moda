@@ -19,3 +19,8 @@
 **來源：** 推進器：分支 `D-077-swe-20262037` 的 PR #521 第 5 次退回：merge-guard FAIL
 **先前退回的 head：** 28ec48287288、379b341b7a58、38486db5beb0、93105c0ea1c9（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-077-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head f08b336b49b45c760bb740ce3a6f223d0c4f34a2）
+**來源：** 推進器：分支 `D-077-swe-20262037` 的 PR #521 第 6 次退回：CI FAIL（run 50657610346）
+**先前退回的 head：** 28ec48287288、379b341b7a58、38486db5beb0、93105c0ea1c9、fffee30239b3（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-077-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

@@ -41,6 +41,7 @@
    - ✅ `3. Bash：python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> 2>&1 | tail -3，貼真實輸出`
    - ❌ `補完 daemon 功能並測試`（沒有 tool、路徑、證據）
 3. 一張交接單一個 Task ID；步驟 ≤ 7 步，超過就拆成多張。
+   - **派工單 Task ID 核對**（2026-12-20 TASKID-REQID-mismatch：`SA-121`／`SA-122` 派工單把 REQ-121／REQ-122 當 Task ID，實作的其實是 SA-130／SA-131，backlog 狀態錯置）：派給 `swe-<n>`／`rel-swe-<n>`／`swe-ommd` 的交接單，Task ID 必須是 backlog 第一欄的 ID（**不是 REQ 編號**），單上引用的 REQ（`REQ-<n>`、`REQ-<n>-<slug>.md`）至少一個須是 backlog 該列記載的 REQ（Item 欄的 `REQ-<n>`＋Item／Notes 欄的 REQ 檔名；sa/ 有同號不同檔，兩邊都有檔名時檔名也須相同）。先 `rg -n "REQ-<n>-" <backlog>` 找到 REQ 所屬的列再取 ID。`scripts/py/dispatch_check.py` 核對：`herdr-prompt-guard.sh` 在 `herdr agent prompt`／`herdr pane send-text`（swe-ommd）帶派工單絕對路徑時擋下 REQ 不符或 ID 不在 backlog（理由附正確 Task ID）；`swe-redo-start.sh` 派工前同樣核對（不符 → 不開 tab、記 `.redo-<ID>`），REQ 檔改由 `dispatch_check.py req-file` 取該列記載的檔名；`swe-fix-start.sh` 只警告（ID 沿用已派過的 PR）。豁免：`<backlog ID>-…` 子單（修正、backport、defect）、`RELEASE-*`／`REGRESS-*`／`DEVELOP-REGRESS-*`／`MAIN-CI-fail-*`／`TASKPR-*`／`INTEGRATE-*`／`*-backport-*`。新工作不在 backlog → 先請 PM 登錄再派。
 4. 寫明分支／worktree 的**實際名稱**（`git worktree list` 查到的），不讓接收方推測或另建。
 5. 送出前 `ls <交接單絕對路徑>` 確認存在；目標 pane 用 `herdr pane list --workspace wD` 查，不得是自己。
 

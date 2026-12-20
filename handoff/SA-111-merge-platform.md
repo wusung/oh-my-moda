@@ -2,9 +2,9 @@
 **PR:** #535 https://github.com/wusung/oh-my-moda/pull/535
 **分支：** SA-111-swe-20262057
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-111-swe-20262057
-**Head：** 7f45f6d93b993ce912ac6ea4b43b1520514c9c9a
+**Head：** 3ac22943e5775b7472b24a9893cae322521d9908
 **標題：** Redo 自動 recap 接上終端焦點偵測與 sessionRecap 開關
-**開立：** task_pr.py 2026-12-21 01:47:43（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-21 01:52:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-111
@@ -20,6 +20,7 @@
 3. 同步寫入 `docs/notes/swe/SA-111.md` 2026-12-21 swe-20262075 筆記（結果／根因／教訓）。
 
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-111-swe-20262057 log --oneline main..HEAD`：
+3ac22943e SA-111: 修正 PR 紀錄 handoff/SA-111-merge-platform.md，移除 merge 衝突標記，head 對準 7f45f6d93
 7f45f6d93 SA-111: 補 2026-12-21 swe-20262075 筆記（結果／根因／教訓）
 c5e777efe SA-111: 以 git merge main 併入 main，解 PR #535 與 main 的衝突
 b9aea8af6 SA-111: 同步 PR 紀錄 head 至 747d01498（task_pr.py 已改寫主 tree 的 handoff/SA-111-merge-platform.md）
