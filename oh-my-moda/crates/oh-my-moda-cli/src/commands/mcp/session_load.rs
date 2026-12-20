@@ -99,7 +99,15 @@ pub(crate) fn load_scoped(
         }
     };
     let (user, project, local) = (read(Scope::User), read(Scope::Project), read(Scope::Local));
-    let visible = |name: &str, cfg: &McpServerConfig| !denied.hide_and_log(name, cfg.url.as_deref());
+    let visible = |name: &str, cfg: &McpServerConfig| {
+        let command: Vec<&str> = cfg
+            .command
+            .as_deref()
+            .into_iter()
+            .chain(cfg.args.iter().map(String::as_str))
+            .collect();
+        !denied.hide_and_log(name, cfg.url.as_deref(), Some(command.as_slice()))
+    };
     let project = approve_project(cwd, project, choices, policy, ask, |name, cfg| {
         !local.contains_key(name) && visible(name, cfg)
     });

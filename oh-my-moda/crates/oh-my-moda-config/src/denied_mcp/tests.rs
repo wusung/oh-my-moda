@@ -16,17 +16,17 @@ const URL: &str = "https://connectors.example.invalid/mcp";
 fn absent_key_denies_nothing() {
     let p = policy(&[layer("user", json!({"model": "x"}))]);
     assert!(p.is_empty());
-    assert!(!p.is_hidden("example", Some(URL)));
+    assert!(!p.is_hidden("example", Some(URL), None));
 }
 
 /// AC-115-01：名稱型只隱藏同名 server；同 URL 的其他 server 仍出現。
 #[test]
 fn name_entry_hides_only_exact_name() {
     let p = policy(&[layer("managed", json!({"deniedMcpServers": [{"serverName": "example"}]}))]);
-    assert!(p.is_hidden("example", Some(URL)));
-    assert!(!p.is_hidden("example2", Some(URL)));
-    assert!(!p.is_hidden("Example", Some(URL)), "名稱比對為精確比對");
-    assert!(!p.is_hidden("exampl", None));
+    assert!(p.is_hidden("example", Some(URL), None));
+    assert!(!p.is_hidden("example2", Some(URL), None));
+    assert!(!p.is_hidden("Example", Some(URL), None), "名稱比對為精確比對");
+    assert!(!p.is_hidden("exampl", None, None));
 }
 
 /// AC-115-02：URL 型隱藏該 URL 下所有 server，不論名稱。
@@ -34,11 +34,11 @@ fn name_entry_hides_only_exact_name() {
 fn url_entry_hides_every_server_at_url() {
     let p = policy(&[layer("managed", json!({"deniedMcpServers": [{"serverUrl": URL}]}))]);
     for name in ["example", "example2", "anything"] {
-        assert!(p.is_hidden(name, Some(URL)), "{name} 應被隱藏");
+        assert!(p.is_hidden(name, Some(URL), None), "{name} 應被隱藏");
     }
-    assert!(!p.is_hidden("example", Some("https://connectors.example.invalid/other")));
-    assert!(!p.is_hidden("example", None), "stdio server 無 URL，不受 URL 規則影響");
-    assert!(!p.is_hidden("x", Some("https://sub.connectors.example.invalid/mcp")), "不做子網域推斷");
+    assert!(!p.is_hidden("example", Some("https://connectors.example.invalid/other"), None));
+    assert!(!p.is_hidden("example", None, None), "stdio server 無 URL，不受 URL 規則影響");
+    assert!(!p.is_hidden("x", Some("https://sub.connectors.example.invalid/mcp"), None), "不做子網域推斷");
 }
 
 #[test]
@@ -46,8 +46,8 @@ fn url_normalization_lowercases_scheme_host_and_strips_trailing_slash() {
     assert_eq!(normalize_url("HTTPS://Connectors.Example.INVALID/MCP/"), "https://connectors.example.invalid/MCP");
     assert_eq!(normalize_url("https://User@Host.Example/x"), "https://User@host.example/x");
     let p = policy(&[layer("user", json!({"deniedMcpServers": [{"serverUrl": "HTTPS://CONNECTORS.example.invalid/mcp/"}]}))]);
-    assert!(p.is_hidden("a", Some(URL)));
-    assert!(!p.is_hidden("a", Some("https://connectors.example.invalid/MCP")), "path 大小寫敏感");
+    assert!(p.is_hidden("a", Some(URL), None));
+    assert!(!p.is_hidden("a", Some("https://connectors.example.invalid/MCP"), None), "path 大小寫敏感");
 }
 
 /// AC-115-03／FR-115-06：名稱與 URL 並存皆生效；同時命中以拒絕為準。
@@ -57,10 +57,10 @@ fn name_and_url_entries_both_apply() {
         "managed",
         json!({"deniedMcpServers": [{"serverName": "solo"}, {"serverUrl": URL}]}),
     )]);
-    assert!(p.is_hidden("solo", Some("https://elsewhere.example.invalid/mcp")));
-    assert!(p.is_hidden("other", Some(URL)));
-    assert!(p.is_hidden("solo", Some(URL)));
-    assert!(!p.is_hidden("other", Some("https://elsewhere.example.invalid/mcp")));
+    assert!(p.is_hidden("solo", Some("https://elsewhere.example.invalid/mcp"), None));
+    assert!(p.is_hidden("other", Some(URL), None));
+    assert!(p.is_hidden("solo", Some(URL), None));
+    assert!(!p.is_hidden("other", Some("https://elsewhere.example.invalid/mcp"), None));
 }
 
 /// AC-115-05／FR-115-05：各層取聯集，project 無法放寬 managed。
@@ -71,9 +71,9 @@ fn lower_layers_cannot_relax_managed() {
         layer("user", json!({"deniedMcpServers": [{"serverName": "user-denied"}]})),
         layer("managed", json!({"deniedMcpServers": [{"serverName": "example"}]})),
     ]);
-    assert!(p.is_hidden("example", None));
-    assert!(p.is_hidden("user-denied", None));
-    let reason = p.hidden_reason("example", None).unwrap();
+    assert!(p.is_hidden("example", None, None));
+    assert!(p.is_hidden("user-denied", None, None));
+    let reason = p.hidden_reason("example", None, None).unwrap();
     assert_eq!(reason.layer, "managed");
     assert!(reason.to_string().contains("serverName 'example'"));
 }
@@ -82,9 +82,9 @@ fn lower_layers_cannot_relax_managed() {
 #[test]
 fn removing_entry_restores_server() {
     let before = policy(&[layer("user", json!({"deniedMcpServers": [{"serverName": "example"}]}))]);
-    assert!(before.is_hidden("example", None));
+    assert!(before.is_hidden("example", None, None));
     let after = policy(&[layer("user", json!({"deniedMcpServers": []}))]);
-    assert!(!after.is_hidden("example", None));
+    assert!(!after.is_hidden("example", None, None));
 }
 
 #[test]
@@ -92,7 +92,6 @@ fn malformed_shapes_are_rejected_with_location() {
     let bad = [
         json!({"deniedMcpServers": "example"}),
         json!({"deniedMcpServers": ["name:example"]}),
-        json!({"deniedMcpServers": [{"serverCommand": ["npx"]}]}),
         json!({"deniedMcpServers": [{"serverName": "a", "serverUrl": URL}]}),
         json!({"deniedMcpServers": [{"serverName": 3}]}),
         json!({"deniedMcpServers": [{"serverName": ""}]}),
@@ -124,4 +123,85 @@ fn filter_mcp_config_removes_hidden_servers() {
     let filtered = by_url.filter_mcp_config(cfg);
     assert_eq!(filtered.server_names(), vec!["local"]);
     assert!(filtered.get("example").is_none());
+}
+
+/// AC-115-06：字串／非物件元素、非字串命令元素與空命令陣列於載入時報錯。
+#[test]
+fn ac115_06_string_elements_are_rejected() {
+    let bad = [
+        json!({"deniedMcpServers": ["name:example"]}),
+        json!({"deniedMcpServers": [{"serverCommand": ["npx", 3]}]}),
+        json!({"deniedMcpServers": [{"serverCommand": [""]}]}),
+        json!({"deniedMcpServers": [{"serverCommand": []}]}),
+    ];
+    for v in bad {
+        let err = DeniedMcpServers::from_layers(&[layer("project", v.clone())]).unwrap_err();
+        let msg = format!("{err:#}");
+        assert!(msg.contains("project settings") && msg.contains("deniedMcpServers"), "{v}: {msg}");
+    }
+}
+
+/// AC-115-08：serverCommand 可載入，以完整命令陣列精確比對 stdio server，不比 env。
+#[test]
+fn ac115_08_server_command_exact_match() {
+    let p = policy(&[layer("managed", json!({"deniedMcpServers": [{"serverCommand": ["python", "/usr/local/bin/unapproved-server.py"]}]}))]);
+    assert!(p.is_hidden("any", None, Some(&["python", "/usr/local/bin/unapproved-server.py"])));
+    assert!(!p.is_hidden("any", None, Some(&["python", "/usr/local/bin/unapproved-server.py", "--flag"])));
+    assert!(!p.is_hidden("any", None, Some(&["python"])));
+    assert!(!p.is_hidden("any", None, Some(&["python2", "/usr/local/bin/unapproved-server.py"])));
+    // 有 url 的伺服器不是 stdio server，不受命令型規則影響
+    assert!(!p.is_hidden("any", Some(URL), Some(&["python", "/usr/local/bin/unapproved-server.py"])));
+}
+
+/// FR-115-11：serverCommand 以展開後的陣列精確比對，env 本身不參與比對。
+#[test]
+fn fr115_11_server_command_expands_env_but_does_not_compare_it() {
+    unsafe { std::env::set_var("OMMD_D094_CMD", "python") };
+    let p = policy(&[layer("managed", json!({"deniedMcpServers": [{"serverCommand": ["${OMMD_D094_CMD}", "/srv.py"]}]}))]);
+    assert!(p.is_hidden("srv", None, Some(&["python", "/srv.py"])));
+    assert!(!p.is_hidden("srv", None, Some(&["python3", "/srv.py"])));
+    unsafe { std::env::remove_var("OMMD_D094_CMD") };
+}
+
+/// AC-115-09：${VAR} / ${VAR:-default} 在 serverUrl 與 serverCommand 中展開；serverName 不展開。
+#[test]
+fn ac115_09_env_expansion() {
+    unsafe {
+        std::env::set_var("OMMD_D094_HOST", "untrusted.example.com");
+        std::env::remove_var("OMMD_D094_MISSING");
+    }
+    let p = policy(&[layer("managed", json!({
+        "deniedMcpServers": [
+            {"serverUrl": "https://${OMMD_D094_HOST}/mcp"},
+            {"serverCommand": ["${OMMD_D094_CMD_UNSET:-python}", "/srv.py"]},
+            {"serverName": "${OMMD_D094_HOST}"},
+        ]
+    }))]);
+    assert!(p.is_hidden("a", Some("https://untrusted.example.com/mcp"), None));
+    assert!(!p.is_hidden("a", Some("https://other.example.invalid/mcp"), None));
+    assert!(p.is_hidden("b", None, Some(&["python", "/srv.py"])));
+    // serverName 不展開：字面名稱會命中，展開後的值不會
+    assert!(p.is_hidden("${OMMD_D094_HOST}", None, None));
+    assert!(!p.is_hidden("untrusted.example.com", None, None));
+    unsafe {
+        std::env::remove_var("OMMD_D094_HOST");
+    }
+}
+
+/// FR-115-10：serverUrl `*` 萬用字元（host 不分大小寫、path 分大小寫，port 依 host 是否含 `*`）。
+#[test]
+fn fr115_10_server_url_wildcard() {
+    let wildcard = policy(&[layer("managed", json!({"deniedMcpServers": [{"serverUrl": "https://*.untrusted.example.com/Data/*"}]}))]);
+    // host 不分大小寫；host 含 `*` 時 port 不受限；`*` 遞覆路徑其餘字元
+    assert!(wildcard.is_hidden("a", Some("https://x.Untrusted.example.com:9999/Data/secret"), None));
+    assert!(wildcard.is_hidden("a", Some("https://bar.untrusted.example.com/Data/mcp"), None));
+    assert!(!wildcard.is_hidden("a", Some("https://trusted.example.com/Data/mcp"), None));
+    // path 分大小寫
+    assert!(!wildcard.is_hidden("a", Some("https://x.untrusted.example.com/data/secret"), None));
+
+    // host 不含 `*` 時 port 必須相符
+    let exact_host = policy(&[layer("managed", json!({"deniedMcpServers": [{"serverUrl": "https://example.invalid:8443/mcp"}]}))]);
+    assert!(exact_host.is_hidden("a", Some("https://EXAMPLE.INVALID:8443/mcp"), None));
+    assert!(!exact_host.is_hidden("a", Some("https://example.invalid/mcp"), None));
+    assert!(!exact_host.is_hidden("a", Some("https://example.invalid:9999/mcp"), None));
 }
