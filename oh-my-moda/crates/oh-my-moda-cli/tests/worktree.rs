@@ -28,6 +28,7 @@ fn omd_in(dir: &Path) -> Command {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     cmd.current_dir(dir);
     common::with_mock_env(&mut cmd);
+    cmd.env("OMMD_MODEL", "moda");
     cmd
 }
 

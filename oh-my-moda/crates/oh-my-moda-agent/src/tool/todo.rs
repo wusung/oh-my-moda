@@ -1,8 +1,8 @@
 //! `todowrite` 工具：在會話中建立／列出／標記完成／移除待辦事項（REQ-241）。
 //!
-//! 會話 id 從 `OMMD_SESSION_ID` 環境變數取得（由 CLI 在 `run()` 前設定），
+//! 會話位置由 CLI 載入會話後以 [`TodoWrite::with_context`] 注入（`Agent::bind_session`，D-063）；
+//! 未注入時退回讀 `OMMD_SESSION_ID` 環境變數。
 //! 待辦清單寫入會話記錄的 `todos` 欄位（NFR-241-01：會話狀態）。
-//! 測試以 [`TodoWrite::with_context`] 注入 sessions 目錄與 session id，不讀環境變數（D-039）。
 
 use crate::cli_session_store::{SessionError, SessionStore};
 use crate::tool::Tool;
@@ -27,8 +27,7 @@ pub struct TodoContext {
 
 /// `todowrite`：維護目前會話的待辦事項清單。
 ///
-/// `context` 為 `None` 時於每次呼叫期從環境變數取值（`OMMD_SESSIONS_DIR`／`OMMD_SESSION_ID`），
-/// 維持 CLI 在 `run()` 前設定環境變數的既有行為。
+/// `context` 為 `None` 時於每次呼叫期從環境變數取值（`OMMD_SESSIONS_DIR`／`OMMD_SESSION_ID`）。
 pub struct TodoWrite {
     context: Option<TodoContext>,
 }

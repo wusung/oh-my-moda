@@ -91,6 +91,7 @@ fn run(fx: &Fixture, args: &[&str]) -> (Output, Arc<Mutex<Vec<String>>>) {
         .env("OMMD_SESSIONS_DIR", &fx.sessions)
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")

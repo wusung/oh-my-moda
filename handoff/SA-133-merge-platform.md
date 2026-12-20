@@ -62,3 +62,5 @@ b347c562e SA-133: merge main，解 module-baseline.json default.rs::run 衝突�
 - 無法核實的動作仍 fail-closed 拒絕，回合走完後才轉成失敗狀態；設停用環境變數也不會改成放行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #473 9640736645eea38741bccbfcc70042983ffa738a（pr_merge.py）
