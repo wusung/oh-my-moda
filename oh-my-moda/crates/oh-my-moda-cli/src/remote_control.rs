@@ -126,7 +126,6 @@ async fn handle_connection(
     }
     let mut locked_writer = writer.lock().await;
     locked_writer.write_all(format!("OK {}\n", session_name).as_bytes()).await?;
-
     // --- Authenticated: agent interaction loop ---
     // Load settings and create agent for this connection
     let report = oh_my_moda_config::settings::Settings::load_with_report(false);

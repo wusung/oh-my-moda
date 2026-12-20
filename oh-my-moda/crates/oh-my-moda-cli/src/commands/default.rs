@@ -24,8 +24,7 @@ fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
 
 pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
     resume_without_prompt(&mut args, resolved_session); // D-008: 無 prompt 的非互動續接
-    // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
-    let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
+    let active_session = ensure_active_session(resolved_session, args.no_session_persistence); // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
     note_worker_conversation(active_session); // REQ-104: attach resumes this conversation
     // REQ-037: process --file specs before any other work
     if let Err(e) = handle_file_specs_cli(&args).await {
@@ -33,8 +32,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         std::process::exit(1);
     }
     if args.safe_mode && (args.plugin_dir.is_some() || args.plugin_url.is_some()) {
-        // REQ-051 / FR-051-02 / AC-051-02: plugins are custom configuration; ignore them in safe mode.
-        eprintln!("Safe mode: ignoring --plugin-dir/--plugin-url (plugins are disabled in safe mode)");
+        eprintln!("Safe mode: ignoring --plugin-dir/--plugin-url (plugins are disabled in safe mode)"); // REQ-051 / FR-051-02 / AC-051-02
     }
     // FR-044-01/02/03, NFR-044-02: fail fast on an invalid plugin path (AC-044-03), regardless of code path.
     if !args.safe_mode {
@@ -126,23 +124,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         oh_my_moda_cli::json_schema::validate_input(schema.as_ref(), &prompt_text);
         let output_format = args.output_format.as_str();
-        // REQ-081 FR-081-06：非互動 `-p` 下的 /usage /cost /usage-credits 在本機攔截，
-        // 不送任何網路請求，與互動斜線指令行為一致（AC-081-05）。
-        if output_format == "text" {
-            let trimmed = prompt_text.trim();
-            if trimmed == "/usage" || trimmed == "/cost" {
-                commands::usage::run(
-                    commands::usage::UsageArgs { detail: false, window: None },
-                    active_session.map(|u| u.to_string()),
-                )
-                .await;
-                return;
-            }
-            if trimmed == "/usage-credits" {
-                commands::usage::run_usage_credits(true);
-                return;
-            }
-        }
+        if intercept_print_usage(&prompt_text, output_format, &active_session).await { return; }
         let session_id_out = active_session
             .map(|u| u.to_string())
             .unwrap_or_else(|| Uuid::new_v4().to_string());
@@ -306,6 +288,34 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         let strict_mcp_config = args.strict_mcp_config; let is_teleport = args.teleport.is_some();
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
+    }
+}
+
+/// 非互動 `-p` 下的 `/usage` / `/cost` / `/usage-credits` 在本機攔截，
+/// 不發任何網路請求，與互動斜線指令行為一致（AC-081-05）。
+/// 命中則執行並回傳 `true`，否則回傳 `false`。
+async fn intercept_print_usage(
+    prompt_text: &str,
+    output_format: &str,
+    active_session: &Option<Uuid>,
+) -> bool {
+    if output_format != "text" {
+        return false;
+    }
+    match prompt_text.trim() {
+        "/usage" | "/cost" => {
+            commands::usage::run(
+                commands::usage::UsageArgs { detail: false, window: None },
+                active_session.map(|u| u.to_string()),
+            )
+            .await;
+            true
+        }
+        "/usage-credits" => {
+            commands::usage::run_usage_credits(true);
+            true
+        }
+        _ => false,
     }
 }
 
