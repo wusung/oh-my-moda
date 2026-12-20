@@ -18,3 +18,34 @@
 **限制：** 不讀印金鑰檔；不改真實 ~/.ommd/settings.json、~/.claude.json；不改驗收腳本本身（另案）。BOOT-3 用真 HOME 重跑目前會因 rc.11 auto 模式缺陷（D-070，PR #509）判「無法判定」，不屬本單。
 
 ## Reply
+
+**qa（2026-12-20）完成。**
+
+- Received：`git log -1` = 8237fd7b0；`wc -l AGENTS.md` = 45。
+- 改動：`oh-my-moda/tests/acceptance/.regress-realhome` 檔尾加 4 行（BOOT-3、D-005、D-040、SA-065，原因照本單步驟 3）。
+- **commit：`4456a16a0`**（只含該檔，+4 行；Co-Authored-By 在末行）。
+
+**步驟 4 驗證：**
+
+`--help`：腳本 `add_help=False`，沒有 help，回用法錯誤（rc=2）：
+```
+usage: regress_home_guard.py {run,skip} ...
+regress_home_guard.py: error: unrecognized arguments: --help
+HOME-GUARD ERROR 用法：run [--log f] [--accdir d] [--tag id] -- <指令…> | skip <目錄> <TaskID>
+```
+（`skip` 子命令讀的是 `.regress-skip`，不是 `.regress-realhome`，所以不能拿來驗證本單。）
+
+實際介面 `run`：第 257 行 `listed(a.accdir, REALHOME_FILE, tid)` 為 None 才設 `MODA_ENV_CHILD_HOME=<假 HOME>`。在沙盒用 `run --accdir oh-my-moda/tests/acceptance --tag <ID> -- sh -c 'echo ...$MODA_ENV_CHILD_HOME'` 實跑（無害指令，外層 MODA_ENV_CHILD_HOME 未設；沒有跑整套回歸）：
+```
+BOOT-3 MODA_ENV_CHILD_HOME=<未設→真 HOME>   rc=0
+D-005 MODA_ENV_CHILD_HOME=<未設→真 HOME>    rc=0
+D-040 MODA_ENV_CHILD_HOME=<未設→真 HOME>    rc=0
+SA-065 MODA_ENV_CHILD_HOME=<未設→真 HOME>   rc=0
+base:SA-065.sh MODA_ENV_CHILD_HOME=<未設→真 HOME>   rc=0   （基準重跑的 tag 也會解析成 SA-065）
+D-058 MODA_ENV_CHILD_HOME=/tmp/regress-fakehome-D-058-mj8oo6lg   rc=0   （對照：沒列的仍是假 HOME）
+```
+HOME-GUARD 沒有輸出 FAIL（真 HOME 設定檔沒有被改動）。
+
+**附註：** 本單步驟 4 寫「以 `--help` 確認」，但腳本本來就不支援 `--help`；建議另案補 `realhome <目錄> <TaskID>` 查詢子命令（與 `skip` 對稱），讓 regress 報告可以列出哪些腳本用了真 HOME。不擋本單。BOOT-3 以真 HOME 重跑仍受 D-070 影響，照本單限制不處理。
+
+**Done：** lead 2026-12-20 結案。4456a16a0 補 BOOT-3／D-005／D-040／SA-065 四行，qa 以 `run --accdir … --tag <ID>` 實跑確認四項改用真 HOME、未列者（D-058）仍為假 HOME。附註「regress_home_guard.py 補 realhome 查詢子命令」屬流程工具，非阻塞，交 coordinator 自行評估。
