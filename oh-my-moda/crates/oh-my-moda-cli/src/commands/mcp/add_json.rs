@@ -77,6 +77,7 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
             headers: parsed.headers,
             scope: parsed.scope.or_else(|| Some(scope.as_str().to_string())),
             approved: parsed.approved.unwrap_or(true),
+            rejected: false,
             client_id: None,
             callback_port: None,
         },

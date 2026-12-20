@@ -6,6 +6,7 @@ pub mod env;
 pub mod hooks_gate;
 pub mod mcp;
 pub mod mcp_events;
+pub mod mcpjson_choices;
 pub mod model_policy;
 pub mod output_style;
 pub mod permission;
