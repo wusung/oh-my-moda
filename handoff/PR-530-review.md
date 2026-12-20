@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-530-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9e68e078a38261e435e1c3a8d3a61686c0554102
+**Review：** PASS
+
+審查摘要：本 PR 僅改「交接單 Reply 區結案標記」單一定義，新增 scripts/py/close_marker.py（BASE_RE／CLOSERE；`完成` 僅於後接 `：`、`:`、`（`、`**` 時匹配，故 `**完成度：**`／`**完成標準：**`／`**完成證據：**` 不算），並接入 blk_closed（lib-roles.sh，既有 grep 行依 bash_lint 保留、新行補認 `**完成：**`）、lead_nudge.py（CLOSED_RE＝BASE_RE）、work_audit.py、rel_start.py（皆改為匯入共用定義）；automation.md 第 15 條與 scripts.md 已同步更新，並新增 scripts/tests/test_close_marker.py（正負面案例、CLI 端出碼、lib-roles.sh 該行與四腳本定義同一性）。未刪除既有行為、無無關改動、未繞過防護（hooks／git-guard／merge-guard／權限設定）、無憑證或憑證路徑外洩；diff 與 commit 訊息「加認 **完成：**」一致。判定 PASS，符合合入條件，由 platform 以 merge commit 合入 main。
