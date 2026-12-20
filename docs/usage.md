@@ -1755,3 +1755,20 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 ```
 
 （對應 D-063）
+
+### acceptEdits 只自動放行工作目錄內的編輯（D-066）
+
+權限模式 `acceptEdits`（含 ommd 的 `accept` 別名）原本會自動放行所有 Write／Edit，不檢查路徑。修正後對齊 Claude Code：
+
+- 工作目錄（目前目錄）內，以及 settings `permissions.additionalDirectories` 列出的目錄內：自動放行。
+- 範圍外：改為詢問核准，訊息為 `ommd requested permissions to write to <path>, but you haven't granted it yet.`。`-p` 沒有核准途徑，因此會拒絕。
+- 用 `../` 跳出工作目錄，或經由 symlink 指向外部的路徑，都視為範圍外；無法解析的路徑也一律視為範圍外。
+- 其他權限模式（`default`、`plan`、`auto`、`bypassPermissions`、`dontAsk`）與其他工具不受影響。
+
+```json
+{ "permissions": { "defaultMode": "acceptEdits", "additionalDirectories": ["/srv/shared-docs"] } }
+```
+
+已知限制：路徑中的 `~` 不會展開；尚未提供 `--add-dir` 旗標，請改用 `additionalDirectories`（只讀取 user、managed 與自訂設定檔，專案層 settings 不採用）。
+
+（對應 D-066）
