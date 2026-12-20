@@ -1,146 +1,186 @@
 #!/usr/bin/env bash
-# 驗收腳本 SA-176（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-176-session-retention.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+# 驗收腳本 SA-176（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-176-session-retention.md）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+# rc.7 重驗版（部署 82b21a054）：
+# - 每個情境各用獨立假 HOME（$SB/acc-sa176/<情境>/home），互不污染；HOME 一律指向沙盒。
+# - 模型請求打 127.0.0.1 stub（只接受本次隨機產生的 K）；OMMD_BASE_URL、OMMD_API_KEY=K。
+# - 預置資料同時含非 UUID id（沿用前次 FAIL 的 exp-0001 等）與 UUID id（ommd 實際檔名形狀）；
+#   record 檔 mtime 以 touch -d 對齊 last_used_unix。
+# - 啟動路徑兩種都驗：`-p`（headless，打 stub）與 `session list`（短命子命令，前次 FAIL 的路徑）。
+# - 每個 ommd 呼叫：timeout 60 緊接 ommd、</dev/null、2>&1 或分流至檔、前景執行。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-export HOME="$SB/qa-home"; mkdir -p "$HOME"
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
+for v in $(compgen -e | grep -E '^(OMMD_|MODA_|ANTHROPIC_|OMD_)'); do unset "$v"; done
 
-NOW=$(date +%s)
-OLD=$((NOW - 40*86400))      # 40 天前
-REC12=$((NOW - 12*3600))     # 12 小時前
-DAY35=$((NOW - 35*86400))    # 35 天前
-DAY29=$((NOW - 29*86400))    # 29 天前
+ROOT="$SB/acc-sa176"; rm -rf "$ROOT"; mkdir -p "$ROOT/out" || exit 2
+NOW=$(date +%s); DAY=86400
+K="sa176-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
-mkrec() { # mkrec <id> <unix_ts>
-  printf '{"id":"%s","created_unix":%s,"last_used_unix":%s,"runs":1,"pr":null,"name":null,"cwd":"%s","task":null}\n' "$1" "$2" "$2" "$HOME" > "$HOME/.moda/sessions/$1.json"
+# ---- stub 端點（只接受 K；回固定文字 STUB-OK）----
+cat > "$ROOT/stub.py" <<'PY'
+import json, os, sys, http.server
+K = os.environ["STUB_VALID_KEY"]; PORTF, LOG = sys.argv[1], sys.argv[2]
+def okkey(h):
+    xa, au = h.get("x-api-key"), h.get("authorization") or ""
+    if au.lower().startswith("bearer "): au = au[7:]
+    return K in (xa, au)
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _send(self, code, obj):
+        b = json.dumps(obj).encode()
+        self.send_response(code); self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def _ok(self):
+        good = okkey(self.headers)
+        with open(LOG, "a") as f: f.write(f"{self.command} {self.path} key={'==K' if good else '!=K'}\n")
+        if not good: self._send(401, {"type": "error", "error": {"type": "authentication_error", "message": "stub"}})
+        return good
+    def do_GET(self):
+        if self._ok(): self._send(200, {"data": [{"id": "moda", "type": "model", "display_name": "moda"}], "has_more": False})
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("content-length") or 0))
+        if not self._ok(): return
+        try: req = json.loads(body or b"{}")
+        except Exception: req = {}
+        model = req.get("model", "moda")
+        if req.get("stream"):
+            self.send_response(200); self.send_header("content-type", "text/event-stream"); self.end_headers()
+            ev = [("message_start", {"type": "message_start", "message": {"id": "msg_stub", "type": "message", "role": "assistant", "model": model, "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 0}}}),
+                  ("content_block_start", {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+                  ("content_block_delta", {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "STUB-OK"}}),
+                  ("content_block_stop", {"type": "content_block_stop", "index": 0}),
+                  ("message_delta", {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 1}}),
+                  ("message_stop", {"type": "message_stop"})]
+            for e, d in ev:
+                self.wfile.write(f"event: {e}\ndata: {json.dumps(d)}\n\n".encode()); self.wfile.flush()
+            self.close_connection = True
+        else:
+            self._send(200, {"id": "msg_stub", "type": "message", "role": "assistant", "model": model, "content": [{"type": "text", "text": "STUB-OK"}], "stop_reason": "end_turn", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
+s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
+PY
+STUB_VALID_KEY="$K" timeout 600 python3 -I "$ROOT/stub.py" "$ROOT/port" "$ROOT/stub.log" & SP=$!
+trap 'kill $SP 2>/dev/null' EXIT
+for _ in $(seq 1 20); do [ -s "$ROOT/port" ] && break; sleep 0.2; done
+export OMMD_BASE_URL="http://127.0.0.1:$(cat "$ROOT/port")" OMMD_API_KEY="$K"
+echo "  stub=$OMMD_BASE_URL；$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -1)"
+
+# ---- 共用 ----
+U() { cat /proc/sys/kernel/random/uuid; }
+newhome() { # newhome <情境>；設定 H、S（sessions）、P（plans）、D（情境目錄）並 cd 進專案目錄
+  D="$ROOT/$1"; H="$D/home"; S="$H/.moda/sessions"; P="$H/.moda/plans"
+  mkdir -p "$S" "$P" "$D/proj"; cd "$D/proj" || exit 2; }
+mkrec() { # mkrec <id> <last_used_unix> [nomsg]：record＋messages，mtime 對齊 last_used
+  printf '{"id":"%s","created_unix":%s,"last_used_unix":%s,"runs":1,"pr":null,"name":null,"cwd":"%s","task":null}\n' "$1" "$2" "$2" "$H" > "$S/$1.json"
+  touch -d "@$2" "$S/$1.json"
+  if [ "${3:-}" != nomsg ]; then printf '{"role":"user","content":"t"}\n' > "$S/$1.messages.jsonl"; touch -d "@$2" "$S/$1.messages.jsonl"; fi; }
+setf() { printf '%s\n' "$2" > "$D/$1.json"; echo "$D/$1.json"; }
+# runp <設定檔> [額外旗標…]：-p 打 stub；stdout→$D/stdout，stderr→$D/stderr；RC
+runp() { local s=$1; shift
+  HOME="$H" timeout 60 "$BIN" --settings "$s" "$@" -p "reply OK" </dev/null >"$D/stdout" 2>"$D/stderr"; RC=$?; }
+# runl <設定檔> [額外旗標…]：session list（短命子命令）
+runl() { local s=$1; shift
+  HOME="$H" timeout 60 "$BIN" --settings "$s" "$@" session list </dev/null >"$D/stdout" 2>"$D/stderr"; RC=$?; }
+gone()  { for f in "$@"; do [ -e "$f" ] && return 1; done; return 0; }
+there() { for f in "$@"; do [ -e "$f" ] || return 1; done; return 0; }
+lsS() { ls "$S" "$P" 2>/dev/null | tr '\n' ' '; }
+
+# ---- 主情境：cleanupPeriodDays=1，以兩種啟動路徑各跑一次（AC-01／02／05／06／13）----
+declare -A R   # R[<AC>-<path>]=0/1
+UID1=""; main_case() { # main_case <p|l>
+  newhome "main-$1"; local set1; set1=$(setf set1 '{"cleanupPeriodDays": 1}')
+  A=$(U); B=$(U); C=$(U); E=$(U); F=$(U)
+  mkrec exp-0001 $((NOW-40*DAY)); mkrec "$A" $((NOW-40*DAY))                 # AC-01：40 天前
+  mkrec "$E" $((NOW-40*DAY)) nomsg                                            # FR-05(c)：無 messages 的超期 record
+  mkrec keep-0002 $((NOW-12*3600)); mkrec "$B" $((NOW-12*3600))               # AC-02：12 小時前
+  mkrec "$F" $((NOW-12*3600)); touch -d '40 days ago' "$S/$F.json" "$S/$F.messages.jsonl"  # FR-04：mtime 舊但 last_used 新 → 保留
+  printf 'o\n' > "$S/orph-0005.messages.jsonl"; printf 'o\n' > "$S/$C.messages.jsonl"         # AC-05：孤兒
+  touch -d '40 days ago' "$S/orph-0005.messages.jsonl" "$S/$C.messages.jsonl"
+  printf '{broken json\n' > "$S/brk-new.json"                                  # AC-06：損壞新檔
+  printf 'not json at all\n' > "$S/brk-old.json"; touch -d '40 days ago' "$S/brk-old.json"  # AC-06：損壞舊檔
+  printf 'old\n' > "$P/sess-0013-1.md"; printf 'old\n' > "$P/$A-1.md"; touch -d '40 days ago' "$P/sess-0013-1.md" "$P/$A-1.md"  # AC-13
+  printf 'new\n' > "$P/sess-0013-2.md"; printf 'new\n' > "$P/$B-2.md"
+  echo "  [main-$1] 預置：$(lsS)"
+  if [ "$1" = p ]; then runp "$set1"; else runl "$set1"; fi
+  echo "  [main-$1] rc=$RC stdout=$(head -c 120 "$D/stdout" | tr '\n' ' ') stderr=$(head -c 200 "$D/stderr" | tr '\n' ' ')"
+  echo "  [main-$1] 啟動後：$(lsS)"
+  R[1-$1]=0; gone "$S/exp-0001.json" "$S/exp-0001.messages.jsonl" "$S/$A.json" "$S/$A.messages.jsonl" "$S/$E.json" && [ $RC -eq 0 ] && R[1-$1]=1
+  R[2-$1]=0; there "$S/keep-0002.json" "$S/keep-0002.messages.jsonl" "$S/$B.json" "$S/$B.messages.jsonl" "$S/$F.json" "$S/$F.messages.jsonl" && R[2-$1]=1
+  R[5-$1]=0; gone "$S/orph-0005.messages.jsonl" "$S/$C.messages.jsonl" && R[5-$1]=1
+  R[6-$1]=0; there "$S/brk-new.json" "$S/brk-old.json" && R[6-$1]=1
+  R[13-$1]=0; gone "$P/sess-0013-1.md" "$P/$A-1.md" && there "$P/sess-0013-2.md" "$P/$B-2.md" && R[13-$1]=1
 }
-mkdir -p "$HOME/.moda/sessions"
-echo '{"cleanupPeriodDays": 1}' > "$SB/s176-set-1.json"
-echo '{"cleanupPeriodDays": 0}' > "$SB/s176-set-0.json"
-echo '{"cleanupPeriodDays": "30"}' > "$SB/s176-set-str.json"
-echo '{}' > "$SB/s176-set-default.json"
-run1() { timeout 60 "$BIN" --settings "$SB/s176-set-1.json" session list </dev/null 2>&1 >/dev/null; }
+main_case p; main_case l
+verdict() { # verdict <AC> <描述>
+  if [ "${R[$1-p]}" = 1 ] && [ "${R[$1-l]}" = 1 ]; then ok "$1" "$2（-p 與 session list 皆符合）"
+  else ng "$1" "$2（-p=${R[$1-p]} session list=${R[$1-l]}；1=符合）"; fi; }
+verdict 1  "40 天前 session（exp-0001、UUID、無 messages 的 UUID record）全部刪除"
+verdict 2  "12 小時前 session（keep-0002、UUID、mtime 40 天但 last_used 12h 的 UUID）兩檔皆保留"
 
-# 1 AC-176-01：cleanupPeriodDays=1，last_used_unix 40 天前的 .json + .messages.jsonl -> 啟動後兩檔皆刪除
-mkrec exp-0001 $OLD; printf 'old transcript\n' > "$HOME/.moda/sessions/exp-0001.messages.jsonl"
-run1
-if [ ! -e "$HOME/.moda/sessions/exp-0001.json" ] && [ ! -e "$HOME/.moda/sessions/exp-0001.messages.jsonl" ]; then
-  ok 1 "40 天前 session 兩檔皆被刪除"
-else
-  ng 1 "40 天前 session 兩檔未皆被刪除（sweep 未執行或未套用）"; ls "$HOME/.moda/sessions/" 2>/dev/null | head
-fi
+# 3 AC-176-03：cleanupPeriodDays=0 → 啟動失敗，stderr 含鍵名與 0
+newhome ac03; s=$(setf s0 '{"cleanupPeriodDays": 0}'); runp "$s"; e=$(cat "$D/stderr")
+echo "  [ac03] rc=$RC stderr=$(head -c 200 "$D/stderr" | tr '\n' ' ')"
+if [ $RC -ne 0 ] && grep -q 'cleanupPeriodDays' <<<"$e" && grep -qE '實際值為 0([^0-9]|$)' <<<"$e"; then ok 3 "0 → rc=$RC，stderr 含鍵名與實際值 0"
+else ng 3 "0 → rc=$RC，stderr 缺鍵名或實際值"; fi
 
-# 2 AC-176-02：同次啟動中，last_used_unix 12 小時前的兩檔皆保留
-mkrec keep-0002 $REC12; printf 'keep transcript\n' > "$HOME/.moda/sessions/keep-0002.messages.jsonl"
-run1
-if [ -e "$HOME/.moda/sessions/keep-0002.json" ] && [ -e "$HOME/.moda/sessions/keep-0002.messages.jsonl" ]; then
-  ok 2 "12 小時前 session 兩檔皆保留"
-else
-  ng 2 "12 小時前 session 兩檔未皆保留"; ls "$HOME/.moda/sessions/" 2>/dev/null | head
-fi
+# 4 AC-176-04：cleanupPeriodDays="30" → 啟動失敗，stderr 含鍵名
+newhome ac04; s=$(setf sstr '{"cleanupPeriodDays": "30"}'); runp "$s"
+echo "  [ac04] rc=$RC stderr=$(head -c 200 "$D/stderr" | tr '\n' ' ')"
+if [ $RC -ne 0 ] && grep -q 'cleanupPeriodDays' "$D/stderr"; then ok 4 "字串 \"30\" → rc=$RC，stderr 含鍵名"; else ng 4 "字串 \"30\" → rc=$RC"; fi
 
-# 3 AC-176-03：cleanupPeriodDays=0 -> 啟動失敗，stderr 含鍵名與 0
-out=$(timeout 60 "$BIN" --settings "$SB/s176-set-0.json" -p "x" </dev/null 2>&1); rc=$?
-if [ $rc -ne 0 ] && printf '%s\n' "$out" | grep -q 'cleanupPeriodDays' && printf '%s\n' "$out" | grep -q '0'; then
-  ok 3 "cleanupPeriodDays=0 導致啟動失敗，stderr 含鍵名與實際值 0"
-else
-  ng 3 "cleanupPeriodDays=0 未導致失敗或 stderr 缺鍵名/實際值（rc=$rc）"; printf '%s\n' "$out" | head -20
-fi
+verdict 5  "孤兒 messages.jsonl（orph-0005、UUID，mtime 40 天）刪除"
+verdict 6  "損壞 json（新／舊 mtime）皆保留"
 
-# 4 AC-176-04：cleanupPeriodDays="30"（字串）-> 啟動失敗，stderr 含鍵名
-out=$(timeout 60 "$BIN" --settings "$SB/s176-set-str.json" -p "x" </dev/null 2>&1); rc=$?
-if [ $rc -ne 0 ] && printf '%s\n' "$out" | grep -q 'cleanupPeriodDays'; then
-  ok 4 "cleanupPeriodDays=字串 導致啟動失敗，stderr 含鍵名"
-else
-  ng 4 "cleanupPeriodDays=字串 未導致失敗或 stderr 缺鍵名（rc=$rc）"; printf '%s\n' "$out" | head -20
-fi
+# 7 AC-176-07：sessions 目錄不存在 → 正常啟動、無額外輸出、exit 0
+D="$ROOT/ac07"; H="$D/home"; mkdir -p "$H" "$D/proj"; cd "$D/proj" || exit 2
+s=$(setf s1 '{"cleanupPeriodDays": 1}'); runp "$s"
+echo "  [ac07] rc=$RC stdout=$(head -c 120 "$D/stdout" | tr '\n' ' ') stderr=$(head -c 200 "$D/stderr" | tr '\n' ' ')"
+if [ $RC -eq 0 ] && [ "$(tr -d '\n' < "$D/stdout")" = STUB-OK ] && ! grep -qiE 'sweep|cleanup|panic' "$D/stderr"; then ok 7 "目錄不存在：rc=0，stdout 僅 STUB-OK，stderr 無 sweep／panic"
+else ng 7 "目錄不存在：rc=$RC"; fi
 
-# 5 AC-176-05：孤兒 messages.jsonl（無對應 json）、mtime 40 天 -> 啟動後 messages 檔被刪
-printf 'orphan transcript\n' > "$HOME/.moda/sessions/orph-0005.messages.jsonl"
-touch -d '40 days ago' "$HOME/.moda/sessions/orph-0005.messages.jsonl"
-run1
-if [ ! -e "$HOME/.moda/sessions/orph-0005.messages.jsonl" ]; then
-  ok 5 "孤兒 messages.jsonl（mtime 40 天）被刪除"
-else
-  ng 5 "孤兒 messages.jsonl 未被刪除"; ls "$HOME/.moda/sessions/" 2>/dev/null | head
-fi
+# 8 AC-176-08：雙 ommd 並行
+skip 8 "需兩個 ommd 同時啟動；環境規則禁止 ommd 背景執行（&／nohup／setsid），不可觸達"
 
-# 6 AC-176-06：損壞 json（非 JSON）mtime 很新 -> 不刪；mtime 很舊且不可解析 -> 不刪（保守）
-printf '{broken json\n' > "$HOME/.moda/sessions/brk-new.json"
-printf 'not json at all\n' > "$HOME/.moda/sessions/brk-old.json"; touch -d '40 days ago' "$HOME/.moda/sessions/brk-old.json"
-run1
-if [ -e "$HOME/.moda/sessions/brk-new.json" ] && [ -e "$HOME/.moda/sessions/brk-old.json" ]; then
-  ok 6 "損壞 json（新舊 mtime）皆未被刪除（保守）"
-else
-  ng 6 "損壞 json 被誤刪"; ls "$HOME/.moda/sessions/" 2>/dev/null | head
-fi
+# 9 AC-176-09：非 debug 零輸出、OMMD_DEBUG=1 一行統計、json 不污染
+newhome ac09; s=$(setf s1 '{"cleanupPeriodDays": 1}'); mkrec "$(U)" $((NOW-40*DAY))
+runp "$s"; echo "  [ac09a] rc=$RC stdout=$(head -c 120 "$D/stdout" | tr '\n' ' ') stderr=$(head -c 200 "$D/stderr" | tr '\n' ' ')"
+if [ $RC -eq 0 ] && [ "$(tr -d '\n' < "$D/stdout")" = STUB-OK ] && ! grep -qi 'sweep' "$D/stderr"; then ok 9a "非 debug：stdout 僅 STUB-OK，stderr 無 sweep 行"; else ng 9a "非 debug 有 sweep 輸出或失敗 rc=$RC"; fi
+mkrec "$(U)" $((NOW-40*DAY))
+HOME="$H" OMMD_DEBUG=1 timeout 60 "$BIN" --settings "$s" -p "reply OK" </dev/null >"$D/stdout" 2>"$D/stderr"; RC=$?
+SL=$(grep -c 'session cleanup sweep:' "$D/stderr"); echo "  [ac09b] rc=$RC sweep 行數=$SL：$(grep 'session cleanup sweep:' "$D/stderr" | head -2)"
+if [ $RC -eq 0 ] && [ "$SL" -eq 1 ] && grep -qE 'candidates=[0-9]+ deleted=[1-9][0-9]* skipped=[0-9]+ errors=[0-9]+' "$D/stderr" && ! grep -q 'sweep' "$D/stdout"; then
+  ok 9b "OMMD_DEBUG=1：stderr 恰一行統計（含 deleted≥1），stdout 無"; else ng 9b "debug 統計行不符（行數=$SL rc=$RC）"; fi
+mkrec "$(U)" $((NOW-40*DAY))
+HOME="$H" timeout 60 "$BIN" --settings "$s" -p "reply OK" --output-format json </dev/null >"$D/stdout" 2>"$D/stderr"; RC=$?
+echo "  [ac09c] rc=$RC stdout 頭=$(head -c 120 "$D/stdout" | tr '\n' ' ')"
+if [ $RC -eq 0 ] && jq -e '.result=="STUB-OK"' "$D/stdout" >/dev/null 2>&1; then ok 9c "--output-format json：stdout 為單一合法 JSON（result=STUB-OK）"; else ng 9c "json stdout 被污染或失敗 rc=$RC"; fi
 
-# 7 AC-176-07：目錄不存在（首次執行）-> 正常啟動、exit 0
-HOME7="$SB/qa7-home"; rm -rf "$HOME7"; mkdir -p "$HOME7"
-out7=$(HOME="$HOME7" timeout 60 "$BIN" --settings "$SB/s176-set-1.json" session list </dev/null 2>&1); rc7=$?
-if [ $rc7 -eq 0 ]; then
-  ok 7 "目錄不存在時正常啟動，exit 0；首行：$(printf '%s' "$out7" | head -1)"
-else
-  ng 7 "目錄不存在時啟動失敗 rc=$rc7"; printf '%s\n' "$out7" | head -20
-fi
+# 10 AC-176-10：未設鍵 → 預設 30 天
+newhome ac10; s=$(setf sdef '{}'); X=$(U); Y=$(U)
+mkrec old-0010 $((NOW-35*DAY)); mkrec keep-0010 $((NOW-29*DAY)); mkrec "$X" $((NOW-35*DAY)); mkrec "$Y" $((NOW-29*DAY))
+runp "$s"; echo "  [ac10] rc=$RC 啟動後：$(lsS)"
+if gone "$S/old-0010.json" "$S/old-0010.messages.jsonl" "$S/$X.json" "$S/$X.messages.jsonl" && there "$S/keep-0010.json" "$S/keep-0010.messages.jsonl" "$S/$Y.json" "$S/$Y.messages.jsonl"; then
+  ok 10 "預設 30 天：35 天前刪、29 天前留（非 UUID 與 UUID 各一）"; else ng 10 "預設 30 天行為不符"; fi
 
-# 8 AC-176-08：兩個 ommd 同時啟動（雙 sweep）-> 無 panic、exit 皆 0
-skip 8 "需兩個 ommd 同時啟動；沙盒安全規則禁止將 ommd 放入背景（&/nohup/setsid），不可觸達；改以單一啟動的冪等性驗證（見驗收檔）"
+# 11 AC-176-11：--no-session-persistence 仍 sweep
+newhome ac11; s=$(setf s1 '{"cleanupPeriodDays": 1}'); X=$(U)
+mkrec pers-0011 $((NOW-40*DAY)); mkrec "$X" $((NOW-40*DAY))
+runp "$s" --no-session-persistence; echo "  [ac11] rc=$RC 啟動後：$(lsS)"
+if [ $RC -eq 0 ] && gone "$S/pers-0011.json" "$S/pers-0011.messages.jsonl" "$S/$X.json" "$S/$X.messages.jsonl" && [ -z "$(ls -A "$S")" ]; then
+  ok 11 "--no-session-persistence：過期檔刪除，且未新增本次 session 檔"; else ng 11 "--no-session-persistence 行為不符 rc=$RC"; fi
 
-# 9 AC-176-09：--debug → stderr 一行 sweep 統計（部署版本未提供 --debug 旗標→skip）；非 debug → 零輸出；--print --output-format json stdout 無污染
-out9=$(timeout 60 "$BIN" --settings "$SB/s176-set-1.json" session list </dev/null 2>/dev/null); rc9=$?
-if [ $rc9 -eq 0 ]; then
-  ok 9a "非 debug 啟動 stdout 無 sweep 污染（exit 0）"
-else
-  ng 9a "非 debug 啟動失敗 rc=$rc9"; printf '%s\n' "$out9" | head -20
-fi
-if timeout 60 "$BIN" --debug </dev/null >/dev/null 2>&1; then
-  : # --debug 存在，統計行驗證略
-else
-  skip 9b "--debug 旗標未於部署版本提供，AC-176-09 sweep 統計行無法黑箱驗證"
-fi
-outj=$(timeout 60 "$BIN" --settings "$SB/s176-set-1.json" --print --output-format json "x" </dev/null 2>/dev/null); rcj=$?
-if [ $rcj -eq 0 ] && printf '%s\n' "$outj" | grep -q '^{'; then
-  ok 9c "--print --output-format json stdout 為純 json（無 sweep 污染）"
-else
-  ng 9c "--print --output-format json stdout 非純 json 或失敗（rc=$rcj）"; printf '%s\n' "$outj" | head -20
-fi
+# 12 AC-176-12：/resume picker
+skip 12 "/resume picker 為互動式；已刪 session 檔案不存在（#1）即不可能被列出，picker 本身未黑箱實操"
 
-# 10 AC-176-10：未設鍵（全新 HOME，預設 30 天）；35 天前被刪、29 天前保留
-mkrec old-0010 $DAY35; printf 'old\n' > "$HOME/.moda/sessions/old-0010.messages.jsonl"
-mkrec keep-0010 $DAY29; printf 'keep\n' > "$HOME/.moda/sessions/keep-0010.messages.jsonl"
-timeout 60 "$BIN" --settings "$SB/s176-set-default.json" session list </dev/null 2>&1 >/dev/null
-d35=0; d29=0
-[ ! -e "$HOME/.moda/sessions/old-0010.json" ] && d35=1
-[ -e "$HOME/.moda/sessions/keep-0010.json" ] && d29=1
-if [ $d35 -eq 1 ] && [ $d29 -eq 1 ]; then
-  ok 10 "預設 30 天：35 天前被刪、29 天前保留"
-else
-  ng 10 "預設 30 天行為不符（35 天前刪=$d35，29 天前保留=$d29）"; ls "$HOME/.moda/sessions/" 2>/dev/null | head
-fi
+verdict 13 "過期 plan（sess-0013-1、UUID-1）刪除，較新 plan 保留"
+# 13 補充：唯讀自訂 plansDirectory 不影響啟動
+newhome ac13ro; RO="$D/ro-plans"; mkdir -p "$RO"; X=$(U); printf 'old\n' > "$RO/$X-1.md"; touch -d '40 days ago' "$RO/$X-1.md"; chmod 555 "$RO"
+s=$(setf sro "{\"cleanupPeriodDays\": 1, \"permissions\": {\"plansDirectory\": \"$RO\"}}"); runp "$s"
+echo "  [ac13ro] rc=$RC stdout=$(head -c 60 "$D/stdout" | tr '\n' ' ') stderr=$(head -c 200 "$D/stderr" | tr '\n' ' ') 唯讀目錄內：$(ls "$RO" | tr '\n' ' ')"
+chmod 755 "$RO"
+if [ $RC -eq 0 ] && [ "$(tr -d '\n' < "$D/stdout")" = STUB-OK ]; then ok 13ro "唯讀 plansDirectory：rc=0，正常回應"; else ng 13ro "唯讀 plansDirectory 影響啟動 rc=$RC"; fi
 
-# 11 AC-176-11：--no-session-persistence 啟動仍執行 sweep（刪舊檔）
-mkrec pers-0011 $OLD; printf 'pers\n' > "$HOME/.moda/sessions/pers-0011.messages.jsonl"
-timeout 60 "$BIN" --settings "$SB/s176-set-1.json" --no-session-persistence session list </dev/null 2>&1 >/dev/null
-if [ ! -e "$HOME/.moda/sessions/pers-0011.json" ]; then
-  ok 11 "--no-session-persistence 啟動仍刪除過期檔"
-else
-  ng 11 "--no-session-persistence 啟動未刪除過期檔（sweep 未執行）"; ls "$HOME/.moda/sessions/" 2>/dev/null | head
-fi
-
-# 12 AC-176-12：/resume picker 不列出已被 sweep 刪除的 session
-skip 12 "/resume picker 為互動式，沙盒不可觸達；以 session list / 檔案不存在驗證已刪 session 不出現（見驗收檔）"
-
-# 13 AC-176-13：cleanupPeriodDays=1；mtime 40 天前 plan 檔被刪除，較新 plan 檔保留；唯讀 plansDirectory 不影響啟動（原始碼/設定證據見驗收檔）
-mkdir -p "$HOME/.moda/plans"
-printf 'old plan\n' > "$HOME/.moda/plans/sess-0013-1.md"; touch -d '40 days ago' "$HOME/.moda/plans/sess-0013-1.md"
-printf 'new plan\n' > "$HOME/.moda/plans/sess-0013-2.md"
-run1
-if [ ! -e "$HOME/.moda/plans/sess-0013-1.md" ] && [ -e "$HOME/.moda/plans/sess-0013-2.md" ]; then
-  ok 13 "過期 plan 檔被刪除，較新 plan 檔保留"
-else
-  ng 13 "plan 檔清理不符"; ls "$HOME/.moda/plans/" 2>/dev/null | head
-fi
-
+echo "  stub 請求：$(wc -l < "$ROOT/stub.log") 筆，key!=K：$(grep -c '!=K' "$ROOT/stub.log")"
 exit $fail
