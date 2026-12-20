@@ -225,7 +225,8 @@ impl Classifier {
 
     /// 對一個工具動作進行分類，回傳 verdict 與失敗資訊。
     ///
-    /// `args_summary` 應為工具引數的縮減摘要（不含機密），僅供 debug log。
+    /// 分類器 prompt 帶完整參數（遮罩機密、超長截斷，見 `prompt.rs`，D-082）；
+    /// debug log 只記 `summarize_args` 的鍵名摘要（NFR-180-04）。
     pub async fn classify(
         &self,
         tool_name: &str,
@@ -241,8 +242,6 @@ impl Classifier {
             "classifier_request_started session={session_id} model={model_name} tool={tool_name} args={args_summary}"
         ));
 
-        // 建立分類器 prompt：純文字，只要求模型回覆 allow 或 deny，
-        // 不帶工具 schema，不注入主對話系統提示（FR-180-09）。
         let prompt = prompt::build_classifier_prompt(tool_name, tool_args);
 
         let result = timeout(self.timeout, self.model.generate(&prompt, None)).await;
