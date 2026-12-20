@@ -37,7 +37,7 @@
   - 設定 `"deniedMcpServers": [{ "serverUrl": "https://<host>/mcp" }]`。
   - 該 URL 下所有名稱的 server 都不出現。
   - 正規化：寫成 `HTTPS://<HOST>/mcp/` 時效果相同；`https://<host>/mcp2` 不受影響（精確比對）。
-- AC-115-03：同時設定 `{ "serverName": … }` 與 `{ "serverUrl": … }` 兩種項目時，兩者都生效。
+- AC-115-03：設定 `"deniedMcpServers": [{ "serverName": "example" }, { "serverUrl": "https://<host2>/mcp" }]`，兩者都生效：名稱為 `example` 的 server 與 `https://<host2>/mcp` 下的所有 server 都不出現。
 - AC-115-06：形狀錯誤。
   - 設定 `"deniedMcpServers": ["name:example"]`（字串元素）或 `[{ "foo": "x" }]` 時，載入報錯。
   - 錯誤訊息含設定檔路徑與元素索引（例 `deniedMcpServers[0]`）。
@@ -61,7 +61,7 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
 - 被隱藏項目在 telemetry 中是否計數，未述明。
   - **已裁決（Lead）：** 不計數，本專案沒有對應的遙測。
 - OQ-4（PM，2026-12-20 SA 對照官方文件新增）：CC managed-mcp 文件與 Lead 裁決的範圍有兩處差異。
-  - 差異一：CC 的 `deniedMcpServers` 還接受 `{ "serverCommand": [...] }`（stdio server 依指令精確比對）。
+  - 差異一：CC 的 `deniedMcpServers` 還接受 `{ "serverCommand": ["python", "/usr/local/bin/unapproved-server.py"] }`（文件原例；stdio server 依指令精確比對）。
   - 差異二：CC 的 `serverUrl` 支援 `*` 萬用字元，原文例 `{ "serverUrl": "https://*.untrusted.example.com/*" }`。
   - 來源：https://code.claude.com/docs/en/managed-mcp「Policy-based control with allowlists and denylists」，2026-12-20 讀取。
   - 本次只依 Lead 裁決修訂，沒有把這兩項加進 FR；SA-124 已依裁決實作並 PASS。
