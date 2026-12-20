@@ -13,3 +13,13 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）；不直接執行 gh；PR #517 關閉由使用者在 GitHub 執行；排除理由：分支反覆與 main 衝突且 CI 連續失敗，資源不應繼續投入。
 
 ## Reply
+
+**lead 裁決：排除 D-067 出 v0.9.0**
+理由：PR #517 退回達輪數上限（7 次），分支反覆與 main 衝突且 CI 連續失敗（run 50651118175），資源不應繼續投入。D-067 需求（default／acceptEdits／plan 下工作目錄外讀取需核准，對標 CC）仍有效，延到下一版。PR #517 建議使用者在 GitHub 關閉（lead 不直接執行 gh）。
+
+release-plan.sh 執行輸出：
+（注意：D-067 在 main 上沒有批次合併「Merge branch 'D-067-…' into batch-…」，排除不會生效）
+release.sh --dry-check：RELEASE WOULD-RUN v0.8.0-rc.16 v0.9.0-rc.5 main 3c7801c77
+PLAN OK 自動版號 排除 SA-305 SA-210 D-067 3c7801c77
+
+**PLAN OK**
