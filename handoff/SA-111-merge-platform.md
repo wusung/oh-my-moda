@@ -37,3 +37,5 @@ cf2d57541 SA-111: Redo 自動 recap 接上終端焦點偵測與 sessionRecap 開
 - AC-092-05：`-p` 不出現 recap（未改非互動路徑）。
 
 未做（範圍外）：FR-092-05（Slack／Teams／雲端排程來源只回 notice；ommd 無這些來源，依 backlog REQ-090 條件相依可略過）。
+
+**已合入：** PR #535 ea0ee044b6ec7059ea68e65387f3cc678babee45（pr_merge.py）
