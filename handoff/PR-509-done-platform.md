@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50640457631 base=50639920396 known=5`（build-test 5 個 d060_max_tokens 已知失敗，不新增失敗）
+- 報告：新建 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-070.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-070.md（含三次退回：兩次衝突 head 936685999／7d77841da、CI FAIL run 50608979476 head 618b5e26a）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「auto mode 明示 --permission-prompts auto 不送分類器（D-070）」段；commit 39f33d969
+- 清理：worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-070-swe-20261997 已移除；分支 D-070-swe-20261997 已以 -d 刪除
+- 通知：已以 herdr 通知 lead（wD:pT）
+**收尾完成：** 2026-12-21 00:40
+**Done：** 2026-12-21 00:40
