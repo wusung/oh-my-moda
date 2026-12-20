@@ -1,34 +1,33 @@
 **Task ID:** SA-111
-**PR:** #331 https://github.com/wusung/oh-my-moda/pull/331
-**分支：** SA-111-swe-20261723
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-111-swe-20261723
-**Head：** 2b91e020484a3329e33d13aa84d15bc8bbf03b0e
-**標題：** SA-111 實作 Session recap (/recap)
-**開立：** task_pr.py 2026-12-18 21:03:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #535 https://github.com/wusung/oh-my-moda/pull/535
+**分支：** SA-111-swe-20262057
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-111-swe-20262057
+**Head：** b9aea8af6a6d18022288e26a6982e748726f4377
+**標題：** Redo 自動 recap 接上終端焦點偵測與 sessionRecap 開關
+**開立：** task_pr.py 2026-12-21 01:11:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-111
-分支: SA-111-swe-20261723
-worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-111-swe-20261723/oh-my-moda
-派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-111-swe-20261723.md
+**Task ID:** SA-111
+**分支:** SA-111-swe-20262057
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-111-swe-20262057
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-111-swe-20262057.md
+**REQ:** docs/requirements/sa/REQ-092-session-recap.md
 
-git log --oneline main..HEAD:
-2b91e0204 SA-111: 修 CI lint 模組化違規（args.rs 與 interactive_loop 超標）
-fc0b41d43 SA-111: 實作 Session recap (/recap)
+本次修正（解 PR #535 兩項退回，SA-111-verify-fail.md）：
 
-本次修正與原因:
-- 原 PR #331 CI lint FAIL（run 50293110615，job=lint）：module_lint 新增 2 違規。
-  1) args.rs 802 > 800（新違規）：加入 Commands::Recap 讓 args.rs 超 2 行。修正：移除 2 個 struct 欄位間空白行，回到 800 行以內。
-  2) interactive.rs::interactive_loop 311 > 基準 270（變大）：互動迴圈 inline 加入自動 recap 狀態與顯示邏輯。修正：抽出 AutoRecap 狀態機，interactive_loop 311→267（低於基準 270，SHRINK）。
-  3) recap.rs should_show_auto_recap 因互動迴圈改用 AutoRecap 而變 dead code，加 #[allow(dead_code)] 避免新增警告。
-- scripts/module-baseline.json 下修 interactive_loop 270→267、merge_and_validate 123→120、移除 tool/edit.rs 65（已符合），與修正同一 commit。
-- 新增 docs/notes/swe/SA-111.md 本輪筆記（結果、根因、教訓）。
+1. `git merge main` 併入 main（不 rebase／force），解 PR #535 與 main 的衝突；唯一內容衝突於 `oh-my-moda/crates/oh-my-moda-ui/src/stdin_gate.rs` 的 `has_pending()` 註解，已保留 REQ-092 與 REQ-091 說明。
+2. 本地 `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast`：唯 `oh-my-moda-cli --test auth_status`（3）、`--test sa074_run_loop`（1）、`oh-my-moda-agent --lib` auth/loop_（4）失敗，皆為本機環境（無憑證／無模型端點），與 SA-111 變更無關（前述檔皆非本任務異動，cf2d57541 未碰過）；CI 仍為最終判定。
+3. 同步寫入 `docs/notes/swe/SA-111.md` 2026-12-21 swe-20262066 筆記（結果／根因／教訓）。
 
-驗收條件:
-- cargo check --workspace --tests：無 error、無新增 warning。
-- cargo test --workspace --no-fail-fast：0 失敗（recap 8 單元測試皆通過）。
-- `ommd recap --session-id <uuid>` 輸出 ≤400 字元單行摘要。
-- 互動式 `/recap` 隨時可用；自動 recap 依 sessionRecap 預設開啟。
-- module_lint --base main：MODULE-LINT OK。
+`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-111-swe-20262057 log --oneline main..HEAD`：
+747d01498 SA-111: 以 git merge main 解 PR #535 與 main 的衝突，並同步 swe 筆記
+cf2d57541 SA-111: Redo 自動 recap 接上終端焦點偵測與 sessionRecap 開關
 
-**已合入：** PR #331 6aac9ba4ca640a4a5a306b1ef613b0c5a8e34471（pr_merge.py）
+驗收條件（docs/acceptance/SA-111.md，PM 2026-12-20 08:55）：
+- AC-092-01：≥3 回合、閒置 ≥3 分、切走終端機再切回 → 出現一行 `※ recap: …`（≤400 字）；再切走切回不重複。
+- AC-092-02：<3 回合時切走切回不顯示。
+- AC-092-03：`/recap` 立即輸出摘要，≤400 字。
+- AC-092-04：`/config sessionRecap off` 後閒置切回不顯示；`/config sessionRecap on` 後恢復。
+- AC-092-05：`-p` 不出現 recap（未改非互動路徑）。
+
+未做（範圍外）：FR-092-05（Slack／Teams／雲端排程來源只回 notice；ommd 無這些來源，依 backlog REQ-090 條件相依可略過）。

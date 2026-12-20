@@ -111,9 +111,10 @@ class State(Base):
     def test_green_and_unknown(self):
         j = self.runs((5, "d", "completed", "success", "2026-12-16T05"), (1, "a", "completed", "failure", "2026-12-16T01"))
         with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run_json", return_value=j), \
-                mock.patch.object(L, "run") as r:
+                mock.patch.object(L, "run", return_value=(0, "RUN 5 commit=d\nJOB build-test success\nCI PASS 5\n", "")) as r:
             self.assertEqual(M.main_state(self.ctx, write=False)["status"], "pass")
-            r.assert_not_called()
+            self.assertEqual(r.call_count, 1, "success run 只查一次是否略過 cargo test")
+            self.assertEqual(r.call_args[0][0][-6:], ["--branch", "main", "--timeout", "0", "--require", ""])
         with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run_json", return_value=None):
             self.assertEqual(M.main_state(self.ctx, write=False)["status"], "unknown")
 
@@ -264,6 +265,46 @@ class Shared(Base):
         self.assertIsNone(M.shared_fail(self.ctx, 1, "CI NEWFAIL 1 cli::t_a run=1 base=2\n", now=self.NOW), "沒有 branch= 不查")
 
 
+class SkippedRun(Base):
+    """2026-12-20：815599e00／be80dd119 只改文件（build-test「略過：只改文件」、cargo test skipped）被當「上次綠」，
+    同一 d060 失敗連開 3 張 triage 單（28a37c105b61、93a593a0b9cf、72d19985fa82）。略過的 run 不算綠也不算紅。"""
+    SKIP = "RUN 8 commit=d\nJOB build-test success\nSKIPPED 8 build-test 只改文件（handoff／docs／tasks／*.md），cargo build／test 未執行\nCI PASS 8\n"
+    FAIL = "RUN 1 commit=a\nJOB build-test failure\nFAILED cli::d060\nCI FAIL 1 tests=1 cli::d060\n"
+
+    def test_skipped_run_not_green(self):
+        j = State.runs(self, (8, "d", "completed", "success", "2026-12-20T08"), (1, "a", "completed", "failure", "2026-12-20T01"))
+        out = lambda cmd, *a, **k: (0, self.SKIP, "") if "--branch" in cmd else (1, self.FAIL, "")   # noqa: E731
+        with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run_json", return_value=j), \
+                mock.patch.object(L, "run", side_effect=out) as r:
+            st = M.main_state(self.ctx)
+            self.assertEqual((st["status"], st["sha"], st["tests"], st["skipped"]), ("fail", "a" * 40, ["cli::d060"], ["8"]),
+                             "最新 run 略過 cargo test → 以更舊、有跑 cargo test 的 run 判定")
+            self.assertEqual(r.call_count, 2)
+            self.assertEqual(M._verdict(self.ctx, "8"), "skip")
+            self.assertFalse(M.run_green(self.ctx, "8", "success", "d" * 40), "略過 cargo test 的 success run 不算綠")
+            self.assertEqual(r.call_count, 2, "run-verdict 永久快取，不重查")
+            (self.ctx.pump_dir / "main-ci-state").unlink()
+            j = State.runs(self, (8, "d", "completed", "success", "2026-12-20T08"))
+            with mock.patch.object(L, "run_json", return_value=j):
+                self.assertEqual(M.main_state(self.ctx)["status"], "unknown", "最近的 run 都略過 → 看不出狀態（不當綠）")
+        self.assertTrue(M.run_green(self.ctx, "99", "success"), "沒給 sha、沒判過 → 照舊當綠")
+        with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run", return_value=(0, "RUN 9 commit=e\nCI PASS 9\n", "")):
+            self.assertTrue(M.run_green(self.ctx, "9", "success", "e" * 40), "有跑 cargo test 的 success run 算綠")
+        self.assertEqual(M._verdict(self.ctx, "9"), "pass")
+        with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run", return_value=(3, "CI ERROR gh", "")):
+            self.assertTrue(M.run_green(self.ctx, "10", "success", "f" * 40), "查不到 → 照舊當綠、不快取")
+        self.assertEqual(M._verdict(self.ctx, "10"), "")
+
+    def test_skipped_docs_run_with_nonblocking_failure(self):
+        """只改文件、只有 windows-build 失敗（conclusion failure、CI PASS＋SKIPPED）→ 也是略過，不記 pass。"""
+        j = State.runs(self, (8, "d", "completed", "failure", "2026-12-20T08"), (1, "a", "completed", "failure", "2026-12-20T01"))
+        out = lambda cmd, *a, **k: (0, self.SKIP, "") if "d" * 40 in cmd else (1, self.FAIL, "")   # noqa: E731
+        with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run_json", return_value=j), \
+                mock.patch.object(L, "run", side_effect=out):
+            self.assertEqual(M.main_state(self.ctx)["sha"], "a" * 40)
+        self.assertFalse(M.run_green(self.ctx, "8", "failure"))
+
+
 class Resolved(unittest.TestCase):
     """2026-12-17：已修的 MAIN-CI-fail 單（PR 紀錄已歸檔／分支已合併／之後 main 綠過）不再派 swe；main 紅了卻沒有單 → triage 單。"""
     def setUp(self):
@@ -329,7 +370,12 @@ class Resolved(unittest.TestCase):
         (self.ctx.pump_dir / "main-red-check").touch()
         out, r = self.dispatch([("9", "f" * 40, "failure"), ("8", fixed, "success")])
         self.assertEqual(out, f"MAINFIX SKIP {self.tid} 已修（main {fixed[:12]} 之後 CI 已綠，run 8）")
-        self.assertEqual(nongit(r), [])
+        self.assertEqual([c[-6:] for c in nongit(r)], [["--branch", "main", "--timeout", "0", "--require", ""]], "只查 run 8 是否略過 cargo test")
+        (self.ctx.pump_dir / f"main-fix-try-{self.tid}").unlink()
+        (self.ctx.pump_dir / "run-verdict-8").write_text("skip\n")
+        out, r = self.dispatch([("9", "f" * 40, "failure"), ("8", fixed, "success")])
+        self.assertEqual(out, "MAINFIX SWE-FIX STARTED swe-9 wD:p9", "之後只有略過 cargo test 的 run → 不算已修")
+        (self.ctx.pump_dir / "run-verdict-8").unlink()
         out, r = self.dispatch([("9", "f" * 40, "failure")])
         self.assertIn("秒內已試過", out)
         (self.ctx.pump_dir / f"main-fix-try-{self.tid}").unlink()
@@ -354,13 +400,14 @@ class Resolved(unittest.TestCase):
                 self.assertIn(want, body)
             self.assertNotIn("green base", body, "上次綠之前的 commit 不列")
             self.assertNotIn("JOB build-test", body)
-            self.assertEqual(len(nongit(r)), 1, "只跑 ci-result.sh，不派 swe")
-            self.assertTrue(nongit(r)[0][1].endswith("ci-result.sh"))
+            self.assertEqual(len(nongit(r)), 2, "只跑 ci-result.sh（run 900 是否略過 cargo test＋失敗行），不派 swe")
+            self.assertTrue(all(c[1].endswith("ci-result.sh") for c in nongit(r)))
+            self.assertEqual(json.loads((self.ctx.pump_dir / f"main-red-sig-{red[:12]}").read_text()), ["tests", RED["tests"]])
             self.assertEqual(M.fix_dispatch(self.ctx), "MAINFIX NONE", "節流")
             (self.ctx.pump_dir / "main-red-check").unlink()
             t.unlink()
             self.assertEqual(M.fix_dispatch(self.ctx), "MAINFIX NONE", "同一失敗 commit 只寫一次（.pump 標記）")
-            self.assertEqual(len(nongit(r)), 1)
+            self.assertEqual(len(nongit(r)), 2)
             mr.assert_called()
 
     def test_red_with_open_ticket_or_pending_task(self):
@@ -378,6 +425,43 @@ class Resolved(unittest.TestCase):
             self.assertEqual(M.fix_dispatch(self.ctx), "MAINFIX NONE", "main 綠 → 不寫")
             self.assertEqual(nongit(r), [])
 
+
+    D060 = ["cli::d060_a", "cli::d060_b"]
+
+    def red_after_ticket(self, old_reply, tests, skip_runs=()):
+        """72d19985fa82 重播：舊 triage 單（ci-result 行＋Reply）之後 main 有略過 cargo test 的 run，再一個 commit 跑 cargo test 失敗。"""
+        p = self.ticket(self.tid, kind="triage")
+        p.write_text("**Task ID:** x\n> JOB build-test failure\n" + "".join(f"> FAILED {k}\n" for k in self.D060)
+                     + "> CI FAIL 1 tests=2 x\n## Reply\n" + old_reply + "\n")
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "docs only")
+        docs = git(self.root, "rev-parse", "HEAD")
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "D-071 acceptance")
+        red = git(self.root, "rev-parse", "HEAD")
+        (self.ctx.pump_dir).mkdir(parents=True, exist_ok=True)
+        (self.ctx.pump_dir / "run-verdict-905").write_text("skip\n")   # docs 的 run：略過 cargo test
+        (self.ctx.pump_dir / "run-verdict-904").write_text("pass\n")   # green base：有跑 cargo test 的綠
+        st = dict(RED, sha=red, run="906", tests=tests, jobs=["build-test"], aborts=[])
+        ci = "RUN 906 commit=x\nJOB build-test failure\n" + "".join(f"FAILED {k}\n" for k in tests) + "CI FAIL 906 tests=2 x\n"
+        with mock.patch.object(M, "main_state", return_value=st), mock.patch.object(M, "_repo", return_value="me/r"), \
+                mock.patch.object(M, "main_runs", return_value=[("906", red, "failure"), ("905", docs, "success"), ("904", self.green, "success")]), \
+                mock.patch.object(L, "run", side_effect=sh((1, ci, ""))) as r:
+            return M.fix_dispatch(self.ctx), red, r
+
+    def test_same_signature_after_nofix_no_new_ticket(self):
+        out, red, r = self.red_after_ticket("**不需修：** 修正已由 PR #514 涵蓋", self.D060)
+        self.assertEqual(out, f"MAINFIX SKIP MAIN-CI-fail-{red[:12]} 同一失敗已有 {self.tid}-triage.md")
+        self.assertEqual(sorted(p.name for p in (self.root / "handoff").glob("MAIN-CI-fail-*")), [f"{self.tid}-triage.md"])
+        self.assertEqual(nongit(r), [], "略過 cargo test 的 run 已判過，不查 GitHub、不跑 ci-result.sh")
+        self.assertIn(self.tid, (self.ctx.pump_dir / f"main-red-dup-{red[:12]}").read_text())
+
+    def test_different_signature_opens_new_ticket(self):
+        out, red, r = self.red_after_ticket("**不需修：** 修正已由 PR #514 涵蓋", ["cli::other"])
+        tid = f"MAIN-CI-fail-{red[:12]}"
+        self.assertEqual(out, f"MAINFIX TRIAGE {tid} {self.root / 'handoff' / f'{tid}-triage.md'}")
+        body = (self.root / "handoff" / f"{tid}-triage.md").read_text()
+        self.assertIn("> FAILED cli::other", body)
+        self.assertIn(f"上次綠 {self.green[:12]}", body, "略過 cargo test 的 run 不是上次綠")
+        self.assertEqual(M.ticket_sig(self.ctx, self.tid), ["tests", self.D060], "舊單沒有 .pump 簽章 → 解析單內 FAILED 行")
 
     def test_nonblocking_main_no_triage(self):
         """8eead3b2be0d／866d75a65776 重播：main 最新 run 只有 windows-build 失敗（CI PASS）→ 不寫 MAIN-CI-fail triage 單；

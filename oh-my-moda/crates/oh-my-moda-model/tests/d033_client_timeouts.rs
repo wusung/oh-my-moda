@@ -24,6 +24,7 @@ fn model(addr: std::net::SocketAddr) -> AnthropicModel {
             read: READ_TIMEOUT,
         },
     )
+    .with_default_max_tokens(32_000) // D-060：固定預設，不抓模型清單（stub 只收一個請求）
 }
 
 /// 讀完 HTTP 請求（標頭＋Content-Length 本體）。

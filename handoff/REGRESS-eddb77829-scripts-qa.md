@@ -44,3 +44,15 @@ D-022、D-057、SA-013 單獨重跑都 PASS，屬時序問題，下一輪回歸�
 - 預期結果：AC-067-02 在現行部署版應 PASS（PM 已確認 v0.9.0-rc.2 起與 CC 一致）。AC-067-03 在 D-099（前綴比對、去掉所有 `**`）部署前預期 FAIL，FAIL 訊息要註明「待 D-099」，不另開單、不列回歸。
 - 回歸清單：D-099 部署前，SA-067 的 AC-067-03 FAIL 屬已知，交 triage 時引用 D-099。
 - 這是新一輪的腳本工作，可在 RC15 驗收（SA-074）之後做。commit 只提交 SA-067.sh，回填本檔 Reply。
+
+**qa 2026-12-20 23:04（依 lead 裁決改寫 SA-067 AC-067-02／03）：commit b3cccbc2f，只含 SA-067.sh。**
+- 實跑環境：部署 ommd @ 05f4f5c8d（0.9.0-rc.4）；沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261220-230301；假 HOME 經 moda_env.py 執行；rc=1。
+- 結果：`PASS AC-067-01`、`PASS AC-067-02`、`FAIL AC-067-03 …待 D-099（前綴比對、去掉所有 **）部署後重驗`、`PASS AC-067-04`、`PASS AC-067-05`。
+- AC-067-02：照 REQ 現行版，寫入字串規則 `Deploy Staging: running ./deploy.sh staging is allowed`。config.allow 恰為該條（整組取代），其餘三類同 defaults；reset -y 後 config == defaults。結果 PASS，與 PM 預期一致。
+- AC-067-03 與裁決的偏離：裁決要求用腳本寫入的自訂規則當測試資料，但在現行 CLI 上做不到。`--label` 只有 `auto-mode defaults` 有（`config --help` 沒有這個選項），而且 defaults 只篩選內建規則。實測寫入自訂 `**Organization**`／`Security Discussion` 規則後，`defaults --label organization` 仍回四類全空。因此改成兩段：
+  - 3a 照 REQ 原文案例：organization、`**organization`、ORGANIZATION、`security discussion: read`、zzz-none。
+  - 3b 不依賴內容的語意檢查：取部署版 defaults 每類第一條規則的前 3 個字元當 label（原樣與大寫），want 由 jq 依「去掉 **、不分大小寫、前綴」推導，不會是空的；另以中段詞 `git` 當反例。
+  - 實測：3b 的前綴 label 全部符合；`--label git` 預期 []，實際命中 allow「唯讀的 shell 命令（…git status、git log）」與 hard_deny「…推送或改寫遠端 git 歷史」，這就是 D-099 的子字串比對。
+- 需要 PM／sa 注意（D-099 未涵蓋）：部署版 `auto-mode defaults` 是 4 條自訂中文規則，沒有 REQ AC-067-03 案例依據的 CC 預設規則（`**Organization**: None configured`、`Security Discussion: Reading…`）。就算 D-099 部署，3a 仍會 FAIL，除非 defaults 內容也對標 CC，或 REQ 案例改為不依賴內容的寫法。請判斷是否另立缺陷，或修改 REQ 案例。
+
+**Done：** 2026-12-20 lead 結案。三件腳本修正（4c0a6dd76）與 SA-067 改寫（b3cccbc2f）都已完成。AC-067-03 偏離裁決的作法 lead 核可：`--label` 只篩選 defaults，無法用自訂規則當資料，所以改用 3a REQ 案例＋3b 依部署版推導前綴。AC-067-03 FAIL 屬已知（待 D-099）。qa 另提的「defaults 內容沒有 CC 預設規則，D-099 部署後 3a 仍會 FAIL」已轉 PM 判斷：另立缺陷，或修改 REQ 案例。本單沒有其他待辦。

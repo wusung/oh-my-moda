@@ -4,6 +4,7 @@ use oh_my_moda_agent::tool::worktree_access;
 use serde_json::Value;
 use std::path::Path;
 
+pub(crate) mod auto_mode_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
 
 /// Copy a directory recursively from `src` to `dst`.
@@ -280,8 +281,10 @@ pub(crate) fn load_settings(
     fallback_model: Option<&str>,
     autocompact: Option<&str>,
 ) -> Settings {
-    let (settings, warnings) =
+    let (settings, mut warnings) =
         collect_startup_warnings(permission_prompts, safe_mode, fallback_model, autocompact);
+    // D-070：auto 模式且未明示 --permission-prompts auto → 如實說明由分類器判定。
+    warnings.extend(auto_mode_notice::auto_mode_classifier_notice(&settings));
     for line in &warnings {
         eprintln!("{line}");
     }
@@ -303,11 +306,16 @@ pub(crate) fn apply_permission_mode(settings: &mut Settings, mode: Option<Permis
     settings.permissions.prompts = gate_prompts;
 }
 
-/// D-057：`load_settings` ＋ `apply_permission_mode`（CLI 入口共用；`prompts` 由呼叫端給，
+/// D-057：載入 settings ＋ `apply_permission_mode`（CLI 入口共用；`prompts` 由呼叫端給，
 /// 讓 `--print` 傳入其 deny 預設）。
 pub(crate) fn load_cli_settings(args: &Args, prompts: Option<PermissionPrompts>) -> Settings {
-    let mut settings = load_settings(prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
-    apply_permission_mode(&mut settings, args.permission_mode);
+    let (mut settings, mut warnings) =
+        collect_startup_warnings(prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+    // D-070：旗標套用後才決定 auto 模式說明（--permission-mode 可覆寫 settings defaultMode）。
+    auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings);
+    for line in &warnings {
+        eprintln!("{line}");
+    }
     settings
 }
 
