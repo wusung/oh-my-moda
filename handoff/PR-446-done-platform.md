@@ -13,3 +13,11 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50549995061 base=50548794351 known=0`；windows-build failure 為預期（head 不含 D-040）。
+- **deps 新增回歸**：`cargo-deny check licenses bans` → `bans ok, licenses FAILED`（borrow-or-share `MIT-0` 被拒；`oh-my-moda-mcp = 0.1.0 is unlicensed`）。main e6adaedb9e（run 50559622475）deps success → cd682be202（run 50559689931）deps failure，已交 lead 裁決。
+- 已知未涵蓋：jsonschema resolve-http 不經 TLS 政策，已交 lead。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-261.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-261.md（commit 136cc7b5d）；usage.md 已有 SA-261 段落（swe 已寫），本次未改。
+- 清理：worktree 已移除；`Deleted branch SA-261-swe-20261906 (was cbfaa0469)`。
+- lead（wD:pT）已通知：agent_prompted。
+**收尾完成：** 2026-12-20 08:37
+**Done：** 2026-12-20 08:37
