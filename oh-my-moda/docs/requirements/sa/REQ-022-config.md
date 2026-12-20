@@ -1,3 +1,12 @@
+> **2026-12-20 SA 重核：`--config` 非 Claude Code 選項。**
+> - 證據：CC 2.1.353 `claude -p hi --config x.toml` → `error: unknown option '--config'`。
+> - CC 對應功能是 `--settings <file-or-json>`（「Settings file or JSON string to load more settings from」），ommd 已有 `--settings`（`crates/oh-my-moda-cli/src/args.rs:134`）。
+> - ommd 現況：已實作 `--config <PATH>`（`args.rs:309-311`，SA-079 Done，rc.11 驗收 PASS），只支援 `model`／`max_tokens` 兩鍵，且 `max_tokens` 寫成 JSON 數字時靜默不套用（backlog SA-079 記載）。
+> - **SA 建議（待 PM 裁決，OQ-A）**：比照 REQ-043／REQ-289 的過渡做法——`--config` 保留一個版本，使用時 stderr 印 deprecation，指向 `--settings`；下一個 minor 移除。不再對 `--config` 增修功能（max_tokens 數字問題不另修）。
+>   - 替代選項 B：立即移除。
+>   - 替代選項 C：作為 moda 例外保留。不建議，因為沒有平台需求，而且與 `--settings` 重複。
+> - 以下保留原文作為紀錄。
+
 # 功能說明
 `--config` 旗標允許使用者在執行 Claude Code 時指定設定檔路徑，以載入自訂的 CLI 設定（如預設模型、預算、工具清單等）。
 
@@ -19,3 +28,6 @@
 # 驗收條件（可測試）
 - AC-022-01：執行 `ommd --config ./config.json --print "test"`，若 `config.json` 正確，系統應輸出 `test` 並退出碼 0。
 - AC-022-02：執行 `ommd --config ./invalid.yaml --print "test"`，系統應回報 `Error: invalid config file`，退出碼非 0。
+
+# 變更紀錄
+- 2026-12-20：SA 重核：`--config` 非 CC 選項（CC 用 `--settings`，ommd 已有），建議 deprecation 一版後移除，待 PM 裁決（PM DONE-NOEVID 核對 23f8095e6）。
