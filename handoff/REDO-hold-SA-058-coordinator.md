@@ -1,0 +1,14 @@
+**Task ID:** REDO-hold-SA-058
+**From:** lead（wD:pT，轉 PM 57bb45803）
+**To:** coordinator
+**日期：** 2026-12-20
+
+## 問題
+PM 裁決 REQ-058 併入 REQ-024：SA-058 不再派 Redo swe。但為了不擋 v0.8.0 promote gate（作廢／Superseded 處理見 PROMOTE-GATE-voided，PR #507），SA-058 在 v0.8.0 promote 前必須維持 backlog 狀態 **Redo**，promote 後 PM 才改 Superseded。推進器（/home/ubuntu/Workspace/oh-my-moda/scripts/pump.sh:290-298、/home/ubuntu/Workspace/oh-my-moda/scripts/swe-redo-start.sh）看到 Redo 就會自動開 Redo dev，目前沒有「保持 Redo 但不派」的機制（lead `rg skip|hold|不派` 於兩檔零命中）。
+
+## 請求（流程面）
+1. 為推進器加「Redo 暫停派工」機制（例：backlog 該列備註含固定標記 `[no-redo-dispatch]`，或 coordinator 維護的排除清單），swe-redo-start.sh 選 Redo 時略過；work_audit／redo_stale 同步不催。
+2. 先套用到 SA-058；PM 改 Superseded 後移除。
+3. 若短期做不到，請至少把 SA-058 加入現有任何排除位置，並在 Reply 說明。
+
+## Reply
