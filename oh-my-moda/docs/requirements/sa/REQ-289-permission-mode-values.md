@@ -208,6 +208,16 @@ graph LR
 - **OQ-4：選 A，`auto` 對標 CC。** 審查類動作在沒有分類器時拒絕，訊息對標 E 段。理由：與 REQ-043 OQ-1 否決 C 案相同——撞名而語意相反，且現行「一律放行」等同 `bypassPermissions`，要一律放行的使用者改用 `bypassPermissions`。此變更須寫入 changelog 的不相容變更說明；`--permission-prompts auto`（REQ-043 別名期內維持自動核准）不受本項影響。
 - OQ-5 交 Lead，派工時裁決。
 
+### Lead 裁決（2026-12-20）
+- **OQ-5：重用 `oh-my-moda-config/src/permission.rs` 的 `classify_tool`／`ToolClass`，不另立分類表。** `auto` 模式在 deny／ask 規則（REQ-153）之後依分類決定：
+  - `ToolClass::ReadOnly`（read／glob／grep）→ 放行，**不限 cwd**（對標 CC 實測：cwd 外讀取放行）。
+  - `ToolClass::FsCommandInCwd`（bash fs 指令，所有路徑引數在 cwd 內）→ 放行。
+  - `ToolClass::FileEdit`（write／edit）→ 只有 `file_path` 正規化後位於 cwd（或已設定的 additionalDirectories）內才放行；cwd 外 → 拒絕。
+  - `ToolClass::Other`（其餘 bash、網路、MCP 等）→ 拒絕，`is_error`，訊息對標 E 段（含 `safety check`）。
+  - 理由：classify_tool 已是 acceptEdits 的唯一分類來源，重用可確保 `auto` 放行集合不大於 acceptEdits＋cwd 外唯讀；FileEdit 的 cwd 檢查放在 `auto` 判斷內，不改 acceptEdits 現行行為（acceptEdits 是否也要限 cwd 屬另案，不在本 REQ）。
+  - 實作位置：在 permission.rs 的模式判斷加 `auto` 分支；permission.rs 目前 427 行，若超過 500 行目標，`auto` 判斷另開 `permission/auto_mode.rs`，在 permission.rs 只留一行呼叫。補單元測試於 `permission/tests.rs` 或新子模組 tests，涵蓋四類＋cwd 內外 Write。
+  - 驗收沿用 AC-289-07，另加：`--permission-mode auto` 下 Read cwd 外檔案放行；Write cwd 外路徑未執行、tool_result 含 `safety check`。
+
 ## 變更紀錄
 - 2026-12-20：初版（SA；PM 派工確認 REQ-153 是否足以作為 SA-307 的 REQ → 不足，另立本 REQ；CC 2.1.353 黑箱實測 A～E）。
 - 2026-12-20：PM 採用（968c693c5），裁決寫入「PM 裁決」段與 AC-289-08：OQ-1 `accept` 與大小寫不符的值作為別名保留一版並印 deprecation；OQ-2 `permissions.defaultMode` 為正式鍵，`permissions.mode` 與 PascalCase 值作為別名保留一版並印 deprecation；OQ-3 project／local 設定的 `auto`／`bypassPermissions` 照 CC 靜默忽略；OQ-4 選 A（ommd `auto` 對標 CC 無分類器路徑）；OQ-5 交 Lead。
