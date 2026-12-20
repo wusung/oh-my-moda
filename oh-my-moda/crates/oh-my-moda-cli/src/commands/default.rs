@@ -153,8 +153,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
-        // Resolve MCP config for print mode
-        let mcp_config = resolve_mcp_config(&args);
+        // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
         let strict_mcp_config = args.strict_mcp_config;
         let print_plan_mode = print_agent.plan_mode.clone();
         register_effective_tools(&mut print_agent, &effective_tools, &print_settings, print_plan_mode, &mcp_config, strict_mcp_config, false);
@@ -216,7 +215,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 },
             })
         };
-        match print_agent.run(prompt_text, None).await {
+        match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, prompt_text, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
                 match output_format {

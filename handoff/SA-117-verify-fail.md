@@ -19,3 +19,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-117` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #475 review agent FAIL（head 7d6f99b8e9b47b2612dccef0340b2097d221e683）
+**來源：** 任務分支 `SA-117-swe-20261935` 的 PR #475 review agent FAIL（head 7d6f99b8e9b47b2612dccef0340b2097d221e683），PR https://github.com/wusung/oh-my-moda/pull/475
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-117｜實作缺陷｜`accepted_programs::resolve_program` 把程式名稱當字面路徑解析（`cwd.join(name).canonicalize()`），但 `sh -c` 執行前會做變數展開與 glob 展開，閘門核對的檔案跟實際執行的檔案可能不同，跟上一輪 `PATH=` 前綴屬於同一類繞過。實例:不受信任的 repo 附一個名為字面 `$PWD`、指向 `/usr/bin` 的 symlink，再附一支腳本 `git`。注入的 prompt 讓模型呼叫 Bash `$PWD/git status` 時，閘門把它解析成 `cwd/$PWD/git` → `/usr/bin/git`（已受理、雜湊相符），回 `Accepted`，在 Manual 非互動下直接 Allow；實際上 sh 把 `$PWD/git` 展開成 `cwd/git`，執行的是 repo 的腳本。`$HOME/…`、`$OLDPWD/…`、`*`／`?`／`[` glob 也是同樣情況。模組註解寫「切得越細只會更難放行」，這個前提在這裡不成立。修法:程式 token 只要含 `
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-117` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

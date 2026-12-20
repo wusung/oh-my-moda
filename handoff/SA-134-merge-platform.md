@@ -33,3 +33,5 @@ REQ-125（對齊 Claude Code 2.1.337 `/plugin install <git address>`）：`ommd 
 - 整合測試以 tempdir bare repo＋`GIT_CONFIG_COUNT` insteadOf 改寫 github.com，假 HOME，不連外網。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #479 cf0d8d44ee264e484cc6259e90dd4e52ba143dff（pr_merge.py）

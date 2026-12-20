@@ -164,6 +164,9 @@ impl AnthropicModel {
     ) -> Result<Generation, anyhow::Error> {
         let host = self.host();
         let response = self.send(api_key, payload, true).await?;
+        if super::json_body::is_json_response(&response) {
+            return self.read_json_body(response, payload).await;
+        }
         let mut acc = SseAccumulator::default();
         let mut stream = response.bytes_stream();
         let mut buf: Vec<u8> = Vec::with_capacity(16 * 1024);

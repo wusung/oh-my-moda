@@ -15,6 +15,7 @@ fn http_cfg(url: String) -> McpServerConfig {
         client_id: None,
         callback_port: None,
         approved: true,
+        rejected: false,
     }
 }
 

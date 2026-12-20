@@ -39,3 +39,5 @@
 把 `setup.rs` 換回 HEAD（12b5305c7）版本跑本測試檔：5/5 FAIL。(a) 失敗於 `server 'loc' refused`（舊碼回「MCP server 'loc' is not configured」）。還原後 5/5 PASS。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #484 ee948ff9ecf0a185c4b7423fb26935e3467cdcc7（pr_merge.py）

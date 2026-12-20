@@ -52,6 +52,24 @@ class ModaEnv(unittest.TestCase):
         self.assertEqual(p.returncode, 1)
         self.assertIn("MODA-ENV FAIL", p.stderr)
 
+    def test_child_home_isolated(self):
+        self.kf.write_text("tok-9")
+        ch = Path(self.td.name) / "fakehome"
+        ch.mkdir()
+        show = "import os,json;print(json.dumps({k:os.environ.get(k) for k in ('HOME','OMMD_AUTH_TOKEN','XDG_CONFIG_HOME','MODA_ENV_CHILD_HOME')}))"
+        p = self.run_me(sys.executable, "-c", show, extra={"MODA_ENV_CHILD_HOME": str(ch), "XDG_CONFIG_HOME": "/real/.config"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(f'"HOME": "{ch}"', p.stdout)
+        self.assertIn('"OMMD_AUTH_TOKEN": "tok-9"', p.stdout)   # 金鑰仍以真 HOME（測試注入的金鑰檔）讀取
+        self.assertIn('"XDG_CONFIG_HOME": null', p.stdout)
+        self.assertIn('"MODA_ENV_CHILD_HOME": null', p.stdout)
+        self.assertEqual(list(ch.iterdir()), [])   # 假 HOME 不放任何複本
+
+    def test_child_home_must_exist(self):
+        p = self.run_me(sys.executable, "-c", "pass", extra={"MODA_ENV_CHILD_HOME": "relative/dir"})
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("MODA-ENV FAIL", p.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

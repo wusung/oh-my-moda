@@ -54,7 +54,7 @@
 |--dry-run| Dry-run mode: simulate MCP server execution without actually running commands【來源: ommd --help】 | 未實作 | M2 |REQ-210-dry-run.md|
 |--ide| Automatically connect to IDE on startup【來源: claude --help】 | 未實作 | M2 |REQ-041-ide.md|
 |--no-session-persistence| Don't save sessions to disk; they can't be resumed【來源: claude --help】 | 未實作 | M2 |REQ-057-no-session-persistence.md|
-|--permission-prompts <target>| Who answers permission prompts with【來源: claude --help】 | 未實作 | M2 |REQ-043-permission-prompts.md|
+|--permission-prompts <target>| `-p` 下誰回答權限提示：`host`（預設，SDK host 或 `--permission-prompt-tool`；無 handler 即拒絕）／`none`（一律自動拒絕，不問 prompt tool）；不改變權限模式；CC 2.1.353 實測 P1～P16，對照 ommd user／auto／deny，相容策略待 PM（OQ-1～3）【來源: claude --help；CC 2.1.353 黑箱實測】 | 部分（ommd 值為 user／auto／deny，與 CC 不同） | M2 |REQ-043-permission-prompts.md|
 |--plugin-dir <path>| Load a plugin from a directory or .zip【來源: claude --help】 | 未實作 | M2 |REQ-044-plugin-dir.md|
 |--plugin-url <url>| Fetch a plugin .zip from a URL for this session【來源: claude --help】 | 未實作 | M2 |REQ-045-plugin-url.md|
 |--prompt-suggestions [value]| Turn on prompt suggestions. In print/SDK mode, provides suggestions for the next user input【來源: claude --help】。**v1 範圍（2026-12-05 PM 裁決縮小）：僅旗標＋互動模式靜態建議清單＋`false` 關閉；print 模式一律不輸出；上下文建議與 Tab 接受移至 REQ-198** | 已實作（僅 v1：旗標＋靜態清單；部署於 8a95f74；驗收 FAIL→縮小範圍重驗中） | M2（v1 已交付） |REQ-046-prompt-suggestions.md|
@@ -306,6 +306,8 @@
 |互動輸入 raw-mode line editor|取代 D-018 cooked mode：逐鍵回顯、backspace／UTF-8、type-ahead、bracketed paste（REQ-201）、Ctrl-C／Ctrl-D 對標 CC、結束與 panic 還原終端；重定 d018_input_echo AC【來源: https://code.claude.com/docs/en/interactive-mode】|未實作（SA-303）|M1（P1，L）|REQ-285-raw-mode-line-editor.md|
 |互動選單命令 `/effort` `/mcp` `/plugin` `/model` `/config`|共用選單元件（↑↓、Enter、Esc）；`/effort` 引 REQ-086、`/plugin` 引 REQ-063／REQ-146、`/config` 補設定面板與 key=value、`/mcp` 清單與 reconnect／enable／disable、`/model` 清單來自 moda 端點【來源: https://code.claude.com/docs/en/commands】|未實作（SA-304，依賴 SA-303）|M2（P2，L）|REQ-286-interactive-menu-commands.md|
 |MCP tools/list 接線（`mcp__<server>__<tool>` 個別工具）|每個 server initialize 後 tools/list，工具以 `mcp__<server>__<tool>` 提供給模型（名稱、description、inputSchema 取自 tools/list，呼叫走 D-036 stdio）；失敗不註冊並在 stderr／`--debug` 寫明 server 與原因；allow／deny 以全名比對對標 CC，參數級依 REQ-266；接手 REQ-183 原列的 tools/list 前提【來源: https://code.claude.com/docs/en/permissions、https://code.claude.com/docs/en/mcp；D-036 PM 判定】|未實作（SA-305）|M2（P1，M）|REQ-287-mcp-tools-list-wiring.md|
+|prompt 型 hook 本體（`type: "prompt"`）|hooks 設定支援 `type: "prompt"`：`prompt`（`$ARGUMENTS`）、`model`（預設背景模型，未設則主模型）、`timeout`（預設 30 秒）、`continueOnBlock`；模型回 `{ok, reason, impossible}`；PreToolUse 拒絕工具、Stop 回饋續跑；逾時／錯誤／壞回應一律 fail-open（`onFailure` 不適用，CC 2.1.353 實測）；不支援事件（SessionStart 等）不呼叫並說明【來源: https://code.claude.com/docs/en/hooks；CC 2.1.353 黑箱實測】|未實作（SA-306，SA-128 前置）|M2（P2，M）|REQ-288-prompt-hook.md|
+|`--permission-mode`／`permissions.defaultMode` 接受 CC 值|CLI 接受 `default`／`manual`／`acceptEdits`／`plan`／`auto`／`dontAsk`／`bypassPermissions`（大小寫敏感，manual＝default）；設定鍵 `permissions.defaultMode`，無效值退回 default 並由 doctor 列出；project／local 設定的 auto／bypassPermissions 不生效；ommd `auto` 改對標 CC 無分類器路徑（需審查的動作拒絕）；舊值 accept／大小寫不符／鍵 mode／PascalCase 別名一版＋deprecation（PM 968c693c5）【來源: claude --help；CC 2.1.353 黑箱實測】|未實作（SA-307）|開放線（P2，S～M）|REQ-289-permission-mode-values.md|
 
 ## Changelog 比對紀錄
 

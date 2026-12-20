@@ -26,11 +26,26 @@ pub fn read_raw_line<R: BufRead>(reader: &mut R) -> io::Result<RawLine> {
     if reader.read_until(b'\n', &mut buf)? == 0 {
         return Ok(RawLine::Eof);
     }
+    Ok(decode_line(buf))
+}
+
+/// SA-118：先取 turn 期間 Esc 監看器保留的預先輸入（`stdin_gate` pending），
+/// 不足一行時再從 `reader` 讀完，確保 turn 中打的字不遺失、順序不變。
+pub fn read_raw_line_with_pending<R: BufRead>(reader: &mut R) -> io::Result<RawLine> {
+    let (mut buf, complete) = oh_my_moda_ui::stdin_gate::take_pending_line();
+    if !complete {
+        reader.read_until(b'\n', &mut buf)?;
+    }
+    if buf.is_empty() {
+        return Ok(RawLine::Eof);
+    }
+    Ok(decode_line(buf))
+}
+
+fn decode_line(buf: Vec<u8>) -> RawLine {
     match String::from_utf8(buf) {
-        Ok(text) => Ok(RawLine::Text(text)),
-        Err(e) => Ok(RawLine::InvalidUtf8(
-            String::from_utf8_lossy(e.as_bytes()).into_owned(),
-        )),
+        Ok(text) => RawLine::Text(text),
+        Err(e) => RawLine::InvalidUtf8(String::from_utf8_lossy(e.as_bytes()).into_owned()),
     }
 }
 
@@ -74,7 +89,7 @@ pub fn classify<W: Write>(raw: io::Result<RawLine>, tty: bool, warn: &mut W) -> 
 /// Read the next interactive line from stdin. Read errors (and invalid UTF-8
 /// on a non-TTY stdin) print "Error reading input" and exit 1, as before.
 pub fn next_stdin_line(tty: bool) -> NextLine {
-    let raw = read_raw_line(&mut io::stdin().lock());
+    let raw = read_raw_line_with_pending(&mut io::stdin().lock());
     match classify(raw, tty, &mut io::stderr()) {
         Ok(next) => next,
         Err(e) => {
