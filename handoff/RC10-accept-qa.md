@@ -27,3 +27,4 @@ qa 2026-12-20（部署 ommd @ a099376c0，oh-my-moda-cli 0.8.0-rc.10；沙盒 /h
 - OMMD-UTF8-ERROR（D-062 載具，重驗）：QA 實測 PASS，commit 599b01484。目錄搜尋無 UTF-8 錯誤，(a) UTF-8 與 (b) Latin-1（lossy，U+FFFD）皆命中；(c) 含 NUL 二進位略過（單檔回 notes `binary file skipped`）；chmod 000 檔不讓查詢失敗，結果帶 `errors:["d/e-locked.txt: Permission denied (os error 13)"]`。D-062 不另寫驗收檔。
 - 真實 ~/.ommd/settings.json（b449219e…）、~/.moda/auth.json（ce00c07b…）sha256 前後不變；未讀印金鑰檔、未碰 ~/.claude.json、未改程式碼與 backlog。3 項 QA 實測全數 PASS。
 - 已 herdr 通知 PM（wD:pW）判定。
+- D-062（補件，推進器要求 main 上需有 docs/acceptance/D-062.md）：QA 實測 PASS，commit 5093a0b7b。tests/acceptance/D-062.sh 轉呼 OMMD-UTF8-ERROR.sh，13:24:40 獨立重跑 7 條全 PASS（exit=0），條件與 OMMD-UTF8-ERROR 相同；真實設定檔 sha256 仍不變。上方「D-062 不另寫驗收檔」以本行為準。
