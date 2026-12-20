@@ -99,16 +99,14 @@ pub(super) fn read_obj(path: &Path) -> Result<Map<String, Value>> {
 }
 
 /// 載入並深合併所有非 managed 層。回傳 (合併層, fail-closed 來源)。
+/// 層級低→高：user → project → local → custom（`OMMD_SETTINGS_FILE`／`--settings`）；
+/// `custom` 層已含於 `candidate_settings_paths`，經 `merge_paths` 低→高反轉後合併，
+/// 故壓在檔案層頂端（managed 層不在此合併，由 `merge_and_validate` 依現行規則處理）。
 /// 整檔無法解析的層：標記 fail-closed、略過該層，其餘層照常合併（權限呼叫因 fail-closed 一律拒絕）。
 pub(super) fn load_file_layers(
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
 ) -> (Option<FileLayer>, Option<String>) {
-    if let Some(f) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
-        if !Path::new(&f).exists() {
-            warnings.push(format!("OMMD_SETTINGS_FILE 指向的檔案不存在，已略過：{f}"));
-        }
-    }
     merge_paths(super::candidate_settings_paths(), warnings, sources)
 }
 
