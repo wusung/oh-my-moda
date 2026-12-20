@@ -46,7 +46,7 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：`Esc`�
 - FR-286-20：無參數開 MCP server 清單：每列顯示 server 名稱、來源 scope、狀態（connected／failed／needs auth／disabled）。Enter 進入該 server 的動作子選單：Reconnect、Enable／Disable（依目前狀態）、（needs auth 時）Authenticate。
 - FR-286-21：`/mcp reconnect|enable|disable <server>|all` 不開選單直接執行，印結果；server 不存在時明確報錯。
 - FR-286-22：`-p` 模式 `/mcp` 無參數印文字狀態摘要。
-- FR-286-23：MCP 連線能力依 REQ-005／D-036（MCP stdio transport）；未實作前清單只顯示設定中的 server 與 `not connected (transport not supported)`，動作項目停用並說明原因，不得假裝成功。
+- FR-286-23：`/mcp`（FR-286-20～22 與 AC-286-08）在 D-036（MCP stdio transport）驗收 PASS 後才實作；在此之前不註冊 `/mcp`、不上空殼（PM 2026-12-20，OQ-3）。SA-304 可先交付其餘四個命令與共用元件。
 
 ### `/plugin`
 - FR-286-30：無參數開 plugin 選單：分頁（至少 `Installed`、`Built-in`（REQ-146）），`←`／`→` 或 `Tab` 切換分頁；Enter 進入該 plugin 的動作（Enable／Disable／Uninstall，依 REQ-063 已定義的能力）。
@@ -56,10 +56,10 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：`Esc`�
 - FR-286-40：無參數開模型選單，清單**來自 moda 端點**（`/v1/models`，與現行 `--model` 驗證同一來源）；moda 所有模型皆可選（moda 平台例外，PM 既有原則）。端點不可達時明確報錯並列出目前模型，不得用寫死清單。
 - FR-286-41：`Enter`＝切換並存為新會話預設；`s`＝僅本會話切換（對標 CC）。`/model <id>` 直接切換並存為預設；id 不在清單時明確報錯。
 - FR-286-42：模型支援 effort 時，選單列可用 `←`／`→` 調整該模型的 effort（語意依 REQ-086）。
-- FR-286-43：切換觸發 REQ-141／REQ-149（PreModelSwitch／PostModelSwitch hooks，兩份重複待 PM 歸併）若已實作。
+- FR-286-43：切換觸發 REQ-141（PreModelSwitch／PostModelSwitch hooks；REQ-149 已併入）若已實作。
 
 ### `/config`
-- FR-286-50：補 REQ-003「只寫顯示」的缺口：無參數開設定面板，列出可由使用者調整的設定（至少 `model`、`effortLevel`、`verbose`、輸出樣式等 ommd 已支援者，清單由 Lead 依現有設定欄位定），布林值 Enter 切換、列舉值 Enter 開子選單；變更寫入使用者 settings。
+- FR-286-50：補 REQ-003「只寫顯示」的缺口：無參數開設定面板，一期只列 CC Config 分頁中 ommd 已有 settings 欄位支援的設定（清單由 Lead 依現有設定欄位對照 CC Config 分頁定）；ommd 不支援的設定不顯示，不放無作用的開關（PM 2026-12-20，OQ-1），布林值 Enter 切換、列舉值 Enter 開子選單；變更寫入使用者 settings。
 - FR-286-51：`/config key=value [key=value ...]` 直接設定，互動與 `-p` 皆可；未知 key 或值型別錯誤時明確報錯並不寫入。`/config --help` 列出可接受的 key。
 - FR-286-52：`/settings` 為 `/config` 別名。
 
@@ -76,7 +76,7 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：`Esc`�
 - AC-286-05（/model s vs Enter）：在第 2 項按 `s` → 本會話下一請求使用該模型，user settings 檔未變；另一次按 Enter → settings 檔的預設模型改為該模型。
 - AC-286-06（/model 直接參數）：`/model <不存在 id>` → 明確錯誤，模型不變。
 - AC-286-07（/effort）：`/effort` 選單選 `low` 按 `s` → 下一請求 effort 為 low、settings 未寫入；Enter → `effortLevel` 寫入 settings（依 REQ-086 AC）。
-- AC-286-08（/mcp）：設定 2 個 MCP server（其一指令不存在）→ `/mcp` 清單列出 2 列並顯示各自狀態；`/mcp disable <名>` 不開選單、印結果；`/mcp reconnect no-such` → 明確錯誤。`ommd -p '/mcp'` 印文字摘要、exit 0。
+- AC-286-08（/mcp；D-036 驗收 PASS 後才驗，見 FR-286-23）：設定 2 個 MCP server（其一指令不存在）→ `/mcp` 清單列出 2 列並顯示各自狀態；`/mcp disable <名>` 不開選單、印結果；`/mcp reconnect no-such` → 明確錯誤。`ommd -p '/mcp'` 印文字摘要、exit 0。
 - AC-286-09（/plugin）：`/plugin` 開選單含 `Installed` 與 `Built-in` 分頁，Tab 可切換；`/plugin list` 不開選單直接列出（與 `ommd plugin list` 同內容）。
 - AC-286-10（/config）：`/config verbose=true` → settings 中 verbose 為 true，`ommd -p '/config verbose=false'` 同樣生效；`/config nosuchkey=1` → 明確錯誤、settings 未變；`/settings` 開與 `/config` 相同的面板；面板中切換一個布林設定後 settings 檔對應改變。
 - AC-286-11（非 TTY）：`printf '/model\n' | ommd` 不卡住，輸出目前模型或明確錯誤後繼續。
@@ -84,7 +84,7 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：`Esc`�
 ## 相依
 - REQ-285（SA-303，raw-mode 輸入層；硬相依）。
 - REQ-086（`/effort` 語意）、REQ-063（`/plugin` 子命令語意）、REQ-146（Built-in 分頁）、REQ-003（斜線命令與佇列、`/config` 原條目）。
-- REQ-005／D-036（MCP 連線；`/mcp` 動作實際生效所需）、REQ-141／REQ-149（模型切換 hooks，選用）。
+- REQ-005／D-036（MCP 連線；`/mcp` 動作實際生效所需）、REQ-141（模型切換 hooks，選用）。
 - moda 端點 `/v1/models`（`/model` 清單）。
 
 ## 建議里程碑
@@ -106,9 +106,15 @@ graph LR
 ```
 
 ## 開放問題（待裁決）
-- OQ-1（PM）：`/config` 面板一期涵蓋哪些設定（FR-286-50 下限為 ommd 已支援者）；CC 的 Status／Usage 等其他分頁不在本 REQ。
+- OQ-1（已裁決，PM 2026-12-20）：`/config` 一期只列 CC Config 分頁中 ommd 已有 settings 欄位支援的設定；不支援的不顯示、不放無作用開關。CC 的 Status／Usage 等其他分頁不在本 REQ。已反映於 FR-286-50。
 - OQ-2（Lead）：選單取消時是否留一行訊息（FR-286-04）、選單渲染方式（inline 重繪 vs alternate screen）。
-- OQ-3（PM）：`/mcp` 在 REQ-005／D-036 未完成前是否先上線（只顯示設定與停用的動作），或等 MCP 連線後再做。
+- OQ-3（已裁決，PM 2026-12-20）：`/mcp` 等 D-036 驗收 PASS 後再做，不先上空殼。已反映於 FR-286-23。
+
+### Lead 裁決（2026-12-20）
+- **OQ-2 取消訊息：留一行**，全命令一致：選單清除後印一行暗色 `<命令> cancelled`（例：`/model cancelled`），不改任何設定；選取確認時印 FR-286-04 的結果摘要一行。理由：取消也留痕跡，使用者與 pty 測試都能確認選單已關且無副作用。
+- **OQ-2 渲染：inline 重繪，不用 alternate screen**。選單畫在輸入列下方，以 crossterm 游標上移＋清行重繪，關閉時清除選單區；與 render.rs「無 TUI 框架、保留 scrollback」一致，也與 REQ-285 的 raw-mode 行編輯器共用同一套終端控制。選單元件放新模組（例：`cli/src/menu/`），各命令只提供選項與套用動作。
+- 派工依 PM 建議分兩批：第一批選單元件＋`/model`＋`/effort`；第二批 `/config`＋`/plugin`＋`/mcp`（`/mcp` 待 D-036 驗收 PASS）。兩批都在 SA-303（REQ-285）合入後派。
 
 ## 變更紀錄
 - 2026-12-20：初版（依 PM backlog 1bed54ae0、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-135-prereq-pm.md）。
+- 2026-12-20：PM 採用（backlog 51d2b8046，SA-304）；OQ-1、OQ-3 已裁決（FR-286-23、FR-286-50、AC-286-08 修訂）；模型切換 hooks 改只引 REQ-141（REQ-149 已併入）。
