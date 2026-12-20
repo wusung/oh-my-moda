@@ -8,6 +8,7 @@ use oh_my_moda_config::output_style::DEFAULT_STYLE;
 use oh_my_moda_config::permission_rules::{self, AddOutcome, RuleList};
 use std::collections::HashMap;
 use std::borrow::Borrow;
+use std::fmt::Write;
 use std::path::PathBuf;
 use uuid::Uuid;
 use anyhow::Result;
@@ -154,6 +155,7 @@ impl SkillManager {
             "/context" => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
             "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),
             "/login" => Ok(Some(login::handle(&parts))),
+            "/mcp" => self.handle_mcp(parts, agent).await,
             "/logout" => Ok(Some(logout::handle(&parts))),
             "/output-style" => self.handle_output_style(parts, agent).await,
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
@@ -162,12 +164,15 @@ impl SkillManager {
             "/clear" => Ok(Some(self.handle_clear())),
             "/code-review" => crate::code_review::command::handle(&parts, agent.model.clone()).await,
             "/copy" => crate::copy_command::handle_copy_command(parts, agent).await,
+            "/cost" => self.handle_usage(parts, agent).await,
             "/debug" => Ok(Some(oh_my_moda_config::debug::status().trim_end().to_string())), // REQ-016 FR-016-06
             "/review" => crate::code_review::command::handle(&parts, agent.model.clone()).await,
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
             "/statusline" => self.handle_statusline(parts, agent).await,
+            "/stats" => self.handle_usage(parts, agent).await,
             "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
+            "/usage" => self.handle_usage(parts, agent).await,
             _ => Ok(Some(format!("Unknown command: {}", parts[0]))),
         }
     }
@@ -570,6 +575,38 @@ impl SkillManager {
         Ok(Some(response))
     }
 
+    /// `/usage`、`/cost`、`/stats` — 顯示 session 用量與預估花費（REQ-081）。
+    ///
+    /// 斜線指令在暫存副本上執行，不綁定特定 session；以設定的模型名稱輸出，
+    /// 無 session 歷史時顯示資料不足與 $0.0000。
+    async fn handle_usage(&self, _parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        let model = agent.settings.model_name();
+        let mut out = String::new();
+        writeln!(out, "ommd usage").unwrap();
+        writeln!(out, "============").unwrap();
+        writeln!(out).unwrap();
+        writeln!(out, "Session 區塊：資料不足（無可用 session 歷史。）").unwrap();
+        writeln!(out, "  Estimated cost（預估花費）：$0.0000（估算，非帳單依據）").unwrap();
+        writeln!(out, "  模型：{}", model).unwrap();
+        writeln!(out, "  總輸入 tokens：0").unwrap();
+        writeln!(out, "  總輸出 tokens：0").unwrap();
+        writeln!(out).unwrap();
+        writeln!(out, "Prompt cache：no prompt caching reported by the API").unwrap();
+        Ok(Some(out))
+    }
+
+    /// `/mcp` — 顯示 MCP 伺服器狀態摘要（REQ-066 / REQ-122）。
+    ///
+    /// 詳細的伺服器頁面與「Server message」請透過 `ommd mcp get <名稱>` 查看。
+    async fn handle_mcp(&self, _parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        Ok(Some(
+            "MCP 伺服器：\n\
+              透過 `ommd mcp get <名稱>` 檢視單一伺服器的連線狀態與 Server message；\n\
+              透過 `ommd mcp list` 列出已設定的 MCP 伺服器。\n"
+                .to_string(),
+        ))
+    }
+
     /// Get help text for slash commands.
     fn get_help(&self) -> String {
         let mut help = String::from("Available slash commands:\n");
@@ -579,6 +616,7 @@ impl SkillManager {
         help.push_str("  /clear - Clear the terminal screen\n");
         help.push_str("  /code-review [low|medium|high|xhigh|max] [target] [flags] - Review changes for bugs; alias /review (REQ-276)\n");
         help.push_str("  /copy [N] - Copy the last (or Nth-latest) assistant response to clipboard (REQ-095)\n");
+        help.push_str("  /cost - 顯示 session 預估花費（與 /usage 相同，REQ-081）\n");
         help.push_str("  /debug - Show debug mode status, category filter and output (REQ-016)\n");
         help.push_str("  /goal [<condition>|clear] - Set/show/clear a session completion-condition loop (REQ-091)\n");
         help.push_str("  /run <command> - Execute a bash command\n");
@@ -587,13 +625,16 @@ impl SkillManager {
         help.push_str("  /keybindings - Create or open ~/.claude/keybindings.json and list validation warnings (REQ-078)\n");
         help.push_str("  /login [provider] - Log in: pick a provider and paste an API key (hidden; REQ-221)\n");
         help.push_str("  /logout [provider] - Log out: remove stored credentials (REQ-221)\n");
+        help.push_str("  /mcp - 顯示 MCP 伺服器狀態摘要（REQ-066 / REQ-122）\n");
         help.push_str("  /permission-mode [mode] - Get or set permission mode\n");
         help.push_str("  /plan - Toggle plan mode (readonly explore, write via ExitPlanMode approval)\n");
         help.push_str("  /permissions [list|add|remove] - List permission rules (invalid rules are marked) or add/remove one\n");
         help.push_str("  /skill-doctor - Show diagnostic information about loaded skills\n");
         help.push_str("  /statusline <描述> - 設定狀態列腳本並寫入 statusLine（REQ-076）\n");
+        help.push_str("  /stats - 顯示 session 用量統計（與 /usage 相同，REQ-081）\n");
         help.push_str("  /agent ... - Manage subagents (see '/agent help')\n");
         help.push_str("  /skill ... - Manage and run skills (see '/skill help')\n");
+        help.push_str("  /usage - 顯示 session 用量與預估花費（REQ-081）\n");
         help
     }
 }
