@@ -13,3 +13,10 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50580046126 base=50579266257 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-203.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-203.md 檔尾追加「## PR #493（Redo）」；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md「### 計畫模式（SA-203）」補 /plan 文案、plansDirectory、Shift+Tab 未支援（commit 1040e8f36）。
+- 待 qa／lead：驗收腳本 SA-203.sh #4、#6 缺陷（見 docs/qa/SA-203.md），已告知 lead。
+- 清理：worktree 已移除；`Deleted branch SA-203-swe-20261963 (was 4144142e9)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 13:56
+**Done：** 2026-12-20 13:56
