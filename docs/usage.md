@@ -499,7 +499,7 @@ ommd auth logout                                    # 清除
 
 （對應 SA-250 / REQ-239 / AC-239-02）
 
-### ommd auth 子命令（SA-221 / REQ-221）
+### ommd auth 子命令（SA-221 / SA-064 / REQ-221）
 
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
@@ -516,7 +516,7 @@ ommd auth logout                                    # 清除
 
 未設任何金鑰時，請求錯誤訊息只列端點 host，並提示執行 `ommd auth login`（或互動模式 `/login`）或設定 `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`。舊版憑證庫 `~/.moda/auth.json` 仍可讀取，首次載入時自動搬到 `~/.ommd/.credentials.json` 並刪除舊檔。
 
-（對應 SA-221 / REQ-221）
+（對應 SA-221 / SA-064 / REQ-221）
 
 ### ommd classifier 分類器（SA-180 / REQ-180）
 
@@ -731,11 +731,22 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 
 （對應 SA-086）
 
-### auto-mode 子命令群組（對應 SA-087）
+### auto-mode 子命令群組（SA-087 / SA-067）
 
-`ommd auto-mode` 提供 config、defaults、critique、reset 等子命令，管理自動模式的設定與預設值。
+`ommd auto-mode` 不需啟動互動會話即可檢視、評估與重置 auto mode 規則（`environment`、`allow`、`soft_deny`、`hard_deny` 四類）：
 
-（對應 SA-087）
+- `ommd auto-mode config`：印出目前生效的規則 JSON。使用者設定有覆寫的類別以使用者值為準，未設定的類別以內建預設填充；只輸出 JSON，可接 `| jq`。
+- `ommd auto-mode defaults [--label <文字>]`：印出內建預設規則 JSON；`--label` 以不分大小寫的子字串比對過濾規則。
+- `ommd auto-mode critique [--model <模型>]`：請模型評估使用者自訂的規則並給回饋；未指定 `--model` 時用設定的主模型。使用者設定沒有任何 autoMode 規則時只印「無需評估」並結束。這是群組中唯一會呼叫模型 API 的子命令。
+- `ommd auto-mode reset [-y|--yes]`：從可寫入的設定檔（`OMMD_SETTINGS_FILE`，或依序找到的 `ommd.json`／`.claude/settings.json` 等）移除 `autoMode` 區段，恢復內建預設。互動終端機會詢問 `[y/N]`；非互動環境必須加 `-y`，否則拒絕並以非 0 結束。設定檔不存在或沒有 `autoMode` 區段時不做任何變更。寫入採暫存檔＋rename。
+
+```bash
+ommd auto-mode config | jq '.allow'
+ommd auto-mode defaults --label bash
+ommd auto-mode reset -y
+```
+
+（對應 SA-087 / SA-067）
 
 ### settings autoMode 規則改用自然語言字串（D-044）
 
@@ -753,8 +764,8 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 
 - 舊格式（含 `label`／`tool`／`pattern` 的物件）仍可讀入，會轉成一句字串規則（例如 `bash:ls（tool=bash, pattern=ls *）`）；寫回設定時一律輸出字串。
 - 單一壞元素（例如數字 `42`）只略過該條，並警告 `autoMode.<分類>[<索引>]`，其餘規則照常生效；某分類整個不是陣列時只略過該分類。警告不含設定內容。
-- `ommd auto-mode config` 列出合併後的字串規則；`--label <文字>` 改為不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對命中的規則仍會命中）。
-- 內建預設規則同樣是字串，可用 `ommd auto-mode defaults` 查看。
+- `ommd auto-mode config` 列出合併後的字串規則。
+- 內建預設規則同樣是字串，可用 `ommd auto-mode defaults` 查看；`ommd auto-mode defaults --label <文字>` 以不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對命中的規則仍會命中）。
 
 （對應 D-044）
 
@@ -1821,3 +1832,91 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 已知限制：路徑中的 `~` 不會展開；尚未提供 `--add-dir` 旗標，請改用 `additionalDirectories`（只讀取 user、managed 與自訂設定檔，專案層 settings 不採用）。
 
 （對應 D-066）
+
+### system prompt 注入執行環境（SA-249）
+
+每次對話開始時，ommd 會在 system prompt 加入一段 `## Environment` 區塊，讓模型知道目前的工作環境（對標 Claude Code 的環境段落）：
+
+```
+## Environment (REQ-238)
+- cwd: /home/me/project
+- platform: Linux x86_64
+- date: 2026-12-20
+- git: branch main (dirty)
+```
+
+- `cwd`：目前工作目錄的絕對路徑。
+- `platform`：作業系統與 CPU 架構。
+- `date`：本機日期（YYYY-MM-DD）。
+- `git`：目前分支，以及工作樹是否有未提交改動（`dirty`／`clean`）。
+
+每個欄位獨立取得：不在 git 倉庫、沒有 git 或讀不到 cwd 時，只省略該欄位，不影響執行。不需要任何設定。
+
+（對應 SA-249）
+
+### 不自動重新格式化既有程式碼（SA-252）
+
+ommd 在建議或套用程式碼變更時，不會順手重新格式化既有檔案；格式化交由 hook（例如 PostToolUse 執行 `cargo fmt`、`prettier`）或使用者自己下指令處理。需要特定風格時，請寫在 `CLAUDE.md`／`AGENTS.md`，模型會依專案說明遵循。
+
+已知限制：v0.9.0-rc.1 已內建專案風格偵測（縮排型別與寬度、函式命名慣例 snake_case／camelCase／PascalCase）的程式模組，但尚未接入 system prompt，模型目前不會自動得知偵測結果。
+
+（對應 SA-252）
+
+### 預設拒絕系統破壞指令；deny 規則在所有模式生效（SA-254）
+
+Bash 工具執行前，ommd 會先擋下會破壞系統的指令，不論權限模式（含 `--permission-mode bypassPermissions`）都一律拒絕，不需要自行設定 `permissions.deny`：
+
+| 類別 | 例子 |
+|---|---|
+| 遞迴強制刪除根目錄或家目錄 | `rm -rf /`、`sudo rm -rf ~`、`rm -rf $HOME` |
+| 寫入裝置零或隨機資料 | `dd if=/dev/zero of=/dev/sda` |
+| 分叉炸彈 | `:(){ :\|:& };:` |
+| 磁碟格式化或分區工具 | `mkfs`、`fdisk` 等 |
+| 把 `.md` 文件當命令執行 | 命令本身就是 `.md` 路徑，例如 `./handoff/task.md` |
+
+拒絕時工具結果為 `permission denied by safety policy: 安全拒絕：此指令可能造成系統破壞（<類別>），已由安全政策拒絕執行；…`。訊息只說明類別與原因，不回顯完整命令，避免帶出金鑰或 token。帶 `--preserve-root` 的 `rm` 不在此處攔截。
+
+`permissions.deny` 規則同樣在所有權限模式下生效，`bypassPermissions` 也不會略過 deny 規則。
+
+（對應 SA-254）
+
+### deny／auto 路徑的權限訊息不再出現「Manual 模式」字樣（D-009）
+
+使用 `--permission-prompts deny`、`--permission-prompts auto`，或設定 `denyInsteadOfPrompting` 時，權限被自動拒絕或放行的訊息原本會附上「Manual 模式：需逐次核准」，與實際模式矛盾。現在這些路徑改用中性說明 `per-call approval required`，例如：
+
+```
+permission denied by settings: <規則>（denyInsteadOfPrompting：per-call approval required）
+```
+
+只有純 Manual 模式（逐次詢問使用者）仍顯示原本的說明。拒絕與放行的判定本身沒有改變。
+
+（對應 D-009）
+
+### --fallback-model 全被模型政策剔除時視為未設定（D-021）
+
+`--fallback-model` 指定的模型如果全部被 `availableModels`／`deniedModels` 政策剔除，現在視為**本次沒有 fallback**，不再改用 settings 的 `fallbackModel` 鏈，並且只印一次「模型政策移除」警告（原本會重複兩次）。
+
+```bash
+# deniedModels 含 fail-a、fail-b；settings 的 fallbackModel 為 ["ok-b"]
+ommd -p --fallback-model fail-a,fail-b "hi"   # 本次沒有 fallback，不會改用 ok-b
+```
+
+旗標值本身是空的（例如 `--fallback-model ",,,"`）時，仍沿用 settings 的 `fallbackModel` 鏈。
+
+（對應 D-021）
+
+### 子程序不繼承憑證環境變數；session 目錄權限 700（SEC-ommd-env）
+
+ommd 主程序仍可從環境變數讀取 API 金鑰，但 Bash 工具執行的命令與 hook 子程序不會繼承以下變數，避免模型或任務程式碼讀到憑證：
+
+`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS`
+
+```bash
+ommd -p "執行 env | grep OMMD_AUTH_TOKEN"   # Bash 工具看不到該變數
+```
+
+Hook 腳本若需要呼叫模型端點，請自行從憑證檔或其他來源取得金鑰，不要依賴繼承的環境變數。
+
+session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目錄，在 Unix 上權限設為 `700`（僅擁有者可存取）；目錄已存在時也會改成 `700`。
+
+（對應 SEC-ommd-env）
