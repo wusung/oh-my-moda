@@ -48,7 +48,7 @@ fn start_capture_mock() -> (u16, std::sync::mpsc::Receiver<serde_json::Value>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
+    std::thread::spawn(move || loop {
         let Ok((mut s, _)) = listener.accept() else { return };
         let mut buf = Vec::new();
         let mut tmp = [0u8; 8192];
@@ -59,12 +59,19 @@ fn start_capture_mock() -> (u16, std::sync::mpsc::Receiver<serde_json::Value>) {
             let head = String::from_utf8_lossy(&buf[..pos]).to_lowercase();
             let len: usize = head.lines().find_map(|l| l.strip_prefix("content-length:")).and_then(|v| v.trim().parse().ok()).unwrap_or(0);
             if buf.len() >= pos + 4 + len {
+                if buf.starts_with(b"GET ") { break; }
                 let _ = tx.send(serde_json::from_slice(&buf[pos + 4..pos + 4 + len]).unwrap_or_default());
                 break;
             }
         }
+        if buf.starts_with(b"GET ") {
+            // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+            let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+            continue;
+        }
         let body = r#"{"id":"m","type":"message","role":"assistant","model":"mock","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}"#;
         let _ = write!(s, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+        return;
     });
     (port, rx)
 }
