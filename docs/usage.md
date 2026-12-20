@@ -1513,7 +1513,7 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 
 （對應 SA-013）
 
-### Grep 工具搜尋非 UTF-8 檔案（OMMD-UTF8-ERROR）
+### Grep 工具搜尋非 UTF-8 檔案（D-062 / OMMD-UTF8-ERROR）
 
 修正前，agent 的 Grep 工具遇到非 UTF-8 檔案時，整次搜尋會失敗（`stream did not contain valid UTF-8`）。修正後行為對齊 ripgrep（Claude Code 的 Grep）：
 
@@ -1522,7 +1522,7 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 - 搜尋目錄時，個別檔案讀取失敗（例：權限不足）會記入 `errors` 陣列，其餘檔案照常比對；明確指定的單一檔案讀不到時回報錯誤。
 - `matches` 格式不變；`errors`、`notes` 只在有內容時出現。
 
-（對應 OMMD-UTF8-ERROR）
+（對應 D-062 / OMMD-UTF8-ERROR）
 
 ### 計畫檔預設目錄正確展開 ~（D-059）
 
