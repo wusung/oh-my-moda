@@ -554,9 +554,22 @@ ommd ultrareview --timeout 10 --trust-workspace
 
 （對應 SA-060 / REQ-060）
 
-### claude doctor 子命令（對應 SA-065）
+### ommd doctor 子命令（對應 SA-065）
 
-`ommd doctor` 診斷 Claude Code 安裝狀態、設定檔與 API 連線，輸出健康檢查報告，協助排除環境問題。
+`ommd doctor` 診斷 ommd 的安裝狀態、設定檔與 API 連線，輸出健康檢查報告，協助排除環境問題。
+
+```bash
+ommd doctor
+```
+
+輸出格式（對齊 Claude Code）：標題 `ommd doctor`，接著是 `Key: value` 行，以及 `API connectivity`、`Remote Control`、`This machine` 三段；條列以 `- ` 開頭，補充原因用 ` — ` 接在狀態之後。
+
+- `Commit:`：顯示 build 時嵌入的 commit（12 碼），與目前所在目錄是不是 git repo 無關。可用環境變數 `OMMD_COMMIT` 在執行期覆寫。
+- `Search:`：在 `$TMPDIR` 建探測檔，以內建搜尋引擎實測，結果為 `OK (bundled)` 或 `failed (<原因>)`。失敗會計入結尾的問題數。
+- `Auto-updates:`：依序看 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`、`DISABLE_AUTOUPDATER`、settings（managed 優先）的 `env.DISABLE_AUTOUPDATER` 與 `autoUpdates: false`，停用時標出是哪個來源停用的。`Auto-update channel` 取 settings 的 `autoUpdatesChannel`，預設為 `latest`。
+- 設了 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 時，API connectivity 顯示 `Not tested: …`。
+- 狀態詞為 `OK`／`disabled`／`not fetched`／`not configured`／`failed (…)`。ommd 沒有的機制（Config install method、Last update attempt、Managed settings (remote)）會照實顯示 `not configured — …` 等狀態。
+- 結尾：沒有問題時為 `No installation issues found.`，有問題時為 `N installation issue(s) found.`，再接一行提示：改過設定或環境後重新執行 `ommd doctor`。
 
 （對應 SA-065）
 
