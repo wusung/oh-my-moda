@@ -10,6 +10,7 @@
 
 ## Reply
 
+**Done：** SA-303 輪數上限裁決已完成（2026-12-21 lead）。PR #490 已關閉（PR-CLOSE OK #490）；backlog SA-303 改為 Pending（排除到下一版）；`handoff/SA-303-merge-platform.md` 已移至 `handoff/archive/`；`handoff/SA-303-exclude-pm.md` 已建立，等待 PM 以 release-plan.sh 排除。詳見檔尾 `## 處理結果（2026-12-21 lead）` 段。
 ## 退回第 4 次（head b942d3c5a11427e4a6836108ad615e8c9298556a）
 **來源：** 推進器：分支 `SA-303-swe-20261953` 的 PR #490 第 4 次退回：與 main 衝突
 **先前退回的 head：** 648e89f6984f、c391cb30d198、ecca006d1fe9（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-303-verify-fail.md）
