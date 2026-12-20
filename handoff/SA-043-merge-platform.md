@@ -2,18 +2,19 @@
 **PR:** #502 https://github.com/wusung/oh-my-moda/pull/502
 **分支：** SA-043-swe-20261981
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-043-swe-20261981
-**Head：** 7294e5f527932235389c147e0e9c705b3253b23f
+**Head：** 618b5e26a20fdc46acfd0d76ea9ebea478986e11
 **標題：** Redo --permission-prompts 對標 CC：host／none＋舊值別名＋--permission-prompt-tool
-**開立：** task_pr.py 2026-12-20 16:55:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 17:42:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-043（Redo）
 **分支:** SA-043-swe-20261981
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-043-swe-20261981
-**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-swe-20262017.md
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-swe-20262026.md
 **REQ:** docs/requirements/sa/REQ-043-permission-prompts.md（PM 2026-12-20 採用，OQ-1 選 B）
 
 ```
+618b5e26a SA-043: 合併 main 解 loop_.rs merged_args 與 module-baseline.json 衝突（保留 REQ-043 updatedInput，採 SA-117 刪空行；process_tool_call 依實測下修 116）
 7294e5f52 SA-043: 合併 main 解 default.rs -p 設定載入衝突（保留 REQ-043 host 預設，改用 D-057 load_cli_settings 套用 --permission-mode）
 3d5ae5675 SA-043: 合併 main 解 module-baseline.json 衝突（依實測下修）；sa043 測試補設 OMMD_MODEL（D-064 未設模型不送請求）
 b130995ba SA-043: 合併 main 解 default.rs mod 宣告與 module-baseline.json 衝突（依合併後實測下修）
@@ -21,7 +22,20 @@ b130995ba SA-043: 合併 main 解 default.rs mod 宣告與 module-baseline.json 
 65188fddc SA-043: Redo --permission-prompts 對標 CC（host／none＋舊值別名、--permission-prompt-tool）
 ```
 
-## 本次修正（swe-20262017，第四次衝突退回）
+## 本次修正（swe-20262026，第五次衝突退回）
+- 退回原因：PR #502（head 7294e5f52）與 main 衝突，見 handoff/SA-043-verify-fail.md 第五個「重驗」節。
+- 以 `git merge main` 合併（未 rebase），衝突兩處：
+  - `crates/oh-my-moda-agent/src/loop_.rs` 的 `merged_args` 一行：本分支改成 `merge_global_args(updated_input.as_ref().unwrap_or(&tool_call.args), …)`（REQ-043 prompt tool 的 `updatedInput`）；main SA-117（accept-program 允許清單）刪掉前一行空行，以壓低 `process_tool_call` 行數。解法：保留本分支的呼叫，並刪除該空行。
+  - `scripts/module-baseline.json` 的 `process_tool_call`（本分支 117、main 119）：先取 main 版本，再以 `module_lint.py --write-baseline` 依合併後實測重寫。逐項比對結果全部 ≤ main：process_tool_call 119→116、loop_.rs 1266→1196、tests.rs 972→971、settings.rs 1496→1453、run_streaming 208→204、default.rs::run 277→269。`module_lint.py --base main` 結果：MODULE-LINT OK 451。
+- 合併後驗證：
+  - `cargo check --workspace --tests`：通過。
+  - `cargo test --workspace --no-fail-fast`：1704 passed、18 failed，失敗清單與上一輪相同：
+    - 14 個是 main 既有失敗（d060_max_tokens 5、sa104_background_flow 1、sa133_unchecked_action 5、sa202 2、sa202_interactive_tools 1）。log 中 `no model configured` 出現 14 次，根因是 D-064，屬其他任務。
+    - `d057_print_permission_mode` 4 個：main 的測試檔沒有設 `OMMD_MODEL`，本分支沒改該檔。以 `OMMD_MODEL=moda` 重跑：`ok. 4 passed; 0 failed`。
+  - `tests/sa043_permission_prompts.rs`：`ok. 11 passed; 0 failed`。
+  - SA-117 的 accepted_program_gate 相關測試在完整測試中沒有失敗。
+
+## 前次修正（swe-20262017，第四次衝突退回）
 - 退回原因：PR #502（head 3d5ae5675）與 main 衝突（handoff/SA-043-verify-fail.md 第四個「重驗」節）。
 - `git merge main`（未 rebase）：只有 `crates/oh-my-moda-cli/src/commands/default.rs` 的 `-p` 設定載入衝突。
   - 本分支：`print_prompts::apply(load_settings(...))`，REQ-043 `-p` 預設 host。
@@ -37,7 +51,7 @@ b130995ba SA-043: 合併 main 解 default.rs mod 宣告與 module-baseline.json 
   - `tests/sa043_permission_prompts.rs`：`ok. 11 passed; 0 failed`。
 - 對 AC-043-03 的影響：D-057 合入後，`-p --permission-mode bypassPermissions` 與設定檔 `permissions.mode` 走同一條路徑（`load_cli_settings` → `apply_permission_mode`）。測試仍以設定檔驗證，不另加旗標測試（範圍規則）。
 
-## 前次修正（swe-20262008，第三次衝突退回）
+## 更早修正（swe-20262008，第三次衝突退回）
 - 退回原因：PR #502（head b130995ba）與 main 衝突（handoff/SA-043-verify-fail.md 第三個「重驗」節）。
 - `git merge main`（未 rebase）：只有 `scripts/module-baseline.json` 衝突（settings.rs：本分支 1454、main 1496）。以 `module_lint.py --write-baseline` 依合併後實測重寫，對 main 每項只下修（settings.rs 1496→1453、loop_.rs 1266→1196、tests.rs 972→971、process_tool_call 120→117、run_streaming 208→204、default.rs::run 277→269）；`module_lint.py --base main`：MODULE-LINT OK 442。
 - 語意衝突：main 合入 D-064（#497）「未設模型不送請求」後，本分支 `tests/sa043_permission_prompts.rs` 7 個 -p 測試失敗（`ommd: no model configured…`）。修正：`run_with_settings` 補 `.env("OMMD_MODEL", "moda")`（只改測試）→ `test result: ok. 11 passed; 0 failed`。
