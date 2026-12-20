@@ -1830,6 +1830,14 @@ ommd plugin update repo                               # 重新 clone 並換版�
 
 （對應 SA-134 / REQ-125）
 
+### 已安裝且啟用的外掛在新會話自動載入（D-092）
+
+已安裝且 `enabled` 的外掛會在新會話（互動與 `-p`）中自動載入；`disabled` 不載入；safe mode／`--bare` 不載入。載入依據 `~/.ommd/plugins/registry.json`，對每個 `enabled` 條目呼叫 `Agent::load_plugin_dir`；registry 壞檔、缺路徑、目錄不見、載入失敗時只在 stderr 印 `Warning:`，會話照常，registry 不存在視為空。
+
+`ommd plugin install` 於本機路徑與 git 安裝會記錄 `InstalledPlugin.path`（經 `canonicalize` 後的絕對路徑，`serde(default)`，舊檔相容）；URL 安裝的下載暫存檔不記錄。
+
+（對應 D-092）
+
 ### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
 
 settings 與 `--permission-mode` 都接受 Claude Code 的權限模式值，不分大小寫。修正前，`"bypassPermissions"` 這類 camelCase 值會被當成未知值，`permissions.defaultMode` 也會被忽略。
