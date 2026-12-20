@@ -1418,6 +1418,37 @@ ommd mcp login docs --no-browser
 
 （對應 D-053）
 
+### 會話自動載入各 scope 的 MCP 伺服器（D-052）
+
+修正前，會話只載入 `--mcp-config` 指定的伺服器，用 `ommd mcp add` 加入的伺服器在對話中無法使用（`MCP server '<name>' is not configured`）。修正後，會話啟動時合併 local、project、user 三個 scope（位置見 D-053 段落），對齊 Claude Code：
+
+- 同名伺服器的優先順序：local > project > user；`--mcp-config` 檔內的同名條目再覆蓋上述設定。
+- `--strict-mcp-config`：只使用 `--mcp-config` 指定的檔案，不載入任何 scope。
+- settings 的 `deniedMcpServers` 對所有 scope 都生效，被擋下的伺服器不會詢問核准。
+
+專案 `.mcp.json`（project scope）的伺服器要先核准才會載入，判定順序：
+
+1. settings 的 `disabledMcpjsonServers` 列出者：不載入。
+2. `enableAllProjectMcpServers: true`，或列在 `enabledMcpjsonServers`：載入。
+3. 依先前的選擇（寫在 `.mcp.json` 條目上的 approved／rejected）。
+
+尚未決定的伺服器：
+
+| 模式 | 行為 |
+|---|---|
+| 互動模式（`ommd`，stdin 為終端機） | 逐一詢問：`[y] 使用此伺服器 / [a] 使用本專案所有 .mcp.json 伺服器 / [N] 不使用`。答案寫回 `.mcp.json`，直接按 Enter 視為不使用 |
+| `-p` | 不詢問、不載入，stderr 印一行提示 |
+| 子命令（例：`ommd mcp list`） | 不詢問、不提示 |
+
+```json
+{ "enabledMcpjsonServers": ["docs"], "disabledMcpjsonServers": ["legacy"] }
+```
+
+- `[a]` 只核准這次詢問的伺服器；之後 `.mcp.json` 新增的伺服器仍會再詢問。要全部自動核准，請設 `enableAllProjectMcpServers: true`。
+- `ommd mcp reset-project-choices` 會清除已存的核准與拒絕選擇，下次啟動時重新詢問。
+
+（對應 D-052）
+
 ### memory write 一定更新 MEMORY.md 索引（D-055）
 
 `ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。
