@@ -53,9 +53,9 @@ class DiskGc(unittest.TestCase):
         return run
 
     def pump(self, pcts, deleted=0, now=None, **env):
-        """pcts：依序回傳的磁碟用量（清理前、清理後）。→ (ran, wrote)"""
+        """pcts：依序回傳的磁碟用量（清理前、target-gc 後、wt-cleanup 後；不足時重複最後一個）。→ (ran, wrote)"""
         seq = iter(pcts)
-        with mock.patch.dict(os.environ, env), mock.patch.object(D.shutil, "disk_usage", side_effect=lambda p: du_of(next(seq))), \
+        with mock.patch.dict(os.environ, env), mock.patch.object(D.shutil, "disk_usage", side_effect=lambda p: du_of(next(seq, pcts[-1]))), \
                 mock.patch.object(D.subprocess, "run", side_effect=self.fake_run()):
             return D.pump(self.ctx, deleted, now or time.time())
 
@@ -119,9 +119,21 @@ class DiskGc(unittest.TestCase):
         self.assertEqual(self.pump([84]), (False, False))
         self.assertEqual(self.pump([85, 80]), (True, False), "≥ 85% 不論戳記")
         log = self.ctx.log_file.read_text()
-        self.assertIn("[gc] wt-cleanup.sh --apply（觸發：磁碟 85% ≥ 85%；磁碟 85%→80%）：WT-CLEANUP DONE merged=1", log)
+        self.assertIn("；wt-cleanup.sh --apply（釋出 0.0GB）：WT-CLEANUP DONE merged=1", log)
+        self.assertIn("（觸發：磁碟 85% ≥ 85%；磁碟 85%→80%）", log)
         self.assertEqual(self.pump([70])[0], False)
         self.assertEqual(self.pump([70, 70], DISK_CLEAN_PCT="60")[0], True, "DISK_CLEAN_PCT 可調")
+
+    def test_target_gc_first_and_freed_logged(self):
+        """2026-12-20 14:xx：target-gc 釋出量遠大於 wt-cleanup → 先跑 target-gc，兩步各記釋出 GB。"""
+        self.stamp(D.WT_STAMP, 60)
+        self.assertEqual(self.pump([95, 85, 84]), (True, False))
+        kinds = [("tgc" if c[0] == sys.executable else c[0]) for c in self.calls]
+        self.assertEqual(kinds, ["tgc", "bash"], "target-gc 在 wt-cleanup 之前")
+        log = self.ctx.log_file.read_text()
+        self.assertIn("[gc] target-gc（釋出 100.0GB）：", log)
+        self.assertIn("；wt-cleanup.sh --apply（釋出 10.0GB）：WT-CLEANUP DONE", log)
+        self.assertIn("磁碟 95%→84%", log)
 
     def test_alert_after_cleanup(self):
         self.stamp(D.WT_STAMP, 60)
