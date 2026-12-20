@@ -7,11 +7,13 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
-# 本 Task 專屬子目錄；session 檔以 OMMD_SESSIONS_DIR 導向此處，HOME 也改為暫存目錄，不碰真實 ~/.moda
-W="$SB/qa-D-030.$$"; rm -rf "$W"; mkdir -p "$W/home" "$W/sessions" \
+# 隔離 HOME（INCIDENT-claude-json-purge）：所有 ~/$HOME 路徑落在沙盒，不碰真實 ~/.claude*、~/.moda、~/.ommd
+export HOME="$SB/D-030-home"; mkdir -p "$HOME"
+# 本 Task 專屬子目錄；session 檔以 OMMD_SESSIONS_DIR 導向此處
+W="$SB/qa-D-030.$$"; mkdir -p "$W/sessions" \
   "$W/wt/D-9301-qa-alpha/oh-my-moda" "$W/wt/D-9302-qa-beta/oh-my-moda"
 trap 'rm -rf "$W"' EXIT
-export OMMD_SESSIONS_DIR="$W/sessions" HOME="$W/home"
+export OMMD_SESSIONS_DIR="$W/sessions"
 A="$W/wt/D-9301-qa-alpha/oh-my-moda"; B="$W/wt/D-9302-qa-beta/oh-my-moda"
 uuid() { python3 -I -c 'import uuid; print(uuid.uuid4())'; }
 rec_task() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("task"))' "$OMMD_SESSIONS_DIR/$1.json" 2>/dev/null; }
