@@ -21,6 +21,7 @@ mod remove;
 mod reset_project_choices;
 mod server_message;
 mod serve;
+pub(crate) mod session_load;
 
 #[cfg(test)]
 mod tests;

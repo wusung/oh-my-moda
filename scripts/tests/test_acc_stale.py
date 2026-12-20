@@ -241,6 +241,29 @@ class AccStale(unittest.TestCase):
         self.acc("SA-1", "x\n## 重驗（2026-12-19）\n- 結果：AC-1 PASS\nQA 重驗：PASS（待 PM 判定）\n## PM 判定\nACCEPTANCE PASS\n", T0 + 400)
         self.assertEqual(self.st("SA-1"), "fresh", "舊格式「QA 重驗：」無表格亦算實測")
 
+    def test_withdrawn_sa110(self):
+        """SA-110（89a0096ca）：PASS → PM 撤回 WITHDRAWN → 過期排 qa、無判定；qa 新重驗 PASS → 待 PM 判定（ACC-WITHDRAWN 2026-12-20）。"""
+        f = "oh-my-moda/docs/acceptance/SA-110.md"
+        self.acc("SA-110", "# 驗收\nQA 實測：PASS（待 PM 判定）\n## PM 判定\n- qa 證據充分\nACCEPTANCE PASS\n", T0 + 100)
+        self.assertEqual(self.st("SA-110"), "fresh")
+        self.assertEqual(acc_stale.verdict((self.root / f).read_text()), "PASS")
+        self.acc("SA-110", "## PM 撤回判定（2026-12-20）\n- 撤回理由：未黑箱實測\nACCEPTANCE WITHDRAWN\n", T0 + 200, append=True)
+        self.assertIn("ACCEPTANCE PASS", (self.root / f).read_text(), "舊判定行保留")
+        self.assertEqual(self.cli("SA-110"), (0, ["ACC-STALE SA-110 PM 撤回判定"]), "規則 6① 排 qa、不推 PM")
+        self.assertIsNone(acc_stale.verdict((self.root / f).read_text()), "acc_verdict 無判定")
+        self.assertEqual(self.cli("pending", "SA-110"), (1, []))
+        p = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "acc_stale.py"), "verdict"],
+                           input=(self.root / f).read_text(), capture_output=True, text=True, check=False)
+        self.assertEqual((p.returncode, p.stdout), (0, ""))
+        self.acc("SA-110", "## 重驗（部署 ommd @ abc1234）\n| 1 | x |\nQA 實測：PASS（待 PM 判定）\n", T0 + 300, append=True)
+        self.assertEqual(self.st("SA-110"), "fresh", "重驗段在撤回之後 → 照常（推 pm-judge）")
+        self.assertIsNone(acc_stale.verdict((self.root / f).read_text()), "重驗段尚無判定 → pm-judge")
+        self.assertEqual(self.cli("pending", "SA-110"), (0, ["SA-110"]))
+        self.acc("SA-110", "## PM 判定\nACCEPTANCE PASS\n", T0 + 400, append=True)
+        self.assertEqual(acc_stale.verdict((self.root / f).read_text()), "PASS")
+        self.acc("SA-110", "## PM 撤回判定（2026-12-21）\nACCEPTANCE WITHDRAWN\n", T0 + 500, append=True)
+        self.assertEqual(self.st("SA-110"), "stale", "重驗段內撤回同樣過期")
+
     def test_plan(self):
         self.acc("SA-1", "x\n", T0 + 100)
         self.acc("SA-2", "x\n", T0 + 110)

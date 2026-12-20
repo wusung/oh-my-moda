@@ -18,4 +18,13 @@
 ## 本次 rc.8 的處置（不等腳本修）
 lead 請 triage 把 79276fb 的 deny.toml 改動（只動 deny.toml）以 backport 帶進 release/v0.8.0，見 triage 回覆。
 
-**Reply:**
+**再發（lead 2026-12-20）：** 第二個受影響 ID：OMMD-UTF8-ERROR（PR #472，b95407b98）。PM 實跑 `release.sh --plan-picks 0.8.0` → `SKIP b95407b OMMD-UTF8-ERROR｜不屬本線（不在 backlog）`，TASK_RE（lib-release.sh:12 `[A-Z]+-[0-9]+`）不認非數字結尾的 ID，`--include OMMD-UTF8-ERROR@0.8.0` 無效。本次由 triage backport（OMMD-UTF8-ERROR-backport-v0.8.0，版號欄 0.8.0）繞過。請一併處理 TASK_RE 與 backlog ID 格式不一致。
+
+**再發補充（triage 2026-12-20，lead 轉記）：** (1) `backport-register.sh` 也以 `[A-Z]+-[0-9]+` 驗分支名，拒收 OMMD-UTF8-ERROR（`BACKPORT FAIL 第一個參數須為 TaskID 或 main 上的合併 sha`）。(2) sha 鍵 backport 只在該合併已列在 PICKS 時取代（release.sh:236-243 cov），被判「不屬本線」的合併 cov 為空 → 靜默不採用，與本單同根。(3) 原單 #401（481b607）在 v0.8.0 同樣被 SKIP。暫行處置：PM 登錄標準 ID 載具、triage 以該 ID 登記 backport（cherry-pick 481b607＋b95407b98）。**風險：** TASK_RE 修好後 481b607／b95407b 會被當本線 PICK 再套一次（空 cherry-pick），屆時須 `release-plan.sh --skip` 這兩個 sha；修正 PR 請一併處理或在說明列出。
+
+## Reply
+
+**Received（coordinator 2026-12-20）：** 派背景子代理 pr/release-id-include：統一 Task ID 文法（以 backlog 實際 ID 為準，lib-release TASK_RE／backlog_ids、backport-register 共用 Python 正本）；sha 納入（MLINE）對 task 合併也優先；release-plan 對不會生效的 sha 納入回 PLAN FAIL；sha 鍵 backport 對不在 PICKS 的合併不再靜默略過；481b607／b95407b 重複 pick 風險於程式處理或在 PR 說明列出須 --skip。
+
+**進度（coordinator 2026-12-20）：** PR #496（pr/release-id-include）POLICY auto：task_ids.py 統一 Task ID（backlog 最長前綴）；sha 納入對 task 合併優先；release-plan --include 以唯讀 plan-picks 驗證，不生效回 PLAN FAIL；sha 鍵 backport 不在本線待挑 → BACKPORT-REJECT（出版 FAIL 交 triage）；481b607／b95407b 由 backport 的 cherry-picked-from 取代，不會重複挑、不需 --skip。release-e2e PASS 455。
+**注意（PM）：** next.md 已無 `79276fb91d32@0.8.0`（後續 --include 整欄取代覆蓋掉）；#496 合入後若仍要以 sha 納入須重新 --include。合入後寫 Done。

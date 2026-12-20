@@ -990,11 +990,24 @@ ommd autocompact auto
 - Fail-open 語義：hook 失敗時只記錄警告、一律回傳 Allow，不恢復已中斷的 turn（FR-109-07）。
 - `ommd hooks` 列出 Interrupt 與其語義，符合 AC-109-06 的等效說明。
 
-端到端觸發（AC-109-01～04）需另一個整合工作補齊，本 PR 交付的是事件定義、payload 與 fail-open 執行能力。
+觸發時機：turn 執行中被中斷時觸發。turn 先停止（進行中的工具與 Bash 行程群組一併終止），再執行 Interrupt hook。turn 正常完成時不觸發。互動模式、`/goal` 迴圈與 `-p` 都適用。
+
+| 中斷方式 | source.type | 其他欄位 |
+|---|---|---|
+| 互動模式按 Esc | `person` | `channel: "keyboard"`；畫面顯示 `Interrupted · by user (keyboard)` 後回到提示列 |
+| Ctrl+C／SIGINT | `person` | `channel: "signal"` |
+| 另一個 session 執行 `ommd stop <id>` | `session` | `source_session` 取要求方的 `OMMD_SESSION_ID`，取不到時為 `"unknown"` |
+| 超過 `OMMD_TURN_TIMEOUT_SECS` 秒 | `system` | `reason: "timeout"` |
+| SIGTERM | `system` | `reason: "shutdown"` |
+
+- 執行中 turn 的 id 可在 `~/.moda/interrupts/*.running` 查到（`OMMD_INTERRUPT_DIR` 可改目錄）。對不存在、也沒有在執行的 id 執行 `ommd stop`，仍回 not found。
+- hook 以非 0 結束時，stderr 顯示 `Interrupt hook failed`，turn 仍保持中斷。
 
 使用範例：
 ```bash
-ommd hooks
+ommd hooks                          # 列出 Interrupt、payload 範例與三種來源說明
+OMMD_TURN_TIMEOUT_SECS=60 ommd -p "長時間任務"
+OMMD_SESSION_ID=my-session ommd stop <id>
 ```
 
 （對應 SA-118 / REQ-109）
@@ -1149,6 +1162,22 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 ```
 
 （對應 D-033）
+
+### 長回應一律以串流接收（D-049）
+
+修正前，`-p` 文字模式與 `ommd auto-mode critique` 等以非串流方式呼叫模型。回應生成超過讀取逾時（預設 120 秒）時，在等待回應開頭時就被切斷，stdout 沒有任何輸出（例：`-p --max-tokens 16000`）。修正後對齊 Claude Code，所有模型呼叫一律以串流接收：
+
+- 讀取逾時只看兩個串流事件之間的間隔，生成總時長不受限。只要模型持續輸出，長回應可以完整收到。
+- 事件間隔超過讀取逾時才以 `read timeout` 結束，可用 `OMMD_MODEL_READ_TIMEOUT_SECS` 放寬。
+- 串流中途的 error 事件、截斷、`max_tokens`、overloaded 重試，處理方式與 D-048 相同。
+- 後端或代理忽略串流、直接回傳 JSON 本體時，照樣解析，結果相同。
+- 呼叫方式與輸出格式不變。
+
+```bash
+ommd -p --max-tokens 16000 "寫一份完整的設計文件"
+```
+
+（對應 D-049）
 
 ### 工具被拒絕時 tool_result 標記 is_error（D-035）
 
@@ -1389,6 +1418,37 @@ ommd mcp login docs --no-browser
 
 （對應 D-053）
 
+### 會話自動載入各 scope 的 MCP 伺服器（D-052）
+
+修正前，會話只載入 `--mcp-config` 指定的伺服器，用 `ommd mcp add` 加入的伺服器在對話中無法使用（`MCP server '<name>' is not configured`）。修正後，會話啟動時合併 local、project、user 三個 scope（位置見 D-053 段落），對齊 Claude Code：
+
+- 同名伺服器的優先順序：local > project > user；`--mcp-config` 檔內的同名條目再覆蓋上述設定。
+- `--strict-mcp-config`：只使用 `--mcp-config` 指定的檔案，不載入任何 scope。
+- settings 的 `deniedMcpServers` 對所有 scope 都生效，被擋下的伺服器不會詢問核准。
+
+專案 `.mcp.json`（project scope）的伺服器要先核准才會載入，判定順序：
+
+1. settings 的 `disabledMcpjsonServers` 列出者：不載入。
+2. `enableAllProjectMcpServers: true`，或列在 `enabledMcpjsonServers`：載入。
+3. 依先前的選擇（寫在 `.mcp.json` 條目上的 approved／rejected）。
+
+尚未決定的伺服器：
+
+| 模式 | 行為 |
+|---|---|
+| 互動模式（`ommd`，stdin 為終端機） | 逐一詢問：`[y] 使用此伺服器 / [a] 使用本專案所有 .mcp.json 伺服器 / [N] 不使用`。答案寫回 `.mcp.json`，直接按 Enter 視為不使用 |
+| `-p` | 不詢問、不載入，stderr 印一行提示 |
+| 子命令（例：`ommd mcp list`） | 不詢問、不提示 |
+
+```json
+{ "enabledMcpjsonServers": ["docs"], "disabledMcpjsonServers": ["legacy"] }
+```
+
+- `[a]` 只核准這次詢問的伺服器；之後 `.mcp.json` 新增的伺服器仍會再詢問。要全部自動核准，請設 `enableAllProjectMcpServers: true`。
+- `ommd mcp reset-project-choices` 會清除已存的核准與拒絕選擇，下次啟動時重新詢問。
+
+（對應 D-052）
+
 ### memory write 一定更新 MEMORY.md 索引（D-055）
 
 `ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。
@@ -1452,3 +1512,60 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 - 尚未支援：`agent`、`session`、`plugin` 等子命令不讀取這兩個 CLI 旗標。
 
 （對應 SA-013）
+
+### Grep 工具搜尋非 UTF-8 檔案（OMMD-UTF8-ERROR）
+
+修正前，agent 的 Grep 工具遇到非 UTF-8 檔案時，整次搜尋會失敗（`stream did not contain valid UTF-8`）。修正後行為對齊 ripgrep（Claude Code 的 Grep）：
+
+- 非 UTF-8 文字檔（例：Latin-1）照常比對。無法解碼的位元組顯示為 `�`，例：`path:1:caf� NEEDLE`。
+- 含 NUL 位元組的檔案視為二進位檔：搜尋目錄時靜默略過；明確指定單一檔案時回傳空的 `matches`，並在 `notes` 附 `binary file skipped (found "\0" byte around offset N)`。
+- 搜尋目錄時，個別檔案讀取失敗（例：權限不足）會記入 `errors` 陣列，其餘檔案照常比對；明確指定的單一檔案讀不到時回報錯誤。
+- `matches` 格式不變；`errors`、`notes` 只在有內容時出現。
+
+（對應 OMMD-UTF8-ERROR）
+
+### 計畫檔預設目錄正確展開 ~（D-059）
+
+修正前，沒有設定 `plansDirectory` 時，`ExitPlanMode` 會把計畫檔寫到目前專案底下一個名為 `~` 的目錄（`<專案>/~/.moda/plans/`），而不是家目錄。修正後：
+
+- 未設定 `plansDirectory`：計畫檔寫到 `~/.moda/plans/`（家目錄）。
+- settings 的 `plansDirectory` 寫 `~` 或 `~/…` 時，會展開為家目錄；其他路徑（含相對路徑）照原樣使用。
+- 寫入計畫檔與 `cleanupPeriodDays` 清理用的是同一個目錄。
+- 取不到家目錄時回報錯誤，不會退回寫到目前目錄。
+
+```json
+{ "plansDirectory": "~/my-plans" }
+```
+
+舊版誤寫的計畫檔不會被自動搬移或刪除。如果專案底下有 `~` 目錄，確認內容後可自行移除（注意加引號，避免 shell 把 `~` 展開成家目錄）：
+
+```bash
+ls './~/.moda/plans/'
+rm -r './~'
+```
+
+（對應 D-059）
+
+### plugin install 支援 git 位址（SA-134 / REQ-125）
+
+`ommd plugin install` 可直接從 git repo 安裝外掛，接受三種位址（對齊 Claude Code `/plugin install <git address>`）：
+
+```bash
+ommd plugin install git@github.com:owner/repo.git     # SSH
+ommd plugin install https://github.com/owner/repo.git # HTTPS（.git 可省略）
+ommd plugin install owner/repo                        # 簡寫，固定指向 github.com
+ommd plugin install owner/repo --json                 # 輸出 JSON 報告
+ommd plugin list                                      # 來源欄顯示 git 位址
+ommd plugin update repo                               # 重新 clone 並換版；不帶名稱時更新全部
+```
+
+- 安裝前會印出來源位址；使用 `--json` 時印到 stderr，不會混進 JSON 輸出。外掛自帶的安裝命令照原本規則執行。
+- 外掛 clone 到 `~/.ommd/plugins/git/<host>/<owner>/<repo>`，安裝後同一個會話就能使用。
+- 位址格式不合法時，在連網前就拒絕（exit 2），並列出支援的格式。HTTPS 位址內含帳號或 token 時也會拒絕，錯誤訊息不會回顯這些認證資訊；私有 repo 請改用 SSH，或在 git 設定 credential helper。
+- clone 失敗或 repo 內沒有外掛定義時，不會留下半安裝的目錄或註冊；更新換版失敗時保留舊版。
+- 不支援 `#ref` 指定分支或 tag。
+- 原有的來源行為不變：本機路徑、`.zip`、不是 `<owner>/<repo>` 形式的 http(s) URL，以及不含 `/` 的 marketplace 名稱。
+
+已知限制：`plugin update` 更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
+
+（對應 SA-134 / REQ-125）

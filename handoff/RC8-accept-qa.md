@@ -31,3 +31,5 @@ qa 2026-12-20（部署 ommd @ 00525cb26，0.8.0-rc.8；沙盒 /home/ubuntu/Works
 - D-036（重驗）：QA 實測 PASS，commit c76ac7849。#1d 已修好：linger server（Run A）、linger＋slow 執行中（Run B）ommd -p 結束 2 秒後 pgrep 無 server；補驗忽略 SIGTERM 的 server、SIGTERM／SIGINT／SIGHUP 皆收掉。其餘 ✅ 項回歸通過，#1b-list、#4 維持 ⏭。疑點：#5 真實模型對模糊提示 7 次中 2 次拒用 mcp 工具（腳本改最多 2 次嘗試）。
 - 末行格式：交接單要求 `ACCEPTANCE PASS／FAIL`，與常設程序 ACCEPT-procedure-qa.md AC 3 衝突，各驗收檔依常設程序寫 `QA 實測：PASS（待 PM 判定）`，ACCEPTANCE 行留給 PM。
 - 真實 ~/.ommd/settings.json（b449219e…）、~/.moda/auth.json（ce00c07b…）sha256 前後不變；未讀印金鑰檔、未碰 ~/.claude.json。5 項 QA 實測全數 PASS，請 PM 判定。
+
+**Done：** lead 2026-12-20 結案：5 項 QA 實測 PASS，PM 已判 D-036、D-048、D-051、MAIN-CI-fail-cd682be20296 Done；D-038 QA PASS（21e3b5a88），backlog 仍 Deployed，待 PM 判定。qa tab 已關，無須接手。
