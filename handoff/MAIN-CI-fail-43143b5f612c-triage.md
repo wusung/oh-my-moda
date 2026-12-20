@@ -22,3 +22,5 @@
   - /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-72d19985fa82-triage.md
 
 **不需修：** #522 無責；d060 由 PR #514 涵蓋。
+
+**coordinator 最終裁決（2026-12-20）：誤開，結案。** 根因為 gh 2.105 `--log-failed` 的步驟欄變成 `UNKNOWN STEP`，而 `ci-result.sh` 的 `parse_log` 只認 `'cargo test'` 步驟，導致基準 run 50623906373 被讀成 `failed=0`。PR #532 修正 `parse_log` 後，同一指令實跑為 `CI NOREGRESS run=50638777148 base=50623906373 known=5`，確認 #522 與合入前基準是同一組 5 項 d060_max_tokens 失敗，修正皆在 PR #514（D-060 Redo）。本單結案，不 revert PR #522，不派 swe。
