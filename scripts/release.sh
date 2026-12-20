@@ -353,7 +353,7 @@ do_promote() { # <版號> <rc> <hash> <mainline|hotfix>
   local FV=$1 SV=$2 kind=$4 REL=$RS/docs/bootstrap/regress-$3.md ids PF=() pv hf="" note=""
   [ "$kind" = hotfix ] && hf="（hotfix）"; [ "$kind" = mainline ] && note="其餘待正式版號線不需重切（release 分支切一次，修正經 main 以 cherry-pick 進入各線）。"
   ids=$(rc_field "v$SV" 任務)
-  OMMD_RELEASE_TAG=1 g tag -a "v$FV" -m "ommd v$FV 正式版$hf（候選版 v$SV；回歸 $REL）" "v$SV^{commit}" || { echo "PROMOTE FAIL 打 tag v$FV 失敗"; return 1; }
+  OMMD_RELEASE_TAG=1 g tag -a "v$FV" -m "oh my jet v$FV 正式版$hf（ommd；候選版 v$SV；回歸 $REL）" "v$SV^{commit}" || { echo "PROMOTE FAIL 打 tag v$FV 失敗"; return 1; }
   log release "正式版 v$FV ← v$SV（$3，$kind）"
   printf '\n- 正式版 v%s（%s）：回歸 %s 沒有新失敗，任務皆已判定（%s）\n' "$FV" "$(date '+%F %T')" "$REL" "$ids" >> "$ROOT/docs/releases/v$SV.md"
   PF=("docs/releases/v$SV.md")

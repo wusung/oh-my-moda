@@ -7,6 +7,10 @@
                                  → 印出 changelog 中 `## <tag>（…）` 段落內文（render）；找不到時印預設說明（exit 0）。
                                    backlog 省略時用 changelog 旁的 ../oh-my-moda/docs/requirements/backlog.md（不存在則不依狀態移動）。
   latest <tag> <tag>...          → 第一個 tag 是否為其餘 tag（含自己）中最大的正式版：印 true／false
+  title <tag>                    → 印 GitHub Release 標題 `oh my jet <tag>`（release.yml 用）
+
+產品名（2026-12-20，REBRAND-oh-my-jet-1 PM 判定 #5）：Release 標題、tag 訊息、【版本更新】、changelog 段落標題一律寫
+`oh my jet v<版號>`（執行檔名 ommd 不改）。changelog 段落標題新格式 `## oh my jet v<版號>（…）`；舊段落 `## v<版號>（…）` 照常辨識。
 
 Redo 的任務不寫成本版功能（2026-12-09，handoff/PROMOTE-STALE-VERDICT-lead.md：v0.4.0 的公告與 Release 把 Redo 的 SA-200 列成功能）：
   段落內「### 未通過驗收，待重做」標題下的任務項目（`- <TaskID>: …` 與其縮排續行）一律移到段落最後的同名小節；
@@ -25,6 +29,17 @@ REDO_TITLE = "未通過驗收，待重做"
 REDO_HEAD_RE = re.compile(r"^#{2,6}\s*" + REDO_TITLE)
 ITEM_RE = re.compile(r"^-\s+([A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)+)\s*[:：]")
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$")
+PRODUCT = "oh my jet"
+
+
+def title(tag):
+    """Release 標題／tag 訊息／【版本更新】的產品名＋版號。"""
+    return f"{PRODUCT} {tag}"
+
+
+def head_re(tag):
+    """changelog 段落標題：`## [oh my jet ]<tag>` 後須是行尾、空白或全形括號，避免 v0.2.0 誤配 v0.2.0-rc.1。"""
+    return re.compile(r"^## (?:" + re.escape(PRODUCT) + r" )?" + re.escape(tag) + r"(?=$|[\s（(])")
 
 
 def parse(tag):
@@ -36,8 +51,8 @@ def parse(tag):
 
 
 def notes(tag, text):
-    """回傳 `## <tag>` 段落（不含標題行）；標題後須是行尾、空白或全形括號，避免 v0.2.0 誤配 v0.2.0-rc.1。"""
-    head = re.compile(r"^## " + re.escape(tag) + r"(?=$|[\s（(])")
+    """回傳 `## [oh my jet ]<tag>` 段落（不含標題行；標題規則見 head_re）。"""
+    head = head_re(tag)
     out, inside = [], False
     for line in text.splitlines():
         if line.startswith("## "):
@@ -103,7 +118,7 @@ def is_latest(tag, tags):
 
 def main(argv):
     if len(argv) < 2:
-        print("RELNOTE FAIL 用法：check|notes|latest …")
+        print("RELNOTE FAIL 用法：check|notes|latest|title …")
         return 1
     cmd, tag = argv[0], argv[1]
     if parse(tag) is None:
@@ -126,6 +141,9 @@ def main(argv):
             status = None
         body = render(tag, body, status) if body else body
         print(body if body else f"{tag}：changelog（docs/changelog.md）尚未寫入本版段落；寫入 main 後由 release-notes-sync 自動更新本頁。")
+        return 0
+    if cmd == "title" and len(argv) == 2:
+        print(title(tag))
         return 0
     if cmd == "latest":
         print("true" if is_latest(tag, argv[1:]) else "false")
