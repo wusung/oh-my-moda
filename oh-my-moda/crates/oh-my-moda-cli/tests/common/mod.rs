@@ -34,7 +34,7 @@ pub fn start_echo_mock() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
     let port = listener.local_addr().expect("local addr").port();
     std::thread::spawn(move || {
-        for stream in listener.incoming().take(64) {
+        for stream in listener.incoming().take(128) { // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），連線數加倍
             let Ok(mut stream) = stream else { break };
             let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
             let mut buf = Vec::with_capacity(4096);
@@ -58,6 +58,12 @@ pub fn start_echo_mock() -> u16 {
                     }
                     Err(_) => break,
                 }
+            }
+            if buf.starts_with(b"GET ") {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
             }
             let echo = find_subslice(&buf, b"\r\n\r\n")
                 .and_then(|pos| serde_json::from_slice::<serde_json::Value>(&buf[pos + 4..]).ok())

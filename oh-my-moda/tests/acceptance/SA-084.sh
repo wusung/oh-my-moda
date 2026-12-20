@@ -6,7 +6,7 @@ export HOME="$SB/acc-auth-home"; mkdir -p "$HOME" || exit 2
 # 清掉會影響認證判斷的環境變數（OMMD_*／MODA_*／ANTHROPIC_*）
 for v in $(env | cut -d= -f1 | grep -E '^(OMMD_|MODA_|ANTHROPIC_)'); do unset "$v"; done
 # 從乾淨狀態開始：移除可能殘留的舊憑證檔，避免干擾步驟 1 的未登入判斷與步驟 4 的 0600 檔判斷。
-rm -f ~/.moda/auth.json
+rm -f ~/.ommd/.credentials.json
 
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -23,10 +23,10 @@ fi
 
 # 2 AC-064-02：login→status→logout 鏈。非終端下 login 從 stdin 讀 API 金鑰並持久化；
 # status 顯示 loggedIn:true 與帳號；logout 後再次 status 顯示未登入（冪等）。
-rm -f ~/.moda/auth.json
+rm -f ~/.ommd/.credentials.json
 # 每次執行產生隨機假金鑰（不讀真實金鑰檔）
 KEY="sk-fake-sa084-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-AF=~/.moda/auth.json; perm_login="n/a"; ncred_login=0; leak=""
+AF=~/.ommd/.credentials.json; perm_login="n/a"; ncred_login=0; leak=""
 out=$(printf '%s\n' "$KEY" | timeout 20 "$BIN" auth login --provider moda --email user@example.com 2>&1); code=$?
 echo "$out" | head -20
 if [ "$code" -ne 0 ]; then
@@ -68,7 +68,7 @@ fi
 
 # 4 AC-064-04：login 寫入的憑證檔權限為 0600（於步驟 2 login 後立即取證）；日誌不得完整出現金鑰。
 if [ "$perm_login" = "600" ] && [ "$ncred_login" -ge 1 ] && [ -z "$leak" ]; then
-  ok 4 "login 後 ~/.moda/auth.json 存在、權限 0600、含 $ncred_login 筆憑證；login/status/logout 輸出不含完整金鑰"
+  ok 4 "login 後 ~/.ommd/.credentials.json 存在、權限 0600、含 $ncred_login 筆憑證；login/status/logout 輸出不含完整金鑰"
 else
   ng 4 "login 後憑證檔不符（權限 $perm_login、憑證筆數 $ncred_login）${leak:+；$leak}"
 fi

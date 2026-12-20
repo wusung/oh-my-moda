@@ -26,7 +26,8 @@ fn start_mock(responses: Vec<String>) -> (u16, Arc<Mutex<Vec<String>>>) {
     let reqs = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&reqs);
     std::thread::spawn(move || {
-        for (idx, stream) in listener.incoming().take(16).enumerate() {
+        let mut idx = 0usize; // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+        for stream in listener.incoming().take(18) {
             let Ok(mut stream) = stream else { break };
             let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
             let mut buf = Vec::new();
@@ -43,12 +44,22 @@ fn start_mock(responses: Vec<String>) -> (u16, Arc<Mutex<Vec<String>>>) {
                         .find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok()))
                         .unwrap_or(0);
                     if buf.len() >= pos + 4 + cl {
+                        if buf.starts_with(b"GET ") {
+                            break;
+                        }
                         sink.lock().unwrap().push(String::from_utf8_lossy(&buf[pos + 4..]).to_string());
                         break;
                     }
                 }
             }
+            if buf.starts_with(b"GET ") {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
+            }
             let body = responses.get(idx).cloned().unwrap_or_else(|| text("(mock exhausted)"));
+            idx += 1;
             let resp = format!(
                 "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
                 body.len(),

@@ -140,7 +140,7 @@ fn d008_print_session_listed_and_resumable_by_id() {
     let reqs2 = std::sync::Arc::clone(&reqs);
     std::thread::spawn(move || {
         let mut idx = 0usize;
-        for stream in listener.incoming().take(8) {
+        for stream in listener.incoming().take(10) {
             let Ok(mut stream) = stream else { break };
             let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
             let mut buf = Vec::with_capacity(4096);
@@ -175,6 +175,12 @@ fn d008_print_session_listed_and_resumable_by_id() {
                     }
                     Err(_) => break,
                 }
+            }
+            if buf.starts_with(b"GET ") {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
             }
             if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
                 let body = String::from_utf8_lossy(&buf[pos + 4..]).to_string();

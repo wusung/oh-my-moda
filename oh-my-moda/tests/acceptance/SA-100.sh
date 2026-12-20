@@ -166,7 +166,7 @@ echo "  /clear 後 CLI：OMMD_SESSION_ID=<互動會話> ommd usage → Estimated
 INT1=0; grep -q 'Estimated cost' <<<"$IU1" && INT1=1
 CLR=0; grep -Eq 'Estimated cost（預估花費）：\$0\.0000|資料不足' <<<"$IU2" && CLR=1
 if [ $CLI1 = 1 ] && [ $INT1 = 1 ] && [ $CLR = 1 ]; then ok 1 "對話後 /usage 花費 \$$C1、模型 claude-sonnet-4.5、input/output 分解；/clear 後歸零"
-else ng 1 "CLI ommd usage（-p 兩輪後）：花費 \$${C1:-無}、模型/分解 $([ $CLI1 = 1 ] && echo 有 || echo 缺)；互動 /usage：$(grep -m1 -oE 'Unknown command: /usage|Estimated cost[^ ]*' <<<"$IU1" || echo 無輸出)；/clear 後互動 /usage：$(grep -m1 -oE 'Unknown command: /usage|Estimated cost[^ ]*' <<<"$IU2" || echo 無輸出)；/clear 後同會話 CLI 花費 \$${CA:-無}（未歸零）"; fi
+else ng 1 "CLI ommd usage（-p 兩輪後）：花費 \$${C1:-無}、模型/分解 $([ $CLI1 = 1 ] && echo 有 || echo 缺)；互動 /usage：$(grep -m1 -oE 'Unknown command: /usage|Estimated cost[^ ]*' <<<"$IU1" || echo 無輸出)；/clear 後互動 /usage：$(grep -m1 -oE 'Unknown command: /usage|Estimated cost[^ ]*' <<<"$IU2" || echo 無輸出)；/clear 後同會話 CLI 花費 \$${CA:-無}"; fi
 
 # ===== 2 AC-081-02：managed settings modelPricing 0.5 → 同一會話 Estimated cost 為 list price 50% 且標註 configured rates =====
 echo '{"modelPricing":0.5}' > "$ROOT/managed.json"

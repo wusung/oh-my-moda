@@ -4,9 +4,10 @@
 # rc.11 重驗（部署 cfb2fef21；交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/RC11-reverify-qa.md）。舊版只看 exit／--help 的判法不再沿用。
 # 做法：127.0.0.1 stub（Anthropic Messages API，JSON／SSE 皆支援；回覆「STUB-ECHO[<最後 user 文字>]」，存每個請求 body）＋隨機假金鑰；
 #       互動情境以 PTY 驅動（160x40、回應 \x1b[6n、ommd 以 timeout 包住、輸出上限 1MB）；HOME＝沙盒假 HOME。
+# rc.15 重驗（v0.8.0 並行槽 ce675cd8a；交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/RC15-accept-qa.md）：FR-016-03 由 INFO 改為判定（PM rc.11 裁決併入 Redo）。
 # 注意：`-r` 已屬 `--resume`，REQ 中的 `-r` 記為疑點不判（只 INFO）。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub /v1/models 回 moda
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -65,14 +66,17 @@ s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
 open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
 PY
 
-# PTY 驅動：STEPS JSON（send／wait regex／sleep／mark），終端 160x40，回應 CPR 查詢；輸出去 ANSI；末行 <<RC n>>（n=None 表示被驅動器結束）
+# PTY 驅動（rc.15 起設控制終端，Ctrl+C 走真 SIGINT）：STEPS JSON（send／wait regex／sleep／mark），終端 160x40，回應 CPR 查詢；輸出去 ANSI；末行 <<RC n>>（n=None 表示被驅動器結束）
 cat > "$ROOT/tools/pty.py" <<'PY'
 import fcntl, json, os, pty, re, select, struct, subprocess, sys, termios, time
 tmo, argv = sys.argv[1], sys.argv[2:]
 m, s = pty.openpty()
 fcntl.ioctl(s, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
 env = dict(os.environ, TERM="xterm-256color", COLUMNS="160", LINES="40")
-p = subprocess.Popen(["timeout", tmo] + argv, stdin=s, stdout=s, stderr=s, close_fds=True, env=env, start_new_session=True)
+# PTY 設為子程序的控制終端（TIOCSCTTY），^C 才會由終端產生 SIGINT；不經 timeout 包裝（timeout 會再轉送 SIGINT），改由本驅動器逾時結束
+def ctty(): fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+p = subprocess.Popen(argv, stdin=s, stdout=s, stderr=s, close_fds=True, env=env, start_new_session=True, preexec_fn=ctty)
+DEADLINE = time.time() + float(tmo)
 os.close(s); fcntl.fcntl(m, fcntl.F_SETFL, os.O_NONBLOCK)
 out = bytearray(); CAP = 1 << 20; t0 = time.time()
 def pump(dt):
@@ -86,6 +90,10 @@ def pump(dt):
             out.extend(d)
             if b"\x1b[6n" in d: os.write(m, b"\x1b[1;1R")
         if p.poll() is not None: return False
+        if time.time() > DEADLINE:
+            try: os.killpg(p.pid, 9)
+            except Exception: pass
+            return False
     return True
 def clean(b): return re.sub(r"\x1b\[[0-9;?<>=]*[A-Za-z~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][A-Z0-9]|\x1b[=>78]", "", b.decode("utf-8", "replace"))
 for st in json.loads(os.environ["STEPS"]):
@@ -178,9 +186,18 @@ fi
 # I1：`-r` 已屬 --resume（REQ 寫 `-r, --run`，記疑點不判）
 timeout 30 "$BIN" -r --print "test" </dev/null 2>&1 | head -200 > "$OUT/i1.txt"; RCI1=${PIPESTATUS[0]}
 info 3 "疑點：\`ommd -r --print test\`（-r=--resume）rc=$RCI1 輸出：$(head -2 "$OUT/i1.txt" | cut -c1-160 | tr '\n' ' ')"
-# I2：FR-016-03 Ctrl+C 中斷 loop（非 AC）
-pty i2 '[{"wait":"> ","t":30},{"sleep":3},{"send":"\u0003"},{"waitexit":5},{"send":"\u0003"},{"waitexit":10}]' --run
-info 4 "FR-016-03（非 AC）：--run 互動中送 Ctrl+C → $(grep -o '<<EXITED [A-Za-z]* t=[0-9.]*s>>' "$OUT/i2.txt" | tr '\n' ' ') RC=$PRC"
+# ---------- 4 FR-016-03（PM rc.11 裁決併入 Redo）----------
+# 互動中 Ctrl+C 不退出、回到提示列（第一次提示；之後輸入仍送模型）；第二次 Ctrl+C 正常結束 rc 0。
+pty fr3 '[{"wait":"> ","t":30},{"sleep":2},{"send":"\u0003"},{"sleep":3},{"mark":"A"},{"send":"afterctrlc"},{"sleep":0.5},{"send":"\r"},{"wait":"STUB-ECHO\\[afterctrlc\\]","t":20},{"sleep":2},{"mark":"B"},{"send":"\u0003"},{"wait":"again","t":5},{"send":"\u0003"},{"waitexit":15}]' --run
+FIRST=$(awk 'index($0,"<<MARK A"){exit} f; index($0,"<<SEND"){f=1}' "$OUT/fr3.txt" | grep -v '^<<' | grep -v '^\s*$' | grep -v '[─│╭╰]' | tail -3 | cut -c1-120 | tr '\n' '|')
+ALIVE_A=0; grep -q '<<MARK A alive=True>>' "$OUT/fr3.txt" && ALIVE_A=1
+ECHO4=0; grep -q 'STUB-ECHO\[afterctrlc\]' "$OUT/fr3.txt" && ECHO4=1
+ALIVE_B=0; grep -q '<<MARK B alive=True>>' "$OUT/fr3.txt" && ALIVE_B=1
+EXIT4=$(grep -o '<<EXITED [A-Za-z]* t=[0-9.]*s>>' "$OUT/fr3.txt" | tail -1)
+echo "    [fr3] 第一次 Ctrl+C 後畫面：「$FIRST」；3 秒後存活=$ALIVE_A；之後輸入 afterctrlc 送模型（STUB-ECHO[afterctrlc]）=$ECHO4；第二輪 Ctrl+C 前存活=$ALIVE_B；再按兩次 Ctrl+C：$EXIT4 RC=$PRC"
+if [ $ALIVE_A = 1 ] && [ $ECHO4 = 1 ] && [ $ALIVE_B = 1 ] && grep -q '<<EXITED True' <<<"$EXIT4" && [ "$PRC" = 0 ]; then
+  ok 4 "FR-016-03：--run 提示列 Ctrl+C 不退出、回到提示列（後續輸入 afterctrlc 照常送模型），連按第二次 Ctrl+C 正常結束 rc 0"
+else ng 4 "FR-016-03：第一次 Ctrl+C 後存活=$ALIVE_A、回提示列後輸入送模型=$ECHO4；結束 $EXIT4 RC=$PRC"; tailtxt fr3 15; fi
 # I3：--run 且 stdin 非 TTY（EOF）
 rm -f "$ROOT/req"/*.json; timeout 30 "$BIN" --run --print "test" </dev/null 2>&1 | head -200 > "$OUT/i3.txt"; RCI3=${PIPESTATUS[0]}
 info 5 "--run --print test 且 stdin=/dev/null：rc=$RCI3 stub 請求數=$(ls "$ROOT/req" | wc -l) 輸出：$(head -3 "$OUT/i3.txt" | cut -c1-160 | tr '\n' ' ')"

@@ -69,3 +69,5 @@
 | SA-131 | FAIL | e463d6125 | oh-my-moda/docs/acceptance/SA-131.md（新建，rc.2；依 REQ-122；AC-122-01～05 在 `mcp get` 全 ✅；❌ 互動 `/mcp` Unknown command，backlog 註歸 SA-304，請拆判；另送 triage：C1 控制字元未過濾） |
 | SA-134 | FAIL | e7d873daa | oh-my-moda/docs/acceptance/SA-134.md（新建，rc.2；依 REQ-125；CLI 三種位址 ✅；❌ AC-01(c)(d) 互動 /plugin 未實作、技能未載入，AC-05(a) 單段名稱不報錯（與 PR #479 lead 決定衝突），請裁；已送 triage） |
 | SA-252 | FAIL | 8efef7536 | oh-my-moda/docs/acceptance/SA-252.md（新建，rc.2；依 REQ-242；❌ AC-242-01／02 請求中無縮排／命名慣例（code_conventions 未接入），AC-242-03 ✅；已送 triage） |
+
+**Done：** 2026-12-20 lead 結案。39 項中 38 項已有 qa 實測與 PM 判定（backlog 已改為 Done／Redo／Pending／Rejected）。唯一未完成的是 SA-100：qa 已把驗收腳本改成黑箱實測（c07584521、8a63be9e5），但 qa tab 在實跑前關閉，沒有留下結果。SA-100 改到 /home/ubuntu/Workspace/oh-my-moda/handoff/RC4-v0.9.0-accept-qa.md 的「項目 3」，用 v0.9.0-rc.4 主執行檔驗。本單沒有其他待辦。

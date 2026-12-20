@@ -2,11 +2,30 @@
 **PR:** #527 https://github.com/wusung/oh-my-moda/pull/527
 **分支：** D-096-swe-20262049
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-096-swe-20262049
-**Head：** 450267c0eff2ec99cb74fba04894a59d4fbad7cc
+**Head：** 782350a9422a780315f703a145a599a265852e52
 **標題：** D-096: settings 各層逐鍵深合併（user→project→local→CLI→managed）
-**開立：** task_pr.py 2026-12-20 20:13:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 22:45:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**Task ID:** D-096
+**分支：** D-096-swe-20262049
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-096-swe-20262049
+
+## 本次修正（swe-20262055，2026-12-20）
+
+- 退回原因：PR #527 與 main 衝突（/home/ubuntu/Workspace/oh-my-moda/handoff/D-096-verify-fail.md）。
+- 處置：`git merge main`（不 rebase）。衝突只在 `scripts/module-baseline.json` 的 `settings.rs` 行數（本分支 1414、main 1447，main 端來自 SA-043 #502）；`settings.rs` 自動合併（SA-043 改 PermissionsSettings 欄位與 PermissionPrompts 搬出，與本任務區段不重疊）。
+- 以 `module_lint.py --write-baseline` 依合併後實測下修：settings.rs 1371；`load_with_report` 仍移出 fn 基準。`git diff main -- scripts/module-baseline.json` 只有這兩項。
+- `python3 -I scripts/py/module_lint.py`：`MODULE-LINT OK 465`。
+- `cargo check --workspace --tests`：通過。
+- `cargo test --workspace --no-fail-fast`：passed=1774、failed=5，皆為 `d060_max_tokens`（cli 3：a_cli_default_is_32000、b_cli_claude_code_max_output_tokens、d_cli_flag_wins_over_both_env_vars；model 2：f_moda_default_is_32000、f_moda_claude_code_max_output_tokens_used），訊息為「no model configured」，與上一輪在 main 乾淨副本重現的既有缺陷相同，非本任務範圍。
+- 退回檔無「屬其他任務」條件，無未做項目。
+
+```
+782350a94 D-096: 合併 main 解 module-baseline.json 衝突（settings.rs 依合併後實測 1371 下修）
+450267c0e D-096: settings 各層逐鍵深合併（user→project→local→CLI→managed）
+```
+
 ## 改動摘要
 
 - `load_with_report` 原本「第一個可讀檔勝出」（`break`），改為呼叫新模組 `crates/oh-my-moda-config/src/settings/layer_merge.rs`：
