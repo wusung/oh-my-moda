@@ -1,6 +1,6 @@
 # REQ-288：prompt 型 hook 本體（`type: "prompt"`）
 
-**狀態：** 草案（2026-12-20，SA；backlog SA-306，PM 5816dd30e；SA-128／REQ-119 的前置）
+**狀態：** 已採用（PM 2026-12-20，5f1df9b85；backlog SA-306，SA-128／REQ-119 的前置）
 
 ## 功能描述
 hooks 設定支援 `type: "prompt"`：事件觸發時，ommd 把 hook 輸入 JSON 與使用者寫的提示詞送給模型做單次評估，模型以 JSON（`ok`／`reason`／`impossible`）回傳決策，ommd 依事件把決策轉成放行、拒絕工具呼叫、讓回合繼續等結果。
@@ -267,5 +267,10 @@ graph LR
   - ommd 目前沒有與 CC `ANTHROPIC_SMALL_FAST_MODEL` 對應的 small-fast 設定，只有 `OMMD_DEFAULT_HAIKU_MODEL`。
   - FR-288-09 第 1 步是否另加 small-fast 變數，由 Lead 決定。
 
+### Lead 裁決（2026-12-20）
+- **OQ-2：兩者都做——一律送 `output_config.format: json_schema`，同時在 system 加 JSON 指示，回應一律走 FR-288-07 寬鬆解析。** 實測（lead 經 moda_env.py 打本機 LiteLLM proxy `/v1/messages`，未讀金鑰）：`nim/nemotron-3.5-super-120b` 帶 `output_config` 不報錯但**未強制**——回 `{"ok": true, "reason": "No schema provided", "impossible": true}`（模型看不到 schema）；只用 system 指示則回 `{"ok":true,"reason":"Yes, 2+2 equals 4 …"}`。另 `gpt-oss-120b` 回錢包餘額不足（與本題無關）。結論：moda 端點接受但不保證結構化輸出，不能只靠 `output_config`；保留它是為了真 Anthropic 端點對標 CC。寬鬆解析：去掉 code fence、取第一個完整 JSON 物件、`ok` 必須是 boolean；解析不到依 FR-288-10 fail-open＋`hook_no_verdict` 警告。另注意 thinking block：只取 `type=text` 的內容解析，且 max_tokens 不可太小（實測 200 時被 thinking 吃完、text 為空），預設至少 1024。
+- **OQ-3：不新增 OMMD small-fast 變數。** CC 已把 `ANTHROPIC_SMALL_FAST_MODEL` 標為舊名、以 `ANTHROPIC_DEFAULT_HAIKU_MODEL` 取代；ommd 已有 `OMMD_DEFAULT_HAIKU_MODEL`（env.rs）。FR-288-09 順序定為：hook 的 `model` 欄位 → `OMMD_DEFAULT_HAIKU_MODEL`（含既有的 `ANTHROPIC_DEFAULT_HAIKU_MODEL` 後備）→ `ANTHROPIC_SMALL_FAST_MODEL`（只讀、相容舊設定）→ 主會話模型。T7 兩個情境各驗一次即可。D-064 合入前主會話模型可能未設，驗收照 PM 註記先設主會話模型。
+
 ## 變更紀錄
 - 2026-12-20：初版（SA；PM 派工 SA-306，依官方 hooks 文件與 CC 2.1.353 黑箱實測 T1～T18）。
+- 2026-12-20：PM 採用（5f1df9b85）；OQ-1 裁決 fail-open、忽略 prompt hook 上的 onFailure，FR-288-10、AC-288-07／08 不變；OQ-2、OQ-3 交 Lead。
