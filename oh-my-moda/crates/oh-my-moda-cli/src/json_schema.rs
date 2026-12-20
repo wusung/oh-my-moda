@@ -7,6 +7,8 @@
 use serde_json::Value;
 use std::path::Path;
 
+mod local_retriever;
+
 /// 載入並編譯 JSON Schema 檔案。
 pub fn load_json_schema(path: &Path) -> Result<jsonschema::Validator, String> {
     let text = std::fs::read_to_string(path)
@@ -14,13 +16,19 @@ pub fn load_json_schema(path: &Path) -> Result<jsonschema::Validator, String> {
     let schema: Value = serde_json::from_str(&text).map_err(|e| {
         format!("schema file '{}' is not valid JSON: {}", path.display(), e)
     })?;
-    jsonschema::Validator::new(&schema).map_err(|e| {
-        format!(
-            "schema file '{}' is not a valid JSON Schema: {}",
-            path.display(),
-            e
-        )
-    })
+    // D-045: 外部 `$ref` 只讀本機檔案；遠端 URL 明確報錯，不連網。
+    let retriever = local_retriever::LocalOnlyRetriever::default();
+    jsonschema::options()
+        .with_retriever(retriever.clone())
+        .build(&schema)
+        .map_err(|e| match retriever.rejected_url() {
+            Some(url) => format!("--json-schema: remote $ref not allowed: {url}"),
+            None => format!(
+                "schema file '{}' is not a valid JSON Schema: {}",
+                path.display(),
+                e
+            ),
+        })
 }
 
 /// 將 CLI 輸入文字轉為 JSON Value：先嘗試解析為 JSON，失敗則視為單一字串。
