@@ -248,6 +248,29 @@ pub(crate) fn load_settings(
     settings
 }
 
+/// D-057：把 `--permission-mode` 套到已載入的 settings（旗標優先於 settings 檔的
+/// `permissions.mode`）。互動模式與 `--print` 共用；套用後重跑 REQ-173 閘門，
+/// 旗標不得繞過 disableBypassPermissionsMode／disableAutoMode。
+pub(crate) fn apply_permission_mode(settings: &mut Settings, mode: Option<PermissionMode>) {
+    let Some(mode) = mode else { return };
+    let (gate_mode, gate_prompts) = oh_my_moda_config::permission_gate::apply_gate(
+        mode,
+        settings.permissions.prompts,
+        &settings.disable_bypass_gate,
+        &settings.disable_auto_gate,
+    );
+    settings.permissions.mode = gate_mode;
+    settings.permissions.prompts = gate_prompts;
+}
+
+/// D-057：`load_settings` ＋ `apply_permission_mode`（CLI 入口共用；`prompts` 由呼叫端給，
+/// 讓 `--print` 傳入其 deny 預設）。
+pub(crate) fn load_cli_settings(args: &Args, prompts: Option<PermissionPrompts>) -> Settings {
+    let mut settings = load_settings(prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+    apply_permission_mode(&mut settings, args.permission_mode);
+    settings
+}
+
 /// Build the model used for `--print` and non-slash interactive input.
 ///
 /// Uses the Anthropic Messages API (`POST {endpoint}/v1/messages`); endpoint,
