@@ -39,3 +39,5 @@ b3d7c5971 MAIN-CI-fail-b3edeebdc874: sa104/sa133/sa202 整合測試補設 OMMD_M
 - sa104／sa133／sa202／sa202_interactive_tools 9 個＋d057_print_permission_mode 4 個轉綠；只改測試，不改實作，不動 d060_max_tokens.rs
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #513 7cd62c69148407d83e2265e41d7818415d7ac66a（pr_merge.py）

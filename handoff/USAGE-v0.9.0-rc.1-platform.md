@@ -28,3 +28,9 @@
 **Notes:** 文件內容不得含金鑰或憑證路徑內容。
 
 ## Reply
+- commit 7579431e6（只改 /home/ubuntu/Workspace/oh-my-moda/docs/usage.md）：新增 6 段（SA-249、SA-252、SA-254、D-009、D-021、SEC-ommd-env）；既有段落標題補 ID：「ommd auth 子命令（SA-221 / SA-064 / REQ-221）」、「auto-mode 子命令群組（SA-087 / SA-067）」，auto-mode 段補四個子命令實際參數與行為。
+- 內容皆對原始碼核實（environment_injection.rs、code_conventions.rs、safety_refusal.rs、d009_manual_reason.rs、cli tests d021、env.rs SENSITIVE_ENV_VARS／ensure_dir_700、auto_mode/*.rs）。
+- 順帶更正：D-044 段原寫 `auto-mode config --label`，實際 `--label` 只在 `defaults`，已改正。
+- SA-252 已知限制：風格偵測模組（code_conventions.rs）未接入 system prompt，usage 只寫「不自動重新格式化」與此限制，不宣稱自動偵測。
+- dry-run：`ANNOUNCE OK v0.9.0-rc.1 → wD:p12（dry-run，未送出）`
+**完成：** 2026-12-20 18:37

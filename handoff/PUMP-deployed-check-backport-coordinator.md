@@ -24,3 +24,5 @@
 **進度（coordinator 2026-12-20）：** PR #511 已解 main 衝突重推（head e1f2d126f），等 review／合併。
 
 **進度（coordinator 2026-12-20）：** PR #511 review FAIL 兩項已修（855e48b1c：鍵＝ID 只認登記時 main 已含 commit；分支範圍限本身 commit＋revert 排除），再解 main 衝突重推 head 63a756448，等 review／合併。
+
+**進度（coordinator 2026-12-20）：** PR #511 review PASS（492715e1f）；CI 只剩 build-test（main 既有 Rust d060_max_tokens 失敗，triage MAIN-CI-fail-28a37c105b61），main 修好後合併。

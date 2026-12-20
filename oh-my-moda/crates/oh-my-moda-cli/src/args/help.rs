@@ -2,35 +2,34 @@
 /// 內容與 README「Permissions」一節及 docs/sandbox-settings-draft.md 保持一致。
 pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
 
-  --permission-prompts and permissions.mode are two ORTHOGONAL axes:
-    - permissions.mode (settings) selects the approval policy matrix
-      (manual / acceptEdits / plan / auto / dontAsk / bypassPermissions).
-    - --permission-prompts selects WHO answers a prompt the matrix raised:
-      user (interactive, default) | auto (auto-approve) | deny (auto-deny).
-      `--print` (non-interactive) implies `deny` unless overridden:
-      unmatched tool calls are rejected without prompting.
-      `--permission-prompts auto` remains available as an explicit opt-in.
-    Neither axis implies the other; e.g. auto prompts + manual mode still
-    consults the manual matrix, and deny prompts + bypassPermissions still
-    enforces settings deny rules (deny > ask > allow).
+  --permission-prompts and the permission mode are two ORTHOGONAL axes:
+    - --permission-mode / permissions.mode selects the approval policy matrix
+      (default / acceptEdits / plan / auto / dontAsk / bypassPermissions):
+      it decides WHETHER a tool call needs a prompt.
+    - --permission-prompts selects WHO answers a prompt with --print
+      (Claude Code values, REQ-043):
+        host (default)  --permission-prompt-tool answers; with no handler,
+                        anything that would prompt is denied ("needs approval").
+        none            nobody answers: anything that would prompt is denied
+                        automatically; the prompt tool is never consulted.
+      Interactive sessions: the user answers prompts in the terminal.
+    Neither axis implies the other: calls the mode already allows still run
+    under `none` (e.g. --permission-mode bypassPermissions), and deny rules
+    always win (deny > ask > allow).
 
-  Mapping to Claude Code permission modes (approximate):
-    ommd --permission-prompts user   ~ CC default / interactive prompting
-    ommd --permission-prompts auto   ~ CC bypassPermissions (NOT "auto"):
-                                       everything allowed except deny rules.
-                                       WARNING: auto auto-approves ALL tool calls;
-                                       ommd has NO sandbox. Path isolation only
-                                       blocks writes into other linked worktrees
-                                       of the same repository, and only when the
-                                       cwd is a linked git worktree or an
-                                       EnterWorktree session is active; reads are never isolated —
-                                       readable paths outside the cwd (including
-                                       ~/.config/ credential paths) are NOT protected.
-                                       NOTE: ommd auto != CC auto — ommd has
-                                       NO classifier safety net; it approves
-                                       unconditionally (modulo deny rules).
-    ommd --permission-prompts deny   ~ CC dontAsk: never prompt; unmatched
-                                       calls are denied.
+  --permission-prompt-tool mcp__<server>__<tool>   (--print, server from
+    --mcp-config) receives {tool_name, input, tool_use_id} and returns
+    {"behavior":"allow","updatedInput":{...}} or
+    {"behavior":"deny","message":"..."} (message becomes the tool_result).
+
+  Deprecated --permission-prompts values (stderr warning; removed in a later
+  minor release):
+    user  -> use `host` (or omit the flag)
+    deny  -> use `none`
+    auto  -> use `--permission-mode bypassPermissions` (auto-approves ALL
+             prompted calls except deny rules; ommd has NO sandbox: readable
+             paths outside the cwd, including ~/.config/ credential paths,
+             are NOT protected). Not related to `--permission-mode auto`.
 
   Permission decision order: deny rules > ask rules > allow rules > mode default.
   - deny rules always win, including under bypassPermissions.
@@ -109,9 +108,9 @@ NON-INTERACTIVE (-p / --print, REQ-012)
       Also emit raw SSE stream_event events. Only valid with
       --output-format stream-json; otherwise exits with code 2.
 
-  NOTE (--print deny default & answer trustworthiness):
-  With the default `--print` deny mode, tool calls are rejected without
-  prompting; the model may still emit an answer, but it may be UNVERIFIED
+  NOTE (--print default & answer trustworthiness):
+  With the default `--permission-prompts host` and no --permission-prompt-tool,
+  tool calls that need approval are rejected without prompting; the model may still emit an answer, but it may be UNVERIFIED
   by any tool. ommd currently reports denials only as human-readable text
   on stderr; consumers can only string-match. Neither --output-format json
   (result envelope: type/subtype/is_error/result/session_id/usage/...) nor

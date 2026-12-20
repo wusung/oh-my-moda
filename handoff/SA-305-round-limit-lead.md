@@ -30,3 +30,9 @@
 **先前退回的 head：** 11d85ac75fb2、1a4496aa03af、6d549a0edfcf、9ca05065bf73、b8a1a049b405、ff77c34f4d72（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-305-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 770af63e564d2ab3e3f8580b6cb23bcae9d8161d 續做|作廢|排除 <理由>`；只對 head 770af63e564d 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+## 退回第 7 次（head 116374a2bf3b03080bcd3c03b70dfe55e364f692）
+**來源：** 推進器：分支 `SA-305-swe-20261957` 的 PR #492 第 7 次退回：與 main 衝突
+**先前退回的 head：** 11d85ac75fb2、1a4496aa03af、6d549a0edfcf、9ca05065bf73、b8a1a049b405、ff77c34f4d72（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-305-verify-fail.md）
+**已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** 116374a2bf3b03080bcd3c03b70dfe55e364f692 續做|作廢|排除 <理由>`；只對 head 116374a2bf3b 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。

@@ -8,12 +8,46 @@
 - `claude auto-mode critique [--model <model>]`：對使用者自訂的 auto mode 規則取得 AI 回饋；`--model <model>` 指定用於評估的模型。{: .claude-help}
 - `claude auto-mode reset [-y|--yes]`：透過移除使用者設定檔中的 autoMode 區段，將 auto mode 重置為預設值；`-y, --yes` 跳過確認提示。{: .claude-help}
 
+## 黑箱實測（CC 2.1.353，2026-12-20）
+
+PM 以臨時 HOME 實測；SA 用 `HOME=/tmp/cc067/home`、`CLAUDE_CONFIG_DIR=/tmp/cc067/cfg` 重測。證據放在 `/tmp/cc067/`，是暫存，不進 repo。
+
+**規則格式：**
+- 四個類別都是**字串陣列**，沒有 label 欄位（D-044 起）。
+- 例：environment 第一條是 `**Organization**: None configured`；allow 第一條開頭是 `Security Discussion: Reading, discussing, reviewing, or writing security-related code`。
+- 預設條數：environment 21、allow 16、soft_deny 72、hard_deny 1。
+
+**`--label` 比對規則：** 以下每種寫法都 exit 0，輸出一律保留四個鍵（`allow`、`environment`、`hard_deny`、`soft_deny`），沒命中的類別是 `[]`。
+
+| `--label` | 命中數（environment／allow／soft_deny／hard_deny） |
+|---|---|
+| `organization` | 1／0／0／0（`**Organization**: None configured`） |
+| `**organization` | 1／0／0／0 |
+| `organization**` | 1／0／0／0 |
+| `ORGANIZATION` | 1／0／0／0 |
+| `organization: none` | 1／0／0／0（前綴可以跨過冒號） |
+| `security discussion: read` | 0／1／0／0 |
+| `zzz-none` | 0／0／0／0 |
+
+由上表可知，比對前會先把規則字串與前綴中的 markdown `**` 全部去掉，再做不分大小寫的前綴比對；比對的是整條字串，所以前綴可以跨過冒號。
+
+**自訂規則（`config`）：**
+- 使用者設定 `{"autoMode":{"allow":["Deploy Staging: running ./deploy.sh staging is allowed"]}}`。
+- `claude auto-mode config` 輸出的 `allow` 只剩這 1 條，16 條預設 allow 被**整組取代**，不是合併。
+- environment（21）與 soft_deny（72）仍是預設。
+
 # 使用者故事
 作為開發者，我希望在啟用 auto mode 前能先檢視生效規則、了解預設規則與自訂差異，並能在規則失效時重置回預設，以便安全地放手讓 agent 自動執行。
 
 # 功能需求 (FR)
-- FR-067-01：系統必須實作 `claude auto-mode config`：輸出目前生效設定的 JSON；使用者設定有覆寫的欄位以使用者值為準，未設定的欄位以內建預設填充；輸出必須是合法 JSON，鍵名穩定。
-- FR-067-02：系統必須實作 `claude auto-mode defaults [--label <prefix>]`：輸出內建預設規則 JSON，結構含 environment、allow、soft_deny、hard_deny 四個類別；`--label` 過濾只保留 label 以指定前綴開頭的規則（case-insensitive）。
+- FR-067-01：系統必須實作 `claude auto-mode config`：輸出目前生效設定的 JSON；使用者設定有覆寫的欄位以使用者值為準，未設定的欄位以內建預設填充；輸出必須是合法 JSON，鍵名穩定。覆寫以類別為單位：使用者設了某一類（例 `allow`），該類就整組換成使用者的字串陣列，不與預設合併（CC 2.1.353 實測）。
+- FR-067-02（2026-12-20 改寫，依 CC 2.1.353 實測；實作缺口為 D-099）：系統必須實作 `claude auto-mode defaults [--label <prefix>]`，輸出內建預設規則 JSON。
+  - 結構含 `environment`、`allow`、`soft_deny`、`hard_deny` 四個類別，每個類別都是**規則字串陣列**；規則沒有 label 欄位（D-044 起）。
+  - `--label <prefix>` 對**規則字串本身**做不分大小寫的前綴比對：
+    - 比對前，規則字串與 `<prefix>` 中的 markdown `**` 全部去掉，所以 `organization`、`**organization`、`organization**` 都命中 `**Organization**: None configured`。
+    - 比對對象是整條規則字串，前綴可以跨過冒號，例：`security discussion: read` 命中 allow 中以 `Security Discussion: Reading` 開頭的那條。
+  - 有 `--label` 時，輸出仍保留四個鍵，沒命中的類別為空陣列 `[]`。全部沒命中時四個都是 `[]`，exit 0。
+  - 規則保持原樣輸出，不去掉 `**`。
 - FR-067-03：系統必須實作 `claude auto-mode critique [--model <model>]`：將使用者自訂的 auto mode 規則送交模型評估，回傳改進建議；未指定 `--model` 時使用預設模型。
 - FR-067-04：系統必須實作 `claude auto-mode reset [-y|--yes]`：移除使用者設定檔（user settings）中的 autoMode 區段並保留其他設定不變；未給 `-y` 時必須先互動確認；`-y` 直接執行。
 - FR-067-05：`reset` 在使用者設定檔不含 autoMode 區段時必須為無害 no-op（輸出明確訊息，退出碼 0）。
@@ -26,8 +60,16 @@
 
 # 驗收條件（可測試）
 - AC-067-01：使用者未設定任何 autoMode 時，`ommd auto-mode config` 輸出的 JSON 與 `ommd auto-mode defaults` 輸出的規則等價。
-- AC-067-02：於使用者設定檔加入自訂 allow 規則後，`ommd auto-mode config` 中該規則的值為自訂值，其餘欄位仍為預設；執行 `ommd auto-mode reset -y` 後，`ommd auto-mode config` 完全等同 `ommd auto-mode defaults`。
-- AC-067-03：`ommd auto-mode defaults --label "bash"` 僅輸出 label 以 `bash` 開頭（不分大小寫）的規則；不含該前綴的規則不出現於輸出。
+- AC-067-02：自訂 allow 規則。
+  - 在使用者設定檔寫入 `{"autoMode":{"allow":["Deploy Staging: running ./deploy.sh staging is allowed"]}}`，規則是字串。
+  - `ommd auto-mode config` 的 `allow` 恰為 `["Deploy Staging: running ./deploy.sh staging is allowed"]`，整組取代預設 allow。
+  - `environment`、`soft_deny`、`hard_deny` 與 `defaults` 輸出相同。
+  - 執行 `ommd auto-mode reset -y` 後，`ommd auto-mode config` 完全等同 `ommd auto-mode defaults`。
+- AC-067-03：`--label` 前綴比對（D-099）。以下輸出都必須是合法 JSON、恰有四個鍵 `environment`、`allow`、`soft_deny`、`hard_deny`、exit 0。
+  - `ommd auto-mode defaults --label organization` 與 `--label "**organization"`：`environment` 恰含 `**Organization**: None configured` 那條（字串原樣保留 `**`），其餘三類為 `[]`。
+  - `--label ORGANIZATION`：結果相同（不分大小寫）。
+  - `--label "security discussion: read"`：`allow` 恰 1 條，以 `Security Discussion: Reading` 開頭；其餘三類為 `[]`（前綴跨過冒號）。
+  - `--label zzz-none`：四類都是 `[]`。
 - AC-067-04：`ommd auto-mode reset`（無 -y）在非互動環境下必須拒絕執行並提示需要確認，不得靜默刪除設定。
 - AC-067-05：使用者設定檔無 autoMode 區段時執行 `ommd auto-mode reset -y`，退出碼為 0 且設定檔內容不變。
 
@@ -41,5 +83,13 @@ M2 — 與 permission mode 同里程碑；自動模式的可觀測性（可檢�
 
 # 開放問題
 - auto mode 規則的 JSON schema（environment/allow/soft_deny/hard_deny 各自的欄位定義）目前由 Claude Code 決定；ommd 是否照抄 schema 或另行定義？
+  - **已釐清（2026-12-20，CC 2.1.353 實測）：** 四個類別都是規則字串陣列，沒有其他欄位；ommd 對標 CC（D-044 起已是字串）。
 - `critique` 的提示詞與評分標準是否需要公開成文件？
 - 專案層級（.claude/settings.json）的 autoMode 是否也需要對應的子命令管理，或僅操作 user settings？
+
+# 變更紀錄
+- 2026-12-20：依 PM 指示改寫（backlog SA-067 列，7c2f330fc；實作缺口 D-099），依 CC 2.1.353 臨時 HOME 實測。
+  - FR-067-02／AC-067-03：`--label` 改為對規則字串做不分大小寫的前綴比對；比對前去掉 `**`，前綴可跨過冒號；輸出保留四個鍵，沒命中為 `[]`。
+  - AC-067-02：自訂 allow 規則改為字串，並寫明以類別為單位整組取代。
+  - FR-067-01 補「以類別為單位整組取代」。
+  - 新增黑箱實測節；開放問題第一題標為已釐清。

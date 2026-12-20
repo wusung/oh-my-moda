@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50598930583 base=50597468516 known=14`
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-039.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-039.md（追加「## PR #498」）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md SA-039 段補旗標限制、parent_tool_use_id、forward-subagent 子命令與 forward_to；commit cfa32fe3b
+- 清理：worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-039-swe-20261978 已移除；分支 SA-039-swe-20261978 已以 -d 刪除（另有 SA-039-backport-v0.7.0 worktree 非本單範圍，未動）
+- 通知：已以 herdr 通知 lead（wD:pT）
+**收尾完成：** 2026-12-20 18:41
+**Done：** 2026-12-20 18:41

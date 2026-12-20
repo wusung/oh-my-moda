@@ -171,6 +171,25 @@ class AccStale(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertRegex(out[-1], r"^ACC-STALE SA-113 部署 ")
 
+    def test_deploy_hash_short_pick_note_stale(self):
+        """c) release 線 pick 訊息是短 sha＋附註（D-062 58304c259「(cherry picked from commit b95407b98, notes excluded)」）
+        → 仍認在部署內（PUMP-deployed-check-backport 2026-12-20；舊式只認 40 位緊接右括號）。"""
+        base = self.head()
+        self.pr_merge(472, "SA-114-swe-1", T0 + 100, rel="oh-my-moda/crates/a.rs")
+        fix = self.head()
+        self.git("checkout", "-q", "-b", "release/v0.8.0", base)
+        self.write("oh-my-moda/crates/rel.rs", "rc\n")
+        self.commit("rc.2", T0 + 110)
+        t = self.head()
+        self.git("cherry-pick", "-n", "-m", "1", fix, ts=T0 + 120)
+        self.commit(f"D-062 backport: SA-114\n\n(cherry picked from commit {fix[:9]}, notes excluded)", T0 + 120)
+        d = self.head()
+        self.git("checkout", "-q", "main")
+        self.acc("SA-114", f"# 驗收實測（部署 ommd @ {t[:9]}）\nQA 實測：FAIL\n## PM 判定\nACCEPTANCE FAIL\n", T0 + 300)
+        st, why = acc_stale.check(self.ctx, "SA-114", d)
+        self.assertEqual(st, "stale")
+        self.assertIn(f"程式 commit {fix[:9]}", why)
+
     def test_deploy_hash_done_task_fresh(self):
         """backlog 為 Done → 不判 c)，仍 FRESH；改回 Deployed／Redo → 過期（coordinator 2026-12-20 PR #447）。"""
         _, t, d = self.release_line(T0 + 100)

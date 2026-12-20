@@ -39,7 +39,12 @@ Claude Code 2.1.337（2026-12-04）changelog，Added 節，逐字原文：
 - AC-125-02：同一 fixture 以 `https://github.com/owner/repo.git` 與 `git@github.com:owner/repo.git` 兩種形式安裝，結果與 AC-125-01 相同。
 - AC-125-03：以不存在的位址（`owner/definitely-not-exist-<random>`）執行 → 非零結束／錯誤訊息含原因；`plugin list` 不出現該插件；既有插件不受影響。
 - AC-125-04：網路不可達（例如以無效 proxy 模擬）→ 明確錯誤，會話仍可繼續操作。
-- AC-125-05：位址字串不符三種格式（例如 `repo` 單段、或含空白）→ 不發出網路請求，直接回報格式錯誤。
+- AC-125-05（PM 裁決 2026-12-20，D-093，對標 CC）：
+  - (a) 單段名稱（例 `ommd plugin install repo`）不是 git 位址，改走 marketplace 名稱查找，不發出 git 網路請求。
+    - 已註冊的 marketplace 都找不到這個名稱時：非零結束，錯誤訊息須點名該名稱並說明找不到，不寫入 registry；之後 `plugin list` 不出現 `repo`。
+    - CC 2.1.353 實測（2026-12-20，隔離的 `CLAUDE_CONFIG_DIR`）：`claude plugin install repo` exit 1，輸出 `✘ Failed to install plugin "repo": Plugin "repo" not found in any configured marketplace.`；之後 `claude plugin list` 只有內建 plugin。
+    - marketplace 找得到該名稱時，依 REQ-063 由 marketplace 安裝。
+  - (b) 含空白等不符三種 git 格式的字串（例 `owner/re po`）：不發網路請求，直接回報格式錯誤並列出支援格式（SA-134 已 ✅）。
 - AC-125-06：安裝成功後重啟 ommd，該插件仍在已安裝清單（持久化）。
 
 # 開放問題（待確認，不自行決定）
@@ -59,3 +64,8 @@ Claude Code 2.1.337（2026-12-04）changelog，Added 節，逐字原文：
 
 # 建議里程碑
 M2 — 依附 REQ-063 插件安裝面落地；ommd 目前無插件管理子命令，本 REQ 不得單獨先行。若插件管理面整體延後，本 REQ 隨同延後。
+
+# 變更紀錄
+- 2026-12-20：依 PM 裁決（D-093，對標 CC）修訂 AC-125-05。
+  - (a) 單段名稱改走 marketplace 查找，找不到時非零結束、不寫 registry，附 CC 2.1.353 實測原文。
+  - (b) 保留含空白等格式錯誤的情況。

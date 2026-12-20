@@ -2,12 +2,42 @@
 **PR:** #492 https://github.com/wusung/oh-my-moda/pull/492
 **分支：** SA-305-swe-20261957
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957
-**Head：** 770af63e564d2ab3e3f8580b6cb23bcae9d8161d
+**Head：** 116374a2bf3b03080bcd3c03b70dfe55e364f692
 **標題：** SA-305: MCP tools/list 接線，以 mcp__<server>__<tool> 個別工具提供（REQ-287）
-**開立：** task_pr.py 2026-12-20 17:36:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 19:22:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-305　**分支:** SA-305-swe-20261957　**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20261957
+
+## 本次修正（2026-12-20 swe-20262044，退回原因：與 main 衝突，head 770af63e5）
+`git merge main`（main 0de0b1b71，不 rebase）後處理：
+| 項目 | 處置 | 原因 |
+|---|---|---|
+| `oh-my-moda-agent/src/loop_.rs` `permission_gate`（唯一文字衝突） | `apply_gate(self.plan_mode.get(), …)` 取 main；`let rule = accepted_program_gate::apply(…, if let Some(d) = mcp_tool::rule_decision(…) { d } else { evaluate_rules(…) })` 取本分支 | main SA-203（3bd41c6f9）改用 session plan_mode 作為 gate 的 mode，同時帶回 SA-117 舊版內層的通用 `mcp`／`evaluate_mcp_for_tool_args` 分支；本分支依 FR-287-08 已移除通用 `mcp`，改以 FR-287-09 `rule_decision` 全名比對。逐個參數取捨，不整段擇一 |
+
+語意衝突檢查：`git diff 770af63e5...MERGE_HEAD -- oh-my-moda` 新增的程式碼中，用到通用 `mcp`（`"mcp"`／`evaluate_mcp_for_tool_args`／`call_tool`）的只有上述衝突行；其餘命中都在文件和驗收證據。`sa203_redo_plan_toggle` 9 passed。
+
+```
+$ git log --oneline main..HEAD
+116374a2b SA-305: merge main 解衝突（loop_.rs：apply_gate 取 main SA-203 session plan_mode，rule 判定保留 mcp_tool::rule_decision）；筆記
+770af63e5 SA-305: merge main 解衝突（loop_.rs：SA-117 accepted_program_gate::apply 包住 mcp_tool::rule_decision 判定）
+6d549a0ed SA-305: sa305 整合測試設 OMMD_MODEL（D-064 移除預設模型後 15 項 CI 失敗）
+ff77c34f4 SA-305: merge main 解衝突（module-baseline.json：取 main decide 108、刪已符合的 register_effective_tools）
+11d85ac75 SA-305: merge main 解衝突（loop_.rs：SA-202 debug_tools::announce 包住 synced_tool_definitions）
+b8a1a049b SA-305: merge main 解衝突（pool.rs slot＋SA-016 debug log 並存；FR-287-06 細節接 --debug=mcp）
+9ca05065b SA-305: merge main 解衝突（D-052 測試改用 mcp__<server>__echo）
+1a4496aa0 SA-305: MCP tools/list 接線，以 mcp__<server>__<tool> 個別工具提供（REQ-287）
+```
+
+本輪驗證：
+- `cargo check --workspace --tests`：Finished（EXIT 0）
+- `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 463（SHRINK `oh-my-moda-config/src/settings.rs` 1496→1490 是 main 既有狀況，該檔與 main 相同，不屬本任務，不動基準檔）
+- `cargo test --workspace --no-fail-fast`：136 個 test result，134 個 ok。本任務相關全部 ok：sa305_name_limit_test 4、sa305_mcp_permissions 3、sa305_mcp_tools_list 12、d036_mcp_shutdown 1、d052_mcp_session_load 5、mcp_stdio_tool_test 4、mcp_strict_test 5 passed; 0 failed。
+- FAILED 的 2 個 binary：`oh-my-moda-cli/tests/d060_max_tokens.rs`（0/3：a/b/d）、`oh-my-moda-model/tests/d060_max_tokens.rs`（6/8：f_moda×2），stderr 都是 `no model configured`。兩個測試檔與 main 相同，不在本分支改動清單內，與 `handoff/D-060-unblock-main-swe.md` 記載、由 PR #514 修的 5 項完全一致。**屬 main 既有失敗，是其他任務，本 PR 不修**；#514 合入前，CI 在這 5 項仍會 FAIL。上一輪的 d057／sa104／sa133／sa202 失敗已隨 #513 進 main，本輪都通過。
+- CI 為最終判定。
+
+---
+（以下為前一輪 PR 說明）
 
 ## 本次修正（2026-12-20 swe-20262024，退回原因：與 main 衝突，head 6d549a0ed）
 `git merge main`（main 2e85869bf，不 rebase）後處理：

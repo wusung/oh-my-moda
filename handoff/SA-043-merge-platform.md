@@ -2,18 +2,21 @@
 **PR:** #502 https://github.com/wusung/oh-my-moda/pull/502
 **分支：** SA-043-swe-20261981
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-043-swe-20261981
-**Head：** 618b5e26a20fdc46acfd0d76ea9ebea478986e11
+**Head：** 312136efc2bfd6b3a047f73bea6ad660602c22a2
 **標題：** Redo --permission-prompts 對標 CC：host／none＋舊值別名＋--permission-prompt-tool
-**開立：** task_pr.py 2026-12-20 17:42:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 18:49:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-043（Redo）
 **分支:** SA-043-swe-20261981
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-043-swe-20261981
-**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-swe-20262026.md
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-swe-20262033.md
 **REQ:** docs/requirements/sa/REQ-043-permission-prompts.md（PM 2026-12-20 採用，OQ-1 選 B）
 
 ```
+312136efc SA-043: 合併 main 後依實測下修 module-baseline（settings.rs 1453→1447）；CI FAIL 50608979476 為 main 共同失敗，本分支 scripts 僅改 baseline
+12979d9ef Merge branch 'main' into SA-043-swe-20261981
+a76c7f183 Merge branch 'main' into SA-043-swe-20261981
 618b5e26a SA-043: 合併 main 解 loop_.rs merged_args 與 module-baseline.json 衝突（保留 REQ-043 updatedInput，採 SA-117 刪空行；process_tool_call 依實測下修 116）
 7294e5f52 SA-043: 合併 main 解 default.rs -p 設定載入衝突（保留 REQ-043 host 預設，改用 D-057 load_cli_settings 套用 --permission-mode）
 3d5ae5675 SA-043: 合併 main 解 module-baseline.json 衝突（依實測下修）；sa043 測試補設 OMMD_MODEL（D-064 未設模型不送請求）
@@ -22,7 +25,29 @@ b130995ba SA-043: 合併 main 解 default.rs mod 宣告與 module-baseline.json 
 65188fddc SA-043: Redo --permission-prompts 對標 CC（host／none＋舊值別名、--permission-prompt-tool）
 ```
 
-## 本次修正（swe-20262026，第五次衝突退回）
+## 本次修正（swe-20262033，第六次退回：CI FAIL run 50608979476 job=scripts-e2e）
+- `ci-result.sh --sha 618b5e26a` 的結果：
+  - build-test 18 個失敗，與 /home/ubuntu/Workspace/oh-my-moda/handoff/CI-shared-fail-lead.md 的 main 共同失敗逐一相同：d057 4、d060 5、sa104 1、sa133 5、sa202 2、sa202_interactive_tools 1。同一時段其他分支（SA-210、SA-305、D-067、PR #512 等）的 run 也是這份清單。
+  - scripts-e2e 也失敗。
+- 本分支 scripts／.github 與 main 的差異只有 `scripts/module-baseline.json`，所以 scripts-e2e 被觸發，但本分支沒有改任何腳本。之後 main 的 run 50612723560 scripts-e2e 已 success。
+- 處置：以 `git merge main` 合併兩次（最新 772452ced），未 rebase，都沒有衝突。`module_lint.py --write-baseline` 依實測下修 settings.rs 1453→1447，其餘各項仍 ≤ main；`module_lint.py --base main`：MODULE-LINT OK 457。
+- 本機 scripts-e2e 全部步驟，以合併後的樹實跑：
+  - ci-result、deploy-ci、push-remote-branch、pr-flow、pump-blocker、hooks、smoke、cc-changelog、cargo-limit、wt-cleanup、coordinator-watch：全部 PASS。
+  - Python unittest：700 個測試中有 2 個失敗，都是本機 herdr／Claude Code 環境變數造成的。
+    - `test_pr_lib`：以 `env -i` 重跑，`OK`（32 tests）。
+    - `test_swe_facts_multi_wt.test_bash_swe_wt`：以 `env -i` 重跑仍 1 fail。該測試和 lib-roles.sh 都是 main 的內容，本分支沒改。
+  - release go-live e2e：E2E PASS 110。
+  - release e2e：第 1 次 FAIL 2/457，兩項都是 SAFE 檢查抓到本機環境在測試期間變動，與腳本無關：
+    - 執行期間我改了 `module-baseline.json`（工作樹前後不同）。
+    - 同時段其他角色部署 v0.8.0，真 HOME 部署紀錄改變。
+  - release e2e 第 2 次：工作樹乾淨時重跑，到 900 秒 timeout 前 304 項 PASS、0 FAIL。CI 為最終判定。
+- `cargo check --workspace --tests`：通過。
+- `cargo test --workspace --no-fail-fast`：1708 passed、21 failed。
+  - 18 個是上述 main 共同失敗（`no model configured`，D-064）。以 `OMMD_MODEL=moda` 重跑：d057、cli d060、sa104、sa133、sa202 全過；model crate d060 2 個與 sa202_interactive_tools 1 個仍是 `no model configured`。這三個檔本分支都沒改，屬其他任務。
+  - 另外 3 個是 PTY 測試（d018 1、sa201 2），單獨重跑都 `ok. 4 passed`。
+- `tests/sa043_permission_prompts.rs`：`ok. 11 passed; 0 failed`。
+
+## 前次修正（swe-20262026，第五次衝突退回）
 - 退回原因：PR #502（head 7294e5f52）與 main 衝突，見 handoff/SA-043-verify-fail.md 第五個「重驗」節。
 - 以 `git merge main` 合併（未 rebase），衝突兩處：
   - `crates/oh-my-moda-agent/src/loop_.rs` 的 `merged_args` 一行：本分支改成 `merge_global_args(updated_input.as_ref().unwrap_or(&tool_call.args), …)`（REQ-043 prompt tool 的 `updatedInput`）；main SA-117（accept-program 允許清單）刪掉前一行空行，以壓低 `process_tool_call` 行數。解法：保留本分支的呼叫，並刪除該空行。
@@ -35,7 +60,7 @@ b130995ba SA-043: 合併 main 解 default.rs mod 宣告與 module-baseline.json 
   - `tests/sa043_permission_prompts.rs`：`ok. 11 passed; 0 failed`。
   - SA-117 的 accepted_program_gate 相關測試在完整測試中沒有失敗。
 
-## 前次修正（swe-20262017，第四次衝突退回）
+## 更早修正（swe-20262017，第四次衝突退回）
 - 退回原因：PR #502（head 3d5ae5675）與 main 衝突（handoff/SA-043-verify-fail.md 第四個「重驗」節）。
 - `git merge main`（未 rebase）：只有 `crates/oh-my-moda-cli/src/commands/default.rs` 的 `-p` 設定載入衝突。
   - 本分支：`print_prompts::apply(load_settings(...))`，REQ-043 `-p` 預設 host。
@@ -114,4 +139,4 @@ b130995ba SA-043: 合併 main 解 default.rs mod 宣告與 module-baseline.json 
 - `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK。
 - 注意：qa 驗收腳本與 swe-ommd 使用 `--permission-prompts auto`，別名期內行為不變，只會在 stderr 多一行 deprecation。
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+**已合入：** PR #502 75567f217f79d2054b2d2dcce8b5c4aba7d313f1（pr_merge.py）

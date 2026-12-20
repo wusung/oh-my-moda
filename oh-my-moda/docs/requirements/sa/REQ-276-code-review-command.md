@@ -28,6 +28,37 @@
 - 2.1.349：拼錯的旗標（如 `--fixx`）須點名該旗標並列出有效旗標。
 - 2.1.346：shallow clone 中審查分支不得回報分支未做的變更。
 
+### 黑箱實測：背景執行（CC 2.1.353，2026-12-20，SA-294 判定後補）
+
+2.1.218 changelog 原文：`Changed /code-review to run as a background subagent, so review work no longer fills your conversation and keeps stacked slash commands as its review target`。
+
+實測環境：
+- 測試 repo：feat 分支上有 1 個 commit 引入 bug。
+- 假 Messages API：對審查 subagent 的請求刻意延遲 40 秒，其他請求立即回應。
+- 互動模式在 tmux 內執行。
+- 證據放在 `/tmp/cc276/`，是暫存，不進 repo。
+
+**互動模式：不阻塞主對話。**
+- 輸入 `/code-review` 後，馬上顯示 `⎿  Running in the background as @code-review`，提示字元 `❯` 立即可輸入。
+- 底部的背景任務列顯示 `◯ code-review  /code-review  5s`。
+- 審查進行中輸入 `hello during review`：
+  - 主模型請求在 10:56:29 送出，畫面隨即顯示主模型回覆 `● MAINDONE`。
+  - 這時審查請求（10:56:17 送出）還沒回來。
+  - 回合結束列顯示 `✻ Waiting for 1 background agent to finish`。
+- 審查完成時：
+  - 畫面顯示 `● Agent "/code-review" finished · 40s`。
+  - CC 把結果以 `<task-notification>` 注入主對話的下一則 user 訊息，格式為 `<task-id>…</task-id><output-file>…</output-file><status>completed</status><summary>Agent "/code-review" finished</summary>…<result>（審查結果）</result><usage><subagent_tokens>…</subagent_tokens><tool_uses>…</tool_uses><duration_ms>40403</duration_ms></usage>`。
+  - 主模型隨即再被呼叫一次（請求 nmsg＝4），轉述結果。
+- 審查過程中 subagent 的工具呼叫與中間輸出，都不出現在主對話。
+
+**`-p`：前景執行，等審查完成才結束。**
+- stream-json 依序輸出：
+  1. `system/task_started`：`"description":"/code-review","subagent_type":"general-purpose","is_backgrounded":false,"task_type":"local_agent"`，`prompt` 是審查指示。
+  2. `system/task_notification`：`"status":"completed"`。
+  3. assistant 訊息：`model` 為 `<synthetic>`，內容是審查結果。
+  4. result：`num_turns:0`，主模型沒有被呼叫。
+- `claude -p` exit 0。
+
 ## 與 Claude Code 的差異
 - 2.1.348／2.1.352 的「預設隱藏 Nit 與 Pre-existing」在 CC 只適用部分模型，且不含 max。ommd 的模型來自 moda 端點，沒有逐模型的審查調校，因此對所有 moda 模型**一律套用**：max 以下預設隱藏、旗標顯示；max 預設全部顯示（PM 裁決 2026-12-20，見 OQ-2）。
 
@@ -54,7 +85,16 @@
 - FR-276-08：`--comment` 把每個 finding 發成對應行的 PR inline comment（GitHub 用 `gh`；GitLab 用 `glab mr note`）。target 沒有對應 PR／MR 時明確報錯，不得靜默略過。
 - FR-276-09：`--fix` 在審查後把 findings 套用到工作樹；PR target 在 `gh pr diff` 失敗時停止，不套用。
 - FR-276-10：未知旗標必須點名該旗標並列出有效旗標，非零結束該命令，不得靜默忽略。
-- FR-276-11：審查以背景 subagent 執行，審查中間過程不寫入主對話；完成後只把 findings 回到主對話。
+- FR-276-11：審查以 subagent 執行，審查中間過程（工具呼叫、中間輸出）不寫入主對話。依模式（CC 2.1.353 實測，見「黑箱實測：背景執行」）：
+  - **互動模式：** 背景執行，不阻塞主對話。
+    - 輸入後立即顯示「已在背景執行」的提示，並回到可輸入狀態。CC 原文是 `Running in the background as @code-review`。
+    - 審查期間，使用者送出的訊息照常交給主模型並得到回覆。
+    - 背景任務列顯示審查進行中與已耗時間。
+    - 完成時顯示「審查完成」與耗時，CC 原文是 `Agent "/code-review" finished · 40s`。
+    - findings 以 task notification 注入主對話，結構比照 CC 的 `<task-notification>`，含 status、summary、result、usage。
+    - 主模型收到 notification 後自動再回應一次。
+  - **`-p`：** 前景執行，等審查完成才輸出 findings 並結束，不呼叫主模型。
+    - stream-json 依序輸出 `task_started`（`is_backgrounded:false`）與 `task_notification`（`status:"completed"`），格式依 REQ-006。
 - FR-276-12：`/code-review ultra` 不在本 REQ 實作，交給 REQ-060 的本機多代理審查（不轉雲端）；REQ-060（SA-060）未實作前，輸出明確訊息「ultrareview 尚未支援」，不得默默改跑一般審查。
 - FR-276-13：模型不得自行啟動 `/code-review`；只在使用者輸入時執行。
 
@@ -74,6 +114,20 @@
 - AC-276-06：無問題的變更輸出 `Code review found no issues.`；有問題時以編號清單輸出，每筆含檔案:行號與建議修法。
 - AC-276-07：以 `medium` 審查含一個 `Nit` 類問題的變更，預設不顯示；加 `--include-nits` 後顯示並帶 `Nit` 標籤。
 - AC-276-12：同一變更以 `/code-review max` 審查，不加任何 `--include-*` 旗標，`Nit` 與 `Pre-existing` findings 均顯示並帶標籤。
+- AC-276-13（FR-276-11，互動模式不阻塞）：
+  - 設定：stub 對審查請求延遲 ≥30 秒、對其他請求立即回應，並記錄每筆請求的時間。
+  - 互動模式輸入 `/code-review` 後，3 秒內出現「已在背景執行」提示，提示字元可輸入。
+  - 審查完成前送出 `hello`：
+    - stub 收到主對話請求的時間早於審查請求回應的時間。
+    - 畫面在審查完成前就顯示主模型的回覆。
+  - 審查完成後：
+    - 畫面顯示「審查完成」與耗時。
+    - 下一筆主對話請求含 task notification，內有審查結果。
+    - 主對話沒有出現審查 subagent 的工具呼叫或中間輸出。
+- AC-276-14（FR-276-11，`-p` 前景執行）：
+  - 執行 `ommd -p "/code-review"`，stub 對審查請求延遲 10 秒。
+  - 行程在審查完成後才結束，stdout 含 findings，exit 0。
+  - 審查期間沒有任何主對話請求。
 - AC-276-08：以假 `gh` 記錄呼叫參數，`/code-review --comment <pr>` 對每個 finding 各發一則 inline comment，檔案與行號正確。
 - AC-276-09：`/code-review --fixx` 輸出點名 `--fixx` 並列出有效旗標。
 - AC-276-10：`/code-review high` 後再執行 `/code-review`，第二次沿用 `high`。
@@ -110,3 +164,7 @@ graph TD
 - 2026-12-20：新建。依 SA-271 驗收 FAIL（需求待釐清，docs/acceptance/SA-271.md PM 判定）：REQ-265 依賴的 `/code-review` 本體沒有任何 REQ，部署版回 `Unknown command: /code-review`。範圍對齊 CC changelog 2.1.147～2.1.352 的可驗證條目。
 - 2026-12-20：依 PM 裁決 OQ-2 修訂 FR-276-06（max 預設全顯示）、AC-276-07，新增 AC-276-12；OQ-2 標已裁決。
 - 2026-12-20：依 PM 裁決（REQ-060 OQ-2）修訂 FR-276-12／AC-276-11：`/code-review ultra` 改交 REQ-060 本機多代理審查，不再轉雲端；未實作前輸出「ultrareview 尚未支援」；範圍與相依段同步。
+- 2026-12-20：SA-294 判定後依 CC 2.1.353 黑箱核對 FR-276-11：
+  - 互動模式確實不阻塞（背景 subagent，task notification 回主對話）；`-p` 前景等完成。
+  - FR-276-11 補兩種模式的行為，新增 AC-276-13、AC-276-14。
+  - ommd `slash_commands.rs:163/166` 以 `.await` 等審查結束，不符互動模式要求，推 PM 另立缺陷。
