@@ -57,6 +57,8 @@ SA-102 已完成並封存（BACKPORT OK SA-102-backport-v0.8.0 30b5981636b4）�
 
 當前出版阻斷改為 SA-110：cherry-pick 49551a9eb 到 release/v0.8.0 衝突（line_input.rs、stdin_gate.rs 等）。
 - Backport 分支 SA-110-backport-v0.8.0 已建立（基底 v0.8.0-rc.15，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-110-backport-v0.8.0，clean 於 ce675cd8a）。
-- 交接單：handoff/SA-110-backport-v0.8.0-rel-swe-20262104.md（assignee 先後為 rel-swe-20262104、rel-swe-20262107，tab wD:t2F7，pane wD:p2H4）。
-- **阻礙**：兩次 dispatch rel-swe 皆立即命中每週用量上限（You've hit your weekly limit · resets 2am），無法執行 `git cherry-pick 49551a9eb`。SA-110 backport 分支已就緒（clean 於 ce675cd8a），僅缺 swe 執行 cherry-pick＋衝突解決＋commit＋cargo check/test。
-- 依 TRIAGE-procedure.md「資源上限」上報使用者：需解除 rel-swe 用量限制或提供可執行的 swe 資源，否則 v0.8.0-rc.16 將持續卡於 SA-110 cherry-pick 衝突。
+- 交接單：handoff/SA-110-backport-v0.8.0-rel-swe-20262104.md（rel-swe-20262119，tab wD:t2FP，pane wD:p2HK，已 dispatch）。
+
+**阻礙**：四次派遣 rel-swe（rel-swe-20262104、rel-swe-20262107、rel-swe-20262119）皆立即命中每週用量上限（You've hit your weekly limit · resets 2am），無法執行 `git cherry-pick 49551a9eb`。SA-110 backport 分支已就緒（clean 於 ce675cd8a），僅缺 swe 執行 cherry-pick＋衝突解決＋commit＋cargo check/test。rel-swe-20262098 (SA-210) 為 done 狀態，名額可用（1/2），但新開 rel-swe tab 同樣命中用量上限。
+
+依 TRIAGE-procedure.md「資源上限」上報使用者：需解除 rel-swe 用量限制或提供可執行的 swe 資源，否則 v0.8.0-rc.16 將持續卡於 SA-110 cherry-pick 衝突。
