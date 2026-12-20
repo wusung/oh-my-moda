@@ -68,6 +68,25 @@ SESSION SCRATCHPAD (REQ-197)
     subprocesses get OMMD_SCRATCHPAD_DIR=<path>.
   - `--bare`: omits the scratchpad notice from the system prompt only; the
     mechanism (directory, env, hook field, permission exemption) still runs.
+PLAN MODE (REQ-203)
+
+  Plan mode lets the model research and propose a plan before editing.
+  - Enter: `--permission-mode plan`, `permissions.mode: "plan"` in settings,
+    the `/plan` slash command (toggles plan <-> manual), or the model's
+    EnterPlanMode tool.
+  - In plan mode read-only tools (Read/Glob/Grep) run normally; Write/Edit and
+    non-read-only Bash return a plan placeholder and do not modify files.
+  - The model submits its plan with the ExitPlanMode tool (tool_input
+    {"plan": string}; hook matcher `ExitPlanMode`). The plan is written to
+    `permissions.plansDirectory` (default ~/.moda/plans, dir 0700 / file 0600)
+    as <session-id>-<seq>.md, then the approval menu offers accept-auto /
+    accept-manual / keep-planning. Approval switches the permission mode.
+  - Non-interactive (`-p` / `--print`, no TTY): ExitPlanMode shows no
+    approval menu and does not block; the plan stays in plan mode and is
+    returned to the model as the tool result.
+  - Shift+Tab mode cycling is not supported (AC-203-07); use `/plan` or
+    `--permission-mode plan` instead.
+
 NON-INTERACTIVE (-p / --print, REQ-012)
 
   ommd -p "your question" runs non-interactively: the prompt is assembled from

@@ -65,6 +65,12 @@ pub struct Args {
     /// Verbose output
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) verbose: bool,
+    /// Enable debug mode with optional category filtering (e.g., "hooks,mcp" or "!hooks,!mcp")
+    #[arg(short = 'd', long = "debug", value_name = "filter", num_args = 0..=1, default_missing_value = "")]
+    pub(crate) debug: Option<String>,
+    /// Write debug logs to a specific file path (implicitly enables debug mode)
+    #[arg(long = "debug-file", value_name = "path")]
+    pub(crate) debug_file: Option<PathBuf>,
     /// Enable device code flow authentication mode
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) device_code_flow: bool,
@@ -211,7 +217,7 @@ pub struct Args {
     pub(crate) no_session_persistence: bool,
 
     /// Run in background mode (daemon)
-    #[arg(short = 'b', long)]
+    #[arg(short = 'b', long, visible_alias = "bg")]
     pub(crate) background: bool,
 
     /// Enable or disable prompt suggestions (default: true)
@@ -536,7 +542,8 @@ pub(crate) enum Commands {
     Keybindings,
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),
-    /// 設定與查詢 statusLine（REQ-076 / FR-076-05）。
+    /// 設定與查詢 statusLine（REQ-076 / FR-076-05）：`ommd statusline <描述>|delete`。
+    #[command(name = "statusline")]
     StatusLine(StatusLineArgs),
     /// 停止指定的背景會話（REQ-104 FR-104-04；對標 `claude stop|kill`）。
     Stop { id: String },

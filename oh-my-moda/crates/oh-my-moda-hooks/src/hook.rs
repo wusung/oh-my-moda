@@ -91,6 +91,16 @@ pub(crate) enum HookOutcome {
 impl Hooks {
     /// Create a new Hooks instance from the given settings.
     pub fn new(settings: Settings) -> Self {
+        oh_my_moda_config::debug::log_with("hooks", || {
+            let mut events: Vec<String> = settings
+                .hooks
+                .hooks
+                .iter()
+                .map(|(event, groups)| format!("{event}={}", groups.len()))
+                .collect();
+            events.sort();
+            format!("hooks loaded: {} event(s) configured [{}]", events.len(), events.join(", "))
+        });
         Self { settings }
     }
 
@@ -190,6 +200,9 @@ impl Hooks {
             }
             out.extend(group.hooks.iter().cloned());
         }
+        oh_my_moda_config::debug::log_with("hooks", || {
+            format!("{event}: {} matching hook command(s) for {tool_name:?}", out.len())
+        });
         out
     }
 }
@@ -330,6 +343,9 @@ pub(crate) async fn run_hook_command(hook: &HookCommand, context: &Value) -> Hoo
         Ok(Ok(output)) => {
             let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
             let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+            oh_my_moda_config::debug::log_with("hooks", || {
+                format!("hook command {command:?} exited with {:?}", output.status.code())
+            });
             match output.status.code() {
                 Some(0) => HookOutcome::Success { stdout },
                 Some(2) => HookOutcome::Exit2 { stderr },
