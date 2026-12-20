@@ -44,7 +44,7 @@ pub(crate) enum McpCommands {
         #[arg(long, value_name = "TRANSPORT", default_value = "stdio")]
         transport: String,
         /// 範圍：local|user|project（預設 local）
-        #[arg(long, value_name = "SCOPE", default_value = "local")]
+        #[arg(short = 's', long, value_name = "SCOPE", default_value = "local")]
         scope: String,
         /// 環境變數 KEY=value（可重複）
         #[arg(long, value_name = "KEY=VALUE", action = clap::ArgAction::Append)]
@@ -74,7 +74,7 @@ pub(crate) enum McpCommands {
         #[arg(value_name = "JSON")]
         json: String,
         /// 範圍：local|user|project（預設 local）
-        #[arg(long, value_name = "SCOPE", default_value = "local")]
+        #[arg(short = 's', long, value_name = "SCOPE", default_value = "local")]
         scope: String,
         /// OAuth client secret（僅透過互動提示或 MCP_CLIENT_SECRET 取得）
         #[arg(long)]
@@ -83,7 +83,7 @@ pub(crate) enum McpCommands {
     /// 從 Claude Desktop 匯入 MCP 伺服器（僅 Mac 與 WSL）
     AddFromClaudeDesktop {
         /// 範圍：local|user|project（預設 local）
-        #[arg(long, value_name = "SCOPE", default_value = "local")]
+        #[arg(short = 's', long, value_name = "SCOPE", default_value = "local")]
         scope: String,
     },
     /// 列出所有 scope 的已配置 MCP 伺服器
@@ -100,7 +100,7 @@ pub(crate) enum McpCommands {
         #[arg(value_name = "NAME")]
         name: String,
         /// 移除所在的範圍（local|user|project）
-        #[arg(long, value_name = "SCOPE")]
+        #[arg(short = 's', long, value_name = "SCOPE")]
         scope: Option<String>,
     },
     /// 對 MCP 伺服器進行 OAuth 登入（HTTP/SSE/claude.ai connector）
