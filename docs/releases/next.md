@@ -1,4 +1,4 @@
-# 出版計畫（PM，2026-12-20 10:23:18；scripts/release-plan.sh 產生）
+# 出版計畫（PM，2026-12-20 10:45:44；scripts/release-plan.sh 產生）
 
 **版號：** 0.9.0
 **排除：** 
