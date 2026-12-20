@@ -1,12 +1,11 @@
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
+use oh_my_moda_config::plans_dir::resolve_plans_dir;
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 use std::sync::Arc;
-use std::env;
 use std::fs;
 use std::io::{self, Write};
-use std::path::PathBuf;
 use std::io::IsTerminal;
 use crate::plan_mode::{PlanModeState, PlanSeq};
 #[cfg(unix)]
@@ -23,18 +22,6 @@ pub struct ExitPlanMode {
 impl ExitPlanMode {
     pub fn new(settings: Arc<Settings>, plan_mode: PlanModeState, session_id: String, seq: PlanSeq) -> Self {
         Self { settings, plan_mode, session_id, seq }
-    }
-
-    /// Expand `~` to `$HOME` in a directory path, mirroring existing behaviour.
-    fn expand_plans_dir(&self, plans_dir: &str) -> String {
-        if plans_dir.starts_with("~/") {
-            if let Some(home) = env::var_os("HOME") {
-                let mut path = PathBuf::from(home);
-                path.push(&plans_dir[2..]);
-                return path.to_string_lossy().to_string();
-            }
-        }
-        plans_dir.to_string()
     }
 
     /// Ensure plans directory exists with mode 0700.
@@ -144,12 +131,10 @@ impl super::Tool for ExitPlanMode {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'plan' argument"))?;
 
-        // Get plans directory from settings or use default (~/.moda/plans).
-        let plans_dir = if self.settings.permissions.plans_directory.is_empty() {
-            "~/.moda/plans".to_string()
-        } else {
-            self.expand_plans_dir(&self.settings.permissions.plans_directory)
-        };
+        // Plans directory: shared resolver with session retention (D-059); empty = ~/.moda/plans.
+        let plans_dir = resolve_plans_dir(&self.settings.permissions.plans_directory)?
+            .to_string_lossy()
+            .into_owned();
 
         // Create directory (0700) before writing the plan file (FR-203-03).
         self.ensure_plans_dir(&plans_dir)?;
