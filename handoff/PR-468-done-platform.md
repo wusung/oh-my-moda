@@ -13,3 +13,10 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50564513915 base=50562333076 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-056.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-056.md（新建）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### 互動模式依設定選用模型（D-056）」（commit d669641b2；首次 commit 遇 index.lock，等釋放後重試成功）。
+- 清理：worktree 已移除；`Deleted branch D-056-swe-20261928 (was 76ff50c10)`。
+- 備註：PR 說明稱 swe 建置時根磁碟 0 可用；收尾時 df 為 116G 可用（94%）。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 11:22
+**Done：** 2026-12-20 11:22
