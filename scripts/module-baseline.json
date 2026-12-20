@@ -9,7 +9,7 @@
  },
  "fn": {
   "oh-my-moda/crates/oh-my-moda-agent/src/agent.rs::run": 109,
-  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call": 120,
+  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call": 119,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run": 135,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run_streaming": 208,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs::invoke": 217,
