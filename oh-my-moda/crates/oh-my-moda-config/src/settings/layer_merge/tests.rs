@@ -1,0 +1,118 @@
+use super::*;
+use serde_json::json;
+
+/// 在暫存目錄寫入各層檔案，回傳 (暫存目錄, 高→低候選清單)。不碰 HOME／cwd。
+fn layers(files: &[(&str, &str, serde_json::Value)]) -> (tempfile::TempDir, Vec<(String, PathBuf)>) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut out = Vec::new();
+    for (layer, name, v) in files {
+        let p = dir.path().join(name);
+        std::fs::write(&p, v.to_string()).unwrap();
+        out.push((layer.to_string(), p));
+    }
+    (dir, out)
+}
+
+fn merge(files: &[(&str, &str, serde_json::Value)]) -> (FileLayer, Vec<String>, Vec<SettingsSource>) {
+    let (_dir, cands) = layers(files);
+    let (mut w, mut s) = (Vec::new(), Vec::new());
+    let (layer, _) = merge_paths(cands, &mut w, &mut s);
+    (layer.expect("至少一層"), w, s)
+}
+
+#[test]
+fn deep_merge_objects_scalars_arrays() {
+    let mut base = json!({"a": {"x": 1, "y": [1, 2]}, "s": "low"});
+    deep_merge(&mut base, json!({"a": {"y": [2, 3], "z": true}, "s": "high"}));
+    assert_eq!(base, json!({"a": {"x": 1, "y": [1, 2, 3], "z": true}, "s": "high"}));
+}
+
+#[test]
+fn fallback_model_replaced_not_concatenated() {
+    let mut base = json!({"fallbackModel": ["a"]}).as_object().unwrap().clone();
+    merge_layer(&mut base, json!({"fallbackModel": ["b"]}).as_object().unwrap().clone());
+    assert_eq!(base["fallbackModel"], json!(["b"]));
+}
+
+#[test]
+fn user_model_kept_when_project_only_has_mcp_event_subscriptions() {
+    let (l, _, src) = merge(&[
+        ("project", "project.json", json!({"mcpEventSubscriptions": true})),
+        ("user", "user.json", json!({"model": "user-model"})),
+    ]);
+    assert_eq!(l.2.model.name, "user-model");
+    assert_eq!(src.len(), 2, "兩層都應列入 sources");
+}
+
+#[test]
+fn permissions_allow_union_across_layers() {
+    let (l, _, _) = merge(&[
+        ("project", "p.json", json!({"permissions": {"allow": ["Bash(ls)", "Read"]}})),
+        ("user", "u.json", json!({"permissions": {"allow": ["Read", "Bash(cargo *)"], "deny": ["WebFetch"]}})),
+    ]);
+    assert_eq!(l.2.permissions.allow, vec!["Read", "Bash(cargo *)", "Bash(ls)"]);
+    assert_eq!(l.2.permissions.deny, vec!["WebFetch"]);
+}
+
+#[test]
+fn precedence_user_project_local_cli() {
+    let m = |n: &str| json!({"model": n});
+    let (l, _, _) = merge(&[
+        ("custom", "cli.json", m("cli")),
+        ("local", "local.json", m("local")),
+        ("project", "project.json", m("project")),
+        ("user", "user.json", m("user")),
+    ]);
+    assert_eq!((l.0.as_str(), l.2.model.name.as_str()), ("custom", "cli"));
+    let (l, _, _) = merge(&[("local", "l.json", m("local")), ("project", "p.json", m("project"))]);
+    assert_eq!(l.2.model.name, "local");
+    let (l, _, _) = merge(&[("project", "p.json", m("project")), ("user", "u.json", m("user"))]);
+    assert_eq!(l.2.model.name, "project");
+}
+
+#[test]
+fn managed_wins_over_merged_file_layers() {
+    let (l, _, _) = merge(&[
+        ("project", "p.json", json!({"tools": ["Read"], "permissions": {"allow": ["Bash(ls)"]}})),
+        ("user", "u.json", json!({"permissions": {"deny": ["Bash(rm *)"]}})),
+    ]);
+    let managed_obj = json!({"tools": ["Grep"], "permissions": {"deny": ["WebFetch"]}});
+    let managed = Settings::from_obj(managed_obj.as_object().unwrap().clone(), Path::new("m.json"));
+    let m = ("managed".to_string(), PathBuf::from("m.json"), managed.settings, managed.fallback);
+    let (s, _, _) = super::super::merge_and_validate(Some(m), Some(l));
+    assert_eq!(s.tools, Some(vec!["Grep".to_string()]));
+    assert_eq!(s.permissions.deny, vec!["WebFetch", "Bash(rm *)"], "managed 規則在前");
+    assert_eq!(s.permissions.allow, vec!["Bash(ls)"]);
+}
+
+#[test]
+fn bad_field_in_one_layer_does_not_affect_others() {
+    let (l, w, _) = merge(&[
+        ("project", "p.json", json!({"model": 42, "permissions": {"allow": ["Read"]}})),
+        ("user", "u.json", json!({"model": "user-model"})),
+    ]);
+    assert_eq!(l.2.model.name, "user-model", "壞的 project model 不得蓋掉 user model");
+    assert_eq!(l.2.permissions.allow, vec!["Read"]);
+    assert!(w.iter().any(|x| x.contains("model")), "應警告壞欄位：{w:?}");
+}
+
+#[test]
+fn unreadable_layer_fail_closed_others_still_merged() {
+    let dir = tempfile::tempdir().unwrap();
+    let bad = dir.path().join("bad.json");
+    std::fs::write(&bad, "{ not json").unwrap();
+    let good = dir.path().join("good.json");
+    std::fs::write(&good, json!({"model": "u"}).to_string()).unwrap();
+    let (mut w, mut s) = (Vec::new(), Vec::new());
+    let cands = vec![("project".to_string(), bad.clone()), ("user".to_string(), good)];
+    let (l, fail) = merge_paths(cands, &mut w, &mut s);
+    assert_eq!(l.unwrap().2.model.name, "u");
+    assert_eq!(fail, Some(bad.display().to_string()));
+}
+
+#[test]
+fn safe_mode_loads_no_layers() {
+    let r = Settings::load_with_report(true);
+    assert!(r.sources.is_empty(), "safe mode 不得載入 project／local 等任何層");
+    assert!(r.settings.model.name.is_empty());
+}
