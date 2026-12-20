@@ -13,3 +13,41 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+## Reply
+
+- CI：RUN 50661686313 commit=ecd79b950d3e1c92253fb79908bf30433759ea6d branch=SA-100-swe-20262061
+JOB changes success
+JOB deps success
+JOB lint success
+JOB build-test failure
+JOB scripts-e2e success
+JOB fmt success
+JOB windows-build success
+JOB release-bin skipped
+FAILED sa043_permission_prompts::ac043_02_none_denies_automatically
+FAILED sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+FAILED sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+FAILED sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+FAILED sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+BASE 50645106610 failed=8
+BASEFAIL sa043_permission_prompts::ac043_02_none_denies_automatically
+BASEFAIL sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+BASEFAIL sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+BASEFAIL sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+BASEFAIL sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+BASEFAIL sa074_run_loop::ac016_01_run_with_print_sends_initial_prompt_then_exit_rc0
+FIXED sa074_run_loop::ac016_01_run_with_print_sends_initial_prompt_then_exit_rc0
+CI NOREGRESS run=50661686313 base=50645106610 known=8 → CI NOREGRESS run=50661686313 base=50645106610 known=8（8 個失敗均為 base 已知失敗，未回歸；sa074_run_loop 已修復 FIXED）
+- 報告：docs/test-reports/SA-100.md 追加 PR #536 段（commit 188880ea6）
+- QA：docs/qa/SA-100.md 追加 PR #536 段（commit 188880ea6）
+- usage：docs/usage.md 第 1123 行已有「/usage /cost /stats 用量與花費斜線命令（對應 SA-100 / REQ-081）」教學段（含 /usage-credits），足夠，不重複新增；不改 changelog
+- 清理：worktree remove SA-100-swe-20262061（rc=0）並 git branch -d SA-100-swe-20262061（rc=0，分支已刪除）
+- 通知 lead wD:pT：herdr agent prompt wD:pT "SA-100 已經 PR #536 合入 main（01285a9145cc），報告 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-100.md"，agent_prompted 已送達（lead pane 為 working 狀態，訊息排隊）
+- 不通知 coordinator
+**收尾完成：** 2026-12-21 03:58
+**Done：** 2026-12-21 03:58
