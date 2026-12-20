@@ -6,7 +6,7 @@ fn user_entry(text: &str) -> HistoryEntry {
 }
 
 fn assistant_entry(text: &str) -> HistoryEntry {
-    HistoryEntry::Assistant { text: text.to_string(), tool_calls: Vec::new() }
+    HistoryEntry::Assistant { text: text.to_string(), tool_calls: Vec::new(), usage: None }
 }
 
 #[test]

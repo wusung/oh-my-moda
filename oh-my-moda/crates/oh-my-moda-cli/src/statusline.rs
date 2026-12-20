@@ -55,21 +55,23 @@ pub fn init(info: SessionInfo, cfg: StatusLineSettings, reload: bool) {
 }
 
 /// 取樣會話狀態並組出 stdin JSON。
-pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value {
+pub fn snapshot_payload(agent: &Agent, info: &SessionInfo, total_cost_usd: f64) -> serde_json::Value {
+    let model_id = agent.model.model_name().unwrap_or_else(|| agent.settings.model_name());
     let mut snap = payload::Snapshot {
-        model_id: agent.model.model_name().unwrap_or_else(|| agent.settings.model_name()),
+        model_id: model_id.clone(),
         output_style: agent.output_styles.selected.clone().unwrap_or_else(|| "default".to_string()),
-        context_window_size: oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW,
+        context_window_size: payload::context_window_for_model(&model_id),
         ..Default::default()
     };
     if let Some(rec) = &agent.history_recorder {
         snap.count_history(&rec.snapshot());
     }
+    snap.total_cost_usd = total_cost_usd;
     payload::build_payload(info, &snap)
 }
 
 /// 顯示提示框前呼叫：重讀設定、觸發一次更新，並印出目前的狀態列。
-pub fn before_prompt(agent: &Agent) {
+pub fn before_prompt(agent: &Agent, total_cost_usd: f64) {
     let Some(rt) = RUNTIME.get() else { return };
     let cfg = {
         let mut cur = rt.cfg.lock().unwrap_or_else(|e| e.into_inner());
@@ -87,7 +89,7 @@ pub fn before_prompt(agent: &Agent) {
     let configured = !cfg.command.trim().is_empty();
     if configured {
         let immediate = !rt.started.swap(true, Ordering::SeqCst);
-        let payload = snapshot_payload(agent, &rt.info);
+        let payload = snapshot_payload(agent, &rt.info, total_cost_usd);
         let _ = rt.tx.send(worker::Msg::Trigger { payload, immediate });
     }
     rt.display.print_block(configured);

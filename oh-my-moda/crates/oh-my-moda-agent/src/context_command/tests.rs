@@ -234,6 +234,7 @@ async fn handle_context_command_reads_recent_session() {
         HistoryEntry::Assistant {
             text: "這是助手的回覆，內容較長一點用來佔用 token".to_string(),
             tool_calls: vec![],
+            usage: None,
         },
         HistoryEntry::ToolResult {
             tool_call_id: "tc-1".to_string(),

@@ -10,6 +10,7 @@ fn assistant(text: &str) -> HistoryEntry {
     HistoryEntry::Assistant {
         text: text.to_string(),
         tool_calls: Vec::new(),
+        usage: None,
     }
 }
 
@@ -28,6 +29,7 @@ fn assistant_with_tool(id: &str) -> HistoryEntry {
             name: "Bash".to_string(),
             arguments: serde_json::json!({"command": "ls"}),
         }],
+        usage: None,
     }
 }
 

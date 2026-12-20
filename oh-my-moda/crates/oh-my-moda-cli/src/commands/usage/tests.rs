@@ -2,6 +2,7 @@
 
 use super::*;
 use oh_my_moda_agent::history::HistoryEntry;
+use oh_my_moda_model::traits::Usage;
 
 fn user_entry(text: &str) -> HistoryEntry {
     HistoryEntry::User {
@@ -13,6 +14,7 @@ fn assistant_entry(text: &str) -> HistoryEntry {
     HistoryEntry::Assistant {
         text: text.to_string(),
         tool_calls: Vec::new(),
+        usage: None,
     }
 }
 
@@ -129,6 +131,40 @@ fn usage_credits_interactive_mode_only_print_hint() {
     assert!(out.contains("管理超額用量額度"));
     assert!(out.contains("不發送任何網路請求"));
     assert!(!out.contains("http"));
+}
+
+/// D-081：assistant 行帶 API usage（3 input / 2 output）→ 統計值相符，非估算。
+#[test]
+fn d081_stats_uses_api_usage() {
+    let entries = vec![
+        HistoryEntry::User { text: "hello".to_string() },
+        HistoryEntry::Assistant {
+            text: "hi".to_string(),
+            tool_calls: Vec::new(),
+            usage: Some(Usage { input_tokens: 3, output_tokens: 2, stop_reason: None }),
+        },
+    ];
+    let stats = stats_from_history(&entries, "claude-sonnet-4.5");
+    assert_eq!(stats.total_input_tokens, 3);
+    assert_eq!(stats.total_output_tokens, 2);
+    assert!(!stats.estimated);
+}
+
+/// D-081：缺 usage 的舊紀錄退回估算並標記 estimated。
+#[test]
+fn d081_stats_falls_back_to_estimate_when_missing_usage() {
+    let entries = vec![
+        HistoryEntry::User { text: "abcd".to_string() },
+        HistoryEntry::Assistant {
+            text: "efgh".to_string(),
+            tool_calls: Vec::new(),
+            usage: None,
+        },
+    ];
+    let stats = stats_from_history(&entries, "claude-sonnet-4.5");
+    assert_eq!(stats.total_input_tokens, estimate_tokens("abcd"));
+    assert_eq!(stats.total_output_tokens, estimate_tokens("efgh"));
+    assert!(stats.estimated);
 }
 
 #[cfg(test)]

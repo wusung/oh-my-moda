@@ -166,7 +166,7 @@ pub(crate) fn stats_from_history(entries: &[HistoryEntry], model: &str) -> Sessi
             HistoryEntry::User { text } => {
                 stats.total_input_tokens += estimate_tokens(text);
             }
-            HistoryEntry::Assistant { text, tool_calls } => {
+            HistoryEntry::Assistant { text, tool_calls, usage: _ } => {
                 stats.total_output_tokens += estimate_tokens(text);
                 for call in tool_calls {
                     stats.total_output_tokens += estimate_tokens(&call.arguments.to_string());

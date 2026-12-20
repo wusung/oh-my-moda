@@ -40,18 +40,51 @@ pub struct Snapshot {
     pub output_tokens: u64,
     pub context_window_size: u64,
     pub has_messages: bool,
+    pub total_cost_usd: f64,
+    pub total_api_duration_ms: u64,
 }
 
 impl Snapshot {
-    /// 以對話紀錄估算 token：使用者訊息與工具結果計入 input，助手訊息計入 output。
+    /// 以 transcript assistant 行的 API `usage` 計算 token；任一助手行缺
+    /// `usage`（舊紀錄）時整組退回 `entry_tokens` 估算。context_window_size
+    /// 依模型實際上限，不再固定 128000。
     pub fn count_history(&mut self, entries: &[HistoryEntry]) {
-        for e in entries {
-            match e {
-                HistoryEntry::Assistant { .. } => self.output_tokens += entry_tokens(e),
-                _ => self.input_tokens += entry_tokens(e),
+        let assistant_entries: Vec<&HistoryEntry> = entries
+            .iter()
+            .filter(|e| matches!(e, HistoryEntry::Assistant { .. }))
+            .collect();
+        let all_have_usage = !assistant_entries.is_empty()
+            && assistant_entries
+                .iter()
+                .all(|e| matches!(e, HistoryEntry::Assistant { usage: Some(_), .. }));
+
+        if all_have_usage {
+            for entry in entries {
+                if let HistoryEntry::Assistant { usage, .. } = entry {
+                    let u = usage.as_ref().unwrap();
+                    self.input_tokens += u.input_tokens;
+                    self.output_tokens += u.output_tokens;
+                }
+            }
+        } else {
+            for e in entries {
+                match e {
+                    HistoryEntry::Assistant { .. } => self.output_tokens += entry_tokens(e),
+                    _ => self.input_tokens += entry_tokens(e),
+                }
             }
         }
         self.has_messages = !entries.is_empty();
+    }
+}
+
+/// 依模型名稱回傳實際 context window 上限；未知模型 fallback 128000。
+pub(crate) fn context_window_for_model(model: &str) -> u64 {
+    let m = model.to_ascii_lowercase();
+    if m.contains("opus") || m.contains("sonnet") || m.contains("haiku") {
+        200_000
+    } else {
+        128_000
     }
 }
 
@@ -65,6 +98,7 @@ pub fn current_dir() -> String {
 /// 組出傳給 statusLine 命令的 JSON。
 pub fn build_payload(info: &SessionInfo, snap: &Snapshot) -> Value {
     let cwd = current_dir();
+    let total_api_duration_ms = info.started.elapsed().as_millis() as u64;
     let used = snap.input_tokens + snap.output_tokens;
     let size = snap.context_window_size.max(1);
     let used_pct = ((used as f64 / size as f64) * 100.0).round().min(100.0) as u64;
@@ -93,9 +127,9 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot) -> Value {
         "version": info.version,
         "output_style": { "name": snap.output_style },
         "cost": {
-            "total_cost_usd": 0,
-            "total_duration_ms": info.started.elapsed().as_millis() as u64,
-            "total_api_duration_ms": 0,
+            "total_cost_usd": snap.total_cost_usd,
+            "total_duration_ms": total_api_duration_ms,
+            "total_api_duration_ms": total_api_duration_ms,
             "total_lines_added": 0,
             "total_lines_removed": 0,
         },

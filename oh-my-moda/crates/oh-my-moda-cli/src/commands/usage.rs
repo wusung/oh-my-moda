@@ -14,6 +14,7 @@ use clap::Args;
 use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_agent::history::{estimate_tokens, read_history, HistoryEntry};
 use oh_my_moda_config::model_pricing::{ModelPricing, PriceRule};
+use oh_my_moda_model::traits::Usage;
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -40,12 +41,14 @@ struct ModelUsage {
 
 /// Session 級用量統計。
 #[derive(Debug, Clone, Default)]
-struct SessionStats {
+pub(crate) struct SessionStats {
     models: HashMap<String, ModelUsage>,
-    total_input_tokens: u64,
-    total_output_tokens: u64,
-    total_cache_read_tokens: u64,
-    total_cache_write_tokens: u64,
+    pub(crate) total_input_tokens: u64,
+    pub(crate) total_output_tokens: u64,
+    pub(crate) total_cache_read_tokens: u64,
+    pub(crate) total_cache_write_tokens: u64,
+    /// 真的是否全部以 estimate_tokens 推算（任一助手行缺 API usage 時為 true）。
+    pub(crate) estimated: bool,
 }
 
 /// 模型定價表（list price，僅供本機估算；非官方帳單）。
@@ -163,24 +166,48 @@ fn model_cost(model: &str, usage: &ModelUsage, pricing: &ModelPricing) -> Option
 
 /// 從 history entries 統計用量（純函式；全部歸入目前模型 `model`）。
 /// tool result 會回送給模型，計為 input tokens。
-fn stats_from_history(entries: &[HistoryEntry], model: &str) -> SessionStats {
+///
+/// 優先以 transcript assistant 行的 API `usage` 加總；若任一助手行缺少
+/// `usage`（舊紀錄），整組退回以文字長度估算，並標記 `estimated`。
+pub(crate) fn stats_from_history(entries: &[HistoryEntry], model: &str) -> SessionStats {
     let mut stats = SessionStats::default();
-    for entry in entries {
-        match entry {
-            HistoryEntry::User { text } => {
-                stats.total_input_tokens += estimate_tokens(text);
+    let assistant_entries: Vec<&HistoryEntry> = entries
+        .iter()
+        .filter(|e| matches!(e, HistoryEntry::Assistant { .. }))
+        .collect();
+    let all_have_usage = !assistant_entries.is_empty()
+        && assistant_entries
+            .iter()
+            .all(|e| matches!(e, HistoryEntry::Assistant { usage: Some(_), .. }));
+
+    if all_have_usage {
+        for entry in entries {
+            if let HistoryEntry::Assistant { usage, .. } = entry {
+                let u = usage.as_ref().unwrap();
+                stats.total_input_tokens += u.input_tokens;
+                stats.total_output_tokens += u.output_tokens;
             }
-            HistoryEntry::Assistant { text, tool_calls } => {
-                stats.total_output_tokens += estimate_tokens(text);
-                for call in tool_calls {
-                    stats.total_output_tokens += estimate_tokens(&call.arguments.to_string());
+        }
+    } else {
+        stats.estimated = true;
+        for entry in entries {
+            match entry {
+                HistoryEntry::User { text } => {
+                    stats.total_input_tokens += estimate_tokens(text);
                 }
-            }
-            HistoryEntry::ToolResult { content, .. } => {
-                stats.total_input_tokens += estimate_tokens(content);
+                HistoryEntry::Assistant { text, tool_calls, usage: _ } => {
+                    stats.total_output_tokens += estimate_tokens(text);
+                    for call in tool_calls {
+                        stats.total_output_tokens += estimate_tokens(&call.arguments.to_string());
+                    }
+                }
+                HistoryEntry::ToolResult { content, .. } => {
+                    stats.total_input_tokens += estimate_tokens(content);
+                }
             }
         }
     }
+
     if stats.total_input_tokens > 0 || stats.total_output_tokens > 0 {
         stats.models.insert(
             model.to_string(),
@@ -265,8 +292,20 @@ fn build_usage_section(stats: &SessionStats, pricing: &ModelPricing) -> String {
     writeln!(out).unwrap();
     writeln!(out, "Session 區塊：").unwrap();
     writeln!(out, "  Estimated cost（預估花費）：${:.4}{}（估算，非帳單依據）", total_cost, rate_label).unwrap();
-    writeln!(out, "  總輸入 tokens：{}", stats.total_input_tokens).unwrap();
-    writeln!(out, "  總輸出 tokens：{}", stats.total_output_tokens).unwrap();
+    writeln!(
+        out,
+        "  總輸入 tokens：{}{}",
+        stats.total_input_tokens,
+        if stats.estimated { "（估算）" } else { "" }
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "  總輸出 tokens：{}{}",
+        stats.total_output_tokens,
+        if stats.estimated { "（估算）" } else { "" }
+    )
+    .unwrap();
     if stats.total_cache_read_tokens > 0 {
         writeln!(out, "  總 cache 讀 tokens：{}", stats.total_cache_read_tokens).unwrap();
     }
@@ -336,6 +375,22 @@ pub(crate) fn usage_credits_output(is_print_mode: bool) -> String {
         return "Usage credits：非互動模式（-p）下不發送任何網路請求，僅列印提示。\n請在互動模式下執行 /usage-credits 以查看或申請超額用量額度。\n".to_string();
     }
     "Usage credits：管理超額用量額度。\n本指令於非互動模式下不發送任何網路請求。\n請在互動模式下使用 /usage-credits 查看或申請額度。\n".to_string()
+}
+
+/// 以 transcript 的 API usage 加上 `modelPricing` 計算單一模型的總花費（USD）。
+/// 供 statusLine payload 與 stream-json 結果呼叫；無 list price 亦無組織費率時回傳 None。
+pub(crate) fn cost_for_usage(
+    model: &str,
+    input_tokens: u64,
+    output_tokens: u64,
+    pricing: &ModelPricing,
+) -> Option<f64> {
+    let usage = ModelUsage {
+        input_tokens,
+        output_tokens,
+        ..Default::default()
+    };
+    model_cost(model, &usage, pricing).map(|(c, _)| c)
 }
 
 #[cfg(test)]

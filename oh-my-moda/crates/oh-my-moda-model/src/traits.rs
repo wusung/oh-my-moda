@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use futures::Stream;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -81,7 +82,7 @@ pub trait Model: Send + Sync {
 /// Token usage of a single model call. `None` when the endpoint does not
 /// report usage (older/abstract endpoints). Values are best-effort as
 /// reported by the endpoint; ommd does not bill on its own.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Usage {
     pub input_tokens: u64,
     pub output_tokens: u64,

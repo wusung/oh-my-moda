@@ -11,7 +11,7 @@ fn user_entry(text: &str) -> HistoryEntry {
 }
 
 fn assistant_entry(text: &str) -> HistoryEntry {
-    HistoryEntry::Assistant { text: text.to_string(), tool_calls: Vec::new() }
+    HistoryEntry::Assistant { text: text.to_string(), tool_calls: Vec::new(), usage: None }
 }
 
 #[test]
@@ -52,6 +52,7 @@ fn analyze_session_tool_calls_flagged() {
                 name: "bash".to_string(),
                 arguments: serde_json::json!({ "cmd": "cargo test" }),
             }],
+            usage: None,
         },
     ];
     let s = analyze_session("s3", &entries);

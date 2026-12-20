@@ -1,6 +1,8 @@
 use crate::*;
 use crate::commands::background::note_worker_conversation;
+use crate::commands::usage::cost_for_usage;
 use oh_my_moda_agent::tool::Tool;
+use oh_my_moda_config::model_pricing::{load_managed, ModelPricing};
 use std::sync::Arc;
 use serde_json::Value;
 
@@ -191,6 +193,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 let s = stats.lock().unwrap();
                 (s.num_turns, s.input_tokens, s.output_tokens)
             };
+            let (pricing, _warnings) = load_managed();
+            let total_cost_usd = cost_for_usage(&model_name, input_tokens, output_tokens, &pricing).unwrap_or(0.0);
             serde_json::json!({
                 "type": "result",
                 "subtype": subtype,
@@ -200,7 +204,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 "num_turns": num_turns,
                 "result": result_text,
                 "session_id": session_id_out,
-                "total_cost_usd": 0.0,
+                "total_cost_usd": total_cost_usd,
                 "usage": {
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens,

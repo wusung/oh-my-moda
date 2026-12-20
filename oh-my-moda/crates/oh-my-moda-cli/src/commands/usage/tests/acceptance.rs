@@ -16,6 +16,7 @@ fn conversation() -> Vec<HistoryEntry> {
         HistoryEntry::Assistant {
             text: "y".repeat(4000),
             tool_calls: Vec::new(),
+            usage: None,
         },
     ]
 }
@@ -170,6 +171,7 @@ fn mcp_call(id: &str, name: &str) -> HistoryEntry {
             name: name.into(),
             arguments: json!({}),
         }],
+        usage: None,
     }
 }
 

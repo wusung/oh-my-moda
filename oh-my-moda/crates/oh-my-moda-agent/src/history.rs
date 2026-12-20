@@ -17,7 +17,7 @@
 //! OMMD_DEBUG=1 prints the injection summary (injected count/tokens, truncation)
 //! to stderr.
 
-use oh_my_moda_model::traits::Generation;
+use oh_my_moda_model::traits::{Generation, Usage};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
@@ -47,6 +47,8 @@ pub enum HistoryEntry {
         text: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tool_calls: Vec<HistoryToolCall>,
+        #[serde(default)]
+        usage: Option<Usage>,
     },
     ToolResult { tool_call_id: String, content: String },
 }
@@ -68,8 +70,8 @@ impl HistoryEntry {
                 text: text.clone(),
                 tool_calls: Vec::new(),
             },
-            HistoryEntry::Assistant { text, tool_calls } => Generation {
-                usage: None,
+            HistoryEntry::Assistant { text, tool_calls, usage } => Generation {
+                usage: usage.clone(),
                 text: text.clone(),
                 tool_calls: tool_calls
                     .iter()
@@ -104,7 +106,7 @@ pub fn estimate_tokens(s: &str) -> u64 {
 pub fn entry_tokens(e: &HistoryEntry) -> u64 {
     match e {
         HistoryEntry::User { text } => estimate_tokens(text) + 4,
-        HistoryEntry::Assistant { text, tool_calls } => {
+        HistoryEntry::Assistant { text, tool_calls, .. } => {
             let mut t = estimate_tokens(text) + 4;
             for tc in tool_calls {
                 t += estimate_tokens(&tc.id)
@@ -311,6 +313,7 @@ impl HistoryRecorder {
                     arguments: tc.args.clone(),
                 })
                 .collect(),
+            usage: generation.usage,
         };
         if let Ok(mut guard) = self.entries.lock() {
             guard.push(entry.clone());
@@ -318,18 +321,10 @@ impl HistoryRecorder {
         if !self.file_ok {
             return;
         }
-        let Ok(mut value) = serde_json::to_value(&entry) else {
-            return;
-        };
-        if let Some(u) = generation.usage {
-            value["stop_reason"] = u.stop_reason.map(|r| r.as_str()).into();
-            value["usage"] = serde_json::json!({
-                "input_tokens": u.input_tokens,
-                "output_tokens": u.output_tokens,
-            });
-        }
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
-            let _ = writeln!(f, "{}", value);
+        if let Ok(line) = serde_json::to_string(&entry) {
+            if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
+                let _ = writeln!(f, "{}", line);
+            }
         }
     }
 }

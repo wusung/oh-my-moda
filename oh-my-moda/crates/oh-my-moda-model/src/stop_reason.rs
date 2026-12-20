@@ -4,7 +4,9 @@
 //! transcript 記錄（對齊 Claude Code transcript 的 `message.stop_reason`）與錯誤訊息使用。
 
 /// 回應結束原因；未知值歸為 [`StopReason::Other`]。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StopReason {
     EndTurn,
     MaxTokens,

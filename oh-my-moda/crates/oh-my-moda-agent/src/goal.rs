@@ -230,7 +230,7 @@ pub fn format_conversation(entries: &[HistoryEntry]) -> String {
                 out.push_str(text);
                 out.push('\n');
             }
-            HistoryEntry::Assistant { text, tool_calls } => {
+            HistoryEntry::Assistant { text, tool_calls, usage: _ } => {
                 out.push_str("助手：");
                 out.push_str(text);
                 out.push('\n');

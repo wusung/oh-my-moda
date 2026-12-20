@@ -86,14 +86,25 @@ pub(crate) fn attribute_entries(entries: &[HistoryEntry], acc: &mut Attribution)
     for entry in entries {
         match entry {
             HistoryEntry::User { text } => acc.total_tokens += estimate_tokens(text),
-            HistoryEntry::Assistant { text, tool_calls } => {
-                acc.total_tokens += estimate_tokens(text);
-                for call in tool_calls {
-                    let t = estimate_tokens(&call.arguments.to_string());
-                    acc.total_tokens += t;
-                    if let Some(res) = resource_for_tool(&call.name, &call.arguments) {
-                        *acc.resources.entry(res.clone()).or_default() += t;
-                        call_owner.insert(call.id.clone(), res);
+            HistoryEntry::Assistant { text, tool_calls, usage } => {
+                if let Some(u) = usage {
+                    acc.total_tokens += u.input_tokens + u.output_tokens;
+                    for call in tool_calls {
+                        let t = estimate_tokens(&call.arguments.to_string());
+                        if let Some(res) = resource_for_tool(&call.name, &call.arguments) {
+                            *acc.resources.entry(res.clone()).or_default() += t;
+                            call_owner.insert(call.id.clone(), res);
+                        }
+                    }
+                } else {
+                    acc.total_tokens += estimate_tokens(text);
+                    for call in tool_calls {
+                        let t = estimate_tokens(&call.arguments.to_string());
+                        acc.total_tokens += t;
+                        if let Some(res) = resource_for_tool(&call.name, &call.arguments) {
+                            *acc.resources.entry(res.clone()).or_default() += t;
+                            call_owner.insert(call.id.clone(), res);
+                        }
                     }
                 }
             }
