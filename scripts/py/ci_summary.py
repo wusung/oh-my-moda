@@ -6,12 +6,12 @@
 出版只以 build-test（cargo build＋nextest＋doc test）判定；windows-build 等其他 job 失敗只在報告列出、不擋出版（release.md「候選版」第 3 點）。
 
 用法：ci_summary.py --run <id> --url <連結> --ref "<分支> @ <hash>" [--repo <owner/name>] [--job build-test]
-輸出（一行，exit 一律 0；release.sh 只在本腳本無輸出時退回舊的 $BT）：
-  - build／test：build-test PASS（判定；GitHub Actions run <id>，<連結>；<分支> @ <hash>）；run 整體 success
-  - build／test：build-test PASS（判定；…）；run 整體 failure：windows-build failure（不擋出版）
-  - build／test：build-test PASS（判定；…）；run 尚未完成（in_progress）：windows-build in_progress（不擋出版）
-  - build／test：build-test PASS（判定；…）；run 整體結論查不到（<原因>）
-判定 job 的結果取自 GitHub（success → PASS）；查不到時寫「PASS（判定，依 ci-result.sh；…）」（release.sh 只在 ci-result.sh 判 CI PASS 後呼叫）。
+輸出（一行，exit 一律 0）：前段沿用舊報告行「- build／test：CI PASS（GitHub Actions run <id>，<連結>；<分支> @ <hash>）」，後段補判定 job 與 run 整體結論：
+  …）；build-test PASS（判定）；run 整體 success
+  …）；build-test PASS（判定）；run 整體 failure：windows-build failure（不擋出版）
+  …）；build-test PASS（判定）；run 尚未完成（in_progress）：windows-build in_progress（不擋出版）
+判定 job 在 jobs 清單找不到 → 「build-test PASS（判定，依 ci-result.sh）」（release.sh 只在 ci-result.sh 判 CI PASS 後呼叫）。
+gh 查不到 run 或 jobs、--run 不是數字 → 無輸出，release.sh 退回舊的 $BT（同前段）。
 """
 import argparse
 import re
@@ -28,14 +28,14 @@ def _clean(s, k=120):
     return re.sub(r"[`\s]+", " ", L.safe_text(str(s or ""), k)).strip()
 
 
-def render(run, url, ref, decide, info, jobs, why=""):
-    """info＝runs/<id> 的 {status, conclusion}｜None；jobs＝[{name, status, conclusion}]｜None；why＝查不到的原因。"""
-    st = {j.get("name"): (j.get("conclusion") or j.get("status") or "") for j in (jobs or []) if isinstance(j, dict)}
+def render(run, url, ref, decide, info, jobs):
+    """info＝runs/<id> 的 {status, conclusion}｜None；jobs＝[{name, status, conclusion}]｜None；查不到 → ""（呼叫端退回舊行）。"""
+    if not isinstance(info, dict) or not isinstance(jobs, list):
+        return ""
+    st = {j.get("name"): (j.get("conclusion") or j.get("status") or "") for j in jobs if isinstance(j, dict)}
     dc = st.get(decide)
-    verdict, by = ("PASS", "判定，依 ci-result.sh") if dc is None else ("PASS" if dc == "success" else _clean(dc, 40), "判定")
-    head = f"- build／test：{decide} {verdict}（{by}；GitHub Actions run {run}，{url}；{ref}）"
-    if not isinstance(info, dict) or jobs is None:
-        return f"{head}；run 整體結論查不到（{_clean(why) or 'gh 查詢失敗'}）"
+    verdict = "PASS（判定，依 ci-result.sh）" if dc is None else ("PASS（判定）" if dc == "success" else f"{_clean(dc, 40)}（判定）")
+    head = f"- build／test：CI PASS（GitHub Actions run {run}，{url}；{ref}）；{_clean(decide, 60)} {verdict}"
     others = [f"{_clean(n, 60)} {_clean(c, 30)}" for n, c in st.items() if n != decide and c not in OK_CONCL]
     tail = f"：{'、'.join(others)}（不擋出版）" if others else ""
     if info.get("status") != "completed":
@@ -44,15 +44,15 @@ def render(run, url, ref, decide, info, jobs, why=""):
 
 
 def fetch(repo, run):
-    """→ (info, jobs, why)；gh 失敗 → (None, None, 原因)。"""
+    """→ (info, jobs)；沒有 repo 名稱或 gh 失敗 → (None, None)。"""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo or ""):
-        return None, None, "沒有 repo 名稱"
+        return None, None
     info = L.run_json(["gh", "api", f"repos/{repo}/actions/runs/{run}"], timeout=30)
     j = L.run_json(["gh", "api", f"repos/{repo}/actions/runs/{run}/jobs?per_page=100"], timeout=30)
     jobs = j.get("jobs") if isinstance(j, dict) else None
     if not isinstance(info, dict) or not isinstance(jobs, list):
-        return None, None, "gh api 查詢失敗"
-    return info, jobs, ""
+        return None, None
+    return info, jobs
 
 
 def main(argv=None):
@@ -65,8 +65,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if not re.fullmatch(r"[0-9]+", a.run):
         return 0   # 無輸出 → release.sh 用舊的 $BT
-    info, jobs, why = fetch(a.repo, a.run)
-    print(render(a.run, _clean(a.url, 200), _clean(a.ref, 120), a.job, info, jobs, why))
+    line = render(a.run, _clean(a.url, 200), _clean(a.ref, 120), a.job, *fetch(a.repo, a.run))
+    if line:
+        print(line)
     return 0
 
 

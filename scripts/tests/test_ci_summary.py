@@ -14,14 +14,15 @@ import ci_summary as C  # noqa: E402
 
 URL = "https://github.com/o/r/actions/runs/50526669532"
 REF = "release/v0.8.0 @ abc1234"
-HEAD = f"- build／test：build-test PASS（判定；GitHub Actions run 50526669532，{URL}；{REF}）"
+OLD = f"- build／test：CI PASS（GitHub Actions run 50526669532，{URL}；{REF}）"   # 舊報告行（e2e CI1／CI2e／G5c 比對前段）
+HEAD = f"{OLD}；build-test PASS（判定）"
 JOBS = [{"name": n, "status": "completed", "conclusion": c} for n, c in (
     ("changes", "success"), ("lint", "success"), ("scripts-e2e", "success"), ("windows-build", "failure"),
     ("build-test", "success"), ("deps", "success"), ("fmt", "success"), ("release-bin", "success"))]
 
 
-def R(info, jobs, why=""):
-    return C.render("50526669532", URL, REF, "build-test", info, jobs, why)
+def R(info, jobs):
+    return C.render("50526669532", URL, REF, "build-test", info, jobs)
 
 
 class Render(unittest.TestCase):
@@ -42,9 +43,17 @@ class Render(unittest.TestCase):
         jobs = JOBS + [{"name": "deps2", "status": "completed", "conclusion": "timed_out"}]
         self.assertIn("：windows-build failure、deps2 timed_out（不擋出版）", R({"status": "completed", "conclusion": "failure"}, jobs))
 
-    def test_gh_unavailable(self):
-        self.assertEqual(R(None, None, "gh api 查詢失敗"), f"- build／test：build-test PASS（判定，依 ci-result.sh；GitHub Actions run 50526669532，{URL}；{REF}）"
-                         "；run 整體結論查不到（gh api 查詢失敗）")
+    def test_gh_unavailable_empty(self):   # 呼叫端退回舊的 $BT
+        self.assertEqual(R(None, None), "")
+        self.assertEqual(R({"status": "completed"}, None), "")
+
+    def test_decide_job_missing(self):
+        jobs = [j for j in JOBS if j["name"] != "build-test"]
+        self.assertEqual(R({"status": "completed", "conclusion": "failure"}, jobs),
+                         f"{OLD}；build-test PASS（判定，依 ci-result.sh）；run 整體 failure：windows-build failure（不擋出版）")
+
+    def test_old_prefix_kept(self):
+        self.assertTrue(R({"status": "completed", "conclusion": "success"}, JOBS).startswith(OLD + "；"))
 
     def test_free_text_sanitized(self):
         jobs = JOBS + [{"name": "a`b\nc", "status": "completed", "conclusion": "failure"}]
@@ -69,12 +78,12 @@ class Main(unittest.TestCase):
 
     def test_no_repo_no_gh(self):
         out, m = self.run_main(["--run", "1", "--url", "run 1", "--ref", REF], lambda *a, **k: (1, "", ""))
-        self.assertIn("run 整體結論查不到（沒有 repo 名稱）", out)
+        self.assertEqual(out, "")
         m.assert_not_called()
 
     def test_gh_failure(self):
         out, _ = self.run_main(["--run", "1", "--url", "u", "--ref", REF, "--repo", "o/r"], lambda *a, **k: (1, "", "boom"))
-        self.assertIn("run 整體結論查不到（gh api 查詢失敗）", out)
+        self.assertEqual(out, "")
 
     def test_bad_run_prints_nothing(self):
         out, m = self.run_main(["--run", "1;x", "--url", "u", "--ref", REF, "--repo", "o/r"], lambda *a, **k: (1, "", ""))
