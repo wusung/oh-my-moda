@@ -238,7 +238,7 @@ pub struct Args {
     #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
     pub(crate) permission_prompts: Option<PermissionPrompts>,
 
-    /// Permission mode for the agent: manual (default), plan, accept, auto.
+    /// Permission mode for the agent: default, acceptEdits, plan, bypassPermissions, dontAsk, auto (Claude Code values; legacy manual/accept accepted).
     /// See the PERMISSIONS section below (ommd --help) for the full semantics.
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     pub(crate) permission_mode: Option<PermissionMode>,
@@ -324,16 +324,7 @@ pub(crate) fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, Str
 
 /// Parse the --permission-mode value. Returns an error listing valid values on failure.
 pub(crate) fn parse_permission_mode(s: &str) -> Result<PermissionMode, String> {
-    match s.to_lowercase().as_str() {
-        "manual" => Ok(PermissionMode::Manual),
-        "plan" => Ok(PermissionMode::Plan),
-        "accept" => Ok(PermissionMode::Accept),
-        "auto" => Ok(PermissionMode::Auto),
-        _ => Err(format!(
-            "invalid permission mode '{}': expected one of 'manual', 'plan', 'accept', 'auto'",
-            s
-        )),
-    }
+    PermissionMode::from_str_value(s)
 }
 /// Validate a user-supplied worktree name: ASCII alphanumerics plus '-', '_' and '.',
 /// no leading/trailing '.', no "..", no ".lock" suffix (invalid as a git ref component).

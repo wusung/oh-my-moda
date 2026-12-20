@@ -10,6 +10,7 @@ pub mod model_policy;
 pub mod output_style;
 pub mod permission;
 pub mod permission_gate;
+pub mod permission_mode;
 pub mod permission_rules;
 pub mod retention;
 pub mod safety_refusal;
