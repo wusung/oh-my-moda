@@ -303,6 +303,8 @@
 |`/team-onboarding` 上手指南|分析過去 30 天會話、命令、MCP 使用，產生 markdown 上手指南【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P3，S）|REQ-282-team-onboarding-command.md|
 |`rm` 安全移除背景會話|未推送 commit／未提交變更時拒絕並回報 `<commit>@<worktree-id>`；`--discard-unpushed`、`--force-remove-worktree`；對話保留【來源: claude rm --help（2.1.353）】|未實作（SA-301）|M2（P2，M）|REQ-283-background-session-rm-safety.md|
 |`gateway` 選項對標（`--config` YAML、`--check config`）|CC 只有 `--config <path>` 與 `--check <checks...>`（Available: config），REQ-101 的 `--port`／`--host`／`--tls-*` 不存在；`--check config` 驗證檔案、YAML、必填 listen／upstreams／session／store【來源: claude gateway --help（2.1.353）＋sa 實測】|不採用（PM 2026-12-20，見 backlog SA-302）|—|REQ-284-gateway-config-check.md|
+|互動輸入 raw-mode line editor|取代 D-018 cooked mode：逐鍵回顯、backspace／UTF-8、type-ahead、bracketed paste（REQ-201）、Ctrl-C／Ctrl-D 對標 CC、結束與 panic 還原終端；重定 d018_input_echo AC【來源: https://code.claude.com/docs/en/interactive-mode】|未實作（SA-303）|M1（P1，L）|REQ-285-raw-mode-line-editor.md|
+|互動選單命令 `/effort` `/mcp` `/plugin` `/model` `/config`|共用選單元件（↑↓、Enter、Esc）；`/effort` 引 REQ-086、`/plugin` 引 REQ-063／REQ-146、`/config` 補設定面板與 key=value、`/mcp` 清單與 reconnect／enable／disable、`/model` 清單來自 moda 端點【來源: https://code.claude.com/docs/en/commands】|未實作（SA-304，依賴 SA-303）|M2（P2，L）|REQ-286-interactive-menu-commands.md|
 
 ## Changelog 比對紀錄
 
