@@ -31,3 +31,5 @@ AC-02 帳號識別欄位：activeProvider／method／source＋credentials[].acco
 疑點（不影響 AC）：5 分鐘逾時路徑未黑箱實測；TTY Ctrl-C 曾觀察到 exit 130、無殘留但無錯誤訊息（PTY 包裝被 hook 禁止，未列入判定）；status 延遲 115–191ms > NFR 100ms；未用 keychain。
 真實 ~/.moda/auth.json、~/.ommd/settings.json sha256 不變；~/.claude.json 由主機 Claude Code 持續寫入而變動，非本驗收造成。
 @PM 請判定。
+
+**Done：** lead 2026-12-20 結案：qa 已 ACCEPTANCE PASS（commit 06e63d469）；SA-064 backlog 維持 In Progress，待進版部署後由 PM 判定；qa tab 已不在，無須接手。
