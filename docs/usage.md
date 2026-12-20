@@ -1887,6 +1887,21 @@ echo "exit=$?"
 
 （對應 SA-133 / REQ-124）
 
+### auto mode 明示 --permission-prompts auto 不送分類器（D-070）
+
+設定 `permissions.defaultMode="auto"` 時，權限判定的行為視 `--permission-prompts` 旗標而定：
+
+- 明示 `--permission-prompts auto`：不呼叫分類器，工具呼叫直接放行；分類器相關的 deny 規則、sandbox、安全閘與工作目錄圍欄仍在 `decide()` 之前先判定，故 deny 規則在此模式下仍優先拒絕。不顯示 "auto-approved" 字串。
+- 未明示 `--permission-prompts auto`（或未帶任何 prompts 旗標）：走分類器判定；分類器拒絕或不可用時，tool_result 寫明原因與覆寫方式（`--permission-mode bypassPermissions`、`acceptEdits`，或明示 `--permission-prompts auto`）。啟動時 stderr 印一行分類器說明，同一行程最多一次。
+- 已知限制：`-p` 預設的 `note: --print is non-interactive; tool calls denied by default` 可能與分類器說明同時出現，文字不夠精確（屬 D-006／D-057 範圍，未改）。
+
+```bash
+ommd --permission-prompts auto -p "整理測試"   # 不送分類器，直接執行
+ommd -p --permission-mode auto "整理測試"     # 走分類器判定
+```
+
+（對應 D-070）
+
 ### 未設定模型時不再自動使用 moda（D-064）
 
 ommd 不再把 `moda` 當成預設模型。`--model`、settings.json 的 `model`、`OMMD_MODEL` 都沒設定時：
