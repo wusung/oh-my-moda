@@ -7,6 +7,8 @@ use reqwest::Client;
 use serde_json::Value;
 use std::pin::Pin;
 
+mod messages;
+
 /// Parse the `tool_calls` array of a single chat-completion choice.
 ///
 /// Priority for each call's arguments:
@@ -99,11 +101,8 @@ impl Model for ModaModel {
             anyhow::anyhow!("no model configured: set OMMD_MODEL, settings model.name, or --model")
         })?;
 
-        let mut messages = Vec::new();
-        messages.push(serde_json::json!({
-            "role": "user",
-            "content": prompt
-        }));
+        // D-077：展開 OpenAI 訊息陣列，保留角色與 tool_call_id 配對。
+        let messages = messages::prompt_messages(prompt);
 
         // D-060：與 anthropic 路徑同一解析與優先序，未設定時送 32000。
         let mut payload = serde_json::json!({

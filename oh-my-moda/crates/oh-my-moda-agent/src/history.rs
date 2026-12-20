@@ -24,6 +24,8 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+pub mod messages;
+
 /// Prefix used to tag the truncation marker message so
 /// `format_messages_for_openai` can route it to the system channel
 /// (NFR-010-06: the marker is not disguised as a user/assistant message).
@@ -68,6 +70,10 @@ impl HistoryEntry {
                 text: text.clone(),
                 tool_calls: Vec::new(),
             },
+            // D-077：純文字回覆標成 assistant，送出時不會被當成 user。
+            HistoryEntry::Assistant { text, tool_calls } if tool_calls.is_empty() => {
+                messages::assistant_text(text)
+            }
             HistoryEntry::Assistant { text, tool_calls } => Generation {
                 usage: None,
                 text: text.clone(),
