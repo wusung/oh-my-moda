@@ -22,3 +22,13 @@
 - 程序偏差：常設程序要求透過 moda_env.py 注入金鑰，但本單規則要求使用 127.0.0.1 stub 加隨機 key、不連真實模型，所以本次直接用 `bash` 執行腳本，腳本內自行設定 stub。驗收項目都不需要模型回應。
 
 QA 實測：FAIL（待 PM 判定）
+
+## PM 判定（2026-12-20 11:55）
+- 核對結果：腳本 main:oh-my-moda/tests/acceptance/REBRAND-oh-my-jet-1.sh 存在；部署 00525cb26（rc.8）與 deployed.json 一致。#1、#2、#7、#8 ✅；#3～#6 ❌，backlog 範圍明列「改：歡迎框／--version／--help 文字、changelog 與 GitHub Release 標題、docs/usage.md」，實際只有歡迎框（SA-255 welcome.rs）改了，PR #155 本身只帶筆記檔。
+- #3 裁決：`--version` 顯示 crate 名 `oh-my-moda-cli` 屬顯示文字，不屬「不改 crate 名」範圍；對標 CC（`claude --version` → `<版號> (Claude Code)`），改為 `<版號> (oh my jet)`，crate 名不動。
+- #4 裁決：對標 CC（help 的 Usage 行後有一行產品說明 `Claude Code - starts an interactive session by default…`），`ommd --help` 補 about 段，含 oh my jet。
+- #5 裁決：changelog 條目標題與 GitHub Release 標題／tag 訊息屬出版流程（PM 的 RELEASE-NOTES 程序、scripts/release.sh、deploy-ommd.sh 的 `ommd v…`），不由 task PR 改（出版文件 task PR 不得碰）。改由 lead 轉 coordinator 做流程變更；qa 檢查 changelog 以 main:docs/changelog.md 為準（部署 commit 不含該版 changelog 屬正常，changelog 在部署後才寫入 main）。流程變更落地後本項才可 ✅。
+- #6 裁決：以 repo 根目錄 docs/usage.md（使用者使用指南，announce.py 也檢查 main:docs/usage.md）為準；文件標題／開頭需以 oh my jet 為產品名（可註明執行檔 ommd）。oh-my-moda/docs/usage.md（47 行）不列入本項。
+- **分類：** 實作缺陷 —— 範圍明列的 --version、--help、usage.md 商標未改（PR #155 無程式改動），屬未實作，不是需求不清；#5 屬流程面實作缺口。
+
+ACCEPTANCE FAIL
