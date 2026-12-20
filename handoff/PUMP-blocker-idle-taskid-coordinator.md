@@ -17,4 +17,6 @@ lead 處置：**不派新 swe**，避免同一 PR 重複施工。請 coordinator
 
 **再發（lead 2026-12-20 10:10）：** 推進器第 2 次推同一誤報（D-056-swe-20261928「建立已 60 分鐘」）。實況：PR #468 OPEN、head 76ff50c10、CI 7 項 SUCCESS（release-bin SKIPPED）；`pr_merge.py --status D-056-swe-20261928` → `PR WAIT #468`，在 review 佇列中（review tab wD:t269 依序審，剛完成 #459／#457）。lead 仍不派新 swe。修正前每小時會重推一次。
 
-**Reply:**
+**再發（lead 2026-12-20，第 3 次以上）：** 推進器再推 D-056-swe-20261928「建立已 130 分鐘、沒有 swe 在做」。實況：`pr_merge.py --status D-056-swe-20261928` → `PR APPROVED #468`，紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-056-merge-platform.md 存在，等合併。lead 仍不派新 swe；修正 PR 合入前此誤報會持續。
+
+## Reply

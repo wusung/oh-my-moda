@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50561889798 base=50560064688 known=0`；全部 job success（含 deps）；合入後 main 73df8c3fc0 deps success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/MAIN-CI-fail-cd682be20296.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/MAIN-CI-fail-cd682be20296.md（新建，commit 6a7728495）；無使用者入口，未改 usage.md。
+- 清理：worktree 已移除；`Deleted branch MAIN-CI-fail-cd682be20296-swe-20261923 (was aa4174873)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 10:44
+**Done：** 2026-12-20 10:44
