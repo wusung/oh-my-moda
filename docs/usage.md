@@ -720,6 +720,20 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 
 （對應 SA-104）
 
+### stop／respawn 送訊號前核對程序身分（D-071）
+
+`ommd stop`、`ommd kill`、`ommd respawn` 送出訊號前，會先確認紀錄中的 PID 仍是當初啟動的那個背景 ommd 程序，避免 PID 被系統重新分配給其他程序後誤殺：
+
+- 會話已記為 `exited`／`stopped`，或已有結束碼：不送任何訊號。
+- Linux 上以 `/proc/<pid>/stat` 的啟動時間核對；升級前建立、沒有啟動時間的舊紀錄改核對 `/proc/<pid>/exe`。身分不符時視為已結束：`ommd agents` 顯示 `exited`，`stop` 不送訊號。
+- 身分相符時才終止；只有該程序目前仍屬於紀錄中的程序群組時才終止整個群組（連同 worker），否則只終止該 PID。
+
+已知限制：
+- 非 Linux（沒有 `/proc`）無法偵測 PID 重用，只有「已結束紀錄不送訊號」與群組核對兩項保護。
+- 升級前就在執行的背景會話，若舊的 ommd 執行檔已被替換，可能被判定為 `exited`，`stop` 不會終止它，請以 `ommd agents` 顯示的 PID 手動結束。
+
+（對應 D-071）
+
 ### auth 子命令族（對應 SA-084）
 
 `ommd auth` 提供登入、登出與狀態三個子命令，支援 `--email`、`--sso`、`--console`、`--json`、`--text` 等選項，管理認證來源與憑證。
