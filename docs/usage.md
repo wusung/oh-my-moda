@@ -853,6 +853,12 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 
 （對應 SA-110）
 
+### goal 寫入 session transcript 與 --resume 還原（對應 SA-110）
+
+目標條件的變動會寫入 session transcript（.messages.jsonl），只寫入檔案，不進入對話緩衝。`--resume` / `--continue` 會從 transcript 還原 active goal，並將計時归零；goal 循環中的使用者輸入會排隊不遺失，不會與下一行黏合。
+
+（對應 SA-110）
+
 ### blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄（對應 SA-172）
 
 `blockReads` 與 `blockWritesOutsideWorkingDirectories` 設定工作目錄圍欄，限制沙箱內的檔案讀寫範圍，防止存取工作目錄外的資源。
@@ -1823,6 +1829,14 @@ ommd plugin update repo                               # 重新 clone 並換版�
 已知限制：`plugin update` 更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
 （對應 SA-134 / REQ-125）
+
+### 已安裝且啟用的外掛在新會話自動載入（D-092）
+
+已安裝且 `enabled` 的外掛會在新會話（互動與 `-p`）中自動載入；`disabled` 不載入；safe mode／`--bare` 不載入。載入依據 `~/.ommd/plugins/registry.json`，對每個 `enabled` 條目呼叫 `Agent::load_plugin_dir`；registry 壞檔、缺路徑、目錄不見、載入失敗時只在 stderr 印 `Warning:`，會話照常，registry 不存在視為空。
+
+`ommd plugin install` 於本機路徑與 git 安裝會記錄 `InstalledPlugin.path`（經 `canonicalize` 後的絕對路徑，`serde(default)`，舊檔相容）；URL 安裝的下載暫存檔不記錄。
+
+（對應 D-092）
 
 ### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
 

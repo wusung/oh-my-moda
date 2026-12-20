@@ -13,3 +13,35 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+## Reply
+
+- CI：RUN 50623831643 commit=d842360f7d2aac5b210adf9e46b2d9474dbf6eba branch=SA-110-swe-20262048
+JOB changes success
+JOB deps success
+JOB lint success
+JOB fmt success
+JOB scripts-e2e success
+JOB windows-build success
+JOB build-test failure
+JOB release-bin skipped
+FAILED d060_max_tokens::a_cli_default_is_32000
+FAILED d060_max_tokens::b_cli_claude_code_max_output_tokens
+FAILED d060_max_tokens::d_cli_flag_wins_over_both_env_vars
+FAILED d060_max_tokens::f_moda_claude_code_max_output_tokens_used
+FAILED d060_max_tokens::f_moda_default_is_32000
+BASE 50621898238 failed=5
+BASEFAIL d060_max_tokens::a_cli_default_is_32000
+BASEFAIL d060_max_tokens::b_cli_claude_code_max_output_tokens
+BASEFAIL d060_max_tokens::d_cli_flag_wins_over_both_env_vars
+BASEFAIL d060_max_tokens::f_moda_claude_code_max_output_tokens_used
+BASEFAIL d060_max_tokens::f_moda_default_is_32000
+CI NOREGRESS run=50623831643 base=50621898238 known=5 → CI NOREGRESS run=50623831643 base=50621898238 known=5（build-test failure 為 base 既有 5 個失敗，未回歸）
+- 報告：docs/test-reports/SA-110.md 追加 PR #528 段（commit a8a50cd93）
+- QA：docs/qa/SA-110.md 追加 PR #528 段（commit a8a50cd93）
+- usage：docs/usage.md 補「goal 寫入 session transcript 與 --resume 還原」教學段（commit a8a50cd93）
+- 清理：worktree remove SA-110-swe-20262048 並 git branch -d SA-110-swe-20262048，rc=0
+- 通知 lead wD:pT：herdr agent prompt wD:pT "SA-110 已經 PR #528 合入 main（49551a9ebf13），報告 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-110.md"，已送達
+- 不通知 coordinator，不改 changelog
+**收尾完成：** 2026-12-21 00:48
+**Done：** 2026-12-21 00:48

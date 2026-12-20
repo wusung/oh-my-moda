@@ -41,3 +41,11 @@ swe 名額 4/4 目前被 D-092、D-077、D-067 verify-fail 修正佔用，以上
 - **#489 SA-210 (High)**：⏸ `SWE-FIX SKIP swe 已達上限 4/4，排隊`，名額釋放後續開 `SA-210-swe-20261952` 解衝突（原先裁決排除至下一版，此處為回歸線衝突修正，優先於新 Pending 派工）。
 
 > 補充：PM 推送要求派發 `swe-20262063` 作為新 Pending 任務，該標籤已被 SA-303 swe-fix 佔用（`wD:p2EP`），無法重複使用。若要派新 Pending，須改用下一個編號；但 D-100 仍被 #527（OPEN）封鎖，目前無可派的 High Pending 項目。
+
+**Done：** 2026-12-21 lead 結案。
+1. RC3：qa PASS + PM ACCEPTANCE PASS，已於 RC3 行 39 補寫「lead 結案」，關單，不重開 qa。
+2. RC4：已 lead 結案（SA-043 Done、SA-074 v0.9.0 PASS、SA-100 FAIL→Redo），不需要動作。
+3. qa-gate 23:24 關 tab 非規則 6 缺陷，不回 coordinator 修，不重開 qa。
+4. #489/#490/#492 解衝突順序已裁決（#490 SA-303 P1 優先 → #492 SA-305 High → #489 SA-210 High 排除至下一版）。
+5. 規則 10 執行結果：SA-303 已開 swe-20262063 解衝突（PR #490）；SA-305/SA-210 因 swe 4/4 排隊，名額釋放後續開。
+
