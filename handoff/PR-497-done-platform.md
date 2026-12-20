@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50587651630 base=50586163159 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-064.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-064.md（新建，含 CI FAIL run 50582827843 與衝突兩次退回紀錄）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### 未設定模型時不再自動使用 moda（D-064）」並更正 D-056 段第 4 點（commit e7e140217）。
+- 清理：worktree 已移除；`Deleted branch D-064-swe-20261966 (was 42e45e0cc)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 15:31
+**Done：** 2026-12-20 15:31

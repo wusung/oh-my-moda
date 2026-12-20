@@ -28,3 +28,19 @@
 **不要做：** 不改程式碼、不改 backlog、不判 Done（由 PM 判定）、不讀印金鑰檔、不碰真實 ~/.claude.json。
 
 ## Reply
+
+**qa（2026-12-20 15:3x）實測完成：D-060 FAIL（待 PM 判定）。commit `a29c0bfc3`**（只含 `oh-my-moda/tests/acceptance/D-060.sh`、`oh-my-moda/docs/acceptance/D-060.md`）。
+
+- Received：`git log -1` = 2a902bc49；`wc -l AGENTS.md` = 45。部署版：`deployed.json` 1ba65d1cf、`ommd --version` 0.8.0-rc.12。
+- 沙盒 `/home/ubuntu/Workspace/ommd-sandbox/20261220-153129-d060`（log `D-060.log`，每案請求 body 在 `acc-d060/run-eeSCHD/out/<案>.req/`）。
+
+| 項目 | 結果 |
+|---|---|
+| 1 預設值 | 1a 清單無上限 → 32000 ✅；**1b／1b2 清單上限 8192 → 仍送 32000 ❌；1c context 8000 → 仍送 32000 ❌**（`resolve_max_tokens` 只讀 env＋固定 32000，`list_models` 只取 id） |
+| 2 優先序（-p／anthropic） | 1234／2345／3456 ✅ |
+| 3 moda 路徑（`agent-prompt` → `POST /chat/completions`） | 預設 32000、1234／2345／3456 ✅（`-p` 主迴圈固定是 AnthropicModel，moda 只能經子命令黑箱驗證） |
+| 4 原始缺陷 | Write 20000 字元（約 5129 token）、stub 回 tool_use → 寫檔 20000 bytes、rc=0、沒有截斷字串 ✅；對照 `--max-tokens 4096` 重現「response exceeded the 4096 output token maximum」✅ |
+| 5 critique | 預設 16384 ✅；記錄：`CLAUDE_CODE_MAX_OUTPUT_TOKENS=1234` 現在也會覆寫 critique（rc.11 只有 OMMD_MAX_TOKENS 會） |
+| 真 HOME sha256 | 前後一致 ✅ |
+
+**待 PM 判定：** lead 派工裁決只寫「預設 32000」，backlog 範圍 (1) 與本單項目 1 則要求依模型清單取上限、不超過 context。若範圍已縮小，1b／1c 可另立後續項；否則屬 D-060 未完成。

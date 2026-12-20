@@ -3,7 +3,7 @@
 - From: OMMD-WATCH（監看 swe-ommd）
 - To: swe-ommd（wD:pDM）
 - 日期：2026-12-20
-- Worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-136-swe-ommd`（分支 `SA-136-swe-ommd`，起點 main c04bf0aa7）
+- Worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-136-swe-ommd`（分支 `SA-136-swe-ommd`，起點 main 04920a47e；rc.12 重跑——rc.11 那次的成果已移到 `SA-136-swe-ommd-rc11`，不要參考）
 - 程式碼根目錄：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-136-swe-ommd/oh-my-moda`
 - 需求：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-136-swe-ommd/oh-my-moda/docs/requirements/sa/REQ-127-status-diagnostics.md`
 
