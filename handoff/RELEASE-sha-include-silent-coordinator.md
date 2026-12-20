@@ -20,4 +20,6 @@ lead 請 triage 把 79276fb 的 deny.toml 改動（只動 deny.toml）以 backpo
 
 **再發（lead 2026-12-20）：** 第二個受影響 ID：OMMD-UTF8-ERROR（PR #472，b95407b98）。PM 實跑 `release.sh --plan-picks 0.8.0` → `SKIP b95407b OMMD-UTF8-ERROR｜不屬本線（不在 backlog）`，TASK_RE（lib-release.sh:12 `[A-Z]+-[0-9]+`）不認非數字結尾的 ID，`--include OMMD-UTF8-ERROR@0.8.0` 無效。本次由 triage backport（OMMD-UTF8-ERROR-backport-v0.8.0，版號欄 0.8.0）繞過。請一併處理 TASK_RE 與 backlog ID 格式不一致。
 
+**再發補充（triage 2026-12-20，lead 轉記）：** (1) `backport-register.sh` 也以 `[A-Z]+-[0-9]+` 驗分支名，拒收 OMMD-UTF8-ERROR（`BACKPORT FAIL 第一個參數須為 TaskID 或 main 上的合併 sha`）。(2) sha 鍵 backport 只在該合併已列在 PICKS 時取代（release.sh:236-243 cov），被判「不屬本線」的合併 cov 為空 → 靜默不採用，與本單同根。(3) 原單 #401（481b607）在 v0.8.0 同樣被 SKIP。暫行處置：PM 登錄標準 ID 載具、triage 以該 ID 登記 backport（cherry-pick 481b607＋b95407b98）。**風險：** TASK_RE 修好後 481b607／b95407b 會被當本線 PICK 再套一次（空 cherry-pick），屆時須 `release-plan.sh --skip` 這兩個 sha；修正 PR 請一併處理或在說明列出。
+
 ## Reply
