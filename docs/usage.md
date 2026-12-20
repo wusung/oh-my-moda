@@ -1026,6 +1026,12 @@ CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
 - Plan usage：`OMMD_USAGE_ENDPOINT` 指定用量端點（GET，回應 `{"five_hour": {"utilization": 42, "resets_at": "..."}, "seven_day": {...}}`）；未設定時不發請求。成功時快照寫入 session 目錄 `usage-snapshot.json`；端點失敗（含 429）時顯示 60 分鐘內快照並標註 `Showing last-known usage` 與快照年齡，無快照則顯示明確錯誤。
 - Breakdown：`--detail` 顯示；`--window d|w`（或 `24h|7d`）切換視窗並隱含 `--detail`。資料來源為 session 目錄內修改時間落在視窗內的 `*.messages.jsonl`。
 
+目前尚未支援（上方部分項目為 REQ-081 目標）：
+- 互動畫面按鍵 `d`／`w`／`r`：ommd 尚無互動 `/usage` 畫面。請改用 `--window d|w` 切換視窗，重試則再執行一次 `ommd usage`。
+- `/clear` 後 Session 區塊歸零、API／牆鐘時長、Prompt cache 細項：會話歷史檔沒有這些資料，目前不顯示。
+- moda／LiteLLM 沒有 plan usage 端點：未設定 `OMMD_USAGE_ENDPOINT` 時不顯示方案用量。
+- `modelPricing` 的單一模型鍵以模型原名精確比對；帶 `anthropic/` 前綴或寫成 `-4-5` 的模型名對不到單一模型鍵，只會套用 `*`。
+
 使用範例：
 ```bash
 ommd /usage
@@ -1711,6 +1717,22 @@ ommd --permission-mode bypassPermissions -p "..."
 - 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
 
 （對應 D-058）
+
+### -p 也套用 --permission-mode（D-057）
+
+修正前，`--permission-mode` 只在互動模式生效，`ommd -p --permission-mode <模式>` 會被忽略。修正後對齊 Claude Code，`-p` 與 `--file` 也會套用，且旗標優先於 settings 的 `permissions.defaultMode`／`mode`：
+
+```bash
+ommd -p --permission-mode plan "重構這個模組"          # 只規劃、不寫檔
+ommd -p --permission-mode acceptEdits "修正 lint 錯誤"  # 工作目錄內的編輯自動放行（見 D-066）
+ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定
+```
+
+- 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
+- 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
+- 已知限制：旗標被政策降級時，不會輸出警告；互動模式下的斜線命令處理器尚未套用這個旗標。
+
+（對應 D-057）
 
 ### -p 的 auto mode 無法核實動作時以失敗結束（SA-133 / REQ-124）
 

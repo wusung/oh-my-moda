@@ -2,25 +2,56 @@
 **PR:** #502 https://github.com/wusung/oh-my-moda/pull/502
 **分支：** SA-043-swe-20261981
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-043-swe-20261981
-**Head：** 3d5ae567596edb7c6eb53b32212d99c093acc5fa
+**Head：** 618b5e26a20fdc46acfd0d76ea9ebea478986e11
 **標題：** Redo --permission-prompts 對標 CC：host／none＋舊值別名＋--permission-prompt-tool
-**開立：** task_pr.py 2026-12-20 16:19:26（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 17:42:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-043（Redo）
 **分支:** SA-043-swe-20261981
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-043-swe-20261981
-**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-swe-20261981.md
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-swe-20262026.md
 **REQ:** docs/requirements/sa/REQ-043-permission-prompts.md（PM 2026-12-20 採用，OQ-1 選 B）
 
 ```
+618b5e26a SA-043: 合併 main 解 loop_.rs merged_args 與 module-baseline.json 衝突（保留 REQ-043 updatedInput，採 SA-117 刪空行；process_tool_call 依實測下修 116）
+7294e5f52 SA-043: 合併 main 解 default.rs -p 設定載入衝突（保留 REQ-043 host 預設，改用 D-057 load_cli_settings 套用 --permission-mode）
 3d5ae5675 SA-043: 合併 main 解 module-baseline.json 衝突（依實測下修）；sa043 測試補設 OMMD_MODEL（D-064 未設模型不送請求）
 b130995ba SA-043: 合併 main 解 default.rs mod 宣告與 module-baseline.json 衝突（依合併後實測下修）
 3742714ee SA-043: 合併 main 解 module-baseline.json 衝突（依合併後實際行數）
 65188fddc SA-043: Redo --permission-prompts 對標 CC（host／none＋舊值別名、--permission-prompt-tool）
 ```
 
-## 本次修正（swe-20262008，第三次衝突退回）
+## 本次修正（swe-20262026，第五次衝突退回）
+- 退回原因：PR #502（head 7294e5f52）與 main 衝突，見 handoff/SA-043-verify-fail.md 第五個「重驗」節。
+- 以 `git merge main` 合併（未 rebase），衝突兩處：
+  - `crates/oh-my-moda-agent/src/loop_.rs` 的 `merged_args` 一行：本分支改成 `merge_global_args(updated_input.as_ref().unwrap_or(&tool_call.args), …)`（REQ-043 prompt tool 的 `updatedInput`）；main SA-117（accept-program 允許清單）刪掉前一行空行，以壓低 `process_tool_call` 行數。解法：保留本分支的呼叫，並刪除該空行。
+  - `scripts/module-baseline.json` 的 `process_tool_call`（本分支 117、main 119）：先取 main 版本，再以 `module_lint.py --write-baseline` 依合併後實測重寫。逐項比對結果全部 ≤ main：process_tool_call 119→116、loop_.rs 1266→1196、tests.rs 972→971、settings.rs 1496→1453、run_streaming 208→204、default.rs::run 277→269。`module_lint.py --base main` 結果：MODULE-LINT OK 451。
+- 合併後驗證：
+  - `cargo check --workspace --tests`：通過。
+  - `cargo test --workspace --no-fail-fast`：1704 passed、18 failed，失敗清單與上一輪相同：
+    - 14 個是 main 既有失敗（d060_max_tokens 5、sa104_background_flow 1、sa133_unchecked_action 5、sa202 2、sa202_interactive_tools 1）。log 中 `no model configured` 出現 14 次，根因是 D-064，屬其他任務。
+    - `d057_print_permission_mode` 4 個：main 的測試檔沒有設 `OMMD_MODEL`，本分支沒改該檔。以 `OMMD_MODEL=moda` 重跑：`ok. 4 passed; 0 failed`。
+  - `tests/sa043_permission_prompts.rs`：`ok. 11 passed; 0 failed`。
+  - SA-117 的 accepted_program_gate 相關測試在完整測試中沒有失敗。
+
+## 前次修正（swe-20262017，第四次衝突退回）
+- 退回原因：PR #502（head 3d5ae5675）與 main 衝突（handoff/SA-043-verify-fail.md 第四個「重驗」節）。
+- `git merge main`（未 rebase）：只有 `crates/oh-my-moda-cli/src/commands/default.rs` 的 `-p` 設定載入衝突。
+  - 本分支：`print_prompts::apply(load_settings(...))`，REQ-043 `-p` 預設 host。
+  - main D-057（#501）：`load_cli_settings(&args, effective_prompts)` 會套用 `--permission-mode`，但仍是舊的 deny 預設，並印 `tool calls denied by default` note。
+  - 解法：兩邊意圖都保留，改為 `print_prompts::apply(load_cli_settings(&args, args.permission_prompts), ...)`。這樣 host 預設維持不變、不印舊 note，並套用 `--permission-mode`。
+  - `scripts/module-baseline.json` 自動合併；`module_lint.py --base main`：MODULE-LINT OK 447。
+- 合併後驗證：
+  - `cargo check --workspace --tests`：通過。
+  - `cargo test --workspace --no-fail-fast`：1686 passed、20 failed，失敗原因如下：
+    - 14 個是 main 既有（d060_max_tokens 5、sa104_background_flow 1、sa133_unchecked_action 5、sa202 2、sa202_interactive_tools 1），與 handoff/MAIN-CI-fail-b3edeebdc874-triage.md 清單相符，根因都是 `no model configured`，屬其他任務。
+    - `d057_print_permission_mode` 4 個：main 的測試檔沒設 `OMMD_MODEL`，同樣是 D-064 語意衝突（main 既有，本分支沒改這個檔）。以 `OMMD_MODEL=moda cargo test -p oh-my-moda-cli --test d057_print_permission_mode` 跑：`ok. 4 passed; 0 failed`，證明合併後 `-p` 預設拒絕／plan／acceptEdits／auto 四種模式行為都保留。
+    - `sa201_paste_collapse` 2 個（PTY 10 秒逾時，load average 13～23）：單獨重跑第 1 次 `3 passed; 1 failed`、第 2 次 `ok. 4 passed`，屬負載下的不穩定，前幾輪已記錄。
+  - `tests/sa043_permission_prompts.rs`：`ok. 11 passed; 0 failed`。
+- 對 AC-043-03 的影響：D-057 合入後，`-p --permission-mode bypassPermissions` 與設定檔 `permissions.mode` 走同一條路徑（`load_cli_settings` → `apply_permission_mode`）。測試仍以設定檔驗證，不另加旗標測試（範圍規則）。
+
+## 更早修正（swe-20262008，第三次衝突退回）
 - 退回原因：PR #502（head b130995ba）與 main 衝突（handoff/SA-043-verify-fail.md 第三個「重驗」節）。
 - `git merge main`（未 rebase）：只有 `scripts/module-baseline.json` 衝突（settings.rs：本分支 1454、main 1496）。以 `module_lint.py --write-baseline` 依合併後實測重寫，對 main 每項只下修（settings.rs 1496→1453、loop_.rs 1266→1196、tests.rs 972→971、process_tool_call 120→117、run_streaming 208→204、default.rs::run 277→269）；`module_lint.py --base main`：MODULE-LINT OK 442。
 - 語意衝突：main 合入 D-064（#497）「未設模型不送請求」後，本分支 `tests/sa043_permission_prompts.rs` 7 個 -p 測試失敗（`ommd: no model configured…`）。修正：`run_with_settings` 補 `.env("OMMD_MODEL", "moda")`（只改測試）→ `test result: ok. 11 passed; 0 failed`。
@@ -30,7 +61,7 @@ b130995ba SA-043: 合併 main 解 default.rs mod 宣告與 module-baseline.json 
     - 14 個是 main 既有（d060_max_tokens 5、sa104_background_flow 1、sa133_unchecked_action 5、sa202 2、sa202_interactive_tools 1），與 handoff/MAIN-CI-fail-b3edeebdc874-triage.md 清單逐一相符，同根因（未設模型），triage 已派單修正，屬其他任務，本單不修。
     - d018_input_echo 3 個（PTY 20 秒逾時）與 `plugin::install::tests::install_command_timed_out_sets_command_failed` 1 個：實跑時 load average 21～26；單獨重跑 `d018_input_echo` 2 次都 `ok. 4 passed`、`plugin::install` 2 次都 `ok. 15 passed`。plugin install 是前輪已記錄的 main 既有 cwd 競態。
 
-## 前次修正（swe-20261998，第二次衝突退回）
+## 更早修正（swe-20261998，第二次衝突退回）
 - 退回原因：PR #502（head 3742714ee）與 main 衝突（handoff/SA-043-verify-fail.md「重驗」節）。
 - `git merge main`（未 rebase）：衝突兩處。
   - `crates/oh-my-moda-cli/src/commands/default.rs`：mod 宣告，本分支 `print_prompts`、main `unchecked_action`，兩個都保留並依字母序排列。
@@ -70,7 +101,7 @@ b130995ba SA-043: 合併 main 解 default.rs mod 宣告與 module-baseline.json 
 - settings.json `permissions.prompts` 也接受 `host`／`none`。
 
 ## 未做（範圍規則）
-- **AC-043-03 的 CLI 旗標版本**：`-p` 目前不套用 `--permission-mode`。REQ-289 記為「D-057，修正中」，屬其他任務。本 PR 依 AC-043-03「或 ommd 對應模式」，改用設定檔 `permissions.mode = bypassPermissions` 驗證。D-057 合入後，`--permission-mode bypassPermissions` 會走同一條路徑。
+- **AC-043-03 的 CLI 旗標版本測試**：Redo 當時 `-p` 不套用 `--permission-mode`（D-057）。D-057 已在 #501 合入，本次合併後 `-p` 改走 `load_cli_settings`，旗標與設定檔走同一條路徑。測試仍用設定檔 `permissions.mode = bypassPermissions` 驗證（AC-043-03「或 ommd 對應模式」），不另加旗標測試。
 - **OQ-3 SDK stdio control 協定**：PM 裁決不在範圍，所以 `--permission-prompt-tool stdio` 會明確報錯。
 - **舊值別名移除**：依 OQ-1，在下一個 minor 版且 SA-307 部署後才移除，本單不做。
 

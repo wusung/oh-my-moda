@@ -14,6 +14,8 @@ use anyhow::Result;
 use std::sync::{Arc, Mutex};
 use oh_my_moda_model::Model;
 
+pub mod login;
+pub mod logout;
 pub mod output_style;
 
 /// A skill that has been loaded (validated) in this session.
@@ -151,6 +153,8 @@ impl SkillManager {
             }
             "/context" => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
             "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),
+            "/login" => Ok(Some(login::handle(&parts))),
+            "/logout" => Ok(Some(logout::handle(&parts))),
             "/output-style" => self.handle_output_style(parts, agent).await,
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
@@ -581,6 +585,8 @@ impl SkillManager {
         help.push_str("  /config - Show current configuration\n");
         help.push_str("  /context - Visualize context window usage as a colored grid (REQ-080)\n");
         help.push_str("  /keybindings - Create or open ~/.claude/keybindings.json and list validation warnings (REQ-078)\n");
+        help.push_str("  /login [provider] - Log in: pick a provider and paste an API key (hidden; REQ-221)\n");
+        help.push_str("  /logout [provider] - Log out: remove stored credentials (REQ-221)\n");
         help.push_str("  /permission-mode [mode] - Get or set permission mode\n");
         help.push_str("  /plan - Toggle plan mode (readonly explore, write via ExitPlanMode approval)\n");
         help.push_str("  /permissions [list|add|remove] - List permission rules (invalid rules are marked) or add/remove one\n");

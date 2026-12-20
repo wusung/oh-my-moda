@@ -57,3 +57,5 @@ bdb0eceae SA-039: merge main 解衝突（subagent.rs 內建類型改採 D-050 bu
 - 主代理一般事件頂層補 `parent_tool_use_id: null`（loop_.rs，stream-json 通用格式，不在本任務範圍）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #498 385063ba2378e664183825d8d9c3f09d056805b1（pr_merge.py）

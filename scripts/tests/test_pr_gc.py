@@ -176,7 +176,9 @@ class PrGc(unittest.TestCase):
         self.run_gc("pump", DISK_CLEAN_PCT="0")
         self.assertEqual(self.log.read_text().count("wt-cleanup --apply"), 1)
         logs = (self.root / "docs" / "coordination" / "patrol.log").read_text()
-        self.assertIn("[gc] wt-cleanup.sh --apply（觸發：磁碟", logs)
+        self.assertIn("[gc] target-gc（釋出 ", logs)
+        self.assertIn("；wt-cleanup.sh --apply（釋出 ", logs)
+        self.assertIn("（觸發：磁碟", logs)
         self.assertIn("WT-CLEANUP DONE", logs)
         (pathlib.Path(self.tmp.name) / "prs.json").write_text("not json")
         self.run_gc("pump", PR_GC_SCAN_SEC="0", BRANCH_GC_SEC="0", DISK_CLEAN_PCT="0")
@@ -214,10 +216,11 @@ class PrGc(unittest.TestCase):
         self.run_gc("pump", DISK_CLEAN_PCT="0", DISK_GC_SYNC=None)
         self.assertLess(time.time() - t0, 60)
         end = time.time() + 60
-        while time.time() < end and "wt-cleanup.sh --apply（觸發" not in self.patrol():
+        while time.time() < end and "（觸發：磁碟" not in self.patrol():
             time.sleep(0.2)
-        self.assertIn("wt-cleanup.sh --apply（觸發：磁碟", self.patrol())
-        self.assertIn("target-gc：WT-TARGET-GC", self.patrol())
+        self.assertIn("wt-cleanup.sh --apply（釋出 ", self.patrol())
+        self.assertIn("（觸發：磁碟", self.patrol())
+        self.assertIn("GB）：WT-TARGET-GC", self.patrol())
         self.assertEqual(self.log.read_text().count("wt-cleanup --apply"), 1)
 
     def test_pump_sh_strips_pane_vars(self):
