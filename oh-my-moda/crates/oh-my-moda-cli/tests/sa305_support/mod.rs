@@ -168,6 +168,8 @@ pub fn run(mut servers: Value, responses: Vec<String>, extra: &[&str], env: &[(&
         .env("OMMD_SETTINGS_FILE", &settings_file)
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", random_token())
+        // D-064：ommd 不再有預設模型，未指定時會向 mock 取模型清單而失敗。
+        .env("OMMD_MODEL", "moda")
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_DEBUG")
