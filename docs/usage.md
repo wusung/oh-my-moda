@@ -132,11 +132,20 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
   * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
 - 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning）。
 
+- `/plan` 的輸出與 Claude Code 相同：進入時顯示 `Enabled plan mode. …`，離開時顯示 `Exited plan mode. …`。
+- 計畫檔存放於 `plansDirectory`（預設 `~/.moda/plans`，目錄權限 0700、檔案權限 0600，檔名為 `<session-id>-<seq>.md`）。非 TTY 環境下不顯示核准選單，也不會卡住等待輸入。
+- 設定檔可用 `permissions.mode`（或 `permissions.defaultMode`，見 D-058）設為 `plan`。
+- 不支援 Shift+Tab 循環切換模式，請改用 `/plan` 或 `--permission-mode`。
+- `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
+
 使用範例：
 ```bash
 ommd /plan
 ommd --permission-mode plan
+ommd --help | sed -n '/PLAN MODE/,/^$/p'
 ```
+
+（對應 SA-203）
 
 ### --vscode-insiders 旗標（對應 SA-222）
 
@@ -1418,6 +1427,37 @@ ommd mcp login docs --no-browser
 
 （對應 D-053）
 
+### 會話自動載入各 scope 的 MCP 伺服器（D-052）
+
+修正前，會話只載入 `--mcp-config` 指定的伺服器，用 `ommd mcp add` 加入的伺服器在對話中無法使用（`MCP server '<name>' is not configured`）。修正後，會話啟動時合併 local、project、user 三個 scope（位置見 D-053 段落），對齊 Claude Code：
+
+- 同名伺服器的優先順序：local > project > user；`--mcp-config` 檔內的同名條目再覆蓋上述設定。
+- `--strict-mcp-config`：只使用 `--mcp-config` 指定的檔案，不載入任何 scope。
+- settings 的 `deniedMcpServers` 對所有 scope 都生效，被擋下的伺服器不會詢問核准。
+
+專案 `.mcp.json`（project scope）的伺服器要先核准才會載入，判定順序：
+
+1. settings 的 `disabledMcpjsonServers` 列出者：不載入。
+2. `enableAllProjectMcpServers: true`，或列在 `enabledMcpjsonServers`：載入。
+3. 依先前的選擇（寫在 `.mcp.json` 條目上的 approved／rejected）。
+
+尚未決定的伺服器：
+
+| 模式 | 行為 |
+|---|---|
+| 互動模式（`ommd`，stdin 為終端機） | 逐一詢問：`[y] 使用此伺服器 / [a] 使用本專案所有 .mcp.json 伺服器 / [N] 不使用`。答案寫回 `.mcp.json`，直接按 Enter 視為不使用 |
+| `-p` | 不詢問、不載入，stderr 印一行提示 |
+| 子命令（例：`ommd mcp list`） | 不詢問、不提示 |
+
+```json
+{ "enabledMcpjsonServers": ["docs"], "disabledMcpjsonServers": ["legacy"] }
+```
+
+- `[a]` 只核准這次詢問的伺服器；之後 `.mcp.json` 新增的伺服器仍會再詢問。要全部自動核准，請設 `enableAllProjectMcpServers: true`。
+- `ommd mcp reset-project-choices` 會清除已存的核准與拒絕選擇，下次啟動時重新詢問。
+
+（對應 D-052）
+
 ### memory write 一定更新 MEMORY.md 索引（D-055）
 
 `ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。
@@ -1482,7 +1522,7 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 
 （對應 SA-013）
 
-### Grep 工具搜尋非 UTF-8 檔案（OMMD-UTF8-ERROR）
+### Grep 工具搜尋非 UTF-8 檔案（D-062 / OMMD-UTF8-ERROR）
 
 修正前，agent 的 Grep 工具遇到非 UTF-8 檔案時，整次搜尋會失敗（`stream did not contain valid UTF-8`）。修正後行為對齊 ripgrep（Claude Code 的 Grep）：
 
@@ -1491,7 +1531,7 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 - 搜尋目錄時，個別檔案讀取失敗（例：權限不足）會記入 `errors` 陣列，其餘檔案照常比對；明確指定的單一檔案讀不到時回報錯誤。
 - `matches` 格式不變；`errors`、`notes` 只在有內容時出現。
 
-（對應 OMMD-UTF8-ERROR）
+（對應 D-062 / OMMD-UTF8-ERROR）
 
 ### 計畫檔預設目錄正確展開 ~（D-059）
 
@@ -1538,3 +1578,32 @@ ommd plugin update repo                               # 重新 clone 並換版�
 已知限制：`plugin update` 更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
 （對應 SA-134 / REQ-125）
+
+### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
+
+settings 與 `--permission-mode` 都接受 Claude Code 的權限模式值，不分大小寫。修正前，`"bypassPermissions"` 這類 camelCase 值會被當成未知值，`permissions.defaultMode` 也會被忽略。
+
+| Claude Code 值 | 另接受的舊值 |
+|---|---|
+| `default` | `Manual`、`manual` |
+| `acceptEdits` | `AcceptEdits` |
+| `plan` | `Plan` |
+| `bypassPermissions` | `BypassPermissions` |
+| `dontAsk` | `DontAsk` |
+| `auto` | `Auto` |
+| （ommd 專有）`accept` | `Accept` |
+
+```json
+{ "permissions": { "defaultMode": "acceptEdits" } }
+```
+
+```bash
+ommd --permission-mode bypassPermissions -p "..."
+```
+
+- settings 用 Claude Code 的鍵名 `permissions.defaultMode`；舊的 `permissions.mode` 仍可用，兩者並存時以 `defaultMode` 為準。
+- 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
+- 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
+- 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
+
+（對應 D-058）

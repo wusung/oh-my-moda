@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50573853680 base=50572286479 known=0`；全部 job success。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-052.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/D-052.md（新建）；/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 新增「### 會話自動載入各 scope 的 MCP 伺服器（D-052）」（commit 0840c49e4）。
+- 清理：worktree 已移除；`Deleted branch D-052-swe-20261948 (was 02cc19500)`。
+- lead（wD:pT）已通知。
+**收尾完成：** 2026-12-20 12:52
+**Done：** 2026-12-20 12:52
