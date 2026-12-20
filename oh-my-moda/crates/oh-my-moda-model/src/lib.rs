@@ -6,6 +6,7 @@ pub mod moda;
 pub mod model_limits;
 pub mod safeguard;
 pub mod stop_reason;
+pub mod tls;
 pub mod traits;
 
 pub use anthropic::{AnthropicModel, RetryPolicy};

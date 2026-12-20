@@ -8,7 +8,7 @@
 工作項類型與判定（沿用既有腳本的判定，出處寫在各函式註解）：
   handoff  交接單 handoff/*-<角色>.md（角色依檔名尾碼，ROLE_PANES／EPHEMERAL_ROLES；tests/test_work_audit.py 與 reference/roles.md 交叉測試）。
            範圍：建立（git 首次加入 main 與 mtime 取較早者，同 lib-roles.sh blk_created）在 HANDOFF_WINDOW_S 內。
-           未結：Reply 區（「## Reply」到下一個「## 」標題，同 pump.sh is_reply_done）沒有結案標記（CLOSE_RE：blk_closed 的 Done／結案／作廢／取消／不需修，
+           未結：Reply 區（「## Reply」到下一個「## 」標題，同 pump.sh is_reply_done）沒有結案標記（close_marker.CLOSE_RE：blk_closed 的 Done／結案／作廢／取消／不需修／完成〔只認 **完成：**／**完成**，**完成度：** 等不算〕，
            規則 1e 的規劃完成、10b 的裁決完成、needs_clarify 的釐清完成），也沒有引用其他交接單的絕對路徑（已派出／轉交，同 is_reply_done）。
            Reply 區之後若最後一段是輪數上限單檔尾追加的「## 退回第 N 次…」段，該段內的結案標記同樣算（round_tail）；
            *-round-limit-lead.md 另認：pr_lib.round_waiting 為 False 且 main 有該 Task ID 的程式碼 commit（同 code_landed）。
@@ -30,10 +30,13 @@
   pr       開著的 PR（gh pr list）：batch-* → 推進器規則 10b（狀態讀 .pump/prstate-<id>）；pr/* 與 swe 的 task PR（<TaskID>-…／出版線修正分支，pr_lib.own_task_pr；
            本 repo 帳號、非 fork、base main）→ 規則 10b-pr（狀態讀 .pump/prq-scan）。task PR 的 `PR WAIT … conflict` → swe（無 swe tab 時 lead）在原 worktree 解衝突。依狀態定負責方：WAIT 無判定 → review tab（或推進器開 review）；user-merge → 使用者；APPROVED／MERGED → 推進器；
            REJECTED → 交接單的角色（-coordinator／-pm；輪數上限 `（輪數上限：交 lead` → lead，NEXT pr-round-limit）；FAIL → triage。其他 head 或外部帳號 → ORPHAN（沒有負責機制）。
+           等 review（純 PR WAIT、無判定）且 statusCheckRollup 全部跑完（同一次 gh pr list 多取此欄）、review 佇列 REVIEW_MAX_AGE（2700 秒）內有動靜
+           （.review-started 開工、review-verdict-* 判定、patrol.log 的 [review] start／review tab close，或 review tab 正在審）→ QUEUED，備註佇列位置
+           （review_queue.py；2026-12-20 #426～#428 依序等審被判 STALE）；佇列超過該時間沒動 → 照常 STALE。正在審的 PR 以開工時間算進展。
            被取代：task PR 的 Task ID 另有編號較大的本 repo 帳號 OPEN task PR → lead（NEXT pr-superseded：以 scripts/py/pr_close.py --superseded-by 關閉；
            使用者 2026-12-13「非資源/決策的 PR ，自動請 sa/pm/lead 安排人員關」），優先於上列狀態。
   backlog  backlog Pending／Redo 且沒有 swe 在做（swe tab 的最新派工單、<ID>-* worktree 未合入、未合入的合併單分支、OPEN PR head <ID>-*、
-           Redo 的 .redo-<ID> 開工紀錄晚於驗收檔，同 redo_handled）→ 負責 lead（Redo 需求待釐清 → pm，同 needs_clarify；釐清完成註明不需重派 → 結）。
+           Redo 的 .redo-<ID> 開工紀錄晚於驗收檔，同 redo_handled）→ 負責 lead（Redo 需求待釐清 → pm，同 needs_clarify；釐清完成註明不需重派、或 backlog 列含 [no-redo-dispatch]（redo_hold.py）→ 結）。
            名額（CAP 2，Redo 保留 1，同規則 3；CAP 2 時有 Redo 則 Pending 最多 1）已滿 → QUEUED（排隊，不算逾時）；有空位時依 backlog 順序取前幾項為「待派工」，
            最後進展＝最近一次派工（*-swe-<n>.md）或交合併單（名額空出）的時間。
 狀態：OK（未結、門檻內有進展）／QUEUED（依設計排隊；backlog 名額已滿，或合併單已交給 task PR 追蹤）／STALE（超過門檻沒有進展）／ORPHAN（沒有對應角色、角色的 tab 不存在、負責機制被暫停）／
@@ -64,10 +67,13 @@ from pathlib import Path
 sys.dont_write_bytecode = True   # 唯讀承諾（report／jsonl）：import pr_lib／pr_pump 不在 scripts/py 留 __pycache__（dashboard 沙盒的 git status 會變）
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
+from close_marker import CLOSE_RE  # noqa: E402,F401  單一定義（含 **完成：**，2026-12-20）
 import blocker_backport as BB  # noqa: E402
+import redo_hold  # noqa: E402  backlog 列含 [no-redo-dispatch] → Redo 不催（2026-12-20 REDO-hold-SA-058）
 import redo_stale  # noqa: E402
 import swe_cap as SC  # noqa: E402
 import pr_pump as P  # noqa: E402
+import review_queue as RQ  # noqa: E402  等 review 的 PR：佇列在動 → QUEUED（2026-12-20 #426～#428）
 
 STALE_MIN = {"handoff": 60, "swe": 60, "merge": 60, "pr": 60, "backlog": 60, "batch": 60, "blocker": 30, "pr-user": 1440}
 ESCALATE_X = 2
@@ -92,7 +98,6 @@ SUFFIX_RE = re.compile(r"-(rel-triage|rel-pm|rel-swe-[0-9]+|lead|pm|sa|triage|pl
 REL_BLOCKER_RE = re.compile(r"^(RELEASE-fail-|REGRESS-)")   # 出版線阻斷單 → rel-triage
 SKIP_RE = re.compile(r"(-merge-platform|-swe-ommd|-verify-fail|-deploy-fail)\.md$|^PR-[0-9]+-review\.md$|procedure|template", re.I)
 NOFIX_RE = re.compile(r"\*\*不需修[：:](\*\*|[^*\n]+\*\*)")   # **不需修：** 理由，或粗體包整句 **不需修：理由**（2026-12-19 triage 寫法）
-CLOSE_RE = re.compile(r"^\s*\*\*(Done|結案|作廢|取消|不需修|規劃完成|裁決完成|釐清完成)[^*]*\*\*")
 TASK_ID_RE = re.compile(r"Task ID(?::|：)\**\s*`?([A-Z]+-[0-9]+[a-z]?)")                  # 同 lib-roles.sh TASK_RE（backlog ID）
 SWE_TID_RE = re.compile(r"(?m)^\*\*Task ID(?::|：)\*\*\s*`?([A-Za-z0-9][A-Za-z0-9._-]{0,63})")  # 同 blk_tid：派工單 Task ID 可為非 backlog ID（DEVELOP-REGRESS-37237a7-mainfix）
 BRANCH_RE = re.compile(r"^\s*(?:[-*]\s*)?\**(?:Branch(?: name)?|分支)\**\s*(?::|：)\s*\**\s*`?([A-Za-z0-9][A-Za-z0-9._/-]*)", re.M)
@@ -328,7 +333,7 @@ class Facts:
         fresh = data is not None and self.now - mtime(cache) < GH_TTL_S
         if mode == "live" or (mode == "cache-refresh" and not fresh):
             prs = L.run_json(["gh", "pr", "list", "--state", "open", "--limit", "100", "--json",
-                              "number,title,headRefName,headRefOid,author,isCrossRepository,baseRefName,updatedAt"], timeout=60, cwd=str(self.root))
+                              "number,title,headRefName,headRefOid,author,isCrossRepository,baseRefName,updatedAt,statusCheckRollup"], timeout=60, cwd=str(self.root))
             if isinstance(prs, list):
                 data = {"login": L.gh_login(), "prs": prs}
                 if mode == "cache-refresh":
@@ -709,9 +714,26 @@ def audit_prs(f, items):
             rec = L.read_rec(f.ctx)
             if rec and rec[0] != n and rec[2] != "-" and f.pane_exists(rec[2]):
                 q = f"排隊：review tab（{rec[2]}）正在審 PR #{rec[0]}，依序審查"
+        if not q and who == "推進器（開 review tab）" and P.RE_WAIT.match(st or ""):
+            q = review_queued(f, p, n)
+        if who == "review" and pane:   # 正在審它：開工時間算進展（卡住由 review_stuck 在 REVIEW_MAX_AGE 回收）
+            rec = L.read_rec(f.ctx)
+            it.progress = max(it.progress, int(rec[3]) if rec and rec[3].isdigit() else 0)
         if q:   # 已裁決續做／待解衝突、但 swe 名額已滿 → 排隊，不算逾時（2026-12-13 #66／#37 每輪被升級）
             it.status, it.note = "QUEUED", q
         items.append(it)
+
+
+def review_queued(f, p, n):
+    """純 PR WAIT（只差 review）、CI 已跑完、review 佇列 REVIEW_MAX_AGE 內有動靜 → 排隊說明（含佇列位置）；否則 ""（照常判逾時）。"""
+    if not RQ.ci_done(p):
+        return ""
+    mv = RQ.moving(f.ctx, f.now, lambda x: bool(f.pane_exists(x)))
+    if not RQ.active(mv, f.now):
+        return ""
+    pos = RQ.position(f.ctx, P.read_results(f.ctx) or [], n, f.now)
+    where = f"第 {pos[0]}／{pos[1]} 位" if pos else "位置不明"
+    return f"排隊等 review：{where}（CI 已完成；佇列 {max(0, int((f.now - mv[0]) // 60))} 分前有動靜：{mv[1]}）"
 
 
 def pr_slot_wait(f, nx, ref, st=""):
@@ -787,10 +809,13 @@ def audit_backlog(f, items):
     last = max([mtime(p) for p in f.ctx.handoff.glob("*-swe-*.md") if re.search(r"-swe-[0-9]+\.md$", p.name)]
                + [mtime(p) for p in f.ctx.handoff.glob("*-merge-platform.md")] + [0.0])
     redo, pend = [], []
+    held = redo_hold.load(f.root / f.rs / "docs" / "requirements" / "backlog.md")
     for id_, st, _ in f.backlog:
         if st not in ("Pending", "Redo") or dispatched(id_):
             continue
         if st == "Redo":
+            if id_ in held:   # PM 標 [no-redo-dispatch]：維持 Redo、不派不催（同 lib-roles.sh redo_next）
+                continue
             ap, at = acc_text(f, id_)
             lat = acc_latest(at)
             if re.search(r"^\s*\*\*釐清完成：\*\*.*不需重派", lat, re.M):

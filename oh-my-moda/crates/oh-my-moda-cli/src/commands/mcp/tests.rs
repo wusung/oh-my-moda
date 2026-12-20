@@ -4,6 +4,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 /// 在臨時工作目錄中執行測試本體，避免污染使用者的實際 ~/.claude/mcp.json 與 .mcp.json。
+/// D-053：local scope 寫 ~/.ommd.json，本檔一律用 project scope；local 的測試在 crate tests/（HOME 為 tempdir）。
 /// 閉包內可自行建立 tokio Runtime 並 `block_on` 需要非同步的子命令（add/list/get 均為 async）。
 /// `TEST_CWD_MUTEX`（定義於 mod.rs）序列化行程全域 `env::current_dir()` 的變更，
 /// 與 `add_json` 測試共用，避免 bin 目標內並行測試賽跑。
@@ -31,7 +32,7 @@ fn add_then_list_shows_server() {
                 "node".to_string(),
                 vec!["-v".to_string()],
                 "stdio".to_string(),
-                "local".to_string(),
+                "project".to_string(),
                 vec![],
                 vec![],
                 None,
@@ -62,7 +63,7 @@ fn remove_then_get_not_found() {
                 "https://mcp.sentry.dev/mcp".to_string(),
                 vec![],
                 "http".to_string(),
-                "local".to_string(),
+                "project".to_string(),
                 vec![],
                 vec![],
                 None,
@@ -106,10 +107,17 @@ fn unapproved_server_shows_pending_approval() {
 }
 
 /// AC-066-06：`ommd mcp reset-project-choices` 清除本專案所有 .mcp.json
-/// 伺服器的核准/拒絕狀態。
+/// 伺服器的核准/拒絕狀態（D-086 AC-5：清 `.claude/settings.local.json` 的對應名稱）。
 #[test]
 fn reset_project_choices_clears_approval() {
     with_tmp_cwd(|cwd| {
+        let settings = cwd.join(".claude/settings.local.json");
+        std::fs::create_dir_all(cwd.join(".claude")).unwrap();
+        std::fs::write(
+            &settings,
+            r#"{"enabledMcpjsonServers":["legacy","other"],"disabledMcpjsonServers":["legacy"],"model":"m"}"#,
+        )
+        .unwrap();
         let rt = tokio::runtime::Runtime::new().expect("建立 tokio 執行緒池失敗");
         rt.block_on(async {
             super::add::run(
@@ -117,7 +125,7 @@ fn reset_project_choices_clears_approval() {
                 "node".to_string(),
                 vec![],
                 "stdio".to_string(),
-                "local".to_string(),
+                "project".to_string(),
                 vec![],
                 vec![],
                 None,
@@ -130,7 +138,10 @@ fn reset_project_choices_clears_approval() {
             super::reset_project_choices::run().expect("reset-project-choices 應成功");
         });
         let servers = super::config::load_config(&cwd.join(".mcp.json")).expect("讀取設定檔");
-        let cfg = servers.get("legacy").expect("legacy 伺服器應仍在檔中");
-        assert!(!cfg.approved, "reset 後 approved 應為 false");
+        assert!(servers.contains_key("legacy"), "legacy 伺服器應仍在檔中");
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(v["enabledMcpjsonServers"], serde_json::json!(["other"]), "只清 .mcp.json 列出的名稱");
+        assert_eq!(v["disabledMcpjsonServers"], serde_json::json!([]));
+        assert_eq!(v["model"], "m", "其他鍵保留");
     });
 }

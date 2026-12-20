@@ -1,5 +1,25 @@
 use crate::*;
-use super::state::{save_registry, load_registry, InstalledPlugin};
+use super::state::{save_registry, load_registry, InstalledPlugin, PluginRegistry};
+use oh_my_moda_agent::skills::SkillDefinition;
+use serde::Serialize;
+use tokio::io::AsyncReadExt;
+use std::path::Path;
+use std::time::Duration;
+
+/// 外掛安裝命令的壁鐘逾時（秒）。
+const INSTALL_COMMAND_TIMEOUT_SECS: u64 = 30;
+
+/// `plugin install --json` 的單一外掛結果。
+#[derive(Serialize)]
+struct InstallJsonReport {
+    plugin: String,
+    source: String,
+    version: String,
+    #[serde(rename = "commandPrinted")]
+    command_printed: bool,
+    #[serde(rename = "commandFailed")]
+    command_failed: bool,
+}
 
 fn build_agent(args: &Args, mcp_config: &McpConfig) -> Agent {
     let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
@@ -21,14 +41,24 @@ fn build_agent(args: &Args, mcp_config: &McpConfig) -> Agent {
     agent
 }
 
-pub(crate) async fn run(plugin: String, version: Option<String>, force: bool, args: &Args, mcp_config: &McpConfig) {
+pub(crate) async fn run(
+    plugin: String,
+    version: Option<String>,
+    force: bool,
+    json: bool,
+    args: &Args,
+    mcp_config: &McpConfig,
+) {
     let mut agent = build_agent(args, mcp_config);
 
-    // 解析 plugin[@marketplace] 規格
-    let (name, source) = parse_plugin_spec(&plugin);
-    let version = version.as_deref().unwrap_or("").to_string();
-
     let plugin_path = std::path::Path::new(&plugin);
+    // git 位址（REQ-125）以 repo 名稱為外掛名稱、位址為來源；其餘解析 plugin[@marketplace] 規格
+    let git = resolve_git_source(&plugin, plugin_path.exists());
+    let (name, source) = match &git {
+        Some(g) => (g.repo.clone(), g.address.clone()),
+        None => parse_plugin_spec(&plugin),
+    };
+    let version = version.as_deref().unwrap_or("").to_string();
     let mut installed_from: Option<String> = None;
 
     // 本地路徑安裝時，以目錄名稱為外掛名稱（較易於後續 enable/disable/uninstall 指稱）。
@@ -38,12 +68,26 @@ pub(crate) async fn run(plugin: String, version: Option<String>, force: bool, ar
         name.clone()
     };
 
-    if plugin.starts_with("http://") || plugin.starts_with("https://") {
-        installed_from = install_from_url(&plugin).await;
+    // 外掛宣告的 install 命令執行結果；無 install 命令時兩欄皆 false。
+    let mut command_printed = false;
+    let mut command_failed = false;
+
+    if let Some(g) = &git {
+        let (path, printed, failed) = git_install::install_from_git(g, json).await;
+        (command_printed, command_failed) = (printed, failed);
+        installed_from = Some(path);
+    } else if plugin.starts_with("http://") || plugin.starts_with("https://") {
+        let (path, printed, failed) = install_from_url(&plugin, json).await;
+        command_printed = printed;
+        command_failed = failed;
+        installed_from = Some(path);
     } else if plugin_path.exists() {
-        installed_from = install_from_path(&plugin);
+        let (path, printed, failed) = install_from_path(&plugin, json).await;
+        command_printed = printed;
+        command_failed = failed;
+        installed_from = Some(path);
     } else {
-        // 純外掛名稱：從市場來源註冊（不下載）
+        // 純外掛名稱：從市場來源註冊（不下載，亦無 install 命令可執行）
         println!("註冊外掛 '{}'（來源：{}）", name, source);
     }
 
@@ -56,14 +100,61 @@ pub(crate) async fn run(plugin: String, version: Option<String>, force: bool, ar
         .to_string();
     let entry = InstalledPlugin {
         name: display_name.clone(),
-        version,
+        version: version.clone(),
         enabled: true,
-        source,
+        source: source.clone(),
         installed_at: now,
         options: Default::default(),
         redirected_to: None,
+        // URL 安裝的下載檔是暫存檔，不持久化；本機路徑與 git 安裝記錄絕對路徑（D-092）。
+        path: persistent_path(git.is_some(), &plugin, installed_from.as_deref()),
     };
-    if let Some(pos) = reg.plugins.iter().position(|p| p.name == display_name) {
+    persist_plugin_entry(&mut reg, entry, force, &name);
+
+    if let Some(path) = installed_from {
+        match agent.load_plugin_dir(&path) {
+            Ok(loaded) => {
+                if !json {
+                    println!("已載入 {loaded} 個元件至當前工作階段");
+                }
+            }
+            Err(e) => eprintln!("Warning: 外掛已註冊但載入失敗：{e}"),
+        }
+    }
+
+    if json {
+        let report = InstallJsonReport {
+            plugin: display_name,
+            source,
+            version,
+            command_printed,
+            command_failed,
+        };
+        match serde_json::to_string(&report) {
+            Ok(report_str) => println!("{report_str}"),
+            Err(e) => {
+                eprintln!("Error: PLG_INSTALL_JSON 序列化失敗：{e}");
+                std::process::exit(1);
+            }
+        }
+    } else {
+        println!("外掛 '{}' 已安裝並啟用", display_name);
+    }
+}
+
+/// 新會話自動載入用的安裝路徑：URL 下載安裝（暫存檔）不記錄；git 與本機路徑取絕對路徑（D-092）。
+fn persistent_path(is_git: bool, plugin: &str, installed_from: Option<&str>) -> Option<String> {
+    if !is_git && (plugin.starts_with("http://") || plugin.starts_with("https://")) {
+        return None;
+    }
+    let path = Path::new(installed_from?);
+    let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    Some(abs.to_string_lossy().into_owned())
+}
+
+/// 將外掛條目寫入／更新註冊（冪等：同名外掛重複安裝會更新）；寫入失敗則離開程序。
+fn persist_plugin_entry(reg: &mut PluginRegistry, entry: InstalledPlugin, force: bool, name: &str) {
+    if let Some(pos) = reg.plugins.iter().position(|p| p.name == entry.name) {
         reg.plugins[pos] = entry;
         if force {
             println!("Force 重新安裝外掛：{}", name);
@@ -71,29 +162,30 @@ pub(crate) async fn run(plugin: String, version: Option<String>, force: bool, ar
     } else {
         reg.plugins.push(entry);
     }
-    if let Err(e) = save_registry(&reg) {
+    if let Err(e) = save_registry(reg) {
         eprintln!("Error: PLG_INSTALL_REGISTRY_WRITE 寫入外掛註冊失敗：{e}");
         std::process::exit(1);
     }
-
-    if let Some(path) = installed_from {
-        match agent.load_plugin_dir(&path) {
-            Ok(loaded) => println!("已載入 {} 個元件至當前工作階段", loaded),
-            Err(e) => eprintln!("Warning: 外掛已註冊但載入失敗：{e}"),
-        }
-    }
-
-    println!("外掛 '{}' 已安裝並啟用", display_name);
 }
 
-async fn install_from_url(plugin: &str) -> Option<String> {
+/// 從 URL 下載並驗證外掛，並執行其宣告的 install 命令。
+/// 驗證失敗會直接離開程序（既有行為保留）；install 命令失敗只記錄為命令結果，
+/// 不改變安裝本身的退出碼語義（REQ-121 開放問題：commandFailed 僅以 JSON 欄位回報）。
+async fn install_from_url(plugin: &str, json: bool) -> (String, bool, bool) {
     match oh_my_moda_agent::plugin::download_plugin_url(plugin).await {
         Ok(temp_file) => {
             let plugin_path_str = temp_file.path().to_string_lossy().to_string();
-            match oh_my_moda_agent::plugin::validate_plugin_dir(&plugin_path_str) {
-                Ok(count) => {
-                    println!("✓ 已從 URL 下載並驗證外掛：{} ({} 個元件)", plugin, count);
-                    Some(plugin_path_str)
+            match oh_my_moda_agent::plugin::discover(Path::new(&plugin_path_str)) {
+                Ok((skills, _tempdir)) => {
+                    if !json {
+                        println!(
+                            "✓ 已從 URL 下載並驗證外掛：{} ({} 個元件)",
+                            plugin,
+                            skills.len()
+                        );
+                    }
+                    let (printed, failed) = run_install_commands(&skills).await;
+                    (plugin_path_str, printed, failed)
                 }
                 Err(e) => {
                     eprintln!("Error: PLG_INSTALL_VALIDATE_DOWNLOAD validate 下載的外掛失敗：{e}");
@@ -108,18 +200,99 @@ async fn install_from_url(plugin: &str) -> Option<String> {
     }
 }
 
-fn install_from_path(plugin: &str) -> Option<String> {
-    match oh_my_moda_agent::plugin::validate_plugin_dir(plugin) {
-        Ok(count) => {
-            println!("✓ 已驗證本地外掛：{} ({} 個元件)", plugin, count);
-            let _ = count;
-            Some(plugin.to_string())
+/// 驗證本地外掛目錄，並執行其宣告的 install 命令。
+async fn install_from_path(plugin: &str, json: bool) -> (String, bool, bool) {
+    match oh_my_moda_agent::plugin::discover(Path::new(plugin)) {
+        Ok((skills, _tempdir)) => {
+            if !json {
+                println!(
+                    "✓ 已驗證本地外掛：{} ({} 個元件)",
+                    plugin,
+                    skills.len()
+                );
+            }
+            let (printed, failed) = run_install_commands(&skills).await;
+            (plugin.to_string(), printed, failed)
         }
         Err(e) => {
             eprintln!("Error: PLG_INSTALL_VALIDATE_PATH 驗證外掛失敗 {}：{e}", plugin);
             std::process::exit(1);
         }
     }
+}
+
+/// 執行所有外掛宣告的 install 命令，並彙整兩個布林結果。
+/// 無 install 命令時兩欄皆 false；任一命令寫入 stderr 則 command_printed=true；
+/// 任一命令非零退出、被訊號終止或逾時 kill 則 command_failed=true。
+async fn run_install_commands(skills: &[SkillDefinition]) -> (bool, bool) {
+    let mut command_printed = false;
+    let mut command_failed = false;
+    for skill in skills {
+        if let Some(command) = &skill.install {
+            let (printed, failed) = run_install_command(command, Duration::from_secs(INSTALL_COMMAND_TIMEOUT_SECS)).await;
+            command_printed = command_printed || printed;
+            command_failed = command_failed || failed;
+        }
+    }
+    (command_printed, command_failed)
+}
+
+/// 執行單一外掛 install 命令。
+///
+/// 僅偵測 stderr 是否寫入至少一個位元組（commandPrinted），不緩存或轉寫
+/// stderr 內容（NFR-121-03）；非零退出碼、訊號終止或逾時 kill 均視為
+/// commandFailed（FR-121-03/04）。
+async fn run_install_command(command: &str, timeout: Duration) -> (bool, bool) {
+    let mut child = match tokio::process::Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(_) => return (false, true),
+    };
+
+    let mut stderr = child.stderr.take().expect("stderr 已開啟 pipe");
+    let mut buf = [0u8; 4096];
+    let mut printed = false;
+
+    let drained = tokio::time::timeout(timeout, async {
+        loop {
+            match stderr.read(&mut buf).await {
+                Ok(0) => break,
+                Ok(_) => {
+                    printed = true;
+                }
+                Err(_) => break,
+            }
+        }
+    })
+    .await;
+
+    let status = if drained.is_ok() {
+        child.wait().await.ok()
+    } else {
+        let _ = child.kill().await;
+        child.wait().await.ok()
+    };
+
+    let exit_failed = match status {
+        Some(s) => !s.success(),
+        None => true,
+    };
+
+    (printed, exit_failed || drained.is_err())
+}
+
+/// 判斷是否為 git 位址；形狀像 git 位址但無法解析時印錯誤並以退出碼 2 結束（不發網路請求）。
+fn resolve_git_source(plugin: &str, path_exists: bool) -> Option<git_source::GitSource> {
+    git_source::classify(plugin, path_exists).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(2);
+    })
 }
 
 fn parse_plugin_spec(spec: &str) -> (String, String) {
@@ -136,3 +309,9 @@ fn parse_plugin_spec(spec: &str) -> (String, String) {
         (spec.to_string(), "default".to_string())
     }
 }
+
+pub(super) mod git_install;
+pub(super) mod git_source;
+
+#[cfg(test)]
+mod tests;

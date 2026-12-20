@@ -1,4 +1,5 @@
 use crate::client::McpClient;
+use crate::events::McpEventSink;
 use crate::timeouts::McpTimeouts;
 use anyhow::{anyhow, Result};
 use oh_my_moda_config::mcp::McpConfig;
@@ -19,11 +20,23 @@ pub struct McpClientPool {
     config: McpConfig,
     timeouts: McpTimeouts,
     clients: Mutex<HashMap<String, Arc<McpClient>>>,
+    /// Receives server-pushed events; `None` = event subscriptions off.
+    sink: Option<McpEventSink>,
 }
 
 impl McpClientPool {
     pub fn new(config: McpConfig, timeouts: McpTimeouts) -> Self {
-        Self { config, timeouts, clients: Mutex::new(HashMap::new()) }
+        oh_my_moda_config::debug::log_with("mcp", || {
+            format!("MCP pool created: {} configured server(s) [{}]", config.len(), config.server_names().join(", "))
+        });
+        Self { config, timeouts, clients: Mutex::new(HashMap::new()), sink: None }
+    }
+
+    /// Enable (`Some`) or disable (`None`) MCP event subscriptions for every
+    /// server this pool starts (SA-267, opt-in; default off).
+    pub fn with_event_sink(mut self, sink: Option<McpEventSink>) -> Self {
+        self.sink = sink;
+        self
     }
 
     pub fn timeouts(&self) -> McpTimeouts {
@@ -54,7 +67,15 @@ impl McpClientPool {
             .config
             .get(name)
             .ok_or_else(|| anyhow!("MCP server '{}' is not configured in --mcp-config", name))?;
-        let client = Arc::new(McpClient::connect(name, entry, self.timeouts).await?);
+        oh_my_moda_config::debug::log("mcp", format!("starting MCP server {name:?}"));
+        let client = match McpClient::connect(name, entry, self.timeouts, self.sink.clone()).await {
+            Ok(c) => Arc::new(c),
+            Err(e) => {
+                oh_my_moda_config::debug::log("mcp", format!("MCP server {name:?} failed to start: {e:#}"));
+                return Err(e);
+            }
+        };
+        oh_my_moda_config::debug::log("mcp", format!("MCP server {name:?} connected"));
         clients.insert(name.to_string(), client.clone());
         Ok(client)
     }

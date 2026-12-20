@@ -8,17 +8,17 @@
 //! - AC-153-04: an unparseable settings file puts the session into
 //!   fail-closed mode; even `--permission-prompts auto` cannot authorize a
 //!   tool call; stderr reports the fail-closed condition.
-//! - AC-153-06 (user): `--permission-prompts user` with a non-TTY stdin refuses the
-//!   first permission-needing call immediately (fail-fast) instead of
-//!   blocking or spinning on EOF; the loop continues and completes.
-//! - AC-153-06 (deny): `--permission-prompts deny` refuses the call; the
-//!   tool never runs; the tool_result carries a deny denial; the loop
-//!   continues and completes.
+//! - AC-153-06 (user): deprecated `--permission-prompts user` (= host, REQ-043)
+//!   with `--print` and no prompt tool refuses the first permission-needing call
+//!   immediately instead of blocking or spinning on EOF; the loop completes.
+//! - AC-153-06 (deny): deprecated `--permission-prompts deny` (= none) refuses
+//!   the call; the tool never runs; the tool_result says "denied automatically";
+//!   the loop continues and completes.
 //! - AC-153-08: an `ask` rule in `--print` (non-interactive) refuses the call,
 //!   feeds an is_error tool_result back, and the loop continues.
 //!
-//! - D-006: bare `--print` (no `--permission-prompts`) defaults to deny
-//!   (CC `-p` parity); tool calls are refused and the refusal is explicit;
+//! - REQ-043: bare `--print` (no `--permission-prompts`) defaults to host with
+//!   no handler (CC `-p` parity); tool calls are refused ("needs approval");
 //!   `--permission-prompts auto` remains an explicit opt-in that allows them.
 //!
 //! All traffic goes to a scripted mock Anthropic Messages API on 127.0.0.1;
@@ -419,9 +419,13 @@ fn ac153_06_deny_prompts_refuses_and_continues() {
         bodies.len()
     );
     assert!(
-        bodies[1].contains("deny"),
-        "tool_result must carry a deny denial; got: {}",
+        bodies[1].contains("denied automatically"),
+        "tool_result must carry the none denial; got: {}",
         bodies[1]
+    );
+    assert!(
+        stderr.contains("--permission-prompts none"),
+        "deprecated `deny` must print a deprecation naming `none`; got: {stderr:?}"
     );
     assert!(
         stdout.contains("MODEL-FINAL"),
@@ -446,7 +450,7 @@ fn ac153_06_user_prompts_non_tty_fails_fast() {
         text_response("MODEL-FINAL"),
     ];
     let (fx, mut child) = fixture("ac15306", None, Some("user"), script);
-    // stdin is Stdio::null() → not a TTY → fail-fast on first permission-needing call.
+    // --print + host (via deprecated `user`) without a prompt tool → refuse immediately.
     let status = wait_with_deadline(&mut child);
     let stderr = read_to_string(child.stderr.take());
     let stdout = read_to_string(child.stdout.take());
@@ -460,8 +464,13 @@ fn ac153_06_user_prompts_non_tty_fails_fast() {
         "fail-fast must deny the tool call; marker was created at {marker_str}"
     );
     assert!(
-        stderr.contains("fail-fast"),
-        "stderr must carry the fail-fast diagnostic; got: {stderr:?}"
+        stderr.contains("deprecated") && stderr.contains("host"),
+        "deprecated `user` must print a deprecation naming `host`; got: {stderr:?}"
+    );
+    let bodies = captured_bodies(&fx.requests);
+    assert!(
+        bodies.len() >= 2 && bodies[1].contains("needs approval"),
+        "tool_result must carry the host-without-handler denial; got: {bodies:?}"
     );
     assert!(
         stdout.contains("MODEL-FINAL"),
@@ -502,8 +511,8 @@ fn d006_print_without_flag_defaults_to_deny() {
         "deny-by-default must block the tool call; marker was created at {marker_str}"
     );
     assert!(
-        stderr.contains("tool calls denied by default"),
-        "stderr must carry the deny-default note; got: {stderr:?}"
+        !stderr.contains("--permission-prompts"),
+        "default host must not print a --permission-prompts deprecation; got: {stderr:?}"
     );
     let bodies = captured_bodies(&fx.requests);
     assert!(
@@ -512,8 +521,8 @@ fn d006_print_without_flag_defaults_to_deny() {
         bodies.len()
     );
     assert!(
-        bodies[1].contains("Permission denied (deny)"),
-        "tool_result must carry the deny denial; got: {}",
+        bodies[1].contains("needs approval"),
+        "tool_result must carry the host-without-handler denial; got: {}",
         bodies[1]
     );
     assert!(

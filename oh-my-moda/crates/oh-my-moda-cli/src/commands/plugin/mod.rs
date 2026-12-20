@@ -16,7 +16,7 @@ mod eval;
 mod marketplace;
 mod prune;
 mod restore_set_aside;
-mod state;
+pub(crate) mod state;
 mod tag;
 mod configure;
 
@@ -66,8 +66,8 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
 
     // Handle plugin subcommands
     match plugin_cmd {
-        PluginCommands::Install { plugin, version, force } => {
-            install::run(plugin, version, force, &args, &mcp_config).await;
+        PluginCommands::Install { plugin, version, force, json } => {
+            install::run(plugin, version, force, json, &args, &mcp_config).await;
         }
         PluginCommands::List { verbose } => {
             list::run(verbose, &args, &mcp_config);
@@ -82,10 +82,10 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
             uninstall::run(plugin, purge);
         }
         PluginCommands::Update { plugin, force } => {
-            update::run(plugin, force, &args, &mcp_config);
+            update::run(plugin, force, &args, &mcp_config).await;
         }
-        PluginCommands::Validate { path } => {
-            validate::run(path);
+        PluginCommands::Validate { path, strict } => {
+            validate::run(path, strict);
         }
         PluginCommands::Details { plugin } => {
             details::run(plugin);

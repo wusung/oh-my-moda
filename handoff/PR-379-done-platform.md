@@ -15,4 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 15:16
+**Done：** 2026-12-19 15:16（補結案標記：收尾已於該時間完成，稽核 CLOSE_RE 只認 Done）
 herdr 通知 lead（wD:pT）逾時（lead pane 可能為 working），依規則不重複提交；已於此 Reply 註記。worktree 曾含 ommd-copy-1-*.md（/copy 命令產生），先 rm 後 worktree remove + branch -d 成功。不通知 coordinator。

@@ -23,38 +23,38 @@
 |設定檔層級| `claude --help` 顯示的 `--settings`、`--setting-sources` 選項，官方文件有用戶/專案/本地設定層級【來源: claude --help】 | 未實作 | M1 |REQ-011-config-layers.md|
 |非互動模式 (-p / 輸出格式)| `claude --help` 顯得的 `-p/--print` 選項及各種 `--output-format`【來源: claude --help】 | 已實作（oh-my-moda 透過終端機互動，但支援非互動模式） | M0 |REQ-012-non-interactive.md|
 |工具允許清單 (allowed/disallowed tools)| 基於 `claude --help` 顯得的 `--allowed-tools` 與 `--disallowed-tools` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作工具允許清單機制） | M1 |REQ-013-tool-allowlist.md|
-|自定義代理 (--agents)| 基於 `claude --help` 顯得的 `--agents` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自定義代理載入機地） | M1 |REQ-014-custom-agents.md|
-|代理指定 (--agent)| `claude --help` 顯示 `--agent <agent>` 選項，說明「Agent for the current session. Overrides the 'agent' setting.」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作代理指定選項） | M1 |REQ-035-agent.md|
+|自定義代理 (--agents)| 已併入 REQ-035（SA 2026-12-20，PM 建議合併）【來源: claude --help】 | 已併入 REQ-035 | — |REQ-014-custom-agents.md|
+| 代理指定與自訂代理（--agent／--agents／設定 agent） | CC 2.1.353：--agents 接受 {名稱:定義} JSON，-p 時可為檔案路徑，啟動時逐欄驗證、錯誤則 exit 1；--agent 讓主會話以代理身分執行（取代系統提示、限制工具、換模型），找不到時 exit 1；設定 agent 為專案預設，--agent 優先【來源: claude --help；https://code.claude.com/docs/en/sub-agents、/cli-reference（2026-12-20）；SA 黑箱實測】 | 部分實作（JSON 格式不相容；-p 不套用 --agent；--agent 只追加提示；無 agent 設定鍵；--agents-file 非 CC） | v0.9.0 | REQ-035-agent.md |
 |agent-prompt 子命令| ommd 必須實作 agent-prompt 子命令，允許使用者透過名稱或標籤向特定代理發送提示詞【來源: ommd --help】 | 未實作（oh-my-moda 目前未實作 agent-prompt 子命令） | M2 |REQ-217-agent-prompt.md|
 |自訂存取目錄 (--add-dir)| 基於 `claude --help` 顯得的 `--add-dir <directories...>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自訂存取目錄機地） | M1 |REQ-015-add-dir.md|
 |啟動時檔案下載 (--file)| `claude --help` 顯示 `--file <specs...>` 選項，說明「Files to download at startup. Format: file_id:relative_path (e.g., --file file_abc:doc.txt file_def:img.png)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作啟動時檔案下載選項） | M1 |REQ-037-file.md|
-|內建工具選擇 (--tools)| 基於 `claude --help` 顯得的 `--tools <tools...>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作內建工具選擇機地） | M1 |REQ-016-tools.md|
+|內建工具選擇 (--tools)| `""`＝無內建工具、`default`、CC 工具名（大小寫敏感），未知名稱靜默略過，不影響 MCP，`--allowedTools` 不加工具【來源: claude --help、cli-reference；CC 2.1.353 黑箱實測】 | PM 已採用（SA-017；部分實作：`""` 與未知名稱報錯、互動不套用；小寫名與 settings tools 鍵別名一版） | v0.9.0 |REQ-016-tools.md|
 |偵錯模式 (--debug)| 基於 `claude --heat` 顯得的 `--debug [filter]` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作偵錯模式地） | M1 |REQ-016-debug.md|
 |偵錯日誌檔案 (--debug-file)| 基於 `claude --help` 顯得的 `--debug-file <path>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作偵錯日誌檔案選項） | M1 |REQ-032-debug-file.md|
 |詳細輸出 (--verbose)| 基於 `claude --help` 顯得的 `--verbose` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作詳細輸出機地） | M1 |REQ-018-verbose.md|
 |允許危險地跳過權限檢查 (--allow-dangerously-skip-permissions, --dangerously-skip-permissions)| 基於 `claude --help` 顯得的兩個相關選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作危險權限跳過機地） | M1 |REQ-019-allow-dangerously-skip-permissions.md|
-|最小化模式 (--bare)| 基於 `claude --help` 顯得的 `--bare` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作最小化模式地） | M1 |REQ-021-bare.md|
+|最小化模式 (--bare)| 停用所有非 managed hooks（含 `--settings`／`--plugin-dir`）、不載入 CLAUDE.md／專案 skills／命令／`.mcp.json`、精簡 system prompt、工具上限 Bash／Edit／Read、權限規則照讀；`OMMD_SIMPLE`／`CLAUDE_CODE_SIMPLE` 等效並注入子程序【來源: claude --help、cli-reference、headless；CC 2.1.353 黑箱實測】 | PM 已採用（SA-021；部分實作：只省略 scratchpad 說明，hooks 照常） | v0.9.0 |REQ-021-bare.md|
 |Beta 功能選項 (--betas)| 基於 `claude --help` 顯得的 `--betas <betas...>` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作 Beta 功能選項地） | M1 |REQ-022-betas.md|
-|簡要訊息模式 (--brief)| 基於 `claude --help` 顯得的 `--brief` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作簡要訊息模式地） | M1 |REQ-023-brief.md|
-|Chrome 模式 (--chrome)| 基於 `claude --help` 顯得的 `--chrome` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作 Chrome 模式地） | M1 |REQ-024-chrome.md|
-|--no-chrome| Turn off Claude in Chrome【來源: claude --help】 | 未實作 | M1 |REQ-058-no-chrome.md|
+|`--brief`（SendUserMessage）| CC 接受此旗標，但本機實測為 no-op（工具清單、system prompt 不變）；SendUserMessage 無文件、本機測不到【來源: claude --help 2.1.353；CC 黑箱實測】 | PM 已採用（第一階段 XS；第二階段 Deferred） | 開放線 |REQ-023-brief.md|
+|`--chrome`／`--no-chrome`（Claude in Chrome）| 瀏覽器自動化整合需 Anthropic 擴充功能與 claude.ai 帳號，API key 登入下兩旗標靜默不生效；ommd 只做旗標相容（接受、不生效、`--help` 註明、debug log），不含 `/chrome`【來源: claude --help；https://code.claude.com/docs/en/chrome；CC 2.1.353 黑箱實測】 | PM 已採用（SA-024，OQ-1＝A） | — |REQ-024-chrome.md|
+|--no-chrome| 已併入 REQ-024（PM 2026-12-20，57bb45803）【來源: claude --help】 | 已併入 REQ-024 | — |REQ-058-no-chrome.md|
 |Cloud 功能 (--cloud)| 基於 `claude --help` 顯示的 `--cloud <description\\|session_id\\|url>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 Cloud 功能地） | M1 |REQ-103-cloud.md|
-|自建環境 (--environment)| `claude --help` 顯示 `--environment <environment_id>` 選項，說明「Create a new cloud session that runs on the given self-hosted environment (ccpool_...)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自建環境選項） | M1 |REQ-033-environment.md|
-|桌面應用程式模式 (--desktop)| 基於 `claude --help` 顯得的 `--desktop` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作桌面應用程式模式地） | M1 |REQ-026-desktop.md|
-|禁用斜線命令 (--disable-slash-commands)| 基於 `claude --help` 顯得的 `--disable-slash-commands` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作禁用斜線命令地） | M1 |REQ-027-disable-slash-commands.md|
+|自架環境雲端工作階段 (--environment)| CC 正式選項：在 self-hosted environment（ccpool_…）建立雲端工作階段，需 claude.ai 登入與 Anthropic 控制平面；ommd 辨識旗標與附屬旗標，固定訊息 exit 1（共用策略 B）【來源: claude --help、https://code.claude.com/docs/en/self-hosted-environments；CC 2.1.353 黑箱實測】 | PM 已採用（SA-033，Low） | v0.9.0 |REQ-033-environment.md|
+|Claude Desktop (--desktop)| 在 Claude Desktop app 開啟後 CLI 結束，需 Claude 帳號、不走 moda 端點；ommd 辨識旗標與 `/desktop`，固定訊息 exit 1（共用策略 B）【來源: claude --help、https://code.claude.com/docs/en/desktop；CC 2.1.353 黑箱實測】 | PM 已採用（SA-026，Low） | v0.9.0 |REQ-026-desktop.md|
+|停用 skills 與命令 (--disable-slash-commands)| skills／命令清單為空、移除 Skill 工具、`/名稱` 不執行（互動顯示 Unknown command，`-p` 當一般文字送模型），工作階段照常【來源: claude --help、cli-reference；CC 2.1.353 黑箱實測】 | PM 已採用（缺陷：互動 exit 2、`-p` 未處理） | v0.9.0 |REQ-027-disable-slash-commands.md|
 |努力程度 (--effort)| `claude --help` 顯示 `--effort <level>` 選項，說明「Effort level for the current session (low, medium, high, xhigh, max)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作努力程度選項） | M1 |REQ-028-effort.md|
 |模型選擇 (--model, --fallback-model)| `claude --help` 顯示 `--model <model>` 和 `--fallback-model <model>` 選項，說明分別為「Model for the current session」和「Models to fall back to when the main model is busy or unavailable」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作模型選擇選項） | M1 |REQ-029-model.md|
 |模型列表 (--list-models)| `ommd --help` 顯示 `--list-models` 選項：List model ids offered by the configured endpoint, one per line, then exit【來源: ommd --help】 | 未實作 | M1 |REQ-206-list-models.md|
-|最大預算 (--max-budget-usd)| `claude --help` 顯示 `--max-budget-usd <amount>` 選項，說明「Maximum dollar amount to spend on API calls (only works with --print)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作最大預算選項） | M1 |REQ-034-max-budget.md|
-|Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-030-hooks.md|
+|花費上限 (--max-budget-usd)| 只在 `-p` 生效，模型回應後檢查，超出時 `error_max_budget_usd`、exit 1，互動模式忽略；moda 模型計價來源待 PM（OQ-1）【來源: cli-reference；CC 2.1.353 黑箱實測】 | 未實作（`-p` 的 total_cost_usd 固定 0）；PM 已採用（計價：端點單價→modelPricing→預設價） | 開放線 |REQ-034-max-budget.md|
+|System prompt 旗標（`--system-prompt[-file]`、`--append-system-prompt[-file]`）| 取代或附加 system prompt；檔案形式在前、重複取最後一個、檔案不存在 exit 1；互動與 `-p` 都生效；hooks 部分歸 REQ-004【來源: cli-reference；CC 2.1.353 黑箱實測】 | 部分實作（只有 `--append-system-prompt`）；PM 已採用 | 開放線 |REQ-030-system-prompt-flags.md|
 |Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-214-include-partial-messages.md|
-|輸入/輸出格式| `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions`, `--include-partial-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 |REQ-031-io-format.md|
+|`-p` 輸入格式（`--input-format text／stream-json`）| text：位置參數與 stdin 合併；stream-json：JSONL 多輪、每則一個 result，須配 `--output-format stream-json`；`--output-format` 只有 text／json／stream-json（yaml 等非 CC 值建議移除）【來源: claude --help、cli-reference；CC 2.1.353 黑箱實測】 | 未實作（`--output-format` 已有）；PM 已採用（stdin 合併為不相容變更） | 開放線 |REQ-031-io-format.md|
 |輸入/輸出格式| `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions`, `--include-partial-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 |REQ-214-include-partial-messages.md|
 |轉發副代理文字| `--forward-subagent-text` 選項將子代理的 text/thinking 領域作為 assistant/user 訊息轉發（包含 parent_tool_use_id），僅在 `--print` 和 `--output-format=stream-json` 下生效。 | 未實作 | M2 |REQ-039-forward-subagent-text.md|
 |--dry-run| Dry-run mode: simulate MCP server execution without actually running commands【來源: ommd --help】 | 未實作 | M2 |REQ-210-dry-run.md|
 |--ide| Automatically connect to IDE on startup【來源: claude --help】 | 未實作 | M2 |REQ-041-ide.md|
 |--no-session-persistence| Don't save sessions to disk; they can't be resumed【來源: claude --help】 | 未實作 | M2 |REQ-057-no-session-persistence.md|
-|--permission-prompts <target>| Who answers permission prompts with【來源: claude --help】 | 未實作 | M2 |REQ-043-permission-prompts.md|
+|--permission-prompts <target>| `-p` 下誰回答權限提示：`host`（預設，SDK host 或 `--permission-prompt-tool`；無 handler 即拒絕）／`none`（一律自動拒絕，不問 prompt tool）；不改變權限模式；CC 2.1.353 實測 P1～P16，對照 ommd user／auto／deny，相容策略待 PM（OQ-1～3）【來源: claude --help；CC 2.1.353 黑箱實測】 | 部分（ommd 值為 user／auto／deny，與 CC 不同） | M2 |REQ-043-permission-prompts.md|
 |--plugin-dir <path>| Load a plugin from a directory or .zip【來源: claude --help】 | 未實作 | M2 |REQ-044-plugin-dir.md|
 |--plugin-url <url>| Fetch a plugin .zip from a URL for this session【來源: claude --help】 | 未實作 | M2 |REQ-045-plugin-url.md|
 |--prompt-suggestions [value]| Turn on prompt suggestions. In print/SDK mode, provides suggestions for the next user input【來源: claude --help】。**v1 範圍（2026-12-05 PM 裁決縮小）：僅旗標＋互動模式靜態建議清單＋`false` 關閉；print 模式一律不輸出；上下文建議與 Tab 接受移至 REQ-198** | 已實作（僅 v1：旗標＋靜態清單；部署於 8a95f74；驗收 FAIL→縮小範圍重驗中） | M2（v1 已交付） |REQ-046-prompt-suggestions.md|
@@ -69,13 +69,13 @@
 |w, --worktree [name]| Create a git worktree for this session【來源: claude --help】 | 未實作 | M2 |REQ-055-worktree.md|
 |--name <name>| Set a display name for this session【來源: claude --help】 | 未實作 | M2 |REQ-056-session-name.md|
 |-v, --version| Output the version number【來源: claude --help】 | 未實作 | M0 |REQ-059-version.md|
-|ultrareview [options] [target]| Run a cloud-hosted multi-agent code review of the current branch (or a PR number / base branch) and print the findings【來源: claude --help】 | 未實作 | M2 |REQ-060-ultrareview.md|
+|ultrareview [options] [target]| Run a cloud-hosted multi-agent code review of the current branch (or a PR number / base branch) and print the findings【來源: claude --help】；moda 例外（PM 2026-12-20）：本機 moda 模型多代理審查，沿用 REQ-276 引擎 | 未實作（SA-060 Blocked，依賴 SA-294） | M2 |REQ-060-ultrareview.md|
 |模型選擇 (--model，與 REQ-029-model 重複)| `ommd --help` 顯示 `--model <model>` 選項 {: .claude-help} | 未實作 | M1 |REQ-013-model-selection.md|
 |採樣溫度 (--temperature)| `claude --help` 顯示 `--temperature <value>` 選項 {: .claude-help} | 未實作 | M1 |REQ-014-temperature.md|
 |最大 token 數 (--max-tokens)| `claude --help` 顯示 `--max-tokens <num>` 選項 {: .claude-help} | 未實作 | M1 |REQ-015-max-tokens.md|
 |執行模式 (-r / --run)| `ommd --help` 顯示 `-r, --run` 選項 {: .claude-help} | 未實作 | M1 |REQ-016-run.md|
 |停用斜線命令 (--disable-slash-commands，與 REQ-027-disable-slash-commands 重複)| `ommd --help` 顯示 `--disable-slash-commands` 選項 {: .claude-help} | 未實作 | M1 |REQ-018-disable-slash-commands.md|
-|JSON Schema 驗證 (--json-schema)| `claude --help` 顯示 `--json-schema <schema>` 選項 {: .claude-help} | 未實作 | M1 |REQ-019-json-schema.md|
+|結構化輸出 (--json-schema)| 值為 JSON 字串（過渡一版接受檔案路徑）；以 StructuredOutput 工具取得結果，不符時工具錯誤回饋、5 次失敗 `error_max_structured_output_retries` exit 1；result 加 `structured_output`；不驗證輸入（移除 validate_input）【來源: claude --help；CC 2.1.353 黑箱實測】 | PM 已採用（SA-310；現行實作驗輸入、非 CC） | v0.9.0 |REQ-019-json-schema.md|
 |互動模式 (--interactive)| `ommd --help` 顯示 `--interactive` 選項 {: .claude-help} | 未實作 | M1 |REQ-020-interactive.md|
 |啟動下載 (--startup-download)| `ommd --help` 顯示 `--startup-download` 選項 {: .claude-help} | 未實作 | M1 |REQ-235-startup-download.md|
 |啟動下載 (舊版)| `--startup-download` 選項的舊版實作【來源: ommd --help】| 未實作 | M1 | REQ-021-startup-download.md |
@@ -91,7 +91,7 @@
 |偵錯模式（舊版，與 REQ-016-debug 重複，保留存檔）| `claude --help` 顯示 `--debug [filter]` 選項 {: .claude-help} | 未實作 | M1 |REQ-017-debug.md|
 |認證管理子命令 (auth)| `claude auth --help`：`login`（`--claudeai`/`--console`/`--email`/`--sso`）、`logout`、`status`（`--json`/`--text`） {: .claude-help} | 未實作 | M1 |REQ-064-auth-command.md|
 |診斷工具子命令 (doctor)| `claude doctor`：檢查安裝健康狀態（版本、設定、API 連線、遠端控制、自動更新） {: .claude-help} | 未實作 | M1 |REQ-065-doctor-command.md|
-|MCP 伺服器管理子命令 (mcp)| `claude mcp --help`：`add`（stdio/sse/http/ws、`-e`/`-H`/OAuth）、`add-json`、`add-from-claude-desktop`、`list`、`get`、`remove`、`login`/`logout`、`reset-project-choices`、`serve` {: .claude-help} | 未實作 | M2 |REQ-066-mcp-subcommand.md|
+|MCP 伺服器管理子命令 (mcp)| `claude mcp --help`：`add`（`--transport` stdio/sse/http、`-e`/`-H`/OAuth）、`add-json`（stdio/sse/http/ws，拒絕 websocket；ws 待 D-087，PM 重裁 2026-12-20）、`add-from-claude-desktop`、`list`、`get`、`remove`、`login`/`logout`、`reset-project-choices`、`serve` {: .claude-help} | 未實作 | M2 |REQ-066-mcp-subcommand.md|
 |Auto mode 規則管理子命令 (auto-mode)| `claude auto-mode --help`：`config`、`defaults [--label <prefix>]`、`critique [--model <model>]`、`reset [-y]` {: .claude-help} | 未實作 | M2 |REQ-067-auto-mode-command.md|
 |匯入其他 AI 工具設定 (import)| `claude import --help`：`[source]`（codex/gemini/cursor）、`--dry-run`、`--yes[=<digest>]` {: .claude-help} | 未實作 | M2 |REQ-068-import-command.md|
 |清除專案本機資料 (purge)| `claude purge --help`：`[path]`（預設當前目錄）、`--all`、`--dry-run`、`-i/--interactive`、`-y/--yes`；刪除 transcripts/tasks/file history 及 ~/.claude.json 專案條目 {: .claude-help} | 未實作 | M2 |REQ-069-purge-command.md|
@@ -125,7 +125,7 @@
 |互動學習課程 (/powerup)| 官方文件 commands：`/powerup`：Start an interactive lesson to learn Claude Code features. Each lesson is an interactive task that teaches a specific concept or feature.{: .doc} | 未實作 | M3 |REQ-098-powerup-command.md|
 |終端機設定 (/terminal-setup)| 官方文件命令：`/terminal-setup`：Configure terminal settings such as prompt, colors, and font via an interactive interface or direct parameters.{: .doc} | 未實作 | M3 |REQ-099-terminal-setup-command.md|
 |讀取/寫取控制| `/access` 管理 Claude Code 存取資源的權限，例如檔案、目錄或服務的存取控制。 | 未實作 | M3 |REQ-100-access-command.md|
-|網關 (gateway)| `gateway` 啟動企業驗證/遙測網關，用於在企業環境中管理 Claude Code 的連線與資料上傳。 | 未實作 | M3 |REQ-101-gateway-command.md|
+|網關 (gateway)| `gateway` 啟動企業驗證/遙測網關，用於在企業環境中管理 Claude Code 的連線與資料上傳。 | 不採用（PM 2026-12-20，見 backlog SA-302） | — |REQ-101-gateway-command.md|
 | accept-program 子命令 | `claude accept-program [path]`：讓 Claude Code 執行剛移動或新安裝的程式（如 git 或 bwrap）。未提供 path 則列出最近變更的程式。【來源: claude --help】 | 未實作 | M1 | REQ-108-accept-program.md |
 | Interrupt hook event | Claude Code 2.1.335 changelog：turn 被中斷時觸發 `Interrupt` hook，payload 標明由人、另一個 session 或系統停止。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-109-interrupt-hook.md |
 | /code-review REVIEW.md | `/code-review` 支援根目錄預設分支 `REVIEW.md` 與已提交變更路徑上層資料夾的 `REVIEW.md`；大檔／括號路徑／大型 repo 不得靜默略過。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-110-code-review-review-md.md |
@@ -155,7 +155,7 @@
 | 長列表 type-to-filter 搜尋（/skills、/model、/help） | Claude Code 2.1.121／2.1.334／2.1.336 changelog：`/skills` 加入 type-to-filter 搜尋框；`/model` 列表超過 25 個模型時顯示搜尋框（比對名稱與模型 ID）；`/help` 命令列表加入搜尋，搜尋欄改為單行。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-134-list-filter-search.md |
 | plugin manifest `optionalDependencies` | Claude Code 2.1.331 changelog：`optionalDependencies` 加入 plugin manifests——列出的外掛隨列出它的外掛一併安裝，且可各自停用或解除安裝。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-135-plugin-optional-dependencies.md |
 | `plugin validate` `Runs` 清單 | Claude Code 2.1.333 changelog：`claude plugin validate` 新增 `Runs` 清單，列出外掛／市集自己的檔案點名的 commands 與 servers。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-136-plugin-validate-runs-list.md |
-| Hook `onFailure: "block"`（command/HTTP hooks、Agent SDK callbacks、mcp_tool hooks） | Claude Code 2.1.295／2.1.317／2.1.328 changelog：command 與 HTTP hooks 在 hook 無法啟動、逾時或以預期外退出碼結束時，`onFailure: "block"` 阻擋動作；Agent SDK hook callbacks 支援同一語義；`mcp_tool` hooks 支援同一語義。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-137-hook-onfailure-block.md |
+| Hook `onFailure: "block"`（command/HTTP hooks、Agent SDK callbacks、mcp_tool hooks） | Claude Code 2.1.295／2.1.317／2.1.328 changelog：command 與 HTTP hooks 在 hook 無法啟動、逾時或以預期外退出碼結束時，`onFailure: "block"` 阻擋動作；Agent SDK hook callbacks 支援同一語義；`mcp_tool` hooks 支援同一語義。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-137-hook-onfailure-block.md（已併入 REQ-145） |
 | `/plugin` Built-in 分頁 | Claude Code 2.1.333 changelog：`/plugin` 新增 `Built-in` 分頁，列出內建 plugins（依群組、純名稱），並標示被組織設定鎖定為 on／off 的項目。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-138-plugin-builtin-tab.md |
 | plugin manifest 壞欄位忽略提示 | Claude Code 2.1.326 changelog：`plugin.json` 有 malformed 欄位（如 `author`、`homepage`）被忽略時，`/plugin` 與 `claude plugin list` 顯示提示。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-139-plugin-manifest-field-note.md |
 | 跨會話訊息（SendMessage／ListAgents） | Claude Code 2.1.224 起跨會話訊息（SendMessage／ListAgents，macOS／Linux；跨機器「on any of your machines」）；2.1.224 `crossSessionInbound`／`dialogExpiry` 設定；2.1.232 `/config`「Dialog expiry」「Messages from your other sessions」列；2.1.236 `notify_when_idle` 閒置通知；2.1.248 Bedrock／Vertex／Foundry 與 telemetry 關閉時同機傳訊；2.1.283 fullscreen 點擊展開截斷訊息；2.1.328 權限跳過會話之雲端 held-drop 警告；2.1.332/2.1.333 held 訊息「Always deliver」與逾時未答覆通知。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M3 | REQ-140-cross-session-messaging.md |
@@ -225,11 +225,11 @@
 | AX 螢幕閱讀器 | 支援蘋果輔助功能（AX）螢幕閱讀器【來源: ommd --help】 | 未實作 | M2 | REQ-023-ax-screen-reader.md |
 
 ## 雲端和遠端功能
-| 雲端整合 | 支援雲端服務整合【來源: ommd --help】 | 未實作 | M2 | REQ-025-cloud.md |
+| 雲端整合 | 支援雲端服務整合【來源: ommd --help】 | 重複：與 REQ-103-cloud.md 重複，正本為 REQ-103（SA-103） | — | REQ-025-cloud.md |
 | 更新指令 | 提供自我更新功能的指令【來源: ommd --help】 | 未實作 | M3 | REQ-105-update-command.md |
 | 雲端排程任務 | 在雲端環境中建立和管理排程任務【來源: ommd --help】 | 未實作 | M3 | REQ-106-schedule-cloud-tasks.md |
-| VSCode Insiders 整合 | 支援與 VSCode Insiders 的整合【來源: ommd --help】 | 未實作 | M2 | REQ-107-vscode-insiders.md |
-| 遠端開發 | 支援遠端開發環境【來源: ommd --help】 | 未實作 | M2 | REQ-205-remote-development.md |
+| VS Code／Insiders 支援（重核 `--vscode-insiders`） | CC 無 `--vscode-insiders`；VS Code 支援為擴充功能＋`--ide`／`/ide`；建議移除 ommd 的非 CC 終端編輯器，連線需求轉 REQ-041【來源: claude --help、https://code.claude.com/docs/en/vs-code；CC 2.1.353 黑箱實測】 | PM 已採用（OQ-1＝B：deprecation＋exit 1 指向 --ide，SA-309 移除；backlog SA-222） | — | REQ-107-vscode-insiders.md |
+| 遠端開發 | 支援遠端開發環境【來源: ommd --help】 | 不採用：PM 2026-12-20 裁決，Claude Code CLI 無 --ssh／遠端開發旗標（對標原則），不立任務 | — | REQ-205-remote-development.md |
 | 遠端控制客戶端 | 連接到遠端控制伺服器【來源: ommd --help】 | 未實作 | M2 | REQ-208-remote-control-client.md |
 
 ## 裝置碼流程
@@ -243,11 +243,11 @@
 ## 配置和功能選項
 | 自動壓縮視窗 | 自動壓縮對話視窗以管理上下文大小【來源: ommd --help】 | 未實作 | M2 | REQ-107-autocompact.md |
 | 排除動態系統提示詞節錄 | 能夠排除特定的動態系統提示詞節錄【來源: ommd --help】 | 未實作 | M2 | REQ-144-exclude-dynamic-system-prompt-sections.md |
-| Hook onFailure: block | 在 Hook 中設定失敗時的阻止行為【來源: ommd --help】 | 未實作 | M2 | REQ-145-hook-onfailure-block.md |
+| Hook `onFailure`（`"continue"`／`"block"`）＋PreToolUse 失敗預設不阻擋（D-075） | 寫在每個 hook handler 上；`"block"` 時失敗（無法啟動、逾時、exit 非 0／2、JSON 不合 schema）視同 exit 2，Stop 類事件與 async hook 無效；未設＝不阻擋；沒有全域預設；非法值該 hook 不載入且同檔 permissions 不套用【來源: https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails；CC 2.1.353 黑箱 T01～T25】 | 未實作（ommd PreToolUse 失敗 fail-closed，不認 onFailure）；SA-311＋D-075 同 rc；PM 已採用（OQ-1＝A；SA-146 Superseded） | v0.9.0 | REQ-145-hook-onfailure-block.md |
 | 內建插件分頁 | 在 plugin 介面中顯示內建插件的分頁【來源: ommd --help】 | 未實作 | M2 | REQ-146-plugin-builtin-tab.md |
 | 插件manifest壞欄位忽略提示 | 當插件manifest中有錯誤欄位時提供提示但忽略那些欄位【來源: ommd --help】 | 未實作 | M2 | REQ-147-plugin-manifest-field-note.md |
 | 跨會話訊息 | 在不同會話間傳送訊息的功能【來源: ommd --help】 | 未實作 | M2 | REQ-148-cross-session-messaging.md |
-| 模型切換 Hooks | 在模型切換時觸發的 PreModelSwitch/PostModelSwitch Hooks【來源: ommd --help】 | 未實作 | M2 | REQ-149-model-switch-hooks.md |
+| 模型切換 Hooks | 在模型切換時觸發的 PreModelSwitch/PostModelSwitch Hooks【來源: ommd --help】 | 已併入 REQ-141（PM 2026-12-20） | — | REQ-149-model-switch-hooks.md |
 | SendFeedback 工具 | 提供回饋草稿功能的 SendFeedback 工具【來源: ommd --help】 | 未實作 | M2 | REQ-150-sendfeedback-tool.md |
 | 權限模型對齊 | 使權限模型與 Claude Code 官方文件對齊【來源: ommd --help】 | 未實作 | M2 | REQ-152-permission-model.md |
 | Plan 模式 | 提供規劃模式來設計實作策略【來源: ommd --help】 | 未實作 | M2 | REQ-203-plan-mode.md |
@@ -263,7 +263,7 @@
 |工具使用政策|ommd 無專用工具優先於 shell 的語義；唯讀工具（read/webfetch/glob/grep）已識別，無「讀後才改」強制規則【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/permissions、https://code.claude.com/docs/en/tools-reference（2026-12-12 讀取）】|未實作|M2（P0，M）|REQ-240-tool-usage-policy.md|
 |任務管理（todo）|ommd 無任務管理工具；todowrite 僅為權限解析 token；無 /todo【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/tools-reference（2026-12-12 讀取；system prompt 中維護 todo 列表為未證實）】|未實作|M2（P2，S）|REQ-241-task-management.md|
 |程式碼慣例遵循|ommd 無程式碼慣例偵測；CLAUDE.md 載入以 AGENTS.md 取代（產品例外，參照 REQ-008）【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/output-styles（2026-12-12 讀取；自動偵測慣例為未證實）】|未實作|M2（P2，S）|REQ-242-code-conventions.md|
-|git/PR 流程|ommd 無 git／PR 流程規範；無 force push 禁止；無提交前檢視 diff 提醒【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts（2026-12-12 讀取；禁止 force push 為未證實）】|未實作|M2（P1，S）|REQ-243-git-pr-flow.md|
+|git/PR 流程|ommd 無 git／PR 流程規範；無 force push 禁止；無提交前檢視 diff 提醒【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts（2026-12-12 讀取；禁止 force push 為未證實）；2026-12-20 改為 CC 分層語意：系統提示＋default 權限確認＋auto 分類器 soft_deny（依賴 D-082）＋bypass 不攔截】|部分實作（系統提示已有）；PM 已採用|M2（P1，S）|REQ-243-git-pr-flow.md|
 |安全與拒絕界限|ommd 有 denyRead 軟檢查與 permission_gate (Allow/Deny/NeedsPrompt)，但無「不產生系統破壞指令」規範；deny 在所有模式下生效（參照 REQ-153）【來源: https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts、https://code.claude.com/docs/en/permissions（2026-12-12 讀取；具體拒絕清單為未證實）】|未實作|M3（P1，S）|REQ-248-safety-refusal-boundaries.md|
 |自動模型切換（保險絲標記為密碼分析訊息）|Claude Code 2.1.345：訊息被保險絲標記為密碼分析時，Fable 5.2 切換到 Fable 5.1、Opus 5.5 切換到 Opus 5【來源: https://code.claude.com/docs/en/changelog】|未實作|M3|REQ-245-auto-model-switch-cryptanalysis.md|
 |permissions.webFetchAllowRulesSkipAsk 設定|Claude Code 2.1.345：managed settings 新增 `permissions.webFetchAllowRulesSkipAsk`，允許清單內網站 WebFetch 擷取不詢問【來源: https://code.claude.com/docs/en/changelog】|未實作|M2|REQ-246-web-fetch-allow-rules-skip-ask.md|
@@ -294,6 +294,20 @@
 |CLAUDE_CONFIG_DIR 以 ~ 開頭警告|Added a warning at startup when `CLAUDE_CONFIG_DIR` starts with `~`: it isn't expanded, so each project gets its own config folder【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-273-claude-config-dir-tilde-warning.md|
 |`/doctor` macOS 檔案監視與 shell 啟動警告|Added warnings to `/doctor` and `claude doctor` when macOS's file-watching service uses too much memory or your shell is slow to start even without its startup files【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-274-doctor-macos-file-watching-warning.md|
 |`claude -p --output-format json` earlier_results|Added `earlier_results` to `claude -p --output-format json`: the answers of earlier turns, when background work starts another turn【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-275-earlier-results.md|
+|`/code-review` 基礎指令|`/code-review [level] [target]`：無 target 審查當前分支相對預設分支的已提交變更；PR／分支／範圍／路徑 target；findings 編號清單與 Pre-existing／Nit／Security／REVIEW.md 標籤；`--comment`／`--fix`／`--max-findings`／`--include-nits`；`/review` 別名；`ultra` 交 REQ-060 本機多代理審查【來源: https://code.claude.com/docs/en/changelog 2.1.147～2.1.352】|未實作（部署版回 Unknown command，SA-271 驗收）|M2（P1，L）|REQ-276-code-review-command.md|
+|`/export` 匯出對話|`/export [filename]` 匯出對話為純文字；給檔名直接寫檔（已存在則拒絕），否則選剪貼簿或存檔【來源: https://code.claude.com/docs/en/commands】|未實作|M2（P2，S）|REQ-277-export-command.md|
+|`/branch` 會話內分叉|`/branch [name]` 在當下分叉對話並切換，原對話可由 `/resume` 回去【來源: https://code.claude.com/docs/en/commands】|未實作|M2（P2，M）|REQ-278-branch-command.md|
+|`/subtask` 分叉 subagent|`/subtask <task>` 繼承完整對話的背景 subagent，完成後回報本對話【來源: https://code.claude.com/docs/en/commands】|未實作|M2（P2，M）|REQ-279-subtask-command.md|
+|`/security-review` 資安審查|審查目前分支相對 origin 預設分支的 diff 之資安風險，需 `origin` remote【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P2，M）|REQ-280-security-review-command.md|
+|`/reload-plugins`／`/reload-skills`|免重啟重新載入 plugin 與 skill；MCP 工具集合變動時預設警告略過，`--force` 執行【來源: https://code.claude.com/docs/en/commands】|未實作|M2（P2，M）|REQ-281-reload-plugins-skills.md|
+|`/team-onboarding` 上手指南|分析過去 30 天會話、命令、MCP 使用，產生 markdown 上手指南【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P3，S）|REQ-282-team-onboarding-command.md|
+|`rm` 安全移除背景會話|未推送 commit／未提交變更時拒絕並回報 `<commit>@<worktree-id>`；`--discard-unpushed`、`--force-remove-worktree`；對話保留【來源: claude rm --help（2.1.353）】|未實作（SA-301）|M2（P2，M）|REQ-283-background-session-rm-safety.md|
+|`gateway` 選項對標（`--config` YAML、`--check config`）|CC 只有 `--config <path>` 與 `--check <checks...>`（Available: config），REQ-101 的 `--port`／`--host`／`--tls-*` 不存在；`--check config` 驗證檔案、YAML、必填 listen／upstreams／session／store【來源: claude gateway --help（2.1.353）＋sa 實測】|不採用（PM 2026-12-20，見 backlog SA-302）|—|REQ-284-gateway-config-check.md|
+|互動輸入 raw-mode line editor|取代 D-018 cooked mode：逐鍵回顯、backspace／UTF-8、type-ahead、bracketed paste（REQ-201）、Ctrl-C／Ctrl-D 對標 CC、結束與 panic 還原終端；重定 d018_input_echo AC【來源: https://code.claude.com/docs/en/interactive-mode】|未實作（SA-303）|M1（P1，L）|REQ-285-raw-mode-line-editor.md|
+|互動選單命令 `/effort` `/mcp` `/plugin` `/model` `/config`|共用選單元件（↑↓、Enter、Esc）；`/effort` 引 REQ-086、`/plugin` 引 REQ-063／REQ-146、`/config` 補設定面板與 key=value、`/mcp` 清單與 reconnect／enable／disable、`/model` 清單來自 moda 端點【來源: https://code.claude.com/docs/en/commands】|未實作（SA-304，依賴 SA-303）|M2（P2，L）|REQ-286-interactive-menu-commands.md|
+|MCP tools/list 接線（`mcp__<server>__<tool>` 個別工具）|每個 server initialize 後 tools/list，工具以 `mcp__<server>__<tool>` 提供給模型（名稱、description、inputSchema 取自 tools/list，呼叫走 D-036 stdio）；失敗不註冊並在 stderr／`--debug` 寫明 server 與原因；allow／deny 以全名比對對標 CC，參數級依 REQ-266；接手 REQ-183 原列的 tools/list 前提【來源: https://code.claude.com/docs/en/permissions、https://code.claude.com/docs/en/mcp；D-036 PM 判定】|未實作（SA-305）|M2（P1，M）|REQ-287-mcp-tools-list-wiring.md|
+|prompt 型 hook 本體（`type: "prompt"`）|hooks 設定支援 `type: "prompt"`：`prompt`（`$ARGUMENTS`）、`model`（預設背景模型，未設則主模型）、`timeout`（預設 30 秒）、`continueOnBlock`；模型回 `{ok, reason, impossible}`；PreToolUse 拒絕工具、Stop 回饋續跑；逾時／錯誤／壞回應一律 fail-open（`onFailure` 不適用，CC 2.1.353 實測）；不支援事件（SessionStart 等）不呼叫並說明【來源: https://code.claude.com/docs/en/hooks；CC 2.1.353 黑箱實測】|未實作（SA-306，SA-128 前置）|M2（P2，M）|REQ-288-prompt-hook.md|
+|`--permission-mode`／`permissions.defaultMode` 接受 CC 值|CLI 接受 `default`／`manual`／`acceptEdits`／`plan`／`auto`／`dontAsk`／`bypassPermissions`（大小寫敏感，manual＝default）；設定鍵 `permissions.defaultMode`，無效值退回 default 並由 doctor 列出；project／local 設定的 auto／bypassPermissions 不生效；ommd `auto` 改對標 CC 無分類器路徑（需審查的動作拒絕）；舊值 accept／大小寫不符／鍵 mode／PascalCase 別名一版＋deprecation（PM 968c693c5）【來源: claude --help；CC 2.1.353 黑箱實測】|未實作（SA-307）|開放線（P2，S～M）|REQ-289-permission-mode-values.md|
 
 ## Changelog 比對紀錄
 
@@ -365,6 +379,18 @@
 - v2.1.353 [VSCode] `/plugin install <plugin>@<marketplace>`：不適用：VS Code 擴充，不在 ommd 實作範圍
 - v2.1.353 [Claude Code on the web] `with-network-secrets`：不適用：雲端版，不在 ommd 實作範圍
 - v2.1.353 [Code Review] cost CSV pull request choice：不適用：Code Review 管理後台，不在 ommd 實作範圍
+- 官方文件巡檢 2026-12-20（commands 頁，cc-changelog UPTODATE v2.1.353）：`/export`、`/branch`、`/subtask`、`/security-review`、`/reload-plugins`＋`/reload-skills`、`/team-onboarding`：已建 REQ-277～REQ-282
+- 官方文件巡檢 2026-12-20 `/list-agents`：不適用：與 REQ-148 ListAgents 同一資料來源，建議 PM 吸收時併入 REQ-148 為斜線命令入口
+- 官方文件巡檢 2026-12-20 bundled skills（`/batch`、`/verify`、`/run-skill-generator`、`/update-config`、`/fewer-permission-prompts`、`/dataviz`、`/plugin-authoring`、`/artifact-capabilities`、`/artifact-diagramming`、`/motion`、`/slides`、`/whiteboard`、`/claude-approvals`、`/claude-in-chrome`）：不適用：skill 機制已由 REQ-006／REQ-007 涵蓋；個別內建 skill 內容屬 CC 產品內容（多數綁 claude.ai artifact／Chrome／Approvals），不在 ommd 指令範圍
+- 官方文件巡檢 2026-12-20 claude.ai／雲端／帳號專屬（`/autofix-pr`、`/remote-env`、`/install-github-app`、`/install-slack-app`、`/privacy-settings`、`/rate-limit-options`、`/tags`、`/passes`、`/buddy`、`/stickers`、`/radio`、`/mobile`、`/chrome`、`/auto-mode-setup`）：不適用：依賴 claude.ai 帳號、雲端 session、Anthropic 方案或行銷活動，ommd 走 moda 端點
+- 官方文件巡檢 2026-12-20 `/setup-bedrock`、`/setup-vertex`：不適用：moda 平台例外，模型提供者固定為 moda 端點
+- 官方文件巡檢 2026-12-20 `/focus`、`/scroll-speed`：不適用：依賴 CC fullscreen rendering，ommd 無此渲染模式（若日後立 fullscreen REQ 再併入）
+- 官方文件巡檢 2026-12-20 `/notifications`：不適用：官方標示 rolling out gradually，非 GA，待 GA 後再比對
+- 官方文件巡檢 2026-12-20 `/heapdump`：不適用：輸出 JavaScript heap snapshot，ommd 為 Rust 實作
+- 官方文件巡檢 2026-12-20 `/bug`：不適用：回報對象為 Anthropic；回饋功能已由 REQ-150 SendFeedback 涵蓋
+- 官方文件巡檢 2026-12-20 `/pr-comments`、`/ultraplan`：不適用：官方已移除
+- 官方文件巡檢 2026-12-20（`claude --help` 與各子命令 `--help` 選項逐一比對 REQ 全文，cc-changelog UPTODATE v2.1.353）：`rm --discard-unpushed`／`--force-remove-worktree`、`gateway --check`／`--config`：已建 REQ-283、REQ-284
+- 官方文件巡檢 2026-12-20 `plugin tag`、`plugin restore-set-aside`：不適用（已涵蓋）：REQ-063 已列兩子命令
 - v2.1.341 Fixed sessions starting in auto mode when `"defaultMode": "default"` is at the top level of your managed or user settings; they now start in manual mode：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed plugins and skills from your claude.ai account not syncing when `DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when your editor's telemetry is off in VS Code：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed remote MCP servers asking you to sign in again after several sessions used them at once, and your answer to a server's question sometimes being lost：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍

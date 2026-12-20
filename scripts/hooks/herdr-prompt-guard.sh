@@ -63,6 +63,10 @@ for ((k = 0; k < HCN; k++)); do
 done
 if [[ "$cmd" == *"herdr tab create"* ]]; then exit 0; fi
 
+# 0b. 派工單 Task ID／REQ 核對（2026-12-20 TASKID-REQID-mismatch：SA-121／SA-122 派工單把 REQ 編號當 Task ID）：agent prompt／pane send-text（swe-ommd）帶的
+#     絕對路徑交接單，To 或檔名為 (rel-)swe-<n>／swe-ommd 者，Task ID 須在 backlog、引用 REQ 須屬該列；判斷在 dispatch_check.py（失敗 fail-closed）
+r=$(python3 -I "$ROOT/scripts/py/dispatch_check.py" --root "$ROOT" hook <<<"$cmd" 2>&1) || deny dispatch-taskid "$(tail -1 <<<"${r:-已攔截：dispatch_check.py 執行失敗，為安全起見擋下；請回報 coordinator 修 hook}")"
+
 # 0. swe-ommd 的第一個 pane 只能跑 ommd（使用者 2026-12-06：「swe-ommd 還是要用 ommd 跑」；2026-12-07：「左邊固定要開 ommd 相關的操作」）。
 #    起因 2026-12-07 06:30 監控 pane 因 ommd 回 HTTP 400，對左邊 pane 送 Ctrl+C 後輸入 moda 繞過。
 #    擋：對該 pane 以 pane run／send-text 送出 moda／claude，或 agent start 到該 pane。ommd 出錯 → 回報 triage，不換 agent。
@@ -102,7 +106,7 @@ while read -r tab; do
   #   搶佔對象可在 dev、handoff、fix 階段（lib-roles.sh preempt_pick），三者一律比照（2026-12-09 審查 C4）
   case "$st" in dev|handoff|fix) backup_fresh "$id" "$(swe_wt "$lbl" "$id")" && continue ;; esac
   case "$st" in
-    done|decide) ;;   # decide：swe 回報無變更、請 lead 裁決（0 commit、無未提交改動，沒有可遺失的改動）→ lead 結案後可關 tab 釋放名額（2026-12-14）
+    done|decide|wait) ;;   # wait：已開 task PR＝完工（推進器規則 2 同樣關 tab，2026-12-20 SWEFACTS-wait-stage-tabclose）；decide：swe 回報無變更、請 lead 裁決（0 commit、無未提交改動，沒有可遺失的改動）→ lead 結案後可關 tab 釋放名額（2026-12-14）
     unknown|start) ;;   # 找不到交接單，或尚未開工（沒有 worktree、沒有改動可遺失）：不擋，派工與否由 lead 負責
     *) deny tabclose "已攔截：$tab（$lbl，$id）事實核對尚未完工（階段 $st）：$fact agent 狀態 done 只代表閒置。swe 完工＝已 commit 並交合併單 handoff/<TaskID>-merge-platform.md，或已合入 main。請用 herdr agent prompt 催它完成這一步再關。" ;;
   esac

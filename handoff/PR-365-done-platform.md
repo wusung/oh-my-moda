@@ -15,6 +15,7 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 11:20:30
+**Done：** 2026-12-19 11:20:30（補結案標記：收尾已於該時間完成，稽核 CLOSE_RE 只認 Done）
 
 **herdr 通知：** lead pane wD:pT agent prompt 已送達（state_change_seq=29377，agent_status=done）。
 

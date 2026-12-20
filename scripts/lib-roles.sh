@@ -30,7 +30,7 @@ is_agent_session() { [ "${ANTHROPIC_BASE_URL:-}" = http://127.0.0.1:4000 ] || [ 
 # safe_text <文字> [最多字數，預設 400]：進 herdr 訊息／log 前去控制字元（含換行）、以 UTF-8 字元截斷（不切斷多位元組字元；無效位元組去掉）
 safe_text() { local LC_ALL=C.UTF-8 s; s=$(printf '%s' "$1" | tr -d '[:cntrl:]'); s=${s:0:${2:-400}}
   if command -v iconv >/dev/null; then printf '%s' "$s" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null; else printf '%s' "$s"; fi; }
-# push_main：以 push-remote.sh 一般模式推本機 main 與 v* tag；回傳 push-remote 的 exit（0＝PUSH OK／PUSH SKIP、1＝FAIL、4＝gitleaks），最後一行存 PUSH_LAST
+# push_main：以 push-remote.sh 一般模式推本機 main 與 v* tag；回傳 push-remote 的 exit（0＝PUSH OK／PUSH SKIP、1＝FAIL（含 gitleaks 執行錯誤）、4＝gitleaks 發現疑似憑證），最後一行存 PUSH_LAST
 push_main() { local o rc; o=$(bash "$ROOT/scripts/push-remote.sh" 2>&1 </dev/null); rc=$?; PUSH_LAST=$(tail -1 <<<"$o"); return "$rc"; }
 
 log() { echo "$(ts) [$1] ${*:2}" >> "$LOG"; }
@@ -67,6 +67,12 @@ sa_deliver_check() {   # <sa pane>：sa 已 idle 時呼叫
 sa_rule5() {
   local p=${RESIDENT[sa]} cc k c m msg pre="" last=$COORD/.cc-changelog-last cd=$COORD/.pump
   is_idle "$p" || return 0   # 2026-12-09 審查 Q10：sa 忙碌就不跑 cc-changelog（push 也不會送）
+  # 暫停研究新功能（PM 2026-12-20 SPRINT-FOCUS AC 1：趕工期間不產新 REQ）：$COORD/.pump/hold-sa-research 內放到期 epoch；未到期整段略過，到期自動刪檔恢復
+  local hu; hu=$(cat "$cd/hold-sa-research" 2>/dev/null)
+  if [[ $hu =~ ^[0-9]+$ ]]; then
+    if [ "$(date +%s)" -lt "$hu" ]; then return 0; fi
+    rm -f "$cd/hold-sa-research"; log pump "sa 研究暫停到期（hold-sa-research），恢復規則 5"
+  fi
   mkdir -p "$cd"; sa_deliver_check "$p"
   cc=$(timeout "${CC_TIMEOUT:-45}" bash "$ROOT/scripts/cc-changelog.sh" 2>/dev/null < /dev/null | tail -1)
   case "$cc" in
@@ -121,7 +127,8 @@ pending_count() { rg -c '\|\s*Pending\s*\|' "$BACKLOG" 2>/dev/null || echo 0; }
 redo_ids() { rg -oP '^\|\s*\K[A-Za-z]+-[0-9A-Za-z-]+(?=\s*\|(?:[^|]*\|){1,2}?\s*Redo\s*\|)' "$BACKLOG" 2>/dev/null | tr '\n' ' '; }
 redo_handled() {   # id → 0＝已有人處理（合併單在佇列／驗證失敗待修、或已派工且之後沒有新的驗收／稽核結果）
   local id=$1 mr=$HANDOFF_DIR/$1-merge-platform.md m t f
-  if [ -f "$mr" ]; then case "$(merge_facts "$mr" | cut -f1)" in pending|fail) return 0 ;; esac; fi
+  # PR 紀錄已合入或早於 backlog 改 Redo → 不算處理中（2026-12-20 SA-096／SA-104，scripts/py/merge_record.py）
+  if [ -f "$mr" ]; then case "$(merge_facts "$mr" | cut -f1)" in pending|fail) python3 -I "$ROOT/scripts/py/merge_record.py" --root "$ROOT" handles-redo "$id" "$mr" >/dev/null && return 0 ;; esac; fi
   m=$COORD/.redo-$id; [ -f "$m" ] || return 1
   python3 -I "$ROOT/scripts/py/redo_stale.py" --root "$ROOT" "$id" "$m" && return 1   # 開工後 PR 紀錄已歸檔（lead 作廢 task PR）→ 重派
   t=$(cat "$m"); for f in "$ROOT"/{,$RS/}docs/acceptance/$id.md "$ROOT"/{,$RS/}docs/qa/audit/$id.md; do
@@ -154,6 +161,8 @@ review_running() { # review tab 是否在跑：開工紀錄的 pane 還在（建
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" review-running; }
 redo_clarify_ids() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && echo "$i"; done | tr '\n' ' '; }
 redo_next() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && continue; no_redispatch "$a" && continue
+  python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending "$i" >/dev/null && continue   # qa 已追加「## 重驗」段、待 PM 判定或改 Done → 不派 dev（推進器規則 3 改推 PM；2026-12-20 SA-113 swe-20261898）
+  python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" held "$i" && continue   # backlog 列含 [no-redo-dispatch] → 維持 Redo 但不派 dev（redo_hold.py；2026-12-20 REDO-hold-SA-058）
   redo_handled "$i" || { echo "$i"; return 0; }; done; return 1; }
 redo_active() {   # 目前在做 Redo 的 swe tab（其最新交接單的 Task ID 是 Redo）
   local l h id r=" $(redo_ids) "
@@ -194,19 +203,21 @@ last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-m
 # 已部署：部署的是 rc（semver 對得上 v<semver> tag）→ 以該 tag 的合併清單判斷（任務在 main 上的批次合併全部在裡面＝最新修正已部署；
 #   release 分支上被 revert 的、計畫排除的、尚未 cherry-pick 的都不算）；
 #   非出版部署（手動、無 rc tag）或 main 上沒有該任務的批次合併 → 退回「最新程式碼 commit 是部署 commit 的祖先」
+#   兩者不成立 → 再以 scripts/py/deploy_contains.py --strict 認 release 線 cherry-pick（短 sha、附註）與 backport 登記
+#   （2026-12-20 PUMP-deployed-check-backport：OMMD-UTF8-ERROR 由 D-062 backport 58304c259 帶入，done-audit ⑥ 誤判未部署）
 is_deployed() { local d l sv r
   d=$(jq -r .hash "$STAMP" 2>/dev/null); sv=$(jq -r '.semver // ""' "$STAMP" 2>/dev/null)
   if [[ $sv =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$sv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$d^{commit}" 2>/dev/null)" ]; then
     ( declare -F task_in_tag >/dev/null || . "$ROOT/scripts/lib-release.sh"; task_in_tag "$1" "v$sv" all ); r=$?   # 子 shell：不把 lib-release 的變數帶進呼叫端
-    [ "$r" = 2 ] || return "$r"; fi
+    [ "$r" = 1 ] && { python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --strict "$1" >/dev/null; return; }; [ "$r" = 2 ] || return "$r"; fi
   l=$(last_code_commit "$1")
-  [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null; }
-# 驗收是否仍有效：main 上有驗收檔且未過期。過期＝驗收後有標題帶 ID 的 crates commit，或有該任務 swe 分支（<ID>-swe-…）的 PR 合併比最後一輪 qa 實測新（2026-12-18：rc.3 約 26 項以修正前的 FAIL 標 Redo）；規則見 scripts/py/acc_stale.py 檔頭
+  [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null || python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --strict "$1" >/dev/null; }
+# 驗收是否仍有效：main 上有驗收檔且未過期。過期＝驗收後有標題帶 ID 的 crates commit，或有該任務 swe 分支（<ID>-swe-…）的 PR 合併比最後一輪 qa 實測新（2026-12-18：rc.3 約 26 項以修正前的 FAIL 標 Redo），或實測部署不含、目前部署含該任務程式 commit（2026-12-20 SA-113）；規則見 scripts/py/acc_stale.py 檔頭
 acc_stale() { python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" "$1" >/dev/null; }   # bash-ok: 既有函式本體改為一行呼叫 scripts/py/acc_stale.py（函式定義行必觸發 function 類別）
 accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }
-# 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL
+# 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL（撤回：ACCEPTANCE WITHDRAWN，2026-12-20 SA-110）
 acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$1.md" 2>/dev/null && break; done \
-  | acc_latest | grep -oP '^\s*ACCEPTANCE \K(PASS|FAIL)' | tail -1; }   # 判定行可帶附註，如「ACCEPTANCE PASS（AC-10 除外…）」
+  | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
   # 實作與階段（start／dev／decide／handoff／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
@@ -224,12 +235,13 @@ mr_wt() {   # 合併單對應的 worktree：①合併單 **Worktree:** 欄（實
   echo "$w"; }
 merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 main 有其 commit）／fail（verify-fail 比合併單新，等 lead）／pending（待下一輪批次）／trial（swe-ommd 試跑，不進批次）
   # 不用 commit 時間判斷：swe 先 commit 才寫合併單，commit 一定早於合併單。worktree 在＝還沒合入（PASS 後 platform 才移除）。
-  local mr=$1 id t vf wt
+  local mr=$1 id t vf wt f
   id=$(basename "$mr" -merge-platform.md); t=$(stat -c %Y "$mr"); vf=$HANDOFF_DIR/$id-verify-fail.md
   wt=$(mr_wt "$mr" "$id")
   # swe-ommd 只是試跑，成果不進系統（使用者 2026-12-06：「ommd 做的事不算在進度，他有可能做不完這個事。所以單純就是拿工作來試跑。但成果不進系統」）：不進批次
   # 以分支名判斷（2026-12-06：SA-200-swe-ommd 目錄裡放的是 swe-1083 的分支 SA-200-swe-1083）
   case "$( [ -n "$wt" ] && git -C "$wt" branch --show-current 2>/dev/null)" in *-swe-ommd) printf 'trial\t%s\tswe-ommd 試跑的合併單，不進批次（成果不進系統）\n' "$id"; return ;; esac
+  f=$(python3 -I "$ROOT/scripts/py/merge_record.py" --root "$ROOT" merged "$mr") && { printf 'done\t%s\t%s（merge_record.py）\n' "$id" "$f"; return; }   # 已合入行／Head 已在 main（2026-12-20 SA-096）
   if [ -n "$wt" ]; then
     # 分支若已是 main 祖先（0 commits ahead），合併為 no-op：即使 worktree 因驗收保留也視為 done
     # 2026-12-06 起 test 在合入 main 後才跑：沒過的任務分支已在 main（0 commits ahead），先看 verify-fail
@@ -369,6 +381,7 @@ blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交�
     case "$(backlog_status "$re" 2>/dev/null)" in Done|Deployed|Verified) return 0 ;; esac
   fi
   reply_section "$f" | grep -qP '^\s*\*\*(Done|結案|作廢|取消|不需修)[^*]*\*\*' && return 0
+  reply_section "$f" | python3 -I "$ROOT/scripts/py/close_marker.py" base && return 0   # 結案標記單一定義（上一行既有判定依 bash_lint 保留不改；本行補 **完成：**，2026-12-20）
   # 已被後續事實取代：單（ID 與內文）提到的候選版全都已出版（tag 存在）；或提到的出版阻斷單全都在 Reply 判「**不需修：**」
   #   （2026-12-08 真系統試算：RELEASE-fail-v0.1.4-rc.3-swe-fix 在 rc.3 出版後、INTEGRATE-fail-8cb5941-fix 在原單判不需修後仍會被誤判閒置）
   local txt v r n=0 ok=0 rf; txt="$id $(cat "$f" 2>/dev/null)"
@@ -383,12 +396,14 @@ blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交�
   done < <(grep -oP '\b(RELEASE-fail-v\d+\.\d+\.\d+-rc\.\d+|INTEGRATE-fail-[0-9a-f]{7,40}|DEVELOP-TEST-fail-[0-9a-f]{7,40}|BATCH-\d{8}-\d{4})\b' <<<"$txt" | sort -u)
   [ "$n" -gt 0 ] && [ "$ok" -eq "$n" ] && return 0
   python3 -I "$ROOT/scripts/py/blocker_backport.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && return 0   # backport 分支已封存（head＝tip）或同分支有較新派工單（2026-12-18 SA-070）
+  python3 -I "$ROOT/scripts/py/blocker_taskpr.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && return 0   # Task ID 的 PR 紀錄（<TaskID>-merge-platform*.md）屬本單分支／worktree（2026-12-20 D-056）
   return 1; }
 blk_tabs() {   # → herdr tab list JSON（BLK_TABS_JSON 有值時沿用推進器規則 2 已取得的）；失敗或格式不對 → return 1（呼叫端整輪略過，不得當成沒有 swe）
   local j; j=${BLK_TABS_JSON:-$(herdr tab list --workspace $WS 2>/dev/null)}
   jq -e '.result.tabs|type=="array"' <<<"$j" >/dev/null 2>&1 || return 1; printf '%s\n' "$j"; }
 swe_wt() {   # <label> <Task ID> → 該 swe 的 worktree（swe_facts 同一順序；swe-ommd 試跑 worktree 不算）
   local wts w; wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -v -- '-swe-ommd\(/[^/]*\)\?$')
+  w=$(python3 -I "$ROOT/scripts/py/swe_facts.py" --root "$ROOT" --wt "$1") && [ -n "$w" ] && { echo "$w"; return 0; }   # 派工單分支／Worktree 欄指定的 worktree 優先（同 Task ID 多個 worktree，2026-12-20 SWEFACTS-stale-worktree）
   w=$(grep -E -- "/$2-$1(/[^/]+)?\$" <<<"$wts" | head -1); [ -n "$w" ] || w=$(grep -E -- "/$2-[^/]+(/[^/]+)?\$" <<<"$wts" | head -1)
   [ -n "$w" ] || w=$(grep -E -- "/$2(/[^/]+)?\$" <<<"$wts" | head -1)   # swe-fix-start.sh 的修正單以分支名為 ID（worktree 名＝ID）
   [ -n "$w" ] || w=$(mr_wt "$HANDOFF_DIR/$2-merge-platform.md" "$2")

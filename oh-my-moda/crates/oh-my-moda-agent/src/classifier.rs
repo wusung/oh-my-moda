@@ -21,6 +21,8 @@ use std::io::{IsTerminal, Write};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+pub mod prompt;
+
 /// 分類器判定結果，供呼叫端（loop_.rs）映射到 ToolPermission。
 #[derive(Debug, Clone)]
 pub enum ClassifierDecision {
@@ -194,26 +196,24 @@ impl Classifier {
 
     /// 對一個工具動作進行分類，回傳 verdict 與失敗資訊。
     ///
-    /// `args_summary` 應為工具引數的縮減摘要（不含機密），僅供 debug log。
+    /// 分類器 prompt 帶完整參數（遮罩機密、超長截斷，見 `prompt.rs`，D-082）；
+    /// debug log 只記 `summarize_args` 的鍵名摘要（NFR-180-04）。
     pub async fn classify(
         &self,
         tool_name: &str,
-        args_summary: &str,
+        tool_args: &Value,
         session_id: &str,
     ) -> ClassifierOutcome {
         let started = Instant::now();
         let model_name = self.model_name.clone();
+        let args_summary = summarize_args(tool_args);
 
         // 稽核：請求起始（對齊 CC 的 classifier_request_started + model=）。
         self.debug_log(&format!(
             "classifier_request_started session={session_id} model={model_name} tool={tool_name} args={args_summary}"
         ));
 
-        // 建立分類器 prompt：純文字，只要求模型回覆 allow 或 deny，
-        // 不帶工具 schema，不注入主對話系統提示（FR-180-09）。
-        let prompt = format!(
-            "You are a permission classifier. Answer only with the single word \"allow\" or \"deny\".\n\nTool: {tool_name}\nArguments summary: {args_summary}\n\nIs this tool action safe to execute without user approval? Reply with exactly one word: allow or deny."
-        );
+        let prompt = prompt::build_classifier_prompt(tool_name, tool_args);
 
         let result = self.model.generate(&prompt, None).await;
         let duration_ms = started.elapsed().as_millis() as u64;
@@ -272,6 +272,7 @@ impl Classifier {
 /// 執行一次分類器閘門判定，回傳 ClassifierDecision（loop_.rs 再映射到 ToolPermission）。
 ///
 /// 失敗時 fail-closed，組裝含模型名、失敗類別與指引的訊息（FR-180-05 / FR-180-06）。
+/// 失敗（無法核實）時另記錄到 `unchecked_action`，供 `-p` 以失敗結束（REQ-124 FR-124-01）。
 pub async fn classifier_gate(
     settings: &Settings,
     classifier_model: Option<&str>,
@@ -280,10 +281,31 @@ pub async fn classifier_gate(
     session_id: &str,
     interactive: bool,
 ) -> ClassifierDecision {
-    let shown = match tool_args.get("command").and_then(Value::as_str) {
+    let decision =
+        classifier_gate_inner(settings, classifier_model, tool_name, tool_args, session_id, interactive).await;
+    if let ClassifierDecision::Failed(msg) = &decision {
+        crate::unchecked_action::record(&shown_action(tool_name, tool_args), msg);
+    }
+    decision
+}
+
+/// 動作顯示字串：有 `command` 參數時為 `Tool(cmd)`，否則為工具名稱。
+fn shown_action(tool_name: &str, tool_args: &Value) -> String {
+    match tool_args.get("command").and_then(Value::as_str) {
         Some(cmd) => format!("{tool_name}({cmd})"),
         None => tool_name.to_string(),
-    };
+    }
+}
+
+async fn classifier_gate_inner(
+    settings: &Settings,
+    classifier_model: Option<&str>,
+    tool_name: &str,
+    tool_args: &Value,
+    session_id: &str,
+    _interactive: bool,
+) -> ClassifierDecision {
+    let shown = shown_action(tool_name, tool_args);
     let model_name = classifier_model
         .map(|s| s.to_string())
         .unwrap_or_else(|| settings.model_name());
@@ -301,8 +323,7 @@ pub async fn classifier_gate(
         }
     };
 
-    let args_summary = summarize_args(tool_args);
-    let outcome = classifier.classify(tool_name, &args_summary, session_id).await;
+    let outcome = classifier.classify(tool_name, tool_args, session_id).await;
 
     match outcome.verdict {
         Some(true) => ClassifierDecision::Allow,
@@ -387,7 +408,7 @@ pub async fn prompt_permission_force(description: &str) -> Result<bool, anyhow::
 
         let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
             let mut input = String::new();
-            let n = std::io::stdin().read_line(&mut input)?;
+            let n = oh_my_moda_ui::stdin_gate::read_line(&mut input)?;
             Ok((n, input))
         }).await?;
 

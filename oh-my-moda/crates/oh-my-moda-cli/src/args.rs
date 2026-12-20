@@ -11,6 +11,7 @@ use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use crate::commands::sandbox::SandboxArgs;
 use crate::commands::statusline::StatusLineArgs;
+use crate::commands::todo::TodoCommand;
 use crate::commands::usage::UsageArgs;
 use crate::commands::vim::VimArgs;
 use serde_json;
@@ -64,6 +65,12 @@ pub struct Args {
     /// Verbose output
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) verbose: bool,
+    /// Enable debug mode with optional category filtering (e.g., "hooks,mcp" or "!hooks,!mcp")
+    #[arg(short = 'd', long = "debug", value_name = "filter", num_args = 0..=1, default_missing_value = "")]
+    pub(crate) debug: Option<String>,
+    /// Write debug logs to a specific file path (implicitly enables debug mode)
+    #[arg(long = "debug-file", value_name = "path")]
+    pub(crate) debug_file: Option<PathBuf>,
     /// Enable device code flow authentication mode
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) device_code_flow: bool,
@@ -81,13 +88,19 @@ pub struct Args {
     /// --tools flag：要開放的內建工具清單；`std::vec::Vec<String>`（clap derive 將 `Vec<T>` 視為多值，見 parse_tools，REL-v0.1.4）。
     #[arg(long, value_name = "TOOLS", value_parser = crate::tools::parse_tools)]
     pub(crate) tools: Option<std::vec::Vec<String>>,
+    /// Tools that run without prompting, e.g. "Bash(git *) Edit" (comma or space separated; REQ-013)
+    #[arg(long = "allowed-tools", visible_alias = "allowedTools", value_name = "TOOLS")]
+    pub(crate) allowed_tools: Vec<String>,
+    /// Tools that are denied and removed from the model's tools, e.g. "Bash" (REQ-013)
+    #[arg(long = "disallowed-tools", visible_alias = "disallowedTools", value_name = "TOOLS")]
+    pub(crate) disallowed_tools: Vec<String>,
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     pub(crate) disable_slash_commands: bool,
 /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
-    /// Print the response to stdout and exit (non-interactive); prompt from PROMPT arguments or stdin when none given and stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive implies `--permission-prompts deny`; paste collapsing disabled (REQ-201 OQ-4).
+    /// Print the response to stdout and exit (non-interactive); prompt from PROMPT arguments or stdin when none given and stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive: permission prompts are answered by `--permission-prompt-tool` or denied (`--permission-prompts host`, default); paste collapsing disabled (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
     /// JSON Schema file path used to validate CLI input/output (REQ-019).
@@ -162,6 +175,11 @@ pub struct Args {
     #[arg(long, value_name = "UUID")]
     pub(crate) session_id: Option<String>,
 
+    /// 將本會話綁定到指派的任務 ID（例如 SA-060-swe-ommd），而非僅從 cwd 推導。
+    /// 與 cwd 推導的 task 不一致時 fail-closed 拒絕（防止 swe-ommd task-mismatch，D-030）。
+    #[arg(long, value_name = "TASK_ID")]
+    pub(crate) task: Option<String>,
+
     /// Continue the most recent session in the current directory (REQ-010 / FR-010-10)
     #[arg(short = 'c', long = "continue", action = clap::ArgAction::SetTrue)]
     pub(crate) continue_session: bool,
@@ -199,7 +217,7 @@ pub struct Args {
     pub(crate) no_session_persistence: bool,
 
     /// Run in background mode (daemon)
-    #[arg(short = 'b', long)]
+    #[arg(short = 'b', long, visible_alias = "bg")]
     pub(crate) background: bool,
 
     /// Enable or disable prompt suggestions (default: true)
@@ -221,16 +239,18 @@ pub struct Args {
     #[clap(long, action = clap::ArgAction::SetTrue)]
     pub(crate) agents_file: bool,
 
-    /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny).
-    /// `auto` auto-approves ALL tool calls; ommd has NO sandbox. Path isolation only blocks writes
-    /// into other linked worktrees of the same repository, and only when the cwd is a linked git
-    /// worktree or an EnterWorktree session is active; reads are never isolated — readable paths outside the cwd
-    /// (including ~/.config/ credential paths) are NOT protected.
-    /// Note: `--print` without this flag implies `deny` (Claude Code parity); `auto` is an explicit opt-in.
-    /// See the PERMISSIONS section below (ommd --help) for the full semantics, the mapping to
-    /// Claude Code permission modes, and current limitations.
+    /// Who answers permission prompts with --print: "host" (--permission-prompt-tool; default) or
+    /// "none" (nobody: anything that would prompt is denied automatically; the permission mode
+    /// still decides everything else). Deprecated aliases (stderr warning): user (= host),
+    /// deny (= none), auto (auto-approve; use --permission-mode bypassPermissions instead).
+    /// See the PERMISSIONS section below (ommd --help) for the full semantics.
     #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
     pub(crate) permission_prompts: Option<PermissionPrompts>,
+
+    /// MCP tool (mcp__<server>__<tool>, server from --mcp-config) that answers permission prompts
+    /// with --print; it returns {"behavior":"allow","updatedInput":{..}} or {"behavior":"deny","message":".."}.
+    #[arg(long, value_name = "TOOL", value_parser = parse_permission_prompt_tool)]
+    pub(crate) permission_prompt_tool: Option<String>,
 
     /// Permission mode for the agent: default, acceptEdits, plan, bypassPermissions, dontAsk, auto (Claude Code values; legacy manual/accept accepted).
     /// See the PERMISSIONS section below (ommd --help) for the full semantics.
@@ -244,7 +264,7 @@ pub struct Args {
     /// Auto-compact window for this session (REQ-094): tokens (`100000`, `500k`), `N%`, `0` (off), `auto`.
     #[arg(long, value_name = "WINDOW")]
     pub(crate) autocompact: Option<String>,
-    /// Path to MCP server config JSON file ({"mcpServers": {...}}).
+    /// Path to MCP server config JSON file ({"mcpServers": {...}}). MCP server event subscriptions (beta) are off by default; enable with `"mcpEventSubscriptions": true` in settings.json.
     #[arg(long, value_name = "PATH")]
     pub(crate) mcp_config: Option<String>,
 
@@ -311,9 +331,27 @@ impl Args {
     }
 }
 
-/// Parse the --permission-prompts value. Returns an error listing valid values on failure.
+/// Parse the --permission-prompts value; deprecated aliases print one deprecation line on stderr
+/// (REQ-043 AC-043-08). Invalid values exit 1 with the allowed choices (AC-043-01, CC parity;
+/// clap's own usage errors exit 2).
 pub(crate) fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
-    PermissionPrompts::from_str_value(s)
+    let value = PermissionPrompts::from_str_value(s).unwrap_or_else(|_| {
+        eprintln!("error: option '--permission-prompts <target>' argument '{s}' is invalid. Allowed choices are host, none.");
+        std::process::exit(1);
+    });
+    if let Some(note) = PermissionPrompts::deprecation(s) {
+        eprintln!("{note}");
+    }
+    Ok(value)
+}
+
+/// Parse the --permission-prompt-tool value (`mcp__<server>__<tool>`, REQ-043 FR-043-04).
+pub(crate) fn parse_permission_prompt_tool(s: &str) -> Result<String, String> {
+    match oh_my_moda_config::permission_prompts::split_prompt_tool(s) {
+        Some(_) => Ok(s.to_string()),
+        None if s == "stdio" => Err("'stdio' (SDK control protocol) is not supported; use an MCP tool mcp__<server>__<tool>".into()),
+        None => Err(format!("invalid permission prompt tool '{s}': expected mcp__<server>__<tool>")),
+    }
 }
 
 /// Parse the --permission-mode value. Returns an error listing valid values on failure.
@@ -504,10 +542,16 @@ pub(crate) enum Commands {
     Keybindings,
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),
-    /// 設定與查詢 statusLine（REQ-076 / FR-076-05）。
+    /// 設定與查詢 statusLine（REQ-076 / FR-076-05）：`ommd statusline <描述>|delete`。
+    #[command(name = "statusline")]
     StatusLine(StatusLineArgs),
     /// 停止指定的背景會話（REQ-104 FR-104-04；對標 `claude stop|kill`）。
     Stop { id: String },
+    /// 管理待辦事項（REQ-241）：`ommd todo <list|create|mark_complete|remove>`。
+    #[command(subcommand)]
+    Todo(TodoCommand),
+    /// 本機 moda 多代理程式碼審查（REQ-060；對標 `claude ultrareview`）。
+    Ultrareview(crate::commands::ultrareview::UltrareviewArgs),
     /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
     Vim(VimArgs),
     /// Session 用量與預估花費（REQ-081）。`/cost` 與 `/stats` 為別名。
@@ -529,6 +573,10 @@ pub(crate) enum PluginCommands {
         /// Force reinstallation
         #[arg(long, action = clap::ArgAction::SetTrue)]
         force: bool,
+        /// Output the install result as JSON, including `commandPrinted` and
+        /// `commandFailed` (REQ-121)
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        json: bool,
     },
     /// List installed plugins
     List {
@@ -572,6 +620,9 @@ pub(crate) enum PluginCommands {
         /// Path of the plugin directory or marketplace manifest to validate
         #[arg(value_name = "PATH")]
         path: String,
+        /// Treat warnings as errors (non-zero exit code when any warning is reported)
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        strict: bool,
     },
     /// Show detailed information about a plugin
     Details {

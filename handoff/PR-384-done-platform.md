@@ -15,4 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 17:30
+**Done：** 2026-12-19 17:30（補結案標記：收尾已於該時間完成，稽核 CLOSE_RE 只認 Done）
 herdr 通知 lead（wD:pT）已送達（state_change_seq 30301，agent_status done）。不通知 coordinator。

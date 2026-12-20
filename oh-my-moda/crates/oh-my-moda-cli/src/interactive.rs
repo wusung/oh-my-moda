@@ -11,7 +11,6 @@ use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
 mod goal_command;
 mod goal_loop;
-mod prompt_sigint;
 
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
 /// when prompt suggestions are enabled (FR-249-04, numbered).
@@ -94,17 +93,17 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
     // FR-249-01 / AC-249-01：前四行 = Session（app.rs 已印）、單行啟動警告（多條合併）、版本號、
     // 然後才是「Type /help for available commands.」。
-    let (mut settings, warnings) = collect_startup_warnings(
+    let (mut settings, mut warnings) = collect_startup_warnings(
         args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(),
     );
+    crate::setup::auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings); // D-057 閘門套用後才決定 D-070 說明
     if !warnings.is_empty() { eprintln!("{}", warnings.join(" ; ")); }
     println!("{}", ommd_version());
     println!("Type /help for available commands.");
     io::stdout().flush().unwrap();
 
     let current_dir = current_dir_display();
-    apply_permission_mode(&mut settings, args.permission_mode); // D-057
-    let settings = Arc::new(settings);
+    let settings = Arc::new(crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools)); // REQ-013
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
     // D-056：與 -p 共用 settings.model_name()；ANTHROPIC_MODEL 只當舊名，見 settings.rs。
@@ -151,7 +150,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             }
         }
     }
-    // Register BashTool for /run command
+    oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), args.name.clone()), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
     agent.register_tool(oh_my_moda_agent::tool::BashTool::new());
     // FR-045-02/03/04: load the plugin archive downloaded from --plugin-url.
     if !args.safe_mode {
@@ -165,16 +164,16 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 std::process::exit(1);
             }
         }
-        // Extracted files live in the agent-owned temp dir; drop the
-        // downloaded archive now.
+        // Extracted files live in the agent-owned temp dir; drop the downloaded archive now.
         }
     }
+    crate::session_plugins::load_installed_plugins(&mut agent, args.safe_mode, args.bare); // D-092：在 --plugin-dir/--plugin-url 之後，明確指定者優先
     // REQ-200: render tool calls/results and intermediate model text in the
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
     agent.render_tool_events = true;
     attach_history(&mut agent, active_session, is_teleport);
-    let agent = Arc::new(std::sync::Mutex::new(agent));
+    let agent = Arc::new(std::sync::Mutex::new(crate::tools::drop_denied_tools(agent))); // REQ-013：裸名 deny 的工具自模型移除
 
     // Initialize SlashCommandHandler
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
@@ -314,22 +313,23 @@ fn read_stdin_units(
     paste_session: &mut Option<(String, String)>,
     paste_state: &mut PasteState,
 ) -> Option<Vec<String>> {
+    let _leave = oh_my_moda_cli::statusline::LeavePromptOnDrop; // REQ-076：讀到輸入即停止就地改寫狀態列
     // SA-074 / REQ-016 AC-016-01：初始 prompt（含 `--run --print "<p>"`）一律送出，不只回顯。
     if let Some(q) = pending_prompt.take() {
         println!("{q}");
         return Some(vec![format!("{q}\n")]);
     }
     // REQ-016 FR-016-03：等待提示列輸入期間接管 Ctrl+C（第一次提示、第二次正常結束 rc 0）。
-    let sigint = prompt_sigint::PromptSigint::install(is_interactive);
+    let sigint = crate::prompt_sigint::PromptSigint::install(is_interactive);
     let next = oh_my_moda_cli::line_input::next_stdin_line(is_interactive);
     drop(sigint);
     match next {
         NextLine::Eof => None,
         NextLine::Skip => Some(vec![]),
         NextLine::Line(mut raw) => {
-            prompt_sigint::reset();
+            crate::prompt_sigint::reset();
             // 預先輸入不做 drain 併入（各行各自提交）；阻塞後資料塊視為貼上爆發（FR-201-02，AC-201-01/05）。
-            if is_interactive && !stdin_pre_typed {
+            if oh_my_moda_cli::line_input::may_drain_stdin(is_interactive, stdin_pre_typed) {
                 drain_available_stdin(&mut raw, false);
             }
             let mut inputs = Vec::new();
@@ -434,7 +434,7 @@ async fn handle_input_line(
         return false;
     }
     if crate::setup::model_unset::block_unset_turn(agent).await { return true; } // D-064：未設模型不送請求
-    let result = agent.lock().unwrap().run(input.to_string(), None).await;
+    let result = goal_loop::run_turn(agent, input.to_string(), active_session).await; // SA-118：可中斷
     if result.is_err() {
         *model_err = true;
     } else {

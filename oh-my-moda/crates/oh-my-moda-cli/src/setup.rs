@@ -4,6 +4,7 @@ use oh_my_moda_agent::tool::worktree_access;
 use serde_json::Value;
 use std::path::Path;
 
+pub(crate) mod auto_mode_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
 
 /// Copy a directory recursively from `src` to `dst`.
@@ -103,11 +104,22 @@ pub(crate) fn check_restricted_dry_run(args: &Args) {
 /// An unreadable or invalid --mcp-config is fatal (exit 1): silently ignoring
 /// the file would be worse than failing fast. In strict mode with no
 /// --mcp-config, an empty allow-list is returned (no MCP servers may load).
+/// D-052: outside strict mode, servers from the local／project／user scopes are
+/// merged in (`commands::mcp::session_load`); --mcp-config entries win on name clashes.
 pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
     check_restricted_dry_run(args);
-    match args.mcp_config.as_deref() {
+    // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
+    let denied = match oh_my_moda_config::denied_mcp::DeniedMcpServers::load() {
+        Ok(denied) => denied,
+        Err(e) => {
+            eprintln!("Error: {:#}", e);
+            std::process::exit(1);
+        }
+    };
+    let flag = match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
             Ok(cfg) => {
+                let cfg = denied.filter_mcp_config(cfg);
                 let names = cfg.server_names().join(", ");
                 if args.strict_mcp_config {
                     eprintln!(
@@ -131,6 +143,25 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             }
             McpConfig::empty()
         }
+    };
+    if args.strict_mcp_config {
+        return flag;
+    }
+    let scoped = crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);
+    crate::commands::mcp::session_load::merge_flag(scoped, flag)
+}
+
+/// D-052: interactive sessions ask about unapproved `.mcp.json` servers; `-p` skips
+/// them with a one-line notice; subcommands (`ommd mcp list`…) skip them silently.
+fn mcp_pending_policy(args: &Args) -> crate::commands::mcp::session_load::PendingPolicy {
+    use crate::commands::mcp::session_load::PendingPolicy;
+    use std::io::IsTerminal;
+    if args.command.is_some() {
+        PendingPolicy::Skip { notice: false }
+    } else if !args.print && std::io::stdin().is_terminal() {
+        PendingPolicy::Ask
+    } else {
+        PendingPolicy::Skip { notice: true }
     }
 }
 
@@ -196,18 +227,28 @@ pub(crate) fn collect_startup_warnings(
     settings.permissions.mode = gate_mode;
     settings.permissions.prompts = gate_prompts;
     if let Some(raw) = fallback_model {
-        // CLI override (FR-174-05): same parse rules as settings; an all-invalid
-        // value is treated as unspecified and the settings chain (if any) remains.
-        // FR-174-13／FR-175-10：依模型政策過濾（全部移除 → 視同未指定）。
+        // CLI override (FR-174-05)：parse-stage 純解析；空值／全無效視為未指定，保留
+        // merge_and_validate 解析出的 settings 鏈。模型政策過濾屬 filter-stage（FR-174-13／
+        // FR-175-10），僅於此處執行一次；旗標存在但全部被剔除時鏈視同未設並發單一警告。
         let primary = settings.model_name();
         let (chain, fwarnings) =
-            oh_my_moda_config::settings::parse_fallback_model_flag(raw, &primary, &settings.model_policy);
+            oh_my_moda_config::settings::parse_fallback_model_flag(raw, &primary);
         for w in fwarnings {
             warnings.push(format!("warning: {w}"));
         }
         if let Some(chain) = chain {
-            settings.fallback_model = Some(chain);
+            let (kept, removed) = oh_my_moda_config::model_policy::filter_fallback_chain(
+                &chain,
+                &settings.model_policy,
+            );
+            if removed > 0 {
+                warnings.push(format!(
+                    "warning: fallbackModel：{removed} 個條目被模型政策移除"
+                ));
+            }
+            settings.fallback_model = if kept.is_empty() { None } else { Some(kept) };
         }
+        // chain is None：parse-stage 空值，視同未指定，settings 鏈保留（FR-174-05）。
     }
     if settings.permissions.prompts == PermissionPrompts::Auto {
         if let Some(w) = auto_permission_prompts_warning() {
@@ -240,8 +281,10 @@ pub(crate) fn load_settings(
     fallback_model: Option<&str>,
     autocompact: Option<&str>,
 ) -> Settings {
-    let (settings, warnings) =
+    let (settings, mut warnings) =
         collect_startup_warnings(permission_prompts, safe_mode, fallback_model, autocompact);
+    // D-070：auto 模式且未明示 --permission-prompts auto → 如實說明由分類器判定。
+    warnings.extend(auto_mode_notice::auto_mode_classifier_notice(&settings));
     for line in &warnings {
         eprintln!("{line}");
     }
@@ -263,11 +306,16 @@ pub(crate) fn apply_permission_mode(settings: &mut Settings, mode: Option<Permis
     settings.permissions.prompts = gate_prompts;
 }
 
-/// D-057：`load_settings` ＋ `apply_permission_mode`（CLI 入口共用；`prompts` 由呼叫端給，
+/// D-057：載入 settings ＋ `apply_permission_mode`（CLI 入口共用；`prompts` 由呼叫端給，
 /// 讓 `--print` 傳入其 deny 預設）。
 pub(crate) fn load_cli_settings(args: &Args, prompts: Option<PermissionPrompts>) -> Settings {
-    let mut settings = load_settings(prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
-    apply_permission_mode(&mut settings, args.permission_mode);
+    let (mut settings, mut warnings) =
+        collect_startup_warnings(prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+    // D-070：旗標套用後才決定 auto 模式說明（--permission-mode 可覆寫 settings defaultMode）。
+    auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings);
+    for line in &warnings {
+        eprintln!("{line}");
+    }
     settings
 }
 
@@ -281,16 +329,16 @@ pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> 
     let model = model_override
         .map(str::to_string)
         .unwrap_or_else(|| settings.model_name());
-    // FR-079-01／AC-079-03：未設定其他 API Key 時，以已儲存的長效
-    // setup-token 作為非互動認證的憑證（不以明文寫入日誌，NFR-079-04；
-    // 網路交換僅 TLS，NFR-079-03）。
-    let api_key = settings
-        .model_api_key()
-        .or_else(|| crate::commands::setup_token::load_setup_token());
-    AnthropicModel::new(
-        settings.model_endpoint_or_default(),
-        api_key,
-        model,
+    // REQ-221 FR-221-08：每次請求重新解析（設定檔 > 憑證庫 > env），`auth login`／`/login`／
+    // `/logout` 在同一 session 立即生效。FR-079-01／AC-079-03：都沒有時以已儲存的長效
+    // setup-token 作為憑證（不以明文寫入日誌，NFR-079-04；網路交換僅 TLS，NFR-079-03）。
+    let resolver_settings = settings.clone();
+    AnthropicModel::new(settings.model_endpoint_or_default(), None, model).with_key_resolver(
+        std::sync::Arc::new(move || {
+            resolver_settings
+                .model_api_key()
+                .or_else(crate::commands::setup_token::load_setup_token)
+        }),
     )
 }
 
@@ -369,4 +417,29 @@ pub(crate) fn apply_config(args: &mut Args) {
             }
         }
     }
+    apply_debug(args);
+}
+
+/// REQ-016：依 `--debug [filter]`／`--debug-file <path>` 啟用偵錯模式（在 `--config` 覆寫之後）。
+/// `--debug-file` 無法開啟時印出錯誤並以 exit 1 結束；無效過濾器只警告（NFR-016-03）。
+pub(crate) fn apply_debug(args: &Args) {
+    use oh_my_moda_config::debug;
+    match debug::init(args.debug.as_deref(), args.debug_file.as_deref()) {
+        Ok(warnings) => warnings.iter().for_each(|w| eprintln!("{w}")),
+        Err(e) => {
+            eprintln!("Error: {e}");
+            std::process::exit(1);
+        }
+    }
+    let Some(cfg) = debug::config() else { return };
+    // 權限分類器既有的 debug 管道（REQ-180）與 --debug-file 寫同一檔。
+    if let Some(f) = debug::file_handle() {
+        use oh_my_moda_agent::classifier::{set_debug_sink, DebugSink};
+        set_debug_sink(Some(std::sync::Arc::new(DebugSink::File(std::sync::Arc::new(std::sync::Mutex::new(f))))));
+    }
+    debug::log_with("startup", || {
+        let cwd = std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default();
+        let mode = if args.print { "print" } else if args.command.is_some() { "subcommand" } else { "interactive" };
+        format!("ommd {} starting; mode={mode}; cwd={cwd}; debug filter: {}", crate::ommd_version(), cfg.filter.describe())
+    });
 }

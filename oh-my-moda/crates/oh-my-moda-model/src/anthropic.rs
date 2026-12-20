@@ -214,12 +214,17 @@ pub struct AnthropicModel {
     client: Client,
     endpoint: String,
     api_key: Option<String>,
+    /// REQ-221：每次請求重新解析金鑰（設定檔 > 憑證庫 > env），登入／登出同一 session 立即生效。
+    key_resolver: Option<KeyResolver>,
     model: String,
     timeouts: ClientTimeouts,
     retry: RetryPolicy,
     /// `Some(n)`：固定預設（只認 `OMMD_MAX_TOKENS`，否則 n）；`None`：主迴圈解析（D-060）。
     fixed_max_tokens: Option<u32>,
 }
+
+/// 每次請求呼叫的金鑰解析器（回傳機密值，呼叫端不得記錄）。
+pub type KeyResolver = std::sync::Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
 impl AnthropicModel {
     /// Create a new AnthropicModel.
@@ -245,6 +250,7 @@ impl AnthropicModel {
             client: timeouts.build_client(),
             endpoint,
             api_key,
+            key_resolver: None,
             model,
             timeouts,
             retry: RetryPolicy::default(),
@@ -252,7 +258,22 @@ impl AnthropicModel {
         }
     }
 
-    /// 未設 `--max-tokens`／`OMMD_MAX_TOKENS`／`CLAUDE_CODE_MAX_OUTPUT_TOKENS` 時的 `max_tokens`（預設 32000；D-048 critique 用）。
+    /// REQ-221：以解析器取代固定金鑰（`api_key` 為 `None` 時使用；每次請求重新呼叫）。
+    pub fn with_key_resolver(mut self, resolver: KeyResolver) -> Self {
+        self.key_resolver = Some(resolver);
+        self
+    }
+
+    /// 無金鑰錯誤（AC-221-02：提示 `ommd auth login`；只含 host，不含憑證）。
+    fn missing_key_error(&self) -> anyhow::Error {
+        anyhow::anyhow!(
+            "no API key configured for model endpoint host {}: run `ommd auth login` (or /login in interactive mode), or set OMMD_AUTH_TOKEN or OMMD_API_KEY",
+            self.host()
+        )
+    }
+
+    /// 固定預設（D-048 critique；D-060 Redo 恢復 rc.11）：只認 `--max-tokens`／`OMMD_MAX_TOKENS`，
+    /// 否則用 `max_tokens`；不讀 `CLAUDE_CODE_MAX_OUTPUT_TOKENS`、不抓模型清單。
     pub fn with_default_max_tokens(mut self, max_tokens: u32) -> Self {
         self.fixed_max_tokens = Some(max_tokens);
         self
@@ -295,12 +316,7 @@ impl AnthropicModel {
     /// Same base URL and credentials as the chat endpoint. Error messages
     /// carry the host only, never credentials.
     pub async fn list_models(&self) -> Result<Vec<String>, anyhow::Error> {
-        let api_key = self.get_api_key().ok_or_else(|| {
-            anyhow::anyhow!(
-                "no API key configured for model endpoint host {}: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY",
-                self.host()
-            )
-        })?;
+        let api_key = self.get_api_key().ok_or_else(|| self.missing_key_error())?;
         let url = self.models_url();
         let host = self.host();
         let response = timeout(
@@ -346,6 +362,7 @@ impl AnthropicModel {
     fn get_api_key(&self) -> Option<String> {
         self.api_key
             .clone()
+            .or_else(|| self.key_resolver.as_ref().and_then(|f| f()))
             .or_else(|| {
                 std::env::var("OMMD_AUTH_TOKEN")
                     .ok()
@@ -391,12 +408,7 @@ impl Model for AnthropicModel {
         tools: Option<Vec<Value>>,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<Generation, anyhow::Error> {
-        let api_key = self.get_api_key().ok_or_else(|| {
-            anyhow::anyhow!(
-                "no API key configured for model endpoint host {}: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY",
-                self.host()
-            )
-        })?;
+        let api_key = self.get_api_key().ok_or_else(|| self.missing_key_error())?;
 
         let max_tokens = match self.fixed_max_tokens {
             Some(default) => fixed_default_max_tokens(default),
@@ -450,6 +462,7 @@ impl Model for AnthropicModel {
             client: self.client.clone(),
             endpoint: self.endpoint.clone(),
             api_key: self.api_key.clone(),
+            key_resolver: self.key_resolver.clone(),
             model: model.to_string(),
             timeouts: self.timeouts,
             retry: self.retry,

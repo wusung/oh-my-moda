@@ -31,50 +31,22 @@ pub(crate) fn effective(
     }
 }
 
-/// 依 `--label` 前綴（不分大小寫）過濾所有類別中的規則。
+/// 依 `--label` 過濾所有類別中的規則：規則字串包含該字串（不分大小寫）即保留。
+///
+/// D-044 起規則是 Claude Code 格式的自然語言字串，沒有獨立 label 欄位，改對規則字串做子字串比對
+/// （舊格式規則的字串以 label 開頭，原本的前綴比對結果仍包含在內）。
 pub(crate) fn filter_by_label(
     settings: &oh_my_moda_config::settings::AutoModeSettings,
-    prefix: &str,
+    needle: &str,
 ) -> oh_my_moda_config::settings::AutoModeSettings {
-    let p = prefix.to_ascii_lowercase();
-    oh_my_moda_config::settings::AutoModeSettings {
-        environment: settings
-            .environment
-            .as_ref()
-            .map(|v| {
-                v.iter()
-                    .filter(|r| r.label.to_ascii_lowercase().starts_with(&p))
-                    .cloned()
-                    .collect()
-            }),
-        allow: settings
-            .allow
-            .as_ref()
-            .map(|v| {
-                v.iter()
-                    .filter(|r| r.label.to_ascii_lowercase().starts_with(&p))
-                    .cloned()
-                    .collect()
-            }),
-        soft_deny: settings
-            .soft_deny
-            .as_ref()
-            .map(|v| {
-                v.iter()
-                    .filter(|r| r.label.to_ascii_lowercase().starts_with(&p))
-                    .cloned()
-                    .collect()
-            }),
-        hard_deny: settings
-            .hard_deny
-            .as_ref()
-            .map(|v| {
-                v.iter()
-                    .filter(|r| r.label.to_ascii_lowercase().starts_with(&p))
-                    .cloned()
-                    .collect()
-            }),
-    }
+    let n = needle.to_lowercase();
+    settings.map_categories(|rules| {
+        rules
+            .iter()
+            .filter(|r| r.as_text().to_lowercase().contains(&n))
+            .cloned()
+            .collect()
+    })
 }
 
 /// `ommd auto-mode` 子命令群組的分發入口。

@@ -1,36 +1,62 @@
 **Task ID:** SA-221
-**PR:** #269 https://github.com/wusung/oh-my-moda/pull/269
-**分支：** SA-221-swe-20261593
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-221-swe-20261593
-**Head：** b856bca4259ea93698ba2b5a00ee067ff372d29b
-**標題：** SA-221: 實作登入功能（REQ-221）
-**開立：** task_pr.py 2026-12-17 13:41:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #462 https://github.com/wusung/oh-my-moda/pull/462
+**分支：** SA-221-swe-20261920
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-221-swe-20261920
+**Head：** 69635a5b1d97f0cc2a3a4c1d78d9015c28bcff62
+**標題：** Redo 請求路徑依優先序讀憑證庫＋憑證庫改 ~/.ommd/.credentials.json＋/login /logout
+**開立：** task_pr.py 2026-12-20 16:05:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-221
-分支: SA-221-swe-20261593
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-221-swe-20261593/oh-my-moda
-派工單: handoff/SA-221（交付 platform 合併工作）
+**Task ID:** SA-221（Redo：rc.6 驗收 FAIL #2 #3 #4 #5 #9，PM 判定 2026-12-20 08:40）
+**分支：** SA-221-swe-20261920
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-221-swe-20261920
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-221-swe-20261920.md（本輪：handoff/SA-221-swe-20262006.md）
+**驗收檔：** /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-221.md（以最後的 PM 判定段為正本）
 
-git log --oneline main..HEAD:
-b856bca4 SA-221: 實作登入功能（REQ-221）
+```
+69635a5b1 SA-221: merge main，解 auth/mod.rs active_provider 與 D-064 衝突；sa221 整合測試補設 OMMD_MODEL
+689ba812e SA-221: 再 merge main，解 anthropic.rs with_default_max_tokens 註解與 with_key_resolver 插入點衝突
+2b34e2811 SA-221: merge main，解 config/lib.rs 模組清單（credentials／debug）衝突
+34472352b SA-221: merge main，解 anthropic.rs generate 與 D-049 衝突
+3e9fd3eb9 SA-221: merge main，解 settings.rs 與 REQ-013 allowed_tools 衝突
+856a1d008 SA-221: merge main，解 anthropic.rs／module-baseline.json 與 D-048 衝突
+db3283953 SA-221: Redo 模型請求路徑依 FR-221-08 讀憑證庫、憑證庫改 ~/.ommd/.credentials.json、/login /logout
+```
+（`git log --oneline --first-parent main..HEAD`）
 
-改動與原因：
-- crates/oh-my-moda-cli/src/commands/auth/{mod,login,logout,status}.rs：實作 ommd auth login/logout/status 三個子命令（REQ-221 M0-M2），moda 為預設 provider；TTY 以 echo-disabled 提示讀取並設 5 分鐘逾時，非 TTY 讀 stdin 一行；upsert 憑證至 ~/.ommd/.credentials.json（檔案 0600、目錄 0700、temp file + rename）。
-- crates/oh-my-moda-cli/src/commands/auth/login/tests.rs：新增 parse_provider_selection 單元測試（9 筆）。
-- crates/oh-my-moda-cli/src/commands/auth/status/tests.rs：新增 build_status_report 單元測試（未登入 / env / store / config / oauth / 跨 provider），以 ENV_GUARD Mutex 序列化 set_var/remove_var。
-- crates/oh-my-moda-agent/src/auth/{mod,credential,tests}.rs：CredentialView method 以 kebab-case 序列化（api-key/oauth/device/none，不改存檔格式）；resolve_auth_source 依 FR-221-08 優先順序（設定檔 > store OAuth/device > store API key > 環境變數 > none）解析認證來源，並新增 8 筆單元測試，以 ENV_GUARD 序列化。
-- crates/oh-my-moda-cli/src/commands/setup_token/tests.rs：加 SUB_ENV_GUARD Mutex，序列化 HOME / OMMD_CLAUDE_SUBSCRIPTION_ACTIVE 動態環境變數測試，消除多執行緒 flaky；邏輯不變。
-- crates/oh-my-moda-cli/tests/auth_status.rs：新增整合測試（黑箱，獨立 HOME tempdir），驗證登入→credential 檔案 0600→status source=credential-store→登出兩次皆 exit 0→回到未登入，且斷言憑證值不出現在 status JSON。
+## 本輪（swe-20262006，2026-12-20）：解 main 衝突
+- 退回原因：PR #462（head 689ba812e）與 main 衝突（handoff/SA-221-verify-fail.md 最後一段）。
+- `git merge main`（ace979cf2，落後 105 commit，未 rebase），唯一衝突 `oh-my-moda-agent/src/auth/mod.rs` `active_provider`：
+  - 本分支：回傳 provider id `DEFAULT_PROVIDER`（PM rc.6 判定 #5：`activeProvider` 須為 provider id，不得為模型名）。
+  - main D-064：回傳 `settings.resolved_model()`，未設模型才退回 `DEFAULT_AUTH_PROVIDER`。
+  - 取本分支版；D-064 的目的（未設模型時不回傳模型名 "moda"）在本分支版仍成立；`DEFAULT_AUTH_PROVIDER` 在 main 無其他引用，一併移除。
+- `tests/sa221_auth_request_path.rs`：D-064 起 `-p` 未設模型直接報錯，merge 後 4 個測試失敗；比照 D-064 對既有整合測試的做法，明確設 `OMMD_MODEL`。只改測試。
 
-驗收條件：
-- cargo check --workspace --tests：EXIT=0
-- cargo test --workspace --no-fail-fast：全部綠（含新增測試）
-- scripts/py/module_lint.py：MODULE-LINT OK 211（無新違規；SHRINK 僅為既存檔案因上層合併）
-- 端對端冒煙：status 未登入 loggedIn=false/method=none/source=none；登入成功後檔案 0600 且 status source=credential-store；--method oauth 報「第一階段僅支援 api-key」；logout x2 冪等且 exit 0；憑證值不出現在 stdout/stderr/status JSON。
+## 本機驗證（merge 後）
+- `cargo check --workspace --tests`：Finished，0 error。
+- 本任務測試：`sa221_auth_request_path` `test result: ok. 4 passed; 0 failed`；`auth_status` `ok. 6 passed`；agent `auth` `ok. 10 passed`；config `credentials` `ok. 7 passed`。
+- `cargo test --workspace --no-fail-fast`：128 suites，1671 passed / 17 failed：
+  - 14 個為 main 共同失敗（D-064 後未設模型），測試檔與 main 相同：`d060_max_tokens` 5 個（D-060 Redo 負責）、`sa104_background_flow` 1、`sa133_unchecked_action` 5、`sa202`／`sa202_interactive_tools` 3（MAIN-CI-fail-b3edeebdc874 負責，見 handoff/MAIN-CI-fail-b3edeebdc874-verify-fail.md）。非本單範圍，未改。
+  - `d018_input_echo` 2 個：既有 PTY flaky，`--test-threads=1` 重跑 `ok. 4 passed; 0 failed`。
+  - `commands::plugin::install::tests::run_install_commands_aggregates_any_failure`：並行 flaky，單獨重跑 `ok. 1 passed`；`commands/plugin` 與 main 無差異。
+- `module_lint.py`：MODULE-LINT OK 443。
+- 推送前 `git merge-tree --write-tree HEAD main`（main 014ab14d1）無衝突。
 
-PR 紀錄: handoff/SA-221-merge-platform.md
+## Redo 主體（前輪，不變）
+1. 請求路徑依優先序取金鑰：`oh_my_moda_config::credentials::resolve_with`（設定檔 > 憑證庫（OAuth／Device 先於 ApiKey）> `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`／`MODA_API_KEY`）；`Settings::model_api_key()` 與 `auth::resolve_auth_source` 共用。
+2. 憑證庫 `~/.ommd/.credentials.json`（0600，目錄 0700），舊 `~/.moda/auth.json` 自動遷移。
+3. 同 session 立即生效：`AnthropicModel::with_key_resolver`。
+4. 無金鑰錯誤提示 `ommd auth login`／`/login`（`missing_key_error()`）。
+5. `activeProvider` 回傳 provider id；`loggedIn` 由實際來源判定。
+6. TTY `auth login` 不回顯提示。
+7. 互動 `/login`、`/logout`。
+
+## 驗收條件
+下一輪 qa 重驗 AC-221-01～09 全部 9 條，包含 #6 logout。
+
+## 未做
+- main 共同失敗的 14 個測試：屬 D-060 Redo 與 MAIN-CI-fail-b3edeebdc874，本單不改（避免衝突）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**已合入：** PR #269 2f7704f8f6f070cc100cbb90f092691350fc864f（pr_merge.py）
+**已合入：** PR #462 3fbdcc12088e6563ccd55b4efee033147c0c77d8（pr_merge.py）

@@ -224,3 +224,33 @@ async fn system_prompt_has_base_prompt_with_append_after_it() {
     let append_idx = sys.find("APPEND_MARKER_XYZ").expect("append 缺失");
     assert!(base_idx < append_idx, "append 必須疊加在 base prompt 之後");
 }
+
+#[tokio::test]
+async fn system_prompt_sent_to_model_contains_environment_block() {
+    // SA-249／REQ-238 AC-238-01～03：送出給模型的 system 訊息必須含環境段落
+    //（cwd 絕對路徑、platform 含架構、當日日期），且位於 base prompt 之後。
+    // 其他測試會並行 set_current_dir，故不比對確切 cwd，只驗證為絕對路徑。
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let model = Arc::new(CapturingModel { prompts: prompts.clone() });
+    let agent = Agent::new(model, Arc::new(Settings::default()));
+    let result = agent.run("Hello".to_string(), None).await;
+    assert!(result.is_ok(), "agent.run 必須成功：{result:?}");
+    let captured = prompts.lock().unwrap();
+    let payload: serde_json::Value =
+        serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
+    let sys = payload[0]["content"].as_str().expect("system content");
+    assert_eq!(payload[0]["role"], "system");
+    let env_idx = sys.find("## Environment (REQ-238)").expect("環境段落缺失");
+    let base_idx = sys.find("You are ommd").expect("base prompt 缺失");
+    assert!(base_idx < env_idx, "環境段落必須位於 base prompt 之後");
+    let cwd_line = sys.lines().find(|l| l.starts_with("- cwd: ")).expect("cwd 缺失");
+    let cwd = cwd_line.trim_start_matches("- cwd: ");
+    assert!(std::path::Path::new(cwd).is_absolute(), "cwd 必須為絕對路徑：{cwd}");
+    let platform = sys.lines().find(|l| l.starts_with("- platform: ")).expect("platform 缺失");
+    assert!(platform.contains(std::env::consts::ARCH), "platform 必須含架構：{platform}");
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    assert!(sys.contains(&format!("- date: {today}")), "date 必須為當日 {today}");
+}

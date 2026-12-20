@@ -1,43 +1,52 @@
 **Task ID:** SA-210
-**PR:** #219 https://github.com/wusung/oh-my-moda/pull/219
-**分支：** SA-210-swe-20261510
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261510
-**Head：** 052182f475e515f5123c0b40c16b8c8a6611b9ee
-**標題：** SA-210: 修正 CI lint job=lint FAIL（interactive_loop 拆分輔助函式）並簽記根因教訓
-**開立：** task_pr.py 2026-12-16 23:06:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #489 https://github.com/wusung/oh-my-moda/pull/489
+**分支：** SA-210-swe-20261952
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952
+**Head：** 09785ee5cb85c0352c52f431a9d141d05ff06e91
+**標題：** Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串
+**開立：** task_pr.py 2026-12-20 19:23:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-210
-Branch: SA-210-swe-20261510
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261510
-PR: #219（同一張 PR 重推，修正後重新 review）
+**Task ID:** SA-210
+**分支：** SA-210-swe-20261952
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952
 
-本次修正與原因：
-- CI lint job FAIL（merge-guard 擋下 PR #219，SA-210-verify-fail.md「重驗：PR #219 CI FAIL（run 49817739093）」：CI FAIL 49817739093 job=lint）。
-  - 程式碼修正（已在 1ac3b56d）：將 interactive_loop 內的目前目錄顯示與底部提示符／狀態列印表拆為 current_dir_display() 與 repl_bottom_prompt() 兩個輔助函式，interactive_loop 從 289 行縮為 266 行，落在 AGENTS.md 單一函式 ≤ 100 行上限與基準 277 行內。module_lint --base main：MODULE-LINT OK 185；bash_lint main..HEAD：BASH-LINT OK 3。
-  - 本機驗證（swe worktree，cargo_gate 僅放行 check/test）：cargo check --workspace--tests 通過；cargo test --workspace--no-fail-fast 全綠（0 failed）。cargo clippy 僅在 GitHub Actions 執行（cargo_gate 擋本機 clippy），以 CI 作為最終判定。
-- render::input_prompt 已在 80470a3a 改回 ASCII `>`，符合 REQ-207 FR-207-03／09、AC-207-03／09（PM 釐清 2026-12-16，不變更 REQ-207）。
-- 本次 commit 052182f4 簽記 docs/notes/swe/SA-210.md 的 CI lint 失敗根因與教訓（swe-20261526 節）。
+## 本次修正與原因
+- 退回原因：PR #489 與 main 衝突（lead 處置：衝突在 `oh-my-moda-cli/src/render.rs`）。
+- `git merge main`（不 rebase）。衝突來自 main 的 SA-203 Redo（de0c4085b）：`fixed_bottom_status` 改為 `(mode, count)`＋模式標籤，字串為 `(Shift+Tab not supported)`；本分支把同一字串改回 REQ-207 FR-207-04 字面。
+- 解法：沿用 main 結構（`mode_indicator`、`goal_command.rs` 新簽名），基底字串用 FR-207-04：
+  - Manual：`⏵⏵ (shift+tab to cycle) esc to interrupt N agents`（AC-207-04、scripts/lib-roles.sh 閒置判定正規式）
+  - 其他模式：`<label> · (shift+tab to cycle) esc to interrupt N agents`（保留 SA-203 FR-203-05 模式標籤；SA-203.sh 2b 檢查「狀態行含 plan」仍成立）
+- `sa203_redo_status_mode.rs` 兩條精確斷言同步新字面（屬解衝突必要，未改 SA-203 其他行為）。
+- 前一輪 CI FAIL（scripts-e2e test_swe_facts_multi_wt）已由 3cfef490f 修正。
 
-git log --oneline main..HEAD:
-052182f4 SA-210: 簽記 CI lint job=lint FAIL（PR #219）根因與教訓（swe-20261526）
-1ac3b56d SA-210: 拆分 interactive_loop 輔助函式，使單一函式落在模組化上限
-80470a3a SA-210: 將 render::input_prompt 輸入提示符從 ❯ 改回 ASCII >，符合 REQ-207 FR-207-03／09 與 AC-207-03／09
-95c5a8a8 SA-210: 互動佈局固定底部區（❯ 輸入列、● 助手回應、分隔線與狀態列）
+## 本機驗證
+- `cargo check --workspace --tests`：通過
+- `cargo test --workspace --no-fail-fast`：passed 1738、failed 5。5 個失敗全是 `d060_max_tokens`（cli a/b/d、model f_moda×2），檔案與 main 相同，屬 main 既有互鎖，由 PR #514（D-060 Redo）修，不在本任務範圍（未實作，原因：屬其他任務 D-060）。
+- `module_lint.py`：MODULE-LINT OK
 
-驗收條件（REQ-207 AC-207-01 ~ AC-207-13）：
-- cargo check --workspace--tests：通過
-- cargo test --workspace--no-fail-fast：全綠（0 failed）
+## main..HEAD
+```
+09785ee5c SA-210: merge main 解 render.rs 衝突（SA-203 模式標籤＋REQ-207 FR-207-04 底部列字面）
+3cfef490f SA-210: 修 scripts-e2e test_swe_facts_multi_wt 夾具漏複製 task_ids.py（main 既有缺陷，blocker_backport 新增 import task_ids）
+567691127 Merge branch 'main' into SA-210-swe-20261952
+a7fcc48a2 SA-210: 第五次 merge main 解衝突筆記（module-baseline 取 main 再依實際值下修）
+04a757510 Merge branch 'main' into SA-210-swe-20261952
+0c797648a SA-210: merge main 解衝突（module-baseline.json loop_.rs run／run_streaming 取合併後實際值 128／205，process_tool_call 取 main 119）
+8573ed092 Merge branch 'main' into SA-210-swe-20261952
+7cf31be45 SA-210: merge main 解衝突（interactive.rs 保留 D-064 block_unset_turn 於 thinking_status::begin_turn 之前）
+691ca7a93 Merge branch 'main' into SA-210-swe-20261952
+44534c5a0 SA-210: merge main 解衝突（loop_.rs 取 main debug_tools::announce＋本分支 ThinkingIndicator；module-baseline 下修為實際值）
+f511807a4 Merge branch 'main' into SA-210-swe-20261952
+49a93ab3a SA-210: merge main 解衝突（module-baseline.json loop_.rs 取合併後實際值 1263）
+7543fc5ed SA-210: merge main 解衝突（interactive.rs 保留 SA-118 goal_loop::run_turn＋FR-207-05/06 begin_turn／print_completed）
+c829171fd SA-210: Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串
+```
 
-只修本任務的問題，不動與提示符無關的檔案。
-筆記：docs/notes/swe/SA-210.md 2026-12-16 swe-20261526 節（與修正同一個 commit 052182f4）。
+## 驗收條件
+- AC-207-04：底部列 `⏵⏵ (shift+tab to cycle) esc to interrupt N agents`
+- AC-207-05／06：`✻ Thinking… (<時間> · ↓ <tokens> tokens)` 進度列與 `Completed in <時間>` 摘要（非 TTY 不印）
+- AC-207-03／09：輸入提示符 ASCII `> `
+- AC-203-07：Shift+Tab 未支援由 docs 說明
 
-**已合入：** PR #219 062ce2df112a9420026c445d9b7fc0538b5b25fd（pr_merge.py）
-
-## Reply（協調員裁決，2026-12-17）
-
-**根因：** 部署二進位 ommd @ 78bf1e5c 建置自 release/v0.6.0 分支（Dec 15），該分支為單檔 main.rs 架構（251 行，內嵌 `mod interactive;` 等），與 main 的模組化架構（main.rs 僅 2 行分派，interactive.rs/session.rs 獨立模組）完全不同。PR #219 (SA-210) 已合入 main（merge commit 062ce2df），修正了 interactive_loop（拆分 current_dir_display()/repl_bottom_prompt() 輔助函式、提示符改回 `>`、固定底部區佈局），但 release/v0.6.0 未同步。`--print` 非互動模式正常（model endpoint 無誤），但互動模式下 `agent.run()` 路徑未產生助手回應，AC-207-02/05/06/11 失敗。**這不是原始碼缺陷，也不是需求待釐清，是部署管線／版本同步問題：release/v0.6.0 落後於 main，未重新建置部署。** 不以「缺陷」登記 PM defect。
-
-**裁決：** 修到好（擋出版，triage 裁決）。依 release.md 第 115-120 節 hotfix 流程：PM 執行 `bash scripts/release-plan.sh --hotfix v0.6.0 SA-210`，release.sh 從 v0.6.0 正式版 tag 重建 `hotfix/v0.6.1`，cherry-pick PR #219 合併（062ce2df），CI PASS 後部署並行槽並打正式版 v0.6.1，再以新二進位重跑 SA-210 驗收（AC-207-01~15 皆須 PASS）。
-
-**派發：** 派發 rel-swe 在 hotfix/v0.6.1 分支上執行同步＋重建＋重新驗收；完成後於本檔寫回執行結果與部署版本號。不直接 push main（handoff/ 為敏感路徑，需經 PR）；release/* 分支 agent 不得直接寫入（git-guard）。
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

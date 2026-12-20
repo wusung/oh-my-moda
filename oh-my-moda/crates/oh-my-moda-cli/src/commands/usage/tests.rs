@@ -19,14 +19,14 @@ fn assistant_entry(text: &str) -> HistoryEntry {
 #[test]
 fn stats_from_history_counts_input_output() {
     let entries = vec![user_entry("Hello world"), assistant_entry("Hi there!")];
-    let stats = stats_from_history(&entries);
+    let stats = stats_from_history(&entries, "claude-sonnet-4.5");
     assert_eq!(stats.total_input_tokens, estimate_tokens("Hello world"));
     assert_eq!(stats.total_output_tokens, estimate_tokens("Hi there!"));
 }
 
 #[test]
 fn stats_from_history_empty() {
-    let stats = stats_from_history(&[]);
+    let stats = stats_from_history(&[], "claude-sonnet-4.5");
     assert_eq!(stats.total_input_tokens, 0);
     assert_eq!(stats.total_output_tokens, 0);
     assert!(stats.models.is_empty());
@@ -70,18 +70,21 @@ fn model_price_known_and_unknown() {
     assert!(model_price("claude-haiku-3.5").is_some());
     assert!(model_price("claude-opus-4.5").is_some());
     assert!(model_price("unknown-model-xyz").is_none());
+    // 版號寫法與 provider 前綴、家族比對
+    assert!(model_price("anthropic/claude-sonnet-4-5").is_some());
+    assert!(model_price("moda-opus").is_some());
 }
 
 #[test]
 fn plan_breakdown_empty_when_no_resources() {
-    let breakdown = plan_breakdown(&[]);
+    let breakdown = plan_breakdown(&[], 0);
     assert!(breakdown.is_empty());
 }
 
 #[test]
 fn plan_breakdown_share_threshold() {
     let resources = &[("mcp-server-a", 150), ("mcp-server-b", 30), ("mcp-server-c", 20)];
-    let breakdown = plan_breakdown(resources);
+    let breakdown = plan_breakdown(resources, 200);
     // total = 200, shares: a=75%, b=15%, c=10% → all ≥10%
     assert_eq!(breakdown.len(), 3);
     assert_eq!(breakdown[0].name, "mcp-server-a");
@@ -93,7 +96,7 @@ fn plan_breakdown_share_threshold() {
 #[test]
 fn plan_breakdown_below_threshold_excluded() {
     let resources = &[("mcp-server-a", 95), ("mcp-server-b", 5)];
-    let breakdown = plan_breakdown(resources);
+    let breakdown = plan_breakdown(resources, 100);
     // total = 100, a=95% (≥10%), b=5% (<10%, excluded)
     assert_eq!(breakdown.len(), 1);
     assert_eq!(breakdown[0].name, "mcp-server-a");
@@ -108,11 +111,6 @@ fn model_price_table_has_expected_models() {
     assert_eq!(table.len(), 6);
 }
 
-#[test]
-fn managed_pricing_factor_defaults_to_one() {
-    let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
-    assert!((managed_pricing_factor(&settings) - 1.0).abs() < 0.001);
-}
 
 /// FR-081-06：`/usage-credits` 於非互動模式（-p）下不發任何網路請求，僅列印提示。
 #[test]
@@ -132,3 +130,6 @@ fn usage_credits_interactive_mode_only_print_hint() {
     assert!(out.contains("不發送任何網路請求"));
     assert!(!out.contains("http"));
 }
+
+#[cfg(test)]
+mod acceptance;

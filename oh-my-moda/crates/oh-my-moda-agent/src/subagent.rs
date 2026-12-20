@@ -8,6 +8,9 @@ use std::path::PathBuf;
 use std::fs::OpenOptions;
 use std::io::Write;
 
+mod builtin;
+pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
+
 /// Represents the isolation mode for a subagent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -129,16 +132,11 @@ impl SubagentManager {
         manager
     }
 
-    /// Register built-in agent types.
+    /// Register built-in agent types (D-050: single list in `subagent/builtin.rs`).
     fn register_builtin_agent_types(&self) {
-        let default_agent = AgentType {
-            name: "default".to_string(),
-            description: "General purpose agent".to_string(),
-            prompt: "You are a helpful AI assistant.".to_string(),
-            tools: vec![],
-            default_isolation: Some(IsolationMode::None),
-        };
-        self.register_agent_type(default_agent);
+        for agent_type in builtin_agent_types() {
+            self.register_agent_type(agent_type);
+        }
     }
 
     /// Register a new agent type. Overwrites any existing type with the same name.
@@ -183,7 +181,7 @@ impl SubagentManager {
     /// Create a new subagent of the specified type.
     pub fn create_subagent(&self, agent_type: &str, isolation: Option<IsolationMode>) -> Result<Uuid, Error> {
         let agent_type_def = self.get_agent_type(agent_type)
-            .ok_or_else(|| anyhow::anyhow!("Unknown agent type: {}", agent_type))?;
+            .ok_or_else(|| self.unknown_agent_type_error(agent_type))?;
 
         let isolation = isolation.unwrap_or_else(|| agent_type_def.default_isolation.unwrap_or(IsolationMode::None));
         let mut rng = rand::thread_rng();
@@ -344,6 +342,27 @@ impl SubagentManager {
             .unwrap_or_default()
     }
 
+    /// D-050: sorted names of all registered agent types (built-in + custom).
+    /// Agent 工具的 schema enum 與 subagent_type 檢查都以此為準。
+    pub fn agent_type_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .agent_types
+            .lock()
+            .map(|map| map.keys().cloned().collect())
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    /// D-050: error for an unregistered agent type, listing the available ones.
+    pub fn unknown_agent_type_error(&self, name: &str) -> Error {
+        anyhow::anyhow!(
+            "Unknown agent type: {}. Available agent types: {}",
+            name,
+            self.agent_type_names().join(", ")
+        )
+    }
+
     /// Get a specific agent type by name.
     pub fn get_agent_type(&self, name: &str) -> Option<AgentType> {
         self.agent_types.lock().ok().and_then(|map| map.get(name).cloned())
@@ -395,7 +414,7 @@ impl SubagentManager {
             ForwardTarget::AgentType { agent_type, prompt, task_id, metadata } => {
                 // Check if the agent type exists
                 if self.get_agent_type(&agent_type).is_none() {
-                    return Err(Error::msg(format!("Unknown agent type: {}", agent_type)));
+                    return Err(self.unknown_agent_type_error(&agent_type));
                 }
 
                 // Create a subagent of the specified type

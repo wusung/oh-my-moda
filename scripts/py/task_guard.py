@@ -10,7 +10,9 @@
 範圍：merge-base(<base>, <head>)..<head> 的淨改動（base＝refs/remotes/origin/main，同 PR diff）。
 規則（任一不符 → FAIL，原因逐條列出）：
   1. crates/ 外的 .rs 有新增／修改（不會被編譯，等於沒實作；刪除殘留檔不算）——只認 <RS>/crates/ 與 <RS>/<RS>/crates/。
-  2. <RS>/crates、<RS>/Cargo.toml、<RS>/Cargo.lock 完全沒有改動（程式碼任務沒有程式碼）；PR 說明有「**純文件：** 是」→ 略過。
+  2. <RS>/crates、<RS>/Cargo.toml、<RS>/Cargo.lock 完全沒有改動（程式碼任務沒有程式碼）；PR 說明有「**純文件：** 是」或「**純設定：** 是」→ 略過；
+     改動全是文件（.md、docs/）或 CI／工具設定（CONFIG_GLOBS，repo 根目錄或 <RS>/ 底下）且至少一個設定檔 → 不需標記即略過
+     （2026-12-20 MAIN-CI-fail-cd682be20296 PR #460 只改 deny.toml 須借用「純文件」標記；只改文件仍須標記）。
   3. <RS>/crates 淨刪除 > max_del（預設 150，環境 GUARD_MAX_DEL）且刪除行數 > 新增行數（疑似解衝突蓋掉他人程式碼）；
      PR 說明有「**大量刪除：** <理由>」（理由不可空白）→ 放行。
   4. 新增 bash 邏輯（scripts/py/bash_lint.py merge-base..head --brief 5）。
@@ -22,18 +24,20 @@
   `GUARD ERROR <原因>`（exit 2；git 失敗不當成空 diff）
 """
 import argparse
+import fnmatch
 import os
 import re
 import subprocess
 import sys
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import pr_lib  # noqa: E402
 import pr_policy  # noqa: E402
 
 DEFAULT_RS = "oh-my-moda"
-# 第一分支 \*\*\s*是：「**純文件：** 是」「**純文件:** 是（…）」（冒號後先是收尾的 **，再是「是」）；第二分支 是\s*\*\*：「**純文件： 是**」
-RE_DOC_ONLY = re.compile(r"^\s*\*\*純文件[：:]\s*(?:\*\*\s*是|是\s*\*\*)", re.M)   # 也收「**純文件： 是**」（2026-12-15 #159 粗體包到「是」被判沒標記，重推同 head 卡住）
-RE_BIG_DEL = re.compile(r"^\s*\*\*大量刪除(?:：|:)\*\*\s*\S", re.M)
+RE_DOC_ONLY, RE_CFG_ONLY, RE_BIG_DEL = pr_lib.RE_DOC_ONLY, pr_lib.RE_CFG_ONLY, pr_lib.RE_BIG_DEL   # 正本在 pr_lib（swe_facts.py 判「只改說明已修好」共用；2026-12-20）
+# 規則 2 視同文件的 CI／工具設定（相對 repo 根目錄或 <RS>/；fnmatch 的 * 可跨 /）
+CONFIG_GLOBS = ("deny.toml", ".github/*", "rustfmt.toml", ".rustfmt.toml", "clippy.toml", ".clippy.toml", ".cargo/config*", "rust-toolchain*")
 BASH_LINT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bash_lint.py")
 
 
@@ -67,6 +71,21 @@ def numstat(repo, mb, head, opts=(), paths=()):
 FIX_SCOPE = (".github/", "scripts/")
 
 
+def is_config(path, rs=DEFAULT_RS):
+    """CI／工具設定檔（CONFIG_GLOBS，repo 根目錄或 <RS>/ 底下）→ True。"""
+    rel = path[len(rs) + 1:] if path.startswith(f"{rs}/") else path
+    return any(fnmatch.fnmatchcase(rel, g) for g in CONFIG_GLOBS)
+
+
+def is_doc(path):
+    return path.endswith(".md") or path.startswith("docs/") or "/docs/" in path
+
+
+def config_only(paths, rs=DEFAULT_RS):
+    """改動全是文件或設定、且至少一個設定檔 → True（規則 2 不需標記）。"""
+    return any(is_config(p, rs) for p in paths) and all(is_config(p, rs) or is_doc(p) for p in paths)
+
+
 def _blob(repo, rev, path):
     """rev:path 的 blob id；不存在 → ""。"""
     r = subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", f"{rev}:{path}"], capture_output=True, text=True)
@@ -89,8 +108,8 @@ def check(repo, base, head, body="", rs=DEFAULT_RS, max_del=None, lint=True, fix
     if stray:
         fails.append(f"crates/ 外的 .rs 有改動（不會被編譯）：{' '.join(stray[:5])}{' …' if len(stray) > 5 else ''}")
     code = [p for p, _, _ in entries if p.startswith(f"{rs}/crates/") or p in (f"{rs}/Cargo.toml", f"{rs}/Cargo.lock")]
-    if not code and not RE_DOC_ONLY.search(body):
-        fails.append("crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」")
+    if not code and not (RE_DOC_ONLY.search(body) or RE_CFG_ONLY.search(body) or config_only([p for p, _, _ in entries], rs)):
+        fails.append("crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」，純設定任務寫「**純設定：** 是」")
     # 交接單只在主 tree 維護（2026-12-15 #160 帶入 SA-175 交接單舊版，本機 main 與 origin 衝突 3.5 小時）：
     # 只擋與本機 main 現行內容不同的 handoff 檔（swe 併本機 main 帶進尚未推送的交接單 commit，內容相同不衝突）
     ho = [p for p, _, _ in entries if p.startswith("handoff/") and _blob(repo, head, p) != _blob(repo, "main", p)]

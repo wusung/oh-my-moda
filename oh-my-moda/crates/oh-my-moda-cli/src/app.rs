@@ -67,7 +67,7 @@ fn fork_copy_history(
 /// REQ-061 / FR-061-02..03: `--fork-session` 與 `--resume <id|name>` / `--continue`
 /// 併用時，建立新的 session ID，將原會話歷史完整複製到新會話，原會話維持不變，
 /// 並回傳新 session ID。
-fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
+fn fork_session(store: &SessionStore, original_id: Uuid, task_override: Option<&str>) -> Uuid {
     let new_id = Uuid::new_v4();
     let original_path = store.messages_path(&original_id);
     let new_path = store.messages_path(&new_id);
@@ -81,7 +81,8 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
     let cwd = std::env::current_dir()
         .ok()
         .map(|p| p.to_string_lossy().into_owned());
-    let task = cwd.as_deref().and_then(|c| task_from_cwd(Path::new(c)));
+    let cwd_task = cwd.as_deref().and_then(|c| task_from_cwd(Path::new(c)));
+    let task = task_override.or(cwd_task.as_deref()).map(|t| t.to_string());
     let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
         id: new_id.to_string(),
         created_unix: now,
@@ -91,6 +92,7 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         name: None,
         cwd,
         task,
+        todos: None,
     };
     let serialized = serde_json::to_string_pretty(&new_record)
         .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)));
@@ -143,6 +145,51 @@ fn filter_task_compatible_sessions(
         .filter(|h| task_compatible(&h.task, &current_task))
         .collect()
 }
+/// --session-id 優先於 --continue／--resume：併用時印提示，不阻塞。
+fn session_id_precedence_notes(args: &Args) {
+    if args.continue_session {
+        eprintln!("Note: --session-id takes precedence over --continue");
+    }
+    if args.resume.is_some() {
+        eprintln!("Note: --session-id takes precedence over --resume");
+    }
+}
+
+/// --task 將會話綁定到指派的任務 ID，覆寫 cwd 推導的 task；回傳記錄是否有異動。
+fn bind_session_task(record: &mut oh_my_moda_agent::cli_session_store::SessionRecord, task: Option<&str>) -> bool {
+    let mut modified = false;
+    if let Some(task) = task {
+        if record.task.as_deref() != Some(task) {
+            record.task = Some(task.to_string());
+            modified = true;
+        }
+    }
+    modified
+}
+
+/// 會話記錄有異動或為新建會話時，序列化並原子寫回 session store；寫入失敗則 exit 1。
+fn persist_session_record(record: &oh_my_moda_agent::cli_session_store::SessionRecord, modified: bool, created: bool) {
+    if !modified && !created {
+        return;
+    }
+    let serialized = serde_json::to_string_pretty(record)
+        .map_err(|e| SessionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)));
+    match serialized {
+        Ok(s) => {
+            let dir = SessionStore::default_dir();
+            let path = dir.join(format!("{}.json", record.id));
+            if let Err(e) = atomic_write(&path, &s) {
+                eprintln!("Error: {}", e);
+                std::process::exit(1);
+            }
+        }
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
 /// --remote-control 以 prefix 產生 session suffix（純邏輯，與 async_main 分離）。
 fn remote_control_suffix(args: &Args, session_name: &str) -> String {
     let prefix_in_use = args.name.is_none()
@@ -317,23 +364,19 @@ pub(crate) async fn async_main(mut args: Args) {
             eprintln!("Note: --no-session-persistence is set; --resume will not load or save any session");
         }
     } else if let Some(raw) = args.session_id.as_deref() {
-        if args.continue_session {
-            eprintln!("Note: --session-id takes precedence over --continue");
-        }
-        if args.resume.is_some() {
-            eprintln!("Note: --session-id takes precedence over --resume");
-        }
+        session_id_precedence_notes(&args);
         match SessionStore::parse_id(raw) {
             Ok(id) => {
                 let store = SessionStore::with_default_dir();
                 match store.load_or_create(id) {
                     Ok((mut record, created)) => {
-                        if !created {
-                            require_task_match(&record);
-                        }
+                        let mut modified = bind_session_task(&mut record, args.task.as_deref());
+                        // 始終驗證 session task 與 cwd 推導的 task 一致（fail-closed）。
+                        // 新建會話時 task 來自 cwd；若給 --task 則以 --task 綁定指派任務，
+                        // 兩者不一致則拒絕，避免 swe-ommd task-mismatch（D-030）。
+                        require_task_match(&record);
                         resolved_session = Some(id);
                         // Apply --name and --pr
-                        let mut modified = false;
                         if let Some(name) = &args.name {
                             if record.name != Some(name.clone()) {
                                 record.name = Some(name.clone());
@@ -355,33 +398,8 @@ pub(crate) async fn async_main(mut args: Args) {
                                 }
                             }
                         }
-                        // Save if modified or if it was a newly created session
-                        if modified || created {
-                            let serialized = serde_json::to_string_pretty(&record)
-                                .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
-                            match serialized {
-                                Ok(s) => {
-                                    let dir = SessionStore::default_dir();
-                                    let path = dir.join(format!("{}.json", id));
-                                    match atomic_write(&path, &s) {
-                                        Ok(_) => {},
-                                        Err(e) => {
-                                            eprintln!("Error: {}", e);
-                                            std::process::exit(1);
-                                        }
-                                    }
-                                },
-                                Err(e) => {
-                                    eprintln!("Error: {}", e);
-                                    std::process::exit(1);
-                                }
-                            }
-                        }
-                        if created {
-                            eprintln!("Session: {} (created)", record.id);
-                        } else {
-                            eprintln!("Session: {} (loaded)", record.id);
-                        }
+                        persist_session_record(&record, modified, created);
+                        eprintln!("Session: {} ({})", record.id, if created { "created" } else { "loaded" });
                         if let Some(_pr_raw) = args.pr.as_deref() {
                             // We already normalized and set record.pr above, so we can just print
                             eprintln!("Session: {} tagged with PR {}", id, record.pr.as_deref().unwrap());
@@ -418,7 +436,7 @@ pub(crate) async fn async_main(mut args: Args) {
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
-                                Some(fork_session(&store, id))
+                                Some(fork_session(&store, id, args.task.as_deref()))
                             } else {
                                 Some(id)
                             };
@@ -461,7 +479,7 @@ pub(crate) async fn async_main(mut args: Args) {
                                 eprintln!("Session: {} (loaded)", rec.id);
                                 // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                                 resolved_session = if args.fork_session {
-                                    Some(fork_session(&store, id))
+                                    Some(fork_session(&store, id, args.task.as_deref()))
                                 } else {
                                     Some(id)
                                 };
@@ -490,7 +508,7 @@ pub(crate) async fn async_main(mut args: Args) {
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
-                                Some(fork_session(&store, id))
+                                Some(fork_session(&store, id, args.task.as_deref()))
                             } else {
                                 Some(id)
                             };
@@ -518,7 +536,7 @@ pub(crate) async fn async_main(mut args: Args) {
                                         eprintln!("Session: {} (loaded)", rec.id);
                                         // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                                         resolved_session = if args.fork_session {
-                                            Some(fork_session(&store, id))
+                                            Some(fork_session(&store, id, args.task.as_deref()))
                                         } else {
                                             Some(id)
                                         };

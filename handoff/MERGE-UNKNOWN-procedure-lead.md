@@ -49,3 +49,13 @@
 - 確認 git log --oneline main --grep 'MAIN-CI-fail-41b923d90cb2' 有輸出（2a8e8691 / 305bb0d6 / 895acfd8）
 - 確認 git worktree list 不含 MAIN-CI-fail-41b923d90cb2-swe-20261548
 - 確認本地不存在分支 MAIN-CI-fail-41b923d90cb2-swe-20261548（僅 remote，未操作）
+
+**Decision:** 經事實核對（triage 代 lead，2026-12-20），D-031 的合併單：無 D-031 worktree（`git worktree list | rg D-031` 無輸出），無本地分支（只剩 remotes/origin/D-031-swe-20261883，不操作遠端參照）；PR #420 已 MERGED（merge commit 68fb1b261），swe commit d1862ab7c 為 main 祖先；改動只在 scripts/（swe-ommd-start/reload/ensure.sh 偵測 `--task`），PR 說明標「純文件：是」，main 上沒有 crates 程式碼 commit，所以推進器判為 unknown。backlog D-031 為 Deployed，qa 驗收 PASS（52c8d53de）。判定作廢，移到 handoff/archive/（commit 9d28b0e7a），沒有本地分支可刪。**派給誰：** 無（已作廢，無須派工）**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/D-031-merge-platform.md **預計驗證方式:**
+- 確認 handoff/archive/D-031-merge-platform.md 存在、handoff/D-031-merge-platform.md 不存在
+- 確認 git log --oneline main --grep 'D-031' 有輸出（68fb1b261 / 6ed5dfa04 / 52c8d53de）
+
+**Decision:** 經事實核對，MAIN-CI-fail-904d240601a1 的合併單：本地分支 `MAIN-CI-fail-904d240601a1-sa043-sa074` 存在（亦有 remotes/origin/ 對應），無本地 worktree（原 merge-platform 記錄的 `/home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-904d240601a1-swe-20261220` 已不存在）。fix commit `09b458dca`（修 sa043/sa074_run_loop，D-060 GET /v1_models 衝突）不在 main 上（`merge-base --is-ancestor 09b458dca main` 為否）。backlog 列為 defect，PR #534 已開立。判定為**續做**：補建 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-904d240601a1-sa043-sa074`，並將合併單 Worktree 欄更正為該路徑。推進器下一輪 `merge_facts` 會判為 pending 進批次。**派給誰：** 無（已補正 Worktree，等推進器 batch 進入 review 佇列；pr-merge.sh 以 gh pr merge 合併 PR #534）**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-904d240601a1-merge-platform.md **預計驗證方式:**
+- 確認 git worktree list 含 `/home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-904d240601a1-sa043-sa074`
+- 確認 merge_facts 回傳 pending（已回傳：pending MAIN-CI-fail-904d240601a1 待批次驗證）
+- 確認 git log --oneline main --grep 'MAIN-CI-fail-904d240601a1' 後續會出現 09b458dca（PR #534 合入 main 後）
+- 確認 main CI sa043/sa074_run_loop 測試回綠

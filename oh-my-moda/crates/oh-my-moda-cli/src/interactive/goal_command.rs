@@ -4,6 +4,7 @@
 //! 因為 `main.rs` 已達模組化基準行數，不再在此追加 `mod` 宣告。
 
 use oh_my_moda_agent::Agent;
+use oh_my_moda_agent::goal::transcript::{self, GoalEvent};
 use oh_my_moda_agent::goal::{
     drop_goal, elapsed_seconds, goal_state, is_active, set_goal, GoalSetResult,
     GOAL_MAX_CONDITION_CHARS,
@@ -59,7 +60,10 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
     let sub = rest.split_whitespace().next().unwrap_or("");
     if matches!(sub, "clear" | "stop" | "off" | "reset" | "none" | "cancel") {
         match drop_goal(&mut guard.goal) {
-            Some(condition) => println!("Goal cleared: {condition}"),
+            Some(condition) => {
+                transcript::record(guard.history_recorder.as_ref(), GoalEvent::Cleared, &condition, None, &None);
+                println!("Goal cleared: {condition}");
+            }
             None => println!("No goal set."),
         }
         return None;
@@ -73,6 +77,7 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
     let replaced = is_active(&guard.goal);
     match set_goal(&mut guard.goal, condition.clone()) {
         GoalSetResult::Set => {
+            transcript::record(guard.history_recorder.as_ref(), GoalEvent::Set, &condition, None, &guard.goal);
             if replaced {
                 println!("Previous goal replaced.");
             }
@@ -92,7 +97,10 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
 
 /// FR-091-06：`/clear` 開新對話時一併移除 goal。
 pub fn clear_on_new_conversation(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) {
-    drop_goal(&mut agent.lock().unwrap().goal);
+    let mut guard = agent.lock().unwrap();
+    if let Some(condition) = drop_goal(&mut guard.goal) {
+        transcript::record(guard.history_recorder.as_ref(), GoalEvent::Cleared, &condition, None, &None);
+    }
 }
 
 /// REQ-091-12: bottom status line goal segment (`◎ /goal active (...s, ... rounds)`).
@@ -113,11 +121,14 @@ pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name:
     if !render::interactive() {
         return None;
     }
-    let agents = agent.lock().unwrap().subagent_manager.list_subagents().len();
+    let (agents, mode) = { let g = agent.lock().unwrap(); (g.subagent_manager.list_subagents().len(), g.plan_mode.get()) };
+    // REQ-076：statusLine 列印在分隔線上方，並觸發一次更新（SA-096）。
+    oh_my_moda_cli::statusline::before_prompt(&agent.lock().unwrap());
     render::fixed_bottom_divider().ok();
     print!("{}", render::input_prompt(name));
     let _ = io::stdout().flush();
-    let base = render::fixed_bottom_status(agents);
+    oh_my_moda_cli::statusline::enter_prompt();
+    let base = render::fixed_bottom_status(mode, agents);
     match goal_status(agent) {
         Some(gs) => Some(format!("{base}  {gs}")),
         None => Some(base),

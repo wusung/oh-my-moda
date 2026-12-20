@@ -1,9 +1,26 @@
-//! `/code-review --stack` 堆疊分支審查（REQ-265）。
+//! `/code-review` 本機程式碼審查（REQ-276）與 `--stack` 堆疊分支審查（REQ-265）。
+//!
+//! REQ-276 的指令本體在子模組：`args`（參數）、`level`（effort → 審查計畫）、
+//! `session`（會話沿用值）、`target`（target 解析與 diff）、`engine`（背景審查）、
+//! `format`（輸出）、`comment`（`--comment`）、`fix`（`--fix`）、`command`（分派入口）；
+//! `ultra` 為 `ommd ultrareview`／`/code-review ultra` 的本機多代理審查（REQ-060）。
 //!
 //! 一次審查目標分支與其堆疊上的所有分支，審查發現按分支分組（FR-265-02）；
 //! 搭配 `--comment` 時，每個發現發送到對應分支的 pull request（FR-265-03）。
 //! 單一分支審查不受影響（NFR-265-01）。實際 PR 發布由平台層負責，本模組
 //! 不直接執行 gh（交接單 §7）。
+
+pub mod args;
+pub mod command;
+pub mod comment;
+pub mod engine;
+pub mod fix;
+pub mod format;
+pub mod git;
+pub mod level;
+pub mod session;
+pub mod target;
+pub mod ultra;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -29,6 +46,54 @@ pub struct Finding {
     /// 發現說明。
     pub message: String,
     pub severity: Severity,
+}
+
+/// `/code-review` finding 標籤（REQ-276 FR-276-05）；無標籤即視為重要。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Tag {
+    PreExisting,
+    Nit,
+    Security,
+    ReviewMd,
+}
+
+impl Tag {
+    /// 輸出用標籤文字。
+    pub fn label(self) -> &'static str {
+        match self {
+            Tag::PreExisting => "Pre-existing",
+            Tag::Nit => "Nit",
+            Tag::Security => "Security",
+            Tag::ReviewMd => "REVIEW.md",
+        }
+    }
+
+    /// 解析模型回傳的標籤（不分大小寫，容許 `pre_existing` 等寫法）。
+    pub fn parse(s: &str) -> Option<Tag> {
+        let norm: String = s.trim().to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.').collect();
+        match norm.as_str() {
+            "preexisting" => Some(Tag::PreExisting),
+            "nit" | "minor" => Some(Tag::Nit),
+            "security" => Some(Tag::Security),
+            "review.md" | "reviewmd" => Some(Tag::ReviewMd),
+            _ => None,
+        }
+    }
+}
+
+/// `/code-review` 的單筆 finding：沿用 [`Finding`]，加上標籤與建議修法（REQ-276）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewFinding {
+    pub finding: Finding,
+    pub tags: Vec<Tag>,
+    /// 建議修法（摘要以此收尾）。
+    pub suggestion: String,
+}
+
+impl ReviewFinding {
+    pub fn has(&self, tag: Tag) -> bool {
+        self.tags.contains(&tag)
+    }
 }
 
 /// 針對某分支 pull request 的評論規劃結果。

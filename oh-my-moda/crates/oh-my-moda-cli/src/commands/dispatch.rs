@@ -46,6 +46,8 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
         Some(Commands::Stop { id }) => {
             commands::stop::run(id);
         },
+        Some(Commands::Todo(todo_cmd)) => commands::todo::run(todo_cmd),
+        Some(Commands::Ultrareview(ua)) => commands::ultrareview::run(ua, args).await,
         Some(Commands::Kill { id }) => {
             commands::kill::run(id);
         },
@@ -75,7 +77,7 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
         }
         Some(Commands::Insights(args)) => commands::insights::run(args),
         Some(Commands::Install(install_args)) => {
-            commands::install::run(install_args);
+            commands::install::run(install_args).await;
         }
         Some(Commands::Keybindings) => commands::keybindings::run(),
         Some(Commands::Doctor) => commands::doctor::run().await,
@@ -92,7 +94,7 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
             commands::vim::run(vim_args);
         }
         Some(Commands::Usage(usage_args)) => {
-            commands::usage::run(usage_args);
+            commands::usage::run(usage_args, args.session_id.clone()).await;
         }
         Some(Commands::UsageCredits) => {
             commands::usage::run_usage_credits(args.print);

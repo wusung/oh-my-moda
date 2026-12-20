@@ -72,7 +72,9 @@ def verdicts(repo, ref, path, tasks):
         def st(c, t):
             if c not in texts:
                 texts[c] = blobs.get(f"{c}:{path}") or ""
-            return backlog.status(texts[c], t)
+            line = backlog.row(texts[c], t)
+            # backlog.STATUSES 不含「作廢」（其他腳本沿用）；gate 另認狀態欄「作廢」（2026-12-20 PROMOTE-GATE-voided）
+            return backlog.row_status(line) or ("作廢" if line and any(x.strip() == "作廢" for x in line.split("|")[1:-1]) else None)
         for t in tasks:
             cur = st(log[0][0], t)
             found = log[0]
@@ -117,13 +119,15 @@ def check(repo, line, rc, hsh, stamp, kind, ids, path=backlog.PATH, ref="main"):
     try:
         v = verdicts(repo, ref, path, ids)
         ok = ("Done",) if kind == "hotfix" else ("Done", "Redo")
-        open_ = [t for t in ids if v[t][0] not in ok]
+        # 主線「作廢」＝PM 已判定不交付（2026-12-20 PROMOTE-GATE-voided，coordinator 裁決 A）：視同已判定，且不需晚於 rc 部署再判一次
+        void = () if kind == "hotfix" else ("作廢",)
+        open_ = [t for t in ids if v[t][0] not in ok + void]
         if open_:
             return f"WAIT v{line} 任務尚未{' Done' if kind == 'hotfix' else '驗收判定'}：{' '.join(open_)}"
         r = rc_epoch(repo, rc, stamp)
     except GateError as e:
         return f"WAIT v{line} 無法確認判定時間：{e}"
-    stale = [f"{t} 判定早於 rc（判定 {fmt(v[t][2])} {v[t][1][:8]}，{rc} 部署 {fmt(r)}）" for t in ids if v[t][2] < r]
+    stale = [f"{t} 判定早於 rc（判定 {fmt(v[t][2])} {v[t][1][:8]}，{rc} 部署 {fmt(r)}）" for t in ids if v[t][0] not in void and v[t][2] < r]
     if stale:
         return "WAIT " + "；".join(stale)
     return f"OK {rc[1:]} {hsh}"

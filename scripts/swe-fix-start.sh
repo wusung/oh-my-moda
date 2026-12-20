@@ -18,6 +18,7 @@ grep -q '^\*\*暫停：\*\*' "$vf" && { echo "SWE-FIX SKIP $id 暫停中（$(gre
 wt=$(mr_wt "$mr" "$id"); mf=""; [[ $id == MAIN-CI-fail-* ]] && mf=1   # main CI 壞了：沒有 worktree 就從 origin/main 新開、名額可超過 CAP 1 個
 [ -n "$wt$mf" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
 c=$CAP; [ -n "$rel" ] && c=$REL_CAP; [ -n "$mf" ] && c=$((CAP+1)); s=$(role_count "${rel}swe"); [ "$s" -lt "$c" ] || { echo "SWE-FIX SKIP ${rel}swe 已達上限 $s/$c，排隊"; exit 0; }
+mg=$(python3 -I "$(dirname "$0")/py/mem_gate.py" --root "$ROOT" check swe-fix) || { echo "SWE-FIX SKIP $mg，排隊"; exit 0; }   # 可用記憶體不足不開新 tab（mem_gate.py）
 # 同一任務已有修正交接單比 verify-fail 新、且該 tab 還在 → 不重開
 for h in $(ls -t "$HANDOFF_DIR"/"$id"-swe-[0-9]*.md "$HANDOFF_DIR"/"$id"-rel-swe-[0-9]*.md 2>/dev/null); do
   l=$(basename "$h" .md); l=${l#"$id"-}
@@ -46,6 +47,7 @@ cat > "$H" <<EOF
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
 EOF
+python3 -I "$ROOT/scripts/py/dispatch_check.py" --root "$ROOT" check --warn-only "$H" >&2   # 派工單 Task ID／REQ 核對（只警告：ID 沿用已派過的 PR，REQ 只可能出現在 PM 釐清結論；2026-12-20）
 pane=$(herdr tab create --workspace $WS --label "$L" --cwd "$cwd" --no-focus | jq -r .result.root_pane.pane_id)
 [ -n "$pane" ] && [ "$pane" != null ] || { echo "SWE-FIX SKIP 建立 tab 失敗"; exit 1; }
 herdr pane run "$pane" moda >/dev/null

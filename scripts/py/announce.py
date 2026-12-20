@@ -5,7 +5,7 @@
 同一 tag、同一收件 pane、全文相同 → 不重送（<repo>/docs/coordination/.pump/announced-<tag>-<pane> 記全文 sha256；2026-12-16 v0.6.0 通知送了兩次）；--force 強制重送。
 
 內容全部取自事實來源，不經 shell 組字串（changelog 的反引號、$()、引號原樣送達）：
-  - changelog：<repo> 的 main 上 docs/changelog.md 的 `## <tag>` 段落（release_notes.notes）
+  - changelog：<repo> 的 main 上 docs/changelog.md 的 `## [oh my jet ]<tag>` 段落（release_notes.notes）
   - 部署：~/.local/state/oh-my-moda/deployed.json，或並行槽 lines/vX.Y.Z/deployed.json
     （rc tag 須 semver 完全相同；正式版 tag 須 X.Y.Z 相同）
   - 教學：main 上 docs/usage.md 中提到本版各任務 ID 的段落標題
@@ -20,6 +20,10 @@
   全文含字面 \\n／引用的 REQ 路徑不存在／使用者可見的任務在 usage.md 沒有教學段落／
   正式版段落把 backlog 為 Redo 的任務寫在功能清單（須由 PM 移到「### 未通過驗收，待重做」下，凍結在 changelog；
   否則任務日後改 Done 時 Release 內文會把它當成本版功能）。
+  rc 段落把「含前版任務」寫在功能清單：出版報告 main:docs/releases/<tag>.md 的「含前版任務」有、「任務」沒有，
+  backlog 為 Redo，且 Redo 判定早於本 rc 部署（判定時間同 promote_gate.verdicts，rc 時間同 promote_gate.rc_epoch；
+  無法確認時從嚴）→ 同樣請 PM 移到「### 未通過驗收，待重做」（2026-12-20：v0.8.0-rc.1 誤列 SA-089／093／203；
+  本 rc 新合入的任務尚待重新驗收，照舊不依 backlog 判斷。規則見 rc_prior_redo.py）。
 最後一行：`ANNOUNCE OK <tag> → <pane>[（dry-run，未送出）|（同內容已送過，不重送；要重送加 --force）]` 或 `ANNOUNCE FAIL <原因>`。
 """
 import argparse
@@ -33,6 +37,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import backlog  # noqa: E402
 import install_release  # noqa: E402
+import rc_prior_redo  # noqa: E402
 import release_notes  # noqa: E402
 
 ROOT = "/home/ubuntu/Workspace/oh-my-moda"
@@ -112,6 +117,18 @@ def req_missing(repo, body):
     return missing
 
 
+def prior_redo(tag, repo, ids, dpath, dep):
+    """rc：功能清單裡「含前版任務」（不在本 rc「任務」行）、backlog Redo 且判定早於部署的任務 → Fail（rc_prior_redo.py）。"""
+    r = git(repo, "show", f"{REF}:docs/releases/{tag}.md")
+    rep = r.stdout if r.returncode == 0 else None
+    if rep is None or not (set(ids) & rc_prior_redo.report_ids(rep)[1]):
+        return
+    bad = rc_prior_redo.stale(repo, REF, tag, ids, rep, backlog.statuses(show(repo, backlog.PATH)), dpath, dep)
+    if bad:
+        raise Fail(f"{'；'.join(f'{t}（{why}）' for t, why in bad)}：rc 出版報告「含前版任務」帶入、backlog 已是 Redo，"
+                   f"不得列為本版功能：請在 ## {tag} 段落把它移到「### {release_notes.REDO_TITLE}」下")
+
+
 def build(tag, repo, state):
     if release_notes.parse(tag) is None:
         raise Fail(f"tag 格式不符：{tag!r}（須為 vX.Y.Z 或 vX.Y.Z-rc.N）")
@@ -121,7 +138,7 @@ def build(tag, repo, state):
         raise Fail(f"{REF}:docs/changelog.md 找不到 ## {tag} 段落")
     if "\\n" in body:
         raise Fail(f"## {tag} 段落含字面 \\n（應為真換行）")
-    head = re.compile(r"^## " + re.escape(tag) + r"(?=$|[\s（(])")
+    head = release_notes.head_re(tag)
     heading = next(ln for ln in changelog.splitlines() if head.match(ln))
     status = backlog.statuses(show(repo, backlog.PATH)) if release_notes.parse(tag)[1] is None else None
     main, _, redo_ids, moved = release_notes.split_redo(body, status)
@@ -141,6 +158,8 @@ def build(tag, repo, state):
     m = re.search(r"部署\s+([0-9a-f]{7,40})", heading)
     if m and not (m.group(1).startswith(dhash) or dhash.startswith(m.group(1))):
         raise Fail(f"changelog 標題的部署 {m.group(1)} 與部署紀錄 {dhash}（{dpath}）不符")
+    if release_notes.parse(tag)[1] is not None:
+        prior_redo(tag, repo, ids, dpath, dep)
 
     missing = req_missing(repo, body)
     if missing:
@@ -178,7 +197,7 @@ def build(tag, repo, state):
             install = (f"正式版 asset {url}（--version 為 {pkg} {tag[1:]}）；本機 {binpath} 目前仍是 {dep.get('version', '?')}，"
                        f"推進器規則 1g（scripts/py/install_release.py）驗證後換成正式版")
     text = (
-        f"【版本更新】ommd {tag}（部署 {dhash}，執行檔 {dep.get('version', '?')}，tag {'、'.join(tags)}），任務 {'、'.join(ids) or '無'}"
+        f"【版本更新】{release_notes.title(tag)}（部署 {dhash}，執行檔 {dep.get('version', '?')}，tag {'、'.join(tags)}），任務 {'、'.join(ids) or '無'}"
         f"{'；' + release_notes.REDO_TITLE + '：' + '、'.join(redo_ids) if redo_ids else ''}。\n"
         f"changelog：\n{heading}\n{body}\n"
         f"使用方式教學：{repo}/docs/usage.md 的 {'；'.join(teach) if teach else '（本版無使用者可見變化，無教學段落）'}。\n"

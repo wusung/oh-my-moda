@@ -1,34 +1,45 @@
 **Task ID:** SA-099
-**PR:** #382 https://github.com/wusung/oh-my-moda/pull/382
-**分支：** SA-099-swe-20261815
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-099-swe-20261815
-**Head：** 5a2bde4a3e290848470bcd9f596c02660c3e1441
-**標題：** /context 視窗使用量視覺化（REQ-080）
-**開立：** task_pr.py 2026-12-19 15:10:37（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #419 https://github.com/wusung/oh-my-moda/pull/419
+**分支：** SA-099-swe-20261880
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-099-swe-20261880
+**Head：** 85154ddd063f34fc31c84309bdd693b3fe03bb70
+**標題：** Redo /context 窄終端（COLUMNS=60）降級為列表
+**開立：** task_pr.py 2026-12-20 02:55:26（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID：SA-099-swe-20261815
-分支：SA-099-swe-20261815
-Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-099-swe-20261815
-派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-099-swe-20261815.md
-Commits（main..HEAD）：
-5a2bde4a3 SA-099: 實作 /context 視窗使用量視覺化（REQ-080）
+**Task ID:** SA-099（Redo：驗收 FAIL AC-080-05）
+**Branch:** SA-099-swe-20261880
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-099-swe-20261880
+**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-099-swe-20261880.md
+**REQ:** docs/requirements/sa/REQ-080-context-command.md（NFR-080-03、AC-080-05）
 
-改動（僅本任務問題）：
-- oh-my-moda/crates/oh-my-moda-agent/src/context_command.rs：/context 視窗使用量視覺化的單一實作來源（REQ-080）。支援 `all` 參數（`/context all` 展開逐項明細）；60 欄（含）以下終端降級為列表（AC-080-05）；顯示視窗大小、已用／剩餘 token、各類百分比網格、≥80% 警告、>100% 超出量與 `/compact` 釋放建議、Top 耗用項目與最佳化建議。本地 token 計算，不發 API 請求（NFR-080-01）。
-- oh-my-moda/crates/oh-my-moda-agent/src/context_command/tests.rs（新）：12 個單元測試，對應 AC-080-01～05（百分比與已用/上限一致、top 項目排序與建議、超限超出量＋/compact、all 條目較多且帶 token 數、60 欄降級列表、端到端讀取最近會話）。
-- oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs：`/context all` 參數下放至 handle_context_command。
-- oh-my-moda/crates/oh-my-moda-cli/src/commands/context.rs：改為委派 agent 實作的薄分派層（入口只做分派與輸出）。
-- oh-my-moda/crates/oh-my-moda-cli/src/commands/context/tests.rs（刪）：隨重複實作一併移除，測試已遷移至 agent 端 tests.rs。
-- oh-my-moda/crates/oh-my-moda-cli/src/commands/dispatch.rs：`run()` 改為 async 並 await。
+## Commits（git log --oneline main..HEAD）
+```
+85154ddd0 SA-099: Redo /context 窄終端降級列表（COLUMNS 生效、網格寬 62 門檻、列表依顯示寬度換行）
+```
 
-驗收條件：
-- cargo check --workspace --tests：通過
-- cargo test --workspace --no-fail-fast：全通過（0 失敗）
-- module_lint：MODULE-LINT OK 303
-- git merge-tree main HEAD：乾淨，無衝突
-- AC-080-01～05 均有對應測試並通過
+## 退回原因與修正（逐條）
+退回：docs/acceptance/SA-099.md AC-080-05 ❌「寬度 60 欄時仍輸出 box-drawing 網格，未降級為列表，行超過 60 欄會被截斷」。
 
-**大量刪除：** 將 CLI `commands/context.rs` 與 agent `context_command.rs` 的重複實作合併為 agent crate 單一來源，淨刪 crates/ 約 311 行；測試遷移至 `context_command/tests.rs`，CI 測試清單與 main 相同且皆通過。
+| 根因 | 修正（crates/oh-my-moda-agent/src/context_command.rs） |
+|---|---|
+| `term_width()` 用 `console::Term::stdout().size()`：非 TTY 固定回 79、不讀 `COLUMNS`，`COLUMNS=60 ommd context all > file` 永遠走網格 | 新增純函式 `resolve_width(COLUMNS, tty)`：優先 `COLUMNS`（明示覆寫）→ TTY 實寬（`size_checked`）→ 預設 80 |
+| 網格實寬 62 欄，門檻 `width <= 60`，61 欄仍輸出網格而截斷 | 門檻改 `width < GRID_WIDTH(62)` |
+| 列表模式「建議」行含 CJK，顯示寬度 > 60，終端強制斷行 | 建議改獨立縮排行，`push_wrapped` 依顯示寬度（CJK 2 欄、不計 ANSI）換行，優先在空白處斷行 |
 
-**已合入：** PR #382 dcd33a1fc613f6d2a479a9c792e987bb40582bf3（pr_merge.py）
+## 測試
+- `cargo check --workspace --tests`：0 errors
+- `cargo test --workspace --no-fail-fast`：passed 1254, failed 0
+  - 註：`tool::todo::tests::*` 在並行下偶發失敗（session store 共用狀態），與本改動無關；單執行緒 309/309 通過、最終整輪 0 失敗。
+- 新增單元測試：`columns_env_overrides_non_tty_default`、`list_lines_fit_sixty_cols`（每行顯示寬度 ≤ 60、不切斷英文單字）；`render_context_sixty_cols_degrades_to_list` 改為 60／61 列表、62 網格。
+- `module_lint --base main`：MODULE-LINT OK 324
+- 黑箱（test 建出的 ommd，沙盒 HOME）：`COLUMNS=60 timeout 60 ommd context all </dev/null > out.txt` → 列表、無 ╔║╚、最大行寬 47；未設 COLUMNS（非 TTY 預設 80）→ 網格。
+
+## 驗收條件
+- AC-080-05：`COLUMNS=60 ommd context all` 輸出列表形式、每行 ≤ 60 欄、不斷行錯亂 → 本 PR 修正。
+- AC-080-01／02／04：上輪已 ✅，計算邏輯未改。
+- AC-080-03：⏭ SKIP（需模擬端點注入 >100% usage，CLI 層無法 mock；PM 判定非缺陷），本輪不實作。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #419 3acaad5e676a09b5566db9c5e19633b482e7b81b（pr_merge.py）

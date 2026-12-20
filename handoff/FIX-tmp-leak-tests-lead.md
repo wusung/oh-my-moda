@@ -20,3 +20,5 @@
 **派工：** 開 swe-N（FIX-tmp-leak-tests 清理），分支 `swe-tmp-leak-tests`，逐一檢查 crates/oh-my-moda-cli/tests/ 與 crates/oh-my-moda-*/src/ 下的測試裝載，將 `temp_dir().join(固定前綴＋pid/亂數)` 改為 `tempfile::TempDir` 或確保 Drop 清理，使 `cargo nextest run --workspace` 後 `ls /tmp | rg -c '^ommd-'` 不增加。驗收：跑完一次 `cargo nextest run --workspace` 後，`ls /tmp | rg -c '^ommd-'` 不增加；commit 訊息含 Task ID；以 `task_pr.py open FIX-tmp-leak-tests` 開 task PR。
 
 **已合入參考：** FIX-instance-test-race 已合入 main（PR #354），可作為該 swe 的實作範本。
+
+**Done：** FIX-tmp-leak-tests 已由分支 `FIX-tmp-leak-tests-swe-20261784` 開 PR #364（head 5af4699b）合入 main（merge commit 15a47d056dda），衍生單 `handoff/PR-364-done-platform.md` 全部 7 步驟已完成（ci-result NOREGRESS、docs/test-reports/FIX-tmp-leak-tests.md 與 docs/qa/FIX-tmp-leak-tests.md 新建並追加 ## PR #364、pathspec commit 3a3b41128、worktree remove + branch -d 成功），Reply 已寫「收尾完成：2026-12-19 11:29:43」，commit ad5482907。此項工作已結案，不需再派新 swe。

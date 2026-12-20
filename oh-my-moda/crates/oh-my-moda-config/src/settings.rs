@@ -1,12 +1,13 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use dirs::home_dir;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::collections::HashSet;
-use std::env;
+#[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 use std::fs;
 use std::path::{Path, PathBuf};
 mod context;
+mod layer_merge;
 pub mod keybindings;
 pub mod sandbox;
 pub mod plugin_redirects;
@@ -14,7 +15,7 @@ pub mod checkpoint;
 mod worktree;
 pub mod vim;
 pub mod statusline;
-pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
+pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
@@ -41,16 +42,8 @@ where
         Seq(Vec<String>),
     }
     match ToolsValue::deserialize(deserializer)? {
-        ToolsValue::String(s) => {
-            let mut v = Vec::new();
-            for part in s.split(|c: char| c == ',' || c.is_whitespace()) {
-                let part = part.trim();
-                if !part.is_empty() {
-                    v.push(part.to_string());
-                }
-            }
-            Ok(Some(v))
-        }
+        // REQ-013：括號內不切（`"Bash(git *) Edit"` → 兩項）。
+        ToolsValue::String(s) => Ok(Some(crate::tool_rules::split_tool_list(&s))),
         ToolsValue::Seq(seq) => Ok(Some(seq)),
     }
 }
@@ -84,7 +77,7 @@ fn claude_settings_env() -> HashMap<String, String> {
 /// then its legacy `OMD_*`／`ANTHROPIC_*` aliases with a once-per-process warning —
 /// then in `~/.claude/settings.json`'s `env` block (deprecated fallback; the file
 /// itself triggers a once-per-process warning when a value is taken from it).
-fn env_or_claude(key: &str) -> Option<String> {
+pub(crate) fn env_or_claude(key: &str) -> Option<String> {
     if let Some(v) = crate::env::lookup_env(key) {
         return Some(v);
     }
@@ -173,13 +166,13 @@ pub struct Settings {
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
-    #[serde(default)]
+    #[serde(default, alias = "allowedTools")]
     #[serde(deserialize_with = "deserialize_tools")]
     pub allowed_tools: Option<Vec<String>>,
     /// Disallowed tools list (from `--disallowed-tools` CLI).
     /// None means no denylist restriction.
     /// Some(Vec) means these tools are disallowed.
-    #[serde(default)]
+    #[serde(default, alias = "disallowedTools")]
     #[serde(deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
     /// Selected output style (REQ-075). `None` means Default. Written to
@@ -193,6 +186,7 @@ pub struct Settings {
     pub disable_bypass_gate: permission_gate::GateState,
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
+    #[serde(default)] pub providers: crate::credentials::ProvidersSettings, // REQ-221 FR-221-08 `providers.<id>.apiKey`
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -222,6 +216,7 @@ impl Default for Settings {
                 output_style: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
+                providers: Default::default(),
         }
     }
 }
@@ -366,11 +361,17 @@ pub struct PermissionsSettings {
     #[serde(rename = "disableAutoMode")]
     pub disable_auto_mode: permission_gate::GateValue,
     /// Directory for saving plan files (default: "~/.moda/plans")
-    #[serde(default = "default_plans_directory")]
+    #[serde(default = "default_plans_directory", rename = "plansDirectory", alias = "plans_directory")]
     pub plans_directory: String,
     /// 設為 true 時整體封鎖所有寫入工作樹外的檔案嘗試（REQ-189 FR-189-10）。
     #[serde(default)]
     pub block_writes_outside_working_directories: bool,
+    /// REQ-043：`--print` 執行（無終端回答者；`host` 只由 `prompt_tool` 回答）。僅 CLI 設定。
+    #[serde(skip)]
+    pub headless: bool,
+    /// REQ-043 FR-043-04：`--permission-prompt-tool mcp__<server>__<tool>`。僅 CLI 設定。
+    #[serde(skip)]
+    pub prompt_tool: Option<String>,
 }
 #[derive(Debug, Deserialize, Clone, Default)]
 pub struct KeybindingsSettings {
@@ -434,56 +435,7 @@ impl Default for HookCommand {
 }
 
 pub use crate::permission_mode::PermissionMode;
-/// Who answers permission prompts for the agent.
-///
-/// This is independent of [`PermissionMode`]: the mode decides *whether* a
-/// prompt is needed; this setting decides *who answers* that prompt.
-#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum PermissionPrompts {
-    /// Interactively ask the user to approve or deny (default).
-    #[default]
-    User,
-    /// Automatically approve permission prompts without asking.
-    Auto,
-    /// Automatically deny permission prompts without asking.
-    Deny,
-}
-
-impl PermissionPrompts {
-    /// All valid target values, in canonical order.
-    pub const ALL: [PermissionPrompts; 3] = [
-        PermissionPrompts::User,
-        PermissionPrompts::Auto,
-        PermissionPrompts::Deny,
-    ];
-
-    /// Parse a target value (case-insensitive). Returns `Err` with a message listing valid values.
-    pub fn from_str_value(value: &str) -> Result<Self, String> {
-        match value.to_ascii_lowercase().as_str() {
-            "user" => Ok(PermissionPrompts::User),
-            "auto" => Ok(PermissionPrompts::Auto),
-            "deny" => Ok(PermissionPrompts::Deny),
-            other => Err(format!(
-                "invalid permission-prompts target '{}': expected one of 'user', 'auto', 'deny'",
-                other
-            )),
-        }
-    }
-    /// Canonical string form used for parsing and display.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            PermissionPrompts::User => "user",
-            PermissionPrompts::Auto => "auto",
-            PermissionPrompts::Deny => "deny",
-        }
-    }
-}
-impl std::fmt::Display for PermissionPrompts {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
+pub use crate::permission_prompts::PermissionPrompts;
 
 /// Skills configuration
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -618,14 +570,12 @@ fn effective_chain(f: &FallbackParse) -> Option<&[String]> {
     }
 }
 
-/// `--fallback-model` 旗標解析（FR-174-05）：逗號分隔、各條目 trim；規則同 settings；
-/// `"default"` 依 `primary` 展開。全部無效或無有效條目 → `(None, warnings)`（視同未指定，settings 鏈生效）。
-/// FR-174-13／FR-175-10：展開後依模型政策過濾；被移除條目計入 warnings；全部被移除 → `(None, warnings)`。
-pub fn parse_fallback_model_flag(
-    raw: &str,
-    primary: &str,
-    policy: &ModelPolicy,
-) -> (Option<Vec<String>>, Vec<String>) {
+/// `--fallback-model` 旗標解析（FR-174-05）：純 parse-stage —— 逗號分割、各條目 trim；
+/// 規則同 settings（空字串條目各一條警告、依序去重、上限 3）。`"default"` 依 `primary` 展開。
+/// 全部無效或無有效條目 → `(None, warnings)`（視同未指定，由呼叫端保留 settings 鏈）。
+/// 模型政策過濾屬 filter-stage（FR-174-13／FR-175-10），不在此處執行；由呼叫端在鏈確定後
+/// 以 `filter_fallback_chain` 過濾一次，全部被移除時視同未設並由呼叫端發一條警告。
+pub fn parse_fallback_model_flag(raw: &str, primary: &str) -> (Option<Vec<String>>, Vec<String>) {
     let entries: Vec<serde_json::Value> = raw
         .split(',')
         .map(|s| serde_json::Value::String(s.trim().to_string()))
@@ -635,14 +585,7 @@ pub fn parse_fallback_model_flag(
         return (None, warnings);
     }
     let chain = expand_fallback_defaults(&chain, primary);
-    let (kept, removed) = crate::model_policy::filter_fallback_chain(&chain, policy);
-    if removed > 0 {
-        warnings.push(format!("fallbackModel：{removed} 個條目被模型政策移除"));
-    }
-    if kept.is_empty() {
-        return (None, warnings);
-    }
-    (Some(kept), warnings)
+    (Some(chain), warnings)
 }
 
 /// 去除 serde 錯誤訊息中夾帶的引號字串內容，避免把 settings 內容（可能含敏感值）印到 stderr（NFR-153-06）。
@@ -687,13 +630,8 @@ impl Settings {
     }
 
     /// Load settings and report invalid permission rules (SA-125 / REQ-116).
-    /// Sources, in order of precedence (first readable file wins for non-permission keys):
-    ///   1. managed settings (`$OMMD_MANAGED_SETTINGS_FILE`; else `/etc/oh-my-moda/managed-settings.json`).
-    ///   2. $OMMD_SETTINGS_FILE (legacy `OMD_SETTINGS_FILE`)
-    ///   3. ./ommd.json or ./ommd.yaml|yml
-    ///   4. ./.claude/settings.json|yaml
-    ///   5. ~/.ommd/settings.json|yaml or ~/.ommd/settings.yml
-    ///   6. ~/.claude/settings.json|yaml (deprecated fallback; warns once per process)
+    /// D-096：非 managed 層逐鍵深合併（低→高）：~/.claude → ~/.ommd → ./.claude/settings.* → ./ommd.*
+    /// → ./.claude/settings.local.json → $OMMD_SETTINGS_FILE（見 [`layer_merge`]）；managed 最高。
     /// Invalid rules are dropped from `permissions.allow`/`deny` and reported via [`SettingsReport::issues`] (FR-116-04/05/06).
     pub fn load_with_report(safe_mode: bool) -> SettingsReport {
         if safe_mode {
@@ -747,55 +685,11 @@ impl Settings {
             }
         }
 
-        // 2-5. User/project file (first readable wins, as before).
-        if let Some(f) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
-            if !Path::new(&f).exists() {
-                warnings.push(format!("OMMD_SETTINGS_FILE 指向的檔案不存在，已略過：{f}"));
-            }
-        }
-        let mut file_layer: Option<(String, PathBuf, Settings, FallbackParse)> = None;
-        for (layer, path) in candidate_settings_paths() {
-            if !path.exists() {
-                continue;
-            }
-            if is_user_claude_settings(&path) {
-                crate::env::warn_claude_settings_once();
-            }
-            match Self::from_file(&path) {
-                Ok(parsed) => {
-                    for f in &parsed.failures {
-                        warnings.push(format!(
-                            "settings 區段無法解析（fail-closed: {}）：{}：{}",
-                            if parsed.fail_closed { "是" } else { "否" },
-                            path.display(),
-                            f
-                        ));
-                    }
-                    if parsed.fail_closed {
-                        fail_closed = true;
-                        if fail_closed_source.is_none() {
-                            fail_closed_source = Some(path.display().to_string());
-                        }
-                    }
-                    sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
-                    file_layer = Some((layer, path, parsed.settings, parsed.fallback));
-                    break;
-                }
-                Err(e) => {
-                    // 語法損毀：不得 fall-through 到後續候選檔（其 deny 規則可能因此被靜默略過）。
-                    // 標記 fail-closed 並停止搜尋；不採用任何 allow 效果。
-                    fail_closed = true;
-                    if fail_closed_source.is_none() {
-                        fail_closed_source = Some(path.display().to_string());
-                    }
-                    note_failure(
-                        "settings 檔無法解析",
-                        &format!("{}：{e:#}", path.display()),
-                        &mut warnings,
-                    );
-                    break;
-                }
-            }
+        // 2-5. 非 managed 層逐鍵深合併（D-096）。
+        let (file_layer, file_fail) = layer_merge::load_file_layers(&mut warnings, &mut sources);
+        if let Some(src) = file_fail {
+            fail_closed = true;
+            fail_closed_source.get_or_insert(src);
         }
         let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layer, &mut warnings); // REQ-173：merge 取走各層前評估
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
@@ -819,39 +713,11 @@ impl Settings {
     /// 分段解析 settings 檔（FR-153-12/13/15）：各 section 獨立解析；permissions/sandbox 失敗 → `fail_closed`；整檔不可讀 → `Err`。
     fn from_file<P: AsRef<Path>>(path: P) -> Result<ParsedSettings> {
         let path = path.as_ref();
-        if !path.exists() {
-            anyhow::bail!("File does not exist: {}", path.display());
-        }
+        Ok(Self::from_obj(layer_merge::read_obj(path)?, path))
+    }
 
-        let content = fs::read_to_string(path)
-            .with_context(|| format!("Failed to read settings file: {}", path.display()))?;
-
-        let is_yaml = matches!(
-            path.extension().and_then(|s| s.to_str()),
-            Some("yaml") | Some("yml")
-        );
-        let value: serde_json::Value = if is_yaml {
-            let y: serde_yaml::Value = serde_yaml::from_str(&content).with_context(|| {
-                format!("Failed to parse YAML settings file: {}", path.display())
-            })?;
-            serde_json::to_value(&y).with_context(|| {
-                format!("Failed to convert YAML settings file: {}", path.display())
-            })?
-        } else {
-            serde_json::from_str(&content).with_context(|| {
-                format!("Failed to parse JSON settings file: {}", path.display())
-            })?
-        };
-        let obj = match value {
-            serde_json::Value::Object(m) => m,
-            _ => {
-                anyhow::bail!(
-                    "settings 檔頂層必須是 JSON 物件：{}",
-                    path.display()
-                )
-            }
-        };
-
+    /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
+    fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
         let obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
         let mut failures: Vec<String> = Vec::new();
         macro_rules! section {
@@ -878,12 +744,11 @@ impl Settings {
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
         let checkpoint = section!("checkpoint", CheckpointSettings);
-        let auto_mode = section!("autoMode", AutoModeSettings);
+        let auto_mode = crate::auto_mode::parse_section(obj.get("autoMode"), &mut failures);
         let output_style = section!("outputStyle", Option<String>);
         let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
-
         let fail_closed = failures
             .iter()
             .any(|f| f.starts_with("permissions：") || f.starts_with("sandbox："));
@@ -902,16 +767,20 @@ impl Settings {
             auto_mode,
             output_style,
             vim,
+            statusline: section!("statusLine", statusline::StatusLineSettings), // REQ-076 / SA-096
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
             disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,
             tools: parse_tools_value(obj.get("tools")),
+            providers: section!("providers", crate::credentials::ProvidersSettings),
+            allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
+            disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
             ..Settings::default()
         };
-        Ok(ParsedSettings { settings, failures, fail_closed, fallback })
+        ParsedSettings { settings, failures, fail_closed, fallback }
     }
 
     /// Fallback chain: `model.name` in settings → `OMMD_MODEL` (env, then
@@ -1004,19 +873,10 @@ impl Settings {
             .unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string())
     }
 
-    /// Get the effective API key.
-    ///
-    /// Fallback chain: `model.api_key` in settings → `OMMD_AUTH_TOKEN` →
-    /// `OMMD_API_KEY` (env first, then `~/.claude/settings.json` `env` for each;
-    /// legacy `ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_API_KEY` honored with a warning) →
-    /// `MODA_API_KEY` (legacy compatibility).
+    /// Effective API key, FR-221-08 order (shared with `auth status`, see [`crate::credentials`]):
+    /// `providers.moda.apiKey`／`model.api_key` → credential store → `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`／`MODA_API_KEY`.
     pub fn model_api_key(&self) -> Option<String> {
-        if !self.model.api_key.is_empty() {
-            return Some(self.model.api_key.clone());
-        }
-        env_or_claude("OMMD_AUTH_TOKEN")
-            .or_else(|| env_or_claude("OMMD_API_KEY"))
-            .or_else(|| env::var("MODA_API_KEY").ok().filter(|v| !v.is_empty()))
+        crate::credentials::resolve_model_key(self).map(|k| k.value)
     }
 }
 
@@ -1314,7 +1174,7 @@ fn merge_and_validate(
 /// 來源設定檔（用於警告與 `/permissions` 顯示）。
 #[derive(Debug, Clone)]
 pub struct SettingsSource {
-    /// "managed" | "user" | "project" | "custom"
+    /// "managed" | "user" | "project" | "local" | "custom"
     pub layer: String,
     pub path: PathBuf,
 }
@@ -1389,7 +1249,7 @@ fn is_user_claude_settings(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// 使用者／專案層設定檔候選（依優先序），附 layer 標籤。
+/// 非 managed 設定檔候選（高→低優先序：custom → local → project → user），附 layer 標籤。
 /// user 層新增 `~/.ommd/settings.json`（優先）；`~/.claude/settings.json` 降為後備。
 pub(crate) fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
@@ -1408,17 +1268,19 @@ pub(crate) fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
         // Default: all sources allowed
         HashSet::from(["user".to_string(), "project".to_string(), "local".to_string()])
     };
-    // Project sources
-    if allowed_sources.contains(&"project".to_string()) {
+    if allowed_sources.contains("local") {
+        out.push(("local".to_string(), PathBuf::from(".claude/settings.local.json")));
+    }
+    if allowed_sources.contains("project") {
         for f in ["ommd.json", "ommd.yaml", "ommd.yml"] {
             out.push(("project".to_string(), PathBuf::from(f)));
         }
-        for f in [".claude/settings.local.json", ".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
+        for f in [".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
             out.push(("project".to_string(), PathBuf::from(f)));
         }
     }
     // User sources
-    if allowed_sources.contains(&"user".to_string()) {
+    if allowed_sources.contains("user") {
         if let Some(home) = home_dir() {
             for f in ["settings.json", "settings.yaml", "settings.yml"] {
                 out.push(("user".to_string(), home.join(".ommd").join(f)));
@@ -1428,7 +1290,6 @@ pub(crate) fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
             }
         }
     }
-    // Local source (if needed) - we ignore for now as not implemented
     out
 }
 
@@ -1454,7 +1315,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
             )),
         }
     }
-    // 使用者／專案層：只顯示第一個可讀檔（與載入邏輯一致）
+    // 非 managed 層：逐層列出（D-096：各層深合併，規則跨層串接）
     for (layer, path) in candidate_settings_paths() {
         if !path.exists() {
             continue;
@@ -1468,7 +1329,6 @@ pub fn inspect_permission_rules() -> PermissionInspection {
                     warnings.push(format!("settings 區段無法解析：{}：{}", path.display(), f));
                 }
                 push_inspected(&mut rules, &parsed.settings, &layer, &path);
-                break;
             }
             Err(e) => warnings.push(format!(
                 "settings 檔無法解析：{}：{e:#}",

@@ -107,25 +107,19 @@ async fn test_tool_calling_flow() {
         ],
         call_count: AtomicUsize::new(0),
     };
-
     // Create agentic loop with mock model and test tool
     let mut tools = HashMap::new();
     tools.insert("test_tool".to_string(), Arc::new(TestTool) as Arc<dyn Tool>);
-
     // Create default settings with no permission prompts
     let mut settings_mut = Settings::default();
     settings_mut.permissions.mode = PermissionMode::DontAsk;
     let settings = Arc::new(settings_mut);
-
     let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
-
     // Run the agentic loop
     let result = loop_.run("Please use the test tool to process 'hello world'.".to_string(), None).await;
-
     // Verify the result
     assert!(result.is_ok());
     let final_text = result.unwrap();
-
     // Check that the final answer incorporates the tool result
     assert!(final_text.contains("Processed: hello world"));
     assert!(final_text.contains("test tool"));
@@ -139,7 +133,6 @@ fn gate_is_allow(g: ToolPermission) -> bool {
 fn gate_is_deny(g: ToolPermission) -> bool {
     matches!(g, ToolPermission::Deny(_))
 }
-
 fn loop_with_mode(mode: PermissionMode) -> AgenticLoop {
     let tools = HashMap::new();
     let mut settings = Settings::default();
@@ -162,29 +155,36 @@ async fn test_permission_checking() {
     assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "ls /tmp"})).await));
     assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
     assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
-
     let loop_ = loop_with_mode(PermissionMode::AcceptEdits);
-    assert!(gate_is_allow(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
-    assert!(gate_is_allow(loop_.permission_gate("edit", &json!({"path": "/tmp/x"})).await));
+    for t in ["write", "edit"] { assert!(gate_is_allow(loop_.permission_gate(t, &json!({"path": "d066-x"})).await)); } // D-066：cwd 內放行
+    for t in ["write", "edit"] { assert!(gate_requires_prompt(loop_.permission_gate(t, &json!({"path": "/tmp/x"})).await)); } // cwd 外需核准
     assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
     assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "curl http://example.com"})).await));
     let cwd = std::env::current_dir().unwrap();
     let fs_cmd = json!({"command": "mkdir -p ./sa153-test-dir"});
     assert!(gate_is_allow(loop_.permission_gate("bash", &fs_cmd).await), "fs 指令 cwd 內應放行（cwd={:?}）", cwd);
-
     let loop_ = loop_with_mode(PermissionMode::BypassPermissions);
-    assert!(gate_is_allow(loop_.permission_gate("bash", &json!({"command": "rm -rf /"})).await));
+    // SA-254 / REQ-248：系統破壞指令（rm -rf /）由安全政策預設拒絕，
+    // 不受 BypassPermissions 影響（hard boundary，FR-248-03）。
+    assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "rm -rf /"})).await));
     assert!(gate_is_allow(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
-
+    // NFR-248-01：安全政策的 Deny 訊息不得回顯完整命令，避免洩漏金鑰、token（SA-254）。
+    let msg = match loop_
+        .permission_gate("bash", &json!({"command": "rm -rf / --key=secret-token-123"}))
+        .await
+    {
+        ToolPermission::Deny(m) => m,
+        other => panic!("expected Deny for destructive command, got {other:?}"),
+    };
+    assert!(!msg.contains("rm -rf /"), "拒絕訊息回顯完整命令：{msg}");
+    assert!(!msg.contains("secret-token-123"), "拒絕訊息洩漏憑證：{msg}");
     let loop_ = loop_with_mode(PermissionMode::DontAsk);
     assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
     assert!(gate_is_deny(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
-
     let loop_ = loop_with_mode(PermissionMode::Plan);
     assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
     assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
     assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
-
     let loop_ = loop_with_mode(PermissionMode::Auto);
     // REQ-180：Auto mode 需要分類器 verdict；測試環境無分類器伺服器，分類器呼叫失敗
     // → fail-closed → 非互動（stdin 非 TTY）Deny。
@@ -205,7 +205,6 @@ async fn test_tool_description() {
         call_count: AtomicUsize::new(0),
     };
     let _loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
-
     // Test bash tool description
     let bash_args = json!({ "command": "ls -la" });
     let desc = crate::classifier::tool_description("bash", &bash_args);
@@ -238,7 +237,7 @@ async fn test_permission_prompts_auto_approves() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
-    assert!(loop_.prompt_permission("Execute bash command: ls").await.unwrap());
+    assert!(matches!(loop_.answer_prompt("bash", &json!({}), "t1", "Execute bash command: ls").await.unwrap(), super::prompt_answer::PromptAnswer::Allow(None)));
 }
 
 #[tokio::test]
@@ -253,7 +252,7 @@ async fn test_permission_prompts_deny_denies() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
-    assert!(!loop_.prompt_permission("Execute bash command: ls").await.unwrap());
+    assert!(matches!(loop_.answer_prompt("bash", &json!({}), "t1", "Execute bash command: ls").await.unwrap(), super::prompt_answer::PromptAnswer::Deny(m) if m.contains("denied automatically")));
 }
 
 // --- Hook integration tests (BOOT-3) ---
@@ -462,9 +461,8 @@ fn test_permission_prompts_from_str_value() {
     // Invalid value rejected with a helpful message
     let err = PermissionPrompts::from_str_value("bogus").unwrap_err();
     assert!(err.contains("bogus"));
-    assert!(err.contains("user"));
-    assert!(err.contains("auto"));
-    assert!(err.contains("deny"));
+    assert!(err.contains("host"));
+    assert!(err.contains("none"));
 }
 
 

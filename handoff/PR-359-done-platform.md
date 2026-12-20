@@ -15,5 +15,6 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 07:00:37
+**Done：** 2026-12-19 07:00:37（補結案標記：收尾已於該時間完成，稽核 CLOSE_RE 只認 Done）
 
 **稽核確認（第2次）：** PR-359-done（SA-104）全部 7 步驟已完成：ci-result NOREGRESS（run 50389142328）、docs/test-reports/SA-104.md 與 docs/qa/SA-104.md 追加 ## PR #359、pathspec commit 71866c4bd、worktree remove + branch -d 成功、herdr 通知 lead wD:pT（state_change_seq 28908）、Reply 寫收尾完成時間。commit 1d8ac7508；稽核確認 commit dfcfceb0b。

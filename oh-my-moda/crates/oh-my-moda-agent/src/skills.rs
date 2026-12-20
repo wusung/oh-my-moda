@@ -45,6 +45,9 @@ struct SkillFrontmatter {
     script: Option<String>,
     #[serde(default)]
     timeout_secs: Option<u64>,
+    /// 外掛宣告的安裝命令（REQ-121：`plugin install --json` 的 commandPrinted/commandFailed 依此執行）。
+    #[serde(default)]
+    install: Option<String>,
 }
 
 /// A fully-resolved skill, ready to be executed or listed.
@@ -60,6 +63,8 @@ pub struct SkillDefinition {
     pub script_path: Option<PathBuf>,
     /// Wall-clock timeout for script execution.
     pub timeout: Duration,
+    /// 外掛宣告的安裝命令（SKILL.md frontmatter `install` 欄位；REQ-121）。
+    pub install: Option<String>,
     /// Body of SKILL.md after the frontmatter block.
     pub body: String,
 }
@@ -170,6 +175,7 @@ pub fn load_skill_from_dir(dir: &Path) -> anyhow::Result<SkillDefinition> {
         dir,
         script_path,
         timeout: Duration::from_secs(timeout),
+        install: fm.install,
         body: body.trim().to_string(),
     })
 }

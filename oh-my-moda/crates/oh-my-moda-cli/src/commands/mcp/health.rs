@@ -1,20 +1,31 @@
 use super::config::McpServerConfig;
+use serde_json::Value;
 use std::time::Duration;
 use tokio::process::Command;
 
 /// `list`/`get` 健康檢查的逾時上限（NFR-066-03 建議 5 秒）。
 const HEALTH_TIMEOUT_SECS: u64 = 5;
+/// 健檢回應本體的讀取上限，避免惡意或異常伺服器傳回超大本體。
+const MAX_BODY_BYTES: usize = 64 * 1024;
+/// JSON-RPC 協定版本。
+const JSONRPC_VERSION: &str = "2.0";
 
 /// 健康檢查結果。
+#[derive(Debug, Clone)]
 pub(crate) enum HealthStatus {
     /// 伺服器可達。
     Ok,
-    /// 不可達，`String` 為原因（逾時、連線錯誤、命令結束狀態…）。
+    /// 遠端 HTTP MCP 伺服器在 JSON-RPC 交握階段回傳 JSON-RPC 錯誤（拒絕連線）。
+    /// `code` 與 `message` 均來自伺服器回應的 `error` 欄位，不得靜默丟棄。
+    JsonRpcError { code: i64, message: String },
+    /// 不可達，`String` 為原因（逾時、連線錯誤、HTTP 狀態碼…）。
     Unreachable(String),
 }
 
 /// 對單一 MCP 伺服器執行健康檢查。
-/// - http/sse：以 reqwest GET 伺服器 URL，5 秒逾時。
+/// - http/sse：以 JSON-RPC `initialize` 呼叫伺服器 URL，5 秒逾時。
+///   回應本體為 JSON-RPC 錯誤時回傳 `JsonRpcError`（含 code 與 message）；
+///   否則依 HTTP 狀態碼判斷可達與否。
 /// - stdio：啟動命令，5 秒內結束且退出碼為 0 視為可達。
 /// 未核准的伺服器不應由本函式檢查（NFR-066-02 fail-closed，由呼叫者跳過）。
 ///
@@ -32,24 +43,79 @@ async fn check_http(cfg: &McpServerConfig) -> HealthStatus {
         Some(u) if !u.is_empty() => u,
         _ => return HealthStatus::Unreachable("缺少伺服器 URL".to_string()),
     };
-    let client = match reqwest::Client::builder()
+    let client = match oh_my_moda_model::tls::client_builder()
         .timeout(Duration::from_secs(HEALTH_TIMEOUT_SECS))
         .build()
     {
         Ok(c) => c,
         Err(e) => return HealthStatus::Unreachable(format!("建立 HTTP client 失敗：{e}")),
     };
-    match tokio::time::timeout(
-        Duration::from_secs(HEALTH_TIMEOUT_SECS),
-        client.get(url).send(),
-    )
-    .await
-    {
-        Ok(Ok(resp)) if resp.status().is_success() => HealthStatus::Ok,
-        Ok(Ok(resp)) => HealthStatus::Unreachable(format!("HTTP {}", resp.status())),
-        Ok(Err(e)) => HealthStatus::Unreachable(format!("連線錯誤：{e}")),
+    let payload = serde_json::json!({
+        "jsonrpc": JSONRPC_VERSION,
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-12",
+            "capabilities": {},
+            "clientInfo": { "name": "ommd", "version": env!("CARGO_PKG_VERSION") },
+        },
+    });
+    let send = client
+        .post(url)
+        .header("Accept", "application/json")
+        .json(&payload)
+        .send();
+    match tokio::time::timeout(Duration::from_secs(HEALTH_TIMEOUT_SECS), send).await {
         Err(_) => HealthStatus::Unreachable(format!("逾時（{HEALTH_TIMEOUT_SECS} 秒）")),
+        Ok(Err(e)) => HealthStatus::Unreachable(format!("連線錯誤：{e}")),
+        Ok(Ok(resp)) => {
+            let status = resp.status();
+            let body = match resp.bytes().await {
+                Ok(b) => b,
+                Err(e) => return HealthStatus::Unreachable(format!("讀取回應失敗：{e}")),
+            };
+            let text = String::from_utf8_lossy(&body[..body.len().min(MAX_BODY_BYTES)]);
+            // SSE 傳輸以 `data: <json>` 逐行傳回，逐行嘗試解析 JSON-RPC 錯誤。
+            for line in text.lines() {
+                let line = line.trim().strip_prefix("data: ").unwrap_or(line).trim();
+                if line.is_empty() {
+                    continue;
+                }
+                let value: Value = match serde_json::from_str(line) {
+                    Ok(v) => v,
+                    Err(_) => continue,
+                };
+                if let Some(err) = json_rpc_error(&value) {
+                    return HealthStatus::JsonRpcError {
+                        code: err.code,
+                        message: err.message,
+                    };
+                }
+            }
+            if status.is_success() {
+                HealthStatus::Ok
+            } else {
+                HealthStatus::Unreachable(format!("HTTP {status}"))
+            }
+        }
     }
+}
+
+/// 從 JSON-RPC 回應本體擷取 `error` 欄位；非 JSON-RPC 錯誤本體則回傳 `None`。
+fn json_rpc_error(value: &Value) -> Option<JsonRpcErrorBody> {
+    if value.get("jsonrpc") != Some(&Value::String(JSONRPC_VERSION.to_string())) {
+        return None;
+    }
+    let error = value.get("error")?;
+    let code = error.get("code")?.as_i64()?;
+    let message = error.get("message")?.as_str()?.to_string();
+    Some(JsonRpcErrorBody { code, message })
+}
+
+/// JSON-RPC `error` 欄位解析結果。
+struct JsonRpcErrorBody {
+    code: i64,
+    message: String,
 }
 
 async fn check_stdio(cfg: &McpServerConfig) -> HealthStatus {
@@ -75,3 +141,6 @@ async fn check_stdio(cfg: &McpServerConfig) -> HealthStatus {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

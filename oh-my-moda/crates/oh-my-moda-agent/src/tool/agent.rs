@@ -1,5 +1,5 @@
 use crate::agent::Agent;
-use crate::subagent::{ForwardTarget, SubagentManager};
+use crate::subagent::{ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
 use crate::tool::Tool;
 use async_trait::async_trait;
 use oh_my_moda_model::anthropic::AnthropicModel;
@@ -87,17 +87,6 @@ impl AgentTool {
         *self.parent_tool_use_id.lock().unwrap() = Some(id);
     }
 
-    /// REQ-071: `Tool` trait hook to configure forwarding from the CLI.
-    fn set_forward_subagent_text(
-        &mut self,
-        v: bool,
-        forwarder: Option<std::sync::Arc<dyn Fn(serde_json::Value) + Send + Sync>>,
-    ) {
-        self.forward_subagent_text = v;
-        if let Some(f) = forwarder {
-            self.event_forwarder = Some(f);
-        }
-    }
 }
 
 #[async_trait]
@@ -124,8 +113,12 @@ impl Tool for AgentTool {
                 },
                 "subagent_type": {
                     "type": "string",
-                    "enum": ["fork", "claude", "claude-code-guide", "explore", "general-purpose", "plan", "statusline-setup"],
-                    "description": "The type of specialized agent to use for this task"
+                    // D-050：由實際登記清單產生（內建＋使用者自訂）。
+                    "enum": self.subagent_manager.agent_type_names(),
+                    "description": format!(
+                        "The type of specialized agent to use for this task (default: {})",
+                        DEFAULT_SUBAGENT_TYPE
+                    )
                 },
                 "model": {
                     "type": "string",
@@ -159,12 +152,12 @@ impl Tool for AgentTool {
 
         // Check subagent_type
         if let Some(subagent_type) = args.get("subagent_type").and_then(|v| v.as_str()) {
-            let valid_types = ["fork", "claude", "claude-code-guide", "explore", "general-purpose", "plan", "statusline-setup"];
-            if !valid_types.contains(&subagent_type) {
+            // D-050：與 schema enum 同一來源（SubagentManager 登記清單）。
+            if self.subagent_manager.get_agent_type(subagent_type).is_none() {
                 return Err(format!(
-                    "Invalid subagent_type: {}. Expected: 'fork' or one of [{}]",
+                    "Invalid subagent_type: {}. Expected one of [{}]",
                     subagent_type,
-                    valid_types.join(", ")
+                    self.subagent_manager.agent_type_names().join(", ")
                 ));
             }
         }
@@ -231,7 +224,7 @@ impl Tool for AgentTool {
         let subagent_type = args
             .get("subagent_type")
             .and_then(|v| v.as_str())
-            .unwrap_or("default")
+            .unwrap_or(DEFAULT_SUBAGENT_TYPE)
             .to_string();
 
         let parent_id = self.parent_tool_use_id.lock().unwrap().clone();
@@ -273,6 +266,8 @@ impl Tool for AgentTool {
                     if let Some(msg) = event.get_mut("message") {
                         msg["parent_tool_use_id"] = json!(parent);
                     }
+                    // SA-039：對標 Claude Code SDK 訊息，parent_tool_use_id 在事件頂層。
+                    event["parent_tool_use_id"] = json!(parent);
                     if let Some(f) = &forwarder {
                         f(event);
                     }
@@ -295,5 +290,19 @@ impl Tool for AgentTool {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    /// REQ-071／SA-039：`Tool` trait hook to configure forwarding from the CLI.
+    /// 必須實作在 `impl Tool` 內：CLI 透過 `&mut dyn Tool` 呼叫，放在 inherent
+    /// impl 會落到 trait 預設的 no-op，旗標永不生效。
+    fn set_forward_subagent_text(
+        &mut self,
+        v: bool,
+        forwarder: Option<std::sync::Arc<dyn Fn(serde_json::Value) + Send + Sync>>,
+    ) {
+        self.forward_subagent_text = v;
+        if let Some(f) = forwarder {
+            self.event_forwarder = Some(f);
+        }
     }
 }

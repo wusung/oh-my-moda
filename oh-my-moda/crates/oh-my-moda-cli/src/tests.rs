@@ -119,3 +119,94 @@ fn validate_session_name_length_boundary() {
     assert!(validate_session_name(&ok_mb).is_ok());
     assert!(validate_session_name(&too_long_mb).is_err());
 }
+
+fn d021_isolated_settings(file_content: &str, managed_content: &str) -> (std::path::PathBuf, std::path::PathBuf, Vec<(String, Option<String>)>) {
+    let temp = std::env::temp_dir().join(format!("ommd-d021-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::create_dir_all(temp.join("home")).unwrap();
+    let settings_file = temp.join("settings.json");
+    std::fs::write(&settings_file, file_content).unwrap();
+    let managed_file = temp.join("managed-settings.json");
+    std::fs::write(&managed_file, managed_content).unwrap();
+    let keys = [
+        "HOME", "OMMD_SETTINGS_FILE", "OMD_SETTINGS_FILE",
+        "OMMD_MANAGED_SETTINGS_FILE", "OMD_MANAGED_SETTINGS_FILE",
+        "OMMD_MODEL",
+        "OMMD_DEFAULT_OPUS_MODEL", "OMMD_DEFAULT_SONNET_MODEL", "OMMD_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    ];
+    let saved: Vec<(String, Option<String>)> = keys.iter().map(|k| (k.to_string(), std::env::var(k).ok())).collect();
+    unsafe {
+        std::env::set_var("HOME", temp.join("home"));
+        std::env::set_var("OMMD_SETTINGS_FILE", &settings_file);
+        std::env::remove_var("OMD_SETTINGS_FILE");
+        std::env::set_var("OMMD_MANAGED_SETTINGS_FILE", &managed_file);
+        std::env::remove_var("OMD_MANAGED_SETTINGS_FILE");
+        std::env::remove_var("OMMD_MODEL");
+        std::env::remove_var("OMMD_DEFAULT_OPUS_MODEL");
+        std::env::remove_var("OMMD_DEFAULT_SONNET_MODEL");
+        std::env::remove_var("OMMD_DEFAULT_HAIKU_MODEL");
+        std::env::remove_var("ANTHROPIC_MODEL");
+        std::env::remove_var("ANTHROPIC_DEFAULT_OPUS_MODEL");
+        std::env::remove_var("ANTHROPIC_DEFAULT_SONNET_MODEL");
+        std::env::remove_var("ANTHROPIC_DEFAULT_HAIKU_MODEL");
+    }
+    (temp, settings_file, saved)
+}
+
+fn d021_restore_env(saved: &[(String, Option<String>)]) {
+    unsafe {
+        for (k, v) in saved {
+            match v {
+                Some(v) => std::env::set_var(k, v),
+                None => std::env::remove_var(k),
+            }
+        }
+    }
+}
+
+fn d021_policy_warnings(warnings: &[String]) -> Vec<String> {
+    warnings.iter().filter(|w| w.contains("模型政策移除")).cloned().collect()
+}
+
+#[test]
+fn d021_fallback_model_all_excluded_is_unset_single_warning() {
+    // D-021 / FR-174-05 / FR-175-10：flag 存在但全部被模型政策剔除 → fallback_model = None，
+    // 僅一條「模型政策移除」警告；flag parse-stage 空值 → 保留 settings 鏈。
+    let (temp, _settings_file, saved) = d021_isolated_settings(
+        r#"{"model": {"name": "primary-x"}, "fallbackModel": ["ok-b"]}"#,
+        r#"{"deniedModels": ["fail-a", "fail-b"]}"#,
+    );
+    let _guard = scoped_guard(|| d021_restore_env(&saved));
+
+    let (settings, warnings) = crate::setup::collect_startup_warnings(None, false, Some("fail-a,fail-b"), None);
+    assert!(settings.fallback_model.is_none(), "全部被剔除應視為未設，實際: {:?}", settings.fallback_model);
+    let hits = d021_policy_warnings(&warnings);
+    assert_eq!(hits.len(), 1, "應僅單一政策警告，實際: {warnings:?}");
+
+    let (settings2, warnings2) = crate::setup::collect_startup_warnings(None, false, Some(",, ,"), None);
+    assert_eq!(
+        settings2.fallback_model.as_deref(),
+        Some(&["ok-b".to_string()][..]),
+        "parse-stage 空值應保留 settings 鏈，實際: {:?}",
+        settings2.fallback_model
+    );
+    assert_eq!(
+        d021_policy_warnings(&warnings2).len(),
+        0,
+        "parse-stage 空值不得產生政策警告：{warnings2:?}"
+    );
+    let _ = std::fs::remove_dir_all(&temp);
+}
+
+fn scoped_guard<F>(mut f: F) -> impl Drop
+where
+    F: FnMut(),
+{
+    struct Guard<F: FnMut()>(F);
+    impl<F: FnMut()> Drop for Guard<F> {
+        fn drop(&mut self) {
+            (self.0)();
+        }
+    }
+    Guard(f)
+}

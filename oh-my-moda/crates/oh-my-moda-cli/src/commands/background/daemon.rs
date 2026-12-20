@@ -1,0 +1,155 @@
+//! `--bg` / `--background` (REQ-036, REQ-062 FR-062-07, REQ-104): register a
+//! background session, daemonize, and supervise a worker `ommd` process whose
+//! output is recorded in the session log (`ommd logs`) and forwarded to the
+//! caller's stdout (AC-036-01).
+
+use crate::*;
+use super::store::{BackgroundSessionRecord, BackgroundSessionStore};
+
+/// Set on the worker child: the background record id it belongs to.
+pub(crate) const WORKER_ENV: &str = "OMMD_BG_WORKER";
+/// Set by `ommd respawn`: reuse this record instead of creating a new one.
+pub(crate) const RESPAWN_ENV: &str = "OMMD_BG_RESPAWN";
+
+/// Entry point from `main` when `--background` is given. Returns only in the
+/// worker child (which runs the actual session in its supervisor's foreground).
+pub(crate) fn start(args: &Args) {
+    if std::env::var_os(WORKER_ENV).is_some() {
+        return;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = args;
+        eprintln!("Error: background sessions (--background) are currently supported only on Linux/macOS");
+        std::process::exit(1);
+    }
+    #[cfg(unix)]
+    unix::start(args);
+}
+
+/// Record for this launch: the respawned one (RESPAWN_ENV) or a new one.
+fn prepare_record(store: &BackgroundSessionStore, args: &Args) -> Result<BackgroundSessionRecord, String> {
+    if let Ok(id) = std::env::var(RESPAWN_ENV) {
+        return store.find_or_err(&id);
+    }
+    let cwd = std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned());
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    store.create_record(args.name.clone(), cwd, args.agent.as_deref().unwrap_or("default"), argv)
+}
+
+#[cfg(unix)]
+mod unix {
+    use super::*;
+    use std::fs::{File, OpenOptions};
+    use std::io::{Read, Write};
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::process::{Command, Stdio};
+    use std::sync::{Arc, Mutex};
+
+    pub(super) fn start(args: &Args) {
+        let store = BackgroundSessionStore::with_default_dir();
+        let record = prepare_record(&store, args).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(1);
+        });
+        // Machine-readable stdout (subcommand path) keeps stdout clean; banner goes to stderr.
+        if args.command.is_some() {
+            eprintln!("Background mode started");
+        } else {
+            println!("Background mode started");
+            let _ = std::io::stdout().flush();
+        }
+        // The short id `attach`/`logs`/`stop`/`rm` take (REQ-062 FR-062-07).
+        eprintln!("{}", record.short_id);
+        let log_path = record.log_path.clone().unwrap_or_default();
+        let log = open_log(&log_path);
+        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        let mut daemon = daemonize::Daemonize::new().working_directory(&cwd).umask(0o027);
+        if let Some(file) = log.as_ref().and_then(|f| f.try_clone().ok()) {
+            daemon = daemon.stderr(daemonize::Stdio::from(file));
+        }
+        // stdout is inherited so the daemon's stdout matches non-background output
+        // (AC-036-01); stdin goes to /dev/null (built-in).
+        if let Err(e) = daemon.stdout(daemonize::Stdio::keep()).start() {
+            eprintln!("Failed to daemonize: {}", e);
+            std::process::exit(1);
+        }
+        supervise(&store, record, log);
+    }
+
+    fn open_log(path: &str) -> Option<File> {
+        let opened = OpenOptions::new().create(true).append(true).mode(0o600).open(path);
+        opened.map_err(|e| eprintln!("Warning: cannot open {path}: {e}")).ok()
+    }
+
+    /// Runs in the daemonized grandchild: spawn the worker, record pid/pgid,
+    /// tee its output into the session log, then record the exit status.
+    fn supervise(store: &BackgroundSessionStore, mut record: BackgroundSessionRecord, log: Option<File>) -> ! {
+        let pid = std::process::id() as i32;
+        record.pid = Some(pid);
+        record.pid_start = super::super::identity::start_ticks(pid);
+        // SAFETY: getpgrp has no preconditions.
+        record.pgid = Some(unsafe { libc::getpgrp() });
+        record.status = "running".to_string();
+        record.exit_code = None;
+        let _ = store.save(&record);
+        let log = Arc::new(Mutex::new(log));
+        let exe = std::env::current_exe().unwrap_or_else(|_| "ommd".into());
+        let spawned = Command::new(exe)
+            .args(std::env::args().skip(1))
+            .env(WORKER_ENV, &record.id)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn();
+        let code = match spawned {
+            Ok(mut child) => {
+                let out = pump(child.stdout.take(), Arc::clone(&log), true);
+                let err = pump(child.stderr.take(), Arc::clone(&log), false);
+                let status = child.wait();
+                let _ = out.join();
+                let _ = err.join();
+                status.ok().and_then(|s| s.code()).unwrap_or(1)
+            }
+            Err(e) => {
+                eprintln!("Error: cannot start background worker: {e}");
+                1
+            }
+        };
+        // Re-read: `stop` may have changed the record meanwhile.
+        let mut latest = store.find(&record.id).unwrap_or(record);
+        if latest.status == "running" {
+            latest.status = "exited".to_string();
+        }
+        latest.exit_code = Some(code);
+        let _ = store.save(&latest);
+        std::process::exit(code);
+    }
+
+    /// Copy a worker pipe into the session log (and to our stdout for stdout).
+    fn pump<R: Read + Send + 'static>(
+        src: Option<R>,
+        log: Arc<Mutex<Option<File>>>,
+        forward_stdout: bool,
+    ) -> std::thread::JoinHandle<()> {
+        std::thread::spawn(move || {
+            let Some(mut src) = src else { return };
+            let mut buf = [0u8; 8192];
+            while let Ok(n) = src.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                if let Ok(mut guard) = log.lock() {
+                    if let Some(file) = guard.as_mut() {
+                        let _ = file.write_all(&buf[..n]);
+                    }
+                }
+                if forward_stdout {
+                    let mut stdout = std::io::stdout();
+                    let _ = stdout.write_all(&buf[..n]);
+                    let _ = stdout.flush();
+                }
+            }
+        })
+    }
+}

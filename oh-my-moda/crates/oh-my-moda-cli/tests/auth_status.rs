@@ -65,7 +65,7 @@ fn login_then_status_shows_credential_store() {
     // AC-221-03/06/07 的片段：非 TTY 登入寫入 0600 憑證檔；status 顯示
     // credential-store 且不洩漏金鑰值；登出後回到未登入且冪等。
     let home = tempfile::tempdir().expect("建立臨時 HOME");
-    let cred_file = home.path().join(".moda").join("auth.json");
+    let cred_file = home.path().join(".ommd").join(".credentials.json");
 
     let mut cmd = ommd();
     cmd.env("HOME", home.path())
@@ -115,4 +115,37 @@ fn login_then_status_shows_credential_store() {
     let v = auth_status(home.path(), &[]);
     assert_eq!(v["loggedIn"], false);
     assert_eq!(v["source"], "none");
+}
+
+#[test]
+fn login_cancel_does_not_write_credential_file() {
+    // AC-064-05：登入取消（stdin EOF / 空輸入）時不寫入憑證檔，
+    // 輸出明確錯誤並以非零退出碼結束。
+    let home = tempfile::tempdir().expect("建立臨時 HOME");
+    let cred_file = home.path().join(".ommd").join(".credentials.json");
+
+    let mut cmd = ommd();
+    cmd.env("HOME", home.path())
+        .arg("auth")
+        .arg("login")
+        .arg("--provider")
+        .arg("moda");
+    cmd.write_stdin("\n"); // 空輸入 = 使用者取消
+    let output = cmd.output().expect("spawn ommd auth login");
+
+    assert!(
+        !output.status.success(),
+        "auth login 取消應失敗，實際成功：{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("登入取消") || stderr.contains("取消"),
+        "應輸出明確取消錯誤：{stderr}"
+    );
+    assert!(
+        !cred_file.exists(),
+        "登入取消時不得寫入憑證檔：{:?}",
+        cred_file
+    );
 }

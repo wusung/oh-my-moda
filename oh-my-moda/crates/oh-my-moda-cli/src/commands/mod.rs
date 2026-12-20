@@ -34,6 +34,8 @@ pub(crate) mod setup_token;
 pub(crate) mod stop;
 pub(crate) mod statusline;
 pub(crate) mod subagent;
+pub(crate) mod todo;
+pub(crate) mod ultrareview;
 pub(crate) mod update;
 pub(crate) mod usage;
 pub(crate) mod vim;

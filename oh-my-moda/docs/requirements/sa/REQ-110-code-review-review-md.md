@@ -36,7 +36,7 @@
 - AC-110-06：debug log 中可看到每個被發現 `REVIEW.md` 的路徑、大小、適用檔案數與是否套用。
 
 # 相依
-- `/code-review` 本體（本專案目前未實作；可與 REQ-060-ultrareview 的審查管線共用 findings 呈現，但本需求針對本機 `/code-review` 的規則檔解析，不取代 cloud ultrareview）
+- REQ-276-code-review-command（`/code-review` 本體：target 解析、findings 呈現與標籤；本需求只負責 `REVIEW.md` 規則檔解析並以 REQ-276 的 `REVIEW.md` 標籤呈現，不取代 REQ-060 cloud ultrareview）
 - git 預設分支解析與 diff 檔案枚舉能力
 - hooks/debug log 基礎能力（REQ-004-hooks、REQ-030-hooks）
 
@@ -48,3 +48,6 @@ M2 — 程式碼審查品質能力；宜與 hooks/診斷輸出一起驗收。
 - folder-level 規則是否套用到新增檔案的每一層上層目錄，或僅套用於變更檔案所在最近的 `REVIEW.md`；官方文案僅說 "folders above a committed change"。
 - 150,000 bytes 上限是硬拒絕、截斷還是僅警告，官方未明載；oh-my-moda 應先採 fail-loud 並在輸出中標示。
 - `REVIEW.md` 是否只在 `/code-review` 生效，或也影響其他 review 類命令（如 ultrareview）？目前來源僅涵蓋 `/code-review`。
+
+# 變更紀錄
+- 2026-12-20：相依段的「`/code-review` 本體（未實作）」改指向 REQ-276（SA-271 驗收 FAIL 釐清）。

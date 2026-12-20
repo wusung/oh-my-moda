@@ -5,11 +5,16 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+mod compat;
+pub mod local_store;
+mod project_file;
+
 /// MCP 伺服器註冊檔的單一伺服器定義（與 ~/.claude/mcp.json 及專案 .mcp.json 相容）。
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct McpServerConfig {
-    /// 傳輸方式：stdio|sse|http|websocket
-    #[serde(default, rename = "transport")]
+    /// 傳輸方式：stdio|sse|http|websocket。寫入欄位名為 `type`（與 Claude Code 相同）；
+    /// 讀取時 `type` 優先，沒有才讀舊版 `transport`（見 `config/compat.rs`，D-053）。
+    #[serde(default, rename = "type")]
     pub transport: String,
     /// stdio 命令
     #[serde(default)]
@@ -38,10 +43,13 @@ pub struct McpServerConfig {
     /// 是否已核准。false/未設 = 未核准（⏸ Pending approval，不得建立連線）。
     #[serde(default)]
     pub approved: bool,
+    /// 專案 `.mcp.json` 伺服器在啟動詢問時被拒絕（D-052）；`reset-project-choices` 清除。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rejected: bool,
 }
 
-/// 磁碟上配置檔的頂層形狀：{ "mcpServers": { ... } }。
-#[derive(Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+/// 磁碟上配置檔的頂層形狀：{ "mcpServers": { ... } }（只用於寫入；讀取見 `compat`）。
+#[derive(Debug, Default, Serialize, PartialEq, Eq)]
 struct McpConfigFile {
     #[serde(default, rename = "mcpServers")]
     pub servers: BTreeMap<String, McpServerConfig>,
@@ -77,11 +85,13 @@ impl Scope {
 }
 
 /// 傳回指定範圍的配置檔路徑。
-/// - local/project：目前工作目錄的 .mcp.json
+/// - local：~/.ommd.json（`projects.<cwd>.mcpServers`，D-053；對應 Claude Code 的 ~/.claude.json）
+/// - project：目前工作目錄的 .mcp.json
 /// - user：~/.claude/mcp.json
 pub fn config_path_for_scope(scope: Scope, cwd: &Path) -> PathBuf {
     match scope {
-        Scope::Local | Scope::Project => cwd.join(".mcp.json"),
+        Scope::Local => local_store::state_path(),
+        Scope::Project => cwd.join(".mcp.json"),
         Scope::User => dirs::home_dir()
             .unwrap_or_else(|| PathBuf::from("."))
             .join(".claude")
@@ -96,9 +106,36 @@ pub fn load_config(path: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
     }
     let content = fs::read_to_string(path)
         .with_context(|| format!("failed to read MCP config {}", path.display()))?;
-    let file: McpConfigFile = serde_json::from_str(&content)
+    let value: serde_json::Value = serde_json::from_str(&content)
         .with_context(|| format!("invalid MCP config JSON: {}", path.display()))?;
-    Ok(file.servers)
+    compat::servers_from_value(value.get("mcpServers"), path)
+}
+
+/// 讀取指定範圍的伺服器（local 讀 ~/.ommd.json 的本專案區段，其他讀對應檔案）。
+pub fn load_scope(scope: Scope, cwd: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
+    match scope {
+        Scope::Local => local_store::load(cwd),
+        _ => load_config(&config_path_for_scope(scope, cwd)),
+    }
+}
+
+/// 寫入指定範圍的伺服器（local 只改 ~/.ommd.json 的本專案 mcpServers，保留其他鍵；
+/// project 只寫 Claude Code 的鍵，D-086）。
+pub fn save_scope(scope: Scope, cwd: &Path, servers: &BTreeMap<String, McpServerConfig>) -> Result<()> {
+    match scope {
+        Scope::Local => local_store::save(cwd, servers),
+        Scope::Project => project_file::save(&config_path_for_scope(scope, cwd), servers),
+        Scope::User => save_config(&config_path_for_scope(scope, cwd), servers),
+    }
+}
+
+/// 供輸出顯示的儲存位置（local 附 `projects.<cwd>` 區段）。
+pub fn scope_location(scope: Scope, cwd: &Path) -> String {
+    let path = config_path_for_scope(scope, cwd);
+    match scope {
+        Scope::Local => format!("{}（projects.{}）", path.display(), local_store::project_key(cwd)),
+        _ => path.display().to_string(),
+    }
 }
 
 /// 寫入配置檔（建立父目錄，以 JSON 格式寫入）。
@@ -116,13 +153,24 @@ pub fn save_config(path: &Path, servers: &BTreeMap<String, McpServerConfig>) -> 
     Ok(())
 }
 
-/// 列出所有範圍的伺服器（local + user），每項附帶所在 scope，依名稱排序。
+/// 列出所有範圍的伺服器（local → project → user），每項附帶所在 scope，依名稱排序
+/// （穩定排序：同名時 local 優先，與 Claude Code 的範圍優先序相同）。
+/// 被 `deniedMcpServers` 隱藏者不列出（REQ-115 FR-115-03；原因寫 debug log）。
+/// D-086：project 伺服器的 `approved` 依設定層 `enabledMcpjsonServers` 等判定，不信任 `.mcp.json`。
 pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
+    use oh_my_moda_config::mcpjson_choices::{McpjsonChoices, SettingsVerdict};
+    let denied = oh_my_moda_config::denied_mcp::DeniedMcpServers::load()?;
+    let choices = McpjsonChoices::load();
     let mut out: Vec<(Scope, String, McpServerConfig)> = Vec::new();
-    for scope in [Scope::Local, Scope::User] {
-        let path = config_path_for_scope(scope, cwd);
-        for (name, cfg) in load_config(&path)? {
-            out.push((scope, name, cfg));
+    for scope in [Scope::Local, Scope::Project, Scope::User] {
+        for (name, mut cfg) in load_scope(scope, cwd)? {
+            if scope == Scope::Project {
+                cfg.approved = choices.verdict(&name) == SettingsVerdict::Enabled;
+                cfg.rejected = false;
+            }
+            if !denied.hide_and_log(&name, cfg.url.as_deref()) {
+                out.push((scope, name, cfg));
+            }
         }
     }
     out.sort_by(|a, b| a.1.cmp(&b.1));

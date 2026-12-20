@@ -1,11 +1,13 @@
 use super::config::{
-    config_path_for_scope, load_config, parse_env_kv, parse_header_kv, parse_transport, save_config,
-    Scope, McpServerConfig,
+    load_scope, parse_env_kv, parse_header_kv, parse_transport, save_scope, scope_location,
+    McpServerConfig, Scope,
 };
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
 use std::io::{self, IsTerminal, Write};
 use std::time::Duration;
+
+mod websocket;
 
 /// claude.ai connector 註冊 API 端點（FR-066-03：--web 將伺服器註冊為 claude.ai connector，而非本地設定）。
 const CLAUDE_AI_CONNECTOR_API: &str = "https://claude.ai/api/mcp/connectors";
@@ -26,6 +28,8 @@ pub(crate) async fn run(
     web: bool,
 ) -> Result<()> {
     let scope = Scope::from_str(&scope)?;
+    // D-053：WebSocket（--transport ws 或 ws://、wss:// URL）明確拒絕，與 Claude Code 相同。
+    websocket::reject(&transport, &command_or_url)?;
     // FR-066-01：add 僅支援 stdio|sse|http。
     let transport = parse_transport(&transport, false)?;
 
@@ -54,27 +58,19 @@ pub(crate) async fn run(
         .await;
     }
 
-    let mut env_map = BTreeMap::new();
-    for e in &env {
-        let (k, v) = parse_env_kv(e)?;
-        env_map.insert(k, v);
-    }
-    let mut headers = BTreeMap::new();
-    for h in &header {
-        let (k, v) = parse_header_kv(h)?;
-        headers.insert(k, v);
-    }
+    let env_map = parse_kv_list(&env, parse_env_kv)?;
+    let headers = parse_kv_list(&header, parse_header_kv)?;
 
     // client_secret 不寫入設定檔（NFR-066-01）：非 --web 的 add 不需要秘密，
     // OAuth 登入由 `ommd mcp login` 另行處理；這裡不提示也不儲存。
     let cwd = std::env::current_dir().context("failed to get current directory")?;
-    let path = config_path_for_scope(scope, &cwd);
-    let mut servers = load_config(&path)?;
+    let location = scope_location(scope, &cwd);
+    let mut servers = load_scope(scope, &cwd)?;
     if servers.contains_key(&name) {
         bail!(
             "MCP server '{}' 已存在於 {}（scope={})，請先用 'ommd mcp remove {}' 移除或改用其他名稱",
             name,
-            path.display(),
+            location,
             scope.as_str(),
             name
         );
@@ -97,20 +93,29 @@ pub(crate) async fn run(
             headers,
             scope: Some(scope.as_str().to_string()),
             approved: true, // 使用者透過 CLI 明確新增，預設核准
+            rejected: false,
             client_id,
             callback_port,
         },
     );
-    save_config(&path, &servers)
+    save_scope(scope, &cwd, &servers)
         .with_context(|| format!("failed to write MCP server '{}'", name))?;
     println!(
         "MCP server '{}' 已新增（scope={}, transport={}, 檔案：{}）",
         name,
         scope.as_str(),
         transport_for_print,
-        path.display()
+        location
     );
     Ok(())
+}
+
+/// 把 `KEY=VALUE`／`Name: Value` 清單依對應的解析函式轉成有序 map。
+fn parse_kv_list(
+    items: &[String],
+    parse: fn(&str) -> Result<(String, String)>,
+) -> Result<BTreeMap<String, String>> {
+    items.iter().map(|s| parse(s)).collect()
 }
 
 /// 解析 OAuth client secret：--client-secret > MCP_CLIENT_SECRET 環境變數 > 互動提示（僅終端機）。
@@ -159,7 +164,7 @@ async fn register_claude_ai_connector(
     client_secret: Option<&str>,
     callback_port: Option<u16>,
 ) -> Result<()> {
-    let client = reqwest::Client::builder()
+    let client = oh_my_moda_model::tls::client_builder()
         .timeout(Duration::from_secs(10))
         .build()
         .context("failed to build HTTP client for claude.ai connector API")?;
