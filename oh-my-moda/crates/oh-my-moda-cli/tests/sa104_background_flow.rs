@@ -48,6 +48,7 @@ impl Env {
             .env("OMMD_BACKGROUND_SESSIONS_DIR", self.bg_dir())
             .env("OMMD_BASE_URL", &self.base_url)
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_MODEL", "moda") // D-064: no implicit default model
             .current_dir(self.dir.path());
         cmd
     }
