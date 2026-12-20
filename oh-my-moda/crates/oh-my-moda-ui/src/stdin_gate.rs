@@ -58,6 +58,11 @@ pub fn take_pending_line() -> (Vec<u8>, bool) {
     }
 }
 
+/// pending 是否還有位元組（REQ-091：讀 fd 前先確認，避免較晚的 fd 資料插到 pending 前面）。
+pub fn has_pending() -> bool {
+    !lock_pending().is_empty()
+}
+
 /// 取出全部 pending 位元組（逐鍵讀取的選單用，見 `select_menu`）。
 pub fn take_pending_bytes() -> Vec<u8> {
     std::mem::take(&mut *lock_pending())
