@@ -522,7 +522,8 @@ pub(crate) enum Commands {
     Keybindings,
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),
-    /// 設定與查詢 statusLine（REQ-076 / FR-076-05）。
+    /// 設定與查詢 statusLine（REQ-076 / FR-076-05）：`ommd statusline <描述>|delete`。
+    #[command(name = "statusline")]
     StatusLine(StatusLineArgs),
     /// 停止指定的背景會話（REQ-104 FR-104-04；對標 `claude stop|kill`）。
     Stop { id: String },
