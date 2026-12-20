@@ -507,7 +507,14 @@ ommd auth logout                                    # 清除
 - `ommd auth logout [--provider]`：冪等；無憑證時印「已是登出狀態」且 exit 0；僅全量登出時移除長效 setup-token。
 - `ommd auth status [--json|--text]`：僅讀本機、不發網路請求；輸出 `loggedIn`/`activeProvider`/`method`（api-key｜oauth｜device｜none）/`source`（config:／credential-store／env:／none，不洩漏值）/`credentials` 陣列。
 
-認證來源優先順序（resolve_auth_source）：設定檔 model.api_key > 憑證庫 OAuth/device > 憑證庫 api-key > OMMD_* 環境變數 > none。
+認證來源優先順序（請求路徑與 `auth status` 共用同一個解析器）：設定檔 `providers.<id>.apiKey`／`model.api_key` > 憑證庫 OAuth/device > 憑證庫 api-key > 環境變數 `OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `MODA_API_KEY`（舊名相容）> none。`auth status` 回報的 `source` 就是實際送出請求的金鑰來源；`activeProvider` 為 provider id（`moda`）。
+
+互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
+
+- `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰；TTY 下輸入不回顯，金鑰不出現在輸入列、歷史或輸出。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。
+- `/logout [provider]`：未給 provider 刪除全部憑證；冪等，無憑證時回「已是登出狀態」。之後的請求需重新 `/login`，除非設定檔或環境變數仍提供金鑰。
+
+未設任何金鑰時，請求錯誤訊息只列端點 host，並提示執行 `ommd auth login`（或互動模式 `/login`）或設定 `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`。舊版憑證庫 `~/.moda/auth.json` 仍可讀取，首次載入時自動搬到 `~/.ommd/.credentials.json` 並刪除舊檔。
 
 （對應 SA-221 / REQ-221）
 
@@ -1396,7 +1403,21 @@ ls ~/.claude/usage-data/report-*.html
 
 ### accept-program 子命令（SA-117）
 
-`claude accept-program [path]`：指定 path 時將該程式加入允許清單、未指定時顯示最近變更的程式清單、提供 --help；不改變運行時狀態、不存在路徑報錯並回傳非零退出。
+`ommd accept-program [path]`：指定 path 時將該程式加入允許清單、未指定時顯示最近變更的程式清單、提供 --help；不存在路徑報錯並回傳非零退出。允許清單存在 `~/.moda/accepted-programs.json`（可用 `OMMD_ACCEPT_PROGRAM_DATA_FILE` 改位置），記錄每個程式的大小與 SHA-256。
+
+受理後對 Bash 工具的效果（權限閘門）：
+
+- Bash 命令沒有命中任何 allow／deny／ask 規則，且命令中每個程式都已受理、大小與 SHA-256 都與受理時相符 → 視同 allow，直接執行（`-p` 預設 Manual 模式也不再被拒）。已命中規則的命令維持規則原判。
+- 已受理的程式之後被改動 → 不論權限模式一律拒絕，訊息提示執行 `ommd accept-program <path>` 重新受理。
+- 以下情況不自動放行，照一般權限流程處理：任一段帶環境變數前綴或獨立設定段（例：`PATH=./evil git status`、`LD_PRELOAD=./x.so git status`）；程式 token 不是純字面（含 `$`、`~`、glob、大括號、引號、反斜線、非 ASCII）；第二段起使用相對路徑程式；含 `$(`、反引號、`<(`、`>(`。
+- denyRead、sandbox 與 safety 檢查仍先於此閘門執行。受理 `env`、`sh` 這類可代為執行任意程式的程式，等同放行任意程式，請避免。
+
+範例：
+
+```bash
+ommd accept-program /usr/bin/git
+ommd -p "執行 git status"   # 模型呼叫 Bash `git status` 會直接放行
+```
 
 （對應 SA-117）
 
