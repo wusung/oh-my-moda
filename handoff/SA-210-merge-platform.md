@@ -2,9 +2,9 @@
 **PR:** #489 https://github.com/wusung/oh-my-moda/pull/489
 **分支：** SA-210-swe-20261952
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261952
-**Head：** 691ca7a937898e1152b8321a1e30f3e20263b7f8
+**Head：** a7fcc48a28e018d3ff85a5e8f21f9ee6999a1d62
 **標題：** Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串
-**開立：** task_pr.py 2026-12-20 15:23:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 17:38:35（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-210（Redo）
@@ -13,11 +13,6 @@
 **交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20261952.md
 **REQ：** docs/requirements/sa/REQ-207-interactive-layout.md
 
-```
-c829171fd SA-210: Redo 補 ✻ Thinking… 進度列與 Completed in 摘要，還原底部列字串
-
-49a93ab3a SA-210: merge main 解衝突（module-baseline.json loop_.rs 取合併後實際值 1263）
-```
 
 ## 逐條對應退回原因（docs/acceptance/SA-210.md 最後一次重驗，ommd @ 78bf1e5c）
 
@@ -68,7 +63,25 @@ AC-207-02／05／06／11（REQ-207），並確認 AC-207-04 維持 ✅。
 - 之後 main 前進到 33d88c1cb，再 `git merge main`（691ca7a93）無衝突。
 - 驗證（691ca7a93）：`module_lint.py` `MODULE-LINT OK 435`；`cargo check --workspace --tests` Finished；`cargo test --workspace --no-fail-fast` passed=1660 failed=0。第一次全量（44534c5a0 前、load avg ~30）d018_input_echo 3 項逾時（輸出為空），單獨重跑 6 次中 4 次 `ok. 4 passed`、2 次逾時，與本分支改動無關（啟動即無輸出）；第二次全量 0 failed。clippy 本機被 CARGO-GATE 擋（cargo 並行上限），由 CI 判定。
 
+## 本輪（swe-20262011）：PR #489 與 main 衝突修正（第四次）
+- 退回原因：SA-210-verify-fail.md「重驗：PR #489 與 main 衝突（head 691ca7a93）」。
+- 做法：`git merge main`（18c36dabd，未 rebase）。唯一衝突是 `interactive.rs::handle_input_line`：main（D-064）在 `goal_loop::run_turn` 前加 `model_unset::block_unset_turn`（未設模型不送請求），本分支同位置加 `thinking_status::begin_turn()`。解法：兩行都留，先 D-064 檢查、再 `begin_turn()`（未送請求的回合不啟動計時）。之後 main 前進到 d0ce1d3d4，再 `git merge main`（8573ed092）無衝突。
+- 驗證（8573ed092）：`module_lint.py` `MODULE-LINT OK 444`；`cargo check --workspace --tests` Finished；`cargo test --workspace --no-fail-fast` passed=1673 failed=14；`d023_interactive_tool_rendering` `ok. 10 passed; 0 failed`；thinking_status 單元測試全過。
+- 14 項失敗不屬本任務（main 既有，未修）：d060_max_tokens（cli 3＋model 2）、sa104_background_flow 1、sa133_unchecked_action 5、sa202 2、sa202_interactive_tools 1。原因皆為 D-064（452c795f8）合入後未設模型即報「no model configured」，而這些測試未設 `OMMD_MODEL`；測試檔與 main 逐位元相同（`git diff MERGE_HEAD --quiet` 通過），本分支未改。cli 側 12 項以 `OMMD_MODEL=test-model` 重跑皆 ok；model 側 d060（`ModaModel::new` 無預設模型）與 sa202_interactive_tools（pty 測試自組 env）設環境變數仍失敗，需改測試。release 分支已由 70759a22c 修 d060 測試，main 尚未修，請 lead 另派。
+
+
+## 本輪（swe-20262023）：PR #489 與 main 衝突修正（第五次）
+- 退回原因：SA-210-verify-fail.md「重驗：PR #489 與 main 衝突（head 8573ed092）」。
+- 做法：`git merge main`（2e85869bf，未 rebase）。唯一衝突是 `scripts/module-baseline.json` loop_.rs 三個函式基準（HEAD 120／128／205，main 119／131／208）：取 main 一側後以 `module_lint.py --write-baseline` 依合併後實際值寫入 → `process_tool_call` 119（main 的 SA-117 下修）、`run` 128、`run_streaming` 205（本分支下修），全為下修。程式碼檔自動合併無衝突，`git diff --cached --stat MERGE_HEAD` 只剩本任務 10 檔。之後 main 前進到 5d505b2f1（SA-039），再 `git merge main`（04a757510）無衝突。
+- 驗證（a7fcc48a2）：`module_lint.py` `MODULE-LINT OK 448`；`cargo check --workspace --tests` Finished；`cargo test --workspace --no-fail-fast` passed=1686 failed=21；`d023_interactive_tool_rendering` `ok. 10 passed; 0 failed`；`thinking_status` 單元測試 `ok. 5 passed`；`d018_input_echo` 單獨重跑 `ok. 4 passed`（全量時 3 項為負載逾時）。
+- 其餘 18 項失敗不屬本任務（測試檔與 main 相同，本分支未改）：d057_print_permission_mode 4、d060_max_tokens（cli 3＋model 2）、sa104_background_flow 1、sa133_unchecked_action 5、sa202 2、sa202_interactive_tools 1；錯誤皆為 D-064 合入後未設模型的「no model configured」。`OMMD_MODEL=test-model` 重跑 d057 `ok. 4 passed`、sa133 `ok. 5 passed`。main CI 已有 triage 單 MAIN-CI-fail-ea49ffb9f98a。
+
 ```
+a7fcc48a2 SA-210: 第五次 merge main 解衝突筆記（module-baseline 取 main 再依實際值下修）
+04a757510 Merge branch 'main' into SA-210-swe-20261952
+0c797648a SA-210: merge main 解衝突（module-baseline.json loop_.rs run／run_streaming 取合併後實際值 128／205，process_tool_call 取 main 119）
+8573ed092 Merge branch 'main' into SA-210-swe-20261952
+7cf31be45 SA-210: merge main 解衝突（interactive.rs 保留 D-064 block_unset_turn 於 thinking_status::begin_turn 之前）
 691ca7a93 Merge branch 'main' into SA-210-swe-20261952
 44534c5a0 SA-210: merge main 解衝突（loop_.rs 取 main debug_tools::announce＋本分支 ThinkingIndicator；module-baseline 下修為實際值）
 f511807a4 Merge branch 'main' into SA-210-swe-20261952

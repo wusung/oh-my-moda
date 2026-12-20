@@ -288,6 +288,29 @@ pub(crate) fn load_settings(
     settings
 }
 
+/// D-057：把 `--permission-mode` 套到已載入的 settings（旗標優先於 settings 檔的
+/// `permissions.mode`）。互動模式與 `--print` 共用；套用後重跑 REQ-173 閘門，
+/// 旗標不得繞過 disableBypassPermissionsMode／disableAutoMode。
+pub(crate) fn apply_permission_mode(settings: &mut Settings, mode: Option<PermissionMode>) {
+    let Some(mode) = mode else { return };
+    let (gate_mode, gate_prompts) = oh_my_moda_config::permission_gate::apply_gate(
+        mode,
+        settings.permissions.prompts,
+        &settings.disable_bypass_gate,
+        &settings.disable_auto_gate,
+    );
+    settings.permissions.mode = gate_mode;
+    settings.permissions.prompts = gate_prompts;
+}
+
+/// D-057：`load_settings` ＋ `apply_permission_mode`（CLI 入口共用；`prompts` 由呼叫端給，
+/// 讓 `--print` 傳入其 deny 預設）。
+pub(crate) fn load_cli_settings(args: &Args, prompts: Option<PermissionPrompts>) -> Settings {
+    let mut settings = load_settings(prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+    apply_permission_mode(&mut settings, args.permission_mode);
+    settings
+}
+
 /// Build the model used for `--print` and non-slash interactive input.
 ///
 /// Uses the Anthropic Messages API (`POST {endpoint}/v1/messages`); endpoint,
@@ -298,16 +321,16 @@ pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> 
     let model = model_override
         .map(str::to_string)
         .unwrap_or_else(|| settings.model_name());
-    // FR-079-01／AC-079-03：未設定其他 API Key 時，以已儲存的長效
-    // setup-token 作為非互動認證的憑證（不以明文寫入日誌，NFR-079-04；
-    // 網路交換僅 TLS，NFR-079-03）。
-    let api_key = settings
-        .model_api_key()
-        .or_else(|| crate::commands::setup_token::load_setup_token());
-    AnthropicModel::new(
-        settings.model_endpoint_or_default(),
-        api_key,
-        model,
+    // REQ-221 FR-221-08：每次請求重新解析（設定檔 > 憑證庫 > env），`auth login`／`/login`／
+    // `/logout` 在同一 session 立即生效。FR-079-01／AC-079-03：都沒有時以已儲存的長效
+    // setup-token 作為憑證（不以明文寫入日誌，NFR-079-04；網路交換僅 TLS，NFR-079-03）。
+    let resolver_settings = settings.clone();
+    AnthropicModel::new(settings.model_endpoint_or_default(), None, model).with_key_resolver(
+        std::sync::Arc::new(move || {
+            resolver_settings
+                .model_api_key()
+                .or_else(crate::commands::setup_token::load_setup_token)
+        }),
     )
 }
 
