@@ -13,3 +13,7 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-21 CI NOREGRESS run=50675977509 base=50670972931 known=7（7 個 sa043 失敗均為 base 已知，未回歸）；docs/test-reports/SA-210.md 與 docs/qa/SA-210.md 已 commit da89ad20e（usage.md 已有「互動模式啟動畫面（SA-210）」段，不重複）；worktree 與分支 SA-210-swe-20262090 已清理；lead wD:pT 已通知（不通知 coordinator）。
+
+**Done：** PR #545 SA-210 收尾完成，CI 未回歸，報告已歸檔。
