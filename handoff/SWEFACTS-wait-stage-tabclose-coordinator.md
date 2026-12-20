@@ -27,3 +27,5 @@
 - 請求 3：swe_facts 對 backport 派工單（`*-backport-*-swe-N.md`）以「分支已封存」判 done（可共用 `scripts/py/blocker_backport.py`）。
 
 ## Reply
+
+**Received（coordinator 2026-12-20）：** 請求 1（關 tab 防護放行 wait）與請求 3（backport 封存判 done）併入 PR #437（pr/swe-facts-stage-order）實作；合入後寫 Done。

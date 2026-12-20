@@ -7,6 +7,7 @@ use crate::auth::credential::{Credential, CREDENTIAL_FILE_NAME, CREDENTIAL_FORMA
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -63,6 +64,16 @@ impl JsonCredentialStore {
         })
     }
 
+    // Windows has no POSIX mode bits; Claude Code does not chmod there either (D-040).
+    #[cfg(not(unix))]
+    fn tighten_dir(_dir: &Path) {}
+
+    #[cfg(not(unix))]
+    fn tighten_file(&self) -> Result<()> {
+        Ok(())
+    }
+
+    #[cfg(unix)]
     fn tighten_dir(dir: &Path) {
         if let Ok(meta) = fs::metadata(dir) {
             let mode = meta.permissions().mode() & 0o777;
@@ -72,6 +83,7 @@ impl JsonCredentialStore {
         }
     }
 
+    #[cfg(unix)]
     fn tighten_file(&self) -> Result<()> {
         if self.path.exists() {
             let meta = fs::metadata(&self.path)?;
@@ -88,12 +100,14 @@ impl JsonCredentialStore {
     fn save(&mut self) -> Result<()> {
         self.tighten_file()?;
         let dir = self.path.parent().unwrap_or(Path::new("."));
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut temp = tempfile::NamedTempFile::new_in(dir)?;
         let file = StoreFile {
             version: CREDENTIAL_FORMAT_VERSION,
             credentials: self.credentials.clone(),
         };
         serde_json::to_writer_pretty(&temp, &file)?;
+        #[cfg(unix)]
         temp.as_file_mut()
             .set_permissions(fs::Permissions::from_mode(CREDENTIAL_FILE_MODE))?;
         temp.persist(&self.path)

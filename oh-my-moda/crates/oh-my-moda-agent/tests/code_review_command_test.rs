@@ -4,7 +4,7 @@ mod code_review_common;
 use code_review_common::*;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::code_review::args::{parse, MaxFindings};
-use oh_my_moda_agent::code_review::command::{run, CLOUD_UNSUPPORTED};
+use oh_my_moda_agent::code_review::command::{run, ULTRA_FLAGS_UNSUPPORTED};
 use oh_my_moda_agent::code_review::level::Level;
 use oh_my_moda_agent::code_review::session::SessionState;
 use oh_my_moda_config::settings::Settings;
@@ -19,9 +19,9 @@ fn mock() -> Arc<ReviewMock> {
 #[tokio::test]
 async fn ac01_code_review_and_review_alias_dispatch() {
     let mut agent = Agent::new(mock(), Arc::new(Settings::default()));
-    for cmd in ["/code-review ultra", "/review ultra"] {
+    for cmd in ["/code-review ultra --fix", "/review ultra --fix"] {
         let err = agent.handle_slash_command(cmd).await.unwrap_err().to_string();
-        assert!(err.contains("雲端審查未支援"), "{cmd}: {err}");
+        assert_eq!(err, ULTRA_FLAGS_UNSUPPORTED, "{cmd}");
         assert!(!err.contains("Unknown command"), "{cmd}: {err}");
     }
     let err = agent.handle_slash_command("/review --fixx").await.unwrap_err().to_string();
@@ -144,13 +144,16 @@ async fn ac10_level_sticks_within_session() {
     assert_eq!(state.lock().unwrap().last_level(), Some(Level::High));
 }
 
-// AC-276-11：ultra 不跑本機審查。
+// AC-276-11（REQ-060 OQ-2）：ultra 交給本機 ultrareview：4 審查＋1 驗證，findings 全顯示。
 #[tokio::test]
-async fn ac11_ultra_does_not_review_locally() {
+async fn ac11_ultra_runs_local_ultrareview() {
     let (dir, m, state) = (feature_repo(), mock(), Mutex::new(SessionState::default()));
-    let err = run(&ctx(&m, dir.path(), &state), &["ultra"]).await.unwrap_err().to_string();
-    assert_eq!(err, CLOUD_UNSUPPORTED);
-    assert_eq!(m.calls.load(Ordering::SeqCst), 0);
+    let out = run(&ctx(&m, dir.path(), &state), &["ultra"]).await.unwrap();
+    assert!(out.contains("Ultrareview (4 review agents + 1 verification agent)"), "{out}");
+    assert!(out.contains("BUG one") && out.contains("BUG two") && !out.contains("BUG three"), "{out}");
+    assert_eq!(m.calls.load(Ordering::SeqCst), 5);
+    let err = run(&ctx(&m, dir.path(), &state), &["ultra", "--comment"]).await.unwrap_err().to_string();
+    assert_eq!(err, ULTRA_FLAGS_UNSUPPORTED);
 }
 
 // FR-276-07：--max-findings 沿用到 default。

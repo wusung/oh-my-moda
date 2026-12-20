@@ -24,7 +24,7 @@ pub enum MaxFindings {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReviewArgs {
     pub level: Option<Level>,
-    /// `/code-review ultra`（雲端審查，REQ-060）。
+    /// `/code-review ultra`（本機多代理審查，REQ-060；見 `code_review::ultra`）。
     pub ultra: bool,
     /// target 原文（多個 token 以空白接回，支援 `origin/main...HEAD plus uncommitted changes`）。
     pub target: Option<String>,

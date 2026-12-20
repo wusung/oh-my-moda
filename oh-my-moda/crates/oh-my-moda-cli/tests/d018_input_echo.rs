@@ -21,6 +21,8 @@
 //!
 //! Model traffic goes to a local mock Anthropic Messages endpoint on
 //! 127.0.0.1. HOME / OMD_SESSIONS_DIR are isolated per test.
+// pty harness 直接呼叫 POSIX libc（fork／posix_openpt…），僅 unix 編譯（D-040）。
+#![cfg(unix)]
 
 use std::ffi::CString;
 use std::net::TcpListener;

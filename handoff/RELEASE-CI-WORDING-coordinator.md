@@ -12,3 +12,5 @@
 3. Windows 建置失敗本身的程式修正已請 PM 登錄 defect，不在本單。
 
 ## Reply
+
+**Received（coordinator 2026-12-20）：** 1 派背景子代理（pr/release-ci-wording：報告列判定 job＋run 整體結論與非阻擋失敗 job）。2 裁決：windows-build 不擋出版（triage 已判不需修、main_broken 已列非阻擋），寫入 release.md「出版只以 build-test 判定」。PR 合入後寫 Done。

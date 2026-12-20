@@ -98,9 +98,11 @@ pub struct Args {
     /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
     #[arg(long)]
     pub(crate) paste_cache_dir: Option<std::path::PathBuf>,
-    /// Maximum number of agentic loop turns before the loop stops.
-    /// Applies to `--print` mode only; interactive rejects with exit code 2, use `-p`
-    /// or `OMMD_MAX_ITERATIONS`.
+    /// Maximum number of agentic turns (print mode only). Limit precedence: --max-turns >
+    /// OMMD_MAX_ITERATIONS env (legacy OMD_MAX_ITERATIONS, deprecated) > default (print mode:
+    /// unlimited; interactive: 1000). Interactive mode rejects --max-turns with exit code 2.
+    /// The last allowed turn is a wrap-up summary; reaching the limit exits non-zero
+    /// (json/stream-json subtype error_max_turns).
     #[arg(long, value_name = "N")]
     pub(crate) max_turns: Option<u32>,
     /// Maximum tokens the model may generate (REQ-015).
@@ -227,8 +229,8 @@ pub struct Args {
 
     /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny).
     /// `auto` auto-approves ALL tool calls; ommd has NO sandbox. Path isolation only blocks writes
-    /// outside the current worktree, and only when the cwd is a linked git worktree or an
-    /// EnterWorktree session is active; reads are never isolated — readable paths outside the cwd
+    /// into other linked worktrees of the same repository, and only when the cwd is a linked git
+    /// worktree or an EnterWorktree session is active; reads are never isolated — readable paths outside the cwd
     /// (including ~/.config/ credential paths) are NOT protected.
     /// Note: `--print` without this flag implies `deny` (Claude Code parity); `auto` is an explicit opt-in.
     /// See the PERMISSIONS section below (ommd --help) for the full semantics, the mapping to
@@ -373,15 +375,10 @@ pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-/// REQ-196：`--max-turns` 僅 `--print` 模式可用；`print` 為 true 時把 `N` 寫入 `OMMD_MAX_ITERATIONS`；純互動模式下印出錯誤並 `exit 2`，指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
+/// REQ-196：`--max-turns` 僅 `--print` 模式可用；`print` 為 true 時設定 `-p` 上限（旗標 > `OMMD_MAX_ITERATIONS` > `-p` 預設無上限）；純互動模式下印出錯誤並 `exit 2`，指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
 pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
     if print {
-        if let Some(n) = max_turns {
-            // SAFETY: 在 tokio 執行緒與任何子執行緒啟動前呼叫，環境變數不會被並行存取。
-            unsafe {
-                std::env::set_var("OMMD_MAX_ITERATIONS", n.to_string());
-            }
-        }
+        oh_my_moda_agent::loop_::configure_print_mode(max_turns);
     } else if max_turns.is_some() {
         eprintln!("Error: --max-turns is only supported with --print (-p). Use 'ommd -p \"<prompt>\" --max-turns N' or set OMMD_MAX_ITERATIONS to override the iteration limit in interactive mode.");
         std::process::exit(2);
@@ -393,7 +390,7 @@ pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
 pub(crate) fn apply_settings_arg(settings: &Option<PathBuf>) {
     if let Some(value) = settings {
         let resolved = resolve_settings_file(value);
-        // SAFETY: 同 apply_max_turns：tokio runtime 與任何子執行緒啟動前呼叫，
+        // SAFETY: tokio runtime 與任何子執行緒啟動前呼叫，
         // 環境變數不會被並行存取。
         unsafe {
             std::env::set_var("OMMD_SETTINGS_FILE", resolved.as_os_str());
@@ -529,6 +526,8 @@ pub(crate) enum Commands {
     /// 管理待辦事項（REQ-241）：`ommd todo <list|create|mark_complete|remove>`。
     #[command(subcommand)]
     Todo(TodoCommand),
+    /// 本機 moda 多代理程式碼審查（REQ-060；對標 `claude ultrareview`）。
+    Ultrareview(crate::commands::ultrareview::UltrareviewArgs),
     /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
     Vim(VimArgs),
     /// Session 用量與預估花費（REQ-081）。`/cost` 與 `/stats` 為別名。

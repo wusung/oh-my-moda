@@ -2,11 +2,13 @@ use crate::*;
 use oh_my_moda_config::mcp::McpConfig;
 use uuid::Uuid;
 
-pub(crate) async fn run_command(
-    mut args: Args,
-    mcp_config: McpConfig,
-    resolved_session: Option<Uuid>,
-) {
+pub(crate) async fn run_command(args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
+    dispatch(args, mcp_config, resolved_session).await;
+    // REQ-176：短命子命令（如 `session list`）結束前限時等待背景保留期 sweep 完成。
+    oh_my_moda_cli::session::retention::finish_startup_sweep(std::time::Duration::from_secs(2));
+}
+
+async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
     match args.command.take() {
         Some(Commands::Memory(memory_cmd)) => commands::memory::run(memory_cmd, args).await,
         Some(Commands::Plugin(plugin_cmd)) => commands::plugin::run(plugin_cmd, args, mcp_config).await,
@@ -45,6 +47,7 @@ pub(crate) async fn run_command(
             commands::stop::run(id);
         },
         Some(Commands::Todo(todo_cmd)) => commands::todo::run(todo_cmd),
+        Some(Commands::Ultrareview(ua)) => commands::ultrareview::run(ua, args).await,
         Some(Commands::Kill { id }) => {
             commands::kill::run(id);
         },

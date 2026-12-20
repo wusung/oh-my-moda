@@ -6,7 +6,10 @@ use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
 mod d009_manual_reason;
 mod empty_response;
+mod max_turns;
 mod merge_args;
+pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
+use max_turns::LimitSource;
 mod safety_gate;
 use oh_my_moda_config::block::block_decision;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
@@ -67,8 +70,6 @@ fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> G
         tool_calls: Vec::new(),
     }
 }
-/// D-005: default maximum number of model↔tool iterations before the loop stops.
-const DEFAULT_MAX_ITERATIONS: u32 = 1000;
 /// D-005: default number of consecutive identical tool calls that triggers
 /// the no-progress abort.
 const DEFAULT_NO_PROGRESS_LIMIT: u32 = 3;
@@ -83,11 +84,6 @@ fn parse_u32_env(var: &str, default: u32) -> u32 {
         },
         None => default,
     }
-}
-/// Iteration limit for the agentic loop. `OMMD_MAX_ITERATIONS` (integer ≥ 1; legacy `OMD_MAX_ITERATIONS` honored with a warning)
-/// overrides the default of 1000.
-fn max_iterations() -> u32 {
-    parse_u32_env("OMMD_MAX_ITERATIONS", DEFAULT_MAX_ITERATIONS)
 }
 /// Consecutive identical tool calls tolerated before the no-progress abort.
 /// `OMMD_NO_PROGRESS_LIMIT` (integer ≥ 1; legacy `OMD_NO_PROGRESS_LIMIT` honored with a warning) overrides the default of 3.
@@ -105,7 +101,9 @@ fn truncate_str(s: &str, max: usize) -> String {
 /// iteration limit, no-progress detection, and a human-readable progress log
 /// used for the graceful-stop summary.
 struct LoopGuard {
-    max_iterations: u32,
+    /// REQ-196：回合上限（`None`＝無上限）與其來源。
+    max_iterations: Option<u32>,
+    limit_source: LimitSource,
     no_progress_limit: u32,
     progress: Vec<String>,
     last_signature: Option<String>,
@@ -113,8 +111,10 @@ struct LoopGuard {
 }
 impl LoopGuard {
     fn new() -> Self {
+        let (max_iterations, limit_source) = max_turns::resolve_turn_limit();
         Self {
-            max_iterations: max_iterations(),
+            max_iterations,
+            limit_source,
             no_progress_limit: no_progress_limit(),
             progress: Vec::new(),
             last_signature: None,
@@ -494,13 +494,7 @@ impl AgenticLoop {
         // D-005: no-progress detection — abort before executing a
         // tool call identical (name + args) to the previous N-1 calls.
         if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
-            return Err(anyhow::anyhow!(
-                "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
-                tool_call.name,
-                count,
-                guard.progress.len(),
-                guard.progress_summary()
-            ));
+            return Err(guard.no_progress_abort(&tool_call.name, count));
         }
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution.
@@ -811,15 +805,20 @@ impl AgenticLoop {
         });
         self.record_history(crate::history::HistoryEntry::User { text: prompt });
 
-        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 1000)
+        // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new();
-        let max_iterations = guard.max_iterations;
+        let mut turn: u32 = 0;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;
         // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
         let mut turn_fallback = TurnFallback::default();
-        for _ in 0..max_iterations {
+        loop {
+            // REQ-196：達上限 → wrap-up（計入上限）後以 error_max_turns 結束。
+            turn += 1;
+            if guard.limit_reached(turn) {
+                return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
+            }
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
             let _hook_cwd = std::env::current_dir()
@@ -878,7 +877,7 @@ impl AgenticLoop {
                         self.render_tool_events,
                     ).await {
                         Ok(result) => result,
-                        Err(e) => return Err(e),
+                        Err(e) => return Err(self.stop_after_tool_error(e, &tool_call_id, &mut messages, &mut turn_fallback, &guard, turn).await),
                     };
                     let is_error = flagged_error || result_string.starts_with("exit code: ") ||
                                    result_string.contains("Error") ||
@@ -915,79 +914,6 @@ impl AgenticLoop {
                 }
             }
         }
-
-        // FR-196-05: graceful wrap-up - inject convergence prompt before terminating
-        let convergence_prompt = "\n\n你已達到最大迭代次數限制。請總結：\n1. 已完成的項目\n2. 未完成的項目\n3. 建議的下一步行動\n請提供簡潔的回應。".to_string();
-
-        // Add the convergence prompt as a user message
-        messages.push(Generation {
-            usage: None,
-            text: convergence_prompt.clone(),
-            tool_calls: Vec::new(),
-        });
-
-        // Format messages for the model API one last time
-        let formatted_prompt = self.format_messages_for_openai(&messages);
-
-        // Collect tool definitions for the model
-        let mut tool_definitions = Vec::new();
-        for (_name, tool) in &self.tools {
-            tool_definitions.push(json!({
-                "type": "function",
-                "function": {
-                    "name": tool.name(),
-                    "description": tool.description(),
-                    "parameters": tool.input_schema()
-                }
-            }));
-        }
-
-        // Generate a response from the model with the convergence prompt
-        if env::lookup_env("OMMD_DEBUG").is_some() {
-            let tool_names: Vec<String> = self.tools.keys().cloned().collect();
-            eprintln!("ommd: tools: [{}]", tool_names.join(", "));
-        }
-        let model_spinner =
-            crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
-        let gen_result = self
-            .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
-            .await;
-        if let Some(spinner) = model_spinner {
-            spinner.stop().await;
-        }
-        // FR-196-03/06: the wrap-up does not turn an exhausted run into a
-        // success — the run still ends with the max-iterations error (non-zero
-        // exit, `error_max_turns` in json/stream-json), now carrying the
-        // wrap-up text. NFR-196-03: no second wrap-up; tool calls in the
-        // wrap-up turn are ignored (OQ-2c) and a failed wrap-up request keeps
-        // the max-iterations error instead of masking it.
-        let wrap_up = match gen_result {
-            Ok(generation) => {
-                if !generation.tool_calls.is_empty() {
-                    eprintln!(
-                        "warning: ignored {} tool call(s) in the max-iterations wrap-up turn",
-                        generation.tool_calls.len()
-                    );
-                }
-                let text_only = Generation {
-                    usage: None,
-                    text: generation.text,
-                    tool_calls: Vec::new(),
-                };
-                self.record_assistant(&text_only);
-                text_only.text
-            }
-            Err(e) => format!("(wrap-up unavailable: {e})"),
-        };
-
-        Err(anyhow::anyhow!(
-            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.\nWrap-up:\n{}",
-            guard.max_iterations,
-            guard.progress.len(),
-            guard.progress_summary(),
-            guard.max_iterations,
-            wrap_up
-        ))
     }
 
     /// Run the agentic loop with streaming output via callback.
@@ -1025,15 +951,20 @@ impl AgenticLoop {
         });
         self.record_history(crate::history::HistoryEntry::User { text: prompt.clone() });
 
-        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 1000)
+        // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new();
-        let max_iterations = guard.max_iterations;
+        let mut turn: u32 = 0;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;
         // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
         let mut turn_fallback = TurnFallback::default();
-        for _ in 0..max_iterations {
+        loop {
+            // REQ-196：達上限 → wrap-up（計入上限）後以 error_max_turns 結束。
+            turn += 1;
+            if guard.limit_reached(turn) {
+                return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
+            }
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
             let _hook_cwd = std::env::current_dir()
@@ -1076,13 +1007,8 @@ impl AgenticLoop {
                     // D-005: no-progress detection — abort before executing a
                     // tool call identical (name + args) to the previous N-1 calls.
                     if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
-                        return Err(anyhow::anyhow!(
-                            "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
-                            tool_call.name,
-                            count,
-                            guard.progress.len(),
-                            guard.progress_summary()
-                        ));
+                        let err = guard.no_progress_abort(&tool_call.name, count);
+                        return Err(self.stop_after_tool_error(err, &tool_call_id, &mut messages, &mut turn_fallback, &guard, turn).await);
                     }
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args).await {
@@ -1163,7 +1089,7 @@ impl AgenticLoop {
                         self.render_tool_events,
                     ).await {
                         Ok(result) => result,
-                        Err(e) => return Err(e),
+                        Err(e) => return Err(self.stop_after_tool_error(e, &tool_call_id, &mut messages, &mut turn_fallback, &guard, turn).await),
                     };
                     let is_error = flagged_error || result_string.starts_with("exit code: ") ||
                                    result_string.contains("Error") ||
@@ -1209,13 +1135,6 @@ impl AgenticLoop {
                 }
             }
         }
-        Err(anyhow::anyhow!(
-            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
-            guard.max_iterations,
-            guard.progress.len(),
-            guard.progress_summary(),
-            guard.max_iterations
-        ))
     }
     /// primary 模型名：優先取模型實例回報的名稱，退到 settings 解析結果。
     fn primary_model_name(&self) -> String {

@@ -36,3 +36,5 @@
 - `python3 -I scripts/py/module_lint.py`：`MODULE-LINT OK 335`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #439 1ef6489f2fef0dcf25a905492998feaa18abc598（pr_merge.py）

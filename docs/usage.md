@@ -179,9 +179,20 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
 - 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
 
-### 互動模式 Agentic loop 執行上限（D-019）
+### Agentic loop 回合上限（D-019／SA-196／REQ-196）
 
-`--max-turns <N>` 設定互動模式 Agentic loop 的最大執行輪數，預設 1000；耗盡時會先請模型收斂，優雅結束而非直接終止。
+- `--max-turns <N>`（N ≥ 1）只能搭配 `-p`／`--print` 使用，限制 agentic 回合數（對齊 Claude Code，print-only）。互動模式帶 `--max-turns` 會被拒絕（exit 2），改用 `-p` 或環境變數 `OMMD_MAX_ITERATIONS`。
+- 優先序：`--max-turns` > `OMMD_MAX_ITERATIONS` > 模式預設。模式預設：`-p` 無上限；互動模式防呆上限 1000（只防失控迴圈）。
+- 達上限時，最後一回合固定用於收尾（wrap-up，計入上限）：ommd 請模型總結已完成、未完成與建議下一步，再以錯誤結束。例：`--max-turns 3` 共送 3 次模型請求（2 個工具回合＋1 次收尾）；`--max-turns 1` 只跑 1 個回合，收尾摘要由 ommd 本地產生。`-p` 文字模式 exit code 非 0；json／stream-json 為 `subtype: "error_max_turns"`，`result` 為完整訊息（含收尾）。
+- 連續相同工具呼叫觸發 no-progress 中止時，同樣先收尾再結束（`subtype: "error_during_execution"`）。
+- CI 等無人看管情境建議一律顯式設定 `--max-turns`。
+
+向後相容變更：
+
+- (a) `-p` 預設上限由 10 改為**無上限**。
+- (b) 互動模式預設上限由 10 改為防呆上限 1000。
+- (c) 錯誤訊息格式變更：超限錯誤訊息改為 `Agentic loop exceeded maximum iterations (N).`，接著列出上限來源（`--max-turns`／`OMMD_MAX_ITERATIONS`／模式預設）與優先序、`Progress so far`、`Not completed`，最後是 `Wrap-up:` 收尾摘要。
+- (d) 舊名 `OMD_MAX_ITERATIONS` 在過渡期仍可讀（`OMMD_MAX_ITERATIONS` 未設時採用），使用時印出一次棄用警告；新舊同設以 `OMMD_MAX_ITERATIONS` 為準。
 
 ### Core system prompt（SA-248）
 
@@ -291,6 +302,16 @@ MCP_TOOL_TIMEOUT=900000 ommd --mcp-config ./mcp.json -p "用 t 伺服器的 echo
 ```
 
 （對應 D-036 / REQ-005）
+
+### subagent 沿用主對話模型並正常執行工具（D-037）
+
+Agent 工具啟動的 subagent 現在沿用主對話當下的模型（含 `/model` 切換後的模型、巢狀 subagent），對標 Claude Code。
+
+- 修正前 subagent 自建另一種模型連線，收不到工具呼叫，常以空結果 `{"output":"","status":"completed"}` 結束。修正後 subagent 會實際執行 Write、Bash 等工具，並把結果送回模型繼續完成工作。
+- subagent 與主對話走同一套權限判定：settings 的 allow／deny、`denyInsteadOfPrompting`、PreToolUse hook 都同樣生效；被拒絕時拒絕結果會送回 subagent，subagent 繼續回合而不是中斷。
+- Agent 工具的 `model` 參數（如 sonnet、opus）目前只做格式檢查，尚未套用到 subagent。
+
+（對應 D-037）
 
 ### --no-chrome 選項（SA-058 / REQ-058）
 
@@ -500,11 +521,38 @@ ommd auth logout                                    # 清除
 
 （對應 SA-048）
 
-### ultrareview 功能（對應 SA-060）
+### ommd ultrareview 多代理深度審查（對應 SA-060 / REQ-060）
 
-提供程式碼審查回饋，透過 `/code-review --stack` 等方式對堆疊分支進行多維度審查，產出可操作的審查發現。
+`ommd ultrareview [target] [options]` 在本機以 4 個審查代理並行審查變更，再由 1 個驗證代理複核，輸出全部發現（含 Nit／Pre-existing，不設上限）。4 個審查代理分別負責：正確性、資安、慣例（AGENTS.md／CLAUDE.md／REVIEW.md）、測試與回歸。互動模式中的 `/code-review ultra [target]` 執行同一套審查。
 
-（對應 SA-060）
+**target**：
+
+- 省略：目前分支相對預設分支的變更。
+- 數字或 `#數字`：PR／MR，以 `gh pr diff`／`glab mr diff` 取得；取不到就停止，不會改審目前分支。
+- 其他字串：視為基礎分支，審查 `<base>...HEAD`；分支不存在時報錯。
+
+**options**：
+
+| 選項 | 說明 |
+|---|---|
+| `--json` | stdout 只輸出 JSON（含 `failed_agents`） |
+| `--post` | 把結果以一則一般留言發到 PR／MR（`gh pr comment`／`glab mr note`）；target 不是 PR 時先報錯 |
+| `--no-post` | 不發留言 |
+| `--timeout <minutes>` | 整體逾時，預設 45，最小 1；逾時以非零結束、不印結果 |
+| `--trust-workspace` | 略過工作區信任確認 |
+
+- 工作區信任：未加 `--trust-workspace`、且目前資料夾不在 `~/.config/ommd/trusted-folders` 時，在終端機上會詢問並記住；非終端機（如 CI）直接報錯。
+- 部分代理失敗：成功的審查代理 ≥ 2 時照常完成，並在輸出與 `--json` 的 `failed_agents` 註明；少於 2 時以非零結束、不印結果。
+- 不接雲端審查服務，全部在本機以目前設定的模型執行。
+
+```bash
+ommd ultrareview                         # 審目前分支
+ommd ultrareview 448 --post              # 審 PR #448 並把結果發成留言
+ommd ultrareview main --json > review.json
+ommd ultrareview --timeout 10 --trust-workspace
+```
+
+（對應 SA-060 / REQ-060）
 
 ### claude doctor 子命令（對應 SA-065）
 
@@ -577,6 +625,27 @@ ommd auth logout                                    # 清除
 `ommd auto-mode` 提供 config、defaults、critique、reset 等子命令，管理自動模式的設定與預設值。
 
 （對應 SA-087）
+
+### settings autoMode 規則改用自然語言字串（D-044）
+
+settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`hard_deny` 都是**字串陣列**，每條規則用一句自然語言描述，對標 Claude Code：
+
+```json
+{
+  "autoMode": {
+    "environment": ["Trusted repo: github.com/acme"],
+    "allow": ["Read files"],
+    "soft_deny": ["Never push to main"]
+  }
+}
+```
+
+- 舊格式（含 `label`／`tool`／`pattern` 的物件）仍可讀入，會轉成一句字串規則（例如 `bash:ls（tool=bash, pattern=ls *）`）；寫回設定時一律輸出字串。
+- 單一壞元素（例如數字 `42`）只略過該條，並警告 `autoMode.<分類>[<索引>]`，其餘規則照常生效；某分類整個不是陣列時只略過該分類。警告不含設定內容。
+- `ommd auto-mode config` 列出合併後的字串規則；`--label <文字>` 改為不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對命中的規則仍會命中）。
+- 內建預設規則同樣是字串，可用 `ommd auto-mode defaults` 查看。
+
+（對應 D-044）
 
 ### ommd purge 子命令（對應 SA-089）
 
@@ -951,7 +1020,7 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 - `--fix`：產生修正 patch 並以 `git apply` 套用到工作區。
 - 給了未知旗標會指出是哪一個，並列出所有有效旗標。
 
-輸出為編號清單，每項含 `檔案:行號`、標籤（Pre-existing／Nit／Security）與 Suggested fix；沒有問題時顯示 `Code review found no issues.`。`/code-review ultra`（雲端審查）尚未支援，會直接報錯、不在本機審查。此指令只能由使用者輸入，模型不會自行啟動。
+輸出為編號清單，每項含 `檔案:行號`、標籤（Pre-existing／Nit／Security）與 Suggested fix；沒有問題時顯示 `Code review found no issues.`。`/code-review ultra [target]` 改走本機多代理深度審查（同 `ommd ultrareview`，見該段），不能與 `--comment`、`--fix`、`--include-*`、`--max-findings` 併用。此指令只能由使用者輸入，模型不會自行啟動。
 
 ```text
 /code-review                         # medium，審目前分支已提交的變更
@@ -1010,10 +1079,28 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 worktree 隔離的範圍已收斂，對標 Claude Code：
 
 - 只在 cwd 位於 **linked worktree**（`git worktree add` 建立，`--git-dir` 與 `--git-common-dir` 不同）或進入 `EnterWorktree` 狀態時生效；一般 repo 的主 working tree 與 submodule 不施加隔離。
-- 只擋**寫入**：Write／Edit／Bash 寫入 worktree 外的路徑會被拒絕；Read、Bash `cat` 等讀取不受限制，可讀 repo 外檔案。
+- 只擋**寫入**；Read、Bash `cat` 等讀取不受限制，可讀 repo 外檔案。寫入會擋哪些路徑，D-034 已再收斂，見下一段。
 - `--permission-prompts auto` 的說明文字已改為如實描述上述行為（原寫「NO path isolation」與實際不符）。
 
 （對應 D-032）
+
+### worktree 隔離只擋寫入其他 linked worktree（D-034）
+
+在 linked worktree 中工作時，只有「寫入同一 repo 的**其他** linked worktree」會被拒絕；其餘寫入都允許：
+
+| 寫入目標（cwd 在 linked worktree wtA） | 結果 |
+|---|---|
+| wtA 本身 | 允許 |
+| 同一 repo 的主 working tree（例如 `repo/handoff/`、`repo/README`） | 允許 |
+| `/tmp` 或 repo 外的路徑 | 允許 |
+| 同一 repo 的其他 linked worktree（例如 wtB） | 拒絕，訊息開頭為 `worktree isolation blocks access` |
+
+- 目標路徑先解析成實體路徑再判斷，`wtA/../wtB/x`、相對路徑 `../wtB/...`、wtA 內指向 wtB 的符號連結都會被擋；尚不存在的檔案以最深的既存上層目錄判斷。
+- Write、Edit 與 Bash 寫入都套用同一規則；讀取不受影響。
+- `--permission-prompts auto` 的說明已改為「Path isolation only blocks writes into other linked worktrees of the same repository」。
+- worktree 清單取自 `git worktree list --porcelain`；git 執行失敗時不擋寫入。
+
+（對應 D-034）
 
 ### 模型連線逾時（D-033）
 
@@ -1112,7 +1199,12 @@ ls ~/.claude/usage-data/report-*.html
 
 ### cleanupPeriodDays 會話保留期清除（SA-176）
 
-settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動時背景 sweep 刪除超期 session（`~/.moda/sessions/<uuid>.json` 與 `<uuid>.messages.jsonl`），孤兒 messages.jsonl 一併清，損壞 record 不刪，fail-open 不影響啟動。
+settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動時背景 sweep 刪除超期 session（`~/.moda/sessions/<id>.json` 與 `<id>.messages.jsonl`），孤兒 messages.jsonl 一併清，損壞 record 不刪，fail-open 不影響啟動。
+
+- sessions 目錄的檔名不限 UUID：record 可解析、且其中的 `id` 欄位等於檔名主幹才會被清除，其他 JSON 不動。孤兒 `.messages.jsonl` 同樣不限 UUID，`.` 開頭的隱藏檔不清。
+- plans：預設目錄 `~/.moda/plans` 內的超期 plan 檔一併清除（檔名不限形式）；自訂 `plansDirectory` 只清 UUID 檔名的 plan，不會刪到使用者自己的檔案（例如 `notes-1.md`）。
+- 啟動不等待 sweep；`ommd session list` 等短命子命令結束前最多等 2 秒讓 sweep 完成，逾時就放棄，不影響 exit code 與輸出。
+- 修改 `cleanupPeriodDays` 後，下次啟動 ommd 時生效；`--no-session-persistence` 不影響清除。
 
 （對應 SA-176）
 

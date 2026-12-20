@@ -1,3 +1,91 @@
+## v0.8.0-rc.6（2026-12-20，BATCH-20261209-2218，部署 c01e74c31）
+- D-025: Edit 工具 new_string 引數驗證，修復「Missing or invalid 'new_string'」失誤
+- D-026: session/task 對應修復，避免 session 檔案 task 與實際工作目錄不匹配
+- D-027: session/task 驗證輔助函式拆出，修復對應邏輯並減少 async_main 行數
+- D-028: worktree 隔離 cwd 偵測修復，避免誤封測試存取
+- D-032: 在一般 git repo（不是 linked worktree）內不再誤套 worktree 隔離，可以正常讀取 repo 外的檔案
+- D-033: 模型請求不再在 30 秒時被切斷，長回應（例如 auto-mode critique）可以完整完成
+- D-036: MCP 工具實際連線 MCP 伺服器呼叫工具與讀取資源，不再一律回「no MCP transport is implemented」
+- D-037: 子代理（Agent 工具）會執行模型要求的工具並回傳結果，不再只發一次請求就以空輸出結束
+- SA-008: Memory：讀取 user／project／local 各層 AGENTS.md 並依序注入；某一層讀不到時印出警告、其他層照常載入
+- SA-094: Checkpointing/rewind 子命令
+- SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
+- SA-096: Status line 設定與 /statusline 斜線指令（settings 正確讀取 statusLine 區段）
+- SA-097: Vim mode 編輯引擎
+- SA-098: Keybindings 子命令與設定
+- SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
+- SA-100: /usage /cost /stats 用量與花費斜線命令
+- SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
+- SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
+- SA-104: 背景會話管理子命令 agents/attach/logs/stop/rm/respawn
+- SA-105: update/upgrade 子命令：檢查與安裝新版，下載顯示進度（REQ-105）
+- SA-107: --autocompact 啟動旗標，設定本次 session 的自動壓縮視窗（REQ-107）
+- SA-110: /goal 完成條件迴圈
+- SA-111: Session recap /recap
+- SA-113: /autocompact 指令與 settings autoCompactWindow 設定自動壓縮視窗（REQ-094）
+- SA-117: accept-program 子命令
+- SA-118: Interrupt hook event
+- SA-272: MCP 工具參數級 deny/ask 規則
+- SA-273: pluginRedirects 受管理設定：組織可把使用者從某個外掛導向市集中經審核的副本；只讀受管理設定層，原外掛改為停用而不刪除
+- D-004: 修復 instance 測試操作真實 herdr 與 root_pane 路徑／ETXTBSY 並行寫入競態（無使用者可見變化）
+- D-022: session 接續修復：-c 可選到具名 session，--name 具名 session 不再共用佔位 UUID
+- SA-011: 設定檔層級（--settings／--setting-sources 載入與合併多層設定）
+- SA-048: 遠端控制前置字元，支援遠端控制伺服器連線
+- SA-065: doctor 子命令，診斷安裝狀態、設定檔、API 連線
+- SA-066: mcp 子命令群組，完整 MCP 伺服器生命週期管理
+- SA-081: --fork-session 分叉會話，修復 --resume 不分叉與歷史未持久化
+- SA-090: setup-token 子命令：從 stdin 或不回顯的終端讀取 moda 簽發的長效憑證，經端點驗證後才寫入；憑證失效時 -p 提示重新執行 setup-token
+- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄
+- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
+- SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
+- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄
+- SA-211: --project <PROJECT> 選項，隔離 auto-memory 專案目錄
+- SA-212: --remote-control-client <ADDR> 連線到遠端控制伺服器
+- SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）
+- SA-215: --agents-file 選項，載入代理檔案
+- SA-216: --include-partial-messages，stream-json 輸出包含原始串流事件
+- SA-220: ommd session 子命令
+- SA-221: 登入功能（auth login/logout/status）
+- SA-238: system prompt 環境資訊注入
+- SA-242: 工具使用政策，優先使用專用工具而非 bash
+- SA-245: 自動模型切換
+- SA-250: 子代理 system prompt，明確標示子代理身份
+- SA-258: 裝置管理登入（managed setting）
+
+### 未通過驗收，待重做
+- D-020: 互動模式非法 UTF-8 輸入直接終止 session
+- SA-039: forward subagent text（REQ-039）
+- SA-049: replay user messages
+- SA-053: teleport 功能
+- SA-058: --no-chrome 選項
+- SA-060: ultrareview 子命令（本機 moda 多代理程式碼審查，尚未實作）
+- SA-070: Allowed tools（未完成）
+- SA-073: --max-tokens 旗標
+- SA-074: --run 旗標進入持續互動模式
+- SA-076: --json-schema JSON Schema 驗證旗標
+- SA-078: --startup-download 啟動檔案下載
+- SA-079: --config <path> 載入單一 JSON/YAML 設定檔（REQ-022；與 SA-011 設定層級不同）
+- SA-082: 背景會話 REQ-062 其餘行為（--bg 啟動、名稱前綴 attach、stop 後可 --resume、respawn --all），本版 agents/attach/logs/stop/rm/respawn 基本子命令見 SA-104
+- SA-083: plugin 子命令群組
+- SA-084: auth 子命令族
+- SA-086: mcp add/add-json 子命令
+- SA-087: auto-mode 子命令群組
+- SA-088: import 子命令
+- SA-089: purge 子命令
+- SA-091: --forward-subagent-text 旗標（stream-json；REQ-071）
+- SA-092: update/upgrade 下載完整性驗證、原子替換與失敗不毀損安裝（REQ-072），基本 update/upgrade 見 SA-105
+- SA-093: Sandbox 子命令與讀取限制規則
+- SA-102: install 指令安裝 Claude Code 原生建置
+- SA-176: cleanupPeriodDays 會話保留期清除
+- SA-180: auto mode 權限分類器不限 Claude 模型
+- SA-201: 大段貼上折疊（paste collapsing）
+- SA-202: agent loop 對齊
+- SA-203: plan mode 完整語意
+- SA-210: 互動佈局對齊 Claude Code
+- SA-217: agent-prompt 子命令
+- SA-255: 啟動畫面歡迎框對齊 Claude Code
+- SA-271: /code-review --stack 堆疊分支審查（待 /code-review 基礎命令 SA-294 完成）
+
 ## v0.8.0-rc.5（2026-12-20，BATCH-20261209-2218，部署 8c0ebc370）
 - D-025: Edit 工具 new_string 引數驗證，修復「Missing or invalid 'new_string'」失誤
 - D-026: session/task 對應修復，避免 session 檔案 task 與實際工作目錄不匹配

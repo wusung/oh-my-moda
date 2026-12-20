@@ -54,3 +54,5 @@ $ git log --oneline main..HEAD
 - 語意取捨（依 Lead OQ-2(b)）：上限 m ≥ 2 時第 m 回合一律是收尾回合，所以「剛好需要 m 回合才完成」的任務會以 error_max_turns 結束；上限 1 時第 1 回合為一般回合。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #440 3bbd0781e97c7d944e654dec27266fd355e682cf（pr_merge.py）

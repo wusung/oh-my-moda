@@ -296,7 +296,7 @@ impl Tool for CountingTool {
     fn as_any(&self) -> &(dyn Any + 'static) { self }
 }
 
-fn counting_tool_setup() -> (HashMap<String, Arc<dyn Tool>>, std::sync::Arc<AtomicUsize>) {
+pub(super) fn counting_tool_setup() -> (HashMap<String, Arc<dyn Tool>>, std::sync::Arc<AtomicUsize>) {
     let calls = std::sync::Arc::new(AtomicUsize::new(0));
     let mut tools = HashMap::new();
     tools.insert(
@@ -562,9 +562,9 @@ fn format_messages_without_system_prompt() {
 
 // --- D-005: no-progress detection & configurable iteration limit ---
 
-static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(super) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn allow_bash_settings() -> Arc<Settings> {
+pub(super) fn allow_bash_settings() -> Arc<Settings> {
     let mut s = Settings::default();
     s.permissions.mode = PermissionMode::DontAsk;
     s.permissions.allow = vec!["Bash(*)".to_string()];
@@ -622,24 +622,24 @@ async fn test_no_progress_aborts_on_repeated_identical_tool_calls() {
 #[tokio::test]
 async fn test_max_iterations_env_override_and_progress_summary() {
     let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    unsafe { std::env::set_var("OMMD_MAX_ITERATIONS", "2") };
+    max_turns::TEST_LIMIT.with(|c| c.set(Some(Some(2)))); // 不改 env：避免並行 loop 測試讀到上限 2
     unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
     let (tools, calls) = counting_tool_setup();
     let mock_model = distinct_tool_call_model("bash", 10);
     let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
     let result = loop_.run("go".to_string(), None).await;
-    unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
+    max_turns::TEST_LIMIT.with(|c| c.set(None));
     let err = result.unwrap_err();
     let msg = err.to_string();
     assert!(msg.contains("maximum iterations (2)"), "msg: {msg}");
     assert!(msg.contains("Progress so far"), "msg: {msg}");
     assert!(msg.contains("echo 0"), "msg: {msg}");
-    assert!(msg.contains("echo 1"), "msg: {msg}");
+    assert!(!msg.contains("echo 1"), "msg: {msg}");
     assert!(msg.contains("Not completed"), "msg: {msg}");
-    // FR-196-05: the 3rd model response is the wrap-up turn; its text is
-    // carried in the error and its tool call is not executed.
-    assert!(msg.contains("Wrap-up:\ncalling 2"), "msg: {msg}");
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    // REQ-196 Lead OQ-2(b): wrap-up counts toward the limit — the 2nd model
+    // response is the wrap-up turn; its text is carried, its tool call ignored.
+    assert!(msg.contains("Wrap-up:\ncalling 1"), "msg: {msg}");
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "msg: {msg}");
 }
 
 #[tokio::test]
@@ -665,13 +665,13 @@ fn test_max_iterations_legacy_fallback_and_new_name_wins() {
     // 舊名後備：OMD_MAX_ITERATIONS 仍生效
     unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
     unsafe { std::env::set_var("OMD_MAX_ITERATIONS", "7") };
-    assert_eq!(max_iterations(), 7);
+    assert_eq!(max_turns::resolve_turn_limit().0, Some(7));
     // 新舊同設：以新名為準
     unsafe { std::env::set_var("OMMD_MAX_ITERATIONS", "9") };
-    assert_eq!(max_iterations(), 9);
+    assert_eq!(max_turns::resolve_turn_limit().0, Some(9));
     unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
     unsafe { std::env::remove_var("OMD_MAX_ITERATIONS") };
-    assert_eq!(max_iterations(), DEFAULT_MAX_ITERATIONS);
+    assert_eq!(max_turns::resolve_turn_limit().0, Some(DEFAULT_MAX_ITERATIONS_INTERACTIVE));
 }
 
 // ── REQ-174: fallbackModel 鏈 ───────────────────────────────────────

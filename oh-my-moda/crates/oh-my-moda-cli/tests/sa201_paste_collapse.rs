@@ -3,6 +3,8 @@
 //! Drives a real `ommd --interactive` over a pty and feeds bracketed /
 //! non-bracketed paste through stdin, then asserts the model receives the
 //! pasted content exactly once and in full.
+// pty harness 直接呼叫 POSIX libc（fork／posix_openpt…），僅 unix 編譯（D-040）。
+#![cfg(unix)]
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
