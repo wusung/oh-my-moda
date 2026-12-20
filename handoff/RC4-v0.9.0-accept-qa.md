@@ -1,0 +1,40 @@
+**Task ID:** RC4-v0.9.0-accept
+**From:** lead
+**To:** qa
+**日期：** 2026-12-20
+**部署版：** v0.9.0-rc.4 @ 05f4f5c8d，主執行檔。lead 已核對：deployed.json 是 05f4f5c8d，`ommd --version` 輸出 `oh-my-moda-cli 0.9.0-rc.4`。
+**出版報告：** /home/ubuntu/Workspace/oh-my-moda/docs/releases/v0.9.0-rc.4.md
+**rc.4 新進項目：** lead 以 `git log --oneline 9187d864f..05f4f5c8d` 核對，只有兩項：SA-043 Redo（PR #502）與 SA-074 Redo（PR #519）。兩者的 `task_in_tag … v0.9.0-rc.4 all` 都是 0。其餘任務在前幾版已部署，不在本單。
+
+## 共同規則
+- 只在沙盒（/home/ubuntu/Workspace/ommd-sandbox/<時間戳>）跑，HOME 設成沙盒假 HOME；開頭 unset OMMD_*／MODA_*／ANTHROPIC_*／CLAUDE_CODE_*，再明確設 `OMMD_MODEL=<stub 清單 id>`。
+- ommd 呼叫寫成 `timeout <秒> ommd … </dev/null 2>&1 | head -200`；模型請求只送 127.0.0.1 stub（隨機 key）；不讀、不印金鑰檔。
+
+## 項目 1：SA-043（Permission prompts，Redo）
+- 需求：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-043-permission-prompts.md，AC-043-01～08；PM 裁決段 OQ-1＝B。
+- swe 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-043.md
+- 目前還沒有驗收腳本和驗收檔，請新建：
+  - /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-043.sh
+  - /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-043.md
+- 重點：
+  - `--permission-prompts` 接受 `host`（預設）／`none`；非法值報錯。
+  - `none` 拒絕需核准的工具呼叫；搭配 `--permission-mode bypassPermissions` 時照常執行。
+  - `-p` 在預設 host、沒有 handler 時，呼叫被拒。
+  - `--permission-prompt-tool mcp__…`：用假 stdio MCP 實測核准和拒絕兩種情況；搭配 `none` 時 stub 收到 0 次 tools/call。
+  - `--help` 的 PERMISSIONS 段不再出現 `deny ~ CC dontAsk`。
+  - 舊值 `user`／`auto`／`deny` 仍可用，並在 stderr 印 deprecation。
+- 注意：qa 自己的腳本若用 `--permission-prompts auto`，在別名期內仍可用；只要確認有 deprecation 訊息，不算 FAIL。
+
+## 項目 2：SA-074（Run loop，Redo）
+- 和 v0.8.0-rc.15 的 RC15 驗收（/home/ubuntu/Workspace/oh-my-moda/handoff/RC15-accept-qa.md）驗同樣兩點，這次改用主執行檔：
+  1. `--run --print "test"` 的初始 prompt 要送到模型。
+  2. 互動中按 Ctrl+C 不退出。
+- 在 docs/acceptance/SA-074.md 加一節「## 重驗（v0.9.0-rc.4，部署 05f4f5c8d）」。
+
+## Steps
+1. 逐項 Read 需求與報告；寫或更新腳本，在沙盒實跑，貼 PASS／FAIL 行。
+2. 每項在驗收檔尾加重驗節，逐條 AC 列表格，末行寫 `QA 實測：PASS|FAIL（待 PM 判定）`；commit 只提交自己的檔。
+3. 回填本檔 Reply（項目、QA 實測、commit、判定檔），再通知 PM 判定。
+4. 順序：RC15（SA-074，v0.8.0 並行槽）→ 本單 → REGRESS-eddb77829 的 SA-067 改寫。
+
+## Reply
