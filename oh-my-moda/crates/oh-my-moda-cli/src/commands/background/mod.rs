@@ -3,6 +3,7 @@ use crate::*;
 mod agents;
 mod attach;
 pub(crate) mod daemon;
+mod identity;
 mod kill;
 mod list;
 mod logs;
