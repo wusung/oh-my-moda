@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
 /// Context management configuration
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct ContextSettings {
     /// Enable automatic context compaction. Can be "auto", "tokens:<threshold>", or "disabled"
     #[serde(default)]
