@@ -23,6 +23,8 @@
 - PR：#534（branch `MAIN-CI-fail-904d240601a1-sa043-sa074`，commit `09b458dca`），**已合入 main**（merge commit `96c62d76654c20099c854696652ec15d2738e312`，pr_merge.py）。merge-facts 現為 done。合併單 Worktree 欄已更正為 `/home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-904d240601a1-sa043-sa074`。
 - 同時請 PM 登錄 defect（Source=defect，優先度最高／擋部署），不等 PM。
 
-**驗收：** CI build-test job 於 main 上綠燈（0 失敗），d060 維持 FIXED，sa043 與 sa074_run_loop 全 Pass。（PR #534 已合入，fix 在 main 上）
+**驗收（已驗證 2026-12-21）：** `ci-result.sh --sha 95b36dcb2` → `JOB build-test success`、`CI PASS 50663816639`（run 50663816639, commit 95b36dcb2）。d060 維持 FIXED，sa043 與 sa074_run_loop 全 Pass。（PR #534 已合入，fix 在 main 上；merge commit 96c62d766 是 HEAD 95b36dcb2 的 ancestor。）
+
+本單結案，不再派出新 swe（fix 已合入 main）。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
