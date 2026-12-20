@@ -1,7 +1,7 @@
 ## v0.8.0-rc.7（2026-12-20，BATCH-20261209-2218，部署 82b21a054）
 - D-034: 在 linked worktree 中以 bypass 或 auto 權限模式執行時，可寫入 worktree 以外的路徑（deny 規則仍生效，另一個 linked worktree 仍隔離）
 - D-035: 工具被權限設定或 hook 拒絕時，tool_result 標為 is_error=true，stream-json／SDK 能分辨被拒
-- D-040: Windows 可正常建置（unix 專屬檔案權限碼只在 unix 編譯）
+- D-040: Windows 建置修正，unix 專屬檔案權限碼只在 unix 編譯（無使用者可見變化：Linux 執行檔行為不變）
 - SA-176: cleanupPeriodDays 會話保留期：啟動時在背景清除超過保留天數的會話檔
 - SA-196: --max-turns 回合上限：-p 預設不限回合，達上限先收尾再以 error_max_turns 結束；說明列在 --help
 - D-025: Edit 工具 new_string 引數驗證，修復「Missing or invalid 'new_string'」失誤
