@@ -990,11 +990,24 @@ ommd autocompact auto
 - Fail-open 語義：hook 失敗時只記錄警告、一律回傳 Allow，不恢復已中斷的 turn（FR-109-07）。
 - `ommd hooks` 列出 Interrupt 與其語義，符合 AC-109-06 的等效說明。
 
-端到端觸發（AC-109-01～04）需另一個整合工作補齊，本 PR 交付的是事件定義、payload 與 fail-open 執行能力。
+觸發時機：turn 執行中被中斷時觸發。turn 先停止（進行中的工具與 Bash 行程群組一併終止），再執行 Interrupt hook。turn 正常完成時不觸發。互動模式、`/goal` 迴圈與 `-p` 都適用。
+
+| 中斷方式 | source.type | 其他欄位 |
+|---|---|---|
+| 互動模式按 Esc | `person` | `channel: "keyboard"`；畫面顯示 `Interrupted · by user (keyboard)` 後回到提示列 |
+| Ctrl+C／SIGINT | `person` | `channel: "signal"` |
+| 另一個 session 執行 `ommd stop <id>` | `session` | `source_session` 取要求方的 `OMMD_SESSION_ID`，取不到時為 `"unknown"` |
+| 超過 `OMMD_TURN_TIMEOUT_SECS` 秒 | `system` | `reason: "timeout"` |
+| SIGTERM | `system` | `reason: "shutdown"` |
+
+- 執行中 turn 的 id 可在 `~/.moda/interrupts/*.running` 查到（`OMMD_INTERRUPT_DIR` 可改目錄）。對不存在、也沒有在執行的 id 執行 `ommd stop`，仍回 not found。
+- hook 以非 0 結束時，stderr 顯示 `Interrupt hook failed`，turn 仍保持中斷。
 
 使用範例：
 ```bash
-ommd hooks
+ommd hooks                          # 列出 Interrupt、payload 範例與三種來源說明
+OMMD_TURN_TIMEOUT_SECS=60 ommd -p "長時間任務"
+OMMD_SESSION_ID=my-session ommd stop <id>
 ```
 
 （對應 SA-118 / REQ-109）
@@ -1149,6 +1162,22 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 ```
 
 （對應 D-033）
+
+### 長回應一律以串流接收（D-049）
+
+修正前，`-p` 文字模式與 `ommd auto-mode critique` 等以非串流方式呼叫模型。回應生成超過讀取逾時（預設 120 秒）時，在等待回應開頭時就被切斷，stdout 沒有任何輸出（例：`-p --max-tokens 16000`）。修正後對齊 Claude Code，所有模型呼叫一律以串流接收：
+
+- 讀取逾時只看兩個串流事件之間的間隔，生成總時長不受限。只要模型持續輸出，長回應可以完整收到。
+- 事件間隔超過讀取逾時才以 `read timeout` 結束，可用 `OMMD_MODEL_READ_TIMEOUT_SECS` 放寬。
+- 串流中途的 error 事件、截斷、`max_tokens`、overloaded 重試，處理方式與 D-048 相同。
+- 後端或代理忽略串流、直接回傳 JSON 本體時，照樣解析，結果相同。
+- 呼叫方式與輸出格式不變。
+
+```bash
+ommd -p --max-tokens 16000 "寫一份完整的設計文件"
+```
+
+（對應 D-049）
 
 ### 工具被拒絕時 tool_result 標記 is_error（D-035）
 
@@ -1388,6 +1417,37 @@ ommd mcp login docs --no-browser
 ```
 
 （對應 D-053）
+
+### 會話自動載入各 scope 的 MCP 伺服器（D-052）
+
+修正前，會話只載入 `--mcp-config` 指定的伺服器，用 `ommd mcp add` 加入的伺服器在對話中無法使用（`MCP server '<name>' is not configured`）。修正後，會話啟動時合併 local、project、user 三個 scope（位置見 D-053 段落），對齊 Claude Code：
+
+- 同名伺服器的優先順序：local > project > user；`--mcp-config` 檔內的同名條目再覆蓋上述設定。
+- `--strict-mcp-config`：只使用 `--mcp-config` 指定的檔案，不載入任何 scope。
+- settings 的 `deniedMcpServers` 對所有 scope 都生效，被擋下的伺服器不會詢問核准。
+
+專案 `.mcp.json`（project scope）的伺服器要先核准才會載入，判定順序：
+
+1. settings 的 `disabledMcpjsonServers` 列出者：不載入。
+2. `enableAllProjectMcpServers: true`，或列在 `enabledMcpjsonServers`：載入。
+3. 依先前的選擇（寫在 `.mcp.json` 條目上的 approved／rejected）。
+
+尚未決定的伺服器：
+
+| 模式 | 行為 |
+|---|---|
+| 互動模式（`ommd`，stdin 為終端機） | 逐一詢問：`[y] 使用此伺服器 / [a] 使用本專案所有 .mcp.json 伺服器 / [N] 不使用`。答案寫回 `.mcp.json`，直接按 Enter 視為不使用 |
+| `-p` | 不詢問、不載入，stderr 印一行提示 |
+| 子命令（例：`ommd mcp list`） | 不詢問、不提示 |
+
+```json
+{ "enabledMcpjsonServers": ["docs"], "disabledMcpjsonServers": ["legacy"] }
+```
+
+- `[a]` 只核准這次詢問的伺服器；之後 `.mcp.json` 新增的伺服器仍會再詢問。要全部自動核准，請設 `enableAllProjectMcpServers: true`。
+- `ommd mcp reset-project-choices` 會清除已存的核准與拒絕選擇，下次啟動時重新詢問。
+
+（對應 D-052）
 
 ### memory write 一定更新 MEMORY.md 索引（D-055）
 
