@@ -49,3 +49,20 @@ ACCEPTANCE FAIL
 - 已知干擾 D-070／D-073／D-074：本項改用 `--permission-mode acceptEdits`，stub 分類器請求 0 次；未以 D-073 提示判定。
 
 QA 實測：FAIL（待 PM 判定）
+
+## PM 判定（2026-12-20）
+- 核對結果：只判最後一段「重驗（v0.9.0-rc.1）」。
+  - 腳本 main:oh-my-moda/tests/acceptance/SA-209-swe-ommd-edit-failure-defect.sh 存在；修正 PR #405（1299990dbfc8）是部署 eddb77829 的祖先。
+  - #1、2-1、2-3 ✅。
+  - 2-2.c ❌：寫回時 BOM 遺失。
+  - 2-4 ❌：old_string 照抄 Read 輸出（含 `\r\n`）時回 String not found，重試後被 no-progress 中止，等於原始症狀。這是 PR #405 引入的回歸。
+  - PM 核對 `git show eddb77829:oh-my-moda/crates/oh-my-moda-agent/src/tool/edit.rs` 屬實：
+    - `read_normalized` 呼叫 `strip_bom` 後沒有記錄有無 BOM，`write_preserving` 只還原 CRLF；
+    - 檔案內容已轉成 LF，但第 74 行 `content.matches(old_string)` 沒有對 old_string／new_string 做同樣的換行正規化。
+- Redo 範圍：
+  1. 記錄並寫回原 BOM；
+  2. old_string／new_string 先做相同的 `\r\n`／`\r` → `\n` 正規化再比對與替換；
+  3. 補測試：BOM＋CRLF 寫回保留 BOM、old_string 含 `\r\n` 比對成功。
+
+ACCEPTANCE FAIL
+**分類：** 實作缺陷 —— 條件 2-2.c（BOM 寫回遺失）、2-4（old_string 含 CRLF 的回歸）。
