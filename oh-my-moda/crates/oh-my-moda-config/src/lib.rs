@@ -9,6 +9,7 @@ pub mod mcp;
 pub mod mcp_events;
 pub mod mcpjson_choices;
 pub mod model_policy;
+pub mod model_pricing;
 pub mod output_style;
 pub mod permission;
 pub mod permission_gate;

@@ -2,19 +2,41 @@
 **PR:** #510 https://github.com/wusung/oh-my-moda/pull/510
 **分支：** SA-203-swe-20261996
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-20261996
-**Head：** de0c4085be39b72c375629aa1b86ef36112e84ab
+**Head：** 9fdcd37a4f4a57c481ae9e15de647e8dee9809af
 **標題：** Redo /plan 真切換模式、plansDirectory camelCase、ExitPlanMode 方向鍵審批
-**開立：** task_pr.py 2026-12-20 15:38:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 16:36:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-203（Redo，rc.11 驗收 FAIL #2、#4＋PM 疑點 3、5）
+**Task ID:** SA-203（PR #510 與 main 衝突，修正；原內容為 Redo：rc.11 驗收 FAIL #2、#4＋PM 疑點 3、5）
 **分支：** SA-203-swe-20261996
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-20261996
-**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-203-swe-20261996.md
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-203-swe-20262012.md
 
 ```
+9fdcd37a4 SA-203: 合入 main 解 permission.rs classify_tool 衝突（保留 plan 工具豁免＋D-066 scope 判定）；筆記
+49019aafe Merge branch 'main' into SA-203-swe-20261996
+ab470792c Merge branch 'main' into SA-203-swe-20261996
+02aed07c3 Merge branch 'main' into SA-203-swe-20261996
 de0c4085b SA-203: Redo /plan 真切換模式＋狀態行顯示模式、plansDirectory camelCase、ExitPlanMode 免寫入閘與方向鍵審批、不 chmod 既有目錄
 ```
+
+## 本次修正（swe-20262012）：與 main 衝突
+- 退回原因：推進器回報 PR #510（head de0c4085b）與 main 衝突，無法合併。
+- `git merge main`（不 rebase）：唯一衝突是 `oh-my-moda-config/src/permission.rs` 的 `classify_tool`。本分支加了 `is_plan_mode_tool` 分支（ExitPlanMode／EnterPlanMode 歸 ReadOnly）；main 的 D-066（99a3bf06d）把 `"write" | "edit"` 改成 `scope::classify_file_edit(args, cwd)`。**兩邊都保留**，順序：read/glob/grep → plan 工具 → write/edit（D-066 scope）→ bash。
+- 合併期間 main 前進兩次（2f176e1f4、daecc448b），各再合入一次，都沒有衝突，也沒有帶進新的 Rust 改動（只動 backlog.md）。
+
+## 本次驗證
+- `cargo check --workspace --tests`：Finished
+- `cargo test --workspace --no-fail-fast`：passed 1682、failed 14，**14 個都是 main 既有的失敗**：在 main 2f176e1f4 的 `git archive` 乾淨副本跑同一組測試，14 個全部同樣失敗：
+  - cli `d060_max_tokens`（a／b／d，3）、model `d060_max_tokens`（f_moda_*，2）→ D-060
+  - cli `sa133_unchecked_action`（5）→ SA-133
+  - cli `sa104_background_flow::bg_session_records_output_and_attach_resumes`（1）→ SA-104
+  - cli `sa202`（ac202_01_tools_line…、ac202_03_04…，2）、`sa202_interactive_tools::ac202_01_interactive…`（1）→ SA-202
+  - 主要錯誤為 `ommd: no model configured, and the list of available models could not be fetched (… missing "data" array)`；依範圍規則不在本任務修，請 lead 分派。
+- `module_lint.py`：MODULE-LINT OK 444
+
+---
+以下為前一輪（swe-20261996）說明：
 
 ## 逐條對應退回原因
 

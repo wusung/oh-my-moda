@@ -63,6 +63,12 @@ class GateTest(unittest.TestCase):
         return pg.check(self.repo, "9.2.0", RC, "abcdef12", self.stamp, kind, ids.split())
 
     # ── 判定時間 ──
+    def test_voided_mainline_counts_as_judged_even_before_rc(self):
+        self.setst(T0 - 500, "SA-1", "作廢")
+        self.rc(T0, T0)
+        r = self.check()
+        self.assertTrue(r.startswith("OK "), r)
+
     def test_stale_redo_before_rc_waits(self):
         self.setst(T0 - 500, "SA-1", "Redo")
         self.rc(T0, T0)
