@@ -53,3 +53,7 @@
   - `--run --print "test"`：stub 收到 1 個請求（user「test」），畫面出現 STUB-ECHO[test]。
   - Ctrl+C：第一次顯示 `Press Ctrl-C again to exit` 並回到 `> `，之後輸入照常送出；第二次結束，RC 0。
   - 判定檔：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-074.md 檔尾「## 重驗（v0.9.0-rc.4，部署 05f4f5c8d；…）」。
+
+## 項目 3：SA-100（由 RC1 轉入，2026-12-20 lead 追加）
+- RC1 的 SA-100 重驗沒有完成：腳本已改成黑箱實測（c07584521、8a63be9e5），但沒有實跑結果。
+- 用本單的主執行檔（v0.9.0-rc.4 05f4f5c8d）實跑 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-100.sh，在 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-100.md 加「## 重驗（v0.9.0-rc.4，部署 05f4f5c8d）」節，結果接在上方 Reply 之後。
