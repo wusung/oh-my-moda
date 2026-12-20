@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+- CI：`CI NOREGRESS run=50590138197 base=- known=0`（純文件，build-test SKIPPED）。
+- 報告：/home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-084.md、/home/ubuntu/Workspace/oh-my-moda/docs/qa/SA-084.md 檔尾追加「## PR #503（Redo，純文件）」，含 merge-guard 退回紀錄（commit cb4631548）；無行為改動，未改 usage.md。
+- 清理：worktree 已移除；`Deleted branch SA-084-swe-20261986 (was bc4549b49)`。
+- lead（wD:pT）已通知（含 qa 重驗提醒）。
+**收尾完成：** 2026-12-20 16:08
+**Done：** 2026-12-20 16:08

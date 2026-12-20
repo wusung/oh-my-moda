@@ -24,3 +24,5 @@ swe_facts 以 Task ID 找 worktree 時取到同任務的舊 worktree（`git work
 
 **進度（coordinator 2026-12-20）：** 1 → PR #504（pr/swefacts-multi-wt，POLICY auto）：swe_facts 選 worktree 改為 pane cwd（屬本任務）→ 最新派工單分支／Worktree 欄 → 名稱規則；lib-roles swe_wt 同序（`swe_facts.py --wt`）。真實 repo 驗證：swe-20261955→SA-104-swe-20261947、swe-20261967→SA-096-swe-20261949、swe-20261968→SA-210-swe-20261952。合入後寫 Done。
 2 已處理：/home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261622 無未提交改動、無 OPEN PR（#284／#340 皆 CLOSED）、無 pane 使用 → `git worktree remove`（分支 SA-104-swe-20261622 保留，commit 不遺失）。
+
+**Done（coordinator 2026-12-20）：** PR #504 已合入（cc65c9fbd）：swe_facts／swe_wt 以 pane cwd → 派工單分支／Worktree 欄 → 名稱規則選 worktree。作廢 worktree SA-104-swe-20261622 已移除（分支保留）。

@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-505-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 64d2e11449b8aff650345631df7320f5a9e766f2
+**Review：** PASS
+
+摘要：commit 宣稱「派工單 Task ID 須在 backlog、引用 REQ 須屬該列」已達成。dispatch_check.py 的 backlog 解析（第一欄 ID、Item 欄裸 REQ＋Item／Notes 欄 REQ 檔名、續行、同 ID 取第一列）、Task ID 取法（`**Task ID:**` 行遇「（」截斷、無此行退回檔名）、豁免規則（出版線前綴、`<backlog ID>-…` 子單、`-swe-<n>` 後綴還原）與 REQ 同號以 slug 區分的比對都與說明一致。herdr-prompt-guard.sh 新段落放在 tab create 提前 exit 之後、§0 的 pane run／send-text exit 之前，agent prompt 與 send-text 都會經過；python 失敗時以 `||` deny，是 fail-closed，沒有吞錯。swe-fix-start.sh 只有 `set -uo pipefail`（沒有 -e），`--warn-only` 不會中斷派工。swe-redo-start.sh 改用 `req-file` 取該列記載的 REQ 檔，修正舊寫法 `ls|head -1` 在同號不同檔時取錯檔的問題；派工前 check 失敗則記 `.redo-$id` 並 SKIP。guards.md、handoff.md、scripts.md 已同步更新；新增單元測試與 hooks-test 案例。自動檢查列出的疑似憑證（guards.md:8／12、hooks-test.sh:727／728）都是既有的受保護路徑名稱，不在本 diff 的變更行內，沒有外洩。觀察到但不構成退回理由的點：(1) Redo 派工單 check 失敗時，worktree、分支與交接單已經建立，會留在原地。這與既有的「建立 tab 失敗」SKIP 行為相同；next_n 會掃分支，不會撞號；而且 Redo 單的 REQ 來自該列本身，實際觸發 BLOCK 的機率極低。(2) hook 只比對指令字面上的絕對路徑，用變數傳入的交接單路徑不會被核對，與既有路徑檢查的限制相同。(3) RE_REQ 的 `\w` 邊界緊鄰中日韓漢字時會漏抓 REQ；以 `\p{Han}` 搜尋現行 backlog，沒有這種寫法，目前沒有影響。

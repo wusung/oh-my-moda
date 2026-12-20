@@ -137,8 +137,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         let stats = std::sync::Arc::new(std::sync::Mutex::new(PrintStats::default()));
         let started = std::time::Instant::now();
-        // REQ-043：--print 預設 host（CC 預設）；無 --permission-prompt-tool 時需要核准的呼叫直接拒絕。
-        let print_settings = print_prompts::apply(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()), args.permission_prompt_tool.as_deref(), &mcp_config);
+        // REQ-043：--print 預設 host（CC 預設）；無 --permission-prompt-tool 時需要核准的呼叫直接拒絕。D-057：-p 套用 --permission-mode。
+        let print_settings = print_prompts::apply(load_cli_settings(&args, args.permission_prompts), args.permission_prompt_tool.as_deref(), &mcp_config);
         let print_settings = std::sync::Arc::new(crate::tools::with_tool_rules(print_settings, &args.allowed_tools, &args.disallowed_tools));
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
@@ -297,7 +297,7 @@ async fn handle_file_specs_cli(args: &Args) -> Result<(), String> {
     if args.file.is_empty() {
         return Ok(());
     }
-    let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+    let settings = load_cli_settings(args, args.permission_prompts); // D-057
     startup::process_file_specs(args.file.clone(), &settings).await.map_err(|e| e.to_string())
 }
 
