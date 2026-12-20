@@ -1718,6 +1718,22 @@ ommd --permission-mode bypassPermissions -p "..."
 
 （對應 D-058）
 
+### -p 也套用 --permission-mode（D-057）
+
+修正前，`--permission-mode` 只在互動模式生效，`ommd -p --permission-mode <模式>` 會被忽略。修正後對齊 Claude Code，`-p` 與 `--file` 也會套用，且旗標優先於 settings 的 `permissions.defaultMode`／`mode`：
+
+```bash
+ommd -p --permission-mode plan "重構這個模組"          # 只規劃、不寫檔
+ommd -p --permission-mode acceptEdits "修正 lint 錯誤"  # 工作目錄內的編輯自動放行（見 D-066）
+ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定
+```
+
+- 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
+- 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
+- 已知限制：旗標被政策降級時，不會輸出警告；互動模式下的斜線命令處理器尚未套用這個旗標。
+
+（對應 D-057）
+
 ### -p 的 auto mode 無法核實動作時以失敗結束（SA-133 / REQ-124）
 
 在 `-p`（非互動）模式使用 auto mode 時，如果分類器無法核實某個工具呼叫，該呼叫照樣被拒絕；整個回合跑完後，這次執行會改以失敗結束，不再回報成功（對齊 Claude Code）：

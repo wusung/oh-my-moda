@@ -8,12 +8,14 @@ STALE（未合入、閒置 > 24 小時 → 只刪 target/）永遠不會自動�
 推進器在 coordinator-watch.sh 的 herdr pane 內執行而被拒，且不留 log。修正：每次評估都記 [gc] DISK <pct>% wt-cleanup=<觸發|none>；
 磁碟清理不受 review_merge_denied 限制；推進器呼叫時清理改背景執行（`disk_gc.py --root R run --why …`，.pump/disk-gc.lock 同時最多一個），
 不阻塞推進器一輪；wt-cleanup 之後接 wt_target_gc.py --apply（已合入／PR 已關閉、閒置 worktree 只刪 target/）。
+2026-12-20 14:xx（磁碟又到 95%，自動清理釋出約 0）：改為先跑 wt_target_gc.py --apply（磁碟 ≥ DISK_CLEAN_PCT 時不要求合入、
+閒置門檻 2 小時；釋出量遠大於 wt-cleanup）再跑 wt-cleanup.sh --apply；兩步各記釋出 GB（shutil.disk_usage 前後 free 差）。
 
-觸發（任一成立就跑 wt-cleanup.sh --apply＋wt_target_gc.py --apply；分類與刪除範圍由這兩支決定，本檔不刪任何東西）：
+觸發（任一成立就依序跑 wt_target_gc.py --apply、wt-cleanup.sh --apply；分類與刪除範圍由這兩支決定，本檔不刪任何東西）：
   (a) 本輪刪了遠端分支（原觸發）；
   (b) 距上次執行 ≥ WT_CLEAN_EVERY 秒（預設 21600；戳記 docs/coordination/.pump/wt-cleanup-at）；
   (c) oh-my-moda-wt 所在檔案系統用量 ≥ DISK_CLEAN_PCT %（預設 85；shutil.disk_usage，同 df 的 used/(used+avail)）。
-  每次執行記 patrol.log [gc] 一行（觸發原因、前後用量、wt-cleanup 與 target-gc 最後一行）。
+  每次執行記 patrol.log [gc] 一行（觸發原因、前後用量、target-gc 與 wt-cleanup 各自的最後一行與釋出 GB）。
 上報：清理後（沒清理則為當下）用量 ≥ DISK_ALERT_PCT %（預設 95）→ 寫／覆寫 handoff/DISK-full-coordinator.md
   （df 數字＋前 10 大 worktree 的 target/ 大小；每 DISK_ALERT_EVERY 秒最多一次，預設 21600，戳記 .pump/disk-alert-at），
   推送由規則 15（work_audit.py 未結的 *-coordinator.md）處理，本檔不呼叫 herdr。
@@ -135,11 +137,11 @@ def write_alert(ctx, wt, before, after, why, result):
 **本輪 wt-cleanup：** {f"觸發：{'、'.join(why)} → {result}" if why else "未觸發"}
 **前 10 大 worktree target/：**
 {rows}
-**Scope:** 自動清理只做 wt-cleanup.sh 的分類（MERGED 移除、STALE 刪 target/）；ACTIVE／KEEP 由 coordinator 判斷，不得未經審查刪原始碼、分支或未提交改動。
+**Scope:** 自動清理只做 wt_target_gc.py（閒置、無 pane／行程 cwd 的 target/）與 wt-cleanup.sh 的分類（MERGED 移除、STALE 刪 target/）；ACTIVE／KEEP 由 coordinator 判斷，不得未經審查刪原始碼、分支或未提交改動。
 **Acceptance Criteria:** 用量 < {env_num('DISK_ALERT_PCT', 95):g}%（`df -h {wt}`），處置與理由寫在 Reply 區。
 **Steps:**
 1. Bash：`bash {ctx.root}/scripts/wt-cleanup.sh`（dry-run，唯讀）看 ACTIVE／KEEP 中佔空間的 worktree 與理由。
-2. 依上表裁決：已無人做的任務交 lead 結案（之後 wt-cleanup 會判 MERGED／STALE）；閒置但 < 24 小時的大 target/ 與 lead 協調；其他大目錄（sccache、/tmp）自行判斷。
+2. 依上表裁決：已無人做的任務交 lead 結案（之後 wt-cleanup 會判 MERGED／STALE）；仍有 pane／行程 cwd 或閒置 < TARGET_IDLE_H（2 小時）的大 target/ 與 lead 協調；其他大目錄（sccache、/tmp）自行判斷。
 3. 處理後記錄 `df -h` 前後數字於 Reply。
 **Notes:** 本單由推進器自動覆寫；推送由規則 15（work_audit.py）處理。
 
@@ -169,7 +171,7 @@ def fmt_line(u, why):
 
 
 def run_target_gc(ctx):
-    """wt-cleanup 之後：已合入／PR 已關閉、閒置 worktree 只刪 target/（wt_target_gc.py）。→ 最後一行。"""
+    """wt-cleanup 之前：閒置、沒人在用的 worktree 只刪 target/（wt_target_gc.py；磁碟壓力下不要求合入）。→ 最後一行。"""
     try:
         r = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve().parent / "wt_target_gc.py"), "--root", str(ctx.root), "--apply"],
                            capture_output=True, text=True, timeout=1800)
@@ -181,16 +183,23 @@ def run_target_gc(ctx):
         return f"WT-TARGET-GC FAIL {e.__class__.__name__}"
 
 
+def freed_gb(a, b):
+    """兩次 usage() 之間釋出的 GB（free 增量，不為負）；查不到 → '?'。"""
+    return f"{max(0, b[3] - a[3]) / GB:.1f}GB" if a and b else "?"
+
+
 def execute(ctx, wt, before, why, now):
-    """依觸發執行 wt-cleanup.sh --apply＋wt_target_gc.py --apply，清理後仍 ≥ DISK_ALERT_PCT 則上報。→ (是否執行清理, 是否寫上報單)。"""
+    """依觸發先跑 wt_target_gc.py --apply、再跑 wt-cleanup.sh --apply，清理後仍 ≥ DISK_ALERT_PCT 則上報。→ (是否執行清理, 是否寫上報單)。"""
     after, result = before, ""
     if why:
         touch(ctx, WT_STAMP, now)
-        result = run_cleanup(ctx)
         tgc = run_target_gc(ctx)
+        mid = usage(wt)
+        result = run_cleanup(ctx)
         after = usage(wt)
         pa = f"{before[0]:.0f}%→{after[0]:.0f}%" if before and after else "?"
-        ctx.log("gc", f"wt-cleanup.sh --apply（觸發：{'、'.join(why)}；磁碟 {pa}）：{result[:200]}；target-gc：{tgc[:160]}")
+        ctx.log("gc", f"target-gc（釋出 {freed_gb(before, mid)}）：{tgc[:160]}；wt-cleanup.sh --apply（釋出 {freed_gb(mid, after)}）：{result[:200]}"
+                      f"（觸發：{'、'.join(why)}；磁碟 {pa}）")
     wrote = False
     if after and after[0] >= env_num("DISK_ALERT_PCT", 95) and now - mtime(ctx.pump_dir / ALERT_STAMP) >= env_num("DISK_ALERT_EVERY", 21600):
         touch(ctx, ALERT_STAMP, now)

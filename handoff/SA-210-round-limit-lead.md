@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `SA-210-swe-20261952` 的 PR #489 第 4 次退回：與 main 衝突
 **先前退回的 head：** 7543fc5ed69a、c829171fd1dd、f511807a4750（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 8573ed0929e3bf2c4dcff44b4fc88d714dc7ef0d）
+**來源：** 推進器：分支 `SA-210-swe-20261952` 的 PR #489 第 5 次退回：與 main 衝突
+**先前退回的 head：** 691ca7a93789、7543fc5ed69a、c829171fd1dd、f511807a4750（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
