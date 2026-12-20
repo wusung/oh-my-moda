@@ -1179,6 +1179,16 @@ ls ~/.claude/usage-data/report-*.html
 
 （對應 SA-101）
 
+### Insights 重複執行涵蓋全部會話（D-043）
+
+修正前，第二次執行 `ommd insights` 會把第一次已分析過的會話排除，報告標頭只剩新會話（例：「分析 30 sessions (30 total)」）。修正後每次報告都涵蓋全部會話：
+
+- 標頭的 total 為全部會話數；分析範圍為最近使用的 200 個非過短會話（例：230 個會話時兩次皆為「200 sessions (230 total)」）。
+- `~/.claude/usage-data/analyzed-sessions.json` 改為每會話分析快取：會話檔大小與修改時間未變就沿用上次結果，不重算；只有變動過的會話會重新分析。
+- 舊版格式或損壞的快取檔不會報錯，下一次執行時自動以新格式覆寫。
+
+（對應 D-043）
+
 ### Cloud 功能（SA-103）
 
 `ommd --cloud <SESSION>` 建立或附加雲端會話；用法、URL 格式與錯誤碼見前方「--cloud <SESSION>」段落。
