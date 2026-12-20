@@ -55,3 +55,5 @@ High（安全）。clone 不受信任的 repo 後執行 ommd 即可觸發任意�
 `MODULE-LINT OK 459`（另有 `SHRINK settings.rs 1496 -> 1490` 非本單改動，未動 baseline）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #525 51ecc48f7afd016ab2bc745be826d91f64b241ec（pr_merge.py）
