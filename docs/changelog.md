@@ -35,7 +35,6 @@
 - SA-016: --debug／--debug-file 除錯輸出（v0.8.0 驗收未通過的修正，v0.9.0-rc.2 重驗通過）
 - SA-060: ultrareview 子命令，本機 moda 多代理程式碼審查（v0.8.0 驗收未通過的修正，本版待重驗）
 - SA-096: Status line 與 /statusline，狀態列提供 context 使用量欄位（v0.8.0 驗收未通過的修正，v0.9.0-rc.2 重驗通過）
-- SA-100: /usage /cost /stats 用量與花費，套用受管理計價係數（v0.8.0 驗收未通過的修正，本版待重驗）
 - SA-104: 背景會話管理子命令 agents/attach/logs/stop/rm/respawn（v0.8.0 驗收未通過的修正，v0.9.0-rc.2 重驗通過）
 - SA-117: accept-program 子命令，核准結果供其他路徑讀取（v0.8.0 驗收未通過的修正，v0.9.0-rc.2 重驗通過）
 - SA-118: Interrupt hook event，中斷時觸發 hook（v0.8.0 驗收未通過的修正，本版待重驗）
@@ -151,6 +150,7 @@
 - SA-064: auth 子命令族 login／logout／status（終端機中按 Ctrl-C 取消登入時沒有提示，也未以 130 結束）
 - SA-039: forward subagent text（thinking 區塊未轉送，待 D-089 修正後重驗）
 - SA-203: plan mode 完整語意（互動模式未套用 plan 唯讀限制，plan 檔也未豁免）
+- SA-100: 用量與花費（`ommd usage`／`cost`／`stats` 子命令與受管理計價係數、Last-known 快照可用；互動 `/usage`、`/cost`、`/usage-credits` 與 MCP 用量依 server 歸因未完成）
 
 ## oh my jet v0.9.0-rc.3（2026-12-20，BATCH-20261209-2218，部署 9187d864f）
 - D-071: 背景會話 stop／respawn 先核對程序身分，pid 被系統重用時不再誤殺無關程序
