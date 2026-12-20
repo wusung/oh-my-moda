@@ -280,6 +280,29 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 （對應 SA-066）
 
+### MCP 伺服器錯誤訊息：Server message 列（SA-131 / REQ-122）
+
+`ommd mcp get <name>` 對已核准的遠端 HTTP MCP 伺服器做健康檢查時，若伺服器回傳 JSON-RPC 錯誤，會多顯示一列伺服器自己的錯誤訊息，方便判斷是權杖、權限還是政策問題：
+
+```
+$ ommd mcp get deny
+  ...
+  健康檢查：不可達（JSON-RPC 錯誤 -32000）
+  Server message（來源：遠端伺服器）：forbidden: bad token
+```
+
+- 健康檢查列保留 JSON-RPC 錯誤碼；HTTP 狀態非 200（例如 403）但本體是 JSON-RPC 錯誤時同樣顯示。錯誤的 `data` 欄位不顯示。
+- 伺服器正常回應時不顯示這一列；伺服器恢復正常後再查，也不會殘留之前的訊息。
+- 非 JSON-RPC 的失敗（例如 HTTP 401）只顯示 HTTP 狀態，例如 `不可達（HTTP 401 Unauthorized）`，不顯示 Server message。
+- 這一列只是顯示：不重新連線、不重試，也不改變 `.mcp.json` 等的核准狀態。
+- 訊息超過 1000 字元會截斷並標示 `…（已截斷，超過 1000 字元）`；ESC、CR、BEL 等控制字元會去除，不會在終端機執行控制序列。
+
+已知限制：
+- 互動模式的 `/mcp` 選單尚未提供（SA-304），目前只能用 `ommd mcp get` 查看。
+- C1 控制字元（例如 U+009B）尚未過濾（D-091，預定 v0.10.0 修正）。
+
+（對應 SA-131）
+
 ### deniedMcpServers：以政策隱藏 MCP 伺服器（SA-124 / REQ-115）
 
 在 settings（managed／custom／user／project 任一層）加 `deniedMcpServers` 陣列，被列入的 MCP 伺服器不會出現在 `ommd mcp list`／`get`／`login`，也不會被 `--mcp-config` 載入。
