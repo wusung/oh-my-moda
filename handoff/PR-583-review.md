@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-583-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2f171c91d8ac2c2df0474b52e8e67ee6b63cd5da
+**Review：** PASS
+
+判定摘要：PR #583（D-075-swe-20262164）的 diff 符合其合併單與 REQ-145（FR-145-02、AC-145-06）規定。PreToolUse hook 失敗（非 0/2 exit、腳本不存在／sh 127、30 秒逾時、JSON `permissionDecision` 非 allow\|deny\|ask\|defer）已從 fail-closed 改為不阻擋：工具照常執行、後續 hook 仍跑、失敗細節不送模型、`ommd -p`（render_tool_events=false）完全靜默，互動模式以 `PreToolUse:<工具> hook failed` + 細節呈現（loop_/pre_tool_hook.rs，run_pre_tool_use 現在回傳 PreToolUseOutcome { decision, failures }）。exit 2 與 JSON deny 維持阻擋；Stop／Interrupt 行為未動。新增測試涵蓋 exit 1／127／非法決策／逾時不阻擢、先失敗後 exit 2 仍阻擋，以及 boot3 `-p` 端到端（工具執行、stdout/stderr 無 hook 內容、模型請求不含 hook stderr）。sa043 mock 修正（GET /v1/models 不佔腳本槽位，測試範圍）與 module-baseline.json 長度下修為揭露的額外改動，與本任務相關，不影響主路徑。註：AC-145-06 互動模式 TTY/herdr pane 實測與「與 SA-311 同一 rc 出版、防護 hook 加 onFailure: block」屬釋放條件（FR-145-10），非本 diff 缺陷；main 目前尚無 SA-311 實作，與合併單說明相符。
