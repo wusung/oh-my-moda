@@ -12,8 +12,8 @@
 //! - POST `{inferenceIdpOidc}/device/code`，JSON body `{"clientId":"ommd"}` →
 //!   `{"device_code","user_code","verification_uri","verification_uri_complete?","expires_in","interval?"}`。
 //! - POST `{inferenceIdpOidc}/device/token`，JSON body
-//!   `{"device_code","clientId":"ommd"}` → `{"access_token","expires_in?"}`，或 400
-//!   `{"error":"authorization_pending"|"slow_down"|"expired"|"access_denied"}`。
+//!   `{"device_code","clientId":"ommd","grant_type":"urn:ietf:params:oauth:grant-type:device_code"}` →
+//!   `{"access_token","expires_in?"}`，或 400 `{"error":"authorization_pending"|"slow_down"|"expired"|"access_denied"}`。
 
 use crate::auth::{AuthManager, Credential, CredentialMethod};
 use oh_my_moda_config::credentials::DEFAULT_PROVIDER;
@@ -32,6 +32,8 @@ const POLL_TIMEOUT_SECS: u64 = 10 * 60;
 const DEFAULT_POLL_INTERVAL_SECS: u64 = 5;
 /// 登入用的固定 client id。
 const CLIENT_ID: &str = "ommd";
+/// 權杖交換所需的 grant_type（RFC 8628 §4.4）。
+const GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 /// IdP 裝置授權端點回應（RFC 8628 風格）。
 #[derive(Debug, Deserialize)]
@@ -180,7 +182,11 @@ impl DeviceCodeFlowHandler {
         let resp = self
             .http
             .post(token_url)
-            .json(&serde_json::json!({"deviceCode": device_code, "clientId": CLIENT_ID}))
+            .json(&serde_json::json!({
+                "device_code": device_code,
+                "clientId": CLIENT_ID,
+                "grant_type": GRANT_TYPE,
+            }))
             .send()
             .await
             .map_err(|e| DeviceFlowError::Other(format!("權杖端點請求失敗：{e}")))?;

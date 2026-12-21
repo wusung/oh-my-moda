@@ -18,9 +18,12 @@ enum Phase {
 struct MockIdp {
     phase: Mutex<Phase>,
     token_calls: Mutex<u32>,
+    token_bodies: Mutex<Vec<serde_json::Value>>,
+    body_error: Mutex<Option<String>>,
 }
 
-async fn read_headers(stream: &mut TcpStream) -> String {
+/// 讀取 HTTP 請求標頭與 body（依 Content-Length 讀取本體）。
+async fn read_request(stream: &mut TcpStream) -> (String, Vec<u8>) {
     let mut buf = Vec::new();
     let mut tmp = [0u8; 1024];
     loop {
@@ -35,14 +38,33 @@ async fn read_headers(stream: &mut TcpStream) -> String {
             Err(_) => break,
         }
     }
-    String::from_utf8_lossy(&buf).to_string()
+    let sep = buf.windows(4).position(|w| w == b"\r\n\r\n").unwrap_or(buf.len());
+    let headers = String::from_utf8_lossy(&buf[..sep]).to_string();
+    let mut body = buf[sep.saturating_add(4)..].to_vec();
+    let content_length: usize = headers
+        .lines()
+        .find_map(|line| {
+            let (k, v) = line.split_once(':')?;
+            (k.trim_end().to_ascii_lowercase() == "content-length").then_some(v.trim())
+        })
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    while body.len() < content_length {
+        let mut chunk = vec![0u8; (content_length - body.len()).min(4096)];
+        match stream.read(&mut chunk).await {
+            Ok(0) => break,
+            Ok(n) => body.extend_from_slice(&chunk[..n]),
+            Err(_) => break,
+        }
+    }
+    (headers, body)
 }
 
 async fn serve(listener: TcpListener, idp: Arc<MockIdp>, port: u16) {
     while let Ok((mut stream, _)) = listener.accept().await {
         let idp = idp.clone();
         tokio::spawn(async move {
-            let req = read_headers(&mut stream).await;
+            let (req, body_bytes) = read_request(&mut stream).await;
             let path = req
                 .lines()
                 .next()
@@ -61,6 +83,15 @@ async fn serve(listener: TcpListener, idp: Arc<MockIdp>, port: u16) {
                     }),
                 )
             } else if path == "/device/token" {
+                if let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(&body_bytes) {
+                    idp.token_bodies.lock().unwrap().push(parsed);
+                } else {
+                    idp.body_error
+                        .lock()
+                        .unwrap()
+                        .replace(format!("token 請求 body 解析失敗：{body_bytes:?}"));
+                }
+
                 let mut calls = idp.token_calls.lock().unwrap();
                 *calls += 1;
                 let n = *calls;
@@ -99,6 +130,8 @@ async fn start_mock(phase: Phase) -> (u16, Arc<MockIdp>) {
     let idp = Arc::new(MockIdp {
         phase: Mutex::new(phase),
         token_calls: Mutex::new(0),
+        token_bodies: Mutex::new(Vec::new()),
+        body_error: Mutex::new(None),
     });
     let idp2 = idp.clone();
     tokio::spawn(async move { serve(listener, idp2, port).await });
@@ -109,7 +142,7 @@ async fn start_mock(phase: Phase) -> (u16, Arc<MockIdp>) {
 async fn device_code_flow_end_to_end() {
     let tmp = tempfile::tempdir().unwrap();
     unsafe { std::env::set_var("HOME", tmp.path()) };
-    let (port, _idp) = start_mock(Phase::PendingThenToken).await;
+    let (port, idp) = start_mock(Phase::PendingThenToken).await;
     let mut settings = Settings::default();
     settings.inference_idp_oidc = Some(format!("http://127.0.0.1:{port}"));
     let handler = DeviceCodeFlowHandler::with_client(Arc::new(settings), reqwest::Client::new());
@@ -117,6 +150,24 @@ async fn device_code_flow_end_to_end() {
     let (value, method) = store_key("moda").expect("憑證庫應寫入裝置碼憑證");
     assert_eq!(value, "mock-access-token");
     assert_eq!(method, "Device");
+
+    // 權杖端點請求 body 必須符合 IdP 端點契約：device_code + grant_type，不得出現 deviceCode
+    let bodies = idp.token_bodies.lock().unwrap();
+    assert!(!bodies.is_empty(), "權杖端點應收到請求");
+    for b in bodies.iter() {
+        assert_eq!(
+            b.get("device_code").and_then(|v| v.as_str()),
+            Some("dc-1"),
+            "請求 body 應攜帶 device_code：{b}"
+        );
+        assert_eq!(
+            b.get("grant_type").and_then(|v| v.as_str()),
+            Some("urn:ietf:params:oauth:grant-type:device_code"),
+            "請求 body 應攜帶 RFC 8628 grant_type：{b}"
+        );
+        assert!(b.get("deviceCode").is_none(), "不得發送非契約欄位 deviceCode：{b}");
+    }
+    assert!(idp.body_error.lock().unwrap().is_none(), "所有請求 body 應可解析為 JSON");
 }
 
 #[tokio::test]
