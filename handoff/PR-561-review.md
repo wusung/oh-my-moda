@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-561-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** fa0bddca11689c071ab574fc2ee403014e462511
+**Review：** PASS
+
+SA-209-swe-ommd-edit-failure-defect（PR #561）判定通過。diff 僅含 crates/oh-my-moda-agent/src/tool/edit.rs 與 crates/oh-my-moda-agent/src/tool/edit/tests.rs（76 行新增／11 行刪除），與合併單所列改動檔一致；無 scripts／hooks／.claude／.github／AGENTS.md 變更、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs 檔、無憑證，自動檢查項目皆不誤。
+
+程式碼層面：read_normalized 偵測並回傳 BOM（UTF-8 / UTF-16 LE / UTF-16 BE）、write_preserving 將偵測到的 BOM 寫回檔案開頭並保留 CRLF，old_string／new_string 與檔案內容先經相同 \r\n/\r → \n 正規化後再比對與替換；對應根因說明的 2-2.c（BOM 寫回遺失）與 2-4（CRLF old_string 比對失敗回歸）兩項缺陷。UTF-16 BOM 偵測後仍由 String::from_utf8 解碼，屬既有行為，本次未改變且非本任務範圍。未見邏輯錯誤、使用者輸入導致的 panic／unwrap、被吞掉的錯誤，亦未刪除既有行為。
+
+測試層面：tests.rs 新增 edits_utf8_bom_crlf_preserves_bom_and_line_ending 與 edits_crlf_old_string_with_crlf_matches，並將 edits_utf8_with_bom 斷言改為保留 BOM；edit 模組共 9 測試，符合驗收條件 9/9。合併單未列 REQ 編號，requirements/sa 下亦無 SA-209 對應需求文件，無需額外對照 REQ 驗收。
+
+建議合入 main；cargo check／cargo test 的最終通過由 CI 腳本另行判定。

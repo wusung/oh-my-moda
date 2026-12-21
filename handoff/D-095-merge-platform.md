@@ -2,33 +2,42 @@
 **PR:** #560 https://github.com/wusung/oh-my-moda/pull/560
 **分支：** D-095-swe-20262123
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-095-swe-20262123
-**Head：** 1cd6b27836557704f078eadfddcd8944d1793890
-**標題：** D-095: Manual 模式免權限工具不再逐次詢問
-**開立：** task_pr.py 2026-12-21 08:20:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 69d5576c563ac108b3ba95ce0d9d709f7d7d3c42
+**標題：** Manual 模式免權限工具不再逐次詢問（修正 lint 與 handoff 異動）
+**開立：** task_pr.py 2026-12-21 09:14:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要
 
-D-095（defect，Medium，v0.10.0）：Manual 模式下不需權限的工具（todowrite 等）仍逐次詢問「Manual mode: per-call approval required」，與 Claude Code 的 TodoWrite 不一致（SA-251 驗收疑點）。
+D-095 修正重推：PR #560 先前因「task PR 異動 handoff/」被 merge-guard 擋下，且 CI lint（run 50700229460，job=lint）失敗。本次僅修本任務的實作缺陷，不碰其他任務。
 
-## 改動
+## 分支／worktree
 
-- `crates/oh-my-moda-agent/src/tool/mod.rs`：`Tool` trait 新增 `fn requires_permission(&self) -> bool`，預設 `true`（fail-safe）。
-- 依 CC 工具表將免權限工具標為 `false`：read、glob、grep、todowrite、Agent 與 subagent 家族（create_subagent/get_subagent/list_subagents/terminate_subagent）、sendmessage、enter_plan_mode。
-- bash、write、edit、fs、webfetch、memory、mcp、enter_worktree、exit_worktree、exit_plan_mode 維持預設 `true`。
-- `crates/oh-my-moda-config/src/permission.rs`：`classify_tool` 新增 `requires_permission: bool` 參數；`false` → `ToolClass::ReadOnly`（Manual 模式不逐次詢問），否則既有名稱／引數邏輯；permissions.deny／ask 規則由 `decide()` 優先評估（deny 一律擋，不受屬性影響）；ExitPlanMode 維持現行 plan 審批流程。
-- `crates/oh-my-moda-agent/src/loop_.rs`：`permission_gate` 從已登記的 `self.tools` 讀取 `requires_permission`（未登記工具預設 true）。
-- 測試：`permission/tests.rs` 新增 `classify_tool_mapping` 免權限案例、`decide_manual_exempt_tool_not_prompted`、`decide_deny_still_blocks_exempt_tool`；更新既有呼叫。
+- 分支：D-095-swe-20262123
+- Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-095-swe-20262123
+
+## 本次修正與原因
+
+1. 移除 task 分支對 handoff/ 的異動（merge-guard 要求：交接單只在主 tree /home/ubuntu/Workspace/oh-my-moda/handoff/ 維護，不得納入 task 分支 commit）。
+2. CI lint 修正：`loop_.rs` 與 `permission/tests.rs` 皆為 `scripts/module-baseline.json` 登記的超標檔；D-095 的 `requires_permission` 閘門與三項新測試擴大了它們。壓縮 D-095 新增內容（`loop_.rs` 1192→1184、`permission/tests.rs` 955→906，回到基準值，基準檔未調高），並把 D-095 的三項行為測試遷入 `crates/oh-my-moda-config/tests/d095_tool_exempt.rs`（整合測試檔，不計入 `src/` 行數上限），驗證覆蓋不變。
+3. 增加交接筆記 `docs/notes/swe/D-095.md` 節 `## 2026-12-21 swe-20262129`（結果／根因／教訓）。
+
+未修項目：無（失敗分類為實作缺陷，無「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」條件）。
 
 ## 驗證
 
-- `cargo check --workspace --tests`：通過（worktree 例外允許）
-- `cargo test --workspace --no-fail-fast`：全通過，唯 8 個測試因殼層環境變數（ANTHROPIC_AUTH_TOKEN 等；需本機模型 stub）失敗，以 `env -u` 乾淨環境重跑皆 PASS，與本改動無關。
+- `cargo check --workspace --tests`：通過
+- `cargo test --workspace --no-fail-fast`：乾淨殼層環境（`env -u ANTHROPIC_*`）全通過；先前 6 個失敗為殼層遺留 `ANTHROPIC_AUTH_TOKEN` 等 legacy 環境變數所致，與本改動無關（同 PR 驗證說明）。
+- `scripts/py/module_lint.py`：`MODULE-LINT OK 499`
+
+## `git log --oneline main..HEAD`
+
+69d5576c5 D-095: 修正 PR 檢查失敗（移除 handoff/ 異動、D-095 程式碼與測試回到 module-baseline 上限、D-095 行為測試遷入 crate tests/）
+1cd6b2783 D-095: 從 task 分支移除 handoff/ 變更（merge-guard 要求）
+7da0dbd06 D-095: Manual 模式免權限工具不再逐次詢問
 
 ## 驗收條件（D-095 backlog）
 
 - Manual 模式：todowrite 等免權限工具決策為 Allow（不逐次詢問）；bash 等需權限工具仍 Prompt。
 - deny 規則命中免權限工具仍為 Deny。
 - commit 含 Task ID；開 task PR（本單）。
-
-Co-Authored-By: Claude Code <noreply@anthropic.com>
