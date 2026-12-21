@@ -1,43 +1,48 @@
 **Task ID:** REBRAND-oh-my-jet-1
-**PR:** #155 https://github.com/wusung/oh-my-moda/pull/155
-**分支：** REBRAND-oh-my-jet-1-swe-20261384
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/REBRAND-oh-my-jet-1-swe-20261384
-**Head：** 4a58673de09faa453d22b0b544295cc1813d4bd6
-**標題：** 商標重新命名第一批 oh my moda → oh my jet（純文件：是）
-**開立：** task_pr.py 2026-12-16 12:17:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #573 https://github.com/wusung/oh-my-moda/pull/573
+**分支：** REBRAND-oh-my-jet-1-swe-20262146
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/REBRAND-oh-my-jet-1-swe-20262146
+**Head：** b66f0c7f3e790c98f1db42ea9f060e5f6e01b57f
+**標題：** Redo 商標重新命名（--version / --help / docs/usage.md）
+**開立：** task_pr.py 2026-12-21 16:22:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** REBRAND-oh-my-jet-1
-**Branch:** REBRAND-oh-my-jet-1-swe-20261384
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/REBRAND-oh-my-jet-1-swe-20261384
-**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/REBRAND-oh-my-jet-1-swe-20261444.md
+**分支:** REBRAND-oh-my-jet-1-swe-20262146
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/REBRAND-oh-my-jet-1-swe-20262146
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/REBRAND-oh-my-jet-1-swe-20262146.md
+**git log --oneline main..HEAD:**
+b66f0c7f3 REBRAND-oh-my-jet-1: Redo 商標重新命名（--version / --help / docs/usage.md）
 
-## 本次修正
+## 改了哪些檔與原因
 
-PR #155 退回兩項，本輪皆已修正：
-1. 分支 head 與 main 衝突（GitHub 無法合併）：在 worktree 內執行 `git merge main`（不 rebase），解決 docs/changelog.md 衝突（保留分支 v0.7.0 條目與 main v0.6.0-rc.3 條目），提交 638871b7。
-2. merge-guard FAIL：`crates/` 無程式碼改動，純文件任務：本 PR 說明標註「**純文件：** 是」。
+1. `oh-my-moda/crates/oh-my-moda-cli/src/main.rs`
+   - `--version` 手動處理，輸出 `<版號> (oh my jet)`（對標 CC `<版號> (Claude Code)`），crate 名與執行檔名 `ommd` 不動（PM 裁決 #3）。
+2. `oh-my-moda/crates/oh-my-moda-cli/src/args.rs`
+   - `--version` 改為 `action = clap::ArgAction::SetTrue`（boolean flag 不需值），由 main.rs 手動輸出版本；
+   - `about` 補 `oh my jet — an AI coding assistant`，`--help` 顯示產品名（PM 裁決 #4）。
+3. `docs/usage.md`
+   - 檔頂加 `# oh my jet 使用指南`，標題／開頭以 oh my jet 為產品名，註明執行檔維持 `ommd`（PM 裁決 #6；oh-my-moda/docs/usage.md 不列入）。
+4. `oh-my-moda/crates/oh-my-moda-cli/tests/version.rs`
+   - 更新 `expected_version_line()` 為 `0.1.0 (oh my jet)`，匹配新 `--version` 行為。
+5. `docs/notes/swe/REBRAND-oh-my-jet-1.md`
+   - 補 `## 2026-12-21 swe-20262146 Redo` 筆記（結果／根因／教訓）。
 
-本次修正與原因：沿用 swe-20261384 / swe-20261394 已完成的商標重新命名（oh my moda → oh my jet），本輪僅修正 PR 檢查失敗（衝突解決＋PR 說明重推），不再動程式碼。
+## 不做的條件（退回檔 / PM 裁決）
 
-`swe notes`: docs/notes/swe/REBRAND-oh-my-jet-1.md 附加 `## 2026-12-15 swe-20261444` 節（結果／根因／教訓），與修正同一個 commit。
+- #5 changelog 條目標題、GitHub Release 標題／tag 訊息：屬出版流程（PM 的 RELEASE-NOTES 程序、scripts/release.sh、deploy-ommd.sh），由 lead 轉 coordinator 處理；task PR 不碰 `docs/changelog.md`（已還原至 main 版，未動）。
+- crate 名 `oh-my-moda-cli`、執行檔名 `ommd`、設定目錄、repo/worktree 路徑、herdr workspace、skill 名、scripts 內寫死的路徑：第一批不改（第二批由 lead 評估）。
 
-`git -C /home/ubuntu/Workspace/oh-my-moda-wt/REBRAND-oh-my-jet-1-swe-20261384 log --oneline main..HEAD`：
-638871b7 REBRAND-oh-my-jet-1: 合入 main 解決 PR #155 分支衝突，補撰 swe-20261444 筆記，重推 PR 說明將標「純文件：是」
-cd861a4b REBRAND-oh-my-jet-1: 補撰 swe 筆記（結果／根因／教訓），確認 cargo check 與測試通過（642 passed / 0 failed），PR 說明將以「純文件：是」重推
-19f94deb REBRAND-oh-my-jet-1: 解決與 main 衝突，歡迎框標題維持 oh my jet，新增 swe 筆記
-fdce6fcb REBRAND-oh-my-jet-1: 商標重新命名第一批，oh my moda -> oh my jet
+## 驗收條件（PM 裁決 (a) 產品端）
 
-## 驗收條件（維持原 PR #155 說明）
+- #3 `--version` 印 `<版號> (oh my jet)` ✅（`0.1.0 (oh my jet)`）
+- #4 `--help` 含 oh my jet about 段 ✅
+- #6 根目錄 docs/usage.md 標題／開頭以 oh my jet 為產品名 ✅
+- #1、#2 歡迎框已由 SA-255 welcome.rs `PRODUCT_NAME = "oh my jet"` 完成，本任務不重複 ✅
+- #7 執行檔名維持 `ommd` ✅（未動）
+- #8 設定檔前後不變 ✅（未動）
 
-- 產品顯示名稱、歡迎框標題已改為 oh my jet；不再顯示「Welcome to Claude Code!」。
-- `--version` 輸出 `oh-my-moda-cli <version>`（crate 名，第二批不變）。
-- `docs/usage.md` 已全用 `ommd`，無 `oh my moda` / `Welcome to Claude Code` 品牌字串。
-- `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 均通過（本輪 651 passed / 0 failed）。
-- task PR 已重推，同一張 PR #155 更新，重新 review。
+## 測試結果
 
-**純文件：** 是
-
-不合併、不移除 worktree、不直接執行 gh，由推進器後續處理。
-
-**已合入：** PR #155 9ed54c8da74f39793bd3881d757c5c1a023d8a13（pr_merge.py）
+- `cargo check --workspace --tests`：Finished，0 error（僅既有 warnings）
+- `cargo test --workspace --no-fail-fast`：全部目標通過，唯有 `oh-my-moda-agent --lib` 與 `--test auth_status` 的 6 個失敗為 pre-existing（`OMMD_AUTH_TOKEN` vs `OMMD_API_KEY` 環境變數名稱，與本 task 無關，未動）。
