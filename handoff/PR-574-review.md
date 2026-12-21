@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-574-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 37d754aba1145b99e6c475d0115b91ef1bd526d1
+**Review：** PASS
+
+commit 宣稱：rel-swe 名額已滿時 rel-swe 單判 QUEUED 而非 ORPHAN。實作三處同步：`scripts/py/work_audit.py` 新增 `rel_queued()`，置於 rel-swe 審核分支的 `orphan_or_worked()` 之後，僅在 status 仍為 ORPHAN（tab 不存在且無其他 swe 接手）且活著 `rel-swe-*` tab 數 ≥ REL_CAP（2）時轉 QUEUED，備註「排隊：rel-swe 名額已滿（n/2）；...」，不交 coordinator；名額有空位仍 ORPHAN；herdr 查不到 tab 時既不 ORPHAN 也不 QUEUED。reference 與測試同步更新：`automation.md` 規則 15 與 `scripts.md` work_audit 列補充同一行為並引用 SA-111 例證；`test_work_audit.py` 新增 `test_rel_swe_queued_when_full` 覆蓋滿名額→QUEUED、pump 不輸出 workaudit-coordinator、空位→ORPHAN 三情形。核對結果：改動達成 commit 目的；無正確性 bug、未刪除既有行為、無無關改動、未繞過 hooks／merge-guard／權限設定、無憑證或憑證路徑外洩、流程改動已同步更新 reference 檔、無備份暫存檔。建議平台以 merge commit 合入 main。
