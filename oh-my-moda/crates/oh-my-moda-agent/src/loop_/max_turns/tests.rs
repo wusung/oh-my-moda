@@ -22,7 +22,7 @@ impl Model for ScriptModel {
         let idx = prompts.len();
         prompts.push(prompt.to_string());
         Ok(self.responses.get(idx).cloned().unwrap_or(Generation {
-            usage: None,
+            thinking: Vec::new(), usage: None,
             text: "WRAP-TEXT".to_string(),
             tool_calls: Vec::new(),
         }))
@@ -33,14 +33,14 @@ impl Model for ScriptModel {
         tools: Option<Vec<Value>>,
     ) -> Result<Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error> {
         let g = self.generate(prompt, tools).await?;
-        let chunk = GenerationChunk { text: Some(g.text), tool_calls: Some(g.tool_calls) };
+        let chunk = GenerationChunk { thinking: None, text: Some(g.text), tool_calls: Some(g.tool_calls) };
         Ok(Box::pin(futures::stream::once(async move { Ok(chunk) })))
     }
 }
 
 fn tool_turn(i: usize, command: &str) -> Generation {
     Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
         text: String::new(),
         tool_calls: vec![ToolCall { id: format!("call_{i}"), name: "bash".to_string(), args: json!({ "command": command }) }],
     }
@@ -51,7 +51,7 @@ fn distinct(n: usize) -> Vec<Generation> {
 }
 
 fn text(t: &str) -> Generation {
-    Generation { usage: None, text: t.to_string(), tool_calls: Vec::new() }
+    Generation { thinking: Vec::new(), usage: None, text: t.to_string(), tool_calls: Vec::new() }
 }
 
 /// 以上限 `limit`（None＝無上限；經 TEST_LIMIT，來源視同 OMMD_MAX_ITERATIONS）跑一次 loop；

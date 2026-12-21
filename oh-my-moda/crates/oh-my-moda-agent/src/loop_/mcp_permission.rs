@@ -27,7 +27,7 @@ impl Model for McpMockModel {
     ) -> Result<Generation, anyhow::Error> {
         if self.called.fetch_add(1, Ordering::SeqCst) == 0 {
             Ok(Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: "call mcp".to_string(),
                 tool_calls: vec![ToolCall {
                     id: "call_1".to_string(),
@@ -37,7 +37,7 @@ impl Model for McpMockModel {
             })
         } else {
             Ok(Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: "done".to_string(),
                 tool_calls: Vec::new(),
             })
@@ -55,7 +55,7 @@ impl Model for McpMockModel {
         let r#gen = self.generate(_prompt, _tools).await?;
         Ok(Box::pin(futures::stream::once(async move {
             Ok(GenerationChunk {
-                text: Some(r#gen.text),
+                thinking: None, text: Some(r#gen.text),
                 tool_calls: Some(r#gen.tool_calls),
             })
         })))

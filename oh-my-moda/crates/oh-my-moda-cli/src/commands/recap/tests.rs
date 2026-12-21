@@ -11,9 +11,9 @@ fn empty_history_yields_no_recap() {
 fn summary_is_capped_and_mentions_turns() {
     let entries = vec![
         HistoryEntry::User { text: "hello".into() },
-        HistoryEntry::Assistant { text: "hi".into(), usage: None, tool_calls: vec![] },
+        HistoryEntry::Assistant { thinking: Vec::new(), text: "hi".into(), usage: None, tool_calls: vec![] },
         HistoryEntry::User { text: "how are you".into() },
-        HistoryEntry::Assistant { text: "fine".into(), usage: None, tool_calls: vec![] },
+        HistoryEntry::Assistant { thinking: Vec::new(), text: "fine".into(), usage: None, tool_calls: vec![] },
     ];
     let out = generate_summary(&entries);
     assert!(out.chars().count() <= RECAP_MAX_CHARS);
@@ -76,7 +76,7 @@ fn config_command_rejects_bad_toggle_without_writing() {
 fn summary_quotes_latest_user_input() {
     let entries = vec![
         HistoryEntry::User { text: "first".into() },
-        HistoryEntry::Assistant { text: "a".into(), usage: None, tool_calls: vec![] },
+        HistoryEntry::Assistant { thinking: Vec::new(), text: "a".into(), usage: None, tool_calls: vec![] },
         HistoryEntry::User { text: "latest".into() },
     ];
     let out = generate_summary(&entries);

@@ -141,6 +141,7 @@ impl Model for ModaModel {
         let tool_calls = parse_tool_calls(&response_json["choices"][0])?;
 
         Ok(Generation {
+            thinking: crate::thinking::from_openai_message(&response_json["choices"][0]["message"]),
             usage: None,
             text,
             tool_calls,

@@ -97,8 +97,10 @@ pub struct Usage {
 }
 
 /// The response from a model generation.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Generation {
+    /// D-089：thinking block（依端點回傳順序）；沒有時為空。
+    pub thinking: Vec<crate::thinking::ThinkingBlock>,
     /// The text response from the model.
     pub text: String,
     /// Any tool calls that the model wants to execute.
@@ -108,8 +110,10 @@ pub struct Generation {
 }
 
 /// A chunk of a streaming response.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct GenerationChunk {
+    /// D-089：此片段的 thinking 文字。
+    pub thinking: Option<String>,
     /// The text chunk from the model.
     pub text: Option<String>,
     /// Any tool calls in this chunk.

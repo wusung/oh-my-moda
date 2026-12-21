@@ -24,7 +24,7 @@ struct StubModel;
 #[async_trait]
 impl Model for StubModel {
     async fn generate(&self, _prompt: &str, _tools: Option<Vec<Value>>) -> anyhow::Result<Generation> {
-        Ok(Generation { usage: None, text: "D050_SUB_DONE".into(), tool_calls: Vec::new() })
+        Ok(Generation { thinking: Vec::new(), usage: None, text: "D050_SUB_DONE".into(), tool_calls: Vec::new() })
     }
 
     async fn stream(
@@ -34,7 +34,7 @@ impl Model for StubModel {
     ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
         let g = self.generate(prompt, tools).await?;
         Ok(Box::pin(stream::once(async move {
-            Ok(GenerationChunk { text: Some(g.text), tool_calls: Some(g.tool_calls) })
+            Ok(GenerationChunk { thinking: None, text: Some(g.text), tool_calls: Some(g.tool_calls) })
         })))
     }
 }

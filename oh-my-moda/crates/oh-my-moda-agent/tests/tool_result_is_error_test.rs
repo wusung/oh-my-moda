@@ -28,7 +28,7 @@ impl Model for OneToolCallModel {
         } else {
             Vec::new()
         };
-        Ok(Generation { usage: None, text: "ok".to_string(), tool_calls })
+        Ok(Generation { thinking: Vec::new(), usage: None, text: "ok".to_string(), tool_calls })
     }
 
     async fn stream(
@@ -38,7 +38,7 @@ impl Model for OneToolCallModel {
     ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
         let g = self.generate(prompt, tools).await?;
         Ok(Box::pin(futures::stream::once(async move {
-            Ok(GenerationChunk { text: Some(g.text), tool_calls: Some(g.tool_calls) })
+            Ok(GenerationChunk { thinking: None, text: Some(g.text), tool_calls: Some(g.tool_calls) })
         })))
     }
 }

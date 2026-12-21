@@ -36,13 +36,13 @@ impl Model for ScriptModel {
     ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
         let g = self.generate(prompt, tools).await?;
         Ok(Box::pin(futures::stream::once(async move {
-            Ok(GenerationChunk { text: Some(g.text), tool_calls: Some(g.tool_calls) })
+            Ok(GenerationChunk { thinking: None, text: Some(g.text), tool_calls: Some(g.tool_calls) })
         })))
     }
 }
 
 fn gen_text(text: &str) -> Generation {
-    Generation { usage: None, text: text.to_string(), tool_calls: Vec::new() }
+    Generation { thinking: Vec::new(), usage: None, text: text.to_string(), tool_calls: Vec::new() }
 }
 
 fn new_loop(responses: Vec<Generation>) -> AgenticLoop {
@@ -85,7 +85,7 @@ async fn e_non_empty_response_still_final_answer() {
 #[tokio::test]
 async fn e_tool_call_without_text_is_not_empty() {
     let call = Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
         text: String::new(),
         tool_calls: vec![ToolCall { id: "c1".into(), name: "missing_tool".into(), args: json!({}) }],
     };
@@ -95,7 +95,7 @@ async fn e_tool_call_without_text_is_not_empty() {
 
 fn with_usage(text: &str, stop: StopReason, input: u64, output: u64) -> Generation {
     Generation {
-        usage: Some(Usage { input_tokens: input, output_tokens: output, stop_reason: Some(stop) }),
+        thinking: Vec::new(), usage: Some(Usage { input_tokens: input, output_tokens: output, stop_reason: Some(stop) }),
         text: text.to_string(),
         tool_calls: Vec::new(),
     }

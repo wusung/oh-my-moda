@@ -9,6 +9,7 @@ pub(super) fn rename_mcp_history_calls(
     generation: &Generation,
 ) -> Generation {
     messages.push(Generation {
+        thinking: generation.thinking.clone(),
         usage: None,
         text: generation.text.clone(),
         tool_calls: generation.tool_calls.clone(),

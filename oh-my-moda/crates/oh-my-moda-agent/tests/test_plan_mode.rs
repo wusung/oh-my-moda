@@ -122,7 +122,7 @@ async fn test_plan_mode_readonly_and_nonreadonly() {
     let mock_model = MockModel {
         responses: vec![
             Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: "I'll use the bash tool to list files, then read a file.".to_string(),
                 tool_calls: vec![
                     ToolCall {
@@ -138,7 +138,7 @@ async fn test_plan_mode_readonly_and_nonreadonly() {
                 ],
             },
             Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: "I have completed the task.".to_string(),
                 tool_calls: Vec::new(),
             },
@@ -218,7 +218,7 @@ impl Model for MockModel {
         } else {
             // Return a final generation with no tool calls if we run out of predefined responses
             Ok(Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: "I have completed the task.".to_string(),
                 tool_calls: Vec::new(),
             })
@@ -236,7 +236,7 @@ impl Model for MockModel {
         // For simplicity, we'll just convert our generate response to a stream
         let generation = self.generate(_prompt, _tools).await?;
         let stream = futures::stream::once(async move { Ok(GenerationChunk {
-            text: Some(generation.text),
+            thinking: None, text: Some(generation.text),
             tool_calls: Some(generation.tool_calls),
         }) });
         Ok(Box::pin(stream))

@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
-use oh_my_moda_model::error::http_status_of;
+use oh_my_moda_model::{error::http_status_of, thinking};
 use crate::tool::Tool;
 use crate::tool::sandbox::bash_deny_reason;
 use crate::tool::worktree_access;
@@ -72,7 +72,7 @@ enum ToolPermission {
 fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> Generation {
     let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
     Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
         text: format!("{}{}\n{}", prefix, tool_call_id, content),
         tool_calls: Vec::new(),
     }
@@ -279,7 +279,7 @@ impl AgenticLoop {
         if self.event_sink.is_none() {
             return;
         }
-        let mut content: Vec<serde_json::Value> = Vec::new();
+        let mut content = thinking::to_content(&generation.thinking);
         if !generation.text.is_empty() {
             content.push(json!({"type": "text", "text": generation.text}));
         }
@@ -627,7 +627,7 @@ impl AgenticLoop {
                 let mut assistant_message = serde_json::Map::new();
                 assistant_message.insert("role".to_string(), json!("assistant"));
                 assistant_message.insert("content".to_string(), json!(msg.text));
-
+                thinking::attach(&mut assistant_message, &msg.thinking);
                 let mut tool_calls = Vec::new();
                 for tool_call in &msg.tool_calls {
                     let mut tc = serde_json::Map::new();
@@ -651,12 +651,10 @@ impl AgenticLoop {
                 openai_messages.push(json!(assistant_message));
             } else {
                 // Check if this is a tool result message with prefix
-                let (role, content) = crate::history::assistant_text::plain_role(
+                let (mut role, mut content) = crate::history::assistant_text::plain_role(
                     &msg.text,
                     i == 0 && self.system_prompt.is_some(),
                 );
-                let mut role = role;
-                let mut content = content;
                 let mut tool_call_id = None;
                 let mut is_error = false;
                 let sentinel = if let Some(stripped) = msg.text.strip_prefix("\x00TOOL_CALL_ERROR:") {
@@ -677,6 +675,7 @@ impl AgenticLoop {
                 let mut message = serde_json::Map::new();
                 message.insert("role".to_string(), json!(role));
                 message.insert("content".to_string(), json!(content));
+                thinking::attach(&mut message, &msg.thinking);
                 if let Some(id) = tool_call_id {
                     message.insert("tool_call_id".to_string(), json!(id));
                     if is_error {
@@ -701,7 +700,7 @@ impl AgenticLoop {
         // Insert system prompt as the first message if present
         if let Some(system_prompt) = &self.system_prompt {
             messages.push(Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
                 text: system_prompt.clone(),
                 tool_calls: Vec::new(),
             });
@@ -716,7 +715,7 @@ impl AgenticLoop {
 
         // Add user prompt
         messages.push(Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
             text: prompt.clone(),
             tool_calls: Vec::new(),
         });
@@ -811,7 +810,7 @@ impl AgenticLoop {
                         }
                         stop_blocks += 1;
                         messages.push(Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
                             text: reason,
                             tool_calls: Vec::new(),
                         });
@@ -840,7 +839,7 @@ impl AgenticLoop {
         // Insert system prompt as the first message if present
         if let Some(system_prompt) = &self.system_prompt {
             messages.push(Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
                 text: system_prompt.clone(),
                 tool_calls: Vec::new(),
             });
@@ -855,7 +854,7 @@ impl AgenticLoop {
 
         // Add user prompt
         messages.push(Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
             text: prompt.clone(),
             tool_calls: Vec::new(),
         });
@@ -1020,7 +1019,7 @@ impl AgenticLoop {
                         }
                         stop_blocks += 1;
                         messages.push(Generation {
-                            usage: None,
+                            thinking: Vec::new(), usage: None,
                             text: reason,
                             tool_calls: Vec::new(),
                         });

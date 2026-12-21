@@ -99,7 +99,7 @@ impl oh_my_moda_model::traits::Model for RecordingModel {
         _tools: Option<Vec<Value>>,
     ) -> anyhow::Result<oh_my_moda_model::traits::Generation> {
         self.prompts.lock().unwrap().push(prompt.to_string());
-        Ok(oh_my_moda_model::traits::Generation { usage: None, text: "allow".into(), tool_calls: Vec::new() })
+        Ok(oh_my_moda_model::traits::Generation { thinking: Vec::new(), usage: None, text: "allow".into(), tool_calls: Vec::new() })
     }
 
     async fn stream(
@@ -216,7 +216,7 @@ impl oh_my_moda_model::traits::Model for EmptyTextModel {
         _tools: Option<Vec<Value>>,
     ) -> anyhow::Result<oh_my_moda_model::traits::Generation> {
         Ok(oh_my_moda_model::traits::Generation {
-            usage: None,
+            thinking: Vec::new(), usage: None,
             text: "".into(),
             tool_calls: Vec::new(),
         })

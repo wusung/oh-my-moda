@@ -20,7 +20,7 @@ struct NoopModel;
 #[async_trait]
 impl Model for NoopModel {
     async fn generate(&self, _prompt: &str, _tools: Option<Vec<Value>>) -> anyhow::Result<Generation> {
-        Ok(Generation { text: String::new(), tool_calls: Vec::new(), usage: None })
+        Ok(Generation { thinking: Vec::new(), text: String::new(), tool_calls: Vec::new(), usage: None })
     }
 
     async fn stream(
@@ -30,7 +30,7 @@ impl Model for NoopModel {
     ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
         let g = self.generate(prompt, tools).await?;
         Ok(Box::pin(stream::once(async move {
-            Ok(GenerationChunk { text: Some(g.text), tool_calls: Some(g.tool_calls) })
+            Ok(GenerationChunk { thinking: None, text: Some(g.text), tool_calls: Some(g.tool_calls) })
         })))
     }
 }
