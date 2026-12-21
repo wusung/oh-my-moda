@@ -840,3 +840,48 @@ fn a7_auto_prompts_do_not_override_deny() {
     let captured = requests.lock().unwrap();
     assert!(captured[1].contains("命中 deny 規則"));
 }
+
+/// D-075 (REQ-145 AC-145-06): a failing PreToolUse hook does not block the
+/// tool; `-p` prints no hook failure and the model never sees the hook stderr.
+#[test]
+fn d075_failing_pretooluse_hook_does_not_block_and_is_silent_in_print() {
+    let (_root, home, work) = setup("d075");
+    let marker = work.join("marker-d075.txt");
+    write_settings(
+        &home,
+        serde_json::json!({
+            "hooks": {
+                "PreToolUse": [{
+                    "matcher": "Bash",
+                    "hooks": [
+                        {"type": "command", "command": "echo D075-STDERR >&2; exit 1"},
+                        {"type": "command", "command": "/nonexistent/D075-STDERR.sh"}
+                    ]
+                }]
+            }
+        }),
+    );
+    let script = vec![
+        tool_use_response(
+            "toolu_d075",
+            "bash",
+            serde_json::json!({"command": format!("touch {}", marker.display())}),
+        ),
+        text_response("done"),
+    ];
+    let (port, requests) = start_scripted_mock(script);
+
+    let output = run_print(&home, &work, &format!("http://127.0.0.1:{port}"), &[], "執行 touch");
+
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    assert!(output.status.success(), "stderr: {stderr}");
+    assert!(marker.exists(), "tool must run when the hook merely fails; stderr: {stderr}");
+    for (name, text) in [("stdout", &stdout), ("stderr", &stderr)] {
+        assert!(!text.contains("D075-STDERR"), "{name} must stay silent: {text}");
+        assert!(!text.contains("hook failed"), "{name} must stay silent: {text}");
+    }
+    let captured = requests.lock().unwrap();
+    assert!(captured.len() >= 2, "expected >= 2 requests, got {}", captured.len());
+    assert!(!captured[1].contains("D075-STDERR"), "hook stderr reached the model: {}", captured[1]);
+}

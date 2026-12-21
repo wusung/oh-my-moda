@@ -354,8 +354,8 @@ async fn test_pre_tool_use_hook_deny_blocks_tool_execution() {
 }
 
 #[tokio::test]
-async fn test_pre_tool_use_hook_unexpected_failure_fails_closed() {
-    // exit 1 -> treated as deny (fail-closed), not as allow.
+async fn test_pre_tool_use_hook_unexpected_failure_is_non_blocking() {
+    // D-075: exit 1 is a hook failure, not a decision; the tool still runs.
     let settings = Arc::new(hook_settings("PreToolUse", "*", "exit 1"));
     let (tools, calls) = counting_tool_setup();
     let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
@@ -363,7 +363,7 @@ async fn test_pre_tool_use_hook_unexpected_failure_fails_closed() {
     let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
     let result = loop_.run("go".to_string(), None).await;
     assert!(result.is_ok());
-    assert_eq!(calls.load(Ordering::SeqCst), 0, "failing hook must fail closed");
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "failing hook must not block the tool");
 }
 
 #[tokio::test]
