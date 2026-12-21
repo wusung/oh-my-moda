@@ -4,7 +4,7 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 
 fn expected_version_line() -> String {
-    format!("{} {}\n", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"))
+    format!("{} (oh my jet)\n", env!("CARGO_PKG_VERSION"))
 }
 
 /// AC-059-01 / AC-059-03: `ommd --version` prints exactly one version line and exits 0.
