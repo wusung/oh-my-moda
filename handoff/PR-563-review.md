@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-563-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9e2218bbe12a35888c2a6c41ad88aae2032e323c
+**Review：** FAIL
+- SA-252｜實作缺陷｜新增單元測試 `segment_contains_detected_conventions_and_fixed_instructions`（code_conventions/prompt/tests.rs:246）以 JavaScript `function add_numbers(...)` 當 snake_case 對照組，但 `detect_function_naming`（code_conventions.rs:138）僅比對 Rust `fn` 定義，兩檔皆命中不上，naming 偵測為 `unclear`，斷言 `segment.contains("snake_case")` 執行時會 panic，使 `cargo test --workspace` 非全綠，違反 REQ-242 NFR-242-03，亦與合併單宣稱「cargo test --workspace --no-fail-fast 全過」不符。
+
+其餘部分符合驗收條件：`agent.rs` 在 `!self.bare` 區塊內呼叫 `system_prompt_segment()`（“--bare 時略過”屬實）；偵測僅讀取不寫檔（AC-242-03）；固定指示含「不自動重格式化、不明確時先詢問使用者」（FR-242-02／03）；取樣上限 20 檔、git 子行程 5 秒上限（NFR-242-01）；無編譯錯誤、無與任務無關的改動、無憑證或備份暫存檔。上述單元測試需先修正（改為 Rust `fn` 程式碼，或擴展偵測器支援 `function` 關鍵字）並重新 `cargo test --workspace` 全綠後，才可重推合入。

@@ -79,3 +79,14 @@ PR #540（D-060-swe-20262062）與 main 衝突，已開 swe-fix 修正：
 - 交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-060-swe-20262127.md
 - tab：swe-20262127（wD:p2HY），worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-060-backport-v0.8.0
 - 動作：在原 worktree git merge main 解衝突、commit、task_pr.py open D-060 重推 PR #540（不代解，由 swe 在原分支處理）
+
+## 重驗：PR #564 merge-guard FAIL（head 28390f66b5d8b640ce215ece8478a27dc49ba39c）
+**來源：** 任務分支 `D-060-swe-20262134` 的 PR #564 merge-guard FAIL（head 28390f66b5d8b640ce215ece8478a27dc49ba39c），PR https://github.com/wusung/oh-my-moda/pull/564
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」，純設定任務寫「**純設定：** 是」
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-060` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
