@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-572-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+D-067：靜態審查通過。classify_tool 新增 ReadOnlyOutsideWorkingDirs 分支（read/glob/grep 目標經 scope::within_working_directories 與 cwd 比較，範圍外貼回正規化路徑；模式與 D-066 classify_file_edit 同一寫法）；decide 的 RuleDecision::Unmatched 分支抽出為純函式 decide_unmatched，Manual/AcceptEdits/Plan 下 ReadOnlyOutsideWorkingDirs 回 Prompt（附目標路徑，與 CC 預設提示文案一致）、ReadOnly 維持 Allow、Auto 維持 Allow（REQ-289 OQ-5：唯讀不限 cwd 放行）、DontAsk 回 Deny、BypassPermissions 回 Allow；deny/ask 規則仍在 Unmatched 之前求值，故「deny 規則在所有模式優先」不變（FR-153-04）。accept_edits_decision 同步補 ReadOnlyOutsideWorkingDirs → Prompt，AcceptEdits 行為與 Manual 對齊。--help PERMISSIONS 段已同步改寫 default/acceptEdits/plan 邊界、auto 維持放行、deny 優先（D-067 AC）。新增測試：decide 矩陣（Manual/AcceptEdits/Plan 範圍外唯讀回 Prompt、Auto 放行、cwd 內唯讀放行）移至 scope/tests.rs，並補 read/glob 範圍內外分類測試；permission/tests.rs 回到 baseline（矩陣測試不再塞入該檔），decide 回到 108 行，符合 module_lint 上限（作者已以 CI 同指令 module_lint.py --base 實測 OK，cargo check/test 0 失敗；此兩項由 CI 腳本另判）。無未命題改動、無 scripts/hooks/.claude/.github/AGENTS.md 觸及、無 .rs 於 crates/ 外、無巢狀重複目錄、無備份暫存檔、無憑證。REQ-153 矩陣（Manual/default、acceptEdits、plan 邊界；deny 優先）與 REQ-289 OQ-5 Lead 裁決（auto 唯讀放行）均滿足。
+
+**Head：** d5d662ce66f17814746a03a00fff9017f91e9100
+**Review：** PASS
