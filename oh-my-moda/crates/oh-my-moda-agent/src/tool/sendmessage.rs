@@ -30,6 +30,11 @@ impl Tool for SendMessageTool {
         "Send a message to a subagent"
     }
 
+    /// 對模組／子代理發訊息的工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code AskUserQuestion／SendMessage／ListAgents）。
+    fn requires_permission(&self) -> bool {
+        false
+    }
+
     async fn invoke(&self, args: Value) -> Result<Value, Error> {
         let subagent_id = args.get("subagent_id")
             .and_then(|v| v.as_str())

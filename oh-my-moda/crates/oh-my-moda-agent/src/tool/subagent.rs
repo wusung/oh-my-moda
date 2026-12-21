@@ -41,6 +41,11 @@ impl Tool for CreateSubagentTool {
         "Create a background subagent of the given agent type. Returns the subagent UUID."
     }
 
+    /// 副本管理工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
+    fn requires_permission(&self) -> bool {
+        false
+    }
+
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",
@@ -102,6 +107,11 @@ impl Tool for ListSubagentsTool {
         "List all active (non-terminated) subagents. Returns an array of subagents with id, agent_type, isolation and status."
     }
 
+    /// 副本管理工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
+    fn requires_permission(&self) -> bool {
+        false
+    }
+
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",
@@ -147,6 +157,11 @@ impl Tool for GetSubagentTool {
 
     fn description(&self) -> &'static str {
         "Get the status of a specific subagent by UUID, including its received messages."
+    }
+
+    /// 副本管理工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
+    fn requires_permission(&self) -> bool {
+        false
     }
 
     fn input_schema(&self) -> Value {
@@ -206,6 +221,11 @@ impl Tool for TerminateSubagentTool {
 
     fn description(&self) -> &'static str {
         "Terminate a specific subagent by UUID. The subagent is marked as terminated and will no longer be listed as active."
+    }
+
+    /// 副本管理工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
+    fn requires_permission(&self) -> bool {
+        false
     }
 
     fn input_schema(&self) -> Value {

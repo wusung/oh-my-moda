@@ -418,11 +418,19 @@ impl AgenticLoop {
         } else {
             oh_my_moda_config::permission_rules::evaluate_rules(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, &mapped, arg.as_deref())
         });
+        // D-095：工具是否需要權限由 Tool::requires_permission 屬性決定（預設 true，fail-safe）；
+        // 未在 `self.tools` 登記的工具一視為需權限，避免新工具漏標後被誤放行。
+        let requires_permission = self
+            .tools
+            .get(tool_name)
+            .map(|t| t.requires_permission())
+            .unwrap_or(true);
         let class = oh_my_moda_config::permission::classify_tool(
             tool_name,
             tool_args,
             &cwd,
             home.as_deref(),
+            requires_permission,
         );
         let interactive = std::io::stdin().is_terminal();
         // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。

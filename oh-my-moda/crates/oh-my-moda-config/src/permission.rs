@@ -244,9 +244,23 @@ pub fn is_plan_mode_tool(tool_name: &str) -> bool {
     )
 }
 
-/// 分類一次工具呼叫。`cwd`／`home` 由呼叫端提供。write/edit 會以檔案系統
-/// canonicalize 目標路徑判斷是否在工作目錄內（D-066，`scope`）。
-pub fn classify_tool(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>) -> ToolClass {
+/// 分類一次工具呼叫。`cwd`／`home` 由呼叫端提供；`requires_permission` 來自
+/// 工具註冊實作的 `Tool::requires_permission`（預設 `true`，fail-safe）。
+/// 免權限工具歸為 ReadOnly（Manual 模式不逐次詢問）；其餘依既有名稱／引數邏輯分類。
+/// write/edit 會以檔案系統 canonicalize 目標路徑判斷是否在工作目錄內（D-066，`scope`）。
+pub fn classify_tool(
+    tool_name: &str,
+    args: &Value,
+    cwd: &Path,
+    home: Option<&Path>,
+    requires_permission: bool,
+) -> ToolClass {
+    // D-095：依工具屬性判斷是否需要權限。免權限工具（todowrite、read、subagent 家族…）
+    // 在 Manual 模式下不逐次詢問；settings 的 deny／ask 規則由 decide() 優先評估，
+    // 與此屬性無關（deny 一律擋）。
+    if !requires_permission {
+        return ToolClass::ReadOnly;
+    }
     match tool_name {
         "read" | "glob" | "grep" => ToolClass::ReadOnly,
         // FR-203-03／PM 2026-12-20：ExitPlanMode 本身即審批 UI，不走寫入權限閘（CC 不跳 y/n）。
