@@ -314,7 +314,13 @@ pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
                 cfg.approved = choices.verdict(&name) == SettingsVerdict::Enabled;
                 cfg.rejected = false;
             }
-            if !denied.hide_and_log(&name, cfg.url.as_deref()) {
+            let command: Vec<&str> = cfg
+                .command
+                .as_deref()
+                .into_iter()
+                .chain(cfg.args.iter().map(String::as_str))
+                .collect();
+            if !denied.hide_and_log(&name, cfg.url.as_deref(), Some(command.as_slice())) {
                 out.push((scope, name, cfg));
             }
         }
