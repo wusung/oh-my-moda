@@ -204,6 +204,18 @@ async fn fix_applies_patch_to_worktree() {
 // D-088：互動模式下 /code-review／/review 不得阻塞提示字元，審查完成後須向主對話注入 task notification。
 // `-p` 維持前景（default::run 的 --print 不經斜線指令處理，未動）；`ultra` 維持前景。
 
+/// D-088 專用測試 fixture：自備 git repo（main 分支上有一個 base commit，HEAD 再多一個待審查變更），
+/// 並將行程 cwd 切入該 repo，使 `/code-review` 背景任務的 `default_base`／`merge-base` 能解析，
+/// 不依賴 CI checkout 的分支參照。
+fn d088_repo() -> tempfile::TempDir {
+    let dir = base_repo();
+    let d = dir.path();
+    git(d, &["checkout", "-q", "-b", "review"]);
+    commit(d, "src/c/z.rs", "fn z() {}\n", "d088 review change");
+    std::env::set_current_dir(d).expect("切 cwd 至 D-088 git fixture");
+    dir
+}
+
 /// 慢模型：每次 generate 休眠 `delay` 後才回應，用來驗證斜線指令不會等待審查完成。
 struct SlowModel(Duration);
 
@@ -240,6 +252,7 @@ fn background_handler(model: Arc<dyn Model>) -> SlashCommandHandler {
 /// 背景任務完成後須注入 task notification。
 #[tokio::test]
 async fn d088_code_review_returns_immediately_in_interactive() {
+    let _d088_dir = d088_repo();
     let handler = background_handler(Arc::new(SlowModel(Duration::from_secs(2))));
     let start = Instant::now();
     let out = handler.handle_command("/code-review").await.expect("handle_command 應成功");
@@ -271,6 +284,7 @@ async fn d088_code_review_returns_immediately_in_interactive() {
 /// D-088 AC-1：`/review` 別名同樣以背景執行並立即回到提示字元。
 #[tokio::test]
 async fn d088_review_alias_returns_immediately_in_interactive() {
+    let _d088_dir = d088_repo();
     let handler = background_handler(Arc::new(SlowModel(Duration::from_secs(2))));
     let start = Instant::now();
     let out = handler.handle_command("/review").await.expect("handle_command 應成功");
@@ -285,6 +299,7 @@ async fn d088_review_alias_returns_immediately_in_interactive() {
 /// D-088 AC-3：`ultra` 維持前景等待，行為與變更前一致。
 #[tokio::test]
 async fn d088_ultra_stays_foreground() {
+    let _d088_dir = d088_repo();
     let handler = background_handler(Arc::new(ReviewMock::default()));
     let err = handler
         .handle_command("/code-review ultra --fix")
