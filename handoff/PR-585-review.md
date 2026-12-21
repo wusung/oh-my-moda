@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-585-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 402edb20dd13ca4b9c62667ea8ddd776180792ef
+**Review：** PASS
+
+D-067：read／glob／grep 的免權限屬性不再繞過工作目錄範圍檢查，符合合併單所列修正與驗收條件。`classify_tool` 對這三個工具先經 `scope::classify_read` 做路徑檢查，目標在 cwd 外時回 `ReadOnlyOutsideWorkingDirs` 導致 `Decision::Prompt`；Manual／acceptEdits 提示文字已改為 `requested permissions to read from …`（對標 CC）；auto、bypassPermissions、allow／deny 規則行為未變（由新增測試 `d067_auto_bypass_and_rules_unchanged` 覆蓋）。新增 `oh-my-moda-config/tests/d067_read_scope_exempt.rs` 5 支單元測試，並將 `loop_with_mode` 改為登記真實 `ReadTool`（requires_permission=false），修復原測試全傳 `requires_permission=true` 且工具未登記預設 true 的覆蓋缺口。diff 無 scripts／hooks／.claude／.github／AGENTS.md 改動、無備份暫存檔、無巢狀重複目錄、無憑證；`docs/notes/swe/D-067.md` 僅補充筆記。合併單聲稱 `cargo check --workspace --tests` 與 `module_lint --base` 已通過；其餘 8 支全量測試失敗為既有問題（sa043 與 PR #572 BASEFAIL 清單相同；code_review_command_test 為單獨重跑通過的偶發失敗），非本 PR 回歸，不阻合入。建議 platform 以 merge commit 合併進 main。
