@@ -104,22 +104,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         //（REQ-049 FR-049-02 / AC-049-01）；讀端提前關閉的斷管靜默忽略
         //（NFR-049-02，不因此中斷作業）。
         let _ = io::stdout().flush();
-        let prompt_text: String = {
-            let joined = args.prompt.join(" ").trim().to_string();
-            if !joined.is_empty() {
-                joined
-            } else if !io::stdin().is_terminal() && !stdin_consumed {
-                // Need to read stdin for prompt text (we didn't read it for replay above)
-                let mut buf = String::new();
-                let _ = io::stdin().read_to_string(&mut buf);
-                buf.trim().to_string()
-            } else if !io::stdin().is_terminal() && stdin_consumed {
-                // Use the stdin we already read (either for replay or for both)
-                stdin_input.trim().to_string()
-            } else {
-                String::new()
-            }
-        };
+        let prompt_text = print_prompt_text(&args, stdin_consumed, &stdin_input);
         if prompt_text.is_empty() {
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
@@ -296,6 +281,24 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let strict_mcp_config = args.strict_mcp_config; let is_teleport = args.teleport.is_some();
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
     }
+}
+
+/// `--print` 時的提示詞文字：位置參數優先；無參數且 stdin 非終端時從 stdin 讀取。
+/// 已透過 `--replay-user-messages` 讀過的 stdin 直接複用，避免重複讀取（REQ-049）。
+fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> String {
+    let joined = args.prompt.join(" ").trim().to_string();
+    if !joined.is_empty() {
+        return joined;
+    }
+    if !io::stdin().is_terminal() {
+        if stdin_consumed {
+            return stdin_input.trim().to_string();
+        }
+        let mut buf = String::new();
+        let _ = io::stdin().read_to_string(&mut buf);
+        return buf.trim().to_string();
+    }
+    String::new()
 }
 
 /// 非互動 `-p` 下的 `/usage` / `/cost` / `/usage-credits` 在本機攔截，
