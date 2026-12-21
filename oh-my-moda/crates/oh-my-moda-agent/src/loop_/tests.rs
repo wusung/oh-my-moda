@@ -155,11 +155,11 @@ async fn test_permission_checking() {
     let loop_ = loop_with_mode(PermissionMode::Manual);
     assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "ls /tmp"})).await));
     assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
-    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await)); // D-067：cwd 外唯讀回 Prompt（/tmp/x 不在 cwd 內）
     let loop_ = loop_with_mode(PermissionMode::AcceptEdits);
     for t in ["write", "edit"] { assert!(gate_is_allow(loop_.permission_gate(t, &json!({"path": "d066-x"})).await)); } // D-066：cwd 內放行
     for t in ["write", "edit"] { assert!(gate_requires_prompt(loop_.permission_gate(t, &json!({"path": "/tmp/x"})).await)); } // cwd 外需核准
-    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await)); // D-067：cwd 外唯讀回 Prompt（/tmp/x 不在 cwd 內）
     assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "curl http://example.com"})).await));
     let cwd = std::env::current_dir().unwrap();
     let fs_cmd = json!({"command": "mkdir -p ./sa153-test-dir"});
@@ -185,7 +185,7 @@ async fn test_permission_checking() {
     let loop_ = loop_with_mode(PermissionMode::Plan);
     assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
     assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
-    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await)); // D-067：cwd 外唯讀回 Prompt（/tmp/x 不在 cwd 內）
     let loop_ = loop_with_mode(PermissionMode::Auto);
     // 分類器端點不可用：Auto mode 分類器失敗回傳 ClassifierFailed（fail-closed，FR-180-05 / SA-133）。
     assert!(matches!(loop_.permission_gate("bash", &json!({"command": "ls"})).await, ToolPermission::ClassifierFailed(_)));
