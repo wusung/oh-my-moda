@@ -110,6 +110,11 @@ fn main() {
     // session-wide echo guard anymore.
     let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
     let mut args = Args::parse_from(argv);
+    // REBRAND-oh-my-jet-1: --version 印 `<版號> (oh my jet)`（對標 CC `<版號> (Claude Code)`），crate 名與執行檔名 ommd 不動。
+    if args.version == Some(true) {
+        println!("{} (oh my jet)", ommd_version());
+        std::process::exit(0);
+    }
     // Set environment variables from command line arguments
     args::apply_settings_arg(&args.settings); setup::apply_config(&mut args);
     if let Some(sources) = &args.setting_sources {
