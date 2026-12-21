@@ -377,7 +377,7 @@ fi
 python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" pump "${qa_ids[@]}" >/dev/null 2>&1   # 殘留 qa tab 不得永久擋規則 6：閒置且無未完成批次 → 關 tab；久無進展 → coordinator（2026-12-14 v0.6.0 卡 D-019／SA-248）
 # 6b 驗收回歸（使用者 2026-12-06）：已部署 hash 還沒有回歸報告、且有 qa 納管的驗收腳本 → 背景跑 regress-acceptance.sh（自帶 lock，同一 hash 只跑一次）
 #    多版號線（2026-12-07）：主執行檔之外，並行槽 ~/.local/state/oh-my-moda/lines/v*/deployed.json（較舊主線、hotfix）也要回歸；一輪只啟動一個
-for dj in "$MAIN_STAMP" "$LINES"/v*/deployed.json; do
+for dj in "$MAIN_STAMP" "$RLINES"/v*/deployed.json; do
   [ -f "$dj" ] || continue
   if [ "$dj" = "$MAIN_STAMP" ]; then rh=$(jq -r '.hash // empty' "$dj" 2>/dev/null); sv=$(jq -r '.semver // ""' "$dj" 2>/dev/null); [[ $rh =~ ^[0-9a-f]{7,40}$ ]] || continue
   else ok=$(stamp_ok "$dj") || continue; read -r sv rh _ <<<"$ok"              # 並行槽：須通過驗證，且只回歸尚未正式的 rc
@@ -490,7 +490,7 @@ fi
 
 # 14 changelog（使用者 2026-12-06：「changelog 統一只能讓 pm 改，在 main 裡面改完 commit」）：已部署 hash 在 main 的 docs/changelog.md 沒有「部署 <hash>」段落 → 推 PM 寫 changelog 並送【版本更新】
 #    多版號線（2026-12-07）：並行槽（較舊主線、hotfix）的部署同樣要有 changelog 段落；一輪推一個
-for dj in "$STAMP" "$LINES"/v*/deployed.json; do
+for dj in "$STAMP" "$RLINES"/v*/deployed.json; do
   [ -f "$dj" ] || continue; [ "$dj" = "$STAMP" ] || stamp_ok "$dj" >/dev/null || continue
   dh=$(jq -r '.hash // empty' "$dj" 2>/dev/null); [[ $dh =~ ^[0-9a-f]{7,40}$ ]] || continue
   git -C $ROOT show main:docs/changelog.md 2>/dev/null | grep -q "部署 $dh" && continue

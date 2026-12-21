@@ -3,11 +3,11 @@
 # 計畫欄位、版號比較、任務狀態、部署紀錄驗證、合併清單（manifest）、切點紀錄（cut/）、main 上的批次合併只有這一份。
 RSTATE=$HOME/.local/state/oh-my-moda
 MAIN_STAMP=$RSTATE/deployed.json
-LINES=$RSTATE/lines
+RLINES=$RSTATE/lines   # 不可叫 LINES：bash checkwinsize 在 stderr 為 tty 時會把 LINES 改成終端機列數（2026-12-21 v0.8.0-rc.15 回歸漏跑 15 小時）
 RFLAGS=$RSTATE/release            # 出版狀態（hold、hotfix 帳本、manifest/、cut/、backports）放在 repo 外，agent 的檔案工具與 git-guard 擋寫入
 MANI=$RFLAGS/manifest             # 每個 rc／正式版 tag 含哪些 main 合併（release.sh 建 tag 時寫入）
 BPREG=$RFLAGS/backports           # backport 分支登記（backport-register.sh 寫入）
-mkdir -p "$RFLAGS" "$LINES"
+mkdir -p "$RFLAGS" "$RLINES"
 PLAN=${PLAN:-$ROOT/docs/releases/next.md}
 # Task ID：backlog 中最長的前綴 ID（MAIN-CI-fail-<hex>、OMMD-UTF8-ERROR…）＋舊格式 [A-Z]+-[0-9]+[a-z]?；文法正本 scripts/py/task_ids.py
 TASK_RE=$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/py/task_ids.py" pcre "${BACKLOG:-}")
@@ -28,14 +28,14 @@ is_merge()   { [ "$(git -C $ROOT rev-list --parents -n1 "$1" 2>/dev/null | wc -w
 # main_merge <sha>：sha 是 main 上的合併 commit → 印完整 hash
 main_merge() { local c; c=$(git -C $ROOT rev-parse -q --verify "$1^{commit}" 2>/dev/null) && is_merge "$c" && git -C $ROOT merge-base --is-ancestor "$c" main 2>/dev/null && echo "$c"; }
 # 部署紀錄驗證（審查：lines/*/deployed.json 可被寫入，不可信）：semver 是 rc 格式、v<semver> tag 存在、hash 指向同一 commit。
-# 成立時印「<semver> <hash> <執行檔>」；執行檔由版號推導（主執行檔＝~/.cargo/bin/<bin>；並行槽＝$LINES/v<X.Y.Z>/bin/<bin>），bin 只允許 [a-z0-9-]。
+# 成立時印「<semver> <hash> <執行檔>」；執行檔由版號推導（主執行檔＝~/.cargo/bin/<bin>；並行槽＝$RLINES/v<X.Y.Z>/bin/<bin>），bin 只允許 [a-z0-9-]。
 stamp_ok() {
   local dj=$1 sv h bin c1 c2 exe
   sv=$(jq -r '.semver // ""' "$dj" 2>/dev/null); h=$(jq -r '.hash // ""' "$dj" 2>/dev/null); bin=$(jq -r '.bin // "ommd"' "$dj" 2>/dev/null)
   [[ $sv =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ && $h =~ ^[0-9a-f]{7,40}$ && $bin =~ ^[a-z0-9-]+$ ]] || return 1
   c1=$(git -C $ROOT rev-parse -q --verify "refs/tags/v$sv^{commit}" 2>/dev/null) && c2=$(git -C $ROOT rev-parse -q --verify "$h^{commit}" 2>/dev/null) && [ "$c1" = "$c2" ] || return 1
   if [ "$dj" = "$MAIN_STAMP" ]; then exe=$HOME/.cargo/bin/$bin; else
-    [ "$(realpath -m "$dj")" = "$(realpath -m "$LINES/v${sv%-rc.*}/deployed.json")" ] || return 1; exe=$LINES/v${sv%-rc.*}/bin/$bin; fi
+    [ "$(realpath -m "$dj")" = "$(realpath -m "$RLINES/v${sv%-rc.*}/deployed.json")" ] || return 1; exe=$RLINES/v${sv%-rc.*}/bin/$bin; fi
   echo "$sv $h $exe"; }
 
 # ── main 上的批次合併 ────────────────────────────────────────────────────

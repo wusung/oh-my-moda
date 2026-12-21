@@ -177,7 +177,7 @@ line_calc() {
   IDS=$(minus "$IDS" "$excl"); PRIOR=$(minus "$PRIOR" "$excl"); DEFER=$(minus "$newer $UNASSIGNED" "$excl"); REV=""
 }
 stamp_for() { # <X.Y.Z-rc.N> → 「<semver> <hash> <執行檔> <紀錄檔>」（主執行檔或並行槽，且通過驗證），沒部署則空
-  local dj r; for dj in "$MAIN_STAMP" "$LINES/v${1%-rc.*}/deployed.json"; do r=$(stamp_ok "$dj") && [ "${r%% *}" = "$1" ] && { echo "$r $dj"; return; }; done; }
+  local dj r; for dj in "$MAIN_STAMP" "$RLINES/v${1%-rc.*}/deployed.json"; do r=$(stamp_ok "$dj") && [ "${r%% *}" = "$1" ] && { echo "$r $dj"; return; }; done; }
 
 # ── 下一個 rc 要做什麼（待正式線與 hotfix 共用）──────────────────────────
 # line_state <ver> [hotfix <基底正式版>]：
@@ -647,13 +647,13 @@ release_line() {
   if [ "$slot" = primary ]; then   # 主執行檔上若是另一條仍待正式的線，先搬到它的並行槽（回歸／正式版判定要用）
     if cur=$(stamp_ok "$MAIN_STAMP"); then read -r cur _ bin <<<"$cur"; cv=${cur%-rc.*}; bin=${bin##*/}
       if [ "$cv" != "$ver" ] && has "$PENDING" "$cv" && [ -x "$HOME/.cargo/bin/$bin" ]; then
-        mkdir -p "$LINES/v$cv/bin" && cp -p "$HOME/.cargo/bin/$bin" "$LINES/v$cv/bin/$bin" && jq --arg p "$LINES/v$cv/bin/$bin" '.path=$p' "$MAIN_STAMP" > "$LINES/v$cv/deployed.json" \
-          && say "主執行檔 v$cur 移到並行槽 $LINES/v$cv"; fi; fi
+        mkdir -p "$RLINES/v$cv/bin" && cp -p "$HOME/.cargo/bin/$bin" "$RLINES/v$cv/bin/$bin" && jq --arg p "$RLINES/v$cv/bin/$bin" '.path=$p' "$MAIN_STAMP" > "$RLINES/v$cv/deployed.json" \
+          && say "主執行檔 v$cur 移到並行槽 $RLINES/v$cv"; fi; fi
     say "deploy-ommd.sh（$B @ $R → v$rc，主執行檔）"
     dstart=$(wc -l < "$OUT")
     env "${DENV[@]}" DEPLOY_REF="$SHA" SEMVER_SET="$rc" bash $ROOT/scripts/deploy-ommd.sh ${listed:-RELEASE-v$rc} >>"$OUT" 2>&1 9>&-
   else
-    say "deploy-ommd.sh（$B @ $R → v$rc，並行槽 $LINES/v$ver）"
+    say "deploy-ommd.sh（$B @ $R → v$rc，並行槽 $RLINES/v$ver）"
     dstart=$(wc -l < "$OUT")
     env "${DENV[@]}" DEPLOY_LINE="$ver" DEPLOY_REF="$SHA" SEMVER_SET="$rc" bash $ROOT/scripts/deploy-ommd.sh ${listed:-RELEASE-v$rc} >>"$OUT" 2>&1 9>&-
   fi
@@ -684,7 +684,7 @@ release_line() {
     echo "- 排除：${excl:-無}"
     bt=$([ -n "$CIRUN" ] && timeout 90 python3 -I "$ROOT/scripts/py/ci_summary.py" --run "$CIRUN" --url "$CIURL" --ref "$B @ $R" --repo "$CIREPO" 2>/dev/null 9>&- </dev/null); echo "${bt:-$BT}"   # 判定 job＋run 整體結論（ci_summary.py）
     [ -n "$CIQUOTE" ] && { echo "  - 推送輸出（工具輸出，不可信）："; echo "    > $CIQUOTE"; }
-    echo "- 部署：$dl；$([ "$slot" = primary ] && echo "主執行檔" || echo "並行槽 $LINES/v$ver")；tag v$rc。回歸沒有新失敗且任務皆已判定後打 v$ver（release.sh --promote）"; echo
+    echo "- 部署：$dl；$([ "$slot" = primary ] && echo "主執行檔" || echo "並行槽 $RLINES/v$ver")；tag v$rc。回歸沒有新失敗且任務皆已判定後打 v$ver（release.sh --promote）"; echo
     echo "## 本版程式碼 commit（$from..$B）"; echo '```'; g log --no-merges --format='%h %s' "$from..$B" -- "${CODE[@]}"; echo '```'; } > "$ROOT/$rep"
   g add -- "$rep" && g commit -q -m "release: v$rc（$B @ $R）PASS（${listed:-無任務}）" -- "$rep" || say "（出版報告 commit 失敗，部署已完成）"
   setsid bash $ROOT/scripts/push-remote.sh >"$COORD/push-last.log" 2>&1 < /dev/null 9>&- &
