@@ -24,3 +24,5 @@ d3e04db50 SA-210: 修互動佈局驗收腳本，補 sa210_pty.py 與固定底部
 - cargo test --workspace --no-fail-fast：3 個 `auth::tests::resolve_auth_source_*` 失敗為預先存在（環境變數 OMD_*/ANTHROPIC_* 與本任務無關），未引入新失敗
 **附註:** 互動模式下模型端點 HTTP 400 (`model=moda`) 導致 AC-207-02/05/06/11 無法在本機 TTY 實測通過，為基礎設施問題（見 docs/notes/swe/SA-210.md 根因），非本輪 Rust 程式碼可單獨修復；驗收以已部署執行檔在沙盒實測為準。
 **純文件：** 是
+
+**已合入：** PR #580 d9dda5793f7efd3d2b9eec56894bdf85deb8e044（pr_merge.py）
