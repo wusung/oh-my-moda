@@ -452,6 +452,7 @@ blocker_idle_scan() {   # [<blocker_fix_tickets 輸出> <swe_slots 輸出>] → 
     to=$(grep -m1 -E '^\*\*(To|Assignee)(:|：)\*\*' "$f" | grep -oE '(rel-)?swe-[0-9]+' | head -1); [ -n "$to" ] && [[ "$busy" == *" $to "* ]] && continue
     BLK_TABS_JSON="${tabs-}" BLK_PANES_JSON="${panes-}" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" worked "$f" <<<"$slots" >/dev/null 2>&1 && continue   # swe 派工單分支／worktree 欄＝本單分支、Task ID 相同或 pane cwd 在本單 worktree 內（2026-12-21 D-060-backport）
     blk_closed "$id" "$f" "$c" && continue
+    REL_ON="$REL_ON" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" relq "$f" <<<"$slots" >/dev/null 2>&1 && tri=3   # 3＝出版線修正、rel-swe 名額已滿：rel-triage 排隊（只提醒 rel-triage、不計閒置、不上報；2026-12-21 SA-111）
     printf '%s\t%s\t%s\t%s\n' "$id" "$f" $(( now - c )) "$tri"
   done <<<"$tk"; }
 blocker_idle_msg() {   # <ID> <交接單> <建立後秒數> <swe_slots 輸出> → 給 lead／triage 的事實核對訊息（路徑與 ID 已淨化）
@@ -498,6 +499,7 @@ blocker_idle_nudge() {   # 推進器規則 3e 主體：閒置單 → 催 lead（
     [ -n "$id" ] || continue
     st=$cd/blkidle-$(blk_key "$id"); fs=$(blk_safe "$f")
     first=$now cnt=0 last=0 esc=0 fail=0; [ -f "$st" ] && read -r first cnt last esc _ _ fail < "$st"; fail=${fail:-0}
+    [ "$tri" = 3 ] && first=$now cnt=0 esc=0   # rel-swe 排隊中：閒置計時與上報從名額釋出後重新起算
     if [ "$esc" = 0 ] && { [ "$cnt" -ge 1 ] && { [ "$cnt" -ge 3 ] && [ $(( now - last )) -ge "${BLOCKER_RECHECK:-600}" ] || [ $(( now - first )) -ge "${BLOCKER_ESCALATE_AFTER:-5400}" ]; } \
          || [ $(( now - first )) -ge "${BLOCKER_FORCE_ESCALATE:-10800}" ]; }; then
       herdr agent prompt "${BLOCKER_COORD_PANE:-$COORD_PANE}" "【上報使用者】推進器規則 3e：出版阻斷修正單 $fs（Task ID $id）自判定閒置起已 $(( (now - first) / 60 )) 分鐘（建立已 $((s/60)) 分鐘），已催 lead／triage $cnt 次$([ "$fail" -gt 0 ] && echo "（催促連續 $fail 輪送不出：lead／triage 忙碌）")仍沒有 swe 在做。請上報使用者並查明 lead／triage 為何未依 roles.md「出版阻斷單搶佔 swe 名額」派工。" >/dev/null 2>&1 \
@@ -505,14 +507,15 @@ blocker_idle_nudge() {   # 推進器規則 3e 主體：閒置單 → 催 lead（
     fi
     if [ $(( now - last )) -ge "${BLOCKER_NUDGE_EVERY:-1800}" ]; then
       msg=$(blocker_idle_msg "$id" "$f" "$s" "$slots"); sent=0
-      for p in "${RESIDENT[lead]}" $([ "$tri" = 1 ] && echo "${RESIDENT[triage]}") $([ "$tri" = 2 ] && echo rel-triage); do
+      [ "$tri" = 3 ] && msg="$(REL_ON="$REL_ON" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" relq "$f" <<<"$slots")$NS"
+      for p in $([ "$tri" != 3 ] && echo "${RESIDENT[lead]}") $([ "$tri" = 1 ] && echo "${RESIDENT[triage]}") $([ "$tri" -ge 2 ] && echo rel-triage); do
         [[ "$skip" == *" $p "* ]] && continue
         [ "$p" = rel-triage ] && { python3 -I "$ROOT/scripts/py/rel_start.py" --root "$ROOT" push rel-triage --msg "$msg" >/dev/null 2>&1 && { sent=1; skip+="$p "; echo "SENT $p $id"; }; continue; }
         case "$(status_of "$p")" in idle|done) ;; *) continue ;; esac
         herdr agent prompt "$p" "$msg" >/dev/null 2>&1 && { sent=1; skip+="$p "; echo "SENT $p $id"; }
       done
       [ "$sent" = 1 ] || fail=$(( fail + 1 ))
-      [ "$sent" = 1 ] && { cnt=$(( cnt + 1 )); last=$now; fail=0; log pump "出版阻斷單 $id 建立 $((s/60)) 分鐘 → 催 lead$([ "$tri" = 1 ] && echo '／triage')$([ "$tri" = 2 ] && echo '／rel-triage')（第 $cnt 次）"; }
+      [ "$sent" = 1 ] && { cnt=$(( cnt + 1 )); last=$now; fail=0; log pump "出版阻斷單 $id 建立 $((s/60)) 分鐘 → 催 $([ "$tri" = 3 ] && echo 'rel-triage（rel-swe 名額已滿排隊）' || echo lead)$([ "$tri" = 1 ] && echo '／triage')$([ "$tri" = 2 ] && echo '／rel-triage')（第 $cnt 次）"; }
     fi
     echo "$first $cnt $last $esc 0 0 $fail" > "$st"
   done <<<"$idle"; }
