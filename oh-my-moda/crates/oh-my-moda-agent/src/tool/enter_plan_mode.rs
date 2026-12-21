@@ -25,6 +25,11 @@ impl super::Tool for EnterPlanMode {
         "Enter plan mode: allows model to explore and create plans without making changes"
     }
 
+    /// 模式切換工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code；ExitPlanMode 維持既存 plan 審批流程）。
+    fn requires_permission(&self) -> bool {
+        false
+    }
+
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",

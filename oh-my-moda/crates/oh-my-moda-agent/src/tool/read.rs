@@ -24,6 +24,11 @@ impl Tool for ReadTool {
         "Read the contents of a text file. Prefer over bash cat for file reading."
     }
 
+    /// 唯讀工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Read）。
+    fn requires_permission(&self) -> bool {
+        false
+    }
+
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",

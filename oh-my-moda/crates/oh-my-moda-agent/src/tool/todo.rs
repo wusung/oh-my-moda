@@ -72,6 +72,11 @@ impl Tool for TodoWrite {
         "Create, list, mark complete, or remove todo items for the current session (REQ-241)."
     }
 
+    /// 僅維護會話待辦，無檔案／外部副作用，Manual 模式免逐次權限詢問（D-095，對標 Claude Code TodoWrite）。
+    fn requires_permission(&self) -> bool {
+        false
+    }
+
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",

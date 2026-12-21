@@ -213,17 +213,17 @@ fn fs_command_rejects_non_fs_commands() {
 fn classify_bash_complex_command_is_other() {
     let args = json!({"command": "cd x && mkdir y"});
     assert_eq!(
-        classify_tool("bash", &args, &cwd(), Some(&home())),
+        classify_tool("bash", &args, &cwd(), Some(&home()), true),
         ToolClass::Other
     );
     let args = json!({"command": "mkdir -p y"});
     assert_eq!(
-        classify_tool("bash", &args, &cwd(), Some(&home())),
+        classify_tool("bash", &args, &cwd(), Some(&home()), true),
         ToolClass::FsCommandInCwd
     );
     let args = json!({"command": "ls"});
     assert_eq!(
-        classify_tool("bash", &args, &cwd(), Some(&home())),
+        classify_tool("bash", &args, &cwd(), Some(&home()), true),
         ToolClass::Other
     );
 }
@@ -232,32 +232,32 @@ fn classify_bash_complex_command_is_other() {
 fn classify_tool_mapping() {
     let args = json!({});
     assert_eq!(
-        classify_tool("read", &args, &cwd(), Some(&home())),
+        classify_tool("read", &args, &cwd(), Some(&home()), true),
         ToolClass::ReadOnly
     );
     assert_eq!(
-        classify_tool("glob", &args, &cwd(), Some(&home())),
+        classify_tool("glob", &args, &cwd(), Some(&home()), true),
         ToolClass::ReadOnly
     );
     assert_eq!(
-        classify_tool("grep", &args, &cwd(), Some(&home())),
+        classify_tool("grep", &args, &cwd(), Some(&home()), true),
         ToolClass::ReadOnly
     );
     assert_eq!(
-        classify_tool("write", &args, &cwd(), Some(&home())),
+        classify_tool("write", &args, &cwd(), Some(&home()), true),
         ToolClass::FileEdit
     );
     assert_eq!(
-        classify_tool("edit", &args, &cwd(), Some(&home())),
+        classify_tool("edit", &args, &cwd(), Some(&home()), true),
         ToolClass::FileEdit
     );
     assert_eq!(
-        classify_tool("unknown_tool", &args, &cwd(), Some(&home())),
+        classify_tool("unknown_tool", &args, &cwd(), Some(&home()), true),
         ToolClass::Other
     );
     // 缺少 command 參數 → 無法分類為 fs 指令
     assert_eq!(
-        classify_tool("bash", &args, &cwd(), Some(&home())),
+        classify_tool("bash", &args, &cwd(), Some(&home()), true),
         ToolClass::Other
     );
 }
