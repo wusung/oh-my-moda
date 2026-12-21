@@ -90,7 +90,7 @@ async fn edits_utf8_with_bom() {
         .unwrap();
     assert_eq!(out["success"], true);
     let content = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(content, "hello bar world");
+    assert_eq!(content, "\u{FEFF}hello bar world");
 }
 
 #[tokio::test]
@@ -104,4 +104,34 @@ async fn edits_crlf_preserves_line_ending() {
     assert_eq!(out["success"], true);
     let content = std::fs::read_to_string(&path).unwrap();
     assert_eq!(content, "hello\r\nbar\r\nworld");
+}
+
+#[tokio::test]
+async fn edits_utf8_bom_crlf_preserves_bom_and_line_ending() {
+    let (_dir, path) = write_tmp("bomcrlf.txt", "hello\r\nfoo\r\nworld");
+    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    bytes.extend_from_slice(b"hello\r\nfoo\r\nworld");
+    std::fs::write(&path, &bytes).unwrap();
+    let tool = EditTool::new();
+    let out = tool
+        .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar"}))
+        .await
+        .unwrap();
+    assert_eq!(out["success"], true);
+    let content = std::fs::read_to_string(&path).unwrap();
+    assert!(content.starts_with('\u{FEFF}'), "BOM must be preserved");
+    assert_eq!(content, "\u{FEFF}hello\r\nbar\r\nworld");
+}
+
+#[tokio::test]
+async fn edits_crlf_old_string_with_crlf_matches() {
+    let (_dir, path) = write_tmp("crlfcopy.txt", "line1\r\nfoo\r\nline3\r\n");
+    let tool = EditTool::new();
+    let out = tool
+        .invoke(json!({"path": path.to_str().unwrap(), "old_string": "line1\r\nfoo\r\nline3", "new_string": "line1\r\nbar\r\nline3"}))
+        .await
+        .unwrap();
+    assert_eq!(out["success"], true);
+    let content = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(content, "line1\r\nbar\r\nline3\r\n");
 }
