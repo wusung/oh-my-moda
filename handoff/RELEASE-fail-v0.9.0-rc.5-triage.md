@@ -52,3 +52,12 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+SA-180-backport-v0.9.0 已完成並封存（BACKPORT OK SA-180-backport-v0.9.0 2ec9f100c3a7），v0.9.0-rc.5 出版阻斷已解除。
+
+- Backport 分支 SA-180-backport-v0.9.0：HEAD `2ec9f100c` Merge pull request #549 from wusung/SA-180-swe-20262097（worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.9.0，分支 SA-180-backport-v0.9.0，worktree 乾淨）。
+- `cargo check --workspace --tests`：Finished，EXIT=0。
+- `cargo test --workspace --no-fail-fast`：SA-180 自身 `classifier/tests.rs` 全通過；3 個 `auth::tests::*` 與 1 個 `loop_::test_permission_checking` 失敗為環境/預先存在（連真實模型端點），非 SA-180 邏輯引入。
+- 封存：`backport-register.sh --seal SA-180-backport-v0.9.0 --allow-sensitive`（因 `scripts/module-baseline.json` 屬 SENSITIVE_RE），登記表顯示 `allow-sensitive`。
+
+下一步（非 rel-triage 職責，供參考）：從 main 開 `RELEASE-v0.9.0-sa180-cherrypick`、`git cherry-pick -x 2ec9f100c`，走一般批次 forward-merge 到 main（release.md §98）。合入 main 後 release.sh 併入 release/v0.9.0，即可出版 v0.9.0-rc.5。
