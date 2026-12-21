@@ -53,3 +53,7 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+重判：coordinator 事實核對確認 run 50867248347 的 build-test 編譯成功並跑到 1928 項測試，不是 build failure；實際失敗是 7 項 `oh-my-moda-cli::sa043_permission_prompts`（ac043_02／03／04／05×2／06／08），另有 lint 與 scripts-e2e FAIL。release/v0.10.0 編不出可出版的 rc，屬出版阻斷，不以「不需修」結案。
+
+裁決：派 rel-swe 處理 sa043 失敗。已建立 backport 分支 `SA-043-backport-v0.10.0`（worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-043-backport-v0.10.0/oh-my-moda`，基底 `ed8119957`，cut/v0.10.0）。交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-backport-v0.10.0-rel-swe-20262169.md` 已 via `herdr agent prompt` 派給 rel-swe-20262169（pane `wD:p2MK`，tab `wD:t2JM`），任務：調查 sa043 失敗是否與 main 同源、是否在本線範圍；若為 release/v0.10.0 特有回歅，修正並 commit；若與 main 同源，回報 rel-triage 請 rel-pm 排除肇事任務。完成後 rel-triage 執行 `backport-register.sh --seal SA-043-backport-v0.10.0`，再 forward-merge 到 main（RELEASE-v0.10.0-sa043-cherrypick）。
