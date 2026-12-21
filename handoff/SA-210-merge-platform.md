@@ -1,36 +1,25 @@
 **Task ID:** SA-210
-**PR:** #545 https://github.com/wusung/oh-my-moda/pull/545
-**分支：** SA-210-swe-20262090
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20262090
-**Head：** ef5595c9442b3e9cfc05a834998d22bc6954933f
-**標題：** Redo 還原底部列字串為 REQ-207 FR-207-04 (shift+tab to cycle)
-**開立：** task_pr.py 2026-12-21 04:28:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #580 https://github.com/wusung/oh-my-moda/pull/580
+**分支：** SA-210-swe-20262152
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20262152
+**Head：** d3e04db50fbc1fd14413486304b340fc067905cc
+**標題：** SA-210 修互動佈局驗收腳本，補 sa210_pty.py 與固定底部區 AC-207-14 pty 實測
+**開立：** task_pr.py 2026-12-21 23:39:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-210
-**分支：** SA-210-swe-20262090
-**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20262090
-**本交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20262090.md
-
-## 退回原因與本次修正
-QA 驗收（docs/acceptance/SA-210.md，2026-12-17 重驗）：❌ #2 對話區佈局、#5 工作中進度、#6 完成後耗時、#11 工作中輸入框持續顯示；其共同根因為「模型呼叫迴路未在互動模式產生回應（model=moda HTTP 400 `Invalid model name passed in model=moda`）」，屬基礎設施問題，非 code 單獨可修復；--print 非互動模式可正常回應。
-
-本輪僅修可在 code 層驗證的缺陷：
-- `crates/oh-my-moda-cli/src/render.rs` `fixed_bottom_status`：底部列字串由 `(Shift+Tab not supported)` 改為 REQ-207 FR-207-04 字面 `(shift+tab to cycle) esc to interrupt {N} agents`（Manual：`⏵⏵ (shift+tab to cycle) esc to interrupt {N} agents`；其他模式：`<label> · (shift+tab to cycle) esc to interrupt {N} agents`）。同時修正 main 上導致 ommd 永不被判 idle（`scripts/lib-roles.sh` 閒置偵測正規式要求此字面）的缺陷。
-- `crates/oh-my-moda-cli/tests/sa203_redo_status_mode.rs`：同步兩條精確斷言。
-- 新增 `docs/notes/swe/SA-210.md`：Redo 筆記（結果／根因／教訓）。
-
-## 本機驗證
-- `cargo check --workspace --tests`：通過（僅預先存在 dead_code 警告，無錯誤）
-- `cargo test --workspace --no-fail-fast`：`sa203_redo_status_mode` 2/2 通過；`ommd` bin 313/313 通過。`auth_status` 與 agent `auth`/`loop_` 測試失敗為預設環境缺失憑證（與本改動無關，CI 為最終判定）。
-
-## main..HEAD
-ef5595c94 SA-210: Redo 還原底部列字串為 REQ-207 FR-207-04 (shift+tab to cycle)，修 idle 判斷失效
-
-## 驗收條件
-- AC-207-04 底部列：`⏵⏵ (shift+tab to cycle) esc to interrupt N agents`
-- AC-207-10 現有測試相容：`cargo test --workspace`（預設環境缺失憑證導致的 auth/loop 失敗除外，CI 最終判定）
-
-**已合入：** PR #545 bc18d8583eeda5a93fe439cb142d84375106b5f1（pr_merge.py）
-
-**已合入：** PR #545 bc18d8583eeda5a93fe439cb142d84375106b5f1（pr_merge.py）
+**分支:** SA-210-swe-20262152
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20262152/oh-my-moda
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20262152.md
+**git log --oneline main..HEAD:**
+d3e04db50 SA-210: 修互動佈局驗收腳本，補 sa210_pty.py 與固定底部區 AC-207-14 pty 實測
+**改了哪些檔與原因:**
+- tests/acceptance/sa210_pty.py（新增）：pty 輔助程式，供 SA-210.sh 以絕對路徑呼叫，不再依賴不存在的沙盒 `.sa210_pty.py`（這是驗收腳本從未實際執行的根本原因，見 handoff/SA-210-fixed-bar-user-report-lead.md 事實 #2）
+- tests/acceptance/SA-210.sh（修改）：HELPER 指向 repo 內 sa210_pty.py；AC-207-14 從 skip 改為 pty 實測，確認輸出中同時出現分隔線 `────` 與輸入提示符 `> `（固定底部區結構）
+**驗收條件:**
+- AC-207-04 底部列：render.rs `fixed_bottom_status` 回傳 `⏵⏵ (shift+tab to cycle) esc to interrupt {N} agents`，見 crates/oh-my-moda-cli/tests/sa203_redo_status_mode.rs 單元測試
+- AC-207-09 提示符：render.rs `input_prompt` 回傳 `> `
+- AC-207-14 固定底部區結構：SA-210.sh #14 新增 pty 實測
+- cargo check --workspace --tests：通過
+- cargo test --workspace --no-fail-fast：3 個 `auth::tests::resolve_auth_source_*` 失敗為預先存在（環境變數 OMD_*/ANTHROPIC_* 與本任務無關），未引入新失敗
+**附註:** 互動模式下模型端點 HTTP 400 (`model=moda`) 導致 AC-207-02/05/06/11 無法在本機 TTY 實測通過，為基礎設施問題（見 docs/notes/swe/SA-210.md 根因），非本輪 Rust 程式碼可單獨修復；驗收以已部署執行檔在沙盒實測為準。
