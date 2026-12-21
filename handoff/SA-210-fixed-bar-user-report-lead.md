@@ -30,5 +30,3 @@ backlog SA-210 = In Progress / Highest（commit 950abbbbe，使用者 2026-12-21
 - 派 swe **實作** fixed bar（改 interactive／render）。從上到下依序是：進度列、全寬分隔線、`❯ ` 輸入列、全寬分隔線、底部列。工作中這幾行要固定在畫面最底部，對話輸出在上方捲動。
 - 改嚴 AC-207-14：擷取畫面最後 N 列，逐列比對上面的結構，分隔線寬度要等於終端機寬度；工作中再擷取一次，確認輸入列仍在最底部。AC-207-01 改成比對 `Welcome to oh my jet!`。
 - 完工證據：用 pty 擷取的畫面最後幾列原文，加上 cargo test 輸出。
-
-（coordinator 代記，2026-12-22）lead 已派出：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20262152.md（swe-20262152 tab 進行中）。
