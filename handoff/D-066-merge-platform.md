@@ -44,3 +44,5 @@ ea6c3f069 D-066: Redo 修正 extra_working_dirs 讀取 permissions.additionalDir
 - 頂層 `additionalDirectories` 過渡相容：是否保留由 lead 裁決；本次不保留，對標 Claude Code
 
 不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
+
+**已合入：** PR #556 45d87b4ded9516df68c81dbb5a0c84616b94d5c8（pr_merge.py）
