@@ -15,9 +15,11 @@
 
 SA-100-backport-v0.8.0：worktree HEAD=ade9999cf（worktree 乾淨，crates + docs/notes/swe/SA-100.md，未碰 scripts/、.github/、.claude/），已重新 `backport-register.sh --seal SA-100-backport-v0.8.0`，結果 `BACKPORT OK SA-100-backport-v0.8.0 ade9999cff11`，head 與登記相符。
 
-下一步 forward-merge 到 main：開分支 `RELEASE-v0.8.0-sa100-cherrypick`，`git cherry-pick -x ade9999cf` 到 main，合併單 Task ID 欄 SA-100、分支欄 `RELEASE-v0.8.0-sa100-cherrypick`，走一般批次。
+Forward-merge 到 main 已嘗試：建 worktree `RELEASE-v0.8.0-sa100-cherrypick` 基於 main，`git cherry-pick -x ade9999cf` 產生衝突（agent.rs、lib.rs、loop_.rs、slash_commands.rs、slash_commands/login.rs、exit_plan_mode.rs、default.rs、interactive.rs、permission.rs、settings.rs、docs/notes/swe/SA-100.md）。triage 不自行改程式碼，需 rel-swe 解決衝突後 commit。worktree 已 abort 並清理。
 
-SA-111-backport-v0.8.0：rel-swe 名額 2/2（rel-swe-20262098 done、rel-swe-20262144 SA-100 working），分支與工作交接單已建立（HEAD ce675cd8a，等待 `git cherry-pick -m 1 ea0ee044b`），名額釋出後建立 rel-swe-20262150 tab 執行，完成後 --seal 再 forward-merge 到 main。
+SA-100 forward-merge 牽涉 rel-swe 名額：rel-swe-20262144（SA-100 backport，已 seal，tab 可能仍占名額）與 rel-swe-20262098（done）。SA-111 亦等同一名額池。待 rel-swe 空位後，由 rel-swe 在新 worktree 執行 cherry-pick 衝突解決、commit、cargo check/test，然後開 PR（task_pr.py）。
+
+SA-111-backport-v0.8.0：rel-swe 名額 2/2，分支與工作交接單已建立（HEAD ce675cd8a，等待 `git cherry-pick -m 1 ea0ee044b`），名額釋出後建立 rel-swe-20262150 tab 執行，完成後 --seal 再 forward-merge 到 main。
 
 RELEASE-fail-v0.9.0-rc.5：SA-180-backport-v0.9.0 已完成並封存（2ec9f100c3a7，--allow-sensitive），出版阻斷解除，無需進一步動作。
 REGRESS-ce675cd8a：判定為 NIM HTTP 429 環境問題，非程式碼回歸；不派 rel-swe，請 rel-pm 登錄 defect。
