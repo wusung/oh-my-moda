@@ -75,3 +75,14 @@ lead 2026-12-20：`git merge-tree --write-tree main SA-305-swe-20261957` → `CO
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-305` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #577 review agent FAIL（head 58035ed6e402f25d21a6198845fbb05a2696562a）
+**來源：** 任務分支 `SA-305-swe-20262147` 的 PR #577 review agent FAIL（head 58035ed6e402f25d21a6198845fbb05a2696562a），PR https://github.com/wusung/oh-my-moda/pull/577
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-305｜實作缺陷｜plugin/mod.rs:65 呼叫 register_effective_tools 後未配套呼叫 register_mcp_tools，且 register_effective_tools 內 "mcp" 分支已清空；導致 plugin 路徑下 generic mcp 工具與 mcp__<server>__<tool> 個別工具皆不註冊，SA-272 參數級規則失效，SA-305 核心功能在 plugin 路徑不可用（既有行為回溯，與「SA-272 不退步」衝突）。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-305` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

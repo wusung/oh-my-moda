@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-577-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 58035ed6e402f25d21a6198845fbb05a2696562a
+**Review：** FAIL
+- SA-305｜實作缺陷｜plugin/mod.rs:65 呼叫 register_effective_tools 後未配套呼叫 register_mcp_tools，且 register_effective_tools 內 "mcp" 分支已清空；導致 plugin 路徑下 generic mcp 工具與 mcp__<server>__<tool> 個別工具皆不註冊，SA-272 參數級規則失效，SA-305 核心功能在 plugin 路徑不可用（既有行為回溯，與「SA-272 不退步」衝突）。
