@@ -19,7 +19,11 @@
 //!   `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"..."}}`
 //!   → deny, the reason is used as the tool_result for the tool_use;
 //! - exit 2 → deny, stderr is the reason;
-//! - any other non-zero exit, spawn failure or 30s timeout → deny (fail-closed), stderr is the reason.
+//! - failure (any other non-zero exit, spawn failure, 30s timeout, or a JSON
+//!   `permissionDecision` outside `allow|deny|ask|defer`) → non-blocking like
+//!   Claude Code (D-075, REQ-145 FR-145-02): the next hook runs and the failure
+//!   is returned in [`PreToolUseOutcome::failures`] for the caller to display.
+//!   It is never sent to the model, and nothing is printed here.
 //!
 //! # Stop
 //! The hook receives `{"hook_event_name":"Stop","session_id":"...","cwd":"..."}`.
@@ -65,6 +69,15 @@ pub enum PreToolUseDecision {
     Deny(String),
 }
 
+/// Result of running all matching `PreToolUse` hooks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreToolUseOutcome {
+    pub decision: PreToolUseDecision,
+    /// One user-facing notice per failed (non-blocking) hook:
+    /// `PreToolUse:<Tool> hook failed`, then the failure detail on the next line.
+    pub failures: Vec<String>,
+}
+
 /// Decision returned by a `Stop` hook run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StopDecision {
@@ -105,7 +118,8 @@ impl Hooks {
     }
 
     /// Run all `PreToolUse` hooks whose matcher matches `tool_name` (mapped
-    /// through [`claude_tool_name`]). Fail-closed: any hook failure denies.
+    /// through [`claude_tool_name`]). Only exit 2 or a JSON deny blocks; a hook
+    /// failure is collected in the outcome and the remaining hooks still run.
     pub async fn run_pre_tool_use(
         &self,
         tool_name: &str,
@@ -113,7 +127,7 @@ impl Hooks {
         session_id: &str,
         cwd: &str,
         scratchpad_dir: Option<&std::path::Path>,
-    ) -> PreToolUseDecision {
+    ) -> PreToolUseOutcome {
         let mapped = claude_tool_name(tool_name);
         let mut context = json!({
             "hook_event_name": "PreToolUse",
@@ -126,25 +140,32 @@ impl Hooks {
         if let Some(dir) = scratchpad_dir {
             context["scratchpad_dir"] = json!(dir.to_string_lossy());
         }
+        let mut failures = Vec::new();
         for hook in self.matching_hooks("PreToolUse", &mapped) {
-            match run_hook_command(&hook, &context).await {
+            let failure = match run_hook_command(&hook, &context).await {
                 HookOutcome::Success { stdout } => {
                     if let Some(reason) = parse_pre_tool_use_deny(&stdout) {
-                        return PreToolUseDecision::Deny(reason);
+                        let decision = PreToolUseDecision::Deny(reason);
+                        return PreToolUseOutcome { decision, failures };
                     }
+                    invalid_permission_decision(&stdout)
                 }
                 HookOutcome::Exit2 { stderr } => {
                     let reason = non_empty(stderr)
                         .unwrap_or_else(|| "denied by PreToolUse hook (exit 2)".to_string());
-                    return PreToolUseDecision::Deny(reason);
+                    let decision = PreToolUseDecision::Deny(reason);
+                    return PreToolUseOutcome { decision, failures };
                 }
-                HookOutcome::Failed { code, stderr } => {
-                    let reason = format_hook_failure(code, &stderr);
-                    return PreToolUseDecision::Deny(reason);
-                }
+                HookOutcome::Failed { code, stderr } => Some(format_hook_failure(code, &stderr)),
+            };
+            if let Some(detail) = failure {
+                oh_my_moda_config::debug::log_with("hooks", || {
+                    format!("PreToolUse:{mapped} hook {:?} failed (non-blocking): {detail}", hook.command)
+                });
+                failures.push(format!("PreToolUse:{mapped} hook failed\n{detail}"));
             }
         }
-        PreToolUseDecision::Allow
+        PreToolUseOutcome { decision: PreToolUseDecision::Allow, failures }
     }
 
     /// Run all `Stop` hooks. Matcher is not applied to Stop hooks.
@@ -272,6 +293,19 @@ fn parse_pre_tool_use_deny(stdout: &str) -> Option<String> {
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "denied by PreToolUse hook".to_string());
     Some(reason)
+}
+
+/// A `permissionDecision` outside `allow|deny|ask|defer` → failure detail
+/// (FR-145-02: JSON that violates the event schema is a hook failure).
+fn invalid_permission_decision(stdout: &str) -> Option<String> {
+    let v = parse_stdout_json(stdout)?;
+    let decision = v.get("hookSpecificOutput")?.get("permissionDecision")?;
+    let valid = decision.as_str().is_some_and(|d| {
+        ["allow", "deny", "ask", "defer"].iter().any(|k| d.eq_ignore_ascii_case(k))
+    });
+    (!valid).then(|| {
+        format!("invalid hookSpecificOutput.permissionDecision {decision}: expected one of \"allow\"|\"deny\"|\"ask\"|\"defer\"")
+    })
 }
 
 /// Top-level `{"decision":"block","reason":"..."}` → reason.
