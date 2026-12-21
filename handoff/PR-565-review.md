@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-565-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 2d7eecce1239d4361356be9c57d6661e521f59e2
+**Review：** FAIL
+- SA-258｜實作缺陷｜`/device/token` 權杖交換請求 body 與同檔 IdP 端點契約互相矛盾：註解約定 `{"device_code","clientId":"ommd"}`（RFC 8628 風格），實作卻發送 `{"deviceCode": ..., "clientId":"ommd"}`，並且缺 RFC 8628 必要的 `grant_type`；對真實 IdP 會導致權杖交換失敗，AC-252-01 無法通過黑箱驗證。新增的 mock IdP 單元測試不斷 request body，未覆蓋此缺陷（AC-252-02「不需 apiKeyHelper」已滿足，其餘配線與 REQ-252/FR-252-01／02／03 相符）。建議將 body 改為 `{"device_code":..., "clientId":"ommd", "grant_type":"urn:ietf:params:oauth:grant-type:device_code"}`，並補上 request body 斷言後重送複審。
