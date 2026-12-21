@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-568-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 15e21813ea5d6f2713f4050a6956e9b86fb7d9d0
+**Review：** PASS
+
+判定：本 PR 將 swe-ommd 啟動旗標從棄用的 `--permission-prompts` 改為 `--permission-mode`，並在 scripts/lib-roles.sh 新增 `ommd_perm_flags()` 做 user/auto 到 default/bypassPermissions 的對應；三支啟動腳本（start/ensure/reload）同步切換，start.sh 結尾 echo 的啟動訊息亦相應變更。核對結果：
+
+1. 語法正確：`$(ommd_perm_flags "$M")` 與 `$(ommd_perm_flags "$PERM")` 展開為兩個參數 `--permission-mode` 與模式值，引號正確，無拆詞風險。
+2. 輸入完整：start.sh 僅允許 PERM ∈ {user, auto}（`[[ "$PERM" =~ ^(user|auto)$ ]]` 守衛）；ensure/reload 從 session 檔讀取 M，該檔由 start.sh 寫入，值亦限於兩者；`ommd_perm_flags` 的 `*)` fallback 處理 user 與任何非 auto 值，對應完整。
+3. 語意與 commit 訊息一致：auto→bypassPermissions（部署版已棄用 `--permission-prompts auto`，且 D-105 期間 auto 分類器會擋所有檔案操作，改用 bypassPermissions 恢復可運作）；user→default（逐次核准）。符合 commit 宣稱目的。
+4. 無明顯正確性 bug、無刪除既有行為、無無關改動、無繞過防護（hooks／git-guard／merge-guard／權限設定均未動）、無憑證或憑證路徑外洩、無流程改動未同步 reference 檔、無備份／暫存檔（checks.md 已確認）。
+
+綜上判定 PASS，可由 platform 以 merge commit 合入 main。
