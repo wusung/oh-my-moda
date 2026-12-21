@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20262152
 **Head：** d3e04db50fbc1fd14413486304b340fc067905cc
 **標題：** SA-210 修互動佈局驗收腳本，補 sa210_pty.py 與固定底部區 AC-207-14 pty 實測
-**開立：** task_pr.py 2026-12-21 23:39:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-21 23:55:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-210
@@ -23,3 +23,4 @@ d3e04db50 SA-210: 修互動佈局驗收腳本，補 sa210_pty.py 與固定底部
 - cargo check --workspace --tests：通過
 - cargo test --workspace --no-fail-fast：3 個 `auth::tests::resolve_auth_source_*` 失敗為預先存在（環境變數 OMD_*/ANTHROPIC_* 與本任務無關），未引入新失敗
 **附註:** 互動模式下模型端點 HTTP 400 (`model=moda`) 導致 AC-207-02/05/06/11 無法在本機 TTY 實測通過，為基礎設施問題（見 docs/notes/swe/SA-210.md 根因），非本輪 Rust 程式碼可單獨修復；驗收以已部署執行檔在沙盒實測為準。
+**純文件：** 是
