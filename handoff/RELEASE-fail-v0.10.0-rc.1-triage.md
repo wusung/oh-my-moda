@@ -36,3 +36,17 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**根因判定：** release/v0.10.0 基底切點 main ed81199，Revert D-077（commit 26c6da842）刪除了 8 個檔（17 insertions, 225 deletions），其中：
+- `oh-my-moda/crates/oh-my-moda-agent/src/history/assistant_text.rs` + `tests.rs`
+- `oh-my-moda/crates/oh-my-moda-model/src/moda/messages.rs` + `tests.rs`
+
+但 `history.rs` 仍有 `pub mod assistant_text;`（第 27 行）與 `assistant_text::mark(text)`（第 76 行），`loop_.rs` 仍有 `crate::history::assistant_text::plain_role(`（第 659 行）。被刪除的模組仍被引用，導致 `build-test failure` 與 `lint failure`。CI 無 cargo test log 可讀（run 50775708186），故 `release-bin skipped`，不出版。
+
+**動作：** 需派 rel-swe 從 cut/v0.10.0 切點（ed81199）開 backport 分支 `<TaskID>-backport-v0.10.0`，修復被刪除模組的引用（恢復檔案或移除 `history.rs`/`loop_.rs` 中的引用），cargo check/test 0 failure，完成後 `backport-register.sh --seal`。
+
+**受阻：rel-swe 名額 2/2 已滿**，rel-swe-20262098（SA-210-backport-v0.8.0，done）與 rel-swe-20262144（SA-100-backport-v0.8.0，working，已 seal 但 tab 尚未關閉）。SA-111-backport-v0.8.0 已在等待名額釋放。v0.10.0-rc.1 與 SA-111 同為擋部署，排隊順序依推進器規則（擋部署者優先）。
+
+**請 rel-pm 登錄 defect**（Source=defect，優先度：擋出版，依據本單絕對路徑）；同步登錄，不等 PM。
+
+AGENTS.md：`git log -1 --format=%h` = 0fc661383，`wc -l AGENTS.md` = 45。
