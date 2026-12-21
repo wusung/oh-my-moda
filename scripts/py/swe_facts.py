@@ -170,7 +170,7 @@ def ticket_worktree(root, text, wts):
 
 
 def latest_ticket(hd, lbl):
-    tickets = sorted((p for p in hd.glob(f"*-{lbl}.md") if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
+    tickets = sorted((p for p in hd.glob(f"*-{lbl}.md") if p.is_file() and not p.name.endswith(f"-rel-{lbl}.md")), key=lambda p: p.stat().st_mtime, reverse=True)
     return tickets[0] if tickets else None
 
 

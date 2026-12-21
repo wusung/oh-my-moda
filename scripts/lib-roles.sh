@@ -168,7 +168,7 @@ redo_next() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clar
 redo_active() {   # 目前在做 Redo 的 swe tab（其最新交接單的 Task ID 是 Redo）
   local l h id r=" $(redo_ids) "
   for l in $(herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg '^swe-.+$' | rg -v '^swe-ommd$'); do
-    h=$(ls -t "$HANDOFF_DIR"/*-"$l".md 2>/dev/null | head -1); [ -n "$h" ] || continue
+    h=$(ls -t "$HANDOFF_DIR"/*-"$l".md 2>/dev/null | rg -v -- "-rel-$l\.md\$" | head -1); [ -n "$h" ] || continue
     id=$(basename "$h" .md); id=${id%-"$l"}; [[ "$r" == *" $id "* ]] && echo "$l:$id"
   done; }
 lead_msg() {
@@ -425,7 +425,7 @@ swe_slots() {   # <出版阻斷 ID 清單（空白分隔）> [tab list JSON] →
     else IFS=$'\t' read -r st id rest <<<"$(swe_facts "$l")"; fi
     p=$(backlog_prio "$id"); wt=$(swe_wt "$l" "$id"); n=0
     [ -n "$wt" ] && n=$(git -C "$wt" rev-list --count main..HEAD 2>/dev/null || echo 0)
-    h=$(ls -t "$HANDOFF_DIR"/*-"$l".md 2>/dev/null | head -1); b=0
+    h=$(ls -t "$HANDOFF_DIR"/*-"$l".md 2>/dev/null | rg -v -- "-rel-$l\.md\$" | head -1); b=0
     { [[ "$blk" == *" $id "* ]] || { [ -n "$h" ] && grep -qP -- "$BLOCKER_REF_RE" "$h"; }; } && b=1
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$l" "$st" "$id" "${p:-?}" "$(prio_rank "$p")" "$n" "$b" "${h:--}"
   done; }

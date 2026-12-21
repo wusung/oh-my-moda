@@ -109,6 +109,23 @@ class SweSeq(unittest.TestCase):
                            capture_output=True, text=True, env=self.env(), timeout=120)
         self.assertEqual(r.stdout.split(), ["swe-41"])
 
+    def test_swe_label_ticket_excludes_rel_swe_same_number(self):
+        """swe-N 的派工單不得認到 *-rel-swe-N.md（撞號後 swe_facts／swe_slots／redo_active 歸錯任務；同 #548 work_audit）。"""
+        sys.path.append(str(SS.parent))
+        import swe_facts
+        hd = self.root / "handoff"
+        (hd / "D-079-swe-95.md").write_text("x", encoding="utf-8")
+        os.utime(hd / "D-079-swe-95.md", (1, 1))
+        (hd / "SA-210-backport-v0.8.0-rel-swe-95.md").write_text("x", encoding="utf-8")
+        self.assertEqual(swe_facts.latest_ticket(hd, "swe-95").name, "D-079-swe-95.md")
+        self.assertEqual(swe_facts.latest_ticket(hd, "rel-swe-95").name, "SA-210-backport-v0.8.0-rel-swe-95.md")
+        lib = (REPO / "scripts" / "lib-roles.sh").read_text(encoding="utf-8")
+        self.assertEqual(lib.count('*-"$l".md 2>/dev/null | rg -v -- "-rel-$l\\.md\\$"'), 2, "swe_slots 與 redo_active 都排除 rel-swe 同號單")
+        if shutil.which("rg"):
+            r = subprocess.run(["bash", "-c", 'l=swe-95; ls -t "$1"/*-"$l".md 2>/dev/null | rg -v -- "-rel-$l\\.md\\$" | head -1', "_", str(hd)],
+                               capture_output=True, text=True, timeout=30)
+            self.assertEqual(Path(r.stdout.strip()).name, "D-079-swe-95.md")
+
 
 if __name__ == "__main__":
     unittest.main()
