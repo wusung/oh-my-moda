@@ -29,3 +29,7 @@
 - anthropic 路徑：roles 為 user, assistant, user，不併入相鄰 user；請求不含 `\u0000` 哨兵。
 - moda 路徑：messages 直接展開為訊息陣列，角色與 tool_call_id 配對保留，不再整串包成單一 user；移除 ommd 內部 is_error 欄位。
 - `cargo check -p oh-my-moda-agent --tests` 與 `-p oh-my-moda-model --tests` 均 Finished；`module_lint` OK 503；`loop_.rs` 1180 行（≤1266）；`moda::messages` 5 測試、`history::assistant_text` 8 測試皆通過。
+
+**已合入：** PR #559 84b5ab1c309e63666789b1927b4f4b4e515ad56c（pr_merge.py）
+
+**已合入：** PR #559 84b5ab1c309e63666789b1927b4f4b4e515ad56c（pr_merge.py）
