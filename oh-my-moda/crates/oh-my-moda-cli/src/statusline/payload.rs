@@ -1,7 +1,9 @@
 //! statusLine stdin JSON（REQ-076 FR-076-02）：欄位名與 Claude Code 相同，
 //! 現有使用者腳本可直接沿用。ommd 沒有資料來源的欄位以 0／`null` 表示。
 
+use crate::pricing::{model_cost, ModelUsage};
 use oh_my_moda_agent::history::{entry_tokens, HistoryEntry};
+use oh_my_moda_config::model_pricing::ModelPricing;
 use serde_json::{json, Value};
 use std::time::Instant;
 
@@ -40,14 +42,29 @@ pub struct Snapshot {
     pub output_tokens: u64,
     pub context_window_size: u64,
     pub has_messages: bool,
+    /// 任何紀錄缺少 API usage 而退回本地估算時為 true。
+    pub estimated: bool,
+    /// 以 transcript API usage × modelPricing 計算的預估總花費（USD）。
+    pub total_cost_usd: f64,
+    /// API 耗時（ms）；transcript 不記錄，此處保留 0。
+    pub total_api_duration_ms: u64,
 }
 
 impl Snapshot {
-    /// 以對話紀錄估算 token：使用者訊息與工具結果計入 input，助手訊息計入 output。
+    /// 以對話紀錄統計 token：助手訊息有 API usage 則以 API 值為準，否則退回本地估算。
     pub fn count_history(&mut self, entries: &[HistoryEntry]) {
         for e in entries {
             match e {
-                HistoryEntry::Assistant { .. } => self.output_tokens += entry_tokens(e),
+                HistoryEntry::Assistant { usage, .. } => match usage {
+                    Some(u) => {
+                        self.input_tokens += u.input_tokens;
+                        self.output_tokens += u.output_tokens;
+                    }
+                    None => {
+                        self.estimated = true;
+                        self.output_tokens += entry_tokens(e);
+                    }
+                },
                 _ => self.input_tokens += entry_tokens(e),
             }
         }
@@ -63,11 +80,17 @@ pub fn current_dir() -> String {
 }
 
 /// 組出傳給 statusLine 命令的 JSON。
-pub fn build_payload(info: &SessionInfo, snap: &Snapshot) -> Value {
+pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing) -> Value {
     let cwd = current_dir();
     let used = snap.input_tokens + snap.output_tokens;
     let size = snap.context_window_size.max(1);
     let used_pct = ((used as f64 / size as f64) * 100.0).round().min(100.0) as u64;
+    let usage = ModelUsage {
+        input_tokens: snap.input_tokens,
+        output_tokens: snap.output_tokens,
+        ..Default::default()
+    };
+    let total_cost_usd = model_cost(&snap.model_id, &usage, pricing).map(|(c, _)| c).unwrap_or(0.0);
     let current_usage = if snap.has_messages {
         json!({
             "input_tokens": snap.input_tokens,
@@ -93,9 +116,9 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot) -> Value {
         "version": info.version,
         "output_style": { "name": snap.output_style },
         "cost": {
-            "total_cost_usd": 0,
+            "total_cost_usd": total_cost_usd,
             "total_duration_ms": info.started.elapsed().as_millis() as u64,
-            "total_api_duration_ms": 0,
+            "total_api_duration_ms": snap.total_api_duration_ms,
             "total_lines_added": 0,
             "total_lines_removed": 0,
         },

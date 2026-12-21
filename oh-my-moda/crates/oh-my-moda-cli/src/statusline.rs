@@ -56,6 +56,7 @@ pub fn init(info: SessionInfo, cfg: StatusLineSettings, reload: bool) {
 
 /// 取樣會話狀態並組出 stdin JSON。
 pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value {
+    let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
     let mut snap = payload::Snapshot {
         model_id: agent.model.model_name().unwrap_or_else(|| agent.settings.model_name()),
         output_style: agent.output_styles.selected.clone().unwrap_or_else(|| "default".to_string()),
@@ -65,7 +66,7 @@ pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value 
     if let Some(rec) = &agent.history_recorder {
         snap.count_history(&rec.snapshot());
     }
-    payload::build_payload(info, &snap)
+    payload::build_payload(info, &snap, &pricing)
 }
 
 /// 顯示提示框前呼叫：重讀設定、觸發一次更新，並印出目前的狀態列。

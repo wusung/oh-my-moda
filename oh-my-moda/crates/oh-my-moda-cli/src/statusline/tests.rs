@@ -5,6 +5,7 @@ use super::payload::{build_payload, SessionInfo, Snapshot};
 use super::sanitize::{fit_rows, sanitize};
 use super::worker::{self, Msg, Timing};
 use oh_my_moda_agent::history::HistoryEntry;
+use oh_my_moda_config::model_pricing::ModelPricing;
 use oh_my_moda_config::settings::statusline::StatusLineSettings;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -62,7 +63,7 @@ fn payload_has_claude_code_fields() {
     // workspace.current_dir、session_id、version。
     let mut snap = Snapshot { model_id: "moda".into(), output_style: "default".into(), context_window_size: 1000, ..Default::default() };
     snap.count_history(&[HistoryEntry::User { text: "x".repeat(400) }]);
-    let v = build_payload(&info(), &snap);
+    let v = build_payload(&info(), &snap, &ModelPricing::default());
     assert_eq!(v["model"]["display_name"], "moda");
     assert_eq!(v["session_id"], "sid-1");
     assert_eq!(v["version"], "9.9.9");
@@ -75,7 +76,7 @@ fn payload_has_claude_code_fields() {
 #[test]
 fn payload_empty_session_has_zero_usage_and_null_current() {
     let snap = Snapshot { context_window_size: 1000, ..Default::default() };
-    let v = build_payload(&info(), &snap);
+    let v = build_payload(&info(), &snap, &ModelPricing::default());
     assert_eq!(v["context_window"]["used_percentage"], 0);
     assert!(v["context_window"]["current_usage"].is_null());
 }

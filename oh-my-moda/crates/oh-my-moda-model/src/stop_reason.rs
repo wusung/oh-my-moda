@@ -3,8 +3,11 @@
 //! 隨 [`crate::traits::Usage`] 回傳（`Usage` 為 `Copy`，故用列舉而非字串），供 session
 //! transcript 記錄（對齊 Claude Code transcript 的 `message.stop_reason`）與錯誤訊息使用。
 
+use serde::{Deserialize, Serialize};
+
 /// 回應結束原因；未知值歸為 [`StopReason::Other`]。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum StopReason {
     EndTurn,
     MaxTokens,

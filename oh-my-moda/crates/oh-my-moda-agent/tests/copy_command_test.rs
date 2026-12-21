@@ -32,7 +32,7 @@ fn agent_with(entries: Vec<HistoryEntry>, dir: &std::path::Path) -> Agent {
 }
 
 fn assistant(text: &str) -> HistoryEntry {
-    HistoryEntry::Assistant { text: text.into(), tool_calls: vec![] }
+    HistoryEntry::Assistant { text: text.into(), usage: None, tool_calls: vec![] }
 }
 
 #[tokio::test]
