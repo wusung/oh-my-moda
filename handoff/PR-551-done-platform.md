@@ -19,3 +19,5 @@
 **阻塞：** `git worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/SA-064-swe-20262101` 失敗（rc=128）：worktree 內有未追蹤檔案 `PR-body-SA-064.md`（PR #551 的 PR body 紀錄）。未使用 `--force`，故分支 `SA-064-swe-20262101` 也未刪除（branch -d rc=1）。
 
 **下一步：** 交給 triage 處理 worktree 內 untracked 檔案的處置與分支刪除；清理完成後再補通知 lead wD:pT（本次不通知，不通知 coordinator）。
+
+**Done（coordinator 代辦 2026-12-21）：** worktree 內唯一的未追蹤檔（PR body 紀錄，GitHub PR 上已有）移到 /home/ubuntu/.local/state/oh-my-moda/wt-untracked-backup/20261221/，`git worktree remove`（未用 --force）與 `git branch -d SA-064-swe-20262101`（已合入）完成。
