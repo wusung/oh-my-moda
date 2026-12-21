@@ -220,7 +220,7 @@ info e3 "/status 模式列：plan 旗標「${E_STS:-無}」；不帶旗標「${S
 echo "== 疑點觀察（不判）"
 info D-073 "-p 的 stderr 印「tool calls denied by default」的案：$(for t in a b c d; do grep -q 'denied by default' "$OUT/$t.out" && printf '%s ' "$t"; done)（a／c 實際已放行）"
 printf '%s\n' "$AUTO" > "$SETTINGS"; printf '%s\n' '{"tool":"bash"}' > "$SCEN"
-run x70 "$AUTO" '{"tool":"bash"}' --permission-prompts auto -p "run echo hello"
+run x70 "$AUTO" '{"tool":"bash"}' --permission-mode bypassPermissions -p "run echo hello"
 info D-070 "settings auto＋--permission-prompts auto（無 --permission-mode）→ 分類器請求 $NCLS 次、Bash 執行=$(hello_out && echo 是 || echo 否)"
 
 SHA1=$(rsha)

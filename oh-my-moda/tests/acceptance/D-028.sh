@@ -21,7 +21,7 @@ mkdir -p "$P/outside" "$NG/cwd" "$NG/other"
 echo OUTSIDE-MARK-7731 > "$P/outside/o.txt"
 echo NOGIT-MARK-4419 > "$NG/other/n.txt"
 run() { # $1=cwd $2=prompt
-  ( cd "$1" && timeout 100 "$BIN" --permission-prompts auto -p "$2" </dev/null 2>&1 | head -80 )
+  ( cd "$1" && timeout 100 "$BIN" --permission-mode bypassPermissions -p "$2" </dev/null 2>&1 | head -80 )
 }
 
 # 1 確保檔案寫入與 cwd/worktree 綁定，禁止跨工作樹寫入（swe-20261684 Step 3）

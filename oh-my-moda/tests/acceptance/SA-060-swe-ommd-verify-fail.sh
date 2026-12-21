@@ -20,7 +20,7 @@ LOG="$D/run.jsonl"
 PROMPT="使用 Grep 工具，pattern 參數必須完全等於字面字串 'Ultrareview {'（不要跳脫、不要改寫），path 為 sa060-acc/ultra.txt。回報 Grep 工具的原始結果，包括任何錯誤訊息。"
 got=0
 for try in 1 2; do
-  timeout 120 "$BIN" -p --output-format stream-json --tools Grep --permission-prompts auto --max-turns 4 "$PROMPT" </dev/null >"$LOG" 2>"$D/err.log"
+  timeout 120 "$BIN" -p --output-format stream-json --tools Grep --permission-mode bypassPermissions --max-turns 4 "$PROMPT" </dev/null >"$LOG" 2>"$D/err.log"
   rc=$?
   # 找出 pattern 完全等於 'Ultrareview {' 的 grep tool_use id
   id=$(jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and (.name|ascii_downcase)=="grep" and .input.pattern=="Ultrareview {") | .id' "$LOG" 2>/dev/null | head -1)

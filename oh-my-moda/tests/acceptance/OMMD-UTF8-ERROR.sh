@@ -79,7 +79,7 @@ echo "  stub=$OMMD_BASE_URL；HOME=$HOME；$(timeout 20 "$BIN" --version </dev/n
 # 情境執行：$1=名稱 $2=grep path（相對 cwd）→ $ROOT/$1.res（grep tool_result 原文）、$1.out（ommd 輸出）、$1.rc
 run() {
   echo "$2" > "$ROOT/path"; : > "$ROOT/stub.log"
-  ( cd "$ROOT/proj" && timeout 60 "$BIN" -p --permission-prompts auto --max-turns 3 "Search NEEDLE with grep." </dev/null 2>&1 | head -200 > "$ROOT/$1.out"; echo "${PIPESTATUS[0]}" > "$ROOT/$1.rc" )
+  ( cd "$ROOT/proj" && timeout 60 "$BIN" -p --permission-mode bypassPermissions --max-turns 3 "Search NEEDLE with grep." </dev/null 2>&1 | head -200 > "$ROOT/$1.out"; echo "${PIPESTATUS[0]}" > "$ROOT/$1.rc" )
   jq -r 'select(.n_assistant==1)|.tool_results[]?|(.content|if type=="string" then . else tostring end)' "$ROOT/stub.log" > "$ROOT/$1.res"
   jq -c 'select(.n_assistant==1)|.tool_results[]?|{is_error}' "$ROOT/stub.log" > "$ROOT/$1.iserr"
   echo "  [$1] path=$2 rc=$(cat "$ROOT/$1.rc") is_error=$(paste -sd, "$ROOT/$1.iserr") ommd輸出=$(tail -c 120 "$ROOT/$1.out" | tr '\n' ' ')"

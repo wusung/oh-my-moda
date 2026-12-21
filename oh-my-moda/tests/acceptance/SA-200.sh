@@ -92,7 +92,7 @@ skip 4 "需工具執行期間的動態指示；工具呼叫不可觸達，且時
 skip 5 "需兩次工具呼叫；本模型端點回 HTTP 400，未發生任何工具呼叫，條件不可觸達"
 
 # 6 AC-200-06：--print 輸出不得新增 ●／⎿／ANSI 渲染字元（與 REQ 落地前行為一致）
-out=$(timeout 60 "$BIN" --model "$MODEL" --permission-prompts auto -p "test" </dev/null 2>&1 | head -200)
+out=$(timeout 60 "$BIN" --model "$MODEL" --permission-mode bypassPermissions -p "test" </dev/null 2>&1 | head -200)
 if printf '%s\n' "$out" | grep -qF '●' || printf '%s\n' "$out" | grep -qF '⎿' || printf '%s\n' "$out" | grep -q $'\x1b'; then
   ng 6 "--print 輸出含 ●、⎿ 或 ANSI 轉義字元"
   printf '%s\n' "$out" | head -5

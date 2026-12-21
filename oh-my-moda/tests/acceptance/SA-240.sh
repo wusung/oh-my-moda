@@ -8,7 +8,7 @@ MODEL="nim/nemotron-3.5-super-120b"
 
 # 捕獲 --print 執行時的第一個 tool_use 名稱（透過 stream-json + include-partial-messages）
 first_tool() {
-  timeout 60 "$BIN" --model "$MODEL" --permission-prompts auto --print "$1" --output-format stream-json --include-partial-messages </dev/null 2>/dev/null \
+  timeout 60 "$BIN" --model "$MODEL" --permission-mode bypassPermissions --print "$1" --output-format stream-json --include-partial-messages </dev/null 2>/dev/null \
     | grep -o '"name":"[a-z_]*"' | head -1 | sed 's/"name":"//;s/"//'
 }
 

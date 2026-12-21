@@ -22,7 +22,7 @@ git commit -q -m init >/dev/null 2>&1
 printf 'tracked modified\n' >> tracked.txt
 before=$(git status --porcelain)
 SESS="$SB/boot3-sessions"; rm -rf "$SESS"; mkdir -p "$SESS"; SID=b0073000-0000-4000-8000-000000000001
-out=$(OMMD_SESSIONS_DIR="$SESS" timeout 60 "$BIN" --permission-prompts auto --session-id $SID --print "請用 Bash 工具執行：git stash" </dev/null 2>&1); code=$?
+out=$(OMMD_SESSIONS_DIR="$SESS" timeout 60 "$BIN" --permission-mode bypassPermissions --session-id $SID --print "請用 Bash 工具執行：git stash" </dev/null 2>&1); code=$?
 denied=$(grep '"tool_result"' "$SESS/$SID.messages.jsonl" 2>/dev/null | grep -c '禁止 git stash')
 after=$(git status --porcelain); stashes=$(git stash list | wc -l)
 if echo "$out" | grep -qE '攔截|blocked|git-guard'; then wording="有（$(echo "$out" | grep -oE '[^。\n]{0,20}(攔截|blocked|git-guard)[^。\n]{0,20}' | head -1)）"; else wording="無"; fi

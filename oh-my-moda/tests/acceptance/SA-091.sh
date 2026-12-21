@@ -11,7 +11,7 @@ skip() { echo "SKIP $1 $2"; }
 # 子代理觸發需 --permission-prompts auto（否則非互動下工具被 deny）。
 {
   out1=""; code1=0
-  out1=$(timeout 60 "$BIN" --print --output-format=stream-json --permission-prompts auto --forward-subagent-text "請只回覆子代理測試文字 AAA111，不要加上任何其他內容。" </dev/null 2>&1); code1=$?
+  out1=$(timeout 60 "$BIN" --print --output-format=stream-json --permission-mode bypassPermissions --forward-subagent-text "請只回覆子代理測試文字 AAA111，不要加上任何其他內容。" </dev/null 2>&1); code1=$?
   echo "$out1" | head -20
   if echo "$out1" | grep -q 'unexpected argument .*--forward-subagent-text'; then
     ng 1 "deployed binary 不支援 --forward-subagent-text（unexpected argument，exit $code1）；AC-071-01 無法成立"
@@ -42,7 +42,7 @@ skip() { echo "SKIP $1 $2"; }
 # AC-071-02：相同任務不加 --forward-subagent-text，輸出流中不存在帶 parent_tool_use_id 的 subagent 內文訊息。
 {
   out2=""; code2=0
-  out2=$(timeout 60 "$BIN" --print --output-format=stream-json --permission-prompts auto "請只回覆子代理測試文字 BBB222，不要加上任何其他內容。" </dev/null 2>&1); code2=$?
+  out2=$(timeout 60 "$BIN" --print --output-format=stream-json --permission-mode bypassPermissions "請只回覆子代理測試文字 BBB222，不要加上任何其他內容。" </dev/null 2>&1); code2=$?
   echo "$out2" | head -20
   parent_ids2=$(echo "$out2" | jq -r 'select(.message.parent_tool_use_id != null) | .message.parent_tool_use_id' 2>/dev/null | sort -u)
   if echo "$out2" | grep -q 'unexpected argument'; then
@@ -85,7 +85,7 @@ skip() { echo "SKIP $1 $2"; }
 # AC-071-05：無子代理呼叫的會話，啟用旗標後輸出事件序列與未啟用時一致（無子代理時為 no-op，不新增空訊息）。
 {
   out5=""; code5=0
-  out5=$(timeout 30 "$BIN" --print --output-format=stream-json --permission-prompts auto --forward-subagent-text "請只回覆純文字 CCC333，不要呼叫任何工具，不要加上任何其他內容。" </dev/null 2>&1); code5=$?
+  out5=$(timeout 30 "$BIN" --print --output-format=stream-json --permission-mode bypassPermissions --forward-subagent-text "請只回覆純文字 CCC333，不要呼叫任何工具，不要加上任何其他內容。" </dev/null 2>&1); code5=$?
   echo "$out5" | head -20
   if echo "$out5" | grep -q 'unexpected argument .*--forward-subagent-text'; then
     ng 5 "deployed binary 不支援 --forward-subagent-text（unexpected argument）；AC-071-05 無法成立"

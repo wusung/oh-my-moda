@@ -103,7 +103,7 @@ echo '{"permissions":{"deny":["Write(rule_out.txt)"],"denyInsteadOfPrompting":fa
 PROMPT_RE='Allow this action\?|Permission required for'
 reset() { rm -f main_out.txt sub_out.txt rule_out.txt; : > "$LOG"; }
 run_i() { timeout 60 python3 -I ptydrv.py 25 "$3" -- "$BIN" --settings "$1" --session-id "$4" "$2" | tr -s ' \n'; }   # run_i <cfg> <prompt> <until> <sid>
-run_p() { timeout 60 "$BIN" -p --settings "$1" --permission-prompts auto --session-id "$3" "$2" </dev/null 2>&1; }   # run_p <cfg> <prompt> <sid>
+run_p() { timeout 60 "$BIN" -p --settings "$1" --permission-mode bypassPermissions --session-id "$3" "$2" </dev/null 2>&1; }   # run_p <cfg> <prompt> <sid>
 tr_of() { cat "$HOME/.moda/sessions/$1.messages.jsonl" 2>/dev/null; }
 # 模型端收到的 tool_result（toolu id → content）
 res_of() { jq -r --arg id "$1" '.messages[-1].content | if type=="array" then .[] | select(.type=="tool_result" and .tool_use_id==$id) | (.content|tostring) else empty end' "$LOG" 2>/dev/null; }

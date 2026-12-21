@@ -38,7 +38,7 @@ fi
 skip 3 "輸入區佈局（需手動/視覺檢查；原始碼證據見驗收檔）"
 
 # ---- AC-207-04 底部列：--permission-prompts auto 下顯示 ⏵⏵ (shift+tab to cycle) esc to interrupt [N] agents ----
-out=$(run_pty --permission-prompts auto -- "/exit\n" 15)
+out=$(run_pty --permission-mode bypassPermissions -- "/exit\n" 15)
 if echo "$out" | grep -q "⏵⏵ (shift+tab to cycle) esc to interrupt" \
   && echo "$out" | grep -qE "[0-9]+ agents"; then
   ok 4 "底部列佈局正確（⏵⏵ … esc to interrupt N agents）"

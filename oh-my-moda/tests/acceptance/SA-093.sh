@@ -13,7 +13,7 @@ skip() { echo "SKIP $1 $2"; }
 
 run_ommd() {
   # 非互動式，auto 讓模型可駕動 Bash 工具；經 moda_env.py 注入 OMMD_BASE_URL 與 OMMD_AUTH_TOKEN。
-  timeout 60 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --print "$1" --model "$MODEL" --permission-prompts auto </dev/null 2>&1
+  timeout 60 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --print "$1" --model "$MODEL" --permission-mode bypassPermissions </dev/null 2>&1
 }
 
 is_endpoint_down() {
