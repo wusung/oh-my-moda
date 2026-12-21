@@ -372,6 +372,19 @@ class Blocker(Base):
         self.assertEqual(acts.get("workaudit-rel-pm"), ["workaudit-rel-pm", "3600", "rel-pm"])
         self.assertEqual(acts.get("workaudit-rel-triage"), ["workaudit-rel-triage", "3600", "rel-triage"])
 
+    def test_rel_swe_queued_when_full(self):
+        """2026-12-21 SA-111-backport-v0.8.0-rel-swe-20262150：rel-swe 名額已滿（REL_CAP）時 rel-triage 依設計排隊 → QUEUED；有空位 → ORPHAN。"""
+        self.ticket("R-9-backport-v0.8.0-rel-swe-30.md", body="**Task ID:** R-9-backport-v0.8.0", age_min=90)
+        self.set_tabs({**RESIDENT, "rel-swe-10": "wD:pR10", "rel-swe-11": "wD:pR11"})
+        out = self.run_wa()
+        row = next(r for r in self.rows(out) if len(r) > 2 and r[2] == "R-9-backport-v0.8.0-rel-swe-30")
+        self.assertEqual(row[0], "QUEUED", out)
+        self.assertIn(f"排隊：rel-swe 名額已滿（2/{W.REL_CAP}）", row[-1])
+        self.assertNotIn("workaudit-coordinator", self.run_wa("pump"), "QUEUED 不交 coordinator")
+        self.set_tabs({**RESIDENT, "rel-swe-10": "wD:pR10", "swe-12": "wD:pS12"})
+        st = self.status("R-9-backport-v0.8.0-rel-swe-30")
+        self.assertEqual(st[0], "ORPHAN", "rel-swe 1/2 有空位：仍 ORPHAN（一般 swe 不計入 rel-swe 名額）")
+
     def test_rule3d_set(self):
         self.ticket("DEVELOP-TEST-fail-aaaaaaa-triage.md", age_min=200)
         self.ticket("DEVELOP-TEST-fail-bbbbbbb-triage.md", age_min=100)

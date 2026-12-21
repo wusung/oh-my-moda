@@ -15,6 +15,8 @@
 # 判定：
 #   - 同一 commit 有多個 run：任一 run 的 build-test（與 --require 的 job）已有結果就判定（依上面的優先序、新到舊）；
 #     queued 超過 CI_STALE（預設 1800）秒的 run 標 STALE 略過。gh 查詢連續失敗 3 次才 CI ERROR。
+#   - run 已完成且 --require 的 job 有 failure／timed_out：build-test 被取消（concurrency 或前置失敗）或沒有結果也判定 → CI FAIL <run> job=…；
+#     沒有失敗 job 的 cancelled run 才往較舊的 run 找（2026-12-21 PR #552 run 50731995702：lint failure＋build-test cancelled 曾判 CI ERROR）。
 #   - build-test job 的步驟名固定為「cargo build」「cargo test」「略過：只改文件」（不可覆寫；改 ci.yml 時一起改本腳本）。
 #   - 只改文件（ci.yml changes job，2026-12-09）：build-test job success、「cargo build」「cargo test」都 skipped、「略過：只改文件」步驟 success
 #     → 視為 PASS（印 SKIPPED 行；加 --baseline 時為 CI NOREGRESS run=<run> base=- known=0；--download-bin 印 BIN FAIL）。
@@ -91,6 +93,7 @@ run_state() { # <run_id> <run status>：設定 S＝{st: decided|wait|none, build
     | .st = (if .skip then (if .req_open>0 then "wait" else "decided" end)
              elif .build=="failure" then "decided"
              elif .build=="success" and (.test=="success" or .test=="failure") then (if .req_open>0 then "wait" else "decided" end)
+             elif $rs=="completed" and .req_open==0 and (.req_fail|length)>0 then "decided"   # build-test 被取消（因 lint 等失敗）→ 判 job=
              elif $rs=="completed" or ($b.status // "")=="completed" then "none"
              else "wait" end)' <<<"$j")
 }

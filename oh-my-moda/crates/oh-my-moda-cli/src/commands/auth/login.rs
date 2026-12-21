@@ -1,9 +1,12 @@
 use crate::*;
 use oh_my_moda_agent::auth::{AuthManager, Credential, CredentialMethod};
+use oh_my_moda_agent::device_code_flow::DeviceCodeFlowHandler;
+use oh_my_moda_config::settings::Settings;
 use std::io::{self, BufRead, Read};
 use std::process;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -20,7 +23,7 @@ use std::time::Duration;
 /// 避免殘留半完成憑證（NFR-221-03，AC-221-08）。
 ///
 /// 再次登入同一 provider 會覆寫既有憑證（等於「更新」，FR-221-02）。
-pub(crate) fn run(
+pub(crate) async fn run(
     provider: Option<&str>,
     method: Option<&str>,
     email: Option<&str>,
@@ -28,6 +31,11 @@ pub(crate) fn run(
     console: bool,
 ) {
     let method = resolve_login_method(method);
+
+    // REQ-252：IdP 設備碼登入（company sign-in via device management）。
+    if method == CredentialMethod::Device {
+        return run_device_login().await;
+    }
 
     // 第一階段僅支援 api-key；--sso／--console 旗標先不拒絕，以 api-key 方式繼續，
     // 端點 OAuth/Console 流程於 M3-M6 實作（REQ-064 FR-064-02／03）。
@@ -70,17 +78,37 @@ pub(crate) fn run(
     }
 }
 
-/// 解析 `--method`；oauth／device 尚未實作，直接結束行程（第一階段僅支援 api-key）。
+/// `ommd auth login --method device`：IdP 設備碼登入（REQ-252 FR-252-02／03）。
+async fn run_device_login() {
+    let settings = match Settings::load() {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("Error: 載入設定失敗：{e}");
+            process::exit(1);
+        }
+    };
+    let handler = DeviceCodeFlowHandler::new(Arc::new(settings));
+    match handler.run().await {
+        Ok(()) => println!("已登入提供者 'moda'（方式：device）"),
+        Err(e) => {
+            eprintln!("Error: 裝置碼登入失敗：{e}");
+            process::exit(1);
+        }
+    }
+}
+
+/// 解析 `--method`；oauth 尚未實作，直接結束行程（第一階段僅支援 api-key）。
 fn resolve_login_method(method: Option<&str>) -> CredentialMethod {
     match method {
         None | Some("api-key") => CredentialMethod::ApiKey,
-        Some("oauth") | Some("device") => {
+        Some("oauth") => {
             eprintln!(
                 "Error: --method {} 尚未實作（第一階段僅支援 api-key；M3-M6 排入第二階段），請使用 --method api-key",
                 method.unwrap()
             );
             process::exit(1);
         }
+        Some("device") => CredentialMethod::Device, // REQ-252 / M6：IdP 設備碼登入（device_code_flow.rs）
         Some(m) => {
             eprintln!("Error: 未知登入方式 '{m}'（預期 api-key｜oauth｜device）");
             process::exit(1);

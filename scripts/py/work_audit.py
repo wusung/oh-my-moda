@@ -40,7 +40,7 @@
            名額（CAP 2，Redo 保留 1，同規則 3；CAP 2 時有 Redo 則 Pending 最多 1）已滿 → QUEUED（排隊，不算逾時）；有空位時依 backlog 順序取前幾項為「待派工」，
            最後進展＝最近一次派工（*-swe-<n>.md）或交合併單（名額空出）的時間。
 狀態：OK（未結、門檻內有進展）／QUEUED（依設計排隊；backlog 名額已滿，或合併單已交給 task PR 追蹤）／STALE（超過門檻沒有進展）／ORPHAN（沒有對應角色、角色的 tab 不存在、負責機制被暫停）／
-      EXPIRED（過期，只列清單）。herdr 查不到時不判 tab 不存在（不當成 ORPHAN），在備註註明。
+      EXPIRED（過期，只列清單）。rel-swe 單 tab 不存在、沒有 swe 在做，但活著的 rel-swe-* tab ≥ REL_CAP → QUEUED（rel-triage 排隊；有空位仍 ORPHAN）。herdr 查不到時不判 tab 不存在（不當成 ORPHAN），在備註註明。
       swe／rel-swe 單的 tab 已關，但另一個活著的 swe 依 blocker_worked.worker（派工單分支／worktree 欄、Task ID、pane cwd）在做 → 歸該 swe，不判 ORPHAN。
 門檻（STALE_MIN，分鐘）：預設 60——各角色一輪工作（讀單、裁決、派工）在 1 小時內應有可見產出，且長於推進器既有催促冷卻（600～1800 秒），
   避免與規則 3／3c 的催促重疊；出版阻斷 30——同規則 3d／3e 的 1800 秒催促與「出版阻斷優先」；使用者合併（user-merge）1440——等使用者在
@@ -642,6 +642,7 @@ def audit_handoffs(f, items, expired, blockers):
             it.pane, it.owner = L.REL_TRIAGE, f"{role}（rel-triage 督導）"
             if ex is False:
                 orphan_or_worked(f, it, role, path)
+                rel_queued(f, it)
             elif ex is None:
                 it.note = "herdr 查不到 tab"
         elif role.startswith("swe-") or role == "qa":   # 臨時角色：tab 在 → 逾時交 lead 督導（handoff.md「swe-N 卡住：Lead 處理」；qa 由 lead 以 qa-start.sh 開）
@@ -655,6 +656,16 @@ def audit_handoffs(f, items, expired, blockers):
                 it.note = "herdr 查不到 tab"
         items.append(it)
     return texts
+
+
+def rel_queued(f, it):
+    """rel-swe 單 tab 不存在、也沒有別的 swe 在做，但活著的 rel-swe-* tab 已達 REL_CAP → QUEUED（rel-triage 依設計排隊，名額釋出後開 tab；
+    規則 3e blocker_idle_msg 會提醒「名額一釋出立即派」）。有空位仍 ORPHAN（2026-12-21 SA-111-backport-v0.8.0-rel-swe-20262150：rel-swe 2/2 排隊被報 ORPHAN）。"""
+    if it.status != "ORPHAN":
+        return
+    n = sum(1 for r in f.swe_slots().splitlines() if r.startswith("rel-swe-"))
+    if n >= REL_CAP:
+        it.status, it.note = "QUEUED", f"排隊：rel-swe 名額已滿（{n}/{REL_CAP}）；{it.note}"
 
 
 def orphan_or_worked(f, it, role, path):

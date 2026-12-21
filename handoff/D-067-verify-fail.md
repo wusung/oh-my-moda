@@ -57,3 +57,25 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-067` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #572 CI FAIL（run 50745922510）（head 59fcdb30772070c77f1ba13cdf5d4043a55a1838）
+**來源：** 任務分支 `D-067-swe-20262143` 的 PR #572 CI FAIL（run 50745922510）（head 59fcdb30772070c77f1ba13cdf5d4043a55a1838），PR https://github.com/wusung/oh-my-moda/pull/572
+**失敗項目**：CI FAIL（run 50745922510）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 50745922510 job=lint
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-067` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #572 CI FAIL（run 50788147344）（head d5d662ce66f17814746a03a00fff9017f91e9100）
+**來源：** 任務分支 `D-067-swe-20262143` 的 PR #572 CI FAIL（run 50788147344）（head d5d662ce66f17814746a03a00fff9017f91e9100），PR https://github.com/wusung/oh-my-moda/pull/572
+**失敗項目**：CI FAIL（run 50788147344）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 oh_my_moda_agent::loop_::tests::test_permission_checking run=50788147344 base=50719036442
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-067` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

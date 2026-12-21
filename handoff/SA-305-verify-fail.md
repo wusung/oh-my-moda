@@ -56,3 +56,11 @@ lead 2026-12-20：`git merge-tree --write-tree main SA-305-swe-20261957` → `CO
 **分類：** 實作缺陷
 
 **lead 處置（2026-12-20 19:10，工作歸屬稽核）：** 實測 `git merge-tree --write-tree main SA-305-swe-*`（分支 head 770af63e5）衝突在 `oh-my-moda/crates/.../loop_.rs`，確為衝突退回；本檔已有衝突退回段，由推進器規則 10 以 swe-fix-start.sh 開 swe 在原 worktree `git merge main` 解衝突、task_pr.py 重推（lead 不代解）。目前 swe 4/4 已滿，等名額。另：PR #492 的 CI 失敗同屬 main 互鎖（#513／#514），由 /home/ubuntu/Workspace/oh-my-moda/handoff/D-060-unblock-main-swe.md 解；swe 併 main 時請在 #514 合入之後併，可一次帶入修正。
+
+## 重驗：PR #577 與 main 衝突（head 65869d864e5972a24eef11a6e25ca25a8cfc4835）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-305-swe-20262147` 的 PR #577 與 main 衝突（head 65869d864e5972a24eef11a6e25ca25a8cfc4835），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262147 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262147 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262147 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-305` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷

@@ -19,3 +19,5 @@
 **阻塞：** `git worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/D-077-swe-20262117` 失敗（rc=128）：worktree 內有未追蹤檔案 `handoff/D-077-swe-20262117.md`。未使用 `--force`，故分支 `D-077-swe-20262117` 也未刪除（branch -d rc=1）。
 
 **下一步：** 交給 triage 處理 worktree 內 untracked 檔案的處置與分支刪除；清理完成後再補通知 lead wD:pT（本次不通知，不通知 coordinator）。
+
+**收尾完成：2026-12-21 20:31:03**

@@ -322,6 +322,18 @@ swe rel-swe-14 FIX-ZT-R 0; tabs swe-11 swe-12 swe-13 rel-swe-14 rel-triage
 scan; chk "B5 rel-swe-14 派工單 Task ID＝FIX-ZT-R → 不閒置（rel-swe 列入忙碌判斷）"  eq "$OUT" ""
 u 'swe_slots "" | grep -v "^rel-" | preempt_pick | cut -f1; blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")" | grep -o "swe 名額 [0-9]*/[0-9]*" | head -1'
 chk "B5 功能面阻斷單：名額只算功能 swe（3/2，rel-swe-14 不計入）"  bash -c 'grep -qx "swe 名額 3/2" <<<"$1"' _ "$OUT"
+# B5-Q（2026-12-21 SA-111-backport-v0.8.0-rel-swe-20262150）：rel-swe 2/2 依設計排隊 → 不計閒置、不上報、不催 lead，只提醒 rel-triage
+printf '**Task ID:** FIX-ZT-Q\n**From:** rel-triage\n**To:** rel-swe-77\n**Background:** RELEASE-fail-v0.9.0-rc.1-triage.md 卡出版。\n' > "$R/handoff/FIX-ZT-Q.md"; touch -d '-200 minutes' "$R/handoff/FIX-ZT-Q.md"
+swe rel-swe-15 ZT-904 0; tabs swe-11 rel-swe-14 rel-swe-15 rel-triage; agent_st wD:x8 idle
+scan; chk "B5-Q rel-swe 名額已滿（2/2）→ 排隊（triage 欄＝3）"  eq "$OUT" "FIX-ZT-Q	3"
+state FIX-ZT-Q "$(( $(NOW) - 200 * 60 )) 3 $(( $(NOW) - 1900 )) 0 0 0 0"; h0=$(hlog_n); nudge; P=$(prompts_since "$h0")
+chk "B5-Q 排隊：不上報 coordinator、不催 lead，只提醒 rel-triage（排隊、不搶佔）"  bash -c '! grep -q "wD:p12" <<<"$1" && ! grep -q "^herdr agent prompt wD:pT" <<<"$1" && grep -q "^herdr agent prompt wD:x8 .*【出版線修正單排隊】.*rel-swe 名額 2/2.*不上報" <<<"$1"' _ "$P"
+chk "B5-Q 排隊：閒置計時重設（第一次判定≈現在、上報旗標 0）"  bash -c '[ $(( $3 - $1 )) -lt 120 ] && [ "$2" = 0 ]' _ "$(sfield FIX-ZT-Q 1)" "$(sfield FIX-ZT-Q 4)" "$(NOW)"
+tabs swe-11 rel-swe-14 rel-triage; agent_st wD:x7 idle; scan
+chk "B5-Q rel-swe 有空位（1/2）→ 照常閒置（triage 欄＝2）"  eq "$OUT" "FIX-ZT-Q	2"
+state FIX-ZT-Q "$(( $(NOW) - 200 * 60 )) 3 $(( $(NOW) - 1900 )) 0 0 0 0"; h0=$(hlog_n); nudge
+chk "B5-Q 有空位、已催 3 次仍閒置 → 照常【上報使用者】"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-Q" <<<"$1"' _ "$(prompts_since "$h0")"
+rm -f "$R/handoff/FIX-ZT-Q.md" "$(STF FIX-ZT-Q)"; tabs swe-11 swe-12 swe-13 rel-swe-14 rel-triage
 rm -f "$R/handoff/FIX-ZT-R"*.md
 rm -f "$R/docs/coordination/.pump/rel-tabs-on"; printf '**Task ID:** FIX-ZT-R\n**Background:** RELEASE-fail-v0.9.0-rc.1-triage.md\n' > "$R/handoff/FIX-ZT-R.md"
 u 'blocker_idle_msg FIX-ZT-R "$PWD/handoff/FIX-ZT-R.md" 1200 "$(swe_slots "")" | grep -o "[a-z-]*swe 名額 [0-9]*/[0-9]*" | head -1'

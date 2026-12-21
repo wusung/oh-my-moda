@@ -3,6 +3,7 @@
 # 計畫欄位、版號比較、任務狀態、部署紀錄驗證、合併清單（manifest）、切點紀錄（cut/）、main 上的批次合併只有這一份。
 RSTATE=$HOME/.local/state/oh-my-moda
 MAIN_STAMP=$RSTATE/deployed.json
+shopt -u checkwinsize   # bash 5 預設開，終端機內每個外部指令後把 LINES 改寫成列數 → 並行槽路徑錯（取代 #569 改名，因 bash_lint 不許改含工具的既有行）
 LINES=$RSTATE/lines
 RFLAGS=$RSTATE/release            # 出版狀態（hold、hotfix 帳本、manifest/、cut/、backports）放在 repo 外，agent 的檔案工具與 git-guard 擋寫入
 MANI=$RFLAGS/manifest             # 每個 rc／正式版 tag 含哪些 main 合併（release.sh 建 tag 時寫入）

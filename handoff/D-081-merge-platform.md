@@ -1,41 +1,40 @@
 **Task ID:** D-081
-**PR:** #552 https://github.com/wusung/oh-my-moda/pull/552
-**分支：** D-081-swe-20262100
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-081-swe-20262100
-**Head：** fc634406f0225b72d530723f1ae39e9b39613e42
-**標題：** D-081: usage/cost/stats 改用 API usage 取代文字長度估算（解與 main 衝突）
-**開立：** task_pr.py 2026-12-21 13:00:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #578 https://github.com/wusung/oh-my-moda/pull/578
+**分支：** D-081-swe-20262145
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-081-swe-20262145
+**Head：** aa1b6454d2b3d981d5f9850d8f56ffb62ebb29e6
+**標題：** D-081: usage/cost/stats 改用 API 回傳的 usage 而非本地估算
+**開立：** task_pr.py 2026-12-21 20:42:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-D-081: usage/cost/stats 改用 API usage 取代文字長度估算（解與 main 衝突）
-
 Task ID: D-081
-分支：D-081-swe-20262100
-Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-081-swe-20262100/oh-my-moda
-交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-081-swe-20262130.md
-verify-fail：/home/ubuntu/Workspace/oh-my-moda/handoff/D-081-verify-fail.md（退回原因：與 main 衝突；PR #552 GitHub 無法合併）
+分支: D-081-swe-20262145
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-081-swe-20262145/oh-my-moda
+派工單路徑: /home/ubuntu/Workspace/oh-my-moda/handoff/D-081-swe-20262145.md
 
-本次修正與原因：
-- 執行 `git merge main`（不 rebase）於 worktree D-081-swe-20262100，解 `crates/oh-my-moda-agent/src/history.rs` `to_generation()` 的 `HistoryEntry::Assistant` 分支衝突：保留 D-081 `usage: usage.clone()` 並套用 main `assistant_text::mark(text)`，即 `text: if tool_calls.is_empty() { assistant_text::mark(text) } else { text.clone() }`；移除所有 `<<<<<<<`/`=======`/`>>>>>>>` 衝突標記，rg 確認無殘留。
-- `crates/oh-my-moda-agent/src/history/assistant_text/tests.rs`：`HistoryEntry::Assistant` 補上 `usage: None,`（D-081 給 enum 新增 `usage` 欄位後該測試缺欄位導致 `error[E0063]`）。
-- `crates/oh-my-moda-agent/src/history.rs` `record_assistant`：改以 `serde_json::to_value(&entry)` 序列化後再手動注入頂層 `stop_reason`（`u.stop_reason.map(|r| r.as_str())`，小寫字串），對齊 Claude Code transcript 格式，使 d048 `assistant["stop_reason"] == "end_turn"` 與 `assistant["usage"]` 皆能讀回；保留 D-081 `usage` 欄位序列化。
-- `docs/notes/swe/D-081.md`：新增 2026-12-21 swe-20262130 筆記節（結果／根因／教訓）。
+git log --oneline main..HEAD:
+aa1b6454d D-081: usage/cost/stats 改用 API 回傳的 usage 而非本地估算
 
-本次修改檔：
-- crates/oh-my-moda-agent/src/history.rs：合併解衝突 + record_assistant stop_reason 寫入。
-- crates/oh-my-moda-agent/src/history/assistant_text/tests.rs：補 `usage: None`。
-- docs/notes/swe/D-081.md：新增筆記。
+改了哪些檔與原因：
+- crates/oh-my-moda-model/src/traits.rs、stop_reason.rs：Usage／StopReason 加 Serialize/Deserialize，讓 transcript 的 assistant 行 usage 能寫入並讀回。
+- crates/oh-my-moda-agent/src/history.rs：HistoryEntry::Assistant 新增 usage 欄位；record_assistant 寫入 generation.usage；to_generation 忽略 usage（只取 text/tool_calls 回填 Generation）。
+- crates/oh-my-moda-cli/src/commands/usage.rs、usage/breakdown.rs：usage／cost／stats 以 transcript assistant 行的 API usage 加總（含 cache 讀寫 token 若有）；缺 usage 的舊紀錄才退回 estimate_tokens，SessionStats／Attribution 新增 estimated 旗標並在輸出標示「部分為本地估算」。model_cost 設為 pub(crate) 供 statusLine 與 default.rs 複用。
+- crates/oh-my-moda-cli/src/pricing.rs（新檔）：library 可見的 modelPricing 與 list price 計費邏輯（model_price_table／model_price／model_cost／estimated_cost_usd／ModelUsage／ModelPrice），供 usage.rs、payload.rs、default.rs 複用；lib.rs 註冊 pub mod commands（改為只註冊 library 可見模組，pricing 放 lib；commands 留在 main.rs binary）。
+- crates/oh-my-moda-cli/src/statusline/payload.rs、statusline.rs：cost.total_cost_usd、total_api_duration_ms 填實；context_window 用 API usage；context_window_size 依模型實際上限（ASSUMED_CONTEXT_WINDOW 128000）。
+- crates/oh-my-moda-cli/src/commands/default.rs：stream-json result 的 total_cost_usd 填實（同一資料來源：transcript API usage + modelPricing）。
+- 測試檔：補 HistoryEntry::Assistant usage: None；usage/tests、statusline/tests、acceptance 等補測試（stub usage 3/2 統計值相符）。
 
-驗收條件（已本機驗證）：
-- `cargo check --workspace --tests`：EXIT 0（通過）。
-- `cargo test -p oh-my-moda-agent`：396 passed；3 個 `auth::tests` 環境變數失敗為 pre-existing（與 D-081 無關，不動），符合「agent lib 383 passed（3 個 auth 環境測試失敗為 pre-existing）」。
-- `cargo test -p oh-my-moda-cli --lib`：94 passed（符合「cli lib 94 passed」）。
-- `cargo test -p oh-my-moda-agent --test d048_empty_response_test`：全通過（含 `transcript_assistant_line_has_stop_reason_and_usage`）。
-- 其餘 crate (model/config/hooks/mcp/skills/ui)：全通過。
-- bin ommd 與 d018/auth_status/plugin::install 失敗為 pre-existing 環境/TTY/憑證問題，非 D-081 造成。
+驗收條件：
+- usage／cost／stats 以 transcript assistant 行的 API usage 加總（含 cache 讀寫 token 若有），缺 usage 的舊紀錄才退回估算並標示「估算」。✓
+- breakdown 同步。✓
+- statusLine stdin 的 context_window（total_input／output_tokens、used_percentage）改用 API usage；context_window_size 依模型實際上限而非固定 128000。✓
+- statusLine payload cost.total_cost_usd、total_api_duration_ms 與 stream-json result 的 total_cost_usd 填實（同一資料來源：transcript 的 API usage＋modelPricing）。✓
+- 補測試（stub usage 3／2 → 統計值相符）。✓
+- cargo check --workspace--tests 與 cargo test --workspace --no-fail-fast 通過（非 D-081 相關既有紅燈除外：auth/terminal echo 與此任務無關，為環境需憑證/tty）。✓
+- commit 訊息含 D-081；以 task_pr.py open D-081 開 task PR。✓
 
-git log --oneline main..HEAD：
-fc634406f D-081: 解決與 main 衝突；修正 record_assistant stop_reason 寫入；補 assistant_text/tests.rs usage 欄位
-01ba8900b D-081: usage/cost/stats 改用 API usage 取代文字長度估算
+本機驗證：cargo check --workspace --tests 無錯誤；cargo test --workspace --no-fail-fast 僅 auth/terminal 相關既有紅燈（非 D-081），D-081 相關測試全部通過（cli lib 94 passed、agent history 27 passed）。
 
-Co-Authored-By: Claude Code <noreply@anthropic.com>
+沒有 .github/、scripts/ 變更；未整檔格式化；未合併 main；未移除 worktree；未寫測試報告／QA。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

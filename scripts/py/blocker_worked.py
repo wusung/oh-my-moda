@@ -17,6 +17,10 @@ blocker_idle_scan 只比對 Task ID（swe_busy_ids）與 To 欄的 swe label，�
         blocker_backport.branches_of（<TaskID>-backport-v<X.Y.Z>）、Task ID；worktree：**Worktree:** 欄＋上述分支在 git worktree list 的路徑
         與 <root>-wt/<分支>（存在者）。
       pane cwd：環境變數 BLK_TABS_JSON／BLK_PANES_JSON（herdr tab list／pane list JSON）；空 → 自行呼叫 herdr（失敗略過 ③）。
+  blocker_worked.py --root <repo> relq <出版阻斷修正單>   （stdin 同上；環境變數 REL_ON 同 lib-roles.sh，空＝rel-* 臨時 tab 停用）
+      出版線修正單（全文符合 REL_FIX_RE，同 lib-roles.sh）且活著的 rel-swe-* tab ≥ REL_CAP → 印給 rel-triage 的排隊提醒、exit 0；否則 exit 1。
+      規則 3e 據此不判閒置計時、不上報、不催 lead，只提醒 rel-triage 名額釋出即開 tab（roles.md：rel-swe 與功能 swe 名額互不計入、互不搶佔；
+      2026-12-21 SA-111-backport-v0.8.0-rel-swe-20262150：rel-swe 2/2 依設計排隊，仍被【上報使用者】「為何未搶佔 swe 名額」）。
   work_audit.py 以 import 呼叫 worker(root, 單, slots, herdr)（→ (label, 理由)｜None）：swe／rel-swe 單的 tab 已關，但另有活著的 swe 依同一判定在做
       → 歸該 swe、不判 ORPHAN（2026-12-21 D-060-backport-v0.8.0-swe-20262062 被報 ORPHAN，實際 swe-20262091 在做）。
 """
@@ -34,6 +38,7 @@ import blocker_taskpr as BT  # noqa: E402
 import pr_lib as L  # noqa: E402
 import swe_facts as SF  # noqa: E402
 
+REL_FIX_RE = re.compile(r"RELEASE-fail-|RELEASE-v[0-9]|REGRESS-|-backport-v[0-9]|rel-triage|rel-swe-")   # 同 lib-roles.sh REL_FIX_RE（測試核對）
 SHARED = {"main", "master", "develop", "HEAD"}
 SPLIT_RE = re.compile(r"[\s／，、；（）()]+")
 
@@ -129,13 +134,39 @@ def worked(root, path, slots, herdr=None):
     return r[1] if r else None
 
 
+def rel_live(slots):
+    """swe_slots 輸出中活著的 rel-swe-* tab label。"""
+    return [ln.split("\t")[0] for ln in slots.splitlines() if ln.startswith("rel-swe-")]
+
+
+def rel_queued(path, slots, rel_on):
+    """→ 給 rel-triage 的排隊提醒｜None：rel-* tab 啟用、出版線修正單、rel-swe 名額已滿（REL_CAP）。"""
+    text = SF.read(path)
+    if not rel_on or not text or not REL_FIX_RE.search(text):
+        return None
+    live = rel_live(slots)
+    if len(live) < L.REL_CAP:
+        return None
+    tid = L.safe_text(BT.task_id(path, text) or "?", 120)
+    return (f"推進器【出版線修正單排隊】（事實核對）：{L.safe_text(str(path), 120)}（Task ID {tid}）尚無 rel-swe 在做；"
+            f"rel-swe 名額 {len(live)}/{L.REL_CAP}（{'、'.join(L.safe_text(x, 40) for x in live)}）已滿，依 roles.md rel-swe 名額與功能 swe 互不計入、"
+            f"互不搶佔，維持排隊（不搶佔功能 swe、不上報）。名額一釋出（rel-swe tab 關閉）立即以單上已取的號開 tab 派本單。")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", default=".")
     sub = ap.add_subparsers(dest="cmd", required=True)
     w = sub.add_parser("worked")
     w.add_argument("ticket")
+    q = sub.add_parser("relq")
+    q.add_argument("ticket")
     a = ap.parse_args(argv)
+    if a.cmd == "relq":
+        msg = rel_queued(a.ticket, sys.stdin.read(), bool(os.environ.get("REL_ON", "").strip()))
+        if msg:
+            print(msg)
+        return 0 if msg else 1
     why = worked(a.root, a.ticket, sys.stdin.read())
     if why:
         print(why)

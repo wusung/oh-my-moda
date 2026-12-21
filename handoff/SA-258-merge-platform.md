@@ -30,3 +30,5 @@ PR #565 review agent FAIL（SA-258-verify-fail.md §重驗）：`/device/token` 
 - AC-252-02：公司登入不得要求 apiKeyHelper 指令碼（實作不涉 apiKeyHelper）。
 
 本機驗證：cargo check --workspace --tests 通過；device_code_flow 3/3、oh-my-moda-config 全通過；auth::tests 3 與 oh-my-moda-cli auth_status 為 main 上 pre-existing failure（與本改動無關，見基準 commit 75a25c66e）。
+
+**已合入：** PR #565 34538a77f4594a3f9eff7b5f2916e5604744772b（pr_merge.py）
