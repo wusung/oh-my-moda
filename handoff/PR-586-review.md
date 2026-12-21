@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-586-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f076b47c3f9e6b919ac47549d30e6ff522d6a0b3
+**Review：** PASS
+
+D-089 判定摘要：模型層 thinking block 解析（anthropic SSE thinking/redacted_thinking/thinking_delta/signature_delta、JSON 本體、moda reasoning_content/reasoning）、請求參數（MAX_THINKING_TOKENS 優先、alwaysThinkingEnabled 預設 31999、0 關閉、clamp 到 1024～max_tokens-1、OMMD_DEBUG 輸出）、續回合回送（thinking 置於 text/tool_use 之前、is_replayable 過濾無簽章、moda 端點移除 thinking_blocks）、stream-json 與 --forward-subagent-text 輸出 thinking，皆與 D-089 驗收條件及說明一致。cargo check 與全工作區測試（845＋1131，0 失敗）皆通過；module_lint 基準已按 loop_.rs 1175→1174 下修。未發現正確性 bug、既有行為刪除、與任務無關改動、備份暫存檔或憑證問題。
