@@ -39,3 +39,5 @@ Task ID：D-088
 - 非 Unix 平台沒有 stdin poll，通知在下一次輸入後才交付。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #584 5edb7bc5e8f7c790db8bd45095f2d02bb1de0a10（pr_merge.py）
