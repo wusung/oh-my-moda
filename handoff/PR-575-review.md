@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-575-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 6d38e65783861800415a9cd675bb88a8551f1e72
+**Review：** PASS
+
+本 PR 將 swe-ommd 三腳本（start/ensure/reload）的 `--permission-prompts auto/user` 替換為 `--permission-mode`：`auto` 對應 `bypassPermissions`，`user` 對應 `default`，並新增 `lib-roles.sh` 的 `ommd_perm_flags()` 輔助函數。前置條件已滿足：部署版 `0.9.0-rc.4`（hash 05f4f5c8d）已納入 D-057/D-058/SA-043，CLI 與設定皆認 `bypassPermissions`，舊 `auto` 別名已棄用警告，不會導致 swe-ommd 啟動失敗。diff 四檔一致、無憑證外洩、無備份暫存檔、無衝突標記、無資源／策略路徑、無無關改動，可合入 main。
