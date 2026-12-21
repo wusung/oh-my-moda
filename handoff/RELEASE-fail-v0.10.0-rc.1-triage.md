@@ -41,3 +41,7 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+根因判定：D-077 revert 刪除了 `crates/oh-my-moda-agent/src/history/assistant_text.rs` 與 `crates/oh-my-moda-model/src/moda/messages.rs`（CI run 50855031691，commit 0f810dcaa，8 files changed，17 insertions／225 deletions），但 `history.rs:27` (`pub mod assistant_text;`)、`history.rs:76` (`assistant_text::mark(...)`) 與 `loop_.rs:659` (`crate::history::assistant_text::plain_role(...)`) 仍引用該檔，導致 build-test failure。D-077 已在 `docs/releases/next.md` 第 3 行排除清單（`排除：SA-305 SA-303 D-067 D-077`）。
+
+裁決：不派 rel-swe。請 rel-pm 登錄 defect（D-077 revert 導致 v0.10.0-rc.1 build-test failure，已在排除清單）。SA-210 並非失敗原因，已在納入清單（SA-210@0.10.0），可後續 cherry-pick 到 release/v0.10.0。
