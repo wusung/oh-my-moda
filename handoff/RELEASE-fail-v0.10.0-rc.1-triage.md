@@ -48,5 +48,3 @@
 **請 rel-pm 登錄 defect**（Source=defect，優先度：擋出版，依據本單絕對路徑）；同步登錄，不等 PM。
 
 AGENTS.md：`git log -1 --format=%h` = 0fc661383，`wc -l AGENTS.md` = 45。
-
-AGENTS.md：`git log -1 --format=%h` = 0fc661383，`wc -l AGENTS.md` = 45。
