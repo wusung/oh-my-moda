@@ -52,3 +52,9 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**不需修：** SA-180-backport-v0.9.0 已完成並封存（`BACKPORT OK SA-180-backport-v0.9.0 2ec9f100c3a7`，`--allow-sensitive`），worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.9.0/oh-my-moda` 乾淨，HEAD `2ec9f100c`（Merge pull request #549 from wusung/SA-180-swe-20262097），基底 `v0.9.0-rc.4`。登記表 `/home/ubuntu/.local/state/oh-my-moda/release/backports` 已有記錄。v0.9.0-rc.5 出版阻斷已解除（SA-180 為唯一 blocker）。
+
+後續 forward-merge 到 main（`RELEASE-v0.9.0-sa180-cherrypick`、`git cherry-pick -x 2ec9f100c`、走一般批次）非 rel-triage 職責，由批次合併流程處理。
+
+AGENTS.md：`git log -1 --format=%h` = 0fc661383，`wc -l AGENTS.md` = 45。
