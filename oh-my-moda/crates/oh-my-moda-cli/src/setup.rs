@@ -340,6 +340,10 @@ pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> 
                 .or_else(crate::commands::setup_token::load_setup_token)
         }),
     )
+    .with_default_thinking_budget(
+        oh_my_moda_config::always_thinking::enabled()
+            .then_some(oh_my_moda_model::thinking::DEFAULT_BUDGET_TOKENS),
+    )
 }
 
 /// Fail-fast validation for an explicit `--model` flag: the requested model

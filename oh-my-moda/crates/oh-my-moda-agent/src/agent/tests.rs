@@ -35,7 +35,7 @@ impl Model for CapturingModel {
     ) -> Result<Generation, anyhow::Error> {
         self.prompts.lock().unwrap().push(prompt.to_string());
         Ok(Generation {
-            usage: None,
+            thinking: Vec::new(), usage: None,
             text: "OK".to_string(),
             tool_calls: Vec::new(),
         })

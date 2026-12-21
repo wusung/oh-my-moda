@@ -31,7 +31,7 @@ impl Model for MockModel {
             .get(idx)
             .cloned()
             .unwrap_or_else(|| Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: "done".to_string(),
                 tool_calls: Vec::new(),
             });
@@ -59,7 +59,7 @@ impl Model for MockModel {
         let generation = self.generate(_prompt, _tools).await?;
         let stream = stream::once(async move {
             Ok(GenerationChunk {
-                text: Some(generation.text.clone()),
+                thinking: None, text: Some(generation.text.clone()),
                 tool_calls: Some(generation.tool_calls.clone()),
             })
         });

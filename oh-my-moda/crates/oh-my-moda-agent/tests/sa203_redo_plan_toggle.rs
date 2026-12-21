@@ -27,11 +27,11 @@ struct ScriptedModel {
 impl ScriptedModel {
     fn new(tool: &str, args: Value) -> Arc<Self> {
         let call = Generation {
-            usage: None,
+            thinking: Vec::new(), usage: None,
             text: String::new(),
             tool_calls: vec![ToolCall { id: "c1".into(), name: tool.into(), args }],
         };
-        let done = Generation { usage: None, text: "done".into(), tool_calls: Vec::new() };
+        let done = Generation { thinking: Vec::new(), usage: None, text: "done".into(), tool_calls: Vec::new() };
         Arc::new(Self { replies: Mutex::new(vec![done, call]) })
     }
 }
@@ -40,7 +40,7 @@ impl ScriptedModel {
 impl Model for ScriptedModel {
     async fn generate(&self, _p: &str, _t: Option<Vec<Value>>) -> anyhow::Result<Generation> {
         let mut r = self.replies.lock().unwrap();
-        Ok(r.pop().unwrap_or(Generation { usage: None, text: "done".into(), tool_calls: Vec::new() }))
+        Ok(r.pop().unwrap_or(Generation { thinking: Vec::new(), usage: None, text: "done".into(), tool_calls: Vec::new() }))
     }
     async fn stream(
         &self,
@@ -49,7 +49,7 @@ impl Model for ScriptedModel {
     ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
         let g = self.generate(p, t).await?;
         Ok(Box::pin(futures::stream::once(async move {
-            Ok(GenerationChunk { text: Some(g.text), tool_calls: Some(g.tool_calls) })
+            Ok(GenerationChunk { thinking: None, text: Some(g.text), tool_calls: Some(g.tool_calls) })
         })))
     }
 }

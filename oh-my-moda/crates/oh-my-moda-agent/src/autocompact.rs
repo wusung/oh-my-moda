@@ -18,7 +18,7 @@ use oh_my_moda_config::autocompact_window::{
 };
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::{Generation, ToolCall};
-use crate::history::estimate_tokens;
+use crate::history::{estimate_tokens, thinking_tokens};
 
 /// NFR-094-03：自動壓縮關閉且上下文已滿時的明確提示。
 pub const OFF_FULL_NOTICE: &str =
@@ -69,7 +69,7 @@ pub fn parse_autocompact(value: &str) -> AutocompactConfig {
 
 /// Estimate tokens for one `Generation`.
 fn generation_tokens(g: &Generation) -> u64 {
-    let mut t = estimate_tokens(&g.text);
+    let mut t = estimate_tokens(&g.text) + thinking_tokens(&g.thinking);
     for tc in &g.tool_calls {
         t += estimate_tokens(&tc.id)
             + estimate_tokens(&tc.name)
@@ -101,7 +101,7 @@ fn compress_history(history: &[Generation], keep: usize) -> Vec<Generation> {
     );
     let mut result = Vec::with_capacity(recent.len() + 1);
     result.push(Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
         text: summary,
         tool_calls: Vec::new(),
     });

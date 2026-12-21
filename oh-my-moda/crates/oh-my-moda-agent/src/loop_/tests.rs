@@ -26,7 +26,7 @@ impl Model for MockModel {
             Ok(resp)
         } else {
             Ok(Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
                 text: "I'm not sure how to help with that.".to_string(),
                 tool_calls: Vec::new(),
             })
@@ -43,7 +43,7 @@ impl Model for MockModel {
         // For simplicity, we'll just convert our generate response to a stream
         let generation = self.generate(_prompt, _tools).await?;
         let stream = futures::stream::once(async move { Ok(oh_my_moda_model::traits::GenerationChunk {
-            text: Some(generation.text),
+            thinking: None, text: Some(generation.text),
             tool_calls: Some(generation.tool_calls),
         }) });
         Ok(Box::pin(stream))
@@ -90,7 +90,7 @@ async fn test_tool_calling_flow() {
     let mock_model = MockModel {
         responses: vec![
             Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
                 text: "I'll use the test tool to process this input.".to_string(),
                 tool_calls: vec![ToolCall {
                     id: "call_1".to_string(),
@@ -99,7 +99,7 @@ async fn test_tool_calling_flow() {
                 }],
             },
             Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
                 text: "The test tool processed 'hello world' and returned: Processed: hello world".to_string(),
                 tool_calls: Vec::new(),
             }
@@ -141,7 +141,7 @@ fn loop_with_mode(mode: PermissionMode) -> AgenticLoop {
     let settings = Arc::new(settings);
     let mock_model = MockModel {
         responses: vec![Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
             text: "Test response".to_string(),
             tool_calls: Vec::new(),
         }],
@@ -198,7 +198,7 @@ async fn test_tool_description() {
     let settings = Arc::new(Settings::default());
     let mock_model = MockModel {
         responses: vec![Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
             text: "Test response".to_string(),
             tool_calls: Vec::new(),
         }],
@@ -310,7 +310,7 @@ fn tool_call_model(tool_name: &str, args: Value) -> MockModel {
     MockModel {
         responses: vec![
             Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
                 text: "calling the tool".to_string(),
                 tool_calls: vec![ToolCall {
                     id: "call_1".to_string(),
@@ -319,7 +319,7 @@ fn tool_call_model(tool_name: &str, args: Value) -> MockModel {
                 }],
             },
             Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
                 text: "done".to_string(),
                 tool_calls: Vec::new(),
             },
@@ -473,7 +473,7 @@ fn format_messages_serializes_arguments_to_json_string() {
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
     let messages = vec![Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
         text: "calling tool".to_string(),
         tool_calls: vec![ToolCall {
             id: "call_1".to_string(),
@@ -498,7 +498,7 @@ fn format_messages_keeps_string_arguments_verbatim() {
 
     let raw = "{\"already\":\"a json string\"}".to_string();
     let messages = vec![Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
         text: "calling tool".to_string(),
         tool_calls: vec![ToolCall {
             id: "call_2".to_string(),
@@ -522,12 +522,12 @@ fn format_messages_with_system_prompt() {
 
     let messages = vec![
         Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
             text: "You are a helpful assistant.".to_string(),
             tool_calls: Vec::new(),
         },
         Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
             text: "Hello, how are you?".to_string(),
             tool_calls: Vec::new(),
         },
@@ -548,7 +548,7 @@ fn format_messages_without_system_prompt() {
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
     let messages = vec![Generation {
-    usage: None,
+    thinking: Vec::new(), usage: None,
         text: "Hello, how are you?".to_string(),
         tool_calls: Vec::new(),
     }];
@@ -572,7 +572,7 @@ pub(super) fn allow_bash_settings() -> Arc<Settings> {
 fn repeated_tool_call_model(tool_name: &str, args: Value, repeats: usize) -> MockModel {
     let responses = (0..repeats)
         .map(|i| Generation {
-            usage: None,
+            thinking: Vec::new(), usage: None,
             text: format!("calling {i}"),
             tool_calls: vec![ToolCall {
                 id: format!("call_{i}"),
@@ -587,7 +587,7 @@ fn repeated_tool_call_model(tool_name: &str, args: Value, repeats: usize) -> Moc
 fn distinct_tool_call_model(tool_name: &str, n: usize) -> MockModel {
     let responses = (0..n)
         .map(|i| Generation {
-            usage: None,
+            thinking: Vec::new(), usage: None,
             text: format!("calling {i}"),
             tool_calls: vec![ToolCall {
                 id: format!("call_{i}"),
@@ -685,7 +685,7 @@ enum MockOutcome {
 impl MockOutcome {
     fn text(s: &str) -> Self {
         MockOutcome::Gen(Generation {
-            usage: None,
+            thinking: Vec::new(), usage: None,
             text: s.to_string(),
             tool_calls: Vec::new(),
         })
@@ -930,7 +930,7 @@ async fn fallback_next_turn_starts_at_primary() {
 async fn fallback_sticky_within_turn_across_tool_iterations() {
     // FR-174-07：同一 turn 內切換後黏著；後續 tool 迭代沿用鏈上模型
     let tool_call = Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
         text: "calling tool".to_string(),
         tool_calls: vec![ToolCall {
             id: "call_1".to_string(),
