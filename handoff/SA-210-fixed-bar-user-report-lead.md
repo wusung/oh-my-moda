@@ -14,9 +14,7 @@
 3. 版本歸屬由 lead／PM 依 release.md 決定（v0.9.0 backport 或排入 v0.10.0）。
 4. 每步附指令輸出；不以報告宣稱 PASS 作為完成依據。
 **Reply:**
-已派出 SA-210 交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20262152.md
-swe 實例：swe-20262152（tab wD:t2HS，pane wD:p2KR，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20262152/oh-my-moda，branch SA-210-swe-20262152 從 main 開）。
-派工方式：搶佔 D-081（Medium）swe 名額，D-081 half-done diff 已備份 handoff/backup/D-081/，D-081 task PR 紀錄 handoff/D-081-merge-platform.md 已產出，tab wD:t2H1 已關閉釋放名額。
+**Done：** SA-210 已派出，交接單絕對路徑：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20262152.md
+swe 實例：swe-20262156（tab wD:t2HX，pane wD:p2KW，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20262152/oh-my-moda，branch SA-210-swe-20262152 從 main 開），agent 狀態 working，正在執行交接單 Steps（讀筆記→驗收條件→用戶回報/PM 優先單→改程式碼固定底部輸入區＋sa210_pty.py→cargo check/test→commit→task_pr.py open SA-210）。
+舊單 swe-20262152 已結案（0 commit、worktree 乾淨），tab wD:t2HS 已關閉釋放名額；D-081 half-done diff 已備份 handoff/backup/D-081/，D-081 task PR 紀錄 handoff/D-081-merge-platform.md 已產出，PR #552 已由 #578 取代（pr_close.py 552 --superseded-by 578）。
 SA-210 為全專案第一優先（使用者 2026-12-21「這個功能很重要。優先排最上線」），backlog 已改 Pending/Highest（commit 94af7f316）。
-
-## Reply

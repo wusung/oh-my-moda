@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-579-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f9045d990d6ee207cad39b3669c1da6c0d2e0519
+**Review：** PASS
+
+變更僅在 CLOSE_RE 新增 `收尾完成`（與 pr_pump 停止提醒條件一致），三檔同步更新（reference 說明、close_marker.py 正則、test_close_marker.py 測試案例）；無正確性缺陷、無行為刪除、無無關改動、無防護繞過、無憑證外洩，reference 檔已同步。
