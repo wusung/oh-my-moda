@@ -24,6 +24,8 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+pub mod assistant_text;
+
 /// Prefix used to tag the truncation marker message so
 /// `format_messages_for_openai` can route it to the system channel
 /// (NFR-010-06: the marker is not disguised as a user/assistant message).
@@ -70,7 +72,11 @@ impl HistoryEntry {
             },
             HistoryEntry::Assistant { text, tool_calls } => Generation {
                 usage: None,
-                text: text.clone(),
+                text: if tool_calls.is_empty() {
+                    assistant_text::mark(text)
+                } else {
+                    text.clone()
+                },
                 tool_calls: tool_calls
                     .iter()
                     .map(|tc| oh_my_moda_model::traits::ToolCall {
