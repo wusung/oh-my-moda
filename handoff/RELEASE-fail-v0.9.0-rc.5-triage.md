@@ -55,8 +55,10 @@
 
 SA-210-backport-v0.9.0 已封存（BACKPORT OK SA-210-backport-v0.9.0 38fca2100211），SA-110-backport-v0.9.0 已封存（BACKPORT OK SA-110-backport-v0.9.0 1631f1c2d3bd），兩者 forward-merge 到 main 待處理。
 
-當前出版阻斷為 SA-180：cherry-pick 905d32c3b 到 release/v0.9.0 衝突（`crates/oh-my-moda-agent/src/loop_.rs`、`scripts/module-baseline.json`）。已建立 backport 分支 SA-180-backport-v0.9.0（基底 v0.9.0-rc.4，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.9.0，clean 於 v0.9.0-rc.4 切點）。交接單：handoff/SA-180-backport-v0.9.0-rel-swe-20262111.md（rel-swe-20262124，tab wD:t2FX，pane wD:p2HT，已 dispatch）。
+當前出版阻斷為 SA-180：cherry-pick 905d32c3b 到 release/v0.9.0 衝突（`crates/oh-my-moda-agent/src/loop_.rs`、`scripts/module-baseline.json`）。已建立 backport 分支 SA-180-backport-v0.9.0（基底 v0.9.0-rc.4，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.9.0，clean 於 v0.9.0-rc.4 切點）。交接單：handoff/SA-180-backport-v0.9.0-rel-swe-20262111.md（rel-swe-20262125，tab wD:t2FY，pane wD:p2HV，已 dispatch）。
 
-**阻礙**：五次派遣 rel-swe（rel-swe-20262111、rel-swe-20262113、rel-swe-20262115、rel-swe-20262124）皆立即命中每週用量上限（You've hit your weekly limit · resets 2am），無法執行 `git cherry-pick 905d32c3b`。SA-180 backport 分支已就緒（clean 於 v0.9.0-rc.4），僅缺 swe 執行 cherry-pick＋衝突解決＋commit＋cargo check/test。rel-swe-20262098 (SA-210) 為 done 狀態，名額可用（1/2），但新開 rel-swe tab 同樣命中用量上限。
+**阻礙**：六次派遣 rel-swe（rel-swe-20262111、rel-swe-20262113、rel-swe-20262115、rel-swe-20262124、rel-swe-20262125）皆立即命中每週用量上限（You've hit your weekly limit · resets 2am），無法執行 `git cherry-pick 905d32c3b`。SA-180 backport 分支已就緒（clean 於 v0.9.0-rc.4），僅缺 swe 執行 cherry-pick＋衝突解決＋commit＋cargo check/test。rel-swe-20262098 (SA-210) 為 done 狀態，名額可用（1/2），但新開 rel-swe tab 同樣命中用量上限。
+
+依 TRIAGE-procedure.md「資源上限」上報使用者：需解除 rel-swe 用量限制或提供可執行的 swe 資源，否則 v0.9.0-rc.5 將持續卡於 SA-180 cherry-pick 衝突。
 
 依 TRIAGE-procedure.md「資源上限」上報使用者：需解除 rel-swe 用量限制或提供可執行的 swe 資源，否則 v0.9.0-rc.5 將持續卡於 SA-180 cherry-pick 衝突。
