@@ -24,6 +24,8 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+pub mod assistant_text;
+
 /// Prefix used to tag the truncation marker message so
 /// `format_messages_for_openai` can route it to the system channel
 /// (NFR-010-06: the marker is not disguised as a user/assistant message).
@@ -72,7 +74,11 @@ impl HistoryEntry {
             },
             HistoryEntry::Assistant { text, tool_calls, usage } => Generation {
                 usage: usage.clone(),
-                text: text.clone(),
+                text: if tool_calls.is_empty() {
+                    assistant_text::mark(text)
+                } else {
+                    text.clone()
+                },
                 tool_calls: tool_calls
                     .iter()
                     .map(|tc| oh_my_moda_model::traits::ToolCall {
@@ -321,10 +327,17 @@ impl HistoryRecorder {
         if !self.file_ok {
             return;
         }
-        if let Ok(line) = serde_json::to_string(&entry) {
-            if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
-                let _ = writeln!(f, "{}", line);
-            }
+        let Ok(mut value) = serde_json::to_value(&entry) else {
+            return;
+        };
+        if let Some(u) = generation.usage {
+            value["stop_reason"] = u.stop_reason.map(|r| r.as_str()).into();
+        }
+        let Ok(line) = serde_json::to_string(&value) else {
+            return;
+        };
+        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
+            let _ = writeln!(f, "{}", line);
         }
     }
 }

@@ -29,3 +29,7 @@ Commits (main..HEAD):
 不合併 PR、不移除 worktree、不直接執行 gh、不 prompt platform。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #549 905d32c3bc2320e161de55838fc3939deb1a0bc2（pr_merge.py）
+
+**已合入：** PR #549 905d32c3bc2320e161de55838fc3939deb1a0bc2（pr_merge.py）

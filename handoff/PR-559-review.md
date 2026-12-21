@@ -1,0 +1,25 @@
+**Task ID:** PR-559-review
+**From:** 推進器（review-start.sh，自動）
+**To:** review（非常駐 tab）
+**Background:** 任務 D-077 的 PR #559（swe 分支 `D-077-swe-20262117`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
+**PR head：** 6c9cfb8dd6ab5e70651c6e2c679e79ac875c184b
+**Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-559/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
+
+## 本批任務
+| Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
+|---|---|---|---|
+| D-077 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-077-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-559/PR.diff | 225／17 |
+
+**Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
+1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-559/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-559/files.txt：記下自動檢查列出的項目與改了哪些檔。
+2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
+3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
+4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。有疑義但不確定是缺陷 → 分類寫「需求待釐清」。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `6c9cfb8dd6ab5e70651c6e2c679e79ac875c184b`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-559-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
+
+## Reply（review 判定寫在此行之後）
+**Head：** 6c9cfb8dd6ab5e70651c6e2c679e79ac875c184b
+**Review：** PASS
+
+D-077 三 commit（28bf87ff2、2a3c47fab、6c9cfb8dd）、8 檔 225 增／17 刪，全部落在合併單宣告範圍：assistant_text 哨標與 plain_role（TRUNCATION → assistant 前綴 → first_with_system → user）使注入歷史的 assistant 純文字在 format_messages_for_openai 判為 assistant 而非 user；to_generation 僅在 Assistant 無 tool_calls 時打標，有 tool_calls 時不變；loop_.rs 後續 TOOL_CALL_ID／TOOL_CALL_ERROR 分支仍可將 role 覆寫為 tool。moda 路徑 prompt_messages 直接展開訊息陣列、role 與 tool_call_id 配對保留、tool 訊息移除 ommd 內部 is_error、非陣列／空陣列回單一 user。單元測試 8＋5 與驗收條件對齊；scripts/module-baseline.json 的 loop_.rs 基線 1184→1180 為 --write-baseline 產出的任務內基線維護，非無關改動。未發現正確性缺陷（邏輯錯、使用者輸入 unwrap/panic、錯誤被吞掉）、未刪除既有行為、無與任務無關改動、無 scripts／hooks 行為變更、無備份暫存檔、無巢狀重複目錄、crates/ 外無 .rs、無憑證。Head 與 diff 一致（6c9cfb8dd）。cargo check / module_lint 結果由合併單記載通過；CI 的 build/test/lint/merge-guard 由腳本另行判定，本 tab 僅審查、不執行。

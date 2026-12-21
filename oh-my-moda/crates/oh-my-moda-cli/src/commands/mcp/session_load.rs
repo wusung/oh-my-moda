@@ -4,7 +4,7 @@
 //! |---------|------------------------------------------------|
 //! | local   | `~/.ommd.json` 的 `projects.<cwd>.mcpServers`  |
 //! | project | `<cwd>/.mcp.json`                              |
-//! | user    | `~/.claude/mcp.json`                           |
+//! | user    | `~/.claude.json`（頂層 mcpServers；舊檔 ~/.claude/mcp.json 僅讀相容）|
 //!
 //! - 同名伺服器優先序：local > project > user；`--mcp-config` 的同名條目再覆蓋 scope。
 //! - `--strict-mcp-config`：不載入任何 scope（由呼叫端略過本模組）。

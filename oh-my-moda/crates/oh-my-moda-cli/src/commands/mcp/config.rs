@@ -1,4 +1,4 @@
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -9,7 +9,8 @@ mod compat;
 pub mod local_store;
 mod project_file;
 
-/// MCP 伺服器註冊檔的單一伺服器定義（與 ~/.claude/mcp.json 及專案 .mcp.json 相容）。
+/// MCP 伺服器註冊檔的單一伺服器定義（與 ~/.claude.json 頂層 mcpServers 及專案 .mcp.json 相容；
+/// 舊檔 ~/.claude/mcp.json 僅保留讀取相容，不寫入、不自動遷移）。
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct McpServerConfig {
     /// 傳輸方式：stdio|sse|http|websocket。寫入欄位名為 `type`（與 Claude Code 相同）；
@@ -48,13 +49,6 @@ pub struct McpServerConfig {
     pub rejected: bool,
 }
 
-/// 磁碟上配置檔的頂層形狀：{ "mcpServers": { ... } }（只用於寫入；讀取見 `compat`）。
-#[derive(Debug, Default, Serialize, PartialEq, Eq)]
-struct McpConfigFile {
-    #[serde(default, rename = "mcpServers")]
-    pub servers: BTreeMap<String, McpServerConfig>,
-}
-
 /// 伺服器所在的範圍。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
@@ -87,16 +81,23 @@ impl Scope {
 /// 傳回指定範圍的配置檔路徑。
 /// - local：~/.ommd.json（`projects.<cwd>.mcpServers`，D-053；對應 Claude Code 的 ~/.claude.json）
 /// - project：目前工作目錄的 .mcp.json
-/// - user：~/.claude/mcp.json
+/// - user：~/.claude.json 頂層 `mcpServers`（與 Claude Code 一致；舊檔 ~/.claude/mcp.json 僅保留讀取相容）
 pub fn config_path_for_scope(scope: Scope, cwd: &Path) -> PathBuf {
     match scope {
         Scope::Local => local_store::state_path(),
         Scope::Project => cwd.join(".mcp.json"),
         Scope::User => dirs::home_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join(".claude")
-            .join("mcp.json"),
+            .join(".claude.json"),
     }
+}
+
+/// user scope 舊檔路徑（v0.10.x，僅讀相容，不寫入、不自動遷移）。
+fn old_user_config_path() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".claude")
+        .join("mcp.json")
 }
 
 /// 讀取配置檔（不存在則回傳空映射）。
@@ -115,8 +116,55 @@ pub fn load_config(path: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
 pub fn load_scope(scope: Scope, cwd: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
     match scope {
         Scope::Local => local_store::load(cwd),
-        _ => load_config(&config_path_for_scope(scope, cwd)),
+        Scope::User => load_user_scope(cwd),
+        Scope::Project => load_config(&config_path_for_scope(scope, cwd)),
     }
+}
+
+/// user scope 讀取：新位置 `~/.claude.json` 頂層 `mcpServers` 為主，舊檔
+/// `~/.claude/mcp.json` 作為 v0.10.x 的讀取相容（同名以新位置為準，不自動遷移）。
+/// 舊檔有項目時，每個行程以 stderr 印一次 deprecation。
+pub(crate) fn load_user_scope(cwd: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
+    let new_path = config_path_for_scope(Scope::User, cwd);
+    let old_path = old_user_config_path();
+    let mut servers = load_config(&new_path)?;
+    let old = load_config(&old_path)?;
+    if !old.is_empty() {
+        print_user_mcp_deprecation_once(&old_path);
+    }
+    for (name, cfg) in old {
+        servers.entry(name).or_insert(cfg);
+    }
+    Ok(servers)
+}
+
+/// 只讀 user scope 新位置（~/.claude.json），不併入舊檔；供寫入側使用，
+/// 避免把舊檔條目自動遷移進新位置。
+pub(crate) fn load_user_new_only(cwd: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
+    load_config(&config_path_for_scope(Scope::User, cwd))
+}
+
+/// scope 寫入前準備：回傳該 scope 條目（供寫入）。user scope 讀取含舊檔相容
+/// 僅做重複檢查，寫入只碰新位置（不自動遷移舊檔條目）。名稱在可見集合
+/// 已存在則回報錯誤。
+pub(crate) fn prepare_add(scope: Scope, cwd: &Path, location: &str, name: &str) -> Result<BTreeMap<String, McpServerConfig>> {
+    let (servers, visible) = match scope {
+        Scope::User => (load_user_new_only(cwd)?, load_user_scope(cwd)?),
+        _ => {
+            let s = load_scope(scope, cwd)?;
+            (s.clone(), s)
+        }
+    };
+    if visible.contains_key(name) {
+        bail!(
+            "MCP server '{}' 已存在於 {}（scope={}），請先用 'ommd mcp remove {}' 移除或改用其他名稱",
+            name,
+            location,
+            scope.as_str(),
+            name
+        );
+    }
+    Ok(servers)
 }
 
 /// 寫入指定範圍的伺服器（local 只改 ~/.ommd.json 的本專案 mcpServers，保留其他鍵；
@@ -138,18 +186,116 @@ pub fn scope_location(scope: Scope, cwd: &Path) -> String {
     }
 }
 
-/// 寫入配置檔（建立父目錄，以 JSON 格式寫入）。
+/// 寫入 user scope 配置檔（~/.claude.json）。
+/// 只改 `mcpServers`，保留檔內其他所有鍵與未知欄位（讀→改 mcpServers→暫存檔＋rename
+/// 原子寫回）；權限沿用原檔；檔不存在時建立只含 mcpServers 的物件。
 pub fn save_config(path: &Path, servers: &BTreeMap<String, McpServerConfig>) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create dir {}", parent.display()))?;
     }
-    let file = McpConfigFile {
-        servers: servers.clone(),
+    // 不凭空建立空檔：移除最後一條時，新位置不存在則不寫入。
+    if servers.is_empty() && !path.exists() {
+        return Ok(());
+    }
+    let mut existing: serde_json::Value = if path.exists() {
+        let content = fs::read_to_string(path)
+            .with_context(|| format!("failed to read MCP config {}", path.display()))?;
+        serde_json::from_str(&content)
+            .with_context(|| format!("invalid MCP config JSON: {}", path.display()))?
+    } else {
+        serde_json::json!({})
     };
-    let content = serde_json::to_string_pretty(&file)?;
-    fs::write(path, content)
-        .with_context(|| format!("failed to write MCP config {}", path.display()))?;
+    let object = existing
+        .as_object_mut()
+        .ok_or_else(|| anyhow!("{} 的根節點必須是 JSON 物件", path.display()))?;
+    object.insert("mcpServers".to_string(), serde_json::to_value(servers)?);
+    let content = serde_json::to_string_pretty(&existing)?;
+    // 原子寫回：同目錄暫存檔＋rename，權限沿用原檔（不存在則 0600）。
+    let mode = {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            path.metadata()
+                .ok()
+                .and_then(|m| Some(m.permissions().mode()))
+                .unwrap_or(0o600)
+        }
+        #[cfg(not(unix))]
+        {
+            0o600u32
+        }
+    };
+    write_config_atomic(path, &content, mode)?;
+    Ok(())
+}
+
+/// 同目錄暫存檔＋rename 原子寫回；寫入前 sync，失敗時清理暫存檔。
+fn write_config_atomic(path: &Path, content: &str, mode: u32) -> Result<()> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| ".claude.json".to_string());
+    let tmp = dir.join(format!("{file_name}.tmp-{}", std::process::id()));
+    let result = (|| -> Result<()> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            let mut file = fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(true)
+                .mode(mode)
+                .open(&tmp)
+                .with_context(|| format!("failed to open {}", tmp.display()))?;
+            file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+            file.write_all(content.as_bytes())?;
+            file.sync_all()?;
+        }
+        #[cfg(not(unix))]
+        {
+            let mut file = fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(true)
+                .open(&tmp)
+                .with_context(|| format!("failed to open {}", tmp.display()))?;
+            file.write_all(content.as_bytes())?;
+            file.sync_all()?;
+        }
+        fs::rename(&tmp, path)
+            .with_context(|| format!("failed to rename {} to {}", tmp.display(), path.display()))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result
+}
+
+/// 舊檔 deprecation 訊息每個行程只印一次。
+static USER_MCP_DEPRECATION_WARNED: std::sync::Once = std::sync::Once::new();
+
+fn print_user_mcp_deprecation_once(old_path: &Path) {
+    USER_MCP_DEPRECATION_WARNED.call_once(|| {
+        eprintln!(
+            "ommd: MCP user scope 舊檔 {} 仍有伺服器，已不再自動讀寫；ommd user scope 現在於 ~/.claude.json 的頂層 mcpServers（與 Claude Code 一致）。舊檔不會自動遷移，請以 `ommd mcp add -s user <名稱>` 重新加入伺服器。",
+            old_path.display()
+        );
+    });
+}
+
+/// 移除 user scope 舊檔（~/.claude/mcp.json）的同名條目；檔不存在或無該名稱則不動作。
+/// 舊檔其餘鍵與條目保留，不自動遷移。
+pub fn remove_from_old_user_config(name: &str, cwd: &Path) -> Result<()> {
+    let old_path = old_user_config_path();
+    if !old_path.exists() {
+        return Ok(());
+    }
+    let mut servers = load_config(&old_path)?;
+    if servers.remove(name).is_some() {
+        save_config(&old_path, &servers)?;
+    }
     Ok(())
 }
 
