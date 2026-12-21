@@ -12,6 +12,7 @@
 
 use crate::commands::recap::{self, should_show_auto_recap};
 use oh_my_moda_agent::cli_session_store::SessionStore;
+use oh_my_moda_agent::code_review::background::BackgroundReviews;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
@@ -130,7 +131,11 @@ pub(crate) enum WatchOutcome {
 }
 
 /// 提示列等待輸入時的焦點監看（只在具資格的互動 TTY 上進行）。
-pub(crate) fn watch_idle_focus(recap: &mut AutoRecap, session: Option<Uuid>) -> WatchOutcome {
+pub(crate) fn watch_idle_focus(
+    recap: &mut AutoRecap,
+    session: Option<Uuid>,
+    reviews: &BackgroundReviews,
+) -> WatchOutcome {
     use std::io::IsTerminal;
     let Some(id) = session else { return WatchOutcome::Proceed };
     if !std::io::stdin().is_terminal()
@@ -141,7 +146,7 @@ pub(crate) fn watch_idle_focus(recap: &mut AutoRecap, session: Option<Uuid>) -> 
     {
         return WatchOutcome::Proceed;
     }
-    imp::watch(recap, &id)
+    imp::watch(recap, &id, reviews)
 }
 
 fn recap_line(id: &Uuid) -> String {
@@ -155,7 +160,7 @@ mod imp {
     use super::*;
     use std::io::{BufRead, Write};
 
-    pub(super) fn watch(recap: &mut AutoRecap, id: &Uuid) -> WatchOutcome {
+    pub(super) fn watch(recap: &mut AutoRecap, id: &Uuid, reviews: &BackgroundReviews) -> WatchOutcome {
         // 用 dup 的 tty fd 還原 termios：第二次 Ctrl+C 會把 fd 0 換成 /dev/null。
         let tty = unsafe { libc::dup(libc::STDIN_FILENO) };
         if tty < 0 {
@@ -172,7 +177,7 @@ mod imp {
         raw.c_cc[libc::VTIME] = 0;
         unsafe { libc::tcsetattr(tty, libc::TCSANOW, &raw) };
         set_focus_reporting(true);
-        let outcome = watch_loop(recap, id);
+        let outcome = watch_loop(recap, id, reviews);
         set_focus_reporting(false);
         unsafe {
             libc::tcsetattr(tty, libc::TCSANOW, &orig);
@@ -187,10 +192,14 @@ mod imp {
         let _ = out.flush();
     }
 
-    fn watch_loop(recap: &mut AutoRecap, id: &Uuid) -> WatchOutcome {
+    fn watch_loop(recap: &mut AutoRecap, id: &Uuid, reviews: &BackgroundReviews) -> WatchOutcome {
         let mut away = false;
         let mut edit = LineEdit::default();
         loop {
+            // D-088：背景審查完成且提示列沒有打到一半的字 → 交回互動迴圈注入通知。
+            if edit.is_empty() && reviews.has_ready() {
+                return WatchOutcome::Proceed;
+            }
             match poll_stdin(250) {
                 0 => continue,
                 n if n < 0 => {
@@ -280,7 +289,7 @@ mod imp {
 #[cfg(not(unix))]
 mod imp {
     use super::*;
-    pub(super) fn watch(_recap: &mut AutoRecap, _id: &Uuid) -> WatchOutcome {
+    pub(super) fn watch(_recap: &mut AutoRecap, _id: &Uuid, _reviews: &BackgroundReviews) -> WatchOutcome {
         WatchOutcome::Proceed
     }
 }

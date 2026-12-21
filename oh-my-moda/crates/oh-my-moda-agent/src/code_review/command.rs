@@ -1,7 +1,7 @@
 //! `/code-review`（別名 `/review`）指令本體（REQ-276）。
 //!
 //! 只由使用者輸入的斜線命令觸發（FR-276-13）：本指令不註冊為模型可呼叫的 tool。
-//! 錯誤（未知旗標、PR 讀取失敗）以 `Err` 回傳，指令非零結束。
+//! 斜線命令經 [`super::background`] 在背景執行 [`run`]；錯誤（未知旗標、PR 讀取失敗）以 `Err` 回傳。
 //! `/code-review ultra [target]` 交給本機多代理審查（REQ-060／REQ-276 FR-276-12，[`super::ultra`]）。
 
 use std::path::Path;
@@ -11,7 +11,7 @@ use oh_my_moda_model::Model;
 
 use super::args::{self, ReviewArgs};
 use super::git::ReviewEnv;
-use super::session::{self, SessionState};
+use super::session::SessionState;
 use super::target::{self, Target};
 use super::{comment, engine, fix, format, ultra};
 
@@ -28,18 +28,25 @@ pub struct Context<'a> {
     pub claude_md: Option<String>,
 }
 
-/// 斜線命令入口：`parts[0]` 為 `/code-review` 或 `/review`。
-pub async fn handle(parts: &[&str], model: Arc<dyn Model>) -> anyhow::Result<Option<String>> {
-    let env = ReviewEnv::from_cwd();
+/// 給審查 subagent 的 CLAUDE.md 規則。
+pub fn load_claude_md(env: &ReviewEnv) -> Option<String> {
     let home = dirs::home_dir().unwrap_or_else(|| env.repo.clone());
-    let claude_md = crate::claude_md::load_injection(&env.repo, Path::new(&home)).block;
-    let ctx = Context { model, env, state: session::global(), claude_md };
-    run(&ctx, parts.get(1..).unwrap_or(&[])).await.map(Some)
+    crate::claude_md::load_injection(&env.repo, Path::new(&home)).block
+}
+
+/// 不執行審查，只檢查參數；背景執行前先用它立即回報錯誤旗標。
+pub fn validate(tokens: &[&str]) -> anyhow::Result<ReviewArgs> {
+    let args = args::parse(tokens).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let extra = args.comment || args.fix || args.include_nits || args.include_pre_existing || args.max_findings.is_some();
+    if args.ultra && extra {
+        anyhow::bail!("{ULTRA_FLAGS_UNSUPPORTED}");
+    }
+    Ok(args)
 }
 
 /// 執行指令（`tokens` 不含命令名）。
 pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<String> {
-    let args = args::parse(tokens).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let args = validate(tokens)?;
     if args.ultra {
         return run_ultra(ctx, &args).await;
     }
@@ -61,10 +68,6 @@ pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<String> {
 
 /// `/code-review ultra [target]`：本機 4＋1 代理審查（REQ-060），target 語意同 `ommd ultrareview`。
 async fn run_ultra(ctx: &Context<'_>, args: &ReviewArgs) -> anyhow::Result<String> {
-    let extra = args.comment || args.fix || args.include_nits || args.include_pre_existing || args.max_findings.is_some();
-    if extra {
-        anyhow::bail!("{ULTRA_FLAGS_UNSUPPORTED}");
-    }
     let timeout = std::time::Duration::from_secs(ultra::DEFAULT_TIMEOUT_MINUTES * 60);
     let rules = ultra::with_repo_rules(&ctx.env, ctx.claude_md.as_deref());
     let report = ultra::run(ctx.model.clone(), &ctx.env, args.target.as_deref(), rules.as_deref(), timeout)
