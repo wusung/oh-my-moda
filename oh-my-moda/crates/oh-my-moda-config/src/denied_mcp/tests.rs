@@ -205,3 +205,68 @@ fn fr115_10_server_url_wildcard() {
     assert!(!exact_host.is_hidden("a", Some("https://example.invalid/mcp"), None));
     assert!(!exact_host.is_hidden("a", Some("https://example.invalid:9999/mcp"), None));
 }
+
+/// AC-115-07 第三例：`*://staging.example.com:*/*` scheme 與 port 皆不限，
+/// 兩台 staging server 皆應隱藏，不同主機不隱藏。
+#[test]
+fn ac115_07_star_scheme_and_port_match_any_staging() {
+    let p = policy(&[layer(
+        "managed",
+        json!({"deniedMcpServers": [{"serverUrl": "*://staging.example.com:*/*"}]}),
+    )]);
+    assert!(p.is_hidden("a", Some("https://staging.example.com:8080/mcp"), None));
+    assert!(p.is_hidden("a", Some("http://staging.example.com:9999/mcp/foo"), None));
+    assert!(p.is_hidden("b", Some("https://staging.example.com/mcp"), None));
+    assert!(!p.is_hidden("a", Some("https://prod.example.com/mcp"), None));
+}
+
+/// port 欄為 `*` 時比對所有 port；host 不含 `*` 時 host 須精確比對。
+#[test]
+fn star_port_matches_any_port() {
+    let p = policy(&[layer(
+        "managed",
+        json!({"deniedMcpServers": [{"serverUrl": "https://staging.example.com:*"}]}),
+    )]);
+    assert!(p.is_hidden("a", Some("https://staging.example.com:8080/mcp"), None));
+    assert!(p.is_hidden("a", Some("https://staging.example.com/mcp"), None));
+    assert!(!p.is_hidden("a", Some("https://other.example.com:8080/mcp"), None));
+}
+
+/// scheme 不含 `*` 時必須命中相同 scheme（不分大小寫）。
+#[test]
+fn url_wildcard_requires_scheme_match_without_star_scheme() {
+    let p = policy(&[layer(
+        "managed",
+        json!({"deniedMcpServers": [{"serverUrl": "https://*.untrusted.example.com/Data/*"}]}),
+    )]);
+    assert!(!p.is_hidden("a", Some("http://x.untrusted.example.com/Data/secret"), None));
+}
+
+/// AC-115-09：serverCommand 政策項目與 server 設定值兩邊都展開環境變數。
+#[test]
+fn ac115_09_server_command_expands_both_sides() {
+    unsafe { std::env::set_var("D094_BIN_HOME", "/usr/local/bin") };
+    let p = policy(&[layer(
+        "managed",
+        json!({"deniedMcpServers": [{"serverCommand": ["${D094_BIN_HOME}/unapproved-server.py"]}]}),
+    )]);
+    // 兩邊展開後相同：隱藏
+    assert!(p.is_hidden("srv", None, Some(&["${D094_BIN_HOME}/unapproved-server.py"])));
+    assert!(p.is_hidden("srv", None, Some(&["/usr/local/bin/unapproved-server.py"])));
+    // 政策展開後與候選值不同：不隱藏
+    assert!(!p.is_hidden("srv", None, Some(&["/usr/local/bin/other.py"])));
+    unsafe { std::env::remove_var("D094_BIN_HOME") };
+}
+
+/// AC-115-09：serverUrl 的候選值（server 設定值）也展開環境變數。
+#[test]
+fn ac115_09_server_url_expands_candidate() {
+    unsafe { std::env::set_var("D094_HOST", "example.invalid") };
+    let p = policy(&[layer(
+        "managed",
+        json!({"deniedMcpServers": [{"serverUrl": "https://example.invalid/mcp"}]}),
+    )]);
+    assert!(p.is_hidden("a", Some("https://${D094_HOST}/mcp"), None));
+    assert!(!p.is_hidden("a", Some("https://${D094_HOST}/other"), None));
+    unsafe { std::env::remove_var("D094_HOST") };
+}

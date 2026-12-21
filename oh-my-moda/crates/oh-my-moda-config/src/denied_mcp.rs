@@ -111,13 +111,13 @@ fn expand_env(s: &str) -> String {
     out
 }
 
-/// 將 URL 拆成 (scheme, host, port, path)。port 僅為純數字時才拆出，否則歸入 host。
+/// 將 URL 拆成 (scheme, host, port, path)。port 為純數字或 `*` 時才拆出，否則歸入 host。
 fn split_url(url: &str) -> Option<(&str, &str, &str, &str)> {
     let (scheme, rest) = url.split_once("://")?;
     let cut = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (authority, path) = rest.split_at(cut);
     let (host, port) = match authority.rsplit_once(':') {
-        Some((h, p)) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => (h, p),
+        Some((h, p)) if p == "*" || (!p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) => (h, p),
         _ => (authority, ""),
     };
     Some((scheme, host, port, path))
@@ -160,25 +160,33 @@ fn glob_match_ci(pattern: &str, value: &str) -> bool {
 
 /// serverUrl 比對：不含 `*` 時依 FR-115-09 正規化後精確比對；含 `*` 時依 FR-115-10
 /// 比對（host 不分大小寫、path 分大小寫、port 依 host 是否含 `*`）。
+/// 政策項目與 server 設定值（candidate）兩邊都先展開 `${VAR}`／`${VAR:-default}`。
 fn url_matches(pattern: &str, candidate: &str) -> bool {
     let pattern = expand_env(pattern);
+    let candidate = expand_env(candidate);
     if !pattern.contains('*') {
-        return normalize_url(&pattern) == normalize_url(candidate);
+        return normalize_url(&pattern) == normalize_url(&candidate);
     }
     let Some((ps, ph, pp, ppath)) = split_url(&pattern) else {
         return false;
     };
-    let Some((cs, ch, cp, cpath)) = split_url(candidate) else {
+    let Some((cs, ch, cp, cpath)) = split_url(&candidate) else {
         return false;
     };
-    if !ps.eq_ignore_ascii_case(cs) {
+    // scheme：`*` 比對任意 scheme，否則不分大小寫精確比對
+    if ps != "*" && !ps.eq_ignore_ascii_case(cs) {
         return false;
     }
     if ph.contains('*') {
+        // host 含 `*` 時 host 做 glob 比對，port 不比較（比對所有 port）
         if !glob_match_ci(ph, ch) {
             return false;
         }
-        // host 含 `*` 時 port 不比較
+    } else if pp == "*" {
+        // port 欄為 `*`：比對所有 port
+        if !ph.eq_ignore_ascii_case(ch) {
+            return false;
+        }
     } else if !ph.eq_ignore_ascii_case(ch) || pp != cp {
         return false;
     }
@@ -269,13 +277,14 @@ impl DeniedMcpServers {
 
     /// server 被隱藏時回傳第一條命中的規則；未命中回 None。
     /// `command` 為 stdio server 的完整命令陣列（command + args），無 url 時為 None。
+    /// URL 先交給 `url_matches` 再做 `${VAR}` 展開與正規化，避免正規化把變數名
+    /// 大小寫改掉導致展開失敗（AC-115-09）。
     pub fn hidden_reason(
         &self,
         name: &str,
         url: Option<&str>,
         command: Option<&[&str]>,
     ) -> Option<&DenyReason> {
-        let url = url.map(normalize_url);
         self.rules.iter().find(|r| match &r.rule {
             DeniedMcpRule::Name(n) => n == name,
             DeniedMcpRule::Url(pat) => {
@@ -285,14 +294,17 @@ impl DeniedMcpServers {
                 url_matches(pat, candidate)
             }
             DeniedMcpRule::Command(pat) => {
-                // 命令型僅對 stdio server（無 url）生效
+                // 命令型僅對 stdio server（無 url）生效；政策項目與 server 設定值
+                // 兩邊都展開 ${VAR}／${VAR:-default} 後再精確比對（AC-115-09）
                 url.is_none()
                     && command.map_or(false, |cmd| {
                         pat.len() == cmd.len()
                             && pat
                                 .iter()
                                 .zip(cmd)
-                                .all(|(pat_elem, cmd_elem)| expand_env(pat_elem) == *cmd_elem)
+                                .all(|(pat_elem, cmd_elem)| {
+                                    expand_env(pat_elem) == expand_env(cmd_elem)
+                                })
                     })
             }
         })
