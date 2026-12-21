@@ -38,3 +38,5 @@ aa1b6454d D-081: usage/cost/stats 改用 API 回傳的 usage 而非本地估算
 - commit 訊息含 D-081；以 task_pr.py open D-081 開 task PR（同一張 PR 更新，重新 review）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #578 f118be72f2f1ae184d0db37855e416cd2129b91c（pr_merge.py）
