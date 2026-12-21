@@ -73,3 +73,9 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-060` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## Reply
+PR #540（D-060-swe-20262062）與 main 衝突，已開 swe-fix 修正：
+- 交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-060-swe-20262127.md
+- tab：swe-20262127（wD:p2HY），worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-060-backport-v0.8.0
+- 動作：在原 worktree git merge main 解衝突、commit、task_pr.py open D-060 重推 PR #540（不代解，由 swe 在原分支處理）

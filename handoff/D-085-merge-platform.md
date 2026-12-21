@@ -35,3 +35,5 @@ Commit fee926f2d，branch D-085-swe-20262114，worktree
 派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-085-swe-20262114.md
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #557 19afe7cbd0e5b22412b26145e0e67ac032f3f38b（pr_merge.py）
