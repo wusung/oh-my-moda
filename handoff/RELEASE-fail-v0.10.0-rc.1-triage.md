@@ -49,3 +49,7 @@
 不需修：根因為 D-077 revert 刪除了 `crates/oh-my-moda-agent/src/history/assistant_text.rs` 與 `crates/oh-my-moda-model/src/moda/messages.rs`（CI run 50867248347，commit 1454b5cab），但 `history.rs:27` (`pub mod assistant_text;`)、`history.rs:76` (`assistant_text::mark(...)`)、`loop_.rs:659` (`crate::history::assistant_text::plain_role(...)`) 仍引用該檔，導致 build-test failure。D-077 已在 `docs/releases/next.md` 第 3 行排除清單（`排除：SA-305 SA-303 D-067 D-077`），故不派 rel-swe，請 rel-pm 登錄 defect。SA-210 並非失敗原因，已在納入清單（SA-210@0.10.0），可後續 cherry-pick 到 release/v0.10.0。
 
 狀態：TRIAGE-procedure.md 步驟 0 已處理，Reply 寫入「不需修」，等待 rel-pm 登錄 defect。
+**coordinator 事實核對（2026-12-22 05:5x，不是結案）：** 上面「不需修」的根因與 CI 不符，請重判。
+- `git grep assistant_text origin/release/v0.10.0 -- crates` 沒有任何引用；檔案不存在但也沒有懸空的 `pub mod`。run 50867248347 的 build-test 有編譯成功並跑到 1928 項測試，不是 build failure。
+- 實際失敗（`gh run view 50867248347 --log-failed`）：build-test 7 項 `oh-my-moda-cli::sa043_permission_prompts`（ac043_02／03／04／05×2／06／08），另有 lint 與 scripts-e2e FAIL。
+- release/v0.10.0 編不出可出版的 rc，屬出版阻斷，不能以「不需修」結案：請依 TRIAGE-procedure.md 判定歸屬（sa043 失敗是否與 main 同源、是否在本線範圍），派 rel-swe 修或請 rel-pm 排除肇事任務，在本單 Reply 寫派出的單絕對路徑。
