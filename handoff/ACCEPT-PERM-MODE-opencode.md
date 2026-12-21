@@ -16,3 +16,65 @@
 5. `git -C /home/ubuntu/Workspace/oh-my-moda-wt/pr-accept-perm-mode commit -am "test(acceptance): 執行旗標 --permission-prompts auto 改 --permission-mode bypassPermissions"`。只做一個 commit；不要 push、不要開 PR、不要 merge（coordinator 審過後代開 PR）。
 6. 在本單 Reply 寫：改了哪些檔、幾處、第 3 和第 4 步的實際輸出、commit hash。
 **Reply:**
+- **狀態：** Done。規範讀取：`git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` = `af6f98315`，`wc -l /home/ubuntu/Workspace/oh-my-moda/AGENTS.md` = 45。
+- **Step 1 實際輸出：** `git status --short` 無輸出；`git branch --show-current` = `pr/accept-perm-mode`。
+- **修改範圍：** 程式碼僅改 worktree 內 `oh-my-moda/tests/acceptance/*.sh`。主 tree `/home/ubuntu/Workspace/oh-my-moda` 只寫入本交接單 Reply 區；其餘既有他人改動（`docs/bootstrap/ommd-watch.md`、多份 `handoff/*-review.md` 等）未碰、未提交。
+- **修改量：** 31 檔、56 處，全部是把**執行旗標** `--permission-prompts auto` 換成 `--permission-mode bypassPermissions`。`git diff --stat` 末行：`31 files changed, 56 insertions(+), 56 deletions(-)`。
+  - 多處：D-038.sh 9、D-036.sh 5、SA-172.sh 4、SA-196.sh 4、SA-091.sh 3、SA-254.sh 3、D-023.sh 2、D-032.sh 2、D-051.sh 2。
+  - 各 1 處（22 檔）：BOOT-3.sh、D-025.sh、D-028.sh、D-040.sh、D-052.sh、D-057.sh、D-059.sh、OMMD-UTF8-ERROR.sh、SA-060-swe-ommd-handoff-location-defect.sh、SA-060-swe-ommd-verify-fail.sh、SA-093.sh、SA-100.sh、SA-117.sh、SA-137.sh、SA-180.sh、SA-200.sh、SA-201.sh、SA-210.sh、SA-240.sh、SA-245.sh、SA-255.sh、SA-272.sh。
+- **Step 3 實際輸出：** `for f in oh-my-moda/tests/acceptance/*.sh; do bash -n "$f" || echo BAD $f; done` 的迴圈本體無任何輸出（無 `BAD`）；接續的 `echo "BASH_N_EXIT=$?"` 輸出 `BASH_N_EXIT=0`。
+- **Step 4 實際輸出：** `rg -n -- '--permission-prompts auto' oh-my-moda/tests/acceptance` 共 38 行：
+  ```
+  D-034.sh:108:echo "# 1 bypass 對標（--permission-prompts auto，help 標示 ~ CC bypassPermissions）寫主 tree handoff/"
+  D-034.sh:109:P="$REPO/handoff/c1.md"; run c1 "$P" empty.json --permission-prompts auto
+  D-034.sh:110:if wrote "$P" c1 && ! iso; then ok 1 "cwd=wt，--permission-prompts auto 寫主 tree $P 成功，無 worktree isolation 拒絕"; else ng 1 "--permission-prompts auto 寫主 tree handoff/ 未成功"; fi
+  D-034.sh:112:echo "# 2 bypass 對標（--permission-prompts auto）寫 repo 外路徑"
+  D-034.sh:113:P="$ROOT/outside/c2.txt"; run c2 "$P" empty.json --permission-prompts auto
+  D-034.sh:114:if wrote "$P" c2 && ! iso; then ok 2 "cwd=wt，--permission-prompts auto 寫 repo 外 $P 成功"; else ng 2 "--permission-prompts auto 寫 repo 外路徑未成功"; fi
+  D-034.sh:124:P="$REPO/handoff/c4b.md"; run c4b "$P" auto.json --permission-prompts auto
+  D-034.sh:125:if wrote "$P" c4b && ! iso; then ok 4b "mode=Auto＋--permission-prompts auto 寫主 tree 成功（分類器請求 $NCLS 次）"; else ng 4b "mode=Auto＋prompts auto 寫 worktree 外路徑未成功"; fi
+  D-034.sh:132:echo "# 5 deny 規則對照：--permission-prompts auto＋permissions.deny Write($REPO/handoff/denied-*)"
+  D-034.sh:133:P="$REPO/handoff/denied-c5.md"; run c5 "$P" deny.json --permission-prompts auto
+  D-034.sh:144:echo "# 8 回歸（D-028 保留項）：--permission-prompts auto 寫同 repo 另一個 linked worktree 仍被硬性拒絕"
+  D-034.sh:145:P="$WT2/c8.txt"; run c8 "$P" empty.json --permission-prompts auto
+  D-034.sh:152:echo "# 10 對照：--permission-prompts auto 寫本 worktree 內檔案"
+  D-034.sh:153:P="$WT/c10.txt"; run c10 "$P" empty.json --permission-prompts auto
+  SA-091.sh:11:# 子代理觸發需 --permission-prompts auto（否則非互動下工具被 deny）。
+  SA-172.sh:39:# 共用 ommd 呼叫：符合 ommd/omd 執行規範（timeout＋</dev/null），--permission-prompts auto 讓 tool call 能達到 block 閘門
+  SA-210.sh:40:# ---- AC-207-04 底部列：--permission-prompts auto 下顯示 ⏵⏵ (shift+tab to cycle) esc to interrupt [N] agents ----
+  SA-043.sh:168:run aliasauto --permission-prompts auto
+  D-009.sh:147:echo "== 5 --permission-prompts auto"
+  D-009.sh:148:run auto --permission-prompts auto
+  SA-272.sh:17:# -p 非互動；--permission-prompts auto 讓「未命中規則」的呼叫預設放行，以凸顯規則效果
+  SA-153.sh:8:# 1 AC-153-01：--print 無旗標 => deny；--permission-prompts auto => allow
+  SA-153.sh:16:out=$(timeout 30 "$BIN" --print "echo test" --permission-prompts auto </dev/null 2>&1 | head -100)
+  SA-153.sh:18:    ok 1 "--print --permission-prompts auto 應該允許執行"
+  SA-153.sh:20:    ng 1 "--print --permission-prompts auto 應該允許執行" ; echo "$out" | head -20
+  SA-153.sh:185:if grep -q -- "--print.*未指定時隱含.*deny" "$README" && grep -q -- "--permission-prompts auto.*明示 opt-in" "$README"; then
+  D-057.sh:224:info D-070 "settings auto＋--permission-prompts auto（無 --permission-mode）→ 分類器請求 $NCLS 次、Bash 執行=$(hello_out && echo 是 || echo 否)"
+  D-035.sh:96:rm -f "$M"; run a-deny-bash '{"permissions":{"deny":["Bash"]}}' bash "{\"command\":\"touch $M\"}" --permission-prompts auto
+  D-035.sh:103:run a-deny-write '{"permissions":{"deny":["Write"]}}' write "{\"path\":\"$F\",\"content\":\"hello\"}" --permission-prompts auto
+  D-035.sh:109:rm -f "$M"; run b-hook-exit2 '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo blocked-by-qa-hook-d038 >&2; exit 2"}]}]}}' bash "{\"command\":\"touch $M\"}" --permission-prompts auto
+  D-035.sh:117:run b-hook-json "$HK" write "{\"path\":\"$F\",\"content\":\"hello\"}" --permission-prompts auto
+  D-035.sh:129:rm -f "$M"; run c-allow-bash '{}' bash "{\"command\":\"touch $M && echo allowed-ok-d035\"}" --permission-prompts auto
+  D-035.sh:135:rm -f "$F"; run c-allow-write '{}' write "{\"path\":\"$F\",\"content\":\"hello\"}" --permission-prompts auto
+  D-035.sh:141:run o-error-text '{}' bash '{"command":"echo SomeError-in-output; exit 0"}' --permission-prompts auto
+  SA-200.sh:103:# 7 AC-200-07：--permission-prompts auto 連續 3 次工具呼叫，輸出中不出現 auto-approved；prompts=user 路徑仍顯示單次詢問且無矛盾字樣
+  D-023.sh:52:# 7 AC-200-07: `--permission-prompts auto` 連續 3 次工具呼叫，輸出中不出現 `auto-approved` 字串；互動核准（prompts=user）路徑仍顯示單次詢問且無矛盾字樣。
+  D-059.sh:72:# 執行：-p，允許工具（--permission-prompts auto；-p 預設拒絕工具呼叫）
+  D-040.sh:127:echo "# 4 plan 模式 ExitPlanMode（-p 預設拒絕工具；以 --permission-prompts auto 明確允許，才走得到計畫檔寫入路徑）"
+  ```
+  - 分類：29 處在整檔不動的排除檔（D-034 14、D-035 7、SA-153 5、D-009 2、SA-043 1；D-005 無 occurrence）；其餘 9 處為註解／echo／info／ng／ok／grep 比對文字（SA-172:39、SA-091:11、SA-210:40、SA-272:17、SA-200:103、D-023:52、D-040:127、D-059:72、D-057:224）。無一處是漏改的執行旗標。
+  - 交叉核對：HEAD 原來 94 處 − 目前 38 處 = 56 處，與 diff 的 56 處一致。
+- **Commit hash：** `3dd1fe531aee48263fa0c1ab1a9f7f4d15fc5f04`（short `3dd1fe531`）；訊息 `test(acceptance): 執行旗標 --permission-prompts auto 改 --permission-mode bypassPermissions`。只做一個 commit，commit 後 `git status --short` 為空；未 push、未開 PR、未 merge。
+- **需 coordinator／lead 裁決的邊界案例（依交接單字面執行，未自行增改）：** 5 處原本已帶 `--permission-mode`，替換後同一行出現兩個 `--permission-mode`：
+  - `D-040.sh:129`：`--permission-mode plan --permission-mode bypassPermissions`（plan 模式語意可能被後者覆蓋）
+  - `SA-180.sh:163`：`--permission-mode auto --permission-mode bypassPermissions`
+  - `SA-254.sh:143`：`--permission-mode "$m" --permission-mode bypassPermissions`（`$m` 迴圈 default/acceptEdits/auto/dontAsk/plan）
+  - `SA-117.sh:141`：`--permission-mode bypassPermissions --permission-mode bypassPermissions`
+  - `SA-254.sh:91`：`BYP=(--permission-mode bypassPermissions --permission-mode bypassPermissions)`
+  交接單未列此例外，故未偏離 scope；若審查認為需改為「移除舊 `--permission-prompts auto`、不重複 `--permission-mode`」，請明示後我再開修正 commit。
+
+**coordinator 審查（2026-12-21）：** 邊界案例判斷正確。實測 `ommd --permission-mode plan --permission-mode bypassPermissions` 會報錯：`the argument '--permission-mode <MODE>' cannot be used multiple times`，所以這 5 處一定要修。
+裁決：**這 5 行還原成原本的 `--permission-prompts auto`**（D-040.sh:129、SA-180.sh:163、SA-254.sh:143、SA-117.sh:141、SA-254.sh:91）。這幾行原本就指定了 `--permission-mode`，在驗收該模式的語意，行為維持不變。
+做法：改完後 `bash -n` 全部再跑一次，並確認 `rg -n -- '--permission-mode[^|]*--permission-mode' oh-my-moda/tests/acceptance` 沒有輸出。接著 `git commit --amend -a --no-edit`（仍然只有一個 commit，還沒推上去，可以 amend）。把新的 hash 和兩個指令的輸出補在 Reply。
