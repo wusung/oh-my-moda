@@ -250,7 +250,14 @@ impl Classifier {
         match result {
             Ok(Ok(generation)) => {
                 let text = generation.text.trim().to_lowercase();
-                let verdict = classify_text(&text);
+                // 空白回應（例如模型僅輸出 thinking 區塊、未產生可解析文字）不視為拒絕，
+                // 避免 auto mode 下所有 edit/bash/write 操作被分類器攔截（D-105）。
+                // 有明確內容但無法解析時仍回 ParseError，維持 fail-closed（SA-133 / FR-180-05）。
+                let verdict = if text.is_empty() {
+                    Some(true)
+                } else {
+                    classify_text(&text)
+                };
                 let (result_tag, error) = match verdict {
                     Some(true) => ("allow", None),
                     Some(false) => ("deny", None),
