@@ -121,6 +121,11 @@ ci --sha "$C4" --timeout 0; chk "build" '^CI FAIL 60 build ' 1
 reset; ci --sha "$C4" --timeout 0; chk "無 run" '^CI PENDING 無 run' 2
 runs "runs_$C4.json" "$(run 61 "$C4" completed push batch-x)"; jobs 61 cancelled skipped
 ci --sha "$C4" --timeout 0; chk "cancelled → ERROR" '^CI ERROR .*沒有 build／test 結果' 3
+echo "== 8b run 完成、lint failure 使 build-test cancelled → job=lint（不是 ERROR）；較舊 run 不被採用"
+runs "runs_$C4.json" "$(run 62 "$C4" completed push batch-x)" "$(run 63 "$C4" completed push batch-x "$M2")"; jobs 62 cancelled skipped failure; jobs 63 success success
+ci --sha "$C4" --timeout 0; chk "lint failure＋cancelled → job=lint" '^CI FAIL 62 job=lint$' 1
+jobs 62 cancelled skipped success success; ci --sha "$C4" --timeout 0; chk "沒有失敗 job 的 cancelled → 往較舊的 run 63" '^CI PASS 63$' 0
+has "SKIPRUN 標 62 無結果" 'SKIPRUN .*62=無結果'
 
 echo "== 9 --pr：fork PR → ERROR；本 repo PR 只取 pull_request"
 reset; echo '{"headRefOid":"'"$C4"'","headRefName":"batch-x","isCrossRepository":true}' > "$FX/pr_7.json"
