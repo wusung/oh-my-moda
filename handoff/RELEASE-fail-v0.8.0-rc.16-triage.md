@@ -52,3 +52,7 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**不需修：** SA-110-backport-v0.8.0 已完成並封存（BACKPORT OK SA-110-backport-v0.8.0 cb1d4cae608e），cargo check/cargo test 皆 0 failure，worktree 乾淨。v0.8.0-rc.16 出版阻斷已解除（SA-110 已封存），等待 release.sh 併入 release/v0.8.0。
+
+下一步（非 rel-triage 職責，供參考）：從 main 開 `RELEASE-v0.8.0-sa110-cherrypick`、`git cherry-pick -x cb1d4cae6`，走一般批次 forward-merge 到 main（release.md §98）。
