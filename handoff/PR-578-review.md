@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-578-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b4929034bc970f0d3a3b4efd300bff866c734701
+**Review：** PASS
+
+任務 D-081（PR #578，head b4929034bc970f0d3a3b4efd300bff866c734701）判定通過。
+
+逐項核對：snapshot_payload 的 context_window_size 改用 model_limits::cached_limits 快取值，僅讀快取不發阻塞 HTTP，無快取或無 endpoint 時退回 ASSUMED_CONTEXT_WINDOW；statusLine cost.total_cost_usd / total_api_duration_ms 與 --print result 的 total_cost_usd 已填實；usage/cost/stats 與 breakdown 以 HistoryEntry.usage 的 API 用量為準，缺 usage 時退回本地估算並以 estimated 標記「部分為本地估算」。Model::endpoint() 新增預設方法，AnthropicModel/ModaModel 實作；Usage/StopReason 補 Serialize/Deserialize；所有 HistoryEntry::Assistant 比對/建構站皆已調整，build_payload 呼叫站簽章同步更新；module-baseline.json 基準 268→258 與 print_prompt_text 拆分相符。新增三項對應單元測試。
+
+無憑證、無備份/暫存檔、無巢狀重複目錄、無衝突標記、無 crates/ 外無關聯 .rs；scripts/module-baseline.json 為許可的基準下修。REQ-081/REQ-076/REQ-049 驗收條件均有對應實作。
+
+注意（非阻塞）：commands/usage.rs 搬移定價邏輯至 crate::pricing 後，DATA_RESIDENCY_FACTOR/ModelPrice/estimated_cost_usd/model_price/model_price_table/normalize_model 等匯入未在該檔使用；預設工具鏈僅出現 unused-import 警告，不影響 cargo check / cargo test，若 CI 以 -D warnings 執行 clippy 會 FAIL，建議併同清理。
