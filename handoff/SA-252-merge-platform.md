@@ -1,28 +1,26 @@
 **Task ID:** SA-252
-**PR:** #397 https://github.com/wusung/oh-my-moda/pull/397
-**分支：** SA-252-swe-20261845
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-252-swe-20261845
-**Head：** ab26b1b3fe03e1d93b0d3b78515c36d30c4d9639
-**標題：** SA-252: Code conventions
-**開立：** task_pr.py 2026-12-19 21:27:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #563 https://github.com/wusung/oh-my-moda/pull/563
+**分支：** SA-252-swe-20262131
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-252-swe-20262131
+**Head：** 9e2218bbe12a35888c2a6c41ad88aae2032e323c
+**標題：** Redo：接入 code_conventions 系統提示片段，修復 AC-242-01／02
+**開立：** task_pr.py 2026-12-21 09:24:19（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 摘要
-SA-252 實作 REQ-242 程式碼慣例偵測模組，讓 ommd 建議程式碼變更時能參考專案既有風格（縮排型別/寬度、函式命名慣例）。
+**Task ID:** SA-252（Redo：驗收失敗退回）
+**分支：** SA-252-swe-20262131
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-252-swe-20262131
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-252-swe-20262131.md
+**提交：** `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-252-swe-20262131 log --oneline main..HEAD`
+9e2218bbe SA-252: Redo 接入 code_conventions 系統提示片段（REQ-242）
 
-## 變更
-- 新增 `oh-my-moda/crates/oh-my-moda-agent/src/code_conventions.rs`：偵測縮排（Spaces(n)/Tabs/Unknown）與函式命名（snake_case/camelCase/PascalCase/Unknown），僅偵測不自動修改檔案（FR-242-02、AC-242-03），偵測不確定時回傳 Unknown 供呼叫端決定是否詢問使用者（FR-242-03，AC-242-01/02）。
-- 新增單元測試 `code_conventions/tests.rs`（11 測試皆通過）。
-- `lib.rs` 依字母序註冊 `pub mod code_conventions;`（AGENTS.md 模組化規則）。
+**逐條對應退回原因的修正（驗收檔 docs/acceptance/SA-252.md）：**
+- AC-242-01 ❌「system prompt 未帶入偵測縮排：P2 2 空格行『<無>』」：新增 crates/oh-my-moda-agent/src/code_conventions/prompt.rs，對 cwd 採樣 git 管理原始碼檔（前 20 個，5 秒上限，NFR-242-01），偵測後產生含「2 spaces」的系統提示片段；agent.rs system_prompt_parts 新增一行 push（--bare 時略過），stub 記錄的 system prompt 現在會帶入偵測結果。
+- AC-242-02 ❌「system prompt 未帶入偵測命名：P2 snake_case 行『<無>』」：同片段帶入「naming = snake_case」；偵測不明確時為「unclear」且不臆測，P4 4 空格／camelCase 對照組不會誤植 2 空格／snake_case。
+- AC-242-03 ✅ 維持：prompt.rs 僅產生建議指示（不自動格式化，格式化交由 hook 或使用者專門指令），不修改任何既有檔案。
 
-## 驗證
-- `cargo check --workspace --tests`：通過
-- `cargo test --workspace --no-fail-fast`：code_conventions 11 測試全通過；其餘單元測試 0 失敗（`commands::plugin::install::tests::install_command_timed_out_sets_command_failed` 為與本次變更無關的預先存在失敗）。
+**驗收條件：** AC-242-01／02 以 stub 記錄的 system prompt 含偵測結果為準（P2 與 P4 對照組排除泛用文字）；AC-242-03 不自動修改既有檔案格式。分類：實作缺陷（code_conventions 模組未接入 system prompt），不屬其他任務，無阻塞條件，全部實作。
 
-## 對應
-- REQ：docs/requirements/sa/REQ-242-code-conventions.md
-- Task ID：SA-252（Pending，P2，lead flow line）
+**本機驗證：** `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全過（3 個 auth 測試失敗為環境變數 OMMD_AUTH_TOKEN/OMMD_API_KEY 預期差異，與本改動無關且預先存在）。
 
-Co-Authored-By: Claude Code <noreply@anthropic.com>
-
-**已合入：** PR #397 1d2921385df09554aeda042654d96709959b2ed5（pr_merge.py）
+**筆記：** docs/notes/swe/SA-252.md 與修正同一個 commit（結果／根因／教訓）。

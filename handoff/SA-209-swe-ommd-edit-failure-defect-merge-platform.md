@@ -30,3 +30,5 @@ fa0bddca1 SA-209-swe-ommd-edit-failure-defect: 修復 ommd Edit 指令對 BOM/CR
 改了哪些檔與原因: crates/oh-my-moda-agent/src/tool/edit.rs（修復 BOM 寫回與 old_string 換行正規化）、crates/oh-my-moda-agent/src/tool/edit/tests.rs（新增 BOM/CRLF 測試）。
 
 不合併、不直接執行 gh（經 task_pr.py 處理），CI 仍為最終判定。
+
+**已合入：** PR #561 bf0cad0de0dc6c9095e5a7fd2fd34f4c7f215262（pr_merge.py）
