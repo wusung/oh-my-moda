@@ -63,6 +63,10 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
     let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
     let agent_plan_mode = agent.plan_mode.clone();
     register_effective_tools(&mut agent, &effective_tools, &settings, agent_plan_mode, &mcp_config, args.strict_mcp_config, args.restricted);
+    // SA-305：plugin 路徑亦須註冊 MCP 工具。register_effective_tools 內 "mcp" 分支已清空，
+    // 必須配套呼叫 register_mcp_tools，否則 generic mcp 工具與 mcp__<server>__<tool>
+    // 個別工具皆不會在 plugin 路徑下註冊（SA-272 參數級規則隨之失效）。
+    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, args.strict_mcp_config, args.restricted).await;
 
     // Handle plugin subcommands
     match plugin_cmd {
