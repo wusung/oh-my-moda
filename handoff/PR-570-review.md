@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-570-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b084bf0e0e57adc4b53cd6c0ec8dd926d0504c03
+**Review：** PASS
+
+改動僅兩處：scripts/lib-release.sh 在 `LINES=$RSTATE/lines` 之前補上 `shopt -u checkwinsize`，防止 bash 5 互動 shell 在每個外部指令後把 LINES 改寫成終端機列數，導致並行槽路徑（$LINES/v<X.Y.Z>/bin/…）錯誤；新增 scripts/tests/test_lines_checkwinsize.py，以 source 後斷言 checkwinsize 為 OFF 且 LINES 保留 /lines 路徑（取代 PR #569 的改名方案，因 bash_lint 不許修改含工具的既有行）。無資源／策略路徑（不碰 pr_policy.py、.github、hooks、.claude/settings、AGENTS.md／CLAUDE.md 等）、無憑證或憑證路徑外洩、無備份暫存檔、無衝突標記、無刪除既有行為、無無關改動、未繞過 hooks／git-guard／merge-guard 或任何權限設定，commit 訊息與改動一致。可合入 main。
