@@ -12,3 +12,13 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+SA-100-backport-v0.8.0：worktree HEAD=ade9999cf（worktree 乾淨，crates + docs/notes/swe/SA-100.md，未碰 scripts/、.github/、.claude/），已重新 `backport-register.sh --seal SA-100-backport-v0.8.0`，結果 `BACKPORT OK SA-100-backport-v0.8.0 ade9999cff11`，head 與登記相符。
+
+下一步 forward-merge 到 main：開分支 `RELEASE-v0.8.0-sa100-cherrypick`，`git cherry-pick -x ade9999cf` 到 main，合併單 Task ID 欄 SA-100、分支欄 `RELEASE-v0.8.0-sa100-cherrypick`，走一般批次。
+
+SA-111-backport-v0.8.0：rel-swe 名額 2/2（rel-swe-20262098 done、rel-swe-20262144 SA-100 working），分支與工作交接單已建立（HEAD ce675cd8a，等待 `git cherry-pick -m 1 ea0ee044b`），名額釋出後建立 rel-swe-20262150 tab 執行，完成後 --seal 再 forward-merge 到 main。
+
+RELEASE-fail-v0.9.0-rc.5：SA-180-backport-v0.9.0 已完成並封存（2ec9f100c3a7，--allow-sensitive），出版阻斷解除，無需進一步動作。
+REGRESS-ce675cd8a：判定為 NIM HTTP 429 環境問題，非程式碼回歸；不派 rel-swe，請 rel-pm 登錄 defect。
+RELEASE-fail-v0.10.0-rc.1：D-077 已在排除清單，根因為 revert 刪除檔案但 history.rs/loop_.rs 仍引用；不派 rel-swe，請 rel-pm 登錄 defect。
