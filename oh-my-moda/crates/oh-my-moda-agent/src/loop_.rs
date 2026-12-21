@@ -1,7 +1,6 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
-use crate::tool::sandbox::bash_deny_reason;
 use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
 mod accepted_program_gate;
@@ -383,56 +382,17 @@ impl AgenticLoop {
         let arg = main_tool_arg(tool_name, tool_args);
         let shown = arg.as_deref().map_or_else(|| mapped.clone(), |a| format!("{mapped}({a})"));
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")); let home = std::env::var_os("HOME").map(std::path::PathBuf::from); let memory_dir = crate::tool::memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(std::path::Path::new("")));
-        // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash；fail-closed 由 decide() 鉗制。
-        if tool_name == "bash" && !settings.permissions_fail_closed {
-            if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
-                if let Some(hit) = oh_my_moda_config::permission::deny_read_hit(cmd, &settings.sandbox.filesystem.deny_read, &cwd, home.as_deref()) {
-                    return ToolPermission::Deny(format!(
-                        "permission denied by settings: matched sandbox.filesystem.denyRead (soft boundary, not OS-enforced): {hit}"
-                    ));
-                }
-            }
-        }
-        // REQ-073：sandbox.enabled 時對 Bash 套用寫入／網路／excludedCommands 限制。
-        if tool_name == "bash" {
-            if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
-                if let Some(reason) = bash_deny_reason(cmd, &settings.sandbox, &cwd, home.as_deref()) {
-                    return ToolPermission::Deny(format!("permission denied by settings: {reason}"));
-                }
-            }
-        }
-        // REQ-248 / SA-254：系統破壞指令預設拒絕（hard boundary，FR-248-03），置於
-        // decide() 與 mode 評估之前；拒絕訊息不回顯完整命令（NFR-248-01）。
-        if tool_name == "bash" {
-            if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
-                if let Some(deny) = safety_gate::bash_safety_refusal_deny(cmd) {
-                    return deny;
-                }
-            }
+        // Bash 前置拒絕：denyRead 軟檢查、sandbox 寫入／網路／excludedCommands、系統破壞指令（SA-305：見 safety_gate::bash_pre_deny_checks）。
+        if let Some(deny) = safety_gate::bash_pre_deny_checks(tool_name, tool_args, settings, &cwd, home.as_deref()) {
+            return deny;
         }
         let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(self.plan_mode.get(), settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
-        let rule = {
-            let mcp_decision = if tool_name == "mcp" {
-                // 通用 mcp 工具：從參數取得 server/tool，套用參數級規則（SA-117 / SA-272）。
-                oh_my_moda_config::permission_rules::evaluate_mcp_for_tool_args(
-                    &settings.permissions.allow,
-                    &settings.permissions.ask,
-                    &settings.permissions.deny,
-                    tool_args,
-                )
-            } else if let Some(rest) = tool_name.strip_prefix("mcp__") {
-                // 個別 mcp__<server>__<tool> 工具：server/tool 已編碼在名稱中，套用參數級規則（SA-272 不退步）。
-                let mut segs = rest.splitn(2, "__");
-                let server = segs.next().unwrap_or("");
-                let tool = segs.next().unwrap_or("");
-                oh_my_moda_config::permission_rules::evaluate_mcp_rules(
-                    &settings.permissions.allow,
-                    &settings.permissions.ask,
-                    &settings.permissions.deny,
-                    server,
-                    tool,
-                    tool_args,
-                )
+        let rule = accepted_program_gate::apply(
+            tool_name,
+            tool_args,
+            &cwd,
+            if tool_name == "mcp" || tool_name.starts_with("mcp__") {
+                mcp_permission::mcp_rule_decision(tool_name, tool_args, settings)
             } else {
                 oh_my_moda_config::permission_rules::evaluate_rules(
                     &settings.permissions.allow,
@@ -441,9 +401,8 @@ impl AgenticLoop {
                     &mapped,
                     arg.as_deref(),
                 )
-            };
-            accepted_program_gate::apply(tool_name, tool_args, &cwd, mcp_decision)
-        };
+            },
+        );
         // D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
         let requires_permission = self.tools.get(tool_name).map(|t| t.requires_permission()).unwrap_or(true);
         let class = oh_my_moda_config::permission::classify_tool(
@@ -1202,7 +1161,6 @@ impl AgenticLoop {
 }
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
 mod mcp_permission;
 #[cfg(test)]
 mod permission_deny_instead_of_prompting_tests;
