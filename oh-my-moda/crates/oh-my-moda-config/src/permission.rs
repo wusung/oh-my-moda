@@ -434,41 +434,44 @@ pub fn decide(
             }
         }
         RuleDecision::Allow(_) => clamp(Decision::Allow),
-        RuleDecision::Unmatched => {
-            let d = match mode {
-                PermissionMode::Manual => match class {
-                    ToolClass::ReadOnly => Decision::Allow,
-                    ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
-                        reason: format!(
-                            "ommd requested permissions to read {}, but you haven't granted it yet.",
-                            path.display()
-                        ),
-                    },
-                    _ => Decision::Prompt {
-                        reason: "Manual mode: per-call approval required".to_string(),
-                    },
-                },
-                PermissionMode::Accept | PermissionMode::AcceptEdits => scope::accept_edits_decision(class),
-                PermissionMode::Plan => match class {
-                    ToolClass::ReadOnly => Decision::Allow,
-                    ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
-                        reason: format!(
-                            "Plan mode: read of {} outside working directory requires approval",
-                            path.display()
-                        ),
-                    },
-                    _ => Decision::Prompt {
-                        reason: "Plan mode: write operations require approval before execution".to_string(),
-                    },
-                },
-                PermissionMode::Auto => Decision::Allow,
-                PermissionMode::DontAsk => Decision::Deny {
-                    reason: "permission denied: DontAsk 模式未命中 allow 規則，預設拒絕".to_string(),
-                },
-                PermissionMode::BypassPermissions => Decision::Allow,
-            };
-            clamp(d)
-        }
+        RuleDecision::Unmatched => clamp(decide_unmatched(mode, class)),
+    }
+}
+
+/// `decide` 的 `RuleDecision::Unmatched` 分支：規則未命中時依 mode × class 決定。
+/// 純函式，供 `decide` 呼叫；fail-closed 鉗制由呼叫端的 `clamp` 處理。
+fn decide_unmatched(mode: PermissionMode, class: ToolClass) -> Decision {
+    match mode {
+        PermissionMode::Manual => match class {
+            ToolClass::ReadOnly => Decision::Allow,
+            ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
+                reason: format!(
+                    "ommd requested permissions to read {}, but you haven't granted it yet.",
+                    path.display()
+                ),
+            },
+            _ => Decision::Prompt {
+                reason: "Manual mode: per-call approval required".to_string(),
+            },
+        },
+        PermissionMode::Accept | PermissionMode::AcceptEdits => scope::accept_edits_decision(class),
+        PermissionMode::Plan => match class {
+            ToolClass::ReadOnly => Decision::Allow,
+            ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
+                reason: format!(
+                    "Plan mode: read of {} outside working directory requires approval",
+                    path.display()
+                ),
+            },
+            _ => Decision::Prompt {
+                reason: "Plan mode: write operations require approval before execution".to_string(),
+            },
+        },
+        PermissionMode::Auto => Decision::Allow,
+        PermissionMode::DontAsk => Decision::Deny {
+            reason: "permission denied: DontAsk 模式未命中 allow 規則，預設拒絕".to_string(),
+        },
+        PermissionMode::BypassPermissions => Decision::Allow,
     }
 }
 
