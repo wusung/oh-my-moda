@@ -22,6 +22,7 @@ pub(crate) async fn run(cmd: AuthCommands) {
                 sso,
                 console,
             )
+            .await
         }
         AuthCommands::Logout { provider } => logout::run(provider.as_deref()),
         AuthCommands::Status { json, text } => status::run(json, text),
