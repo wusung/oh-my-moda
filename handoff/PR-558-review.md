@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-558-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7e03489a72bf39a575937e9cf294650a607a63e7
+**Review：** PASS
+
+摘要：PR #558（D-094-swe-20262116，head 7e03489a72bf39a575937e9cf294650a607a63e7）僅涉 deniedMcpServers 比對邏輯與其測試，未動 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無憑證，所有 .rs 改動在 crates/ 內。REQ-115（AC-115-06／07／08／09、FR-115-08／10／11／12）驗收條件皆有對應測試並落實：serverUrl `*` 萬用字元（scheme／host／port／path，host 不分大小寫、path 分大小寫、port 視 host 是否含 `*`）；serverCommand 完整命令陣列精確比對，不比 env；`${VAR}`／`${VAR:-default}` 與政策項目及 server 設定值兩端皆展開，serverName 不展開；異形 serverCommand（空陣列、非字串元素、非陣列）於載入時報錯並定位層級與索引。hide_and_log／hidden_reason／is_hidden 簽名變更已同步全部呼叫站點（config.rs、session_load.rs、denied_mcp.rs、tests.rs），無遺漏；DeniedMcpRule 的 exhaustive match 亦已補 Command 分支。非 wildcard 的現有 URL 精確比對行為未刪除。未發現明顯正確性缺陷，判定 PASS，可合入 main。

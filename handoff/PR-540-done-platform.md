@@ -13,3 +13,7 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-21 CI NOREGRESS run=50702944807 base=- known=0（build-test skip，只改文件，未執行 cargo build／test；無失敗）；docs/test-reports/D-060.md 與 docs/qa/D-060.md 檔尾已追加 `## PR #540` 段落（usage.md 第 676 行已有「max_tokens 預設 32000 與 CLAUDE_CODE_MAX_OUTPUT_TOKENS（D-060）」段，不重複）；已 commit 30e4a1982（僅 pathspec 兩份報告檔）；worktree D-060-backport-v0.8.0 與分支 D-060-swe-20262062 已清理；lead wD:pT 已通知（不通知 coordinator）。
+
+**Done：** PR #540 D-060 收尾完成，CI 未回歸，報告已歸檔。
