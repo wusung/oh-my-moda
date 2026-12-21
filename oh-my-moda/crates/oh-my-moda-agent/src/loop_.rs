@@ -411,11 +411,39 @@ impl AgenticLoop {
             }
         }
         let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(self.plan_mode.get(), settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
-        let rule = accepted_program_gate::apply(tool_name, tool_args, &cwd, if tool_name == "mcp" { // SA-117：accept-program 允許清單
-            oh_my_moda_config::permission_rules::evaluate_mcp_for_tool_args(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, tool_args)
-        } else {
-            oh_my_moda_config::permission_rules::evaluate_rules(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, &mapped, arg.as_deref())
-        });
+        let rule = {
+            let mcp_decision = if tool_name == "mcp" {
+                // 通用 mcp 工具：從參數取得 server/tool，套用參數級規則（SA-117 / SA-272）。
+                oh_my_moda_config::permission_rules::evaluate_mcp_for_tool_args(
+                    &settings.permissions.allow,
+                    &settings.permissions.ask,
+                    &settings.permissions.deny,
+                    tool_args,
+                )
+            } else if let Some(rest) = tool_name.strip_prefix("mcp__") {
+                // 個別 mcp__<server>__<tool> 工具：server/tool 已編碼在名稱中，套用參數級規則（SA-272 不退步）。
+                let mut segs = rest.splitn(2, "__");
+                let server = segs.next().unwrap_or("");
+                let tool = segs.next().unwrap_or("");
+                oh_my_moda_config::permission_rules::evaluate_mcp_rules(
+                    &settings.permissions.allow,
+                    &settings.permissions.ask,
+                    &settings.permissions.deny,
+                    server,
+                    tool,
+                    tool_args,
+                )
+            } else {
+                oh_my_moda_config::permission_rules::evaluate_rules(
+                    &settings.permissions.allow,
+                    &settings.permissions.ask,
+                    &settings.permissions.deny,
+                    &mapped,
+                    arg.as_deref(),
+                )
+            };
+            accepted_program_gate::apply(tool_name, tool_args, &cwd, mcp_decision)
+        };
         // D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
         let requires_permission = self.tools.get(tool_name).map(|t| t.requires_permission()).unwrap_or(true);
         let class = oh_my_moda_config::permission::classify_tool(

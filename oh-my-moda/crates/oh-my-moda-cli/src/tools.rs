@@ -147,14 +147,10 @@ pub(crate) fn register_effective_tools(
                     agent.register_tool(oh_my_moda_agent::tool::MemoryTool::from_env());
                 }
             }
-            "mcp" => {
-                agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(
-                        Arc::new(settings.clone()),
-                        mcp_config.clone(),
-                        strict_mcp_config,
-                        restricted,
-                    ));
-            }
+            // "mcp" is handled by register_mcp_tools() (registers the generic
+            // `mcp` tool plus per-server `mcp__<server>__<tool>` tools), so the
+            // generic `mcp` tool is not registered here to avoid a second pool.
+            "mcp" => {}
             "create_subagent" => {
                 if !restricted {
                     agent.register_tool(oh_my_moda_agent::tool::CreateSubagentTool::new(agent.subagent_manager.clone()));
@@ -177,6 +173,30 @@ pub(crate) fn register_effective_tools(
             }
             _ => {}
         }
+    }
+}
+
+/// Register the generic `mcp` tool (kept for SA-272 / settings parameter-level
+/// rules) plus, for every configured MCP server, an individual
+/// `mcp__<server>__<tool>` tool from `tools/list`. Servers that fail to start
+/// or whose `tools/list` fails are not registered; the failure is logged with
+/// the server name and reason to `--debug` and stderr.
+pub(crate) async fn register_mcp_tools(
+    agent: &mut Agent,
+    settings: &Settings,
+    mcp_config: &McpConfig,
+    strict_mcp_config: bool,
+    restricted: bool,
+) {
+    let mcp_tool = oh_my_moda_agent::tool::McpTool::with_config(
+        Arc::new(settings.clone()),
+        mcp_config.clone(),
+        strict_mcp_config,
+        restricted,
+    );
+    agent.register_tool(mcp_tool.clone());
+    for t in mcp_tool.individual_tools().await {
+        agent.register_tool(t);
     }
 }
 

@@ -151,6 +151,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let strict_mcp_config = args.strict_mcp_config;
         let print_plan_mode = print_agent.plan_mode.clone();
         register_effective_tools(&mut print_agent, &effective_tools, &print_settings, print_plan_mode, &mcp_config, strict_mcp_config, false);
+        crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, false).await;
         configure_agent_forwarding(&mut print_agent, args.forward_subagent_text); crate::tools::remove_denied_tools(&mut print_agent); // REQ-013
         attach_history(&mut print_agent, active_session, false);
         if output_format != "text" {

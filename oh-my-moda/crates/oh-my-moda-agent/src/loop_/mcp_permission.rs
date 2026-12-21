@@ -69,8 +69,8 @@ struct McpCountingTool {
 
 #[async_trait]
 impl Tool for McpCountingTool {
-    fn name(&self) -> &'static str { "mcp" }
-    fn description(&self) -> &'static str { "Counts mcp invocations" }
+    fn name(&self) -> String { "mcp".to_string() }
+    fn description(&self) -> String { "Counts mcp invocations".to_string() }
     fn input_schema(&self) -> Value {
         json!({ "type": "object", "properties": { "operation": { "type": "string" }, "server_name": { "type": "string" }, "tool_name": { "type": "string" }, "tool_args": { "type": "object" } }, "required": ["operation"] })
     }

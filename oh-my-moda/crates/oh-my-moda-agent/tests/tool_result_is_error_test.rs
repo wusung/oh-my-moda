@@ -50,8 +50,8 @@ struct CountingTool {
 
 #[async_trait]
 impl Tool for CountingTool {
-    fn name(&self) -> &'static str { "bash" }
-    fn description(&self) -> &'static str { "counts invocations" }
+    fn name(&self) -> String {  "bash".to_string() }
+    fn description(&self) -> String {  "counts invocations".to_string() }
     fn input_schema(&self) -> Value {
         json!({"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]})
     }

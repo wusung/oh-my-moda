@@ -45,12 +45,16 @@ impl DeviceCodeFlowHandler {
             self.settings.as_ref(),
         ));
         agent.register_tool(MemoryTool::from_env());
-        agent.register_tool(McpTool::with_config(
+        let mcp_tool = McpTool::with_config(
             self.settings.clone(),
             oh_my_moda_config::mcp::McpConfig::empty(),
             false,
             false,
-        ));
+        );
+        agent.register_tool(mcp_tool.clone());
+        for t in mcp_tool.individual_tools().await {
+            agent.register_tool(t);
+        }
         agent.register_tool(CreateSubagentTool::new(agent.subagent_manager.clone()));
         agent.register_tool(GetSubagentTool::new(agent.subagent_manager.clone()));
         agent.register_tool(ListSubagentsTool::new(agent.subagent_manager.clone()));

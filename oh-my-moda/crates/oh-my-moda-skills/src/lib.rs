@@ -58,13 +58,11 @@ impl ExampleTool {
 
 #[async_trait]
 impl Tool for ExampleTool {
-    fn name(&self) -> &'static str {
-        "example"
-    }
+    fn name(&self) -> String {
+         "example".to_string() }
 
-    fn description(&self) -> &'static str {
-        "An example tool that echoes back a message. Useful for testing the tool framework."
-    }
+    fn description(&self) -> String {
+         "An example tool that echoes back a message. Useful for testing the tool framework.".to_string() }
 
     fn input_schema(&self) -> Value {
         json!({
