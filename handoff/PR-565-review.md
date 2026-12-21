@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-565-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d279317d5cc0a549977eba64249bef62783ca7b3
+**Review：** PASS
+
+SA-258：三個 commit 的改動皆與合併單驗收條件及 REQ-252 對應。`device_code_flow.rs` 將 `/device/token` 權杖交換 body 改為 `{"device_code","clientId":"ommd","grant_type":"urn:ietf:params:oauth:grant-type:device_code"}` 並新增 GRANT_TYPE 常數，與檔案端點契約註解一致，修正先前 review agent FAIL 所指出的 deviceCode 非契約欄位、缺 RFC 8628 grant_type 缺陷；新增 `tests.rs` 中的 mock IdP 會擷取 `/device/token` 請求 body，並斷言 device_code=dc-1、grant_type 符合 RFC 8628、禁止出現 deviceCode、所有 body 可解析為 JSON，契約錯誤將被單元測試捕捉。`idp.rs` 實作 inferenceIdpOidc 僅 managed 層生效、非 managed 層設定則寫入警告並以 managed 層為準；`settings.rs` 註冊該設定鍵並在 merge_and_validate 中裁決，符合 FR-252-01。CLI 端 `--method device` 線入真實裝置碼流程，且不涉 apiKeyHelper，符合 FR-252-02／03 與 AC-252-01／02。未刪除既有行為：無 IdP 組織設定時保留 REQ-101 模擬行為。無憑證、無備份暫存檔、無巢狀重複目錄、無 crates/ 外不會編譯的 .rs；`scripts/module-baseline.json` 僅下修基準行數（settings.rs 1353→1350、merge_and_validate 102→101），與本任務相關。workspace 測試中 `auth::tests` 與 `oh-my-moda-cli auth_status` 為 main 上既有失敗（基準 commit 75a25c66e，與本改動無關）；build/test/lint 與 merge-guard 最終判定由 CI 腳本另行進行。
