@@ -36,3 +36,5 @@ f8a17ae90 D-060: 記錄 PR #564 退回原因與 merge-guard 分析（swe-2026213
 - 3a~3d（moda 路徑）：agent-prompt 需 settings/resolved_model；同樣受 D-064 模型守門影響，未動。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #564 247a2dd9132587b0d9de8631317fa55d9e08d504（pr_merge.py）
