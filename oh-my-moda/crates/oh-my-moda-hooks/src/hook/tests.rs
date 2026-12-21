@@ -61,7 +61,8 @@ async fn pre_tool_use_allows_when_hook_exits_zero_silently() {
     let hooks = Hooks::new(settings);
     let decision = hooks
         .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
-        .await;
+        .await
+        .decision;
     assert_eq!(decision, PreToolUseDecision::Allow);
 }
 
@@ -71,21 +72,54 @@ async fn pre_tool_use_denies_on_exit_2_with_stderr_reason() {
     let hooks = Hooks::new(settings);
     let decision = hooks
         .run_pre_tool_use("bash", &json!({"command": "git stash"}), "sess", "/tmp", None)
-        .await;
+        .await
+        .decision;
     assert_eq!(decision, PreToolUseDecision::Deny("已攔截".to_string()));
 }
 
 #[tokio::test]
-async fn pre_tool_use_denies_on_other_nonzero_exit() {
-    let settings = settings_with_hooks("PreToolUse", "Bash", "echo 'boom' >&2; exit 1");
-    let hooks = Hooks::new(settings);
-    let decision = hooks
-        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
-        .await;
-    match decision {
-        PreToolUseDecision::Deny(reason) => assert!(reason.contains("boom")),
-        other => panic!("expected Deny, got {other:?}"),
+async fn pre_tool_use_failure_is_non_blocking_and_reported() {
+    // D-075: exit 1, missing script (sh exits 127) and invalid JSON decision.
+    for (command, detail) in [
+        ("echo 'boom' >&2; exit 1", "exit code 1: boom"),
+        ("/nonexistent/d075-hook.sh", "exit code 127"),
+        (
+            r#"echo '{"hookSpecificOutput":{"permissionDecision":"maybe"}}'"#,
+            "permissionDecision \"maybe\"",
+        ),
+    ] {
+        let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", command));
+        let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
+        assert_eq!(outcome.decision, PreToolUseDecision::Allow, "{command}");
+        assert_eq!(outcome.failures.len(), 1, "{command}");
+        let notice = &outcome.failures[0];
+        assert!(notice.starts_with("PreToolUse:Bash hook failed\n"), "{notice}");
+        assert!(notice.contains(detail), "{notice}");
     }
+}
+
+/// Paused clock: tokio jumps straight to the 30s deadline while the hook hangs.
+#[tokio::test(start_paused = true)]
+async fn pre_tool_use_timeout_is_non_blocking() {
+    let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", "exec sleep 60"));
+    let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
+    assert_eq!(outcome.decision, PreToolUseDecision::Allow);
+    assert_eq!(outcome.failures.len(), 1);
+    assert!(outcome.failures[0].contains("timed out after 30s"), "{:?}", outcome.failures);
+}
+
+#[tokio::test]
+async fn pre_tool_use_exit_2_after_failed_hook_still_denies() {
+    let mut settings = settings_with_hooks("PreToolUse", "Bash", "exit 1");
+    let groups = settings.hooks.hooks.get_mut("PreToolUse").unwrap();
+    groups[0].hooks.push(oh_my_moda_config::settings::HookCommand {
+        kind: "command".to_string(),
+        command: "echo guard >&2; exit 2".to_string(),
+    });
+    let hooks = Hooks::new(settings);
+    let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
+    assert_eq!(outcome.decision, PreToolUseDecision::Deny("guard".to_string()));
+    assert_eq!(outcome.failures.len(), 1);
 }
 
 #[tokio::test]
@@ -95,7 +129,8 @@ async fn pre_tool_use_denies_on_stdout_deny_json() {
     let hooks = Hooks::new(settings);
     let decision = hooks
         .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
-        .await;
+        .await
+        .decision;
     assert_eq!(decision, PreToolUseDecision::Deny("nope".to_string()));
 }
 
@@ -109,14 +144,16 @@ async fn pre_tool_use_matcher_selects_tools() {
     let hooks = Hooks::new(settings);
     let decision = hooks
         .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
-        .await;
+        .await
+        .decision;
     assert_eq!(decision, PreToolUseDecision::Allow);
     assert!(!marker.exists(), "hook must not run for non-matching tool");
 
     // ... and must run for a matching tool.
     let decision = hooks
         .run_pre_tool_use("edit", &json!({}), "sess", "/tmp", None)
-        .await;
+        .await
+        .decision;
     assert!(matches!(decision, PreToolUseDecision::Deny(_)));
     assert!(marker.exists(), "hook must run for matching tool");
     let _ = std::fs::remove_file(&marker);
@@ -137,7 +174,8 @@ async fn pre_tool_use_receives_context_json_on_stdin() {
             "/some/cwd",
             None,
         )
-        .await;
+        .await
+        .decision;
     assert_eq!(decision, PreToolUseDecision::Allow);
     let payload: Value =
         serde_json::from_str(&std::fs::read_to_string(&captured).unwrap()).unwrap();
@@ -186,7 +224,7 @@ async fn stop_hook_allows_with_warning_on_other_nonzero_exit() {
 }
 
 #[tokio::test]
-async fn unsupported_hook_type_fails_closed_for_pre_tool_use() {
+async fn unsupported_hook_type_is_non_blocking_for_pre_tool_use() {
     let mut settings = Settings::default();
     settings.hooks.hooks.insert(
         "PreToolUse".to_string(),
@@ -201,6 +239,7 @@ async fn unsupported_hook_type_fails_closed_for_pre_tool_use() {
     let hooks = Hooks::new(settings);
     let decision = hooks
         .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
-        .await;
-    assert!(matches!(decision, PreToolUseDecision::Deny(_)));
+        .await
+        .decision;
+    assert_eq!(decision, PreToolUseDecision::Allow);
 }

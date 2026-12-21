@@ -12,6 +12,7 @@ mod empty_response;
 mod max_turns;
 mod mcp_alias;
 mod merge_args;
+mod pre_tool_hook;
 mod prompt_answer;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 use max_turns::LimitSource;
@@ -25,7 +26,7 @@ use std::sync::Arc;
 use std::io::IsTerminal;
 use std::path::PathBuf;
 use serde_json::{json, Value};
-use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
+use oh_my_moda_hooks::{Hooks, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
 use crate::loop_helpers::main_tool_arg;
@@ -542,20 +543,14 @@ impl AgenticLoop {
         }
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-        let _hook_cwd = std::env::current_dir()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
-            PreToolUseDecision::Allow => {}
-            PreToolUseDecision::Deny(reason) => {
-                let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
-                guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
-                if render_tool_events {
-                    crate::tool_render::render_tool_result(&deny_msg, true);
-                }
-                tool_results.push(deny_msg.clone());
-                return Ok((deny_msg, true));
+        if let Some(reason) = self.pre_tool_hook_denial(&tool_call.name, &merged_args, render_tool_events).await {
+            let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
+            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
+            if render_tool_events {
+                crate::tool_render::render_tool_result(&deny_msg, true);
             }
+            tool_results.push(deny_msg.clone());
+            return Ok((deny_msg, true));
         }
         if let Some(tool) = self.tools.get(&tool_call.name) {
             self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
