@@ -32,3 +32,5 @@ PR #572 已合入，但缺陷仍在：default／acceptEdits／plan 下，read／
 修正生效後，`-p` 未設 prompt handler 時讀工作目錄外會被拒；需要讀取者請設 `permissions.additionalDirectories` 或 allow 規則（`--add-dir` 屬 SA-015）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #585 b804960ecdb63d2e42d695ef4c8a4a134031ab0c（pr_merge.py）
