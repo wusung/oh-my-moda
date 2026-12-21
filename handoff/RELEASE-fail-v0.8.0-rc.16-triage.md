@@ -52,3 +52,11 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+SA-100-backport-v0.8.0：worktree HEAD=ade9999cf（worktree 乾淨，crates + docs/notes/swe/SA-100.md，未碰 scripts/、.github/、.claude/），已重新 `backport-register.sh --seal SA-100-backport-v0.8.0`，結果 `BACKPORT OK SA-100-backport-v0.8.0 ade9999cff11`，head 與登記相符。Forward-merge 到 main 已嘗試：`git cherry-pick -x ade9999cf` 到 main 產生 11 個檔案衝突，worktree 已 abort 並清理；需 rel-swe 在新 worktree 解決衝突後 commit、cargo check/test，開 PR（task_pr.py）。rel-swe 名額：rel-swe-20262098（1/2，做 D-081 等）、rel-swe-20262144 已關。
+
+SA-111-backport-v0.8.0：rel-swe-20262150 tab（label `rel-swe-20262150`，pane `wD:p2KX`，tab `wD:t2HY`）已派交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-111-backport-v0.8.0-rel-swe-20262150.md`。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-111-backport-v0.8.0/oh-my-moda` 基底 `ce675cd8a`，`git cherry-pick -m 1 ea0ee044b` 已完成並 commit（HEAD `bad177066`，主題 Merge pull request #535，worktree 乾淨）。`cargo check --workspace --tests`：`Finished`，0 error。seal 結果：`BACKPORT OK SA-111-backport-v0.8.0 bad17706699d`（已將 scripts/module-baseline.json 還原到基底，重新 commit）。下一步：forward-merge 到 main，由 rel-swe 在新 worktree 執行 `git cherry-pick -x bad177066`、commit、cargo check/test、開 PR（task_pr.py），分支 `RELEASE-v0.8.0-sa111-cherrypick`。
+
+RELEASE-fail-v0.9.0-rc.5：SA-180-backport-v0.9.0 已完成並封存（2ec9f100c3a7，--allow-sensitive），出版阻斷解除，無需進一步動作。
+REGRESS-ce675cd8a：判定為 NIM HTTP 429 環境問題，非程式碼回歸；不派 rel-swe，請 rel-pm 登錄 defect。
+RELEASE-fail-v0.10.0-rc.1：不需修，根因為 D-077 revert 刪除檔案但 history.rs/loop_.rs 仍引用（已在排除清單），請 rel-pm 登錄 defect。
