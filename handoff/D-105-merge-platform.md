@@ -27,3 +27,7 @@ mode 下所有操作被攔截；有明確內容但無法解析（如 SA-133 的
 - 新增測試 classify_empty_text_is_allow_d105
 
 commit: 45d8cfdea
+
+**已合入：** PR #566 a7b764591dfcd2777f040a67a8308fb43f5f4eab（pr_merge.py）
+
+**已合入：** PR #566 a7b764591dfcd2777f040a67a8308fb43f5f4eab（pr_merge.py）
