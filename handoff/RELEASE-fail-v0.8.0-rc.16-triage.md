@@ -52,3 +52,13 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+SA-102 已完成並封存（BACKPORT OK SA-102-backport-v0.8.0 30b5981636b4），tests 全通過。forward-merge 分支 RELEASE-v0.8.0-sa102-cherrypick 已建（空 commit fa2058784，SA-102 已在 main 上），待 batch-merge 合入。
+
+SA-110 已完成並封存（BACKPORT OK SA-110-backport-v0.8.0 cb1d4cae608e），cargo check/cargo test 全通過。
+- Backport 分支 SA-110-backport-v0.8.0：HEAD cb1d4cae6 Merge pull request #528 from wusung/SA-110-swe-20262048（15 檔，553 插入/8 刪除），worktree 乾淨。
+- 交接單：handoff/SA-110-backport-v0.8.0-rel-swe-20262132.md（rel-swe-20262132，tab wD:t2G8，已完成並關閉）。
+
+下一步：從 main 開 `RELEASE-v0.8.0-sa110-cherrypick`、`git cherry-pick -x cb1d4cae6`，走一般批次 forward-merge 到 main（release.md §98）。
+
+v0.8.0-rc.16 出版阻斷已解除（SA-110 已封存），等待 release.sh 併入 release/v0.8.0。

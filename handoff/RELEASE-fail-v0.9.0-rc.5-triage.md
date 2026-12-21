@@ -52,3 +52,11 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+SA-210-backport-v0.9.0 已封存（BACKPORT OK SA-210-backport-v0.9.0 38fca2100211），SA-110-backport-v0.9.0 已封存（BACKPORT OK SA-110-backport-v0.9.0 1631f1c2d3bd），兩者 forward-merge 到 main 待處理。
+
+SA-180 已派出，執行中（不再因 rel-swe 用量上限阻斷）。
+- 交接單：handoff/SA-180-backport-v0.9.0-rel-swe-20262133.md（rel-swe-20262133，tab wD:t2GE，pane wD:p2JB，已 dispatch，status working）。
+- Backport 分支 SA-180-backport-v0.9.0（基底 v0.9.0-rc.4，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.9.0，clean 於 v0.9.0-rc.4 切點）。
+
+等待 rel-swe-20262133 執行 `git cherry-pick -m 1 905d32c3b`、衝突解決（loop_.rs、scripts/module-baseline.json）、commit、cargo check/test，完成後 rel-triage 執行 `backport-register.sh --seal SA-180-backport-v0.9.0 --allow-sensitive`，再從 main 開 `RELEASE-v0.9.0-sa180-cherrypick` forward-merge 到 main。

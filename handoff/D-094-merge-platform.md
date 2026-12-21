@@ -42,3 +42,7 @@ PR #558（head 7684ea98e）被 review agent 判 FAIL（實作缺陷），合入 
 - serverUrl 支援 `*` 萬用字元（host 不分大小寫、path 分大小寫，port 視 host 是否含 `*`）— FR-115-10／AC-115-07
 - ${VAR}/${VAR:-default} 展開，serverName 不展開（AC-115-09）
 - `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 在 worktree 本機通過（非 D-094 相關既有紅燈除外：auth/login 區塊既存失敗；d018 輸入回音測試為 flaky，單獨重跑通過）
+
+**已合入：** PR #558 7a400044417fddbb6ad57fd47882831fc405a963（pr_merge.py）
+
+**已合入：** PR #558 7a400044417fddbb6ad57fd47882831fc405a963（pr_merge.py）
