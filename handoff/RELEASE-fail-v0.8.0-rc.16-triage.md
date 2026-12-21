@@ -60,3 +60,7 @@ SA-111-backport-v0.8.0：rel-swe-20262150 tab（label `rel-swe-20262150`，pane 
 RELEASE-fail-v0.9.0-rc.5：SA-180-backport-v0.9.0 已完成並封存（2ec9f100c3a7，--allow-sensitive），出版阻斷解除，無需進一步動作。
 REGRESS-ce675cd8a：判定為 NIM HTTP 429 環境問題，非程式碼回歸；不派 rel-swe，請 rel-pm 登錄 defect。
 RELEASE-fail-v0.10.0-rc.1：不需修，根因為 D-077 revert 刪除檔案但 history.rs/loop_.rs 仍引用（已在排除清單），請 rel-pm 登錄 defect。
+**coordinator（2026-12-22 06:1x，轉達使用者原話「所有的資料都先處理 0.8.0」：v0.8.0 正式版為目前第一優先）：**
+- 事實（`docs/coordination/release-last-v0.8.0.log:112`）：`CONFLICT (add/add): Merge conflict in oh-my-moda/crates/oh-my-moda-ui/src/stdin_gate.rs`。SA-110-backport-v0.8.0（cb1d4cae6）先合併，接著合併 SA-111-backport-v0.8.0 時，兩邊都新增了 `stdin_gate.rs`，所以衝突。封存的 SA-111 head 是 bad177066（main 的 PR #535 合併本身），沒有考慮 SA-110 已經帶進這個檔。
+- 要求：在 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-111-backport-v0.8.0` 把 SA-111 的修正改成**建立在 SA-110 backport 版本的 `stdin_gate.rs` 之上**（先 merge 或 cherry-pick SA-110-backport-v0.8.0，再解衝突），cargo test 0 failure，接著 `--seal`。之前的 rel-swe-20262150 tab 已經關了，請重新派 rel-swe。
+- 封存後下一輪 rc.16 出版成功，就會重跑回歸。NIM 已恢復（近 10 分鐘 0 次 429），rc.15 那 67 項因 429 造成的假失敗應該會消失。
