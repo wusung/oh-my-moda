@@ -39,3 +39,14 @@ fn values_beyond_u32_are_clamped() {
     let list = json!({"data": [{"id": "m", "max_output_tokens": 10_000_000_000u64}]});
     assert_eq!(parse_limits(&list, "m").max_output_tokens, Some(u32::MAX));
 }
+
+/// cached_limits 只讀快取、不發網路請求；未快取時全部為 None。
+#[test]
+fn cached_limits_uncached_returns_default() {
+    assert_eq!(
+        cached_limits("http://127.0.0.1:4000/v1", "no-such-model"),
+        ModelLimits::default()
+    );
+    assert_eq!(cached_limits("http://127.0.0.1:4000/v1", "no-such-model").context_window, None);
+    assert_eq!(cached_limits("http://127.0.0.1:4000/v1", "no-such-model").max_output_tokens, None);
+}

@@ -45,5 +45,7 @@ daemonize = "0.5.0"
 
 [dev-dependencies]
 assert_cmd = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
 predicates = { workspace = true }
 tempfile = { workspace = true }
