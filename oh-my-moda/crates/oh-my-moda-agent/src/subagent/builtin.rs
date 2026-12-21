@@ -10,17 +10,23 @@ use super::{AgentType, IsolationMode};
 /// 未指定 `subagent_type` 時使用的類型（對標 Claude Code）。
 pub const DEFAULT_SUBAGENT_TYPE: &str = "general-purpose";
 
-const SUBAGENT_SUFFIX: &str = " 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。";
+/// 子代理身份執行時才附加到 system prompt 的後綴（REQ-239）。
+/// 不寫入 `builtin()` 登記的 prompt：主代理絕不帶此後綴，僅子代理執行
+/// 時（`Agent::is_subagent`）於 `system_prompt_parts` 疊加。
+pub(crate) const SUBAGENT_SUFFIX: &str = " 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。";
 
 fn builtin(name: &str, description: &str, prompt: &str, tools: &[&str]) -> AgentType {
     AgentType {
         name: name.to_string(),
         description: description.to_string(),
-        prompt: format!("{prompt}{SUBAGENT_SUFFIX}"),
+        prompt: prompt.to_string(),
         tools: tools.iter().map(|t| t.to_string()).collect(),
         default_isolation: Some(IsolationMode::None),
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// 回傳所有內建 subagent 類型。tools 為空代表可用全部工具。
 pub fn builtin_agent_types() -> Vec<AgentType> {

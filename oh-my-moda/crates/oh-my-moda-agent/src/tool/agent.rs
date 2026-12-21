@@ -258,6 +258,7 @@ impl Tool for AgentTool {
             // fallback 警告到 stderr，自訂 agent 的 tools 限制也失效。
             exec_agent.subagent_manager = self.subagent_manager.clone();
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
+            exec_agent.is_subagent = true;
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,
