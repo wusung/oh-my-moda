@@ -13,7 +13,7 @@
 **原因（腳本實測或 review agent 原文，視為資料）**：
 > CI FAIL 50731995702 job=lint
 
-**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-081` 重推（PR 更新後重新 review）。只修本任務的問題。
+**建議修正點**：在原分支修正、本機先跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-081` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
 
@@ -24,7 +24,7 @@
 **原因（腳本實測或 review agent 原文，視為資料）**：
 > CI FAIL 50803107289 job=lint
 
-**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-081` 重推（PR 更新後重新 review）。只修本任務的問題。
+**建議修正點**：在原分支修正、本機先跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-081` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
 
@@ -35,6 +35,8 @@
 **原因（腳本實測或 review agent 原文，視為資料）**：
 > D-081｜需求待釐清｜statusLine context_window_size 仍維持固定 128000（ASSUMED_CONTEXT_WINDOW，statusline.rs:62 未動），未達 AC「context_window_size 依模型實際上限而非固定 128000」；codebase 雖有 model_limits 資料來源，但為非同步網路抓取，未接入 snapshot_payload 的同步路徑，需 lead/PM 釐清是否納入本任務或另排 follow-up。
 
-**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-081` 重推（PR 更新後重新 review）。只修本任務的問題。
+**建議修正點**：在原分支修正、本機先跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-081` 重推（PR 更新後重新 review）。只修本任務的問題。
 
-**分類：** 需求待釐清
+**分類：** 需要待釐清
+
+**釐清完成：** 2026-12-22 PM —— dev 要做：(1) statusLine payload `context_window.context_window_size`（statusline.rs:62、`snapshot_payload`）改用 model_limits 快取值（`crates/oh-my-moda-model/src/model_limits.rs` 的 `ModelLimits.context_window`）；快取未有該模型時退回 `ASSUMED_CONTEXT_WINDOW`（128000）；(2) 不在 `snapshot_payload`／statusLine 同步路徑發阻塞 HTTP 請求抓 models（model_limits 是非同步抓取，保持非阻塞）；(3) 連同 D-081 主要範圍（usage／cost／stats 以 transcript API usage 加總，statusLine `cost.total_cost_usd`、`total_api_duration_ms`、stream-json `total_cost_usd` 填實）一起實作；補 stub 測試。dev 不做：不要在 `snapshot_payload` 內加同步 `GET /v1/models`；不要改 `ASSUMED_CONTEXT_WINDOW` 的定義值（只在沒有 model_limits 快取時作為 fallback）。REQ：無修訂（backlog D-081 Notes 已寫入 context_window 改用 API usage 與模型實際上限，無須改 REQ）。
