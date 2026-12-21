@@ -52,13 +52,26 @@ pub fn classify_file_edit(args: &serde_json::Value, cwd: &Path) -> ToolClass {
     }
 }
 
+/// read／glob／grep 的分類（D-067）：目標（glob 取 `pattern`，其餘取 `path`）在工作目錄外時回
+/// `ReadOnlyOutsideWorkingDirs`，其餘（含未帶路徑）回 `ReadOnly`。
+pub fn classify_read(tool_name: &str, args: &serde_json::Value, cwd: &Path) -> ToolClass {
+    let key = if tool_name == "glob" { "pattern" } else { "path" };
+    match args.get(key).and_then(serde_json::Value::as_str) {
+        Some(p) if !within_working_directories(Path::new(p), cwd) => {
+            let shown = resolve(Path::new(p), cwd).unwrap_or_else(|| lexical_normalize(&cwd.join(p)));
+            ToolClass::ReadOnlyOutsideWorkingDirs(shown)
+        }
+        _ => ToolClass::ReadOnly,
+    }
+}
+
 /// acceptEdits（含 `Accept` 別名）在未命中規則時的模式矩陣。
 pub fn accept_edits_decision(class: ToolClass) -> Decision {
     match class {
         ToolClass::ReadOnly | ToolClass::FileEdit | ToolClass::FsCommandInCwd => Decision::Allow,
         ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
             reason: format!(
-                "ommd requested permissions to read {}, but you haven't granted it yet.",
+                "ommd requested permissions to read from {}, but you haven't granted it yet.",
                 path.display()
             ),
         },

@@ -248,7 +248,8 @@ pub fn is_plan_mode_tool(tool_name: &str) -> bool {
 
 /// 分類一次工具呼叫。`cwd`／`home` 由呼叫端提供；`requires_permission` 來自
 /// 工具註冊實作的 `Tool::requires_permission`（預設 `true`，fail-safe）。
-/// 免權限工具歸為 ReadOnly（Manual 模式不逐次詢問）；其餘依既有名稱／引數邏輯分類。
+/// read/glob/grep 不論此屬性一律檢查目標路徑（D-067）；其他免權限工具歸為 ReadOnly
+/// （Manual 模式不逐次詢問）；其餘依既有名稱／引數邏輯分類。
 /// write/edit 會以檔案系統 canonicalize 目標路徑判斷是否在工作目錄內（D-066，`scope`）。
 pub fn classify_tool(
     tool_name: &str,
@@ -260,24 +261,10 @@ pub fn classify_tool(
     // D-095：依工具屬性判斷是否需要權限。免權限工具（todowrite、read、subagent 家族…）
     // 在 Manual 模式下不逐次詢問；settings 的 deny／ask 規則由 decide() 優先評估，
     // 與此屬性無關（deny 一律擋）。
-    if !requires_permission {
-        return ToolClass::ReadOnly;
-    }
+    // D-067：read／glob／grep 也是免權限工具，但仍受工作目錄範圍限制，須先判斷路徑。
     match tool_name {
-        "read" | "glob" | "grep" => {
-            let raw = match tool_name {
-                "glob" => args.get("pattern").and_then(Value::as_str),
-                _ => args.get("path").and_then(Value::as_str),
-            };
-            match raw {
-                Some(p) if !scope::within_working_directories(Path::new(p), cwd) => {
-                    let shown = scope::resolve(Path::new(p), cwd)
-                        .unwrap_or_else(|| lexical_normalize(&cwd.join(p)));
-                    ToolClass::ReadOnlyOutsideWorkingDirs(shown)
-                }
-                _ => ToolClass::ReadOnly,
-            }
-        }
+        "read" | "glob" | "grep" => scope::classify_read(tool_name, args, cwd),
+        _ if !requires_permission => ToolClass::ReadOnly,
         // FR-203-03／PM 2026-12-20：ExitPlanMode 本身即審批 UI，不走寫入權限閘（CC 不跳 y/n）。
         name if is_plan_mode_tool(name) => ToolClass::ReadOnly,
         "write" | "edit" => scope::classify_file_edit(args, cwd),
@@ -446,7 +433,7 @@ fn decide_unmatched(mode: PermissionMode, class: ToolClass) -> Decision {
             ToolClass::ReadOnly => Decision::Allow,
             ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
                 reason: format!(
-                    "ommd requested permissions to read {}, but you haven't granted it yet.",
+                    "ommd requested permissions to read from {}, but you haven't granted it yet.",
                     path.display()
                 ),
             },
