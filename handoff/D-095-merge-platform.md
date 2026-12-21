@@ -41,3 +41,5 @@ D-095 修正重推：PR #560 先前因「task PR 異動 handoff/」被 merge-gua
 - Manual 模式：todowrite 等免權限工具決策為 Allow（不逐次詢問）；bash 等需權限工具仍 Prompt。
 - deny 規則命中免權限工具仍為 Deny。
 - commit 含 Task ID；開 task PR（本單）。
+
+**已合入：** PR #560 9da7bd20959d7c054d56e6ee0dea31ac77af1802（pr_merge.py）
