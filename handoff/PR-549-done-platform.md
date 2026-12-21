@@ -21,3 +21,5 @@
 **下一步：** 交給 triage 處理 worktree 內 untracked 檔案的處置與分支刪除；清理完成後再補通知 lead wD:pT（本次不通知，不通知 coordinator）。
 
 **Done（coordinator 代辦 2026-12-21）：** worktree 內唯一的未追蹤檔（PR body 紀錄，GitHub PR 上已有）移到 /home/ubuntu/.local/state/oh-my-moda/wt-untracked-backup/20261221/，`git worktree remove`（未用 --force）與 `git branch -d SA-180-swe-20262097`（已合入）完成。
+
+**收尾完成：2026-12-21 14:36:01**
