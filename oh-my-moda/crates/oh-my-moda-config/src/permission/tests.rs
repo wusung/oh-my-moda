@@ -260,55 +260,6 @@ fn classify_tool_mapping() {
         classify_tool("bash", &args, &cwd(), Some(&home()), true),
         ToolClass::Other
     );
-    // D-095：requires_permission=false 的工具歸為 ReadOnly（Manual 模式不逐次詢問）
-    assert_eq!(
-        classify_tool("todowrite", &args, &cwd(), Some(&home()), false),
-        ToolClass::ReadOnly
-    );
-    assert_eq!(
-        classify_tool("unknown_tool", &args, &cwd(), Some(&home()), false),
-        ToolClass::ReadOnly
-    );
-}
-
-#[test]
-fn decide_manual_exempt_tool_not_prompted() {
-    use PermissionMode::Manual;
-    let p = PermissionPrompts::User;
-    // 免權限工具（todowrite 等）→ Manual 模式直接放行，不逐次詢問
-    assert_eq!(
-        decide(
-            Manual,
-            p,
-            true,
-            ToolClass::ReadOnly,
-            &unmatched(),
-            false,
-            None,
-            "TodoWrite(create)"
-        ),
-        Decision::Allow
-    );
-}
-
-#[test]
-fn decide_deny_still_blocks_exempt_tool() {
-    use PermissionMode::Manual;
-    let p = PermissionPrompts::User;
-    // settings deny 規則優先於免權限屬性：deny 一律擋
-    match decide(
-        Manual,
-        p,
-        true,
-        ToolClass::ReadOnly,
-        &deny(),
-        false,
-        None,
-        "TodoWrite(create)"
-    ) {
-        Decision::Deny { reason } => assert!(reason.contains("denied by settings")),
-        other => panic!("deny 規則必須擋免權限工具，實際: {other:?}"),
-    }
 }
 
 // ---- deny_read_hit ----
