@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾未完成（阻塞於 clean-up）：** 2026-12-21 CI NOREGRESS run=50714689241 base=50695510606 known=7（7 個 sa043 失敗均為 base 已知，未回歸）；docs/test-reports/D-088.md 與 docs/qa/D-088.md 已 commit 39780c27a（usage.md 無 D-088 段落，無使用者入口，不改動）。
+
+**阻塞：** `git worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/D-088-swe-20262122` 失敗（rc=128）：worktree 內有兩個未追蹤檔案 `oh-my-moda/handoff/D-088-merge-platform.md` 和 `oh-my-moda/handoff/D-088-pr-body.md`。未使用 `--force`，故分支 `D-088-swe-20262122` 也未刪除（branch -d rc=1）。
+
+**下一步：** 交給 triage 處理 worktree 內 untracked 檔案的處置與分支刪除；清理完成後再補通知 lead wD:pT（本次不通知，不通知 coordinator）。
