@@ -132,3 +132,35 @@ fn other_modes_unchanged_for_outside_edit() {
     assert!(matches!(run(PermissionMode::Plan), Decision::Prompt { .. }));
     assert!(matches!(run(PermissionMode::DontAsk), Decision::Deny { .. }));
 }
+
+#[test]
+fn read_inside_cwd_readonly_allowed() {
+    let cwd = tmp("ommd-d067-cwd-");
+    let cwd = canon(cwd.path());
+    let class = classify_tool("read", &json!({ "path": "a.txt" }), &cwd, None, true);
+    assert_eq!(class, ToolClass::ReadOnly);
+    assert_eq!(accept_edits(class), Decision::Allow);
+}
+
+#[test]
+fn read_outside_cwd_readonly_outside_prompts() {
+    let cwd = tmp("ommd-d067-cwd-");
+    let other = tmp("ommd-d067-out-");
+    let cwd = canon(cwd.path());
+    let target = canon(other.path()).join("secret.txt");
+    let class = classify_tool("read", &json!({ "path": target.to_str().unwrap() }), &cwd, None, true);
+    assert_eq!(class, ToolClass::ReadOnlyOutsideWorkingDirs(target.clone()));
+    let Decision::Prompt { reason } = accept_edits(class) else { panic!("expected Prompt") };
+    assert!(reason.contains(target.to_str().unwrap()));
+}
+
+#[test]
+fn glob_outside_cwd_readonly_outside_prompts() {
+    let cwd = tmp("ommd-d067-cwd-");
+    let other = tmp("ommd-d067-out-");
+    let cwd = canon(cwd.path());
+    let target = canon(other.path()).join("*.txt");
+    let class = classify_tool("glob", &json!({ "pattern": target.to_str().unwrap() }), &cwd, None, true);
+    assert!(matches!(class, ToolClass::ReadOnlyOutsideWorkingDirs(_)));
+    assert!(matches!(accept_edits(class), Decision::Prompt { .. }));
+}

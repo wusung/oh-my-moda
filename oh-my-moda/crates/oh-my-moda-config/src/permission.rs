@@ -30,6 +30,8 @@ pub enum ToolClass {
     FileEditOutsideWorkingDirs(PathBuf),
     /// Bash 中被辨識為「僅操作工作目錄內路徑」的 fs 指令（acceptEdits 放行範圍）
     FsCommandInCwd,
+    /// Read/glob/grep 目標在工作目錄外（D-067）；內含正規化後的顯示路徑
+    ReadOnlyOutsideWorkingDirs(PathBuf),
     /// 其他（需完整權限流程）
     Other,
 }
@@ -262,7 +264,20 @@ pub fn classify_tool(
         return ToolClass::ReadOnly;
     }
     match tool_name {
-        "read" | "glob" | "grep" => ToolClass::ReadOnly,
+        "read" | "glob" | "grep" => {
+            let raw = match tool_name {
+                "glob" => args.get("pattern").and_then(Value::as_str),
+                _ => args.get("path").and_then(Value::as_str),
+            };
+            match raw {
+                Some(p) if !scope::within_working_directories(Path::new(p), cwd) => {
+                    let shown = scope::resolve(Path::new(p), cwd)
+                        .unwrap_or_else(|| lexical_normalize(&cwd.join(p)));
+                    ToolClass::ReadOnlyOutsideWorkingDirs(shown)
+                }
+                _ => ToolClass::ReadOnly,
+            }
+        }
         // FR-203-03／PM 2026-12-20：ExitPlanMode 本身即審批 UI，不走寫入權限閘（CC 不跳 y/n）。
         name if is_plan_mode_tool(name) => ToolClass::ReadOnly,
         "write" | "edit" => scope::classify_file_edit(args, cwd),
@@ -423,6 +438,12 @@ pub fn decide(
             let d = match mode {
                 PermissionMode::Manual => match class {
                     ToolClass::ReadOnly => Decision::Allow,
+                    ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
+                        reason: format!(
+                            "ommd requested permissions to read {}, but you haven't granted it yet.",
+                            path.display()
+                        ),
+                    },
                     _ => Decision::Prompt {
                         reason: "Manual mode: per-call approval required".to_string(),
                     },
@@ -430,6 +451,12 @@ pub fn decide(
                 PermissionMode::Accept | PermissionMode::AcceptEdits => scope::accept_edits_decision(class),
                 PermissionMode::Plan => match class {
                     ToolClass::ReadOnly => Decision::Allow,
+                    ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
+                        reason: format!(
+                            "Plan mode: read of {} outside working directory requires approval",
+                            path.display()
+                        ),
+                    },
                     _ => Decision::Prompt {
                         reason: "Plan mode: write operations require approval before execution".to_string(),
                     },
