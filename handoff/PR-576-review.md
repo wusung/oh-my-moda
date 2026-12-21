@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-576-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 32af47883e82427af1ce72bbadd0d662d10e428e
+**Review：** PASS
+
+本 PR 只改推進器規則 3e 與其參考文件／腳本／測試：rel-swe 名額已滿時，出版線修正單（RELEASE-fail／RELEASE-v／REGRESS／backport／rel-triage／rel-swe）不再判閒置、不催 lead、不上報，只提醒 rel-triage；名額釋出後閒置計時與上報旗標重新起算。四處改動（automation.md 規則 3e、roles.md 搶佔條尾註、scripts.md relq 行、lib-roles.sh blocker_idle_scan／blocker_idle_nudge、scripts/py/blocker_worked.py relq 子命令、pump-blocker-test.sh B5-Q、test_blocker_worked.py RelQueued）行為一致：REL_FIX_RE 與 shell 版同源、REL_CAP＝2 與 pr_lib 同步、REL_ON 由 .pump/rel-tabs-on gate。未觸及 crates、防護機制、憑證或備份；無衝突標記與無關改動，可合入 main。
