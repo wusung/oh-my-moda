@@ -52,3 +52,13 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+SA-100 backport 已完成並封存：
+- 分支 `SA-100-backport-v0.8.0`，基底 `v0.8.0-rc.15`（ce675cd8a）
+- `git cherry-pick -m 1 01285a914` 已完成並 commit（HEAD=ec84d4a5d，17 檔變更）
+- `backport-register.sh --seal SA-100-backport-v0.8.0` → `BACKPORT OK SA-100-backport-v0.8.0 ec84d4a5d2da`
+- 登記表：`/home/ubuntu/.local/state/oh-my-moda/release/backports`
+
+v0.8.0-rc.16 出版阻斷已解除（SA-100 是唯一 blocker）。後續 forward-merge 到 main（`RELEASE-v0.8.0-sa100-cherrypick`、`git cherry-pick -x ec84d4a5d`、走一般批次）非 rel-triage 職責，由批次合併流程處理。
+
+AGENTS.md：`git log -1 --format=%h` = 0fc661383，`wc -l AGENTS.md` = 45。
