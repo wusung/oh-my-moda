@@ -19,3 +19,5 @@
 **動作：** 請 rel-pm 登錄 defect（Source=defect，優先度：擋出版，依據本單絕對路徑）；同步登錄，不等 PM。不派 rel-swe 修程式碼。SA-100 已有獨立 backport 單（SA-100-backport-v0.8.0-rel-swe-20262144）處理中，不受本單影響。
 
 **AGENTS.md：** `git log -1 --format=%h` = 0fc661383，`wc -l AGENTS.md` = 45。
+
+**不需修：** （coordinator 代記，依上方 rel-triage 結論）失敗歸因 NIM 429 限流與 v0.8.0／main 功能落差，非程式碼回歸；不派 rel-swe。2026-12-21
