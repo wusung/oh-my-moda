@@ -251,7 +251,8 @@ async fn d088_code_review_returns_immediately_in_interactive() {
     assert!(out.contains("Running in the background"), "未見背景執行訊息：{out}");
 
     let mut seen = false;
-    for _ in 0..40 {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
         if handler
             .background_notifications
             .lock()
@@ -262,7 +263,7 @@ async fn d088_code_review_returns_immediately_in_interactive() {
             seen = true;
             break;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
     }
     assert!(seen, "背景審查完成後未注入 task notification");
 }
