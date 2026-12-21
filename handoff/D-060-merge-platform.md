@@ -96,3 +96,5 @@
 - 驗收條件：分支 tree 與 main 僅差 docs/notes/swe/D-060.md；PR 能與 main 乾淨合併（無衝突）；不合併、不移除 worktree、不直接執行 gh，推進器後續開 review tab 與 platform 合併。
 
 **純文件：** 是
+
+**已合入：** PR #540 148c4871b414d44509b8abfbd2fdcc4416097a86（pr_merge.py）

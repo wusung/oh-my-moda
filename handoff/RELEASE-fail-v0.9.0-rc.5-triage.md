@@ -12,7 +12,7 @@
 > Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
 > Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs
 > Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs
-> [release/v0.9.0 2d8ec8a71] Merge pull request #536 from wusung/SA-100-swe-20262061
+> [release/v0.9.0 da8848048] Merge pull request #536 from wusung/SA-100-swe-20262061
 >  Author: Wusung Peng <twkoci@gmail.com>
 >  Date: Mon Dec 21 03:34:15 2026 +0800
 >  13 files changed, 472 insertions(+), 17 deletions(-)
@@ -22,7 +22,7 @@
 >  create mode 100644 oh-my-moda/crates/oh-my-moda-agent/src/loop_/mcp_alias.rs
 > Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs
 > Auto-merging scripts/module-baseline.json
-> [release/v0.9.0 2538581f0] Merge pull request #535 from wusung/SA-111-swe-20262057
+> [release/v0.9.0 7e6e55de6] Merge pull request #535 from wusung/SA-111-swe-20262057
 >  Author: Wusung Peng <twkoci@gmail.com>
 >  Date: Mon Dec 21 03:40:28 2026 +0800
 >  14 files changed, 808 insertions(+), 58 deletions(-)
@@ -32,7 +32,7 @@
 >  create mode 100644 oh-my-moda/crates/oh-my-moda-cli/src/interactive/auto_recap/tests.rs
 >  create mode 100644 oh-my-moda/crates/oh-my-moda-config/src/session_recap.rs
 >  create mode 100644 oh-my-moda/crates/oh-my-moda-config/src/session_recap/tests.rs
-> [release/v0.9.0 125df3563] Merge pull request #545 from wusung/SA-210-swe-20262090
+> [release/v0.9.0 6c125f55d] Merge pull request #545 from wusung/SA-210-swe-20262090
 >  Author: Wusung Peng <twkoci@gmail.com>
 >  Date: Mon Dec 21 05:14:33 2026 +0800
 >  3 files changed, 20 insertions(+), 4 deletions(-)
@@ -52,11 +52,3 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
-
-SA-210-backport-v0.9.0 已封存（BACKPORT OK SA-210-backport-v0.9.0 38fca2100211），SA-110-backport-v0.9.0 已封存（BACKPORT OK SA-110-backport-v0.9.0 1631f1c2d3bd），兩者 forward-merge 到 main 待處理。
-
-當前出版阻斷為 SA-180：cherry-pick 905d32c3b 到 release/v0.9.0 衝突（`crates/oh-my-moda-agent/src/loop_.rs`、`scripts/module-baseline.json`）。已建立 backport 分支 SA-180-backport-v0.9.0（基底 v0.9.0-rc.4，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.9.0，clean 於 v0.9.0-rc.4 切點）。交接單：handoff/SA-180-backport-v0.9.0-rel-swe-20262111.md（rel-swe-20262125，tab wD:t2FY，pane wD:p2HV，已 dispatch）。
-
-**阻礙**：六次派遣 rel-swe（rel-swe-20262111、rel-swe-20262113、rel-swe-20262115、rel-swe-20262124、rel-swe-20262125）皆立即命中每週用量上限（You've hit your weekly limit · resets 2am），無法執行 `git cherry-pick 905d32c3b`。SA-180 backport 分支已就緒（clean 於 v0.9.0-rc.4），僅缺 swe 執行 cherry-pick＋衝突解決＋commit＋cargo check/test。rel-swe-20262098 (SA-210) 為 done 狀態，名額可用（1/2），但新開 rel-swe tab 同樣命中用量上限。
-
-依 TRIAGE-procedure.md「資源上限」上報使用者：需解除 rel-swe 用量限制或提供可執行的 swe 資源，否則 v0.9.0-rc.5 將持續卡於 SA-180 cherry-pick 衝突。
