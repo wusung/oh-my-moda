@@ -140,3 +140,6 @@ pub fn system_prompt_segment_for_dir(cwd: &Path) -> Option<String> {
 pub fn system_prompt_segment() -> Option<String> {
     system_prompt_segment_for_dir(&std::env::current_dir().unwrap_or_default())
 }
+
+#[cfg(test)]
+mod tests;
