@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-573-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b66f0c7f3e790c98f1db42ea9f060e5f6e01b57f
+**Review：** PASS
+
+REBRAND-oh-my-jet-1（PR #573，唯一任務）：`--version` 印 `<版號> (oh my jet)` 並 exit 0（REQ-059 的 FR-059-01～04、AC-059-01～04 均維持：-v/-V 有效，--version 與其他選項合併時優先處理並只印一行）；`--help` 顯示 about 段「oh my jet — an AI coding assistant」（AC #4）；docs/usage.md 檔頂補 `# oh my jet 使用指南` 與產品名說明（AC #6）；執行檔 ommd、crate 名、設定檔皆不動（AC #7、#8）；docs/changelog.md 未碰。diff 僅含 docs/notes/swe/REBRAND-oh-my-jet-1.md 筆記、docs/usage.md、crates/oh-my-moda-cli/src/args.rs、src/main.rs 與 tests/version.rs 5 個檔（+20/-3），無 scripts/hooks/.claude/.github/AGENTS.md 變動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證。無明顯正確性缺陷、無刪除既有行為、無與任務無關的改動，符合 PM 裁決 (a) 產品端驗收條件 #1～#8。判定 PASS，可合入 main。
