@@ -7,6 +7,7 @@ pub mod debug;
 pub mod denied_mcp;
 pub mod env;
 pub mod hooks_gate;
+pub mod idp;
 pub mod mcp;
 pub mod mcp_events;
 pub mod mcpjson_choices;
