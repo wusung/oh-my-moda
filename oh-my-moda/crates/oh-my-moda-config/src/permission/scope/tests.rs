@@ -132,3 +132,114 @@ fn other_modes_unchanged_for_outside_edit() {
     assert!(matches!(run(PermissionMode::Plan), Decision::Prompt { .. }));
     assert!(matches!(run(PermissionMode::DontAsk), Decision::Deny { .. }));
 }
+
+#[test]
+fn decide_readonly_outside_working_dirs_matrix() {
+    use std::path::PathBuf;
+    use PermissionMode::{AcceptEdits, Auto, Manual, Plan};
+    let p = PermissionPrompts::User;
+    let outside = ToolClass::ReadOnlyOutsideWorkingDirs(PathBuf::from("/etc/hosts"));
+
+    // default/manual：範圍外唯讀讀取回 Prompt（不再一律放行，D-067）
+    assert!(matches!(
+        decide(
+            Manual,
+            p,
+            true,
+            outside.clone(),
+            &RuleDecision::Unmatched,
+            false,
+            None,
+            "Read(/etc/hosts)"
+        ),
+        Decision::Prompt { .. }
+    ));
+    // acceptEdits：同樣回 Prompt（D-067）
+    assert!(matches!(
+        decide(
+            AcceptEdits,
+            p,
+            true,
+            outside.clone(),
+            &RuleDecision::Unmatched,
+            false,
+            None,
+            "Read(/etc/hosts)"
+        ),
+        Decision::Prompt { .. }
+    ));
+    // plan：同樣回 Prompt
+    assert!(matches!(
+        decide(
+            Plan,
+            p,
+            true,
+            outside.clone(),
+            &RuleDecision::Unmatched,
+            false,
+            None,
+            "Read(/etc/hosts)"
+        ),
+        Decision::Prompt { .. }
+    ));
+    // auto：維持 cwd 外唯讀放行（REQ-289 OQ-5，不受本項影響）
+    assert_eq!(
+        decide(
+            Auto,
+            p,
+            true,
+            outside,
+            &RuleDecision::Unmatched,
+            false,
+            None,
+            "Read(/etc/hosts)"
+        ),
+        Decision::Allow
+    );
+    // cwd 內唯讀仍直接放行（不受新分支影響）
+    assert_eq!(
+        decide(
+            Manual,
+            p,
+            true,
+            ToolClass::ReadOnly,
+            &RuleDecision::Unmatched,
+            false,
+            None,
+            "Read(x)"
+        ),
+        Decision::Allow
+    );
+}
+
+#[test]
+fn read_inside_cwd_readonly_allowed() {
+    let cwd = tmp("ommd-d067-cwd-");
+    let cwd = canon(cwd.path());
+    let class = classify_tool("read", &json!({ "path": "a.txt" }), &cwd, None, true);
+    assert_eq!(class, ToolClass::ReadOnly);
+    assert_eq!(accept_edits(class), Decision::Allow);
+}
+
+#[test]
+fn read_outside_cwd_readonly_outside_prompts() {
+    let cwd = tmp("ommd-d067-cwd-");
+    let other = tmp("ommd-d067-out-");
+    let cwd = canon(cwd.path());
+    let target = canon(other.path()).join("secret.txt");
+    let class = classify_tool("read", &json!({ "path": target.to_str().unwrap() }), &cwd, None, true);
+    assert_eq!(class, ToolClass::ReadOnlyOutsideWorkingDirs(target.clone()));
+    let Decision::Prompt { reason } = accept_edits(class) else { panic!("expected Prompt") };
+    assert!(reason.contains(target.to_str().unwrap()));
+}
+
+#[test]
+fn glob_outside_cwd_readonly_outside_prompts() {
+    let cwd = tmp("ommd-d067-cwd-");
+    let other = tmp("ommd-d067-out-");
+    let cwd = canon(cwd.path());
+    let target = canon(other.path()).join("*.txt");
+    let class = classify_tool("glob", &json!({ "pattern": target.to_str().unwrap() }), &cwd, None, true);
+    assert!(matches!(class, ToolClass::ReadOnlyOutsideWorkingDirs(_)));
+    assert!(matches!(accept_edits(class), Decision::Prompt { .. }));
+}
