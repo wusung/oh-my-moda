@@ -52,3 +52,9 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+SA-100-backport-v0.8.0 已派出，執行中（rel-swe-20262144，tab wD:t2GY，pane wD:p2JV）。
+- 交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-100-backport-v0.8.0-rel-swe-20262144.md
+- Backport 分支 SA-100-backport-v0.8.0（基底 v0.8.0-rc.15，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-backport-v0.8.0，HEAD ce675cd8a）。
+
+等待 rel-swe-20262144 執行 `git cherry-pick -m 1 01285a914`、衝突解決（6 個檔：loop_.rs、slash_commands.rs、default.rs、SA-100.md、sa203_redo_plan_toggle.rs、commands/default.rs）、commit、cargo check/test，完成後 rel-triage 執行 `backport-register.sh --seal SA-100-backport-v0.8.0`，再從 main 開 `RELEASE-v0.8.0-sa100-cherrypick` forward-merge 到 main。
