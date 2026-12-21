@@ -133,7 +133,7 @@ fn gate_is_deny(g: ToolPermission) -> bool {
     matches!(g, ToolPermission::Deny(_))
 }
 fn loop_with_mode(mode: PermissionMode) -> AgenticLoop {
-    let tools = HashMap::new();
+    let tools = HashMap::from([("read".to_string(), Arc::new(crate::tool::ReadTool) as Arc<dyn Tool>)]); // D-067：登記真的 read（requires_permission=false）
     let mut settings = Settings::default();
     settings.permissions.mode = mode;
     // Auto mode：分類器端點指向關閉的本機埠（不受 ANTHROPIC_* 環境變數影響）。
