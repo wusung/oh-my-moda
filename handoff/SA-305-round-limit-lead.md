@@ -45,3 +45,8 @@
 - Backlog SA-305：Status 改為 Pending（排除到下一版）
 - merge-platform：已移至 `handoff/archive/SA-305-merge-platform.md`
 - exclude-pm：`handoff/SA-305-exclude-pm.md` 已建立，等待 PM 以 release-plan.sh 排除
+
+## 退回第 4 次（head 6b98cab2514712cd89995ca893603237cba1a252）
+**來源：** 推進器：分支 `SA-305-swe-20262147` 的 PR #577 第 4 次退回：CI FAIL（run 50873983560）
+**先前退回的 head：** 0bc8f954e882、58035ed6e402、65869d864e59（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-305-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
