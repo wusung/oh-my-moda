@@ -29,3 +29,5 @@ git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-100-swe-20262158 log --oneline mai
 - cargo test --workspace --no-fail-fast：oh-my-moda-config 371 測試全通過；其餘失敗為預先存在與本次修正無關
 
 不合併、不直接執行 gh、不 prompt platform。
+
+**已合入：** PR #582 8fa5d417c579c3c6d4b2310b56cd945d34018203（pr_merge.py）
