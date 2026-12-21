@@ -34,6 +34,8 @@ pub struct SkillManager {
     loaded_skills: HashMap<String, LoadedSkill>,
     /// Configuration for skill loading.
     pub config: oh_my_moda_config::settings::SkillsSettings,
+    /// 互動模式背景審查完成後的 task notification（`handle_slash_command` 兩個入口共用）。
+    pub background_notifications: Arc<Mutex<Vec<String>>>,
 }
 
 impl SkillManager {
@@ -42,6 +44,7 @@ impl SkillManager {
         Self {
             loaded_skills: HashMap::new(),
             config,
+            background_notifications: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -166,11 +169,11 @@ impl SkillManager {
             "/plan" => self.handle_plan(parts, agent).await,
             "/permissions" => self.handle_permissions(parts, agent).await,
             "/clear" => Ok(Some(self.handle_clear())),
-            "/code-review" => crate::code_review::command::handle(&parts, agent.model.clone()).await,
+            "/code-review" => self.handle_code_review_background(&parts, agent.model.clone()).await,
             "/copy" => crate::copy_command::handle_copy_command(parts, agent).await,
             "/cost" => self.handle_usage(parts, agent).await,
             "/debug" => Ok(Some(oh_my_moda_config::debug::status().trim_end().to_string())), // REQ-016 FR-016-06
-            "/review" => crate::code_review::command::handle(&parts, agent.model.clone()).await,
+            "/review" => self.handle_code_review_background(&parts, agent.model.clone()).await,
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
             "/statusline" => self.handle_statusline(parts, agent).await,
@@ -642,11 +645,52 @@ impl SkillManager {
         help.push_str("  /usage - 顯示 session 用量與預估花費（REQ-081）\n");
         help
     }
+
+    /// `/code-review` 與 `/review` 的互動模式分支（FR-276-11）。
+    ///
+    /// 非 `ultra` 時以背景 subagent 執行並立即回到提示字元；審查完成後以
+    /// task notification 注入主對話。`-p` 路徑不經此分支（default::run 的
+    /// --print 走模型迴路，不處理斜線命令），故維持前景等待；`ultra`
+    /// 同樣維持前景，直接交給 `code_review::command::handle` 等待完成。
+    async fn handle_code_review_background(
+        &self,
+        parts: &[&str],
+        model: Arc<dyn Model>,
+    ) -> Result<Option<String>> {
+        if parts[1..].contains(&"ultra") {
+            return crate::code_review::command::handle(parts, model).await;
+        }
+        // 驗證旗標（與 code_review::command::handle 相同的 parse 邏輯），
+        // 錯誤旗標應立即回報而非背景化。
+        let _args = crate::code_review::args::parse(&parts[1..])
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let name = parts[0].trim_start_matches('/').to_string();
+        let tokens: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
+        let notifications = self.background_notifications.clone();
+        let name_for_task = name.clone();
+        tokio::spawn(async move {
+            let args: Vec<&str> = tokens.iter().map(String::as_str).collect();
+            let note = match crate::code_review::command::handle(&args, model).await {
+                Ok(Some(output)) => format!("[task-notification] Agent \"/{name_for_task}\" finished\n{output}"),
+                Ok(None) => format!("[task-notification] Agent \"/{name_for_task}\" finished"),
+                Err(e) => format!("[task-notification] /{name_for_task} failed: {e}"),
+            };
+            if let Ok(mut n) = notifications.lock() {
+                n.push(note.clone());
+            }
+            println!("{note}");
+        });
+        Ok(Some(format!(
+            "Running in the background as @{name}\nKeep typing in the main chat; the review result will be injected into this chat as a task notification when it finishes."
+        )))
+    }
 }
 
 #[derive(Clone)]
 pub struct SlashCommandHandler {
     agent: Arc<Mutex<Agent>>,
+    /// 互動模式背景審查完成後的 task notification（與 Agent.skill_manager 共用同一 Arc）。
+    pub background_notifications: Arc<Mutex<Vec<String>>>,
     /// Currently active interactive session (if any); `/usage`/`/cost` read that
     /// session's local history to show usage.
     session_id: Option<Uuid>,
@@ -665,7 +709,11 @@ impl SlashCommandHandler {
         agent: Arc<Mutex<Agent>>,
         session_id: Option<Uuid>,
     ) -> Self {
-        SlashCommandHandler { agent, session_id }
+        SlashCommandHandler {
+            agent,
+            background_notifications: Arc::new(Mutex::new(Vec::new())),
+            session_id,
+        }
     }
 
     /// Handle a slash command input.
@@ -710,6 +758,9 @@ impl SlashCommandHandler {
         temp_agent.loaded_plugins = loaded_plugins;
         temp_agent.history_recorder = history_recorder;
         temp_agent.plan_mode = plan_mode; // FR-203-05：/plan、/permission-mode 須改到本 session 的模式
+        // 將背景 notification 的 Arc 共用到暫存 agent 的 skill_manager，讓
+        // handle_code_review_background 寫入的訊息能被 SlashCommandHandler 觀察到。
+        temp_agent.skill_manager.background_notifications = self.background_notifications.clone();
 
         // Delegate to the temporary agent's handle_slash_command method.
         let result = temp_agent.handle_slash_command(input).await?;
