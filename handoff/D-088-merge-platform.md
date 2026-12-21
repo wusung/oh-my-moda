@@ -29,3 +29,7 @@ Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-088-swe-20262122
   d532639de D-088: 互動模式 /code-review／/review 背景執行並注入 task notification
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #562 6b279d83406b43738edcb59b7da5336e408e074b（pr_merge.py）
+
+**已合入：** PR #562 6b279d83406b43738edcb59b7da5336e408e074b（pr_merge.py）

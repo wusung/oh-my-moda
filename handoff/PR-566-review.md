@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-566-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 45d8cfdeae3182d75c46062684af3bbe61d1150a
+**Review：** PASS
+
+本單共兩檔改動，皆在 crates/oh-my-moda-agent/src/classifier/，與 files.txt 一致（56 行新增、1 行刪除），未見與任務無關的改動，未觸及 scripts／hooks／.claude／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無 crates/ 外的 .rs，亦無憑證。
+
+1. classifier.rs：`classify` 在模型回覆經 trim 後為空白時（nemotron 僅輸出 thinking 區塊、未產生可解析文字）直接回 `Some(true)`（allow），不再送入 `classify_text("")` 導致 `ParseError` 與 fail-closed，即 D-105 所修正「auto mode 下所有 edit/bash/write 被攔截」的根因。非空白但無法解析的內容（如 SA-133 舉例的 "I am not sure"）仍由 `classify_text` 回 `None` → `ParseError` → `ClassifierDecision::Failed`，維持 REQ-180 FR-180-05 fail-closed；`classify_text` 本身不變。
+2. tests.rs：新增 `classify_empty_text_is_allow_d105` 與 `EmptyTextModel` stub（模式沿用既有 `HangModel`），驗證空白文字回應的 verdict 為 `Some(true)`，即 merge 單所列新增測試。
+
+REQ-180 FR-180-05 規定「無 verdict 必須拒絕」與空白文字視為 allow 在語意上有張力，但 D-105 merge 平台文已明確將「無內容的空白回應」定義為非拒絕，並僅對此情況放行，其餘無法解析仍維持 fail-closed；視為文件化的設計取捨，不列為缺陷。
+
+Build/test/lint 之 CI 結果與 merge-guard 判定由腳本另行執行；本次審查為唯讀靜態程式碼審查，未執行 cargo。
