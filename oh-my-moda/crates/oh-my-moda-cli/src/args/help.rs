@@ -31,6 +31,15 @@ pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
              paths outside the cwd, including ~/.config/ credential paths,
              are NOT protected). Not related to `--permission-mode auto`.
 
+  Read/Glob/Grep (ReadOnly) working-directory boundary (D-067):
+    - default (manual) / acceptEdits: automatically allowed only when the target
+      path is inside the cwd, --add-dir, or permissions.additionalDirectories;
+      outside that range a per-call prompt is issued (CC parity: reading outside
+      cwd requires approval).
+    - plan: same boundary; ReadOnly tools outside the range require approval.
+    - auto: ReadOnly outside cwd remains allowed (REQ-289 OQ-5; ommd auto !=
+      CC auto). Deny rules always win in every mode.
+
   Permission decision order: deny rules > ask rules > allow rules > mode default.
   - deny rules always win, including under bypassPermissions.
   - ask rules: interactive -> prompt; non-interactive -> deny.

@@ -56,6 +56,12 @@ pub fn classify_file_edit(args: &serde_json::Value, cwd: &Path) -> ToolClass {
 pub fn accept_edits_decision(class: ToolClass) -> Decision {
     match class {
         ToolClass::ReadOnly | ToolClass::FileEdit | ToolClass::FsCommandInCwd => Decision::Allow,
+        ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
+            reason: format!(
+                "ommd requested permissions to read {}, but you haven't granted it yet.",
+                path.display()
+            ),
+        },
         ToolClass::FileEditOutsideWorkingDirs(path) => Decision::Prompt {
             reason: format!(
                 "ommd requested permissions to write to {}, but you haven't granted it yet.",
