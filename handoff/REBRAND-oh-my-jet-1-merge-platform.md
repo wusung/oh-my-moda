@@ -46,3 +46,5 @@ b66f0c7f3 REBRAND-oh-my-jet-1: Redo 商標重新命名（--version / --help / do
 
 - `cargo check --workspace --tests`：Finished，0 error（僅既有 warnings）
 - `cargo test --workspace --no-fail-fast`：全部目標通過，唯有 `oh-my-moda-agent --lib` 與 `--test auth_status` 的 6 個失敗為 pre-existing（`OMMD_AUTH_TOKEN` vs `OMMD_API_KEY` 環境變數名稱，與本 task 無關，未動）。
+
+**已合入：** PR #573 234e97dddab9b18c9d1451c99cb9f23be965f97c（pr_merge.py）
