@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-552-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** fc634406f0225b72d530723f1ae39e9b39613e42
+**Review：** PASS
+
+D-081 審查摘要：PR #552 將 usage/cost/stats 從文字長度估算改為以 transcript API usage 讀取，並解決與 main 的 history.rs 合併衝突。逐一核點：(1) `HistoryEntry::Assistant` 新增 `usage: Option<Usage>` 欄位，所有比對／建構站點（含測試）皆已同步補 `usage: None` 或使用 `..` 模式，無遺漏導致的編譯缺陷；(2) `record_assistant` 改為 `serde_json::to_value(&entry)` 序列化後再手動注入頂層 `stop_reason`（小寫字串），並保留 `usage` 欄位序列化，對齊 Claude Code transcript 格式，d048 的 `assistant["stop_reason"]` 與 `assistant["usage"]` 均可讀回；(3) `stats_from_history`／`breakdown`／`payload.count_history` 皆採「全部助手行有 API 則加總 usage，否則退回 `estimate_tokens` 並標記 `estimated`」的 all-or-nothing 路徑，行為一致；(4) `snapshot_payload`／`before_prompt` 新增 `total_cost_usd` 參數，goal_command.rs 與 statusline.rs 內部呼叫點皆已更新，rg 確認無其他呼叫者；(5) `StopReason` 與 `Usage` 新增 `Serialize`/`Deserialize`。未見使用者輸入觸發的 unwrap/panic（`usage.as_ref().unwrap()` 被 `all_have_usage` 守衛）、未見吞掉的錯誤、未見與任務無關的改動、未見 scripts/hooks/.claude/.github/AGENTS.md 變更、未見備份暫存檔或巢狀重複目錄，無衝突標記殘留、無憑證。REQ 方面，diff 僅出現既有註解中的 REQ-076，本 PR 未聲稱實作任何 REQ，故無需對照 REQ 驗收條件。判定 PASS，可由 platform 以 merge commit 合入 main。
