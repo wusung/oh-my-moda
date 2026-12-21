@@ -32,3 +32,5 @@
 **SPRINT-FOCUS：** 開工期間凍結新 REQ，本項不受凍結影響（使用者直接指定最優先）。
 
 **PLAN OK**
+
+**Done：** PM 裁決已完成。SA-210-fixed-bar 設為全專案第一優先（Priority Highest，註明「使用者 2026-12-21 指定最優先，優先排最上線」），Status 改 Pending（待 swe 接手重做），歸入 0.10.0（release-plan.sh PLAN OK，commit ddbbc037c，等 v0.10.0 切分支後生效）。swe 單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20262152.md`，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20262152/oh-my-moda`，swe-20262152 接手實作固定底部輸入區並補 sa210_pty.py 驗收腳本。本單結案。
