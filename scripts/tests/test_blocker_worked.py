@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -95,6 +96,49 @@ class T(unittest.TestCase):
                                        input=s, capture_output=True, text=True, env=dict(ENV, **NO_HERDR))
         self.assertEqual(run(self.slots(("swe-20262091", h))).returncode, 0)
         self.assertEqual(run("").returncode, 1)
+
+
+class RelQueued(unittest.TestCase):
+    """2026-12-21 SA-111-backport-v0.8.0-rel-swe-20262150：rel-swe 2/2 依設計排隊（roles.md 互不計入、互不搶佔），不得判閒置上報。"""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="blkrq-")
+        self.t = os.path.join(self.d, "SA-111-backport-v0.8.0-rel-swe-20262150.md")
+        with open(self.t, "w", encoding="utf-8") as fh:
+            fh.write("**Task ID:** SA-111-backport-v0.8.0\n**From:** rel-triage\n**To:** rel-swe-20262150\n")
+        self.full = "rel-swe-20262098\tdev\tSA-210\t?\t2\t1\t1\t-\nrel-swe-20262144\tdev\tSA-100\t?\t2\t1\t1\t-\nswe-1\tdev\tSA-9\t?\t2\t1\t0\t-\n"
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_rel_slots_full_queued(self):
+        m = bw.rel_queued(self.t, self.full, True)
+        self.assertIn("rel-swe 名額 2/2", m or "")
+        self.assertIn("SA-111-backport-v0.8.0", m)
+        self.assertIn("不上報", m)
+
+    def test_rel_slot_free_not_queued(self):
+        self.assertIsNone(bw.rel_queued(self.t, self.full.split("\n", 1)[1], True))
+
+    def test_rel_tabs_off_not_queued(self):
+        self.assertIsNone(bw.rel_queued(self.t, self.full, False))
+
+    def test_feature_blocker_not_queued(self):
+        f = os.path.join(self.d, "FIX-1.md")
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write("**Task ID:** FIX-1\n**From:** triage\n**To:** swe-N\nINTEGRATE-fail-abcdef1 卡出版\n")
+        self.assertIsNone(bw.rel_queued(f, self.full, True))
+
+    def test_cli_relq(self):
+        run = lambda env: subprocess.run([sys.executable, "-I", SCRIPT, "--root", self.d, "relq", self.t],  # noqa: E731
+                                         input=self.full, capture_output=True, text=True, env=dict(ENV, **env))
+        self.assertEqual(run({"REL_ON": "1"}).returncode, 0)
+        self.assertEqual(run({"REL_ON": ""}).returncode, 1)
+
+    def test_rel_fix_re_same_as_lib_roles(self):
+        with open(os.path.join(HERE, "..", "lib-roles.sh"), encoding="utf-8") as fh:
+            m = re.search(r"REL_FIX_RE='([^']*)'", fh.read())
+        self.assertEqual(m.group(1), bw.REL_FIX_RE.pattern)
 
 
 if __name__ == "__main__":
