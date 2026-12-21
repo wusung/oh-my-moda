@@ -67,7 +67,7 @@ pub(crate) fn translate_prompt(prompt: &str) -> (Option<String>, Vec<Value>) {
                 }
             }
             "assistant" => {
-                let mut blocks: Vec<Value> = Vec::new();
+                let mut blocks = crate::thinking::replay_blocks(msg);
                 if let Some(text) = msg.get("content").and_then(Value::as_str) {
                     if !text.is_empty() {
                         blocks.push(json!({"type": "text", "text": text}));
@@ -221,6 +221,8 @@ pub struct AnthropicModel {
     retry: RetryPolicy,
     /// `Some(n)`：固定預設（只認 `OMMD_MAX_TOKENS`，否則 n）；`None`：主迴圈解析（D-060）。
     fixed_max_tokens: Option<u32>,
+    /// D-089：未設 `MAX_THINKING_TOKENS` 時的 thinking 預算；`None` 表示不送 `thinking`。
+    default_thinking_budget: Option<u32>,
 }
 
 /// 每次請求呼叫的金鑰解析器（回傳機密值，呼叫端不得記錄）。
@@ -255,6 +257,7 @@ impl AnthropicModel {
             timeouts,
             retry: RetryPolicy::default(),
             fixed_max_tokens: None,
+            default_thinking_budget: None,
         }
     }
 
@@ -276,6 +279,12 @@ impl AnthropicModel {
     /// 否則用 `max_tokens`；不讀 `CLAUDE_CODE_MAX_OUTPUT_TOKENS`、不抓模型清單。
     pub fn with_default_max_tokens(mut self, max_tokens: u32) -> Self {
         self.fixed_max_tokens = Some(max_tokens);
+        self
+    }
+
+    /// D-089：未設 `MAX_THINKING_TOKENS` 時的 thinking 預算（settings `alwaysThinkingEnabled`）。
+    pub fn with_default_thinking_budget(mut self, budget: Option<u32>) -> Self {
+        self.default_thinking_budget = budget;
         self
     }
 
@@ -429,6 +438,8 @@ impl Model for AnthropicModel {
             payload["tools"] = serde_json::to_value(translate_tools(tools))?;
         }
 
+        crate::thinking::apply_to_request(&mut payload, max_tokens, self.default_thinking_budget);
+
         // D-048：overloaded（尚未輸出內容前）依 `self.retry` 重試；截斷串流等其他錯誤直接回 Err。
         let mut attempt = 0;
         loop {
@@ -467,6 +478,7 @@ impl Model for AnthropicModel {
             timeouts: self.timeouts,
             retry: self.retry,
             fixed_max_tokens: self.fixed_max_tokens,
+            default_thinking_budget: self.default_thinking_budget,
         }))
     }
 

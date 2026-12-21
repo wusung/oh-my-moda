@@ -67,10 +67,10 @@ fn extract_items_unclosed_fence_runs_to_end() {
 fn assistant_texts_counts_only_assistant_messages() {
     let entries = vec![
         HistoryEntry::User { text: "u1".into() },
-        HistoryEntry::Assistant { text: "a1".into(), usage: None, tool_calls: vec![] },
+        HistoryEntry::Assistant { thinking: Vec::new(), text: "a1".into(), usage: None, tool_calls: vec![] },
         HistoryEntry::ToolResult { tool_call_id: "t".into(), content: "r".into() },
-        HistoryEntry::Assistant { text: "".into(), usage: None, tool_calls: vec![] },
-        HistoryEntry::Assistant { text: "a2".into(), usage: None, tool_calls: vec![] },
+        HistoryEntry::Assistant { thinking: Vec::new(), text: "".into(), usage: None, tool_calls: vec![] },
+        HistoryEntry::Assistant { thinking: Vec::new(), text: "a2".into(), usage: None, tool_calls: vec![] },
     ];
     assert_eq!(assistant_texts(&entries), vec!["a1", "a2"]);
 }

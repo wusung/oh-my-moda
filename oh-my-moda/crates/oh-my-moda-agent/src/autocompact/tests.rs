@@ -6,7 +6,7 @@ use serde_json::json;
 
 fn mk_gen(text: &str) -> Generation {
     Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
         text: text.to_string(),
         tool_calls: Vec::new(),
     }
@@ -178,7 +178,7 @@ fn apply_autocompact_reduces_token_count() {
 #[test]
 fn tool_call_tokens_counted() {
     let g = Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
         text: "hi".to_string(),
         tool_calls: vec![ToolCall {
             id: "call_1".to_string(),

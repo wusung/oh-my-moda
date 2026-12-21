@@ -88,7 +88,7 @@ pub(crate) fn attribute_entries(entries: &[HistoryEntry], acc: &mut Attribution)
     for entry in entries {
         match entry {
             HistoryEntry::User { text } => acc.total_tokens += estimate_tokens(text),
-            HistoryEntry::Assistant { usage, text, tool_calls } => {
+            HistoryEntry::Assistant { usage, text, tool_calls, .. } => {
                 match usage {
                     Some(u) => {
                         acc.total_tokens += u.input_tokens + u.output_tokens;

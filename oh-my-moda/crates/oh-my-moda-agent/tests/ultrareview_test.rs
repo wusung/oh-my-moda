@@ -48,7 +48,7 @@ impl Model for UltraMock {
             // 只由 correctness 回報，避免依賴去重；其他代理回空陣列。
             if r == Reviewer::Correctness { Value::Array(findings_from_diff(prompt)).to_string() } else { "[]".into() }
         };
-        Ok(Generation { usage: None, text, tool_calls: Vec::new() })
+        Ok(Generation { thinking: Vec::new(), usage: None, text, tool_calls: Vec::new() })
     }
     async fn stream(
         &self,

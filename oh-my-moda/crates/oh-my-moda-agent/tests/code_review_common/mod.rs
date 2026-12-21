@@ -64,7 +64,7 @@ impl Model for ReviewMock {
         } else {
             Value::Array(findings_from_diff(prompt)).to_string()
         };
-        Ok(Generation { usage: None, text, tool_calls: Vec::new() })
+        Ok(Generation { thinking: Vec::new(), usage: None, text, tool_calls: Vec::new() })
     }
     async fn stream(
         &self,

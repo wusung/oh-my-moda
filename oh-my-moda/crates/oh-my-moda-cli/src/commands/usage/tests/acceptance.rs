@@ -14,7 +14,7 @@ fn conversation() -> Vec<HistoryEntry> {
             text: "x".repeat(4000),
         },
         HistoryEntry::Assistant {
-            text: "y".repeat(4000),
+            thinking: Vec::new(), text: "y".repeat(4000),
             usage: None,
             tool_calls: Vec::new(),
         },
@@ -165,7 +165,7 @@ async fn fetch_stub_ok_parses_windows() {
 
 fn mcp_call(id: &str, name: &str) -> HistoryEntry {
     HistoryEntry::Assistant {
-        text: String::new(),
+        thinking: Vec::new(), text: String::new(),
         usage: None,
         tool_calls: vec![HistoryToolCall {
             id: id.into(),

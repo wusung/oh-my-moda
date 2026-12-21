@@ -39,7 +39,7 @@ fn stats_from_history(entries: &[HistoryEntry], model: &str) -> SessionStats {
             HistoryEntry::User { text } => {
                 stats.total_input_tokens += estimate_tokens(text);
             }
-            HistoryEntry::Assistant { usage, text, tool_calls } => {
+            HistoryEntry::Assistant { usage, text, tool_calls, .. } => {
                 match usage {
                     Some(u) => {
                         stats.total_input_tokens += u.input_tokens;

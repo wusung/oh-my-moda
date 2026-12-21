@@ -22,7 +22,7 @@ impl Model for MockModel {
         _tools: Option<Vec<serde_json::Value>>,
     ) -> Result<Generation, anyhow::Error> {
         Ok(Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
             text: self.response.clone(),
             tool_calls: Vec::new(),
         })
@@ -38,7 +38,7 @@ impl Model for MockModel {
     > {
         // Create a stream that yields the response as a single chunk
         let chunk = GenerationChunk {
-            text: Some(self.response.clone()),
+            thinking: None, text: Some(self.response.clone()),
             tool_calls: None,
         };
         let stream = futures::stream::once(async move { Ok(chunk) });
