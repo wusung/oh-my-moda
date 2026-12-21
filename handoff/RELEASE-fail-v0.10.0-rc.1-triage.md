@@ -43,12 +43,10 @@
 
 但 `history.rs` 仍有 `pub mod assistant_text;`（第 27 行）與 `assistant_text::mark(text)`（第 76 行），`loop_.rs` 仍有 `crate::history::assistant_text::plain_role(`（第 659 行）。被刪除的模組仍被引用，導致 `build-test failure` 與 `lint failure`。CI 無 cargo test log 可讀（run 50775708186），故 `release-bin skipped`，不出版。
 
-**動作：** 需派 rel-swe 從 cut/v0.10.0 切點（ed81199）開 backport 分支 `<TaskID>-backport-v0.10.0`，修復被刪除模組的引用（恢復檔案或移除 `history.rs`/`loop_.rs` 中的引用），cargo check/test 0 failure，完成後 `backport-register.sh --seal`。
-
-**受阻：rel-swe 名額 2/2 已滿**，rel-swe-20262098（SA-210-backport-v0.8.0，done）與 rel-swe-20262144（SA-100-backport-v0.8.0，working，已 seal 但 tab 尚未關閉）。SA-111-backport-v0.8.0 已在等待名額釋放。v0.10.0-rc.1 與 SA-111 同為擋部署，排隊順序依推進器規則（擋部署者優先）。
-
-**排除肇事任務：** D-077 已在 `docs/releases/next.md` 排除清單（`**排除：** SA-305 SA-303 D-067 D-077`），套用所有版號線（含 v0.10.0）。release.sh 下一輪會讀取此計畫，重新建立 release/v0.10.0（不包含 D-077 及其 Revert），v0.10.0-rc.1 出版預計恢復。
+**不需修：** D-077 已在 `docs/releases/next.md` 排除清單（`**排除：** SA-305 SA-303 D-067 D-077`），套用所有版號線（含 v0.10.0）。release.sh 下一輪會讀取此計畫，重新建立 release/v0.10.0（不包含 D-077 及其 Revert），v0.10.0-rc.1 出版預計恢復。根因（Revert D-077 刪除 assistant_text.rs/messages.rs 但 history.rs/loop_.rs 仍引用）已透過排除 D-077 解決，無需派 rel-swe 修程式碼。
 
 **請 rel-pm 登錄 defect**（Source=defect，優先度：擋出版，依據本單絕對路徑）；同步登錄，不等 PM。
+
+AGENTS.md：`git log -1 --format=%h` = 0fc661383，`wc -l AGENTS.md` = 45。
 
 AGENTS.md：`git log -1 --format=%h` = 0fc661383，`wc -l AGENTS.md` = 45。
