@@ -530,6 +530,9 @@ impl Agent {
             if let Some(section) = scratchpad.prompt_section() {
                 system_parts.push(section);
             }
+            // REQ-242：將偵測到的專案程式碼慣例寫入系統提示（--bare 時略過）。
+            crate::code_conventions::prompt::system_prompt_segment()
+                .map(|s| system_parts.push(s));
         }
         self.output_style_system_part().map(|p| system_parts.push(p));
         if let Some(append_text) = &self.system_prompt_append {

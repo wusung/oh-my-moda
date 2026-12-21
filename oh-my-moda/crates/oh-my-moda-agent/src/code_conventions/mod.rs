@@ -214,5 +214,7 @@ fn classify_name(name: &str) -> NamingConvention {
     NamingConvention::Unknown
 }
 
+pub mod prompt;
+
 #[cfg(test)]
 mod tests;
