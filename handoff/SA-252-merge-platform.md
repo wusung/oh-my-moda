@@ -39,3 +39,5 @@ code_conventions 全綠（含原失敗項）。僅餘 6 個 auth 環境變數測
 **驗收條件：** AC-242-01／02 以 stub 記錄的 system prompt 含偵測結果為準（P2 與 P4
 對照組排除泛用文字）；AC-242-03 不自動修改既有檔案格式。分類：實作缺陷，不屬其他
 任務，無阻塞條件，全部實作。
+
+**已合入：** PR #563 ff7ad12b547f6aaf9b15e57ebc85342a5f70cc1a（pr_merge.py）
