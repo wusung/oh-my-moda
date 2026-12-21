@@ -7,6 +7,7 @@
 - 事實（coordinator 2026-12-21 17:3x 核對）：
   1. backlog SA-210 = In Progress。部署版 0.9.0-rc.4（05f4f5c8d）沒有收進 PR #545（bc18d8583，`merge-base --is-ancestor` = NO）。v0.9.0 出 rc.5 時 revert SA-210 衝突，見 `handoff/SA-210-backport-v0.9.0-rel-swe-20262094.md`。
   2. **驗收腳本本身壞掉**：`oh-my-moda/tests/acceptance/SA-210.sh:8` 呼叫 `HELPER="$SB/.sa210_pty.py"`，但沒有任何地方會建立這個檔。所有回歸報告的輸出都是 `python3: can't open file '…/.sa210_pty.py'`，結果 0/7 FAIL（例：`oh-my-moda/docs/bootstrap/regress-05f4f5c8d.md:1123`）。所以 SA-210 從來沒有被實際驗收過，「合入」與「PASS」都沒有證據支撐。
+**優先度（使用者 2026-12-21 原話）：**「這個功能很重要。優先排最上線」→ 全專案第一優先：下一個空出來的 swe 先做這張；與其他任務撞資源時這張優先；PM 同步把 backlog SA-210 的 Priority 調到最高，並排入最近一個要出的版本。
 **Scope:** lead 裁決並派工，只處理固定底部輸入區（SA-210-fixed-bar）。
 1. 派 qa 或 swe 修驗收腳本：把 pty 輔助程式放進 repo，例如 `oh-my-moda/tests/acceptance/sa210_pty.py`，由 SA-210.sh 以絕對路徑呼叫，不再依賴沙盒檔；同時新增一條 AC，用 pty 擷取畫面最後幾列，確認 `❯ ` 輸入列夾在兩條分隔線之間、位於畫面底部。
 2. 以 main 的建置在真實 TTY 實測（herdr pane 或 pty 皆可），確認固定底部輸入區是否已實作。沒有實作就派 swe 實作，完成後以第 1 步的腳本驗證。
