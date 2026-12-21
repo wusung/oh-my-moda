@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-571-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d75e4f2be44eadf6bff729ce1ec7776ca2a7b547
+**Review：** PASS
+
+判定摘要：PR #571 僅改動三個與主題直接相關的檔（scripts/ci-result.sh、scripts/tests/ci-result-test.sh、reference/scripts.md），並達到 commit 宣稱目的：`run_state()` 新增 jq 分支 `$rs=="completed" and .req_open==0 and (.req_fail|length)>0 then "decided"`，置於「none」之前；run 已完成、--require 的 job 有 failure、build-test 被取消或無結果時，判 `CI FAIL <run> job=…`（exit 1），輸出端既有 `req_fail` 處理（行 200-201 與 skip 分支行 175-176）可直接產出該行；只有沒有失敗 job 的 cancelled run 仍退回較舊 run，全部無結果仍 ERROR，與既有行為（測試 8 的 run 61）相符。reference 檔已同步補上 2026-12-21 PR #552 的判定註記；測試新增「8b」兩段（lint failure＋build-test cancelled → `CI FAIL 62 job=lint`；無失敗 job 時退回舊 run 63 並印 `SKIPRUN 62=無結果`），邏輯逐條追蹤與既有測試分支均無衝突。未發現正確性 bug、未刪除既有行為、無無關改動、未繞過防護，亦無憑證或憑證路徑外洩。（Bash 工具在此 session 不可用，未實際執行離線測試；以上為靜態邏輯驗證。）
