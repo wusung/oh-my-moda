@@ -2,9 +2,9 @@
 **PR:** #560 https://github.com/wusung/oh-my-moda/pull/560
 **分支：** D-095-swe-20262123
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-095-swe-20262123
-**Head：** 7da0dbd068eabcbf3de2b88f849d3d54dc25579c
+**Head：** 1cd6b27836557704f078eadfddcd8944d1793890
 **標題：** D-095: Manual 模式免權限工具不再逐次詢問
-**開立：** task_pr.py 2026-12-21 08:11:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-21 08:20:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要
