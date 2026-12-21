@@ -47,6 +47,8 @@
 
 **受阻：rel-swe 名額 2/2 已滿**，rel-swe-20262098（SA-210-backport-v0.8.0，done）與 rel-swe-20262144（SA-100-backport-v0.8.0，working，已 seal 但 tab 尚未關閉）。SA-111-backport-v0.8.0 已在等待名額釋放。v0.10.0-rc.1 與 SA-111 同為擋部署，排隊順序依推進器規則（擋部署者優先）。
 
-**請 rel-pm 執行排除肇事任務**（已 herdr agent prompt wD:p2KH rel-pm）：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh - D-077@0.10.0`（排除 D-077 到 v0.10.0 版號線，讓 v0.10.0-rc.1 出版恢復）。已同步請 rel-pm 登錄 defect（Source=defect，優先度：擋出版，依據本單絕對路徑）；不等 PM 結果。
+**排除肇事任務：** D-077 已在 `docs/releases/next.md` 排除清單（`**排除：** SA-305 SA-303 D-067 D-077`），套用所有版號線（含 v0.10.0）。release.sh 下一輪會讀取此計畫，重新建立 release/v0.10.0（不包含 D-077 及其 Revert），v0.10.0-rc.1 出版預計恢復。
+
+**請 rel-pm 登錄 defect**（Source=defect，優先度：擋出版，依據本單絕對路徑）；同步登錄，不等 PM。
 
 AGENTS.md：`git log -1 --format=%h` = 0fc661383，`wc -l AGENTS.md` = 45。
