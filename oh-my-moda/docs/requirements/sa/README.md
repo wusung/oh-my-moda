@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.353
+**已比對到 Claude Code：** v2.1.354
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -308,6 +308,7 @@
 |MCP tools/list 接線（`mcp__<server>__<tool>` 個別工具）|每個 server initialize 後 tools/list，工具以 `mcp__<server>__<tool>` 提供給模型（名稱、description、inputSchema 取自 tools/list，呼叫走 D-036 stdio）；失敗不註冊並在 stderr／`--debug` 寫明 server 與原因；allow／deny 以全名比對對標 CC，參數級依 REQ-266；接手 REQ-183 原列的 tools/list 前提【來源: https://code.claude.com/docs/en/permissions、https://code.claude.com/docs/en/mcp；D-036 PM 判定】|未實作（SA-305）|M2（P1，M）|REQ-287-mcp-tools-list-wiring.md|
 |prompt 型 hook 本體（`type: "prompt"`）|hooks 設定支援 `type: "prompt"`：`prompt`（`$ARGUMENTS`）、`model`（預設背景模型，未設則主模型）、`timeout`（預設 30 秒）、`continueOnBlock`；模型回 `{ok, reason, impossible}`；PreToolUse 拒絕工具、Stop 回饋續跑；逾時／錯誤／壞回應一律 fail-open（`onFailure` 不適用，CC 2.1.353 實測）；不支援事件（SessionStart 等）不呼叫並說明【來源: https://code.claude.com/docs/en/hooks；CC 2.1.353 黑箱實測】|未實作（SA-306，SA-128 前置）|M2（P2，M）|REQ-288-prompt-hook.md|
 |`--permission-mode`／`permissions.defaultMode` 接受 CC 值|CLI 接受 `default`／`manual`／`acceptEdits`／`plan`／`auto`／`dontAsk`／`bypassPermissions`（大小寫敏感，manual＝default）；設定鍵 `permissions.defaultMode`，無效值退回 default 並由 doctor 列出；project／local 設定的 auto／bypassPermissions 不生效；ommd `auto` 改對標 CC 無分類器路徑（需審查的動作拒絕）；舊值 accept／大小寫不符／鍵 mode／PascalCase 別名一版＋deprecation（PM 968c693c5）【來源: claude --help；CC 2.1.353 黑箱實測】|未實作（SA-307）|開放線（P2，S～M）|REQ-289-permission-mode-values.md|
+|Connector 本地檔案傳輸（connector-downloads）|Claude Code 2.1.354：終端／VS Code／桌面 App 可將本地檔案傳送到支援的 connector（`-p` 除外），connector 提供的檔案儲存至 `~/.claude/projects/connector-downloads`；首次傳送需使用者確認；Team/Enterprise 需擁有者開啟 File transfers【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，M）|REQ-290-connector-file-transfers.md|
 
 ## Changelog 比對紀錄
 
@@ -379,6 +380,36 @@
 - v2.1.353 [VSCode] `/plugin install <plugin>@<marketplace>`：不適用：VS Code 擴充，不在 ommd 實作範圍
 - v2.1.353 [Claude Code on the web] `with-network-secrets`：不適用：雲端版，不在 ommd 實作範圍
 - v2.1.353 [Code Review] cost CSV pull request choice：不適用：Code Review 管理後台，不在 ommd 實作範圍
+- v2.1.354 Added Claude Opus 5.6 / Sonnet 5.6：不適用：已由 REQ-007 模型涵蓋（模型清單來自 moda 端點，ommd 所有模型可選）
+- v2.1.354 Changed Opus 5.5/Sonnet 5.5 picks move to 5.6：不適用：模型預設行為變更，已由 REQ-007 模型涵蓋
+- v2.1.354 Changed effort starts at medium on Opus 5.6/Sonnet 5.6：不適用：已由 REQ-028 effort 涵蓋
+- v2.1.354 Enterprise Opus 5.6/Sonnet 5.6 off at first：不適用：組織政策，不在 ommd 實作範圍
+- v2.1.354 Opus 5.6/Sonnet 5.6 not on Bedrock Mantle：不適用：雲端供應商限制，不在 ommd 實作範圍
+- v2.1.354 Added fast mode for Opus 5.6 on Vertex/Google Cloud：不適用：已由 REQ-085 fast mode / REQ-270 google cloud fast mode 涵蓋
+- v2.1.354 Changed fast mode sessions stay on Opus 5.5：不適用：同上
+- v2.1.354 Changed default Opus requires data retention：不適用：組織/雲端政策，不在 ommd 範圍
+- v2.1.354 Changed Claude apps gateway stays on 5.5：不適用：雲端 gateway，不在 ommd 範圍
+- v2.1.354 Changed Foundry default to Sonnet 5.6：不適用：雲端供應商，不在 ommd 範圍
+- v2.1.354 Changed Bedrock EU/JP/AU stay on older models：不適用：雲端供應商，不在 ommd 範圍
+- v2.1.354 Changed sonnet/opusplan to Sonnet 5.6：不適用：雲端供應商行為，不在 ommd 範圍
+- v2.1.354 Changed Bedrock sessions start in auto mode：不適用：雲端行為，不在 ommd 範圍
+- v2.1.354 Added sending local files to connectors：已建 REQ-290
+- v2.1.354 Added saving connector files in connector-downloads：已建 REQ-290
+- v2.1.354 Added Shift+Up/Down to set effort：不適用：UI 終端層，第三方終端專屬（Apple Terminal），不在 ommd 實作範圍
+- v2.1.354 Added `sandbox.filesystem.ask`：不適用：已由 REQ-073 沙箱涵蓋
+- v2.1.354 Added notice when resuming conversation open elsewhere：不適用：UI/終端行為，不涉新 ommd 能力
+- v2.1.354 Added auto memory MEMORY.md over-limit warning：不適用：已由 REQ-008 memory 涵蓋
+- v2.1.354 Added horizontal scrolling in fullscreen：不適用：UI 終端層，第三方終端專屬，不在 ommd 實作範圍
+- v2.1.354 Added image thumbnails in iTerm2：不適用：UI 終端層，第三方終端專屬，不在 ommd 實作範圍
+- v2.1.354 項目 28-116 錯誤修復（`-p` JSON schema、worktree、subagent、MCP、plugin、auto mode、sandbox 等 Bug 修正）：不適用：錯誤修復，不涉新 ommd 能力
+- v2.1.354 Improved `/goal`（8,000 chars）、subagents、sandbox permission prompts，`/doctor prompt-audit`，`/claude-api` skill：不適用：已由 REQ-091／REQ-006／REQ-073／REQ-065／REQ-272 涵蓋
+- v2.1.354 Changed skills/commands `model` family on Bedrock/Vertex/Foundry：不適用：已由 REQ-007 模型涵蓋
+- v2.1.354 Changed MCP sign-ins, `mcp_tool` hooks retry, managed `PostToolUse` hooks：不適用：已由 REQ-145／REQ-115／REQ-004 Hooks 系統涵蓋
+- v2.1.354 Removed "Sandbox blocked" line above input：不適用：已由 REQ-073 沙箱涵蓋
+- v2.1.354 Self-hosted runner 項目 145-149：不適用：自託管執行器，不在 ommd 實作範圍
+- v2.1.354 [VSCode] 項目 150-162：不適用：VS Code 擴充，不在 ommd 實作範圍
+- v2.1.354 [Remote Control] 項目 163：不適用：Remote Control，不在 ommd 實作範圍
+- v2.1.354 [Code Review] 項目 164：不適用：Code Review 管理後台，不在 ommd 實作範圍
 - 官方文件巡檢 2026-12-20（commands 頁，cc-changelog UPTODATE v2.1.353）：`/export`、`/branch`、`/subtask`、`/security-review`、`/reload-plugins`＋`/reload-skills`、`/team-onboarding`：已建 REQ-277～REQ-282
 - 官方文件巡檢 2026-12-20 `/list-agents`：不適用：與 REQ-148 ListAgents 同一資料來源，建議 PM 吸收時併入 REQ-148 為斜線命令入口
 - 官方文件巡檢 2026-12-20 bundled skills（`/batch`、`/verify`、`/run-skill-generator`、`/update-config`、`/fewer-permission-prompts`、`/dataviz`、`/plugin-authoring`、`/artifact-capabilities`、`/artifact-diagramming`、`/motion`、`/slides`、`/whiteboard`、`/claude-approvals`、`/claude-in-chrome`）：不適用：skill 機制已由 REQ-006／REQ-007 涵蓋；個別內建 skill 內容屬 CC 產品內容（多數綁 claude.ai artifact／Chrome／Approvals），不在 ommd 指令範圍
