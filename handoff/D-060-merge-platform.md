@@ -4,9 +4,11 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-20262134
 **Head：** f8a17ae905d7308a7aebc064345173f014d581e4
 **標題：** Redo 確認 max_tokens 模型清單上限與 context 邏輯，說明 D-064 模型守門衝突
-**開立：** task_pr.py 2026-12-21 11:19:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-21 11:37:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**純文件：** 是（D-060 程式碼 model_limits.rs/max_tokens.rs/critique 已合入 main（合併基底 30e4a1982，PR #540）；本分支 D-060-swe-20262134 淨改動僅 docs/handoff 與 docs/notes/swe/D-060.md 筆記，無 crates/ 程式碼變更，故標記純文件。merge-guard 依說明跳過 crates/ 必須有改動的檢查。）
+
 Task ID: D-060
 分支: D-060-swe-20262134
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-20262134
