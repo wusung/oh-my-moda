@@ -29,3 +29,5 @@ PreToolUse hook 失敗時不再阻擋工具，對標 Claude Code（REQ-145 FR-14
 - 未驗證：互動模式畫面未以 TTY 實測（AC-145-06 的 herdr pane 項目，需部署後驗收）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #583 03c69be96ccfd5e3eaeda94ab91669a7c1e424e9（pr_merge.py）
