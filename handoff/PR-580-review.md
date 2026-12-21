@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-580-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d3e04db50fbc1fd14413486304b340fc067905cc
+**Review：** PASS
+
+SA-210：HELPER 由不存在的沙盒 `.sa210_pty.py` 改為 repo 內 `sa210_pty.py` 的絕對路徑，消除驗收腳本從未實際執行的根本原因；新增 `sa210_pty.py` pty 輔助程式（`python3 -I` 呼叫、子程序 `execvp` 失敗防禦、父程序 `select` 邊界讀取、出現 `> ` 後僅發送一次輸入、退出後收殘餘輸出並 `waitpid` 回收），並在 `SA-210.sh` #14 以 pty 實測取代 `skip 14`，斷言輸出同時含分隔線 `────` 與提示符 `> `，對應 AC-207-14 與 REQ-207 固定底部區結構。未改動 crates/ 程式碼；無 scripts/hooks/.claude/.github/AGENTS.md 變更；無備份暫存檔、無憑證、無巢狀重複目錄；與合併單 AC-207-04/09/14 及 cargo test 預先存在失敗說明一致。無需求待釐清，判定 PASS，可合入 main。
