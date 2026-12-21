@@ -11,8 +11,9 @@ fn user_entry(text: &str) -> HistoryEntry {
 }
 
 fn assistant_entry(text: &str) -> HistoryEntry {
-    HistoryEntry::Assistant { text: text.to_string(), tool_calls: Vec::new() }
+    HistoryEntry::Assistant { text: text.to_string(), usage: None, tool_calls: Vec::new() }
 }
+
 
 #[test]
 fn is_short_session_detects_short() {
@@ -47,6 +48,7 @@ fn analyze_session_tool_calls_flagged() {
         user_entry("run the tests"),
         HistoryEntry::Assistant {
             text: "running".to_string(),
+            usage: None,
             tool_calls: vec![HistoryToolCall {
                 id: "tc1".to_string(),
                 name: "bash".to_string(),

@@ -56,16 +56,26 @@ pub fn init(info: SessionInfo, cfg: StatusLineSettings, reload: bool) {
 
 /// 取樣會話狀態並組出 stdin JSON。
 pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value {
+    let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+    let model_id = agent.model.model_name().unwrap_or_else(|| agent.settings.model_name());
+    // model_limits 是非同步抓取並快取；snapshot_payload 為同步路徑，只讀快取不發請求，
+    // 未快取時退回 ASSUMED_CONTEXT_WINDOW（不在此處同步 GET /v1/models）。
+    let context_window_size = agent
+        .model
+        .endpoint()
+        .and_then(|endpoint| oh_my_moda_model::model_limits::cached_limits(endpoint, &model_id).context_window)
+        .map(|c| c as u64)
+        .unwrap_or(oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW);
     let mut snap = payload::Snapshot {
-        model_id: agent.model.model_name().unwrap_or_else(|| agent.settings.model_name()),
+        model_id,
         output_style: agent.output_styles.selected.clone().unwrap_or_else(|| "default".to_string()),
-        context_window_size: oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW,
+        context_window_size,
         ..Default::default()
     };
     if let Some(rec) = &agent.history_recorder {
         snap.count_history(&rec.snapshot());
     }
-    payload::build_payload(info, &snap)
+    payload::build_payload(info, &snap, &pricing)
 }
 
 /// 顯示提示框前呼叫：重讀設定、觸發一次更新，並印出目前的狀態列。

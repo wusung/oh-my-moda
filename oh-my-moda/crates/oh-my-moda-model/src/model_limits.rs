@@ -93,6 +93,18 @@ pub async fn limits_for(
         .unwrap_or_default()
 }
 
+/// 同步讀取已快取的模型上限；不發任何網路請求，未快取（或端點未抓過）時全部為 `None`。
+/// 供同步路徑（statusLine snapshot）使用，保持非阻塞；快取由 [`limits_for`] 非同步填入。
+pub fn cached_limits(endpoint: &str, model: &str) -> ModelLimits {
+    let url = models_url(endpoint);
+    let guard = cache().lock().unwrap_or_else(|e| e.into_inner());
+    let list = guard
+        .get(&url)
+        .and_then(|cell| cell.get())
+        .and_then(|cached| cached.as_ref());
+    list.map(|list| parse_limits(list, model)).unwrap_or_default()
+}
+
 /// 抓一次模型清單；同時帶 anthropic（`x-api-key`）與 OpenAI 相容（Bearer）認證標頭。
 async fn fetch_list(client: &Client, url: &str, api_key: Option<&str>) -> Option<Value> {
     let mut request = client.get(url).header("anthropic-version", "2023-06-01");

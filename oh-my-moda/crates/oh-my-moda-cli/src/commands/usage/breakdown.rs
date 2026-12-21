@@ -56,6 +56,8 @@ pub(crate) struct ResourceUsage {
 pub(crate) struct Attribution {
     pub(crate) resources: HashMap<String, u64>,
     pub(crate) total_tokens: u64,
+    /// 任何紀錄缺少 API usage 而退回本地估算時為 true。
+    pub(crate) estimated: bool,
 }
 
 /// 工具名稱對應的歸因資源；非 skill／subagent／plugin／MCP 的工具回傳 `None`。
@@ -86,14 +88,29 @@ pub(crate) fn attribute_entries(entries: &[HistoryEntry], acc: &mut Attribution)
     for entry in entries {
         match entry {
             HistoryEntry::User { text } => acc.total_tokens += estimate_tokens(text),
-            HistoryEntry::Assistant { text, tool_calls } => {
-                acc.total_tokens += estimate_tokens(text);
-                for call in tool_calls {
-                    let t = estimate_tokens(&call.arguments.to_string());
-                    acc.total_tokens += t;
-                    if let Some(res) = resource_for_tool(&call.name, &call.arguments) {
-                        *acc.resources.entry(res.clone()).or_default() += t;
-                        call_owner.insert(call.id.clone(), res);
+            HistoryEntry::Assistant { usage, text, tool_calls } => {
+                match usage {
+                    Some(u) => {
+                        acc.total_tokens += u.input_tokens + u.output_tokens;
+                        // 有 API usage 時，資源歸因仍依參數長度估算，但不重複累進 total。
+                        for call in tool_calls {
+                            if let Some(res) = resource_for_tool(&call.name, &call.arguments) {
+                                *acc.resources.entry(res.clone()).or_default() += estimate_tokens(&call.arguments.to_string());
+                                call_owner.insert(call.id.clone(), res);
+                            }
+                        }
+                    }
+                    None => {
+                        acc.estimated = true;
+                        acc.total_tokens += estimate_tokens(text);
+                        for call in tool_calls {
+                            let t = estimate_tokens(&call.arguments.to_string());
+                            acc.total_tokens += t;
+                            if let Some(res) = resource_for_tool(&call.name, &call.arguments) {
+                                *acc.resources.entry(res.clone()).or_default() += t;
+                                call_owner.insert(call.id.clone(), res);
+                            }
+                        }
                     }
                 }
             }

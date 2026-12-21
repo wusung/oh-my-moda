@@ -473,6 +473,10 @@ impl Model for AnthropicModel {
     fn model_name(&self) -> Option<String> {
         Some(self.model.clone())
     }
+
+    fn endpoint(&self) -> Option<&str> {
+        Some(&self.endpoint)
+    }
 }
 
 #[cfg(test)]

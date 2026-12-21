@@ -17,7 +17,7 @@
 //! OMMD_DEBUG=1 prints the injection summary (injected count/tokens, truncation)
 //! to stderr.
 
-use oh_my_moda_model::traits::Generation;
+use oh_my_moda_model::traits::{Generation, Usage};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
@@ -47,6 +47,8 @@ pub enum HistoryEntry {
     User { text: String },
     Assistant {
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage: Option<Usage>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tool_calls: Vec<HistoryToolCall>,
     },
@@ -70,7 +72,7 @@ impl HistoryEntry {
                 text: text.clone(),
                 tool_calls: Vec::new(),
             },
-            HistoryEntry::Assistant { text, tool_calls } => Generation {
+            HistoryEntry::Assistant { text, tool_calls, .. } => Generation {
                 usage: None,
                 text: if tool_calls.is_empty() {
                     assistant_text::mark(text)
@@ -110,7 +112,7 @@ pub fn estimate_tokens(s: &str) -> u64 {
 pub fn entry_tokens(e: &HistoryEntry) -> u64 {
     match e {
         HistoryEntry::User { text } => estimate_tokens(text) + 4,
-        HistoryEntry::Assistant { text, tool_calls } => {
+        HistoryEntry::Assistant { text, tool_calls, .. } => {
             let mut t = estimate_tokens(text) + 4;
             for tc in tool_calls {
                 t += estimate_tokens(&tc.id)
@@ -308,6 +310,7 @@ impl HistoryRecorder {
     pub fn record_assistant(&self, generation: &Generation) {
         let entry = HistoryEntry::Assistant {
             text: generation.text.clone(),
+            usage: generation.usage,
             tool_calls: generation
                 .tool_calls
                 .iter()

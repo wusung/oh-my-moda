@@ -12,6 +12,7 @@ fn user_entry(text: &str) -> HistoryEntry {
 fn assistant_entry(text: &str) -> HistoryEntry {
     HistoryEntry::Assistant {
         text: text.to_string(),
+        usage: None,
         tool_calls: Vec::new(),
     }
 }

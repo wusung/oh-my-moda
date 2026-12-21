@@ -48,6 +48,7 @@ fn plain_role_plain_user() {
 fn to_generation_assistant_text_marked() {
     let entry = HistoryEntry::Assistant {
         text: "hi".to_string(),
+        usage: None,
         tool_calls: vec![],
     };
     let generated = entry.to_generation();
