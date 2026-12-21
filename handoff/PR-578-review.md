@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-578-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ae175ccfda55ac649e9e4f185af8e6767c1ae4b3
+**Review：** FAIL
+- D-081｜需求待釐清｜statusLine context_window_size 仍維持固定 128000（ASSUMED_CONTEXT_WINDOW，statusline.rs:62 未動），未達 AC「context_window_size 依模型實際上限而非固定 128000」；codebase 雖有 model_limits 資料來源，但為非同步網路抓取，未接入 snapshot_payload 的同步路徑，需 lead/PM 釐清是否納入本任務或另排 follow-up。
+
+其餘 AC 項目皆符合：usage／cost／stats 以 assistant 行 API usage 加總、缺 usage 時退回估算並標示「（部分為本地估算）」；breakdown 已同步；statusLine payload cost.total_cost_usd 與 stream-json result total_cost_usd 填實（transcript API usage＋modelPricing）；total_api_duration_ms 保留 0 並註明 transcript 未記錄。Diff 內部一致：HistoryEntry::Assistant 新增 usage 欄位後，所有 pattern match 與測試建構皆同步更新；default.rs print_prompt_text 拆分與 baseline 268→258 在同一 commit；無與任務無關改動、無備份／暫存檔、無憑證，亦未碰 scripts／.github／AGENTS.md（baseline 下修除外）。cargo check/test 與 module_lint 由 CI 及 merge-guard 腳本另判，不在此判定內。另觀察：usage.rs 搬移定價邏輯後尚有未使用匯入（DATA_RESIDENCY_FACTOR 等），僅為警告層級，建議順帶清理。
