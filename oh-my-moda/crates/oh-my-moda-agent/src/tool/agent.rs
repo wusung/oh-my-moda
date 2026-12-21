@@ -99,6 +99,11 @@ impl Tool for AgentTool {
         "Launch a new agent to handle complex, multi-step tasks. Each agent type has specific capabilities and tools available to it."
     }
 
+    /// 副本／Agent 工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
+    fn requires_permission(&self) -> bool {
+        false
+    }
+
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",

@@ -80,6 +80,11 @@ impl Tool for GrepTool {
         "Search for content matching a regular expression in files. Prefer over bash grep for content searching."
     }
 
+    /// 唯讀工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Grep）。
+    fn requires_permission(&self) -> bool {
+        false
+    }
+
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",

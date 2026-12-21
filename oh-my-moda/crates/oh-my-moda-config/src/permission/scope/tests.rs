@@ -37,7 +37,7 @@ fn write_edit_inside_cwd_allowed() {
     let cwd = canon(cwd.path());
     for tool in ["write", "edit"] {
         for p in ["new.txt", "sub/dir/new.txt", cwd.join("a.txt").to_str().unwrap()] {
-            let class = classify_tool(tool, &json!({ "path": p }), &cwd, None);
+            let class = classify_tool(tool, &json!({ "path": p }), &cwd, None, true);
             assert_eq!(class, ToolClass::FileEdit, "{tool} {p}");
             assert_eq!(accept_edits(class), Decision::Allow, "{tool} {p}");
         }
@@ -51,7 +51,7 @@ fn write_edit_outside_cwd_prompts_with_cc_text() {
     let cwd = canon(cwd.path());
     let target = canon(other.path()).join("w.txt");
     for tool in ["write", "edit"] {
-        let class = classify_tool(tool, &json!({ "path": target.to_str().unwrap() }), &cwd, None);
+        let class = classify_tool(tool, &json!({ "path": target.to_str().unwrap() }), &cwd, None, true);
         assert_eq!(class, ToolClass::FileEditOutsideWorkingDirs(target.clone()), "{tool}");
         let Decision::Prompt { reason } = accept_edits(class) else { panic!("{tool}: expected Prompt") };
         assert_eq!(
@@ -67,7 +67,7 @@ fn file_path_key_also_checked() {
     let other = tmp("ommd-d066-out-");
     let cwd = canon(cwd.path());
     let target = canon(other.path()).join("w.txt");
-    let class = classify_tool("write", &json!({ "file_path": target.to_str().unwrap() }), &cwd, None);
+    let class = classify_tool("write", &json!({ "file_path": target.to_str().unwrap() }), &cwd, None, true);
     assert!(matches!(class, ToolClass::FileEditOutsideWorkingDirs(_)));
 }
 
@@ -92,7 +92,7 @@ fn dotdot_escape_outside() {
     assert!(!within_dirs(Path::new("missing/../../escape.txt"), &cwd, &dirs));
     assert!(!within_dirs(&cwd.join("a/../../escape.txt"), &cwd, &dirs));
     assert!(within_dirs(Path::new("a/../b.txt"), &cwd, &dirs));
-    let class = classify_tool("write", &json!({ "path": "../escape.txt" }), &cwd, None);
+    let class = classify_tool("write", &json!({ "path": "../escape.txt" }), &cwd, None, true);
     assert!(matches!(class, ToolClass::FileEditOutsideWorkingDirs(_)));
 }
 
@@ -110,7 +110,7 @@ fn symlink_to_outside_prompts() {
     assert!(!within_dirs(Path::new("link/new.txt"), &cwd, &dirs));
     assert!(!within_dirs(Path::new("e-link.txt"), &cwd, &dirs));
     assert_eq!(resolve(Path::new("link/new.txt"), &cwd), Some(other.join("new.txt")));
-    let class = classify_tool("edit", &json!({ "path": "e-link.txt" }), &cwd, None);
+    let class = classify_tool("edit", &json!({ "path": "e-link.txt" }), &cwd, None, true);
     assert_eq!(class, ToolClass::FileEditOutsideWorkingDirs(other.join("e.txt")));
     assert!(matches!(accept_edits(class), Decision::Prompt { .. }));
 }
