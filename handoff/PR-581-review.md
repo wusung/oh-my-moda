@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-581-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c4a7fc21f5ebf1c0076a72d450b2c28c6ee54744
+**Review：** PASS
+
+審查摘要：
+- 範圍：PR #581（head c4a7fc21f），28 份 oh-my-moda/tests/acceptance/*.sh 驗收腳本，51 行改入／51 行改出。
+- 所有改動均為 `--permission-prompts auto` → `--permission-mode bypassPermissions` 的機械替換，與 commit 訊息「test(acceptance): 執行旗標 --permission-prompts auto 改 --permission-mode bypassPermissions」完全一致；未發現遺漏替換。
+- 未發現語法錯誤、引號／跳脫問題、無關改動、備份／暫存檔、衝突標記。
+- 未碰觸防護機制（scripts／hooks／.claude／.github／AGENTS.md 均未異動），無憑證或憑證路徑外洩；checks.md 自動檢查各項皆無異常。
+- 判定：PASS，建議 platform 以 merge commit 合入 main。
+- 備註（觀察，不阻塞合併）：--permission-mode bypassPermissions 會繞過權限閘門，原本驗證「拒絕／攔截」行為的 AC（如 SA-172、SA-137、D-038、SA-272 等）在 bypassPermissions 下表現會不同，建議確認這是預期中的測試行為調整。
