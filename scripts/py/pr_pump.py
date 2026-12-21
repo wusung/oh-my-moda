@@ -215,7 +215,7 @@ def conflict_steps(ctx, wt, rid):
 def dispatch_branch(ctx, lb, wts):
     """swe tab <lb> 的最新派工單（handoff/*-<lb>.md，依修改時間）指向的分支：單上「分支」欄提到、本機存在的分支 →
     「**Worktree:**」欄的 worktree 分支 → 「Task ID」＋ refs/heads/<TaskID>-<lb>。找不到 → ""。"""
-    cands = sorted((p for p in ctx.handoff.glob(f"*-{lb}.md") if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
+    cands = sorted((p for p in ctx.handoff.glob(f"*-{lb}.md") if p.is_file() and not p.name.endswith(f"-rel-{lb}.md")), key=lambda p: p.stat().st_mtime, reverse=True)
     if not cands:
         return ""
     text = cands[0].read_text(encoding="utf-8", errors="replace")
