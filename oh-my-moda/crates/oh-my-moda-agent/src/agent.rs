@@ -41,6 +41,9 @@ pub struct Agent {
     pub system_prompt_append: Option<String>,
     /// Agent type selected via --agent (None means unset).
     default_agent_type: Option<String>,
+    /// 以子代理身份執行時為 true；system prompt 才疊加 SUBAGENT_SUFFIX（REQ-239）。
+    /// 主代理（預設 false）永不附加，避免每個主會話都誤以為自己是子代理。
+    pub is_subagent: bool,
     /// Plugins loaded via `--plugin-dir` (kept alive so extracted zips remain valid).
     pub loaded_plugins: Vec<LoadedPluginSet>,
     /// Whether to show prompt suggestions (from --prompt-suggestions)
@@ -241,6 +244,7 @@ impl Agent {
             tool_arguments: serde_json::Value::Null,
             system_prompt_append: None,
             default_agent_type: None,
+            is_subagent: false,
             loaded_plugins: Vec::new(),
             prompt_suggestions: true, // Default to enabled per REQ-046
             history_recorder: None,
@@ -476,6 +480,7 @@ impl Agent {
         let model = self.model.clone();
         let mut exec_agent = Agent::new(model, Arc::new(settings));
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
+        exec_agent.is_subagent = true;
         exec_agent
     }
 
@@ -505,7 +510,13 @@ impl Agent {
     fn system_prompt_parts(&self, scratchpad: &Scratchpad) -> Option<String> {
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
         let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
-            format!("You are running as agent type '{}'. {}", at.name, at.prompt)
+            // REQ-239：子代理身份執行時才附加 SUBAGENT_SUFFIX，主代理不加。
+            let prompt = if self.is_subagent {
+                format!("{}{}", at.prompt, crate::subagent::builtin::SUBAGENT_SUFFIX)
+            } else {
+                at.prompt.clone()
+            };
+            format!("You are running as agent type '{}'. {}", at.name, prompt)
         });
         let mut system_parts: Vec<String> = Vec::new();
         // REQ-075 AC-075-06：自訂風格且 keep-coding-instructions 為 false（預設）時，

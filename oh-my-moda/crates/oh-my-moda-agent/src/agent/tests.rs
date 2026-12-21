@@ -254,3 +254,50 @@ async fn system_prompt_sent_to_model_contains_environment_block() {
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     assert!(sys.contains(&format!("- date: {today}")), "date 必須為當日 {today}");
 }
+
+#[test]
+fn main_agent_system_prompt_without_subagent_suffix() {
+    // D-085：主代理（default_agent_type 未設，回退 "default"）的 system prompt
+    // 不得附加 SUBAGENT_SUFFIX（"你是子代理…"）。
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let agent = Agent::new(
+        Arc::new(CapturingModel {
+            prompts: Arc::new(std::sync::Mutex::new(Vec::new())),
+        }),
+        Arc::new(Settings::default()),
+    );
+    let parts = agent
+        .system_prompt_parts(&Scratchpad::default())
+        .expect("主代理 system prompt 不得為空");
+    assert!(
+        !parts.contains("你是子代理"),
+        "主代理 system prompt 不得含子代理後綴：{parts}"
+    );
+}
+
+#[test]
+fn subagent_system_prompt_contains_subagent_suffix() {
+    // D-085：以子代理身份執行（is_subagent = true）時，system prompt 須疊加
+    // SUBAGENT_SUFFIX。
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let mut agent = Agent::new(
+        Arc::new(CapturingModel {
+            prompts: Arc::new(std::sync::Mutex::new(Vec::new())),
+        }),
+        Arc::new(Settings::default()),
+    );
+    agent.is_subagent = true;
+    agent.set_default_agent_type(Some("code-review".to_string()));
+    let parts = agent
+        .system_prompt_parts(&Scratchpad::default())
+        .expect("子代理 system prompt 不得為空");
+    assert!(
+        parts.contains("你是子代理"),
+        "子代理 system prompt 應含子代理後綴：{parts}"
+    );
+    assert!(parts.contains("You are running as agent type 'code-review'"));
+}

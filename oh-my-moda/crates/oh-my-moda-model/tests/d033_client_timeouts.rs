@@ -157,3 +157,31 @@ fn defaults_are_connect_10s_read_120s() {
     assert_eq!(t.connect, Duration::from_secs(10));
     assert_eq!(t.read, Duration::from_secs(120));
 }
+
+/// describe() 應把 error source 鏈逐層揭露，不只顯示最外層泛用連線錯誤（D-083）。
+#[tokio::test]
+async fn describe_reveals_error_source_chain() {
+    let timeouts = ClientTimeouts {
+        connect: Duration::from_secs(10),
+        read: Duration::from_secs(120),
+    };
+    let err = reqwest::Client::new()
+        .get("http://127.0.0.1:1/")
+        .send()
+        .await
+        .unwrap_err();
+    let msg = timeouts
+        .describe("request to", "http://127.0.0.1:1/", &err)
+        .to_string();
+    assert!(
+        msg.contains("error sending request") || msg.contains("connection refused"),
+        "msg: {}",
+        msg
+    );
+    // source 鏈應被逐層揭露。
+    assert!(
+        msg.contains(" <- ") || msg.contains("connection refused"),
+        "msg: {}",
+        msg
+    );
+}

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::fs::OpenOptions;
 use std::io::Write;
 
-mod builtin;
+pub(crate) mod builtin;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
 
 /// Represents the isolation mode for a subagent.
