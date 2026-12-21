@@ -27,7 +27,7 @@ class CloseMarker(unittest.TestCase):
     def test_sets(self):
         for ln in ("**Done：** x", "**結案：** x", "**作廢：** x", "**取消：** x", "**不需修：** x"):
             self.assertTrue(C.BASE_RE.match(ln) and C.CLOSE_RE.match(ln), ln)
-        for ln in ("**規劃完成：** v0.9.0", "**裁決完成：** abc", "**釐清完成：** 重派"):
+        for ln in ("**規劃完成：** v0.9.0", "**裁決完成：** abc", "**釐清完成：** 重派", "**收尾完成：** 2026-12-21", "**收尾完成：2026-12-21 20:31:03**"):
             self.assertTrue(C.CLOSE_RE.match(ln), ln)
             self.assertFalse(C.BASE_RE.match(ln), "輪數上限單／blk_closed 不認程序標記：" + ln)
 
