@@ -3,11 +3,19 @@
 use super::exec::{run_command, ExecLimits, ExecOutcome};
 use super::payload::{build_payload, SessionInfo, Snapshot};
 use super::sanitize::{fit_rows, sanitize};
+use super::snapshot_payload;
 use super::worker::{self, Msg, Timing};
+use async_trait::async_trait;
+use futures::Stream;
+use oh_my_moda_agent::Agent;
 use oh_my_moda_agent::history::HistoryEntry;
 use oh_my_moda_config::model_pricing::ModelPricing;
+use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::settings::statusline::StatusLineSettings;
-use serde_json::json;
+use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
+use oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
+use serde_json::{json, Value};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -148,4 +156,73 @@ fn worker_new_event_cancels_running_script() {
     tx.send(Msg::Config(changed)).unwrap();
     std::thread::sleep(Duration::from_millis(700));
     assert_eq!(*seen.lock().unwrap(), vec!["fast\n".to_string()]);
+}
+
+/// 僅供快取查閱用的測試模型：不發任何網路請求，endpoint/model 由測試指定。
+struct MockModel {
+    name: String,
+    endpoint: Option<String>,
+}
+
+#[async_trait]
+impl Model for MockModel {
+    async fn generate(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> Result<Generation, anyhow::Error> {
+        Err(anyhow::anyhow!("mock model not used"))
+    }
+
+    async fn stream<'a>(
+        &'a self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> Result<
+        Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>,
+        anyhow::Error,
+    > {
+        Err(anyhow::anyhow!("mock model not used"))
+    }
+
+    fn model_name(&self) -> Option<String> {
+        Some(self.name.clone())
+    }
+
+    fn endpoint(&self) -> Option<&str> {
+        self.endpoint.as_deref()
+    }
+}
+
+/// snapshot_payload 未快取模型上限時，context_window_size 退回 ASSUMED_CONTEXT_WINDOW；
+/// 有 endpoint 但快取沒有該模型時亦退回（不發阻塞 HTTP 請求）。
+#[test]
+fn snapshot_payload_context_window_falls_back_to_assumed() {
+    // 有 endpoint 但快取無該模型：退回預設。
+    let agent = Agent::new(
+        Arc::new(MockModel {
+            name: "mock-model".into(),
+            endpoint: Some("http://127.0.0.1:4000/v1".into()),
+        }),
+        Arc::new(Settings::default()),
+    );
+    let value = snapshot_payload(&agent, &info());
+    assert_eq!(
+        value["context_window"]["context_window_size"],
+        json!(ASSUMED_CONTEXT_WINDOW)
+    );
+
+    // 無 endpoint 時亦退回預設。
+    let agent_no_endpoint = Agent::new(
+        Arc::new(MockModel {
+            name: "mock-model".into(),
+            endpoint: None,
+        }),
+        Arc::new(Settings::default()),
+    );
+    let value = snapshot_payload(&agent_no_endpoint, &info());
+    assert_eq!(
+        value["context_window"]["context_window_size"],
+        json!(ASSUMED_CONTEXT_WINDOW)
+    );
 }

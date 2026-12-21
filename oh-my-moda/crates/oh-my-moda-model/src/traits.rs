@@ -77,6 +77,12 @@ pub trait Model: Send + Sync {
     fn model_name(&self) -> Option<String> {
         None
     }
+
+    /// 模型端點 base URL（供 model_limits 快取查閱；同步，不發網路請求）。
+    /// 預設回 `None`，表示呼叫端應退回固定預設（如 `ASSUMED_CONTEXT_WINDOW`）。
+    fn endpoint(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// Token usage of a single model call. `None` when the endpoint does not

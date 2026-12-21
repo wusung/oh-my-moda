@@ -174,6 +174,10 @@ impl Model for ModaModel {
     fn model_name(&self) -> Option<String> {
         self.model.clone()
     }
+
+    fn endpoint(&self) -> Option<&str> {
+        Some(&self.endpoint)
+    }
 }
 
 #[cfg(test)]
