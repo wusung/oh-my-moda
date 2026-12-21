@@ -23,6 +23,11 @@ impl Tool for GlobTool {
         "Find files matching a glob pattern. Prefer over bash find/glob for filename searching."
     }
 
+    /// 唯讀工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Glob）。
+    fn requires_permission(&self) -> bool {
+        false
+    }
+
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",

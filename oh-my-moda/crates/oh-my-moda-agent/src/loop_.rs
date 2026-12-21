@@ -29,7 +29,7 @@ use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
 use crate::loop_helpers::main_tool_arg;
-use crate::classifier::classifier_model_from_env;
+use crate::classifier::{classifier_model_from_env, classifier_model_from_settings_file};
 /// Check if we should show permission notifications (NOT in auto/accept/dontAsk mode).
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
     matches!(mode, PermissionMode::Manual) ||
@@ -376,9 +376,7 @@ impl AgenticLoop {
             content: content.to_string(),
         });
     }
-    /// 權限閘門（SA-153）：評估規則 + 模式矩陣，回傳 Allow / Deny / NeedsPrompt / ClassifierFailed。
-    /// deny 規則在所有模式下生效（含 BypassPermissions，FR-153-05）；
-    /// `fail_closed`（settings 解析失敗）時任何放行效果都會被鉗制（FR-153-12/15）。
+    /// 權限閘門（SA-153）：評估規則＋模式矩陣；deny 於所有模式生效；fail_closed 鉗制放行。
     async fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
         let settings = &self.settings;
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
@@ -418,11 +416,14 @@ impl AgenticLoop {
         } else {
             oh_my_moda_config::permission_rules::evaluate_rules(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, &mapped, arg.as_deref())
         });
+        // D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
+        let requires_permission = self.tools.get(tool_name).map(|t| t.requires_permission()).unwrap_or(true);
         let class = oh_my_moda_config::permission::classify_tool(
             tool_name,
             tool_args,
             &cwd,
             home.as_deref(),
+            requires_permission,
         );
         let interactive = std::io::stdin().is_terminal();
         // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
@@ -452,7 +453,9 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::Allow => {
                 // Auto mode：放行前經權限分類器（REQ-180）；明示 --permission-prompts auto 不走分類器（D-070）。
                 if matches!(mode, PermissionMode::Auto) {
-                    let classifier_model = classifier_model_from_env();
+                    // FR-180-03：shell 環境變數 ＞ settings `env` 區塊；未設時依 FR-180-02 主模型。
+                    let classifier_model = classifier_model_from_env()
+                        .or_else(|| classifier_model_from_settings_file());
                     let classify = crate::classifier::classifier_gate(
                         settings,
                         classifier_model.as_deref(),
@@ -653,16 +656,12 @@ impl AgenticLoop {
                 openai_messages.push(json!(assistant_message));
             } else {
                 // Check if this is a tool result message with prefix
-                let mut role = "user";  // Default to user role
-                let mut content = msg.text.clone();
-                if let Some(rest) = msg.text.strip_prefix(crate::history::TRUNCATION_MARKER_PREFIX) {
-                    // Truncation marker (REQ-010): surface as a system message, never as user/assistant
-                    role = "system";
-                    content = rest.to_string();
-                } else if i == 0 && self.system_prompt.is_some() {
-                    // First message is system prompt (only when self.system_prompt is set)
-                    role = "system";
-                }
+                let (role, content) = crate::history::assistant_text::plain_role(
+                    &msg.text,
+                    i == 0 && self.system_prompt.is_some(),
+                );
+                let mut role = role;
+                let mut content = content;
                 let mut tool_call_id = None;
                 let mut is_error = false;
                 let sentinel = if let Some(stripped) = msg.text.strip_prefix("\x00TOOL_CALL_ERROR:") {
@@ -1047,8 +1046,7 @@ impl AgenticLoop {
             .unwrap_or_else(|| self.settings.model_name())
     }
 
-    /// 呼叫單一模型一次。事件 sink 已註冊（SA-012）時走 `generate_with_events`
-    /// 串出 raw events；否則用一般 `generate`。
+    /// 呼叫單一模型一次；SA-012 事件 sink 註冊時走 `generate_with_events`，否則 `generate`。
     async fn generate_once(
         &mut self,
         model: &Arc<dyn Model>,

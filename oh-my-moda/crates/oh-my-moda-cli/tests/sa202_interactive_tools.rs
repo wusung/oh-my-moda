@@ -108,5 +108,10 @@ fn ac202_01_interactive_and_print_print_same_tools_line() {
     let out = cmd.env("OMMD_DEBUG", "1").args(["-p", "hi"]).output().unwrap();
     let print = tools_line(&String::from_utf8_lossy(&out.stderr)).expect("print 路徑缺 tools 行");
 
-    assert_eq!(interactive, print, "互動與 print 的工具清單不一致");
+    // D-065：-p（OMMD_NONINTERACTIVE=1）不註冊 EnterPlanMode／ExitPlanMode，對齊 Claude Code。
+    // 互動路徑保留這兩個工具，print 路徑不含；兩者不再要求完全相等（SA-202 AC-202-01 與 D-065 / SA-203 ac203-02f/2g 對齊）。
+    assert!(interactive.contains("EnterPlanMode"), "互動路徑應含 EnterPlanMode：{interactive}");
+    assert!(interactive.contains("ExitPlanMode"), "互動路徑應含 ExitPlanMode：{interactive}");
+    assert!(!print.contains("EnterPlanMode"), "print 路徑不應含 EnterPlanMode（D-065）：{print}");
+    assert!(!print.contains("ExitPlanMode"), "print 路徑不應含 ExitPlanMode（D-065）：{print}");
 }

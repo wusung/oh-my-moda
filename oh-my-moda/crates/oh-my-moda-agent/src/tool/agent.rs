@@ -99,6 +99,11 @@ impl Tool for AgentTool {
         "Launch a new agent to handle complex, multi-step tasks. Each agent type has specific capabilities and tools available to it."
     }
 
+    /// 副本／Agent 工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
+    fn requires_permission(&self) -> bool {
+        false
+    }
+
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",
@@ -253,7 +258,12 @@ impl Tool for AgentTool {
             let settings = self.settings.as_ref().unwrap().clone();
             let model = self.model.lock().unwrap().clone();
             let mut exec_agent = Agent::new(model, settings);
+            // D-084：沿用工具的 subagent_manager（含自訂類型），否則
+            // set_default_agent_type 找不到自訂名稱就退回 "default"，並印
+            // fallback 警告到 stderr，自訂 agent 的 tools 限制也失效。
+            exec_agent.subagent_manager = self.subagent_manager.clone();
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
+            exec_agent.is_subagent = true;
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,

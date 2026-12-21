@@ -7,9 +7,16 @@ use oh_my_moda_agent::code_review::args::{parse, MaxFindings};
 use oh_my_moda_agent::code_review::command::{run, ULTRA_FLAGS_UNSUPPORTED};
 use oh_my_moda_agent::code_review::level::Level;
 use oh_my_moda_agent::code_review::session::SessionState;
+use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
+use serde_json::Value;
+use std::pin::Pin;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use anyhow::Error;
+use futures::stream::{self, Stream};
 
 fn mock() -> Arc<ReviewMock> {
     Arc::new(ReviewMock::default())
@@ -192,4 +199,112 @@ async fn fix_applies_patch_to_worktree() {
     assert!(out.contains("applied fixes for 1 finding(s)"), "{out}");
     let now = std::fs::read_to_string(dir.path().join("src/a/x.rs")).unwrap();
     assert_eq!(now, "fn x() {}\nlet a = 1;\n");
+}
+
+// D-088：互動模式下 /code-review／/review 不得阻塞提示字元，審查完成後須向主對話注入 task notification。
+// `-p` 維持前景（default::run 的 --print 不經斜線指令處理，未動）；`ultra` 維持前景。
+
+/// D-088 專用測試 fixture：自備 git repo（main 分支上有一個 base commit，HEAD 再多一個待審查變更），
+/// 並將行程 cwd 切入該 repo，使 `/code-review` 背景任務的 `default_base`／`merge-base` 能解析，
+/// 不依賴 CI checkout 的分支參照。
+fn d088_repo() -> tempfile::TempDir {
+    let dir = base_repo();
+    let d = dir.path();
+    git(d, &["checkout", "-q", "-b", "review"]);
+    commit(d, "src/c/z.rs", "fn z() {}\n", "d088 review change");
+    std::env::set_current_dir(d).expect("切 cwd 至 D-088 git fixture");
+    dir
+}
+
+/// 慢模型：每次 generate 休眠 `delay` 後才回應，用來驗證斜線指令不會等待審查完成。
+struct SlowModel(Duration);
+
+#[async_trait::async_trait]
+impl Model for SlowModel {
+    async fn generate(&self, _prompt: &str, _tools: Option<Vec<Value>>) -> Result<Generation, Error> {
+        tokio::time::sleep(self.0).await;
+        Ok(Generation { usage: None, text: "[]".to_string(), tool_calls: Vec::new() })
+    }
+    async fn stream(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> Result<Pin<Box<dyn Stream<Item = Result<GenerationChunk, Error>> + Send>>, Error> {
+        Ok(Box::pin(stream::empty()))
+    }
+}
+
+fn background_handler(model: Arc<dyn Model>) -> SlashCommandHandler {
+    let agent = Agent::new(model, Arc::new(Settings::default()));
+    let agent = Arc::new(std::sync::Mutex::new(agent));
+    let model_ref = agent.lock().unwrap().model.clone();
+    let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
+    SlashCommandHandler::new(
+        model_ref.as_ref(),
+        Settings::default(),
+        subagent_manager,
+        agent.clone(),
+        None,
+    )
+}
+
+/// D-088 AC-1：互動模式 /code-review 立即回到提示字元，不等待審查完成；
+/// 背景任務完成後須注入 task notification。
+#[tokio::test]
+async fn d088_code_review_returns_immediately_in_interactive() {
+    let _d088_dir = d088_repo();
+    let handler = background_handler(Arc::new(SlowModel(Duration::from_secs(2))));
+    let start = Instant::now();
+    let out = handler.handle_command("/code-review").await.expect("handle_command 應成功");
+    assert!(
+        start.elapsed() < Duration::from_secs(1),
+        "互動模式不得阻塞等待審查完成：{:?}",
+        start.elapsed()
+    );
+    assert!(out.contains("Running in the background"), "未見背景執行訊息：{out}");
+
+    let mut seen = false;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        if handler
+            .background_notifications
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|n| n.contains("finished"))
+        {
+            seen = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert!(seen, "背景審查完成後未注入 task notification");
+}
+
+/// D-088 AC-1：`/review` 別名同樣以背景執行並立即回到提示字元。
+#[tokio::test]
+async fn d088_review_alias_returns_immediately_in_interactive() {
+    let _d088_dir = d088_repo();
+    let handler = background_handler(Arc::new(SlowModel(Duration::from_secs(2))));
+    let start = Instant::now();
+    let out = handler.handle_command("/review").await.expect("handle_command 應成功");
+    assert!(
+        start.elapsed() < Duration::from_secs(1),
+        "互動模式不得阻塞等待審查完成：{:?}",
+        start.elapsed()
+    );
+    assert!(out.contains("Running in the background"), "未見背景執行訊息：{out}");
+}
+
+/// D-088 AC-3：`ultra` 維持前景等待，行為與變更前一致。
+#[tokio::test]
+async fn d088_ultra_stays_foreground() {
+    let _d088_dir = d088_repo();
+    let handler = background_handler(Arc::new(ReviewMock::default()));
+    let err = handler
+        .handle_command("/code-review ultra --fix")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert_eq!(err, ULTRA_FLAGS_UNSUPPORTED);
 }

@@ -56,7 +56,10 @@ impl ClientTimeouts {
             .expect("reqwest client with connect/read timeouts should build")
     }
 
-    /// 把 reqwest 錯誤轉成可區分「連線逾時」與「讀取逾時」的訊息。
+    /// 把 reqwest 錯誤轉成可區分「連線逾時」與「讀取逾時」的訊息，
+    /// 並把 error source 鏈逐層揭露（走訪 `std::error::Error::source`），讓 TLS 原因
+    ///（`certificate is not a CA`、`not valid for this usage`）與憑證 subject 可見，
+    /// 不只顯示最外層的泛用連線錯誤。
     /// `action` 例：`request to`、`failed to read stream from`。
     pub fn describe(&self, action: &str, host: &str, e: &reqwest::Error) -> anyhow::Error {
         if e.is_timeout() && e.is_connect() {
@@ -66,7 +69,7 @@ impl ClientTimeouts {
                 host,
                 self.connect.as_secs(),
                 CONNECT_TIMEOUT_ENV,
-                e
+                error_chain(e)
             )
         } else if e.is_timeout() {
             anyhow::anyhow!(
@@ -75,10 +78,10 @@ impl ClientTimeouts {
                 host,
                 self.read.as_secs(),
                 READ_TIMEOUT_ENV,
-                e
+                error_chain(e)
             )
         } else {
-            anyhow::anyhow!("{} {} failed: {}", action, host, e)
+            anyhow::anyhow!("{} {} failed: {}", action, host, error_chain(e))
         }
     }
 
@@ -99,3 +102,22 @@ fn env_secs(name: &str) -> Option<Duration> {
         .filter(|&n| n >= 1)
         .map(Duration::from_secs)
 }
+
+/// 走訪錯誤的 source 鏈，從最外層到最內層，以「 <- 」連接。
+/// 讓 TLS 拒絕原因（`certificate is not a CA`、`not valid for this usage`）
+/// 與憑證 subject 隨最外層的泛用連線錯誤一起揭露。
+pub(crate) fn error_chain(e: &dyn std::error::Error) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let mut cur: &dyn std::error::Error = e;
+    loop {
+        parts.push(cur.to_string());
+        match cur.source() {
+            Some(src) => cur = src,
+            None => break,
+        }
+    }
+    parts.join(" <- ")
+}
+
+#[cfg(test)]
+mod tests;

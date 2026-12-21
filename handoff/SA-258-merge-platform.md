@@ -1,26 +1,27 @@
 **Task ID:** SA-258
-**PR:** #189 https://github.com/wusung/oh-my-moda/pull/189
-**分支：** SA-258-changelog-2.1.348
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-258-changelog-2.1.348
-**Head：** 4665d601c3d4ac957c3bfab1d395675491293d54
-**標題：** Claude Code 2.1.348 changelog comparison (NO-GAP)
-**開立：** task_pr.py 2026-12-16 04:51:45（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #565 https://github.com/wusung/oh-my-moda/pull/565
+**分支：** SA-258-swe-20262135
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-258-swe-20262135
+**Head：** 2d7eecce1239d4361356be9c57d6661e521f59e2
+**標題：** Redo 實作 inferenceIdpOidc 設定鍵與真實 IdP 裝置碼登入
+**開立：** task_pr.py 2026-12-21 11:09:45（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-258
-分支：SA-258-changelog-2.1.348
-Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-258-changelog-2.1.348
-Head：4665d601
-git log --oneline main..HEAD：
-4665d601 SA: Claude Code 2.1.348 changelog comparison record
+分支: SA-258-swe-20262135
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-258-swe-20262135
+派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-258-swe-20262140.md
 
-改了哪些檔與原因：
-- docs/bootstrap/ommd-watch.md：移除 2 行重複的 ommd-watch 日誌（同一事件的重複記錄，保留唯一一筆）
-- handoff/PR-163-done-platform.md：更新 main 參考版本（428f6f78 → c4a64b44，main 已向前推進）
-- oh-my-moda/docs/requirements/sa/README.md：版號標記 v2.1.347 → v2.1.348；新增 v2.1.348 changelog 比對紀錄（109 項）
+git log --oneline main..HEAD:
+2d7eecce1 SA-258: 修正 CI lint，merge_and_validate 成長超基準，拆 inferenceIdpOidc 裁決至 idp 模組
+db508f3bd SA-258: Redo 實作 inferenceIdpOidc 設定鍵與真實 IdP 裝置碼登入
 
-驗收條件：cc-changelog.sh 回傳 CC-CHANGELOG NEW 2.1.348；所有 109 項皆由既有 REQ（REQ-004/008/011/063/064/093/152/153/162/181, REQ-200）或平台專屬（Windows/VS Code/web/Remote Control/Claude Tag/self-hosted runner）覆蓋；未新增 REQ。
+改動與原因:
+- CI lint job=lint 失敗（SA-258-verify-fail.md）：module_lint 回報 oh-my-moda/crates/oh-my-moda-config/src/settings.rs::merge_and_validate 103 行 > 基準 102 行。SA-258 將 inferenceIdpOidc 的「僅 managed 生效」警告與賦值內嵌於 merge_and_validate；baseline 僅能下修，新違規阻擋 PR 合入。
+- 新增 crates/oh-my-moda-config/src/idp.rs：resolve_inference_idp_oidc 獨立模組（lib.rs 註冊），settings.rs 呼叫之；merge_and_validate 101 行、settings.rs 1350 行，皆低於基準；以 --write-baseline 下修基準（檔案 1353→1350、函式 102→101）。
+- docs/notes/swe/SA-258.md：補 2026-12-21 swe-20262140 筆記（結果／根因／教訓，引用 SA-258-verify-fail.md）。
+- 本機驗證：cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast device_code_flow 3/3、oh-my-moda-config 344+/10+全通過；僅 auth_status 與 sa201_paste_collapse 為 main 上 pre-existing failure（於基準 commit 75a25c66e 同樣失敗，與本改動無關，見 SA-258-merge-platform.md）。
 
-**純文件：** 是
-
-**已合入：** PR #189 0273ed75135d4b749fbc46cd4e757dd9cff7a548（pr_merge.py）
+驗收條件:
+- AC-252-01：設定 inferenceIdpOidc 與 ANTHROPIC_BASE_URL 後，應能透過 IdP 進行公司登入（現已有設定鍵與真實裝置碼流程，可透過 IdP 黑箱驗證）
+- AC-252-02：公司登入不得要求 apiKeyHelper 指令碼（實作不涉 apiKeyHelper）

@@ -119,4 +119,15 @@ pub trait Tool: Send + Sync {
         _forwarder: Option<std::sync::Arc<dyn Fn(serde_json::Value) + Send + Sync>>,
     ) {
     }
+
+    /// 是否需要使用者權限確認（Manual 模式的逐次 y/n 等）。
+    ///
+    /// 預設 `true`（fail-safe，保守）：未明確覆寫的工具一律走完整權限流程。
+    /// 對標 Claude Code 工具表，唯讀或副作用極低的工具（read／glob／grep、
+    /// todowrite、Agent／subagent 家族、sendmessage、enter_plan_mode…）應覆寫為 `false`。
+    /// `classify_tool` 依此屬性判斷；settings 的 deny／ask 規則仍優先於此屬性
+    ///（deny 一律擋，見 `crate::permission::decide`）。
+    fn requires_permission(&self) -> bool {
+        true
+    }
 }

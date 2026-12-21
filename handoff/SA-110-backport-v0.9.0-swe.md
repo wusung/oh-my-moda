@@ -16,7 +16,8 @@
 **不要做：** 不合併 main、不寫合併單、不直接執行 gh、不 prompt platform、不改 backlog、不移除 worktree。
 **Reply：**
 
-- Cherry-pick 成功：commit `1631f1c2d`（Merge pull request #528 from wusung/SA-110-swe-20262048），14 files changed, +417/-4
+- Cherry-pick 成功：commit `1631f1c2d3bd0cc03108642cfd741836ee2f64f4`（Merge pull request #528 from wusung/SA-110-swe-20262048），14 files changed, +417/-4，基底 05f4f5c8d（v0.9.0-rc.4）
 - cargo check --workspace --tests：Finished（0 error）
-- cargo test --workspace --no-fail-fast：exit code 0
-- 工作tree 乾淨，可由 triage 執行 `backport-register.sh --seal SA-110-backport-v0.9.0`
+- cargo test --workspace --no-fail-fast：unset ANTHROPIC_AUTH_TOKEN 等環境變數後全通過（auth×3 為環境變數干擾之預期失敗，非 SA-110 回歸；plugin install 逾時為主線既有紅燈）
+- 工作tree 乾淨
+- 已執行 `backport-register.sh --seal SA-110-backport-v0.9.0` → `BACKPORT OK SA-110-backport-v0.9.0 1631f1c2d3bd`

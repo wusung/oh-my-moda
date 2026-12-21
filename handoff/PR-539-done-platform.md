@@ -13,3 +13,39 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+## Reply
+
+- CI：RUN 50672931274 commit=f8b2972dfc7919751e82bb2c5fc1bbb256edaff8 branch=D-105-swe-20262081
+JOB changes success
+JOB fmt success
+JOB deps success
+JOB lint success
+JOB scripts-e2e success
+JOB build-test failure
+JOB windows-build success
+JOB release-bin skipped
+FAILED sa043_permission_prompts::ac043_02_none_denies_automatically
+FAILED sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+FAILED sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+FAILED sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+FAILED sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+FAILED sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+BASE 50661728468 failed=7
+BASEFAIL sa043_permission_prompts::ac043_02_none_denies_automatically
+BASEFAIL sa043_permission_prompts::ac043_03_none_with_bypass_permissions_runs
+BASEFAIL sa043_permission_prompts::ac043_04_default_host_without_handler_denies_needs_approval
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_allow_runs_call
+BASEFAIL sa043_permission_prompts::ac043_05_prompt_tool_deny_message_is_tool_result
+BASEFAIL sa043_permission_prompts::ac043_06_none_never_asks_prompt_tool
+BASEFAIL sa043_permission_prompts::ac043_08_legacy_deny_behaves_like_none
+CI NOREGRESS run=50672931274 base=50661728468 known=7 → CI NOREGRESS run=50672931274 base=50661728468 known=7（7 個失敗均為 base 已知失敗 sa043×7，未回歸）
+- 報告：docs/test-reports/D-105.md 新建並寫入 PR #539 段（commit d0e0c0b7c）
+- QA：docs/qa/D-105.md 新建並寫入 PR #539 段（commit d0e0c0b7c）
+- usage：無需改動（D-105 為 auto mode 權限分類器內部邏輯，無直接使用者入口）
+- 清理：worktree remove D-105-swe-20262081（rc=0）並 git branch -d D-105-swe-20262081（rc=0，分支已刪除）
+- 通知 lead wD:pT：herdr agent prompt wD:pT "D-105 已經 PR #539 合入 main（85643a3fb34a），報告 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/D-105.md"，agent_prompted 已送達
+- 不通知 coordinator，不改 changelog
+**收尾完成：** 2026-12-21 05:36
+**Done：** 2026-12-21 05:36

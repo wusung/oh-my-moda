@@ -1,90 +1,40 @@
 **Task ID:** D-060
-**PR:** #540 https://github.com/wusung/oh-my-moda/pull/540
-**分支：** D-060-swe-20262062
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-060-backport-v0.8.0
-**Head：** 10c564c89c4436d122f789de815fb9c2c54f807d
-**標題：** D-060: backport v0.8.0 與 main 對齊，解決 PR #540 合併衝突（純文件）
-**開立：** task_pr.py 2026-12-21 04:46:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #564 https://github.com/wusung/oh-my-moda/pull/564
+**分支：** D-060-swe-20262134
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-20262134
+**Head：** f8a17ae905d7308a7aebc064345173f014d581e4
+**標題：** Redo 確認 max_tokens 模型清單上限與 context 邏輯，說明 D-064 模型守門衝突
+**開立：** task_pr.py 2026-12-21 11:37:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## D-060 backport v0.8.0 衝突修正（重推 PR #540，純文件任務）
+**純文件：** 是（D-060 程式碼 model_limits.rs/max_tokens.rs/critique 已合入 main（合併基底 30e4a1982，PR #540）；本分支 D-060-swe-20262134 淨改動僅 docs/handoff 與 docs/notes/swe/D-060.md 筆記，無 crates/ 程式碼變更，故標記純文件。merge-guard 依說明跳過 crates/ 必須有改動的檢查。）
 
-- Task ID：D-060
-- 分支：D-060-swe-20262062
-- Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-060-backport-v0.8.0
-- 派工單：handoff/D-060-swe-20262091.md
-- 本次修正：`git merge main`（de6c2089e）解決與 main 的合併衝突（不 rebase／force）；隨後將合併帶入的全部非 D-060 變更（docs/bootstrap/ommd-watch.md、instance/tests.rs、instance.rs、MAIN-CI-fail-7f61bcab4065.md、及全部 handoff/）還原到 main 版本；分支 tree 與 main 僅差 docs/notes/swe/D-060.md 筆記（新增 `## 2026-12-21 swe-20262091` 段），不帶入其他任務變動。
-- 原因：PR #540 與 main 衝突，GitHub 無法合併（handoff/D-060-verify-fail.md 重驗段，分類實作缺陷）；重推後 merge-guard FAIL，原因為純文件任務未在 PR 說明註明「純文件：是」，已補註。
-- 本地驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 與主線既有紅燈一致（oh-my-moda-agent --lib auth×3/loop_×1、--bin ommd auth_status×3；d018_input_echo 4 passed），plugin install 超時測試 1 失敗為 main 既有程式碼行為，非本任務回歸；CI 仍為最終判定。
-- `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-060-backport-v0.8.0 log --oneline main..HEAD`：
-10c564c89 D-060: 將合併 main 帶入的非 D-060 變更（docs/bootstrap/ommd-watch.md、instance/tests.rs、instance.rs、MAIN-CI-fail-7f61bcab4065.md、及全部 handoff/）還原到 main 版本；分支 tree 與 main 僅差 docs/notes/swe/D-060.md 筆記（純文件任務）。merge-guard 前次 FAIL 原因已修正：PR 說明註明「**純文件：** 是」。
-bf8489009 D-060: task PR 不得改 handoff/，將合併 main 帶入的 handoff/ 變更還原到 main 版本；分支 tree 與 main 僅差 docs/notes/swe/D-060.md 筆記（純文件任務）。merge-guard 前次 FAIL 原因已修正：PR 說明註明「**純文件：** 是」。
-a8d3f8852 D-060: 合併 main 解決 PR #540 與 main 的合併衝突；D-060 程式碼 (904d240) 已併入 main，分支 tree 與 main 僅差 docs/notes/swe/D-060.md 筆記（新增 2026-12-21 swe-20262091 段）。本地驗證：cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 與主線既有紅燈一致（oh-my-moda-agent --lib auth×3/loop_×1、--bin ommd auth_status×3；d018_input_echo 4 passed），其餘為 main 既有程式碼行為，非本任務回歸；CI 為最終判定。
-62dbb2b78 D-060: 解決 PR #540 與 main 的合併衝突；D-060 程式碼 (904d240) 已併入 main (fe09fa9ee)，分支 tree 對齊 main；僅保留 docs/notes/swe/D-060.md 筆記
-00f4fcdca Merge pull request #514 from wusung/D-060-swe-20262003
-ce675cd8a Merge branch 'SA-074-backport-v0.8.0' into release/v0.8.0（backport SA-074）
-21dfa2486 SA-074 backport v0.8.0: --run --print 初始 prompt 送模型與提示列 Ctrl+C（cherry-pick #519）
-6ea70c357 Merge pull request #516 from wusung/SA-073-swe-20262015
-ecabb7cb9 Merge branch 'D-057-backport-v0.8.0' into release/v0.8.0（backport D-057）
-88ec69080 Merge branch 'D-064-backport-v0.8.0' into release/v0.8.0（backport D-064）
-440e21e8e D-057 backport: d057_print_permission_mode 測試補設模型（D-064 起未設模型不送請求）
-00a0934f9 Merge pull request #476 from wusung/D-057-swe-20261936
-91db80014 D-064 backport: d060_max_tokens 測試補設模型（D-064 起未設模型不送請求）
-2ceeb22f2 Merge PR #497 merge bbdd97e into main（本機 main 同步，pr_merge.py）
-70759a22c D-064 backport: d060_max_tokens 測試補設模型（D-064 起未設模型不送請求）
-d91b8bca8 Merge PR #497 merge bbdd97e into main（本機 main 同步，pr_merge.py）
-1ba65d1cf Merge pull request #487 from wusung/D-060-swe-20261951
-cfb2fef21 Merge pull request #493 from wusung/SA-203-swe-20261963
-8839bd148 Merge branch 'D-058-backport-v0.8.0' into release/v0.8.0（backport D-058）
-00ce5f44a Merge pull request #477 from wusung/D-058-swe-20261940
-a099376c0 Merge branch 'D-062-backport-v0.8.0' into release/v0.8.0（backport D-062）
-a8613bfc9 Merge pull request #482 from wusung/D-049-swe-20261945
-37b4cfce1 Merge pull request #478 from wusung/D-059-swe-20261941
-58304c259 D-062 backport: OMMD-UTF8-ERROR Redo（PR #472）grep 非 UTF-8 處理
-dba4c573a Merge pull request #401 from wusung/OMMD-UTF8-ERROR-swe-20261850
-9849181ee Merge branch 'D-056-backport-v0.8.0' into release/v0.8.0（backport D-056）
-cfbcfd829 Merge pull request #467 from wusung/D-055-swe-20261926
-53c909803 Merge pull request #468 from wusung/D-056-swe-20261928
-00525cb26 Merge branch 'D-036-backport-v0.8.0' into release/v0.8.0（backport D-036）
-0fd9c975a Merge branch 'D-048-backport-v0.8.0' into release/v0.8.0（backport D-048）
-e877504dc Merge pull request #459 from wusung/D-051-swe-20261919
-3afcbc657 Merge branch 'D-038-backport-v0.8.0' into release/v0.8.0（backport D-038）
-c0f53ee95 D-036 backport: deny.toml 補 oh-my-moda-mcp 授權宣告與 MIT-0（取自 79276fb）
-6d90b8b84 Merge pull request #456 from wusung/D-036-swe-20261917
-49d0b23dd Merge pull request #457 from wusung/D-048-swe-20261914
-4e4ca218b Merge pull request #444 from wusung/D-038-swe-20261905
-82b21a054 Merge pull request #458 from wusung/SA-065-swe-20261918
-ce95c89f4 Merge branch 'D-040-backport-v0.8.0' into release/v0.8.0（backport D-040）
-fb00e14d6 Merge pull request #443 from wusung/SA-176-swe-20261904
-63ce21e65 Merge branch 'SA-196-backport-v0.8.0' into release/v0.8.0（backport SA-196）
-ee9c90192 Merge pull request #439 from wusung/D-034-swe-20261901
-17172fdb1 Merge pull request #430 from wusung/D-035-swe-20261892
-c6171d1b4 Merge pull request #442 from wusung/D-040-swe-20261902
-9eb304dfd Merge pull request #440 from wusung/SA-196-swe-20261899
-c01e74c31 Merge pull request #438 from wusung/D-037-swe-20261900
-3d9fc76c9 Merge pull request #434 from wusung/D-036-swe-20261895
-8c0ebc370 Merge branch 'SA-103-backport-v0.8.0' into release/v0.8.0（backport SA-103）
-88cc5e611 Merge pull request #431 from wusung/SA-273-swe-20261893
-efddc7816 Merge branch 'SA-090-backport-v0.8.0' into release/v0.8.0（backport SA-090）
-d3c4afb81 Merge pull request #428 from wusung/D-033-swe-20261889
-def3cdb26 Merge pull request #427 from wusung/D-032-swe-20261888
-d74651921 Merge pull request #433 from wusung/SA-103-swe-20261896
-cc2f88216 Merge pull request #429 from wusung/SA-090-swe-20261890
-ad6ab4dfb Merge pull request #425 from wusung/SA-008-swe-20261887
-dce687b48 Merge pull request #423 from wusung/SA-095-swe-20261885
-374e89a7c Merge pull request #421 from wusung/SA-101-swe-20261882
-bfcddcfaf Merge pull request #419 from wusung/SA-099-swe-20261880
-82fb43389 Merge pull request #417 from wusung/SA-212-swe-20261879
-c5ad76799 Merge pull request #416 from wusung/SA-095-swe-20261878
-f87baddf4 Merge pull request #415 from wusung/SA-090-swe-20261877
-3bb0abbe1 Merge pull request #414 from wusung/SA-095-swe-20261876
-9bfd1c2c5 Merge pull request #411 from wusung/SA-104-swe-20261820
-e685ccd67 Merge pull request #409 from wusung/SA-096-swe-20261866
-b4cfeded2 Merge pull request #396 from wusung/SA-113-swe-20261843
-ea688b711 Merge pull request #391 from wusung/SA-094-swe-20261577
-106ba9f35 Revert "Merge pull request #288 from wusung/D-023-swe-20261648"
-- 驗收條件：分支 tree 與 main 僅差 docs/notes/swe/D-060.md；PR 能與 main 乾淨合併（無衝突）；不合併、不移除 worktree、不直接執行 gh，推進器後續開 review tab 與 platform 合併。
+Task ID: D-060
+分支: D-060-swe-20262134
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-060-swe-20262134
+交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/D-060-swe-20262139.md
 
-**純文件：是**
+git log main..HEAD:
+f8a17ae90 D-060: 記錄 PR #564 退回原因與 merge-guard 分析（swe-20262139 筆記）
+28390f66b D-060: Redo 確認 max_tokens 模型清單上限與 context 邏輯，補筆記並說明 D-064 模型守門衝突
+
+本次修正與原因:
+- swe-20262139 接手 PR #564 退回修正。退回原因為 merge-guard FAIL："crates/ 沒有任何改動（程式碼任務沒有程式碼）"。
+- 經查：D-060 的 model_limits.rs、max_tokens.rs 與 critique（anthropic.rs resolve_max_tokens、fixed_default_max_tokens）已存在於合併基底 30e4a1982 與 main，本分支相對基底無 crates 淨改動；唯一提交 28390f66b 僅異動 docs/handoff，屬文件確認單。
+- D-060 範圍 (1) 模型清單輸出上限與 context、5c critique 恢復 rc.11 已實作並驗證：oh-my-moda-model 87/87、cli d060_max_tokens 5/5 全通過；cargo test --workspace --no-fail-fast 僅 2 個前既現環境失敗（agent --lib auth、cli auth_status，因本機殘留舊環境變數導致，與 D-060 無關，CI 環境不含此類變數）。
+- 本次僅補交 swe-20262139 筆記（docs/notes/swe/D-060.md：結果、根因、教訓），不改程式碼。
+
+驗收條件:
+- 1b2 模型清單上限 8192 被採用：PASS（mt=8192）
+- 1c context 8000 時 max_tokens<=context：PASS（mt=4000）
+- 5a critique 預設 16384：PASS
+- 5c critique+舊 CC 輸出上限變數=1234 仍 16384：PASS（恢復 rc.11）
+- 2a~2c/3a~3d/1a/1b/4a/4n：因 D-064 模型守門，未驗證（阻塞於 D-064）。
+
+未實作（阻塞於其他 REQ D-064，不在本單範圍）:
+- 1a/1b/2a~2c/4a/4n：需 -p 未設 --model 也能發 POST /v1/messages，但 D-064 setup/model_unset.rs require_print_model 規定未設模型時 exit 1、不送 messages，與 D-060 驗收沙盒預期直接衝突。未動 D-064 代碼，由 Lead/PM 裁決。
+- 3a~3d（moda 路徑）：agent-prompt 需 settings/resolved_model；同樣受 D-064 模型守門影響，未動。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #564 247a2dd9132587b0d9de8631317fa55d9e08d504（pr_merge.py）

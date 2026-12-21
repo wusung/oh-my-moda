@@ -41,6 +41,7 @@
            最後進展＝最近一次派工（*-swe-<n>.md）或交合併單（名額空出）的時間。
 狀態：OK（未結、門檻內有進展）／QUEUED（依設計排隊；backlog 名額已滿，或合併單已交給 task PR 追蹤）／STALE（超過門檻沒有進展）／ORPHAN（沒有對應角色、角色的 tab 不存在、負責機制被暫停）／
       EXPIRED（過期，只列清單）。herdr 查不到時不判 tab 不存在（不當成 ORPHAN），在備註註明。
+      swe／rel-swe 單的 tab 已關，但另一個活著的 swe 依 blocker_worked.worker（派工單分支／worktree 欄、Task ID、pane cwd）在做 → 歸該 swe，不判 ORPHAN。
 門檻（STALE_MIN，分鐘）：預設 60——各角色一輪工作（讀單、裁決、派工）在 1 小時內應有可見產出，且長於推進器既有催促冷卻（600～1800 秒），
   避免與規則 3／3c 的催促重疊；出版阻斷 30——同規則 3d／3e 的 1800 秒催促與「出版阻斷優先」；使用者合併（user-merge）1440——等使用者在
   GitHub 按 Merge，使用者不在場時不應每小時催，一天提醒 coordinator 一次。
@@ -69,6 +70,7 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 from close_marker import CLOSE_RE  # noqa: E402,F401  單一定義（含 **完成：**，2026-12-20）
 import blocker_backport as BB  # noqa: E402
+import blocker_worked as BW  # noqa: E402  swe 單的 tab 已關但另有 swe 在做（同推進器規則 3e，2026-12-21 D-060-backport）
 import redo_hold  # noqa: E402  backlog 列含 [no-redo-dispatch] → Redo 不催（2026-12-20 REDO-hold-SA-058）
 import redo_stale  # noqa: E402
 import swe_cap as SC  # noqa: E402
@@ -246,6 +248,7 @@ class Facts:
         self._gh(gh_mode)
         self.backlog = self._backlog()
         self.hold = (self.ctx.pump_dir / "hold-batch").exists()
+        self._slots = None
 
     # ── herdr ──
     def _herdr(self):
@@ -254,8 +257,9 @@ class Facts:
         try:
             self.tabs = {t["label"]: t["tab_id"] for t in tabs["result"]["tabs"]}
             self.panes = {p["pane_id"] for p in panes["result"]["panes"]}
+            self.herdr_raw = (tabs["result"], panes["result"])
         except (TypeError, KeyError):
-            self.tabs = self.panes = None
+            self.tabs = self.panes = self.herdr_raw = None
             self.notes.append("herdr tab／pane list 失敗：本輪不判定 tab 是否存在")
 
     def tab_exists(self, label):
@@ -263,6 +267,24 @@ class Facts:
 
     def pane_exists(self, pane):
         return None if self.panes is None else pane in self.panes
+
+    def swe_slots(self):
+        """同 lib-roles.sh swe_slots 的第 1 欄（活著的 (rel-)swe-* tab，swe-ommd 除外）與第 8 欄（最新派工單）；其餘欄填 -。"""
+        if self._slots is None:
+            rows = []
+            for lbl in sorted(self.tabs or {}):
+                if not re.fullmatch(r"(rel-)?swe-.+", lbl) or lbl == "swe-ommd":
+                    continue
+                hs = sorted((q for q in self.ctx.handoff.glob(f"*-{glob.escape(lbl)}.md") if role_of(q.name) == lbl), key=mtime)   # *-swe-N.md 不含 *-rel-swe-N.md
+                rows.append("\t".join([lbl] + ["-"] * 6 + [str(hs[-1]) if hs else "-"]))
+            self._slots = "\n".join(rows)
+        return self._slots
+
+    def worked_by(self, path):
+        """swe 單的 tab 已關：另一個活著的 swe 依 blocker_worked 判定（分支／worktree 欄、Task ID、pane cwd）在做 → (label, 理由)｜None。"""
+        if self.tabs is None:
+            return None
+        return BW.worker(str(self.root).rstrip("/"), str(path), self.swe_slots(), self.herdr_raw)
 
     # ── git ──
     def _git(self):
@@ -619,18 +641,34 @@ def audit_handoffs(f, items, expired, blockers):
             ex = f.tab_exists(role)
             it.pane, it.owner = L.REL_TRIAGE, f"{role}（rel-triage 督導）"
             if ex is False:
-                it.status, it.note = "ORPHAN", f"{role} tab 不存在"
+                orphan_or_worked(f, it, role, path)
             elif ex is None:
                 it.note = "herdr 查不到 tab"
         elif role.startswith("swe-") or role == "qa":   # 臨時角色：tab 在 → 逾時交 lead 督導（handoff.md「swe-N 卡住：Lead 處理」；qa 由 lead 以 qa-start.sh 開）
             ex = f.tab_exists(role)
             it.pane, it.owner = ROLE_PANES["lead"], f"{role}（lead 督導）"
-            if ex is False:
+            if ex is False and role != "qa":
+                orphan_or_worked(f, it, role, path)
+            elif ex is False:
                 it.status, it.note = "ORPHAN", f"{role} tab 不存在"
             elif ex is None:
                 it.note = "herdr 查不到 tab"
         items.append(it)
     return texts
+
+
+def orphan_or_worked(f, it, role, path):
+    """swe／rel-swe 單的 tab 已關：另有活著的 swe 在做（blocker_worked：分支／worktree 欄、Task ID、pane cwd）→ 歸該 swe（督導同其角色），
+    否則 ORPHAN（2026-12-21 D-060-backport-v0.8.0-swe-20262062：swe-20262091 依 D-060-swe-20262091.md 在同一分支做，仍被報 ORPHAN）。"""
+    w = f.worked_by(path)
+    if not w:
+        it.status, it.note = "ORPHAN", f"{role} tab 不存在"
+        return
+    lbl, why = w
+    rel = lbl.startswith("rel-")
+    it.pane = L.REL_TRIAGE if rel else ROLE_PANES["lead"]
+    it.owner = f"{lbl}（{'rel-triage' if rel else 'lead'} 督導；接手 {role} 單）"
+    it.note = f"{role} tab 已關；{L.safe_text(why, 160)}"
 
 
 def audit_blockers(f, items, blockers, texts):

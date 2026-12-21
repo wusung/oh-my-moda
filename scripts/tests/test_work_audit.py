@@ -691,6 +691,28 @@ class Pr(Base):
         self.assertIsNone(self.status("RELEASE-v0.7.0-swe-20261811-swe-20261816", out), "Task ID 欄原文＝已歸檔紀錄的分支")
         self.assertEqual(self.status("OTHER-swe-20261820", out)[0], "ORPHAN", "分支對不上的仍判 ORPHAN")
 
+    def test_closed_swe_ticket_worked_by_other_swe(self):
+        # 2026-12-21 D-060-backport：派工單的 swe tab 已關，但另一個活著的 swe 依自己的派工單（分支／worktree 欄＝本單分支）在做 → 不判 ORPHAN（blocker_worked）
+        br = "D-77-backport-v0.8.0"
+        self.ticket(f"{br}-swe-5.md", body=f"**Task ID:** {br}\n**Worktree:** /x/{br}", age_min=90)
+        self.ticket("D-77-swe-9.md", body=f"**Task ID:** D-77（PR 檢查沒過，修正）\n**分支／worktree（沿用，不另開）：** {br} ／ /x/{br}", age_min=30)
+        self.set_tabs({**RESIDENT, "swe-9": "wD:a9"})
+        st = self.status(f"{br}-swe-5")
+        self.assertEqual(st[0], "OK", st)
+        self.assertIn("swe-9", st[2])
+        self.assertIn("接手 swe-5 單", st[2])
+        self.set_tabs(RESIDENT)
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN", "沒有 swe 在做：仍 ORPHAN")
+        self.set_tabs({**RESIDENT, "swe-8": "wD:a8"})
+        self.ticket("Z-1-swe-8.md", body="**Task ID:** Z-1\n**分支：** Z-1-swe-8", age_min=20)
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN", "活著的 swe 做別的分支：仍 ORPHAN")
+
+    def test_closed_swe_label_not_matched_by_rel_ticket(self):
+        # swe-7 tab 的最新派工單只取 *-swe-7.md，不含 *-rel-swe-7.md（label 撞號時誤把 rel-swe 單當成 swe-7 在做）
+        self.ticket("R-1-backport-v0.8.0-rel-swe-7.md", body="**Task ID:** R-1-backport-v0.8.0", age_min=20)
+        self.set_tabs({**RESIDENT, "swe-7": "wD:a7"})
+        self.assertEqual(self.status("R-1-backport-v0.8.0-rel-swe-7")[0], "ORPHAN")
+
 class Backlog(Base):
     def test_four_states(self):
         self.backlog([("SA-1", "Pending"), ("SA-2", "Done"), ("SA-3", "Pending")])

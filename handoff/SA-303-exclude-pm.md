@@ -13,3 +13,13 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）；不直接執行 gh；PR #490 關閉由使用者在 GitHub 執行；排除理由：分支反覆與 main 衝突、CI 失敗、review agent 多次 FAIL，資源不應繼續投入。
 
 ## Reply
+
+**lead 裁決：排除 SA-303 出 v0.9.0**
+理由：PR #490 退回達輪數上限（7 次），分支反覆與 main 衝突、CI 失敗（run 50613116668）且 review agent 多次 FAIL，資源不應繼續投入。SA-303 需求（互動輸入改為 raw-mode 行編輯器 REQ-285）仍有效，延到下一版。PR #490 建議使用者在 GitHub 關閉（lead 不直接執行 gh）。
+
+release-plan.sh 執行輸出：
+（注意：SA-303 在 main 上沒有批次合併「Merge branch 'SA-303-…' into batch-…」，排除不會生效）
+release.sh --dry-check：RELEASE WOULD-RUN v0.8.0-rc.16 v0.9.0-rc.5 main fe902d29a
+PLAN OK 自動版號 排除 SA-303 D-077 fe902d29a
+
+**PLAN OK**

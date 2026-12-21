@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 use oh_my_moda_model::error::HttpStatusError;
 use serde_json::{json, Value};
 
@@ -122,6 +123,7 @@ fn recording_classifier() -> (Classifier, Arc<RecordingModel>, std::path::PathBu
         model: model.clone(),
         model_name: "stub-classifier".to_string(),
         debug: Some(Arc::new(DebugSink::File(Arc::new(std::sync::Mutex::new(file))))),
+        timeout: Duration::from_secs(30),
     };
     (classifier, model, log_path, dir)
 }
@@ -157,4 +159,94 @@ async fn classify_debug_log_keeps_key_summary_only() {
     assert!(log.contains("classifier_request_started"), "{log}");
     assert!(log.contains("args={command}"), "{log}");
     assert!(!log.contains("git push --force"), "debug log must not contain full command: {log}");
+}
+
+/// D-083：hold-open（不回應）的 stub 模型，用於驗證分類器逾時 fail-closed（AC-180-06）。
+struct HangModel;
+
+#[async_trait::async_trait]
+impl oh_my_moda_model::traits::Model for HangModel {
+    async fn generate(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> anyhow::Result<oh_my_moda_model::traits::Generation> {
+        std::future::pending::<()>().await;
+        unreachable!()
+    }
+
+    async fn stream(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> anyhow::Result<
+        std::pin::Pin<Box<dyn futures::Stream<Item = anyhow::Result<oh_my_moda_model::traits::GenerationChunk>> + Send>>,
+    > {
+        anyhow::bail!("stream not used by classifier")
+    }
+}
+
+#[tokio::test]
+async fn classify_timeout_returns_classifier_error() {
+    let classifier = Classifier {
+        model: Arc::new(HangModel),
+        model_name: "hang-model".to_string(),
+        debug: None,
+        timeout: Duration::from_millis(50),
+    };
+    let outcome = classifier.classify("bash", &json!({"command": "echo x"}), "s1").await;
+    assert_eq!(outcome.verdict, None);
+    assert!(
+        matches!(outcome.error, Some(ClassifierError::Timeout)),
+        "expected timeout, got {:?}",
+        outcome.error
+    );
+}
+
+/// D-105：模型僅回空白文字（例如 nemotron 僅輸出 thinking 區塊、未產生可解析
+/// 文字）時，分類器應視為 allow，避免 auto mode 下所有 edit/bash/write 操作被攔截。
+/// 有明確內容但無法解析（如 SA-133 的 "I am not sure"）仍維持 fail-closed。
+struct EmptyTextModel;
+
+#[async_trait::async_trait]
+impl oh_my_moda_model::traits::Model for EmptyTextModel {
+    async fn generate(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> anyhow::Result<oh_my_moda_model::traits::Generation> {
+        Ok(oh_my_moda_model::traits::Generation {
+            usage: None,
+            text: "".into(),
+            tool_calls: Vec::new(),
+        })
+    }
+
+    async fn stream(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> anyhow::Result<
+        std::pin::Pin<Box<dyn futures::Stream<Item = anyhow::Result<oh_my_moda_model::traits::GenerationChunk>> + Send>>,
+    > {
+        anyhow::bail!("stream not used by classifier")
+    }
+}
+
+#[tokio::test]
+async fn classify_empty_text_is_allow_d105() {
+    let classifier = Classifier {
+        model: Arc::new(EmptyTextModel),
+        model_name: "empty-text".to_string(),
+        debug: None,
+        timeout: Duration::from_secs(30),
+    };
+    let outcome = classifier
+        .classify("write", &json!({"path": "/tmp/x"}), "s1")
+        .await;
+    assert_eq!(
+        outcome.verdict,
+        Some(true),
+        "empty text should be allow (D-105)"
+    );
 }

@@ -10,6 +10,7 @@
 
 ## Reply
 
+**Done：** D-067 輪數上限裁決已完成（2026-12-21 lead）。PR #517 已關閉（PR-CLOSE OK #517）；backlog D-067 改為 Pending（排除到下一版）；`handoff/D-067-merge-platform.md` 已移至 `handoff/archive/`；`handoff/D-067-exclude-pm.md` 已建立，等待 PM 以 release-plan.sh 排除。詳見檔尾 `## 處理結果（2026-12-21 lead）` 段。
 ## 退回第 4 次（head 8a37618106073f682c6b5cf584f81a7ff9f9f720）
 **來源：** 推進器：分支 `D-067-swe-20262013` 的 PR #517 第 4 次退回：與 main 衝突
 **先前退回的 head：** 1f105a24cd60、45ae5b097cea、496a58ac1a57（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-067-verify-fail.md）
