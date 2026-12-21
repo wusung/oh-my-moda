@@ -43,3 +43,5 @@ D-067 讓 default/acceptEdits/Plan 下 cwd 外唯讀回 Prompt（REQ-153），�
 - cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 通過；commit 訊息含 D-067；以 task_pr.py open D-067 開 task PR（不直接執行 gh）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #572 5eb99ab483cc045301b6d27e6ef867e728027250（pr_merge.py）
