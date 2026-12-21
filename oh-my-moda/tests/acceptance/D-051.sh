@@ -77,8 +77,8 @@ echo "  stub=$OMMD_BASE_URL；假 HOME=$HOME；$(timeout 60 "$BIN" --version </d
 run() { local tag=$1 cmd=$2 fmt=${3:-stream-json}
   jq -nc --arg c "$cmd" '{tool:"bash",input:{command:$c}}' > "$SCEN"; rm -f "$ROOT/req"/*.json
   local t0; t0=$(date +%s.%N)
-  if [ "$fmt" = text ]; then OMMD_BASH_TIMEOUT_SECS=$TO timeout 60 "$BIN" -p --permission-prompts auto --max-turns 4 "D-051 test" </dev/null 2>&1 | head -200 > "$OUT/$tag.out"; RC=${PIPESTATUS[0]}
-  else OMMD_BASH_TIMEOUT_SECS=$TO timeout 60 "$BIN" -p --output-format stream-json --verbose --permission-prompts auto --max-turns 4 "D-051 test" </dev/null 2>&1 | head -200 > "$OUT/$tag.out"; RC=${PIPESTATUS[0]}; fi
+  if [ "$fmt" = text ]; then OMMD_BASH_TIMEOUT_SECS=$TO timeout 60 "$BIN" -p --permission-mode bypassPermissions --max-turns 4 "D-051 test" </dev/null 2>&1 | head -200 > "$OUT/$tag.out"; RC=${PIPESTATUS[0]}
+  else OMMD_BASH_TIMEOUT_SECS=$TO timeout 60 "$BIN" -p --output-format stream-json --verbose --permission-mode bypassPermissions --max-turns 4 "D-051 test" </dev/null 2>&1 | head -200 > "$OUT/$tag.out"; RC=${PIPESTATUS[0]}; fi
   DUR=$(echo "$(date +%s.%N) - $t0" | bc | cut -c1-5)
   TR=$(grep '^{' "$OUT/$tag.out" | jq -c 'select(.type=="user") | .message.content[]? | select(.type=="tool_result")' 2>/dev/null | head -1)
   ISERR=$(jq -r '.is_error' <<<"${TR:-null}" 2>/dev/null)

@@ -124,14 +124,14 @@ steps() { [ -f "$W/steps-$1.log" ] && wc -l <"$W/steps-$1.log" | tr -d ' ' || ec
 reqs()  { grep -c "^$1 " "$W/mock.log" 2>/dev/null || true; }
 wraps() { grep -c "^$1 WRAPUP-${2:-}" "$W/mock.log" 2>/dev/null || true; }
 res()   { grep '"type":"result"' <<<"$OUT" | tail -1; }   # 最後一個 result 事件（json／stream-json）
-AP=(-p --permission-prompts auto)
+AP=(-p --permission-mode bypassPermissions)
 # 互動 PTY 去除 ANSI 控制碼
 strip() { sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$1" | tr '\r' '\n'; }
 
 # G7 AC-196-07 背景開跑（互動、預設上限、注入 1001 個工具回合）：送提示詞 → 等 stub 收到 wrap-up 或最終回答 → 送 /exit
 { sleep 3; printf 'MOCKSTEPS=1001 MOCKTAG=i7 do task\r'
   for _ in $(seq 270); do grep -q '^i7 \(WRAPUP\|FINAL\)' "$W/mock.log" 2>/dev/null && break; sleep 1; done
-  sleep 4; printf '/exit\r'; sleep 3; } 2>/dev/null | script -qec "timeout 285 $BIN --permission-prompts auto" /dev/null 2>&1 | tail -c 300000 >"$W/i7.out" &
+  sleep 4; printf '/exit\r'; sleep 3; } 2>/dev/null | script -qec "timeout 285 $BIN --permission-mode bypassPermissions" /dev/null 2>&1 | tail -c 300000 >"$W/i7.out" &
 I7P=$!
 
 # ===== 先前 FAIL 條件重驗 =====
@@ -194,7 +194,7 @@ else ng R8 "no-progress：工具 $n 次、wrap-up $w 次、subtype=$st、result 
 
 # R9 疑點 A：-p 未設上限 → 無迭代上限（超過互動防呆值 1000：1005 個工具回合完成）
 # 本條需 1005 回合（請求本文隨回合成長），timeout 放寬為 240 秒（原 60 秒於約 826 回合被 timeout 截斷）
-timeout 240 "$BIN" -p --permission-prompts auto --output-format json "MOCKSTEPS=1005 MOCKTAG=un do task" </dev/null 2>&1 | head -200 >"$W/un.out"; RC=${PIPESTATUS[0]}; OUT=$(cat "$W/un.out")
+timeout 240 "$BIN" -p --permission-mode bypassPermissions --output-format json "MOCKSTEPS=1005 MOCKTAG=un do task" </dev/null 2>&1 | head -200 >"$W/un.out"; RC=${PIPESTATUS[0]}; OUT=$(cat "$W/un.out")
 r=$(res); st=$(jq -r '.subtype' <<<"$r" 2>/dev/null); rs=$(jq -r '.result // ""' <<<"$r" 2>/dev/null); n=$(steps un)
 if [ "$RC" = 0 ] && [ "$st" = success ] && [ "$n" = 1005 ] && grep -q 'FINAL-DONE-1005' <<<"$rs"; then ok R9 "-p 無上限：1005 個工具回合完成，exit=0 subtype=success result=$rs"
 else ng R9 "-p 無上限：exit=$RC subtype=$st 工具 $n 次 result 首行：$(head -1 <<<"$rs" | cut -c1-150)"; fi
@@ -268,7 +268,7 @@ if grep -q '已完成' <<<"$wu" && grep -q '未完成' <<<"$wu" && grep -q '下�
 else ng G6 "--max-turns 1 收尾：$(tr '\n' ' ' <<<"$wu" | cut -c1-160)"; fi
 
 # G7 AC-196-01 互動（PTY，無 -p）16 個工具回合完成、輸出最終回答，全程無 maximum iterations
-{ sleep 3; printf 'MOCKSTEPS=16 MOCKTAG=i1 do task\r'; sleep 15; printf '/exit\r'; sleep 3; } 2>/dev/null | script -qec "timeout 60 $BIN --permission-prompts auto" /dev/null 2>&1 | head -c 2000000 >"$W/i1.out"
+{ sleep 3; printf 'MOCKSTEPS=16 MOCKTAG=i1 do task\r'; sleep 15; printf '/exit\r'; sleep 3; } 2>/dev/null | script -qec "timeout 60 $BIN --permission-mode bypassPermissions" /dev/null 2>&1 | head -c 2000000 >"$W/i1.out"
 o=$(strip "$W/i1.out"); n=$(steps i1)
 if [ "$n" = 16 ] && grep -q 'FINAL-DONE-16' <<<"$o" && ! grep -q 'maximum iterations' <<<"$o" && [ "$(wraps i1)" = 0 ]; then ok G7 "AC-196-01 互動 PTY：工具 $n 次後輸出 FINAL-DONE-16，無 maximum iterations、無 wrap-up；結尾：$(grep -a 'Goodbye' <<<"$o" | head -1)"
 else ng G7 "AC-196-01 互動 PTY：工具 $n 次；FINAL-DONE-16=$(grep -c 'FINAL-DONE-16' <<<"$o")；maximum iterations=$(grep -c 'maximum iterations' <<<"$o")；wrap-up=$(wraps i1)"; grep -av '^\s*$' <<<"$o" | tail -8 | cut -c1-200; fi

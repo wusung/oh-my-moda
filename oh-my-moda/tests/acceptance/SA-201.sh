@@ -161,7 +161,7 @@ else
 fi
 
 # AC-201-09：--print 與非 TTY 行為與現版一致，不新增 ●／⎿／ANSI 渲染字元
-out9=$(timeout 60 "$BIN" --model "$MODEL" --permission-prompts auto -p "plain text line" </dev/null 2>&1 | head -200)
+out9=$(timeout 60 "$BIN" --model "$MODEL" --permission-mode bypassPermissions -p "plain text line" </dev/null 2>&1 | head -200)
 if printf '%s\n' "$out9" | grep -qF '●' || printf '%s\n' "$out9" | grep -qF '⎿' || printf '%s\n' "$out9" | grep -q $'\x1b'; then
   ng 9 "--print 輸出含 ●、⎿ 或 ANSI 轉義字元"
   printf '%s\n' "$out9" | head -5

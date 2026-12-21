@@ -9,7 +9,7 @@ skip() { echo "SKIP $1 $2"; }
 # 以 moda_env.py 包裝 ommd：帶 OMMD_AUTH_TOKEN，發生真實模型請求；各 AC 獨立 ommd 程序
 run_ommd() {
   timeout 60 env OMD_SETTINGS_FILE="$SB/.claude/settings.json" HOME=/home/ubuntu \
-    python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --permission-prompts auto "$@" </dev/null 2>&1
+    python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --permission-mode bypassPermissions "$@" </dev/null 2>&1
 }
 
 # AC-245-01：端點標記密碼分析且當前模型為 Fable 5.2 → ommd 自動以 Fable 5.1 重試並取得回應

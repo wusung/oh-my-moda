@@ -47,7 +47,7 @@ printf '{"mcpServers":{"t":%s}}' "$(srv c.log)" > "$W/c.json"
 alive() { pgrep -f "$W/srv.py" >/dev/null && echo yes || echo no; }
 
 # Run A：一個 session 內 list_servers、echo×2、read_resource、boom
-outA=$(timeout 100 "$BIN" -p --permission-prompts auto --mcp-config "$W/a.json" --output-format stream-json --verbose \
+outA=$(timeout 100 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/a.json" --output-format stream-json --verbose \
   "Use the mcp tool for each step, in order, one call per step: (1) operation list_servers. (2) call_tool on server t, tool_name echo, tool_args {\"text\":\"one\"}. (3) call_tool on server t, tool_name echo, tool_args {\"text\":\"two\"}. (4) read_resource on server t, resource_uri res://d036. (5) call_tool on server t, tool_name boom, tool_args {}. Do not use server lz. Then print every tool result verbatim." </dev/null 2>&1 | head -400)
 sleep 2; jA=$(grep '^{' <<<"$outA"); aliveA=$(alive); psA=$(pgrep -af "$W/srv.py" | head -3)
 rx=$(cat "$W/a.log" 2>/dev/null)
@@ -83,7 +83,7 @@ if [ "$r_echo" -ge 1 ] && [ "$r_res" -ge 1 ] && [ "$r_boom" -ge 1 ] && [ "$r_ls"
 else ng 2 "echo=$r_echo res=$r_res boom(is_error true)=$r_boom list_servers=$r_ls"; grep '"type":"tool_result"' <<<"$jA" | cut -c1-300; fi
 
 # Run B：逾時（MCP_TIMEOUT／MCP_TOOL_TIMEOUT=3000 ms）與 url-only server
-outB=$(MCP_TIMEOUT=3000 MCP_TOOL_TIMEOUT=3000 timeout 100 "$BIN" -p --permission-prompts auto --mcp-config "$W/b.json" --output-format stream-json --verbose \
+outB=$(MCP_TIMEOUT=3000 MCP_TOOL_TIMEOUT=3000 timeout 100 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/b.json" --output-format stream-json --verbose \
   "Use the mcp tool for each step, in order, one call per step, continue even if a step fails: (1) call_tool on server t, tool_name slow, tool_args {}. (2) call_tool on server h, tool_name echo, tool_args {\"text\":\"x\"}. (3) call_tool on server u, tool_name echo, tool_args {\"text\":\"x\"}. Then print every tool result or error verbatim." </dev/null 2>&1 | head -400)
 jB=$(grep '^{' <<<"$outB"); sleep 2; aliveB=$(alive); psB=$(pgrep -af "$W/srv.py" | head -3); slowB=$(grep -c SLOW-START "$W/b.log" 2>/dev/null); pkill -f "$W/srv.py" 2>/dev/null
 
@@ -110,7 +110,7 @@ skip 4 "原始碼證據，未黑箱：rg -n '#\[tokio::test\]' crates/oh-my-moda
 # 真實模型對此模糊提示偶爾不用 mcp 工具（rc.8 重驗首跑 1 次），最多嘗試 2 次；印出嘗試次數
 for try5 in 1 2; do
   rm -f "$W/c.log"
-  outC=$(timeout 80 "$BIN" --mcp-config "$W/c.json" --permission-prompts auto -p "call tool echo on server t with text hi" </dev/null 2>&1 | head -200)
+  outC=$(timeout 80 "$BIN" --mcp-config "$W/c.json" --permission-mode bypassPermissions -p "call tool echo on server t with text hi" </dev/null 2>&1 | head -200)
   grep -q 'ECHO-D036:hi' <<<"$outC" && grep -q '"name":"echo"' "$W/c.log" 2>/dev/null && break
 done
 if grep -q 'ECHO-D036:hi' <<<"$outC" && grep -q '"name":"echo"' "$W/c.log" 2>/dev/null; then ok 5 "回覆含 ECHO-D036:hi，server 收到 tools/call echo（第 $try5 次嘗試）"
@@ -152,7 +152,7 @@ STUBENV=(env -u OMMD_AUTH_TOKEN OMMD_BASE_URL="http://127.0.0.1:$(cat "$W/stub.p
 # 1d-p：-p 正常結束（MCP_TOOL_TIMEOUT=2000 放棄 slow），server 忽略 SIGTERM 仍須在 2 秒內被收掉
 printf '{"mcpServers":{"t":%s}}' "$(srv d0.log linger-noterm)" > "$W/d0.json"
 t0=$(date +%s.%N)
-outD0=$(MCP_TOOL_TIMEOUT=2000 "${STUBENV[@]}" timeout 60 "$BIN" -p --permission-prompts auto --mcp-config "$W/d0.json" --output-format stream-json --verbose "D-036 stub run" </dev/null 2>&1 | head -200)
+outD0=$(MCP_TOOL_TIMEOUT=2000 "${STUBENV[@]}" timeout 60 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/d0.json" --output-format stream-json --verbose "D-036 stub run" </dev/null 2>&1 | head -200)
 dD0=$(echo "$(date +%s.%N) - $t0" | bc | cut -c1-5); sleep 2
 aD0=$(alive); pD0=$(pgrep -af "$W/srv.py" | head -2); sD0=$(grep -c SLOW-START "$W/d0.log" 2>/dev/null)
 rD0=$(grep '^{' <<<"$outD0" | jq -r 'select(.type=="result")|.subtype' 2>/dev/null | tail -1)
@@ -164,7 +164,7 @@ for SIG in TERM INT HUP; do
   printf '{"mcpServers":{"t":%s}}' "$(srv "s$SIG.log" linger-noterm)" > "$W/s$SIG.json"
   # python 包一層把 SIGINT 還原為預設（非互動 shell 的背景工作會繼承 SIGINT 忽略）
   MCP_TOOL_TIMEOUT=60000 "${STUBENV[@]}" python3 -I -c 'import os,signal,sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
-    timeout 60 "$BIN" -p --permission-prompts auto --mcp-config "$W/s$SIG.json" "D-036 stub run" </dev/null > "$W/s$SIG.out" 2>&1 & TP=$!
+    timeout 60 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/s$SIG.json" "D-036 stub run" </dev/null > "$W/s$SIG.out" 2>&1 & TP=$!
   for _ in $(seq 1 60); do grep -q SLOW-START "$W/s$SIG.log" 2>/dev/null && break; sleep 0.25; done
   OP=$(pgrep -P "$TP" | head -1); spid=$(sed -n 's/^SPAWN pid=\([0-9]*\).*/\1/p' "$W/s$SIG.log" 2>/dev/null | head -1)
   if grep -q SLOW-START "$W/s$SIG.log" 2>/dev/null && [ -n "$OP" ]; then

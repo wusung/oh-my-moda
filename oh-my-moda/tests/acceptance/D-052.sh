@@ -101,7 +101,7 @@ madd() { # madd <scope> <name> <tag>
 # runp <tag> <servers to call (comma)> [flags…] → OUT, ERRF, TRS
 runp() { local tag=$1 calls=$2; shift 2
   jq -nc --arg c "$calls" --arg log "$ROOT/out/$tag.req" '{calls:($c|split(",")|map(select(.!=""))),log:$log}' > "$SCEN"
-  timeout 60 "$BIN" -p --output-format stream-json --verbose --max-turns 8 --permission-prompts auto "$@" "D-052 call MCP tools" </dev/null 2>"$ROOT/out/$tag.err" | head -200 > "$ROOT/out/$tag.out"
+  timeout 60 "$BIN" -p --output-format stream-json --verbose --max-turns 8 --permission-mode bypassPermissions "$@" "D-052 call MCP tools" </dev/null 2>"$ROOT/out/$tag.err" | head -200 > "$ROOT/out/$tag.out"
   RC=${PIPESTATUS[0]}
   TRS=$(grep '^{' "$ROOT/out/$tag.out" | jq -r 'select(.type=="user") | .message.content[]? | select(.type=="tool_result") | .content|if type=="string" then . else tostring end' 2>/dev/null | cut -c1-160)
 }

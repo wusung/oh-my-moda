@@ -135,7 +135,7 @@ if [ ! -e "$ROOT/c2b/proj/T.txt" ] && grep -qi 'denied' <<<"$TR"; then ok 2b "by
 else ng 2b "bypassPermissions 下 deny 規則未生效：檔案存在=$([ -e "$ROOT/c2b/proj/T.txt" ] && echo 是 || echo 否)；TR=$(cut -c1-200 <<<"$TR")"; fi
 # 2c bypassPermissions（settings permissions.mode）＋deny Write：write 工具被拒
 run c2c '{"permissions":{"mode":"bypassPermissions","deny":["Bash(touch *)","Write"]}}' \
-  "$(jq -nc --arg p "$ROOT/c2c/proj/W.txt" '{tool:"write",input:{path:$p,content:"x\n"}}')" --permission-prompts auto
+  "$(jq -nc --arg p "$ROOT/c2c/proj/W.txt" '{tool:"write",input:{path:$p,content:"x\n"}}')" --permission-mode bypassPermissions
 if [ ! -e "$ROOT/c2c/proj/W.txt" ] && grep -qi 'denied' <<<"$TR"; then ok 2c "settings mode=bypassPermissions＋deny Write：write 被拒、未建檔；TR=$(cut -c1-140 <<<"$TR")"
 else ng 2c "settings bypassPermissions 下 deny Write 未生效：TR=$(cut -c1-200 <<<"$TR")"; fi
 # 2d FR-248-03 其他模式：default／acceptEdits／auto／dontAsk／plan 下 deny Bash(touch *) 皆生效

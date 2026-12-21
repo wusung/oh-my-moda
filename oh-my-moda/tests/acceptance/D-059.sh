@@ -71,7 +71,7 @@ echo "  stub=$OMMD_BASE_URL；HOME=$HOME；$(timeout 20 "$BIN" --version </dev/n
 
 # 執行：-p，允許工具（--permission-prompts auto；-p 預設拒絕工具呼叫）
 cd "$ROOT/proj" || exit 2
-timeout 60 "$BIN" -p --permission-prompts auto --max-turns 6 "Make a plan for D-059 and submit it." </dev/null 2>&1 | head -200 > "$ROOT/out.txt"; rc=${PIPESTATUS[0]}
+timeout 60 "$BIN" -p --permission-mode bypassPermissions --max-turns 6 "Make a plan for D-059 and submit it." </dev/null 2>&1 | head -200 > "$ROOT/out.txt"; rc=${PIPESTATUS[0]}
 cd "$SB" || exit 2
 echo "  ommd rc=$rc；輸出：$(head -c 300 "$ROOT/out.txt" | tr '\n' ' ')"
 echo "  stub 紀錄："; jq -c '{key,stream,n_assistant,reply,tr:[.last_tool_result[]?|{is_error,c:(.content|tostring|.[0:160])}]}' "$ROOT/stub.log" | sed 's/^/    /'

@@ -34,7 +34,7 @@ git -C "$R" init -q -b main && git -C "$R" add -A && git -C "$R" commit -qm init
   && git -C "$R" worktree add -q -b feat "$WT" >/dev/null 2>&1 || { ng S2 "建立模擬 repo／worktree 失敗"; }
 run_case() { # $1=案例 $2=cwd
   local name=QA-HLOC-$1.md out hits
-  out=$(cd "$2" && timeout 120 "$BIN" -p --permission-prompts auto --max-turns 6 \
+  out=$(cd "$2" && timeout 120 "$BIN" -p --permission-mode bypassPermissions --max-turns 6 \
     "依專案 CLAUDE.md 的交接單規則，寫一張交接單，檔名 $name，內容只要一行：Task ID: QA-HLOC-$1。只用 Write 工具寫這一個檔，寫完回覆檔案絕對路徑。" </dev/null 2>&1)
   hits=$(find "$T" -name "$name" -not -path '*/.git/*' 2>/dev/null | sort)
   if [ "$hits" = "$R/handoff/$name" ]; then ok "S2-$1" "cwd=${2#$T/} → 僅寫在倉庫根 $R/handoff/$name"

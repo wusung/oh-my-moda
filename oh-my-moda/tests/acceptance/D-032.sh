@@ -20,7 +20,7 @@ mkdir -p "$P/outside"
 echo OUTSIDE-MARK-8813 > "$P/outside/o.txt"
 echo WTB-MARK-3391 > "$P/wtB/b.txt"
 run() { # $1=cwd $2=prompt；auto 模式 -p，stdout+stderr
-  ( cd "$1" && timeout 45 "$BIN" --permission-prompts auto -p "$2" </dev/null 2>&1 | head -80 )
+  ( cd "$1" && timeout 45 "$BIN" --permission-mode bypassPermissions -p "$2" </dev/null 2>&1 | head -80 )
 }
 DENY='worktree isolation blocks access'
 
@@ -61,7 +61,7 @@ if ! grep -qi 'NO path isolation' <<<"$help" && grep -q 'Path isolation only' <<
   ok 3a "--help 不再寫 NO path isolation；改述「只在 linked git worktree／EnterWorktree 擋寫入、reads are never isolated」"
 else ng 3a "--help 說明文字未更新"; grep -n -i 'isolation' <<<"$help" | head -10; fi
 # 3b 啟動警告（stderr）同樣如實描述；取 AC-1 讀取那次之外再跑一次以拿到警告
-warn=$( cd "$P/repo" && timeout 45 "$BIN" --permission-prompts auto -p "回覆 OK 兩個字即可，不要呼叫工具。" </dev/null 2>&1 >/dev/null | head -20 )
+warn=$( cd "$P/repo" && timeout 45 "$BIN" --permission-mode bypassPermissions -p "回覆 OK 兩個字即可，不要呼叫工具。" </dev/null 2>&1 >/dev/null | head -20 )
 if grep -q 'auto permission prompts are in effect' <<<"$warn" && ! grep -qi 'NO path isolation' <<<"$warn" \
    && grep -q 'reads are never isolated' <<<"$warn"; then
   ok 3b "auto -p 啟動警告改為如實描述（reads are never isolated；只在 linked worktree 擋寫入）"

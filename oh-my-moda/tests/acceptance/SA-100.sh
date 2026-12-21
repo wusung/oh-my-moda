@@ -202,7 +202,7 @@ else ng 3 "200：$(grep -c '42%' <<<"$A3")；429＋快照：$(grep -m1 'Plan usa
 # ===== 4 AC-081-04：已知高用量 MCP server → breakdown 列出該 server（share ≥10%）；d/w 切換視窗 =====
 jq -n --arg py "$ROOT/fake_mcp.py" '{mcpServers:{bigdata:{command:"python3",args:["-I",$py]}}}' > "$ROOT/mcp.json"
 echo '{"calls":["bigdata"]}' > "$SCEN"
-P4=$(timeout 60 "$BIN" -p --output-format stream-json --verbose --max-turns 4 --permission-prompts auto --mcp-config "$ROOT/mcp.json" --session-id "$(python3 -I -c 'import uuid;print(uuid.uuid4())')" "SA100 use bigdata" </dev/null 2>&1 | head -200)
+P4=$(timeout 60 "$BIN" -p --output-format stream-json --verbose --max-turns 4 --permission-mode bypassPermissions --mcp-config "$ROOT/mcp.json" --session-id "$(python3 -I -c 'import uuid;print(uuid.uuid4())')" "SA100 use bigdata" </dev/null 2>&1 | head -200)
 echo '{"calls":[]}' > "$SCEN"
 TR=$(grep '^{' <<<"$P4" | jq -r 'select(.type=="user") | .message.content[]? | select(.type=="tool_result") | .content|if type=="string" then . else tostring end' 2>/dev/null | cut -c1-80)
 echo "  MCP 呼叫 tool_result：$(head -1 <<<"$TR")"

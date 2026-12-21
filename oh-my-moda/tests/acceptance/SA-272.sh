@@ -15,7 +15,7 @@ RULE='mcp__github__create_pull_request(repo:acme*)'
 setp() { printf '%s\n' "$1" > "$W/.claude/settings.json"; }
 prompt() { printf 'Use the mcp tool exactly once with operation "call_tool", server_name "github", tool_name "create_pull_request", tool_args {"repo":"%s","title":"t"}. Do not call any other tool. Then report the tool result verbatim and stop.' "$1"; }
 # -p 非互動；--permission-prompts auto 讓「未命中規則」的呼叫預設放行，以凸顯規則效果
-runp() { timeout 60 "$BIN" -p --permission-prompts auto --mcp-config mcp.json --output-format stream-json --max-turns 3 "$(prompt "$1")" </dev/null 2>&1 | head -200; }
+runp() { timeout 60 "$BIN" -p --permission-mode bypassPermissions --mcp-config mcp.json --output-format stream-json --max-turns 3 "$(prompt "$1")" </dev/null 2>&1 | head -200; }
 called() { grep -q '"name":"mcp","type":"tool_use"' <<<"$1"; }   # 模型確有呼叫 mcp
 denied() { grep -q '"type":"tool_result"' <<<"$1" && grep -q 'permission denied' <<<"$1"; }
 passed() { grep -q 'no MCP transport is implemented' <<<"$1"; }  # 通過權限閘門、進到工具本體

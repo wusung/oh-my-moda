@@ -89,37 +89,37 @@ both() { [ "$ISERR" = "$1" ] && { [ "$MODEL_ISERR" = "$1" ] || { [ "$1" = false 
 
 M="$ROOT/proj/marker"
 # 1 (a) 允許的 Bash 成功（exit 0），stdout 含 "Error" 與 "error:" → is_error=false
-rm -f "$M"; run 1-ok-error-text '{}' bash "{\"command\":\"touch $M; echo 'Error: fake failure text'; echo 'error: also fake'; exit 0\"}" --permission-prompts auto
+rm -f "$M"; run 1-ok-error-text '{}' bash "{\"command\":\"touch $M; echo 'Error: fake failure text'; echo 'error: also fake'; exit 0\"}" --permission-mode bypassPermissions
 if both false && [ -e "$M" ] && grep -q 'Error: fake failure text' <<<"$CONTENT"; then ok 1 "exit 0 且 stdout 含 Error／error:：is_error=false（送回模型 $MODEL_ISERR）"
 else ng 1 "exit 0 含 Error 字樣：is_error=$ISERR 送回模型=$MODEL_ISERR"; fi
 
 # 2 (a) 成功但 stderr 含 "Error"（exit 0）→ is_error=false
-run 2-ok-stderr-error '{}' bash '{"command":"echo SomeError-in-stderr >&2; echo done-d038; exit 0"}' --permission-prompts auto
+run 2-ok-stderr-error '{}' bash '{"command":"echo SomeError-in-stderr >&2; echo done-d038; exit 0"}' --permission-mode bypassPermissions
 both false && grep -q 'SomeError-in-stderr' <<<"$CONTENT" && ok 2 "exit 0 且 stderr 含 Error：is_error=false（送回模型 $MODEL_ISERR）" || ng 2 "stderr 含 Error：is_error=$ISERR 送回模型=$MODEL_ISERR"
 
 # 3 (a) Read 工具讀到內容含 "Error" 的檔案 → is_error=false
 printf 'line1\nFATAL Error: this is file content\nerror: more content\n' > "$ROOT/proj/log.txt"
-run 3-read-error-file '{}' read "{\"path\":\"$ROOT/proj/log.txt\"}" --permission-prompts auto
+run 3-read-error-file '{}' read "{\"path\":\"$ROOT/proj/log.txt\"}" --permission-mode bypassPermissions
 both false && grep -q 'FATAL Error' <<<"$CONTENT" && ok 3 "Read 含 Error 的檔案：is_error=false（送回模型 $MODEL_ISERR）" || ng 3 "Read 含 Error 檔案：is_error=$ISERR 送回模型=$MODEL_ISERR"
 
 # 4 (b) Bash exit≠0（輸出不含 error 字樣）→ is_error=true
-run 4-exit3 '{}' bash '{"command":"echo plain-output-d038; exit 3"}' --permission-prompts auto
+run 4-exit3 '{}' bash '{"command":"echo plain-output-d038; exit 3"}' --permission-mode bypassPermissions
 both true && ok 4 "exit 3（輸出無 error 字樣）：is_error=true（送回模型 $MODEL_ISERR）" || ng 4 "exit 3：is_error=$ISERR 送回模型=$MODEL_ISERR"
 
 # 5 (b) Bash `false`（exit 1，無輸出）→ is_error=true
-run 5-false '{}' bash '{"command":"false"}' --permission-prompts auto
+run 5-false '{}' bash '{"command":"false"}' --permission-mode bypassPermissions
 both true && ok 5 "false（exit 1）：is_error=true（送回模型 $MODEL_ISERR）" || ng 5 "false：is_error=$ISERR 送回模型=$MODEL_ISERR"
 
 # 6 (c) 工具回 Err（Read 不存在的檔）→ is_error=true
-run 6-read-missing '{}' read "{\"path\":\"$ROOT/proj/no-such-file-d038\"}" --permission-prompts auto
+run 6-read-missing '{}' read "{\"path\":\"$ROOT/proj/no-such-file-d038\"}" --permission-mode bypassPermissions
 both true && ok 6 "Read 不存在檔案（工具 Err）：is_error=true（送回模型 $MODEL_ISERR）" || ng 6 "Read 不存在：is_error=$ISERR 送回模型=$MODEL_ISERR"
 
 # 7 (d) D-035 拒絕路徑：permissions.deny Bash → is_error=true、未執行
-rm -f "$M"; run 7-deny-bash '{"permissions":{"deny":["Bash"]}}' bash "{\"command\":\"touch $M\"}" --permission-prompts auto
+rm -f "$M"; run 7-deny-bash '{"permissions":{"deny":["Bash"]}}' bash "{\"command\":\"touch $M\"}" --permission-mode bypassPermissions
 both true && [ ! -e "$M" ] && ok 7 "permissions.deny Bash：is_error=true、未執行（送回模型 $MODEL_ISERR）" || ng 7 "deny：is_error=$ISERR 送回模型=$MODEL_ISERR 執行=$([ -e "$M" ] && echo 是 || echo 否)"
 
 # 8 (d) D-035 拒絕路徑：PreToolUse hook exit 2 → is_error=true、未執行
-rm -f "$M"; run 8-hook-exit2 '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo blocked-by-qa-hook-d038 >&2; exit 2"}]}]}}' bash "{\"command\":\"touch $M\"}" --permission-prompts auto
+rm -f "$M"; run 8-hook-exit2 '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo blocked-by-qa-hook-d038 >&2; exit 2"}]}]}}' bash "{\"command\":\"touch $M\"}" --permission-mode bypassPermissions
 both true && [ ! -e "$M" ] && grep -q blocked-by-qa-hook-d038 <<<"$CONTENT" && ok 8 "PreToolUse hook exit 2：is_error=true、未執行、含理由（送回模型 $MODEL_ISERR）" || ng 8 "hook exit 2：is_error=$ISERR 送回模型=$MODEL_ISERR"
 
 # 9 (d) D-035：-p 非互動預設拒絕 → is_error=true
@@ -127,7 +127,7 @@ rm -f "$M"; run 9-noninteractive '{}' bash "{\"command\":\"touch $M\"}"
 both true && [ ! -e "$M" ] && ok 9 "-p 非互動預設拒絕：is_error=true、未執行（送回模型 $MODEL_ISERR）" || ng 9 "非互動拒絕：is_error=$ISERR 送回模型=$MODEL_ISERR"
 
 # 10 回歸：一般成功 Bash → is_error=false
-run 10-plain-ok '{}' bash '{"command":"echo hello-d038"}' --permission-prompts auto
+run 10-plain-ok '{}' bash '{"command":"echo hello-d038"}' --permission-mode bypassPermissions
 both false && grep -q hello-d038 <<<"$CONTENT" && ok 10 "一般成功：is_error=false（送回模型 $MODEL_ISERR）" || ng 10 "一般成功：is_error=$ISERR 送回模型=$MODEL_ISERR"
 
 exit $fail

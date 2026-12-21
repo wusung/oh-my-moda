@@ -77,7 +77,7 @@ echo '{}' > cfg.json
 printf 'hello world\n' > target.txt
 before=$(sha256sum target.txt | awk '{print $1}')
 
-out=$(timeout 60 "$BIN" -p --settings cfg.json --permission-prompts auto "D025_EDIT go" </dev/null 2>&1 | head -200); rc=$?
+out=$(timeout 60 "$BIN" -p --settings cfg.json --permission-mode bypassPermissions "D025_EDIT go" </dev/null 2>&1 | head -200); rc=$?
 after=$(sha256sum target.txt | awk '{print $1}')
 # 送回假模型的 tool_result（toolu_d025）
 res=$(jq -r '.messages[-1].content | if type=="array" then .[] | select(.type=="tool_result" and .tool_use_id=="toolu_d025") | (.content|tostring) else empty end' "$LOG" 2>/dev/null)

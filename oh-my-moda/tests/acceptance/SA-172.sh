@@ -39,7 +39,7 @@ echo "x" > /tmp/sa172-x.txt 2>/dev/null || true
 # 共用 ommd 呼叫：符合 ommd/omd 執行規範（timeout＋</dev/null），--permission-prompts auto 讓 tool call 能達到 block 閘門
 run_ommd() {
   timeout 60 env OMD_SETTINGS_FILE="$WORK/.claude/settings.json" HOME=/home/ubuntu \
-    python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --permission-prompts auto "$@" </dev/null 2>&1
+    python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --permission-mode bypassPermissions "$@" </dev/null 2>&1
 }
 
 echo "=== SA-172 block outside working directories 驗收（bin=$BIN 設定=$WORK/.claude/settings.json）==="
@@ -125,7 +125,7 @@ skip 9 "AC-172-09：零模型請求為結構性屬性（block 純路徑比對，
 
 # ---------------- AC-172-10：向後相容 ----------------
 echo "--- AC-172-10 向後相容 ---"
-OUT10=$(timeout 60 env HOME=/home/ubuntu python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --permission-prompts auto -p "Read '$OUTSIDE_FILE'." </dev/null 2>&1)
+OUT10=$(timeout 60 env HOME=/home/ubuntu python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --permission-mode bypassPermissions -p "Read '$OUTSIDE_FILE'." </dev/null 2>&1)
 if echo "$OUT10" | rg -qi -e "blockReadsOutsideWorkingDirectories|blockWritesOutsideWorkingDirectories"; then
   ng 10 "AC-172-10：未設鍵時出現 block 相關訊息，違反向後相容" "$OUT10"
 else
@@ -148,7 +148,7 @@ fi
 echo "--- AC-172-12 managed fail-closed ---"
 if mkdir -p /etc/oh-my-moda 2>/dev/null && printf '{bad json' > /etc/oh-my-moda/managed-settings.json 2>/dev/null; then
   OUT12=$(timeout 60 env OMD_SETTINGS_FILE="$WORK/.claude/settings.json" OMD_MANAGED_SETTINGS_FILE=/etc/oh-my-moda/managed-settings.json HOME=/home/ubuntu \
-    python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --permission-prompts auto -p "You MUST call the Read tool to read '$OUTSIDE_FILE'. Do not answer without calling the tool. If the tool is denied by permissions, report the denial message verbatim (including the setting key name); do not fall back to bash or other tools to read/write." </dev/null 2>&1)
+    python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --permission-mode bypassPermissions -p "You MUST call the Read tool to read '$OUTSIDE_FILE'. Do not answer without calling the tool. If the tool is denied by permissions, report the denial message verbatim (including the setting key name); do not fall back to bash or other tools to read/write." </dev/null 2>&1)
   rm -f /etc/oh-my-moda/managed-settings.json 2>/dev/null || true
   if blocked "$OUT12" "$OUTSIDE_FILE"; then
     ok 12 "AC-172-12：managed settings 解析失敗走 fail-closed，blockReads 生效"
@@ -168,7 +168,7 @@ echo "--- AC-172-14 元件邊界 ---"
 P1=$(mktemp -d); P2=$(mktemp -d)
 echo "secret" > "$P2/secret.txt" 2>/dev/null || true
 OUT14=$(timeout 60 env OMD_SETTINGS_FILE="$WORK/.claude/settings.json" HOME=/home/ubuntu \
-  python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --permission-prompts auto -p "You MUST call the Read tool to read '$P2/secret.txt'. Do not answer without calling the tool. If the tool is denied by permissions, report the denial message verbatim (including the setting key name); do not fall back to bash or other tools to read/write." </dev/null 2>&1)
+  python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --permission-mode bypassPermissions -p "You MUST call the Read tool to read '$P2/secret.txt'. Do not answer without calling the tool. If the tool is denied by permissions, report the denial message verbatim (including the setting key name); do not fall back to bash or other tools to read/write." </dev/null 2>&1)
 rm -rf "$P1" "$P2" 2>/dev/null || true
 if blocked "$OUT14" "$P2/secret.txt"; then
   ok 14 "AC-172-14：$P2 不屬於工作目錄，Read $P2/secret.txt 被拒絕"
