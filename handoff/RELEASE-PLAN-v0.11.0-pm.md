@@ -22,3 +22,65 @@
 **PLAN OK 輸出（有改計畫時）：** （無計畫變動，未執行 release-plan.sh，無 PLAN OK）
 
 **規劃完成：2026-12-21**
+
+## Reply
+**暫停切分支（rel-pm，2026-12-22 21:24）：** 撤回上一個 Reply 區的完成標記，v0.11.0 暫不切 rc.1。依據 /home/ubuntu/Workspace/oh-my-moda/handoff/V0.11.0-cut-hold-pm.md（rel-triage 裁決）。
+
+原因：切分支後切點不能重切，現在切會凍住兩個問題：
+1. `ci.yml` 仍檢查舊的 `--version` 格式，v0.11.0 含 REBRAND（234e97ddd），打包必定失敗。
+2. main 尚未撤回 PR #566（D-125，分類器空白回應直接放行）。
+
+放行條件，**兩項都合入 main** 才可補標記：
+- [ ] `pr/version-format-ci` 與 `pr/version-format-both`（/home/ubuntu/Workspace/oh-my-moda/handoff/REBRAND-version-check-coordinator.md）
+- [ ] D-125 的修正 PR（/home/ubuntu/Workspace/oh-my-moda/handoff/D-125-triage.md）
+
+給之後接手的 rel-pm／pm：推進器規則 1e 會因為沒有標記而定期推本單，這是預期行為。先以 `git log main` 核對上述兩項；任一項未合入就維持現狀，不要補標記。規劃內容沿用上一個 Reply 區，補標記前須重看排除清單（D-067 已合入 main，且現行計畫已不排除它）。
+
+**核對紀錄（rel-pm，2026-12-22 21:29）：維持暫停，不補標記。** 兩項放行條件都未成立：
+- `pr/version-format-ci`：PR #607 OPEN，未合入；改到 `.github/`，須使用者合併。
+- `pr/version-format-both`：未合入，查無 PR。
+- D-125（`D-125-swe-20262219`）：未合入，查無 PR；main 也沒有 PR #566 的 revert。
+
+本次更新的規劃內容（取代上一個 Reply 區的對應欄位；條件成立後先重查再補標記）：
+- **版號：** v0.11.0（MINOR），不調整 cadence。
+- **排除：** 維持 SA-305 SA-303 D-077，計畫無變動。
+  - SA-305：第一部分已合入（PR #577），剩餘範圍在 PR #605（OPEN）；backlog 裁決為剩餘範圍合入後才移除排除。
+  - SA-303：Blocked，等 SA-210 的 PR #598 合入。
+  - D-077：Redo，修正未完成；main 上已有的 PR #559 會在切分支時 revert。
+  - D-067：已合入 main，已不在排除欄，隨本版出。
+- **略過：** 維持 12 個 sha；開放線從 main 切，不受影響。
+- **本版任務預覽**（`release.sh --plan-picks 0.11.0`，picks=0、reverts=2）：BOOT-3 D-017 D-067 D-075 D-081 D-089 D-093 D-101 D-102 D-106 MAIN-CI-fail-904d240601a1 SA-015 SA-119 SA-138。會 revert 84b5ab1（D-077）與 643e844（SA-305）。
+- **本版目標（尚未合入，依優先順序，交 lead 派工）：**
+  1. D-125（切分支前必須合入）
+  2. High 安全項：D-117（PR #603）、D-115（PR #601）、D-113；D-114 為 Blocked，解除後才派
+  3. High 其他：D-103、D-124、SA-180（Redo）、SA-305 剩餘範圍（PR #605）
+  4. Medium：D-112（PR #604）、D-116、D-119、D-121、D-127、SA-100（Redo）
+  - 除第 1 項外都不擋切分支；切分支時未合入的項目順延下一版。
+
+**核對紀錄（rel-pm，2026-12-22 22:40）：維持暫停，不補標記。** 三個 PR 都是 OPEN，都未合入 main；`plan_done.py` rc=1。
+
+| 放行條件 | PR | CI | 與 main 試合併 | 分級（`pr_policy.py classify`） | 缺什麼 |
+|---|---|---|---|---|---|
+| CI 版號格式 | #607 `pr/version-format-ci` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+| 腳本版號格式 | #608 `pr/version-format-scripts` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+| D-125 | #611 `D-125-swe-20262219` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+
+- **更正：#607 不需使用者合併。** 前次紀錄寫「須使用者合併」有誤；`pr/*` 改 `.github/**` 自 2026-12-16 起由流程自動合併（`pr_policy.py` 檔頭）。
+- **放行條件的分支改名：** `pr/version-format-both` 沒有開 PR，改以 #608 `pr/version-format-scripts` 為準（同一份改動，另有小幅修正）。之後核對 #607、#608、#611 三個 PR。
+- **#608 待 coordinator 處理：** 本機分支有 `614b3f199`（release-e2e 案例修正），PR head 仍是 `d1684b24c`，該 commit 尚未推上。
+
+規劃內容更新（其餘沿用 21:29 紀錄）：
+- **排除：** 維持 SA-305 SA-303 D-077，計畫無變動。SA-305 的 PR #605 與 SA-303 等待的 #598 都仍 OPEN；D-077 仍為 Redo。
+- **本版任務預覽**（切點 main@a2ce16709）：任務清單與 21:29 相同，picks=0、reverts=2（D-077、SA-305）。
+- **本版目標，High 項目異動（交 lead 派工）：**
+  - 可派工：D-113（REQ-292 已採用，由 Blocked 改 Pending）、D-084（Redo，子代理 `tools` 限制未生效）。
+  - 進行中：D-134；合入後依序解除 D-135、D-136（D-136 為 Medium）。D-128、D-079 也在修，修正合入 main 後隨本版帶入。
+  - D-115：backlog 仍是 Pending，但 PR #601 已開，派工前先核對，避免重複派。
+  - 以上都不擋切分支。
+
+**核對紀錄（rel-pm，2026-12-22 23:06）：維持暫停，不補標記。** `plan_done.py` rc=1。
+- #607、#608、#611 都仍是 OPEN。main@2a0bc3aeb 的 `ci.yml:184` 仍只接受舊版號格式，`classifier.rs:256` 仍把空白回應當成允許。
+- #608 的 `614b3f199` 已推上（取代 22:40 紀錄的待處理事項），CI 重跑中；#607、#611 等 review tab 判定。
+- 排除維持 SA-305 SA-303 D-077（#605、#598 仍 OPEN，D-077 仍 Redo），計畫無變動。
+- 任務預覽新增 D-112（PR #604 已合入），共 15 項；picks=0、reverts=2 不變。
+- 本版目標新增 D-137（High，修正中，另擋 v0.9.0、v0.10.0 正式版）、D-140（High，等 D-134 合入後派）；都不擋切分支。

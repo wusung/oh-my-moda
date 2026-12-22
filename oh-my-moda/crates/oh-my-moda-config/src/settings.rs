@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 mod context;
+mod hook_command;
 mod layer_merge;
 pub mod keybindings;
 pub mod sandbox;
@@ -17,6 +18,7 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
+pub use hook_command::{HookCommand, HookTimeout};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use crate::settings::vim::{EditorMode, VimSettings};
@@ -393,10 +395,6 @@ pub struct HooksSettings {
 fn default_hook_matcher() -> String {
     "*".to_string()
 }
-/// Default hook command type. Only `command` is supported.
-fn default_hook_type() -> String {
-    "command".to_string()
-}
 /// One matcher group for a hook event. `matcher` is a regex searched against
 /// the (Claude Code style) tool name; missing/empty means match everything.
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -416,25 +414,6 @@ impl Default for HookMatcher {
         }
     }
 }
-/// A single hook command entry (`{"type": "command", "command": "..."}`).
-#[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct HookCommand {
-    /// Hook type; only `command` is supported. Defaults to `command`.
-    #[serde(rename = "type", default = "default_hook_type")]
-    pub kind: String,
-    /// Shell command executed via `sh -c`. Empty commands are skipped.
-    #[serde(default)]
-    pub command: String,
-}
-impl Default for HookCommand {
-    fn default() -> Self {
-        Self {
-            kind: default_hook_type(),
-            command: String::new(),
-        }
-    }
-}
-
 pub use crate::permission_mode::PermissionMode;
 pub use crate::permission_prompts::PermissionPrompts;
 
@@ -707,6 +686,7 @@ impl Settings {
             }
         }
         warnings.extend(policy_warnings);
+        warnings.extend(hook_command::timeout_warnings(&settings.hooks));
 
         SettingsReport { settings, issues, warnings, sources }
     }

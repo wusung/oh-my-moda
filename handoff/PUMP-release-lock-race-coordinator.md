@@ -19,3 +19,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-22）：** 採 Scope 1：規則 1 本輪已啟動出版就跳過 1b（下一輪再判）；不改 flock -n（automation.md 6b）；另讓被略過的出版在 patrol.log 可見。已派背景修正，分支 `pr/release-lock-race`，PR 開出後寫 Done。
+
+**Done：** PR #616（pr/release-lock-race，POLICY auto，由流程審查合併）：pump 規則 1 本輪已背景啟動出版時跳過 1b（--promote、promote-wait-ids、promote-frozen 下一輪再判）；release.sh 出版取鎖失敗時另記 patrol.log `[release] SKIP 出版鎖被占用，本次出版未執行`。flock -n 規定不變。pump-blocker-test L 段（舊 pump.sh FAIL 4/135，新版 PASS 135）、release-e2e LK 段 PASS 461。（coordinator 2026-12-22）

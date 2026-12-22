@@ -7,9 +7,11 @@
 
 use super::AnthropicModel;
 use super::sse_error::{StreamApiError, check_stop_reason, truncated_stream_error};
+use crate::retry::{Attempt, AttemptError, Output};
 use crate::stop_reason::StopReason;
 use crate::thinking::ThinkingBlock;
 use crate::traits::{Generation, ToolCall, Usage};
+use async_trait::async_trait;
 use futures::StreamExt as _;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -32,9 +34,15 @@ fn usage_field(u: &Value, name: &str, prev: u64) -> u64 {
 }
 
 impl SseAccumulator {
-    /// 已輸出文字、thinking 或 tool_use（決定 overloaded 可否重試）。
-    fn output_started(&self) -> bool {
-        !self.text.is_empty() || !self.tool_blocks.is_empty() || !self.thinking_blocks.is_empty()
+    /// 目前收到的內容（決定可否重試，FR-168-18）：thinking 與文字／tool_use 分開判斷。
+    fn output(&self) -> Output {
+        if !self.text.is_empty() || !self.tool_blocks.is_empty() {
+            Output::Started
+        } else if !self.thinking_blocks.is_empty() {
+            Output::Thinking
+        } else {
+            Output::None
+        }
     }
 
     /// 處理一行 SSE：`event:`、註解、空行略過；只有 `data:` 帶 JSON。
@@ -95,7 +103,7 @@ impl SseAccumulator {
             }
             Some("message_stop") => self.saw_stop = true,
             Some("error") => {
-                let err = StreamApiError::from_event(event, self.output_started())
+                let err = StreamApiError::from_event(event, self.output() == Output::Started)
                     .expect("type is error");
                 return Err(anyhow::Error::new(err));
             }
@@ -164,20 +172,50 @@ impl SseAccumulator {
     }
 }
 
+/// 一次 `/v1/messages` 串流請求。
+pub(super) struct StreamAttempt<'a, 's> {
+    pub model: &'a AnthropicModel,
+    pub api_key: &'a str,
+    pub payload: &'a Value,
+    pub sink: &'a mut (dyn FnMut(Value) + Send + 's),
+}
+
+#[async_trait]
+impl Attempt for StreamAttempt<'_, '_> {
+    type Response = Generation;
+
+    async fn send(&mut self) -> Result<Generation, AttemptError> {
+        self.model.stream_once(self.api_key, self.payload, self.sink).await
+    }
+}
+
 impl AnthropicModel {
     /// 送出一次串流請求並讀完整個 SSE 回應（不含重試）。
-    pub(super) async fn stream_once(
+    async fn stream_once(
         &self,
         api_key: &str,
         payload: &Value,
         sink: &mut (dyn FnMut(Value) + Send + '_),
-    ) -> Result<Generation, anyhow::Error> {
-        let host = self.host();
+    ) -> Result<Generation, AttemptError> {
         let response = self.send(api_key, payload, true).await?;
         if super::json_body::is_json_response(&response) {
-            return self.read_json_body(response, payload).await;
+            return Ok(self.read_json_body(response, payload).await?);
         }
         let mut acc = SseAccumulator::default();
+        let read = self.read_sse(response, &mut acc, sink).await;
+        let output = acc.output();
+        read.and_then(|()| acc.finish(payload["max_tokens"].as_u64().unwrap_or(0)))
+            .map_err(|error| AttemptError { error, output })
+    }
+
+    /// 讀完 SSE 本體並累積到 `acc`。
+    async fn read_sse(
+        &self,
+        response: reqwest::Response,
+        acc: &mut SseAccumulator,
+        sink: &mut (dyn FnMut(Value) + Send + '_),
+    ) -> Result<(), anyhow::Error> {
+        let host = self.host();
         let mut stream = response.bytes_stream();
         let mut buf: Vec<u8> = Vec::with_capacity(16 * 1024);
         while let Some(chunk) = stream.next().await {
@@ -191,6 +229,6 @@ impl AnthropicModel {
         if !buf.is_empty() {
             acc.feed_line(&String::from_utf8_lossy(&buf), sink)?;
         }
-        acc.finish(payload["max_tokens"].as_u64().unwrap_or(0))
+        Ok(())
     }
 }

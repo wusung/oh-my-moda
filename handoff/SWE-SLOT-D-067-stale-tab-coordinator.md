@@ -18,3 +18,5 @@
 ## Reply
 
 **進度（coordinator 2026-12-22）：** Scope 1 完成——核對 worktree 乾淨、68f9ff10d 為 origin/main 祖先、pane 閒置後，關閉 tab wD:t2JX、`git worktree remove`、`git branch -d D-067-swe-20262175`；`herdr tab list` 已無 swe-20262175（AC1）。Scope 2（swe_facts 判「待拆除」＋測試）已派背景修正，分支 `pr/swe-facts-teardown`，PR 開出後寫 Done。
+
+**Done：** Scope 2 → PR #602（pr/swe-facts-teardown，POLICY auto，由流程審查合併）：沒有派工單＋分支 0 commit＋工作樹全乾淨＋任務已有合入 main 的 PR（本機查 merge 紀錄／main 合併 commit）→ 判「待拆除」走規則 2 關 tab，不再催 commit；有派工單（剛開工、Redo）照常催。test_swe_facts_teardown 7 項（舊程式 3 FAIL），unittest 794 OK、pump-blocker 128、hooks 686、smoke 157。（coordinator 2026-12-22）

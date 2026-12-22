@@ -75,3 +75,7 @@
 2. moda 路徑 120 秒讀取逾時是否可接受。建議維持，與 anthropic 一致，且 AC-31 要求兩條路徑都通過 AC-21。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #600 d9b771f157862d96fc17a6b6cde70ecc16c9804e（pr_merge.py）
+
+**已合入：** PR #600 d9b771f157862d96fc17a6b6cde70ecc16c9804e（pr_merge.py）

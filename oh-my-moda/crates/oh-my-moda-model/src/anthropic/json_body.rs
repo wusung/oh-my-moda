@@ -26,10 +26,7 @@ impl AnthropicModel {
         response: reqwest::Response,
         payload: &Value,
     ) -> Result<Generation, anyhow::Error> {
-        let response_json: Value = response
-            .json()
-            .await
-            .map_err(|e| self.timeouts.describe_body(&self.host(), &e))?;
+        let response_json = self.timeouts.read_json(&self.host(), response).await?;
         parse_message(&response_json, payload["max_tokens"].as_u64().unwrap_or(0))
     }
 }

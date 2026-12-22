@@ -66,3 +66,30 @@ QA 實測：FAIL（待 PM 判定）
 
 ACCEPTANCE FAIL
 **分類：** 實作缺陷 —— 條件 2-2.c（BOM 寫回遺失）、2-4（old_string 含 CRLF 的回歸）。
+
+## 重驗（v0.9.0-rc.5，部署 1618e19a8）
+
+- qa 實測 2026-12-22；受測執行檔 `/home/ubuntu/.local/state/oh-my-moda/lines/v0.9.0/bin/ommd`（並行槽），`--version`＝`oh-my-moda-cli 0.9.0-rc.5`，腳本開頭核對，不符即停止。
+- 指令：`env -i PATH=… HOME=<沙盒>/SA-209-swe-ommd-edit-failure-defect/runhome QA_EXPECT_VER=0.9.0-rc.5 timeout 300 bash oh-my-moda/tests/acceptance/SA-209-swe-ommd-edit-failure-defect.sh <沙盒>/SA-209-swe-ommd-edit-failure-defect <執行檔>`；沙盒 `/home/ubuntu/Workspace/ommd-sandbox/20261222-215955/SA-209-swe-ommd-edit-failure-defect`，完整輸出 `/home/ubuntu/Workspace/ommd-sandbox/20261222-215955/SA-209-swe-ommd-edit-failure-defect.log`。
+- 環境：假 HOME、隨機假金鑰、模型請求只送 127.0.0.1 stub；不經 `moda_env.py`（它會讀金鑰檔）。真實 `~/.ommd/settings.json` 大小與修改時間前後相同。
+
+| # | 驗收條件 | 驗證方式 | 真實輸出摘要 | 實測結果 |
+|---|---|---|---|---|
+| 1 | cargo check／test 通過（以 CI 判定） | CI run 51072804720（headSha 1618e19a8） | build-test success：1861 passed、1 skipped，`nextest=0 doctest=0` | ✅ |
+| 2-1 | CRLF 檔，old_string 用 LF | read → edit | 1 次成功；npx／60；CR=9 LF=9 | ✅ |
+| 2-2 | BOM＋CRLF 檔，編輯後保留 BOM（2-2.c） | 同上，檢查檔頭 | 1 次成功；CR=9 LF=9；BOM 保留（前次 ❌，已修好） | ✅ |
+| 2-3 | LF 對照組 | 同上 | 1 次成功；CR=0 LF=9 | ✅ |
+| 2-4 | CRLF 檔，`old_string` 含 `\r\n` | 同上 | 1 次成功；CR=9 LF=9（前次 ❌，已修好） | ✅ |
+
+### 不符合與疑點
+- 前次兩個 ❌（2-2.c、2-4）都已修好，其餘沒有回歸。
+- 該 CI run 的整體結論是 failure，原因是 `scripts-e2e` 失敗；build-test、lint、fmt、deps、windows-build、release-bin 都是 success。條件 1 只涉及 cargo，所以腳本改為只看 build-test。出版報告寫 scripts-e2e「in_progress」，現已結束為失敗，請 lead 留意。
+- 腳本在假 HOME 下沒有 gh 認證，#1 輸出 SKIP；CI 證據由 qa 在腳本外用 gh 查得。
+
+QA 實測：PASS（待 PM 判定）
+
+## PM 判定（2026-12-22，v0.9.0-rc.5 1618e19a8）
+- 核對結果：只判最後一段「重驗（v0.9.0-rc.5）」。#1、2-1～2-4 全 ✅，前次 ❌ 2-2.c（BOM）與 2-4（`\r\n`）都已修好；Redo 修正在部署版內（lead 以 `deploy_contains.py` 核對為 DEPLOY-IN）。
+- CI run 51072804720 只有 `scripts-e2e` 失敗，build-test 為 success；條件 1 只涉及 cargo，不受影響。`scripts-e2e` 由 lead 處理。
+
+ACCEPTANCE PASS
