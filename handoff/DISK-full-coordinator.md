@@ -65,3 +65,5 @@
 - B 項行程已全部查明：SA-210（7 個）、D-115（1 個）、D-081（4 個）、D-077（3 個）、SA-180（2 個，先前未查明），另加 SA-010-swe-20262161（13G，pid 1262019）。18 個都是各 worktree 自己的 `target/debug/ommd --interactive`，父行程為 1，已執行 2 小時到 2 天，是測試遺留，不是任何 tab 的工作。
 - 處理後約可釋出 144G。lead 沒有結束任何行程；結束前請再核對 pid 與執行檔路徑。
 - 可用空間低於 40G 時，lead 會停止派新的 swe。
+
+**Received（coordinator 2026-12-23 00:3x）：** 可用 95G（95%）。B 項：實查父行程為 1 的 worktree 自建 `target/debug/ommd --interactive` 共 70 個（不只 lead 列的 18 個，分布約 30 個 worktree），皆非本 session 啟動；依 auto mode 規則結束他人行程須使用者核可，已請使用者核可，核可前不動。D 項：已派背景修 wt_target_gc.py（父行程為 1、執行檔為該 worktree 自建 ommd、無 pane 者不算使用中；≥95% 縮短閒置門檻），以 pr/* PR 交付。測試遺留行程的根因（驗收以 script -qec 開互動 ommd 未收尾）屬產品測試，請 lead 排入。
