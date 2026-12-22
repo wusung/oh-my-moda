@@ -2,12 +2,12 @@
 //!
 //! 工作目錄＝canonicalize(cwd) ∪ user/managed/custom `permissions.additionalDirectories`
 //! （`block::working_directories`，project 層不匯入，FR-172-05）。
-//! 目標路徑先相對 cwd 展開，再把「最長的既存前綴」canonicalize（解析 symlink），
-//! 其餘不存在的元件以詞法正規化接上（處理 `..`）；無法 canonicalize 時視為範圍外
-//! （fail-closed，呼叫端改走提示流程）。
+//! 目標路徑以 `resolve_path` 逐一元件展開符號連結（含懸空連結，D-134）；無法解析時不視為
+//! 範圍內：write／edit 回 `UnresolvablePath`（acceptEdits 拒絕），讀取視為範圍外。
 
 use std::path::{Path, PathBuf};
 
+use super::resolve::resolve_path as resolve;
 use super::{lexical_normalize, path_within, Decision, ToolClass};
 
 /// 路徑是否位於工作目錄內（cwd＋`permissions.additionalDirectories`）。
@@ -23,32 +23,18 @@ pub fn within_dirs(path: &Path, cwd: &Path, dirs: &[PathBuf]) -> bool {
     }
 }
 
-/// 相對 cwd 展開後解析為正規化絕對路徑；最長既存前綴 canonicalize，其餘詞法接上。
-pub fn resolve(path: &Path, cwd: &Path) -> Option<PathBuf> {
-    let abs = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        cwd.join(path)
-    };
-    let existing = abs.ancestors().find(|a| a.exists())?;
-    let canon = existing.canonicalize().ok()?;
-    let rest = abs.strip_prefix(existing).ok()?;
-    Some(lexical_normalize(&canon.join(rest)))
-}
-
 /// write／edit 的分類：工具參數 `path`（相容 `file_path`）在工作目錄外時回
-/// `FileEditOutsideWorkingDirs`，其餘（含未帶路徑）回 `FileEdit`。
+/// `FileEditOutsideWorkingDirs`，無法解析時回 `UnresolvablePath`，其餘（含未帶路徑）回 `FileEdit`。
 pub fn classify_file_edit(args: &serde_json::Value, cwd: &Path) -> ToolClass {
     let raw = args
         .get("path")
         .or_else(|| args.get("file_path"))
         .and_then(serde_json::Value::as_str);
-    match raw {
-        Some(p) if !within_working_directories(Path::new(p), cwd) => {
-            let shown = resolve(Path::new(p), cwd).unwrap_or_else(|| lexical_normalize(&cwd.join(p)));
-            ToolClass::FileEditOutsideWorkingDirs(shown)
-        }
-        _ => ToolClass::FileEdit,
+    let Some(p) = raw else { return ToolClass::FileEdit };
+    match resolve(Path::new(p), cwd) {
+        None => ToolClass::UnresolvablePath(cwd.join(p)),
+        Some(r) if crate::block::working_directories(cwd).iter().any(|d| path_within(&r, d)) => ToolClass::FileEdit,
+        Some(r) => ToolClass::FileEditOutsideWorkingDirs(r),
     }
 }
 
@@ -78,6 +64,12 @@ pub fn accept_edits_decision(class: ToolClass) -> Decision {
         ToolClass::FileEditOutsideWorkingDirs(path) => Decision::Prompt {
             reason: format!(
                 "ommd requested permissions to write to {}, but you haven't granted it yet.",
+                path.display()
+            ),
+        },
+        ToolClass::UnresolvablePath(path) => Decision::Deny {
+            reason: format!(
+                "permission denied: cannot resolve path {} (symbolic link loop or unreadable component)",
                 path.display()
             ),
         },
