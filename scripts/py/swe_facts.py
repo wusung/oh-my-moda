@@ -9,6 +9,7 @@
       done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜
       done「待拆除」（沒有派工單、由 worktree 推得任務，分支相對 main 0 個 commit、工作樹乾淨〔含未追蹤檔〕，且該任務已有合入 main 的 PR：
         PR 紀錄〔含 handoff/archive/〕有「**已合入：**」或 main 有「Merge pull request #N from …/<TaskID>-…」合併 commit → 推進器規則 2 關 tab、wt-cleanup 回收 worktree，
+        worktree 建立〔<wt>/.git mtime〕滿 SWE_TEARDOWN_GRACE 秒〔預設 900；lead 先建 tab 再寫派工單的空窗〕、git rev-list／status 成功才算，
         不再催「尚無 commit」；2026-12-22 SWE-SLOT-D-067：swe-20262175 佔名額。有派工單〔含 Redo 任務有舊的已合入 PR〕仍照常 dev）｜unknown（推不出 Task ID）
 規則順序（2026-12-20 SWEFACTS-desc-only-fix）：PR 紀錄屬本分支（**分支：**／**Worktree:**）且有「**已合入：**」→ wait（沒有 worktree 時含 handoff/archive/ 的紀錄 → done，不判 start）
   ＞ PR 紀錄 **Head：** ＝分支 HEAD、無未提交改動 → wait（不看派工單 mtime：swe 追加 ## Reply 不退回 handoff；退回檔比紀錄新、或 HEAD＝退回 head 且非「只改說明已修好」→ 仍 fix／conflict）
@@ -292,8 +293,14 @@ def facts(ctx, lbl, cwds=()):
             return ("wait", tid, f"PR 已合入（{mr}：**已合入：** {merged}），等收尾與出版；這段時間不要改分支、不要再 commit。")
         # 待拆除（2026-12-22 SWE-SLOT-D-067）：沒有派工單、分支 0 commit、工作樹全乾淨、任務已有合入 main 的 PR → done（規則 2 關 tab），不再催 commit。
         #   有派工單（剛開工、或 Redo 任務有舊的已合入 PR）不走這條，仍照常 dev。
-        if h is None and n == 0 and dirty == 0 and not L.run(["git", "-C", wt, "status", "--porcelain"], timeout=60)[1].strip():
-            ev = task_merged(ctx, tid, mr)
+        #   寬限（PR #602 review）：lead 先建 worktree／tab 再寫派工單，空窗期也是無派工單、0 commit、乾淨 → worktree 建立
+        #   （<wt>/.git 的 mtime，不用 HEAD commit 時間）未滿 SWE_TEARDOWN_GRACE（預設 900 秒，比照 SWE_UNKNOWN_GRACE）仍判 dev。
+        #   git rev-list／status 失敗或逾時 → 不判 done（失敗會被當成 0 commit／乾淨）。
+        tg = int(os.environ.get("SWE_TEARDOWN_GRACE") or 900)
+        wct = mtime(Path(wt) / ".git")
+        if h is None and rc == 0 and n == 0 and dirty == 0 and wct is not None and time.time() - wct >= tg:
+            src, so, _ = L.run(["git", "-C", wt, "status", "--porcelain"], timeout=60)
+            ev = task_merged(ctx, tid, mr) if src == 0 and not so.strip() else ""
             if ev:
                 return ("done", tid, f"待拆除：{hs}，分支 {br} 相對 main 0 個 commit、工作樹乾淨，任務已有合入 main 的 PR（{ev}）；"
                         "沒有工作，關 tab 釋放 swe 名額（worktree 由 wt-cleanup 回收）；不要再 commit、不要開 task PR。")
