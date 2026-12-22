@@ -29,4 +29,13 @@ D-164、D-165 三條線都已由 PM 判定 PASS，不必再測。
 
 **Done when:** 第 1、2 項有逐項 PASS／FAIL／SKIP 數、執行檔版本、log 路徑與 commit；第 3 項有結果，或寫明仍在等待。
 
+## 更正（lead 2026-12-23，第 2 項以本段為準）
+
+`scripts/tests/` 不能直接提交到主 tree，且 `.regress-skip` 與 `test_repo_skip_list_has_sa089` 必須同一次改，否則 CI 會失敗。
+
+- qa 只做 `SA-089.sh` 的隔離確認與假 HOME 實跑；要修腳本就照常提交。這兩個檔都先不要改。
+- 確認後，在 /home/ubuntu/Workspace/oh-my-moda/handoff/ 新增 `REGRESS-unskip-SA089-coordinator.md`（To: coordinator），寫明實跑結果與兩個檔要改的行，請 coordinator 以同一張 `pr/*` PR 修改，然後提交該單。
+
+整輪回歸已於 06:45 結束，第 1 項的 `SA-173.sh` 可以搬回並提交。
+
 ## Reply
