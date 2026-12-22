@@ -6,6 +6,7 @@
 
 use dirs::home_dir;
 use oh_my_moda_config::permission_rules::writable_settings_path;
+use oh_my_moda_ui::stdin_gate::ask_line;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::env;
@@ -351,10 +352,13 @@ fn pick_source_interactively() -> Source {
     for (i, s) in detected.iter().enumerate() {
         println!("  {}. {}", i + 1, s.name());
     }
-    print!("請選擇來源 [1-{}] 或輸入名稱: ", detected.len());
-    let _ = io::stdout().flush();
+    let show = || {
+        print!("請選擇來源 [1-{}] 或輸入名稱: ", detected.len());
+        io::stdout().flush()
+    };
+    // 詢問出現前輸入的內容不算回答（D-155）；EOF 或讀取失敗視為取消。
     let mut input = String::new();
-    if io::stdin().read_line(&mut input).is_err() || input.trim().is_empty() {
+    if ask_line(show, &mut input).is_err() || input.trim().is_empty() {
         println!("已取消");
         std::process::exit(0);
     }
@@ -389,10 +393,12 @@ fn confirm_interactive(_source: Source, items: &[ImportItem]) -> bool {
             );
         }
     }
-    print!("確定要匯入嗎？[y/N]: ");
-    let _ = io::stdout().flush();
+    let show = || {
+        print!("確定要匯入嗎？[y/N]: ");
+        io::stdout().flush()
+    };
     let mut input = String::new();
-    match io::stdin().read_line(&mut input) {
+    match ask_line(show, &mut input) {
         Ok(_) => matches!(
             input.trim().to_ascii_lowercase().as_str(),
             "y" | "yes"

@@ -1,4 +1,5 @@
 use anyhow::{bail, Context, Result};
+use oh_my_moda_ui::stdin_gate::ask_line;
 use std::fs;
 use std::io::{self, Write};
 use std::io::IsTerminal;
@@ -57,12 +58,13 @@ pub(crate) fn run(args: ResetArgs) -> Result<()> {
             );
         }
         // 互動環境：提示確認。
-        print!(
-            "即將從設定檔移除 autoMode 區段並重置為預設。繼續嗎？[y/N] "
-        );
-        std::io::stdout().flush()?;
+        let show = || {
+            print!("即將從設定檔移除 autoMode 區段並重置為預設。繼續嗎？[y/N] ");
+            io::stdout().flush()
+        };
+        // 詢問出現前輸入的內容不算回答（D-155）；EOF 或讀取失敗時 input 為空，視為取消。
         let mut input = String::new();
-        std::io::stdin().read_line(&mut input)?;
+        let _ = ask_line(show, &mut input);
         if !input.trim().to_ascii_lowercase().starts_with('y') {
             println!("已取消。");
             return Ok(());
