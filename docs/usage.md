@@ -525,7 +525,7 @@ ommd --config ./config.yaml -p "hello"
 >
 > 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～5、v0.10.0-rc.1。
 
-`ommd update`（別名 `ommd upgrade`）查詢發佈端並更新 ommd 執行檔。
+ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd 套件版本。
 
 **目前沒有內建的發佈端。** 未設定環境變數 `OMMD_UPDATE_ENDPOINT`（或設為空字串）時，指令不連網、不改動任何檔案，只顯示目前版本與下載位置，並以結束碼 1 結束。請到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。
 
