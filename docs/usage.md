@@ -534,16 +534,29 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 
 ### ommd sandbox 子命令（SA-093 / REQ-073）
 
-`ommd sandbox` 管理會話內的沙箱設定，可開啟／關閉沙箱並控制檔案寫入、網路存取與被排除的命令（對應 REQ-073，FR-073-01～08）。
+> **安全警告：目前的 sandbox 不是安全邊界，不要用它執行不信任的程式或命令。** ommd 只檢查 Bash 命令的文字，沒有用作業系統隔離命令。直接寫外部路徑（`touch /外部/檔案`）或直接 `curl` 未列入的主機會被擋下，但 `cd .. && touch 檔案`、`env curl …`，以及 python 等程式自行寫檔或連線，都不會被擋下。需要隔離時，請在容器或虛擬機內執行 ommd。
 
-- `ommd sandbox --enable`：啟用沙箱。預設僅工作目錄與暫存目錄可寫，並支援 `allowWrite`／`denyWrite`，`denyWrite` 優先於 `allowWrite`（FR-073-01、FR-073-02）。
-- `ommd sandbox --disable`：停用沙箱，輸出停用警告（FR-073-08）。
-- `ommd sandbox --allowed-domains <domain,...>`：設定網路 proxy 允許網域，空清單全拒（FR-073-03）。
-- `ommd sandbox --excluded-commands <cmd,...>`：設定被排除的命令（FR-073-04）。
-- `ommd sandbox --fail-if-unavailable <true|false>`：設定沙箱不可用時是否失敗（FR-073-05）。
-- `ommd sandbox --certificate-masking <true|false>`：開啟憑證遮罩，避免憑證內容洩漏（FR-073-06）。
+`ommd sandbox` 顯示目前的沙箱設定。要啟用沙箱，請在 `settings.json` 設定：
 
-沙箱設定透過 `sandbox.enabled` 與 `settings/sandbox.rs` 的反序列化結構載入，對外路徑保持既有 `Settings::SandboxFilesystem` 存取路徑。OS 層隔離（bubblewrap/seatbelt 等）由執行階段另行套用，本子命令僅負責設定讀取、狀態回報與純函式規則比對。
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "filesystem": { "allowWrite": ["/data/out"], "denyWrite": ["/data/out/keep"] },
+    "network": { "allowedDomains": ["example.com"] }
+  }
+}
+```
+
+- `filesystem`：預設只有工作目錄與暫存目錄可寫；`allowWrite` 增加可寫路徑，`denyWrite` 優先於 `allowWrite`。
+- `network.allowedDomains`：允許連線的網域；未列入的會被拒絕。
+- `ommd sandbox --enable`、`--disable` 目前只會顯示訊息，不會啟用或停用任何工作階段的沙箱，也不會寫入設定檔。請改用 `settings.json`。
+
+**已知限制**
+
+- 系統的 PATH 內必須同時有 `bwrap` 與 `socat`，上述檢查才會執行。缺少任一個時，ommd 只在啟動時顯示警告，所有命令照常執行。ommd 目前只確認這兩個程式存在，不會用它們隔離命令。
+- `excludedCommands` 與 `failIfUnavailable` 目前沒有作用，也不會顯示警告（D-142）。設了 `failIfUnavailable: true`，沙箱不可用時命令仍會執行。
+- 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
 
 （對應 SA-093 / REQ-073 / AC-073-01～07）
 
