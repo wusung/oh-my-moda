@@ -8,3 +8,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-119` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #595 review agent FAIL（head 852ad9e36ab2939bf246364cc29d8bd18b8168b0）
+**來源：** 任務分支 `SA-119-swe-20261653` 的 PR #595 review agent FAIL（head 852ad9e36ab2939bf246364cc29d8bd18b8168b0），PR https://github.com/wusung/oh-my-moda/pull/595
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-119｜實作缺陷｜diff 包含 14 檔與 SA-119 無關的其他任務變更（SA-138 QA/測試報告、hook.rs／hook/tests.rs／interrupt.rs 心跳代碼、PR-594 done/review、RELEASE-fail 分級、SA-111 backport、SA-180 backport、SA-210、SA-312），違反「只修本任務的問題；未動其他任務相關檔」驗收條件；diff 中無任何 code_review.rs 變更，SA-119 應為 `/code-review` 載入並套用 REVIEW.md 規則（FR-110-01～08，REQ-110／REQ-276／REQ-060），所有代碼變更皆為 SA-138，與本任務無關；merge-platform 手冊 Head 欄 `9a9cc6713` 與 PR head `852ad9e36ab2939bf246364cc29d8bd18b8168b0` 不符。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-119` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-595-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 852ad9e36ab2939bf246364cc29d8bd18b8168b0
+**Review：** FAIL
+
+- SA-119｜實作缺陷｜diff 包含 14 檔與 SA-119 無關的其他任務變更（SA-138 QA/測試報告、hook.rs／hook/tests.rs／interrupt.rs 心跳代碼、PR-594 done/review、RELEASE-fail 分級、SA-111 backport、SA-180 backport、SA-210、SA-312），違反「只修本任務的問題；未動其他任務相關檔」驗收條件；diff 中無任何 code_review.rs 變更，SA-119 應為 `/code-review` 載入並套用 REVIEW.md 規則（FR-110-01～08，REQ-110／REQ-276／REQ-060），所有代碼變更皆為 SA-138，與本任務無關；merge-platform 手冊 Head 欄 `9a9cc6713` 與 PR head `852ad9e36ab2939bf246364cc29d8bd18b8168b0` 不符。
