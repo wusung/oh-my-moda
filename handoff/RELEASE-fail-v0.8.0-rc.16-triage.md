@@ -53,7 +53,7 @@
 
 ## Reply
 
-SA-180-backport-v0.8.0：worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.8.0/oh-my-moda` 基底 `v0.8.0-rc.15`，分支 `SA-180-backport-v0.8.0`，已建立。rel-swe-20262194 tab 已開（label `rel-swe-20262194`，pane `wD:p2NH`，tab `wD:t2KJ`，agent_session `b306e51d`，agent_status working），交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-backport-v0.8.0-rel-swe-20262194.md` 已 via `herdr agent prompt` 派出。任務：`git cherry-pick -m 1 905d32c3b` 並解決所有衝突（classifier/tests.rs、loop_.rs、scripts/module-baseline.json、stdin_gate.rs 等）、commit、cargo test 0 failure。完成後 rel-triage 執行 `backport-register.sh --seal SA-180-backport-v0.8.0`，再 forward-merge 到 main（RELEASE-v0.8.0-sa180-cherrypick）。
+SA-180-backport-v0.8.0：rel-swe-20262194 已完成 cherry-pick 905d32c3b（commit f22e7939b），3 個衝突檔皆解決（classifier/tests.rs、loop_.rs、scripts/module-baseline.json），cargo check/cargo test 0 failure，worktree 乾淨。rel-triage 已執行 `backport-register.sh --seal SA-180-backport-v0.8.0 --allow-sensitive` → `BACKPORT OK SA-180-backport-v0.8.0 f22e7939b1bd`。等待 rel-swe 名額釋放後 forward-merge 到 main（RELEASE-v0.8.0-sa180-cherrypick：從 main 開分支、`git cherry-pick -x f22e7939b`、合併 main）。
 
 SA-111-backport-v0.8.0：已 seal `BACKPORT OK SA-111-backport-v0.8.0 3c3218c58a91`，等 forward-merge 到 main（RELEASE-v0.8.0-sa111-cherrypick）。
 SA-100-backport-v0.8.0：已 seal `BACKPORT OK SA-100-backport-v0.8.0 ade9999cff11`，等 forward-merge 到 main（RELEASE-v0.8.0-sa100-cherrypick，11 個檔案衝突）。
