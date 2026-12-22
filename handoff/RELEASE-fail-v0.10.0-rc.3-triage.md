@@ -52,3 +52,11 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+### rel-triage（2026-12-23 00:35）
+
+**根因：** PR #598（SA-210，52033923e，00:22 合入 main）自動歸入 v0.10.0，挑回時 `statusline/tests.rs`、`turn_interrupt.rs` 衝突。衝突的內容來自 main 上的 D-081、D-106，兩者都不屬於 v0.10.0；SA-210 本身沒有問題。
+**裁決：不排除，做 backport。** SA-210 屬 v0.10.0，且是使用者指定的最優先項目；衝突只有兩小段。
+- 已登記：`BACKPORT OK 52033923e09b-backport-v0.10.0 v0.10.0-rc.2`（以合併 sha 為鍵，只取代 #598）。
+- 派工：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-backport-v0.10.0-rel-swe-20262245.md
+- 封存後由出版腳本重出 rc.3，內容為 SA-210、D-137、D-123、D-122 測試。v0.10.0-rc.2 與主執行檔不受影響。

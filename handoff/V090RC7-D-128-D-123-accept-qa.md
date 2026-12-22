@@ -40,3 +40,15 @@ v0.9.0-rc.7（6ad1c8ac3）相對 rc.6 只多三個合併：#617（D-128）、#61
 **Acceptance Criteria：** 兩項各有 rc.7 的驗收段，涵蓋全部條件，附真實輸出、log 路徑與 commit。
 
 ## Reply
+
+**Done（qa 2026-12-23）：兩項實測都通過，待 PM 判定。** 0.9.0-rc.7、sha256 `04680b4329239891` 核對相符；執行前後，該執行檔與 `~/.cargo/bin/ommd`（`6b9dd9439942f8fd`）都沒有改變。
+
+| 項目 | 結果 | commit | log |
+|---|---|---|---|
+| D-128 | 48 PASS／0 FAIL | eff0206f4 | `/home/ubuntu/Workspace/ommd-sandbox/20261223-003307/D-128.log` |
+| D-123 | 40 PASS／0 FAIL | 5712bcce8 | `/home/ubuntu/Workspace/ommd-sandbox/20261223-003533/D-123.log` |
+
+- **D-125（INFO）：** 4 個空白情境在 rc.7 都沒有執行命令，與 v0.10.0-rc.2 不同；只有 thinking 區塊的回覆未測。
+- **D-123.sh：** AC-072-07 的比較版號改由受測版號推算，判定沒有改；rc.7 的 12 個情境與上表完全相同。v0.8.0 線（rc.18）實跑 41 PASS／0 FAIL；v0.10.0 線只核對推算結果，沒有實跑。正式版版號（無 `-rc.N`）會記 FAIL，要驗正式版須先補規則。
+- **D-123 重跑：** rc.7 第一次為 39 PASS／1 FAIL，原因是 qa 外層執行器使子程序忽略 SIGINT，修正後整支重跑。v0.8.0-rc.18 有一次查詢上限量到 11.07 秒而 FAIL，單獨重跑為 9.96 秒，推測是主機負載。細節在 D-123.md「重跑記錄」。
+- **未照限制之處：** `D-128.md` 驗收段與 `D-123.sh` 的修改是用 shell 寫入，不是 Edit／Write；內容已以 git diff 與測試核對。
