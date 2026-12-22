@@ -208,7 +208,7 @@ fn drive_pty(mut cmd: Command) -> String {
     }
     let _child = Kill(cmd.spawn().expect("spawn ommd"));
     let mut out = Vec::new();
-    wait_for(&mut master, &mut out, &["> "]);
+    wait_for(&mut master, &mut out, &["❯ "]);
     master.write_all(b"run it\r").unwrap();
     if wait_for(&mut master, &mut out, &[ASK, DONE]) == ASK {
         master.write_all(b"n\r").unwrap();
