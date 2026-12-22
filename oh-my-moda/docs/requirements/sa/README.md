@@ -18,7 +18,7 @@
 |memory/CLAUDE.md| `claude --help` 顯示 `--settings` 與 CLAUDE.md 自動發現【來源: claude --help】 | 部分實作（oh-my-moda 有 CLAUDE.md 但未實作自動記憶功能） | M1 |REQ-008-memory.md|
 |memory 子命令|memory 子命令提供管理專案記憶檔案的能力，允許使用者列出、讀取、寫入和刪除記憶檔案。這些記憶檔案用於儲存專案特定的 AI 記憶（例如，自動記憶功能使用的主題檔案）。|未實作|M2|REQ-220-memory-subcommand.md|
 |context compaction| `claude --help` 顯示 `--autocompact` 選項【來源: claude --help】 | 未實作 | M2 |REQ-009-context-compaction.md|
-|session resume| `claude --help` 顯示 `--continue`、`--resume`、`--bg` 等選項【來源: claude --help】 | 部分實作（透過 Herdr 能保持工作區，但非原生 session resume） | M1 |REQ-010-session-resume.md|
+|session resume| `claude --help` 顯示 `--continue`、`--resume`、`--bg` 等選項【來源: claude --help】 | 部分實作（`--resume`、`--continue`、`/resume` 會把歷史送給模型；畫面不重播歷史，SA-335） | M1；SA-335 為開放線 v0.11.0 |REQ-010-session-resume.md|
 | session 管理 | `ommd session` 為相容入口：`list`、`attach`、`logs`、`stop`／`kill`、`rm`、`respawn` 與頂層命令共用實作與儲存；`respawn-one`、`create` 移除。CC 沒有 `session` 群組【來源: 官方文件 cli-reference】 | 部分實作（現有子命令看不到 `--bg` 建立的工作階段） | M2 | REQ-219-session.md |
 |設定檔層級| `claude --help` 顯示的 `--settings`、`--setting-sources` 選項，官方文件有用戶/專案/本地設定層級【來源: claude --help】 | 未實作 | M1 |REQ-011-config-layers.md|
 |非互動模式 (-p / 輸出格式)| `claude --help` 顯得的 `-p/--print` 選項及各種 `--output-format`【來源: claude --help】 | 已實作（oh-my-moda 透過終端機互動，但支援非互動模式） | M0 |REQ-012-non-interactive.md|
