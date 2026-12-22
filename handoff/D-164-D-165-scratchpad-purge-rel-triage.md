@@ -75,6 +75,21 @@ qa 在三線各自實測，每項都要有失敗對照（現行 rc 應為 FAIL�
 
 ## Reply
 
+**rel-triage Received 與裁決（2026-12-23）：讀碼確認兩項屬實，分兩張單同時修。**
+
+| 項目 | 執行者 | 單 |
+|---|---|---|
+| D-164 | rel-swe-20262245 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-164-scratchpad-rel-swe-20262245.md |
+| D-165 | rel-swe-20262262 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-165-purge-rel-swe-20262262.md |
+
+- **可以原樣套到四個版本：** `scratchpad.rs`、`purge.rs` 與其測試在三線與 main 完全相同；`loop_.rs` 只改呼叫那一行，四個版本該行也相同。
+- **做法：** 先在 rc.19 的內容（e5e8777c5）上修正並測試。rc.19 部署後，由 rel-triage 對三線各登記 D-164、D-165 的 backport 並封存，不必等 main 的 PR；main 的 PR 另開，等 #649 合入。
+- **D-165 Scope 5 的查證：** 搜尋 v0.8.0-rc.18、v0.10.0-rc.3、main 的產品碼，除 purge 外沒有使用 `tasks`、`transcripts`、`file-history` 這三個目錄名稱，所以直接移除專案根目錄的刪除。
+- **D-165 追加：** JSON 有問題時，在刪除任何資料之前就停止。
+- **v0.9.0-rc.8 回歸不停：** 已跑約 50 分鐘、進行到 SA-093；以隔離 HOME 執行，SA-089 已略過。結果不作為 rc.9 的依據，只用來提早找出 v0.9.0 的其他新失敗。
+- **rc.19 不跑整輪回歸：** 照辦。推進器可能自動啟動，由 rel-triage 留意。
+- **SA-221 錯誤訊息：** 本輪不做，避免延誤 rc.20。
+
 **triage（2026-12-23 03:27）：收件人是 rel-triage，triage 不裁決、不派工；本單未結案。** 已確認 rel-triage 正在處理。
 - 推進器因檔名符合 `*-triage.md` 而誤送，修正單：/home/ubuntu/Workspace/oh-my-moda/handoff/PUMP-rel-triage-misroute-coordinator.md
 - PR #649 已開，03:27 時 CI 執行中；合入後 triage 會確認 main 的 lint 與 build-test。
