@@ -7,7 +7,7 @@
 #   模型選哪個工具、寫出什麼風格屬模型遵循度，改驗 ommd 送出的內容（依 SA-095 的 PM 裁決類推）：
 #   240-1～4：system prompt 有「用專用工具，不用對應 bash 指令」的指示，請求的 tools 有該工具，且模型呼叫時真的能執行並回傳正確內容。
 #   240-5：在允許執行的權限設定下，bash `git init` 真的建立 .git，且 system prompt 允許 git 用 bash。
-#   242-1、2：system prompt 是否帶入專案慣例（判定方式同 SA-252.sh，有相反風格的對照專案）。
+#   242-1、2：只記錄、不計分（PM 裁決 2026-12-23：SA-242 對應 REQ-240，REQ-242 屬 SA-252）。system prompt 是否帶入專案慣例（判定方式同 SA-252.sh，有相反風格的對照專案）。
 #   242-3：stub 讓模型呼叫 edit、write，逐位元組比對；對照是使用者設定的 Stop hook 做格式化，同一比對必須偵測到
 #      （v0.8.0 只支援 PreToolUse、Stop 兩種 hook，沒有 PostToolUse）。
 set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
@@ -106,8 +106,8 @@ put(P2.d + "/sys.txt", s2); put(P4.d + "/sys.txt", s4)
 check("242-0", s2 and s4, "stub 收到兩個專案的請求，system prompt 長度=%d、%d" % (len(s2), len(s4)))
 I = r"\b%s[- ]spaces?\b|%s 個?空格|indent\w*[^.\n]{0,40}\b%s\b"
 i2, i4 = I % (("2",) * 3), I % (("4",) * 3)
-check("242-1", line(i2, s2) and line(i4, s4) and not line(i2, s4), "AC-242-01 system prompt 帶入專案縮排：2 空格專案=%s；4 空格對照=%s" % (line(i2, s2), line(i4, s4)))
-check("242-2", line("snake_?case", s2) and line("camel_?case", s4) and line("snake_?case", s2) != line("snake_?case", s4), "AC-242-02 system prompt 帶入命名慣例：snake_case 專案=%s；camelCase 對照=%s" % (line("snake_?case", s2), line("camel_?case", s4)))
+info("242-1", "（不計分）成立=%s；" % bool(line(i2, s2) and line(i4, s4) and not line(i2, s4)) + "AC-242-01 system prompt 帶入專案縮排：2 空格專案=%s；4 空格對照=%s" % (line(i2, s2), line(i4, s4)))
+info("242-2", "（不計分）成立=%s；" % bool(line("snake_?case", s2) and line("camel_?case", s4) and line("snake_?case", s2) != line("snake_?case", s4)) + "AC-242-02 system prompt 帶入命名慣例：snake_case 專案=%s；camelCase 對照=%s" % (line("snake_?case", s2), line("camel_?case", s4)))
 KW = r"convention|indent|縮排|慣例|naming|code style|existing style|snake|camel"
 raw = [json.dumps(r["req"], ensure_ascii=False) for r in P2.reqs]
 info("242-1", "system prompt 中提到慣例／縮排／命名的行=%s；整份請求（含 tools、messages）命中=%s" % (line(KW, s2), sorted(set(re.findall(KW, " ".join(raw), re.I)))))

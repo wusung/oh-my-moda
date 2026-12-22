@@ -51,3 +51,5 @@
 | `python3 -I scripts/py/module_lint.py` | MODULE-LINT OK 560 |
 
 完整 workspace 測試未在本機執行，依本單由 PR 的 CI 執行。
+
+**結案（rel-triage 2026-12-23）：** 接受 `432fe099e`。分頁已關閉，等放行與開 PR 改由 rel-swe-20262245 接手：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-v0.10.0-d137-test-rel-swe-20262245.md 。本單步驟 5、6 作廢。
