@@ -27,7 +27,8 @@ FR-012-03: 系統必須接受 `--output-format <text|json|stream-json>`（預設
 FR-012-04: 在非互動模式下，系統必須跳過工作區信任對話及一切需要 stdin 的互動提示；stdin 不可用時不得阻塞（見 AC-012-03）。
 FR-012-05: 非互動模式必須可被子程序／hook 偵測（注入環境變數 `OMD_NONINTERACTIVE=1`），以便 hook 與腳本分支處理。
 FR-012-06: `--include-partial-messages`：僅與 `--output-format stream-json` 併用有效；啟用時於完整訊息事件之外，額外輸出 `stream_event` 事件（內含原始 API 串流事件，含 `content_block_delta` 的 `text_delta` 增量文字）。與 `text` 或 `json` 併用時，系統必須以 exit 2 並於 stderr 輸出明確錯誤（如 `--include-partial-messages requires --output-format stream-json`），不得靜默忽略。
-FR-012-07（2026-12-20 修訂，PM 裁決 REQ-031 OQ-2）: `stream-json` 的事件序列以「輪」為單位，每輪為：`system`（`subtype: init`）→ 零或多個 `assistant`／`user`／`stream_event` → `result`。
+FR-012-07（2026-12-20 修訂，PM 裁決 REQ-031 OQ-2）: `stream-json` 的事件序列以「輪」為單位，每輪為：`system`（`subtype: init`）→ 零或多個 `assistant`／`user`／`stream_event`／`system`（`subtype: api_retry`）→ `result`。
+  - 每輪第一行仍為 `system/init`；`system/api_retry` 只會出現在 init 之後、該輪 `result` 之前（2026-12-22 新增，REQ-168 FR-168-29，D-110）。因此 `type: system` 不等於 init，消費端須看 `subtype`。
   - text 輸入（位置參數或 stdin）只有一輪：恰好一個 `system/init` 與一個 `result`，`result` 為最後一行。
   - `--input-format stream-json` 時，每則使用者訊息一輪（對標 CC 實測，REQ-031 I7）。
   - 最後一輪的 `result` 之後不得再有任何輸出行。
@@ -44,12 +45,13 @@ FR-012-10: 退役語意（見「遷移與相容」）：`--print <value>` 之帶
 | type | 時機 | 必備欄位 | 說明 |
 |---|---|---|---|
 | `system` | 首行 | `subtype:"init"`、`session_id` | 會話建立；`model`、`cwd`、`tools` 建議提供 |
+| `system`（重試） | 主對話請求每次重試等待前（D-110 實作後） | `subtype:"api_retry"`、`attempt`、`max_retries`、`retry_delay_ms`、`error_status`、`error`、`uuid`、`session_id` | 選用 `no_response`、`usage_limit`；欄位定義以 REQ-168 FR-168-29 為準；text／json 輸出不含此事件 |
 | `assistant` | 每個完整助手訊息 | `message`（含 `role:"assistant"`、`content[]`、`model`、`usage`）、`session_id` | `content[]` 元素型別至少含 `text`；tool_use 時為 `{type:"tool_use", id, name, input}` |
 | `user` | tool_result 回灌 | `message`（含 `role:"user"`、`content[]`，元素 `{type:"tool_result", tool_use_id, content, is_error?}`）、`session_id` | 與前一個 tool_use 以 `tool_use_id` 配對 |
 | `stream_event` | 僅 `--include-partial-messages` | `event`（原始 API 事件） | `event.type` 至少含 `message_start`、`content_block_start`、`content_block_delta`、`content_block_stop`、`message_delta`、`message_stop`；文字增量位於 `event.delta.text`（`delta.type="text_delta"`） |
 | `result` | 最終行（唯一） | `subtype`、`is_error`、`num_turns`、`duration_ms`、`total_cost_usd`、`usage`、`result`、`session_id` | `subtype` ∈ `success` 或錯誤子型別；消費者以此判斷成敗 |
 
-順序與不變量（2026-12-20 修訂）：每輪 `system → (assistant|user|stream_event)* → result`；text 輸入恰好一輪（一個 `result`），stream-json 輸入每則使用者訊息一輪；最後的 `result` 為最後一行；exit code 與 `result.is_error` 一致（false→0）。
+順序與不變量（2026-12-20 修訂；2026-12-22 加入 api_retry）：每輪 `system/init → (assistant|user|stream_event|system/api_retry)* → result`；text 輸入恰好一輪（一個 `result`），stream-json 輸入每則使用者訊息一輪；最後的 `result` 為最後一行；exit code 與 `result.is_error` 一致（false→0）。
 
 消費者須容忍未知 type／未知欄位；生產端不得省略上述必備欄位；`stream_event` 不保證與 `assistant` 的一一對應（串流為原始事件，assistant 為彙總）。
 
@@ -83,7 +85,7 @@ AC-012-02: `ommd -p --output-format json "1+1=?"` → stdout 為單一 JSON 物�
 AC-012-03: 在無 TTY（`</dev/null`）且未設定任何互動環境時執行 `ommd -p "hi"`，5 秒內退出、無信任/權限互動提示（以 pty 與非 pty 兩種方式驗證 data 流不含提示字串）；原「跳過工作區信任對話」條款併入本條。
 AC-012-04: hooks/腳本可由環境偵測非互動模式（`OMD_NONINTERACTIVE=1` 存在）；名稱已定案（2026-12-05 PM 回補裁決，見 handoff/SA-165-ruling-ack-reply.md §REQ-012：與實作及 `OMD_SETTINGS_FILE`／`OMD_MANAGED_SETTINGS_FILE` 前綴一致）。
 AC-012-05: `ommd --help` 正常印出幫助並 exit 0（非互動情境下不卡住）。
-AC-012-06: `ommd -p --output-format stream-json "hi"` → 每行可被 `jq -c .` 解析；首行 `type=system,subtype=init`；末行 `type=result` 且為唯一 result；全部行序列符合「system → (assistant|user|stream_event)* → result」。
+AC-012-06: `ommd -p --output-format stream-json "hi"` → 每行可被 `jq -c .` 解析；首行 `type=system,subtype=init`；末行 `type=result` 且為唯一 result；全部行序列符合「system/init → (assistant|user|stream_event|system/api_retry)* → result」；沒有發生重試時不得出現 `api_retry`。
 AC-012-07: `ommd -p --output-format stream-json --include-partial-messages "hi"` → 出現至少一個 `stream_event` 且其 `event.type` 為 `content_block_delta`、`event.delta.type` 為 `text_delta`；與 `--output-format text --include-partial-messages` 併用 → exit 2 且 stderr 含 `--include-partial-messages requires --output-format stream-json`。
 AC-012-08: 遷移期（方案 A）：`ommd --print "q"` 仍可用（行為同 `ommd -p "q"`），stderr 印出 deprecated 警告；`ommd --help` 顯示布林 `-p/--print` 與位置參數語法。若 PM 裁決方案 B：`--print "q"` → exit 2 且 stderr 指引改用 `-p`。
 AC-012-09: Mock 端點測試（不依賴真實模型）：以本地 mock HTTP server 固定回應 SSE 串流，驗證 `ommd -p --output-format stream-json` 產生符合「stream-json 事件規格」的序列（init→assistant→result；啟用 partial 時含 stream_event）；欄位缺漏或順序錯誤即 FAIL。
@@ -93,6 +95,7 @@ AC-012-11（2026-12-20 新增）: `ommd -p go --output-format stream-json`（不
   - 下一個 minor：stdout 無輸出，stderr 為 `Error: When using --print, --output-format=stream-json requires --verbose`，exit 1。
   - `ommd -p go --output-format stream-json --verbose` 兩版都正常。
 AC-012-12（2026-12-20 新增）: `--input-format stream-json` 下送兩則使用者訊息 → stdout 有兩個 `result`，各在其輪的 `system/init` 之後（對應 FR-012-07）。
+AC-012-13（2026-12-22 新增，D-110）: mock 端點首次回 503、第二次成功，`ommd -p --output-format stream-json --verbose "hi"` → 首行仍為 `system/init`，`system/api_retry` 在其後，末行為唯一的 `result`；事件內容依 REQ-168 AC-168-42。
 
 # 相依
 - 輸出格式處理系統（文字/JSON/JSONL 序列化）
@@ -100,6 +103,7 @@ AC-012-12（2026-12-20 新增）: `--input-format stream-json` 下送兩則使�
 - 標準輸出/錯誤處理（stdout=payload、stderr=診斷）
 - 提示詞渲染系統（非互動下抑制互動提示）
 - REQ-010-session-resume.md（session_id 欄位來源）
+- REQ-168-unattended-retry-watchdog.md（FR-168-29：`system/api_retry` 事件欄位與時機）
 - BOOT-1 補充（位置參數 prompt 已部署，f1a447a）、BOOT-2（工具迴圈，驗收範圍不變）
 
 # 建議里程碑
@@ -125,3 +129,4 @@ M0 - 基礎運行模式；Redo 後的遷移（方案 A）建議隨下一個 mino
 2026-12-05 SA-012 Redo（PM 裁決，見 handoff/PARITY-pm-followup.md）
 2026-12-05 REQ-012 回補（PM 裁決 SA-165-ruling-ack-reply §REQ-012；BOOT-PROBE bcda9a3 裁決 §4）：`OMMD_NONINTERACTIVE` 回補為 `OMD_NONINTERACTIVE`（FR-012-05、AC-012-04、開放問題命名題）；新增「已知限制」節（total_cost_usd 恆 0.0、cache_*_input_tokens 恆 0、duration_api_ms == duration_ms；計費／計數來源待 REQ-120／OTel 落地；定位為已知限制、非驗收阻塞）；驗收以 `OMD_NONINTERACTIVE` 實測為準，本回補不影響 SA-012 驗收。
 2026-12-20 修訂（SA，PM 裁決 REQ-031 OQ-2／OQ-3，backlog d5db65cdf）：FR-012-07 與不變量改為每輪 init→…→result（stream-json 輸入每則訊息一輪）；FR-012-09／AC-012-10 非法 `--output-format` 改 exit 1；新增 FR-012-10（stream-json 須 `--verbose`，過渡一版）、AC-012-11／12。依據 CC 2.1.353 實測。
+2026-12-22 修訂（SA，PM 裁決 REQ-168 OQ-8，D-110）：FR-012-07、事件表、不變量與 AC-012-06 加入 `system/api_retry`；新增 AC-012-13。首行仍為 `system/init`。依據 https://code.claude.com/docs/en/headless （2026-12-22 讀取）。

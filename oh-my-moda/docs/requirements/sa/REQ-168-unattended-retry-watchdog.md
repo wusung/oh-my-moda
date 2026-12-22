@@ -13,7 +13,7 @@ ommd（oh-my-moda）作為以 `-p` 非互動模式被 agent／CI 驅動的 CLI�
 | 模式 | 條件 | 條文 | 任務 |
 |---|---|---|---|
 | 預設重試 | 未啟用 `CLAUDE_CODE_RETRY_WATCHDOG` | FR-168-16～FR-168-25、AC-168-01、AC-168-18～AC-168-31 | D-106 |
-| 預設重試後續 | 兩種模式；各條另註明 | FR-168-26～FR-168-28、AC-168-32～AC-168-41 | 不屬 D-106；任務編號由 PM 登錄 |
+| 預設重試後續 | 兩種模式；各條另註明 | FR-168-26～FR-168-29、AC-168-32～AC-168-48 | D-108、D-109、D-110（對應見 C 節） |
 | watchdog（選用） | 啟用 `CLAUDE_CODE_RETRY_WATCHDOG` | FR-168-01～FR-168-15、AC-168-02～AC-168-17 | SA-168 |
 
 Claude Code 自 2.1.186 起提供 `CLAUDE_CODE_RETRY_WATCHDOG` 家族環境變數：無人值守（unattended）重試守望模式，涵蓋長等待重試、用量上限等待／放棄、組織額度耗盡立即失敗、529 退避參數化、串流重連上限等語意。本 REQ 規格化 ommd 對應實作。
@@ -21,8 +21,8 @@ Claude Code 自 2.1.186 起提供 `CLAUDE_CODE_RETRY_WATCHDOG` 家族環境變�
 範圍限定：
 
 - **包含**：未啟用 watchdog 時的預設重試（D-106）；watchdog 啟用判定、重試／等待語意、usage-limit 等待與放棄、spend-limit 立即失敗、529 退避參數、串流重連上限、與 fast mode／in-process teammate 的交互條款、可觀測性。
-- **不包含**：dynamic workflows（REQ-160）的 usage-limit pause 語意——已 PM 裁決改 fail-fast；本 REQ 不推翻（workflow `agent()` 不套用 watchdog 的 wait-out，裁決 OQ-4／OQ-6；只套用 B 節預設重試，見 FR-168-25）。fast mode 本身（REQ-085）、權限模型（REQ-153）亦不在此定義。stream-json `retry` 事件型別不在 M2 範圍（OQ-8）。
-- **實測前置**：FR-168-03／FR-168-06／FR-168-08 標記 **blocked-by OQ-3**（moda gateway 實測）；實測通過前不得實作、不得派工。
+- **不包含**：dynamic workflows（REQ-160）的 usage-limit pause 語意——已 PM 裁決改 fail-fast；本 REQ 不推翻（workflow `agent()` 不套用 watchdog 的 wait-out，裁決 OQ-4／OQ-6；只套用 B 節預設重試，見 FR-168-25）。fast mode 本身（REQ-085）、權限模型（REQ-153）亦不在此定義。stream-json 的重試事件 `system/api_retry` 由 D-110 處理（FR-168-29），不屬 D-106 與 SA-168。
+- **實測前置**：OQ-3（moda gateway 實測）是**整個 SA-168** 的前置（PM 2026-12-22）；實測通過前，A 節不得實作、不得派工。FR-168-03／06／08 的 blocked-by 標記保留。B、C 節不受此限（FR-168-29 的 `usage_limit` 除外）。
 
 # Claude Code 行為（含來源）
 
@@ -104,7 +104,10 @@ watchdog 與後續項目的官方依據（2026-12-22 讀取；代號同上，另
 | 同上，只有文字、沒有工具呼叫 | 互動模式：使用者回覆 `continue`。非互動模式主對話與 subagent：自動從部分輸出繼續，用完次數才顯示通知；次數**官方未載明** | [E] |
 | 模型已完成回應後才中斷 | 保留完整回應，回合正常結束 | [E] |
 | 通知在 `-p` 的位置 | text：最後一段文字，後接通知；json／stream-json：放在 `result` 欄位 | [E] |
-| stream-json 的重試事件 | 重試前送出 `system/api_retry` 事件；與 OQ-8 不同，待 PM 裁決 | [H] |
+| stream-json 的重試事件 | 可重試的錯誤在重試前送出 `system/api_retry` 事件，欄位見 FR-168-29 | [H]（Handle API retries） |
+| `error` = `overloaded` | API 回 529 時的 `api_retry` 事件；額度 429 為 `rate_limit` | https://code.claude.com/docs/en/agent-sdk/typescript （SDKAssistantMessageError） |
+| subagent 的重試進度 | 另以 `tool_progress` 事件的 `subagent_retry` 欄位提供 | 同上（SDKToolProgressMessage） |
+| 連線錯誤、逾時、408、一般 5xx 對應的 `error` 值 | 只列出可能值，逐項對應**官方未載明** | — |
 
 額度用盡與暫時性 429 的辨識欄位（非 Claude Code 文件，2026-12-22 讀取）：
 
@@ -140,7 +143,7 @@ FR-168-02～FR-168-15 只在 watchdog 啟用時適用；未啟用時依 B 節。
 - FR-168-11：一連串 429/529 等待之後遇到的第一個 5xx 或斷線，仍須依重試政策處理，不得直接失敗（對齊 2.1.281）；5xx 攜帶的 `Retry-After` 不得被無上限且無提示地 sleep——單次等待最多 **60 秒**（ommd 自訂；官方未載明數值），並記 log。`CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS` 只管 429／529，不能當作此處的上限。
 - FR-168-12：fast mode 下遇 usage-credits limit：本回合降級為標準速度完成，不得以 fast 速度重試觸發同一限制（對齊 2.1.271）。**本 FR 為交互宣告：直接沿用 REQ-085 AC-085-04（usage-credits → 本回合降級標準速度、cooldown 後恢復），不新增 watchdog 專用分支**（OQ-9）。若實作發現 AC-085-04 降級路徑與 watchdog 等待互斥（如 429-wait 進行中觸發降級），停止該項實作並回報 SA/PM 另案裁決，不得自創語意。
 - FR-168-13：watchdog 啟用期間，in-process teammate 的 transcript 不得因重試等待而遺失或清空；retry 通知不得擠出既有訊息（對齊 2.1.260；依賴 REQ-158）。
-- FR-168-14：等待／重試事件必須可觀測：`--debug` log 記錄每次等待的原因分類（capacity／usage-limit／transient-5xx／stream-timeout）、已等待時長、剩餘上限、第幾次重試；不得記錄 prompt、憑證或回應內容。**M2 不新增 stream-json `retry` 事件型別；可觀測性僅走 `--debug` log**（OQ-8；理由：改 REQ-012 stream-json 輸出契約之波及面超出 M2 範圍；日後若有 SDK 消費者需求，走變更控制另案）。
+- FR-168-14：等待／重試事件必須可觀測：`--debug` log 記錄每次等待的原因分類（capacity／usage-limit／transient-5xx／stream-timeout）、已等待時長、剩餘上限、第幾次重試；不得記錄 prompt、憑證或回應內容。stream-json 另有 `system/api_retry` 事件，見 FR-168-29（D-110；取代原「M2 不新增」）。
 - FR-168-15：watchdog 啟用不改變權限語意：`--permission-prompts`、trust、deny 規則、plan mode 之判定一律不受影響（watchdog 僅位於 API 呼叫層）。
 
 ## B. 預設重試（未啟用 watchdog；D-106）
@@ -181,7 +184,15 @@ FR-168-02～FR-168-15 只在 watchdog 啟用時適用；未啟用時依 B 節。
 
 ## C. 預設重試後續（不屬 D-106）
 
-本節是 B 節之後的追加項目，D-106 不得一併實作；實作前以 B 節現文為準。
+本節是 B 節之後的追加項目，D-106 不得一併實作；實作前以 B 節現文為準。三項都排在 D-106 之後。
+
+| 條文 | 驗收 | 任務 |
+|---|---|---|
+| FR-168-26 | AC-168-32、AC-168-33 | D-108 |
+| FR-168-27、FR-168-28 | AC-168-34～AC-168-40 | D-109 |
+| FR-168-29 | AC-168-42～AC-168-47 | D-110 |
+| FR-168-25 的 `agent()` | AC-168-41 | SA-160 |
+| FR-168-29 的 `usage_limit` | AC-168-48 | SA-168 |
 
 - FR-168-26（529 退避變數）：未啟用 watchdog 時，讀取下列變數並套用到 HTTP 529 與 `overloaded_error` 的退避，取代 FR-168-21 末句的「暫不讀取」。其他錯誤的退避不受影響；抖動、次數與 `Retry-After` 規則不變。以 fast mode 送出的請求不套用。無效值依 NFR-168-03 視為未設定，不截斷。
   - `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS`：預設 500，合法範圍 500～32000。
@@ -202,6 +213,49 @@ FR-168-02～FR-168-15 只在 watchdog 啟用時適用；未啟用時依 B 節。
   - 通知位置：互動模式顯示在該段回應之後；`-p` text 印出最後一段文字後接通知；json／stream-json 放在 `result` 欄位，已完成的區塊仍以 `assistant` 事件送出。
   - 模型已完成回應（已收到帶 `stop_reason` 的 `message_delta`）後才中斷：保留完整回應，回合正常結束，不顯示通知。
 - FR-168-27、FR-168-28 只影響串流請求；moda 路徑目前為非串流，不受影響。兩者在 watchdog 啟用時也適用，因此 FR-168-10 的重新串流只用於 FR-168-28 時點之前的失敗。
+- FR-168-29（stream-json 重試事件；D-110）：`--output-format stream-json` 時，主對話的模型請求每次決定重試後、**開始等待前**，向 stdout 送出一行 `system/api_retry` 事件並立即 flush。本條是 FR-168-23 與 AC-168-28「不新增 stream-json 事件」的例外，D-110 實作後以本條為準；FR-168-23 的 stderr 提示照舊。
+
+  欄位名稱與型別依官方（[H] Handle API retries，2026-12-22 讀取），不得增減：
+
+  | 欄位 | 型別 | 內容 |
+  |---|---|---|
+  | `type` | 字串 | 固定 `"system"` |
+  | `subtype` | 字串 | 固定 `"api_retry"` |
+  | `attempt` | 整數 | 本請求的第幾次重試，從 1 起算；與 FR-168-23 提示的 x 相同 |
+  | `max_retries` | 整數 | 此失敗原因允許的重試總數；計算方式見下 |
+  | `retry_delay_ms` | 整數 | 到下次嘗試的毫秒數；為實際等待值，已含 `Retry-After` 與抖動 |
+  | `error_status` | 整數或 null | 失敗嘗試的 HTTP 狀態碼；沒有 HTTP 回應時為 null |
+  | `error` | 字串 | 錯誤分類，對應見下 |
+  | `uuid` | 字串 | 每個事件唯一 |
+  | `session_id` | 字串 | 與同一輪 `system/init` 相同 |
+  | `no_response` | 物件，選用 | 只在失敗的嘗試逾時前未收到回應標頭時提供：`waited_ms`＝該次等了多久，`retry_wait_ms`＝重試將等多久（read timeout 設定值），皆為整數 |
+  | `usage_limit` | 物件，選用 | 只在 watchdog 等待用量上限重置時提供：`resets_at`＝重置時間（Unix 秒），選用 `rate_limit_type`＝上限名稱。屬 SA-168，D-110 不實作 |
+
+  選用欄位不適用時省略，不得輸出 null。
+
+  `error` 與 `error_status` 對應（除 429、529 外，官方未載明，為 ommd 自訂）：
+
+  | 失敗原因 | `error` | `error_status` |
+  |---|---|---|
+  | HTTP 429 | `rate_limit` | 429 |
+  | HTTP 529 | `overloaded` | 529 |
+  | 串流中的 `overloaded_error` 事件 | `overloaded` | 529 |
+  | HTTP 5xx（529 以外） | `server_error` | 實際狀態碼 |
+  | 串流中的 `api_error` 事件 | `server_error` | 500 |
+  | HTTP 408 | `unknown` | 408 |
+  | 連線錯誤（含回應途中斷線） | `unknown` | null |
+  | read timeout（不論是否已收到標頭） | `unknown` | null |
+
+  官方另列的 `authentication_failed`、`oauth_org_not_allowed`、`account_on_hold`、`billing_error`、`invalid_request`、`model_not_found`、`max_output_tokens`、`cloud_credential_error` 對應到 ommd 不重試的錯誤，因此目前不會出現。
+
+  其他規則：
+  - `max_retries`（ommd 自訂算法）：等於 `attempt - 1` 加上此原因目前還允許的重試次數（含本次），因此 `attempt` 不會大於它。例：持續 503 為 1/10、2/10…；首次即 read timeout 為 1/1；4 次 503 後 read timeout 為 5/5。watchdog 下 429／529 不受次數限制時，填非容量錯誤的次數上限（預設 300），此時 `attempt` 可能大於它（SA-168）。
+  - 不會重試時不送事件：不可重試的錯誤、`Retry-After` 大於 60 秒、次數用盡，以及切換到 fallback 模型。
+  - 等待中被中斷時，已送出的事件不收回，也不再送出請求。
+  - text 與 json 輸出不變，不含此事件；互動模式不送。
+  - anthropic 與 moda 兩條請求路徑都適用。
+  - subagent 與輔助模型呼叫（例：prompt hook、auto 模式分類器）的重試不送此事件（ommd 自訂；官方以 `tool_progress` 的 `subagent_retry` 表示 subagent 重試，不在本 REQ 範圍）。
+  - 事件不得含 prompt、憑證、端點網址或端點回應本文；只能有上表欄位。
 
 # 非功能需求 (NFR)
 
@@ -216,7 +270,7 @@ FR-168-02～FR-168-15 只在 watchdog 啟用時適用；未啟用時依 B 節。
 
 # 驗收條件（可測試）
 
-以下皆使用 fake clock + mock HTTP transport 驗證。AC-168-02～AC-168-17 為 watchdog 模式（SA-168）；AC-168-01 與 AC-168-18～AC-168-31 為預設重試（D-106）；AC-168-32～AC-168-41 為後續項目，不屬 D-106。
+以下皆使用 fake clock + mock HTTP transport 驗證。AC-168-02～AC-168-17 為 watchdog 模式（SA-168）；AC-168-01 與 AC-168-18～AC-168-31 為預設重試（D-106）；AC-168-32～AC-168-48 為後續項目，不屬 D-106，任務對應見 C 節。
 
 - AC-168-01：watchdog 未設定 + 首次 429（無 `Retry-After`）、第二次 200 → 重試 1 次後回合正常完成，共送出 2 個請求。
 - AC-168-02：watchdog=1 + usage-limit 429（附 reset = now+5min）+ `MAX_USAGE_LIMIT_WAIT_MS=600000` → 等待至 reset 後自動重試並成功；期間有 `retry.wait` log。
@@ -232,7 +286,7 @@ FR-168-02～FR-168-15 只在 watchdog 啟用時適用；未啟用時依 B 節。
 - AC-168-12：watchdog 長等待期間 in-process teammate transcript 訊息數不減少（對齊 2.1.260）。
 - AC-168-13：watchdog 啟用 + permission deny 規則命中 → 仍 deny；`--permission-prompts` 行為不變。
 - AC-168-14：`CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS=abc`（及 `=0`、負數、及 `CLAUDE_CODE_MAX_RETRIES=0`）→ 啟動即報錯，訊息含變數名、實際值、合法範圍；不 clamp、不靜默、不 panic（NFR-168-03）。529 退避兩個變數與 recheck 的無效值不報錯，見 AC-168-04、AC-168-33。
-- AC-168-15：`--debug` 輸出含每次等待的原因分類、已等待時長、上限、第幾次重試；grep 不到任何憑證字串；stream-json 輸出不含新增 `retry` 事件型別（REQ-012 契約不變）。
+- AC-168-15：`--debug` 輸出含每次等待的原因分類、已等待時長、上限、第幾次重試；grep 不到任何憑證字串；stream-json 除 `system/api_retry`（FR-168-29，D-110）外不新增其他重試事件型別。
 - AC-168-16：等待中送 SIGINT → 立即終止並以非零碼退出（<1s，fake clock 下驗證 sleep 被中斷）。
 - AC-168-17：`CLAUDE_CODE_RETRY_WATCHDOG=ture`（typo）→ 啟動即 fail fast，訊息列出合法 truthy 集合（`1`／`true`／`yes`／`on`，ASCII ci）；`CLAUDE_CODE_RETRY_WATCHDOG=TRUE`／`Yes`／`ON` → 視為 truthy 啟用；`0`／`false`／`no`／`off`／空字串 → 不啟用（OQ-2）。
 
@@ -265,10 +319,17 @@ FR-168-02～FR-168-15 只在 watchdog 啟用時適用；未啟用時依 B 節。
 - AC-168-39（只有文字，`-p`）：完成一個文字區塊後斷線，下一次成功 → 自動繼續並以 0 結束，無通知；持續中斷 → 自動繼續 3 次後以非零碼結束，text 印出最後一段文字後接通知，json 的 `result` 含通知。
 - AC-168-40（回應已完成）：收到帶 `stop_reason` 的 `message_delta` 後斷線 → 回合正常結束，無重送、無通知。
 - AC-168-41（workflow `agent()`；隨 SA-160 驗收）：`agent()` 遇無法辨識的 429 後成功 → 回傳正常結果；遇 `error.type=budget_exceeded` → 只送出 1 個請求，該 agent 標記 failed。啟用 watchdog 時兩者結果相同，持續 429 於預設次數用盡後失敗。
+- AC-168-42（D-110；事件內容）：`-p --output-format stream-json --verbose`，首次 503、第二次 200 → 首行為 `system/init`，其後恰一個 `api_retry`，再來是 `assistant` 與 `result`。該事件的鍵恰為 `type`、`subtype`、`attempt`、`max_retries`、`retry_delay_ms`、`error_status`、`error`、`uuid`、`session_id`；值為 `attempt=1`、`max_retries=10`、`error_status=503`、`error="server_error"`，`retry_delay_ms` 為 500～625 的整數，`session_id` 與 init 相同。
+- AC-168-43（D-110；分類）：429、529、`overloaded_error` 事件、502、`api_error` 事件、408、連線重置、read timeout 各發生一次後成功 → `error` 與 `error_status` 符合 FR-168-29 對應表；null 以 JSON null 輸出，不得省略。
+- AC-168-44（D-110；`no_response`）：未收到標頭即 read timeout → 事件含 `no_response.waited_ms` 與 `no_response.retry_wait_ms`（整數），`max_retries=1`；收到標頭後才 read timeout、連線被拒、503 → 都沒有 `no_response` 鍵。
+- AC-168-45（D-110；時機與次數）：事件在等待開始前即可從 stdout 讀到，早於下一個請求；`Retry-After: 30` 的 429 → `retry_delay_ms` 為 30000～37500。持續 503、無 fallback → 恰 10 個事件，`attempt` 為 1～10，`uuid` 皆不同，之後為 `is_error=true` 的 `result`。400、額度用盡 429、`Retry-After: 61` → 0 個事件。
+- AC-168-46（D-110；其他輸出不變）：同樣先 503 後 200，`--output-format text` 與 `json` 的 stdout 不含 `api_retry`，json 仍為單一合法物件；三種格式的 stderr 都仍有 FR-168-23 的提示。
+- AC-168-47（D-110；安全與路徑）：prompt、API key 與錯誤回應本文各放入唯一標記字串 → `api_retry` 行都不含這些字串。AC-168-42、43、45 對 anthropic 與 moda 路徑各執行一次，結果相同（串流事件兩項只適用 anthropic）。subagent 請求重試時沒有 `api_retry` 事件。
+- AC-168-48（SA-168；`usage_limit`）：watchdog=1，等待用量上限重置 → 事件含 `usage_limit.resets_at`（Unix 秒）；未啟用 watchdog，或啟用但因 503 重試 → 沒有 `usage_limit` 鍵。
 
 # 相依
 
-- REQ-012-non-interactive（`-p` 非互動語義；watchdog 主要服務此場景）
+- REQ-012-non-interactive（`-p` 非互動語義；watchdog 主要服務此場景；`system/api_retry` 的事件序列見 FR-012-07）
 - REQ-085-fast-mode（FR-168-12／AC-168-11 的降級路徑，直接沿用 AC-085-04）
 - REQ-158-agent-teams（FR-168-13 in-process teammate）
 - REQ-006-subagents／REQ-003-task-tool（subagent 執行環境，FR-168-09）
@@ -283,7 +344,7 @@ FR-168-02～FR-168-15 只在 watchdog 啟用時適用；未啟用時依 B 節。
 # 相關但不在本 REQ 範圍
 
 - REQ-160-dynamic-workflows 的 usage-limit pause → fail-fast 裁決**不推翻**：watchdog wait-out 僅適用於一般 turn（`-p` 主對話）的 API 呼叫層；workflow `agent()` 對額度錯誤維持 fail-fast（OQ-4／OQ-6）。2026-12-22 PM 裁決 `agent()` 套用預設重試，REQ-160 FR-160-13 已加註；fail-fast 語意不變。
-- stream-json `retry` 事件型別：M2 不新增（OQ-8；官方已有 `system/api_retry`，是否對齊待 PM 裁決）；可觀測性僅 `--debug` log。未來若有 SDK 消費者需求，走變更控制另案。
+- subagent 重試進度的 stream-json 事件（官方 `tool_progress` 的 `subagent_retry`）：不在本 REQ；主對話的 `system/api_retry` 見 FR-168-29。
 - REQ-162-otel-metrics：重試次數計入 telemetry 指標屬該 REQ 範疇。
 - Fast mode 本體（REQ-085）、429→標準速降級實作為該 REQ 範圍；本 REQ 僅定義 watchdog 交互宣告。
 - `CLAUDE_CODE_MAX_RETRIES` 的 CLI 旗標化、文件化屬 CLI 介面整備，另議。
@@ -293,13 +354,14 @@ FR-168-02～FR-168-15 只在 watchdog 啟用時適用；未啟用時依 B 節。
 
 **M2**（PM 裁決，2026-12-05）。M2 內順序：**SA-154 → SA-163 → SA-168**（不插隊；SA-168 於 SA-163 之後）。
 
-D-106（預設重試）不受上述順序與下列前置限制，由 PM 改回 Pending 後即可排程。
+D-106（預設重試）不受上述順序與下列前置限制，可直接排程。D-108、D-109、D-110 都以 D-106 為前置，不受 SA-168 的前置限制。
 
 **SA-168（watchdog）派工前置**（缺一不可）：
 1. PM 裁決合入 main（`handoff/SA-168-pm-ruling.md`，commit `aa02761`）；
 2. 本 REQ 依裁決修訂合入 main（本次修訂）；
-3. **OQ-3 實測通過（僅 FR-168-03／06／08 需要）**；實測由 Lead 指派（需 moda 端配合或測試額度），報告落 `handoff/` 或 `docs/`，PM 依報告終裁；
-4. Lead 排程。
+3. **OQ-3 實測通過（整個 SA-168 的前置，PM 2026-12-22；不再只限 FR-168-03／06／08）**；實測由 Lead 指派（需 moda 端配合或測試額度），報告落 `handoff/` 或 `docs/`，PM 依報告終裁；
+4. D-106 合入 main（共用錯誤分類與退避）；
+5. Lead 排程。
 
 # 裁決紀錄（2026-12-05，PM；原「開放問題」章節全部結案）
 
@@ -322,6 +384,13 @@ D-106（預設重試）不受上述順序與下列前置限制，由 PM 改回 P
 3. OQ-7 部分修改：529 退避兩個變數與 recheck 的無效值視為未設定，並在 stderr 警告；其餘變數維持啟動即報錯。
 4. OQ-3 準則 (c) 不變：spend-limit 立即失敗，無法區分時亦同。等待改為無上限後，這條更重要。
 
+**2026-12-22 PM 裁決（二）**（出處：`handoff/D-110-api-retry-event-sa.md`）：
+
+5. OQ-8 改為對齊官方：stream-json 新增 `system/api_retry` 事件（FR-168-29，D-110），不併入 D-106。理由：官方消費端已有此格式，且屬純新增。
+6. 四個自訂值核准：watchdog 下 429／529 退避沿用 500 ms 起、32000 ms 封頂加抖動（FR-168-05）；watchdog 下 5xx 的 `Retry-After` 單次最多等 60 秒（FR-168-11）；只有文字時自動繼續每回合最多 3 次（FR-168-28）；被放棄的部分文字依三種方式顯示（FR-168-27）。
+7. OQ-3 gateway 實測改為整個 SA-168 的前置，不再只限 FR-168-03／06／08。理由：等待變成無上限後，辨識不出額度錯誤就會一直等。
+8. 任務編號：FR-168-26 → D-108；FR-168-27、28 → D-109；FR-168-29 → D-110。三者都排在 D-106 之後。
+
 **2026-12-05 裁決：**
 
 - **OQ-1 — 預設值**〔已由 2026-12-22 裁決 2 取代，保留供查〕：採 ommd 自訂保守預設，全數可 env 覆寫，文件化為 ommd 自訂值（非 CC 實測值）；日後 CC 公布預設值時以 CC 為準再評估調整。
@@ -335,12 +404,12 @@ D-106（預設重試）不受上述順序與下列前置限制，由 PM 改回 P
   | `CLAUDE_CODE_RETRY_WATCHDOG_MAX_SUBAGENT_MODEL_LIMIT_WAIT_MS` | 600000（10 分） | subagent model limit 等待上限 |
   不強制使用者明示（強制明示會使無人值守場景 lose-fail）；不沿用臆測的 CC 實測值。
 - **OQ-2 — truthy 集合**：`1`／`true`／`yes`／`on`（ASCII case-insensitive）；falsy＝未設定、空字串、`0`／`false`／`no`／`off`；**其餘任意值 → 啟動 fail fast**，訊息列出合法集合。理由：`RETRY_WATCHDOG=ture` 這類 typo 若靜默視為 false，等同無保護裸跑。
-- **OQ-3 — gateway 訊號（實測前置，非紙上裁決）**：FR-168-03／06／08 標記 blocked-by OQ-3；實測完成前不得派工實作。實測方式：對 moda gateway 實際觸發並擷取 429／529／usage-limit／spend-limit（out-of-credits）回應，記錄 HTTP status、error body 的 type/code/message、`retry-after` 與 `anthropic-ratelimit-*` 類標頭；比對 Anthropic 原生語彙是否同構透傳；實測由 Lead 指派，報告落 `handoff/` 或 `docs/`，PM 依報告終裁。裁決準則：(a) 同構 → FR-168-03/06/08 直接採 status＋error.type；(b) 不同構 → ommd 以 gateway 實測文件定義辨識表，SA 修訂 FR 後 PM 覆核；(c) **spend-limit 與暫時性 usage-limit 無法區分時，一律按 spend-limit 處理（立即失敗）**——無限等待一個永遠不會解除的額度錯誤，比提早失敗更糟。實測結果若顯示 gateway 完全無 usage-limit 訊號，FR-168-06／07 退化為「僅依 `retry-after`／reset 標頭等待」並由 SA 修訂 REQ 註明。
+- **OQ-3 — gateway 訊號（實測前置，非紙上裁決）**〔前置範圍已由 2026-12-22 裁決 7 擴大為整個 SA-168；裁決準則不變〕：FR-168-03／06／08 標記 blocked-by OQ-3；實測完成前不得派工實作。實測方式：對 moda gateway 實際觸發並擷取 429／529／usage-limit／spend-limit（out-of-credits）回應，記錄 HTTP status、error body 的 type/code/message、`retry-after` 與 `anthropic-ratelimit-*` 類標頭；比對 Anthropic 原生語彙是否同構透傳；實測由 Lead 指派，報告落 `handoff/` 或 `docs/`，PM 依報告終裁。裁決準則：(a) 同構 → FR-168-03/06/08 直接採 status＋error.type；(b) 不同構 → ommd 以 gateway 實測文件定義辨識表，SA 修訂 FR 後 PM 覆核；(c) **spend-limit 與暫時性 usage-limit 無法區分時，一律按 spend-limit 處理（立即失敗）**——無限等待一個永遠不會解除的額度錯誤，比提早失敗更糟。實測結果若顯示 gateway 完全無 usage-limit 訊號，FR-168-06／07 退化為「僅依 `retry-after`／reset 標頭等待」並由 SA 修訂 REQ 註明。
 - **OQ-4 — workflow `agent()` 不套用 wait-out**：維持 REQ-160 fail-fast；watchdog wait-out 僅適用於一般 turn（`-p` 主對話）的 API 呼叫層。理由：wait-out 外延會推翻既有裁決且擴大 M2 範圍；確需等待的排程語意屬 dynamic workflows 的 pause 設計，不在本 REQ 範圍。
 - **OQ-5 — 「some usage limits」範圍**：per-model 為主（對齊變數名 `MAX_SUBAGENT_MODEL_LIMIT_WAIT_MS`）；per-org／per-workspace 僅在 OQ-3 實測證明 gateway 可分辨時納入；無法分辨時 FR-168-09 以「gateway 可辨識之最細粒度」表述，不虛構粒度。
 - **OQ-6 — 與 REQ-160 邊界再確認**〔「REQ-160 不需修訂」已由 2026-12-22 裁決 1 取代；wait-out 邊界不變〕：邊界不變：watchdog 位於 API 呼叫層、僅一般 turn 適用；workflow `agent()` 維持 fail-fast；**REQ-160 不需修訂**。日後若要改變，須另案（含 PM 裁決＋REQ-160 修訂）進行，不得在 REQ-168 實作中夾帶。
 - **OQ-7 — 非法 env 值 → fail fast（不 clamp、不靜默）**〔529 退避兩個變數與 recheck 已由 2026-12-22 裁決 3 取代〕：所有等待／重試數值變數（OQ-1 六個＋`CLAUDE_CODE_MAX_RETRIES`）之值非數字、負數或 0 → 啟動即報錯，訊息含變數名、實際值、合法範圍；不得 clamp＋繼續、不得靜默忽略、不得 panic。0 視為非法（0 次等待會靜默退化為現狀行為，違反明示性）。已寫入 NFR-168-03 定案。
-- **OQ-8 — stream-json 不新增 `retry` 事件**：M2 不新增 `retry` 事件；可觀測性僅走 `--debug` log（FR-168-14／NFR-168-04）。理由：改 REQ-012 stream-json 輸出契約波及所有 SDK 消費者，M2 不擴範圍；AC-168-15 已足以驗收可觀測性。日後若有 SDK 消費者需求，走變更控制另案。
+- **OQ-8 — stream-json 不新增 `retry` 事件**〔已由 2026-12-22 裁決 5 取代，保留供查〕：M2 不新增 `retry` 事件；可觀測性僅走 `--debug` log（FR-168-14／NFR-168-04）。理由：改 REQ-012 stream-json 輸出契約波及所有 SDK 消費者，M2 不擴範圍；AC-168-15 已足以驗收可觀測性。日後若有 SDK 消費者需求，走變更控制另案。
 - **OQ-9 — fast mode 降級沿用 REQ-085 AC-085-04**：FR-168-12 視為「AC-085-04（usage-credits → 本回合降級標準速度、cooldown 後恢復）在 watchdog 啟用情境下仍適用」的交互宣告，**不新增 watchdog 專用分支**。若實作發現 AC-085-04 降級路徑與 watchdog 等待互斥（如 429-wait 進行中觸發降級），停止該項實作並回報 SA/PM 另案裁決，不得自創語意。
 
 # 變更紀錄
@@ -349,3 +418,4 @@ D-106（預設重試）不受上述順序與下列前置限制，由 PM 改回 P
 - 2026-12-05 依 PM 裁決修訂（SA-168 裁決，`handoff/SA-168-pm-ruling.md`）：OQ-1 預設值定案（寫入 FR-168-04/05/06/07/09）；OQ-2 truthy 集合與 fail fast（FR-168-01）；OQ-3 FR-168-03／06／08 標記 blocked-by＋spend-limit 無法區分時立即失敗（FR-168-08）；OQ-4／OQ-6 workflow `agent()` 不套用、REQ-160 不修訂；OQ-5 subagent 語意改為「gateway 可辨識最細粒度、per-model 為主」；OQ-7 NFR-168-03 定案為啟動 fail fast；OQ-8 明示 M2 不新增 stream-json `retry` 事件；OQ-9 FR-168-12 改為交互宣告；FR-168-09 OQ 引用編號修正（原誤引 OQ-6 → OQ-5）；AC-168-05/14/15 修訂、新增 AC-168-17；里程碑 M2（順序 SA-154 → SA-163 → SA-168）與派工前置四項；「開放問題」章節改為「裁決紀錄」。
 - 2026-12-22 依 `handoff/D-106-clarify-sa.md` 修訂（D-106）：FR 分為 A. watchdog 模式與 B. 預設重試；FR-168-01 末句、FR-168-16、AC-168-01 由「不新增重試」改為對標 Claude Code 的預設重試；新增 FR-168-17～25、AC-168-18～31 與官方依據表；更新功能描述的過期現況（D-048 已有 503／529／overloaded 重試）；NFR-168-02 補預設模式的嘗試次數上界。OQ-1～OQ-9 未變更。
 - 2026-12-22 依 `handoff/SA-168-official-defaults-sa.md` 修訂（SA-168）：A 節預設值改採官方值（FR-168-04～07、09、11）；NFR-168-02、NFR-168-03、AC-168-04、07、08、10、14 同步；FR-168-25 寫入 `agent()` 裁決；新增 C 節 FR-168-26～28、AC-168-32～41（不屬 D-106）與官方依據表；裁決紀錄新增 2026-12-22 段，舊裁決標示取代關係。FR-168-16～24、AC-168-01、AC-168-18～31 未變更。
+- 2026-12-22 依 `handoff/D-110-api-retry-event-sa.md` 修訂（D-110）：新增 FR-168-29、AC-168-42～48（`system/api_retry`）；FR-168-14、AC-168-15 改為指向 FR-168-29；C 節加任務對應表；OQ-3 前置範圍擴大為整個 SA-168；裁決紀錄新增第 5～8 點；同步 REQ-012。FR-168-16～24、AC-168-01、AC-168-18～31 未變更。
