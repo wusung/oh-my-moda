@@ -332,7 +332,7 @@ fi
 # ── 正式版 ──────────────────────────────────────────────────────────────
 #   主線：只打最舊的待正式線（依序）；條件：①最新 rc 已部署（通過驗證）
 #        ②最新 rc 的合併清單不含計畫排除的任務合併（上一個主線正式版已出貨的除外，與 revert 規則相同），也不含 main 已 revert 的合併
-#          ——兩者都由下一個 rc 在分支上 revert；③回歸沒有新失敗 ④任務皆 Done／Redo，且判定晚於本 rc 部署（scripts/py/promote_gate.py）
+#          ——兩者都由下一個 rc 在分支上 revert；③回歸沒有新失敗（已登錄「非產品回歸」的扣除：scripts/py/regress_waive.py） ④任務皆 Done／Redo，且判定晚於本 rc 部署（scripts/py/promote_gate.py）
 #        ⑤已過 PROMOTE_AFTER 點、今天主線正式版數未達上限（0＝不限）。hotfix：①③＋任務皆 Done（同樣須晚於 rc 部署）＋時間窗（不受每日上限）。
 promote_check() { # <版號> <mainline|hotfix> → 「OK <rc> <hash>」或「WAIT／SKIP 原因」
   local v=$1 SV s H rt
@@ -346,6 +346,7 @@ promote_check() { # <版號> <mainline|hotfix> → 「OK <rc> <hash>」或「WAI
       else echo "WAIT v$SV 含 main 已 revert 的合併（$mr），等 revert 後的候選版"; fi; return; fi; fi
   rt=$(g show "main:$RS/docs/bootstrap/regress-$H.md" 2>/dev/null | tail -1)
   [ -n "$rt" ] || { echo "WAIT v$SV（$H）的回歸還沒跑完"; return; }
+  rt=$(python3 -I "$ROOT/scripts/py/regress_waive.py" --root "$ROOT" verdict "v$SV" "$rt")   # 扣除已登錄「非產品回歸」（rc＋項目都相符；REGRESS-verdict-gate 第 1 點）；其餘照擋
   [[ $rt == "REGRESS PASS" || $rt == *"新出現：無）" ]] || { echo "WAIT v$SV 回歸有新失敗（$rt），等 triage 修正後的候選版"; return; }
   python3 -I "$ROOT/scripts/py/promote_gate.py" --repo "$ROOT" --backlog "$RS/docs/requirements/backlog.md" --line "$v" --rc "v$SV" --hash "$H" --stamp "${s##* }" --kind "$2" --ids "$(rc_field "v$SV" 任務)"; }   # ④判定須晚於 rc 部署
 promote_window() { # 主線時間窗與每日上限 → 空字串＝可打，否則印 WAIT 原因
