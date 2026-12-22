@@ -87,7 +87,14 @@ pub(crate) async fn run(
         command_failed = failed;
         installed_from = Some(path);
     } else {
-        // 純外掛名稱：從市場來源註冊（不下載，亦無 install 命令可執行）
+        // 純外掛名稱：先查已註冊的 marketplace，查無則報錯並回非零、不寫 registry。
+        // name@marketplace 已明確指定來源，不走 marketplace 名稱查找（保留 SA-130 行為）。
+        if !plugin.contains('@') && !is_plugin_in_marketplace(&name) {
+            eprintln!(
+                "✘ Failed to install plugin \"{name}\": Plugin \"{name}\" not found in any configured marketplace."
+            );
+            std::process::exit(1);
+        }
         if !json {
             println!("註冊外掛 '{}'（來源：{}）", name, source);
         }
@@ -350,6 +357,17 @@ fn parse_plugin_spec(spec: &str) -> (String, String) {
     } else {
         (spec.to_string(), "default".to_string())
     }
+}
+
+/// 查詢已註冊的 marketplace 是否包含指定名稱的外掛。
+///
+/// 目前 marketplace 客戶端尚未落地（`commands/plugin/marketplace.rs` 僅為樁碼），
+/// 沒有可查詢的外掛索引，因此暫時視為「任何名稱皆不在 marketplace 中」。
+/// 待 marketplace 客戶端實作後，此處即可改為真正的查詢；屆時純名稱安裝
+/// 在 marketplace 找得到名稱時即可回傳 `true`，進而正常註冊（rc=0）。
+pub(crate) fn is_plugin_in_marketplace(_name: &str) -> bool {
+    let _ = _name;
+    false
 }
 
 pub(super) mod git_install;
