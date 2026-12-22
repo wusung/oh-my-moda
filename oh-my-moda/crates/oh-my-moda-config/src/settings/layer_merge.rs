@@ -114,6 +114,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     overlay_model(&mut base.model, managed);
     overlay_permissions(&mut base.permissions, managed);
     base.skill_overrides.extend(managed.skill_overrides.clone());
+    base.skill_listing.overlay(&managed.skill_listing);
     base
 }
 

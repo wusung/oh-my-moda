@@ -7,7 +7,7 @@
   "oh-my-moda/crates/oh-my-moda-config/src/settings/tests.rs": 1364
  },
  "fn": {
-  "oh-my-moda/crates/oh-my-moda-agent/src/agent.rs::run": 106,
+  "oh-my-moda/crates/oh-my-moda-agent/src/agent.rs::run": 103,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call": 108,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run": 131,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run_streaming": 204,
