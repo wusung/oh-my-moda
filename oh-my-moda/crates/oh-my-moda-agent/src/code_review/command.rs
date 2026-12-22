@@ -13,7 +13,7 @@ use super::args::{self, ReviewArgs};
 use super::git::ReviewEnv;
 use super::session::SessionState;
 use super::target::{self, Target};
-use super::{comment, engine, fix, format, ultra};
+use super::{comment, engine, fix, format, review_rules, ultra};
 
 /// `/code-review ultra` 不支援的旗標訊息（`--post` 請改用 `ommd ultrareview <PR> --post`）。
 pub const ULTRA_FLAGS_UNSUPPORTED: &str =
@@ -53,15 +53,26 @@ pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<String> {
     let resolved = ctx.state.lock().expect("code-review session lock").resolve(&args);
     let target = target::classify(&ctx.env, args.target.as_deref()).map_err(|e| anyhow::anyhow!("{e}"))?;
     let diff = target::collect(&ctx.env, &target).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let mut findings = engine::run_review(ctx.model.clone(), &resolved.plan, &diff.diff, ctx.claude_md.as_deref())
-        .await
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let rules = review_rules::collect(&ctx.env, &diff.diff);
+    let review_md = rules.prompt();
+    let mut findings = engine::run_review(
+        ctx.model.clone(),
+        &resolved.plan,
+        &diff.diff,
+        ctx.claude_md.as_deref(),
+        review_md.as_deref(),
+    )
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))?;
     if let Some(path) = &diff.path_filter {
         findings.retain(|f| target::in_path(&f.finding.file, path));
     }
     let shown = format::select(findings, resolved.show_nits, resolved.show_pre_existing, resolved.max_findings);
     let header = format!("Code review ({} effort) of {}:", resolved.level.as_str(), diff.description);
     let mut out = format::render(&header, &shown);
+    if let Some(summary) = rules.summary() {
+        out.push_str(&format!("\n\n{summary}"));
+    }
     finish(ctx, &args, &target, &diff, &shown.findings, &mut out).await?;
     Ok(out)
 }
@@ -72,7 +83,7 @@ async fn run_ultra(ctx: &Context<'_>, args: &ReviewArgs) -> anyhow::Result<Strin
     let rules = ultra::with_repo_rules(&ctx.env, ctx.claude_md.as_deref());
     let report = ultra::run(ctx.model.clone(), &ctx.env, args.target.as_deref(), rules.as_deref(), timeout)
         .await
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    .map_err(|e| anyhow::anyhow!("{e}"))?;
     Ok(ultra::render_text(&report))
 }
 

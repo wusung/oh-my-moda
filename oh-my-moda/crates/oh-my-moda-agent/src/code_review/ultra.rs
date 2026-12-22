@@ -149,7 +149,7 @@ pub async fn run(
         return Ok(report);
     }
     let work = async {
-        let outcomes = engine::run_reviewers(&model, &plan, &diff.diff, rules).await;
+        let outcomes = engine::run_reviewers(&model, &plan, &diff.diff, rules, None).await;
         let mut all = Vec::new();
         let mut ok = 0;
         for (reviewer, result) in outcomes {
@@ -168,7 +168,7 @@ pub async fn run(
         if findings.is_empty() {
             return Ok(findings);
         }
-        Ok(engine::verify_findings(&model, &diff.diff, findings).await)
+        Ok(engine::verify_findings(&model, &diff.diff, findings, None).await)
     };
     let findings = tokio::time::timeout(timeout, work).await.map_err(|_| UltraError::Timeout(timeout))??;
     report.findings = format::select(findings, true, true, None).findings;
