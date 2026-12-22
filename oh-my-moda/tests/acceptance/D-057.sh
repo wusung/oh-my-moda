@@ -2,7 +2,7 @@
 # 驗收腳本 D-057（`-p` 套用 `--permission-mode`，CLI 優先於 settings defaultMode）。用法：bash <本檔> <沙盒路徑> [執行檔名，預設 ommd]
 # 依據：docs/requirements/backlog.md D-057 列＋/home/ubuntu/Workspace/oh-my-moda/handoff/RC13-accept-qa.md 項目 2（a～e）。
 # 127.0.0.1 stub：主迴圈第一輪回 tool_use（bash `echo hello` 或 write <proj>/<檔>；工具名／參數名取自請求的 tools），
-#   收到 tool_result 後回 D057-DONE；分類器請求（prompt 含 "permission classifier"）一律回 "deny" 並計數。
+#   收到 tool_result 後回 D057-DONE；分類器請求（提示含 "You are a permission classifier"；D-070 起拒絕訊息也有 "permission classifier"，不能只比對該詞）一律回 "deny" 並計數。
 # 金鑰隨機；HOME＝沙盒假 HOME；OMMD_MODEL＝stub 清單內的 id（D-064 起未設模型不送請求）。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
@@ -59,7 +59,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("content-length") or 0))
         req = json.loads(raw or b"{}"); model = req.get("model", ""); sc = json.load(open(SCEN))
-        if b"permission classifier" in raw:
+        if b"You are a permission classifier" in raw:
             self.log({"method": "POST", "path": self.path, "kind": "classifier"})
             blocks, stop = [{"type": "text", "text": "deny"}], "end_turn"
         else:

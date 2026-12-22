@@ -10,6 +10,9 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+# 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER（例 0.9.0-rc.5）時版本不符即停止
+VER=$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1); echo "受測執行檔：$(command -v "$BIN")；$VER"
+[ -z "${QA_EXPECT_VER:-}" ] || [ "${VER##* }" = "$QA_EXPECT_VER" ] || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
 
 ROOT="$SB/acc-d053-$$"; mkdir -p "$ROOT/out" "$ROOT/bin" || exit 2
 export HOME="$SB/D-053-home-$$"; mkdir -p "$HOME"
@@ -114,15 +117,34 @@ if [[ "$U1" == "$OB/as1/D053-DISCOVERED-authorize?"* ]] && grep -q 'oauth-protec
   ok 5 "stub GET：$GETS；授權 URL 取自 authorization_endpoint：${U1%%\?*}；404 伺服器退回 ${U3%%\?*}，stderr「$NOTE3」"
 else ng 5 "成功案例 URL='$U1'；GET=$GETS｜404 案例 URL='$U3' 註明='$NOTE3'"; fi
 
-# 6 websocket：要嘛支援，要嘛在 add 時拒絕（不可「可註冊但健康檢查不支援」）
+# 6 websocket（REQ-066 FR-066-04 重裁、AC-066-04(a)～(d)；D-087 合入前 ws 為過渡期拒絕）
 newproj ws
+inall() { jq -e --arg n "$1" '[.. | objects | select(has($n))] | length > 0' "$HOME/.ommd.json" .mcp.json 2>/dev/null | grep -q true && echo 有 || echo 無; }
+aj() { local n=$1 j=$2; timeout 30 "$BIN" mcp add-json "$n" "$j" </dev/null > "$ROOT/out/aj-$n.txt" 2>&1; RC=$?; MSG=$(head -200 "$ROOT/out/aj-$n.txt" | oneline 260); INCFG=$(inall "$n"); }
 timeout 30 "$BIN" mcp add --transport ws w1 ws://127.0.0.1:9/x </dev/null > "$ROOT/out/ws1.txt" 2>&1; C1=$?; R1=$(head -200 "$ROOT/out/ws1.txt")
-timeout 30 "$BIN" mcp add w2 wss://127.0.0.1:9/x </dev/null > "$ROOT/out/ws2.txt" 2>&1; C2=$?; R2=$(head -200 "$ROOT/out/ws2.txt")
-timeout 30 "$BIN" mcp add-json w3 '{"type":"websocket","url":"ws://127.0.0.1:9/x"}' </dev/null > "$ROOT/out/ws3.txt" 2>&1; C3=$?; R3=$(head -200 "$ROOT/out/ws3.txt")
-G3=$(timeout 30 "$BIN" mcp get w3 </dev/null 2>&1 | head -200 | grep -E '傳輸|健康檢查' | oneline 160)
-if [ "$C1" != 0 ] && [ "$C2" != 0 ] && grep -q 'stdio、sse、http' <<<"$R1" && [ "$C3" != 0 ]; then
-  ok 6 "add --transport ws rc=$C1、add wss:// rc=$C2（「$(oneline 90 <<<"$R1")」）；add-json type=websocket rc=$C3"
-else ng 6 "add --transport ws rc=$C1、add wss:// rc=$C2（「$(oneline 90 <<<"$R1")」）；但 add-json type=websocket rc=$C3「$(oneline 110 <<<"$R3")」，get w3：$G3"; fi
+timeout 30 "$BIN" mcp add w2 wss://127.0.0.1:9/x </dev/null > "$ROOT/out/ws2.txt" 2>&1; C2=$?
+if [ "$C1" != 0 ] && [ "$C2" != 0 ] && grep -q 'stdio、sse、http' <<<"$R1" && [ "$(inall w1)$(inall w2)" = 無無 ]; then
+  ok 6 "mcp add --transport ws rc=$C1、add wss:// rc=$C2，皆未寫入設定（「$(oneline 90 <<<"$R1")」）"
+else ng 6 "mcp add --transport ws rc=$C1、add wss:// rc=$C2；設定含 w1=$(inall w1) w2=$(inall w2)"; fi
+# (a) websocket：exit 1、設定沒有 bad（a1）；訊息含 unknown "type" 與 "ws"（a2）
+aj bad '{"type":"websocket","url":"wss://example.invalid/mcp"}'
+{ [ "$RC" = 1 ] && [ "$INCFG" = 無 ]; } && ok 6a1 "add-json websocket rc=1、設定沒有 bad" || ng 6a1 "add-json websocket rc=$RC、設定含 bad=$INCFG"
+{ grep -qF 'unknown "type"' <<<"$MSG" && grep -qF '"ws"' <<<"$MSG"; } && ok 6a2 "訊息含 unknown \"type\" 與 \"ws\"：$MSG" || ng 6a2 "訊息缺 unknown \"type\" 或 \"ws\"，實際：$MSG"
+# (b) ws 過渡期：exit 1、設定沒有 ws1（b1）；說明不支援 WebSocket（b2）；訊息含伺服器名稱 ws1（b3）
+aj ws1 '{"type":"ws","url":"wss://example.invalid/mcp"}'
+{ [ "$RC" = 1 ] && [ "$INCFG" = 無 ]; } && ok 6b1 "add-json ws rc=1、設定沒有 ws1" || ng 6b1 "add-json ws rc=$RC、設定含 ws1=$INCFG"
+grep -qE '(尚未|不)支援 WebSocket' <<<"$MSG" && ok 6b2 "訊息說明不支援 WebSocket：$MSG" || ng 6b2 "訊息未說明不支援 WebSocket：$MSG"
+grep -qw ws1 <<<"$MSG" && ok 6b3 "訊息含伺服器名稱 ws1" || ng 6b3 "訊息沒有伺服器名稱 ws1，實際：$MSG"
+# (c) stdin
+echo '{"command":"true"}' | timeout 30 "$BIN" mcp add-json piped - > "$ROOT/out/aj-piped.txt" 2>&1; RC=${PIPESTATUS[1]}
+LP=$(timeout 30 "$BIN" mcp list </dev/null 2>&1 | head -200 | grep -E '^piped ' | oneline 100)
+{ [ "$RC" = 0 ] && [ "$(inall piped)" = 有 ] && [ -n "$LP" ]; } && ok 6c "stdin 註冊 rc=0；list：$LP" || ng 6c "stdin rc=$RC 設定含=$(inall piped) list=$LP｜$(oneline 160 <"$ROOT/out/aj-piped.txt")"
+# (d) http／streamable-http／sse
+R6D=""; B6D=0
+for t in http streamable-http sse; do n="d-$t"; aj "$n" "{\"type\":\"$t\",\"url\":\"http://127.0.0.1:9/mcp\"}"
+  G=$(timeout 30 "$BIN" mcp get "$n" </dev/null 2>&1 | head -200 | sed -n 's/^ *傳輸：//p'); w=${t#streamable-}
+  R6D="$R6D $t：rc=$RC 設定=$INCFG get 傳輸=$G；"; { [ "$RC" = 0 ] && [ "$INCFG" = 有 ] && [ "$G" = "$w" ]; } || B6D=1; done
+[ $B6D = 0 ] && ok 6d "$R6D" || ng 6d "$R6D"
 
 # 觀察（非本單 AC，lead 裁決 user scope 位置不在 D-053）：user scope 寫入位置
 newproj user

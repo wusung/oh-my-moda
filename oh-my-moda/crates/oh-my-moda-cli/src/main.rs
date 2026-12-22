@@ -38,6 +38,7 @@ mod editor;
 mod interactive;
 mod paste;
 mod prompt_sigint;
+mod retry_setup;
 mod session_helpers;
 mod session_plugins;
 mod setup;
@@ -122,7 +123,7 @@ fn main() {
             std::env::set_var("OMMD_SETTING_SOURCES", sources);
         }
     }
-    apply_max_turns(args.print, args.max_turns); max_tokens::apply_max_tokens(args.print, &args.max_tokens);
+    apply_max_turns(args.print, args.max_turns); max_tokens::apply_max_tokens(args.print, &args.max_tokens); retry_setup::apply();
     if deprecated_print {
         eprintln!("warning: --print with a value is deprecated; use 'ommd -p \"<prompt>\"' instead (removal planned for 0.3.0)");
     }
