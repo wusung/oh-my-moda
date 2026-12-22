@@ -37,17 +37,33 @@
 - 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）。所有指令必須用 Bash tool 實際執行並貼真實輸出。改檔用 Edit／Write 工具，程式碼用 worktree 絕對路徑，交接單用主 tree 絕對路徑。
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
+**追加（rel-triage 2026-12-22 22:28，優先於上面的 Scope 與 Notes）：測試要同時接受新舊提示符**
+
+原因（已用 `git merge-tree` 模擬）：這三個 PR 合入後會被自動挑進 v0.8.0、v0.9.0、v0.10.0。v0.8.0、v0.9.0 仍用 `> `，只等 `❯ ` 的測試會讓那兩條線的 CI 失敗；D-128 測試檔與 backport 不同，挑回 v0.8.0 會 add/add 衝突。
+
+1. `d128_classifier_exact_allow.rs`、`d122_lost_line_after_recap.rs`：等待提示列時，`❯ ` 或 `> ` 任一出現都算。斷言不變。留意 `> ` 是否會比真正的提示列早出現（例如啟動訊息裡的字），會的話改成更準確的判斷。
+2. 同一份測試檔放進兩邊並各自 commit，**兩邊檔案必須逐位元組相同**：
+   - main 分支：RELEASE-v0.8.0-d128-classifier（推到 PR #617，用 task_pr.py open 更新）、RELEASE-v0.8.0-d122-test。
+   - v0.8.0 分支：`<wt>/D-128-backport-v0.8.0`、`<wt>/D-122-backport-v0.8.0`。這次准許在這兩個分支各加一個只改該測試檔的 commit；不要改別的檔，不要 seal，不要 push。
+3. 驗證：兩個測試檔在 main 分支與 v0.8.0 分支各連跑 5 次，貼結果；`git diff <main 分支> <backport 分支> -- <測試檔>` 為空。PR #617 另依 CI 結果。
+4. v0.8.0 兩個分支完成後**立刻**通知，不必等其他項目：`herdr agent prompt wD:p2F0 "D-128、D-122 backport 測試已改為接受新舊提示符，請核對並重新 seal：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-v0.8.0-main-prs-rel-swe-20262225.md"`。rc.17 在等這一步。
+5. **D-123 的 PR 先不要開**，等我通知 rc.17 已出版。它與 v0.8.0 版差 2 行（TLS），太早合入會在 rc.17 衝突。測試照常先跑完。
+
+順序：D-128 兩邊 → D-122 兩邊 → 通知 → D-122 開 PR → D-123 測試。
+
 ## Reply
 
-**進行中（rel-swe-20262225，2026-12-22 21:58）：三個分支已建好並 commit，PR 都還沒開，等 cargo 名額。**
+**進行中（rel-swe-20262225，2026-12-22 22:18）：D-128 的 PR 已開（#617）；D-122、D-123 等 cargo 名額。**
 
-| 分支（基底 main aa66f6c6a） | commit | module_lint 對 main | cargo |
-|---|---|---|---|
-| RELEASE-v0.8.0-d128-classifier | 831d5636d | OK 533 | check 排隊中 |
-| RELEASE-v0.8.0-d122-test | 026250909（只有測試檔） | OK 533 | 未開始 |
-| RELEASE-v0.8.0-d123-update | c633ca801 | OK 537 | 未開始 |
+| 分支（基底 main aa66f6c6a） | PR | commit | module_lint 對 main | check | 測試 |
+|---|---|---|---|---|---|
+| RELEASE-v0.8.0-d128-classifier | **#617** | 831d5636d＋e9eb50cb2 | OK 533 | rc=0 | 完整：2083 passed、0 failed、1 ignored（lib/bins 1307、整合 775、doc 1，皆 rc=0） |
+| RELEASE-v0.8.0-d122-test | 未開 | 026250909，另有 1 行測試改動待 commit | OK 533 | rc=0 | 第 1 次 5 項全部失敗（原因見下），修正後重跑中 |
+| RELEASE-v0.8.0-d123-update | 未開 | c633ca801 | OK 537 | 排隊中 | 未開始 |
 
-- 三個 commit 都保留「(cherry picked from commit …)」行，worktree 乾淨。
+**D-128、D-122 各比 seal 的 commit 多一行測試改動：** main 的 SA-210（2818ccb64）把提示符由 `> ` 改為 `❯ `，兩個 PTY 測試都在等舊提示符。D-122 因此 5 項都以「提示列未出現」失敗，還沒有送出任何輸入。只改等待字串，斷言不變；另開 commit，cherry-pick 的 commit 維持原樣。D-128 在測到失敗前就先改，沒有失敗紀錄。
+
+- 三個 cherry-pick commit 都保留「(cherry picked from commit …)」行。
 - 測試 log：`/tmp/relprs/<d128|d122|d123>-*.log`。若本分頁被關，接手者從這三個 worktree 續做，不必重新 cherry-pick。
 - 推進器把本單 Task ID 讀成 `RELEASE-v0`，回報「沒有 worktree」並要求另建 `RELEASE-v0-rel-swe-20262225`。與本單 Scope 不符，沒有建立。
 

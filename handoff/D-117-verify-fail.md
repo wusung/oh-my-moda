@@ -7,4 +7,16 @@
 
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-117` 重推（PR 更新後重新 review）。只修本任務的問題。
 
+**Lead 裁決（2026-12-22，已讀碼核對，以本節為準）：**
+- 根因在 `Settings::from_obj`：`permissions` 是陣列時仍解析成功。後果不只是繞過守衛：合併時陣列會取代整個物件，使用者層的 `deny` 規則也一起消失。
+- 修法放在 `from_obj`，不要在 `strip()` 裡逐一處理陣列內容：`permissions`、`sandbox` 的值存在但不是 JSON 物件時，一律算該區段解析失敗，走現有的 fail-closed 流程（加入 `failures`、`strip_failed` 移除、權限相關呼叫拒絕）。所有設定層同一規則。
+- 失敗訊息須以 `permissions：`／`sandbox：` 開頭，現有的 fail-closed 判定才會生效。`strip()` 的行為維持不變。
+- 測試（在既有的子模組測試檔）：
+  1. 專案層 `{"permissions":["bypassPermissions"]}` 與 `{"permissions":["default","auto"]}`：模式與 prompts 都沒有放寬，有警告，fail-closed 成立。
+  2. 使用者層有 `deny`，專案層 `permissions` 為陣列（含空陣列）：使用者的 `deny` 仍在。
+  3. `permissions` 為字串、數字、`null`：不放寬，也不會移除使用者的 `deny`。
+  4. `sandbox` 為陣列：fail-closed 成立，使用者層的 `sandbox` 設定仍在。
+  5. 正常物件寫法的既有測試全部通過。
+- 優先序：排在下一個空位的第一順位（D-113、D-121 等本 PR 合入）。
+
 **分類：** 實作缺陷
