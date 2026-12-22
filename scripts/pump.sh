@@ -213,6 +213,7 @@ fi
 while IFS=$'\t' read -r qk qc qp qm; do push "$qk" "$qc" "$qp" "$qm"; done < <(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" scan --batch-state "${prs:-}")
 
 # 1 出版（放在 swe、platform 之後：要知道是否有合併單正在驗證）。正常由 batch-done.sh 觸發，這裡補漏（例：手動合入、出版失敗後修正）
+rs1=""   # 規則 1 本輪是否已背景啟動出版（1b 依此跳過）
 if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.sh 持有同一把鎖）
   lt=$(git -C $ROOT for-each-ref --sort=-taggerdate --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*')
   # tag 打在 release 分支上（不在 main），比較基準改用 main 上最新的切點：rc tag 與 main 的 merge-base 中最新者
@@ -228,22 +229,26 @@ if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.s
       r=$(bash "$ROOT/scripts/release.sh" --dry-check 2>/dev/null | tail -1)
       case "$r" in "RELEASE WOULD-RUN"*)
         setsid nohup bash "$ROOT/scripts/release.sh" >>"$COORD/release.log" 2>&1 </dev/null &
-        log pump "release 啟動：${r#RELEASE WOULD-RUN }（切點 ${lcut:0:7} 之後最舊 ${age}s；收尾中：${FINISHING:-無}）" ;;
+        rs1=1
+        log pump "release 啟動：${r#RELEASE WOULD-RUN }（切點 ${lcut:0:7} 之後最舊 ${age}s；收尾中：${FINISHING:-無}；本輪略過 1b）" ;;
       esac
     fi
   fi
   # 1b 正式版（release.sh --promote 自行檢查：部署中為 rc、每天時間窗、回歸沒有新失敗、本版任務皆已驗收判定）
-  r=$(bash "$ROOT/scripts/release.sh" --promote 2>/dev/null | tail -1)
+  #    規則 1 本輪剛背景啟動出版 → 本輪跳過 1b 與停擺紀錄（不動 promote-wait-ids／promote-frozen），下一輪再判斷：兩者都以 flock -n 取 .release.lock，
+  #    --promote 先搶到時出版印 RELEASE SKIP 已有出版在跑就退出（2026-12-22 連 5 次，v0.8.0-rc.16 晚約 23 分鐘，PUMP-release-lock-race）
+  if [ -z "$rs1" ]; then r=$(bash "$ROOT/scripts/release.sh" --promote 2>/dev/null | tail -1)
   case "$r" in "PROMOTE PASS"*) log pump "正式版：$r" ;; "PROMOTE WAIT"*) [ "$(date +%M)" -lt 10 ] && log pump "正式版等待：${r#PROMOTE WAIT }" ;; esac
   [[ $r =~ 尚未驗收判定：(.*)$ ]] && printf '%s\n' ${BASH_REMATCH[1]} > "$COORD/.pump/promote-wait-ids" || rm -f "$COORD/.pump/promote-wait-ids"   # 規則 6 派 qa 時正式版阻斷項排最前（2026-12-14 SA-248 被擠出 5 項批次）
-  # 1g 正式版安裝（使用者 2026-12-09：「為什麼 swe-ommd 都裝 rc1 版本，能不能調整為 release 版」）：promote 只打 tag，這裡每輪一次把主執行檔換成
-  #    GitHub Release 的正式版 asset（驗 sha256、attestation、--version、commit；原子替換、保留 .prev 可 deploy-ommd.sh --rollback），直到 OK；
-  #    主執行檔已是較新的 rc／手動部署時不覆蓋；asset 未建好 → WAIT 下一輪重試。判斷規則、狀態檔、log 見 scripts/py/install_release.py 檔頭
-  python3 -I "$ROOT/scripts/py/install_release.py" --root "$ROOT" >/dev/null 2>&1
   # 最舊的待正式線已凍結但 rc.1 尚未成功 → 正式版依序停擺；狀態改變才記 log（不另推 triage：已有 RELEASE-fail 單）（審查 M2）
   pf=$COORD/.pump/promote-frozen; mkdir -p "$COORD/.pump"
   if [[ $r == "PROMOTE SKIP"*已凍結* ]]; then [ "$(cat "$pf" 2>/dev/null)" = "$r" ] || { log pump "正式版停擺：${r#PROMOTE SKIP }（較新的線要等它 rc.1 成功或 PM --abandon）"; printf '%s\n' "$r" > "$pf"; }
   else rm -f "$pf"; fi
+  fi
+  # 1g 正式版安裝（使用者 2026-12-09：「為什麼 swe-ommd 都裝 rc1 版本，能不能調整為 release 版」）：promote 只打 tag，這裡每輪一次把主執行檔換成
+  #    GitHub Release 的正式版 asset（驗 sha256、attestation、--version、commit；原子替換、保留 .prev 可 deploy-ommd.sh --rollback），直到 OK；
+  #    主執行檔已是較新的 rc／手動部署時不覆蓋；asset 未建好 → WAIT 下一輪重試。判斷規則、狀態檔、log 見 scripts/py/install_release.py 檔頭
+  python3 -I "$ROOT/scripts/py/install_release.py" --root "$ROOT" >/dev/null 2>&1
 fi
 
 # 1e 下一版規劃（使用者 2026-12-08：「版本有 rc 的時候，就可以規劃新版本了」）：開放線 vX.Y.Z（尚未切 release 分支）出現 → 建規劃單推 PM；

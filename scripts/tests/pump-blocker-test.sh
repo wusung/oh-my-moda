@@ -392,6 +392,35 @@ u "swe_facts swe-77 '$R-wt/ZT-901-swe-11'"; chk "G3 PR 紀錄指向該 worktree�
 swe swe-12 ZT-902 0 $'\n## Reply\n### 結論（請 Lead 裁決）\n已在 main 完整實作，本分支無額外變更。'
 u 'swe_facts swe-12'; chk "G4 派工單 Reply 寫請 Lead 裁決、分支 0 commit → decide（不再以 dev 催 swe，2026-12-14 SA-216）"  bash -c 'grep -q "^decide	ZT-902	" <<<"$1"' _ "$OUT"
 u "python3 -I scripts/py/lead_nudge.py --root \"\$ROOT\" decide swe-12 ZT-902 3"; chk "G5 decide 給 lead 的訊息：結案或重派、關 swe-12 tab、依 backlog 自行派工不請示"  bash -c 'grep -qF "swe-12 回報 ZT-902 無變更" <<<"$1" && grep -qF "herdr tab close 關 swe-12" <<<"$1" && grep -qF "不要請示" <<<"$1" && grep -qF "backlog Pending=3" <<<"$1"' _ "$OUT"
+echo "== L 規則 1／1b 出版鎖競爭（PUMP-release-lock-race 2026-12-22）：規則 1 本輪背景啟動出版 → 1b 本輪不跑 --promote"
+# pump.sh 沒有 dry 模式：抽出「# 1 出版」到「# 1e」之間的規則本體，以假 release.sh（記呼叫、--promote 時試搶鎖）與函式替身執行
+LD=$E/lk; mkdir -p "$LD/scripts/py" "$LD/coord/.pump"
+awk '/^# 1 出版/{f=1} /^# 1e /{f=0} f' "$SRC/scripts/pump.sh" > "$LD/rule1.sh"
+cat > "$LD/scripts/release.sh" <<'EOF'
+#!/usr/bin/env bash
+c=$(dirname "$0")/../calls; lk=$(dirname "$0")/../coord/.release.lock
+case "${1:-}" in
+  --dry-check) echo "RELEASE ${LK_DRY:-WOULD-RUN v0.9.0-rc.1 main abc1234}" ;;
+  --promote) exec 9>"$lk"; flock -n 9 || { echo promote-skip >> "$c"; echo "PROMOTE SKIP 出版進行中"; exit 0; }
+             echo promote >> "$c"; sleep 1; echo "PROMOTE WAIT v0.8.0 尚未驗收判定：ZT-901" ;;
+  "") exec 9>"$lk"; flock -n 9 || { echo publish-skip >> "$c"; exit 0; }; echo publish >> "$c" ;;
+esac
+EOF
+lrun() { rm -f "$LD/calls" "$LD/plog"; LK_DRY=$1 bash -c '
+  ROOT=$1; COORD=$1/coord; RS=oh-my-moda; FINISHING=""
+  log() { echo "[$1] ${*:2}" >> "$ROOT/plog"; }; release_cut() { echo abc1234; }; plan_all() { :; }; batch_open() { :; }
+  git() { case "$*" in *"diff --quiet"*) return 1 ;; esac; }
+  . "$ROOT/rule1.sh"; wait' _ "$LD"; sleep 2; }
+OUT=$(cat "$LD/rule1.sh"); chk "L0 抽出規則 1／1b 本體（含 --promote 與背景出版）"  bash -c 'grep -qF -- "--promote" <<<"$1" && grep -qF "setsid nohup bash" <<<"$1"' _ "$OUT"
+echo "keep" > "$LD/coord/.pump/promote-wait-ids"
+lrun "WOULD-RUN v0.9.0-rc.1 main abc1234"; OUT=$(cat "$LD/calls" "$LD/plog" 2>/dev/null)
+chk "L1 規則 1 本輪已啟動出版 → 出版取得鎖並執行（不是 publish-skip）"  bash -c 'grep -qx publish "$1" && ! grep -qx publish-skip "$1"' _ "$LD/calls"
+chk "L1 1b 本輪不呼叫 --promote"                                       bash -c '! grep -q "^promote" "$1"' _ "$LD/calls"
+chk "L1 patrol.log 記 release 啟動且註明本輪略過 1b"                     grep -qF "本輪略過 1b" "$LD/plog"
+chk "L1 略過 1b 時不動 promote-wait-ids（規則 6 正式版阻斷項排序不中斷）"  bash -c '[ "$(cat "$1")" = keep ]' _ "$LD/coord/.pump/promote-wait-ids"
+lrun "SKIP 沒有新的相關變動"; OUT=$(cat "$LD/calls" "$LD/plog" 2>/dev/null)
+chk "L2 規則 1 本輪沒有啟動出版 → 1b 照常 --promote、不啟動出版"      bash -c 'grep -qx promote "$1" && ! grep -q "^publish" "$1"' _ "$LD/calls"
+chk "L2 1b 的 PROMOTE WAIT 照常寫 promote-wait-ids"                    bash -c '[ "$(cat "$1")" = ZT-901 ]' _ "$LD/coord/.pump/promote-wait-ids"
 ########################################################################
 e2e_safe_end
 e2e_finish
