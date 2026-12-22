@@ -1,6 +1,6 @@
 # REQ-051：safe mode（`--safe-mode`）
 
-**狀態：** 2026-12-23 修訂（SA）。政策與權限規則的保留已由 PM 裁決；OQ-1～OQ-3 待裁決。**任務：** D-174（High，不等本 REQ 的開放問題）。
+**狀態：** 已採用（PM，2026-12-23），OQ-1～OQ-3 已裁決。**任務：** D-174（High，政策、權限與一般設定）、SA-334（Medium，停用自訂項目與環境變數）。
 **相關：** REQ-173（模式閘門）、REQ-167（managed hooks）、REQ-297（設定檔 `env`）、REQ-298（路徑規則）、REQ-293（資料夾信任）、REQ-035（`--agents`）、REQ-008（AGENTS.md）。
 
 # 功能描述
@@ -78,7 +78,10 @@ CC 的 safe mode 照常讀取所有設定檔，只停用上面 D 表的項目：
 - **FR-051-04 保留權限（PM 裁決）**：各層的 `permissions` 規則與閘門照常生效，合併順序與一般模式相同。未信任專案的 allow 規則仍不生效。權限相關的命令列旗標照常。safe mode 的判定結果不得比一般模式寬。
 - **FR-051-05 managed 檔損毀**：safe mode 與一般模式相同，一律 fail-closed。
 - **FR-051-06 managed 檔位置（PM 裁決，兩種模式都適用）**：`/etc/oh-my-moda/managed-settings.json` 存在時一律以它為準。`OMMD_MANAGED_SETTINGS_FILE` 只在它不存在時採用。系統檔存在但無法讀取或解析時 fail-closed，不得改用環境變數指定的檔。
-- **FR-051-07 其他一般設定**：依 OQ-1 裁決。裁決前維持現況，不讀取。
+- **FR-051-07 其他一般設定（PM 裁決，照 CC）**：各層設定檔照常讀取與合併，D 表以外的設定與一般模式相同，包括 `model`、內建輸出樣式、`sandbox`、`defaultMode`、`additionalDirectories`。`env` 於 REQ-297 階段 A（D-145）合入後照常套用。
+  - 使用者或專案設定檔損毀時與一般模式相同：權限 fail-closed，工作階段仍可啟動，並指出損毀的檔案。
+  - safe mode 不執行 `cleanupPeriodDays` 的清理（ommd 自訂：刪除無法復原；CC 未測）。
+  - 設定檔 `env` 內的 `CLAUDE_CODE_SAFE_MODE` 於 D-145 合入後支援；只能啟用，不能關閉命令列的 `--safe-mode`。
 - **FR-051-08 提示**：啟動時說明 safe mode 已啟用、停用哪些項目、哪些仍生效，以及如何關閉。內容必須與實際行為一致；有 managed 設定時，另說明組織政策仍生效。`-p` 印到 stderr（ommd 自訂，沿用現況；CC 不印），stdout 不受影響。
 - **FR-051-09 背景工作階段**：以 safe mode 建立的背景工作階段，重啟或喚醒後仍為 safe mode。
 
@@ -104,21 +107,24 @@ CC 的 safe mode 照常讀取所有設定檔，只停用上面 D 表的項目：
 - AC-051-12（提示）：沒有 managed 設定與有 managed 設定各一次 → 訊息符合 FR-051-08，不得寫「所有設定已停用」或「使用原廠預設值」。`-p --output-format json` 的 stdout 仍是有效 JSON。
 - AC-051-13（沒有設定檔）：沒有任何設定檔時，請求的模型、工具清單與權限判定，相同。
 - AC-051-14（背景）：以 `--bg --safe-mode` 建立後重啟 → AC-051-01 的標記仍不出現。
-- AC-051-15（一般設定）：OQ-1 採 (a) 時，使用者層 `model` → 請求使用該模型；使用者層與 managed 的 `env` → Bash 收到（REQ-297 完成後驗）。
+- AC-051-15（一般設定）：使用者層 `model`、沒有 `--model` → 請求使用該模型，相同。使用者層與 managed 的 `env` → Bash 收到，相同（D-145 合入後驗）。
+- AC-051-16（使用者設定檔損毀）：使用者層設定檔內容為 `{bad`，bypassPermissions 執行 `touch z` → `z` 不存在，訊息含該檔路徑，工作階段正常結束，相同。
+- AC-051-17（不清理）：使用者層 `cleanupPeriodDays: 1`，隔離 HOME 內有 30 天前的工作階段檔 → safe mode 結束後檔案仍在。
+- AC-051-18（設定檔 `env`，D-145 合入後驗）：使用者層 `env` 設 `CLAUDE_CODE_SAFE_MODE=1` → 等同 `--safe-mode`；設為 `0` 並加 `--safe-mode` → 仍為 safe mode。
 
-# 開放問題（待 PM 裁決）
-- **OQ-1：一般設定（G 表）在 safe mode 是否保留。**
-  - **(a) 照 CC 保留（SA 建議）**：safe mode 照常讀取設定檔，只停用 D 表的項目。CC 實測項目全部保留，沒有例外；文件也寫明登入與模型選擇照常。現況還會讓模型寫在設定檔的使用者無法以 `-p --safe-mode` 啟動，除錯工具因此不能用。實作也較單純：載入流程相同，只多一步停用。
-  - (b) 維持 D-096 與 REQ-297 的現行規則，一律不讀：與 CC 不同，而且 FR-051-03、04 已經要讀同一批檔案，須另外逐鍵排除。
-  - 採 (a) 時，REQ-297 的 FR-297-01 與「其他差異」須一併更新。`cleanupPeriodDays` 沒有測到 CC 行為；建議 safe mode 仍不清理舊資料，因為刪除無法復原。
-- **OQ-2：使用者或專案設定檔損毀時，safe mode 如何處理。** CC 兩種模式都警告並繼續。ommd 一般模式的權限區段是 fail-closed。**SA 建議 safe mode 與 ommd 一般模式相同**：工作階段仍可啟動與對話，需要權限的呼叫被拒，並指出損毀的檔案。若改為略過該檔，其中的 deny 規則會消失，與 FR-051-04 衝突。
-- **OQ-3：設定檔 `env` 內的 `CLAUDE_CODE_SAFE_MODE` 是否生效。** CC 會啟用。**SA 建議照 CC**，於 REQ-297 階段 A 之後支援；只能啟用，不能關閉命令列的 `--safe-mode`。
+# 已裁決（PM，2026-12-23）
+- **OQ-1**：一般設定照 CC 保留，只停用 D 表項目（FR-051-07）。D-096「safe mode 略過各層」的舊裁決由本項取代。`cleanupPeriodDays` 的清理仍不執行。
+- **OQ-2**：使用者或專案設定檔損毀時，與 ommd 一般模式相同，權限 fail-closed。略過該檔會使其中的 deny 規則消失，與 FR-051-04 衝突。
+- **OQ-3**：設定檔 `env` 內的 `CLAUDE_CODE_SAFE_MODE` 照 CC 生效，等 D-145 之後支援。
+- `CLAUDE_CODE_SAFE_MODE=on`、`-p` 把提示印到 stderr：核准（ommd 自訂）。
 
 # 建議里程碑
 開放線 v0.11.0。
-- **D-174（High）**：FR-051-03～06、FR-051-08；AC-051-04～10、12、13。
-- **其餘（建議 Medium，另立一項）**：FR-051-01 的環境變數、FR-051-02 的缺口（`AGENTS.md`、MCP、`--agents`）、FR-051-07、FR-051-09。MCP 缺口會讓使用者以為伺服器已停用，建議優先。
+- **D-174（High）**：FR-051-03～08；AC-051-04～10、12、13、15（只含 `model`）、16、17。
+- **SA-334（Medium，前置 D-174）**：FR-051-01、02、09；AC-051-01～03、11、14。MCP 優先，因為使用者會以為伺服器已停用。標「未查」的項目在本項實測。
+- **D-145 合入後**：`env` 的套用與 AC-051-15 的 `env` 部分、AC-051-18；補在 SA-334 或另立一項，由 Lead 決定。
 
 # 變更紀錄
 - 初版：只有「禁用所有自定義」，沒有例外。
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/REQ-051-safe-mode-sa.md ）改寫。依官方文件與 CC 2.1.356 實測列出停用與保留的項目；寫入 PM 對政策、權限、損毀與檔案位置的裁決；新增 `CLAUDE_CODE_SAFE_MODE`；原三項開放問題由 D、K 表與 FR-051-08 回答，不提供自訂停用範圍（CC 沒有）。FR、AC 重新編號。
+- 2026-12-23：PM 採用並裁決 OQ-1～OQ-3。FR-051-07 定案；新增 AC-051-16～18；里程碑對應 D-174、SA-334。

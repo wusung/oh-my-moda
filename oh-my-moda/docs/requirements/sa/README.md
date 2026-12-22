@@ -62,7 +62,7 @@
 |--remote-control-session-name-prefix <prefix>| Related to remote control【來源: claude --help】 | 未實作 | M2 |REQ-048-remote-control-prefix.md|
 |--replay-user-messages| Re-emit user messages from stdin back on stdout【來源: claude --help】 | 未實作 | M2 |REQ-049-replay-user-messages.md|
 |--restricted| Restricted mode: removes the built-in【來源: claude --help】 | 未實作 | M2 |REQ-050-restricted.md|
-|--safe-mode| 停用自訂項目（指示檔、技能、外掛、hooks、MCP 等），組織政策與權限規則照常生效；`CLAUDE_CODE_SAFE_MODE`【來源: https://code.claude.com/docs/en/debug-your-config.md 、cli-reference、env-vars；CC 2.1.356 實測】 | 部分實作（政策與權限規則失效，D-174；AGENTS.md、MCP 未停用） | 開放線 v0.11.0（D-174） |REQ-051-safe-mode.md|
+|--safe-mode| 停用自訂項目（指示檔、技能、外掛、hooks、MCP 等），組織政策與權限規則照常生效；`CLAUDE_CODE_SAFE_MODE`【來源: https://code.claude.com/docs/en/debug-your-config.md 、cli-reference、env-vars；CC 2.1.356 實測】 | 部分實作（政策與權限規則失效，D-174；AGENTS.md、MCP 未停用） | 開放線 v0.11.0（D-174、SA-334） |REQ-051-safe-mode.md|
 |--strict-mcp-config| Only use MCP servers from --mcp-config, disallowing custom MCP servers【來源: claude --help】 | 未實作 | M2 |REQ-052-strict-mcp-config.md|
 |--teleport [session]| Resume a teleport session, optionally specifying which session to teleport to【來源: claude --help】 | 未實作 | M2 |REQ-053-teleport.md|
 |--tmux| Create a tmux session for the worktree【來源: claude --help】 | 未實作 | M2 |REQ-054-tmux.md|
