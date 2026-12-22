@@ -9,6 +9,9 @@
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+# 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER（例 0.9.0-rc.5）時版本不符即停止
+VER=$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1); echo "受測執行檔：$(command -v "$BIN")；$VER"
+[ -z "${QA_EXPECT_VER:-}" ] || [ "${VER##* }" = "$QA_EXPECT_VER" ] || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
@@ -152,11 +155,11 @@ case_run() { local id=$1 c=$2 eol=$3 bom=$4 oe=${5:-lf} f="$ROOT/proj/$2/.mcp.js
 }
 
 # 1 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 通過（CI 為最終判定；本機沙盒禁止 cargo）
-CI_RUN=50612565003
+CI_RUN=${QA_CI_RUN:-51072804720}   # v0.9.0-rc.5（1618e19a8）；cargo 條件只看 build-test job，scripts-e2e 等其他 job 不計
 if command -v gh >/dev/null && CI=$(timeout 60 gh run view "$CI_RUN" --repo wusung/oh-my-moda --json conclusion,headSha,jobs 2>/dev/null); then
   concl=$(jq -r .conclusion <<<"$CI"); sha=$(jq -r .headSha <<<"$CI" | cut -c1-9)
   bt=$(jq -r '.jobs[] | select(.name=="build-test") | .conclusion' <<<"$CI")
-  { [ "$concl" = success ] && [ "$bt" = success ]; } && ok 1 "CI run $CI_RUN（$sha）conclusion=$concl、build-test=$bt" || ng 1 "CI run $CI_RUN conclusion=$concl build-test=$bt"
+  [ "$bt" = success ] && ok 1 "CI run $CI_RUN（$sha）conclusion=$concl、build-test=$bt" || ng 1 "CI run $CI_RUN conclusion=$concl build-test=$bt"
 else
   skip 1 "無 gh／無法查 CI run $CI_RUN（環境限制），見驗收檔"
 fi

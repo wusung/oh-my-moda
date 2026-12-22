@@ -46,6 +46,25 @@ fn session_name_carries_over_unless_renamed() {
     assert_eq!(name_of(&env, &third), None);
 }
 
+/// 固定底部區（SA-210）啟用時：清畫面後重畫提示框，名稱、狀態列與請求都屬於新對話。
+#[test]
+fn fixed_bar_follows_the_new_conversation() {
+    let env = Env::new();
+    let mut pty = env.start_sized(&["--session-id", OLD_ID, "--name", "work"], (30, 100));
+    pty.wait_for("[work] ❯ ");
+    assert!(pty.text().contains("\x1b[1;24r"), "底部區未啟用：{}", pty.text());
+    pty.turn("first-msg");
+    let out = pty.command("/clear done", "\x1b[2J");
+    let (_, after) = out.split_once("\x1b[2J").unwrap();
+    assert!(!after.contains("[work]"), "提示框仍顯示舊名稱：{after}");
+    let new_id = env.other_session(&[OLD_ID]);
+    pty.wait_until("狀態列切到新會話", || env.status()["session_id"] == new_id.as_str());
+    pty.turn("second-msg");
+    assert!(!env.last_request().contains("first-msg"));
+    pty.resume("done");
+    pty.wait_for("[done] ❯ ");
+}
+
 /// AC 5：用量、花費、context 用量與狀態列歸零；goal 清除，舊會話續接後也不還原。
 #[test]
 fn usage_status_line_and_goal_are_reset() {

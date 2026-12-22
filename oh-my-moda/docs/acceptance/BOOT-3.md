@@ -64,3 +64,9 @@ ACCEPTANCE PASS
 - 上一輪 ❌ §3-1（真實設定檔解析失敗，PreToolUse hooks 含 git-guard 未載入，§3-1 不可達；A4 同因）：於部署 c28b13524 下重測，ommd 已載入 PreToolUse hooks（git-guard 掛載於 matcher Bash），`git stash` 確實被攔截且輸出含「已攔截／已被攔截」，stash 未發生（tracked.txt 仍為 ` M tracked.txt`），已修復。
 
 QA 實測：PASS（待 PM 判定）
+
+## PM 判定（2026-12-22，對象：上方重驗段，c28b13524）
+
+- 核對結果：§3-1 實測攔截成功，且確認沒有執行 stash；A1～A7 已於 2026-12-05 複驗通過。
+
+ACCEPTANCE PASS

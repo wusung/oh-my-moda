@@ -139,7 +139,13 @@ impl Env {
         }
     }
 
+    /// 終端大小未知：逐行輸出。
     pub fn start(&self, args: &[&str]) -> Pty {
+        self.start_sized(args, (0, 0))
+    }
+
+    /// `size`＝（列, 欄）；放得下時使用固定底部區（SA-210）。
+    pub fn start_sized(&self, args: &[&str], size: (u16, u16)) -> Pty {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
         cmd.args(["--permission-mode", "bypassPermissions"])
             .args(args)
@@ -153,13 +159,14 @@ impl Env {
             .env("OMMD_MODEL", "claude-sonnet-4")
             .env("LC_ALL", "C.UTF-8")
             .env("NO_COLOR", "1");
+        cmd.env("TERM", "xterm-256color");
         for key in [
             "OMMD_API_KEY", "MODA_API_KEY", "OMMD_SETTINGS_FILE", "OMMD_SESSION_ID", "OMMD_SCRATCHPAD_DIR", "OMMD_TMPDIR",
             "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL",
         ] {
             cmd.env_remove(key);
         }
-        let pty = Pty::spawn(cmd, Arc::clone(&self.stub));
+        let pty = Pty::spawn(cmd, Arc::clone(&self.stub), size);
         pty.wait_for("❯ ");
         pty
     }
@@ -233,12 +240,14 @@ pub struct Pty {
 }
 
 impl Pty {
-    fn spawn(mut cmd: Command, stub: Arc<Stub>) -> Self {
+    fn spawn(mut cmd: Command, stub: Arc<Stub>, (ws_row, ws_col): (u16, u16)) -> Self {
         let (mut master, mut slave) = (0, 0);
         // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
         let (master, slave) = unsafe {
             let null = std::ptr::null_mut::<libc::c_void>();
             assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
+            let size = libc::winsize { ws_row, ws_col, ws_xpixel: 0, ws_ypixel: 0 };
+            assert_eq!(libc::ioctl(slave, libc::TIOCSWINSZ, &size), 0);
             libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
             (File::from_raw_fd(master), File::from_raw_fd(slave))
         };

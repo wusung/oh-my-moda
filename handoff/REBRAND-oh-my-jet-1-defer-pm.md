@@ -56,3 +56,8 @@ PLAN-PICKS v0.11.0 picks=0 reverts=2 skipped=0（開放線 rc.1 從 main 切；�
 步驟 4：backlog 該列 Notes 已補改歸線與原因，狀態維持 Redo。
 
 **未處理：** CI 與部署腳本的 `--version` 格式檢查須在 v0.11.0-rc.1 之前於 main 修好，否則該版會以同樣原因打包失敗。
+
+**Done：** PM 複核結案（2026-12-22）。
+- `docs/releases/next.md` 納入欄仍有 `234e97dddab9@0.11.0`，原末項 `34538a77f459@0.9.0` 也在。
+- 重跑 `release.sh --plan-picks`：v0.8.0、v0.9.0 都是 `SKIP 234e97d …不屬本線（納入 v0.11.0）`。v0.10.0 已出 rc.1，下一個 rc 沒有新的 pick 或 revert。
+- 上述「未處理」項由 coordinator 承接，已收單並派修：/home/ubuntu/Workspace/oh-my-moda/handoff/REBRAND-version-check-coordinator.md。該單完成前，v0.11.0-rc.1 不能出版。

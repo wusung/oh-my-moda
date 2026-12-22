@@ -19,7 +19,7 @@
 //!   `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"..."}}`
 //!   → deny, the reason is used as the tool_result for the tool_use;
 //! - exit 2 → deny, stderr is the reason;
-//! - failure (any other non-zero exit, spawn failure, 30s timeout, or a JSON
+//! - failure (any other non-zero exit, spawn failure, timeout, or a JSON
 //!   `permissionDecision` outside `allow|deny|ask|defer`) → non-blocking like
 //!   Claude Code (D-075, REQ-145 FR-145-02): the next hook runs and the failure
 //!   is returned in [`PreToolUseOutcome::failures`] for the caller to display.
@@ -32,6 +32,13 @@
 //!   retry cap).
 //! - any other non-zero exit → a warning is printed to stderr and the stop is allowed.
 //! - exit 0 without a block decision → allow.
+//!
+//! # Timeout
+//! Each hook's `timeout` (seconds) overrides the event/type default, see `hook/timeout.rs`.
+//! A timed-out hook is killed with its child processes and its output is discarded.
+
+mod process_tree;
+mod timeout;
 
 use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
 use oh_my_moda_config::settings::{HookCommand, Settings};
@@ -42,11 +49,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
-
-/// Hook timeout. Raised from 30s to 120s so long-running hooks (e.g. `sleep 75`)
-/// required by REQ-129 can actually complete and emit multiple progress heartbeats
-/// instead of being terminated before the first heartbeat interval elapses.
-pub(crate) const HOOK_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Progress heartbeat interval for long-running hooks in `-p`/SDK sessions (REQ-129).
 pub(crate) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
@@ -155,7 +157,7 @@ impl Hooks {
         }
         let mut failures = Vec::new();
         for hook in self.matching_hooks("PreToolUse", &mapped) {
-            let failure = match run_hook_command(&hook, &context, self.heartbeat_enabled).await {
+            let failure = match run_hook_command("PreToolUse", &hook, &context, self.heartbeat_enabled).await {
                 HookOutcome::Success { stdout } => {
                     if let Some(reason) = parse_pre_tool_use_deny(&stdout) {
                         let decision = PreToolUseDecision::Deny(reason);
@@ -198,7 +200,7 @@ impl Hooks {
             context["scratchpad_dir"] = json!(dir.to_string_lossy());
         }
         for hook in self.matching_hooks("Stop", "") {
-            match run_hook_command(&hook, &context, self.heartbeat_enabled).await {
+            match run_hook_command("Stop", &hook, &context, self.heartbeat_enabled).await {
                 HookOutcome::Success { stdout } => {
                     if let Some(reason) = parse_stop_block(&stdout) {
                         return StopDecision::Block(reason);
@@ -337,6 +339,7 @@ fn parse_stop_block(stdout: &str) -> Option<String> {
 }
 
 pub(crate) async fn run_hook_command(
+    event: &str,
     hook: &HookCommand,
     context: &Value,
     heartbeat_enabled: bool,
@@ -363,8 +366,8 @@ pub(crate) async fn run_hook_command(
         .arg(command)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+        .stderr(Stdio::piped());
+    process_tree::isolate(&mut cmd);
     // 移除敏感憑證變數，避免 hook 子行程繼承完整環境並將
     // API 金鑰外洩給模型或任務程式碼。
     for var in SENSITIVE_ENV_VARS {
@@ -408,7 +411,8 @@ pub(crate) async fn run_hook_command(
         });
     }
 
-    let result = match tokio::time::timeout(HOOK_TIMEOUT, child.wait_with_output()).await {
+    let limit = timeout::effective_timeout(event, hook);
+    let result = match process_tree::wait_output(child, limit).await {
         Ok(Ok(output)) => {
             let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
             let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
@@ -418,10 +422,7 @@ pub(crate) async fn run_hook_command(
             match output.status.code() {
                 Some(0) => HookOutcome::Success { stdout },
                 Some(2) => HookOutcome::Exit2 { stderr },
-                other => HookOutcome::Failed {
-                    code: other,
-                    stderr,
-                },
+                code => HookOutcome::Failed { code, stderr },
             }
         }
         Ok(Err(e)) => HookOutcome::Failed {
@@ -430,7 +431,7 @@ pub(crate) async fn run_hook_command(
         },
         Err(_) => HookOutcome::Failed {
             code: None,
-            stderr: format!("hook timed out after {}s", HOOK_TIMEOUT.as_secs()),
+            stderr: format!("hook timed out after {}s", limit.as_secs_f64()),
         },
     };
     stop_heartbeat.store(true, Ordering::SeqCst);

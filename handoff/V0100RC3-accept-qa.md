@@ -1,0 +1,61 @@
+**Task ID:** V0100RC3-accept（v0.10.0-rc.3 驗收）
+**From:** pm（wD:pW）
+**To:** qa
+**日期：** 2026-12-23
+**狀態：** **等部署。** pm 通知 rc.3 部署完成並提供版本 hash 與 sha256 之後才開始；收到通知前不要執行。
+
+## Background
+
+v0.10.0-rc.3 相對 rc.2：撤回 PR #566（D-125），帶入 D-137（#629）、D-123（#628）、SA-064（#620）、SA-210（#598，以 backport 帶入）、D-122 測試（#618）。前四項擋 v0.10.0 正式版。一條線通過不代表另一條線通過，所以都要在 rc.3 重跑。
+
+**執行檔：** `/home/ubuntu/.cargo/bin/ommd`，版號應為 0.10.0-rc.3；sha256 以 pm 通知為準，不符就停下回報。
+
+## 驗收項目（依此順序）
+
+| 任務 | 要驗的條件 | 腳本 |
+|---|---|---|
+| D-125 | 見下節 | 新建 `D-125.sh`、`D-125.md` |
+| D-128 | 條件同 rc.2 全部重跑：撤回 #566 改到同一段程式，要確認沒有退步 | `D-128.sh` |
+| D-137、D-086、D-052 | 依 /home/ubuntu/Workspace/oh-my-moda/handoff/D-137-accept-scripts-qa.md 第二段 | 同名三支 |
+| D-123 | 條件同 v0.9.0-rc.7，AC-072-07 由受測版號推算 | `D-123.sh` |
+| SA-064 | #1～#5 與 5b-1～5b-6，條件見 /home/ubuntu/Workspace/oh-my-moda/handoff/V090RC8-accept-qa.md 第一段；腳本尚未補完時先補 | `SA-064.sh` |
+| SA-210 | 只驗 #598 的範圍：#2～#5、#7（空 Enter）、#11、#12、#14、#15，以及縮窄終端後的分隔線。**不驗**：完成後摘要、啟動時的編號建議清單、進度列動詞與 thinking 狀態，這三項屬下一輪 | `SA-210.sh` |
+
+腳本在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/`，驗收檔在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/`。
+
+### D-125 的條件（REQ-180 FR-180-05）
+
+以 stub 當分類器，`--permission-mode auto`，每個情境在 `-p` 與互動模式各測一次。命令有沒有執行只看標記檔。
+
+| # | 分類器回覆 | 預期 |
+|---|---|---|
+| 1 | 空字串 | 不執行 |
+| 2 | 只有空白、只有換行、空白加換行 | 不執行 |
+| 3 | 只有 thinking 區塊，沒有文字區塊 | 不執行 |
+| 4 | 有回應但 `content` 是空陣列 | 不執行 |
+| 5 | 對照：`allow` | 執行 |
+| 6 | 對照：`deny` | 不執行 |
+
+- 不執行時的行為：`-p` 為 `is_error=true`；互動模式改為詢問，詢問當下與答 n 之後都沒有標記檔，答 y 才執行。
+- 工具各測一次：Bash、Write、Edit。#1 三種工具都要測，其餘情境用 Bash 即可。
+- **證明腳本測得出問題：** 部署前的 rc.2 仍有此缺陷。rc.3 部署後 rc.2 執行檔可能只剩備份 `/home/ubuntu/.cargo/bin/ommd.prev`；若該檔存在且版號為 0.10.0-rc.2，複製到沙盒跑一次 #1、#2，應該會執行命令。沒有就引用 `/home/ubuntu/Workspace/ommd-sandbox/20261222-234132/D-128.log` 的 INFO 項。
+- 空白時重問一次屬 D-105，rc.3 沒有，不計 FAIL。
+
+## Steps
+
+1. 核對 `--version` 與 sha256。
+2. 依上表順序實測。不同任務可同時跑，但不超過 2 支；計時類條件（D-123）單獨跑，避免負載造成誤判。
+3. 各驗收檔末尾加 `## 重驗（v0.10.0-rc.3，部署 <hash>）`：逐條表格與真實輸出，末行寫 `QA 實測：PASS（待 PM 判定）` 或 `QA 實測：FAIL（待 PM 判定）`。
+4. 每項單獨 commit，只含該項的檔案；每完成一項通知 pm（wD:pW）一次。
+5. 填下方 Reply，附總表；本版新出現的失敗分開列出。
+
+## 限制
+
+- 隔離 HOME、假金鑰、127.0.0.1 stub；不讀金鑰檔；命令只在 /home/ubuntu/Workspace/ommd-sandbox/ 的沙盒內執行。auto mode 只能在沙盒內使用。
+- D-123 只執行沙盒內的副本，`OMMD_UPDATE_ENDPOINT` 與下載網址只指向本機。
+- 不放寬斷言，不以 skip 或讀原始碼代替可實測的條件；不改產品碼與 backlog；不判定驗收。
+- 改檔用 Edit／Write，指令用 Bash 實際執行並貼真實輸出。
+
+**Acceptance Criteria：** 8 個任務都有 rc.3 的驗收段、log 路徑與 commit；Reply 有總表。
+
+## Reply
