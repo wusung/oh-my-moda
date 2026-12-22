@@ -36,7 +36,7 @@ async fn handshake_sends_protocol_version_and_client_name() {
     assert_eq!(init["protocolVersion"], json!(PROTOCOL_VERSION));
     assert_eq!(init["serverInfo"]["client"], json!("ommd"));
     let tools = client.list_tools().await.unwrap();
-    let names: Vec<&str> = tools["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(names, vec!["echo", "fail", "sleep", "die"]);
 }
 

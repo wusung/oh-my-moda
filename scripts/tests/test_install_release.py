@@ -267,6 +267,32 @@ class InstallReleaseTest(unittest.TestCase):
         self.save_cfg()
         self.assertFailWith("版號不符")
 
+    def new_format_asset(self, line):
+        self.make_asset(f"#!/bin/sh\necho '{line}'\n".encode())
+        self.cfg["release"] = self.release_json()
+        self.save_cfg()
+
+    def test_new_version_format_installs(self):
+        """REBRAND-version-check：asset 印「<版號> (oh my jet)」且版號完全相等 → 安裝；deployed.json version 記實際輸出。"""
+        self.new_format_asset(f"{VER} (oh my jet)")
+        r, last = self.run_it()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(last.startswith(f"INSTALL OK v{VER} 已安裝 {self.binp}"), last)
+        self.assertEqual(json.loads(self.read(self.stamp, "r"))["version"], f"{VER} (oh my jet)")
+
+    def test_new_version_format_mismatch(self):
+        self.new_format_asset(f"{VER}-rc.1 (oh my jet)")
+        last = self.assertFailWith("版號不符")
+        self.assertIn(f"「oh-my-moda-cli {VER}」或「{VER} (oh my jet)」", last)
+
+    def test_version_not_exact_either_format(self):
+        for line in (f"{VER} (oh my jet) extra", f"x{VER} (oh my jet)", f"other-cli {VER}", f"{VER}"):
+            with self.subTest(line=line):
+                self.new_format_asset(line)
+                if os.path.exists(os.path.join(self.state, "release-install.json")):
+                    os.remove(os.path.join(self.state, "release-install.json"))   # 跳過 FAIL 冷卻
+                self.assertFailWith("版號不符")
+
     def test_commit_mismatch(self):
         self.cfg["remote_commit"] = "f" * 40
         self.save_cfg()

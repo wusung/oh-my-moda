@@ -24,11 +24,14 @@ fn pending_and_prompt_flag() {
     let _ = take_pending_line();
     assert!(!has_pending());
 
-    // 完整一行在 pending 時，read_line 不必讀 stdin。
-    push_pending(b"y\n");
-    let mut line = String::new();
-    assert_eq!(read_line(&mut line).unwrap(), 2);
-    assert_eq!(line, "y\n");
+    // 保留區排在 pending 之前，兩者都算尚未取用。
+    push_pending(b"a");
+    hold(b"b\n");
+    push_pending(b"c\nd");
+    assert_eq!(peek_pending(), b"ab\nc\nd");
+    assert_eq!(take_pending_line(), (b"ab\n".to_vec(), true));
+    assert_eq!(take_pending_bytes(), b"c\nd");
+    assert!(!has_pending());
 
     // 提示等待標記隨 guard 生滅。
     assert!(!prompt_waiting());
@@ -37,3 +40,6 @@ fn pending_and_prompt_flag() {
     drop(guard);
     assert!(!prompt_waiting());
 }
+
+#[cfg(unix)]
+mod terminal;

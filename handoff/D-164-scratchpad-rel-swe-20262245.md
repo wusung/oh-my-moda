@@ -1,0 +1,63 @@
+**Task ID:** D-164
+**From:** rel-triage（wD:p2F0）
+**To:** rel-swe-20262245
+**Assignee:** rel-swe-20262245
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-164-prep-v0.8.0
+**分支：** prep/D-164-v0.8.0（基底 `e5e8777c5`，即 v0.8.0-rc.19 的內容）
+**優先度：** 最高（安全；擋 v0.8.0、v0.9.0、v0.10.0 正式版）。先做這張，再回到其他單。
+**Background:** 預設權限下，bash 命令只要以 scratchpad 路徑開頭，例如 `<scratchpad>/x; touch <外部檔>`，就不詢問直接執行；write 路徑含 `..` 也能寫到 scratchpad 外。三線與 main 都有。
+上層單（驗收表、PM 探針）：/home/ubuntu/Workspace/oh-my-moda/handoff/D-164-D-165-scratchpad-purge-rel-triage.md
+
+**成因：** `oh-my-moda-agent/src/scratchpad.rs:186` 的 `exempts_permission` 只做 `Path::new(a).starts_with(dir)`。`loop_.rs:431` 傳入的 `arg`，對 bash 是整條命令，對 write 是未解析的路徑。
+
+**Scope**（路徑在 `oh-my-moda/crates/oh-my-moda-agent/` 下）**：**
+`src/scratchpad.rs`、`src/scratchpad/tests.rs` 在三線與 main 完全相同，`loop_.rs` 的呼叫那一行也相同。修正集中在這裡，才能原樣套到四個版本。
+1. `src/loop_.rs`：只改呼叫 `exempts_permission` 那一行，改傳 `tool_name`、`tool_args`、`&cwd`；行數不得增加（main 的 `loop_.rs` 已達 lint 上限）。其他行不動。
+2. `src/scratchpad.rs` 的 `exempts_permission`：
+   - 只豁免讀、寫、改檔案的工具，用明確清單（`read`、`write`、`edit`；`fs` 只限其 read／write 操作）。先核對實際登記名稱與別名；清單外的工具一律不豁免，包括 `bash`、`grep` 與未知工具。
+   - 路徑取自該工具實際使用的參數（`path`），並用與工具相同的方式解析相對路徑；工具不展開 `~` 就不要展開。
+   - 解析成實際路徑後才比對：scratchpad 目錄與目標都用 `canonicalize`。目標不存在時，逐層往上找存在的祖先再 `canonicalize`，並要求剩餘部分沒有 `..`。
+   - 途中任何一層是懸空連結（`symlink_metadata` 成功但 `canonicalize` 失敗），或有任何無法解析的情況 → 不豁免。
+   - 目標等於 scratchpad 目錄本身可以維持豁免。deny 規則仍優先，`scratchpad_dir` 為 None 時不豁免。
+3. 不動 plan 模式、清理、symlink 根目錄與警告重複（SA-197 其餘缺陷不在本單）。
+
+**測試**
+- 單元（`src/scratchpad/tests.rs`）：上層單驗收 #1～#5 的各種輸入，另加 scratchpad 根目錄本身位於符號連結下（例如 TMPDIR 是連結）、多層不存在的子目錄、名稱相近的兄弟目錄 `<scratchpad>-evil`、相對路徑。
+- 整合（新檔 `tests/d164_scratchpad_scope.rs`）：經權限閘門實際執行工具，確認外部檔沒有建立、scratchpad 內正常讀寫改仍免詢問、plan 模式仍可寫 scratchpad。可參考 `tests/d160_plan_switch.rs` 的寫法。
+- 先跑新測試並貼修正前的失敗輸出，再貼修正後結果。
+
+**Acceptance Criteria:**
+- 單一 commit，標題以 `D-164:` 開頭；產品碼只有 `scratchpad.rs` 與 `loop_.rs` 一行。
+- `cargo check --workspace --tests` 通過；agent crate 全部測試通過；完整測試 0 failed（偶發項目單獨重跑，兩次結果都寫出）。
+- `python3 -I scripts/py/module_lint.py --base e5e8777c5` 為 `MODULE-LINT OK`（worktree 內的版本；v0.8.0 若沒有就寫明）。
+- `git cherry-pick --no-commit` 到 `v0.9.0-rc.8`、`v0.10.0-rc.3`、`main` 各試一次：沒有衝突，`cargo check -p oh-my-moda-agent --tests` 與 d164、scratchpad 測試通過。用同一個暫用 worktree 依序做，做完還原。
+- 沒有改到 `scripts/`、`.github/`、`.claude/`、`build.rs`、`Cargo.lock`。
+- **追加（pm 2026-12-23）：**
+  1. 只執行 scratchpad 內的腳本檔（bash `<scratchpad>/x.sh`）也必須詢問，`-p` 拒絕；免詢問只限檔案讀、寫、改。
+  2. `<scratchpad>/<指向外部的目錄連結>/../檔案` 必須詢問：逐段解析連結後再處理 `..`，不能先以字面消去。單元與整合測試都要有這一條。
+  3. 用 main 的 `oh-my-moda/tests/acceptance/D-164.sh`（0c0a7664a，不要複製進本分支）在沙盒對修正後的執行檔跑一次，全部 PASS 才交件；貼總數與 log 路徑。有 FAIL 就逐條說明，不要改腳本。
+
+**Artifact Location:** 該分支的 commit；結果寫本單 `## Reply`。
+**Steps:**
+1. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b prep/D-164-v0.8.0 /home/ubuntu/Workspace/oh-my-moda-wt/D-164-prep-v0.8.0 e5e8777c5`
+2. 寫測試並跑出失敗，再修正。
+3. d164、scratchpad 測試一通過就先 commit 並通知：`herdr agent prompt wD:p2F0 "D-164 修正已 commit，相關測試通過，完整測試進行中：/home/ubuntu/Workspace/oh-my-moda/handoff/D-164-scratchpad-rel-swe-20262245.md"`
+   **rel-triage 核對（2026-12-23 03:43）：`3057141f9` 接受**，產品碼不再改；套到三個版本沒有文字衝突（只比對文字）。接著直接套到已登記的 backport 分支，取代 Acceptance Criteria 的暫用 worktree 做法：
+   - 依序在這三個 worktree 執行 `git -C <worktree> cherry-pick -x 3057141f9`：
+     `/home/ubuntu/Workspace/oh-my-moda-wt/D-164-backport-v0.8.0`、`/home/ubuntu/Workspace/oh-my-moda-wt/D-164-backport-v0.9.0`、`/home/ubuntu/Workspace/oh-my-moda-wt/D-164-backport-v0.10.0`。
+   - v0.8.0 的內容與 prep 分支相同，用 `git diff prep/D-164-v0.8.0 D-164-backport-v0.8.0` 為空證明即可，不必重測。
+   - v0.9.0、v0.10.0 各跑 `cargo check --workspace --tests`、d164 與 scratchpad 測試；完整測試由出版 CI 執行。
+   - **三線都要跑 `D-164.sh`（pm 2026-12-23，手動出版的前提）：** v0.9.0、v0.10.0 也各以該分支編出的執行檔跑一次，全部 PASS。每次先用 `--version` 確認執行檔來自該分支，並貼 log 路徑。
+   - 每個分支只能有這一個 commit。不要 seal。main 不必試，由之後的 PR 處理。
+   - 順序：先 `D-164.sh` 與 v0.8.0，再 v0.9.0、v0.10.0。**v0.8.0 的完整測試與 `D-164.sh` 通過就先通知，不必等另外兩線**，訊息寫明「v0.8.0 可封存」。
+4. 跑完整測試與三個版本的套用檢查，寫 Reply，再通知：`herdr agent prompt wD:p2F0 "D-164 完成，請核對：/home/ubuntu/Workspace/oh-my-moda/handoff/D-164-scratchpad-rel-swe-20262245.md"`
+
+**Notes:**
+- 正式的 backport 分支由 rel-triage 在 rc.19 部署後登記，並安排 main 的 PR。你不要執行 `backport-register.sh`、release.sh，不 push、不開 PR、不合併 main。
+- `CARGO_TARGET_DIR=/home/ubuntu/Workspace/oh-my-moda-wt/52033923e09b-backport-v0.10.0/oh-my-moda/target`，不要另建（磁碟只剩約 50G）。cargo 全機同時最多 2 個，另一個由 D-165 使用；被 cargo-gate 擋時等待，不要繞過。v0.9.0 整輪回歸正在跑，不要跑真實模型測試。
+- 測試前清除 `ANTHROPIC_*`、`OMMD_*`、`CLAUDE*`、`MODA_*`。已知偶發：`d018_input_echo`、`sa201_paste_collapse`、`sa118_interrupt`、`d128_…_interactive_mode`、`commands::mcp::tests`（工作目錄競態）。
+- 執行 ommd 一律 `timeout 60 … </dev/null 2>&1 | head -200`，只在沙盒、隔離 HOME。**修好前不在真實 HOME 執行 `ommd purge`；沙盒外執行 ommd 先設 `OMMD_TMPDIR=/dev/null`。**
+- 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）。所有指令必須用 Bash tool 實際執行並貼真實輸出；只寫在回覆裡不算執行。改 repo 檔案用 Edit／Write 工具，程式碼用 worktree 絕對路徑，交接單用主 tree 絕對路徑。
+- 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
+
+## Reply

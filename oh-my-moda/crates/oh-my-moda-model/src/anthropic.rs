@@ -400,6 +400,10 @@ fn legacy_env(name: &str) -> Option<String> {
 
 #[async_trait]
 impl Model for AnthropicModel {
+    fn max_tool_name_len(&self) -> usize {
+        crate::traits::tool_name_limit::ANTHROPIC_MESSAGES
+    }
+
     /// D-049：一律以串流請求累積完整結果（丟棄事件），長生成不會在等回應標頭時
     /// 觸發閒置讀取逾時；錯誤處理與 [`Model::generate_with_events`] 相同（D-048）。
     async fn generate(

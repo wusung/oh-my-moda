@@ -2,7 +2,7 @@ use crate::*;
 
 mod git;
 
-pub(crate) async fn run(plugin: Option<String>, force: bool, args: &Args, mcp_config: &McpConfig) {
+pub(crate) async fn run(plugin: Option<String>, force: bool, args: &Args, _mcp_config: &McpConfig) {
     // Actual plugin update logic
     let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
@@ -21,7 +21,6 @@ pub(crate) async fn run(plugin: Option<String>, force: bool, args: &Args, mcp_co
     agent.register_tool(GlobTool::new());
     agent.register_tool(GrepTool::new());
     agent.register_tool(WebFetchTool::new());
-    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
 
     if let Some(plugin_name) = plugin {
         println!("Updating plugin: {}", plugin_name);

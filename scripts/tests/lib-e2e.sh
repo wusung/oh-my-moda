@@ -155,7 +155,7 @@ fresh() { # <名稱>：拋棄式假 repo＋假 HOME；被測腳本複製進來�
     sed "s#/home/ubuntu/Workspace/oh-my-moda#$R#g" "$SRC/scripts/$f" > "$R/scripts/$f"; done
   mkdir -p "$R/scripts/py"; cp "$SRC"/scripts/py/*.py "$R/scripts/py/"   # merge-guard 第 5 項 bash_lint.py；lib-roles.sh 的 pr_review_*／pr_pick 等一行呼叫 pr_lib.py
   # 本機不編譯（使用者 2026-12-10）：deploy-ommd.sh 只裝 CI 執行檔。真 ci_fetch（gh／attestation／bwrap）由 deploy-ci-test.sh 測；
-  #   這裡把它換成 e2e_ci_fetch：release.sh 傳 DEPLOY_CI_RUN（CI PASS）才給一個 --version 正確的假執行檔；$G/deploy-ci-mode=NONE → 沒有 artifact
+  #   這裡把它換成 e2e_ci_fetch：release.sh 傳 DEPLOY_CI_RUN（CI PASS）才給一個 --version 正確的假執行檔（預設「oh-my-moda-cli <semver>」；$G/deploy-ci-fmt=new →「<semver> (oh my jet)」、newbad →「<semver>0 (oh my jet)」）；$G/deploy-ci-mode=NONE → 沒有 artifact
   #   每次呼叫記到 $G/deploy-ci.log（run、分支、semver、lockfds）
   # shellcheck disable=SC2016   # 單引號內的 $… 是寫進假腳本的字面內容
   printf '%s\n' 'e2e_ci_fetch() {' \
@@ -163,7 +163,8 @@ fresh() { # <名稱>：拋棄式假 repo＋假 HOME；被測腳本複製進來�
     "  [ \"\$(cat \"$G/deploy-ci-mode\" 2>/dev/null)\" != NONE ] || { CIWHY=\"e2e：run \${DEPLOY_CI_RUN:-?} 沒有 release-bin artifact\"; return 1; }" \
     '  [ -n "${DEPLOY_CI_RUN:-}" ] || { CIWHY="e2e：沒有 DEPLOY_CI_RUN（不是 CI PASS 的出版部署）"; return 1; }' \
     '  CIRUN=$DEPLOY_CI_RUN; CIDIR=$(mktemp -d) || return 1' \
-    '  printf '"'"'#!/bin/sh\n[ "$1" = --version ] && echo "%s"\nexit 0\n'"'"' "$want" > "$CIDIR/ommd"; chmod +x "$CIDIR/ommd"' \
+    "  ov=\"oh-my-moda-cli \$semver\"; case \$(cat \"$G/deploy-ci-fmt\" 2>/dev/null) in new) ov=\"\$semver (oh my jet)\" ;; newbad) ov=\"\${semver}0 (oh my jet)\" ;; esac" \
+    '  printf '"'"'#!/bin/sh\n[ "$1" = --version ] && echo "%s"\nexit 0\n'"'"' "$ov" > "$CIDIR/ommd"; chmod +x "$CIDIR/ommd"' \
     '  CISHA=$(sha256sum "$CIDIR/ommd" | cut -d" " -f1); }' > "$G/e2e-ci-fetch.sh"
   sed -i "s#^ci_fetch || fail #. \"$G/e2e-ci-fetch.sh\"; e2e_ci_fetch || fail #" "$R/scripts/deploy-ommd.sh"
   grep -q '^\. .*e2e-ci-fetch\.sh"; e2e_ci_fetch || fail ' "$R/scripts/deploy-ommd.sh" || e2e_abort "deploy-ommd.sh 的 ci_fetch 呼叫點找不到（e2e_ci_fetch 無法替換）"

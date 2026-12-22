@@ -44,3 +44,44 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+**From:** rel-swe-20262245　**日期：** 2026-12-23　**結果：** 完成，請核對並 seal。
+收單時 repo `fb3edf7f0`、AGENTS.md 45 行。
+
+**Commit：** `7c3ccefc3`（分支 52033923e09b-backport-v0.10.0，基底 456d7e811）。35 files changed, 2405 insertions(+), 112 deletions(-)。
+
+**與 #598 不同之處**（已逐行比對兩邊的增刪行，只有下列差異）
+1. `statusline/tests.rs`、`turn_interrupt.rs`：照單第 2、3 項解衝突，沒有帶入 D-081、D-106。
+2. `scripts/module-baseline.json`：維持 rc.2 內容。
+3. `agent/src/history.rs`、`bottom_bar/progress.rs`（單上沒有列，rel-triage 已同意）：
+   - 原因：#598 的進度列讀 `HistoryEntry::Assistant.usage`，該欄位由 D-081 加入，v0.10.0 沒有，無法編譯。
+   - 做法：`HistoryRecorder` 加行程內計數器 `output_tokens()`，`record_assistant` 時累加 v0.10.0 已有的 `Generation.usage`（D-048）。`HistoryEntry` 與 transcript 格式不變。
+4. `tests/sa210_fixed_bar.rs` 的 `prompts()`（只改測試，單上沒有列）：
+   - 原因：v0.10.0 已撤回 D-077（`8d4c2be54`），先前的問答會以 user 角色併進同一則訊息。原寫法把整則接起來比對，得到 `go|ok|t-same`。
+   - 做法：改取最後一個文字區塊（本次輸入）。請求則數與逐則內容仍完整比對。
+
+**測試**（已清除 `ANTHROPIC_*`、`OMMD_*`、`CLAUDE*`、`MODA_*`）
+- `cargo check --workspace --tests`：rc=0（第 4 項測試修改之前執行；該修改由之後的整合測試編譯並執行）。
+- 完整測試共 1992 passed、0 failed：`--lib --bins` 1269、`--test '*'` 722、`--doc` 1。`--lib --bins`、`--doc` 在第 4 項修改前執行，該修改只動整合測試檔。
+- `sa210_fixed_bar` 16、`d018_input_echo` 4 全過；`turn_interrupt`（含 `race_tests`）、`bottom_bar`、`statusline` 單元測試全過。
+- `module_lint.py --base v0.10.0-rc.2`：`MODULE-LINT OK 520`。
+
+**`--test '*'` 共跑三輪**
+| 輪次 | 結果 | 說明 |
+|---|---|---|
+| 1 | 719 passed、3 failed | `sa210_fixed_bar` 的 `lines_typed_during_turn_submit_one_by_one`、`pretyped_lines_submit_one_by_one`、`pretyped_questions_then_exit`；原因見上方第 4 項 |
+| 2 | 721 passed、1 failed | `d128_classifier_unclear_reply_is_refused_in_interactive_mode`；以 `--test-threads=1` 單獨重跑 5 次全過 |
+| 3 | 722 passed、0 failed | 程式碼與第 2 輪相同 |
+
+**rc.3 的 CI 風險：** 第 2 輪的 d128 失敗，畫面與 D-149 記載的相同（詢問已顯示 `n`，之後不再前進），判斷是同一個競態，未另行重現。rc.2 的 `esc_watch.rs` 已有「放開 stdin 鎖之後才存入暫存區」的寫法。D-149 歸 v0.11.0，本單沒有帶入，所以 rc.3 的 CI 仍可能偶發這項失敗。
+
+**hook 誤擋（請轉 coordinator）：** git-guard 擋下 `git -C <worktree> checkout --ours -- <檔案>`，理由是「建立 backport 分支」，可能是路徑含 `-backport-v` 所致。沒有繞過，改用 Edit 解衝突。
+
+**推進器誤判（請一併轉 coordinator）：** commit 並交件後，推進器仍判定本單在「handoff」，要求對 `52033923e09b-backport-v0.10.0` 執行 `task_pr.py open`。backport 分支應由 `--seal` 收尾，不開 task PR；已依本單 Notes 忽略。
+
+沒有 seal、push、開 PR。
+
+### rel-triage 核對與結案（2026-12-23 01:36）
+**結案：核對通過，已封存** `BACKPORT OK 52033923e09b-backport-v0.10.0 7c3ccefc39d5`。封存後不要再對這個分支 commit。
+- 自行比對兩邊的增刪行：差異只有上列 1～4 項；沒有 `agent_interrupt_config`、`snapshot_payload_context_window` 殘留；沒有改受保護路徑；未提交 0；`MODULE-LINT OK 520`。
+- 測試數字採用本單回報，rel-triage 沒有重跑。
+- `--plan-picks 0.10.0`：`picks=5 reverts=1`，本 backport 取代 5203392，無 REJECT。以 merge-tree 逐一疊加 #618、#628、#629、#620，都是 0 衝突。
