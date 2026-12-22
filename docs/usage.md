@@ -1383,7 +1383,7 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 | 事件 | 未設 `timeout` 時的預設 | 逾時後 |
 |---|---|---|
-| `PreToolUse` | 600 秒 | 不阻擋，工具照常走權限流程；互動模式顯示 `hook timed out after <秒數>s` |
+| `PreToolUse` | 600 秒 | 預設不阻擋，工具照常走權限流程，互動模式顯示 `hook timed out after <秒數>s`；設 `"onFailure": "block"` 時阻擋（見下節） |
 | `Stop` | 600 秒 | 印警告，允許結束 |
 | `Interrupt` | 30 秒 | 印警告，turn 仍保持中斷 |
 
@@ -1392,6 +1392,29 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 - hook 在獨立的 session 執行，沒有控制終端機，不能開啟 `/dev/tty`。執行中按 Ctrl+C 會終止 hook 與其子程序。
 
 （對應 D-112）
+
+### Hook 失敗時阻擋（`onFailure` 欄位，對應 SA-311 / REQ-145）
+
+**PreToolUse hook 失敗時預設放行**，工具照常走權限流程。用來把關的 hook 請設 `"onFailure": "block"`，否則腳本路徑寫錯、當掉或逾時都等於沒有檢查：
+
+```json
+{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+  {"type": "command", "command": "./guard.sh", "timeout": 30, "onFailure": "block"}
+]}]}}
+```
+
+| 值 | PreToolUse hook 失敗時 |
+|---|---|
+| `"continue"`（或不設） | 工具照常執行。互動模式顯示 `PreToolUse:<工具> hook failed` 與原因；`-p` 不提示；內容不送給模型 |
+| `"block"` | 不執行工具，並回覆模型 `PreToolUse:<工具> hook error: [<command>]: failed; blocking because onFailure is "block"`，下一行起是原因。逾時顯示 `timed out`。`-p` 的結束碼仍為 0 |
+
+- 失敗包括：無法啟動、腳本不存在、逾時、exit code 不是 0 或 2、`permissionDecision` 不是 `allow`／`deny`／`ask`／`defer`、不支援的 `type`。
+- exit 2 是阻擋決定，不是失敗，設 `"continue"` 也照樣阻擋。exit 0 搭配純文字輸出不算失敗。
+- 欄位要寫在每個 hook 上；寫在 `matcher` 那一層無效，也沒有全域預設值。
+- 對 `Stop`、`Interrupt` hook 無效。
+- 其他值不合法：該 hook 不載入，啟動時印 `warning`，內容含檔案路徑、欄位路徑與允許值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用；該檔有 `permissions` 時，需要權限的呼叫一律拒絕（互動模式改為逐次詢問），直到修正為止。其他設定檔的規則仍會載入。
+
+（對應 SA-311）
 
 ### /copy [N] 剪貼簿斜線命令（對應 SA-114 / REQ-095）
 
