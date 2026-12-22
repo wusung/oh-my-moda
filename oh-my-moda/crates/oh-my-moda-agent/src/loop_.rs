@@ -1,13 +1,14 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::{error::fallback_status_of, thinking};
 use crate::tool::Tool;
-use crate::tool::worktree_access;
+use crate::tool::file_access::FileTarget;
 use crate::plan_mode::PlanModeState;
 mod accepted_program_gate;
 mod auto_gate;
 mod d009_manual_reason;
 mod debug_tools;
 mod empty_response;
+mod file_gate;
 mod max_turns;
 mod mcp_alias;
 mod mcp_refresh;
@@ -31,7 +32,6 @@ use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
-use crate::loop_helpers::main_tool_arg;
 /// Check if we should show permission notifications (NOT in auto/accept/dontAsk mode).
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
     matches!(mode, PermissionMode::Manual) ||
@@ -386,10 +386,15 @@ impl AgenticLoop {
     }
     /// 權限閘門（SA-153）：評估規則＋模式矩陣；deny 於所有模式生效；fail_closed 鉗制放行。
     async fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
+        self.gate_target(tool_name, tool_args, self.file_target(tool_name, tool_args).as_ref()).await
+    }
+    /// 同上；`target` 是本次呼叫已正規化的檔案（D-148），放行後工具以同一個路徑執行。
+    async fn gate_target(&self, tool_name: &str, tool_args: &Value, target: Option<&FileTarget>) -> ToolPermission {
         if tool_name == crate::tool::skill::SKILL_TOOL_NAME { return self.skill_permission(tool_args).await; }
         let settings = &self.settings;
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
-        let arg = main_tool_arg(tool_name, tool_args);
+        let arg = target.map(|t| t.raw().to_string()).or_else(|| file_gate::bash_command(tool_name, tool_args));
+        let gate_args = target.map_or_else(|| tool_args.clone(), |t| t.gate_args(tool_args)); let tool_args = &gate_args;
         let shown = arg.as_deref().map_or_else(|| mapped.clone(), |a| format!("{mapped}({a})"));
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")); let home = std::env::var_os("HOME").map(std::path::PathBuf::from); let memory_dir = crate::tool::memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(std::path::Path::new("")));
         // Bash 前置拒絕：denyRead 軟檢查、sandbox 寫入／網路／excludedCommands、系統破壞指令（SA-305：見 safety_gate::bash_pre_deny_checks）。
@@ -401,7 +406,7 @@ impl AgenticLoop {
             tool_name,
             tool_args,
             &cwd,
-            rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), &mapped, arg.as_deref()),
+            rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), &mapped, arg.as_deref(), target),
         );
         // D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
         let requires_permission = self.tools.get(tool_name).map(|t| t.requires_permission()).unwrap_or(true);
@@ -435,7 +440,7 @@ impl AgenticLoop {
             settings.fail_closed_source.as_deref(),
             &shown,
         ) {
-            oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(reason),
+            oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(rule_decision::explained(reason, &rule, target)),
             _ if scratchpad_allow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Allow => {
                 // Auto mode：放行前經權限分類器（REQ-180）；明示 --permission-prompts auto 不走分類器（D-070）。
@@ -475,7 +480,8 @@ impl AgenticLoop {
         }
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
         let mut updated_input: Option<Value> = None; // REQ-043：prompt tool 的 updatedInput
-        match self.permission_gate(&tool_call.name, &tool_call.args).await {
+        let target = self.file_target(&tool_call.name, &tool_call.args);
+        match self.gate_target(&tool_call.name, &tool_call.args, target.as_ref()).await {
                 ToolPermission::Deny(msg) => {
                     guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                     if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
@@ -509,23 +515,16 @@ impl AgenticLoop {
         }
         let merged_args = merge_args::merge_global_args(updated_input.as_ref().unwrap_or(&tool_call.args), arguments);
 
-        // REQ-189 FR-189-04/09：worktree 內部存取隔離（僅允許 worktree 內或 .worktreeinclude 路徑）。
-        if let Some(deny_msg) = worktree_access::deny_message(&tool_call.name, &merged_args, &self.settings) {
-            guard.record(&tool_call.name, &tool_call.args, &format!("denied: {deny_msg}"));
-            if render_tool_events { crate::tool_render::render_tool_result(&deny_msg, true); }
-            tool_results.push(deny_msg.clone());
-            return Ok((deny_msg, true));
-        }
-
-        // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-        if let Some(deny_msg) = self.pre_tool_hook_denial(&tool_call.name, &merged_args, render_tool_events).await {
-            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {deny_msg}"));
-            if render_tool_events {
-                crate::tool_render::render_tool_result(&deny_msg, true);
+        // 核准後、執行前的檢查：改過的參數重驗 deny（D-148）、worktree 隔離（REQ-189）、PreToolUse hook。
+        let target = match self.check_before_run(&tool_call.name, &tool_call.args, &merged_args, target, render_tool_events).await {
+            Ok(target) => target,
+            Err((outcome, deny_msg)) => {
+                guard.record(&tool_call.name, &tool_call.args, &outcome);
+                if render_tool_events { crate::tool_render::render_tool_result(&deny_msg, true); }
+                tool_results.push(deny_msg.clone());
+                return Ok((deny_msg, true));
             }
-            tool_results.push(deny_msg.clone());
-            return Ok((deny_msg, true));
-        }
+        };
         if let Some(tool) = self.tools.get(&tool_call.name) {
             self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
             // Execute the tool
@@ -533,7 +532,7 @@ impl AgenticLoop {
                 render_tool_events,
                 &crate::tool_render::display_name(&tool_call.name),
             );
-            let invoke_result = match tool.invoke(merged_args).await {
+            let invoke_result = match self.run_tool(tool, merged_args, target.as_ref()).await {
                 Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
                 Err(e) => (json!({"error": format!("{:#}", e)}), true),
             };

@@ -17,6 +17,7 @@ pub mod mcpjson_choices;
 pub mod model_policy;
 pub mod model_pricing;
 pub mod output_style;
+pub mod path_rules;
 pub mod permission;
 pub mod permission_gate;
 pub mod permission_mode;

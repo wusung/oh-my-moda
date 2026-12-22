@@ -1,4 +1,4 @@
-use crate::tool::Tool;
+use crate::tool::{FileUse, HiddenPaths, Tool};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
@@ -41,7 +41,15 @@ impl Tool for GlobTool {
         })
     }
 
+    fn file_use(&self, args: &Value) -> FileUse {
+        if args.get("pattern").and_then(|v| v.as_str()).is_none_or(str::is_empty) { FileUse::None } else { FileUse::Glob { key: "pattern" } }
+    }
+
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
+        self.invoke_filtered(args, &HiddenPaths::default()).await
+    }
+
+    async fn invoke_filtered(&self, args: Value, hidden: &HiddenPaths) -> anyhow::Result<Value> {
         let pattern = args.get("pattern")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'pattern' argument"))?;
@@ -49,6 +57,7 @@ impl Tool for GlobTool {
         let mut files = Vec::new();
         for entry in glob(pattern)? {
             if let Ok(path) = entry {
+                if hidden.hides(&path) { continue; }
                 if let Some(path_str) = path.to_str() {
                     files.push(path_str.to_string());
                 }

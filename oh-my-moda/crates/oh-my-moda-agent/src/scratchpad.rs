@@ -184,8 +184,8 @@ pub struct Scratchpad {
 /// REQ-197-02：scratchpad 內的檔案讀寫不觸發權限提示；deny 規則仍優先。
 ///
 /// D-164：只豁免以 `path` 指定單一檔案的工具，並以解析連結與 `..` 後的實際路徑比對；
-/// 其他工具（含 `bash`）與無法確定實際路徑的情況一律不豁免。`fs` 不在清單內：
-/// `Write`／`Read` 的 deny 規則不涵蓋 `fs`，豁免會讓它繞過這些規則。
+/// 其他工具（含 `bash`）與無法確定實際路徑的情況一律不豁免。`fs` 維持不豁免
+///（D-148 起 deny 規則已涵蓋 `fs`，但豁免範圍不隨之放寬）。
 pub fn exempts_permission(
     scratchpad_dir: Option<&Path>,
     rule: &oh_my_moda_config::permission_rules::RuleDecision,
