@@ -5,6 +5,7 @@ pub mod env;
 pub mod hooks_gate;
 pub mod mcp;
 pub mod model_policy;
+pub mod model_pricing;
 pub mod output_style;
 pub mod permission;
 pub mod permission_gate;

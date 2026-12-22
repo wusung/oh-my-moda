@@ -6,6 +6,7 @@ use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
 mod empty_response;
 mod max_turns;
+mod mcp_alias;
 mod merge_args;
 mod tool_error;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
@@ -349,15 +350,8 @@ impl AgenticLoop {
         }
         tool_definitions
     }
-
-    /// 把助手訊息的工具呼叫陣列寫入訊息清單與歷史紀錄（run 與 run_streaming 共用）。
     fn record_assistant_tool_calls(&mut self, messages: &mut Vec<Generation>, generation: &Generation) {
-        messages.push(Generation {
-            usage: None,
-            text: generation.text.clone(),
-            tool_calls: generation.tool_calls.clone(),
-        });
-        self.record_assistant(generation);
+        self.record_assistant(&mcp_alias::rename_mcp_history_calls(messages, generation));
     }
     /// Append an entry to the session history file (if recording is enabled).
     fn record_history(&self, entry: crate::history::HistoryEntry) {
@@ -503,7 +497,6 @@ impl AgenticLoop {
         if render_tool_events {
             crate::tool_render::render_tool_call(&tool_call.name, &tool_call.args);
         }
-
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
         match self.permission_gate(&tool_call.name, &tool_call.args).await {
                 ToolPermission::Deny(msg) => {
@@ -728,7 +721,6 @@ impl AgenticLoop {
                     tool_calls.push(json!(tc));
                 }
                 assistant_message.insert("tool_calls".to_string(), json!(tool_calls));
-
                 openai_messages.push(json!(assistant_message));
             } else {
                 // Check if this is a tool result message with prefix
