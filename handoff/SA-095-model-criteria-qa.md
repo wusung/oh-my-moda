@@ -48,3 +48,45 @@ ommd 能負責的是「把風格指令正確送給模型、把設定寫入檔案
 **Acceptance Criteria：** 腳本已提交；三種 FAIL 證據；rc.18 的實跑輸出；新的回歸報告沒有 SA-095 的新失敗，或 1d 的失敗已照實回報。
 
 ## Reply
+
+### qa（2026-12-23）：腳本完成；v0.8.0-rc.18 的 1d 為 FAIL（產品缺陷，照實回報）
+
+**腳本 commit：** `c33875142`，只含 `oh-my-moda/tests/acceptance/SA-095.sh`。
+
+**rc.18 實跑**（0.8.0-rc.18，部署 6dda6cdcc，sha256 `c509700f…`；經 `moda_env.py`、隔離 HOME、300 秒上限）：exit=1，99 秒（同時在跑注入測試；單獨跑 57 秒）。log：`/home/ubuntu/Workspace/ommd-sandbox/sa095-work/run-real.sh.out`
+
+```
+INFO 1b 真實模型 none：960 字／14 句／前言：無（只記錄）
+INFO 1b 真實模型 concise：677 字／7 句／前言：無（只記錄）
+  1d settings.local.json outputStyle=Concise
+  1d /output-style concise 沒有送給模型（下一則訊息前的請求 0 則）
+  1d stub 收到下一則訊息的請求（1 則）
+  1d 不符：下一則請求的 system prompt 含 Concise 區段
+FAIL 1 AC-075-01（見上方 1a/1b/1c/1d）
+PASS 2、PASS 3、PASS 4、PASS 5、PASS 6；INFO 3b TERSE: 開頭：是
+```
+
+**1d 缺陷：** 互動輸入 `/output-style concise` 後，畫面顯示「Takes effect on the next message」，設定檔也寫入了，但目前會話一直沒有套用。
+- 連送兩則訊息、先對話再切換，system prompt 都沒有 Concise 區段；重新啟動（`-p`）後才有。
+- v0.9.0-rc.8（a10d154f3）實測相同。v0.10.0 未測。
+- 成因（讀碼，v0.8.0-rc.18）：`slash_commands.rs` 的 `SlashCommandHandler::handle_command` 建立 `temp_agent` 執行指令，`set_selected` 只改到這個臨時物件，沒有寫回會話的 agent。
+- 不是新回歸的證據：舊腳本沒有測互動路徑，無法判斷從哪一版開始。
+
+**仍測得出問題的證明**（log：`/home/ubuntu/Workspace/ommd-sandbox/sa095-work/inj/<情境>.log`）：
+
+| 情境 | 結果 |
+|---|---|
+| good：假互動程式行為正確 | 1d 通過，PASS 1，exit 0（證明 1d 不是必定失敗） |
+| nosec：執行檔內的 Concise 指令被改寫 | 1a、1d 不符 → FAIL 1 |
+| nowrite：不寫設定檔 | 1c、1d 不符 → FAIL 1 |
+| sent：指令也送給模型 | 1d 不符 → FAIL 1 |
+| empty／e400／hang：空回應、HTTP 400、逾時 | 1b、3b 沒有輸出，不重試 → FAIL 1、FAIL 3 |
+| r429：連續 429 | 各試 3 次（間隔 15、30 秒）→ SKIP 1b、3b，附 stderr |
+| once429：先 429 再正常 | 重試一次後照常印 INFO |
+| short429：上限改 45 秒 | 時間不足，不重試 → SKIP |
+| noep：沒有端點 | SKIP 1b、3b |
+
+- 注入測試的 `sleep` 以替身記錄秒數，沒有真的等待；假端點把金鑰放進錯誤訊息，log 中都已遮蔽。
+- 腳本固定 `SHELL=/bin/bash` 啟動 tmux：環境沒有 `SHELL` 時，互動程式收不到按鍵，會誤報 1d。其他使用 `qa_lib.py` 互動功能的腳本可能有同樣風險，未處理。
+
+**待處理：** 1d 是否擋 v0.8.0 正式版、如何登錄，由 PM 裁決。照現況重跑回歸，SA-095 仍會是 FAIL。
