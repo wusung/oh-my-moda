@@ -74,3 +74,8 @@ qa 在三線各自實測，每項都要有失敗對照（現行 rc 應為 FAIL�
 - 在沙盒外執行 ommd 時先設 `OMMD_TMPDIR=/dev/null`。PM 三版實測，停用 scratchpad 後恢復詢問與拒絕。
 
 ## Reply
+
+**triage（2026-12-23 03:27）：收件人是 rel-triage，triage 不裁決、不派工；本單未結案。** 已確認 rel-triage 正在處理。
+- 推進器因檔名符合 `*-triage.md` 而誤送，修正單：/home/ubuntu/Workspace/oh-my-moda/handoff/PUMP-rel-triage-misroute-coordinator.md
+- PR #649 已開，03:27 時 CI 執行中；合入後 triage 會確認 main 的 lint 與 build-test。
+- 以下由 rel-triage 接著寫。
