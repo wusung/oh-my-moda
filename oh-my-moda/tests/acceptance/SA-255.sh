@@ -40,11 +40,11 @@ else
   ng 3 "歡迎框上下邊框寬度不一致或缺失邊框；box_top=[$box_top] box_bot=[$box_bot]"
 fi
 
-# AC-249-04：Suggestions 建議清單顯示於歡迎框下方（或獨立區塊），不得浮在歡迎框右側，並可顯示編號。
-if printf '%s\n' "$out" | grep -q 'Suggestions:' && printf '%s\n' "$out" | grep -qE '  [0-9]+\.'; then
-  ok 4 "Suggestions 建議清單在歡迎框下方且帶編號"
+# AC-249-04（2026-12-22 修訂）：啟動時不得在輸入框外印出建議清單，不論位置、有無編號。
+if printf '%s\n' "$out" | grep -qE 'Suggestions|^ *[0-9]+\. |^ *(/help|/clear|/config) *$'; then
+  ng 4 "啟動時仍印出建議清單：$(printf '%s\n' "$out" | grep -m1 -E 'Suggestions|^ *[0-9]+\. |^ *(/help|/clear|/config) *$')"
 else
-  ng 4 "Suggestions 建議清單缺失或不在歡迎框下方"
+  ok 4 "啟動時沒有建議清單"
 fi
 
 # AC-249-05：輸入列與 footer 分列不同行；閒置「esc to interrupt 0 agents」顯示於狀態列，不與輸入列重疊。

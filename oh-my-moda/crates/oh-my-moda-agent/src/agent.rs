@@ -749,24 +749,6 @@ impl Agent {
     pub fn set_tool_arguments(&mut self, arguments: serde_json::Value) {
         self.tool_arguments = arguments;
     }
-
-    /// Generate prompt suggestions based on current context.
-    /// Returns a list of suggestions or None if suggestions are disabled.
-    pub fn generate_suggestions(&self, _context: &str) -> Option<Vec<String>> {
-        if !self.prompt_suggestions {
-            return None;
-        }
-        // Minimal viable implementation: suggest common slash commands
-        // This can be enhanced later with context-aware suggestions
-        Some(vec![
-            "/help".to_string(),
-            "/exit".to_string(),
-            "/clear".to_string(),
-            "/config".to_string(),
-            "What is the status of my task?".to_string(),
-            "Show me the recent changes".to_string(),
-        ])
-    }
 }
 #[cfg(test)]
 mod tests;
