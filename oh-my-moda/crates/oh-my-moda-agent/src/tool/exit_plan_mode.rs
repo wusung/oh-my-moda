@@ -84,7 +84,10 @@ impl ExitPlanMode {
         let mode = match choice {
             "1" | "accept-auto" => Some(PermissionMode::AcceptEdits),
             "2" | "accept-manual" => Some(PermissionMode::Manual),
-            "3" | "accept-bypass" => Some(PermissionMode::BypassPermissions),
+            // D-160：只有以 bypassPermissions 啟動（上面有列出選項 3）時才接受；否則視為無效選擇。
+            "3" | "accept-bypass" if self.settings.permissions.mode == PermissionMode::BypassPermissions => {
+                Some(PermissionMode::BypassPermissions)
+            }
             "k" | "keep-planning" => None,
             _ => {
                 println!("Invalid choice; keeping plan mode.");
