@@ -63,6 +63,51 @@ class Normalize(unittest.TestCase):
                 self.assertEqual(len(fails), 10)   # 5 個執行中狀態行＋Summary 後 5 行；grep 步驟重印的 5 行不算
                 self.assertEqual(len(out.split("\n")), len(fix.read_text().split("\n")))
 
+    def test_from_api_raw_log(self):
+        """jobs/<id>/logs API 的原始 log（無 job／步驟欄、首行 BOM）→ 補欄後只有標記段是 cargo test（2026-12-22 run 51045014782）。"""
+        raw = "\n".join(["\ufeff2026-12-22T11:24:14.0524632Z Current runner version",
+                         "2026-12-22T11:27:20.6355398Z \x1b[36;1mecho \"ommd-ci: nextest\"\x1b[0m",
+                         "2026-12-22T11:27:20.6450969Z ommd-ci: nextest",
+                         "2026-12-22T11:27:49.1650118Z         FAIL [   0.014s] ( 716/1488) oh-my-moda-cli::a b\tx",
+                         "2026-12-22T11:28:00.0000000Z ommd-ci: end nextest=100 doctest=0",
+                         "2026-12-22T11:28:01.0000000Z after", ""])
+        out = C.normalize(C.from_api(raw), ST)
+        self.assertEqual(steps(out), [C.UNKNOWN, C.UNKNOWN, ST, ST, ST, C.UNKNOWN])
+        self.assertTrue(out.endswith("\n"))
+        self.assertIn("a b\tx", out)   # 訊息內的 tab 原樣保留在第 3 欄
+
+    def test_fetch_falls_back_to_api(self):
+        """run view 失敗（run 還在跑）→ 改讀 jobs API；兩者都失敗 → 原因含兩邊 stderr。"""
+        calls = []
+
+        def fake(results):
+            def gh(args):
+                calls.append(args)
+                return results.pop(0)
+            return gh
+
+        orig = C.gh
+        try:
+            C.gh = fake([(1, "", "run 1 is still in progress; logs will be available when it is complete"),
+                         (0, "2026-12-22T11:27:20.6450969Z ommd-ci: nextest\n", "")])
+            text, why = C.fetch("me/repo", "157", ST)
+            self.assertIsNone(why)
+            self.assertEqual(steps(text), [ST])
+            self.assertEqual(calls[1], ["api", "--allow-escape-sequences", "repos/me/repo/actions/jobs/157/logs"])
+            C.gh = fake([(1, "", "still in progress"), (1, "", "HTTP 404")])
+            text, why = C.fetch("me/repo", "157", ST)
+            self.assertIsNone(text)
+            self.assertIn("still in progress", why)
+            self.assertIn("HTTP 404", why)
+            C.gh = fake([(0, row(ST, "x"), "")])
+            self.assertEqual(C.fetch("me/repo", "157", ST), (row(ST, "x"), None))   # run view 成功就不打 API
+        finally:
+            C.gh = orig
+
+    def test_fetch_rejects_bad_input(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(C.main(["p", "fetch", "bad repo", ST]), 2)
+
     def test_usage(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(C.main(["ci_log_parse.py"]), 2)
