@@ -45,7 +45,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
 
 ## B. 規則語法與優先序（deny > ask > allow）
 - FR-153-04：規則求值順序固定為 **deny → ask → allow**；命中即定，規則特異性不改變順序（對齊 CC）。`allow` 不得覆蓋 `deny`；`ask` 不得被 `allow` 覆蓋。多條同型規則任一命中即生效。
-- FR-153-05：規則語法沿用 `Tool(pattern)`：`Tool` 與 `Tool(**)` 等價（全擋/全放行該工具）；`Tool(prefix*)` 前綴萬用字元；`Tool(exact)` 精確比對；`*` 匹配任意字串（含空格）；尾端 ` *` 且為唯一萬用字元時，`Bash(ls *)` 亦匹配裸 `Bash(ls)`（對齊 CC wildcard 語意）；`:*` 尾綴等價於 ` *`。規則比對目標為工具主參數（Bash→command、Write/Edit/Read→路徑）。【語法層沿用 BOOT-3，不變更】
+- FR-153-05：規則語法沿用 `Tool(pattern)`：`Tool` 與 `Tool(**)` 等價（全擋/全放行該工具）；`Tool(prefix*)` 前綴萬用字元；`Tool(exact)` 精確比對；`*` 匹配任意字串（含空格）；尾端 ` *` 且為唯一萬用字元時，`Bash(ls *)` 亦匹配裸 `Bash(ls)`（對齊 CC wildcard 語意）；`:*` 尾綴等價於 ` *`。規則比對目標為工具主參數（Bash→command）。【語法層沿用 BOOT-3，不變更】**檔案工具的 `Read(路徑)`、`Edit(路徑)` 自 2026-12-23 起依 REQ-298**：比對實際檔案而非字串，`*` 不跨越 `/`，並適用其他檔案工具；本條的萬用字元語意只用於命令類規則。
 - FR-153-06：複合命令（`&&`、`||`、`;`、`|`、換行）中任一子命令命中 deny/ask 即整體命中；wrapper（`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`）於比對前剝離；上述為 CC 行為，ommd 納入本 REQ 為**目標語意**，實作里程碑見「建議里程碑」（BOOT-3 最小實作未含，不因此違反 BOOT-3）。
 - FR-153-07：`ask` 規則命中 → 互動模式提示使用者；`--print`／非互動且無 `user` 回答管道 → 拒絕（對齊 FR-153-02）；`ask` 優先於 `allow`、低於 `deny`。【變更現況：ommd 目前無 ask 規則型別，為新增；須 PM 核准】
 - FR-153-08：bare 工具名字 deny（如 `Bash`）= 該工具所有呼叫被拒；ask 同理；工具名不支援 glob（MCP 工具 `mcp__server__*` 形式列為開放問題）。
@@ -117,7 +117,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
 - FR-153-25：實作順序建議：先 M2（矩陣＋fail-closed＋prompts 文件化），FR-153-18 隨 M2 文件、FR-153-19 視 PM 裁決列 M3。未經 PM 核准不得開始任何實作。
 
 # 非功能需求
-- NFR-153-01：規則評估（deny/ask/allow 匹配）每次工具呼叫 < 1 ms（純字串/glob 比對），不得引入網路或磁碟 I/O；載入期解析除外。`auto` 模式的分類器請求不屬規則評估，逾時依 NFR-180-03。
+- NFR-153-01：規則評估（deny/ask/allow 匹配）每次工具呼叫 < 1 ms（純字串/glob 比對），不得引入網路或磁碟 I/O；載入期解析除外，檔案路徑規則解析符號連結時可讀取檔案中繼資料（REQ-298 NFR-298-03）。`auto` 模式的分類器請求不屬規則評估，逾時依 NFR-180-03。
 - NFR-153-02：所有權限決策路徑的錯誤訊息必須含：命中的規則原文（或解析失敗原因）、命中的設定檔路徑；不得只印 "denied"。
 - NFR-153-03：向後相容：無 `deny` 鍵的既有 settings.json 行為不變（BOOT-3 已保證）；新增鍵全部 `#[serde(default)]`；不得新增必填鍵。
 - NFR-153-04：fail-closed 預設：矩陣與解析失敗路徑中，「無法判定」一律落到拒絕/提示，不得落到放行。
@@ -167,6 +167,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
 - REQ-012-non-interactive.md（`--print`；BOOT-2 裁決之依據）
 - REQ-128-deny-instead-of-prompting.md（相關設定，見 OQ-10）
 - REQ-180-auto-mode-classifier-model.md（`auto` 模式的分類器，見 FR-153-09）
+- REQ-298-file-path-permission-rules.md（`Read`、`Edit` 的路徑規則，見 FR-153-05）
 - REQ-289-permission-mode-values.md（`auto` 模式的判定順序，見 FR-153-09；受保護路徑、關鍵路徑與符號連結，見 FR-153-26）
 - BOOT-3（handoff/BOOT-3-swe-1063.md，含 2026-12-05 PM 追加）：deny 最小實作與 A7；本 REQ 不推翻其已裁決語意
 - probe-3c27af4.md（新・安全 #1/#2、新・相容 #3、S1/S7）
@@ -194,3 +195,4 @@ M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。
 - 2026-12-22：FR-153-09 的受保護路徑改為指向 REQ-289 FR-289-05（PM 裁決，backlog 5ff5790f7）。
 - 2026-12-22：新增 FR-153-26、AC-153-12、AC-153-13：各模式寫入受保護路徑與刪除關鍵路徑的結果，供 D-135 使用（PM 裁決，backlog 3927cb713）。
 - 2026-12-22：PM 採用 FR-153-26、AC-153-12、AC-153-13（041914119）；plan 與 bypassPermissions 由 D-136 實作。
+- 2026-12-23：FR-153-05 的檔案路徑比對改依 REQ-298，NFR-153-01 配合放寬（SA，D-148；待 PM 採用 REQ-298 後生效）。
