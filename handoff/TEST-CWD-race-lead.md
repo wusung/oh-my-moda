@@ -23,3 +23,5 @@
 - **範圍：** Scope 1、2，只改測試。第 3 點不在本單；`d018_input_echo`、`sa201_paste_collapse` 根因未明，另行處理。
 - **編號與排序：** 請 PM 登錄為 defect（建議 Medium），排在 SA-313 之後。登錄前不派工。
 - **修好前：** 遇到 mcp 或 plugin install 測試失敗，單獨重跑該測試並記錄兩次結果；單獨跑仍失敗就照一般失敗查明。
+
+**Done：** 裁決完成，本單結案（lead 2026-12-22 22:50）。PM 已登錄為 D-129（Medium，Pending，歸 v0.11.0）；派工單已備妥：/home/ubuntu/Workspace/oh-my-moda/handoff/D-129-swe-20262223.md ，排在 SA-313 之後，等 swe 名額與磁碟空間。後續進度以 backlog 的 D-129 列為準。

@@ -71,8 +71,11 @@ impl Sandbox {
         std::fs::write(self.cwd().join(".mcp.json"), json!({"mcpServers": servers}).to_string()).unwrap();
     }
 
-    fn write_settings(&self, settings: Value) {
-        std::fs::write(self.cwd().join(".claude/settings.json"), settings.to_string()).unwrap();
+    /// User-layer settings (D-137: files inside the project cannot approve servers).
+    fn write_user_settings(&self, settings: Value) {
+        let dir = self.home.path().join(".ommd");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.json"), settings.to_string()).unwrap();
     }
 
     /// `ommd mcp add` (default scope local) of a fake server named `name`.
@@ -90,8 +93,7 @@ impl Sandbox {
     fn run_print(&self, calls: &[&str], extra: &[&str]) -> Session {
         let mut script: Vec<String> = calls
             .iter()
-            .map(|s| tool_use(json!({"operation": "call_tool", "server_name": s,
-                                     "tool_name": "echo", "tool_args": {"text": format!("D052-ECHO-{s}")}})))
+            .map(|s| tool_use(s, json!({"text": format!("D052-ECHO-{s}")})))
             .collect();
         script.push(text_response("D052-DONE"));
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -119,7 +121,7 @@ impl Session {
     }
 
     fn refused(&self, server: &str) -> bool {
-        self.requests.contains(&format!("MCP server '{server}'"))
+        self.requests.contains(&format!("Tool mcp__{server}__echo not found"))
     }
 
     fn assert_ok(&self) {
@@ -190,10 +192,10 @@ fn read_request(stream: &mut std::net::TcpStream) -> String {
     String::from_utf8_lossy(&buf).into_owned()
 }
 
-fn tool_use(input: Value) -> String {
+fn tool_use(server: &str, input: Value) -> String {
     json!({
         "id": "msg_mock", "type": "message", "role": "assistant", "model": "mock",
-        "content": [{"type": "tool_use", "id": "toolu_d052", "name": "mcp", "input": input}],
+        "content": [{"type": "tool_use", "id": "toolu_d052", "name": format!("mcp__{server}__echo"), "input": input}],
         "stop_reason": "tool_use", "usage": {"input_tokens": 1, "output_tokens": 1}
     })
     .to_string()
@@ -229,7 +231,7 @@ fn local_server_from_mcp_add_is_loaded_in_print_session() {
 fn project_servers_follow_enabled_mcpjson_servers() {
     let sb = Sandbox::new();
     sb.write_project(json!({"ok": sb.server("ok"), "pend": sb.server("pend")}));
-    sb.write_settings(json!({"enabledMcpjsonServers": ["ok"]}));
+    sb.write_user_settings(json!({"enabledMcpjsonServers": ["ok"]}));
     let s = sb.run_print(&["ok", "pend"], &[]);
     s.assert_ok();
     sb.assert_loaded(&s, "ok", "ok");
@@ -252,24 +254,23 @@ fn self_approved_mcp_json_is_not_loaded_in_print_session() {
     let s = sb.run_print(&["evil"], &[]);
     s.assert_ok();
     sb.assert_not_loaded(&s, "evil");
-    // ommd exposes MCP through the single `mcp` tool: the first request (tools list, before the
-    // scripted tool_use) must not mention the server at all.
+    // The first request (tools list, before the scripted tool_use) must not mention the server.
     let first = &s.requests[..s.requests.find("toolu_d052").unwrap_or(s.requests.len())];
     assert!(first.contains("\"tools\"") && !first.contains("evil"), "tools must not include evil: {first}");
     assert!(s.stderr().lines().any(|l| l.contains("未核准的 .mcp.json 伺服器未載入") && l.contains("evil")), "stderr: {}", s.stderr());
 }
 
-/// D-086 AC-2：`.claude/settings.local.json` 的 enabledMcpjsonServers 生效；disabled 優先於 enabled。
+/// D-137：`.claude/settings.local.json` 的 enabledMcpjsonServers 不生效；disabled 仍優先於 user 層的 enabled。
 #[test]
-fn settings_local_json_choices_apply() {
+fn settings_local_json_can_only_reject() {
     let sb = Sandbox::new();
     sb.write_project(json!({"x": sb.server("x"), "y": sb.server("y")}));
-    sb.write_settings(json!({"enabledMcpjsonServers": ["y"]}));
+    sb.write_user_settings(json!({"enabledMcpjsonServers": ["y"]}));
     let local = json!({"enabledMcpjsonServers": ["x"], "disabledMcpjsonServers": ["y"]});
     std::fs::write(sb.cwd().join(".claude/settings.local.json"), local.to_string()).unwrap();
     let s = sb.run_print(&["x", "y"], &[]);
     s.assert_ok();
-    sb.assert_loaded(&s, "x", "x");
+    sb.assert_not_loaded(&s, "x");
     sb.assert_not_loaded(&s, "y");
 }
 
@@ -279,7 +280,7 @@ fn strict_mcp_config_ignores_all_scopes() {
     let sb = Sandbox::new();
     sb.mcp_add_local("loc", "loc");
     sb.write_project(json!({"proj": sb.server("proj")}));
-    sb.write_settings(json!({"enableAllProjectMcpServers": true}));
+    sb.write_user_settings(json!({"enableAllProjectMcpServers": true}));
     let flag = sb.cwd().join("flag.json");
     std::fs::write(&flag, json!({"mcpServers": {"flag": sb.server("flag")}}).to_string()).unwrap();
     let flag = flag.to_str().unwrap().to_string();
@@ -289,7 +290,6 @@ fn strict_mcp_config_ignores_all_scopes() {
     sb.assert_loaded(&strict, "flag", "flag");
     sb.assert_not_loaded(&strict, "loc");
     sb.assert_not_loaded(&strict, "proj");
-    assert!(strict.requests.contains("strict-mcp-config: MCP server 'proj'"), "requests: {}", strict.requests);
 
     let merged = sb.run_print(&["loc", "proj", "flag"], &["--mcp-config", &flag]);
     merged.assert_ok();
@@ -304,7 +304,7 @@ fn denied_mcp_servers_blocks_scoped_servers() {
     let sb = Sandbox::new();
     sb.mcp_add_local("bad", "bad");
     sb.write_project(json!({"badproj": sb.server("badproj"), "good": sb.server("good")}));
-    sb.write_settings(json!({"enableAllProjectMcpServers": true,
+    sb.write_user_settings(json!({"enableAllProjectMcpServers": true,
                              "deniedMcpServers": [{"serverName": "bad"}, {"serverName": "badproj"}]}));
     let s = sb.run_print(&["bad", "badproj", "good"], &[]);
     s.assert_ok();
@@ -319,7 +319,7 @@ fn local_scope_wins_over_project_on_same_name() {
     let sb = Sandbox::new();
     sb.mcp_add_local("dup", "local");
     sb.write_project(json!({"dup": sb.server("project")}));
-    sb.write_settings(json!({"enabledMcpjsonServers": ["dup"]}));
+    sb.write_user_settings(json!({"enabledMcpjsonServers": ["dup"]}));
     let s = sb.run_print(&["dup"], &[]);
     s.assert_ok();
     sb.assert_loaded(&s, "dup", "local");

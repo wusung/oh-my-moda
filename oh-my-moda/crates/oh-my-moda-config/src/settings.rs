@@ -27,7 +27,7 @@ pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
 use crate::permission_rules::{
-    check_rule, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
+    check_rule_in, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
     PermissionRuleIssue, RuleList,
 };
 fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
@@ -716,14 +716,14 @@ impl Settings {
             }};
         }
         let model = section!("model", ModelSettings);
-        let permissions = section!("permissions", PermissionsSettings);
+        let permissions: PermissionsSettings = layer_merge::object_section(&obj, "permissions", &mut failures);
         let keybindings = section!("keybindings", KeybindingsSettings);
         let hooks = section!("hooks", HooksSettings);
         let skills = section!("skills", SkillsSettings);
         let plugin_redirects = section!("pluginRedirects", PluginRedirectsSettings);
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
-        let sandbox = section!("sandbox", SandboxSettings);
+        let sandbox: SandboxSettings = layer_merge::object_section(&obj, "sandbox", &mut failures);
         let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = crate::auto_mode::parse_section(obj.get("autoMode"), &mut failures);
         let output_style = section!("outputStyle", Option<String>);
@@ -1319,7 +1319,7 @@ fn push_inspected(
                 list,
                 layer: layer.to_string(),
                 source: source.clone(),
-                error: check_rule(rule).err(),
+                error: check_rule_in(rule, list).err(),
             });
         }
     }

@@ -4,11 +4,12 @@ use oh_my_moda_agent::device_code_flow::DeviceCodeFlowHandler;
 use oh_my_moda_config::settings::Settings;
 use std::io::{self, BufRead, Read};
 use std::process;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
+
+mod secret_input;
 
 /// `ommd auth login [--provider <id>] [--method <api-key|oauth|device>] [--email <email>] [--sso] [--console]`
 ///
@@ -137,9 +138,8 @@ fn resolve_login_provider(provider: Option<&str>, is_tty: bool) -> String {
 /// TTY 下以不回顯提示讀入 API 金鑰；使用者取消（Ctrl-C）輸出明確訊息並以 130 結束，不寫憑證（AC-064-05）。
 fn read_tty_key(provider: &str) -> String {
     // FR-221-02：TTY 下顯示不回顯的輸入提示（提示寫到 stderr，不混入 stdout）。
-    eprint!("{}", secret_prompt(provider));
-    let _ = io::stderr().flush();
-    match read_secret_with_timeout() {
+    let timeout = Duration::from_secs(LOGIN_TIMEOUT_SECS);
+    match secret_input::read_secret(&secret_prompt(provider), timeout) {
         ReadResult::Key(k) => k,
         ReadResult::Empty => {
             eprintln!("Error: 登入取消：未輸入 API 金鑰，未儲存任何憑證");
@@ -150,7 +150,7 @@ fn read_tty_key(provider: &str) -> String {
             process::exit(1);
         }
         ReadResult::Interrupted => {
-            // with_echo_disabled 已在 read 返回時還原終端回顯；這裡輸出明確訊息並以 130 結束（AC-064-05）。
+            // read_secret 返回前已還原終端回顯；這裡輸出明確訊息並以 130 結束（AC-064-05）。
             eprintln!("Error: 登入取消（Ctrl-C），未儲存任何憑證");
             process::exit(130);
         }
@@ -220,133 +220,6 @@ pub(crate) fn parse_provider_selection(input: &str) -> Result<usize, ()> {
 /// TTY 登入時的金鑰輸入提示（FR-221-02；可單元測試）。
 pub(crate) fn secret_prompt(provider: &str) -> String {
     format!("貼上 {provider} 的 API 金鑰（輸入不會顯示，Enter 送出，Ctrl-C 取消）：")
-}
-
-/// TTY 下以不回顯的提示讀入 API 金鑰，預設 5 分鐘逾時（NFR-221-03）。
-/// 讀取期間攔截 SIGINT（Ctrl-C 取消）：讀取被中斷時回傳 `ReadResult::Interrupted`，
-/// 呼叫端輸出明確取消訊息並以 130 結束，不寫入任何憑證（AC-064-05）。
-#[cfg(unix)]
-fn read_secret_with_timeout() -> ReadResult {
-    SIGINT_RECEIVED.store(false, Ordering::SeqCst);
-    install_sigint_handler();
-
-    let (tx, rx) = mpsc::channel();
-    let _ = thread::spawn(move || {
-        let line = with_echo_disabled(|| {
-            let mut buf = String::new();
-            let _ = io::stdin().read_line(&mut buf);
-            buf.trim_end_matches(['\n', '\r']).to_string()
-        });
-        eprintln!(); // ECHO 關閉時 Enter 不換行，補上換行
-        let _ = tx.send(line);
-    });
-
-    let result = match rx.recv_timeout(Duration::from_secs(LOGIN_TIMEOUT_SECS)) {
-        Ok(key) => {
-            if key.is_empty() {
-                if SIGINT_RECEIVED.load(Ordering::SeqCst) {
-                    ReadResult::Interrupted
-                } else {
-                    ReadResult::Empty
-                }
-            } else {
-                ReadResult::Key(key)
-            }
-        }
-        Err(_) => ReadResult::TimedOut,
-    };
-
-    restore_sigint_handler();
-    result
-}
-
-/// 非 Unix 平台：無終端訊號概念，維持原本行為。
-#[cfg(not(unix))]
-fn read_secret_with_timeout() -> ReadResult {
-    let (tx, rx) = mpsc::channel();
-    let _ = thread::spawn(move || {
-        let mut buf = String::new();
-        let _ = io::stdin().read_line(&mut buf);
-        let line = buf.trim_end_matches(['\n', '\r']).to_string();
-        eprintln!();
-        let _ = tx.send(line);
-    });
-    match rx.recv_timeout(Duration::from_secs(LOGIN_TIMEOUT_SECS)) {
-        Ok(key) => {
-            if key.is_empty() {
-                ReadResult::Empty
-            } else {
-                ReadResult::Key(key)
-            }
-        }
-        Err(_) => ReadResult::TimedOut,
-    }
-}
-
-/// 全域旗標：SIGINT 是否已在讀取期間到達。
-static SIGINT_RECEIVED: AtomicBool = AtomicBool::new(false);
-
-#[cfg(unix)]
-use std::sync::Mutex;
-#[cfg(unix)]
-static OLD_SIGINT: Mutex<Option<libc::sigaction>> = Mutex::new(None);
-
-#[cfg(unix)]
-extern "C" fn sigint_handler(_signo: libc::c_int) {
-    SIGINT_RECEIVED.store(true, Ordering::SeqCst);
-}
-
-#[cfg(unix)]
-fn install_sigint_handler() {
-    use libc::{sigaction, sigemptyset, SIGINT};
-    unsafe {
-        let mut old: libc::sigaction = std::mem::zeroed();
-        let mut new: libc::sigaction = std::mem::zeroed();
-        new.sa_sigaction = sigint_handler as usize;
-        let _ = sigemptyset(&mut new.sa_mask);
-        new.sa_flags = 0; // 不設 SA_RESTART，讓阻塞的 read 被訊號中斷
-        let _ = sigaction(SIGINT, &new, &mut old);
-        *OLD_SIGINT.lock().unwrap() = Some(old);
-    }
-}
-
-#[cfg(unix)]
-fn restore_sigint_handler() {
-    use libc::{sigaction, SIGINT};
-    unsafe {
-        if let Some(old) = OLD_SIGINT.lock().unwrap().take() {
-            let _ = sigaction(SIGINT, &old, std::ptr::null_mut());
-        }
-    }
-}
-
-#[cfg(not(unix))]
-fn install_sigint_handler() {}
-
-#[cfg(not(unix))]
-fn restore_sigint_handler() {}
-
-/// 在 TTY 上暫時關閉 ECHO 再執行 f，結束後回復（不回顯秘密輸入）；非 Unix 平台直接執行。
-#[cfg(unix)]
-fn with_echo_disabled<F: FnOnce() -> String>(f: F) -> String {
-    use libc::{tcgetattr, tcsetattr, TCSANOW};
-    unsafe {
-        let mut old: libc::termios = std::mem::zeroed();
-        if tcgetattr(libc::STDIN_FILENO, &mut old) != 0 {
-            return f();
-        }
-        let mut new = old;
-        new.c_lflag &= !libc::ECHO;
-        let _ = tcsetattr(libc::STDIN_FILENO, TCSANOW, &new);
-        let out = f();
-        let _ = tcsetattr(libc::STDIN_FILENO, TCSANOW, &old);
-        out
-    }
-}
-
-#[cfg(not(unix))]
-fn with_echo_disabled<F: FnOnce() -> String>(f: F) -> String {
-    f()
 }
 
 /// `auth login` 讀取輸出結果。

@@ -58,3 +58,5 @@ SA-092、SA-105 改同一支程式，D-123 期間不要另外派工。
 - 出版控制：D-122、D-123 都核對通過後才一起 seal；未 seal 的分支 release.sh 不採用，也不擋其他線。
 - 兩張單的 main PR 都等 seal 後才開，避免 release.sh 先挑到 main 的合併而出不完整的 rc.17。
 - v0.9.0、v0.10.0 是否需要 `--include`：main PR 合入後以 `--plan-picks` 核對，會自動挑入就不動計畫，否則請 rel-pm 加。
+
+**結果（rel-triage 2026-12-22 23:13）：** v0.8.0-rc.17 已出版部署（303727adc，CI run 51087629666 全部通過，含 windows-build；執行檔 sha256 0572eb31c98b563e）。 本項採用 73bc3a205；實測未設 endpoint 時 `ommd update` 顯示下載位置、結束碼 1，執行檔內已無寫死的舊網址。main PR 未開：`docs/usage.md` 會在三條線衝突，已請 rel-swe-20262225 改一句後再開。v0.8.0 的剩餘衝突由 rel-triage 於合入後登記 backport 處理。**v0.9.0-rc.6 不含本項，仍寫死舊網址。**

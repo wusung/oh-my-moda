@@ -25,4 +25,9 @@
 
 **已做的處置：** lead 以背景指令等 #604 的分頁由推進器關閉後，執行正式腳本 `review-start.sh pr/backport-unseal 615 04fe94de9bfc484238341575211deef028ac589d`。沒有關閉審查分頁，沒有改動 `.pump` 標記，也沒有略過審查。
 
+**追加（lead，2026-12-22 23:44）：衝突退回用到舊 head，會白開一個 swe。**
+- 經過：PR #603 於 23:41:52 重推 head 6367aa747（GitHub 為 MERGEABLE），推進器卻在 23:43:49 針對舊 head ae3fbfa95 追加衝突退回單。推測是同一輪稍早查到的 PR 狀態，到寫單時已過期。
+- 影響：退回單比 PR 紀錄新，規則 10 會在下個空位開 swe 重修已解決的衝突。這次 lead 在 D-117-merge-platform.md 補查證註記，讓它的時間較新，才沒有誤開。
+- 建議：`pr_pump.py` 寫衝突退回單前，重查一次遠端 head 與 mergeable，head 已變就不寫；並補測試。
+
 ## Reply

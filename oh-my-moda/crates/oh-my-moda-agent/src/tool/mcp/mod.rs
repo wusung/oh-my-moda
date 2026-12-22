@@ -1,0 +1,118 @@
+//! MCP servers of a session, offered to the model as individual
+//! `mcp__<server>__<tool>` tools plus the two resource tools (REQ-287).
+//!
+//! - `naming`: names, collisions and the length limit
+//! - `server_tool`: one tool of one server
+//! - `resources`: `ListMcpResourcesTool`／`ReadMcpResourceTool`
+//! - `catalog`: discovering the servers' tools and following `list_changed`
+//!
+//! [`McpSession`] is also the enforcement point for `--strict-mcp-config`
+//! (REQ-052): only servers present in the resolved `--mcp-config` are ever
+//! reachable; strict mode differs in the wording of the refusal.
+
+mod catalog;
+mod naming;
+mod resources;
+mod server_tool;
+
+pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
+pub use server_tool::McpServerTool;
+
+use crate::Agent;
+use anyhow::{anyhow, Result};
+use catalog::Catalog;
+use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
+use oh_my_moda_config::mcp_names::{normalize, split_configured};
+use oh_my_moda_config::settings::Settings;
+use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
+use serde_json::Value;
+use std::sync::{Arc, Mutex};
+
+/// The MCP servers of one session and the tools they currently offer.
+pub struct McpSession {
+    settings: Arc<Settings>,
+    /// Allow-list of MCP servers.
+    config: McpConfig,
+    /// Whether `--strict-mcp-config` was passed.
+    strict: bool,
+    /// Whether `--restricted` was passed (enforces `allowedCommands`).
+    restricted: bool,
+    /// Longest tool name the model endpoint accepts.
+    name_limit: usize,
+    pool: McpClientPool,
+    catalog: Mutex<Catalog>,
+}
+
+impl McpSession {
+    /// Timeouts come from `MCP_TIMEOUT`／`MCP_TOOL_TIMEOUT`.
+    pub fn new(settings: Arc<Settings>, config: McpConfig, strict: bool, restricted: bool, name_limit: usize) -> Self {
+        Self::with_timeouts(settings, config, strict, restricted, name_limit, McpTimeouts::from_env())
+    }
+
+    pub fn with_timeouts(
+        settings: Arc<Settings>,
+        config: McpConfig,
+        strict: bool,
+        restricted: bool,
+        name_limit: usize,
+        timeouts: McpTimeouts,
+    ) -> Self {
+        let pool = McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink());
+        Self { settings, config, strict, restricted, name_limit, pool, catalog: Mutex::default() }
+    }
+
+    /// The configured entry of `name`, or why the server is refused.
+    fn check_server(&self, name: &str) -> Result<&McpServerEntry> {
+        self.config.get(name).ok_or_else(|| {
+            if self.strict {
+                anyhow!(
+                    "strict-mcp-config: MCP server '{}' is not allowed: it is not listed in --mcp-config \
+                     (strict mode permits only servers explicitly present in --mcp-config)",
+                    name
+                )
+            } else {
+                anyhow!("MCP server '{}' is not configured; pass --mcp-config <file> listing it to enable it", name)
+            }
+        })
+    }
+
+    /// Whether restricted mode permits calling `tool` (its original name).
+    fn command_allowed(&self, server: &str, tool: &str) -> bool {
+        let allowed = self.config.get(server).map(|entry| entry.allowed_commands.as_slice()).unwrap_or_default();
+        !self.restricted || allowed.is_empty() || allowed.iter().any(|c| c == tool)
+    }
+
+    /// `tools/call` with original names. `isError` results become errors.
+    async fn call(&self, server: &str, tool: &str, args: Value) -> Result<Value> {
+        self.check_server(server)?;
+        if !self.command_allowed(server, tool) {
+            return Err(anyhow!("Command not allowed in restricted mode"));
+        }
+        let result = self.pool.client(server).await?.call_tool(tool, args).await?;
+        server_tool::into_tool_result(server, tool, result)
+    }
+
+    /// Call the tool named by `--permission-prompt-tool`, given as the full
+    /// name with either normalized or original server and tool names.
+    pub async fn call_by_full_name(&self, name: &str, args: Value) -> Result<Value> {
+        let (server, tool) =
+            split_configured(name, &self.config).ok_or_else(|| anyhow!("no configured MCP server matches '{name}'"))?;
+        let listed = self.catalog.lock().unwrap().original_names(server);
+        let original = listed
+            .iter()
+            .find(|t| *t == tool)
+            .or_else(|| listed.iter().find(|t| normalize(t) == normalize(tool)))
+            .map_or(tool, String::as_str);
+        self.call(server, original, args).await
+    }
+}
+
+impl Agent {
+    /// Start the session's MCP servers and offer their tools to the model.
+    pub async fn attach_mcp(&mut self, session: McpSession) {
+        let session = Arc::new(session);
+        session.discover().await;
+        session.offer_in(&mut self.tools);
+        self.mcp = Some(session);
+    }
+}
