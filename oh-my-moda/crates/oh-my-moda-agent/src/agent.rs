@@ -518,7 +518,7 @@ impl Agent {
     /// REQ-075: 組裝每個 session 的系統提示片段（不含使用者輸入）。
     /// 包含核心提示、工具使用政策、代理類型區塊、AGENTS.md、環境內容、
     /// scratchpad 說明段與選中的輸出風格。
-    fn system_prompt_parts(&self, scratchpad: &Scratchpad) -> Option<String> {
+    fn system_prompt_parts(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> Option<String> {
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
         let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
             // REQ-239：子代理身份執行時才附加 SUBAGENT_SUFFIX，主代理不加。
@@ -551,6 +551,7 @@ impl Agent {
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
         }
+        system_parts.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
         let env_block = crate::environment_injection::render(
             &crate::environment_injection::capture_environment(),
         );
@@ -596,13 +597,10 @@ impl Agent {
                 eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
             }
         }
-        let system_prompt = self.system_prompt_parts(&scratchpad);
-        let mut loop_ = AgenticLoop::with_system_prompt(
-            self.model_shared_with_subagents(),
-            self.tools_for_run(),
-            self.settings.clone(),
-            system_prompt
-        );
+        let tools = self.tools_for_run();
+        let system_prompt = self.system_prompt_parts(&scratchpad, self.skill_listing(&tools).await);
+        let model = self.model_shared_with_subagents();
+        let mut loop_ = AgenticLoop::with_system_prompt(model, tools, self.settings.clone(), system_prompt);
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
         loop_.plan_mode = self.plan_mode.clone(); loop_.mcp = self.mcp.clone();

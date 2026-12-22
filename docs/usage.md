@@ -2279,6 +2279,50 @@ ommd plugin update repo                               # 重新 clone 並換版�
 
 （對應 D-092）
 
+### 模型自行選用技能：技能清單（D-103 / REQ-291）
+
+模型會在系統提示中看到可用技能的名稱與描述，工作內容符合時自行以 `Skill` 工具載入，不必由你輸入 `/名稱`。互動模式、`-p` 與 subagent 都適用。
+
+清單包含使用者技能（`~/.claude/skills/`）、專案技能（`.claude/skills/`）、自訂命令（`.claude/commands/`）與外掛技能（名稱為 `外掛:技能`）。每個技能一列：
+
+```text
+- review-pr: 審查 PR 並列出風險 - 使用者要求審查 PR 時
+```
+
+描述取自 frontmatter 的 `description`，後面接 `when_to_use`；沒有 `description` 時用內文第一個非空行。描述愈具體，模型愈能選對技能。
+
+**讓技能不列入清單**
+
+| 做法 | 清單 | 模型能否呼叫 |
+|---|---|---|
+| SKILL.md frontmatter 設 `disable-model-invocation: true` | 不列 | 否 |
+| settings `skillOverrides` 設為 `"off"` 或 `"user-invocable-only"` | 不列 | 否 |
+| settings `skillOverrides` 設為 `"name-only"` | 只列名稱 | 可 |
+| `--disallowed-tools Skill`、`--disable-slash-commands`，或 `--tools` 未含 `Skill` | 整份清單都不送 | 否 |
+
+`skillOverrides` 對外掛技能無效。`--disallowed-tools "Skill(名稱)"` 只擋呼叫，該技能仍在清單中。
+
+**長度上限**
+
+| 設定 | 預設 | 說明 |
+|---|---|---|
+| settings `skillListingMaxDescChars` | `1536` | 單一技能描述的字元上限（正整數），超過時截斷並以 `…` 結尾 |
+| settings `skillListingBudgetFraction` | `0.01` | 整份清單可用的 context window 比例（大於 0、至多 1）。字元數＝context window × 比例 × 4；context window 未知時為 8,000 字元 |
+| 環境變數 `SLASH_COMMAND_TOOL_CHAR_BUDGET` | 未設 | 直接指定整份清單的字元數（正整數），優先於 `skillListingBudgetFraction` |
+
+```json
+{
+  "skillListingMaxDescChars": 300,
+  "skillListingBudgetFraction": 0.02,
+  "skillOverrides": { "deploy": "user-invocable-only", "legacy": "off" }
+}
+```
+
+- 超出總量時，所有名稱仍會保留，依清單順序放入描述，放不下的技能只列名稱。以 `--debug` 或 `--debug-file <檔案>` 可看到 `Skill listing over budget` 警告。
+- 無效值會忽略並改用預設值，stderr 印出警告。
+
+（對應 D-103）
+
 ### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
 
 settings 與 `--permission-mode` 都接受 Claude Code 的權限模式值，不分大小寫。修正前，`"bypassPermissions"` 這類 camelCase 值會被當成未知值，`permissions.defaultMode` 也會被忽略。

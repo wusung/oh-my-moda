@@ -492,6 +492,11 @@ impl Model for AnthropicModel {
     fn endpoint(&self) -> Option<&str> {
         Some(&self.endpoint)
     }
+
+    async fn context_window(&self) -> Option<u32> {
+        let key = self.get_api_key()?;
+        crate::model_limits::limits_for(&self.client, &self.endpoint, Some(&key), &self.model).await.context_window
+    }
 }
 
 #[cfg(test)]
