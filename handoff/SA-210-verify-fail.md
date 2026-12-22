@@ -264,3 +264,5 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 需求待釐清
+
+**釐清完成：** 2026-12-22 14:14:43 PM —— dev 要做：(1) 將 render.rs 與所有提示符欄位（FR-207-03／09、AC-207-03／09、AC-207-11、FR-207-14／AC-207-14）統一為「❯ 」，使 SA-210 實作符合 REQ-207 2026-12-22 修訂版；(2) 檢查 SA-210.sh 與 session_name.rs 測試，不得將提示符放寬為「> 」與「❯ 」二者皆可，須僅採「❯ 」。dev 不做：不將提示符改回「> 」；不改動與提示符無關的檔案；commit 中不得混入與 SA-210 無關的檔案（如 D-102 分派單）。REQ：docs/requirements/sa/REQ-207-interactive-layout.md（SA 已修訂，統一提示符為「❯ 」，commit 0511075d9）。
