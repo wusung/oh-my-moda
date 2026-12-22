@@ -51,3 +51,5 @@
 - `HistoryRecorder::output_tokens()` 目前只有 `bottom_bar/progress.rs` 使用，該檔刪除後可一併移除。
 - rc.3 出版後：派 rel-swe，worktree 與分支名不含 `-backport-v`。
 - **同批合入：** main 的 D-137 測試修正（分支 `RELEASE-v0.10.0-d137-test`，單 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-v0.10.0-d137-test-rel-swe-20262244.md）先備妥、不開 PR。本輪 backport 備妥並通知 lead 時一併放行，讓兩者進同一個 rc，避免多出只改測試的 rc.4（pm 2026-12-23）。合入前以 merge-tree、合入後以 `--plan-picks 0.10.0` 確認不衝突。
+
+**步驟 1 開始（rel-triage 2026-12-23 02:28）：** v0.10.0-rc.3 已於 02:26 部署（210630c58）。已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-r2-prep-v0.10.0-rel-swe-20262245.md ，分支 `prep/SA-210-r2-v0.10.0`。
