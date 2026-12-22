@@ -115,6 +115,19 @@ class CwdFallback(unittest.TestCase):
         self.git("commit", "-qam", "SA-19: fix", cwd=wt)
         self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "wait", "修正後重推 → wait")
 
+    def test_prep_branch_not_nudged(self):
+        """2026-12-23 REGRESS-verdict-gate 第 9 點：派工單指定的 worktree 在 prep/*（出版準備分支）且有 commit → prep，不催 task_pr.py open。"""
+        wt = pathlib.Path(f"{self.root}-wt") / "D-165-v0.8.0-prep"
+        self.git("worktree", "add", "-q", "-b", "prep/D-165-v0.8.0", str(wt), "main")
+        (wt / "p").write_text("p\n")
+        self.git("add", "p", cwd=wt)
+        self.git("commit", "-qm", "D-165: p", cwd=wt)
+        (self.ctx.handoff / "D-165-swe-9.md").write_text("**Task ID:** D-165\n**分支：** prep/D-165-v0.8.0\n")
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-9")
+        self.assertEqual((st, tid), ("prep", "D-165"))
+        self.assertIn("出版準備分支 prep/D-165-v0.8.0", msg)
+        self.assertNotIn("task_pr.py open", msg)
+
     def test_no_cwd_still_unknown(self):
         st, tid, msg = swe_facts.facts(self.ctx, "swe-1352")
         self.assertEqual((st, tid), ("unknown", "?"))

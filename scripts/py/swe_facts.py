@@ -6,7 +6,8 @@
 用法：swe_facts.py --root R <label> [<pane cwd>…]   輸出一行「<階段>\\t<Task ID>\\t<事實與下一步>」
 階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜decide（尚無 commit、無未提交改動，且派工單 ## Reply 寫「請 lead 裁決／無變更」：交 lead 結案或重派，2026-12-14）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
       fix（退回檔比 PR 紀錄新）｜conflict（退回檔最新一段是衝突退回：「**退回原因：** 衝突」，pr_pump.py 寫；2026-12-10 B2）｜
-      done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜unknown（推不出 Task ID）
+      done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜unknown（推不出 Task ID）｜
+      prep（worktree 在出版準備分支 prep/*：不催開 task PR、不關 tab；推進器規則 2 略過，2026-12-23 REGRESS-verdict-gate 第 9 點）
 規則順序（2026-12-20 SWEFACTS-desc-only-fix）：PR 紀錄屬本分支（**分支：**／**Worktree:**）且有「**已合入：**」→ wait（沒有 worktree 時含 handoff/archive/ 的紀錄 → done，不判 start）
   ＞ PR 紀錄 **Head：** ＝分支 HEAD、無未提交改動 → wait（不看派工單 mtime：swe 追加 ## Reply 不退回 handoff；退回檔比紀錄新、或 HEAD＝退回 head 且非「只改說明已修好」→ 仍 fix／conflict）
   ＞ 退回 head／mtime 判斷。「只改說明已修好」：退回檔最後一段是 merge-guard 退回且原因全屬「純文件／大量刪除」標記類，紀錄比退回檔新且說明含對應標記（「純文件」退回收「**純文件：** 是」或「**純設定：** 是」；task_guard.py 同一 regex，正本 pr_lib.py）。
@@ -266,6 +267,9 @@ def facts(ctx, lbl, cwds=()):
     hmt0 = mtime(hs)   # 派工單最後修改時間（租約起算；swe 改 Reply 也會延長）
     if wt:
         br = L.run(["git", "-C", wt, "branch", "--show-current"], timeout=30)[1].strip()
+        if br.startswith("prep/"):   # 出版準備分支：基底是出版線，task_pr.py open 會拒絕；不催開 PR（REGRESS-verdict-gate 第 9 點）
+            return ("prep", tid, f"{wt} 在出版準備分支 {br}（基底為出版線）：不開 task PR（task_pr.py 拒絕 prep/*，開了會把出版線內容帶進 main）；"
+                    f"依派工單 {hs} 走出版線流程，推進器不催此分支。")
         rc, o, _ = L.run(["git", "-C", wt, "rev-list", "--count", "main..HEAD"], timeout=30)
         n = int(o.strip()) if rc == 0 and o.strip().isdigit() else 0
         dirty = len([x for x in L.run(["git", "-C", wt, "status", "--porcelain", "-uno"], timeout=60)[1].splitlines() if x])

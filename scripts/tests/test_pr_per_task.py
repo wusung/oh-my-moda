@@ -599,6 +599,33 @@ esac''')
         self.assertIn("gh pr edit 41 --title [SA-30] 加 t --body-file -", self.calls())
         self.assertIn("驗收條件：x", (pathlib.Path(self.tmp.name) / "body").read_text())
 
+    def test_prep_and_release_line_refused(self):
+        """2026-12-23 REGRESS-verdict-gate 第 9 點：prep/* 一律拒絕；task 分支 main..HEAD 含出版線 commit 拒絕；fix 分支（RELEASE-v…）照常。"""
+        self.git("branch", "release/v0.2.0", "main")
+        rel_wt = pathlib.Path(self.tmp.name).resolve() / "wt" / "rel"
+        self.git("worktree", "add", "-q", str(rel_wt), "release/v0.2.0")
+        self.write("oh-my-moda/crates/x/src/rel.rs", "\n", base=rel_wt)
+        rel_h = self.commit("release: backport", cwd=rel_wt)
+        pw = pathlib.Path(self.tmp.name).resolve() / "wt" / "prep"
+        self.git("worktree", "add", "-q", "-b", "prep/SA-30-v0.2.0", str(pw), "release/v0.2.0")
+        self.write("oh-my-moda/crates/x/src/p.rs", "\n", base=pw)
+        self.commit("SA-30: on release line", cwd=pw)
+        self.assertIn("出版準備分支", self.open_("SA-30", None, "t", "b", cwd=pw))
+        self.assertIn("出版準備分支", self.open_("SA-30", "prep/SA-30-v0.2.0", "t", "b"))
+        self.git("merge", "-q", "--no-edit", "release/v0.2.0", cwd=self.wt)
+        r = self.open_("SA-30", None, "t", "b", cwd=self.wt)
+        self.assertIn("出版線 commit", r)
+        self.assertIn(rel_h[:12], r)
+        self.git("tag", "v0.2.0-rc.1", "release/v0.2.0")
+        for w, b in ((pw, "prep/SA-30-v0.2.0"), (rel_wt, "release/v0.2.0")):   # 只剩 tag 也算出版線
+            self.git("worktree", "remove", "--force", str(w))
+            self.git("branch", "-D", b)
+        self.assertIn("出版線 commit", self.open_("SA-30", None, "t", "b", cwd=self.wt))
+        self.assertFalse(any("pr create" in x for x in self.calls()))
+        w, _ = self.branch("RELEASE-v0.2.0-y", {"oh-my-moda/crates/x/src/y.rs": "\n"})
+        self.git("merge", "-q", "--no-edit", "v0.2.0-rc.1", cwd=w)
+        self.assertTrue(self.open_("RELEASE-v0.2.0-y", None, "修 rc", "b", cwd=w).startswith("TASKPR OPEN #41 "), "fix 分支 forward-merge 出版線照常")
+
     def test_fix_branch_label(self):
         w, h = self.branch("RELEASE-v0.2.0-x", {"oh-my-moda/crates/x/src/r.rs": "\n"})
         r = self.open_("RELEASE-v0.2.0-x", None, "修 rc", "b", cwd=w)
