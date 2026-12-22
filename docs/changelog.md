@@ -95,7 +95,7 @@
 - **不要使用背景工作階段（`--background`）**。`ommd stop` 會顯示已停止，但行程仍在執行並繼續呼叫模型；之後執行 `ommd rm` 就無法再用 ommd 管理它，只能自行結束該行程。`logs`、`attach` 也沒有作用。v0.9.0 起可用（SA-082、SA-104）
 - **`ommd auth login` 會顯示登入成功，但之後的請求不會使用該憑證**，也沒有 `/login`、`/logout`。請改用環境變數 `OMMD_API_KEY` 設定金鑰；v0.9.0 起可用（SA-221）
 - **`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories` 不能完全阻擋工作目錄外的存取**，經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機；預計 v0.11.0 修正（SA-172）
-- auto mode 字串格式的自訂規則會被忽略，而且不會警告；v0.9.0 起可用（SA-087）
+- **settings 的 `autoMode` 自訂規則（包括 `soft_deny`、`hard_deny`）不影響 auto mode 的判定**，不要用來阻擋動作；需要阻擋時請用 `permissions.deny`。另外，本版會忽略字串格式的規則且不警告；v0.9.0 起可讀入並由 `ommd auto-mode config` 列出，但仍不影響判定（SA-087、D-044）
 - `--forward-subagent-text` 不會轉發子代理內文；v0.9.0 起可用（SA-091）
 - `ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）
 - 還沒有 `~/.ommd` 目錄時，`ommd import` 會寫入失敗；請先執行 `mkdir -p ~/.ommd`（SA-088）
@@ -298,6 +298,7 @@
 - 還沒有 `~/.ommd` 目錄時，`ommd import` 會寫入失敗；請先執行 `mkdir -p ~/.ommd`（SA-088）
 - 無法由 marketplace 安裝外掛：`ommd plugin install <名稱>@<marketplace>` 會顯示已安裝，實際沒有取得外掛；請改由本機路徑安裝（SA-083）
 - `ommd agent-prompt` 指定自訂代理時，會改用預設代理執行（SA-217）
+- **settings 的 `autoMode` 自訂規則（包括 `soft_deny`、`hard_deny`）不影響 auto mode 的判定**，不要用來阻擋動作；需要阻擋時請用 `permissions.deny`。`ommd auto-mode config` 會列出這些規則，但分類器尚未套用（D-044）
 - `--output-format stream-json` 或 `json` 搭配 `--verbose` 時，stdout 會混入除錯紀錄而無法解析；請不要加 `--verbose`（D-130）
 - 代理類型的 `tools` 清單不生效：即使只列出唯讀工具，子代理仍可使用 `bash`、`write` 等全部工具。內建的 `explorer`、`code-review` 子代理也一樣，可以寫檔與執行 bash。需要限制時，請改用 `permissions.deny` 規則：限制寫入要 deny `Edit`、`Write`、`fs`、`Bash`；限制讀取要 deny `Read`、`Grep`、`fs`、`Bash`（D-084）
 - read／glob／grep 讀取工作目錄以外的檔案時不會詢問（D-067）
@@ -500,6 +501,7 @@
 - 還沒有 `~/.ommd` 目錄時，`ommd import` 會寫入失敗；請先執行 `mkdir -p ~/.ommd`（SA-088）
 - 無法由 marketplace 安裝外掛：`ommd plugin install <名稱>@<marketplace>` 會顯示已安裝，實際沒有取得外掛；請改由本機路徑安裝（SA-083）
 - `ommd agent-prompt` 指定自訂代理時，會改用預設代理執行（SA-217）
+- **settings 的 `autoMode` 自訂規則（包括 `soft_deny`、`hard_deny`）不影響 auto mode 的判定**，不要用來阻擋動作；需要阻擋時請用 `permissions.deny`。`ommd auto-mode config` 會列出這些規則，但分類器尚未套用（D-044）
 - `--output-format stream-json` 或 `json` 搭配 `--verbose` 時，stdout 會混入除錯紀錄而無法解析；請不要加 `--verbose`（D-130）
 - `ommd plugin install <名稱>@<市集> --json` 的 stdout 會先多一行文字，無法直接解析；v0.10.0 起修正（SA-130）
 - TLS 拒絕非 CA 憑證時，錯誤訊息只顯示 error sending request for url，不含憑證 subject 與原因；v0.10.0 起修正，檢查方式見 docs/usage.md SA-261 段（D-083）
