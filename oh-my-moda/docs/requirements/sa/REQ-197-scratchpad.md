@@ -29,9 +29,12 @@ omd 對應設計（命名一律 `OMMD_*`，依 REQ-184 裁決；CC 的 `claude-*
 # 功能需求 (FR)
 
 - **FR-197-01 建立與路徑導出**：session 啟動時立即建立 `<root>/ommd-<uid>/<slug>/<session-id>/scratchpad/`（Windows 為對應格式；Lead 2026-12-05 裁決，OQ-2）；`ommd-<uid>` 層以 `0700` 建立；已存在則沿用；建立失敗走 FR-197-08 降級，不中斷 session。
-- **FR-197-02 權限整合**：scratchpad 路徑（含其子樹）之讀／寫／改**不觸發權限提示**；優先序：使用者 `deny` 規則 > scratchpad 豁免；scratchpad 外路徑照現行權限流程。**plan 模式：放行 scratchpad 寫入（PM 2026-12-05 裁決，OQ-1；deny 規則仍優先）**。scratchpad 路徑須納入 REQ-172（blockWritesOutsideWorkingDirectories）之豁免清單語意，避免兩規格互相否決。
+- **FR-197-02 權限整合**：scratchpad 路徑（含其子樹）之讀／寫／改**不觸發權限提示**；優先序：使用者 `deny` 規則 > scratchpad 豁免；scratchpad 外路徑照現行權限流程。**plan 模式：放行 scratchpad 寫入（PM 2026-12-05 裁決，OQ-1；deny 規則仍優先）**。scratchpad 路徑須納入 REQ-172（blockWritesOutsideWorkingDirectories）之豁免清單語意，避免兩規格互相否決（REQ-172 OQ-9、FR-172-09，PM 2026-12-23 裁決：兩個 block 鍵都豁免）。**豁免的邊界（2026-12-23，D-164）：**
+  - (a) 只適用檔案工具的讀、寫、改（含 `fs` 工具）。**Bash 命令不豁免**，不論命令內容是否含 scratchpad 路徑，一律走現行權限流程。CC 文件只寫「create, edit, and read files in it without a permission prompt」，沒有提到 Bash。
+  - (b) 以解析後的實際路徑判斷：`..`、符號連結、懸空連結都先解析（規則同 REQ-172 FR-172-14），結果在本會話 scratchpad 內才豁免；無法解析時不豁免。
+  - (c) 只限本會話，不含其他會話的 scratchpad。
 - **FR-197-03 system prompt 注入**：system prompt 組裝時（AGENTS.md 階層之後）注入一段說明，內容至少含：scratchpad 絕對路徑、應優先用它而非 `/tmp`、此處檔案會隨 session 資料一起被清除、交付物須寫回專案。`--append-system-prompt` 之外的既有旗標不受影響。**bare 模式（`--bare`／最小 prompt）：不注入說明段——bare＝零額外注入（Lead 2026-12-05 裁決，OQ-3）；但 bare 僅管 prompt，機制照常**（**2026-12-20 註**：「bare 範圍」改以 REQ-021 為準（PM 裁決 REQ-021 OQ-4，cd7d4f53c）——bare 停用所有非 managed hooks，所以 hook `scratchpad_dir` 欄位在 bare 下不會被使用；scratchpad 目錄、權限豁免、`OMMD_SCRATCHPAD_DIR` 機制維持）：目錄照常建立、FR-197-02 權限豁免照常、`OMMD_SCRATCHPAD_DIR` 照常注入 Bash 子程序環境、hook `scratchpad_dir` 欄位照常帶。非 bare（預設與 `-p`）一律注入。
-- **FR-197-04 生命週期**：scratchpad 與 session transcript 同壽命（PM 2026-12-05 裁決，OQ-5：本 REQ 僅規定同壽命語義，**不自帶刪除實作**）——session 正常結束**不**刪除；`ommd` 的 session 清除路徑（REQ-069 `purge`、REQ-176 retention sweep，實作時）須一併刪除對應 scratchpad 樹。OS 層 `/tmp` 清理導致的提前消失為已知限制，寫入文件，不視為缺陷。
+- **FR-197-04 生命週期**：scratchpad 與 session transcript 同壽命（PM 2026-12-05 裁決，OQ-5：本 REQ 僅規定同壽命語義，**不自帶刪除實作**）——session 正常結束**不**刪除；`ommd` 的 session 清除路徑（REQ-176 retention sweep）刪除會話紀錄時，須一併刪除對應的 `<session-id>` 目錄，刪除時不跟隨符號連結。**`ommd purge` 不刪除 scratchpad（2026-12-23 定案，照 CC）**：文件寫明「the retention sweep deletes the scratchpad when it deletes the transcript, and `claude purge` doesn't touch the temp directory」【來源: https://code.claude.com/docs/en/claude-directory（2026-12-23 讀取）】。purge 先刪掉會話紀錄後，保留期清理必須仍能清除留下的 scratchpad：沒有對應會話紀錄、且最後修改時間超過 `cleanupPeriodDays` 的 `<session-id>` 目錄一併刪除。OS 層 `/tmp` 清理導致的提前消失為已知限制，寫入文件，不視為缺陷。
 - **FR-197-05 根目錄覆寫**：`OMMD_TMPDIR` 非空時作為根目錄（類比 CC `CLAUDE_CODE_TMPDIR`）；設為不可寫目錄 → FR-197-08 降級。
 - **FR-197-06 Hooks 與子程序**：
   (a) PreToolUse／Stop hook 的 stdin JSON 共通欄位加入 `"scratchpad_dir": "<絕對路徑>"`（對齊 CC common input 欄位，OQ-6 已由 Lead 2026-12-05 裁決：Stop 一併帶；ommd hooks 現行格式見 `crates/oh-my-moda-hooks/src/hook.rs`，僅新增欄位、不改既有欄位）；
@@ -60,9 +63,9 @@ omd 對應設計（命名一律 `OMMD_*`，依 REQ-184 裁決；CC 的 `claude-*
 - **AC-197-01**：Linux 下（`TMPDIR` 未設）啟動互動 session，存在 `/tmp/ommd-<uid>/<slug>/<session-id>/scratchpad/`；`stat -c %a` 為 `700`；`<session-id>` 與 `~/.moda/sessions/<id>.messages.jsonl` 的 `<id>` 一致。
 - **AC-197-02**：同一 cwd 連續兩個 session → `<session-id>` 不同、互不覆蓋；不同 cwd 啟動 → `<slug>` 不同（非英數字元已替換為 `-`）。
 - **AC-197-03**：`OMMD_TMPDIR=/path/to/custom ommd …` → scratchpad 樹建立於該目錄下；`OMMD_TMPDIR=/nonexistent-ro …`（不可寫）→ 啟動正常、stderr 出現一次警告、無 panic、session 可用。
-- **AC-197-04**：以 fake model script（既有測試基建）驅動：模型對 scratchpad 內路徑呼叫 Write/Edit → 不出現權限提示；同輸入把路徑換成 cwd 外之非 scratchpad 路徑 → 依現行權限行為提示或拒絕。
+- **AC-197-04**：以 fake model script（既有測試基建）驅動：模型對 scratchpad 內路徑呼叫 Write/Edit → 不出現權限提示；同輸入把路徑換成 cwd 外之非 scratchpad 路徑 → 依現行權限行為提示或拒絕。以下也都不豁免（互動詢問、`-p` 拒絕，外部檔不變）：Bash `<scratchpad>/x; touch <外部檔>`；write `<scratchpad>/../../x`；scratchpad 內指向外部的連結與懸空連結；另一個會話的 scratchpad。
 - **AC-197-05**：以假 hook（印出 stdin 的 shell script）掛 PreToolUse：stdin JSON 含 `"scratchpad_dir":"/…/scratchpad"` 且路徑存在；Bash 工具子程序內 `echo $OMMD_SCRATCHPAD_DIR` 輸出同一路徑。
-- **AC-197-06**：互動 session 正常退出後 scratchpad 目錄仍存在；手動刪除對應 session 資料後（或 REQ-069/176 落地後的等效操作），scratchpad 一併消失；單純刪除 transcript 檔不誤刪其他 session 的 scratchpad。
+- **AC-197-06**：互動 session 正常退出後 scratchpad 目錄仍存在；手動刪除對應 session 資料後（以 REQ-176 保留期清理觸發），scratchpad 一併消失；單純刪除 transcript 檔不誤刪其他 session 的 scratchpad。`ommd purge <專案> -y` 後 scratchpad 仍在；把它的修改時間改為超過保留期再觸發清理 → 刪除。
 - **AC-197-07**：預先以其他 uid 或手工建立 `<root>/ommd-<uid>` 為 symlink → ommd 警告且不跟隨、不使用該樹、session 繼續（scratchpad 停用）。
 - **AC-197-08**：`OMMD_DEBUG=1` 啟動輸出含 scratchpad 絕對路徑；互動 session 的 system prompt（以 debug 傾印或等效方式）含該路徑與「勿放交付物」語意；`--append-system-prompt` 與之並存。
 - **AC-197-09**：`ommd --help`（或文件）可找到 `OMMD_TMPDIR` 與 scratchpad 生命週期說明。
@@ -75,13 +78,13 @@ omd 對應設計（命名一律 `OMMD_*`，依 REQ-184 裁決；CC 的 `claude-*
 - **OQ-2【Lead】** 建立時機：session 啟動時立即建立（建議，路徑穩定、實作簡單）vs 首次需要時（惰性）。**已裁決（2026-12-05，Lead）：採 session 啟動時立即建立**（路徑啟動時即確定、system prompt 注入路徑必定存在、FR-06 env 可即時注入；AC-01/02 可直接測；建立失敗仍走 FR-197-08 降級）。
 - **OQ-3【Lead】** `--bare`／最小 prompt 模式是否注入 scratchpad 說明段？**已裁決（2026-12-05，Lead）：不注入——bare＝零額外注入；機制（目錄建立／權限豁免／`OMMD_SCRATCHPAD_DIR`／hook 欄位）照常生效，bare 只管 prompt 不管執行期功能；非 bare（預設與 `-p`）一律注入。**
 - **OQ-4【PM】** Windows `<hash16>` 採「slug 之 SHA-256 前 16 hex」自訂方案（CC 未公開演算法、無可相容目標）——確認可接受。**已裁決（2026-12-05，PM）：接受。**
-- **OQ-5【PM】** 生命週期綁定落地方式：建議 REQ-197 只規定「與 session 資料同壽命」，實際刪除邏輯隨 REQ-069（purge）／REQ-176（retention sweep）實作；或 PM 裁決在本 REQ 內一併交付一個獨立清理路徑（如啟動時順便清掉已無對應 session 的 scratchpad）。**已裁決（2026-12-05，PM）：本 REQ 只規定同壽命語義；刪除實作繫於 REQ-069／REQ-176，本 REQ 不另交付清理路徑。**
+- **OQ-5【PM】** 生命週期綁定落地方式：建議 REQ-197 只規定「與 session 資料同壽命」，實際刪除邏輯隨 REQ-069（purge）／REQ-176（retention sweep）實作；或 PM 裁決在本 REQ 內一併交付一個獨立清理路徑（如啟動時順便清掉已無對應 session 的 scratchpad）。**已裁決（2026-12-05，PM）：本 REQ 只規定同壽命語義；刪除實作繫於 REQ-069／REQ-176，本 REQ 不另交付清理路徑。** 2026-12-23 修正：照 CC，purge 不刪，只由 REQ-176 清理（FR-197-04）。
 - **OQ-6【Lead】** `scratchpad_dir` 是否同時注入 Stop hook 的 stdin JSON（對齊 CC common fields）？**已裁決（2026-12-05，Lead）：是**（與 PreToolUse 對齊；Stop 是 session 收尾唯一 hook 點、可能需要該路徑；同一路徑同一 struct，零額外成本；兩 hook 欄位形狀一致）。
 
 # 相依
 - REQ-184（`OMMD_*` 命名，已裁決）：本 REQ 環境變數（`OMMD_TMPDIR`、`OMMD_SCRATCHPAD_DIR`、`OMMD_DEBUG`）均沿用新前綴；可與 SA-184 並行，若先落地仍用新前綴（不依賴舊名後備）。
 - REQ-172（write-outside-working-directories 阻擋）：scratchpad 須列為豁免路徑；落地順序不限，但兩者測試須互不矛盾。
-- REQ-069（purge）／REQ-176（retention，`cleanupPeriodDays`）：生命週期整合點（FR-197-04）。
+- REQ-176（retention，`cleanupPeriodDays`）：生命週期整合點（FR-197-04）。REQ-069（purge）不刪除 scratchpad（FR-069-13）。
 - REQ-196（`--max-turns`／wrap-up）：無依賴。
 - D-019：無關。
 
@@ -98,14 +101,15 @@ M3（依賴 REQ-184 命名落地後較順；體量約一個 SWE 任務）。最�
 | macOS 路徑 | `/private/tmp/claude-<uid>/...` | 同 Linux 規則（`TMPDIR` 通常為 per-user 私有，直接沿用） |
 | Windows 路徑 | `%TEMP%\claude\<hash>\<sid>\scratchpad\` | `%TEMP%\ommd\<hash16>\<sid>\scratchpad\`（hash 自訂，OQ-4 已裁決接受） |
 | project slug | 非 `[A-Za-z0-9]`→`-` | 同 |
-| 生命週期 | 隨 transcript 被 retention sweep 一併刪除；OS 清理可能更早 | 同（繫於 REQ-069/176 清除路徑） |
+| 生命週期 | 隨 transcript 被 retention sweep 一併刪除；OS 清理可能更早 | 同（由 REQ-176 清理） |
 | 根目錄覆寫 | `CLAUDE_CODE_TMPDIR` | `OMMD_TMPDIR` |
 | 帳號閘門 | claude.ai 登入且非 Bedrock/Vertex/Foundry 且 `enableArtifact≠false` | 無閘門（ommd 無對應概念，一律提供） |
 | Hook 欄位 | 共通 stdin 帶 `scratchpad_dir` | 同（PreToolUse／Stop）＋子程序 env `OMMD_SCRATCHPAD_DIR` |
-| purge 行為 | `claude purge` 不刪；sweep 隨 transcript 刪 | 同語意（實作繫於 REQ-069/176） |
+| purge 行為 | `claude purge` 不刪；sweep 隨 transcript 刪 | 同（purge 不刪；REQ-176 清理時刪除） |
 | 存取模型交付物 | 應搬回專案 | 同（system prompt 說明） |
 
 # 變更紀錄
 - 2026-12-05：初版（SA-197；依 CC claude-directory.md「Session scratchpad directory」節，2026-12-05 讀取；對照 ommd 現況：無 scratchpad、hooks 無該欄位、`/tmp` 僅測試使用）。
 - 2026-12-05：PM 裁決 OQ-1（plan 放行、deny 優先）、OQ-4（接受 SHA-256 前 16 hex）、OQ-5（本 REQ 僅規定同壽命語義，刪除繫於 REQ-069／REQ-176）；PM 登錄 backlog 為 SA-197（M3）。Lead 裁決 OQ-2（啟動即建立）、OQ-3（bare 不注入說明段、機制照常）、OQ-6（Stop hook 一併帶 `scratchpad_dir`）。OQ 全數裁決；FR/AC 同步修訂（新增 AC-197-11）。依據：handoff/LEAD-OQ-RULINGS-SA197-2026-12-05.md；PM 訊息 2026-12-05。
 - 2026-12-20：FR-197-03 加註：bare 範圍改以 REQ-021 為準（PM 裁決 REQ-021 OQ-4，cd7d4f53c），scratchpad 機制維持（SA）。
+- 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 2 項）：FR-197-02 寫明豁免不含 Bash、以實際路徑判斷、只限本會話（D-164）；FR-197-04 定案 purge 不刪 scratchpad，並修正附錄、OQ-5、AC-197-04、AC-197-06。

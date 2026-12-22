@@ -1,49 +1,59 @@
 #!/usr/bin/env bash
-# 驗收腳本 D-022（REQ：依 handoff/D-022-swe-*.md 與 REQ-010-session-resume.md AC-010-02；Source=defect，無 SA REQ）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
+# 驗收腳本 D-022（defect；依據 docs/requirements/backlog.md D-022 列、handoff/D-022-swe-*.md、REQ-010-session-resume.md AC-010-02／FR-010-10）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。約 10 秒。
+# 2026-12-23 改寫：原腳本沒有模型端點，D-064 起 #1、#2 在送出前就以 no API key configured 結束；改用 qa_lib 的 127.0.0.1 stub＋假 HOME。
+# 原 4 條斷言保留並加嚴：#2 原本連 (created) 也會通過，改為先有舊的佔位記錄再載入，且歷史要送達模型；
+# 另補 backlog 列的兩個症狀：1b 具名 session 不互相覆寫、1c 互動路徑、5 `-c` 選得到具名 session。
+set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
+SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" D-022 <<'PY'
+import glob, sys
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+HOLD = "00000000-0000-0000-0000-000000000001"
+def recs(c):
+    return {r["id"]: r for r in (json.load(open(f)) for f in glob.glob(c.home + "/.moda/sessions/*.json"))}
+def hist(c, i):
+    try: return open("%s/.moda/sessions/%s.messages.jsonl" % (c.home, i)).read()
+    except OSError: return ""
+def sent(c): return json.dumps(c.reqs[-1]["req"]["messages"], ensure_ascii=False) if c.reqs else ""
+def named(c, n): return [i for i, r in recs(c).items() if r.get("name") == n]
 
-SESS_DIR="${SB}/sessions-d-022"
-rm -rf "$SESS_DIR"; mkdir -p "$SESS_DIR"
-export OMMD_SESSIONS_DIR="$SESS_DIR"
+def names():
+    c = Case("n")
+    c.run("--name", "alpha", "--print", "QA-ALPHA"); rc1 = c.rc; a = named(c, "alpha")
+    c.run("--name", "beta", "--print", "QA-BETA"); rc2 = c.rc; b = named(c, "beta")
+    check("1", rc1 == 0 and len(a) == 1 and a[0] != HOLD and len(c.reqs) >= 1, "--name alpha --print：rc=%s、name=alpha 的記錄 id=%s（非佔位 UUID）" % (rc1, a))
+    ok = rc2 == 0 and named(c, "alpha") == a and len(b) == 1 and a and b[0] not in (HOLD, a[0]) and HOLD not in recs(c)
+    ha, hb = (hist(c, a[0]) if a else ""), (hist(c, b[0]) if b else "")
+    check("1b", ok and "QA-ALPHA" in ha and "QA-BETA" not in ha and "QA-BETA" in hb and "QA-ALPHA" not in hb,
+          "再以 --name beta 執行：alpha=%s、beta=%s，兩筆並存；對話各寫各檔（alpha 檔含 ALPHA=%s、含 BETA=%s；beta 檔含 BETA=%s、含 ALPHA=%s）" % (named(c, "alpha"), b, "QA-ALPHA" in ha, "QA-BETA" in ha, "QA-BETA" in hb, "QA-ALPHA" in hb))
+    # 5：-c 選得到具名 session，且是最近一個（last_used_unix 以秒計，間隔 1.2 秒）
+    time.sleep(1.2); c.run("--resume", "alpha", "--print", "QA-A2"); time.sleep(1.2); c.run("--continue", "--print", "QA-CONT")
+    s = sent(c); m = re.search(r"Session: (\S+) \(loaded\)", c.err)
+    check("5", c.rc == 0 and a and m and m.group(1) == a[0] and "QA-ALPHA" in s and "QA-A2" in s and "QA-BETA" not in s,
+          "先接續 alpha 再 --continue：載入 %s（alpha=%s）；送給模型的歷史含 ALPHA=%s、含 BETA=%s" % (m and m.group(1), a, "QA-ALPHA" in s, "QA-BETA" in s))
 
-# D-022 (a)：具名互動 session (--name) 改用獨立 UUID 建檔，不再共用佔位 UUID 000...0001，且 name 持久化
-out=$(timeout 60 "$BIN" --name alpha --print "x" </dev/null 2>&1); rc=$?
-rec_id=$(grep -ho '"id": *"[^"]*"' "$SESS_DIR"/*.json 2>/dev/null | head -1 | sed 's/.*"id": *"\([^"]*\)"/\1/')
-rec_name=$(grep -ho '"name": *"[^"]*"' "$SESS_DIR"/*.json 2>/dev/null | head -1 | sed 's/.*"name": *"\([^"]*\)"/\1/')
-if [ "$rc" -eq 0 ] && [ -n "$rec_id" ] && [ "$rec_id" != "00000000-0000-0000-0000-000000000001" ] && [ "$rec_name" = "alpha" ]; then
-  ok 1 "--name alpha 建立獨立 UUID 記錄（id=$rec_id，name=alpha）"
-else
-  ng 1 "--name alpha 未建立獨立 UUID 具名記錄（rc=$rc，id=$rec_id，name=$rec_name，預期非佔位 UUID 與 name=alpha）"
-  printf '%s\n' "$out" | head -20
-fi
+def tui():
+    c = Case("t").tui("--name", "gamma")
+    if not c.wait(r"^\s*(\[gamma\] )?[>❯]"): return      # 具名會話的提示列是「[gamma] >」 check("1c", False, "互動模式未出現輸入提示：" + c.screen()[-300:])
+    c.key("QA-GAMMA"); got = c.wait("STUB-DONE"); time.sleep(1); g = named(c, "gamma")
+    check("1c", got and len(g) == 1 and g[0] != HOLD and HOLD not in recs(c) and "QA-GAMMA" in hist(c, g[0]),
+          "互動 --name gamma：收到回應=%s、記錄 id=%s、全部記錄=%s、對話寫入該檔=%s" % (got, g, list(recs(c)), bool(g) and "QA-GAMMA" in hist(c, g[0])))
 
-# D-022 (b) 相容：共享佔位檔保留相容讀取（--resume 佔位 UUID 仍可載入）
-out=$(timeout 60 "$BIN" --session-id 00000000-0000-0000-0000-000000000001 --print "x" </dev/null 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -qi '00000000-0000-0000-0000-000000000001'; then
-  ok 2 "佔位 UUID 記錄保留相容讀取（--resume 佔位 UUID 載入成功）"
-else
-  ng 2 "佔位 UUID 記錄無法讀取（rc=$rc）"; printf '%s\n' "$out" | head -20
-fi
+def hold():
+    c = Case("h"); c.run("--session-id", HOLD, "--print", "QA-OLD"); pre = HOLD in recs(c)
+    c.run("--resume", HOLD, "--print", "QA-NEW"); s = sent(c)
+    check("2", pre and c.rc == 0 and "Session: %s (loaded)" % HOLD in c.err and "QA-OLD" in s and "QA-NEW" in s,
+          "既有佔位記錄（前提=%s）以 --resume 載入：rc=%s、%s、歷史送達模型=%s" % (pre, c.rc, one(re.findall("Session:.*", c.err)), "QA-OLD" in s))
 
-# REQ-010 AC-010-02（併入 D-022 同窗）：非 UUID --resume 零命中應 exit 2、訊息 invalid session id format
-out=$(timeout 60 "$BIN" --resume foo --print "x" </dev/null 2>&1); rc=$?
-if [ "$rc" -eq 2 ] && printf '%s\n' "$out" | grep -qi 'invalid session id format'; then
-  ok 3 "--resume foo（非 UUID 零命中）exit 2 且訊息含 invalid session id format"
-else
-  ng 3 "--resume foo 未 exit 2 / 未出 invalid session id format（rc=$rc）"; printf '%s\n' "$out" | head -20
-fi
+def neg():
+    c = Case("x"); c.run("--resume", "foo", "--print", "x")
+    check("3", c.rc == 2 and "invalid session id format" in c.err.lower() and not c.reqs, "--resume foo：rc=%s、請求 %d 則、%s" % (c.rc, len(c.reqs), re.findall("Error:.*", c.err)))
+    c = Case("y"); c.run("--continue", "--print", "x")
+    check("4", c.rc == 1 and "no recent session to continue" in c.err.lower() and not c.reqs and not recs(c),
+          "無任何 session 時 --continue：rc=%s、請求 %d 則、記錄 %d 筆、%s" % (c.rc, len(c.reqs), len(recs(c)), re.findall("Error:.*", c.err)))
 
-# D-022：-c/--continue 無任何 session 時不得靜黙載入佔位記錄，應 no recent session to continue / exit 1
-# 前置 #1 已建立 alpha session，此處清空後再跑，確保「無任何 session」前題
-rm -rf "$SESS_DIR"/* 2>/dev/null || true
-out=$(timeout 60 "$BIN" --continue --print "x" </dev/null 2>&1); rc=$?
-if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -qi 'no recent session to continue'; then
-  ok 4 "--continue 無 session 時 exit 1 並提示 no recent session to continue"
-else
-  ng 4 "--continue 無 session 時未正確拒絕（rc=$rc，可能靜黙載入佔位記錄）"; printf '%s\n' "$out" | head -20
-fi
-
-exit $fail
+par([names, tui, hold, neg], 4)
+finish()
+PY

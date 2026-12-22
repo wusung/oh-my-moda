@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.355
+**已比對到 Claude Code：** v2.1.356
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -420,6 +420,7 @@
 - v2.1.354 [Remote Control] 項目 163：不適用：Remote Control，不在 ommd 實作範圍
 - v2.1.354 [Code Review] 項目 164：不適用：Code Review 管理後台，不在 ommd 實作範圍
 - v2.1.355 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
+- v2.1.356 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
 - 官方文件巡檢 2026-12-20（commands 頁，cc-changelog UPTODATE v2.1.353）：`/export`、`/branch`、`/subtask`、`/security-review`、`/reload-plugins`＋`/reload-skills`、`/team-onboarding`：已建 REQ-277～REQ-282
 - 官方文件巡檢 2026-12-20 `/list-agents`：不適用：與 REQ-148 ListAgents 同一資料來源，建議 PM 吸收時併入 REQ-148 為斜線命令入口
 - 官方文件巡檢 2026-12-20 bundled skills（`/batch`、`/verify`、`/run-skill-generator`、`/update-config`、`/fewer-permission-prompts`、`/dataviz`、`/plugin-authoring`、`/artifact-capabilities`、`/artifact-diagramming`、`/motion`、`/slides`、`/whiteboard`、`/claude-approvals`、`/claude-in-chrome`）：不適用：skill 機制已由 REQ-006／REQ-007 涵蓋；個別內建 skill 內容屬 CC 產品內容（多數綁 claude.ai artifact／Chrome／Approvals），不在 ommd 指令範圍
