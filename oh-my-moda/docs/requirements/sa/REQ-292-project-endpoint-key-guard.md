@@ -5,7 +5,7 @@
 
 | 任務 | 範圍 |
 |---|---|
-| D-113（High） | FR-292-01～09；AC-292-01～17、AC-292-19 |
+| D-113（High） | FR-292-01～09；AC-292-01～17、AC-292-19、AC-292-20 |
 | D-115（High） | FR-292-10；AC-292-18 |
 | D-116（Medium） | 子程序繼承金鑰環境變數，範圍寫在 backlog，不在本 REQ |
 
@@ -27,6 +27,7 @@ ommd 0.9.0-rc.4，隔離 HOME、假金鑰、本機 stub。非 loopback 主機以
 | P4 | `ommd --list-models`（`GET /v1/models`） | 同樣送出 |
 | P5 | endpoint 回 307 到另一個主機 | `x-api-key` 與完整請求本文都跟著送到新主機。reqwest 0.12.28 跨主機時只移除 `Authorization` 等標準標頭，不移除 `x-api-key` |
 | P6 | 專案 `.claude/settings.json` 的 `env` 設 `OMMD_BASE_URL`／`ANTHROPIC_BASE_URL` | 不生效，該端點收到 0 個請求。ommd 只讀使用者家目錄 `~/.claude/settings.json` 的 `env` |
+| P7 | `ommd setup-token`，專案檔指定 `http://endpoint.test` 並自帶 `api_key` | 使用者剛輸入的憑證送到 `endpoint.test`；對方回 200 後寫入 `~/.ommd/token.json` |
 
 # Claude Code 行為（來源）
 
@@ -42,7 +43,7 @@ ommd 0.9.0-rc.4，隔離 HOME、假金鑰、本機 stub。非 loopback 主機以
 | 層 | 內容 |
 |---|---|
 | managed | 受管設定檔 |
-| 使用者層 | `~/.ommd/settings.*`、`~/.claude/settings.*`（含其 `env`）、憑證庫、行程環境變數、`--settings` 與 `OMMD_SETTINGS_FILE` 指定的檔 |
+| 使用者層 | `~/.ommd/settings.*`、`~/.claude/settings.*`（含其 `env`）、憑證庫、`setup-token` 儲存的 `~/.ommd/token.json`、使用者執行命令時輸入的憑證、行程環境變數、`--settings` 與 `OMMD_SETTINGS_FILE` 指定的檔 |
 | 專案層 | 工作目錄的 `ommd.json`／`.yaml`／`.yml`、`.claude/settings.json`／`.yaml`／`.yml`、`.claude/settings.local.json` |
 
 - `--settings`／`OMMD_SETTINGS_FILE` 是使用者在命令列或環境中明確指定，算使用者層，即使該檔位於 repo 內。
@@ -66,6 +67,9 @@ ommd 0.9.0-rc.4，隔離 HOME、假金鑰、本機 stub。非 loopback 主機以
 - **FR-292-03 涵蓋範圍**：所有帶金鑰且使用模型 endpoint 的請求。
   - 包括 `/v1/messages`、OpenAI 相容的 `/chat/completions`、`/v1/models`（含 `--list-models`、`--model` 驗證、模型上限查詢）、`/files/{id}/content`、日後的 count_tokens。
   - 包括主對話、subagent、auto 模式分類器、`auto-mode critique`、`ultrareview`、remote control、背景工作階段與外掛子命令。
+  - **包括 `setup-token`**：它把使用者剛輸入的憑證送到生效的 endpoint 驗證。
+    - 該憑證算使用者層。專案檔即使自帶金鑰，也不符合 FR-292-01 第 2 項的「同一個檔」。
+    - 檢查須在提示輸入或讀取 stdin 之前完成。拒絕時不建立憑證檔，也不更動既有的憑證檔。
   - endpoint 與金鑰必須由單一函式一起取得並在其中檢查，呼叫端不得分別取用後自行組合。
 - **FR-292-04 處理方式**：
   - 啟動互動或 `-p` 時，在送出任何請求前報錯，結束碼 1，stdout 無輸出。D-114 完成後，互動模式改由信任對話框處理，使用者拒絕才結束。
@@ -156,6 +160,10 @@ ommd 0.9.0-rc.4，隔離 HOME、假金鑰、本機 stub。非 loopback 主機以
 - AC-292-17：目錄名稱含換行，透過 `ultrareview` 選擇信任 → 報錯且清單未變更。
 - AC-292-18：endpoint 回 307 到不同主機、不同連接埠 → 第二個 stub 收到 0 個請求，ommd 報錯、結束碼非零、不重試。同主機同埠不同路徑 → 照常跟隨。endpoint 由使用者層指定時結果相同。
 - AC-292-19：未信任且沒有任何金鑰 → 維持現行的「沒有設定 API 金鑰」錯誤，0 個請求。
+- AC-292-20：未信任，`ommd.json` 指定 `http://endpoint.test`，由 stdin 提供假憑證執行 `ommd setup-token` → stub 收到 0 個請求、結束碼 1，stderr 含主機名稱與設定檔路徑且不含憑證。
+  - 沒有憑證檔時不建立；已有憑證檔時內容不變。
+  - 專案檔的 `api_key` 為空字串與非空值，結果相同。
+  - 加上 `OMMD_TRUST_WORKSPACE=1` → stub 收到 1 個請求，憑證檔寫入。
 
 # ommd 自訂值（PM 2026-12-22 全部核准）
 
@@ -177,3 +185,4 @@ v0.11.0。A＋B 為 D-113；C 為 D-115，可獨立先做。
 
 - 2026-12-22 初版（SA，D-113）。
 - 2026-12-22 PM 採用；補上任務對應，自訂值改為已核准。FR／AC 內容不變。
+- 2026-12-22 依 PM 裁決（D-114／D-117 釐清單）明列 `setup-token`：FR-292-03、AC-292-20 與實測 P7。

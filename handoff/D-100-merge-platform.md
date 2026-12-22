@@ -45,3 +45,7 @@ managed 與 file 層並存時，managed 有設定的鍵一律優先；沒設定�
 - `cargo clippy`：本機被 cargo-gate 擋下，未執行
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #597 782b539fa514da8d7cd71de9ec2acd2532f2ed4d（pr_merge.py）
+
+**已合入：** PR #597 782b539fa514da8d7cd71de9ec2acd2532f2ed4d（pr_merge.py）

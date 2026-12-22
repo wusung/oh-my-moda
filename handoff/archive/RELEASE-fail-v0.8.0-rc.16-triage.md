@@ -13,7 +13,13 @@
 
 ## Reply
 
-**最新（rel-triage 2026-12-22）：修正完成，四個分支已重新 seal，等 release.sh 重試 rc.16；以下舊段落為過程紀錄。**
+**結案（rel-triage 2026-12-22 20:22）：v0.8.0-rc.16 出版成功。** `RELEASE PASS v0.8.0-rc.16 e624086`；CI run 51054382233 的 8 個 job 全部 success；`DEPLOY PASS e624086e2`；並行槽 ~/.local/state/oh-my-moda/lines/v0.8.0/bin/ommd 實測 `--version` 為 0.8.0-rc.16，sha256 與部署紀錄相符。正式版仍須等 rc.16 的回歸結果。
+
+**過程（rel-triage 2026-12-22 20:13）：rc.16 重試中，release/v0.8.0 @ e624086e2 等 CI；6 個 backport 合併 0 衝突。**
+- 19:43～20:07 推進器啟動 5 次都因「已有出版在跑」略過：推進器自己的 `release.sh --promote` 搶到同一把鎖（由時序與程式碼推得）。20:11:52 由 rel-triage 以推進器相同指令手動啟動，已取得鎖。
+- 腳本缺陷單：/home/ubuntu/Workspace/oh-my-moda/handoff/PUMP-release-lock-race-coordinator.md
+
+**先前（rel-triage 2026-12-22 19:49）：修正完成，四個分支已重新 seal；以下舊段落為過程紀錄。**
 - seal：D-060 `d90827a6ea65`、SA-100 `066f935edfd8`、SA-111 `c698222d7d77`、SA-180 `7500d6115389`，全部 `BACKPORT OK`，都不需要 --allow-sensitive。SA-102、SA-110 沿用原登記。
 - seal 前的疊加驗證（6 分支依出版順序合併到 v0.8.0-rc.15）：0 衝突；`MODULE-LINT OK 364`；`cargo test --workspace` 1428 passed／0 failed，d018 與 sa201 另以單執行緒跑 8 passed／0 failed。
 - `release.sh --dry-check`：`RELEASE WOULD-RUN v0.8.0-rc.16`。
@@ -25,3 +31,5 @@
 - **SA-180 7500d6115、SA-100 066f935ed、SA-111 c698222d7**（lint）：已 commit，rel-triage 已核對 diff；不含 D-060 的 5 分支疊加為 MODULE-LINT OK 361，測試中 → /home/ubuntu/Workspace/oh-my-moda/handoff/SA-100-backport-v0.8.0-rel-swe-20262199.md
 - **SA-258**：已不進本線（計畫 593c57f40）→ /home/ubuntu/Workspace/oh-my-moda/handoff/SA-258-exclude-pm.md
 - **下一步**：兩張單完成 → 6 分支疊加跑 module_lint 與完整測試 → 全過才重新 seal 四個分支 → release.sh 重試 rc.16。
+
+（release.sh 2026-12-22 20:22:05：v0.8.0-rc.16 出版 PASS，本單結案歸檔）

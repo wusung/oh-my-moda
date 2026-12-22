@@ -144,6 +144,7 @@ fn print_outputs_model_answer() {
 #[test]
 fn print_unreachable_endpoint_fails_cleanly() {
     let (mut cmd, _home) = base_command("print-down", "http://127.0.0.1:1");
+    cmd.env("CLAUDE_CODE_MAX_RETRIES", "1"); // D-106：預設重試 10 次約需 160 秒
     let output = cmd.args(["--print", "hello"]).output().expect("spawn ommd");
     assert_ne!(output.status.code(), Some(0), "expected non-zero exit code");
     let stderr = String::from_utf8_lossy(&output.stderr);

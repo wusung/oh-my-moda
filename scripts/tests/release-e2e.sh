@@ -400,6 +400,32 @@ rel
 chk "F3 竄改登記 → release.sh 擋（merge-base ≠ 切點）、不出 rc.3"  bash -c 'grep -q "backport 分支不合規：.*merge-base" <<<"$1" && ! git -C "$2" rev-parse -q --verify refs/tags/v0.2.0-rc.3' _ "$OUT" "$R"
 chk "F3 rc.3 未混入較新線任務 C"                           bash -c '! git -C "$1" show "$(git -C "$1" tag -l "v0.2.0-rc.*" | sort -V | tail -1):oh-my-moda/crates/oh-my-moda-cli/src/shared.rs" | grep -q line=C' _ "$R"
 
+echo "== F3b 封存的 backport 未被採用、基底換新 rc → BACKPORT-REJECT；--unseal 撤銷封存（分支／worktree 保留）→ 不再 REJECT"
+fresh f3b
+task ZT-901 swe-1 a.rs "A v1"; rel
+OUT=$(cd "$R" && bash scripts/backport-register.sh ZT-901 0.2.0 2>&1)
+chk "F3b backport-register 建分支（rc.1）"                 last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 v0\.2\.0-rc\.1$'
+BW=$R-wt/ZT-901-backport-v0.2.0
+printf 'A v1 bp\n' > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/a.rs"; git -C "$BW" commit -q -am "ZT-901: 本線修正"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
+chk "F3b --seal OK"                                         last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 [0-9a-f]{12}$'
+bph=$(g rev-parse ZT-901-backport-v0.2.0)
+task ZT-901 swe-2 a2.rs "A v2"; rel                         # 任務合併已在基底 → 不採用該分支；rc.2 照常出
+chk "F3b rc.2 PASS（未採用該 backport）"                    out_has "RELEASE PASS v0.2.0-rc.2"
+rel --plan-picks 0.2.0
+chk "F3b 基底換 rc.2 → BACKPORT-REJECT 並提示 --unseal"     out_has "BACKPORT-REJECT ZT-901-backport-v0.2.0 不是從目前基底 v0.2.0-rc.2"
+chk "F3b REJECT 訊息附撤銷指令"                             out_has "backport-register.sh --unseal ZT-901-backport-v0.2.0"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --unseal ZT-901-backport-v0.2.0 --reason "本線不再需要" 2>&1)
+chk "F3b --unseal OK"                                       last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 unsealed$'
+chk "F3b 登記檔追加 head「-」、鍵／版號／登記時 main 沿用"  bash -c '[ "$(tail -1 "$1")" = "ZT-901-backport-v0.2.0 ZT-901 0.2.0 - $2 -" ]' _ "$HOME/.local/state/oh-my-moda/release/backports" "$(awk '$1=="ZT-901-backport-v0.2.0" {t=$5} END {print t}' "$HOME/.local/state/oh-my-moda/release/backports")"
+chk "F3b 分支與 worktree 保留"                              bash -c '[ "$(git -C "$1" rev-parse ZT-901-backport-v0.2.0)" = "$2" ] && [ -d "$3" ]' _ "$R" "$bph" "$BW"
+rel --plan-picks 0.2.0
+chk "F3b --unseal 後 --plan-picks 不再 REJECT"              out_lacks "BACKPORT-REJECT"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --unseal ZT-901-backport-v0.2.0 2>&1)
+chk "F3b 重複 --unseal → FAIL"                              last_re '^BACKPORT FAIL .*尚未封存或已撤銷封存'
+OUT=$(cd "$R" && bash scripts/backport-register.sh --unseal ZT-999-backport-v0.2.0 2>&1)
+chk "F3b 沒有登記的分支 --unseal → FAIL"                    last_re '^BACKPORT FAIL 登記檔沒有 ZT-999-backport-v0\.2\.0$'
+
 echo "== F4 main 上 revert 任務合併 → 同步 revert 到待正式線；promote-check 等新 rc"
 fresh f4
 task ZT-901 swe-1 a.rs "A v1"; task ZT-902 swe-1 b.rs "B bad"; rel

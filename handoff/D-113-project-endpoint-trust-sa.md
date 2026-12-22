@@ -139,3 +139,5 @@ commit 0d32c3373，已依裁決更新三份 REQ 與 README 對應列。
 - **REQ-289：** 修訂 FR-289-03、AC-289-04，註明由 D-117 實作；OQ-3 原裁決保留並標示已改判。
 - **REQ-117：** 標示已由 REQ-293 取代，列出各 FR 去向。
 - **請注意：** AC-293-12 沒有驗「改用較低優先層的值」，這一項寫在 AC-289-04（使用者設 `acceptEdits`、專案設 `bypassPermissions` → `acceptEdits`）。D-117 的驗收請兩條都列。
+
+**Done：** 2026-12-22，兩部分規格都已由 PM 採用並同步（REQ-292、REQ-293、REQ-289、REQ-117；0d32c3373）。後續修訂在 /home/ubuntu/Workspace/oh-my-moda/handoff/D-114-D-117-clarify-pm.md 。
