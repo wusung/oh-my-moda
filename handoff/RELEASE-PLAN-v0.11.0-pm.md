@@ -56,3 +56,42 @@
   3. High 其他：D-103、D-124、SA-180（Redo）、SA-305 剩餘範圍（PR #605）
   4. Medium：D-112（PR #604）、D-116、D-119、D-121、D-127、SA-100（Redo）
   - 除第 1 項外都不擋切分支；切分支時未合入的項目順延下一版。
+
+**核對紀錄（rel-pm，2026-12-22 22:40）：維持暫停，不補標記。** 三個 PR 都是 OPEN，都未合入 main；`plan_done.py` rc=1。
+
+| 放行條件 | PR | CI | 與 main 試合併 | 分級（`pr_policy.py classify`） | 缺什麼 |
+|---|---|---|---|---|---|
+| CI 版號格式 | #607 `pr/version-format-ci` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+| 腳本版號格式 | #608 `pr/version-format-scripts` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+| D-125 | #611 `D-125-swe-20262219` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+
+- **更正：#607 不需使用者合併。** 前次紀錄寫「須使用者合併」有誤；`pr/*` 改 `.github/**` 自 2026-12-16 起由流程自動合併（`pr_policy.py` 檔頭）。
+- **放行條件的分支改名：** `pr/version-format-both` 沒有開 PR，改以 #608 `pr/version-format-scripts` 為準（同一份改動，另有小幅修正）。之後核對 #607、#608、#611 三個 PR。
+- **#608 待 coordinator 處理：** 本機分支有 `614b3f199`（release-e2e 案例修正），PR head 仍是 `d1684b24c`，該 commit 尚未推上。
+
+規劃內容更新（其餘沿用 21:29 紀錄）：
+- **排除：** 維持 SA-305 SA-303 D-077，計畫無變動。SA-305 的 PR #605 與 SA-303 等待的 #598 都仍 OPEN；D-077 仍為 Redo。
+- **本版任務預覽**（切點 main@a2ce16709）：任務清單與 21:29 相同，picks=0、reverts=2（D-077、SA-305）。
+- **本版目標，High 項目異動（交 lead 派工）：**
+  - 可派工：D-113（REQ-292 已採用，由 Blocked 改 Pending）、D-084（Redo，子代理 `tools` 限制未生效）。
+  - 進行中：D-134；合入後依序解除 D-135、D-136（D-136 為 Medium）。D-128、D-079 也在修，修正合入 main 後隨本版帶入。
+  - D-115：backlog 仍是 Pending，但 PR #601 已開，派工前先核對，避免重複派。
+  - 以上都不擋切分支。
+
+**核對紀錄（rel-pm，2026-12-22 23:06）：維持暫停，不補標記。** `plan_done.py` rc=1。
+- #607、#608、#611 都仍是 OPEN。main@2a0bc3aeb 的 `ci.yml:184` 仍只接受舊版號格式，`classifier.rs:256` 仍把空白回應當成允許。
+- #608 的 `614b3f199` 已推上（取代 22:40 紀錄的待處理事項），CI 重跑中；#607、#611 等 review tab 判定。
+- 排除維持 SA-305 SA-303 D-077（#605、#598 仍 OPEN，D-077 仍 Redo），計畫無變動。
+- 任務預覽新增 D-112（PR #604 已合入），共 15 項；picks=0、reverts=2 不變。
+- 本版目標新增 D-137（High，修正中，另擋 v0.9.0、v0.10.0 正式版）、D-140（High，等 D-134 合入後派）；都不擋切分支。
+
+**核對紀錄（rel-pm，2026-12-23 00:14）：維持暫停，不補標記。** `plan_done.py` rc=1。
+- #607（f98bd5dba）、#608（614b3f199）、#611（72c0691c7）都仍是 OPEN；三者 CI 都通過、與 main 無衝突，**只缺 review tab 判定**，handoff/ 內還沒有這三個 PR 的 review 單。
+- main@0389a336a 核對：`ci.yml:184` 仍只接受舊版號格式，`classifier.rs:256` 仍把空白回應當成允許。
+- **給 lead／triage 參考：** #611（D-125）同時擋 v0.10.0 正式版與本版切分支，三者之中建議最先審。
+- 版號維持 v0.11.0，cadence 不調整。排除維持 SA-305 SA-303 D-077（#605、#598 仍 OPEN，D-077 仍 Redo）；略過維持 12 個 sha。計畫無變動，沒有執行 release-plan.sh。
+- 任務預覽（切點 main@9387fd58c）共 17 項，新增 D-122、D-128：BOOT-3 D-017 D-067 D-075 D-081 D-089 D-093 D-101 D-102 D-106 D-112 D-122 D-128 MAIN-CI-fail-904d240601a1 SA-015 SA-119 SA-138；picks=0、reverts=2（84b5ab1 D-077、643e844 SA-305）。
+- 本版目標異動（交 lead 派工，都不擋切分支）：
+  - 可派工：D-149（High，安全，新登錄）、D-113（High，安全；合入後才能解除 D-146）。
+  - 已合入 main：D-137（PR #629，歸 v0.10.0，隨 main 進本版）。
+  - 新增但仍 Blocked：D-148（High，安全；等 SA 補需求，且 #605、#612 合入）、D-144（等 #605、#612）、D-145（等 D-116）、D-147（等 SA-313）。

@@ -10,6 +10,7 @@ mod entry_edit;
 mod entry_format;
 pub mod local_store;
 
+pub(in crate::commands::mcp) use entry_edit::edit_state_project;
 pub(crate) use entry_edit::{add_entries, remove_entry, remove_old_user_entry};
 
 /// MCP 伺服器註冊檔的單一伺服器定義（與 ~/.claude.json 頂層 mcpServers 及專案 .mcp.json 相容；
@@ -191,9 +192,10 @@ fn print_user_mcp_deprecation_once(old_path: &Path) {
 /// D-086：project 伺服器的 `approved` 依設定層 `enabledMcpjsonServers` 等判定，不信任 `.mcp.json`；
 /// D-079：user、local 由使用者自行加入，一律視為已核准（忽略條目上殘留的 `approved:false`）。
 pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
-    use oh_my_moda_config::mcpjson_choices::{McpjsonChoices, SettingsVerdict};
+    use super::session_load::user_choices;
+    use oh_my_moda_config::mcpjson_choices::SettingsVerdict;
     let denied = oh_my_moda_config::denied_mcp::DeniedMcpServers::load()?;
-    let choices = McpjsonChoices::load();
+    let choices = user_choices::load(cwd);
     let mut out: Vec<(Scope, String, McpServerConfig)> = Vec::new();
     for scope in [Scope::Local, Scope::Project, Scope::User] {
         for (name, mut cfg) in load_scope(scope, cwd)? {
@@ -212,6 +214,8 @@ pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
         }
     }
     out.sort_by(|a, b| a.1.cmp(&b.1));
+    let project = out.iter().filter(|(scope, ..)| *scope == Scope::Project).map(|(_, name, _)| name);
+    user_choices::print_ignored_notice(&choices, project);
     Ok(out)
 }
 

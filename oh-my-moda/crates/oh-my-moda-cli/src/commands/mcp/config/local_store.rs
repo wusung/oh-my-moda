@@ -34,7 +34,7 @@ pub fn load(cwd: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
 }
 
 /// 讀取狀態檔（不存在回傳空物件；根節點必須是物件）。
-fn read_state(path: &Path) -> Result<Value> {
+pub(in crate::commands::mcp) fn read_state(path: &Path) -> Result<Value> {
     if !path.exists() {
         return Ok(Value::Object(Map::new()));
     }

@@ -58,6 +58,19 @@ mod imp {
         }
     }
 
+    /// 以還原後的處置重送訊號（預設處置＝結束行程）。
+    pub(crate) fn raise(sig: i32) {
+        // SAFETY: raise 只對本行程送訊號。
+        unsafe { libc::raise(sig) };
+    }
+
+    pub(crate) fn take_signal() -> Option<i32> {
+        if take_int() {
+            return Some(libc::SIGINT);
+        }
+        take_term().then_some(libc::SIGTERM)
+    }
+
     pub(crate) fn take_int() -> bool {
         SIGINT_HIT.swap(false, Ordering::SeqCst)
     }
@@ -75,6 +88,10 @@ mod imp {
             None
         }
     }
+    pub(crate) fn raise(_sig: i32) {}
+    pub(crate) fn take_signal() -> Option<i32> {
+        None
+    }
     pub(crate) fn take_int() -> bool {
         false
     }
@@ -83,7 +100,17 @@ mod imp {
     }
 }
 
-pub(crate) use imp::SignalTrap;
+pub(crate) use imp::{SignalTrap, raise};
+
+/// 等到下一個 SIGINT／SIGTERM，回傳訊號編號。
+pub(crate) async fn wait() -> i32 {
+    loop {
+        if let Some(sig) = imp::take_signal() {
+            return sig;
+        }
+        tokio::time::sleep(super::POLL).await;
+    }
+}
 
 /// 取出已收到的訊號（SIGINT → person／signal；SIGTERM → system／shutdown）。
 pub(crate) fn take() -> Option<InterruptSource> {

@@ -1,4 +1,5 @@
-//! D-079：MCP 設定檔的唯一寫入介面，只有「新增指定條目」與「移除指定條目」。
+//! D-079：MCP 設定檔的唯一寫入介面：「新增指定條目」、「移除指定條目」，以及供
+//! `session_load::user_choices` 記錄核准選擇的「修改 `~/.ommd.json` 的單一專案」（D-137）。
 //!
 //! 直接在原始 JSON 上只動那一條；其他條目（含 ommd 不認得的欄位）與檔內其他鍵原樣保留。
 //! 設定檔與 Claude Code 共用，不得提供「以整個 map 覆寫 `mcpServers`」的函式。
@@ -61,17 +62,30 @@ pub(crate) fn add_entries(
     }
     let target = Target::for_scope(scope, cwd);
     let mut root = read_root(&target.path)?.unwrap_or_default();
-    let mut servers = &mut root;
-    for key in &target.keys {
-        let child = servers.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
-        servers = as_object(child, key, &target.path)?;
-    }
+    let servers = object_at(&mut root, &target.keys, &target.path)?;
     for (name, cfg) in new {
         if servers.contains_key(name) {
             bail!("MCP server '{}' 已存在於 {}", name, target.path.display());
         }
         servers.insert(name.clone(), serde_json::to_value(StoredEntry::from(cfg))?);
     }
+    write_root(&target, root)
+}
+
+/// 修改狀態檔 `state`（`~/.ommd.json`）的 `projects.<cwd>` 物件，必要時建立；其他內容原樣保留。
+pub(in crate::commands::mcp) fn edit_state_project(
+    state: &Path,
+    cwd: &Path,
+    edit: impl FnOnce(&mut Map<String, Value>),
+) -> Result<()> {
+    let target = Target {
+        path: state.to_path_buf(),
+        keys: vec!["projects".to_string(), local_store::project_key(cwd)],
+        forced_mode: Some(PRIVATE),
+        new_mode: None,
+    };
+    let mut root = read_root(&target.path)?.unwrap_or_default();
+    edit(object_at(&mut root, &target.keys, &target.path)?);
     write_root(&target, root)
 }
 
@@ -116,6 +130,20 @@ fn read_root(path: &Path) -> Result<Option<Map<String, Value>>> {
         Value::Object(root) => Ok(Some(root)),
         _ => bail!("{} 的根節點必須是 JSON 物件，拒絕覆寫", path.display()),
     }
+}
+
+/// 依 `keys` 逐層取得（必要時建立）子物件；既有值不是物件時報錯。
+fn object_at<'a>(
+    root: &'a mut Map<String, Value>,
+    keys: &[String],
+    path: &Path,
+) -> Result<&'a mut Map<String, Value>> {
+    let mut object = root;
+    for key in keys {
+        let child = object.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
+        object = as_object(child, key, path)?;
+    }
+    Ok(object)
 }
 
 fn as_object<'a>(value: &'a mut Value, key: &str, path: &Path) -> Result<&'a mut Map<String, Value>> {

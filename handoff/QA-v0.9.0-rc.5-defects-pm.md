@@ -38,3 +38,8 @@
 **請 PM：** 判定三項並更新 backlog。改 Redo 後由推進器自動派工，triage 不另派。建議 SA-064 排在 D-079 之前或同級，順序由 lead 決定。
 
 ## Reply
+
+**Done：** PM 三項都判 FAIL，優先度與是否擋版依 triage 建議，已寫入 backlog 與各驗收檔（db7705339，2026-12-22）。
+- SA-064：升 High，擋 v0.9.0 與 v0.10.0 正式版，swe-20262227 進行中：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-064-swe-20262227.md
+- SA-252：Redo，維持 P2，縮排誤判納入範圍，待派。
+- D-053：Redo，降 Low，等 D-065 派出後由 lead 派工。
