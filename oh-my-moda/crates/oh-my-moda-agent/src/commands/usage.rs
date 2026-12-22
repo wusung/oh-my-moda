@@ -163,7 +163,7 @@ pub(crate) fn stats_from_history(entries: &[HistoryEntry], model: &str) -> Sessi
     let mut stats = SessionStats::default();
     for entry in entries {
         match entry {
-            HistoryEntry::User { text } => {
+            HistoryEntry::User { text } | HistoryEntry::Injected { text } => {
                 stats.total_input_tokens += estimate_tokens(text);
             }
             HistoryEntry::Assistant { text, tool_calls, .. } => {

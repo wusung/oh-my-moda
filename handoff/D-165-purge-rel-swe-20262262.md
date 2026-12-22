@@ -61,3 +61,62 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+**rel-swe-20262262（2026-12-23）：三線都完成。**
+
+Commit：prep `01fe7f4b4`；backport v0.8.0 `55fe8419f`、v0.9.0 `e03bba681`、v0.10.0 `60e8a6b5f`（皆 `cherry-pick -x`、無衝突、未 seal）。backport-v0.8.0 與 prep 的 `git diff` 為空。
+
+### v0.8.0 結果（以強制重編後的這一輪為準）
+
+**先前那輪作廢：** 共用的 `CARGO_TARGET_DIR` 會讓不同 worktree 互用舊的 crate 產物（cargo 只比 mtime）。這一輪在 `D-165-backport-v0.8.0`（`55fe8419f`）先更新全部檔案的時間再編譯。
+
+log 目錄：`/home/ubuntu/Workspace/ommd-sandbox/d165-v080-clean/`
+
+| 項目 | 結果 | log |
+|---|---|---|
+| 重編證據 | 8 個 `oh-my-moda-*` crate 在 check 與 test 都重編 8/8，路徑都是該 worktree | `check.log`、`full.log` |
+| 執行檔來源 | `ommd doctor` 的 Commit＝`55fe8419fe03`（`--version` 在本機建置固定顯示 0.1.0，無法區分） | — |
+| `cargo check --workspace --tests` | 通過 | `check.log` |
+| purge 測試 | 整合 14 passed、單元 10 passed、0 failed | `purge.log` |
+| `cargo test --workspace --no-fail-fast` | 112 組：1501 passed、3 failed、1 ignored | `full.log` |
+| `D-165.sh` | **36 PASS、0 FAIL** | `fix.log` |
+| `module_lint.py --base e5e8777c5` | `MODULE-LINT OK 370`（prep 分支，內容相同） | — |
+
+完整測試的 3 個失敗，單獨重跑與整組重跑都通過：
+
+| 測試 | 失敗訊息 | 單獨 | 所屬執行檔整組 |
+|---|---|---|---|
+| agent lib `environment_injection::tests::capture_reports_cwd_platform_date` | `left: …/crates/oh-my-moda-agent`、`right: /tmp/.tmpDI1NHr/wtA` | ok | 307 passed、0 failed（`agent-lib-rerun.log`） |
+| cli `sa201_cache_lost_placeholder_removed_and_notified` | `expected exactly one model submission, got 0: []` | ok | 4 passed、0 failed（`sa201-direct.log`） |
+| cli `sa201_non_bracketed_paste_5_lines_submitted_once` | `prompt never appeared; output: ""` | ok | 同上 |
+
+- 第 1 個**不在單子的已知偶發清單**：同一程序內的 worktree 測試會切換工作目錄，與這個測試競態。D-165 沒有改到 agent crate。
+- 後 2 個屬已知偶發 `sa201_paste_collapse`；完整測試當時主機負載約 40（12 核心）。
+- 重跑直接執行這一輪編好的測試執行檔，內嵌路徑確認是 `D-165-backport-v0.8.0`。`sa201` 會呼叫 `target/debug/ommd`，當時那是 v0.9.0 的，因此暫時換成 v0.8.0 的執行檔（sha256 `bcbc0d29…`），測完已還原。
+
+失敗對照（log 在 `/home/ubuntu/Workspace/ommd-sandbox/d165-v080/`）：修正前的 purge 整合測試 6 passed、8 failed（`before.log`）；已安裝的 v0.10.0-rc.3 跑 `D-165.sh` 為 11 PASS、25 FAIL（`old.log`）。
+
+### v0.9.0 結果
+
+`D-165-backport-v0.9.0`（`e03bba681`），log 目錄：`/home/ubuntu/Workspace/ommd-sandbox/d165-v090-clean/`
+
+- 重編證據：check 8/8，路徑都是該 worktree；purge 測試 7/8，缺的 `oh-my-moda-skills` 不在 cli 的相依內。執行檔 Commit＝`e03bba681a5d`。
+- `cargo check --workspace --tests` 通過；purge 測試 14＋10 passed、0 failed；`D-165.sh` **36 PASS、0 FAIL**（`fix.log`）。
+
+### v0.10.0 結果
+
+`D-165-backport-v0.10.0`（`60e8a6b5f`），log 目錄：`/home/ubuntu/Workspace/ommd-sandbox/d165-v0100-clean/`
+
+- 重編證據：check 8/8，路徑都是該 worktree；purge 測試 7/8，缺的 `oh-my-moda-skills` 同上。執行檔 Commit＝`60e8a6b5f0e6`。
+- `cargo check --workspace --tests` 通過；purge 測試 14＋10 passed、0 failed；`D-165.sh` **36 PASS、0 FAIL**（`fix.log`）。
+
+### 實作說明
+
+- 既有測試沒有斷言會刪除專案根目錄的資料，因此沒有改斷言；只把建立指令的寫法改成共用的 `purge_cmd`，執行前檢查 HOME 在暫存目錄內。
+- 單一專案的 purge 也會移除「以符號連結路徑記錄、實際指向同一專案」的條目。
+- 寫入 `~/.claude.json` 失敗時，剛建立的那份備份會刪掉，因為原檔沒有變。
+- 沒有新增相依套件，沒有改到禁止的路徑。
+
+### 發現但沒有改（不在本單 Scope）
+
+- `purge --all -i` 對資料目錄逐項詢問，但移除 `~/.claude.json` 的全部專案條目時不詢問；即使每項都答 n，條目仍會被清空（原有行為，有備份）。不符 FR-069-04，建議另開單。

@@ -11,19 +11,25 @@
 //! 可稽核性（FR-180-07）：每次分類器請求皆寫入 debug log，欄位含
 //! `classifier_request_started`、`model=` 與 `classifier_request_<result>`，
 //! 不含憑證與完整工具參數中的機密值（NFR-180-04）。
+//!
+//! 子模組：[`attempt`] 送出請求並在空白時重問一次（D-105）；[`failure`] 為失敗類別、
+//! 訊息與指引；[`prompt`] 組裝 prompt。
 
 use oh_my_moda_config::settings::classifier_model::CLASSIFIER_MODEL_ENV;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::anthropic::AnthropicModel;
-use oh_my_moda_model::error::http_status_of;
 use oh_my_moda_model::traits::Model;
 use serde_json::Value;
 use std::io::{IsTerminal, Write};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tokio::time::timeout;
 
+mod attempt;
+mod failure;
 pub mod prompt;
+
+pub use failure::ClassifierError;
+use failure::classify_error;
 
 /// 分類器判定結果，供呼叫端（loop_.rs）映射到 ToolPermission。
 #[derive(Debug, Clone)]
@@ -34,33 +40,6 @@ pub enum ClassifierDecision {
     Deny(String),
     /// 分類器呼叫失敗，fail-closed；字串為含模型名、失敗類別與指引的訊息。
     Failed(String),
-}
-
-/// 分類器呼叫失敗類別（FR-180-06 用於組裝錯誤訊息）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ClassifierError {
-    /// 指定的模型不存在（HTTP 404 / 模型下架）。
-    ModelNotFound,
-    /// 服務不可用（HTTP 5xx）。
-    ServiceUnavailable,
-    /// 網路錯誤、連線失敗或逾時（無 HTTP status 的 transport 錯誤）。
-    Timeout,
-    /// 回應無法解析或不含可辨認的 verdict。
-    ParseError,
-    /// 其他失敗，訊息在 String 內。
-    Other(String),
-}
-
-impl std::fmt::Display for ClassifierError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ClassifierError::ModelNotFound => write!(f, "model not found"),
-            ClassifierError::ServiceUnavailable => write!(f, "service unavailable"),
-            ClassifierError::Timeout => write!(f, "request timed out"),
-            ClassifierError::ParseError => write!(f, "response could not be parsed"),
-            ClassifierError::Other(s) => write!(f, "{s}"),
-        }
-    }
 }
 
 /// 單次分類判定的詳細結果（供 debug log 與稽核）。
@@ -118,8 +97,8 @@ pub struct Classifier {
     model_name: String,
     /// debug 輸出管道（None ＝ stderr）。
     debug: Option<Arc<DebugSink>>,
-    /// 分類器請求逾時上限（NFR-180-03：不得無限等待；預設 30s，避免 hold-open
-    /// 連線阻塞主對話，見 AC-180-06。不新增 CLI 旋鈕；Lead 得依實作證據調整）。
+    /// 每次分類器請求的逾時上限（NFR-180-03：不得無限等待；預設 30s，避免 hold-open
+    /// 連線阻塞主對話，見 AC-180-06；空白重問時重新計時，合計最多 60s。不新增 CLI 旋鈕）。
     timeout: Duration,
 }
 
@@ -171,7 +150,8 @@ impl Classifier {
             settings.model_endpoint_or_default(),
             settings.model_api_key(),
             model_name.clone(),
-        );
+        )
+        .without_thinking(); // FR-180-15：`MAX_THINKING_TOKENS` 只影響主對話。
         Some(Self {
             model: Arc::new(model),
             model_name,
@@ -198,60 +178,13 @@ impl Classifier {
         session_id: &str,
     ) -> ClassifierOutcome {
         let started = Instant::now();
-        let model_name = self.model_name.clone();
-        let args_summary = summarize_args(tool_args);
-
-        // 稽核：請求起始（對齊 CC 的 classifier_request_started + model=）。
-        self.debug_log(&format!(
-            "classifier_request_started session={session_id} model={model_name} tool={tool_name} args={args_summary}"
-        ));
-
         let prompt = prompt::build_classifier_prompt(tool_name, tool_args);
-
-        let result = timeout(self.timeout, self.model.generate(&prompt, None)).await;
-        let duration_ms = started.elapsed().as_millis() as u64;
-
-        match result {
-            Ok(Ok(generation)) => {
-                let text = generation.text.trim().to_lowercase();
-                let verdict = classify_text(&text);
-                let (result_tag, error) = match verdict {
-                    Some(true) => ("allow", None),
-                    Some(false) => ("deny", None),
-                    None => ("error", Some(ClassifierError::ParseError)),
-                };
-                self.debug_log(&format!(
-                    "classifier_request_{result_tag} session={session_id} model={model_name} duration_ms={duration_ms}"
-                ));
-                ClassifierOutcome {
-                    verdict,
-                    error,
-                    duration_ms,
-                }
-            }
-            Ok(Err(err)) => {
-                let error = classify_error(&err);
-                self.debug_log(&format!(
-                    "classifier_request_error session={session_id} model={model_name} error={error} duration_ms={duration_ms}"
-                ));
-                ClassifierOutcome {
-                    verdict: None,
-                    error: Some(error),
-                    duration_ms,
-                }
-            }
-            Err(_) => {
-                let error = ClassifierError::Timeout;
-                self.debug_log(&format!(
-                    "classifier_request_error session={session_id} model={model_name} error={error} duration_ms={duration_ms}"
-                ));
-                ClassifierOutcome {
-                    verdict: None,
-                    error: Some(error),
-                    duration_ms,
-                }
-            }
-        }
+        let action = attempt::Action { session_id, tool_name, args_summary: &summarize_args(tool_args) };
+        let (verdict, error) = match self.ask(&prompt, &action).await {
+            Ok(allow) => (Some(allow), None),
+            Err(error) => (None, Some(error)),
+        };
+        ClassifierOutcome { verdict, error, duration_ms: started.elapsed().as_millis() as u64 }
     }
 
     /// 回傳自 Unix 紀元起的毫秒數，供 debug log 時間戳（FR-180-07）。
@@ -332,23 +265,13 @@ async fn classifier_gate_inner(
             "permission denied by classifier (model {model_name}): {shown}"
         )),
         None => {
-            let category = match outcome.error {
-                Some(ClassifierError::ModelNotFound) => "模型不存在",
-                Some(ClassifierError::ServiceUnavailable) => "服務不可用",
-                Some(ClassifierError::Timeout) => "逾時",
-                Some(ClassifierError::ParseError) => "回應無法解析",
-                Some(ClassifierError::Other(_)) | None => "其他失敗",
-            };
-            let detail = outcome
-                .error
-                .map(|e| e.to_string())
-                .unwrap_or_else(|| "unknown".to_string());
+            let error = outcome.error.unwrap_or_else(|| ClassifierError::Other("unknown".to_string()));
             ClassifierDecision::Failed(classifier_error_msg(
                 model_name,
-                category,
-                "請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。",
+                error.category(),
+                error.guidance(),
                 &shown,
-                &detail,
+                &error.to_string(),
             ))
         }
     }
@@ -376,29 +299,6 @@ fn classify_text(text: &str) -> Option<bool> {
         return Some(false);
     }
     None
-}
-
-/// 將模型呼叫錯誤分類為 ClassifierError（FR-180-06 失敗類別）。
-///
-/// HTTP 404 → ModelNotFound；HTTP 5xx → ServiceUnavailable；其他 HTTP
-/// 狀態碼（含 4xx 非 404） → Other；無 HTTP status 的 transport 錯誤：
-/// 逾時 → Timeout；其餘（DNS/連線失敗/重設） → Other。
-fn classify_error(err: &anyhow::Error) -> ClassifierError {
-    if let Some(status) = http_status_of(err) {
-        match status {
-            404 => ClassifierError::ModelNotFound,
-            s if (500..=599).contains(&s) => ClassifierError::ServiceUnavailable,
-            _ => ClassifierError::Other(format!("HTTP {status}")),
-        }
-    } else if let Some(req_err) = err.downcast_ref::<reqwest::Error>() {
-        if req_err.is_timeout() {
-            ClassifierError::Timeout
-        } else {
-            ClassifierError::Other(format!("transport error: {req_err}"))
-        }
-    } else {
-        ClassifierError::Other(format!("unknown error: {err}"))
-    }
 }
 
 /// REQ-180 FR-180-05(a)：分類器失敗時的強制互動詢問。

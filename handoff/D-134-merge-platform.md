@@ -2,9 +2,9 @@
 **PR:** #622 https://github.com/wusung/oh-my-moda/pull/622
 **分支：** D-134-swe-20262229
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-134-swe-20262229
-**Head：** e857476f894acbd06ae3dccff537953012b6566a
+**Head：** 8829a965ebac15e95a1244b935ec0af22f739f22
 **標題：** D-134: acceptEdits 先解析符號連結再判斷工作目錄範圍
-**開立：** task_pr.py 2026-12-22 22:52:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 06:09:10（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 acceptEdits 原本可經符號連結，免核准寫入或刪除工作目錄外的檔案。現在 Write／Edit、Bash fs 指令與 `blockWritesOutsideWorkingDirectories` 都依連結的實際指向判斷。
@@ -31,3 +31,5 @@ acceptEdits 原本可經符號連結，免核准寫入或刪除工作目錄外�
 **不含：** 另發現兩個不經符號連結的 acceptEdits 繞過，已寫在交接單 Reply，待另開單。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #622 f489aeeb8c1d2e9bd871152af3d8889e9db41873（pr_merge.py）
