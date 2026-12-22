@@ -1,0 +1,227 @@
+# REQ-293：互動模式的資料夾信任
+
+**狀態：** 草案（2026-12-22，SA），待 PM 採用。
+**對應缺陷：** D-114（High，安全）
+**前置：** D-113（REQ-292）。信任清單、判定函式、`--trust-workspace` 與 `OMMD_TRUST_WORKSPACE` 都定義在 REQ-292 FR-292-05～09，本 REQ 不重複定義。
+
+# 功能描述
+
+在未信任的資料夾啟動互動模式時，先詢問使用者是否信任。使用者同意之前，repo 內的任何內容都不能執行命令、放寬權限或影響連線。本 REQ 也規定 `-p` 與背景工作階段的對應行為。
+
+# 現況（實測）
+
+ommd 0.9.0-rc.4，隔離 HOME、假金鑰、本機 stub。
+
+| # | 未信任資料夾的內容 | 結果 |
+|---|---|---|
+| T1 | 專案 `statusLine` 命令，互動模式 | 啟動時即執行，沒有任何詢問 |
+| T2 | 專案 `Stop` hook，`-p` | 執行 |
+| T3 | `.git/config` 的 `core.fsmonitor`，`-p` | 執行。原因是 ommd 啟動時會跑 `git status` 等命令（`environment_injection.rs`） |
+| T4 | 專案 `permissions.allow: ["Bash(mkdir:*)"]`，`-p` | Bash 命令直接放行；沒有該規則的對照組被擋下 |
+| T5 | 專案 `permissions.defaultMode: "bypassPermissions"`，`-p` | Bash 命令直接放行 |
+| T6 | 專案 `permissions.prompts: "auto"`，`-p` | Bash 命令直接放行，只印一行警告 |
+| T7 | 專案 `permissions.defaultMode: "auto"`，`-p` | 進入 auto 模式並呼叫分類器（stub 的回應無法解析，因此該次被拒） |
+| T8 | T2 加 `--setting-sources user` 或 `--safe-mode` | hook 不執行 |
+
+另由原始碼確認：互動與 `-p` 共用同一套設定合併與 hooks 載入，沒有信任檢查；專案 `env` 區段不生效（REQ-292 P6）；`.mcp.json` 的核准可由專案設定檔自己宣告。
+
+# Claude Code 行為（來源）
+
+**官方文件**（2026-12-22 讀取）
+- https://code.claude.com/docs/en/permissions 「Project allow rules and workspace trust」「When your local settings file needs trust」「What runs before you trust a folder」
+- https://code.claude.com/docs/en/hooks 「Workspace trust」
+- https://code.claude.com/docs/en/settings 、 https://code.claude.com/docs/en/settings-reference
+- https://code.claude.com/docs/en/changelog
+
+**對話框（CC 2.1.355 實測，隔離設定、假金鑰）**
+
+| 情境 | 結果 |
+|---|---|
+| 未信任資料夾，即使沒有 `.claude` 或加了 `--dangerously-skip-permissions` | 顯示對話框，早於自訂 API 金鑰的詢問。hooks 與 `statusLine` 都未執行 |
+| 選 No | 印出未啟動的原因，結束碼 1，不記錄 |
+| 按 Esc | 同樣的文字，結束碼 0，不記錄 |
+| 選 Yes | 記錄信任，下次不再詢問 |
+| 家目錄 | 多一行說明「Yes 只在本次有效」，不記錄，下次再問 |
+| 已信任上層（非 git），子資料夾沒有權限設定 | 不顯示 |
+| 已信任上層（非 git），子資料夾有 `allow` 或 `additionalDirectories` | 顯示第二種對話框；選 No 會繼續啟動，hooks 與 `statusLine` 照常執行 |
+| 已信任上層，其下的巢狀 git repo | 顯示完整對話框 |
+| 已信任 repo 的子目錄與 worktree | 不顯示 |
+| `-p`，未信任 | 不顯示；hook 執行；`allow` 與 `additionalDirectories` 被忽略，stderr 各印一行警告；結束碼 0 |
+
+對話框文字：
+
+```
+Trust this folder?
+/path/to/folder
+Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions
+❯ No, exit
+  Yes, I trust this folder
+enter to confirm · esc to cancel
+```
+
+**對話框內容已改版：** changelog 2026-12-18 的條目把啟動時的對話框改為「只顯示資料夾或 repo、一則警告與文件連結」，取代原本的規則、hooks 與設定檔清單。實測相符。REQ-117 的啟動列檔需求依據較早的 2.1.329／2.1.330，見「與 REQ-117 的分工」。
+
+**未驗證：** `/cd`、`--add-dir` 與背景工作階段的對話框只讀過文件，沒有實測。對話框中按 Ctrl+C 的行為也未測。
+
+# 名詞
+
+- **信任單位**：git repo 內為 repo 根目錄；worktree 為主 checkout 的根目錄；不在 repo 內則為啟動目錄。
+- **受信任**：依 REQ-292 FR-292-05 判定，包含經由上層目錄取得的信任。
+- **確切受信任**：清單中有一行等於信任單位；或位於信任單位之內，且等於工作目錄或其上層。單次信任（FR-292-06）也算確切受信任。
+- **專案層**：依 REQ-292 的定義，含 `.claude/settings.local.json`。
+
+# 功能需求（FR）
+
+## A. 何時詢問
+
+- **FR-293-01 顯示條件**：啟動互動模式，且資料夾未受信任時，顯示完整對話框。
+  - 資料夾沒有任何設定檔時也要顯示。
+  - `bypassPermissions` 模式與 `--dangerously-skip-permissions` 不能略過。
+  - `--safe-mode` 也要顯示（ommd 自訂），因為 git 命令仍會執行。
+  - `--continue`、`--resume`、`--worktree`、`--tmux` 進入互動模式時相同。`--worktree` 須在建立 worktree 之前詢問。
+- **FR-293-02 順序**：對話框必須早於專案設定生效、MCP 核准詢問、任何 git 命令、任何子程序與任何模型請求。判定過程只讀檔案。
+- **FR-293-03 不詢問的情況**：
+  - `-p` 不詢問（FR-293-10）。
+  - `auth`、`plugin`、`mcp`、`doctor` 等子命令不詢問，維持現行行為；`ultrareview` 依 REQ-060 與 FR-292-09。
+  - 已用 `--trust-workspace` 或 `OMMD_TRUST_WORKSPACE=1` 表示單次信任。
+- **FR-293-04 無法詢問**：不是 `-p`，但 stdin 或 stdout 不是終端機，且資料夾未受信任時，不得當作同意，也不得等待輸入。stderr 印出原因並以結束碼 1 結束（ommd 自訂）：
+  ```
+  Error: this folder is not trusted: <資料夾>
+  Run ommd in a terminal there once and choose Yes, or add --trust-workspace for this run.
+  ```
+
+## B. 對話框
+
+- **FR-293-05 完整對話框**：文字與選項比照上節，`Learn more` 改為 ommd 自己的文件位置。
+  - 顯示的路徑是信任單位，不是啟動目錄；路徑中的控制字元須跳脫。
+  - 預設停在 `No, exit`。↑／↓ 移動但不循環，Enter 確認，Esc 取消。
+  - 顯示前先清掉終端機已緩衝的輸入，避免先前按下的鍵被當成回答（ommd 自訂）。
+  - 終端機高度不足以顯示路徑與兩個選項時，不接受 Yes，並提示放大視窗。
+- **FR-293-06 選 Yes**：把信任單位寫入信任清單（FR-292-08），接著正常啟動。寫入失敗時，本次仍視為信任，並印一行警告。
+- **FR-293-07 選 No 或 Esc**：不記錄，印出下列文字後結束。選 No 結束碼 1，Esc 與 Ctrl+C 結束碼 0。
+  ```
+  ommd didn't start because this folder isn't trusted.
+  Run ommd again and choose Yes, or run it in another folder.
+  ```
+- **FR-293-08 家目錄**：信任單位是家目錄時，加一行 `This is your home folder, so Yes lasts for this session only.`。選 Yes 只在本次有效，不寫入清單。
+- **FR-293-09 只信任上層**：資料夾受信任但不是「確切受信任」，且專案層有非空的 `permissions.allow` 時，顯示第二種對話框：
+  - 說明文字：`An earlier Yes doesn't cover it. Yes lets it pre-approve tools.`
+  - 選項：`No, continue without its permissions`（預設）與 `Yes, I trust this folder`。
+  - 選 Yes 同 FR-293-06。選 No 則繼續啟動，忽略專案層的 `allow` 規則，其他項目照常生效；不記錄，下次再問（ommd 自訂）。Esc 結束程式，結束碼 0。
+  - 專案層的 `additionalDirectories` 不觸發此對話框，因為 REQ-172 規定一律不採用。
+
+## C. 各項目的生效條件
+
+「等待信任」指完整對話框選 Yes 之前不得生效。
+
+| 項目 | 互動，未信任 | 互動，只信任上層 | `-p`，未信任 |
+|---|---|---|---|
+| settings 檔的 hooks，**包含使用者自己的** | 等待信任 | 生效 | 生效 |
+| `statusLine` 命令，**包含使用者自己的** | 等待信任 | 生效 | 不適用 |
+| 專案技能的 hooks、`allowed-tools` | 等待信任 | 生效 | 生效 |
+| 專案 `permissions.allow` | 等待信任 | 確切受信任才生效 | 不生效，印警告 |
+| 專案 `permissions.deny`、`ask` | 立即生效 | 生效 | 生效 |
+| 專案 `additionalDirectories` | 一律不採用（REQ-172） | 同左 | 同左 |
+| 專案 `env` 區段（目前不支援） | 等待信任 | 生效 | 生效，但 endpoint 與金鑰變數依 REQ-292 |
+| 專案 `apiKeyHelper` | 一律不執行（REQ-181 FR-181-07） | 同左 | 同左 |
+| 專案 endpoint 搭配使用者金鑰 | 等待信任 | 生效 | 拒絕（REQ-292） |
+| 專案設定檔對 `.mcp.json` 的核准 | 等待信任 | 確切受信任才採用，否則逐一詢問 | 不採用，伺服器略過並印通知（D-052） |
+| 專案設定檔的 `disabledMcpjsonServers` | 立即生效 | 生效 | 生效 |
+| 專案 subagent 的 hooks 與內嵌 `mcpServers`、`extraKnownMarketplaces`、`headersHelper` | 等待信任 | 確切受信任才生效 | 不生效 |
+| 在資料夾內執行 git | 等待信任 | 可執行 | 只能以 FR-293-11 的方式執行 |
+
+- 表中 ommd 尚未支援的項目，在日後實作時必須遵守，本 REQ 不要求先實作。
+
+- **FR-293-10 `-p`**：不顯示對話框，也不因未信任而失敗（REQ-292 的 endpoint 規則除外）。被忽略的 `allow` 規則，每個設定檔在 stderr 印一行：
+  ```
+  Ignoring <n> permissions.allow entries from <相對路徑>: this folder is not trusted. Run ommd in a terminal here once and choose Yes, or add --trust-workspace.
+  ```
+  - `n` 為 1 時用 `entry`。stdout 不受影響。
+  - 警告不印規則內容。
+  - 資料夾不是「確切受信任」就適用，即使上層已受信任。
+- **FR-293-11 未信任時的 git**：`-p` 在未信任資料夾由 ommd 自行執行的 git 命令，不得因 repo 的設定而執行程式（ommd 自訂）。至少包括：
+  - 以 `-c core.fsmonitor=false` 與 `-c core.hooksPath=/dev/null` 覆寫。
+  - repo 設定含 `filter.*` 時略過 `git status`，把工作區狀態視為未知。
+  - 無法確認安全的 git 命令一律略過，不影響啟動。
+  - 模型透過 Bash 執行的 git 不在此限，仍受權限規則管制。
+- **FR-293-12 `.claude/settings.local.json`**：一律算專案層，`allow` 規則同樣需要信任，不採用官方「未被 git 追蹤就免信任」的例外（ommd 自訂，理由同 REQ-292）。
+- **FR-293-13 專案層不得放寬權限模式**：專案層的 `permissions.defaultMode`（與舊鍵 `permissions.mode`）為 `bypassPermissions` 或 `auto`，或 `permissions.prompts` 為 `auto` 時，一律忽略並印一行警告，**即使資料夾已受信任**。
+  - 忽略後改用較低優先層的值。使用者設定、managed 與命令列旗標不受影響。
+  - 官方 https://code.claude.com/docs/en/settings ：`auto` 與 `bypassPermissions` 不從專案或本機設定生效。`permissions.prompts` 是 ommd 自有的鍵，效果相同，因此一併納入（ommd 自訂）。
+
+## D. 其他入口
+
+- **FR-293-14 背景工作階段**：`--background` 在建立背景行程之前判定。有終端機時顯示對話框；沒有終端機時依 FR-293-04 報錯，不建立工作階段。單次信任沿用到該背景行程，連回既有的背景工作階段不再詢問。
+- **FR-293-15 `/cd` 與 `--add-dir`**：ommd 目前都沒有。日後實作時，切換或加入未信任的資料夾須先詢問；拒絕則留在原資料夾或不加入該資料夾。
+
+# 與 REQ-117 的分工
+
+- REQ-293 管機制：何時顯示、如何記錄、拒絕後的行為、各項目何時生效。REQ-117 管提示的附加內容。
+- FR-117-05（拒絕時說明原因）與 FR-117-07（信任前不執行 hook）由 FR-293-07 與 C 節涵蓋，不需另外實作。
+- REQ-117 開放問題中的 `-p` 行為，答案在 FR-293-10。
+- **建議修訂 REQ-117：** 啟動時列出設定檔與 hooks 位置（FR-117-01～03）已被 CC 新版移除，建議取消；只保留 `/cd` 的列名（FR-117-04），等 `/cd` 實作時再做。SA-126 可因此關閉或延後。待 PM 裁決，本次未改 REQ-117 的 FR。
+
+# 非功能需求
+
+- NFR-293-01：判定與對話框不得發出網路請求。
+- NFR-293-02：已受信任的資料夾，判定增加的啟動時間小於 20 ms。
+- NFR-293-03：信任清單讀取失敗時視為未信任。
+- NFR-293-04：hooks、`statusLine`、MCP 與 git 都查同一個判定結果，各模組不得自行讀取信任清單。
+
+# 剩餘風險
+
+- `-p` 在未信任資料夾仍會執行專案 hooks，與 CC 相同。hook 可以讀取憑證庫檔案，本 REQ 不阻擋。在不可信的 repo 執行 `-p` 時，使用者應加 `--setting-sources user` 或 `--safe-mode`；使用文件須寫明。
+
+# 驗收條件（AC）
+
+**測試方式：** 隔離 HOME、假金鑰、本機 stub，互動模式用 pty。「標記檔」指命令執行後才會建立的檔案。先在已信任的資料夾確認標記檔會出現，再驗未信任時不存在。
+
+- AC-293-01：空的未信任資料夾啟動互動模式 → 顯示對話框，預設為 No；加上 `--dangerously-skip-permissions` 或 `--safe-mode` 結果相同。
+- AC-293-02：未信任資料夾設有專案 hook、專案 `statusLine` 與 `core.fsmonitor`，使用者設定另有 hook 與 `statusLine`，各寫不同標記檔。停在對話框 5 秒 → 標記檔都不存在，stub 收到 0 個請求。
+- AC-293-03：承上，選 No → 結束碼 1；Esc → 結束碼 0。兩者都印出 FR-293-07 的文字，標記檔都不存在，信任清單未變更。
+- AC-293-04：承上，選 Yes → `statusLine` 標記檔出現，清單多一行信任單位；再次啟動不詢問。
+- AC-293-05：在 repo 子目錄啟動 → 對話框顯示 repo 根目錄；選 Yes 後，從根目錄、其他子目錄與真實 worktree 啟動都不再詢問。
+- AC-293-06：已信任 `W`：`W/plain` 不詢問；`W/repo`（含 `.git`）顯示完整對話框。
+- AC-293-07：已信任 `W`，`W/sub`（非 repo）的專案設定有 `allow` 與 `statusLine` → 顯示第二種對話框。選 No 後正常啟動，`statusLine` 執行，符合該 `allow` 規則的工具仍需核准；選 Yes 後不需核准。
+- AC-293-08：在家目錄啟動並選 Yes → 正常啟動，清單未變更，下次再問。
+- AC-293-09：`-p` 於未信任資料夾，專案 `allow` 為 `Bash(mkdir:*)` → 不詢問；模型要求的 `mkdir` 未執行；stderr 有一行 FR-293-10 警告且不含規則內容；stdout 不含警告。加 `--trust-workspace` → `mkdir` 執行，沒有警告。
+- AC-293-10：`-p` 於未信任資料夾，專案 `Stop` hook → 執行。專案 `deny` 規則 → 生效；互動模式信任後也生效。
+- AC-293-11：`-p` 於未信任資料夾，`core.fsmonitor` 與 `filter.x.clean` 各寫標記檔（filter 已由 `.gitattributes` 套用到有修改的檔案）→ 標記檔都不存在，`-p` 正常完成。
+- AC-293-12：專案 `defaultMode` 為 `bypassPermissions`、`auto`，以及 `prompts: auto` → 未信任與已信任都不生效，並有警告。同樣的值寫在使用者設定 → 生效。
+- AC-293-13：`allow` 只寫在未被 git 追蹤的 `.claude/settings.local.json` → 結果同 AC-293-09。
+- AC-293-14：`ommd </dev/null` 於未信任資料夾 → 5 秒內以結束碼 1 結束，stderr 為 FR-293-04 的文字。
+- AC-293-15：`ommd --background` 於未信任資料夾且沒有終端機 → 結束碼 1，沒有新的背景工作階段與行程。
+- AC-293-16：`--worktree` 於未信任 repo 選 No → 沒有建立 worktree 與分支。
+- AC-293-17：專案設定含 `enableAllProjectMcpServers: true`，`.mcp.json` 伺服器命令寫標記檔 → 未信任的互動模式停在對話框時不存在；`-p` 未信任時也不存在。
+- AC-293-18：顯示對話框前先送出 `↓` 與 Enter → 不得視為同意。在 No 按 ↑ 再按 Enter → 視為 No。
+- AC-293-19：資料夾名稱含 ESC 控制序列 → 對話框顯示跳脫後的文字。
+
+# 相容性
+
+- 升級後，所有既有資料夾都會在第一次啟動互動模式時詢問一次。
+- `-p` 與 CI：專案檔的 `allow` 規則在信任前不再生效。CI 須設 `OMMD_TRUST_WORKSPACE=1` 或加 `--trust-workspace`。
+- 以管線餵輸入而未加 `-p` 的腳本與測試，須加 `--trust-workspace` 或設環境變數。
+- 以上三項與 FR-293-13 都須寫入 changelog。
+
+# 待 PM 核准的 ommd 自訂值
+
+1. 沒有終端機且不是 `-p` 時，報錯並以結束碼 1 結束。
+2. `--safe-mode` 也詢問。
+3. 對話框顯示前清掉已緩衝的輸入。
+4. 第二種對話框選 No 時不記錄，下次再問。
+5. `.claude/settings.local.json` 的 `allow` 一律需要信任。
+6. `-p` 在未信任資料夾執行 git 時，停用 repo 可指定的程式。
+7. 專案層的 `permissions.prompts: auto` 比照 `bypassPermissions` 忽略。
+
+# 待裁決
+
+1. FR-293-13 是否另立缺陷先做。建議 High：它與信任機制無關，沒有前置，而且現在一個專案檔就能讓 Bash 命令免核准執行（T5、T6）。
+2. REQ-117 的 FR-117-01～03 是否取消。
+
+# 建議里程碑
+
+v0.11.0，在 D-113 之後。FR-293-13 可獨立先做。
+
+# 變更紀錄
+
+- 2026-12-22 初版（SA，D-114）。

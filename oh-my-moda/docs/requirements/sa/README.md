@@ -310,7 +310,8 @@
 |`--permission-mode`／`permissions.defaultMode` 接受 CC 值|CLI 接受 `default`／`manual`／`acceptEdits`／`plan`／`auto`／`dontAsk`／`bypassPermissions`（大小寫敏感，manual＝default）；設定鍵 `permissions.defaultMode`，無效值退回 default 並由 doctor 列出；project／local 設定的 auto／bypassPermissions 不生效；ommd `auto` 改對標 CC 無分類器路徑（需審查的動作拒絕）；舊值 accept／大小寫不符／鍵 mode／PascalCase 別名一版＋deprecation（PM 968c693c5）【來源: claude --help；CC 2.1.353 黑箱實測】|未實作（SA-307）|開放線（P2，S～M）|REQ-289-permission-mode-values.md|
 |Connector 本地檔案傳輸（connector-downloads）|Claude Code 2.1.354：終端／VS Code／桌面 App 可將本地檔案傳送到支援的 connector（`-p` 除外），connector 提供的檔案儲存至 `~/.claude/projects/connector-downloads`；首次傳送需使用者確認；Team/Enterprise 需擁有者開啟 File transfers【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，M）|REQ-290-connector-file-transfers.md|
 |技能清單與 Skill 工具（模型自行選用技能）|內建、使用者、專案、自訂命令、外掛技能同列一份清單送給模型，模型以 `Skill` 工具載入；含 frontmatter、`skillOverrides`、長度上限與權限【來源: https://code.claude.com/docs/en/skills ；CC 2.1.355 黑箱實測】|未實作（D-103：模型完全無法自行使用技能）|v0.11.0|REQ-291-skill-listing-to-model.md|
-|專案設定的 endpoint 不得取得使用者金鑰|專案層設定檔指定的非 loopback endpoint，在資料夾未受信任時不得收到使用者金鑰，互動與 `-p` 相同；含信任清單判定、`--trust-workspace` 與跨主機重新導向【來源: https://code.claude.com/docs/en/permissions ；ommd 0.9.0-rc.4 與 CC 2.1.355 實測；`-p` 較 CC 嚴格，PM 核准】|未實作（D-113）|v0.11.0|REQ-292-project-endpoint-key-guard.md|
+|專案設定的 endpoint 不得取得使用者金鑰|專案層設定檔指定的非 loopback endpoint，在資料夾未受信任時不得收到使用者金鑰，互動與 `-p` 相同；含信任清單判定、`--trust-workspace` 與跨主機重新導向【來源: https://code.claude.com/docs/en/permissions ；ommd 0.9.0-rc.4 與 CC 2.1.355 實測；`-p` 較 CC 嚴格，PM 核准】|未實作（D-113、D-115）|v0.11.0|REQ-292-project-endpoint-key-guard.md|
+|互動模式的資料夾信任|未信任資料夾啟動互動模式時先詢問；同意前 hooks、`statusLine`、專案 `allow` 規則、MCP 核准與 git 都不生效；含 `-p` 警告、背景工作階段，以及專案檔不得設定 `bypassPermissions`【來源: https://code.claude.com/docs/en/permissions ；CC 2.1.355 與 ommd 0.9.0-rc.4 實測】|未實作（D-114）|v0.11.0|REQ-293-workspace-trust.md|
 
 ## Changelog 比對紀錄
 
