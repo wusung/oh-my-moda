@@ -23,3 +23,5 @@ D-092（PR #529）、D-101（PR #589）已合入 main，前置已滿足。
 ## 備註
 - swe CAP 3/3，無法 via herdr tab create 派出 swe-20262186；由 lead 直接在 worktree 實作並 commit、開 PR
 - 待推進器開 review tab 審查；merge-guard、CI、review 通過後由 pr-merge.sh 合併
+
+**已合入：** PR #592 5afc617fab398aa83bdcd16846d1351fb9b3e714（pr_merge.py）
