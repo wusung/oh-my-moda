@@ -6,7 +6,7 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::FromRawFd;
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -125,7 +125,14 @@ struct Pty {
 }
 
 impl Pty {
-    fn spawn(mut cmd: Command) -> Self {
+    /// 終端大小未知：逐行輸出。
+    fn spawn(cmd: Command) -> Self {
+        Self::spawn_sized(cmd, 0)
+    }
+
+    /// `rows` 夠高時使用固定底部區（SA-210），否則逐行輸出。
+    fn spawn_sized(mut cmd: Command, rows: u16) -> Self {
+        cmd.env("TERM", "xterm-256color");
         let (mut master, mut slave) = (0, 0);
         // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
         let (master, slave) = unsafe {
@@ -134,6 +141,9 @@ impl Pty {
             libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
             (File::from_raw_fd(master), File::from_raw_fd(slave))
         };
+        if rows > 0 {
+            resize(&master, rows);
+        }
         let io = || Stdio::from(slave.try_clone().unwrap());
         let child = cmd.stdin(io()).stdout(io()).stderr(io()).spawn().unwrap();
         let out = Arc::new(Mutex::new(Vec::new()));
@@ -174,6 +184,12 @@ impl Pty {
     }
 }
 
+fn resize(master: &File, rows: u16) {
+    let ws = libc::winsize { ws_row: rows, ws_col: 160, ws_xpixel: 0, ws_ypixel: 0 };
+    // SAFETY: master 是有效的 pty fd，ioctl 只讀取 ws。
+    assert_eq!(unsafe { libc::ioctl(master.as_raw_fd(), libc::TIOCSWINSZ, &ws) }, 0);
+}
+
 impl Drop for Pty {
     fn drop(&mut self) {
         let _ = self.child.kill();
@@ -211,10 +227,41 @@ fn interactive_usage_shows_plan_breakdown_and_aliases() {
 
 #[test]
 fn keys_switch_window_and_retry_without_enter() {
+    keys_work(0);
+}
+
+#[test]
+fn keys_switch_window_and_retry_in_the_fixed_bottom_bar() {
+    keys_work(40);
+}
+
+/// 等待按鍵期間縮放終端：逐行輸出與固定底部區互換後按鍵仍有效。
+#[test]
+fn keys_survive_switching_between_plain_output_and_bottom_bar() {
+    const SET_REGION: &str = "\x1b[1;34r"; // 40 列扣掉 6 列底部區
     let env = Env::new();
     let mut cmd = env.ommd();
     cmd.args(["--session-id", SESSION]);
-    let mut pty = Pty::spawn(cmd);
+    let mut pty = Pty::spawn_sized(cmd, 6);
+    pty.send("/usage\n", HINT);
+    assert!(!pty.text().contains(SET_REGION));
+
+    let from = pty.text().len();
+    resize(&pty.master, 40);
+    pty.wait_after(from, SET_REGION);
+    assert!(pty.send("w", HINT).contains("近 7 天"));
+
+    let from = pty.text().len();
+    resize(&pty.master, 6);
+    pty.wait_after(from, "❯ ");
+    assert!(pty.send("d", HINT).contains("近 24 小時"));
+}
+
+fn keys_work(rows: u16) {
+    let env = Env::new();
+    let mut cmd = env.ommd();
+    cmd.args(["--session-id", SESSION]);
+    let mut pty = Pty::spawn_sized(cmd, rows);
 
     // 沒有快照時 429 → 明確錯誤；恢復後按 r 重試成功。
     env.stub.rate_limited.store(true, Ordering::SeqCst);
@@ -235,6 +282,7 @@ fn keys_switch_window_and_retry_without_enter() {
     // 以快捷鍵字母開頭的一般輸入不被吃掉。
     let typed = pty.send("do it\n", "REPLY.");
     assert!(typed.contains("do it") && !typed.contains(HINT), "{typed}");
+    assert_eq!(pty.text().contains("\x1b[1;34r"), rows == 40, "底部區是否啟用與終端大小不符");
     let history = env.root.path().join(format!("sessions/{SESSION}.messages.jsonl"));
     assert!(std::fs::read_to_string(history).unwrap().contains("\"do it\""));
 }
