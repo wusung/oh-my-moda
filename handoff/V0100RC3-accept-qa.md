@@ -75,7 +75,7 @@ token 數在每次回應完成後才更新，回應途中不增加，這與 main
 
 ## Reply
 
-**SA-210 #5b 腳本：PM 接受（2026-12-23）。** qa commit 87f1feefd，新檔 `SA-210-tokens.sh`；`SA-210.sh` 與 ac370a52e 相同。
+**SA-210 #5b 腳本：PM 接受（2026-12-23）。** qa commit 87f1feefd，新檔 `SA-210-tokens.sh`；`SA-210.sh` 與 ac370a52e 相同。**腳本已暫時移出 main（423216456，檔名被推送檢查誤判為憑證），rc.3 驗收使用 `/home/ubuntu/Workspace/ommd-sandbox/SA-210-acc/SA-210-tokens.sh`（sha256 a022c20a…）**；推送規則修正後由 qa 以原檔名放回。
 
 - 假執行檔的正確版 5b-1～5b-4 全 PASS；四種缺陷各只觸發對應的一條 FAIL。尚未在含 #598 的真實執行檔上跑過，以 rc.3 實測為準。
 - **取樣容許核准：** 5b-1 開頭約 1 秒可為 `0.0k`（進度列每秒才重算一次），之後須全為 `2.1k`；5b-2、5b-3 須全程 `0.0k`。

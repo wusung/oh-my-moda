@@ -29,10 +29,10 @@
    - `tests/acceptance/SA-210.sh`：取本輪版本後核對。
 3. `HistoryRecorder::output_tokens()` 是 rc.3 的 backport 才加的，本輪之後應沒有使用者；確認後一併刪除，使兩線一致。
 4. 測試範圍：`cargo check --workspace --tests`、`sa210_turn_status`、`sa210_fixed_bar`、完整測試、`module_lint.py --base v0.10.0-rc.3`。
-5. 備妥後通知 lead，lead 才讓 PR 合入。
+5. 備妥後通知 lead，**lead 才開 PR**（2026-12-23 lead 更改：腳本無法暫緩單一 PR，審查通過就會自動合併）。PR 開出後請監看合入，以便立即執行步驟 6。
 6. **PR 合入後立即：** `backport-register.sh <合併 sha12> 0.10.0` → 在新 worktree cherry-pick 備好的 commit → `--seal` → 以 `--plan-picks 0.10.0` 確認顯示 `MERGE … 取代 <合併>`，沒有 `PICK` 該合併，也沒有 `BACKPORT-REJECT`。
 7. 合入前若 v0.10.0 又出了新的 rc，先把備好的 commit 移到新 rc 上並重跑相關測試。
-8. PR 審查時若有修改，備好的 commit 要同步。
+8. PR 審查時若有修改，備好的 commit 要同步；來不及在合入前同步時，先同步並測試，再執行 `--seal`。
 
 合入與封存之間若剛好遇到 release.sh 執行，會多一次衝突失敗；封存後的下一輪會自行恢復，不需另外處理。
 
