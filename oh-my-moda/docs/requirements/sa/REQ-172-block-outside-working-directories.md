@@ -145,7 +145,7 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
   - (a) glob 樣式中第一個萬用字元之前的目錄，解析後在 working directories 外 → 拒絕，訊息含鍵名（`link/*`、`<外部>/*` 都適用）。`link/*` 在 CC 是回傳空結果；回報拒絕為 **ommd 自訂**，讓模型知道原因，外部檔名同樣不外洩。
   - (b) 其餘樣式不進入指向外部的目錄連結；每筆結果解析後在外部者略去，不得在結果或訊息中列出外部檔名。
   - (c) grep 的 `path` 解析後在外部 → 拒絕；搜尋內部目錄時，不進入也不搜尋指向外部的連結。
-- FR-172-23（恢復後保留錯誤標記）：tool_result 的錯誤標記必須隨會話紀錄保存；`--resume`、`--continue` 後送給模型的歷史，該筆仍為 `is_error: true`，訊息不變，畫面仍顯示為錯誤。適用所有工具錯誤，不限 block 拒絕。舊紀錄沒有此標記時照常載入，視為未標記，不得猜測。
+- FR-172-23（恢復後保留錯誤標記）：tool_result 的錯誤標記必須隨會話紀錄保存；`--resume`、`--continue` 後送給模型的歷史，該筆仍為 `is_error: true`，訊息不變，畫面仍顯示為錯誤。適用所有工具錯誤，不限 block 拒絕。舊紀錄沒有此標記時照常載入，視為未標記，不得猜測。「畫面仍顯示為錯誤」在 SA-335（恢復時重播歷史，REQ-010）完成前，只適用 `/context all`。
 
 # 非功能需求
 - NFR-172-01：零新增模型請求、零網路 I/O、零檔案寫入（FR-172-16）；可由 mock transport 請求計數驗證。
@@ -167,7 +167,7 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - AC-172-10（向後相容）：未設任一鍵時，`cargo test --workspace` 全數通過；對 cwd 外路徑的 Read／Write 行為與現行版本一致（依既有 permission 決策）。
 - AC-172-11（拒絕訊息）：訊息單行、含設定鍵名與被拒路徑、不含任何憑證或 settings 檔內容（`rg -e 'sk-|api[_-]?key'` 於輸出無匹配）。
 - AC-172-12（managed fail-closed）：建立非法 managed settings 檔（`$OMD_MANAGED_SETTINGS_FILE` 指向無法解析的 JSON，其中 permissions 存在但語法錯誤）→ blockReads／blockWrites 視為開啟；cwd 外 Read／Write 被拒絕。（若實作落地時 managed 層被判定 N/A，此條改為測試報告記錄 N/A 與理由，不得靜默跳過。）
-- AC-172-13（transcript 可見性）：互動 session 中觸發一次 block 拒絕，`--resume` 後 transcript 中可見該 tool_result is_error 與鍵名；再送一則訊息，stub 收到的歷史中該筆為 `is_error: true`。一般工具錯誤（讀取不存在的檔案）結果相同。
+- AC-172-13（transcript 可見性）：互動 session 中觸發一次 block 拒絕，`--resume` 後 transcript 中可見該 tool_result is_error 與鍵名；再送一則訊息，stub 收到的歷史中該筆為 `is_error: true`。一般工具錯誤（讀取不存在的檔案）結果相同。SA-335 完成前，「transcript 中可見」以 `/context all` 判定。
 - AC-172-14（元件邊界）：cwd=`/work/proj`；`/work/proj2/secret.txt` 不得被視為 working directory 內（拒絕）。
 - AC-172-15（懸空連結）：cwd 內 `dang.txt` → 尚不存在的外部檔，blockWrites=true：write、edit、`fs` write 都拒絕且含鍵名，外部檔未建立；兩層連結（`a`→`b`→外部）與「目錄連結＋新檔名」（`link/n.txt`）結果相同。對照：指向 cwd 內尚不存在的檔案時，不因 block 被拒。
 - AC-172-16（`fs`）：兩鍵皆開，bypassPermissions，互動模式：`fs` read、list 外部路徑（直接指定與經連結）都拒絕且含鍵名；`fs` write 外部路徑與 cwd 內 `.claude/settings.json` 都拒絕，檔案不變。對照：cwd 內 read、list、write 成功；未設鍵時外部 read 成功。
@@ -214,3 +214,4 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - 2026-12-05：落地 PM 裁決（handoff/SA-172-175-pm-ruling.md）：OQ-1～OQ-8 全數裁決；FR-172-03（memory.rs 納入 blockReads）、FR-172-05（不仿 git-untracked 例外）、FR-172-09（~/.oh-my-moda 等效目錄納入讀取例外；寫入例外初版不開放）、FR-172-11（併入 REQ-011 變更流程）；里程碑 M3（PM 裁決，不插 M2）。
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 1 項）與 docs/acceptance/SA-172.md 實測補條文：新增 FR-172-21（`fs`）、FR-172-22（glob、grep）、FR-172-23（恢復後保留錯誤標記）、AC-172-15～18；FR-172-14 補懸空連結、迴圈與查詢失敗；AC-172-07、08、13 補充；新增來源六（CC 2.1.356 實測）與 OQ-9。
 - 2026-12-23：PM 採用（dfb400f51），OQ-9 裁決為豁免本會話 scratchpad 的讀寫；同步 FR-172-09、OQ-7，新增 AC-172-19。
+- 2026-12-23：依 PM 派工，FR-172-23、AC-172-13 註明畫面部分在 SA-335 完成前只適用 `/context all`。
