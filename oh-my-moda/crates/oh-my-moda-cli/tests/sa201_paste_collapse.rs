@@ -305,7 +305,7 @@ fn sa201_bracketed_paste_10_lines_submitted_once_in_full() {
         &mock_env(&url),
     );
     assert!(
-        session.wait_for("> ", Duration::from_secs(10)),
+        session.wait_for("❯ ", Duration::from_secs(10)),
         "prompt never appeared; output: {:?}",
         session.text()
     );
@@ -356,7 +356,7 @@ fn sa201_non_bracketed_paste_5_lines_submitted_once() {
         &mock_env(&url),
     );
     assert!(
-        session.wait_for("> ", Duration::from_secs(10)),
+        session.wait_for("❯ ", Duration::from_secs(10)),
         "prompt never appeared; output: {:?}",
         session.text()
     );
@@ -394,7 +394,7 @@ fn sa201_cache_lost_placeholder_removed_and_notified() {
         &mock_env(&url),
     );
     assert!(
-        session.wait_for("> ", Duration::from_secs(10)),
+        session.wait_for("❯ ", Duration::from_secs(10)),
         "prompt never appeared; output: {:?}",
         session.text()
     );
@@ -439,7 +439,7 @@ fn sa201_cache_lost_slash_command_cancelled() {
         &mock_env(&url),
     );
     assert!(
-        session.wait_for("> ", Duration::from_secs(10)),
+        session.wait_for("❯ ", Duration::from_secs(10)),
         "prompt never appeared; output: {:?}",
         session.text()
     );
