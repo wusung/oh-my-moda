@@ -15,10 +15,17 @@ target/ 是可重建的建置產物：未合入、OPEN PR 的 worktree 被刪 ta
 判定（每個 worktree 一個；只列有 target/ 的）：
   不處理  不是 WT 的直接子目錄、名稱不符 ^[A-Za-z0-9._-]+$、未登記或 prunable、
           受保護（develop、release-v*／hotfix-v*、batch-*、*-backport-v*、*-swe-ommd、release/*・hotfix/* 分支）
-  KEEP    herdr pane 的 cwd／foreground_cwd 或任何行程的 cwd 在其中；target 閒置 < TARGET_IDLE_H（預設 2）小時；
+  KEEP    herdr pane 的 cwd／foreground_cwd 或任何行程的 cwd 在其中（孤兒 ommd 例外，見下）；target 閒置 < 閒置門檻小時；
           target 路徑不合格（符號連結、realpath 不符）；
           normal 模式另加：分支有 OPEN PR；未完成（分支不是 main 的祖先、也沒有 MERGED／CLOSED 的 PR）
   TARGET  其餘 → --apply 刪 oh-my-moda/target
+孤兒 ommd（2026-12-23，約 70 個驗收測試以 `script -qec` 起的 `ommd --interactive` 遺留數小時～數天，讓約 30 個 worktree
+  的 target/ 永遠 KEEP）：行程的 exe（去掉「 (deleted)」）＝<該 worktree>/oh-my-moda/target/<一層>/ommd、ppid＝1、且沒有 herdr pane
+  的 cwd 在該 worktree 內 → 不算「使用中」。只改分類、不殺行程（Linux 保留執行中執行檔的 inode）；被忽略的 pid 寫在該列理由
+  （`忽略孤兒 ommd pid …`）供人工稽核。其餘行程（ppid≠1、exe 不是該 worktree 自己的 ommd）照舊算使用中。
+  行程來源 /proc（測試以 WT_TARGET_GC_PROC 指向假 /proc：<pid>/cwd、<pid>/exe 符號連結＋<pid>/stat）。
+閒置門檻：TARGET_IDLE_H（預設 2）小時；磁碟 ≥ DISK_ALERT_PCT（預設 95，同 disk_gc.py 上報門檻）改用 TARGET_ALERT_IDLE_H
+  （預設 0.75）小時。disk_gc.py 呼叫本檔時不另傳參數，門檻由本檔依同一輪的磁碟用量決定。
 「閒置」＝now − target_mtime：target/ 本身、其直接子項（debug/、release/、.rustc_info.json…）與再下一層（debug/deps、
   debug/.fingerprint、debug/incremental、debug/<執行檔>…）的 lstat mtime 取最大，不跟隨符號連結，每個 worktree 約數十次 stat。
   理由：cargo 每次編譯都會在 deps/、.fingerprint/、incremental/ 建立或 rename 檔案（更新該目錄 mtime），連結後的執行檔
@@ -55,8 +62,45 @@ def env_num(k, d):
         return float(d)
 
 
-def idle_hours():
+def idle_hours(pct=None):
+    """閒置門檻（小時）：磁碟 ≥ DISK_ALERT_PCT → TARGET_ALERT_IDLE_H（預設 0.75），否則 TARGET_IDLE_H（預設 2）。"""
+    if pct is not None and pct >= env_num("DISK_ALERT_PCT", 95):
+        return env_num("TARGET_ALERT_IDLE_H", 0.75)
     return env_num("TARGET_IDLE_H", 2)
+
+
+class Proc:
+    def __init__(self, pid, cwd, exe, ppid):
+        self.pid, self.cwd, self.exe, self.ppid = pid, cwd, exe, ppid
+
+
+def procs(proc_root=None):
+    """→ [Proc]（/proc 或 WT_TARGET_GC_PROC；略過自己與父行程；cwd 讀不到的略過，exe／stat 讀不到記空值）。"""
+    base = Path(proc_root or os.environ.get("WT_TARGET_GC_PROC") or "/proc")
+    skip, out = {str(os.getpid()), str(os.getppid())}, []
+    for p in base.glob("[0-9]*"):
+        if p.name in skip:
+            continue
+        try:
+            cwd = os.readlink(p / "cwd").removesuffix(" (deleted)")
+        except OSError:
+            continue
+        try:
+            exe = os.readlink(p / "exe").removesuffix(" (deleted)")
+        except OSError:
+            exe = ""
+        try:
+            ppid = int((p / "stat").read_text().rsplit(")", 1)[1].split()[1])
+        except (OSError, IndexError, ValueError):
+            ppid = -1
+        out.append(Proc(int(p.name), cwd, exe, ppid))
+    return out
+
+
+def orphan_ommd(path, pr):
+    """孤兒 ommd：exe＝<path>/oh-my-moda/target/<一層>/ommd、ppid＝1（pane 條件由呼叫端先判）。"""
+    e = Path(pr.exe) if pr.exe else None
+    return pr.ppid == 1 and e is not None and e.name == "ommd" and e.parent.parent == path / "oh-my-moda" / "target"
 
 
 def disk_pct(path):
@@ -70,11 +114,11 @@ def disk_pct(path):
 
 
 def mode_of(wtd):
-    """→ (pressure, MODE 行)。"""
+    """→ (pressure, 閒置門檻小時, MODE 行)。"""
     pct, lim = disk_pct(wtd), env_num("DISK_CLEAN_PCT", 85)
-    pressure = pct is not None and pct >= lim
+    pressure, idle = pct is not None and pct >= lim, idle_hours(pct)
     shown = f"{pct:.1f}%" if pct is not None else "?"
-    return pressure, f"MODE {'pressure' if pressure else 'normal'} 磁碟 {shown}（DISK_CLEAN_PCT {lim:g}%）閒置門檻 {idle_hours():g} 小時"
+    return pressure, idle, f"MODE {'pressure' if pressure else 'normal'} 磁碟 {shown}（DISK_CLEAN_PCT {lim:g}%）閒置門檻 {idle:g} 小時"
 
 
 def pr_states(root):
@@ -96,6 +140,8 @@ def pr_states(root):
 def gather(root, pressure):
     """→ (facts, prs, 致命錯誤, 警告)。致命＝herdr／行程掃描（兩模式都拒絕 --apply）＋normal 模式的 gh。"""
     facts = S.collect_facts(root)
+    facts.procs = procs()
+    facts.pcwds = {p.cwd for p in facts.procs}
     fatal = [x for x in facts.err.split("；") if x and (not pressure or not x.startswith("gh"))]
     if not facts.pcwds:
         fatal.append("行程 cwd 掃描失敗（/proc 讀不到其他行程）")
@@ -153,7 +199,15 @@ def finished(root, path, branch, facts, prs):
     return (True, done) if done else (False, "未合入且沒有已關閉的 PR（工作可能未完成）")
 
 
-def judge(root, wtd, path, branch, facts, prs, now, pressure=False):
+def busy_procs(path, facts):
+    """→ (使用中的行程 cwd 數, 被忽略的孤兒 ommd pid)；pane cwd 在其中時由 judge 先 KEEP，不會走到這裡。"""
+    ps = getattr(facts, "procs", None) or [Proc(0, c, "", 0) for c in facts.pcwds]   # 只有 cwd 時一律算使用中
+    inside = [p for p in ps if S.under(path, {p.cwd})]
+    orphans = sorted(p.pid for p in inside if orphan_ommd(path, p))
+    return len(inside) - len(orphans), orphans
+
+
+def judge(root, wtd, path, branch, facts, prs, now, pressure=False, idle=None):
     """→ (TARGET|KEEP, 理由, target) 或 None（不處理／沒有 target）。"""
     if not S.NAME_RE.match(path.name) or path.parent != wtd or PROTECT_NAME.match(path.name) or PROTECT_BRANCH.match(branch or ""):
         return None
@@ -162,26 +216,31 @@ def judge(root, wtd, path, branch, facts, prs, now, pressure=False):
     t = safe_target(wtd, path)
     if t is None:
         return "KEEP", "target 路徑不合格（符號連結或逃逸），不刪", None
-    if S.under(path, facts.cwds | facts.pcwds):
-        return "KEEP", "有 agent／行程的 cwd 在其中", t
+    if S.under(path, facts.cwds):
+        return "KEEP", "有 agent（herdr pane）的 cwd 在其中", t
+    busy, orphans = busy_procs(path, facts)
+    note = f"（忽略孤兒 ommd pid {','.join(map(str, orphans))}）" if orphans else ""
+    if busy:
+        return "KEEP", f"有行程的 cwd 在其中{note}", t
+    idle = idle_hours() if idle is None else idle
     age = (now - target_mtime(t)) / 3600
-    if age < idle_hours():
-        return "KEEP", f"target 最後修改 {age:.1f} 小時前（< {idle_hours():g} 小時）", t
+    if age < idle:
+        return "KEEP", f"target 最後修改 {age:.1f} 小時前（< {idle:g} 小時）{note}", t
     if pressure:
-        return "TARGET", f"磁碟壓力（不看合入／PR）、target 閒置 {age:.0f} 小時、沒人在用 → 只刪 oh-my-moda/target", t
+        return "TARGET", f"磁碟壓力（不看合入／PR）、target 閒置 {age:.0f} 小時、沒人在用 → 只刪 oh-my-moda/target{note}", t
     ok, why = finished(root, path, branch, facts, prs)
     if not ok:
-        return "KEEP", why, t
-    return "TARGET", f"{why}、target 閒置 {age:.0f} 小時、沒人在用 → 只刪 oh-my-moda/target", t
+        return "KEEP", why + note, t
+    return "TARGET", f"{why}、target 閒置 {age:.0f} 小時、沒人在用 → 只刪 oh-my-moda/target{note}", t
 
 
-def plan(root, wtd, facts, prs, now, pressure=False):
+def plan(root, wtd, facts, prs, now, pressure=False, idle=None):
     res = []
     for w, b, prunable in S.worktrees(root):
         p = Path(w)
         if prunable or not p.is_dir():
             continue
-        j = judge(root, wtd, p, b, facts, prs, now, pressure)
+        j = judge(root, wtd, p, b, facts, prs, now, pressure, idle)
         if j:
             res.append((p, b) + j)
     return res
@@ -194,14 +253,14 @@ def free_bytes(p):
         return 0
 
 
-def apply(root, wtd, rows, pressure, fixed_now):
+def apply(root, wtd, rows, pressure, fixed_now, idle=None):
     """逐一刪除 TARGET；每個刪前重查並重判。→ (removed, skipped)。"""
     done = skipped = 0
     for p, b, cls, _, _ in rows:
         if cls != "TARGET":
             continue
         facts, prs, fatal, _ = gather(root, pressure)   # 刪除前重查（可能有人剛開工、開 PR）
-        j = None if fatal else judge(root, wtd, p, b, facts, prs, time.time() if fixed_now is None else fixed_now, pressure)
+        j = None if fatal else judge(root, wtd, p, b, facts, prs, time.time() if fixed_now is None else fixed_now, pressure, idle)
         if not j or j[0] != "TARGET":
             skipped += 1
             print(f"SKIP {p} 執行前重查：{j[1] if j else (fatal or '已無 target')}")
@@ -230,13 +289,13 @@ def main(argv=None):
         return 1
     wtd = Path(os.path.realpath(wtd))
     now = a.now or time.time()
-    pressure, mline = mode_of(wtd)
+    pressure, idle, mline = mode_of(wtd)
     mode = "pressure" if pressure else "normal"
     print(mline)
     facts, prs, fatal, warn = gather(root, pressure)
     if fatal or warn:
         print(f"WARN {'；'.join(x for x in (fatal, warn) if x)}（相關 KEEP 條件無法確認）")
-    rows = plan(root, wtd, facts, prs, now, pressure)
+    rows = plan(root, wtd, facts, prs, now, pressure, idle)
     for p, b, cls, why, _ in rows:
         print(f"{cls} {p} {b or '-'} {why}")
     if not a.apply:
@@ -246,7 +305,7 @@ def main(argv=None):
         print(f"WT-TARGET-GC FAIL {fatal}，拒絕 --apply")
         return 1
     before = free_bytes(wtd)
-    done, skipped = apply(root, wtd, rows, pressure, a.now)
+    done, skipped = apply(root, wtd, rows, pressure, a.now, idle)
     freed = max(0, free_bytes(wtd) - before)
     print(f"WT-TARGET-GC {'PARTIAL' if skipped else 'DONE'} removed={done} skipped={skipped} freed={freed / GB:.1f}GB mode={mode}")
     return 1 if skipped else 0
