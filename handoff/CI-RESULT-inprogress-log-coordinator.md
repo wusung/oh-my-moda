@@ -17,3 +17,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-22）：** 採建議 (1)：訊息出現時改用 jobs/<id>/logs API，ci_log_parse.py 配合無前綴格式；已派背景修正，分支 `pr/ci-result-inprogress-log`，PR 開出後補編號。
+
+**Done：** PR #599（pr/ci-result-inprogress-log，POLICY auto，由流程審查合併）：run view 取不到 log 時改用 jobs/<id>/logs API，ci_log_parse.py fetch 補前綴後照原解析；ci-result-test E2E PASS 94（舊程式 FAIL 6/94），unittest 790 OK。實測 run 51045014782 → `CI FAIL 51045014782 tests=30 …`。（coordinator 2026-12-22）
