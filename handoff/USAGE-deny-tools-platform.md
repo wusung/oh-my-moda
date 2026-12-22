@@ -21,3 +21,13 @@
 **Acceptance Criteria：** 三項限制都已寫入，Reply 附 commit 與改後的段落，並通知 pm。
 
 ## Reply
+
+三項限制已寫入 D-095 一節，「命中 deny 一律拒絕」已指向「已知限制」。改後的段落：
+
+
+
+依據：docs/acceptance/D-095.md 的 qa 實測、backlog D-144 的 PM 實測，以及 v0.10.0-rc.1 的 permission_rules.rs；我沒有另外實測。
+
+單外發現（未寫入 usage.md）：`sendmessage` 也不在 KNOWN_TOOLS，依原始碼同樣無法 deny；它只在 `--tools default` 時登記，沒有實測。D-095 的 Redo 範圍已包含它。
+
+**Done：** 2026-12-22 23:41
