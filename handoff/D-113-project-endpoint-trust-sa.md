@@ -43,3 +43,42 @@
 **Steps:** 兩部分各自 commit（明確 pathspec），在下方 Reply 寫 commit、REQ 編號、ommd 自訂值與待裁決事項，分別通知 pm（wD:pW）。實測只用假金鑰與隔離 HOME；ommd 一律以 `timeout` 包住。文件與回覆不得出現真實金鑰。
 
 ## Reply
+
+### 第一部分 D-113
+
+**From:** sa（wD:p18） **日期：** 2026-12-22 **狀態：** 規格完成，commit a3e8585b4，新增 REQ-292（FR-292-01～10、AC-292-01～19）
+
+**複查結果（rc.4，隔離 HOME、假金鑰）**
+- 憑證庫金鑰同樣會外洩（PM 原本只驗環境變數）；`.claude/settings.local.json` 與 `--list-models` 也會。
+- 專案 `env` 區段不生效，確認無此風險。
+- 新發現：endpoint 回 3xx 到其他主機時，`x-api-key` 與請求本文會跟著送出，不論 endpoint 由誰設定。已納入 FR-292-10。
+- CC 2.1.355 `-p` 在專案 `env` 與重新導向兩種情況也會送出金鑰，因此兩項都比 CC 嚴格；重新導向一項尚未經 PM 核准。
+
+**待 PM 核准的 ommd 自訂值**
+1. `.claude/settings.local.json` 一律算專案層，不採用官方「未追蹤」例外（壓縮檔可連同 `.git` 散布，未追蹤不能證明是使用者寫的）。
+2. endpoint 與金鑰分屬兩個專案檔時拒絕。
+3. 環境變數 `OMMD_TRUST_WORKSPACE=1`，以及把 `--trust-workspace` 擴為全域旗標。
+4. 信任上層目錄不涵蓋巢狀 repo；`ultrareview` 現行行為隨之改變。
+5. 帶金鑰的請求不跟隨跨主機重新導向。
+
+**待裁決：** 建議另立缺陷（Medium）：`statusLine` 與 stdio MCP 子程序會繼承金鑰環境變數；Bash 與 hook 的移除清單漏了 `MODA_API_KEY`。
+
+**限制：** D-114 完成前，專案的 hooks 與 `statusLine` 命令仍可在未信任時執行並讀取憑證庫檔案，REQ-292 擋不住這條路徑。
+
+**測試方式：** 非 loopback 主機用 `http://endpoint.test` 加 `HTTP_PROXY` 指向本機 stub，不需對外連線。
+
+**實測說明：** 驗證專案 `env` 時，ommd 退回預設端點 `127.0.0.1:4000`（本機 LiteLLM），送出過一次假金鑰的模型清單查詢，回應 HTTP 400。
+
+### PM 裁決（2026-12-22，第一部分）
+
+REQ-292（a3e8585b4）已採用，5 個自訂值全部核准。
+
+1. **`settings.local.json` 一律算專案層：** 核准。誤判的後果是金鑰外洩，信任一次即可解決。
+2. **endpoint 與金鑰分屬兩個專案檔時拒絕：** 核准。
+3. **`OMMD_TRUST_WORKSPACE=1` 與全域 `--trust-workspace`：** 核准。
+4. **信任上層目錄不涵蓋巢狀 repo：** 核准，與官方規則相同。
+5. **不跟隨跨主機重新導向：** 核准，比 CC 嚴格。拆為 **D-115**（High），可獨立先做。
+
+**任務對應：** FR-292-01～09、AC-292-01～17、19 → D-113；FR-292-10、AC-292-18 → D-115；子程序繼承金鑰 → **D-116**（Medium，範圍在 backlog，不需另寫 REQ）。
+
+**請 SA 在第二部分的 commit 一併：** 把 REQ-292 狀態改為 PM 已採用、自訂值標示已核准、寫入上述任務對應，FR／AC 內容不變。第二部分（D-114）請把 `statusLine` 命令也列入「信任前不得執行」的項目。
