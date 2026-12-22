@@ -2,6 +2,8 @@
 # 驗收腳本 SA-201（REQ：docs/requirements/sa/REQ-201-paste-collapse.md AC-201-01～10）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 2026-12-22 改版（v0.8.0-rc.17 重驗）：原本需要真實模型而 SKIP 的 AC-201-03／04／06／07 全部改以 127.0.0.1 stub 實測；不再讀金鑰檔。
 #   PTY 160x40 驅動；「模型收到什麼」以 stub 收到的請求內容為準。AC-201-10 是編譯測試，黑箱無法跑，由驗收檔引用 CI 結果。約 30 秒。
+# 2026-12-22 依 PM 裁決（4dc3cb669）調整：AC-201-01 加驗「按 Enter 之前 stub 沒有收到請求」（1-enter）；
+#   AC-201-08 的 transcript 改為須保留貼上全文（供續接），log、遙測等其他檔案仍不得含貼上內容（8-transcript）。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for c in python3 git tmux; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
@@ -130,7 +132,8 @@ def lines(p, n): return "\n".join("%s %d" % (p, i) for i in range(1, n + 1))
 def cachefiles(c): d = c.home + "/.moda/paste-cache"; return [d + "/" + f for f in sorted(os.listdir(d))] if os.path.isdir(d) else []
 def a1():
     t = T("a1"); x = lines("paste line", 10); t.w(PS + x + PE, 1.5); before = t.scr(); n = len(t.got()); t.enter(); t.end(); g = t.got()
-    return [("1", "[Pasted text #1 +10 lines]" in t.scr() and len(g) == 1 and x in g[0] and "[Pasted text" not in g[0], "bracketed paste 10 行 → 佔位符 %s（按 Enter 前就顯示=%s）；模型請求 %d 次（按 Enter 前 %d 次）；內容「%s」" % (sorted(set(hold(t.scr()))), bool(hold(before)), len(g), n, one(g[0] if g else "", 160)))]
+    return [("1", "[Pasted text #1 +10 lines]" in t.scr() and len(g) == 1 and x in g[0] and "[Pasted text" not in g[0], "bracketed paste 10 行 → 佔位符 %s（按 Enter 前就顯示=%s）；模型請求 %d 次（按 Enter 前 %d 次）；內容「%s」" % (sorted(set(hold(t.scr()))), bool(hold(before)), len(g), n, one(g[0] if g else "", 160))),
+            ("1-enter", bool(hold(before)) and n == 0, "貼上後 1.5 秒、還沒按 Enter：顯示佔位符=%s、stub 已收到 %d 個請求（須為 0）" % (bool(hold(before)), n))]
 def a2():
     out = []
     for tag, wrap in (("a2-bracketed", True), ("a2-plain", False)):
@@ -169,15 +172,14 @@ def a7():
 def a8():
     c = Case("a8"); t = T("a8", "--session-id", "99999999-2222-4333-8444-555555555555", case=c); x = lines("TRANSCRIPT-BODY", 10); t.w(PS + x + PE, 1); t.enter(); t.end(); fs = cachefiles(c); d = c.home + "/.moda/paste-cache"
     dm = "%o" % stat.S_IMODE(os.stat(d).st_mode) if os.path.isdir(d) else "無"; fm = ["%o" % stat.S_IMODE(os.stat(f).st_mode) for f in fs]
-    leak = []; ref = []
+    leak = []; tr = lambda x: x.endswith(".messages.jsonl")
     for r, _, names in os.walk(c.home):
         for f in names:
             p = os.path.join(r, f)
             if p in fs: continue
             b = get(p)
             if "TRANSCRIPT-BODY 7" in b: leak.append(os.path.relpath(p, c.home))
-            if "[Pasted text #1" in b: ref.append(os.path.relpath(p, c.home))
-    return [("8-mode", dm == "700" and fm == ["600"], "paste-cache 目錄 %s、檔案 %s" % (dm, fm)), ("8-transcript", not leak and bool(ref), "快取以外含貼上全文的檔案 %s；含佔位符的檔案 %s（規格：transcript 只有佔位符與參照）" % (leak or "無", ref or "無"))]
+    return [("8-mode", dm == "700" and fm == ["600"], "paste-cache 目錄 %s、檔案 %s" % (dm, fm)), ("8-transcript", any(tr(x) for x in leak) and not [x for x in leak if not tr(x)], "transcript 保留貼上全文=%s；transcript 與快取以外（log、遙測等）含貼上內容的檔案 %s" % ([x for x in leak if tr(x)] or "無", [x for x in leak if not tr(x)] or "無"))]
 def a9():
     c = Case("a9"); c.run("-p", "plain text line"); o = c.out; d = Case("a9b"); x = lines("pipe", 10)
     p = subprocess.run(["timeout", "40", BIN, "-p"], cwd=d.proj, env=d.env, input=x.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE); po = p.stdout.decode("utf-8", "replace"); g = [r["last"] for r in d.reqs]
