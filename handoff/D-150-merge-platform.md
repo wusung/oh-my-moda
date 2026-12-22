@@ -4,9 +4,11 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-150-swe-20262275
 **Head：** 656466b34988e559d9429532e9655dc2c94797d4
 **標題：** D-150: 整合測試共用 PTY 輔助模組，中斷後不留下 ommd
-**開立：** task_pr.py 2026-12-23 06:42:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 07:09:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**大量刪除：** 14 個測試檔各自重複的 PTY 開啟、fork 與清理程式碼搬到共用模組 `tests/common/pty.rs`；`#[test]` 數量前後都是 576，沒有刪除測試，也沒有改 `src/`。
+
 整合測試中斷後會留下永遠不結束的 `ommd`：PTY 主控端沒有設 `O_CLOEXEC`，並行測試的子行程互握對方的終端，誰都收不到掛斷通知。只改測試，不改產品。
 
 ## 改動

@@ -55,3 +55,5 @@ SA-088（`commands/import.rs`、`tests/import.rs`）：
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #654 5918523eeeea9c40b06b95b2512d25e445fb0450（pr_merge.py）
