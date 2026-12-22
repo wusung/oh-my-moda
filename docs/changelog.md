@@ -5,6 +5,7 @@
 - 使用 v0.8.0-rc.1～15 或 v0.9.0-rc.1～4 時，也不要執行 `ommd install`，原因同第一項；本版的 `install` 已不再使用該主機（D-123）
 - **`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消**，之後送出的任何文字都會被存成憑證。要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter；若已誤存，執行 `ommd auth logout`。受影響版本：v0.9.0-rc.5、v0.10.0-rc.1（SA-064）
 - **不要在不信任的專案中使用本版**：專案的 `.mcp.json` 若自帶核准標記，其中的 MCP 伺服器會直接載入，不會先詢問你。受影響版本：v0.9.0-rc.1～5，v0.10.0-rc.1 起已修正（D-086）
+- **不要對不信任的專案使用 acceptEdits 模式**。該模式可能未經核准就修改 git hook 與設定檔、改到工作目錄以外的檔案，或刪除整個工作目錄。這不是本版才有的問題，尚無修正版（D-134、D-135）
 
 ### 功能
 - D-060: 輸出上限改依模型清單決定：清單有輸出上限就採用，沒有則用 32000，且不超過模型的 context；自行設定的 `--max-tokens`／`OMMD_MAX_TOKENS`／`CLAUDE_CODE_MAX_OUTPUT_TOKENS` 照設定值送出（v0.8.0-rc.16 驗收通過）
@@ -169,12 +170,13 @@
 - **不要用 auto mode 處理重要檔案**，請改用其他權限模式。auto mode 的分類器可能把不應允許的動作放行（受影響版本同上，D-128）；本版在分類器沒有回覆內容時也會放行（D-125）
 - **`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消**，之後送出的任何文字都會被存成憑證。要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter；若已誤存，執行 `ommd auth logout`。受影響版本：v0.9.0-rc.5、v0.10.0-rc.1（SA-064）
 - **不要用本版執行 `ommd mcp add -s user` 或 `ommd mcp remove -s user`**。這兩個指令會改寫與 Claude Code 共用的 `~/.claude.json`，既有 MCP 伺服器的部分設定（例如 `timeout`）會遺失。只影響 v0.10.0-rc.1（D-079）
+- **不要對不信任的專案使用 acceptEdits 模式**。該模式可能未經核准就修改 git hook 與設定檔、改到工作目錄以外的檔案，或刪除整個工作目錄。這不是本版才有的問題，尚無修正版（D-134、D-135）
 
 ### 功能
 - D-070: auto 模式下明確指定 `--permission-prompts auto` 時，工具呼叫不再送分類器判定（deny 規則仍優先）；啟動警告與分類器拒絕訊息如實說明（本版驗收通過）
 - SA-130: `ommd plugin install --json` 的 stdout 只輸出 JSON，並以 `commandPrinted`／`commandFailed` 回報外掛 install 命令的執行結果（本版驗收通過）
 - D-083: 連線錯誤會列出底層原因；TLS 拒絕憑證時顯示原因與憑證 subject（本版待驗收）
-- D-084: 以 `--agents` 自訂的代理類型經 Agent 工具委派時，會使用自訂的 prompt 與工具限制，不再退回 default（本版待驗收）
+- D-084: 以 `--agents` 自訂的代理類型經 Agent 工具委派時，會使用自訂的 prompt，不再退回 default；自訂的工具限制尚未生效，見已知限制（本版待驗收）
 - D-085: 主代理的 system prompt 不再帶有「你是子代理」的說明（本版待驗收）
 - D-086: 專案 `.mcp.json` 自帶的核准標記一律忽略，未經你核准的 MCP 伺服器不會載入；核准結果改存 `.claude/settings.local.json`（本版待驗收）
 - D-088: 互動模式的 `/code-review`／`/review` 改在背景執行，審查期間可繼續對話，完成後通知主對話（本版待驗收）
@@ -295,6 +297,9 @@
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - `--output-format stream-json` 或 `json` 搭配 `--verbose` 時，stdout 會混入除錯紀錄而無法解析；請不要加 `--verbose`（D-130）
 - 受管理設定的 `permissions.mode`、`permissions.prompts` 與 `denyInsteadOfPrompting`，在使用者或專案也有設定檔時不生效；待下一個候選版修正（D-100）
+- 代理類型的 `tools` 清單不生效：即使只列出唯讀工具，子代理仍可使用 `bash`、`write` 等全部工具。需要限制時，請改用 `permissions.deny` 規則（D-084）
+- read／glob／grep 讀取工作目錄以外的檔案時不會詢問（D-067）
+- `ommd -p "/code-review"` 不會執行審查，只會把這段文字送給模型；非互動使用請改用 `ommd ultrareview`（SA-294）
 
 ### 未通過驗收，待重做
 - D-065: `-p` 不再提供 EnterPlanMode／ExitPlanMode 工具；模型硬呼叫時會被拒絕，但錯誤訊息與 Claude Code 不同
