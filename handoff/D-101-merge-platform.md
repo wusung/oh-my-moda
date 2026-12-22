@@ -31,3 +31,5 @@ d3ceda14c D-101: 將 -p 外掛載入區塊抽出為 load_print_plugins，使 def
 - module_lint: MODULE-LINT OK
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #589 482fcf8c2fe9c2bdc3db449fe1f220aa997e230f（pr_merge.py）
