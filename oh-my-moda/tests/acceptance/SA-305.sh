@@ -4,6 +4,7 @@
 #   13a：D-036.sh Run A（個別工具版）的提示 10 次；13b：D-036 #5 的提示「call tool echo on server t with text hi」10 次（當初「看不到 server t」的那一句）。
 #   14：server 提供全名 65 與 128 字元的工具；閘道不拒絕請求，模型實際呼叫成功。
 # 先以 127.0.0.1 stub 取得 tools 清單：有通用 mcp 工具（未含 SA-305 的版本）→ 全部 SKIP；不看版號。最多同時 2 個 session。
+# 真實模型每輪約 15～35 秒，每個 session 上限 300 秒；整支約 15～40 分鐘。
 # HTTP 429：每個請求最多重試 3 次（CLAUDE_CODE_MAX_RETRIES）；仍是 429 的 session 不列入判定，該條件沒有其他失敗時記 SKIP（不記 PASS）。
 #   累計 4 個 session 因 429 失敗就不再跑其餘 session，避免持續占用額度與回歸鎖。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
@@ -71,7 +72,7 @@ PA='Call these tools in order, one call per step: (1) ListMcpResourcesTool with 
 PC='call tool echo on server t with text hi'
 one() { # one <標籤> <設定檔> <提示>
   if [ "$(find "$W" -name '*.hit429' | wc -l)" -ge 4 ]; then echo "HTTP 429 太多，未執行" >"$W/$1.err"; : >"$W/$1.out"; echo 1 >"$W/$1.rc"; return; fi
-  CLAUDE_CODE_MAX_RETRIES=3 timeout 100 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/$2" --output-format stream-json --verbose --max-turns 12 "$3" </dev/null >"$W/$1.out" 2>"$W/$1.err"; echo $? > "$W/$1.rc"
+  CLAUDE_CODE_MAX_RETRIES=3 timeout "${SA305_TIMEOUT:-300}" "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/$2" --output-format stream-json --verbose --max-turns 12 "$3" </dev/null >"$W/$1.out" 2>"$W/$1.err"; echo $? > "$W/$1.rc"
   if is429 "$1"; then : > "$W/$1.hit429"; sleep "${SA305_BACKOFF:-60}"; fi; }
 is429() { [ "$(cat "$W/$1.rc")" != 0 ] && grep -qE 'HTTP 429|rate_limit_error' "$W/$1.out" "$W/$1.err"; }   # 這次 session 因 429 失敗
 # good <標籤> <工具全名> <文字>：模型以該名稱呼叫、server 收到、同一個呼叫的 tool_result 是 echo 結果且不是錯誤
