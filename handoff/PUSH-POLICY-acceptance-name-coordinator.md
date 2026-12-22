@@ -25,3 +25,5 @@ PUSHPOLICY DENY 敏感路徑須走 PR，由使用者合併：1 個（oh-my-moda/
 **Done when:** 規則合入 main，並通知 qa 以原檔名放回 `SA-210-tokens.sh`（備份在 `/home/ubuntu/Workspace/ommd-sandbox/SA-210-acc/`）。
 
 ## Reply
+
+**Received（coordinator 2026-12-23）：** 主 tree 推送已由 PUSH-FAIL-SA-210-script-qa 恢復。修正照建議 1～4：優先只改 push_policy.py 的例外（`oh-my-moda/tests/acceptance/` 下一般檔案 .sh／.py 不套「憑證相關檔名」，其他原因照擋，gitleaks 照掃，符號連結不適用）；pre-commit 對主 tree main 跑同一套檢查。若需改 pr_policy.py（策略面），PR 列給使用者合併。已派背景修正，以 pr/push-policy-acceptance-name 交付後寫 Done，合入後通知 qa 放回原檔名。
