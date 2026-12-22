@@ -523,36 +523,44 @@ ommd --config ./config.yaml -p "hello"
 
 > **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
 >
-> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～5、v0.10.0-rc.1。
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1。
 
-ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd 套件版本。
+v0.8.0-rc.17 起，ommd 預設不提供自動更新（D-123）：
 
-**目前沒有內建的發佈端。** 未設定環境變數 `OMMD_UPDATE_ENDPOINT`（或設為空字串）時，指令不連網、不改動任何檔案，只顯示目前版本與下載位置，並以結束碼 1 結束。請到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。
+- `ommd update`：顯示目前版本與 GitHub Releases 下載網址，不連線、不更新，結束碼 1。
+- 設定 `OMMD_UPDATE_ENDPOINT` 指向你信任的發佈端時，才會查詢並更新：有新版就下載、驗證 SHA-256、替換執行檔並保留 `.prev` 備份；失敗時保留現行安裝，結束碼 1。查詢逾時為 10 秒；下載不限總時間，連線逾時 10 秒，連續 30 秒沒有收到資料即中止。
+- 以套件管理器安裝時，只顯示該套件管理器的更新指令。
+- `ommd upgrade`：`update` 的別名，行為相同。
 
-經由套件管理器安裝時，指令只提示對應的更新指令，不連網、不改動檔案，結束碼為 0。
-
-設定 `OMMD_UPDATE_ENDPOINT` 後的行為：
-
-- 發佈端須回傳 JSON：`{"version": "<版號>", "url": "<執行檔網址>", "sha256": "<雜湊值>"}`。版本查詢的逾時為 10 秒。
-- 版號依 [SemVer](https://semver.org/lang/zh-TW/) 比較：`0.8.0-rc.9` < `0.8.0-rc.10` < `0.8.0`，並忽略 `+` 之後的 build metadata。版號開頭可以有一個 `v`；不合格式（例如 `0.8`、`abc`）時報錯，不更新。
-- 有新版時下載並驗證 SHA-256，再替換執行檔。新檔沿用原檔的權限並確保可執行，舊檔保留為 `ommd.prev`。
-- 下載不限總時間；10 秒內連不上，或連續 30 秒沒有收到資料，視為失敗。
-- 任何失敗都會保留原執行檔、刪除暫存檔，並以結束碼 1 結束。已是最新版時結束碼為 0。
-
-（對應 SA-092 / REQ-072 / AC-072-01～AC-072-05）
+（對應 SA-092 / D-123 / REQ-072 / AC-072-01～AC-072-05）
 
 ### ommd sandbox 子命令（SA-093 / REQ-073）
 
-`ommd sandbox` 管理會話內的沙箱設定，可開啟／關閉沙箱並控制檔案寫入、網路存取與被排除的命令（對應 REQ-073，FR-073-01～08）。
+> **安全警告：目前的 sandbox 不是作業系統層的隔離，不要當成安全邊界，也不要用它執行不信任的程式或命令。** ommd 只檢查 Bash 命令的文字，間接執行的寫入與連線不一定會被擋下。需要隔離時，請在容器或虛擬機內執行 ommd。
 
-- `ommd sandbox --enable`：啟用沙箱。預設僅工作目錄與暫存目錄可寫，並支援 `allowWrite`／`denyWrite`，`denyWrite` 優先於 `allowWrite`（FR-073-01、FR-073-02）。
-- `ommd sandbox --disable`：停用沙箱，輸出停用警告（FR-073-08）。
-- `ommd sandbox --allowed-domains <domain,...>`：設定網路 proxy 允許網域，空清單全拒（FR-073-03）。
-- `ommd sandbox --excluded-commands <cmd,...>`：設定被排除的命令（FR-073-04）。
-- `ommd sandbox --fail-if-unavailable <true|false>`：設定沙箱不可用時是否失敗（FR-073-05）。
-- `ommd sandbox --certificate-masking <true|false>`：開啟憑證遮罩，避免憑證內容洩漏（FR-073-06）。
+`ommd sandbox` 顯示目前的沙箱設定。要啟用沙箱，請在 `settings.json` 設定：
 
-沙箱設定透過 `sandbox.enabled` 與 `settings/sandbox.rs` 的反序列化結構載入，對外路徑保持既有 `Settings::SandboxFilesystem` 存取路徑。OS 層隔離（bubblewrap/seatbelt 等）由執行階段另行套用，本子命令僅負責設定讀取、狀態回報與純函式規則比對。
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "filesystem": { "allowWrite": ["/data/out"], "denyWrite": ["/data/out/keep"] },
+    "network": { "allowedDomains": ["example.com"] }
+  }
+}
+```
+
+以下設定只用來檢查命令文字，無法保證擋下所有寫入與連線：
+
+- `filesystem`：預設只允許寫入工作目錄與暫存目錄；`allowWrite` 增加可寫路徑，`denyWrite` 優先於 `allowWrite`。
+- `network.allowedDomains`：允許連線的網域。命令中直接寫出未列入的網域時會被拒絕。
+- `ommd sandbox --enable`、`--disable` 目前只會顯示訊息，不會啟用或停用任何工作階段的沙箱，也不會寫入設定檔。請改用 `settings.json`。
+
+**已知限制**
+
+- 系統的 PATH 內必須同時有 `bwrap` 與 `socat`，上述檢查才會執行。缺少任一個時，ommd 只在啟動時顯示警告，所有命令照常執行。ommd 目前只確認這兩個程式存在，不會用它們隔離命令。
+- `excludedCommands` 與 `failIfUnavailable` 目前沒有作用，也不會顯示警告（D-142）。設了 `failIfUnavailable: true`，沙箱不可用時命令仍會執行。
+- 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
 
 （對應 SA-093 / REQ-073 / AC-073-01～07）
 
@@ -609,7 +617,7 @@ ommd auth logout                                    # 清除
 > - 要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter。
 > - 若已誤存，執行 `ommd auth logout`。
 >
-> 受影響版本：v0.9.0-rc.5、v0.10.0-rc.1。
+> 受影響版本：v0.9.0-rc.5～6、v0.10.0-rc.1。
 
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
@@ -1667,9 +1675,9 @@ ls ~/.claude/usage-data/report-*.html
 
 > **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
 >
-> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～5、v0.10.0-rc.1。
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1。
 
-`ommd update`／`ommd upgrade` 下載並顯示進度，依賴版本檢查服務、下載和安裝基礎設施、套件管理器整合，建議在核心功能穩定後實作。
+v0.8.0-rc.17 起，未設定 `OMMD_UPDATE_ENDPOINT` 時，`ommd update`／`ommd upgrade` 只顯示下載說明，結束碼 1；設定後才會下載並顯示進度。詳見前方「ommd update / ommd upgrade 指令（SA-092）」。
 
 （對應 SA-105）
 
@@ -2101,6 +2109,7 @@ echo "exit=$?"
 
 - 明示 `--permission-prompts auto`：不呼叫分類器，工具呼叫直接放行；分類器相關的 deny 規則、sandbox、安全閘與工作目錄圍欄仍在 `decide()` 之前先判定，故 deny 規則在此模式下仍優先拒絕。不顯示 "auto-approved" 字串。
 - 未明示 `--permission-prompts auto`（或未帶任何 prompts 旗標）：走分類器判定；分類器拒絕或不可用時，tool_result 寫明原因與覆寫方式（`--permission-mode bypassPermissions`、`acceptEdits`，或明示 `--permission-prompts auto`）。啟動時 stderr 印一行分類器說明，同一行程最多一次。
+- **訊息中雖列出 `acceptEdits`，但任何專案都不建議使用這個模式。** 它可能未經核准就執行命令、寫入工作目錄以外的檔案或刪除檔案（D-134、D-135、D-140）。分類器拒絕時，請改用 default 模式逐次核准。
 - 已知限制：`-p` 預設的 `note: --print is non-interactive; tool calls denied by default` 可能與分類器說明同時出現，文字不夠精確（屬 D-006／D-057 範圍，未改）。
 
 ```bash
@@ -2109,6 +2118,33 @@ ommd -p --permission-mode auto "整理測試"     # 走分類器判定
 ```
 
 （對應 D-070）
+
+### auto mode 分類器必須明確回覆 allow 才放行（D-128）
+
+auto mode 由分類器模型判定每個工具呼叫。v0.8.0-rc.17 起，分類器的回覆去掉頭尾空白與標點後，必須恰好是 `allow`（不分大小寫）才放行，其他回覆一律不會自動放行：
+
+| 分類器回覆 | 結果 |
+|---|---|
+| `allow`、`ALLOW`、`allow.` | 放行 |
+| `deny` | 拒絕 |
+| 其他內容，例如 `This should not be allowed.` | 視為無法判定：互動模式詢問你是否允許，`-p` 直接拒絕 |
+
+修正前，回覆只要含有 `allow` 字樣且不含 `deny` 就會放行，不應允許的動作可能因此執行。
+
+不需要任何設定。`permissions.deny` 規則仍在分類器之前判定。
+
+> **注意：目前只有 v0.8.0-rc.17 含此修正，v0.9.0-rc.6 與 v0.10.0-rc.1 尚未帶入。** 使用未修正的版本時，不要用 auto mode 處理重要檔案，請改用 default 模式逐次核准，不要改用 `acceptEdits`。
+
+（對應 D-128）
+
+### 互動模式連續輸入多行不再遺失（D-122）
+
+v0.8.0-rc.17 修正 v0.8.0-rc.16 的問題：互動模式對話滿 3 回合後，下一行輸入會消失，不送給模型，也沒有任何訊息；一般文字與 `/config` 等斜線命令都受影響。修正後，每一行都會依序處理。
+
+- 不需要任何設定，`sessionRecap` 開或關都適用。
+- 受影響版本只有 v0.8.0-rc.16，使用該版時請換到 v0.8.0-rc.17。v0.9.0-rc.6 與 v0.10.0-rc.1 沒有這個問題，不需要這項修正。
+
+（對應 D-122）
 
 ### 未設定模型時不再自動使用 moda（D-064）
 

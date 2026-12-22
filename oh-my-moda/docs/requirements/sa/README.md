@@ -98,7 +98,7 @@
 |長效認證 token (setup-token)| `claude setup-token`：設定長效認證 token（需 Claude 訂閱），供 CI/headless 非互動環境使用 {: .claude-help} | 未實作 | M2 |REQ-079-setup-token-command.md|
 |轉發子代理文字區塊 (--forward-subagent-text)| `claude --help` 顯示 `--forward-subagent-text` 選項：subagent 的 text/thinking blocks 以 assistant/user 訊息（含 parent_tool_use_id）轉發，僅在 `--print` + `--output-format=stream-json` 下生效 {: .claude-help} | 未實作 | M2 |REQ-071-forward-subagent-text.md|
 |自我更新 (update\|upgrade)| `ommd update\|upgrade`：第一階段為 D-123 的更新行為；第二階段從 GitHub Releases 取正式版，並以內建公鑰驗證簽章【來源: claude update --help、官方文件 setup】 | 部分實作（第一階段由 D-123 進行，第二階段未實作） | 第一階段 v0.8.0；第二階段開放線 |REQ-072-update-command.md|
-|Sandbox 隔離 (/sandbox、sandbox 設定)| 官方文件 sandboxing：shell 命令的 FS 寫入限制（工作目錄+暫存目錄+--add-dir）與網路 proxy 網域白名單；憑證遮罩；`sandbox.enabled`／`excludedCommands`／`failIfUnavailable` {: .doc} | 未實作 | M2 |REQ-073-sandbox.md|
+|Sandbox 隔離 (/sandbox、sandbox 設定)| 官方文件 sandboxing：shell 命令的 FS 寫入限制（工作目錄+暫存目錄+--add-dir）與網路 proxy 網域白名單；憑證遮罩；`sandbox.enabled`／`excludedCommands`／`failIfUnavailable` {: .doc} | 部分實作（只比對命令文字，沒有 OS 層隔離，SA-093） | M2 |REQ-073-sandbox.md|
 |檢查點與 rewind（/rewind、雙 Esc）| 官方文件 checkpointing：每 turn 自動快照（上限 100、隨會話保存、約 30 天清理）；`/rewind`（或 `/undo`）還原 code／conversation／兩者，或 Summarize from/up to here；Bash 寫入不追蹤、subagent 編輯多不還原、symlink/hard link 跳過 {: .doc} | 未實作 | M2 |REQ-074-checkpointing-rewind.md|
 |輸出風格 (/output-style)| 官方文件 output-styles：內建 Default/Proactive/Concise/Explanatory/Learning；`/output-style` 切換；`.claude/output-styles/*.md` 自訂風格（frontmatter：name/description/keep-coding-instructions/force-for-plugin） {: .doc} | 未實作 | M2 |REQ-075-output-style.md|
 |自訂狀態列 (statusLine)| 官方文件 statusline：settings.json `statusLine`（command/padding/refreshInterval/hideVimModeIndicator），stdin 傳入 JSON（model/context_window/cost/rate_limits 等），事件觸發＋300ms debounce＋可選定時刷新 {: .doc} | 未實作 | M2 |REQ-076-statusline.md|
@@ -314,6 +314,7 @@
 |互動模式的資料夾信任|未信任資料夾啟動互動模式時先詢問；同意前 hooks、`statusLine`、專案 `allow` 規則、MCP 核准與 git 都不生效；含 `-p` 警告、背景工作階段，以及專案檔不得設定 `bypassPermissions`【來源: https://code.claude.com/docs/en/permissions ；CC 2.1.355 與 ommd 0.9.0-rc.4 實測】|未實作（D-114、D-117）|v0.11.0|REQ-293-workspace-trust.md|
 |工具輸出上限（Bash、MCP、Read）|Bash 有效結果超過 30,000 字元、MCP 結果超過 50,000 字元或 25,000 tokens 時存檔，模型只收到預覽與路徑；Bash 失敗結果與 MCP 錯誤保留頭尾；Read 單次上限 25,000 tokens；含 `bashOutputMaxChars`、`BASH_MAX_OUTPUT_LENGTH`、`MAX_MCP_OUTPUT_TOKENS`、`CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`【來源: https://code.claude.com/docs/en/tools-reference 、mcp、settings-reference；ommd 0.9.0-rc.4 實測】|未實作（bash 輸出 20 萬字元原樣送給模型）|開放線|REQ-294-tool-output-limits.md|
 |MCP 伺服器白名單|`allowedMcpServers` 只允許清單內的伺服器；`allowManagedMcpServersOnly` 只採用 managed 清單；黑名單優先，`--mcp-config` 不能繞過【來源: https://code.claude.com/docs/en/managed-mcp 】|未實作|開放線|REQ-295-allowed-mcp-servers.md|
+|`-p` 下的斜線指令|`-p "/<名稱>"` 依種類處理：本機執行、回覆不可用、展開技能與自訂命令，ommd 尚未支援的 CC 指令也回覆不可用，兩邊都沒有的名稱才當成一般訊息；結束碼 0【來源: CC 2.1.355 實測；https://code.claude.com/docs/en/headless 】|部分實作（6 個指令）|開放線（P2，M）|REQ-296-print-slash-commands.md|
 
 ## Changelog 比對紀錄
 
