@@ -54,17 +54,16 @@
 - FR-115-09（PM 裁決 2026-12-22，d125a8dc8，取代 Lead 裁決的兩種正規化）：所有 `serverUrl` 規則使用同一套比對，不分有沒有 `*`。變數展開（FR-115-12）後，規則與 server 兩邊先做相同的正規化，再依 FR-115-10 比對：
   - scheme 與 host 轉小寫；忽略 host 結尾的 FQDN 點。
   - 忽略帳號密碼部分（`user@`、`user:pass@`）。host 以最後一個 `@` 之後的部分為準。
-  - 明寫的預設 port（https 443、http 80）等同沒寫；唯一例外是規則的 host 含 `*`，見 FR-115-10。
+  - 明寫的預設 port（https 443、http 80）等同沒寫，規則的 host 含 `*` 時也一樣（OQ-6）。
   - 路徑結尾的 `/` 忽略；但路徑只有 `/` 時保留，不等於沒有路徑。
-  - 忽略 `#` 片段；路徑中的 `.`、`..` 先化簡。規則沒有寫查詢字串時，忽略 server 的查詢字串；有寫時須相同。（SA 依 CC 實測補充）
+  - 忽略 `#` 片段；路徑中的 `.`、`..` 先化簡。規則沒有寫查詢字串時，忽略 server 的查詢字串；有寫時須相同。（SA 依 CC 實測補充，PM 3ea00733b 採用）
 - FR-115-10（PM 裁決 OQ-4，D-094；2026-12-22 改為適用所有 `serverUrl` 規則）：比對規則依 CC managed-mcp 文件「How serverUrl entries match」。
   - `*` 可出現在 scheme、host、port、path 任一段；整個 scheme 也可以是 `*`。例：`*://staging.example.com:*/*`。沒有 `*` 的段落須完全相同。
   - host 比對不分大小寫；path 分大小寫，不解碼百分號編碼。
   - port：
-    - 規則寫了 port：只比對該 port，不論 host 有沒有 `*`；寫 `*` 時比對所有 port。
-    - 沒寫，host 是完整名稱：只比對該 scheme 的預設 port。scheme 為 `*` 時，各 scheme 比對自己的預設 port。
-    - 沒寫，host 含 `*`：比對所有 port。
-    - host 含 `*` 且明寫預設 port 時，以規則寫的 port 為準，只比對該 port；CC 不同，見 OQ-6。
+    - 規則寫了非預設 port：只比對該 port，不論 host 有沒有 `*`；寫 `*` 時比對所有 port。
+    - 沒寫或明寫預設 port，host 是完整名稱：只比對該 scheme 的預設 port。scheme 為 `*` 時，各 scheme 比對自己的預設 port。
+    - 沒寫或明寫預設 port，host 含 `*`：比對所有 port。例：`https://*.example.com:443/*` 與 `https://*.example.com/*` 相同（照 CC，OQ-6）。
   - 規則沒有 path 時，比對該 host 的所有 path。`https://host/` 有路徑，只比對根路徑。
   - 結尾 `/` 的忽略不改變 `*` 的意思：`https://host/api/*` 比對 `/api/` 與 `/api/v2`，不比對 `/api`。
   - 萬用字元是 CC 寫法，不算 NFR-115-02 所禁止的模糊推斷。
@@ -135,6 +134,7 @@
   - 規則 `https://H/api` → `https://H/x/../api`、`https://H/api#f` 不出現。規則 `https://H/api?x=1` → `/api?x=1` 不出現，`/api`、`/api?x=2` 仍然出現。
   - 規則 `https://H/api/*` → `/api/v2` 不出現，`/api` 仍然出現。
   - 規則 `https://*.example.com:8443/*` → `https://a.example.com:8443/api` 不出現；`https://a.example.com/api`、`https://a.example.com:9000/api` 仍然出現。
+  - 規則 `https://*.example.com:443/*`（OQ-6）→ `https://a.example.com/api`、`https://a.example.com:443/api`、`https://a.example.com:8443/api` 都不出現；`http://a.example.com/api`、`https://ok.test/api` 仍然出現。
   - 規則 `*://H/*` → `https://H/api`、`http://H/api` 不出現；`http://H:443/api` 仍然出現。
 - AC-115-11（FR-115-12）：政策項目的變數來源。server 為 `https://a.example.com/api`、`https://b.example.com/api`、`https://ok.test/api`；`ok.test` 每次都要列出。除非寫明，啟動環境沒有 `MCP_HOST`。
 
@@ -183,10 +183,9 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
 - OQ-5（PM，2026-12-20 新增，非阻擋）：CC 在比對前，會先展開 `serverCommand`／`serverUrl` 中的 `${VAR}` 與 `${VAR:-default}`（政策項目從釘選的環境展開，v2.1.219 起）。D-094 範圍沒有包含這一點，是否一併納入請 PM 裁決。SA 建議列入 D-094 的後續項，不擋 v0.10.0。
   - **PM 裁決（2026-12-20，afc8b2cc1 後）：** `${VAR}` 展開併入 D-094。已寫入 FR-115-12、AC-115-09。
 
-- OQ-6（PM，2026-12-22 新增，不擋 D-094）：規則 `https://*.example.com:443/*` 要比對哪些 port？
-  - PM 裁決「指定 port 時只比對該 port」；CC 2.1.355 實測比對**所有 port**，因為明寫的預設 port 被當成沒寫。官方文件沒有寫到這個組合。非預設 port（例 `:8443`）兩者一致。
-  - 目前 FR-115-10 照 PM 裁決寫，AC 沒有列這個組合。
-  - SA 建議照 CC：符合對標原則，而且只會多擋、不會少擋。
+- OQ-6（**已裁決**，2026-12-22 新增）：規則 `https://*.example.com:443/*` 要比對哪些 port？
+  - PM 原裁決「指定 port 時只比對該 port」；CC 2.1.355 實測比對**所有 port**，因為明寫的預設 port 被當成沒寫。官方文件沒有寫到這個組合。非預設 port（例 `:8443`）兩者一致。
+  - **PM 裁決（2026-12-22，3ea00733b，更正原裁決）：** 照 CC，明寫預設 port 等同沒寫，比對所有 port。已寫入 FR-115-09、FR-115-10、AC-115-10。
 
 # 變更紀錄
 - 2026-12-05：初版，依 CC 2.1.330 changelog 撰寫。
@@ -206,3 +205,4 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
   - FR-115-08、AC-115-06：錯誤訊息須含設定檔完整路徑，涵蓋三層。
   - FR-115-12 寫明變數來源的優先序；新增 AC-115-10、AC-115-11 與無規則對照的共同要求。
   - 新增 CC 2.1.355 實測表；依實測補查詢字串、片段、`..` 與 `https://host/` 的規則；新增 OQ-6。
+- 2026-12-22：PM 採用 87118757a 並裁決 OQ-6（3ea00733b）：host 含 `*` 且明寫預設 port 時比對所有 port；FR-115-09、FR-115-10、AC-115-10 同步。

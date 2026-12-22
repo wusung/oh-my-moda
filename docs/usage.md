@@ -433,12 +433,17 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 
 其他工具（例如 Bash 與寫入檔案）仍依權限模式與規則判定。
 
-- `permissions.deny` 與 `permissions.ask` 規則仍優先：命中 deny 一律拒絕；命中 ask 會詢問，沒有人可回答時拒絕。
+- `permissions.deny` 與 `permissions.ask` 規則仍優先：命中 deny 一律拒絕，例外見下方「已知限制」；命中 ask 會詢問，沒有人可回答時拒絕。
 - `dontAsk` 模式不變：沒有命中 allow 規則的工具仍會被拒絕。
 
-已知限制：v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
+已知限制：
 
-（對應 D-095）
+- v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
+- `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
+- deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
+- deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
+
+（對應 D-095、D-144）
 
 ### --no-chrome 選項（SA-058 / REQ-058）
 
