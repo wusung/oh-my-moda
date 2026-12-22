@@ -40,7 +40,7 @@
 
 ## Reply
 
-D-060-backport-v0.8.0：worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-060-backport-v0.8.0/oh-my-moda` 基底 `ce675cd8a`，HEAD=基底，worktree 乾淨，尚未 seal。D-060 cherry-pick commit `904d24060`（合併 commit，需 `-m 1`）到 release/v0.8.0 發生多個檔案衝突（sa013、sa039、sa060、sa118、sa133、sa202、sa221、session、anthropic 等）。rel-swe-20262173 tab 已開（label `rel-swe-20262173`，pane `wD:p2MS`，tab `wD:t2JT`），交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-060-backport-v0.8.0-rel-swe-20262173.md` 已 via `herdr agent prompt` 派出（agent_session `0fa4271b`），任務：`git cherry-pick -m 1 904d24060` 並解決所有衝突、cargo test 0 failure、commit。完成後 rel-triage 執行 `backport-register.sh --seal D-060-backport-v0.8.0`，再 forward-merge 到 main（RELEASE-v0.8.0-d060-cherrypick）。
+D-060-backport-v0.8.0：worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-060-backport-v0.8.0/oh-my-moda` 基底 `ce675cd8a`，HEAD `0b86aa0bf`（worktree 乾淨），rel-swe-20262173 已完成 `git cherry-pick -m 1 904d24060` 並解決所有衝突、commit。seal 結果：`BACKPORT OK D-060-backport-v0.8.0 0b86aa0bf1ba`，head 與登記相符。下一步 forward-merge 到 main，由 rel-swe 在新 worktree 執行 `git cherry-pick -x 0b86aa0bf`、commit、cargo check/test 0 failure、開 PR（task_pr.py），分支 `RELEASE-v0.8.0-d060-cherrypick`。
 
 SA-100-backport-v0.8.0：已 seal `BACKPORT OK SA-100-backport-v0.8.0 ade9999cff11`，head 與登記相符。Forward-merge 到 main 有 11 個檔案衝突，等 rel-swe 名額。
 
