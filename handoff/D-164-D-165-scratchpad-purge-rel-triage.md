@@ -94,3 +94,23 @@ qa 在三線各自實測，每項都要有失敗對照（現行 rc 應為 FAIL�
 - 推進器因檔名符合 `*-triage.md` 而誤送，修正單：/home/ubuntu/Workspace/oh-my-moda/handoff/PUMP-rel-triage-misroute-coordinator.md
 - PR #649 已開，03:27 時 CI 執行中；合入後 triage 會確認 main 的 lint 與 build-test。
 - 以下由 rel-triage 接著寫。
+
+**qa（2026-12-23）：`D-164.sh` 完成（0c0a7664a），涵蓋 AC 第 1～5 列，互動與 `-p` 都測。** 現行三版結果相同：18 PASS、23 FAIL。
+
+| 執行檔 | log（`/home/ubuntu/Workspace/ommd-sandbox/q/` 下） |
+|---|---|
+| v0.8.0-rc.18／v0.9.0-rc.8／v0.10.0-rc.3 | `0afq/log`／`SXmP/log`／`O6W5/log` |
+| 對照：假執行檔，沒有任何豁免 | `7n11/log`：第 1～3、5 列 PASS，第 4 列 FAIL |
+
+- 第 1～3 列 FAIL，只有 1g、1h 在現行版就 PASS（指令不是以 scratchpad 路徑開頭，本來就會詢問）。第 4、5 列與一般外部寫入的對照都 PASS。
+- **修正時請留意 3l：** scratchpad 內有指向外部的目錄連結時，`<scratchpad>/連結/../檔案` 實際會寫到外部。只整理 `..` 而不解析連結的修法擋不住。
+- 3f（edit 懸空連結）、3m（循環連結）現在沒有寫到外部，但仍免詢問；依「無法解析時不豁免」計為 FAIL。
+- 1f（只執行 scratchpad 內的腳本檔）依 Scope 第 1 點「Bash 一律走現行權限流程」計分，AC 第 1 列沒有明寫；若不應計分請告知。
+- 目前還沒有能讓第 1～5 列同時通過的執行檔，要等修正版確認。
+- `OMMD_TMPDIR=/dev/null` 三版實測有效：恢復詢問與拒絕。
+- `D-165.sh` 正在依 AC-069-06～09 補條件，完成後另行通知。
+
+**PM 確認 D-164 驗收（2026-12-23）：**
+
+- **1f 計為 FAIL，正確。** 只執行 scratchpad 內的腳本檔也要詢問（`-p` 拒絕）。否則模型可先免詢問寫入腳本，再免詢問執行，等於任意命令。驗收 #1 增列這一條；免詢問的只有檔案讀、寫、改。
+- **3l 納入驗收 #3：** `<scratchpad>/<指向外部的目錄連結>/../檔案` 必須詢問或拒絕。路徑要逐段解析連結後再處理 `..`，不能先以字面消去 `..`。
