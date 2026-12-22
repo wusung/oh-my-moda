@@ -1,0 +1,116 @@
+//! Integration tests for D-102: plugin skills visible to interactive slash commands.
+//!
+//! 互動斜線命令必須能找到經 `load_plugin_dir`（--plugin-dir / --plugin-url / registry）載入的外掛技能。
+//! SlashCommandHandler::handle_command 須同步主會話的 skill_manager（loaded_skills + config.paths）
+//! 到暫存 agent，否則 `/skill <外掛技能名稱>` 會找不到技能。
+
+use oh_my_moda_agent::agent::Agent;
+use oh_my_moda_agent::slash_commands::SlashCommandHandler;
+use oh_my_moda_agent::subagent::SubagentManager;
+use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
+use oh_my_moda_config::settings::Settings;
+use std::path::PathBuf;
+use std::sync::Arc;
+use async_trait::async_trait;
+use serde_json::Value;
+use futures::Stream;
+use std::pin::Pin;
+
+struct MockModel;
+
+#[async_trait::async_trait]
+impl Model for MockModel {
+    async fn generate(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> Result<Generation, anyhow::Error> {
+        Ok(Generation {
+            thinking: Vec::new(),
+            usage: None,
+            text: "Test response".to_string(),
+            tool_calls: Vec::new(),
+        })
+    }
+    async fn stream(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> Result<Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error>
+    {
+        Ok(Box::pin(futures::stream::empty()))
+    }
+}
+
+fn write_skill(dir: &std::path::Path, name: &str, body: &str) -> PathBuf {
+    let skill_dir = dir.join(name);
+    std::fs::create_dir_all(&skill_dir).unwrap();
+    std::fs::write(
+        skill_dir.join("SKILL.md"),
+        format!("---\nname: {name}\ndescription: {name} plugin\n---\n{body}"),
+    )
+    .unwrap();
+    skill_dir
+}
+
+fn make_agent_with_plugin(plugin_dir: &std::path::Path) -> Agent {
+    let mut settings = Settings::default();
+    settings.skills.auto_load = false;
+    let mut agent = Agent::new(Arc::new(MockModel), Arc::new(settings));
+    let count = agent
+        .load_plugin_dir(plugin_dir.to_str().unwrap())
+        .expect("plugin should load");
+    assert_eq!(count, 1);
+    agent
+}
+
+fn make_handler(agent: Agent) -> SlashCommandHandler {
+    let subagent_manager = Arc::new(SubagentManager::new(Settings::default()));
+    SlashCommandHandler::new(
+        &MockModel,
+        Settings::default(),
+        subagent_manager,
+        Arc::new(std::sync::Mutex::new(agent)),
+        None,
+    )
+}
+
+#[tokio::test]
+async fn plugin_skill_visible_to_slash_command_d102() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_skill(tmp.path(), "greet-plugin", "echo hello from plugin");
+    let agent = make_agent_with_plugin(tmp.path());
+    let handler = make_handler(agent);
+
+    // 經 /skill 子指令呼叫外掛技能，應回技能輸出而非 "Unknown command"
+    let out = handler
+        .handle_command("/skill greet-plugin")
+        .await
+        .expect("slash command should not error");
+    assert!(
+        !out.contains("Unknown command"),
+        "plugin skill should be visible via /skill, got: {out}"
+    );
+    assert!(
+        out.contains("hello from plugin"),
+        "plugin skill output should appear, got: {out}"
+    );
+}
+
+#[tokio::test]
+async fn unknown_command_still_unknown_d102() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_skill(tmp.path(), "some-plugin", "echo body");
+    let agent = make_agent_with_plugin(tmp.path());
+    let handler = make_handler(agent);
+
+    // 不存在的斜線命令仍應回 "Unknown command"
+    let out = handler
+        .handle_command("/does-not-exist")
+        .await
+        .expect("slash command should return output, not error");
+    assert!(
+        out.contains("Unknown command"),
+        "unknown command should report Unknown command, got: {out}"
+    );
+}
