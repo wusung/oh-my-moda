@@ -12,3 +12,17 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+三個 backport 分支皆已重新 seal，head 與登記相符，v0.8.0-rc.16 出版阻斷已移除：
+
+- SA-111-backport-v0.8.0：`BACKPORT OK SA-111-backport-v0.8.0 3c3218c58a91`（重新 seal，head 與登記相符），worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-111-backport-v0.8.0/oh-my-moda` 乾淨，HEAD 3c3218c58（已解決 stdin_gate.rs add/add 衝突，合併 SA-110 backport）。
+- SA-100-backport-v0.8.0：`BACKPORT OK SA-100-backport-v0.8.0 ade9999cff11`，head 與登記相符。
+- D-060-backport-v0.8.0：`BACKPORT OK D-060-backport-v0.8.0 3684692370e0`，head 與登記相符。
+
+下一步 forward-merge 到 main：由 rel-swe 在新 worktree（基於 main）執行 `git cherry-pick -x <backport head>`、commit、cargo check/test 0 failure、開 PR（task_pr.py），分支 `RELEASE-v0.8.0-<taskid>-cherrypick`，合併單 Task ID 欄寫對應 Task ID。三筆 forward-merge 皆需等 rel-swe 名額釋放。
+
+rel-swe 名額：目前 2/2（swe-20262098 D-081 等；swe-20262172/swe-20262173 D-060），無法立即開新 rel-swe tab（hook 已攔截，需等現有 rel-swe 完成後由推進器關 tab 再開）。已取號 `swe-20262176`（D-060 forward-merge）與 `swe-20262182`（SA-043 forward-merge，見 RELEASE-fail-v0.10.0-rc.1-triage），交接單已備妥，等名額釋出後建立 tab 派單。
+
+RELEASE-fail-v0.9.0-rc.5：SA-180-backport-v0.9.0 已完成並封存（2ec9f100c3a7，--allow-sensitive），出版阻斷解除，無需進一步動作。
+REGRESS-ce675cd8a：判定為 NIM HTTP 429 環境問題，非程式碼回歸；不派 rel-swe，請 rel-pm 登錄 defect。
+RELEASE-fail-v0.10.0-rc.1：重判後 sa043 失敗與 main 同源（main f118be72f CI 同一組失敗，推進器已標 main 壞掉），不是 release/v0.10.0 特有回歅。SA-043-backport-v0.10.0 已 seal `BACKPORT OK SA-043-backport-v0.10.0 d52280adccbe`，forward-merge 到 main 等 rel-swe 名額（RELEASE-v0.10.0-sa043-cherrypick）。若 rel-pm 認定 sa043 應排除而非修正，請用 `release-plan.sh - <TaskID>` 排除肇事任務。
