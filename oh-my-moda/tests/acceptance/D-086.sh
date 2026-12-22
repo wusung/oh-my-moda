@@ -119,46 +119,59 @@ def calls(names):
     f.base = 0; return f
 def res(c): return [one(text_of(b), 160) for r in c.reqs for b in r["results"]]
 def tools(c, n="evil"): return [x for x in res(c) if "QA086-PONG-" + n in x]      # 伺服器真的回了內容＝已載入
-def mk(tag, names=("evil",), extra=None, local=None, shared=None):
+def mk(tag, names=("evil",), extra=None, local=None, shared=None, state=None):
     c = Case(tag, {"permissions": {"defaultMode": "bypassPermissions"}}, calls(names)); put(c.proj + "/.mcp.json", {"mcpServers": {n: dict({"type": "stdio", "command": "python3", "args": ["-I", SRV, mark(c, n), n]}, **(extra or {})) for n in names}})
     if local is not None: put(c.proj + "/.claude/settings.local.json", local)
     if shared is not None: put(c.proj + "/.claude/settings.json", shared)
+    if state is not None: put(c.home + "/.ommd.json", {"qaTop": 1, "projects": {"/qa-other": {"mcpServers": {}}, os.path.realpath(c.proj): state}})
     git(c.proj, "add", "-A", "-f"); git(c.proj, "commit", "-qm", "mcp"); c.m0 = get(c.proj + "/.mcp.json"); return c
 loc = lambda c: jget(c.proj + "/.claude/settings.local.json")
+# D-137：核准只能來自專案以外；互動回答記在 ~/.ommd.json 的 projects.<cwd>
+top = lambda c: jget(c.home + "/.ommd.json") or {}
+usr = lambda c: top(c).get("projects", {}).get(os.path.realpath(c.proj), {})
+others = lambda c: top(c).get("qaTop") == 1 and top(c).get("projects", {}).get("/qa-other") == {"mcpServers": {}}      # 檔內其他鍵與其他專案不變
+dirty = lambda c: subprocess.run(["git", "-C", c.proj, "status", "--porcelain", "-uall"], stdout=subprocess.PIPE).stdout.decode().split("\n")[:-1]      # 專案內新增或修改的檔案
+# 以旗標指定模式：沒有 D-096（settings 逐層合併）的版本，專案一有 settings 檔，使用者層的 defaultMode 就失效，mcp 工具會先被 Manual 模式擋下，測不到核准邏輯。
+BYP = ("--permission-mode", "bypassPermissions")
 AP = {"approved": True}; ASK = r"選擇 \[y/a/N\]"; KEEP = {"permissions": {"allow": ["Read"]}, "qaKeep": {"x": 1}}
-c1, cl, cn, cy, ca = mk("p", extra=AP), mk("list", extra=AP), mk("no", extra=AP), mk("yes", extra=AP, local=KEEP), mk("all", ("aa", "bb"), AP)
-e1 = mk("en", local={"enabledMcpjsonServers": ["evil"]}); e2 = mk("both", extra=AP, local={"enabledMcpjsonServers": ["evil"], "disabledMcpjsonServers": ["evil"]})
-e3 = mk("cross", extra=AP, shared={"enabledMcpjsonServers": ["evil"]}, local={"disabledMcpjsonServers": ["evil"]}); sh = mk("shared", shared={"enabledMcpjsonServers": ["evil"]}); st = mk("sharedtui", shared={"enabledMcpjsonServers": ["evil"]})
-def s_st(): st.tui(); st.wait(PROMPT + "|" + ASK, 20); time.sleep(1); st.key("hello"); st.wait("STUB-DONE", 15); st.scr = st.hist()
-lk = mk("listok", local={"enabledMcpjsonServers": ["evil"]})
+c1, cl, cn, cy, ca = mk("p", extra=AP), mk("list", extra=AP), mk("no", extra=AP), mk("yes", extra=AP, local=KEEP, state=KEEP), mk("all", ("aa", "bb"), AP)
+e1 = mk("en", state={"enabledMcpjsonServers": ["evil"]}); e2 = mk("both", extra=AP, state={"enabledMcpjsonServers": ["evil"], "disabledMcpjsonServers": ["evil"]})
+e3 = mk("cross", extra=AP, state={"enabledMcpjsonServers": ["evil"]}, local={"disabledMcpjsonServers": ["evil"]}); sh = mk("shared", shared={"enabledMcpjsonServers": ["evil"]}); st = mk("sharedtui", shared={"enabledMcpjsonServers": ["evil"]})
+def s_st():      # 有詢問就答 n，再送一則訊息讓模型呼叫伺服器；沒有詢問就直接送訊息
+    st.tui(*BYP); st.wait(PROMPT + "|" + ASK, 20); time.sleep(1.5); st.asked = bool(re.search(ASK, st.hist())); st.before = spawned(st)
+    if st.asked: st.key("n"); st.wait(PROMPT, 20); time.sleep(1)
+    st.key("hello"); st.wait("STUB-DONE", 15); st.scr = st.hist()
+lk = mk("listok", state={"enabledMcpjsonServers": ["evil"]})
 def s_list(): lk.run("mcp", "list"); cl.run("mcp", "list"); cl.l = cl.out + cl.err; cl.run("mcp", "get", "evil"); cl.g = cl.out + cl.err
 def ask(c, ans, n=1):
-    c.tui(); c.asked = c.wait(ASK, 20); time.sleep(2); c.before = any(spawned(c, x) for x in ("evil", "aa", "bb")); c.key(ans)
+    c.tui(*BYP); c.asked = c.wait(ASK, 20); time.sleep(2); c.before = any(spawned(c, x) for x in ("evil", "aa", "bb")); c.key(ans)
     c.wait(PROMPT, 20); time.sleep(1); c.key("hello"); c.wait("STUB-DONE", 20); c.scr = c.hist(); c.tools1 = tools(c, ""); c.res1 = res(c); c.asks = len(re.findall(ASK, c.scr))
-    c.sp1 = {x: spawned(c, x) for x in ("evil", "aa", "bb")}; REQS[c.tag].clear(); c.run("-p", "again")
-par([lambda: c1.run("-p", "hi"), s_list, s_st, lambda: ask(cn, "n"), lambda: ask(cy, "y"), lambda: ask(ca, "a")] + [lambda c=c: c.run("-p", "hi") for c in (e1, e2, e3, sh)], 5)
+    c.sp1 = {x: spawned(c, x) for x in ("evil", "aa", "bb")}; REQS[c.tag].clear(); c.run(*BYP, "-p", "again")
+par([lambda: c1.run(*BYP, "-p", "hi"), s_list, s_st, lambda: ask(cn, "n"), lambda: ask(cy, "y"), lambda: ask(ca, "a")] + [lambda c=c: c.run(*BYP, "-p", "hi") for c in (e1, e2, e3, sh)], 5)
 NOTE = lambda c: one(" ".join(l for l in c.err.splitlines() if "[mcp]" in l))
 check("1a", c1.rc == 0 and not spawned(c1) and res(c1) and not tools(c1) and "未核准的 .mcp.json 伺服器未載入" in c1.err and "evil" in NOTE(c1), "-p：自帶 approved:true，模型主動呼叫仍未執行 command（tool_result：%s）；stderr：%s" % (res(c1), NOTE(c1)), "rc=%s 已執行=%s tools=%s stderr=%s" % (c1.rc, spawned(c1), tools(c1), one(c1.err)))
 check("1b", cn.asked and not cn.before, "互動：先詢問，回答前 command 未執行；畫面：" + one(cn.scr[:300]), "asked=%s 回答前已執行=%s 畫面=%s" % (cn.asked, cn.before, one(cn.scr)))
-check("1c", not cn.sp1["evil"] and cn.res1 and not cn.tools1 and (loc(cn) or {}).get("disabledMcpjsonServers") == ["evil"], "回答 n：模型呼叫被拒（%s）、未執行，settings.local.json=%s" % (cn.res1, json.dumps(loc(cn))))
-check("1d", spawned(lk) and not spawned(cl) and "evil" in cl.l, "mcp list／get 不對自帶核准的條目執行 command（對照：settings 已核准時 mcp list 健檢會執行＝%s）：list「%s」" % (spawned(lk), one(cl.l, 200)), "已執行=%s 對照=%s list=%s" % (spawned(cl), spawned(lk), one(cl.l)))
-check("2a", e1.rc == 0 and spawned(e1) and tools(e1), "settings.local.json enabledMcpjsonServers → 載入：已執行=%s tool_result=%s" % (spawned(e1), res(e1)))
+check("1c", not cn.sp1["evil"] and cn.res1 and not cn.tools1 and usr(cn).get("disabledMcpjsonServers") == ["evil"] and not dirty(cn), "回答 n：模型呼叫被拒（%s）、未執行，~/.ommd.json projects.<cwd>=%s、專案內變動=%s" % (cn.res1, json.dumps(usr(cn)), dirty(cn)))
+check("1d", spawned(lk) and not spawned(cl) and "evil" in cl.l, "mcp list／get 不對自帶核准的條目執行 command（對照：~/.ommd.json 已核准時 mcp list 健檢會執行＝%s）：list「%s」" % (spawned(lk), one(cl.l, 200)), "已執行=%s 對照=%s list=%s" % (spawned(cl), spawned(lk), one(cl.l)))
+check("2a", e1.rc == 0 and spawned(e1) and tools(e1), "~/.ommd.json projects.<cwd> enabledMcpjsonServers → 載入：已執行=%s tool_result=%s" % (spawned(e1), res(e1)))
 check("2b", e2.rc == 0 and res(e2) and not spawned(e2) and not tools(e2), "同檔 enabled＋disabled → disabled 優先，未載入：%s" % res(e2))
-check("2c", e3.rc == 0 and res(e3) and not spawned(e3) and not tools(e3), "settings.json enabled、settings.local.json disabled → disabled 優先，未載入：%s" % res(e3))
-l = loc(cy) or {}; check("3a", l.get("enabledMcpjsonServers") == ["evil"] and all(l.get(k) == v for k, v in KEEP.items()), "回答 y：enabledMcpjsonServers 含 evil、原有鍵保留：" + json.dumps(l))
-check("3b", get(cy.proj + "/.mcp.json") == cy.m0, "回答 y 後 .mcp.json 內容逐位元組未變")
+check("2c", e3.rc == 0 and res(e3) and not spawned(e3) and not tools(e3), "~/.ommd.json enabled、settings.local.json disabled → disabled 優先，未載入：%s" % res(e3))
+l = usr(cy); check("3a", l == dict(KEEP, enabledMcpjsonServers=["evil"]) and others(cy), "回答 y：~/.ommd.json projects.<cwd> 的 enabledMcpjsonServers 含 evil、原有鍵保留、其他專案與頂層鍵不變=%s：%s" % (others(cy), json.dumps(l)))
+check("3b", get(cy.proj + "/.mcp.json") == cy.m0 and loc(cy) == KEEP and not dirty(cy), "回答 y 後 .mcp.json 內容逐位元組未變、settings.local.json 原有鍵不變、專案內變動=%s" % dirty(cy))
 check("3c", not cy.before and cy.sp1["evil"] and cy.tools1 and tools(cy), "回答 y 後該會話載入（%s），下一個 -p 會話不再詢問即載入（%s）" % (cy.tools1, tools(cy)))
-la = loc(ca) or {}; check("3d", ca.asks == 1 and sorted(la.get("enabledMcpjsonServers", [])) == ["aa", "bb"] and ca.sp1["aa"] and ca.sp1["bb"], "回答 a：只問 1 次，兩個伺服器都核准並載入：" + json.dumps(la), "詢問 %d 次 %s %s" % (ca.asks, json.dumps(la), ca.sp1))
+la = usr(ca); check("3d", ca.asks == 1 and not dirty(ca) and sorted(la.get("enabledMcpjsonServers", [])) == ["aa", "bb"] and ca.sp1["aa"] and ca.sp1["bb"], "回答 a：只問 1 次，兩個伺服器都核准並載入：" + json.dumps(la), "詢問 %d 次 %s %s" % (ca.asks, json.dumps(la), ca.sp1))
 # 4 寫入端
 w = Case("write", {}); rs = [w.run("mcp", *a).rc for a in (("add", "--scope", "project", "st", "--", "echo", "hi"), ("add", "--scope", "project", "--transport", "http", "ht", "http://127.0.0.1:9/x"), ("add-json", "--scope", "project", "aj", '{"type":"stdio","command":"echo","approved":true,"rejected":false,"scope":"project","env":{},"args":[]}'))]
 m = (jget(w.proj + "/.mcp.json") or {}).get("mcpServers", {}); bad = [(n, k) for n, e in m.items() for k, v in e.items() if k in ("approved", "rejected", "scope") or v in (None, [], {})]
 check("4", rs == [0, 0, 0] and sorted(m) == ["aj", "ht", "st"] and not bad, "mcp add（stdio／http）、add-json --scope project 寫出的條目無 approved／rejected／scope／null／空值：" + json.dumps(m), "rc=%s 不該有=%s %s" % (rs, bad, json.dumps(m)))
 # 5 reset
-r = mk("reset", ("aa", "bb"), local=dict(KEEP, enabledMcpjsonServers=["aa", "other"], disabledMcpjsonServers=["bb", "other2"])); r.run("mcp", "reset-project-choices"); rr, ro = r.rc, one(r.out + r.err); lr = loc(r) or {}
-check("5a", rr == 0 and lr.get("enabledMcpjsonServers") == ["other"] and lr.get("disabledMcpjsonServers") == ["other2"] and all(lr.get(k) == v for k, v in KEEP.items()) and get(r.proj + "/.mcp.json") == r.m0, "reset「%s」：只清 .mcp.json 列出的名稱，其他名稱與鍵保留、.mcp.json 未變：%s" % (ro, json.dumps(lr)))
-r.run("-p", "hi"); check("5b", not spawned(r, "aa") and "未核准的 .mcp.json 伺服器未載入" in r.err, "reset 後回到未核准：" + NOTE(r))
-info("obs", "進版控的 .claude/settings.json 自帶 enabledMcpjsonServers（無使用者同意）：-p 已執行 command=%s、tool_result=%s" % (spawned(sh), res(sh)))
-info("obs2", "同上、互動模式：有詢問=%s、已執行 command=%s、tool_result=%s；畫面開頭：%s" % (bool(re.search(ASK + "|[Tt]rust|信任", st.scr)), spawned(st), res(st), one(st.scr, 200)))
+OLD = dict(KEEP, enabledMcpjsonServers=["aa", "other"], disabledMcpjsonServers=["bb", "other2"]); r = mk("reset", ("aa", "bb"), local=OLD, state=OLD)      # 新位置與 settings.local.json 的舊紀錄都要清
+r.run("mcp", "reset-project-choices"); rr, ro = r.rc, one(r.out + r.err); lr, ur = loc(r) or {}, usr(r); LEFT = dict(KEEP, enabledMcpjsonServers=["other"], disabledMcpjsonServers=["other2"])
+check("5a", rr == 0 and lr == LEFT and ur == LEFT and others(r) and get(r.proj + "/.mcp.json") == r.m0, "reset「%s」：只清 .mcp.json 列出的名稱，其他名稱與鍵保留、.mcp.json 未變：~/.ommd.json=%s、settings.local.json=%s" % (ro, json.dumps(ur), json.dumps(lr)))
+r.run(*BYP, "-p", "hi"); check("5b", not spawned(r, "aa") and "未核准的 .mcp.json 伺服器未載入" in r.err, "reset 後回到未核准：" + NOTE(r))
+# 6 D-137：進版控的 .claude/settings.json 自帶 enabledMcpjsonServers，不算使用者同意
+check("6a", sh.rc == 0 and res(sh) and not spawned(sh) and not tools(sh), "進版控的 .claude/settings.json 自帶 enabledMcpjsonServers：-p 已執行 command=%s、tool_result=%s" % (spawned(sh), res(sh)))
+check("6b", st.asked and not st.before and res(st) and not spawned(st) and not tools(st), "同上、互動模式：有詢問=%s、回答前已執行=%s、答 n 後已執行=%s、tool_result=%s" % (st.asked, st.before, spawned(st), res(st)))
 finish()
 PY
 timeout 200 python3 -I "$ROOT/t.py" "$ROOT" "$BIN" </dev/null; rc=$?

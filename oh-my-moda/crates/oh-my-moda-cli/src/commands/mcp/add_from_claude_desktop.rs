@@ -1,8 +1,8 @@
-use super::config::{load_scope, save_scope, scope_location, McpServerConfig, Scope};
+use super::config::{add_entries, load_scope, scope_location, McpServerConfig, Scope};
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
 use std::env::consts::OS;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn is_supported_platform() -> bool {
     // FR-066-05：僅 Mac 與 WSL 平台可用。
@@ -57,7 +57,20 @@ pub(crate) fn run(scope: String) -> Result<()> {
     if !config_path.exists() {
         bail!("Claude Desktop 設定檔不存在：{}", config_path.display());
     }
-    let content = std::fs::read_to_string(&config_path)
+    let cwd = std::env::current_dir().context("failed to get current directory")?;
+    let imported = import(scope, &cwd, &config_path)?;
+    println!(
+        "從 Claude Desktop 匯入 {} 個 MCP 伺服器（scope={}, 檔案：{}）",
+        imported,
+        scope.as_str(),
+        scope_location(scope, &cwd)
+    );
+    Ok(())
+}
+
+/// 把 `config_path` 的伺服器加入 `scope`（一次寫檔），略過已存在的名稱；回傳加入的數量。
+fn import(scope: Scope, cwd: &Path, config_path: &Path) -> Result<usize> {
+    let content = std::fs::read_to_string(config_path)
         .with_context(|| format!("failed to read Claude Desktop config {}", config_path.display()))?;
     let value: serde_json::Value = serde_json::from_str(&content)
         .with_context(|| format!("invalid Claude Desktop config JSON: {}", config_path.display()))?;
@@ -66,12 +79,10 @@ pub(crate) fn run(scope: String) -> Result<()> {
         .and_then(|v| v.as_object())
         .ok_or_else(|| anyhow::anyhow!("Claude Desktop config 缺少 mcpServers"))?;
 
-    let cwd = std::env::current_dir().context("failed to get current directory")?;
-    let location = scope_location(scope, &cwd);
-    let mut servers_map = load_scope(scope, &cwd)?;
-    let mut imported = 0;
+    let existing = load_scope(scope, cwd)?;
+    let mut new = BTreeMap::new();
     for (name, entry) in servers {
-        if servers_map.contains_key(name) {
+        if existing.contains_key(name) {
             continue;
         }
         let command = entry.get("command").and_then(|v| v.as_str()).map(|s| s.to_string());
@@ -95,26 +106,12 @@ pub(crate) fn run(scope: String) -> Result<()> {
                     .collect::<BTreeMap<_, _>>()
             })
             .unwrap_or_default();
-        servers_map.insert(
-            name.clone(),
-            McpServerConfig {
-                transport,
-                command,
-                args,
-                url,
-                env,
-                headers: BTreeMap::new(),
-                scope: Some(scope.as_str().to_string()),
-                approved: true,
-                rejected: false,
-                client_id: None,
-                callback_port: None,
-            },
-        );
-        imported += 1;
+        let server = McpServerConfig { transport, command, args, url, env, ..Default::default() };
+        new.insert(name.clone(), server);
     }
-    save_scope(scope, &cwd, &servers_map)
-        .with_context(|| format!("failed to write MCP config {}", location))?;
-    println!("從 Claude Desktop 匯入 {} 個 MCP 伺服器（scope={}, 檔案：{}）", imported, scope.as_str(), location);
-    Ok(())
+    add_entries(scope, cwd, &new)?;
+    Ok(new.len())
 }
+
+#[cfg(test)]
+mod tests;

@@ -57,3 +57,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-22）：** 先修「追加」一節：ommd_status 與 ommd-agent-report.sh 的 IDLE_RE 同時接受 `>`／`❯`，分支 `pr/ommd-status-prompt`；PR #598 新版面另做。已派背景修正，PR 開出／重推後寫 Done。
+
+**Done：**（coordinator 2026-12-22）「追加」一節：PR #625（`pr/ommd-status-prompt`，POLICY auto）——`ommd_status` 的 `re`／`case` 與 `ommd-agent-report.sh` 的 `IDLE_RE` 同時接受 `>`／`❯`（含底部模式列）；smoke S6 新增 10 項（PASS 167，換回 main 版 FAIL 5）。裁決：單獨的 `❯` 維持 none——swe-ommd pane 的 fish／tide 提示字元就是 `❯`，未命名 ommd 與回到 shell 無法區分；swe-ommd 一律帶 `--name` 啟動不受影響。live 實測 wD:pDM `[D-119-swe-ommd] ❯`：main 判 working、本分支判 idle。合入後 coordinator 重新載入常駐 ommd-agent-report.sh 並以 `herdr agent get wD:pDM` 確認 idle。PR #598 新版面（上分隔線上一列判斷、貼上後補 Enter、選單游標列 `❯ 1.` 誤判 none 的隱憂）待 #598 定稿後另開 PR。

@@ -13,6 +13,7 @@ mod child_registry;
 mod client;
 mod connection;
 mod events;
+mod paging;
 mod pool;
 mod reader;
 mod stderr_tail;

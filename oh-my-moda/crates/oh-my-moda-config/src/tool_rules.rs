@@ -6,7 +6,7 @@
 //! （deny > ask > allow）。裸工具名的 deny（如 `Bash`）另將該工具自模型可用工具移除。
 //! 無效項目（未知工具、語法錯誤）不套用，回傳警告字串，程式繼續執行（FR-013-06）。
 
-use crate::permission_rules::check_rule;
+use crate::permission_rules::{check_rule_in, mcp_fully_denied, RuleList};
 use crate::settings::Settings;
 
 /// 依逗號或空白切分工具清單；括號內的空白與逗號不切（`"Bash(git *) Edit"` → 兩項）。
@@ -61,11 +61,11 @@ pub fn rule_tool(rule: &str) -> (&str, bool) {
 }
 
 /// 驗證並併入單一清單；回傳（有效項目, 警告）。
-fn merge_list(flag: &str, items: &[String], target: &mut Vec<String>) -> (Vec<String>, Vec<String>) {
+fn merge_list(flag: &str, list: RuleList, items: &[String], target: &mut Vec<String>) -> (Vec<String>, Vec<String>) {
     let mut valid = Vec::new();
     let mut warnings = Vec::new();
     for raw in items.iter().flat_map(|s| split_tool_list(s)) {
-        match check_rule(&raw) {
+        match check_rule_in(&raw, list) {
             Ok(()) => {
                 if !target.iter().any(|r| r == &raw) {
                     target.push(raw.clone());
@@ -86,19 +86,20 @@ fn merge_list(flag: &str, items: &[String], target: &mut Vec<String>) -> (Vec<St
 pub fn apply_tool_rules(settings: &mut Settings, cli_allowed: &[String], cli_disallowed: &[String]) -> Vec<String> {
     let allowed: Vec<String> = settings.allowed_tools.clone().unwrap_or_default().into_iter().chain(cli_allowed.iter().cloned()).collect();
     let disallowed: Vec<String> = settings.disallowed_tools.clone().unwrap_or_default().into_iter().chain(cli_disallowed.iter().cloned()).collect();
-    let (a, mut warnings) = merge_list("--allowed-tools", &allowed, &mut settings.permissions.allow);
-    let (d, w) = merge_list("--disallowed-tools", &disallowed, &mut settings.permissions.deny);
+    let (a, mut warnings) = merge_list("--allowed-tools", RuleList::Allow, &allowed, &mut settings.permissions.allow);
+    let (d, w) = merge_list("--disallowed-tools", RuleList::Deny, &disallowed, &mut settings.permissions.deny);
     warnings.extend(w);
     settings.allowed_tools = if allowed.is_empty() { None } else { Some(a) };
     settings.disallowed_tools = if disallowed.is_empty() { None } else { Some(d) };
     warnings
 }
 
-/// 內建工具（ommd 內部小寫名）是否被裸名 deny（`Bash` 而非 `Bash(git *)`）整個移除。
+/// 工具（內建工具為 ommd 內部小寫名）是否被裸名 deny（`Bash` 而非 `Bash(git *)`）整個移除。
+/// MCP 工具另支援 server 與 glob 規則（FR-287-09）。
 pub fn builtin_fully_denied(settings: &Settings, internal: &str) -> bool {
     settings.permissions.deny.iter().any(|r| {
         let (tool, has_pattern) = rule_tool(r);
-        !has_pattern && tool.eq_ignore_ascii_case(internal)
+        (!has_pattern && tool.eq_ignore_ascii_case(internal)) || mcp_fully_denied(r, internal)
     })
 }
 

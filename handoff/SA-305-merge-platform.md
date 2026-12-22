@@ -56,3 +56,5 @@ AC-287-13（真實模型）留給 qa。
 AC-287-01～12 各有測試，對應表在交接單 Reply。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #605 2a608aca697dd50ce6747e9b00ea7aa639eff516（pr_merge.py）

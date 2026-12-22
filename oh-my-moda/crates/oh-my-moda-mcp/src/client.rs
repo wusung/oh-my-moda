@@ -73,9 +73,14 @@ impl McpClient {
         self.conn.is_closed()
     }
 
-    /// `tools/list` result (`{"tools": [...]}`).
-    pub async fn list_tools(&self) -> Result<Value> {
-        self.request("tools/list", json!({})).await
+    /// Whether the server announced `notifications/tools/list_changed` since
+    /// the last call; clears the flag.
+    pub fn take_tools_changed(&self) -> bool {
+        self.conn.take_tools_changed()
+    }
+
+    pub(crate) fn timeouts(&self) -> McpTimeouts {
+        self.timeouts
     }
 
     /// `tools/call` result (`{"content": [...], "isError": bool}`).
@@ -113,8 +118,17 @@ impl McpClient {
     }
 
     async fn request(&self, method: &str, params: Value) -> Result<Value> {
-        self.conn
-            .request(method, params, self.timeouts.request, "MCP_TOOL_TIMEOUT")
-            .await
+        self.request_within(method, params, self.timeouts.request, "MCP_TOOL_TIMEOUT").await
+    }
+
+    /// Like `request` with an explicit limit and the variable overriding it.
+    pub(crate) async fn request_within(
+        &self,
+        method: &str,
+        params: Value,
+        limit: std::time::Duration,
+        limit_var: &str,
+    ) -> Result<Value> {
+        self.conn.request(method, params, limit, limit_var).await
     }
 }

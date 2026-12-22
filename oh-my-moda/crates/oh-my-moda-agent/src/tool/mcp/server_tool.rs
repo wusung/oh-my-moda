@@ -1,0 +1,73 @@
+//! One tool of one MCP server, offered as `mcp__<server>__<tool>`.
+
+use super::naming::NamedTool;
+use super::McpSession;
+use crate::tool::Tool;
+use anyhow::{anyhow, Result};
+use async_trait::async_trait;
+use serde_json::{json, Value};
+use std::any::Any;
+use std::sync::Arc;
+
+/// Name, description and input schema come from the server's `tools/list`.
+pub struct McpServerTool {
+    session: Arc<McpSession>,
+    tool: NamedTool,
+}
+
+impl McpServerTool {
+    pub(super) fn new(session: Arc<McpSession>, tool: NamedTool) -> Self {
+        Self { session, tool }
+    }
+
+    /// Original (not normalized) name of the server.
+    pub fn server(&self) -> &str {
+        &self.tool.server
+    }
+}
+
+#[async_trait]
+impl Tool for McpServerTool {
+    fn name(&self) -> String {
+        self.tool.name.clone()
+    }
+
+    fn description(&self) -> String {
+        self.tool.definition.get("description").and_then(Value::as_str).unwrap_or_default().to_string()
+    }
+
+    fn input_schema(&self) -> Value {
+        let schema = self.tool.definition.get("inputSchema").cloned();
+        schema.unwrap_or_else(|| json!({"type": "object", "properties": {}}))
+    }
+
+    async fn invoke(&self, args: Value) -> Result<Value> {
+        self.session.call(&self.tool.server, self.tool.original(), args).await
+    }
+
+    fn as_any(&self) -> &(dyn Any + 'static) {
+        self
+    }
+}
+
+/// A `tools/call` result as tool output; `isError: true` becomes an error
+/// carrying the server's text.
+pub(super) fn into_tool_result(server: &str, tool: &str, mut result: Value) -> Result<Value> {
+    if result.get("isError").and_then(Value::as_bool) == Some(true) {
+        return Err(anyhow!("MCP tool '{tool}' on server '{server}' returned an error: {}", content_text(&result)));
+    }
+    // Success: drop the (false) `isError` flag so the agent loop's text
+    // heuristic (contains "Error") does not flag it.
+    if let Some(obj) = result.as_object_mut() {
+        obj.remove("isError");
+    }
+    Ok(result)
+}
+
+/// Text of the `content` blocks, or the raw JSON when there is no text block.
+fn content_text(result: &Value) -> String {
+    let blocks = result.get("content").and_then(Value::as_array);
+    let texts: Vec<&str> =
+        blocks.into_iter().flatten().filter_map(|b| b.get("text").and_then(Value::as_str)).collect();
+    if texts.is_empty() { result.to_string() } else { texts.join("\n") }
+}
