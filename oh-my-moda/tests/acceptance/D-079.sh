@@ -170,8 +170,9 @@ seed7() { local f; mk "$1" '{}' "${3:-{\}}"; f=$(file7 "$1" "$2")
     '{qaTop:{a:[1,null]},qaNull:null} + (if $s=="project" then {} else {projects:{"/qa-other":{qaNote:"x",mcpServers:{other:($k+{url:null})}}}} end) | setpath($p;{keep:$k,gone:$g}) | if $s=="local" then setpath($p[:2]+["qaProj"];"y") else . end' > "$f"; }
 # same7 <原檔> <現檔> <mcpServers 路徑> <現檔要扣除的條目> <原檔要扣除的條目>：扣除後整份 JSON 相同
 same7() { [ "$(jq -S --argjson p "$3" --argjson d "$4" 'delpaths([$d[]|$p+[.]])' "$2" 2>&1)" = "$(jq -S --argjson p "$3" --argjson d "$5" 'delpaths([$d[]|$p+[.]])' "$1")" ]; }
-# empty7 <檔> <路徑> <名稱>：新條目中不該有的欄位（approved／rejected／scope、null、空物件、空陣列、空字串）
-empty7() { jq -r --argjson p "$2" --arg n "$3" 'getpath($p+[$n]) // {"(無此條目)":null} | to_entries[] | select((.key|IN("approved","rejected","scope")) or (.value|IN(null,{},[],""))) | .key' "$1" 2>&1 | paste -sd,; }
+# empty7 <檔> <路徑> <名稱>：新條目中不該有的欄位（approved／rejected／scope、null、空物件、空陣列、空字串）；
+#   例外：空的 args 陣列與空的 env 物件（CC 2.1.355 的 claude mcp add 也會寫，PM 2026-12-23 裁決）
+empty7() { jq -r --argjson p "$2" --arg n "$3" 'getpath($p+[$n]) // {"(無此條目)":null} | to_entries[] | select(. != {key:"args",value:[]} and . != {key:"env",value:{}}) | select((.key|IN("approved","rejected","scope")) or (.value|IN(null,{},[],""))) | .key' "$1" 2>&1 | paste -sd,; }
 # ops7 <編號> <情境> <scope> <操作…>：依序操作，每次操作後比對；操作＝add｜add-json｜remove
 ops7() { local id=$1 t=$2 s=$3 f p o bad="" added='[]' gone='[]' x; shift 3; f=$(file7 "$t" "$s"); p=$(path7 "$t" "$s"); cp "$f" "$ROOT/out/$t.before"
   for o in "$@"; do
