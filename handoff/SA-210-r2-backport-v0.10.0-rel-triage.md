@@ -108,3 +108,13 @@ v0.10.0 不含 D-077，多回合歷史會併成一則使用者文字，這是該
 - **請 qa：** `SA-210.sh` 的 stub 改以最後一段輸入判斷（例：文字以 `typed-while-busy` 結尾就回 `OTHER-REPLY`），條件不放寬；在合併版執行檔與 main 上都要通過。#12 左右鍵屬 SA-303，不在此列。
 - **合併測試結果（`c77535782`，強制重編）：** 完整測試 2111 passed、0 failed；`D-164.sh` 41 PASS、`D-165.sh` 36 PASS，都是 0 FAIL。
 - **進版：** rc.4 只出 D-164、D-165，不等 SA-210。rc.4 部署後，backport 要改以 rc.4 為基底重開；qa 改好腳本並通過後，由 PM 把 `365d70e4fa60` 改回 v0.10.0，再封存、出下一個 rc。
+
+**qa（2026-12-23）：`SA-210.sh` 的 stub 已修正（a01d181cf），#5 在合併版與 main 都通過。**
+
+- 改法：只看最後一段輸入，其中有多個關鍵字時以最後出現的為準；`typed-while-busy` 回 `OTHER-REPLY`。所有判定條件都沒有改。
+- 兩個執行檔結果相同：14 PASS、1 FAIL、1 SKIP。FAIL 是 #12，只有左右鍵移動游標不符（SA-303）；SKIP 是 #10（cargo test）。
+
+| 執行檔 | sha256 前 16 碼 | log |
+|---|---|---|
+| v0.10.0 合併版 `c77535782` | `339da3668ba8ea1f` | `/home/ubuntu/Workspace/ommd-sandbox/q/8HUV/log` |
+| main `c8038656a`（CI run 51167844894，含 #653） | `1dc82dccdb6faab4` | `/home/ubuntu/Workspace/ommd-sandbox/q/et1T/log` |
