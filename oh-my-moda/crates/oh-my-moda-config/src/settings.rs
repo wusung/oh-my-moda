@@ -142,6 +142,9 @@ pub struct Settings {
     /// REQ-175：政策鍵的 per-layer 原始值（由 `from_file` 填入；serde 不處理）。
     #[serde(skip)]
     pub model_policy_raw: PolicyRaw,
+    /// D-100：該層原始 JSON 有設定的鍵（由 `from_obj` 填入；managed 逐鍵優先的判斷依據）。
+    #[serde(skip)]
+    pub layer_keys: layer_merge::LayerKeys,
     /// REQ-175：合併後的有效 policy（由 `merge_and_validate` 填入）。
     #[serde(skip)]
     pub model_policy: ModelPolicy,
@@ -203,6 +206,7 @@ impl Default for Settings {
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
                 model_policy_raw: PolicyRaw::default(),
+                layer_keys: Default::default(),
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
                 tools: None,
@@ -775,6 +779,7 @@ impl Settings {
             inference_idp_oidc: obj.get("inferenceIdpOidc").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
             disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
+            layer_keys: layer_merge::LayerKeys::collect(&obj, &failures), // 須在所有 section! 之後
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
             ..Settings::default()
         };
@@ -1053,14 +1058,7 @@ fn merge_and_validate(
     file_layer: Option<(String, PathBuf, Settings, FallbackParse)>,
 ) -> (Settings, Vec<PermissionRuleIssue>, Vec<String>) {
     let mut settings = match (&file_layer, &managed) {
-        (Some((_, _, f, _)), Some((_, _, m, _))) => {
-            let mut s = f.clone();
-            layer_merge::overlay_managed(&mut s, m);
-            s.permissions.allow = [m.permissions.allow.clone(), f.permissions.allow.clone()].concat();
-            s.permissions.deny = [m.permissions.deny.clone(), f.permissions.deny.clone()].concat();
-            s.permissions.ask = [m.permissions.ask.clone(), f.permissions.ask.clone()].concat();
-            s
-        }
+        (Some((_, _, f, _)), Some((_, _, m, _))) => layer_merge::overlay_managed(f, m),
         (Some((_, _, f, _)), None) => f.clone(),
         (None, Some((_, _, m, _))) => m.clone(),
         (None, None) => Settings::default(),
