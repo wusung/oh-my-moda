@@ -99,4 +99,9 @@ token 數在每次回應完成後才更新，回應途中不增加，這與 main
 - **取樣容許核准：** 5b-1 開頭約 1 秒可為 `0.0k`（進度列每秒才重算一次），之後須全為 `2.1k`；5b-2、5b-3 須全程 `0.0k`。
 - rc.2 執行檔備份在 `/home/ubuntu/Workspace/ommd-sandbox/rc3-accept/bin-rc2/ommd`（sha256 6b9dd943…），供 5b-4 與 D-125 的 #1、#2 對照，不需再找 `ommd.prev`。
 
+**D-079 #7 腳本：PM 接受，需改一處（2026-12-23）。** qa commit ffa5d3179。rc.2 的 1c、4c、7a、7b、7c、7e、7f 為 FAIL，都屬重做範圍，證明腳本測得出問題；假執行檔 20 條全 PASS；尚未在含 #621 的真實執行檔上跑過。
+
+- **「不多出空欄位」的範圍：** 既有條目維持和操作前完全相同。新加入的條目也要檢查：不得有 `approved`、`rejected`、`scope`、null 或其他空值，**但允許 `"args": []` 與 `"env": {}`**。PM 以隔離 HOME 實測 CC 2.1.355 的 `claude mcp add`，它自己就會寫這兩個空值；ommd 省略或寫出都算符合。
+- 請只改 `empty7` 的這兩個例外，單獨 commit；其他斷言不變。
+
 實測等 rc.3 部署，pm 會通知 hash 與 sha256。
