@@ -23,6 +23,7 @@ fn auth_status(home: &std::path::Path, envs: &[(&str, &str)]) -> Value {
     // 執行環境中殘留的 ANTHROPIC_AUTH_TOKEN 等污染）。
     cmd.env_remove("OMMD_AUTH_TOKEN");
     cmd.env_remove("ANTHROPIC_AUTH_TOKEN");
+    cmd.env_remove("ANTHROPIC_API_KEY");
     cmd.env_remove("OMMD_API_KEY");
     cmd.env_remove("MODA_API_KEY");
     for (k, v) in envs {
