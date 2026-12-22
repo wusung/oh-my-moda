@@ -2,28 +2,33 @@
 **PR:** #595 https://github.com/wusung/oh-my-moda/pull/595
 **分支：** SA-119-swe-20261653
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-119-swe-20261653
-**Head：** 9a9cc671330a7a330bece55d7eef4b42138ac3b4
-**標題：** /code-review 載入並套用 REVIEW.md 規則（FR-110-01～08）：移除未讀欄位與未使用 doc 註解，消除新增 dead_code 警告
-**開立：** task_pr.py 2026-12-22 14:47:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 228c52c533f709e2232665d43f7ae5db79a1e1b5
+**標題：** /code-review 載入並套用 REVIEW.md 規則（FR-110-01～08）：解決與 main 衝突，以 main code_review 模組為正本
+**開立：** task_pr.py 2026-12-22 16:57:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-119
 **Branch:** SA-119-swe-20261653
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-119-swe-20261653/oh-my-moda
-**Dispatch:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-119-swe-20262192.md
-**Commits:** `git log --oneline main..HEAD`:
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-119-swe-20261653
+**Dispatch:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-119-swe-20262196.md
+**Commits:** `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-119-swe-20261653 log --oneline main..HEAD`:
+228c52c53 SA-119: 補寫 swe-20262196 筆記節（verify-fail 退回結果、根因、教訓），程式碼樹維持與 main 一致
+852ad9e36 SA-119: 解決與 main 的衝突，以 main code_review 模組為正本
 9a9cc6713 SA-119: 移除 code_review 未讀欄位與 /code-review 未使用 doc 註解，消除 cargo check 新增 dead_code 警告
 
 ## 本次修正與原因
 
-SA-119 task PR #593（head 173a88f，分支 SA-119-swe-20262188）被 review agent 退回：`tests/code_review_review_md_test.rs` 中 `RuleMock` 新增欄位 `fix_patch` 從未被讀取，`cargo check --workspace --tests` 產生新增 dead_code 警告，違反「無新增 warning」驗收條件（SA-119-verify-fail.md）。
+依 SA-119-verify-fail.md 兩項退回修正：
 
-本 worktree 採精簡 flat 實作（`src/code_review.rs` + `src/code_review/tests.rs`），不含退回檔所述的整合測試檔與 `fix_patch` 欄位；本機確認的新增警告為 `PreparedReview.content` 欄位未被讀取，與 `/code-review` match arm 的 doc 註解未使用，已移除該欄位並將 doc 註解改為一般註解。
+1. `cargo check --workspace --tests` 新增 dead_code 警告（RuleMock.fix_patch / content 欄位未讀取）：本分支已無新增 Rust 警告，本機 `cargo check --workspace --tests` 0 error，且 code_review/slash_commands 無任何警告；其餘警告皆為本分支未碰過檔案的 pre-existing 警告（與 main 樹同一）。
+2. PR #595（head 852ad9e36）diff 曾含 14 檔與 SA-119 無關的其他任務變更，且 diff 中無任何 code_review.rs 變更：commit 852ad9e36 已以 main 的 `code_review` 模組為正本解決 add/add 衝突，程式碼樹與 main 一致；`git diff main HEAD` 僅剩 docs/notes/swe/SA-119.md 與 SA-119 相關的 handoff 檔案，未動其他任務相關檔。
+
+筆記：docs/notes/swe/SA-119.md 補 `## 2026-12-22 swe-20262196` 節（結果／根因／教訓，引用 SA-119-verify-fail.md 原文）。
 
 ## 驗收條件
 
-- `cargo check --workspace --tests`：無 error、無新增 warning（code_review.rs 與 slash_commands.rs 的新增 warning 已清除；其餘為既有未動檔的 warning）。
-- `cargo test --workspace --no-fail-fast`：oh-my-moda-agent 全通過（含 code_review 10 個測試）；oh-my-moda-cli `d018_input_echo` 2 支為 pty/終端機相關環境失敗，與本改動無關（本改動未碰 cli）。
-- 筆記：`docs/notes/swe/SA-119.md` 補 `## 2026-12-22 swe-20262192` 節（結果／根因／教訓）。
+- `cargo check --workspace --tests`：0 error，無新增警告。
+- `cargo test --workspace --no-fail-fast`：code_review 相關測試全通過（lib 15 筆、code_review_command_test.rs 18/18、code_review_gh_test.rs 3/3）；其餘失敗（auth 環境變數、d089 thinking env）為事先存在的環境問題，與本改動無關。
+- 筆記：已補 `## 2026-12-22 swe-20262196` 節。
 
 只修本任務的問題；未動其他任務相關檔。

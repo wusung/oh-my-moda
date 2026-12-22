@@ -307,7 +307,7 @@ fn mock_env(base_url: &str) -> Vec<(&'static str, String)> {
 fn d018_per_key_echo_visible_before_enter() {
     let mut session = PtySession::spawn("d018a", &["--interactive"], &[]);
     assert!(
-        session.wait_for("> ", Duration::from_secs(10)),
+        session.wait_for("❯ ", Duration::from_secs(10)),
         "prompt never appeared; output: {:?}",
         session.text()
     );
@@ -333,7 +333,7 @@ fn d018_backspace_edits_line() {
     let env = mock_env(&url);
     let mut session = PtySession::spawn("d018b", &["--interactive"], &env);
     assert!(
-        session.wait_for("> ", Duration::from_secs(10)),
+        session.wait_for("❯ ", Duration::from_secs(10)),
         "prompt never appeared; output: {:?}",
         session.text()
     );
@@ -404,7 +404,7 @@ fn d018_pretyped_input_not_double_echoed() {
 fn d018_echo_restored_after_session_exit() {
     let mut session = PtySession::spawn("d018d", &["--interactive"], &[]);
     assert!(
-        session.wait_for("> ", Duration::from_secs(10)),
+        session.wait_for("❯ ", Duration::from_secs(10)),
         "prompt never appeared; output: {:?}",
         session.text()
     );

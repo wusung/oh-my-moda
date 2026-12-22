@@ -35,3 +35,4 @@ backlog SA-210 = In Progress / Highest（commit 950abbbbe，使用者 2026-12-21
 
 推進器工作歸屬稽核（2026-12-22）：sa043_permission_prompts 既有失敗已以 git stash 證明非本次引入（stash 後重跑同樣 4 passed 7 failed），cargo check --workspace --tests 通過，SA-210-fixed-bar 已在 SA-210-swe-20262165 分支 commit（541bb3e6c，5 個檔案，81 增 31 刪），task PR #590 已開（https://github.com/wusung/oh-my-moda/pull/590），merge-platform 紀錄：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-merge-platform.md。CI 為最終判定。本單結案。
 推進器工作歸屬稽核（2026-12-22 續）：lead 已確認 SA-210-fixed-bar 實作完成、task PR #590 已開，CI 為最終判定，本單確認結案。
+推進器工作歸屬稽核（2026-12-22 再續）：已再次確認 SA-210-fixed-bar 實作完成（SA-210-swe-20262165 commit 541bb3e6c，task PR #590 開立 https://github.com/wusung/oh-my-moda/pull/590），CI 為最終判定，本單維持結案。

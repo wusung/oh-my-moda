@@ -82,7 +82,7 @@ fn run_interactive(port: u16) -> String {
     let send = |s: &[u8]| unsafe {
         libc::write(master, s.as_ptr() as *const _, s.len());
     };
-    assert!(wait_for("> ", &mut out), "prompt 未出現：{}", String::from_utf8_lossy(&out));
+    assert!(wait_for("❯ ", &mut out), "prompt 未出現：{}", String::from_utf8_lossy(&out));
     send(b"hi\r");
     let got = wait_for("ommd: tools: [", &mut out) && wait_for("]", &mut out);
     send(b"/exit\r");
