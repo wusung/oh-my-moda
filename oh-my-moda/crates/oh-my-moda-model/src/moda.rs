@@ -1,4 +1,7 @@
+use crate::client_timeouts::ClientTimeouts;
+use crate::error::{HttpStatusError, endpoint_host};
 use crate::max_tokens::resolve_max_tokens;
+use crate::retry::{Attempt, AttemptError, Retrier, RetryPolicy, RetryTimer};
 use crate::traits::{Generation, GenerationChunk, Model, ToolCall};
 use async_trait::async_trait;
 use futures::Stream;
@@ -49,12 +52,15 @@ pub(crate) fn parse_tool_calls(choice: &serde_json::Value) -> anyhow::Result<Vec
 }
 
 /// The moda model client.
+#[derive(Clone)]
 pub struct ModaModel {
     client: Client,
     endpoint: String,
     api_key: Option<String>,
     /// D-064：未設定時為 `None`（不再寫死 `"moda"`）；送請求前回錯。
     model: Option<String>,
+    timeouts: ClientTimeouts,
+    retry: Retrier,
 }
 
 impl ModaModel {
@@ -64,13 +70,34 @@ impl ModaModel {
     ///
     /// * `endpoint` - The base URL for the moda API (e.g., "https://api.moda.ai/v1").
     /// * `api_key` - The API key for authentication. If None, it will be read from the environment variable `MODA_API_KEY`.
+    ///
+    /// D-106：連線／閒置讀取逾時與 anthropic 路徑相同（[`ClientTimeouts::from_env`]）。
     pub fn new(endpoint: String, api_key: Option<String>) -> Self {
+        Self::with_timeouts(endpoint, api_key, ClientTimeouts::from_env())
+    }
+
+    /// 同 [`ModaModel::new`]，但明確指定連線／閒置讀取逾時。
+    pub fn with_timeouts(endpoint: String, api_key: Option<String>, timeouts: ClientTimeouts) -> Self {
         Self {
-            client: crate::tls::client(),
+            client: timeouts.build_client(),
             endpoint,
             api_key,
             model: None,
+            timeouts,
+            retry: Retrier::from_env(),
         }
+    }
+
+    /// 指定重試策略（D-106；測試以 0 延遲注入）。
+    pub fn with_retry_policy(mut self, policy: RetryPolicy) -> Self {
+        self.retry.policy = policy;
+        self
+    }
+
+    /// 指定重試的等待與亂數來源（測試用假時鐘）。
+    pub fn with_retry_timer(mut self, timer: std::sync::Arc<dyn RetryTimer>) -> Self {
+        self.retry.timer = timer;
+        self
     }
 
     /// D-064：由呼叫端傳入模型（通常是 `Settings::resolved_model()`）；`None` 表示未設定。
@@ -84,6 +111,35 @@ impl ModaModel {
         self.api_key
             .clone()
             .or_else(|| std::env::var("MODA_API_KEY").ok())
+    }
+}
+
+/// 一次 `/chat/completions` 請求：送出並讀完回應本體。
+struct ChatAttempt<'a> {
+    model: &'a ModaModel,
+    api_key: &'a str,
+    body: &'a str,
+}
+
+#[async_trait]
+impl Attempt for ChatAttempt<'_> {
+    type Response = Value;
+
+    async fn send(&mut self) -> Result<Value, AttemptError> {
+        let ModaModel { client, endpoint, timeouts, .. } = self.model;
+        let host = endpoint_host(endpoint);
+        let response = client
+            .post(format!("{endpoint}/chat/completions"))
+            .header("Authorization", format!("Bearer {}", self.api_key))
+            .header("Content-Type", "application/json")
+            .body(self.body.to_string())
+            .send()
+            .await
+            .map_err(|e| timeouts.describe("request to", &host, &e))?;
+        if !response.status().is_success() {
+            return Err(anyhow::Error::new(HttpStatusError::from_response(host, response).await).into());
+        }
+        Ok(timeouts.read_json(&host, response).await?)
     }
 }
 
@@ -120,17 +176,10 @@ impl Model for ModaModel {
 
         let payload_str = serde_json::to_string(&payload)?;
 
-        let response = self
-            .client
-            .post(&format!("{}/chat/completions", self.endpoint))
-            .header("Authorization", format!("Bearer {}", api_key))
-            .header("Content-Type", "application/json")
-            .body(payload_str)
-            .send()
-            .await?
-            .error_for_status()?;
-
-        let response_json: Value = response.json().await?;
+        let response_json = self
+            .retry
+            .run(ChatAttempt { model: self, api_key: &api_key, body: &payload_str })
+            .await?;
 
         // Extract the text and tool calls from the response.
         let text = response_json["choices"][0]["message"]["content"]
@@ -164,12 +213,13 @@ impl Model for ModaModel {
     }
 
     fn with_model(&self, model: &str) -> Option<std::sync::Arc<dyn Model>> {
-        Some(std::sync::Arc::new(ModaModel {
-            client: self.client.clone(),
-            endpoint: self.endpoint.clone(),
-            api_key: self.api_key.clone(),
-            model: Some(model.to_string()),
-        }))
+        Some(std::sync::Arc::new(ModaModel { model: Some(model.to_string()), ..self.clone() }))
+    }
+
+    fn with_fallback_next(&self) -> Option<std::sync::Arc<dyn Model>> {
+        let mut model = self.clone();
+        model.retry.fallback_next = true;
+        Some(std::sync::Arc::new(model))
     }
 
     fn model_name(&self) -> Option<String> {
