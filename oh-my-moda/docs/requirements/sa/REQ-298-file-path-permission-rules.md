@@ -1,6 +1,6 @@
 # REQ-298：檔案路徑的權限規則
 
-**狀態：** 待 PM 採用（SA，2026-12-23）。**任務：** D-148（階段 A），v0.11.0，不擋任何版本。其餘階段待 PM 登錄。
+**狀態：** 已採用（PM，2026-12-23），OQ-1～OQ-3 已裁決。**任務：** D-148（階段 A）、SA-321（B）、SA-322（C）、SA-323（D），v0.11.0，不擋任何版本。階段 E 隨 `@` 引用功能一起做，不另立任務。
 **相關：** REQ-153（權限模型）、REQ-289 FR-289-05（符號連結、受保護路徑）、D-134、D-135、D-140（Bash 路徑解析）、D-144（工具名稱的 `*`）、D-147（`fs` 讀取上限）。
 
 # 功能描述
@@ -10,9 +10,9 @@
 | 階段 | 內容 | 前置 |
 |---|---|---|
 | **A（最小的第一張單，D-148）** | 路徑正規化、相對與 `//`、`~/` 規則、工具對應、保留既有 deny：FR-298-01～06 | PR #605、#612 |
-| B | 符號連結：FR-298-07 | A、D-134 |
-| C | `/` 起點與 `!` 例外：FR-298-08、09 | A。需要知道每條規則來自哪個設定檔 |
-| D | Bash 的檔案指令：FR-298-10 | A、D-134、D-140、D-135 |
+| B（SA-321） | 符號連結：FR-298-07 | A、D-134 |
+| C（SA-322） | `/` 起點與 `!` 例外：FR-298-08、09 | A。需要知道每條規則來自哪個設定檔 |
+| D（SA-323） | Bash 的檔案指令：FR-298-10 | A、D-134、D-140、D-135 |
 | E | `@` 檔案引用：FR-298-11 | A。ommd 目前沒有 `@` 引用功能，隨該功能一起做 |
 
 - 階段 A 單獨完成，就能關閉交接單兩張表的所有缺口。
@@ -106,11 +106,13 @@
 - **FR-298-05 不比對路徑的寫法**：`Write(path)`、`NotebookEdit(path)`、`Grep(path)`、`Glob(path)`、`fs(path)`（`path` 不是 `*`）。
   - 啟動時印一行警告，含規則、設定檔與建議寫法：前兩者改用 `Edit(path)`，`Grep`、`Glob` 改用 `Read(path)`，`fs` 依用途改用 `Read` 或 `Edit`。`Grep` 也要警告，比 CC 多。
   - allow 不生效，改為照模式詢問或拒絕。deny、ask 依 FR-298-06。
-- **FR-298-06 既有的 deny、ask 不得靜默失效**（ommd 自訂，OQ-1）：
-  - deny 與 ask 除了新的比對，**同時保留**改版前的字串比對；任一符合就生效。allow 只用新的比對。
-  - 會因此保留的寫法：`Write(path)`、`Read(/絕對路徑)`、`Read(**)` 對工作目錄外的檔案、含 `..` 的規則，以及 `*` 跨越 `/` 的規則。
-  - 只靠舊比對命中時，拒絕訊息附上建議寫法。單一斜線的絕對路徑與含 `..` 的規則，啟動時也警告。
-  - 被後面的 `!` 規則排除的檔案（FR-298-09），不再套用舊比對。
+- **FR-298-06 既有的 deny、ask 不得靜默失效**（ommd 自訂，PM 2026-12-23 核准）：
+  - 只有 CC 不生效的寫法保留改版前的字串比對，並在啟動時警告，附上建議寫法。只適用 deny 與 ask，allow 一律用新的比對。
+  - 保留的寫法：`Write(path)`、`NotebookEdit(path)`、`Grep(path)`、`Glob(path)`、`fs(path)`、單一斜線的絕對路徑、含 `..` 的規則。
+    - `Grep(path)`、`Glob(path)`、`fs(path)` 改版前就不生效，沒有可保留的比對，只需警告。
+    - 單一斜線的絕對路徑沿用舊比對時，`*` 仍可跨越 `/`。
+  - CC 有定義的寫法只用新的比對，例如 `Read(**)`、`Read(*secret.txt)`，因此不再擋工作目錄外的檔案。
+  - 只靠舊比對命中時，拒絕訊息也附上建議寫法。
   - 階段 A 的 allow 若以單一斜線開頭，以正規化後的絕對路徑比對，維持現有用途；階段 C 改為 FR-298-08。
 
 ## 階段 B
@@ -177,7 +179,8 @@
 - AC-298-11（C22）：deny `Read(secrets/**)`。Glob `**/*.txt` → 不含 `secrets/` 的檔案。Glob `secrets/*`、Grep 指定 `secrets` → 拒絕。
 - AC-298-12（C12）：deny `Read(SECRET.TXT)` → 擋 `secret.txt`。
 - AC-298-13（C26）：ask `Edit(src/**)`，bypassPermissions、`-p`，Write `src/n.ts` → 拒絕並註明需要核准；Write `y.txt` → 成功。
-- AC-298-14（FR-298-06）：下列 deny 在改版前擋得到的呼叫，改版後仍擋下，拒絕訊息含建議寫法：`Write(secret.txt)` 對 Write `secret.txt`；`Read(/<P>/secret.txt)` 對絕對路徑；`Read(**)` 對 O 的檔；`Read(../o/secret.txt)` 對相同字串；`Read(/<P>/*.txt)` 對 `<P>/sub/a.txt` 的絕對路徑。
+- AC-298-14（FR-298-06）：下列 deny 在改版前擋得到的呼叫，改版後仍擋下，拒絕訊息含建議寫法：`Write(secret.txt)` 對 Write `secret.txt`；`Read(/<P>/secret.txt)` 對絕對路徑；`Read(../o/secret.txt)` 對相同字串；`Read(/<P>/*.txt)` 對 `<P>/sub/a.txt` 的絕對路徑。這四條規則啟動時都有警告。
+  - 對照（C2、C3）：deny `Read(**)`、`Read(*secret.txt)` 各一次 → 不擋 O 的 `secret.txt`（絕對路徑），也沒有警告；P 內的 `secret.txt` 擋下。
 - AC-298-15（FR-298-05）：五種寫法各放入 allow、ask、deny → 每條印一次警告，含規則、設定檔與建議寫法。
 
 ## 階段 A：allow 不得放寬
@@ -209,18 +212,22 @@
 ## 階段 E
 - AC-298-60（C44）：deny `Read(secret.txt)`，提示含 `@secret.txt`、`@./secret.txt`、絕對路徑 → 請求不含檔案內容。`@目錄` 的清單不含 `secret.txt`。沒有規則時包含，作對照。
 
-# 待裁決（PM）
-- **OQ-1（影響階段 A）：** CC 對 `Write(path)`、單一斜線絕對路徑、含 `..` 的 deny 直接不生效。SA 建議 deny、ask 保留舊的字串比對並附建議寫法（FR-298-06），不設移除時間。代價是這些寫法比 CC 嚴格；好處是升級不會讓既有保護失效。
-- **OQ-2（影響階段 A）：** deny `Read` 不擋 Grep、Glob，SA 建議照 CC，以文件提醒。`fs` 是 ommd 專有工具，由 `Read`、`Edit`、`Write` 一併限制（FR-298-04）。
-- **OQ-3（影響階段 A）：** 規則不分大小寫，SA 建議照 CC 實測。代價是在 Linux 上，allow `Edit(X.txt)` 也會放行另一個檔案 `x.txt`。
+# 已裁決（PM，2026-12-23，handoff/D-148-path-rules-sa.md）
+- **OQ-1：部分核准。** CC 不生效的寫法保留舊比對並警告；CC 有定義的寫法一律照 CC（FR-298-06）。
+- **OQ-2：核准。** deny `Read` 不擋 Grep、Glob；`fs` 由 `Read`、`Edit`、`Write` 一併限制（FR-298-04）。
+- **OQ-3：核准。** 規則不分大小寫，使用文件須寫明 Linux 上的影響（FR-298-01）。
 
 # 行為變更（須寫進 changelog）
 - `Read(路徑)`、`Edit(路徑)` 的 deny 與 ask 適用同一檔案的所有寫法，以及 Write、Grep、Glob、`fs`。
 - allow `Edit(路徑)` 也放行 Write；allow `Write(路徑)` 不再生效，請改用 `Edit(路徑)`。
 - allow 的 `*` 不再跨越 `/`；只有檔名的規則比對任何深度。
+- deny、ask 的 `Read(**)`、`Read(*secret.txt)` 等相對規則只涵蓋起始目錄與附加目錄，**不再擋其他位置的檔案**。要擋任何位置的某個檔名，請用 `Read(//**/檔名)`；要停用 Read 工具，請用 `Read`（不擋 Grep、Glob）；連 Grep、Glob 一起擋，請用 `Read(//**)`。`Edit` 的相對規則同樣改變；要擋任何位置的編輯，請用 `Edit(//**)`，因為只寫 `Edit` 不擋 Write。
+- `Write(path)`、單一斜線絕對路徑、含 `..` 的 deny 與 ask 照舊生效，但啟動時會警告並建議新寫法。
+- 規則不分大小寫。在 Linux 上，allow `Edit(X.txt)` 也會放行 `x.txt`（使用文件也須寫明）。
 
 # 建議里程碑
 開放線 v0.11.0。階段 A 為 High／L，B 為 High／M，C 為 P2／M，D 為 High／M，E 隨 `@` 引用功能。B、D 仍可讓模型讀到 deny 的檔案，建議緊接在 A 之後。
 
 # 變更紀錄
 - 2026-12-23：初版（SA，依 handoff/D-148-path-rules-sa.md）。
+- 2026-12-23：PM 採用。依 OQ-1 裁決縮小 FR-298-06 的保留範圍，修訂 AC-298-14 與行為變更；OQ-1～3 標記已裁決；補上任務編號。
