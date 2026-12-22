@@ -1,4 +1,4 @@
-use super::config::list_all;
+use super::config::{list_all, OLD_FILE_LABEL};
 use super::health::check;
 use super::server_message::render_health;
 use anyhow::Result;
@@ -27,6 +27,9 @@ pub(crate) async fn run() -> Result<()> {
             approved_mark,
             target
         );
+        if cfg.from_old_file {
+            println!("{:<28} 來源：{}", "", OLD_FILE_LABEL);
+        }
         if !cfg.approved {
             println!(
                 "{:<28} {:<8} {:<10} {:<10} {}",

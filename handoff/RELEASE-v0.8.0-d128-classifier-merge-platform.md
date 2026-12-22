@@ -36,3 +36,5 @@
 PR #611（D-125）也改 `classifier.rs` 與其測試。誰後合入，誰併 main 解衝突；不得帶回「空白回覆放行」或 `contains("allow")`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #617 7a3e6ead950802cf55fc5882ba937bfabe0aab6e（pr_merge.py）

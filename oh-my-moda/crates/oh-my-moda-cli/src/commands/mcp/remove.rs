@@ -1,5 +1,5 @@
-use super::config::{load_scope, load_user_new_only, load_user_scope, remove_from_old_user_config, save_scope, scope_location, Scope};
-use anyhow::{bail, Context, Result};
+use super::config::{load_user_scope, remove_entry, remove_old_user_entry, scope_location, Scope};
+use anyhow::{bail, Result};
 
 pub(crate) fn run(name: String, scope: Option<String>) -> Result<()> {
     let cwd = std::env::current_dir()?;
@@ -16,32 +16,19 @@ pub(crate) fn run(name: String, scope: Option<String>) -> Result<()> {
 
     let mut removed_from = None;
     for s in scopes_to_try {
-        let location = scope_location(s, &cwd);
-        match s {
-            Scope::User => {
-                // user scope 可見集合含舊檔相容讀取（~/.claude/mcp.json）；寫入只碰新位置，
-                // 舊檔同名條目一併移除，不自動遷移。
-                let visible = load_user_scope(&cwd)?;
-                if !visible.contains_key(&name) {
-                    continue;
-                }
-                let mut servers = load_user_new_only(&cwd)?;
-                servers.remove(&name);
-                save_scope(s, &cwd, &servers)
-                    .with_context(|| format!("failed to update MCP config {}", location))?;
-                remove_from_old_user_config(&name, &cwd)?;
-                removed_from = Some((s, location));
-                break;
-            }
-            _ => {
-                let mut servers = load_scope(s, &cwd)?;
-                if servers.remove(&name).is_some() {
-                    save_scope(s, &cwd, &servers)
-                        .with_context(|| format!("failed to update MCP config {}", location))?;
-                    removed_from = Some((s, location));
-                    break;
-                }
-            }
+        let removed = if s == Scope::User {
+            // 先讀兩個檔：任一檔損壞就在寫入前失敗，舊檔有項目時印 deprecation。
+            load_user_scope(&cwd)?;
+            // 舊檔（~/.claude/mcp.json）的同名條目一併移除，否則移除後會再出現。
+            let in_new = remove_entry(s, &cwd, &name)?;
+            let in_old = remove_old_user_entry(&name)?;
+            in_new || in_old
+        } else {
+            remove_entry(s, &cwd, &name)?
+        };
+        if removed {
+            removed_from = Some((s, scope_location(s, &cwd)));
+            break;
         }
     }
 
