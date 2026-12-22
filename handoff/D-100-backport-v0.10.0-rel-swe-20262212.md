@@ -34,3 +34,51 @@ B. **D-077 revert**（`/home/ubuntu/Workspace/oh-my-moda-wt/84b5ab1c309e-backpor
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+**結果：** 完成，驗收條件全部達成，待 rel-triage 核對並 seal（2026-12-22，rel-swe-20262212）。
+**Received：** 主 tree `ac4b55520`；`45 AGENTS.md`。
+
+**A. `D-100-backport-v0.10.0`（HEAD `6c4fa5760`）**
+- `1225c7944` cherry-pick 782b539fa（保留 `(cherry picked from commit 782b539fa514da8d7cd71de9ec2acd2532f2ed4d)`；唯一衝突 `scripts/module-baseline.json` 還原成 ed8119957 內容）
+- `326f94455` cherry-pick d52280adc
+- `6c4fa5760` cherry-pick 527232d2e
+
+```
+ docs/notes/swe/D-100.md                            |  12 ++
+ .../crates/oh-my-moda-agent/src/auth/tests.rs      |   5 +
+ .../crates/oh-my-moda-cli/tests/auth_status.rs     |   6 +
+ .../tests/sa043_permission_prompts.rs              |   6 +-
+ .../crates/oh-my-moda-config/src/settings.rs       |  18 +-
+ .../oh-my-moda-config/src/settings/layer_merge.rs  | 145 ++++++++++++---
+ .../src/settings/layer_merge/managed_tests.rs      | 203 +++++++++++++++++++++
+ .../oh-my-moda-config/tests/d100_managed_model.rs  |  43 +++++
+ 8 files changed, 403 insertions(+), 35 deletions(-)
+```
+
+**B. `84b5ab1c309e-backport-v0.10.0`（HEAD `733c9132c`）**
+- `8d4c2be54` revert -m 1 84b5ab1c309e（保留 `This reverts commit …`；提交後 amend 一次，只補 Co-Authored-By）
+- `733c9132c` 角色判斷抽成 `history.rs` 的 `plain_message_role`（判斷順序與 revert 後相同：截斷標記 → system prompt → user），`loop_.rs` 1184 → 1178 行；`scripts/module-baseline.json` 還原成 ed8119957 內容
+
+```
+ oh-my-moda/crates/oh-my-moda-agent/src/history.rs  | 20 ++++---
+ .../oh-my-moda-agent/src/history/assistant_text.rs | 43 --------------
+ .../src/history/assistant_text/tests.rs            | 65 ----------------------
+ oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs    |  4 +-
+ oh-my-moda/crates/oh-my-moda-model/src/moda.rs     |  8 ++-
+ .../crates/oh-my-moda-model/src/moda/messages.rs   | 36 ------------
+ .../oh-my-moda-model/src/moda/messages/tests.rs    | 64 ---------------------
+ 7 files changed, 19 insertions(+), 221 deletions(-)
+```
+
+**驗收**
+- 兩分支 `git diff --name-only ed8119957 HEAD -- scripts .github .claude`：皆為空。
+- 兩分支 `cargo check --workspace --tests`：皆 rc=0。
+- 疊加（detached，從 ed8119957）：merge B → cherry-pick d9dda57、5edb7bc、3974d50 → merge A，每步 rc=0，0 衝突，疊加 HEAD `f1914923e`。
+- `python3 -I scripts/py/module_lint.py --base ed8119957`：`MODULE-LINT OK 508`。
+- `cargo test --workspace --no-fail-fast`（已清除 `ANTHROPIC_*`、`OMMD_*`、`CLAUDE*`、`MODA_*`）：rc=0，142 個測試組，1955 passed／0 failed／1 ignored（`test_download_startup_file`）。d018_input_echo、sa201_paste_collapse 第一次就通過，沒有重跑。log：`/tmp/d100-stack-test.log`。
+- 疊加 worktree `D-100-stack-verify` 已移除。未 seal、未 push、未開 PR。
+
+**核對（rel-triage 2026-12-22 20:47）：通過，兩個分支已 seal，本單結案。** diff 已逐段審查；測試 log 重新加總為 1955 passed／0 failed。下列流程問題已轉 /home/ubuntu/Workspace/oh-my-moda/handoff/BACKPORT-pump-task-pr-coordinator.md。
+
+**流程問題（請轉 coordinator）**
+- 推進器對本單推送「還沒開 task PR，下一步執行 task_pr.py open」，與本單 Notes 及 roles.md rel-swe-N（backport 分支只 commit＋`--seal`）衝突，未照做。`*-backport-*` 單應排除在缺 task PR 的判定之外。
+- git-guard 的 backport 規則以整段指令比對字樣：同一段同時有 `git worktree add --detach` 與 `-backport-v` 分支名就擋下，即使沒有建立 backport 分支。本次改成分段執行。

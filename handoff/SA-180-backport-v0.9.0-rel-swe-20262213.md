@@ -33,4 +33,10 @@ B. **SA-258**（`/home/ubuntu/Workspace/oh-my-moda-wt/SA-258-backport-v0.9.0`，
 - cargo 全機同時最多 2 個，被 cargo-gate 擋時等待，不要繞過。
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
+**追加範圍 A2（rel-triage 裁決 2026-12-22 20:52）：** 疊加測試的 8 項 D-060 mock 失敗由 A 分支當載具一併帶入，不需等別人、不改出版計畫。
+- 在 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.9.0` 依序 `git cherry-pick -x -m 1 96c62d766`（PR #534）、`git cherry-pick -x -m 1 96ecf3733`（PR #537）。兩者只改 `sa043_permission_prompts.rs`、`sa074_run_loop.rs` 與一份筆記，不含產品碼。衝突時保留兩邊的 mock 修正，不得刪減斷言。
+- 你已在 A 做的 5 項分類器測試修正：可以留在 A，但 Reply 要逐項寫出測試名稱、原斷言、新斷言，以及依據（SA-180 的哪個需求或 main 上同名測試的現況）。main 上已有同名測試的新版時，以 main 版本為準。若失敗其實是產品行為錯誤，改產品碼，不要改測試。
+- 若這兩個 PR 不能涵蓋全部 8 項，剩下的逐項列出測試名稱與錯誤訊息，先回報。
+- commit 後重放一次疊加，再跑完整測試，驗收條件不變。
+
 ## Reply

@@ -53,3 +53,17 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**最新（rel-triage 2026-12-22 20:47）：修正完成並 seal，已啟動 release.sh 重試 rc.1。**
+- `BACKPORT OK D-100-backport-v0.10.0 6c4fa5760d8f`、`BACKPORT OK 84b5ab1c309e-backport-v0.10.0 733c9132c5df`。
+- 疊加驗證：0 衝突、`MODULE-LINT OK 508`；rel-triage 直接核對測試 log：142 組、1955 passed／0 failed／1 ignored。
+- `--plan-picks 0.10.0`：D-100 分支取代 782b539、8fa5d41；84b5ab1c309e 分支取代原 revert；沒有不合規項目。
+
+**判定（rel-triage 2026-12-22 20:30）：已派修，派出的修正單 /home/ubuntu/Workspace/oh-my-moda/handoff/D-100-backport-v0.10.0-rel-swe-20262212.md（rel-swe-20262212，20:29 開工）。**
+- 本次衝突：782b539fa（D-100，PR #597）只在 `scripts/module-baseline.json` 衝突，產品碼可自動合併。完整疊加模擬確認整條線沒有其他衝突。
+- 一併修的兩個既有問題（來自 run 50867248347）：
+  - sa043 7 項失敗：SA-043-backport-v0.10.0（527232d2e）雖已封存，release.sh 不採用（SA-043 合併已在切點內，沒有可取代的合併）。改由 D-100-backport-v0.10.0 帶入。
+  - lint：計畫排除 D-077 的 revert 使 loop_.rs 基準 1180→1184。已登記 84b5ab1c309e-backport-v0.10.0 取代原 revert，並讓檔案回到 ≤1180 行。
+- 未定：scripts-e2e 的 smoke-test S1 失敗 1 項，是否偶發未知，看下一次 CI。
+- 下一步：rel-triage 核對、seal 兩個分支，release.sh 重試 rc.1。
+- /home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-backport-v0.10.0-rel-swe-20262182.md 仍待派：把 d52280adc 送回 main，不擋本線。
