@@ -8,7 +8,7 @@
 //! - 舊值 `auto`：自動核准。
 
 use super::AgenticLoop;
-use oh_my_moda_config::permission_prompts::{split_prompt_tool, NONE_DENIED_MESSAGE};
+use oh_my_moda_config::permission_prompts::NONE_DENIED_MESSAGE;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
 use serde_json::{json, Value};
 use std::io::{IsTerminal, Write};
@@ -104,26 +104,18 @@ impl AgenticLoop {
         Ok(if terminal_prompt(description).await? { PromptAnswer::Allow(None) } else { denied() })
     }
 
-    /// 呼叫 `--permission-prompt-tool`（經已註冊的 `mcp` 工具，沿用 `--mcp-config` allow-list）。
+    /// 呼叫 `--permission-prompt-tool`（經本 session 的 MCP 連線，沿用 `--mcp-config` allow-list）。
     async fn ask_prompt_tool(&self, prompt_tool: &str, tool_name: &str, tool_args: &Value, tool_use_id: &str) -> PromptAnswer {
         let fail = |why: String| PromptAnswer::Deny(format!("Permission denied: permission prompt tool {prompt_tool} failed: {why}"));
-        let Some((server, tool)) = split_prompt_tool(prompt_tool) else {
-            return fail("expected mcp__<server>__<tool>".to_string());
-        };
-        let Some(mcp) = self.tools.get("mcp") else {
-            return fail("MCP tool is not available in this session".to_string());
+        let Some(mcp) = &self.mcp else {
+            return fail("MCP is not available in this session".to_string());
         };
         let args = json!({
-            "operation": "call_tool",
-            "server_name": server,
-            "tool_name": tool,
-            "tool_args": {
-                "tool_name": oh_my_moda_hooks::claude_tool_name(tool_name),
-                "input": tool_args,
-                "tool_use_id": tool_use_id,
-            },
+            "tool_name": oh_my_moda_hooks::claude_tool_name(tool_name),
+            "input": tool_args,
+            "tool_use_id": tool_use_id,
         });
-        match mcp.invoke(args).await {
+        match mcp.call_by_full_name(prompt_tool, args).await {
             Ok(result) => parse_prompt_tool_result(prompt_tool, &result),
             Err(e) => fail(format!("{e:#}")),
         }
@@ -133,12 +125,10 @@ impl AgenticLoop {
 /// 終端 y/n 詢問；EOF 或讀取錯誤視為拒絕。
 async fn terminal_prompt(description: &str) -> Result<bool, anyhow::Error> {
     loop {
-        println!("\nPermission required for: {description}");
-        print!("Allow this action? [y/n]: ");
-        let _ = std::io::stdout().flush();
+        let question = format!("\nPermission required for: {description}\nAllow this action? [y/n]: ");
         let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
             let mut input = String::new();
-            let n = oh_my_moda_ui::stdin_gate::read_line(&mut input)?;
+            let n = oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input)?;
             Ok((n, input))
         })
         .await?;

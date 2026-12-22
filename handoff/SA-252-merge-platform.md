@@ -1,43 +1,43 @@
 **Task ID:** SA-252
-**PR:** #563 https://github.com/wusung/oh-my-moda/pull/563
-**分支：** SA-252-swe-20262131
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-252-swe-20262131
-**Head：** 6bb976b76a124938f011579884742988b33fb574
-**標題：** Redo：接入 code_conventions 系統提示片段，修復 AC-242-01／02
-**開立：** task_pr.py 2026-12-21 10:53:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #642 https://github.com/wusung/oh-my-moda/pull/642
+**分支：** SA-252-swe-20262252
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-252-swe-20262252
+**Head：** 355146bb88825c9fad67de122aeee3711c2a085e
+**標題：** Redo 命名偵測支援 JS／TS、Python，縮排改以每層增加量推算
+**開立：** task_pr.py 2026-12-23 02:01:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-252（Redo：驗收失敗退回，修正後重推）
-**分支：** SA-252-swe-20262131
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-252-swe-20262131
-**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-252-swe-20262131.md
-**提交：** `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-252-swe-20262131 log --oneline main..HEAD`
-9e2218bbe SA-252: Redo 接入 code_conventions 系統提示片段（REQ-242）
-6bb976b76 SA-252: 修復 code_conventions 偵測測試夾具與實作契約不符並編入測試模組
+**Task ID:** SA-252（Redo）
+**分支:** SA-252-swe-20262252
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-252-swe-20262252
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-252-swe-20262252.md
+**Commits（main..HEAD）:**
+```
+355146bb8 SA-252: Redo 命名偵測支援 JS／TS、Python，縮排改以每層增加量推算
+```
 
-**本次修正與原因：**
-review agent FAIL 指出測試 `segment_contains_detected_conventions_and_fixed_instructions`
-（code_conventions/prompt/tests.rs）以 JS `function add_numbers(...)` 當 snake_case 對照組，
-但 `detect_function_naming` 僅比對 Rust `fn <name>(`，兩檔皆命中不上，naming 偵測為
-`unclear`，斷言 `segment.contains("snake_case")` 失敗，使 `cargo test --workspace` 非全綠，
-違反 REQ-242 NFR-242-03。
+## 逐條對應退回原因（docs/acceptance/SA-252.md，2026-12-22 PM 判定）
+1. **#2 AC-242-02，JS／Python 偵測為 `naming = unclear`**：新檔 `naming.rs` 支援 Rust `fn`、JS／TS `function` 與類別方法、Python `def`。宣告須在行首，註解內的字樣不計。
+2. **#1n AC-242-01，類別方法為主的 2 空格專案誤判為 4 空格**：新檔 `indentation.rs` 改以「比前一個非空行多縮排多少」推算每層寬度。
+3. **證據不足或分歧時回 `unclear`（FR-242-03）**：新檔 `votes.rs` 要求候選取得至少三分之二的票。沒有證據的檔案不投票；原本這類檔案會投 Unknown，平手時由 HashMap 順序決定。
+4. **測試**：JS 與 Python 的 snake_case、JS camelCase、類別方法為主的 2／4 空格，另加分歧與無證據案例。
 
-修正：
-- 測試夾具改為 Rust `fn add` / `fn add_numbers`，與 `detect_function_naming` 僅比對 `fn`
-  的文件化契約一致；naming 偵測為 `snake_case`、縮排偵測為 2 空格，斷言通過。
-- `prompt.rs` 補上 `#[cfg(test)] mod tests;`：測試檔此前未編入建置，CI 抓不到。
-- 修同檔編譯錯誤：`tempfile::temp_dir()` → `tempfile::tempdir()`、`&dir` → `dir.path()`、
-  `Vec<(String, &str)>` 轉為 `&[(&str, &str)]` 傳入 `write_git_repo_with_files`。
-- 未動實作邏輯：agent.rs 接入（--bare 時略過）與 prompt.rs 片段內容不變，AC-242-01/02/03
-  維持。
+## 行為說明
+- 單一小寫單字（`add`）同時符合 snake_case 與 camelCase，不再當作 snake_case 的證據；只有這類函式的專案顯示 `unclear`。
+- JS／TS 的 PascalCase 函式視為元件或建構函式，不投票。
 
-**本機驗證：** `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast`
-code_conventions 全綠（含原失敗項）。僅餘 6 個 auth 環境變數測試失敗（`OMMD_AUTH_TOKEN`/
-`OMMD_API_KEY` 預期差異），與 main 預期差異相同、預先存在，與本改動無關，不在此
-任務範圍修改。
+## 驗證
+- `cargo check --workspace --tests` 通過。
+- `cargo test --workspace --no-fail-fast` 分成 `--lib --bins --examples`、`--test '*'`、`--doc` 三份執行，全部 exit 0、0 failed。
+- `module_lint.py`：MODULE-LINT OK。
+- 以本機 debug 執行檔在沙盒跑 `tests/acceptance/SA-252.sh`：1、1n、2、3 全 PASS，exit 0。
 
-**驗收條件：** AC-242-01／02 以 stub 記錄的 system prompt 含偵測結果為準（P2 與 P4
-對照組排除泛用文字）；AC-242-03 不自動修改既有檔案格式。分類：實作缺陷，不屬其他
-任務，無阻塞條件，全部實作。
+## 驗收條件
+- AC-242-01（含 1n）：2 空格專案的 system prompt 顯示 `indent = 2 spaces`。
+- AC-242-02：snake_case 專案顯示 `naming = snake_case`，camelCase 對照組顯示 `naming = camelCase`。
+- AC-242-03：不自動改動既有檔案格式（未改動此行為）。
 
-**已合入：** PR #563 ff7ad12b547f6aaf9b15e57ebc85342a5f70cc1a（pr_merge.py）
+## 未做
+- 箭頭函式與其他語言（Go、Java、Kotlin 等）的專用命名規則：PM 裁決由 lead 決定是否納入，目前沒有納入的決定。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
