@@ -102,3 +102,10 @@ PM 以三版實測確認 1d 屬實（v0.10.0-rc.2 也相同）。它是既有缺
 「之後（rel-triage）」一節改為：不對 rc.18 重跑，等 rc.19 部署後跑整輪回歸。
 
 其他腳本缺少 `SHELL` 而誤報的風險：遇到時再處理，現在不需盤點。
+
+### qa（2026-12-23）：兩件事完成
+
+1. `82b77396c`：1d 移到 `D-159.sh`，加測切回 Default；`SA-095.sh` 只印 `INFO 1d 由 D-159 追蹤`。v0.8.0-rc.18：SA-095 exit 0；D-159 的 4、5 FAIL（5 的前提是切換後曾含 Concise 區段）。假程式正確版全 PASS，「切不回 Default」的版本只有 5 FAIL。
+2. `3e8a735be`、`7d5116383`：`D-160.sh`，結果見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-160-v0.8.0-plan-switch-rel-triage.md 的 Reply。
+
+log：`/home/ubuntu/Workspace/ommd-sandbox/d159-160/`
