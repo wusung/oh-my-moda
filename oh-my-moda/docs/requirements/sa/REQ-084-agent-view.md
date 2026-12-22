@@ -25,7 +25,7 @@ Agent view（`claude agents`）是管理背景會話（background sessions）的
 - FR-084-05：`Ctrl+X` 停止選中會話；2 秒內再按 `Ctrl+X` 刪除會話（含其 worktree？否——worktree 清理由 rm 語義處理，見 REQ-062）。
 - FR-084-06：篩選：`a:`／`s:`／`n:` 前綴過濾；`Ctrl+S` 切換依狀態/依目錄分組；`Ctrl+F` 依名稱尋找（v2.1.288+ 行為）。
 - FR-084-07：`--json` 必須輸出機器可讀的會話清單（id、name、status、cwd、created、PR 連結），供腳本消費；`--cwd` 限定範圍；`--permission-mode`/`--model`/`--effort`/`--agent` 設定新背景會話預設值。
-- FR-084-08：背景會話預設在隔離 worktree 中工作；`worktree.bgIsolation: "none"` 可停用；會話跨程序重啟存活（supervisor 重連），閒置逾時（約 1 小時）自動停止，pinned 除外。
+- FR-084-08：背景行程的常駐、等待核准、狀態、接回與閒置停止，以 REQ-036 FR-036-11～20 為正本（D-120）；本條只新增 worktree、釘選與跨重啟重連。背景會話預設在隔離 worktree 中工作；`worktree.bgIsolation: "none"` 可停用；會話跨程序重啟存活（supervisor 重連），閒置逾時（約 1 小時）自動停止，pinned 除外。
 - FR-084-09：會話需要輸入或完成時必須發出終端機通知；`←`（空提示）必須能從會話內直接進入 agent view。
 - FR-084-10：`/config defaultToAgentsView=true` 時，裸 `claude` 直接進入 agent view。
 
@@ -45,6 +45,7 @@ Agent view（`claude agents`）是管理背景會話（background sessions）的
 - AC-084-07：會話需要權限確認時，未附加的使用者在終端機收到通知；`Space` peek 顯示等待內容。
 
 # 相依
+- REQ-036-background（背景行程生命週期、狀態與接回機制的正本；本 REQ 是其上的介面）。
 - REQ-062-background-session-commands（`agents/attach/logs/stop/rm/respawn` 指令面；本 REQ 為其 TUI 對應物，行為須一致）。
 - REQ-006-subagents、REQ-061-fork-session（背景會話的 fork 語義）、REQ-040-from-pr（PR/MR 連結資料源）。
 - REQ-011-config-layers（`defaultToAgentsView`、`worktree.bgIsolation`）。
@@ -58,4 +59,4 @@ M2 — 多代理並行是 oh-my-moda 核心場景之一；建議與 REQ-062、wo
 - ommd 的「背景會話」儲存位置與清理策略（沿用 Claude Code 預設 ~/.claude 還是獨立目錄）？
 - supervisor 常駐程序的生命週期管理（誰啟動、如何升級、與 ommd 更新的互動）？
 - 與 Herdr 的 pane/tab 模型如何對齊（agent view 列出 ommd 背景會話 vs Herdr 管理的 moda 會話，兩套會話是否互通）？
-- `claude --bg` 的 flag 面（`--bg` 本身）不在本 REQ；建議獨立補一份 `--bg` REQ 或併入 REQ-062。
+- `claude --bg` 的 flag 面（`--bg` 本身）不在本 REQ。——已解決：正本為 REQ-036（D-118）。

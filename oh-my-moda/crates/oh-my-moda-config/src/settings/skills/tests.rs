@@ -20,8 +20,8 @@ fn managed_overrides_win_per_skill() {
         skill_overrides: pairs.iter().map(|(n, o)| (n.to_string(), *o)).collect(),
         ..Settings::default()
     };
-    let mut base = with(&[("a", SkillOverride::On), ("b", SkillOverride::NameOnly)]);
-    overlay_managed(&mut base, &with(&[("a", SkillOverride::Off)]));
-    assert_eq!(base.skill_overrides["a"], SkillOverride::Off);
-    assert_eq!(base.skill_overrides["b"], SkillOverride::NameOnly);
+    let file = with(&[("a", SkillOverride::On), ("b", SkillOverride::NameOnly)]);
+    let merged = overlay_managed(&file, &with(&[("a", SkillOverride::Off)]));
+    assert_eq!(merged.skill_overrides["a"], SkillOverride::Off);
+    assert_eq!(merged.skill_overrides["b"], SkillOverride::NameOnly);
 }

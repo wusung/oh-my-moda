@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
-use oh_my_moda_model::{error::http_status_of, thinking};
+use oh_my_moda_model::{error::fallback_status_of, thinking};
 use crate::tool::Tool;
 use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
@@ -1085,12 +1085,14 @@ impl AgenticLoop {
         }
 
         let mut last_status: Option<u16> = None;
-        for (name, model, chain_index) in candidates {
+        // FR-168-24：後面還有可用候選時，同一模型的 5xx 只重試 2 次就切換。
+        let last_usable = candidates.iter().rposition(|(_, model, _)| model.is_some());
+        for (i, (name, model, chain_index)) in candidates.into_iter().enumerate() {
             let Some(model) = model else {
                 turn.failures.push((name.clone(), "model switch unsupported".to_string()));
                 continue;
             };
-            match self.generate_once(&model, formatted_prompt, tool_definitions).await {
+            match self.generate_once(&retry_scope(model, Some(i) < last_usable), formatted_prompt, tool_definitions).await {
                 Ok(generation) => {
                     if chain_index.is_some() {
                         if turn.last_served.as_deref() != Some(name.as_str()) {
@@ -1108,7 +1110,7 @@ impl AgenticLoop {
                         if let Some(to) = oh_my_moda_model::safeguard::detect_switch(&err, &name) {
                             if let Some(alt_model) = self.model.with_model(&to) {
                                 eprintln!("notice: model-safeguard-switch from={name} to={to}");
-                                match self.generate_once(&alt_model, formatted_prompt, tool_definitions).await {
+                                match self.generate_once(&retry_scope(alt_model, Some(i) < last_usable), formatted_prompt, tool_definitions).await {
                                     Ok(generation) => return Ok(generation),
                                     Err(err2) => {
                                         turn.failures.push((name.clone(), format!("safeguard alternative {to} failed: {err2}; original: {err}")));
@@ -1119,7 +1121,7 @@ impl AgenticLoop {
                             }
                         }
                     }
-                    match http_status_of(&err) {
+                    match fallback_status_of(&err) {
                         Some(status) if (500..=599).contains(&status) => {
                             turn.failures.push((name.clone(), format!("HTTP {status}")));
                             last_status = Some(status);
@@ -1145,6 +1147,10 @@ impl AgenticLoop {
             .join(", ");
         Err(anyhow::anyhow!("all fallback models exhausted ({summary})"))
     }
+}
+/// 告知重試模組此模型之後是否還有 fallback 候選（FR-168-24）。
+fn retry_scope(model: Arc<dyn Model>, has_next: bool) -> Arc<dyn Model> {
+    if has_next { model.with_fallback_next().unwrap_or(model) } else { model }
 }
 #[cfg(test)]
 mod tests;

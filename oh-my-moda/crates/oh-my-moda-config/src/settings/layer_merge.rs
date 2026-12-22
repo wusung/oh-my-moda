@@ -5,9 +5,12 @@
 //! 每層先各自分段解析（壞欄位只丟該欄並警告），再深合併：物件遞迴、純量高層覆蓋、
 //! 陣列串接去重（`fallbackModel` 例外：整體取代，REQ-174 FR-174-04）。
 //! managed 層不在此合併，由 `merge_and_validate` 依既有規則處理。
-use super::{FallbackParse, Settings, SettingsSource};
+use super::{FallbackParse, ModelSettings, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
+use crate::credentials::{config_key, DEFAULT_PROVIDER};
+use crate::permission_gate::GateValue;
 use anyhow::{Context, Result};
 use serde_json::{Map, Value};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 /// 合併後的非 managed 層：(最高已載入層的 layer 標籤, 路徑, settings, fallback)。
@@ -52,34 +55,113 @@ pub(crate) fn merge_layer(base: &mut Map<String, Value>, over: Map<String, Value
     }
 }
 
-/// 將 managed 層「已設定」的欄位覆蓋進 file 層底座（managed 為最上層）。
-/// 僅當 managed 欄位與預設值不等時才覆蓋，故 managed 未設的鍵仍取 file 層。
-/// 權限三組、tools 3 組、pluginRedirects、policy 四鍵、fallbackModel 不在此處處理，
-/// 由 `merge_and_validate` 依現行規則單獨合併（managed-only 鍵與權限驗證沿用現行）。
-pub(crate) fn overlay_managed(base: &mut Settings, managed: &Settings) {
+/// 單一設定層的原始 JSON 中「有設定」的鍵（只存鍵名，不存值）：頂層鍵與 `permissions.<子鍵>`。
+/// 解析失敗的欄位、`null` 與空物件不算有設定。
+#[derive(Debug, Clone, Default)]
+pub struct LayerKeys(HashSet<String>);
+
+impl LayerKeys {
+    /// `obj` 須已經 `normalize_default_mode` 正規化（`defaultMode` → `mode`）。
+    pub(super) fn collect(obj: &Map<String, Value>, failures: &[String]) -> Self {
+        let mut obj = obj.clone();
+        strip_failed(&mut obj, failures);
+        let is_set = |v: &Value| !v.is_null() && v.as_object().is_none_or(|m| !m.is_empty());
+        let mut keys: HashSet<String> =
+            obj.iter().filter(|(_, v)| is_set(v)).map(|(k, _)| k.clone()).collect();
+        if let Some(Value::Object(perms)) = obj.get("permissions") {
+            keys.extend(perms.iter().filter(|(_, v)| is_set(v)).map(|(k, _)| format!("permissions.{k}")));
+        }
+        Self(keys)
+    }
+
+    fn has(&self, key: &str) -> bool {
+        self.0.contains(key)
+    }
+}
+
+/// 以 file 層為底、managed 層逐鍵優先，回傳合併結果（D-100）。
+/// 「managed 有沒有設定」看原始鍵是否存在（[`LayerKeys`]），故明確設成預設值也以 managed 為準。
+/// 各區段維持整段覆蓋；與預設值不同者（含 `sandbox: {}` 這類 serde 預設與 `Default` 不同的區段）照舊覆蓋。
+/// tools 3 組、pluginRedirects、policy 四鍵、fallbackModel、inferenceIdpOidc 由 `merge_and_validate` 單獨合併。
+pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
+    let mut base = file.clone();
     let def = Settings::default();
     macro_rules! overlay {
-        ($field:ident) => {
-            if managed.$field != def.$field {
+        ($($field:ident: $key:literal),+ $(,)?) => {$(
+            if managed.layer_keys.has($key) || managed.$field != def.$field {
                 base.$field = managed.$field.clone();
             }
-        };
+        )+};
     }
-    overlay!(model);
-    overlay!(keybindings);
-    overlay!(hooks);
-    overlay!(skills);
+    overlay! {
+        auto_mode: "autoMode",
+        checkpoint: "checkpoint",
+        context: "context",
+        hooks: "hooks",
+        keybindings: "keybindings",
+        output_style: "outputStyle",
+        providers: "providers",
+        sandbox: "sandbox",
+        skills: "skills",
+        statusline: "statusLine",
+        vim: "vim",
+        worktree: "worktree",
+    }
+    overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
+    overlay_model(&mut base.model, managed);
+    overlay_permissions(&mut base.permissions, managed);
     base.skill_overrides.extend(managed.skill_overrides.clone());
-    overlay!(context);
-    overlay!(worktree);
-    overlay!(sandbox);
-    overlay!(vim);
-    overlay!(checkpoint);
-    overlay!(statusline);
-    overlay!(output_style);
-    overlay!(auto_mode);
-    overlay!(providers);
-    overlay!(disable_auto_mode);
+    base
+}
+
+/// 裸字串只覆蓋名稱；物件的空字串欄位視為未設，取 file 層。
+/// 例外：managed 給了金鑰（`model.api_key` 或 `providers.moda.apiKey`，同 `config_key` 的兩個來源）時，
+/// endpoint 只看 managed（未給＝空字串，走既有預設）。
+/// 專案設定檔可由 repo 內容控制，沿用其 endpoint 會把組織金鑰送往任意端點。
+fn overlay_model(base: &mut ModelSettings, settings: &Settings) {
+    let managed = &settings.model;
+    if managed.from_bare_string || !managed.name.is_empty() {
+        base.name = managed.name.clone();
+        base.from_bare_string = managed.from_bare_string;
+    }
+    if !managed.endpoint.is_empty() || config_key(settings, DEFAULT_PROVIDER).is_some() {
+        base.endpoint = managed.endpoint.clone();
+    }
+    if !managed.api_key.is_empty() {
+        base.api_key = managed.api_key.clone();
+    }
+}
+
+/// 純量逐鍵以 managed 為準；allow／deny／ask 串接，managed 在前。
+fn overlay_permissions(base: &mut PermissionsSettings, managed: &Settings) {
+    let (m, keys) = (&managed.permissions, &managed.layer_keys);
+    if keys.has("permissions.mode") {
+        base.mode = m.mode;
+    }
+    if keys.has("permissions.prompts") {
+        base.prompts = m.prompts;
+    }
+    if keys.has("permissions.denyInsteadOfPrompting") {
+        base.deny_instead_of_prompting = m.deny_instead_of_prompting;
+    }
+    if keys.has("permissions.plansDirectory") || keys.has("permissions.plans_directory") {
+        base.plans_directory = m.plans_directory.clone();
+    }
+    if keys.has("permissions.block_writes_outside_working_directories") {
+        base.block_writes_outside_working_directories = m.block_writes_outside_working_directories;
+    }
+    overlay_gate(&mut base.disable_bypass_permissions_mode, &m.disable_bypass_permissions_mode);
+    overlay_gate(&mut base.disable_auto_mode, &m.disable_auto_mode);
+    base.allow = [m.allow.as_slice(), &base.allow].concat();
+    base.deny = [m.deny.as_slice(), &base.deny].concat();
+    base.ask = [m.ask.as_slice(), &base.ask].concat();
+}
+
+/// 閘門 any-true-wins（REQ-173）：managed 的 `false` 不解除 file 層已啟用的閘門。
+fn overlay_gate(base: &mut GateValue, managed: &GateValue) {
+    if matches!(managed, GateValue::On | GateValue::Ambiguous(_)) {
+        *base = managed.clone();
+    }
 }
 
 /// `Option<T>` 欄位的 managed/file 優先合併：managed 層若存在則取其值（`None`＝該層明確未設），
@@ -140,6 +222,21 @@ pub(super) fn read_obj(path: &Path) -> Result<Map<String, Value>> {
         Value::Object(m) => Ok(m),
         _ => anyhow::bail!("settings 檔頂層必須是 JSON 物件：{}", path.display()),
     }
+}
+
+/// 讀取並分段解析 managed 設定檔；`model` 物件可省略欄位，缺的補空字串（＝未設）。
+/// 只放寬 managed：file 層若也可省略，專案檔只寫 endpoint 就會與使用者層的 api_key 深合併，造成金鑰外送。
+pub(super) fn read_managed(path: &Path) -> Result<ParsedSettings> {
+    const FIELDS: [&str; 3] = ["name", "endpoint", "api_key"];
+    let mut obj = read_obj(path)?;
+    if let Some(Value::Object(model)) = obj.get_mut("model")
+        && FIELDS.iter().any(|k| model.contains_key(*k))
+    {
+        for k in FIELDS {
+            model.entry(k).or_insert_with(|| Value::String(String::new()));
+        }
+    }
+    Ok(Settings::from_obj(obj, path))
 }
 
 /// 載入並深合併所有非 managed 層。回傳 (合併層, fail-closed 來源)。
@@ -207,5 +304,7 @@ pub(super) fn merge_paths(
     (layer, fail_src)
 }
 
+#[cfg(test)]
+mod managed_tests;
 #[cfg(test)]
 mod tests;

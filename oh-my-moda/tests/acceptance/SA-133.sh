@@ -15,9 +15,11 @@ ROOT="$SB/acc-sa133-$(date +%s%N)"; mkdir -p "$ROOT/proj" "$ROOT/out" || exit 2
 export HOME="$SB/SA-133-home"; mkdir -p "$HOME/.ommd"; echo '{}' > "$HOME/.ommd/settings.json"
 export OMMD_API_KEY="sa133-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 export OMMD_MODEL="stub-sa133"
+export CLAUDE_CODE_MAX_RETRIES=1   # D-106 起 500 預設重試 10 次，1b 會等到分類器 30 秒總時限；須在上面清除 CLAUDE_CODE_* 之後設
 LOG="$ROOT/requests.jsonl"; MODEF="$ROOT/clsmode"; WPATH="$ROOT/proj/w.txt"
 
-# stub：分類器請求（body 含 "permission classifier"）依 $MODEF 回 unparseable／allow／deny／500；
+# stub：分類器請求（body 含提示開頭 "You are a permission classifier"）依 $MODEF 回 unparseable／allow／deny／500；
+#   不可只比對 "permission classifier"：D-070（c4d756534）起拒絕訊息也含這個詞，會隨 tool_result 進入主迴圈請求而誤判
 # 主迴圈：最後使用者訊息文字含 PING → PONG-OK；最後訊息含 tool_result → 文字 SA133-DONE；否則 tool_use write $WPATH
 cat > "$ROOT/stub.py" <<'PY'
 import json, sys, http.server
@@ -39,7 +41,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}"
         body = raw.decode("utf-8", "replace"); req = json.loads(raw); model = req.get("model", "stub-sa133")
-        cls = "permission classifier" in body
+        cls = "You are a permission classifier" in body
         mode = open(MODEF).read().strip() if cls else ""
         with open(LOG, "a") as f: f.write(json.dumps({"path": self.path, "classifier": cls, "mode": mode, "stream": bool(req.get("stream"))}) + "\n")
         if cls and mode == "500":
