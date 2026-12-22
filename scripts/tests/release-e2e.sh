@@ -903,7 +903,7 @@ g worktree remove --force "$FW"; g worktree remove --force "$BWB"; g branch -q -
 rel --plan-picks 0.2.0
 chk "RF release.sh 把 RELEASE-v0.2.0-zt905 的合併歸本線（與 batch_branch_of 一致）"  out_has "RELEASE-v0.2.0"
 rel
-chk "RF forward-merge 挑回本線：不衝突、出 rc.3、內容不變"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.3 " <<<"$1" && git -C "$2" show v0.2.0-rc.3:oh-my-moda/crates/oh-my-moda-cli/src/zt905.rs | grep -qx line=fix' _ "$OUT" "$R"
+chk "RF forward-merge 挑回本線：不衝突、內容與 rc.2 相同 → 不出 rc（RELEASE-empty-rc）"  bash -c 'grep -q "RELEASE SKIP v0.2.0 內容相同，不出 rc" <<<"$1" && ! git -C "$2" rev-parse -q --verify refs/tags/v0.2.0-rc.3 >/dev/null && git -C "$2" show v0.2.0-rc.2:oh-my-moda/crates/oh-my-moda-cli/src/zt905.rs | grep -qx line=fix' _ "$OUT" "$R"
 
 echo "== RG merge-guard 第 4 項：RELEASE-v*／*-backport-v* 改 .github／scripts 或非新增檔單檔 >300 行 → FAIL 拆單（GUARD_FIX_MAX_LINES 可調）"
 mkbr() { # <分支> <基底> <動作…>：從基底開分支、執行動作（在 worktree 內）、commit
@@ -1102,6 +1102,83 @@ OUT=$(cd "$R" && bash scripts/backport-register.sh --seal "$k902-backport-v0.2.0
 chk "ID sha 鍵 backport 封存"                               last_re "^BACKPORT OK $k902-backport-v0\\.2\\.0 "
 rel --plan-picks 0.2.0
 chk "ID sha 鍵 backport 的合併不在本線待挑 → BACKPORT-REJECT"  out_has "$k902-backport-v0.2.0 的鍵 $k902 不是本線待挑的合併（不屬本線（"
+
+echo "== ER 內容相同不出 rc（RELEASE-empty-rc，2026-12-23：forward-merge 挑回 v0.8.0 與 rc.17 無差異卻出了 rc.18）；未結案且屬本線的 REGRESS 單才不等間隔；每條線開跑前重讀計畫"
+fresh er
+task ZT-901 swe-1 a.rs "A v1"; rel
+chk "ER 前置 v0.2.0-rc.1"                                  last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+for t in ZT-905 ZT-907; do   # 兩個先修本線的 backport（main 尚無該修正）→ rc.2
+  OUT=$(cd "$R" && bash scripts/backport-register.sh "$t" 0.2.0 2>&1); BW=$R-wt/$t-backport-v0.2.0
+  printf 'line=fix-%s\n' "$t" > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/$t.rs"; git -C "$BW" add -A; git -C "$BW" commit -q -m "$t: 修本線"
+  OUT=$(cd "$R" && bash scripts/backport-register.sh --seal "$t-backport-v0.2.0" 2>&1); g worktree remove --force "$BW"; done
+rel
+chk "ER 前置 backport → v0.2.0-rc.2"                       last_re '^RELEASE PASS v0\.2\.0-rc\.2$'
+task ZT-906 swe-1 b.rs "B v1"; rel
+chk "ER 前置 開放線 v0.3.0-rc.1（從 main 切，沒有 backport 內容）"  bash -c 'grep -q "RELEASE PASS v0.3.0-rc.1" <<<"$1" && ! git -C "$2" cat-file -e v0.3.0-rc.1:oh-my-moda/crates/oh-my-moda-cli/src/ZT-905.rs' _ "$OUT" "$R"
+fwd() { # <TaskID>：RELEASE-v0.2.0-<id> 從 main 開、cherry-pick -x backport commit、一般批次合入 main → 合併 sha
+  local fw=$R-wt/fw-$1 bwb; g worktree add -q -b "RELEASE-v0.2.0-$1" "$fw" main; git -C "$fw" cherry-pick -x "$1-backport-v0.2.0" >/dev/null
+  BN=$((BN+1)); bwb=$R-wt/batch-$BN; g worktree add -q -b "batch-$BN" "$bwb" main
+  git -C "$bwb" merge -q --no-ff "RELEASE-v0.2.0-$1" -m "Merge branch 'RELEASE-v0.2.0-$1' into batch-$BN"; g merge -q --ff-only "batch-$BN"
+  g worktree remove --force "$fw"; g worktree remove --force "$bwb"; g branch -q -D "batch-$BN"
+  g log --merges --format=%H --grep "^Merge branch 'RELEASE-v0.2.0-$1'" main | head -1; }
+m5=$(fwd ZT-905); rc2=$(tagc v0.2.0-rc.2); np=$(grep -c . "$G/push.log")
+rel
+chk "ER 無差異：v0.2.0 印內容相同、不出 rc"                out_has "RELEASE SKIP v0.2.0 內容相同，不出 rc（套用 1 項後 tree 與 v0.2.0-rc.2 相同"
+chk "ER 無差異：沒有 v0.2.0-rc.3，最新 rc 仍是 rc.2"       bash -c '! git -C "$1" rev-parse -q --verify refs/tags/v0.2.0-rc.3 >/dev/null' _ "$R"
+chk "ER 無差異：release/v0.2.0 留在 rc.2"                  br_is_tag release/v0.2.0 v0.2.0-rc.2
+chk "ER 無差異：並行槽仍是 0.2.0-rc.2（回歸／驗收判定維持有效）"  side_is 0.2.0 0.2.0-rc.2
+chk "ER 無差異：forward-merge 記為已含在 rc.2（合併清單承載＝rc.2）"  grep -qx "$m5 $rc2" "$(MANIF v0.2.0-rc.2)"
+chk "ER 無差異：沒有推 release/v0.2.0"                     bash -c '! tail -n +$(( $2 + 1 )) "$1" | grep -q "^push --branch release/v0.2.0 "' _ "$G/push.log" "$np"
+chk "ER 無差異：patrol.log 記內容相同"                      grepf "$R/docs/coordination/patrol.log" "v0.2.0 內容相同，不出 rc"
+chk "ER 較新的線照挑（v0.3.0 有差異 → 新 rc 含 ZT-905 修正）"  bash -c 'grep -q "RELEASE PASS v0.3.0-rc.2" <<<"$1" && git -C "$2" show v0.3.0-rc.2:oh-my-moda/crates/oh-my-moda-cli/src/ZT-905.rs | grep -qx line=fix-ZT-905' _ "$OUT" "$R"
+rel
+chk "ER 重跑：v0.2.0 沒有新的相關變動（已記為含在 rc.2，不重試）"  out_has "RELEASE SKIP v0.2.0 沒有新的相關變動"
+rel --dry-check
+chk "ER --dry-check 不再 WOULD-RUN"                         bash -c '! grep -q "WOULD-RUN" <<<"$1"' _ "$OUT"
+# 混合：無差異的 forward-merge（ZT-907）＋真修正（ZT-901 A v2）→ 照常出 rc
+m7=$(fwd ZT-907); task ZT-901 swe-2 a.rs "A v2"
+rel
+chk "ER 混合：出 v0.2.0-rc.3 含 A v2"                      bash -c 'grep -q "RELEASE PASS v0.2.0-rc.3" <<<"$1" && git -C "$2" show v0.2.0-rc.3:oh-my-moda/crates/oh-my-moda-cli/src/a.rs | grep -qx "A v2"' _ "$OUT" "$R"
+chk "ER 混合：rc.3 合併清單含 ZT-907 forward-merge"        grep -q "^$m7 " "$(MANIF v0.2.0-rc.3)"
+# sha 鍵 backport、內容維持 rc 現狀（D-123 型：main 的修正與本線衝突，功能已在 rc）→ 待出版只有無差異的 backport → 不出 rc
+task ZT-901 swe-3 a.rs "A v3"; m3=$(mergeof ZT-901 swe-3); k3=${m3:0:12}
+OUT=$(cd "$R" && bash scripts/backport-register.sh "$k3" 0.2.0 2>&1); BW=$R-wt/$k3-backport-v0.2.0
+git -C "$BW" commit -q --allow-empty -m "ZT-901: 維持 rc 現狀"; bh=$(git -C "$BW" rev-parse HEAD)
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal "$k3-backport-v0.2.0" 2>&1); g worktree remove --force "$BW"
+chk "ER sha 鍵無差異 backport 封存"                        last_re "^BACKPORT OK $k3-backport-v0\\.2\\.0 "
+rc3=$(tagc v0.2.0-rc.3); rel
+chk "ER sha 鍵無差異 backport：v0.2.0 不出 rc"              bash -c 'grep -q "RELEASE SKIP v0.2.0 內容相同，不出 rc" <<<"$1" && grep -qF "backport $2-backport-v0.2.0" <<<"$1" && ! git -C "$3" rev-parse -q --verify refs/tags/v0.2.0-rc.4 >/dev/null' _ "$OUT" "$k3" "$R"
+chk "ER sha 鍵無差異 backport：合併記為含在 rc.3、登記 backport head"  bash -c 'grep -qx "$2 $3" "$1" && grep -qx "$3 $4-backport-v0.2.0 $5" "$6"' _ "$(MANIF v0.2.0-rc.3)" "$m3" "$rc3" "$k3" "$bh" "$(ST)/release/same-tree-backports"
+chk "ER sha 鍵：v0.3.0 照挑 A v3"                           bash -c 'git -C "$1" show "$(git -C "$1" tag -l "v0.3.0-rc.*" | sort -V | tail -1):oh-my-moda/crates/oh-my-moda-cli/src/a.rs" | grep -qx "A v3"' _ "$R"
+rel --plan-picks 0.2.0
+chk "ER sha 鍵：--plan-picks 不再列 backport／PICK（不擋、不重觸發）"  bash -c 'grep -q "PLAN-PICKS v0.2.0 picks=0 reverts=0" <<<"$1" && ! grep -q "BACKPORT-REJECT" <<<"$1"' _ "$OUT"
+rel
+chk "ER sha 鍵：重跑沒有新的相關變動"                       out_has "RELEASE SKIP v0.2.0 沒有新的相關變動"
+# 間隔例外：已結案的 REGRESS 單不算；別條線的未結案單不算；本線未結案單才不等間隔
+task ZT-901 swe-4 a.rs "A v4"; h20=$(g rev-parse --short=9 "v0.2.0-rc.3^{commit}"); h30=$(g rev-parse --short=9 "$(lastrc 0.3.0)^{commit}")
+relint() { OUT=$(cd "$R" && RELEASE_MIN_INTERVAL=7200 bash "$R/scripts/release.sh" 2>&1); echo "    \$ release.sh（間隔 120 分）→ $(tail -1 <<<"$OUT")"; }
+regt() { printf '**Task ID:** REGRESS-%s\n\n## Reply\n%s\n' "$1" "$2" > "$R/handoff/REGRESS-$1-triage.md"; touch -d "@$(( $(date +%s) + 5 ))" "$R/handoff/REGRESS-$1-triage.md"; }
+relint
+chk "ER 間隔：沒有回歸單 → v0.2.0 等間隔"                   out_has "RELEASE SKIP v0.2.0 距 v0.2.0-rc.3 未滿 120 分鐘"
+regt "$h20" '**結案：** rc.3 回歸重跑 PASS'
+relint
+chk "ER 間隔：已結案的本線 REGRESS 單（補寫結論）不算 → 仍等間隔"  out_has "RELEASE SKIP v0.2.0 距 v0.2.0-rc.3 未滿 120 分鐘"
+rm -f "$R/handoff/REGRESS-$h20-triage.md"; regt "$h30" '調查中'
+relint
+chk "ER 間隔：別條線（v0.3.0）的未結案 REGRESS 單不算"       out_has "RELEASE SKIP v0.2.0 距 v0.2.0-rc.3 未滿 120 分鐘"
+rm -f "$R/handoff/REGRESS-$h30-triage.md"; regt "$h20" '已派修正單'
+relint
+chk "ER 間隔：本線未結案 REGRESS 單 → 不等間隔出 rc.4"       out_has "RELEASE PASS v0.2.0-rc.4"
+rm -f "$R/handoff/REGRESS-$h20-triage.md"
+# 每條線開跑前重讀計畫：v0.2.0 推送途中 PM 納入 DEVELOP-REGRESS 修正到 v0.3.0 → v0.3.0 這一輪就採用
+task "DEVELOP-REGRESS-37237a7" swe-4 dr.rs "develop regress fix"; mD=$(g log --merges --format=%H --grep "^Merge branch 'DEVELOP-REGRESS-37237a7-swe-4'" main | head -1)
+task ZT-901 swe-5 a.rs "A v5"
+printf 'printf "# 出版計畫（e2e）\\n\\n**納入：** %s@0.3.0\\n" > "%s/docs/releases/next.md"; git -C "%s" add docs/releases/next.md; git -C "%s" commit -q -m "release plan: e2e 途中納入" -- docs/releases/next.md\n' "${mD:0:12}" "$R" "$R" "$R" > "$G/plan-hook.sh"
+sed -i "2i [ \"\${2:-}\" = release/v0.2.0 ] && [ -f \"$G/plan-hook.sh\" ] && { bash \"$G/plan-hook.sh\"; rm -f \"$G/plan-hook.sh\"; }" "$R/scripts/push-remote.sh"
+rel
+chk "ER 重讀計畫：hook 已在 v0.2.0 推送時執行"              bash -c '[ ! -e "$1" ] && git -C "$2" show main:docs/releases/next.md | grep -qF "**納入：** $3@0.3.0"' _ "$G/plan-hook.sh" "$R" "${mD:0:12}"
+chk "ER 重讀計畫：v0.2.0 出 rc.5（不含 DEVELOP-REGRESS）"    bash -c 'grep -q "RELEASE PASS v0.2.0-rc.5" <<<"$1" && ! git -C "$2" cat-file -e v0.2.0-rc.5:oh-my-moda/crates/oh-my-moda-cli/src/dr.rs' _ "$OUT" "$R"
+chk "ER 重讀計畫：v0.3.0 同一輪採用途中納入的 DEVELOP-REGRESS"  bash -c 'git -C "$1" cat-file -e "$(git -C "$1" tag -l "v0.3.0-rc.*" | sort -V | tail -1):oh-my-moda/crates/oh-my-moda-cli/src/dr.rs"' _ "$R"
 
 echo "== NC 全程：本機不編譯（使用者 2026-12-10）——所有案例都沒有呼叫 cargo"
 chk "NC 假 cargo 從未被呼叫（$E_LOG/cargo.log 不存在）"     fmissing "$E_LOG/cargo.log"

@@ -228,6 +228,7 @@ line_state() {
     cur=$(g rev-parse -q --verify "refs/heads/$br" || g rev-parse -q --verify "$head^{commit}") || continue   # 封存後分支被刪：以登記的 head 為準（2026-12-17 SA-070）
     [ "$cur" != "$BASE" ] || continue
     g merge-base --is-ancestor "$cur" "$BASE" && continue   # 已合入本線（head 是基底的祖先）
+    [ -s "$RFLAGS/same-tree-backports" ] && python3 -I "$ROOT/scripts/py/rc_same_tree.py" absorbed --root "$ROOT" --ledger "$RFLAGS/same-tree-backports" --base "$BASE" --head "$cur" && continue   # 內容相同未出 rc 時已記為含在基底 rc（RELEASE-empty-rc）
     g merge-base --is-ancestor "$BASE" "$cur" || { BPERR+="$br 不是從目前基底 $BASETAG（${BASE:0:7}）開出（基底已改變，例：rc.1 成功後切點→rc.1；請從新基底重開並 --seal；本線不再需要：backport-register.sh --unseal $br）；"; continue; }
     [ "$cur" = "$head" ] || { BPERR+="$br head ${cur:0:7} 與登記的 ${head:0:7} 不符（登記後又有改動，請重新 --seal）；"; continue; }
     mb=$(g merge-base "$head" main); [ "$mb" = "$CUT" ] || { BPERR+="$br 與 main 的 merge-base ${mb:0:7} ≠ 切點 ${CUT:0:7}（backport 分支不得合併 main）；"; continue; }
@@ -557,7 +558,8 @@ release_line() {
     [ "${ct:-0}" -gt "$lt_ts" ] && { lt_ts=$ct; last="v$x 切點"; }; done; fi
   wait_s=$(( lt_ts + RELEASE_MIN_INTERVAL - $(date +%s) ))
   if [ "$kind" = pending ]; then
-    hot=$(find "$HANDOFF_DIR" -maxdepth 1 \( -name "RELEASE-fail-v$ver-rc.*-triage.md" -o -name 'REGRESS-*-triage.md' \) -newermt "@$lt_ts" 2>/dev/null | head -1)
+    # 不等間隔：本線新的 RELEASE-fail 單；REGRESS 單只算未結案、屬本線的（RELEASE-empty-rc：在已結案的回歸單補寫結論觸發了空的 v0.8.0-rc.18）
+    hot=$(python3 -I "$ROOT/scripts/py/release_hot.py" --dir "$HANDOFF_DIR" --ver "$ver" --since "$lt_ts" --lines "$(for x in $PENDING; do echo "$x ${RCC[$x]:-}"; done)" 2>/dev/null)
     [ "$wait_s" -le 0 ] || [ -n "$hot" ] || [ -n "${RELEASE_NOW:-}" ] || [ -n "$FWD" ] \
       || { echo "RELEASE SKIP v$ver 距 $last 未滿 $(( RELEASE_MIN_INTERVAL/60 )) 分鐘（還要 $((wait_s/60)) 分鐘）"; return 0; }
   elif [ "$kind" = open ]; then
@@ -628,6 +630,11 @@ release_line() {
       while read -r c x; do [ -n "$c" ] && NEWM[$c]=$x; done < <(base_manifest)
       apply_items; say "v$rc：$BASETAG＋cherry-pick ${#PICKS[@]} 項（${pk:-無}）、revert ${#REVS[@]} 項（${rv:-無}）" ;;
   esac
+  # 內容相同（RELEASE-empty-rc，2026-12-23）：套用後 tree＝基底 rc → 不推、不打 tag、分支留在基底；套用的合併（含無差異的 backport）記為已含在基底 rc
+  #   （合併清單＋same-tree-backports 登記），之後不再挑、不擋；指紋記成功（同一狀態不重試）。凍結線 rc.1 尚未成功（基底＝切點）不適用
+  if [ "$kind" = pending ] && [ -z "$BASECUT" ] && x=$( { for c in "${!NEWM[@]}"; do echo "m $c ${NEWM[$c]}"; done; printf 'p %s\n' "${PICKS[@]}"; } | python3 -I "$ROOT/scripts/py/rc_same_tree.py" absorb --wt "$WT" --base "$BASE" --tag "$BASETAG" --mani "$MANI" --ledger "$RFLAGS/same-tree-backports" 9>&-); then
+    g worktree remove --force "$WT" >/dev/null 2>&1; g branch -f "$B" "$BASE" >/dev/null 2>&1; echo "$CT" >> "$COORD/.release-done"
+    say "v$ver $x"; echo "RELEASE SKIP v$ver $x"; return 0; fi
   SHA=$(git -C "$WT" rev-parse HEAD); R=${SHA:0:7}
   ci_build_test; x=$?   # CI（推 $B、等 run）是唯一判定，本機不編譯（使用者 2026-12-10）；gitleaks、GitHub tag 落後在內部走 fail()
   [ "$x" = 3 ] && return 0
@@ -700,8 +707,8 @@ results=(); LOGF=$COORD/release-last.log; [ -n "$DRY" ] && LOGF=/dev/null
 run() { local r; r=$( (release_line "$@") 2>&1 | tee -a "$LOGF" | tail -1 ); results+=("$r"); echo "$r"; [[ $r == "RELEASE PASS"* ]] && FWD=1
   [[ $r == "RELEASE PASS"* || $r == "RELEASE FAIL"* ]] && load_lines; true; }   # 出版改變了 tag／切點紀錄 → 父 shell 重新推導版號線（審查 M5）
 [ -n "$DRY" ] || : > "$LOGF"
-for v in $PENDING; do run "$v" pending; done   # 迴圈用開始時的清單；開放線與 hotfix 用重新載入後的狀態
-run "$OPEN" open
+for v in $PENDING; do [ -n "$DRY" ] || { pt=$(g show main:docs/releases/next.md 2>/dev/null); [ "$pt" = "$PLAN_TEXT" ] || { PLAN_TEXT=$pt; load_lines; }; }; has "$PENDING" "$v" && run "$v" pending; done   # 迴圈用開始時的清單；每條線開跑前重讀 main 上的計畫（RELEASE-empty-rc：中途加的納入要給後面的線用）
+[ -n "$DRY" ] || { pt=$(g show main:docs/releases/next.md 2>/dev/null); [ "$pt" = "$PLAN_TEXT" ] || { PLAN_TEXT=$pt; load_lines; }; }; run "$OPEN" open   # 開放線與 hotfix 用重新載入後的狀態
 while read -r st hv hb HFIDS; do
   if [ "$st" = OK ]; then run "$hv" hotfix "$hb"; else r="RELEASE SKIP $hv $hb $HFIDS"; results+=("$r"); echo "$r"; fi
 done < <(hotfix_plan)
