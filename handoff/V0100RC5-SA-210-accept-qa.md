@@ -37,3 +37,5 @@
 
 - `SA-210.sh`：14 PASS、1 FAIL、1 SKIP。`SA-210-turn.sh`（新增，6fbc70cf4）：第 1 次 30 PASS、1 FAIL，第 2 次 31 PASS、0 FAIL。第 1 次的 FAIL 是腳本把毫秒算進秒差，修正後整支重跑。
 - 逐項輸出、log 與 rc.4 對照見 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-210.md 最後一節。
+
+**Done：** PM 判定 PASS（2026-12-23），SA-210 改為 Done；左右鍵歸 SA-303。
