@@ -24,6 +24,13 @@ fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
     }
 }
 
+#[derive(Default)]
+struct PrintStats {
+    num_turns: u64,
+    input_tokens: u64,
+    output_tokens: u64,
+}
+
 pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
     resume_without_prompt(&mut args, resolved_session); // D-008: 無 prompt 的非互動續接
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence); // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
@@ -115,12 +122,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let session_id_out = active_session
             .map(|u| u.to_string())
             .unwrap_or_else(|| Uuid::new_v4().to_string());
-        #[derive(Default)]
-        struct PrintStats {
-            num_turns: u64,
-            input_tokens: u64,
-            output_tokens: u64,
-        }
         let stats = std::sync::Arc::new(std::sync::Mutex::new(PrintStats::default()));
         let started = std::time::Instant::now();
         // REQ-043：--print 預設 host（CC 預設）；無 --permission-prompt-tool 時需要核准的呼叫直接拒絕。D-057：-p 套用 --permission-mode。
@@ -132,33 +133,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
         print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
-        // D-101: `--print` (`-p`, incl. stream-json) also honours
-        // `--plugin-dir`/`--plugin-url` (CC parity). Validated + downloaded
-        // above (default.rs:40-69); load into the agent before registry plugins
-        // so explicitly-specified plugins take precedence and name collisions
-        // skip the registry load. Safe mode skips (validated + skipped above).
-        if !args.safe_mode {
-            if let Some(plugin_dir) = args.plugin_dir.as_deref() {
-                match print_agent.load_plugin_dir(plugin_dir) {
-                    Ok(n) => eprintln!("Loaded {n} plugin(s) from {plugin_dir}"),
-                    Err(e) => {
-                        eprintln!("Error: --plugin-dir {plugin_dir}: {e}");
-                        std::process::exit(1);
-                    }
-                }
-            }
-            if let Some(zip) = downloaded_plugin.as_ref() {
-                let path = zip.path().to_string_lossy().into_owned();
-                let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
-                match print_agent.load_plugin_dir(&path) {
-                    Ok(n) => eprintln!("Loaded {n} plugin(s) from {source}"),
-                    Err(e) => {
-                        eprintln!("Error: --plugin-url {source}: {e}");
-                        std::process::exit(1);
-                    }
-                }
-            }
-        }
+        // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
+        load_print_plugins(&mut print_agent, &args, &downloaded_plugin);
         crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
         load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
@@ -308,6 +284,38 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         let strict_mcp_config = args.strict_mcp_config; let is_teleport = args.teleport.is_some();
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
+    }
+}
+
+/// D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`
+///（與 Claude Code 對等）。目錄驗證與封存下載已由 caller 完成（default.rs 前段）；safe mode 直接跳過。
+fn load_print_plugins(
+    print_agent: &mut Agent,
+    args: &Args,
+    downloaded_plugin: &Option<tempfile::NamedTempFile>,
+) {
+    if args.safe_mode {
+        return;
+    }
+    if let Some(plugin_dir) = args.plugin_dir.as_deref() {
+        match print_agent.load_plugin_dir(plugin_dir) {
+            Ok(n) => eprintln!("Loaded {n} plugin(s) from {plugin_dir}"),
+            Err(e) => {
+                eprintln!("Error: --plugin-dir {plugin_dir}: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    if let Some(zip) = downloaded_plugin {
+        let path = zip.path().to_string_lossy().into_owned();
+        let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
+        match print_agent.load_plugin_dir(&path) {
+            Ok(n) => eprintln!("Loaded {n} plugin(s) from {source}"),
+            Err(e) => {
+                eprintln!("Error: --plugin-url {source}: {e}");
+                std::process::exit(1);
+            }
+        }
     }
 }
 
