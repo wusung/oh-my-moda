@@ -61,3 +61,5 @@ fe05fb7ee D-103: 併入 main 並解衝突（D-100、D-106）
 - `-p --tools` 不移除其他預設工具是既有缺口，本 PR 只處理 `Skill`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #612 5a2a7a4bb132f5c8ec764a8c26ae46c709c2c114（pr_merge.py）
