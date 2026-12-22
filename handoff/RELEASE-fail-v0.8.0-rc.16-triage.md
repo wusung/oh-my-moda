@@ -62,7 +62,7 @@ SA-043-backport-v0.10.0：已 seal `BACKPORT OK SA-043-backport-v0.10.0 d52280ad
 
 rel-swe 名額：rel-swe-20262198 已開工（SA-180 forward-merge），rel-swe-20262194 SA-180-backport-v0.8.0 已完成（tab 移除）。名額 1/2 使用中，等 rel-swe-20262198 完成後再派剩餘 forward-merge。
 
-新阻斷 SA-258：Background 已更新為 SA-258（cherry-pick 34538a7 到 release/v0.8.0 衝突）。需建立 backport 分支 SA-258-backport-v0.8.0（從 v0.8.0-rc.15 開）、派 rel-swe 執行 `git cherry-pick -m 1 34538a7` 並解決衝突（login.rs、settings.rs、module-baseline.json 等）、cargo test 0 failure、seal，再 forward-merge 到 main。等 rel-swe 名額釋放後派工。
+新阻斷 SA-258：Background 已更新為 SA-258（cherry-pick 34538a7 到 release/v0.8.0 衝突）。backport 分支 SA-258-backport-v0.8.0 已建立（基底 v0.8.0-rc.15，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-258-backport-v0.8.0/oh-my-moda），交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-258-backport-v0.8.0-rel-swe-20262199.md` 已寫好（rel-swe-20262199）。但 rel-swe 名額已滿 2/2（rel-swe-20262198 working SA-180 forward-merge；rel-swe-20262174 done 待推進器關 tab），無法立即開 tab。等 rel-swe 名額釋放後，以 swe-20262199 開 tab 派交接單，執行 `git cherry-pick -m 1 34538a7` 並解決衝突（login.rs、settings.rs、scripts/module-baseline.json 等）、cargo test 0 failure、seal，再 forward-merge 到 main（RELEASE-v0.8.0-sa258-cherrypick）。
 
 RELEASE-fail-v0.9.0-rc.5：SA-180-backport-v0.9.0 已完成並封存（2ec9f100c3a7，--allow-sensitive），出版阻斷解除，無需進一步動作。
 REGRESS-ce675cd8a：判定為 NIM HTTP 429 環境問題，非程式碼回歸；不派 rel-swe，請 rel-pm 登錄 defect。

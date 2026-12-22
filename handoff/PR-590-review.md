@@ -18,4 +18,14 @@
 5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `c4e1fe4db524f7c170bd8d4c2225c8bf8b62642f`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-590-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
-## Reply（review 判定寫在此行之後）
+## Reply（review 判定寫在此行之下）
+
+審查摘要（SA-210 / PR #590，head c4e1fe4db524f7c170bd8d4c2225c8bf8b62642f）：
+全部 15 個異動檔皆為提示符／底部區統一相關，未混入 D-102 或其他非本任務檔；無巢狀重複目錄、無備份／暫存檔、無衝突標記、無憑證，亦未碰 scripts/py/pr_policy.py 等資源類／策略面路徑。唯一非提示符字串的異動為 SA-210.sh 開場歡迎訊息「Welcome to Claude Code！」→「Welcome to oh my jet！」，與 main 上已合併的 rebrand 行為一致（welcome/tests.rs 已斷言「oh my jet」且不含「Claude Code」），對應 REQ-207 AC-207-01，非範圍外雜異。
+
+REQ-207 2026-12-22 修訂版與本分支逐字對齊：AC-207-11 已從「> 」改為「❯ 」，render.rs prompt()/input_prompt() 與全部等候提示符的測試斷言（d018×3、d088、sa074×2、sa201×4、sa202、session_name、SA-210.sh、sa210_pty.py）皆限定為「❯ 」，未放寬為「> 」與「❯ 」二者皆可。repl_bottom_prompt 仍呼叫 statusline::before_prompt（SA-096 before_prompt 觸發點保留，sa096_statusline 四測試不退化）；interactive_loop 拆出 bottom_status_line 與 print_bottom_status 兩輔助函式，單一函式行數降至 module-baseline.json 寫入的 230（235→230，與 commit 所述一致）。前分支 sa096_statusline NEWFAIL 的根因已在 9be65f2eb 修復並反映於本 head。
+
+無明顯正確性缺陷、未刪除既有行為、未吞錯誤、未改 scripts／hooks（僅 module-baseline.json 基準值），可合入。
+
+**Head：** c4e1fe4db524f7c170bd8d4c2225c8bf8b62642f
+**Review：** PASS
