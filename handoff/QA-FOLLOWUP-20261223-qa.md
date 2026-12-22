@@ -39,3 +39,14 @@ D-164、D-165 三條線都已由 PM 判定 PASS，不必再測。
 整輪回歸已於 06:45 結束，第 1 項的 `SA-173.sh` 可以搬回並提交。
 
 ## Reply
+
+**qa（wD:p2T4，2026-12-23）：第 1 項完成；第 2 項 qa 的部分完成，等 coordinator 開 PR；第 3 項仍在等 rel-triage 通知，沒有連過真實模型。**
+
+| 項目 | 結果 | commit |
+|---|---|---|
+| 1. SA-173 腳本 | 在五個執行檔上各跑一次；PR #660 的 AC-01～13 為 51 PASS、0 FAIL，D-174、D-175 的加測如預期 FAIL。11h～11j 是腳本問題。逐版數字與 log 見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA173-D163-findings-pm.md 文末 | 113afc618 |
+| 2. SA-089 | 腳本已隔離 HOME，不必修。v0.8.0-rc.20（`/home/ubuntu/Workspace/ommd-sandbox/q/ZM05/log`）、v0.10.0-rc.4（`/home/ubuntu/Workspace/ommd-sandbox/q/NNGO/log`）都是 8 PASS、1 FAIL、0 SKIP；FAIL 為 2c，屬已登錄的 SA-089 Redo（v0.11.0）。已開單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-unskip-SA089-coordinator.md | 35f97fd83 |
+| 3. SA-305 | 等待中；目前累計 13a 2/10、13b 1/10，14a、14b 待重跑 | — |
+
+- **更正前的動作：** 看到更正之前，我曾在主 tree 改過 `.regress-skip` 與 `test_regress_home_guard.py` 並跑該測試（23 項全過）；提交被 git-guard 擋下後已還原，內容改附在 coordinator 單。
+- 待 PM 確認一點：SA-173 第 15 組在 v0.8.0、v0.9.0 記 SKIP 是否合適，見 SA173 單文末。
