@@ -268,7 +268,36 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 ### 互動模式啟動畫面（SA-210）
 
-啟動時顯示歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色；對話區／輸入區／底部列等佈局與視覺呈現對齊 Claude Code。
+啟動時顯示歡迎訊息，助手回應以 `● ` 開頭；對話區／輸入區／底部列等佈局與視覺呈現對齊 Claude Code。啟動時與空白 Enter 後都不會列出建議指令。
+
+### 進度列與完成列（SA-210 / REQ-207）
+
+模型工作中（含工具執行），輸入框上方顯示進度列，回合結束後消失：
+
+```
+✶ Cruising…
+✻ Cruising… (12s · ↓ 635 tokens)
+✽ Cruising… (1m 5s · ↓ 3.2k tokens · still thinking)
+```
+
+- 收到模型回應前只有符號與動詞；收到後加上時間與輸出 token 數。時間從送出訊息起算，含等待與工具執行。
+- token 數在回應途中是估算值，每則訊息結束後改用端點回報的實際值，同一回合內不會變小。
+- 模型 thinking 時依該段 thinking 的時間顯示 `thinking`、`still thinking`（10 秒起）、`thinking more`（20 秒起）、`thinking some more`（30 秒起）；結束後顯示 `thought for 10s` 約 2 秒。
+
+回合正常完成後，對話區印一列耗時與完成時刻：
+
+```
+✻ Navigated for 36s · done 9:54 PM
+```
+
+- 一次送出只印一列，`/goal` 自動接續的多次模型呼叫也算同一回合。按 Esc 中斷或 API 錯誤而結束的回合不印。
+- 在 `settings.json` 設 `showTurnDuration` 為 `false` 可關閉（預設 `true`）：
+
+```json
+{ "showTurnDuration": false }
+```
+
+- 終端太小而沒有固定底部區時，完成列仍會印；`-p` 與管線輸入的輸出不受影響。
 
 已知限制：輸入列不能用左右鍵、Home、End 移動游標（SA-303）。
 
@@ -530,7 +559,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - 啟動前保留純文字版本行與 `Type /help for available commands.` 行；Session 行、設定警告由既有 stderr 輸出。
 - 歡迎框標題為 `Welcome to oh my jet!`（`PRODUCT_NAME` 常數），不含 `Claude Code`。
 - 每列以 `console::measure_text_width` 補齊／以 `…` 截斷至固定 58 欄，左右邊框寬度一致；CJK 寬字元正確；非 UTF-8 locale 退回 ASCII 框線。
-- 建議清單為歡迎框下方獨立區塊，附編號，僅於啟動時印一次。
+- 啟動時不列出建議清單（FR-249-04）。
 - TTY 下 footer 與 prompt 分列且游標留在 prompt 後，送出後以 `\x1b[2K` 清除 footer 行；stdout 非 TTY 時 footer 獨立一行置於 prompt 上方；stdin 非 TTY 時無輸出。
 
 （對應 SA-255 / REQ-249）
