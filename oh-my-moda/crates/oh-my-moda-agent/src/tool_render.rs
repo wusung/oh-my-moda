@@ -184,6 +184,7 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
         "write" | "edit" | "read" | "fs" => str_arg("path"),
         "grep" | "glob" => str_arg("pattern").or_else(|| str_arg("query")),
         "webfetch" => str_arg("url"),
+        "Skill" => str_arg("skill"),
         "EnterWorktreeTool" => str_arg("name").or_else(|| str_arg("path")),
         "ExitWorktreeTool" => None,
         _ => str_arg("path")

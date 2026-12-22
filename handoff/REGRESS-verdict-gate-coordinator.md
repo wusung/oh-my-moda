@@ -49,3 +49,5 @@
 **Notes:** rel-triage 不改腳本，也沒有改動回歸報告。
 
 ## Reply
+
+**Received（coordinator 2026-12-23）：** 裁決如下。第 6 點已完成（#646 已併 main 重推，head 039b7e02a）。第 7 點由既有 PR #616（pr/release-lock-race：本輪已啟動出版時跳過 1b、取鎖失敗記 patrol.log）處理，待合入。第 1～4 點派背景修正：(1) 新增可稽核的「非產品回歸」登錄（triage／PM 寫入，含 rc、項目、理由、單號），release.sh 正式版檢查只扣除已登錄項；(2) 最近 N 份報告時好時壞的項目標「不穩定」，不算新失敗；(3) regress_pin.py finish 讀寫改 errors="surrogateescape"；(4) 規則 6b 回歸改為最舊待正式線優先、被新 rc 取代的回歸自動停止，並提供正式停止／暫緩指令。第 8、9 點另派：推進器與 task_pr.py open 略過／拒絕 `prep/*` 與含出版線合併的分支；共用 CARGO_TARGET_DIR 切換 worktree 的規則寫入派工規範並由 cargo-gate 提醒。完成後寫 Done。

@@ -2,9 +2,9 @@
 **PR:** #644 https://github.com/wusung/oh-my-moda/pull/644
 **分支：** D-113-swe-20262235
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-113-swe-20262235
-**Head：** 8b20d0f2f5cb0404046461cf48c03cc65d09785f
+**Head：** 579a1bb51564f11062de6d761d43080ecb834cbf
 **標題：** D-113: 未信任的專案設定不得把使用者金鑰送到其指定的 endpoint
-**開立：** task_pr.py 2026-12-23 04:51:26（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 06:23:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 問題
@@ -16,12 +16,13 @@
 - 信任方式：互動模式的信任提示、`OMMD_TRUST_WORKSPACE=1`（只限本次執行）、既有的信任清單。子程序不繼承該變數。
 - git worktree 以主 checkout 判定信任，並核對反向指標；判定過程只讀檔，不執行 git。
 
-## 本次更新：解與 main 的衝突
-- 原因：SA-180（PR #609）合入後，`Classifier::new` 改為接收已解析的模型名稱，與本分支改的是同一段。
-- 解法：簽名與模型解析採 main；模型用戶端仍經 `model_access::anthropic` 建立，分類器請求同樣受信任檢查。
-- git 沒有標成衝突、但編譯不過的一處：`model_access/tests.rs` 改用新簽名。
+## 本次更新：解與 main 的衝突（579a1bb51）
+- 原因：D-105（PR #655）合入後，在 `Classifier::new` 建構模型用戶端的同一段加上 `.without_thinking()`。衝突只在 `oh-my-moda-agent/src/classifier.rs`。
+- 解法：用戶端仍經 `model_access::anthropic` 建立（endpoint 信任檢查），再接 `.without_thinking()`（分類器請求不帶 `thinking`）。兩邊的行為都保留。
+- 移除不再使用的兩個 `use`，以及一行因此不再正確的註解。
 - 搜尋合併後的正式程式碼，沒有其他地方繞過 `model_access` 取得已儲存的金鑰。
-- 新增筆記 `docs/notes/swe/D-113.md`。
+- 筆記 `docs/notes/swe/D-113.md` 加一節。
+- 前一次更新（8b20d0f2f）解的是 SA-180（PR #609）對 `Classifier::new` 簽名的改動。
 
 ## 行為變更
 - 專案檔指定**非本機** endpoint、金鑰來自使用者層的既有用法（含 CI），現在必須先信任資料夾，或設定 `OMMD_TRUST_WORKSPACE=1`。
@@ -29,9 +30,9 @@
 
 ## 測試（合併後的程式碼）
 - `cargo check --workspace --tests`：rc=0。
-- `cargo test`（全 workspace，分兩組）：cli 1039 passed、其餘 crate 1313 passed，共 0 failed、4 ignored。
-- e2e `d113_endpoint_trust`：31 passed。修正前的程式碼跑其中 30 項有 24 項失敗（stub 收到假金鑰）。
-- `MODULE-LINT OK 592`。
+- `cargo test --no-fail-fast`（全 workspace，分兩組）：cli 1082 passed、其餘 crate 1355 passed，共 0 failed、4 ignored。
+- 其中 e2e `d113_endpoint_trust` 31 項、`d105_classifier_retry` 9 項全過。修正前的程式碼跑 `d113_endpoint_trust` 其中 30 項有 24 項失敗（stub 收到假金鑰）。
+- `MODULE-LINT OK 608`。
 
 ## 驗收條件
 AC-292-01～17、AC-292-19、AC-292-20。
@@ -41,7 +42,6 @@ FR-292-10／AC-292-18 屬 D-115。D-116 的 `env/subprocess.rs` 不在本 PR，�
 
 ## Commits
 Task ID D-113；分支 `D-113-swe-20262235`；worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-113-swe-20262235`
+- 579a1bb51 D-113: 併入 main，解 D-105 的分類器用戶端衝突
 - 8b20d0f2f D-113: 併入 main，解 SA-180 的 Classifier::new 衝突
 - 590ea3c36 D-113: 未信任的專案設定不得把使用者金鑰送到其指定的 endpoint
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
