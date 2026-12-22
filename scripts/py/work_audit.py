@@ -32,7 +32,8 @@
            REJECTED → 交接單的角色（-coordinator／-pm；輪數上限 `（輪數上限：交 lead` → lead，NEXT pr-round-limit）；FAIL → triage。其他 head 或外部帳號 → ORPHAN（沒有負責機制）。
            等 review（純 PR WAIT、無判定）且 statusCheckRollup 全部跑完（同一次 gh pr list 多取此欄）、review 佇列 REVIEW_MAX_AGE（2700 秒）內有動靜
            （.review-started 開工、review-verdict-* 判定、patrol.log 的 [review] start／review tab close，或 review tab 正在審）→ QUEUED，備註佇列位置
-           （review_queue.py；2026-12-20 #426～#428 依序等審被判 STALE）；佇列超過該時間沒動 → 照常 STALE。正在審的 PR 以開工時間算進展。
+           （review_queue.py；2026-12-20 #426～#428 依序等審被判 STALE）；佇列超過該時間沒動 → 照常 STALE。
+           `PR WAIT … 暫緩合併（` → QUEUED（PR 紀錄「**暫緩合併：**」行，2026-12-23 PR-HOLD；寫入者解除前不催，NEXT pr-hold）。正在審的 PR 以開工時間算進展。
            被取代：task PR 的 Task ID 另有編號較大的本 repo 帳號 OPEN task PR → lead（NEXT pr-superseded：以 scripts/py/pr_close.py --superseded-by 關閉；
            使用者 2026-12-13「非資源/決策的 PR ，自動請 sa/pm/lead 安排人員關」），優先於上列狀態。
   backlog  backlog Pending／Redo 且沒有 swe 在做（swe tab 的最新派工單、<ID>-* worktree 未合入、未合入的合併單分支、OPEN PR head <ID>-*、
@@ -123,6 +124,7 @@ NEXT = {
     "backlog-clarify": "依 CLARIFY-procedure-pm.md 釐清，Reply 寫 **釐清完成：**",
     "pr-review": "review tab 依 PR-<n>-review.md 寫判定（推進器規則 10b／10b-pr 會開 review tab）",
     "pr-user": "等使用者在 GitHub 按 Merge；必要時以【上報使用者】提醒",
+    "pr-hold": "PR 紀錄有「**暫緩合併：**」行（審查與 CI 照常、不合併）：解除條件成立時由寫入者（PM 裁決或 lead）移除該行，下一輪照常合併",
     "pr-pump": "推進器規則 10b／10b-pr 應已自動處理，請查 patrol.log 與 .pump/prq-scan",
     "pr-superseded": "已被 PR #{m} 取代（同一 Task ID 有較新的 OPEN task PR）：lead 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py {n} "
                      "--superseded-by {m} --reason \"由 #{m} 取代\"` 關閉（不需使用者；使用者 2026-12-13）",
@@ -700,6 +702,8 @@ def pr_owner(f, kind_state, n, head):
     s = kind_state or ""
     if s.startswith("PR WAIT") and "user-merge" in s:
         return "使用者", None, "pr-user", "pr-user"
+    if s.startswith("PR WAIT") and " 暫緩合併（" in s:   # PR 紀錄「**暫緩合併：**」（2026-12-23 PR-HOLD）：等解除條件，不催（QUEUED）
+        return "暫緩合併（寫入者 PM／lead 於解除條件成立時移除）", None, "pr-hold", "pr"
     if s.startswith("PR WAIT") and " conflict（" in s:
         return "swe（無 tab 時 lead）解衝突", ROLE_PANES["lead"], "pr-conflict", "pr"   # 逾時推 lead 派 swe（原 None → 每輪直接報 coordinator，2026-12-13 #37）
     if s.startswith("PR WAIT") or not s:
@@ -768,6 +772,8 @@ def audit_prs(f, items):
         if who == "review" and pane:   # 正在審它：開工時間算進展（卡住由 review_stuck 在 REVIEW_MAX_AGE 回收）
             rec = L.read_rec(f.ctx)
             it.progress = max(it.progress, int(rec[3]) if rec and rec[3].isdigit() else 0)
+        if not q and nx == "pr-hold":
+            q = f"暫緩合併中：{L.safe_text(st.split(' 暫緩合併（', 1)[-1], 160)}"
         if q:   # 已裁決續做／待解衝突、但 swe 名額已滿 → 排隊，不算逾時（2026-12-13 #66／#37 每輪被升級）
             it.status, it.note = "QUEUED", q
         items.append(it)

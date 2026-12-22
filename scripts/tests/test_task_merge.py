@@ -331,6 +331,33 @@ class TaskMerge(Repo):
         self.assertIn("CI 未完成", self.run_merge())
         self.assertFalse(self.merged())
 
+    # ── 暫緩合併（2026-12-23 PR-HOLD）──
+    def hold(self, on=True):
+        rec = L.task_record(self.ctx, self.BR)
+        t = rec.read_text()
+        line = "**暫緩合併：** 等 v0.10.0 backport 備妥（PM 裁決）\n"
+        rec.write_text(t + line if on else t.replace(line, ""))
+
+    def test_hold_waits_after_review_and_ci_then_merges_when_removed(self):
+        self.hold()
+        self.assertEqual(self.run_merge("check"), f"PR WAIT #60 https://github.com/me/repo/pull/60 {self.h}", "無判定：照常等 review（純 WAIT，推進器開 review tab）")
+        self.verdict("PASS")
+        for mode in ("check", "status", "run"):
+            last = self.run_merge(mode)
+            self.assertTrue(last.startswith(f"PR WAIT #60 https://github.com/me/repo/pull/60 {self.h} 暫緩合併（等 v0.10.0 backport 備妥（PM 裁決）；"), last)
+        self.assertFalse(self.merged())
+        self.hold(False)
+        self.assertEqual(self.run_merge("check"), "PR APPROVED #60")
+        self.assertTrue(self.run_merge().startswith("PR MERGED #60 "))
+
+    def test_hold_does_not_mask_ci_fail(self):
+        self.hold()
+        self.verdict("PASS")
+        self.ci(1, f"RUN 78 commit={self.h}\nJOB lint failure\nCI FAIL 78 job=lint\n")
+        with mock.patch("main_broken.main_state", return_value={"status": "pass", "sha": "b" * 40, "run": "901"}):
+            last = self.run_merge("check")
+        self.assertTrue(last.startswith("PR REJECTED #60 CI FAIL（run 78）"), last)
+
     def test_conflict_and_no_verdict_wait(self):
         self.assertEqual(self.run_merge(), f"PR WAIT #60 https://github.com/me/repo/pull/60 {self.h}")
         self.pr["mergeable"] = "CONFLICTING"

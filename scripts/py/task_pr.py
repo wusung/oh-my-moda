@@ -26,6 +26,7 @@ swe（moda agent）不得直接執行 gh 或設定 OMMD_PR_PUSH（git-guard）�
      說明結尾自動附「🤖 Generated with [Claude Code](https://claude.com/claude-code)」（已有就不重複）。
   6. 寫 PR 紀錄 handoff/<ID>-merge-platform.md（沿用合併單檔名：推進器的 swe／合併單狀態機照舊判讀「已交出」與「verify-fail 較新＝待修」；
      批次流程略過含 BODY_MARK 的紀錄）。開頭是腳本寫的欄位（**PR:**、**分支：**、**Worktree:**、**Head：**、**標題：**），之後是 PR 說明原文。
+     舊紀錄屬本分支且有「**暫緩合併：**」行（PM 裁決或 lead 寫入，2026-12-23 PR-HOLD）→ 重推時照抄到新紀錄末行（只有寫入者能解除）。
 之後：推進器規則 10b-pr 開 review tab 審查；merge-guard／CI／review 通過且分級 auto → 推進器推 platform 執行 pr-merge.sh，以 gh pr merge 合併（scripts/py/pr_merge.py；2026-12-12）；
   FAIL → handoff/<ID>-verify-fail.md → 推進器開 swe 在原分支修 → 再執行本腳本重推。
 最後一行：TASKPR OPEN #<n> <url> <head 40 位> | TASKPR FAIL <原因>（exit 0／1）
@@ -225,6 +226,14 @@ def open_pr(ctx, rid, branch=None, title=None, body=None, cwd=None):
              f"**Head：** {head}", f"**標題：** {title}",
              f"**開立：** task_pr.py {now}（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）", "",
              BODY_MARK, body.rstrip("\n") + "\n"]
+    try:
+        old_text = rec.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        old_text = ""
+    m = L.RECORD_BRANCH_RE.search(old_text)
+    hold = L.hold_line(old_text) if m and m.group(1) == branch else ""
+    if hold and L.hold_line(body) != hold:   # 重推保留 PM／lead 寫的「**暫緩合併：**」行（2026-12-23 PR-HOLD：只有寫入者能解除）
+        lines.append(f"**暫緩合併：** {hold}\n")
     tmp = rec.with_name(rec.name + ".tmp")
     tmp.write_text("\n".join(lines), encoding="utf-8")
     tmp.replace(rec)

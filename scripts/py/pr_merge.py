@@ -34,6 +34,8 @@
          （PENDING／ERROR → WAIT；失敗與 main 自己的失敗相同、或多分支共同失敗（main_broken.py）→ PR WAIT …，不退回；
          FAIL → verify-fail＋PR REJECTED … CI FAIL（run <id>）（先前曾因 main 壞掉 WAIT 的 head 附「併最新 main 重推」提示）；每輪重查，同一 head 重跑 CI（run id 改變）通過即恢復，
          2026-12-10 B6）；
+      ④' 暫緩合併（2026-12-23 PR-HOLD）：PR 紀錄（pr_lib.task_record）有「**暫緩合併：** <理由與解除條件>」行 → PR WAIT #<n> <url> <head> 暫緩合併（<理由>；…）
+         （①～④ 照常：merge-guard／衝突／review／CI 的退回不受影響；不分級、不回 APPROVED → 推進器不推 platform）；移除該行後下一輪照常往下；
       ⑤ PASS → 分級（pr_policy：資源類／策略面清單與 next.md／changelog.md → user-merge，其他 auto；2026-12-12）；mergeable 須為 MERGEABLE；
       ⑥ --check／--status → PR APPROVED；一般模式（只放行 platform tab 與推進器背景程序，review_merge_denied）→
          gh pr merge --merge --match-head-commit <head> --subject "Merge pull request #<n> from <owner>/<分支>"（lib-release.sh batch_merges 依此辨識任務）。
@@ -68,7 +70,7 @@ review 判定（所有 agent 共用使用者的 GitHub 帳號，GitHub 不允許
 失敗分兩類：持續性（--check／--status 也會看到：過期 PR 已合併、gh 未登入、PR 狀態不明、pr/* 作者不符）→ 交 triage，原因排除前不要重跑；
   暫時性（push、開 PR、合併、刪遠端分支、gh 查詢）→ 可重跑；連續 PR_FAIL_MAX（預設 3）次寫 handoff/BATCH-<id>-pr-fail-triage.md
   （pr/*：handoff/PR-<slug>-pr-fail-triage.md）交 triage。同一原因只記一次 log。
-最後一行：PR MERGED #<n> <merge commit 40 位> | PR APPROVED #<n>（--check／--status） | PR WAIT #<n> <url> <PR head 40 位>[ user-merge（敏感路徑：…）| pr-land：<pr-land.sh 最後一行>]
+最後一行：PR MERGED #<n> <merge commit 40 位> | PR APPROVED #<n>（--check／--status） | PR WAIT #<n> <url> <PR head 40 位>[ user-merge（敏感路徑：…）| 暫緩合併（<理由>；…）| pr-land：<pr-land.sh 最後一行>]
           | PR REJECTED #<n> <原因> <PR-<n>-review.md（批次 review agent 逐任務退回）| PR-<n>-review-fail-pm.md（交 PM）| PR-<n>-review-fail-coordinator.md>
           | PR NONE（--check／--status；pr/* 一律） | PR WAIT 尚未開 task PR（task／fix 一般模式沒有 PR） | PR FAIL <原因>（持續性…|暫時性…）
 """
@@ -567,6 +569,9 @@ class Merge:
             self.ci_failed(n, h, ci)
         if ci:
             return self.out(f"PR WAIT #{n} {self.url(n)} {h} {ci[1]}")
+        hold = L.merge_hold(ctx, self.B)   # 暫緩合併（2026-12-23 PR-HOLD）：審查與 CI 照常，通過也不合併、不回 APPROVED（推進器不推 platform）
+        if hold:
+            return self.out(f"PR WAIT #{n} {self.url(n)} {h} 暫緩合併（{L.safe_text(hold, 200)}；PR 紀錄 {L.task_record(ctx, self.B).name} 移除「**暫緩合併：**」行後下一輪照常合併）")
         cls, hits = self.policy()
         if cls == "user-merge":
             return self.user_merge(n, hits)

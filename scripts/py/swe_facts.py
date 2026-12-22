@@ -7,6 +7,7 @@
 階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜decide（尚無 commit、無未提交改動，且派工單 ## Reply 寫「請 lead 裁決／無變更」：交 lead 結案或重派，2026-12-14）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
       fix（退回檔比 PR 紀錄新）｜conflict（退回檔最新一段是衝突退回：「**退回原因：** 衝突」，pr_pump.py 寫；2026-12-10 B2）｜
       done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜unknown（推不出 Task ID）
+      PR 紀錄屬本分支且有「**暫緩合併：**」行（2026-12-23 PR-HOLD）、無未提交改動、已交出 → wait（附暫緩理由；退回 fix／conflict 仍優先），不判 handoff。
 規則順序（2026-12-20 SWEFACTS-desc-only-fix）：PR 紀錄屬本分支（**分支：**／**Worktree:**）且有「**已合入：**」→ wait（沒有 worktree 時含 handoff/archive/ 的紀錄 → done，不判 start）
   ＞ PR 紀錄 **Head：** ＝分支 HEAD、無未提交改動 → wait（不看派工單 mtime：swe 追加 ## Reply 不退回 handoff；退回檔比紀錄新、或 HEAD＝退回 head 且非「只改說明已修好」→ 仍 fix／conflict）
   ＞ 退回 head／mtime 判斷。「只改說明已修好」：退回檔最後一段是 merge-guard 退回且原因全屬「純文件／大量刪除」標記類，紀錄比退回檔新且說明含對應標記（「純文件」退回收「**純文件：** 是」或「**純設定：** 是」；task_guard.py 同一 regex，正本 pr_lib.py）。
@@ -275,9 +276,11 @@ def facts(ctx, lbl, cwds=()):
         merged = merged_line(mr) if own else ""
         if merged and (n == 0 or record_head(mr) == head):
             return ("wait", tid, f"PR 已合入（{mr}：**已合入：** {merged}），等收尾與出版；這段時間不要改分支、不要再 commit。")
+        hold = L.hold_line(read(mr)) if own else ""   # 暫緩合併（2026-12-23 PR-HOLD）：PR 已開、等解除條件 → wait，推進器照常關 tab 釋放名額
         opened = own and dirty == 0 and bool(head) and record_head(mr) == head   # 派工單之後被追加 Reply 也不退回 handoff
         if opened and not newer(vf, mr) and not (rejected_head(vf) == head and not label_fixed(vf, mr)):
-            return ("wait", tid, f"已開 task PR（紀錄 {mr}，head {head[:12]} 與分支一致），等 review／CI／合併；這段時間不要改分支（衝突或退回時推進器另行通知）。")
+            return ("wait", tid, f"已開 task PR（紀錄 {mr}，head {head[:12]} 與分支一致），等 review／CI／合併；這段時間不要改分支（衝突或退回時推進器另行通知）。"
+                    + (f"暫緩合併中（**暫緩合併：** {hold}）：通過後也不合併，解除後推進器照常合併。" if hold else ""))
         if (handed() or opened) and newer(vf, mr) and last_section_conflict(vf):
             return ("conflict", tid, f"task PR 與 main 衝突（衝突退回單 {vf}），GitHub 無法合併。下一步：先在 worktree 併 main：`git -C {wt} merge main`（不要 rebase／force），"
                     f"解衝突（Edit 工具改檔，保留 main 既有程式碼；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過）→ `git -C {wt} commit`（訊息含 {tid}）→ "
@@ -288,6 +291,9 @@ def facts(ctx, lbl, cwds=()):
         if (handed() or opened) and rejected_head(vf) == head and head and not label_fixed(vf, mr):
             return ("fix", tid, f"分支 HEAD 與上次被退回的 head 相同（{vf} 最後一段）：沒有修正就重推，會以同一理由再被退回。下一步：Read {vf} 最後一段 → 在 {wt} 修正"
                     f"（task PR 不得改 handoff/：`git -C {wt} checkout main -- <列出的 handoff 檔>`，main 沒有的檔 `git -C {wt} rm`）→ commit（訊息含 {tid}）→ 在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推。")
+        if hold and dirty == 0 and (opened or handed()):
+            return ("wait", tid, f"已開 task PR 且暫緩合併（紀錄 {mr}：**暫緩合併：** {hold}）；審查與 CI 照常，解除前不合併。"
+                    "這段時間不要改分支；tab 可關，解除後由推進器照常合併（退回時另行通知）。")
         if dirty > 0:
             return ("dev", tid, f"{wt} 有 {dirty} 個未 commit 的改動。下一步：改完後本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過，再 git -C {wt} commit（CI 仍為最終判定）（訊息含 {tid}）。")
         if n == 0 and handed():
