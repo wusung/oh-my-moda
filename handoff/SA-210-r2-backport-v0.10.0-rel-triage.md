@@ -50,3 +50,4 @@
 - `goal_loop.rs` 解法：保留 v0.10.0 的 `goal::evaluate` 與錯誤處理，只加「評估期間保留進度列」；不帶入 D-106 的 `agent_interrupt_config`、`original_message`，所以評估期間仍不可中斷。
 - `HistoryRecorder::output_tokens()` 目前只有 `bottom_bar/progress.rs` 使用，該檔刪除後可一併移除。
 - rc.3 出版後：派 rel-swe，worktree 與分支名不含 `-backport-v`。
+- **同批合入：** main 的 D-137 測試修正（分支 `RELEASE-v0.10.0-d137-test`，單 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-v0.10.0-d137-test-rel-swe-20262244.md）先備妥、不開 PR。本輪 backport 備妥並通知 lead 時一併放行，讓兩者進同一個 rc，避免多出只改測試的 rc.4（pm 2026-12-23）。合入前以 merge-tree、合入後以 `--plan-picks 0.10.0` 確認不衝突。

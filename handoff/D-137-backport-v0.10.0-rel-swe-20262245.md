@@ -24,9 +24,10 @@
 2. 先不改測試，執行 `cargo test -p oh-my-moda-cli --test d137_mcp_project_approval`，貼失敗輸出。預期正好是上述 2 項；不同就停下通知 rel-triage。
 3. 用 Edit 改 `oh-my-moda/crates/oh-my-moda-cli/tests/d137_mcp_project_approval.rs` 的 `Sandbox::new()`，在 `sb.write_mcp_json(&sb.proj());` 前加：
    ```rust
-           // v0.10.0 沒有 SA-305：伺服器在工具呼叫時才啟動；指定的 managed 檔不存在時所有工具呼叫都被拒絕，斷言會失去意義。
+           // 指定的 managed 檔不存在時所有工具呼叫都被拒絕，「不得執行」的斷言會失去意義。
            write_json(&sb.root.path().join("managed.json"), &json!({}));
    ```
+   這兩行（含註解）要逐字相同：main 另有同內容的 PR，文字不同會在挑回時衝突。不要帶入 v0.9.0 backport 的提示符改動。
    若還有其他項目失敗，查明原因並通知 rel-triage，不要放寬斷言。
 4. 重跑 d137（5 項全過），再跑 module_lint 與完整測試；`--lib --bins`、`--test '*'`、`--doc` 可分開執行。
 5. `git commit --amend --no-edit` 併入測試改動，保留 cherry picked 行，並在訊息加一行說明測試差異。確認最後只有一個 commit。
