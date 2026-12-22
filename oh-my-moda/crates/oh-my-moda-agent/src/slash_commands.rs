@@ -724,6 +724,22 @@ impl SlashCommandHandler {
         // 暫存 agent 用完即丟；背景審查要登記在本 handler 的佇列。
         temp_agent.skill_manager.background_reviews = self.background_reviews.clone();
 
+        // D-102：同步主會話的 skill_manager（loaded_skills + config.paths）到 temp agent，
+        // 讓斜線命令能找到經 --plugin-dir / --plugin-url / registry 載入的外掛技能。
+        // SlashCommandHandler 與 SkillManager 同模組，可存取私有欄位 loaded_skills。
+        {
+            let live_agent = agent_clone.lock().expect("Failed to lock agent");
+            temp_agent.skill_manager.config.paths = live_agent.skill_manager.config.paths.clone();
+            for (name, loaded_skill) in &live_agent.skill_manager.loaded_skills {
+                temp_agent.skill_manager.loaded_skills.insert(
+                    name.clone(),
+                    LoadedSkill {
+                        definition: loaded_skill.definition.clone(),
+                    },
+                );
+            }
+        }
+
         // Delegate to the temporary agent's handle_slash_command method.
         let result = temp_agent.handle_slash_command(input).await?;
         match result {

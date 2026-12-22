@@ -91,12 +91,12 @@ impl AgentTool {
 
 #[async_trait]
 impl Tool for AgentTool {
-    fn name(&self) -> &'static str {
-        "Agent"
+    fn name(&self) -> String {
+        "Agent".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Launch a new agent to handle complex, multi-step tasks. Each agent type has specific capabilities and tools available to it."
+    fn description(&self) -> String {
+        "Launch a new agent to handle complex, multi-step tasks. Each agent type has specific capabilities and tools available to it.".to_string()
     }
 
     /// 副本／Agent 工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。

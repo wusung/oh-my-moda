@@ -51,8 +51,8 @@ struct FixedTool {
 
 #[async_trait]
 impl Tool for FixedTool {
-    fn name(&self) -> &'static str { "bash" }
-    fn description(&self) -> &'static str { "fixed result" }
+    fn name(&self) -> String {  "bash".to_string() }
+    fn description(&self) -> String {  "fixed result".to_string() }
     fn input_schema(&self) -> Value {
         json!({"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]})
     }

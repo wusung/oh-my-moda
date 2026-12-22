@@ -112,12 +112,12 @@ impl ExitWorktreeTool {
 
 #[async_trait]
 impl Tool for ExitWorktreeTool {
-    fn name(&self) -> &'static str {
-        "ExitWorktreeTool"
+    fn name(&self) -> String {
+        "ExitWorktreeTool".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Exit the current git worktree: return to the original working directory and remove the worktree."
+    fn description(&self) -> String {
+        "Exit the current git worktree: return to the original working directory and remove the worktree.".to_string()
     }
 
     fn input_schema(&self) -> Value {

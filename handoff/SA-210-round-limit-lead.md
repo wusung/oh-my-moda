@@ -44,3 +44,13 @@
 - Backlog SA-210：Status 改為 Pending（排除到下一版）
 - merge-platform：已移至 `handoff/archive/SA-210-merge-platform.md`
 - exclude-pm：`handoff/SA-210-exclude-pm.md` 已建立，等待 PM 以 release-plan.sh 排除
+
+## 退回第 4 次（head 9be65f2eb8b654388730eab50f1250712790ecba）
+**來源：** 推進器：分支 `SA-210-swe-20262165` 的 PR #590 第 4 次退回：review agent FAIL
+**先前退回的 head：** 541bb3e6c79a、67af953e289a、7e592d8a5407（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 2818ccb6415b2b08f3a90e2eb4b26a5633f7f3db）
+**來源：** 推進器：分支 `SA-210-swe-20262165` 的 PR #590 第 5 次退回：CI FAIL（run 51003164059）
+**先前退回的 head：** 541bb3e6c79a、67af953e289a、7e592d8a5407、9be65f2eb8b6（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

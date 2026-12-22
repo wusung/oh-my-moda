@@ -15,12 +15,12 @@ impl FsTool {
 
 #[async_trait]
 impl Tool for FsTool {
-    fn name(&self) -> &'static str {
-        "fs"
+    fn name(&self) -> String {
+        "fs".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "A tool for interacting with the file system. Supports read, write, and list operations. Prefer over bash commands for file system operations."
+    fn description(&self) -> String {
+        "A tool for interacting with the file system. Supports read, write, and list operations. Prefer over bash commands for file system operations.".to_string()
     }
 
     fn input_schema(&self) -> Value {

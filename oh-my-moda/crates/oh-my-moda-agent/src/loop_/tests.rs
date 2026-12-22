@@ -52,11 +52,11 @@ impl Model for MockModel {
 struct TestTool;
 #[async_trait]
 impl Tool for TestTool {
-    fn name(&self) -> &'static str {
-        "test_tool"
+    fn name(&self) -> String {
+        "test_tool".to_string()
     }
-    fn description(&self) -> &'static str {
-        "A test tool for verification"
+    fn description(&self) -> String {
+        "A test tool for verification".to_string()
     }
 
     fn input_schema(&self) -> Value {
@@ -284,8 +284,8 @@ struct CountingTool {
 
 #[async_trait]
 impl Tool for CountingTool {
-    fn name(&self) -> &'static str { "bash" }
-    fn description(&self) -> &'static str { "Counts invocations" }
+    fn name(&self) -> String { "bash".to_string() }
+    fn description(&self) -> String { "Counts invocations".to_string() }
     fn input_schema(&self) -> Value {
         json!({ "type": "object", "properties": { "command": { "type": "string" } }, "required": ["command"] })
     }
@@ -419,8 +419,8 @@ async fn test_tool_invoke_failure_continues_loop() {
     struct FailingTool;
     #[async_trait]
     impl Tool for FailingTool {
-        fn name(&self) -> &'static str { "failing_tool" }
-        fn description(&self) -> &'static str { "A tool that always fails" }
+        fn name(&self) -> String { "failing_tool".to_string() }
+        fn description(&self) -> String { "A tool that always fails".to_string() }
         fn input_schema(&self) -> Value {
             json!({ "type": "object", "properties": {}, "required": [] })
         }

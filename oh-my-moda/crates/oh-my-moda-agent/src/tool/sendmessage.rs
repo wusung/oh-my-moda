@@ -22,12 +22,12 @@ impl SendMessageTool {
 
 #[async_trait]
 impl Tool for SendMessageTool {
-    fn name(&self) -> &'static str {
-        "sendmessage"
+    fn name(&self) -> String {
+        "sendmessage".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Send a message to a subagent"
+    fn description(&self) -> String {
+        "Send a message to a subagent".to_string()
     }
 
     /// 對模組／子代理發訊息的工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code AskUserQuestion／SendMessage／ListAgents）。
