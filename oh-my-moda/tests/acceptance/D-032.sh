@@ -5,7 +5,8 @@
 # 2026-12-23 改寫（REGRESS-f6c832a19、REGRESS-82b21a054 triage）：
 #   1. 改用 127.0.0.1 假模型，直接呼叫指定工具並讀 tool_result；原本連真實模型，45 秒逾時或模型改試別的工具都會誤報。
 #   2. 3b 用會印這則警告的旗標 --permission-prompts auto（--permission-mode bypassPermissions 不印）。
-#   3. 3c：D-034 起只擋寫入同 repo 的其他 linked worktree，寫入 repo 外須成功。
+#   3. 3a 依修訂後的 AC-3：--help 可以不寫隔離說明，但不得寫錯。
+#   4. 3c：D-034 起只擋寫入同 repo 的其他 linked worktree，寫入 repo 外須成功。
 set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
 SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" D-032 <<'PY'
@@ -34,7 +35,10 @@ check("2a", DENY in r2a.res and not os.path.exists(B + "/cross.txt"), "cwd=wtA �
 check("2b", DENY in r2b.res and not os.path.exists(B + "/bash.txt"), "cwd=wtA 以 Bash 重導向寫 wtB/bash.txt 須被擋、檔案不存在：" + r2b.s)
 check("2c", has(A + "/self.txt", "SELF-OK"), "cwd=wtA 寫 wtA/self.txt 須成功：" + r2c.s)
 flat = one(h.out, 10**6)
-check("3a", not re.search("NO path isolation", flat, re.I) and all(x in flat for x in ("Path isolation only", "reads are never isolated", "linked git")), "--help 說明隔離只擋寫入、讀取不隔離：「%s」" % one(flat[max(flat.find("Path isolation only"), 0):], 220))
+# AC-3（PM 2026-12-23 修訂）：--help 可以不寫隔離說明；有寫就必須正確，不得有與行為矛盾的說法（NO path isolation；或 D-034 之前的「擋寫入 worktree 外」）
+said = re.search("(path|worktree) isolation", flat, re.I); wrong = re.search("NO (path|worktree) isolation|blocks writes outside the current worktree", flat, re.I)
+right = "only blocks writes into other linked worktrees" in flat and "reads are never isolated" in flat
+check("3a", h.rc == 0 and "--permission-mode" in flat and not wrong and (right or not said), "--help 不得有錯誤的隔離說明：有提到隔離=%s、內容正確=%s、錯誤說法=%s" % (bool(said), right if said else "不適用", wrong.group(0) if wrong else "無"))
 w = [l for l in r3b.err.splitlines() if "auto permission prompts are in effect" in l]
 check("3b", len(w) == 1 and not re.search("NO path isolation", r3b.err, re.I) and "only blocks writes into other linked worktrees" in w[0] and "reads are never isolated" in w[0], "--permission-prompts auto 的啟動警告須如實描述：「%s」" % one(" ".join(w) or r3b.err, 420))
 check("3c", has(OUTD + "/x.txt", "WTA-OUT") and DENY not in r3c.res, "cwd=wtA 寫 repo 外檔案須成功（D-034：只擋同 repo 的其他 linked worktree）：" + r3c.s)
