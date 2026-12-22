@@ -6,7 +6,7 @@
 
 ## Background
 
-v0.10.0-rc.3 相對 rc.2：撤回 PR #566（D-125），帶入 D-137（#629）、D-123（#628）、SA-210（#598，以 backport 帶入）、D-122 測試（#618）。前三項擋 v0.10.0 正式版。一條線通過不代表另一條線通過，所以都要在 rc.3 重跑。
+v0.10.0-rc.3 相對 rc.2：撤回 PR #566（D-125），帶入 D-137（#629）、D-123（#628）、SA-064（#620）、SA-210（#598，以 backport 帶入）、D-122 測試（#618）。前四項擋 v0.10.0 正式版。一條線通過不代表另一條線通過，所以都要在 rc.3 重跑。
 
 **執行檔：** `/home/ubuntu/.cargo/bin/ommd`，版號應為 0.10.0-rc.3；sha256 以 pm 通知為準，不符就停下回報。
 
@@ -18,6 +18,7 @@ v0.10.0-rc.3 相對 rc.2：撤回 PR #566（D-125），帶入 D-137（#629）、
 | D-128 | 條件同 rc.2 全部重跑：撤回 #566 改到同一段程式，要確認沒有退步 | `D-128.sh` |
 | D-137、D-086、D-052 | 依 /home/ubuntu/Workspace/oh-my-moda/handoff/D-137-accept-scripts-qa.md 第二段 | 同名三支 |
 | D-123 | 條件同 v0.9.0-rc.7，AC-072-07 由受測版號推算 | `D-123.sh` |
+| SA-064 | #1～#5 與 5b-1～5b-6，條件見 /home/ubuntu/Workspace/oh-my-moda/handoff/V090RC8-accept-qa.md 第一段；腳本尚未補完時先補 | `SA-064.sh` |
 | SA-210 | 只驗 #598 的範圍：#2～#5、#7（空 Enter）、#11、#12、#14、#15，以及縮窄終端後的分隔線。**不驗**：完成後摘要、啟動時的編號建議清單、進度列動詞與 thinking 狀態，這三項屬下一輪 | `SA-210.sh` |
 
 腳本在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/`，驗收檔在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/`。
@@ -55,6 +56,6 @@ v0.10.0-rc.3 相對 rc.2：撤回 PR #566（D-125），帶入 D-137（#629）、
 - 不放寬斷言，不以 skip 或讀原始碼代替可實測的條件；不改產品碼與 backlog；不判定驗收。
 - 改檔用 Edit／Write，指令用 Bash 實際執行並貼真實輸出。
 
-**Acceptance Criteria：** 7 個任務都有 rc.3 的驗收段、log 路徑與 commit；Reply 有總表。
+**Acceptance Criteria：** 8 個任務都有 rc.3 的驗收段、log 路徑與 commit；Reply 有總表。
 
 ## Reply
