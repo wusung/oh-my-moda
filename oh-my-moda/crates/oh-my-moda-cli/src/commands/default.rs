@@ -131,7 +131,35 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
         print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
-        print_agent.set_forward_subagent_text(args.forward_subagent_text); crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
+        print_agent.set_forward_subagent_text(args.forward_subagent_text);
+        // D-101: `--print` (`-p`, incl. stream-json) also honours
+        // `--plugin-dir`/`--plugin-url` (CC parity). Validated + downloaded
+        // above (default.rs:40-69); load into the agent before registry plugins
+        // so explicitly-specified plugins take precedence and name collisions
+        // skip the registry load. Safe mode skips (validated + skipped above).
+        if !args.safe_mode {
+            if let Some(plugin_dir) = args.plugin_dir.as_deref() {
+                match print_agent.load_plugin_dir(plugin_dir) {
+                    Ok(n) => eprintln!("Loaded {n} plugin(s) from {plugin_dir}"),
+                    Err(e) => {
+                        eprintln!("Error: --plugin-dir {plugin_dir}: {e}");
+                        std::process::exit(1);
+                    }
+                }
+            }
+            if let Some(zip) = downloaded_plugin.as_ref() {
+                let path = zip.path().to_string_lossy().into_owned();
+                let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
+                match print_agent.load_plugin_dir(&path) {
+                    Ok(n) => eprintln!("Loaded {n} plugin(s) from {source}"),
+                    Err(e) => {
+                        eprintln!("Error: --plugin-url {source}: {e}");
+                        std::process::exit(1);
+                    }
+                }
+            }
+        }
+        crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
         load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).

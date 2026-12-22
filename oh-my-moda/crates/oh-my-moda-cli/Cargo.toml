@@ -49,3 +49,4 @@ async-trait = { workspace = true }
 futures = { workspace = true }
 predicates = { workspace = true }
 tempfile = { workspace = true }
+zip = { workspace = true }
