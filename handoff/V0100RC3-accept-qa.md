@@ -18,7 +18,7 @@ v0.10.0-rc.3 相對 rc.2：撤回 PR #566（D-125），帶入 D-137（#629）、
 | D-128 | 條件同 rc.2 全部重跑：撤回 #566 改到同一段程式，要確認沒有退步 | `D-128.sh` |
 | D-137、D-086、D-052 | 依 /home/ubuntu/Workspace/oh-my-moda/handoff/D-137-accept-scripts-qa.md 第二段 | 同名三支 |
 | D-123 | 條件同 v0.9.0-rc.7，AC-072-07 由受測版號推算 | `D-123.sh` |
-| SA-064 | #1～#5 與 5b-1～5b-6，條件見 /home/ubuntu/Workspace/oh-my-moda/handoff/V090RC8-accept-qa.md 第一段；腳本尚未補完時先補 | `SA-064.sh` |
+| SA-064 | #1～#5 與 5b-1～5b-6，條件見 /home/ubuntu/Workspace/oh-my-moda/handoff/V090RC8-accept-qa.md 第一段。腳本已補完（575cccebf），直接使用；5b-6 另以 `SA064_ONLY=5b-6` 在背景單獨跑，SKIP 不算通過 | `SA-064.sh` |
 | SA-210 | 只驗 #598 的範圍：#2～#5、#7（空 Enter）、#11、#12、#14、#15，以及縮窄終端後的分隔線。**不驗**：完成後摘要、啟動時的編號建議清單、進度列動詞與 thinking 狀態，這三項屬下一輪 | `SA-210.sh` |
 
 腳本在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/`，驗收檔在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/`。
