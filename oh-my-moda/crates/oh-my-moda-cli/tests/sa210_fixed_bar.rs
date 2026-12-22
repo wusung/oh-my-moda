@@ -195,6 +195,16 @@ fn assert_bar(rows: &[String], cols: usize, input: &str) {
     }
 }
 
+/// 進度列（FR-207-05），尚未收到模型回應：`<符號> <動詞>…`。
+fn is_waiting(row: &str) -> bool {
+    regex::Regex::new(r"^[·✢*✶✻✽] \S+…$").unwrap().is_match(row)
+}
+
+/// 進度列，已收到回應：`<符號> <動詞>… (12s · ↓ 2.1k tokens)`（stub 每則回應都是 2100 tokens）。
+fn is_receiving(row: &str) -> bool {
+    regex::Regex::new(r"^[·✢*✶✻✽] \S+… \((\d+m )?\d+s · ↓ 2\.1k tokens\)$").unwrap().is_match(row)
+}
+
 fn last6(tag: &str, rows: &[String]) {
     println!("--- {tag} 最後 6 列 ---\n{}", rows[rows.len() - 6..].join("\n"));
 }
@@ -244,16 +254,16 @@ fn ac2_ac3_busy_layout_and_typing() {
         r.iter().any(|l| l.contains("TOOL_42")) && r.iter().any(|l| l.contains("LONG-60")) && s.bodies.lock().unwrap().len() == 2
     });
     assert_bar(&as_manual(&rows), 120, "");
-    assert!(rows[34].starts_with("✻ Thinking…"), "進度列：{:?}", rows[34]);
-    assert!(!rows[..34].iter().any(|l| l.contains("Thinking") || l == "assistant"), "進度只在進度列、無角色標籤：\n{}", rows.join("\n"));
-    let rows = screen.wait("token 數", |r| r[34].contains("↓ 2.1k tokens)"));
+    assert!(is_receiving(&rows[34]), "進度列：{:?}", rows[34]);
+    let elsewhere = |l: &String| l.contains("Thinking") || is_waiting(l) || is_receiving(l) || l == "assistant";
+    assert!(!rows[..34].iter().any(elsewhere), "進度只在進度列、無角色標籤：\n{}", rows.join("\n"));
     last6("工作中", &rows);
 
     screen.keys(&["-l", "abx"]);
     screen.keys(&["BSpace"]);
     screen.keys(&["-l", "c"]);
     let rows = screen.wait("工作中輸入", |r| bar_error(&as_manual(r), 120, "abc").is_none());
-    assert!(rows[34].starts_with("✻ Thinking…"), "進度列：{:?}", rows[34]);
+    assert!(is_receiving(&rows[34]), "進度列：{:?}", rows[34]);
     last6("工作中輸入 abc", &rows);
 
     // 工作中縮放也要維持固定。
@@ -261,10 +271,10 @@ fn ac2_ac3_busy_layout_and_typing() {
     screen.wait("工作中縮放", |r| r.len() == 24 && bar_error(&as_manual(r), 80, "abc").is_none());
 
     s.hold.store(false, Ordering::SeqCst);
-    let rows = screen.wait("回合結束", |r| r.iter().any(|l| l.contains("● FINAL_ANSWER")) && !r[18].contains("Thinking"));
+    let rows = screen.wait("回合結束", |r| r.iter().any(|l| l.contains("● FINAL_ANSWER")) && r[18].is_empty());
     assert_bar(&as_manual(&rows), 80, "abc");
     screen.keys(&["Enter"]);
-    let rows = screen.wait("第二回合", |r| r.iter().any(|l| l.contains("● SECOND_ANSWER")) && !r[18].contains("Thinking"));
+    let rows = screen.wait("第二回合", |r| r.iter().any(|l| l.contains("● SECOND_ANSWER")) && r[18].is_empty());
     assert_bar(&as_manual(&rows), 80, "");
     assert!(rows.iter().any(|l| l == "> abc"), "對話區應有使用者訊息：\n{}", rows.join("\n"));
     assert!(s.bodies.lock().unwrap().last().unwrap().contains("abc"));
@@ -319,7 +329,7 @@ fn permission_prompt_keeps_draft() {
     let screen = Screen::start(tmux, s.port, serde_json::json!({}), "");
     screen.wait_bar("閒置", 120, "");
     screen.keys(&["go", "Enter"]);
-    screen.wait("思考中", |r| r[34].starts_with("✻ Thinking…"));
+    screen.wait("思考中", |r| is_waiting(&r[34]));
     screen.keys(&["-l", "draft"]);
     screen.wait_bar("草稿", 120, "draft");
     s.hold.store(false, Ordering::SeqCst);
@@ -328,7 +338,7 @@ fn permission_prompt_keeps_draft() {
     screen.keys(&["y"]);
     screen.wait("答案可見", |r| r.iter().any(|l| l.ends_with("[y/n]: y")));
     screen.keys(&["Enter"]);
-    let rows = screen.wait("回合結束", |r| r.iter().any(|l| l.contains("AFTER_TOOL")) && !r[34].contains("Thinking"));
+    let rows = screen.wait("回合結束", |r| r.iter().any(|l| l.contains("AFTER_TOOL")) && r[34].is_empty());
     assert_bar(&rows, 120, "draft");
     assert!(!rows.iter().any(|l| l.contains("Please enter")), "{}", rows.join("\n"));
     assert!(screen._home.path().join("work/made_by_tool").exists(), "允許後工具應已執行");
@@ -343,7 +353,7 @@ fn interrupted_permission_prompt_keeps_bar_working() {
     let screen = Screen::start(tmux, s.port, serde_json::json!({}), "");
     screen.wait_bar("閒置", 120, "");
     screen.keys(&["go", "Enter"]);
-    screen.wait("思考中", |r| r[34].starts_with("✻ Thinking…"));
+    screen.wait("思考中", |r| is_waiting(&r[34]));
     screen.keys(&["-l", "draft"]);
     screen.wait_bar("草稿", 120, "draft");
     s.hold.store(false, Ordering::SeqCst);
@@ -358,14 +368,14 @@ fn interrupted_permission_prompt_keeps_bar_working() {
     screen.keys(&["-l", "+two"]);
     screen.wait_bar("中斷後輸入", 120, "draft+two");
     screen.keys(&["Enter"]);
-    screen.wait("下一輪進度列", |r| r[34].starts_with("✻ Thinking…"));
+    screen.wait("下一輪進度列", |r| is_waiting(&r[34]));
     screen.keys(&["-l", "abc"]);
     let rows = screen.wait_bar("下一輪鍵入", 120, "abc");
-    assert!(rows[34].starts_with("✻ Thinking…"), "進度列：{:?}", rows[34]);
+    assert!(is_waiting(&rows[34]), "進度列：{:?}", rows[34]);
     screen.tmux(&["resize-window", "-x", "80", "-y", "24"]);
     screen.wait("下一輪縮放", |r| r.len() == 24 && bar_error(r, 80, "abc").is_none());
     s.hold.store(false, Ordering::SeqCst);
-    let rows = screen.wait("回答", |r| r.iter().any(|l| l.contains("NEXT_ANSWER")) && !r[18].contains("Thinking"));
+    let rows = screen.wait("回答", |r| r.iter().any(|l| l.contains("NEXT_ANSWER")) && r[18].is_empty());
     assert_bar(&rows, 80, "abc");
     assert!(s.bodies.lock().unwrap().last().unwrap().contains("draft+two"));
     assert!(!screen._home.path().join("work/made_by_tool").exists(), "中斷的工具不可執行");
@@ -380,7 +390,7 @@ fn shrink_during_turn_restores_echo() {
     let screen = Screen::start(tmux, s.port, serde_json::json!({}), "");
     screen.wait_bar("閒置", 120, "");
     screen.keys(&["go", "Enter"]);
-    screen.wait("思考中", |r| r[34].starts_with("✻ Thinking…"));
+    screen.wait("思考中", |r| is_waiting(&r[34]));
     screen.keys(&["-l", "dra"]);
     screen.wait_bar("草稿", 120, "dra");
     screen.tmux(&["resize-window", "-x", "60", "-y", "7"]);
@@ -507,7 +517,7 @@ fn prompts(s: &Stub) -> Vec<String> {
 }
 
 fn wait_prompts(screen: &Screen, s: &Stub, expected: &[&str]) {
-    let idle = |r: &[String]| bar_error(r, 120, "").is_none() && !r[34].contains("Thinking");
+    let idle = |r: &[String]| bar_error(r, 120, "").is_none() && r[34].is_empty();
     let start = Instant::now();
     while start.elapsed() < WAIT && !(prompts(s).len() >= expected.len() && idle(&screen.rows())) {
         std::thread::sleep(Duration::from_millis(50));
@@ -560,7 +570,7 @@ fn lines_typed_during_turn_submit_one_by_one() {
     let screen = Screen::start(tmux, s.port, serde_json::json!({}), "");
     screen.wait_bar("閒置", 120, "");
     screen.keys(&["go", "Enter"]);
-    screen.wait("思考中", |r| r[34].starts_with("✻ Thinking…"));
+    screen.wait("思考中", |r| is_waiting(&r[34]));
     screen.burst("t-same\nt-same\nt-other\n");
     screen.wait("排隊中的行可見", |r| r.iter().any(|l| l.contains("t-other")));
     s.hold.store(false, Ordering::SeqCst);

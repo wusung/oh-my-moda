@@ -22,7 +22,6 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Prefix used to tag the truncation marker message so
@@ -260,8 +259,6 @@ pub fn truncation_marker(dropped_messages: usize, dropped_tokens: u64) -> Genera
 pub struct HistoryRecorder {
     path: PathBuf,
     entries: Arc<Mutex<Vec<HistoryEntry>>>,
-    /// SA-210：本行程內 API 回報的輸出 token 累計（工作中進度列用）。
-    output_tokens: Arc<AtomicU64>,
     file_ok: bool,
 }
 
@@ -276,14 +273,8 @@ impl HistoryRecorder {
         Self {
             path,
             entries: Arc::new(Mutex::new(initial)),
-            output_tokens: Arc::default(),
             file_ok,
         }
-    }
-
-    /// 開啟紀錄後，各次助手回應的輸出 token 累計（不含 resume 前的紀錄）。
-    pub fn output_tokens(&self) -> u64 {
-        self.output_tokens.load(Ordering::Relaxed)
     }
 
     /// Snapshot of all recorded entries (original + appended).
@@ -321,7 +312,6 @@ impl HistoryRecorder {
     /// `usage`（input／output tokens），對齊 Claude Code transcript 的
     /// `message.stop_reason`／`message.usage`；讀回時 serde 忽略這些欄位。
     pub fn record_assistant(&self, generation: &Generation) {
-        self.output_tokens.fetch_add(generation.usage.map_or(0, |u| u.output_tokens), Ordering::Relaxed);
         let entry = HistoryEntry::Assistant {
             text: generation.text.clone(),
             tool_calls: generation
