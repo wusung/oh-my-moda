@@ -137,6 +137,7 @@ fn loop_with_mode(mode: PermissionMode) -> AgenticLoop {
     let tools = HashMap::new();
     let mut settings = Settings::default();
     settings.permissions.mode = mode;
+    settings.model.endpoint = "http://127.0.0.1:9".to_string(); // Auto mode：分類器端點指向關閉的本機埠
     let settings = Arc::new(settings);
     let mock_model = MockModel {
         responses: vec![Generation {
@@ -186,10 +187,9 @@ async fn test_permission_checking() {
     assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
     assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
     let loop_ = loop_with_mode(PermissionMode::Auto);
-    // REQ-180：Auto mode 需要分類器 verdict；測試環境無分類器伺服器，分類器呼叫失敗
-    // → fail-closed → 非互動（stdin 非 TTY）Deny。
-    assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
-    assert!(gate_is_deny(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
+    // 分類器端點不可用：Auto mode 分類器失敗回傳 ClassifierFailed（fail-closed，FR-180-05 / SA-133）。
+    assert!(matches!(loop_.permission_gate("bash", &json!({"command": "ls"})).await, ToolPermission::ClassifierFailed(_)));
+    assert!(matches!(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await, ToolPermission::ClassifierFailed(_)));
 }
 
 #[tokio::test]
