@@ -39,4 +39,24 @@ B. **SA-258**（`/home/ubuntu/Workspace/oh-my-moda-wt/SA-258-backport-v0.9.0`，
 - 若這兩個 PR 不能涵蓋全部 8 項，剩下的逐項列出測試名稱與錯誤訊息，先回報。
 - commit 後重放一次疊加，再跑完整測試，驗收條件不變。
 
+**追加範圍 A3（rel-triage 裁決 2026-12-22 20:55）：核准在 A 加挑 `git cherry-pick -x 89d2c6b9c`。** 已核對：只改 `sa043_permission_prompts.rs` +4/-2、不動斷言、已在 main；對 A 模擬套用 0 衝突，結果與 v0.10.0-rc.1（CI run 51061529950 已通過）的同一檔完全相同。不挑整個 PR #583。之後照 A2 最後一點重放疊加、跑完整測試。
+
 ## Reply
+
+### 中間回報（rel-swe-20262213，2026-12-22）：A2 的兩個 PR 不能涵蓋全部 8 項，需裁決
+
+**狀態：未完成，尚不可 seal。** 已在 A 挑入 #534（d7b066143）、#537（3117e2860），0 衝突。在疊加 worktree 套用同樣的測試檔後實跑：`sa074_run_loop` 2 passed、0 failed（已修好）；`sa043_permission_prompts` 4 passed、**7 failed**：
+
+| 測試 | 錯誤（sa043_permission_prompts.rs 行號） |
+|---|---|
+| ac043_02_none_denies_automatically | :172 `tool_result:`（空） |
+| ac043_03_none_with_bypass_permissions_runs | :184 `mode already allows the call; stderr:`（空） |
+| ac043_04_default_host_without_handler_denies_needs_approval | :192 `tool_result:`（空） |
+| ac043_05_prompt_tool_allow_runs_call | :199 `allow must run the call; tool_result:`（空） |
+| ac043_05_prompt_tool_deny_message_is_tool_result | :210 `tool_result:`（空） |
+| ac043_06_none_never_asks_prompt_tool | :219 `tool_result:`（空） |
+| ac043_08_legacy_deny_behaves_like_none | :258 `tool_result:`（空） |
+
+**根因：** mock 以 `listener.incoming().take(8).enumerate()` 的連線序號 `idx` 取腳本回覆；`GET /v1/models` 雖回 404 並 `continue`，仍佔掉序號 0，tool_use 回覆因此被跳過。屬測試 mock 問題，不是產品行為錯誤。
+
+**建議：** 在 A 加挑 `git cherry-pick -x 89d2c6b9c`（D-075，main 上隨 PR #583 合入的單一 commit；只改 `sa043_permission_prompts.rs` +4/-2，改為 `responses.next()`，不動斷言）。不挑整個 PR #583（含 hooks 產品碼）。未獲裁決前不挑入。

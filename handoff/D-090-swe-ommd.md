@@ -72,3 +72,7 @@ help: consider dereferencing: matches!(*first, "delete" | "clear" | "remove")
 完成後重跑 Step 4 的 lint，末行 OK 才 commit（新 commit，不 amend，訊息 `D-090: 修正編譯錯誤（試跑）`），再用 Edit 把下一行換成新 commit hash 與 lint 末行。一樣不跑 cargo。
 
 REPLY-PENDING-D090-FIX1（待 swe-ommd 填寫）
+
+Commit：f2e0dbc62883dc2e75f10dbe060fd92d026b3d83
+Lint 末行：MODULE-LINT OK 523
+三處修正：1）slash_commands.rs 加 `use self::statusline_args::StatuslineAction;`；2）statusline_args.rs `matches!(first, …)` 改為 `matches!(*first, …)`；3）tests.rs 刪除 `set_preserves_internal_spaces`，改為 `single_word_description_is_set` 測試 `parse(&["/statusline", "branch"])` → `Set("branch")`。新 commit（非 amend），未 push、未 cargo、不開 PR。
