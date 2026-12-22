@@ -12,6 +12,10 @@ skip() { echo "SKIP $1 $2"; }
 ROOT="$SB/acc-sa110-script"; rm -rf "$ROOT"; mkdir -p "$ROOT/home" "$ROOT/proj" || exit 2
 export HOME="$ROOT/home"; cd "$ROOT/proj" || exit 2
 unset OMMD_API_KEY MODA_API_KEY OMMD_MODEL CLAUDE_CODE_GOAL_CHECKIN_MINUTES ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL
+# D-106 起模型請求預設最多重試 10 次（FR-168-16）。本腳本測的是 /goal 層的重試，不是請求層的重試：
+# stub 的錯誤回應帶 x-should-retry: false（FR-168-19：請求層不重試），第 8 項的「POST 數＝1」才只反映 /goal 層。
+# 只設 CLAUDE_CODE_MAX_RETRIES=1 不夠（仍會送 2 個請求），設它是為了標頭失效時不致久等。
+export CLAUDE_CODE_MAX_RETRIES=1
 UDIR="$HOME/.$(printf 'o%smd' m)"   # 使用者層設定目錄
 MODE="$ROOT/mode"; LOG="$ROOT/stub.log"; echo ok > "$MODE"
 
@@ -24,6 +28,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _send(self, code, obj):
         b = json.dumps(obj).encode(); self.send_response(code); self.send_header("content-type", "application/json")
+        if code >= 400: self.send_header("x-should-retry", "false")
         self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         with open(LOG, "a") as f: f.write(f"GET {self.path}\n")

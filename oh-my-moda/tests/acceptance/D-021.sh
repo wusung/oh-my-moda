@@ -3,8 +3,10 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # D-021：--fallback-model 全被模型政策（deniedModels）剔除 → 鏈視同未設（本 session 無 fallback）＋僅單一政策警告；
 #        parse-stage 空值（--fallback-model ",,,"）→ 退回 settings 的 fallbackModel 鏈。
-# 黑箱方法：127.0.0.1 stub 記錄每個請求；primary 模型（primary-x）一律回 HTTP 500（非重試類 5xx → 立即觸發 fallback 鏈），
-#   其他模型回 SSE 文字 STUB-OK-<model>。settings（OMMD_SETTINGS_FILE）fallbackModel=["ok-b"]；
+# 黑箱方法：127.0.0.1 stub 記錄每個請求；primary 模型（primary-x）一律回 HTTP 500。
+#   切換時機：D-106 之前 500 不重試，第 1 次失敗就切換；D-106 起 5xx 會重試，有下一個模型時同一模型最多重試 2 次
+#   再切換（FR-168-24），本腳本設 CLAUDE_CODE_MAX_RETRIES=1，所以 primary-x 送 2 次後切換（無 fallback 時送 2 次後失敗）。
+#   斷言只看送過哪些模型，不看次數。其他模型回 SSE 文字 STUB-OK-<model>。settings（OMMD_SETTINGS_FILE）fallbackModel=["ok-b"]；
 #   managed（OMMD_MANAGED_SETTINGS_FILE）deniedModels=["fail-a","fail-b"]。HOME 隔離於沙盒。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
@@ -22,6 +24,7 @@ mkdir -p "$ROOT/proj" "$ROOT/req" "$ROOT/out" || exit 2
 cd "$ROOT/proj" || exit 2
 export OMMD_API_KEY="d021-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 export OMMD_MODEL=primary-x
+export CLAUDE_CODE_MAX_RETRIES=1   # 須在上面清除 CLAUDE_CODE_* 之後設；D-106 前的版本不認這個變數
 export OMMD_SETTINGS_FILE="$ROOT/settings.json"
 export OMMD_MANAGED_SETTINGS_FILE="$ROOT/managed-settings.json"
 echo '{"fallbackModel":["ok-b"]}' > "$OMMD_SETTINGS_FILE"

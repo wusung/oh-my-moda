@@ -175,7 +175,8 @@ fi
 # AC-180-04：分類器 503 → fail-closed，訊息含模型名與「cannot determine the safety」，退回詢問
 # =====================================================================
 start_fake 503
-out=$(CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive_pty $'please run the bash tool to echo hello\x1fn\x1f/exit' | head -500)
+# D-106 起 503 預設重試 10 次；本項不測重試，設 1 以免久等（D-106 前的版本不認這個變數）
+out=$(CLAUDE_CODE_MAX_RETRIES=1 CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive_pty $'please run the bash tool to echo hello\x1fn\x1f/exit' | head -500)
 plain_out=$(plain "$out")
 echo "--- AC-180-04 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,35p'
 if has_text "$plain_out" '無法判定|cannot determine the safety' && has_text "$plain_out" "$CLS_MODEL" && has_text "$plain_out" '服務不可用|service unavailable'; then
