@@ -184,7 +184,7 @@ fn ac016_01_run_with_print_sends_initial_prompt_then_exit_rc0() {
     let mut pty = Pty::spawn(&["--run", "--print", "sa074ping"], port);
     assert!(pty.wait_for("ECHO[sa074ping]"), "初始 prompt 未送模型：{}", pty.text());
     assert_eq!(hits.load(Ordering::SeqCst), 1, "mock 應收到 1 個請求");
-    assert!(pty.wait_for("> "), "未顯示提示符：{}", pty.text());
+    assert!(pty.wait_for("❯ "), "未顯示提示符：{}", pty.text());
     pty.send(b"exit\r");
     assert_eq!(pty.wait_exit(), Some(0), "exit 後應 rc 0：{}", pty.text());
 }
@@ -193,7 +193,7 @@ fn ac016_01_run_with_print_sends_initial_prompt_then_exit_rc0() {
 fn fr016_03_ctrl_c_twice_at_run_prompt_exits_rc0() {
     let (port, hits) = start_mock();
     let mut pty = Pty::spawn(&["--run"], port);
-    assert!(pty.wait_for("> "), "未顯示提示符：{}", pty.text());
+    assert!(pty.wait_for("❯ "), "未顯示提示符：{}", pty.text());
     std::thread::sleep(Duration::from_millis(300));
     pty.send(b"\x03");
     assert!(pty.wait_for("Press Ctrl-C again to exit"), "第一次 Ctrl+C 未提示：{}", pty.text());

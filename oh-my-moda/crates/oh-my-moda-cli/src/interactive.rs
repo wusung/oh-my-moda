@@ -184,14 +184,10 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut skip_next_prompt = false;
     'repl: loop {
         background_review::deliver(&slash_handler, &agent, active_session, &mut recap).await; // D-088
-        // REQ-207 FR-207-04: fixed bottom bar status line；貼上後模型錯誤時省略提示符（AC-201-05）。
+        // REQ-207 FR-207-04：固定底部區狀態列於每輪重印，貼上後模型錯誤時省略提示符（AC-201-05）。
         let show_prompt = !skip_next_prompt;
         skip_next_prompt = false;
-        bottom_status = if show_prompt {
-            goal_command::repl_bottom_prompt(&agent, args.name.as_deref())
-        } else {
-            None
-        };
+        bottom_status = bottom_status_line(show_prompt, &agent, args.name.as_deref());
 
         // REQ-201：收集本次讀取產生的輸入單元（FR-201-02）。
         let inputs = match read_stdin_units(
@@ -210,11 +206,10 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             Some(inputs) => inputs,
         };
 
-        // REQ-207 FR-207-04: print the fixed bottom status line below the input.
-        if render::interactive() {
-            if let Some(ref status) = bottom_status {
-                println!("{status}");
-            }
+        // REQ-207 FR-207-04/14: complete fixed bottom bar after input line.
+        // 上分隔線與輸入列已在 repl_bottom_prompt 印出；此處補下分隔線與狀態列。
+        if let Some(ref status) = bottom_status {
+            print_bottom_status(status);
         }
 
         // 將每個輸入單元交給 agent（REQ-201 FR-201-03/04/06/07、NFR-154-04）。
@@ -272,6 +267,27 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     }
 }
+
+/// REQ-207 FR-207-04：固定底部區每輪的狀態列；貼上後模型錯誤時回傳 None（AC-201-05：省略提示符）。
+fn bottom_status_line(
+    show_prompt: bool,
+    agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
+    name: Option<&str>,
+) -> Option<String> {
+    if !show_prompt {
+        return None;
+    }
+    goal_command::repl_bottom_prompt(agent, name)
+}
+
+/// REQ-207 FR-207-04/14：補印固定底部區的下分隔線與狀態列（從 interactive_loop 拆出，控制單一函式行數）。
+fn print_bottom_status(status: &str) {
+    let cols = crossterm::terminal::size().map(|(c, _)| c).unwrap_or(80).max(20) as usize;
+    let divider = "─".repeat(cols);
+    println!("{divider}");
+    println!("{status}");
+}
+
 /// 讀取下一組輸入單元（FR-201-02）；bracketed paste 跨多次 read_line 時合併為一個單元，`None`=EOF。
 fn read_stdin_units(
     pending_prompt: &mut Option<String>,
