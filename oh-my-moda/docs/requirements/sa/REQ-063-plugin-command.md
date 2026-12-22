@@ -90,8 +90,8 @@
 | 項目 | 範圍 |
 |---|---|
 | **A 階段：SA-083 重做** | FR-063-09～18 |
-| B 階段（建議另立一項） | `marketplace update`；`plugin update` 對 marketplace 外掛；條目來源 `github`、`url`、`git-subdir`；`install --marketplace`；`--scope project`／`local`（依 REQ-293）；同名並存 |
-| C 階段（建議另立，低優先） | `marketplace.json` 直接連結（`url`）；條目來源 `npm`、`archive`、`command`；`--sparse`；`strict: false` 與條目元件合併；自動更新（REQ-123） |
+| B 階段：SA-324（派工前補 FR、AC） | `marketplace update`；`plugin update` 對 marketplace 外掛；條目來源 `github`、`url`、`git-subdir`；`install --marketplace`；`--scope project`／`local`（依 REQ-293）；同名並存 |
+| C 階段：SA-325（低優先，派工前補 FR、AC） | `marketplace.json` 直接連結（`url`）；條目來源 `npm`、`archive`、`command`；`--sparse`；`strict: false` 與條目元件合併；自動更新（REQ-123） |
 | SA-134（REQ-125） | 直接安裝 git 位址，不經 marketplace。A 階段共用它的 git 取得函式，不另寫一份 |
 | D-093（已合入） | 單段名稱找不到時報錯。A 階段把它的查詢函式換成真正的查找 |
 | SA-164（REQ-164） | managed 的允許與封鎖清單、受管註冊、鎖定。只使用 FR-063-18 的檢查點 |
@@ -139,4 +139,4 @@ M2 — 外掛管理為生態系擴充能力，建議於技能/外掛基礎完成
 - `tag` 在 plugin.json 與 marketplace 條目不一致時的錯誤訊息格式？
 
 # 變更紀錄
-- 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 9 項）定出 marketplace 用戶端最小範圍：新增 FR-063-09～18、NFR-063-05～06、AC-063-06～14、分階段與分工表、CC 2.1.356 實測。待 PM 核准：A／B／C 拆法，以及 FR-063-13 的連結檢查、FR-063-16 的同名暫行規則、FR-063-17 移除樁碼。
+- 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 9 項）定出 marketplace 用戶端最小範圍：新增 FR-063-09～18、NFR-063-05～06、AC-063-06～14、分階段與分工表、CC 2.1.356 實測。PM 同日採用（bbe03d1bb），A／B／C 拆法與自訂項目全部核准。
