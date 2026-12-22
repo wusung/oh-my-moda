@@ -21,15 +21,10 @@ use background_review::Wake;
 use session_switch::{Current, Switch};
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 
-/// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
-/// when prompt suggestions are enabled (FR-249-04, numbered).
-pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, suggestions: Option<Vec<String>>) {
+/// REQ-249: welcome box (FR-249-02/03); no suggestion list (FR-249-04).
+pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
     let ascii = oh_my_moda_agent::bullet_glyph() != "●";
     println!("{}", welcome::welcome_box(current_dir, model_name, ascii));
-    let block = welcome::suggestions_block(&suggestions.unwrap_or_default(), true);
-    if !block.is_empty() {
-        println!("{block}");
-    }
     let _ = io::stdout().flush();
 }
 
@@ -99,7 +94,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
     agent.prompt_suggestions = args.prompt_suggestions;
-    display_welcome_screen(&current_dir, &model_name, agent.generate_suggestions(""));
+    display_welcome_screen(&current_dir, &model_name);
     // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
     // before `set_default_agent_type` validates --agent against registered types.
     if let Some(agents_input) = &args.agents {

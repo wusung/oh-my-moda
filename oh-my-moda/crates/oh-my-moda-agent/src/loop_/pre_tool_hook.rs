@@ -4,10 +4,11 @@ use oh_my_moda_hooks::PreToolUseDecision;
 use serde_json::Value;
 
 impl AgenticLoop {
-    /// 執行符合的 PreToolUse hook；被擋下時回傳拒絕理由。
+    /// 執行符合的 PreToolUse hook；被擋下時回傳給模型的完整拒絕訊息。
     ///
-    /// hook 失敗不阻擋（對標 Claude Code，REQ-145 FR-145-02）：互動模式顯示
+    /// hook 失敗預設不阻擋（對標 Claude Code，REQ-145 FR-145-02）：互動模式顯示
     /// `PreToolUse:<工具> hook failed` 與細節，`-p` 不提示；一律不送給模型。
+    /// 設 `"onFailure": "block"` 的 hook 失敗時阻擋，訊息不加前綴（FR-145-05）。
     pub(super) async fn pre_tool_hook_denial(
         &self,
         tool_name: &str,
@@ -28,7 +29,8 @@ impl AgenticLoop {
         }
         match outcome.decision {
             PreToolUseDecision::Allow => None,
-            PreToolUseDecision::Deny(reason) => Some(reason),
+            PreToolUseDecision::Deny(reason) if outcome.denied_by_failure => Some(reason),
+            PreToolUseDecision::Deny(reason) => Some(format!("Hook denied tool {tool_name}: {reason}")),
         }
     }
 }

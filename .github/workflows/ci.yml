@@ -181,7 +181,8 @@ jobs:
           d=$RUNNER_TEMP/release-bin; rm -rf "$d"; mkdir -p "$d"
           install -m 0755 "$CARGO_TARGET_DIR/release/ommd" "$d/ommd"
           v=$("$d/ommd" --version)
-          [ "$v" = "oh-my-moda-cli $OMMD_VERSION" ] || { echo "::error::--version 不符：$v"; exit 1; }
+          # 兩種格式、版號完全相等：舊線 `oh-my-moda-cli <版號>`；PR #573 起 `<版號> (oh my jet)`（REBRAND-version-check）
+          [ "$v" = "oh-my-moda-cli $OMMD_VERSION" ] || [ "$v" = "$OMMD_VERSION (oh my jet)" ] || { echo "::error::--version 不符：$v"; exit 1; }
           printf 'commit=%s\nrun=%s\nversion=%s\nlock_sha256=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$OMMD_VERSION" "$(cut -d' ' -f1 "$RUNNER_TEMP/lock.sha256")" > "$d/BUILDINFO"
           (cd "$d" && sha256sum ommd BUILDINFO > SHA256SUMS && cat SHA256SUMS BUILDINFO)
       - name: attest build provenance

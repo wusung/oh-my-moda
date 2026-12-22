@@ -33,7 +33,7 @@
 
 | 設定項 | 類型 | 預設值 | 說明 |
 |---|---|---|---|
-| `permissions.mode` | string | `"manual"` | 權限模式：manual / plan / accept / auto / ...（不建議使用 accept，原因同上方 `accept-auto`） |
+| `permissions.mode` | string | `"manual"` | 權限模式：manual / plan / accept / auto / ...（不建議使用 accept，原因同上方 `accept-auto`）；`auto` 與 `bypassPermissions` 在專案層設定檔不生效（D-117） |
 | `permissions.plansDirectory` | string | `"~/.moda/plans"` | 計畫檔寫入目錄 |
 
 `showClearContextOnPlanAccept` 與 `useAutoModeDuringPlan` 在此批次未實作（見 REQ-203 OQ-7），未知鍵靜默忽略。

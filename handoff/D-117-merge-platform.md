@@ -102,3 +102,5 @@ e61d69c88 D-117: 專案層設定不得放寬權限模式
 
 <!-- lead 2026-12-22 23:46 查證，不屬 PR 說明 -->
 **衝突已解除：** GitHub 實測 PR #603 head 6367aa747 為 MERGEABLE。D-117-verify-fail.md 於 23:43 追加的「重驗：與 main 衝突」針對舊 head ae3fbfa95，已過期，不需再開 swe。
+
+**已合入：** PR #603 bd7764de86f8941d3d367d7a0e8bdb8940f55209（pr_merge.py）

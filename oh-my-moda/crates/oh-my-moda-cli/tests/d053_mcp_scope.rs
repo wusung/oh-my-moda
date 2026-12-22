@@ -127,8 +127,10 @@ fn d_reset_project_choices_keeps_local_server() {
     std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
     std::fs::write(&settings, r#"{"enabledMcpjsonServers":["prj","loc"],"keep":1}"#).unwrap();
     let before = std::fs::read_to_string(e.project.join(".mcp.json")).unwrap();
+    let local_before = local_servers(&e);
     ommd(&e, &["mcp", "reset-project-choices"]).assert().success();
-    assert_eq!(local_servers(&e)["loc"]["approved"], true, "local server 不得被重設");
+    assert_eq!(local_before["loc"]["command"], "node");
+    assert_eq!(local_servers(&e), local_before, "local server 不得被重設");
     assert_eq!(std::fs::read_to_string(e.project.join(".mcp.json")).unwrap(), before, ".mcp.json 不得被改動");
     let v = read_json(&settings);
     assert_eq!(v["enabledMcpjsonServers"], serde_json::json!(["loc"]));

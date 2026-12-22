@@ -28,7 +28,8 @@
   4. gh attestation verify <tar> --repo wusung/oh-my-moda --cert-identity-regex（簽署者＝本 repo release.yml，
      ref＝refs/tags/v<X.Y.Z> 或 workflow_dispatch 補建時的 refs/heads/main）--deny-self-hosted-runners，結束碼 0。
   5. tar 內恰好一個一般檔 ommd（≤ 200 MiB），解到暫存目錄；只在暫存目錄執行 `ommd --version`（有 bwrap 時在隔離環境：
-     --unshare-all、唯讀 /usr、無 HOME），輸出須完全等於「oh-my-moda-cli <X.Y.Z>」。不執行任何其他 ommd 指令。
+     --unshare-all、唯讀 /usr、無 HOME），輸出以 ommd_version.py 解析出的版號須完全等於 X.Y.Z
+     （「oh-my-moda-cli <X.Y.Z>」或「<X.Y.Z> (oh my jet)」，REBRAND-version-check 2026-12-22）。不執行任何其他 ommd 指令。
 
 安裝（沿用 deploy-ommd.sh 的回滾機制，替換後 `deploy-ommd.sh --rollback` 退回 rc）：
   ~/.cargo/bin/ommd → ommd.prev、deployed.json → deployed.json.prev（各以暫存檔＋rename 寫入）；
@@ -58,9 +59,12 @@ import tarfile
 import tempfile
 import time
 
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import ommd_version  # noqa: E402
+
 ROOT = "/home/ubuntu/Workspace/oh-my-moda"
 REPO = "wusung/oh-my-moda"
-PKG = "oh-my-moda-cli"
+PKG = ommd_version.PKG
 TRIPLE = "x86_64-unknown-linux-gnu"
 BIN = "ommd"
 MAX_BYTES = 200 * 1024 * 1024
@@ -315,10 +319,9 @@ def fetch_verify(p, ver, commit, work):
     except (tarfile.TarError, OSError, EOFError) as e:
         raise Fail(f"解開 {asset} 失敗：{e}") from e
     os.chmod(exe, 0o755)
-    want = f"{PKG} {ver}"
     v = sandbox_version(exe, xdir)
-    if v != want:
-        raise Fail(f"版號不符：asset 內 ommd --version 為「{first_line(v, 60)}」，預期「{want}」")
+    if not ommd_version.matches(v, ver):
+        raise Fail(f"版號不符：asset 內 ommd --version 為「{first_line(v, 60)}」，預期{ommd_version.expected(ver)}")
     return {"exe": exe, "sha256": sha256_file(exe), "asset": asset, "version": v}
 
 

@@ -1,3 +1,4 @@
+use crate::loop_helpers::show_question;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
@@ -82,25 +83,19 @@ impl ExitPlanMode {
         if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
             return Ok((None, String::new()));
         }
-        println!();
-        println!("Plan submitted for approval:");
-        println!("============================");
-        println!("{}", plan);
-        println!("============================");
-        println!();
-        println!("Would you like to proceed? (↑/↓ to move, Enter to select)");
-        io::stdout().flush()?;
+        let intro = format!(
+            "\nPlan submitted for approval:\n============================\n{plan}\n============================\n\n\
+             Would you like to proceed? (↑/↓ to move, Enter to select)\n"
+        );
         let options = self.approval_options();
         let labels: Vec<String> = options.iter().map(|(l, _)| l.clone()).collect();
-        let mode = oh_my_moda_ui::select_menu::select(&labels)?.and_then(|i| options[i].1);
+        let mode = oh_my_moda_ui::select_menu::select(|| show_question(&intro), &labels)?.and_then(|i| options[i].1);
         if let Some(m) = &mode {
             println!("Plan approved. Switching to {:?} mode.", m);
             return Ok((mode, String::new()));
         }
-        print!("Tell the model what to change (Enter to skip): ");
-        io::stdout().flush()?;
         let mut feedback = String::new();
-        oh_my_moda_ui::stdin_gate::read_line(&mut feedback)?;
+        oh_my_moda_ui::stdin_gate::ask_line(|| show_question("Tell the model what to change (Enter to skip): "), &mut feedback)?;
         println!("Plan mode continues.");
         Ok((None, feedback.trim().to_string()))
     }

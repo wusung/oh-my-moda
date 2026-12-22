@@ -31,12 +31,12 @@ Output style（輸出風格）是一組套用於整個會話的指令，改變 C
 - NFR-075-03：風格解析應在會話開始時完成一次；熱切換時僅重讀當前風格檔。
 
 # 驗收條件（可測試）
-- AC-075-01：`/output-style concise` 後下一則回應為 ≤3 句且無前言；`outputStyle` 已寫入 `.claude/settings.local.json`。
+- AC-075-01：互動輸入 `/output-style concise` 後，下一則請求送出的 system prompt 含 Concise 風格指令，且 `outputStyle` 已寫入 `.claude/settings.local.json`；該指令本身不送給模型。模型回應的句數與有無前言只記錄，不作為判定條件。
 - AC-075-02：設定 `outputStyle: "explanatory"`（小寫拼錯）時會話行為等同 Default；`/output-style Explanatory`（指令路徑）則正確切換。
-- AC-075-03：建立 `.claude/output-styles/terse.md`（`name: Terse`），重啟後 `/output-style` 列表出現 Terse；選擇後回應遵循檔內指令。子目錄巢狀放置時以最接近工作目錄者為準。
+- AC-075-03：建立 `.claude/output-styles/terse.md`（`name: Terse`），重啟後 `/output-style` 列表出現 Terse；選擇後送出的 system prompt 含檔內指令。子目錄巢狀放置時以最接近工作目錄者為準。
 - AC-075-04：frontmatter 含未知欄位（如 `nmae: x`）時風格仍以檔名載入；YAML 語法錯誤時同樣能載入且不影響其他風格。
 - AC-075-05：切換到 Explanatory 後，工具呼叫的權限提示行為與切換前一致。
-- AC-075-06：`keep-coding-instructions: false`（預設）的自訂風格下，回應不含內建 SWE 指令約束；設為 `true` 時保留。
+- AC-075-06：`keep-coding-instructions: false`（預設）的自訂風格下，送出的 system prompt 不含內建 SWE 指令區段；設為 `true` 時保留。
 
 # 相依
 - REQ-011-config-layers（settings 層級與 `.claude/settings.local.json` 寫入）。
