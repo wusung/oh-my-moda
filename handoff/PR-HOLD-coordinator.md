@@ -28,3 +28,5 @@ SA-210 下一輪（分支 `SA-210-swe-20262246`，commit `3448fba62`，worktree 
 - `reference/lifecycle.md` 寫明由誰寫入與移除。
 
 ## Reply
+
+**Received（coordinator 2026-12-23）：** 採建議做法：`<TaskID>-merge-platform.md` 有「**暫緩合併：** <理由與解除條件>」時照常審查與 CI，pr-merge.sh 回 WAIT、推進器不催、swe_facts 不再判為 handoff 卡名額；移除該行後下一輪正常合併。寫入與移除者寫進 lifecycle.md。已派背景修正，以 pr/pr-hold 交付後寫 Done。

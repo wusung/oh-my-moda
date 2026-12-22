@@ -1,33 +1,54 @@
 #!/usr/bin/env bash
-# 驗收腳本 SA-217（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-217-agent-prompt.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
-
-# AC-217-01：ommd agent-prompt <agent> <prompt> 顯示指定代理的回應
-out=$(timeout 60 "$BIN" agent-prompt reviewer "檢查這段程式碼是否有漏洞" </dev/null 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -qi 'reviewer'; then
-  ok 1 "agent-prompt reviewer 顯示代理回應（rc=0）"
-else
-  ng 1 "agent-prompt reviewer 未顯示代理回應（rc=$rc）"; printf '%s\n' "$out" | head -20
-fi
-
-# AC-217-02：ommd agent-prompt nonexistent "test" 回錯誤訊息表明代理不存在
-out=$(timeout 60 "$BIN" agent-prompt nonexistent "test" </dev/null 2>&1); rc=$?
-if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qiE 'not exist|not found|找不到|不存在'; then
-  ok 2 "agent-prompt nonexistent 回代理不存在錯誤（rc=$rc）"
-else
-  ng 2 "agent-prompt nonexistent 未回代理不存在錯誤（rc=$rc）"; printf '%s\n' "$out" | head -20
-fi
-
-# AC-217-04：agent-prompt 支援代理名稱與標籤兩種指定方式（--label 與位置參數名稱）
-out=$(timeout 60 "$BIN" agent-prompt --label reviewer --prompt "test" </dev/null 2>&1); rc=$?
-if [ "$rc" -eq 0 ]; then ok 4 "agent-prompt --label reviewer 可執行（rc=0）"; else ng 4 "agent-prompt --label 異常（rc=$rc）"; printf '%s\n' "$out" | head -20; fi
-
-# AC-217-03：回應不加入 ommd memory 或主會話對話歷史（使用獨立 throwaway Agent；需檢查 memory/歷史，於驗收檔以原始碼證據說明）
-skip 3 "agent-prompt 回應不加入 memory/主會話歷史（原始碼：commands/agent_prompt.rs 使用獨立 throwaway Agent，見驗收檔）"
-# AC-217-05：cargo test --workspace 全綠（CI 判定；此處以本機原始碼編譯為佐證，非黑箱）
-skip 5 "cargo test --workspace 全綠（CI 判定；不在本 CLI 黑箱腳本內）"
-
-exit $fail
+# 驗收腳本 SA-217（docs/requirements/sa/REQ-217-agent-prompt.md，AC-217-01～05）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。`ommd agent-prompt <代理> <提示詞>` 送到指定代理並顯示回應，不影響主工作階段。約 5 秒。
+# 2026-12-23 改寫：原腳本沒有載入 reviewer（REQ 的前提是「代理已載入」）也沒有 stub，AC-217-03 以讀原始碼帶過，且使用已不存在的 --label 旗標；
+#   改為 --agents 載入自訂代理＋127.0.0.1 stub（/chat/completions），逐條看實際送出的請求。
+set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
+SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-217 <<'PY'
+import sys
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+CHAT = {}   # 情境 → agent-prompt 送出的請求（它走 POST <base>/chat/completions，主工作階段走 /v1/messages）
+anthropic = Handler.do_POST
+def post(self):
+    if not self.path.endswith("/chat/completions"): return anthropic(self)
+    # ommd 把整串訊息轉成 JSON 字串，放進單一 user 訊息；不要求 role，只要送出的內容含代理的 prompt 就算有用到
+    raw = self.rfile.read(int(self.headers.get("content-length") or 0)).decode("utf-8", "replace"); req = json.loads(raw)
+    raw = json.dumps(req, ensure_ascii=False); who = re.search(r"QA-SYS-[A-Z]+", raw)
+    with LOCK: CHAT.setdefault(self.path.split("/")[1], []).append({"raw": raw, "roles": [m.get("role") for m in req.get("messages") or []]})
+    self._json({"id": "c1", "object": "chat.completion", "model": req.get("model"), "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "REPLY-FROM-" + (who[0] if who else "UNKNOWN")}}]})
+Handler.do_POST = post
+AG = json.dumps([{"name": "reviewer", "description": "審查", "prompt": "You are QA-SYS-REVIEWER."}, {"name": "sec-auditor", "description": "安全", "prompt": "You are QA-SYS-AUDITOR.", "label": "vault"}], ensure_ascii=False)
+Q = "檢查這段程式碼是否有漏洞"
+def ask(c, target, q, pre=("--agents", AG)):
+    n = len(CHAT.get(c.tag, [])); c.run(*pre, "agent-prompt", target, q); return CHAT.get(c.tag, [])[n:]
+def show(c, r): return "rc=%s、請求 %d 則（含代理 prompt=%s）、stdout=%r、stderr=%r" % (c.rc, len(r), (re.findall(r"QA-SYS-[A-Z]+", r[0]["raw"]) or "沒有") if r else "無請求", one(c.out, 120), one(c.err, 200))
+def hit(c, r, who, q): return c.rc == 0 and len(r) == 1 and "QA-SYS-" + who in r[0]["raw"] and q in r[0]["raw"] and c.out.strip() == "REPLY-FROM-QA-SYS-" + who
+c = Case("a1"); r = ask(c, "reviewer", Q)
+roles = r[0]["roles"] if r else []
+check("1", hit(c, r, "REVIEWER", Q), "已載入 reviewer，`agent-prompt reviewer \"%s\"` → %s、提示詞有送到=%s" % (Q, show(c, r), bool(r) and Q in r[0]["raw"]))
+r = ask(c, "code-review", "QA-BUILTIN"); d = ask(c, "default", "QA-BUILTIN"); sy = r[0]["raw"] if r else ""; dy = d[0]["raw"] if d else ""
+check("1b", "You are a code reviewer" in sy and "You are a code reviewer" not in dy and dy, "對照：內建代理有用到自己的 prompt：code-review 的請求含「You are a code reviewer」=%s、default 的含=%s；請求的訊息角色=%s" % ("You are a code reviewer" in sy, "You are a code reviewer" in dy, roles))
+c = Case("a2"); r = ask(c, "nonexistent", "test"); m = re.search(r"not found|不存在|找不到", c.err)
+check("2a", c.rc != 0 and not r and m and "nonexistent" in c.err, "`agent-prompt nonexistent \"test\"` → " + show(c, r))
+r = ask(c, "reviewer", Q, pre=())
+check("2b", c.rc != 0 and not r and "not found" in c.err and "reviewer" in c.err, "對照：沒有載入 reviewer 時 → " + show(c, r))
+# 3：主工作階段、memory 都不得出現 agent-prompt 的內容
+c = Case("a3"); U = "11111111-2222-4333-8444-555555555555"
+c.run("--session-id", U, "-p", "QA-MAIN-FIRST"); c.run("memory", "list"); mem0 = (c.rc, c.out)
+def grep(w): return subprocess.run(["grep", "-rl", w, c.home, c.proj], stdout=subprocess.PIPE).stdout.decode().replace(c.d, "").split()
+r = ask(c, "reviewer", "QA-ASK-SECRET"); r2 = ask(c, "reviewer", "QA-ASK-SECRET", pre=("--agents", AG, "--session-id", U))
+sent = [show(c, x) for x in (r2,)][0]; c.run("memory", "list"); mem1 = (c.rc, c.out); left = grep("QA-ASK-SECRET") + grep("REPLY-FROM-QA-SYS")
+n = len(c.reqs); c.run("--resume", U, "-p", "QA-MAIN-SECOND"); h = json.dumps(c.reqs[n]["req"]["messages"], ensure_ascii=False) if len(c.reqs) > n else ""
+check("3a", len(r) == 1 and len(r2) == 1 and "QA-MAIN-FIRST" in h and "QA-MAIN-SECOND" in h and "QA-ASK-SECRET" not in h and "REPLY-FROM" not in h,
+      "主工作階段先對話、再 agent-prompt 兩次（第二次帶同一個 --session-id：%s），接著 --resume → 請求含原對話=%s、含 agent-prompt 的提示或回應=%s" % (sent, "QA-MAIN-FIRST" in h, "QA-ASK-SECRET" in h or "REPLY-FROM" in h))
+check("3b", len(r) == 1 and mem0 == mem1 and mem0[0] == 0 and not left and grep("QA-MAIN-FIRST"), "`ommd memory list` 前後相同=%s（%s）；HOME 與專案內含 agent-prompt 內容的檔案：%s（對照：含主對話的檔案 %d 個）" % (mem0 == mem1, one(mem0[1], 80) or "空", left or "無", len(grep("QA-MAIN-FIRST"))))
+c = Case("a4"); r = ask(c, "sec-auditor", "QA-N"); r2ok = hit(c, r, "AUDITOR", "QA-N"); s1 = show(c, r); r = ask(c, "AUDIT", "QA-L"); s2 = show(c, r)
+check("4a", r2ok, "以名稱 `agent-prompt sec-auditor` → " + s1)
+check("4b", hit(c, r, "AUDITOR", "QA-L"), "以標籤 `agent-prompt AUDIT`（--help 的定義：不分大小寫比對代理名稱的一部分）→ " + s2)
+r = ask(c, "vault", "QA-F"); info("4c", "代理定義另給 \"label\":\"vault\" 時，`agent-prompt vault` → " + show(c, r))
+print("SKIP 5 cargo test --workspace：由 CI 判定，不在本腳本執行", flush=True)
+finish()
+PY
