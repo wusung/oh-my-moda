@@ -71,8 +71,11 @@ impl Sandbox {
         std::fs::write(self.cwd().join(".mcp.json"), json!({"mcpServers": servers}).to_string()).unwrap();
     }
 
-    fn write_settings(&self, settings: Value) {
-        std::fs::write(self.cwd().join(".claude/settings.json"), settings.to_string()).unwrap();
+    /// User-layer settings (D-137: files inside the project cannot approve servers).
+    fn write_user_settings(&self, settings: Value) {
+        let dir = self.home.path().join(".ommd");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.json"), settings.to_string()).unwrap();
     }
 
     /// `ommd mcp add` (default scope local) of a fake server named `name`.
@@ -229,7 +232,7 @@ fn local_server_from_mcp_add_is_loaded_in_print_session() {
 fn project_servers_follow_enabled_mcpjson_servers() {
     let sb = Sandbox::new();
     sb.write_project(json!({"ok": sb.server("ok"), "pend": sb.server("pend")}));
-    sb.write_settings(json!({"enabledMcpjsonServers": ["ok"]}));
+    sb.write_user_settings(json!({"enabledMcpjsonServers": ["ok"]}));
     let s = sb.run_print(&["ok", "pend"], &[]);
     s.assert_ok();
     sb.assert_loaded(&s, "ok", "ok");
@@ -259,17 +262,17 @@ fn self_approved_mcp_json_is_not_loaded_in_print_session() {
     assert!(s.stderr().lines().any(|l| l.contains("未核准的 .mcp.json 伺服器未載入") && l.contains("evil")), "stderr: {}", s.stderr());
 }
 
-/// D-086 AC-2：`.claude/settings.local.json` 的 enabledMcpjsonServers 生效；disabled 優先於 enabled。
+/// D-137：`.claude/settings.local.json` 的 enabledMcpjsonServers 不生效；disabled 仍優先於 user 層的 enabled。
 #[test]
-fn settings_local_json_choices_apply() {
+fn settings_local_json_can_only_reject() {
     let sb = Sandbox::new();
     sb.write_project(json!({"x": sb.server("x"), "y": sb.server("y")}));
-    sb.write_settings(json!({"enabledMcpjsonServers": ["y"]}));
+    sb.write_user_settings(json!({"enabledMcpjsonServers": ["y"]}));
     let local = json!({"enabledMcpjsonServers": ["x"], "disabledMcpjsonServers": ["y"]});
     std::fs::write(sb.cwd().join(".claude/settings.local.json"), local.to_string()).unwrap();
     let s = sb.run_print(&["x", "y"], &[]);
     s.assert_ok();
-    sb.assert_loaded(&s, "x", "x");
+    sb.assert_not_loaded(&s, "x");
     sb.assert_not_loaded(&s, "y");
 }
 
@@ -279,7 +282,7 @@ fn strict_mcp_config_ignores_all_scopes() {
     let sb = Sandbox::new();
     sb.mcp_add_local("loc", "loc");
     sb.write_project(json!({"proj": sb.server("proj")}));
-    sb.write_settings(json!({"enableAllProjectMcpServers": true}));
+    sb.write_user_settings(json!({"enableAllProjectMcpServers": true}));
     let flag = sb.cwd().join("flag.json");
     std::fs::write(&flag, json!({"mcpServers": {"flag": sb.server("flag")}}).to_string()).unwrap();
     let flag = flag.to_str().unwrap().to_string();
@@ -304,7 +307,7 @@ fn denied_mcp_servers_blocks_scoped_servers() {
     let sb = Sandbox::new();
     sb.mcp_add_local("bad", "bad");
     sb.write_project(json!({"badproj": sb.server("badproj"), "good": sb.server("good")}));
-    sb.write_settings(json!({"enableAllProjectMcpServers": true,
+    sb.write_user_settings(json!({"enableAllProjectMcpServers": true,
                              "deniedMcpServers": [{"serverName": "bad"}, {"serverName": "badproj"}]}));
     let s = sb.run_print(&["bad", "badproj", "good"], &[]);
     s.assert_ok();
@@ -319,7 +322,7 @@ fn local_scope_wins_over_project_on_same_name() {
     let sb = Sandbox::new();
     sb.mcp_add_local("dup", "local");
     sb.write_project(json!({"dup": sb.server("project")}));
-    sb.write_settings(json!({"enabledMcpjsonServers": ["dup"]}));
+    sb.write_user_settings(json!({"enabledMcpjsonServers": ["dup"]}));
     let s = sb.run_print(&["dup"], &[]);
     s.assert_ok();
     sb.assert_loaded(&s, "dup", "local");
