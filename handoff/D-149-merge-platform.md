@@ -41,3 +41,5 @@
 `purge`、`import`、`auth login`、`auto-mode reset`、`ultrareview` 等獨立子命令的確認仍直接讀 stdin，不在本單範圍。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #639 197280b15ec044c5c610433c4ad7db91d74bd449（pr_merge.py）

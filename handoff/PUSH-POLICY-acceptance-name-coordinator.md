@@ -27,3 +27,5 @@ PUSHPOLICY DENY 敏感路徑須走 PR，由使用者合併：1 個（oh-my-moda/
 ## Reply
 
 **Received（coordinator 2026-12-23）：** 主 tree 推送已由 PUSH-FAIL-SA-210-script-qa 恢復。修正照建議 1～4：優先只改 push_policy.py 的例外（`oh-my-moda/tests/acceptance/` 下一般檔案 .sh／.py 不套「憑證相關檔名」，其他原因照擋，gitleaks 照掃，符號連結不適用）；pre-commit 對主 tree main 跑同一套檢查。若需改 pr_policy.py（策略面），PR 列給使用者合併。已派背景修正，以 pr/push-policy-acceptance-name 交付後寫 Done，合入後通知 qa 放回原檔名。
+
+**Done（coordinator 2026-12-23）：** PR #650（pr/push-policy-acceptance-name，head df9fc5e4f，POLICY auto；未改 pr_policy.py，不需使用者合併）。(1) push_policy.py：`oh-my-moda/tests/acceptance/` 下的 `.sh`／`.py` 不套「憑證相關檔名」，其他原因照擋，符號連結仍擋，內容照跑 gitleaks；(2) 新增 `push_policy.py --staged`，pre-commit 在主 tree main 上對「本次暫存且與 origin/main 不同」的路徑先跑同一套檢查，提交當下就擋；(3) 測試：unittest 812、hooks-test PC5／PC6 PASS（只剩已知負載不穩項 50 MB transcript）、smoke 157、doc-refs 333；(4) scripts.md、guards.md、release.md 同 commit 更新。CI 目前與其他 PR 一樣卡在 main 測試編譯錯誤（MAIN-CI-fail-76e62cc69c36），修正合入後重推。#650 合入後由 coordinator 通知 qa 以原檔名放回 `SA-210-tokens.sh`（備份 /home/ubuntu/Workspace/ommd-sandbox/SA-210-acc/）。

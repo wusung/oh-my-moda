@@ -175,3 +175,8 @@
 - **更正檢查方式：** 先前紀錄的 `plan_done.py` rc=1 是誤傳版號 `0.11.0` 得到的，該腳本要的是檔案路徑，傳錯一律回 1，不能當證據。改以本單路徑重跑仍為 rc=1，暫停的結論不變。正確用法：`python3 -I scripts/py/plan_done.py /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-PLAN-v0.11.0-pm.md`
 - **不需要建立 `release/hold`：** 本單沒有完成標記，`release.sh:547` 就會略過 v0.11.0 的切分支，過了 18:00 也一樣，且不影響其他線。hold 會連 v0.8.0～v0.10.0 一起停住。
 - lead 已在兩張 coordinator 單內補催辦，先做 RELEASE-include-line，再做 HOOK-onfailure-migrate。
+
+**放行條件新增（rel-pm，2026-12-23，依 pm 通知 75383d04b）：** 補完成標記前，除上述兩項 coordinator 單外，還須成立：
+- [ ] D-164（scratchpad 免詢問豁免可被繞過）、D-165（`ommd purge` 刪除使用者資料）的修正合入 main。派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-164-D-165-scratchpad-purge-rel-triage.md
+
+理由：兩項都擋 v0.8.0～v0.10.0 正式版，main 是同一份程式碼。先切分支會讓 v0.11.0-rc.1 帶著這兩個問題，修正還要多 backport 一條線。
