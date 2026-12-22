@@ -30,4 +30,6 @@
 
 單外發現（未寫入 usage.md）：`sendmessage` 也不在 KNOWN_TOOLS，依原始碼同樣無法 deny；它只在 `--tools default` 時登記，沒有實測。D-095 的 Redo 範圍已包含它。
 
+**Commit：** 40f457d14
+
 **Done：** 2026-12-22 23:41
