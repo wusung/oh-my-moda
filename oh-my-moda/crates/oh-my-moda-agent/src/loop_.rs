@@ -530,9 +530,8 @@ impl AgenticLoop {
         }
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-        if let Some(reason) = self.pre_tool_hook_denial(&tool_call.name, &merged_args, render_tool_events).await {
-            let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
-            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
+        if let Some(deny_msg) = self.pre_tool_hook_denial(&tool_call.name, &merged_args, render_tool_events).await {
+            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {deny_msg}"));
             if render_tool_events {
                 crate::tool_render::render_tool_result(&deny_msg, true);
             }

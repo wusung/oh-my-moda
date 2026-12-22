@@ -1,5 +1,6 @@
 //! 單一 hook 設定（`{"type": "command", "command": "...", "timeout": 30}`）。
 use super::HooksSettings;
+pub use super::hook_on_failure::HookOnFailure;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use std::time::Duration;
@@ -21,6 +22,9 @@ pub struct HookCommand {
     /// 逾時秒數；未設或不合法時用事件／類型的預設值（REQ-004 FR-004-06）。
     #[serde(default)]
     pub timeout: HookTimeout,
+    /// 失敗時阻擋或放行；非法值在解析前已由 `hook_on_failure::drop_invalid` 移除。
+    #[serde(default, rename = "onFailure")]
+    pub on_failure: HookOnFailure,
 }
 
 impl Default for HookCommand {
@@ -29,6 +33,7 @@ impl Default for HookCommand {
             kind: default_hook_type(),
             command: String::new(),
             timeout: HookTimeout::Unset,
+            on_failure: HookOnFailure::Continue,
         }
     }
 }
