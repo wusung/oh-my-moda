@@ -318,6 +318,7 @@ pub(super) fn merge_paths(
             fail_src = Some(path.display().to_string());
         }
         let mut obj = obj;
+        super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
         merge_layer(&mut merged, obj);
         sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
