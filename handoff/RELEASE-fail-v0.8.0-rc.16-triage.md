@@ -52,3 +52,16 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+SA-180-backport-v0.8.0：worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.8.0/oh-my-moda` 基底 `v0.8.0-rc.15`，分支 `SA-180-backport-v0.8.0`，已建立。rel-swe-20262194 tab 已開（label `rel-swe-20262194`，pane `wD:p2NH`，tab `wD:t2KJ`，agent_session `b306e51d`，agent_status working），交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-backport-v0.8.0-rel-swe-20262194.md` 已 via `herdr agent prompt` 派出。任務：`git cherry-pick -m 1 905d32c3b` 並解決所有衝突（classifier/tests.rs、loop_.rs、scripts/module-baseline.json、stdin_gate.rs 等）、commit、cargo test 0 failure。完成後 rel-triage 執行 `backport-register.sh --seal SA-180-backport-v0.8.0`，再 forward-merge 到 main（RELEASE-v0.8.0-sa180-cherrypick）。
+
+SA-111-backport-v0.8.0：已 seal `BACKPORT OK SA-111-backport-v0.8.0 3c3218c58a91`，等 forward-merge 到 main（RELEASE-v0.8.0-sa111-cherrypick）。
+SA-100-backport-v0.8.0：已 seal `BACKPORT OK SA-100-backport-v0.8.0 ade9999cff11`，等 forward-merge 到 main（RELEASE-v0.8.0-sa100-cherrypick，11 個檔案衝突）。
+D-060-backport-v0.8.0：已 seal `BACKPORT OK D-060-backport-v0.8.0 3684692370e0`，等 forward-merge 到 main（RELEASE-v0.8.0-d060-cherrypick）。
+SA-043-backport-v0.10.0：已 seal `BACKPORT OK SA-043-backport-v0.10.0 d52280adccbe`，等 forward-merge 到 main（RELEASE-v0.10.0-sa043-cherrypick，見 RELEASE-fail-v0.10.0-rc.1-triage）。
+
+rel-swe 名額：目前 2/2（swe-20262098 D-081 等；rel-swe-20262194 SA-180-backport-v0.8.0 已開工），無法立即開新 rel-swe tab。
+
+RELEASE-fail-v0.9.0-rc.5：SA-180-backport-v0.9.0 已完成並封存（2ec9f100c3a7，--allow-sensitive），出版阻斷解除，無需進一步動作。
+REGRESS-ce675cd8a：判定為 NIM HTTP 429 環境問題，非程式碼回歸；不派 rel-swe，請 rel-pm 登錄 defect。
+RELEASE-fail-v0.10.0-rc.1：重判後 sa043 失敗與 main 同源（main f118be72f CI 同一組失敗，推進器已標 main 壞掉），不是 release/v0.10.0 特有回歅。SA-043-backport-v0.10.0 已 seal，forward-merge 到 main 等 rel-swe 名額。
