@@ -22,3 +22,28 @@
 **優先度:** 一般，不擋出版。
 
 ## Reply
+
+步驟 1～4 已寫入。步驟 5 逐行檢查：其餘出現處是警告、對照表、合法值清單、行為說明或已知限制，沒有當成建議做法。D-066 的 JSON 範例依單保留，上方有警告，另註明不代表建議使用。
+
+```
+/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/usage.md:25:   - `accept-auto`：核准並切換到 AcceptEdits 模式。不建議選用，請改選 `accept-manual`：AcceptEdits 可能未經核准就執行命令、寫入工作目錄以外的檔案或刪除檔案（D-134、D-135、D-140）。
+/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/usage.md:36:| `permissions.mode` | string | `"manual"` | 權限模式：manual / plan / accept / auto / ...（不建議使用 accept，原因同上方 `accept-auto`） |
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:137:- 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning；不建議選 accept-auto，原因見下方說明）。
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:146:  * `accept-auto`：核准並切到 AcceptEdits 模式。不建議選用，請改選 `accept-manual`；原因見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2050:| `acceptEdits` | `AcceptEdits` |
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2057:不建議使用 `acceptEdits` 與 `accept`，見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2068:- 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2069:- 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2083:- 不建議使用 `acceptEdits` 與 `accept`，見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2115:- 未明示 `--permission-prompts auto`（或未帶任何 prompts 旗標）：走分類器判定；分類器拒絕或不可用時，tool_result 寫明原因與覆寫方式（`--permission-mode bypassPermissions`、`acceptEdits`，或明示 `--permission-prompts auto`）。啟動時 stderr 印一行分類器說明，同一行程最多一次。
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2116:- **訊息中雖列出 `acceptEdits`，但任何專案都不建議使用這個模式。** 它可能未經核准就執行命令、寫入工作目錄以外的檔案或刪除檔案（D-134、D-135、D-140）。分類器拒絕時，請改用 default 模式逐次核准。
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2140:> **注意：目前只有 v0.8.0-rc.17 含此修正，v0.9.0-rc.6 與 v0.10.0-rc.1 尚未帶入。** 使用未修正的版本時，不要用 auto mode 處理重要檔案，請改用 default 模式逐次核准，不要改用 `acceptEdits`。
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2185:### acceptEdits 只自動放行工作目錄內的編輯（D-066）
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2187:> **注意：目前任何專案都不建議使用 `acceptEdits`（含別名 `accept`）。** 它可能未經核准就執行命令、寫入工作目錄以外的檔案或刪除檔案（D-134、D-135、D-140）。請改用 `default` 模式逐次核准。
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2189:權限模式 `acceptEdits`（含 ommd 的 `accept` 別名）原本會自動放行所有 Write／Edit，不檢查路徑。修正後對齊 Claude Code：
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2197:{ "permissions": { "defaultMode": "acceptEdits", "additionalDirectories": ["/srv/shared-docs"] } }
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2200:此範例只用來說明 `additionalDirectories` 的寫法，不代表建議使用 `acceptEdits`。
+/home/ubuntu/Workspace/oh-my-moda/docs/usage.md:2359:已知限制：`acceptEdits` 對 Bash 檔案指令的自動放行仍只看目前目錄；`--background` 與 `--worktree` 併用時，相對路徑可能改以 worktree 解析，請用絕對路徑。
+```
+
+單外補充：oh-my-moda/docs/usage.md 設定表的 `accept` 也加註不建議使用。

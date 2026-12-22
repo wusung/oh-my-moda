@@ -134,7 +134,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 - 在計畫模式下：
   * 只讀工具（Read、WebFetch）正常執行。
   * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
-- 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning）。
+- 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning；不建議選 accept-auto，原因見下方說明）。
 
 - `/plan` 的輸出與 Claude Code 相同：進入時顯示 `Enabled plan mode. …`，離開時顯示 `Exited plan mode. …`。
 - 計畫檔存放於 `plansDirectory`（預設 `~/.moda/plans`，目錄權限 0700、檔案權限 0600，檔名為 `<session-id>-<seq>.md`）。非 TTY 環境下不顯示核准選單，也不會卡住等待輸入。
@@ -143,7 +143,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 - `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
 - 互動模式中 `/plan` 會切換整個 session 的模式，寫入類工具立即依新模式判定；`/permission-mode` 查詢顯示目前模式。計畫模式開啟時底部狀態行顯示 `⏸ plan mode on · esc to interrupt …`。
 - 模型呼叫 ExitPlanMode 時不再先跳 y/n 權限詢問，直接顯示計畫內容與核准選單，用 ↑/↓（或數字鍵）移動、Enter 選擇：
-  * `accept-auto`：核准並切到 AcceptEdits 模式。
+  * `accept-auto`：核准並切到 AcceptEdits 模式。不建議選用，請改選 `accept-manual`；原因見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
   * `accept-manual`：核准並切到 Manual 模式，之後每次編輯逐次審批。
   * `accept-bypass`：只在 session 原本就是 bypassPermissions 時出現。
   * `keep-planning`：不核准、留在計畫模式；接著可輸入要模型修改的內容（Enter 略過），這段回饋會回傳給模型。
@@ -2054,8 +2054,10 @@ settings 與 `--permission-mode` 都接受 Claude Code 的權限模式值，不�
 | `auto` | `Auto` |
 | （ommd 專有）`accept` | `Accept` |
 
+不建議使用 `acceptEdits` 與 `accept`，見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
+
 ```json
-{ "permissions": { "defaultMode": "acceptEdits" } }
+{ "permissions": { "defaultMode": "plan" } }
 ```
 
 ```bash
@@ -2075,9 +2077,11 @@ ommd --permission-mode bypassPermissions -p "..."
 
 ```bash
 ommd -p --permission-mode plan "重構這個模組"          # 只規劃、不寫檔
-ommd -p --permission-mode acceptEdits "修正 lint 錯誤"  # 工作目錄內的編輯自動放行（見 D-066）
-ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定
+ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本
 ```
+
+- 不建議使用 `acceptEdits` 與 `accept`，見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
+- 只有含 D-128 修正的版本才適合使用 `auto`，見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
 
 - 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
 - 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
@@ -2180,16 +2184,20 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 
 ### acceptEdits 只自動放行工作目錄內的編輯（D-066）
 
+> **注意：目前任何專案都不建議使用 `acceptEdits`（含別名 `accept`）。** 它可能未經核准就執行命令、寫入工作目錄以外的檔案或刪除檔案（D-134、D-135、D-140）。請改用 `default` 模式逐次核准。
+
 權限模式 `acceptEdits`（含 ommd 的 `accept` 別名）原本會自動放行所有 Write／Edit，不檢查路徑。修正後對齊 Claude Code：
 
 - 工作目錄（目前目錄）內，以及 settings `permissions.additionalDirectories` 列出的目錄內：自動放行。
 - 範圍外：改為詢問核准，訊息為 `ommd requested permissions to write to <path>, but you haven't granted it yet.`。`-p` 沒有核准途徑，因此會拒絕。
-- 用 `../` 跳出工作目錄，或經由 symlink 指向外部的路徑，都視為範圍外；無法解析的路徑也一律視為範圍外。
+- 用 `../` 跳出工作目錄的路徑視為範圍外，無法解析的路徑也一樣。經由 symlink 指向外部的路徑原則上也視為範圍外，但目前部分經由 symlink 的寫入仍會放行（D-134）。
 - 其他權限模式（`default`、`plan`、`auto`、`bypassPermissions`、`dontAsk`）與其他工具不受影響。
 
 ```json
 { "permissions": { "defaultMode": "acceptEdits", "additionalDirectories": ["/srv/shared-docs"] } }
 ```
+
+此範例只用來說明 `additionalDirectories` 的寫法，不代表建議使用 `acceptEdits`。
 
 已知限制：路徑中的 `~` 不會展開；`additionalDirectories` 只讀取 user、managed 與自訂設定檔，專案層 settings 不採用。只想在單次啟動開放目錄時，改用 `--add-dir`（見「--add-dir 開放額外工作目錄」）。
 
