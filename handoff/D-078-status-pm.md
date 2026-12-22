@@ -20,3 +20,8 @@
 3. 結果寫在下方 Reply。
 
 ## Reply
+
+**Done（pm，2026-12-22）**
+1. **D-078：Pending → In Progress。** 核對屬實：128790c2f 在 main，mod.rs 第 47、77、86、103 行都有 `short = 's'`，沒有 tag 包含 PR #550 的合併。未標 Deployed 或 Done。
+2. **測試：接受併入，指定由 D-087 承接。** D-087 會改同一組 mcp 子命令；若有其他任務先改 mcp/mod.rs，lead 可改由該任務補。缺測試不擋 D-078 驗收，驗收由 qa 在部署版實跑四個子命令的 `-s`。
+3. **部署判定注意：** `deploy_contains.py` 對 D-078 回 DEPLOY-EXEMPT，因為合併沒有帶本 ID。標 Deployed 前須以 4a3562b60 核對，已寫入 backlog。
