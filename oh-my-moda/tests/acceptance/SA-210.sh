@@ -71,10 +71,10 @@ skip 7 "建議清單行為（需互動/特定觸發條件；見 REQ-046/REQ-198�
 # ---- AC-207-08 對話區捲動：需視覺/互動檢查，不放入腳本 ----
 skip 8 "對話區捲動（需視覺檢查；不放入腳本）"
 
-# ---- AC-207-09 提示符顯示：提示符「❯ 」或「> 」必須可見，使用者輸入必須出現（FR-207-09/FR-207-14）。
+# ---- AC-207-09 提示符顯示：提示符「❯ 」必須可見，使用者輸入必須出現（FR-207-09/FR-207-14）。
 # 佈局細節（輸入是否緊接提示符同一行）受 pty kernel echo 影響，列為疑點而不以此判定 fail。 ----
 out=$(run_pty -- "hello\n/exit\n" 20)
-if (echo "$out" | grep -q "❯ " || echo "$out" | grep -q "> ") && echo "$out" | grep -q "hello"; then
+if echo "$out" | grep -q "❯ " && echo "$out" | grep -q "hello"; then
   ok 9 "提示符顯示正確（❯/> 可見，輸入 hello 可見）"
 else
   ng 9 "提示符顯示異常（未見 ❯/> 提示符或輸入不可見）"
@@ -86,7 +86,7 @@ skip 10 "現有測試相容（cargo test --workspace 需專案原始碼及編譯
 
 # ---- AC-207-11 工作中輸入框持續顯示及可編輯：需模型長回應 ----
 out=$(run_pty -- "echo 'testing long response'\n/exit\n" 30)
-if echo "$out" | grep -q "✻ Thinking…" && echo "$out" | grep -q "^> "; then
+if echo "$out" | grep -q "✻ Thinking…" && echo "$out" | grep -q "^❯ "; then
   ok 11 "工作中輸入框持續顯示且可編輯"
 else
   ng 11 "工作中輸入框持續顯示失敗（互動模式下模型未產生回應）"
@@ -130,7 +130,7 @@ if len(top) != 120 or len(bottom) != 120:
     sys.exit(2)
 # input row between them contains prompt glyph
 mid = lines[a+1:b]
-if not any(('❯' in l) or l.lstrip().startswith('>') or '> ' in l for l in mid):
+if not any(('❯' in l) for l in mid):
     sys.exit(3)
 # status line follows bottom divider
 if b+1 >= len(lines) or not lines[b+1].strip():

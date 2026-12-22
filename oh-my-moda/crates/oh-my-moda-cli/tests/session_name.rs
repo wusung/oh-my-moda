@@ -71,7 +71,7 @@ fn ac_056_01_interactive_prompt_shows_name_under_pty() {
         .expect("run ommd under a pty via script(1)");
     let out = String::from_utf8_lossy(&output.stdout);
     assert!(
-        out.contains("[mysession] ❯ ") || out.contains("[mysession] > "),
+        out.contains("[mysession] ❯ "),
         "interactive prompt must show the session name, got: {out:?}"
     );
 }

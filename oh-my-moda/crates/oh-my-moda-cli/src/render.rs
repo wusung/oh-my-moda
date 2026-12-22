@@ -59,8 +59,8 @@ pub fn interactive() -> bool {
 /// enabled. Callers print it with a `print!` and flush.
 pub fn prompt(name: Option<&str>) -> String {
     let p = match name {
-        Some(n) => format!("[{n}] > "),
-        None => "> ".to_string(),
+        Some(n) => format!("[{n}] ❯ "),
+        None => "❯ ".to_string(),
     };
     tint("32", &p)
 }
@@ -123,14 +123,14 @@ pub fn fixed_bottom_status(permission_mode: PermissionMode, agent_count: usize) 
 }
 
 /// REQ-207 FR-207-03 / FR-154-02: the input prompt shown inside the input box,
-/// SGR-tinted green on a TTY. ASCII `> ` only (REQ-207 FR-207-03/09/14:
-/// prompt 固定為 `> `，不客製化；見 2026-12-16 PM 釐清，REQ-207
-/// 本身不修訂)。
+/// SGR-tinted green on a TTY. `❯ ` only per REQ-207 2026-12-22 修訂版
+/// (FR-207-03/09/14 統一為 `❯ `，對話區使用者訊息前綴「> 」保持不變；
+/// 見 commit 0511075d9「sa: REQ-207 輸入區提示符統一為 ❯（SA-210 CLARIFY)」)。
 /// `name` optionally prefixes with `[name]`.
 pub fn input_prompt(name: Option<&str>) -> String {
     let p = match name {
-        Some(n) => format!("[{n}] > "),
-        None => "> ".to_string(),
+        Some(n) => format!("[{n}] ❯ "),
+        None => "❯ ".to_string(),
     };
     tint("32", &p)
 }
@@ -240,8 +240,8 @@ mod tests {
     #[test]
     fn prompt_plain_and_named() {
         // Tests run with stdout not a TTY, so colour is off: exact strings.
-        assert_eq!(prompt(None), "> ");
-        assert_eq!(prompt(Some("sess")), "[sess] > ");
+        assert_eq!(prompt(None), "❯ ");
+        assert_eq!(prompt(Some("sess")), "[sess] ❯ ");
     }
 
     #[test]
