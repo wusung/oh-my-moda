@@ -134,7 +134,10 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 - FR-175-08（非 Default 的不合規請求）：`--model X`／`settings model.name=X`／`/model X` 中，`X` 不在清單內或被 deny → (a) 啟動路徑：拒絕啟動，exit ≠ 0，stderr 列出允許清單（不洩漏 managed 內容以外的資訊，清單本身可列）；(b) `/model` 路徑：拒絕切換、stderr 說明、維持現值。（嚴格度 PM 2026-12-05 OQ-5 裁決：**fail-closed**，不採「警告後仍用」；不合規 `model.name`／`--model` → 啟動失敗；可修正設定恢復。）
 - FR-175-09（`/model` 清單過濾）：`/model`（無參數）列出 endpoint 模型時，過濾掉不在 `availableModels`（若設）或命中 `deniedModels` 者；被過濾者不顯示（CC 隱藏語意）；全數被過濾時顯示明確訊息而非空清單。
 - FR-175-10（與 fallbackModel 的交叉）：FR-174（REQ-174）的 chain 解析時，剔除不在清單／被 deny 的條目並發一條警告；全部剔除 → 鏈視同未設。**PM 2026-12-05 OQ-7 裁決：本條承接 FR-174-13；REQ-174 與 REQ-175 必須同批派工並交叉驗收（FR-174-13 ↔ FR-175-10）。**
-- FR-175-11（subagent／skills）：subagent 與 skill 的模型參數同受本清單約束（CC："main session, subagents, skills, and the advisor"）；違規 → 該次 spawn 拒絕並報錯（不靜默改用其他模型）。檢查對象是依 FR-175-16 選出、實際會送出的模型；沿用上層會話模型時不再檢查。與 CC 不同，見 OQ-8。
+- FR-175-11（subagent／skills）：subagent 與 skill 的模型參數同受本清單約束（CC："main session, subagents, skills, and the advisor"）。
+  - (a) subagent（含 `context: fork` 的 skill）：檢查對象是依 FR-175-16 選出的模型。不在允許清單或被 deny 時，不拒絕啟動，改用上層會話的模型（FR-175-16 第 4 項），並在 stderr 警告：每次啟動恰一行，指出原模型與替代模型，格式依 FR-175-13。選出的本來就是上層會話模型時，不再檢查，也不警告。（PM 2026-12-23 裁決 OQ-8，由 D-166 實作）
+  - (b) 在目前會話內執行的 skill：維持原規定，違規時該次執行拒絕並報錯。OQ-8 的裁決不含此項。
+  - (c) CC 會先把被擋的家族別名換成清單內同家族的最新版本；ommd 不納入，一律用上層會話的模型。
 - FR-175-12（生效時點與一致性）：全部於 settings 載入時計算並快取；無熱更新；子行程（subagent）繼承相同清單。決定性：相同輸入 → 相同結果。
 - FR-175-13（警告管道）：所有警告單行、stderr、無機密、經 `warning_lines()`；`--output-format json` 的 stdout 不受污染。
 - FR-175-14（向後相容）：未設任何清單鍵時，啟動、`/model`、`--model`、`model_name()` 行為與現行逐位元一致；既有 `resolve_model_alias` 測試全數不受影響。
@@ -164,7 +167,7 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 - AC-175-08：`enforceAvailableModels` 於 managed 設 `true`、file 設 `false` → 以 managed 為準（file 值忽略＋警告）。
 - AC-175-09：`availableModels: []` → 視同未設＋一條警告；行為同未設。
 - AC-175-10：`fallbackModel: ["a","b"]`＋`availableModels: ["a"]` → chain 僅 `["a"]`，警告一條。
-- AC-175-11：subagent 指定 `model: opus` 且清單為 `["sonnet"]` → spawn 被拒、錯誤訊息含允許清單；主 session 不受影響。
+- AC-175-11：主會話模型為 `sonnet`、清單為 `["sonnet"]`，子代理的 `model` 為 `opus`（分別由工具參數、定義指定）→ 子代理啟動成功，stub 收到的子代理請求 `model` 為主會話模型，沒有送出 `opus` 請求；stderr 恰一行警告，含原模型與替代模型；主會話後續請求的模型不變。被 `deniedModels` 封鎖時結果相同。未指定模型的子代理 → 沒有警告。
 - AC-175-12：未設任何鍵 → `cargo test --workspace` 全過；`--model x` 行為同現行。
 - AC-175-13：`availableModels: "sonnet"`（型別錯誤）→ 視同未設＋警告；不 panic。
 - AC-175-14：`availableModelsMatch: "bogus"` → 視為 `"prefix"`＋警告。
@@ -181,8 +184,8 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 - OQ-5【已裁決】：不合規 `model.name`／`--model` → **啟動失敗 fail-closed**（REQ 現案），不採「警告後放行」。理由：治理鍵失效即失去意義；可修正設定恢復。（FR-175-08 已落地）
 - OQ-6【已裁決】：enforce 的「首個可用」＝清單順序首個未被 deny 的條目；**不查 endpoint 可用性**。接受。
 - OQ-7【已裁決】：REQ-174 連動確認——兩件同批 M3、同時派工；FR-174-13 ↔ FR-175-10 互相標註；僅收其一時兩份 REQ 均須註明相互依賴（本批兩件皆收錄）。
-- OQ-8【待 PM 裁決】：清單外的 subagent 模型，FR-175-11 規定拒絕啟動；CC 改用主會話模型，互動模式顯示警告。**SA 建議照 CC**：改用上層會話模型，stderr 警告一次並指出原模型與替代模型。理由是產品原則以 CC 為準，清單仍有效（送出的一定是已允許的模型）。裁決前維持 FR-175-11、AC-175-11。
-- OQ-9【待 PM 裁決】：managed 只設 `enforceAvailableModels: true`、清單在 file 層時，CC 沒有生效；ommd 會以 file 層清單改道（docs/acceptance/SA-175.md #8a）。**SA 建議維持 ommd 現行行為**：結果較嚴格，且符合設定者的意圖；登記為刻意差異。
+- OQ-8【已裁決，PM 2026-12-23】：照 CC。清單外的 subagent 模型不拒絕啟動，改用上層會話的模型，stderr 警告一次並指出原模型與替代模型。落點 FR-175-11 (a)、AC-175-11，由 D-166 實作。
+- OQ-9【已裁決，PM 2026-12-23】：維持 ommd 現行行為。managed 只設 `enforceAvailableModels: true`、清單在 file 層時，ommd 以 file 層清單改道（docs/acceptance/SA-175.md #8a）；CC 在此情況沒有生效。登記為刻意差異，理由是結果較嚴格，且符合設定者的意圖。
 
 # 相依
 - REQ-013-model-selection.md（`--model` 與模型解析；本 REQ 對其加上政策閘門）
@@ -207,3 +210,4 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 - 2026-12-05：落地 PM 裁決（handoff/SA-172-175-pm-ruling.md）：OQ-1～OQ-7 全數裁決（managed-only 鍵／enforce managed 優先／availableModels managed 勝出、空陣列視同未設＋警告、家族別名三態、exact dated 例外採用、不合規 model.name fail-closed、first-available 不查 endpoint、與 REQ-174 同批同驗收）；里程碑 M3（PM 裁決，不插 M2）。
 - 2026-12-05：落地 PM SA-177 OQ-3 裁決（handoff/SA-177-pm-ruling.md）：FR-175-06 加註 allow/deny/denylist 判定以使用者所選邏輯模型名為準（modelOverrides 映射前）；與 REQ-177 FR-177-07 互相標註，兩 REQ 同批派工、交叉驗收。
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 5、6 項）：FR-175-02 定義「managed 層存在」；新增 FR-175-16、AC-175-16～18、來源五（CC 2.1.356 實測）、OQ-8、OQ-9。
+- 2026-12-23：PM 採用 eaf3e91af，裁決 OQ-8、OQ-9；修訂 FR-175-11、AC-175-11。
