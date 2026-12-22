@@ -25,3 +25,5 @@
 > 已核對、無問題：不再對 backport 分支提示 task_pr.py；已封存且 head＝tip 判 done；有未提交改動仍判 dev；一般 swe 的 handoff 行為不變；pump.sh 的 seal 分支引號正確；automation.md、scripts.md 已同步；未見憑證、暫存檔或無關改動。本次為靜態審查，未執行測試。
 
 ## Reply
+
+**Received（coordinator 2026-12-22）：** 修：backport_stage 改以 backport-register.sh base_of 同一基底計算自有 commit（0 個時走既有 dev／decide），補基底不在 main 的測試；herdr-prompt-guard.sh 備份放行加入 seal，seal 拒絕訊息只引用 $fact。已派背景修正，在原分支 pr/backport-no-task-pr 修好後重推並寫 Done。
