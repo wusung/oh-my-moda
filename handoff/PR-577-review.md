@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-577-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7636521c096f7bb7572c8db0e212ecbe852611f0
+**Review：** PASS
+
+判定摘要：PR #577（SA-305-swe-20262147，head 7636521c096f7bb7572c8db0e212ecbe852611f0）之全部資料已逐項覆閱（checks.md、files.txt、SA-305-merge-platform.md 與完整 PR.diff；REQ-073／REQ-173／REQ-248 已對照需求文件）。實作符合 SA-305 驗收意圖：`Tool::name()`/`description()` 改為回傳 `String`，所有工具實作、單元測試與 skills 已同步更新；新增 `McpServerTool` 與 `McpTool::individual_tools()`，逐伺服器呼叫 `tools/list` 並以 `mcp__<server>__<tool>` 註冊個別工具（上限 64，伺服器啟動或清單失敗者不註冊並記錄伺服器名稱與原因）；保留通用 `mcp` 工具供 SA-272 參數級規則使用；新增 `register_mcp_tools()` 並接入 interactive、default（print）、plugin/run 三個進入點，`register_effective_tools` 內「mcp」分支改為空白以避免重複註冊。`loop_.rs` 將 Bash 前置拒絕（denyRead 軟檢查、sandbox 寫入／網路／excludedCommands、系統破壞指令）移入 `safety_gate::bash_pre_deny_checks()`，語義與執行順序不變（仍在 apply_gate/decide 之前，REQ-073／REQ-248／REQ-173 行為保留）；`mod mcp_permission` 改為非 `#[cfg(test)]` 宣告，新增 `mcp_rule_decision()` 供 accepted_program_gate 的 mcp/mcp__ 路徑使用（SA-117／SA-272／FR-266 參數級規則不退步）。新增 mcp_individual_tools_test.rs 涵蓋個別工具暴露、呼叫路由至正確伺服器、失敗伺服器不註冊、命名上限。
+
+與任務無關的改動、scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外非編譯 .rs、憑證：無。
+
+本地驗證（2026-12-22，worktree，由 push 方自行實測）：cargo check --workspace 與 --tests exit 0；cargo test --workspace --no-fail-fast 僅剩預先存在的 6 個 auth::resolve_auth_source_* 與 OMMD_AUTH_TOKEN 失敗，本分支未異動 auth 相關檔；module_lint --base 合併基準 MODULE-LINT OK 508；git merge-tree main HEAD exit 0、無衝突。前述兩次 review agent FAIL（f75f9095f plugin 遺漏 register_mcp_tools；58035ed6e module_lint 行數超標；f75f9095f mcp_permission 編譯誤判）在本頭已分別修正並複查通過。
+
+不阻塞合併的觀察（非缺陷，不列為 FAIL 條目）：
+觀察一：swe 筆記同一任務出現兩處（docs/notes/swe/SA-305.md 與 oh-my-moda/docs/notes/swe/SA-305.md），內容不衝突，僅屬文件重複，不影響建置；建議後續任務釐清是否保留一處。
+觀察二：其他 CLI 進入點（plugin 子命令、session、subagent、agent_prompt）仍只註冊通用 `mcp` 工具，未擴展 `mcp__<server>__<tool>`；屬既有行為並非本 PR 回退，建議留給後續任務續補。
