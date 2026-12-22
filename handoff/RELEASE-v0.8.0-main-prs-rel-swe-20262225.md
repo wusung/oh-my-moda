@@ -71,7 +71,7 @@
 - 提早命中檢查：以 PTY 實際啟動 rc.16 與 main（一般與 `--permission-mode auto`），4 種情況的提示符都恰好出現 1 次，位於輸出最後，不必用更嚴的判斷。
 - 5 次連跑在 commit 前的同一份檔案上執行，內容與 commit 相同。log：`/tmp/relprs/bp12{8,2}-<n>.log`。
 - 第一輪連跑因根分割區 0 可用而寫檔失敗，作廢重跑；上表是重跑的結果。
-- PR #617（head ed86d4e41）、#618（head 1a5985684）已更新為同一份測試檔。#618 在「追加」指示送達前就已開出。main 端連跑 5 次進行中，結果補在下表。
+- PR #617（head ed86d4e41）、#618（head 1a5985684）已更新為同一份測試檔。#618 在「追加」指示送達前就已開出。main 端連跑 5 次結果見下表。
 
 **D-123（22:45）：完整測試 3 項失敗，原因在測試，不在更新功能；已修並 commit。** PR 等 rc.17 出版通知才開。
 - 結果（c633ca801）：lib/bins 1321 passed、0 failed；整合 776 passed、**3 failed**、1 ignored；doc 1 passed。
@@ -89,8 +89,8 @@
 | 分支（基底 main aa66f6c6a） | PR | commit | module_lint 對 main | check | 測試 |
 |---|---|---|---|---|---|
 | RELEASE-v0.8.0-d128-classifier | **#617** | 831d5636d＋e9eb50cb2＋ed86d4e41 | OK 533 | rc=0（e9eb50cb2） | 完整（e9eb50cb2）：2083 passed、0 failed、1 ignored（lib/bins 1307、整合 775、doc 1，皆 rc=0）；ed86d4e41 該測試檔連跑 5 次皆 5 passed、0 failed |
-| RELEASE-v0.8.0-d122-test | **#618** | 026250909＋062bb7fc1＋1a5985684 | OK 533 | rc=0（026250909） | 該測試檔：026250909 5 項全部失敗（原因見下）；062bb7fc1 連跑 3 次皆 5 passed；1a5985684 連跑 5 次進行中 |
-| RELEASE-v0.8.0-d123-update | 未開（等通知） | c633ca801＋7fd38904c | OK 537（merge-base） | rc=0（c633ca801） | 完整：2098 passed、3 failed、1 ignored（見上），修正後重跑中 |
+| RELEASE-v0.8.0-d122-test | **#618** | 026250909＋062bb7fc1＋1a5985684 | OK 533 | rc=0（026250909） | 該測試檔：026250909 5 項全部失敗（原因見下）；062bb7fc1 連跑 3 次皆 5 passed；1a5985684 連跑 5 次皆 5 passed、0 failed |
+| RELEASE-v0.8.0-d123-update | 未開（等通知） | c633ca801＋7fd38904c | OK 537（merge-base） | rc=0（c633ca801） | 完整：2098 passed、3 failed、1 ignored（見上）。7fd38904c 重跑：2098 passed、3 failed、1 ignored；`d123_update` 9 項全過，3 項失敗都在 `sa201_paste_collapse`（`cache_lost_placeholder…`、`cache_lost_slash_command…`、`bracketed_paste_10_lines…`；`prompt never appeared; output: ""` 或提交 0 次），D-123 沒有改到相關程式，以 `--test-threads=1` 單獨重跑：4 passed、0 failed（`/tmp/relprs/d123-sa201-single.log`） |
 
 **D-128、D-122 各比 seal 的 commit 多一行測試改動：** main 的 SA-210（2818ccb64）把提示符由 `> ` 改為 `❯ `，兩個 PTY 測試都在等舊提示符。D-122 因此 5 項都以「提示列未出現」失敗，還沒有送出任何輸入。只改等待字串，斷言不變；另開 commit，cherry-pick 的 commit 維持原樣。D-128 在測到失敗前就先改，沒有失敗紀錄。
 

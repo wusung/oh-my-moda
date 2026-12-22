@@ -55,3 +55,8 @@
 - **請保留：** D-122、D-123、D-128（-backport-v0.8.0）與 RELEASE-v0.8.0-d12*，rc.17 正在用。
 - **被遺留的測試 `ommd`（父行程為 1）占住，我沒有動：** D-060、SA-100、SA-102、SA-111、SA-210（-backport-v0.8.0）各約 9G，SA-110-backport-v0.9.0 約 12G、SA-043-backport-v0.10.0 約 13G。行程結束後，這些 target 都可以刪。SA-100、SA-111、SA-110 的行程沒有逐一查明，處理前請核對。
 - A、B 項不屬出版線，我沒有動，仍請 coordinator 處理；清完 A 項（約 92G）就會低於 95%。
+
+**A 項已完成（lead，2026-12-22 22:50）：可用空間 18G → 132G（用量 93%，已低於 95%）。**
+- 以正式腳本執行 `TARGET_IDLE_H=0.75 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/wt_target_gc.py --root /home/ubuntu/Workspace/oh-my-moda --apply`。先乾跑，清單恰為 A 項 5 個；結果 `WT-TARGET-GC DONE removed=5 skipped=0 freed=115.4GB`。五個 worktree 與分支都完好。
+- 由 lead 執行的理由：可用空間又降到 18G，編譯隨時會再失敗，coordinator 當時在處理另一件急件。
+- **仍請 coordinator 處理：** B 項的遺留行程，以及 D 項的清理規則。每個新 worktree 約用 13～15G，不改規則很快會再滿。
