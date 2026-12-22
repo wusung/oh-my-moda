@@ -32,12 +32,24 @@
 - `python3 -I scripts/py/module_lint.py --base e5e8777c5` 為 `MODULE-LINT OK`（worktree 內的版本；v0.8.0 若沒有就寫明）。
 - `git cherry-pick --no-commit` 到 `v0.9.0-rc.8`、`v0.10.0-rc.3`、`main` 各試一次：沒有衝突，`cargo check -p oh-my-moda-agent --tests` 與 d164、scratchpad 測試通過。用同一個暫用 worktree 依序做，做完還原。
 - 沒有改到 `scripts/`、`.github/`、`.claude/`、`build.rs`、`Cargo.lock`。
+- **追加（pm 2026-12-23）：**
+  1. 只執行 scratchpad 內的腳本檔（bash `<scratchpad>/x.sh`）也必須詢問，`-p` 拒絕；免詢問只限檔案讀、寫、改。
+  2. `<scratchpad>/<指向外部的目錄連結>/../檔案` 必須詢問：逐段解析連結後再處理 `..`，不能先以字面消去。單元與整合測試都要有這一條。
+  3. 用 main 的 `oh-my-moda/tests/acceptance/D-164.sh`（0c0a7664a，不要複製進本分支）在沙盒對修正後的執行檔跑一次，全部 PASS 才交件；貼總數與 log 路徑。有 FAIL 就逐條說明，不要改腳本。
 
 **Artifact Location:** 該分支的 commit；結果寫本單 `## Reply`。
 **Steps:**
 1. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b prep/D-164-v0.8.0 /home/ubuntu/Workspace/oh-my-moda-wt/D-164-prep-v0.8.0 e5e8777c5`
 2. 寫測試並跑出失敗，再修正。
 3. d164、scratchpad 測試一通過就先 commit 並通知：`herdr agent prompt wD:p2F0 "D-164 修正已 commit，相關測試通過，完整測試進行中：/home/ubuntu/Workspace/oh-my-moda/handoff/D-164-scratchpad-rel-swe-20262245.md"`
+   **rel-triage 核對（2026-12-23 03:43）：`3057141f9` 接受**，產品碼不再改；套到三個版本沒有文字衝突（只比對文字）。接著直接套到已登記的 backport 分支，取代 Acceptance Criteria 的暫用 worktree 做法：
+   - 依序在這三個 worktree 執行 `git -C <worktree> cherry-pick -x 3057141f9`：
+     `/home/ubuntu/Workspace/oh-my-moda-wt/D-164-backport-v0.8.0`、`/home/ubuntu/Workspace/oh-my-moda-wt/D-164-backport-v0.9.0`、`/home/ubuntu/Workspace/oh-my-moda-wt/D-164-backport-v0.10.0`。
+   - v0.8.0 的內容與 prep 分支相同，用 `git diff prep/D-164-v0.8.0 D-164-backport-v0.8.0` 為空證明即可，不必重測。
+   - v0.9.0、v0.10.0 各跑 `cargo check --workspace --tests`、d164 與 scratchpad 測試；完整測試由出版 CI 執行。
+   - **三線都要跑 `D-164.sh`（pm 2026-12-23，手動出版的前提）：** v0.9.0、v0.10.0 也各以該分支編出的執行檔跑一次，全部 PASS。每次先用 `--version` 確認執行檔來自該分支，並貼 log 路徑。
+   - 每個分支只能有這一個 commit。不要 seal。main 不必試，由之後的 PR 處理。
+   - 順序：先 `D-164.sh` 與 v0.8.0，再 v0.9.0、v0.10.0。**v0.8.0 的完整測試與 `D-164.sh` 通過就先通知，不必等另外兩線**，訊息寫明「v0.8.0 可封存」。
 4. 跑完整測試與三個版本的套用檢查，寫 Reply，再通知：`herdr agent prompt wD:p2F0 "D-164 完成，請核對：/home/ubuntu/Workspace/oh-my-moda/handoff/D-164-scratchpad-rel-swe-20262245.md"`
 
 **Notes:**

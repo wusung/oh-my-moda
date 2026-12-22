@@ -21,7 +21,12 @@
    - 寫入：先解析符號連結找到實際檔案，在實際檔案的同一目錄建暫存檔、設成原檔權限、fsync、再 rename；失敗時清掉暫存檔，原檔不變。連結本身保留。
    - 備份：檔名沿用 `~/.claude.json.purge.bak`，已存在就用下一個未使用的編號（`.purge.bak.1`、`.2`…），以 `create_new` 建立，不覆寫；備份權限不得比原檔寬。
 2. **不刪專案目錄內的任何檔案：** `bases` 只留 `~/.claude/projects/<key>/`；`--dry-run`、確認清單與 `-i` 也不得列出專案根目錄的項目。rel-triage 已搜尋 v0.8.0-rc.18、v0.10.0-rc.3、main 的產品碼：除 purge 外沒有使用這三個目錄名稱。若你發現 ommd 確實會寫在專案根目錄，停下並通知 rel-triage。
-3. 其他行為與輸出文字不變。
+3. 其他行為與輸出文字不變，**例外（pm 2026-12-23，REQ-069 FR-069-11）：** 有修改 `~/.claude.json` 時，摘要多印一行備份檔的完整路徑，並說明其中仍含已移除的專案條目。沒有產生備份就不印。
+4. **依 REQ-069 新條文核對（78b610c0a，FR-069-08～11、AC-069-06～09）：**
+   - 無效 JSON 至少測 `{ bad`、`[]`、`{"projects":[]}` 三種：檔案逐位元組不變、結束碼非零、stderr 含檔案路徑與原因、什麼都不刪。
+   - 同一秒內 purge 兩個專案：有兩份備份，第一份等於最初內容；目標權限 0600 時，備份與目標都是 0600。
+   - 摘要的備份路徑要有測試斷言。
+5. **不做：** FR-069-12（ommd 會話）、FR-069-13（scratchpad 說明）、OQ-2，以及備份份數上限；不屬 D-165，不要帶入。
 
 **測試**（`oh-my-moda/crates/oh-my-moda-cli/tests/purge.rs` 與 `src/commands/purge/` 下的單元測試）
 - 上層單驗收 #6～#9 每項都要有測試：其他頂層鍵與其他專案條目內容不變；專案根目錄三個目錄仍在且 dry-run 不列出；非法 JSON 時檔案逐位元組不變、結束碼非零、資料目錄也沒被刪；連續兩次 purge 後第一份備份仍在；符號連結仍在且目標已更新；0600 權限不變。
@@ -34,12 +39,17 @@
 - `python3 -I scripts/py/module_lint.py --base e5e8777c5` 為 `MODULE-LINT OK`（worktree 內的版本；沒有就寫明）。
 - `git cherry-pick --no-commit` 到 `v0.9.0-rc.8`、`v0.10.0-rc.3`、`main` 各試一次：沒有衝突，`cargo check -p oh-my-moda-cli --tests` 與 purge 測試通過。用同一個暫用 worktree 依序做，做完還原。
 - 沒有改到 `scripts/`、`.github/`、`.claude/`、`build.rs`、`Cargo.lock`。
+- **追加（2026-12-23）：** 用 main 的 `oh-my-moda/tests/acceptance/D-165.sh`（a2a866d62，不要複製進本分支）在沙盒對修正後的執行檔跑一次，36 條全部 PASS 才交件；貼總數與 log 路徑。有 FAIL 就逐條說明，不要改腳本。
+- **套用檢查改為直接套到已登記的 backport 分支**，取代上面的暫用 worktree 做法：rel-triage 核對 commit 後，依序在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-165-backport-v0.8.0`、`…/D-165-backport-v0.9.0`、`…/D-165-backport-v0.10.0` 執行 `git cherry-pick -x <commit>`，每個分支只有這一個 commit。v0.8.0 以 `git diff` 為空證明；另兩線各跑 `cargo check --workspace --tests` 與 purge 測試。不要 seal，main 不必試。
+- **三線都要跑 `D-165.sh`（pm 2026-12-23，手動出版的前提）：** v0.9.0、v0.10.0 也各以該分支編出的執行檔跑一次，36 條全部 PASS；8i、9h、9i 都計分。每次先用 `--version` 確認執行檔來自該分支，並貼 log 路徑。
+- **v0.8.0 的完整測試與 `D-165.sh` 通過就先通知，不必等另外兩線**，訊息寫明「v0.8.0 可封存」。
 
 **Artifact Location:** 該分支的 commit；結果寫本單 `## Reply`。
 **Steps:**
 1. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b prep/D-165-v0.8.0 /home/ubuntu/Workspace/oh-my-moda-wt/D-165-prep-v0.8.0 e5e8777c5`
 2. 寫測試並跑出失敗，再修正。
 3. purge 測試一通過就先 commit 並通知：`herdr agent prompt wD:p2F0 "D-165 修正已 commit，相關測試通過，完整測試進行中：/home/ubuntu/Workspace/oh-my-moda/handoff/D-165-purge-rel-swe-20262262.md"`
+   **rel-triage 核對（2026-12-23）：`01fe7f4b4` 接受**，產品碼不再改；單一 commit、4 檔、MODULE-LINT OK 370；套到三個版本及與 D-164 疊加都沒有文字衝突（只比對文字）。可以依 Acceptance Criteria 套到三個 backport 分支。
 4. 跑完整測試與三個版本的套用檢查，寫 Reply，再通知：`herdr agent prompt wD:p2F0 "D-165 完成，請核對：/home/ubuntu/Workspace/oh-my-moda/handoff/D-165-purge-rel-swe-20262262.md"`
 
 **Notes:**
