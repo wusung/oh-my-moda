@@ -141,6 +141,7 @@
 - 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-303）
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
+- 計畫核准畫面選 `keep-planning` 後，輸入修改意見的提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，意見會送給模型（D-163）
 - `--output-format stream-json` 或 `json` 搭配 `--verbose` 時，stdout 會混入除錯紀錄而無法解析；請不要加 `--verbose`（D-130）
 - 代理類型的 `tools` 清單不生效：即使只列出唯讀工具，子代理仍可使用 `bash`、`write` 等全部工具。內建的 `explorer`、`code-review` 子代理也一樣，可以寫檔與執行 bash。需要限制時，請改用 `permissions.deny` 規則：限制寫入要 deny `Edit`、`Write`、`fs`、`Bash`；限制讀取要 deny `Read`、`Grep`、`fs`、`Bash`（D-084）
 - read／glob／grep 讀取工作目錄以外的檔案時不會詢問（D-067）
@@ -334,6 +335,7 @@
 - 權限模式是 auto 時，即使明確指定 `--permission-prompts auto`，寫入類工具仍由分類器判定，可能被拒絕；啟動警告的「all tool calls are auto-approved」不正確。v0.10.0 起修正（D-070）
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
+- 計畫核准畫面選 `keep-planning` 後，輸入修改意見的提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，意見會送給模型（D-163）
 - `--output-format stream-json` 或 `json` 搭配 `--verbose` 時，stdout 會混入除錯紀錄而無法解析；請不要加 `--verbose`（D-130）
 - `ommd plugin install <名稱>@<市集> --json` 的 stdout 會先多一行文字，無法直接解析；v0.10.0 起修正（SA-130）
 - TLS 拒絕非 CA 憑證時，錯誤訊息只顯示 error sending request for url，不含憑證 subject 與原因；v0.10.0 起修正，檢查方式見 docs/usage.md SA-261 段（D-083）
@@ -658,6 +660,7 @@
 ### 已知限制
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
+- 計畫核准畫面等待選擇時，`Select option:` 提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，核准結果不受影響（D-163）
 - `ommd session` 的管理子命令無法管理背景工作階段；請改用 `ommd agents`、`attach`、`logs`、`stop`、`rm`、`respawn`（SA-220）
 - `ommd mcp add` 加入的伺服器與專案的 `.mcp.json` 不會在會話中載入，須用 `--mcp-config` 指定；v0.9.0 起會載入（SA-066、D-052）
 - 使用 auto mode 並以 `--model` 指定模型時，須同時設定 `OMMD_MODEL`，否則分類器會失敗並拒絕動作（SA-180）
@@ -1163,6 +1166,7 @@
 ### 已知限制
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
+- 計畫核准畫面等待選擇時，`Select option:` 提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，核准結果不受影響（D-163）
 - `ommd session` 的管理子命令無法管理背景工作階段；請改用 `ommd agents`、`attach`、`logs`、`stop`、`rm`、`respawn`（SA-220）
 - `ommd mcp add` 加入的伺服器與專案的 `.mcp.json` 不會在會話中載入，須用 `--mcp-config` 指定；v0.9.0 起會載入（SA-066、D-052）
 - 使用 auto mode 並以 `--model` 指定模型時，須同時設定 `OMMD_MODEL`，否則分類器會失敗並拒絕動作（SA-180）
