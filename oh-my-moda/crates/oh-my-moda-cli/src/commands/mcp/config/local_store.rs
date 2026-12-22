@@ -59,7 +59,7 @@ pub(super) fn save_to(
 }
 
 /// 讀取狀態檔（不存在回傳空物件；根節點必須是物件）。
-fn read_state(path: &Path) -> Result<Value> {
+pub(in crate::commands::mcp) fn read_state(path: &Path) -> Result<Value> {
     if !path.exists() {
         return Ok(Value::Object(Map::new()));
     }
@@ -74,7 +74,7 @@ fn read_state(path: &Path) -> Result<Value> {
 }
 
 /// 取得（必要時建立）子物件；既有值不是物件時報錯，不覆寫使用者資料。
-fn object_entry<'a>(
+pub(in crate::commands::mcp) fn object_entry<'a>(
     parent: &'a mut Map<String, Value>,
     key: &str,
     path: &Path,
@@ -89,7 +89,7 @@ fn object_entry<'a>(
 }
 
 /// 同目錄暫存檔＋rename 原子寫入，權限 0600。
-fn write_atomic(path: &Path, content: &str) -> Result<()> {
+pub(in crate::commands::mcp) fn write_atomic(path: &Path, content: &str) -> Result<()> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(dir).with_context(|| format!("failed to create dir {}", dir.display()))?;
     let file_name = path
