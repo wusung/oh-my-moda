@@ -344,7 +344,7 @@ FR-168-02～FR-168-15 只在 watchdog 啟用時適用；未啟用時依 B 節。
 # 相關但不在本 REQ 範圍
 
 - REQ-160-dynamic-workflows 的 usage-limit pause → fail-fast 裁決**不推翻**：watchdog wait-out 僅適用於一般 turn（`-p` 主對話）的 API 呼叫層；workflow `agent()` 對額度錯誤維持 fail-fast（OQ-4／OQ-6）。2026-12-22 PM 裁決 `agent()` 套用預設重試，REQ-160 FR-160-13 已加註；fail-fast 語意不變。
-- subagent 重試進度的 stream-json 事件（官方 `tool_progress` 的 `subagent_retry`）：不在本 REQ；主對話的 `system/api_retry` 見 FR-168-29。
+- subagent 重試進度的 stream-json 事件（官方 `tool_progress` 的 `subagent_retry`）：見 REQ-012 FR-012-11（D-111）；主對話的 `system/api_retry` 見 FR-168-29。
 - REQ-162-otel-metrics：重試次數計入 telemetry 指標屬該 REQ 範疇。
 - Fast mode 本體（REQ-085）、429→標準速降級實作為該 REQ 範圍；本 REQ 僅定義 watchdog 交互宣告。
 - `CLAUDE_CODE_MAX_RETRIES` 的 CLI 旗標化、文件化屬 CLI 介面整備，另議。
@@ -419,3 +419,4 @@ D-106（預設重試）不受上述順序與下列前置限制，可直接排程
 - 2026-12-22 依 `handoff/D-106-clarify-sa.md` 修訂（D-106）：FR 分為 A. watchdog 模式與 B. 預設重試；FR-168-01 末句、FR-168-16、AC-168-01 由「不新增重試」改為對標 Claude Code 的預設重試；新增 FR-168-17～25、AC-168-18～31 與官方依據表；更新功能描述的過期現況（D-048 已有 503／529／overloaded 重試）；NFR-168-02 補預設模式的嘗試次數上界。OQ-1～OQ-9 未變更。
 - 2026-12-22 依 `handoff/SA-168-official-defaults-sa.md` 修訂（SA-168）：A 節預設值改採官方值（FR-168-04～07、09、11）；NFR-168-02、NFR-168-03、AC-168-04、07、08、10、14 同步；FR-168-25 寫入 `agent()` 裁決；新增 C 節 FR-168-26～28、AC-168-32～41（不屬 D-106）與官方依據表；裁決紀錄新增 2026-12-22 段，舊裁決標示取代關係。FR-168-16～24、AC-168-01、AC-168-18～31 未變更。
 - 2026-12-22 依 `handoff/D-110-api-retry-event-sa.md` 修訂（D-110）：新增 FR-168-29、AC-168-42～48（`system/api_retry`）；FR-168-14、AC-168-15 改為指向 FR-168-29；C 節加任務對應表；OQ-3 前置範圍擴大為整個 SA-168；裁決紀錄新增第 5～8 點；同步 REQ-012。FR-168-16～24、AC-168-01、AC-168-18～31 未變更。
+- 2026-12-22 依 `handoff/D-111-tool-progress-sa.md` 修訂（D-111）：「相關但不在本 REQ 範圍」的 subagent 重試進度改指 REQ-012 FR-012-11。FR 與 AC 未變更。
