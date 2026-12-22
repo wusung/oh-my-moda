@@ -38,7 +38,9 @@ pub const MAX_TIMEOUT_SECS: u64 = 300;
 /// Raw YAML frontmatter of a SKILL.md file.
 #[derive(Debug, Deserialize)]
 struct SkillFrontmatter {
-    name: String,
+    /// 省略時取目錄名（對標 Claude Code）。
+    #[serde(default)]
+    name: Option<String>,
     #[serde(default)]
     description: String,
     #[serde(default)]
@@ -160,17 +162,18 @@ pub fn load_skill_from_dir(dir: &Path) -> anyhow::Result<SkillDefinition> {
     let (fm_str, body) = split_frontmatter(&content)?;
     let fm: SkillFrontmatter = serde_yaml::from_str(fm_str)
         .map_err(|e| anyhow::anyhow!("invalid SKILL.md frontmatter in {}: {e}", skill_md.display()))?;
-    validate_name(&fm.name)?;
     let dir = dir
         .canonicalize()
         .map_err(|e| anyhow::anyhow!("cannot resolve skill dir {}: {e}", dir.display()))?;
+    let name = fm.name.unwrap_or_else(|| dir.file_name().unwrap_or_default().to_string_lossy().into_owned());
+    validate_name(&name)?;
     let script_path = resolve_script(&dir, fm.script.as_deref())?;
     let timeout = fm
         .timeout_secs
         .unwrap_or(DEFAULT_TIMEOUT_SECS)
         .min(MAX_TIMEOUT_SECS);
     Ok(SkillDefinition {
-        name: fm.name,
+        name,
         description: fm.description,
         dir,
         script_path,

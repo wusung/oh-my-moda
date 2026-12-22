@@ -197,6 +197,7 @@ impl AgenticLoop {
         guard: &LoopGuard,
         prompt: &str,
     ) -> String {
+        self.next_request(messages); // 先送出暫存的技能內容，再接收斂指令
         messages.push(Generation { thinking: Vec::new(), usage: None, text: prompt.to_string(), tool_calls: Vec::new() });
         let formatted_prompt = self.format_messages_for_openai(messages);
         let tool_definitions = self.tool_definitions();

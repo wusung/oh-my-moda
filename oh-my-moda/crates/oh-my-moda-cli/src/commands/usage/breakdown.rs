@@ -87,7 +87,7 @@ pub(crate) fn attribute_entries(entries: &[HistoryEntry], acc: &mut Attribution)
     let mut call_owner: HashMap<String, String> = HashMap::new();
     for entry in entries {
         match entry {
-            HistoryEntry::User { text } => acc.total_tokens += estimate_tokens(text),
+            HistoryEntry::User { text } | HistoryEntry::Injected { text } => acc.total_tokens += estimate_tokens(text),
             HistoryEntry::Assistant { usage, text, tool_calls, .. } => {
                 match usage {
                     Some(u) => {

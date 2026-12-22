@@ -22,6 +22,7 @@ mod loop_helpers;
 pub mod plugin;
 pub mod scratchpad;
 pub mod session_task;
+pub mod skill_catalog;
 pub mod skills;
 pub mod tool;
 pub mod subagent;

@@ -36,7 +36,7 @@ fn stats_from_history(entries: &[HistoryEntry], model: &str) -> SessionStats {
     let mut stats = SessionStats::default();
     for entry in entries {
         match entry {
-            HistoryEntry::User { text } => {
+            HistoryEntry::User { text } | HistoryEntry::Injected { text } => {
                 stats.total_input_tokens += estimate_tokens(text);
             }
             HistoryEntry::Assistant { usage, text, tool_calls, .. } => {

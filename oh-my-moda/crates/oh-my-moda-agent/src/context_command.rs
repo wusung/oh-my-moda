@@ -142,6 +142,7 @@ fn compute_context_report(all: bool) -> ContextReport {
                 }
                 HistoryEntry::Assistant { .. } => format!("助手回覆 #{}", i + 1),
                 HistoryEntry::ToolResult { .. } => format!("工具結果 #{}", i + 1),
+                HistoryEntry::Injected { .. } => format!("技能內容 #{}", i + 1),
             };
             all_items.push(AllItem {
                 name,

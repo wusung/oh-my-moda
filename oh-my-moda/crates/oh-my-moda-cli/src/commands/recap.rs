@@ -62,7 +62,7 @@ pub(crate) fn generate_summary(entries: &[HistoryEntry]) -> String {
             HistoryEntry::Assistant { .. } => {
                 assistant_turns += 1;
             }
-            HistoryEntry::ToolResult { .. } => {}
+            HistoryEntry::ToolResult { .. } | HistoryEntry::Injected { .. } => {}
         }
     }
     let total = user_turns.saturating_add(assistant_turns);

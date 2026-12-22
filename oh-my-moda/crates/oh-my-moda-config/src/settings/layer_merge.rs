@@ -69,6 +69,7 @@ pub(crate) fn overlay_managed(base: &mut Settings, managed: &Settings) {
     overlay!(keybindings);
     overlay!(hooks);
     overlay!(skills);
+    base.skill_overrides.extend(managed.skill_overrides.clone());
     overlay!(context);
     overlay!(worktree);
     overlay!(sandbox);

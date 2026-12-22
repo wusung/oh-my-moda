@@ -57,6 +57,8 @@ pub enum HistoryEntry {
         thinking: Vec<ThinkingBlock>,
     },
     ToolResult { tool_call_id: String, content: String },
+    /// 系統代為送出的 user 文字（例：`Skill` 工具載入的內文），不算使用者輸入，也不開新回合。
+    Injected { text: String },
 }
 
 /// Serializable mirror of `oh_my_moda_model::traits::ToolCall`.
@@ -71,7 +73,7 @@ impl HistoryEntry {
     /// Rebuild this entry as a `Generation` for injection into the prompt.
     pub fn to_generation(&self) -> Generation {
         match self {
-            HistoryEntry::User { text } => Generation {
+            HistoryEntry::User { text } | HistoryEntry::Injected { text } => Generation {
                 thinking: Vec::new(), usage: None,
                 text: text.clone(),
                 tool_calls: Vec::new(),
@@ -121,7 +123,7 @@ pub fn thinking_tokens(blocks: &[ThinkingBlock]) -> u64 {
 /// Approximate token footprint of one history entry (content + overhead).
 pub fn entry_tokens(e: &HistoryEntry) -> u64 {
     match e {
-        HistoryEntry::User { text } => estimate_tokens(text) + 4,
+        HistoryEntry::User { text } | HistoryEntry::Injected { text } => estimate_tokens(text) + 4,
         HistoryEntry::Assistant { text, tool_calls, thinking, .. } => {
             let mut t = estimate_tokens(text) + 4 + thinking_tokens(thinking);
             for tc in tool_calls {
