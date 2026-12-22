@@ -65,3 +65,5 @@
   2. AC-153-06 的拒絕訊息字樣已由 REQ-043 改為 `denied automatically`。
   3. AC-153-03 的 auto×一般 bash 現在會先經分類器（REQ-180）。
 - 判定檔：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-153.md 檔尾「## 重驗（v0.10.0-rc.1，部署 bc8989d79）」。
+
+**Done（coordinator 2026-12-23 代結案）：** qa 已完成 7 項＋SA-153（commit bb4cf278e、e7fe3b900）；qa 回報行未用結案標記致稽核誤判 ORPHAN，依 Reply 與 commit 核實後結案；判定交 pm。

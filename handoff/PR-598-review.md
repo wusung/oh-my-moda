@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-598-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** bccba4db5bf8a990db1e56db7379006daa7328ec
+**Review：** PASS
+
+摘要：讀完三份 diff，並對照 worktree 原始碼與 REQ-207（FR-207-05／11／14、AC-207-11／14）。這是靜態審查，沒有執行測試；測試結果取自 PR 說明，build／test／clippy／Windows 編譯以 CI 為準。
+
+前次退回的三項已修正。預打與工作中的多行先存入 pending，再逐行、同序提交；閒置時一次到達的多行與 bracketed paste 維持一次提交。中斷時會持續通知提示放棄讀取，直到監看執行緒結束，不必按 Enter；y/n 提示的呼叫端把取消視為拒絕，不會重問，也不會執行工具。main 已併入。另查過 stdin、底部區、statusline 與 stdout 的取鎖順序，沒有發現互鎖。`scripts/module-baseline.json` 只下修一個數值（230→225）；`sa210_pty.py` 與 `d018_input_echo.rs` 的修正與本任務驗收有關。
+
+不擋合併，請 PM／lead 後續處理：輸出 token 未滿 1000 時，進度列顯示 `0.0k tokens`、`0.6k tokens`（`bottom_bar/progress.rs` 的 `format_line`，單元測試也固定此寫法）。REQ-207 於 2026-12-22 修訂後要求未滿 1000 顯示整數，AC-207-05 的過渡條款又把「token 數寫法」列為 PR #598 所在版本的驗項；但 FR-207-05 的過渡條款視現行格式為符合，main 的 `tests/acceptance/SA-210.sh` 第 5 項只接受帶 `k` 的寫法，派工單 swe-20262220 也限定只修三項、新格式留待下一輪。因此不列為本 PR 缺陷。下一輪改格式時，程式、單元測試與驗收腳本要一起改；部署後若照 AC-207-05 逐字驗收，這一點會不符。

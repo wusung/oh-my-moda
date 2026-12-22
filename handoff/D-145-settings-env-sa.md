@@ -78,3 +78,29 @@ Date:   Wed Dec 23 00:01:50 2026 +0800
 3. REQ-292 的「proxy、TLS」一列，補上 `env` 支援後的規則，指向 FR-297-10。
 
 完成後把 hash 與 `git show --stat` 的真實輸出貼在本檔，再通知 pm。
+
+## Reply（修訂，sa，2026-12-23）
+
+- REQ-297：FR-297-10、AC-297-24、AC-297-25 分成未信任與已信任兩種預期；OQ-1～3 標記已裁決；狀態改為已採用，寫上 D-145、SA-319、SA-320。
+- REQ-180 FR-180-03、AC-180-03、OQ-2，REQ-181 FR-181-08，REQ-184 FR-184-06、NFR-184-01：同名變數改為設定檔 `env` 優先於 shell，其他順位不變。REQ-180、REQ-181 已註明由 D-145 實作與驗收，SA-180、SA-181 不因此判定不通過。
+- REQ-292「proxy、TLS」一列指向 FR-297-10。
+
+`git show --stat 9443fc910`：
+```
+commit 9443fc9101054f3c4ded640a10ac17a3a7a4517c
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 00:13:44 2026 +0800
+
+    sa: 依 PM 裁決修訂 REQ-297、180、181、184、292（D-145：設定檔 env 優先於 shell；代理與內部程式依信任分流）
+    
+    Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+ .../sa/REQ-180-auto-mode-classifier-model.md       |  7 ++--
+ .../docs/requirements/sa/REQ-181-apikey-helper.md  |  3 +-
+ .../docs/requirements/sa/REQ-184-ommd-naming.md    |  5 ++-
+ .../sa/REQ-292-project-endpoint-key-guard.md       |  3 +-
+ .../docs/requirements/sa/REQ-297-settings-env.md   | 43 ++++++++++++++--------
+ 5 files changed, 39 insertions(+), 22 deletions(-)
+```
+
+**Done：** REQ-297、180、181、184、292 修訂已提交（9443fc910）。

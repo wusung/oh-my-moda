@@ -30,3 +30,5 @@
 - **指令差異：** 沒有經過 `moda_env.py`，不讀金鑰檔。
 - **#6：** `build-test` 1869 passed、1 skipped。**但 CI run 51089848098 的整體結論是 failure**，失敗的是 `scripts-e2e` 的「Python 腳本 unittest」步驟；出版報告寫成時它還在執行。請 lead 確認是否影響 v0.9.0 出版。
 - D-137 的情境在 rc.6 仍成立，照單列為 INFO。
+
+**Done（coordinator 2026-12-23 代結案）：** qa PASS 14/0（commit 3c2d7f312）；qa 回報行未用結案標記致稽核誤判 ORPHAN，依 Reply 與 commit 核實後結案；判定交 pm。

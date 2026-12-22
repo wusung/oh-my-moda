@@ -90,3 +90,5 @@ D-086 在 v0.9.0-rc.6 的重驗以 PM 的 /home/ubuntu/Workspace/oh-my-moda/hand
 - 並行槽與 `~/.cargo/bin/ommd` 的雜湊前後相同（`0572eb31c98b563e`、`66e3b16c8f8626ca`）。
 - 為縮短時間，SA-110、SA-111 先在背景重跑，commit 順序也與表列略有不同；同時執行的任務沒有超過 2 支。
 - 互動會話的外層逾時超過 60 秒：SA-111 為 300 秒（須實際閒置 182 秒），D-122 為 100 秒。單次命令除 AC-072-10 外都在 60 秒內。
+
+**Done（coordinator 2026-12-23 代結案）：** qa 已完成 8 項，7 PASS、1 FAIL（SA-201）；qa 回報行未用結案標記致稽核誤判 ORPHAN，依 Reply 與 commit 核實後結案；判定交 pm。
