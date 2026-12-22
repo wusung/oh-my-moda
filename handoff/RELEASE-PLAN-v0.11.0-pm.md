@@ -242,3 +242,19 @@
 - **預覽沒有列出、但 main 已含，會隨 v0.11.0 出版，共五項：** SA-180、REBRAND-oh-my-jet-1、D-094、SA-210、D-105。寫 rc.1 changelog 與派驗收時須人工補上；#630、#631、#623、#642 合入後同樣要檢查。
 - 本版目標異動：D-150、D-163、D-171 已派工，都不擋切分支。
 - **下次核對：** 剩下兩項成立後，依 02:20 紀錄的步驟取消排除 D-077（保留 SA-303），以當下的納入欄為底加上 `84b5ab1c309e@0.11.0`，重跑四線預覽與 `git merge-tree`，再補完成標記。已請 lead 再催辦。
+
+**核對紀錄（rel-pm，2026-12-23 07:36）：維持暫停，不補標記。** `plan_done.py <本單路徑>` rc=1。剩下的兩項條件都沒有進展，都在 coordinator：
+
+| 放行條件 | 狀態（main@2f92204ae） |
+|---|---|
+| D-077 歸線（/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-include-line-coordinator.md） | **未成立**：03:03 後沒有回覆；07:32 前合入的腳本修改（#646、#647、#625）與本項無關。撤回 #559 仍有 5 個檔衝突，現在切分支 rc.1 會失敗 |
+| 防護 hook 設定遷移（/home/ubuntu/Workspace/oh-my-moda/handoff/HOOK-onfailure-migrate-coordinator.md） | **未成立**：03:02 後沒有回覆；16 筆 hook 登記都沒有設定 `onFailure` |
+
+- 版號 v0.11.0、cadence、排除（SA-303 D-077）、略過（12 個 sha）都不變，我沒有執行 release-plan.sh。
+- **納入欄已由 PM 更新（f63cb1181）：** 新增 `5918523eeeea@0.11.0`（#654，D-155 與 SA-088 重做）。v0.8.0、v0.9.0、v0.10.0 的預覽都是 picks=0。
+- 任務預覽共 29 項，比 05:56 多 D-103、D-115、D-134、D-155；picks=0、reverts=1（84b5ab1 D-077）。
+- **預覽沒有列出、但 main 已含，現在共六項：** SA-180、REBRAND-oh-my-jet-1、D-094、SA-210、D-105，新增 SA-088（隨 #654 合入）。寫 rc.1 changelog 與派驗收時須人工補上。
+- **D-103 只完成第 1 張（#612）：** 第 2 張 #665 還沒合入。切分支時若仍未合入，rc.1 的 D-103 不可寫成完成。
+- **八張舊線任務的 PR 等出版 hold 才合入：** #642、#662、#631、#630、#623、#667、#669、#660（/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-hold-merge-window-coordinator.md）。合入後由 PM 改歸 v0.11.0，不擋切分支；合入後預覽同樣可能漏列，須人工補。
+- 本版目標異動（交 lead 派工，都不擋切分支）：D-131、D-140（High，Pending）待派；SA-172、D-148、D-174 已派工；D-175、D-177（Medium）分別等 SA-173（#660）、D-174 合入。
+- **下次核對：** 步驟同 05:56。已請 lead 依先前所說處理兩張 coordinator 單。
