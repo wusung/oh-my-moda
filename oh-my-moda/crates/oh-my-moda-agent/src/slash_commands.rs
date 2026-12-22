@@ -154,6 +154,11 @@ impl SkillManager {
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
             "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
+            // `/code-review [path]` — 依 REVIEW.md 規則檔審查本機變更（REQ-110）。
+            "/code-review" => {
+                let target = parts.get(1).map(|p| PathBuf::from(*p));
+                Ok(Some(crate::code_review::run_code_review(target.as_deref())))
+            }
             _ => Ok(Some(format!("Unknown command: {}", parts[0]))),
         }
     }
