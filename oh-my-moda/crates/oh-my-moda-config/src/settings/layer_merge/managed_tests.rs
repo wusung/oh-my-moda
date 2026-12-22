@@ -79,14 +79,31 @@ fn managed_bare_model_keeps_file_endpoint_and_key() {
     );
 }
 
+/// managed 物件（name 為 x）與含 endpoint／api_key 的 file 層合併後的 (name, endpoint, api_key)。
+fn merged_model_object(endpoint: &str, api_key: &str) -> (String, String, String) {
+    let file = json!({"model": {"name": "f", "endpoint": "https://file.example", "api_key": "fake-file"}});
+    let managed = json!({"model": {"name": "x", "endpoint": endpoint, "api_key": api_key}});
+    let m = merged(managed, file).model;
+    assert!(!m.from_bare_string);
+    (m.name, m.endpoint, m.api_key)
+}
+
+#[test]
+fn managed_api_key_never_uses_file_endpoint() {
+    let got = merged_model_object("", "fake-managed");
+    assert_eq!(got, ("x".into(), "".into(), "fake-managed".into()));
+}
+
+#[test]
+fn managed_endpoint_and_key_both_win() {
+    let got = merged_model_object("https://managed.example", "fake-managed");
+    assert_eq!(got, ("x".into(), "https://managed.example".into(), "fake-managed".into()));
+}
+
 #[test]
 fn managed_model_object_empty_fields_fall_back_to_file() {
-    let file = json!({"model": {"name": "f", "endpoint": "https://file.example", "api_key": "fake-file"}});
-    let m = merged(json!({"model": {"name": "x", "endpoint": "", "api_key": "fake-managed"}}), file).model;
-    assert_eq!(
-        (m.name.as_str(), m.endpoint.as_str(), m.api_key.as_str(), m.from_bare_string),
-        ("x", "https://file.example", "fake-managed", false)
-    );
+    let got = merged_model_object("", "");
+    assert_eq!(got, ("x".into(), "https://file.example".into(), "fake-file".into()));
     // managed 未給名稱：file 層的裸字串名稱與別名解析旗標一併保留。
     let managed = json!({"model": {"name": "", "endpoint": "https://managed.example", "api_key": ""}});
     let m = merged(managed, json!({"model": "opus"})).model;

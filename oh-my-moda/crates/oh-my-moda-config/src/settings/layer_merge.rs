@@ -5,7 +5,7 @@
 //! 每層先各自分段解析（壞欄位只丟該欄並警告），再深合併：物件遞迴、純量高層覆蓋、
 //! 陣列串接去重（`fallbackModel` 例外：整體取代，REQ-174 FR-174-04）。
 //! managed 層不在此合併，由 `merge_and_validate` 依既有規則處理。
-use super::{FallbackParse, ModelSettings, PermissionsSettings, Settings, SettingsSource};
+use super::{FallbackParse, ModelSettings, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
 use crate::permission_gate::GateValue;
 use anyhow::{Context, Result};
 use serde_json::{Map, Value};
@@ -113,12 +113,14 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
 }
 
 /// 裸字串只覆蓋名稱；物件的空字串欄位視為未設，取 file 層。
+/// 例外：managed 給了 `api_key` 時，endpoint 只看 managed（未給＝空字串，走既有預設）。
+/// 專案設定檔可由 repo 內容控制，沿用其 endpoint 會把組織金鑰送往任意端點。
 fn overlay_model(base: &mut ModelSettings, managed: &ModelSettings) {
     if managed.from_bare_string || !managed.name.is_empty() {
         base.name = managed.name.clone();
         base.from_bare_string = managed.from_bare_string;
     }
-    if !managed.endpoint.is_empty() {
+    if !managed.endpoint.is_empty() || !managed.api_key.is_empty() {
         base.endpoint = managed.endpoint.clone();
     }
     if !managed.api_key.is_empty() {
@@ -216,6 +218,21 @@ pub(super) fn read_obj(path: &Path) -> Result<Map<String, Value>> {
         Value::Object(m) => Ok(m),
         _ => anyhow::bail!("settings 檔頂層必須是 JSON 物件：{}", path.display()),
     }
+}
+
+/// 讀取並分段解析 managed 設定檔；`model` 物件可省略欄位，缺的補空字串（＝未設）。
+/// 只放寬 managed：file 層若也可省略，專案檔只寫 endpoint 就會與使用者層的 api_key 深合併，造成金鑰外送。
+pub(super) fn read_managed(path: &Path) -> Result<ParsedSettings> {
+    const FIELDS: [&str; 3] = ["name", "endpoint", "api_key"];
+    let mut obj = read_obj(path)?;
+    if let Some(Value::Object(model)) = obj.get_mut("model")
+        && FIELDS.iter().any(|k| model.contains_key(*k))
+    {
+        for k in FIELDS {
+            model.entry(k).or_insert_with(|| Value::String(String::new()));
+        }
+    }
+    Ok(Settings::from_obj(obj, path))
 }
 
 /// 載入並深合併所有非 managed 層。回傳 (合併層, fail-closed 來源)。
