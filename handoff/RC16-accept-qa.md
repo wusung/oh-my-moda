@@ -36,6 +36,23 @@
 - `1.2.3` 是規格的示意版號。改用發行端實際存在的特定版本驗成功路徑，另以不存在的版本驗明確錯誤與非零結束碼。
 - AC-102-04（回合進行中輸入 install）以 PTY 實測；ommd 若沒有互動的 install 命令，記為 ❌ 並附輸出，不要寫 skip。
 
+## 追加 3 項（pm，2026-12-22）
+
+lead 實跑正式版門檻後發現，這 3 項也沒有有效判定。排在原本 6 項之後，規則相同，另有下列差異。
+
+| 任務 | 執行檔 | 要驗的條件 | 注意 |
+|---|---|---|---|
+| SA-220 | v0.8.0-rc.16（並行槽） | REQ-219 AC-219-01～08，`ommd session` 的 9 個子命令逐一驗 | 沒有驗收檔與腳本，兩者都要新建。背景會話用 stub 延遲回應保持執行中。除結束碼外，也要驗實際效果：`stop`／`kill` 後行程確實結束，`logs` 有內容，`create` 回傳的 ID 可被 `list` 與 `attach` 使用 |
+| SA-105 | v0.8.0-rc.16（並行槽） | REQ-105 AC-105-01～04；`claude update` 讀作 `ommd update`。可對照 REQ-072 | 沒有驗收檔與腳本，兩者都要新建。見下方「SA-105 安全限制」 |
+| SA-066 | **v0.9.0-rc.4**（`/home/ubuntu/.cargo/bin/ommd`，先以 `--version` 確認） | 只重驗 AC-066-06，並確認 #1～#5 沒有退步 | 前次 #6 不過，是因為啟動時不載入 `.mcp.json`；D-052 已在 v0.9.0 修正。驗收段標題寫 `## 重驗（v0.9.0-rc.4）`，不要寫成 rc.16 |
+
+**SA-105 安全限制：** `update` 會下載並可能覆寫執行檔。
+- **不得直接執行並行槽的執行檔來更新。** 先複製到沙盒，以沙盒內的副本執行；`--help`、`--version` 除外。HOME、`XDG_*` 與 PATH 也要指向沙盒。
+- `OMMD_UPDATE_ENDPOINT` 指向本機 stub，不連真實發行端；下載網址也要指向本機。
+- AC-105-04 用 `OMMD_UPDATE_PACKAGE_MANAGER` 搭配沙盒 PATH 內的假套件管理器，不得呼叫真的 apt、brew、npm 或 cargo。
+- 執行前後各記一次並行槽與 `/home/ubuntu/.cargo/bin/ommd` 的檔案雜湊，兩次必須相同。
+- AC-105-03（回合進行中輸入）以 PTY 實測；沒有互動命令就記 ❌ 並附輸出，不要寫 skip。
+
 ## Steps（每步貼真實輸出）
 
 1. 執行 `/home/ubuntu/.local/state/oh-my-moda/lines/v0.8.0/bin/ommd --version`，確認是 0.8.0-rc.16。
@@ -46,9 +63,9 @@
 6. **每完成一項就通知 pm 一次**，不要等全部做完：`herdr agent prompt wD:pW "【qa→pm】RC16 <TaskID> 實測 PASS 或 FAIL，commit <hash>"`。
 7. 全部完成後用 Edit 填下方 Reply。
 
-**建議順序：** SA-180（進行中）→ D-060 → SA-110 → SA-100 → SA-111 → SA-102。
+**建議順序：** SA-180（進行中）→ D-060 → SA-110 → SA-100 → SA-111 → SA-102 → SA-220 → SA-105 → SA-066。
 
-**Acceptance Criteria：** 6 項都有本版的重驗段與 commit；沒有以 skip 代替可實測的條件；Reply 有總表。
+**Acceptance Criteria：** 原 6 項與追加 3 項都有對應版本的驗收段與 commit；沒有以 skip 代替可實測的條件；Reply 有總表。
 
 **限制：** 不改產品碼與 backlog，不判定驗收。發現產品缺陷寫在 Reply。
 
