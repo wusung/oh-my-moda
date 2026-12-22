@@ -1125,6 +1125,26 @@ chk "ID sha 鍵 backport 封存"                               last_re "^BACKPOR
 rel --plan-picks 0.2.0
 chk "ID sha 鍵 backport 的合併不在本線待挑 → BACKPORT-REJECT"  out_has "$k902-backport-v0.2.0 的鍵 $k902 不是本線待挑的合併（不屬本線（"
 
+echo "== IL 凍結線切點內、已被該線 revert 的任務，以合併 sha 納入改歸開放線：不列入舊線本線任務、不挑、開放線不 revert（2026-12-23 RELEASE-include-line）"
+fresh il
+task ZT-901 swe-1 a.rs "A v1"; task ZT-902 swe-1 b.rs "B v1"
+setplan '**排除：** ZT-902'; rel
+chk "IL 前置 rc.1 PASS、排除的 B 已 revert"                  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$(tail -1 <<<"$1")" && ! git -C "$2" cat-file -e v0.2.0-rc.1:oh-my-moda/crates/oh-my-moda-cli/src/b.rs 2>/dev/null' _ "$OUT" "$R"
+chk "IL 切點紀錄列了 ZT-902（切點內）"                      grepf "$HOME/.local/state/oh-my-moda/release/cut/v0.2.0.txt" "ZT-902"
+m901=$(mergeof ZT-901 swe-1); m902=$(mergeof ZT-902 swe-1)
+setplan "**納入：** ${m902:0:12}@0.3.0"
+rel --plan-picks
+chk "IL v0.2.0 本線任務不列 ZT-902"                         bash -c 'grep -qx "  本線任務：ZT-901" <<<"$1"' _ "$OUT"
+chk "IL v0.2.0 不挑、不 revert ZT-902 的合併"                bash -c '! grep -qE "^  (PICK|REVERT) +$2 " <<<"$1" && grep -q "^PLAN-PICKS v0.2.0 picks=0 reverts=0 " <<<"$1"' _ "$OUT" "${m902:0:7}"
+chk "IL 開放線 v0.3.0 任務含 ZT-902、reverts=0"              bash -c 'grep -q "^  任務：.*ZT-902" <<<"$1" && grep -q "^PLAN-PICKS v0.3.0 picks=0 reverts=0 " <<<"$1"' _ "$OUT"
+setplan "**納入：** ${m902:0:12}@0.3.0 ${m901:0:12}@0.3.0"
+rel --plan-picks 0.2.0
+chk "IL 對照：本線 rc 已含的合併（ZT-901）納入較新的線，任務仍屬本線"  bash -c 'grep -qx "  本線任務：ZT-901" <<<"$1"' _ "$OUT"
+setplan "**納入：** ${m902:0:12}@0.3.0"; rel
+chk "IL 開放線切分支 PASS v0.3.0-rc.1、含 B"                 bash -c 'grep -q "v0.3.0-rc.1" <<<"$(tail -1 <<<"$1")" && git -C "$2" cat-file -e v0.3.0-rc.1:oh-my-moda/crates/oh-my-moda-cli/src/b.rs' _ "$OUT" "$R"
+rel --plan-picks
+chk "IL 切分支後：ZT-902 改歸待正式線 v0.3.0，v0.2.0 仍不列"  bash -c 'grep -qx "  本線任務：ZT-901" <<<"$1" && grep -q "^  本線任務：.*ZT-902" <<<"$(sed -n "/^PLAN-PICKS v0.3.0-rc/,\$p" <<<"$1")"' _ "$OUT"
+
 echo "== VF ommd --version 新格式「<版號> (oh my jet)」（PR #573 起；REBRAND-version-check）：部署、回歸固定副本都接受，版號仍完全相等"
 fresh vf
 echo new > "$G/deploy-ci-fmt"
