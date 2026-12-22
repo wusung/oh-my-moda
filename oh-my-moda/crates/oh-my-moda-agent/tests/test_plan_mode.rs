@@ -166,8 +166,8 @@ struct CountingTool {
 
 #[async_trait]
 impl Tool for CountingTool {
-    fn name(&self) -> &'static str { "bash" }
-    fn description(&self) -> &'static str { "Bash tool for testing" }
+    fn name(&self) -> String {  "bash".to_string() }
+    fn description(&self) -> String {  "Bash tool for testing".to_string() }
     fn input_schema(&self) -> Value {
         json!({ "type": "object", "properties": { "command": { "type": "string" } }, "required": ["command"] })
     }
@@ -186,8 +186,8 @@ struct CountingReadTool {
 
 #[async_trait]
 impl Tool for CountingReadTool {
-    fn name(&self) -> &'static str { "read" }
-    fn description(&self) -> &'static str { "Read tool for testing" }
+    fn name(&self) -> String {  "read".to_string() }
+    fn description(&self) -> String {  "Read tool for testing".to_string() }
     fn input_schema(&self) -> Value {
         json!({ "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] })
     }

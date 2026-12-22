@@ -53,12 +53,12 @@ impl BashTool {
 
 #[async_trait]
 impl Tool for BashTool {
-    fn name(&self) -> &'static str {
-        "bash"
+    fn name(&self) -> String {
+        "bash".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management."
+    fn description(&self) -> String {
+        "A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.".to_string()
     }
 
     fn input_schema(&self) -> Value {

@@ -61,8 +61,8 @@ struct Counting {
 
 #[async_trait]
 impl Tool for Counting {
-    fn name(&self) -> &'static str { self.name }
-    fn description(&self) -> &'static str { "counting test tool" }
+    fn name(&self) -> String { self.name.to_string() }
+    fn description(&self) -> String {  "counting test tool".to_string() }
     fn input_schema(&self) -> Value { json!({"type": "object"}) }
     async fn invoke(&self, _args: Value) -> anyhow::Result<Value> {
         self.calls.fetch_add(1, Ordering::SeqCst);

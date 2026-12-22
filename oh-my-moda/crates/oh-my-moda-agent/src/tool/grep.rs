@@ -72,12 +72,12 @@ impl GrepTool {
 
 #[async_trait]
 impl Tool for GrepTool {
-    fn name(&self) -> &'static str {
-        "grep"
+    fn name(&self) -> String {
+        "grep".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Search for content matching a regular expression in files. Prefer over bash grep for content searching."
+    fn description(&self) -> String {
+        "Search for content matching a regular expression in files. Prefer over bash grep for content searching.".to_string()
     }
 
     /// 唯讀工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Grep）。

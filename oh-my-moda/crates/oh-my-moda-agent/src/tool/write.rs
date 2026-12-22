@@ -16,12 +16,12 @@ impl WriteTool {
 
 #[async_trait]
 impl Tool for WriteTool {
-    fn name(&self) -> &'static str {
-        "write"
+    fn name(&self) -> String {
+        "write".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Create or overwrite a file with the given content. Prefer over bash redirection/tee for file writing."
+    fn description(&self) -> String {
+        "Create or overwrite a file with the given content. Prefer over bash redirection/tee for file writing.".to_string()
     }
 
     fn input_schema(&self) -> Value {

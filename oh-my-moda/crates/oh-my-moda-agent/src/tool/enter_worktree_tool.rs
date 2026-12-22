@@ -165,12 +165,12 @@ impl EnterWorktreeTool {
 
 #[async_trait]
 impl Tool for EnterWorktreeTool {
-    fn name(&self) -> &'static str {
-        "EnterWorktreeTool"
+    fn name(&self) -> String {
+        "EnterWorktreeTool".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Enter or create a git worktree. Provide `name` to create a new worktree under `.claude/worktrees/`, or `path` to switch to an existing worktree."
+    fn description(&self) -> String {
+        "Enter or create a git worktree. Provide `name` to create a new worktree under `.claude/worktrees/`, or `path` to switch to an existing worktree.".to_string()
     }
 
     fn input_schema(&self) -> Value {

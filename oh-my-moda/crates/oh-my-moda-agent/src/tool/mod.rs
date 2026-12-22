@@ -78,10 +78,11 @@ pub fn validate_args(args: &Value, schema: &Value) -> Result<(), String> {
 /// The trait that defines the interface for a tool.
 #[async_trait]
 pub trait Tool: Send + Sync {
-    /// The name of the tool.
-    fn name(&self) -> &'static str;
+    /// The name of the tool (dynamic for per-server MCP tools such as
+    /// `mcp__<server>__<tool>`).
+    fn name(&self) -> String;
     /// A description of what the tool does.
-    fn description(&self) -> &'static str;
+    fn description(&self) -> String;
     /// The JSON Schema of the tool's parameters.
     ///
     /// # Returns
