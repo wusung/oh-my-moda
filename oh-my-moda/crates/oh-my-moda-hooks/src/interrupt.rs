@@ -83,7 +83,7 @@ impl super::Hooks {
         };
         for group in groups {
             for hook in &group.hooks {
-                match run_hook_command(hook, &context).await {
+                match run_hook_command(hook, &context, false).await {
                     HookOutcome::Success { .. } => {}
                     HookOutcome::Exit2 { stderr } => {
                         let detail = non_empty(stderr)
