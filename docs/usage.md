@@ -477,6 +477,10 @@ ommd --config ./config.yaml -p "hello"
 
 ### ommd update / ommd upgrade 指令（SA-092）
 
+> **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
+>
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～5、v0.10.0-rc.1。
+
 ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd 套件版本。
 
 - `ommd update`：查詢遠端最新版本與本機版本比較，若有更新則下載（10 秒逾時）、SHA-256 驗證、原子替換並保留 `.prev` 備份，安裝失敗時保留現行安裝。支援套件管理器情境偵測與提示。
@@ -1360,6 +1364,18 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 
 （對應 D-025）
 
+### Edit 工具處理 BOM／CRLF 檔案（SA-209-swe-ommd-edit-failure-defect）
+
+Edit 可直接編輯帶 UTF-8 BOM 或使用 CRLF（Windows）換行的檔案，不需要先轉檔：
+
+- 編輯後保留檔案原本的 BOM 與 CRLF 換行。
+- 比對時不區分 CRLF 與 LF：`old_string` 含 CRLF 或只含 LF，都能對上同一段內容。
+- `new_string` 的換行會自動改成檔案原本的樣式。
+
+已知限制：檔案同時混用 CRLF 與 LF 時，編輯後整個檔案會統一成 CRLF；不支援 UTF-16 編碼的檔案。
+
+（對應 SA-209-swe-ommd-edit-failure-defect）
+
 ### session/task 對應修復（D-026）
 
 修復 session 檔案顯示的 task 與實際工作目錄不匹配的缺陷（例如 session 顯示 task=SA-001-swe-ommd，實際目錄卻是 SA-204-swe-ommd）。開啟任務 tab 前請確認 session 檔案 task 欄與工作目錄一致。
@@ -1557,6 +1573,10 @@ ls ~/.claude/usage-data/report-*.html
 （對應 SA-103）
 
 ### update/upgrade 子命令（SA-105）
+
+> **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
+>
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～5、v0.10.0-rc.1。
 
 `ommd update`／`ommd upgrade` 下載並顯示進度，依賴版本檢查服務、下載和安裝基礎設施、套件管理器整合，建議在核心功能穩定後實作。
 
@@ -2073,7 +2093,9 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 
 ommd 在建議或套用程式碼變更時，不會順手重新格式化既有檔案；格式化交由 hook（例如 PostToolUse 執行 `cargo fmt`、`prettier`）或使用者自己下指令處理。需要特定風格時，請寫在 `CLAUDE.md`／`AGENTS.md`，模型會依專案說明遵循。
 
-已知限制：v0.9.0-rc.1 已內建專案風格偵測（縮排型別與寬度、函式命名慣例 snake_case／camelCase／PascalCase）的程式模組，但尚未接入 system prompt，模型目前不會自動得知偵測結果。
+v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最多 20 個），偵測縮排型別與寬度、函式命名慣例（snake_case／camelCase／PascalCase），並把結果寫進 system prompt，讓模型沿用專案既有風格。不需要任何設定；使用 `--bare` 或目前目錄不是 git 專案時不會偵測。
+
+已知限制：v0.9.0-rc.4 以前只有偵測模組，尚未接入 system prompt，模型不會自動得知偵測結果。
 
 （對應 SA-252）
 
