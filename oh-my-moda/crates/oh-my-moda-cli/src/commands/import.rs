@@ -294,6 +294,9 @@ pub(crate) fn apply_plan(items: &[ImportItem], dry_run: bool) -> io::Result<Summ
     }
     if !dry_run && imported > 0 {
         let json = serde_json::to_string_pretty(&Value::Object(existing))?;
+        if let Some(dir) = target.parent() {
+            fs::create_dir_all(dir)?;
+        }
         fs::write(&target, json)?;
     }
     Ok(Summary { imported, skipped, manual })
@@ -334,7 +337,7 @@ fn print_summary(source: Source, summary: &Summary) {
         summary.manual
     );
     for (key, reason) in &summary.skipped {
-        println!("  - {}: skipped ({reason})", key);
+        println!("  - {key}: 略過（{reason}）");
     }
     if summary.imported > 0 {
         println!("Target: {}", writable_settings_path().display());

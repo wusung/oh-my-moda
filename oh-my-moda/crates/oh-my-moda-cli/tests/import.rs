@@ -78,6 +78,54 @@ fn ac_068_03_non_tty_yes_without_digest_fails() {
     assert!(!settings_path.exists());
 }
 
+/// 在只含 codex 設定的隔離 HOME 執行 `import codex`，寫入目標為預設的 `~/.ommd/settings.json`。
+fn import_codex(home: &TempDir, arg: &str) -> assert_cmd::assert::Assert {
+    let mut cmd = Command::cargo_bin("ommd").unwrap();
+    cmd.env_clear()
+        .env("HOME", home.path())
+        .current_dir(home.path())
+        .args(["import", "codex", arg]);
+    cmd.assert().success()
+}
+
+/// 先以 `--dry-run` 取得 digest，再以 `--yes=<digest>` 匯入，回傳摘要。
+fn confirmed_import(home: &TempDir) -> String {
+    let plan = String::from_utf8(import_codex(home, "--dry-run").get_output().stdout.clone()).unwrap();
+    let digest = plan.lines().find_map(|l| l.strip_prefix("Digest (--yes=<digest> requires): ")).unwrap();
+    let done = import_codex(home, &format!("--yes={digest}"));
+    String::from_utf8(done.get_output().stdout.clone()).unwrap()
+}
+
+// AC-068-02（SA-088 #2b）：還沒有 `~/.ommd` 目錄時，先建立目錄再寫入。
+#[test]
+fn ac_068_02_creates_missing_settings_dir() {
+    let home = isolated_home();
+    codex_home(&home);
+    let dir = home.path().join(".ommd");
+    assert!(!dir.exists());
+
+    let summary = confirmed_import(&home);
+    assert!(summary.contains("Imported: 1, skipped: 0"), "{summary}");
+    let settings: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(settings["model"], "gpt-5");
+}
+
+// AC-068-04（SA-088 #4b）：保留既有值，摘要標示「略過（已存在）」。
+#[test]
+fn ac_068_04_existing_value_kept_and_marked_skipped() {
+    let home = isolated_home();
+    codex_home(&home);
+    let path = home.path().join(".ommd/settings.json");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let original = r#"{"model": "my-own"}"#;
+    fs::write(&path, original).unwrap();
+
+    let summary = confirmed_import(&home);
+    assert!(summary.contains("model: 略過（已存在）"), "{summary}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+}
+
 #[test]
 fn source_not_detected_fails_with_clear_message() {
     let home = isolated_home();
