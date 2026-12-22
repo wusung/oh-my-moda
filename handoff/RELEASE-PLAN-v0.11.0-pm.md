@@ -124,3 +124,12 @@
 - 排除（SA-305 SA-303 D-077）、略過（12 個 sha）、版號、cadence 都不變，沒有執行 release-plan.sh。#605 仍 OPEN，SA-303 仍 Blocked，D-077 仍 Redo。
 - 任務預覽（切點 main@73828fd69）共 20 項，新增 D-117（PR #603 已合入）；picks=0、reverts=2 不變。
 - 本版目標異動：D-152 已派工（In Progress）；新增 D-155（Medium，Blocked，等 D-149 的 PR #639）。可派工的 High 剩 D-113。
+
+**放行條件更新（rel-pm，2026-12-23，lead 要求，取代先前的條件清單）：** 下列各項都成立才可補完成標記：
+- [x] D-125：PR #611 已合入（c597a61b9）
+- [ ] CI 版號格式：PR #607 合入 main
+- [ ] 腳本版號格式：PR #608 合入 main
+- [ ] **新增** SA-311（hook `onFailure: "block"`）：PR #627 合入 main。D-075 已在 main，會讓 hook 逾時、無法啟動或異常結束時由阻擋改為放行；切點若不含 SA-311，使用者沒有設定可改回阻擋。backlog 也規定兩者須同一個 rc 出版
+- [ ] **新增** 防護 hook 設定遷移：/home/ubuntu/Workspace/oh-my-moda/handoff/HOOK-onfailure-migrate-coordinator.md 的 Reply 已附修改後的 `jq` 輸出。該單期限是 rc.1 部署前；切分支後會接著部署，所以提前到補標記前核對（rel-pm 決定）。目前 Reply 仍空白
+
+審查順序（lead 2026-12-23 回覆）：#612 → #607 → #608 → #605 → #627。#605 合入後 SA-305 的剩餘範圍即進 main，補標記前須重看 SA-305 是否移出排除欄。
