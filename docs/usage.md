@@ -20,6 +20,8 @@ ommd /forward-subagent 123e4567-e89b-12d3-a456-426614174000 "read /path/to/file"
 
 ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，以及改進的權限提示格式。
 
+> **安全提醒：回合進行中不要先輸入 `y` 或 `yes`。** 之後出現的核准詢問會把它當成答案，直接執行（D-149）。請等詢問顯示、看過內容後再回答。
+
 - `--allowed-tools <規則>...`：清單項目併入 `permissions.allow`，符合的工具呼叫不經詢問直接放行；未列出的工具依原本的權限模式處理。
 - `--disallowed-tools <規則>...`：清單項目併入 `permissions.deny`，deny 優先於 allow。詳細用法見「--allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）」。
 - 權限提示現在會顯示工具的易讀名稱與參數摘要，例如：
@@ -416,7 +418,7 @@ ommd --agents ./agents.json --agents-file -p "用 doc-reader 代理摘要 docs/ 
 - `name`、`description`、`prompt` 必填。
 - 互動模式與 `-p` 都適用。
 
-已知限制：定義中的 `tools` 欄位可以填寫，但 v0.10.0-rc.1 不會依它限制工具，子代理仍可使用全部工具。需要禁止某些工具時，請用 `permissions.deny` 規則。
+已知限制：定義中的 `tools` 欄位可以填寫，但 v0.10.0-rc.1 不會依它限制工具，子代理仍可使用全部工具。需要禁止某些工具時，請用 `permissions.deny` 規則。禁止寫入時，除了 `Edit`、`Write`，還要 deny `fs` 與 `Bash`（D-148）。
 
 （對應 D-084）
 
@@ -439,6 +441,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 已知限制：
 
 - v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
+- 以 deny 限制讀取時，只 deny `Read` 不夠，還要 deny `fs`、`Grep`；Bash 命令也能讀檔。指定路徑的規則目前不可靠，機密檔請移出 ommd 讀得到的位置（D-148）。
 - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
 - deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
 - deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
@@ -528,7 +531,7 @@ ommd --config ./config.yaml -p "hello"
 
 > **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
 >
-> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1。
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。
 
 v0.8.0-rc.17 起，ommd 預設不提供自動更新（D-123）：
 
@@ -622,7 +625,7 @@ ommd auth logout                                    # 清除
 > - 要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter。
 > - 若已誤存，執行 `ommd auth logout`。
 >
-> 受影響版本：v0.9.0-rc.5～6、v0.10.0-rc.1。
+> 受影響版本：v0.9.0-rc.5～6、v0.10.0-rc.1～2。
 
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
@@ -1680,7 +1683,7 @@ ls ~/.claude/usage-data/report-*.html
 
 > **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
 >
-> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1。
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。
 
 v0.8.0-rc.17 起，未設定 `OMMD_UPDATE_ENDPOINT` 時，`ommd update`／`ommd upgrade` 只顯示下載說明，結束碼 1；設定後才會下載並顯示進度。詳見前方「ommd update / ommd upgrade 指令（SA-092）」。
 
@@ -2073,8 +2076,35 @@ ommd --permission-mode bypassPermissions -p "..."
 - 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
 - 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
 - 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
+- `bypassPermissions` 與 `auto` 寫在專案層設定檔不會生效，見下節（D-117）。
 
 （對應 D-058）
+
+### 專案層設定不得放寬權限模式（D-117）
+
+repo 內的設定檔不能自行關閉權限核准。下列值寫在專案層（`ommd.json`／`.yaml`／`.yml`、`.claude/settings.json`／`.yaml`／`.yml`、`.claude/settings.local.json`）時一律忽略，資料夾已受信任也一樣：
+
+- `permissions.defaultMode`（與舊鍵 `permissions.mode`）的 `bypassPermissions`、`auto`
+- `permissions.prompts` 的 `auto`
+
+忽略後改用較低優先層的值，都沒有設定才是預設值；stderr 會印一行警告，指出檔案、鍵與值，`-p` 的 stdout 不受影響。其他值（例如 `plan`、`acceptEdits`、`prompts: "none"`）照舊生效。
+
+需要這些模式時，改用下列任一方式：
+
+```bash
+ommd --permission-mode bypassPermissions -p "..."   # 命令列旗標
+ommd --settings ci-settings.json -p "..."           # 明示指定的設定檔，可放在 repo 內
+```
+
+或寫在使用者設定 `~/.ommd/settings.json`：
+
+```json
+{ "permissions": { "defaultMode": "bypassPermissions" } }
+```
+
+`permissions` 與 `sandbox` 必須是 JSON 物件。任何一層寫成陣列、字串、數字或 `null` 時，該區段視為解析失敗：印出警告、忽略該層的這個區段（較低優先層的 `deny` 等設定仍保留），權限相關呼叫一律拒絕，直到設定檔修正為止。
+
+（對應 D-117／REQ-293 FR-293-13、REQ-289 FR-289-03）
 
 ### -p 也套用 --permission-mode（D-057）
 
@@ -2082,11 +2112,11 @@ ommd --permission-mode bypassPermissions -p "..."
 
 ```bash
 ommd -p --permission-mode plan "重構這個模組"          # 只規劃、不寫檔
-ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本
+ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本，v0.10.0-rc.1～2 除外（D-125）
 ```
 
 - 不建議使用 `acceptEdits` 與 `accept`，見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
-- 只有含 D-128 修正的版本才適合使用 `auto`，見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
+- 只有含 D-128 修正的版本才適合使用 `auto`，v0.10.0-rc.1～2 除外（D-125），見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
 
 - 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
 - 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
@@ -2114,7 +2144,7 @@ echo "exit=$?"
 
 ### auto mode 明示 --permission-prompts auto 不送分類器（D-070）
 
-設定 `permissions.defaultMode="auto"` 時，權限判定的行為視 `--permission-prompts` 旗標而定：
+在使用者設定中設定 `permissions.defaultMode="auto"`（專案層不生效，見 D-117）時，權限判定的行為視 `--permission-prompts` 旗標而定：
 
 - 明示 `--permission-prompts auto`：不呼叫分類器，工具呼叫直接放行；分類器相關的 deny 規則、sandbox、安全閘與工作目錄圍欄仍在 `decide()` 之前先判定，故 deny 規則在此模式下仍優先拒絕。不顯示 "auto-approved" 字串。
 - 未明示 `--permission-prompts auto`（或未帶任何 prompts 旗標）：走分類器判定；分類器拒絕或不可用時，tool_result 寫明原因與覆寫方式（`--permission-mode bypassPermissions`、`acceptEdits`，或明示 `--permission-prompts auto`）。啟動時 stderr 印一行分類器說明，同一行程最多一次。
@@ -2142,7 +2172,10 @@ auto mode 由分類器模型判定每個工具呼叫。v0.8.0-rc.17 起，分類
 
 不需要任何設定。`permissions.deny` 規則仍在分類器之前判定。
 
-> **注意：目前只有 v0.8.0-rc.17 含此修正，v0.9.0-rc.6 與 v0.10.0-rc.1 尚未帶入。** 使用未修正的版本時，不要用 auto mode 處理重要檔案，請改用 default 模式逐次核准，不要改用 `acceptEdits`。
+> **注意：使用未修正的版本或 v0.10.0-rc.2 時，不要用 auto mode 處理重要檔案，請改用 default 模式逐次核准，不要改用 `acceptEdits`。**
+>
+> - v0.8.0-rc.17 與 v0.10.0-rc.2 含此修正，已驗收通過；v0.9.0-rc.6 與 v0.10.0-rc.1 尚未帶入。
+> - v0.10.0-rc.1～2 在分類器沒有回覆內容時仍會放行（D-125），所以 v0.10.0-rc.2 雖含此修正，仍不適合用 auto mode 處理重要檔案。
 
 （對應 D-128）
 

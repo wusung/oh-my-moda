@@ -315,6 +315,9 @@
 |工具輸出上限（Bash、MCP、Read）|Bash 有效結果超過 30,000 字元、MCP 結果超過 50,000 字元或 25,000 tokens 時存檔，模型只收到預覽與路徑；Bash 失敗結果與 MCP 錯誤保留頭尾；Read 單次上限 25,000 tokens；含 `bashOutputMaxChars`、`BASH_MAX_OUTPUT_LENGTH`、`MAX_MCP_OUTPUT_TOKENS`、`CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`【來源: https://code.claude.com/docs/en/tools-reference 、mcp、settings-reference；ommd 0.9.0-rc.4 實測】|未實作（bash 輸出 20 萬字元原樣送給模型）|開放線|REQ-294-tool-output-limits.md|
 |MCP 伺服器白名單|`allowedMcpServers` 只允許清單內的伺服器；`allowManagedMcpServersOnly` 只採用 managed 清單；黑名單優先，`--mcp-config` 不能繞過【來源: https://code.claude.com/docs/en/managed-mcp 】|未實作|開放線|REQ-295-allowed-mcp-servers.md|
 |`-p` 下的斜線指令|`-p "/<名稱>"` 依種類處理：本機執行、回覆不可用、展開技能與自訂命令，ommd 尚未支援的 CC 指令也回覆不可用，兩邊都沒有的名稱才當成一般訊息；結束碼 0【來源: CC 2.1.355 實測；https://code.claude.com/docs/en/headless 】|部分實作（6 個指令）|開放線（P2，M）|REQ-296-print-slash-commands.md|
+|設定檔的 `env` 區段|各層設定檔的 `env` 套用到 ommd 與所有子程序，蓋過 shell 的同名變數；空字串用來取消；專案層須先信任，且不能設檔案位置、遙測、登入等變數【來源: https://code.claude.com/docs/en/settings-reference 「env」；CC 2.1.355 實測】|部分實作（只有 `~/.claude/settings.json` 的端點、金鑰、模型）|開放線 v0.11.0（D-145）|REQ-297-settings-env.md|
+|檔案路徑的權限規則|`Read(路徑)`、`Edit(路徑)` 比對實際檔案，不受路徑寫法影響，並適用 Write、Grep、Glob、`fs`；gitignore 語法、四種起點、`!` 例外、符號連結、Bash 檔案指令【來源: https://code.claude.com/docs/en/permissions 「Read and Edit」；CC 2.1.355 實測】|部分實作（只比對字串）|開放線 v0.11.0（D-148、SA-321～323）|REQ-298-file-path-permission-rules.md|
+|MCP 設定的變數展開|`command`、`args`、`env`、`url`、`headers` 展開 `${VAR}`、`${VAR:-default}`；遠端欄位的憑證類變數為空；列表、錯誤與設定檔保留原文；政策比對與連線使用同一份結果【來源: https://code.claude.com/docs/en/mcp 「Environment variable expansion」；CC 2.1.355 實測】|未實作（只有政策比對會展開）|開放線 v0.11.0（D-151）|REQ-299-mcp-env-expansion.md|
 
 ## Changelog 比對紀錄
 

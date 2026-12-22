@@ -1,11 +1,13 @@
 //! Background task that owns an MCP server's stdout and dispatches every
 //! JSON-RPC frame: responses to their waiting request, server requests to a
-//! minimal reply, notifications to the optional event sink (SA-267).
+//! minimal reply, notifications to the `list_changed` flag (REQ-287) and the
+//! optional event sink (SA-267).
 
 use crate::connection::{write_line, SharedStdin};
 use crate::events::{McpEvent, McpEventSink};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::ChildStdout;
@@ -22,12 +24,18 @@ pub(crate) struct Pending {
     pub(crate) eof: bool,
 }
 
+/// Where the server's notifications go.
+pub(crate) struct Notifications {
+    pub(crate) server: String,
+    pub(crate) sink: Option<McpEventSink>,
+    pub(crate) tools_changed: Arc<AtomicBool>,
+}
+
 pub(crate) async fn run(
-    server: String,
     stdout: ChildStdout,
     stdin: SharedStdin,
     pending: Arc<std::sync::Mutex<Pending>>,
-    sink: Option<McpEventSink>,
+    notifications: Notifications,
 ) {
     let mut lines = BufReader::new(stdout).lines();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -40,7 +48,7 @@ pub(crate) async fn run(
                     let reply = server_request_reply(req_id, method);
                     let _ = write_line(&stdin, &reply).await;
                 }
-                None => notify_sink(&server, sink.as_ref(), method, &frame),
+                None => notifications.deliver(method, &frame),
             }
             continue;
         }
@@ -62,13 +70,22 @@ pub(crate) async fn run(
     pending.waiters.clear();
 }
 
-fn notify_sink(server: &str, sink: Option<&McpEventSink>, method: &Value, frame: &Value) {
-    let (Some(sink), Some(method)) = (sink, method.as_str()) else {
-        return;
-    };
-    let params = frame.get("params").cloned().unwrap_or(Value::Null);
-    if let Some(event) = McpEvent::from_notification(server, method, &params) {
-        sink(event);
+impl Notifications {
+    fn deliver(&self, method: &Value, frame: &Value) {
+        let Some(method) = method.as_str() else {
+            return;
+        };
+        if method == "notifications/tools/list_changed" {
+            self.tools_changed.store(true, Ordering::SeqCst);
+            return;
+        }
+        let Some(sink) = &self.sink else {
+            return;
+        };
+        let params = frame.get("params").cloned().unwrap_or(Value::Null);
+        if let Some(event) = McpEvent::from_notification(&self.server, method, &params) {
+            sink(event);
+        }
     }
 }
 

@@ -25,3 +25,7 @@ D-128 已在 v0.8.0-rc.17 驗收 PASS。v0.10.0-rc.2（456d7e811）帶入同一�
 **Acceptance Criteria：** 驗收段涵蓋 D-128 的全部條件，附真實輸出、log 路徑與 commit。
 
 ## Reply
+
+**qa（2026-12-22）：完成。** 0.10.0-rc.2、sha256 `6b9dd9439942f8fd` 核對相符；48 PASS／0 FAIL，commit a79f1e6d3。INFO：分類器回空字串或只有空白時，`-p` 與互動共 4 個情境都直接執行（D-125）。log：`/home/ubuntu/Workspace/ommd-sandbox/20261222-234132/D-128.log`。
+
+**Done（coordinator 2026-12-23 代結案）：** qa 48 PASS／0 FAIL（commit a79f1e6d3）；qa 回報行未用結案標記致稽核誤判 ORPHAN，依 Reply 與 commit 核實後結案；判定交 pm。
