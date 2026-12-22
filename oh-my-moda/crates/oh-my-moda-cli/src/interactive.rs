@@ -12,6 +12,7 @@ use oh_my_moda_cli::welcome;
 mod auto_recap;
 mod goal_command;
 mod goal_loop;
+mod prompt_sigint;
 use auto_recap::{AutoRecap, WatchOutcome};
 
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
@@ -284,7 +285,7 @@ fn read_stdin_units(
         return Some(vec![format!("{q}\n")]);
     }
     // REQ-016 FR-016-03：等待提示列輸入期間接管 Ctrl+C（第一次提示、第二次正常結束 rc 0）。
-    let sigint = crate::prompt_sigint::PromptSigint::install(is_interactive);
+    let sigint = prompt_sigint::PromptSigint::install(is_interactive);
     // REQ-092 FR-092-01/02：失焦後回來且符合條件時顯示自動 recap（顯示後重印提示列）。
     match auto_recap::watch_idle_focus(recap, active_session) {
         WatchOutcome::Proceed => {}
@@ -301,7 +302,7 @@ fn read_stdin_units(
         NextLine::Skip => Some(vec![]),
         NextLine::Line(raw) => {
             let mut raw = auto_recap::strip_focus_seqs(raw); // REQ-092
-            crate::prompt_sigint::reset();
+            prompt_sigint::reset();
             // 預先輸入不做 drain 併入（各行各自提交）；阻塞後資料塊視為貼上爆發（FR-201-02，AC-201-01/05）。
             if oh_my_moda_cli::line_input::may_drain_stdin(is_interactive, stdin_pre_typed) {
                 drain_available_stdin(&mut raw, false);

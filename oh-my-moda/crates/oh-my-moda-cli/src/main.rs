@@ -37,7 +37,6 @@ mod commands;
 mod editor;
 mod interactive;
 mod paste;
-mod prompt_sigint;
 mod session_helpers;
 mod setup;
 mod tools;
