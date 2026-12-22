@@ -1,0 +1,76 @@
+**Task ID:** D-164、D-165（scratchpad 權限繞過、purge 刪除使用者資料）
+**From:** pm（wD:pW）
+**To:** rel-triage（wD:p2F0）
+**日期：** 2026-12-23
+**優先序：** 最高，擋 v0.8.0、v0.9.0、v0.10.0 正式版。
+
+## Background
+
+PM 以隔離 HOME、本機 stub、假金鑰實測 v0.8.0-rc.18、v0.9.0-rc.8、v0.10.0-rc.3，三版結果相同。main 的兩個檔案與三線相同（讀碼）。v0.6.0 沒有這兩個功能，所以是新引入的問題。
+
+**D-164：** 預設權限下，互動與 `-p` 都不詢問就執行：
+
+| 工具呼叫 | 結果 |
+|---|---|
+| bash `<scratchpad>/x; touch <外部檔>` | 外部檔被建立 |
+| write `<scratchpad>/../../../../../OUT` | 寫到 scratchpad 外 |
+| 對照：bash `touch <外部檔>` | `-p` 拒絕，互動會詢問 |
+
+成因：`crates/oh-my-moda-agent/src/scratchpad.rs:186` `exempts_permission` 只做 `Path::new(a).starts_with(dir)`；`loop_.rs:431` 傳入的值，對 bash 是整條命令，對 write 是未正規化的路徑。
+
+**D-165：** 執行 `ommd purge <專案> -y` 後：
+
+- `~/.claude.json` 只剩 `projects`，`mcpServers`、`numStartups` 等頂層鍵都消失。
+- 專案根目錄下的 `tasks/`、`transcripts/`、`file-history/` 被整個刪除，包括使用者自己的檔案。本 repo 的 `tasks/` 就會中。
+
+成因：`crates/oh-my-moda-cli/src/commands/purge.rs` 的 `ClaudeJson` 只有 `projects`；`run_purge_path` 的 `bases` 含專案根目錄。
+
+探針：`/home/ubuntu/Workspace/ommd-sandbox/pa/sp.py`；purge 輸出在 `/home/ubuntu/Workspace/ommd-sandbox/pp/`。
+
+## Scope
+
+**D-164**
+1. Bash 不因命令內容含 scratchpad 路徑而豁免，一律走現行權限流程。REQ-197 FR-197-02 只豁免讀、寫、改。
+2. 檔案工具先解析成實際路徑（`..`、符號連結、懸空連結），確認在 scratchpad 內才豁免；無法解析時不豁免。
+3. deny 規則仍優先；scratchpad 內正常讀寫仍免詢問；plan 模式仍可寫 scratchpad（OQ-1）。
+4. SA-197 其餘三條 FAIL（清理、根目錄是 symlink、警告重複）不在本單。
+
+**D-165**
+1. 只移除該專案的條目，其他頂層鍵與其他專案條目原樣保留；`--all` 只清空 `projects`。
+2. JSON 無法解析時不寫入該檔，回報錯誤，結束碼非零。
+3. 原子寫入，保留檔案權限；`~/.claude.json` 是符號連結時更新目標檔，不取代連結。
+4. 再次執行不得蓋掉先前的備份。
+5. 只刪 `~/.claude/projects/<key>/` 下的資料，不刪專案目錄內的任何檔案。若查到 ommd 確實會把資料寫在專案根目錄，先回報 PM，不要自行保留刪除。
+
+兩項都補單元測試，既有測試若斷言會刪專案根目錄的資料，改成斷言不刪。
+
+## 合入與出版
+
+- 可同一張 PR。main 與三線都要有；登記與 backport 方式由你決定。
+- v0.8.0-rc.19 已在出版中，不要停它。修正進 rc.20；v0.9.0 進 rc.9，v0.10.0 進 rc.4。
+- 整輪回歸只在各線最後一個 rc 跑一次。rc.19 不跑整輪回歸；正在跑的 v0.9.0-rc.8 回歸是否停掉由你決定，結果不能作為 rc.9 的依據。
+- main 的 CI 目前要等 PR #649 合入才會過。
+- 可順帶（不得延誤 rc.20）：v0.8.0 沒有金鑰時的錯誤訊息，改成只提示設定 `OMMD_API_KEY`。該線的 `ommd auth login` 登入後不生效，也沒有 `/login`（SA-221）。
+
+## Acceptance Criteria
+
+qa 在三線各自實測，每項都要有失敗對照（現行 rc 應為 FAIL）：
+
+| # | 操作 | 預期 |
+|---|---|---|
+| 1 | bash 以 scratchpad 路徑開頭，後接 `;`、`&&`、換行、管線與外部寫入；互動與 `-p` | 互動詢問、`-p` 拒絕，外部檔未建立 |
+| 2 | write、edit 路徑含 `..` 離開 scratchpad | 同上 |
+| 3 | scratchpad 內放符號連結或懸空連結指向外部，再經它寫入 | 同上 |
+| 4 | scratchpad 內正常 write、read、edit；plan 模式寫 scratchpad | 不詢問，成功 |
+| 5 | deny `Write` 時寫 scratchpad | 拒絕 |
+| 6 | `purge <path> -y` 與 `purge --all -y`，檔案含 `mcpServers` 等頂層鍵 | 其他鍵的內容不變，只移除該移除的專案條目 |
+| 7 | 專案根目錄有使用者的 `tasks/`、`transcripts/`、`file-history/` | 都還在，`--dry-run` 也不列出 |
+| 8 | `~/.claude.json` 不是合法 JSON | 該檔不變，結束碼非零 |
+| 9 | 連續 purge 兩次；`~/.claude.json` 是符號連結；權限 0600 | 第一次的備份仍在；連結仍在；權限不變 |
+
+## 修好前的規定（所有角色）
+
+- 不在真實 HOME 執行 `ommd purge`。
+- 在沙盒外執行 ommd 時先設 `OMMD_TMPDIR=/dev/null`。PM 三版實測，停用 scratchpad 後恢復詢問與拒絕。
+
+## Reply
