@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-590-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2818ccb6415b2b08f3a90e2eb4b26a5633f7f3db
+**Review：** FAIL
+
+本 PR 核心改變（render.rs 與 input_prompt 統一為 "❯ "、session_name.rs 與 SA-210.sh 斷言對齊 ❯、goal_command.rs 仍保留 statusline::before_prompt SA-096 觸發點）符合 REQ-207 2026-12-22 修訂版，但檢出兩個實作缺陷，須退回 SA-210-swe-20262165 修正後重推：
+
+- SA-210｜實作缺陷｜併入與 SA-210 無關的 handoff/D-102-swe-20262186.md（D-102 外掛技能斜線命令分派單），違反 merge-platform 範圍「未混入與 SA-210 無關的檔案（如 D-102 分派單）」與驗收條件 #4「未混入 D-102 等無關檔」。
+- SA-210｜實作缺陷｜PR 說明承諾將 FR-207-03／09、AC-207-03／09、AC-207-11、FR-207-14／AC-207-14 統一為 "❯ "，但 REQ-207-interactive-layout.md 只改了前四項，AC-207-11 仍保留「> 」，與 AC-207-09／FR-207-14／AC-207-14 的 ❯ 互相矛盾，需求文件自相衝突。
+
+welcome 改為 "oh my jet!" 已與 welcome.rs（REBRAND-oh-my-jet）實作一致，非本 PR 缺陷；commit 訊息「REQ-2027」為筆誤，建議隨修正一併更正。

@@ -266,3 +266,26 @@
 **分類：** 需求待釐清
 
 **釐清完成：** 2026-12-22 14:14:43 PM —— dev 要做：(1) 將 render.rs 與所有提示符欄位（FR-207-03／09、AC-207-03／09、AC-207-11、FR-207-14／AC-207-14）統一為「❯ 」，使 SA-210 實作符合 REQ-207 2026-12-22 修訂版；(2) 檢查 SA-210.sh 與 session_name.rs 測試，不得將提示符放寬為「> 」與「❯ 」二者皆可，須僅採「❯ 」。dev 不做：不將提示符改回「> 」；不改動與提示符無關的檔案；commit 中不得混入與 SA-210 無關的檔案（如 D-102 分派單）。REQ：docs/requirements/sa/REQ-207-interactive-layout.md（SA 已修訂，統一提示符為「❯ 」，commit 0511075d9）。
+
+## 重驗：PR #590 CI FAIL（run 51003164059）（head 2818ccb6415b2b08f3a90e2eb4b26a5633f7f3db）
+**來源：** 任務分支 `SA-210-swe-20262165` 的 PR #590 CI FAIL（run 51003164059）（head 2818ccb6415b2b08f3a90e2eb4b26a5633f7f3db），PR https://github.com/wusung/oh-my-moda/pull/590
+**失敗項目**：CI FAIL（run 51003164059）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 12 d018_input_echo::d018_backspace_edits_line,d018_input_echo::d018_echo_restored_after_session_exit,d018_input_echo::d018_per_key_echo_visible_before_enter,d088_background_review::code_review_does_not_block_and_notifies_main_chat,d088_background_review::ultra_does_not_block_and_notifies_
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #590 review agent FAIL（head 2818ccb6415b2b08f3a90e2eb4b26a5633f7f3db）
+**來源：** 任務分支 `SA-210-swe-20262165` 的 PR #590 review agent FAIL（head 2818ccb6415b2b08f3a90e2eb4b26a5633f7f3db），PR https://github.com/wusung/oh-my-moda/pull/590
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-210｜實作缺陷｜併入與 SA-210 無關的 handoff/D-102-swe-20262186.md（D-102 外掛技能斜線命令分派單），違反 merge-platform 範圍「未混入與 SA-210 無關的檔案（如 D-102 分派單）」與驗收條件 #4「未混入 D-102 等無關檔」。
+> SA-210｜實作缺陷｜PR 說明承諾將 FR-207-03／09、AC-207-03／09、AC-207-11、FR-207-14／AC-207-14 統一為 "❯ "，但 REQ-207-interactive-layout.md 只改了前四項，AC-207-11 仍保留「> 」，與 AC-207-09／FR-207-14／AC-207-14 的 ❯ 互相矛盾，需求文件自相衝突。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
