@@ -17,6 +17,13 @@ fn pending_and_prompt_flag() {
     assert_eq!(take_pending_line(), (b"yes\n".to_vec(), true));
     assert_eq!(take_pending_line(), (b"no\n".to_vec(), true));
 
+    // has_pending 反映是否仍有位元組。
+    assert!(!has_pending());
+    push_pending(b"x");
+    assert!(has_pending());
+    let _ = take_pending_line();
+    assert!(!has_pending());
+
     // 完整一行在 pending 時，read_line 不必讀 stdin。
     push_pending(b"y\n");
     let mut line = String::new();

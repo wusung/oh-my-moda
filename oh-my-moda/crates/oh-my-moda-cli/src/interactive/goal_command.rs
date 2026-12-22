@@ -4,6 +4,7 @@
 //! 因為 `main.rs` 已達模組化基準行數，不再在此追加 `mod` 宣告。
 
 use oh_my_moda_agent::Agent;
+use oh_my_moda_agent::goal::transcript::{self, GoalEvent};
 use oh_my_moda_agent::goal::{
     drop_goal, elapsed_seconds, goal_state, is_active, set_goal, GoalSetResult,
     GOAL_MAX_CONDITION_CHARS,
@@ -59,7 +60,10 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
     let sub = rest.split_whitespace().next().unwrap_or("");
     if matches!(sub, "clear" | "stop" | "off" | "reset" | "none" | "cancel") {
         match drop_goal(&mut guard.goal) {
-            Some(condition) => println!("Goal cleared: {condition}"),
+            Some(condition) => {
+                transcript::record(guard.history_recorder.as_ref(), GoalEvent::Cleared, &condition, None, &None);
+                println!("Goal cleared: {condition}");
+            }
             None => println!("No goal set."),
         }
         return None;
@@ -73,6 +77,7 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
     let replaced = is_active(&guard.goal);
     match set_goal(&mut guard.goal, condition.clone()) {
         GoalSetResult::Set => {
+            transcript::record(guard.history_recorder.as_ref(), GoalEvent::Set, &condition, None, &guard.goal);
             if replaced {
                 println!("Previous goal replaced.");
             }
@@ -92,7 +97,10 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
 
 /// FR-091-06：`/clear` 開新對話時一併移除 goal。
 pub fn clear_on_new_conversation(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) {
-    drop_goal(&mut agent.lock().unwrap().goal);
+    let mut guard = agent.lock().unwrap();
+    if let Some(condition) = drop_goal(&mut guard.goal) {
+        transcript::record(guard.history_recorder.as_ref(), GoalEvent::Cleared, &condition, None, &None);
+    }
 }
 
 /// REQ-091-12: bottom status line goal segment (`◎ /goal active (...s, ... rounds)`).
