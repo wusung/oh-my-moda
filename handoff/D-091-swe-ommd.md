@@ -32,4 +32,7 @@
 
 ## Reply
 
-（待 swe-ommd 執行後填寫）
+commit hash：ba7cb6f51（D-091: sanitize_terminal 去除 C1 控制字元（試跑），僅改 2 檔）。
+lint 末行：MODULE-LINT OK 519。
+未完成的步驟：無。步驟 1～4 已全部執行；步驟 5（本 Reply）已填寫。
+AC-3 補充說明：`git diff main` 顯示 26 個檔差異，原因是分支從 main 593c57f40 開出後 main 已前進至 84f9d3576，差異包含 main 上的其他變更，並非此 commit 引入；此 commit 只改 server_message.rs 與 tests.rs（commit 輸出：2 files changed）。未 reset 或 push main，因規則禁止碰遠端/重設主分支。

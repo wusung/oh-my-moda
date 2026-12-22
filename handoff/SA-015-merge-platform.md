@@ -40,3 +40,5 @@ da1951570 SA-015: --add-dir 旗標：額外存取目錄（對標 Claude Code）
 
 ## 已知限制
 acceptEdits 對 Bash fs 指令的自動放行仍只看 cwd（`additionalDirectories` 現況相同），本單未改。
+
+**已合入：** PR #596 d0bfd74f27a1641803125e55c1ba30dfd3019316（pr_merge.py）

@@ -1,33 +1,37 @@
 **Task ID:** D-100
-**PR:** #582 https://github.com/wusung/oh-my-moda/pull/582
-**分支：** D-100-swe-20262158
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-100-swe-20262158
-**Head：** 2a3aa2e0cbf3c8ac7c852fc20c00440fc5bf7b85
-**標題：** D-100: 驗證 managed settings 一般純量在 file 層存在時生效
-**開立：** task_pr.py 2026-12-22 01:45:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #597 https://github.com/wusung/oh-my-moda/pull/597
+**分支：** D-100-swe-20262202
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-100-swe-20262202
+**Head：** f550c4f1a18dec4cf9cd3db04339a9db191937cb
+**標題：** D-100: managed settings 逐鍵優先於 file 層（權限模式、model）
+**開立：** task_pr.py 2026-12-22 19:24:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID：D-100
-分支：D-100-swe-20262158
-Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-100-swe-20262158
-交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-100-swe-20262158.md
+managed 與 file 層並存時，managed 有設定的鍵一律優先；沒設定的鍵取 file 層。修正前，組織強制的 `permissions.defaultMode` 等鍵會被使用者／專案設定蓋過。
 
-本次修正與原因：
-本 worktree 已從含 D-100 修正的 main 開出（HEAD c4a4ffd26，merge-base main b567aa523），無需額外程式碼變更。已在 worktree 內驗證：
-- cargo check --workspace --tests：通過（exit 0，僅預先存在 dead-code 警告）
-- cargo test --workspace --no-fail-fast：oh-my-moda-config 371 測試全通過；其餘失敗為預先存在的 auth 來源解析測試（3 個 auth::tests + 3 個 auth_status 整合測試），與 managed settings merge 邏輯無關，與 PR #542 已合入 main 的 CI 結果一致（7 個 sa043 失敗為 base 已知失敗）。
+## 做法
+- `LayerKeys` 記錄該層原始 JSON 有出現的鍵（只存鍵名；解析失敗、`null`、空物件不算），取代「是否等於預設值」的判斷。
+- `overlay_permissions`：`mode`、`prompts`、`denyInsteadOfPrompting`、`plansDirectory`、`block_writes_outside_working_directories` 逐鍵以 managed 為準；allow／deny／ask 維持 managed 在前串接。
+- `overlay_model`：裸字串只覆蓋名稱；物件的空字串欄位取 file 層。
+- 閘門維持 any-true-wins，managed 的 `false` 不解除 file 層的閘門。
+- 為了傳遞鍵是否存在，`Settings` 加一個 `#[serde(skip)]` 欄位，由 `from_obj` 填入。`settings.rs` 1350 → 1348 行，`merge_and_validate` 降到上限內，lint 基準同步下修。
 
-**純文件：** 是（本輪無程式碼變更，僅驗證並 commit）
+## AC 對應（`settings/layer_merge/managed_tests.rs`，修正前 12 項中 9 項失敗）
+1. `managed_default_mode_wins`、`managed_prompts_wins`、`managed_deny_instead_of_prompting_wins`、`managed_other_permission_scalars_win`
+2. `managed_explicit_default_values_win`、`managed_explicit_default_section_wins`
+3. `managed_bare_model_keeps_file_endpoint_and_key`、`managed_model_object_empty_fields_fall_back_to_file`
+4. `keys_absent_from_managed_come_from_file`、`single_layer_is_unchanged`
+5. `unparsable_managed_sections_are_not_treated_as_set`、`managed_false_does_not_lift_file_gates`，以及既有測試全過
 
-git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-100-swe-20262158 log --oneline main..HEAD：
-2a3aa2e0c D-100: 驗證 managed settings 一般純量在 file 層存在時生效（本 worktree 已含 D-100 修正，無需程式碼變更；cargo check/test 僅預失敗 auth 測試與本任務無關）
+## 審查重點
+- 其他區段（hooks、sandbox 等）仍是整段覆蓋，原本會覆蓋的情況都保留。新增的情況：managed 區段非空但解析後等於預設值時，現在也會覆蓋整段 file 層。
+- managed 的 model 物件只給 `api_key`、不給 `endpoint` 時，會搭配 file 層的 endpoint 使用（依 lead 裁決 3）。
 
-驗收條件：
-- managed 設 model、使用者層也設 model -> 取 managed（overlay_managed 已就緒，行為不變）
-- managed 未設的鍵仍取 file 層
-- cargo check --workspace --tests：通過（exit 0，僅預先存在 dead-code 警告）
-- cargo test --workspace --no-fail-fast：oh-my-moda-config 371 測試全通過；其餘失敗為預先存在與本次修正無關
+## 測試
+- `cargo check --workspace --tests`：通過
+- `cargo test --workspace --no-fail-fast` 依目標分組執行：unit 1285、integration 735（1 ignored）、doc 1，0 失敗
+- integration 第一次執行時 `sa201_paste_collapse` 有 2 項失敗（與其他 cargo 工作並行，提示 10 秒內未出現）；單獨重跑 3 次全過，整組重跑 0 失敗
+- `module_lint.py`：`MODULE-LINT OK 520`
+- `cargo clippy`：本機被 cargo-gate 擋下，未執行
 
-不合併、不直接執行 gh、不 prompt platform。
-
-**已合入：** PR #582 8fa5d417c579c3c6d4b2310b56cd945d34018203（pr_merge.py）
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

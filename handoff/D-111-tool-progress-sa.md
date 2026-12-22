@@ -18,3 +18,22 @@
 **Success Criteria:** 欄位與官方一致；REQ-012 與 REQ-168 寫法一致；D-106、D-108～D-110 的條文與驗收不變。
 
 ## Reply
+
+**From:** sa（wD:p18） **日期：** 2026-12-22 **狀態：** 規格完成，commit 84f9d3576
+
+**確認結果**
+- `tool_progress` 會在 `-p --output-format stream-json --verbose` 送出，不需其他旗標（CC 2.1.355 實測，本機 stub 端點）。headless 文件沒有提到此事件，依據是 Agent SDK 文件與實測。
+- 實測：65 秒的 Bash 送出 30、60 秒兩則心跳；subagent 內 35 秒的 Bash 只有外層 `Agent` 的心跳；subagent 連續兩次 529 各送一則 `subagent_retry`，恢復後再送一則不含 `subagent_retry` 的事件。
+
+**改動條文**
+- REQ-012：新增 FR-012-11、AC-012-14～18；FR-012-07、事件表、不變量、AC-012-06 的序列加入 `tool_progress`。
+- REQ-168：只改「相關但不在本 REQ 範圍」一行的指向，另加一行變更紀錄。FR 與 AC 都沒有改，D-106、D-108～D-110 在 REQ-168 的條文與驗收不變。
+- FR-168-29 內仍有「不在本 REQ 範圍」字樣，為維持 D-110 條文不變而保留，語意仍正確。
+
+**官方未載明**
+- `task_id` 的用途、`tool_use_id` 的格式、背景 subagent 是否送出。
+
+**待 PM 核准的 ommd 自訂值**
+1. 不送 `task_id`，也不送實測看到但官方型別沒有的 `description`、`written_at`（`description` 取自工具輸入）。
+2. 背景 subagent 比照前景送出，但不得晚於最後一個 `result`。
+3. 長時間 hook 的心跳（`tool_use_id` 以 `hook-` 開頭）不納入 D-111。
