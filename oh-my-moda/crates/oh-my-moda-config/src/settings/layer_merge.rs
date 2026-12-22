@@ -113,6 +113,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
     overlay_model(&mut base.model, managed);
     overlay_permissions(&mut base.permissions, managed);
+    base.skill_overrides.extend(managed.skill_overrides.clone());
     base
 }
 
@@ -318,6 +319,7 @@ pub(super) fn merge_paths(
             fail_src = Some(path.display().to_string());
         }
         let mut obj = obj;
+        super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
         merge_layer(&mut merged, obj);
         sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });

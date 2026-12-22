@@ -162,6 +162,10 @@ pub fn stdin_pre_typed() -> bool {
     if !crate::render::interactive() {
         return false;
     }
+    // D-149：啟動時的詢問已把先輸入的內容移到保留區。
+    if oh_my_moda_ui::stdin_gate::has_pending() {
+        return true;
+    }
     let mut waited = 0;
     while waited < 20 && !stdin_has_buffered_data() {
         std::thread::sleep(std::time::Duration::from_millis(5));

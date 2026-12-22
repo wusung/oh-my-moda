@@ -21,7 +21,7 @@
 #            解壓後 ommd ≤ 200 MiB；
 #       內容：只有 ommd／BUILDINFO／SHA256SUMS 三個一般檔（無子目錄、symlink、隱藏檔）；SHA256SUMS 恰好兩行且相符；
 #       BUILDINFO 恰好 commit／run／version／lock_sha256 四鍵各一次（commit、run、version 相符）；ELF 64 位元 little-endian x86-64；
-#       `ommd --version` 在 bwrap 隔離環境（--unshare-all、唯讀 /usr /lib /lib64、無 HOME）執行且完全等於「<package> <SEMVER_SET>」。
+#       `ommd --version` 在 bwrap 隔離環境（--unshare-all、唯讀 /usr /lib /lib64、無 HOME）執行，經 scripts/py/ommd_version.py 解析出的版號完全等於 SEMVER_SET（接受「oh-my-moda-cli <版號>」與「<版號> (oh my jet)」兩種格式，2026-12-22）。
 #       release-bin 未完成就等：DEPLOY_CI_WAIT 秒（預設 600；release.sh 傳 min(600, CI 剩餘預算)）、每 DEPLOY_CI_POLL 秒（預設 30）查一次；
 #       gh 呼叫各自 timeout＝min(60, 剩餘)、連續 3 次失敗才放棄，總時間 ≤ DEPLOY_CI_WAIT＋60 秒。gh 只做唯讀查詢、run download、attestation verify。
 #   (b) 任一項不成立 → DEPLOY FAIL「沒有可用的 CI 執行檔（<原因>），本機不編譯」：在備份 .prev 之前結束，現有執行檔與部署紀錄不動（2026-12-10 起沒有本機 cargo install 退路）。
@@ -82,9 +82,9 @@ else
 fi
 ci_run_in=${DEPLOY_CI_RUN:-}; ci_br_in=${DEPLOY_BRANCH:-}; ci_wait_in=${DEPLOY_CI_WAIT:-600}
 [ -n "$ci_run_in" ] && echo "== 指定 CI run ${ci_run_in//[^0-9]/}（release.sh 已判定 CI PASS；分支 ${ci_br_in//[^A-Za-z0-9.\/_-]/}；等 release-bin 上限 ${ci_wait_in//[^0-9]/}s）"
-# 預期的 --version（clap：<package name> <SEMVER_SET>）；兩條來源路徑都比對（審查 C10）
+# 預期的 --version（舊：<package name> <SEMVER_SET>；PR #573 起：<SEMVER_SET> (oh my jet)）；兩條來源路徑都比對（審查 C10），版號完全相等（ommd_version.py check）
 pkg=$(awk -F'"' '/^\[/{p=($0=="[package]")} p&&/^name *=/{print $2; exit}' "$crate/Cargo.toml")
-want="$pkg $semver"
+want="$pkg $semver」或「$semver (oh my jet)"
 
 # ── 執行檔來源 (a)：CI artifact（規則見檔頭）──────────────────────────────────────
 CI_REPO_FULL=wusung/oh-my-moda; CI_WF=.github/workflows/ci.yml; CI_JOB=release-bin; CI_ART=ommd-release; CI_NEED="build-test lint"
@@ -220,7 +220,7 @@ ci_fetch() {
   chmod 0755 "$CIDIR/ommd"
   v=$(env -i PATH=/usr/bin:/bin timeout 30 "$bw" --unshare-all --die-with-parent --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind /lib64 /lib64 \
         --ro-bind "$CIDIR/ommd" /ommd --tmpfs /tmp /ommd --version 2>&1 </dev/null) || { CIWHY="run $CIRUN ommd --version（bwrap 隔離）執行失敗"; return 1; }
-  [ "$v" = "$want" ] || { CIWHY="run $CIRUN ommd --version 不符（預期「$want」，實得「$(head -1 <<<"$v" | tr -cd 'A-Za-z0-9._ -' | cut -c1-80)」）"; return 1; }
+  python3 -I "$ROOT/scripts/py/ommd_version.py" check "$semver" <<<"$v" || { CIWHY="run $CIRUN ommd --version 不符（預期「$want」，實得「$(head -1 <<<"$v" | tr -cd 'A-Za-z0-9._ -' | cut -c1-80)」）"; return 1; }
 }
 # 沒有可用的 CI 執行檔 → 在備份 .prev 之前結束（現有執行檔與部署紀錄不動；EXIT trap 清 CIDIR 與 worktree）；本機不編譯（使用者 2026-12-10）
 ci_fetch || fail "沒有可用的 CI 執行檔（$CIWHY），本機不編譯"
@@ -238,7 +238,7 @@ tmpb=""
 echo "== 驗證"
 # 安裝後的 --version／--help 也不帶呼叫端環境（不外漏 TOKEN／KEY，審查 e2e 資訊項）
 v=$(env -i PATH=/usr/bin:/bin HOME="$HOME" "$BIN" --version 2>&1) || fail "$name --version 失敗：$v"
-[ -z "$semver" ] || [ "$v" = "$want" ] || fail "$name --version 不符（預期「$want」）"
+[ -z "$semver" ] || python3 -I "$ROOT/scripts/py/ommd_version.py" check "$semver" <<<"$v" || fail "$name --version 不符（預期「$want」）"
 env -i PATH=/usr/bin:/bin HOME="$HOME" "$BIN" --help >/dev/null 2>&1 || fail "$name --help 失敗"
 sha64=$(sha256sum "$BIN" | cut -d' ' -f1); sha=${sha64:0:16}; now=$(date '+%F %T')
 srcj="ci-run-$CIRUN"

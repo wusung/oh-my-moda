@@ -5,6 +5,14 @@ use serde_json::Value;
 use std::pin::Pin;
 use std::sync::Arc;
 
+/// Longest tool name each endpoint type accepts (REQ-287 NFR-287-03, OQ-3).
+pub mod tool_name_limit {
+    /// Anthropic Messages (`/v1/messages`).
+    pub const ANTHROPIC_MESSAGES: usize = 128;
+    /// moda／OpenAI compatible (`/chat/completions`).
+    pub const OPENAI_COMPATIBLE: usize = 64;
+}
+
 /// The trait that defines the interface for a model.
 #[async_trait]
 pub trait Model: Send + Sync {
@@ -82,6 +90,11 @@ pub trait Model: Send + Sync {
     /// Used only for notices and error messages; never for authorization.
     fn model_name(&self) -> Option<String> {
         None
+    }
+
+    /// Longest tool name accepted by the endpoint type this model sends to.
+    fn max_tool_name_len(&self) -> usize {
+        tool_name_limit::OPENAI_COMPATIBLE
     }
 
     /// 模型端點 base URL（供 model_limits 快取查閱；同步，不發網路請求）。

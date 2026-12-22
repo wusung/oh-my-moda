@@ -3,7 +3,10 @@
 //! Deletes a project's transcripts, tasks, file history, and its entry in
 //! `~/.claude.json`. Supports `--all`, `--dry-run`, `-i/--interactive`, `-y/--yes`.
 
-use serde_json::{Map, Value};
+mod claude_json;
+
+use claude_json::ClaudeJson;
+use oh_my_moda_ui::stdin_gate::ask_line;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -30,13 +33,6 @@ pub(crate) struct PurgeArgs {
     /// Skip confirmation prompts.
     #[arg(short = 'y', long)]
     yes: bool,
-}
-
-/// `~/.claude.json` project registry.
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
-struct ClaudeJson {
-    #[serde(default)]
-    projects: Map<String, Value>,
 }
 
 /// One deletable item discovered for a project.
@@ -108,28 +104,20 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
     let project_key = project_key_for(&abs);
     let claude_json_path = home.join(CLAUDE_JSON_NAME);
 
-    // Collect deletable data-directory items. A project's data can live either
-    // next to the project root (e.g. <path>/transcripts) or under ommd's
-    // canonical project data dir (~/.claude/projects/<key>/...); check both so
-    // purge finds the data regardless of which layout created it (FR-069-01).
-    let bases = [
-        abs.clone(),
-        home.join(CLAUDE_DIR_NAME).join(PROJECTS_DIR_NAME).join(&project_key),
-    ];
+    // Collect deletable data-directory items. Only ommd's own project data dir
+    // (~/.claude/projects/<key>/) is considered: same-named directories in the
+    // project root belong to the user (D-165).
+    let base = home.join(CLAUDE_DIR_NAME).join(PROJECTS_DIR_NAME).join(&project_key);
     let mut data_items: Vec<PurgeItem> = Vec::new();
-    for base in &bases {
-        for subdir in DATA_SUBDIRS {
-            let p = base.join(subdir);
-            if p.exists() && !data_items.iter().any(|i| i.path == p) {
-                data_items.push(PurgeItem { category: subdir, path: p });
-            }
+    for subdir in DATA_SUBDIRS {
+        let p = base.join(subdir);
+        if p.exists() {
+            data_items.push(PurgeItem { category: subdir, path: p });
         }
     }
 
     // Determine whether ~/.claude.json has an entry for this project.
-    let claude_json = read_claude_json(&claude_json_path);
-    let key_str = abs.to_str().unwrap_or("");
-    let has_claude_entry = claude_json.projects.contains_key(key_str);
+    let has_claude_entry = load_claude_json_or_exit(&claude_json_path).has_project(&abs);
 
     let mut all_items: Vec<PurgeItem> = data_items;
     if has_claude_entry {
@@ -161,9 +149,9 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
     }
 
     // Delete data directories one at a time; continue on failure (NFR-069-03).
-    let results = delete_single_items(&all_items, &abs, interactive, &claude_json_path);
+    let (results, backup) = delete_single_items(&all_items, &abs, interactive, &claude_json_path);
 
-    print_summary(&results);
+    print_summary(&results, backup.as_deref());
     if results.iter().any(|r| !r.deleted && r.error.is_some()) {
         std::process::exit(1);
     }
@@ -175,13 +163,7 @@ fn confirm_single_project(items: &[PurgeItem], project_path: &Path) -> bool {
     for item in items {
         println!("  - {} ({})", item.path.display(), item.category);
     }
-    print!("Proceed? [y/N] ");
-    let _ = io::stdout().flush();
-    let mut line = String::new();
-    match io::stdin().read_line(&mut line) {
-        Ok(_) => line.trim().eq_ignore_ascii_case("y"),
-        Err(_) => false,
-    }
+    prompt_yes_no("Proceed? [y/N] ")
 }
 
 /// Print dry-run listing for items (single project).
@@ -195,14 +177,16 @@ fn print_dry_run_items(items: &[PurgeItem]) {
     }
 }
 
-/// Delete items for a single project path. Returns per-item results.
+/// Delete items for a single project path. Returns per-item results and the
+/// `~/.claude.json` backup, if one was made.
 fn delete_single_items(
     all_items: &[PurgeItem],
     abs: &Path,
     interactive: bool,
     claude_json_path: &Path,
-) -> Vec<PurgeResult> {
+) -> (Vec<PurgeResult>, Option<PathBuf>) {
     let mut results: Vec<PurgeResult> = Vec::new();
+    let mut backup = None;
     for item in all_items {
         if interactive && !prompt_yes_no(&format!(
             "Delete {} ({})? [y/N] ",
@@ -220,7 +204,7 @@ fn delete_single_items(
         }
 
         if item.category == "~/.claude.json entry" {
-            let result = remove_claude_json_entry(claude_json_path, abs);
+            let result = claude_json::remove_project(claude_json_path, abs).map(|b| backup = b);
             results.push(PurgeResult {
                 category: item.category,
                 path: item.path.clone(),
@@ -237,7 +221,7 @@ fn delete_single_items(
             });
         }
     }
-    results
+    (results, backup)
 }
 
 /// Purge all projects.
@@ -287,13 +271,9 @@ fn run_purge_all(home: &Path, dry_run: bool, interactive: bool, yes: bool) {
     let mut results = delete_all_data_items(&project_data_items, &orphaned_data_items, interactive);
 
     // 2. Remove all project entries from ~/.claude.json (backup once, write once).
+    let mut backup = None;
     if claude_entry_count > 0 {
-        let mut data = read_claude_json(&claude_json_path);
-        for abs in &project_paths {
-            let key = abs.to_str().unwrap_or("");
-            data.projects.remove(key);
-        }
-        let result = write_claude_json(&claude_json_path, &data);
+        let result = claude_json::clear_projects(&claude_json_path).map(|b| backup = b);
         results.push(PurgeResult {
             category: "~/.claude.json entry",
             path: claude_json_path.clone(),
@@ -302,7 +282,7 @@ fn run_purge_all(home: &Path, dry_run: bool, interactive: bool, yes: bool) {
         });
     }
 
-    print_summary(&results);
+    print_summary(&results, backup.as_deref());
     if results.iter().any(|r| !r.deleted && r.error.is_some()) {
         std::process::exit(1);
     }
@@ -320,9 +300,9 @@ fn discover_all_projects(
     Vec<(String, Vec<PurgeItem>)>,
     usize,
 ) {
-    let claude_json = read_claude_json(claude_json_path);
+    let claude_json = load_claude_json_or_exit(claude_json_path);
     let mut project_paths: Vec<PathBuf> = Vec::new();
-    for key in claude_json.projects.keys() {
+    for key in claude_json.project_keys() {
         if let Ok(p) = std::fs::canonicalize(Path::new(key)) {
             project_paths.push(p);
         } else {
@@ -518,54 +498,15 @@ fn confirm_all_purge(
             if claude_entry_count == 1 { "y" } else { "ies" }
         );
     }
-    print!("Proceed? [y/N] ");
-    let _ = io::stdout().flush();
-    let mut line = String::new();
-    match io::stdin().read_line(&mut line) {
-        Ok(_) => line.trim().eq_ignore_ascii_case("y"),
-        Err(_) => false,
-    }
+    prompt_yes_no("Proceed? [y/N] ")
 }
 
-/// Read `~/.claude.json`, returning default if missing or invalid.
-fn read_claude_json(path: &Path) -> ClaudeJson {
-    match fs::read_to_string(path) {
-        Ok(content) => match serde_json::from_str::<ClaudeJson>(&content) {
-            Ok(v) => v,
-            Err(_) => ClaudeJson::default(),
-        },
-        Err(_) => ClaudeJson::default(),
-    }
-}
-
-/// Write `~/.claude.json` with a backup first (NFR-069-02).
-fn write_claude_json(path: &Path, data: &ClaudeJson) -> Result<(), String> {
-    // Backup existing file.
-    if path.exists() {
-        let backup = format!("{}.purge.bak", path.display());
-        fs::copy(path, &backup).map_err(|e| format!("failed to backup {}: {}", path.display(), e))?;
-    }
-
-    let json = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
-    fs::write(path, json).map_err(|e| format!("failed to write {}: {}", path.display(), e))?;
-    Ok(())
-}
-
-/// Remove a project entry (keyed by absolute path) from `~/.claude.json`.
-/// Backs up the file first, restores on failure (NFR-069-02).
-fn remove_claude_json_entry(claude_json_path: &Path, project_path: &Path) -> Result<(), String> {
-    let abs = match std::fs::canonicalize(project_path) {
-        Ok(p) => p,
-        Err(_) => project_path.to_path_buf(),
-    };
-    let key = abs.to_str().unwrap_or("");
-
-    let mut data = read_claude_json(claude_json_path);
-    if !data.projects.contains_key(key) {
-        return Ok(()); // already absent
-    }
-    data.projects.remove(key);
-    write_claude_json(claude_json_path, &data)
+/// Load `~/.claude.json`, or exit before anything has been deleted (D-165).
+fn load_claude_json_or_exit(path: &Path) -> ClaudeJson {
+    ClaudeJson::load(path).unwrap_or_else(|e| {
+        eprintln!("Error: {e}; nothing was deleted");
+        std::process::exit(1);
+    })
 }
 
 /// Delete a filesystem path (file, dir, or symlink). Returns an error if the
@@ -585,18 +526,21 @@ fn delete_path(path: &Path) -> Result<(), String> {
 }
 
 /// Prompt the user with a y/N question. Returns true only on "y" or "Y".
+/// Input typed before the prompt appears is never an answer (D-155); EOF and errors mean no.
 fn prompt_yes_no(prompt: &str) -> bool {
-    print!("{prompt}");
-    let _ = io::stdout().flush();
+    let show = || {
+        print!("{prompt}");
+        io::stdout().flush()
+    };
     let mut line = String::new();
-    match io::stdin().read_line(&mut line) {
+    match ask_line(show, &mut line) {
         Ok(_) => line.trim().eq_ignore_ascii_case("y"),
         Err(_) => false,
     }
 }
 
-/// Print the purge summary (FR-069-07).
-fn print_summary(results: &[PurgeResult]) {
+/// Print the purge summary (FR-069-07) and the backup location (FR-069-11).
+fn print_summary(results: &[PurgeResult], backup: Option<&Path>) {
     let deleted_count = results.iter().filter(|r| r.deleted).count();
     let total_count = results.len();
     let failed: Vec<&PurgeResult> = results
@@ -605,6 +549,12 @@ fn print_summary(results: &[PurgeResult]) {
         .collect();
 
     println!("\nPurge complete: {deleted_count}/{total_count} item(s) deleted.");
+    if let Some(backup) = backup {
+        println!(
+            "Backup of ~/.claude.json: {} (still contains the removed project entries)",
+            backup.display()
+        );
+    }
 
     if !failed.is_empty() {
         eprintln!("\nFailures:");

@@ -24,9 +24,10 @@
 2. 先不改測試，執行 `cargo test -p oh-my-moda-cli --test d137_mcp_project_approval`，貼失敗輸出。預期正好是上述 2 項；不同就停下通知 rel-triage。
 3. 用 Edit 改 `oh-my-moda/crates/oh-my-moda-cli/tests/d137_mcp_project_approval.rs` 的 `Sandbox::new()`，在 `sb.write_mcp_json(&sb.proj());` 前加：
    ```rust
-           // v0.10.0 沒有 SA-305：伺服器在工具呼叫時才啟動；指定的 managed 檔不存在時所有工具呼叫都被拒絕，斷言會失去意義。
+           // 指定的 managed 檔不存在時所有工具呼叫都被拒絕，「不得執行」的斷言會失去意義。
            write_json(&sb.root.path().join("managed.json"), &json!({}));
    ```
+   這兩行（含註解）要逐字相同：main 另有同內容的 PR，文字不同會在挑回時衝突。不要帶入 v0.9.0 backport 的提示符改動。
    若還有其他項目失敗，查明原因並通知 rel-triage，不要放寬斷言。
 4. 重跑 d137（5 項全過），再跑 module_lint 與完整測試；`--lib --bins`、`--test '*'`、`--doc` 可分開執行。
 5. `git commit --amend --no-edit` 併入測試改動，保留 cherry picked 行，並在訊息加一行說明測試差異。確認最後只有一個 commit。
@@ -43,3 +44,41 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+**From:** rel-swe-20262245　**日期：** 2026-12-23　**結果：** 完成，請核對並 seal。
+
+**Commit：** `4d4558731`（分支 56b0235d5740-backport-v0.10.0，基底 456d7e811，單一 commit）。16 files changed, 709 insertions(+), 137 deletions(-)。cherry-pick 無衝突。
+
+**與 #629 的差異：** 增刪行逐行比對，只多步驟 3 的兩行（註解與 `write_json`，逐字相同）。沒有改產品碼，沒有帶入 v0.9.0 的提示符改動。
+
+**步驟 2（修正前，rc=101）：** 正好是預期的 2 項，CI 失敗已在本機重現。
+```
+test sources_outside_the_project_can_approve ... FAILED
+test interactive_yes_is_stored_per_directory_in_user_state ... FAILED
+test project_rejection_beats_user_approval ... ok
+test project_files_cannot_approve_in_print_list_or_get ... ok
+test interactive_asks_despite_project_approval_and_no_is_remembered ... ok
+test result: FAILED. 3 passed; 2 failed; 0 ignored
+```
+
+**步驟 4（修正後）：**
+```
+test project_rejection_beats_user_approval ... ok
+test interactive_yes_is_stored_per_directory_in_user_state ... ok
+test project_files_cannot_approve_in_print_list_or_get ... ok
+test sources_outside_the_project_can_approve ... ok
+test interactive_asks_despite_project_approval_and_no_is_remembered ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored
+```
+- 完整測試共 1971 passed、0 failed、1 ignored：`--lib --bins` 1259、`--test '*'` 711、`--doc` 1。只跑一輪，沒有偶發失敗，未重跑。
+- `module_lint.py --base v0.10.0-rc.2`：`MODULE-LINT OK 510`。
+- 沒有改到 `scripts/`、`.github/`、`.claude/`、`build.rs`、`Cargo.lock`。
+- 測試時已清除 `ANTHROPIC_*`、`OMMD_*`、`CLAUDE*`、`MODA_*`；`CARGO_TARGET_DIR` 依 Notes 重用上一單的 target。
+- 測試只涵蓋本分支，沒有與 SA-210 backport 合在一起跑，合併後以 rc.3 的 CI 為準。
+
+沒有 seal、push、開 PR。
+
+### rel-triage 核對與結案（2026-12-23 02:08）
+**結案：核對通過，已封存** `BACKPORT OK 56b0235d5740-backport-v0.10.0 4d45587314a1`。封存後不要再對這個分支 commit。
+- 與 #629 的增刪行只差指定的兩行；未改受保護路徑；未提交 0；`MODULE-LINT OK 510`。測試數字採用本單回報，沒有重跑。
+- 依實際挑回順序模擬 rc.3：全部 0 衝突，結果與上次送 CI 的 `8787792c2` 只差那兩行。
+- main 的 `432fe099e` 疊加後 0 衝突、0 行差異，之後挑回會是空的。

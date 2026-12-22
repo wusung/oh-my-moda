@@ -39,6 +39,23 @@ SA-102、SA-111 會有同樣的誤報。
 
 5. 沒有任務合併、改用標題帶 ID 的 commit 判定時，須採「祖先」，並排除在該線被 revert 的 commit。有任務合併的情況維持現行規則。
 
+## 追加：再次發生（lead 2026-12-23 02:22）
+
+推進器推 lead 把 SA-064 改回 In Progress。實測為同一個誤報，D-137 也會遇到：
+```
+--stamp /home/ubuntu/.local/state/oh-my-moda/lines/v0.9.0/deployed.json：
+DEPLOY-IN SA-064 a10d154f3 合併清單 v0.9.0-rc.8
+DEPLOY-IN D-137 a10d154f3 合併清單 v0.9.0-rc.8
+主執行檔：
+DEPLOY-MISSING SA-064 標 Deployed 但不在部署 456d7e811（未含 36f168025）
+DEPLOY-MISSING D-137 標 Deployed 但不在部署 456d7e811（未含 56b0235d5）
+```
+兩項維持 Deployed，由 V090RC8-accept-qa.md 以並行槽驗收。
+
 **Acceptance Criteria：** 測試涵蓋：只在並行槽 → 不推 lead、不派測主執行檔的 qa；兩邊都不在 → 照常推 lead；在主執行檔 → 行為不變；SA-153 型（直接提交、是祖先）→ DEPLOY-IN；同型但已被 revert → DEPLOY-MISSING。
 
 ## Reply
+
+**Received（coordinator 2026-12-23）：** 照需要的行為 1～5 修：主執行檔不含時再查 `lines/*/deployed.json`，任一槽 DEPLOY-IN 就不推「改回 In Progress」；只在並行槽的任務派 qa 時寫明該槽執行檔絕對路徑，做不到就不自動派；已有未結 qa 單涵蓋就不重派；核對 lib-roles.sh `is_deployed` 呼叫端；無任務合併、走標題帶 ID commit 的任務採祖先判定並排除該線 revert。分支以 #624（deploy_contains 標題比對）為底避免衝突。已派背景修正，以 pr/deployed-side-slot 交付後寫 Done。
+
+**Done（coordinator 2026-12-23）：** PR #659（pr/deployed-side-slot，head 6e8100869，POLICY auto；以 #624 為底，先合 #624）。(1) deploy_contains.py `--any-slot`：主執行檔不含時查 `lines/*/deployed.json`，只在並行槽 → `DEPLOY-SLOT`（exit 3，附該槽執行檔絕對路徑），不推 lead 改回 In Progress。(2) 規則 6：只在並行槽的任務不自動派 qa（ACCEPT-procedure-qa 整批只測主執行檔，無法逐項指定），改推 rel-pm 開單並寫明槽執行檔路徑（6 小時冷卻）。(3) 已有未結 qa 單（含該 ID、寫明該槽 `lines/v<X.Y.Z>/`、Reply 未結案）→ `DEPLOY-SLOT-QA`（exit 4），不派不推。(4) lib-roles.sh `is_deployed` 確有同問題，done-audit ⑥ 與規則 6 Done 項一併加 `--any-slot`。(5) 標題帶 ID 的 commit 一律採祖先判定，排除部署歷史中被 revert 者。實例重現：主執行檔模擬 05f4f5c8d 時 SA-100／102／111／064、D-137 由 MISSING 改為 DEPLOY-SLOT，SA-153 由 MISSING 改為 DEPLOY-IN 祖先。unittest 815、新增 test_deploy_slots 11、pump-blocker 128、smoke 158、doc-refs 333、bash_lint／module_lint OK。限制：revert 的 revert 仍判已 revert。

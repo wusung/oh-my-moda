@@ -44,3 +44,5 @@
 ```
 
 - rc.3 驗收改用沙盒那份，驗收檔會註明暫放位置。檔名規則修正後，由 qa 以原檔名重新 commit。
+
+**triage 確認（2026-12-23）：推送已恢復。** 01:58:39 `PUSH OK 5006f14..ecf16e7（18 個 commit）＋v* tag`，包含 423216456。剩下「以原檔名放回」一項，等 /home/ubuntu/Workspace/oh-my-moda/handoff/PUSH-POLICY-acceptance-name-coordinator.md 完成後由 triage 通知 qa。

@@ -46,7 +46,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
     // FR-044-01/02/03, NFR-044-02: fail fast on an invalid plugin path (AC-044-03), regardless of code path.
     if !args.safe_mode {
         if let Some(plugin_dir) = args.plugin_dir.as_deref() {
-            if let Err(e) = oh_my_moda_agent::plugin::validate_plugin_dir(&plugin_dir) {
+            if let Err(e) = oh_my_moda_agent::plugin::check_loadable(plugin_dir) {
                 eprintln!("Error: --plugin-dir: {e}");
                 std::process::exit(1);
             }
@@ -61,7 +61,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             match oh_my_moda_agent::plugin::download_plugin_url(url).await {
                 Ok(tmp) => {
                     let path = tmp.path().to_string_lossy().into_owned();
-                    if let Err(e) = oh_my_moda_agent::plugin::validate_plugin_dir(&path) {
+                    if let Err(e) = oh_my_moda_agent::plugin::check_loadable(&path) {
                         eprintln!("Error: --plugin-url: {e}");
                         std::process::exit(1);
                     }
@@ -142,7 +142,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let strict_mcp_config = args.strict_mcp_config; let print_plan_mode = print_agent.plan_mode.clone();
         register_effective_tools(&mut print_agent, &effective_tools, &print_settings, print_plan_mode, &mcp_config, strict_mcp_config, false);
         crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, false).await;
-        configure_agent_forwarding(&mut print_agent, args.forward_subagent_text); crate::tools::remove_denied_tools(&mut print_agent); // REQ-013
+        configure_agent_forwarding(&mut print_agent, args.forward_subagent_text); crate::tools::remove_denied_tools(&mut print_agent); crate::tools::apply_skill_flags(&mut print_agent, &args); // REQ-013；REQ-291
         attach_history(&mut print_agent, active_session, false);
         if output_format != "text" {
             let stats_sink = std::sync::Arc::clone(&stats);
@@ -171,7 +171,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 "session_id": session_id_out,
                 "model": model_name,
                 "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
-                "tools": effective_tools,
+                "tools": crate::tools::init_tool_names(&effective_tools, &print_agent),
                 "claude_code_version": ommd_version(),
             });
             println!("{}", init);
@@ -309,7 +309,7 @@ fn load_print_plugins(
     if let Some(zip) = downloaded_plugin {
         let path = zip.path().to_string_lossy().into_owned();
         let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
-        match print_agent.load_plugin_dir(&path) {
+        match print_agent.load_plugin_from(&path, source) {
             Ok(n) => eprintln!("Loaded {n} plugin(s) from {source}"),
             Err(e) => {
                 eprintln!("Error: --plugin-url {source}: {e}");

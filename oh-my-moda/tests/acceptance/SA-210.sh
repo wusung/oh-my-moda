@@ -14,7 +14,8 @@ export OMMD_API_KEY="qa-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
 # 127.0.0.1 stub：base URL 帶情境名（http://127.0.0.1:PORT/<tag>），各情境互不干擾、可同時跑。
 # scen/<tag>.json：{"turns":[…],"by":{"關鍵字":[…]},"sub":[…],"classifier":"deny|allow|500"}；turn＝{"tool","input"} 或 {"text","chunks","delay"}
-# 回合序號＝最後一則使用者文字訊息之後的 tool_result 訊息數；log/<tag>.jsonl 逐請求記錄工具清單與 tool_result（含 is_error）。
+# 不含 D-077 的版本會把整段歷史併進同一則使用者訊息，因此只看最後一段輸入：取最後一段文字，其中有多個關鍵字時以最後出現的為準。
+# 回合序號＝最後一段輸入之後含 tool_result 的訊息數；log/<tag>.jsonl 逐請求記錄工具清單與 tool_result（含 is_error）。
 cat > "$ROOT/stub.py" <<'PY'
 import json, os, sys, time, http.server
 ROOT = sys.argv[1]
@@ -44,13 +45,16 @@ class H(http.server.BaseHTTPRequestHandler):
                 rec["results"].append({"is_error": b.get("is_error"), "text": v})
         n, text = 0, ""
         for m in reversed(users):
-            bs = blocks(m)
-            if any(b.get("type") == "tool_result" for b in bs): n += 1; continue
-            text = " ".join(b.get("text", "") for b in bs); break
+            hit = False
+            for b in reversed(blocks(m)):
+                if b.get("type") == "tool_result": hit = True
+                elif b.get("text"): text = b["text"]; break
+            n += hit
+            if text: break
         turns = sc.get("turns") or [{"text": "STUB-DONE"}]
         if users and any("SUBPROBE" in b.get("text", "") for b in blocks(users[0])): rec["kind"] = "sub"; turns = sc.get("sub") or turns
-        for k, t in (sc.get("by") or {}).items():
-            if k in text: turns = t
+        by = {k: t for k, t in (sc.get("by") or {}).items() if k in text}
+        if by: turns = by[max(by, key=text.rfind)]
         rec["n"] = n; rec["user"] = text[-200:]; self.log(tag, rec); self.reply(req, turns[min(n, len(turns) - 1)])
     def log(self, tag, rec):
         with open(os.path.join(ROOT, "log", tag + ".jsonl"), "a") as f: f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -109,7 +113,7 @@ echo "  ROOT=$ROOT；stub=$URL；$(timeout 30 "$BIN" --version </dev/null 2>&1 |
 T60=$(for i in $(seq 1 60); do printf 'LONG-LINE-%02d\\n' "$i"; done)
 SLOW='{"text":"SLOW-BEGIN aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj SLOW-END","chunks":10,"delay":0.9}'
 LONGCMD="sleep 3; echo $(printf 'abcdefghij%.0s' $(seq 1 20)) TOOLOUT"
-SCEN=$(jq -nc --argjson slow "$SLOW" --arg long "$(printf '%b' "$T60")" --arg cmd "$LONGCMD" '{by:{"ask-fast":[{text:"FAST-REPLY"}],"ask-slow":[$slow],"ask-long":[{text:$long}],"ask-tool":[{tool:"bash",input:{command:$cmd}},{tool:"read",input:{path:"README"}},{text:"TOOLS-DONE"}],"queued-msg":[{text:"QUEUED-REPLY"}]},turns:[{text:"OTHER-REPLY"}]}')
+SCEN=$(jq -nc --argjson slow "$SLOW" --arg long "$(printf '%b' "$T60")" --arg cmd "$LONGCMD" '{by:{"ask-fast":[{text:"FAST-REPLY"}],"ask-slow":[$slow],"ask-long":[{text:$long}],"ask-tool":[{tool:"bash",input:{command:$cmd}},{tool:"read",input:{path:"README"}},{text:"TOOLS-DONE"}],"queued-msg":[{text:"QUEUED-REPLY"}],"typed-while-busy":[{text:"OTHER-REPLY"}]},turns:[{text:"OTHER-REPLY"}]}')
 HSUB=""; for t in fast slow esc tool auto long size; do mk $t '{}' "$SCEN"; done
 tui fast; tui slow; tui esc; tui tool --permission-mode bypassPermissions; tui auto --permission-prompts auto; tui long; tui size
 for t in fast slow esc tool auto long size; do wt $t '❯' 30 || echo "  [$t] 30 秒內未見提示符"; done; sleep 2
@@ -146,17 +150,18 @@ N0=$(hist fast | grep -c .); ent fast; sleep 1; N1=$(hist fast | grep -c .); D7=
 key fast "ask-fast"; ent fast; wt fast 'FAST-REPLY' 20; sleep 1.5; C=$(hist fast); show "快速回應後畫面末 16 列" "$(cap fast | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" 16
 U=$(grep -nE '^> ask-fast' <<<"$C" | head -1 | cut -d: -f1); As=$(grep -nE '^● ?FAST-REPLY' <<<"$C" | head -1 | cut -d: -f1); B=""; [ -n "$U" ] && [ -n "$As" ] && B=$(sed -n "$((As-1))p" <<<"$C")
 [ -n "$U" ] && [ -n "$As" ] && [ "$As" -gt "$U" ] && [ -z "$B" ] && ok 2 "「> 」使用者訊息、空行、「● 」助手回應" || ng 2 "對話區：使用者訊息「> ask-fast」$([ -n "$U" ] && echo 有 || echo "無（實際「$(grep -m1 'ask-fast' <<<"$C")」）")、助手「● 」$([ -n "$As" ] && echo 有 || echo 無)、前一列空行=$([ -n "$As" ] && [ -z "$(sed -n "$((As-1))p" <<<"$C")" ] && echo 是 || echo 否)"
-grep -qE 'Completed in ([0-9]+m )?[0-9]+s' <<<"$C" && ok 6 "$(grep -oE 'Completed in .*' <<<"$C" | head -1)" || ng 6 "回應完成後畫面與捲動歷史皆無「Completed in <時間>」"
+DN='^✻ [^ ]+ for ([0-9]+m )?[0-9]+s · done [0-9]{1,2}:[0-9]{2} (AM|PM)$'; DC=$(grep -cE "$DN" <<<"$C")
+[ "$DC" = 1 ] && ! grep -q 'Completed in' <<<"$C" && ok 6 "$(grep -E "$DN" <<<"$C")" || ng 6 "回應完成後「✻ <動詞過去式> for <時間> · done <時刻>」列數=$DC（預期 1）、舊字串 Completed in=$(grep -c 'Completed in' <<<"$C")（預期 0）"
 AFTER=$(sed -n "${As:-1},\$p" <<<"$C"); SUG=$(grep -cE '^ *[0-9]+[.)] ' <<<"$AFTER"); LAB=$(grep -cE '^ *assistant *$' <<<"$C")
-[ "$N0" = "$N1" ] && [ "$SUG" = 0 ] && [ "$LAB" = 0 ] && ok 7 "空 Enter 無任何輸出、回應後無編號建議清單、無獨立 assistant 標籤" || ng 7 "空 Enter 非空白列 $N0→$N1（預期不變；尾端：$D7）、回應後編號建議 $SUG 列、assistant 標籤 $LAB 列"
-hist fast | sed "/ask-fast/,\$d" | grep -qE '^ *[0-9]+[.)] ' && info 7 "啟動時輸入框外有編號建議：$(hist fast | grep -m1 -E '^ *[0-9]+[.)] ')"
+SUP=$(sed '/ask-fast/,$d' <<<"$C" | grep -cE 'Suggestions|^ *[0-9]+[.)] |^ *(/help|/exit|/clear|/config) *$')
+[ "$N0" = "$N1" ] && [ "$SUP" = 0 ] && [ "$SUG" = 0 ] && [ "$LAB" = 0 ] && ok 7 "啟動時無建議清單、空 Enter 無任何輸出、回應後無編號建議清單、無獨立 assistant 標籤" || ng 7 "啟動與空 Enter 後建議 $SUP 列（預期 0）、空 Enter 非空白列 $N0→$N1（預期不變；尾端：$D7）、回應後編號建議 $SUG 列、assistant 標籤 $LAB 列"
 # 4 AC-207-04：等待輸入時輸入框下方就要有模式列；送出後的字串另外印出供對照
 M=$(cap auto | grep -m1 'shift+tab'); key auto ask-fast; ent auto; wt auto FAST-REPLY 20; echo "  [auto 模式列] 等待輸入時「$M」；送出後「$(hist auto | grep -m1 'shift+tab')」"; grep -qE '^ *⏵⏵ \(shift\+tab to cycle\) esc to interrupt [0-9]+ agents *$' <<<"$M" && ok 4 "$M" || ng 4 "等待輸入時模式列「$M」；預期「⏵⏵ (shift+tab to cycle) esc to interrupt [數字] agents」"
 # 5／11／14b／12 模型工作中（stub 約 9 秒逐段輸出）
 key slow "ask-slow"; ent slow; key esc "ask-slow"; ent esc; for i in $(seq 1 75); do [ -s "$ROOT/log/slow.jsonl" ] && [ -s "$ROOT/log/esc.jsonl" ] && break; sleep 0.2; done; sleep 2; key slow "typed-while-busy"; key esc "discard-me"; sleep 1; C=$(cap slow); ent slow; tm send-keys -t esc Escape; show "工作中（已輸入 typed-while-busy）末 14 列" "$(sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' <<<"$C")" 14
 grep -q 'SLOW-END' <<<"$C" && echo "  注意：擷取時回應已結束"
-PR='✻ Thinking… \(([0-9]+m )?[0-9]+s · ↓ [0-9.]+k tokens\)'; P=$(grep -cE "$PR" <<<"$C"); wt slow 'SLOW-END' 20; sleep 2; Q=$(cap slow | grep -cE '✻ Thinking…')
-[ "$P" -ge 1 ] && [ "$Q" = 0 ] && ok 5 "工作中顯示 ✻ Thinking…，完成後消失" || ng 5 "工作中 ✻ Thinking… 列數=$P（預期 ≥1）、完成後=$Q（預期 0）"
+PR='^(·|✢|\*|✶|✻|✽) [^ ]+… \(([0-9]+m )?[0-9]+s · ↓ ([0-9]{1,3}|[1-9][0-9]*\.[0-9]k) tokens( · (thinking|still thinking|thinking more|thinking some more|thought for [0-9]+s))?\)$'; P=$(grep -cE "$PR" <<<"$C"); wt slow 'SLOW-END' 20; sleep 2; Q=$(cap slow | grep -cE '^(·|✢|\*|✶|✻|✽) [^ ]+…')
+[ "$P" = 1 ] && [ "$Q" = 0 ] && ok 5 "工作中：$(grep -E "$PR" <<<"$C")；完成後消失" || ng 5 "工作中「<符號> <動詞>… (<時間> · ↓ <n> tokens)」列數=$P（預期 1）、完成後=$Q（預期 0）"
 grep -qE '^❯ .*typed-while-busy' <<<"$C" && [ "$P" -ge 1 ] && ok 11 "工作中輸入列可編輯且進度列同時顯示" || ng 11 "工作中輸入列 ❯ 含所輸入文字=$(grep -qE '^❯ .*typed-while-busy' <<<"$C" && echo 是 || echo "否（實際「$(grep -m1 'typed-while-busy' <<<"$C" | cut -c1-90)」）")、進度列=$P"
 X=$(bottom "$C" working) && ok 14b "工作中：畫面最後六列結構符合" || ng 14b "工作中：$X"
 # 12 Enter 送出工作中輸入的文字；Esc 取消且不提交；左右鍵移動游標

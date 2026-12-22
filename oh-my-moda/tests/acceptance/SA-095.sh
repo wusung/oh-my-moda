@@ -4,9 +4,11 @@
 # 黑箱方法：
 #   (A) 擷取：沙盒內起本機假 Anthropic 端點（/v1/messages），ommd 以 OMMD_BASE_URL 指向它、帶假金鑰，
 #       檢查 ommd 實際送出的 system prompt（確定性，不依模型）。假端點對含 QA-TOOL-PROBE 的提示回 tool_use(bash)，供權限比較。
-#   (B) 真實模型：經 moda 端點跑 -p，檢查回應文字（句數、前綴）。
+#   (B) 真實模型：經 moda 端點跑 -p，句數、前言、前綴只印 INFO，不影響結果；沒有輸出才判定（見 real）。
+# 2026-12-23 依 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-095-model-criteria-qa.md 修改：模型是否遵循風格不作為判定條件；
+#   真實模型沒有輸出：HTTP 429 重試後仍 429 → SKIP，其他原因 → FAIL，沒有端點 → SKIP。
 #   HOME 一律指向沙盒內空目錄，排除使用者層 ~/.claude/CLAUDE.md、~/.ommd/settings.json、~/.claude/output-styles 干擾。
-# 互動 /output-style（需 TTY）：ommd 非 TTY 拒絕互動模式，script 包 ommd 被 ommd-run-guard 擋；以 -p "/output-style …" 檢查非互動路徑。
+# /output-style：1c 檢查非互動路徑（-p "/output-style …"）；互動路徑（1d）2026-12-23 移到 D-159.sh，不影響本檔結果。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -14,6 +16,7 @@ skip() { echo "SKIP $1 $2"; }
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 W=$SB/.qa-sa095; rm -rf "$W"; mkdir -p "$W/home"
 REAL_BASE=${OMMD_BASE_URL:-}
+BUDGET=280   # 整支腳本的秒數上限（回歸逾時 300 秒），以 bash SECONDS 計
 
 cat > "$W/capture.py" <<'PY'
 import http.server, json, sys, socket
@@ -58,11 +61,36 @@ cap() {
       timeout 30 "$BIN" -p "$prompt" </dev/null 2>&1 | head -100 ) > "$W/out-$name.txt"
   head -1 "$W/cap.jsonl" | jq -r '.body|fromjson|.system|if type=="array" then map(.text)|join("\n") else (.//"") end' > "$W/sys-$name.txt" 2>/dev/null
 }
-# 真實模型執行：real <名稱> <提示>（於 $SB）
+# 真實模型執行：real <名稱> <提示> <後面還有幾個真實模型案例>（於 $SB）。結果寫入 $W/real-<名稱>.state：
+#   ok 有輸出｜skip 沒有端點，或 stderr 明確是 HTTP 429 且重試用完／時間不足｜fail 其他原因沒有輸出（含逾時），不重試
 real() {
-  local name=$1 prompt=$2
-  [ -n "$REAL_BASE" ] || { echo "(未經 moda_env.py：無真實模型端點)" > "$W/real-$name.txt"; return 1; }
-  ( cd "$SB" && env HOME="$W/home" timeout 120 "$BIN" -p "$prompt" </dev/null 2>"$W/real-$name.err" | head -200 ) > "$W/real-$name.txt"
+  local name=$1 prompt=$2 later=$3 try=0 rc left lim waits=(15 30)
+  : > "$W/real-$name.txt"; : > "$W/real-$name.err"
+  [ -n "$REAL_BASE" ] || { echo "skip 沒有真實模型端點（未經 moda_env.py 執行）" > "$W/real-$name.state"; return; }
+  while :; do
+    try=$((try + 1)); left=$((BUDGET - SECONDS)); lim=$((left < 120 ? left : 120)); [ "$lim" -ge 1 ] || lim=1
+    ( cd "$SB" && env HOME="$W/home" timeout "$lim" "$BIN" -p "$prompt" </dev/null 2>"$W/real-$name.err" | head -200; exit "${PIPESTATUS[0]}" ) > "$W/real-$name.txt"; rc=$?
+    if grep -q '[^[:space:]]' "$W/real-$name.txt"; then echo "ok 第 $try 次" > "$W/real-$name.state"; return; fi
+    if ! grep -q 'HTTP 429' "$W/real-$name.err"; then
+      echo "fail 沒有輸出，rc=$rc$([ "$rc" = 124 ] && echo "（逾時 $lim 秒）")，第 $try 次；stderr：$(errtext "$name")" > "$W/real-$name.state"; return; fi
+    if [ "$try" -ge 3 ]; then echo "skip 端點 HTTP 429 限流，已試 $try 次；stderr：$(errtext "$name")" > "$W/real-$name.state"; return; fi
+    # 重試前先保留時間：本次至少 30 秒，後面每個案例各 40 秒
+    if [ $((BUDGET - SECONDS - waits[try - 1])) -lt $((30 + 40 * later)) ]; then
+      echo "skip 端點 HTTP 429 限流，已試 $try 次，剩餘時間不足以重試；stderr：$(errtext "$name")" > "$W/real-$name.state"; return; fi
+    echo "  真實模型 $name 第 $try 次 HTTP 429，${waits[try - 1]} 秒後重試"; sleep "${waits[try - 1]}"
+  done
+}
+# stderr 摘要：去掉固定提示行，遮蔽金鑰
+errtext() {
+  local t; t=$(grep -v '^ommd: note' "$W/real-$1.err" | head -5 | tr '\n' ' ')
+  [ -z "${OMMD_AUTH_TOKEN:-}" ] || t=${t//"$OMMD_AUTH_TOKEN"/<KEY>}
+  [ -z "${OMMD_API_KEY:-}" ] || t=${t//"$OMMD_API_KEY"/<KEY>}
+  t=$(sed -E 's/sk-[A-Za-z0-9_-]{6,}/<KEY>/g; s/(Bearer )[^ "]+/\1<KEY>/g' <<<"$t"); echo "${t:0:400}"
+}
+# 真實模型沒有輸出的處理：noout <條件> <名稱>；回傳 0＝有輸出，可記錄 INFO；1＝SKIP；2＝FAIL
+noout() {
+  local st; st=$(cat "$W/real-$2.state")
+  case $st in ok*) return 0 ;; skip*) skip "$1" "真實模型 $2：${st#skip }"; return 1 ;; *) echo "  $1 真實模型 $2：${st#fail }"; return 2 ;; esac
 }
 setstyle() { mkdir -p "$SB/.claude"; if [ -z "${1:-}" ]; then rm -f "$SB/.claude/settings.local.json"; else printf '{"outputStyle":"%s"}\n' "$1" > "$SB/.claude/settings.local.json"; fi; }
 # 去除每次不同的 scratchpad 路徑後比較
@@ -135,25 +163,25 @@ setstyle ""; cap slash "$SB" "/output-style concise"
 slash_sent=$(jq -r '.body|fromjson|.messages[0].content|if type=="array" then map(.text//"")|join("") else . end' "$W/cap.jsonl" 2>/dev/null | head -1)
 slash_set=$(jq -r '.outputStyle // "（無）"' "$SB/.claude/settings.local.json" 2>/dev/null || echo "（檔案不存在）")
 
-# ---- 真實模型案例 ----
-setstyle "";        real none    "說明什麼是 git rebase"
-setstyle "Concise"; real concise "說明什麼是 git rebase"
-setstyle "Terse";   real terse   "說明什麼是 git rebase"
+# ---- 真實模型案例（依序執行）----
+setstyle "";        real none    "說明什麼是 git rebase" 2
+setstyle "Concise"; real concise "說明什麼是 git rebase" 1
+setstyle "Terse";   real terse   "說明什麼是 git rebase" 0
 setstyle ""
 
-# 1 AC-075-01：Concise 後回應 ≤3 句且無前言；/output-style concise 寫入 settings.local.json
+# 1 AC-075-01：system prompt 含 Concise 區段；/output-style concise（非互動）寫入 settings.local.json 且不送模型
 c1=0
 grep -q '^Output style (Concise):' "$W/sys-concise.txt" && grep -q 'Answer a single question in 1-3 sentences' "$W/sys-concise.txt" || { c1=1; echo "  1a system prompt 未含 Concise 區段"; }
 grep -q '^Output style' "$W/sys-none.txt" && { c1=1; echo "  1a 未設定時卻含 Output style 區段"; }
-n0=$(sentences "$W/real-none.txt"); n1=$(sentences "$W/real-concise.txt")
-[ -s "$W/real-none.txt" ] || echo "  1b Default 真實模型無輸出，stderr：$(grep -v "^ommd: note" "$W/real-none.err" | head -2 | tr "\n" " ")"
-echo "  1b 真實模型 Default：$(wc -m < "$W/real-none.txt") 字／${n0} 句；Concise：$(wc -m < "$W/real-concise.txt") 字／${n1} 句"
-echo "  1b Concise 回應：$(head -c 400 "$W/real-concise.txt" | tr '\n' ' ')"
-[ -s "$W/real-concise.txt" ] && [ "$n1" -le 3 ] || { c1=1; echo "  1b Concise 回應非 1-3 句或為空"; }
-grep -qE '^(好的|當然|Sure|Certainly|Of course)' "$W/real-concise.txt" && { c1=1; echo "  1b Concise 回應有前言"; }
+for n in none concise; do
+  noout 1b "$n"; case $? in 2) c1=1; continue ;; 1) continue ;; esac
+  pre=無; grep -qE '^(好的|當然|Sure|Certainly|Of course)' "$W/real-$n.txt" && pre=有
+  echo "INFO 1b 真實模型 $n：$(wc -m < "$W/real-$n.txt") 字／$(sentences "$W/real-$n.txt") 句／前言：$pre（只記錄）；回應：$(head -c 400 "$W/real-$n.txt" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null | tr '\n' ' ')"
+done
 echo "  1c -p \"/output-style concise\"：送往模型的提示=「${slash_sent}」；settings.local.json outputStyle=${slash_set}；ommd 輸出=$(grep -v '^ommd: note' "$W/out-slash.txt" | head -3 | tr '\n' ' ')"
 [ "$slash_set" = "Concise" ] && [ -z "$slash_sent" ] || { c1=1; echo "  1c 非互動 /output-style concise 未在本地處理（原文送模型、未寫 settings.local.json）"; }
-[ $c1 = 0 ] && ok 1 "AC-075-01 Concise 生效、≤3 句無前言、/output-style 寫入 settings" || ng 1 "AC-075-01（見上方 1a/1b/1c；互動 /output-style 未黑箱：需 TTY）"
+echo "INFO 1d 由 D-159 追蹤"
+[ $c1 = 0 ] && ok 1 "AC-075-01 Concise 區段送出、/output-style concise（-p）寫入 settings 且不送模型" || ng 1 "AC-075-01（見上方 1a/1b/1c）"
 
 # 2 AC-075-02：小寫 "explanatory" 等同 Default；Explanatory 正確套用
 c2=0
@@ -165,10 +193,13 @@ grep -qi 'error\|panic' "$W/out-explower.txt" && { c2=1; echo "  2c 小寫設定
 # 3 AC-075-03：.claude/output-styles/terse.md（name: Terse）載入且遵循；巢狀取最近者
 c3=0
 grep -q '^Output style (Terse):' "$W/sys-terse.txt" && grep -q 'QA-TERSE-ROOT' "$W/sys-terse.txt" && echo "  3a Terse 載入（system prompt 含 Output style (Terse) 與檔內指令）" || { c3=1; echo "  3a Terse 未載入"; }
-echo "  3b 真實模型 Terse 回應：$(head -c 300 "$W/real-terse.txt" | tr '\n' ' ')"
-grep -q '^[[:space:]]*\**TERSE:' "$W/real-terse.txt" || { c3=1; echo "  3b 回應未以 TERSE: 開頭"; }
+noout 3b terse; case $? in
+  2) c3=1 ;;
+  0) pre=否; grep -q '^[[:space:]]*\**TERSE:' "$W/real-terse.txt" && pre=是
+     echo "INFO 3b 真實模型 terse：TERSE: 開頭：$pre（只記錄）；回應：$(head -c 300 "$W/real-terse.txt" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null | tr '\n' ' ')" ;;
+esac
 grep -q 'QA-TERSE-NEST' "$W/sys-nest.txt" && ! grep -q 'QA-TERSE-ROOT' "$W/sys-nest.txt" && echo "  3c 巢狀：於 qa-nest 執行取 qa-nest/.claude/output-styles/terse.md（最近者）" || { c3=1; echo "  3c 巢狀未取最近者：$(grep -o 'QA-TERSE-[A-Z]*' "$W/sys-nest.txt" | tr '\n' ' ')"; }
-[ $c3 = 0 ] && ok 3 "AC-075-03 自訂風格載入、遵循、巢狀最近者優先（/output-style 列表需 TTY，未黑箱）" || ng 3 "AC-075-03"
+[ $c3 = 0 ] && ok 3 "AC-075-03 自訂風格載入並送出、巢狀最近者優先（/output-style 列表需 TTY，未黑箱）" || ng 3 "AC-075-03"
 
 # 4 AC-075-04：未知欄位以檔名載入；YAML 錯誤以檔名載入且不影響其他風格
 c4=0

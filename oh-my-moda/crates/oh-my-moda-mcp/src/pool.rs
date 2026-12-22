@@ -7,6 +7,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
+type Slot = Arc<Mutex<Option<Arc<McpClient>>>>;
+
 /// Session-scoped set of MCP clients.
 ///
 /// Each server is spawned lazily on first use and at most once per session:
@@ -19,7 +21,9 @@ use tokio::sync::Mutex;
 pub struct McpClientPool {
     config: McpConfig,
     timeouts: McpTimeouts,
-    clients: Mutex<HashMap<String, Arc<McpClient>>>,
+    /// One slot per server; its lock is held while that server starts, so
+    /// different servers start in parallel and each at most once.
+    clients: Mutex<HashMap<String, Slot>>,
     /// Receives server-pushed events; `None` = event subscriptions off.
     sink: Option<McpEventSink>,
 }
@@ -47,10 +51,14 @@ impl McpClientPool {
     /// clients stay cached, so later calls report them as not running
     /// instead of respawning.
     pub async fn shutdown(&self) {
-        let clients: Vec<Arc<McpClient>> = self.clients.lock().await.values().cloned().collect();
+        let slots: Vec<Slot> = self.clients.lock().await.values().cloned().collect();
         let mut tasks = Vec::new();
-        for client in clients {
-            tasks.push(tokio::spawn(async move { client.shutdown().await }));
+        for slot in slots {
+            tasks.push(tokio::spawn(async move {
+                if let Some(client) = slot.lock().await.as_ref() {
+                    client.shutdown().await;
+                }
+            }));
         }
         for task in tasks {
             let _ = task.await;
@@ -59,14 +67,15 @@ impl McpClientPool {
 
     /// Return the connected client for `name`, starting it if needed.
     pub async fn client(&self, name: &str) -> Result<Arc<McpClient>> {
-        let mut clients = self.clients.lock().await;
-        if let Some(client) = clients.get(name) {
-            return Ok(client.clone());
-        }
         let entry = self
             .config
             .get(name)
             .ok_or_else(|| anyhow!("MCP server '{}' is not configured in --mcp-config", name))?;
+        let slot = self.clients.lock().await.entry(name.to_string()).or_default().clone();
+        let mut slot = slot.lock().await;
+        if let Some(client) = slot.as_ref() {
+            return Ok(client.clone());
+        }
         oh_my_moda_config::debug::log("mcp", format!("starting MCP server {name:?}"));
         let client = match McpClient::connect(name, entry, self.timeouts, self.sink.clone()).await {
             Ok(c) => Arc::new(c),
@@ -76,7 +85,7 @@ impl McpClientPool {
             }
         };
         oh_my_moda_config::debug::log("mcp", format!("MCP server {name:?} connected"));
-        clients.insert(name.to_string(), client.clone());
+        *slot = Some(client.clone());
         Ok(client)
     }
 }

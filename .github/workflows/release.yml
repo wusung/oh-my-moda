@@ -67,7 +67,8 @@ jobs:
           cargo build --release -p oh-my-moda-cli --bin ommd
           v=$(./target/release/ommd --version | head -1)
           echo "$v"
-          [ "$(awk '{print $2}' <<<"$v")" = "$OMMD_VERSION" ] || { echo "RELEASE FAIL --version 不是 $OMMD_VERSION：$v"; exit 1; }
+          # 兩種格式、版號完全相等：舊線 `oh-my-moda-cli <版號>`；PR #573 起 `<版號> (oh my jet)`（REBRAND-version-check）
+          [ "$v" = "oh-my-moda-cli $OMMD_VERSION" ] || [ "$v" = "$OMMD_VERSION (oh my jet)" ] || { echo "RELEASE FAIL --version 不是 $OMMD_VERSION：$v"; exit 1; }
       - name: 打包
         run: |
           mkdir -p dist
