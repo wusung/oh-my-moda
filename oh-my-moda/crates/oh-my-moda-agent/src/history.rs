@@ -29,6 +29,18 @@ use std::sync::{Arc, Mutex};
 /// (NFR-010-06: the marker is not disguised as a user/assistant message).
 pub const TRUNCATION_MARKER_PREFIX: &str = "\u{0}ommd:history-truncated\u{0} ";
 
+/// OpenAI role and content for a message without tool calls, before any
+/// tool-result sentinel is applied. `is_system_prompt` is true only for the
+/// first message when a system prompt is set.
+pub(crate) fn plain_message_role(text: &str, is_system_prompt: bool) -> (&'static str, String) {
+    if let Some(rest) = text.strip_prefix(TRUNCATION_MARKER_PREFIX) {
+        // Truncation marker (REQ-010): surface as a system message, never as user/assistant
+        return ("system", rest.to_string());
+    }
+    let role = if is_system_prompt { "system" } else { "user" };
+    (role, text.to_string())
+}
+
 /// Assumed context window in tokens when no model-specific value is known.
 pub const DEFAULT_CONTEXT_WINDOW: u64 = 128_000;
 /// Default history budget: `min(DEFAULT_CONTEXT_WINDOW * 50%, 32_000)` = 32_000.
