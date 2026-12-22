@@ -881,7 +881,7 @@ chk "Q8 path-typo 紀錄經 hook_log（類別 path-typo/typo-path、KEY 值遮�
 # git pre-commit：暫存的 oh-my-moda/tests/acceptance/*.sh 跑 shellcheck -S error（2026-12-17：qa 主 tree 直接 commit 的 SA-083.sh 讓 main 的 CI lint 紅了約 1.5 小時）
 sec "git pre-commit 驗收腳本"
 PC=$T/pc; GHK=$T/gh/scripts; mkdir -p "$GHK/git-hooks" "$GHK/py" "$PC/oh-my-moda/tests/acceptance" "$PC/scripts"
-cp "$SRC/scripts/git-hooks/pre-commit" "$GHK/git-hooks/"; cp "$SRC/scripts/py/staged_shellcheck.py" "$GHK/py/"
+cp "$SRC/scripts/git-hooks/pre-commit" "$GHK/git-hooks/"; cp "$SRC/scripts/py/staged_shellcheck.py" "$SRC/scripts/py/push_policy.py" "$SRC/scripts/py/pr_policy.py" "$GHK/py/"
 git -C "$PC" init -q -b main; ln -s "$GHK/git-hooks/pre-commit" "$PC/.git/hooks/pre-commit"   # 與 install.sh 相同：符號連結（hook 以 readlink -f 找 py/）
 BADSH='#!/usr/bin/env bash
 echo "用法 `init <name>` 退碼 2"'
@@ -901,6 +901,13 @@ if command -v shellcheck >/dev/null; then
 else
   echo "  SKIP 找不到 shellcheck（PC1～PC4 未執行）"
 fi
+# 推 main 的敏感路徑（2026-12-23 PUSH-POLICY-acceptance-name）：main 上 commit 先跑 push_policy --staged
+git -C "$PC" reset -q; git -C "$PC" checkout -q -- . 2>/dev/null; git -C "$PC" clean -qfd
+git -C "$PC" commit -q --allow-empty -m base5 && git -C "$PC" update-ref refs/remotes/origin/main HEAD
+echo x > "$PC/scripts/SA-5-tokens.txt"
+chk "PC5 main 上 commit 憑證相關檔名（scripts/）→ 拒絕並列 PUSHPOLICY DENY" eval '! pc deny5 && grep -q "PUSHPOLICY DENY" "$T/pc.out"'
+git -C "$PC" reset -q; rm "$PC/scripts/SA-5-tokens.txt"; printf '#!/usr/bin/env bash\necho "ok $1"\n' > "$PC/oh-my-moda/tests/acceptance/SA-5-tokens.sh"
+chk "PC6 驗收腳本檔名含 tokens → 允許" pc ok6
 
 # ════════════════════════════════════════════════════════════════════════
 sec 安全與工具

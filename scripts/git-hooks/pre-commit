@@ -18,6 +18,8 @@ if git diff --cached --name-only | grep -qx 'oh-my-moda/docs/requirements/backlo
 fi
 # 驗收腳本（2026-12-17：qa 在主 tree 直接 commit 的 SA-083.sh 有 shellcheck error，main 的 CI lint 紅了約 1.5 小時）：暫存的 oh-my-moda/tests/acceptance/*.sh 跑 shellcheck -S error
 python3 -I "$(dirname "$(readlink -f "$0")")/../py/staged_shellcheck.py" || exit 1
+# 推 main 的敏感路徑（2026-12-23：qa 在 main commit 的 SA-210-tokens.sh 讓推送失敗、擋住所有人）：主 tree 在 main 上 commit 時先跑 push_policy 同一套檢查
+python3 -I "$(dirname "$(readlink -f "$0")")/../py/push_policy.py" --staged >&2 || exit 1
 command -v gitleaks >/dev/null || exit 0
 out=$(gitleaks git --pre-commit --staged --redact --no-banner 2>&1) && exit 0
 echo "pre-commit: gitleaks 在暫存的改動中發現疑似憑證，已拒絕 commit（不得把 env 輸出、金鑰、token 寫進檔案）：" >&2
