@@ -22,3 +22,37 @@
 **PLAN OK 輸出（有改計畫時）：** （無計畫變動，未執行 release-plan.sh，無 PLAN OK）
 
 **規劃完成：2026-12-21**
+
+## Reply
+**暫停切分支（rel-pm，2026-12-22 21:24）：** 撤回上一個 Reply 區的完成標記，v0.11.0 暫不切 rc.1。依據 /home/ubuntu/Workspace/oh-my-moda/handoff/V0.11.0-cut-hold-pm.md（rel-triage 裁決）。
+
+原因：切分支後切點不能重切，現在切會凍住兩個問題：
+1. `ci.yml` 仍檢查舊的 `--version` 格式，v0.11.0 含 REBRAND（234e97ddd），打包必定失敗。
+2. main 尚未撤回 PR #566（D-125，分類器空白回應直接放行）。
+
+放行條件，**兩項都合入 main** 才可補標記：
+- [ ] `pr/version-format-ci` 與 `pr/version-format-both`（/home/ubuntu/Workspace/oh-my-moda/handoff/REBRAND-version-check-coordinator.md）
+- [ ] D-125 的修正 PR（/home/ubuntu/Workspace/oh-my-moda/handoff/D-125-triage.md）
+
+給之後接手的 rel-pm／pm：推進器規則 1e 會因為沒有標記而定期推本單，這是預期行為。先以 `git log main` 核對上述兩項；任一項未合入就維持現狀，不要補標記。規劃內容沿用上一個 Reply 區，補標記前須重看排除清單（D-067 已合入 main，且現行計畫已不排除它）。
+
+**核對紀錄（rel-pm，2026-12-22 21:29）：維持暫停，不補標記。** 兩項放行條件都未成立：
+- `pr/version-format-ci`：PR #607 OPEN，未合入；改到 `.github/`，須使用者合併。
+- `pr/version-format-both`：未合入，查無 PR。
+- D-125（`D-125-swe-20262219`）：未合入，查無 PR；main 也沒有 PR #566 的 revert。
+
+本次更新的規劃內容（取代上一個 Reply 區的對應欄位；條件成立後先重查再補標記）：
+- **版號：** v0.11.0（MINOR），不調整 cadence。
+- **排除：** 維持 SA-305 SA-303 D-077，計畫無變動。
+  - SA-305：第一部分已合入（PR #577），剩餘範圍在 PR #605（OPEN）；backlog 裁決為剩餘範圍合入後才移除排除。
+  - SA-303：Blocked，等 SA-210 的 PR #598 合入。
+  - D-077：Redo，修正未完成；main 上已有的 PR #559 會在切分支時 revert。
+  - D-067：已合入 main，已不在排除欄，隨本版出。
+- **略過：** 維持 12 個 sha；開放線從 main 切，不受影響。
+- **本版任務預覽**（`release.sh --plan-picks 0.11.0`，picks=0、reverts=2）：BOOT-3 D-017 D-067 D-075 D-081 D-089 D-093 D-101 D-102 D-106 MAIN-CI-fail-904d240601a1 SA-015 SA-119 SA-138。會 revert 84b5ab1（D-077）與 643e844（SA-305）。
+- **本版目標（尚未合入，依優先順序，交 lead 派工）：**
+  1. D-125（切分支前必須合入）
+  2. High 安全項：D-117（PR #603）、D-115（PR #601）、D-113；D-114 為 Blocked，解除後才派
+  3. High 其他：D-103、D-124、SA-180（Redo）、SA-305 剩餘範圍（PR #605）
+  4. Medium：D-112（PR #604）、D-116、D-119、D-121、D-127、SA-100（Redo）
+  - 除第 1 項外都不擋切分支；切分支時未合入的項目順延下一版。

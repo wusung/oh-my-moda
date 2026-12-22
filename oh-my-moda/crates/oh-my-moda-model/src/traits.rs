@@ -79,6 +79,12 @@ pub trait Model: Send + Sync {
         None
     }
 
+    /// 回傳「fallback 鏈還有下一個模型」的複本：5xx／overloaded 只重試 2 次就交還呼叫端切換
+    /// （FR-168-24）。`None` 表示實作本身不重試，呼叫端照用原實例。
+    fn with_fallback_next(&self) -> Option<Arc<dyn Model>> {
+        None
+    }
+
     /// The model name this instance sends in requests, if known.
     ///
     /// Used only for notices and error messages; never for authorization.

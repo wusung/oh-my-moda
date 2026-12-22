@@ -21,7 +21,7 @@ ommd 現況：hooks 僅支援 `PreToolUse`／`Stop`（`crates/oh-my-moda-hooks/s
 - FR-185-02：**matcher 語意**（與 CC 相同）：`Notification` 的 matcher 比對 `notification_type`。`A-Za-z0-9_- ,|` 字元集 → 精確字串或以 `|`／`,` 分隔的清單（可有空白）；其餘字元 → 不錨定 regex（JS `RegExp.test` 語意，ommd 以 Rust regex 對應，注意文件化差異，OQ-5）；空字串／`*`／缺省 → 全數匹配。
 - FR-185-03：**輸入 JSON**：除 ommd 既有 hook 共通欄位（`session_id`、`transcript_path`、`cwd`、`hook_event_name: "Notification"` 等 ommd 現有 schema）外，新增 `message`（通知內文）、`title`（選填）、`notification_type`。範例：
   `{"session_id":"…","cwd":"…","hook_event_name":"Notification","message":"Claude needs your permission","notification_type":"permission_prompt"}`
-- FR-185-04：**不可阻擋**：`Notification` hook 的 exit code 與 stderr 一律忽略；不得因 hook 失敗／逾時而影響主流程（逾時沿用 ommd 現行 hook 逾時 `HOOK_TIMEOUT`；逾時＝放棄本次 hook 輸出）。`systemMessage`／`continue` 欄位被丟棄。
+- FR-185-04：**不可阻擋**：`Notification` hook 的 exit code 與 stderr 一律忽略；不得因 hook 失敗／逾時而影響主流程（逾時依 REQ-004 FR-004-06；逾時＝放棄本次 hook 輸出）。`systemMessage`／`continue` 欄位被丟棄。
 - FR-185-05：**`terminalSequence` 通用輸出欄位**：所有 ommd hook 事件（`PreToolUse`、`Stop`、`Notification`，及未來事件）的 JSON 輸出可含 `terminalSequence`（字串）。規則：
   - 白名單：OSC `0`／`1`／`2`（視窗／圖示標題）、OSC `9`（iTerm2/ConEmu/Windows Terminal/WezTerm 通知，含 `9;4` 工作列進度）、OSC `99`（Kitty）、OSC `777`（urxvt/Ghostty/Warp）、bare BEL；可分別以 BEL 或 ST（ESC `\`）結尾。
   - 其餘一律拒絕：`terminalSequence` 含白名單外位元組（CSI、OSC 8、OSC 52、OSC 1337、OSC palette…）→ **整個欄位被忽略**（不執行、不報錯、不部分執行）。
@@ -76,3 +76,4 @@ M3（PM 2026-12-05 裁決；SA-185，佇列：SA-184 之後、SA-182 之前）�
 
 - 2026-12-05：初版。來源：使用者指示「study Claude Code 功能，挑尚未有 REQ 的功能區」；Notification hook 與 `terminalSequence` 為既有總表未列、ommd 未實作之功能。CC 行為依 code.claude.com/docs/en/hooks（2026-12-05 讀取）：`Notification` 事件於 Claude Code 發通知時觸發，matcher 比對 notification_type（`permission_prompt`、`idle_prompt`、`auth_success`、`auth_storage_failure`、`elicitation_dialog`、`elicitation_url_dialog`、`elicitation_complete`、`elicitation_response`、`agent_needs_input`、`agent_completed`、`quota_auto_resume_fired`／`_stale`／`_disabled`（v2.1.234+）、`plugin_notification`）；輸入含 `message`、選填 `title`、`notification_type`；不可阻擋（exit code／stderr 忽略）；`systemMessage`／`continue` 丟棄；`terminalSequence`（OSC 0/1/2/9/99/777＋BEL，BEL 或 ST 結尾）由 CC 於互動 session 代為輸出，非互動／async 忽略，白名單外整體忽略。
 - 2026-12-05（修訂）：PM 採用並登錄 backlog 為 SA-185（M3，佇列：SA-184 之後、SA-182 之前）。OQ 全數裁決回填：OQ-1 v1 = `permission_prompt` + `idle_prompt`（固定秒數，計時器於回合結束後啟動、新輸入即清除）；OQ-2／OQ-3 不納入（`elicitation_*`／`auth_*` 另議）；OQ-4 固定秒數對齊 CC，不新增設定鍵；OQ-5 Rust `regex` crate，文件化與 JS `RegExp` 差異；OQ-6 沿用 REQ-167 managed hooks 語意；OQ-7 `title` 選填。
+- 2026-12-22（SA；PM 指示）：FR-185-04 的逾時改為依 REQ-004 FR-004-06（D-112）。

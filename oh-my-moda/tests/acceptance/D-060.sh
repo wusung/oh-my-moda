@@ -21,6 +21,7 @@ ROOT=$(mktemp -d "$ROOT/run-XXXXXX") || exit 2
 mkdir -p "$ROOT/home/.ommd" "$ROOT/home2/.ommd" "$ROOT/proj" "$ROOT/out" "$ROOT/req" || exit 2
 export HOME="$ROOT/home"; cd "$ROOT/proj" || exit 2
 export OMMD_API_KEY="d060-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id
 SET="$ROOT/bypass.json"; echo '{"permissions":{"defaultMode":"bypassPermissions"}}' > "$SET"
 SCEN="$ROOT/scenario.json"; OUT="$ROOT/out"; BIG="$ROOT/proj/d060-big.txt"
 
@@ -171,6 +172,11 @@ run 3b "{}" "CLAUDE_CODE_MAX_OUTPUT_TOKENS=1234" --settings "$SET" agent-prompt 
 run 3c "{}" "CLAUDE_CODE_MAX_OUTPUT_TOKENS=1234 OMMD_MAX_TOKENS=2345" --settings "$SET" agent-prompt "$AGT" "test"; expect 3c "moda 再設 OMMD_MAX_TOKENS=2345" 2345
 run 3d "{}" "CLAUDE_CODE_MAX_OUTPUT_TOKENS=1234 OMMD_MAX_TOKENS=2345" --settings "$SET" --max-tokens 3456 agent-prompt "$AGT" "test"; expect 3d "moda 再加 --max-tokens 3456" 3456
 
+run 3e "{\"models\":$CAP}" "" --settings "$SET" agent-prompt "$AGT" "test"; mpath
+[[ "$MPATH" == */chat/completions ]] && expect 3e "moda 路徑：模型清單上限 8192（同 1b）" 8192 || ng 3e "未走 /chat/completions（POST ${MPATH:-無}）"
+run 3f "{\"models\":$CTX}" "" --settings "$SET" agent-prompt "$AGT" "test"; mpath
+{ [[ "$MPATH" == */chat/completions ]] && [[ "$MAIN" =~ ^[0-9]+$ ]] && [ "$MAIN" -le 8000 ]; } && ok 3f "moda 路徑：context 8000 時 max_tokens=$MAIN ≤ context（同 1c）" || ng 3f "moda 路徑：context 8000，max_tokens=$MAIN（POST ${MPATH:-無}；GET 次數 $MODELS_HIT）"
+
 echo "== 4 原始缺陷：Write tool_use 輸入 20000 字元（約 5000 token > 4096）"
 SC4="{\"mode\":\"bigwrite\",\"path\":\"$BIG\",\"chars\":20000}"
 rm -f "$BIG"; run 4a "$SC4" "" --settings "$SET" -p "D060 bigwrite"
@@ -193,7 +199,7 @@ run 5a "{}" "" auto-mode critique; expect 5a "critique 無 env" 16384
 run 5b "{}" "OMMD_MAX_TOKENS=2345" auto-mode critique
 info 5b "critique＋OMMD_MAX_TOKENS=2345 → max_tokens=$MAIN（D-048：OMMD_MAX_TOKENS 優先於 critique 預設）"
 run 5c "{}" "CLAUDE_CODE_MAX_OUTPUT_TOKENS=1234" auto-mode critique
-info 5c "critique＋CLAUDE_CODE_MAX_OUTPUT_TOKENS=1234 → max_tokens=$MAIN（rc.12 新行為：CC 變數也蓋過 critique 預設）"
+expect 5c "critique 不讀 CLAUDE_CODE_MAX_OUTPUT_TOKENS（PM 2026-12-20 判定）" 16384
 export HOME="$ROOT/home"
 
 SHA1=$(rsha)
