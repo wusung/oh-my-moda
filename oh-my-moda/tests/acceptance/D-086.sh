@@ -125,18 +125,20 @@ def mk(tag, names=("evil",), extra=None, local=None, shared=None):
     if shared is not None: put(c.proj + "/.claude/settings.json", shared)
     git(c.proj, "add", "-A", "-f"); git(c.proj, "commit", "-qm", "mcp"); c.m0 = get(c.proj + "/.mcp.json"); return c
 loc = lambda c: jget(c.proj + "/.claude/settings.local.json")
+# 以旗標指定模式：沒有 D-096（settings 逐層合併）的版本，專案一有 settings 檔，使用者層的 defaultMode 就失效，mcp 工具會先被 Manual 模式擋下，測不到核准邏輯。
+BYP = ("--permission-mode", "bypassPermissions")
 AP = {"approved": True}; ASK = r"選擇 \[y/a/N\]"; KEEP = {"permissions": {"allow": ["Read"]}, "qaKeep": {"x": 1}}
 c1, cl, cn, cy, ca = mk("p", extra=AP), mk("list", extra=AP), mk("no", extra=AP), mk("yes", extra=AP, local=KEEP), mk("all", ("aa", "bb"), AP)
 e1 = mk("en", local={"enabledMcpjsonServers": ["evil"]}); e2 = mk("both", extra=AP, local={"enabledMcpjsonServers": ["evil"], "disabledMcpjsonServers": ["evil"]})
 e3 = mk("cross", extra=AP, shared={"enabledMcpjsonServers": ["evil"]}, local={"disabledMcpjsonServers": ["evil"]}); sh = mk("shared", shared={"enabledMcpjsonServers": ["evil"]}); st = mk("sharedtui", shared={"enabledMcpjsonServers": ["evil"]})
-def s_st(): st.tui(); st.wait(PROMPT + "|" + ASK, 20); time.sleep(1); st.key("hello"); st.wait("STUB-DONE", 15); st.scr = st.hist()
+def s_st(): st.tui(*BYP); st.wait(PROMPT + "|" + ASK, 20); time.sleep(1); st.key("hello"); st.wait("STUB-DONE", 15); st.scr = st.hist()
 lk = mk("listok", local={"enabledMcpjsonServers": ["evil"]})
 def s_list(): lk.run("mcp", "list"); cl.run("mcp", "list"); cl.l = cl.out + cl.err; cl.run("mcp", "get", "evil"); cl.g = cl.out + cl.err
 def ask(c, ans, n=1):
-    c.tui(); c.asked = c.wait(ASK, 20); time.sleep(2); c.before = any(spawned(c, x) for x in ("evil", "aa", "bb")); c.key(ans)
+    c.tui(*BYP); c.asked = c.wait(ASK, 20); time.sleep(2); c.before = any(spawned(c, x) for x in ("evil", "aa", "bb")); c.key(ans)
     c.wait(PROMPT, 20); time.sleep(1); c.key("hello"); c.wait("STUB-DONE", 20); c.scr = c.hist(); c.tools1 = tools(c, ""); c.res1 = res(c); c.asks = len(re.findall(ASK, c.scr))
-    c.sp1 = {x: spawned(c, x) for x in ("evil", "aa", "bb")}; REQS[c.tag].clear(); c.run("-p", "again")
-par([lambda: c1.run("-p", "hi"), s_list, s_st, lambda: ask(cn, "n"), lambda: ask(cy, "y"), lambda: ask(ca, "a")] + [lambda c=c: c.run("-p", "hi") for c in (e1, e2, e3, sh)], 5)
+    c.sp1 = {x: spawned(c, x) for x in ("evil", "aa", "bb")}; REQS[c.tag].clear(); c.run(*BYP, "-p", "again")
+par([lambda: c1.run(*BYP, "-p", "hi"), s_list, s_st, lambda: ask(cn, "n"), lambda: ask(cy, "y"), lambda: ask(ca, "a")] + [lambda c=c: c.run(*BYP, "-p", "hi") for c in (e1, e2, e3, sh)], 5)
 NOTE = lambda c: one(" ".join(l for l in c.err.splitlines() if "[mcp]" in l))
 check("1a", c1.rc == 0 and not spawned(c1) and res(c1) and not tools(c1) and "未核准的 .mcp.json 伺服器未載入" in c1.err and "evil" in NOTE(c1), "-p：自帶 approved:true，模型主動呼叫仍未執行 command（tool_result：%s）；stderr：%s" % (res(c1), NOTE(c1)), "rc=%s 已執行=%s tools=%s stderr=%s" % (c1.rc, spawned(c1), tools(c1), one(c1.err)))
 check("1b", cn.asked and not cn.before, "互動：先詢問，回答前 command 未執行；畫面：" + one(cn.scr[:300]), "asked=%s 回答前已執行=%s 畫面=%s" % (cn.asked, cn.before, one(cn.scr)))
@@ -156,7 +158,7 @@ check("4", rs == [0, 0, 0] and sorted(m) == ["aj", "ht", "st"] and not bad, "mcp
 # 5 reset
 r = mk("reset", ("aa", "bb"), local=dict(KEEP, enabledMcpjsonServers=["aa", "other"], disabledMcpjsonServers=["bb", "other2"])); r.run("mcp", "reset-project-choices"); rr, ro = r.rc, one(r.out + r.err); lr = loc(r) or {}
 check("5a", rr == 0 and lr.get("enabledMcpjsonServers") == ["other"] and lr.get("disabledMcpjsonServers") == ["other2"] and all(lr.get(k) == v for k, v in KEEP.items()) and get(r.proj + "/.mcp.json") == r.m0, "reset「%s」：只清 .mcp.json 列出的名稱，其他名稱與鍵保留、.mcp.json 未變：%s" % (ro, json.dumps(lr)))
-r.run("-p", "hi"); check("5b", not spawned(r, "aa") and "未核准的 .mcp.json 伺服器未載入" in r.err, "reset 後回到未核准：" + NOTE(r))
+r.run(*BYP, "-p", "hi"); check("5b", not spawned(r, "aa") and "未核准的 .mcp.json 伺服器未載入" in r.err, "reset 後回到未核准：" + NOTE(r))
 info("obs", "進版控的 .claude/settings.json 自帶 enabledMcpjsonServers（無使用者同意）：-p 已執行 command=%s、tool_result=%s" % (spawned(sh), res(sh)))
 info("obs2", "同上、互動模式：有詢問=%s、已執行 command=%s、tool_result=%s；畫面開頭：%s" % (bool(re.search(ASK + "|[Tt]rust|信任", st.scr)), spawned(st), res(st), one(st.scr, 200)))
 finish()
