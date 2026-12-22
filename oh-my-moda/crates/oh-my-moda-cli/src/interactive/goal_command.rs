@@ -123,7 +123,8 @@ pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name:
         return None;
     }
     let (agents, mode) = { let g = agent.lock().unwrap(); (g.subagent_manager.list_subagents().len(), g.plan_mode.get()) };
-    // REQ-076：提示框已印出（不呼叫 before_prompt 以免其列印區塊打亂固定底部區佈局 SA-210）。
+    // REQ-076（SA-096）：觸發 statusLine 命令執行，並把最近一次輸出印在分隔線上方；不干擾輸入列。
+    oh_my_moda_cli::statusline::before_prompt(&agent.lock().unwrap());
     oh_my_moda_cli::statusline::enter_prompt();
     let base = render::fixed_bottom_status(mode, agents);
     let status = match goal_status(agent) {
