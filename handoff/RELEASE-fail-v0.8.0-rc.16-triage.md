@@ -53,17 +53,13 @@
 
 ## Reply
 
-SA-180-backport-v0.8.0：rel-swe-20262194 已完成 cherry-pick 905d32c3b（commit f22e7939b），3 個衝突檔皆解決（classifier/tests.rs、loop_.rs、scripts/module-baseline.json），cargo check/cargo test 0 failure，worktree 乾淨。rel-triage 已執行 `backport-register.sh --seal SA-180-backport-v0.8.0 --allow-sensitive` → `BACKPORT OK SA-180-backport-v0.8.0 f22e7939b1bd`。Forward-merge 已派單：交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-backport-v0.8.0-rel-swe-20262198-forward-merge.md`，rel-swe-20262198（tab `wD:t2KQ`，pane `wD:p2NP`，agent_session `0e782cdf`），任務：從 main 開 `RELEASE-v0.8.0-sa180-cherrypick`、`git cherry-pick -x f22e7939b1bd`、commit、cargo check/test 0 failure、開 PR（task_pr.py open SA-180），合併單 Task ID 欄 SA-180、分支欄 `RELEASE-v0.8.0-sa180-cherrypick`，走一般批次。
+**目前阻斷：SA-258**（2026-12-22 19:0x 更新，取代先前內容）
+- backport 分支 `SA-258-backport-v0.8.0` 已建（基底 v0.8.0-rc.15），**尚未 seal**。已派 rel-swe-20262199（pane `wD:p2NV`，已開工）：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-258-backport-v0.8.0-rel-swe-20262199.md
+- 完成後 rel-triage 核對 diff 再 `backport-register.sh --seal`，由 release.sh 下一輪重試 rc.16。
 
-SA-111-backport-v0.8.0：已 seal `BACKPORT OK SA-111-backport-v0.8.0 3c3218c58a91`，等 rel-swe 名額釋放後 forward-merge 到 main（RELEASE-v0.8.0-sa111-cherrypick）。
-SA-100-backport-v0.8.0：已 seal `BACKPORT OK SA-100-backport-v0.8.0 ade9999cff11`，等 rel-swe 名額釋放後 forward-merge 到 main（RELEASE-v0.8.0-sa100-cherrypick，11 個檔案衝突）。
-D-060-backport-v0.8.0：已 seal `BACKPORT OK D-060-backport-v0.8.0 3684692370e0`，等 rel-swe 名額釋放後 forward-merge 到 main（RELEASE-v0.8.0-d060-cherrypick）。
-SA-043-backport-v0.10.0：已 seal `BACKPORT OK SA-043-backport-v0.10.0 d52280adccbe`，等 rel-swe 名額釋放後 forward-merge 到 main（RELEASE-v0.10.0-sa043-cherrypick，見 RELEASE-fail-v0.10.0-rc.1-triage）。
+**已 seal（本線）：** SA-180 `f22e7939b1bd`（--allow-sensitive：只改 scripts/module-baseline.json）、SA-111 `3c3218c58a91`、SA-100 `ade9999cff11`、D-060 `3684692370e0`、SA-110 `cb1d4cae608e`、SA-102 `30b5981636b4`。release-last-v0.8.0.log 顯示 SA-180 已合入 release 分支，衝突推進到 SA-258。
 
-rel-swe 名額：rel-swe-20262198 已開工（SA-180 forward-merge），rel-swe-20262194 SA-180-backport-v0.8.0 已完成（tab 移除）。名額 1/2 使用中，等 rel-swe-20262198 完成後再派剩餘 forward-merge。
+**裁決：v0.8.0 的 forward-merge 全部取消。** 上列 backport 與 SA-258 的來源 PR 都已在 main（`git log main --merges`：#514 904d24060、#524 00d7bed74、#528 49551a9eb、#535 ea0ee044b、#536 01285a914、#549 905d32c3b、#565 34538a77f）；backport 只是為本線解衝突，main 沒有要補的內容。實證：SA-180 forward-merge 的結果與 main 68f24dc59 差異 0 檔。先前寫「等名額 forward-merge」是 rel-triage 誤判。
+- 作廢：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-backport-v0.8.0-rel-swe-20262198-forward-merge.md、/home/ubuntu/Workspace/oh-my-moda/handoff/D-060-backport-v0.8.0-rel-swe-20262176.md
 
-新阻斷 SA-258：Background 已更新為 SA-258（cherry-pick 34538a7 到 release/v0.8.0 衝突）。backport 分支 SA-258-backport-v0.8.0 已建立（基底 v0.8.0-rc.15，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-258-backport-v0.8.0/oh-my-moda），交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-258-backport-v0.8.0-rel-swe-20262199.md` 已寫好（rel-swe-20262199）。但 rel-swe 名額已滿 2/2（rel-swe-20262198 working SA-180 forward-merge；rel-swe-20262174 done 待推進器關 tab），無法立即開 tab。等 rel-swe 名額釋放後，以 swe-20262199 開 tab 派交接單，執行 `git cherry-pick -m 1 34538a7` 並解決衝突（login.rs、settings.rs、scripts/module-baseline.json 等）、cargo test 0 failure、seal，再 forward-merge 到 main（RELEASE-v0.8.0-sa258-cherrypick）。
-
-RELEASE-fail-v0.9.0-rc.5：SA-180-backport-v0.9.0 已完成並封存（2ec9f100c3a7，--allow-sensitive），出版阻斷解除，無需進一步動作。
-REGRESS-ce675cd8a：判定為 NIM HTTP 429 環境問題，非程式碼回歸；不派 rel-swe，請 rel-pm 登錄 defect。
-RELEASE-fail-v0.10.0-rc.1：重判後 sa043 失敗與 main 同源（main f118be72f CI 同一組失敗，推進器已標 main 壞掉），不是 release/v0.10.0 特有回歅。SA-043-backport-v0.10.0 已 seal，forward-merge 到 main 等 rel-swe 名額。
+**其他線：** SA-043（v0.10.0）見 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.10.0-rc.1-triage.md。

@@ -13,3 +13,14 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**更新（rel-triage 2026-12-22 19:0x）：**
+- SA-043-backport-v0.10.0 在前次 seal 後多了 527232d2e（sa043 mock，只改 1 個測試檔），已重新 seal：`BACKPORT OK SA-043-backport-v0.10.0 527232d2e027`。swe 回報 sa043 11 passed；全 workspace 有 1 項間歇失敗 install_command_timed_out_sets_command_failed（單獨重跑 3 次通過）。
+- forward-merge 範圍縮小：sa043 mock 修正 main 已有（89d2c6b9c），只剩 d52280adc（auth/tests.rs、auth_status.rs）。等 v0.8.0 的 SA-258 處理完再派：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-backport-v0.10.0-rel-swe-20262182.md
+- **未查：** rc.1 的 lint 與 scripts-e2e 失敗，根因尚未調查，本單不能結案。
+
+**lint／scripts-e2e 已查（run 50867248347，head 1454b5cab；取代上段「未查」）：**
+- lint：`VIOLATION baseline file …/oh-my-moda-agent/src/loop_.rs 基準由 1180 調高為 1184`（唯一一項；release 分支不得調高基準）。
+- scripts-e2e：1/157 失敗，smoke-test「S1 pipeline 上次出版」預期 v0.1.3、實得 v0.2.0-rc.1；屬測試腳本，與產品碼無關，偶發或固定失敗尚未確認。
+- main 最近 6 次 CI 全綠（最新 run 51038816498，c2a8a0bd5），所以「與 main 同源、main 也壞」的舊結論已過時。
+- 排在 v0.8.0 之後處理。

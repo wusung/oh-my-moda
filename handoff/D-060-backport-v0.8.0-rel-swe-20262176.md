@@ -14,3 +14,7 @@
 5. Bash：`cd /home/ubuntu/Workspace/oh-my-moda-wt/RELEASE-v0.8.0-d060-cherrypick/oh-my-moda && cargo test --workspace --no-fail-fast 2>&1 | grep -E '(test result: FAILED|^error|test failed)' || echo '0 failures'`（證據：所有測試組 0 failed）。
 6. 完成後回報 rel-triage，由 rel-triage 或 lead 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-060` 推分支、開 task PR、寫 PR 紀錄（不手寫合併單、不直接執行 gh）。
 **Notes:** 完成後由 batch-merge.sh 合併到 main（分支 `RELEASE-v0.8.0-d060-cherrypick`，Task ID 欄 D-060）。不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）；不要 prompt 自己；所有指令必須用 Bash tool 實際執行並貼真實輸出。
+
+## Reply
+
+**作廢：** 來源 PR 已在 main，forward-merge 沒有新內容（rel-triage 2026-12-22，依據見 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.8.0-rc.16-triage.md Reply）。不開 PR。

@@ -6,7 +6,7 @@
 **Scope:** 在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-258-backport-v0.8.0/oh-my-moda`（基底 `v0.8.0-rc.15`，分支 `SA-258-backport-v0.8.0`）上只做讓 cherry-pick 恢復的最小衝突解決：
 1. 執行 `git cherry-pick -m 1 34538a7`（合併 commit，需指定 -m 1）。
 2. 解決所有衝突檔（login.rs、settings.rs、scripts/module-baseline.json 等），`git add` 後 `git cherry-pick --continue`。
-3. 保留 SA-258 的修正內容，不改 `.github/`、`scripts/` 以外檔（scripts/ 改動需 lead 判斷 --allow-sensitive）、不整檔格式化。
+3. 衝突逐段合併，不可整檔取單邊：保留本線（v0.8.0-rc.15）既有行為，只加入 SA-258 的改動；SA-258 依賴但本線沒有的 main 功能不要帶入，改為配合本線的 API。不改 `.github/`；`scripts/` 只准改 `scripts/module-baseline.json`（數值以合併後實測，不得高於本線原值；做不到就回報 rel-triage）；不整檔格式化。
 4. commit 後確保 worktree 乾淨。
 **Acceptance Criteria:** `git log -1` 顯示 cherry-pick 完成並 commit；worktree 內 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 皆 0 failure；無衝突標記。
 **Artifact Location:** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-258-backport-v0.8.0/oh-my-moda/`
