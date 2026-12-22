@@ -359,9 +359,26 @@ fn project_local_and_custom_deny_apply() {
     assert!(!r.outcome.executed, "--settings\n{}", r.text);
 }
 
+#[test]
+fn disallowed_tools_flag_applies() {
+    let r = Sandbox::new().same(Ui::Print, &[BYPASS[0], BYPASS[1], "--disallowedTools", "Bash(touch *)"]);
+    assert!(!r.outcome.executed, "{}", r.text);
+}
+
 // ---------------------------------------------------------------------------
-// AC-051-05：allow
+// AC-051-05：allow、ask
 // ---------------------------------------------------------------------------
+
+/// 同時放行整個 Bash，確認擋下的是 ask 規則而不是預設詢問。
+#[test]
+fn user_ask_applies() {
+    for ui in [Ui::Print, Ui::Tui] {
+        let rules = json!({"permissions": {"allow": ["Bash"], "ask": ["Bash(touch *)"]}});
+        let r = Sandbox::new().user(rules).same(ui, &[]);
+        assert!(!r.outcome.executed, "{ui:?}\n{}", r.text);
+        assert_eq!(r.outcome.asked, ui == Ui::Tui, "{ui:?} 應詢問\n{}", r.text);
+    }
+}
 
 #[test]
 fn user_allow_applies() {
