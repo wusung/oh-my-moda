@@ -13,3 +13,10 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+- CI：`CI NOREGRESS run=51065355794 base=51058368497 known=0`（失敗 0）
+- 報告：docs/test-reports/D-112.md、docs/qa/D-112.md（commit 2a0bc3aeb）；使用方式教學已隨 PR 合入 docs/usage.md
+- worktree 與分支 D-112-swe-20262215 已移除；已通知 lead
+- 後續議題（review 觀察）：關閉終端機時 hook 可能殘留；REQ-145、REQ-185 仍提到已移除的 HOOK_TIMEOUT
+
+**收尾完成：** 2026-12-22 23:05

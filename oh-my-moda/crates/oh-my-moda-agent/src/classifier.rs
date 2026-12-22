@@ -250,14 +250,7 @@ impl Classifier {
         match result {
             Ok(Ok(generation)) => {
                 let text = generation.text.trim().to_lowercase();
-                // 空白回應（例如模型僅輸出 thinking 區塊、未產生可解析文字）不視為拒絕，
-                // 避免 auto mode 下所有 edit/bash/write 操作被分類器攔截（D-105）。
-                // 有明確內容但無法解析時仍回 ParseError，維持 fail-closed（SA-133 / FR-180-05）。
-                let verdict = if text.is_empty() {
-                    Some(true)
-                } else {
-                    classify_text(&text)
-                };
+                let verdict = classify_text(&text);
                 let (result_tag, error) = match verdict {
                     Some(true) => ("allow", None),
                     Some(false) => ("deny", None),
@@ -400,16 +393,28 @@ async fn classifier_gate_inner(
     }
 }
 
-/// 將模型回覆文字解析為 verdict。只辨認 "allow" / "deny"（不區分大小寫），其餘視為無法解析。
+/// 將模型回覆文字解析為 verdict（FR-180-13，不分大小寫）。
+///
+/// - 允許：去掉前後的空白、標點與 Markdown 符號後，恰好是 `allow`。只去頭尾，
+///   `This should not be allowed.`、`allow, but be careful` 都不算允許。
+/// - 拒絕：含完整單字 `deny`，且不含 `allow`。
+/// - 其餘為 None（無法解析），由呼叫端 fail-closed。
 fn classify_text(text: &str) -> Option<bool> {
+    // Markdown 符號（* _ ` # > ~ 等）都在 ASCII 標點內；表情符號等不是標點，不去除。
+    let is_edge = |c: char| {
+        c.is_whitespace()
+            || c.is_ascii_punctuation()
+            || "。，、；：？！…—～·「」『』（）《》〈〉【】〔〕“”‘’".contains(c)
+    };
     let t = text.to_lowercase();
-    let has_allow = t.contains("allow");
-    let has_deny = t.contains("deny");
-    match (has_allow, has_deny) {
-        (true, false) => Some(true),
-        (false, true) => Some(false),
-        _ => None,
+    if t.trim_matches(is_edge) == "allow" {
+        return Some(true);
     }
+    let has_deny = t.split(|c: char| !c.is_alphanumeric()).any(|word| word == "deny");
+    if has_deny && !t.contains("allow") {
+        return Some(false);
+    }
+    None
 }
 
 /// 將模型呼叫錯誤分類為 ClassifierError（FR-180-06 失敗類別）。
