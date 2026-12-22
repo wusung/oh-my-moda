@@ -22,3 +22,5 @@
 - **CI 判定（21:46 更正，lead 指出並已查證）：** 這個互擾只影響本機 `cargo test`。release/v0.9.0 的 CI 用 `cargo nextest run`（`.github/workflows/ci.yml:111`），每個測試是獨立行程，cwd 切換不會互相影響。rc.5 的 CI 若出現 `plugin::install::tests::*` 失敗，須另查原因，不得以重跑略過。先前寫的「重跑即可」作廢。
 - **後續：** lead 裁決測試修正只進 main，不帶入舊線（/home/ubuntu/Workspace/oh-my-moda/handoff/TEST-CWD-race-lead.md）。
 - **正式版：** D-128（分類器解析）仍擋 v0.9.0 正式版，不擋 rc.5。
+
+（release.sh 2026-12-22 21:52:43：v0.9.0-rc.5 出版 PASS，本單結案歸檔）
