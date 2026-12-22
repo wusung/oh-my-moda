@@ -1179,6 +1179,18 @@ rel
 chk "ER 重讀計畫：hook 已在 v0.2.0 推送時執行"              bash -c '[ ! -e "$1" ] && git -C "$2" show main:docs/releases/next.md | grep -qF "**納入：** $3@0.3.0"' _ "$G/plan-hook.sh" "$R" "${mD:0:12}"
 chk "ER 重讀計畫：v0.2.0 出 rc.5（不含 DEVELOP-REGRESS）"    bash -c 'grep -q "RELEASE PASS v0.2.0-rc.5" <<<"$1" && ! git -C "$2" cat-file -e v0.2.0-rc.5:oh-my-moda/crates/oh-my-moda-cli/src/dr.rs 2>/dev/null' _ "$OUT" "$R"
 chk "ER 重讀計畫：v0.3.0 同一輪採用途中納入的 DEVELOP-REGRESS"  bash -c 'git -C "$1" cat-file -e "$(git -C "$1" tag -l "v0.3.0-rc.*" | sort -V | tail -1):oh-my-moda/crates/oh-my-moda-cli/src/dr.rs"' _ "$R"
+echo "== VF ommd --version 新格式「<版號> (oh my jet)」（PR #573 起；REBRAND-version-check）：部署、回歸固定副本都接受，版號仍完全相等"
+fresh vf
+echo new > "$G/deploy-ci-fmt"
+task ZT-901 swe-1 a.rs "A v1"; rel
+chk "VF 新格式 rc.1 → RELEASE PASS"                         last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+chk "VF deployed.json version＝「0.2.0-rc.1 (oh my jet)」"   bash -c '[ "$(jq -r .version "$1")" = "0.2.0-rc.1 (oh my jet)" ] && [ "$(jq -r .semver "$1")" = 0.2.0-rc.1 ]' _ "$(ST)/deployed.json"
+mkdir -p "$G/acc"; printf '#!/usr/bin/env bash\necho "PASS 1 ok"\n' > "$G/acc/ZT-901.sh"
+OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1)
+chk "VF 回歸：regress_pin 接受新格式，報告首行記「0.2.0-rc.1 (oh my jet)」"  bash -c 'head -1 "$1" | grep -qF "（$2 0.2.0-rc.1 (oh my jet)（固定副本 sha256 " && grep -q "^| ZT-901 | PASS" "$1"' _ "$G/regress.md" "$HOME/.cargo/bin/ommd"
+echo newbad > "$G/deploy-ci-fmt"
+task ZT-902 swe-1 b.rs "B v1"; rel
+chk "VF 新格式但版號不符（假執行檔印 v0.3.0-rc.10，預期 v0.3.0-rc.1）→ deploy-ommd.sh --version 不符、RELEASE FAIL、沒有 v0.3.0-rc.1 tag"  bash -c 'grep -q "^RELEASE FAIL v0.3.0-rc.1" <<<"$(tail -1 <<<"$1")" && grep -qF -- "--version 不符" <<<"$1" && ! git -C "$2" rev-parse -q --verify refs/tags/v0.3.0-rc.1 >/dev/null' _ "$OUT" "$R"
 
 echo "== NC 全程：本機不編譯（使用者 2026-12-10）——所有案例都沒有呼叫 cargo"
 chk "NC 假 cargo 從未被呼叫（$E_LOG/cargo.log 不存在）"     fmissing "$E_LOG/cargo.log"

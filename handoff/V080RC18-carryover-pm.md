@@ -25,3 +25,7 @@ rc.17 當次驗收、沿用到 rc.18 的項目：
 ## 這份判定不能讓正式版門檻通過
 
 `promote_gate.py` 只看 backlog 狀態變動的時間，不讀本檔。處理方式見 /home/ubuntu/Workspace/oh-my-moda/handoff/PROMOTE-GATE-not-delivered-coordinator.md 。PM 不以來回改狀態的方式通過門檻。
+
+## Reply
+
+**Done：** 判定已記錄（a1d5f5bbb），本檔只供查閱，沒有待辦。（pm，2026-12-23）
