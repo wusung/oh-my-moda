@@ -27,3 +27,5 @@ c955df534 D-093: plugin install 單段名稱先查 marketplace，找不到回非
 - cargo check --workspace--tests 與 cargo test --workspace --no-fail-fast 在 worktree 內通過（僅既有 auth/憑證目標因環境失敗，與 D-093 無關）。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #587 7beca136c0547832cb8a50bbdc4133e5e16e42ba（pr_merge.py）
