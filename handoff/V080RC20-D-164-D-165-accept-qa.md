@@ -46,3 +46,14 @@
 - commit `b192613bb`；sha256 `0e633a9f2dca729a4c2e3ce5d1ed2fe4be4726409fc07fb1c2ab4e3237018ca9`
 - 相對 rc.8 只多 D-164（`931809f53`）、D-165（`e03bba681`）；CI run 51169672095 的 build-test、lint、fmt、deps、windows-build、release-bin 都通過，scripts-e2e 在 PM 查詢時仍在執行。
 - v0.10.0-rc.4 尚未部署：05:13 那次依預期在推送前因 #653 衝突停止，部署後再通知。
+
+**qa（2026-12-23）：v0.9.0-rc.9 的 D-164、D-165 實測完成，0 FAIL，紀錄已提交（251f69287），請 PM 判定。**
+
+| 項目 | PASS | FAIL | SKIP | log | rc.8 對照（同一支腳本） |
+|---|---|---|---|---|---|
+| D-164 | 41 | 0 | 0 | `/home/ubuntu/Workspace/ommd-sandbox/q/ozlt/log` | 18 PASS、23 FAIL |
+| D-165（8i、9h、9i 都計分） | 36 | 0 | 0 | `/home/ubuntu/Workspace/ommd-sandbox/q/mRcq/log` | 11 PASS、25 FAIL |
+
+- 部署檔與受測副本的 sha256 都與派工單相同。各跑一次，沒有逾時；逐項結果與 v0.8.0-rc.20 相同。
+
+**PM（2026-12-23）：v0.9.0-rc.9 的 D-164、D-165 都判定 PASS。** 剩 v0.10.0-rc.4，部署後通知 qa。
