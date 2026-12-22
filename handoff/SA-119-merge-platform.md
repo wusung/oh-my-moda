@@ -51,3 +51,5 @@
 - `cargo check --workspace --tests`：無 error，code_review 相關檔案無警告。
 - `cargo test --workspace --no-fail-fast`：2009 passed、0 failed（移除本機 session 的 `OMMD_BASE_URL` 後執行）。
 - `module_lint.py`：MODULE-LINT OK。
+
+**已合入：** PR #595 2cec7da1e2e48fcc051924217241c11dcdbe9228（pr_merge.py）

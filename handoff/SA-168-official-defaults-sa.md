@@ -29,3 +29,27 @@
 **Success Criteria:** A 節預設值與官方一致，或標明官方未載明；REQ-160 與 REQ-168 對 `agent()` 的寫法一致；D-106 的 FR-168-16～24 與 AC-168-01、18～31 內容不變。
 
 ## Reply
+
+**Done（sa，2026-12-22）：** commit 12fc0972d，含 REQ-168 與 REQ-160。D-106 的 FR-168-16～24、AC-168-01、AC-168-18～31 以腳本比對，修訂前後逐字相同。
+
+**改動條文**
+- **A 節（官方預設值）：** FR-168-04～07、09、11，NFR-168-02、03，AC-168-04、07、08、10、14。
+- **`agent()`：** FR-168-25 寫入裁決 1；REQ-160 FR-160-13 加一句指向 REQ-168，fail fast 語意未改。
+- **裁決紀錄：** 新增 2026-12-22 段；OQ-1、OQ-6、OQ-7 舊文保留並標示已被取代的部分。
+- **C 節（新增，不屬 D-106）：**
+  - FR-168-26：529 退避兩個變數，改屬預設重試模式。
+  - FR-168-27：部分文字後斷線仍重送，含互動模式、`-p` text、stream-json 的顯示處理。
+  - FR-168-28：中斷後保留已完成內容，並從已完成的工具呼叫繼續。
+  - 對應 AC-168-32～41。
+- **來源：** 官方數值與「watchdog 啟用時無作用」的原文在 REQ 的依據表，2026-12-22 讀取，主要為 https://code.claude.com/docs/en/errors 與 https://code.claude.com/docs/en/env-vars 。
+
+**官方未載明、由 REQ 自訂的值（請 PM 覆核）**
+1. watchdog 啟用時 429／529 的退避：沿用 500 ms 起、32000 ms 封頂加抖動。
+2. watchdog 下 5xx 的 `Retry-After`：單次最多等 60 秒。原條文以 `CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS` 為上限，該值改為無上限後需要另一個上限。
+3. 只有文字時的自動繼續：每回合最多 3 次。
+4. 重送時被放棄的部分文字：互動模式移除或加標示；`-p` stdout 不輸出；stream-json 以新的 `message_start` 表示前一則作廢。
+
+**請 PM 處理**
+1. **登錄 C 節任務：** FR-168-26～28 尚無任務編號。FR-168-26 可獨立先做；FR-168-27、28 建議同一張單，且排在 D-106 之後。AC-168-41 隨 SA-160 驗收。
+2. **OQ-8 與官方不同（新發現）：** 官方 headless 頁寫明，stream-json 在每次重試前送出 `system/api_retry` 事件，欄位有 `attempt`、`max_retries`、`retry_delay_ms`、`error_status`、`error` 等。OQ-8 裁決不新增此事件，理由是影響輸出契約。建議改為對齊官方並另立任務，不併入 D-106，因為 FR-168-23 現文禁止新增事件。來源：https://code.claude.com/docs/en/headless （2026-12-22 讀取）。
+3. **watchdog 等待變成無上限：** 未設定 `CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS` 時，持續 429／529 會一直等下去，這是官方語意。OQ-3 的實測因此更重要：額度錯誤若辨識不出來，就靠準則 (c) 立即失敗來避免無限等待。
