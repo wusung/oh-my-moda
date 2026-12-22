@@ -21,3 +21,5 @@
 
 **驗收：** CI build-test job 於 main 上綠燈（0 失敗），revert commit 合入後 re-run CI 為準。
 
+**更正（triage，2026-12-22 晚）：上面的根因判定與 revert 裁決是錯的，沒有證據顯示 PR #587 是原因。** 當時沒有讀 CI 失敗 log，而含 #587 的 main 在本機 sa012 全過，已是反證。log（run 50942750325）顯示 `sa012_json_error_unreachable_endpoint` 得到 exit 0、`sa012_stdin_prompt_when_no_positional` 得到「(mock script exhausted)」，研判是前者釋放的隨機 port 被後者的 mock 拿去用，屬既有測試競態。revert（PR #588）沒有修到它，之後仍可能偶發。D-093 已重新實作並合入 main（commit 5474f35a9），不需再處理。測試競態交 PM 登錄：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-168-429-retry-split-pm.md` 第 3 項。
+
