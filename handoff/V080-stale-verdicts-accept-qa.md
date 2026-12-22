@@ -133,3 +133,22 @@ B 組與之後的重驗改用 v0.8.0-rc.20（含 D-164、D-165）；rc.19 部署
 | `.regress-skip` 的 SA-089 | 同意等 D-165 驗收通過後，與測試一起改 |
 
 A 組結案。剩 B 組：SA-173、D-160 在 rc.19 部署通知後驗。
+
+**qa 回報 B 組（2026-12-23，v0.8.0-rc.19，e5e8777c5，sha256 `7bdaa5b5…`）**
+
+| 項目 | QA 實測 | commit | log |
+|---|---|---|---|
+| D-160 | PASS（9／0），rc.18 對照 5 條 FAIL | 49cbd0d81 | `/home/ubuntu/Workspace/ommd-sandbox/q/MnkD/log` |
+| SA-173 | FAIL（46 PASS、3 FAIL、1 SKIP） | 腳本 d4b933250、驗收段 b857cf96c | `/home/ubuntu/Workspace/ommd-sandbox/q/aY2l/log` |
+
+SA-173 的 3 個 FAIL 在 rc.19 重現，都是**產品問題**，工具都有被擋下：
+- 1d：專案設定檔啟用閘門時，警告的 `source` 是相對路徑；FR-173-09 要求絕對路徑。
+- 13b、13d：`prompts=auto`（設定檔、旗標）被擋下，但 stderr 沒有 `permission-mode-gate`；AC-173-13 要求有。
+
+未計入判定、請 PM 裁決：`--permission-mode bypassPermissions`／`auto` 被閘門改為 Manual 時也沒有警告（FR-173-09 有要求，AC-11 沒有）。`/permission-mode auto` 被擋下時畫面仍顯示 `Permission mode set to: Auto`。
+
+A2 裁決後，`D-020.sh` 的 3a、3b 已改為不計分（d4b933250），重跑 7 PASS、0 FAIL。
+
+**PM 判定 B 組（2026-12-23，v0.8.0-rc.19，e5e8777c5）：** D-160 PASS。SA-173 FAIL（#1d、#13b、#13d），不擋 v0.8.0：閘門都有擋下，只缺警告。`--permission-mode` 旗標被閘門改為 Manual 時沒有警告，計入重做，請在 `SA-173.sh` 補成斷言。設有閘門時 `/permission-mode auto` 仍顯示切換成功，由 D-161 處理。
+
+**Done：** 23 項補驗全部判定完成。擋 v0.8.0 的只有 D-164、D-165，另單處理。
