@@ -45,13 +45,13 @@ impl AutoRecap {
     }
 
     /// 是否值得監看焦點：除閒置時間外的條件都已成立（閒置在重新聚焦時才判定）。
-    fn armed(&self, enabled: bool) -> bool {
+    pub(super) fn armed(&self, enabled: bool) -> bool {
         self.last_turn_at.is_some()
             && should_show_auto_recap(enabled, self.turn_count, Duration::MAX, self.recap_shown)
     }
 
     /// 失焦後重新聚焦：符合全部條件時標記已顯示並回傳 true。
-    fn on_focus_return(&mut self, enabled: bool) -> bool {
+    pub(super) fn on_focus_return(&mut self, enabled: bool) -> bool {
         let show = self.last_turn_at.is_some()
             && should_show_auto_recap(enabled, self.turn_count, self.idle(), self.recap_shown);
         if show {
@@ -149,10 +149,13 @@ pub(crate) fn watch_idle_focus(
     imp::watch(recap, &id, reviews)
 }
 
-fn recap_line(id: &Uuid) -> String {
+pub(super) fn recap_line(id: &Uuid) -> String {
     let summary = recap::generate_summary_for_session(&SessionStore::with_default_dir(), id);
     format!("{AUTO_RECAP_PREFIX}{summary}")
 }
+
+#[cfg(unix)]
+pub(super) use imp::set_focus_reporting;
 
 #[cfg(unix)]
 mod imp {
@@ -186,7 +189,7 @@ mod imp {
         outcome
     }
 
-    fn set_focus_reporting(on: bool) {
+    pub(in super::super) fn set_focus_reporting(on: bool) {
         let mut out = std::io::stdout();
         let _ = out.write_all(if on { b"\x1b[?1004h" } else { b"\x1b[?1004l" });
         let _ = out.flush();
