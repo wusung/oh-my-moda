@@ -3,7 +3,8 @@
 #   版號規則：新功能升 MINOR、hotfix 升 PATCH、hotfix 支援最近 2 個正式版、正式版不限每天數量但依序、
 #   新版號線沿用候選版最短間隔、驗收在主執行檔做、舊線只跑回歸。
 #
-# 計畫：一律讀 main 上已 commit 的 docs/releases/next.md（git show main:…；工作樹未提交的改動不生效）。
+# 計畫：一律讀 main 上已 commit 的 docs/releases/next.md（git show main:…；工作樹未提交的改動不生效）；出版時每條線開跑前重讀，有變就重新推導版號線。
+# 內容相同不出 rc：待正式線套用後 tree＝基底 rc → 不推、不打 tag，套用的合併記為已含在該 rc（scripts/py/rc_same_tree.py；RELEASE-empty-rc）。
 #   唯讀模式（--dry-check／--lines／--plan-picks／--promote-check）可用環境變數 PLAN=<檔案> 預覽另一份計畫。
 # main 上的合併：只認任務合併（main 第一父鏈上的 task／fix PR merge commit「Merge pull request #<n> from <owner>/<分支>」與回退用批次的
 #   「Merge branch '<分支>' into batch-…」；pr/* PR 與本機同步 commit 往第二父鏈找；lib-release.sh batch_merges → scripts/py/main_merges.py）。

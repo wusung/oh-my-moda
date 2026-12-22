@@ -1109,12 +1109,12 @@ task ZT-901 swe-1 a.rs "A v1"; rel
 chk "ER 前置 v0.2.0-rc.1"                                  last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
 for t in ZT-905 ZT-907; do   # 兩個先修本線的 backport（main 尚無該修正）→ rc.2
   OUT=$(cd "$R" && bash scripts/backport-register.sh "$t" 0.2.0 2>&1); BW=$R-wt/$t-backport-v0.2.0
-  printf 'line=fix-%s\n' "$t" > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/$t.rs"; git -C "$BW" add -A; git -C "$BW" commit -q -m "$t: 修本線"
+  printf 'line=fix-%s\n' "$t" > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/$t.rs"; git -C "$BW" add -A; git -C "$BW" commit -q -m "fix: 修本線（訊息不帶 Task ID：任務未歸線會一再開新版號）"
   OUT=$(cd "$R" && bash scripts/backport-register.sh --seal "$t-backport-v0.2.0" 2>&1); g worktree remove --force "$BW"; done
 rel
 chk "ER 前置 backport → v0.2.0-rc.2"                       last_re '^RELEASE PASS v0\.2\.0-rc\.2$'
 task ZT-906 swe-1 b.rs "B v1"; rel
-chk "ER 前置 開放線 v0.3.0-rc.1（從 main 切，沒有 backport 內容）"  bash -c 'grep -q "RELEASE PASS v0.3.0-rc.1" <<<"$1" && ! git -C "$2" cat-file -e v0.3.0-rc.1:oh-my-moda/crates/oh-my-moda-cli/src/ZT-905.rs' _ "$OUT" "$R"
+chk "ER 前置 開放線 v0.3.0-rc.1（從 main 切，沒有 backport 內容）"  bash -c 'grep -q "RELEASE PASS v0.3.0-rc.1" <<<"$1" && ! git -C "$2" cat-file -e v0.3.0-rc.1:oh-my-moda/crates/oh-my-moda-cli/src/ZT-905.rs 2>/dev/null' _ "$OUT" "$R"
 fwd() { # <TaskID>：RELEASE-v0.2.0-<id> 從 main 開、cherry-pick -x backport commit、一般批次合入 main → 合併 sha
   local fw=$R-wt/fw-$1 bwb; g worktree add -q -b "RELEASE-v0.2.0-$1" "$fw" main; git -C "$fw" cherry-pick -x "$1-backport-v0.2.0" >/dev/null
   BN=$((BN+1)); bwb=$R-wt/batch-$BN; g worktree add -q -b "batch-$BN" "$bwb" main
@@ -1155,7 +1155,7 @@ chk "ER sha 鍵：--plan-picks 不再列 backport／PICK（不擋、不重觸發
 rel
 chk "ER sha 鍵：重跑沒有新的相關變動"                       out_has "RELEASE SKIP v0.2.0 沒有新的相關變動"
 # 間隔例外：已結案的 REGRESS 單不算；別條線的未結案單不算；本線未結案單才不等間隔
-task ZT-901 swe-4 a.rs "A v4"; h20=$(g rev-parse --short=9 "v0.2.0-rc.3^{commit}"); h30=$(g rev-parse --short=9 "$(lastrc 0.3.0)^{commit}")
+task ZT-901 swe-4 c4.rs "C v4"; h20=$(g rev-parse --short=9 "v0.2.0-rc.3^{commit}"); h30=$(g rev-parse --short=9 "$(lastrc 0.3.0)^{commit}")
 relint() { OUT=$(cd "$R" && RELEASE_MIN_INTERVAL=7200 bash "$R/scripts/release.sh" 2>&1); echo "    \$ release.sh（間隔 120 分）→ $(tail -1 <<<"$OUT")"; }
 regt() { printf '**Task ID:** REGRESS-%s\n\n## Reply\n%s\n' "$1" "$2" > "$R/handoff/REGRESS-$1-triage.md"; touch -d "@$(( $(date +%s) + 5 ))" "$R/handoff/REGRESS-$1-triage.md"; }
 relint
@@ -1172,12 +1172,12 @@ chk "ER 間隔：本線未結案 REGRESS 單 → 不等間隔出 rc.4"       out
 rm -f "$R/handoff/REGRESS-$h20-triage.md"
 # 每條線開跑前重讀計畫：v0.2.0 推送途中 PM 納入 DEVELOP-REGRESS 修正到 v0.3.0 → v0.3.0 這一輪就採用
 task "DEVELOP-REGRESS-37237a7" swe-4 dr.rs "develop regress fix"; mD=$(g log --merges --format=%H --grep "^Merge branch 'DEVELOP-REGRESS-37237a7-swe-4'" main | head -1)
-task ZT-901 swe-5 a.rs "A v5"
+task ZT-901 swe-5 c5.rs "C v5"
 printf 'printf "# 出版計畫（e2e）\\n\\n**納入：** %s@0.3.0\\n" > "%s/docs/releases/next.md"; git -C "%s" add docs/releases/next.md; git -C "%s" commit -q -m "release plan: e2e 途中納入" -- docs/releases/next.md\n' "${mD:0:12}" "$R" "$R" "$R" > "$G/plan-hook.sh"
 sed -i "2i [ \"\${2:-}\" = release/v0.2.0 ] && [ -f \"$G/plan-hook.sh\" ] && { bash \"$G/plan-hook.sh\"; rm -f \"$G/plan-hook.sh\"; }" "$R/scripts/push-remote.sh"
 rel
 chk "ER 重讀計畫：hook 已在 v0.2.0 推送時執行"              bash -c '[ ! -e "$1" ] && git -C "$2" show main:docs/releases/next.md | grep -qF "**納入：** $3@0.3.0"' _ "$G/plan-hook.sh" "$R" "${mD:0:12}"
-chk "ER 重讀計畫：v0.2.0 出 rc.5（不含 DEVELOP-REGRESS）"    bash -c 'grep -q "RELEASE PASS v0.2.0-rc.5" <<<"$1" && ! git -C "$2" cat-file -e v0.2.0-rc.5:oh-my-moda/crates/oh-my-moda-cli/src/dr.rs' _ "$OUT" "$R"
+chk "ER 重讀計畫：v0.2.0 出 rc.5（不含 DEVELOP-REGRESS）"    bash -c 'grep -q "RELEASE PASS v0.2.0-rc.5" <<<"$1" && ! git -C "$2" cat-file -e v0.2.0-rc.5:oh-my-moda/crates/oh-my-moda-cli/src/dr.rs 2>/dev/null' _ "$OUT" "$R"
 chk "ER 重讀計畫：v0.3.0 同一輪採用途中納入的 DEVELOP-REGRESS"  bash -c 'git -C "$1" cat-file -e "$(git -C "$1" tag -l "v0.3.0-rc.*" | sort -V | tail -1):oh-my-moda/crates/oh-my-moda-cli/src/dr.rs"' _ "$R"
 
 echo "== NC 全程：本機不編譯（使用者 2026-12-10）——所有案例都沒有呼叫 cargo"
