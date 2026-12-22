@@ -146,6 +146,8 @@ for (kind, want, slug, v) in par([lambda a=a: job(*a) for a in jobs], 8):
             m = re.search(r"失敗類別：([^。]{1,30})", shown); check("4-" + i, "失敗類別：回應無法解析" in shown, "失敗類別＝「%s」（規格：回應無法解析）" % (m.group(1) if m else "沒有顯示"))
             if kind == "p": rcs.append(v[0].rc); errs.append(v[3])
 info("5", "分類器回覆無法解析時的 -p：is_error=%s、結束碼=%s。規格 FR-180-05(b)、AC-180-04 要求 true、1；不在 D-128 與 AC-180-17 的條件內，只記錄" % (sorted(set(errs)), sorted(set(rcs))))
+# D-125（分類器回空白）是另一項，只記錄實際結果，不計入本項 PASS／FAIL
+for (kind, _, slug, v) in par([lambda a=a: job(*a) for a in [(k, r, s, "blank") for k in ("p", "i") for r, s in (("", "blank-empty"), (" \n", "blank-space"))]], 4): info("D-125/%s-%s" % (kind, slug), v[5])
 finish()
 PY
 timeout 200 python3 -I "$ROOT/t.py" "$ROOT" "$BIN" </dev/null; rc=$?
