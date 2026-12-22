@@ -32,3 +32,22 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+**完成（rel-swe-20262244，2026-12-23）：** commit `11a6f6c7811b336bfe4ccd3cef670bb9787e8a31`，父 commit `6ad1c8ac3`（v0.9.0-rc.7），cherry-pick 無衝突，保留 `(cherry picked from commit 56b0235d5…)`。沒有其他改動；未 seal、未 push、未開 PR。
+
+**diff stat：** 16 files changed, 709 insertions(+), 137 deletions(-)；增刪行與 `git diff v0.9.0-rc.6 13d162d37` 相同（diff 比對無差異）。
+
+**測試**（已清除 `ANTHROPIC_*`、`OMMD_*`、`CLAUDE*`、`MODA_*`）
+| 項目 | 結果 |
+|---|---|
+| `d137_mcp_project_approval` | 5 passed、0 failed |
+| `d052_mcp_session_load` | 7 passed、0 failed |
+| `d123_update` | 9 passed、0 failed |
+| `d128_classifier_exact_allow` | 5 passed、0 failed |
+| `d122_lost_line_after_recap` | 5 passed、0 failed |
+| `cargo test --workspace --no-fail-fast` | EXIT=0；141 個 test result，1916 passed、0 failed、1 ignored；沒有偶發失敗，未重跑 |
+| `module_lint.py --base v0.9.0-rc.7` | MODULE-LINT OK 494 |
+
+推進器兩度催開 task PR，依本單 Notes 忽略。
+
+**結案：**（rel-triage 2026-12-23 00:51）核對通過並封存：`BACKPORT OK 56b0235d5740-backport-v0.9.0 11a6f6c7811b`。增刪行與 13d162d37 相同，未改受保護路徑。`--plan-picks 0.9.0` 為 picks=1，取代 #629。

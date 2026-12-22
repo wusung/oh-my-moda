@@ -33,6 +33,8 @@ pub(crate) struct StdioConnection {
     pending: Arc<std::sync::Mutex<Pending>>,
     next_id: AtomicU64,
     closed: AtomicBool,
+    /// Set by the reader on `notifications/tools/list_changed`.
+    tools_changed: Arc<AtomicBool>,
     stderr: StderrTail,
     reader: JoinHandle<()>,
 }
@@ -81,7 +83,9 @@ impl StdioConnection {
         }
         let stdin = Arc::new(Mutex::new(Some(stdin)));
         let pending = Arc::new(std::sync::Mutex::new(Pending::default()));
-        let reader = tokio::spawn(reader::run(server.to_string(), stdout, stdin.clone(), pending.clone(), sink));
+        let tools_changed = Arc::new(AtomicBool::new(false));
+        let notifications = reader::Notifications { server: server.to_string(), sink, tools_changed: tools_changed.clone() };
+        let reader = tokio::spawn(reader::run(stdout, stdin.clone(), pending.clone(), notifications));
         Ok(Self {
             server: server.to_string(),
             pid,
@@ -90,6 +94,7 @@ impl StdioConnection {
             pending,
             next_id: AtomicU64::new(1),
             closed: AtomicBool::new(false),
+            tools_changed,
             stderr,
             reader,
         })
@@ -97,6 +102,10 @@ impl StdioConnection {
 
     pub(crate) fn is_closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn take_tools_changed(&self) -> bool {
+        self.tools_changed.swap(false, Ordering::SeqCst)
     }
 
     /// Send a JSON-RPC request and wait (bounded by `timeout`) for its result.

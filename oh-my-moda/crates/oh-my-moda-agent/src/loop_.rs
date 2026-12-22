@@ -10,6 +10,7 @@ mod debug_tools;
 mod empty_response;
 mod max_turns;
 mod mcp_alias;
+mod mcp_refresh;
 mod merge_args;
 mod pre_tool_hook;
 mod prompt_answer;
@@ -185,6 +186,8 @@ pub struct AgenticLoop {
     pub model: Arc<dyn Model>,
     /// The tools available to the agent, mapped by name.
     pub tools: HashMap<String, Arc<dyn Tool>>,
+    /// MCP servers whose tool lists may change during the session.
+    pub mcp: Option<Arc<crate::tool::McpSession>>,
     /// Pending tool call IDs from the last assistant message, to be matched with tool result messages.
     pending_tool_call_ids: Vec<String>,
     /// Application settings
@@ -243,6 +246,7 @@ impl AgenticLoop {
         Self {
             model,
             tools,
+            mcp: None,
             settings,
             plan_mode,
             pending_tool_call_ids: Vec::new(),
@@ -393,7 +397,7 @@ impl AgenticLoop {
             tool_args,
             &cwd,
             if tool_name == "mcp" || tool_name.starts_with("mcp__") {
-                mcp_permission::mcp_rule_decision(tool_name, tool_args, settings)
+                mcp_permission::mcp_rule_decision(tool_name, tool_args, settings, self.tools.get(tool_name))
             } else {
                 oh_my_moda_config::permission_rules::evaluate_rules(
                     &settings.permissions.allow,
@@ -728,7 +732,7 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            let tool_definitions = debug_tools::announce(self.tool_definitions());
+            let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
 
             // Generate a response from the model with tool definitions.
             // An event sink registered via SA-012 streams raw model SSE events
@@ -867,7 +871,7 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            let tool_definitions = debug_tools::announce(self.tool_definitions());
+            let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
 
             // Generate a response from the model with tool definitions (REQ-174 fallback chain).
             let model_spinner =

@@ -298,6 +298,24 @@ class AnnounceTest(unittest.TestCase):
         self.assertIn("install_release.py", line)
         self.assertNotIn("本機已更新", line)
 
+    def rc_version(self, version):
+        state = os.path.join(self.home, ".local", "state", "oh-my-moda")
+        dep = deployed("abcdef12", "9.1.0-rc.1", "SA-900 SA-901 D-902 SA-998")
+        dep["version"] = version
+        self.dump(os.path.join(state, "deployed.json"), dep)
+        return self.install_line(self.run_announce("v9.1.0", "--dry-run"))
+
+    def test_final_tag_new_version_format(self):
+        """REBRAND-version-check：rc 印「<版號> (oh my jet)」→ 正式版 asset 的 --version 用同一格式。"""
+        line = self.rc_version("9.1.0-rc.1 (oh my jet)")
+        self.assertIn("--version 為 9.1.0 (oh my jet)）", line)
+        self.assertNotIn("oh-my-moda-cli", line)
+        self.assertNotIn("--version 為 9.1.0-rc.1", line)
+
+    def test_final_tag_unknown_version_format_lists_both(self):
+        line = self.rc_version("weird")
+        self.assertIn("--version 為 「oh-my-moda-cli 9.1.0」或「9.1.0 (oh my jet)」）", line)
+
     def test_final_tag_installed_says_release_binary(self):
         state = os.path.join(self.home, ".local", "state", "oh-my-moda")
         self.dump(os.path.join(state, "deployed.json"), deployed("abcdef12", "9.1.0", "SA-900 SA-901 D-902"))

@@ -2093,8 +2093,35 @@ ommd --permission-mode bypassPermissions -p "..."
 - 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
 - 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
 - 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
+- `bypassPermissions` 與 `auto` 寫在專案層設定檔不會生效，見下節（D-117）。
 
 （對應 D-058）
+
+### 專案層設定不得放寬權限模式（D-117）
+
+repo 內的設定檔不能自行關閉權限核准。下列值寫在專案層（`ommd.json`／`.yaml`／`.yml`、`.claude/settings.json`／`.yaml`／`.yml`、`.claude/settings.local.json`）時一律忽略，資料夾已受信任也一樣：
+
+- `permissions.defaultMode`（與舊鍵 `permissions.mode`）的 `bypassPermissions`、`auto`
+- `permissions.prompts` 的 `auto`
+
+忽略後改用較低優先層的值，都沒有設定才是預設值；stderr 會印一行警告，指出檔案、鍵與值，`-p` 的 stdout 不受影響。其他值（例如 `plan`、`acceptEdits`、`prompts: "none"`）照舊生效。
+
+需要這些模式時，改用下列任一方式：
+
+```bash
+ommd --permission-mode bypassPermissions -p "..."   # 命令列旗標
+ommd --settings ci-settings.json -p "..."           # 明示指定的設定檔，可放在 repo 內
+```
+
+或寫在使用者設定 `~/.ommd/settings.json`：
+
+```json
+{ "permissions": { "defaultMode": "bypassPermissions" } }
+```
+
+`permissions` 與 `sandbox` 必須是 JSON 物件。任何一層寫成陣列、字串、數字或 `null` 時，該區段視為解析失敗：印出警告、忽略該層的這個區段（較低優先層的 `deny` 等設定仍保留），權限相關呼叫一律拒絕，直到設定檔修正為止。
+
+（對應 D-117／REQ-293 FR-293-13、REQ-289 FR-289-03）
 
 ### -p 也套用 --permission-mode（D-057）
 
@@ -2134,7 +2161,7 @@ echo "exit=$?"
 
 ### auto mode 明示 --permission-prompts auto 不送分類器（D-070）
 
-設定 `permissions.defaultMode="auto"` 時，權限判定的行為視 `--permission-prompts` 旗標而定：
+在使用者設定中設定 `permissions.defaultMode="auto"`（專案層不生效，見 D-117）時，權限判定的行為視 `--permission-prompts` 旗標而定：
 
 - 明示 `--permission-prompts auto`：不呼叫分類器，工具呼叫直接放行；分類器相關的 deny 規則、sandbox、安全閘與工作目錄圍欄仍在 `decide()` 之前先判定，故 deny 規則在此模式下仍優先拒絕。不顯示 "auto-approved" 字串。
 - 未明示 `--permission-prompts auto`（或未帶任何 prompts 旗標）：走分類器判定；分類器拒絕或不可用時，tool_result 寫明原因與覆寫方式（`--permission-mode bypassPermissions`、`acceptEdits`，或明示 `--permission-prompts auto`）。啟動時 stderr 印一行分類器說明，同一行程最多一次。

@@ -49,12 +49,13 @@ prev=$(git -C $ROOT ls-tree --name-only main "$RS/docs/bootstrap/" | grep -P 're
        | while read -r f; do printf '%s %s\n' "$(git -C $ROOT log -1 --format=%ct main -- "$f")" "$f"; done | sort -n | tail -1 | cut -d' ' -f2); fi
 prevtxt=$( [ -n "$prev" ] && git -C $ROOT show "main:$prev" 2>/dev/null )
 # 基準執行檔（2026-12-09 REGRESS-63125722 誤判：新納管的腳本在基準報告「未列」就被當成新失敗）：
-#   上一個正式版 $lf 的執行檔＝<BIN>.prev（BIN 為相對名稱時在 ~/.cargo/bin）且其 --version 的版號 tag 與 $lf 指向同一 commit（REGRESS_BASEBIN 可覆寫，測試用）。
+#   上一個正式版 $lf 的執行檔＝<BIN>.prev（BIN 為相對名稱時在 ~/.cargo/bin）且其 --version（ommd_version.py 解析，「oh-my-moda-cli <版號>」或「<版號> (oh my jet)」）的版號 tag 與 $lf 指向同一 commit（REGRESS_BASEBIN 可覆寫，測試用）。
 #   基準報告未列的任務 FAIL 時，用基準執行檔在新沙盒重跑；基準也 FAIL → 既有缺口，不算新失敗。找不到基準執行檔 → 照舊算新失敗。
 BASEBIN=${REGRESS_BASEBIN:-}
 case $BIN in /*) pbin=$BIN.prev ;; *) pbin=$HOME/.cargo/bin/$BIN.prev ;; esac
 if [ -z "$BASEBIN" ] && [ -n "$lf" ] && [ -x "$pbin" ]; then
   bv=$(env -i PATH=/usr/bin:/bin HOME="$HOME" timeout 10 "$pbin" --version 2>/dev/null | awk 'NR==1{print $2}')
+  bv=$(env -i PATH=/usr/bin:/bin HOME="$HOME" timeout 10 "$pbin" --version 2>/dev/null | python3 -I "$ROOT/scripts/py/ommd_version.py" parse)   # 以此為準：兩種格式完全比對（REBRAND-version-check），覆寫上一行的第 2 欄
   [[ $bv =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$bv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$lf^{commit}" 2>/dev/null)" ] \
     && BASEBIN=$pbin
 fi
