@@ -752,7 +752,7 @@ impl AgenticLoop {
             // (wrapped as `stream_event` when enabled); REQ-174 wraps the call
             // in the fallback-model chain (5xx-only switching).
             let model_spinner =
-                crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
+                crate::tool_render::Spinner::start(self.render_tool_events, crate::tool_render::THINKING_LABEL);
             let gen_result = self
                 .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
                 .await;
@@ -888,7 +888,7 @@ impl AgenticLoop {
 
             // Generate a response from the model with tool definitions (REQ-174 fallback chain).
             let model_spinner =
-                crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
+                crate::tool_render::Spinner::start(self.render_tool_events, crate::tool_render::THINKING_LABEL);
             let gen_result = self
                 .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
                 .await;

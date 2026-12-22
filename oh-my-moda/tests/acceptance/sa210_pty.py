@@ -10,10 +10,13 @@
 範例:
     python3 sa210_pty.py /tmp/sb ommd --permission-prompts auto -- "/exit\n" 15
 """
+import fcntl
 import os
 import pty
 import select
+import struct
 import sys
+import termios
 import time
 
 
@@ -32,7 +35,8 @@ def parse_args(argv):
         sys.exit(2)
     ommd_flags = argv[2:sep]
     rest = argv[sep + 1:]
-    input_text = rest[0] if len(rest) > 0 else ""
+    # 呼叫端以字面 \\n 表示 Enter。
+    input_text = rest[0].replace("\\n", "\n") if len(rest) > 0 else ""
     timeout = float(rest[1]) if len(rest) > 1 else 30.0
     return sb, bin_path, ommd_flags, input_text, timeout
 
@@ -42,6 +46,8 @@ def run_pty(sb, bin_path, ommd_flags, input_text, timeout):
     pid, master_fd = pty.fork()
     if pid == 0:
         # 子程序：在沙盒內執行 ommd，stdin/stdout/stderr 皆接到 pty
+        # 固定 120x40：大小未知的終端不啟用固定底部區。
+        fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
         try:
             os.chdir(sb)
         except OSError:
@@ -71,7 +77,7 @@ def run_pty(sb, bin_path, ommd_flags, input_text, timeout):
                 if (
                     not input_sent
                     and input_text
-                    and b"❯ " in output
+                    and "❯ ".encode() in output
                 ):
                     os.write(master_fd, input_text.encode("utf-8", "replace"))
                     input_sent = True
