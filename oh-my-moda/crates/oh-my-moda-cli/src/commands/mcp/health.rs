@@ -1,4 +1,5 @@
 use super::config::McpServerConfig;
+use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 use serde_json::Value;
 use std::time::Duration;
 use tokio::process::Command;
@@ -123,8 +124,11 @@ async fn check_stdio(cfg: &McpServerConfig) -> HealthStatus {
         return HealthStatus::Unreachable("stdio 伺服器缺少 command".to_string());
     };
     let mut command = Command::new(cmd);
+    // D-116：與實際連線（oh-my-moda-mcp `StdioConnection::spawn`）相同，先移除繼承的金鑰再原樣套用 `env`。
+    remove_inherited_credentials(command.as_std_mut());
     command
         .args(&cfg.args)
+        .envs(&cfg.env)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     let mut child = match command.spawn() {
