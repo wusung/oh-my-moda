@@ -24,12 +24,22 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-pub mod assistant_text;
-
 /// Prefix used to tag the truncation marker message so
 /// `format_messages_for_openai` can route it to the system channel
 /// (NFR-010-06: the marker is not disguised as a user/assistant message).
 pub const TRUNCATION_MARKER_PREFIX: &str = "\u{0}ommd:history-truncated\u{0} ";
+
+/// OpenAI role and content for a message without tool calls, before any
+/// tool-result sentinel is applied. `is_system_prompt` is true only for the
+/// first message when a system prompt is set.
+pub(crate) fn plain_message_role(text: &str, is_system_prompt: bool) -> (&'static str, String) {
+    if let Some(rest) = text.strip_prefix(TRUNCATION_MARKER_PREFIX) {
+        // Truncation marker (REQ-010): surface as a system message, never as user/assistant
+        return ("system", rest.to_string());
+    }
+    let role = if is_system_prompt { "system" } else { "user" };
+    (role, text.to_string())
+}
 
 /// Assumed context window in tokens when no model-specific value is known.
 pub const DEFAULT_CONTEXT_WINDOW: u64 = 128_000;
@@ -72,11 +82,7 @@ impl HistoryEntry {
             },
             HistoryEntry::Assistant { text, tool_calls } => Generation {
                 usage: None,
-                text: if tool_calls.is_empty() {
-                    assistant_text::mark(text)
-                } else {
-                    text.clone()
-                },
+                text: text.clone(),
                 tool_calls: tool_calls
                     .iter()
                     .map(|tc| oh_my_moda_model::traits::ToolCall {

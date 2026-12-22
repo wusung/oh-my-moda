@@ -656,12 +656,10 @@ impl AgenticLoop {
                 openai_messages.push(json!(assistant_message));
             } else {
                 // Check if this is a tool result message with prefix
-                let (role, content) = crate::history::assistant_text::plain_role(
+                let (mut role, mut content) = crate::history::plain_message_role(
                     &msg.text,
                     i == 0 && self.system_prompt.is_some(),
                 );
-                let mut role = role;
-                let mut content = content;
                 let mut tool_call_id = None;
                 let mut is_error = false;
                 let sentinel = if let Some(stripped) = msg.text.strip_prefix("\x00TOOL_CALL_ERROR:") {
