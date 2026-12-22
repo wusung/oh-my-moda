@@ -29,7 +29,8 @@ set -u
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"   # 2026-12-07 多版號線：plan_all、stamp_ok、RFLAGS
 CD=$COORD/.pump; mkdir -p "$CD"
-trap 'printf "%s %s\n" "$LINENO" "$EPOCHSECONDS" > "$CD/round-step"' DEBUG   # bash-ok: 目前執行行號（只在本檔頂層，函式內不觸發）供 coordinator-watch.sh 逾時／過慢時以 pump_step.py 對應規則（2026-12-19 一輪 88 分無從判定）
+: > "$CD/round-trace"   # 本輪各指令的行號與時間（DEBUG trap 追加），輪末 pump_step.py --trace 算各規則耗時寫 pump-timing.log（2026-12-23 REVIEW-QUEUE-throughput Scope 3）
+trap 'printf "%s %s\n" "$LINENO" "$EPOCHSECONDS" > "$CD/round-step"; printf "%s %s\n" "$LINENO" "$EPOCHSECONDS" >> "$CD/round-trace"' DEBUG   # bash-ok: 目前執行行號（只在本檔頂層，函式內不觸發）供 coordinator-watch.sh 逾時／過慢時以 pump_step.py 對應規則（2026-12-19 一輪 88 分無從判定）
 LEAD=${RESIDENT[lead]}; TRIAGE=${RESIDENT[triage]}; PM=${RESIDENT[pm]}; SA=${RESIDENT[sa]}; PLAT=$PLAT_PANE; RTRIAGE=rel-triage; RPM=rel-pm
 # 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：RTRIAGE／RPM 是 tab label 不是 pane；push 遇 rel-* 改由 rel_start.py 依 label 找 tab（忙碌不送）或開 tab 後推送
 declare -A PUSHED=()
