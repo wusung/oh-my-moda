@@ -89,7 +89,7 @@
 - 第一輪連跑因根分割區 0 可用而寫檔失敗，作廢重跑；上表是重跑的結果。
 - PR #617（head ed86d4e41）、#618（head 1a5985684）已更新為同一份測試檔。#618 在「追加」指示送達前就已開出。main 端連跑 5 次結果見下表。
 
-**D-123（22:45）：完整測試 3 項失敗，原因在測試，不在更新功能；已修並 commit。** PR 等 rc.17 出版通知才開。
+**D-123（22:45）：完整測試 3 項失敗，原因在測試，不在更新功能；已修並 commit。** **PR #628 已開（23:29，head a53c7feb5）。**
 - 結果（c633ca801）：lib/bins 1321 passed、0 failed；整合 776 passed、**3 failed**、1 ignored；doc 1 passed。
 - 失敗項目都在 `d123_update.rs`：`same_version_is_up_to_date`、`updated_binary_is_executable_and_prev_still_runs`、`unset_or_empty_endpoint_explains_and_changes_nothing`。
 - 原因：main 的 b66f0c7f3（REBRAND-oh-my-jet-1）把 `--version` 由 `oh-my-moda-cli 0.1.0` 改為 `0.1.0 (oh my jet)`。測試取最後一個字當版號，在 main 上取到 `jet)`。
@@ -105,7 +105,11 @@
   > - 版號依 [SemVer](https://semver.org/lang/zh-TW/) 比較：`0.8.0-rc.9` < `0.8.0-rc.10` < `0.8.0`，並忽略 `+` 之後的 build metadata。版號開頭可以有一個 `v`；不合格式（例如 `0.8`、`abc`）時報錯，不更新。
   > - 新檔沿用原檔的權限並確保可執行。
   > - 任何失敗都會刪除暫存檔。已是最新版時結束碼為 0。經由套件管理器安裝時不連網、不改動檔案，結束碼為 0。
-- module_lint 直接對最新 main 會報 FAIL（D-112 下修了 `settings.rs` 基準，分支還是舊基準）；以 merge-base（CI 的做法）為 OK 537，與本單改動無關。
+- **併 main 後的測試結果：**
+  - 完整測試（873159652）：2113 passed、**1 failed**、1 ignored（lib/bins 1331、整合 781、doc 1）。sa201 這次全過。
+  - 失敗項：`sa118_interrupt.rs` 的 `second_sigint_ends_process_and_kills_interrupt_hook`（`left: None, right: Some(2)`），由 main 的 D-112（bbc3eca4b）加入，D-123 沒有改到相關程式。單獨重跑該測試檔 3 次：皆 7 passed、0 failed。當時本機負載約 36～45，懷疑與負載有關，未證實；若 CI 也偶發，建議另開單。
+  - 最終 head a53c7feb5：`cargo check --workspace --tests` rc=0；`d123_update` 9 passed、0 failed。log：`/tmp/relprs/final-*.log`、`sigint-1.log`。
+- 併 main 前，module_lint 直接對最新 main 會報 FAIL（D-112 下修了 `settings.rs` 基準，分支還是舊基準）；以 merge-base（CI 的做法）為 OK 537，與本單改動無關。
 
 ### main 分支進度
 
@@ -113,7 +117,7 @@
 |---|---|---|---|---|---|
 | RELEASE-v0.8.0-d128-classifier | **#617** | 831d5636d＋e9eb50cb2＋ed86d4e41 | OK 533 | rc=0（e9eb50cb2） | 完整（e9eb50cb2）：2083 passed、0 failed、1 ignored（lib/bins 1307、整合 775、doc 1，皆 rc=0）；ed86d4e41 該測試檔連跑 5 次皆 5 passed、0 failed |
 | RELEASE-v0.8.0-d122-test | **#618** | 026250909＋062bb7fc1＋1a5985684 | OK 533 | rc=0（026250909） | 該測試檔：026250909 5 項全部失敗（原因見下）；062bb7fc1 連跑 3 次皆 5 passed；1a5985684 連跑 5 次皆 5 passed、0 failed |
-| RELEASE-v0.8.0-d123-update | 未開（等通知） | c633ca801＋7fd38904c | OK 537（merge-base） | rc=0（c633ca801） | 完整：2098 passed、3 failed、1 ignored（見上）。7fd38904c 重跑：2098 passed、3 failed、1 ignored；`d123_update` 9 項全過，3 項失敗都在 `sa201_paste_collapse`（`cache_lost_placeholder…`、`cache_lost_slash_command…`、`bracketed_paste_10_lines…`；`prompt never appeared; output: ""` 或提交 0 次），D-123 沒有改到相關程式，以 `--test-threads=1` 單獨重跑：4 passed、0 failed（`/tmp/relprs/d123-sa201-single.log`） |
+| RELEASE-v0.8.0-d123-update | **#628** | c633ca801＋7fd38904c＋併 main（head a53c7feb5） | OK 542 | rc=0（a53c7feb5） | 完整：2098 passed、3 failed、1 ignored（見上）。7fd38904c 重跑：2098 passed、3 failed、1 ignored；`d123_update` 9 項全過，3 項失敗都在 `sa201_paste_collapse`（`cache_lost_placeholder…`、`cache_lost_slash_command…`、`bracketed_paste_10_lines…`；`prompt never appeared; output: ""` 或提交 0 次），D-123 沒有改到相關程式，以 `--test-threads=1` 單獨重跑：4 passed、0 failed（`/tmp/relprs/d123-sa201-single.log`） |
 
 **D-128、D-122 各比 seal 的 commit 多一行測試改動：** main 的 SA-210（2818ccb64）把提示符由 `> ` 改為 `❯ `，兩個 PTY 測試都在等舊提示符。D-122 因此 5 項都以「提示列未出現」失敗，還沒有送出任何輸入。只改等待字串，斷言不變；另開 commit，cherry-pick 的 commit 維持原樣。D-128 在測到失敗前就先改，沒有失敗紀錄。
 
@@ -126,3 +130,6 @@
 2. `download_to_file`：同樣改用 `tls::client_builder()`；後面仍接 `.connect_timeout(timeouts.connect)`（10 秒）與 `.read_timeout(timeouts.idle)`（30 秒），沒有總時間上限。
 
 `tls::client_builder()` 只設定 TLS，不帶逾時（`oh-my-moda-model/src/tls.rs:21`），所以不影響上述數值。main 對此檔的獨有改動只有 843f5add0 這兩處。
+
+**結案：**（rel-triage 2026-12-22 23:45）實作與開 PR 全部完成：D-128＝#617（已合入 7a3e6ea）、D-122＝#618（已核准，待合併）、D-123＝#628（CI 通過，待審查）。D-123 的 PR 依指示以分支名開立，紀錄在 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-v0.8.0-d123-update-merge-platform.md ，不需要再以 D-123 開一次。後續合入追蹤、D-123 挑回 v0.8.0 的 `update.rs` 衝突由 rel-triage 負責。
+- 分頁暫時關不掉：關閉前的檢查只認 D-123-merge-platform.md，誤判為尚未開 PR。#628 合入 main 後由 rel-triage 關閉；在那之前，推進器的「請開 D-123 PR」催單一律忽略。
