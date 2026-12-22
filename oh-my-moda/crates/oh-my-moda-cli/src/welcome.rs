@@ -5,8 +5,7 @@
 //! - FR-249-03: every row is padded/truncated to the same display width
 //!   (measured with `console::measure_text_width`, so wide CJK glyphs count
 //!   as two columns), so the right border lines up with the left one.
-//! - FR-249-04: suggestions render as their own block *below* the box,
-//!   optionally numbered, printed once at start-up.
+//! - FR-249-04: no suggestion list is printed at start-up.
 //! - FR-249-05: in a TTY the prompt and the status line (footer) are on
 //!   separate rows; see [`prompt_with_footer`].
 
@@ -55,23 +54,6 @@ pub fn welcome_box(current_dir: &str, model_name: &str, ascii: bool) -> String {
         out.push_str(&format!("\n{} {} {}", g.v, fit(&row, INNER_WIDTH), g.v));
     }
     out.push_str(&format!("\n{}{rule}{}", g.bl, g.br));
-    out
-}
-
-/// Render the suggestions block shown below the welcome box (FR-249-04).
-/// Empty input yields an empty string.
-pub fn suggestions_block(suggestions: &[String], numbered: bool) -> String {
-    if suggestions.is_empty() {
-        return String::new();
-    }
-    let mut out = String::from("Suggestions:");
-    for (i, s) in suggestions.iter().enumerate() {
-        if numbered {
-            out.push_str(&format!("\n  {}. {}", i + 1, s));
-        } else {
-            out.push_str(&format!("\n  {s}"));
-        }
-    }
     out
 }
 

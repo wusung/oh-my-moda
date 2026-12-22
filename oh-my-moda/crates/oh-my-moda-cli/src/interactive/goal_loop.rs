@@ -13,7 +13,7 @@ use oh_my_moda_agent::goal::transcript::{self, GoalEvent};
 use oh_my_moda_agent::goal::{self, checkin, errors, stall};
 use oh_my_moda_agent::subagent::SubAgentStatus;
 use oh_my_moda_agent::Agent;
-use oh_my_moda_cli::render;
+use oh_my_moda_cli::{bottom_bar, render, turn_status};
 use oh_my_moda_cli::turn_interrupt::{self, TurnInterrupted, TurnOutcome};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -21,11 +21,22 @@ use uuid::Uuid;
 /// SA-118：本互動 session 的識別（`ommd stop <id>` 與 Interrupt payload 用）。
 static SESSION: Mutex<Option<Uuid>> = Mutex::new(None);
 
-/// 以可中斷方式執行一個回合（Esc／Ctrl+C／`ommd stop`／逾時，REQ-109）。
+/// 一次模型回合之後的動作。
+enum Next {
+    /// 自動開下一回合（`/goal` 續行、check-in 或重試）。
+    Continue(String),
+    /// 使用者這次送出的工作正常完成。
+    Done,
+    /// 中斷或失敗：交還控制，不印完成列。
+    Stopped,
+}
+
+/// 開始使用者送出的一個回合，以可中斷方式執行（Esc／Ctrl+C／`ommd stop`／逾時，REQ-109）。
 pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompt: String, active: Option<Uuid>) -> anyhow::Result<String> {
     if active.is_some() {
         *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = active;
     }
+    turn_status::begin();
     turn(agent, prompt).await
 }
 
@@ -41,6 +52,7 @@ fn session_key() -> String {
 /// `/goal` 指令：處理設定／查詢／清除；設定成功時立即開始第一回合（FR-091-01）。
 pub async fn command(input: &str, agent: &Arc<Mutex<Agent>>) -> bool {
     if let Some(prompt) = super::goal_command::handle_goal_command(input, agent) {
+        turn_status::begin();
         let result = turn(agent, prompt.clone()).await;
         drive(agent, prompt, result).await;
     }
@@ -49,6 +61,7 @@ pub async fn command(input: &str, agent: &Arc<Mutex<Agent>>) -> bool {
 
 /// 處理一個回合的結果，並在 goal active 時持續自動開回合，直到達成、
 /// 不可能、卡死、暫停或背景等待。無 active goal 時只輸出結果。
+/// 自動接續的回合都屬於使用者的同一次送出：正常完成時只印一列完成列（FR-207-06）。
 pub async fn drive(agent: &Arc<Mutex<Agent>>, mut prompt: String, mut result: anyhow::Result<String>) {
     loop {
         let next = match result {
@@ -63,32 +76,38 @@ pub async fn drive(agent: &Arc<Mutex<Agent>>, mut prompt: String, mut result: an
             }
             Err(e) => {
                 eprintln!("ommd: {e}");
-                after_error(agent, &prompt, &oh_my_moda_model::retry::original_message(&e))
+                match after_error(agent, &prompt, &oh_my_moda_model::retry::original_message(&e)) {
+                    Some(p) => Next::Continue(p),
+                    None => Next::Stopped,
+                }
             }
         };
-        let Some(p) = next else { return };
-        prompt = p;
+        prompt = match next {
+            Next::Continue(p) => p,
+            Next::Done => return turn_status::complete(),
+            Next::Stopped => return,
+        };
         result = turn(agent, prompt.clone()).await;
     }
 }
 
-/// 成功回合之後：回傳下一回合提示（None＝迴圈結束、交還控制）。
-async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> Option<String> {
+/// 成功回合之後：有 active goal 時評估，決定是否續行。
+async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> Next {
     let mut guard = agent.lock().unwrap();
     if !goal::is_active(&guard.goal) {
-        return None;
+        return Next::Done;
     }
     errors::reset_retries(&mut guard.goal);
     if let Some(reason) = oh_my_moda_config::hooks_gate::HooksGate::load().session_hooks_blocked() {
         // AC-091-07：閘關閉時不送任何評估請求。
         println!("/goal is unavailable ({reason}); evaluation skipped.");
-        return None;
+        return Next::Done;
     }
     let running = running_tasks(&guard);
-    let g = guard.goal.as_mut()?;
+    let Some(g) = guard.goal.as_mut() else { return Next::Done };
     if !running.is_empty() {
         println!("Goal evaluation skipped: background work still running ({} task(s)).", running.len());
-        return checkin::on_background_wait(g, goal::now_unix(), &running);
+        return checkin::on_background_wait(g, goal::now_unix(), &running).map_or(Next::Done, Next::Continue);
     }
     g.waiting_since = None;
     let (condition, rounds) = (g.condition.clone(), g.rounds);
@@ -103,23 +122,27 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
     // D-106：評估請求也會等待重試，須與回合一樣可中斷（中斷時 goal 保留）。
     let (hooks, cfg) = turn_interrupt::agent_interrupt_config(&guard, session_key(), render::interactive());
     let evaluation = goal::evaluate(&mut guard.goal, &conversation, &model);
-    let msg = match turn_interrupt::run(evaluation, &hooks, &cfg).await {
-        TurnOutcome::Completed(msg) => msg?,
+    let bar = if render::interactive() { bottom_bar::begin_turn() } else { None }; // 評估期間進度列保留
+    let outcome = turn_interrupt::run(evaluation, &hooks, &cfg).await;
+    drop(bar);
+    let msg = match outcome {
+        TurnOutcome::Completed(Some(msg)) => msg,
+        TurnOutcome::Completed(None) => return Next::Done,
         TurnOutcome::Interrupted(source) => {
             println!("{}", turn_interrupt::describe(&source));
-            return None;
+            return Next::Stopped;
         }
     };
     println!("{msg}");
     record_evaluation(&guard, &condition, rounds);
-    let g = guard.goal.as_mut().filter(|g| g.is_active())?;
+    let Some(g) = guard.goal.as_mut().filter(|g| g.is_active()) else { return Next::Done };
     if stall::note_round(g, tool_calls) {
         println!("{}", stall::stall_warning());
-        return None;
+        return Next::Done;
     }
     // 評估失敗（NFR-091-04）時 last_reason 不更新；以條件本身續行。
     let reason = g.last_reason.clone().unwrap_or_default();
-    Some(continuation_prompt(&g.condition, &reason))
+    Next::Continue(continuation_prompt(&g.condition, &reason))
 }
 
 /// 失敗回合之後：依錯誤分類決定清除／暫停／重試。
