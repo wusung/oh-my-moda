@@ -7,7 +7,7 @@
 階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜decide（尚無 commit、無未提交改動，且派工單 ## Reply 寫「請 lead 裁決／無變更」：交 lead 結案或重派，2026-12-14）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
       fix（退回檔比 PR 紀錄新）｜conflict（退回檔最新一段是衝突退回：「**退回原因：** 衝突」，pr_pump.py 寫；2026-12-10 B2）｜
       done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜unknown（推不出 Task ID）｜
-      seal（backport 分支 <TaskID|sha12>-backport-v<X.Y.Z> 有 commit、未封存、派工單 ## Reply 尚未在最後一個 commit 之後寫：寫 Reply、通知派工者
+      seal（backport 分支 <TaskID|sha12>-backport-v<X.Y.Z> 有自有 commit〔從基底 rc／正式版 tag 算，backport_own〕、未封存、派工單 ## Reply 尚未在最後一個 commit 之後寫：寫 Reply、通知派工者
         〔rel-triage／triage〕核對並 backport-register.sh --seal；backport 不開 task PR。Reply 已寫 → wait；分支已封存〔登記 head＝tip〕且乾淨 → done。
         2026-12-22 BACKPORT-pump-task-pr：rel-swe-20262212 在 D-100-backport-v0.10.0 被推「還沒開 task PR，執行 task_pr.py open」）
 規則順序（2026-12-20 SWEFACTS-desc-only-fix）：PR 紀錄屬本分支（**分支：**／**Worktree:**）且有「**已合入：**」→ wait（沒有 worktree 時含 handoff/archive/ 的紀錄 → done，不判 start）
@@ -138,6 +138,19 @@ def backport_sealed(ctx, h, wts):
         if w and L.run(["git", "-C", w, "status", "--porcelain", "-uno"], timeout=60)[1].strip():
             return ""
     return "、".join(brs)
+
+
+def backport_own(wt, br, n):
+    """backport 分支的自有 commit 數：從基底算，不從 main 算（2026-12-22 PR-606 review：基底是 rc tag 時，rc 上 release.sh 的 cherry-pick 不在 main，
+    swe 尚未 commit 就 n>0 → 誤判 seal／wait 而關 tab）。基底與 backport-register.sh base_of 同源：待正式線＝該線 rc tag、hotfix 線＝該系列正式版 tag，
+    取 HEAD 可達最近的一個（git describe；之後出的 rc 是分支的後代，不影響）；都不可達＝基底是切點 main commit，main..HEAD（n）已正確。"""
+    v = br.rsplit("-backport-v", 1)[1]
+    rc, o, _ = L.run(["git", "-C", wt, "describe", "--tags", "--abbrev=0", "--match", f"v{v}-rc.*",
+                      "--match", f"v{v.rsplit('.', 1)[0]}.[0-9]*", "HEAD"], timeout=30)
+    if rc != 0 or not o.strip():
+        return n
+    rc, o, _ = L.run(["git", "-C", wt, "rev-list", "--count", "HEAD", "--not", "main", f"refs/tags/{o.strip()}"], timeout=30)
+    return int(o.strip()) if rc == 0 and o.strip().isdigit() else n
 
 
 def backport_stage(ctx, tid, br, wt, h, hs):
@@ -286,6 +299,7 @@ def facts(ctx, lbl, cwds=()):
         br = L.run(["git", "-C", wt, "branch", "--show-current"], timeout=30)[1].strip()
         rc, o, _ = L.run(["git", "-C", wt, "rev-list", "--count", "main..HEAD"], timeout=30)
         n = int(o.strip()) if rc == 0 and o.strip().isdigit() else 0
+        n = backport_own(wt, br, n) if BB.BRANCH_RE.fullmatch(br or "") else n   # backport：自有 commit 從基底（rc／正式版 tag）算，0 → 走 dev／decide
         dirty = len([x for x in L.run(["git", "-C", wt, "status", "--porcelain", "-uno"], timeout=60)[1].splitlines() if x])
         head = L.run(["git", "-C", wt, "rev-parse", "HEAD"], timeout=30)[1].strip()
         # 規則順序（2026-12-20 SWEFACTS-desc-only-fix）：已合入 > PR 紀錄屬本分支且 head 一致 > 退回 head／mtime 判斷

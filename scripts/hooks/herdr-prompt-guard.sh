@@ -103,11 +103,12 @@ while read -r tab; do
   [[ "$lbl" =~ ^(rel-)?swe-.+$ ]] || continue   # rel-swe 同 swe：未完工不得關
   IFS=$'\t' read -r st id fact <<<"$(swe_facts "$lbl")"
   # 出版阻斷單搶佔／中斷 swe（roles.md）：半成品已存到 handoff/backup/<TaskID>/（*.diff／*.patch 比工作樹還新）→ 放行關 tab（2026-12-08）；
-  #   搶佔對象可在 dev、handoff、fix 階段（lib-roles.sh preempt_pick），三者一律比照（2026-12-09 審查 C4）
-  case "$st" in dev|handoff|fix) backup_fresh "$id" "$(swe_wt "$lbl" "$id")" && continue ;; esac
+  #   搶佔對象可在 dev、handoff、fix 階段（lib-roles.sh preempt_pick），三者一律比照（2026-12-09 審查 C4）；backport 的 seal 同 handoff（2026-12-22）
+  case "$st" in dev|handoff|fix|seal) backup_fresh "$id" "$(swe_wt "$lbl" "$id")" && continue ;; esac
   case "$st" in
     done|decide|wait) ;;   # wait：已開 task PR＝完工（推進器規則 2 同樣關 tab，2026-12-20 SWEFACTS-wait-stage-tabclose）；decide：swe 回報無變更、請 lead 裁決（0 commit、無未提交改動，沒有可遺失的改動）→ lead 結案後可關 tab 釋放名額（2026-12-14）
     unknown|start) ;;   # 找不到交接單，或尚未開工（沒有 worktree、沒有改動可遺失）：不擋，派工與否由 lead 負責
+    seal) deny tabclose "已攔截：$tab（$lbl，$id）backport 分支尚未完工（階段 seal）：$fact agent 狀態 done 只代表閒置。請用 herdr agent prompt 催它完成這一步再關。" ;;   # backport 不開 task PR、不交合併單（2026-12-22 PR-606 review）
     *) deny tabclose "已攔截：$tab（$lbl，$id）事實核對尚未完工（階段 $st）：$fact agent 狀態 done 只代表閒置。swe 完工＝已 commit 並交合併單 handoff/<TaskID>-merge-platform.md，或已合入 main。請用 herdr agent prompt 催它完成這一步再關。" ;;
   esac
 done < <(grep -oP 'herdr tab close\s+\K[^\s;&|]+' <<<"$cmd" | tr -d "\"'")

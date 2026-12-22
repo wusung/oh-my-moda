@@ -456,6 +456,10 @@ expect allow "wait 階段（已開 task PR，無備份）→ 放行關 tab（同
 rm -rf "$R/handoff/backup" "$R/handoff/ZT-903-"*.md; g worktree remove --force "$W6"; set_tabs "${DEFTABS[@]}"
 W7=$R-wt/ZT-904-swe-7; g worktree add -q -b ZT-904-swe-7 "$W7" main; printf '# 派工\n**Task ID:** ZT-904\n\n## Reply\n結論：功能已在 main，無變更，請 Lead 裁決。\n' > "$R/handoff/ZT-904-swe-7.md"; set_tabs "${DEFTABS[@]}" wD:t7=swe-7
 expect allow "decide 階段（swe 回報無變更、0 commit、無改動）→ 放行關 tab 釋放名額（2026-12-14）" $HP "$(bj 'herdr tab close wD:t7')" $ME; rm -f "$R/handoff/ZT-904-"*.md; g worktree remove --force "$W7"; set_tabs "${DEFTABS[@]}"
+W10=$R-wt/ZT-905-backport-v0.9.0; g worktree add -q -b ZT-905-backport-v0.9.0 "$W10" main; echo b > "$W10/b.txt"; git -C "$W10" add b.txt; git -C "$W10" commit -qm "ZT-905: bp"; printf '# 派工\n**Task ID:** ZT-905-backport-v0.9.0\n\n## Reply\n' > "$R/handoff/ZT-905-backport-v0.9.0-swe-10.md"; touch -d '-2 hours' "$R/handoff/ZT-905-backport-v0.9.0-swe-10.md"; set_tabs "${DEFTABS[@]}" wD:t10=swe-10
+expect deny "seal 階段（backport 有 commit、未封存）、沒有備份 → 擋（2026-12-22 PR-606）" $HP "$(bj 'herdr tab close wD:t10')" $ME; why "seal 理由引 \$fact（--seal）" "--seal ZT-905-backport-v0.9.0"; if reason | grep -qF merge-platform; then fail "seal 理由不得要求交合併單"; else pass "seal 理由不提合併單"; fi
+mkdir -p "$R/handoff/backup/ZT-905-backport-v0.9.0"; git -C "$W10" diff main > "$R/handoff/backup/ZT-905-backport-v0.9.0/bp.diff"; touch -d '+1 minute' "$R/handoff/backup/ZT-905-backport-v0.9.0/bp.diff"
+expect allow "seal 階段：備份比工作樹新 → 放行關 tab" $HP "$(bj 'herdr tab close wD:t10')" $ME; rm -rf "$R/handoff/backup" "$R/handoff/ZT-905-"*.md; g worktree remove --force "$W10"; set_tabs "${DEFTABS[@]}"
 expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
 set_tabs "${DEFTABS[@]}" wD:t8=swe-8
 expect allow "關閉 swe tab：unknown（swe-8 無交接單）" $HP "$(bj 'herdr tab close "wD:t8"')" $ME

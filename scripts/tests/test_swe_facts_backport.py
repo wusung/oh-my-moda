@@ -78,5 +78,50 @@ class BackportNoTaskPr(Repo):
         self.assertIn("task_pr.py open", msg)
 
 
+class BackportFromRcTag(Repo):
+    """基底是 rc tag、rc 上有不在 main 的 cherry-pick（backport-register.sh base_of）；PR-606 review：0 個自有 commit 不得判 seal／wait。"""
+
+    def setUp(self):
+        super().setUp()
+        self.reg = pathlib.Path(self.tmp.name) / "backports"
+        self._bpreg = os.environ.get("BPREG")
+        os.environ["BPREG"] = str(self.reg)
+        rel = pathlib.Path(self.tmp.name) / "rel"
+        self.git("worktree", "add", "-q", "-b", "release/v0.10.0", str(rel), "main")
+        for i in (1, 2):   # release.sh 在 rc 上 cherry-pick 的 commit，不在 main
+            (rel / "r.txt").write_text(f"{i}\n")
+            self.git("add", "r.txt", cwd=rel)
+            self.git("commit", "-qm", f"cherry-pick {i}", cwd=rel)
+        self.git("tag", "v0.10.0-rc.2", "release/v0.10.0")
+        self.bwt = pathlib.Path(f"{self.root}-wt") / BP
+        self.git("worktree", "add", "-q", "-b", BP, str(self.bwt), "v0.10.0-rc.2")
+        self.bticket = self.hd / f"{BP}-{REL}.md"
+        self.bticket.write_text(f"**Task ID:** {BP}\n**Scope:** 只在 `{self.bwt}` 加 commit。\n\n## Reply\n")
+        age(self.bticket, 600)
+
+    def tearDown(self):
+        os.environ.pop("BPREG", None) if self._bpreg is None else os.environ.update(BPREG=self._bpreg)
+        super().tearDown()
+
+    def facts(self, *cwds):
+        return swe_facts.facts(self.ctx, REL, cwds)
+
+    def test_no_own_commit_empty_reply_is_dev(self):
+        st, tid, msg = self.facts(str(self.bwt))
+        self.assertEqual((st, tid), ("dev", BP), msg)
+
+    def test_no_own_commit_received_only_is_not_wait(self):
+        self.bticket.write_text(self.bticket.read_text() + "**Received：** 開工\n")
+        st, _, msg = self.facts(str(self.bwt))
+        self.assertNotIn(st, ("seal", "wait"), msg)
+        self.assertEqual(st, "dev", msg)
+
+    def test_own_commit_is_seal(self):
+        (self.bwt / "b.txt").write_text("b\n")
+        self.git("add", "b.txt", cwd=self.bwt)
+        self.git("commit", "-qm", "D-100: backport", cwd=self.bwt)
+        self.assertEqual(self.facts(str(self.bwt))[0], "seal")
+
+
 if __name__ == "__main__":
     unittest.main()
