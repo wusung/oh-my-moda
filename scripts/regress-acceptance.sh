@@ -32,6 +32,7 @@ mapfile -t S < <(find "$TD" -maxdepth 1 -type f \( -name "*.sh" -o -name "*.py" 
 #   整輪只用副本 $PBIN；副本目錄放 PATH 最前面（腳本以名稱呼叫 ommd／ommd-moda 也拿到副本）。結束時 finish 把固定版本寫進報告首行，來源中途被換則註明。
 PIN=$(python3 -I "$ROOT/scripts/py/regress_pin.py" pin --stamp "$DJ" "$BIN") && read -r PD PBIN _ <<<"$PIN" || { echo "REGRESS SKIP ${PIN:-固定執行檔失敗}"; exit 1; }
 trap 'python3 -I "$ROOT/scripts/py/regress_pin.py" clean "$PD"' EXIT
+python3 -I "$ROOT/scripts/py/regress_ctl.py" --root "$ROOT" started $$ "$H" "$DJ"   # 記錄本輪（pid／hash／semver），供 regress_ctl.py supersede／stop 停止
 export PATH="$PD:$PATH"
 SB=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
 [ -d "$SB" ] || { echo "REGRESS SKIP 建沙盒失敗"; exit 1; }
