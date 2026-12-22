@@ -53,9 +53,12 @@
 
 ## Reply
 
-**目前阻斷：SA-258**（2026-12-22 19:0x 更新，取代先前內容）
-- backport 分支 `SA-258-backport-v0.8.0` 已建（基底 v0.8.0-rc.15），**尚未 seal**。已派 rel-swe-20262199（pane `wD:p2NV`，已開工）：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-258-backport-v0.8.0-rel-swe-20262199.md
-- 完成後 rel-triage 核對 diff 再 `backport-register.sh --seal`，由 release.sh 下一輪重試 rc.16。
+**目前阻斷：SA-258。裁決：PR #565（34538a77f）不進 v0.8.0，歸 v0.9.0 起；backport 不 seal。**（2026-12-22，取代先前內容）
+- 理由：PM 2026-12-20 已裁決不進 v0.8.0；前置 SA-221 Redo 不在本線，裝置碼登入會成功但模型請求不用該權杖。
+- 執行（改出版計畫，交 rel-pm）：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-258-exclude-pm.md
+- 唯讀模擬：v0.8.0 picks 7→6，只少 #565；v0.9.0、v0.10.0 不變。其餘 6 項都是已 seal 的 backport。
+- backport 已做完但不採用：commit 6b09a8aaa，/home/ubuntu/Workspace/oh-my-moda/handoff/SA-258-backport-v0.8.0-rel-swe-20262199.md。未封存的登記會被 release.sh 略過，不擋出版。
+- 該單第 2 點（`mcp/add_json/tests.rs:10` 取鎖前讀 cwd，本機 `cargo test` 偶發失敗）屬實，但 release CI 用 nextest 逐測試分行程，不影響出版；屬 main 的低優先缺陷。
 
 **已 seal（本線）：** SA-180 `f22e7939b1bd`（--allow-sensitive：只改 scripts/module-baseline.json）、SA-111 `3c3218c58a91`、SA-100 `ade9999cff11`、D-060 `3684692370e0`、SA-110 `cb1d4cae608e`、SA-102 `30b5981636b4`。release-last-v0.8.0.log 顯示 SA-180 已合入 release 分支，衝突推進到 SA-258。
 

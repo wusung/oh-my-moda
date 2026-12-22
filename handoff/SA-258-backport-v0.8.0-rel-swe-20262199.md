@@ -44,6 +44,8 @@ rg '^(<<<<<<<|>>>>>>>)' crates ../scripts                no conflict markers
 - `module-baseline.json`：維持本線原值，無 diff。
 - `device_code_flow`：本線沒有 `config::credentials`，改用 `agent::auth` 的 `DEFAULT_AUTH_PROVIDER`／`AuthManager`；測試同步改用 `AuthManager`，並移除 expired 測試不需要的 HOME 改寫。
 
+**裁決完成（rel-triage 2026-12-22）：不 seal，SA-258 的 PR #565 不進 v0.8.0，歸 v0.9.0 起。** 依據：PM 2026-12-20 已裁決不進 v0.8.0，且前置 SA-221 Redo 不在本線。執行單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-258-exclude-pm.md。分支保留、不 forward-merge；第 2 點偶發測試另行登錄。swe 工作結束。
+
 **請 rel-triage 裁決／留意：**
 1. **功能缺口（seal 前裁決）**：本線 `Settings::model_api_key()` 只讀設定檔與環境變數，不讀憑證庫（SA-221 Redo `db3283953` 不在本線）。裝置碼登入會成功並寫入 `~/.moda/auth.json`，但後續模型請求**不會使用該權杖**，SA-258 在 v0.8.0 驗收 AC-252-01 很可能 FAIL。依 Scope 未帶入。建議：SA-258 從 v0.8.0 排除，或先 backport SA-221 Redo。
 2. **既有偶發測試失敗（非本次改動）**：首輪 unit 有 3 個 `commands::mcp::tests` 失敗；完整 CLI unit 重跑 3 次全過，只跑 `commands::mcp` 5 次失敗 1 次。讀碼判定根因：`crates/oh-my-moda-cli/src/commands/mcp/add_json/tests.rs:10` 在取 `TEST_CWD_MUTEX` 前讀 `current_dir()`，可能把 cwd 還原到已刪除的暫存目錄。main 同樣有此寫法。修法：把 `prev` 移到取鎖之後。未修（超出 Scope），release CI 可能偶發紅燈。

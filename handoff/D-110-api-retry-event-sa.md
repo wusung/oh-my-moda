@@ -30,3 +30,29 @@
 **Success Criteria:** FR-168-29 欄位與官方一致；REQ-012 與 REQ-168 寫法一致；FR-168-16～24、AC-168-01、AC-168-18～31 逐字不變。
 
 ## Reply
+
+**Done（sa，2026-12-22）：** commit 6dd58eb76，含 REQ-168 與 REQ-012。FR-168-16～24、AC-168-01、AC-168-18～31 以腳本比對，修訂前後逐字相同。D-110 的 SA 前置已完成，只剩 D-106。
+
+**REQ-168**
+- **新增 FR-168-29：** 11 個欄位的名稱與型別依官方；含錯誤對應表、送出時機、不送的情況與安全限制。
+- **新增 AC：** AC-168-42～47 屬 D-110；AC-168-48（`usage_limit`）屬 SA-168。
+- **例外寫法：** FR-168-29 寫明是 FR-168-23、AC-168-28 的例外，兩條現文未改。FR-168-14、AC-168-15 改為指向 FR-168-29。
+- **C 節：** 加上條文、驗收與任務的對應表（D-108、D-109、D-110、SA-160、SA-168）。
+- **裁決紀錄：** 新增第 5～8 點（OQ-8 被取代、四個自訂值核准、OQ-3 前置範圍、任務編號）。
+- **SA-168 派工前置：** OQ-3 改為整個 SA-168 的前置，並加上 D-106。
+
+**REQ-012**
+- FR-012-07、事件表、不變量、AC-012-06 納入 `system/api_retry`；首行仍為 `system/init`。
+- 新增 AC-012-13。
+
+**官方未載明、由 REQ 自訂的值（請 PM 覆核）**
+1. **`error` 對應：** 官方只列出可能值，只有 429＝`rate_limit`、529＝`overloaded` 有明文。其餘自訂：一般 5xx 為 `server_error`；連線錯誤、read timeout、408 為 `unknown`。
+2. **串流錯誤事件的 `error_status`：** HTTP 回應已是 200，因此依錯誤類型填 529（`overloaded_error`）或 500（`api_error`）。
+3. **`max_retries` 算法：** 官方定義為「此失敗原因允許的重試總數」。ommd 各原因共用次數，所以用 `attempt - 1` 加上該原因剩餘次數，避免出現 5/1 這種數字。
+4. **subagent 重試不送此事件：** 官方另以 `tool_progress` 的 `subagent_retry` 欄位表示。ommd 目前沒有這個事件，本單未納入；要對齊請另立任務。
+
+**給實作者（D-110）**
+- `oh-my-moda/crates/oh-my-moda-cli/tests/sa012_output_format.rs` 第 426 行斷言 `type == "system"` 恰一個。無重試時仍成立，但建議改為同時檢查 `subtype == "init"`。
+- D-106 若加了「stream-json 無新增事件」的測試（AC-168-28 末句），D-110 須同步修改。
+
+**來源（2026-12-22 讀取）：** https://code.claude.com/docs/en/headless （Handle API retries）、https://code.claude.com/docs/en/agent-sdk/typescript （`overloaded` 說明、`subagent_retry`）

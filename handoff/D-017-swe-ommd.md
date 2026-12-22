@@ -31,4 +31,16 @@
 
 ## Reply
 
-（待 swe-ommd 執行後填寫）
+- commit：`04254729d873912459529d2a5319d1276532312a`（分支 D-017-swe-ommd，基於 main 150a748ea，1 file changed, 5 insertions(+), 1 deletion(-)）。未 push、未開 PR、未改 backlog、未通知 lead／platform（試跑性質）。
+- cargo check 末行：由 OMMD-WATCH 代跑，`Finished dev profile`，51.29s，rc=0。
+- lint 末行：`MODULE-LINT OK 471`（python3 -I module_lint.py --repo $WT，末行為 OK，符合 commit 條件）。
+- 已完成所有 Step：
+  - Step 1：確認 `execute_script_skill_passes_args`（tests.rs 約第 55-69 行）與 `retry_on_etxtbsy`（約第 90-110 行）。
+  - Step 2：將 `std::fs::write(&script, ...)` 改為 `File::create` + `write_all` + `sync_all`，fd 離開 scope 即關閉，消除寫入後立即 spawn 的 ETXTBSY 競態；不包一層 retry_on_etxtbsy（符合更正）。
+  - Step 3：cargo check 通過（OMMD-WATCH 代跑）。
+  - Step 4：module_lint 末行 OK。
+  - Step 5：git add/commit 完成。
+  - Step 6：本 Reply 已填寫。
+- 所有回報檔案均已 ls 確認存在：tests.rs、handoff 本檔。
+
+## 原 handoff
