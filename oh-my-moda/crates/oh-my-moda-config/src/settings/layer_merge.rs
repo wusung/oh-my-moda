@@ -332,6 +332,7 @@ pub(super) fn merge_paths(
             fail_src = Some(path.display().to_string());
         }
         let mut obj = obj;
+        super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
         origins.record(&obj, &Origin {
             layer: layer.clone(),

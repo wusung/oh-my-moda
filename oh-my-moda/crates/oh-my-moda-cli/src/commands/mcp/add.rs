@@ -1,6 +1,6 @@
 use super::config::{
-    load_scope, parse_env_kv, parse_header_kv, parse_transport, prepare_add, save_scope,
-    scope_location, McpServerConfig, Scope,
+    add_server, parse_env_kv, parse_header_kv, parse_transport, scope_location, McpServerConfig,
+    Scope,
 };
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
@@ -65,8 +65,6 @@ pub(crate) async fn run(
     // OAuth 登入由 `ommd mcp login` 另行處理；這裡不提示也不儲存。
     let cwd = std::env::current_dir().context("failed to get current directory")?;
     let location = scope_location(scope, &cwd);
-    // user scope：寫入只碰新位置（不自動遷移舊檔條目）；重複檢查以含舊檔相容讀取的可見集合為準。
-    let mut servers = prepare_add(scope, &cwd, &location, &name)?;
     let is_stdio = transport == "stdio";
     let (command, url) = if is_stdio {
         (Some(command_or_url.clone()), None)
@@ -74,24 +72,18 @@ pub(crate) async fn run(
         (None, Some(command_or_url))
     };
     let transport_for_print = transport.clone();
-    servers.insert(
-        name.clone(),
-        McpServerConfig {
-            transport,
-            command,
-            url,
-            args,
-            env: env_map,
-            headers,
-            scope: Some(scope.as_str().to_string()),
-            approved: true, // 使用者透過 CLI 明確新增，預設核准
-            rejected: false,
-            client_id,
-            callback_port,
-        },
-    );
-    save_scope(scope, &cwd, &servers)
-        .with_context(|| format!("failed to write MCP server '{}'", name))?;
+    let server = McpServerConfig {
+        transport,
+        command,
+        url,
+        args,
+        env: env_map,
+        headers,
+        client_id,
+        callback_port,
+        ..Default::default()
+    };
+    add_server(scope, &cwd, &name, server)?;
     println!(
         "MCP server '{}' 已新增（scope={}, transport={}, 檔案：{}）",
         name,

@@ -12,6 +12,7 @@ pub mod hooks_gate;
 pub mod idp;
 pub mod mcp;
 pub mod mcp_events;
+pub mod mcp_names;
 pub mod mcpjson_choices;
 pub mod model_policy;
 pub mod model_pricing;

@@ -35,6 +35,6 @@ async fn every_client_is_checked() {
 async fn subagent_and_classifier_are_checked() {
     let s = blocked_settings();
     assert_blocked(crate::tool::agent::default_model(&s).as_ref()).await;
-    let classifier = Classifier::new(&s, Some("moda")).unwrap();
+    let classifier = Classifier::new(&s, "moda").unwrap();
     assert_blocked(classifier.model.as_ref()).await;
 }

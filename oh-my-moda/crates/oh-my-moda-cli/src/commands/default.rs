@@ -171,7 +171,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 "session_id": session_id_out,
                 "model": model_name,
                 "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
-                "tools": effective_tools,
+                "tools": crate::tools::init_tool_names(&effective_tools, &print_agent),
                 "claude_code_version": ommd_version(),
             });
             println!("{}", init);

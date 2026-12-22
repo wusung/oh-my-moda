@@ -8,7 +8,7 @@ use oh_my_moda_agent::subagent::AgentType;
 /// The response is produced by a throwaway agent (see `Agent::forward_subagent`),
 /// so it is shown in the current invocation but is not appended to the main
 /// session conversation history (FR-217-04 / AC-217-03).
-pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, mcp_config: McpConfig) {
+pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_config: McpConfig) {
     // Extract needed args fields before calling load_settings to avoid moving parts of args
     let permission_prompts = args.permission_prompts;
     let safe_mode = args.safe_mode;
@@ -45,7 +45,6 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, mcp_conf
             // Unknown tool - ignore (validation happened earlier)
         }
     }
-    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;

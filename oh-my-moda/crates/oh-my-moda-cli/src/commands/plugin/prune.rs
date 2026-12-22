@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn run(yes: bool, args: &Args, mcp_config: &McpConfig) {
+pub(crate) fn run(yes: bool, args: &Args, _mcp_config: &McpConfig) {
     // Actual plugin pruning logic
     println!("Pruning unused plugins");
     if yes {
@@ -23,7 +23,6 @@ pub(crate) fn run(yes: bool, args: &Args, mcp_config: &McpConfig) {
     agent.register_tool(GlobTool::new());
     agent.register_tool(GrepTool::new());
     agent.register_tool(WebFetchTool::new());
-    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
 
     if agent.loaded_plugins.is_empty() {
         println!("No plugins loaded - nothing to prune");
