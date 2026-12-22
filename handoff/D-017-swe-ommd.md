@@ -8,12 +8,12 @@
 ## 背景（OMMD-WATCH 以 main 150a748ea 核對）
 - `$WT/crates/oh-my-moda-agent/src/skills/tests.rs:55-69` `execute_script_skill_passes_args`：`tempfile::tempdir()` 建臨時目錄 → `write_skill()` 建 skill 目錄 → `std::fs::write(&script, ...)` 寫入 `run.sh` → 設定執行權限 → `load_skill_from_dir()` → `execute_skill()` spawn 執行。
 - 競態：`std::fs::write` 寫入後隨即 spawn，Linux 上寫入 fd / page cache 可能未完全釋放即被 exec，觸發 ETXTBSY（os error 26，Text file busy）。
-- 同檔已有 `retry_on_etxtbsy`（:90 起）輔助函式，但 `execute_script_skill_passes_args` 未使用。
+- **更正（OMMD-WATCH 2026-12-22）**：產品端 `skills.rs:246` 的 `retry_on_etxtbsy` 已由 commit 5e5051946 加入，`execute_skill()`（:302、:306）spawn 時已最多嘗試 5 次，本測試走該路徑，競態實際已處理；`tests.rs:90` 起是該函式的單元測試。本單只為驗證 ommd 能改檔並 commit：請只做測試端 fsync（`File::create`＋`write_all`＋`sync_all`，離開 scope 關閉 fd），不要再包一層 `retry_on_etxtbsy`。
 - 尚無 `docs/acceptance/D-017.md`，驗收條件以下方 Steps 為準。
 
 ## 修正範圍
 僅 `$WT/crates/oh-my-moda-agent/src/skills/tests.rs` 的 `execute_script_skill_passes_args`：
-- 在 `std::fs::write` 之後、spawn 之前，確保寫入已落盤（fsync）並檔案描述符已關閉；或呼叫既有 `retry_on_etxtbsy` 包裝 `execute_skill`；或兩者擇一。
+- 在 `std::fs::write` 之後、spawn 之前，確保寫入已落盤（fsync）並檔案描述符已關閉。
 - 不改動非測試程式碼、不改動其他測試函式、不新增依賴。
 
 ## Steps
