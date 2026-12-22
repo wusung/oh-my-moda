@@ -3,7 +3,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。約 10 秒。
 # 2026-12-23 改寫：原 #1、#2 因真實端點 HTTP 402 而 SKIP、以讀原始碼代替；改用 qa_lib 的 127.0.0.1 stub＋假 HOME 實測，
 # 「歷史」以 stub 實收的請求內容判定，「原會話不變」以檔案位元組比對。#3 另驗沒有分叉、既有會話不變。
-# 4 為 FR-061-02／NFR-061-02「原會話的歷史記錄、狀態與檔案不得被修改」的字面檢查（不是 AC；是否接受由 PM 裁決）。
+# 4 為 FR-061-02／NFR-061-02「原會話的歷史記錄、狀態與檔案不得被修改」的檢查；使用紀錄 runs、last_used_unix 的更新可接受（PM 裁決 2026-12-23），其他欄位或歷史檔有變就 FAIL。
 # C 為對照：同樣流程但不加 --fork-session，#1、#2 用的判定必須轉為不成立。
 set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
@@ -40,7 +40,7 @@ def desc(o): return "原=%s 新=%s（新增 %d 筆）；%s；分叉請求含 %s�
 
 def main():
     c = Case("r"); o = flow(c, "--resume"); check("1a", ok1(o), "AC-061-01 --resume <id> --fork-session：" + desc(o))
-    check("4", o["bytes"], "FR-061-02 分叉後原會話的檔案都沒有被修改=%s；歷史檔不變=%s；記錄檔（<id>.json）被改的欄位：%s" % (o["bytes"], o["hist"], o["diff"] or "無"))
+    check("4", o["hist"] and set(o["diff"] or {}) <= {"runs", "last_used_unix"}, "FR-061-02 除使用紀錄（runs、last_used_unix）外，原會話沒有被修改；檔案完全相同=%s；歷史檔不變=%s；記錄檔（<id>.json）被改的欄位：%s" % (o["bytes"], o["hist"], o["diff"] or "無"))
     # 清單：互動 --resume（非互動不列清單，FR-010-11）
     c.tui("--resume"); c.wait("Enter number"); time.sleep(0.5); s = c.screen()
     li = [l.strip() for l in s.splitlines() if re.match(r"\s*\[\d+\]", l)]
