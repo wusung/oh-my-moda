@@ -132,5 +132,17 @@ fn usage_credits_interactive_mode_only_print_hint() {
     assert!(!out.contains("http"));
 }
 
+/// FR-081-06：`/cost`、`/stats` 是 `/usage` 的別名；`d`／`w` 選視窗。
+#[test]
+fn slash_aliases_and_window() {
+    for name in ["/usage", "/cost", "/stats"] {
+        assert_eq!(parse_slash(name), Some(Window::Day));
+        assert_eq!(parse_slash(&format!("{name} w")), Some(Window::Week));
+        assert_eq!(parse_slash(&format!("{name} all")), Some(Window::Day));
+    }
+    assert_eq!(parse_slash("/usage-credits"), None);
+    assert_eq!(parse_slash("usage"), None);
+}
+
 #[cfg(test)]
 mod acceptance;

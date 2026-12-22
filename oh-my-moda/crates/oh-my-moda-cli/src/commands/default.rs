@@ -337,8 +337,8 @@ fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> St
     String::new()
 }
 
-/// 非互動 `-p` 下的 `/usage` / `/cost` / `/usage-credits` 在本機攔截，
-/// 不發任何網路請求，與互動斜線指令行為一致（AC-081-05）。
+/// 非互動 `-p` 下的 `/usage`／`/cost`／`/stats`／`/usage-credits` 在本機攔截，
+/// 不送模型請求，輸出與互動斜線指令相同（AC-081-05）。
 /// 命中則執行並回傳 `true`，否則回傳 `false`。
 async fn intercept_print_usage(
     prompt_text: &str,
@@ -348,21 +348,15 @@ async fn intercept_print_usage(
     if output_format != "text" {
         return false;
     }
-    match prompt_text.trim() {
-        "/usage" | "/cost" => {
-            commands::usage::run(
-                commands::usage::UsageArgs { detail: false, window: None },
-                active_session.map(|u| u.to_string()),
-            )
-            .await;
-            true
-        }
-        "/usage-credits" => {
-            commands::usage::run_usage_credits(true);
-            true
-        }
-        _ => false,
+    let input = prompt_text.trim();
+    if input == "/usage-credits" {
+        commands::usage::run_usage_credits(true);
+        return true;
     }
+    let Some(window) = commands::usage::parse_slash(input) else { return false };
+    let args = commands::usage::UsageArgs { detail: true, window: Some(window) };
+    commands::usage::run(args, active_session.map(|u| u.to_string())).await;
+    true
 }
 
 /// REQ-037: process `--file` specs before any other work.
