@@ -47,3 +47,20 @@
 ```
 
 單外補充：oh-my-moda/docs/usage.md 設定表的 `accept` 也加註不建議使用。
+
+git log -1 --stat：
+```
+commit ca5cd2354b2310cbd118bab5721af2bf97bf008e
+Date:   Tue Dec 22 23:15:27 2026 +0800
+
+    USAGE-acceptedits: usage.md 加註不建議使用 acceptEdits／accept-auto
+    
+    Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+ docs/usage.md                         | 20 ++++++++++++++------
+ handoff/USAGE-acceptedits-platform.md | 25 +++++++++++++++++++++++++
+ oh-my-moda/docs/usage.md              |  4 ++--
+ 3 files changed, 41 insertions(+), 8 deletions(-)
+```
+
+**Done：** 2026-12-22 23:15
