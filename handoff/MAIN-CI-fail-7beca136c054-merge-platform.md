@@ -28,3 +28,5 @@ d39669712 Revert "Merge pull request #587 from wusung/D-093-swe-20262171"
 驗收證據：
 - ci-result.sh --sha 7beca136c054 --baseline 7beca136c054^1：CI NEWFAIL 2（sa012_output_format ×2）
 - ci-result.sh BASE 50929599009：failed=0
+
+**已合入：** PR #588 3ef15cb2b2731906b7e72c374eba21e670445540（pr_merge.py）
