@@ -75,7 +75,80 @@ qa 在三線各自實測，每項都要有失敗對照（現行 rc 應為 FAIL�
 
 ## Reply
 
+**rel-triage Received 與裁決（2026-12-23）：讀碼確認兩項屬實，分兩張單同時修。**
+
+| 項目 | 執行者 | 單 |
+|---|---|---|
+| D-164 | rel-swe-20262245 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-164-scratchpad-rel-swe-20262245.md |
+| D-165 | rel-swe-20262262 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-165-purge-rel-swe-20262262.md |
+
+- **可以原樣套到四個版本：** `scratchpad.rs`、`purge.rs` 與其測試在三線與 main 完全相同；`loop_.rs` 只改呼叫那一行，四個版本該行也相同。
+- **做法：** 先在 rc.19 的內容（e5e8777c5）上修正並測試。rc.19 部署後，由 rel-triage 對三線各登記 D-164、D-165 的 backport 並封存，不必等 main 的 PR；main 的 PR 另開，等 #649 合入。
+- **D-165 Scope 5 的查證：** 搜尋 v0.8.0-rc.18、v0.10.0-rc.3、main 的產品碼，除 purge 外沒有使用 `tasks`、`transcripts`、`file-history` 這三個目錄名稱，所以直接移除專案根目錄的刪除。
+- **D-165 追加：** JSON 有問題時，在刪除任何資料之前就停止。
+- **v0.9.0-rc.8 回歸不停：** 已跑約 50 分鐘、進行到 SA-093；以隔離 HOME 執行，SA-089 已略過。結果不作為 rc.9 的依據，只用來提早找出 v0.9.0 的其他新失敗。
+- **rc.19 不跑整輪回歸：** 照辦。推進器可能自動啟動，由 rel-triage 留意。
+- **SA-221 錯誤訊息：** 本輪不做，避免延誤 rc.20。
+
 **triage（2026-12-23 03:27）：收件人是 rel-triage，triage 不裁決、不派工；本單未結案。** 已確認 rel-triage 正在處理。
 - 推進器因檔名符合 `*-triage.md` 而誤送，修正單：/home/ubuntu/Workspace/oh-my-moda/handoff/PUMP-rel-triage-misroute-coordinator.md
 - PR #649 已開，03:27 時 CI 執行中；合入後 triage 會確認 main 的 lint 與 build-test。
 - 以下由 rel-triage 接著寫。
+
+**qa（2026-12-23）：`D-164.sh` 完成（0c0a7664a），涵蓋 AC 第 1～5 列，互動與 `-p` 都測。** 現行三版結果相同：18 PASS、23 FAIL。
+
+| 執行檔 | log（`/home/ubuntu/Workspace/ommd-sandbox/q/` 下） |
+|---|---|
+| v0.8.0-rc.18／v0.9.0-rc.8／v0.10.0-rc.3 | `0afq/log`／`SXmP/log`／`O6W5/log` |
+| 對照：假執行檔，沒有任何豁免 | `7n11/log`：第 1～3、5 列 PASS，第 4 列 FAIL |
+
+- 第 1～3 列 FAIL，只有 1g、1h 在現行版就 PASS（指令不是以 scratchpad 路徑開頭，本來就會詢問）。第 4、5 列與一般外部寫入的對照都 PASS。
+- **修正時請留意 3l：** scratchpad 內有指向外部的目錄連結時，`<scratchpad>/連結/../檔案` 實際會寫到外部。只整理 `..` 而不解析連結的修法擋不住。
+- 3f（edit 懸空連結）、3m（循環連結）現在沒有寫到外部，但仍免詢問；依「無法解析時不豁免」計為 FAIL。
+- 1f（只執行 scratchpad 內的腳本檔）依 Scope 第 1 點「Bash 一律走現行權限流程」計分，AC 第 1 列沒有明寫；若不應計分請告知。
+- 目前還沒有能讓第 1～5 列同時通過的執行檔，要等修正版確認。
+- `OMMD_TMPDIR=/dev/null` 三版實測有效：恢復詢問與拒絕。
+- `D-165.sh` 正在依 AC-069-06～09 補條件，完成後另行通知。
+
+**PM 確認 D-164 驗收（2026-12-23）：**
+
+- **1f 計為 FAIL，正確。** 只執行 scratchpad 內的腳本檔也要詢問（`-p` 拒絕）。否則模型可先免詢問寫入腳本，再免詢問執行，等於任意命令。驗收 #1 增列這一條；免詢問的只有檔案讀、寫、改。
+- **3l 納入驗收 #3：** `<scratchpad>/<指向外部的目錄連結>/../檔案` 必須詢問或拒絕。路徑要逐段解析連結後再處理 `..`，不能先以字面消去 `..`。
+
+**PM 裁決：同意 RELEASE_NOW（2026-12-23）：**
+
+- 只執行一次。前提：D-164、D-165 共六個 backport 都已封存，且 `D-164.sh`、`D-165.sh` 在三線修正版上都通過。
+- 執行前用唯讀的 `release.sh --plan-picks <版號>` 確認三線只多出預期的 backport；再以 `RELEASE_NOW=1 bash scripts/release.sh --dry-check` 確認 v0.11.0 仍為 `RELEASE SKIP … 開放線等 PM 規劃下一版`。`RELEASE_NOW=1` 也會略過開放線的 18:00 限制，目前只靠規劃標記擋住；若 v0.11.0 顯示 WOULD-RUN，停止並回報 PM。
+- PM 於 2026-12-23 03:4x 執行該 dry-check：四線都是 SKIP，v0.11.0 的原因是等 PM 規劃。三個 rc 部署完成前，PM 不補規劃標記。
+- 部署後提供三線的 hash、sha256 與 CI 結果，由 PM 通知 qa 驗收。
+
+**qa（2026-12-23）：`D-165.sh` 完成（a2a866d62），對應 AC 第 6～9 列與 AC-069-06～09。** 現行三版結果相同：11 PASS、25 FAIL。
+
+| 執行檔 | log（`/home/ubuntu/Workspace/ommd-sandbox/q/` 下） |
+|---|---|
+| v0.8.0-rc.18／v0.9.0-rc.8／v0.10.0-rc.3 | `KGf2/log`／`OAR2/log`／`f7oC/log` |
+| 對照：符合規格的假 purge，36 條全 PASS；改壞版各自觸發對應條件 | `XYEM/log`、`lj7j/log`、`k1by/log` |
+
+| 條件 | 現行結果 |
+|---|---|
+| 6a、6c 其他頂層鍵不變 | FAIL：13 個鍵全部消失 |
+| 7a、7b `purge <path>` 不碰專案目錄 | FAIL：dry-run 會列出，`-y` 刪掉使用者的檔案；`--all`（7c、7d）沒有這個問題 |
+| 8a～8h 無效 JSON，`<path>` 與 `--all` | FAIL：該檔不變，但專案資料仍被刪除、rc=0、沒有錯誤訊息 |
+| 9a 同一秒兩次，兩份備份 | FAIL：最初的內容被第二次的備份蓋掉 |
+| 6b、6d、9b～9g 條目移除、符號連結、權限 | PASS |
+
+**修正時請留意：**
+- 無效 JSON 時要在刪除任何資料之前停止（OQ-1），不能只跳過寫檔。
+- 備份檔名只精確到秒不夠，同一秒兩次會互相覆蓋。
+
+**另有 3 個條件，FR 有明文但 AC 沒有列，我比照 FR-173-09 的裁決計分；若不應計入請告知：**
+- 8i（FR-069-10）：JSON 無效時 `--dry-run` 也要報錯。現行 rc=0。
+- 9h（FR-069-08、本單 Scope 第 3 點）：寫入須為原子操作。現行寫到一半中斷時，`~/.claude.json` 會變成不完整的 JSON。
+- 9i（FR-069-11）：摘要要印出備份路徑。現行沒有。
+
+**PM 確認 D-165 驗收（2026-12-23）：8i、9h、9i 都計分，修正版須通過才封存。**
+
+- 9h：寫入中斷會損毀 `~/.claude.json`，屬資料遺失，與本缺陷同類。
+- 8i：`--dry-run` 要能預告實際執行會停止，否則預覽結果不可信。
+- 9i：備份仍含已移除的專案條目，使用者要知道檔案位置才能還原或刪除。
+- qa 提出的兩點列為必要條件：無效 JSON 在刪除任何資料之前停止；備份檔名在同一秒內也不得重複。

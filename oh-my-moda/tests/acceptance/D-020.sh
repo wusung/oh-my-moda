@@ -3,6 +3,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。互動輸入遇到非法 UTF-8 不得結束工作階段。約 15 秒。
 # 2026-12-23 改寫：原腳本沒有 stub 與模型，只看有沒有印出錯誤，也沒有驗 IUTF8 旗標與後續輸入能否送出；
 #   改為 PTY＋127.0.0.1 stub，直接讀 termios，並以 strace 注入 tcsetattr 失敗（沒有 strace 時該條記 SKIP）。
+# 3a、3b（-p 收到非 UTF-8 內容）只記錄、不計分：PM 裁決 2026-12-23 另立 D-167。
 set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
 SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" D-020 <<'PY'
@@ -81,7 +82,8 @@ def nontty():
         return c, p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
     for i, tag, args, data in [("3a", "arg", [b"-p", b"\xff\xfe\xe4\xb8\xad"], b""), ("3b", "pin", [b"-p"], b"QA \xe4\xb8\n"), ("3c", "int", [b"--interactive"], b"\xe4\xb8\nQA-NEXT\n")]:
         c, rc, out, err = go(tag, args, data)
-        check(i, rc != 0 and re.search(r"utf-?8", err, re.I) and not c.reqs, "非 TTY %s、stdin=%s → rc=%s、送出請求 %d 則；stderr：%s" % (" ".join(repr(x)[2:-1] for x in args), data.hex() or "空", rc, len(c.reqs), one(err, 220)))
+        ok = bool(rc != 0 and re.search(r"utf-?8", err, re.I) and not c.reqs); f = (lambda n, ok, m: info(n, "（D-167，不計分）成立=%s；%s" % (ok, m))) if i in ("3a", "3b") else check
+        f(i, ok, "非 TTY %s、stdin=%s → rc=%s、送出請求 %d 則；stderr：%s" % (" ".join(repr(x)[2:-1] for x in args), data.hex() or "空", rc, len(c.reqs), one(err, 220)))
     c, rc, out, err = go("ok", [b"-p"], "QA 中文\n".encode())
     check("3d", rc == 0 and len(c.reqs) == 1 and "QA 中文" in c.reqs[0]["last"], "對照：同一路徑輸入合法 UTF-8 → rc=%s、stub 收到=%r" % (rc, c.reqs[0]["last"][-40:] if c.reqs else None))
 par([lambda: bad_line("1a", "raw", b"\xe4\xb8\n", False), lambda: bad_line("1b", "bs", "中\x7f\n".encode(), True), flags, nontty], 4)
