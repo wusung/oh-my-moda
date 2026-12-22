@@ -13,3 +13,21 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+```
+RUN 51077191064 commit=ea891abed665959e60ab59fb6c1b16cd1110b46d branch=SA-305-swe-20262211
+JOB changes success
+JOB build-test success
+JOB deps success
+JOB scripts-e2e success
+JOB fmt success
+JOB windows-build success
+JOB lint success
+JOB release-bin skipped
+CI ERROR main 最近 100 個 push run 中沒有 e77209963cfc 祖先且有 build／test 結果的 run，無基準
+--- 不帶基準
+CI PASS 51077191064
+```
+報告 commit 18ef8a27b；教學 commit 421af8a78；worktree 與分支在收尾前已不存在，沒有可清理的項目。
+
+**收尾完成：** 2026-12-23 05:05:35

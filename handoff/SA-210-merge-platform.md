@@ -58,3 +58,5 @@
 - `SA-255.sh`：#4（無建議清單）PASS；1a、1b FAIL，已部署的 v0.10.0-rc.3 也同樣 FAIL。原因是腳本使用 `--permission-prompts auto`，棄用警告使啟動訊息多一行，與本 PR 無關。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #653 365d70e4fa6046403bce7defd18e6f7766ac494c（pr_merge.py）
