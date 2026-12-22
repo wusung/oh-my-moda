@@ -2,12 +2,29 @@
 **PR:** #643 https://github.com/wusung/oh-my-moda/pull/643
 **分支：** D-141-swe-20262253
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-141-swe-20262253
-**Head：** fe7c3baad9179d4bb402ff8789674c5fec70ec9a
+**Head：** 734e724c9d01779c0bf0a5832223d69df849b327
 **標題：** D-141、D-142: sandbox 內層區段須為物件，設定鍵改認 camelCase
-**開立：** task_pr.py 2026-12-23 02:01:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 04:34:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 修正兩個 sandbox 設定缺陷：專案設定可用陣列蓋掉使用者的限制（D-141），以及四個設定鍵沒有作用（D-142）。
+
+**Task ID：** D-141（含 D-142）
+**分支：** D-141-swe-20262253
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-141-swe-20262253
+
+## 本次更新（734e724c9）
+
+前一版（fe7c3baad）與 main 衝突，這次併入 main 解決，沒有改變本任務的行為。
+
+- **衝突：** SA-311（#627）與本任務改到 `Settings::from_obj` 開頭的同兩行。兩者都保留，順序是鍵名正規化、`hook_on_failure::drop_invalid`、分段解析，與 `merge_paths` 一致。
+- **測試呼叫：** SA-311 的 `hook_on_failure/tests.rs` 改用 `read_managed` 的新簽名（多一個 `warnings` 參數）。
+- **筆記：** 從 `oh-my-moda/docs/notes/swe/` 移到 `docs/notes/swe/D-141.md`，並補上本輪紀錄。
+
+```
+734e724c9 D-141: 併入 main，解 settings.rs 與 SA-311 的衝突
+fe7c3baad D-141: sandbox 內層區段須為物件，設定鍵改認 camelCase（含 D-142）
+```
 
 ## 問題與原因
 
@@ -28,10 +45,18 @@
 - `ommd sandbox --enable`／`--disable` 改為在 stderr 報錯，結束碼 1，不寫檔案。
 - `ommd sandbox` 註明「只檢查命令文字，不是 OS 層隔離」，並把設定檔警告印到 stderr。
 
-## 測試
+## 驗收條件與測試
 
-- 新增 `d141_sandbox_settings.rs`：10 項端到端測試，由設定檔載入並經 `ommd -p` 呼叫 Bash。修正前 9 項失敗，修正後全過。
-- 本機 `cargo check --workspace --tests` 通過。`cargo test --workspace --no-fail-fast` 為 2208 passed、2 failed：`sa201_paste_collapse` 有 2 項在機器高負載時終端逾時，單獨重跑 3 輪全過。
+以下測試都在 `d141_sandbox_settings.rs`（10 項端到端測試，由設定檔載入並經 `ommd` 執行檔）或 `settings/sandbox/tests.rs`：
+
+- 三個內層區段的 `[]` 與多元素陣列，在專案、local、使用者、`--settings`、managed 五種層都被擋下，且 stderr 有警告。
+- 四個鍵的兩種寫法都生效；跨層混用時照合併規則生效。
+- `--enable`／`--disable` 結束碼 1，不宣稱成功，檔案不變。
+
+併入 main 後的本機結果：
+
+- `cargo check --workspace --tests` 通過，module lint 通過。
+- 全 workspace 測試 2310 passed、0 failed、4 ignored。分成 `-p oh-my-moda-cli` 與 `--workspace --exclude oh-my-moda-cli` 兩組執行，都加 `--no-fail-fast`。
 
 ## 合併注意
 

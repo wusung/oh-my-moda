@@ -97,7 +97,7 @@ else   # PA 與 SA-305.sh（AC-287-13）相同，改一處要改兩處
   PA="Call these tools in order, one call per step: (1) ListMcpResourcesTool with input {\"server\":\"t\"}. (2) mcp__t__echo with input {\"text\":\"one\"}. (3) mcp__t__echo with input {\"text\":\"two\"}. (4) ReadMcpResourceTool with input {\"server\":\"t\",\"uri\":\"res://d036\"}. (5) mcp__t__boom with input {}. Do not use tools of server lz. Then print every tool result verbatim."
   PB="Call this tool exactly once: (1) mcp__t__slow with input {}. Then print the tool result or error verbatim."
 fi
-outA=$(timeout 100 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/a.json" --output-format stream-json --verbose \
+outA=$(timeout "${D036_TIMEOUT:-100}" "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/a.json" --output-format stream-json --verbose \
   "$PA" </dev/null 2>&1 | head -400)
 sleep 2; jA=$(grep '^{' <<<"$outA"); aliveA=$(alive); psA=$(pgrep -af "$W/srv.py" | head -3)
 rx=$(cat "$W/a.log" 2>/dev/null)
@@ -138,7 +138,7 @@ if [ "$r_echo" -ge 1 ] && [ "$r_res" -ge 1 ] && [ "$r_boom" -ge 1 ] && [ "$r_ls"
 else ng 2 "echo=$r_echo res=$r_res boom(is_error true)=$r_boom 清單（$LS）=$r_ls"; grep '"type":"tool_result"' <<<"$jA" | cut -c1-300; fi
 
 # Run B：逾時（MCP_TIMEOUT／MCP_TOOL_TIMEOUT=3000 ms）與 url-only server
-outB=$(MCP_TIMEOUT=3000 MCP_TOOL_TIMEOUT=3000 timeout 100 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/b.json" --output-format stream-json --verbose \
+outB=$(MCP_TIMEOUT=3000 MCP_TOOL_TIMEOUT=3000 timeout "${D036_TIMEOUT:-100}" "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/b.json" --output-format stream-json --verbose \
   "$PB" </dev/null 2>&1 | head -400)
 jB=$(grep '^{' <<<"$outB"); sleep 2; aliveB=$(alive); psB=$(pgrep -af "$W/srv.py" | head -3); slowB=$(grep -c SLOW-START "$W/b.log" 2>/dev/null); pkill -f "$W/srv.py" 2>/dev/null
 
@@ -168,12 +168,14 @@ skip 4 "原始碼證據，未黑箱：rg -n '#\[tokio::test\]' crates/oh-my-moda
 # 真實模型對此模糊提示偶爾不用 mcp 工具（rc.8 重驗首跑 1 次），最多嘗試 2 次；印出嘗試次數
 for try5 in 1 2; do
   rm -f "$W/c.log"
-  outC=$(timeout 80 "$BIN" --mcp-config "$W/c.json" --permission-mode bypassPermissions -p "call tool echo on server t with text hi" </dev/null 2>&1 | head -200)
+  outC=$(timeout "${D036_TIMEOUT:-80}" "$BIN" --mcp-config "$W/c.json" --permission-mode bypassPermissions -p "call tool echo on server t with text hi" </dev/null 2>&1 | head -200)
   grep -q 'ECHO-D036:hi' <<<"$outC" && grep -q '"name":"echo"' "$W/c.log" 2>/dev/null && break
 done
 if grep -q 'ECHO-D036:hi' <<<"$outC" && grep -q '"name":"echo"' "$W/c.log" 2>/dev/null; then ok 5 "回覆含 ECHO-D036:hi，server 收到 tools/call echo（第 $try5 次嘗試）"
 else ng 5 "回覆或 server 紀錄不符"; echo "$outC" | tail -10; cat "$W/c.log" 2>/dev/null | tail -5; fi
 
+# 真實模型回 HTTP 429 時標出，供判讀（上面的 FAIL 可能是額度造成，不是產品）
+grep -qE 'HTTP 429|rate_limit_error' <<<"$outA$outB$outC" && echo "INFO 429 真實模型的 Run A／B／5 出現 HTTP 429"
 pkill -f "$W/srv.py" 2>/dev/null
 
 # Run D（127.0.0.1 stub，確定性）：stub 呼叫 t 的 slow；server 為 linger-noterm（不理會 stdin EOF、忽略 SIGTERM）

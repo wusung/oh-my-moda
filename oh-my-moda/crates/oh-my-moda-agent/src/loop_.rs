@@ -419,7 +419,7 @@ impl AgenticLoop {
             return ToolPermission::Deny(reason);
         }
         // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）。
-        let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, arg.as_deref());
+        let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &cwd);
         match oh_my_moda_config::permission::decide(
             mode,
             prompts,
@@ -1037,7 +1037,7 @@ impl AgenticLoop {
                 })
                 .await
         } else {
-            model.generate(formatted_prompt, Some(tool_definitions.to_vec())).await
+            crate::stream_status::generate(model, formatted_prompt, tool_definitions.to_vec(), self.render_tool_events).await
         }
     }
 

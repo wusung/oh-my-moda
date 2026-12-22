@@ -1,7 +1,7 @@
 # REQ-302：技能與自訂命令的內嵌 shell 與變數
 
-**狀態：** 草稿（SA，2026-12-23），待 PM 採用。
-**相關：** REQ-291（Skill 工具與參數展開，D-103）、REQ-296（`-p` 斜線指令）、REQ-113（`PreSkillShellCommand` hook，依賴本 REQ）、REQ-153（權限）、REQ-165（`allowed-tools` 來源限制）、REQ-294（Bash 輸出上限）。
+**狀態：** 已採用（PM，2026-12-23），OQ 已裁決。**任務：** SA-331。
+**相關：** REQ-304（唯讀 Bash，D-172）、REQ-293（資料夾信任，D-114）、REQ-291（Skill 工具與參數展開，D-103）、REQ-296（`-p` 斜線指令）、REQ-113（`PreSkillShellCommand` hook，依賴本 REQ）、REQ-153（權限）、REQ-165（`allowed-tools` 來源限制）、REQ-294（Bash 輸出上限）。
 
 # 功能描述
 技能本文可用 `` !`命令` `` 或 ` ```! ` 區塊，在送給模型前先執行命令並換成輸出；也可用變數取得技能目錄、會話 ID 等。管理者可用 `disableSkillShellExecution` 關閉執行。
@@ -28,6 +28,10 @@
 | S10 | `grep` 沒有符合（結束碼 1） | 不算失敗，得到 S5 的文字 |
 | S11 | `disableSkillShellExecution: true`（專案層） | 換成 `[shell command execution disabled by policy]`，技能照常送出 |
 | S12 | managed 為 `true`、local 為 `false` | 仍停用 |
+| S19 | 使用者層 `true`、專案層 `false` | 停用：專案不能取消使用者的設定 |
+| S20 | 使用者層 `false`、專案層 `true` | 停用 |
+| S21 | 使用者層或專案層 `true`、local 層 `false` | 執行：local 可取消 |
+| S22 | 專案層 `false`、local 層 `true` | 停用 |
 | S13 | 模型以 `Skill` 工具呼叫，命令未獲准 | 工具結果 `is_error: true`，文字同 S7；會話繼續 |
 | S14 | `` !`echo $ARGUMENTS` ``，參數 `a;id` | 先代入參數再執行：`id` 也被執行（唯讀命令） |
 | S15 | `${CLAUDE_SKILL_DIR}`、`${CLAUDE_SESSION_ID}`、`${CLAUDE_PROJECT_DIR}`、`${CLAUDE_EFFORT}` | 換成技能目錄、會話 ID、專案目錄、effort 值；`$HOME` 保留原文 |
@@ -55,41 +59,46 @@
 - **FR-302-06 中止的呈現**：
   - 使用者以 `/<名稱>` 觸發：不送請求，顯示 `Shell command permission check failed for pattern "…": <原因>` 或 `Shell command failed for pattern "…": <輸出>`；`-p` 結束碼 1，互動模式回到輸入。
   - 模型以 `Skill` 觸發：相同文字作為 `is_error` 的工具結果，會話繼續。
-- **FR-302-07 `disableSkillShellExecution`**：任何一層設定檔可設；managed 為 `true` 時其他層不能改回。啟用時每個命令換成 `[shell command execution disabled by policy]`，技能照常送出。適用使用者、專案、外掛與 `--add-dir` 來源的技能與自訂命令；內建與 managed 技能不受影響。非布林值在 managed 層視為 `true` 並警告，其他層忽略並警告（ommd 自訂）。
+- **FR-302-07 `disableSkillShellExecution`**：任何一層設定檔可設，依序判定（S12、S19～S22）：managed 為 `true` → 停用；否則 local 有設 → 以 local 為準；否則使用者層或專案層任一為 `true` → 停用；其餘 → 執行。`--settings` 的優先序 CC 未測，ommd 視同 local 之上的一層。啟用時每個命令換成 `[shell command execution disabled by policy]`，技能照常送出。適用使用者、專案、外掛與 `--add-dir` 來源的技能與自訂命令；內建與 managed 技能不受影響。非布林值在 managed 層視為 `true` 並警告，其他層忽略並警告（ommd 自訂）。
 - **FR-302-08 變數**：支援 S15 的四個變數，名稱沿用 `CLAUDE_`，讓既有技能不必修改；外掛技能另支援 `${CLAUDE_PLUGIN_ROOT}`、`${CLAUDE_PLUGIN_DATA}`。`allowed-tools` 的 Bash 規則也代入同一組變數。其他 `$名稱` 保留原文。
 - **FR-302-09 具名參數**：支援 frontmatter `arguments`，依序對應。依 S17，參數以 shell 引號規則切分，沒有對應參數的索引保留原文。`$ARGUMENTS`、`$N` 與附加規則仍以 REQ-291 FR-291-11 為準。
-- **FR-302-10 信任**：互動模式在資料夾信任（REQ-293）完成前，不執行專案技能的內嵌命令。
+- **FR-302-10 信任**（ommd 自訂的呈現方式）：
+  - 互動模式在資料夾未受信任時（REQ-293），不執行專案技能與專案自訂命令的內嵌命令。每個命令換成 `[shell command not run: this folder is not trusted]`，技能照常送出，並在畫面顯示一行說明。使用者層、內建與 managed 技能不受影響。
+  - `-p` 沒有信任詢問，依 FR-302-04 的權限判定執行。
 - **FR-302-11 hook 接點**：REQ-113 的 hook 位於權限判定之後、執行之前。REQ-113 尚未實作時不影響本 REQ。
-- **FR-302-12 auto 模式**：需要核准的命令也依 FR-302-04 中止。CC 改由模型自行執行的做法不納入，列為刻意差異，見 OQ-2。
+- **FR-302-12 auto 模式**：需要核准的命令也依 FR-302-04 中止。CC 改由模型自行執行；這是**暫時差距**，D-133 完成後補上。
 
 # 非功能需求（NFR）
 - NFR-302-01：互動模式執行期間可用 Esc 中止，並清除子程序。
 - NFR-302-02：debug log 記錄技能名稱、命令、判定結果與耗時，不記錄輸出內容。
 
 # 驗收條件（AC）
-以隔離 HOME 與本機 stub，檢查送出的請求。
+以隔離 HOME 與本機 stub，檢查送出的請求。D-172 完成前，`echo`、`grep` 等唯讀命令在預設模式會被拒，所以除非條目另有說明，測試技能一律加上 `allowed-tools: Bash(echo *), Bash(grep *)`；S6（沒有 `allowed-tools` 也執行）等 D-172 合入後才驗。
 - AC-302-01：S1～S5 各一次 → 請求中的本文與表中結果相同。
 - AC-302-02：`touch zz`，預設模式 → 沒有請求，`zz` 不存在，結束碼 1，訊息含命令原文；加上 `allowed-tools: Bash(touch *)` → 執行並送出。
 - AC-302-03：deny `Bash(echo *)` 且 `allowed-tools` 允許 → 中止。
 - AC-302-04：第一個命令允許、第二個不允許 → 兩個都沒有執行。
 - AC-302-05：`exit 3` → 中止且顯示輸出；`grep` 無符合 → 照常送出。
-- AC-302-06：`disableSkillShellExecution: true` → 本文為停用文字，命令沒有執行（以寫檔命令加 bypassPermissions 確認）。managed `true`＋local `false` → 仍停用。
+- AC-302-06：`disableSkillShellExecution: true` → 本文為停用文字，命令沒有執行（以寫檔命令加 bypassPermissions 確認）。S12、S19～S22 的組合各執行一次 → 與表中結果相同。
 - AC-302-07：stub 回傳 `Skill` 呼叫，技能含未獲准命令 → 工具結果 `is_error: true`，會話繼續到下一次請求。
 - AC-302-08：命令輸出含 `` !`touch p1` ``、參數值為 `` !`touch p2` ``，bypassPermissions → `p1`、`p2` 都不存在，兩段文字原樣出現在本文。
 - AC-302-09：`` !`echo $ARGUMENTS` ``、`allowed-tools: Bash(echo *)`、參數 `a;touch p3` → 判定對象是代入後的完整命令，中止，`p3` 不存在。
 - AC-302-10：S15～S18 各一次 → 與表中結果相同。
 - AC-302-11：命令 `sleep 300`（bypassPermissions），逾時設 2 秒 → 中止，沒有殘留程序。
 - AC-302-12：外掛技能與自訂命令（`.claude/commands/`）各執行一次 AC-302-01、AC-302-06。
+- AC-302-13（pty）：未受信任的資料夾，專案技能含 `` !`touch p4` `` 且 `allowed-tools` 允許 → `p4` 不存在，請求中的本文為 FR-302-10 的替代文字；使用者層的相同技能 → 執行。
 
 # 不做
 - frontmatter `shell: powershell`；`-p` 或互動模式一次疊加多個技能。
 
-# 開放問題（OQ）
-- **OQ-1（PM）**：排序。REQ-113（SA-122）沒有內嵌 shell 就無法驗收；SA 建議先做本 REQ，SA-122 改為依賴它。
-- **OQ-2（PM）**：auto 模式是否照 CC 改由模型執行。SA 建議先中止（較嚴格、範圍較小），等 REQ-289 的 auto 模式穩定後再評估。
+# 已裁決（PM，2026-12-23）
+- **OQ-1**：先做本 REQ；SA-122（REQ-113）依賴 SA-331。
+- **OQ-2**：auto 模式先中止，列為暫時差距，D-133 完成後補（FR-302-12）。
 
 # 建議里程碑
-開放線，P2，M。前置 D-103（Skill 工具與參數展開）。
+開放線，P2，M。前置 D-103（Skill 工具與參數展開）、D-114（資料夾信任，FR-302-10 需要）。
 
 # 變更紀錄
 - 2026-12-23：初版。來源：官方文件巡檢（README「待下輪查證」的 `disableSkillShellExecution`）與 CC 2.1.356 實測。
+- 2026-12-23：PM 採用並裁決 OQ-1、OQ-2。補測設定層衝突（S19～S22），修訂 FR-302-07、FR-302-10、FR-302-12 與 AC 前提，新增 AC-302-13。
+- 2026-12-23：依 PM 裁決，SA-331 也等 D-114；刪除 FR-302-10 的過渡行為，AC-302-13 改為無條件驗收。

@@ -77,3 +77,66 @@
 - **重測：** `5595c6c62` 先前在共用編譯目錄測試，可能連到別條線的舊 crate。由 rel-swe-20262245 在 D-164 的 v0.10.0 完成後強制重編並重跑完整測試，通過才封存。
 - **與 rc.4 的順序：** 若 #653 在 v0.10.0-rc.4 出版前合入，就立即以合併 sha 登記，與 D-164、D-165 一起封存、進同一個 rc；沒有封存就出版，v0.10.0 會因衝突失敗（推送前停止，不影響 v0.8.0、v0.9.0）。若合入較晚，則進下一個 rc。
 - **D-137／SA-043 測試修正：** 執行者正在重跑 D-164，開 PR 會讓分頁被關閉，等 D-164 交件後再放行。兩份內容都已在 v0.10.0-rc.3。
+
+**`SA-210.sh` #5 判定（rel-triage 2026-12-23 05:08，回覆 lead）：驗收腳本的 stub 不適用 v0.10.0，不是產品缺陷，main 沒有這個問題，不需要派 swe。**
+
+| 問題 | 答案 |
+|---|---|
+| 執行檔 | 合併版 `prep/v0.10.0-rc4-combined` `c77535782`（rc.3＋D-164＋D-165＋SA-210），sha256 前 16 碼 `339da3668ba8ea1f` |
+| 次數 | 新版腳本跑 5 次，#5 每次都 FAIL（工作中 1 列、完成後 1 列，預期 0） |
+| 範圍 | 只在 v0.10.0 合併版。對照用的 main 系執行檔是 D-152 分支（不含 SA-210 新格式），第二回合立即回覆、完成後 0 列；swe-20262246 在 #653 分支跑也只有 #12 FAIL。沒有用 `365d70e4f` 之後的 main 執行檔直接重跑 |
+| log | `/tmp/d164-logs/r2/`：`qa-rc4-SA-210-new.log`、`qa-rc4-SA-210-new2.log`、`s5-rc4-{1,2,3}.{log,tl}`（`.tl` 為畫面時間軸）、`s5-main152.{log,tl}` |
+
+失敗時的畫面（`s5-rc4-1.tl`）：第一回合已正常結束，剩下的進度列屬於第二回合。
+
+```
+· Mapping… (0s · ↓ 2 tokens)                                      第一回合進行中
+✻ Fueled for 9s · done 5:00 AM ｜ · Cruising…                     第一回合完成，第二回合開始
+✻ Fueled for 9s · done 5:00 AM ｜ ✻ Cruising… (3s · ↓ 7 tokens)   #5 在這段時間擷取
+```
+
+成因（stub 收到的第二個請求，`log/slow.jsonl`）：
+
+| 執行檔 | 第二個請求的使用者文字 | stub 回應 |
+|---|---|---|
+| v0.10.0 合併版 | `ask-slow SLOW-BEGIN … SLOW-END typed-while-busy` | 又比對到 `ask-slow`，再回 9 秒慢回應 |
+| main 系對照 | `typed-while-busy` | 立即回覆 |
+
+v0.10.0 不含 D-077，多回合歷史會併成一則使用者文字，這是該線既有的行為。
+
+**backport 改以 rc.4 為基底（rel-triage 2026-12-23 05:46，交 rel-swe-20262245 執行）：**
+
+- 不刪除、不重開分支。在 `/home/ubuntu/Workspace/oh-my-moda-wt/365d70e4fa60-backport-v0.10.0` 執行 `git merge --no-edit v0.10.0-rc.4`（只合併這個 tag，不合併 main）。
+- 驗收：沒有衝突；`git rev-parse HEAD^{tree}` 為 `eada8f43631ae96323db39501d459ec18b92ba57`；`git status --short` 為空。tree 與已測的合併版 `c77535782` 完全相同，所以沿用該次結果（2111 passed、0 failed；`D-164.sh` 41、`D-165.sh` 36 PASS；`SA-210.sh` 14 PASS、#12 屬 SA-303），不重測。tree 不同就停下回報。
+- 不執行 `--seal`、不 push、不開 PR。完成後通知 rel-triage。
+- 之後：PM 把 `365d70e4fa60` 改回 v0.10.0 → rel-triage 封存 → `--plan-picks 0.10.0` 只能有 SA-210 的 backport → 由推進器出 rc.5。
+
+**備妥與封存裁決（rel-triage 2026-12-23 05:50）：HEAD `97ddfaee0`，核對通過，尚未封存。**
+
+- tree `eada8f43631a`，與已測合併版 `c77535782` 相同；含 v0.10.0-rc.4、未合併 main；相對 rc.4 只多 `04b9ddbfa` 一個非合併 commit。
+- **封存例外：** 驗收腳本 `SA-210.sh` 相對 rc.4 為 +172 −144，超過單檔 300 行上限。lead 同意以 `--allow-sensitive` 封存，**只限 head `97ddfaee0`**，分支再有變動就不適用。
+- **例外的依據（lead 核對）：** 沒有改到 `scripts/`、`.claude/`、`.github/`、`build.rs`、`Cargo.lock`；該腳本內容與 main 的 `365d70e4f` 相同；產品碼等於已測的 `5595c6c62` 加上 rc.4 的 D-164、D-165。這 316 行大多是 main 上先前的 SA-210 與 qa 提交，#653 本身只改 +6 −5。
+- **驗收用腳本：** 本分支內的 `SA-210.sh` 沒有 qa 的 stub 修正，#5 仍會 FAIL；驗收一律用 main 上修正後的版本（`a01d181cf`）。
+- **時機：** PM 在六張 PR 合入後一次改計畫，同時把 `365d70e4fa60` 改回 v0.10.0；改完立即封存。
+
+**已封存（rel-triage 2026-12-23 05:53）：** PM 於 `02dd36323` 把 `365d70e4fa60` 改回 v0.10.0 後，以 `--allow-sensitive` 封存 `97ddfaee022c`。
+
+- `--plan-picks`：v0.8.0、v0.9.0 為 `picks=0`；v0.10.0 有 SA-210 的 backport（取代 `365d70e`），沒有 REJECT，但多了尚未改歸線的 #655（D-105，`a9d94c61eb6f`），已請 PM 改歸 v0.11.0。
+- rc.5 出版前要再核對一次，只能有 SA-210。最早 07:43 由推進器自動出版；出現新的 `REGRESS-*-triage.md` 時可能提早。
+- #630、#631、#623、#642 改為 rc.5 部署後再合入，避免在改歸線前跟著出版。
+- **05:55 複核：** PM 於 `cd7384c10` 補上 `a9d94c61eb6f@0.11.0`。`--plan-picks` 實跑：v0.8.0、v0.9.0 為 `picks=0`，v0.10.0 為 `picks=1 reverts=0`；#655、#656、#635 都列為不屬本線。
+
+**處置：**
+- **請 qa：** `SA-210.sh` 的 stub 改以最後一段輸入判斷（例：文字以 `typed-while-busy` 結尾就回 `OTHER-REPLY`），條件不放寬；在合併版執行檔與 main 上都要通過。#12 左右鍵屬 SA-303，不在此列。
+- **合併測試結果（`c77535782`，強制重編）：** 完整測試 2111 passed、0 failed；`D-164.sh` 41 PASS、`D-165.sh` 36 PASS，都是 0 FAIL。
+- **進版：** rc.4 只出 D-164、D-165，不等 SA-210。rc.4 部署後，backport 要改以 rc.4 為基底重開；qa 改好腳本並通過後，由 PM 把 `365d70e4fa60` 改回 v0.10.0，再封存、出下一個 rc。
+
+**qa（2026-12-23）：`SA-210.sh` 的 stub 已修正（a01d181cf），#5 在合併版與 main 都通過。**
+
+- 改法：只看最後一段輸入，其中有多個關鍵字時以最後出現的為準；`typed-while-busy` 回 `OTHER-REPLY`。所有判定條件都沒有改。
+- 兩個執行檔結果相同：14 PASS、1 FAIL、1 SKIP。FAIL 是 #12，只有左右鍵移動游標不符（SA-303）；SKIP 是 #10（cargo test）。
+
+| 執行檔 | sha256 前 16 碼 | log |
+|---|---|---|
+| v0.10.0 合併版 `c77535782` | `339da3668ba8ea1f` | `/home/ubuntu/Workspace/ommd-sandbox/q/8HUV/log` |
+| main `c8038656a`（CI run 51167844894，含 #653） | `1dc82dccdb6faab4` | `/home/ubuntu/Workspace/ommd-sandbox/q/et1T/log` |
