@@ -40,6 +40,38 @@ direct()    { printf '%s\n' "$2" > "$R/oh-my-moda/crates/oh-my-moda-cli/src/$1";
 
 
 ########################################################################
+echo "== ARG 參數檢查（RELEASE-unknown-arg：--help／未知參數不取鎖、不合併、不推送）"
+fresh arg
+task ZT-901 swe-1 zt901.rs "A v1"   # 有可出版的任務：未檢查參數時會真的出 rc.1
+argrun() { local e="$G/arg.err"; OUT=$(cd "$R" && RELEASE_MIN_INTERVAL=0 bash "$R/scripts/release.sh" "$@" 2>"$e"); ARC=$?; ERR=$(cat "$e"); echo "    \$ release.sh $* → exit $ARC"; }
+nolock()  { [ ! -e "$R/docs/coordination/.release.lock" ]; }
+nopush()  { [ ! -s "$G/push.log" ] && [ ! -s "$G/ci.log" ] && [ ! -s "$G/deploy-ci.log" ]; }
+for a in --help -h; do
+  s0=$(snap); argrun "$a"; s1=$(snap)
+  chk "ARG $a exit 0"                                       eq "$ARC" 0
+  chk "ARG $a 印用法"                                       out_has "用法：release.sh"
+  chk "ARG $a 不取出版鎖"                                   nolock
+  chk "ARG $a 不合併／不打 tag／不寫檔（snap 不變）"        eq "$s0" "$s1"
+  chk "ARG $a 不推送、不跑 CI、不部署"                      nopush
+  chk "ARG $a 沒有 rc tag"                                  no_tag v0.2.0-rc.1
+done
+for a in --xyz "--plan-picks foo" "--promote --xyz" "--lines extra"; do
+  s0=$(snap); argrun $a; s1=$(snap)
+  chk "ARG $a exit 2（非 0）"                               eq "$ARC" 2
+  chk "ARG $a stderr 報錯"                                  grep -qF "RELEASE ERROR 不認得的參數：$a" <<<"$ERR"
+  chk "ARG $a stdout 無輸出"                                eq "$OUT" ""
+  chk "ARG $a 不取出版鎖"                                   nolock
+  chk "ARG $a 不合併／不打 tag／不寫檔（snap 不變）"        eq "$s0" "$s1"
+  chk "ARG $a 不推送、不跑 CI、不部署"                      nopush
+  chk "ARG $a 沒有 rc tag"                                  no_tag v0.2.0-rc.1
+done
+s0=$(snap); argrun --plan-picks 0.2.0; s1=$(snap)
+chk "ARG --plan-picks 0.2.0 照常（exit 0、唯讀、不取鎖）" bash -c '[ "$1" = 0 ] && [ "$2" = "$3" ] && [ ! -e "$4" ]' _ "$ARC" "$s0" "$s1" "$R/docs/coordination/.release.lock"
+chk "ARG --plan-picks 0.2.0 有 PLAN-PICKS 輸出"           out_has "PLAN-PICKS"
+argrun
+chk "ARG 無參數照常出版 rc.1"                             last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+
+########################################################################
 echo "== C1 開放線 rc.1＝切 release 分支（計畫排除 → 切分支時 revert）"
 fresh c1
 task ZT-901 swe-1 zt901.rs "A v1"; task ZT-902 swe-1 zt902.rs "B v1"
