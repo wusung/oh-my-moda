@@ -69,3 +69,8 @@ log：`/tmp/d164-logs/d137/`。裁決與「rel-triage 放行開 PR：」出現�
 - 三個假值都設：`auth_status` 4 過、agent `auth::` 10 過，0 failed。都不設：`auth_status` 4 過、`d137_mcp_project_approval` 5 過。
 - `cargo check --workspace --tests` rc=0，強制重編全部 8 個 crate，來自其他 worktree 的 0 個；`module_lint.py` 為 `MODULE-LINT OK 560`（尚未併入最新 main，開 PR 前會重跑）。
 - log：`/tmp/d164-logs/d137b/`。
+
+**rel-triage 放行開 PR：**（2026-12-23 07:20）v0.10.0-rc.5 已部署，等待條件成立；`3620225a6` 對目前 main 沒有文字衝突。
+- 依 Steps 第 4 點執行：併入最新 main，確認 `MODULE-LINT OK`，再以 `task_pr.py open` 開 PR。
+- 併入後 `git diff main...HEAD` 須仍為 3 個測試檔、14 行新增、0 行刪除；不符就停下回報。
+- PR 說明請寫明：**合入時機由 rel-triage 通知**，須在出版 hold 期間合入，合入後 sha 由 PM 立即歸 v0.11.0。原因是分支名 `RELEASE-v0.10.0-*` 會被 v0.10.0 以上各線自動挑回。步驟見 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-hold-merge-window-coordinator.md 。

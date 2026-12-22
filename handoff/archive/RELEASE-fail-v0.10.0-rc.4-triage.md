@@ -48,3 +48,5 @@
 - **SA-210：** qa 已修好 `SA-210.sh` #5（`a01d181cf`），合併版與 main 都是 14 PASS、1 FAIL（#12 屬 SA-303）、1 SKIP。rc.4 部署後才由 PM 把 `365d70e4fa60` 改回 v0.10.0，並以 rc.4 為基底重開 backport；在那之前改回會再發生同樣的衝突。
 - **依據：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-164-D-165-scratchpad-purge-rel-triage.md 、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-r2-backport-v0.10.0-rel-triage.md
 - **驗證：** rc.4 部署後核對 hash、sha256、CI 與內容，結果寫在上述第一張單。
+
+（release.sh 2026-12-23 05:43:38：v0.10.0-rc.4 出版 PASS，本單結案歸檔）

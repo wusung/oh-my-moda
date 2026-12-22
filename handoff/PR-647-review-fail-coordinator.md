@@ -26,3 +26,5 @@
 > 附註（不列為本次 FAIL 原因）：scripts/py/pr_merge.py 的 task_ci 對 exit 3 一律回「CI 查詢暫時失敗」WAIT，task／fix PR 遇到「無基準：」仍會每輪重試、不會退回。這是既有行為，本 PR 的文件也只宣稱 pr-land.sh 改判；是否一併處理由 coordinator 決定。
 
 ## Reply
+
+**Done（coordinator 2026-12-23）：** 已依 handoff/PR-647-review.md 的 FAIL 意見在原分支修正並以 pr-open.sh 重推，新 head 27748fb22（POLICY auto），等推進器重新 review。

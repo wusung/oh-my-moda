@@ -12,6 +12,7 @@ mod hook_on_failure;
 mod layer_merge;
 pub mod keybindings;
 pub mod sandbox;
+mod skills;
 pub mod plugin_redirects;
 pub mod checkpoint;
 mod worktree;
@@ -22,6 +23,7 @@ pub use context::ContextSettings;
 pub use hook_command::{HookCommand, HookOnFailure, HookTimeout};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
+pub use skills::{listing_budget_from_env, SkillListingSettings, SkillOverride, SkillOverrides, SkillsSettings};
 pub use crate::settings::vim::{EditorMode, VimSettings};
 pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
@@ -108,6 +110,10 @@ pub struct Settings {
     /// Skills configuration
     #[serde(default)]
     pub skills: SkillsSettings,
+    /// `skillOverrides`：個別技能對模型的可見與可呼叫程度（REQ-291）。
+    #[serde(default, rename = "skillOverrides")]
+    pub skill_overrides: SkillOverrides,
+    #[serde(skip)] pub skill_listing: SkillListingSettings, // REQ-291：技能清單的長度上限
     /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
     #[serde(default, rename = "pluginRedirects")]
     pub plugin_redirects: PluginRedirectsSettings,
@@ -156,20 +162,17 @@ pub struct Settings {
     /// Built-in tools to make available (from `--tools` CLI or settings.tools).
     /// None means use the built-in default (which is bash-only for ommd, per REQ-204).
     /// Some(Vec) means exactly those tools (after validation).
-    #[serde(default)]
-    #[serde(deserialize_with = "deserialize_tools")]
+    #[serde(default, deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
-    #[serde(default, alias = "allowedTools")]
-    #[serde(deserialize_with = "deserialize_tools")]
+    #[serde(default, alias = "allowedTools", deserialize_with = "deserialize_tools")]
     pub allowed_tools: Option<Vec<String>>,
     /// Disallowed tools list (from `--disallowed-tools` CLI).
     /// None means no denylist restriction.
     /// Some(Vec) means these tools are disallowed.
-    #[serde(default, alias = "disallowedTools")]
-    #[serde(deserialize_with = "deserialize_tools")]
+    #[serde(default, alias = "disallowedTools", deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
     /// Selected output style (REQ-075). `None` means Default. Written to
     /// `.claude/settings.local.json` by `/output-style`.
@@ -195,6 +198,8 @@ impl Default for Settings {
             keybindings: KeybindingsSettings::default(),
             hooks: HooksSettings::default(),
             skills: SkillsSettings::default(),
+            skill_overrides: SkillOverrides::new(),
+            skill_listing: SkillListingSettings::default(),
             plugin_redirects: PluginRedirectsSettings::default(),
             context: ContextSettings::default(),
             worktree: WorktreeSettings::default(),
@@ -416,21 +421,6 @@ impl Default for HookMatcher {
 pub use crate::permission_mode::PermissionMode;
 pub use crate::permission_prompts::PermissionPrompts;
 
-/// Skills configuration
-#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
-pub struct SkillsSettings {
-    /// List of directories to search for skills. Empty means use built-in skills only.
-    #[serde(default)]
-    pub paths: Vec<String>,
-    /// Whether to automatically load skills from the configured paths on startup.
-    #[serde(default = "SkillsSettings::default_auto_load")]
-    pub auto_load: bool,
-}
-impl SkillsSettings {
-    fn default_auto_load() -> bool {
-        true
-    }
-}
 /// settings 檔案的分段解析結果：每個 section 獨立解析（FR-153-13）。
 /// `failures` 記錄各 section 的失敗原因（已去除可能夾帶的檔案內容）；
 /// `fail_closed` 為 true 代表 permissions 或 sandbox section 解析失敗。
@@ -720,6 +710,7 @@ impl Settings {
         let keybindings = section!("keybindings", KeybindingsSettings);
         let hooks = section!("hooks", HooksSettings);
         let skills = section!("skills", SkillsSettings);
+        let skill_overrides = skills::parse_overrides(obj.get("skillOverrides"), &mut failures);
         let plugin_redirects = section!("pluginRedirects", PluginRedirectsSettings);
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
@@ -740,6 +731,8 @@ impl Settings {
             keybindings,
             hooks,
             skills,
+            skill_overrides,
+            skill_listing: SkillListingSettings::parse(&obj, &mut failures),
             plugin_redirects,
             context,
             worktree,

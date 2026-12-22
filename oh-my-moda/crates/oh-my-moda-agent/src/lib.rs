@@ -23,6 +23,8 @@ pub mod plugin;
 pub mod retry_notice;
 pub mod scratchpad;
 pub mod session_task;
+pub mod skill_catalog;
+pub mod skill_listing;
 pub mod skills;
 pub mod tool;
 pub mod subagent;

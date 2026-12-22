@@ -56,3 +56,5 @@ main 的 `Generation`、`GenerationChunk` 多了 `thinking` 欄位（D-089），
 - 完整測試沒有在本機跑，以本 PR 的 CI 為準。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #656 ca981ca76a32d31b1c2a40a0d24188b5418ba8f1（pr_merge.py）

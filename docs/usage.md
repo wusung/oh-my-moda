@@ -20,6 +20,10 @@ ommd /forward-subagent 123e4567-e89b-12d3-a456-426614174000 "read /path/to/file"
 
 ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，以及改進的權限提示格式。
 
+> **安全提醒：工具核准提示顯示的命令可能被偽裝，與實際執行的不同。** 處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。預計 v0.10.0 正式版前修正；v0.8.0、v0.9.0 沒有修正版（D-180）。
+>
+> **安全提醒：模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。預計 v0.11.0 修正（D-181）。
+
 **核准詢問只採用詢問顯示之後輸入的內容（D-149）。** 回合進行中先輸入的文字（含還沒按 Enter 的）不會回答詢問，會留到回合結束後：
 
 - 已按 Enter 的整行：回合結束後當成下一則訊息送出。
@@ -30,6 +34,8 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 適用於工具權限、auto mode 分類器、進入或移除 worktree、plan mode 選單，以及啟動時的專案 MCP 伺服器核准。
 
 > **安全提醒：不含 D-149 修正的版本，回合進行中不要先輸入 `y` 或 `yes`。** 之後出現的核准詢問會把它當成答案，直接執行。
+
+以下兩個旗標 v0.9.0 起提供（SA-013）：
 
 - `--allowed-tools <規則>...`：清單項目併入 `permissions.allow`，符合的工具呼叫不經詢問直接放行；未列出的工具依原本的權限模式處理。
 - `--disallowed-tools <規則>...`：清單項目併入 `permissions.deny`，deny 優先於 allow。詳細用法見「--allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）」。
@@ -272,7 +278,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 ### 進度列與完成列（SA-210 / REQ-207）
 
-v0.10.0-rc.3 及更早的版本不含本節功能；v0.10.0-rc.3 的進度列固定顯示 `✻ Thinking… (1s · ↓ 2.1k tokens)`，也沒有完成列。
+本節功能自 v0.10.0-rc.5 起提供。v0.10.0-rc.3、rc.4 的進度列固定顯示 `✻ Thinking… (1s · ↓ 2.1k tokens)`，沒有完成列；更早的版本沒有進度列，只在對話區以轉圈動畫顯示經過時間。
 
 模型工作中（含工具執行），輸入框上方顯示進度列，回合結束後消失：
 
@@ -301,7 +307,7 @@ v0.10.0-rc.3 及更早的版本不含本節功能；v0.10.0-rc.3 的進度列固
 
 - 終端太小而沒有固定底部區時，完成列仍會印；`-p` 與管線輸入的輸出不受影響。
 
-已知限制：輸入列不能用左右鍵、Home、End 移動游標（SA-303）。
+已知限制：輸入列不能用左右鍵、Home、End 移動游標（SA-303）。v0.10.0 在 `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；預計 v0.11.0 改善（SA-210、D-106）。
 
 ### 固定底部輸入區（SA-210）
 
@@ -377,7 +383,7 @@ $ ommd mcp get deny
 
 已知限制：
 - 互動模式的 `/mcp` 選單尚未提供（SA-304），目前只能用 `ommd mcp get` 查看。
-- C1 控制字元（例如 U+009B）尚未過濾（D-091，預定 v0.10.0 修正）。
+- C1 控制字元（例如 U+009B）尚未過濾（D-091，預計 v0.11.0 修正）。
 
 （對應 SA-131）
 
@@ -1088,6 +1094,8 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 
 `disableBypassPermissionsMode` 與 `disableAutoMode` 作為 managed 政策閘門，控制是否允許繞過權限提示與自動模式行為。
 
+> 已知限制：優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響。預計 v0.11.0 修正（D-175）。
+
 （對應 SA-173）
 
 ### availableModels/availableModelsMatch/deniedModels 模型閘門（對應 SA-175）
@@ -1223,6 +1231,8 @@ ommd forward-subagent --subagent-type explore --prompt "列出 src 目錄" \
 
 ### agent loop 對齊（對應 SA-202）
 
+> v0.8.0 候選版的 `-p` 會接受 `--append-system-prompt`，但內容不會送給模型，也沒有提示。v0.9.0 起可用（SA-202）。
+
 `agent loop 對齊` 使 ommd 的代理循環行為與 Claude Code 保持一致，包括互動模式、工具呼叫與回應呈現等方面。
 
 - `-p` 也套用 `--append-system-prompt`（之前只在互動模式生效）。system prompt 的組成順序為：基本提示 → AGENTS.md → `--append-system-prompt` 內容。
@@ -1259,6 +1269,8 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 （對應 SA-099 / REQ-080）
 
 ### statusline 設定區段（對應 SA-096 / REQ-076）
+
+> v0.8.0 候選版可以寫入 `statusLine` 設定，但不會執行命令，畫面也不會顯示狀態列。v0.9.0 起可用（SA-096）。
 
 `settings.json` 的 `statusLine` 區段設定 ommd 底部狀態列的旁站腳本與顯示行為，對應 `Settings::statusline`（`statusline::StatusLineSettings`），使用者層與專案層皆生效，未設定則停用。
 
@@ -1460,6 +1472,8 @@ ommd autocompact auto
 （對應 SA-113 / REQ-094）
 
 ### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
+
+> 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
 
 `ommd hooks` 列出可用的 hook 事件與其語義，目前支援 Interrupt 事件。
 
@@ -2132,6 +2146,8 @@ ommd --model other-model          # --model 優先
 
 ### --allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）
 
+> v0.8.0 候選版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束。v0.9.0 起提供（SA-013）。
+
 用工具規則放行或拒絕工具呼叫，對齊 Claude Code。別名為 `--allowedTools`／`--disallowedTools`；可重複指定；清單項目可用逗號或空白分隔，括號內的空白不會被切開。
 
 ```bash
@@ -2166,6 +2182,8 @@ settings 各層（user→project→local→CLI→managed）以逐鍵深合併，
 
 ### managed settings 優先於使用者與專案設定（D-100）
 
+> **安全提醒：使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效。** 需要這些限制時，不要使用這個旗標。尚無修正版（D-174）。
+
 管理者可在 `/etc/oh-my-moda/managed-settings.json`（或環境變數 `OMMD_MANAGED_SETTINGS_FILE` 指定的檔案）強制組織設定。managed 有寫的鍵以 managed 為準，沒寫的鍵才取使用者、專案等設定檔的值；明確寫成預設值也算有寫。
 
 ```json
@@ -2178,7 +2196,7 @@ settings 各層（user→project→local→CLI→managed）以逐鍵深合併，
 - `permissions`：`defaultMode`、`prompts`、`denyInsteadOfPrompting`、`plansDirectory`、`block_writes_outside_working_directories` 逐鍵以 managed 為準。`allow`／`deny`／`ask` 會合併各層規則，managed 排在前面。
 - `model`：寫成字串時只覆蓋模型名稱。寫成物件時可只寫部分欄位，省略或空字串的欄位取其他設定檔的值。
 - managed 給了金鑰（`model.api_key` 或 `providers.moda.apiKey`）時，端點只看 managed，不沿用其他設定檔的 `endpoint`，避免專案設定把組織金鑰送往別處。managed 沒寫端點就用內建預設，所以使用自訂端點時，請把金鑰與 `endpoint` 一起寫在 managed。
-- `disableBypassPermissionsMode`、`disableAutoMode`：任一層設為啟用就生效，managed 寫 `false` 不會解除其他層的限制。
+- `disableBypassPermissionsMode`、`disableAutoMode`：managed 設為啟用就生效，其他層無法解除；managed 寫 `false` 不會解除其他層的限制。使用者與專案各層之間的已知限制見 SA-173 一節（D-175）。
 - `hooks`、`sandbox`、`providers` 等其他區段不逐鍵合併：managed 有寫就整段取代。
 - `null`、空物件與無法解析的值不算有寫。
 
@@ -2260,6 +2278,50 @@ ommd plugin update repo                               # 重新 clone 並換版�
 `ommd plugin install` 於本機路徑與 git 安裝會記錄 `InstalledPlugin.path`（經 `canonicalize` 後的絕對路徑，`serde(default)`，舊檔相容）；URL 安裝的下載暫存檔不記錄。
 
 （對應 D-092）
+
+### 模型自行選用技能：技能清單（D-103 / REQ-291）
+
+模型會在系統提示中看到可用技能的名稱與描述，工作內容符合時自行以 `Skill` 工具載入，不必由你輸入 `/名稱`。互動模式、`-p` 與 subagent 都適用。
+
+清單包含使用者技能（`~/.claude/skills/`）、專案技能（`.claude/skills/`）、自訂命令（`.claude/commands/`）與外掛技能（名稱為 `外掛:技能`）。每個技能一列：
+
+```text
+- review-pr: 審查 PR 並列出風險 - 使用者要求審查 PR 時
+```
+
+描述取自 frontmatter 的 `description`，後面接 `when_to_use`；沒有 `description` 時用內文第一個非空行。描述愈具體，模型愈能選對技能。
+
+**讓技能不列入清單**
+
+| 做法 | 清單 | 模型能否呼叫 |
+|---|---|---|
+| SKILL.md frontmatter 設 `disable-model-invocation: true` | 不列 | 否 |
+| settings `skillOverrides` 設為 `"off"` 或 `"user-invocable-only"` | 不列 | 否 |
+| settings `skillOverrides` 設為 `"name-only"` | 只列名稱 | 可 |
+| `--disallowed-tools Skill`、`--disable-slash-commands`，或 `--tools` 未含 `Skill` | 整份清單都不送 | 否 |
+
+`skillOverrides` 對外掛技能無效。`--disallowed-tools "Skill(名稱)"` 只擋呼叫，該技能仍在清單中。
+
+**長度上限**
+
+| 設定 | 預設 | 說明 |
+|---|---|---|
+| settings `skillListingMaxDescChars` | `1536` | 單一技能描述的字元上限（正整數），超過時截斷並以 `…` 結尾 |
+| settings `skillListingBudgetFraction` | `0.01` | 整份清單可用的 context window 比例（大於 0、至多 1）。字元數＝context window × 比例 × 4；context window 未知時為 8,000 字元 |
+| 環境變數 `SLASH_COMMAND_TOOL_CHAR_BUDGET` | 未設 | 直接指定整份清單的字元數（正整數），優先於 `skillListingBudgetFraction` |
+
+```json
+{
+  "skillListingMaxDescChars": 300,
+  "skillListingBudgetFraction": 0.02,
+  "skillOverrides": { "deploy": "user-invocable-only", "legacy": "off" }
+}
+```
+
+- 超出總量時，所有名稱仍會保留，依清單順序放入描述，放不下的技能只列名稱。以 `--debug` 或 `--debug-file <檔案>` 可看到 `Skill listing over budget` 警告。
+- 無效值會忽略並改用預設值，stderr 印出警告。
+
+（對應 D-103）
 
 ### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
 
@@ -2392,11 +2454,13 @@ auto mode 由分類器模型判定每個工具呼叫。v0.8.0-rc.17、v0.9.0-rc.
 > - 此修正已在 v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.2 驗收通過，之後的候選版也包含；v0.9.0-rc.6 與 v0.10.0-rc.1 以前的版本沒有。
 > - v0.10.0-rc.1～2 在分類器沒有回覆內容時仍會放行（D-125）。v0.10.0-rc.3 已修正並驗收通過。
 
-已知限制（D-105）：部分模型判定時只輸出思考內容、沒有文字。v0.10.0-rc.3 起，這時不會自動放行：`-p` 會全部拒絕，互動模式會逐次詢問。之後的版本會先重問一次，見下一節。
+已知限制（D-105）：部分模型判定時只輸出思考內容、沒有文字。v0.10.0-rc.3 起，這時不會自動放行：`-p` 會全部拒絕，互動模式會逐次詢問。v0.11.0 起會先重問一次，見下一節。
 
 （對應 D-128）
 
 ### auto mode 分類器沒有回覆內容時重問一次（D-105）
+
+適用於 v0.11.0 起（尚未出版）。
 
 分類器正常結束但沒有回覆文字（沒有內容、只有空白，或只輸出思考內容）時，ommd 會再問一次。第二次明確回覆 `allow` 才放行，回覆 `deny` 就拒絕。兩次都沒有內容時不放行：互動模式詢問你是否允許，`-p` 拒絕該動作並以結束碼 1 結束。
 
@@ -2520,6 +2584,8 @@ v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最�
 （對應 SA-252）
 
 ### 預設拒絕系統破壞指令；deny 規則在所有模式生效（SA-254）
+
+> **安全提醒：使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效。** 需要這些限制時，不要使用這個旗標。尚無修正版（D-174）。
 
 Bash 工具執行前，ommd 會先擋下會破壞系統的指令，不論權限模式（含 `--permission-mode bypassPermissions`）都一律拒絕，不需要自行設定 `permissions.deny`：
 

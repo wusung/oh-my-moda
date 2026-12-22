@@ -6,6 +6,7 @@
 mod claude_json;
 
 use claude_json::ClaudeJson;
+use oh_my_moda_ui::stdin_gate::ask_line;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -162,13 +163,7 @@ fn confirm_single_project(items: &[PurgeItem], project_path: &Path) -> bool {
     for item in items {
         println!("  - {} ({})", item.path.display(), item.category);
     }
-    print!("Proceed? [y/N] ");
-    let _ = io::stdout().flush();
-    let mut line = String::new();
-    match io::stdin().read_line(&mut line) {
-        Ok(_) => line.trim().eq_ignore_ascii_case("y"),
-        Err(_) => false,
-    }
+    prompt_yes_no("Proceed? [y/N] ")
 }
 
 /// Print dry-run listing for items (single project).
@@ -503,13 +498,7 @@ fn confirm_all_purge(
             if claude_entry_count == 1 { "y" } else { "ies" }
         );
     }
-    print!("Proceed? [y/N] ");
-    let _ = io::stdout().flush();
-    let mut line = String::new();
-    match io::stdin().read_line(&mut line) {
-        Ok(_) => line.trim().eq_ignore_ascii_case("y"),
-        Err(_) => false,
-    }
+    prompt_yes_no("Proceed? [y/N] ")
 }
 
 /// Load `~/.claude.json`, or exit before anything has been deleted (D-165).
@@ -537,11 +526,14 @@ fn delete_path(path: &Path) -> Result<(), String> {
 }
 
 /// Prompt the user with a y/N question. Returns true only on "y" or "Y".
+/// Input typed before the prompt appears is never an answer (D-155); EOF and errors mean no.
 fn prompt_yes_no(prompt: &str) -> bool {
-    print!("{prompt}");
-    let _ = io::stdout().flush();
+    let show = || {
+        print!("{prompt}");
+        io::stdout().flush()
+    };
     let mut line = String::new();
-    match io::stdin().read_line(&mut line) {
+    match ask_line(show, &mut line) {
         Ok(_) => line.trim().eq_ignore_ascii_case("y"),
         Err(_) => false,
     }

@@ -25,8 +25,12 @@
 //!     session registry; on-disk discovery order is sorted)
 
 use crate::agent::Agent;
+use crate::skill_catalog::PluginSkills;
 use crate::skills::{self, SkillDefinition};
 use std::path::{Component, Path, PathBuf};
+
+mod loading;
+pub use loading::{check_loadable, discover_loadable};
 
 /// Result of discovering the plugins inside a plugin root.
 ///
@@ -36,6 +40,9 @@ use std::path::{Component, Path, PathBuf};
 pub struct LoadedPluginSet {
     /// Skills discovered in the plugin root (sorted by path for determinism).
     pub skills: Vec<SkillDefinition>,
+    /// 外掛名稱：技能對模型的名稱前綴（`<外掛>:<技能>`）。
+    pub name: String,
+    root: PathBuf,
     _tempdir: Option<tempfile::TempDir>,
 }
 
@@ -43,7 +50,20 @@ impl Clone for LoadedPluginSet {
     fn clone(&self) -> Self {
         LoadedPluginSet {
             skills: self.skills.clone(),
+            name: self.name.clone(),
+            root: self.root.clone(),
             _tempdir: None, // Don't preserve tempdir for clones used in temporary agents
+        }
+    }
+}
+
+impl LoadedPluginSet {
+    /// 供技能目錄掃描的位置（REQ-291）。
+    pub(crate) fn skill_dirs(&self) -> PluginSkills {
+        PluginSkills {
+            plugin: self.name.clone(),
+            root: self.root.clone(),
+            skill_dirs: self.skills.iter().map(|s| s.dir.clone()).collect(),
         }
     }
 }
@@ -241,36 +261,6 @@ pub fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tem
 pub fn validate_plugin_dir(path: &str) -> anyhow::Result<usize> {
     let (skills, _tempdir) = discover(Path::new(path))?;
     Ok(skills.len())
-}
-
-impl Agent {
-    /// Discover and load plugins from `path` (FR-044-02/03).
-    ///
-    /// Returns the number of plugins (skills) loaded. The loaded set is kept
-    /// alive on the agent; dropping the agent cleans up any extracted zip.
-    pub fn load_plugin_dir(&mut self, path: &str) -> anyhow::Result<usize> {
-        let (skills, tempdir) = discover(Path::new(path))?;
-        // Make the skills resolvable through the normal search path so that
-        // `execute_skill_by_name` finds them.
-        let mut new_paths: Vec<String> = Vec::new();
-        for skill in &skills {
-            if let Some(parent) = skill.dir.parent() {
-                let p = parent.to_string_lossy().into_owned();
-                if !self.skill_manager.config.paths.iter().any(|existing| existing == &p)
-                    && !new_paths.contains(&p)
-                {
-                    new_paths.push(p);
-                }
-            }
-        }
-        self.skill_manager.config.paths.extend(new_paths);
-        for skill in &skills {
-            self.skill_manager.register_loaded_skill(skill.clone())?;
-        }
-        let count = skills.len();
-        self.loaded_plugins.push(LoadedPluginSet { skills, _tempdir: tempdir });
-        Ok(count)
-    }
 }
 
 #[cfg(test)]

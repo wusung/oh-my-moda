@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, TodoWrite};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
@@ -122,6 +122,7 @@ fn get_ommd_default_tools(
     tools.push(Arc::new(GrepTool::new()));
     tools.push(Arc::new(WebFetchTool::new()));
     tools.push(Arc::new(TodoWrite::new()));
+    tools.push(Arc::new(SkillTool::new()));
     // Worktree tools (REQ-189)
     tools.push(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))));
     tools.push(Arc::new(ExitWorktreeTool::new()));
@@ -168,6 +169,7 @@ fn get_tools_by_names(
             "list_subagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
             "terminate_subagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
             "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
+            "skill" => Some(Arc::new(SkillTool::new())),
             "todowrite" => Some(Arc::new(TodoWrite::new())),
             _ => None,
         };
@@ -300,6 +302,7 @@ impl Agent {
                             "list_subagents".to_string(),
                             "terminate_subagent".to_string(),
                             "sendmessage".to_string(),
+                            "skill".to_string(),
                         ],
                         shared_manager.clone(),
                         agent.settings.clone(),
@@ -488,6 +491,7 @@ impl Agent {
         let mut exec_agent = Agent::new(model, Arc::new(settings));
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
+        exec_agent.inherit_skills(self.tools.contains_key("Skill").then(|| self.loaded_plugins.clone()));
         exec_agent
     }
 
@@ -514,7 +518,7 @@ impl Agent {
     /// REQ-075: 組裝每個 session 的系統提示片段（不含使用者輸入）。
     /// 包含核心提示、工具使用政策、代理類型區塊、AGENTS.md、環境內容、
     /// scratchpad 說明段與選中的輸出風格。
-    fn system_prompt_parts(&self, scratchpad: &Scratchpad) -> Option<String> {
+    fn system_prompt_parts(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> Option<String> {
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
         let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
             // REQ-239：子代理身份執行時才附加 SUBAGENT_SUFFIX，主代理不加。
@@ -547,6 +551,7 @@ impl Agent {
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
         }
+        system_parts.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
         let env_block = crate::environment_injection::render(
             &crate::environment_injection::capture_environment(),
         );
@@ -592,13 +597,10 @@ impl Agent {
                 eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
             }
         }
-        let system_prompt = self.system_prompt_parts(&scratchpad);
-        let mut loop_ = AgenticLoop::with_system_prompt(
-            self.model_shared_with_subagents(),
-            self.tools.clone(),
-            self.settings.clone(),
-            system_prompt
-        );
+        let tools = self.tools_for_run();
+        let system_prompt = self.system_prompt_parts(&scratchpad, self.skill_listing(&tools).await);
+        let model = self.model_shared_with_subagents();
+        let mut loop_ = AgenticLoop::with_system_prompt(model, tools, self.settings.clone(), system_prompt);
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
         loop_.plan_mode = self.plan_mode.clone(); loop_.mcp = self.mcp.clone();

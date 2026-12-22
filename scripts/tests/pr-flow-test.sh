@@ -797,6 +797,16 @@ land --check "$NM"; ok "main 失敗的是別的 job → 照舊 PR FAIL" last "^P
 rm -rf "$R/docs/coordination/.pr-land-cache"; printf '{"status":"pass","sha":"%s","run":"901"}' "$(printf 'b%.0s' {1..40})" > "$MS"
 land "$NM"; ok "main 修好 → PR FAIL，通知 coordinator 附「併最新 main 重推」提示" bash -c '[[ $(tail -1 <<<"$1") == "PR FAIL #$3 CI FAIL 99 job=lint" ]] && grep -q "main 已修好" "$2"' _ "$OUT" "$L/herdr.log" "$NM"
 
+echo "== 25 CI ERROR 無基準（2026-12-23 PR #616／#602）：merge-base 太舊 → PR FAIL（快取、通知一次），不是 PR ERROR 暫時性錯誤"
+mkpr pr/no-base scripts/nb.sh n1; open_ pr/no-base "nb" "$BODY"; NB=$(grep -oP '^PR OPEN #\K[0-9]+' <<<"$OUT"); HB=$(g rev-parse pr/no-base); approve "$NB" "ok" >/dev/null
+cires "$HB" 3 "CI ERROR 無基準：main 往回 10 頁的 push run 中沒有 abc 祖先且有 build／test 結果的 run（merge-base 太舊，不是暫時性錯誤）：請在 PR 分支合入最新 main 後重推"
+rm -rf "$R/docs/coordination/.pr-land-cache"; : > "$L/herdr.log"; land --scan
+ok "--scan：無基準 → PR FAIL（不是 PR ERROR）" bash -c 'grep -q "^PR FAIL #$2 CI ERROR 無基準：" <<<"$1" && ! grep -q "^PR ERROR #$2 " <<<"$1"' _ "$OUT" "$NB"
+ok "通知 coordinator 一次、附合入最新 main 的指示" bash -c '[ "$(grep -c "PR #$2（head" "$1")" = 1 ] && grep -q "請在 PR 分支合入最新 main" "$1"' _ "$L/herdr.log" "$NB"
+n0=$(cicalls "$NB"); land --scan
+ok "下一輪：走快取（不再呼叫 ci-result）、不重複通知" bash -c '[ "$1" = "$2" ] && [ "$(grep -c "PR #$4（head" "$3")" = 1 ]' _ "$n0" "$(cicalls "$NB")" "$L/herdr.log" "$NB"
+ok "沒有寫暫時性錯誤計數" [ ! -e "$R/docs/coordination/.pr-land-err-$NB" ]
+
 echo "== 20 SAFE：真 repo 與真 HOME 的相關狀態沒有被動到"
 ok "真 repo 的 pr/ 分支、登記目錄、同步標記、快取、通知紀錄前後相同" [ "$(safe_snap)" = "$SAFE0" ]
 
