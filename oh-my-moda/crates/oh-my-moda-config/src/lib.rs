@@ -13,6 +13,8 @@ pub mod permission_mode;
 pub mod permission_rules;
 pub mod plans_dir;
 pub mod retention;
+pub mod safety_refusal;
+pub mod session_recap;
 pub mod settings;
 pub use settings::*;
 pub use output_style::*;
