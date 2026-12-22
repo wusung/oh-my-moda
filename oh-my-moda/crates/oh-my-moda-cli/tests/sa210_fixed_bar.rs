@@ -324,6 +324,71 @@ fn permission_prompt_keeps_draft() {
     assert!(screen._home.path().join("work/made_by_tool").exists(), "允許後工具應已執行");
 }
 
+/// 權限提示中被 Ctrl+C 中斷：草稿放回輸入列；下一輪工作中的進度、鍵入文字與縮放照常，輸入不被殘留的讀取吃掉。
+#[test]
+fn interrupted_permission_prompt_keeps_bar_working() {
+    let Some(tmux) = tmux_bin() else { return };
+    let tool = serde_json::json!([{ "type": "tool_use", "id": "t1", "name": "bash", "input": { "command": "touch made_by_tool" } }]);
+    let s = stub(vec![tool, text("NEXT_ANSWER")], 0);
+    let screen = Screen::start(tmux, s.port, serde_json::json!({}), "");
+    screen.wait_bar("閒置", 120, "");
+    screen.keys(&["go", "Enter"]);
+    screen.wait("思考中", |r| r[34].starts_with("✻ Thinking…"));
+    screen.keys(&["-l", "draft"]);
+    screen.wait_bar("草稿", 120, "draft");
+    s.hold.store(false, Ordering::SeqCst);
+    screen.wait("權限提示", |r| r.iter().any(|l| l.ends_with("Allow this action? [y/n]:")));
+    std::thread::sleep(Duration::from_millis(300));
+    s.hold.store(true, Ordering::SeqCst);
+    screen.keys(&["C-c"]);
+    screen.wait("中斷訊息", |r| r.iter().any(|l| l.contains("Interrupted")));
+    let rows = screen.wait_bar("中斷後草稿放回", 120, "draft");
+    last6("權限提示中斷後", &rows);
+
+    screen.keys(&["-l", "+two"]);
+    screen.wait_bar("中斷後輸入", 120, "draft+two");
+    screen.keys(&["Enter"]);
+    screen.wait("下一輪進度列", |r| r[34].starts_with("✻ Thinking…"));
+    screen.keys(&["-l", "abc"]);
+    let rows = screen.wait_bar("下一輪鍵入", 120, "abc");
+    assert!(rows[34].starts_with("✻ Thinking…"), "進度列：{:?}", rows[34]);
+    screen.tmux(&["resize-window", "-x", "80", "-y", "24"]);
+    screen.wait("下一輪縮放", |r| r.len() == 24 && bar_error(r, 80, "abc").is_none());
+    s.hold.store(false, Ordering::SeqCst);
+    let rows = screen.wait("回答", |r| r.iter().any(|l| l.contains("NEXT_ANSWER")) && !r[18].contains("Thinking"));
+    assert_bar(&rows, 80, "abc");
+    assert!(s.bodies.lock().unwrap().last().unwrap().contains("draft+two"));
+    assert!(!screen._home.path().join("work/made_by_tool").exists(), "中斷的工具不可執行");
+}
+
+/// turn 中縮到放不下：鍵入的字立即可見；y/n 提示的答案可見，先前打的字不併入答案、也不遺失。
+#[test]
+fn shrink_during_turn_restores_echo() {
+    let Some(tmux) = tmux_bin() else { return };
+    let tool = serde_json::json!([{ "type": "tool_use", "id": "t1", "name": "bash", "input": { "command": "touch made_by_tool" } }]);
+    let s = stub(vec![tool, text("AFTER_TOOL")], 0);
+    let screen = Screen::start(tmux, s.port, serde_json::json!({}), "");
+    screen.wait_bar("閒置", 120, "");
+    screen.keys(&["go", "Enter"]);
+    screen.wait("思考中", |r| r[34].starts_with("✻ Thinking…"));
+    screen.keys(&["-l", "dra"]);
+    screen.wait_bar("草稿", 120, "dra");
+    screen.tmux(&["resize-window", "-x", "60", "-y", "7"]);
+    screen.wait("底部區已移除", |r| r.len() == 7 && !r.iter().any(|l| l.contains("⏵⏵")));
+    screen.keys(&["-l", "ft"]);
+    screen.wait("縮小後鍵入可見", |r| r.iter().any(|l| l.ends_with("draft")));
+    s.hold.store(false, Ordering::SeqCst);
+    screen.wait("權限提示", |r| r.iter().any(|l| l.ends_with("Allow this action? [y/n]:")));
+    std::thread::sleep(Duration::from_millis(300));
+    screen.keys(&["y"]);
+    screen.wait("答案可見", |r| r.iter().any(|l| l.ends_with("[y/n]: y")));
+    screen.keys(&["Enter"]);
+    screen.wait("回答", |r| r.iter().any(|l| l.contains("AFTER_TOOL")));
+    assert!(screen._home.path().join("work/made_by_tool").exists(), "答案應為 y，工具應已執行");
+    screen.tmux(&["resize-window", "-x", "120", "-y", "40"]);
+    screen.wait("放大後草稿還在", |r| last_bar_ok(r, "draft"));
+}
+
 /// 自訂 statusLine 顯示在狀態列（REQ-076 互補），更新時不移動輸入列。
 #[test]
 fn custom_status_line_uses_status_row() {

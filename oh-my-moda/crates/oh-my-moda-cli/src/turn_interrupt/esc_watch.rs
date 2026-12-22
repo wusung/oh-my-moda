@@ -110,7 +110,7 @@ mod imp {
         if stdin_gate::prompt_waiting() {
             return None;
         }
-        bottom_bar::keep_echo_off();
+        bottom_bar::sync_echo();
         let fd = stdin.as_raw_fd();
         let mut orig: libc::termios = unsafe { std::mem::zeroed() };
         if unsafe { libc::tcgetattr(fd, &mut orig) } != 0 {

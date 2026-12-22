@@ -113,6 +113,8 @@ pub async fn run<F: Future>(fut: F, hooks: &Hooks, cfg: &TurnInterruptConfig) ->
     match first {
         Ok(out) => TurnOutcome::Completed(out),
         Err(source) => {
+            // 被丟棄的 turn 可能還有 y/n 提示在讀 stdin。
+            oh_my_moda_ui::stdin_gate::cancel_prompts();
             log_interrupt(cfg, &source);
             // FR-109-07：hook 失敗只記錄（run_interrupt 內），中斷照常成立。
             let _ = hooks

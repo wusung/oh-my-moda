@@ -9,8 +9,11 @@
 use std::io::{self, BufRead};
 use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 static PROMPT_WAITING: AtomicUsize = AtomicUsize::new(0);
+/// 每次 [`cancel_prompts`] 加一；等待中的 [`read_line`] 發現改變就放棄讀取。
+static CANCELS: AtomicUsize = AtomicUsize::new(0);
 static PENDING: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 static PROMPT_HOOK: OnceLock<fn(bool)> = OnceLock::new();
 
@@ -61,6 +64,17 @@ pub fn prompt_waiting() -> bool {
     PROMPT_WAITING.load(Ordering::SeqCst) > 0
 }
 
+/// turn 被中斷時呼叫：讓仍在等答案的 [`read_line`] 放棄讀取，並等它歸還 stdin 與提示狀態。
+/// 讀取在 `spawn_blocking` 執行緒，丟棄 turn future 不會停止它；不取消會吃掉使用者的下一行。
+/// 只在已登記提示回呼（固定底部區）時有作用。
+pub fn cancel_prompts() {
+    CANCELS.fetch_add(1, Ordering::SeqCst);
+    let deadline = Instant::now() + Duration::from_millis(500);
+    while prompt_hook_installed() && prompt_waiting() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// 監看器存入讀到的預先輸入位元組（依讀取順序附加）。
 pub fn push_pending(bytes: &[u8]) {
     if bytes.is_empty() {
@@ -95,16 +109,55 @@ pub fn take_pending_bytes() -> Vec<u8> {
 }
 
 /// 提示用的 `read_line`：宣告等待、先取 pending，再從 stdin 讀完該行。
-/// 回傳值同 [`std::io::Stdin::read_line`]（本次附加的位元組數）。
+/// 回傳值同 [`std::io::Stdin::read_line`]（本次附加的位元組數）；被 [`cancel_prompts`] 取消時為錯誤。
 pub fn read_line(buf: &mut String) -> io::Result<usize> {
+    let cancels = CANCELS.load(Ordering::SeqCst);
     let _guard = PromptGuard::new();
     let (mut bytes, complete) = take_pending_line();
     if !complete {
-        io::stdin().lock().read_until(b'\n', &mut bytes)?;
+        if prompt_hook_installed() {
+            read_until_cancelled(&mut bytes, cancels)?;
+        } else {
+            io::stdin().lock().read_until(b'\n', &mut bytes)?;
+        }
     }
     let text = String::from_utf8_lossy(&bytes);
     buf.push_str(&text);
     Ok(text.len())
+}
+
+/// 讀到換行或 EOF；每 20ms 檢查一次是否已取消。換行之後的位元組放回 pending。
+#[cfg(unix)]
+fn read_until_cancelled(bytes: &mut Vec<u8>, cancels: usize) -> io::Result<()> {
+    let mut stdin = io::stdin().lock();
+    loop {
+        if CANCELS.load(Ordering::SeqCst) != cancels {
+            return Err(io::Error::other("prompt cancelled"));
+        }
+        let mut pfd = libc::pollfd { fd: libc::STDIN_FILENO, events: libc::POLLIN, revents: 0 };
+        // SAFETY: pfd 為有效的單一 pollfd。
+        if unsafe { libc::poll(&mut pfd, 1, 20) } <= 0 {
+            continue; // 逾時或 EINTR
+        }
+        let chunk = match stdin.fill_buf() {
+            Ok(chunk) => chunk.to_vec(),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        stdin.consume(chunk.len());
+        let line_end = chunk.iter().position(|&b| b == b'\n').map(|i| i + 1);
+        let (line, rest) = chunk.split_at(line_end.unwrap_or(chunk.len()));
+        bytes.extend_from_slice(line);
+        push_pending(rest);
+        if line_end.is_some() || chunk.is_empty() {
+            return Ok(());
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn read_until_cancelled(bytes: &mut Vec<u8>, _cancels: usize) -> io::Result<()> {
+    io::stdin().lock().read_until(b'\n', bytes).map(|_| ())
 }
 
 fn lock_pending() -> std::sync::MutexGuard<'static, Vec<u8>> {

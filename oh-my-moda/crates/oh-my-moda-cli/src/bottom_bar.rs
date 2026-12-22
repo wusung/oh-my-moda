@@ -65,6 +65,10 @@ impl Bar {
         let Some(size) = term::size().filter(|s| layout::fits(*s)) else {
             self.release();
             ACTIVE.store(false, Ordering::SeqCst);
+            if BUSY.load(Ordering::SeqCst) {
+                // 已鍵入的字改留在對話區；之後的字由終端回顯（`sync_echo`）。
+                emit(&self.content.input);
+            }
             return;
         };
         let new = layout::compose(&self.content, size);
@@ -154,6 +158,16 @@ impl Bar {
             }
         }
         self.drawn = None;
+    }
+
+    /// 提示結束（或 turn 結束時提示仍未歸還）：放回收起的字，恢復重繪。未暫停時不動作。
+    fn resume(&mut self) {
+        if !std::mem::replace(&mut self.paused, false) {
+            return;
+        }
+        let typed_later = stdin_gate::take_pending_bytes();
+        stdin_gate::push_pending(&std::mem::take(&mut self.draft));
+        stdin_gate::push_pending(&typed_later);
     }
 
     /// 游標移到輸入列（對話區游標存入 DECSC）。
@@ -350,6 +364,7 @@ impl Drop for Turn {
         BUSY.store(false, Ordering::SeqCst);
         oh_my_moda_agent::set_model_progress_in_ui(false);
         let mut b = bar();
+        b.resume();
         b.progress = None;
         b.content.progress.clear();
         b.content.draw_caret = false;
@@ -381,20 +396,22 @@ pub fn tick() {
     b.paint();
 }
 
-/// Esc 監看器讀鍵前呼叫（持有 stdin 鎖）：提示結束或 Ctrl+Z 恢復後重新關閉 ECHO。
-pub fn keep_echo_off() {
-    if BUSY.load(Ordering::SeqCst) && active() {
-        term::set_echo(false);
+/// Esc 監看器讀鍵前呼叫（持有 stdin 鎖）：提示結束或 Ctrl+Z 恢復後重新關閉 ECHO；
+/// 終端縮到放不下底部區時改由終端回顯。
+pub fn sync_echo() {
+    if BUSY.load(Ordering::SeqCst) {
+        term::set_echo(!active());
     }
 }
 
 /// y/n 提示與選單開始（`true`）／結束（`false`）：turn 期間暫停底部區，把終端交給提示。
-/// 打到一半的字先收起，不會被當成答案，結束後放回。
+/// 打到一半的字先收起，不會被當成答案，結束後放回。turn 中縮到放不下時同樣適用。
 fn on_prompt(waiting: bool) {
-    if !BUSY.load(Ordering::SeqCst) || !active() {
-        return;
-    }
+    let busy = BUSY.load(Ordering::SeqCst);
     if waiting {
+        if !busy {
+            return;
+        }
         // 等監看器讀完這一週期；之後它看到提示等待中就不再讀 stdin、不再改 termios。
         let stdin = io::stdin().lock();
         let mut b = bar();
@@ -404,12 +421,12 @@ fn on_prompt(waiting: bool) {
         emit("\x1b[?25h");
         drop(stdin);
     } else {
+        // 提示可能比 turn 晚結束：是否還原只看 `paused`，不看 `BUSY`。
         let mut b = bar();
-        let typed_later = stdin_gate::take_pending_bytes();
-        stdin_gate::push_pending(&std::mem::take(&mut b.draft));
-        stdin_gate::push_pending(&typed_later);
-        b.paused = false;
-        emit("\x1b[?25l");
+        b.resume();
+        if busy && active() {
+            emit("\x1b[?25l");
+        }
     }
 }
 
