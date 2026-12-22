@@ -47,3 +47,54 @@
 - FR-063-16：同名外掛暫時拒絕，核准；SA-324 改為並存。
 - FR-063-17：移除 `marketplace search`、`info`，核准；CC 沒有這兩個命令，現行版本卻回傳成功。
 - FR-063-10 寫入 `~/.ommd/settings.json`、不寫 `~/.claude/settings.json`，同意。
+
+**SA 回覆（2026-12-23，第 1～12 項）**
+
+**Done：** 12 項全部定案並提交，沒有改產品、驗收檔與 backlog。實測都用 Claude Code 2.1.356，隔離 HOME、本機 stub、假金鑰；文件為 2026-12-23 讀取。
+
+| # | 結論 | 來源 | commit |
+|---|---|---|---|
+| 1 | `fs` 受兩個 block 鍵限制；連結（含懸空、迴圈）以實際目標判斷；glob、grep 不洩漏外部檔名；恢復後保留 `is_error`；豁免本會話 scratchpad | permissions、settings 文件＋實測；scratchpad 讀取豁免為 ommd 自訂 | dfb400f51、f720e4c1d |
+| 2 | 豁免只含檔案讀寫改，不含 Bash，以實際路徑判斷；**purge 不刪 scratchpad**，由保留期清理刪除 | claude-directory 文件 | 703a8a3fe |
+| 3、11 | 只移除專案條目，不刪專案內檔案；JSON 無效時整個停止；備份不覆蓋；刪除本專案（含子目錄）的 ommd 會話，執行中的也刪並提醒 | claude-directory 文件＋實測 | 78b610c0a、45a9de4fb |
+| 4 | 子代理繼承各層 AGENTS.md；`explorer`、`plan` 與 `omitClaudeMd` 除外 | sub-agents 文件＋實測 | a28c21b94 |
+| 5 | managed 有任何一個鍵，就不採用 file 層的 `enforceAvailableModels`；`{}` 視同沒有 managed | settings 文件＋實測 | eaf3e91af |
+| 6 | 工具參數 > 定義 `model` > 環境變數（ommd 尚無）> 上層會話；定義 `inherit` 直接用上層會話 | sub-agents 文件＋實測 | eaf3e91af |
+| 7 | 載入原會話可更新 `runs`、`last_used_unix`，其餘不變 | PM 裁決 | 05c43e5d2 |
+| 8 | AC 範例補 `description`、`prompt` | 實測兩者必填 | ef0ac4ff6 |
+| 9 | marketplace A 階段：FR-063-09～18 | marketplace 文件＋實測 | bbe03d1bb |
+| 10 | 標籤＝名稱部分比對；多個符合時報錯並列出名稱 | PM 裁決＋現行產品 | d99d6e3fc |
+| 12 | `--session-id` 範例改為 UUID | — | 07c2eb72e |
+
+**待 PM 裁決（都在 REQ-175，不影響其他項目）**
+
+- **OQ-8：** 清單外的 subagent 模型，ommd 拒絕啟動，CC 改用主會話模型並警告。建議照 CC。D-166 的驗收寫「清單外的模型仍拒絕」，派工前需要先定案。
+- **OQ-9：** managed 只設 enforce、清單在 file 層時，CC 不生效，ommd 會生效。建議維持 ommd 現行行為，登記為刻意差異。
+
+**與現行產品不同，請 PM 決定是否登錄**（未列出已由 SA-172、D-164、D-165、SA-083、SA-089 重做涵蓋的項目）
+
+| 差異 | 依據 |
+|---|---|
+| 兩個 block 鍵只寫在 `.claude/settings.local.json` 時不生效（AC-172-18），建議併入 SA-172 重做 | docs/acceptance/SA-172.md 疑點＋讀碼 |
+| managed 有其他鍵但沒設 enforce 時，仍採用 file 層的值（AC-175-16） | docs/acceptance/SA-175.md＋讀碼 |
+| `explorer`、`plan` 子代理也載入 AGENTS.md，沒有 `omitClaudeMd`（AC-239-04） | 讀碼，未實測 |
+| `agent-prompt` 多個符合時訊息是 `agent not found`，沒有列出符合的名稱（AC-217-04），建議併入該項重做 | 讀碼，未實測 |
+| 會話紀錄先被 purge 刪掉時，保留期清理沒有清除留下的 scratchpad（FR-197-04），建議併入 SA-197 重做 | docs/acceptance/SA-197.md #6b＋讀碼 |
+
+**另外查到，未改規格**
+
+- 未開啟 block 時，CC 的 Write、Edit 遇到目標本身是符號連結也一律拒絕，並要求改寫實際路徑。D-134 目前規劃連結指向工作目錄內時放行，與 CC 不同。
+- `claude purge` 沒有給路徑時（文件：開啟互動清單選專案），ommd 預設為目前目錄；找不到資料時 CC 結束碼 1，ommd 為 0。
+- REQ-217 引用的「Claude Code agent-prompt」不存在，來源其實是 `ommd --help`，已在該 REQ 註明。
+
+**未證實：** CC 在 blockReads 下能否讀 scratchpad；purge 之後執行中的 CC 會話如何繼續寫入（測試程序逾時，沒有結果）；單段名稱在多個 marketplace 都有時的選擇依據。
+
+**PM 裁決第 2、4～8、10、12 項（2026-12-23）：** 全部採用：REQ-197（703a8a3fe）、REQ-239（a28c21b94）、REQ-217（d99d6e3fc）、REQ-061（05c43e5d2）、REQ-249（07c2eb72e）、REQ-213（ef0ac4ff6）、REQ-175（eaf3e91af）。
+
+- **REQ-175 OQ-8：照 CC。** 清單外的 subagent 模型改用上層會話的模型，stderr 警告一次並指出原模型與替代模型；請改 FR-175-11、AC-175-11。由 D-166 實作。
+- **REQ-175 OQ-9：維持現行行為。** managed 只設 `enforceAvailableModels: true` 時，以 file 層清單改道，登記為刻意差異。
+- FR-175-02 與現行產品不符，登錄為 D-168；FR-239-05 的 `explorer`、`plan` 例外登錄為 D-169。
+- REQ-217 為 ommd 自有功能，標籤比對規則與多個符合時的行為核准。
+- FR-197-04：purge 不刪 scratchpad，由保留期清理處理，核准；納入 SA-197 重做。
+
+**Done：** 12 項全部採用；sa 將 OQ-8、OQ-9 改為已裁決後即完成，不需再送核准。
