@@ -2,33 +2,52 @@
 **PR:** #595 https://github.com/wusung/oh-my-moda/pull/595
 **分支：** SA-119-swe-20261653
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-119-swe-20261653
-**Head：** 228c52c533f709e2232665d43f7ae5db79a1e1b5
-**標題：** /code-review 載入並套用 REVIEW.md 規則（FR-110-01～08）：解決與 main 衝突，以 main code_review 模組為正本
-**開立：** task_pr.py 2026-12-22 16:57:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 311d755f5692d7008d6a9cb202903e845c893384
+**標題：** /code-review 載入並套用 REVIEW.md 規則（FR-110-01～08）
+**開立：** task_pr.py 2026-12-22 18:52:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-119
-**Branch:** SA-119-swe-20261653
+**Task ID:** SA-119（REQ-110）
+**分支：** SA-119-swe-20261653
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-119-swe-20261653
-**Dispatch:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-119-swe-20262196.md
-**Commits:** `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-119-swe-20261653 log --oneline main..HEAD`:
+**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-119-swe-20262196.md
+
+`git log --oneline main..HEAD`：
+311d755f5 SA-119: /code-review 載入並套用 REVIEW.md 規則（FR-110-01～08）
+348224a8c SA-119: 併入 main，handoff/ 取 main 版本
 228c52c53 SA-119: 補寫 swe-20262196 筆記節（verify-fail 退回結果、根因、教訓），程式碼樹維持與 main 一致
 852ad9e36 SA-119: 解決與 main 的衝突，以 main code_review 模組為正本
 9a9cc6713 SA-119: 移除 code_review 未讀欄位與 /code-review 未使用 doc 註解，消除 cargo check 新增 dead_code 警告
 
 ## 本次修正與原因
 
-依 SA-119-verify-fail.md 兩項退回修正：
+- merge-guard 退回（head 228c52c53 改到 handoff/）：併入最新 main，handoff/ 全部取 main 版本，PR 不再改 handoff/。
+- review 退回（head 852ad9e36 無 code_review 變更、夾帶 SA-138）：先前解衝突時丟掉了 REQ-110 實作。本次以 PR #593（173a88f16）的架構為基礎重新實作，夾帶內容已消失。
+- PR #593 退回的 `RuleMock.fix_patch` 未讀欄位：測試已重寫，沒有該欄位。
 
-1. `cargo check --workspace --tests` 新增 dead_code 警告（RuleMock.fix_patch / content 欄位未讀取）：本分支已無新增 Rust 警告，本機 `cargo check --workspace --tests` 0 error，且 code_review/slash_commands 無任何警告；其餘警告皆為本分支未碰過檔案的 pre-existing 警告（與 main 樹同一）。
-2. PR #595（head 852ad9e36）diff 曾含 14 檔與 SA-119 無關的其他任務變更，且 diff 中無任何 code_review.rs 變更：commit 852ad9e36 已以 main 的 `code_review` 模組為正本解決 add/add 衝突，程式碼樹與 main 一致；`git diff main HEAD` 僅剩 docs/notes/swe/SA-119.md 與 SA-119 相關的 handoff 檔案，未動其他任務相關檔。
+前一版 PR 說明「程式碼樹與 main 一致、功能已在 main」不正確：main 只有 ultra 讀根目錄 REVIEW.md。
 
-筆記：docs/notes/swe/SA-119.md 補 `## 2026-12-22 swe-20262196` 節（結果／根因／教訓，引用 SA-119-verify-fail.md 原文）。
+## 改動
+
+- `code_review/review_rules.rs`（新）：蒐集規則檔。根目錄讀預設分支版本；資料夾讀工作樹，沿變更路徑逐級向上；支援括號、空白與 git 引號路徑。
+- `engine.rs`：規則送入 combined／claude-md 審查代理與驗證輪，違規標 `REVIEW.md`。ultra 傳 `None`，行為不變。
+- `command.rs`：輸出尾端列出規則來源與套用狀態。
+- `docs/usage.md`、`docs/notes/swe/SA-119.md`。
+
+## 與 PR #593 的行為差異
+
+- 根目錄規則改讀預設分支（#593 讀工作樹，不符 FR-110-01）。
+- 超過 150,000 bytes 改為截斷並標示，不中止審查（NFR-110-02）；合計上限 400,000 bytes，超過者逐項列出（FR-110-05）。
+- 補上 debug log（NFR-110-03、AC-110-06）。
+
+## 設計取捨
+
+- FR-110-08 與 NFR-110-04：repo 完全沒有 REVIEW.md 時，輸出維持 AC-276-06 的固定訊息，「無適用規則檔」只寫入 debug log；有規則檔但都不適用時，輸出明確列出。
+- 根目錄 REVIEW.md 只存在於目前分支時不套用，列為不適用。
 
 ## 驗收條件
 
-- `cargo check --workspace --tests`：0 error，無新增警告。
-- `cargo test --workspace --no-fail-fast`：code_review 相關測試全通過（lib 15 筆、code_review_command_test.rs 18/18、code_review_gh_test.rs 3/3）；其餘失敗（auth 環境變數、d089 thinking env）為事先存在的環境問題，與本改動無關。
-- 筆記：已補 `## 2026-12-22 swe-20262196` 節。
-
-只修本任務的問題；未動其他任務相關檔。
+- AC-110-01～05、NFR-110-04 與驗證輪：`tests/code_review_review_md_test.rs` 7 項。AC-110-06 的 debug log 已實作，沒有自動測試斷言。AC-110-01 以假模型驗證規則傳遞與呈現，未以真實模型實測。
+- `cargo check --workspace --tests`：無 error，code_review 相關檔案無警告。
+- `cargo test --workspace --no-fail-fast`：2009 passed、0 failed（移除本機 session 的 `OMMD_BASE_URL` 後執行）。
+- `module_lint.py`：MODULE-LINT OK。
