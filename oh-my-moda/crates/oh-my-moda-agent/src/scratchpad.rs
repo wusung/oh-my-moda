@@ -14,6 +14,7 @@
 
 use std::path::{Path, PathBuf};
 use std::env;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use oh_my_moda_config::env::ensure_dir_700;
 
@@ -141,30 +142,46 @@ fn sha256_hex16(data: &[u8]) -> String {
         .collect()
 }
 
-/// REQ-197-09 安全：檢查 `ommd-<uid>` 目錄。若已存在且屬主非本人或
-/// 非目錄 → 拒用該樹（FR-197-08 降級）。
-fn check_uid_root(root_dir: &Path, uid: &str) -> bool {
-    if !root_dir.exists() {
-        return true; // 尚未建立，可建立
-    }
-    let metadata = match std::fs::metadata(root_dir) {
-        Ok(m) => m,
-        Err(_) => return false,
+/// 所有 session 的 scratchpad 所在的樹：Unix `<root>/ommd-<uid>`、Windows `<root>\ommd`。
+/// 底下的結構為 `<專案>/<session-id>/scratchpad`；保留期清理（REQ-176）也由此找目錄。
+pub fn tree_root() -> PathBuf {
+    let name = if cfg!(windows) { "ommd".to_string() } else { format!("ommd-{}", current_uid()) };
+    scratchpad_root().join(name)
+}
+
+/// REQ-197-09：`path` 本身是目錄（不是符號連結）且屬於目前使用者。
+pub fn is_own_dir(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
     };
-    if !metadata.is_dir() {
-        return false; // 不是目錄，拒用
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        let Ok(uid_num) = uid.parse::<u32>() else {
+        if meta.uid() != unsafe { libc::getuid() } {
             return false;
-        };
-        if metadata.uid() != uid_num {
-            return false; // 屬主非本人
         }
     }
-    true
+    meta.is_dir()
+}
+
+/// REQ-197-09：由 `tree` 起逐層建立到 `<專案>/<session-id>/scratchpad`，每層 0700。
+/// 任何一層是符號連結、不是目錄或屬於他人 → `Err`（說明文字），不跟隨也不在其中建立東西。
+fn create_tree(tree: &Path, project: &str, session_id: &str) -> Result<PathBuf, String> {
+    let mut dir = tree.to_path_buf();
+    for next in [Some(project), Some(session_id), Some("scratchpad"), None] {
+        let absent = matches!(std::fs::symlink_metadata(&dir), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+        if absent {
+            std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {dir:?}: {e}"))?;
+        }
+        if !is_own_dir(&dir) {
+            return Err(format!("refusing to use {dir:?} (a symlink, not a directory, or owned by another user)"));
+        }
+        ensure_dir_700(&dir).map_err(|e| format!("cannot create {dir:?}: {e}"))?;
+        if let Some(name) = next {
+            dir.push(name);
+        }
+    }
+    Ok(dir)
 }
 
 /// REQ-197-01：session scratchpad 目錄。
@@ -229,9 +246,13 @@ fn resolve_real_path(path: &Path) -> Option<PathBuf> {
 }
 
 impl Scratchpad {
-    /// REQ-197-08 降級：印一行 stderr 警告，回傳 `enabled: false` 的實例。
-    fn disabled(session_id: String, warning: String) -> Self {
-        eprintln!("{warning}");
+    /// REQ-197-08 降級：回傳 `enabled: false` 的實例；警告每個行程只印一次
+    /// （子代理等之後的嘗試多半因同一原因失敗，不重複警告）。
+    fn disabled(session_id: String, reason: &str) -> Self {
+        static WARNED: AtomicBool = AtomicBool::new(false);
+        if !WARNED.swap(true, Ordering::SeqCst) {
+            eprintln!("warning: scratchpad: {reason}; scratchpad disabled for this session");
+        }
         Self { dir: PathBuf::new(), enabled: false, session_id }
     }
 
@@ -241,61 +262,12 @@ impl Scratchpad {
     pub fn new(session_id: &str) -> Self {
         let session_id = session_id.to_string();
         let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        let root = scratchpad_root();
-        let uid = current_uid();
         let slug = slugify(&cwd);
-
-        let uid_root = root.join(format!("ommd-{}", uid));
-
-        // REQ-197-09：若 omod-<uid> 已存在且屬主非本人或非目錄 → 拒用。
-        if !check_uid_root(&uid_root, &uid) {
-            return Self::disabled(session_id, format!("warning: scratchpad: refusing to use {uid_root:?} (owned by another user or not a directory); scratchpad disabled for this session"));
-        }
-
-        // 建立 omod-<uid>（0700，REQ-197-01）。
-        if let Err(e) = ensure_dir_700(&uid_root) {
-            return Self::disabled(session_id, format!("warning: scratchpad: cannot create {uid_root:?}: {e}; scratchpad disabled for this session"));
-        }
-
-        // REQ-197-10（Windows，AC-197-10）：<root>\ommd\<hash16>\<session-id>\scratchpad\，
-        // Windows 不依賴 uid，省略 omod-<uid> 層（current_uid 於 Windows 回傳 "0"）。
-        let dir = if cfg!(windows) {
-            let hash16 = sha256_hex16(slug.as_bytes());
-            root.join("ommd").join(hash16).join(&session_id).join("scratchpad")
-        } else {
-            uid_root.join(&slug).join(&session_id).join("scratchpad")
-        };
-
-        // REQ-197-09：不跟隨 symlink。若最終路徑已存在且為 symlink → 拒用。
-        if dir.exists() {
-            if let Ok(m) = std::fs::symlink_metadata(&dir) {
-                if m.file_type().is_symlink() {
-                    return Self::disabled(session_id, format!("warning: scratchpad: {dir:?} is a symlink; refusing to follow, scratchpad disabled for this session"));
-                }
-            }
-        }
-
-        // 建立 scratchpad 目錄（含中間層），並以 0700 限定存取（REQ-197-01 / AC-197-01）。
-        if let Err(e) = ensure_dir_700(&dir) {
-            return Self::disabled(session_id, format!("warning: scratchpad: cannot create {dir:?}: {e}; scratchpad disabled for this session"));
-        }
-
-        // 建立後驗證型別（非 symlink，FR-197-09）。
-        match std::fs::symlink_metadata(&dir) {
-            Ok(m) if m.file_type().is_symlink() => {
-                let _ = std::fs::remove_dir_all(&dir);
-                return Self::disabled(session_id, format!("warning: scratchpad: {dir:?} is a symlink after creation; refusing, scratchpad disabled for this session"));
-            }
-            Ok(_) => {}
-            Err(e) => {
-                return Self::disabled(session_id, format!("warning: scratchpad: cannot stat {dir:?}: {e}; scratchpad disabled for this session"));
-            }
-        }
-
-        Self {
-            dir,
-            enabled: true,
-            session_id,
+        // AC-197-10：Windows 的專案層用 hash16，避免路徑過長。
+        let project = if cfg!(windows) { sha256_hex16(slug.as_bytes()) } else { slug };
+        match create_tree(&tree_root(), &project, &session_id) {
+            Ok(dir) => Self { dir, enabled: true, session_id },
+            Err(reason) => Self::disabled(session_id, &reason),
         }
     }
 

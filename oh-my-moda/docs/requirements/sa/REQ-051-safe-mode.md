@@ -97,7 +97,7 @@ CC 的 safe mode 照常讀取所有設定檔，只停用上面 D 表的項目：
 - AC-051-02（MCP）：使用者層、已核准的 `.mcp.json`、`--mcp-config` 各一個伺服器，啟動時寫入標記檔 → safe mode 都沒有啟動，模型看不到它們。
 - AC-051-03（旗標）：safe mode 加 `--agents '{bad'` → 結束碼 0；加 `--plugin-dir <含技能的外掛>` → 請求沒有該技能。
 - AC-051-04（deny）：bypassPermissions，deny `Bash(touch *)` 分別放在 managed、使用者層、專案層、local、`OMMD_SETTINGS_FILE`、`--disallowedTools` → 都拒絕，相同。
-- AC-051-05（allow、ask）：使用者層 allow `Bash(touch *)` → 執行，相同。使用者層 ask → 不自動執行，相同。未信任專案的 allow → 不生效，相同（D-113 的行為）。
+- AC-051-05（allow、ask）：使用者層 allow `Bash(touch *)` → 執行，相同。使用者層 ask → 不自動執行，相同。未信任專案的 allow → 不生效，相同（D-114 的行為；由 D-114 驗收，不屬 D-174）。
 - AC-051-06（閘門）：managed 設 `disableBypassPermissionsMode`，以 bypassPermissions 啟動；managed 設 `disableAutoMode`，以 `auto` 啟動 → 兩者都退回詢問，相同。互動與 `-p` 各一次。
 - AC-051-07（模型與 MCP 限制）：managed `deniedModels` 含指定的模型 → 沒有送出請求，相同。managed `deniedMcpServers` 含某伺服器 → 沒有啟動，相同。
 - AC-051-08（managed hooks）：managed 與使用者層各有一個 `PreToolUse` hook → safe mode 只有 managed 的執行。managed hook 回傳拒絕 → 命令不執行。
@@ -120,7 +120,7 @@ CC 的 safe mode 照常讀取所有設定檔，只停用上面 D 表的項目：
 
 # 建議里程碑
 開放線 v0.11.0。
-- **D-174（High）**：FR-051-03～08；AC-051-04～10、12、13、15（只含 `model`）、16、17。
+- **D-174（High）**：FR-051-03～08；AC-051-04～10、12、13、15（只含 `model`）、16、17。AC-051-05 的「未信任專案的 allow」除外，由 D-114 驗收。
 - **SA-334（Medium，前置 D-174）**：FR-051-01、02、09；AC-051-01～03、11、14。MCP 優先，因為使用者會以為伺服器已停用。標「未查」的項目在本項實測。
 - **D-145 合入後**：`env` 的套用與 AC-051-15 的 `env` 部分、AC-051-18；補在 SA-334 或另立一項，由 Lead 決定。
 
@@ -128,3 +128,4 @@ CC 的 safe mode 照常讀取所有設定檔，只停用上面 D 表的項目：
 - 初版：只有「禁用所有自定義」，沒有例外。
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/REQ-051-safe-mode-sa.md ）改寫。依官方文件與 CC 2.1.356 實測列出停用與保留的項目；寫入 PM 對政策、權限、損毀與檔案位置的裁決；新增 `CLAUDE_CODE_SAFE_MODE`；原三項開放問題由 D、K 表與 FR-051-08 回答，不提供自訂停用範圍（CC 沒有）。FR、AC 重新編號。
 - 2026-12-23：PM 採用並裁決 OQ-1～OQ-3。FR-051-07 定案；新增 AC-051-16～18；里程碑對應 D-174、SA-334。
+- 2026-12-23：依 PM 裁決，AC-051-05「未信任專案的 allow」改由 D-114 驗收。

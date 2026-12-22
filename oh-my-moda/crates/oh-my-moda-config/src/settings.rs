@@ -23,7 +23,7 @@ pub use context::ContextSettings;
 pub use hook_command::{HookCommand, HookOnFailure, HookTimeout};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
-pub use skills::{SkillOverride, SkillOverrides, SkillsSettings};
+pub use skills::{listing_budget_from_env, SkillListingSettings, SkillOverride, SkillOverrides, SkillsSettings};
 pub use crate::settings::vim::{EditorMode, VimSettings};
 pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
@@ -113,6 +113,7 @@ pub struct Settings {
     /// `skillOverrides`：個別技能對模型的可見與可呼叫程度（REQ-291）。
     #[serde(default, rename = "skillOverrides")]
     pub skill_overrides: SkillOverrides,
+    #[serde(skip)] pub skill_listing: SkillListingSettings, // REQ-291：技能清單的長度上限
     /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
     #[serde(default, rename = "pluginRedirects")]
     pub plugin_redirects: PluginRedirectsSettings,
@@ -161,20 +162,17 @@ pub struct Settings {
     /// Built-in tools to make available (from `--tools` CLI or settings.tools).
     /// None means use the built-in default (which is bash-only for ommd, per REQ-204).
     /// Some(Vec) means exactly those tools (after validation).
-    #[serde(default)]
-    #[serde(deserialize_with = "deserialize_tools")]
+    #[serde(default, deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
-    #[serde(default, alias = "allowedTools")]
-    #[serde(deserialize_with = "deserialize_tools")]
+    #[serde(default, alias = "allowedTools", deserialize_with = "deserialize_tools")]
     pub allowed_tools: Option<Vec<String>>,
     /// Disallowed tools list (from `--disallowed-tools` CLI).
     /// None means no denylist restriction.
     /// Some(Vec) means these tools are disallowed.
-    #[serde(default, alias = "disallowedTools")]
-    #[serde(deserialize_with = "deserialize_tools")]
+    #[serde(default, alias = "disallowedTools", deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
     /// Selected output style (REQ-075). `None` means Default. Written to
     /// `.claude/settings.local.json` by `/output-style`.
@@ -201,6 +199,7 @@ impl Default for Settings {
             hooks: HooksSettings::default(),
             skills: SkillsSettings::default(),
             skill_overrides: SkillOverrides::new(),
+            skill_listing: SkillListingSettings::default(),
             plugin_redirects: PluginRedirectsSettings::default(),
             context: ContextSettings::default(),
             worktree: WorktreeSettings::default(),
@@ -733,6 +732,7 @@ impl Settings {
             hooks,
             skills,
             skill_overrides,
+            skill_listing: SkillListingSettings::parse(&obj, &mut failures),
             plugin_redirects,
             context,
             worktree,

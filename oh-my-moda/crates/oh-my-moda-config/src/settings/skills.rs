@@ -1,4 +1,8 @@
 //! 技能設定：`skills` 區段（搜尋路徑）與 `skillOverrides`（REQ-291 FR-291-06）。
+mod listing;
+
+pub use listing::{listing_budget_from_env, SkillListingSettings};
+
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
