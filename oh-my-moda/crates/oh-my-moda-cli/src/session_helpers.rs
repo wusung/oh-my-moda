@@ -95,6 +95,8 @@ pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>, is_telepo
             Vec::new()
         }
     };
+    // REQ-091 AC-091-06：以 transcript 最後一筆 goal 事件還原 goal（active 者計時歸零）。
+    agent.goal = oh_my_moda_agent::goal::transcript::restore(&path);
     agent.history_recorder = Some(oh_my_moda_agent::history::HistoryRecorder::open(path, entries));
     if is_teleport {
         agent.teleport_mode = true;

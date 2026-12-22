@@ -9,6 +9,7 @@
 //! 回合失敗依 `goal::errors` 分類：清除／暫停／自動重試（FR-091-09）。
 //! 判斷邏輯都在 `oh_my_moda_agent::goal`，本檔只負責驅動與輸出。
 
+use oh_my_moda_agent::goal::transcript::{self, GoalEvent};
 use oh_my_moda_agent::goal::{self, checkin, errors, stall};
 use oh_my_moda_agent::subagent::SubAgentStatus;
 use oh_my_moda_agent::Agent;
@@ -63,6 +64,7 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
         return checkin::on_background_wait(g, goal::now_unix(), &running);
     }
     g.waiting_since = None;
+    let (condition, rounds) = (g.condition.clone(), g.rounds);
     let (conversation, tool_calls) = match &guard.history_recorder {
         Some(rec) => {
             let snap = rec.snapshot();
@@ -73,6 +75,7 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
     let model = guard.model.clone();
     let msg = goal::evaluate(&mut guard.goal, &conversation, &model).await?;
     println!("{msg}");
+    record_evaluation(&guard, &condition, rounds);
     let g = guard.goal.as_mut().filter(|g| g.is_active())?;
     if stall::note_round(g, tool_calls) {
         println!("{}", stall::stall_warning());
@@ -86,8 +89,14 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
 /// 失敗回合之後：依錯誤分類決定清除／暫停／重試。
 fn after_error(agent: &Arc<Mutex<Agent>>, prompt: &str, message: &str) -> Option<String> {
     let mut guard = agent.lock().unwrap();
+    let condition = guard.goal.as_ref().map(|g| g.condition.clone()).unwrap_or_default();
     match errors::handle_round_error(&mut guard.goal, message)? {
-        errors::GoalErrorAction::Cleared(m) | errors::GoalErrorAction::Paused(m) => {
+        errors::GoalErrorAction::Cleared(m) => {
+            transcript::record(guard.history_recorder.as_ref(), GoalEvent::Cleared, &condition, Some(m.clone()), &None);
+            println!("{m}");
+            None
+        }
+        errors::GoalErrorAction::Paused(m) => {
             println!("{m}");
             None
         }
@@ -95,6 +104,14 @@ fn after_error(agent: &Arc<Mutex<Agent>>, prompt: &str, message: &str) -> Option
             println!("{m}");
             Some(prompt.to_string())
         }
+    }
+}
+
+/// 評估成功（回合數有增加）時把結果寫入 transcript（achieved／failed／not yet met）。
+fn record_evaluation(agent: &Agent, condition: &str, rounds_before: u64) {
+    let Some(g) = agent.goal.as_ref().filter(|g| g.rounds > rounds_before) else { return };
+    if let Some(event) = transcript::event_after_evaluation(&agent.goal) {
+        transcript::record(agent.history_recorder.as_ref(), event, condition, g.last_reason.clone(), &agent.goal);
     }
 }
 

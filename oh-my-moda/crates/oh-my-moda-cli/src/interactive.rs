@@ -329,7 +329,7 @@ fn read_stdin_units(
         NextLine::Line(mut raw) => {
             prompt_sigint::reset();
             // 預先輸入不做 drain 併入（各行各自提交）；阻塞後資料塊視為貼上爆發（FR-201-02，AC-201-01/05）。
-            if is_interactive && !stdin_pre_typed {
+            if oh_my_moda_cli::line_input::may_drain_stdin(is_interactive, stdin_pre_typed) {
                 drain_available_stdin(&mut raw, false);
             }
             let mut inputs = Vec::new();
