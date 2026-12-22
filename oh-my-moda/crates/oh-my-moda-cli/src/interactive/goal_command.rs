@@ -116,7 +116,7 @@ pub fn goal_status(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> Option<St
 }
 
 /// REQ-207 FR-207-04/14：固定底部區的輸入提示符與狀態列（TTY 時每輪印一次；非 TTY 不印，回傳 None）。
-/// 由上到下：進度列、上分隔線、輸入列 `❯ `、下分隔線、底部狀態列；游標停在輸入列提示符後。
+/// 由上到下：進度列、上分隔線、輸入列 `> `、下分隔線、底部狀態列；游標停在輸入列提示符後。
 /// 從 `interactive.rs` 拆出，同樣為了函式長度與單檔行數上限。
 pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>) -> Option<String> {
     if !render::interactive() {

@@ -123,14 +123,14 @@ pub fn fixed_bottom_status(permission_mode: PermissionMode, agent_count: usize) 
 }
 
 /// REQ-207 FR-207-03 / FR-154-02: the input prompt shown inside the input box,
-/// SGR-tinted green on a TTY. `❯ ` (U+276F) matches Claude Code; falls back to
-/// ASCII `> ` when not in a UTF-8 locale (REQ-207 FR-207-10: no customization).
+/// SGR-tinted green on a TTY. ASCII `> ` only (REQ-207 FR-207-03/09/14:
+/// prompt 固定為 `> `，不客製化；見 2026-12-16 PM 釐清，REQ-207
+/// 本身不修訂)。
 /// `name` optionally prefixes with `[name]`.
 pub fn input_prompt(name: Option<&str>) -> String {
-    let glyph = if oh_my_moda_agent::bullet_glyph() == "●" { "❯ " } else { "> " };
     let p = match name {
-        Some(n) => format!("[{n}] {glyph}"),
-        None => glyph.to_string(),
+        Some(n) => format!("[{n}] > "),
+        None => "> ".to_string(),
     };
     tint("32", &p)
 }
