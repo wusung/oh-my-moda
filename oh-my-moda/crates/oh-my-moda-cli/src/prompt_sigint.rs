@@ -27,9 +27,12 @@ pub(crate) fn action_for(presses: u32) -> Action {
 #[cfg(unix)]
 mod imp {
     use super::{action_for, Action};
-    use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+    use oh_my_moda_cli::bottom_bar;
+    use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
     static PRESSES: AtomicU32 = AtomicU32::new(0);
+    /// 固定底部區模式：提示由讀鍵迴圈印在對話區（SA-210），處理函式只設旗標。
+    static HINT_PENDING: AtomicBool = AtomicBool::new(false);
     static NULL_FD: AtomicI32 = AtomicI32::new(-1);
 
     const HINT: &[u8] = b"\r\nPress Ctrl-C again to exit\r\n> ";
@@ -39,6 +42,7 @@ mod imp {
         // SAFETY: write／dup2／_exit 皆為 async-signal-safe。
         unsafe {
             match action_for(n) {
+                Action::Hint if bottom_bar::active() => HINT_PENDING.store(true, Ordering::SeqCst),
                 Action::Hint => {
                     libc::write(libc::STDOUT_FILENO, HINT.as_ptr() as *const _, HINT.len());
                 }
@@ -51,6 +55,7 @@ mod imp {
                     }
                 }
                 Action::ForceExit => {
+                    bottom_bar::emergency_restore();
                     libc::write(libc::STDOUT_FILENO, b"\r\n".as_ptr() as *const _, 2);
                     libc::_exit(0);
                 }
@@ -100,6 +105,11 @@ mod imp {
     pub(crate) fn reset() {
         PRESSES.store(0, Ordering::SeqCst);
     }
+
+    /// 取出「剛按下第一次 Ctrl+C」旗標。
+    pub(crate) fn take_hint() -> bool {
+        HINT_PENDING.swap(false, Ordering::SeqCst)
+    }
 }
 
 #[cfg(not(unix))]
@@ -113,9 +123,13 @@ mod imp {
     }
 
     pub(crate) fn reset() {}
+
+    pub(crate) fn take_hint() -> bool {
+        false
+    }
 }
 
-pub(crate) use imp::{reset, PromptSigint};
+pub(crate) use imp::{reset, take_hint, PromptSigint};
 
 #[cfg(test)]
 mod tests;
