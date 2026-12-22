@@ -1424,6 +1424,32 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 
 （對應 D-033）
 
+### 模型請求自動重試（D-106）
+
+模型端點回報暫時性錯誤時，ommd 會等待後自動重試，預設最多 10 次。等待從 0.5 秒起每次加倍、32 秒封頂，再加上 0～25% 的隨機時間，10 次合計約 160～200 秒。
+
+| 情況 | 處理 |
+|---|---|
+| HTTP 429、408、所有 5xx，串流中的 `overloaded_error`／`api_error`，連線錯誤 | 重試 |
+| 讀取逾時 | 只重試 1 次 |
+| 已收到文字或工具呼叫 | 不重試，直接回報錯誤 |
+| 只收到 thinking | 最多重試 2 次 |
+| 其他 4xx、TLS 憑證驗證失敗、額度用盡、回應帶 `x-should-retry: false` | 不重試 |
+| 回應帶 `Retry-After` | 至少等這麼久；超過 60 秒就不等，直接回報錯誤 |
+
+- 等待時顯示原因、秒數與次數，例：`HTTP 429 · retrying in 8s · attempt 5/10`。互動模式顯示在工作中的進度列，`-p` 寫到 stderr，stdout 不受影響。
+- 等待中可隨時中斷：互動模式按 Ctrl+C 或 Esc 回到輸入列；`-p` 收到 SIGINT／SIGTERM 時以非零碼結束。
+- 重試用盡後回報最後一次的錯誤與重試次數，`-p` 結束碼非零。
+- 設有 fallback 模型時，5xx／overloaded 重試 2 次後就切換；429 與連線錯誤不切換。
+- `CLAUDE_CODE_MAX_RETRIES` 可調整次數，須為正整數，大於 15 以 15 計；其他值在啟動時報錯。
+- 使用 OpenAI 相容端點（`/chat/completions`）的指令也適用，並套用上一節的連線與讀取逾時。該路徑不是串流，整段回應須在讀取逾時內開始送達；生成較久時請放寬 `OMMD_MODEL_READ_TIMEOUT_SECS`。
+
+```bash
+CLAUDE_CODE_MAX_RETRIES=1 ommd -p "健康檢查"   # 端點有問題時盡快失敗
+```
+
+（對應 D-106）
+
 ### 長回應一律以串流接收（D-049）
 
 修正前，`-p` 文字模式與 `ommd auto-mode critique` 等以非串流方式呼叫模型。回應生成超過讀取逾時（預設 120 秒）時，在等待回應開頭時就被切斷，stdout 沒有任何輸出（例：`-p --max-tokens 16000`）。修正後對齊 Claude Code，所有模型呼叫一律以串流接收：
@@ -1655,7 +1681,7 @@ Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序�
 - 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。
 - `stop_reason` 為 `max_tokens`（輸出達上限被截斷）→ 回報錯誤。需要較長的輸出時，以 `--max-tokens` 或 `OMMD_MAX_TOKENS` 調高上限。
 - 模型回傳空回應（沒有文字、也沒有工具呼叫）→ `model returned an empty response (...)`，括號內附 stop_reason 與 usage。
-- 自動重試：`overloaded_error`（尚未輸出任何內容時）與 HTTP 503／529，最多重試 2 次（間隔 1 秒、2 秒），仍失敗才進入 fallback 模型鏈。其他錯誤、截斷與空回應不重試。
+- 自動重試：見「模型請求自動重試（D-106）」。空回應不重試。
 - 會話記錄 `messages.jsonl` 的 assistant 行會附上 `stop_reason` 與 `usage`，方便事後排查；resume 不受影響。
 - `ommd auto-mode critique` 的預設 max_tokens 改為 16384；回應為空時以非 0 結束。
 
