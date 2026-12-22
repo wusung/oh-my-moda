@@ -55,7 +55,7 @@ FR-012-11（2026-12-22 新增，D-111）: `stream-json` 必須送出 `tool_progr
   - 事件只在該輪 `system/init` 之後、`result` 之前送出，最後一個 `result` 之後不得再送。背景 subagent 是否送出，官方未載明；ommd 比照前景處理並遵守本項（ommd 自訂）。
   - `text` 與 `json` 輸出不變。
   - 事件不得含 prompt、工具輸入、憑證或端點回應本文。實測 CC 心跳另有 `description`（取自工具輸入）與 `written_at`，官方型別未列，ommd 不送（ommd 自訂）。
-  - 官方的長時間 hook 心跳（`tool_use_id` 以 `hook-` 開頭）不在 D-111 範圍。
+  - 長時間 hook 的心跳（`tool_use_id` 以 `hook-` 開頭）不在 D-111 範圍，見 REQ-129 FR-129-07～10（SA-138）。
 
 # stream-json 事件規格
 每行一個 JSON 物件（UTF-8、`\n` 終結）。必備事件與欄位：
@@ -104,7 +104,7 @@ AC-012-02: `ommd -p --output-format json "1+1=?"` → stdout 為單一 JSON 物�
 AC-012-03: 在無 TTY（`</dev/null`）且未設定任何互動環境時執行 `ommd -p "hi"`，5 秒內退出、無信任/權限互動提示（以 pty 與非 pty 兩種方式驗證 data 流不含提示字串）；原「跳過工作區信任對話」條款併入本條。
 AC-012-04: hooks/腳本可由環境偵測非互動模式（`OMD_NONINTERACTIVE=1` 存在）；名稱已定案（2026-12-05 PM 回補裁決，見 handoff/SA-165-ruling-ack-reply.md §REQ-012：與實作及 `OMD_SETTINGS_FILE`／`OMD_MANAGED_SETTINGS_FILE` 前綴一致）。
 AC-012-05: `ommd --help` 正常印出幫助並 exit 0（非互動情境下不卡住）。
-AC-012-06: `ommd -p --output-format stream-json "hi"` → 每行可被 `jq -c .` 解析；首行 `type=system,subtype=init`；末行 `type=result` 且為唯一 result；全部行序列符合「system/init → (assistant|user|stream_event|tool_progress|system/api_retry)* → result」；沒有發生重試時不得出現 `api_retry`；沒有工具執行時不得出現 `tool_progress`。
+AC-012-06: `ommd -p --output-format stream-json "hi"` → 每行可被 `jq -c .` 解析；首行 `type=system,subtype=init`；末行 `type=result` 且為唯一 result；全部行序列符合「system/init → (assistant|user|stream_event|tool_progress|system/api_retry)* → result」；沒有發生重試時不得出現 `api_retry`；沒有工具執行、也沒有長時間 hook（REQ-129）時不得出現 `tool_progress`。
 AC-012-07: `ommd -p --output-format stream-json --include-partial-messages "hi"` → 出現至少一個 `stream_event` 且其 `event.type` 為 `content_block_delta`、`event.delta.type` 為 `text_delta`；與 `--output-format text --include-partial-messages` 併用 → exit 2 且 stderr 含 `--include-partial-messages requires --output-format stream-json`。
 AC-012-08: 遷移期（方案 A）：`ommd --print "q"` 仍可用（行為同 `ommd -p "q"`），stderr 印出 deprecated 警告；`ommd --help` 顯示布林 `-p/--print` 與位置參數語法。若 PM 裁決方案 B：`--print "q"` → exit 2 且 stderr 指引改用 `-p`。
 AC-012-09: Mock 端點測試（不依賴真實模型）：以本地 mock HTTP server 固定回應 SSE 串流，驗證 `ommd -p --output-format stream-json` 產生符合「stream-json 事件規格」的序列（init→assistant→result；啟用 partial 時含 stream_event）；欄位缺漏或順序錯誤即 FAIL。
@@ -155,3 +155,4 @@ M0 - 基礎運行模式；Redo 後的遷移（方案 A）建議隨下一個 mino
 2026-12-20 修訂（SA，PM 裁決 REQ-031 OQ-2／OQ-3，backlog d5db65cdf）：FR-012-07 與不變量改為每輪 init→…→result（stream-json 輸入每則訊息一輪）；FR-012-09／AC-012-10 非法 `--output-format` 改 exit 1；新增 FR-012-10（stream-json 須 `--verbose`，過渡一版）、AC-012-11／12。依據 CC 2.1.353 實測。
 2026-12-22 修訂（SA，PM 裁決 REQ-168 OQ-8，D-110）：FR-012-07、事件表、不變量與 AC-012-06 加入 `system/api_retry`；新增 AC-012-13。首行仍為 `system/init`。依據 https://code.claude.com/docs/en/headless （2026-12-22 讀取）。
 2026-12-22 修訂（SA，D-111）：新增 FR-012-11（`tool_progress`）與 AC-012-14～18；FR-012-07、事件表、不變量與 AC-012-06 加入 `tool_progress`。依據官方 Agent SDK 文件與 CC 2.1.355 實測。
+2026-12-22 修訂（SA，SA-138）：FR-012-11 的 hook 心跳改指 REQ-129；AC-012-06 補「也沒有長時間 hook」以免與 REQ-129 衝突。FR-012-11 其餘內容與 AC-012-14～18 未變更。
