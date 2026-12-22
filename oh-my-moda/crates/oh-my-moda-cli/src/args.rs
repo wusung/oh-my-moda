@@ -72,6 +72,12 @@ pub struct Args {
     /// Tools that are denied and removed from the model's tools, e.g. "Bash" (REQ-013)
     #[arg(long = "disallowed-tools", visible_alias = "disallowedTools", value_name = "TOOLS")]
     pub(crate) disallowed_tools: Vec<String>,
+    /// Additional directories to allow tool access to (space separated or repeated; REQ-015).
+    /// Relative paths resolve against the launch directory and subdirectories are included;
+    /// missing or unreadable directories are skipped with a warning. With --bare, CLAUDE.md /
+    /// AGENTS.md in these directories are loaded too. List them with `/permissions`.
+    #[arg(long, value_name = "DIRECTORIES", num_args = 1..)]
+    pub(crate) add_dir: Vec<PathBuf>,
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     pub(crate) disable_slash_commands: bool,

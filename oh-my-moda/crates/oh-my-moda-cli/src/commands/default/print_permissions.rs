@@ -16,6 +16,7 @@ pub(super) fn handle(prompt: &str, agent: &Agent) {
         return;
     }
     print!("{}", render_tool_rules(&agent.settings));
+    print!("{}", oh_my_moda_config::add_dir::render()); // REQ-015 FR-015-05
     print!("{}", render_inspection(&inspect_permission_rules()));
     use std::io::Write;
     let _ = std::io::stdout().flush();
