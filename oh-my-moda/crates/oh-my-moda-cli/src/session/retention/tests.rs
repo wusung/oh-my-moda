@@ -47,7 +47,7 @@ fn expired_session_both_files_deleted_recent_kept() {
     write_messages(d.path(), &old);
     write_record(d.path(), &fresh, Some(now() - Duration::from_secs(12 * 3600)), ago(50));
     write_messages(d.path(), &fresh);
-    let s = sweep(d.path(), None, 1, now());
+    let s = sweep(d.path(), None, None, 1, now());
     assert!(!d.path().join(format!("{old}.json")).exists());
     assert!(!d.path().join(format!("{old}.messages.jsonl")).exists());
     assert!(d.path().join(format!("{fresh}.json")).exists());
@@ -64,7 +64,7 @@ fn orphan_messages_deleted_by_mtime() {
     let p_old = write_messages(d.path(), &old);
     set_mtime(&p_old, ago(40));
     let p_fresh = write_messages(d.path(), &fresh);
-    sweep(d.path(), None, 1, now());
+    sweep(d.path(), None, None, 1, now());
     assert!(!p_old.exists());
     assert!(p_fresh.exists());
 }
@@ -80,7 +80,7 @@ fn corrupt_record_never_deleted() {
     fs::write(&pb, "{\"id\":\"x\"}").unwrap(); // 可解析但兩個時間欄皆缺
     set_mtime(&pa, ago(400));
     set_mtime(&pb, ago(400));
-    let s = sweep(d.path(), None, 1, now());
+    let s = sweep(d.path(), None, None, 1, now());
     assert!(pa.exists() && pb.exists());
     assert_eq!(s.skipped, 2);
     assert_eq!(s.deleted, 0);
@@ -93,7 +93,7 @@ fn created_unix_fallback_when_last_used_missing() {
     let (old, fresh) = (new_id(), new_id());
     write_record(d.path(), &old, None, ago(40));
     write_record(d.path(), &fresh, None, ago(0));
-    sweep(d.path(), None, 30, now());
+    sweep(d.path(), None, None, 30, now());
     assert!(!d.path().join(format!("{old}.json")).exists());
     assert!(d.path().join(format!("{fresh}.json")).exists());
 }
@@ -102,7 +102,7 @@ fn created_unix_fallback_when_last_used_missing() {
 fn missing_directories_are_noop() {
     // AC-176-07
     let d = tempfile::tempdir().unwrap();
-    let s = sweep(&d.path().join("nope"), Some(&d.path().join("plans-nope")), 30, now());
+    let s = sweep(&d.path().join("nope"), Some(&d.path().join("plans-nope")), None, 30, now());
     assert_eq!(s, SweepStats::default());
 }
 
@@ -113,7 +113,7 @@ fn default_30_days_boundary() {
     let (a, b) = (new_id(), new_id());
     write_record(d.path(), &a, Some(ago(35)), ago(40));
     write_record(d.path(), &b, Some(ago(29)), ago(40));
-    sweep(d.path(), None, oh_my_moda_config::retention::DEFAULT_CLEANUP_PERIOD_DAYS, now());
+    sweep(d.path(), None, None, oh_my_moda_config::retention::DEFAULT_CLEANUP_PERIOD_DAYS, now());
     assert!(!d.path().join(format!("{a}.json")).exists());
     assert!(d.path().join(format!("{b}.json")).exists());
 }
@@ -131,7 +131,7 @@ fn concurrent_sweeps_are_idempotent() {
     let handles: Vec<_> = (0..2)
         .map(|_| {
             let dir = dir.clone();
-            std::thread::spawn(move || sweep(&dir, None, 1, now()))
+            std::thread::spawn(move || sweep(&dir, None, None, 1, now()))
         })
         .collect();
     let stats: Vec<SweepStats> = handles.into_iter().map(|h| h.join().unwrap()).collect();
@@ -147,7 +147,7 @@ fn swept_sessions_disappear_from_list() {
     let (old, fresh) = (new_id(), new_id());
     write_record(d.path(), &old, Some(ago(40)), ago(40));
     write_record(d.path(), &fresh, Some(ago(0)), ago(0));
-    sweep(d.path(), None, 1, now());
+    sweep(d.path(), None, None, 1, now());
     let ids: Vec<String> = SessionStore::new(d.path().to_path_buf())
         .list_sessions()
         .into_iter()
@@ -165,7 +165,7 @@ fn unrelated_files_untouched() {
         fs::write(&p, "x").unwrap();
         set_mtime(&p, ago(400));
     }
-    let s = sweep(d.path(), Some(d.path()), 1, now());
+    let s = sweep(d.path(), Some(d.path()), None, 1, now());
     assert_eq!(s.deleted, 0);
     assert_eq!(fs::read_dir(d.path()).unwrap().count(), 5);
 }
@@ -179,7 +179,7 @@ fn non_uuid_session_ids_swept() {
     write_record(d.path(), "keep-0002", Some(now()), ago(40));
     let orphan = write_messages(d.path(), "orph-0005");
     set_mtime(&orphan, ago(40));
-    sweep(d.path(), None, 1, now());
+    sweep(d.path(), None, None, 1, now());
     assert!(!d.path().join("exp-0001.json").exists());
     assert!(!d.path().join("exp-0001.messages.jsonl").exists());
     assert!(!orphan.exists());
@@ -192,7 +192,7 @@ fn record_with_mismatched_id_kept() {
     let d = tempfile::tempdir().unwrap();
     write_record(d.path(), "other", Some(ago(40)), ago(40));
     fs::rename(d.path().join("other.json"), d.path().join("renamed.json")).unwrap();
-    let s = sweep(d.path(), None, 1, now());
+    let s = sweep(d.path(), None, None, 1, now());
     assert!(d.path().join("renamed.json").exists());
     assert_eq!((s.deleted, s.skipped), (0, 1));
 }
@@ -226,7 +226,7 @@ fn plan_files_swept_by_mtime() {
     }
     set_mtime(&old, ago(40));
     set_mtime(&other, ago(40));
-    sweep(&sessions, Some(&plans), 1, now());
+    sweep(&sessions, Some(&plans), None, 1, now());
     assert!(!old.exists());
     assert!(fresh.exists());
     assert!(other.exists());
@@ -244,7 +244,7 @@ fn readonly_plans_dir_does_not_fail() {
     fs::write(&old, "# plan").unwrap();
     set_mtime(&old, ago(40));
     fs::set_permissions(&plans, fs::Permissions::from_mode(0o500)).unwrap();
-    let s = sweep(&d.path().join("sessions"), Some(&plans), 1, now());
+    let s = sweep(&d.path().join("sessions"), Some(&plans), None, 1, now());
     fs::set_permissions(&plans, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(s.candidates, 1);
     assert!(s.deleted + s.errors == 1); // root 可刪；一般使用者計 errors
