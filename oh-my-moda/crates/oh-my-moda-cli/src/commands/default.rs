@@ -130,7 +130,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
-        let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
+        let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare); if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
         print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）

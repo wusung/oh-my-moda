@@ -74,6 +74,8 @@ pub struct Agent {
     /// REQ-197-06：session scratchpad 絕對路徑（啟用時），供 hooks 與
     /// 子程序 env 注入使用。
     pub scratchpad_dir: Option<PathBuf>,
+    /// REQ-197-08：啟動時建立失敗，本 session 停用 scratchpad，之後不再嘗試。
+    scratchpad_disabled: bool,
     /// REQ-071: forward subagent text/thinking blocks as assistant/user
     /// messages with `parent_tool_use_id` in stream-json output.
     pub forward_subagent_text: bool,
@@ -203,7 +205,7 @@ impl Agent {
     /// REQ-197-01：在 session 啟動時建立 scratchpad 目錄（session-id 與
     /// `~/.moda/sessions/<id>` 一致），並將 `OMMD_SCRATCHPAD_DIR` 注入本行程
     /// 環境。僅於每個 session 啟動呼叫一次；`Agent::run` 之後會直接沿用
-    /// `self.scratchpad_dir`，不再重複建立。
+    /// `self.scratchpad_dir`，不再重複建立；失敗則本 session 停用（REQ-197-08）。
     pub fn init_scratchpad(&mut self, session_id: &Uuid) {
         let scratchpad = Scratchpad::new(&session_id.to_string());
         if scratchpad.enabled {
@@ -215,6 +217,10 @@ impl Agent {
             if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
                 eprintln!("ommd: scratchpad: {} (session {})", dir.display(), session_id);
             }
+        } else {
+            self.scratchpad_disabled = true;
+            // 由另一個 ommd 的 Bash 工具啟動時，不沿用外層 session 的路徑。
+            unsafe { env::remove_var("OMMD_SCRATCHPAD_DIR"); }
         }
     }
 
@@ -228,6 +234,8 @@ impl Agent {
                 enabled: true,
                 session_id: String::new(),
             }
+        } else if self.scratchpad_disabled {
+            Scratchpad::default()
         } else {
             Scratchpad::new(session_id)
         }
@@ -263,6 +271,7 @@ impl Agent {
             render_tool_events: false,
             bare: false,
             scratchpad_dir: None,
+            scratchpad_disabled: false,
             forward_subagent_text: false,
             teleport_mode: false,
             teleport_origin: None,
