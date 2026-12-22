@@ -74,6 +74,8 @@ pub struct Agent {
     /// REQ-197-06：session scratchpad 絕對路徑（啟用時），供 hooks 與
     /// 子程序 env 注入使用。
     pub scratchpad_dir: Option<PathBuf>,
+    /// REQ-197-08：啟動時建立失敗，本 session 停用 scratchpad，之後不再嘗試。
+    scratchpad_disabled: bool,
     /// REQ-071: forward subagent text/thinking blocks as assistant/user
     /// messages with `parent_tool_use_id` in stream-json output.
     pub forward_subagent_text: bool,
@@ -205,7 +207,7 @@ impl Agent {
     /// REQ-197-01：在 session 啟動時建立 scratchpad 目錄（session-id 與
     /// `~/.moda/sessions/<id>` 一致），並將 `OMMD_SCRATCHPAD_DIR` 注入本行程
     /// 環境。僅於每個 session 啟動呼叫一次；`Agent::run` 之後會直接沿用
-    /// `self.scratchpad_dir`，不再重複建立。
+    /// `self.scratchpad_dir`，不再重複建立；失敗則本 session 停用（REQ-197-08）。
     pub fn init_scratchpad(&mut self, session_id: &Uuid) {
         let scratchpad = Scratchpad::new(&session_id.to_string());
         if scratchpad.enabled {
@@ -217,6 +219,10 @@ impl Agent {
             if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
                 eprintln!("ommd: scratchpad: {} (session {})", dir.display(), session_id);
             }
+        } else {
+            self.scratchpad_disabled = true;
+            // 由另一個 ommd 的 Bash 工具啟動時，不沿用外層 session 的路徑。
+            unsafe { env::remove_var("OMMD_SCRATCHPAD_DIR"); }
         }
     }
 
@@ -230,6 +236,8 @@ impl Agent {
                 enabled: true,
                 session_id: String::new(),
             }
+        } else if self.scratchpad_disabled {
+            Scratchpad::default()
         } else {
             Scratchpad::new(session_id)
         }
@@ -265,6 +273,7 @@ impl Agent {
             render_tool_events: false,
             bare: false,
             scratchpad_dir: None,
+            scratchpad_disabled: false,
             forward_subagent_text: false,
             teleport_mode: false,
             teleport_origin: None,
@@ -520,7 +529,7 @@ impl Agent {
     /// REQ-075: 組裝每個 session 的系統提示片段（不含使用者輸入）。
     /// 包含核心提示、工具使用政策、代理類型區塊、AGENTS.md、環境內容、
     /// scratchpad 說明段與選中的輸出風格。
-    fn system_prompt_parts(&self, scratchpad: &Scratchpad) -> Option<String> {
+    fn system_prompt_parts(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> Option<String> {
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
         let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
             // REQ-239：子代理身份執行時才附加 SUBAGENT_SUFFIX，主代理不加。
@@ -553,6 +562,7 @@ impl Agent {
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
         }
+        system_parts.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
         let env_block = crate::environment_injection::render(
             &crate::environment_injection::capture_environment(),
         );
@@ -598,13 +608,10 @@ impl Agent {
                 eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
             }
         }
-        let system_prompt = self.system_prompt_parts(&scratchpad);
-        let mut loop_ = AgenticLoop::with_system_prompt(
-            self.model_shared_with_subagents(),
-            self.tools_for_run(),
-            self.settings.clone(),
-            system_prompt
-        );
+        let tools = self.tools_for_run();
+        let system_prompt = self.system_prompt_parts(&scratchpad, self.skill_listing(&tools).await);
+        let model = self.model_shared_with_subagents();
+        let mut loop_ = AgenticLoop::with_system_prompt(model, tools, self.settings.clone(), system_prompt);
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
         loop_.plan_mode = self.plan_mode.clone(); loop_.mcp = self.mcp.clone();

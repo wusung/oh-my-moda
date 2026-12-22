@@ -186,6 +186,27 @@ scr wD:p7 'xx\n[swe-ommd] > '
 chk "S6 ommd_status「[名稱] > 」→ idle"                   u '[ "$(ommd_status wD:p7)" = idle ]'
 scr wD:p7 'Suggestions:\n  2. /exit\n[SA-206-swe-ommd] > ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents'; chk "S6 ommd 0.6.0 提示同行底部列 → idle（2026-12-14 reload 迴圈）"  u '[ "$(ommd_status wD:p7)" = idle ]'
 scr wD:p7 '[x] > ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents 修 bug'; chk "S6 底部列後還有字 → working"  u '[ "$(ommd_status wD:p7)" = working ]'
+# v0.10.0-rc.1（PR #590）提示改「❯」（SA-210 追加，2026-12-22 OMMD-WATCH：swe-ommd 停在提示列 17 分鐘仍判 working）
+scr wD:p7 'xx\n[D-119-swe-ommd] > '; chk "S6 SA-210 表 1「[名稱] > 」→ idle"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'xx\n[D-119-swe-ommd] ❯ '; chk "S6 SA-210 表 2「[名稱] ❯ 」→ idle"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'xx\n[D-119-swe-ommd] ❯ ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents'; chk "S6 SA-210 表 3「[名稱] ❯ 」＋底部列 → idle"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'xx\n[x] ❯ ⏵⏵ bypass permissions on · (shift+tab to cycle) esc to interrupt 2 agents'; chk "S6 SA-210 底部列帶模式標籤 → idle"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'xx\n❯ ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents'; chk "S6 SA-210 表 4 未命名「❯ 」＋底部列 → idle"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'xx\n❯ '; chk "S6 SA-210 表 4 單獨「❯ 」→ none（與 fish tide 提示無法區分；swe-ommd 一律 --name 啟動）"  u '[ "$(ommd_status wD:p7)" = none ]'
+scr wD:p7 'xx\n⠧ Thinking (7s)'; chk "S6 SA-210 表 5「⠧ Thinking (7s)」→ working"  u '[ "$(ommd_status wD:p7)" = working ]'
+scr wD:p7 '[x] ❯ ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents 修 bug'; chk "S6 SA-210「[名稱] ❯ 」底部列後還有字 → working"  u '[ "$(ommd_status wD:p7)" = working ]'
+scr wD:p7 '[x] ❯ 修 bug\nEdit foo?\nAllow this action? [y/n]'; chk "S6 SA-210 ❯ 版權限詢問 → blocked"  u '[ "$(ommd_status wD:p7)" = blocked ]'
+IRE=$(sed -n "s/^IDLE_RE='\(.*\)'   #.*$/\1/p" "$SRC/scripts/ommd-agent-report.sh")
+chk "S6 SA-210 ommd-agent-report.sh IDLE_RE 同時符合「>」與「❯」提示（含底部列），不符合工作中與提示後有字"  bash -c 'm() { printf "out\n%s\n" "$2" | grep -qP -- "$1"; }; [ -n "$1" ] && m "$1" "[x] > " && m "$1" "[x] ❯ " && m "$1" "> " && m "$1" "❯" && m "$1" "[x] ❯ ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents" && ! m "$1" "⠧ Thinking (7s)" && ! m "$1" "[x] ❯ 修 bug"' _ "$IRE"
+# 固定底部區（v0.10.0-rc.3 實際擷取，fixtures/ommd-screen；SA-210-ommd-status-fixedbar）：經 ommd_status 一行呼叫 scripts/py/ommd_screen.py
+OS=$SRC/scripts/tests/fixtures/ommd-screen
+for c in swe-ommd-idle:idle idle:idle idle-draft:idle idle-plan:idle idle-multiline:idle working:working working-draft:working working-plan:working working-multiline:working blocked:blocked shell:none; do
+  cp "$OS/rc3-${c%%:*}.txt" "$FH/screen/$(fk wD:p7)"; chk "S6 fixedbar rc3-${c%%:*} → ${c#*:}"  u "[ \"\$(ommd_status wD:p7)\" = ${c#*:} ]"; done
+# ommd-agent-report.sh 工作中不連續重開 socat：假 socat 一啟動就回事件（最壞情況）；固定底部區工作中 11 秒 0 次、舊版畫面工作中 11 秒 ≤3 次（返回後至少隔 5 秒）
+sed "s#/home/ubuntu/Workspace/oh-my-moda#$R#g" "$SRC/scripts/ommd-agent-report.sh" > "$R/scripts/oar.sh"; mkdir -p "$R.sb"; printf '#!/bin/sh\necho "$$" >> "%s/socat.log"\nread -r _\necho "{\\"event\\":{}}"\n' "$R.sb" > "$R.sb/socat"; chmod +x "$R.sb/socat"
+oar() { : > "$R.sb/socat.log"; : > "$R/docs/coordination/.ommd-tab-swe-ommd"; (cd "$R" && PATH=$R.sb:$PATH timeout -k 2 11 bash scripts/oar.sh >/dev/null 2>&1); wc -l < "$R.sb/socat.log"; }
+cp "$OS/rc3-working.txt" "$FH/screen/$(fk wD:p7)"; n=$(oar); chk "S6 report 固定底部區工作中 11 秒：socat 0 次（每 5 秒重讀，不訂閱；實際 $n）"  test "$n" -eq 0
+scr wD:p7 'xx\n⠧ Thinking (7s)'; n=$(oar); chk "S6 report 舊版工作中、事件立即返回 11 秒：socat ≤3 次（實際 $n）"  bash -c '[ "$1" -ge 1 ] && [ "$1" -le 3 ]' _ "$n"; rm -rf "$R.sb" "$R/scripts/oar.sh" "$R/docs/coordination/.ommd-tab-swe-ommd"
 RH=$R.rh; mkdir -p "$RH/.local/state/oh-my-moda"; echo '{"hash":"bbb"}' > "$RH/.local/state/oh-my-moda/deployed.json"; printf 'session=s\nbin=aaa\n' > "$R/docs/coordination/.swe-ommd-session"; echo "bbb 3" > "$R/docs/coordination/.swe-ommd-reload-fail"; sed "s#/home/ubuntu/Workspace/oh-my-moda#$R#g" "$SRC/scripts/swe-ommd-reload.sh" > "$R/scripts/rl.sh"
 chk "S6 swe-ommd-reload 同一目標連續失敗 3 次 → SKIP（不再重啟，2026-12-14 迴圈 1645 次）"  bash -c '[[ $(HOME=$2 bash "$1/scripts/rl.sh" | tail -1) == "SWE-OMMD-RELOAD SKIP bbb 已連續失敗 3 次"* ]]' _ "$R" "$RH"; rm -f "$R/docs/coordination/.swe-ommd-reload-fail"
 chk "S6 swe-ommd-reload 沒有失敗紀錄檔（set -u 不報 unbound）→ 照常往下（假 herdr 無 swe-ommd tab → SKIP）"  bash -c 'mkdir -p "$2/bin"; printf "#!/bin/sh\necho {}\n" > "$2/bin/herdr"; chmod +x "$2/bin/herdr"; o=$(PATH=$2/bin:$PATH HOME=$2 bash "$1/scripts/rl.sh" 2>&1); [[ $o != *unbound* && $(tail -1 <<<"$o") == "SWE-OMMD-RELOAD SKIP 沒有 swe-ommd tab" ]]' _ "$R" "$RH"; rm -f "$R/scripts/rl.sh" "$R/docs/coordination/.swe-ommd-session"
