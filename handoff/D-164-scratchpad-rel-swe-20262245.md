@@ -65,3 +65,12 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+### rel-triage 追加（2026-12-23 04:12）：v0.10.0 合併測試，取代 SA-210 單獨重測
+
+v0.8.0 重跑結果收到。v0.9.0、v0.10.0 的 D-164 完成並通知後，接著做：
+1. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b prep/v0.10.0-rc4-combined /home/ubuntu/Workspace/oh-my-moda-wt/v0.10.0-rc4-combined v0.10.0-rc.3`
+2. 在該 worktree 依序 `git cherry-pick 94675562c`（D-164）、`60e8a6b5f`（D-165）、`5595c6c62`（SA-210）。預期沒有衝突，`git rev-parse HEAD^{tree}` 以 `eada8f43631a` 開頭；不符就停下並通知。
+3. 同樣先更新檔案時間強制重編，附全部工作區 crate 重新編譯的證據。用同一份產物跑：完整測試、`D-164.sh`、`D-165.sh`、`SA-210.sh`（腳本取自 main 的 `oh-my-moda/tests/acceptance/`，不要複製進分支）。
+4. `SA-210.sh` 若有 FAIL，逐條說明；`/goal` 評估期間不顯示進度列是 PM 已接受的 v0.10.0 差異。
+5. 結果寫在本節下方，再通知 rel-triage。這個分支只供測試，不 push、不開 PR、不封存；推進器催促時略過。

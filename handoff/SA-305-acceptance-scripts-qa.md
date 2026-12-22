@@ -89,3 +89,21 @@
 本單只剩真實模型測試與 `SA-255.sh` 追加項。
 
 **待辦：** 回歸結束後，經 `moda_env.py` 以含 SA-305 的執行檔跑 `SA-305.sh` 與 `D-036.sh`，結果補在這裡。
+
+**`SA-255.sh` 1a、1b 原因核對（qa，2026-12-23）：回報部分屬實，但換啟動方式無法解決，需要 PM 決定。** 腳本尚未修改（等 #653）。沙盒副本在 v0.10.0-rc.3 實測「啟動後前四行」：
+
+| 啟動方式 | 前四行 | 1a |
+|---|---|---|
+| `--permission-prompts auto`（現行，AC-249-01 指定） | 棄用警告、Session、「auto permission prompts are in effect」警告、版本號；`Type /help` 被擠到第 5 行 | FAIL |
+| 不帶旗標 | Session、版本號、`Type /help`、歡迎框；沒有 warning | FAIL |
+| `--permission-mode bypassPermissions`（棄用警告建議的替代） | 同上，沒有 warning；含 SA-305 的 main 也一樣 | FAIL |
+
+- 前三行要有 warning、Session、版本號，第四行是 `Type /help`，所以只容得下一則警告。AC 指定的旗標現在固定印兩則，AC-249-01 因此無法通過；換旗標則一則都沒有，也偏離 AC 指定的命令。
+- 1b 要求前三行內有兩則以上警告，前提是多則警告合併在同一行。現行產品一則一行，所以必定 FAIL。
+- 替代旗標加一則設定檔警告時，前四行是 Session、warning、版本號、`Type /help`，排列符合 AC。
+
+**請 lead 轉 PM 擇一（建議 A）：**
+- **A. 修訂 AC-249-01：** 改用 `--permission-mode bypassPermissions`，並以一則設定檔警告作為 warning 來源；另寫明有多則警告時的排列規則，1b 依該規則改。
+- **B. 維持 AC：** 產品須把多則警告合併成一行，或不讓棄用警告占用前四行；腳本不改，1a、1b 維持 FAIL。
+
+**真實模型測試：** 429 處理已加入（`c88050028`，每個請求最多重試 3 次，沒有結果記 SKIP）。測試已在背景排隊等 `.regress.lock`，v0.9.0-rc.8 回歸結束後自動開始。
