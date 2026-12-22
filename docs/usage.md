@@ -278,10 +278,19 @@ ommd --config ./config.yaml -p "hello"
 
 ### ommd update / ommd upgrade 指令（SA-092）
 
-ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd 套件版本。
+`ommd update`（別名 `ommd upgrade`）查詢發佈端並更新 ommd 執行檔。
 
-- `ommd update`：查詢遠端最新版本與本機版本比較，若有更新則下載（10 秒逾時）、SHA-256 驗證、原子替換並保留 `.prev` 備份，安裝失敗時保留現行安裝。支援套件管理器情境偵測與提示。
-- `ommd upgrade`：`update` 的別名，行為相同。
+**目前沒有內建的發佈端。** 未設定環境變數 `OMMD_UPDATE_ENDPOINT`（或設為空字串）時，指令不連網、不改動任何檔案，只顯示目前版本與下載位置，並以結束碼 1 結束。請到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。
+
+經由套件管理器安裝時，指令只提示對應的更新指令，不連網、不改動檔案，結束碼為 0。
+
+設定 `OMMD_UPDATE_ENDPOINT` 後的行為：
+
+- 發佈端須回傳 JSON：`{"version": "<版號>", "url": "<執行檔網址>", "sha256": "<雜湊值>"}`。版本查詢的逾時為 10 秒。
+- 版號依 [SemVer](https://semver.org/lang/zh-TW/) 比較：`0.8.0-rc.9` < `0.8.0-rc.10` < `0.8.0`，並忽略 `+` 之後的 build metadata。版號開頭可以有一個 `v`；不合格式（例如 `0.8`、`abc`）時報錯，不更新。
+- 有新版時下載並驗證 SHA-256，再替換執行檔。新檔沿用原檔的權限並確保可執行，舊檔保留為 `ommd.prev`。
+- 下載不限總時間；10 秒內連不上，或連續 30 秒沒有收到資料，視為失敗。
+- 任何失敗都會保留原執行檔、刪除暫存檔，並以結束碼 1 結束。已是最新版時結束碼為 0。
 
 （對應 SA-092 / REQ-072 / AC-072-01～AC-072-05）
 
