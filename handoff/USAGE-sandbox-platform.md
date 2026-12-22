@@ -28,3 +28,26 @@
 **Acceptance Criteria:** A 完成後 dry-run 最後一行為 `ANNOUNCE OK v0.8.0-rc.17`；B 該節沒有不存在的旗標，也沒有把 sandbox 描述成有效隔離；附 `git log -1 --stat` 真實輸出。A 完成就先通知 rel-pm 送出公告，不必等 B、C。
 
 ## Reply
+
+**A（f195d9644）**：D-122、D-128 段落已補。dry-run 最後一行：`ANNOUNCE OK v0.8.0-rc.17 → wD:p12（dry-run，未送出）`
+- 行為依據：qa 以同一個並行槽執行檔實跑的紀錄（ommd-sandbox/20261222-230429-rc17/D-122.log、D-128.log，皆 rc=0），加上 tag 原始碼；我沒有重跑這兩支腳本。
+- 與派工單不同：D-122 只有 v0.8.0-rc.16 受影響。v0.9.0-rc.6、v0.10.0-rc.1 的 line_input.rs:100 本來就呼叫 read_raw_line_with_pending，所以寫「沒有這個問題」，不寫「尚未帶入」。D-128 照單註明尚未帶入。
+
+**B、C（079373359）**
+- B：sandbox 一節已先由 453db3f25 更正（四個旗標與「OS 層隔離」敘述當時已刪）；本次刪除警告中的繞過寫法，並註明各設定只檢查命令文字。
+- C1：兩處 update 警告改為 v0.9.0-rc.1～6；update 說明依 rc.17 改寫，已在隔離 HOME 實測 `update`、`upgrade`：未設 OMMD_UPDATE_ENDPOINT 時只顯示下載說明，結束碼 1。設定端點後的行為只讀碼，未實測。
+- C2：D-070 一節已加註不建議使用 acceptEdits。
+- 單外補充：`ommd auth login` 的 Ctrl-C 警告也加上 v0.9.0-rc.6（rc.5→rc.6 沒有改 login 程式碼）。
+
+git log -1 --stat：
+```
+commit 079373359dc3fd54755c7fcd1053437329a8bb35
+ docs/usage.md | 25 +++++++++++++++----------
+ 1 file changed, 15 insertions(+), 10 deletions(-)
+```
+
+未處理，請 PM 決定：
+- changelog 的 D-123 受影響版本仍寫 v0.9.0-rc.1～5，auth login 的 Ctrl-C 也未列 rc.6（platform 不改 changelog）。
+- usage.md 的 D-057、D-058、D-066、SA-203 各節仍把 acceptEdits／accept-auto 當一般選項或範例，沒有警告。
+
+**Done：** 2026-12-22 23:13

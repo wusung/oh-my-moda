@@ -22,7 +22,7 @@
 1. 計畫以 markdown 寫入 `~/.moda/plans/<session-id>-<seq>.md`（目錄 0700、檔案 0600）。
 2. 可由 `permissions.plansDirectory` 設定項覆寫寫入目錄（預設 `~/.moda/plans`）。
 3. 互動 TTY 下顯示審批選單：
-   - `accept-auto`：核准並切換到 AcceptEdits 模式。
+   - `accept-auto`：核准並切換到 AcceptEdits 模式。不建議選用，請改選 `accept-manual`：AcceptEdits 可能未經核准就執行命令、寫入工作目錄以外的檔案或刪除檔案（D-134、D-135、D-140）。
    - `accept-manual`：核准並切換到 Manual 模式（逐項核准）。
    - `keep-planning`：不核准，維持 plan mode，將使用者回饋回傳給模型。
 4. 核准後 session 權限模式立即切換，後續編輯呼叫走一般權限閘門。
@@ -33,7 +33,7 @@
 
 | 設定項 | 類型 | 預設值 | 說明 |
 |---|---|---|---|
-| `permissions.mode` | string | `"manual"` | 權限模式：manual / plan / accept / auto / ...；`auto` 與 `bypassPermissions` 在專案層設定檔不生效（D-117） |
+| `permissions.mode` | string | `"manual"` | 權限模式：manual / plan / accept / auto / ...（不建議使用 accept，原因同上方 `accept-auto`）；`auto` 與 `bypassPermissions` 在專案層設定檔不生效（D-117） |
 | `permissions.plansDirectory` | string | `"~/.moda/plans"` | 計畫檔寫入目錄 |
 
 `showClearContextOnPlanAccept` 與 `useAutoModeDuringPlan` 在此批次未實作（見 REQ-203 OQ-7），未知鍵靜默忽略。
