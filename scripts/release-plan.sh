@@ -11,6 +11,7 @@
 #                                                  破例歸線（取代整個「**納入：**」欄；不給＝清除）：TaskID 不寫 @ 歸最舊的待正式線；
 #                                                  sha＝main 上的合併（例：DEVELOP-REGRESS-*、INTEGRATE-* 等非 <TaskID>- 分支的修正），須寫 @版號；
 #                                                  task 合併的 sha 納入優先於任務歸線；不會生效（不是批次合併、該線仍不挑、不是待正式線…）→ PLAN FAIL
+#   release-plan.sh --not-deliver <TaskID@X.Y.0…> <理由…>  本版不交付（每個任務一行，scripts/py/plan_undeliver.py 檢查；Deployed 拒絕）；-<TaskID@X.Y.0>＝取消
 #   release-plan.sh --clear                        刪除計畫檔
 # 其他欄位原樣保留。只 commit docs/releases/next.md，印 release.sh --dry-check。
 # 最後一行：PLAN OK <摘要> <commit> | PLAN FAIL <原因>
@@ -20,7 +21,7 @@ set -uo pipefail
 REL=docs/releases/next.md; P=$ROOT/$REL
 field() { grep -P "$(plan_re "$1")" "$P" 2>/dev/null; }
 # TaskID 檢查（形狀＋在 backlog）：scripts/py/task_ids.py check（ID 文法正本；MAIN-CI-fail-<hex>、OMMD-UTF8-ERROR 等也認）
-FIELDS=(版號 排除 納入 放棄 略過 Hotfix)
+FIELDS=(版號 排除 納入 放棄 略過 Hotfix 本版不交付)
 rewrite() { # <欄位> <新內容（可多行；空＝刪除該欄）>：依固定順序寫回各欄位，其餘欄位原樣保留
   local f
   { echo "# 出版計畫（PM，$(date '+%F %T')；scripts/release-plan.sh 產生）"; echo
@@ -68,6 +69,9 @@ case "${1:-}" in
     python3 -I "$ROOT/scripts/py/release_include.py" --root "$ROOT" --plan "$P" "${ii[@]}" || exit 1   # sha 納入不會生效 → PLAN FAIL（不回靜默的 PLAN OK）
     rewrite 納入 "${ii[*]:+**納入：** ${ii[*]}}"
     commit "納入 ${ii[*]:-（清除）}" ;;
+  --not-deliver)
+    shift; nd=$(python3 -I "$ROOT/scripts/py/plan_undeliver.py" set --root "$ROOT" --backlog "$BACKLOG" --plan "$P" "$@") || { echo "$nd"; exit 1; }
+    rewrite 本版不交付 "$nd"; commit "本版不交付 $*" ;;
   --abandon)
     a=${2:-}; undo=""; [[ $a == -* ]] && { undo=1; a=${a#-}; }; a=${a#v}
     [[ $a =~ $SEMVER_RE ]] || { echo "PLAN FAIL --abandon 需要版號 X.Y.Z：${2:-（空）}"; exit 1; }
