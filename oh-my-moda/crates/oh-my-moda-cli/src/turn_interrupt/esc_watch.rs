@@ -6,7 +6,8 @@
 //! - 單獨的 ESC（其後無位元組，或緊接另一個 ESC）視為按下 Esc；
 //!   方向鍵等 `ESC [ …` 序列不算。
 //! - 其餘位元組存入 `stdin_gate` pending，下一次讀行時取用（預先輸入不遺失）。
-//! - turn 內的 y/n 提示宣告等待時（`stdin_gate::prompt_waiting`）不讀 stdin。
+//! - turn 內的詢問宣告等待時（`stdin_gate::prompt_waiting`）不讀 stdin；詢問移走既有輸入時
+//!   發現的 Esc 由 `stdin_gate::esc_seen` 回報（D-149）。
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,6 +36,7 @@ impl EscWatch {
         let stop = Arc::new(AtomicBool::new(false));
         let pressed = Arc::new(AtomicBool::new(false));
         let (s, p) = (stop.clone(), pressed.clone());
+        oh_my_moda_ui::stdin_gate::listen_esc(true);
         let handle = std::thread::Builder::new()
             .name("ommd-esc-watch".to_string())
             .spawn(move || imp::watch_loop(&s, &p))
@@ -43,7 +45,7 @@ impl EscWatch {
     }
 
     pub(crate) fn pressed(&self) -> bool {
-        self.pressed.load(Ordering::SeqCst)
+        self.pressed.load(Ordering::SeqCst) || oh_my_moda_ui::stdin_gate::esc_seen()
     }
 
     /// turn 被中斷後停止監看。監看執行緒可能正卡在 y/n 提示持有的 stdin 鎖，
@@ -63,27 +65,11 @@ impl Drop for EscWatch {
         if let Some(handle) = self.handle.take() {
             let _ = handle.join();
         }
+        oh_my_moda_ui::stdin_gate::listen_esc(false);
     }
 }
 
-/// 拆出 Esc 按鍵：回傳 `(是否按下 Esc, 其餘位元組)`。
-/// 單獨的 ESC（位於結尾或緊接另一個 ESC）＝按鍵；`ESC [ A` 等序列原樣保留。
-pub(crate) fn split_esc(bytes: &[u8]) -> (bool, Vec<u8>) {
-    let mut rest = Vec::with_capacity(bytes.len());
-    let mut pressed = false;
-    let mut i = 0;
-    while i < bytes.len() {
-        let b = bytes[i];
-        let next = bytes.get(i + 1);
-        if !pressed && b == ESC && (next.is_none() || next == Some(&ESC)) {
-            pressed = true;
-        } else {
-            rest.push(b);
-        }
-        i += 1;
-    }
-    (pressed, rest)
-}
+pub(crate) use oh_my_moda_ui::stdin_gate::split_esc;
 
 /// 測試同步點：固定「檢查過 `prompt_waiting`、尚未取得 stdin 鎖」的時序。
 #[cfg(test)]
