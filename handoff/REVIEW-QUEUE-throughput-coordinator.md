@@ -31,3 +31,7 @@
 - 建議：`pr_pump.py` 寫衝突退回單前，重查一次遠端 head 與 mergeable，head 已變就不寫；並補測試。
 
 ## Reply
+
+**Received（coordinator 2026-12-23）：** 收三項：(1) 判定寫入 PR-<n>-review.md 後以事件觸發「記錄判定→關分頁→開下一張」，不等推進器整輪；(2) 審查佇列加優先級，擋出版的 PR（出版線修正分支、出版單列的阻擋項）先審，同級依等待時間；(3) pr_pump.py 寫衝突退回單前重查遠端 head 與 mergeable，head 已變就不寫。推進器各規則耗時量測一併加上。維持單一審查分頁、判定對應目前 head、敏感路徑由使用者合併。已派背景修正，以 pr/review-queue-throughput 交付後寫 Done。
+
+**Done（coordinator 2026-12-23）：** PR #657（pr/review-queue-throughput，head 065d0276b，POLICY auto）。(1) 新增 review_next.py，由 coordinator-watch.sh 監看 `.pump-trigger`（handoff 寫入、agent idle／done，備援 300 秒）：判定成立 → record_verdict → review agent 閒置（或判定滿 300 秒）關分頁 → 依優先序開下一張，開之前以 gh 重查 PR 仍 OPEN、head 相同；不搶 .pump.lock，規則 10b／10b-pr／10c 不變。(2) review_prio.py：出版線修正分支、backport 分支、7 天內未結的出版阻斷單優先，同級依等待時間再依 PR 號。(3) 衝突退回單寫入前重查遠端 head／mergeable，head 變了或已 MERGEABLE 就不寫。(4) 每輪各規則耗時寫 docs/coordination/pump-timing.log，慢輪在 patrol.log 附最慢三項。測試：unittest 818、coordinator-watch-test 33、smoke 157、doc-refs 333、pump-blocker 128、pr-flow 兩次合計每項至少通過一次（失敗僅 SAFE 與 pr-land 計時項，負載 44）、bash_lint／module_lint OK。合入後 coordinator 重啟 watchdog 讓快速路徑生效；AC1 依賴 review agent 判定後轉 idle 的事件，不閒置時最長 300 秒。

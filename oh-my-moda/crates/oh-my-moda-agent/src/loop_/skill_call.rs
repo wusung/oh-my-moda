@@ -1,0 +1,130 @@
+//! `Skill` 工具在 agentic loop 的處理（REQ-291）：權限判斷，以及工具結果之後的 user 文字。
+//!
+//! 技能內文不放在 `tool_result`，而是同一回合所有 `tool_result` 之後的 user 文字
+//! （對標 Claude Code）。先暫存、在組下一個請求前一次送出：多個平行工具呼叫時，文字若夾在
+//! 兩個 `tool_result` 之間，anthropic 端點會因 tool_use 沒有緊接的結果而拒絕請求。
+
+use super::{auto_gate, d009_manual_reason, prompt_answer, AgenticLoop, ToolPermission};
+use crate::history::HistoryEntry;
+use crate::tool::skill::{self, SkillLaunch, SkillTool, SKILL_TOOL_NAME};
+use oh_my_moda_config::permission::{decide, Decision, ToolClass};
+use oh_my_moda_config::permission_rules::RuleDecision;
+use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts};
+use oh_my_moda_config::skill_rules::{evaluate, SkillRuleTarget};
+use oh_my_moda_model::traits::Generation;
+use serde_json::Value;
+use std::io::IsTerminal;
+
+impl AgenticLoop {
+    /// `Skill` 呼叫的權限。無法解析的呼叫放行，由工具本身回報錯誤。
+    pub(super) async fn skill_permission(&self, tool_args: &Value) -> ToolPermission {
+        let tool = self.tools.get(SKILL_TOOL_NAME).and_then(|t| t.as_any().downcast_ref::<SkillTool>());
+        let Some(call) = tool.and_then(|t| t.resolve_call(tool_args).ok()) else {
+            return ToolPermission::Allow;
+        };
+        let settings = &self.settings;
+        let permissions = &settings.permissions;
+        let name = &call.skill.name;
+        let target =
+            SkillRuleTarget { name, invoked: &call.invoked, other_names: &call.skill.other_names(), args: &call.args };
+        let rule = match evaluate(permissions, &target) {
+            RuleDecision::Deny(_) => return ToolPermission::Deny(skill::BLOCKED_BY_RULES.to_string()),
+            // 未宣告 allowed-tools 的技能只載入文字，視同已允許；仍經 decide() 套用 fail-closed。
+            RuleDecision::Unmatched if call.skill.allowed_tools.is_empty() => RuleDecision::Allow(String::new()),
+            rule => rule,
+        };
+        let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(
+            self.plan_mode.get(),
+            permissions.prompts,
+            &settings.disable_bypass_gate,
+            &settings.disable_auto_gate,
+        );
+        let interactive = std::io::stdin().is_terminal();
+        let decision = decide(
+            mode,
+            prompts,
+            prompt_answer::decide_interactive(settings, interactive),
+            ToolClass::Other,
+            &rule,
+            settings.permissions_fail_closed,
+            settings.fail_closed_source.as_deref(),
+            &format!("{SKILL_TOOL_NAME}({name})"),
+        );
+        match decision {
+            Decision::Deny { reason } => ToolPermission::Deny(reason),
+            Decision::Allow if mode == PermissionMode::Auto && rule == RuleDecision::Unmatched => {
+                self.classifier_permission(prompts, interactive, SKILL_TOOL_NAME, tool_args).await
+            }
+            Decision::Allow => ToolPermission::Allow,
+            // `-p` 沒有人能回答時直接回報如何允許。
+            Decision::Prompt { .. }
+                if permissions.headless && permissions.prompt_tool.is_none() && prompts == PermissionPrompts::User =>
+            {
+                ToolPermission::Deny(skill::needs_approval(name))
+            }
+            Decision::Prompt { .. } => d009_manual_reason::on_prompt_permission(
+                mode,
+                prompts,
+                permissions.deny_instead_of_prompting,
+                SKILL_TOOL_NAME,
+                &skill::needs_approval(name),
+            ),
+        }
+    }
+
+    /// Auto 模式放行前的分類器判定（REQ-180）；明示 `--permission-prompts auto` 不走分類器（D-070）。
+    pub(super) async fn classifier_permission(
+        &self,
+        prompts: PermissionPrompts,
+        interactive: bool,
+        tool_name: &str,
+        tool_args: &Value,
+    ) -> ToolPermission {
+        // FR-180-02：未指定時用本 loop 實際使用的主模型（含 --model），不可只看 settings。
+        let model = crate::classifier::resolve_model(&self.settings, &self.primary_model_name());
+        let classify = crate::classifier::classifier_gate(
+            &self.settings,
+            &model,
+            tool_name,
+            tool_args,
+            &self.session_id,
+            interactive,
+        );
+        auto_gate::gate(prompts, interactive, classify).await
+    }
+
+    /// 工具結果的文字。`Skill` 為純文字並暫存後續內容；其他工具為 JSON。
+    pub(super) fn tool_result_text(&mut self, tool_name: &str, result: Value) -> String {
+        if tool_name != SKILL_TOOL_NAME {
+            return result.to_string();
+        }
+        if let Some(launch) = skill::launch_from_result(&result) {
+            let text = skill::launch_text(&launch.name);
+            self.skill_launches.push(launch);
+            return text;
+        }
+        result.get("error").and_then(Value::as_str).map_or_else(|| result.to_string(), str::to_string)
+    }
+
+    /// 組下一個請求；先送出暫存的技能內容。
+    pub(super) fn next_request(&mut self, messages: &mut Vec<Generation>) -> String {
+        for launch in std::mem::take(&mut self.skill_launches) {
+            let text = follow_up(&launch, messages);
+            self.record_history(HistoryEntry::Injected { text: text.clone() });
+            messages.push(Generation { thinking: Vec::new(), usage: None, text, tool_calls: Vec::new() });
+        }
+        self.format_messages_for_openai(messages)
+    }
+}
+
+/// 全文仍在本次請求的對話中時只提醒；經壓縮、截斷而消失時重送全文（FR-291-12）。
+fn follow_up(launch: &SkillLaunch, messages: &[Generation]) -> String {
+    if messages.iter().any(|m| m.tool_calls.is_empty() && m.text == launch.content) {
+        skill::already_loaded(&launch.name, &launch.args)
+    } else {
+        launch.content.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests;

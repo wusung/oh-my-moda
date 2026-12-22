@@ -350,7 +350,7 @@ promote_check() { # <版號> <mainline|hotfix> → 「OK <rc> <hash>」或「WAI
   rt=$(g show "main:$RS/docs/bootstrap/regress-$H.md" 2>/dev/null | tail -1)
   [ -n "$rt" ] || { echo "WAIT v$SV（$H）的回歸還沒跑完"; return; }
   [[ $rt == "REGRESS PASS" || $rt == *"新出現：無）" ]] || { echo "WAIT v$SV 回歸有新失敗（$rt），等 triage 修正後的候選版"; return; }
-  python3 -I "$ROOT/scripts/py/promote_gate.py" --repo "$ROOT" --backlog "$RS/docs/requirements/backlog.md" --line "$v" --rc "v$SV" --hash "$H" --stamp "${s##* }" --kind "$2" --ids "$(rc_field "v$SV" 任務)"; }   # ④判定須晚於 rc 部署
+  python3 -I "$ROOT/scripts/py/promote_gate.py" --repo "$ROOT" --backlog "$RS/docs/requirements/backlog.md" --line "$v" --rc "v$SV" --hash "$H" --stamp "${s##* }" --kind "$2" --ids "$(rc_field "v$SV" 任務)" --plan "$PLANSRC"; }   # ④判定須晚於 rc 部署
 promote_window() { # 主線時間窗與每日上限 → 空字串＝可打，否則印 WAIT 原因
   [ "$(date +%-H)" -ge "$PROMOTE_AFTER" ] || { echo "WAIT 每天 $PROMOTE_AFTER:00 後才打正式版"; return; }
   [ "$PROMOTE_MAX" -gt 0 ] || return 0
@@ -363,6 +363,7 @@ do_promote() { # <版號> <rc> <hash> <mainline|hotfix>
   OMMD_RELEASE_TAG=1 g tag -a "v$FV" -m "oh my jet v$FV 正式版$hf（ommd；候選版 v$SV；回歸 $REL）" "v$SV^{commit}" || { echo "PROMOTE FAIL 打 tag v$FV 失敗"; return 1; }
   log release "正式版 v$FV ← v$SV（$3，$kind）"
   printf '\n- 正式版 v%s（%s）：回歸 %s 沒有新失敗，任務皆已判定（%s）\n' "$FV" "$(date '+%F %T')" "$REL" "$ids" >> "$ROOT/docs/releases/v$SV.md"
+  [ "$kind" = mainline ] && python3 -I "$ROOT/scripts/py/plan_undeliver.py" report "$FV" <<<"$PLAN_TEXT" >> "$ROOT/docs/releases/v$SV.md"   # 本版不交付另列＋理由
   PF=("docs/releases/v$SV.md")
   mkdir -p "$MANI"; tag_manifest "v$SV" > "$MANI/v$FV.txt"   # 正式版＝同一個 commit，合併清單照抄
   if [ "$kind" = mainline ] && [ -n "$PLAN_TEXT" ]; then   # 計畫以 main 上的版本為準

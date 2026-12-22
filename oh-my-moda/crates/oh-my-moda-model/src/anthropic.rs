@@ -223,6 +223,8 @@ pub struct AnthropicModel {
     fixed_max_tokens: Option<u32>,
     /// D-089：未設 `MAX_THINKING_TOKENS` 時的 thinking 預算；`None` 表示不送 `thinking`。
     default_thinking_budget: Option<u32>,
+    /// D-105：一律不送 `thinking`，也不看 `MAX_THINKING_TOKENS`（權限分類器）。
+    omit_thinking: bool,
 }
 
 /// 每次請求呼叫的金鑰解析器（回傳機密值，呼叫端不得記錄）。
@@ -258,6 +260,7 @@ impl AnthropicModel {
             retry: Retrier::from_env(),
             fixed_max_tokens: None,
             default_thinking_budget: None,
+            omit_thinking: false,
         }
     }
 
@@ -285,6 +288,12 @@ impl AnthropicModel {
     /// D-089：未設 `MAX_THINKING_TOKENS` 時的 thinking 預算（settings `alwaysThinkingEnabled`）。
     pub fn with_default_thinking_budget(mut self, budget: Option<u32>) -> Self {
         self.default_thinking_budget = budget;
+        self
+    }
+
+    /// D-105（FR-180-15）：請求一律不帶 `thinking`，不受 `MAX_THINKING_TOKENS` 影響。
+    pub fn without_thinking(mut self) -> Self {
+        self.omit_thinking = true;
         self
     }
 
@@ -337,7 +346,10 @@ impl AnthropicModel {
         )
         .await
         .map_err(|_| anyhow::anyhow!("timed out fetching model list from {} after 10s", host))?
-        .map_err(|e| anyhow::anyhow!("failed to fetch model list from {}: {}", host, e))?;
+        .map_err(|e| match crate::tls::redirect_refused(&e) {
+            Some(refused) => anyhow::Error::new(refused),
+            None => anyhow::anyhow!("failed to fetch model list from {}: {}", host, e),
+        })?;
 
         let status = response.status();
         if !status.is_success() {
@@ -441,7 +453,9 @@ impl Model for AnthropicModel {
             payload["tools"] = serde_json::to_value(translate_tools(tools))?;
         }
 
-        crate::thinking::apply_to_request(&mut payload, max_tokens, self.default_thinking_budget);
+        if !self.omit_thinking {
+            crate::thinking::apply_to_request(&mut payload, max_tokens, self.default_thinking_budget);
+        }
 
         // D-106：暫時性錯誤在尚未輸出文字／tool_use 前重試（兩條路徑共用 `crate::retry`）。
         self.retry.run(sse::StreamAttempt { model: self, api_key: &api_key, payload: &payload, sink }).await

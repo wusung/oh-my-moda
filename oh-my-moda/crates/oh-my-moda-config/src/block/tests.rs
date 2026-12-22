@@ -164,6 +164,25 @@ fn canonicalize_fail_closed_denied() {
     assert!(m.contains("fail-closed"));
 }
 
+/// D-134：懸空連結依實際指向判斷；指向外部或迴圈都擋下，指向工作目錄內放行。
+#[cfg(unix)]
+#[test]
+fn dangling_symlink_follows_target() {
+    use std::os::unix::fs::symlink;
+    let base = tmp_cwd();
+    let cwd = base.path().join("proj");
+    std::fs::create_dir_all(&cwd).unwrap();
+    std::fs::create_dir_all(base.path().join("outside")).unwrap();
+    symlink("../outside/new", cwd.join("out")).unwrap();
+    symlink("new", cwd.join("in")).unwrap();
+    symlink("loop", cwd.join("loop")).unwrap();
+    let run = |p: &str| block_decision_with_config(cfg(true, true), "write", &json_args(p), &cwd, None, None);
+    assert!(run("out").expect("denied").contains("outside the working directories"));
+    assert!(run("loop").expect("denied").contains("fail-closed"));
+    assert_eq!(run("in"), None);
+    assert!(block_decision_with_config(cfg(true, false), "read", &json_args("out"), &cwd, None, None).is_some());
+}
+
 /// D-066 Redo：`collect_extra_dirs` 讀 `permissions.additionalDirectories`（CC 格式），
 /// 不再讀設定檔頂層 `additionalDirectories`；project 層不匯入（FR-172-05 / OQ-2）。
 fn settings_file(tag: &str, content: &str, tmp: &TempDir) -> (String, PathBuf) {
