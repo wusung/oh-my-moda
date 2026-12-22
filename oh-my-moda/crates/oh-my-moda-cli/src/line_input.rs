@@ -97,7 +97,7 @@ pub fn classify<W: Write>(raw: io::Result<RawLine>, tty: bool, warn: &mut W) -> 
 /// Read the next interactive line from stdin. Read errors (and invalid UTF-8
 /// on a non-TTY stdin) print "Error reading input" and exit 1, as before.
 pub fn next_stdin_line(tty: bool) -> NextLine {
-    let raw = read_raw_line(&mut io::stdin().lock());
+    let raw = read_raw_line_with_pending(&mut io::stdin().lock());
     match classify(raw, tty, &mut io::stderr()) {
         Ok(next) => next,
         Err(e) => {
