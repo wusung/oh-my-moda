@@ -30,6 +30,11 @@ pub(crate) async fn deliver(
         if oh_my_moda_cli::render::interactive() {
             print!("\r\x1b[2K"); // 蓋掉等待中的提示列
         }
+        if note.detached {
+            // D-124：前一段對話開始的審查只顯示給使用者，不送進目前對話。
+            println!("{} (from a previous conversation; not added to this one)\n{}", note.headline(), note.body());
+            continue;
+        }
         println!("{}\n{}", note.headline(), note.body());
         let mut model_error = false;
         super::handle_input_line(&note.to_prompt(), handler, agent, active_session, recap, &mut model_error).await;

@@ -21,6 +21,11 @@ use uuid::Uuid;
 /// SA-118：本互動 session 的識別（`ommd stop <id>` 與 Interrupt payload 用）。
 static SESSION: Mutex<Option<Uuid>> = Mutex::new(None);
 
+/// D-124：會話切換後，後續回合（含 `/goal` 直接開始的）改用新的識別。
+pub fn set_session(id: Option<Uuid>) {
+    *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = id;
+}
+
 /// 以可中斷方式執行一個回合（Esc／Ctrl+C／`ommd stop`／逾時，REQ-109）。
 pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompt: String, active: Option<Uuid>) -> anyhow::Result<String> {
     if active.is_some() {

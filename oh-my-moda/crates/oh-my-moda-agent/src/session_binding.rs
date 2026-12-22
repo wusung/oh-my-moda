@@ -12,8 +12,26 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 impl Agent {
-    /// 將 `session_id`（存放於 `sessions_dir`）綁到 `todowrite` 與 `bash`。
+    /// D-124：清掉前一段對話的每會話狀態（對話紀錄、goal、工具綁定、scratchpad），
+    /// 之後由呼叫方綁定新會話；不綁定則為不持久化的空對話。
+    pub fn unbind_session(&mut self) {
+        self.session_id = None;
+        self.history_recorder = None;
+        self.goal = None;
+        self.scratchpad_dir = None;
+        // SAFETY: 與 `init_scratchpad` 的 set_var 相同，只在互動迴圈的回合之間呼叫。
+        unsafe { std::env::remove_var("OMMD_SCRATCHPAD_DIR") };
+        if self.tools.contains_key("todowrite") {
+            self.replace_tool(Arc::new(TodoWrite::new()));
+        }
+        if self.tools.contains_key("bash") {
+            self.replace_tool(Arc::new(BashTool::new()));
+        }
+    }
+
+    /// 將 `session_id`（存放於 `sessions_dir`）綁到 `todowrite`、`bash` 與 hook payload。
     pub fn bind_session(&mut self, sessions_dir: PathBuf, session_id: &Uuid) {
+        self.session_id = Some(*session_id);
         let id = session_id.to_string();
         if self.tools.contains_key("todowrite") {
             let todo = TodoWrite::with_context(TodoContext { sessions_dir, session_id: id.clone() });

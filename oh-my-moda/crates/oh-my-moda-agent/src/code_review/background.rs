@@ -22,6 +22,8 @@ pub struct Notification {
     /// `Ok`＝findings 輸出；`Err`＝錯誤說明。
     pub result: Result<String, String>,
     pub elapsed: Duration,
+    /// D-124：審查開始後對話已切換（`/clear`、`/resume`）；只顯示，不送模型。
+    pub detached: bool,
 }
 
 impl Notification {
@@ -68,6 +70,8 @@ fn format_elapsed(elapsed: Duration) -> String {
 struct State {
     started: usize,
     running: usize,
+    /// 對話切換次數；審查開始與完成時不同，表示已換過對話。
+    conversation: usize,
     ready: Vec<Notification>,
 }
 
@@ -86,11 +90,11 @@ impl BackgroundReviews {
         command::validate(tokens)?;
         let command = name.to_string();
         let tokens: Vec<String> = tokens.iter().map(|s| s.to_string()).collect();
-        let task_id = {
+        let (task_id, conversation) = {
             let mut state = self.lock();
             state.started += 1;
             state.running += 1;
-            format!("{}-{}", command.trim_start_matches('/'), state.started)
+            (format!("{}-{}", command.trim_start_matches('/'), state.started), state.conversation)
         };
         let message = format!("Running in the background as @{}", command.trim_start_matches('/'));
         let begun = Instant::now();
@@ -107,16 +111,25 @@ impl BackgroundReviews {
                 Ok(outcome) => outcome.map_err(|e| e.to_string()),
                 Err(e) => Err(format!("review task aborted: {e}")),
             };
-            queue.finish(Notification { task_id, command, result, elapsed: begun.elapsed() });
+            let note = Notification { task_id, command, result, elapsed: begun.elapsed(), detached: false };
+            queue.finish(note, conversation);
         });
         Ok(message)
     }
 
-    fn finish(&self, notification: Notification) {
+    fn finish(&self, mut notification: Notification, conversation: usize) {
         let mut state = self.lock();
         state.running -= 1;
+        notification.detached = state.conversation != conversation;
         state.ready.push(notification);
         self.inner.1.notify_all();
+    }
+
+    /// D-124：對話已切換；先前開始的審查（執行中與未取出的）完成後只顯示、不送模型。
+    pub fn detach(&self) {
+        let mut state = self.lock();
+        state.conversation += 1;
+        state.ready.iter_mut().for_each(|n| n.detached = true);
     }
 
     /// 是否有審查仍在執行。
