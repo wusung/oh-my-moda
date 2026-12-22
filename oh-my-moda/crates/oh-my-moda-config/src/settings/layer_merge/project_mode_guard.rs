@@ -27,7 +27,7 @@ impl ProjectModeGuard {
     /// 移除專案層不允許的值；有移除時回傳一行警告。
     /// `obj` 須為 `normalize_default_mode` 之前的原始物件，警告才能指出實際寫的鍵名。
     pub(super) fn strip(&self, layer: &str, path: &Path, obj: &mut Map<String, Value>) -> Option<String> {
-        if !is_project_layer(layer) || self.is_user_file(path) {
+        if !self.is_project_file(layer, path) {
             return None;
         }
         let ignored = strip_loosening(obj.get_mut("permissions")?.as_object_mut()?);
@@ -38,6 +38,11 @@ impl ProjectModeGuard {
                 ignored.join("、")
             )
         })
+    }
+
+    /// 內容由 repo 控制的檔：專案層候選，且不是使用者層或 `custom` 的同一個檔。
+    pub(super) fn is_project_file(&self, layer: &str, path: &Path) -> bool {
+        is_project_layer(layer) && !self.is_user_file(path)
     }
 
     fn is_user_file(&self, path: &Path) -> bool {

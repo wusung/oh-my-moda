@@ -56,6 +56,10 @@ fn respawn_one(store: &BackgroundSessionStore, session: &BackgroundSessionRecord
     if let (Some(conv), false) = (session.conversation_id.as_ref(), picks_session) {
         argv.splice(0..0, ["--resume".to_string(), conv.clone()]);
     }
+    let session_dir = session.cwd.as_deref().filter(|d| std::path::Path::new(d).is_dir());
+    if session_dir.is_none() {
+        super::trust::forget(&mut argv); // 單次信任只涵蓋原本的資料夾
+    }
     let exe = std::env::current_exe().map_err(|e| format!("Error: cannot locate ommd: {e}"))?;
     let mut cmd = std::process::Command::new(exe);
     cmd.args(&argv)
@@ -64,7 +68,7 @@ fn respawn_one(store: &BackgroundSessionStore, session: &BackgroundSessionRecord
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    if let Some(dir) = session.cwd.as_deref().filter(|d| std::path::Path::new(d).is_dir()) {
+    if let Some(dir) = session_dir {
         cmd.current_dir(dir);
     }
     let status = cmd.status().map_err(|e| format!("Error: cannot respawn session: {e}"))?;

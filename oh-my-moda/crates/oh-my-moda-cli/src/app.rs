@@ -223,7 +223,7 @@ pub(crate) async fn async_main(mut args: Args) {
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
         let settings = load_cli_settings(&args, args.permission_prompts); // D-057
-        let client = build_model(&settings, None);
+        endpoint_trust::exit_if_blocked(&settings); let client = build_model(&settings, None);
         match client.list_models().await {
             Ok(models) => {
                 for m in models {
@@ -285,7 +285,7 @@ pub(crate) async fn async_main(mut args: Args) {
             eprintln!("Error: --remote-control requires authorized keys. Set OMMD_REMOTE_KEYS (comma-separated) or ~/.config/ommd/remote-authorized-keys (one key per line).");
             std::process::exit(1);
         }
-        let bind_addr: std::net::SocketAddr = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_BIND")
+        endpoint_trust::check_remote_control(); let bind_addr: std::net::SocketAddr = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_BIND")
             .unwrap_or_else(|| "127.0.0.1:15001".to_string())
             .parse()
             .unwrap_or_else(|e| {

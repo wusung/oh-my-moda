@@ -15,14 +15,19 @@ pub(crate) const REVOKED_MESSAGE: &str =
 /// 先以 moda 端點（沿用現有端點設定）驗證，驗證成功才存 `~/.ommd/token.json`
 /// （0600，與 `auth login` 分離）。ommd 不在本地產生任何 token（FR-079-01）。
 pub(crate) async fn run() {
+    // D-113：使用者即將輸入的憑證不得送往未信任專案指定的 endpoint；在提示與讀取 stdin 之前檢查。
+    let settings = load_settings(None, false, None, None);
+    let endpoint = settings.endpoint_for_user_credential().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        process::exit(1);
+    });
     let Some(credential) = read_credential() else {
         eprintln!("Error: 未讀到憑證（請以互動輸入或 stdin 提供 moda 簽發的長效憑證）；未寫入任何檔案。");
         process::exit(1);
     };
 
     // FR-079-03：只以 moda 端點回應判斷憑證有效性，不看任何本地旗標。
-    let settings = load_settings(None, false, None, None);
-    if let Err(reason) = validate_credential(&settings, &credential).await {
+    if let Err(reason) = validate_credential(endpoint, settings.model_name(), &credential).await {
         eprintln!("Error: 憑證無效，moda 端點驗證失敗：{reason}；未寫入任何檔案。");
         process::exit(1);
     }
@@ -116,12 +121,8 @@ fn read_line_no_echo() -> std::io::Result<String> {
 
 /// 以憑證呼叫 moda 端點 `GET /v1/models` 驗證（沿用現有端點設定與 reqwest
 /// 預設 TLS 驗證，不降級，NFR-079-03）。任何非成功回應都視為無效（FR-079-03）。
-async fn validate_credential(settings: &Settings, credential: &str) -> Result<(), String> {
-    let model = AnthropicModel::new(
-        settings.model_endpoint_or_default(),
-        Some(credential.to_string()),
-        settings.model_name(),
-    );
+async fn validate_credential(endpoint: String, model: String, credential: &str) -> Result<(), String> {
+    let model = AnthropicModel::new(endpoint, Some(credential.to_string()), model);
     model
         .list_models()
         .await
@@ -160,8 +161,7 @@ pub(crate) fn save_credential(path: &std::path::Path, credential: &str) -> std::
 /// `-p` 錯誤訊息：無其他認證來源、改用長效憑證且端點回 401 時，回傳失效提示；
 /// 否則原樣回傳（FR-079-05／AC-079-04）。
 pub(crate) fn describe_model_error(err: &anyhow::Error, settings: &Settings) -> String {
-    let using_setup_token = settings.model_api_key().is_none() && load_setup_token().is_some();
-    if using_setup_token && is_unauthorized(err) {
+    if settings.uses_setup_token() && is_unauthorized(err) {
         return REVOKED_MESSAGE.to_string();
     }
     err.to_string()
@@ -175,15 +175,7 @@ pub(crate) fn is_unauthorized(err: &anyhow::Error) -> bool {
 /// setup-token 儲存檔路徑：`~/.ommd/token.json`（與 `auth login`
 /// 的 `~/.moda/auth.json` 分離，FR-079-02）。
 pub(crate) fn default_setup_token_path() -> Option<std::path::PathBuf> {
-    std::env::home_dir().map(|home| home.join(".ommd").join("token.json"))
-}
-
-/// 讀取已儲存的長效憑證，供無其他認證來源時的非互動認證使用（AC-079-03）。
-pub(crate) fn load_setup_token() -> Option<String> {
-    let path = default_setup_token_path()?;
-    let data = std::fs::read_to_string(&path).ok()?;
-    let store: SetupTokenStore = serde_json::from_str(&data).ok()?;
-    (!store.token.is_empty()).then_some(store.token)
+    oh_my_moda_config::credentials::setup_token_path()
 }
 
 /// `auth logout` 刪除本地憑證檔（FR-079-05）。回傳實際移除的檔案數（0 或 1）。
@@ -210,7 +202,7 @@ fn set_dir_permissions(dir: &std::path::Path) {
 }
 
 /// setup-token 儲存檔格式（value 為秘密，不輸出到任何日誌或遙測）。
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct SetupTokenStore {
     version: u32,
     token: String,

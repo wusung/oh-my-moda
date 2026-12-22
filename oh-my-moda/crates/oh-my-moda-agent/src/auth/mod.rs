@@ -60,7 +60,7 @@ pub fn active_provider(_settings: &Settings) -> String {
 /// Resolve the authoritative auth source for `provider` (FR-221-08 priority).
 ///
 /// Uses the same resolver as the model request path
-/// (`oh_my_moda_config::credentials::resolve_with`), so `auth status` always
+/// (`oh_my_moda_config::credentials::key_source_with`), so `auth status` always
 /// reports the source whose key is actually sent:
 /// settings (`providers.<id>.apiKey`／`model.api_key`) > credential store
 /// (OAuth/device before API key) > environment variables > none.
@@ -79,7 +79,7 @@ pub fn resolve_auth_source(
         };
         pick(&[CredentialMethod::OAuth, CredentialMethod::Device]).or_else(|| pick(&[CredentialMethod::ApiKey]))
     };
-    match cfg_creds::resolve_with(settings, provider, store).map(|k| k.source) {
+    match cfg_creds::key_source_with(settings, provider, store) {
         Some(KeySource::Config) => AuthSource::Config {
             path: config_path
                 .map(|p| p.to_string_lossy().into_owned())

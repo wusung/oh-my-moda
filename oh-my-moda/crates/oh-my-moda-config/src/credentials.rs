@@ -1,6 +1,6 @@
 //! REQ-221 FR-221-08／09：模型請求金鑰的單一解析器與憑證庫路徑。
 //!
-//! 模型請求路徑（`Settings::model_api_key`）與 `ommd auth status` 都經
+//! 模型請求路徑（`Settings::model_access`）與 `ommd auth status` 都經
 //! [`resolve_with`] 決定金鑰來源，確保 status 回報的 `source` 就是實際送出的金鑰來源。
 //!
 //! 優先順序（FR-221-08）：
@@ -51,7 +51,7 @@ pub enum KeySource {
 
 /// 解析結果：金鑰值（機密，不得印出）＋來源。
 #[derive(Clone, PartialEq, Eq)]
-pub struct ResolvedKey {
+pub(crate) struct ResolvedKey {
     pub value: String,
     pub source: KeySource,
 }
@@ -97,13 +97,13 @@ pub fn store_key_from_json(content: &str, provider: &str) -> Option<(String, Str
 }
 
 /// 從磁碟憑證庫讀 `provider` 的金鑰（每次重讀，登入／登出後同一 session 立即生效）。
-pub fn store_key(provider: &str) -> Option<(String, String)> {
+pub(crate) fn store_key(provider: &str) -> Option<(String, String)> {
     let content = std::fs::read_to_string(readable_store_path()?).ok()?;
     store_key_from_json(&content, provider)
 }
 
 /// 設定檔層金鑰：`providers.<id>.apiKey` 優先，相容 `model.api_key`。
-pub fn config_key(settings: &Settings, provider: &str) -> Option<String> {
+pub(crate) fn config_key(settings: &Settings, provider: &str) -> Option<String> {
     settings
         .providers
         .get(provider)
@@ -113,7 +113,7 @@ pub fn config_key(settings: &Settings, provider: &str) -> Option<String> {
 }
 
 /// 環境變數層金鑰（含 `~/.claude/settings.json` `env` 與舊名後備，見 `env_or_claude`）。
-pub fn env_key() -> Option<(String, String)> {
+pub(crate) fn env_key() -> Option<(String, String)> {
     ENV_KEY_VARS.iter().find_map(|var| {
         let value = if *var == "MODA_API_KEY" {
             std::env::var(var).ok().filter(|v| !v.is_empty())
@@ -125,7 +125,7 @@ pub fn env_key() -> Option<(String, String)> {
 }
 
 /// FR-221-08 優先順序解析；`store` 由呼叫端提供（請求路徑讀磁碟，status／測試可注入）。
-pub fn resolve_with(
+pub(crate) fn resolve_with(
     settings: &Settings,
     provider: &str,
     store: impl FnOnce(&str) -> Option<(String, String)>,
@@ -139,9 +139,33 @@ pub fn resolve_with(
     env_key().map(|(value, var)| ResolvedKey { value, source: KeySource::Env(var) })
 }
 
-/// 模型請求用：預設 provider、讀磁碟憑證庫。
-pub fn resolve_model_key(settings: &Settings) -> Option<ResolvedKey> {
+/// 只查來源、不回傳金鑰值（`auth status` 用）；解析順序同 [`resolve_with`]。
+pub fn key_source_with(
+    settings: &Settings,
+    provider: &str,
+    store: impl FnOnce(&str) -> Option<(String, String)>,
+) -> Option<KeySource> {
+    resolve_with(settings, provider, store).map(|k| k.source)
+}
+
+/// 模型請求用：預設 provider、讀磁碟憑證庫。只供 `Settings::model_access` 使用（D-113）。
+pub(crate) fn resolve_model_key(settings: &Settings) -> Option<ResolvedKey> {
     resolve_with(settings, DEFAULT_PROVIDER, store_key)
+}
+
+/// `setup-token` 儲存的長效憑證位置：`~/.ommd/token.json`（與憑證庫分離，FR-079-02）。
+pub fn setup_token_path() -> Option<PathBuf> {
+    dirs::home_dir().map(|h| h.join(STORE_DIR_NAME).join("token.json"))
+}
+
+/// 讀取 `setup-token` 儲存的長效憑證；不存在或格式不符回 `None`。
+pub(crate) fn setup_token() -> Option<String> {
+    setup_token_from_json(&std::fs::read_to_string(setup_token_path()?).ok()?)
+}
+
+fn setup_token_from_json(content: &str) -> Option<String> {
+    let store: serde_json::Value = serde_json::from_str(content).ok()?;
+    store.get("token")?.as_str().filter(|t| !t.is_empty()).map(str::to_string)
 }
 
 #[cfg(test)]

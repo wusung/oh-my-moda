@@ -1,6 +1,6 @@
 use super::*;
 
-/// `load_setup_token()`/`default_setup_token_path()` 讀取處理序環境變數 HOME；cargo
+/// `default_setup_token_path()` 讀取處理序環境變數 HOME；cargo
 /// 測試以多執行緒跑同一二進位檔的測試，set_var/remove_var 會互相競爭，
 /// 故以進程層級互斥序列化本檔所有動態環境變數的測試（僅序列化，不
 /// 改動任何測試邏輯）。
@@ -73,38 +73,6 @@ fn default_setup_token_path_is_under_ommd() {
         .to_str()
         .unwrap()
         == ".ommd");
-}
-
-#[test]
-fn load_setup_token_missing_when_no_file() {
-    // 無儲存檔時 load_setup_token 必須回傳 None，不得報錯。
-    let _guard = SUB_ENV_GUARD.lock().unwrap();
-    let dir = tempfile::tempdir().expect("建立臨時目錄");
-    unsafe { std::env::set_var("HOME", dir.path()); }
-    assert!(load_setup_token().is_none());
-    unsafe { std::env::remove_var("HOME"); }
-}
-
-#[test]
-fn load_setup_token_returns_stored_token() {
-    // 有效儲存檔時必須讀回 token，且不洩漏至日誌（此處僅斷言回傳值）。
-    let _guard = SUB_ENV_GUARD.lock().unwrap();
-    let dir = tempfile::tempdir().expect("建立臨時目錄");
-    unsafe { std::env::set_var("HOME", dir.path()); }
-    let path = dir.path().join(".ommd").join("token.json");
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    std::fs::write(
-        &path,
-        r#"{"version":1,"token":"test-setup-token-value-not-a-secret","created_at":"2026-12-17T00:00:00+00:00"}"#,
-    )
-    .expect("寫入 setup-token 檔");
-    assert_eq!(
-        load_setup_token(),
-        Some("test-setup-token-value-not-a-secret".to_string())
-    );
-    unsafe { std::env::remove_var("HOME"); }
 }
 
 #[test]
