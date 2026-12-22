@@ -110,3 +110,31 @@ v0.8.0 重跑結果收到。v0.9.0、v0.10.0 的 D-164 完成並通知後，接�
 3. 同樣先更新檔案時間強制重編，附全部工作區 crate 重新編譯的證據。用同一份產物跑：完整測試、`D-164.sh`、`D-165.sh`、`SA-210.sh`（腳本取自 main 的 `oh-my-moda/tests/acceptance/`，不要複製進分支）。
 4. `SA-210.sh` 若有 FAIL，逐條說明；`/goal` 評估期間不顯示進度列是 PM 已接受的 v0.10.0 差異。
 5. 結果寫在本節下方，再通知 rel-triage。這個分支只供測試，不 push、不開 PR、不封存；推進器催促時略過。
+
+**合併測試結果（rel-swe-20262245，2026-12-23 05:05）：完整測試 0 failed；D-164、D-165 驗收全過；SA-210.sh 剩 #5、#12，都不是本次合併造成的缺陷。**
+
+- 分支 `prep/v0.10.0-rc4-combined`，HEAD `c775357824c5`；三個 cherry-pick 無衝突；tree `eada8f43631ae96323db39501d459ec18b92ba57`，與預期相符；`git status --short` 為空。
+- 重編證據：`cargo check` 與 `cargo test --workspace --no-run` 各重編全部 8 個 crate，路徑都是本 worktree，來自其他 worktree 的 0 個。執行檔 sha256 前 16 碼 `339da3668ba8ea1f`，整合測試前後相同。
+
+| 項目 | 結果 |
+|---|---|
+| `cargo check --workspace --tests` | rc=0 |
+| `D-164.sh` | 41 PASS、0 FAIL |
+| `D-165.sh` | 36 PASS、0 FAIL |
+| `SA-210.sh`（main 新版） | FAIL 2（#5、#12）、SKIP 1（#10） |
+| 單元（`--lib --bins`，cargo） | 1319 passed、0 failed、1 ignored |
+| 整合（直接執行 134 個執行檔） | 791 passed、0 failed、1 ignored |
+| doc（cargo） | 1 passed、0 failed |
+| 合計 | 2111 passed、0 failed，無重跑項 |
+
+- 整合測試直接執行 `v0.10.0-rc4-build.log` 列出的執行檔，工作目錄為各 crate 目錄，已清除 `ANTHROPIC_*`、`OMMD_*`、`CLAUDE*`、`MODA_*`；執行前逐一確認內嵌來源只有本 worktree，且時間晚於這次強制重編。
+- 04:54 的 `SA-210.sh` 4 項 FAIL（#5、#6、#11、#12）用的是 main 舊版腳本，不採計。
+
+**SA-210.sh #5（完成後進度列 1 列，預期 0）：腳本的 stub 與 v0.10.0 歷史格式不合，不是殘留，也不是負載。**
+- 新版腳本對合併版跑 5 次，#5 每次都 FAIL。其中 3 次另外連續取樣 `slow` 畫面，細看第 1 次的時間軸：第一回合結束時進度列消失，換成 `✻ Fueled for 9s · done`；之後的 `Cruising…` 是排隊訊息 `typed-while-busy` 的第二回合，9 秒後也正常換成 `✻ Banked for 9s · done`。
+- 第二回合本應立即收到 `OTHER-REPLY`，stub 卻又回了 9 秒的慢回應。v0.10.0 已撤回 D-077，第二個請求的使用者文字是 `ask-slow SLOW-BEGIN … SLOW-END typed-while-busy`，stub 因此又比對到 `ask-slow`。
+- 對照：main 系執行檔（D-152 分支，不含 SA-210 新格式）的第二個請求只有 `typed-while-busy`，立即收到 `OTHER-REPLY`，完成後 0 列。swe-20262246 的結果也只有 #12 FAIL。
+- 建議：產品碼不改；SA-210 日後若進 v0.10.x，由 qa 讓 stub 只比對最後一則輸入。
+- #12 只有左右鍵游標不符，屬已知的 SA-303；Enter、Esc 部分符合。
+
+log 都在 `/tmp/d164-logs/r2/`：`v0.10.0-rc4-*.log`、`qa-v0.10.0-rc4-D-164.log`、`qa-v0.10.0-rc4-D-165.log`、`qa-rc4-SA-210-new.log`、`qa-rc4-SA-210-new2.log`、`s5-rc4-{1,2,3}.{log,tl}`、`s5-main152.{log,tl}`、`rc4-int/`。
