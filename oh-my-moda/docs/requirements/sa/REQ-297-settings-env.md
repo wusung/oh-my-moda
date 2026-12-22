@@ -1,6 +1,6 @@
 # REQ-297：設定檔的 `env` 區段
 
-**狀態：** 待 PM 採用（SA，2026-12-23）。**任務：** D-145，v0.11.0，不擋任何版本。
+**狀態：** 已採用（PM，2026-12-23），OQ-1～OQ-3 已裁決。**任務：** D-145（階段 A）、SA-319（階段 B）、SA-320（階段 C），v0.11.0，不擋任何版本。
 **相關：** D-113／REQ-292（端點與金鑰）、D-114／REQ-293（資料夾信任）、D-116（子程序移除金鑰）。
 
 # 功能描述
@@ -9,9 +9,9 @@
 # 分階段
 | 階段 | 內容 | 前置 |
 |---|---|---|
-| A | 使用者層、managed、`--settings`，啟動時套用：FR-297-01～06、11 | D-116（否則 `env` 內的金鑰會多傳給 `statusLine` 與 stdio MCP） |
-| B | 執行中變更：FR-297-07 | A。ommd 目前只有 keybindings 會重新載入，設定檔沒有 |
-| C | 專案層與 local 層：FR-297-08～10 | A、D-113、D-114 |
+| A（D-145） | 使用者層、managed、`--settings`，啟動時套用：FR-297-01～06、11 | D-116（否則 `env` 內的金鑰會多傳給 `statusLine` 與 stdio MCP） |
+| B（SA-319） | 執行中變更：FR-297-07 | A。ommd 目前只有 keybindings 會重新載入，設定檔沒有 |
+| C（SA-320） | 專案層與 local 層：FR-297-08～10 | A、D-113、D-114 |
 
 階段 C 完成前，專案層與 local 層的 `env` 維持整段不生效。
 
@@ -79,10 +79,17 @@
   - CC 清單：依文件「Project and local settings can't set…」全部項目，加上 env-vars 表中標示「Ignored in project and local settings」者。包括關閉遙測的例外值（`none`、`0`）。
   - ommd 自有（ommd 自訂），同一理由，即 repo 不應決定檔案位置、遠端存取與下載來源：`OMMD_*_DIR`、`OMMD_TMPDIR`、`OMMD_ACCEPT_PROGRAM_DATA_FILE`、`OMMD_REMOTE_*`、`OMMD_INSTALL_ENDPOINT`、`OMMD_UPDATE_*`、`OMMD_USAGE_ENDPOINT`、`OMMD_HERDR_CMD`，以及 `OMD_*` 舊名。
   - 日後新增 `OMMD_*` 變數時，須標明三種之一：任何檔可設、專案層不可設、任何檔都不可設。沒有標明時視為專案層不可設。
-- **FR-297-10 專案層的危險變數**（ommd 自訂，請 PM 核准）：
+- **FR-297-10 專案層的危險變數**（未信任時的限制為 ommd 自訂，PM 2026-12-23 核准）：
   - **端點與金鑰**：`OMMD_BASE_URL`、`MODA_ENDPOINT`、`OMMD_AUTH_TOKEN`、`OMMD_API_KEY`、`MODA_API_KEY` 與舊名，來源算專案層，適用 REQ-292 FR-292-01。
-  - **代理與憑證**：專案層的 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY`（含小寫）、`SSL_CERT_FILE`、`SSL_CERT_DIR`、`NODE_EXTRA_CA_CERTS`，只傳給子程序，不用於 ommd 自己的請求，即使資料夾已受信任。理由：這等於改變端點，能取得使用者金鑰。CC 會套用（C8）。
-  - **ommd 自己執行的程式**：ommd 內部呼叫 `git`、`bwrap`、`socat` 等時，使用不含專案層 `env` 的環境，並以該環境的 `PATH` 尋找程式。理由：否則專案層的 `PATH`、`LD_*`、`GIT_*` 可以替換沙箱程式，或繞過 REQ-293 FR-293-11。
+  - **代理與憑證**：專案層的 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY`（含小寫）、`SSL_CERT_FILE`、`SSL_CERT_DIR`、`NODE_EXTRA_CA_CERTS`，以及 ommd 自己執行的程式，依資料夾是否受信任分成兩種（local 層相同）：
+
+    | 項目 | 已信任（照 CC，C8） | 未信任（`-p`） |
+    |---|---|---|
+    | 代理與憑證變數 | ommd 自己的請求與子程序都套用 | 只傳給子程序，不用於 ommd 自己的請求 |
+    | ommd 內部呼叫 `git`、`bwrap`、`socat` 等 | 使用完整的 `env` | 使用不含專案層 `env` 的環境，並以該環境的 `PATH` 尋找程式 |
+
+  - **理由**：未信任時，代理與憑證等於改變端點，能取得使用者金鑰；`PATH`、`LD_*`、`GIT_*` 可以替換沙箱程式，或繞過 REQ-293 FR-293-11。信任後，REQ-292 已允許專案指定端點，專案 hooks 也能執行任意命令，再限制沒有實質保護。
+  - 是否受信任依 REQ-293。互動模式在信任前不套用專案層 `env`（FR-297-08），所以「未信任」一欄只發生在 `-p`。
   - 模型透過 Bash 執行的命令、hooks、`statusLine`、MCP 仍收到完整的 `env`，與 CC 相同。
 
 # 非功能需求（NFR）
@@ -92,9 +99,9 @@
 - NFR-297-04：環境變數須在讀取任何受影響的設定之前、建立其他執行緒之前套用；執行中變更以傳遞給子程序的環境表處理，不得在多執行緒時修改行程環境。
 
 # 與既有「shell 優先」條文的衝突
-以下三處與 CC 不同，**本 REQ 沒有修改它們**，請 PM 裁決。
+以下三處原本與 CC 不同。PM 2026-12-23 裁決都改為設定檔優先，三份 REQ 已同步修訂，由 D-145 實作與驗收。只改同名變數的先後；`OMMD_*` 優先於舊名、`model.api_key` 最高等順位不變。
 
-| 條文 | 現行規定 | CC | SA 建議 |
+| 條文 | 原規定 | CC | 裁決 |
 |---|---|---|---|
 | REQ-180 FR-180-03、AC-180-03、OQ-2：`CLAUDE_CODE_AUTO_MODE_MODEL` | shell ＞ settings `env`，理由寫「對齊 `ANTHROPIC_MODEL` 與 CC 慣例」 | 設定檔 ＞ shell。`ANTHROPIC_MODEL` 已實測（C2），理由不成立；本變數沒有測到，但文件沒有列為例外 | 改為設定檔優先 |
 | REQ-181 FR-181-08：`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_API_KEY` | 維持 `env_or_claude`，shell 優先 | 設定檔 ＞ shell（文件；金鑰本身未測） | 改為設定檔優先；鏈上其他順位不變 |
@@ -133,14 +140,19 @@
 - AC-297-21（C1、C2）：專案層蓋過使用者層與 shell，local 蓋過專案，`--settings` 蓋過 local。
 - AC-297-22（C7）：專案層與 local 層各設 FR-297-09 的每個變數 → Bash 收不到設定的值，debug log 有警告、不含值。使用者層設 `XDG_CONFIG_HOME`、`TMPDIR` 作對照 → 收到。
 - AC-297-23：`-p`、未信任，專案層 `OMMD_BASE_URL` 指向非 loopback 主機，金鑰來自使用者 → 依 REQ-292 拒絕，該主機收到 0 個請求。
-- AC-297-24：專案層 `HTTPS_PROXY`、`HTTP_PROXY` 指向 stub，已信任與未信任各一次 → 模型請求不經過該代理；Bash 收得到這些變數。使用者層設定同樣的值作對照 → 模型請求經過代理。
-- AC-297-25：專案層 `PATH` 前面加上含假 `git`、`bwrap` 的目錄（執行時寫標記檔）→ ommd 啟動、環境偵測與沙箱執行都沒有產生標記檔；模型用 Bash 執行 `git` 則產生。
+- AC-297-24（FR-297-10）：專案層 `HTTPS_PROXY`、`HTTP_PROXY` 指向代理 stub。
+  - 未信任（`-p`）→ 模型請求不經過該代理，代理收到 0 個請求；Bash 收得到這些變數。
+  - 已信任（互動模式與 `-p` 各一次）→ 模型請求經過該代理；Bash 收得到這些變數。
+  - `SSL_CERT_FILE` 指向只信任測試 CA 的檔案，端點使用該 CA 簽發的憑證（測試時產生）→ 已信任時連線成功，未信任時憑證驗證失敗。
+- AC-297-25：專案層 `PATH` 前面加上含假 `git`、`bwrap` 的目錄（執行時寫標記檔）。模型用 Bash 執行 `git` 時，兩種情況都產生標記檔。
+  - 未信任（`-p`）→ ommd 啟動、環境偵測與沙箱執行都沒有產生標記檔。
+  - 已信任 → 上述內部呼叫使用專案層的 `PATH`，產生標記檔。
 - AC-297-26（C11）：互動模式執行中修改專案層 `T_P` → 下一個命令收到新值。
 
-# 待裁決（PM）
-- **OQ-1：** 「shell 優先」的三處衝突是否依 SA 建議改為設定檔優先。階段 A 實作前需要定案；採用後由 SA 同步修訂三份 REQ。
-- **OQ-2：** FR-297-10 的代理、憑證與內部程式規則比 CC 嚴格，是否核准。只影響階段 C。
-- **OQ-3：** FR-297-06、09 的 ommd 自有變數清單，以及 FR-297-04 對非字串值的處理，是否核准。
+# 已裁決（PM，2026-12-23，handoff/D-145-settings-env-sa.md）
+- **OQ-1：核准。** 三處「shell 優先」都改為設定檔優先。
+- **OQ-2：只核准未信任資料夾的部分。** 已信任時，代理、憑證與內部程式照 CC（FR-297-10）。
+- **OQ-3：核准。** 包括 ommd 自有變數清單、沒有標明的新變數視為專案層不可設，以及 `null`、陣列、物件略過並警告。
 
 # 行為變更（須寫進 changelog）
 - 同一個變數同時寫在 shell 與設定檔時，改為設定檔優先。
@@ -151,3 +163,4 @@
 
 # 變更紀錄
 - 2026-12-23：初版（SA，依 handoff/D-145-settings-env-sa.md）。
+- 2026-12-23：PM 採用。FR-297-10、AC-297-24、AC-297-25 分成未信任與已信任兩種預期；OQ-1～3 標記已裁決；補上任務編號；同步修訂 REQ-180、181、184、292。
