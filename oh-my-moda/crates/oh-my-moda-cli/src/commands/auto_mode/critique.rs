@@ -44,6 +44,7 @@ pub(crate) async fn run(args: CritiqueArgs, cli_args: &Args) -> anyhow::Result<(
 
     // D-048：critique 回覆較長、推理模型的 thinking 也佔預算，預設上限提高為
     // CRITIQUE_MAX_TOKENS（--max-tokens／OMMD_MAX_TOKENS 仍優先）；截斷或空回覆回錯誤（非 0 結束）。
+    // D-060 Redo：固定預設，不讀 CLAUDE_CODE_MAX_OUTPUT_TOKENS、不套用模型清單（rc.11 行為）。
     let model = AnthropicModel::new(endpoint, api_key, model_name.clone())
         .with_default_max_tokens(CRITIQUE_MAX_TOKENS);
 
