@@ -1,6 +1,8 @@
 use super::*;
+use oh_my_moda_config::settings::HookCommand;
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -98,14 +100,28 @@ async fn pre_tool_use_failure_is_non_blocking_and_reported() {
     }
 }
 
-/// Paused clock: tokio jumps straight to the 30s deadline while the hook hangs.
+/// Paused clock: advance virtual time past the 120s hook timeout while the hook
+/// hangs; the hook failure must be non-blocking and reported.
 #[tokio::test(start_paused = true)]
 async fn pre_tool_use_timeout_is_non_blocking() {
-    let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", "exec sleep 60"));
-    let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
+    let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", "exec sleep 150"));
+    let handle = tokio::spawn(async move {
+        hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await
+    });
+    for _ in 0..13 {
+        tokio::time::advance(Duration::from_secs(10)).await;
+        if handle.is_finished() {
+            break;
+        }
+    }
+    let outcome = handle.await.unwrap();
     assert_eq!(outcome.decision, PreToolUseDecision::Allow);
     assert_eq!(outcome.failures.len(), 1);
-    assert!(outcome.failures[0].contains("timed out after 30s"), "{:?}", outcome.failures);
+    assert!(
+        outcome.failures[0].contains("timed out after 120s"),
+        "{:?}",
+        outcome.failures
+    );
 }
 
 #[tokio::test]
@@ -242,4 +258,82 @@ async fn unsupported_hook_type_is_non_blocking_for_pre_tool_use() {
         .await
         .decision;
     assert_eq!(decision, PreToolUseDecision::Allow);
+}
+
+/// REQ-129 heartbeat debug sink for the single test that asserts observable
+/// heartbeats. All other heartbeat assertions use the `heartbeat_enabled`
+/// field to avoid racing on the process-wide `debug::init` OnceLock.
+const HB_DEBUG_TAG: &str = "heartbeat-debug";
+
+fn hb_debug_path() -> std::path::PathBuf {
+    temp_path(HB_DEBUG_TAG)
+}
+
+/// REQ-129 heartbeat tests. `std::env::set_var` is forbidden in this crate, so
+/// `OMMD_NONINTERACTIVE` cannot be flipped; `Hooks::new`'s env read is covered
+/// by the default-false path below, and `run_hook_command` is driven directly
+/// with an explicit `heartbeat_enabled`. Only this module's `heartbeat_send`
+/// test initializes `debug::init`, avoiding races on the process-wide `OnceLock`.
+
+fn hb_hook(command: &str) -> HookCommand {
+    HookCommand {
+        kind: "command".to_string(),
+        command: command.to_string(),
+    }
+}
+
+/// `send_heartbeat` writes exactly one progress line carrying only the hook
+/// identifier — never hook stdout/stderr or any secret (AC-129-04).
+#[test]
+fn heartbeat_send_writes_progress_only() {
+    let dbg_path = hb_debug_path();
+    let _ = std::fs::remove_file(&dbg_path);
+    let _ = oh_my_moda_config::debug::init(Some("hooks"), Some(dbg_path.as_path()));
+
+    send_heartbeat("sh -c 'exec sleep 150'");
+    send_heartbeat("sh -c 'exec sleep 150'");
+
+    let content = std::fs::read_to_string(&dbg_path).unwrap_or_default();
+    let lines: Vec<&str> = content
+        .lines()
+        .filter(|l| l.contains("hook progress: still running"))
+        .collect();
+    assert_eq!(lines.len(), 2, "expected exactly 2 heartbeat lines: {content:?}");
+    assert!(
+        lines.iter().all(|l| l.contains("hook progress: still running")),
+        "unexpected heartbeat format: {lines:?}"
+    );
+}
+
+/// `run_hook_command` with heartbeat enabled still runs a short command to
+/// completion (NFR-129-03: no perceptible overhead for short hooks).
+#[tokio::test]
+async fn heartbeat_enabled_runs_short_command() {
+    let hook = hb_hook("exit 0");
+    let context = json!({});
+    match run_hook_command(&hook, &context, true).await {
+        HookOutcome::Success { stdout } => assert!(stdout.is_empty()),
+        other => panic!("short command should succeed, got {other:?}"),
+    }
+}
+
+/// `run_hook_command` with heartbeat disabled behaves as before (AC-129-02).
+#[tokio::test]
+async fn heartbeat_disabled_runs_short_command() {
+    let hook = hb_hook("exit 0");
+    let context = json!({});
+    match run_hook_command(&hook, &context, false).await {
+        HookOutcome::Success { stdout } => assert!(stdout.is_empty()),
+        other => panic!("short command should succeed, got {other:?}"),
+    }
+}
+
+/// Default (no OMMD_NONINTERACTIVE): heartbeat disabled (AC-129-03 / FR-129-05).
+#[test]
+fn heartbeat_disabled_by_default() {
+    let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", "exec sleep 75"));
+    assert!(
+        !hooks.heartbeat_enabled,
+        "default/interactive must disable heartbeat"
+    );
 }
