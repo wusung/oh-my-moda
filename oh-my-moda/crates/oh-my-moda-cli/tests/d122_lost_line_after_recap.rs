@@ -185,7 +185,9 @@ impl Session {
         }
         let child = cmd.spawn().expect("spawn ommd");
         let mut s = Session { master, child, out: Vec::new(), seen, _root: root };
-        assert!(s.wait_output(0, "> "), "提示列未出現：{:?}", s.text(0));
+        // 提示符：v0.10.0 起為「❯ 」，v0.8.0、v0.9.0 為「> 」。
+        let ready = s.wait(|s| ["❯ ", "> "].iter().any(|p| s.text(0).contains(p)));
+        assert!(ready, "提示列未出現：{:?}", s.text(0));
         s
     }
 
