@@ -176,7 +176,6 @@
 - D-070: auto 模式下明確指定 `--permission-prompts auto` 時，工具呼叫不再送分類器判定（deny 規則仍優先）；啟動警告與分類器拒絕訊息如實說明（本版驗收通過）
 - SA-130: `ommd plugin install --json` 的 stdout 只輸出 JSON，並以 `commandPrinted`／`commandFailed` 回報外掛 install 命令的執行結果（本版驗收通過）
 - D-083: 連線錯誤會列出底層原因；TLS 拒絕憑證時顯示原因與憑證 subject（本版待驗收）
-- D-084: 以 `--agents` 自訂的代理類型經 Agent 工具委派時，會使用自訂的 prompt，不再退回 default；自訂的工具限制尚未生效，見已知限制（本版待驗收）
 - D-085: 主代理的 system prompt 不再帶有「你是子代理」的說明（本版待驗收）
 - D-086: 專案 `.mcp.json` 自帶的核准標記一律忽略，未經你核准的 MCP 伺服器不會載入；核准結果改存 `.claude/settings.local.json`（本版待驗收）
 - D-088: 互動模式的 `/code-review`／`/review` 改在背景執行，審查期間可繼續對話，完成後通知主對話（本版待驗收）
@@ -297,13 +296,14 @@
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - `--output-format stream-json` 或 `json` 搭配 `--verbose` 時，stdout 會混入除錯紀錄而無法解析；請不要加 `--verbose`（D-130）
 - 受管理設定的 `permissions.mode`、`permissions.prompts` 與 `denyInsteadOfPrompting`，在使用者或專案也有設定檔時不生效；待下一個候選版修正（D-100）
-- 代理類型的 `tools` 清單不生效：即使只列出唯讀工具，子代理仍可使用 `bash`、`write` 等全部工具。需要限制時，請改用 `permissions.deny` 規則（D-084）
+- 代理類型的 `tools` 清單不生效：即使只列出唯讀工具，子代理仍可使用 `bash`、`write` 等全部工具。內建的 `explorer`、`code-review` 子代理也一樣，可以寫檔與執行 bash。需要限制時，請改用 `permissions.deny` 規則（D-084）
 - read／glob／grep 讀取工作目錄以外的檔案時不會詢問（D-067）
 - `ommd -p "/code-review"` 不會執行審查，只會把這段文字送給模型；非互動使用請改用 `ommd ultrareview`（SA-294）
 
 ### 未通過驗收，待重做
 - D-065: `-p` 不再提供 EnterPlanMode／ExitPlanMode 工具；模型硬呼叫時會被拒絕，但錯誤訊息與 Claude Code 不同
 - D-079: MCP user scope 改存 `~/.claude.json`，與 Claude Code 共用；寫入時會遺失既有伺服器的部分設定（見安全提醒）
+- D-084: 以 `--agents` 自訂的代理類型經 Agent 工具委派：自訂的 prompt 已生效，不再退回 default；`tools` 限制未生效（見已知限制）
 - D-105: auto mode 分類器沒有結論時的處理：互動模式改為詢問使用者；分類器沒有回覆內容時會直接放行，將撤回（見安全提醒）
 - SA-210: 互動佈局對齊 Claude Code（固定底部輸入區、進度列、工作中可輸入等未完成）
 - CC-ALLTOOLS: Claude Code 全部內建工具對齊（未完成）
