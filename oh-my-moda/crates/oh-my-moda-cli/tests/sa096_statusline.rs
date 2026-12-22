@@ -3,10 +3,12 @@
 //! 只用 slash command，不呼叫模型。
 #![cfg(unix)]
 
-use std::ffi::CString;
+use std::os::fd::AsRawFd;
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
+#[path = "common/pty.rs"]
+mod pty;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
@@ -41,48 +43,23 @@ fn write_settings(home: &Path, status_line: serde_json::Value) {
 
 /// 在 100x30 的 pty 中執行 `ommd --interactive`，依 `steps`（時間, 輸入）送出輸入。
 fn run_pty(home: &Path, work: &Path, steps: &[(u64, &[u8])], deadline: Duration) -> Run {
-    let envs = [
-        format!("HOME={}", home.display()),
-        format!("OMMD_SESSIONS_DIR={}", home.join("sessions").display()),
-        "OMMD_AUTH_TOKEN=test-fake-token".to_string(),
-        "OMMD_BASE_URL=http://127.0.0.1:9".to_string(),
-        "NO_COLOR=1".to_string(),
-        "LC_ALL=C.UTF-8".to_string(),
-        format!("PATH={}", std::env::var("PATH").unwrap_or_default()),
-    ];
+    let mut cmd = Command::new(BIN);
+    cmd.arg("--interactive")
+        .current_dir(work)
+        .env_clear()
+        .env("HOME", home)
+        .env("OMMD_SESSIONS_DIR", home.join("sessions"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_BASE_URL", "http://127.0.0.1:9")
+        .env("NO_COLOR", "1")
+        .env("LC_ALL", "C.UTF-8")
+        .env("PATH", std::env::var("PATH").unwrap_or_default());
+    let (pty_master, slave) = pty::open(Some((100, 30)));
+    pty::set_nonblocking(&pty_master);
+    let mut child = pty::spawn(cmd, &slave);
+    drop(slave);
+    let master = pty_master.as_raw_fd();
     unsafe {
-        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
-        assert!(master >= 0);
-        assert_eq!(libc::grantpt(master), 0);
-        assert_eq!(libc::unlockpt(master), 0);
-        let slave = libc::open(libc::ptsname(master), libc::O_RDWR | libc::O_NOCTTY);
-        assert!(slave >= 0);
-        let ws = libc::winsize { ws_row: 30, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
-        libc::ioctl(slave, libc::TIOCSWINSZ, &ws);
-        let argv_c = [CString::new(BIN).unwrap(), CString::new("--interactive").unwrap()];
-        let env_c: Vec<CString> = envs.iter().map(|e| CString::new(e.as_str()).unwrap()).collect();
-        let work_c = CString::new(work.to_string_lossy().as_bytes()).unwrap();
-        let pid = libc::fork();
-        assert!(pid >= 0);
-        if pid == 0 {
-            libc::setsid();
-            libc::dup2(slave, 0);
-            libc::dup2(slave, 1);
-            libc::dup2(slave, 2);
-            libc::ioctl(0, libc::TIOCSCTTY, 0);
-            libc::close(slave);
-            libc::close(master);
-            libc::chdir(work_c.as_ptr());
-            let mut argv: Vec<*const libc::c_char> = argv_c.iter().map(|c| c.as_ptr()).collect();
-            argv.push(std::ptr::null());
-            let mut envp: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
-            envp.push(std::ptr::null());
-            libc::execve(argv[0], argv.as_ptr(), envp.as_ptr());
-            libc::_exit(127);
-        }
-        libc::close(slave);
-        let flags = libc::fcntl(master, libc::F_GETFL);
-        libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
         let start = Instant::now();
         let mut next = 0;
         let mut chunks = Vec::new();
@@ -99,18 +76,11 @@ fn run_pty(home: &Path, work: &Path, steps: &[(u64, &[u8])], deadline: Duration)
                 chunks.push((start.elapsed(), s));
                 continue;
             }
-            let mut status = 0;
-            if libc::waitpid(pid, &mut status, libc::WNOHANG) == pid {
-                break;
-            }
-            if start.elapsed() > deadline {
-                libc::kill(pid, libc::SIGKILL);
-                libc::waitpid(pid, &mut status, 0);
+            if child.try_wait().expect("try_wait").is_some() || start.elapsed() > deadline {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        libc::close(master);
         Run { chunks }
     }
 }

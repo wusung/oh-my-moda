@@ -5,9 +5,12 @@
 //! 啟動驗證（同 d018_input_echo.rs 的做法，精簡版）。
 #![cfg(unix)]
 
-use std::ffi::CString;
+use std::os::fd::AsRawFd;
+use std::process::Command;
 use std::time::{Duration, Instant};
 mod common;
+#[path = "common/pty.rs"]
+mod pty;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
@@ -21,46 +24,22 @@ fn tools_line(text: &str) -> Option<String> {
 /// 在 pty 中以互動模式啟動 ommd，送出 `hi`，等到 tools 行出現後 `/exit`；回傳全部輸出。
 fn run_interactive(port: u16) -> String {
     let home = tempfile::tempdir().unwrap();
-    let mut envs = vec![
-        format!("HOME={}", home.path().display()),
-        format!("OMMD_BASE_URL=http://127.0.0.1:{port}"),
-        "OMMD_AUTH_TOKEN=test-fake-token".to_string(),
-        "OMMD_DEBUG=1".to_string(),
-        "OMMD_MODEL=moda".to_string(), // D-064: no implicit default model
-        "NO_COLOR=1".to_string(),
-    ];
+    let mut cmd = Command::new(BIN);
+    cmd.env_clear()
+        .env("HOME", home.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_DEBUG", "1")
+        .env("OMMD_MODEL", "moda") // D-064: no implicit default model
+        .env("NO_COLOR", "1");
     if let Ok(p) = std::env::var("PATH") {
-        envs.push(format!("PATH={p}"));
+        cmd.env("PATH", p);
     }
-    let (master, pid) = unsafe {
-        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
-        assert!(master >= 0 && libc::grantpt(master) == 0 && libc::unlockpt(master) == 0);
-        let slave = libc::open(libc::ptsname(master), libc::O_RDWR | libc::O_NOCTTY);
-        assert!(slave >= 0);
-        let argv_c = [CString::new(BIN).unwrap()];
-        let env_c: Vec<CString> = envs.iter().map(|e| CString::new(e.as_str()).unwrap()).collect();
-        let mut argv: Vec<*const libc::c_char> = argv_c.iter().map(|c| c.as_ptr()).collect();
-        argv.push(std::ptr::null());
-        let mut envp: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
-        envp.push(std::ptr::null());
-        let pid = libc::fork();
-        assert!(pid >= 0);
-        if pid == 0 {
-            libc::setsid();
-            for fd in 0..3 {
-                libc::dup2(slave, fd);
-            }
-            libc::ioctl(0, libc::TIOCSCTTY, 0);
-            libc::close(slave);
-            libc::close(master);
-            libc::execve(argv[0], argv.as_ptr(), envp.as_ptr());
-            libc::_exit(127);
-        }
-        libc::close(slave);
-        let flags = libc::fcntl(master, libc::F_GETFL);
-        libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
-        (master, pid)
-    };
+    let (pty_master, slave) = pty::open(None);
+    pty::set_nonblocking(&pty_master);
+    let child = pty::spawn(cmd, &slave);
+    drop(slave); // 子行程結束後主控端才會讀到 EIO
+    let master = pty_master.as_raw_fd();
     let mut out = Vec::new();
     let mut wait_for = |needle: &str, out: &mut Vec<u8>| {
         let start = Instant::now();
@@ -87,11 +66,7 @@ fn run_interactive(port: u16) -> String {
     let got = wait_for("ommd: tools: [", &mut out) && wait_for("]", &mut out);
     send(b"/exit\r");
     let _ = wait_for("\u{0}never", &mut out);
-    unsafe {
-        libc::kill(pid, libc::SIGKILL);
-        libc::waitpid(pid, std::ptr::null_mut(), 0);
-        libc::close(master);
-    }
+    drop(child);
     let text = String::from_utf8_lossy(&out).replace('\r', "");
     assert!(got, "互動路徑未印 tools 行：{text}");
     text

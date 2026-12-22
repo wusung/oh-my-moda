@@ -8,11 +8,13 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::fd::AsRawFd;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
+#[path = "common/pty.rs"]
+mod pty;
 
 const DEADLINE: Duration = Duration::from_secs(60);
 const REVIEW_MARK: &str = "You are a code review subagent";
@@ -139,23 +141,15 @@ fn ommd(root: &Path, port: u16) -> Command {
 }
 
 struct Pty {
-    child: Child,
+    _child: pty::PtyChild,
     master: File,
     out: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Pty {
-    fn spawn(mut cmd: Command) -> Self {
-        let (mut master, mut slave) = (0, 0);
-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
-        let (master, slave) = unsafe {
-            let null = std::ptr::null_mut::<libc::c_void>();
-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-            (File::from_raw_fd(master), File::from_raw_fd(slave))
-        };
-        let io = || Stdio::from(slave.try_clone().unwrap());
-        let child = cmd.stdin(io()).stdout(io()).stderr(io()).spawn().unwrap();
+    fn spawn(cmd: Command) -> Self {
+        let (master, slave) = pty::open(None);
+        let child = pty::spawn(cmd, &slave);
         let out = Arc::new(Mutex::new(Vec::new()));
         let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
         std::thread::spawn(move || {
@@ -165,7 +159,7 @@ impl Pty {
             }
         });
         assert!(master.as_raw_fd() >= 0);
-        Self { child, master, out }
+        Self { _child: child, master, out }
     }
 
     fn text(&self) -> String {
@@ -186,13 +180,6 @@ impl Pty {
             assert!(start.elapsed() < DEADLINE, "等不到 {what}；畫面：\n{}", self.text());
             std::thread::sleep(Duration::from_millis(20));
         }
-    }
-}
-
-impl Drop for Pty {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }
 

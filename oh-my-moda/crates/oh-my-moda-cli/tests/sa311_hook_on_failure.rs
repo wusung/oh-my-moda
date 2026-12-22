@@ -5,15 +5,14 @@
 #![cfg(unix)]
 
 use serde_json::{Value, json};
-use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::FromRawFd;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+#[path = "common/pty.rs"]
+mod pty;
 
 const DEADLINE: Duration = Duration::from_secs(20);
 const AUTO: &[&str] = &["--permission-prompts", "auto"];
@@ -321,27 +320,10 @@ fn stop_hook_failure_ignores_block() {
 
 /// 在 pty 執行互動模式，送一則訊息，等到 `needle` 出現後回傳畫面。
 fn interactive_until(env: &Env, needle: &str) -> String {
-    let (mut master, mut slave) = (0, 0);
-    // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
-    let (mut master, slave) = unsafe {
-        let null = std::ptr::null_mut::<libc::c_void>();
-        assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
-        libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-        (File::from_raw_fd(master), File::from_raw_fd(slave))
-    };
-    let io = || Stdio::from(slave.try_clone().unwrap());
+    let (mut master, slave) = pty::open(None);
     let mut cmd = env.command();
-    cmd.args(AUTO).stdin(io()).stdout(io()).stderr(io());
-    // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
-    unsafe {
-        cmd.pre_exec(|| {
-            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    let mut child = cmd.spawn().unwrap();
+    cmd.args(AUTO);
+    let child = pty::spawn(cmd, &slave);
     let out = Arc::new(Mutex::new(Vec::new()));
     let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
     std::thread::spawn(move || {
@@ -360,8 +342,7 @@ fn interactive_until(env: &Env, needle: &str) -> String {
     wait("❯ ");
     master.write_all(b"go\n").unwrap();
     wait(needle);
-    let _ = child.kill();
-    let _ = child.wait();
+    drop(child);
     screen()
 }
 

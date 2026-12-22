@@ -21,15 +21,18 @@
 //!
 //! Model traffic goes to a local mock Anthropic Messages endpoint on
 //! 127.0.0.1. HOME / OMD_SESSIONS_DIR are isolated per test.
-// pty harness 直接呼叫 POSIX libc（fork／posix_openpt…），僅 unix 編譯（D-040）。
+// pty harness 使用 POSIX libc，僅 unix 編譯（D-040）。
 #![cfg(unix)]
 
-use std::ffi::CString;
+use std::fs::File;
 use std::net::TcpListener;
+use std::os::fd::AsRawFd;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
+#[path = "common/pty.rs"]
+mod pty;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(20);
@@ -119,10 +122,10 @@ fn start_mock() -> (u16, Arc<Mutex<Vec<serde_json::Value>>>) {
 /// A live pty session running `ommd <args>`. The slave side is kept open in
 /// the parent so tests can inspect the termios after the child exits.
 struct PtySession {
-    master: i32,
-    slave: i32,
+    master: File,
+    slave: File,
     slave_name: String,
-    pid: libc::pid_t,
+    child: pty::PtyChild,
     out: Vec<u8>,
 }
 
@@ -149,63 +152,19 @@ impl PtySession {
             envs.push(((*k).to_string(), v.clone()));
         }
 
-        unsafe {
-            let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
-            assert!(master >= 0, "posix_openpt failed");
-            assert_eq!(libc::grantpt(master), 0, "grantpt failed");
-            assert_eq!(libc::unlockpt(master), 0, "unlockpt failed");
-            // ptsname() 回傳共用的靜態緩衝區：平行測試會互相覆寫而開到別人的 pty，改用 ptsname_r。
-            let mut name_buf = [0 as libc::c_char; 128];
-            let slave_name_ptr = name_buf.as_mut_ptr();
-            assert_eq!(libc::ptsname_r(master, slave_name_ptr, name_buf.len()), 0);
-            let slave_name = std::ffi::CStr::from_ptr(slave_name_ptr)
-                .to_string_lossy()
-                .into_owned();
-            // Default termios (ECHO on): this is the D-018 contract.
-            let slave = libc::open(slave_name_ptr, libc::O_RDWR | libc::O_NOCTTY);
-            assert!(slave >= 0, "open pty slave failed");
-
-            let pid = libc::fork();
-            assert!(pid >= 0, "fork failed");
-            if pid == 0 {
-                libc::setsid();
-                libc::dup2(slave, 0);
-                libc::dup2(slave, 1);
-                libc::dup2(slave, 2);
-                libc::ioctl(0, libc::TIOCSCTTY, 0);
-                libc::close(slave);
-                libc::close(master);
-
-                let cbin = CString::new(BIN).unwrap();
-                let mut argv: Vec<CString> = vec![cbin];
-                for a in args {
-                    argv.push(CString::new(*a).unwrap());
-                }
-                let mut argv_ptrs: Vec<*const libc::c_char> =
-                    argv.iter().map(|c| c.as_ptr()).collect();
-                argv_ptrs.push(std::ptr::null());
-                let env_c: Vec<CString> = envs
-                    .iter()
-                    .map(|(k, v)| CString::new(format!("{k}={v}")).unwrap())
-                    .collect();
-                let mut env_ptrs: Vec<*const libc::c_char> =
-                    env_c.iter().map(|c| c.as_ptr()).collect();
-                env_ptrs.push(std::ptr::null());
-                libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), env_ptrs.as_ptr());
-                libc::_exit(127);
-            }
-
-            // Parent: keep `slave` open so post-exit termios can be inspected.
-            let flags = libc::fcntl(master, libc::F_GETFL);
-            libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
-
-            PtySession {
-                master,
-                slave,
-                slave_name,
-                pid,
-                out: Vec::new(),
-            }
+        // Default termios (ECHO on): this is the D-018 contract.
+        let (master, slave) = pty::open(None);
+        pty::set_nonblocking(&master);
+        let mut cmd = Command::new(BIN);
+        cmd.args(args).env_clear().envs(envs);
+        let child = pty::spawn(cmd, &slave);
+        // Parent: keep `slave` open so post-exit termios can be inspected.
+        PtySession {
+            slave_name: pty::slave_name(&master).to_string_lossy().into_owned(),
+            master,
+            slave,
+            child,
+            out: Vec::new(),
         }
     }
 
@@ -213,7 +172,7 @@ impl PtySession {
     fn drain(&mut self) {
         let mut buf = [0u8; 4096];
         loop {
-            let n = unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
+            let n = unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
             if n > 0 {
                 self.out.extend_from_slice(&buf[..n as usize]);
             } else {
@@ -246,7 +205,7 @@ impl PtySession {
         while written < bytes.len() {
             let n = unsafe {
                 libc::write(
-                    self.master,
+                    self.master.as_raw_fd(),
                     bytes[written..].as_ptr() as *const _,
                     bytes.len() - written,
                 )
@@ -260,37 +219,25 @@ impl PtySession {
     }
 
     /// Drain until the child exits; returns (exit_code, collected text).
-    fn finish(mut self) -> (i32, String) {
+    fn finish(&mut self) -> (i32, String) {
         let start = Instant::now();
         loop {
             self.drain();
-            let mut status: libc::c_int = 0;
-            let w = unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) };
-            if w == self.pid {
+            if let Some(status) = self.child.try_wait().expect("try_wait") {
                 // Drain whatever the child wrote before exiting.
                 loop {
                     let mut buf = [0u8; 4096];
                     let n =
-                        unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
+                        unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
                     if n > 0 {
                         self.out.extend_from_slice(&buf[..n as usize]);
                     } else {
                         break;
                     }
                 }
-                let code = if libc::WIFEXITED(status) {
-                    libc::WEXITSTATUS(status)
-                } else {
-                    -1
-                };
-                return (code, self.text());
+                return (status.code().unwrap_or(-1), self.text());
             }
             if start.elapsed() > DEADLINE {
-                unsafe {
-                    libc::kill(self.pid, libc::SIGKILL);
-                    let mut status: libc::c_int = 0;
-                    libc::waitpid(self.pid, &mut status, 0);
-                }
                 panic!(
                     "ommd did not exit within {DEADLINE:?}; output so far: {:?}",
                     self.text()
@@ -411,7 +358,7 @@ fn d018_echo_restored_after_session_exit() {
         session.text()
     );
     session.write_all(b"/exit\n");
-    let slave = session.slave;
+    let slave = session.slave.as_raw_fd();
     let slave_name = session.slave_name.clone();
     let (code, out) = session.finish();
     assert_eq!(code, 0, "session must exit cleanly; output: {out}");
@@ -443,8 +390,5 @@ fn d018_echo_restored_after_session_exit() {
                 "stty -a must not report -echo after exit: {text}"
             );
         }
-    }
-    unsafe {
-        libc::close(slave);
     }
 }
