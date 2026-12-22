@@ -10,21 +10,27 @@
 //! ```
 //! - 名稱型（`serverName`）：只隱藏名稱完全相符的 server（FR-115-01），同 URL 的其他 server 不受影響。
 //! - URL 型（`serverUrl`）：隱藏正規化後與 URL 相符的所有 server，不論名稱（FR-115-02）；
-//!   支援 `*` 萬用字元（FR-115-10：host 不分大小寫、path 分大小寫、port 依 host 是否含 `*`）。
+//!   所有規則共用一套比對，可含 `*`（FR-115-09、FR-115-10，見 `url_match`）。
 //! - 命令型（`serverCommand`）：以完整命令陣列精確比對 stdio server（FR-115-11），不比 env。
 //! - 層級：managed、custom、user、project 各層的清單取聯集；任何層只能「加拒絕」不能放寬，
 //!   因此 project 不得覆寫 managed（FR-115-05、AC-115-05）。名稱、URL、命令並存皆生效，
 //!   同時命中以拒絕為準（FR-115-06）。
 //! - 其他形狀（字串、未知鍵、兩鍵並存、非字串值、空的 serverCommand 陣列、非字串元素）於載入時
-//!   回報含層級與索引的錯誤（AC-115-06）。
-//! - `${VAR}` 與 `${VAR:-default}` 在 serverUrl 與 serverCommand 中於比對時展開（AC-115-09）；
-//!   serverName 不展開。未設的變數：`${VAR}` 換成空字串，`${VAR:-default}` 換成 default。
+//!   回報含層級、設定檔完整路徑與索引的錯誤（AC-115-06）。
+//! - `${VAR}` 與 `${VAR:-default}` 在 serverUrl 與 serverCommand 中於比對時展開（FR-115-12，
+//!   變數來源見 `policy_env`）；serverName 不展開。
 //! - 純本地過濾，不發網路請求（NFR-115-01）。每次啟動（或每次 `ommd mcp` 子命令）重新讀取設定檔；
 //!   變更 `deniedMcpServers` 後需重啟才生效（NFR-115-03）。
 
 use anyhow::{bail, Result};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+mod policy_env;
+mod url_match;
+
+use policy_env::{expand_server, PolicyEnv};
+use url_match::url_matches;
 
 const KEY: &str = "deniedMcpServers";
 
@@ -63,143 +69,30 @@ impl std::fmt::Display for DenyReason {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DeniedMcpServers {
     rules: Vec<DenyReason>,
+    env: PolicyEnv,
 }
 
-/// URL 正規化：scheme 與 host 小寫化、去除結尾 `/`；其餘保持原樣（精確比對）。
-pub fn normalize_url(url: &str) -> String {
-    let url = url.trim();
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return url.trim_end_matches('/').to_string();
-    };
-    let split = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let (authority, tail) = rest.split_at(split);
-    let authority = match authority.rsplit_once('@') {
-        Some((userinfo, host)) => format!("{}@{}", userinfo, host.to_ascii_lowercase()),
-        None => authority.to_ascii_lowercase(),
-    };
-    let joined = format!("{}://{}{}", scheme.to_ascii_lowercase(), authority, tail);
-    joined.trim_end_matches('/').to_string()
+/// 一個已讀入的設定檔。
+#[derive(Debug, Clone)]
+pub struct SettingsLayer {
+    /// managed／custom／local／project／user。
+    pub layer: String,
+    /// 設定檔完整路徑，用於錯誤訊息。
+    pub path: PathBuf,
+    pub value: Value,
 }
 
-/// 展開 `${VAR}` 與 `${VAR:-default}`（serverName 不展開，由呼叫者自行決定）。
-/// 未設定的變數：`${VAR}` 換成空字串；`${VAR:-default}` 換成 default。未閉合的 `${` 保留原文。
-fn expand_env(s: &str) -> String {
-    let mut out = String::new();
-    let mut start = 0;
-    while let Some(pos) = s[start..].find("${") {
-        let abs = start + pos;
-        out.push_str(&s[start..abs]);
-        let rest = &s[abs + 2..];
-        if let Some(end) = rest.find('}') {
-            let inner = &rest[..end];
-            let (var, default) = match inner.find(":-") {
-                Some(k) => (&inner[..k], Some(&inner[k + 2..])),
-                None => (inner, None),
-            };
-            let value = std::env::var(var).ok().filter(|v| !v.is_empty());
-            match (value, default) {
-                (Some(v), _) => out.push_str(&v),
-                (None, _) => out.push_str(default.unwrap_or("")),
-            }
-            start = abs + 2 + end + 1;
-        } else {
-            out.push_str("${");
-            start = abs + 2;
-        }
-    }
-    out.push_str(&s[start..]);
-    out
-}
-
-/// 將 URL 拆成 (scheme, host, port, path)。port 為純數字或 `*` 時才拆出，否則歸入 host。
-fn split_url(url: &str) -> Option<(&str, &str, &str, &str)> {
-    let (scheme, rest) = url.split_once("://")?;
-    let cut = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let (authority, path) = rest.split_at(cut);
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((h, p)) if p == "*" || (!p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) => (h, p),
-        _ => (authority, ""),
-    };
-    Some((scheme, host, port, path))
-}
-
-/// `*` 匹配任意字元序列（含空字串與 `/`），其餘字元精確比對。
-fn glob_match(pattern: &str, value: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let v: Vec<char> = value.chars().collect();
-    let mut pi = 0;
-    let mut vi = 0;
-    let mut star: Option<usize> = None;
-    let mut star_v = 0;
-    while vi < v.len() {
-        if pi < p.len() && p[pi] == '*' {
-            star = Some(pi);
-            star_v = vi;
-            pi += 1;
-        } else if pi < p.len() && p[pi] == v[vi] {
-            pi += 1;
-            vi += 1;
-        } else if let Some(s) = star {
-            pi = s + 1;
-            star_v += 1;
-            vi = star_v;
-        } else {
-            return false;
-        }
-    }
-    while pi < p.len() && p[pi] == '*' {
-        pi += 1;
-    }
-    pi == p.len()
-}
-
-/// host 版萬用字元比對：雙端皆小寫化後比對。
-fn glob_match_ci(pattern: &str, value: &str) -> bool {
-    glob_match(&pattern.to_ascii_lowercase(), &value.to_ascii_lowercase())
-}
-
-/// serverUrl 比對：不含 `*` 時依 FR-115-09 正規化後精確比對；含 `*` 時依 FR-115-10
-/// 比對（host 不分大小寫、path 分大小寫、port 依 host 是否含 `*`）。
-/// 政策項目與 server 設定值（candidate）兩邊都先展開 `${VAR}`／`${VAR:-default}`。
-fn url_matches(pattern: &str, candidate: &str) -> bool {
-    let pattern = expand_env(pattern);
-    let candidate = expand_env(candidate);
-    if !pattern.contains('*') {
-        return normalize_url(&pattern) == normalize_url(&candidate);
-    }
-    let Some((ps, ph, pp, ppath)) = split_url(&pattern) else {
-        return false;
-    };
-    let Some((cs, ch, cp, cpath)) = split_url(&candidate) else {
-        return false;
-    };
-    // scheme：`*` 比對任意 scheme，否則不分大小寫精確比對
-    if ps != "*" && !ps.eq_ignore_ascii_case(cs) {
-        return false;
-    }
-    if ph.contains('*') {
-        // host 含 `*` 時 host 做 glob 比對，port 不比較（比對所有 port）
-        if !glob_match_ci(ph, ch) {
-            return false;
-        }
-    } else if pp == "*" {
-        // port 欄為 `*`：比對所有 port
-        if !ph.eq_ignore_ascii_case(ch) {
-            return false;
-        }
-    } else if !ph.eq_ignore_ascii_case(ch) || pp != cp {
-        return false;
-    }
-    ppath.is_empty() || glob_match(ppath, cpath)
-}
-
-fn parse_entry(layer: &str, idx: usize, entry: &Value) -> Result<DeniedMcpRule> {
-    let at = || format!("{} settings: {}[{}]", layer, KEY, idx);
+fn parse_entry(source: &SettingsLayer, idx: usize, entry: &Value) -> Result<DeniedMcpRule> {
+    let at = || format!("{} settings: {}[{}] in {}", source.layer, KEY, idx, source.path.display());
     let Some(obj) = entry.as_object() else {
-        bail!("{}: expected an object {{\"serverName\": ...}} or {{\"serverUrl\": ...}}, got {}", at(), entry);
+        bail!(
+            "{}: expected an object {{\"serverName\": ...}}, {{\"serverUrl\": ...}} or {{\"serverCommand\": [...]}}, got {}",
+            at(),
+            entry
+        );
     };
     if obj.len() != 1 {
-        bail!("{}: expected exactly one key (serverName or serverUrl), got {}", at(), entry);
+        bail!("{}: expected exactly one key (serverName, serverUrl or serverCommand), got {}", at(), entry);
     }
     let (key, value) = obj.iter().next().expect("len checked");
     match key.as_str() {
@@ -213,8 +106,7 @@ fn parse_entry(layer: &str, idx: usize, entry: &Value) -> Result<DeniedMcpRule> 
             let Some(s) = value.as_str().filter(|s| !s.trim().is_empty()) else {
                 bail!("{}: 'serverUrl' must be a non-empty string, got {}", at(), value);
             };
-            // 保留原始字串：${VAR} 展開與正規化皆在 url_matches 比對時進行，
-            // 避免正規化把 `${VAR}` 的大小寫改掉。
+            // 保留原始字串：比對時先展開 ${VAR} 再正規化，避免變數名的大小寫被改掉。
             Ok(DeniedMcpRule::Url(s.to_string()))
         }
         "serverCommand" => {
@@ -238,23 +130,25 @@ fn parse_entry(layer: &str, idx: usize, entry: &Value) -> Result<DeniedMcpRule> 
 }
 
 impl DeniedMcpServers {
-    /// 由 (layer, 設定值) 清單計算聯集（純函式）。形狀錯誤時回含層級與索引的錯誤。
-    pub fn from_layers(layers: &[(String, Value)]) -> Result<Self> {
+    /// 由各層設定檔計算聯集（純函式）。形狀錯誤時回含層級、路徑與索引的錯誤。
+    pub fn from_layers(layers: &[SettingsLayer]) -> Result<Self> {
         let mut rules = Vec::new();
-        for (layer, value) in layers {
-            let Some(list) = value.get(KEY) else { continue };
+        let mut env = PolicyEnv::default();
+        for source in layers {
+            env.add_layer(&source.layer, &source.value);
+            let Some(list) = source.value.get(KEY) else { continue };
             if list.is_null() {
                 continue;
             }
             let Some(items) = list.as_array() else {
-                bail!("{} settings: {} must be an array, got {}", layer, KEY, list);
+                bail!("{} settings: {} in {} must be an array, got {}", source.layer, KEY, source.path.display(), list);
             };
             for (idx, entry) in items.iter().enumerate() {
-                let rule = parse_entry(layer, idx, entry)?;
-                rules.push(DenyReason { layer: layer.clone(), rule });
+                let rule = parse_entry(source, idx, entry)?;
+                rules.push(DenyReason { layer: source.layer.clone(), rule });
             }
         }
-        Ok(Self { rules })
+        Ok(Self { rules, env })
     }
 
     /// 讀取 managed 與使用者／專案設定層（與 `HooksGate::load` 同一組候選路徑）。
@@ -264,9 +158,14 @@ impl DeniedMcpServers {
         if let Some(managed) = crate::settings::resolve_managed_settings() {
             paths.push(managed);
         }
-        let layers: Vec<(String, Value)> = paths
+        let layers: Vec<SettingsLayer> = paths
             .into_iter()
-            .filter_map(|(layer, path)| read_value(&path).map(|v| (layer, v)))
+            .filter_map(|(layer, path)| {
+                let value = read_value(&path)?;
+                // 專案層候選路徑是相對路徑；錯誤訊息要顯示完整路徑
+                let path = std::path::absolute(&path).unwrap_or(path);
+                Some(SettingsLayer { layer, path, value })
+            })
             .collect();
         Self::from_layers(&layers)
     }
@@ -277,8 +176,7 @@ impl DeniedMcpServers {
 
     /// server 被隱藏時回傳第一條命中的規則；未命中回 None。
     /// `command` 為 stdio server 的完整命令陣列（command + args），無 url 時為 None。
-    /// URL 先交給 `url_matches` 再做 `${VAR}` 展開與正規化，避免正規化把變數名
-    /// 大小寫改掉導致展開失敗（AC-115-09）。
+    /// 政策項目與 server 設定值兩邊都先展開 `${VAR}` 再比對（FR-115-12）。
     pub fn hidden_reason(
         &self,
         name: &str,
@@ -288,23 +186,14 @@ impl DeniedMcpServers {
         self.rules.iter().find(|r| match &r.rule {
             DeniedMcpRule::Name(n) => n == name,
             DeniedMcpRule::Url(pat) => {
-                let Some(candidate) = url.as_deref() else {
-                    return false;
-                };
-                url_matches(pat, candidate)
+                url.is_some_and(|u| url_matches(&self.env.expand_rule(pat), &expand_server(u)))
             }
+            // 命令型僅對 stdio server（無 url）生效，完整陣列逐一相同才命中
             DeniedMcpRule::Command(pat) => {
-                // 命令型僅對 stdio server（無 url）生效；政策項目與 server 設定值
-                // 兩邊都展開 ${VAR}／${VAR:-default} 後再精確比對（AC-115-09）
                 url.is_none()
-                    && command.map_or(false, |cmd| {
+                    && command.is_some_and(|cmd| {
                         pat.len() == cmd.len()
-                            && pat
-                                .iter()
-                                .zip(cmd)
-                                .all(|(pat_elem, cmd_elem)| {
-                                    expand_env(pat_elem) == expand_env(cmd_elem)
-                                })
+                            && pat.iter().zip(cmd).all(|(p, c)| self.env.expand_rule(p) == expand_server(c))
                     })
             }
         })

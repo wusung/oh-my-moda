@@ -2,9 +2,9 @@
 **PR:** #636 https://github.com/wusung/oh-my-moda/pull/636
 **分支：** D-116-swe-20262242
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-116-swe-20262242
-**Head：** 2b89c04ea3a6ba9243b72735ac633fbd1bda6b92
+**Head：** 0a48b2da2e3b7f967261c3b91fb4966fffa72aab
 **標題：** D-116: 子程序不再繼承使用者的金鑰環境變數
-**開立：** task_pr.py 2026-12-23 03:43:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 05:26:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ommd 啟動的第三方子程序不再繼承使用者的金鑰環境變數。
@@ -32,20 +32,19 @@ ommd 啟動的第三方子程序不再繼承使用者的金鑰環境變數。
 ## 測試
 
 - 新增 `d116_subprocess_env.rs`：以假金鑰與本機 stub 逐一驗證六種子程序、MCP `env` 明確值，以及主行程仍用環境變數的金鑰送出模型請求。修正前 9 個失敗，修正後 10 個全過。
-- 併入 main 後的結果見下節。
+- 併入 main 後的完整測試結果見下節。
 
-## 本次更新：併入 main 解衝突
+## 本次更新：併入已修好的 main
 
-- **原因**：PR 與 main 衝突。衝突只有 `oh-my-moda-hooks/src/hook.rs` 的 `use` 區塊：main 新增 `use failure::…`，本 PR 改了相鄰的 `SENSITIVE_ENV_VARS` 那行。兩邊都保留，沒有其他產品碼改動。
+- **原因**：上一輪 CI（run 51152353942）失敗，是因為分支併入的 main 當時編譯不過測試（`classifier/tests.rs`），不是本 PR 的程式碼造成。#649 已修正並合入，這次再併一次 main 取得修正，沒有衝突。
+- 本次除了合併，只新增任務筆記，沒有改動產品碼。
 - main 新增的 `Command::new` 都在測試檔，沒有新的第三方子程序需要處理。
 
-**main 目前無法編譯測試，本 PR 的 CI 預期會一起失敗。** `classifier/tests.rs:360` 有 E0308（#609 與 #611 合併後造成），`loop_.rs` 也超過 lint 基準；兩者都由 #649 修正，本 PR 不夾帶。#649 合入後，本分支需再併一次 main。
-
-本機驗證時暫時套用 #649 的那一行測試修正，commit 前已還原，**提交的內容本身在 #649 合入前編譯不過測試**：
+本機驗證（提交的內容本身，沒有暫時套用的修正）：
 
 - `cargo check --workspace --tests`：通過。
-- 完整 `cargo test --workspace --no-fail-fast`（分兩組並行，doc test 另跑）：2278 passed、1 failed、2 ignored。`d116_subprocess_env` 10 個全過。
-- 失敗的是 `sa118_interrupt` 的 `second_sigint_ends_process_and_kills_interrupt_hook`（`left: None, right: Some(2)`），為已登記的高負載偶發（D-156）。單獨重跑該檔 12 次，每次 7 passed、0 failed；整組沒有再重跑。
+- `cargo test --no-fail-fast`，分成 `oh-my-moda-cli`、其餘 crate、doc test 三段，合計涵蓋整個 workspace：2345 passed、0 failed、4 ignored。`d116_subprocess_env` 10 個全過。
+- `module_lint.py`：通過。
 
 ## 任務資訊
 
@@ -54,6 +53,8 @@ ommd 啟動的第三方子程序不再繼承使用者的金鑰環境變數。
 - Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-116-swe-20262242
 
 ```
+0a48b2da2 D-116: 併入含 #649 的 main 後補本輪筆記
+288aab265 Merge branch 'main' into D-116-swe-20262242
 2b89c04ea D-116: 併入 main，解 hook.rs 的 use 區塊衝突
 5c3858069 D-116: 子程序不再繼承使用者的金鑰環境變數
 ```
