@@ -52,3 +52,18 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+SA-180-backport-v0.8.0：rel-swe-20262194 已完成 cherry-pick 905d32c3b（commit f22e7939b），3 個衝突檔皆解決（classifier/tests.rs、loop_.rs、scripts/module-baseline.json），cargo check/cargo test 0 failure，worktree 乾淨。rel-triage 已執行 `backport-register.sh --seal SA-180-backport-v0.8.0 --allow-sensitive` → `BACKPORT OK SA-180-backport-v0.8.0 f22e7939b1bd`。Forward-merge 已派單：交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-backport-v0.8.0-rel-swe-20262198-forward-merge.md`，rel-swe-20262198（tab `wD:t2KQ`，pane `wD:p2NP`，agent_session `0e782cdf`），任務：從 main 開 `RELEASE-v0.8.0-sa180-cherrypick`、`git cherry-pick -x f22e7939b1bd`、commit、cargo check/test 0 failure、開 PR（task_pr.py open SA-180），合併單 Task ID 欄 SA-180、分支欄 `RELEASE-v0.8.0-sa180-cherrypick`，走一般批次。
+
+SA-111-backport-v0.8.0：已 seal `BACKPORT OK SA-111-backport-v0.8.0 3c3218c58a91`，等 rel-swe 名額釋放後 forward-merge 到 main（RELEASE-v0.8.0-sa111-cherrypick）。
+SA-100-backport-v0.8.0：已 seal `BACKPORT OK SA-100-backport-v0.8.0 ade9999cff11`，等 rel-swe 名額釋放後 forward-merge 到 main（RELEASE-v0.8.0-sa100-cherrypick，11 個檔案衝突）。
+D-060-backport-v0.8.0：已 seal `BACKPORT OK D-060-backport-v0.8.0 3684692370e0`，等 rel-swe 名額釋放後 forward-merge 到 main（RELEASE-v0.8.0-d060-cherrypick）。
+SA-043-backport-v0.10.0：已 seal `BACKPORT OK SA-043-backport-v0.10.0 d52280adccbe`，等 rel-swe 名額釋放後 forward-merge 到 main（RELEASE-v0.10.0-sa043-cherrypick，見 RELEASE-fail-v0.10.0-rc.1-triage）。
+
+rel-swe 名額：rel-swe-20262198 已開工（SA-180 forward-merge），rel-swe-20262194 SA-180-backport-v0.8.0 已完成（tab 移除）。名額 1/2 使用中，等 rel-swe-20262198 完成後再派剩餘 forward-merge。
+
+新阻斷 SA-258：Background 已更新為 SA-258（cherry-pick 34538a7 到 release/v0.8.0 衝突）。需建立 backport 分支 SA-258-backport-v0.8.0（從 v0.8.0-rc.15 開）、派 rel-swe 執行 `git cherry-pick -m 1 34538a7` 並解決衝突（login.rs、settings.rs、module-baseline.json 等）、cargo test 0 failure、seal，再 forward-merge 到 main。等 rel-swe 名額釋放後派工。
+
+RELEASE-fail-v0.9.0-rc.5：SA-180-backport-v0.9.0 已完成並封存（2ec9f100c3a7，--allow-sensitive），出版阻斷解除，無需進一步動作。
+REGRESS-ce675cd8a：判定為 NIM HTTP 429 環境問題，非程式碼回歸；不派 rel-swe，請 rel-pm 登錄 defect。
+RELEASE-fail-v0.10.0-rc.1：重判後 sa043 失敗與 main 同源（main f118be72f CI 同一組失敗，推進器已標 main 壞掉），不是 release/v0.10.0 特有回歅。SA-043-backport-v0.10.0 已 seal，forward-merge 到 main 等 rel-swe 名額。
