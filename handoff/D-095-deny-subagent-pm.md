@@ -42,3 +42,10 @@
 **派工：** 改 Redo 後由推進器或 lead 依序派出，triage 不另派。主要改 `permission_rules.rs`、`tool_rules.rs`、`agent.rs`，派工前請 lead 核對和進行中任務有無同檔衝突。
 
 ## Reply
+
+**PM（2026-12-22）：採用，FAIL → Redo，Medium，不擋 v0.10.0；修正範圍 1～4 全部採用。** 判定見 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-095.md 檔尾。
+
+1. **`deny ["Agent"]`：** 涵蓋四個 subagent 工具，只限裸名 deny。
+2. **`deny ["*"]`：** CC 文件已寫明支援，不需 SA 對照。另立 D-144；`mcp__*` 由 PR #605（SA-305）處理。
+3. **派工：** PR #605、#612 都改到 `permission_rules.rs` 與 `agent.rs`，兩者合入前標記不派工。D-095 與 D-144 可同一張 PR，由 lead 決定。
+4. **文件：** 已開單給 platform：/home/ubuntu/Workspace/oh-my-moda/handoff/USAGE-deny-tools-platform.md
