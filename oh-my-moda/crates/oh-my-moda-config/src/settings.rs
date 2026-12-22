@@ -699,7 +699,7 @@ impl Settings {
 
     /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
     fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
-        let obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
+        let obj = worktree::normalize_keys(crate::permission_mode::normalize_default_mode(obj)); // D-058：permissions.defaultMode；D-152：worktree.baseRef
         let mut failures: Vec<String> = Vec::new();
         macro_rules! section {
             ($key:literal, $ty:ty) => {{

@@ -268,7 +268,7 @@ pub(super) fn merge_paths(
             crate::env::warn_claude_settings_once();
         }
         let obj = match read_obj(&path) {
-            Ok(obj) => crate::permission_mode::normalize_default_mode(obj),
+            Ok(obj) => super::worktree::normalize_keys(crate::permission_mode::normalize_default_mode(obj)),
             Err(e) => {
                 fail_src = Some(path.display().to_string());
                 warnings.push(format!(
