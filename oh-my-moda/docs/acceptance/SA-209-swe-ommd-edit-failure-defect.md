@@ -87,3 +87,9 @@ ACCEPTANCE FAIL
 - 腳本在假 HOME 下沒有 gh 認證，#1 輸出 SKIP；CI 證據由 qa 在腳本外用 gh 查得。
 
 QA 實測：PASS（待 PM 判定）
+
+## PM 判定（2026-12-22，v0.9.0-rc.5 1618e19a8）
+- 核對結果：只判最後一段「重驗（v0.9.0-rc.5）」。#1、2-1～2-4 全 ✅，前次 ❌ 2-2.c（BOM）與 2-4（`\r\n`）都已修好；Redo 修正在部署版內（lead 以 `deploy_contains.py` 核對為 DEPLOY-IN）。
+- CI run 51072804720 只有 `scripts-e2e` 失敗，build-test 為 success；條件 1 只涉及 cargo，不受影響。`scripts-e2e` 由 lead 處理。
+
+ACCEPTANCE PASS
