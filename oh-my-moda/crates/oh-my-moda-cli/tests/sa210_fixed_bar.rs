@@ -98,6 +98,10 @@ struct Screen {
 
 impl Screen {
     fn start(tmux: PathBuf, port: u16, settings: serde_json::Value, args: &str) -> Self {
+        Self::launch(tmux, port, settings, &format!("{BIN} --interactive {args}"))
+    }
+
+    fn launch(tmux: PathBuf, port: u16, settings: serde_json::Value, command: &str) -> Self {
         static SEQ: AtomicUsize = AtomicUsize::new(0);
         let home = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(home.path().join(".ommd")).unwrap();
@@ -115,7 +119,7 @@ impl Screen {
         let (conf, work) = (conf.to_string_lossy().into_owned(), screen._home.path().join("work"));
         screen.tmux(&["-u", "-f", &conf, "new-session", "-d", "-x", "120", "-y", "40", "-c", work.to_str().unwrap(), &shell]);
         screen.wait("shell", |s| s.iter().any(|l| l.starts_with("SH>")));
-        screen.keys(&[&format!("{BIN} --interactive {args}"), "Enter"]);
+        screen.keys(&[command, "Enter"]);
         screen
     }
 
@@ -127,6 +131,12 @@ impl Screen {
 
     fn keys(&self, keys: &[&str]) {
         self.tmux(&[&["send-keys"], keys].concat());
+    }
+
+    /// 一次寫入多行，不帶 bracketed paste 標記（`-r`：保留 LF）。
+    fn burst(&self, text: &str) {
+        self.tmux(&["set-buffer", text]);
+        self.tmux(&["paste-buffer", "-r"]);
     }
 
     /// 目前畫面，每列一個元素（含空白列）。
@@ -480,4 +490,78 @@ fn paste_waits_for_enter_and_submits_once() {
     screen.wait_bar("送出後", 120, "");
     let bodies = s.bodies.lock().unwrap();
     assert!(bodies.len() == 1 && bodies[0].contains("see p1\\np2\\np3\\np4\\np5"), "{bodies:?}");
+}
+
+/// 每次模型請求中最後一則使用者訊息的文字。
+fn prompts(s: &Stub) -> Vec<String> {
+    let last_user = |req: &String| {
+        let body: serde_json::Value = serde_json::from_str(req.split_once("\r\n\r\n").unwrap().1).unwrap();
+        let content = &body["messages"].as_array().unwrap().iter().rfind(|m| m["role"] == "user").unwrap()["content"];
+        match content.as_array() {
+            Some(blocks) => blocks.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("|"),
+            None => content.as_str().unwrap().to_string(),
+        }
+    };
+    s.bodies.lock().unwrap().iter().map(last_user).collect()
+}
+
+fn wait_prompts(screen: &Screen, s: &Stub, expected: &[&str]) {
+    let idle = |r: &[String]| bar_error(r, 120, "").is_none() && !r[34].contains("Thinking");
+    let start = Instant::now();
+    while start.elapsed() < WAIT && !(prompts(s).len() >= expected.len() && idle(&screen.rows())) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::thread::sleep(Duration::from_millis(500)); // 多送的請求也要抓到
+    let got = prompts(s);
+    let same = got.len() == expected.len() && got.iter().zip(expected).all(|(g, e)| g.trim() == *e);
+    assert!(same, "送出的訊息 {got:?}，預期 {expected:?}；畫面：\n{}", screen.rows().join("\n"));
+}
+
+/// FR-154-04：啟動前預打的多行逐行、同序提交（含兩行相同）；之後閒置時一次到達的多行仍是一次提交。
+#[test]
+fn pretyped_lines_submit_one_by_one() {
+    let Some(tmux) = tmux_bin() else { return };
+    let s = stub(vec![text("ok")], usize::MAX);
+    let screen = Screen::launch(tmux, s.port, serde_json::json!({}), &format!("sleep 1; {BIN} --interactive"));
+    screen.burst("same-q\nsame-q\nother-q\n");
+    wait_prompts(&screen, &s, &["same-q", "same-q", "other-q"]);
+    screen.burst("m1\nm2\n");
+    wait_prompts(&screen, &s, &["same-q", "same-q", "other-q", "m1\nm2"]);
+}
+
+/// 同 `ac154_multi_line_pretype_in_order`，但終端有大小（使用固定底部區）。
+#[test]
+fn pretyped_questions_then_exit() {
+    let Some(tmux) = tmux_bin() else { return };
+    let s = stub(vec![text("5")], usize::MAX);
+    let screen = Screen::launch(tmux, s.port, serde_json::json!({}), &format!("sleep 1; {BIN} --interactive"));
+    screen.burst("2+3=?\n2+3=?\n/exit\n");
+    screen.wait("回到 shell", |r| r.iter().filter(|l| l.starts_with("SH>")).count() >= 2);
+    assert_eq!(prompts(&s), ["2+3=?", "2+3=?"]);
+}
+
+/// 預打一行後接 Ctrl+D：該行照常送出，之後正常離開。
+#[test]
+fn pretyped_ctrl_d_still_exits() {
+    let Some(tmux) = tmux_bin() else { return };
+    let s = stub(vec![text("ok")], usize::MAX);
+    let screen = Screen::launch(tmux, s.port, serde_json::json!({}), &format!("sleep 1; {BIN} --interactive"));
+    screen.keys(&["only-q", "Enter", "C-d"]);
+    screen.wait("回到 shell", |r| r.iter().filter(|l| l.starts_with("SH>")).count() >= 2);
+    assert_eq!(prompts(&s), ["only-q"]);
+}
+
+/// turn 期間一次到達的多行：結束後逐行、同序提交（含兩行相同）。
+#[test]
+fn lines_typed_during_turn_submit_one_by_one() {
+    let Some(tmux) = tmux_bin() else { return };
+    let s = stub(vec![text("ok")], 0);
+    let screen = Screen::start(tmux, s.port, serde_json::json!({}), "");
+    screen.wait_bar("閒置", 120, "");
+    screen.keys(&["go", "Enter"]);
+    screen.wait("思考中", |r| r[34].starts_with("✻ Thinking…"));
+    screen.burst("t-same\nt-same\nt-other\n");
+    screen.wait("排隊中的行可見", |r| r.iter().any(|l| l.contains("t-other")));
+    s.hold.store(false, Ordering::SeqCst);
+    wait_prompts(&screen, &s, &["go", "t-same", "t-same", "t-other"]);
 }

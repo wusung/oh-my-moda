@@ -20,6 +20,26 @@ pub(super) enum Read {
     Raw(String),
 }
 
+/// 顯示提示框前呼叫：此時已到達的輸入（啟動前預打，或上一輪結束前後打的）先存入 pending，
+/// 之後逐行、同序提交（FR-154-04）；提示框出現後才一次到達的多行仍視為貼上。
+#[cfg(unix)]
+pub(super) fn keep_typed_ahead() {
+    use std::io::BufRead;
+    let mut stdin = std::io::stdin().lock();
+    while poll_stdin(0) > 0 {
+        let Ok(chunk) = stdin.fill_buf().map(<[u8]>::to_vec) else { return };
+        stdin.consume(chunk.len());
+        if chunk.is_empty() {
+            stdin_gate::push_pending(&[0x04]); // 預打的 Ctrl+D：讀到就沒了，留給輸入列處理
+            return;
+        }
+        stdin_gate::push_pending(&chunk);
+    }
+}
+
+#[cfg(not(unix))]
+pub(super) fn keep_typed_ahead() {}
+
 #[cfg(not(unix))]
 pub(super) fn read(_: &mut AutoRecap, _: Option<Uuid>, _: &BackgroundReviews) -> Read {
     Read::Unused
@@ -80,7 +100,7 @@ struct Waiter<'a> {
 #[cfg(unix)]
 impl Waiter<'_> {
     fn run(&mut self, keys: &bottom_bar::KeyMode) -> Read {
-        // turn 期間打的字：完整的行依序各自提交，打到一半的留在輸入列。
+        // 提示框出現前打的字：完整的行依序各自提交，打到一半的留在輸入列。
         if let Some(done) = self.feed(&stdin_gate::take_pending_bytes(), false) {
             return done;
         }

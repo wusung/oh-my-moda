@@ -27,6 +27,11 @@ impl EscWatch {
         if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
             return None;
         }
+        Self::spawn()
+    }
+
+    /// 啟動監看執行緒（不檢查 TTY）。
+    pub(super) fn spawn() -> Option<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let pressed = Arc::new(AtomicBool::new(false));
         let (s, p) = (stop.clone(), pressed.clone());
@@ -39,6 +44,16 @@ impl EscWatch {
 
     pub(crate) fn pressed(&self) -> bool {
         self.pressed.load(Ordering::SeqCst)
+    }
+
+    /// turn 被中斷後停止監看。監看執行緒可能正卡在 y/n 提示持有的 stdin 鎖，
+    /// 因此等它結束期間持續通知提示放棄讀取（含中斷後才開始讀的提示）。
+    pub(crate) fn stop_interrupted(self) {
+        self.stop.store(true, Ordering::SeqCst);
+        while self.handle.as_ref().is_some_and(|h| !h.is_finished()) {
+            oh_my_moda_ui::stdin_gate::request_cancel();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 }
 
@@ -70,6 +85,18 @@ pub(crate) fn split_esc(bytes: &[u8]) -> (bool, Vec<u8>) {
     (pressed, rest)
 }
 
+/// 測試同步點：固定「檢查過 `prompt_waiting`、尚未取得 stdin 鎖」的時序。
+#[cfg(test)]
+pub(super) mod test_sync {
+    pub(crate) static BEFORE_LOCK: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+    pub(super) fn before_lock() {
+        if let Some(hook) = BEFORE_LOCK.get() {
+            hook();
+        }
+    }
+}
+
 #[cfg(unix)]
 mod imp {
     use super::{ESC, split_esc};
@@ -88,6 +115,8 @@ mod imp {
                 std::thread::sleep(IDLE);
                 continue;
             }
+            #[cfg(test)]
+            super::test_sync::before_lock();
             bottom_bar::tick();
             let Some(esc) = read_cycle() else {
                 std::thread::sleep(IDLE);

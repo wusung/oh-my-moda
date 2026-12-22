@@ -64,11 +64,16 @@ pub fn prompt_waiting() -> bool {
     PROMPT_WAITING.load(Ordering::SeqCst) > 0
 }
 
+/// 只通知等待中的 [`read_line`] 放棄讀取，不等它結束。
+pub fn request_cancel() {
+    CANCELS.fetch_add(1, Ordering::SeqCst);
+}
+
 /// turn 被中斷時呼叫：讓仍在等答案的 [`read_line`] 放棄讀取，並等它歸還 stdin 與提示狀態。
 /// 讀取在 `spawn_blocking` 執行緒，丟棄 turn future 不會停止它；不取消會吃掉使用者的下一行。
 /// 只在已登記提示回呼（固定底部區）時有作用。
 pub fn cancel_prompts() {
-    CANCELS.fetch_add(1, Ordering::SeqCst);
+    request_cancel();
     let deadline = Instant::now() + Duration::from_millis(500);
     while prompt_hook_installed() && prompt_waiting() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(5));

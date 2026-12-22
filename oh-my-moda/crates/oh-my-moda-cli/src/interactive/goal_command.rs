@@ -120,7 +120,9 @@ pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name:
     if !render::interactive() {
         return;
     }
-    bottom_bar::prepare();
+    if bottom_bar::prepare() {
+        super::bar_input::keep_typed_ahead();
+    }
     let (agents, mode) = { let g = agent.lock().unwrap(); (g.subagent_manager.list_subagents().len(), g.plan_mode.get()) };
     // REQ-076（SA-096）：觸發 statusLine 命令執行，並更新狀態列。
     statusline::before_prompt(&agent.lock().unwrap());
