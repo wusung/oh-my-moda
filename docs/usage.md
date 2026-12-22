@@ -272,6 +272,8 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 ### 進度列與完成列（SA-210 / REQ-207）
 
+v0.10.0-rc.3 及更早的版本不含本節功能；v0.10.0-rc.3 的進度列固定顯示 `✻ Thinking… (1s · ↓ 2.1k tokens)`，也沒有完成列。
+
 模型工作中（含工具執行），輸入框上方顯示進度列，回合結束後消失：
 
 ```
@@ -319,7 +321,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 - **工作中輸入**：模型工作時可以直接打字。按 Enter 的每一行會在這一輪結束後依序送出，沒按 Enter 的字留在輸入列。
 - **貼上多行**：內容留在輸入列，按 Enter 才一次送出，輸入列會往上長高。終端須支援 bracketed paste。
 - **權限詢問**：出現 y/n 詢問時，打到一半的字會先收起，詢問結束後放回。詢問中按 Ctrl+C 會直接中斷這一輪，不必再按 Enter。
-- **進度列**：顯示這一輪經過的時間與輸出 token 數，結束後清空。
+- **進度列**：顯示這一輪經過的時間與輸出 token 數，結束後清空。格式見「進度列與完成列」。
 
 Windows 一律逐行輸出。Linux 與 macOS 在終端小於 20 欄 x 10 列、無法取得大小，或 `TERM` 未設定或為 `dumb` 時，也改用逐行輸出。放大終端後會恢復固定底部區；若在模型工作中縮小又放大，要到下一次出現輸入提示時才恢復。
 
@@ -432,11 +434,16 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
 - `{"serverName": "..."}`：只隱藏名稱完全相同的伺服器。
 - `{"serverUrl": "..."}`：隱藏指向該 URL 的所有伺服器。不含 `*` 時，比對前只把 scheme／host 轉小寫、去掉結尾 `/`，其餘逐字比對，不推斷子網域。
 - `serverUrl` 可用 `*` 萬用字元（v0.10.0-rc.1 起，D-094）：`*` 代表任意字元，包含 `/`。scheme 與 host 不分大小寫，path 分大小寫；沒寫 path 時比對所有 path；host 含 `*` 時不比對 port。
+- **v0.11.0 起（尚未出版）`serverUrl` 的比對規則**，不論有沒有 `*` 都相同：
+  - 預設 port（https 的 443、http 的 80）視同沒寫；忽略 host 結尾的點、帳號密碼與 `#` 片段；先化簡路徑中的 `..`。
+  - 沒寫路徑時比對該 host 的所有路徑；寫成 `https://host/` 時只比對根路徑。
+  - host 含 `*` 且沒寫 port 時比對所有 port；有寫 port 時只比對該 port。
+  - 更早的版本中，同一伺服器換一種網址寫法可能不會被隱藏。需要確實阻擋時，請另加 `serverName` 或 `serverCommand` 規則。
 - `{"serverCommand": [...]}`（v0.10.0-rc.1 起，D-094）：隱藏以該命令啟動的 stdio 伺服器。陣列是完整的命令加參數，每個元素與順序都要完全相同才算符合；不比對環境變數。
-- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。
+- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。v0.11.0 起依序採用 managed 設定的 `env`、啟動時的環境變數、預設值、使用者設定的 `env`；專案設定的 `env` 不參與。
 - 三種寫法可並存，都生效；每個元素只能寫其中一種。
 - 各層取聯集：下層（例如 project 的 `.claude/settings.json`）只能再加禁止項，無法解除 managed 層的禁止。
-- 元素不是上述三種形狀，或 `serverCommand` 是空陣列、含空字串或非字串時，啟動即報錯並結束（exit 1），訊息指出層級與索引，例如 `managed settings: deniedMcpServers[0]`。
+- 元素不是上述三種形狀，或 `serverCommand` 是空陣列、含空字串或非字串時，啟動即報錯並結束（exit 1），訊息指出層級與索引，例如 `managed settings: deniedMcpServers[0]`。v0.11.0 起另含設定檔的完整路徑。
 - 設 `OMMD_DEBUG` 時，stderr 會記錄 `[mcp] server '<名稱>' hidden by policy: <規則>（<層>）`，可區分「被政策隱藏」與「不存在」。
 - 純本地過濾，不發網路請求；修改設定後需重啟 ommd 才生效。
 
@@ -742,18 +749,28 @@ ommd auth logout                                    # 清除
 
 （對應 SA-221 / SA-064 / REQ-221）
 
-### ommd classifier 分類器（SA-180 / REQ-180）
+### auto mode 權限分類器的模型（SA-180 / REQ-180）
 
-`ommd classifier` 判斷使用者輸入應交由哪一個模型處理（對應 REQ-180，FR-180-01～09）。
+auto mode 由分類器判斷工具呼叫能不能直接執行。分類器預設使用目前會話的主模型，也可以另外指定；moda 上的任何模型都可以用。
 
-- 任意 moda 模型皆可為分類器，無 Claude 白名單（FR-180-01）。
-- 未指定分類器時，退回 session 主模型（FR-180-02）。
-- 分類器失敗時採 fail-closed：互動模式強制詢問、非 TTY/非互動模式拒絕（FR-180-05）。
-- 失敗訊息含模型名稱、失敗類別與指引（FR-180-06）。
-- debug log 寫入 `classifier_request_started`、`model=`、判定結果行與耗時，不含機密參數（FR-180-07、NFR-180-04）。
-- 分類器請求與主對話隔離（FR-180-09）。
+```bash
+CLAUDE_CODE_AUTO_MODE_MODEL=<模型> ommd --permission-mode auto
+```
 
-部分設定（settings env 區塊 CLAUDE_CODE_AUTO_MODE_MODEL 與 shell＞settings 優先序、--debug-file 接線、/status 分類器模型顯示、--help／docs 記載、互動模式 denyInsteadOfPrompting）已標記為待 lead／PM 裁決，未在本 PR 變更內。
+也可以寫在使用者設定 `~/.ommd/settings.json`：
+
+```json
+{ "env": { "CLAUDE_CODE_AUTO_MODE_MODEL": "<模型>" } }
+```
+
+- 優先順序：shell 環境變數、managed 設定、`--settings`／`OMMD_SETTINGS_FILE` 指定的檔案、使用者設定、會話主模型。
+- 專案內的設定檔（含 `.claude/settings.local.json`）不能指定分類器模型。`--safe-mode` 不讀取設定檔中的分類器模型。
+- 分類器失敗時不會放行：互動模式改為詢問，`-p` 拒絕執行。訊息會列出模型名稱、失敗類別與處理方式。
+- 除錯紀錄含分類器模型、判定結果與耗時，不含機密參數。
+
+> **版本差異：** 使用者設定與 managed 設定的 `env`，以及只用 `--model` 選主模型時的預設值，v0.11.0 起才正確生效（尚未出版）。更早的版本請用 shell 環境變數指定。
+
+auto mode 的適用版本與安全限制，見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」。
 
 （對應 SA-180 / REQ-180 / FR-180-01～09、NFR-180-04）
 
@@ -1867,6 +1884,32 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 `/code-review --stack` 一次審查指定分支及其堆疊上的所有分支，發現結果按分支分組；搭配 `--comment` 時，每個發現發送到對應分支的 pull request。依賴 REQ-110（`/code-review` 基礎指令）。
 
 （對應 SA-271）
+
+### MCP 工具的名稱與權限規則（SA-305 / REQ-287）
+
+適用於 v0.11.0 起（尚未出版）。
+
+每個 MCP 伺服器的工具會各自提供給模型，名稱是 `mcp__<伺服器>__<工具>`。英數字、`_`、`-` 以外的字元會換成 `_`，例如伺服器 `my.docs` 的 `search` 是 `mcp__my_docs__search`。
+
+```json
+{
+  "permissions": {
+    "allow": ["mcp__docs__search"],
+    "ask": ["mcp__github"],
+    "deny": ["mcp__github__delete_repo"]
+  }
+}
+```
+
+- `deny`、`ask` 可以寫單一工具、整個伺服器（`mcp__github`）或所有 MCP 工具（`mcp__*`）。整個工具被 `deny` 時，模型不會看到它。
+- `allow` 必須以 `mcp__<伺服器>__` 開頭，而且不能帶括號參數；不生效的規則會印警告。
+- 換字元後名稱相同的工具都不會載入，stderr 會說明衝突。
+- 伺服器通知工具清單有變時，下一次模型請求前會更新；更新失敗時保留原清單。
+- 資源改用 `ListMcpResourcesTool` 與 `ReadMcpResourceTool` 讀取，至少連上一個伺服器時才提供。
+
+**行為變更：** 原本的通用 `mcp` 工具已移除，`--tools mcp` 仍可輸入但沒有作用。`/mcp` 與 `ommd mcp` 不變。
+
+（對應 SA-305）
 
 ### MCP 工具參數級 deny/ask 規則（SA-272）
 
