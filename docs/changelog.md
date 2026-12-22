@@ -1,7 +1,7 @@
 ## oh my jet v0.10.0-rc.2（2026-12-22，BATCH-20261209-2218，部署 456d7e811）
 ### 安全提醒
 - **不要執行 `ommd update` 或 `ommd upgrade`**，請改到 GitHub Releases 下載新版。更新主機不存在，若被他人取得可能散布惡意檔案。受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2（D-123）
-- **不要用 auto mode 處理重要檔案**，請改用 default 模式逐次核准，不要改用 acceptEdits。本版在分類器沒有回覆內容時仍會放行動作（D-125）；分類器誤判回覆內容的問題已帶入修正，待驗收（D-128）
+- **不要用 auto mode 處理重要檔案**，請改用 default 模式逐次核准，不要改用 acceptEdits。本版在分類器沒有回覆內容時仍會放行動作（D-125）；分類器誤判回覆內容的問題已修正（D-128），但前述問題仍在，尚不能放心使用
 - **`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消**，之後送出的任何文字都會被存成憑證。要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter；若已誤存，執行 `ommd auth logout`。受影響版本：v0.9.0-rc.5～6、v0.10.0-rc.1～2（SA-064）
 - **不要用本版執行 `ommd mcp add -s user` 或 `ommd mcp remove -s user`**。這兩個指令會改寫與 Claude Code 共用的 `~/.claude.json`，既有 MCP 伺服器的部分設定（例如 `timeout`）會遺失。只影響 v0.10.0-rc.1～2（D-079）
 - **不要在不信任的專案目錄執行 ommd**。專案設定檔的 hooks 與 `statusLine` 命令會直接執行，不會先詢問你是否信任該資料夾；專案也可能自行核准 `.mcp.json` 的 MCP 伺服器並執行其命令。這不是本版才有的問題，尚無修正版（D-114、D-137）
@@ -9,7 +9,7 @@
 - **sandbox 不是作業系統層的隔離，不要當成安全邊界**。啟用後只檢查命令文字，間接執行的寫入與連線不一定會被擋下；設定鍵 `excludedCommands`、`failIfUnavailable` 目前沒有作用。`ommd sandbox --enable` 與 `--disable` 會顯示已啟用或已停用，實際沒有任何效果。需要隔離時請用容器或虛擬機。這不是本版才有的問題，尚無修正版（SA-093、D-142）
 
 ### 功能
-- D-128: auto mode 分類器的回覆必須明確是「允許」才放行，無法判讀時不放行；沒有回覆內容時仍會放行，見安全提醒（本版待驗收）
+- D-128: auto mode 分類器的回覆必須明確是「允許」才放行，無法判讀時不放行；沒有回覆內容時仍會放行，見安全提醒（本版驗收通過）
 - D-070: auto 模式下明確指定 `--permission-prompts auto` 時，工具呼叫不再送分類器判定（deny 規則仍優先）；啟動警告與分類器拒絕訊息如實說明（v0.10.0-rc.1 驗收通過）
 - SA-130: `ommd plugin install --json` 的 stdout 只輸出 JSON，並以 `commandPrinted`／`commandFailed` 回報外掛 install 命令的執行結果（v0.10.0-rc.1 驗收通過）
 - D-083: 連線錯誤會列出底層原因；TLS 拒絕憑證時顯示原因與憑證 subject（v0.10.0-rc.1 驗收通過）
@@ -190,7 +190,7 @@
 ## oh my jet v0.9.0-rc.6（2026-12-22，BATCH-20261209-2218，部署 9c7161a87）
 ### 安全提醒
 - **不要執行 `ommd update` 或 `ommd upgrade`**，請改到 GitHub Releases 下載新版。更新主機不存在，若被他人取得可能散布惡意檔案。受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2（D-123）
-- **不要用 auto mode 處理重要檔案**，請改用 default 模式逐次核准，不要改用 acceptEdits。auto mode 的分類器可能把不應允許的動作放行。受影響版本同上，其中 v0.10.0-rc.2 已帶入修正、待驗收（D-128）
+- **不要用 auto mode 處理重要檔案**，請改用 default 模式逐次核准，不要改用 acceptEdits。auto mode 的分類器可能把不應允許的動作放行。受影響版本同上，但不含 v0.10.0-rc.2（D-128）；v0.10.0-rc.2 另有 D-125 的問題，同樣不要使用 auto mode
 - 使用 v0.8.0-rc.1～15 或 v0.9.0-rc.1～4 時，也不要執行 `ommd install`，原因同第一項；本版的 `install` 不使用該主機（D-123）
 - **`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消**，之後送出的任何文字都會被存成憑證。要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter；若已誤存，執行 `ommd auth logout`。受影響版本：v0.9.0-rc.5～6、v0.10.0-rc.1～2（SA-064）
 - **不要在不信任的專案目錄執行 ommd**。專案設定檔的 hooks 與 `statusLine` 命令會直接執行，不會先詢問你是否信任該資料夾；專案也可能自行核准 `.mcp.json` 的 MCP 伺服器並執行其命令。這不是本版才有的問題，尚無修正版（D-114、D-137）
@@ -489,7 +489,7 @@
 ## oh my jet v0.9.0-rc.5（2026-12-22，BATCH-20261209-2218，部署 1618e19a8）
 ### 安全提醒
 - **不要執行 `ommd update` 或 `ommd upgrade`**，請改到 GitHub Releases 下載新版。更新主機不存在，若被他人取得可能散布惡意檔案。受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2（D-123）
-- **不要用 auto mode 處理重要檔案**，請改用 default 模式逐次核准，不要改用 acceptEdits。auto mode 的分類器可能把不應允許的動作放行。受影響版本同上，其中 v0.10.0-rc.2 已帶入修正、待驗收（D-128）
+- **不要用 auto mode 處理重要檔案**，請改用 default 模式逐次核准，不要改用 acceptEdits。auto mode 的分類器可能把不應允許的動作放行。受影響版本同上，但不含 v0.10.0-rc.2（D-128）；v0.10.0-rc.2 另有 D-125 的問題，同樣不要使用 auto mode
 - 使用 v0.8.0-rc.1～15 或 v0.9.0-rc.1～4 時，也不要執行 `ommd install`，原因同第一項；本版的 `install` 已不再使用該主機（D-123）
 - **`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消**，之後送出的任何文字都會被存成憑證。要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter；若已誤存，執行 `ommd auth logout`。受影響版本：v0.9.0-rc.5～6、v0.10.0-rc.1～2（SA-064）
 - **不要在不信任的專案目錄執行 ommd**。專案設定檔的 hooks 與 `statusLine` 命令會直接執行，不會先詢問你是否信任該資料夾；專案也可能自行核准 `.mcp.json` 的 MCP 伺服器並執行其命令。這不是本版才有的問題，尚無修正版（D-114、D-137）
@@ -658,7 +658,7 @@
 ## oh my jet v0.10.0-rc.1（2026-12-22，BATCH-20261209-2218，部署 bc8989d79）
 ### 安全提醒
 - **不要執行 `ommd update` 或 `ommd upgrade`**，請改到 GitHub Releases 下載新版。更新主機不存在，若被他人取得可能散布惡意檔案。受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2（D-123）
-- **不要用 auto mode 處理重要檔案**，請改用 default 模式逐次核准，不要改用 acceptEdits。auto mode 的分類器可能把不應允許的動作放行（受影響版本同上，其中 v0.10.0-rc.2 已帶入修正、待驗收，D-128）；v0.10.0-rc.1～2 在分類器沒有回覆內容時也會放行（D-125）
+- **不要用 auto mode 處理重要檔案**，請改用 default 模式逐次核准，不要改用 acceptEdits。auto mode 的分類器可能把不應允許的動作放行（受影響版本同上，但不含 v0.10.0-rc.2，D-128）；v0.10.0-rc.1～2 在分類器沒有回覆內容時也會放行（D-125）
 - **`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消**，之後送出的任何文字都會被存成憑證。要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter；若已誤存，執行 `ommd auth logout`。受影響版本：v0.9.0-rc.5～6、v0.10.0-rc.1～2（SA-064）
 - **不要用本版執行 `ommd mcp add -s user` 或 `ommd mcp remove -s user`**。這兩個指令會改寫與 Claude Code 共用的 `~/.claude.json`，既有 MCP 伺服器的部分設定（例如 `timeout`）會遺失。只影響 v0.10.0-rc.1～2（D-079）
 - **不要在不信任的專案目錄執行 ommd**。專案設定檔的 hooks 與 `statusLine` 命令會直接執行，不會先詢問你是否信任該資料夾；專案也可能自行核准 `.mcp.json` 的 MCP 伺服器並執行其命令。這不是本版才有的問題，尚無修正版（D-114、D-137）
