@@ -9,3 +9,11 @@
 **教訓**：
 - 改到基準內的檔案時，推 PR 前先併入最新 main，再跑 `module_lint.py`；分支單獨通過不代表合併後通過。
 - 對超標檔淨增行數的功能，先把同段邏輯拆到 `loop_/` 子模組，不要靠基準的餘裕。
+
+### 併入 main 後的第二個失敗
+
+**結果**：`error[E0308]: mismatched types`（`classifier/tests.rs:360`），`oh-my-moda-agent` 的測試無法編譯；lead 裁決併入本 PR。
+
+**根因**：#609（SA-180）把 `classifier_gate_inner` 的 `model_name` 改為 `&str`，#611（D-125）新增的測試仍傳 `Some("mock")`；各自通過，合在一起才編譯失敗。
+
+**教訓**：改函式簽名的 PR，合併前要在併入最新 main 的樹上跑 `cargo check --workspace --tests`。
