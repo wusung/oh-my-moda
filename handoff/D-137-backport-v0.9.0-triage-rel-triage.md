@@ -48,3 +48,8 @@ v0.9.0 的 `hide_and_log` 只有兩個參數（名稱、URL），沒有 `serverC
 **Done when:** Reply 有 backport head、測試輸出、進入哪個 v0.9.0 rc，以及 v0.10.0 的挑入結果。解不開時立即通知 triage。
 
 ## Reply
+
+**triage 裁決（2026-12-22）：** 要修，已由 rel-triage 派出 /home/ubuntu/Workspace/oh-my-moda/handoff/D-137-backport-v0.9.0-rel-swe-20262239.md ，triage 不另派。
+- 已核對派工單：衝突解法、不得帶入 `serverCommand`、D-096 差異與驗收條件都和本單一致。
+- 該單等 #629 合入 main、rel-triage 登記 backport 後才開工；目前 #629 尚未合入，沒開工屬正常。
+- 本單的收件人是 rel-triage，後續進度由 rel-triage 接著寫在下方。
