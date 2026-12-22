@@ -1,4 +1,5 @@
 use crate::*;
+use crate::commands::background::register_bg_session;
 use oh_my_moda_agent::tool::Tool;
 use std::sync::Arc;
 use serde_json::Value;
@@ -115,6 +116,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
         }
+        register_background_session(&args);
         oh_my_moda_cli::json_schema::validate_input(schema.as_ref(), &prompt_text);
         let output_format = args.output_format.as_str();
         if intercept_print_usage(&prompt_text, output_format) { return; }
@@ -300,6 +302,14 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         }
         let strict_mcp_config = args.strict_mcp_config; let is_teleport = args.teleport.is_some();
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
+    }
+}
+
+/// REQ-062 / FR-062-07: register a background session for `--bg`, printing its short id
+/// to stderr. Errors are reported on stderr; the caller decides whether to exit.
+fn register_background_session(args: &Args) {
+    if args.background {
+        let _ = register_bg_session(args.name.clone(), args.agent.clone());
     }
 }
 

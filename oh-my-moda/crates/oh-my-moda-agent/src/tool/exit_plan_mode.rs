@@ -7,21 +7,9 @@ use std::sync::Arc;
 use std::fs;
 use std::io::{self, Write};
 use std::io::IsTerminal;
-use std::path::Path;
-#[cfg(unix)]
-use std::os::unix::fs::DirBuilderExt;
 use crate::plan_mode::{PlanModeState, PlanSeq};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-
-/// Keep-planning tool_result text (AC-203-03：「使用者要求繼續規劃：<回饋>」).
-pub fn keep_planning_message(feedback: &str) -> String {
-    if feedback.is_empty() {
-        "User chose to keep planning. Continue refining the plan and call ExitPlanMode again when ready.".to_string()
-    } else {
-        format!("User chose to keep planning: {feedback}. Continue refining the plan and call ExitPlanMode again when ready.")
-    }
-}
 
 /// ExitPlanMode tool: submits a plan for approval (FR-203-03).
 pub struct ExitPlanMode {
@@ -36,21 +24,16 @@ impl ExitPlanMode {
         Self { settings, plan_mode, session_id, seq }
     }
 
-    /// Create the plans directory (0700) only when it does not exist yet.
-    /// An existing directory is never chmod-ed (PM 2026-12-20 疑點 5): if the user's
-    /// directory is not writable, the plan-file write below fails and the error
-    /// reaches the tool_result while the mode stays unchanged.
+    /// Ensure plans directory exists with mode 0700.
     fn ensure_plans_dir(&self, plans_dir: &str) -> anyhow::Result<()> {
-        if Path::new(plans_dir).is_dir() {
-            return Ok(());
-        }
-        let mut builder = fs::DirBuilder::new();
-        builder.recursive(true);
+        fs::create_dir_all(plans_dir)?;
         #[cfg(unix)]
         {
-            builder.mode(0o700);
+            let metadata = fs::metadata(plans_dir)?;
+            let mut perms = metadata.permissions();
+            perms.set_mode(0o700);
+            fs::set_permissions(plans_dir, perms)?;
         }
-        builder.create(plans_dir)?;
         Ok(())
     }
 

@@ -366,7 +366,7 @@ pub struct PermissionsSettings {
     #[serde(rename = "disableAutoMode")]
     pub disable_auto_mode: permission_gate::GateValue,
     /// Directory for saving plan files (default: "~/.moda/plans")
-    #[serde(default = "default_plans_directory", rename = "plansDirectory", alias = "plans_directory")]
+    #[serde(default = "default_plans_directory")]
     pub plans_directory: String,
     /// 設為 true 時整體封鎖所有寫入工作樹外的檔案嘗試（REQ-189 FR-189-10）。
     #[serde(default)]

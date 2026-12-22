@@ -9,7 +9,6 @@ use oh_my_moda_config::model_pricing::load_managed;
 use oh_my_moda_config::permission_rules::{self, AddOutcome, RuleList};
 use std::collections::HashMap;
 use std::borrow::Borrow;
-use std::fmt::Write;
 use std::path::PathBuf;
 use uuid::Uuid;
 use anyhow::Result;
@@ -19,8 +18,6 @@ use oh_my_moda_model::Model;
 use crate::cli_session_store::SessionStore;
 use crate::commands::usage::{build_usage_output, session_stats, usage_credits_output};
 
-pub mod login;
-pub mod logout;
 pub mod output_style;
 
 /// A skill that has been loaded (validated) in this session.
@@ -628,7 +625,7 @@ impl SlashCommandHandler {
         // Clone the Arc to avoid holding the lock across the await point
         let agent_clone = self.agent.clone();
         // Extract what we need from the agent while holding the lock
-        let (model, settings, subagent_manager, loaded_plugins, history_recorder, plan_mode) = {
+        let (model, settings, subagent_manager, loaded_plugins, history_recorder) = {
             let agent_lock = agent_clone.lock().expect("Failed to lock agent");
             (
                 agent_lock.model.clone(),
@@ -636,7 +633,6 @@ impl SlashCommandHandler {
                 agent_lock.subagent_manager.clone(),
                 agent_lock.loaded_plugins.clone(),
                 agent_lock.history_recorder.clone(),
-                agent_lock.plan_mode.clone(),
             )
         }; // lock is dropped here
 
@@ -658,15 +654,9 @@ impl SlashCommandHandler {
         temp_agent.subagent_manager = subagent_manager;
         temp_agent.loaded_plugins = loaded_plugins;
         temp_agent.history_recorder = history_recorder;
-        temp_agent.plan_mode = plan_mode; // FR-203-05：/plan、/permission-mode 須改到本 session 的模式
 
         // Delegate to the temporary agent's handle_slash_command method.
         let result = temp_agent.handle_slash_command(input).await?;
-        // 將 /plan /permission-mode 的模式切換寫回本 session
-        {
-            let mut agent_lock = agent_clone.lock().expect("Failed to lock agent");
-            agent_lock.plan_mode = temp_agent.plan_mode.clone();
-        }
         match result {
             Some(r) => Ok(r),
             None => Err(format!("Unknown slash command: {}", input).into()),

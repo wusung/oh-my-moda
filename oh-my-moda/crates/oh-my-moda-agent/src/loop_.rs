@@ -45,7 +45,7 @@ fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
         }
         "glob" => true,
         "grep" => true,
-        _ => oh_my_moda_config::permission::is_plan_mode_tool(tool_name), // FR-203-03：plan 控制工具不受 plan 短路
+        _ => false,
     }
 }
 /// 權限閘門結果（SA-153）。
@@ -404,7 +404,7 @@ impl AgenticLoop {
                 }
             }
         }
-        let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(self.plan_mode.get(), settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
+        let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
         let rule = if tool_name == "mcp" {
             oh_my_moda_config::permission_rules::evaluate_mcp_for_tool_args(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, tool_args)
         } else {
@@ -858,18 +858,6 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-                    if self.plan_mode.get() == PermissionMode::Plan {
-                        if !is_readonly_tool(&tool_call.name, &tool_call.args) {
-                            let plan_msg = format!(
-                                "tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval",
-                                tool_call.name
-                            );
-                            guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
-                            self.push_tool_result(&mut messages, &tool_call_id, plan_msg.clone(), false);
-                            tool_results.push(plan_msg.clone());
-                            continue;
-                        }
-                    }
                     let hook_cwd = std::env::current_dir()
                         .map(|p| p.to_string_lossy().into_owned())
                         .unwrap_or_default();
