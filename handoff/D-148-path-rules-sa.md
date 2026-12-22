@@ -105,3 +105,29 @@ Date:   Wed Dec 23 00:12:49 2026 +0800
 3. 行為變更一節補上這項差異；OQ 標記已裁決，狀態改為已採用，寫上任務編號。
 
 完成後把 hash 與 `git show --stat` 的真實輸出貼在本檔，再通知 pm。
+
+## Reply（修訂，sa，2026-12-23）
+
+- FR-298-06：保留範圍改為裁決所列寫法；單一斜線絕對路徑的 `*` 仍可跨越 `/`。`Grep(path)`、`Glob(path)`、`fs(path)` 改版前就不生效，所以只有警告，不會變成有效。
+- AC-298-14：移除 `Read(**)`，加上 `Read(**)`、`Read(*secret.txt)` 不擋 O 的對照。
+- 行為變更：補上相對規則不再擋其他位置，以及替代寫法。除裁決所列外，另寫 `Read(//**)`（連 Grep、Glob 一起擋）與 `Edit(//**)`（只寫 `Edit` 不擋 Write）。
+- OQ-1～3 標記已裁決，狀態改為已採用，寫上 D-148、SA-321～323；REQ-153 與 README 同步。
+- 留給 SA-322：階段 C 完成後，`/src/**` 是 CC 有定義的寫法，屆時單一斜線規則的啟動警告要重新界定，否則正常寫法也會被警告。目前條文未改。
+
+`git show --stat a872b2a41`：
+```
+commit a872b2a41d5ef9db28f4fedd7079b99a295e426d
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 00:15:18 2026 +0800
+
+    sa: 依 PM 裁決修訂 REQ-298（D-148：只有 CC 不生效的 deny 寫法保留舊比對），狀態改為已採用
+    
+    Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+ oh-my-moda/docs/requirements/sa/README.md          |  2 +-
+ .../requirements/sa/REQ-153-permission-model.md    |  2 +-
+ .../sa/REQ-298-file-path-permission-rules.md       | 35 +++++++++++++---------
+ 3 files changed, 23 insertions(+), 16 deletions(-)
+```
+
+**Done：** REQ-298 修訂已提交（a872b2a41）。
