@@ -97,7 +97,7 @@ ommd 現況（2026-12-05 實測）：
 # 功能需求 (FR)
 
 - FR-173-01（閘門鍵與位置）：ommd 讀取兩個閘門：(a) `permissions.disableBypassPermissionsMode`；(b) `disableAutoMode`（top-level）與其等價別名 `permissions.disableAutoMode`（兩處同時出現時取 OR，語意相同）。兩閘門互相獨立。未出現的鍵 = 未設。
-- FR-173-02（any-true-wins／不可覆寫）：任一已載入層（managed 層、file 層）設 `"disable"`，閘門即生效；任何一層設 `false` 或不設皆不得解除其他層設下的 `"disable"`。閘門無程式內解除途徑（allow 規則、env var、CLI 旗標皆不得）；恢復方式僅「移除所有設 `"disable"` 的鍵並重啟」。
+- FR-173-02（any-true-wins／不可覆寫）：任一已載入層（managed 層、file 層）設 `"disable"`，閘門即生效；任何一層設 `false` 或不設皆不得解除其他層設下的 `"disable"`。閘門無程式內解除途徑（allow 規則、env var、CLI 旗標皆不得，包括 `--safe-mode`；managed 檔的位置依 REQ-051 FR-051-06，環境變數不能取代已存在的系統檔）；恢復方式僅「移除所有設 `"disable"` 的鍵並重啟」。
   - 註（ommd 差異）：CC 逐檔合併、各檔皆獨立生效；ommd 的 file 層僅採用第一個可讀檔（既有限制），因此 ommd 的「any-true-wins」適用於 managed 層 ∪ 被採用的 file 層；未被採用的候選檔（如被遮蔽的 `~/.claude/settings.json`）不進入判定。此差異為 ommd 既有架構限制，本 REQ 不擴大合併範圍。
 - FR-173-03（值語意，fail-closed on ambiguity）：閘門鍵的值為字串 `"disable"`（大小寫敏感，與 CC 對齊）時閘門啟用；值為 `false` 或缺席時不啟用；**其他一切值（`true`、`"yes"`、`1`、`null`、物件、陣列）一律視為啟用閘門**並輸出警告（fail-closed：歧義倒向「鎖住」側；代價僅為失去自我放行能力，且可隨時以修正設定恢復）。此條偏離 CC「僅 `"disable"` 生效」的字面語意，理由見 OQ-3。
 - FR-173-04（bypass 閘門 — settings 層）：閘門生效時，`permissions.mode: "BypassPermissions"` 不生效，effective mode 回退 `Manual`；啟動時輸出 FR-173-09 定義的機讀警告（鍵名、來源檔、requested=BypassPermissions、fallback=Manual）。
@@ -176,3 +176,4 @@ ommd 現況（2026-12-05 實測）：
 # 變更紀錄
 - 2026-12-05：初版（SA 巡檢新增；來源：CC settings reference（disableBypassPermissionsMode 自 v2.1.223 起約束 agent frontmatter、2.1.69 VS Code picker、2.1.110 PermissionRequest setMode、disableAutoMode 自 v2.1.207 起、2.1.251 中途到達、2.1.326/328/332 供應商預設、2.1.295 Desktop/SDK）、settings precedence（Locks）、changelog，2026-12-05 讀取；ommd 現況：無閘門、無 defaultMode、mode 僅 settings 載入、Auto/BypassPermissions 無條件 Allow、`/permission-mode` 為 no-op 訊息、BOOT-3-redo 記錄 defaultMode 不識別）。
 - 2026-12-05：落地 PM 裁決（handoff/SA-172-175-pm-ruling.md）：OQ-1～OQ-8 全數裁決（fallback=Manual；`prompts: auto` 納入 bypass 閘門並新增 AC-173-13；歧義值 fail-closed 接受；defaultMode 別名另案；無熱更新；閘門不產生 denial 事件）；里程碑 M3（PM 裁決，不插 M2）。
+- 2026-12-23：FR-173-02 寫明 `--safe-mode` 與環境變數都不能解除閘門（D-174，REQ-051）。
