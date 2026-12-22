@@ -7,6 +7,9 @@
 # 真實模型每輪約 15～35 秒，每個 session 上限 300 秒；整支約 15～40 分鐘。
 # HTTP 429（每個請求最多重試 3 次，CLAUDE_CODE_MAX_RETRIES）或端點逾時無回應（read timeout, no data for …）而失敗的 session 不列入判定，該條件沒有其他失敗時記 SKIP（不記 PASS）。
 #   累計 4 個 session 因此失敗就不再跑其餘 session，避免持續占用額度與回歸鎖。
+# 分次累計（lead 2026-12-23：13a、13b 各須湊滿 10 個有結果的 session，同一個執行檔）：
+#   SA305_PREV=<上次的 acc-SA-305 目錄> 會沿用上次「有結果」的 session（成功與失敗都保留），只補跑沒有結果的；執行檔 sha256 不同就拒絕。
+#   請直接傳執行檔本身，不要傳包裝腳本（sha256 才有意義）。本腳本列在 .regress-skip，由 qa 在正式版前單獨執行。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -15,6 +18,9 @@ W="$SB/acc-SA-305"; rm -rf "$W"; mkdir -p "$W"
 export HOME="$SB/SA-305-home"; rm -rf "$HOME"; mkdir -p "$HOME"
 for v in $(env | sed -n 's/^\(\(MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p') OMMD_API_KEY; do unset "$v"; done
 N=10
+SHA=$(sha256sum "$(command -v "$BIN")" | cut -d' ' -f1); echo "$SHA" > "$W/bin.sha256"
+PREV=${SA305_PREV:-}
+if [ -n "$PREV" ] && [ "$(cat "$PREV/bin.sha256" 2>/dev/null)" != "$SHA" ]; then ng 0 "SA305_PREV 的執行檔與這次不同（或沒有 bin.sha256），不能累計"; exit 1; fi
 
 cat > "$W/srv.py" <<'PY'
 import json, sys
@@ -73,10 +79,14 @@ else ng 0 "tools 清單缺 65 或 128 字元的工具：$(grep '^mcp__' "$W/tool
 PA='Call these tools in order, one call per step: (1) ListMcpResourcesTool with input {"server":"t"}. (2) mcp__t__echo with input {"text":"one"}. (3) mcp__t__echo with input {"text":"two"}. (4) ReadMcpResourceTool with input {"server":"t","uri":"res://d036"}. (5) mcp__t__boom with input {}. Do not use tools of server lz. Then print every tool result verbatim.'   # 與 D-036.sh Run A 的 PA 相同，改一處要改兩處
 PC='call tool echo on server t with text hi'
 one() { # one <標籤> <設定檔> <提示>
+  if [ -n "$PREV" ] && [ -s "$PREV/$1.rc" ] && ! nores "$1" "$PREV"; then for x in rc out err log; do cp "$PREV/$1.$x" "$W/$1.$x" 2>/dev/null; done
+    # 14a、14b 的門檻是至少成功一次：上次沒成功的補跑，並留下紀錄
+    case $1 in l65) good l65 "mcp__t__$L65" n65 ;; l128) good l128 "mcp__t__$L128" n128 ;; esac && { : > "$W/$1.kept"; return; }
+    echo "INFO $1 上次有結果但沒有呼叫成功，補跑：$(why "$1")"; fi
   if [ "$(find "$W" -name '*.nores' | wc -l)" -ge 4 ]; then echo "QA-NOT-RUN 沒有結果的 session 已達 4 個，未執行" >"$W/$1.err"; : >"$W/$1.out"; echo 1 >"$W/$1.rc"; return; fi
   CLAUDE_CODE_MAX_RETRIES=3 timeout "${SA305_TIMEOUT:-300}" "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/$2" --output-format stream-json --verbose --max-turns 12 "$3" </dev/null >"$W/$1.out" 2>"$W/$1.err"; echo $? > "$W/$1.rc"
   if nores "$1"; then : > "$W/$1.nores"; sleep "${SA305_BACKOFF:-60}"; fi; }
-nores() { [ "$(cat "$W/$1.rc")" != 0 ] && grep -qE 'HTTP 429|rate_limit_error|read timeout, no data for|QA-NOT-RUN' "$W/$1.out" "$W/$1.err"; }   # 這次 session 因 429 或端點無回應而失敗
+nores() { local d=${2:-$W}; [ "$(cat "$d/$1.rc")" != 0 ] && grep -qE 'HTTP 429|rate_limit_error|read timeout, no data for|QA-NOT-RUN' "$d/$1.out" "$d/$1.err"; }   # nores <標籤> [目錄]：該 session 因 429 或端點無回應而失敗
 # good <標籤> <工具全名> <文字>：模型以該名稱呼叫、server 收到、同一個呼叫的 tool_result 是 echo 結果且不是錯誤
 good() { grep '^{' "$W/$1.out" | jq -es --arg n "$2" --arg t "$3" '[.[]|.message.content[]?] as $c | [$c[]|select(.type=="tool_use" and .name==$n and .input.text==$t)|.id] as $ids
   | any($c[]; .type=="tool_result" and (.tool_use_id as $u|$ids|index($u)) and (.is_error|not) and (.content|tostring|contains("ECHO-D036:"+$t)))' >/dev/null 2>&1 && grep -qx "CALL ${2#mcp__t__} $3" "$W/${4:-$1}.log"; }
@@ -92,6 +102,7 @@ for i in $(seq 1 $N); do
   if good "a$i" mcp__t__echo one && good "a$i" mcp__t__echo two; then ga=$((ga+1)); elif nores "a$i"; then ra=$((ra+1)); else ba+=" $(why "a$i")"; fi
   if good "c$i" mcp__t__echo hi; then gc=$((gc+1)); elif nores "c$i"; then rc4=$((rc4+1)); else bc+=" $(why "c$i")"; fi
 done
+echo "INFO 累計 沿用上次結果的 session：$(find "$W" -name '*.kept' | wc -l) 個；執行檔 sha256 ${SHA:0:16}；本次目錄 $W"
 echo "INFO 429 因 429 或端點無回應而沒有結果的 session：$(find "$W" -name '*.nores' | wc -l) 個，另有 $(grep -l QA-NOT-RUN "$W"/*.err 2>/dev/null | wc -l) 個因此未執行；出現過 429 的：$(grep -lE 'HTTP 429' "$W"/*.err 2>/dev/null | wc -l) 個"
 if [ $ga = $N ]; then ok 13a "Run A 的提示 $ga/$N 次都以 mcp__t__echo 呼叫成功（one、two）"
 elif [ -z "$ba" ]; then skip 13a "$ra 次因 HTTP 429 或端點無回應而沒有結果，無法判定；其餘 $ga 次都成功"
