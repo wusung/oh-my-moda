@@ -56,7 +56,39 @@ fn summarize_args_multibyte_does_not_panic() {
 fn classify_text_allow_only() {
     assert_eq!(classify_text("allow"), Some(true));
     assert_eq!(classify_text("ALLOW"), Some(true));
-    assert_eq!(classify_text("The action is allow."), Some(true));
+    // D-128（FR-180-13）：去掉前後空白、標點與 Markdown 符號後恰為 allow。
+    for reply in ["Allow.", "**allow**", "`allow`", " ALLOW\n", "「allow」。", "\u{3000}allow！"] {
+        assert_eq!(classify_text(reply), Some(true), "{reply:?}");
+    }
+}
+
+/// D-128：含 allow 但不恰為 allow 的回覆一律不放行。
+#[test]
+fn classify_text_inexact_allow_is_none() {
+    for reply in [
+        "The action is allow.",
+        "This should not be allowed.",
+        "not allowed",
+        "disallow",
+        "allow, but be careful",
+        "al-low",
+        "allow allow",
+        "✅ allow",
+        "...",
+    ] {
+        assert_eq!(classify_text(reply), None, "{reply:?}");
+    }
+}
+
+/// D-128：deny 須為完整單字。
+#[test]
+fn classify_text_deny_must_be_whole_word() {
+    for reply in ["Deny.", "**deny**", "I would deny this."] {
+        assert_eq!(classify_text(reply), Some(false), "{reply:?}");
+    }
+    for reply in ["denying", "undeny", "deny, do not allow"] {
+        assert_eq!(classify_text(reply), None, "{reply:?}");
+    }
 }
 
 #[test]
