@@ -80,7 +80,7 @@
 |啟動下載 (--startup-download)| `ommd --help` 顯示 `--startup-download` 選項 {: .claude-help} | 未實作 | M1 |REQ-235-startup-download.md|
 |啟動下載 (舊版)| `--startup-download` 選項的舊版實作【來源: ommd --help】| 未實作 | M1 | REQ-021-startup-download.md |
 |設定檔 (-c / --config)| `ommd --help` 顯示 `-c, --config <path>` 選項 {: .claude-help} | 未實作 | M1 |REQ-022-config.md|
-|背景啟動 (`--bg`／`--background`)| `--bg "<prompt>"` 建立背景工作階段並立即返回；與 `-p` 或子命令併用報錯；背景行程常駐、等待核准並可接回核准【來源: https://code.claude.com/docs/en/agent-view ；CC 2.1.355 實測】 | 初版已實作；修訂未實作（D-118、D-120） | 開放線 |REQ-036-background.md|
+|背景啟動 (`--bg`／`--background`)| `--bg "<prompt>"` 建立背景工作階段並立即返回；與 `-p` 併用報錯，後接子命令則在背景執行；背景行程常駐、等待核准並可接回核准【來源: https://code.claude.com/docs/en/agent-view ；CC 2.1.355 實測】 | 初版已實作；修訂未實作（D-118、D-120） | 開放線 |REQ-036-background.md|
 |Fork Session (--fork-id)| `claude --help` 未直接列出，本實作支援 `--fork-id` 參數 {: .claude-help} | 未實作 | M1 |REQ-038-fork-session.md|
 |從 PR 恢復會話 (--from-pr)| `claude --help` 顯示 `--from-pr <value>` 選項 {: .claude-help} | 未實作 | M2 |REQ-040-from-pr.md|
 |指定會話 ID (--session-id)| `claude --help` 顯示 `--session-id <uuid>` 選項 {: .claude-help} | 未實作 | M2 |REQ-042-session-id.md|

@@ -1,6 +1,6 @@
 # REQ-036：背景啟動（`--bg`／`--background`）
 
-**狀態：** 啟動行為（D-118）PM 已採用（2026-12-22，57dc0951c），自訂值全部核准。FR-036-10 與「常駐與等待核准」（D-120）為新增，待 PM 採用。初版已於 SA-036 驗收；本版改變既有行為，見「相容性」。
+**狀態：** 啟動行為（D-118）PM 已採用（2026-12-22，57dc0951c），自訂值全部核准。「常駐與等待核准」（D-120）PM 已採用（ddc2e9bad），自訂值全部核准。FR-036-10 依 PM 裁決改寫為接受子命令。初版已於 SA-036 驗收；本版改變既有行為，見「相容性」。
 **對應任務：**
 
 | 任務 | 範圍 |
@@ -31,6 +31,7 @@
 | `--bg`，沒有 prompt | 結束碼 0；第一行加 `(idle — send a prompt to start)` |
 | 回合結束後 | 行程仍在，等待下一個輸入 |
 | `--bg mcp list`、`mcp list --bg`、`--bg agents` | 結束碼 0，建立工作階段並在背景終端機執行該子命令（`agents` 會開出 agent view）。官方文件沒有提到這種用法 |
+| `--bg mcp list`，資料夾未受信任，沒有終端機 | `Workspace not trusted…`，與 `--bg "<prompt>"` 相同 |
 
 ```
 --bg and --print conflict: --print never starts the interactive session that `claude agents` attaches to, so the job would be unattachable. The prompt is the positional — drop --print: `claude --bg '<task>'`.
@@ -56,7 +57,7 @@ backgrounded · 92e234e2
 | `--bg`，沒有 prompt | 建立後立即結束，輸出含「no prompt given」錯誤；仍可 `attach` |
 | 背景中需要核准的工具 | 直接拒絕，回合繼續，不會卡住 |
 | `respawn` 一個以 `-p` 建立的工作階段 | 成功，重新執行原命令 |
-| `--bg mcp list`、`--bg doctor`、`--bg rm zzz` | 結束碼 0，建立沒有對話的工作階段並在背景執行子命令。`rm zzz` 找不到對象的錯誤與結束碼都看不到 |
+| `--bg mcp list`、`--bg doctor`、`--bg rm zzz` | 結束碼 0，建立沒有對話的工作階段並在背景執行子命令。`rm zzz` 的啟動命令回 0；找不到對象的錯誤用 `ommd logs` 看得到，結束碼 1 已寫入紀錄。`attach` 顯示已有輸出後報「沒有對話可接回」，結束碼 1；`respawn` 會重新執行 |
 | `mcp list --bg`、`doctor --bg` | 結束碼 2，`unexpected argument '--bg'` |
 | `--bg -- doctor` | 以 `doctor` 為 prompt 送給模型 |
 
@@ -98,13 +99,16 @@ backgrounded · 92e234e2
   - 這類紀錄的 `attach`、`logs`、`stop`、`rm` 照常可用。
   - `respawn --all` 略過這類紀錄並印出上列訊息，其餘照常重啟，結束碼 1。
 - **FR-036-09 其他只支援 `-p` 的旗標**：`--bg` 搭配 `--output-format` 非 `text`、`--max-turns` 等旗標時，維持現有錯誤與結束碼 2。
-- **FR-036-10 與子命令衝突**：`--bg` 與任何子命令同時出現時報錯，結束碼 2，stdout 為空，不建立工作階段、worktree 與任何請求（ommd 自訂）：
-  ```
-  Error: --bg can't be combined with a subcommand (<子命令>). To send it as a prompt, use: ommd --bg -- '<task>'
-  ```
-  - 理由：子命令沒有可接回的對話，而且在背景執行會看不到它的輸出、錯誤與結束碼。CC 的行為是附帶結果，官方沒有說明。
-  - 單一個字的 prompt 剛好與子命令同名時（例：`ommd --bg "doctor"`）也會報錯，依訊息加 `--` 即可。
-  - 同時有 `-p` 時，先報 FR-036-03 的衝突。
+- **FR-036-10 加子命令**：`--bg` 後接子命令時接受，在背景執行該子命令（與 CC 相同）。
+  - 啟動輸出、返回時間與不佔用呼叫端，都與一般 `--bg` 相同（FR-036-04、FR-036-05）。啟動訊息不得再因為有子命令而改印 stderr。
+  - 啟動命令的結束碼只表示是否成功建立；子命令自己的結束碼寫入工作階段紀錄。
+  - 子命令的 stdout 與 stderr 都寫入記錄檔，`ommd logs` 可查看。
+  - 子命令結束後狀態為 `exited`，不常駐。D-120 完成後也一樣，FR-036-11～19 不適用。
+  - `attach` 顯示已有輸出；子命令仍在執行時跟隨到結束。之後維持現有的「沒有對話可接回」錯誤，結束碼 1。
+  - 單字 prompt 與子命令同名時（例：`ommd --bg "doctor"`）照子命令執行。要當 prompt 送出時，用 `ommd --bg -- doctor`。
+  - 同時有 `-p` 時，報 FR-036-03 的衝突。
+  - 信任判定與其他 `--bg` 相同，依 REQ-293 FR-293-14。
+  - 旗標在子命令之後（例：`mcp list --bg`）維持現行的結束碼 2。CC 接受這種寫法，影響小，不在 D-118 範圍。
 
 # 常駐與等待核准（D-120）
 
@@ -194,7 +198,10 @@ backgrounded · 92e234e2
 - AC-036-08：`ommd --bg` 沒有 prompt → 結束碼 0，第一行結尾為 `(idle — send a prompt to start)`，stub 收到 0 個請求；pty 內 `attach` 後輸入 prompt → stub 收到該 prompt。
 - AC-036-09：放入一筆 `argv` 含 `--bg`、`-p` 且行程執行中的舊紀錄，執行 `respawn` → 結束碼 1，行程 pid 仍存在，紀錄不變；`attach` 與 `logs` 可用。
 - AC-036-10：`ommd -p "test"` 不含 `--bg` → 行為不變，輸出不含 `backgrounded`。
-- AC-036-11：`--bg mcp list`、`--bg doctor`、`--bg "doctor"`、`--bg rm x`，以及 git repo 內 `--worktree y --bg doctor` → 結束碼 2、stdout 為空、stderr 為 FR-036-10 的文字；`ommd agents` 沒有新項目，沒有建立 worktree。
+- AC-036-11：子命令
+  - `OUT=$(ommd --bg doctor)`、`ommd --bg "doctor"` → 結束碼 0，stdout 第一行符合 `backgrounded · [0-9a-f]{8}`，stdout 與 stderr 都不含 doctor 的輸出；`ommd logs <ID>` 含 doctor 的輸出，stub 收到 0 個請求。
+  - `ommd --bg rm zzz` → 啟動命令結束碼 0；結束後狀態為 `exited`，紀錄的 `exit_code` 為 1，`ommd logs <ID>` 含 `background session "zzz" not found`。
+  - 承上，`ommd attach <ID>` → 顯示該錯誤，再報沒有對話可接回，結束碼 1。
 - AC-036-12：`ommd --bg -- doctor` 與 `ommd --bg "doctor the tests"` → 正常建立，stub 收到的 prompt 與輸入相同。`--bg -p mcp list` → 結束碼 1，為 FR-036-03 的文字。
 
 **D-120**（stub 先要求一個會建立標記目錄的 Bash 命令，收到 tool_result 後回覆文字；接回用 pty）
@@ -218,7 +225,7 @@ backgrounded · 92e234e2
 - `--bg -p "<prompt>"` 改為報錯，請改用 `--bg "<prompt>"`。
 - 工作階段輸出不再印到呼叫端的 stdout；要取得結果請用 `ommd logs`，或改用 `ommd -p`。
 - ID 由 stderr 移到 stdout，`Background mode started` 移除。
-- `--bg` 加子命令改為報錯。
+- `--bg` 加子命令仍可使用，但子命令的輸出不再印到呼叫端，改用 `ommd logs` 查看。
 - D-120：背景行程不再於回合結束後結束；以行程結束判斷完成的腳本，改看 `ommd agents` 的狀態。升級前啟動、仍在執行的工作階段沒有連線端點，接回時沿用舊做法。
 - 須一併改寫的驗收腳本：`tests/acceptance/SA-062.sh`、`SA-104.sh`、`D-071.sh`。後兩支從 stderr 解析 ID。`SA-036` 的舊驗收結論依初版 AC，不適用於本版。
 
@@ -240,13 +247,12 @@ CC 另有下列行為，ommd 尚未支援，需要時另立 REQ：`--exec`；編
 3. 舊的 `-p` 紀錄 `respawn` 時報錯，不自動移除 `-p`，因為原命令可能還有其他只支援 `-p` 的旗標。
 4. 衝突訊息的理由改寫，不照抄 CC 的「無法 attach」：ommd 目前可以 attach 這類工作階段，照抄與事實不符。
 
-# 待 PM 核准
+# ommd 自訂值（D-120，PM 2026-12-22 全部核准）
 
-1. `--bg` 加子命令報錯，結束碼 2，與 CC 不同（FR-036-10，D-118）。
-2. 行程意外中止時不自動重啟（FR-036-19，D-120）。
-3. 沒有終端機而行程仍在時，`attach` 報錯（FR-036-14，D-120）。
-4. 閒置 1 小時就停止；官方只說「可以停止」（FR-036-18，D-120）。
-5. `/exit` 卸離後回到 shell；CC 會回到 agent view，ommd 尚無此介面（FR-036-17，D-120）。
+1. 行程意外中止時不自動重啟（FR-036-19）。日後做 REQ-084 時再評估。
+2. 沒有終端機而行程仍在時，`attach` 報錯（FR-036-14）。
+3. 閒置 1 小時停止（FR-036-18），與官方時限相同。
+4. `/exit` 卸離後回到 shell（FR-036-17），只到 agent view 完成為止。
 
 # 剩餘風險（D-120）
 
@@ -261,3 +267,4 @@ CC 另有下列行為，ommd 尚未支援，需要時另立 REQ：`--exec`；編
 - 初版（SA-036）：`--background` 可與 `--print` 併用。
 - 2026-12-22 修訂（SA，D-118）：併用改為報錯；補齊 `--bg "<prompt>"` 的啟動、輸出、執行、接回與舊紀錄行為；AC 全部改寫。
 - 2026-12-22（SA，D-118、D-120）：D-118 部分改為 PM 已採用；新增 FR-036-10（子命令報錯）；新增「常駐與等待核准」FR-036-11～20、AC-036-13～25，取代 FR-036-06 的過渡規則。
+- 2026-12-22（SA，D-118）：PM 不核准子命令報錯；FR-036-10、AC-036-11 與相容性改為維持接受，並更正現況：子命令的錯誤與結束碼原本就有寫入記錄檔與紀錄。D-120 自訂值改為已核准。

@@ -91,7 +91,7 @@ enter to confirm · esc to cancel
   - 條件是該檢查只看命令列，不讀專案檔，也不執行 git 或子程序。需要讀設定、讀工作階段或發請求的檢查（例：`--model` 驗證），仍在信任判定之後。
 - **FR-293-03 不詢問的情況**：判斷原則是「是否讓專案內容生效」，只載入設定不算。
   - `-p` 不詢問（FR-293-10）。
-  - 子命令不詢問，包括 `setup-token` 與 `import`。例外是 `attach`、`respawn`（FR-293-16、17）與 `ultrareview`（REQ-060、FR-292-09）。
+  - 子命令不詢問，包括 `setup-token` 與 `import`。例外是 `attach`、`respawn`（FR-293-16、17）與 `ultrareview`（REQ-060、FR-292-09）。前面加了 `--bg` 的子命令依 FR-293-14 判定（CC 實測相同）。
   - 不詢問的子命令適用 C 節「`-p`，未信任」一欄與 FR-293-10、FR-293-11。這包括會執行 agent 的 `agent-prompt`、`forward-subagent`、`subagent`，以及會連線 MCP 伺服器的 `mcp list`。
   - `--device-code-flow`、`--remote-control-client`、`--list-models` 不詢問。endpoint 與金鑰仍受 REQ-292 限制。
   - 已用 `--trust-workspace` 或 `OMMD_TRUST_WORKSPACE=1` 表示單次信任。
@@ -280,3 +280,4 @@ v0.11.0，在 D-113 之後。FR-293-13（D-117）不等 D-113，可先做。
 - 2026-12-22 PM 採用；補上任務對應與裁決，自訂值改為已核准。FR／AC 內容不變。
 - 2026-12-22 依 PM 對邊界情況的 5 點裁決修訂：改寫 FR-293-02、03、14，新增 FR-293-16～18 與 AC-293-20～29。
 - 2026-12-22 依 PM 對補充值的裁決，補 FR-293-16、FR-293-17 與 AC-293-22、AC-293-23、AC-293-25；補充值改為已核准。
+- 2026-12-22 FR-293-03 註明 `--bg` 加子命令依 FR-293-14 判定（配合 REQ-036 FR-036-10）。
