@@ -58,3 +58,7 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）。改檔用 Edit／Write。實測只用假金鑰與隔離 HOME。可分批推送，先送 REQ-189 與 REQ-304。
 
 ## Reply
+
+**PM 裁決 REQ-189（2026-12-23）：採用 1d93c6280。** D-171 的驗收改以 FR-189-08 (e)、AC-189-12 為準。
+
+- 補一點：FR-189-08 (a) 只寫 `EnterWorktree`。CC 文件載明適用於所有由它以 git 建立的 worktree，請加上 `--worktree` 與子代理的 worktree，AC-189-07 至少再涵蓋 `--worktree`。屬 SA-189 範圍，不影響 D-171 派工，可併入下一批推送，不需再送核准。
