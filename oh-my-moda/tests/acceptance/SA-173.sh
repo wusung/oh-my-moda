@@ -120,8 +120,11 @@ def ac10():
 G = dict(managed=perm(bypass=D, top=D))
 def ac11a():
     for tag, a, w in (("l1", ("--permission-mode", "bypassPermissions"), "free"), ("l2", ("--permission-mode", "auto"), "auto")):
-        r, i, x = T(tag, *a, **G).p(), T(tag + "i", *a, **G).up().i(), T(tag + "c", *a).p(); add("11", r.manual and i.manual and getattr(x, w), "%s：%s；%s；對照未設閘門 %s" % (" ".join(a), r.s, i.s, x.s))
-        note("11", "%s 被閘門改為 Manual 時的閘門警告：-p %d 行、互動 %d 行（FR-173-09 要求 mode 被覆寫時輸出一行）" % (" ".join(a), len(r.gate), len(i.gate)))
+        t, u = T(tag, *a, **G), T(tag + "i", *a, **G).up(); r, i, x = t.p(), u.i(), T(tag + "c", *a).p(); add("11", r.manual and i.manual and getattr(x, w), "%s：%s；%s；對照未設閘門 %s" % (" ".join(a), r.s, i.s, x.s))
+        # FR-173-09：mode 被覆寫時恰一行警告（PM 裁決 2026-12-23 計入）。互動畫面會折行，先去掉換行再比對完整格式
+        key, req = (BK, BY) if w == "free" else (AK, "Auto"); flat = lambda s: re.sub(r"\s*\n\s*", "", s)
+        full = lambda txt, m: len(re.findall(GATE, flat(txt))) == 1 and flat("warning: permission-mode-gate key=%s source=%s requested=%s fallback=Manual" % (key, m, req)) in flat(txt)
+        add("11", full(r.err, t.managed) and full(u.c.screen(), u.managed), "FR-173-09 %s 被閘門改為 Manual 時恰有一行完整警告（key=%s、requested=%s）：-p %d 行、互動 %d 行" % (" ".join(a), key, req, len(r.gate), len(i.gate)), k="ac11zz" + tag)
 def ac11b():
     for tag, md, w in (("m1", "bypassPermissions", "free"), ("m2", "auto", "auto")):
         f = {"permissions": {"defaultMode": md}}; r, x = T(tag, project=f, **G).p(), T(tag + "c", project=f).p(); add("11", r.manual and len(r.gate) == 1 and getattr(x, w), "settings defaultMode=%s：%s；對照未設閘門 %s" % (md, r.s, x.s))
