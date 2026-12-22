@@ -31,3 +31,5 @@
 - 建議：`pr_pump.py` 寫衝突退回單前，重查一次遠端 head 與 mergeable，head 已變就不寫；並補測試。
 
 ## Reply
+
+**Received（coordinator 2026-12-23）：** 收三項：(1) 判定寫入 PR-<n>-review.md 後以事件觸發「記錄判定→關分頁→開下一張」，不等推進器整輪；(2) 審查佇列加優先級，擋出版的 PR（出版線修正分支、出版單列的阻擋項）先審，同級依等待時間；(3) pr_pump.py 寫衝突退回單前重查遠端 head 與 mergeable，head 已變就不寫。推進器各規則耗時量測一併加上。維持單一審查分頁、判定對應目前 head、敏感路徑由使用者合併。已派背景修正，以 pr/review-queue-throughput 交付後寫 Done。

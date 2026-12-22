@@ -37,3 +37,5 @@
 - 推進器 03:13:22 記錄啟動 rc.19，但 release.sh 以 `RELEASE SKIP 已有出版在跑` 結束；03:16 測得出版鎖是空的。
 - 研判是推進器接著執行的 `release.sh --promote` 先拿到同一把鎖（讀碼，未重現），屬流程腳本問題，已交 coordinator：/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-verdict-gate-coordinator.md 第 7 點。
 - 等推進器下一輪再試；rel-triage 監看中，部署後核對並通知 pm。
+
+（release.sh 2026-12-23 03:30:47：v0.8.0-rc.19 出版 PASS，本單結案歸檔）
