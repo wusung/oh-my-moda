@@ -3,6 +3,7 @@
 # v0.9.0-rc.2 重驗（b2581e467，含 Redo PR #506 4143413af）：改為黑箱實測，不再 SKIP。
 #   127.0.0.1 stub（隨機假金鑰、記錄每個請求）：GET /v1/models 回 claude-sonnet-4.5（有 list price）；POST /v1/messages 回 SSE；
 #   GET /usage 依 mode 檔回 200（five_hour/seven_day）或 429；fake stdio MCP server bigdata（工具回大段文字）。
+# v0.8.0-rc.16 重驗：編號 Ni＝互動斜線指令 /usage，N＝CLI 子命令 `ommd usage`（#1 兩者都看），分開判定。
 #   互動部分以 python PTY（160x40、回 CPR）驅動。HOME＝$SB/SA-100-home；sessions 目錄、managed settings 皆在沙盒內。約 90 秒。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
@@ -67,9 +68,9 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}"
         body = raw.decode("utf-8", "replace"); req = json.loads(raw); model = req.get("model", "x")
-        self._log("POST", "classifier" if "permission classifier" in body else "main")
+        self._log("POST", "classifier" if "You are a permission classifier" in body else "main")
         calls = json.load(open(SCEN))["calls"]
-        if "permission classifier" in body: blk = {"type": "text", "text": "allow"}; stop = "end_turn"
+        if "You are a permission classifier" in body: blk = {"type": "text", "text": "allow"}; stop = "end_turn"
         else:
             k = n_tr(req)
             if k < len(calls):
@@ -168,6 +169,9 @@ CLR=0; grep -Eq 'Estimated cost（預估花費）：\$0\.0000|資料不足' <<<"
 if [ $CLI1 = 1 ] && [ $INT1 = 1 ] && [ $CLR = 1 ]; then ok 1 "對話後 /usage 花費 \$$C1、模型 claude-sonnet-4.5、input/output 分解；/clear 後歸零"
 else ng 1 "CLI ommd usage（-p 兩輪後）：花費 \$${C1:-無}、模型/分解 $([ $CLI1 = 1 ] && echo 有 || echo 缺)；互動 /usage：$(grep -m1 -oE 'Unknown command: /usage|Estimated cost[^ ]*' <<<"$IU1" || echo 無輸出)；/clear 後互動 /usage：$(grep -m1 -oE 'Unknown command: /usage|Estimated cost[^ ]*' <<<"$IU2" || echo 無輸出)；/clear 後同會話 CLI 花費 \$${CA:-無}"; fi
 
+if [ $INT1 = 1 ] && [ $CLR = 1 ] && grep -q 'claude-sonnet-4.5:' <<<"$IU1" && grep -Eq 'input: [1-9]' <<<"$IU1"; then ok 1i "互動 /usage：非零花費、模型、token 分解；/clear 後歸零"
+else ng 1i "互動 /usage：花費 \$$(cost_of "$IU1")、模型/分解 $(grep -c 'claude-sonnet-4.5:' <<<"$IU1") 處；/clear 後 /usage 花費 \$$(cost_of "$IU2")（應歸零）"; fi
+
 # ===== 2 AC-081-02：managed settings modelPricing 0.5 → 同一會話 Estimated cost 為 list price 50% 且標註 configured rates =====
 echo '{"modelPricing":0.5}' > "$ROOT/managed.json"
 M2=$(OMMD_SESSION_ID=$U1 OMMD_MANAGED_SETTINGS_FILE="$ROOT/managed.json" usage usage); C2=$(cost_of "$M2")
@@ -220,7 +224,7 @@ lines = [l.replace('"name":"mcp"', '"name":"mcp__bigdata__query"') for l in open
 open(out, "w").writelines(lines)
 PY
 D4B=$(usage usage --window d)
-info 4 "對照（同一歷史改為 mcp__bigdata__query 命名）：$(grep -m1 'MCP server bigdata' <<<"$D4B" | sed 's/^ *//' || echo 未列出)"
+info 4 "對照（同一歷史改為 mcp__bigdata__query 命名）：$(grep -m1 'MCP server bigdata' <<<"$D4B" || echo 未列出)"
 rm -f "$OMMD_SESSIONS_DIR/$U4.messages.jsonl"
 if grep -q 'SA100-BIGDATA' <<<"$TR" && grep -q 'MCP server bigdata' <<<"$D4" && grep -q '近 24 小時' <<<"$D4" && grep -q '近 7 天' <<<"$W4"; then
   ok 4 "實際 MCP 呼叫後 breakdown 列出 $(grep -m1 'MCP server bigdata' <<<"$D4" | sed 's/^ *//')；--window d／w 切換 24h／7d"
@@ -234,9 +238,49 @@ NEW=$(sed -n "$((N0+1)),\$p" "$LOG" | tr '\n' ';')
 N2=$(grep -c . "$LOG"); R5b=$(timeout 30 "$BIN" -p usage-credits </dev/null 2>&1 | head -200); N3=$(grep -c . "$LOG")
 echo "  -p \"/usage-credits\"：stub 新增請求 $((N1-N0)) 筆（$NEW）；輸出：$(head -2 <<<"$R5" | tr '\n' '|' | cut -c1-160)"
 echo "  -p usage-credits（子命令）：stub 新增請求 $((N3-N2)) 筆；輸出：$(head -1 <<<"$R5b" | cut -c1-120)"
-SAME=0; [ "$U5" = "$C5" ] && [ "$U5" = "$S5" ] && grep -q 'Estimated cost' <<<"$U5" && SAME=1
+SAME=0; [ "$U5" = "$C5" ] && [ "$U5" = "$S5" ] && grep -Eq '總輸出 tokens：[1-9]' <<<"$U5" && SAME=1   # 非零 session 才算有效比對
 if [ $SAME = 1 ] && [ $((N1-N0)) -eq 0 ] && [ $((N3-N2)) -eq 0 ] && grep -q 'Usage credits' <<<"$R5"; then
   ok 5 "cost／stats 與 usage 輸出逐字相同（含非零 session）；-p \"/usage-credits\" 與 -p usage-credits 皆 0 筆網路請求並印提示"
 else ng 5 "cost=usage:$([ "$U5" = "$C5" ] && echo 同 || echo 異) stats=usage:$([ "$U5" = "$S5" ] && echo 同 || echo 異)；-p \"/usage-credits\" 新增請求 $((N1-N0)) 筆、輸出「$(head -1 <<<"$R5" | cut -c1-80)」；-p usage-credits 新增 $((N3-N2)) 筆"; fi
+
+# ===== 互動 /usage 的 AC-081-02～05：managed modelPricing 0.5、用量端點 200 → 429、回合中實際呼叫 bigdata =====
+echo '{"calls":["bigdata"]}' > "$SCEN"; echo 200 > "$MODEF"; U6=$(python3 -I -c 'import uuid;print(uuid.uuid4())')
+export OMMD_USAGE_ENDPOINT="http://127.0.0.1:$PORT/usage" OMMD_MANAGED_SETTINGS_FILE="$ROOT/managed.json"
+# 產生 PTY 步驟：mk_steps <第一句或空字串> <標記=指令>…
+mk_steps() { python3 -I - "$@" <<'PY'
+import json, sys
+first, cmds = sys.argv[1], sys.argv[2:]
+st = [{"wait": "> ", "t": 25}, {"sleep": 2}]
+if first: st += [{"send": first}, {"sleep": 0.3}, {"send": "\r"}, {"wait": "SA100-REPLY", "t": 25}, {"sleep": 2}]
+for c in cmds:
+    mark, line = c.split("=", 1)
+    st += [{"mark": mark}, {"send": line}, {"sleep": 0.3}, {"send": "\r"}, {"sleep": 2}]
+print(json.dumps(st + [{"mark": "F"}]))
+PY
+}
+G0=$(grep -c 'GET /usage' "$LOG")
+STEPS=$(mk_steps "SA100 use bigdata" A=/usage B=/cost C=/stats D=/usage-credits E=/exit) \
+  timeout 100 python3 -I "$ROOT/pty.py" "$ROOT/out/i2" 80 "$BIN" --permission-mode bypassPermissions --mcp-config "$ROOT/mcp.json" --session-id "$U6"
+echo '{"calls":[]}' > "$SCEN"; echo 429 > "$MODEF"
+unset OMMD_MANAGED_SETTINGS_FILE   # 同一會話不打折的花費，作為 list price 基準
+STEPS=$(mk_steps "" A=/usage E=/exit) timeout 60 python3 -I "$ROOT/pty.py" "$ROOT/out/i3" 40 "$BIN" --resume "$U6"
+unset OMMD_USAGE_ENDPOINT
+# seg <檔> <起> <迄>：兩標記間的指令輸出（去掉送出回顯、狀態列、提示列）
+seg() { sed -n "/<<MARK $2 /,/<<MARK $3 /p" "$ROOT/out/$1.txt" | tr -d '\r' | grep -vE '^<<|^\s*$|^─|esc to interrupt|^> |^/' ; }
+IA=$(seg i2 A B); IB=$(seg i2 B C); IC=$(seg i2 C D); ID=$(seg i2 D E); I429=$(seg i3 A E); G1=$(grep -c 'GET /usage' "$LOG")
+echo "  互動 /usage（managed 0.5、端點 200）："; sed 's/^/    i| /' <<<"$IA" | head -24
+echo "  互動 /usage（端點 429）：$(grep -E 'Plan usage|last-known|錯誤|視窗' <<<"$I429" | head -3 | tr '\n' '|')；GET /usage 請求數 $((G1-G0))"
+echo "  互動 /stats：$(head -2 <<<"$IC" | tr '\n' '|')；/usage-credits：$(head -1 <<<"$ID")"
+CI=$(cost_of "$IA"); CL=$(cost_of "$I429")
+echo "  同一會話：不打折 \$${CL:-無}；managed 0.5 → \$${CI:-無}"
+if awk -v l="${CL:-0}" -v c="${CI:-0}" 'BEGIN{d=c-l/2; if(d<0)d=-d; exit !(l>0.01 && d<=0.0001)}' && grep -q 'configured rates' <<<"$IA"; then ok 2i "互動 /usage：\$$CI＝list price \$$CL 的 50%，標註 configured rates"
+else ng 2i "互動 /usage：顯示 \$${CI:-無}（應為 list \$$CL 的 50%）；configured rates $(grep -c 'configured rates' <<<"$IA") 處"; fi
+if grep -q '42%' <<<"$IA" && grep -q 'Showing last-known usage' <<<"$I429" && grep -q '快照年齡' <<<"$I429"; then ok 3i "互動 /usage：200 顯示 42%；429 顯示 last-known 與快照年齡"
+else ng 3i "互動 /usage：端點 200 時用量條 $(grep -c '42%' <<<"$IA") 處、429 時 last-known $(grep -c 'last-known' <<<"$I429") 處、錯誤訊息 $(grep -c '錯誤' <<<"$I429") 處；GET /usage 共 $((G1-G0)) 次"; fi
+if grep -q 'bigdata' <<<"$IA" && grep -Eq '24 小時|24h' <<<"$IA"; then ok 4i "互動 /usage breakdown 列出 bigdata 並標示視窗"
+else ng 4i "互動 /usage：breakdown 列出 bigdata $(grep -c bigdata <<<"$IA") 處、視窗標示 $(grep -Ec '24 小時|24h|7 天|7d' <<<"$IA") 處"; fi
+if [ -n "$IA" ] && [ "$IA" = "$IB" ] && grep -q 'Usage credits' <<<"$ID"; then ok 5i "互動 /cost 與 /usage 輸出相同；/usage-credits 印出說明"
+else ng 5i "互動 /cost 與 /usage 輸出$([ "$IA" = "$IB" ] && echo 相同 || echo 不同)；/usage-credits：$(head -1 <<<"$ID")"; fi
+[ "$IA" = "$IC" ] && info 5i "/stats 與 /usage 相同" || info 5i "/stats 與 /usage 不同（FR-081-06 要求為別名）：$(head -1 <<<"$IC")"
 
 exit $fail
