@@ -1,5 +1,12 @@
 use serde_json::Value;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
+
+/// 印出詢問；供 `stdin_gate::ask_line` 在移走先前輸入之後呼叫（D-149）。
+pub(crate) fn show_question(question: &str) -> std::io::Result<()> {
+    let mut out = std::io::stdout();
+    write!(out, "{question}")?;
+    out.flush()
+}
 
 /// True when stdin is a TTY whose ECHO flag is currently cleared. The
 /// interactive session keeps ECHO enabled (D-018), so this normally returns
