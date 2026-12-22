@@ -1996,7 +1996,7 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 { "permissions": { "defaultMode": "acceptEdits", "additionalDirectories": ["/srv/shared-docs"] } }
 ```
 
-已知限制：路徑中的 `~` 不會展開；尚未提供 `--add-dir` 旗標，請改用 `additionalDirectories`（只讀取 user、managed 與自訂設定檔，專案層 settings 不採用）。
+已知限制：路徑中的 `~` 不會展開；`additionalDirectories` 只讀取 user、managed 與自訂設定檔，專案層 settings 不採用。只想在單次啟動開放目錄時，改用 `--add-dir`（見「--add-dir 開放額外工作目錄」）。
 
 （對應 D-066）
 
@@ -2128,3 +2128,24 @@ ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直
 不需要任何設定。
 
 （對應 D-082）
+
+### --add-dir 開放額外工作目錄（SA-015 / REQ-015）
+
+`--add-dir <目錄...>` 讓這次啟動的工作範圍加入其他目錄（含子目錄），效果等同在 settings 設定 `permissions.additionalDirectories`，但不寫入設定檔。
+
+```bash
+ommd --add-dir ../shared-lib                              # 互動模式，多開放一個目錄
+ommd --add-dir ../shared-lib /srv/docs --print "比較兩邊的 README"   # 一次多個目錄
+ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額外工作目錄
+```
+
+- 一個 `--add-dir` 可接多個目錄，也可以重複使用旗標。它會把後面的值都當成目錄，因此提示文字前要隔一個旗標（如上例的 `--print`）。
+- 相對路徑以啟動時的目錄解析，搭配 `--worktree` 也一樣。
+- 目錄不存在或無法讀取時略過，stderr 印一行 `ommd: warning: --add-dir: ignoring '<目錄>': …`，其餘目錄照常生效。
+- 範圍內的檔案仍受權限模式與 deny 規則限制。
+- 搭配 `--bare` 時，另外載入這些目錄的 `CLAUDE.md`、`AGENTS.md`（含 `.claude/` 下的同名檔）；沒有 `--bare` 時不載入。
+- `/permissions` 會分別列出來自 `--add-dir` 與 `additionalDirectories` 的目錄。
+
+已知限制：`acceptEdits` 對 Bash 檔案指令的自動放行仍只看目前目錄；`--background` 與 `--worktree` 併用時，相對路徑可能改以 worktree 解析，請用絕對路徑。
+
+（對應 SA-015）
