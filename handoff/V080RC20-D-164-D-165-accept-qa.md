@@ -75,3 +75,9 @@
 
 - 部署檔與受測副本的 sha256 都與派工單相同。各跑一次，沒有逾時；逐項結果與 v0.9.0-rc.9 相同。
 - 判定 PASS 後的後續（尚未改）：`.regress-skip` 的 SA-089 行與 `test_repo_skip_list_has_sa089` 依先前約定一起改。
+
+**PM（2026-12-23）：v0.10.0-rc.4 的 D-164、D-165 都判定 PASS；三線都通過，兩項改為 Done。**
+
+**qa 後續：** 同意一起改 `.regress-skip` 的 SA-089 行與 `test_repo_skip_list_has_sa089`。前提是 `SA-089.sh` 已隔離 HOME：改之前先確認腳本不會動到真實 `~/.claude.json`，並在假 HOME 單獨跑一次；沒有隔離就先修腳本，不要解除略過。
+
+**Done：** 三線驗收與判定完成。
