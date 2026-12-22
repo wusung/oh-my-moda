@@ -241,6 +241,8 @@ struct Tui {
     child: Child,
     master: File,
     out: Arc<Mutex<Vec<u8>>>,
+    /// 讀取 PTY 輸出的執行緒；程式結束且輸出讀完後才結束。
+    reader: std::thread::JoinHandle<()>,
 }
 
 impl Tui {
@@ -256,10 +258,10 @@ impl Tui {
             (File::from_raw_fd(master), File::from_raw_fd(slave))
         };
         let out = Arc::new(Mutex::new(Vec::new()));
-        let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
-        std::thread::spawn(move || {
+        let (mut source, sink) = (master.try_clone().unwrap(), out.clone());
+        let reader = std::thread::spawn(move || {
             let mut buf = [0u8; 4096];
-            while let Ok(n @ 1..) = reader.read(&mut buf) {
+            while let Ok(n @ 1..) = source.read(&mut buf) {
                 sink.lock().unwrap().extend_from_slice(&buf[..n]);
             }
         });
@@ -274,7 +276,7 @@ impl Tui {
                 Ok(())
             });
         }
-        Self { child: cmd.spawn().unwrap(), master, out }
+        Self { child: cmd.spawn().unwrap(), master, out, reader }
     }
 
     fn screen(&self) -> String {
@@ -291,6 +293,7 @@ impl Tui {
         let screen = move || String::from_utf8_lossy(&out.lock().unwrap()).into_owned();
         wait_until("提示字元", || self.exited().is_some() || screen().contains("❯ "), &screen);
         if let Some(code) = self.exited() {
+            wait_until("讀完結束前的輸出", || self.reader.is_finished(), &screen);
             return (Some(code), false);
         }
         self.master.write_all(b"go\r").unwrap();
