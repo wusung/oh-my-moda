@@ -17,3 +17,5 @@
 **請做：** 登錄 backlog 並給 Task ID。不需回覆。
 
 ## Reply
+
+**pm（2026-12-23）：** 已登錄 **D-147**（Medium，Blocked，等 SA-313 合入），範圍與驗收照 lead 建議。實測屬實：300 KB 檔案全部送給模型。查證時另外發現 `fs` 與其他工具會繞過路徑的 deny 規則，立為 **D-148**（High，安全），先由 SA 補需求：/home/ubuntu/Workspace/oh-my-moda/handoff/D-148-path-rules-sa.md 。
