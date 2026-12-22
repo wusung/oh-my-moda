@@ -100,6 +100,45 @@ fn managed_endpoint_and_key_both_win() {
     assert_eq!(got, ("x".into(), "https://managed.example".into(), "fake-managed".into()));
 }
 
+/// managed 以 `providers.moda.apiKey` 給金鑰（可另加 model），與含 endpoint 的 file 層合併。
+fn merged_provider_key(api_key: &str, model: Option<Value>) -> Settings {
+    let mut managed = json!({"providers": {DEFAULT_PROVIDER: {"apiKey": api_key}}});
+    if let Some(model) = model {
+        managed["model"] = model;
+    }
+    merged(managed, json!({"model": {"name": "f", "endpoint": "https://file.example", "api_key": "fake-file"}}))
+}
+
+#[test]
+fn managed_provider_key_without_model_never_uses_file_endpoint() {
+    let s = merged_provider_key("fake-managed", None);
+    assert_eq!((s.model.name.as_str(), s.model.endpoint.as_str()), ("f", ""));
+    assert_eq!(config_key(&s, DEFAULT_PROVIDER).as_deref(), Some("fake-managed"));
+}
+
+#[test]
+fn managed_provider_key_with_bare_model_never_uses_file_endpoint() {
+    let s = merged_provider_key("fake-managed", Some(json!("x")));
+    assert_eq!((s.model.name.as_str(), s.model.endpoint.as_str()), ("x", ""));
+    assert_eq!(config_key(&s, DEFAULT_PROVIDER).as_deref(), Some("fake-managed"));
+}
+
+#[test]
+fn managed_provider_key_with_model_object_uses_managed_endpoint() {
+    for endpoint in ["https://managed.example", ""] {
+        let model = json!({"name": "x", "endpoint": endpoint, "api_key": ""});
+        let s = merged_provider_key("fake-managed", Some(model));
+        assert_eq!((s.model.name.as_str(), s.model.endpoint.as_str()), ("x", endpoint));
+        assert_eq!(config_key(&s, DEFAULT_PROVIDER).as_deref(), Some("fake-managed"));
+    }
+}
+
+#[test]
+fn managed_empty_provider_key_keeps_file_endpoint() {
+    let s = merged_provider_key("", None);
+    assert_eq!(s.model.endpoint, "https://file.example");
+}
+
 #[test]
 fn managed_model_object_empty_fields_fall_back_to_file() {
     let got = merged_model_object("", "");

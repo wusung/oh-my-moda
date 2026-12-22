@@ -6,6 +6,7 @@
 //! 陣列串接去重（`fallbackModel` 例外：整體取代，REQ-174 FR-174-04）。
 //! managed 層不在此合併，由 `merge_and_validate` 依既有規則處理。
 use super::{FallbackParse, ModelSettings, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
+use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
 use anyhow::{Context, Result};
 use serde_json::{Map, Value};
@@ -107,20 +108,22 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         worktree: "worktree",
     }
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
-    overlay_model(&mut base.model, &managed.model);
+    overlay_model(&mut base.model, managed);
     overlay_permissions(&mut base.permissions, managed);
     base
 }
 
 /// 裸字串只覆蓋名稱；物件的空字串欄位視為未設，取 file 層。
-/// 例外：managed 給了 `api_key` 時，endpoint 只看 managed（未給＝空字串，走既有預設）。
+/// 例外：managed 給了金鑰（`model.api_key` 或 `providers.moda.apiKey`，同 `config_key` 的兩個來源）時，
+/// endpoint 只看 managed（未給＝空字串，走既有預設）。
 /// 專案設定檔可由 repo 內容控制，沿用其 endpoint 會把組織金鑰送往任意端點。
-fn overlay_model(base: &mut ModelSettings, managed: &ModelSettings) {
+fn overlay_model(base: &mut ModelSettings, settings: &Settings) {
+    let managed = &settings.model;
     if managed.from_bare_string || !managed.name.is_empty() {
         base.name = managed.name.clone();
         base.from_bare_string = managed.from_bare_string;
     }
-    if !managed.endpoint.is_empty() || !managed.api_key.is_empty() {
+    if !managed.endpoint.is_empty() || config_key(settings, DEFAULT_PROVIDER).is_some() {
         base.endpoint = managed.endpoint.clone();
     }
     if !managed.api_key.is_empty() {
