@@ -475,7 +475,7 @@ impl AgenticLoop {
         }
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
         let mut updated_input: Option<Value> = None; // REQ-043：prompt tool 的 updatedInput
-        match self.permission_gate(&tool_call.name, &tool_call.args).await {
+        match self.registered_tool_gate(&tool_call.name, &tool_call.args).await {
                 ToolPermission::Deny(msg) => {
                     guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                     if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
@@ -552,7 +552,7 @@ impl AgenticLoop {
             Ok((result_string, is_error))
         } else {
             // Add error as a tool message
-            let error_msg = format!("Tool {} not found", tool_call.name);
+            let error_msg = tool_error::missing_tool_message(&tool_call.name);
             guard.record(&tool_call.name, &tool_call.args, "tool not found");
             if render_tool_events {
                 crate::tool_render::render_tool_result(&error_msg, true);
@@ -894,7 +894,7 @@ impl AgenticLoop {
                         return Err(self.stop_after_tool_error(err, &tool_call_id, &mut messages, &mut turn_fallback, &guard, turn).await);
                     }
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
-                    match self.permission_gate(&tool_call.name, &tool_call.args).await {
+                    match self.registered_tool_gate(&tool_call.name, &tool_call.args).await {
                         ToolPermission::Deny(msg) => {
                             guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                             messages.push(tool_result_message(&tool_call_id, msg.clone(), true));
@@ -933,7 +933,7 @@ impl AgenticLoop {
                         }
                     }
 
-                    if self.plan_mode.get() == PermissionMode::Plan {
+                    if self.plan_mode.get() == PermissionMode::Plan && self.tools.contains_key(&tool_call.name) {
                         if is_readonly_tool(&tool_call.name, &tool_call.args) {
                         } else {
                             let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
