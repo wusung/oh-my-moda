@@ -174,6 +174,8 @@ done
 if grep -q 'ECHO-D036:hi' <<<"$outC" && grep -q '"name":"echo"' "$W/c.log" 2>/dev/null; then ok 5 "回覆含 ECHO-D036:hi，server 收到 tools/call echo（第 $try5 次嘗試）"
 else ng 5 "回覆或 server 紀錄不符"; echo "$outC" | tail -10; cat "$W/c.log" 2>/dev/null | tail -5; fi
 
+# 真實模型回 HTTP 429 時標出，供判讀（上面的 FAIL 可能是額度造成，不是產品）
+grep -qE 'HTTP 429|rate_limit_error' <<<"$outA$outB$outC" && echo "INFO 429 真實模型的 Run A／B／5 出現 HTTP 429"
 pkill -f "$W/srv.py" 2>/dev/null
 
 # Run D（127.0.0.1 stub，確定性）：stub 呼叫 t 的 slow；server 為 linger-noterm（不理會 stdin EOF、忽略 SIGTERM）

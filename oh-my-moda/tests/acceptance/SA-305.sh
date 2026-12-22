@@ -3,7 +3,9 @@
 # 範圍：AC-287-13（真實模型）與 65～128 字元的 MCP 工具名（lead 2026-12-22 裁決 3）。須經 moda_env.py 執行，模型與金鑰只由它注入；本腳本不讀不印金鑰。
 #   13a：D-036.sh Run A（個別工具版）的提示 10 次；13b：D-036 #5 的提示「call tool echo on server t with text hi」10 次（當初「看不到 server t」的那一句）。
 #   14：server 提供全名 65 與 128 字元的工具；閘道不拒絕請求，模型實際呼叫成功。
-# 先以 127.0.0.1 stub 取得 tools 清單：有通用 mcp 工具（未含 SA-305 的版本）→ 全部 SKIP；不看版號。最多同時 2 個 session，避免 HTTP 429。
+# 先以 127.0.0.1 stub 取得 tools 清單：有通用 mcp 工具（未含 SA-305 的版本）→ 全部 SKIP；不看版號。最多同時 2 個 session。
+# HTTP 429：每個請求最多重試 3 次（CLAUDE_CODE_MAX_RETRIES）；仍是 429 的 session 不列入判定，該條件沒有其他失敗時記 SKIP（不記 PASS）。
+#   累計 4 個 session 因 429 失敗就不再跑其餘 session，避免持續占用額度與回歸鎖。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -68,7 +70,10 @@ else ng 0 "tools 清單缺 65 或 128 字元的工具：$(grep '^mcp__' "$W/tool
 PA='Call these tools in order, one call per step: (1) ListMcpResourcesTool with input {"server":"t"}. (2) mcp__t__echo with input {"text":"one"}. (3) mcp__t__echo with input {"text":"two"}. (4) ReadMcpResourceTool with input {"server":"t","uri":"res://d036"}. (5) mcp__t__boom with input {}. Do not use tools of server lz. Then print every tool result verbatim.'   # 與 D-036.sh Run A 的 PA 相同，改一處要改兩處
 PC='call tool echo on server t with text hi'
 one() { # one <標籤> <設定檔> <提示>
-  timeout 100 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/$2" --output-format stream-json --verbose --max-turns 12 "$3" </dev/null >"$W/$1.out" 2>"$W/$1.err"; echo $? > "$W/$1.rc"; }
+  if [ "$(find "$W" -name '*.hit429' | wc -l)" -ge 4 ]; then echo "HTTP 429 太多，未執行" >"$W/$1.err"; : >"$W/$1.out"; echo 1 >"$W/$1.rc"; return; fi
+  CLAUDE_CODE_MAX_RETRIES=3 timeout 100 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/$2" --output-format stream-json --verbose --max-turns 12 "$3" </dev/null >"$W/$1.out" 2>"$W/$1.err"; echo $? > "$W/$1.rc"
+  if is429 "$1"; then : > "$W/$1.hit429"; sleep "${SA305_BACKOFF:-60}"; fi; }
+is429() { [ "$(cat "$W/$1.rc")" != 0 ] && grep -qE 'HTTP 429|rate_limit_error' "$W/$1.out" "$W/$1.err"; }   # 這次 session 因 429 失敗
 # good <標籤> <工具全名> <文字>：模型以該名稱呼叫、server 收到、同一個呼叫的 tool_result 是 echo 結果且不是錯誤
 good() { grep '^{' "$W/$1.out" | jq -es --arg n "$2" --arg t "$3" '[.[]|.message.content[]?] as $c | [$c[]|select(.type=="tool_use" and .name==$n and .input.text==$t)|.id] as $ids
   | any($c[]; .type=="tool_result" and (.tool_use_id as $u|$ids|index($u)) and (.is_error|not) and (.content|tostring|contains("ECHO-D036:"+$t)))' >/dev/null 2>&1 && grep -qx "CALL ${2#mcp__t__} $3" "$W/${4:-$1}.log"; }
@@ -79,13 +84,19 @@ worker $(seq 1 2 $N) & P1=$!
 { one long long.json "Call these two tools in order, one call per step: (1) mcp__t__$L65 with input {\"text\":\"n65\"}. (2) mcp__t__$L128 with input {\"text\":\"n128\"}. Then print every tool result verbatim."; worker $(seq 2 2 $N); } & P2=$!
 wait $P1 $P2
 
-ga=0; gc=0; ba=""; bc=""
+ga=0; gc=0; ba=""; bc=""; ra=0; rc4=0
 for i in $(seq 1 $N); do
-  if good "a$i" mcp__t__echo one && good "a$i" mcp__t__echo two; then ga=$((ga+1)); else ba+=" $(why "a$i")"; fi
-  if good "c$i" mcp__t__echo hi; then gc=$((gc+1)); else bc+=" $(why "c$i")"; fi
+  if good "a$i" mcp__t__echo one && good "a$i" mcp__t__echo two; then ga=$((ga+1)); elif is429 "a$i"; then ra=$((ra+1)); else ba+=" $(why "a$i")"; fi
+  if good "c$i" mcp__t__echo hi; then gc=$((gc+1)); elif is429 "c$i"; then rc4=$((rc4+1)); else bc+=" $(why "c$i")"; fi
 done
-[ $ga = $N ] && ok 13a "Run A 的提示 $ga/$N 次都以 mcp__t__echo 呼叫成功（one、two）" || ng 13a "Run A 的提示 $ga/$N 次成功；未成功：$ba"
-[ $gc = $N ] && ok 13b "「$PC」$gc/$N 次都以 mcp__t__echo 呼叫成功" || ng 13b "「$PC」$gc/$N 次成功；未成功：$bc"
+echo "INFO 429 因 429 失敗的 session：$(find "$W" -name '*.hit429' | wc -l) 個；出現過 429 的：$(grep -lE 'HTTP 429' "$W"/*.err 2>/dev/null | wc -l) 個"
+if [ $ga = $N ]; then ok 13a "Run A 的提示 $ga/$N 次都以 mcp__t__echo 呼叫成功（one、two）"
+elif [ -z "$ba" ]; then skip 13a "$ra 次因 HTTP 429 沒有結果，無法判定；其餘 $ga 次都成功"
+else ng 13a "Run A 的提示 $ga/$N 次成功（429：$ra 次）；未成功：$ba"; fi
+if [ $gc = $N ]; then ok 13b "「$PC」$gc/$N 次都以 mcp__t__echo 呼叫成功"
+elif [ -z "$bc" ]; then skip 13b "$rc4 次因 HTTP 429 沒有結果，無法判定；其餘 $gc 次都成功"
+else ng 13b "「$PC」$gc/$N 次成功（429：$rc4 次）；未成功：$bc"; fi
 if good long "mcp__t__$L65" n65 && good long "mcp__t__$L128" n128; then ok 14 "閘道接受全名 65、128 字元的工具，模型呼叫兩者都成功"
+elif is429 long; then skip 14 "因 HTTP 429 沒有結果，無法判定"
 else ng 14 "65：$(good long "mcp__t__$L65" n65 && echo 成功 || echo 失敗)、128：$(good long "mcp__t__$L128" n128 && echo 成功 || echo 失敗)；$(why long)｜$(tail -3 "$W/long.err" | cut -c1-300 | tr '\n' ' ')"; fi
 exit $fail
