@@ -166,6 +166,17 @@ struct PtyRun {
 /// write `input` immediately, and collect output until the child exits or
 /// the deadline passes.
 fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[u8]) -> PtyRun {
+    run_under_pty_replying(tag, args, extra_env, input, None)
+}
+
+/// 同 [`run_under_pty`]；`reply` 為 `(詢問文字, 回答)`：畫面出現詢問後才送出回答（D-149：先打的字不算答案）。
+fn run_under_pty_replying(
+    tag: &str,
+    args: &[&str],
+    extra_env: &[(&str, &str)],
+    input: &[u8],
+    mut reply: Option<(&str, &[u8])>,
+) -> PtyRun {
     let home = isolated_dir(&format!("{tag}-home"));
     let sessions = isolated_dir(&format!("{tag}-sessions"));
 
@@ -265,6 +276,9 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
             let n = libc::read(master, buf.as_mut_ptr() as *mut _, buf.len());
             if n > 0 {
                 out.extend_from_slice(&buf[..n as usize]);
+                if let Some((_, answer)) = reply.take_if(|(ask, _)| find_subslice(&out, ask.as_bytes()).is_some()) {
+                    assert_eq!(libc::write(master, answer.as_ptr().cast(), answer.len()), answer.len() as isize);
+                }
                 continue;
             }
             let mut status: libc::c_int = 0;
@@ -630,11 +644,12 @@ fn ac200_07_user_mode_keeps_y_n_prompt() {
     ];
     let (port, _reqs) = start_scripted_mock(script, Duration::ZERO);
     let env = mock_env(&format!("http://127.0.0.1:{port}"));
-    let run = run_under_pty(
+    let run = run_under_pty_replying(
         "ac05b",
         &["--interactive", "--permission-prompts", "user"],
         &env_refs(&env),
-        b"go\ny\n/exit\n",
+        b"go\n",
+        Some(("Allow this action? [y/n]: ", b"y\n/exit\n")),
     );
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
     assert!(
