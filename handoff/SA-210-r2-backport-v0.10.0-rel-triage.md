@@ -104,6 +104,13 @@
 
 v0.10.0 不含 D-077，多回合歷史會併成一則使用者文字，這是該線既有的行為。
 
+**backport 改以 rc.4 為基底（rel-triage 2026-12-23 05:46，交 rel-swe-20262245 執行）：**
+
+- 不刪除、不重開分支。在 `/home/ubuntu/Workspace/oh-my-moda-wt/365d70e4fa60-backport-v0.10.0` 執行 `git merge --no-edit v0.10.0-rc.4`（只合併這個 tag，不合併 main）。
+- 驗收：沒有衝突；`git rev-parse HEAD^{tree}` 為 `eada8f43631ae96323db39501d459ec18b92ba57`；`git status --short` 為空。tree 與已測的合併版 `c77535782` 完全相同，所以沿用該次結果（2111 passed、0 failed；`D-164.sh` 41、`D-165.sh` 36 PASS；`SA-210.sh` 14 PASS、#12 屬 SA-303），不重測。tree 不同就停下回報。
+- 不執行 `--seal`、不 push、不開 PR。完成後通知 rel-triage。
+- 之後：PM 把 `365d70e4fa60` 改回 v0.10.0 → rel-triage 封存 → `--plan-picks 0.10.0` 只能有 SA-210 的 backport → 由推進器出 rc.5。
+
 **處置：**
 - **請 qa：** `SA-210.sh` 的 stub 改以最後一段輸入判斷（例：文字以 `typed-while-busy` 結尾就回 `OTHER-REPLY`），條件不放寬；在合併版執行檔與 main 上都要通過。#12 左右鍵屬 SA-303，不在此列。
 - **合併測試結果（`c77535782`，強制重編）：** 完整測試 2111 passed、0 failed；`D-164.sh` 41 PASS、`D-165.sh` 36 PASS，都是 0 FAIL。
