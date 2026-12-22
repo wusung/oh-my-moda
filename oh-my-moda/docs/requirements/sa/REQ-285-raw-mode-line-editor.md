@@ -1,6 +1,6 @@
 # REQ-285：互動輸入 raw-mode line editor（取代 D-018 cooked mode）
 
-**狀態：** 草案（2026-12-20，SA；backlog SA-303，P1；PM 1bed54ae0）
+**狀態：** 已採用（PM 2026-12-20，51d2b8046；backlog SA-303，P1）。2026-12-23 增列 FR-285-01 的例外（PM 核准）
 
 ## 功能描述
 互動模式的輸入層改為 raw mode 逐鍵讀取，由 ommd 自行回顯與編輯，取代 D-018 的 cooked mode 紀律（終端全程 ICANON＋ECHO，由核心 line discipline 回顯與處理 backspace）。cooked mode 下程式在 Enter 前收不到任何按鍵，Tab、↑↓、Esc 都無法處理，擋住 SA-135（REQ-126 參數 Tab 補全）、SA-143（type-to-filter）與 SA-304（REQ-286 互動選單）。
@@ -24,6 +24,12 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：
 
 ## 功能需求 (FR)
 - FR-285-01（raw mode 範圍）：stdin 為 TTY 的互動模式，在顯示輸入提示期間把終端切為 raw（關 ICANON、ECHO；ISIG 處置由 Lead 定，但 Ctrl-C 語意須符合 FR-285-06）。非 TTY stdin（管線、`-p`）維持現行整行讀取與 D-020 行為，不進 raw mode。
+  - **例外（ommd 自訂，PM 2026-12-23 核准）**：放不下固定底部區的終端維持整行輸入。
+    - 只限 #598 不啟用底部區的情況：小於 20 欄或 10 列、讀不到終端大小、`TERM` 未設或為 `dumb`。不得擴大適用範圍。
+    - 只免除逐鍵讀取，即 AC-285-01、02、04、06、07、09。其餘條文照常適用，包括離開時還原終端（FR-285-08）與已輸入的內容不遺失。
+    - D-149 的規則照樣適用：詢問出現之前打的字不得當成答案。
+    - 終端放大到放得下時，恢復底部區與逐鍵輸入。大小來回改變時，已輸入的內容不得遺失，包括還沒按 Enter 的部分。
+    - 理由：這是極小終端的後備方式，不影響一般使用；另做一套沒有底部區的逐鍵輸入，成本不成比例。
 - FR-285-02（逐鍵回顯）：每個可列印字元輸入後立即由 ommd 回顯在提示後方，不等 Enter；Enter 送出整行並換行。
 - FR-285-03（backspace 與 UTF-8）：輸入緩衝以 Unicode 字元（grapheme 粗略即可，至少 code point）為單位；Backspace（`0x7f` 與 `0x08`）刪除游標前一個完整字元，螢幕同步抹除該字元的顯示寬度（CJK 全形寬 2）。不得留下半個多位元組序列；D-020 的「無效 UTF-8 整行丟棄」在 raw 路徑不再發生（不完整序列等待後續位元組，逾時或遇控制鍵時丟棄該不完整序列）。
 - FR-285-04（type-ahead）：模型輸出或工具執行期間使用者輸入的按鍵不得遺失、不得在輸出中重複回顯、不得與模型輸出交錯破壞畫面；下一個提示出現時，已輸入內容原樣出現在輸入緩衝（含尚未按 Enter 的部分）。已按 Enter 的整行依序成為後續輸入（保留 FR-154-04 語義與 `ac154_multi_line_pretype_in_order`）。預先輸入上限沿用 `PRETYPE_BUFFER_MAX`（NFR-154-04）。
@@ -56,8 +62,18 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：
 - AC-285-09（未支援按鍵不污染）：輸入 `ab`、↑、Tab、Esc、`c`、Enter → 假端點收到 `abc`（不得含 `[A`、`\t`、`\x1b`）。
 - AC-285-10（非 TTY 不變）：`printf '2+3=?\n' | ommd` 與 `ommd -p '2+3=?'` 行為與現行相同（不輸出 `ESC[?2004h`、不改 termios）；D-020 非 TTY 無效 UTF-8 仍為明確錯誤 exit 1。
 - AC-285-11：`d018_input_echo.rs` 的 4 個測試依 AC-285-01／02／04／08 改寫（測試檔可更名為 `req285_*`，PR 說明列出對應），`cargo test --workspace` 全綠。
+- AC-285-12（例外的範圍）：PTY 分別設為 19 欄×24 列、80 欄×9 列、0×0（讀不到大小），以及 80×24 但 `TERM` 未設、`TERM=dumb` → 不顯示底部區；輸入 `2+3=?` 後按 Enter，假端點收到一次含 `2+3=?` 的請求。對照：20 欄×10 列且 `TERM=xterm-256color` → 有底部區，AC-285-01 通過。
+- AC-285-13（大小來回改變）：每次以 `TIOCSWINSZ` 改變大小並送出 SIGWINCH，等畫面更新後再繼續輸入。
+  - (a) 80×24 輸入 `ab`（不按 Enter）→ 改為 80×9，輸入 `cd` → 改回 80×24，輸入 `ef` 後按 Enter → 假端點只收到一次請求，內容為 `abcdef`。改回後、輸入 `ef` 之前，底部區已顯示 `abcd`。
+  - (b) 從 80×9 開始輸入 `ab` → 改為 80×24，輸入 `c`、Backspace、`d` 後按 Enter → 收到 `abd`，且 `d` 在按 Enter 前已顯示。
+  - (c) 80×24 輸入 `ab` → 改為 80×9，直接按 Enter → 收到 `ab`。
+  - (d) 模型回應期間重做 (a) → 回合結束後的下一次請求為 `abcdef`，沒有遺失或重複。
+  - (e) 以 `你好` 取代 `ab` 重做 (a) → 內容完整，沒有無效 UTF-8 警告。
+- AC-285-14（例外中的終端還原）：80×9 啟動，以及 80×24 啟動後改為 80×9，各以 `/exit`、stdin EOF、SIGTERM 與測試用 panic 結束 → termios 與啟動前相同，輸出最後含 `ESC[?2004l`。
+- AC-285-15（例外中的核准詢問，D-149）：80×9，回合進行中先輸入 `y` 並按 Enter，之後才出現核准詢問 → 命令不執行，詢問仍在等待；詢問出現後輸入 `y` 並按 Enter → 執行。先輸入的 `y` 依 D-149 保留為下一則訊息的輸入。
 
 ## 相依
+- D-149（核准詢問只採用詢問出現後的輸入）、D-150（PTY 測試輔助）：須先合入 main。
 - D-018（被取代的 cooked mode 合約）、D-020（無效 UTF-8 處理）、REQ-154（互動渲染 FR-154-04/05）。
 - REQ-201（bracketed paste 折疊；本 REQ 提供貼上界定，折疊顯示屬 REQ-201）。
 - 被本 REQ 擋住：REQ-286（SA-304）、REQ-126（SA-135）、SA-143。
@@ -92,3 +108,4 @@ graph LR
 ## 變更紀錄
 - 2026-12-20：初版（依 PM backlog 1bed54ae0、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-135-prereq-pm.md）。
 - 2026-12-20：PM 採用（backlog 51d2b8046，SA-303）；OQ-3 已裁決，FR-285-07／AC-285-07 移除有內容時的 Ctrl-D 行為。
+- 2026-12-23：FR-285-01 增列例外：放不下固定底部區的終端維持整行輸入（PM 核准，/home/ubuntu/Workspace/oh-my-moda/handoff/SA-303-gap-after-598-pm.md Reply 第 1 點）。新增 AC-285-12～15；Lead 裁決 OQ-2 的「整個 session 保持 raw」不適用於此例外。狀態改為已採用。

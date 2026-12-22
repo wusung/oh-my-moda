@@ -23,7 +23,7 @@ ommd 現在 PreToolUse hook 失敗一律阻擋（fail-closed），與 CC 相反�
 | `onFailure` 欄位 | 不認得；`HookCommand` 只有 `type`、`command`，未知欄位被 serde 靜默丟掉 | `crates/oh-my-moda-config/src/settings.rs:411-420` |
 | PreToolUse 失敗（非 0／2 exit、無法啟動、逾時） | 阻擋（Deny），原因為 `hook failed with exit code N: <stderr>` | `hook.rs:22`、`:141-144`、`:233-239` |
 | Stop 失敗 | stderr 印 `warning: Stop hook failed (...); ignoring`，照常停止 | `hook.rs:178-184` |
-| 逾時 | 所有 hook 共用固定值，不能個別設定；預設值與 `timeout` 欄位由 D-112 處理，規格見 REQ-004 FR-004-06 | `hook.rs` 的 `HOOK_TIMEOUT` |
+| 逾時 | 依 REQ-004 FR-004-06：預設值依事件與類型而定，每個 hook 可用 `timeout`（秒）覆寫。D-112（PR #604）合入後生效 | `crates/oh-my-moda-hooks/src/hook/timeout.rs` |
 
 ## Claude Code 行為（來源）
 
@@ -301,3 +301,4 @@ flowchart LR
   - 寫回裁決：OQ-1＝A（`-p` 不印、互動模式顯示 `<hook name> hook failed`，寫入 FR-145-02 與 AC-145-06）；OQ-2 SA-146 Superseded，試跑成果不採用。
   - 一併收錄 Lead 的 OQ-3 裁決：擋在 config 載入層。
 - 2026-12-22：逾時的現況與測試方式改指 D-112／REQ-004 FR-004-06（PM 指示）。FR 未變更，`onFailure` 語意不變。
+- 2026-12-22（SA；PM 指示）：現況表的逾時改為引用 REQ-004 FR-004-06（D-112）。

@@ -37,9 +37,9 @@
 **Received／完成：** qa，2026-12-22。開工時 repo `c6000cdb7`、`wc -l AGENTS.md`＝45；部署版 `05f4f5c8d`（oh-my-moda-cli 0.9.0-rc.4）。
 
 **結論**
-- D-117：依賴專案層免核准的腳本只有 `SA-267.sh`（情境 1e、1f），已改寫並提交 `21c04b256`。改寫前後都是 10 項 PASS、rc=0。
+- D-117：依賴專案層免核准的腳本只有 `SA-267.sh`（情境 1e、1f），已改寫並提交 `21c04b256`。改寫前後都是 9 項 PASS、0 FAIL、rc=0。
 - 沒有腳本以「驗證專案層權限模式」為目的，無需 lead 裁決。AC-293-12 目前也沒有任何腳本涵蓋，D-117 驗收時要新寫。
-- D-114：39 支驗收腳本會受影響或需確認，另有 4 支 `scripts/` 腳本（表二）。
+- D-114：49 支驗收腳本會受影響或需確認，另有 4 支 `scripts/` 腳本（表二）。
 
 ### 表一：D-117
 
@@ -47,7 +47,7 @@
 
 | 腳本 | 設定層 | 受影響 | 處置 | 重跑結果 |
 |---|---|---|---|---|
-| SA-267（1e on-project、1f prio） | 專案層 `.claude/settings.json` 的 `permissions.mode` | **是** | 專案檔只留 `mcpEventSubscriptions`；兩情境改用 `--permission-mode bypassPermissions`；斷言未改 | 前 10 PASS／後 10 PASS，rc=0 |
+| SA-267（1e on-project、1f prio） | 專案層 `.claude/settings.json` 的 `permissions.mode` | **是** | 專案檔只留 `mcpEventSubscriptions`；兩情境改用 `--permission-mode bypassPermissions`；斷言未改 | 前 9 PASS／後 9 PASS，rc=0 |
 | SA-267 其餘情境、D-050、D-057、D-058、D-063、SA-039、SA-203、SA-253、SA-254 | 假 HOME 的使用者層（部分另加旗標） | 否 | 不改 | — |
 | D-025、D-034（含 PascalCase）、D-060、SA-137、SA-180（`"Auto"`） | `--settings <檔>`（部分另加旗標） | 否（前提見下方說明 2） | 不改 | — |
 | BOOT-3、D-009、D-023、D-028、D-032、D-035、D-036、D-038、D-040、D-051、D-052、D-059、D-066、OMMD-UTF8-ERROR、REBRAND-oh-my-jet-1、SA-043、SA-060-swe-ommd-handoff-location-defect、SA-060-swe-ommd-verify-fail、SA-091、SA-093、SA-100、SA-117、SA-133、SA-153、SA-172、SA-196、SA-200、SA-201、SA-210、SA-240、SA-242、SA-245、SA-252、SA-255、SA-271、SA-272 | 旗標 `--permission-mode`／`--permission-prompts` | 否 | 不改 | — |
@@ -124,5 +124,7 @@
 **給 D-114 的建議**
 1. 改寫時在各腳本的 ommd 呼叫加 `--trust-workspace`，或在清 env 之後 export `OMMD_TRUST_WORKSPACE=1`。只在 `regress-acceptance.sh` 設環境變數不夠，A 區多數腳本會清掉它。部署版尚無此旗標，應在 D-114 合入時一起改。
 2. 另一個 `-p` 的連帶影響：SA-172（AC-172-04）把 `allow` 寫在專案層。FR-293-10 生效後該規則在未信任資料夾會被忽略，測試仍 PASS，但驗不到「allow 不穿透」，也要加信任。
+
+**裁決完成：**（lead 2026-12-22）接受本單結果，SA-267 的 diff 已核對，斷言未放寬。(1) `--settings` 算命令列來源，不算專案層。(2) `--bg` 加 `-p` 適用 FR-293-10。(3) 純命令列參數錯誤早於信任判定，維持 rc=2。其餘未寫明處交 PM：/home/ubuntu/Workspace/oh-my-moda/handoff/D-114-D-117-clarify-pm.md 。腳本改寫隨 D-114 一起做，qa 目前沒有後續工作。
 
 **與步驟的差異：** SA-267 用 Python 腳本做精確字串替換（每處先確認只出現一次），不是用 Edit 工具；命中的腳本以 rg／sed 讀相關段落，未逐支讀全文。

@@ -21,7 +21,7 @@
 - FR-081-03：系統必須實作 Prompt cache 行：requests、命中率、misses（含最後 miss 時間與 recache tokens）、expected rebuilds、warm/cold 與 TTL；無 API cache 回報時顯示 `no prompt caching reported by the API`。
 - FR-081-04：訂閱方案下必須顯示 plan usage bars（5 小時/7 天視窗），rate limit 時顯示最後已知數據＋`Showing last-known usage`（限 60 分鐘內）並支援 `r` 重試。
 - FR-081-05：plan usage breakdown：按資源（skill/subagent/plugin/MCP server）歸因近期用量，列出 share ≥10% 者，並給出對應建議；`d`/`w` 切換 24h/7d；數字標明為本機近似。
-- FR-081-06：`/cost`、`/stats` 必須為 `/usage` 別名；`/usage-credits` 於非互動模式不得送出請求（印出提示即止）。
+- FR-081-06：`/cost`、`/stats` 必須為 `/usage` 別名；`/usage-credits` 於非互動模式（`-p`）不可用，印 `/usage-credits isn't available in this environment.`，不送出請求（照 CC，依 REQ-296 FR-296-03；PM 2026-12-22 裁決 OQ-1）。
 - FR-081-07：`/clear` 後 Session 區塊歸零；statusline 的 `cost.*` 欄位與本指令一致。
 
 # 非功能需求 (NFR)
@@ -34,7 +34,7 @@
 - AC-081-02：`modelPricing` 設 0.5 折後，同一會話的 Estimated cost 顯示為 list-price 的 50% 且標註 `configured rates`。
 - AC-081-03：模擬 usage 端點 429 且本機有 30 分鐘內快照 → 顯示 Last-known 區塊與快照年齡；無快照 → 顯示明確錯誤而非空白。
 - AC-081-04：設定一個已知高用量 MCP server 後，breakdown 列含該 server 且 share ≥10% 的行被列出；按 `d`/`w` 可切換視窗。
-- AC-081-05：`/cost` 輸出與 `/usage` 相同內容；非互動 `claude -p "/usage-credits"` 不送出任何網路請求（以 mock 驗證）。
+- AC-081-05：`/cost` 輸出與 `/usage` 相同內容；非互動 `ommd -p "/usage-credits"` 不送出任何網路請求（以 mock 驗證），輸出為 FR-081-06 的不可用訊息，結束碼 0（輸出文字於 SA-318 驗收）。
 
 # 相依
 - REQ-070-setup-token-command / REQ-064-auth-command（方案與認證狀態來源）。

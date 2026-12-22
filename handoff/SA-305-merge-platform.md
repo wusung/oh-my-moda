@@ -1,39 +1,60 @@
 **Task ID:** SA-305
-**PR:** #577 https://github.com/wusung/oh-my-moda/pull/577
-**分支：** SA-305-swe-20262147
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262147
-**Head：** 7636521c096f7bb7572c8db0e212ecbe852611f0
-**標題：** SA-305: MCP tools/list 接線，每個 server 工具以 mcp__server__tool 個別工具提供
-**開立：** task_pr.py 2026-12-22 13:41:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #605 https://github.com/wusung/oh-my-moda/pull/605
+**分支：** SA-305-swe-20262211
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262211
+**Head：** ea891abed665959e60ab59fb6c1b16cd1110b46d
+**標題：** SA-305: MCP 工具分頁、命名、衝突、list_changed 與 resources 工具
+**開立：** task_pr.py 2026-12-22 22:04:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-305: MCP tools/list 接線，每個 server 工具以 mcp__server__tool 個別工具提供
+**Task ID：** SA-305（剩餘範圍，REQ-287）
+**分支：** SA-305-swe-20262211
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262211
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-305-swe-20262211.md
+**Commits（main..HEAD）：**
+- ea891abed SA-305: 還原 loop_.rs 模組化基準為 main 的值，修正合併後 lint 超標
+- 67414b1dd Merge branch 'main' into SA-305-swe-20262211
+- bb2adfbb6 SA-305: MCP 工具分頁、命名、衝突、list_changed 與 resources 工具
 
-Task ID: SA-305
-分支：SA-305-swe-20262147
-Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262147/oh-my-moda
-PR：#577（同一張 PR 更新，重新 review）
+補齊 REQ-287 剩餘範圍：每個 MCP server 的工具以 `mcp__<server>__<tool>` 完整、可預期地提供給模型。
 
-本次修正與原因：
-- PR #577 review agent FAIL（head f75f9095f，見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-305-verify-fail.md §「重驗：PR #577 review agent FAIL」）：宣稱 loop_.rs 非測試程式碼呼叫 `mcp_permission::mcp_rule_decision`，而 `mod mcp_permission` 僅於 `#[cfg(test)]` 宣告，導致 `cargo check` 編譯失敗。本次複查判定為誤判：本分支已在 loop_.rs:1164 以非 `#[cfg(test)]` 方式宣告 `mod mcp_permission`（定義 crates/oh-my-moda-agent/src/loop_/mcp_permission.rs），`cargo check --workspace` 與 `cargo check --workspace --tests` 皆 exit 0；不需改程式碼，僅補寫 swe 筆記說明複查結果與根因（docs/notes/swe/SA-305.md §2026-12-22 swe-20262191，與修正同一個 commit 7636521c0）。
-- 僅修本任務的問題；不實作退回檔或驗收檔註明屬其他任務／阻塞於其他 REQ 的條件。
+## 本次修正（CI run 51066010205，job=lint）
+- **原因**：前一輪把 `loop_.rs` 的模組化基準由 1174 下修到 1164；併入 main（D-106 增加 6 行）後該檔為 1170 行，module_lint 失敗。
+- **修正**：併入 main（無衝突），基準還原為 main 的 1174。本任務對該檔是淨增 4 行，不應下修。產品程式碼沒有改動。
+- lint job 的其他步驟：gitleaks、doc-refs、bash_lint 本機通過；clippy 本機禁跑，由 CI 判定。
 
-git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262147 log --oneline main..HEAD：
-7636521c0 SA-305: 複查 PR #577 review agent FAIL（head f75f9095f）為誤判，本地驗證皆通過並補寫 swe 筆記（swe-20262191）
-f75f9095f SA-305: 拆 plugin run 函式為 build_plugin_agent 輔助函式，修 module_lint 單一函式行數超標
-6b98cab25 SA-305: plugin 命令補呼叫 register_mcp_tools，修 /plugin 路徑不註冊 mcp__<server>__<tool> 個別工具（review agent FAIL）
-58035ed6e SA-305: 修正 CI lint module 模組化違規（拆 mcp__ 決策與 Bash 前置拒絕至子模組）
-0bc8f954e SA-305: 補寫 swe 筆記（2026-12-21 swe-20262154）
-7e7abcacf SA-305: 解決與 main 的合併衝突（device_code_flow.rs）
-65869d864 SA-305: MCP tools/list 接線，每個 server 工具以 mcp__server__tool 個別工具提供
+## 行為變更
+- **通用 `mcp` 工具移除**，模型不再看到它；resources 改由 `ListMcpResourcesTool`、`ReadMcpResourceTool` 提供（至少一個 server 連上才有）。`/mcp`、`ommd mcp` 不變；`--tools mcp` 仍接受但沒有作用。
+- **命名正規化**：`A-Z a-z 0-9 _ -` 以外的字元換成 `_`，呼叫 server 時仍用原名。
+- 正規化後同名的工具全部不註冊，stderr 說明衝突。
+- 移除 64 個工具的數量上限，改限制名稱長度：`/v1/messages` 128、`/chat/completions` 64。
+- `tools/list` 取完所有分頁，整體受 `MCP_TIMEOUT` 限制（原本誤用 `MCP_TOOL_TIMEOUT`，預設 600 秒）。
+- 收到 `notifications/tools/list_changed` 後，下一次模型請求前更新工具；失敗保留原清單。
+- 多個 server 平行啟動；送出的工具清單固定依名稱排序。
+- 權限規則：
+  - deny／ask 接受 `mcp__<server>`、`mcp__*`，以原名書寫也有效；裸名 deny 的工具不送給模型。
+  - allow 必須以 `mcp__<server>__` 起頭，且帶括號的 allow 不再放行；不生效的 allow 會印警告。
+- `--permission-prompt-tool` 改走 session 的 MCP 連線，接受正規化名稱。
+- `--restricted` 的 `allowedCommands` 現在也套用到個別工具。
+- MCP 工具回 `isError` 時，錯誤訊息包含 server 的文字。
 
-本地驗證（2026-12-22，worktree 路徑）：
-- cargo check --workspace：通過（exit 0，僅預有 warnings）
-- cargo check --workspace --tests：通過（exit 0）
-- cargo test --workspace --no-fail-fast：6 個測試失敗均為預先存在的 auth::tests::resolve_auth_source_* 與 oh-my-moda-cli --test auth_status 3 個測試，與 OMMD_AUTH_TOKEN 環境變數有關，與本 PR 無關；本分支未異動 crates/oh-my-moda-agent/src/auth 與 crates/oh-my-moda-cli/tests/auth_status.rs
-- module_lint.py --base $(git merge-base main HEAD)：MODULE-LINT OK 508
-- git merge-tree main HEAD：exit 0，無衝突，可直接合併
+## 測試
+- `sa305_mcp_tools.rs`：stub stdio server＋本機假端點的黑箱測試，修正前多數失敗。
+- 名稱長度兩種端點上限、權限規則與命名各有單元測試。
+- 改寫：依賴通用 `mcp` 工具的 agent 測試合併為 `mcp_session_test.rs`；`evaluate_mcp_rules_priority…` 的 allow 改為不帶括號（FR-287-09）。
 
-驗收條件（SA-305-merge-platform.md）：PR 開立、task_pr.py 寫 PR 紀錄 handoff/SA-305-merge-platform.md，推進器推 review 審查，pr-merge.sh 合併；合入前不直接執行 gh。
+AC-287-13（真實模型）留給 qa。
 
-**已合入：** PR #577 643e844337cca2a7b3884abcd67e11c5534b6e3a（pr_merge.py）
+結果：併入 main 後全套 147 個測試執行檔 2095 passed、0 failed、1 ignored；doctest exit 0；`MODULE-LINT OK`（`--base main`）。測試執行檔以 `cargo test --no-run` 編譯後平行執行；`sa201_paste_collapse` 有 2 個測試在本機高負載時逾時一次，重跑通過。clippy 由 CI 判定。
+
+## 主要檔案
+- `oh-my-moda-agent/src/tool/mcp/`：由單檔拆成命名、個別工具、resources、清單更新。
+- `oh-my-moda-mcp`：`paging.rs`（分頁）、`reader.rs`（通知）、`pool.rs`（每個 server 各自的鎖，才能平行啟動）。
+- `oh-my-moda-config`：`mcp_names.rs`（正規化）、`permission_rules/mcp.rs`（MCP 規則，自 `permission_rules.rs` 移出）。
+
+## 驗收條件
+AC-287-01～12 各有測試，對應表在交接單 Reply。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #605 2a608aca697dd50ce6747e9b00ea7aa639eff516（pr_merge.py）
