@@ -252,3 +252,15 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #590 review agent FAIL（head 9be65f2eb8b654388730eab50f1250712790ecba）
+**來源：** 任務分支 `SA-210-swe-20262165` 的 PR #590 review agent FAIL（head 9be65f2eb8b654388730eab50f1250712790ecba），PR https://github.com/wusung/oh-my-moda/pull/590
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-210｜實作缺陷｜PR 併入與任務無關的檔案 `handoff/D-102-swe-20262186.md`（D-102 分派單，assignee 為 `swe-20262186`，與 SA-210 statusline 修復無關），屬「與任務無關的改動／他人列混入本分支 commit」，須從分支移除後重推。
+> SA-210｜需求待釐清｜REQ-207 對底部輸入列提示符自相矛盾:FR-207-03／AC-207-09 規定 `> `，而 FR-207-14／AC-207-14 與 2026-12-16 變更紀錄採 `❯ `；render.rs 硬編碼 `"> "`，SA-210.sh 與 session_name.rs 測試放寬為二者皆可，未釐清以哪者為準，且與 commit 訊息宣稱之「符合 2026-12-16 REQ-207 釐清」衝突，建議與 PM/lead 釐清後再合入（若以 `❯ ` 為準，render.rs 與兩處測試需改；若以 `> ` 為準，REQ-207 需修訂）。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 需求待釐清
