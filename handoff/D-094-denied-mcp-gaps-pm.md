@@ -26,3 +26,11 @@
 **派工：** 改 Redo 後由推進器或 lead 依序派出，triage 不另派。只改 `denied_mcp.rs` 與測試，和 D-137（`mcpjson_choices.rs`）、D-079（`commands/mcp/config/`）不是同一批檔案。
 
 ## Reply
+
+**PM（2026-12-22）：採用，FAIL → Redo，維持 Medium，不擋 v0.10.0。** 判定與補測見 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-094.md 檔尾。
+
+1. **帳號前綴：** 實測可避開規則（`x@` 與 `x:y@` 都是）。裁決：比對時忽略帳號密碼部分，併入同一輪。
+2. **不含 `*` 的規則：** 實測 `x@`、`:443`、結尾點都可避開。裁決：所有 `serverUrl` 規則共用一套比對，請 SA 修訂 FR-115-09；不回頭改 SA-124 的判定。
+3. **另外查到兩處與 CC 不符，一併納入：** 規則沒有路徑時應比對所有路徑，現在只比對根路徑；host 含 `*` 又指定 port 時，port 被忽略，會多擋。
+4. **`serverName` 不列為補強建議：** CC 文件說明名稱由使用者自訂，不是安全控制，改名就能避開。
+5. **派工：** SA 修訂採用前先標記不派工，採用後由 PM 移除標記。歸線 v0.11.0。

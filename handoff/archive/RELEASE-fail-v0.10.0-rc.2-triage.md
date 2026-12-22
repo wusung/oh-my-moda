@@ -21,3 +21,5 @@
 - **處置：** 與 SA-210（v0.8.0、v0.9.0）同類，一併交 coordinator 撤銷封存：/home/ubuntu/Workspace/oh-my-moda/handoff/BACKPORT-stale-SA-210-coordinator.md。不建議照自動訊息「從新基底重開並 seal」，那會是空的 backport。
 - **結案條件：** `--plan-picks 0.10.0` 沒有 BACKPORT-REJECT。
 - **另一件事（不擋出版）：** d52280adc 對 auth/tests.rs、auth_status.rs 的測試修正，main 還沒有。原單 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-backport-v0.10.0-rel-swe-20262182.md 尚未完成。
+
+（release.sh 2026-12-22 23:37:43：v0.10.0-rc.2 出版 PASS，本單結案歸檔）
