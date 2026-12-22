@@ -46,7 +46,7 @@ pub async fn download_file(
     let base = access.endpoint.trim_end_matches('/');
     let url = format!("{}/files/{}/content", base, file_id);
 
-    let client = oh_my_moda_model::tls::client();
+    let client = oh_my_moda_model::tls::model_client(); // D-115：帶金鑰，不跟隨跨主機重新導向
     let response = client
         .get(&url)
         .header(
@@ -55,7 +55,10 @@ pub async fn download_file(
         )
         .send()
         .await
-        .map_err(|e| format!("{}: request failed: {}", file_id, e))?;
+        .map_err(|e| match oh_my_moda_model::tls::redirect_refused(&e) {
+            Some(refused) => format!("{}: request failed: {}", file_id, refused),
+            None => format!("{}: request failed: {}", file_id, e),
+        })?;
 
     if !response.status().is_success() {
         return Err(format!("{}: HTTP {}", file_id, response.status().as_u16()));

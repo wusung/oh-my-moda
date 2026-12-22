@@ -348,7 +348,10 @@ impl AnthropicModel {
         )
         .await
         .map_err(|_| anyhow::anyhow!("timed out fetching model list from {} after 10s", host))?
-        .map_err(|e| anyhow::anyhow!("failed to fetch model list from {}: {}", host, e))?;
+        .map_err(|e| match crate::tls::redirect_refused(&e) {
+            Some(refused) => anyhow::Error::new(refused),
+            None => anyhow::anyhow!("failed to fetch model list from {}: {}", host, e),
+        })?;
 
         let status = response.status();
         if !status.is_success() {

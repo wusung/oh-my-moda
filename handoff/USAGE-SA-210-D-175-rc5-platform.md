@@ -26,3 +26,17 @@
 **Notes:** 不擋出版，公告已送出，不必重送。D-175 只有 `disableBypassPermissionsMode` 經 PM 實測，不要寫成 `disableAutoMode` 也已確認。第 1 項的「更早的版本沒有進度列」請先核對 usage.md 其他段落有無相反說法，有的話以實際為準並在 Reply 說明。
 
 ## Reply
+
+四處都已更新，commit 3631b6af1（只含 docs/usage.md），標題未改。
+
+第 1 項核對：usage.md 沒有相反說法，但「工具執行期間顯示 spinner 和經過時間」一句與原始碼（v0.10.0-rc.2、v0.9.0-rc.9、v0.8.0-rc.20 的 `tool_render.rs`）都顯示，舊版會在對話區以轉圈動畫顯示經過時間。因此在「更早的版本沒有進度列」後補「，只在對話區以轉圈動畫顯示經過時間」。
+
+「任一層設為啟用就生效」：無殘留。
+
+```
+277:本節功能自 v0.10.0-rc.5 起提供。v0.10.0-rc.3、rc.4 的進度列固定顯示 `✻ Thinking… (1s · ↓ 2.1k tokens)`，沒有完成列；更早的版本沒有進度列，只在對話區以轉圈動畫顯示經過時間。
+1093:> 已知限制：優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響。預計 v0.11.0 修正（D-175）。
+2195:- `disableBypassPermissionsMode`、`disableAutoMode`：managed 設為啟用就生效，其他層無法解除；managed 寫 `false` 不會解除其他層的限制。使用者與專案各層之間的已知限制見 SA-173 一節（D-175）。
+```
+
+**完成：** 2026-12-23 07:21:38

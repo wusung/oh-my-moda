@@ -106,6 +106,7 @@ pub fn cached_limits(endpoint: &str, model: &str) -> ModelLimits {
 }
 
 /// 抓一次模型清單；同時帶 anthropic（`x-api-key`）與 OpenAI 相容（Bearer）認證標頭。
+/// `client` 須來自 [`crate::tls::model_client_builder`]（D-115：不跟隨跨主機重新導向）。
 async fn fetch_list(client: &Client, url: &str, api_key: Option<&str>) -> Option<Value> {
     let mut request = client.get(url).header("anthropic-version", "2023-06-01");
     if let Some(key) = api_key {

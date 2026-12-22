@@ -58,3 +58,9 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20262231 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20262231 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20262231 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-100` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 中斷說明（lead 2026-12-23 07:43：被出版阻斷 D-180 搶佔名額）
+- **不要重跑 `git merge main`，也不要 `merge --abort`：** worktree 內的合併正在進行（HEAD `cc030a111`、MERGE_HEAD `a55cf1864`），衝突已由 swe-20262286 解完，尚未 commit。
+- 已解的關鍵點：`oh-my-moda-agent/src/commands/usage.rs` 維持刪除。
+- 接續：完整測試通過後 commit 合併，再併一次當時的 main，然後重推 #623。備份：`/home/ubuntu/Workspace/oh-my-moda/handoff/backup/SA-100/SA-100-swe-20262286.diff`。
+- 分類不變：實作缺陷（合併衝突）。
