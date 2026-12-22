@@ -514,7 +514,7 @@ impl AgenticLoop {
         }
         let merged_args = merge_args::merge_global_args(updated_input.as_ref().unwrap_or(&tool_call.args), arguments);
 
-        // REQ-189 FR-189-04/09：worktree 內部存取隔離（僅允許 worktree 內或 .worktreeinclude 路徑）。
+        // REQ-189 FR-189-04/09：worktree 內部存取隔離（不得寫入同一 repo 的其他 linked worktree）。
         if let Some(deny_msg) = worktree_access::deny_message(&tool_call.name, &merged_args, &self.settings) {
             guard.record(&tool_call.name, &tool_call.args, &format!("denied: {deny_msg}"));
             if render_tool_events { crate::tool_render::render_tool_result(&deny_msg, true); }
