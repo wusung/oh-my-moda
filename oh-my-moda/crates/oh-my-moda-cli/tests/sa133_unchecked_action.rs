@@ -176,12 +176,7 @@ struct Run {
 }
 
 /// 以 `--print` 跑一次：模型先要求 Bash `touch <marker>`，之後依 `script` 回覆。
-/// D-070：不帶 `--permission-prompts`；明示 `--permission-prompts auto` 會跳過分類器。
 fn run_print(tag: &str, settings: Option<&str>, format: &str, envs: &[(&str, &str)], script: Vec<Scripted>) -> Run {
-    run_print_args(tag, settings, format, envs, &[], script)
-}
-
-fn run_print_args(tag: &str, settings: Option<&str>, format: &str, envs: &[(&str, &str)], args: &[&str], script: Vec<Scripted>) -> Run {
     let home = tempfile::Builder::new().prefix(&format!("ommd-sa133-{tag}-home-")).tempdir().unwrap();
     let memory = tempfile::Builder::new().prefix(&format!("ommd-sa133-{tag}-mem-")).tempdir().unwrap();
     let work: TempDir = tempfile::Builder::new().prefix(&format!("ommd-sa133-{tag}-work-")).tempdir().unwrap();
@@ -195,7 +190,8 @@ fn run_print_args(tag: &str, settings: Option<&str>, format: &str, envs: &[(&str
         .arg("run the requested tool then reply done")
         .arg("--output-format")
         .arg(format)
-        .args(args)
+        .arg("--permission-prompts")
+        .arg("auto")
         .env("HOME", home.path())
         .env("OMMD_MEMORY_DIR", memory.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
@@ -303,13 +299,4 @@ fn sa133_c_auto_mode_off_does_not_trigger() {
     let res = result_event(&r.stdout);
     assert_eq!(res["is_error"], false, "{res}");
     assert!(!r.requests.iter().any(|b| b.contains("permission classifier")), "no classifier outside auto mode");
-}
-
-/// D-070：明示 `--permission-prompts auto` 不走分類器，工具直接執行。
-#[test]
-fn d070_a_explicit_prompts_auto_runs_tool_without_classifier() {
-    let r = run_print_args("d070-a", Some(AUTO_SETTINGS), "json", &[], &["--permission-prompts", "auto"], vec![sse_text("done", 1, 1)]);
-    assert_eq!(r.code, 0, "stdout={} stderr={}", r.stdout, r.stderr);
-    assert!(r.marker_exists, "explicit --permission-prompts auto must run the tool");
-    assert!(!r.requests.iter().any(|b| b.contains("permission classifier")), "classifier must not be consulted");
 }
