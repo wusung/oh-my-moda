@@ -1,35 +1,51 @@
 **Task ID:** SA-180
-**PR:** #549 https://github.com/wusung/oh-my-moda/pull/549
-**分支：** SA-180-swe-20262097
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20262097
-**Head：** 5464949c7d84fb0c8cf13accb30a628265ea290d
-**標題：** Redo 修正 auto mode 權限分類器三項驗收缺項（settings env / 分類器逾時 fail-closed / --debug-file 稽核）
-**開立：** task_pr.py 2026-12-21 05:31:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #609 https://github.com/wusung/oh-my-moda/pull/609
+**分支：** SA-180-swe-20262216
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20262216
+**Head：** 2daae3400648864b3000ff63e1f778c69cab3be7
+**標題：** Redo 分類器預設用實際主模型（含 --model），讀取使用者層 settings env
+**開立：** task_pr.py 2026-12-22 21:42:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-180
-Branch: SA-180-swe-20262097
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20262097
-Handoff: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-swe-20262097.md
+**Task ID:** SA-180（REQ-180，Redo）
+**分支:** SA-180-swe-20262216
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20262216
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-swe-20262216.md
+**Commits（main..HEAD）:** 2daae3400 SA-180: Redo 分類器預設用實際主模型（含 --model），並讀取使用者層與 managed 的 settings env
 
-Commits (main..HEAD):
-5464949c7 SA-180: Redo 修正 auto mode 權限分類器三項驗收缺項
+## 退回原因與處理（PM 判定 2026-12-22，v0.8.0-rc.16）
 
-退回原因與逐條修正：
-- AC-180-03 settings env 區塊未讀取：classifier.rs 新增 classifier_model_from_settings_file()，讀 OMMD_SETTINGS_FILE 的 env.CLAUDE_CODE_AUTO_MODE_MODEL；loop_.rs Auto 分支以 classifier_model_from_env().or_else(classifier_model_from_settings_file()) 合併，shell 環境變數優先於 settings env 區塊（FR-180-03），未動已達行數上限的 settings.rs。
-- AC-180-06 分類器逾時未 fail-closed：classifier.rs classify() 包入 30s tokio::time::timeout，逾時回 ClassifierError::Timeout，走 fail-closed（互動退回詢問、-p is_error+exit 1），並寫 classifier_request_error  debug log（NFR-180-03）。
-- AC-180-07 --debug-file 稽核管道未落實：--debug-file 旗標（args.rs:72）與 DebugSink::File 已由 setup.rs:425-444 wiring，確認 --help 顯示該旗標且 debug file 確實寫入分類器欄位（classifier_request_started / model= / classifier_request_<result>）。
+| 項目 | 處理 |
+|---|---|
+| #1b 只用 `--model` 選主模型時，分類器送出空的 model | 已修。預設模型改取 loop 實際使用的主模型，不再只看 `settings.model_name()` |
+| #3c 使用者層 `~/.ommd/settings.json` 的 `env` 區塊未生效 | 已修。載入設定時解析，順序為 shell > managed > `--settings`／`OMMD_SETTINGS_FILE` > 使用者層 > 主模型 |
+| #4b `-p` 遇 503 應 rc=1、`is_error: true` | 未改碼。修正（SA-133 #473）已在 main，待 v0.9.0 以後的部署版重驗 |
+| #7 `--debug-file` 稽核 | 未改碼。修正（SA-016 #495）已在 main，待 v0.9.0 以後的部署版重驗 |
 
-驗收條件：
-- cargo check --workspace --tests: EXIT=0
-- cargo test --workspace --no-fail-fast: classifier 全部通過；其餘 3 個失敗為 pre-existing 環境問題（OMMD_AUTH_TOKEN 與並行執行 flaky），與本改動無關。
-- module_lint --write-baseline: MODULE-LINT OK 491，baseline 僅下修（loop_.rs 1189→1184 等）。
-- classifer.rs ≤800 行（472 行）、loop_.rs ≤800 行（1184 行 ≤ 基準 1189）、settings.rs 未增行（1353 行）。
+## 行為說明
+- 專案層（含 `.claude/settings.local.json`）的 `env` 不採用，依 backlog 裁決與 REQ-293 C 節。
+- `--safe-mode` 不再讀取設定檔中的分類器模型。先前 `--settings` 檔的值在 safe mode 下仍會生效。
+- 使用者層含 `~/.claude/settings.json`（後備）。該檔若指定 moda 沒有的模型，分類器會 fail-closed，訊息會指出模型名稱。
+- `settings.rs` 有四處 serde 屬性合併成一行，行為不變，用來抵銷新增行數（上限 1348 行）。
 
-不合併 PR、不移除 worktree、不直接執行 gh、不 prompt platform。
+## 測試
+- 單元測試（`--lib --bins`）：1297 passed，0 failed。
+- 整合測試（`--test '*'`）首輪：741 passed，7 failed，兩個原因：
+  - 新增的 5 個：測試 mock 沒有回模型清單，已修正 mock。
+  - `d018_input_echo` 2 個：10 秒等待逾時，當時主機 load 約 45；未改碼。
+  - 只重跑這兩個測試檔，9 個全過。首輪之後只改過測試檔，沒有再跑一次完整的整合測試。
+- `cargo check --workspace --tests`、`module_lint` 通過。
+- `tests/acceptance/SA-180.sh` 對本分支的 debug build 執行：14 項全 PASS（含 1b、3c、4b、7），rc=0。
+- 新增 5 個端對端測試，不設 `OMMD_MODEL`，並涵蓋專案層與 safe mode 不生效。
+
+## 與 D-125 的關係
+開 PR 時 D-125 尚未合入 main。本 PR 沒有修改「空白回應視為放行」那段與其測試。D-125 若先合入，解衝突時採用 D-125 的版本，不得帶回放行行為。
+
+## 未處理
+- settings `env` 的值為空白時視為未設定，但不記錄忽略原因（FR-180-04）；shell 變數為空白時有記錄。這是既有行為，不在本次 Redo 範圍。
+- `docs/usage.md` 的 SA-180 段落依 PM 判定由 platform 更新。
+
+## 驗收條件
+AC-180-01、AC-180-03 為本次修正重點；AC-180-04（`-p`）與 AC-180-07 於 v0.9.0 以後的部署版重驗。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #549 905d32c3bc2320e161de55838fc3939deb1a0bc2（pr_merge.py）
-
-**已合入：** PR #549 905d32c3bc2320e161de55838fc3939deb1a0bc2（pr_merge.py）

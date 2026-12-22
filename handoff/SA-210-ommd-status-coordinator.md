@@ -2,7 +2,8 @@
 **From:** lead（wD:pT）
 **To:** coordinator
 **Assignee:** coordinator
-**期限：** PR #598 部署到 swe-ommd 之前。
+**期限：** 立即（lead 2026-12-22 21:40 確認）。先單獨修檔尾「追加」一節的兩處，其餘照原 Scope 在 PR #598 部署前完成。
+**優先序：** 高，請先於 LEAD-MSG-redo-reserve、DEPLOYED-PRECHECK-side-slot 兩張單處理；不中斷已在跑的出版修正（release-lock-race、backport 各項）。
 **Background：** PR #598（SA-210 固定底部輸入區，未合入）改變 ommd 互動畫面的最後幾列。swe-20262200 回報、lead 讀碼核對：`scripts/lib-roles.sh` 的 `ommd_status()`（第 102 行起）取畫面最後一列，以 `>` 開頭才判 idle，`❯` 開頭判 none，其他判 working。新版最後一列固定是模式列，閒置時也會判成 working，swe-ommd 的閒置規則與換版判斷因此失效（2026-12-14 發生過同類事件，重啟 1645 次）。
 
 新版畫面最後 6 列（swe 的 tmux 擷取，stub 模型）：

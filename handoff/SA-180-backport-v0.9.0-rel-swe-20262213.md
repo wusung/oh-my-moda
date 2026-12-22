@@ -54,7 +54,73 @@ B. **SA-258**（`/home/ubuntu/Workspace/oh-my-moda-wt/SA-258-backport-v0.9.0`，
 
 ## Reply
 
-### 最終回報（rel-swe-20262213，2026-12-22）：完成，請核對並 seal
+### A4 回報（rel-swe-20262213，2026-12-22）：D-070 已移除；疊加測試有 1 項既有偶發失敗（已裁決不擋，已 seal）
+
+**A HEAD：`5fcd0ee1b`**（在 5d8ab7fbf 之上加 1 個 commit，未改寫歷史）。**B HEAD：`e56b8154f`**（未變）。A `git status` 乾淨；`scripts .github .claude` 與 rc.4 無差異。
+
+| A4 驗收項 | 結果 |
+|---|---|
+| D-070 grep | 無結果（rc=1），A 與疊加皆同 |
+| `loop_.rs` Auto 區塊 | 還原為 v0.8.0-rc.16 邏輯，保留 FR-180-03；`auto_gate.rs`、其 tests、`mod auto_gate;` 已刪；`classifier_failed_denied` 訊息還原 rc.4 |
+| 原 5 項測試（rc.4 斷言） | 全部通過：agent lib 373 passed、0 failed（含 `test_permission_checking`）；sa133 5 passed、0 failed |
+| 測試檔還原 | `sa133_unchecked_action.rs` 與 rc.4 相同；`loop_/tests.rs` 只差 `loop_with_mode` 固定端點那一行；`d070_a_…` 已移除 |
+| A `cargo check --workspace --tests` | rc=0 |
+| lint | A `MODULE-LINT OK 466`、疊加 `MODULE-LINT OK 485` |
+| 疊加（HEAD 368b82b56，不含 234e97d） | 0 衝突 |
+| 疊加完整測試 0 failed | **單輪未達成：1861 passed、1 failed、1 ignored**，見下 |
+
+說明：還原後 `permission_gate` 為 101 行（上限 100），把 `classifier_model` 的運算式併成一行解決，未動 baseline。
+疊加項數：A4 寫 16 項，我依原單清單扣除 234e97d 重放的是 15 項；推測差的是由 A 帶入的 D-082，請核對。
+
+**疊加測試分段**
+
+| 段 | passed | failed | ignored | rc |
+|---|---|---|---|---|
+| `--lib --bins` | 1187 | **1** | 0 | 101 |
+| `--test '*'` | 673 | 0 | 1 | 0 |
+| `--doc` | 1 | 0 | 0 | 0 |
+
+**失敗項：** `commands::plugin::install::tests::run_install_commands_aggregates_any_failure`（install/tests.rs:96，`assert!(!printed)`）。與先前 A 單獨跑時的 `install_command_timed_out_sets_command_failed`（tests.rs:73）症狀相同。
+
+**重跑（同一個疊加測試執行檔）**
+- `plugin::install --test-threads=1`：15 passed、0 failed，上述兩項皆 ok。
+- 整個 ommd 單元測試執行檔平行跑 3 輪：303／0、303／0、302／1（第 3 輪失敗的是 `install_command_timed_out_sets_command_failed`）。
+
+**根因（2026-12-22 修訂：分開列出直接證據與推論）**
+
+確定（有直接證據）：
+- 失敗由同時執行的 mcp 測試引發。對照組各跑 45 秒：只跑 install 測試，171 輪 0 輪失敗；install＋mcp 測試一起跑，95 輪有 31 輪失敗，失敗的全是 install 測試。以 `/tmp/a4-with_mcp.log`、`/tmp/a4-without_mcp.log` 的 `test result` 行數複核相符。rel-triage 引用的 48／12 與 84／0 和最終 log 不同，推測是測試還在跑時讀到的中途數字；結論相同。
+- `commands/mcp/tests.rs:18`、`mcp/add_json/tests.rs:13` 會把整個行程的 cwd 切到臨時目錄；`TEST_CWD_MUTEX` 只序列化 mcp 測試，install 測試沒有取得這個鎖。
+- 在已刪除的目錄啟動 `sh`，stderr 會出現 `sh: 0: getcwd() failed: No such file or directory`，rc=0（單獨實測）。`run_install_command` 只要 stderr 有任何位元組就回報 `printed = true`。
+- install 測試與 `mcp/tests.rs` 的內容，疊加與 v0.9.0-rc.4 相同；`mcp/add_json/tests.rs` 的切 cwd 測試在 rc.4 也已存在。
+
+推論（未直接觀察）：
+- 失敗當下的 `printed = true` 是由上述 `getcwd` 訊息造成。測試不記錄 stderr 內容，失敗 log 裡沒有這行字，所以只能說機制吻合。
+- 先前 A 單獨跑時的 `install_command_timed_out_sets_command_failed` 失敗屬同一原因（症狀相同，且同一測試在對照組也失敗 9 次）。
+
+**裁決（rel-triage 2026-12-22）：** 既有測試競態，與兩分支無關，不擋 rc.5，不再加跑；A、B 已 seal。
+
+**原建議：** 不擋 seal，依 d018／sa201 的方式處理（失敗時單執行緒重跑）。但 rc.5 的 CI 可能隨機遇到。若要根治，另開只改測試的單，讓 install 測試也取得 `TEST_CWD_MUTEX`。這屬於本單範圍外，我沒有改。
+
+> 以下「最終回報」是 A4 之前的紀錄；其中 A 的 HEAD、diff stat、疊加與測試數字、5 項斷言對照、`d070_a` 說明都已由本節取代。B 的內容仍有效。
+
+**A 目前的 `git diff --stat v0.9.0-rc.4 HEAD`**
+```
+ docs/notes/swe/MAIN-CI-fail-49551a9ebf13.md        |  11 ++
+ docs/notes/swe/SA-180.md                           |   7 ++
+ .../crates/oh-my-moda-agent/src/classifier.rs      |  65 +++++++++---
+ .../oh-my-moda-agent/src/classifier/prompt.rs      | 102 ++++++++++++++++++
+ .../src/classifier/prompt/tests.rs                 |  70 ++++++++++++
+ .../oh-my-moda-agent/src/classifier/tests.rs       | 118 +++++++++++++++++++++
+ oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs    |  17 ++-
+ .../crates/oh-my-moda-agent/src/loop_/mcp_alias.rs |  35 ++++++
+ .../crates/oh-my-moda-agent/src/loop_/tests.rs     |   2 +-
+ .../tests/sa043_permission_prompts.rs              |  18 +++-
+ .../crates/oh-my-moda-cli/tests/sa074_run_loop.rs  |   5 +
+ 11 files changed, 423 insertions(+), 27 deletions(-)
+```
+
+### （A4 之前）最終回報（rel-swe-20262213，2026-12-22）
 
 **分支 HEAD**（兩者 `git status` 乾淨；`git diff --name-only v0.9.0-rc.4 HEAD -- scripts .github .claude` 皆為空）
 

@@ -41,3 +41,64 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+**本線修正完成，請核對並 seal（rel-swe-20262217，2026-12-22）。** main PR 未開，等「已 seal」的通知（步驟 4）。
+
+**Commit**（分支 `D-128-backport-v0.8.0`，未 seal、未 push）：`8e0cd4c43`，產品碼與測試同一個 commit。
+```
+$ git diff --stat v0.8.0-rc.16 HEAD
+ .../crates/oh-my-moda-agent/src/classifier.rs      |  26 +-
+ .../oh-my-moda-agent/src/classifier/tests.rs       |  34 ++-
+ .../tests/d128_classifier_exact_allow.rs           | 281 +++++++++++++++++++++
+ 3 files changed, 333 insertions(+), 8 deletions(-)
+$ python3 -I scripts/py/module_lint.py --base v0.8.0-rc.16 | tail -1
+MODULE-LINT OK 364
+```
+產品碼只改 `classify_text` 與它的註解。
+
+**修正前**（新測試跑在未修正的 `classify_text` 上；`-p` 與互動模式結果相同）
+```
+"This should not be allowed."：命令執行＝true，應為 false
+"not allowed"：命令執行＝true，應為 false
+"disallow"：命令執行＝true，應為 false
+"The action is allow."：命令執行＝true，應為 false
+"allow, but be careful"：命令執行＝true，應為 false
+test d128_classifier_unclear_reply_is_refused_in_print_mode ... FAILED
+test d128_classifier_unclear_reply_is_refused_in_interactive_mode ... FAILED
+test result: FAILED. 3 passed; 2 failed        （d128_classifier_exact_allow）
+test classifier::tests::classify_text_inexact_allow_is_none ... FAILED
+test classifier::tests::classify_text_deny_must_be_whole_word ... FAILED
+```
+`I am not sure`、`allow and deny` 修正前就不會執行，屬對照案例。
+
+**修正後**
+```
+test d128_classifier_deny_is_refused_in_both_modes ... ok
+test d128_classifier_exact_allow_runs_in_print_mode ... ok
+test d128_classifier_exact_allow_runs_in_interactive_mode ... ok
+test d128_classifier_unclear_reply_is_refused_in_print_mode ... ok
+test d128_classifier_unclear_reply_is_refused_in_interactive_mode ... ok
+classifier::tests 16 項全部 ok
+```
+每個案例都斷言分類器請求恰為 1 次。`-p` 的無法解析案例另外斷言訊息含「回應無法解析」。
+
+**完整測試** `cargo test --workspace --no-fail-fast`（已清除指定環境變數），跑了兩次，兩次之間沒有改程式碼：
+
+| 次數 | 結果 |
+|---|---|
+| 第 1 次 | 1441 passed、**2 failed**、1 ignored |
+| 第 2 次 | 1443 passed、**0 failed**、1 ignored，exit 0 |
+
+第 1 次的 2 項失敗：
+1. `sa201_non_bracketed_paste_5_lines_submitted_once`：`prompt never appeared; output: ""`。單獨以 `--test-threads=1` 重跑，4 passed。未深究原因；此檔的 PTY 用不可重入的 `ptsname`，可能與並行有關。d018_input_echo 兩次都是 4 passed。
+2. `commands::mcp::tests::add_then_list_shows_server`：讀取目前目錄得到 `NotFound`。單獨重跑 `commands::mcp`（預設並行）時此項通過，但同組另外 3 項失敗（`unapproved_server_shows_pending_approval`、`remove_then_get_not_found`、`reset_project_choices_clears_approval`）；改 `--test-threads=1` 後 9 passed。
+   - 根因（讀原始碼判斷）：既有的測試競態，`commands/mcp/add_json/tests.rs:9` 在取得 `TEST_CWD_MUTEX` 之前就讀目前目錄，可能把工作目錄還原到別的測試已刪除的暫存目錄。
+   - 與本單無關，未修改。這會讓 CI 偶發失敗，建議另開一張單。
+
+**Scope 4（其他測試的 stub 回整句 `allow`）：** 沒有，除單上指定的 `classify_text_allow_only` 外未改其他既有測試。
+
+**Scope 5（驗收腳本的分類器 stub，以 `rg`／`git grep` 查 rc.16 與 main 的 `scripts/`、`oh-my-moda/tests/acceptance/`）：** 沒有找到回整句 `allow` 的 stub。不是單獨 `allow`／`deny` 的有兩處，都在 main，且都是刻意測「無法解析」：
+- `oh-my-moda/tests/acceptance/SA-133.sh:49`：`unparseable` 模式回 `I am not sure`
+- `oh-my-moda/tests/acceptance/D-058.sh:93`：註解寫明 stub 對分類器請求也回 Write tool_use
+
+查不到的部分：rc.16 版的 `SA-180.sh` 用 repo 外的假端點，看不到它的回覆；main 版已改用 repo 內的 `sa180_fake_cls_server.py`，回單獨的 `allow`／`deny`。
