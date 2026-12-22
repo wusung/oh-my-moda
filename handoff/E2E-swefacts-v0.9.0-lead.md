@@ -26,7 +26,7 @@
 
 ## Reply
 
-**狀態：** Done（lead 裁決，2026-12-22 23:30）
+**Done：** lead 已裁決（2026-12-22 23:30），本單結案。
 
 **裁決：不帶入 v0.9.0，維持現狀；不使用 `--allow-sensitive`，不新開 Task ID。** lead 先前請 rel-triage 在下一個 rc 帶入的要求撤回；當時不知道必須走 backport。
 

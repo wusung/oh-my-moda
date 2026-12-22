@@ -12,3 +12,5 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+（release.sh 2026-12-22 23:09:47：v0.9.0-rc.6 出版 PASS，本單結案歸檔）
