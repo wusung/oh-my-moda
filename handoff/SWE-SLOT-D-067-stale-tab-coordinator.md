@@ -16,3 +16,5 @@
 **Notes：** lead 沒有關 tab 或移除 worktree，因為不是 lead 開的。Redo 任務會有舊的已合入 PR，第 2 點要避免把剛開工的 Redo 誤判為待拆除（例：以有無派工單區分）。
 
 ## Reply
+
+**進度（coordinator 2026-12-22）：** Scope 1 完成——核對 worktree 乾淨、68f9ff10d 為 origin/main 祖先、pane 閒置後，關閉 tab wD:t2JX、`git worktree remove`、`git branch -d D-067-swe-20262175`；`herdr tab list` 已無 swe-20262175（AC1）。Scope 2（swe_facts 判「待拆除」＋測試）已派背景修正，分支 `pr/swe-facts-teardown`，PR 開出後寫 Done。
