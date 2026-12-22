@@ -31,9 +31,7 @@ fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::
 where
     D: serde::Deserializer<'de>,
 {
-    // Accept either a string or a sequence of strings.
-    // If string, split by commas and/or whitespace.
-    // If sequence, collect strings.
+    // 工具清單：字串（逗號／空白分隔）或字串陣列。
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum ToolsValue {
@@ -48,10 +46,7 @@ where
 }
 /// Default model endpoint when nothing else is configured.
 pub const DEFAULT_MODEL_ENDPOINT: &str = "http://127.0.0.1:4000";
-/// Read the `env` object from `~/.claude/settings.json` (Claude Code style).
-///
-/// Returns an empty map when the file or the `env` key is missing or invalid.
-/// Values are only used as a fallback when the process environment does not set them.
+/// 讀取 `~/.claude/settings.json` 的 `env` 區塊（Claude Code 風格，缺失則回傳空映射）。
 fn claude_settings_env() -> HashMap<String, String> {
     let mut map = HashMap::new();
     if let Some(home) = home_dir() {
@@ -72,10 +67,7 @@ fn claude_settings_env() -> HashMap<String, String> {
     }
     map
 }
-/// Look up `key` (an `OMMD_*` name) in the process environment — new name first,
-/// then its legacy `OMD_*`／`ANTHROPIC_*` aliases with a once-per-process warning —
-/// then in `~/.claude/settings.json`'s `env` block (deprecated fallback; the file
-/// itself triggers a once-per-process warning when a value is taken from it).
+/// 依序查找 `key`：程序環境變數、舊名別補（一次警告）、`~/.claude/settings.json` 的 `env` 區塊。
 pub(crate) fn env_or_claude(key: &str) -> Option<String> {
     if let Some(v) = crate::env::lookup_env(key) {
         return Some(v);
@@ -186,6 +178,10 @@ pub struct Settings {
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
     #[serde(default)] pub providers: crate::credentials::ProvidersSettings, // REQ-221 FR-221-08 `providers.<id>.apiKey`
+    /// REQ-252 FR-252-01：IdP OIDC 識別碼（`inferenceIdpOidc`）；僅 managed settings 生效。
+    #[serde(default)]
+    #[serde(rename = "inferenceIdpOidc")]
+    pub inference_idp_oidc: Option<String>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -216,6 +212,7 @@ impl Default for Settings {
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
                 providers: Default::default(),
+                inference_idp_oidc: None,
         }
     }
 }
@@ -851,6 +848,7 @@ impl Settings {
             model_policy_raw,
             tools: parse_tools_value(obj.get("tools")),
             providers: section!("providers", crate::credentials::ProvidersSettings),
+            inference_idp_oidc: obj.get("inferenceIdpOidc").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
             disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
@@ -1142,9 +1140,6 @@ fn merge_and_validate(
         (None, Some((_, _, m, _))) => m.clone(),
         (None, None) => Settings::default(),
     };
-    // REQ-174 FR-174-04（PM OQ-1 裁決）：fallbackModel 整體取代、不拼接。
-    // managed 層（若有效鏈非空）勝出；否則 file 層；否則未設。
-    // 兩層的解析警告都會向上傳遞。
     let mut fallback_warnings = Vec::new();
     for layer in managed.iter().chain(file_layer.iter()) {
         fallback_warnings.extend(layer.3.warnings.iter().cloned());
@@ -1203,7 +1198,6 @@ fn merge_and_validate(
         match_mode,
         enforce,
     };
-    // Merge tools: managed overrides file, if both are None then None.
     let tools = if let Some((_, _, m, _)) = managed.as_ref() {
         m.tools.clone()
     } else if let Some((_, _, f, _)) = file_layer.as_ref() {
@@ -1212,7 +1206,6 @@ fn merge_and_validate(
         None
     };
     settings.tools = tools;
-    // Merge allowed_tools: managed overrides file, if both are None then None.
     let allowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
         m.allowed_tools.clone()
     } else if let Some((_, _, f, _)) = file_layer.as_ref() {
@@ -1221,7 +1214,6 @@ fn merge_and_validate(
         None
     };
     settings.allowed_tools = allowed_tools;
-    // Merge disallowed_tools: managed overrides file, if both are None then None.
     let disallowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
         m.disallowed_tools.clone()
     } else if let Some((_, _, f, _)) = file_layer.as_ref() {
@@ -1232,6 +1224,11 @@ fn merge_and_validate(
     settings.disallowed_tools = disallowed_tools;
     // REQ-267 FR-267-01：pluginRedirects 僅讀受管理層；使用者／專案層設定一律忽略（SA-273 Redo）。
     settings.plugin_redirects = managed.as_ref().map(|(_, _, m, _)| m.plugin_redirects.clone()).unwrap_or_default();
+    settings.inference_idp_oidc = crate::idp::resolve_inference_idp_oidc(
+        managed.as_ref().map(|(_, _, m, _)| m),
+        file_layer.as_ref().map(|(_, _, f, _)| f),
+        &mut policy_warnings,
+    );
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
     if let Some(chain) = settings.fallback_model.take() {
         let (kept, removed) =
