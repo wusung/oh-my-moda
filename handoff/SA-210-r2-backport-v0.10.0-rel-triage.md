@@ -51,3 +51,11 @@
 - `HistoryRecorder::output_tokens()` 目前只有 `bottom_bar/progress.rs` 使用，該檔刪除後可一併移除。
 - rc.3 出版後：派 rel-swe，worktree 與分支名不含 `-backport-v`。
 - **同批合入：** main 的 D-137 測試修正（分支 `RELEASE-v0.10.0-d137-test`，單 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-v0.10.0-d137-test-rel-swe-20262244.md）先備妥、不開 PR。本輪 backport 備妥並通知 lead 時一併放行，讓兩者進同一個 rc，避免多出只改測試的 rc.4（pm 2026-12-23）。合入前以 merge-tree、合入後以 `--plan-picks 0.10.0` 確認不衝突。
+
+**步驟 1 開始（rel-triage 2026-12-23 02:28）：** v0.10.0-rc.3 已於 02:26 部署（210630c58）。已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-r2-prep-v0.10.0-rel-swe-20262245.md ，分支 `prep/SA-210-r2-v0.10.0`。
+
+**PM 裁決（2026-12-23）：接受 v0.10.0 的差異，不帶入 D-106。** `/goal` 評估期間不顯示進度列、也不能中斷，與 rc.3 相同，不是退步；D-106 是歸 v0.11.0 的大改動，硬加進度列又會讓打字看不到、Ctrl+C 後 shell 停在無回顯。
+- **驗收範圍：** v0.10.0 驗 FR-207-05、FR-207-06、AC-207-11 時，排除「`/goal` 評估期間」這一段，不計 FAIL；`/goal` 的一般回合與其他情況都照新格式驗。
+- **另須驗證：** `/goal` 評估期間與結束後，終端回顯正常，輸入框可再次使用。
+- **限制只適用 v0.10.0：** v0.11.0 驗收時這一段必須顯示進度列，並且可以中斷。
+- changelog：列為 v0.10.0 已知限制，已寫入 /home/ubuntu/Workspace/oh-my-moda/handoff/V0.8.0-changelog-notes-pm.md 。

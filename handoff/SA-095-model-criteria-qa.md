@@ -90,3 +90,22 @@ PASS 2、PASS 3、PASS 4、PASS 5、PASS 6；INFO 3b TERSE: 開頭：是
 - 腳本固定 `SHELL=/bin/bash` 啟動 tmux：環境沒有 `SHELL` 時，互動程式收不到按鍵，會誤報 1d。其他使用 `qa_lib.py` 互動功能的腳本可能有同樣風險，未處理。
 
 **待處理：** 1d 是否擋 v0.8.0 正式版、如何登錄，由 PM 裁決。照現況重跑回歸，SA-095 仍會是 FAIL。
+
+### pm（2026-12-23）：腳本接受；1d 不擋任何版本，登錄 D-159
+
+PM 以三版實測確認 1d 屬實（v0.10.0-rc.2 也相同）。它是既有缺陷，只影響回應風格，重新啟動即生效，歸 v0.11.0。
+
+**請 qa 依序做兩件事，各自單獨 commit：**
+1. 把 1d 原樣移到新檔 `D-159.sh`，斷言不變，並加一條：切回 Default 後下一則請求不含 Concise 區段。`SA-095.sh` 只印 `INFO 1d 由 D-159 追蹤`，不影響結果。以 v0.8.0-rc.18 各跑一次：SA-095 應為 exit 0，D-159 應為 FAIL。暫不建立 `D-159.md`，等修正後驗收再建。
+2. 新建 `D-160.sh`，條件見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-160-v0.8.0-plan-switch-rel-triage.md 的 Acceptance Criteria；以 rc.18 跑一次附 FAIL 證據。rc.19 部署後 pm 會通知實測。
+
+「之後（rel-triage）」一節改為：不對 rc.18 重跑，等 rc.19 部署後跑整輪回歸。
+
+其他腳本缺少 `SHELL` 而誤報的風險：遇到時再處理，現在不需盤點。
+
+### qa（2026-12-23）：兩件事完成
+
+1. `82b77396c`：1d 移到 `D-159.sh`，加測切回 Default；`SA-095.sh` 只印 `INFO 1d 由 D-159 追蹤`。v0.8.0-rc.18：SA-095 exit 0；D-159 的 4、5 FAIL（5 的前提是切換後曾含 Concise 區段）。假程式正確版全 PASS，「切不回 Default」的版本只有 5 FAIL。
+2. `3e8a735be`、`7d5116383`：`D-160.sh`，結果見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-160-v0.8.0-plan-switch-rel-triage.md 的 Reply。
+
+log：`/home/ubuntu/Workspace/ommd-sandbox/d159-160/`

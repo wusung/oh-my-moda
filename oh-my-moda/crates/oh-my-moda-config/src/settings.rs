@@ -1,13 +1,13 @@
 use anyhow::Result;
 use dirs::home_dir;
 use serde::Deserialize;
-use std::collections::HashMap;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 use std::fs;
 use std::path::{Path, PathBuf};
 mod context;
 mod hook_command;
+mod hook_on_failure;
 mod layer_merge;
 pub mod keybindings;
 pub mod sandbox;
@@ -19,7 +19,7 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
-pub use hook_command::{HookCommand, HookTimeout};
+pub use hook_command::{HookCommand, HookOnFailure, HookTimeout};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use skills::{SkillOverride, SkillOverrides, SkillsSettings};
@@ -690,8 +690,8 @@ impl Settings {
 
     /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
     fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
-        let obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
-        let mut failures: Vec<String> = Vec::new();
+        let mut obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
+        let mut failures = hook_on_failure::drop_invalid(&mut obj); // SA-311：須在解析各區段之前
         macro_rules! section {
             ($key:literal, $ty:ty) => {{
                 match obj.get($key) {

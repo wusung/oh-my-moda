@@ -314,11 +314,35 @@ $ ommd mcp get deny
 clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": true` 不會再被當成核准，不會自動載入或執行其 stdio 指令（安全對齊 Claude Code）：
 
 - 啟動時只看 `McpjsonChoices`（disabled > enableAll / enabled），不讀 `.mcp.json` 的 `approved`／`rejected`；舊旗標一律視為未核准、會重新詢問。
-- 互動回答會寫進 `<cwd>/.claude/settings.local.json`：Approve／ApproveAll 寫入 `enabledMcpjsonServers`，Reject 寫入 `disabledMcpjsonServers`；同名會從另一清單移除；只改這兩鍵、保留其他鍵，暫存檔＋rename；檔案不存在則建立，非 JSON 物件時報錯不覆寫。
+- 互動回答的存放位置與可以核准的來源，見下方「專案 .mcp.json 伺服器的核准（D-137）」一節。
 - `ommd mcp list`／`mcp get` 對自帶核准的條目不再跑健康檢查；`-p` 行為不變，未核准不載入、不詢問，stderr 印一行提示。
-- `ommd mcp reset-project-choices` 現在清的是 `.claude/settings.local.json` 中 `.mcp.json` 列出的名稱，`.mcp.json` 本身不會被改。
+- `ommd mcp reset-project-choices` 清除目前專案的核准與拒絕紀錄，`.mcp.json` 本身不會被改。
 
 （對應 D-086）
+
+### 專案 .mcp.json 伺服器的核准（D-137）
+
+專案的 `.mcp.json` 會指定要執行的命令，因此每個伺服器都要由你核准才會載入。v0.9.0-rc.8、v0.10.0-rc.3 起，專案內的設定檔只能拒絕、不能核准，clone 來的專案無法自行核准自己的伺服器。
+
+- **互動模式**：啟動時逐一詢問。回答 `y`／`a`（使用）或其他輸入（不使用）會記在 `~/.ommd.json`，只對該目錄有效。
+- **`-p` 與 CI**：不詢問。未核准的伺服器不載入，stderr 印一行提示。請先在互動模式核准，或在下表的位置核准。
+- **`ommd mcp list`／`ommd mcp get`**：未核准的伺服器顯示 `⏸ Pending approval`，不執行其命令。
+
+| 設定鍵 | 作用 | 可放的位置 |
+|---|---|---|
+| `enabledMcpjsonServers` | 核准列出的伺服器 | managed 設定、使用者設定（`~/.ommd/settings.json`）、`--settings` |
+| `enableAllProjectMcpServers` | `true` 核准所有 `.mcp.json` 伺服器 | 同上 |
+| `disabledMcpjsonServers` | 拒絕列出的伺服器，優先於核准 | 任何設定檔，包括專案內的檔案 |
+
+專案內的檔案（例如 `.claude/settings.json`、`.claude/settings.local.json`）若寫了核准，會被忽略，stderr 印一行說明。
+
+**行為變更：** 先前記在 `.claude/settings.local.json` 的核准不再採用，升級後會重新詢問一次。只用 `-p` 或 CI 的專案，升級後須先依上述方式核准，否則伺服器不會載入。
+
+`ommd mcp reset-project-choices` 清除目前專案的核准與拒絕紀錄。
+
+核准機制只涵蓋 `.mcp.json`。專案的 hooks 與 `statusLine` 命令不受此限制，請勿在不信任的專案目錄執行 ommd（D-114）。
+
+（對應 D-137）
 
 ### deniedMcpServers：以政策隱藏 MCP 伺服器（SA-124 / REQ-115）
 
@@ -533,7 +557,7 @@ ommd --config ./config.yaml -p "hello"
 >
 > 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。
 
-v0.8.0-rc.17 起，ommd 預設不提供自動更新（D-123）：
+v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新（D-123；v0.10.0-rc.3 待驗收）：
 
 - `ommd update`：顯示目前版本與 GitHub Releases 下載網址，不連線、不更新，結束碼 1。
 - 設定 `OMMD_UPDATE_ENDPOINT` 指向你信任的發佈端時，才會查詢並更新：有新版就下載、驗證 SHA-256、替換執行檔並保留 `.prev` 備份；失敗時保留現行安裝，結束碼 1。查詢逾時為 10 秒；下載不限總時間，連線逾時 10 秒，連續 30 秒沒有收到資料即中止。
@@ -625,7 +649,7 @@ ommd auth logout                                    # 清除
 > - 要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter。
 > - 若已誤存，執行 `ommd auth logout`。
 >
-> 受影響版本：v0.9.0-rc.5～6、v0.10.0-rc.1～2。
+> 受影響版本：v0.9.0-rc.5～7、v0.10.0-rc.1～2。v0.9.0-rc.8 已修正並驗收通過；v0.10.0-rc.3 已修正，待驗收。
 
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
@@ -1359,7 +1383,7 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 | 事件 | 未設 `timeout` 時的預設 | 逾時後 |
 |---|---|---|
-| `PreToolUse` | 600 秒 | 不阻擋，工具照常走權限流程；互動模式顯示 `hook timed out after <秒數>s` |
+| `PreToolUse` | 600 秒 | 預設不阻擋，工具照常走權限流程，互動模式顯示 `hook timed out after <秒數>s`；設 `"onFailure": "block"` 時阻擋（見下節） |
 | `Stop` | 600 秒 | 印警告，允許結束 |
 | `Interrupt` | 30 秒 | 印警告，turn 仍保持中斷 |
 
@@ -1368,6 +1392,29 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 - hook 在獨立的 session 執行，沒有控制終端機，不能開啟 `/dev/tty`。執行中按 Ctrl+C 會終止 hook 與其子程序。
 
 （對應 D-112）
+
+### Hook 失敗時阻擋（`onFailure` 欄位，對應 SA-311 / REQ-145）
+
+**PreToolUse hook 失敗時預設放行**，工具照常走權限流程。用來把關的 hook 請設 `"onFailure": "block"`，否則腳本路徑寫錯、當掉或逾時都等於沒有檢查：
+
+```json
+{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+  {"type": "command", "command": "./guard.sh", "timeout": 30, "onFailure": "block"}
+]}]}}
+```
+
+| 值 | PreToolUse hook 失敗時 |
+|---|---|
+| `"continue"`（或不設） | 工具照常執行。互動模式顯示 `PreToolUse:<工具> hook failed` 與原因；`-p` 不提示；內容不送給模型 |
+| `"block"` | 不執行工具，並回覆模型 `PreToolUse:<工具> hook error: [<command>]: failed; blocking because onFailure is "block"`，下一行起是原因。逾時顯示 `timed out`。`-p` 的結束碼仍為 0 |
+
+- 失敗包括：無法啟動、腳本不存在、逾時、exit code 不是 0 或 2、`permissionDecision` 不是 `allow`／`deny`／`ask`／`defer`、不支援的 `type`。
+- exit 2 是阻擋決定，不是失敗，設 `"continue"` 也照樣阻擋。exit 0 搭配純文字輸出不算失敗。
+- 欄位要寫在每個 hook 上；寫在 `matcher` 那一層無效，也沒有全域預設值。
+- 對 `Stop`、`Interrupt` hook 無效。
+- 其他值不合法：該 hook 不載入，啟動時印 `warning`，內容含檔案路徑、欄位路徑與允許值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用；該檔有 `permissions` 時，需要權限的呼叫一律拒絕（互動模式改為逐次詢問），直到修正為止。其他設定檔的規則仍會載入。
+
+（對應 SA-311）
 
 ### /copy [N] 剪貼簿斜線命令（對應 SA-114 / REQ-095）
 
@@ -1455,6 +1502,7 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 - 內建風格：`Default`、`Proactive`、`Concise`、`Explanatory`、`Learning`；另讀 `~/.claude/output-styles/`、`./.claude/output-styles/`、managed 政策目錄與 plugin 的 `output-styles/` 中的自訂風格。
 - `/output-style`（無參數）：列出可用風格，目前使用中的以 `*` 標示。
 - `/output-style <風格>`：名稱不分大小寫，寫入 `.claude/settings.local.json` 的 `outputStyle`（保留檔內其他欄位）。
+- 已知限制：互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）。
 - 未知風格回 `Unknown output style: <名稱>. Run /output-style to list available styles.`。
 - `-p` 模式下提示內容（去頭尾空白）若是 `/output-style [風格]`，直接在本機處理、不送模型：成功 exit 0，未知風格或寫檔失敗 exit 1（錯誤寫 stderr）。
 
@@ -1685,7 +1733,7 @@ ls ~/.claude/usage-data/report-*.html
 >
 > 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。
 
-v0.8.0-rc.17 起，未設定 `OMMD_UPDATE_ENDPOINT` 時，`ommd update`／`ommd upgrade` 只顯示下載說明，結束碼 1；設定後才會下載並顯示進度。詳見前方「ommd update / ommd upgrade 指令（SA-092）」。
+v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，未設定 `OMMD_UPDATE_ENDPOINT` 時，`ommd update`／`ommd upgrade` 只顯示下載說明，結束碼 1；設定後才會下載並顯示進度。詳見前方「ommd update / ommd upgrade 指令（SA-092）」。
 
 （對應 SA-105）
 
@@ -1822,7 +1870,7 @@ Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序�
 |---|---|---|
 | `local`（預設） | `~/.ommd.json` 的 `projects.<目前目錄>.mcpServers` | 只對自己、只在這個專案生效；不進版本控制。檔案權限 0600，寫入時保留檔內其他鍵 |
 | `project` | `./.mcp.json` | 與團隊共用，可提交到 repo |
-| `user` | `~/.claude/mcp.json` | 所有專案都可用（未變） |
+| `user` | `~/.claude/mcp.json`；v0.10.0 起改為 `~/.claude.json`（見 D-079） | 所有專案都可用 |
 
 ```bash
 ommd mcp add --scope local my-db -- npx -y @example/db-mcp
@@ -1848,6 +1896,26 @@ ommd mcp login docs --no-browser
 
 （對應 D-053）
 
+### MCP user scope 與 Claude Code 共用 ~/.claude.json（D-079）
+
+> **警告：不要用 v0.10.0-rc.1～2 執行 `ommd mcp add -s user` 或 `ommd mcp remove -s user`。** 這兩個指令會讓 `~/.claude.json` 內既有的 MCP 伺服器遺失部分設定（例如 `timeout`），Claude Code 也會受影響。
+>
+> v0.10.0-rc.3 已修正，但還沒通過驗收，執行前請先備份 `~/.claude.json`。
+
+v0.10.0 起，user scope 的 MCP 伺服器存在 `~/.claude.json` 頂層的 `mcpServers`，與 Claude Code 共用：在其中一邊加入的伺服器，另一邊也讀得到。
+
+```bash
+cp ~/.claude.json ~/.claude.json.bak        # 先備份
+ommd mcp add -s user --transport http docs https://mcp.example.com/mcp
+ommd mcp list
+```
+
+- 新增或移除時只改指定的伺服器，其他伺服器的設定保持原樣（v0.10.0-rc.3 起）。
+- 舊檔 `~/.claude/mcp.json` 仍會讀取，但不會自動搬移。v0.10.0-rc.3 起，`mcp list`／`get` 會標示來自舊檔的伺服器。
+- user 與 local scope 的伺服器不需核准；只有專案 `.mcp.json` 的伺服器需要核准，見「專案 .mcp.json 伺服器的核准（D-137）」。
+
+（對應 D-079）
+
 ### 會話自動載入各 scope 的 MCP 伺服器（D-052）
 
 修正前，會話只載入 `--mcp-config` 指定的伺服器，用 `ommd mcp add` 加入的伺服器在對話中無法使用（`MCP server '<name>' is not configured`）。修正後，會話啟動時合併 local、project、user 三個 scope（位置見 D-053 段落），對齊 Claude Code：
@@ -1860,13 +1928,15 @@ ommd mcp login docs --no-browser
 
 1. settings 的 `disabledMcpjsonServers` 列出者：不載入。
 2. `enableAllProjectMcpServers: true`，或列在 `enabledMcpjsonServers`：載入。
-3. 依先前的選擇（寫在 `.mcp.json` 條目上的 approved／rejected）。
+3. 依先前在互動模式的選擇。
+
+可以核准的設定檔與選擇的存放位置，見「專案 .mcp.json 伺服器的核准（D-137）」；專案內的設定檔只能拒絕、不能核准。
 
 尚未決定的伺服器：
 
 | 模式 | 行為 |
 |---|---|
-| 互動模式（`ommd`，stdin 為終端機） | 逐一詢問：`[y] 使用此伺服器 / [a] 使用本專案所有 .mcp.json 伺服器 / [N] 不使用`。答案寫回 `.mcp.json`，直接按 Enter 視為不使用 |
+| 互動模式（`ommd`，stdin 為終端機） | 逐一詢問：`[y] 使用此伺服器 / [a] 使用本專案所有 .mcp.json 伺服器 / [N] 不使用`。直接按 Enter 視為不使用 |
 | `-p` | 不詢問、不載入，stderr 印一行提示 |
 | 子命令（例：`ommd mcp list`） | 不詢問、不提示 |
 
@@ -2112,11 +2182,11 @@ ommd --settings ci-settings.json -p "..."           # 明示指定的設定檔�
 
 ```bash
 ommd -p --permission-mode plan "重構這個模組"          # 只規劃、不寫檔
-ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本，v0.10.0-rc.1～2 除外（D-125）
+ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本，v0.10.0-rc.1～3 除外（D-125；rc.3 已修正，待驗收）
 ```
 
 - 不建議使用 `acceptEdits` 與 `accept`，見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
-- 只有含 D-128 修正的版本才適合使用 `auto`，v0.10.0-rc.1～2 除外（D-125），見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
+- 只有含 D-128 修正的版本才適合使用 `auto`，v0.10.0-rc.1～3 除外（D-125；rc.3 已修正，待驗收），見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
 
 - 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
 - 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
@@ -2160,7 +2230,7 @@ ommd -p --permission-mode auto "整理測試"     # 走分類器判定
 
 ### auto mode 分類器必須明確回覆 allow 才放行（D-128）
 
-auto mode 由分類器模型判定每個工具呼叫。v0.8.0-rc.17 起，分類器的回覆去掉頭尾空白與標點後，必須恰好是 `allow`（不分大小寫）才放行，其他回覆一律不會自動放行：
+auto mode 由分類器模型判定每個工具呼叫。v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.2 起，分類器的回覆去掉頭尾空白與標點後，必須恰好是 `allow`（不分大小寫）才放行，其他回覆一律不會自動放行：
 
 | 分類器回覆 | 結果 |
 |---|---|
@@ -2172,10 +2242,10 @@ auto mode 由分類器模型判定每個工具呼叫。v0.8.0-rc.17 起，分類
 
 不需要任何設定。`permissions.deny` 規則仍在分類器之前判定。
 
-> **注意：使用未修正的版本或 v0.10.0-rc.2 時，不要用 auto mode 處理重要檔案，請改用 default 模式逐次核准，不要改用 `acceptEdits`。**
+> **注意：使用未修正的版本或 v0.10.0-rc.1～3 時，不要用 auto mode 處理重要檔案，也不要在沙盒以外使用 auto mode。請改用 default 模式逐次核准，不要改用 `acceptEdits`。**
 >
-> - v0.8.0-rc.17 與 v0.10.0-rc.2 含此修正，已驗收通過；v0.9.0-rc.6 與 v0.10.0-rc.1 尚未帶入。
-> - v0.10.0-rc.1～2 在分類器沒有回覆內容時仍會放行（D-125），所以 v0.10.0-rc.2 雖含此修正，仍不適合用 auto mode 處理重要檔案。
+> - 此修正已在 v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.2 驗收通過，之後的候選版也包含；v0.9.0-rc.6 與 v0.10.0-rc.1 以前的版本沒有。
+> - v0.10.0-rc.1～2 在分類器沒有回覆內容時仍會放行（D-125）。v0.10.0-rc.3 已改為不放行，但還沒通過驗收，通過前仍請遵守上述限制。
 
 （對應 D-128）
 
