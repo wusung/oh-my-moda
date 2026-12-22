@@ -128,6 +128,7 @@
 - 已安裝的外掛不會在會話中載入，`ommd plugin install` 只完成註冊；v0.10.0 起修正（D-092）
 - 專案有 `.claude/settings.json` 時，使用者層 `~/.ommd/settings.json` 整份被忽略，不是逐鍵合併；v0.10.0 起修正（D-096）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
+- `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。本版不支援 `*`，規則須與設定的網址完全相同（D-094）
 
 ### 未通過驗收，待重做
 - CC-ALLTOOLS: Claude Code 全部內建工具對齊（未完成）
@@ -476,11 +477,10 @@
 - D-070: auto 模式下明確指定 `--permission-prompts auto` 時，工具呼叫不再送分類器判定（deny 規則仍優先）；啟動警告與分類器拒絕訊息如實說明（本版驗收通過）
 - SA-130: `ommd plugin install --json` 的 stdout 只輸出 JSON，並以 `commandPrinted`／`commandFailed` 回報外掛 install 命令的執行結果（本版驗收通過）
 - D-083: 連線錯誤會列出底層原因；TLS 拒絕憑證時顯示原因與憑證 subject（本版驗收通過）
-- D-085: 主代理的 system prompt 不再帶有「你是子代理」的說明（本版待驗收）
+- D-085: 主代理的 system prompt 不再帶有「你是子代理」的說明（本版驗收通過）
 - D-086: 專案 `.mcp.json` 自帶的核准標記一律忽略；核准結果改存 `.claude/settings.local.json`。專案仍可透過設定檔自行核准，見安全提醒（本版驗收通過）
 - D-088: 互動模式的 `/code-review`／`/review` 改在背景執行，審查期間可繼續對話，完成後通知主對話（本版驗收通過）
 - D-092: 已安裝並啟用的外掛會在新會話自動載入（本版待驗收）
-- D-094: deniedMcpServers 支援以 `serverCommand` 比對 stdio 伺服器命令，`serverUrl` 支援 `*` 萬用字元（本版待驗收）
 - D-095: Manual 模式下，TodoWrite 等不需權限的工具不再逐次詢問；deny／ask 規則仍優先（本版待驗收）
 - D-096: settings 各層改為逐鍵合併，專案有 `.claude/settings.json` 時，使用者層設定不再整份被忽略（本版待驗收）
 - D-100: 受管理設定（managed settings）的一般設定值優先於使用者與專案設定（本版只含第一部分，見已知限制；待驗收）
@@ -601,11 +601,13 @@
 - `ommd -p "/code-review"` 與 `ommd -p "/review"` 不會執行審查，只會把這段文字送給模型，結束碼仍是 0；非互動使用請改用 `ommd ultrareview`（D-138）
 - 互動模式 `/code-review` 審查期間，畫面不會顯示審查進行中與已耗時間；完成時仍會通知（D-139）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
+- `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。建議在主機前後都加 `*`，例如 `*://*staging.example.com*/*`；名稱含該字串的其他主機也會被擋。規則中請寫固定值，不要用 `${VAR}`（D-094）
 
 ### 未通過驗收，待重做
 - D-065: `-p` 不再提供 EnterPlanMode／ExitPlanMode 工具；模型硬呼叫時會被拒絕，但錯誤訊息與 Claude Code 不同
 - D-079: MCP user scope 改存 `~/.claude.json`，與 Claude Code 共用；寫入時會遺失既有伺服器的部分設定（見安全提醒）
 - D-084: 以 `--agents` 自訂的代理類型經 Agent 工具委派：自訂的 prompt 已生效，不再退回 default；`tools` 限制未生效（見已知限制）
+- D-094: deniedMcpServers 支援以 `serverCommand` 比對 stdio 伺服器命令，`serverUrl` 支援 `*` 萬用字元；未通過的是部分網址寫法與 `${VAR}` 的處理（見已知限制），以及錯誤訊息沒有設定檔路徑
 - D-105: auto mode 分類器沒有結論時的處理：互動模式改為詢問使用者；分類器沒有回覆內容時會直接放行，將撤回（見安全提醒）
 - SA-210: 互動佈局對齊 Claude Code（固定底部輸入區、進度列、工作中可輸入等未完成）
 - CC-ALLTOOLS: Claude Code 全部內建工具對齊（未完成）
