@@ -77,6 +77,7 @@ class Prio(Base):
         self.blocker("D-120-swe-20262004.md", "D-120", extra="一般修正")                   # 沒有出版阻斷字樣 → 不算
         self.blocker("D-121-merge-platform.md", "D-121")                                   # PR 紀錄（作者可自寫）→ 不算
         self.blocker("D-122-swe-20262005.md", "D-122", extra="RELEASE-fail-v0.9.0-rc.6-triage.md 的阻擋項")
+        (self.ctx.handoff / "D-123-lead.md").write_text("**Task ID:** D-123\n**To:** lead\n出版阻斷\n", encoding="utf-8")   # 不是派給 swe → 不算
         ids = R.blocker_ids(self.ctx)
         self.assertEqual(ids, {"D-117", "D-122"})
         self.assertEqual(R.priority(self.ctx, "D-117-swe-20262001", ids), (0, "D-117 為出版阻斷單的任務"))

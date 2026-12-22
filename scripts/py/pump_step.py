@@ -75,10 +75,10 @@ def timings(trace, pump, end=None):
     except OSError:
         lines = []
     end = int(end if end is not None else time.time())
-    agg, first = {}, {}
+    agg, first, memo = {}, {}, {}
     for i, (ln, ts) in enumerate(pts):
         nxt = pts[i + 1][1] if i + 1 < len(pts) else max(end, ts)
-        r = rule_of(lines, ln)
+        r = memo.get(ln) or memo.setdefault(ln, rule_of(lines, ln))
         agg[r] = agg.get(r, 0) + max(0, nxt - ts)
         first.setdefault(r, ln)
     return sorted(((r, s, first[r]) for r, s in agg.items()), key=lambda x: (-x[1], x[2]))
