@@ -3,7 +3,6 @@
 - SA-102: `ommd install [stable|latest|版本號]` 可下載、校驗並安裝 Claude Code 原生建置，不再一執行就當掉；失敗時保留現有安裝（先前驗收未通過的修正，本版待重驗）
 - SA-110: `/goal` 完成條件會寫入會話紀錄，`--resume`／`--continue` 後自動還原；目標迴圈執行中輸入的文字會排隊，不再遺失（先前驗收未通過的修正，本版待重驗）
 - SA-111: 閒置 3 分鐘以上、會話滿 3 回合時，切回終端機會自動顯示一行會話摘要；可用 `/config sessionRecap on|off` 開關，`/recap` 隨時可手動顯示（先前驗收未通過的修正，本版待重驗）
-- SA-180: auto mode 權限分類器可用任何模型；`CLAUDE_CODE_AUTO_MODE_MODEL` 也可寫在 `--settings` 設定檔的 `env` 區塊（shell 環境變數優先），分類器 30 秒沒有回應即視為失敗、不放行（先前驗收未通過的修正，本版待重驗）
 - D-004: 修復 instance 測試操作真實 herdr 與 root_pane 路徑／ETXTBSY 並行寫入競態（無使用者可見變化）
 - D-022: session 接續修復：-c 可選到具名 session，--name 具名 session 不再共用佔位 UUID
 - D-025: Edit 工具 new_string 引數驗證，修復「Missing or invalid 'new_string'」失誤
@@ -30,7 +29,6 @@
 - D-064: 未設定模型時不再自動使用 `moda`：`-p` 列出端點 `/v1/models` 的可用模型與設定方式後以非 0 結束；互動模式顯示 `Model: (not set)`，用 `/model <id>` 設定後即可對話
 - SA-008: Memory：讀取 user／project／local 各層 AGENTS.md 並依序注入；某一層讀不到時印出警告、其他層照常載入
 - SA-011: 設定檔層級（--settings／--setting-sources 載入與合併多層設定）
-- SA-016: --debug／--debug-file 除錯輸出
 - SA-048: 遠端控制前置字元，支援遠端控制伺服器連線
 - SA-065: `ommd doctor` 子命令，診斷安裝狀態、設定檔與更新設定；輸出格式對齊 Claude Code，Commit 顯示建置版本、不受目前目錄影響
 - SA-073: `--max-tokens` 旗標接受以空白分隔的負值並正確回報錯誤
@@ -92,6 +90,8 @@
 - SA-092: update/upgrade 下載完整性驗證、原子替換與失敗不毀損安裝（Redo）
 - SA-093: Sandbox 子命令與讀取限制規則（Redo）
 - SA-100: /usage /cost /stats 用量與花費：本版補上互動 `/usage`、`/cost`、`/usage-credits`，`-p` 使用時在本機處理、不送模型；`ommd usage` 子命令仍是舊版，沒有最近一次用量快照與 MCP 伺服器歸因明細（待重驗）
+- SA-016: --debug／--debug-file 除錯輸出：本版沒有這兩個選項，v0.9.0 起提供
+- SA-180: auto mode 權限分類器不限 Claude 模型：本版可用 `CLAUDE_CODE_AUTO_MODE_MODEL` 或 `--settings` 設定檔的 `env` 區塊指定模型，30 秒沒有回應即不放行；只用 `--model` 指定主模型時，分類器會失敗並拒絕所有動作，需另設 `OMMD_MODEL` 或 `CLAUDE_CODE_AUTO_MODE_MODEL`（Redo）
 - SA-118: Interrupt hook event，中斷時觸發 hook（In Progress）
 - SA-201: 大段貼上折疊（paste collapsing）（Redo）
 - SA-202: agent loop 對齊（In Progress）
