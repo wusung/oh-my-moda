@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-594-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 70dbab3ce92232a2c6fd3d1811f2e9b12f951a4f
+**Review：** PASS
+
+SA-138 審查摘要：PR #594 實作 REQ-129 hook 進度心跳，三檔改動（hook.rs、hook/tests.rs、interrupt.rs）與 commits 描述一致。HOOK_TIMEOUT 由 30s 提至 120s，HEARTBEAT_INTERVAL 30s；Hooks 依 OMMD_NONINTERACTIVE 設定 heartbeat_enabled，僅 non-interactive（-p/SDK）啟動，interrupt 傳入 false 保持不發。run_hook_command 以 tokio::spawn 獨立 heartbeat 任務，Arc<AtomicBool> 於 child 結束（成功/失敗/逾時）後置 stop，best-effort 且不阻塞 hook；send_heartbeat 僅經 debug::log_with 寫入「hook progress: still running {command:?}」，不含 stdout/stderr。對照 AC-129-01~06 與 FR/NFR 全部符合；現有測試已同步（sleep 75 超過 120s 閾值驗證逾時非阻塞；新增 heartbeat 發送內容、短命令不受影響、預設關閉等測試）。自動檢查無 crates 外 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無憑證。無明顯正確性 bug、無刪除既有行為、無與任務無關的改動。判定 PASS，可合入 main。
