@@ -16,3 +16,4 @@
 4. 若發現 sa043 失敗與 main 同源（非回歅），回報 rel-triage，由 rel-triage 請 rel-pm 排除肇事任務；若為 release/v0.10.0 特有回歅，修正並 commit。
 5. 完成後回報 rel-triage，由 rel-triage 執行 `backport-register.sh --seal SA-043-backport-v0.10.0`，再 forward-merge 到 main。
 **Notes:** 完成後 rel-triage 執行 `--seal`；同一修正再從 main 開 `RELEASE-v0.10.0-sa043-cherrypick`、`git cherry-pick -x` backport commit，走一般批次 forward-merge 到 main。不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）；不要 prompt 自己；所有指令必須用 Bash tool 實際執行並貼真實輸出。
+**Reply:** 結案：rel-swe-20262169 核對完畢，分支 SA-043-backport-v0.10.0 相對 main 0 個 commit、worktree 乾淨（ed8119957，無未提交改動），SA-043-backport-v0.10.0 無變更，無需修正，請 lead 裁決後結案；backlog SA-043 已為 Done（v0.9.0-rc.4 部署 PASS＋qa 驗收）。rel-swe-20262169 tab 可關閉、worktree 移交 wt-cleanup。
