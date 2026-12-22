@@ -76,7 +76,6 @@
 - SA-107: --autocompact 啟動旗標，設定本次 session 的自動壓縮視窗（REQ-107）
 - SA-113: /autocompact 指令與 settings autoCompactWindow 設定自動壓縮視窗（REQ-094）
 - SA-117: accept-program 子命令，核准結果供其他路徑讀取
-- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
 - SA-176: cleanupPeriodDays 會話保留期：啟動時在背景清除超過保留天數的會話檔
 - SA-196: --max-turns 回合上限：-p 預設不限回合，達上限先收尾再以 error_max_turns 結束；說明列在 --help
 - SA-202: agent loop 對齊
@@ -133,6 +132,7 @@
 - SA-100: 用量與花費：互動 `/usage`、`/cost`、`/usage-credits` 可用，`-p` 使用時在本機處理；互動 `/usage` 沒有方案用量與歸因明細，`ommd usage` 子命令也沒有最近一次用量快照與 MCP 伺服器歸因明細
 - SA-118: Interrupt hook event，中斷時觸發 hook（待重驗）
 - SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄：不能完全阻擋工作目錄外的存取（見已知限制）
+- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門：閘門有效；未通過的是部分情況沒有顯示警告
 - SA-180: auto mode 權限分類器不限 Claude 模型：可用 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定模型；只用 `--model` 時的問題見已知限制
 - SA-197: session scratchpad 目錄，每 session 專屬暫存目錄：請先停用（見安全提醒 D-164）
 - SA-201: 大段貼上折疊（paste collapsing）：貼上後不等 Enter 就送出（見已知限制）
@@ -274,7 +274,6 @@
 - SA-065: doctor 子命令，診斷安裝狀態、設定檔、API 連線；輸出格式對齊 Claude Code，Commit 顯示建置版本、不受目前目錄影響
 - SA-081: --fork-session 分叉會話，修復 --resume 不分叉與歷史未持久化
 - SA-090: setup-token 子命令：從 stdin 或不回顯的終端讀取 moda 簽發的長效憑證，經端點驗證後才寫入；憑證失效時 -p 提示重新執行 setup-token
-- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
 - SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
 - SA-212: --remote-control-client <ADDR> 連線到遠端控制伺服器
 - SA-215: --agents-file 選項，載入代理檔案
@@ -345,6 +344,7 @@
 - SA-100: 用量與花費：互動 `/usage`、`/cost`、`/usage-credits` 可用，`-p` 使用時在本機處理；互動 `/usage` 沒有方案用量與歸因明細（可改用 `ommd usage --detail`），`-p "/stats"` 仍會送給模型
 - SA-134: `/plugin install <git 位址>`（`ommd plugin install` 可用；互動 `/plugin` 未完成，單段名稱應報錯）
 - SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄：不能完全阻擋工作目錄外的存取（見已知限制）
+- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門：閘門有效；未通過的是部分情況沒有顯示警告
 - SA-180: auto mode 權限分類器不限 Claude 模型：可用 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定模型；只用 `--model` 指定主模型時，分類器會失敗並拒絕動作，需另設 `OMMD_MODEL` 或 `CLAUDE_CODE_AUTO_MODE_MODEL`
 - SA-197: session scratchpad 目錄，每 session 專屬暫存目錄：請先停用（見安全提醒 D-164）
 - SA-201: 大段貼上折疊（paste collapsing）：貼上後不等 Enter 就送出（見已知限制）
@@ -479,7 +479,6 @@
 - SA-065: doctor 子命令，診斷安裝狀態、設定檔、API 連線；輸出格式對齊 Claude Code，Commit 顯示建置版本、不受目前目錄影響
 - SA-081: --fork-session 分叉會話，修復 --resume 不分叉與歷史未持久化
 - SA-090: setup-token 子命令：從 stdin 或不回顯的終端讀取 moda 簽發的長效憑證，經端點驗證後才寫入；憑證失效時 -p 提示重新執行 setup-token
-- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
 - SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
 - SA-212: --remote-control-client <ADDR> 連線到遠端控制伺服器
 - SA-215: --agents-file 選項，載入代理檔案
@@ -538,6 +537,7 @@
 - SA-100: 用量與花費：互動 `/usage`、`/cost`、`/usage-credits` 可用，`-p` 使用時在本機處理；互動 `/usage` 沒有方案用量與歸因明細（可改用 `ommd usage --detail`），`-p "/stats"` 仍會送給模型
 - SA-134: `/plugin install <git 位址>`（`ommd plugin install` 可用；互動 `/plugin`、安裝後於會話載入外掛未完成，單段名稱應報錯）
 - SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄：不能完全阻擋工作目錄外的存取（見已知限制）
+- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門：閘門有效；未通過的是部分情況沒有顯示警告
 - SA-180: auto mode 權限分類器不限 Claude 模型：可用 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定模型；只用 `--model` 指定主模型時，分類器會失敗並拒絕動作，需另設 `OMMD_MODEL` 或 `CLAUDE_CODE_AUTO_MODE_MODEL`
 - SA-197: session scratchpad 目錄，每 session 專屬暫存目錄：請先停用（見安全提醒 D-164）
 - SA-201: 大段貼上折疊（paste collapsing）：貼上後不等 Enter 就送出（見已知限制）
