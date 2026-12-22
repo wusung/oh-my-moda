@@ -181,17 +181,50 @@ pub struct Scratchpad {
     pub session_id: String,
 }
 
-/// REQ-197-02：scratchpad 路徑之讀寫不觸發權限提示；deny 規則仍優先。
-/// `scratchpad_dir` 為 None（停用）、命中 deny 規則或 `arg` 不在 scratchpad 內 → false。
+/// REQ-197-02：scratchpad 內的檔案讀寫不觸發權限提示；deny 規則仍優先。
+///
+/// D-164：只豁免以 `path` 指定單一檔案的工具，並以解析連結與 `..` 後的實際路徑比對；
+/// 其他工具（含 `bash`）與無法確定實際路徑的情況一律不豁免。`fs` 不在清單內：
+/// `Write`／`Read` 的 deny 規則不涵蓋 `fs`，豁免會讓它繞過這些規則。
 pub fn exempts_permission(
     scratchpad_dir: Option<&Path>,
     rule: &oh_my_moda_config::permission_rules::RuleDecision,
-    arg: Option<&str>,
+    tool_name: &str,
+    tool_args: &serde_json::Value,
+    cwd: &Path,
 ) -> bool {
     use oh_my_moda_config::permission_rules::RuleDecision;
-    match (scratchpad_dir, arg) {
-        (Some(dir), Some(a)) => !matches!(rule, RuleDecision::Deny(_)) && Path::new(a).starts_with(dir),
+    if matches!(rule, RuleDecision::Deny(_)) || !matches!(tool_name, "read" | "write" | "edit") {
+        return false;
+    }
+    let path = tool_args.get("path").and_then(serde_json::Value::as_str).filter(|p| !p.is_empty());
+    let (Some(dir), Some(path)) = (scratchpad_dir, path) else {
+        return false;
+    };
+    match (dir.canonicalize(), resolve_real_path(&cwd.join(path))) {
+        (Ok(root), Some(target)) => target.starts_with(root),
         _ => false,
+    }
+}
+
+/// 解析 `path` 實際指向的位置；尚不存在的部分接在最近的既有祖先之後。
+/// 遇到懸空連結、不存在的部分含 `..`，或任何無法解析的情況 → None。
+fn resolve_real_path(path: &Path) -> Option<PathBuf> {
+    // 重組以去掉結尾的 `/`，否則 `symlink_metadata` 會跟隨連結而看不出懸空。
+    let mut ancestor: PathBuf = path.components().collect();
+    let mut missing = Vec::new();
+    loop {
+        if let Ok(real) = ancestor.canonicalize() {
+            return Some(missing.iter().rev().fold(real, |p, name| p.join(name)));
+        }
+        match std::fs::symlink_metadata(&ancestor) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return None,
+        }
+        missing.push(ancestor.file_name()?.to_os_string()); // `..` 沒有 file_name
+        if !ancestor.pop() {
+            return None;
+        }
     }
 }
 
