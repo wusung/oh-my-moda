@@ -34,11 +34,11 @@ mod validate;
 pub(crate) use crate::args::help::AFTER_LONG_HELP;
 
 #[derive(Debug, clap::Parser)]
-#[command(bin_name = "ommd", author, version = ommd_version(), about = "oh my jet — an AI coding assistant", long_about = None, disable_version_flag = true)]
+#[command(bin_name = "ommd", author, version = ommd_version(), about, long_about = None, disable_version_flag = true)]
 #[command(after_long_help = AFTER_LONG_HELP)]
 pub struct Args {
     /// Print version
-    #[arg(short = 'v', short_alias = 'V', long = "version", action = clap::ArgAction::SetTrue)]
+    #[arg(short = 'v', short_alias = 'V', long = "version", action = clap::ArgAction::Version)]
     pub(crate) version: Option<bool>,
     /// Verbose output
     #[arg(long, action = clap::ArgAction::SetTrue)]

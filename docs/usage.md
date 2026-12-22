@@ -1,7 +1,3 @@
-# oh my jet 使用指南
-
-本文件說明 ommd 的使用方式。產品名為「oh my jet」，執行檔名維持 `ommd`（不改 crate 名、不改執行檔名）。
-
 ### 前向子代理指令
 
 ommd 支援透過 `/forward-subagent` 指令將工具呼叫轉發給子代理，以實現更細粒度的子代理協作。

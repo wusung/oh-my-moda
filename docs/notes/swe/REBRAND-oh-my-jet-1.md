@@ -31,11 +31,3 @@
 **根因**：前一輪在 `docs/changelog.md` 寫入 v0.7.0 商標重新命名條目，屬出版文件，任務分支不得改動；changelog 文字應由 PM 出版時處理。
 
 **教訓**：重推前先 `git checkout main -- docs/changelog.md` 還原出版文件至 main 版，確保 task PR 不碰出版文件；再以 `git merge main` 確認本地可合併、本地跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過後 commit、重推。
-
-## 2026-12-21 swe-20262146 Redo
-
-**結果**：驗收 FAIL，條件 #3～#6 未通過，見 docs/acceptance/REBRAND-oh-my-jet-1.md（2026-12-20）；#3 `--version` 印 `oh-my-moda-cli 0.8.0-rc.8`（無 oh my jet），#4 `--help` 全文無產品名，#6 根目錄 docs/usage.md 標題未以 oh my jet 為產品名，#5 changelog／Release 標題屬流程面（lead 轉 coordinator，task PR 不碰 docs/changelog.md）。
-
-**根因**：PR #155 僅帶 docs/notes/swe/REBRAND-oh-my-jet-1.md，無程式碼改動；商標重新命名未實作於 `--version`、`--help`、`docs/usage.md`（歡迎框已由 SA-255 welcome.rs `PRODUCT_NAME = "oh my jet"` 完成，不在此單重複）。
-
-**教訓**：Redo 只做 PM 裁決的 (a) 產品端商標：`--version` 印 `<版號> (oh my jet)`、`--help` 補含 oh my jet 的 about 段、根目錄 docs/usage.md 標題／開頭以 oh my jet 為產品名；不碰 crate 名、執行檔名 ommd、docs/changelog.md；commit 前本地 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 必須通過。
