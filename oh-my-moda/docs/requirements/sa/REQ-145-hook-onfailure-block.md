@@ -21,9 +21,9 @@ ommd 現在 PreToolUse hook 失敗一律阻擋（fail-closed），與 CC 相反�
 | 支援的 hook 類型 | 只有 `command`（`sh -c`），沒有 `args` exec form、`http`、`mcp_tool`；其他 `type` 一律當成失敗 | `crates/oh-my-moda-hooks/src/hook.rs:292-301` |
 | 支援的事件 | `PreToolUse`、`Stop`、`Interrupt` | `hook.rs:1-30`、`interrupt.rs` |
 | `onFailure` 欄位 | 不認得；`HookCommand` 只有 `type`、`command`，未知欄位被 serde 靜默丟掉 | `crates/oh-my-moda-config/src/settings.rs:411-420` |
-| PreToolUse 失敗（非 0／2 exit、無法啟動、30 秒逾時） | 阻擋（Deny），原因為 `hook failed with exit code N: <stderr>` | `hook.rs:22`、`:141-144`、`:233-239` |
+| PreToolUse 失敗（非 0／2 exit、無法啟動、逾時） | 阻擋（Deny），原因為 `hook failed with exit code N: <stderr>` | `hook.rs:22`、`:141-144`、`:233-239` |
 | Stop 失敗 | stderr 印 `warning: Stop hook failed (...); ignoring`，照常停止 | `hook.rs:178-184` |
-| 逾時 | 固定 30 秒，不能設定 | `hook.rs:40` |
+| 逾時 | 所有 hook 共用固定值，不能個別設定；預設值與 `timeout` 欄位由 D-112 處理，規格見 REQ-004 FR-004-06 | `hook.rs` 的 `HOOK_TIMEOUT` |
 
 ## Claude Code 行為（來源）
 
@@ -206,7 +206,7 @@ ommd 目前都沒有這些情況。
 - **AC-145-02：**
   - 設定：PreToolUse hook 執行超過逾時上限，並設 `"block"`。
   - 結果：Bash 沒有執行；第一行含 `timed out; blocking because onFailure is "block"`。
-  - 逾時上限沿用 ommd 現有的 30 秒；REQ-004 支援 `timeout` 欄位後，改用短逾時測試。
+  - 以 `timeout: 1` 做短逾時測試（D-112，規格見 REQ-004 FR-004-06）；D-112 合入前無法用短逾時驗證。
 - **AC-145-03：**
   - 設定：PreToolUse hook 的 command 指向不存在的腳本，並設 `"block"`。
   - 結果：Bash 沒有執行；細節行含 `not found`。
@@ -300,3 +300,4 @@ flowchart LR
   - 狀態改為「已採用」。
   - 寫回裁決：OQ-1＝A（`-p` 不印、互動模式顯示 `<hook name> hook failed`，寫入 FR-145-02 與 AC-145-06）；OQ-2 SA-146 Superseded，試跑成果不採用。
   - 一併收錄 Lead 的 OQ-3 裁決：擋在 config 載入層。
+- 2026-12-22：逾時的現況與測試方式改指 D-112／REQ-004 FR-004-06（PM 指示）。FR 未變更，`onFailure` 語意不變。
