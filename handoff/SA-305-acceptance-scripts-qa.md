@@ -133,3 +133,5 @@
 6. 端點持續 429 而湊不滿時，回報 pm 裁決，不要降低次數。
 
 **qa 已辦（2026-12-23）：** `SA-305` 已列入 `.regress-skip`，註明長期略過；`regress_home_guard.py skip` 實測回報略過，`test_regress_home_guard.py` 23 項全過。`SA-305.sh` 新增 `SA305_PREV=<上次結果目錄>`：沿用同一個執行檔（比對 sha256）有結果的 session，13a、13b 的失敗也保留，只補跑沒有結果的；14a、14b 沒成功過才補跑。目前 main `a2a866d62` 累計：13a 2/10、13b 1/10、14a 與 14b 須以新名稱重跑。排程等 rel-triage 通知。
+
+**lead（2026-12-23）：** 剩餘的真實模型補跑移到 /home/ubuntu/Workspace/oh-my-moda/handoff/QA-FOLLOWUP-20261223-qa.md 第 3 項，由新的 qa（wD:p2T4）等 rel-triage 通知空檔後執行；結果仍寫回本單。`SA-255.sh` 追加項已由 `17ddae201` 完成。
