@@ -13,6 +13,9 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 
 mkdir -p "$SB" || exit 2; SB=$(cd "$SB" && pwd -P)
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+# 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER（例 0.9.0-rc.5）時版本不符即停止
+VER=$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1); echo "受測執行檔：$(command -v "$BIN")；$VER"
+[ -z "${QA_EXPECT_VER:-}" ] || [ "${VER##* }" = "$QA_EXPECT_VER" ] || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
 ROOT="$SB/acc-sa064-$$"; mkdir -p "$ROOT/proj" "$ROOT/out" || exit 2
 export HOME="$SB/SA-064-home"; [ -e "$HOME" ] && HOME="$SB/SA-064-home-$$"; mkdir -p "$HOME" || exit 2; cd "$ROOT/proj" || exit 2
 case "$HOME" in /home/ubuntu/Workspace/ommd-sandbox/*) ;; *) echo "HOME 不在沙盒：$HOME"; exit 2;; esac
@@ -122,43 +125,42 @@ if [ $C5A -ne 0 ] && [ $C5B -ne 0 ] && [ "$CLEAR5" = 2 ] && [ "$F5A$F5B" = 無�
   ok 5 "取消（空輸入／EOF）exit≠0（$C5A/$C5B）、錯誤訊息明確、無憑證檔殘留（5 分鐘逾時路徑超出 60s 上限，未黑箱實測）"
 else ng 5 "rc 空行=$C5A EOF=$C5B；明確訊息 $CLEAR5/2；殘留 $F5A/$F5B；HOME 檔案：${LEFT:-無}"; fi
 
-# (5b) TTY 下 Ctrl-C 取消（python pty 160x40，回 CPR；看到金鑰提示後送 ^C）→ 須有明確錯誤訊息、無憑證檔
+# (5b) TTY 下 Ctrl-C 取消：PTY 為控制終端、直接執行執行檔（不包 timeout，避免 SIGINT 被轉送成兩次；由驅動器 30 秒逾時強制結束）。
+#   驅動器保留 slave 端，量測：提示出現後回顯是否關閉、結束後回顯是否還原。
 cat > "$ROOT/pty.py" <<'PY2'
-import os, pty, sys, time, select, struct, fcntl, termios, signal
+import os, pty, sys, time, select, struct, fcntl, termios, signal, subprocess, json
 binp, outf = sys.argv[1], sys.argv[2]
-pid, fd = pty.fork()
-if pid == 0:
-    # bash 非互動背景/替換行程會繼承 SIGINT/SIGQUIT 忽略；還原為預設，才等同使用者終端按 Ctrl-C
+m, s = pty.openpty(); fcntl.ioctl(s, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
+echo = lambda: bool(termios.tcgetattr(s)[3] & termios.ECHO)
+def pre():
     for sg in (signal.SIGINT, signal.SIGQUIT, signal.SIGTERM, signal.SIGHUP): signal.signal(sg, signal.SIG_DFL)
-    os.execvp("timeout", ["timeout", "30", binp, "auth", "login", "--provider", "moda"])
-fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
-buf = b""; t = time.time(); sent = None
-while time.time() - t < 20:
-    r, _, _ = select.select([fd], [], [], 0.2)
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+e0 = echo()
+p = subprocess.Popen([binp, "auth", "login", "--provider", "moda"], stdin=s, stdout=s, stderr=s, start_new_session=True, preexec_fn=pre)
+buf = b""; t = time.time(); sent = None; e1 = None; killed = False
+while True:
+    r, _, _ = select.select([m], [], [], 0.2)
     if r:
-        try: d = os.read(fd, 4096)
-        except OSError: break
-        if not d: break
-        buf += d
-        if b"\x1b[6n" in d: os.write(fd, b"\x1b[1;1R")
-    if sent is None and ("Ctrl-C".encode() in buf or time.time() - t > 5):
-        time.sleep(0.3); os.write(fd, b"\x03"); sent = len(buf)
-for _ in range(50):
-    w, st = os.waitpid(pid, os.WNOHANG)
-    if w: break
-    time.sleep(0.2)
-else:
-    os.kill(pid, signal.SIGKILL); _, st = os.waitpid(pid, 0)
+        d = os.read(m, 4096); buf += d
+        if b"\x1b[6n" in d: os.write(m, b"\x1b[1;1R")
+        continue
+    if p.poll() is not None: break
+    if sent is None and (b"Ctrl-C" in buf or time.time() - t > 10):
+        time.sleep(0.5); e1 = echo(); sent = len(buf); os.write(m, b"\x03")
+    if time.time() - t > 30: killed = True; p.kill(); p.wait(); break
 open(outf, "wb").write(buf)
-print(os.waitstatus_to_exitcode(st), sent if sent is not None else -1)
+print(json.dumps({"rc": p.returncode, "pos": sent if sent is not None else -1, "echo_before": e0, "echo_prompt": e1, "echo_after": echo(), "killed": killed}))
 PY2
-n=$((n+1)); timeout 60 python3 -I "$ROOT/pty.py" "$BIN" "$OUT/p$n.txt" >"$ROOT/pty.rc" 2>&1; read -r C5C POS5C <"$ROOT/pty.rc"; C5C=${C5C:-999}; POS5C=${POS5C:-0}
-PROMPT5C=$(grep -c 'Ctrl-C' "$OUT/p$n.txt"); AFTER5C=$(tail -c +$((POS5C+1)) "$OUT/p$n.txt" | tr -d '\r' | sed '/^[[:space:]]*$/d')
+n=$((n+1)); timeout 60 python3 -I "$ROOT/pty.py" "$BIN" "$OUT/p$n.txt" >"$ROOT/pty.json" 2>"$ROOT/pty.err"
+pj() { jq -r ".$1" "$ROOT/pty.json" 2>/dev/null; }
+C5C=$(pj rc); POS5C=$(pj pos); C5C=${C5C:-999}; POS5C=${POS5C:-0}
+PROMPT5C=$(grep -c 'Ctrl-C 取消' "$OUT/p$n.txt"); AFTER5C=$(tail -c +$((POS5C+1)) "$OUT/p$n.txt" | tr -d '\r' | sed '/^[[:space:]]*$/d')
 F5C=$([ -e "$STORE" ] || [ -e "$LEGACY" ] && echo 有 || echo 無)
-echo "    [PTY login ^C #$n] rc=$C5C 提示含 Ctrl-C=$PROMPT5C；^C 之後輸出：${AFTER5C:-（無）}；憑證檔殘留=$F5C"
-if [ "$C5C" -ne 0 ] && [ "$F5C" = 無 ] && grep -qE '取消|cancel' <<<"$AFTER5C"; then
-  ok 5b "TTY Ctrl-C：exit=$C5C、有明確取消訊息、無憑證檔殘留"
-else ng 5b "TTY Ctrl-C：exit=$C5C、^C 後輸出=${AFTER5C:-（無）}（AC-064-05 要求明確錯誤訊息）、殘留=$F5C"; fi
+echo "    [PTY login ^C #$n] $(cat "$ROOT/pty.json" "$ROOT/pty.err" | tr '\n' ' ')；^C 之後輸出：${AFTER5C:-（無）}；憑證檔殘留=$F5C"
+if [ "$PROMPT5C" -ge 1 ] && [ "$C5C" = 130 ] && [ "$F5C" = 無 ] && grep -qE '取消' <<<"$AFTER5C" && grep -q '未儲存任何憑證' <<<"$AFTER5C" \
+   && [ "$(pj echo_prompt)" = false ] && [ "$(pj echo_after)" = true ]; then
+  ok 5b "TTY Ctrl-C：exit=130、訊息「${AFTER5C}」、回顯 提示時=關／結束後=開、無憑證檔殘留"
+else ng 5b "TTY Ctrl-C：exit=$C5C（預期 130）、^C 後輸出=${AFTER5C:-（無）}、回顯 提示時=$(pj echo_prompt) 結束後=$(pj echo_after)、殘留=$F5C"; fi
 
 # ===== NFR-064-01 附帶：auth 指令全程無網路請求 =====
 REQS=$(wc -l <"$ROOT/stub.log"); echo "# 附帶：stub 收到請求數=$REQS（auth status/login/logout 全程）"

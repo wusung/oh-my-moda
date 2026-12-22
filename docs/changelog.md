@@ -1,3 +1,349 @@
+## oh my jet v0.9.0-rc.5（2026-12-22，BATCH-20261209-2218，部署 1618e19a8）
+### 安全提醒
+- **不要執行 `ommd update` 或 `ommd upgrade`**，請改到 GitHub Releases 下載新版。更新主機不存在，若被他人取得可能散布惡意檔案。受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～5、v0.10.0-rc.1（D-123）
+- **不要用 auto mode 處理重要檔案**，請改用 default 模式逐次核准，不要改用 acceptEdits。auto mode 的分類器可能把不應允許的動作放行。受影響版本同上（D-128）
+- 使用 v0.8.0-rc.1～15 或 v0.9.0-rc.1～4 時，也不要執行 `ommd install`，原因同第一項；本版的 `install` 已不再使用該主機（D-123）
+- **`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消**，之後送出的任何文字都會被存成憑證。要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter；若已誤存，執行 `ommd auth logout`。受影響版本：v0.9.0-rc.5、v0.10.0-rc.1（SA-064）
+- **不要在不信任的專案中使用本版**：專案的 `.mcp.json` 若自帶核准標記，其中的 MCP 伺服器會直接載入，不會先詢問你。受影響版本：v0.9.0-rc.1～5，v0.10.0-rc.1 起已修正（D-086）
+- **不要對不信任的專案使用 acceptEdits 模式**。該模式可能未經核准就修改 git hook 與設定檔、改到工作目錄以外的檔案，或刪除整個工作目錄。這不是本版才有的問題，尚無修正版（D-134、D-135）
+
+### 功能
+- D-060: 輸出上限改依模型清單決定：清單有輸出上限就採用，沒有則用 32000，且不超過模型的 context；自行設定的 `--max-tokens`／`OMMD_MAX_TOKENS`／`CLAUDE_CODE_MAX_OUTPUT_TOKENS` 照設定值送出（v0.8.0-rc.16 驗收通過）
+- D-066: acceptEdits 模式只自動放行工作目錄內的 Write／Edit；settings 的 `permissions.additionalDirectories` 所列目錄也算工作目錄（本版驗收通過）
+- D-082: auto mode 分類器判斷時看得到工具參數的實際內容（例如 Bash 指令），不再只看到參數名稱（本版驗收通過）
+- SA-102: `ommd install [stable|latest|版本號]` 可下載、校驗並安裝 Claude Code 原生建置，不再一執行就當掉；失敗時保留現有安裝（v0.8.0-rc.16 驗收通過）
+- SA-110: `/goal` 完成條件會寫入會話紀錄，`--resume`／`--continue` 後自動還原；目標迴圈執行中輸入的文字會排隊，不再遺失（v0.8.0-rc.16 驗收通過）
+- SA-209-swe-ommd-edit-failure-defect: Edit 工具處理 BOM／CRLF 檔案時保留原格式，`old_string` 含 CRLF 也能比對成功（本版驗收通過）
+- SA-133: `-p`／SDK 在 auto 模式無法核實動作時以失敗結束（is_error=true、exit 1）（本版驗收通過）
+- SA-043: `-p` 需要核准的工具呼叫改由 `--permission-prompts host`（預設，交給 `--permission-prompt-tool` 指定的 MCP 工具回答）或 `none`（一律拒絕）處理；舊值 user／deny／auto 仍可用但會印棄用警告（v0.9.0-rc.4 驗收通過）
+- SA-074: `--run --print "<prompt>"` 進入互動模式並先送出初始 prompt；互動中按一次 Ctrl+C 回到提示列，再按一次才結束（v0.8.0-rc.15 與 v0.9.0-rc.4 驗收通過）
+- D-071: 背景會話 stop／respawn 先核對程序身分，pid 被系統重用時不再誤殺無關程序
+- SA-131: `ommd mcp get <name>` 顯示遠端 MCP 伺服器回傳的 JSON-RPC 錯誤訊息（Server message 列）
+- SA-249: system prompt 注入目前工作目錄、平台、日期與 git 狀態
+- SA-251: 會話內待辦清單（todo）：新增、標記完成，依對話進度更新
+- SA-254: 拒絕會破壞系統的指令並說明原因；deny 規則在所有權限模式（含 bypassPermissions）下都生效
+- SA-261: TLS 拒絕未標示為 CA 的受信根／中繼憑證，以及限定其他用途的憑證（不相容變更：這類憑證需重新簽發）
+- SA-294: `/code-review` 基礎指令（別名 `/review`）：level low～max，可審查目前分支、PR、分支、git 範圍或路徑
+- SA-267: MCP 伺服器可主動推送事件到會話，不需輪詢
+- SA-124: deniedMcpServers 區分名稱型與 URL 型規則
+- SA-142: `plugin validate` 對外掛 bin/ 目錄提出警告，加 `--strict` 才視為失敗
+- SA-067: auto-mode 子命令群組：檢視生效規則與內建預設、評估與重置 auto mode 規則
+- SA-013: 工具允許清單（allowlist）
+- D-008: `--print` 產生的 session 也能取得 id，可用 `--resume <id>` 續接
+- D-009: deny／auto 權限路徑的訊息不再附上矛盾的「Manual 模式：需逐次核准」
+- D-021: `--fallback-model` 指定的模型全被政策剔除時，視為未設定，不再改用 settings 的 fallbackModel 鏈
+- D-043: `ommd insights` 每次報告都涵蓋全部會話，不再只統計上次之後的新會話
+- D-045: `--json-schema` 不再自行連網抓取遠端 `$ref`（避免繞過 TLS 政策與未經同意連網）
+- D-050: Agent 工具只宣告實際可用的 subagent_type
+- D-052: session 啟動時載入 `.mcp.json` 與 `ommd mcp add` 加入的 MCP 伺服器
+- D-063: TodoWrite 與 `ommd usage`／`cost`／`stats` 能取得目前 session id，不再因缺少 `OMMD_SESSION_ID` 失敗
+- SEC-ommd-env: Bash 工具與 hook 子程序不再繼承 API 憑證等敏感環境變數；session 目錄權限改為 700
+- OMMD-UTF8-ERROR: Grep 工具遇到非 UTF-8 檔案不再整次搜尋失敗（同 D-062）
+- D-030: swe-ommd 啟動時 session 檔記錄的任務與工作目錄一致（無使用者可見變化）
+- D-031: swe-ommd 啟動腳本與 ommd 的 `--task` 參數相容（無使用者可見變化）
+- D-039: todo 測試不再因共用環境變數在平行執行時互相干擾（無使用者可見變化）
+- D-076: v0.9.0 測試補設模型，配合 D-064 不再預設 moda（無使用者可見變化）
+- MAIN-CI-fail-cd682be20296: 相依套件授權清單補上 MIT-0，並為 oh-my-moda-mcp 補授權宣告（無使用者可見變化）
+- SA-060-swe-ommd-verify-fail: 修正內部 grep 正則表達式解析錯誤（無使用者可見變化）
+- SA-206-swe-ommd-task-mismatch-defect: swe-ommd session 任務對應修正（無使用者可見變化）
+- SA-221: auth login／logout／status 重做：重寫憑證來源優先序，`/login`／`/logout` 同會話立即生效（v0.9.0-rc.1 重驗通過）
+- SA-016: --debug／--debug-file 除錯輸出（v0.9.0-rc.2 重驗通過）
+- SA-060: ultrareview 子命令，本機 moda 多代理程式碼審查（v0.8.0 驗收未通過的修正，本版待重驗）
+- SA-096: Status line 與 /statusline，狀態列提供 context 使用量欄位（v0.9.0-rc.2 重驗通過）
+- SA-104: 背景會話管理子命令 agents/attach/logs/stop/rm/respawn（v0.9.0-rc.2 重驗通過）
+- SA-117: accept-program 子命令，核准結果供其他路徑讀取（v0.9.0-rc.2 重驗通過）
+- SA-118: Interrupt hook event，中斷時觸發 hook（v0.8.0 驗收未通過的修正，本版待重驗）
+- SA-202: agent loop 對齊（v0.9.0-rc.2 重驗通過）
+- D-057: `-p` 也套用 `--permission-mode`（plan、acceptEdits、auto 等），旗標優先於 settings 的 `permissions.defaultMode`
+- D-064: 未設定模型時不再自動使用 `moda`：`-p` 列出端點 `/v1/models` 的可用模型與設定方式後以非 0 結束；互動模式顯示 `Model: (not set)`，用 `/model <id>` 設定後即可對話
+- D-058: settings 的權限模式值接受 Claude Code 寫法（`bypassPermissions`、`acceptEdits`、`dontAsk`、`plan`、`auto`、`default`），不再只認 PascalCase
+- D-036: MCP 工具實際連線 stdio MCP 伺服器呼叫工具與讀取資源；ommd 結束（含 Ctrl+C、SIGTERM）時一併關閉伺服器子程序
+- D-038: tool_result 的 is_error 依工具的結構化結果判定，成功輸出內含 "Error" 字樣不再被誤標為錯誤
+- D-048: 模型串流中途的 API 錯誤與空回應會明確顯示錯誤並以非 0 結束，不再以空白回應靜默結束
+- D-051: Bash 工具逾時會終止整個行程群組，不再留下孫程序
+- D-055: `ommd memory write` 會把新記憶寫入 MEMORY.md 索引（內容沒有 frontmatter 時也會），`memory list` 不再輸出空白
+- D-056: 互動模式沒帶 `--model` 時改讀 settings 的 model.name 與 OMMD_MODEL，不再寫死 moda 導致端點回 400
+- D-049: `-p` 文字模式與 auto 模式審查改用串流接收，模型生成超過 120 秒也不再被讀取逾時切斷
+- D-059: 未設 plansDirectory 時，ExitPlanMode 計畫檔寫到家目錄的 ~/.moda/plans，不再在專案目錄建立字面 `~` 資料夾
+- D-062: Grep 工具遇到非 UTF-8 檔案不再整次搜尋失敗，比對行為對齊 ripgrep（OMMD-UTF8-ERROR）
+- SA-211: --project 隔離 auto-memory 專案目錄，`ommd --project <名稱> memory list` 列出該專案記憶
+- D-034: 在 linked worktree 中以 bypass 或 auto 權限模式執行時，可寫入 worktree 以外的路徑（deny 規則仍生效，另一個 linked worktree 仍隔離）
+- D-035: 工具被權限設定或 hook 拒絕時，tool_result 標為 is_error=true，stream-json／SDK 能分辨被拒
+- D-040: Windows 建置修正，unix 專屬檔案權限碼只在 unix 編譯（無使用者可見變化：Linux 執行檔行為不變）
+- SA-176: cleanupPeriodDays 會話保留期：啟動時在背景清除超過保留天數的會話檔
+- SA-196: --max-turns 回合上限：-p 預設不限回合，達上限先收尾再以 error_max_turns 結束；說明列在 --help
+- D-025: Edit 工具 new_string 引數驗證，修復「Missing or invalid 'new_string'」失誤
+- D-026: session/task 對應修復，避免 session 檔案 task 與實際工作目錄不匹配
+- D-027: session/task 驗證輔助函式拆出，修復對應邏輯並減少 async_main 行數
+- D-028: worktree 隔離 cwd 偵測修復，避免誤封測試存取
+- D-032: 在一般 git repo（不是 linked worktree）內不再誤套 worktree 隔離，可以正常讀取 repo 外的檔案
+- D-033: 模型請求不再在 30 秒時被切斷，長回應（例如 auto-mode critique）可以完整完成
+- D-037: 子代理（Agent 工具）會執行模型要求的工具並回傳結果，不再只發一次請求就以空輸出結束
+- SA-008: Memory：讀取 user／project／local 各層 AGENTS.md 並依序注入；某一層讀不到時印出警告、其他層照常載入
+- SA-076: --json-schema JSON Schema 驗證旗標
+- SA-078: --startup-download 啟動檔案下載
+- SA-079: --config <path> 載入單一 JSON/YAML 設定檔（REQ-022；與 SA-011 設定層級不同；非 Claude Code 選項，下一版起標示 deprecated、改用 --settings）
+- SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
+- SA-094: Checkpointing/rewind 子命令
+- SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
+- SA-097: Vim mode 編輯引擎
+- SA-098: Keybindings 子命令與設定
+- SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
+- SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
+- SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
+- SA-107: --autocompact 啟動旗標，設定本次 session 的自動壓縮視窗（REQ-107）
+- SA-113: /autocompact 指令與 settings autoCompactWindow 設定自動壓縮視窗（REQ-094）
+- SA-272: MCP 工具參數級 deny/ask 規則
+- SA-273: pluginRedirects 受管理設定：組織可把使用者從某個外掛導向市集中經審核的副本；只讀受管理設定層，原外掛改為停用而不刪除
+- D-004: 修復 instance 測試操作真實 herdr 與 root_pane 路徑／ETXTBSY 並行寫入競態（無使用者可見變化）
+- D-022: session 接續修復：-c 可選到具名 session，--name 具名 session 不再共用佔位 UUID
+- SA-011: 設定檔層級（--settings／--setting-sources 載入與合併多層設定）
+- SA-048: 遠端控制前置字元，支援遠端控制伺服器連線
+- SA-065: doctor 子命令，診斷安裝狀態、設定檔、API 連線；輸出格式對齊 Claude Code，Commit 顯示建置版本、不受目前目錄影響
+- SA-081: --fork-session 分叉會話，修復 --resume 不分叉與歷史未持久化
+- SA-090: setup-token 子命令：從 stdin 或不回顯的終端讀取 moda 簽發的長效憑證，經端點驗證後才寫入；憑證失效時 -p 提示重新執行 setup-token
+- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄
+- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
+- SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
+- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄
+- SA-212: --remote-control-client <ADDR> 連線到遠端控制伺服器
+- SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）
+- SA-215: --agents-file 選項，載入代理檔案
+- SA-216: --include-partial-messages，stream-json 輸出包含原始串流事件
+- SA-238: system prompt 環境資訊注入
+- SA-242: 工具使用政策，優先使用專用工具而非 bash
+- SA-245: 自動模型切換
+- SA-250: 子代理 system prompt，明確標示子代理身份
+- SA-073: `--max-tokens` 旗標接受以空白分隔的負值並正確回報錯誤（v0.9.0-rc.2 重驗通過）
+
+### 已知限制
+- 權限模式是 auto 時，即使明確指定 `--permission-prompts auto`，寫入類工具仍由分類器判定，可能被拒絕；啟動警告的「all tool calls are auto-approved」不正確。v0.10.0 起修正（D-070）
+- `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
+- `--output-format stream-json` 或 `json` 搭配 `--verbose` 時，stdout 會混入除錯紀錄而無法解析；請不要加 `--verbose`（D-130）
+- `ommd plugin install <名稱>@<市集> --json` 的 stdout 會先多一行文字，無法直接解析；v0.10.0 起修正（SA-130）
+- TLS 拒絕非 CA 憑證時，錯誤訊息只顯示 error sending request for url，不含憑證 subject 與原因；v0.10.0 起修正，檢查方式見 docs/usage.md SA-261 段（D-083）
+- 已安裝的外掛不會在會話中載入，`ommd plugin install` 只完成註冊；v0.10.0 起修正（D-092）
+- 專案有 `.claude/settings.json` 時，使用者層 `~/.ommd/settings.json` 整份被忽略，不是逐鍵合併；v0.10.0 起修正（D-096）
+
+### 未通過驗收，待重做
+- CC-ALLTOOLS: Claude Code 全部內建工具對齊（未完成）
+- REBRAND-oh-my-jet-1: 產品顯示名稱改為 oh my jet（未完成）
+- SA-121: /tasks 列出 session 內部項目（排程、loop wakeups、goal、forks）（未完成）
+- SA-122: PreSkillShellCommand hook（未完成）
+- D-020: 互動模式非法 UTF-8 輸入直接終止 session
+- D-044: settings 的 `autoMode` 規則改用字串陣列（auto mode 分類器執行時尚未套用這些規則）
+- SA-039: forward subagent text（thinking 區塊未轉送，待 D-089 修正後重驗）
+- SA-049: replay user messages
+- SA-053: teleport 功能
+- SA-058: --no-chrome 選項
+- D-053: `ommd mcp` 的 scope 儲存位置與設定欄位已對齊 Claude Code，`mcp add-json` 也不再註冊不支援的 `websocket`／`ws` 類型；未通過的只有這兩種情況的錯誤訊息，內容沒有指出伺服器名稱
+- SA-064: 終端機登入的取消行為：按 Ctrl-C 無法取消（見安全提醒）；登入、登出與狀態查詢可用
+- SA-252: 建議程式碼變更時參考專案既有的縮排與命名慣例：JS／Python 專案偵測不到命名慣例，以類別方法為主的 2 空格專案會誤判為 4 空格；需要固定風格時請寫在 `CLAUDE.md`／`AGENTS.md`
+- SA-066: mcp 子命令群組（未通過的是 `mcp add-json` 的錯誤訊息，同 D-053）
+- SA-070: Allowed tools（未完成）
+- SA-082: 背景會話 REQ-062 其餘行為（--bg 啟動、名稱前綴 attach、stop 後可 --resume、respawn --all）
+- SA-083: plugin 子命令群組
+- SA-086: mcp add/add-json 子命令
+- SA-087: auto-mode 子命令群組
+- SA-088: import 子命令
+- SA-089: purge 子命令
+- SA-091: --forward-subagent-text 旗標（stream-json；REQ-071）
+- SA-092: update/upgrade 下載完整性驗證、原子替換與失敗不毀損安裝（REQ-072）
+- SA-093: Sandbox 子命令與讀取限制規則
+- SA-100: 用量與花費：本版補上互動 `/usage`、`/cost`、`/usage-credits`，`-p` 使用時在本機處理；互動 `/usage` 沒有方案用量與歸因明細（可改用 `ommd usage --detail`），`-p "/stats"` 仍會送給模型
+- SA-105: update/upgrade 子命令（請勿使用，見安全提醒）
+- SA-111: Session recap：閒置後切回終端機自動顯示會話摘要，可用 `/config sessionRecap on|off` 開關（v0.8.0-rc.16 因輸入遺失未通過；本版實測沒有該問題，待重驗）
+- SA-134: `/plugin install <git 位址>`（`ommd plugin install` 可用；互動 `/plugin`、安裝後於會話載入外掛未完成，單段名稱應報錯）
+- SA-180: auto mode 權限分類器不限 Claude 模型：可用 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定模型；只用 `--model` 指定主模型時，分類器會失敗並拒絕動作，需另設 `OMMD_MODEL` 或 `CLAUDE_CODE_AUTO_MODE_MODEL`
+- SA-201: 大段貼上折疊（paste collapsing）
+- SA-203: plan mode 完整語意（互動模式未套用 plan 唯讀限制，plan 檔也未豁免）
+- SA-217: agent-prompt 子命令
+- SA-220: ommd session 子命令（v0.8.0-rc.16 驗收未通過）
+- SA-253: git／PR 安全流程（force push 規則依 Claude Code 語意修訂；auto 分類器修正 D-082 已在本版，待重驗）
+- SA-255: 啟動畫面歡迎框對齊 Claude Code
+- SA-258: 裝置管理登入（本版加入受管理設定 `inferenceIdpOidc` 與 `ommd auth login --method device`，待重驗）
+- SA-271: /code-review --stack 堆疊分支審查（基礎命令 SA-294 已完成，--stack 待實作）
+
+## oh my jet v0.10.0-rc.1（2026-12-22，BATCH-20261209-2218，部署 bc8989d79）
+### 安全提醒
+- **不要執行 `ommd update` 或 `ommd upgrade`**，請改到 GitHub Releases 下載新版。更新主機不存在，若被他人取得可能散布惡意檔案。受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～5、v0.10.0-rc.1（D-123）
+- **不要用 auto mode 處理重要檔案**，請改用 default 模式逐次核准，不要改用 acceptEdits。auto mode 的分類器可能把不應允許的動作放行（受影響版本同上，D-128）；本版在分類器沒有回覆內容時也會放行（D-125）
+- **`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消**，之後送出的任何文字都會被存成憑證。要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter；若已誤存，執行 `ommd auth logout`。受影響版本：v0.9.0-rc.5、v0.10.0-rc.1（SA-064）
+- **不要用本版執行 `ommd mcp add -s user` 或 `ommd mcp remove -s user`**。這兩個指令會改寫與 Claude Code 共用的 `~/.claude.json`，既有 MCP 伺服器的部分設定（例如 `timeout`）會遺失。只影響 v0.10.0-rc.1（D-079）
+- **不要對不信任的專案使用 acceptEdits 模式**。該模式可能未經核准就修改 git hook 與設定檔、改到工作目錄以外的檔案，或刪除整個工作目錄。這不是本版才有的問題，尚無修正版（D-134、D-135）
+
+### 功能
+- D-070: auto 模式下明確指定 `--permission-prompts auto` 時，工具呼叫不再送分類器判定（deny 規則仍優先）；啟動警告與分類器拒絕訊息如實說明（本版驗收通過）
+- SA-130: `ommd plugin install --json` 的 stdout 只輸出 JSON，並以 `commandPrinted`／`commandFailed` 回報外掛 install 命令的執行結果（本版驗收通過）
+- D-083: 連線錯誤會列出底層原因；TLS 拒絕憑證時顯示原因與憑證 subject（本版待驗收）
+- D-085: 主代理的 system prompt 不再帶有「你是子代理」的說明（本版待驗收）
+- D-086: 專案 `.mcp.json` 自帶的核准標記一律忽略，未經你核准的 MCP 伺服器不會載入；核准結果改存 `.claude/settings.local.json`（本版待驗收）
+- D-088: 互動模式的 `/code-review`／`/review` 改在背景執行，審查期間可繼續對話，完成後通知主對話（本版待驗收）
+- D-092: 已安裝並啟用的外掛會在新會話自動載入（本版待驗收）
+- D-094: deniedMcpServers 支援以 `serverCommand` 比對 stdio 伺服器命令，`serverUrl` 支援 `*` 萬用字元（本版待驗收）
+- D-095: Manual 模式下，TodoWrite 等不需權限的工具不再逐次詢問；deny／ask 規則仍優先（本版待驗收）
+- D-096: settings 各層改為逐鍵合併，專案有 `.claude/settings.json` 時，使用者層設定不再整份被忽略（本版待驗收）
+- D-100: 受管理設定（managed settings）的一般設定值優先於使用者與專案設定（本版只含第一部分，見已知限制；待驗收）
+- D-060: 輸出上限改依模型清單決定：清單有輸出上限就採用，沒有則用 32000，且不超過模型的 context；自行設定的 `--max-tokens`／`OMMD_MAX_TOKENS`／`CLAUDE_CODE_MAX_OUTPUT_TOKENS` 照設定值送出（v0.8.0-rc.16 驗收通過）
+- D-066: acceptEdits 模式只自動放行工作目錄內的 Write／Edit；settings 的 `permissions.additionalDirectories` 所列目錄也算工作目錄（v0.9.0-rc.5 驗收通過）
+- D-082: auto mode 分類器判斷時看得到工具參數的實際內容（例如 Bash 指令），不再只看到參數名稱（v0.9.0-rc.5 驗收通過）
+- SA-102: `ommd install [stable|latest|版本號]` 可下載、校驗並安裝 Claude Code 原生建置，不再一執行就當掉；失敗時保留現有安裝（v0.8.0-rc.16 驗收通過）
+- SA-110: `/goal` 完成條件會寫入會話紀錄，`--resume`／`--continue` 後自動還原；目標迴圈執行中輸入的文字會排隊，不再遺失（v0.8.0-rc.16 驗收通過）
+- SA-209-swe-ommd-edit-failure-defect: Edit 工具處理 BOM／CRLF 檔案時保留原格式，`old_string` 含 CRLF 也能比對成功（v0.9.0-rc.5 驗收通過）
+- SA-133: `-p`／SDK 在 auto 模式無法核實動作時以失敗結束（is_error=true、exit 1）（v0.9.0-rc.5 驗收通過）
+- SA-043: `-p` 需要核准的工具呼叫改由 `--permission-prompts host`（預設，交給 `--permission-prompt-tool` 指定的 MCP 工具回答）或 `none`（一律拒絕）處理；舊值 user／deny／auto 仍可用但會印棄用警告（v0.9.0-rc.4 驗收通過）
+- SA-074: `--run --print "<prompt>"` 進入互動模式並先送出初始 prompt；互動中按一次 Ctrl+C 回到提示列，再按一次才結束（v0.9.0-rc.4 驗收通過）
+- D-071: 背景會話 stop／respawn 先核對程序身分，pid 被系統重用時不再誤殺無關程序
+- SA-131: `ommd mcp get <name>` 顯示遠端 MCP 伺服器回傳的 JSON-RPC 錯誤訊息（Server message 列）
+- SA-249: system prompt 注入目前工作目錄、平台、日期與 git 狀態
+- SA-251: 會話內待辦清單（todo）：新增、標記完成，依對話進度更新
+- SA-254: 拒絕會破壞系統的指令並說明原因；deny 規則在所有權限模式（含 bypassPermissions）下都生效
+- SA-261: TLS 拒絕未標示為 CA 的受信根／中繼憑證，以及限定其他用途的憑證（不相容變更：這類憑證需重新簽發）
+- SA-294: `/code-review` 基礎指令（別名 `/review`）：level low～max，可審查目前分支、PR、分支、git 範圍或路徑
+- SA-267: MCP 伺服器可主動推送事件到會話，不需輪詢
+- SA-124: deniedMcpServers 區分名稱型與 URL 型規則
+- SA-142: `plugin validate` 對外掛 bin/ 目錄提出警告，加 `--strict` 才視為失敗
+- SA-067: auto-mode 子命令群組：檢視生效規則與內建預設、評估與重置 auto mode 規則
+- SA-013: 工具允許清單（allowlist）
+- D-008: `--print` 產生的 session 也能取得 id，可用 `--resume <id>` 續接
+- D-009: deny／auto 權限路徑的訊息不再附上矛盾的「Manual 模式：需逐次核准」
+- D-021: `--fallback-model` 指定的模型全被政策剔除時，視為未設定，不再改用 settings 的 fallbackModel 鏈
+- D-043: `ommd insights` 每次報告都涵蓋全部會話，不再只統計上次之後的新會話
+- D-045: `--json-schema` 不再自行連網抓取遠端 `$ref`（避免繞過 TLS 政策與未經同意連網）
+- D-050: Agent 工具只宣告實際可用的 subagent_type
+- D-052: session 啟動時載入 `.mcp.json` 與 `ommd mcp add` 加入的 MCP 伺服器
+- D-063: TodoWrite 與 `ommd usage`／`cost`／`stats` 能取得目前 session id，不再因缺少 `OMMD_SESSION_ID` 失敗
+- SEC-ommd-env: Bash 工具與 hook 子程序不再繼承 API 憑證等敏感環境變數；session 目錄權限改為 700
+- OMMD-UTF8-ERROR: Grep 工具遇到非 UTF-8 檔案不再整次搜尋失敗（同 D-062）
+- D-030: swe-ommd 啟動時 session 檔記錄的任務與工作目錄一致（無使用者可見變化）
+- D-031: swe-ommd 啟動腳本與 ommd 的 `--task` 參數相容（無使用者可見變化）
+- D-039: todo 測試不再因共用環境變數在平行執行時互相干擾（無使用者可見變化）
+- D-076: v0.9.0 測試補設模型，配合 D-064 不再預設 moda（無使用者可見變化）
+- MAIN-CI-fail-cd682be20296: 相依套件授權清單補上 MIT-0，並為 oh-my-moda-mcp 補授權宣告（無使用者可見變化）
+- SA-060-swe-ommd-verify-fail: 修正內部 grep 正則表達式解析錯誤（無使用者可見變化）
+- SA-206-swe-ommd-task-mismatch-defect: swe-ommd session 任務對應修正（無使用者可見變化）
+- SA-221: auth login／logout／status 重做：重寫憑證來源優先序，`/login`／`/logout` 同會話立即生效
+- SA-016: --debug／--debug-file 除錯輸出
+- SA-060: ultrareview 子命令，本機 moda 多代理程式碼審查（待重驗）
+- SA-096: Status line 與 /statusline，狀態列提供 context 使用量欄位
+- SA-104: 背景會話管理子命令 agents/attach/logs/stop/rm/respawn
+- SA-117: accept-program 子命令，核准結果供其他路徑讀取
+- SA-118: Interrupt hook event，中斷時觸發 hook（待重驗）
+- SA-202: agent loop 對齊
+- D-057: `-p` 也套用 `--permission-mode`（plan、acceptEdits、auto 等），旗標優先於 settings 的 `permissions.defaultMode`
+- D-064: 未設定模型時不再自動使用 `moda`：`-p` 列出端點 `/v1/models` 的可用模型與設定方式後以非 0 結束；互動模式顯示 `Model: (not set)`，用 `/model <id>` 設定後即可對話
+- D-058: settings 的權限模式值接受 Claude Code 寫法（`bypassPermissions`、`acceptEdits`、`dontAsk`、`plan`、`auto`、`default`），不再只認 PascalCase
+- D-036: MCP 工具實際連線 stdio MCP 伺服器呼叫工具與讀取資源；ommd 結束（含 Ctrl+C、SIGTERM）時一併關閉伺服器子程序
+- D-038: tool_result 的 is_error 依工具的結構化結果判定，成功輸出內含 "Error" 字樣不再被誤標為錯誤
+- D-048: 模型串流中途的 API 錯誤與空回應會明確顯示錯誤並以非 0 結束，不再以空白回應靜默結束
+- D-051: Bash 工具逾時會終止整個行程群組，不再留下孫程序
+- D-055: `ommd memory write` 會把新記憶寫入 MEMORY.md 索引（內容沒有 frontmatter 時也會），`memory list` 不再輸出空白
+- D-056: 互動模式沒帶 `--model` 時改讀 settings 的 model.name 與 OMMD_MODEL，不再寫死 moda 導致端點回 400
+- D-049: `-p` 文字模式與 auto 模式審查改用串流接收，模型生成超過 120 秒也不再被讀取逾時切斷
+- D-059: 未設 plansDirectory 時，ExitPlanMode 計畫檔寫到家目錄的 ~/.moda/plans，不再在專案目錄建立字面 `~` 資料夾
+- D-062: Grep 工具遇到非 UTF-8 檔案不再整次搜尋失敗，比對行為對齊 ripgrep（OMMD-UTF8-ERROR）
+- SA-211: --project 隔離 auto-memory 專案目錄，`ommd --project <名稱> memory list` 列出該專案記憶
+- D-034: 在 linked worktree 中以 bypass 或 auto 權限模式執行時，可寫入 worktree 以外的路徑（deny 規則仍生效，另一個 linked worktree 仍隔離）
+- D-035: 工具被權限設定或 hook 拒絕時，tool_result 標為 is_error=true，stream-json／SDK 能分辨被拒
+- D-040: Windows 建置修正，unix 專屬檔案權限碼只在 unix 編譯（無使用者可見變化：Linux 執行檔行為不變）
+- SA-176: cleanupPeriodDays 會話保留期：啟動時在背景清除超過保留天數的會話檔
+- SA-196: --max-turns 回合上限：-p 預設不限回合，達上限先收尾再以 error_max_turns 結束；說明列在 --help
+- D-025: Edit 工具 new_string 引數驗證，修復「Missing or invalid 'new_string'」失誤
+- D-026: session/task 對應修復，避免 session 檔案 task 與實際工作目錄不匹配
+- D-027: session/task 驗證輔助函式拆出，修復對應邏輯並減少 async_main 行數
+- D-028: worktree 隔離 cwd 偵測修復，避免誤封測試存取
+- D-032: 在一般 git repo（不是 linked worktree）內不再誤套 worktree 隔離，可以正常讀取 repo 外的檔案
+- D-033: 模型請求不再在 30 秒時被切斷，長回應（例如 auto-mode critique）可以完整完成
+- D-037: 子代理（Agent 工具）會執行模型要求的工具並回傳結果，不再只發一次請求就以空輸出結束
+- SA-008: Memory：讀取 user／project／local 各層 AGENTS.md 並依序注入；某一層讀不到時印出警告、其他層照常載入
+- SA-076: --json-schema JSON Schema 驗證旗標
+- SA-078: --startup-download 啟動檔案下載
+- SA-079: --config <path> 載入單一 JSON/YAML 設定檔（REQ-022；與 SA-011 設定層級不同；非 Claude Code 選項，建議改用 --settings）
+- SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
+- SA-094: Checkpointing/rewind 子命令
+- SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
+- SA-097: Vim mode 編輯引擎
+- SA-098: Keybindings 子命令與設定
+- SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
+- SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
+- SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
+- SA-107: --autocompact 啟動旗標，設定本次 session 的自動壓縮視窗（REQ-107）
+- SA-113: /autocompact 指令與 settings autoCompactWindow 設定自動壓縮視窗（REQ-094）
+- SA-272: MCP 工具參數級 deny/ask 規則
+- SA-273: pluginRedirects 受管理設定：組織可把使用者從某個外掛導向市集中經審核的副本；只讀受管理設定層，原外掛改為停用而不刪除
+- D-004: 修復 instance 測試操作真實 herdr 與 root_pane 路徑／ETXTBSY 並行寫入競態（無使用者可見變化）
+- D-022: session 接續修復：-c 可選到具名 session，--name 具名 session 不再共用佔位 UUID
+- SA-011: 設定檔層級（--settings／--setting-sources 載入與合併多層設定）
+- SA-048: 遠端控制前置字元，支援遠端控制伺服器連線
+- SA-065: doctor 子命令，診斷安裝狀態、設定檔、API 連線；輸出格式對齊 Claude Code，Commit 顯示建置版本、不受目前目錄影響
+- SA-081: --fork-session 分叉會話，修復 --resume 不分叉與歷史未持久化
+- SA-090: setup-token 子命令：從 stdin 或不回顯的終端讀取 moda 簽發的長效憑證，經端點驗證後才寫入；憑證失效時 -p 提示重新執行 setup-token
+- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄
+- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
+- SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
+- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄
+- SA-212: --remote-control-client <ADDR> 連線到遠端控制伺服器
+- SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）
+- SA-215: --agents-file 選項，載入代理檔案
+- SA-216: --include-partial-messages，stream-json 輸出包含原始串流事件
+- SA-238: system prompt 環境資訊注入
+- SA-242: 工具使用政策，優先使用專用工具而非 bash
+- SA-245: 自動模型切換
+- SA-250: 子代理 system prompt，明確標示子代理身份
+- SA-073: `--max-tokens` 旗標接受以空白分隔的負值並正確回報錯誤
+
+### 已知限制
+- `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
+- `--output-format stream-json` 或 `json` 搭配 `--verbose` 時，stdout 會混入除錯紀錄而無法解析；請不要加 `--verbose`（D-130）
+- 受管理設定的 `permissions.mode`、`permissions.prompts` 與 `denyInsteadOfPrompting`，在使用者或專案也有設定檔時不生效；待下一個候選版修正（D-100）
+- 代理類型的 `tools` 清單不生效：即使只列出唯讀工具，子代理仍可使用 `bash`、`write` 等全部工具。內建的 `explorer`、`code-review` 子代理也一樣，可以寫檔與執行 bash。需要限制時，請改用 `permissions.deny` 規則（D-084）
+- read／glob／grep 讀取工作目錄以外的檔案時不會詢問（D-067）
+- `ommd -p "/code-review"` 不會執行審查，只會把這段文字送給模型；非互動使用請改用 `ommd ultrareview`（SA-294）
+
+### 未通過驗收，待重做
+- D-065: `-p` 不再提供 EnterPlanMode／ExitPlanMode 工具；模型硬呼叫時會被拒絕，但錯誤訊息與 Claude Code 不同
+- D-079: MCP user scope 改存 `~/.claude.json`，與 Claude Code 共用；寫入時會遺失既有伺服器的部分設定（見安全提醒）
+- D-084: 以 `--agents` 自訂的代理類型經 Agent 工具委派：自訂的 prompt 已生效，不再退回 default；`tools` 限制未生效（見已知限制）
+- D-105: auto mode 分類器沒有結論時的處理：互動模式改為詢問使用者；分類器沒有回覆內容時會直接放行，將撤回（見安全提醒）
+- SA-210: 互動佈局對齊 Claude Code（固定底部輸入區、進度列、工作中可輸入等未完成）
+- CC-ALLTOOLS: Claude Code 全部內建工具對齊（未完成）
+- REBRAND-oh-my-jet-1: 產品顯示名稱改為 oh my jet（未完成）
+- SA-121: /tasks 列出 session 內部項目（排程、loop wakeups、goal、forks）（未完成）
+- SA-122: PreSkillShellCommand hook（未完成）
+- D-020: 互動模式非法 UTF-8 輸入直接終止 session
+- D-044: settings 的 `autoMode` 規則改用字串陣列（auto mode 分類器執行時尚未套用這些規則）
+- D-053: `ommd mcp` 的設定欄位已對齊 Claude Code，`mcp add-json` 也不再註冊不支援的 `websocket`／`ws` 類型；未通過的只有這兩種情況的錯誤訊息，內容沒有指出伺服器名稱
+- SA-064: 終端機登入的取消行為：按 Ctrl-C 無法取消（見安全提醒）；登入、登出與狀態查詢可用
+- SA-252: 建議程式碼變更時參考專案既有的縮排與命名慣例：JS／Python 專案偵測不到命名慣例，以類別方法為主的 2 空格專案會誤判為 4 空格；需要固定風格時請寫在 `CLAUDE.md`／`AGENTS.md`
+- SA-066: mcp 子命令群組（未通過的是 `mcp add-json` 的錯誤訊息，同 D-053）
+- SA-039: forward subagent text（thinking 區塊未轉送，待 D-089 修正後重驗）
+- SA-049: replay user messages
+- SA-053: teleport 功能
+- SA-058: --no-chrome 選項
+- SA-070: Allowed tools（未完成）
+- SA-082: 背景會話 REQ-062 其餘行為（--bg 啟動、名稱前綴 attach、stop 後可 --resume、respawn --all）
+- SA-083: plugin 子命令群組
+- SA-086: mcp add/add-json 子命令
+- SA-087: auto-mode 子命令群組
+- SA-088: import 子命令
+- SA-089: purge 子命令
+- SA-091: --forward-subagent-text 旗標（stream-json；REQ-071）
+- SA-092: update/upgrade 下載完整性驗證、原子替換與失敗不毀損安裝（REQ-072）
+- SA-093: Sandbox 子命令與讀取限制規則
+- SA-100: 用量與花費：互動 `/usage`、`/cost`、`/usage-credits` 可用，`-p` 使用時在本機處理；互動 `/usage` 沒有方案用量與歸因明細（可改用 `ommd usage --detail`），`-p "/stats"` 仍會送給模型
+- SA-105: update/upgrade 子命令（請勿使用，見安全提醒）
+- SA-111: Session recap：閒置後切回終端機自動顯示會話摘要，可用 `/config sessionRecap on|off` 開關（v0.8.0-rc.16 因輸入遺失未通過；本版實測沒有該問題，待重驗）
+- SA-134: `/plugin install <git 位址>`（`ommd plugin install` 可用；互動 `/plugin` 未完成，單段名稱應報錯）
+- SA-180: auto mode 權限分類器不限 Claude 模型：可用 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定模型；只用 `--model` 指定主模型時，分類器會失敗並拒絕動作，需另設 `OMMD_MODEL` 或 `CLAUDE_CODE_AUTO_MODE_MODEL`
+- SA-201: 大段貼上折疊（paste collapsing）
+- SA-203: plan mode 完整語意（互動模式未套用 plan 唯讀限制，plan 檔也未豁免）
+- SA-217: agent-prompt 子命令
+- SA-220: ommd session 子命令（v0.8.0-rc.16 驗收未通過）
+- SA-253: git／PR 安全流程（force push 規則依 Claude Code 語意修訂，待重驗）
+- SA-255: 啟動畫面歡迎框對齊 Claude Code
+- SA-258: 裝置管理登入（受管理設定 `inferenceIdpOidc` 與 `ommd auth login --method device`，待重驗）
+- SA-271: /code-review --stack 堆疊分支審查（基礎命令 SA-294 已完成，--stack 待實作）
+
 ## oh my jet v0.8.0-rc.16（2026-12-22，BATCH-20261209-2218，部署 e624086e2）
 - D-060: 輸出上限改依模型清單決定：清單有輸出上限就採用，沒有則用 32000，且不超過模型的 context；自行設定的 `--max-tokens`／`OMMD_MAX_TOKENS`／`CLAUDE_CODE_MAX_OUTPUT_TOKENS` 照設定值送出（先前驗收未通過的修正，本版待重驗）
 - SA-102: `ommd install [stable|latest|版本號]` 可下載、校驗並安裝 Claude Code 原生建置，不再一執行就當掉；失敗時保留現有安裝（先前驗收未通過的修正，本版待重驗）

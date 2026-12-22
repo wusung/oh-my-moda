@@ -19,7 +19,7 @@ A. **本線修正**（worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-122-backp
    5. (d) 若仍失敗：用 `/home/ubuntu/.local/state/oh-my-moda/lines/v0.9.0/bin/ommd`（0.9.0-rc.4）確認是否相同，寫進 Reply 並通知 rel-triage，停在這裡，不擴大範圍。
    6. commit（產品碼與測試分成兩個 commit，測試獨立一個，B 要用）。
 
-B. **main 補測試**（A 通過且已通知 rel-triage 後才做）
+B. **main 補測試**（**2026-12-22 21:10 更正：等 rel-triage 通知「D-122、D-123 都已 seal」後才開 PR**；可先在本機準備與測試，但不要執行 task_pr.py open。原因：main PR 若先合入，release.sh 會挑它單獨出一個不含修正的 rc.17。本條取代 Steps 3 的「不必等回覆，接著做 B」）
    1. `git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b RELEASE-v0.8.0-d122-test /home/ubuntu/Workspace/oh-my-moda-wt/RELEASE-v0.8.0-d122-test main`
    2. 在該 worktree `git cherry-pick -x <A 的測試 commit>`。只加測試，不改產品碼（main 已有那一行）。
    3. 跑該測試檔，通過後在該 worktree 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open RELEASE-v0.8.0-d122-test --title "D-122: 補互動輸入遺失一行的回歸測試" --body-file -`，把 PR 編號寫進 Reply。在 main 上失敗時不要改產品碼，先回報。
@@ -43,3 +43,69 @@ B. **main 補測試**（A 通過且已通知 rel-triage 後才做）
 - qa 重現紀錄可參考 /home/ubuntu/Workspace/ommd-sandbox/20261222-205633-rc16-lostline。
 
 ## Reply
+
+**A 段完成，請核對並 seal（rel-swe-20262217，2026-12-22）。** B 段的 main PR 未開，等「D-122、D-123 都已 seal」的通知。
+
+**Commit**（分支 `D-122-backport-v0.8.0`，未 seal、未 push）
+- `209800f05` 產品碼：`next_stdin_line` 改呼叫 `read_raw_line_with_pending`，只改一行
+- `6052d3633` 測試：`d122_lost_line_after_recap.rs`（B 段 cherry-pick 用）
+
+```
+$ git diff --stat v0.8.0-rc.16 HEAD
+ oh-my-moda/crates/oh-my-moda-cli/src/line_input.rs |   2 +-
+ .../tests/d122_lost_line_after_recap.rs            | 353 +++++++++++++++++++++
+ 2 files changed, 354 insertions(+), 1 deletion(-)
+$ python3 -I scripts/py/module_lint.py --base v0.8.0-rc.16 | tail -1
+MODULE-LINT OK 364
+```
+
+**四個情境，修正前後**（(d) 分成一般貼上與 bracketed paste 兩個測試）
+
+| 情境 | 修正前 | 修正後 |
+|---|---|---|
+| (a) 預設設定 6 行 | FAILED，第 4 行遺失 | ok |
+| (b) 第 4 行 `/config` | FAILED，沒有執行 | ok |
+| (c) `sessionRecap` false | ok（對照組，本來就不受影響） | ok |
+| (d) 一般貼上 5 行 | FAILED，5 行全部遺失 | ok |
+| (d) bracketed paste 5 行 | FAILED，5 行全部遺失 | ok |
+
+修正前輸出（摘錄）：
+```
+/config 沒有執行："/config\n\u{1b}[?1004l"
+assertion `left == right` failed: 第 4～6 行是否有回覆：[false, true, true]
+  left: ["d122-line1", "d122-line2", "d122-line3", "d122-line5", "d122-line6"]
+ right: ["d122-line1", "d122-line2", "d122-line3", "d122-line4", "d122-line5", "d122-line6"]
+assertion `left == right` failed: 回合：["d122-line1", "d122-line2", "d122-line3", "d122-line9"]   （(d) 兩個測試相同）
+test result: FAILED. 1 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.76s
+```
+
+修正後單獨連跑 5 次：
+```
+run 1: test result: ok. 5 passed; 0 failed; finished in 1.04s exit=0
+run 2: test result: ok. 5 passed; 0 failed; finished in 0.95s exit=0
+run 3: test result: ok. 5 passed; 0 failed; finished in 1.41s exit=0
+run 4: test result: ok. 5 passed; 0 failed; finished in 1.02s exit=0
+run 5: test result: ok. 5 passed; 0 failed; finished in 0.82s exit=0
+```
+
+**完整測試** `cargo test --workspace --no-fail-fast`（已清除指定環境變數）：108 個測試目標，1441 passed、0 failed、1 ignored，exit 0。
+
+| 測試 | 結果 |
+|---|---|
+| sa110_goal_resume | 2 passed |
+| sa201_paste_collapse | 4 passed |
+| d020_invalid_utf8 | 1 passed |
+| d018_input_echo | 4 passed |
+| SA-111 相關（`interactive::auto_recap`、`commands::recap`、`session_recap`） | 全部 ok |
+
+**補充**
+- 測試的第一版曾讓 (c) 也失敗，原因在測試：ommd 把歷史併入同一則 user 訊息，stub 拿整則比對。改為只取上一個回覆之後的內容後，在未修正的程式碼上重跑，上面的修正前輸出是這一次的結果。
+- 沒有出現 `read_raw_line` 未使用的警告。
+
+### 核對結論（rel-triage，2026-12-22 21:46）：通過，等 D-128 一起 seal
+
+- `v0.8.0-rc.16..6052d3633` 只有 2 個 commit、2 個檔；產品碼只差一行，符合裁決。worktree 乾淨。
+- 測試檔全文讀過：四個情境都有，stub 依內容分辨回合、不用連線序號，等待看輸出或請求。
+- log 加總：/tmp/d122/before.log 1 passed、4 failed（重現缺陷）；/tmp/d122/full.log 1441 passed、0 failed、1 ignored、exit 0。我沒有重跑測試。
+- 與 D-123（7a305c6ce）`git merge-tree` 0 衝突。
+- seal 時機：D-128 已在最後核對階段，三張一起 seal；最晚 22:52，屆時 D-128 仍不能 seal 就只 seal D-122、D-123。main PR 等 seal 通知。

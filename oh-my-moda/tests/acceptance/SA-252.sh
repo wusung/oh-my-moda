@@ -11,6 +11,9 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+# 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER（例 0.9.0-rc.5）時版本不符即停止
+VER=$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1); echo "受測執行檔：$(command -v "$BIN")；$VER"
+[ -z "${QA_EXPECT_VER:-}" ] || [ "${VER##* }" = "$QA_EXPECT_VER" ] || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
 
 ROOT="$SB/acc-sa252-$(date +%H%M%S)-$$"; mkdir -p "$ROOT" || exit 2
 export HOME="$SB/SA-252-home"; mkdir -p "$HOME/.ommd"
@@ -186,6 +189,35 @@ N2=$(grep -m1 -iE 'snake[_ ]?case' "$S2" | cut -c1-200); N4=$(grep -m1 -iE 'came
 if [ -n "$N2" ] && [ -n "$N4" ] && ! grep -qiF -- "$N2" "$S4"; then ok 2 "system prompt 帶入偵測命名：P2『$N2』／P4『$N4』"
 else ng 2 "system prompt 未帶入偵測命名：P2 snake_case 行『${N2:-<無>}』；P4 camelCase 行『${N4:-<無>}』"; fi
 grep -qiE 'snake[_ ]?case' "$ROOT/req-S2.jsonl" && echo "  INFO 2 整份請求本文有 snake_case 字樣" || echo "  INFO 2 整份請求本文皆無 snake_case 字樣"
+
+# 1n AC-242-01 巢狀較深的專案：所有檔案仍全為 2 空格縮排（類別方法內文在第 2 層＝4 個前導空白，行數最多）→ 仍須偵測為 2 空格
+PN="$ROOT/proj-two-nested"; mkdir -p "$PN/src"
+cat > "$PN/src/cart.js" <<'JS'
+class Cart {
+  constructor(items) {
+    this.items = items;
+    this.total = 0;
+    this.count = 0;
+  }
+
+  add(item) {
+    this.items.push(item);
+    this.total += item.price;
+    this.count += 1;
+    return this.total;
+  }
+}
+JS
+git -C "$PN" init -q -b main; git -C "$PN" add -A; git -C "$PN" -c user.name=qa -c user.email=qa@example.invalid commit -q -m init
+run SN "$PN" "Add a new method to src/cart.js."
+LN=$(grep -m1 'Detected project conventions' "$ROOT/sys-SN.txt" | cut -c1-200)
+grep -qiE "$re2" <<<"$LN" && ok 1n "類別方法為主的 2 空格專案：『$LN』" || ng 1n "類別方法為主的 2 空格專案未偵測為 2 空格：『${LN:-<無>}』"
+# 2r 對照（不判）：Rust 專案的 snake_case 函式
+PR="$ROOT/proj-rust"; mkdir -p "$PR/src"
+printf 'fn add_numbers(a: i32, b: i32) -> i32 {\n    a + b\n}\n\nfn compute_total(x: i32) -> i32 {\n    add_numbers(x, 1)\n}\n' > "$PR/src/lib.rs"
+git -C "$PR" init -q -b main; git -C "$PR" add -A; git -C "$PR" -c user.name=qa -c user.email=qa@example.invalid commit -q -m init
+run SR "$PR" "Add a function to src/lib.rs."
+echo "INFO 2r 對照 Rust（fn 語法）專案：『$(grep -m1 'Detected project conventions' "$ROOT/sys-SR.txt" | cut -c1-200)』"
 
 # 3 AC-242-03 不自動修改既有檔案格式：模型 edit 一行、write 新檔後，其他既有檔逐位元組不變，被改檔只差該行
 P3="$ROOT/proj-nonstd"; mkdir -p "$P3/src"

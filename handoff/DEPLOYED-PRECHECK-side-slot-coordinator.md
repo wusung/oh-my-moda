@@ -31,6 +31,14 @@ SA-102、SA-111 會有同樣的誤報。
 3. 已有未結案的 qa 單涵蓋該任務時（本例 RC16-accept-qa.md），不重複派。
 4. `/home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh:210-218` 的 `is_deployed` 也用主執行檔的 `$STAMP`，請一併確認呼叫端是否有同樣問題。
 
-**Acceptance Criteria：** 測試涵蓋：只在並行槽 → 不推 lead、不派測主執行檔的 qa；兩邊都不在 → 照常推 lead；在主執行檔 → 行為不變。
+## 追加：舊流程直接提交的任務也會誤報（lead 2026-12-22）
+
+`deploy_contains.py` 對 SA-153 回報 `DEPLOY-MISSING …（未含 1b2446696 ba965fcf9 3128a4394）`，v0.9.0-rc.5 與 v0.10.0-rc.1 都一樣。實測 `git merge-base --is-ancestor`：三個 commit 都是 v0.6.0、v0.9.0-rc.5、v0.10.0-rc.1 的祖先，程式確實在部署內。
+
+原因：SA-153 沒有任務合併，走「標題帶 ID 的 commit」這條路；但部署版有合併清單時，腳本規定不採「祖先」判定，而合併清單只記合併，永遠不會有這些 commit。
+
+5. 沒有任務合併、改用標題帶 ID 的 commit 判定時，須採「祖先」，並排除在該線被 revert 的 commit。有任務合併的情況維持現行規則。
+
+**Acceptance Criteria：** 測試涵蓋：只在並行槽 → 不推 lead、不派測主執行檔的 qa；兩邊都不在 → 照常推 lead；在主執行檔 → 行為不變；SA-153 型（直接提交、是祖先）→ DEPLOY-IN；同型但已被 revert → DEPLOY-MISSING。
 
 ## Reply

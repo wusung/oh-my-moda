@@ -1,0 +1,27 @@
+**Task ID:** SA-305（驗收腳本改寫，不改產品碼）
+**From:** lead
+**To:** qa（wD:p2P7）
+**優先序：** 一般。排在 rc.17 驗收（D-122、D-123、SA-105、SA-110、SA-111、SA-201）與 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-D-070-acceptance-stubs-qa.md 的 Part B 之後。須在 v0.11.0 第一個 rc 部署前完成。
+**Background：** SA-305（PR #605，歸 v0.11.0）移除通用 `mcp` 工具，改為個別的 `mcp__<server>__<tool>`，資源改用 `ListMcpResourcesTool`、`ReadMcpResourceTool`。以通用工具驅動的驗收腳本在新版會失敗。
+
+## 範圍
+
+清單與原因見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-305-swe-20262211.md 的「裁決 5」：D-036、D-052、SA-100、SA-267、SA-272。SA-043 靜態檢視不需改，請實跑確認。
+
+## Lead 裁決
+
+1. **新舊版都要能用。** v0.8.0、v0.9.0、v0.10.0 各線仍會以同一批腳本跑回歸，而這些線沒有 SA-305。腳本依 stub 收到的 `tools` 清單判斷有沒有通用 `mcp` 工具，選擇對應的呼叫方式；不要用版號判斷。
+2. 不放寬斷言。錯誤訊息在新舊版不同時，兩種都要明確比對，不可改成只檢查有輸出。
+3. 新增 AC-287-13 的真實模型驗收，並以一個 65～128 字元的 MCP 工具名確認 moda 閘道不會拒絕；金鑰只由 `moda_env.py` 注入。
+
+## Steps
+
+1. Read 上列腳本與 SA-305 的 Reply。
+2. 用 Edit 改寫，每支用部署版與含 SA-305 的 build 各跑一次。部署版的 PASS／FAIL 數須與改寫前相同。含 SA-305 的 build 在 PR #605 合入 main 後取得，附 commit。
+3. 每支腳本列出改寫前後結果；commit 只含 `oh-my-moda/tests/acceptance/`。
+4. 發現產品缺陷寫在 Reply，不自行修。
+
+**Constraints:** 執行 ommd 只在沙盒，HOME 用假目錄；不讀不印金鑰。
+**Done when:** Reply 有結果表與 commit；AC-287-13 若因額度或環境無法跑，寫明原因。
+
+## Reply

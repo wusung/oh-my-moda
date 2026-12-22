@@ -115,11 +115,26 @@ pub async fn run<F: Future>(fut: F, hooks: &Hooks, cfg: &TurnInterruptConfig) ->
         Err(source) => {
             log_interrupt(cfg, &source);
             // FR-109-07：hook 失敗只記錄（run_interrupt 內），中斷照常成立。
-            let _ = hooks
-                .run_interrupt(&cfg.session_id, &cfg.cwd, source.clone(), cfg.scratchpad_dir.as_deref())
-                .await;
+            run_interrupt_hooks(hooks, cfg, &source).await;
             TurnOutcome::Interrupted(source)
         }
+    }
+}
+
+/// 執行 `Interrupt` hook。hook 在自己的 session 執行，終端機的 Ctrl+C 只送到 ommd（D-112）：
+/// 期間再收到 SIGINT／SIGTERM 就先終止 hook 子程序樹，再以原處置重送訊號，行程照舊結束。
+async fn run_interrupt_hooks(hooks: &Hooks, cfg: &TurnInterruptConfig, source: &InterruptSource) {
+    let signal = {
+        let _signals = signals::SignalTrap::install();
+        tokio::select! {
+            biased;
+            _ = hooks.run_interrupt(&cfg.session_id, &cfg.cwd, source.clone(), cfg.scratchpad_dir.as_deref()) => None,
+            sig = signals::wait() => Some(sig),
+        }
+        // 離開區塊：hook future 先 drop（子程序樹終止），再還原訊號處置。
+    };
+    if let Some(sig) = signal {
+        signals::raise(sig);
     }
 }
 
