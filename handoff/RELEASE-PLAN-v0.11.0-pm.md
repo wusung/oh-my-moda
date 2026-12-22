@@ -56,3 +56,24 @@
   3. High 其他：D-103、D-124、SA-180（Redo）、SA-305 剩餘範圍（PR #605）
   4. Medium：D-112（PR #604）、D-116、D-119、D-121、D-127、SA-100（Redo）
   - 除第 1 項外都不擋切分支；切分支時未合入的項目順延下一版。
+
+**核對紀錄（rel-pm，2026-12-22 22:40）：維持暫停，不補標記。** 三個 PR 都是 OPEN，都未合入 main；`plan_done.py` rc=1。
+
+| 放行條件 | PR | CI | 與 main 試合併 | 分級（`pr_policy.py classify`） | 缺什麼 |
+|---|---|---|---|---|---|
+| CI 版號格式 | #607 `pr/version-format-ci` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+| 腳本版號格式 | #608 `pr/version-format-scripts` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+| D-125 | #611 `D-125-swe-20262219` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+
+- **更正：#607 不需使用者合併。** 前次紀錄寫「須使用者合併」有誤；`pr/*` 改 `.github/**` 自 2026-12-16 起由流程自動合併（`pr_policy.py` 檔頭）。
+- **放行條件的分支改名：** `pr/version-format-both` 沒有開 PR，改以 #608 `pr/version-format-scripts` 為準（同一份改動，另有小幅修正）。之後核對 #607、#608、#611 三個 PR。
+- **#608 待 coordinator 處理：** 本機分支有 `614b3f199`（release-e2e 案例修正），PR head 仍是 `d1684b24c`，該 commit 尚未推上。
+
+規劃內容更新（其餘沿用 21:29 紀錄）：
+- **排除：** 維持 SA-305 SA-303 D-077，計畫無變動。SA-305 的 PR #605 與 SA-303 等待的 #598 都仍 OPEN；D-077 仍為 Redo。
+- **本版任務預覽**（切點 main@a2ce16709）：任務清單與 21:29 相同，picks=0、reverts=2（D-077、SA-305）。
+- **本版目標，High 項目異動（交 lead 派工）：**
+  - 可派工：D-113（REQ-292 已採用，由 Blocked 改 Pending）、D-084（Redo，子代理 `tools` 限制未生效）。
+  - 進行中：D-134；合入後依序解除 D-135、D-136（D-136 為 Medium）。D-128、D-079 也在修，修正合入 main 後隨本版帶入。
+  - D-115：backlog 仍是 Pending，但 PR #601 已開，派工前先核對，避免重複派。
+  - 以上都不擋切分支。

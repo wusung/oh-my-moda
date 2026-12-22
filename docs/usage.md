@@ -326,20 +326,25 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
 {
   "deniedMcpServers": [
     { "serverName": "github" },
-    { "serverUrl": "https://mcp.example.com/sse" }
+    { "serverUrl": "https://mcp.example.com/sse" },
+    { "serverUrl": "https://*.untrusted.example/*" },
+    { "serverCommand": ["python", "/usr/local/bin/unapproved-server.py"] }
   ]
 }
 ```
 
 - `{"serverName": "..."}`：只隱藏名稱完全相同的伺服器。
-- `{"serverUrl": "..."}`：隱藏指向該 URL 的所有伺服器。比對前只把 scheme／host 轉小寫、去掉結尾 `/`，其餘逐字比對，不推斷子網域。
-- 兩種寫法可並存，都生效。
+- `{"serverUrl": "..."}`：隱藏指向該 URL 的所有伺服器。不含 `*` 時，比對前只把 scheme／host 轉小寫、去掉結尾 `/`，其餘逐字比對，不推斷子網域。
+- `serverUrl` 可用 `*` 萬用字元（v0.10.0-rc.1 起，D-094）：`*` 代表任意字元，包含 `/`。scheme 與 host 不分大小寫，path 分大小寫；沒寫 path 時比對所有 path；host 含 `*` 時不比對 port。
+- `{"serverCommand": [...]}`（v0.10.0-rc.1 起，D-094）：隱藏以該命令啟動的 stdio 伺服器。陣列是完整的命令加參數，每個元素與順序都要完全相同才算符合；不比對環境變數。
+- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。
+- 三種寫法可並存，都生效；每個元素只能寫其中一種。
 - 各層取聯集：下層（例如 project 的 `.claude/settings.json`）只能再加禁止項，無法解除 managed 層的禁止。
-- 元素不是上述兩種形狀時，啟動即報錯並結束（exit 1），訊息指出層級與索引，例如 `managed settings: deniedMcpServers[0]`。
+- 元素不是上述三種形狀，或 `serverCommand` 是空陣列、含空字串或非字串時，啟動即報錯並結束（exit 1），訊息指出層級與索引，例如 `managed settings: deniedMcpServers[0]`。
 - 設 `OMMD_DEBUG` 時，stderr 會記錄 `[mcp] server '<名稱>' hidden by policy: <規則>（<層>）`，可區分「被政策隱藏」與「不存在」。
 - 純本地過濾，不發網路請求；修改設定後需重啟 ommd 才生效。
 
-（對應 SA-124 / REQ-115）
+（對應 SA-124 / D-094 / REQ-115）
 
 ### stdio MCP 伺服器實際呼叫（D-036 / REQ-005）
 
@@ -395,6 +400,45 @@ Agent 工具啟動的 subagent 現在沿用主對話當下的模型（含 `/mode
 - 指定不存在的類型時，錯誤訊息會列出可用類型，例：`Invalid subagent_type: X. Expected one of [...]`。
 
 （對應 D-050）
+
+### 以 --agents 自訂的代理類型可由 Agent 工具委派（D-084）
+
+v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類型時，會使用該類型的 `prompt`。之前的版本會退回 `default`，自訂的 prompt 不生效。
+
+```bash
+ommd --agents '[{"name":"doc-reader","description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}]' \
+  -p "用 doc-reader 代理摘要 docs/ 的內容"
+
+ommd --agents ./agents.json --agents-file -p "用 doc-reader 代理摘要 docs/ 的內容"   # 從檔案載入
+```
+
+- `--agents` 接受一個 JSON 物件或物件陣列；加上 `--agents-file` 時，`--agents` 的值視為檔案路徑。
+- `name`、`description`、`prompt` 必填。
+- 互動模式與 `-p` 都適用。
+
+已知限制：定義中的 `tools` 欄位可以填寫，但 v0.10.0-rc.1 不會依它限制工具，子代理仍可使用全部工具。需要禁止某些工具時，請用 `permissions.deny` 規則。
+
+（對應 D-084）
+
+### Manual 模式不再詢問免權限的工具（D-095）
+
+v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接執行，不再逐次詢問；`-p` 也不再因此拒絕這些工具。
+
+免權限的工具：
+
+- 讀取與搜尋：`read`、`glob`、`grep`
+- 待辦清單：`todowrite`
+- 計畫模式：`EnterPlanMode`、`ExitPlanMode`
+- 代理：`Agent`、`create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`、`sendmessage`
+
+其他工具（例如 Bash 與寫入檔案）仍依權限模式與規則判定。
+
+- `permissions.deny` 與 `permissions.ask` 規則仍優先：命中 deny 一律拒絕；命中 ask 會詢問，沒有人可回答時拒絕。
+- `dontAsk` 模式不變：沒有命中 allow 規則的工具仍會被拒絕。
+
+已知限制：v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
+
+（對應 D-095）
 
 ### --no-chrome 選項（SA-058 / REQ-058）
 
@@ -477,6 +521,10 @@ ommd --config ./config.yaml -p "hello"
 
 ### ommd update / ommd upgrade 指令（SA-092）
 
+> **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
+>
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～5、v0.10.0-rc.1。
+
 `ommd update`（別名 `ommd upgrade`）查詢發佈端並更新 ommd 執行檔。
 
 **目前沒有內建的發佈端。** 未設定環境變數 `OMMD_UPDATE_ENDPOINT`（或設為空字串）時，指令不連網、不改動任何檔案，只顯示目前版本與下載位置，並以結束碼 1 結束。請到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。
@@ -547,13 +595,21 @@ ommd auth logout                                    # 清除
 
 `ommd agent-prompt` 新增 `--json` 旗標，以 JSON 列出所有已註冊代理類型及其 system prompt（對應 REQ-239，FR-239-02 / AC-239-02）。
 
-- `ommd agent-prompt --json </dev/null`：`agent` / `prompt` 位置參數在 `--json` 時非必填，列出五種內建代理類型並以 serde_json 序列化輸出，各類型 `prompt` 欄位均含「子代理」字樣（FR-239-02 子代理明確標示）。
+- `ommd agent-prompt --json </dev/null`：`agent` / `prompt` 位置參數在 `--json` 時非必填，以 JSON 列出所有內建代理類型。
+- v0.10.0-rc.1 起（D-085），「你是子代理」的說明只在代理以子代理身分執行時才加到 system prompt；主代理的 system prompt 不再帶有這段說明，`--json` 列出的 `prompt` 欄位也不含這段文字。
 - `--json` 與 `agent`/`prompt` 互斥：指定 `--json` 時不要求 `agent`/`prompt`；未指定 `--json` 時維持既存必填行為。
 - `run()` 在 `--json` 時於 model 呼叫前呼叫 `run_agent_prompt_json()`，經 `list_agent_types()` 列出所有已註冊代理類型，輸出後即早返回，不發起 model 呼叫。
 
-（對應 SA-250 / REQ-239 / AC-239-02）
+（對應 SA-250 / D-085 / REQ-239 / AC-239-02）
 
 ### ommd auth 子命令（SA-221 / SA-064 / REQ-221）
+
+> **警告：`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消。** 之後送出的任何文字都會被存成憑證。
+>
+> - 要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter。
+> - 若已誤存，執行 `ommd auth logout`。
+>
+> 受影響版本：v0.9.0-rc.5、v0.10.0-rc.1。
 
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
@@ -1275,6 +1331,28 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 （對應 SA-118 / REQ-109）
 
+### Hook 逾時（`timeout` 欄位，對應 D-112 / REQ-004 FR-004-06）
+
+每個 hook 可設選用欄位 `timeout`（秒），優先於預設值：
+
+```json
+{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+  {"type": "command", "command": "./check.sh", "timeout": 30}
+]}]}}
+```
+
+| 事件 | 未設 `timeout` 時的預設 | 逾時後 |
+|---|---|---|
+| `PreToolUse` | 600 秒 | 不阻擋，工具照常走權限流程；互動模式顯示 `hook timed out after <秒數>s` |
+| `Stop` | 600 秒 | 印警告，允許結束 |
+| `Interrupt` | 30 秒 | 印警告，turn 仍保持中斷 |
+
+- 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
+- `timeout` 必須是大於 0 的數字，可用小數（例：`0.5`）。其他值（0、負數、字串等）會被忽略並改用預設值，啟動時印一行 `warning`；其餘設定不受影響。
+- hook 在獨立的 session 執行，沒有控制終端機，不能開啟 `/dev/tty`。執行中按 Ctrl+C 會終止 hook 與其子程序。
+
+（對應 D-112）
+
 ### /copy [N] 剪貼簿斜線命令（對應 SA-114 / REQ-095）
 
 `/copy` 將助手回應內容複製到剪貼簿。
@@ -1299,6 +1377,14 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 ### /code-review 程式碼審查（/review 別名，對應 SA-294 / REQ-276）
 
 `/code-review [<level>] [<target>] [flags]` 在互動模式中審查程式碼變更，找出正確性缺陷與違反 CLAUDE.md 規則之處。`/review` 是同一指令的別名。審查由獨立的 subagent 執行，中間過程不寫進主對話；結果回來後才顯示。
+
+**背景執行**（v0.10.0-rc.1 起，D-088）：
+
+- 送出後立即回到提示列，顯示 `Running in the background as @code-review`，審查期間可以繼續對話。`/code-review ultra` 也一樣。
+- 完成時自動顯示 `Agent "/code-review" finished · 40s` 與審查結果（失敗時為 `failed`），並通知主對話，由模型接著回應，不需要再輸入任何內容。輸入到一半的文字會保留。
+- 未知旗標會立即報錯，不會進入背景。
+- 非 Unix 平台要到下一次輸入後才會顯示結果。
+- `-p` 不執行這個指令：`ommd -p "/code-review"` 只會把這串文字當成一般提示送給模型。非互動環境請改用 `ommd ultrareview`，它會在前景等到審查完成。
 
 **level**（省略時沿用本 session 上次的 level，首次為 `medium`）：
 
@@ -1344,7 +1430,7 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 - 單一檔案超過 150,000 bytes 會截斷並標示；合計超過 400,000 bytes 或讀取失敗的檔案會列出原因，不中止審查。
 - 輸出尾端列出每個規則檔的來源與是否套用；沒有適用者顯示 `No applicable REVIEW.md for this change.`。repo 沒有任何 `REVIEW.md` 時輸出不變。
 
-（對應 SA-294 / REQ-276）
+（對應 SA-294 / D-088 / REQ-276）
 
 ### /output-style 輸出風格（對應 SA-095 / REQ-075）
 
@@ -1368,6 +1454,18 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 修復 ommd Edit 工具在 main.rs 編輯作業時誤判「Missing or invalid 'new_string'」的失誤。Edit 呼叫時務必提供 `old_string` 與 `new_string` 兩者，`old_string` 須為從同一輪 Read 輸出逐字複製的 1～3 行唯一片段，不得憑記憶或自行改寫。
 
 （對應 D-025）
+
+### Edit 工具處理 BOM／CRLF 檔案（SA-209-swe-ommd-edit-failure-defect）
+
+Edit 可直接編輯帶 UTF-8 BOM 或使用 CRLF（Windows）換行的檔案，不需要先轉檔：
+
+- 編輯後保留檔案原本的 BOM 與 CRLF 換行。
+- 比對時不區分 CRLF 與 LF：`old_string` 含 CRLF 或只含 LF，都能對上同一段內容。
+- `new_string` 的換行會自動改成檔案原本的樣式。
+
+已知限制：檔案同時混用 CRLF 與 LF 時，編輯後整個檔案會統一成 CRLF；不支援 UTF-16 編碼的檔案。
+
+（對應 SA-209-swe-ommd-edit-failure-defect）
 
 ### session/task 對應修復（D-026）
 
@@ -1566,6 +1664,10 @@ ls ~/.claude/usage-data/report-*.html
 （對應 SA-103）
 
 ### update/upgrade 子命令（SA-105）
+
+> **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
+>
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～5、v0.10.0-rc.1。
 
 `ommd update`／`ommd upgrade` 下載並顯示進度，依賴版本檢查服務、下載和安裝基礎設施、套件管理器整合，建議在核心功能穩定後實作。
 
@@ -2082,7 +2184,14 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 
 ommd 在建議或套用程式碼變更時，不會順手重新格式化既有檔案；格式化交由 hook（例如 PostToolUse 執行 `cargo fmt`、`prettier`）或使用者自己下指令處理。需要特定風格時，請寫在 `CLAUDE.md`／`AGENTS.md`，模型會依專案說明遵循。
 
-已知限制：v0.9.0-rc.1 已內建專案風格偵測（縮排型別與寬度、函式命名慣例 snake_case／camelCase／PascalCase）的程式模組，但尚未接入 system prompt，模型目前不會自動得知偵測結果。
+v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最多 20 個），偵測縮排型別與寬度、Rust 函式的命名慣例（snake_case／camelCase／PascalCase），並把結果寫進 system prompt，讓模型沿用專案既有風格。不需要任何設定；使用 `--bare` 或目前目錄不是 git 專案時不會偵測。
+
+已知限制：
+
+- JS／Python 專案偵測不到函式命名慣例。
+- 以類別方法為主的 2 空格縮排專案，會誤判為 4 空格。
+- 遇到以上情況，或需要固定風格時，請把縮排與命名規則寫在 `CLAUDE.md`／`AGENTS.md`。
+- v0.9.0-rc.4 以前只有偵測模組，尚未接入 system prompt，模型不會自動得知偵測結果。
 
 （對應 SA-252）
 

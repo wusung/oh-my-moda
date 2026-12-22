@@ -54,9 +54,15 @@
 
 ## Reply
 
+**結案（rel-triage 2026-12-22 21:17）：v0.10.0-rc.1 出版成功。** `RELEASE PASS v0.10.0-rc.1 bc8989d`；CI run 51065481571；主執行檔實測 0.10.0-rc.1，sha256 66e3b16c8f8626ca 與部署紀錄相符。出版當下 scripts-e2e 仍在跑，結果未確認。
+- 正式版限制：D-125 合入 main、撤回 PR #566 的 rc 出版前不出正式版。把關方式：D-125 維持歸 v0.11.0（納入 v0.10.0 會讓 rc.2 失敗，計畫已於 e158d2fe4 撤回），改由 D-105 擋；D-125 合入前 D-105 不得重新判定 Done／Redo。
+- v0.11.0 切分支須等 `--version` 檢查點與 D-125 合入：/home/ubuntu/Workspace/oh-my-moda/handoff/V0.11.0-cut-hold-pm.md
+
 **判定（rel-triage 2026-12-22 21:05）：產品碼沒有壞；`--version` 新格式與 CI 打包檢查不符。** CI run 51061529950 的 build-test、lint、windows-build 都通過（前一輪的 sa043、lint 問題已解決），只有 release-bin 失敗：`--version 不符：0.10.0-rc.1 (oh my jet)`。沒有執行檔可部署，主執行檔仍是 0.9.0-rc.4（實測，sha256 相符）。
 - 來源：PR #573（234e97ddd，REBRAND-oh-my-jet-1）改了 `--version` 格式；`ci.yml:184` 要求 `oh-my-moda-cli <版號>`。
 - 裁決：PR #573 改歸 v0.11.0（v0.10.0 會 revert、v0.9.0 不挑）。不在本線改 `.github/`。唯讀模擬：0 衝突、其他挑選不變。
 - 派出：/home/ubuntu/Workspace/oh-my-moda/handoff/REBRAND-oh-my-jet-1-defer-pm.md（rel-pm 改計畫）、/home/ubuntu/Workspace/oh-my-moda/handoff/REBRAND-version-check-coordinator.md（檢查點修正，擋 v0.11.0）。
 - 不派 rel-swe。計畫生效後指紋改變，release.sh 可重試 rc.1。
 - 兩個 backport 分支（D-100、84b5ab1c309e）維持封存，不需重做。
+
+（release.sh 2026-12-22 21:16:53：v0.10.0-rc.1 出版 PASS，本單結案歸檔）
