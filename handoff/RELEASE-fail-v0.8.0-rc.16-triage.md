@@ -13,6 +13,12 @@
 
 ## Reply
 
+**最新（rel-triage 2026-12-22）：修正完成，四個分支已重新 seal，等 release.sh 重試 rc.16；以下舊段落為過程紀錄。**
+- seal：D-060 `d90827a6ea65`、SA-100 `066f935edfd8`、SA-111 `c698222d7d77`、SA-180 `7500d6115389`，全部 `BACKPORT OK`，都不需要 --allow-sensitive。SA-102、SA-110 沿用原登記。
+- seal 前的疊加驗證（6 分支依出版順序合併到 v0.8.0-rc.15）：0 衝突；`MODULE-LINT OK 364`；`cargo test --workspace` 1428 passed／0 failed，d018 與 sa201 另以單執行緒跑 8 passed／0 failed。
+- `release.sh --dry-check`：`RELEASE WOULD-RUN v0.8.0-rc.16`。
+- 已知風險：d018_input_echo、sa201_paste_collapse 在本機同行程平行執行時偶發失敗；上次 CI（nextest 逐測試分行程）全過。根因未修；若 CI 只紅這幾項，視為偶發，另開修正單。
+
 **判定（rel-triage 2026-12-22 19:36）：這次「head 與登記不符」是修正進行中的預期狀態，不是新問題，不另派單。** 三個分支已 commit 修正，等測試全過才重新 seal；提早 seal 會再跑一次注定失敗的 CI。
 - **真正的失敗**（run 51045014782 @ 20e902363，6 個 backport 首次疊加）：build-test 30／1488 失敗、lint 4 項；scripts-e2e 已通過。
 - **D-060**（測試夾帶、sa074 mock）：已改完未 commit，全量測試中 → /home/ubuntu/Workspace/oh-my-moda/handoff/D-060-backport-v0.8.0-rel-swe-20262203.md
