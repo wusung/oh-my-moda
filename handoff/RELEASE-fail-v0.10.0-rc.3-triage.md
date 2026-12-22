@@ -63,4 +63,6 @@
 - **revert D-105 是預期結果：** main 已由 PR #611（D-125）撤回 #566，v0.10.0 跟著撤回；撤回後空白回應不再放行，已核對程式碼。
 - **新增 SA-064（36f1680）：** 模擬對 v0.10.0-rc.2 無衝突，和 SA-210 backport 沒有重疊檔。
 
+**01:36 更新：backport 已核對並封存**（`52033923e09b-backport-v0.10.0`，7c3ccefc39d5）。`--plan-picks 0.10.0` 為 `picks=5 reverts=1`，無 REJECT，等 release.sh 下一輪重出。CI 若只有 `d128_classifier_unclear_reply_is_refused_in_interactive_mode` 失敗，疑為已知競態 D-149（歸 v0.11.0），先核對畫面再決定重跑。
+
 **封存後重出的 rc.3 預期內容：** SA-210、D-137、D-123、SA-064、D-122 測試，以及撤回 #566（D-125）。
