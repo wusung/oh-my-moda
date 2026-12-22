@@ -19,6 +19,7 @@ pub mod fix;
 pub mod format;
 pub mod git;
 pub mod level;
+pub mod review_rules;
 pub mod session;
 pub mod target;
 pub mod ultra;

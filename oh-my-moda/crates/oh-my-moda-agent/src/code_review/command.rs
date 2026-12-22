@@ -13,7 +13,7 @@ use super::args::{self, ReviewArgs};
 use super::git::ReviewEnv;
 use super::session::SessionState;
 use super::target::{self, Target};
-use super::{comment, engine, fix, format, ultra};
+use super::{comment, engine, fix, format, review_rules, ultra};
 
 /// `/code-review ultra` 不支援的旗標訊息（`--post` 請改用 `ommd ultrareview <PR> --post`）。
 pub const ULTRA_FLAGS_UNSUPPORTED: &str =
@@ -53,9 +53,22 @@ pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<String> {
     let resolved = ctx.state.lock().expect("code-review session lock").resolve(&args);
     let target = target::classify(&ctx.env, args.target.as_deref()).map_err(|e| anyhow::anyhow!("{e}"))?;
     let diff = target::collect(&ctx.env, &target).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let mut findings = engine::run_review(ctx.model.clone(), &resolved.plan, &diff.diff, ctx.claude_md.as_deref())
-        .await
+
+    // FR-110：載入並套用 REVIEW.md 規則（預設分支根目錄＋各變更檔向上目錄）。
+    let changed_files = review_rules::collect_changed_files(&diff.diff);
+    let review_rules = review_rules::collect_review_rules(&ctx.env, &changed_files)
         .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let merged_rules =
+        review_rules::merge_rules(ctx.claude_md.as_deref(), review_rules.as_deref());
+
+    let mut findings = engine::run_review(
+        ctx.model.clone(),
+        &resolved.plan,
+        &diff.diff,
+        merged_rules.as_deref(),
+    )
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))?;
     if let Some(path) = &diff.path_filter {
         findings.retain(|f| target::in_path(&f.finding.file, path));
     }
