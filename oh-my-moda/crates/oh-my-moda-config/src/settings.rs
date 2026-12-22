@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 mod context;
+mod hook_command;
 mod layer_merge;
 pub mod keybindings;
 pub mod sandbox;
@@ -17,6 +18,7 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
+pub use hook_command::{HookCommand, HookTimeout};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use crate::settings::vim::{EditorMode, VimSettings};
@@ -25,7 +27,7 @@ pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
 use crate::permission_rules::{
-    check_rule, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
+    check_rule_in, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
     PermissionRuleIssue, RuleList,
 };
 fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
@@ -142,6 +144,9 @@ pub struct Settings {
     /// REQ-175：政策鍵的 per-layer 原始值（由 `from_file` 填入；serde 不處理）。
     #[serde(skip)]
     pub model_policy_raw: PolicyRaw,
+    /// D-100：該層原始 JSON 有設定的鍵（由 `from_obj` 填入；managed 逐鍵優先的判斷依據）。
+    #[serde(skip)]
+    pub layer_keys: layer_merge::LayerKeys,
     /// REQ-175：合併後的有效 policy（由 `merge_and_validate` 填入）。
     #[serde(skip)]
     pub model_policy: ModelPolicy,
@@ -203,6 +208,7 @@ impl Default for Settings {
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
                 model_policy_raw: PolicyRaw::default(),
+                layer_keys: Default::default(),
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
                 tools: None,
@@ -389,10 +395,6 @@ pub struct HooksSettings {
 fn default_hook_matcher() -> String {
     "*".to_string()
 }
-/// Default hook command type. Only `command` is supported.
-fn default_hook_type() -> String {
-    "command".to_string()
-}
 /// One matcher group for a hook event. `matcher` is a regex searched against
 /// the (Claude Code style) tool name; missing/empty means match everything.
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -412,25 +414,6 @@ impl Default for HookMatcher {
         }
     }
 }
-/// A single hook command entry (`{"type": "command", "command": "..."}`).
-#[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct HookCommand {
-    /// Hook type; only `command` is supported. Defaults to `command`.
-    #[serde(rename = "type", default = "default_hook_type")]
-    pub kind: String,
-    /// Shell command executed via `sh -c`. Empty commands are skipped.
-    #[serde(default)]
-    pub command: String,
-}
-impl Default for HookCommand {
-    fn default() -> Self {
-        Self {
-            kind: default_hook_type(),
-            command: String::new(),
-        }
-    }
-}
-
 pub use crate::permission_mode::PermissionMode;
 pub use crate::permission_prompts::PermissionPrompts;
 
@@ -653,7 +636,7 @@ impl Settings {
         // 1. Managed settings (read-only layer, managed precedence for rules).
         let mut managed: Option<(String, PathBuf, Settings, FallbackParse)> = None;
         if let Some((layer, path)) = resolve_managed_settings() {
-            match Self::from_file(&path) {
+            match layer_merge::read_managed(&path) {
                 Ok(parsed) => {
                     for f in &parsed.failures {
                         warnings.push(format!(
@@ -703,6 +686,7 @@ impl Settings {
             }
         }
         warnings.extend(policy_warnings);
+        warnings.extend(hook_command::timeout_warnings(&settings.hooks));
 
         SettingsReport { settings, issues, warnings, sources }
     }
@@ -732,14 +716,14 @@ impl Settings {
             }};
         }
         let model = section!("model", ModelSettings);
-        let permissions = section!("permissions", PermissionsSettings);
+        let permissions: PermissionsSettings = layer_merge::object_section(&obj, "permissions", &mut failures);
         let keybindings = section!("keybindings", KeybindingsSettings);
         let hooks = section!("hooks", HooksSettings);
         let skills = section!("skills", SkillsSettings);
         let plugin_redirects = section!("pluginRedirects", PluginRedirectsSettings);
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
-        let sandbox = section!("sandbox", SandboxSettings);
+        let sandbox: SandboxSettings = layer_merge::object_section(&obj, "sandbox", &mut failures);
         let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = crate::auto_mode::parse_section(obj.get("autoMode"), &mut failures);
         let output_style = section!("outputStyle", Option<String>);
@@ -775,6 +759,7 @@ impl Settings {
             inference_idp_oidc: obj.get("inferenceIdpOidc").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
             disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
+            layer_keys: layer_merge::LayerKeys::collect(&obj, &failures), // 須在所有 section! 之後
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
             ..Settings::default()
         };
@@ -1053,14 +1038,7 @@ fn merge_and_validate(
     file_layer: Option<(String, PathBuf, Settings, FallbackParse)>,
 ) -> (Settings, Vec<PermissionRuleIssue>, Vec<String>) {
     let mut settings = match (&file_layer, &managed) {
-        (Some((_, _, f, _)), Some((_, _, m, _))) => {
-            let mut s = f.clone();
-            layer_merge::overlay_managed(&mut s, m);
-            s.permissions.allow = [m.permissions.allow.clone(), f.permissions.allow.clone()].concat();
-            s.permissions.deny = [m.permissions.deny.clone(), f.permissions.deny.clone()].concat();
-            s.permissions.ask = [m.permissions.ask.clone(), f.permissions.ask.clone()].concat();
-            s
-        }
+        (Some((_, _, f, _)), Some((_, _, m, _))) => layer_merge::overlay_managed(f, m),
         (Some((_, _, f, _)), None) => f.clone(),
         (None, Some((_, _, m, _))) => m.clone(),
         (None, None) => Settings::default(),
@@ -1281,7 +1259,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
 
     // managed
     if let Some((layer, path)) = resolve_managed_settings() {
-        match Settings::from_file(&path) {
+        match layer_merge::read_managed(&path) {
             Ok(parsed) => {
                 for f in &parsed.failures {
                     warnings.push(format!("managed settings 區段無法解析：{}：{}", path.display(), f));
@@ -1341,7 +1319,7 @@ fn push_inspected(
                 list,
                 layer: layer.to_string(),
                 source: source.clone(),
-                error: check_rule(rule).err(),
+                error: check_rule_in(rule, list).err(),
             });
         }
     }

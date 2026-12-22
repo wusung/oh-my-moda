@@ -25,6 +25,8 @@
 #     以 nextest 格式解析（狀態行 FAIL／FAIL + LEAK／LEAK-FAIL／SIG*／ABORT／TIMEOUT `[時間] [重試] (計數) <binary-id> <測試名>`；
 #     每個測試獨立行程，訊號中止也歸到該測試），其餘（doctest 段、沒有標記的舊 log）以 cargo test（libtest）格式解析。
 #   - gh 對不上步驟時回整個 job log、步驟欄一律「UNKNOWN STEP」（2026-12-20 run 50623227639）：解析前先以 scripts/py/ci_log_parse.py 把標記段改回「cargo test」。
+#   - log 由 ci_log_parse.py fetch 取：gh run view --log-failed 失敗（run 還有其他 job 在跑時 gh 拒給 log，2026-12-22 run 51045014782）
+#     → 改讀 jobs/<id>/logs API（job 已完成即有完整 log），兩者都失敗才 CI ERROR。
 #   - 失敗測試鍵＝<測試執行檔名>::<測試名>（libtest：執行檔名取自 cargo 的「Running … (…/<bin>-<hash>)」，去 hash；
 #     nextest：binary-id <crate> → crate 名（- 換 _）、<crate>::bin/<名> → <名>、<crate>::<整合測試> → <整合測試>（- 換 _），與 libtest 的鍵相同；
 #     doctest 為 <crate>-doc::<名稱>，去「(line N)」）。名稱不符白名單 → 計為 <invalid>。
@@ -182,8 +184,8 @@ if [ "$(jq -r .skip <<<"$RS")" = true ]; then   # 只改文件：build／test �
 fi
 if [ "$B_" = failure ]; then echo "CI FAIL $RUN build cargo build 失敗"; exit 1; fi
 if [ "$T_" = failure ]; then
-  ghq lg run view -R "$REPO" --job "$(jq -r .test_job <<<"$RS")" --log-failed || { echo "CI ERROR 讀不到 run $RUN 的 cargo test log"; exit 3; }
-  n2=$(python3 -I scripts/py/ci_log_parse.py "$ST" <<<"$lg") && lg=$n2   # gh 對不上步驟時整個 job 標 UNKNOWN STEP（見該檔）
+  # run view --log-failed 失敗（run 還有 job 在跑）→ 改讀 jobs/<id>/logs API；gh 對不上步驟時整個 job 標 UNKNOWN STEP（見該檔）
+  lg=$(python3 -I scripts/py/ci_log_parse.py fetch "$REPO" "$ST" <<<"$RS" 2>&1) || { echo "CI ERROR 讀不到 run $RUN 的 cargo test log（$(clean <<<"$lg" | tr '\n' ' ')）"; exit 3; }
   pl=$(parse_log <<<"$lg")
   FT=$(sed -n 's/^F //p' <<<"$pl" | sort -u); AB=$(sed -n 's/^A //p' <<<"$pl" | sort -u)
   tot=$(sed -n 's/^T //p' <<<"$pl" | tail -1); read -r _ nf na < <(grep '^N ' <<<"$pl")
@@ -230,8 +232,7 @@ while :; do f0=$GHFAIL
 done
 BT=""; bab=""
 if [ "$(jq -r .test <<<"$BS")" = failure ]; then
-  ghq blg run view -R "$REPO" --job "$(jq -r .test_job <<<"$BS")" --log-failed || { echo "CI ERROR 讀不到基準 run $BRUN 的 log"; exit 3; }
-  n2=$(python3 -I scripts/py/ci_log_parse.py "$ST" <<<"$blg") && blg=$n2
+  blg=$(python3 -I scripts/py/ci_log_parse.py fetch "$REPO" "$ST" <<<"$BS" 2>&1) || { echo "CI ERROR 讀不到基準 run $BRUN 的 log（$(clean <<<"$blg" | tr '\n' ' ')）"; exit 3; }
   bpl=$(parse_log <<<"$blg"); BT=$(sed -n 's/^F //p' <<<"$bpl" | sort -u); bab=$(sed -n 's/^A //p' <<<"$bpl" | sort -u)
 fi
 echo "BASE $BRUN failed=$(cnt "$BT")${bab:+ abort=$(csv "$bab")}"

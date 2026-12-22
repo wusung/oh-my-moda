@@ -20,6 +20,8 @@ ommd /forward-subagent 123e4567-e89b-12d3-a456-426614174000 "read /path/to/file"
 
 ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，以及改進的權限提示格式。
 
+> **安全提醒：回合進行中不要先輸入 `y` 或 `yes`。** 之後出現的核准詢問會把它當成答案，直接執行（D-149）。請等詢問顯示、看過內容後再回答。
+
 - `--allowed-tools <規則>...`：清單項目併入 `permissions.allow`，符合的工具呼叫不經詢問直接放行；未列出的工具依原本的權限模式處理。
 - `--disallowed-tools <規則>...`：清單項目併入 `permissions.deny`，deny 優先於 allow。詳細用法見「--allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）」。
 - 權限提示現在會顯示工具的易讀名稱與參數摘要，例如：
@@ -134,7 +136,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 - 在計畫模式下：
   * 只讀工具（Read、WebFetch）正常執行。
   * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
-- 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning）。
+- 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning；不建議選 accept-auto，原因見下方說明）。
 
 - `/plan` 的輸出與 Claude Code 相同：進入時顯示 `Enabled plan mode. …`，離開時顯示 `Exited plan mode. …`。
 - 計畫檔存放於 `plansDirectory`（預設 `~/.moda/plans`，目錄權限 0700、檔案權限 0600，檔名為 `<session-id>-<seq>.md`）。非 TTY 環境下不顯示核准選單，也不會卡住等待輸入。
@@ -143,7 +145,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 - `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
 - 互動模式中 `/plan` 會切換整個 session 的模式，寫入類工具立即依新模式判定；`/permission-mode` 查詢顯示目前模式。計畫模式開啟時底部狀態行顯示 `⏸ plan mode on · esc to interrupt …`。
 - 模型呼叫 ExitPlanMode 時不再先跳 y/n 權限詢問，直接顯示計畫內容與核准選單，用 ↑/↓（或數字鍵）移動、Enter 選擇：
-  * `accept-auto`：核准並切到 AcceptEdits 模式。
+  * `accept-auto`：核准並切到 AcceptEdits 模式。不建議選用，請改選 `accept-manual`；原因見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
   * `accept-manual`：核准並切到 Manual 模式，之後每次編輯逐次審批。
   * `accept-bypass`：只在 session 原本就是 bypassPermissions 時出現。
   * `keep-planning`：不核准、留在計畫模式；接著可輸入要模型修改的內容（Enter 略過），這段回饋會回傳給模型。
@@ -326,20 +328,25 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
 {
   "deniedMcpServers": [
     { "serverName": "github" },
-    { "serverUrl": "https://mcp.example.com/sse" }
+    { "serverUrl": "https://mcp.example.com/sse" },
+    { "serverUrl": "https://*.untrusted.example/*" },
+    { "serverCommand": ["python", "/usr/local/bin/unapproved-server.py"] }
   ]
 }
 ```
 
 - `{"serverName": "..."}`：只隱藏名稱完全相同的伺服器。
-- `{"serverUrl": "..."}`：隱藏指向該 URL 的所有伺服器。比對前只把 scheme／host 轉小寫、去掉結尾 `/`，其餘逐字比對，不推斷子網域。
-- 兩種寫法可並存，都生效。
+- `{"serverUrl": "..."}`：隱藏指向該 URL 的所有伺服器。不含 `*` 時，比對前只把 scheme／host 轉小寫、去掉結尾 `/`，其餘逐字比對，不推斷子網域。
+- `serverUrl` 可用 `*` 萬用字元（v0.10.0-rc.1 起，D-094）：`*` 代表任意字元，包含 `/`。scheme 與 host 不分大小寫，path 分大小寫；沒寫 path 時比對所有 path；host 含 `*` 時不比對 port。
+- `{"serverCommand": [...]}`（v0.10.0-rc.1 起，D-094）：隱藏以該命令啟動的 stdio 伺服器。陣列是完整的命令加參數，每個元素與順序都要完全相同才算符合；不比對環境變數。
+- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。
+- 三種寫法可並存，都生效；每個元素只能寫其中一種。
 - 各層取聯集：下層（例如 project 的 `.claude/settings.json`）只能再加禁止項，無法解除 managed 層的禁止。
-- 元素不是上述兩種形狀時，啟動即報錯並結束（exit 1），訊息指出層級與索引，例如 `managed settings: deniedMcpServers[0]`。
+- 元素不是上述三種形狀，或 `serverCommand` 是空陣列、含空字串或非字串時，啟動即報錯並結束（exit 1），訊息指出層級與索引，例如 `managed settings: deniedMcpServers[0]`。
 - 設 `OMMD_DEBUG` 時，stderr 會記錄 `[mcp] server '<名稱>' hidden by policy: <規則>（<層>）`，可區分「被政策隱藏」與「不存在」。
 - 純本地過濾，不發網路請求；修改設定後需重啟 ommd 才生效。
 
-（對應 SA-124 / REQ-115）
+（對應 SA-124 / D-094 / REQ-115）
 
 ### stdio MCP 伺服器實際呼叫（D-036 / REQ-005）
 
@@ -395,6 +402,51 @@ Agent 工具啟動的 subagent 現在沿用主對話當下的模型（含 `/mode
 - 指定不存在的類型時，錯誤訊息會列出可用類型，例：`Invalid subagent_type: X. Expected one of [...]`。
 
 （對應 D-050）
+
+### 以 --agents 自訂的代理類型可由 Agent 工具委派（D-084）
+
+v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類型時，會使用該類型的 `prompt`。之前的版本會退回 `default`，自訂的 prompt 不生效。
+
+```bash
+ommd --agents '[{"name":"doc-reader","description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}]' \
+  -p "用 doc-reader 代理摘要 docs/ 的內容"
+
+ommd --agents ./agents.json --agents-file -p "用 doc-reader 代理摘要 docs/ 的內容"   # 從檔案載入
+```
+
+- `--agents` 接受一個 JSON 物件或物件陣列；加上 `--agents-file` 時，`--agents` 的值視為檔案路徑。
+- `name`、`description`、`prompt` 必填。
+- 互動模式與 `-p` 都適用。
+
+已知限制：定義中的 `tools` 欄位可以填寫，但 v0.10.0-rc.1 不會依它限制工具，子代理仍可使用全部工具。需要禁止某些工具時，請用 `permissions.deny` 規則。禁止寫入時，除了 `Edit`、`Write`，還要 deny `fs` 與 `Bash`（D-148）。
+
+（對應 D-084）
+
+### Manual 模式不再詢問免權限的工具（D-095）
+
+v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接執行，不再逐次詢問；`-p` 也不再因此拒絕這些工具。
+
+免權限的工具：
+
+- 讀取與搜尋：`read`、`glob`、`grep`
+- 待辦清單：`todowrite`
+- 計畫模式：`EnterPlanMode`、`ExitPlanMode`
+- 代理：`Agent`、`create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`、`sendmessage`
+
+其他工具（例如 Bash 與寫入檔案）仍依權限模式與規則判定。
+
+- `permissions.deny` 與 `permissions.ask` 規則仍優先：命中 deny 一律拒絕，例外見下方「已知限制」；命中 ask 會詢問，沒有人可回答時拒絕。
+- `dontAsk` 模式不變：沒有命中 allow 規則的工具仍會被拒絕。
+
+已知限制：
+
+- v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
+- 以 deny 限制讀取時，只 deny `Read` 不夠，還要 deny `fs`、`Grep`；Bash 命令也能讀檔。指定路徑的規則目前不可靠，機密檔請移出 ommd 讀得到的位置（D-148）。
+- `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
+- deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
+- deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
+
+（對應 D-095、D-144）
 
 ### --no-chrome 選項（SA-058 / REQ-058）
 
@@ -477,25 +529,46 @@ ommd --config ./config.yaml -p "hello"
 
 ### ommd update / ommd upgrade 指令（SA-092）
 
-ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd 套件版本。
+> **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
+>
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。
 
-- `ommd update`：查詢遠端最新版本與本機版本比較，若有更新則下載（10 秒逾時）、SHA-256 驗證、原子替換並保留 `.prev` 備份，安裝失敗時保留現行安裝。支援套件管理器情境偵測與提示。
+v0.8.0-rc.17 起，ommd 預設不提供自動更新（D-123）：
+
+- `ommd update`：顯示目前版本與 GitHub Releases 下載網址，不連線、不更新，結束碼 1。
+- 設定 `OMMD_UPDATE_ENDPOINT` 指向你信任的發佈端時，才會查詢並更新：有新版就下載、驗證 SHA-256、替換執行檔並保留 `.prev` 備份；失敗時保留現行安裝，結束碼 1。查詢逾時為 10 秒；下載不限總時間，連線逾時 10 秒，連續 30 秒沒有收到資料即中止。
+- 以套件管理器安裝時，只顯示該套件管理器的更新指令。
 - `ommd upgrade`：`update` 的別名，行為相同。
 
-（對應 SA-092 / REQ-072 / AC-072-01～AC-072-05）
+（對應 SA-092 / D-123 / REQ-072 / AC-072-01～AC-072-05）
 
 ### ommd sandbox 子命令（SA-093 / REQ-073）
 
-`ommd sandbox` 管理會話內的沙箱設定，可開啟／關閉沙箱並控制檔案寫入、網路存取與被排除的命令（對應 REQ-073，FR-073-01～08）。
+> **安全警告：目前的 sandbox 不是作業系統層的隔離，不要當成安全邊界，也不要用它執行不信任的程式或命令。** ommd 只檢查 Bash 命令的文字，間接執行的寫入與連線不一定會被擋下。需要隔離時，請在容器或虛擬機內執行 ommd。
 
-- `ommd sandbox --enable`：啟用沙箱。預設僅工作目錄與暫存目錄可寫，並支援 `allowWrite`／`denyWrite`，`denyWrite` 優先於 `allowWrite`（FR-073-01、FR-073-02）。
-- `ommd sandbox --disable`：停用沙箱，輸出停用警告（FR-073-08）。
-- `ommd sandbox --allowed-domains <domain,...>`：設定網路 proxy 允許網域，空清單全拒（FR-073-03）。
-- `ommd sandbox --excluded-commands <cmd,...>`：設定被排除的命令（FR-073-04）。
-- `ommd sandbox --fail-if-unavailable <true|false>`：設定沙箱不可用時是否失敗（FR-073-05）。
-- `ommd sandbox --certificate-masking <true|false>`：開啟憑證遮罩，避免憑證內容洩漏（FR-073-06）。
+`ommd sandbox` 顯示目前的沙箱設定。要啟用沙箱，請在 `settings.json` 設定：
 
-沙箱設定透過 `sandbox.enabled` 與 `settings/sandbox.rs` 的反序列化結構載入，對外路徑保持既有 `Settings::SandboxFilesystem` 存取路徑。OS 層隔離（bubblewrap/seatbelt 等）由執行階段另行套用，本子命令僅負責設定讀取、狀態回報與純函式規則比對。
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "filesystem": { "allowWrite": ["/data/out"], "denyWrite": ["/data/out/keep"] },
+    "network": { "allowedDomains": ["example.com"] }
+  }
+}
+```
+
+以下設定只用來檢查命令文字，無法保證擋下所有寫入與連線：
+
+- `filesystem`：預設只允許寫入工作目錄與暫存目錄；`allowWrite` 增加可寫路徑，`denyWrite` 優先於 `allowWrite`。
+- `network.allowedDomains`：允許連線的網域。命令中直接寫出未列入的網域時會被拒絕。
+- `ommd sandbox --enable`、`--disable` 目前只會顯示訊息，不會啟用或停用任何工作階段的沙箱，也不會寫入設定檔。請改用 `settings.json`。
+
+**已知限制**
+
+- 系統的 PATH 內必須同時有 `bwrap` 與 `socat`，上述檢查才會執行。缺少任一個時，ommd 只在啟動時顯示警告，所有命令照常執行。ommd 目前只確認這兩個程式存在，不會用它們隔離命令。
+- `excludedCommands` 與 `failIfUnavailable` 目前沒有作用，也不會顯示警告（D-142）。設了 `failIfUnavailable: true`，沙箱不可用時命令仍會執行。
+- 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
 
 （對應 SA-093 / REQ-073 / AC-073-01～07）
 
@@ -538,13 +611,21 @@ ommd auth logout                                    # 清除
 
 `ommd agent-prompt` 新增 `--json` 旗標，以 JSON 列出所有已註冊代理類型及其 system prompt（對應 REQ-239，FR-239-02 / AC-239-02）。
 
-- `ommd agent-prompt --json </dev/null`：`agent` / `prompt` 位置參數在 `--json` 時非必填，列出五種內建代理類型並以 serde_json 序列化輸出，各類型 `prompt` 欄位均含「子代理」字樣（FR-239-02 子代理明確標示）。
+- `ommd agent-prompt --json </dev/null`：`agent` / `prompt` 位置參數在 `--json` 時非必填，以 JSON 列出所有內建代理類型。
+- v0.10.0-rc.1 起（D-085），「你是子代理」的說明只在代理以子代理身分執行時才加到 system prompt；主代理的 system prompt 不再帶有這段說明，`--json` 列出的 `prompt` 欄位也不含這段文字。
 - `--json` 與 `agent`/`prompt` 互斥：指定 `--json` 時不要求 `agent`/`prompt`；未指定 `--json` 時維持既存必填行為。
 - `run()` 在 `--json` 時於 model 呼叫前呼叫 `run_agent_prompt_json()`，經 `list_agent_types()` 列出所有已註冊代理類型，輸出後即早返回，不發起 model 呼叫。
 
-（對應 SA-250 / REQ-239 / AC-239-02）
+（對應 SA-250 / D-085 / REQ-239 / AC-239-02）
 
 ### ommd auth 子命令（SA-221 / SA-064 / REQ-221）
+
+> **警告：`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消。** 之後送出的任何文字都會被存成憑證。
+>
+> - 要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter。
+> - 若已誤存，執行 `ommd auth logout`。
+>
+> 受影響版本：v0.9.0-rc.5～6、v0.10.0-rc.1～2。
 
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
@@ -1266,6 +1347,28 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 （對應 SA-118 / REQ-109）
 
+### Hook 逾時（`timeout` 欄位，對應 D-112 / REQ-004 FR-004-06）
+
+每個 hook 可設選用欄位 `timeout`（秒），優先於預設值：
+
+```json
+{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+  {"type": "command", "command": "./check.sh", "timeout": 30}
+]}]}}
+```
+
+| 事件 | 未設 `timeout` 時的預設 | 逾時後 |
+|---|---|---|
+| `PreToolUse` | 600 秒 | 不阻擋，工具照常走權限流程；互動模式顯示 `hook timed out after <秒數>s` |
+| `Stop` | 600 秒 | 印警告，允許結束 |
+| `Interrupt` | 30 秒 | 印警告，turn 仍保持中斷 |
+
+- 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
+- `timeout` 必須是大於 0 的數字，可用小數（例：`0.5`）。其他值（0、負數、字串等）會被忽略並改用預設值，啟動時印一行 `warning`；其餘設定不受影響。
+- hook 在獨立的 session 執行，沒有控制終端機，不能開啟 `/dev/tty`。執行中按 Ctrl+C 會終止 hook 與其子程序。
+
+（對應 D-112）
+
 ### /copy [N] 剪貼簿斜線命令（對應 SA-114 / REQ-095）
 
 `/copy` 將助手回應內容複製到剪貼簿。
@@ -1290,6 +1393,14 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 ### /code-review 程式碼審查（/review 別名，對應 SA-294 / REQ-276）
 
 `/code-review [<level>] [<target>] [flags]` 在互動模式中審查程式碼變更，找出正確性缺陷與違反 CLAUDE.md 規則之處。`/review` 是同一指令的別名。審查由獨立的 subagent 執行，中間過程不寫進主對話；結果回來後才顯示。
+
+**背景執行**（v0.10.0-rc.1 起，D-088）：
+
+- 送出後立即回到提示列，顯示 `Running in the background as @code-review`，審查期間可以繼續對話。`/code-review ultra` 也一樣。
+- 完成時自動顯示 `Agent "/code-review" finished · 40s` 與審查結果（失敗時為 `failed`），並通知主對話，由模型接著回應，不需要再輸入任何內容。輸入到一半的文字會保留。
+- 未知旗標會立即報錯，不會進入背景。
+- 非 Unix 平台要到下一次輸入後才會顯示結果。
+- `-p` 不執行這個指令：`ommd -p "/code-review"` 只會把這串文字當成一般提示送給模型。非互動環境請改用 `ommd ultrareview`，它會在前景等到審查完成。
 
 **level**（省略時沿用本 session 上次的 level，首次為 `medium`）：
 
@@ -1335,7 +1446,7 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 - 單一檔案超過 150,000 bytes 會截斷並標示；合計超過 400,000 bytes 或讀取失敗的檔案會列出原因，不中止審查。
 - 輸出尾端列出每個規則檔的來源與是否套用；沒有適用者顯示 `No applicable REVIEW.md for this change.`。repo 沒有任何 `REVIEW.md` 時輸出不變。
 
-（對應 SA-294 / REQ-276）
+（對應 SA-294 / D-088 / REQ-276）
 
 ### /output-style 輸出風格（對應 SA-095 / REQ-075）
 
@@ -1359,6 +1470,18 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 修復 ommd Edit 工具在 main.rs 編輯作業時誤判「Missing or invalid 'new_string'」的失誤。Edit 呼叫時務必提供 `old_string` 與 `new_string` 兩者，`old_string` 須為從同一輪 Read 輸出逐字複製的 1～3 行唯一片段，不得憑記憶或自行改寫。
 
 （對應 D-025）
+
+### Edit 工具處理 BOM／CRLF 檔案（SA-209-swe-ommd-edit-failure-defect）
+
+Edit 可直接編輯帶 UTF-8 BOM 或使用 CRLF（Windows）換行的檔案，不需要先轉檔：
+
+- 編輯後保留檔案原本的 BOM 與 CRLF 換行。
+- 比對時不區分 CRLF 與 LF：`old_string` 含 CRLF 或只含 LF，都能對上同一段內容。
+- `new_string` 的換行會自動改成檔案原本的樣式。
+
+已知限制：檔案同時混用 CRLF 與 LF 時，編輯後整個檔案會統一成 CRLF；不支援 UTF-16 編碼的檔案。
+
+（對應 SA-209-swe-ommd-edit-failure-defect）
 
 ### session/task 對應修復（D-026）
 
@@ -1423,6 +1546,32 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 ```
 
 （對應 D-033）
+
+### 模型請求自動重試（D-106）
+
+模型端點回報暫時性錯誤時，ommd 會等待後自動重試，預設最多 10 次。等待從 0.5 秒起每次加倍、32 秒封頂，再加上 0～25% 的隨機時間，10 次合計約 160～200 秒。
+
+| 情況 | 處理 |
+|---|---|
+| HTTP 429、408、所有 5xx，串流中的 `overloaded_error`／`api_error`，連線錯誤 | 重試 |
+| 讀取逾時 | 只重試 1 次 |
+| 已收到文字或工具呼叫 | 不重試，直接回報錯誤 |
+| 只收到 thinking | 最多重試 2 次 |
+| 其他 4xx、TLS 憑證驗證失敗、額度用盡、回應帶 `x-should-retry: false` | 不重試 |
+| 回應帶 `Retry-After` | 至少等這麼久；超過 60 秒就不等，直接回報錯誤 |
+
+- 等待時顯示原因、秒數與次數，例：`HTTP 429 · retrying in 8s · attempt 5/10`。互動模式顯示在工作中的進度列，`-p` 寫到 stderr，stdout 不受影響。
+- 等待中可隨時中斷：互動模式按 Ctrl+C 或 Esc 回到輸入列；`-p` 收到 SIGINT／SIGTERM 時以非零碼結束。
+- 重試用盡後回報最後一次的錯誤與重試次數，`-p` 結束碼非零。
+- 設有 fallback 模型時，5xx／overloaded 重試 2 次後就切換；429 與連線錯誤不切換。
+- `CLAUDE_CODE_MAX_RETRIES` 可調整次數，須為正整數，大於 15 以 15 計；其他值在啟動時報錯。
+- 使用 OpenAI 相容端點（`/chat/completions`）的指令也適用，並套用上一節的連線與讀取逾時。該路徑不是串流，整段回應須在讀取逾時內開始送達；生成較久時請放寬 `OMMD_MODEL_READ_TIMEOUT_SECS`。
+
+```bash
+CLAUDE_CODE_MAX_RETRIES=1 ommd -p "健康檢查"   # 端點有問題時盡快失敗
+```
+
+（對應 D-106）
 
 ### 長回應一律以串流接收（D-049）
 
@@ -1532,7 +1681,11 @@ ls ~/.claude/usage-data/report-*.html
 
 ### update/upgrade 子命令（SA-105）
 
-`ommd update`／`ommd upgrade` 下載並顯示進度，依賴版本檢查服務、下載和安裝基礎設施、套件管理器整合，建議在核心功能穩定後實作。
+> **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
+>
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。
+
+v0.8.0-rc.17 起，未設定 `OMMD_UPDATE_ENDPOINT` 時，`ommd update`／`ommd upgrade` 只顯示下載說明，結束碼 1；設定後才會下載並顯示進度。詳見前方「ommd update / ommd upgrade 指令（SA-092）」。
 
 （對應 SA-105）
 
@@ -1655,7 +1808,7 @@ Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序�
 - 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。
 - `stop_reason` 為 `max_tokens`（輸出達上限被截斷）→ 回報錯誤。需要較長的輸出時，以 `--max-tokens` 或 `OMMD_MAX_TOKENS` 調高上限。
 - 模型回傳空回應（沒有文字、也沒有工具呼叫）→ `model returned an empty response (...)`，括號內附 stop_reason 與 usage。
-- 自動重試：`overloaded_error`（尚未輸出任何內容時）與 HTTP 503／529，最多重試 2 次（間隔 1 秒、2 秒），仍失敗才進入 fallback 模型鏈。其他錯誤、截斷與空回應不重試。
+- 自動重試：見「模型請求自動重試（D-106）」。空回應不重試。
 - 會話記錄 `messages.jsonl` 的 assistant 行會附上 `stop_reason` 與 `usage`，方便事後排查；resume 不受影響。
 - `ommd auto-mode critique` 的預設 max_tokens 改為 16384；回應為空時以非 0 結束。
 
@@ -1798,6 +1951,28 @@ settings 各層（user→project→local→CLI→managed）以逐鍵深合併，
 
 （對應 D-096）
 
+### managed settings 優先於使用者與專案設定（D-100）
+
+管理者可在 `/etc/oh-my-moda/managed-settings.json`（或環境變數 `OMMD_MANAGED_SETTINGS_FILE` 指定的檔案）強制組織設定。managed 有寫的鍵以 managed 為準，沒寫的鍵才取使用者、專案等設定檔的值；明確寫成預設值也算有寫。
+
+```json
+{
+  "permissions": { "defaultMode": "default", "denyInsteadOfPrompting": true },
+  "model": { "endpoint": "https://llm.example.com", "api_key": "<組織金鑰>" }
+}
+```
+
+- `permissions`：`defaultMode`、`prompts`、`denyInsteadOfPrompting`、`plansDirectory`、`block_writes_outside_working_directories` 逐鍵以 managed 為準。`allow`／`deny`／`ask` 會合併各層規則，managed 排在前面。
+- `model`：寫成字串時只覆蓋模型名稱。寫成物件時可只寫部分欄位，省略或空字串的欄位取其他設定檔的值。
+- managed 給了金鑰（`model.api_key` 或 `providers.moda.apiKey`）時，端點只看 managed，不沿用其他設定檔的 `endpoint`，避免專案設定把組織金鑰送往別處。managed 沒寫端點就用內建預設，所以使用自訂端點時，請把金鑰與 `endpoint` 一起寫在 managed。
+- `disableBypassPermissionsMode`、`disableAutoMode`：任一層設為啟用就生效，managed 寫 `false` 不會解除其他層的限制。
+- `hooks`、`sandbox`、`providers` 等其他區段不逐鍵合併：managed 有寫就整段取代。
+- `null`、空物件與無法解析的值不算有寫。
+
+已知限制：managed 只寫 `model.api_key`，而其他設定檔有 `providers.moda.apiKey` 時，實際使用的是後者；要強制組織金鑰，請寫在 managed 的 `providers.moda.apiKey`。
+
+（對應 D-100）
+
 ### Grep 工具搜尋非 UTF-8 檔案（D-062 / OMMD-UTF8-ERROR）
 
 修正前，agent 的 Grep 工具遇到非 UTF-8 檔案時，整次搜尋會失敗（`stream did not contain valid UTF-8`）。修正後行為對齊 ripgrep（Claude Code 的 Grep）：
@@ -1887,8 +2062,10 @@ settings 與 `--permission-mode` 都接受 Claude Code 的權限模式值，不�
 | `auto` | `Auto` |
 | （ommd 專有）`accept` | `Accept` |
 
+不建議使用 `acceptEdits` 與 `accept`，見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
+
 ```json
-{ "permissions": { "defaultMode": "acceptEdits" } }
+{ "permissions": { "defaultMode": "plan" } }
 ```
 
 ```bash
@@ -1899,8 +2076,35 @@ ommd --permission-mode bypassPermissions -p "..."
 - 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
 - 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
 - 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
+- `bypassPermissions` 與 `auto` 寫在專案層設定檔不會生效，見下節（D-117）。
 
 （對應 D-058）
+
+### 專案層設定不得放寬權限模式（D-117）
+
+repo 內的設定檔不能自行關閉權限核准。下列值寫在專案層（`ommd.json`／`.yaml`／`.yml`、`.claude/settings.json`／`.yaml`／`.yml`、`.claude/settings.local.json`）時一律忽略，資料夾已受信任也一樣：
+
+- `permissions.defaultMode`（與舊鍵 `permissions.mode`）的 `bypassPermissions`、`auto`
+- `permissions.prompts` 的 `auto`
+
+忽略後改用較低優先層的值，都沒有設定才是預設值；stderr 會印一行警告，指出檔案、鍵與值，`-p` 的 stdout 不受影響。其他值（例如 `plan`、`acceptEdits`、`prompts: "none"`）照舊生效。
+
+需要這些模式時，改用下列任一方式：
+
+```bash
+ommd --permission-mode bypassPermissions -p "..."   # 命令列旗標
+ommd --settings ci-settings.json -p "..."           # 明示指定的設定檔，可放在 repo 內
+```
+
+或寫在使用者設定 `~/.ommd/settings.json`：
+
+```json
+{ "permissions": { "defaultMode": "bypassPermissions" } }
+```
+
+`permissions` 與 `sandbox` 必須是 JSON 物件。任何一層寫成陣列、字串、數字或 `null` 時，該區段視為解析失敗：印出警告、忽略該層的這個區段（較低優先層的 `deny` 等設定仍保留），權限相關呼叫一律拒絕，直到設定檔修正為止。
+
+（對應 D-117／REQ-293 FR-293-13、REQ-289 FR-289-03）
 
 ### -p 也套用 --permission-mode（D-057）
 
@@ -1908,9 +2112,11 @@ ommd --permission-mode bypassPermissions -p "..."
 
 ```bash
 ommd -p --permission-mode plan "重構這個模組"          # 只規劃、不寫檔
-ommd -p --permission-mode acceptEdits "修正 lint 錯誤"  # 工作目錄內的編輯自動放行（見 D-066）
-ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定
+ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本，v0.10.0-rc.1～2 除外（D-125）
 ```
+
+- 不建議使用 `acceptEdits` 與 `accept`，見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
+- 只有含 D-128 修正的版本才適合使用 `auto`，v0.10.0-rc.1～2 除外（D-125），見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
 
 - 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
 - 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
@@ -1938,10 +2144,11 @@ echo "exit=$?"
 
 ### auto mode 明示 --permission-prompts auto 不送分類器（D-070）
 
-設定 `permissions.defaultMode="auto"` 時，權限判定的行為視 `--permission-prompts` 旗標而定：
+在使用者設定中設定 `permissions.defaultMode="auto"`（專案層不生效，見 D-117）時，權限判定的行為視 `--permission-prompts` 旗標而定：
 
 - 明示 `--permission-prompts auto`：不呼叫分類器，工具呼叫直接放行；分類器相關的 deny 規則、sandbox、安全閘與工作目錄圍欄仍在 `decide()` 之前先判定，故 deny 規則在此模式下仍優先拒絕。不顯示 "auto-approved" 字串。
 - 未明示 `--permission-prompts auto`（或未帶任何 prompts 旗標）：走分類器判定；分類器拒絕或不可用時，tool_result 寫明原因與覆寫方式（`--permission-mode bypassPermissions`、`acceptEdits`，或明示 `--permission-prompts auto`）。啟動時 stderr 印一行分類器說明，同一行程最多一次。
+- **訊息中雖列出 `acceptEdits`，但任何專案都不建議使用這個模式。** 它可能未經核准就執行命令、寫入工作目錄以外的檔案或刪除檔案（D-134、D-135、D-140）。分類器拒絕時，請改用 default 模式逐次核准。
 - 已知限制：`-p` 預設的 `note: --print is non-interactive; tool calls denied by default` 可能與分類器說明同時出現，文字不夠精確（屬 D-006／D-057 範圍，未改）。
 
 ```bash
@@ -1950,6 +2157,36 @@ ommd -p --permission-mode auto "整理測試"     # 走分類器判定
 ```
 
 （對應 D-070）
+
+### auto mode 分類器必須明確回覆 allow 才放行（D-128）
+
+auto mode 由分類器模型判定每個工具呼叫。v0.8.0-rc.17 起，分類器的回覆去掉頭尾空白與標點後，必須恰好是 `allow`（不分大小寫）才放行，其他回覆一律不會自動放行：
+
+| 分類器回覆 | 結果 |
+|---|---|
+| `allow`、`ALLOW`、`allow.` | 放行 |
+| `deny` | 拒絕 |
+| 其他內容，例如 `This should not be allowed.` | 視為無法判定：互動模式詢問你是否允許，`-p` 直接拒絕 |
+
+修正前，回覆只要含有 `allow` 字樣且不含 `deny` 就會放行，不應允許的動作可能因此執行。
+
+不需要任何設定。`permissions.deny` 規則仍在分類器之前判定。
+
+> **注意：使用未修正的版本或 v0.10.0-rc.2 時，不要用 auto mode 處理重要檔案，請改用 default 模式逐次核准，不要改用 `acceptEdits`。**
+>
+> - v0.8.0-rc.17 與 v0.10.0-rc.2 含此修正，已驗收通過；v0.9.0-rc.6 與 v0.10.0-rc.1 尚未帶入。
+> - v0.10.0-rc.1～2 在分類器沒有回覆內容時仍會放行（D-125），所以 v0.10.0-rc.2 雖含此修正，仍不適合用 auto mode 處理重要檔案。
+
+（對應 D-128）
+
+### 互動模式連續輸入多行不再遺失（D-122）
+
+v0.8.0-rc.17 修正 v0.8.0-rc.16 的問題：互動模式對話滿 3 回合後，下一行輸入會消失，不送給模型，也沒有任何訊息；一般文字與 `/config` 等斜線命令都受影響。修正後，每一行都會依序處理。
+
+- 不需要任何設定，`sessionRecap` 開或關都適用。
+- 受影響版本只有 v0.8.0-rc.16，使用該版時請換到 v0.8.0-rc.17。v0.9.0-rc.6 與 v0.10.0-rc.1 沒有這個問題，不需要這項修正。
+
+（對應 D-122）
 
 ### 未設定模型時不再自動使用 moda（D-064）
 
@@ -1985,16 +2222,20 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 
 ### acceptEdits 只自動放行工作目錄內的編輯（D-066）
 
+> **注意：目前任何專案都不建議使用 `acceptEdits`（含別名 `accept`）。** 它可能未經核准就執行命令、寫入工作目錄以外的檔案或刪除檔案（D-134、D-135、D-140）。請改用 `default` 模式逐次核准。
+
 權限模式 `acceptEdits`（含 ommd 的 `accept` 別名）原本會自動放行所有 Write／Edit，不檢查路徑。修正後對齊 Claude Code：
 
 - 工作目錄（目前目錄）內，以及 settings `permissions.additionalDirectories` 列出的目錄內：自動放行。
 - 範圍外：改為詢問核准，訊息為 `ommd requested permissions to write to <path>, but you haven't granted it yet.`。`-p` 沒有核准途徑，因此會拒絕。
-- 用 `../` 跳出工作目錄，或經由 symlink 指向外部的路徑，都視為範圍外；無法解析的路徑也一律視為範圍外。
+- 用 `../` 跳出工作目錄的路徑視為範圍外，無法解析的路徑也一樣。經由 symlink 指向外部的路徑原則上也視為範圍外，但目前部分經由 symlink 的寫入仍會放行（D-134）。
 - 其他權限模式（`default`、`plan`、`auto`、`bypassPermissions`、`dontAsk`）與其他工具不受影響。
 
 ```json
 { "permissions": { "defaultMode": "acceptEdits", "additionalDirectories": ["/srv/shared-docs"] } }
 ```
+
+此範例只用來說明 `additionalDirectories` 的寫法，不代表建議使用 `acceptEdits`。
 
 已知限制：路徑中的 `~` 不會展開；`additionalDirectories` 只讀取 user、managed 與自訂設定檔，專案層 settings 不採用。只想在單次啟動開放目錄時，改用 `--add-dir`（見「--add-dir 開放額外工作目錄」）。
 
@@ -2025,7 +2266,14 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 
 ommd 在建議或套用程式碼變更時，不會順手重新格式化既有檔案；格式化交由 hook（例如 PostToolUse 執行 `cargo fmt`、`prettier`）或使用者自己下指令處理。需要特定風格時，請寫在 `CLAUDE.md`／`AGENTS.md`，模型會依專案說明遵循。
 
-已知限制：v0.9.0-rc.1 已內建專案風格偵測（縮排型別與寬度、函式命名慣例 snake_case／camelCase／PascalCase）的程式模組，但尚未接入 system prompt，模型目前不會自動得知偵測結果。
+v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最多 20 個），偵測縮排型別與寬度、Rust 函式的命名慣例（snake_case／camelCase／PascalCase），並把結果寫進 system prompt，讓模型沿用專案既有風格。不需要任何設定；使用 `--bare` 或目前目錄不是 git 專案時不會偵測。
+
+已知限制：
+
+- JS／Python 專案偵測不到函式命名慣例。
+- 以類別方法為主的 2 空格縮排專案，會誤判為 4 空格。
+- 遇到以上情況，或需要固定風格時，請把縮排與命名規則寫在 `CLAUDE.md`／`AGENTS.md`。
+- v0.9.0-rc.4 以前只有偵測模組，尚未接入 system prompt，模型不會自動得知偵測結果。
 
 （對應 SA-252）
 

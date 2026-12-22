@@ -1,47 +1,29 @@
 **Task ID:** SA-064
-**PR:** #551 https://github.com/wusung/oh-my-moda/pull/551
-**分支：** SA-064-swe-20262101
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-064-swe-20262101
-**Head：** 6a1efcd9bfb43785e9cea7ee513aa2c3282b5936
-**標題：** Redo AC-064-05 TTY Ctrl-C 取消攔截 SIGINT 並輸出取消訊息
-**開立：** task_pr.py 2026-12-21 07:04:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #620 https://github.com/wusung/oh-my-moda/pull/620
+**分支：** SA-064-swe-20262227
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-064-swe-20262227
+**Head：** 4e8802696f4e2b3db646789c9b21db8cc32b0a8d
+**標題：** SA-064: 登入時 Ctrl-C 立即取消，不再存下憑證
+**開立：** task_pr.py 2026-12-22 22:39:52（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-064 Redo（AC-064-05 TTY Ctrl-C 取消）：修正 PR lint 失敗
+TTY 下 `ommd auth login` 讀取金鑰時，按 Ctrl-C 沒有反應且回顯維持關閉；之後輸入金鑰並按 Enter 仍會登入並存下憑證（PR #551 引入的退步，擋 v0.9.0）。
 
-**Task ID:** SA-064
-**分支:** SA-064-swe-20262101
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-064-swe-20262101
-**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-064-swe-20262108.md
-**主 tree hash:** git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = ea869f93a；AGENTS.md = 45 行
-**git log --oneline main..HEAD:** c830b4b71 SA-064: Redo AC-064-05 TTY Ctrl-C 取消攔截 SIGINT 並輸出取消訊息
-6a1efcd9b SA-064: 修正 PR lint 失敗，拆 auth login run 為輔助函式
+**原因：** `Stdin::read_line` 遇到 EINTR 會自動重試，SIGINT 無法中斷讀取；讀到非空內容時也沒有檢查 SIGINT 旗標。
 
-## 本次修正與原因
+**修正：**
+- 新增 `commands/auth/login/secret_input.rs`：同一執行緒以 `poll` 等待 stdin，每 100 ms 檢查 SIGINT 與逾時，不留下讀取執行緒。
+- 回顯與 SIGINT 處置以 guard 還原，涵蓋取消、逾時、錯誤與 panic；還原後再檢查一次旗標才回傳金鑰。
+- 取消時丟棄尚未讀取的輸入，避免金鑰流到使用者的 shell。
+- 提示改在接管 SIGINT 之後才印。
 
-PR #551 CI lint 失敗（run 50688734068，job=lint；見 handoff/SA-064-verify-fail.md）：本機重現
-`VIOLATION fn oh-my-moda/crates/oh-my-moda-cli/src/commands/auth/login.rs::run 104 > 100`，
-`run()` 未列於 module-baseline.json，擋下合入 main。
+**行為差異：** TTY 下只含空白的輸入視為取消。取消訊息、結束碼 130 與非 TTY 路徑不變。
 
-swe-20262101 Redo 在 TTY 分支加入 `ReadResult::Interrupted` 處理與取消訊息，使 `run()` 膨脹至 104 行，
-超 AGENTS.md 單一函式 100 行上限。本次修正將 `run()` 拆為四個輔助函式（resolve_login_method、
-resolve_login_provider、read_tty_key、read_stdin_key），行為不變，各函式皆 ≤100 行；AC-064-05 TTY
-Ctrl-C 取消邏輯保留（輸出 "Error: 登入取消（Ctrl-C），未儲存任何憑證"、process::exit(130)、不寫憑證）。
+**測試：**
+- 新增 PTY 測試 `tests/sa064_login_cancel.rs`：修正前 4 項失敗，修正後 5 項通過，連跑 20 次都通過。
+- 逾時、panic、SIGINT 優先於已到達的整行金鑰，由 `login/secret_input/tests.rs` 驗證；5 分鐘逾時沒有用執行檔實測。
+- `cargo test --workspace --no-fail-fast`：2085 passed、0 failed、1 ignored。
 
-補 docs/notes/swe/SA-064.md `## 2026-12-21 swe-20262108` 筆記（結果／根因／教訓）。
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-驗收條件對應（僅 Ctrl-C 取消路徑，依 PM 裁決；#1～#5 無回歸，不動作）：
-- AC-064-05：TTY Ctrl-C 取消時輸出明確錯誤訊息、以 130 結束、不殘留半完成憑證檔。
-- AC-064-01～04、非 TTY 取消：維持原行為，未修改。
-
-## 驗證
-- `cargo check --workspace --tests`：Finished（exit 0）。
-- `cargo test --workspace --no-fail-fast`：所有目標通過，唯 oh-my-moda-agent --lib 的 3 個 auth-source 測試、
-  oh-my-moda-cli auth_status/d018_input_echo 失敗為與本動作無關的預先存在失敗（HEAD 回復即重現，已確認）。
-- `python3 -I scripts/py/module_lint.py --repo .`：MODULE-LINT OK 498（exit 0）。
-
-不合併、不移除 worktree、不直接執行 gh；推進器之後會關本 tab。
-
-**已合入：** PR #551 5c0b83b031065c5e8d90f43c996975f0bbeebfba（pr_merge.py）
-
-**已合入：** PR #551 5c0b83b031065c5e8d90f43c996975f0bbeebfba（pr_merge.py）
+**已合入：** PR #620 36f1680251d3657df7147549967b20fbda33c4cb（pr_merge.py）

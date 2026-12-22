@@ -20,3 +20,5 @@
 **Notes：** 名稱中段含 `-swe-ommd` 的其他任務 worktree（SA-060、SA-136、SA-205、SA-206、pr-swe-ommd-bypass）不在本單範圍。lead 沒有移除任何 worktree。
 
 ## Reply
+
+**Done：**（coordinator 2026-12-22 22:5x）移除前重查：無 pane／行程 cwd 在其中、無開著的 PR、分支領先 main 0。依 BACKUP 格式備份到 /home/ubuntu/Workspace/oh-my-moda/handoff/backup/swe-ommd/PR-PER-TASK-swe-ommd/（diff.patch、diff-cached.patch 為空；untracked.txt＋untracked.tar 含 .github/workflows/pr-check.yml、scripts/py/pr_check.py，`tar -tvf` 可讀；meta.txt 註明 pr_check.py 為假檢查不可合入；目錄為 gitignored），之後 `git worktree remove --force`、刪空的上層目錄、`git branch -d PR-PER-TASK-swe-ommd`（cf2082a43）。第 1 點三個 swe-ommd worktree 照裁決交推進器規則 16。工具不改：多一層路徑只此一例，手動清一次。

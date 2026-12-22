@@ -51,10 +51,10 @@ make_plugin() {  # $1 名稱  $2 install 命令（空＝不宣告）
         printf -- '---\nname: %s\ndescription: sa130 test plugin\n---\nbody\n' "$1" > "$dir/SKILL.md"
     fi
 }
-# inst <標籤> <外掛規格> <逾時秒>：OUT=stdout、ERR=stderr、RC、SECS
+# inst <標籤> <外掛規格> <逾時秒> [額外旗標]：OUT=stdout、ERR=stderr、RC、SECS
 inst() {
     local t0=$(date +%s)
-    OUT=$(timeout "$3" "$BIN" plugin install "$2" --json </dev/null 2>"$ROOT/out/$1.err" | head -200); RC=${PIPESTATUS[0]}
+    OUT=$(timeout "$3" "$BIN" plugin install "$2" ${4:-} --json </dev/null 2>"$ROOT/out/$1.err" | head -200); RC=${PIPESTATUS[0]}
     SECS=$(( $(date +%s) - t0 )); ERR=$(head -c 2000 "$ROOT/out/$1.err")
     printf '  [%s] rc=%s %ss stdout=%s stderr=%s\n' "$1" "$RC" "$SECS" "$OUT" "$(echo "$ERR" | head -3 | tr '\n' ' ')"
 }
@@ -100,8 +100,11 @@ t6() { jq -e '(.commandPrinted|type)=="boolean" and (.commandFailed|type)=="bool
 inst p6a "$ROOT/plugins/stderr-plugin" 60; r6a=0; t6 && r6a=1
 inst p6b "$ROOT/plugins/plain-plugin" 60; r6b=0; t6 && r6b=1
 inst p6c "sa130-mkt-plugin@sa130-market" 60; r6c=0; t6 && r6c=1
-if [ $r6a = 1 ] && [ $r6b = 1 ] && [ $r6c = 1 ]; then ok 6 "本地（有/無 install）與市場名稱外掛的 stdout 皆可 jq 解析，兩欄為 boolean"
-else ng 6 "jq 解析 stdout：本地有install=$r6a 本地無install=$r6b 市場名稱 name@marketplace=$r6c（1=可解析且為 boolean）"; fi
+# Redo 範圍（backlog SA-130，PR #541）：--force 重新安裝也不得在 stdout 混入人類可讀文字（市場名稱與本地路徑各一次）
+inst p6d "sa130-mkt-plugin@sa130-market" 60 --force; r6d=0; t6 && r6d=1
+inst p6e "$ROOT/plugins/stderr-plugin" 60 --force; r6e=0; t6 && r6e=1
+if [ "$r6a$r6b$r6c$r6d$r6e" = 11111 ]; then ok 6 "本地（有/無 install）、市場名稱、--force（市場名稱／本地）的 stdout 皆可 jq 解析，兩欄為 boolean"
+else ng 6 "jq 解析 stdout：本地有install=$r6a 本地無install=$r6b 市場名稱 name@marketplace=$r6c --force 市場名稱=$r6d --force 本地=$r6e（1=可解析且為 boolean）"; fi
 
 nreq=$(grep -c . "$ROOT/req.log"); echo "  stub 收到請求數：$nreq"
 exit $fail
