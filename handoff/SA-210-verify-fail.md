@@ -222,3 +222,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #590 CI FAIL（run 50958740894）（head 541bb3e6c79afc7e3d17158804e0b0cbfbd6a34b）
+**來源：** 任務分支 `SA-210-swe-20262165` 的 PR #590 CI FAIL（run 50958740894）（head 541bb3e6c79afc7e3d17158804e0b0cbfbd6a34b），PR https://github.com/wusung/oh-my-moda/pull/590
+**失敗項目**：CI FAIL（run 50958740894）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 50958740894 job=lint
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
