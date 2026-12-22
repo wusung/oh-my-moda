@@ -30,3 +30,5 @@
 - `module_lint.py`：OK；`loop_.rs` 1175 → 1174（基準已下修），`translate_prompt` 行數不變。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #586 17ecaa978c12c2283b827042450563cde793c1c7（pr_merge.py）
