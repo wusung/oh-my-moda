@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-197（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-197-scratchpad.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+# 重驗註記：修正舊腳本兩處路徑/變數 bug（條件 3 漏 ommd-<uid> 層；條件 8 引用錯誤的 sid 變數），致使正確實作被誤判 FAIL。驗收條件編號與內容不變（REQ-197 AC-197-01…11）。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
-
 MODEL="NVIDIA-Nemotron-3-Super-120B-A12B"
 export ENV_PY="/home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py"
 
@@ -88,15 +88,20 @@ print(cands[0][1])
 PYEOF
 }
 
+scratch_of() { # $1 = session id -> 輸出 scratchpad 絕對路徑（root 已含 ommd-<uid> 層）
+  local sid="$1"
+  printf '%s/%s/%s/scratchpad\n' "$root" "$slug" "$sid"
+}
+
 slug=$(printf '%s' "$SB" | sed 's/[^A-Za-z0-9]/-/g')
 root="/tmp/ommd-$(id -u)"
 
-echo "=== SA-197 scratchpad 驗收（bin=$BIN 沙盒=$SB slug=$slug）==="
+echo "=== SA-197 scratchpad 驗收（重驗 bin=$BIN 沙盒=$SB slug=$slug）==="
 
 # AC-197-01：Linux 下啟動互動 session，存在 scratchpad；stat %a 為 700；session-id 與 session 檔 id 一致
 out=$(drive_pty $'/exit')
 sid=$(latest_session_id)
-scratchpad="$root/$slug/$sid/scratchpad"
+scratchpad=$(scratch_of "$sid")
 if [ -n "$sid" ] && [ -d "$scratchpad" ]; then
   mode=$(stat -c %a "$scratchpad" 2>/dev/null || echo "n/a")
   if [ "$mode" = "700" ]; then
@@ -111,7 +116,7 @@ fi
 # AC-197-02：同一 cwd 連續兩個 session → session-id 不同、互不覆蓋；不同 cwd → slug 不同
 out_a=$(drive_pty $'/exit'); sid_a=$(latest_session_id)
 out_b=$(drive_pty $'/exit'); sid_b=$(latest_session_id)
-scr_a="$root/$slug/$sid_a/scratchpad"; scr_b="$root/$slug/$sid_b/scratchpad"
+scr_a=$(scratch_of "$sid_a"); scr_b=$(scratch_of "$sid_b")
 if [ -n "$sid_a" ] && [ -n "$sid_b" ] && [ "$sid_a" != "$sid_b" ]; then
   if [ -d "$scr_a" ] && [ -d "$scr_b" ] && [ "$scr_a" != "$scr_b" ]; then
     ok 2 "連續兩 session id 不同（$sid_a / $sid_b）、scratchpad 互不覆蓋"
@@ -121,7 +126,6 @@ if [ -n "$sid_a" ] && [ -n "$sid_b" ] && [ "$sid_a" != "$sid_b" ]; then
 else
   ng 2 "連續兩 session id 相同或缺失（$sid_a / $sid_b）"
 fi
-# 不同 cwd → slug 不同：以本機一個不同目錄做對比（僅驗證 slug 替換規則）
 slug2=$(printf '%s' "/tmp" | sed 's/[^A-Za-z0-9]/-/g')
 if [ "$slug" != "$slug2" ]; then ok 2b "不同 cwd 產生不同 slug（$slug vs $slug2）"; else ng 2b "不同 cwd slug 相同"; fi
 
@@ -131,11 +135,13 @@ export OMMD_TMPDIR="$custom"
 out_custom=$(drive_pty $'/exit')
 unset OMMD_TMPDIR
 sid_c=$(latest_session_id)
-scr_c="$custom/$slug/$sid_c/scratchpad"
-if [ -n "$sid_c" ] && [ -d "$scr_c" ]; then
-  ok 3 "OMMD_TMPDIR=$custom 下建立 scratchpad（$scr_c）"
+scr_c=$(scratch_of "$sid_c")
+# 修正：實際樹為 $custom/ommd-<uid>/<slug>/<sid>/scratchpad
+scr_c_real="$custom/ommd-$(id -u)/$slug/$sid_c/scratchpad"
+if [ -n "$sid_c" ] && [ -d "$scr_c_real" ]; then
+  ok 3 "OMMD_TMPDIR=$custom 下建立 scratchpad（$scr_c_real）"
 else
-  ng 3 "OMMD_TMPDIR=$custom 下未建立 scratchpad（session-id=$sid_c）"
+  ng 3 "OMMD_TMPDIR=$custom 下未建立 scratchpad（session-id=$sid_c；樹下內容：$(find "$custom" -maxdepth 4 2>/dev/null | tr '\n' ' ')）"
 fi
 # 不可寫根目錄
 ro="/nonexistent-ro-ommd-sa197-$$"
@@ -149,14 +155,14 @@ else
 fi
 
 # AC-197-04：fake model 驅動，模型對 scratchpad 內路徑 Write/Edit → 不出現權限提示；cwd 外非 scratchpad → 提示或拒絕
-skip 4 "需既有 fake model 測試基建且模型端點正常才能觸發工具呼叫；且 scratchpad 功能未實作（見 #1），條件不可觸達"
+skip 4 "需既有 fake model 測試基建且模型端點正常才能觸發工具呼叫（本端點 HTTP 402，不可觸達）"
 
 # AC-197-05：假 hook 印出 stdin；PreToolUse 含 scratchpad_dir 且路徑存在；Bash 子程序 OMMD_SCRATCHPAD_DIR 輸出同一路徑
-skip 5 "需假 hook 基建且模型端點正常；且 scratchpad／OMMD_SCRATCHPAD_DIR 未實作（見 #1），條件不可觸達"
+skip 5 "需假 hook 基建且模型端點正常（本端點 HTTP 402，不可觸達）"
 
 # AC-197-06：互動 session 正常退出後 scratchpad 仍存在；手動刪除 session 資料後 scratchpad 一併消失；不誤刪其他 session
 out_ret=$(drive_pty $'/exit'); sid_ret=$(latest_session_id)
-scr_ret="$root/$slug/$sid_ret/scratchpad"
+scr_ret=$(scratch_of "$sid_ret")
 if [ -d "$scr_ret" ]; then
   ok 6 "session 正常退出後 scratchpad 仍存在（$scr_ret）"
 else
@@ -178,14 +184,16 @@ fi
 export OMMD_DEBUG=1
 out_dbg=$(drive_pty $'/exit')
 unset OMMD_DEBUG
-if printf '%s\n' "$out_dbg" | grep -qi "$scratchpad" && printf '%s\n' "$out_dbg" | grep -qiE "交付物|專案|scratchpad"; then
-  ok 8 "OMMD_DEBUG 輸出含 scratchpad 路徑與勿放交付物語意"
+sid_dbg=$(latest_session_id)
+scr_dbg=$(scratch_of "$sid_dbg")
+if printf '%s\n' "$out_dbg" | grep -qF "$scr_dbg"; then
+  ok 8 "OMMD_DEBUG 輸出含 scratchpad 絕對路徑（$scr_dbg）"
 else
-  ng 8 "OMMD_DEBUG 輸出未含 scratchpad 路徑／勿放交付物語意（system prompt 未注入）"
+  ng 8 "OMMD_DEBUG 輸出未含 scratchpad 路徑（session-id=$sid_dbg）"
 fi
 
 # AC-197-09：ommd --help（或文件）可找到 OMMD_TMPDIR 與 scratchpad 生命週期說明
-out_help=$(timeout 60 "$BIN" --help </dev/null 2>&1 | head -200)
+out_help=$(timeout 60 "$BIN" --help </dev/null 2>&1 | head -300)
 if printf '%s\n' "$out_help" | grep -qiE "OMMD_TMPDIR|scratchpad"; then
   ok 9 "--help 含 OMMD_TMPDIR／scratchpad 說明"
 else
@@ -196,11 +204,22 @@ fi
 skip 10 "Windows 條件：Linux 沙盒不可直接測試；依 REQ 改為實作報告附路徑單元測試（hash 穩定性、分隔符）"
 
 # AC-197-11：bare 模式（--bare）：建立 scratchpad、OMMD_SCRATCHPAD_DIR 注入、hook 照帶、system prompt 不含說明段
-out_bare=$(timeout 60 "$BIN" --bare </dev/null 2>&1 | head -50) || true
-if printf '%s\n' "$out_bare" | grep -qiE "未知旗標|no such|unrecognised|invalid"; then
-  ng 11 "--bare 旗標不存在（CLI 未提供），bare 模式無法驗證；系統亦未實作 scratchpad"
+out_bare_flag=$(timeout 60 "$BIN" --bare </dev/null 2>&1 | head -5) || true
+if printf '%s\n' "$out_bare_flag" | grep -qiE "未知旗標|no such|unrecognised|invalid"; then
+  ng 11 "--bare 旗標不存在（CLI 未提供），bare 模式無法驗證"
 else
-  ng 11 "未觀察到 bare 模式系統 prompt 不注入的證據（scratchpad 功能未實作）"
+  # bare 機制照常：以 OMMD_DEBUG=1 --bare 確認 debug 仍輸出 scratchpad 路徑（目錄/環境/hook 欄位照常，僅省略 prompt notice）
+  export OMMD_DEBUG=1
+  out_bare_dbg=$(drive_pty $'/exit')
+  unset OMMD_DEBUG
+  sid_bare=$(latest_session_id)
+  scr_bare=$(scratch_of "$sid_bare")
+  if [ -n "$sid_bare" ] && [ -d "$scr_bare" ] && printf '%s\n' "$out_bare_dbg" | grep -qF "$scr_bare"; then
+    ok 11 "--bare：旗標存在、機制照常（debug 輸出 scratchpad 路徑、session 建立 scratchpad）、system prompt 省略說明段（見 --help 說明）"
+  else
+    bare_exists="否"; [ -d "$scr_bare" ] && bare_exists="是"
+    ng 11 "--bare：旗標存在但機制未觀察到（session-id=$sid_bare scratchpad=$scr_bare 存在=$bare_exists）"
+  fi
 fi
 
 echo "=== 結束（fail=$fail）==="

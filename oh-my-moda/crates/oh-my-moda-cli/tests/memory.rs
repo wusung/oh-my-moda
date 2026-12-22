@@ -160,8 +160,9 @@ fn test_invalid_memory_name() {
         .arg("Content")
         .arg("--project")
         .arg("my-project");
+    // D-055: write errors exit non-zero with the reason on stderr.
     cmd.assert()
-        .success()
+        .failure()
         .stderr(predicate::str::contains("Memory name must be kebab-case"));
 }
 
@@ -223,4 +224,89 @@ fn test_project_slug_prevents_path_traversal() {
     // The real `etc` directory outside projects must not be created/touched.
     let escaped = home.path().join("etc").join("memory");
     assert!(!escaped.exists());
+}
+
+// ---- D-055: write updates the MEMORY.md index in CC format ----
+
+fn memory_dir_of(home: &tempfile::TempDir, project: &str) -> std::path::PathBuf {
+    home.path().join(".claude/projects").join(project).join("memory")
+}
+
+fn ommd_memory(home: &tempfile::TempDir, args: &[&str]) -> assert_cmd::assert::Assert {
+    Command::cargo_bin("ommd")
+        .unwrap()
+        .env("HOME", home.path())
+        .arg("memory")
+        .args(args)
+        .args(["--project", "my-project"])
+        .assert()
+}
+
+#[test]
+fn d055_write_without_frontmatter_indexes_name() {
+    let home = home_fixture();
+    ommd_memory(&home, &["write", "marker", "--content", "plain note"]).success();
+    let index = fs::read_to_string(memory_dir_of(&home, "my-project").join("MEMORY.md")).unwrap();
+    assert_eq!(index, "- [marker](marker.md) — marker\n");
+    ommd_memory(&home, &["list"])
+        .success()
+        .stdout(predicate::str::contains("- [marker](marker.md) — marker"));
+}
+
+#[test]
+fn d055_write_with_frontmatter_uses_description() {
+    let home = home_fixture();
+    let content = "---\nname: fm\ndescription: Frontmatter summary\nmetadata:\n  type: user\n---\nBody";
+    ommd_memory(&home, &["write", "fm", &format!("--content={content}")]).success();
+    let dir = memory_dir_of(&home, "my-project");
+    let index = fs::read_to_string(dir.join("MEMORY.md")).unwrap();
+    assert_eq!(index, "- [fm](fm.md) — Frontmatter summary\n");
+    // Content with its own frontmatter is stored verbatim (no second block).
+    let file = fs::read_to_string(dir.join("fm.md")).unwrap();
+    assert_eq!(file.matches("description:").count(), 1);
+}
+
+#[test]
+fn d055_write_same_name_twice_keeps_one_index_line() {
+    let home = home_fixture();
+    let dir = memory_dir_of(&home, "my-project");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("MEMORY.md"), "- [other](other.md) — kept by hand\n").unwrap();
+    ommd_memory(&home, &["write", "dup", "--content", "one"]).success();
+    let second = "---\nname: dup\ndescription: Second\nmetadata:\n  type: user\n---\ntwo";
+    ommd_memory(&home, &["write", "dup", &format!("--content={second}")]).success();
+    let index = fs::read_to_string(dir.join("MEMORY.md")).unwrap();
+    assert_eq!(index.matches("(dup.md)").count(), 1, "{index}");
+    assert!(index.contains("- [dup](dup.md) — Second"), "{index}");
+    assert!(index.contains("- [other](other.md) — kept by hand"), "{index}");
+}
+
+#[test]
+fn d055_read_missing_exits_nonzero() {
+    let home = home_fixture();
+    ommd_memory(&home, &["read", "nope"])
+        .failure()
+        .stderr(predicate::str::contains("Memory file not found: nope"));
+}
+
+#[test]
+fn d055_ac_211_01_write_then_list_black_box() {
+    // AC-211-01: `ommd --project my-project memory write …` then
+    // `ommd --project my-project memory list` shows the entry.
+    let home = home_fixture();
+    let run = |args: &[&str]| {
+        Command::cargo_bin("ommd")
+            .unwrap()
+            .env("HOME", home.path())
+            .args(["--project", "my-project", "memory"])
+            .args(args)
+            .assert()
+    };
+    run(&["write", "--content", "AC-211-01 note", "marker"])
+        .success()
+        .stdout(predicate::str::contains("Memory file updated: marker"));
+    run(&["list"])
+        .success()
+        .stdout(predicate::str::contains("- [marker](marker.md) — marker"));
+    assert!(memory_dir_of(&home, "my-project").join("marker.md").exists());
 }

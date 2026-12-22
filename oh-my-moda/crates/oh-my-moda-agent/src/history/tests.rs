@@ -8,7 +8,8 @@ fn user(text: &str) -> HistoryEntry {
 
 fn assistant(text: &str) -> HistoryEntry {
     HistoryEntry::Assistant {
-        text: text.to_string(),
+        thinking: Vec::new(), text: text.to_string(),
+        usage: None,
         tool_calls: Vec::new(),
     }
 }
@@ -22,7 +23,8 @@ fn tool_result(id: &str, content: &str) -> HistoryEntry {
 
 fn assistant_with_tool(id: &str) -> HistoryEntry {
     HistoryEntry::Assistant {
-        text: String::new(),
+        thinking: Vec::new(), text: String::new(),
+        usage: None,
         tool_calls: vec![HistoryToolCall {
             id: id.to_string(),
             name: "Bash".to_string(),

@@ -1,16 +1,25 @@
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
+use oh_my_moda_config::plans_dir::resolve_plans_dir;
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 use std::sync::Arc;
-use std::env;
 use std::fs;
 use std::io::{self, Write};
-use std::path::PathBuf;
 use std::io::IsTerminal;
+use std::path::Path;
 use crate::plan_mode::{PlanModeState, PlanSeq};
 #[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+
+/// Keep-planning tool_result text (AC-203-03：「使用者要求繼續規劃：<回饋>」).
+pub fn keep_planning_message(feedback: &str) -> String {
+    if feedback.is_empty() {
+        "User chose to keep planning. Continue refining the plan and call ExitPlanMode again when ready.".to_string()
+    } else {
+        format!("User chose to keep planning: {feedback}. Continue refining the plan and call ExitPlanMode again when ready.")
+    }
+}
 
 /// ExitPlanMode tool: submits a plan for approval (FR-203-03).
 pub struct ExitPlanMode {
@@ -25,104 +34,86 @@ impl ExitPlanMode {
         Self { settings, plan_mode, session_id, seq }
     }
 
-    /// Expand `~` to `$HOME` in a directory path, mirroring existing behaviour.
-    fn expand_plans_dir(&self, plans_dir: &str) -> String {
-        if plans_dir.starts_with("~/") {
-            if let Some(home) = env::var_os("HOME") {
-                let mut path = PathBuf::from(home);
-                path.push(&plans_dir[2..]);
-                return path.to_string_lossy().to_string();
-            }
-        }
-        plans_dir.to_string()
-    }
-
-    /// Ensure plans directory exists with mode 0700.
+    /// Create the plans directory (0700) only when it does not exist yet.
+    /// An existing directory is never chmod-ed (PM 2026-12-20 疑點 5): if the user's
+    /// directory is not writable, the plan-file write below fails and the error
+    /// reaches the tool_result while the mode stays unchanged (AC-203-04).
     fn ensure_plans_dir(&self, plans_dir: &str) -> anyhow::Result<()> {
-        fs::create_dir_all(plans_dir)?;
-        #[cfg(unix)]
-        {
-            let metadata = fs::metadata(plans_dir)?;
-            let mut perms = metadata.permissions();
-            perms.set_mode(0o700);
-            fs::set_permissions(plans_dir, perms)?;
+        if Path::new(plans_dir).is_dir() {
+            return Ok(());
         }
+        let mut builder = fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        builder.mode(0o700);
+        builder.create(plans_dir)?;
         Ok(())
     }
 
-    /// Write the plan file as `<session-id>-<seq>.md` with mode 0600 (FR-203-03, NFR-203-01).
+    /// Write the plan file as `<session-id>-<seq>.md`, created with mode 0600 (FR-203-03, NFR-203-01).
     fn write_plan_file(&self, plans_dir: &str, plan: &str) -> anyhow::Result<String> {
         let seq = self.seq.next();
-        let filename = format!("{}-{}.md", self.session_id, seq);
-        let filepath = format!("{}/{}", plans_dir, filename);
-        fs::write(&filepath, plan)?;
+        let filepath = format!("{}/{}-{}.md", plans_dir, self.session_id, seq);
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
         #[cfg(unix)]
-        {
-            let metadata = fs::metadata(&filepath)?;
-            let mut perms = metadata.permissions();
-            perms.set_mode(0o600);
-            fs::set_permissions(&filepath, perms)?;
-        }
+        options.mode(0o600);
+        options.open(&filepath)?.write_all(plan.as_bytes())?;
         Ok(filepath)
     }
 
-    /// Interactive approval UI on a TTY; skipped entirely on non-TTY (NFR-203-03, FR-203-07).
-    /// Returns the selected permission mode, or `None` if the user chose keep-planning.
-    fn prompt_approval(&self, plan: &str) -> io::Result<Option<PermissionMode>> {
-        if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-            // Non-interactive (e.g. --print): do not block, return plan content only.
-            return Ok(None);
+    /// Menu labels in display order; the bypass variant only when bypass is the session's base mode.
+    fn approval_options(&self) -> Vec<(String, Option<PermissionMode>)> {
+        let mut options = vec![
+            ("accept-auto    - Approve and switch to AcceptEdits mode".to_string(), Some(PermissionMode::AcceptEdits)),
+            ("accept-manual  - Approve and switch to Manual mode (approve each edit)".to_string(), Some(PermissionMode::Manual)),
+        ];
+        if self.settings.permissions.mode == PermissionMode::BypassPermissions {
+            options.push(("accept-bypass  - Approve and switch to BypassPermissions mode".to_string(), Some(PermissionMode::BypassPermissions)));
         }
+        options.push(("keep-planning  - Keep planning, do not approve (return feedback to model)".to_string(), None));
+        options
+    }
 
+    /// Interactive approval UI on a TTY (FR-203-03, OQ-2: arrow keys + Enter); skipped
+    /// entirely on non-TTY (NFR-203-03). Returns the selected mode (`None` = keep-planning)
+    /// and the user's keep-planning feedback.
+    fn prompt_approval(&self, plan: &str) -> io::Result<(Option<PermissionMode>, String)> {
+        if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+            return Ok((None, String::new()));
+        }
         println!();
         println!("Plan submitted for approval:");
         println!("============================");
         println!("{}", plan);
         println!("============================");
         println!();
-        println!("Approval options:");
-        println!("  1. accept-auto    - Approve and switch to AcceptEdits mode");
-        println!("  2. accept-manual  - Approve and switch to Manual mode");
-        if self.settings.permissions.mode == PermissionMode::BypassPermissions {
-            println!("  3. accept-bypass  - Approve and switch to BypassPermissions mode");
-        }
-        println!("  k. keep-planning  - Keep planning, do not approve (return feedback to model)");
-        print!("\nSelect option: ");
+        println!("Would you like to proceed? (↑/↓ to move, Enter to select)");
         io::stdout().flush()?;
-
-        let mut input = String::new();
-        io::stdin().read_line(&mut input)?;
-        let choice = input.trim();
-
-        let mode = match choice {
-            "1" | "accept-auto" => Some(PermissionMode::AcceptEdits),
-            "2" | "accept-manual" => Some(PermissionMode::Manual),
-            "3" | "accept-bypass" => Some(PermissionMode::BypassPermissions),
-            "k" | "keep-planning" => None,
-            _ => {
-                println!("Invalid choice; keeping plan mode.");
-                None
-            }
-        };
-
+        let options = self.approval_options();
+        let labels: Vec<String> = options.iter().map(|(l, _)| l.clone()).collect();
+        let mode = oh_my_moda_ui::select_menu::select(&labels)?.and_then(|i| options[i].1);
         if let Some(m) = &mode {
             println!("Plan approved. Switching to {:?} mode.", m);
-        } else {
-            println!("Plan mode continues. Use ExitPlanMode again when ready.");
+            return Ok((mode, String::new()));
         }
-
-        Ok(mode)
+        print!("Tell the model what to change (Enter to skip): ");
+        io::stdout().flush()?;
+        let mut feedback = String::new();
+        oh_my_moda_ui::stdin_gate::read_line(&mut feedback)?;
+        println!("Plan mode continues.");
+        Ok((None, feedback.trim().to_string()))
     }
 }
 
 #[async_trait]
 impl super::Tool for ExitPlanMode {
-    fn name(&self) -> &'static str {
-        "ExitPlanMode"
+    fn name(&self) -> String {
+        "ExitPlanMode".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Exit plan mode: submit your plan for approval. After approval, the session will switch to the selected permission mode."
+    fn description(&self) -> String {
+        "Exit plan mode: submit your plan for approval. After approval, the session will switch to the selected permission mode.".to_string()
     }
 
     fn input_schema(&self) -> Value {
@@ -144,12 +135,10 @@ impl super::Tool for ExitPlanMode {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'plan' argument"))?;
 
-        // Get plans directory from settings or use default (~/.moda/plans).
-        let plans_dir = if self.settings.permissions.plans_directory.is_empty() {
-            "~/.moda/plans".to_string()
-        } else {
-            self.expand_plans_dir(&self.settings.permissions.plans_directory)
-        };
+        // Plans directory: shared resolver with session retention (D-059); empty = ~/.moda/plans.
+        let plans_dir = resolve_plans_dir(&self.settings.permissions.plans_directory)?
+            .to_string_lossy()
+            .into_owned();
 
         // Create directory (0700) before writing the plan file (FR-203-03).
         self.ensure_plans_dir(&plans_dir)?;
@@ -162,7 +151,7 @@ impl super::Tool for ExitPlanMode {
 
         // Interactive approval UI (FR-203-03, OQ-2). On non-TTY this returns
         // None and the plan content is returned as output (FR-203-07).
-        let selected = self.prompt_approval(plan)?;
+        let (selected, feedback) = self.prompt_approval(plan)?;
 
         match selected {
             Some(mode) => {
@@ -181,7 +170,7 @@ impl super::Tool for ExitPlanMode {
                 self.plan_mode.set(PermissionMode::Plan);
                 Ok(json!({
                     "status": "keep_planning",
-                    "message": "User chose to keep planning. Continue refining the plan and call ExitPlanMode again when ready.",
+                    "message": keep_planning_message(&feedback),
                     "plan_file": filepath,
                     "plan_content": plan,
                     "permission_mode": "plan",

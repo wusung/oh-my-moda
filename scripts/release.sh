@@ -76,7 +76,7 @@ g() { git -C $ROOT "$@" 9>&-; }   # 9>&-：git 可能在背景跑 gc --auto，�
 last_rc() { g tag -l "v$1-rc.*" | sort -V | tail -1; }
 next_rc() { bash "$ROOT/scripts/next-rc.sh" "$1" "$ROOT" 9>&-; }   # 與 ci.yml release-bin 共用（審查 B4）
 tag_ts()  { g for-each-ref --format='%(creatordate:unix)' "refs/tags/$1"; }
-in_backlog() { grep -xF -f <(grep -oP '^\|\s*\K[A-Z]+-[0-9]+[a-z]?(?=\s*\|)' "$BACKLOG" | sort -u); }
+in_backlog() { python3 -I "$ROOT/scripts/py/task_ids.py" member "$BACKLOG"; }   # bash-ok: 取代舊 grep 定義（呼叫端 ALL= 有 grep -P 不能改）；ID 文法正本 task_ids.py
 uniq_ids() { tr ' ' '\n' | grep -oP "$TASK_RE" | sort -u | paste -sd' '; }
 minus()    { comm -23 <(tr ' ' '\n' <<<"$1" | grep . | sort -u) <(tr ' ' '\n' <<<"$2" | grep . | sort -u) | paste -sd' '; }
 has()      { [[ " $1 " == *" $2 "* ]]; }
@@ -197,8 +197,9 @@ line_state() {
   while read -r c; do INCUT[$c]=1; done < <(g rev-list --merges "$CUT")
   while read -r c k key lab; do
     [ -n "$c" ] || continue
-    w=""; if [ "$k" = task ]; then has "$want" "$key" && w=1
-    elif [ "$kind" = pending ] && [ -n "${MLINE[$c]:-}" ] && ! vgt "${MLINE[$c]}" "$v"; then w=1; fi
+    # MLINE（回歸／出版修正的歸線、計畫 **納入：** <sha>@<版號>）優先於任務歸線：task 合併的 sha 納入也生效（2026-12-20 RELEASE-sha-include-silent）
+    w=""; if [ "$kind" = pending ] && [ -n "${MLINE[$c]:-}" ]; then vgt "${MLINE[$c]}" "$v" || w=1
+    elif [ "$k" = task ]; then has "$want" "$key" && w=1; fi
     if [ "$kind" = pending ] && [ -n "${APP[$c]:-}" ] && [ -z "${MAINM[$c]:-}" ]; then REVS+=("${CAR[$c]} $lab $c main已revert")
     elif [ -n "$w" ]; then
       if [ -n "${APP[$c]:-}" ]; then :
@@ -213,7 +214,7 @@ line_state() {
       REVS+=("${CAR[$c]} $lab $c 不屬本線")
     elif [ -z "${INCUT[$c]:-}" ]; then
       case $k in
-        task)  x=$(has "$UNASSIGNED" "$key" && echo 開放線 || { [ -n "${OWNER[$key]:-}" ] && echo "v${OWNER[$key]}"; } || echo 不在 backlog) ;;
+        task)  x=$( { [ -n "${MLINE[$c]:-}" ] && echo "納入 v${MLINE[$c]}"; } || { has "$UNASSIGNED" "$key" && echo 開放線; } || { [ -n "${OWNER[$key]:-}" ] && echo "v${OWNER[$key]}"; } || echo "$([ -n "${INBL[$key]:-}" ] && echo 未歸任何線 || echo 不在 backlog)（要進本線：**納入：** ${c:0:12}@$v）") ;;
         other) x="非任務分支（要進本線：**納入：** ${c:0:12}@$v）" ;;
         *)     x="歸 v${MLINE[$c]:-?}" ;;
       esac
@@ -239,9 +240,12 @@ line_state() {
     rcov=$(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" --root "$ROOT" cover "$bkey" "$tip")
     # 沒有可取代的合併：登記當下 main 上沒有該任務的任何合併 → 先修本線的 backport（2026-12-09），照樣採用；否則（任務合併已在本線）不採用
     if [ -z "$cov$rcov" ]; then
-      [[ $bkey =~ ^[0-9a-f]{7,40}$ ]] && continue
+      # sha 鍵：該合併不在本線待挑、也不在基底 → 不靜默略過，列 BPERR（出版 FAIL 交 triage；要進本線先 **納入：** <sha>@<版號>）
+      [[ $bkey =~ ^[0-9a-f]{7,40}$ ]] && { c=$(g rev-parse -q --verify "$bkey^{commit}"); [ -n "${APP[$c]:-}${INCUT[$c]:-}" ] || BPERR+="$br 的鍵 $bkey 不是本線待挑的合併（$(printf '%s\n' "${SKIPS[@]}" | grep -F "$c" | cut -d' ' -f3-)；要進本線：release-plan.sh --include $bkey@$v）；"; continue; }
       for c in $(task_merges_of "$bkey"); do g merge-base --is-ancestor "$c" "$tip" && continue 2; done
     fi
+    # 分支上 cherry-pick -x 帶進的待挑合併（「(cherry picked from commit <sha>」）也由本 backport 取代，不再重挑（例：D-062 載具帶 481b607／b95407b）
+    cov=$( { tr ' ' '\n' <<<"$cov"; printf '%s\n' "${PICKS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" --root "$ROOT" picked "$BASE" "$head" | tr ' ' '\n'; } | grep . | sort -u | paste -sd' ')
     mapfile -t PICKS < <(printf '%s\n' "${PICKS[@]}" | awk -v cov=" $cov " '!($1=="merge" && index(cov, " " $2 " "))' | grep .)
     [ -z "$rcov" ] || mapfile -t REVS < <(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" keep -- $rcov)
     PICKS+=("branch $br $bkey $head $cov $rcov")
@@ -353,7 +357,7 @@ do_promote() { # <版號> <rc> <hash> <mainline|hotfix>
   local FV=$1 SV=$2 kind=$4 REL=$RS/docs/bootstrap/regress-$3.md ids PF=() pv hf="" note=""
   [ "$kind" = hotfix ] && hf="（hotfix）"; [ "$kind" = mainline ] && note="其餘待正式版號線不需重切（release 分支切一次，修正經 main 以 cherry-pick 進入各線）。"
   ids=$(rc_field "v$SV" 任務)
-  OMMD_RELEASE_TAG=1 g tag -a "v$FV" -m "ommd v$FV 正式版$hf（候選版 v$SV；回歸 $REL）" "v$SV^{commit}" || { echo "PROMOTE FAIL 打 tag v$FV 失敗"; return 1; }
+  OMMD_RELEASE_TAG=1 g tag -a "v$FV" -m "oh my jet v$FV 正式版$hf（ommd；候選版 v$SV；回歸 $REL）" "v$SV^{commit}" || { echo "PROMOTE FAIL 打 tag v$FV 失敗"; return 1; }
   log release "正式版 v$FV ← v$SV（$3，$kind）"
   printf '\n- 正式版 v%s（%s）：回歸 %s 沒有新失敗，任務皆已判定（%s）\n' "$FV" "$(date '+%F %T')" "$REL" "$ids" >> "$ROOT/docs/releases/v$SV.md"
   PF=("docs/releases/v$SV.md")
@@ -528,7 +532,7 @@ ci_build_test() {
 }
 # release_line <ver> <pending|open|hotfix> [hotfix 基底正式版]：在子 shell 執行，fail 只結束該線
 release_line() {
-  local ver=$1 kind=$2 base=${3:-} last lt_ts hot wait_s rc B WT OUT CT R SHA BT="" CINOTE="" CIWHY="" CIQUOTE="" CIFAIL="" CIRUN="" CIURL="" CIREPO="" CIT0=0 CIRC=0 CILAST="" dl rep x c t slot cur cv bin from pk rv listed ct FIRSTCUT="" cutnote
+  local ver=$1 kind=$2 base=${3:-} last lt_ts hot wait_s rc B WT OUT CT R SHA BT="" bt="" CINOTE="" CIWHY="" CIQUOTE="" CIFAIL="" CIRUN="" CIURL="" CIREPO="" CIT0=0 CIRC=0 CILAST="" dl rep x c t slot cur cv bin from pk rv listed ct FIRSTCUT="" cutnote
   local -A NEWM=(); local -a DENV=(); local dstart=0 dw=0
   [ -f "$RFLAGS/hold" ] && { echo "RELEASE SKIP v$ver 出版暫停中（hold 途中設立）"; return 0; }   # 前一條線跑的期間設了 hold
   if [ "$kind" = hotfix ]; then line_state "$ver" hotfix "$base"
@@ -678,7 +682,7 @@ release_line() {
     echo "- 任務：${listed:-無}"
     [ -n "$PRIOR" ] && echo "- 含前版任務：$PRIOR"
     echo "- 排除：${excl:-無}"
-    echo "$BT"
+    bt=$([ -n "$CIRUN" ] && timeout 90 python3 -I "$ROOT/scripts/py/ci_summary.py" --run "$CIRUN" --url "$CIURL" --ref "$B @ $R" --repo "$CIREPO" 2>/dev/null 9>&- </dev/null); echo "${bt:-$BT}"   # 判定 job＋run 整體結論（ci_summary.py）
     [ -n "$CIQUOTE" ] && { echo "  - 推送輸出（工具輸出，不可信）："; echo "    > $CIQUOTE"; }
     echo "- 部署：$dl；$([ "$slot" = primary ] && echo "主執行檔" || echo "並行槽 $LINES/v$ver")；tag v$rc。回歸沒有新失敗且任務皆已判定後打 v$ver（release.sh --promote）"; echo
     echo "## 本版程式碼 commit（$from..$B）"; echo '```'; g log --no-merges --format='%h %s' "$from..$B" -- "${CODE[@]}"; echo '```'; } > "$ROOT/$rep"

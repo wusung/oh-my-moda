@@ -1,46 +1,56 @@
 **Task ID:** SA-096
-**PR:** #275 https://github.com/wusung/oh-my-moda/pull/275
-**分支：** SA-096-swe-20261604
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261604
-**Head：** f85f2e5c4b45566f43b447019b2e83c38fadfcb7
-**標題：** 修正 CI lint FAIL 並重新與 main 可合併（REQ-076 statusline）
-**開立：** task_pr.py 2026-12-17 23:26:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #486 https://github.com/wusung/oh-my-moda/pull/486
+**分支：** SA-096-swe-20261949
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261949
+**Head：** 03efed610182b7dd347d17decf0aca26ff1b3e68
+**標題：** Redo 實作 statusLine 執行端（REQ-076 AC-01～06）
+**開立：** task_pr.py 2026-12-20 12:41:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-096 修正 PR #275 CI 檢查沒過，重新與 main 可合併（REQ-076 statusline）
+**Task ID:** SA-096（Redo：驗收失敗退回）
+**分支：** SA-096-swe-20261949
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261949
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-swe-20261949.md；修正單 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-swe-20261967.md
 
-Task ID：SA-096
-分支：SA-096-swe-20261604
-Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261604
-派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-swe-20261642.md
+## Commits（git log --oneline main..HEAD）
+```
+03efed610 SA-096: 合入 main 解 lib.rs 模組宣告衝突（statusline＋turn_interrupt 並存）
+b83db3ec4 SA-096: Redo 實作 statusLine 執行端（REQ-076）
+```
 
-本次修正與原因：
-- SA-096-verify-fail.md 列 PR #275 與 main 衝突（退回原因：衝突；分類：實作缺陷）與 CI lint/run 50036245793、50052758014、CI build/run 50040874189 三次退回，以及 review agent FAIL（settings/statusline.rs 與 settings/statusline/tests.rs 為新檔但 settings.rs 無 mod statusline 宣告；args.rs 檔尾換行被移除）。
-- 本輪在 worktree 以 `git merge main` 合入 main（不 rebase／force），再修正三個問題並 commit f85f2e5c4。
-  (1) settings.rs 加入 `pub mod statusline;`，使 StatusLineSettings 能被反序列化進設定（REQ-076 FR-076-01）；同步移除母檔空白行以歸還行數，維持等於 module_lint 基準線 1529（僅能下修，不可調高）。
-  (2) args.rs 恢復檔尾換行（rustfmt new_line_at_eof）。
-  (3) 補寫 docs/notes/swe/SA-096.md `## 2026-12-17 swe-20261642` 節（結果／根因／教訓）。
-- PM 裁決（2026-12-17 23:06:46）：SA-096 僅實作 FR-076-01（settings 寫入/刪除）即視為 MVP 完成，FR-076-02/04/06/07 及 NFR-076-03 延到後續版本，不在本 PR 範圍（REQ-076 已修訂 commit 3bac5995）。
-- 不再自行 gh，不合併、不移除 worktree，重推後由推進器開 review tab 審查。
+## 本次修正（修正單 SA-096-swe-20261967：PR #486 與 main 衝突）
+- `git merge main`（未 rebase）：唯一衝突在 `crates/oh-my-moda-cli/src/lib.rs`，main 新增 `pub mod turn_interrupt;` 與本分支 `pub mod statusline;` 在同一位置，兩行依字母序並存；args.rs、interactive.rs、settings.rs 自動合併。
+- 合併後實測：`cargo check --workspace --tests` EXIT=0；`cargo test --workspace --no-fail-fast` TEST_EXIT=0，115 個 suite 1584 passed／0 failed（`tests/sa096_statusline.rs` 5 passed）；`module_lint` MODULE-LINT OK 415（interactive.rs 794 行、settings.rs 1514 行）。
+- 筆記：`docs/notes/swe/SA-096.md` 新增 `## 2026-12-20 swe-20261967`。
 
-`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261604 log --oneline main..HEAD`：
-f85f2e5c4 SA-096: 修正 PR #275 檢查沒過（REQ-076 statusline）
-8aa5cf1d SA-096: settings.rs 回到 module 基準線 1529 行（移除 statusline 註記，/statusline 子命令仍直接以 JSON 寫入設定檔），補寫 docs/notes/swe/SA-096.md swe-20261629 節（結果／根因／教訓）
-9c3c6c5c Merge branch 'main' into SA-096-swe-20261604
-df3db30c SA-096: 本機 cargo check --workspace--tests 與 cargo test --workspace--no-fail-fast 全通過，補寫 swe-20261624 筆記（結果／根因／教訓）
-41e128ec SA-096: 合入 main 並解決 app.rs/args.rs 衝突（statusline 與 Vim、Usage/UsageCredits 並存）；args.rs 縮減使 module_lint 通過；補 swe-20261620 筆記
-1d1394a5 Merge branch 'main' into SA-096-swe-20261604
-aef493cc SA-096: 修正 app.rs match 結構錯誤，使 cargo build 可通過（Update 指令分支歸回 match 內）
-ba3936d5 SA-096: 併入 main 並解決 app.rs/args.rs 衝突（statusline 與 Vim 並存；settings.rs 回到 module 基準線 1529 行）
-16d9fdea SA-096: 修 CI lint FAIL（settings.rs 回到 module 基準線 1529 行）
-07bbaff3 Merge branch 'main' into SA-096-swe-20261604
-12eb8443 SA-096: 合併 main 並解決 PR #275 與 main 的衝突（statusline 與 checkpoint 並存）
-b3fdb5bc SA-096: 實作 Status line（REQ-076）
+## 退回原因 → 修正（docs/acceptance/SA-096.md，PM 2026-12-20 08:55 更正判定）
+| 退回原文 | 修正 |
+|---|---|
+| 「`used_percentage` 在 crates 中零命中」 | `statusline/payload.rs`：stdin JSON 帶 `context_window.{total_input_tokens,total_output_tokens,context_window_size,used_percentage,remaining_percentage,current_usage}`，以及 `model.{id,display_name}`、`cwd`、`workspace.{current_dir,project_dir,added_dirs}`、`session_id`、`session_name`、`transcript_path`、`version`、`output_style.name`、`cost.*`、`exceeds_200k_tokens` |
+| 「沒有任何程式會執行 `statusLine.command`、以 stdin 傳 JSON」 | `statusline/exec.rs`：`sh -c` 執行，JSON 經 stdin 傳入，每次注入 `COLUMNS`／`LINES`；互動模式在提示框上方顯示輸出，停在提示框時用 ESC 7／ESC 8 就地更新 |
+| 「套用 5 秒逾時」 | 逾時 5 秒以 SIGKILL 終止整個 process group（`sh -c` 底下的 `sleep` 一併終止），保留上一次輸出；stdout 上限 64KB |
+| 「過濾控制字元」 | `statusline/sanitize.rs`：只放行 SGR 與 OSC 8；OSC 52、其他 CSI／OSC／ESC、C0（`\n` 除外）、DEL、C1 一律移除 |
+| 「refreshInterval 與 300ms 合併」 | `statusline/worker.rs`：300ms debounce 合併觸發；會話開始與 `command` 變更立即執行；新事件取消執行中的腳本；`refreshInterval` > 0 時從上次開始執行起每 N 秒重跑 |
+| 「AC-06 有 CLI 子命令可以黑箱測」 | clap 把 `StatusLine` 變體命名為 `status-line`，`ommd statusline delete` 被當成 prompt 送給模型；加上 `#[command(name = "statusline")]` |
+| （附帶發現） | `Settings` parse 從未讀 `statusLine` 區段，設定永遠是 Default；在 `settings.rs` 補一行 `section!("statusLine", …)`，並刪一列空行，維持基準 1520 行 |
 
-驗收條件（PR 紀錄 SA-096-merge-platform.md）：
-- cargo check --workspace--tests：EXIT=0（本機已通過）
-- cargo test --workspace--no-fail-fast：本機全過（sa201 兩個 PTY 終端測試除外，環境問題，非本分支引入）
-- module_lint：MODULE-LINT OK 232，未引入新違規
-- PR 與 main 可合併：worktree 已 `git merge main`，衝突已解決並 commit f85f2e5c4
+## 驗收條件與測試
+- `tests/sa096_statusline.rs`（真實 pty 啟動 `ommd --interactive`、隔離 HOME）：AC-076-01（顯示 `[test]`）、AC-076-02（stdin JSON 有 5 個欄位）、AC-076-03（refreshInterval 1，3.6 秒內至少執行 3 次）、AC-076-04（`sleep 30`：`/help` 在 3 秒內回應；5 秒後 sleep 子行程已終止）、AC-076-05（OSC 52 與 `ESC[2J` 不會送到終端）、AC-076-06（`ommd statusline delete` 移除 `statusLine`）：5 passed
+- `src/statusline/tests.rs` 單元測試：消毒、排版、payload、逾時 kill process group、輸出上限、debounce 合併、refresh、取消：12 passed
+- `cargo check --workspace --tests`：EXIT=0
+- `cargo test --workspace --no-fail-fast`：108 個 suite，1524 passed／0 failed（TEST_EXIT=0）
+- `module_lint`：MODULE-LINT OK 399（interactive.rs 800 行、`interactive_loop` 未變長、settings.rs 1520 = 基準）
 
-**已合入：** PR #275 14ddc2b77a504205b3ef4c232a049fae02f7743a（pr_merge.py）
+## 未做項目與原因
+- rate-limit `resets_at`、prompt cache `expires_at` 觸發，以及 `rate_limits.*`、`prompt_cache.*`、`effort`、`vim`、`pr`、`worktree` 欄位：ommd 目前沒有這些資料來源（prompt caching 是 SA-156，Pending）。不在 AC-01～06 範圍。
+- `hideVimModeIndicator`：設定可以讀取，但主 REPL 沒有 vim 模式指示，所以不用處理。
+- `cost.total_cost_usd`／`total_api_duration_ms`／`total_lines_*` 固定為 0：ommd 沒有累計來源（`/usage` 是 SA-100，Redo）。
+- token 用量用對話紀錄估算（`history::entry_tokens`，與 `/context` 同源），不是 API 回傳的 usage。
+- 已知限制：使用者輸入超過一列而換行時，就地更新可能偏移一列。下一個提示框會重印，畫面恢復正常。
+
+## qa 重驗建議
+在 herdr pane 以 `ommd` 互動模式重驗 AC-01～05：設定 `~/.ommd/settings.json` 的 `statusLine`；AC-06 用 `ommd statusline delete` 或互動模式的 `/statusline delete`。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #486 131fbce0622201d5bbbd51576b21cbc0e2b8cf38（pr_merge.py）

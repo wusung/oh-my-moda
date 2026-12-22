@@ -4,31 +4,86 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// 已安裝外掛的註冊資料，持久化於 `~/.ommd/plugins/registry.json`。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstalledPlugin {
     pub name: String,
     pub version: String,
     pub enabled: bool,
     pub source: String,
     pub installed_at: String,
+    /// 非機密選項；受管理導向時從來源外掛繼承（REQ-267 FR-267-03）。
+    #[serde(default)]
+    pub options: serde_json::Value,
+    /// 已被 `pluginRedirects` 導向的目標副本；設定時本筆為已停用的來源（SA-273）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redirected_to: Option<String>,
+    /// 安裝目錄（本機路徑或 git 安裝位置）；新會話依此自動載入（D-092）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginRegistry {
     pub plugins: Vec<InstalledPlugin>,
 }
 
+/// 依 `pluginRedirects` 受管理設定將 registry 導向（move 語意，對齊 Claude Code）：
+/// 來源外掛的 `enabled` 與非機密 `options` 繼承給受管理副本，來源改為停用並記錄
+/// `redirected_to`（保留該筆以便回復，不刪除）；未列入清單的外掛不受影響（NFR-267-01）。
+/// 已導向且仍停用的來源不再重複套用，避免把副本覆寫為停用。
+pub(crate) fn apply_plugin_redirects(
+    reg: &PluginRegistry,
+    redirects: &oh_my_moda_config::settings::PluginRedirectsSettings,
+) -> PluginRegistry {
+    let mut out = reg.clone();
+    for plugin in &reg.plugins {
+        let Some(target) = redirects.redirect_for(&plugin.name) else { continue };
+        if *target == plugin.name
+            || (!plugin.enabled && plugin.redirected_to.as_deref() == Some(target.as_str()))
+        {
+            continue;
+        }
+        if let Some(entry) = out.plugins.iter_mut().find(|p| p.name == *target) {
+            entry.enabled = plugin.enabled;
+            entry.options = plugin.options.clone();
+        } else {
+            out.plugins.push(InstalledPlugin {
+                name: target.clone(),
+                version: String::new(),
+                enabled: plugin.enabled,
+                source: format!("managed-redirect:{}", plugin.name),
+                installed_at: plugin.installed_at.clone(),
+                options: plugin.options.clone(),
+                redirected_to: None,
+                path: None,
+            });
+        }
+        if let Some(src) = out.plugins.iter_mut().find(|p| p.name == plugin.name) {
+            src.enabled = false;
+            src.redirected_to = Some(target.clone());
+        }
+    }
+    out
+}
+
+/// 註冊檔路徑（不建立目錄；唯讀路徑用，避免會話啟動時寫入家目錄）。
+fn registry_file() -> anyhow::Result<PathBuf> {
+    let home = dirs::home_dir().context("無法取得家目錄")?;
+    Ok(home.join(".ommd").join("plugins").join("registry.json"))
+}
+
 /// 回傳註冊檔路徑，必要時建立目錄。
 pub(crate) fn registry_path() -> anyhow::Result<PathBuf> {
-    let home = dirs::home_dir().context("無法取得家目錄")?;
-    let dir = home.join(".ommd").join("plugins");
-    std::fs::create_dir_all(&dir).map_err(|e| anyhow::anyhow!("無法建立外掛註冊目錄: {e}"))?;
-    Ok(dir.join("registry.json"))
+    let path = registry_file()?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| anyhow::anyhow!("無法建立外掛註冊目錄: {e}"))?;
+    }
+    Ok(path)
 }
 
 /// 讀取註冊檔；不存在則回傳空註冊。
 pub(crate) fn load_registry() -> anyhow::Result<PluginRegistry> {
-    let path = registry_path()?;
+    let path = registry_file()?;
     if !path.exists() {
         return Ok(PluginRegistry::default());
     }
@@ -65,3 +120,6 @@ pub(crate) fn find_plugin(reg: &PluginRegistry, plugin: &str) -> Option<usize> {
         .iter()
         .position(move |p| p.name == plugin || (match_by_dir && p.name == key))
 }
+
+#[cfg(test)]
+mod tests;

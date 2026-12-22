@@ -28,7 +28,7 @@
 ```
 - **產出物位置**：設計／架構 `docs/architecture/`；提案／需求 `docs/requirements/`；SA 需求 `oh-my-moda/docs/requirements/sa/`；程式碼 各 crate 的 `src/`；測試 `tests/` 與 `docs/test-reports/`；平台／CI `ci/`、`infra/`；QA／稽核 `docs/qa/`；coordinator 紀錄 `docs/coordination/`；交接單 `handoff/`。
 - **確認收到**：接收方以同樣的 herdr 機制回一則短訊，含 Task ID 與狀態（`Received`／`Needs Clarification`／`Accepted`）。
-- **Done 稽核**：coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實：main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、已經整合（`docs/integration/` 列有該 ID）、已實際部署、驗收判定 PASS（qa 實測、PM 判定）；並隨機抽 1 項交 lead 獨立抽審（§4.2 D）。結果寫 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
+- **Done 稽核**：coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實：main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、已經合入（task PR 紀錄 `handoff/<ID>-merge-platform*.md`／archive 已合入或 release tag 含該任務；舊流程看 `docs/integration/`）、已實際部署、驗收判定 PASS（qa 實測、PM 判定）；並隨機抽 1 項交 lead 獨立抽審（§4.2 D）。結果寫 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
 
 ## 派工與 Tool 使用寫法（原 §4.1）
 所有角色互相派工皆適用。
@@ -41,6 +41,7 @@
    - ✅ `3. Bash：python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> 2>&1 | tail -3，貼真實輸出`
    - ❌ `補完 daemon 功能並測試`（沒有 tool、路徑、證據）
 3. 一張交接單一個 Task ID；步驟 ≤ 7 步，超過就拆成多張。
+   - **派工單 Task ID 核對**（2026-12-20 TASKID-REQID-mismatch：`SA-121`／`SA-122` 派工單把 REQ-121／REQ-122 當 Task ID，實作的其實是 SA-130／SA-131，backlog 狀態錯置）：派給 `swe-<n>`／`rel-swe-<n>`／`swe-ommd` 的交接單，Task ID 必須是 backlog 第一欄的 ID（**不是 REQ 編號**），單上引用的 REQ（`REQ-<n>`、`REQ-<n>-<slug>.md`）至少一個須是 backlog 該列記載的 REQ（Item 欄的 `REQ-<n>`＋Item／Notes 欄的 REQ 檔名；sa/ 有同號不同檔，兩邊都有檔名時檔名也須相同）。先 `rg -n "REQ-<n>-" <backlog>` 找到 REQ 所屬的列再取 ID。`scripts/py/dispatch_check.py` 核對：`herdr-prompt-guard.sh` 在 `herdr agent prompt`／`herdr pane send-text`（swe-ommd）帶派工單絕對路徑時擋下 REQ 不符或 ID 不在 backlog（理由附正確 Task ID）；`swe-redo-start.sh` 派工前同樣核對（不符 → 不開 tab、記 `.redo-<ID>`），REQ 檔改由 `dispatch_check.py req-file` 取該列記載的檔名；`swe-fix-start.sh` 只警告（ID 沿用已派過的 PR）。豁免：`<backlog ID>-…` 子單（修正、backport、defect）、`RELEASE-*`／`REGRESS-*`／`DEVELOP-REGRESS-*`／`MAIN-CI-fail-*`／`TASKPR-*`／`INTEGRATE-*`／`*-backport-*`。新工作不在 backlog → 先請 PM 登錄再派。
 4. 寫明分支／worktree 的**實際名稱**（`git worktree list` 查到的），不讓接收方推測或另建。
 5. 送出前 `ls <交接單絕對路徑>` 確認存在；目標 pane 用 `herdr pane list --workspace wD` 查，不得是自己。
 

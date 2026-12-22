@@ -1,8 +1,16 @@
 use crate::*;
-use crate::commands::background::register_bg_session;
+use crate::commands::background::note_worker_conversation;
 use oh_my_moda_agent::tool::Tool;
+use oh_my_moda_cli::pricing::{model_cost, ModelUsage};
+use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
 use serde_json::Value;
+
+mod print_debug;
+mod print_output_style;
+mod print_permissions;
+mod print_prompts;
+mod unchecked_action;
 
 /// REQ-071: configure Agent tool for subagent text forwarding in `--print` mode.
 fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
@@ -16,17 +24,24 @@ fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
     }
 }
 
-pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
-    // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
-    let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
+#[derive(Default)]
+struct PrintStats {
+    num_turns: u64,
+    input_tokens: u64,
+    output_tokens: u64,
+}
+
+pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
+    resume_without_prompt(&mut args, resolved_session); // D-008: 無 prompt 的非互動續接
+    let active_session = ensure_active_session(resolved_session, args.no_session_persistence); // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
+    note_worker_conversation(active_session); // REQ-104: attach resumes this conversation
     // REQ-037: process --file specs before any other work
     if let Err(e) = handle_file_specs_cli(&args).await {
         eprintln!("{e}");
         std::process::exit(1);
     }
     if args.safe_mode && (args.plugin_dir.is_some() || args.plugin_url.is_some()) {
-        // REQ-051 / FR-051-02 / AC-051-02: plugins are custom configuration; ignore them in safe mode.
-        eprintln!("Safe mode: ignoring --plugin-dir/--plugin-url (plugins are disabled in safe mode)");
+        eprintln!("Safe mode: ignoring --plugin-dir/--plugin-url (plugins are disabled in safe mode)"); // REQ-051 / FR-051-02 / AC-051-02
     }
     // FR-044-01/02/03, NFR-044-02: fail fast on an invalid plugin path (AC-044-03), regardless of code path.
     if !args.safe_mode {
@@ -81,83 +96,54 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         // REQ-012: --print is non-interactive. The prompt comes from positional
         // args, or from stdin when no positional prompt is given and stdin is
         // not a terminal (`cat prompt.txt | ommd -p`).
-        // Handle --replay-user-messages for non-interactive mode
+        // Handle --replay-user-messages; with a prompt from args, stdin is not needed for the prompt text.
         let mut stdin_input = String::new();
         let mut stdin_consumed = false;
-        // If we have a prompt from args, we don't need to read stdin for the prompt text
-        let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
-        if args.replay_user_messages && !has_prompt_from_args {
-            // We need to read stdin for both replay and prompt text
-            if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
-                print!("{}", stdin_input);
-                stdin_consumed = true;
-            }
-        } else if args.replay_user_messages {
-            // We only need to read stdin for replay (prompt comes from args)
+        if args.replay_user_messages {
+            // Replay the stdin user message back to stdout (--replay-user-messages, REQ-049).
             if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
                 print!("{}", stdin_input);
                 stdin_consumed = true;
             }
         }
-        let prompt_text: String = {
-            let joined = args.prompt.join(" ").trim().to_string();
-            if !joined.is_empty() {
-                joined
-            } else if !io::stdin().is_terminal() && !stdin_consumed {
-                // Need to read stdin for prompt text (we didn't read it for replay above)
-                let mut buf = String::new();
-                let _ = io::stdin().read_to_string(&mut buf);
-                buf.trim().to_string()
-            } else if !io::stdin().is_terminal() && stdin_consumed {
-                // Use the stdin we already read (either for replay or for both)
-                stdin_input.trim().to_string()
-            } else {
-                String::new()
-            }
-        };
+        // 將重播的使用者訊息刷新到 stdout：管線下 stdout 是全緩衝，而後續
+        // std::process::exit 不會刷新緩衝區，不刷新會導致重播內容遺失
+        //（REQ-049 FR-049-02 / AC-049-01）；讀端提前關閉的斷管靜默忽略
+        //（NFR-049-02，不因此中斷作業）。
+        let _ = io::stdout().flush();
+        let prompt_text = print_prompt_text(&args, stdin_consumed, &stdin_input);
         if prompt_text.is_empty() {
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
         }
-        register_background_session(&args);
         oh_my_moda_cli::json_schema::validate_input(schema.as_ref(), &prompt_text);
         let output_format = args.output_format.as_str();
+        if intercept_print_usage(&prompt_text, output_format, &active_session).await { return; }
         let session_id_out = active_session
             .map(|u| u.to_string())
             .unwrap_or_else(|| Uuid::new_v4().to_string());
-        #[derive(Default)]
-        struct PrintStats {
-            num_turns: u64,
-            input_tokens: u64,
-            output_tokens: u64,
-        }
         let stats = std::sync::Arc::new(std::sync::Mutex::new(PrintStats::default()));
         let started = std::time::Instant::now();
-        // D-006: --print is non-interactive; default to deny (Claude Code
-        // parity, dontAsk semantics: unmatched tool calls are rejected).
-        // --permission-prompts auto remains available as an explicit opt-in.
-        let effective_prompts = match args.permission_prompts {
-            Some(p) => Some(p),
-            None => {
-                eprintln!("ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)");
-                Some(PermissionPrompts::Deny)
-            }
-        };
-        let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref()));
+        // REQ-043：--print 預設 host（CC 預設）；無 --permission-prompt-tool 時需要核准的呼叫直接拒絕。D-057：-p 套用 --permission-mode。
+        let print_settings = print_prompts::apply(load_cli_settings(&args, args.permission_prompts), args.permission_prompt_tool.as_deref(), &mcp_config);
+        let print_settings = std::sync::Arc::new(crate::tools::with_tool_rules(print_settings, &args.allowed_tools, &args.disallowed_tools));
         // BOOT-2: wire the tool loop based on effective tools configuration
-        let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
+        let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
+        print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
-        load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
+        // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
+        load_print_plugins(&mut print_agent, &args, &downloaded_plugin);
+        crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
+        load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
-        // Resolve MCP config for print mode
-        let mcp_config = resolve_mcp_config(&args);
-        let strict_mcp_config = args.strict_mcp_config;
-        let print_plan_mode = print_agent.plan_mode.clone();
+        // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
+        let strict_mcp_config = args.strict_mcp_config; let print_plan_mode = print_agent.plan_mode.clone();
         register_effective_tools(&mut print_agent, &effective_tools, &print_settings, print_plan_mode, &mcp_config, strict_mcp_config, false);
-        configure_agent_forwarding(&mut print_agent, args.forward_subagent_text);
-        attach_history(&mut print_agent, active_session);
+        crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, false).await;
+        configure_agent_forwarding(&mut print_agent, args.forward_subagent_text); crate::tools::remove_denied_tools(&mut print_agent); // REQ-013
+        attach_history(&mut print_agent, active_session, false);
         if output_format != "text" {
             let stats_sink = std::sync::Arc::clone(&stats);
             let stream_json = output_format == "stream-json";
@@ -196,6 +182,11 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 let s = stats.lock().unwrap();
                 (s.num_turns, s.input_tokens, s.output_tokens)
             };
+            let total_cost_usd = {
+                let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+                let usage = ModelUsage { input_tokens, output_tokens, ..Default::default() };
+                model_cost(&model_name, &usage, &pricing).map(|(c, _)| c).unwrap_or(0.0)
+            };
             serde_json::json!({
                 "type": "result",
                 "subtype": subtype,
@@ -205,7 +196,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 "num_turns": num_turns,
                 "result": result_text,
                 "session_id": session_id_out,
-                "total_cost_usd": 0.0,
+                "total_cost_usd": total_cost_usd,
                 "usage": {
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens,
@@ -214,21 +205,13 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 },
             })
         };
-        match print_agent.run(prompt_text, None).await {
+        match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, prompt_text, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
-                match output_format {
-                    "json" | "stream-json" => {
-                        println!("{}", make_result(false, "success", &answer));
-                    }
-                    _ => {
-                        println!("{}", answer);
-                    }
-                }
-                std::process::exit(0);
+                unchecked_action::finish(output_format, &answer, &make_result); // REQ-124
             }
             Err(e) => {
-                let msg = e.to_string();
+                let msg = crate::commands::setup_token::describe_model_error(&e, &print_settings);
                 match output_format {
                     "json" | "stream-json" => {
                         let subtype = if msg.contains("maximum iterations") {
@@ -242,6 +225,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                         eprintln!("ommd: {}", msg);
                     }
                 }
+                let _ = io::stdout().flush();
                 std::process::exit(1);
             }
         }
@@ -261,8 +245,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
             handle_vscode_insiders_mode(file_path).await;
             return;
         }
-        // Handle --replay-user-messages for non-interactive mode
-        let mut stdin_input = String::new();
+        let mut stdin_input = String::new(); // --replay-user-messages
         let mut _stdin_consumed = false;
         // If we have a prompt from args, we don't need to read stdin for the prompt text
         let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
@@ -299,16 +282,86 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 apply_session_name(active_session, name);
             }
         }
-        let strict_mcp_config = args.strict_mcp_config;
-        interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session).await;
+        let strict_mcp_config = args.strict_mcp_config; let is_teleport = args.teleport.is_some();
+        interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
     }
 }
 
-/// REQ-062 / FR-062-07: register a background session for `--bg`, printing its short id
-/// to stderr. Errors are reported on stderr; the caller decides whether to exit.
-fn register_background_session(args: &Args) {
-    if args.background {
-        let _ = register_bg_session(args.name.clone(), args.agent.clone());
+/// D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`
+///（與 Claude Code 對等）。目錄驗證與封存下載已由 caller 完成（default.rs 前段）；safe mode 直接跳過。
+fn load_print_plugins(
+    print_agent: &mut Agent,
+    args: &Args,
+    downloaded_plugin: &Option<tempfile::NamedTempFile>,
+) {
+    if args.safe_mode {
+        return;
+    }
+    if let Some(plugin_dir) = args.plugin_dir.as_deref() {
+        match print_agent.load_plugin_dir(plugin_dir) {
+            Ok(n) => eprintln!("Loaded {n} plugin(s) from {plugin_dir}"),
+            Err(e) => {
+                eprintln!("Error: --plugin-dir {plugin_dir}: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    if let Some(zip) = downloaded_plugin {
+        let path = zip.path().to_string_lossy().into_owned();
+        let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
+        match print_agent.load_plugin_dir(&path) {
+            Ok(n) => eprintln!("Loaded {n} plugin(s) from {source}"),
+            Err(e) => {
+                eprintln!("Error: --plugin-url {source}: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+}
+
+/// `--print` 時的提示詞文字：位置參數優先；無參數且 stdin 非終端時從 stdin 讀取。
+/// 已透過 `--replay-user-messages` 讀過的 stdin 直接複用，避免重複讀取（REQ-049）。
+fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> String {
+    let joined = args.prompt.join(" ").trim().to_string();
+    if !joined.is_empty() {
+        return joined;
+    }
+    if !io::stdin().is_terminal() {
+        if stdin_consumed {
+            return stdin_input.trim().to_string();
+        }
+        let mut buf = String::new();
+        let _ = io::stdin().read_to_string(&mut buf);
+        return buf.trim().to_string();
+    }
+    String::new()
+}
+
+/// 非互動 `-p` 下的 `/usage` / `/cost` / `/usage-credits` 在本機攔截，
+/// 不發任何網路請求，與互動斜線指令行為一致（AC-081-05）。
+/// 命中則執行並回傳 `true`，否則回傳 `false`。
+async fn intercept_print_usage(
+    prompt_text: &str,
+    output_format: &str,
+    active_session: &Option<Uuid>,
+) -> bool {
+    if output_format != "text" {
+        return false;
+    }
+    match prompt_text.trim() {
+        "/usage" | "/cost" => {
+            commands::usage::run(
+                commands::usage::UsageArgs { detail: false, window: None },
+                active_session.map(|u| u.to_string()),
+            )
+            .await;
+            true
+        }
+        "/usage-credits" => {
+            commands::usage::run_usage_credits(true);
+            true
+        }
+        _ => false,
     }
 }
 
@@ -317,7 +370,7 @@ async fn handle_file_specs_cli(args: &Args) -> Result<(), String> {
     if args.file.is_empty() {
         return Ok(());
     }
-    let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    let settings = load_cli_settings(args, args.permission_prompts); // D-057
     startup::process_file_specs(args.file.clone(), &settings).await.map_err(|e| e.to_string())
 }
 
@@ -330,4 +383,31 @@ fn load_print_agent_types(agent: &mut Agent, agents: &Option<String>, agents_fil
             std::process::exit(1);
         }
     }
+}
+
+/// D-008: `ommd --resume <id>`（或 `--continue`）未給 prompt 且 stdin 非終端時，
+/// 不再以「no prompt given」exit 2：
+/// - stdin 有內容 → 作為 prompt 改走 `--print`（同 `ommd --resume <id> -p "<stdin>"`）；
+/// - stdin 為空 → stdout 印出已續接的 session id 與續接方式，以 0 結束。
+/// 只在確實載入既有 session（`resolved_session` 有值）時生效；其他情況維持原流程。
+fn resume_without_prompt(args: &mut Args, resolved_session: Option<Uuid>) {
+    let resuming = args.continue_session || matches!(args.resume, Some(Some(_)));
+    let Some(id) = resolved_session else { return };
+    let other_mode = args.print || args.run || args.interactive || args.ide || args.replay_user_messages
+        || args.from_pr.is_some() || args.startup_download || args.vscode_insiders;
+    if !resuming || other_mode || !args.prompt.join(" ").trim().is_empty() || io::stdin().is_terminal() {
+        return;
+    }
+    let mut buf = String::new();
+    let _ = io::stdin().read_to_string(&mut buf);
+    let piped = buf.trim();
+    if !piped.is_empty() {
+        args.prompt = vec![piped.to_string()];
+        args.print = true;
+        return;
+    }
+    println!("Session {id} resumed (non-interactive, no prompt given).");
+    println!("Continue it with: ommd --resume {id} --print \"<prompt>\"");
+    let _ = io::stdout().flush();
+    std::process::exit(0);
 }

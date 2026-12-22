@@ -1,29 +1,35 @@
 **Task ID:** SA-083
-**PR:** #263 https://github.com/wusung/oh-my-moda/pull/263
-**分支：** SA-083-swe-20261579
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261579
-**Head：** 6a0d1901f0787377d2ea988a5cb1a029063c619b
-**標題：** Redo 驗收核對（當前 tree 與 main 程式碼同版，滿足全部驗收條件；補寫 swe 筆記）
-**開立：** task_pr.py 2026-12-17 10:57:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #339 https://github.com/wusung/oh-my-moda/pull/339
+**分支：** SA-083-swe-20261739
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261739
+**Head：** 6e62093856c3c2d43c34cd8e745bfeaa92a9508d
+**標題：** Redo：plugin 驗收條件以當前程式碼實測全通過
+**開立：** task_pr.py 2026-12-18 22:21:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID：** SA-083（swe-20261584：PR #263 修正，補純文件標記與本輪 swe 筆記）
-**分支：** SA-083-swe-20261579
-**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261579
-**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-083-swe-20261584.md
+**Task ID:** SA-083
+**分支：** SA-083-swe-20261739
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261739
+**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-083-swe-20261739.md
+**main..HEAD：** 6e6209385 SA-083: Redo 驗收條件以當前程式碼實測全通過，補充 swe 筆記
 
-**本次修正與原因：** PR #263（head 581eea95）因 `crates/` 無程式碼異動且 PR 說明缺 `**純文件：** 是` 被 merge-guard 擋下（見 handoff/SA-083-verify-fail.md「重驗：PR #263 merge-guard FAIL」原文：「crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」」）。當前 tree 與 main 程式碼同版，本輪無程式碼缺陷；本次僅補 `oh-my-moda/docs/notes/swe/SA-083.md` 本輪筆記（swe-20261584 節：結果、根因、教訓），並以 `**純文件：** 是` 重新提交同一張 PR #263。純文件任務，不額外實作程式碼。
+## 改動與原因
+- docs/notes/swe/SA-083.md（新增）：本輪 Redo 筆記（結果／根因／教訓）。
+- 程式碼：無變更（見下方驗收條件說明）。
 
-**本機驗證：** `cargo check --workspace --tests` 通過（僅預先存在警告）；`cargo test --workspace --no-fail-fast` 全通過，僅 sa154_interactive_rendering 2 例為 PTY／互動渲染環境失敗（與 main 程式碼同版，與本文件異動無關，不在本任務範圍；CI 仍為最終判定）。
+## 驗收條件（REQ-063，AC-063-01～05）
+以 tests/acceptance/SA-083.sh 對 CI 建置 ommd 0.7.0-rc.4 實測，5 條皆 PASS，`EXIT_CODE=0`：
+- #1 AC-063-01 `plugin list` 退碼 0，空清單正常輸出 ✅
+- #2 AC-063-02 `install dummy` → `list` 顯示 enabled → `disable` → `enable` 復原 ✅
+- #3 AC-063-03 `validate` 無效 JSON 退碼 1，並輸出語法錯誤位置（line/column）✅
+- #4 AC-063-04 `init my-test-plugin` 建立 `~/.claude/skills/my-test-plugin/` 並含合法 plugin.json ✅
+- #5 AC-063-05 `uninstall` 移除註冊與外掛目錄，`list` 不再列出 ✅
 
-**`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261579 log --oneline main..HEAD`：**
-6a0d1901 SA-083: 補 swe-20261584 筆記，重推 PR #263 純文件標記（無 crates/ 程式碼異動）
-581eea95 SA-083: 合併 main 並補本輪 swe-20261582 筆記（merge-guard：純文件任務補 PR 說明「純文件：是」標記）
-2564e077 Merge branch 'main' into SA-083-swe-20261579
-c1d116c9 SA-083: Redo 驗收核對（當前 tree 與 main 程式碼同版，滿足全部驗收條件；補寫 swe 筆記）
+## 先前退回條件的說明
+docs/acceptance/SA-083.md PM 判定（2026-12-18 13:01）以部署版本 78bf1e5c 判定 #2 #3 #4 FAIL（分類：實作缺陷），該版本早於 PR #249/#255 合入 main，屬接受檔所述 acc_stale 過期判定。以同一驗收腳本對目前 main 程式碼重測皆 PASS，故本輪不改程式碼，僅補 `docs/notes/swe/SA-083.md` 並重新提交驗收；CI 仍為最終判定。
 
-**驗收條件：** REQ-063 AC-063-01～05（oh-my-moda/docs/requirements/sa/REQ-063-plugin-command.md，驗收腳本 oh-my-moda/tests/acceptance/SA-083.sh），皆於 main 合併版滿足；本輪僅補文件，不額外實作程式碼。
+未標註「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件：無。
 
 **純文件：** 是
 
-**已合入：** PR #263 b42c566b5596a752f5b5a534ae27af1b12c87499（pr_merge.py）
+**已合入：** PR #339 b4676fe5ba2062f26913458edc83a8046c2c12e4（pr_merge.py）

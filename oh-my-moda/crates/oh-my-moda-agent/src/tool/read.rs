@@ -16,12 +16,17 @@ impl ReadTool {
 
 #[async_trait]
 impl Tool for ReadTool {
-    fn name(&self) -> &'static str {
-        "read"
+    fn name(&self) -> String {
+        "read".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Read the contents of a text file. Prefer over bash cat for file reading."
+    fn description(&self) -> String {
+        "Read the contents of a text file. Prefer over bash cat for file reading.".to_string()
+    }
+
+    /// 唯讀工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Read）。
+    fn requires_permission(&self) -> bool {
+        false
     }
 
     fn input_schema(&self) -> Value {

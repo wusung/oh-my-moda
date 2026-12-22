@@ -5,7 +5,7 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
-HELPER="$SB/.sa210_pty.py"
+HELPER="$(cd "$(dirname "$0")" && pwd)/sa210_pty.py"
 MODEL="nim/nemotron-3.5-super-120b"
 
 # 在假 TTY 中跑 ommd，送入輸入並擷取輸出。參數：<ommd 旗標...> -- "<輸入>" [<timeout>]
@@ -38,7 +38,7 @@ fi
 skip 3 "輸入區佈局（需手動/視覺檢查；原始碼證據見驗收檔）"
 
 # ---- AC-207-04 底部列：--permission-prompts auto 下顯示 ⏵⏵ (shift+tab to cycle) esc to interrupt [N] agents ----
-out=$(run_pty --permission-prompts auto -- "/exit\n" 15)
+out=$(run_pty --permission-mode bypassPermissions -- "/exit\n" 15)
 if echo "$out" | grep -q "⏵⏵ (shift+tab to cycle) esc to interrupt" \
   && echo "$out" | grep -qE "[0-9]+ agents"; then
   ok 4 "底部列佈局正確（⏵⏵ … esc to interrupt N agents）"
@@ -99,8 +99,17 @@ skip 12 "思考狀態下的鍵盤行為（需模型長回應觸發）"
 # ---- AC-207-13 工具標頭顯示：需工具呼叫觸發 ----
 skip 13 "工具標頭顯示（需工具呼叫觸發）"
 
-# ---- AC-207-14 固定底部區結構：需 tmux capture-pane / herdr pane read，不放入腳本 ----
-skip 14 "固定底部區結構（需 tmux capture-pane 或 herdr pane read 擷取畫面；不放入腳本）"
+# ---- AC-207-14 固定底部區結構：輸入列夾在兩條分隔線之間、位於畫面底部 ----
+# pty 實測：啟動 ommd 並送 /exit，確認輸出中同時出現分隔線與輸入提示符，
+# 即固定底部區（上分隔線／輸入列／下分隔線）已渲染。
+out=$(run_pty -- "/exit\n" 15)
+if echo "$out" | grep -q "────" \
+  && echo "$out" | grep -q "> "; then
+  ok 14 "固定底部區結構正確（分隔線與輸入提示符皆出現）"
+else
+  ng 14 "固定底部區結構不符合預期（未見分隔線與輸入提示符）"
+  echo "$out" | head -30
+fi
 
 # ---- AC-207-15 pty 實測驗收：需工具呼叫，不放入腳本 ----
 skip 15 "pty 實測驗收（需工具呼叫；不放入腳本）"

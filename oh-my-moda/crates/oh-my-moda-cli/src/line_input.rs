@@ -26,11 +26,34 @@ pub fn read_raw_line<R: BufRead>(reader: &mut R) -> io::Result<RawLine> {
     if reader.read_until(b'\n', &mut buf)? == 0 {
         return Ok(RawLine::Eof);
     }
+    Ok(decode_line(buf))
+}
+
+/// SA-118：先取 turn 期間 Esc 監看器保留的預先輸入（`stdin_gate` pending），
+/// 不足一行時再從 `reader` 讀完，確保 turn 中打的字不遺失、順序不變。
+pub fn read_raw_line_with_pending<R: BufRead>(reader: &mut R) -> io::Result<RawLine> {
+    let (mut buf, complete) = oh_my_moda_ui::stdin_gate::take_pending_line();
+    if !complete {
+        reader.read_until(b'\n', &mut buf)?;
+    }
+    if buf.is_empty() {
+        return Ok(RawLine::Eof);
+    }
+    Ok(decode_line(buf))
+}
+
+/// REQ-091（SA-110 Redo）：讀完一行後可否再續讀 fd 併入同一批（貼上爆發偵測）。
+/// turn 期間打的字（pending）在時間上早於 fd 上的資料；pending 還有位元組時
+/// 續讀 fd 會把較晚的資料（例如第二行的 Enter）接到第一行後面，第二行因此
+/// 卡在 pending、之後與下一行黏在一起。pending 未取完前不續讀，逐行依序處理。
+pub fn may_drain_stdin(is_interactive: bool, stdin_pre_typed: bool) -> bool {
+    is_interactive && !stdin_pre_typed && !oh_my_moda_ui::stdin_gate::has_pending()
+}
+
+fn decode_line(buf: Vec<u8>) -> RawLine {
     match String::from_utf8(buf) {
-        Ok(text) => Ok(RawLine::Text(text)),
-        Err(e) => Ok(RawLine::InvalidUtf8(
-            String::from_utf8_lossy(e.as_bytes()).into_owned(),
-        )),
+        Ok(text) => RawLine::Text(text),
+        Err(e) => RawLine::InvalidUtf8(String::from_utf8_lossy(e.as_bytes()).into_owned()),
     }
 }
 
@@ -74,7 +97,7 @@ pub fn classify<W: Write>(raw: io::Result<RawLine>, tty: bool, warn: &mut W) -> 
 /// Read the next interactive line from stdin. Read errors (and invalid UTF-8
 /// on a non-TTY stdin) print "Error reading input" and exit 1, as before.
 pub fn next_stdin_line(tty: bool) -> NextLine {
-    let raw = read_raw_line(&mut io::stdin().lock());
+    let raw = read_raw_line_with_pending(&mut io::stdin().lock());
     match classify(raw, tty, &mut io::stderr()) {
         Ok(next) => next,
         Err(e) => {
@@ -110,6 +133,41 @@ fn set_iutf8() -> bool {
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 fn set_iutf8() -> bool {
     false
+}
+
+/// stdin 緩衝區是否已有可讀資料（不阻塞）。
+/// 用於區分「預先輸入的多行指令」（啟動前已在緩衝區，各行各自提交）與
+/// 「read_line 阻塞後才到的貼上爆發」（續讀併為單一單元）（D-018，FR-201-02，AC-201-01/05）。
+#[cfg(unix)]
+pub fn stdin_has_buffered_data() -> bool {
+    use std::os::fd::AsRawFd;
+    let fd = std::io::stdin().as_raw_fd();
+    let mut pfd: libc::pollfd = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    unsafe { libc::poll(&mut pfd, 1, 0) > 0 && pfd.revents & libc::POLLIN != 0 }
+}
+
+#[cfg(not(unix))]
+pub fn stdin_has_buffered_data() -> bool {
+    false
+}
+
+/// REQ-201：首個 prompt 印出前探 stdin。互動 TTY 下等待最多 100 ms；stdin 已有資料
+/// 則視為預先輸入的多行指令（各行各自提交），否則阻塞後到的資料視為貼上爆發，
+/// 續讀併為單一輸入單元（D-018 / AC-201-05）。
+pub fn stdin_pre_typed() -> bool {
+    if !crate::render::interactive() {
+        return false;
+    }
+    let mut waited = 0;
+    while waited < 20 && !stdin_has_buffered_data() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        waited += 5;
+    }
+    stdin_has_buffered_data()
 }
 
 #[cfg(test)]

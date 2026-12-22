@@ -1,4 +1,4 @@
-use super::config::{config_path_for_scope, load_config, parse_transport, save_config, Scope, McpServerConfig};
+use super::config::{load_scope, parse_transport, save_scope, scope_location, McpServerConfig, Scope};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -33,8 +33,6 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
         let _ = super::add::resolve_client_secret(client_secret.as_deref(), &name)?;
     }
     let scope = Scope::from_str(&scope)?;
-    // FR-066-04：add-json 支援 stdio/sse/http/websocket 四種 transport。
-    let allow_websocket = true;
 
     let definition: String = if json == "-" {
         let mut buf = String::new();
@@ -51,16 +49,16 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
     // REQ-066-04 / AC-066-04：JSON 未帶 type 時預設 stdio（命令式伺服器），與
     // claude mcp add-json 行為一致；command/url 再依 transport 驗證。
     let kind: &str = if parsed.kind.is_empty() { "stdio" } else { parsed.kind.as_str() };
-    let transport = parse_transport(kind, allow_websocket)?;
+    let transport = resolve_transport(kind)?;
 
     let cwd = std::env::current_dir().context("failed to get current directory")?;
-    let path = config_path_for_scope(scope, &cwd);
-    let mut servers = load_config(&path)?;
+    let location = scope_location(scope, &cwd);
+    let mut servers = load_scope(scope, &cwd)?;
     if servers.contains_key(&name) {
         bail!(
             "MCP server '{}' 已存在於 {}（scope={})，請先用 'ommd mcp remove {}' 移除或改用其他名稱",
             name,
-            path.display(),
+            location,
             scope.as_str(),
             name
         );
@@ -77,20 +75,37 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
             headers: parsed.headers,
             scope: parsed.scope.or_else(|| Some(scope.as_str().to_string())),
             approved: parsed.approved.unwrap_or(true),
+            rejected: false,
             client_id: None,
             callback_port: None,
         },
     );
-    save_config(&path, &servers)
+    save_scope(scope, &cwd, &servers)
         .with_context(|| format!("failed to write MCP server '{}'", name))?;
     println!(
         "MCP server '{}' 已透過 add-json 註冊（scope={}, transport={}, 檔案：{}）",
         name,
         scope.as_str(),
         transport_for_print,
-        path.display()
+        location
     );
     Ok(())
+}
+
+/// 解析 add-json 的 `type` 欄位（2026-12-20 REQ-066 重裁）：僅收 stdio／sse／http，
+/// 其中 `streamable-http` 為 http 別名（與 Claude Code 一致）；`websocket` 以 CC 同義訊息拒絕
+///（列出 stdio、sse、http、ws）；`ws` 暫時拒絕並標註 D-087（ommd 尚未實作 WebSocket 傳輸）。
+fn resolve_transport(kind: &str) -> Result<String> {
+    let kind_lower = kind.to_ascii_lowercase();
+    match kind_lower.as_str() {
+        "streamable-http" => Ok("http".to_string()),
+        "ws" => bail!("ommd 尚未支援 WebSocket 傳輸（D-087）"),
+        "websocket" => bail!(
+            "invalid transport '{}': expected one of stdio, sse, http, ws",
+            kind
+        ),
+        _ => parse_transport(kind, false),
+    }
 }
 
 #[cfg(test)]

@@ -27,10 +27,13 @@ CAP=$(cat "$COORD/.pump/swe-cap" 2>/dev/null); [[ $CAP =~ ^[1-9]$ ]] || CAP=2   
 ts()  { date '+%F %T'; }
 # moda／ommd-moda agent 工作階段（ANTHROPIC_BASE_URL 或 OMMD_BASE_URL 指向本機 litellm）；hooks 用同義的 lib-hook.sh hook_is_agent_session
 is_agent_session() { [ "${ANTHROPIC_BASE_URL:-}" = http://127.0.0.1:4000 ] || [ "${OMMD_BASE_URL:-}" = http://127.0.0.1:4000 ]; }
+# ommd_perm_flags <user|auto>：swe-ommd 啟動的權限旗標（PERMISSION-PROMPTS-alias，2026-12-21：部署版已認 Claude Code 六值 --permission-mode，
+#   SA-043 起 --permission-prompts auto 為棄用別名、D-105 期間 auto 分類器擋所有檔案操作）：auto→bypassPermissions、user→default（逐次核准）
+ommd_perm_flags() { case "$1" in auto) echo "--permission-mode bypassPermissions" ;; *) echo "--permission-mode default" ;; esac; }   # bash-ok: 部署的 ommd 已棄用 --permission-prompts auto（分類器仍擋檔案操作，swe-ommd 閒置 13 小時），改對應 --permission-mode
 # safe_text <文字> [最多字數，預設 400]：進 herdr 訊息／log 前去控制字元（含換行）、以 UTF-8 字元截斷（不切斷多位元組字元；無效位元組去掉）
 safe_text() { local LC_ALL=C.UTF-8 s; s=$(printf '%s' "$1" | tr -d '[:cntrl:]'); s=${s:0:${2:-400}}
   if command -v iconv >/dev/null; then printf '%s' "$s" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null; else printf '%s' "$s"; fi; }
-# push_main：以 push-remote.sh 一般模式推本機 main 與 v* tag；回傳 push-remote 的 exit（0＝PUSH OK／PUSH SKIP、1＝FAIL、4＝gitleaks），最後一行存 PUSH_LAST
+# push_main：以 push-remote.sh 一般模式推本機 main 與 v* tag；回傳 push-remote 的 exit（0＝PUSH OK／PUSH SKIP、1＝FAIL（含 gitleaks 執行錯誤）、4＝gitleaks 發現疑似憑證），最後一行存 PUSH_LAST
 push_main() { local o rc; o=$(bash "$ROOT/scripts/push-remote.sh" 2>&1 </dev/null); rc=$?; PUSH_LAST=$(tail -1 <<<"$o"); return "$rc"; }
 
 log() { echo "$(ts) [$1] ${*:2}" >> "$LOG"; }
@@ -67,6 +70,12 @@ sa_deliver_check() {   # <sa pane>：sa 已 idle 時呼叫
 sa_rule5() {
   local p=${RESIDENT[sa]} cc k c m msg pre="" last=$COORD/.cc-changelog-last cd=$COORD/.pump
   is_idle "$p" || return 0   # 2026-12-09 審查 Q10：sa 忙碌就不跑 cc-changelog（push 也不會送）
+  # 暫停研究新功能（PM 2026-12-20 SPRINT-FOCUS AC 1：趕工期間不產新 REQ）：$COORD/.pump/hold-sa-research 內放到期 epoch；未到期整段略過，到期自動刪檔恢復
+  local hu; hu=$(cat "$cd/hold-sa-research" 2>/dev/null)
+  if [[ $hu =~ ^[0-9]+$ ]]; then
+    if [ "$(date +%s)" -lt "$hu" ]; then return 0; fi
+    rm -f "$cd/hold-sa-research"; log pump "sa 研究暫停到期（hold-sa-research），恢復規則 5"
+  fi
   mkdir -p "$cd"; sa_deliver_check "$p"
   cc=$(timeout "${CC_TIMEOUT:-45}" bash "$ROOT/scripts/cc-changelog.sh" 2>/dev/null < /dev/null | tail -1)
   case "$cc" in
@@ -114,6 +123,7 @@ next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、
   m=$( { herdr tab list --workspace $WS | jq -r '.result.tabs[].label'; git -C $ROOT branch -a --format='%(refname:short)'; git -C $ROOT log --all --format=%s;
          rg -oN --no-filename "\b$1-[0-9]+\b" $HANDOFF_DIR $ROOT/docs $ROOT/oh-my-moda/docs $ROOT/oh-my-moda/docs 2>/dev/null; } |
        rg -o "\b$1-([0-9]+)\b" -r '$1' | sort -n | tail -1)
+  [ "$1" = swe ] && python3 -I "$ROOT/scripts/py/swe_seq.py" --root "$ROOT" alloc --floor "${m:-0}" && return   # 原子取號並保留（flock 計數檔 .pump/swe-seq，swe／rel-swe 共用；2026-12-21 rel-swe-20262095 撞號）；失敗退回上一行的掃描結果
   echo "$1-$(( ${m:-0} + 1 ))"
 }
 pending_count() { rg -c '\|\s*Pending\s*\|' "$BACKLOG" 2>/dev/null || echo 0; }
@@ -121,7 +131,8 @@ pending_count() { rg -c '\|\s*Pending\s*\|' "$BACKLOG" 2>/dev/null || echo 0; }
 redo_ids() { rg -oP '^\|\s*\K[A-Za-z]+-[0-9A-Za-z-]+(?=\s*\|(?:[^|]*\|){1,2}?\s*Redo\s*\|)' "$BACKLOG" 2>/dev/null | tr '\n' ' '; }
 redo_handled() {   # id → 0＝已有人處理（合併單在佇列／驗證失敗待修、或已派工且之後沒有新的驗收／稽核結果）
   local id=$1 mr=$HANDOFF_DIR/$1-merge-platform.md m t f
-  if [ -f "$mr" ]; then case "$(merge_facts "$mr" | cut -f1)" in pending|fail) return 0 ;; esac; fi
+  # PR 紀錄已合入或早於 backlog 改 Redo → 不算處理中（2026-12-20 SA-096／SA-104，scripts/py/merge_record.py）
+  if [ -f "$mr" ]; then case "$(merge_facts "$mr" | cut -f1)" in pending|fail) python3 -I "$ROOT/scripts/py/merge_record.py" --root "$ROOT" handles-redo "$id" "$mr" >/dev/null && return 0 ;; esac; fi
   m=$COORD/.redo-$id; [ -f "$m" ] || return 1
   python3 -I "$ROOT/scripts/py/redo_stale.py" --root "$ROOT" "$id" "$m" && return 1   # 開工後 PR 紀錄已歸檔（lead 作廢 task PR）→ 重派
   t=$(cat "$m"); for f in "$ROOT"/{,$RS/}docs/acceptance/$id.md "$ROOT"/{,$RS/}docs/qa/audit/$id.md; do
@@ -154,18 +165,20 @@ review_running() { # review tab 是否在跑：開工紀錄的 pane 還在（建
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" review-running; }
 redo_clarify_ids() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && echo "$i"; done | tr '\n' ' '; }
 redo_next() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && continue; no_redispatch "$a" && continue
+  python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending "$i" >/dev/null && continue   # qa 已追加「## 重驗」段、待 PM 判定或改 Done → 不派 dev（推進器規則 3 改推 PM；2026-12-20 SA-113 swe-20261898）
+  python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" held "$i" && continue   # backlog 列含 [no-redo-dispatch] → 維持 Redo 但不派 dev（redo_hold.py；2026-12-20 REDO-hold-SA-058）
   redo_handled "$i" || { echo "$i"; return 0; }; done; return 1; }
 redo_active() {   # 目前在做 Redo 的 swe tab（其最新交接單的 Task ID 是 Redo）
   local l h id r=" $(redo_ids) "
   for l in $(herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg '^swe-.+$' | rg -v '^swe-ommd$'); do
-    h=$(ls -t "$HANDOFF_DIR"/*-"$l".md 2>/dev/null | head -1); [ -n "$h" ] || continue
+    h=$(ls -t "$HANDOFF_DIR"/*-"$l".md 2>/dev/null | rg -v -- "-rel-$l\.md\$" | head -1); [ -n "$h" ] || continue
     id=$(basename "$h" .md); id=${id%-"$l"}; [[ "$r" == *" $id "* ]] && echo "$l:$id"
   done; }
 lead_msg() {
   local s p
   s=$(role_count swe); p=$(pending_count)
   if [ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ]; then
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的 **Pending** 項目（Redo 由推進器自動開 Redo 專用 dev 處理，你不用派；backlog 有 Redo 時保留一個名額，Pending 最多派到 $((CAP-1)) 個 swe），依 skill reference/roles.md 建新實例 $(next_n swe)（先 git -C $ROOT worktree add -b <TaskID>-$(next_n swe) $ROOT-wt/<TaskID>-$(next_n swe) main，再 herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT-wt/<TaskID>-$(next_n swe)/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 工具寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：Steps 第一步 Read <worktree>/docs/notes/swe/<TaskID>.md（有就讀：之前被退回時 swe 自己寫的筆記，不要重犯）；worktree 從 main 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main）；swe 改程式碼→在 worktree 的 $RS 跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過（使用者 2026-12-14；CI 仍為最終判定）→commit→python3 -I $ROOT/scripts/py/task_pr.py open <TaskID> --title \"<摘要>\" --body-file -（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 $ROOT/handoff/<TaskID>-merge-platform.md；不直接執行 gh、不 prompt platform）；swe 不寫測試報告／QA、不合併、不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main，release.sh 再出版；衝突或退回時推進器通知 swe 在原分支處理）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 skill reference/handoff.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
+    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的 **Pending** 項目（Redo 由推進器自動開 Redo 專用 dev 處理，你不用派；backlog 有 Redo 時保留一個名額，Pending 最多派到 $((CAP-1)) 個 swe），依 skill reference/roles.md 建新實例：先以 python3 -I $ROOT/scripts/py/swe_seq.py alloc --note <TaskID> 取號（只執行一次；印出的 swe-<n> 即 <label>，號碼當場保留、不會再發給別人；不要自己數 tab 或沿用舊訊息裡的號碼）（先 git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main，再 herdr tab create --workspace wD --label <label> --cwd $ROOT-wt/<TaskID>-<label>/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 工具寫交接單 $ROOT/handoff/<TaskID>-<label>.md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：Steps 第一步 Read <worktree>/docs/notes/swe/<TaskID>.md（有就讀：之前被退回時 swe 自己寫的筆記，不要重犯）；worktree 從 main 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main）；swe 改程式碼→在 worktree 的 $RS 跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過（使用者 2026-12-14；CI 仍為最終判定）→commit→python3 -I $ROOT/scripts/py/task_pr.py open <TaskID> --title \"<摘要>\" --body-file -（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 $ROOT/handoff/<TaskID>-merge-platform.md；不直接執行 gh、不 prompt platform）；swe 不寫測試報告／QA、不合併、不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main，release.sh 再出版；衝突或退回時推進器通知 swe 在原分支處理）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 skill reference/handoff.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
   else
     echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab（回報無變更／請 lead 裁決的 swe：結案或重派並關 tab 釋放名額，再依 backlog 優先序自行派工；派工排序 lead 自決，不請示）；swe 完工＝已 commit 且已以 task_pr.py 開 task PR（PR 紀錄 handoff/<TaskID>-merge-platform.md；推進器會關 tab）；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 改 code→commit→task_pr.py 開 PR（本機不編譯，build／test 由 GitHub Actions 判定）；PR 檢查（merge-guard／CI／review）FAIL 的 handoff/*-verify-fail.md 由推進器開 swe 接續同一分支，PR 與 main 衝突而原 swe tab 已關時推進器會推你派 swe 在原 worktree 併 main 解衝突。不要 prompt 自己。$NS"
   fi
@@ -194,21 +207,21 @@ last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-m
 # 已部署：部署的是 rc（semver 對得上 v<semver> tag）→ 以該 tag 的合併清單判斷（任務在 main 上的批次合併全部在裡面＝最新修正已部署；
 #   release 分支上被 revert 的、計畫排除的、尚未 cherry-pick 的都不算）；
 #   非出版部署（手動、無 rc tag）或 main 上沒有該任務的批次合併 → 退回「最新程式碼 commit 是部署 commit 的祖先」
+#   兩者不成立 → 再以 scripts/py/deploy_contains.py --strict 認 release 線 cherry-pick（短 sha、附註）與 backport 登記
+#   （2026-12-20 PUMP-deployed-check-backport：OMMD-UTF8-ERROR 由 D-062 backport 58304c259 帶入，done-audit ⑥ 誤判未部署）
 is_deployed() { local d l sv r
   d=$(jq -r .hash "$STAMP" 2>/dev/null); sv=$(jq -r '.semver // ""' "$STAMP" 2>/dev/null)
   if [[ $sv =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$sv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$d^{commit}" 2>/dev/null)" ]; then
     ( declare -F task_in_tag >/dev/null || . "$ROOT/scripts/lib-release.sh"; task_in_tag "$1" "v$sv" all ); r=$?   # 子 shell：不把 lib-release 的變數帶進呼叫端
-    [ "$r" = 2 ] || return "$r"; fi
+    [ "$r" = 1 ] && { python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --strict "$1" >/dev/null; return; }; [ "$r" = 2 ] || return "$r"; fi
   l=$(last_code_commit "$1")
-  [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null; }
-# 驗收是否仍有效：main 上有驗收檔，且該任務最新的程式碼 commit 不比驗收檔新（Redo 修正後重新部署 → 舊驗收過期，需重驗）
-acc_stale() { local a c; a=$(git -C $ROOT log -1 --format=%ct main -- "docs/acceptance/$1.md" "$RS/docs/acceptance/$1.md" 2>/dev/null)
-  c=$(git -C $ROOT log main --no-merges --format='%ct %s' -- "$RS/crates" 2>/dev/null | grep -m1 -P "^\d+ .*(?<![\w-])\Q$1\E(?![\w-])" | cut -d' ' -f1)   # 只看非 merge commit 的標題（merge 訊息與內文常提到別的任務）
-  [ -n "$a" ] && [ -n "$c" ] && [ "$c" -gt "$a" ]; }
+  [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null || python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --strict "$1" >/dev/null; }
+# 驗收是否仍有效：main 上有驗收檔且未過期。過期＝驗收後有標題帶 ID 的 crates commit，或有該任務 swe 分支（<ID>-swe-…）的 PR 合併比最後一輪 qa 實測新（2026-12-18：rc.3 約 26 項以修正前的 FAIL 標 Redo），或實測部署不含、目前部署含該任務程式 commit（2026-12-20 SA-113）；規則見 scripts/py/acc_stale.py 檔頭
+acc_stale() { python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" "$1" >/dev/null; }   # bash-ok: 既有函式本體改為一行呼叫 scripts/py/acc_stale.py（函式定義行必觸發 function 類別）
 accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }
-# 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL
+# 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL（撤回：ACCEPTANCE WITHDRAWN，2026-12-20 SA-110）
 acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$1.md" 2>/dev/null && break; done \
-  | acc_latest | grep -oP '^\s*ACCEPTANCE \K(PASS|FAIL)' | tail -1; }   # 判定行可帶附註，如「ACCEPTANCE PASS（AC-10 除外…）」
+  | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
   # 實作與階段（start／dev／decide／handoff／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
@@ -226,12 +239,13 @@ mr_wt() {   # 合併單對應的 worktree：①合併單 **Worktree:** 欄（實
   echo "$w"; }
 merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 main 有其 commit）／fail（verify-fail 比合併單新，等 lead）／pending（待下一輪批次）／trial（swe-ommd 試跑，不進批次）
   # 不用 commit 時間判斷：swe 先 commit 才寫合併單，commit 一定早於合併單。worktree 在＝還沒合入（PASS 後 platform 才移除）。
-  local mr=$1 id t vf wt
+  local mr=$1 id t vf wt f
   id=$(basename "$mr" -merge-platform.md); t=$(stat -c %Y "$mr"); vf=$HANDOFF_DIR/$id-verify-fail.md
   wt=$(mr_wt "$mr" "$id")
   # swe-ommd 只是試跑，成果不進系統（使用者 2026-12-06：「ommd 做的事不算在進度，他有可能做不完這個事。所以單純就是拿工作來試跑。但成果不進系統」）：不進批次
   # 以分支名判斷（2026-12-06：SA-200-swe-ommd 目錄裡放的是 swe-1083 的分支 SA-200-swe-1083）
   case "$( [ -n "$wt" ] && git -C "$wt" branch --show-current 2>/dev/null)" in *-swe-ommd) printf 'trial\t%s\tswe-ommd 試跑的合併單，不進批次（成果不進系統）\n' "$id"; return ;; esac
+  f=$(python3 -I "$ROOT/scripts/py/merge_record.py" --root "$ROOT" merged "$mr") && { printf 'done\t%s\t%s（merge_record.py）\n' "$id" "$f"; return; }   # 已合入行／Head 已在 main（2026-12-20 SA-096）
   if [ -n "$wt" ]; then
     # 分支若已是 main 祖先（0 commits ahead），合併為 no-op：即使 worktree 因驗收保留也視為 done
     # 2026-12-06 起 test 在合入 main 後才跑：沒過的任務分支已在 main（0 commits ahead），先看 verify-fail
@@ -362,7 +376,7 @@ blocker_fix_tickets() {   # → 每行：<自己的 ID>\t<Task ID>\t<交接單>\
     printf '%s\t%s\t%s\t%s\t%s\n' "$(blk_own_id "$f" "$tid")" "$tid" "$f" "$c" "$tri"
   done | sort -t$'\t' -k1,1 -k4,4n | awk -F'\t' '!s[$1]++'; }
 blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交合併單（批次流程接手）、main 有該 ID（整詞）的程式碼 commit、backlog Done／Deployed、
-  #   單的 Reply 寫結案、或已被取代（見下）。只用修正單自己的 ID，不借用原任務的 Done／合併單／commit。
+  #   單的 Reply 寫結案、或已被取代（見下；backport 單另見 scripts/py/blocker_backport.py）。只用修正單自己的 ID，不借用原任務的 Done／合併單／commit。
   local id=$1 f=$2 c=${3:-0} re
   if blk_id_ok "$id"; then
     [ -f "$HANDOFF_DIR/$id-merge-platform.md" ] && return 0
@@ -371,6 +385,7 @@ blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交�
     case "$(backlog_status "$re" 2>/dev/null)" in Done|Deployed|Verified) return 0 ;; esac
   fi
   reply_section "$f" | grep -qP '^\s*\*\*(Done|結案|作廢|取消|不需修)[^*]*\*\*' && return 0
+  reply_section "$f" | python3 -I "$ROOT/scripts/py/close_marker.py" base && return 0   # 結案標記單一定義（上一行既有判定依 bash_lint 保留不改；本行補 **完成：**，2026-12-20）
   # 已被後續事實取代：單（ID 與內文）提到的候選版全都已出版（tag 存在）；或提到的出版阻斷單全都在 Reply 判「**不需修：**」
   #   （2026-12-08 真系統試算：RELEASE-fail-v0.1.4-rc.3-swe-fix 在 rc.3 出版後、INTEGRATE-fail-8cb5941-fix 在原單判不需修後仍會被誤判閒置）
   local txt v r n=0 ok=0 rf; txt="$id $(cat "$f" 2>/dev/null)"
@@ -384,12 +399,15 @@ blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交�
     n=$((n+1)); reply_section "$rf" | grep -qP '^\s*\*\*不需修(：|:)\*\*' && ok=$((ok+1))
   done < <(grep -oP '\b(RELEASE-fail-v\d+\.\d+\.\d+-rc\.\d+|INTEGRATE-fail-[0-9a-f]{7,40}|DEVELOP-TEST-fail-[0-9a-f]{7,40}|BATCH-\d{8}-\d{4})\b' <<<"$txt" | sort -u)
   [ "$n" -gt 0 ] && [ "$ok" -eq "$n" ] && return 0
+  python3 -I "$ROOT/scripts/py/blocker_backport.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && return 0   # backport 分支已封存（head＝tip）或同分支有較新派工單（2026-12-18 SA-070）
+  python3 -I "$ROOT/scripts/py/blocker_taskpr.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && return 0   # Task ID 的 PR 紀錄（<TaskID>-merge-platform*.md）屬本單分支／worktree（2026-12-20 D-056）
   return 1; }
 blk_tabs() {   # → herdr tab list JSON（BLK_TABS_JSON 有值時沿用推進器規則 2 已取得的）；失敗或格式不對 → return 1（呼叫端整輪略過，不得當成沒有 swe）
   local j; j=${BLK_TABS_JSON:-$(herdr tab list --workspace $WS 2>/dev/null)}
   jq -e '.result.tabs|type=="array"' <<<"$j" >/dev/null 2>&1 || return 1; printf '%s\n' "$j"; }
 swe_wt() {   # <label> <Task ID> → 該 swe 的 worktree（swe_facts 同一順序；swe-ommd 試跑 worktree 不算）
   local wts w; wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -v -- '-swe-ommd\(/[^/]*\)\?$')
+  w=$(python3 -I "$ROOT/scripts/py/swe_facts.py" --root "$ROOT" --wt "$1") && [ -n "$w" ] && { echo "$w"; return 0; }   # 派工單分支／Worktree 欄指定的 worktree 優先（同 Task ID 多個 worktree，2026-12-20 SWEFACTS-stale-worktree）
   w=$(grep -E -- "/$2-$1(/[^/]+)?\$" <<<"$wts" | head -1); [ -n "$w" ] || w=$(grep -E -- "/$2-[^/]+(/[^/]+)?\$" <<<"$wts" | head -1)
   [ -n "$w" ] || w=$(grep -E -- "/$2(/[^/]+)?\$" <<<"$wts" | head -1)   # swe-fix-start.sh 的修正單以分支名為 ID（worktree 名＝ID）
   [ -n "$w" ] || w=$(mr_wt "$HANDOFF_DIR/$2-merge-platform.md" "$2")
@@ -410,7 +428,7 @@ swe_slots() {   # <出版阻斷 ID 清單（空白分隔）> [tab list JSON] →
     else IFS=$'\t' read -r st id rest <<<"$(swe_facts "$l")"; fi
     p=$(backlog_prio "$id"); wt=$(swe_wt "$l" "$id"); n=0
     [ -n "$wt" ] && n=$(git -C "$wt" rev-list --count main..HEAD 2>/dev/null || echo 0)
-    h=$(ls -t "$HANDOFF_DIR"/*-"$l".md 2>/dev/null | head -1); b=0
+    h=$(ls -t "$HANDOFF_DIR"/*-"$l".md 2>/dev/null | rg -v -- "-rel-$l\.md\$" | head -1); b=0
     { [[ "$blk" == *" $id "* ]] || { [ -n "$h" ] && grep -qP -- "$BLOCKER_REF_RE" "$h"; }; } && b=1
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$l" "$st" "$id" "${p:-?}" "$(prio_rank "$p")" "$n" "$b" "${h:--}"
   done; }
@@ -432,7 +450,9 @@ blocker_idle_scan() {   # [<blocker_fix_tickets 輸出> <swe_slots 輸出>] → 
     [[ "$busy" == *" $id "* || "$busy" == *" $tid "* ]] && continue
     # 單的 To 已指定某個 swe-<數字>，且該 tab 還在 → 有 swe 在做
     to=$(grep -m1 -E '^\*\*(To|Assignee)(:|：)\*\*' "$f" | grep -oE '(rel-)?swe-[0-9]+' | head -1); [ -n "$to" ] && [[ "$busy" == *" $to "* ]] && continue
+    BLK_TABS_JSON="${tabs-}" BLK_PANES_JSON="${panes-}" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" worked "$f" <<<"$slots" >/dev/null 2>&1 && continue   # swe 派工單分支／worktree 欄＝本單分支、Task ID 相同或 pane cwd 在本單 worktree 內（2026-12-21 D-060-backport）
     blk_closed "$id" "$f" "$c" && continue
+    REL_ON="$REL_ON" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" relq "$f" <<<"$slots" >/dev/null 2>&1 && tri=3   # 3＝出版線修正、rel-swe 名額已滿：rel-triage 排隊（只提醒 rel-triage、不計閒置、不上報；2026-12-21 SA-111）
     printf '%s\t%s\t%s\t%s\n' "$id" "$f" $(( now - c )) "$tri"
   done <<<"$tk"; }
 blocker_idle_msg() {   # <ID> <交接單> <建立後秒數> <swe_slots 輸出> → 給 lead／triage 的事實核對訊息（路徑與 ID 已淨化）
@@ -479,6 +499,7 @@ blocker_idle_nudge() {   # 推進器規則 3e 主體：閒置單 → 催 lead（
     [ -n "$id" ] || continue
     st=$cd/blkidle-$(blk_key "$id"); fs=$(blk_safe "$f")
     first=$now cnt=0 last=0 esc=0 fail=0; [ -f "$st" ] && read -r first cnt last esc _ _ fail < "$st"; fail=${fail:-0}
+    [ "$tri" = 3 ] && first=$now cnt=0 esc=0   # rel-swe 排隊中：閒置計時與上報從名額釋出後重新起算
     if [ "$esc" = 0 ] && { [ "$cnt" -ge 1 ] && { [ "$cnt" -ge 3 ] && [ $(( now - last )) -ge "${BLOCKER_RECHECK:-600}" ] || [ $(( now - first )) -ge "${BLOCKER_ESCALATE_AFTER:-5400}" ]; } \
          || [ $(( now - first )) -ge "${BLOCKER_FORCE_ESCALATE:-10800}" ]; }; then
       herdr agent prompt "${BLOCKER_COORD_PANE:-$COORD_PANE}" "【上報使用者】推進器規則 3e：出版阻斷修正單 $fs（Task ID $id）自判定閒置起已 $(( (now - first) / 60 )) 分鐘（建立已 $((s/60)) 分鐘），已催 lead／triage $cnt 次$([ "$fail" -gt 0 ] && echo "（催促連續 $fail 輪送不出：lead／triage 忙碌）")仍沒有 swe 在做。請上報使用者並查明 lead／triage 為何未依 roles.md「出版阻斷單搶佔 swe 名額」派工。" >/dev/null 2>&1 \
@@ -486,14 +507,15 @@ blocker_idle_nudge() {   # 推進器規則 3e 主體：閒置單 → 催 lead（
     fi
     if [ $(( now - last )) -ge "${BLOCKER_NUDGE_EVERY:-1800}" ]; then
       msg=$(blocker_idle_msg "$id" "$f" "$s" "$slots"); sent=0
-      for p in "${RESIDENT[lead]}" $([ "$tri" = 1 ] && echo "${RESIDENT[triage]}") $([ "$tri" = 2 ] && echo rel-triage); do
+      [ "$tri" = 3 ] && msg="$(REL_ON="$REL_ON" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" relq "$f" <<<"$slots")$NS"
+      for p in $([ "$tri" != 3 ] && echo "${RESIDENT[lead]}") $([ "$tri" = 1 ] && echo "${RESIDENT[triage]}") $([ "$tri" -ge 2 ] && echo rel-triage); do
         [[ "$skip" == *" $p "* ]] && continue
         [ "$p" = rel-triage ] && { python3 -I "$ROOT/scripts/py/rel_start.py" --root "$ROOT" push rel-triage --msg "$msg" >/dev/null 2>&1 && { sent=1; skip+="$p "; echo "SENT $p $id"; }; continue; }
         case "$(status_of "$p")" in idle|done) ;; *) continue ;; esac
         herdr agent prompt "$p" "$msg" >/dev/null 2>&1 && { sent=1; skip+="$p "; echo "SENT $p $id"; }
       done
       [ "$sent" = 1 ] || fail=$(( fail + 1 ))
-      [ "$sent" = 1 ] && { cnt=$(( cnt + 1 )); last=$now; fail=0; log pump "出版阻斷單 $id 建立 $((s/60)) 分鐘 → 催 lead$([ "$tri" = 1 ] && echo '／triage')$([ "$tri" = 2 ] && echo '／rel-triage')（第 $cnt 次）"; }
+      [ "$sent" = 1 ] && { cnt=$(( cnt + 1 )); last=$now; fail=0; log pump "出版阻斷單 $id 建立 $((s/60)) 分鐘 → 催 $([ "$tri" = 3 ] && echo 'rel-triage（rel-swe 名額已滿排隊）' || echo lead)$([ "$tri" = 1 ] && echo '／triage')$([ "$tri" = 2 ] && echo '／rel-triage')（第 $cnt 次）"; }
     fi
     echo "$first $cnt $last $esc 0 0 $fail" > "$st"
   done <<<"$idle"; }

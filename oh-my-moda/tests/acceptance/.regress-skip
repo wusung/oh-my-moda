@@ -1,0 +1,3 @@
+# regress-acceptance.sh 略過清單（scripts/py/regress_home_guard.py skip 讀取）：每行「<TaskID> <原因>」，# 起頭與空行忽略。
+# 列在這裡的腳本回歸時記 SKIP、不算失敗。腳本修好（例：HOME 已隔離）後由 qa 在同一個 commit 刪掉該行。
+SA-089 未隔離 HOME，第 42 行 purge --all -y 清掉使用者 ~/.claude.json（handoff/INCIDENT-claude-json-purge-lead.md；修正單 handoff/INCIDENT-purge-home-isolation-qa.md）

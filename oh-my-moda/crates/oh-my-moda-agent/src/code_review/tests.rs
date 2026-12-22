@@ -1,170 +1,242 @@
-//! Unit tests for `code_review`（REQ-110 / AC-110-01～06）。
+//! `code_review` 單元測試（REQ-265）。
+//! 堆疊偵測測試會建立暫存 git 倉庫並切換分支，驗證 `find_stacked_branches`。
 
 use super::*;
+use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::Path;
 use std::process::Command;
+use tempfile::TempDir;
 
-fn init_git(dir: &Path) {
-    run_git(dir, &["init", "-q", "-b", "main"]);
-    run_git(dir, &["config", "user.email", "t@test"]);
-    run_git(dir, &["config", "user.name", "t"]);
-}
-
-fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .arg("-C")
-        .arg(dir.to_str().unwrap())
-        .args(args)
+fn init_git_repo(dir: &Path) {
+    Command::new("git")
+        .current_dir(dir)
+        .args(["init", "-q"])
         .status()
-        .unwrap();
-    assert!(status.success(), "git {args:?} failed in {dir:?}");
+        .expect("git init failed");
+    Command::new("git")
+        .current_dir(dir)
+        .args(["config", "user.email", "test@test"])
+        .status()
+        .expect("git config email failed");
+    Command::new("git")
+        .current_dir(dir)
+        .args(["config", "user.name", "test"])
+        .status()
+        .expect("git config name failed");
 }
 
-fn commit_all(dir: &Path, msg: &str) {
-    run_git(dir, &["add", "-A"]);
-    run_git(dir, &["commit", "-q", "-m", msg]);
+fn commit_file(repo: &Path, name: &str, content: &str, message: &str) {
+    let path = repo.join(name);
+    fs::write(&path, content).expect("write file");
+    Command::new("git")
+        .current_dir(repo)
+        .args(["add", name])
+        .status()
+        .expect("git add failed");
+    Command::new("git")
+        .current_dir(repo)
+        .args(["commit", "-q", "-m", message])
+        .status()
+        .expect("git commit failed");
 }
 
-fn write(dir: &Path, rel: &str, content: &str) {
-    let p = dir.join(rel);
-    fs::create_dir_all(p.parent().unwrap()).unwrap();
-    fs::write(p, content).unwrap();
+fn create_branch(repo: &Path, branch: &str) {
+    Command::new("git")
+        .current_dir(repo)
+        .args(["checkout", "-q", "-b", branch])
+        .status()
+        .expect(format!("create branch {branch} failed").as_str());
 }
 
-#[test]
-fn ac_110_01_root_review_md_todo_finding() {
-    let dir = tempfile::tempdir().unwrap();
-    init_git(dir.path());
-    write(dir.path(), "REVIEW.md", "禁止新增 TODO\n");
-    write(dir.path(), "app.go", "package main\n");
-    commit_all(dir.path(), "init");
-    // 變更引入 TODO（未提交，經 git diff HEAD 退回路徑偵測）。
-    write(dir.path(), "app.go", "package main\n// TODO: remove me\nfunc main() {}\n");
-    let report = run_code_review(Some(dir.path()));
-    assert!(report.contains("禁止新增 TODO"), "report:\n{report}");
-    assert!(report.contains("TODO"), "report:\n{report}");
-    assert!(!report.contains("wasn't followed"), "report:\n{report}");
-}
+/// 建立一個線性堆疊：main -> a -> b -> c（c 為 HEAD）。
+/// 建立一個線性堆疊：base -> a -> b -> c（c 為 HEAD）。
+/// 回傳 (臨時目錄, 基礎分支名稱)。
+fn stacked_repo() -> (TempDir, String) {
+    let dir = TempDir::new().expect("temp dir");
+    init_git_repo(dir.path());
+    commit_file(dir.path(), "base.txt", "base\n", "base");
+    // 將目前預設分支重命名為 main（新倉庫的預設分支可能是 master 或 main）
+    Command::new("git")
+        .current_dir(dir.path())
+        .args(["branch", "-m", "main"])
+        .status()
+        .expect("rename default branch to main");
+    commit_file(dir.path(), "main.txt", "main\n", "main commit");
 
-#[test]
-fn ac_110_02_folder_review_md_scoped_to_folder() {
-    let dir = tempfile::tempdir().unwrap();
-    init_git(dir.path());
-    write(dir.path(), "REVIEW.md", "全域規則：不留除錯程式碼\n");
-    write(dir.path(), "pkg/a/REVIEW.md", "函式需有 doc comment\n");
-    write(dir.path(), "pkg/a/x.go", "package a\nfunc foo() {}\n");
-    write(dir.path(), "pkg/b/y.go", "package b\nfunc bar() {}\n");
-    commit_all(dir.path(), "init");
-    // 只有 pkg/a/x.go 變更；pkg/a/REVIEW.md 必須套用，pkg/b/y.go 不得觸發。
-    write(dir.path(), "pkg/a/x.go", "package a\nfunc foo() {}\nfunc baz() {}\n");
-    let report = run_code_review(Some(dir.path()));
-    assert!(report.contains("pkg/a/REVIEW.md"), "report:\n{report}");
-    assert!(report.contains("doc comment"), "report:\n{report}");
-    assert!(report.contains("pkg/a/x.go"), "report:\n{report}");
-    assert!(!report.contains("pkg/b/y.go"), "report:\n{report}");
-}
+    create_branch(dir.path(), "a");
+    commit_file(dir.path(), "a.txt", "a\n", "a commit");
+    create_branch(dir.path(), "b");
+    commit_file(dir.path(), "b.txt", "b\n", "b commit");
+    create_branch(dir.path(), "c");
+    commit_file(dir.path(), "c.txt", "c\n", "c commit");
 
-#[test]
-fn ac_110_03_bracket_folder_review_md_applied() {
-    let dir = tempfile::tempdir().unwrap();
-    init_git(dir.path());
-    write(dir.path(), "pkg/(legacy)/[v1]/REVIEW.md", "legacy folder rule\n");
-    write(dir.path(), "pkg/(legacy)/[v1]/z.go", "package x\nfunc z() {}\n");
-    commit_all(dir.path(), "init");
-    write(dir.path(), "pkg/(legacy)/[v1]/z.go", "package x\n// note\nfunc z() {}\n");
-    let report = run_code_review(Some(dir.path()));
-    assert!(report.contains("pkg/(legacy)/[v1]/REVIEW.md"), "report:\n{report}");
-    assert!(report.contains("已套用"), "report:\n{report}");
-}
+    // 回到 main 作為基礎分支
+    Command::new("git")
+        .current_dir(dir.path())
+        .args(["checkout", "-q", "main"])
+        .status()
+        .expect("checkout main");
 
-#[test]
-fn ac_110_04_oversize_review_md_not_silently_skipped() {
-    let dir = tempfile::tempdir().unwrap();
-    init_git(dir.path());
-    let big = "x".repeat(150_100);
-    write(dir.path(), "REVIEW.md", &big);
-    write(dir.path(), "app.go", "package main\n");
-    commit_all(dir.path(), "init");
-    write(dir.path(), "app.go", "package main\nfunc main() {}\n");
-    let report = run_code_review(Some(dir.path()));
-    assert!(report.contains("150000"), "report:\n{report}");
-    assert!(report.contains("截斷"), "report:\n{report}");
-    assert!(!report.contains("已完整遵守"), "report:\n{report}");
-    // 偵錯日誌應記錄大小與未套用。
-    assert!(report.contains("150100 bytes"), "report:\n{report}");
-    assert!(report.contains("未套用"), "report:\n{report}");
+    (dir, "main".to_string())
 }
 
 #[test]
-fn ac_110_05_no_wasnt_followed_when_no_applicable_review() {
-    let dir = tempfile::tempdir().unwrap();
-    init_git(dir.path());
-    write(dir.path(), "untouched/REVIEW.md", "只在未觸及的資料夾\n");
-    write(dir.path(), "app.go", "package main\n");
-    commit_all(dir.path(), "init");
-    write(dir.path(), "app.go", "package main\nfunc main() {}\n");
-    let report = run_code_review(Some(dir.path()));
-    assert!(!report.contains("wasn't followed"), "report:\n{report}");
-    assert!(report.contains("無適用規則檔"), "report:\n{report}");
+fn severity_ordering() {
+    assert!(Severity::Info < Severity::Warning);
+    assert!(Severity::Warning < Severity::Error);
+    assert_eq!(Severity::Info as u8, 0);
+    assert_eq!(Severity::Error as u8, 2);
 }
 
 #[test]
-fn ac_110_06_debug_log_records_each_review_md() {
-    let dir = tempfile::tempdir().unwrap();
-    init_git(dir.path());
-    write(dir.path(), "REVIEW.md", "禁止新增 TODO\n");
-    write(dir.path(), "pkg/a/REVIEW.md", "函式需有 doc comment\n");
-    write(dir.path(), "pkg/a/x.go", "package a\nfunc foo() {}\n");
-    commit_all(dir.path(), "init");
-    write(dir.path(), "pkg/a/x.go", "package a\n// note\nfunc foo() {}\n");
-    let report = run_code_review(Some(dir.path()));
-    assert!(report.contains("=== 偵錯日誌（NFR-110-03）==="), "report:\n{report}");
-    assert!(report.contains("REVIEW.md"), "report:\n{report}");
-    assert!(report.contains("pkg/a/REVIEW.md"), "report:\n{report}");
-    assert!(report.contains("已套用"), "report:\n{report}");
-    assert!(report.contains("個檔案"), "report:\n{report}");
-    // 路徑、大小、適用檔案數、是否套用皆應可見。
-    assert!(report.contains("bytes"), "report:\n{report}");
+fn finding_construct_and_group() {
+    let findings = vec![
+        Finding {
+            branch: "c".to_string(),
+            file: "c.txt".to_string(),
+            line: Some(3),
+            message: "unused variable".to_string(),
+            severity: Severity::Warning,
+        },
+        Finding {
+            branch: "a".to_string(),
+            file: "a.txt".to_string(),
+            line: None,
+            message: "missing doc".to_string(),
+            severity: Severity::Info,
+        },
+        Finding {
+            branch: "c".to_string(),
+            file: "c.txt".to_string(),
+            line: Some(5),
+            message: "panic possible".to_string(),
+            severity: Severity::Error,
+        },
+    ];
+
+    let grouped = group_findings_by_branch(findings);
+    assert_eq!(grouped.len(), 2);
+    let c_findings = grouped.get("c").expect("branch c findings");
+    assert_eq!(c_findings.len(), 2);
+    let a_findings = grouped.get("a").expect("branch a findings");
+    assert_eq!(a_findings.len(), 1);
+    // BTreeMap 依字母序排列：a 在 c 前面
+    let keys: Vec<&str> = grouped.keys().map(|s| s.as_str()).collect();
+    assert_eq!(keys, vec!["a", "c"]);
 }
 
 #[test]
-fn nfr_110_04_no_review_md_keeps_existing_behavior() {
-    let dir = tempfile::tempdir().unwrap();
-    init_git(dir.path());
-    write(dir.path(), "app.go", "package main\nfunc main() {}\n");
-    commit_all(dir.path(), "init");
-    write(dir.path(), "app.go", "package main\nfunc main() {}\n");
-    let report = run_code_review(Some(dir.path()));
-    assert!(report.contains("無適用規則檔"), "report:\n{report}");
-    assert!(!report.contains("錯誤："), "report:\n{report}");
+fn plan_comments_per_branch() {
+    let mut grouped: BTreeMap<String, Vec<Finding>> = BTreeMap::new();
+    grouped.insert(
+        "c".to_string(),
+        vec![Finding {
+            branch: "c".to_string(),
+            file: "c.txt".to_string(),
+            line: None,
+            message: "issue".to_string(),
+            severity: Severity::Warning,
+        }],
+    );
+    grouped.insert(
+        "a".to_string(),
+        vec![
+            Finding {
+                branch: "a".to_string(),
+                file: "a.txt".to_string(),
+                line: None,
+                message: "issue1".to_string(),
+                severity: Severity::Info,
+            },
+            Finding {
+                branch: "a".to_string(),
+                file: "a.txt".to_string(),
+                line: None,
+                message: "issue2".to_string(),
+                severity: Severity::Error,
+            },
+        ],
+    );
+
+    let results = plan_comments(&grouped);
+    assert_eq!(results.len(), 2);
+    // 依分支分組：每個分支一條評論規劃
+    let c: Vec<&CommentResult> = results.iter().filter(|r| r.branch == "c").collect();
+    let a: Vec<&CommentResult> = results.iter().filter(|r| r.branch == "a").collect();
+    assert_eq!(c.len(), 1);
+    assert_eq!(a.len(), 1);
+    assert_eq!(c[0].pr, None); // 平台層尚未填入 PR
+    assert_eq!(c[0].findings.len(), 1);
+    assert_eq!(a[0].findings.len(), 2);
+    // 未填入 PR：發現不會被直接發布到 GitHub（交接單 §7 不直接執行 gh）
+    for r in &results {
+        assert_eq!(r.pr, None);
+    }
 }
 
 #[test]
-fn detect_rules_recognizes_known_rules() {
-    assert!(detect_rules("禁止新增 TODO").iter().any(|r| r == "禁止新增 TODO"));
-    assert!(detect_rules("no TODO must not appear").iter().any(|r| r == "禁止新增 TODO"));
-    assert!(detect_rules("函式需有 doc comment").iter().any(|r| r == "函式需有 doc comment"));
-    assert!(detect_rules("require doc comment for functions")
-        .iter()
-        .any(|r| r == "函式需有 doc comment"));
-    assert!(det_rules_empty("無特別規則"));
-}
-
-fn det_rules_empty(content: &str) -> bool {
-    detect_rules(content).is_empty()
+fn review_stack_returns_all_stacked_branches() {
+    let (dir, base) = stacked_repo();
+    // base 是基礎，a/b/c 堆疊在 base 上。HEAD 目前在 base，tip 應為 c。
+    let tip = "c";
+    let result = review_stack(dir.path(), &base, tip);
+    assert!(result.is_ok(), "review_stack should succeed: {:?}", result.err());
+    let review = result.unwrap();
+    assert_eq!(review.base_branch, "main");
+    // 目標分支 c 與中間分支 a、b 都應出現在堆疊中
+    assert!(review.branches.contains(&"a".to_string()), "branches: {:?}", review.branches);
+    assert!(review.branches.contains(&"b".to_string()), "branches: {:?}", review.branches);
+    assert!(review.branches.contains(&"c".to_string()), "branches: {:?}", review.branches);
+    // 依 topo 順序：a -> b -> c
+    let c_pos = review.branches.iter().position(|b| b == "c").unwrap();
+    let b_pos = review.branches.iter().position(|b| b == "b").unwrap();
+    let a_pos = review.branches.iter().position(|b| b == "a").unwrap();
+    assert!(a_pos < b_pos && b_pos < c_pos);
+    assert_eq!(review.total_findings(), 0); // 尚未填入發現
 }
 
 #[test]
-fn folder_candidates_walks_up_to_root() {
-    let changed = vec!["pkg/a/x.go".to_string(), "pkg/b/y.go".to_string()];
-    let dirs = folder_candidates(&changed);
-    assert_eq!(dirs, vec![PathBuf::from("pkg"), PathBuf::from("pkg/a"), PathBuf::from("pkg/b")]);
+fn review_stack_nonexistent_tip_errors() {
+    let (dir, base) = stacked_repo();
+    let result = review_stack(dir.path(), &base, "no-such-branch");
+    assert!(result.is_err());
+    match result.err().unwrap() {
+        StackError::Git(_) | StackError::BranchNotFound(_) => {}
+        other => panic!("unexpected error: {other:?}"),
+    }
 }
 
 #[test]
-fn is_under_matches_folder_prefix() {
-    assert!(is_under("pkg/a/x.go", Path::new("pkg/a")));
-    assert!(!is_under("pkg/b/y.go", Path::new("pkg/a")));
-    assert!(!is_under("x.go", Path::new("pkg/a")));
+fn total_findings_counts_all_branches() {
+    let mut grouped: BTreeMap<String, Vec<Finding>> = BTreeMap::new();
+    grouped.insert("a".to_string(), vec![Finding {
+        branch: "a".to_string(),
+        file: "x".to_string(),
+        line: None,
+        message: "m1".to_string(),
+        severity: Severity::Info,
+    }]);
+    grouped.insert("b".to_string(), vec![
+        Finding {
+            branch: "b".to_string(),
+            file: "y".to_string(),
+            line: None,
+            message: "m2".to_string(),
+            severity: Severity::Warning,
+        },
+        Finding {
+            branch: "b".to_string(),
+            file: "z".to_string(),
+            line: None,
+            message: "m3".to_string(),
+            severity: Severity::Error,
+        },
+    ]);
+    let review = StackedReview {
+        base_branch: "main".to_string(),
+        branches: vec!["a".to_string(), "b".to_string()],
+        findings_by_branch: grouped,
+    };
+    assert_eq!(review.total_findings(), 3);
 }

@@ -1,6 +1,7 @@
 //! `ommd insights` — 本機使用模式分析報告（REQ-082 / FR-082-01～06）。
 //!
-//! 掃描本機會話歷史（僅本機），挑選最多 200 個過往未分析的會話進行分析，過短會話自動略過；
+//! 掃描本機會話歷史（僅本機），報告涵蓋全部會話：分析最近最多 200 個會話（過短會話自動略過），
+//! 每會話分析結果快取於 `analyzed-sessions.json`，未變動者不重算（D-043，見 `insights/cache.rs`）；
 //! 報告輸出為獨立自包含 HTML 檔至 `~/.claude/usage-data/report.html` 並保留帶時間戳副本，
 //! 依 `cleanupPeriodDays`（預設 30 天）於啟動時清理逾期檔案。標頭顯示 `analyzed sessions (total total)`。
 //! 目前分析為本機啟發式計算，不發計費 API 請求，符合 REQ-082 FR-082-05／AC-082-05（本機啟發式，token 用量不計入 /usage 統計）。
@@ -8,7 +9,7 @@
 use crate::*;
 use chrono::Utc;
 use oh_my_moda_agent::cli_session_store::SessionStore;
-use oh_my_moda_agent::history::{entry_tokens, read_history, HistoryEntry};
+use oh_my_moda_agent::history::{entry_tokens, HistoryEntry};
 use oh_my_moda_config::settings::Settings;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -26,7 +27,7 @@ const DEFAULT_CLEANUP_DAYS: u64 = 30;
 const USAGE_DATA_SUBPATH: &str = ".claude/usage-data";
 /// 報告檔名（FR-082-02）。
 const REPORT_NAME: &str = "report.html";
-/// 已分析會話狀態檔名。
+/// 每會話分析快取檔名（D-043）。
 const ANALYZED_STATE_NAME: &str = "analyzed-sessions.json";
 /// 佔位會話 ID（與 SessionStore 一致，REQ-010，不納入分析）。
 const PLACEHOLDER_ID: &str = "00000000-0000-0000-0000-000000000001";
@@ -62,55 +63,24 @@ pub(crate) struct InsightsArgs {}
 
 /// 執行 `ommd insights`。
 pub(crate) fn run(_args: InsightsArgs) {
-    let settings = Settings::load_with_report(false).settings;
-    let cleanup_days = settings.checkpoint.cleanup_period_days;
+    let loaded = Settings::load_with_report(false);
+    let cleanup_days = report_retention_days(&loaded.sources);
+    let settings = loaded.settings;
     let dir = usage_data_dir();
     let _ = fs::create_dir_all(&dir);
-    let _ = cleanup_old_reports(&dir, cleanup_days);
-
-    let analyzed = load_analyzed(&dir);
-    let store = SessionStore::with_default_dir();
-    let sessions = store.list_sessions();
-
-    let mut total = 0usize;
-    let mut new_analyzed: HashSet<String> = analyzed.clone();
-    let mut results: Vec<SessionAnalysis> = Vec::new();
-
-    for rec in &sessions {
-        if rec.id == PLACEHOLDER_ID {
-            continue;
-        }
-        if analyzed.contains(&rec.id) {
-            continue;
-        }
-        // total 統計所有非佔位、尚未分析的會話，不受已分析數上限（MAX_SESSIONS）截斷（AC-082-04）。
-        total += 1;
-        if results.len() >= MAX_SESSIONS {
-            continue;
-        }
-
-        let Ok(id) = uuid::Uuid::parse_str(&rec.id) else {
-            continue;
-        };
-        let path = store.messages_path(&id);
-        let Ok(entries) = read_history(&path) else {
-            continue;
-        };
-        if is_short_session(&entries) {
-            continue;
-        }
-        let analysis = analyze_session(&rec.id, &entries);
-        results.push(analysis);
-        new_analyzed.insert(rec.id.clone());
+    if let Some(days) = cleanup_days {
+        let _ = cleanup_old_reports(&dir, days);
     }
 
-    if let Err(e) = save_analyzed(&dir, &new_analyzed) {
-        eprintln!("ommd insights: 儲存已分析會話狀態失敗：{e}");
+    let store = SessionStore::with_default_dir();
+    let (collected, next_cache) = cache::collect(&store, &cache::load(&dir));
+    if let Err(e) = cache::save(&dir, &next_cache) {
+        eprintln!("ommd insights: 儲存會話分析快取失敗：{e}");
         std::process::exit(1);
     }
 
     let auto_available = auto_mode_available(&settings);
-    let report = aggregate(&results, total, auto_available);
+    let report = aggregate(&collected.sessions, collected.total, auto_available);
     let html = generate_html(&report);
 
     match write_report(&html, &dir) {
@@ -319,9 +289,20 @@ fn write_report(html: &str, dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 清理逾期報告檔（超過 `days` 天，依 mtime，FR-082-06 / AC-082-03）。
+/// 報告保留天數：讀頂層 `cleanupPeriodDays`（REQ-176 `retention::resolve`，未設預設 30，FR-082-06）。
+/// 不可沿用 `checkpoint.cleanup_period_days`：缺 `checkpoint` 區段時為 0，會把上一次的副本當逾期刪掉（AC-082-02）。
+/// 無法安全判定或值不合法 → `None`（不清理）。
+fn report_retention_days(sources: &[oh_my_moda_config::settings::SettingsSource]) -> Option<u64> {
+    use oh_my_moda_config::retention::{resolve, Retention};
+    match resolve(sources) {
+        Ok(Retention::Days(days)) if days >= 1 => Some(days),
+        _ => None,
+    }
+}
+
+/// 清理逾期報告檔（超過 `days` 天，依 mtime，FR-082-06 / AC-082-03）。`days == 0` 不清理。
 fn cleanup_old_reports(dir: &Path, days: u64) -> std::io::Result<()> {
-    if !dir.exists() {
+    if days == 0 || !dir.exists() {
         return Ok(());
     }
     let cutoff = SystemTime::now() - std::time::Duration::from_secs(days * 86400);
@@ -345,24 +326,6 @@ fn cleanup_old_reports(dir: &Path, days: u64) -> std::io::Result<()> {
         }
     }
     Ok(())
-}
-
-/// 載入已分析會話集合。
-fn load_analyzed(dir: &Path) -> HashSet<String> {
-    let path = dir.join(ANALYZED_STATE_NAME);
-    let content = match fs::read_to_string(&path) {
-        Ok(c) => c,
-        Err(_) => return HashSet::new(),
-    };
-    serde_json::from_str::<Vec<String>>(&content).unwrap_or_default().into_iter().collect()
-}
-
-/// 儲存已分析會話集合。
-fn save_analyzed(dir: &Path, analyzed: &HashSet<String>) -> std::io::Result<()> {
-    let path = dir.join(ANALYZED_STATE_NAME);
-    let mut v: Vec<String> = analyzed.iter().cloned().collect();
-    v.sort();
-    fs::write(&path, serde_json::to_string_pretty(&v).unwrap_or_default())
 }
 
 /// auto mode 是否可用（settings 有 autoMode 規則）。
@@ -391,6 +354,8 @@ fn escape_html(s: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
 }
+
+mod cache;
 
 #[cfg(test)]
 mod tests;

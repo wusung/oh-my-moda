@@ -1,5 +1,6 @@
 use super::config::list_all;
-use super::health::{check, HealthStatus};
+use super::health::check;
+use super::server_message::render_health;
 use anyhow::Result;
 
 pub(crate) async fn run() -> Result<()> {
@@ -34,11 +35,9 @@ pub(crate) async fn run() -> Result<()> {
             continue;
         }
         // FR-066-06：已核准伺服器必須執行健康檢查；NFR-066-03：逾時上限 5 秒，逾時顯示不可達而不阻塞整個命令。
+        // REQ-122：JSON-RPC 錯誤時「Server message」列僅在單一伺服器頁面（get）顯示；list 僅標示健檢結果。
         let health = check(cfg).await;
-        let mark = match health {
-            HealthStatus::Ok => "可達".to_string(),
-            HealthStatus::Unreachable(reason) => format!("不可達（{reason}）"),
-        };
+        let (mark, _server_message) = render_health(&health);
         println!("{:<28} 健康檢查：{}", "", mark);
     }
     Ok(())

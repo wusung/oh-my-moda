@@ -29,6 +29,7 @@ set -u
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"   # 2026-12-07 多版號線：plan_all、stamp_ok、RFLAGS
 CD=$COORD/.pump; mkdir -p "$CD"
+trap 'printf "%s %s\n" "$LINENO" "$EPOCHSECONDS" > "$CD/round-step"' DEBUG   # bash-ok: 目前執行行號（只在本檔頂層，函式內不觸發）供 coordinator-watch.sh 逾時／過慢時以 pump_step.py 對應規則（2026-12-19 一輪 88 分無從判定）
 LEAD=${RESIDENT[lead]}; TRIAGE=${RESIDENT[triage]}; PM=${RESIDENT[pm]}; SA=${RESIDENT[sa]}; PLAT=$PLAT_PANE; RTRIAGE=rel-triage; RPM=rel-pm
 # 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：RTRIAGE／RPM 是 tab label 不是 pane；push 遇 rel-* 改由 rel_start.py 依 label 找 tab（忙碌不送）或開 tab 後推送
 declare -A PUSHED=()
@@ -38,7 +39,7 @@ push() { # key cooldown_s pane msg
   [ -n "${PUSHED[$3]:-}" ] && return 0   # 同一輪同一 pane 只推一次
   case $3 in rel-*) python3 -I "$ROOT/scripts/py/rel_start.py" --root "$ROOT" push "$3" --msg "$4" >/dev/null 2>&1 && { touch "$f"; PUSHED[$3]=1; log pump "$1 → $3"; }; return 0 ;; esac
   is_idle "$3" || return 0
-  herdr agent prompt "$3" "$4" >/dev/null 2>&1 && { touch "$f"; PUSHED[$3]=1; log pump "$1 → $3"; }
+  timeout 60 herdr agent prompt "$3" "$4" >/dev/null 2>&1 && { touch "$f"; PUSHED[$3]=1; log pump "$1 → $3"; }
 }
 
 # 0 本機 main 同步 origin/main（2026-12-10：使用者在 GitHub 網頁合入 #53 #57 #58 後本機 main 落後 11 個 commit，推進器與 hooks 持續跑舊腳本）：
@@ -289,8 +290,10 @@ fi
 # 3 lead／Redo：有 Redo 時保留一個 swe 名額給 Redo 專用 dev（使用者 2026-12-06：「有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）
 s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true); reserve=0
 [ -n "$ra$rn" ] && reserve=1
-for i in $(redo_clarify_ids); do   # Redo 分類為需求待釐清：先推 PM 釐清
+for i in $(python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" filter $(redo_clarify_ids)); do   # Redo 分類為需求待釐清：先推 PM 釐清（[no-redo-dispatch] 列略過，redo_hold.py）
   push "pm-clarify-$i" 1800 "$PM" "請執行 $HANDOFF_DIR/CLARIFY-procedure-pm.md，Task ID: $i，退回檔：$(acc_file "$i")（PM 判定分類為需求待釐清；釐清前不會派 Redo dev）。$NS"; break; done
+for i in $(python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending $(python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" filter $(redo_ids))); do   # Redo 但 qa 已追加「## 重驗」段、最新一輪尚無判定行或已判 PASS：推 PM，判定前不派 Redo dev（acc_stale.py pending；2026-12-20 SA-113）
+  push "pm-judge-$i" 1800 "$RPM" "請執行 $HANDOFF_DIR/ACCEPT-procedure-pm.md，Task ID: $i（backlog 為 Redo，但 qa 已在 $(acc_file "$i") 追加「## 重驗」段，最新一輪還沒有判定行或已判 PASS；請判定並依 §4.2 C.3 改 backlog，期間不會派 Redo dev）。$NS"; break; done
 if [ -n "$rn" ] && [ -z "$ra" ] && [ "$s" -lt "$CAP" ]; then
   r=$(bash "$(dirname "$0")/swe-redo-start.sh" 2>&1 | tail -1); log pump "Redo：$r"; s=$(role_count swe)
 fi
@@ -307,7 +310,7 @@ latest() { ls -t "$HANDOFF_DIR"/$1 2>/dev/null | head -1; }
 #    triage 忙 SA-200 衝突 1.5 小時沒處理，v0.1.3 之後 6 小時無法出版）：
 #    卡出版的單＝最新 RELEASE-fail-*-triage（2026-12-07 起）、最新 INTEGRATE-fail-*（舊流程）、最新 DEVELOP-TEST-fail-*-triage、BATCH-*-test-fail-triage、INTEGRATE-*-deploy-fail、REGRESS-*-triage 以外的部署失敗單。
 #    ① 3c 推送時排在最前面；② 未回覆超過 RELEASE_BLOCK_GRACE（預設 900 秒）且 triage 正在做別的事 → esc 中斷 triage，逾時單合成一則訊息改推（1800 秒最多一次）。
-is_reply_done() { awk -v h="$HANDOFF_DIR/" '/^## Reply/{r=1;next} /^## /{r=0} r&&(index($0,h)||/\*\*不需修(：|:)\*\*/){c++} END{exit !(c>0)}' "$1"; }   # bash-ok: 既有 awk 只放寬不需修的冒號（全形／半形），與 work_audit NOFIX_RE 同步
+is_reply_done() { awk -v h="$HANDOFF_DIR/" '/^## Reply/{r=1;next} /^## /{r=0} r&&(index($0,h)||/\*\*不需修(：|:)(\*\*|[^*]+\*\*)/){c++} END{exit !(c>0)}' "$1"; }   # bash-ok: 既有 awk 只放寬不需修（冒號全形／半形、粗體可包理由），與 work_audit NOFIX_RE 同步
 #    檔名與時間視窗與規則 3e 共用（lib-roles.sh BLOCKER_LATEST_GLOBS 只取最新一張、BLOCKER_WINDOW_GLOBS 取視窗內全部〔*-deploy-fail 只取 INTEGRATE-*，roles.md triage 一節〕、BLOCKER_WINDOW_S）。
 BLOCKERS=$( { for gl in "${BLOCKER_LATEST_GLOBS[@]}"; do latest "$gl"; done
               for gl in "${BLOCKER_WINDOW_GLOBS[@]}"; do find "$HANDOFF_DIR" -maxdepth 1 -name "$gl" -newermt "@$(( $(date +%s) - BLOCKER_WINDOW_S ))"; done \
@@ -340,10 +343,11 @@ miss=$(for r in $(ls "$SA_DIR" 2>/dev/null | grep -oP '^REQ-\K[0-9]+' | sort -u)
 sa_rule5   # lib-roles.sh：cc-changelog.sh NEW → 900 秒；UPTODATE／FAIL → 6 小時（FAIL 推原訊息退路）
 
 # 6 驗收（§4.2 C；使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）
-#   ①已部署、沒有驗收檔或驗收已過期（該任務有比驗收檔新的程式碼 commit＝Redo 修正後重新部署，acc_stale）→ 收集後由 qa 執行 ACCEPT-procedure-qa.md（重驗在原檔末尾追加「## 重驗」段；一次最多 QA_ACCEPT_MAX 項；qa tab 不存在時以 qa-start.sh 開）
+#   ①已部署、沒有驗收檔或驗收已過期（驗收後有帶 ID 的程式碼 commit，或該任務 <ID>-swe-… 的 PR 合併比最後一輪 qa 實測新＝修正後重新部署，或最後一輪實測的部署不含、目前部署含該任務程式 commit〔含 cherry-pick〕，或 PM 撤回判定〔ACCEPTANCE WITHDRAWN〕，acc_stale → scripts/py/acc_stale.py）→ 收集後由 qa 執行 ACCEPT-procedure-qa.md（重驗在原檔末尾追加「## 重驗」段；一次最多 QA_ACCEPT_MAX 項；qa tab 不存在時以 qa-start.sh 開）
 #   ②有驗收檔但沒有判定行（qa 已實測）→ 推 PM 執行 ACCEPT-procedure-pm.md 判定
 #   ③已判定 PASS／FAIL 但 backlog 仍是 Deployed → 推 PM 標 Done／Redo（SA-047、D-004 曾停在這裡）
 #   backlog 標 Deployed 的項目一律納入（舊流程的任務沒有 swe 交接單、程式 commit 也未必帶 ID，如 SA-048、SA-059），不再要求 is_deployed。
+#   但派 qa 前先核對部署內容（DEPLOYED-PRECHECK 2026-12-20：SA-251 合入 main 就標 Deployed，qa 測舊執行檔假 FAIL）：任務合併不在 deployed.json hash（祖先／合併清單／release 線 cherry-pick；scripts-only 免查）→ 不派 qa、推 lead 一次（6 小時冷卻），見 scripts/py/deploy_contains.py
 dep_ids=$(rg -oP '^\|\s*\K[A-Za-z]+-[0-9A-Za-z-]+(?=\s*\|(?:[^|]*\|){2}\s*Deployed\s*\|)' "$BACKLOG" 2>/dev/null)
 qa_ids=(); pm_pushed=0
 for id in $(python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" order $dep_ids $(swe_task_ids)); do   # 去重＋正式版阻斷項排最前：PM 項目每輪只推一個，SA-248 不再排在 SEC-ommd-env 之後（2026-12-15 20:06～22:22 只推 pm-judge-SEC-ommd-env）
@@ -358,6 +362,7 @@ for id in $(python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" order $dep_i
     pm_pushed=1; continue
   fi
   [ "$st" = Deployed ] || is_deployed "$id" || continue
+  dm=$(python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" "$id") || { push "lead-undeployed-$id" 21600 "$LEAD" "推進器（事實核對）：${dm#DEPLOY-MISSING }。qa 驗收暫不派。請依 lifecycle.md §4.2 C.1 把 $id 改回 In Progress（PR 合入 main 不標 Deployed；rc 部署 PASS 後才標）或安排進下一個 rc。$NS"; continue; }
   qa_ids+=("$id")
 done
 #   qa 執行：qa tab 不存在、距上次派工 ≥ 10 分鐘 → 開 qa tab 派這批（qa 正在跑其他交接單時等它關 tab）
@@ -378,7 +383,8 @@ for dj in "$MAIN_STAMP" "$LINES"/v*/deployed.json; do
   else ok=$(stamp_ok "$dj") || continue; read -r sv rh _ <<<"$ok"              # 並行槽：須通過驗證，且只回歸尚未正式的 rc
        git -C $ROOT rev-parse -q --verify "refs/tags/v${sv%-rc.*}" >/dev/null && continue; fi
   if [ -n "$rh" ] && compgen -G "$RSDIR/tests/acceptance/*.sh" >/dev/null && ! git -C $ROOT cat-file -e "main:$RS/docs/bootstrap/regress-$rh.md" 2>/dev/null \
-     && flock -n "$COORD/.regress.lock" true && [ $(( $(date +%s) - $(stat -c %Y "$COORD/.regress-try-$rh" 2>/dev/null || echo 0) )) -ge 3600 ]; then
+     && flock -n "$COORD/.regress.lock" true && [ $(( $(date +%s) - $(stat -c %Y "$COORD/.regress-try-$rh" 2>/dev/null || echo 0) )) -ge 3600 ] \
+     && python3 -I "$(dirname "$0")/py/mem_gate.py" --root "$ROOT" check regress >/dev/null; then   # 可用記憶體不足：不啟動、不寫戳記（mem_gate.py）
     touch "$COORD/.regress-try-$rh"   # 失敗（沒寫出報告）時 1 小時內不重試
     REGRESS_STAMP=$([ "$dj" != "$MAIN_STAMP" ] && echo "$dj") setsid bash "$(dirname "$0")/regress-acceptance.sh" >> "$COORD/regress-last.log" 2>&1 < /dev/null &
     log pump "驗收回歸 $rh（${sv:-?}）→ regress-acceptance.sh（背景）"; break
@@ -418,7 +424,7 @@ dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/de
 if read -r rvn rvh rvp _ 2>/dev/null < "$REVIEW_REC" && [ "$rvp" != - ]; then
   rvtab=$(jq -r --arg p "$rvp" '.result.panes[]|select(.pane_id==$p)|.tab_id' <<<"$panes" | head -1)
   if [ -n "$rvtab" ]; then
-    rva=$(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" review-tab --batch-file "${bf:-}")   # close｜nudge｜none
+    rva=$(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" review-tab --batch-file "${bf:-}")   # close｜nudge｜none｜abort（abort：blocked ≥10 分或開工 ≥45 分無判定，review_stuck.py 已擷取畫面並關 tab）
     if [ "$rva" = close ]; then
       # 判定已寫入 PR-<n>-review.md 滿 300 秒仍未閒置（模型卡在思考，2026-12-14 wD:p0G 寫完 PASS 後卡 15 分，review 佇列停擺）→ 不等閒置直接關
       { is_idle "$rvp" || [ $(( $(date +%s) - $(stat -c %Y "$HANDOFF_DIR/PR-$rvn-review.md" 2>/dev/null || date +%s) )) -ge "${REVIEW_CLOSE_GRACE:-300}" ]; } && herdr tab close "$rvtab" >/dev/null 2>&1 && log pump "review PR #$rvn 已判定或審查對象已結束 → tab close"
@@ -503,6 +509,6 @@ fi
 #    未結的交接單／出版阻斷單／合併單／PR／backlog 待派工超過門檻（預設 60 分、出版阻斷 30 分）沒有進展 → 推負責角色；推過仍逾時 ≥2 倍門檻（或 ≥4 倍）、
 #    負責方不是 pane（使用者、推進器）、ORPHAN（沒有角色、tab 不存在、負責機制暫停如 hold-batch）→【回覆 coordinator】。判定、門檻與理由見 scripts/py/work_audit.py 檔頭。
 #    觸發事件：同推進器（handoff 寫入、refs、agent 狀態）；備援：600 秒定時；work_audit.py 自帶 300 秒節流、gh 結果快取 600 秒。放最後：其他規則同一輪先推。
-# 16 退回 PR 逾時重新裁決＋殘留遠端分支回收（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：判定、門檻、刪除條件見 scripts/py/pr_gc.py 檔頭
-while IFS=$'\t' read -r gk gq gp gm; do push "$gk" "$gq" "$gp" "$gm"; done < <(python3 -I "$ROOT/scripts/py/pr_gc.py" --root "$ROOT" pump)
+# 16 退回 PR 逾時重新裁決＋殘留遠端分支回收（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：判定、門檻、刪除條件見 scripts/py/pr_gc.py 檔頭；去掉 herdr pane 變數同 pr_pump.worker_env（2026-12-20：pane 內執行被 review_merge_denied 拒，分支回收與磁碟清理從未執行）
+while IFS=$'\t' read -r gk gq gp gm; do push "$gk" "$gq" "$gp" "$gm"; done < <(env -u HERDR_PANE_ID -u HERDR_TAB_ID -u HERDR_ENV OMMD_PUMP_WORKER=1 python3 -I "$ROOT/scripts/py/pr_gc.py" --root "$ROOT" pump)
 while IFS=$'\t' read -r wk wq wp wm; do push "$wk" "$wq" "$wp" "$wm"; done < <(python3 -I "$ROOT/scripts/py/work_audit.py" --root "$ROOT" pump)

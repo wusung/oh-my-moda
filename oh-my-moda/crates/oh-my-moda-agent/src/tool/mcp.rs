@@ -3,8 +3,10 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::sync::Arc;
+use oh_my_moda_config::debug;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
+use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
 use anyhow::{anyhow, Error, Result};
 
 /// A tool for interacting with MCP (Model Context Protocol) servers.
@@ -19,9 +21,11 @@ use anyhow::{anyhow, Error, Result};
 ///   use a server outside `--mcp-config` is rejected with an explicit
 ///   `strict-mcp-config` error message (FR-052-03 / FR-052-04).
 ///
-/// Note: no MCP transport (stdio/HTTP JSON-RPC) is implemented in this build,
-/// so admitted servers fail at the transport step with a clear error; the
-/// allow-list gate runs before any transport is attempted.
+/// Admitted servers are reached through the stdio MCP client
+/// (`oh-my-moda-mcp`): spawned lazily on first use, once per session. Servers
+/// with only a `url` (HTTP／SSE) fail with an explicit "not yet supported"
+/// error. The allow-list gate always runs before any transport is attempted.
+#[derive(Clone)]
 pub struct McpTool {
     /// Application settings.
     pub settings: Arc<Settings>,
@@ -31,6 +35,76 @@ pub struct McpTool {
     strict: bool,
     /// Whether `--restricted` was passed.
     restricted: bool,
+    /// Session-scoped MCP clients (lazy, one spawn per server), shared with
+    /// the per-server [`McpServerTool`]s exposed to the model.
+    pool: Arc<McpClientPool>,
+}
+
+/// Naming limits: Anthropic allows at most 128 tool names; omda enforces 64.
+const MAX_INDIVIDUAL_MCP_TOOLS: usize = 64;
+
+/// A single MCP server tool exposed individually to the model as
+/// `mcp__<server>__<tool>`. Its name, description and inputSchema come from
+/// the server's `tools/list` result.
+pub struct McpServerTool {
+    pool: Arc<McpClientPool>,
+    server: String,
+    tool: Value,
+}
+
+impl McpServerTool {
+    pub fn new(pool: Arc<McpClientPool>, server: &str, tool: Value) -> Self {
+        Self {
+            pool,
+            server: server.to_string(),
+            tool,
+        }
+    }
+
+    fn tool_name(&self) -> &str {
+        self.tool.get("name").and_then(Value::as_str).unwrap_or("")
+    }
+}
+
+#[async_trait]
+impl Tool for McpServerTool {
+    fn name(&self) -> String {
+        format!("mcp__{}__{}", self.server, self.tool_name())
+    }
+
+    fn description(&self) -> String {
+        match self.tool.get("description").and_then(Value::as_str) {
+            Some(d) => d.to_string(),
+            None => format!("MCP tool on server '{}'", self.server),
+        }
+    }
+
+    fn input_schema(&self) -> Value {
+        self.tool
+            .get("inputSchema")
+            .cloned()
+            .unwrap_or_else(|| json!({"type": "object", "properties": {}}))
+    }
+
+    async fn invoke(&self, args: Value) -> Result<Value, Error> {
+        let tool_name = self.tool_name();
+        let mut result = self.pool.client(&self.server).await?.call_tool(tool_name, args).await?;
+        if result.get("isError").and_then(Value::as_bool) == Some(true) {
+            return Err(anyhow!(
+                "MCP tool '{}' on server '{}' returned an error",
+                tool_name,
+                self.server
+            ));
+        }
+        if let Some(obj) = result.as_object_mut() {
+            obj.remove("isError");
+        }
+        Ok(result)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
 }
 
 impl McpTool {
@@ -41,11 +115,25 @@ impl McpTool {
 
     /// Create an McpTool with an explicit allow-list, strict flag, and restricted flag.
     pub fn with_config(settings: Arc<Settings>, config: McpConfig, strict: bool, restricted: bool) -> Self {
+        Self::with_timeouts(settings, config, strict, restricted, McpTimeouts::from_env())
+    }
+
+    /// Like [`McpTool::with_config`] with explicit MCP timeouts (instead of
+    /// `MCP_TIMEOUT`／`MCP_TOOL_TIMEOUT` from the environment).
+    pub fn with_timeouts(
+        settings: Arc<Settings>,
+        config: McpConfig,
+        strict: bool,
+        restricted: bool,
+        timeouts: McpTimeouts,
+    ) -> Self {
+        let pool = Arc::new(McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink()));
         Self {
             settings,
             config,
             strict,
             restricted,
+            pool,
         }
     }
 
@@ -82,16 +170,59 @@ impl McpTool {
             Ok(())
         }
     }
+
+    /// Expose each MCP server's `tools/list` result as an individual
+    /// `mcp__<server>__<tool>` tool. Servers that fail to start or whose
+    /// `tools/list` fails are not registered; the failure is logged (server
+    /// name + reason) to `--debug` and stderr. Total individual tools are
+    /// capped at [`MAX_INDIVIDUAL_MCP_TOOLS`] (moda 64 / Anthropic 128).
+    pub async fn individual_tools(&self) -> Vec<McpServerTool> {
+        let mut tools: Vec<McpServerTool> = Vec::new();
+        for server in self.config.server_names() {
+            let client = match self.pool.client(server).await {
+                Ok(c) => c,
+                Err(e) => {
+                    debug::log("mcp", format!("MCP server '{server}' failed to start: {e:#}; not registering its tools"));
+                    eprintln!("ommd: MCP server '{server}' failed to start: {e}");
+                    continue;
+                }
+            };
+            let list = match client.list_tools().await {
+                Ok(l) => l,
+                Err(e) => {
+                    debug::log("mcp", format!("MCP server '{server}' tools/list failed: {e:#}; not registering its tools"));
+                    eprintln!("ommd: MCP server '{server}' tools/list failed: {e}");
+                    continue;
+                }
+            };
+            let server_tools = list.get("tools").and_then(Value::as_array).cloned().unwrap_or_default();
+            for tool in server_tools {
+                if tools.len() >= MAX_INDIVIDUAL_MCP_TOOLS {
+                    debug::log("mcp", format!("MCP individual tool cap {} reached; not registering further tools", MAX_INDIVIDUAL_MCP_TOOLS));
+                    break;
+                }
+                let name = tool.get("name").and_then(Value::as_str).unwrap_or("");
+                if name.is_empty() {
+                    continue;
+                }
+                tools.push(McpServerTool::new(Arc::clone(&self.pool), server, tool));
+            }
+            if tools.len() >= MAX_INDIVIDUAL_MCP_TOOLS {
+                break;
+            }
+        }
+        tools
+    }
 }
 
 #[async_trait]
 impl Tool for McpTool {
-    fn name(&self) -> &'static str {
-        "mcp"
+    fn name(&self) -> String {
+        "mcp".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Interact with MCP (Model Context Protocol) servers. Only servers explicitly listed in --mcp-config are reachable; --strict-mcp-config rejects any other server."
+    fn description(&self) -> String {
+        "Interact with MCP (Model Context Protocol) servers. Only servers explicitly listed in --mcp-config are reachable; --strict-mcp-config rejects any other server.".to_string()
     }
 
     fn input_schema(&self) -> Value {
@@ -162,10 +293,22 @@ impl Tool for McpTool {
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| anyhow!("Missing or invalid 'tool_name' for call_tool"))?;
                 self.check_command_allowed(approved, tool_name)?;
-                Err(anyhow!(
-                    "MCP server '{}' is approved by --mcp-config, but no MCP transport is implemented in this build; cannot call tool '{}'",
-                    server, tool_name
-                ))
+                let tool_args = args.get("tool_args").cloned().unwrap_or(Value::Null);
+                let mut result = self.pool.client(server).await?.call_tool(tool_name, tool_args).await?;
+                if result.get("isError").and_then(Value::as_bool) == Some(true) {
+                    return Err(anyhow!(
+                        "MCP tool '{}' on server '{}' returned an error: {}",
+                        tool_name,
+                        server,
+                        content_text(&result)
+                    ));
+                }
+                // Success: drop the (false) `isError` flag so the agent loop's
+                // text heuristic (loop_.rs: contains "Error") does not flag it.
+                if let Some(obj) = result.as_object_mut() {
+                    obj.remove("isError");
+                }
+                Ok(result)
             }
             "read_resource" => {
                 let server = args
@@ -177,10 +320,7 @@ impl Tool for McpTool {
                     .get("resource_uri")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| anyhow!("Missing or invalid 'resource_uri' for read_resource"))?;
-                Err(anyhow!(
-                    "MCP server '{}' is approved by --mcp-config, but no MCP transport is implemented in this build; cannot read resource '{}'",
-                    server, uri
-                ))
+                self.pool.client(server).await?.read_resource(uri).await
             }
             other => Err(anyhow!(
                 "Unknown operation: '{}'. Supported operations: list_servers, call_tool, read_resource",
@@ -191,5 +331,20 @@ impl Tool for McpTool {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+}
+
+/// Text of a `tools/call` result's `content` blocks, or the raw JSON when
+/// there is no text block.
+fn content_text(result: &Value) -> String {
+    let texts: Vec<&str> = result
+        .get("content")
+        .and_then(Value::as_array)
+        .map(|blocks| blocks.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).collect())
+        .unwrap_or_default();
+    if texts.is_empty() {
+        result.to_string()
+    } else {
+        texts.join("\n")
     }
 }

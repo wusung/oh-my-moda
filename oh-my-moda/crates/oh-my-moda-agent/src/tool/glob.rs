@@ -15,12 +15,17 @@ impl GlobTool {
 
 #[async_trait]
 impl Tool for GlobTool {
-    fn name(&self) -> &'static str {
-        "glob"
+    fn name(&self) -> String {
+        "glob".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Find files matching a glob pattern. Prefer over bash find/glob for filename searching."
+    fn description(&self) -> String {
+        "Find files matching a glob pattern. Prefer over bash find/glob for filename searching.".to_string()
+    }
+
+    /// 唯讀工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Glob）。
+    fn requires_permission(&self) -> bool {
+        false
     }
 
     fn input_schema(&self) -> Value {

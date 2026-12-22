@@ -17,15 +17,21 @@ use serde_json::Value;
 use crate::permission_rules::RuleDecision;
 use crate::settings::{PermissionMode, PermissionPrompts};
 
+pub mod scope;
+
 /// 工具呼叫的分類（供 acceptEdits 矩陣判斷）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolClass {
     /// Read/Glob/Grep 等唯讀工具（Manual 模式免提示；FR-153-05/OQ-3）
     ReadOnly,
-    /// write/edit（檔案編輯）
+    /// write/edit（檔案編輯），目標在工作目錄內或未帶路徑
     FileEdit,
+    /// write/edit 目標在工作目錄外（D-066）；內含正規化後的絕對路徑
+    FileEditOutsideWorkingDirs(PathBuf),
     /// Bash 中被辨識為「僅操作工作目錄內路徑」的 fs 指令（acceptEdits 放行範圍）
     FsCommandInCwd,
+    /// Read/glob/grep 目標在工作目錄外（D-067）；內含正規化後的顯示路徑
+    ReadOnlyOutsideWorkingDirs(PathBuf),
     /// 其他（需完整權限流程）
     Other,
 }
@@ -106,7 +112,7 @@ pub fn tokenize_bash(cmd: &str) -> Option<Vec<String>> {
 }
 
 /// 詞法正規化（不碰檔案系統）：`.` 丟棄、`..` 彈出上一層、`~` 展開到 home。
-fn lexical_normalize(path: &Path) -> PathBuf {
+pub(crate) fn lexical_normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for comp in path.components() {
         match comp {
@@ -232,11 +238,36 @@ pub fn fs_command_in_cwd(tokens: &[String], cwd: &Path, home: Option<&Path>) -> 
     true
 }
 
-/// 分類一次工具呼叫。`cwd`／`home` 由呼叫端提供（保持純函式）。
-pub fn classify_tool(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>) -> ToolClass {
+/// EnterPlanMode／ExitPlanMode（含 snake_case 登記名）：只切換 session 模式、不改檔案。
+pub fn is_plan_mode_tool(tool_name: &str) -> bool {
+    matches!(
+        tool_name.to_ascii_lowercase().replace('_', "").as_str(),
+        "enterplanmode" | "exitplanmode"
+    )
+}
+
+/// 分類一次工具呼叫。`cwd`／`home` 由呼叫端提供；`requires_permission` 來自
+/// 工具註冊實作的 `Tool::requires_permission`（預設 `true`，fail-safe）。
+/// read/glob/grep 不論此屬性一律檢查目標路徑（D-067）；其他免權限工具歸為 ReadOnly
+/// （Manual 模式不逐次詢問）；其餘依既有名稱／引數邏輯分類。
+/// write/edit 會以檔案系統 canonicalize 目標路徑判斷是否在工作目錄內（D-066，`scope`）。
+pub fn classify_tool(
+    tool_name: &str,
+    args: &Value,
+    cwd: &Path,
+    home: Option<&Path>,
+    requires_permission: bool,
+) -> ToolClass {
+    // D-095：依工具屬性判斷是否需要權限。免權限工具（todowrite、read、subagent 家族…）
+    // 在 Manual 模式下不逐次詢問；settings 的 deny／ask 規則由 decide() 優先評估，
+    // 與此屬性無關（deny 一律擋）。
+    // D-067：read／glob／grep 也是免權限工具，但仍受工作目錄範圍限制，須先判斷路徑。
     match tool_name {
-        "read" | "glob" | "grep" => ToolClass::ReadOnly,
-        "write" | "edit" => ToolClass::FileEdit,
+        "read" | "glob" | "grep" => scope::classify_read(tool_name, args, cwd),
+        _ if !requires_permission => ToolClass::ReadOnly,
+        // FR-203-03／PM 2026-12-20：ExitPlanMode 本身即審批 UI，不走寫入權限閘（CC 不跳 y/n）。
+        name if is_plan_mode_tool(name) => ToolClass::ReadOnly,
+        "write" | "edit" => scope::classify_file_edit(args, cwd),
         "bash" => match args.get("command").and_then(Value::as_str) {
             Some(cmd) => match tokenize_bash(cmd) {
                 Some(tokens) if fs_command_in_cwd(&tokens, cwd, home) => ToolClass::FsCommandInCwd,
@@ -390,36 +421,44 @@ pub fn decide(
             }
         }
         RuleDecision::Allow(_) => clamp(Decision::Allow),
-        RuleDecision::Unmatched => {
-            let d = match mode {
-                PermissionMode::Manual => match class {
-                    ToolClass::ReadOnly => Decision::Allow,
-                    _ => Decision::Prompt {
-                        reason: "Manual mode: per-call approval required".to_string(),
-                    },
-                },
-                PermissionMode::Accept | PermissionMode::AcceptEdits => match class {
-                    ToolClass::ReadOnly | ToolClass::FileEdit | ToolClass::FsCommandInCwd => {
-                        Decision::Allow
-                    }
-                    ToolClass::Other => Decision::Prompt {
-                        reason: "AcceptEdits mode only automatically allows read-only tools, file editing, and fs commands within working directory".to_string(),
-                    },
-                },
-                PermissionMode::Plan => match class {
-                    ToolClass::ReadOnly => Decision::Allow,
-                    _ => Decision::Prompt {
-                        reason: "Plan mode: write operations require approval before execution".to_string(),
-                    },
-                },
-                PermissionMode::Auto => Decision::Allow,
-                PermissionMode::DontAsk => Decision::Deny {
-                    reason: "permission denied: DontAsk 模式未命中 allow 規則，預設拒絕".to_string(),
-                },
-                PermissionMode::BypassPermissions => Decision::Allow,
-            };
-            clamp(d)
-        }
+        RuleDecision::Unmatched => clamp(decide_unmatched(mode, class)),
+    }
+}
+
+/// `decide` 的 `RuleDecision::Unmatched` 分支：規則未命中時依 mode × class 決定。
+/// 純函式，供 `decide` 呼叫；fail-closed 鉗制由呼叫端的 `clamp` 處理。
+fn decide_unmatched(mode: PermissionMode, class: ToolClass) -> Decision {
+    match mode {
+        PermissionMode::Manual => match class {
+            ToolClass::ReadOnly => Decision::Allow,
+            ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
+                reason: format!(
+                    "ommd requested permissions to read from {}, but you haven't granted it yet.",
+                    path.display()
+                ),
+            },
+            _ => Decision::Prompt {
+                reason: "Manual mode: per-call approval required".to_string(),
+            },
+        },
+        PermissionMode::Accept | PermissionMode::AcceptEdits => scope::accept_edits_decision(class),
+        PermissionMode::Plan => match class {
+            ToolClass::ReadOnly => Decision::Allow,
+            ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
+                reason: format!(
+                    "Plan mode: read of {} outside working directory requires approval",
+                    path.display()
+                ),
+            },
+            _ => Decision::Prompt {
+                reason: "Plan mode: write operations require approval before execution".to_string(),
+            },
+        },
+        PermissionMode::Auto => Decision::Allow,
+        PermissionMode::DontAsk => Decision::Deny {
+            reason: "permission denied: DontAsk 模式未命中 allow 規則，預設拒絕".to_string(),
+        },
+        PermissionMode::BypassPermissions => Decision::Allow,
     }
 }
 

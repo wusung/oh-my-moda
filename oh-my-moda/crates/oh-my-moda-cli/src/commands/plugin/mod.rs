@@ -1,4 +1,5 @@
 use crate::*;
+use self::state::{apply_plugin_redirects, load_registry, save_registry};
 
 mod install;
 mod list;
@@ -15,9 +16,30 @@ mod eval;
 mod marketplace;
 mod prune;
 mod restore_set_aside;
-mod state;
+pub(crate) mod state;
 mod tag;
 mod configure;
+
+/// 建立 plugin 命令的 Agent：設定權限模式、建立模型並註冊工具（含 MCP 個別工具）。
+async fn build_plugin_agent(
+    mut settings: Settings,
+    mcp_config: &McpConfig,
+    tools: Option<&Vec<String>>,
+    strict_mcp_config: bool,
+    restricted: bool,
+) -> Agent {
+    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+    let settings = Arc::new(settings);
+    let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
+    let api_key = settings.model_api_key();
+    let model = Arc::new(ModaModel::new(endpoint, api_key).with_default_model(settings.resolved_model()));
+    let mut agent = Agent::new(model, settings.clone());
+    let effective_tools = get_effective_tools_tools(tools, &settings);
+    let agent_plan_mode = agent.plan_mode.clone();
+    register_effective_tools(&mut agent, &effective_tools, &settings, agent_plan_mode, &mcp_config, strict_mcp_config, restricted);
+    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, restricted).await;
+    agent
+}
 
 pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: McpConfig) {
     // Handle /plugin command
@@ -41,25 +63,22 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
     let permission_prompts = args.permission_prompts;
     let safe_mode = args.safe_mode;
     let fallback_model = args.fallback_model.as_deref();
+    let autocompact = args.autocompact.as_deref();
     let tools = args.tools.clone();
 
-    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
-    // Set permission mode to DontAsk to avoid prompts for session
-    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
-    let settings = Arc::new(settings);
-    let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
-    let api_key = settings.model_api_key();
-    let model = Arc::new(ModaModel::new(endpoint, api_key));
-    let mut agent = Agent::new(model, settings.clone());
-    // Register tools based on effective tools configuration
-    let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
-    let agent_plan_mode = agent.plan_mode.clone();
-    register_effective_tools(&mut agent, &effective_tools, &settings, agent_plan_mode, &mcp_config, args.strict_mcp_config, args.restricted);
+    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact);
+    if let Ok(reg) = load_registry() {
+        let redirected = apply_plugin_redirects(&reg, &settings.plugin_redirects);
+        if redirected != reg {
+            let _ = save_registry(&redirected);
+        }
+    }
+    let mut agent = build_plugin_agent(settings, &mcp_config, tools.as_ref(), args.strict_mcp_config, args.restricted).await;
 
     // Handle plugin subcommands
     match plugin_cmd {
-        PluginCommands::Install { plugin, version, force } => {
-            install::run(plugin, version, force, &args, &mcp_config).await;
+        PluginCommands::Install { plugin, version, force, json } => {
+            install::run(plugin, version, force, json, &args, &mcp_config).await;
         }
         PluginCommands::List { verbose } => {
             list::run(verbose, &args, &mcp_config);
@@ -74,10 +93,10 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
             uninstall::run(plugin, purge);
         }
         PluginCommands::Update { plugin, force } => {
-            update::run(plugin, force, &args, &mcp_config);
+            update::run(plugin, force, &args, &mcp_config).await;
         }
-        PluginCommands::Validate { path } => {
-            validate::run(path);
+        PluginCommands::Validate { path, strict } => {
+            validate::run(path, strict);
         }
         PluginCommands::Details { plugin } => {
             details::run(plugin);

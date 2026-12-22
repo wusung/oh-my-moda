@@ -5,6 +5,7 @@
 
 use assert_cmd::Command;
 use serde_json::Value;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 fn ommd() -> Command {
@@ -80,12 +81,17 @@ fn login_then_status_shows_credential_store() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let mode = std::fs::metadata(&cred_file)
-        .expect("憑證檔應被建立")
-        .permissions()
-        .mode()
-        & 0o777;
-    assert_eq!(mode, 0o600, "憑證檔權限應為 0600，實際 {mode:o}");
+    assert!(cred_file.is_file(), "憑證檔應被建立");
+    // POSIX 權限位元僅 unix 可驗（Windows 不 chmod，D-040）。
+    #[cfg(unix)]
+    {
+        let mode = std::fs::metadata(&cred_file)
+            .expect("憑證檔應被建立")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "憑證檔權限應為 0600，實際 {mode:o}");
+    }
 
     let v = auth_status(home.path(), &[]);
     assert_eq!(v["loggedIn"], true);
@@ -109,4 +115,37 @@ fn login_then_status_shows_credential_store() {
     let v = auth_status(home.path(), &[]);
     assert_eq!(v["loggedIn"], false);
     assert_eq!(v["source"], "none");
+}
+
+#[test]
+fn login_cancel_does_not_write_credential_file() {
+    // AC-064-05：登入取消（stdin EOF / 空輸入）時不寫入憑證檔，
+    // 輸出明確錯誤並以非零退出碼結束。
+    let home = tempfile::tempdir().expect("建立臨時 HOME");
+    let cred_file = home.path().join(".ommd").join(".credentials.json");
+
+    let mut cmd = ommd();
+    cmd.env("HOME", home.path())
+        .arg("auth")
+        .arg("login")
+        .arg("--provider")
+        .arg("moda");
+    cmd.write_stdin("\n"); // 空輸入 = 使用者取消
+    let output = cmd.output().expect("spawn ommd auth login");
+
+    assert!(
+        !output.status.success(),
+        "auth login 取消應失敗，實際成功：{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("登入取消") || stderr.contains("取消"),
+        "應輸出明確取消錯誤：{stderr}"
+    );
+    assert!(
+        !cred_file.exists(),
+        "登入取消時不得寫入憑證檔：{:?}",
+        cred_file
+    );
 }

@@ -1,14 +1,17 @@
 pub mod fs;
 pub mod bash;
 pub mod read;
+pub mod sandbox;
 pub mod write;
 pub mod edit;
 pub mod glob;
 pub mod grep;
 pub mod webfetch;
 pub mod mcp;
+pub mod mcp_events;
 pub mod sendmessage;
 pub mod subagent;
+pub mod todo;
 pub mod memory;
 pub mod agent;
 pub mod enter_plan_mode;
@@ -29,6 +32,7 @@ pub use webfetch::WebFetchTool;
 pub use mcp::McpTool;
 pub use sendmessage::SendMessageTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};
+pub use todo::{TodoContext, TodoWrite};
 pub use agent::AgentTool;
 pub use enter_plan_mode::EnterPlanMode;
 pub use enter_worktree_tool::EnterWorktreeTool;
@@ -74,10 +78,11 @@ pub fn validate_args(args: &Value, schema: &Value) -> Result<(), String> {
 /// The trait that defines the interface for a tool.
 #[async_trait]
 pub trait Tool: Send + Sync {
-    /// The name of the tool.
-    fn name(&self) -> &'static str;
+    /// The name of the tool (dynamic for per-server MCP tools such as
+    /// `mcp__<server>__<tool>`).
+    fn name(&self) -> String;
     /// A description of what the tool does.
-    fn description(&self) -> &'static str;
+    fn description(&self) -> String;
     /// The JSON Schema of the tool's parameters.
     ///
     /// # Returns
@@ -114,5 +119,16 @@ pub trait Tool: Send + Sync {
         _v: bool,
         _forwarder: Option<std::sync::Arc<dyn Fn(serde_json::Value) + Send + Sync>>,
     ) {
+    }
+
+    /// 是否需要使用者權限確認（Manual 模式的逐次 y/n 等）。
+    ///
+    /// 預設 `true`（fail-safe，保守）：未明確覆寫的工具一律走完整權限流程。
+    /// 對標 Claude Code 工具表，唯讀或副作用極低的工具（read／glob／grep、
+    /// todowrite、Agent／subagent 家族、sendmessage、enter_plan_mode…）應覆寫為 `false`。
+    /// `classify_tool` 依此屬性判斷；settings 的 deny／ask 規則仍優先於此屬性
+    ///（deny 一律擋，見 `crate::permission::decide`）。
+    fn requires_permission(&self) -> bool {
+        true
     }
 }

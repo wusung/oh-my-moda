@@ -8,6 +8,7 @@ oh-my-moda-config = { path = "../oh-my-moda-config" }
 oh-my-moda-model  = { path = "../oh-my-moda-model" }
 oh-my-moda-ui     = { path = "../oh-my-moda-ui" }
 oh-my-moda-hooks  = { path = "../oh-my-moda-hooks" }
+oh-my-moda-mcp    = { path = "../oh-my-moda-mcp" }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -27,6 +28,7 @@ rand = { workspace = true }
 zip = { workspace = true }
 tempfile = { workspace = true }
 clap = { workspace = true }
+console = { workspace = true }
 dirs = { workspace = true }
 chrono = { workspace = true }
 
@@ -37,6 +39,10 @@ tempfile = { workspace = true }
 [[test]]
 name = "agent_validation_test"
 path = "tests/tool/agent_validation_test.rs"
+
+[[test]]
+name = "grep_test"
+path = "tests/tool/grep_test.rs"
 
 [[test]]
 name = "test_plan_mode"

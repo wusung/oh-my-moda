@@ -1,18 +1,30 @@
 use crate::*;
 use oh_my_moda_config::mcp::McpConfig;
+use std::sync::Mutex;
+
+/// `env::current_dir()` 是行程全域，而 `ommd mcp` 子命令與 `add_json` 測試皆依賴它；
+/// 兩個測試模組同處 bin 目標並行執行時會互相賽跑，以此靜態 Mutex 序列化。
+pub(crate) static TEST_CWD_MUTEX: Mutex<()> = Mutex::new(());
 
 mod add;
 mod add_from_claude_desktop;
 mod add_json;
+mod browser;
 mod config;
 mod get;
 mod health;
 mod list;
 mod login;
 mod logout;
+mod oauth_discovery;
 mod remove;
 mod reset_project_choices;
+mod server_message;
 mod serve;
+pub(crate) mod session_load;
+
+#[cfg(test)]
+mod tests;
 
 /// `ommd mcp` 子命令群組：MCP 伺服器的生命週期管理。
 #[derive(Debug, clap::Subcommand)]
@@ -32,7 +44,7 @@ pub(crate) enum McpCommands {
         #[arg(long, value_name = "TRANSPORT", default_value = "stdio")]
         transport: String,
         /// 範圍：local|user|project（預設 local）
-        #[arg(long, value_name = "SCOPE", default_value = "local")]
+        #[arg(short = 's', long, value_name = "SCOPE", default_value = "local")]
         scope: String,
         /// 環境變數 KEY=value（可重複）
         #[arg(long, value_name = "KEY=VALUE", action = clap::ArgAction::Append)]
@@ -62,7 +74,7 @@ pub(crate) enum McpCommands {
         #[arg(value_name = "JSON")]
         json: String,
         /// 範圍：local|user|project（預設 local）
-        #[arg(long, value_name = "SCOPE", default_value = "local")]
+        #[arg(short = 's', long, value_name = "SCOPE", default_value = "local")]
         scope: String,
         /// OAuth client secret（僅透過互動提示或 MCP_CLIENT_SECRET 取得）
         #[arg(long)]
@@ -71,7 +83,7 @@ pub(crate) enum McpCommands {
     /// 從 Claude Desktop 匯入 MCP 伺服器（僅 Mac 與 WSL）
     AddFromClaudeDesktop {
         /// 範圍：local|user|project（預設 local）
-        #[arg(long, value_name = "SCOPE", default_value = "local")]
+        #[arg(short = 's', long, value_name = "SCOPE", default_value = "local")]
         scope: String,
     },
     /// 列出所有 scope 的已配置 MCP 伺服器
@@ -88,7 +100,7 @@ pub(crate) enum McpCommands {
         #[arg(value_name = "NAME")]
         name: String,
         /// 移除所在的範圍（local|user|project）
-        #[arg(long, value_name = "SCOPE")]
+        #[arg(short = 's', long, value_name = "SCOPE")]
         scope: Option<String>,
     },
     /// 對 MCP 伺服器進行 OAuth 登入（HTTP/SSE/claude.ai connector）

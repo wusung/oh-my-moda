@@ -48,16 +48,18 @@ pub(crate) fn run(json: bool, text: bool) {
 }
 
 /// 組裝 `auth status` 的可測試摘要：不發網路請求、不洩漏密鑰值。
-/// 權威來源依 FR-221-08 優先順序：設定檔 > 憑證庫 OAuth/裝置碼 > 憑證庫 API key > 環境變數 > none。
+/// 權威來源依 FR-221-08 優先順序：設定檔（providers.<id>.apiKey／model.api_key）> 憑證庫 OAuth/裝置碼 > 憑證庫 API key > 環境變數 > none。
 pub(crate) fn build_status_report(
     settings: &Settings,
     credentials: &[Credential],
     provider: &str,
     config_path: Option<&Path>,
 ) -> StatusSummary {
+    // 與模型請求路徑共用同一個解析器（FR-221-08），source 即實際送出金鑰的來源。
     let source = auth::resolve_auth_source(settings, credentials, provider, config_path);
+    let logged_in = source.logged_in();
     StatusSummary {
-        logged_in: source.logged_in(),
+        logged_in,
         active_provider: provider.to_string(),
         method: source.method().as_str().to_string(),
         source: source.source_str(),

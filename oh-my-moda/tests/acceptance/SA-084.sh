@@ -1,30 +1,63 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-084（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-064-auth-command.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# 隔離 HOME（INCIDENT-claude-json-purge 2026-12-20：會寫入使用者設定的指令一律在沙盒假 HOME 下跑）
+export HOME="$SB/acc-auth-home"; mkdir -p "$HOME" || exit 2
+# 清掉會影響認證判斷的環境變數（OMMD_*／MODA_*／ANTHROPIC_*）
+for v in $(env | cut -d= -f1 | grep -E '^(OMMD_|MODA_|ANTHROPIC_)'); do unset "$v"; done
+# 從乾淨狀態開始：移除可能殘留的舊憑證檔，避免干擾步驟 1 的未登入判斷與步驟 4 的 0600 檔判斷。
+rm -f ~/.ommd/.credentials.json
 
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
-# 1 AC-064-01：執行 `ommd auth status` 於未登入狀態時，輸出 JSON 含 "loggedIn": false 類似欄位，退出碼 0。
-out=$(timeout 20 "$BIN" auth status </dev/null 2>&1); code=$?
+# 1 AC-064-01：auth status 未登入（不帶 OMMD_AUTH_TOKEN）→ JSON 含 loggedIn:false，退出碼 0
+out=$(env -u OMMD_AUTH_TOKEN -u OMMD_API_KEY timeout 20 "$BIN" auth status </dev/null 2>&1); code=$?
 echo "$out" | head -20
 if [ "$code" -eq 0 ] && echo "$out" | grep -q '"loggedIn": *false'; then
   ok 1 "auth status 未登入輸出 JSON 含 loggedIn:false 且退出碼 0（實際 exit $code）"
 else
-  ng 1 "auth status 未輸出 JSON 含 loggedIn:false（實際 exit $code；子命令可能不存在，落入互動模式）：$out"
+  ng 1 "auth status 未輸出 JSON 含 loggedIn:false（實際 exit $code）：$out"
 fi
 
-# 2 AC-064-02：完成一次 login 後，`ommd auth status --json` 顯示已登入及帳號識別；`ommd auth logout` 後再次 `status` 顯示未登入。
-out=$(timeout 20 "$BIN" auth login </dev/null 2>&1); code=$?
+# 2 AC-064-02：login→status→logout 鏈。非終端下 login 從 stdin 讀 API 金鑰並持久化；
+# status 顯示 loggedIn:true 與帳號；logout 後再次 status 顯示未登入（冪等）。
+rm -f ~/.ommd/.credentials.json
+# 每次執行產生隨機假金鑰（不讀真實金鑰檔）
+KEY="sk-fake-sa084-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+AF=~/.ommd/.credentials.json; perm_login="n/a"; ncred_login=0; leak=""
+out=$(printf '%s\n' "$KEY" | timeout 20 "$BIN" auth login --provider moda --email user@example.com 2>&1); code=$?
 echo "$out" | head -20
-if echo "$out" | grep -q 'unexpected argument .auth.' || echo "$out" | grep -qi 'unknown command\|not found\|no such command'; then
-  ng 2 "auth login 子命令不存在（實際：$out）；無法完成 login→status→logout 鏈"
+if [ "$code" -ne 0 ]; then
+  ng 2 "auth login 失敗（實際 exit $code）：$out；無法建立 login→status→logout 鏈"
 else
-  ng 2 "auth login 未產生預期登入流程（實際 exit $code）：$out"
+  # AC-064-04 取證：login 後立即檢查憑證檔（logout 會把憑證庫清空，不能等到 logout 後才看）
+  if [ -f "$AF" ]; then
+    perm_login=$(stat -c %a "$AF")
+    ncred_login=$(grep -o '"provider"' "$AF" | wc -l)
+  fi
+  out2=$(timeout 20 "$BIN" auth status --json </dev/null 2>&1)
+  if echo "$out2" | grep -q '"loggedIn": *true' && echo "$out2" | grep -q '"account": *"user@example.com"'; then
+    out3=$(timeout 20 "$BIN" auth logout </dev/null 2>&1); code3=$?
+    if [ "$code3" -eq 0 ] && ! echo "$out3" | grep -qi 'error\|panic\|traceback'; then
+      out4=$(timeout 20 "$BIN" auth status --json </dev/null 2>&1)
+      # 日誌（login/status/logout 輸出）不得出現完整金鑰
+      printf '%s\n%s\n%s\n%s\n' "$out" "$out2" "$out3" "$out4" | grep -qF "$KEY" && leak="輸出含完整金鑰"
+      if echo "$out4" | grep -q '"loggedIn": *false'; then
+        ok 2 "auth login→status→logout 鏈：登入 loggedIn:true 帳號 user@example.com；logout 後 loggedIn:false"
+      else
+        ng 2 "logout 後 auth status 未顯示 loggedIn:false：$out4"
+      fi
+    else
+      ng 2 "auth logout 失敗（實際 exit $code3）：$out3"
+    fi
+  else
+    ng 2 "登入後 auth status --json 未顯示 loggedIn:true 與帳號：$out2"
+  fi
 fi
 
-# 3 AC-064-03：`ommd auth logout` 在未登入狀態執行，不報錯（冪等），退出碼 0。
+# 3 AC-064-03：auth logout 未登入時不報錯（冪等），退出碼 0。
 out=$(timeout 20 "$BIN" auth logout </dev/null 2>&1); code=$?
 echo "$out" | head -20
 if [ "$code" -eq 0 ] && ! echo "$out" | grep -qi 'error\|panic\|traceback'; then
@@ -33,25 +66,24 @@ else
   ng 3 "auth logout 未登入時非預期行為（實際 exit $code）：$out"
 fi
 
-# 4 AC-064-04：寫入的憑證檔權限為 0600（`stat -c %a` 驗證）；`grep` 該檔案不得在任何日誌中完整出現。
-if [ -f ~/.moda/auth.json ]; then
-  perms=$(stat -c %a ~/.moda/auth.json 2>/dev/null || echo "n/a")
-  if [ "$perms" = "600" ]; then
-    ok 4 "憑證檔 ~/.moda/auth.json 權限為 0600"
-  else
-    ng 4 "憑證檔 ~/.moda/auth.json 權限非 0600（實際 $perms）"
-  fi
+# 4 AC-064-04：login 寫入的憑證檔權限為 0600（於步驟 2 login 後立即取證）；日誌不得完整出現金鑰。
+if [ "$perm_login" = "600" ] && [ "$ncred_login" -ge 1 ] && [ -z "$leak" ]; then
+  ok 4 "login 後 ~/.ommd/.credentials.json 存在、權限 0600、含 $ncred_login 筆憑證；login/status/logout 輸出不含完整金鑰"
 else
-  ng 4 "未產生憑證檔 ~/.moda/auth.json（auth 子命令未實作，無登入寫入）"
+  ng 4 "login 後憑證檔不符（權限 $perm_login、憑證筆數 $ncred_login）${leak:+；$leak}"
 fi
 
-# 5 AC-064-05：`ommd auth login` 逾時或使用者取消時，輸出明確錯誤訊息且不殘留半完成憑證檔。
+# 5 AC-064-05：auth login 逾時/使用者取消時，輸出明確錯誤且不殘留半完成憑證檔。
+# 非終端 stdin 直接 EOF＝使用者未輸入金鑰即取消；--email 為 REQ 支援旗標，不再以 unexpected argument 充數。
+# 5 分鐘逾時（NFR-064-02）不在本腳本範圍。
+rm -f "$AF"
 out=$(timeout 20 "$BIN" auth login --email user@example.com </dev/null 2>&1); code=$?
 echo "$out" | head -20
-if echo "$out" | grep -qi 'timeout\|cancel\|取消\|逾時' && [ "$code" -ne 0 ]; then
-  ok 5 "auth login 逾時/取消輸出明確錯誤且退出碼非零（實際 exit $code）"
+residual=0; [ -f "$AF" ] && residual=$(grep -o '"provider"' "$AF" | wc -l)
+if echo "$out" | grep -qi 'timeout\|cancel\|取消\|逾時' && [ "$code" -ne 0 ] && [ "$residual" -eq 0 ]; then
+  ok 5 "auth login 取消輸出明確錯誤、退出碼非零（實際 exit $code），未殘留憑證"
 else
-  ng 5 "auth login 未產生預期逾時/取消錯誤（實際 exit $code；子命令可能不存在）：$out"
+  ng 5 "auth login 取消行為不符（實際 exit $code、殘留憑證 $residual 筆）：$out"
 fi
 
 exit $fail

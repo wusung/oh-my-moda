@@ -17,7 +17,7 @@ struct MockModel;
 impl Model for MockModel {
     async fn generate(&self, _prompt: &str, _tools: Option<Vec<Value>>) -> Result<Generation, anyhow::Error> {
         Ok(Generation {
-        usage: None, text: "Test response".to_string(), tool_calls: Vec::new() })
+        thinking: Vec::new(), usage: None, text: "Test response".to_string(), tool_calls: Vec::new() })
     }
     async fn stream(&self, _prompt: &str, _tools: Option<Vec<Value>>) -> Result<Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error> {
         Ok(Box::pin(futures::stream::empty()))
@@ -28,8 +28,8 @@ struct DummyTool;
 
 #[async_trait::async_trait]
 impl Tool for DummyTool {
-    fn name(&self) -> &'static str { "dummy" }
-    fn description(&self) -> &'static str { "A dummy tool for testing" }
+    fn name(&self) -> String {  "dummy".to_string() }
+    fn description(&self) -> String {  "A dummy tool for testing".to_string() }
     fn input_schema(&self) -> serde_json::Value { json!({ "type": "object", "properties": { "file_path": {"type": "string"} }, "additionalProperties": false }) }
     async fn invoke(&self, _args: serde_json::Value) -> Result<serde_json::Value, anyhow::Error> { Ok(json!({})) }
     fn as_any(&self) -> &(dyn Any + 'static) { self }

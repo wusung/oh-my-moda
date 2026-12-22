@@ -8,17 +8,17 @@
 //! - AC-153-04: an unparseable settings file puts the session into
 //!   fail-closed mode; even `--permission-prompts auto` cannot authorize a
 //!   tool call; stderr reports the fail-closed condition.
-//! - AC-153-06 (user): `--permission-prompts user` with a non-TTY stdin refuses the
-//!   first permission-needing call immediately (fail-fast) instead of
-//!   blocking or spinning on EOF; the loop continues and completes.
-//! - AC-153-06 (deny): `--permission-prompts deny` refuses the call; the
-//!   tool never runs; the tool_result carries a deny denial; the loop
-//!   continues and completes.
+//! - AC-153-06 (user): deprecated `--permission-prompts user` (= host, REQ-043)
+//!   with `--print` and no prompt tool refuses the first permission-needing call
+//!   immediately instead of blocking or spinning on EOF; the loop completes.
+//! - AC-153-06 (deny): deprecated `--permission-prompts deny` (= none) refuses
+//!   the call; the tool never runs; the tool_result says "denied automatically";
+//!   the loop continues and completes.
 //! - AC-153-08: an `ask` rule in `--print` (non-interactive) refuses the call,
 //!   feeds an is_error tool_result back, and the loop continues.
 //!
-//! - D-006: bare `--print` (no `--permission-prompts`) defaults to deny
-//!   (CC `-p` parity); tool calls are refused and the refusal is explicit;
+//! - REQ-043: bare `--print` (no `--permission-prompts`) defaults to host with
+//!   no handler (CC `-p` parity); tool calls are refused ("needs approval");
 //!   `--permission-prompts auto` remains an explicit opt-in that allows them.
 //!
 //! All traffic goes to a scripted mock Anthropic Messages API on 127.0.0.1;
@@ -32,22 +32,16 @@ use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(15);
 
-fn isolated_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-sa153-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-sa153-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -99,6 +93,12 @@ fn start_scripted_mock(responses: Vec<String>) -> (u16, Arc<Mutex<Vec<String>>>)
                     Err(_) => break,
                 }
             }
+            // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+            if buf.starts_with(b"GET ") {
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
+            }
             if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
                 let body = String::from_utf8_lossy(&buf[pos + 4..]).to_string();
                 reqs.lock().unwrap().push(body);
@@ -147,6 +147,9 @@ fn text_response(text: &str) -> String {
 
 struct Fixture {
     requests: Arc<Mutex<Vec<String>>>,
+    _home: TempDir,
+    _work: TempDir,
+    _memory: TempDir,
     home: std::path::PathBuf,
     work: std::path::PathBuf,
 }
@@ -169,20 +172,21 @@ fn fixture(
     let mut cmd = Command::new(BIN);
     cmd.arg("--print")
         .arg("run the requested tool then reply done")
-        .env("HOME", &home)
-        .env("OMMD_MEMORY_DIR", &memory)
+        .env("HOME", home.path())
+        .env("OMMD_MEMORY_DIR", memory.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda") // D-064: no implicit default model
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_MANAGED_SETTINGS_FILE")
-        .current_dir(&work)
+        .current_dir(work.path())
         .stdin(Stdio::null()) // non-TTY: never an interactive terminal
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     match settings_content {
         Some(content) => {
-            let settings_path = home.join("settings.json");
+            let settings_path = home.path().join("settings.json");
             std::fs::write(&settings_path, content).expect("write settings fixture");
             cmd.env("OMMD_SETTINGS_FILE", &settings_path);
         }
@@ -194,11 +198,16 @@ fn fixture(
         cmd.arg("--permission-prompts").arg(p);
     }
     let child = cmd.spawn().expect("spawn ommd");
+    let home_path = home.path().to_path_buf();
+    let work_path = work.path().to_path_buf();
     (
         Fixture {
             requests,
-            home,
-            work,
+            _home: home,
+            _work: work,
+            _memory: memory,
+            home: home_path,
+            work: work_path,
         },
         child,
     )
@@ -234,7 +243,8 @@ fn captured_bodies(requests: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
 
 #[test]
 fn ac153_02_deny_rule_blocks_bash_and_reports_rule() {
-    let marker = isolated_dir("ac153-02-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("ac153-02-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     let settings = r#"{"permissions": {"deny": ["Bash(touch *)"]}}"#;
     let script = vec![
@@ -283,7 +293,8 @@ fn ac153_02_deny_rule_blocks_bash_and_reports_rule() {
 
 #[test]
 fn ac153_04_unparseable_settings_fail_closed_even_with_auto() {
-    let marker = isolated_dir("ac153-04-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("ac153-04-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     // Truncated JSON: whole-file parse failure => fail-closed.
     let settings = r#"{"permissions": {"deny": ["#;
@@ -329,7 +340,8 @@ fn ac153_04_unparseable_settings_fail_closed_even_with_auto() {
 
 #[test]
 fn ac153_08_ask_rule_denies_in_print_mode_and_loop_continues() {
-    let marker = isolated_dir("ac153-08-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("ac153-08-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     // ask 規則命中；--print 預設（D-006 起）為 deny prompts，且 ask 在非互動一律拒絕。
     let settings = r#"{"permissions":{"ask":["Bash(touch *)"]}}"#;
@@ -375,7 +387,8 @@ fn ac153_08_ask_rule_denies_in_print_mode_and_loop_continues() {
 
 #[test]
 fn ac153_06_deny_prompts_refuses_and_continues() {
-    let marker = isolated_dir("ac153-06deny-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("ac153-06deny-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     // No settings file: valid defaults; --permission-prompts deny.
     let script = vec![
@@ -406,9 +419,13 @@ fn ac153_06_deny_prompts_refuses_and_continues() {
         bodies.len()
     );
     assert!(
-        bodies[1].contains("deny"),
-        "tool_result must carry a deny denial; got: {}",
+        bodies[1].contains("denied automatically"),
+        "tool_result must carry the none denial; got: {}",
         bodies[1]
+    );
+    assert!(
+        stderr.contains("--permission-prompts none"),
+        "deprecated `deny` must print a deprecation naming `none`; got: {stderr:?}"
     );
     assert!(
         stdout.contains("MODEL-FINAL"),
@@ -420,7 +437,8 @@ fn ac153_06_deny_prompts_refuses_and_continues() {
 
 #[test]
 fn ac153_06_user_prompts_non_tty_fails_fast() {
-    let marker = isolated_dir("ac153-06-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("ac153-06-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     // No settings file: valid defaults, permissions not fail-closed.
     let script = vec![
@@ -432,7 +450,7 @@ fn ac153_06_user_prompts_non_tty_fails_fast() {
         text_response("MODEL-FINAL"),
     ];
     let (fx, mut child) = fixture("ac15306", None, Some("user"), script);
-    // stdin is Stdio::null() → not a TTY → fail-fast on first permission-needing call.
+    // --print + host (via deprecated `user`) without a prompt tool → refuse immediately.
     let status = wait_with_deadline(&mut child);
     let stderr = read_to_string(child.stderr.take());
     let stdout = read_to_string(child.stdout.take());
@@ -446,8 +464,13 @@ fn ac153_06_user_prompts_non_tty_fails_fast() {
         "fail-fast must deny the tool call; marker was created at {marker_str}"
     );
     assert!(
-        stderr.contains("fail-fast"),
-        "stderr must carry the fail-fast diagnostic; got: {stderr:?}"
+        stderr.contains("deprecated") && stderr.contains("host"),
+        "deprecated `user` must print a deprecation naming `host`; got: {stderr:?}"
+    );
+    let bodies = captured_bodies(&fx.requests);
+    assert!(
+        bodies.len() >= 2 && bodies[1].contains("needs approval"),
+        "tool_result must carry the host-without-handler denial; got: {bodies:?}"
     );
     assert!(
         stdout.contains("MODEL-FINAL"),
@@ -462,7 +485,8 @@ fn ac153_06_user_prompts_non_tty_fails_fast() {
 /// on stderr, and the loop continues to a final answer.
 #[test]
 fn d006_print_without_flag_defaults_to_deny() {
-    let marker = isolated_dir("d006-default-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("d006-default-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     let script = vec![
         tool_use_response(
@@ -487,8 +511,8 @@ fn d006_print_without_flag_defaults_to_deny() {
         "deny-by-default must block the tool call; marker was created at {marker_str}"
     );
     assert!(
-        stderr.contains("tool calls denied by default"),
-        "stderr must carry the deny-default note; got: {stderr:?}"
+        !stderr.contains("--permission-prompts"),
+        "default host must not print a --permission-prompts deprecation; got: {stderr:?}"
     );
     let bodies = captured_bodies(&fx.requests);
     assert!(
@@ -497,8 +521,8 @@ fn d006_print_without_flag_defaults_to_deny() {
         bodies.len()
     );
     assert!(
-        bodies[1].contains("Permission denied (deny)"),
-        "tool_result must carry the deny denial; got: {}",
+        bodies[1].contains("needs approval"),
+        "tool_result must carry the host-without-handler denial; got: {}",
         bodies[1]
     );
     assert!(
@@ -513,7 +537,8 @@ fn d006_print_without_flag_defaults_to_deny() {
 /// call runs even though no settings file exists.
 #[test]
 fn d006_print_with_auto_opt_in_allows_tool() {
-    let marker = isolated_dir("d006-auto-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("d006-auto-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     let script = vec![
         tool_use_response(

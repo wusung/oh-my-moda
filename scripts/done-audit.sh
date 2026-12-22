@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 每日稽核：backlog 標 Done 的 swe 任務，逐項以事實核對（不採信回報）。
 # 範圍：Status=Done 且 handoff/ 有 <ID>-*swe-N.md、交接單建立於新流程（2026-12-03）之後。
-# 檢查：①main 有含 ID 的程式碼 commit（oh-my-moda/crates 或舊名 oh-my-moda/crates）②main 有 docs/test-reports/<ID>.md
-#       ③main 有 docs/qa/<ID>.md ④無殘留 worktree/分支 <ID>-* ⑤經整合：main 上 docs/integration/*.md 列有此 ID（2026-12-05 前的任務：release 交接單存在且 platform 已收到）
+# 檢查：①main 有含 ID 的程式碼 commit（oh-my-moda/crates）；標題沒帶 ID 時以 PR 紀錄合併改到 crates 或部署紀錄列有 ID 為準（scripts/py/done_facts.py）②main 有 docs/test-reports/<ID>.md
+#       ③main 有 docs/qa/<ID>.md ④無殘留 worktree/分支 <ID>-* ⑤經整合：task PR 已合入（PR 紀錄 handoff/<ID>-merge-platform*.md 含 archive/）或 release tag 含該任務；舊流程：docs/integration/*.md 列有此 ID 或 release 交接單已送達
 #       ⑥~/.local/state/oh-my-moda/deployed.json 記錄的部署 hash 包含該 ID 最後的程式碼 commit
 #       ⑦驗收檔 docs/acceptance/<ID>.md 在 main 且 PM 判定 ACCEPTANCE PASS（qa 實測、PM 判定；skill reference/lifecycle.md 原 §4.2 C）
 # 另：每次隨機抽 1 個未抽過的 Done 任務記入 qa-sample.log，由推進器推 lead 做獨立 QA 抽審（§4.2 D）。
@@ -19,12 +19,12 @@ branches=$(git -C $ROOT branch --format='%(refname:short)')
 bad=0; rows=""; done_ids=""
 for id in $ids; do
   [ "$(backlog_status "$id")" = Done ] || continue
-  git -C $ROOT log main --oneline --grep "$id" -- oh-my-moda/crates oh-my-moda/crates | grep -q .; c1=$?
+  { git -C $ROOT log main --oneline --grep "$id" -- oh-my-moda/crates | grep -q . || python3 -I "$(dirname "$0")/py/done_facts.py" --root "$ROOT" code "$id" >/dev/null; }; c1=$?
   on_main "docs/test-reports/$id.md"; c2=$?
   on_main "docs/qa/$id.md"; c3=$?
   left=$(grep -E "^$id-" <<<"$branches" | tr '\n' ' '); [ -z "$left" ]; c4=$?
   rel=$HANDOFF_DIR/$id-release.md
-  { git -C $ROOT grep -qw -- "$id" main -- "$RS/docs/integration" 2>/dev/null || { [ -f "$rel" ] && release_received "$rel"; }; }; c5=$?
+  { python3 -I "$(dirname "$0")/py/done_facts.py" --root "$ROOT" merged "$id" >/dev/null || git -C $ROOT grep -qw -- "$id" main -- "$RS/docs/integration" 2>/dev/null || { [ -f "$rel" ] && release_received "$rel"; }; }; c5=$?
   is_deployed "$id"; c6=$?
   [ "$(acc_verdict "$id")" = PASS ]; c7=$?   # qa 實測＋PM 判定 PASS（2026-12-06 起）
   s=$((c1+c2+c3+c4+c5+c6)); [ $s -gt 0 ] && bad=$((bad+1))   # ⑦未驗收由推進器推 PM，不計入
@@ -34,7 +34,7 @@ done
 
 { echo "# Done 稽核（$(date '+%F %T')，main $(git -C $ROOT rev-parse --short main)）"
   echo; echo "不一致項目（①～⑥）：$bad；⑦待 qa 實測／PM 判定由推進器處理"; echo
-  echo "| ID | ①程式碼 commit | ②測試報告 | ③QA 報告 | ④無殘留分支 | ⑤已整合（或舊流程 release 已送達） | ⑥已部署（deployed.json 含此 commit） | ⑦驗收判定 PASS |"
+  echo "| ID | ①程式碼 commit | ②測試報告 | ③QA 報告 | ④無殘留分支 | ⑤已合入（PR 紀錄或 release tag；舊流程 integration／release 已送達） | ⑥已部署（deployed.json 含此 commit） | ⑦驗收判定 PASS |"
   echo "|---|---|---|---|---|---|---|---|"; printf '%s' "$rows"; } > "$OUT"
 cat "$OUT"
 

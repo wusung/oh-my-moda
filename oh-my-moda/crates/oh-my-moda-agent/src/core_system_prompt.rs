@@ -33,6 +33,9 @@ pub fn core_system_prompt() -> String {
          - Before deleting data or modifying shared or production systems, ask the \
            user for confirmation and wait for their reply. Never execute \
            destructive operations directly.\n\
+         - When the session has a todo list (REQ-241) and the user finishes work on an \
+           item, proactively suggest marking that todo completed (via the todowrite tool); \
+           do not mark it unilaterally.\n\
          - This confirmation is orthogonal to the permission mode (Manual, Auto, \
            BypassPermissions): it is never skipped because of the permission mode.\n"
     )

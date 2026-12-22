@@ -169,6 +169,43 @@ class Approval(Base):
         self.assertEqual(L.premerge(self.ctx, "7", H1, self.apd, "", False, "", "check", ap), "ERROR 合併前重讀 PR 失敗")
 
 
+class FixRecordId(Base):
+    """fix 前綴分支比 PR 紀錄 ID 長（lead 的 FIX-x 任務派 swe → FIX-x-swe-<n>）：退回檔、收尾 ID 取紀錄檔名（2026-12-19 PR #364）。"""
+
+    def record(self, rid, branch):
+        p = self.ctx.handoff / f"{rid}-merge-platform.md"
+        p.write_text(f"**Task ID:** {rid}\n**PR:** #364 u\n**分支：** {branch}\n")
+        return p
+
+    def test_swe_suffix_uses_record_id(self):
+        br = "FIX-tmp-leak-tests-swe-20261784"
+        self.assertFalse(L.is_task_branch(br))
+        self.assertEqual(L.branch_kind(br), "fix")   # 分類不變（merge-guard 規則 4 照舊）
+        rec = self.record("FIX-tmp-leak-tests", br)
+        self.assertEqual(L.task_record(self.ctx, br), rec)
+        self.assertEqual(L.verify_fail_of(self.ctx, br).name, "FIX-tmp-leak-tests-verify-fail.md")
+        self.assertEqual(L.record_rid(self.ctx, br), "FIX-tmp-leak-tests")
+
+    def test_coord_suffix_and_exact_record(self):
+        self.record("FIX-CI-MAIN-001", "FIX-CI-MAIN-001-coord")
+        self.assertEqual(L.record_rid(self.ctx, "FIX-CI-MAIN-001-coord"), "FIX-CI-MAIN-001")
+        self.record("FIX-instance-test-race", "FIX-instance-test-race")   # 分支＝ID：照舊
+        self.assertEqual(L.verify_fail_of(self.ctx, "FIX-instance-test-race").name, "FIX-instance-test-race-verify-fail.md")
+        self.record("MAIN-CI-fail-41b923d90cb2", "MAIN-CI-fail-41b923d90cb2-swe-3")   # 非 fix 前綴：task 分支，不受影響
+        self.assertEqual(L.record_rid(self.ctx, "MAIN-CI-fail-41b923d90cb2-swe-3"), "MAIN-CI-fail-41b923d90cb2")
+
+    def test_branch_field_must_match(self):
+        br = "FIX-x-swe-5"
+        self.record("FIX-x", "FIX-x-swe-4")   # 別的分支的紀錄：不採用
+        self.assertEqual(L.task_record(self.ctx, br).name, "FIX-x-swe-5-merge-platform.md")
+        self.assertEqual(L.verify_fail_of(self.ctx, br).name, "FIX-x-swe-5-verify-fail.md")
+        self.record("FIX-x-swe-5", br)   # 完整分支名的紀錄優先
+        self.record("FIX-x", br)
+        self.assertEqual(L.record_rid(self.ctx, br), "FIX-x-swe-5")
+        self.assertEqual(L.record_rid(self.ctx, "RELEASE-v0.2.0-x"), "RELEASE-v0.2.0-x")   # 沒有紀錄 → 分支名（照舊）
+        self.assertEqual(L.record_rid(self.ctx, "SA-30-swe-5"), "SA-30")
+
+
 class MergeDenied(unittest.TestCase):
     """review_merge_denied／platform_pane（herdr 以 run_json 替身，不連真 herdr）。"""
     PANES = {"result": {"panes": [{"pane_id": "wD:pZ", "tab_id": "wD:t3"}, {"pane_id": "wD:pT", "tab_id": "wD:t1"}]}}
@@ -314,6 +351,12 @@ class Consistency(unittest.TestCase):
 
 
 class ReviewTab(Base):
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(pr_pump.review_stuck, "pane_info", return_value=(None, None))   # 不連真 herdr（卡住回收見 test_review_stuck.py）
+        p.start()
+        self.addCleanup(p.stop)
+
     def rows(self, *rows):
         self.ctx.pump_dir.mkdir(exist_ok=True)
         pr_pump.results_path(self.ctx).write_text("".join("\t".join(r) + "\n" for r in rows))

@@ -12,7 +12,7 @@ use serde::Deserialize;
 use std::path::PathBuf;
 
 /// `sandbox` 設定區段頂層。
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct SandboxSettings {
     /// 是否啟用沙箱（user／project settings，或 `/sandbox` 會話內切換）。
     #[serde(default)]
@@ -29,6 +29,10 @@ pub struct SandboxSettings {
     /// 沙箱初始化失敗時直接失敗，不靜默降級（failIfUnavailable）。
     #[serde(default)]
     pub fail_if_unavailable: bool,
+    /// OS 層沙箱（bubblewrap/socat）於啟動偵測為可用。非設定檔欄位（serde skip），
+    /// 由 ommd 啟動路徑偵測後寫入；不可用時以無沙箱降級（FR-073-08）。
+    #[serde(skip)]
+    pub os_sandbox_available: bool,
     /// 沙箱失敗後是否允許於沙箱外重試（allowUnsandboxedCommands，預設 false）。
     #[serde(default)]
     pub allow_unsandboxed_commands: bool,
@@ -38,7 +42,7 @@ pub struct SandboxSettings {
 }
 
 /// `sandbox.filesystem`：檔案系統寫入／讀取限制。
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct SandboxFilesystem {
     /// 允許寫入的路徑前綴（擴充預設工作目錄與每使用者暫存目錄；allowWrite）。
     #[serde(rename = "allowWrite", default)]
@@ -52,7 +56,7 @@ pub struct SandboxFilesystem {
 }
 
 /// `sandbox.network`：網路限制。
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct SandboxNetwork {
     /// 出站 proxy 地址（host:port），所有連線一律經由此代理。
     #[serde(default)]
@@ -63,9 +67,24 @@ pub struct SandboxNetwork {
 }
 
 /// `sandbox.certificateMasking`：憑證遮罩。
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct SandboxCertificateMasking {
     /// 需遮罩的憑證檔路徑；在白名單網域請求時由出口 proxy 代換為真值。
     #[serde(default)]
     pub paths: Vec<PathBuf>,
+}
+
+impl Default for SandboxSettings {
+    fn default() -> Self {
+        SandboxSettings {
+            enabled: false,
+            filesystem: Default::default(),
+            network: Default::default(),
+            excluded_commands: vec![],
+            fail_if_unavailable: false,
+            os_sandbox_available: true,
+            allow_unsandboxed_commands: false,
+            certificate_masking: Default::default(),
+        }
+    }
 }

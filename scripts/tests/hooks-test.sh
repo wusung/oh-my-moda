@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/pr_policy.py py/pr_lib.py py/swe_facts.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/blocker_backport.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -333,6 +333,16 @@ expect deny "prompt 自己" $HP "$(bj "herdr agent prompt wD:p50 \"看 $R/handof
 expect allow "prompt 別人＋存在的交接單絕對路徑" $HP "$(bj "herdr agent prompt wD:pT \"Read $R/handoff/ZT-902-lead.md\"")" $ME
 expect deny "交接單相對路徑" $HP "$(bj 'herdr agent prompt wD:pT "Read handoff/ZT-902-lead.md"')" $ME
 expect deny "交接單絕對路徑但不存在" $HP "$(bj "herdr agent prompt wD:pT \"Read $R/handoff/ZT-999-nope.md\"")" $ME
+# 派工單 Task ID／REQ 核對（dispatch_check.py；2026-12-20 SA-121／SA-122 把 REQ 編號當 Task ID）
+printf '| ZT-930 | sa | x REQ：docs/requirements/sa/REQ-921-foo.md | Pending | M | lead | n |\n| ZT-921 | sa | y | Pending | M | lead | 依 REQ-912-bar.md |\n' >> "$R/oh-my-moda/docs/requirements/backlog.md"
+for t in ZT-921-swe-7 ZT-930-swe-7 ZT-955-swe-7 ZT-921-swe-ommd ZT-921-lead; do printf '**Task ID:** %s\n**To:** %s\n**Steps:** Read %s/oh-my-moda/docs/requirements/sa/REQ-921-foo.md（REQ-921）\n' "${t%%-swe*}" "${t#ZT-9[0-9][0-9]-}" "$R" > "$R/handoff/$t.md"; done
+expect deny "派工單 Task ID 用 REQ 編號（ZT-921 列記 REQ-912，單引用 REQ-921）" $HP "$(bj "herdr agent prompt wD:pT \"請執行 $R/handoff/ZT-921-swe-7.md\"")" $ME
+why "REQ 不符提示正確 Task ID" "ZT-930"
+expect allow "派工單 Task ID 與 REQ 相符" $HP "$(bj "herdr agent prompt wD:pT \"請執行 $R/handoff/ZT-930-swe-7.md\"")" $ME
+expect deny "派工單 Task ID 不在 backlog" $HP "$(bj "herdr agent prompt wD:pT \"請執行 $R/handoff/ZT-955-swe-7.md\"")" $ME
+why "不在 backlog" "不在 backlog"
+expect deny "swe-ommd 派工（pane send-text）REQ 不符" $HP "$(bj "herdr pane send-text wD:p88 \"請執行 $R/handoff/ZT-921-swe-ommd.md\" && herdr pane send-keys wD:p88 enter")" $ME
+expect allow "非派工單（To 非 swe）不核對" $HP "$(bj "herdr agent prompt wD:pT \"Read $R/handoff/ZT-921-lead.md\"")" $ME
 expect deny "送 coordinator 一般進度" $HP "$(bj 'herdr agent prompt wD:p12 "SA-040 完成"')" $ME
 expect allow "送 coordinator【回覆 coordinator】" $HP "$(bj 'herdr agent prompt wD:p12 "【回覆 coordinator】已查"')" $ME
 expect allow "送 coordinator【上報使用者】" $HP "$(bj 'herdr agent prompt wD:p12 "【上報使用者】需要權限"')" $ME
@@ -379,6 +389,14 @@ expect deny "swe 已達上限 2（非數字命名也算、swe-ommd 不算）時�
 why "理由列出名額" "2/2"
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t9=swe-ommd
 expect allow "swe=1（上限 2）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+# swe 編號撞號（2026-12-19：triage 手開 swe-20261768 撞 SA-089 的 tab／分支 → ORPHAN；scripts/py/swe_tab_label.py）
+set_tabs wD:t1=lead wD:t6=swe-6 wD:t9=swe-ommd
+expect deny "tab create 編號與開著的 tab 相同（swe-6）" $HP "$(bj 'herdr tab create --workspace wD --label swe-6 --cwd /tmp')" $ME
+why "撞號理由指向 swe-fix-start.sh" "swe-fix-start.sh"
+expect deny "tab create 編號屬其他 worktree 的分支（ZT-901-swe-5），--cwd 不在該 worktree" $HP "$(bj 'herdr tab create --workspace wD --label swe-5 --cwd=/tmp')" $ME
+why "撞號理由列出分支" "ZT-901-swe-5"
+expect deny "tab create 編號屬分支、未指定 --cwd" $HP "$(bj 'herdr tab create --workspace wD --label swe-5')" $ME
+expect allow "tab create 編號屬分支、--cwd 在該分支 worktree（lead 照 lifecycle §1 開工）" $HP "$(bj "herdr tab create --workspace wD --label swe-5 --cwd $WT/oh-my-moda")" $ME
 set_tabs "${DEFTABS[@]}"
 # 出版專用臨時 tab（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<數字>（上限 REL_CAP 2）、rel-triage／rel-pm（各 1）；與 swe 名額互不計入
 set_tabs wD:t1=lead wD:t9=swe-ommd
@@ -433,6 +451,8 @@ expect deny "C4 關 swe tab（fix 階段：批次驗證 FAIL 退回）、沒有�
 why "C4 理由含階段 fix" "階段 fix"
 git -C "$W6" diff main > "$R/handoff/backup/ZT-903/ZT-903.patch"; touch -d '+1 minute' "$R/handoff/backup/ZT-903/ZT-903.patch"
 expect allow "C4 fix 階段：備份比工作樹新 → 放行關 tab" $HP "$(bj 'herdr tab close wD:t6')" $ME
+rm -rf "$R/handoff/backup" "$R/handoff/ZT-903-verify-fail.md"; touch "$R/handoff/ZT-903-merge-platform.md"   # PR 紀錄比派工單新、無退回、無備份 → swe_facts wait
+expect allow "wait 階段（已開 task PR，無備份）→ 放行關 tab（同推進器規則 2，2026-12-20）" $HP "$(bj 'herdr tab close wD:t6')" $ME
 rm -rf "$R/handoff/backup" "$R/handoff/ZT-903-"*.md; g worktree remove --force "$W6"; set_tabs "${DEFTABS[@]}"
 W7=$R-wt/ZT-904-swe-7; g worktree add -q -b ZT-904-swe-7 "$W7" main; printf '# 派工\n**Task ID:** ZT-904\n\n## Reply\n結論：功能已在 main，無變更，請 Lead 裁決。\n' > "$R/handoff/ZT-904-swe-7.md"; set_tabs "${DEFTABS[@]}" wD:t7=swe-7
 expect allow "decide 階段（swe 回報無變更、0 commit、無改動）→ 放行關 tab 釋放名額（2026-12-14）" $HP "$(bj 'herdr tab close wD:t7')" $ME; rm -f "$R/handoff/ZT-904-"*.md; g worktree remove --force "$W7"; set_tabs "${DEFTABS[@]}"

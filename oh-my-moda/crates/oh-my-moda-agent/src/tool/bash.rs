@@ -3,11 +3,18 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::time::Duration;
-use tokio::time::timeout;
 use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
 
+mod proc_group;
+
 /// A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.
-pub struct BashTool;
+pub struct BashTool {
+    /// D-063：目前會話 id；設定時以 `Command::env` 匯出 `OMMD_SESSION_ID` 給子程序。
+    session_id: Option<String>,
+}
+
+/// D-063：子程序可讀到目前會話 id 的環境變數名稱（與 `ommd usage`、todowrite 一致）。
+pub const SESSION_ID_ENV: &str = "OMMD_SESSION_ID";
 
 /// Default timeout for bash commands, per NFL-001.01.
 const DEFAULT_BASH_TIMEOUT_SECS: u64 = 30;
@@ -35,18 +42,23 @@ fn bash_timeout_secs() -> u64 {
 
 impl BashTool {
     pub fn new() -> Self {
-        Self
+        Self { session_id: None }
+    }
+
+    /// D-063：綁定目前會話；子程序環境帶 `OMMD_SESSION_ID=<session_id>`。
+    pub fn with_session_id(session_id: impl Into<String>) -> Self {
+        Self { session_id: Some(session_id.into()) }
     }
 }
 
 #[async_trait]
 impl Tool for BashTool {
-    fn name(&self) -> &'static str {
-        "bash"
+    fn name(&self) -> String {
+        "bash".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management."
+    fn description(&self) -> String {
+        "A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.".to_string()
     }
 
     fn input_schema(&self) -> Value {
@@ -77,34 +89,28 @@ impl Tool for BashTool {
         // by the shell. The permission gate (deny/ask/allow) runs upstream in
         // the agent loop on the raw command string *before* this tool is
         // invoked, so shell interpretation here does not widen permissions.
-        // Note: the timeout applies to the `sh` process; grandchildren in
-        // the same process group are not killed on timeout (same practical
-        // behavior as before, where only the direct child was awaited).
+        // D-051: the command runs in its own process group; on timeout the
+        // whole tree (sh and grandchildren such as `cargo test`) is killed,
+        // matching Claude Code. See bash/proc_group.rs.
         // Default is 30 seconds per NFL-001.01; OMMD_BASH_TIMEOUT_SECS may
-        // override it (e.g. for cold `cargo build --workspace` runs). The
-        // default is unchanged.
-        // Use tokio's async Command so the timeout future can actually fire;
-        // std::process::Command::output() is a blocking call that would run to
-        // completion inside the async block and defeat the timeout.
-        // kill_on_drop(true): when the timeout fires, the direct child (`sh`)
-        // is killed. Grandchildren in the same process group are not killed
-        // (same practical limitation as before).
-        let output = timeout(Duration::from_secs(bash_timeout_secs()), async {
-            let mut cmd = tokio::process::Command::new("sh");
-            cmd.arg("-c")
-                .arg(command)
-                .kill_on_drop(true);
-            // 移除敏感憑證變數，避免 bash 子行程繼承完整環境並將
-            // API 金鑰外洩給模型或任務執行的 SHELL=/bin/bash。
-            for var in SENSITIVE_ENV_VARS {
-                cmd.env_remove(var);
-            }
-            // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
-            if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {
-                cmd.env("OMMD_SCRATCHPAD_DIR", dir);
-            }
-            cmd.output().await
-        }).await??;
+        // override it (e.g. for cold `cargo build --workspace` runs).
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.arg("-c").arg(command);
+        // 移除敏感憑證變數，避免 bash 子行程繼承完整環境並將
+        // API 金鑰外洩給模型或任務執行的 SHELL=/bin/bash。
+        for var in SENSITIVE_ENV_VARS {
+            cmd.env_remove(var);
+        }
+        // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
+        if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {
+            cmd.env("OMMD_SCRATCHPAD_DIR", dir);
+        }
+        // D-063：子程序 env 匯出目前會話 id（不改本行程環境）。
+        if let Some(id) = &self.session_id {
+            cmd.env(SESSION_ID_ENV, id);
+        }
+        let output =
+            proc_group::output_with_timeout(cmd, Duration::from_secs(bash_timeout_secs())).await?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);

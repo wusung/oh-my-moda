@@ -8,7 +8,7 @@ T=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ommd-ci-result-test.XXXXXX") || e
 trap 'rm -rf "$T"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 R=$T/repo; FX=$T/fx; FB=$T/bin; mkdir -p "$R/scripts" "$FX" "$FB"
-cp "$SRC/scripts/ci-result.sh" "$R/scripts/"
+cp "$SRC/scripts/ci-result.sh" "$R/scripts/"; mkdir -p "$R/scripts/py"; cp "$SRC/scripts/py/ci_log_parse.py" "$R/scripts/py/"
 g() { git -C "$R" -c user.name=t -c user.email=t@example.invalid "$@"; }
 g init -q -b main; for i in 1 2 3 4; do g commit -q --allow-empty -m "c$i"; done
 C2=$(g rev-parse HEAD~2); C3=$(g rev-parse HEAD~1); C4=$(g rev-parse HEAD)
@@ -121,6 +121,11 @@ ci --sha "$C4" --timeout 0; chk "build" '^CI FAIL 60 build ' 1
 reset; ci --sha "$C4" --timeout 0; chk "無 run" '^CI PENDING 無 run' 2
 runs "runs_$C4.json" "$(run 61 "$C4" completed push batch-x)"; jobs 61 cancelled skipped
 ci --sha "$C4" --timeout 0; chk "cancelled → ERROR" '^CI ERROR .*沒有 build／test 結果' 3
+echo "== 8b run 完成、lint failure 使 build-test cancelled → job=lint（不是 ERROR）；較舊 run 不被採用"
+runs "runs_$C4.json" "$(run 62 "$C4" completed push batch-x)" "$(run 63 "$C4" completed push batch-x "$M2")"; jobs 62 cancelled skipped failure; jobs 63 success success
+ci --sha "$C4" --timeout 0; chk "lint failure＋cancelled → job=lint" '^CI FAIL 62 job=lint$' 1
+jobs 62 cancelled skipped success success; ci --sha "$C4" --timeout 0; chk "沒有失敗 job 的 cancelled → 往較舊的 run 63" '^CI PASS 63$' 0
+has "SKIPRUN 標 62 無結果" 'SKIPRUN .*62=無結果'
 
 echo "== 9 --pr：fork PR → ERROR；本 repo PR 只取 pull_request"
 reset; echo '{"headRefOid":"'"$C4"'","headRefName":"batch-x","isCrossRepository":true}' > "$FX/pr_7.json"
@@ -227,6 +232,22 @@ lacks "nextest 段不算中止" '^ABORT '
 echo "== 14b 沒有標記的舊 log 照 libtest 解析（基準 run 可能是改版前的）"
 logf 130 '     Running unittests src/lib.rs (target/debug/deps/a-0123456789abcdef)' '        FAIL [   0.004s] a t::y' 'test t::x ... FAILED' 'test result: FAILED.' 'error: test failed, to rerun pass `-p a --lib`'
 ci --sha "$C4" --timeout 0; chk "無標記：只認 libtest 行" '^CI FAIL 130 tests=1 a::t::x$' 1
+
+echo "== 14c gh 對不上步驟：整個 job log 標 UNKNOWN STEP（真 log run 50623227639 節錄）→ 只取 ommd-ci 標記段、其後 grep 步驟重印的 FAIL 行不重算"
+reset; runs "runs_$C4.json" "$(run 140 "$C4" completed push batch-x)"; jobs 140 success failure
+cp "$SRC/scripts/tests/fixtures/ci-log-unknown-step-50623227639.txt" "$FX/log_140.txt"
+ci --sha "$C4" --timeout 0; chk "UNKNOWN STEP log：nextest 失敗 5 個（不是「測試編譯失敗？」）" '^CI FAIL 140 tests=5 ' 1
+for k in a_cli_default_is_32000 b_cli_claude_code_max_output_tokens d_cli_flag_wins_over_both_env_vars f_moda_claude_code_max_output_tokens_used f_moda_default_is_32000; do
+  has "UNKNOWN STEP 鍵 d060_max_tokens::$k" "^FAILED d060_max_tokens::$k\$"; done
+lacks "UNKNOWN STEP log 不算中止" '^ABORT '
+runs runs_main.json "$(run 141 "$C3" completed push main "$M1")"; jobs 141 success failure
+cp "$SRC/scripts/tests/fixtures/ci-log-unknown-step-50623906373.txt" "$FX/log_141.txt"   # 真基準 run（b4655e2c9，PR #522 誤判 BASE failed=0）
+ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "基準 log 也是 UNKNOWN STEP → 同一批失敗 NOREGRESS（不是 NEWFAIL 5）" '^CI NOREGRESS run=140 base=141 known=5$' 0
+has "基準 UNKNOWN STEP log 失敗集合＝5" '^BASE 141 failed=5$'
+{ cat "$FX/log_141.txt"; printf 'build-test\tUNKNOWN STEP\t2026-12-20T12:21:37.0000000Z %s\n' 'ommd-ci: nextest' '        FAIL [   0.010s] (9/9) oh-my-moda-cli::d061_new brand_new' 'ommd-ci: end nextest=100 doctest=0'; } > "$FX/log_140.txt"
+ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "PR log 多一個失敗（基準 UNKNOWN STEP）→ NEWFAIL 只列新增的" '^CI NEWFAIL 1 d061_new::brand_new run=140 base=141$' 1
+cp "$SRC/scripts/tests/fixtures/ci-log-unknown-step-50623906373.txt" "$FX/log_140.txt"
+ci --sha "$C4" --timeout 0; chk "run 50623906373 的 log 當 PR run 解析也是 tests=5" '^CI FAIL 140 tests=5 d060_max_tokens::a_cli_default_is_32000,' 1
 
 echo "== 15 ci-changes.sh（changes job）：只改文件 → code=false；scripts／deps 依路徑；出版分支、無基準、pr/ PR 的規則"
 CR=$T/chg; mkdir -p "$CR/scripts"; cp "$SRC/scripts/ci-changes.sh" "$SRC/scripts/ci-diff-base.sh" "$CR/scripts/"

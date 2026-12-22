@@ -1,8 +1,8 @@
 use crate::agent::Agent;
-use crate::subagent::{ForwardTarget, SubagentManager};
+use crate::subagent::{ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
 use crate::tool::Tool;
 use async_trait::async_trait;
-use oh_my_moda_model::moda::ModaModel;
+use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::traits::Model;
 use oh_my_moda_config::settings::Settings;
 use serde_json::{json, Value};
@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use anyhow::{Error, Result};
 
+mod parent_model;
+
 /// Tool for launching a new agent to handle complex, multi-step tasks.
 pub struct AgentTool {
     /// REQ-175 FR-175-11：注入後，subagent 的 `model` 參數須通過
@@ -18,8 +20,10 @@ pub struct AgentTool {
     settings: Option<Arc<Settings>>,
     /// Manager for creating and tracking subagents.
     subagent_manager: Arc<SubagentManager>,
-    /// Model used to execute the subagent's prompt.
-    model: Arc<dyn Model>,
+    /// Model used to execute the subagent's prompt. D-037：預設依 settings 建
+    /// `AnthropicModel`（與主 agent 同協定）；父 agent 每次 `run()` 以
+    /// `set_model` 同步成父 agent 當下的 model（含 `/model` 切換）。
+    model: Arc<Mutex<Arc<dyn Model>>>,
     /// REQ-071: forward subagent text/thinking blocks as assistant/user messages.
     forward_subagent_text: bool,
     /// REQ-071: forwards subagent events (with parent_tool_use_id) to the main sink.
@@ -28,11 +32,20 @@ pub struct AgentTool {
     parent_tool_use_id: Arc<Mutex<Option<String>>>,
 }
 
+/// D-037：subagent 預設 model——與 CLI `build_model` 相同的端點／憑證／模型名
+/// 來源，走 Anthropic Messages 協定（原 `ModaModel` 打 `/chat/completions`，
+/// 解析不到 Anthropic 回應，tool_use 被吞成空 output）。
+fn default_model(settings: &Settings) -> Arc<dyn Model> {
+    Arc::new(AnthropicModel::new(
+        settings.model_endpoint_or_default(),
+        settings.model_api_key(),
+        settings.model_name(),
+    ))
+}
+
 impl AgentTool {
     pub fn new(subagent_manager: Arc<SubagentManager>, settings: &Settings) -> Self {
-        let endpoint = settings.model_endpoint().unwrap_or_default();
-        let api_key = settings.model_api_key();
-        let model = Arc::new(ModaModel::new(endpoint, api_key));
+        let model = Arc::new(Mutex::new(default_model(&settings)));
         Self {
             settings: Some(Arc::new(settings.clone())),
             subagent_manager,
@@ -48,9 +61,7 @@ impl AgentTool {
         subagent_manager: Arc<SubagentManager>,
         settings: Arc<Settings>,
     ) -> Self {
-        let endpoint = settings.model_endpoint().unwrap_or_default();
-        let api_key = settings.model_api_key();
-        let model = Arc::new(ModaModel::new(endpoint, api_key));
+        let model = Arc::new(Mutex::new(default_model(&settings)));
         Self {
             settings: Some(settings.clone()),
             subagent_manager,
@@ -66,32 +77,31 @@ impl AgentTool {
         self.event_forwarder = Some(f);
     }
 
+    /// D-037：設定 subagent 使用的 model（父 agent `run()` 時同步）。
+    pub fn set_model(&self, model: Arc<dyn Model>) {
+        *self.model.lock().unwrap() = model;
+    }
+
     /// REQ-071: set the parent_tool_use_id before invoke.
     pub fn set_parent_tool_use_id(&self, id: String) {
         *self.parent_tool_use_id.lock().unwrap() = Some(id);
     }
 
-    /// REQ-071: `Tool` trait hook to configure forwarding from the CLI.
-    fn set_forward_subagent_text(
-        &mut self,
-        v: bool,
-        forwarder: Option<std::sync::Arc<dyn Fn(serde_json::Value) + Send + Sync>>,
-    ) {
-        self.forward_subagent_text = v;
-        if let Some(f) = forwarder {
-            self.event_forwarder = Some(f);
-        }
-    }
 }
 
 #[async_trait]
 impl Tool for AgentTool {
-    fn name(&self) -> &'static str {
-        "Agent"
+    fn name(&self) -> String {
+        "Agent".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Launch a new agent to handle complex, multi-step tasks. Each agent type has specific capabilities and tools available to it."
+    fn description(&self) -> String {
+        "Launch a new agent to handle complex, multi-step tasks. Each agent type has specific capabilities and tools available to it.".to_string()
+    }
+
+    /// 副本／Agent 工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
+    fn requires_permission(&self) -> bool {
+        false
     }
 
     fn input_schema(&self) -> Value {
@@ -108,8 +118,12 @@ impl Tool for AgentTool {
                 },
                 "subagent_type": {
                     "type": "string",
-                    "enum": ["fork", "claude", "claude-code-guide", "explore", "general-purpose", "plan", "statusline-setup"],
-                    "description": "The type of specialized agent to use for this task"
+                    // D-050：由實際登記清單產生（內建＋使用者自訂）。
+                    "enum": self.subagent_manager.agent_type_names(),
+                    "description": format!(
+                        "The type of specialized agent to use for this task (default: {})",
+                        DEFAULT_SUBAGENT_TYPE
+                    )
                 },
                 "model": {
                     "type": "string",
@@ -143,12 +157,12 @@ impl Tool for AgentTool {
 
         // Check subagent_type
         if let Some(subagent_type) = args.get("subagent_type").and_then(|v| v.as_str()) {
-            let valid_types = ["fork", "claude", "claude-code-guide", "explore", "general-purpose", "plan", "statusline-setup"];
-            if !valid_types.contains(&subagent_type) {
+            // D-050：與 schema enum 同一來源（SubagentManager 登記清單）。
+            if self.subagent_manager.get_agent_type(subagent_type).is_none() {
                 return Err(format!(
-                    "Invalid subagent_type: {}. Expected: 'fork' or one of [{}]",
+                    "Invalid subagent_type: {}. Expected one of [{}]",
                     subagent_type,
-                    valid_types.join(", ")
+                    self.subagent_manager.agent_type_names().join(", ")
                 ));
             }
         }
@@ -215,7 +229,7 @@ impl Tool for AgentTool {
         let subagent_type = args
             .get("subagent_type")
             .and_then(|v| v.as_str())
-            .unwrap_or("default")
+            .unwrap_or(DEFAULT_SUBAGENT_TYPE)
             .to_string();
 
         let parent_id = self.parent_tool_use_id.lock().unwrap().clone();
@@ -242,9 +256,14 @@ impl Tool for AgentTool {
 
             // Create a temporary agent to execute the subagent's prompt
             let settings = self.settings.as_ref().unwrap().clone();
-            let model = self.model.clone();
+            let model = self.model.lock().unwrap().clone();
             let mut exec_agent = Agent::new(model, settings);
+            // D-084：沿用工具的 subagent_manager（含自訂類型），否則
+            // set_default_agent_type 找不到自訂名稱就退回 "default"，並印
+            // fallback 警告到 stderr，自訂 agent 的 tools 限制也失效。
+            exec_agent.subagent_manager = self.subagent_manager.clone();
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
+            exec_agent.is_subagent = true;
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,
@@ -257,6 +276,8 @@ impl Tool for AgentTool {
                     if let Some(msg) = event.get_mut("message") {
                         msg["parent_tool_use_id"] = json!(parent);
                     }
+                    // SA-039：對標 Claude Code SDK 訊息，parent_tool_use_id 在事件頂層。
+                    event["parent_tool_use_id"] = json!(parent);
                     if let Some(f) = &forwarder {
                         f(event);
                     }
@@ -279,5 +300,19 @@ impl Tool for AgentTool {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    /// REQ-071／SA-039：`Tool` trait hook to configure forwarding from the CLI.
+    /// 必須實作在 `impl Tool` 內：CLI 透過 `&mut dyn Tool` 呼叫，放在 inherent
+    /// impl 會落到 trait 預設的 no-op，旗標永不生效。
+    fn set_forward_subagent_text(
+        &mut self,
+        v: bool,
+        forwarder: Option<std::sync::Arc<dyn Fn(serde_json::Value) + Send + Sync>>,
+    ) {
+        self.forward_subagent_text = v;
+        if let Some(f) = forwarder {
+            self.event_forwarder = Some(f);
+        }
     }
 }

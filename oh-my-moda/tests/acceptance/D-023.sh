@@ -7,7 +7,7 @@ skip() { echo "SKIP $1 $2"; }
 
 # 1 AC-200-01: pty 驅動互動 session，觸發一次 bash 工具（auto 模式）→ 輸出中**恰好一行**符合 `^● Bash(` 的標頭；不含「Manual 模式」字串；不含該指令第二行以後的內容。
 # Need to simulate interactive session with proper input
-out=$(printf "go\n/exit\n" | timeout 20 script -q --flush --command="$BIN --model NVIDIA-Nemotron-3-Super-120B-A12B --permission-prompts auto" /dev/null 2>&1 | head -30)
+out=$(printf "go\n/exit\n" | timeout 20 script -q --flush --command="$BIN --model NVIDIA-Nemotron-3-Super-120B-A12B --permission-mode bypassPermissions" /dev/null 2>&1 | head -30)
 echo "DEBUG OUTPUT FOR AC-200-01:" >&2
 echo "$out" >&2
 if echo "$out" | grep -q '^● Bash(' && ! echo "$out" | grep -q 'Manual 模式'; then
@@ -41,7 +41,7 @@ skip 4 "需要時間相關測試，原始碼證據：見 d023_interactive_tool_r
 skip 5 "需要兩個工具呼叫條件，原始碼證據：見 d023_interactive_tool_rendering.rs 測試"
 
 # 6 AC-200-06: `--print "<prompt>"` 的 stdout 與本 REQ 落地前逐位元組一致（既有 `--print` 測試維持綠燈）。
-out=$(timeout 20 "$BIN" --model NVIDIA-Nemotron-3-Super-120B-A12B --permission-prompts auto --print "test" </dev/null 2>&1 | head -20)
+out=$(timeout 20 "$BIN" --model NVIDIA-Nemotron-3-Super-120B-A12B --permission-mode bypassPermissions --print "test" </dev/null 2>&1 | head -20)
 if ! echo "$out" | grep -q '[●⎿]' && ! echo "$out" | grep -q $'\x1b'; then
   ok 6 "--print 輸出無 ●、⎿ 或 ANSI 轉義字元"
 else

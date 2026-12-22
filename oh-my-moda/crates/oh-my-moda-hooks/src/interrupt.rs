@@ -1,0 +1,109 @@
+//! `Interrupt` hook event。
+//!
+//! 當一個進行中的 turn 被中斷時觸發，並在事件 payload 中標明中斷來源：
+//! `person`（人）、`session`（另一個 session）、`system`（系統限制／逾時／安全機制）。
+//! 參照 REQ-109 FR-109-01～08。
+//!
+//! # Payload 欄位（stdin JSON）
+//! - `hook_event_name`: `"Interrupt"`
+//! - `session_id`: 當前 session 識別
+//! - `cwd`: 目前工作目錄
+//! - `source`: `{"type":"person","channel":?}` / `{"type":"session","source_session":...}` /
+//!   `{"type":"system","reason":...}`
+//! - `scratchpad_dir`: 選擇性（REQ-197-06(a) 對齊）
+//!
+//! # 決策協定（FR-109-07）
+//! `Interrupt` 預設不得改變中斷結果（中斷仍然發生）；hook 失敗只記錄錯誤到 stderr，
+//! 繼續完成中斷流程，不得因 hook 失敗而恢復已被中止的 turn。因此 `run_interrupt`
+//! 採 fail-open，一律回傳 `InterruptDecision::Allow`。
+
+use serde_json::{Value, json};
+use std::path::Path;
+
+use super::hook::{format_hook_failure, non_empty, run_hook_command, HookOutcome};
+
+/// 中斷來源（FR-109-03：person / session / system 三者之一；欄位名穩定並寫入文件）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InterruptSource {
+    /// 由人觸發（鍵盤 Esc、UI 按鈕、訊號等）。`channel` 為觸發管道，無法可靠取得時留空。
+    Person { channel: Option<String> },
+    /// 由另一個 session 停止。`source_session` 為來源 session 識別；不可得時使用 `"unknown"`。
+    Session { source_session: String },
+    /// 由系統中斷（逾時、政策、資源限制、關機等）。`reason` 為原因類別；分類不明時使用 `"unknown"`。
+    System { reason: String },
+}
+
+impl InterruptSource {
+    /// 將來源轉換為 payload 裡的 `source` 欄位（FR-109-03 可機器判讀）。
+    pub fn to_json_value(&self) -> Value {
+        match self {
+            InterruptSource::Person { channel } => {
+                json!({"type": "person", "channel": channel})
+            }
+            InterruptSource::Session { source_session } => {
+                json!({"type": "session", "source_session": source_session})
+            }
+            InterruptSource::System { reason } => {
+                json!({"type": "system", "reason": reason})
+            }
+        }
+    }
+}
+
+/// `Interrupt` hook 決策：中斷不可被攔截，僅允許（FR-109-07）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InterruptDecision {
+    /// 不阻斷也不恢復中斷；中斷照常發生。
+    Allow,
+}
+
+/// Hooks manager 的 `Interrupt` 分支。
+impl super::Hooks {
+    /// 執行所有註冊的 `Interrupt` hook（FR-109-01：支援與其他事件相同的 command 類型）。
+    ///
+    /// 失敗僅記錄警告到 stderr，不阻斷也不改變中斷結果（FR-109-07）。
+    pub async fn run_interrupt(
+        &self,
+        session_id: &str,
+        cwd: &str,
+        source: InterruptSource,
+        scratchpad_dir: Option<&Path>,
+    ) -> InterruptDecision {
+        let mut context = json!({
+            "hook_event_name": "Interrupt",
+            "session_id": session_id,
+            "cwd": cwd,
+            "source": source.to_json_value(),
+        });
+        if let Some(dir) = scratchpad_dir {
+            context["scratchpad_dir"] = json!(dir.to_string_lossy());
+        }
+        let Some(groups) = self.settings.hooks.hooks.get("Interrupt") else {
+            return InterruptDecision::Allow;
+        };
+        for group in groups {
+            for hook in &group.hooks {
+                match run_hook_command(hook, &context, false).await {
+                    HookOutcome::Success { .. } => {}
+                    HookOutcome::Exit2 { stderr } => {
+                        let detail = non_empty(stderr)
+                            .unwrap_or_else(|| "no stderr".to_string());
+                        eprintln!("warning: Interrupt hook exited 2: {detail}");
+                    }
+                    HookOutcome::Failed { code, stderr } => {
+                        let detail = non_empty(stderr)
+                            .unwrap_or_else(|| "no stderr".to_string());
+                        eprintln!(
+                            "warning: Interrupt hook failed: {}",
+                            format_hook_failure(code, &detail)
+                        );
+                    }
+                }
+            }
+        }
+        InterruptDecision::Allow
+    }
+}
+
+#[cfg(test)]
+mod tests;

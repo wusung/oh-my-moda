@@ -122,7 +122,7 @@ async fn test_plan_mode_readonly_and_nonreadonly() {
     let mock_model = MockModel {
         responses: vec![
             Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: "I'll use the bash tool to list files, then read a file.".to_string(),
                 tool_calls: vec![
                     ToolCall {
@@ -133,12 +133,12 @@ async fn test_plan_mode_readonly_and_nonreadonly() {
                     ToolCall {
                         id: "call_2".to_string(),
                         name: "read".to_string(),
-                        args: json!({ "path": "/tmp/test.txt" }),
+                        args: json!({ "path": "test.txt" }),
                     },
                 ],
             },
             Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: "I have completed the task.".to_string(),
                 tool_calls: Vec::new(),
             },
@@ -166,8 +166,8 @@ struct CountingTool {
 
 #[async_trait]
 impl Tool for CountingTool {
-    fn name(&self) -> &'static str { "bash" }
-    fn description(&self) -> &'static str { "Bash tool for testing" }
+    fn name(&self) -> String {  "bash".to_string() }
+    fn description(&self) -> String {  "Bash tool for testing".to_string() }
     fn input_schema(&self) -> Value {
         json!({ "type": "object", "properties": { "command": { "type": "string" } }, "required": ["command"] })
     }
@@ -186,8 +186,8 @@ struct CountingReadTool {
 
 #[async_trait]
 impl Tool for CountingReadTool {
-    fn name(&self) -> &'static str { "read" }
-    fn description(&self) -> &'static str { "Read tool for testing" }
+    fn name(&self) -> String {  "read".to_string() }
+    fn description(&self) -> String {  "Read tool for testing".to_string() }
     fn input_schema(&self) -> Value {
         json!({ "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] })
     }
@@ -218,7 +218,7 @@ impl Model for MockModel {
         } else {
             // Return a final generation with no tool calls if we run out of predefined responses
             Ok(Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: "I have completed the task.".to_string(),
                 tool_calls: Vec::new(),
             })
@@ -236,7 +236,7 @@ impl Model for MockModel {
         // For simplicity, we'll just convert our generate response to a stream
         let generation = self.generate(_prompt, _tools).await?;
         let stream = futures::stream::once(async move { Ok(GenerationChunk {
-            text: Some(generation.text),
+            thinking: None, text: Some(generation.text),
             tool_calls: Some(generation.tool_calls),
         }) });
         Ok(Box::pin(stream))

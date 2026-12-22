@@ -116,7 +116,7 @@ impl EnterWorktreeTool {
         print!("工作樹 '{}' 位於 .claude/worktrees/ 外部，是否允許進入？[y/N]: ", path.display());
         let _ = std::io::stdout().flush();
         let mut input = String::new();
-        match io::stdin().read_line(&mut input) {
+        match oh_my_moda_ui::stdin_gate::read_line(&mut input) {
             Ok(0) => Ok(false), // EOF
             Ok(_) => Ok(input.trim().to_ascii_lowercase() == "y"),
             Err(_) => Ok(false),
@@ -165,12 +165,12 @@ impl EnterWorktreeTool {
 
 #[async_trait]
 impl Tool for EnterWorktreeTool {
-    fn name(&self) -> &'static str {
-        "EnterWorktreeTool"
+    fn name(&self) -> String {
+        "EnterWorktreeTool".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Enter or create a git worktree. Provide `name` to create a new worktree under `.claude/worktrees/`, or `path` to switch to an existing worktree."
+    fn description(&self) -> String {
+        "Enter or create a git worktree. Provide `name` to create a new worktree under `.claude/worktrees/`, or `path` to switch to an existing worktree.".to_string()
     }
 
     fn input_schema(&self) -> Value {

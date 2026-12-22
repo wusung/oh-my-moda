@@ -2,15 +2,20 @@ use crate::*;
 
 mod agents;
 mod attach;
+pub(crate) mod daemon;
+mod identity;
 mod kill;
 mod list;
 mod logs;
-mod rm;
+mod process;
 mod respawn;
+mod rm;
 mod stop;
 mod store;
+#[cfg(test)]
+mod tests;
 
-pub(crate) use store::{BackgroundSessionStore, register_bg_session};
+pub(crate) use store::{BackgroundSessionStore, note_worker_conversation};
 
 /// Background session management subcommands (`ommd background <subcommand>`).
 /// Mirrors `claude agents`/`attach`/`logs`/`stop`/`kill`/`rm`/`respawn`
@@ -20,7 +25,7 @@ pub(crate) enum BackgroundCommands {
     /// List all background sessions (id, name, status, created, working directory).
     #[command(name = "agents")]
     Agents,
-    /// Attach the terminal to a background session (by short id, UUID or name).
+    /// Open a background session in this terminal: follow its output, then resume its conversation.
     Attach {
         /// Short id, UUID or name prefix of the session.
         id: String,
@@ -30,7 +35,7 @@ pub(crate) enum BackgroundCommands {
         /// Short id, UUID or name prefix of the session.
         id: String,
     },
-    /// Stop a background session (keeps its conversation; attach again later).
+    /// Stop a background session's process (keeps its conversation; attach again later).
     Stop {
         /// Short id, UUID or name prefix of the session.
         id: String,
@@ -40,12 +45,12 @@ pub(crate) enum BackgroundCommands {
         /// Short id, UUID or name prefix of the session.
         id: String,
     },
-    /// Remove a background session (only when it has stopped; conversation kept).
+    /// Remove a stopped or exited background session and its log (conversation kept).
     Rm {
         /// Short id, UUID or name prefix of the session.
         id: String,
     },
-    /// Respawn a background session with the current ommd version; --all respawns all.
+    /// Restart a background session's process with the current ommd; --all restarts all.
     Respawn {
         /// Short id, UUID or name prefix of the session; omitted means all with --all.
         #[arg(long = "all", action = clap::ArgAction::SetTrue)]

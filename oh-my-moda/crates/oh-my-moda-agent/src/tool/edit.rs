@@ -16,12 +16,12 @@ impl EditTool {
 
 #[async_trait]
 impl Tool for EditTool {
-    fn name(&self) -> &'static str {
-        "edit"
+    fn name(&self) -> String {
+        "edit".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Replace a specific string in a file with another string. Prefer over bash sed for precise text replacement."
+    fn description(&self) -> String {
+        "Replace a specific string in a file with another string. Prefer over bash sed for precise text replacement.".to_string()
     }
 
     fn input_schema(&self) -> Value {
@@ -56,25 +56,32 @@ impl Tool for EditTool {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'new_string' argument"))?;
 
-        // Check if file exists
-        if !Path::new(path).exists() {
-            return Err(anyhow::anyhow!("File does not exist: {}", path));
-        }
+        let path = Path::new(path);
 
-        // Read the file content
-        let content = fs::read_to_string(path)?;
+        // Check if file exists
+        if !path.exists() {
+            return Err(anyhow::anyhow!("File does not exist: {}", path.display()));
+        }
 
         if old_string.is_empty() {
             return Err(anyhow::anyhow!("'old_string' must not be empty"));
         }
 
+        // Read and normalize: strip BOM, unify line endings to \n.
+        let (content, has_crlf, bom) = read_normalized(path)?;
+
+        // old_string / new_string 與檔案內容做相同的換行正規化（AGENTS.md §4.1 B.2：
+        // 逐字複製 Read 輸出（含 \r\n）作為 old_string 時，仍須能比對成功）。
+        let old_string = normalize_line_endings(old_string);
+        let new_string = normalize_line_endings(new_string);
+
         // Count occurrences: 0 -> not found, >1 -> ambiguous (refuse to guess).
-        let occurrences = content.matches(old_string).count();
+        let occurrences = content.matches(&old_string).count();
         match occurrences {
             0 => Err(anyhow::anyhow!("String not found in file: {}", old_string)),
             1 => {
-                let updated = content.replacen(old_string, new_string, 1);
-                fs::write(path, updated)?;
+                let updated = content.replacen(&old_string, &new_string, 1);
+                write_preserving(path, &updated, has_crlf, bom.as_deref())?;
                 Ok(json!({ "success": true }))
             }
             n => Err(anyhow::anyhow!(
@@ -89,69 +96,77 @@ impl Tool for EditTool {
         self
     }
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
 
-    fn write_tmp(name: &str, content: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "ommd-edit-tool-test-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(name);
-        std::fs::write(&path, content).unwrap();
-        path
-    }
-
-    #[tokio::test]
-    async fn replaces_unique_occurrence() {
-        let path = write_tmp("unique.txt", "hello foo world");
-        let tool = EditTool::new();
-        let out = tool
-            .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar"}))
-            .await
-            .unwrap();
-        assert_eq!(out["success"], true);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "hello bar world");
-    }
-
-    #[tokio::test]
-    async fn missing_old_string_is_error() {
-        let path = write_tmp("missing.txt", "hello world");
-        let tool = EditTool::new();
-        let err = tool
-            .invoke(json!({"path": path.to_str().unwrap(), "old_string": "nope-xyz", "new_string": "bar"}))
-            .await
-            .expect_err("missing old_string must error");
-        assert!(err.to_string().contains("String not found"), "unexpected: {err}");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "hello world");
-    }
-
-    #[tokio::test]
-    async fn ambiguous_old_string_is_error() {
-        let path = write_tmp("dup.txt", "foo and foo");
-        let tool = EditTool::new();
-        let err = tool
-            .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar"}))
-            .await
-            .expect_err("ambiguous old_string must error");
-        assert!(err.to_string().contains("not unique"), "unexpected: {err}");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "foo and foo");
-    }
-
-    #[tokio::test]
-    async fn empty_old_string_is_error() {
-        let path = write_tmp("empty.txt", "abc");
-        let tool = EditTool::new();
-        let err = tool
-            .invoke(json!({"path": path.to_str().unwrap(), "old_string": "", "new_string": "x"}))
-            .await
-            .expect_err("empty old_string must error");
-        assert!(err.to_string().contains("must not be empty"), "unexpected: {err}");
-    }
+/// 讀取檔案並正規化：移除 BOM，將 \r\n/\r 統一為 \n。
+/// 回傳 (正規化後的內容，原始檔案是否使用 CRLF 換行，偵測到的 BOM 位元組)。
+fn read_normalized(path: &Path) -> anyhow::Result<(String, bool, Option<Vec<u8>>)> {
+    let bytes = fs::read(path)?;
+    let bom = detect_bom(&bytes);
+    let bytes = strip_bom(&bytes);
+    let content = String::from_utf8(bytes)?;
+    let has_crlf = content.contains("\r\n");
+    let content = content.replace("\r\n", "\n").replace('\r', "\n");
+    Ok((content, has_crlf, bom))
 }
+
+/// 偵測開頭的 BOM（UTF-8 / UTF-16 LE / UTF-16 BE），回傳 BOM 位元組；無則 None。
+fn detect_bom(bytes: &[u8]) -> Option<Vec<u8>> {
+    if bytes.len() >= 3 && bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        return Some(bytes[..3].to_vec());
+    }
+    if bytes.len() >= 2 && bytes.starts_with(&[0xFF, 0xFE]) {
+        return Some(bytes[..2].to_vec());
+    }
+    if bytes.len() >= 2 && bytes.starts_with(&[0xFE, 0xFF]) {
+        return Some(bytes[..2].to_vec());
+    }
+    None
+}
+
+/// 將換行正規化為 \n（\r\n 與 \r 皆轉 \n），供內容與 old_string / new_string 共用。
+fn normalize_line_endings(s: &str) -> String {
+    s.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// 將內容寫回檔案，保留原始換行風格（CRLF 檔案寫回 CRLF）與 BOM。
+fn write_preserving(
+    path: &Path,
+    content: &str,
+    has_crlf: bool,
+    bom: Option<&[u8]>,
+) -> anyhow::Result<()> {
+    let out = if has_crlf {
+        content.replace('\n', "\r\n")
+    } else {
+        content.to_string()
+    };
+    let mut out_bytes = Vec::new();
+    if let Some(b) = bom {
+        out_bytes.extend_from_slice(b);
+    }
+    out_bytes.extend_from_slice(out.as_bytes());
+    fs::write(path, out_bytes)?;
+    Ok(())
+}
+
+/// 移除開頭的 BOM（UTF-8 / UTF-16 LE / UTF-16 BE），回傳去 BOM 後的位元組。
+fn strip_bom(bytes: &[u8]) -> Vec<u8> {
+    if bytes.len() >= 3 && bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        return bytes[3..].to_vec();
+    }
+    if bytes.len() >= 2 && bytes.starts_with(&[0xFF, 0xFE]) {
+        return bytes[2..].to_vec();
+    }
+    if bytes.len() >= 2 && bytes.starts_with(&[0xFE, 0xFF]) {
+        return bytes[2..].to_vec();
+    }
+    bytes.to_vec()
+}
+
+#[cfg(test)]
+mod tests;
+
+
+
+
+

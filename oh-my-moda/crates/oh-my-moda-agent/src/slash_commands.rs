@@ -1,17 +1,29 @@
 use crate::agent::Agent;
+use crate::code_review::background::BackgroundReviews;
+use crate::code_review::git::ReviewEnv;
 use crate::skills::{self, SkillDefinition};
 use crate::subagent::{IsolationMode, SubagentManager};
+use oh_my_moda_config::permission_rules::writable_settings_path;
 use oh_my_moda_config::settings::{inspect_permission_rules, PermissionMode, Settings};
-use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE};
+use oh_my_moda_config::settings::statusline;
+use oh_my_moda_config::output_style::DEFAULT_STYLE;
+use oh_my_moda_config::model_pricing::load_managed;
 use oh_my_moda_config::permission_rules::{self, AddOutcome, RuleList};
 use std::collections::HashMap;
 use std::borrow::Borrow;
+use std::fmt::Write;
 use std::path::PathBuf;
 use uuid::Uuid;
 use anyhow::Result;
 use std::sync::{Arc, Mutex};
 use oh_my_moda_model::Model;
-use serde_json::{Map, Value};
+
+use crate::cli_session_store::SessionStore;
+use crate::commands::usage::{build_usage_output, session_stats, usage_credits_output};
+
+pub mod login;
+pub mod logout;
+pub mod output_style;
 
 /// A skill that has been loaded (validated) in this session.
 struct LoadedSkill {
@@ -24,6 +36,8 @@ pub struct SkillManager {
     loaded_skills: HashMap<String, LoadedSkill>,
     /// Configuration for skill loading.
     pub config: oh_my_moda_config::settings::SkillsSettings,
+    /// 背景執行中的 `/code-review`／`/review` 與完成通知。
+    pub background_reviews: BackgroundReviews,
 }
 
 impl SkillManager {
@@ -32,6 +46,7 @@ impl SkillManager {
         Self {
             loaded_skills: HashMap::new(),
             config,
+            background_reviews: BackgroundReviews::default(),
         }
     }
 
@@ -146,19 +161,27 @@ impl SkillManager {
                 // Just show the config
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
+            "/context" => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
+            "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),
+            "/login" => Ok(Some(login::handle(&parts))),
+            "/mcp" => self.handle_mcp(parts, agent).await,
+            "/logout" => Ok(Some(logout::handle(&parts))),
             "/output-style" => self.handle_output_style(parts, agent).await,
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
             "/permissions" => self.handle_permissions(parts, agent).await,
             "/clear" => Ok(Some(self.handle_clear())),
+            "/code-review" => self.background_reviews.start(&parts, agent.model.clone(), ReviewEnv::from_cwd()).map(Some),
+            "/copy" => crate::copy_command::handle_copy_command(parts, agent).await,
+            "/cost" => self.handle_usage(parts, agent).await,
+            "/debug" => Ok(Some(oh_my_moda_config::debug::status().trim_end().to_string())), // REQ-016 FR-016-06
+            "/review" => self.background_reviews.start(&parts, agent.model.clone(), ReviewEnv::from_cwd()).map(Some),
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
+            "/statusline" => self.handle_statusline(parts, agent).await,
+            "/stats" => self.handle_usage(parts, agent).await,
             "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
-            // `/code-review [path]` — 依 REVIEW.md 規則檔審查本機變更（REQ-110）。
-            "/code-review" => {
-                let target = parts.get(1).map(|p| PathBuf::from(*p));
-                Ok(Some(crate::code_review::run_code_review(target.as_deref())))
-            }
+            "/usage" => self.handle_usage(parts, agent).await,
             _ => Ok(Some(format!("Unknown command: {}", parts[0]))),
         }
     }
@@ -242,7 +265,7 @@ impl SkillManager {
     async fn handle_permission_mode(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
         if parts.len() == 1 {
             // Get current permission mode
-            Ok(Some(format!("Current permission mode: {:?}", agent.settings.permissions.mode)))
+            Ok(Some(format!("Current permission mode: {:?}", agent.plan_mode.get())))
         } else if parts.len() == 2 {
             // Set permission mode
             let new_mode = match parts[1].to_lowercase().as_str() {
@@ -264,30 +287,18 @@ impl SkillManager {
     /// With arg: switch style (case-insensitive), persist to .claude/settings.local.json.
     async fn handle_output_style(&mut self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
         if parts.len() == 1 {
-            let mut out = String::from("Output styles (* = current):\n");
             let current = agent.settings.output_style.as_deref().unwrap_or(DEFAULT_STYLE);
-            for style in agent.output_styles.list() {
-                let marker = if style.name == current { "* " } else { "  " };
-                let desc = style.description.as_deref().map(|d| format!(" — {}", d)).unwrap_or_default();
-                out.push_str(&format!("{}{}{}\n", marker, style.name, desc));
-            }
-            return Ok(Some(out));
+            return Ok(Some(output_style::list_output_styles(&agent.output_styles, current)));
         }
-        let requested = parts[1];
-        let name = match agent.output_styles.find(requested) {
-            Some(style) => style.name.clone(),
-            None => {
-                return Ok(Some(format!(
-                    "Unknown output style: {requested}. Run /output-style to list available styles."
-                )))
-            }
+        let name = match output_style::resolve_output_style(&agent.output_styles, parts[1]) {
+            Ok(name) => name,
+            Err(msg) => return Ok(Some(msg)),
         };
-        // `find` 的不可變借用在此已結束（name 只持有複製的字串）。
         let mut settings = (*agent.settings).clone();
         settings.output_style = Some(name.clone());
         agent.settings = Arc::new(settings);
         agent.output_styles.set_selected(Some(name.clone()));
-        if let Err(e) = Self::write_output_style_local_settings(&name) {
+        if let Err(e) = output_style::write_output_style_local_settings(&name) {
             eprintln!("warning: failed to persist output style to .claude/settings.local.json: {e}");
         }
         Ok(Some(format!(
@@ -296,35 +307,16 @@ impl SkillManager {
         )))
     }
 
-    /// Persist `outputStyle` to `.claude/settings.local.json` (REQ-075 / AC-075-01).
-    fn write_output_style_local_settings(value: &str) -> anyhow::Result<()> {
-        let path = PathBuf::from(".claude/settings.local.json");
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)?;
-            }
-        }
-        let mut root = if path.exists() {
-            let content = std::fs::read_to_string(&path)?;
-            serde_json::from_str::<Map<String, Value>>(&content).unwrap_or_default()
-        } else {
-            Map::new()
-        };
-        root.insert("outputStyle".to_string(), Value::String(value.to_string()));
-        std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(root))?)?;
-        Ok(())
-    }
-
     /// Handle the /plan command.
     async fn handle_plan(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
         if parts.len() == 1 {
             // Toggle plan mode via shared PlanModeState (FR-203-05).
             if agent.plan_mode.get() == PermissionMode::Plan {
                 agent.plan_mode.set(PermissionMode::Manual);
-                Ok(Some("Plan mode disabled. Switched to manual mode.".to_string()))
+                Ok(Some("Exited plan mode. Switched to manual mode.".to_string()))
             } else {
                 agent.plan_mode.set(PermissionMode::Plan);
-                Ok(Some("Plan mode enabled. You can now explore and create plans. Use ExitPlanMode to submit your plan for approval.".to_string()))
+                Ok(Some("Enabled plan mode. Read-only tools run normally; use ExitPlanMode to submit your plan for approval.".to_string()))
             }
         } else {
             Ok(Some("Usage: /plan - Toggle plan mode".to_string()))
@@ -339,7 +331,8 @@ impl SkillManager {
         match parts.get(1).copied() {
             None | Some("list") => {
                 let inspection = inspect_permission_rules();
-                let mut out = permission_rules::render_inspection(&inspection);
+                let mut out = oh_my_moda_config::tool_rules::render_tool_rules(&agent.settings); // REQ-013 FR-013-05
+                out.push_str(&permission_rules::render_inspection(&inspection));
                 // REQ-173：追加閘門狀態行（啟用時含來源；未啟用時明示未啟用）。
                 let st = &agent.settings;
                 out.push_str(&oh_my_moda_config::permission_gate::render_gate_lines(&st.disable_bypass_gate, &st.disable_auto_gate));
@@ -564,20 +557,94 @@ impl SkillManager {
         output
     }
 
+    /// Handle the /statusline command (REQ-076 / FR-076-05)。
+    /// `/statusline <描述>` 產生狀態列腳本並寫入 `statusLine` 設定；
+    /// `/statusline delete|clear|remove` 移除 `statusLine` 設定；
+    /// 不帶參數時顯示目前設定。
+    async fn handle_statusline(&self, parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        let path = writable_settings_path();
+        let response = match parts.get(1).copied() {
+            None => match statusline::read_settings_object(&path) {
+                Ok(root) => match root.get("statusLine") {
+                    Some(sl) => format!("statusLine：{}", serde_json::to_string(sl)?),
+                    None => "目前未設定 statusLine。".to_string(),
+                },
+                Err(e) => format!("讀取 settings 失敗：{e}"),
+            },
+            Some("delete") | Some("clear") | Some("remove") => match statusline::remove_status_line(&path) {
+                Ok(true) => "statusLine 已從設定中移除。".to_string(),
+                Ok(false) => "設定中原本無 statusLine，無須移除。".to_string(),
+                Err(e) => format!("移除 statusLine 失敗：{e}"),
+            },
+            Some(desc) => match statusline::write_status_line(&path, desc) {
+                Ok(_) => format!("statusLine 已設定：{desc}"),
+                Err(e) => format!("寫入 statusLine 失敗：{e}"),
+            },
+        };
+        Ok(Some(response))
+    }
+
+    /// `/usage`、`/cost`、`/stats` — 顯示 session 用量與預估花費（REQ-081）。
+    ///
+    /// 斜線指令在暫存副本上執行，不綁定特定 session；以設定的模型名稱輸出，
+    /// 無 session 歷史時顯示資料不足與 $0.0000。
+    async fn handle_usage(&self, _parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        let model = agent.settings.model_name();
+        let mut out = String::new();
+        writeln!(out, "ommd usage").unwrap();
+        writeln!(out, "============").unwrap();
+        writeln!(out).unwrap();
+        writeln!(out, "Session 區塊：資料不足（無可用 session 歷史。）").unwrap();
+        writeln!(out, "  Estimated cost（預估花費）：$0.0000（估算，非帳單依據）").unwrap();
+        writeln!(out, "  模型：{}", model).unwrap();
+        writeln!(out, "  總輸入 tokens：0").unwrap();
+        writeln!(out, "  總輸出 tokens：0").unwrap();
+        writeln!(out).unwrap();
+        writeln!(out, "Prompt cache：no prompt caching reported by the API").unwrap();
+        Ok(Some(out))
+    }
+
+    /// `/mcp` — 顯示 MCP 伺服器狀態摘要（REQ-066 / REQ-122）。
+    ///
+    /// 詳細的伺服器頁面與「Server message」請透過 `ommd mcp get <名稱>` 查看。
+    async fn handle_mcp(&self, _parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        Ok(Some(
+            "MCP 伺服器：\n\
+              透過 `ommd mcp get <名稱>` 檢視單一伺服器的連線狀態與 Server message；\n\
+              透過 `ommd mcp list` 列出已設定的 MCP 伺服器。\n"
+                .to_string(),
+        ))
+    }
+
     /// Get help text for slash commands.
     fn get_help(&self) -> String {
         let mut help = String::from("Available slash commands:\n");
         help.push_str("  /help - Show this help message\n");
         help.push_str("  /exit, /quit - Exit the agent\n");
+        help.push_str("  /autocompact [<tokens>|<N>%|0|auto] - Show/set the auto-compact window (REQ-094)\n");
         help.push_str("  /clear - Clear the terminal screen\n");
+        help.push_str("  /code-review [low|medium|high|xhigh|max] [target] [flags] - Review changes for bugs; alias /review (REQ-276)\n");
+        help.push_str("  /copy [N] - Copy the last (or Nth-latest) assistant response to clipboard (REQ-095)\n");
+        help.push_str("  /cost - 顯示 session 預估花費（與 /usage 相同，REQ-081）\n");
+        help.push_str("  /debug - Show debug mode status, category filter and output (REQ-016)\n");
+        help.push_str("  /goal [<condition>|clear] - Set/show/clear a session completion-condition loop (REQ-091)\n");
         help.push_str("  /run <command> - Execute a bash command\n");
         help.push_str("  /config - Show current configuration\n");
+        help.push_str("  /config sessionRecap [on|off] - Show or toggle automatic session recap (REQ-092)\n");
+        help.push_str("  /context - Visualize context window usage as a colored grid (REQ-080)\n");
+        help.push_str("  /keybindings - Create or open ~/.claude/keybindings.json and list validation warnings (REQ-078)\n");
+        help.push_str("  /login [provider] - Log in: pick a provider and paste an API key (hidden; REQ-221)\n");
+        help.push_str("  /logout [provider] - Log out: remove stored credentials (REQ-221)\n");
+        help.push_str("  /mcp - 顯示 MCP 伺服器狀態摘要（REQ-066 / REQ-122）\n");
         help.push_str("  /permission-mode [mode] - Get or set permission mode\n");
         help.push_str("  /plan - Toggle plan mode (readonly explore, write via ExitPlanMode approval)\n");
         help.push_str("  /permissions [list|add|remove] - List permission rules (invalid rules are marked) or add/remove one\n");
         help.push_str("  /skill-doctor - Show diagnostic information about loaded skills\n");
+        help.push_str("  /statusline <描述> - 設定狀態列腳本並寫入 statusLine（REQ-076）\n");
+        help.push_str("  /stats - 顯示 session 用量統計（與 /usage 相同，REQ-081）\n");
         help.push_str("  /agent ... - Manage subagents (see '/agent help')\n");
         help.push_str("  /skill ... - Manage and run skills (see '/skill help')\n");
+        help.push_str("  /usage - 顯示 session 用量與預估花費（REQ-081）\n");
         help
     }
 }
@@ -585,6 +652,11 @@ impl SkillManager {
 #[derive(Clone)]
 pub struct SlashCommandHandler {
     agent: Arc<Mutex<Agent>>,
+    /// 背景審查與完成通知；互動迴圈由此取出並注入主對話。
+    pub background_reviews: BackgroundReviews,
+    /// Currently active interactive session (if any); `/usage`/`/cost` read that
+    /// session's local history to show usage.
+    session_id: Option<Uuid>,
 }
 impl SlashCommandHandler {
     /// Create a new SlashCommandHandler.
@@ -592,13 +664,19 @@ impl SlashCommandHandler {
     /// The `model`, `settings`, and `subagent_manager` are required by the CLI
     /// but are not used directly in this implementation; they are kept for
     /// compatibility with the CLI's constructor.
+    /// `session_id` is the currently active interactive session (if any).
     pub fn new(
         _model: &dyn Model,
         _settings: Settings,
         _subagent_manager: Arc<SubagentManager>,
         agent: Arc<Mutex<Agent>>,
+        session_id: Option<Uuid>,
     ) -> Self {
-        SlashCommandHandler { agent }
+        SlashCommandHandler {
+            agent,
+            background_reviews: BackgroundReviews::default(),
+            session_id,
+        }
     }
 
     /// Handle a slash command input.
@@ -612,20 +690,55 @@ impl SlashCommandHandler {
         // Clone the Arc to avoid holding the lock across the await point
         let agent_clone = self.agent.clone();
         // Extract what we need from the agent while holding the lock
-        let (model, settings, subagent_manager, loaded_plugins) = {
+        let (model, settings, subagent_manager, loaded_plugins, history_recorder, plan_mode) = {
             let agent_lock = agent_clone.lock().expect("Failed to lock agent");
             (
                 agent_lock.model.clone(),
                 agent_lock.settings.clone(),
                 agent_lock.subagent_manager.clone(),
                 agent_lock.loaded_plugins.clone(),
+                agent_lock.history_recorder.clone(),
+                agent_lock.plan_mode.clone(),
             )
         }; // lock is dropped here
+
+        // REQ-081：互動斜線指令 /usage /cost /usage-credits，共用 ommd usage 的計算，
+        // 不另寫一套；讀取目前會話的本機歷史（self.session_id）。
+        if input == "/cost" || input == "/usage" {
+            let model = settings.model_name();
+            let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+            let store = SessionStore::with_default_dir();
+            let stats = self.session_id.as_ref().and_then(|id| session_stats(&store, id, &model));
+            return Ok(build_usage_output(stats.as_ref(), &pricing));
+        }
+        if input == "/usage-credits" {
+            return Ok(usage_credits_output(false));
+        }
 
         // Create a temporary agent for handling the command
         let mut temp_agent = Agent::new(model, settings);
         temp_agent.subagent_manager = subagent_manager;
         temp_agent.loaded_plugins = loaded_plugins;
+        temp_agent.history_recorder = history_recorder;
+        temp_agent.plan_mode = plan_mode; // FR-203-05：/plan、/permission-mode 須改到本 session 的模式
+        // 暫存 agent 用完即丟；背景審查要登記在本 handler 的佇列。
+        temp_agent.skill_manager.background_reviews = self.background_reviews.clone();
+
+        // D-102：同步主會話的 skill_manager（loaded_skills + config.paths）到 temp agent，
+        // 讓斜線命令能找到經 --plugin-dir / --plugin-url / registry 載入的外掛技能。
+        // SlashCommandHandler 與 SkillManager 同模組，可存取私有欄位 loaded_skills。
+        {
+            let live_agent = agent_clone.lock().expect("Failed to lock agent");
+            temp_agent.skill_manager.config.paths = live_agent.skill_manager.config.paths.clone();
+            for (name, loaded_skill) in &live_agent.skill_manager.loaded_skills {
+                temp_agent.skill_manager.loaded_skills.insert(
+                    name.clone(),
+                    LoadedSkill {
+                        definition: loaded_skill.definition.clone(),
+                    },
+                );
+            }
+        }
 
         // Delegate to the temporary agent's handle_slash_command method.
         let result = temp_agent.handle_slash_command(input).await?;

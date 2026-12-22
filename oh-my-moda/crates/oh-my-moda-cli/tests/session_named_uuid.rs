@@ -11,23 +11,27 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const PLACEHOLDER: &str = "00000000-0000-0000-0000-000000000001";
 
 struct Fixture {
+    _base: TempDir,
     home: PathBuf,
     sessions: PathBuf,
     cwd: PathBuf,
 }
 
 fn fixture(tag: &str) -> Fixture {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let base = std::env::temp_dir().join(format!("ommd-d022-{tag}-{}-{nanos}", std::process::id()));
-    let fx = Fixture { home: base.join("home"), sessions: base.join("sessions"), cwd: base.join("cwd") };
+    let base = tempfile::Builder::new()
+        .prefix(&format!("ommd-d022-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir");
+    let home = base.path().join("home");
+    let sessions = base.path().join("sessions");
+    let cwd = base.path().join("cwd");
+    let fx = Fixture { _base: base, home, sessions, cwd };
     for d in [&fx.home, &fx.sessions, &fx.cwd] {
         std::fs::create_dir_all(d).unwrap();
     }
@@ -58,10 +62,19 @@ fn start_mock() -> (u16, Arc<Mutex<Vec<String>>>) {
                         .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
                         .unwrap_or(0);
                     if buf.len() >= pos + 4 + cl {
+                        if buf.starts_with(b"GET ") {
+                            break;
+                        }
                         reqs.lock().unwrap().push(String::from_utf8_lossy(&buf[pos + 4..]).to_string());
                         break;
                     }
                 }
+            }
+            if buf.starts_with(b"GET ") {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
             }
             let body = serde_json::json!({
                 "id": "msg_mock", "type": "message", "role": "assistant", "model": "mock",
@@ -87,6 +100,7 @@ fn run(fx: &Fixture, args: &[&str]) -> (Output, Arc<Mutex<Vec<String>>>) {
         .env("OMMD_SESSIONS_DIR", &fx.sessions)
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")
@@ -165,8 +179,10 @@ fn continue_selects_named_session() {
 #[test]
 fn legacy_placeholder_record_stays_resumable() {
     let fx = fixture("legacy");
+    // REQ-176：時間戳須在保留期內，否則啟動 sweep 會依 cleanupPeriodDays 刪掉此 record。
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     let legacy = serde_json::json!({
-        "id": PLACEHOLDER, "created_unix": 1, "last_used_unix": 1, "runs": 1,
+        "id": PLACEHOLDER, "created_unix": now, "last_used_unix": now, "runs": 1,
         "pr": null, "name": "legacy", "cwd": fx.cwd.to_string_lossy()
     });
     let legacy_path = fx.sessions.join(format!("{PLACEHOLDER}.json"));

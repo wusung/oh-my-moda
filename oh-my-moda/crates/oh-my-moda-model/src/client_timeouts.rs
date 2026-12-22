@@ -1,0 +1,123 @@
+//! D-033：模型 HTTP client 的逾時設定。
+//!
+//! 取代 80ddbf6ef 的 `Client::builder().timeout(30s)`。reqwest 的 `.timeout()`
+//! 是整個請求的總時限（連線到本體讀完），會切斷 30 秒以上才回的非串流請求
+//! （例：`ommd auto-mode critique`）與持續輸出中的串流。改用：
+//! - `connect_timeout`：連不上就快速失敗；
+//! - `read_timeout`：閒置逾時，兩次讀取之間（含等待回應標頭）沒有資料才逾時，
+//!   保留 80ddbf6ef 的目的（後端卡住時不無限等待），但不切斷持續輸出的回應。
+
+use reqwest::Client;
+use std::time::Duration;
+
+/// 連線逾時預設值（秒）：本機／內網端點正常連線遠低於此值。
+pub const DEFAULT_CONNECT_TIMEOUT_SECS: u64 = 10;
+/// 閒置讀取逾時預設值（秒）：模型在產生第一個 token 前可能思考很久，
+/// 120 秒足以涵蓋長回應的首包延遲，又能在後端卡死時結束。
+pub const DEFAULT_READ_TIMEOUT_SECS: u64 = 120;
+/// 覆寫連線逾時（秒，正整數）的環境變數。
+pub const CONNECT_TIMEOUT_ENV: &str = "OMMD_MODEL_CONNECT_TIMEOUT_SECS";
+/// 覆寫閒置讀取逾時（秒，正整數）的環境變數。
+pub const READ_TIMEOUT_ENV: &str = "OMMD_MODEL_READ_TIMEOUT_SECS";
+
+/// 模型 client 的連線／閒置讀取逾時。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClientTimeouts {
+    pub connect: Duration,
+    pub read: Duration,
+}
+
+impl Default for ClientTimeouts {
+    fn default() -> Self {
+        Self {
+            connect: Duration::from_secs(DEFAULT_CONNECT_TIMEOUT_SECS),
+            read: Duration::from_secs(DEFAULT_READ_TIMEOUT_SECS),
+        }
+    }
+}
+
+impl ClientTimeouts {
+    /// 預設值，`OMMD_MODEL_CONNECT_TIMEOUT_SECS`／`OMMD_MODEL_READ_TIMEOUT_SECS`
+    /// 設為正整數時覆寫；其他值（空、0、非數字）忽略。
+    pub fn from_env() -> Self {
+        let d = Self::default();
+        Self {
+            connect: env_secs(CONNECT_TIMEOUT_ENV).unwrap_or(d.connect),
+            read: env_secs(READ_TIMEOUT_ENV).unwrap_or(d.read),
+        }
+    }
+
+    /// 建立不設總時限、只設連線與閒置讀取逾時的 client。
+    pub fn build_client(&self) -> Client {
+        crate::tls::client_builder()
+            .connect_timeout(self.connect)
+            .read_timeout(self.read)
+            .build()
+            .expect("reqwest client with connect/read timeouts should build")
+    }
+
+    /// 把 reqwest 錯誤轉成可區分「連線逾時」與「讀取逾時」的訊息，
+    /// 並把 error source 鏈逐層揭露（走訪 `std::error::Error::source`），讓 TLS 原因
+    ///（`certificate is not a CA`、`not valid for this usage`）與憑證 subject 可見，
+    /// 不只顯示最外層的泛用連線錯誤。
+    /// `action` 例：`request to`、`failed to read stream from`。
+    pub fn describe(&self, action: &str, host: &str, e: &reqwest::Error) -> anyhow::Error {
+        if e.is_timeout() && e.is_connect() {
+            anyhow::anyhow!(
+                "{} {} failed: connect timeout after {}s ({}): {}",
+                action,
+                host,
+                self.connect.as_secs(),
+                CONNECT_TIMEOUT_ENV,
+                error_chain(e)
+            )
+        } else if e.is_timeout() {
+            anyhow::anyhow!(
+                "{} {} failed: read timeout, no data for {}s ({}): {}",
+                action,
+                host,
+                self.read.as_secs(),
+                READ_TIMEOUT_ENV,
+                error_chain(e)
+            )
+        } else {
+            anyhow::anyhow!("{} {} failed: {}", action, host, error_chain(e))
+        }
+    }
+
+    /// 讀取／解析非串流回應本體失敗：逾時沿用 [`Self::describe`]，其他視為解析錯誤。
+    pub fn describe_body(&self, host: &str, e: &reqwest::Error) -> anyhow::Error {
+        if e.is_timeout() {
+            self.describe("response read from", host, e)
+        } else {
+            anyhow::anyhow!("failed to parse response from {}: {}", host, e)
+        }
+    }
+}
+
+fn env_secs(name: &str) -> Option<Duration> {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|&n| n >= 1)
+        .map(Duration::from_secs)
+}
+
+/// 走訪錯誤的 source 鏈，從最外層到最內層，以「 <- 」連接。
+/// 讓 TLS 拒絕原因（`certificate is not a CA`、`not valid for this usage`）
+/// 與憑證 subject 隨最外層的泛用連線錯誤一起揭露。
+pub(crate) fn error_chain(e: &dyn std::error::Error) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let mut cur: &dyn std::error::Error = e;
+    loop {
+        parts.push(cur.to_string());
+        match cur.source() {
+            Some(src) => cur = src,
+            None => break,
+        }
+    }
+    parts.join(" <- ")
+}
+
+#[cfg(test)]
+mod tests;

@@ -6,7 +6,7 @@
 #   SKIP    名稱不是 ^[A-Za-z0-9._-]+$（含 |、空白、換行…）→ 一律不處理，只列出
 #   KEEP    develop、release-v*／hotfix-v*（release.sh）、batch-*（批次腳本）、*-backport-v*（backport-register.sh 登記，release.sh 合併）、
 #           release/*・hotfix/* 分支；HEAD 在 main 上但沒有證據顯示分支有自己的 commit（剛派工、尚未 commit）；未合入但最後修改 6～24 小時；可刪但沒有 target/
-#   ACTIVE  不動：herdr pane 或任何行程的 cwd 在其中；有未提交改動、未追蹤檔或 gitignored 檔（oh-my-moda/target、oh-my-moda/Cargo.lock 除外）或 git status 失敗；
+#   ACTIVE  不動：herdr pane 或任何行程的 cwd 在其中；有未提交改動、未追蹤檔或 gitignored 檔（oh-my-moda/target、oh-my-moda/Cargo.lock、scripts/{py,tests}/__pycache__ 除外）或 git status 失敗；
 #           分支本身有開著的 PR；分支在進行中的批次（handoff/BATCH-<id>-platform.md 而 main 沒有 docs/batches/<id>.md，或 batch-<id> PR 仍開著）；
 #           合併單未結（分支未合入 main、合併單對應本 worktree；*-swe-ommd 試跑的合併單不進批次，不算）；verify-fail 未結；
 #           派工／fix／redo 單（handoff/<TaskID>-swe*.md）指向本 worktree 或分支、比分支最新 commit 新且 backlog 該任務不是 Done；最後修改 < 6 小時
@@ -15,6 +15,8 @@
 #   STALE   未合入、乾淨、非 ACTIVE、最後修改 > 24 小時 → 只刪 <worktree>/oh-my-moda/target（保留原始碼與分支）
 #   ORPHAN  oh-my-moda-wt/ 下的目錄不在 git worktree list → 只列出（不明目錄交 coordinator 決定）；
 #           git 標 prunable（目錄已不存在）且路徑在 oh-my-moda-wt/ 下 → --apply 以 git worktree remove 個別清掉登記（不用全域 prune）
+#   SWEOMMD *-swe-ommd（非 prunable）不走上面分類，交 scripts/py/wt_sweommd.py（lead 2026-12-20）：留 swe-ommd tab 所在＋最近修改 2 個，
+#           pane／行程 cwd 或開著 PR 的不動，其餘有改動／領先 main 先備份到 handoff/backup/swe-ommd/<名稱>/ 再 remove＋branch -D（輸出 SWEOMMD 行）
 # 判準與 lib-roles.sh 一致（batch_open：BATCH 單＋main 無報告；mr_wt：合併單 **Worktree:** 欄優先，其次 <TaskID>-* 非 swe-ommd，最後 swe-ommd；
 #   backlog_status 同一正規式）。不直接 source lib-roles.sh：它寫死 ROOT、source 時會在真 repo 建目錄，無法在拋棄式 repo 測試。
 # 「最後修改」＝max(HEAD commit 時間、worktree reflog 最後一筆的時間戳、target/ 與 .git 以外檔案的 mtime)；不用 reflog 檔 mtime（gc 會整批改寫）。
@@ -114,10 +116,10 @@ safe_target() { # 回傳嚴格合法的 target 路徑，否則失敗
   t=$w/oh-my-moda/target
   [ -d "$t" ] && [ ! -L "$t" ] && [ "$(realpath -e -- "$t" 2>/dev/null)" = "$WTD/$name/oh-my-moda/target" ] || return 1
   echo "$t"; }
-# 未提交改動＋未追蹤＋gitignored（建置產物 oh-my-moda/target/、cargo 產生的 oh-my-moda/Cargo.lock 除外）；輸出空＝乾淨，ERR＝git 失敗
+# 未提交改動＋未追蹤＋gitignored（建置產物 oh-my-moda/target/、cargo 產生的 oh-my-moda/Cargo.lock、python 的 scripts/{py,tests}/__pycache__/ 除外，2026-12-20）；輸出空＝乾淨，ERR＝git 失敗
 dirty() { local s m i
   s=$(git -C "$1" status --porcelain --ignored 2>/dev/null) || { echo ERR; return; }
-  s=$(grep -vxE '!! oh-my-moda/(target/?|Cargo\.lock)' <<<"$s" | grep .)   # target 為符號連結時沒有結尾 /：交給 safe_target 拒絕
+  s=$(grep -vxE '!! (oh-my-moda/(target/?|Cargo\.lock)|scripts/(py|tests)/__pycache__/)' <<<"$s" | grep .)   # target 為符號連結時沒有結尾 /：交給 safe_target 拒絕
   [ -n "$s" ] || return 0
   m=$(grep -vc '^!!' <<<"$s"); i=$(grep '^!!' <<<"$s" | head -3 | cut -c4- | tr '\n' ' ')
   if [ "$m" -gt 0 ]; then echo "有 $m 個未提交改動／未追蹤檔"; else echo "有 gitignored 檔：${i% }"; fi; }
@@ -202,6 +204,7 @@ handle() {
   REG[$W]=1
   case "$W" in "$WTD"/*) ;; *) return ;; esac   # 只處理 oh-my-moda-wt/ 下（主 tree 與其他位置的 worktree 不碰）
   if [[ "${W#"$WTD"/}" == */* ]]; then out KEEP "$W" "$BR" 0 "不是 $WTD 的直接子目錄，不處理"; CNT[KEEP]=$((CNT[KEEP] + 1)); return; fi
+  [ -z "$PR" ] && [[ "$W" == *-swe-ommd ]] && return   # SWEOMMD：交 wt_sweommd.py
   classify "$W" "$BR" "$PR"
   CNT[$C_CLS]=$((CNT[$C_CLS] + 1)); out "$C_CLS" "$W" "$BR" "$C_SZ" "$C_REASON"
   case "$C_CLS" in
@@ -224,6 +227,8 @@ for d in "$WTD"/*/; do
   CNT[ORPHAN]=$((CNT[ORPHAN] + 1)); out ORPHAN "$d" - "$(size_b "$d")" "目錄不在 git worktree list（不明目錄，不刪，交 coordinator 決定）"
 done
 echo "KEEP-TOTAL ${CNT[KEEP]} SKIP-TOTAL ${CNT[SKIP]}"
+SWA=(); [ $APPLY = 1 ] && SWA=(--apply)
+python3 -I "$(dirname "$0")/py/wt_sweommd.py" --root "$ROOT" --wtd "$WTD" --now "$NOW" "${SWA[@]}"; SWRC=$?
 gb() { awk -v b="$1" 'BEGIN{printf "%.1f", b/1073741824}'; }
 
 # ── 執行 ─────────────────────────────────────────────────────────────
@@ -259,6 +264,6 @@ for i in "${!A_KIND[@]}"; do
       if g worktree remove -- "${W:?}" >/dev/null 2>&1; then dp=$((dp + 1)); echo "DO worktree remove（清登記）$W"; else skip "$W" "清登記失敗"; fi ;;
   esac
 done
-res=DONE; [ $sk -gt 0 ] && res=PARTIAL
+res=DONE; { [ $sk -gt 0 ] || [ $SWRC != 0 ]; } && res=PARTIAL
 echo "WT-CLEANUP $res merged=$dm stale=$ds pruned=$dp skipped=$sk active=${CNT[ACTIVE]} orphan=${CNT[ORPHAN]} freed=$(gb $done_b)GB"
-[ $sk = 0 ]
+[ $sk = 0 ] && [ $SWRC = 0 ]

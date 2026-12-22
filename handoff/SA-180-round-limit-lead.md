@@ -171,3 +171,8 @@ PR #186 已確認 lead 裁決為「續做（修到好），不排除、不作廢
 - `ls handoff/archive | grep SA-180` → `SA-180-merge-platform-pr186.md`（PR 紀錄已存在）
 
 **裁決完成：** 2026-12-17
+
+## 退回第 4 次（head 3fe6ab9470004c67d53cb1623e83e69f07957b1d）
+**來源：** 推進器：分支 `SA-180-swe-20261669` 的 PR #302 第 4 次退回：merge-guard FAIL
+**先前退回的 head：** 187d85e81689、41803dec90d5、eb279eaa6824（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

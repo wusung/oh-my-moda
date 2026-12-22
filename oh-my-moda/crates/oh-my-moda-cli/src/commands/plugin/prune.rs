@@ -9,13 +9,13 @@ pub(crate) fn run(yes: bool, args: &Args, mcp_config: &McpConfig) {
         println!("Would prompt for confirmation before pruning (use --yes to skip)");
     }
 
-    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
     let mut agent = Agent::new(Arc::new(ModaModel::new(
         settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
         settings.model_api_key()
-    )), settings.clone());
+    ).with_default_model(settings.resolved_model())), settings.clone());
 
     // Register basic tools
     agent.register_tool(BashTool::new());

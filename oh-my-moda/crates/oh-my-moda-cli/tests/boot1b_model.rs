@@ -7,23 +7,17 @@ use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(60);
 const MODELS_BODY: &str = r#"{"data":[{"id":"moda"},{"id":"alpha-model"},{"id":"beta-model"}]}"#;
 
-fn isolated_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-boot1b-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-boot1b-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 struct MockHandle {
@@ -116,12 +110,12 @@ fn base_command(tag: &str, base_url: &str) -> Command {
     let home = isolated_dir(&format!("{tag}-home"));
     let sessions = isolated_dir(&format!("{tag}-sessions"));
     let mut cmd = Command::new(BIN);
-    cmd.env("HOME", &home)
-        .env("OMMD_SESSIONS_DIR", &sessions)
+    cmd.env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
         .env("OMMD_BASE_URL", base_url)
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")
-        .env_remove("OMMD_MODEL")
+        .env("OMMD_MODEL", "moda") // D-064: no implicit default model
         .env_remove("OMMD_SETTINGS_FILE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

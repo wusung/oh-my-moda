@@ -33,12 +33,17 @@ impl CreateSubagentTool {
 
 #[async_trait]
 impl Tool for CreateSubagentTool {
-    fn name(&self) -> &'static str {
-        "create_subagent"
+    fn name(&self) -> String {
+        "create_subagent".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Create a background subagent of the given agent type. Returns the subagent UUID."
+    fn description(&self) -> String {
+        "Create a background subagent of the given agent type. Returns the subagent UUID.".to_string()
+    }
+
+    /// 副本管理工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
+    fn requires_permission(&self) -> bool {
+        false
     }
 
     fn input_schema(&self) -> Value {
@@ -94,12 +99,17 @@ impl ListSubagentsTool {
 
 #[async_trait]
 impl Tool for ListSubagentsTool {
-    fn name(&self) -> &'static str {
-        "list_subagents"
+    fn name(&self) -> String {
+        "list_subagents".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "List all active (non-terminated) subagents. Returns an array of subagents with id, agent_type, isolation and status."
+    fn description(&self) -> String {
+        "List all active (non-terminated) subagents. Returns an array of subagents with id, agent_type, isolation and status.".to_string()
+    }
+
+    /// 副本管理工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
+    fn requires_permission(&self) -> bool {
+        false
     }
 
     fn input_schema(&self) -> Value {
@@ -141,12 +151,17 @@ impl GetSubagentTool {
 
 #[async_trait]
 impl Tool for GetSubagentTool {
-    fn name(&self) -> &'static str {
-        "get_subagent"
+    fn name(&self) -> String {
+        "get_subagent".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Get the status of a specific subagent by UUID, including its received messages."
+    fn description(&self) -> String {
+        "Get the status of a specific subagent by UUID, including its received messages.".to_string()
+    }
+
+    /// 副本管理工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
+    fn requires_permission(&self) -> bool {
+        false
     }
 
     fn input_schema(&self) -> Value {
@@ -200,12 +215,17 @@ impl TerminateSubagentTool {
 
 #[async_trait]
 impl Tool for TerminateSubagentTool {
-    fn name(&self) -> &'static str {
-        "terminate_subagent"
+    fn name(&self) -> String {
+        "terminate_subagent".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Terminate a specific subagent by UUID. The subagent is marked as terminated and will no longer be listed as active."
+    fn description(&self) -> String {
+        "Terminate a specific subagent by UUID. The subagent is marked as terminated and will no longer be listed as active.".to_string()
+    }
+
+    /// 副本管理工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
+    fn requires_permission(&self) -> bool {
+        false
     }
 
     fn input_schema(&self) -> Value {

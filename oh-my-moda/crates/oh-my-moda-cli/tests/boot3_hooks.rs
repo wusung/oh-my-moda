@@ -28,28 +28,22 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
-fn isolated_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-boot3-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-boot3-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 /// Shared fixture layout: <root>/home (temp HOME) and <root>/work (cwd).
-fn setup(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
+fn setup(tag: &str) -> (TempDir, PathBuf, PathBuf) {
     let root = isolated_dir(tag);
-    let home = root.join("home");
-    let work = root.join("work");
+    let home = root.path().join("home");
+    let work = root.path().join("work");
     std::fs::create_dir_all(&home).expect("create home");
     std::fs::create_dir_all(&work).expect("create work");
     (root, home, work)
@@ -116,6 +110,12 @@ fn start_scripted_mock(responses: Vec<String>) -> (u16, Arc<Mutex<Vec<String>>>)
                     Err(_) => break,
                 }
             }
+            // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+            if buf.starts_with(b"GET ") {
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
+            }
             if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
                 let body = String::from_utf8_lossy(&buf[pos + 4..]).to_string();
                 reqs.lock().unwrap().push(body);
@@ -168,6 +168,7 @@ fn base_command(home: &Path, base_url: &str) -> Command {
         .env("OMMD_MEMORY_DIR", home.join("memory"))
         .env("OMMD_BASE_URL", base_url)
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda") // D-064: no implicit default model
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")
@@ -838,4 +839,49 @@ fn a7_auto_prompts_do_not_override_deny() {
     assert_eq!(stash_list(&repo), "", "git stash list must stay empty");
     let captured = requests.lock().unwrap();
     assert!(captured[1].contains("命中 deny 規則"));
+}
+
+/// D-075 (REQ-145 AC-145-06): a failing PreToolUse hook does not block the
+/// tool; `-p` prints no hook failure and the model never sees the hook stderr.
+#[test]
+fn d075_failing_pretooluse_hook_does_not_block_and_is_silent_in_print() {
+    let (_root, home, work) = setup("d075");
+    let marker = work.join("marker-d075.txt");
+    write_settings(
+        &home,
+        serde_json::json!({
+            "hooks": {
+                "PreToolUse": [{
+                    "matcher": "Bash",
+                    "hooks": [
+                        {"type": "command", "command": "echo D075-STDERR >&2; exit 1"},
+                        {"type": "command", "command": "/nonexistent/D075-STDERR.sh"}
+                    ]
+                }]
+            }
+        }),
+    );
+    let script = vec![
+        tool_use_response(
+            "toolu_d075",
+            "bash",
+            serde_json::json!({"command": format!("touch {}", marker.display())}),
+        ),
+        text_response("done"),
+    ];
+    let (port, requests) = start_scripted_mock(script);
+
+    let output = run_print(&home, &work, &format!("http://127.0.0.1:{port}"), &[], "執行 touch");
+
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    assert!(output.status.success(), "stderr: {stderr}");
+    assert!(marker.exists(), "tool must run when the hook merely fails; stderr: {stderr}");
+    for (name, text) in [("stdout", &stdout), ("stderr", &stderr)] {
+        assert!(!text.contains("D075-STDERR"), "{name} must stay silent: {text}");
+        assert!(!text.contains("hook failed"), "{name} must stay silent: {text}");
+    }
+    let captured = requests.lock().unwrap();
+    assert!(captured.len() >= 2, "expected >= 2 requests, got {}", captured.len());
+    assert!(!captured[1].contains("D075-STDERR"), "hook stderr reached the model: {}", captured[1]);
 }

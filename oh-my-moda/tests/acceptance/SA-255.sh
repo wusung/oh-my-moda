@@ -8,7 +8,7 @@ skip() { echo "SKIP $1 $2"; }
 UUID=$(python3 -c 'import uuid; print(uuid.uuid4())')
 
 # 互動啟動印出歡迎畫面（需 TTY；script 提供假終端，2 秒後送 /exit 結束，timeout 20 兜底避免互動模式不結束）
-out=$( ( sleep 2; printf '/exit\n'; ) | script -qec "timeout 20 $BIN --session-id $UUID --permission-prompts auto" /dev/null 2>&1 | tr -d '\r' | head -200 )
+out=$( ( sleep 2; printf '/exit\n'; ) | script -qec "timeout 20 $BIN --session-id $UUID --permission-mode bypassPermissions" /dev/null 2>&1 | tr -d '\r' | head -200 )
 
 # AC-249-01：啟動後標準輸出前三行應含純文字 warning、Session 資訊、版本號；第四行「Type /help for available commands」。
 first3=$(printf '%s\n' "$out" | sed -n '1,3p')

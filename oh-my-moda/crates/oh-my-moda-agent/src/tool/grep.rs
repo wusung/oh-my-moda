@@ -72,12 +72,17 @@ impl GrepTool {
 
 #[async_trait]
 impl Tool for GrepTool {
-    fn name(&self) -> &'static str {
-        "grep"
+    fn name(&self) -> String {
+        "grep".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Search for content matching a regular expression in files. Prefer over bash grep for content searching."
+    fn description(&self) -> String {
+        "Search for content matching a regular expression in files. Prefer over bash grep for content searching.".to_string()
+    }
+
+    /// 唯讀工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Grep）。
+    fn requires_permission(&self) -> bool {
+        false
     }
 
     fn input_schema(&self) -> Value {
@@ -110,39 +115,91 @@ impl Tool for GrepTool {
 
         // Check if path is a file or directory
         let path_ref = Path::new(path);
-        let mut matches = Vec::new();
+        let mut out = GrepOutput::default();
 
         if path_ref.is_file() {
-            // Search in a single file
-            let content = fs::read_to_string(path)?;
-            for (line_num, line) in content.lines().enumerate() {
-                if regex.is_match(line) {
-                    matches.push(format!("{}:{}:{}", path, line_num + 1, line));
-                }
+            // 明確指定的單一檔：讀不到就回錯（同 ripgrep）；二進位檔略過並附提示
+            let bytes = fs::read(path_ref)
+                .map_err(|e| anyhow::anyhow!("{}: {}", path, e))?;
+            if let Some(offset) = nul_offset(&bytes) {
+                out.notes.push(format!(
+                    "{}: binary file skipped (found \"\\0\" byte around offset {})",
+                    path, offset
+                ));
+            } else {
+                search_bytes(&bytes, &regex, path, &mut out.matches);
             }
         } else if path_ref.is_dir() {
-            // Search recursively in directory
+            // 遞迴搜尋：二進位檔略過（同 ripgrep）；個別檔讀取失敗記入 errors，不讓整次查詢失敗
             for entry in walkdir::WalkDir::new(path) {
-                let entry = entry?;
-                let path = entry.path();
-                if path.is_file() {
-                    let content = fs::read_to_string(path)?;
-                    for (line_num, line) in content.lines().enumerate() {
-                        if regex.is_match(line) {
-                            let path_str = path.to_string_lossy();
-                            matches.push(format!("{}:{}:{}", path_str, line_num + 1, line));
-                        }
+                let entry = match entry {
+                    Ok(e) => e,
+                    Err(e) => {
+                        out.errors.push(e.to_string());
+                        continue;
                     }
+                };
+                let entry_path = entry.path();
+                if !entry_path.is_file() {
+                    continue;
+                }
+                let path_label = entry_path.to_string_lossy();
+                match fs::read(entry_path) {
+                    Ok(bytes) if nul_offset(&bytes).is_none() => {
+                        search_bytes(&bytes, &regex, &path_label, &mut out.matches)
+                    }
+                    Ok(_) => {}
+                    Err(e) => out.errors.push(format!("{}: {}", path_label, e)),
                 }
             }
         } else {
             return Err(anyhow::anyhow!("Path does not exist: {}", path));
         }
 
-        Ok(json!({ "matches": matches }))
+        Ok(out.into_json())
     }
 
     fn as_any(&self) -> &(dyn Any + 'static) {
         self
     }
 }
+
+#[derive(Default)]
+struct GrepOutput {
+    matches: Vec<String>,
+    errors: Vec<String>,
+    notes: Vec<String>,
+}
+
+impl GrepOutput {
+    /// `matches` 一律輸出；`errors`／`notes` 只在非空時輸出。
+    fn into_json(self) -> Value {
+        let mut obj = json!({ "matches": self.matches });
+        if !self.errors.is_empty() {
+            obj["errors"] = json!(self.errors);
+        }
+        if !self.notes.is_empty() {
+            obj["notes"] = json!(self.notes);
+        }
+        obj
+    }
+}
+
+/// 二進位判定（對齊 ripgrep）：含 NUL 位元組即視為二進位檔，回傳第一個 NUL 的位移。
+fn nul_offset(bytes: &[u8]) -> Option<usize> {
+    bytes.iter().position(|&b| b == 0)
+}
+
+/// 以 lossy 解碼比對文字內容：非 UTF-8 位元組（例 Latin-1）換成 U+FFFD 後照常比對，
+/// 不再因 "stream did not contain valid UTF-8" 失敗或整檔略過。
+fn search_bytes(bytes: &[u8], regex: &Regex, path_label: &str, matches: &mut Vec<String>) {
+    let content = String::from_utf8_lossy(bytes);
+    for (line_num, line) in content.lines().enumerate() {
+        if regex.is_match(line) {
+            matches.push(format!("{}:{}:{}", path_label, line_num + 1, line));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -21,21 +21,15 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
-fn isolated_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-boot2-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-boot2-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -88,6 +82,12 @@ fn start_scripted_mock(responses: Vec<String>) -> (u16, Arc<Mutex<Vec<String>>>)
                     Err(_) => break,
                 }
             }
+            // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+            if buf.starts_with(b"GET ") {
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
+            }
             if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
                 let body = String::from_utf8_lossy(&buf[pos + 4..]).to_string();
                 reqs.lock().unwrap().push(body);
@@ -138,10 +138,11 @@ fn base_command(tag: &str, base_url: &str) -> Command {
     let home = isolated_dir(&format!("{tag}-home"));
     let memory = isolated_dir(&format!("{tag}-memory"));
     let mut cmd = Command::new(BIN);
-    cmd.env("HOME", &home)
-        .env("OMMD_MEMORY_DIR", &memory)
+    cmd.env("HOME", home.path())
+        .env("OMMD_MEMORY_DIR", memory.path())
         .env("OMMD_BASE_URL", base_url)
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda") // D-064: no implicit default model
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")
@@ -155,7 +156,7 @@ fn base_command(tag: &str, base_url: &str) -> Command {
 #[test]
 fn ac1_ac4_read_edit_then_final_answer() {
     let work = isolated_dir("ac1-work");
-    let target = work.join("target.txt");
+    let target = work.path().join("target.txt");
     std::fs::write(&target, "hello foo world").expect("write target file");
     let target_str = target.to_str().unwrap().to_string();
 
@@ -171,6 +172,7 @@ fn ac1_ac4_read_edit_then_final_answer() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac1", &format!("http://127.0.0.1:{port}"))
+        .current_dir(&work)
         .args([
             "--print",
             &format!("讀 {target_str} 並把 foo 改成 bar"),
@@ -275,7 +277,7 @@ fn ac2_bash_echo_ok() {
 #[test]
 fn ac3_edit_missing_old_string_feeds_error_back() {
     let work = isolated_dir("ac3-work");
-    let target = work.join("target.txt");
+    let target = work.path().join("target.txt");
     std::fs::write(&target, "hello world").expect("write target file");
     let target_str = target.to_str().unwrap().to_string();
 
@@ -290,6 +292,7 @@ fn ac3_edit_missing_old_string_feeds_error_back() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac3", &format!("http://127.0.0.1:{port}"))
+        .current_dir(&work)
         .args([
             "--print",
             "把 definitely_missing_xyz 改成 bar",
@@ -339,7 +342,7 @@ fn ac3_edit_missing_old_string_feeds_error_back() {
 #[test]
 fn ac3_edit_ambiguous_old_string_feeds_error_back() {
     let work = isolated_dir("ac3-amb-work");
-    let target = work.join("target.txt");
+    let target = work.path().join("target.txt");
     std::fs::write(&target, "foo and foo").expect("write target file");
     let target_str = target.to_str().unwrap().to_string();
 
@@ -354,6 +357,7 @@ fn ac3_edit_ambiguous_old_string_feeds_error_back() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac3-amb", &format!("http://127.0.0.1:{port}"))
+        .current_dir(&work)
         .args([
             "--print",
             "把 foo 改成 bar",

@@ -308,7 +308,7 @@ fn test_default_settings() {
     }
 
     let settings = Settings::default();
-    assert_eq!(settings.model_name(), "moda");
+    assert_eq!((settings.resolved_model(), settings.model_name()), (None, String::new())); // D-064：不再寫死 "moda"
     assert!(settings.model_endpoint().is_none());
     assert_eq!(settings.model_endpoint_or_default(), DEFAULT_MODEL_ENDPOINT);
     assert!(settings.model_api_key().is_none());
@@ -393,7 +393,7 @@ fn test_safe_mode_ignores_custom_settings_file() {
     let safe = Settings::load_with_safe_mode(true).unwrap();
     assert_eq!(safe.permissions.prompts, PermissionPrompts::User);
     assert_eq!(safe.model.name, "");
-    assert_eq!(safe.model_name(), "moda");
+    assert_eq!((safe.resolved_model(), safe.model_name()), (None, String::new())); // D-064：未設模型＝None
     assert!(safe.permissions.deny.is_empty());
     assert!(safe.keybindings.bindings.is_empty());
     assert!(safe.hooks.hooks.is_empty());
@@ -418,7 +418,7 @@ fn test_permission_prompts_from_str_value() {
     assert_eq!(PermissionPrompts::from_str_value("AUTO").unwrap(), PermissionPrompts::Auto);
     assert_eq!(PermissionPrompts::from_str_value("Deny").unwrap(), PermissionPrompts::Deny);
     let err = PermissionPrompts::from_str_value("bogus").unwrap_err();
-    assert!(err.contains("user") && err.contains("auto") && err.contains("deny"));
+    assert!(err.contains("host") && err.contains("none"));
 }
 
 fn make_settings(allow: Vec<&str>, deny: Vec<&str>) -> Settings {
@@ -1113,7 +1113,7 @@ fn req175_enforce_reroutes_default_and_warns() {
     assert!(report
         .warnings
         .iter()
-        .any(|w| w.contains("enforceAvailableModels") && w.contains("moda") && w.contains("claude-haiku-4-5")));
+        .any(|w| w.contains("enforceAvailableModels") && w.contains("(未設定)") && w.contains("claude-haiku-4-5")));
     assert!(report.settings.startup_model_error().is_none());
     let _ = std::fs::remove_dir_all(&base);
 }
@@ -1342,24 +1342,23 @@ fn fallback_model_managed_empty_chain_falls_back_to_file() {
 
 #[test]
 fn parse_fallback_model_flag_trims_dedups_caps_and_expands() {
-    let (chain, warnings) = parse_fallback_model_flag(" a , b ,,c ", "prim", &ModelPolicy::default());
-    assert_eq!(
-        chain.as_deref(),
-        Some(&["a".to_string(), "b".to_string(), "c".to_string()][..])
-    );
+    let (chain, warnings) = parse_fallback_model_flag(" a , b ,,c ", "prim");
+    assert_eq!(chain.as_deref(), Some(&["a".to_string(), "b".to_string(), "c".to_string()][..]));
     assert!(warnings.iter().any(|w| w.contains("empty string")));
-
-    let (chain2, w2) = parse_fallback_model_flag("default", "prim", &ModelPolicy::default());
-    assert_eq!(chain2.as_deref(), Some(&["prim".to_string()][..]));
-    assert!(w2.is_empty());
-
-    let (chain3, _) = parse_fallback_model_flag(" , ", "prim", &ModelPolicy::default());
-    assert!(chain3.is_none());
-
-    let (chain4, w4) = parse_fallback_model_flag("a,a,b,c,d", "prim", &ModelPolicy::default());
-    assert_eq!(
-        chain4.as_deref(),
-        Some(&["a".to_string(), "b".to_string(), "c".to_string()][..])
-    );
+    let (chain2, w2) = parse_fallback_model_flag("default", "prim");
+    assert_eq!(chain2.as_deref(), Some(&["prim".to_string()][..])); assert!(w2.is_empty());
+    let (chain3, _) = parse_fallback_model_flag(" , ", "prim"); assert!(chain3.is_none());
+    let (chain4, w4) = parse_fallback_model_flag("a,a,b,c,d", "prim");
+    assert_eq!(chain4.as_deref(), Some(&["a".to_string(), "b".to_string(), "c".to_string()][..]));
     assert!(w4.iter().any(|w| w.contains("1 entries ignored (max 3)")));
+}
+#[test]
+fn parse_fallback_model_flag_parse_stage_and_all_invalid() {
+    // FR-174-05／FR-175-10：parse stage 不過濾模型政策、不發政策移除警告；全空值→None。
+    let (chain, warnings) = parse_fallback_model_flag("denied-x,allowed,, ", "prim");
+    assert_eq!(chain.as_deref(), Some(&["denied-x".to_string(), "allowed".to_string()][..]));
+    assert!(!warnings.iter().any(|w| w.contains("模型政策移除")));
+    let (chain2, warnings2) = parse_fallback_model_flag(",, , ", "prim");
+    assert!(chain2.is_none());
+    assert!(warnings2.iter().any(|w| w.contains("empty string")));
 }

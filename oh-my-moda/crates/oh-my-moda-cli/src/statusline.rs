@@ -1,0 +1,127 @@
+//! REQ-076 statusLine 執行端（SA-096）。
+//!
+//! 互動模式下依 `statusLine` 設定執行使用者命令：會話狀態 JSON 經 stdin 傳入，
+//! 消毒後的 stdout 顯示在提示框上方。排程見 [`worker`]、單次執行見 [`exec`]、
+//! 輸出消毒見 [`sanitize`]、JSON 欄位見 [`payload`]、畫面見 [`display`]。
+//!
+//! 觸發點：每次顯示提示框（會話開始＝第一次，立即執行；之後涵蓋新助手訊息、
+//! `/compact`、權限模式變更等所有輸入處理完成的時機），`refreshInterval`
+//! 到期，以及設定中的 `command` 變更（立即）。非互動模式（`-p`、非 TTY）不啟動。
+
+pub mod display;
+pub mod exec;
+pub mod payload;
+pub mod sanitize;
+pub mod worker;
+
+#[cfg(test)]
+mod tests;
+
+use oh_my_moda_agent::Agent;
+use oh_my_moda_config::settings::statusline::StatusLineSettings;
+use oh_my_moda_config::settings::Settings;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, OnceLock};
+
+pub use payload::SessionInfo;
+
+struct Runtime {
+    tx: Sender<worker::Msg>,
+    display: Arc<display::Display>,
+    info: SessionInfo,
+    cfg: Mutex<StatusLineSettings>,
+    reload: bool,
+    started: AtomicBool,
+}
+
+static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+
+/// 互動會話啟動時呼叫一次。`reload=false`（safe mode）時不重讀設定檔。
+pub fn init(info: SessionInfo, cfg: StatusLineSettings, reload: bool) {
+    if !crate::render::interactive() {
+        return;
+    }
+    let display = Arc::new(display::Display::default());
+    display.set_padding(cfg.padding);
+    let sink_display = display.clone();
+    let tx = worker::spawn(
+        cfg.clone(),
+        worker::Timing::default(),
+        Arc::new(display::term_size),
+        Arc::new(move |out: String| sink_display.on_output(&out)),
+    );
+    let _ = RUNTIME.set(Runtime { tx, display, info, cfg: Mutex::new(cfg), reload, started: AtomicBool::new(false) });
+}
+
+/// 取樣會話狀態並組出 stdin JSON。
+pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value {
+    let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+    let model_id = agent.model.model_name().unwrap_or_else(|| agent.settings.model_name());
+    // model_limits 是非同步抓取並快取；snapshot_payload 為同步路徑，只讀快取不發請求，
+    // 未快取時退回 ASSUMED_CONTEXT_WINDOW（不在此處同步 GET /v1/models）。
+    let context_window_size = agent
+        .model
+        .endpoint()
+        .and_then(|endpoint| oh_my_moda_model::model_limits::cached_limits(endpoint, &model_id).context_window)
+        .map(|c| c as u64)
+        .unwrap_or(oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW);
+    let mut snap = payload::Snapshot {
+        model_id,
+        output_style: agent.output_styles.selected.clone().unwrap_or_else(|| "default".to_string()),
+        context_window_size,
+        ..Default::default()
+    };
+    if let Some(rec) = &agent.history_recorder {
+        snap.count_history(&rec.snapshot());
+    }
+    payload::build_payload(info, &snap, &pricing)
+}
+
+/// 顯示提示框前呼叫：重讀設定、觸發一次更新，並印出目前的狀態列。
+pub fn before_prompt(agent: &Agent) {
+    let Some(rt) = RUNTIME.get() else { return };
+    let cfg = {
+        let mut cur = rt.cfg.lock().unwrap_or_else(|e| e.into_inner());
+        if rt.reload {
+            if let Ok(fresh) = Settings::load() {
+                if fresh.statusline != *cur {
+                    *cur = fresh.statusline;
+                    let _ = rt.tx.send(worker::Msg::Config(cur.clone()));
+                }
+            }
+        }
+        cur.clone()
+    };
+    rt.display.set_padding(cfg.padding);
+    let configured = !cfg.command.trim().is_empty();
+    if configured {
+        let immediate = !rt.started.swap(true, Ordering::SeqCst);
+        let payload = snapshot_payload(agent, &rt.info);
+        let _ = rt.tx.send(worker::Msg::Trigger { payload, immediate });
+    }
+    rt.display.print_block(configured);
+}
+
+/// 提示框已印出時呼叫。
+pub fn enter_prompt() {
+    if let Some(rt) = RUNTIME.get() {
+        rt.display.enter_prompt();
+    }
+}
+
+/// 讀到輸入後呼叫（離開提示框）。
+pub fn leave_prompt() {
+    if let Some(rt) = RUNTIME.get() {
+        rt.display.leave_prompt();
+    }
+}
+
+/// drop 時呼叫 [`leave_prompt`]；放在讀取輸入的函式開頭，所有返回路徑都會離開提示框。
+pub struct LeavePromptOnDrop;
+
+impl Drop for LeavePromptOnDrop {
+    fn drop(&mut self) {
+        leave_prompt();
+    }
+}

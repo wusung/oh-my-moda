@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(30);
@@ -41,18 +42,11 @@ impl Captured {
     }
 }
 
-fn isolated_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-sa184-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-sa184-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -90,6 +84,12 @@ fn start_capturing_mock() -> (u16, Captured) {
                     }
                     Err(_) => break,
                 }
+            }
+            if buf.starts_with(b"GET ") {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
             }
             if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
                 let headers = String::from_utf8_lossy(&buf[..pos]).to_lowercase();
@@ -160,22 +160,22 @@ const ALL_ENV_VARS: &[&str] = &[
     "MODA_ENDPOINT",
 ];
 
-fn base_command(tag: &str) -> (Command, PathBuf) {
+fn base_command(tag: &str) -> (Command, TempDir, TempDir, TempDir) {
     let home = isolated_dir(&format!("{tag}-home"));
     let sessions = isolated_dir(&format!("{tag}-sessions"));
     // cwd 必須與 HOME 分開：否則 ./.claude/settings.json（專案層）會等於
     // ~/.claude/settings.json，使用者層後備路徑永遠不會被觸發。
     let cwd = isolated_dir(&format!("{tag}-cwd"));
     let mut cmd = Command::new(BIN);
-    cmd.env("HOME", &home)
-        .env("OMMD_SESSIONS_DIR", &sessions)
+    cmd.env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
         .current_dir(&cwd);
     for var in ALL_ENV_VARS {
         cmd.env_remove(var);
     }
     // 個別測試需要 OMMD_SESSIONS_DIR 指向隔離目錄（上面先 remove 再設，保持一致）
-    cmd.env("OMMD_SESSIONS_DIR", &sessions);
-    (cmd, home)
+    cmd.env("OMMD_SESSIONS_DIR", sessions.path());
+    (cmd, home, sessions, cwd)
 }
 
 fn run_with_deadline(mut cmd: Command) -> Output {
@@ -212,9 +212,10 @@ fn stderr(out: &Output) -> String {
 #[test]
 fn new_name_base_url_honored_and_wire_unchanged() {
     let (port, cap) = start_capturing_mock();
-    let (mut cmd, _home) = base_command("new-base");
+    let (mut cmd, _home, _sessions, _cwd) = base_command("new-base");
     cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "tok-new-name")
+        .env("OMMD_MODEL", "moda")
         .arg("--print")
         .arg("hello");
     let out = run_with_deadline(cmd);
@@ -240,9 +241,10 @@ fn new_name_base_url_honored_and_wire_unchanged() {
 #[test]
 fn legacy_base_url_falls_back_with_single_warning() {
     let (port, cap) = start_capturing_mock();
-    let (mut cmd, _home) = base_command("legacy-base");
+    let (mut cmd, _home, _sessions, _cwd) = base_command("legacy-base");
     cmd.env("ANTHROPIC_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("ANTHROPIC_AUTH_TOKEN", "legacy-secret-token")
+        .env("OMMD_MODEL", "moda")
         .arg("--print")
         .arg("hello");
     let out = run_with_deadline(cmd);
@@ -272,12 +274,13 @@ fn legacy_base_url_falls_back_with_single_warning() {
 #[test]
 fn new_name_wins_over_legacy() {
     let (port, cap) = start_capturing_mock();
-    let (mut cmd, _home) = base_command("new-wins");
+    let (mut cmd, _home, _sessions, _cwd) = base_command("new-wins");
     cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "tok-new-name")
         // 舊名指向不可達位址；若被採用會連線失敗
         .env("ANTHROPIC_BASE_URL", "http://127.0.0.1:1")
         .env("ANTHROPIC_AUTH_TOKEN", "legacy-secret-token")
+        .env("OMMD_MODEL", "moda")
         .arg("--print")
         .arg("hello");
     let out = run_with_deadline(cmd);
@@ -303,15 +306,15 @@ fn new_name_wins_over_legacy() {
 #[test]
 fn ommd_settings_file_preferred_over_claude_settings() {
     let (port, cap) = start_capturing_mock();
-    let (mut cmd, home) = base_command("ommd-wins");
+    let (mut cmd, home, _sessions, _cwd) = base_command("ommd-wins");
     write_file(
-        &home.join(".ommd/settings.json"),
+        &home.path().join(".ommd/settings.json"),
         &format!(
             r#"{{"model": {{"name": "mock-model", "endpoint": "http://127.0.0.1:{port}", "api_key": "ommd-file-key"}}}}"#
         ),
     );
     write_file(
-        &home.join(".claude/settings.json"),
+        &home.path().join(".claude/settings.json"),
         r#"{"model": {"name": "mock-model", "endpoint": "http://127.0.0.1:1", "api_key": "claude-file-key"}}"#,
     );
     // 環境變數金鑰也應輸給 settings 的 model.api_key
@@ -335,9 +338,9 @@ fn ommd_settings_file_preferred_over_claude_settings() {
 #[test]
 fn claude_settings_fallback_reads_and_warns_once() {
     let (port, cap) = start_capturing_mock();
-    let (mut cmd, home) = base_command("claude-fallback");
+    let (mut cmd, home, _sessions, _cwd) = base_command("claude-fallback");
     write_file(
-        &home.join(".claude/settings.json"),
+        &home.path().join(".claude/settings.json"),
         &format!(
             r#"{{"model": {{"name": "mock-model", "endpoint": "http://127.0.0.1:{port}", "api_key": "claude-file-key"}}}}"#
         ),
@@ -366,8 +369,8 @@ fn claude_settings_fallback_reads_and_warns_once() {
 #[test]
 fn ommd_settings_file_env_wins_over_user_files() {
     let (port, cap) = start_capturing_mock();
-    let (mut cmd, home) = base_command("explicit-wins");
-    let explicit = home.join("explicit-settings.json");
+    let (mut cmd, home, _sessions, _cwd) = base_command("explicit-wins");
+    let explicit = home.path().join("explicit-settings.json");
     write_file(
         &explicit,
         &format!(
@@ -375,11 +378,11 @@ fn ommd_settings_file_env_wins_over_user_files() {
         ),
     );
     write_file(
-        &home.join(".ommd/settings.json"),
+        &home.path().join(".ommd/settings.json"),
         r#"{"model": {"name": "mock-model", "endpoint": "http://127.0.0.1:1", "api_key": "ommd-file-key"}}"#,
     );
     write_file(
-        &home.join(".claude/settings.json"),
+        &home.path().join(".claude/settings.json"),
         r#"{"model": {"name": "mock-model", "endpoint": "http://127.0.0.1:1", "api_key": "claude-file-key"}}"#,
     );
     cmd.env("OMMD_SETTINGS_FILE", &explicit)
@@ -402,8 +405,8 @@ fn ommd_settings_file_env_wins_over_user_files() {
 #[test]
 fn legacy_omd_settings_file_falls_back_with_warning() {
     let (port, cap) = start_capturing_mock();
-    let (mut cmd, home) = base_command("legacy-settings");
-    let legacy = home.join("legacy-settings.json");
+    let (mut cmd, home, _sessions, _cwd) = base_command("legacy-settings");
+    let legacy = home.path().join("legacy-settings.json");
     write_file(
         &legacy,
         &format!(
@@ -436,9 +439,10 @@ fn legacy_omd_settings_file_falls_back_with_warning() {
 #[test]
 fn ommd_auth_token_env_used_for_auth_header() {
     let (port, cap) = start_capturing_mock();
-    let (mut cmd, _home) = base_command("env-token");
+    let (mut cmd, _home, _sessions, _cwd) = base_command("env-token");
     cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "tok-from-env")
+        .env("OMMD_MODEL", "moda")
         .arg("--print")
         .arg("hello");
     let out = run_with_deadline(cmd);
@@ -455,7 +459,7 @@ fn ommd_auth_token_env_used_for_auth_header() {
 fn default_sonnet_model_alias_override_and_legacy_fallback() {
     // 新名
     let (port, cap) = start_capturing_mock();
-    let (mut cmd, _home) = base_command("alias-new");
+    let (mut cmd, _home, _sessions, _cwd) = base_command("alias-new");
     cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "tok")
         .env("OMMD_MODEL", "sonnet")
@@ -472,7 +476,7 @@ fn default_sonnet_model_alias_override_and_legacy_fallback() {
 
     // 舊名後備
     let (port, cap) = start_capturing_mock();
-    let (mut cmd, _home) = base_command("alias-legacy");
+    let (mut cmd, _home, _sessions, _cwd) = base_command("alias-legacy");
     cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "tok")
         .env("OMMD_MODEL", "sonnet")
@@ -508,6 +512,8 @@ fn help_output_has_no_anthropic() {
         !so.contains("ANTHROPIC_"),
         "--help must not mention ANTHROPIC_*; got:\n{so}"
     );
+    // 例外：REQ-196 AC-196-08／FR-196-06（PM 2026-12-20 Redo 範圍 2）要求 `--max-turns` 說明列出過渡舊名 OMD_MAX_ITERATIONS。
+    let so = so.replace("OMD_MAX_ITERATIONS", "");
     assert!(
         !so.contains("OMD_"),
         "--help must not mention legacy OMD_* names; got:\n{so}"
@@ -517,7 +523,7 @@ fn help_output_has_no_anthropic() {
 /// AC-184-05：「no API key configured」訊息不含 `ANTHROPIC_`。
 #[test]
 fn missing_api_key_message_has_no_anthropic() {
-    let (mut cmd, _home) = base_command("no-key");
+    let (mut cmd, _home, _sessions, _cwd) = base_command("no-key");
     cmd.arg("--print").arg("hello");
     let out = run_with_deadline(cmd);
     assert!(

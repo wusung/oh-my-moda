@@ -1,3 +1,4 @@
+use crate::max_tokens::resolve_max_tokens;
 use crate::traits::{Generation, GenerationChunk, Model, ToolCall};
 use async_trait::async_trait;
 use futures::Stream;
@@ -5,6 +6,8 @@ use futures::stream::once;
 use reqwest::Client;
 use serde_json::Value;
 use std::pin::Pin;
+
+mod messages;
 
 /// Parse the `tool_calls` array of a single chat-completion choice.
 ///
@@ -50,7 +53,8 @@ pub struct ModaModel {
     client: Client,
     endpoint: String,
     api_key: Option<String>,
-    model: String,
+    /// D-064：未設定時為 `None`（不再寫死 `"moda"`）；送請求前回錯。
+    model: Option<String>,
 }
 
 impl ModaModel {
@@ -62,11 +66,17 @@ impl ModaModel {
     /// * `api_key` - The API key for authentication. If None, it will be read from the environment variable `MODA_API_KEY`.
     pub fn new(endpoint: String, api_key: Option<String>) -> Self {
         Self {
-            client: Client::new(),
+            client: crate::tls::client(),
             endpoint,
             api_key,
-            model: "moda".to_string(),
+            model: None,
         }
+    }
+
+    /// D-064：由呼叫端傳入模型（通常是 `Settings::resolved_model()`）；`None` 表示未設定。
+    pub fn with_default_model(mut self, model: Option<String>) -> Self {
+        self.model = model.filter(|m| !m.is_empty());
+        self
     }
 
     /// Helper function to get the API key from the instance or environment.
@@ -87,26 +97,21 @@ impl Model for ModaModel {
         let api_key = self
             .get_api_key()
             .ok_or_else(|| anyhow::anyhow!("MODA_API_KEY not set"))?;
+        let model = self.model.as_deref().ok_or_else(|| {
+            anyhow::anyhow!("no model configured: set OMMD_MODEL, settings model.name, or --model")
+        })?;
 
-        let mut messages = Vec::new();
-        messages.push(serde_json::json!({
-            "role": "user",
-            "content": prompt
-        }));
+        let messages = messages::prompt_messages(prompt);
 
-        let max_tokens = std::env::var("OMMD_MAX_TOKENS")
-            .ok()
-            .and_then(|v| v.parse::<u32>().ok())
-            .filter(|&n| n >= 1);
-
+        // D-060：與 anthropic 路徑同一函式（明確設定 > 模型清單上限／context/2 > 32000）。
+        let max_tokens =
+            resolve_max_tokens(&self.client, &self.endpoint, Some(&api_key), model).await;
         let mut payload = serde_json::json!({
-            "model": self.model,
+            "model": model,
             "messages": messages,
-            "stream": false
+            "stream": false,
+            "max_tokens": max_tokens,
         });
-        if let Some(n) = max_tokens {
-            payload["max_tokens"] = serde_json::json!(n);
-        }
 
         if let Some(tools) = tools {
             payload["tools"] = serde_json::to_value(tools)?;
@@ -136,6 +141,7 @@ impl Model for ModaModel {
         let tool_calls = parse_tool_calls(&response_json["choices"][0])?;
 
         Ok(Generation {
+            thinking: crate::thinking::from_openai_message(&response_json["choices"][0]["message"]),
             usage: None,
             text,
             tool_calls,
@@ -162,12 +168,16 @@ impl Model for ModaModel {
             client: self.client.clone(),
             endpoint: self.endpoint.clone(),
             api_key: self.api_key.clone(),
-            model: model.to_string(),
+            model: Some(model.to_string()),
         }))
     }
 
     fn model_name(&self) -> Option<String> {
-        Some(self.model.clone())
+        self.model.clone()
+    }
+
+    fn endpoint(&self) -> Option<&str> {
+        Some(&self.endpoint)
     }
 }
 

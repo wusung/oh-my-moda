@@ -27,9 +27,15 @@ FR-012-03: 系統必須接受 `--output-format <text|json|stream-json>`（預設
 FR-012-04: 在非互動模式下，系統必須跳過工作區信任對話及一切需要 stdin 的互動提示；stdin 不可用時不得阻塞（見 AC-012-03）。
 FR-012-05: 非互動模式必須可被子程序／hook 偵測（注入環境變數 `OMD_NONINTERACTIVE=1`），以便 hook 與腳本分支處理。
 FR-012-06: `--include-partial-messages`：僅與 `--output-format stream-json` 併用有效；啟用時於完整訊息事件之外，額外輸出 `stream_event` 事件（內含原始 API 串流事件，含 `content_block_delta` 的 `text_delta` 增量文字）。與 `text` 或 `json` 併用時，系統必須以 exit 2 並於 stderr 輸出明確錯誤（如 `--include-partial-messages requires --output-format stream-json`），不得靜默忽略。
-FR-012-07: `stream-json` 的事件序列必須為：`system`（`subtype: init`，首行且唯一）→ 零或多個 `assistant`／`user`／`stream_event` → `result`（最終行且唯一）；result 之後不得再有任何輸出行。
+FR-012-07（2026-12-20 修訂，PM 裁決 REQ-031 OQ-2）: `stream-json` 的事件序列以「輪」為單位，每輪為：`system`（`subtype: init`）→ 零或多個 `assistant`／`user`／`stream_event` → `result`。
+  - text 輸入（位置參數或 stdin）只有一輪：恰好一個 `system/init` 與一個 `result`，`result` 為最後一行。
+  - `--input-format stream-json` 時，每則使用者訊息一輪（對標 CC 實測，REQ-031 I7）。
+  - 最後一輪的 `result` 之後不得再有任何輸出行。
 FR-012-08: 消費者容錯：消費端須容忍未知 `type` 與未知欄位（向前相容）；但生產端不得省略本 REQ 規定的必備欄位。
-FR-012-09: 錯誤路徑：`--output-format` 值非法 → stderr 列出合法值並 exit 2；推理/工具錯誤 → `result.subtype` 為對應錯誤子型別、`is_error=true` 且 exit code 非 0；成功 → exit 0。
+FR-012-09（2026-12-20 修訂，PM 裁決 REQ-031 OQ-3a）: 錯誤路徑：`--output-format` 值非法 → stderr 列出合法值（`text`、`json`、`stream-json`）並 **exit 1**（對標 CC 2.1.353：`error: option '--output-format <format>' argument 'yaml' is invalid. Allowed choices are text, json, stream-json.`）；推理/工具錯誤 → `result.subtype` 為對應錯誤子型別、`is_error=true` 且 exit code 非 0；成功 → exit 0。
+FR-012-10（2026-12-20 新增，PM 裁決 REQ-031 OQ-3b）: `-p --output-format stream-json` 須搭配 `--verbose`（對標 CC：`Error: When using --print, --output-format=stream-json requires --verbose`，exit 1）。
+  - 過渡一版：未加 `--verbose` 時照常輸出，stderr 印一行 deprecation 說明下一版起須加 `--verbose`。
+  - 下一個 minor：改為上述錯誤並 exit 1。
 FR-012-10: 退役語意（見「遷移與相容」）：`--print <value>` 之帶值形式不得靜默改變語意；依 PM 裁決走方案 A（deprecated alias）或方案 B（hard error）。
 
 # stream-json 事件規格
@@ -43,7 +49,7 @@ FR-012-10: 退役語意（見「遷移與相容」）：`--print <value>` 之帶
 | `stream_event` | 僅 `--include-partial-messages` | `event`（原始 API 事件） | `event.type` 至少含 `message_start`、`content_block_start`、`content_block_delta`、`content_block_stop`、`message_delta`、`message_stop`；文字增量位於 `event.delta.text`（`delta.type="text_delta"`） |
 | `result` | 最終行（唯一） | `subtype`、`is_error`、`num_turns`、`duration_ms`、`total_cost_usd`、`usage`、`result`、`session_id` | `subtype` ∈ `success` 或錯誤子型別；消費者以此判斷成敗 |
 
-順序與不變量：`system → (assistant|user|stream_event)* → result`；恰好一個 `result`；`result` 為最後一行；exit code 與 `result.is_error` 一致（false→0）。
+順序與不變量（2026-12-20 修訂）：每輪 `system → (assistant|user|stream_event)* → result`；text 輸入恰好一輪（一個 `result`），stream-json 輸入每則使用者訊息一輪；最後的 `result` 為最後一行；exit code 與 `result.is_error` 一致（false→0）。
 
 消費者須容忍未知 type／未知欄位；生產端不得省略上述必備欄位；`stream_event` 不保證與 `assistant` 的一一對應（串流為原始事件，assistant 為彙總）。
 
@@ -81,7 +87,12 @@ AC-012-06: `ommd -p --output-format stream-json "hi"` → 每行可被 `jq -c .`
 AC-012-07: `ommd -p --output-format stream-json --include-partial-messages "hi"` → 出現至少一個 `stream_event` 且其 `event.type` 為 `content_block_delta`、`event.delta.type` 為 `text_delta`；與 `--output-format text --include-partial-messages` 併用 → exit 2 且 stderr 含 `--include-partial-messages requires --output-format stream-json`。
 AC-012-08: 遷移期（方案 A）：`ommd --print "q"` 仍可用（行為同 `ommd -p "q"`），stderr 印出 deprecated 警告；`ommd --help` 顯示布林 `-p/--print` 與位置參數語法。若 PM 裁決方案 B：`--print "q"` → exit 2 且 stderr 指引改用 `-p`。
 AC-012-09: Mock 端點測試（不依賴真實模型）：以本地 mock HTTP server 固定回應 SSE 串流，驗證 `ommd -p --output-format stream-json` 產生符合「stream-json 事件規格」的序列（init→assistant→result；啟用 partial 時含 stream_event）；欄位缺漏或順序錯誤即 FAIL。
-AC-012-10: `--output-format yaml`（非法值）→ stderr 列出合法值、exit 2。
+AC-012-10（2026-12-20 修訂）: `--output-format yaml`（非法值）→ stderr 列出合法值、exit 1。
+AC-012-11（2026-12-20 新增）: `ommd -p go --output-format stream-json`（不加 `--verbose`）：
+  - 過渡版：照常輸出 stream-json，stderr 一行 deprecation，含 `--verbose`，exit code 與加 `--verbose` 時相同；
+  - 下一個 minor：stdout 無輸出，stderr 為 `Error: When using --print, --output-format=stream-json requires --verbose`，exit 1。
+  - `ommd -p go --output-format stream-json --verbose` 兩版都正常。
+AC-012-12（2026-12-20 新增）: `--input-format stream-json` 下送兩則使用者訊息 → stdout 有兩個 `result`，各在其輪的 `system/init` 之後（對應 FR-012-07）。
 
 # 相依
 - 輸出格式處理系統（文字/JSON/JSONL 序列化）
@@ -113,3 +124,4 @@ M0 - 基礎運行模式；Redo 後的遷移（方案 A）建議隨下一個 mino
 ---
 2026-12-05 SA-012 Redo（PM 裁決，見 handoff/PARITY-pm-followup.md）
 2026-12-05 REQ-012 回補（PM 裁決 SA-165-ruling-ack-reply §REQ-012；BOOT-PROBE bcda9a3 裁決 §4）：`OMMD_NONINTERACTIVE` 回補為 `OMD_NONINTERACTIVE`（FR-012-05、AC-012-04、開放問題命名題）；新增「已知限制」節（total_cost_usd 恆 0.0、cache_*_input_tokens 恆 0、duration_api_ms == duration_ms；計費／計數來源待 REQ-120／OTel 落地；定位為已知限制、非驗收阻塞）；驗收以 `OMD_NONINTERACTIVE` 實測為準，本回補不影響 SA-012 驗收。
+2026-12-20 修訂（SA，PM 裁決 REQ-031 OQ-2／OQ-3，backlog d5db65cdf）：FR-012-07 與不變量改為每輪 init→…→result（stream-json 輸入每則訊息一輪）；FR-012-09／AC-012-10 非法 `--output-format` 改 exit 1；新增 FR-012-10（stream-json 須 `--verbose`，過渡一版）、AC-012-11／12。依據 CC 2.1.353 實測。

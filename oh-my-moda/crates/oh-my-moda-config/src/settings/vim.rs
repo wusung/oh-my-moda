@@ -12,7 +12,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 /// `vim` 設定區段頂層。
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct VimSettings {
     /// 編輯器模式："vim" 啟用 vi 風格模態編輯；缺省 "default" 維持預設行為（FR-077-01）。
     #[serde(default, rename = "editorMode")]

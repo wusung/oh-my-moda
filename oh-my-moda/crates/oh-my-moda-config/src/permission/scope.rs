@@ -1,0 +1,91 @@
+//! 工作目錄範圍判斷（D-066；SA-307 `auto`、D-067 讀取共用）。
+//!
+//! 工作目錄＝canonicalize(cwd) ∪ user/managed/custom `permissions.additionalDirectories`
+//! （`block::working_directories`，project 層不匯入，FR-172-05）。
+//! 目標路徑先相對 cwd 展開，再把「最長的既存前綴」canonicalize（解析 symlink），
+//! 其餘不存在的元件以詞法正規化接上（處理 `..`）；無法 canonicalize 時視為範圍外
+//! （fail-closed，呼叫端改走提示流程）。
+
+use std::path::{Path, PathBuf};
+
+use super::{lexical_normalize, path_within, Decision, ToolClass};
+
+/// 路徑是否位於工作目錄內（cwd＋`permissions.additionalDirectories`）。
+pub fn within_working_directories(path: &Path, cwd: &Path) -> bool {
+    within_dirs(path, cwd, &crate::block::working_directories(cwd))
+}
+
+/// 同上，但工作目錄集合由呼叫端提供（`dirs` 應為已 canonicalize 的絕對路徑）。
+pub fn within_dirs(path: &Path, cwd: &Path, dirs: &[PathBuf]) -> bool {
+    match resolve(path, cwd) {
+        Some(resolved) => dirs.iter().any(|d| path_within(&resolved, d)),
+        None => false,
+    }
+}
+
+/// 相對 cwd 展開後解析為正規化絕對路徑；最長既存前綴 canonicalize，其餘詞法接上。
+pub fn resolve(path: &Path, cwd: &Path) -> Option<PathBuf> {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        cwd.join(path)
+    };
+    let existing = abs.ancestors().find(|a| a.exists())?;
+    let canon = existing.canonicalize().ok()?;
+    let rest = abs.strip_prefix(existing).ok()?;
+    Some(lexical_normalize(&canon.join(rest)))
+}
+
+/// write／edit 的分類：工具參數 `path`（相容 `file_path`）在工作目錄外時回
+/// `FileEditOutsideWorkingDirs`，其餘（含未帶路徑）回 `FileEdit`。
+pub fn classify_file_edit(args: &serde_json::Value, cwd: &Path) -> ToolClass {
+    let raw = args
+        .get("path")
+        .or_else(|| args.get("file_path"))
+        .and_then(serde_json::Value::as_str);
+    match raw {
+        Some(p) if !within_working_directories(Path::new(p), cwd) => {
+            let shown = resolve(Path::new(p), cwd).unwrap_or_else(|| lexical_normalize(&cwd.join(p)));
+            ToolClass::FileEditOutsideWorkingDirs(shown)
+        }
+        _ => ToolClass::FileEdit,
+    }
+}
+
+/// read／glob／grep 的分類（D-067）：目標（glob 取 `pattern`，其餘取 `path`）在工作目錄外時回
+/// `ReadOnlyOutsideWorkingDirs`，其餘（含未帶路徑）回 `ReadOnly`。
+pub fn classify_read(tool_name: &str, args: &serde_json::Value, cwd: &Path) -> ToolClass {
+    let key = if tool_name == "glob" { "pattern" } else { "path" };
+    match args.get(key).and_then(serde_json::Value::as_str) {
+        Some(p) if !within_working_directories(Path::new(p), cwd) => {
+            let shown = resolve(Path::new(p), cwd).unwrap_or_else(|| lexical_normalize(&cwd.join(p)));
+            ToolClass::ReadOnlyOutsideWorkingDirs(shown)
+        }
+        _ => ToolClass::ReadOnly,
+    }
+}
+
+/// acceptEdits（含 `Accept` 別名）在未命中規則時的模式矩陣。
+pub fn accept_edits_decision(class: ToolClass) -> Decision {
+    match class {
+        ToolClass::ReadOnly | ToolClass::FileEdit | ToolClass::FsCommandInCwd => Decision::Allow,
+        ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
+            reason: format!(
+                "ommd requested permissions to read from {}, but you haven't granted it yet.",
+                path.display()
+            ),
+        },
+        ToolClass::FileEditOutsideWorkingDirs(path) => Decision::Prompt {
+            reason: format!(
+                "ommd requested permissions to write to {}, but you haven't granted it yet.",
+                path.display()
+            ),
+        },
+        ToolClass::Other => Decision::Prompt {
+            reason: "AcceptEdits mode only automatically allows read-only tools, file editing, and fs commands within working directory".to_string(),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests;

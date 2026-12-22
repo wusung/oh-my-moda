@@ -119,7 +119,9 @@ fn status_store_oauth_beats_env() {
 }
 
 #[test]
-fn status_ignores_credentials_of_other_providers_for_logged_in() {
+fn status_not_logged_in_when_only_other_provider_credential() {
+    // FR-221-06：loggedIn 與 method／source 一致；只有其他 provider 的憑證時，
+    // active provider 沒有可用來源 → loggedIn:false、method/source:none（不再矛盾）。
     let summary = with_envs(&[], || {
         build_status_report(
             &test_settings(),

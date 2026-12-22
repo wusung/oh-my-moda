@@ -1,10 +1,15 @@
+pub mod cloud_session;
 pub mod filter;
 pub mod instance;
 pub mod json_schema;
 pub mod line_input;
 pub mod memory;
+pub mod pricing;
+pub mod remote_client_addr;
 pub mod render;
 pub mod session;
 pub mod startup;
+pub mod statusline;
+pub mod turn_interrupt;
 pub mod validate;
 pub mod welcome;

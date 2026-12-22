@@ -1,6 +1,8 @@
 use super::*;
+use oh_my_moda_config::settings::HookCommand;
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -61,7 +63,8 @@ async fn pre_tool_use_allows_when_hook_exits_zero_silently() {
     let hooks = Hooks::new(settings);
     let decision = hooks
         .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
-        .await;
+        .await
+        .decision;
     assert_eq!(decision, PreToolUseDecision::Allow);
 }
 
@@ -71,21 +74,68 @@ async fn pre_tool_use_denies_on_exit_2_with_stderr_reason() {
     let hooks = Hooks::new(settings);
     let decision = hooks
         .run_pre_tool_use("bash", &json!({"command": "git stash"}), "sess", "/tmp", None)
-        .await;
+        .await
+        .decision;
     assert_eq!(decision, PreToolUseDecision::Deny("已攔截".to_string()));
 }
 
 #[tokio::test]
-async fn pre_tool_use_denies_on_other_nonzero_exit() {
-    let settings = settings_with_hooks("PreToolUse", "Bash", "echo 'boom' >&2; exit 1");
-    let hooks = Hooks::new(settings);
-    let decision = hooks
-        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
-        .await;
-    match decision {
-        PreToolUseDecision::Deny(reason) => assert!(reason.contains("boom")),
-        other => panic!("expected Deny, got {other:?}"),
+async fn pre_tool_use_failure_is_non_blocking_and_reported() {
+    // D-075: exit 1, missing script (sh exits 127) and invalid JSON decision.
+    for (command, detail) in [
+        ("echo 'boom' >&2; exit 1", "exit code 1: boom"),
+        ("/nonexistent/d075-hook.sh", "exit code 127"),
+        (
+            r#"echo '{"hookSpecificOutput":{"permissionDecision":"maybe"}}'"#,
+            "permissionDecision \"maybe\"",
+        ),
+    ] {
+        let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", command));
+        let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
+        assert_eq!(outcome.decision, PreToolUseDecision::Allow, "{command}");
+        assert_eq!(outcome.failures.len(), 1, "{command}");
+        let notice = &outcome.failures[0];
+        assert!(notice.starts_with("PreToolUse:Bash hook failed\n"), "{notice}");
+        assert!(notice.contains(detail), "{notice}");
     }
+}
+
+/// Paused clock: advance virtual time past the 120s hook timeout while the hook
+/// hangs; the hook failure must be non-blocking and reported.
+#[tokio::test(start_paused = true)]
+async fn pre_tool_use_timeout_is_non_blocking() {
+    let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", "exec sleep 150"));
+    let handle = tokio::spawn(async move {
+        hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await
+    });
+    for _ in 0..13 {
+        tokio::time::advance(Duration::from_secs(10)).await;
+        if handle.is_finished() {
+            break;
+        }
+    }
+    let outcome = handle.await.unwrap();
+    assert_eq!(outcome.decision, PreToolUseDecision::Allow);
+    assert_eq!(outcome.failures.len(), 1);
+    assert!(
+        outcome.failures[0].contains("timed out after 120s"),
+        "{:?}",
+        outcome.failures
+    );
+}
+
+#[tokio::test]
+async fn pre_tool_use_exit_2_after_failed_hook_still_denies() {
+    let mut settings = settings_with_hooks("PreToolUse", "Bash", "exit 1");
+    let groups = settings.hooks.hooks.get_mut("PreToolUse").unwrap();
+    groups[0].hooks.push(oh_my_moda_config::settings::HookCommand {
+        kind: "command".to_string(),
+        command: "echo guard >&2; exit 2".to_string(),
+    });
+    let hooks = Hooks::new(settings);
+    let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
+    assert_eq!(outcome.decision, PreToolUseDecision::Deny("guard".to_string()));
+    assert_eq!(outcome.failures.len(), 1);
 }
 
 #[tokio::test]
@@ -95,7 +145,8 @@ async fn pre_tool_use_denies_on_stdout_deny_json() {
     let hooks = Hooks::new(settings);
     let decision = hooks
         .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
-        .await;
+        .await
+        .decision;
     assert_eq!(decision, PreToolUseDecision::Deny("nope".to_string()));
 }
 
@@ -109,14 +160,16 @@ async fn pre_tool_use_matcher_selects_tools() {
     let hooks = Hooks::new(settings);
     let decision = hooks
         .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
-        .await;
+        .await
+        .decision;
     assert_eq!(decision, PreToolUseDecision::Allow);
     assert!(!marker.exists(), "hook must not run for non-matching tool");
 
     // ... and must run for a matching tool.
     let decision = hooks
         .run_pre_tool_use("edit", &json!({}), "sess", "/tmp", None)
-        .await;
+        .await
+        .decision;
     assert!(matches!(decision, PreToolUseDecision::Deny(_)));
     assert!(marker.exists(), "hook must run for matching tool");
     let _ = std::fs::remove_file(&marker);
@@ -137,7 +190,8 @@ async fn pre_tool_use_receives_context_json_on_stdin() {
             "/some/cwd",
             None,
         )
-        .await;
+        .await
+        .decision;
     assert_eq!(decision, PreToolUseDecision::Allow);
     let payload: Value =
         serde_json::from_str(&std::fs::read_to_string(&captured).unwrap()).unwrap();
@@ -186,7 +240,7 @@ async fn stop_hook_allows_with_warning_on_other_nonzero_exit() {
 }
 
 #[tokio::test]
-async fn unsupported_hook_type_fails_closed_for_pre_tool_use() {
+async fn unsupported_hook_type_is_non_blocking_for_pre_tool_use() {
     let mut settings = Settings::default();
     settings.hooks.hooks.insert(
         "PreToolUse".to_string(),
@@ -201,6 +255,85 @@ async fn unsupported_hook_type_fails_closed_for_pre_tool_use() {
     let hooks = Hooks::new(settings);
     let decision = hooks
         .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
-        .await;
-    assert!(matches!(decision, PreToolUseDecision::Deny(_)));
+        .await
+        .decision;
+    assert_eq!(decision, PreToolUseDecision::Allow);
+}
+
+/// REQ-129 heartbeat debug sink for the single test that asserts observable
+/// heartbeats. All other heartbeat assertions use the `heartbeat_enabled`
+/// field to avoid racing on the process-wide `debug::init` OnceLock.
+const HB_DEBUG_TAG: &str = "heartbeat-debug";
+
+fn hb_debug_path() -> std::path::PathBuf {
+    temp_path(HB_DEBUG_TAG)
+}
+
+/// REQ-129 heartbeat tests. `std::env::set_var` is forbidden in this crate, so
+/// `OMMD_NONINTERACTIVE` cannot be flipped; `Hooks::new`'s env read is covered
+/// by the default-false path below, and `run_hook_command` is driven directly
+/// with an explicit `heartbeat_enabled`. Only this module's `heartbeat_send`
+/// test initializes `debug::init`, avoiding races on the process-wide `OnceLock`.
+
+fn hb_hook(command: &str) -> HookCommand {
+    HookCommand {
+        kind: "command".to_string(),
+        command: command.to_string(),
+    }
+}
+
+/// `send_heartbeat` writes exactly one progress line carrying only the hook
+/// identifier — never hook stdout/stderr or any secret (AC-129-04).
+#[test]
+fn heartbeat_send_writes_progress_only() {
+    let dbg_path = hb_debug_path();
+    let _ = std::fs::remove_file(&dbg_path);
+    let _ = oh_my_moda_config::debug::init(Some("hooks"), Some(dbg_path.as_path()));
+
+    send_heartbeat("sh -c 'exec sleep 150'");
+    send_heartbeat("sh -c 'exec sleep 150'");
+
+    let content = std::fs::read_to_string(&dbg_path).unwrap_or_default();
+    let lines: Vec<&str> = content
+        .lines()
+        .filter(|l| l.contains("hook progress: still running"))
+        .collect();
+    assert_eq!(lines.len(), 2, "expected exactly 2 heartbeat lines: {content:?}");
+    assert!(
+        lines.iter().all(|l| l.contains("hook progress: still running")),
+        "unexpected heartbeat format: {lines:?}"
+    );
+}
+
+/// `run_hook_command` with heartbeat enabled still runs a short command to
+/// completion (NFR-129-03: no perceptible overhead for short hooks).
+#[tokio::test]
+async fn heartbeat_enabled_runs_short_command() {
+    let hook = hb_hook("exit 0");
+    let context = json!({});
+    match run_hook_command(&hook, &context, true).await {
+        HookOutcome::Success { stdout } => assert!(stdout.is_empty()),
+        other => panic!("short command should succeed, got {other:?}"),
+    }
+}
+
+/// `run_hook_command` with heartbeat disabled behaves as before (AC-129-02).
+#[tokio::test]
+async fn heartbeat_disabled_runs_short_command() {
+    let hook = hb_hook("exit 0");
+    let context = json!({});
+    match run_hook_command(&hook, &context, false).await {
+        HookOutcome::Success { stdout } => assert!(stdout.is_empty()),
+        other => panic!("short command should succeed, got {other:?}"),
+    }
+}
+
+/// Default (no OMMD_NONINTERACTIVE): heartbeat disabled (AC-129-03 / FR-129-05).
+#[test]
+fn heartbeat_disabled_by_default() {
+    let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", "exec sleep 75"));
+    assert!(
+        !hooks.heartbeat_enabled,
+        "default/interactive must disable heartbeat"
+    );
 }

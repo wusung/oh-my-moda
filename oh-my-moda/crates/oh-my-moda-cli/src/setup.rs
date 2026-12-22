@@ -1,7 +1,11 @@
 use crate::*;
 use crate::args::Args;
+use oh_my_moda_agent::tool::worktree_access;
 use serde_json::Value;
 use std::path::Path;
+
+pub(crate) mod auto_mode_notice;
+pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
 
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
@@ -46,6 +50,10 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     }
     let repo_root = std::path::PathBuf::from(String::from_utf8_lossy(&out.stdout).trim().to_string());
 
+    // 記錄進入 worktree 前的原始目錄，供 worktree 狀態持久化使用。
+    let original_dir = std::env::current_dir()
+        .map_err(|e| format!("failed to get current directory: {}", e))?;
+
     let name = match requested {
         Some(n) => {
             validate_worktree_name(&n)?;
@@ -73,6 +81,12 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     }
     std::env::set_current_dir(&wt_path)
         .map_err(|e| format!("failed to enter worktree {}: {}", wt_path.display(), e))?;
+    // 寫入 worktree 狀態，使 worktree_access::current_worktree_root() 能綁定
+    // 當前 worktree，進而讓 is_path_allowed 的 worktree 隔離正常施加，
+    // 禁止跨工作樹存取（REQ-189 FR-189-04/09）。
+    if let Err(e) = worktree_access::write_state(&wt_path, &original_dir) {
+        return Err(format!("failed to write worktree state: {}", e));
+    }
     eprintln!("Created worktree '{}' at {}", name, wt_path.display());
     Ok(wt_path)
 }
@@ -90,11 +104,22 @@ pub(crate) fn check_restricted_dry_run(args: &Args) {
 /// An unreadable or invalid --mcp-config is fatal (exit 1): silently ignoring
 /// the file would be worse than failing fast. In strict mode with no
 /// --mcp-config, an empty allow-list is returned (no MCP servers may load).
+/// D-052: outside strict mode, servers from the local／project／user scopes are
+/// merged in (`commands::mcp::session_load`); --mcp-config entries win on name clashes.
 pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
     check_restricted_dry_run(args);
-    match args.mcp_config.as_deref() {
+    // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
+    let denied = match oh_my_moda_config::denied_mcp::DeniedMcpServers::load() {
+        Ok(denied) => denied,
+        Err(e) => {
+            eprintln!("Error: {:#}", e);
+            std::process::exit(1);
+        }
+    };
+    let flag = match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
             Ok(cfg) => {
+                let cfg = denied.filter_mcp_config(cfg);
                 let names = cfg.server_names().join(", ");
                 if args.strict_mcp_config {
                     eprintln!(
@@ -118,41 +143,72 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             }
             McpConfig::empty()
         }
+    };
+    if args.strict_mcp_config {
+        return flag;
+    }
+    let scoped = crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);
+    crate::commands::mcp::session_load::merge_flag(scoped, flag)
+}
+
+/// D-052: interactive sessions ask about unapproved `.mcp.json` servers; `-p` skips
+/// them with a one-line notice; subcommands (`ommd mcp list`…) skip them silently.
+fn mcp_pending_policy(args: &Args) -> crate::commands::mcp::session_load::PendingPolicy {
+    use crate::commands::mcp::session_load::PendingPolicy;
+    use std::io::IsTerminal;
+    if args.command.is_some() {
+        PendingPolicy::Skip { notice: false }
+    } else if !args.print && std::io::stdin().is_terminal() {
+        PendingPolicy::Ask
+    } else {
+        PendingPolicy::Skip { notice: true }
     }
 }
 
-/// D-011: warn once per process when auto permission prompts are in effect.
-/// Effective auto can come from `--permission-prompts auto` or
-/// `permissions.prompts = "auto"` in settings; warn either way.
+/// D-011: --permission-prompts auto 的單次啟動警告文字（來自 CLI 旗標或
+/// `permissions.prompts = "auto"`；兩者皆視為 auto）。不直接輸出，由呼叫者
+/// 決定印出時機（FR-249-01：需將警告壓在「Type /help」之前的單行）。
 /// Printed to stderr only; stdout stays machine-readable.
-pub(crate) fn warn_auto_permission_prompts_once() {
+pub(crate) fn auto_permission_prompts_warning() -> Option<String> {
     use std::sync::atomic::{AtomicBool, Ordering};
     static WARNED: AtomicBool = AtomicBool::new(false);
     if WARNED.swap(true, Ordering::Relaxed) {
-        return;
+        return None;
     }
-    eprintln!(
+    Some(
         "ommd: warning: auto permission prompts are in effect (--permission-prompts auto): \
-         all tool calls are auto-approved; ommd has NO sandbox and NO path isolation — \
-         readable paths outside the cwd (including ~/.config/ credential paths) are NOT protected."
-    );
+         all tool calls are auto-approved; ommd has NO sandbox. Path isolation only blocks writes \
+         into other linked worktrees of the same repository, and only when the cwd is a linked git \
+         worktree or an EnterWorktree session is active; reads are never isolated — readable paths outside the cwd \
+         (including ~/.config/ credential paths) are NOT protected."
+            .to_string(),
+    )
 }
 
-/// Load settings and apply CLI overrides (e.g. --permission-prompts).
-/// In safe mode, no custom configuration is read; factory defaults are used.
-/// Invalid permission rules are skipped and reported on stderr (SA-125 / REQ-116).
-pub(crate) fn load_settings(
+/// 收集本次啟動的所有純文字警告（settings 區段、`--permission-prompts auto`、沙箱不可用），
+/// 不直接輸出，由呼叫者統一決定輸出順序與行數（FR-249-01 / AC-249-01：啟動前三行需
+/// 含單行警告，第四行才是「Type /help for available commands.」，多條警告不得洗版）。
+/// 同一行程內相同警告至多回傳一次（warning_lines_once / 自動提示旗標皆為 once）。
+pub(crate) fn collect_startup_warnings(
     permission_prompts: Option<PermissionPrompts>,
     safe_mode: bool,
     fallback_model: Option<&str>,
-) -> Settings {
+    autocompact: Option<&str>,
+) -> (Settings, Vec<String>) {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
-    for line in report.warning_lines_once() {
-        eprintln!("{line}");
-    }
+    let mut warnings: Vec<String> = report.warning_lines_once();
     let mut settings = report.settings;
+    // REQ-176：cleanupPeriodDays 驗證（fail-closed）＋背景保留期 sweep（啟動不等待）。
+    if let Err(msg) = oh_my_moda_cli::session::retention::startup(
+        &report.sources,
+        settings.permissions_fail_closed,
+        &settings.permissions.plans_directory,
+        safe_mode,
+    ) {
+        eprintln!("ommd: {msg}");
+        std::process::exit(1);
+    }
     // REQ-175 FR-175-05(d)／FR-175-07／FR-175-08(a)：啟動守門（fail-closed）。
-    // Default 被 deny、或 enforce 下無可用條目、或 model.name 指定之模型不合規 → 拒絕啟動。
     if let Some(msg) = settings.startup_model_error() {
         eprintln!("ommd: {msg}");
         std::process::exit(1);
@@ -160,7 +216,7 @@ pub(crate) fn load_settings(
     if let Some(prompts) = permission_prompts {
         settings.permissions.prompts = prompts;
     }
-    // REQ-173：--permission-prompts auto 在 apply_gates_to_settings（load_with_report 內）之後才被套用，
+    // REQ-173：--permission-prompts auto 在 apply_gates_to_settings 之後才被套用，
     // 須重新套用閘門，否則 CLI 旗標可繞過 disableBypassPermissionsMode／disableAutoMode 閘門。
     let (gate_mode, gate_prompts) = oh_my_moda_config::permission_gate::apply_gate(
         settings.permissions.mode,
@@ -171,24 +227,94 @@ pub(crate) fn load_settings(
     settings.permissions.mode = gate_mode;
     settings.permissions.prompts = gate_prompts;
     if let Some(raw) = fallback_model {
-        // CLI override (FR-174-05): same parse rules as settings; an all-invalid
-        // value is treated as unspecified and the settings chain (if any) remains.
-        // FR-174-13／FR-175-10：依模型政策過濾（全部移除 → 視同未指定）。
+        // CLI override (FR-174-05)：parse-stage 純解析；空值／全無效視為未指定，保留
+        // merge_and_validate 解析出的 settings 鏈。模型政策過濾屬 filter-stage（FR-174-13／
+        // FR-175-10），僅於此處執行一次；旗標存在但全部被剔除時鏈視同未設並發單一警告。
         let primary = settings.model_name();
-        let (chain, warnings) = oh_my_moda_config::settings::parse_fallback_model_flag(
-            raw,
-            &primary,
-            &settings.model_policy,
-        );
-        for w in warnings {
-            eprintln!("warning: {w}");
+        let (chain, fwarnings) =
+            oh_my_moda_config::settings::parse_fallback_model_flag(raw, &primary);
+        for w in fwarnings {
+            warnings.push(format!("warning: {w}"));
         }
         if let Some(chain) = chain {
-            settings.fallback_model = Some(chain);
+            let (kept, removed) = oh_my_moda_config::model_policy::filter_fallback_chain(
+                &chain,
+                &settings.model_policy,
+            );
+            if removed > 0 {
+                warnings.push(format!(
+                    "warning: fallbackModel：{removed} 個條目被模型政策移除"
+                ));
+            }
+            settings.fallback_model = if kept.is_empty() { None } else { Some(kept) };
         }
+        // chain is None：parse-stage 空值，視同未指定，settings 鏈保留（FR-174-05）。
     }
     if settings.permissions.prompts == PermissionPrompts::Auto {
-        warn_auto_permission_prompts_once();
+        if let Some(w) = auto_permission_prompts_warning() {
+            warnings.push(w);
+        }
+    }
+    // REQ-094 FR-094-02：auto-compact 視窗優先序 --autocompact ＞ CLAUDE_CODE_AUTOCOMPACT_WINDOW
+    // ＞ settings autoCompactWindow ＞ 舊鍵 context.autocompact ＞ 預設 50%；非法值警告並略過。
+    let (window, window_warnings) = oh_my_moda_config::autocompact_window::resolve_startup(
+        autocompact, safe_mode, &settings.context.autocompact,
+    );
+    settings.context.autocompact = window;
+    warnings.extend(window_warnings);
+    // REQ-073 FR-073-08：偵測 OS 層沙箱（bubblewrap/socat）。不可用時於啟動輸出降級警告
+    // 並以無沙箱運行；failIfUnavailable=true 時由權限閘門拒絕所有 shell 命令（AC-073-04）。
+    let sandbox_available = oh_my_moda_agent::tool::sandbox::probe_sandbox_availability();
+    if !sandbox_available {
+        warnings.push(oh_my_moda_agent::tool::sandbox::SANDBOX_UNAVAILABLE_NOTICE.to_string());
+    }
+    settings.sandbox.os_sandbox_available = sandbox_available;
+    (settings, warnings)
+}
+
+/// Load settings and apply CLI overrides (e.g. --permission-prompts).
+/// In safe mode, no custom configuration is read; factory defaults are used.
+/// Invalid permission rules are skipped and reported on stderr (SA-125 / REQ-116).
+pub(crate) fn load_settings(
+    permission_prompts: Option<PermissionPrompts>,
+    safe_mode: bool,
+    fallback_model: Option<&str>,
+    autocompact: Option<&str>,
+) -> Settings {
+    let (settings, mut warnings) =
+        collect_startup_warnings(permission_prompts, safe_mode, fallback_model, autocompact);
+    // D-070：auto 模式且未明示 --permission-prompts auto → 如實說明由分類器判定。
+    warnings.extend(auto_mode_notice::auto_mode_classifier_notice(&settings));
+    for line in &warnings {
+        eprintln!("{line}");
+    }
+    settings
+}
+
+/// D-057：把 `--permission-mode` 套到已載入的 settings（旗標優先於 settings 檔的
+/// `permissions.mode`）。互動模式與 `--print` 共用；套用後重跑 REQ-173 閘門，
+/// 旗標不得繞過 disableBypassPermissionsMode／disableAutoMode。
+pub(crate) fn apply_permission_mode(settings: &mut Settings, mode: Option<PermissionMode>) {
+    let Some(mode) = mode else { return };
+    let (gate_mode, gate_prompts) = oh_my_moda_config::permission_gate::apply_gate(
+        mode,
+        settings.permissions.prompts,
+        &settings.disable_bypass_gate,
+        &settings.disable_auto_gate,
+    );
+    settings.permissions.mode = gate_mode;
+    settings.permissions.prompts = gate_prompts;
+}
+
+/// D-057：載入 settings ＋ `apply_permission_mode`（CLI 入口共用；`prompts` 由呼叫端給，
+/// 讓 `--print` 傳入其 deny 預設）。
+pub(crate) fn load_cli_settings(args: &Args, prompts: Option<PermissionPrompts>) -> Settings {
+    let (mut settings, mut warnings) =
+        collect_startup_warnings(prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+    // D-070：旗標套用後才決定 auto 模式說明（--permission-mode 可覆寫 settings defaultMode）。
+    auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings);
+    for line in &warnings {
+        eprintln!("{line}");
     }
     settings
 }
@@ -203,16 +329,20 @@ pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> 
     let model = model_override
         .map(str::to_string)
         .unwrap_or_else(|| settings.model_name());
-    // FR-079-01／AC-079-03：未設定其他 API Key 時，以已儲存的長效
-    // setup-token 作為非互動認證的憑證（不以明文寫入日誌，NFR-079-04；
-    // 網路交換僅 TLS，NFR-079-03）。
-    let api_key = settings
-        .model_api_key()
-        .or_else(|| crate::commands::setup_token::load_setup_token());
-    AnthropicModel::new(
-        settings.model_endpoint_or_default(),
-        api_key,
-        model,
+    // REQ-221 FR-221-08：每次請求重新解析（設定檔 > 憑證庫 > env），`auth login`／`/login`／
+    // `/logout` 在同一 session 立即生效。FR-079-01／AC-079-03：都沒有時以已儲存的長效
+    // setup-token 作為憑證（不以明文寫入日誌，NFR-079-04；網路交換僅 TLS，NFR-079-03）。
+    let resolver_settings = settings.clone();
+    AnthropicModel::new(settings.model_endpoint_or_default(), None, model).with_key_resolver(
+        std::sync::Arc::new(move || {
+            resolver_settings
+                .model_api_key()
+                .or_else(crate::commands::setup_token::load_setup_token)
+        }),
+    )
+    .with_default_thinking_budget(
+        oh_my_moda_config::always_thinking::enabled()
+            .then_some(oh_my_moda_model::thinking::DEFAULT_BUDGET_TOKENS),
     )
 }
 
@@ -291,4 +421,29 @@ pub(crate) fn apply_config(args: &mut Args) {
             }
         }
     }
+    apply_debug(args);
+}
+
+/// REQ-016：依 `--debug [filter]`／`--debug-file <path>` 啟用偵錯模式（在 `--config` 覆寫之後）。
+/// `--debug-file` 無法開啟時印出錯誤並以 exit 1 結束；無效過濾器只警告（NFR-016-03）。
+pub(crate) fn apply_debug(args: &Args) {
+    use oh_my_moda_config::debug;
+    match debug::init(args.debug.as_deref(), args.debug_file.as_deref()) {
+        Ok(warnings) => warnings.iter().for_each(|w| eprintln!("{w}")),
+        Err(e) => {
+            eprintln!("Error: {e}");
+            std::process::exit(1);
+        }
+    }
+    let Some(cfg) = debug::config() else { return };
+    // 權限分類器既有的 debug 管道（REQ-180）與 --debug-file 寫同一檔。
+    if let Some(f) = debug::file_handle() {
+        use oh_my_moda_agent::classifier::{set_debug_sink, DebugSink};
+        set_debug_sink(Some(std::sync::Arc::new(DebugSink::File(std::sync::Arc::new(std::sync::Mutex::new(f))))));
+    }
+    debug::log_with("startup", || {
+        let cwd = std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default();
+        let mode = if args.print { "print" } else if args.command.is_some() { "subcommand" } else { "interactive" };
+        format!("ommd {} starting; mode={mode}; cwd={cwd}; debug filter: {}", crate::ommd_version(), cfg.filter.describe())
+    });
 }

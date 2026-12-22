@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use futures::Stream;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -76,20 +77,30 @@ pub trait Model: Send + Sync {
     fn model_name(&self) -> Option<String> {
         None
     }
+
+    /// 模型端點 base URL（供 model_limits 快取查閱；同步，不發網路請求）。
+    /// 預設回 `None`，表示呼叫端應退回固定預設（如 `ASSUMED_CONTEXT_WINDOW`）。
+    fn endpoint(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// Token usage of a single model call. `None` when the endpoint does not
 /// report usage (older/abstract endpoints). Values are best-effort as
 /// reported by the endpoint; ommd does not bill on its own.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Usage {
     pub input_tokens: u64,
     pub output_tokens: u64,
+    /// D-048：回應的 `stop_reason`（endpoint 有回報時）；隨 usage 一起寫入 session transcript。
+    pub stop_reason: Option<crate::stop_reason::StopReason>,
 }
 
 /// The response from a model generation.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Generation {
+    /// D-089：thinking block（依端點回傳順序）；沒有時為空。
+    pub thinking: Vec<crate::thinking::ThinkingBlock>,
     /// The text response from the model.
     pub text: String,
     /// Any tool calls that the model wants to execute.
@@ -99,8 +110,10 @@ pub struct Generation {
 }
 
 /// A chunk of a streaming response.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct GenerationChunk {
+    /// D-089：此片段的 thinking 文字。
+    pub thinking: Option<String>,
     /// The text chunk from the model.
     pub text: Option<String>,
     /// Any tool calls in this chunk.

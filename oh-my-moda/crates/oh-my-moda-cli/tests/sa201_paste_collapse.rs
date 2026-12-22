@@ -3,11 +3,14 @@
 //! Drives a real `ommd --interactive` over a pty and feeds bracketed /
 //! non-bracketed paste through stdin, then asserts the model receives the
 //! pasted content exactly once and in full.
+// pty harness 直接呼叫 POSIX libc（fork／posix_openpt…），僅 unix 編譯（D-040）。
+#![cfg(unix)]
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 use std::env;
 
@@ -50,6 +53,12 @@ fn start_capture_mock() -> (u16, Arc<Mutex<Vec<String>>>) {
                     Err(_) => break,
                 }
             }
+            if buf.starts_with(b"GET ") {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
+            }
             bodies_clone.lock().expect("lock").push(String::from_utf8_lossy(&buf).into_owned());
             let body = r#"{"id":"msg_mock","type":"message","role":"assistant","model":"mock","content":[{"type":"text","text":"MOCK_ANSWER"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}"#;
             let resp = format!(
@@ -77,35 +86,26 @@ struct PtySession {
     pid: libc::pid_t,
     out: Vec<u8>,
     killed: bool,
+    _home: TempDir,
+    _sessions: TempDir,
 }
 
 impl PtySession {
     fn spawn(tag: &str, args: &[&str], extra_env: &[(&str, String)]) -> Self {
-        let home = env::temp_dir().join(format!(
-            "ommd-sa201-home-{}-{}-{}",
-            tag,
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        let sessions = env::temp_dir().join(format!(
-            "ommd-sa201-sessions-{}-{}-{}",
-            tag,
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&home).expect("create isolated HOME");
-        std::fs::create_dir_all(&sessions).expect("create isolated sessions dir");
+        let home = tempfile::Builder::new()
+            .prefix(&format!("ommd-sa201-home-{tag}-"))
+            .tempdir()
+            .expect("create isolated HOME");
+        let sessions = tempfile::Builder::new()
+            .prefix(&format!("ommd-sa201-sessions-{tag}-"))
+            .tempdir()
+            .expect("create isolated sessions dir");
 
         let mut envs: Vec<(String, String)> = vec![
-            ("HOME".into(), home.to_string_lossy().into_owned()),
-            ("OMD_SESSIONS_DIR".into(), sessions.to_string_lossy().into_owned()),
+            ("HOME".into(), home.path().to_string_lossy().into_owned()),
+            ("OMD_SESSIONS_DIR".into(), sessions.path().to_string_lossy().into_owned()),
             ("ANTHROPIC_AUTH_TOKEN".into(), "test-fake-token".into()),
+            ("OMMD_MODEL".into(), "moda".into()),
             ("NO_COLOR".into(), "1".into()),
         ];
         if let Ok(path) = env::var("PATH") {
@@ -168,6 +168,8 @@ impl PtySession {
                 pid,
                 out: Vec::new(),
                 killed: false,
+                _home: home,
+                _sessions: sessions,
             }
         }
     }
@@ -292,16 +294,11 @@ fn five_lines() -> String {
 fn sa201_bracketed_paste_10_lines_submitted_once_in_full() {
     let (port, bodies) = start_capture_mock();
     let url = format!("http://127.0.0.1:{port}");
-    let cache_dir = env::temp_dir().join(format!(
-        "ommd-sa201-cache-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&cache_dir).expect("create paste cache dir");
-    let cache_arg = cache_dir.to_string_lossy().into_owned();
+    let _cache_dir = tempfile::Builder::new()
+        .prefix("ommd-sa201-cache-")
+        .tempdir()
+        .expect("create paste cache dir");
+    let cache_arg = _cache_dir.path().to_string_lossy().into_owned();
     let mut session = PtySession::spawn(
         "sa201-ac01",
         &["--interactive", "--paste-cache-dir", cache_arg.as_str()],
@@ -348,16 +345,11 @@ fn sa201_bracketed_paste_10_lines_submitted_once_in_full() {
 fn sa201_non_bracketed_paste_5_lines_submitted_once() {
     let (port, bodies) = start_capture_mock();
     let url = format!("http://127.0.0.1:{port}");
-    let cache_dir = env::temp_dir().join(format!(
-        "ommd-sa201-cache-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&cache_dir).expect("create paste cache dir");
-    let cache_arg = cache_dir.to_string_lossy().into_owned();
+    let _cache_dir = tempfile::Builder::new()
+        .prefix("ommd-sa201-cache-")
+        .tempdir()
+        .expect("create paste cache dir");
+    let cache_arg = _cache_dir.path().to_string_lossy().into_owned();
     let mut session = PtySession::spawn(
         "sa201-ac05",
         &["--interactive", "--paste-cache-dir", cache_arg.as_str()],

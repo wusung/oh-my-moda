@@ -149,6 +149,35 @@ class Handoff(Base):
         self.assertEqual(self.status("E-lead", out)[0], "STALE")
         self.assertEqual(self.status("F-lead", out)[0], "STALE")
 
+    def test_round_limit_close_in_tail_section(self):
+        """輪數上限單：pr_lib.round_limit 把「## 退回第 N 次」段追加在 ## Reply 之後，lead 在檔尾寫的結案要認（2026-12-18 SA-096）。"""
+        sec = lambda n, h: f"## 退回第 {n} 次（head {h * 40}）\n**來源：** 推進器：分支 `X-swe-1` 的 PR #9 第 {n} 次退回：x\n**已達輪數上限 6：** y\n"
+        self.ticket("R1-round-limit-lead.md", body="x\n\n## Reply\n" + sec(7, "a") + "**Done：** PR #9 已合併", age_min=90)
+        self.ticket("R2-round-limit-lead.md", body="x\n\n## Reply\n" + sec(7, "a") + "**Done：** 舊段\n" + sec(8, "b"), age_min=90)
+        self.ticket("R3-lead.md", body="x\n\n## Reply\n\n## 其他\n**Done：** 非退回段不算", age_min=90)
+        self.ticket("R4-round-limit-lead.md", body="x\n\n## Reply\n" + sec(7, "a") + f"已派 {self.h}/R4-swe-2.md", age_min=90)
+        out = self.run_wa()
+        self.assertIsNone(self.status("R1-round-limit-lead", out), "檔尾退回段後的 Done → 已結")
+        self.assertEqual(self.status("R2-round-limit-lead", out)[0], "STALE", "Done 在舊段、之後又追加新退回段 → 未結")
+        self.assertEqual(self.status("R3-lead", out)[0], "STALE", "最後一段不是退回段 → 照舊只看 Reply 區")
+        self.assertIsNone(self.status("R4-round-limit-lead", out), "檔尾退回段後引用派出單 → 已結")
+
+    def test_round_limit_closed_when_task_landed(self):
+        """輪數上限單不在等 lead（自動續做／已裁決）且 main 有該 Task ID 的程式碼 commit → 已結；仍在等 lead 裁決 → 不算。"""
+        auto = "## 退回第 4 次（head " + "a" * 40 + "）\n**來源：** 推進器：分支 `S1-swe-1` 的 PR #9 第 4 次退回：x\n**自動續做：** y\n"
+        stop = "## 退回第 7 次（head " + "b" * 40 + "）\n**來源：** 推進器：分支 `S2-swe-1` 的 PR #8 第 7 次退回：x\n**已達輪數上限 6：** y\n"
+        self.ticket("S1-round-limit-lead.md", body="x\n\n## Reply\n" + auto, age_min=90)
+        self.ticket("S2-round-limit-lead.md", body="x\n\n## Reply\n" + stop, age_min=90)
+        self.ticket("S3-round-limit-lead.md", body="x\n\n## Reply\n" + auto.replace("S1", "S3"), age_min=90)
+        for tid in ("S1", "S2"):
+            (self.root / "oh-my-moda" / "crates" / f"{tid}.rs").write_text("fn s() {}\n")
+            self.git("add", f"oh-my-moda/crates/{tid}.rs")
+            self.git("commit", "-q", "-m", f"[{tid}] {tid}: 實作 (#9)")
+        out = self.run_wa()
+        self.assertIsNone(self.status("S1-round-limit-lead", out), "自動續做中＋已合入 → 已結")
+        self.assertIsNotNone(self.status("S2-round-limit-lead", out), "停下等 lead 裁決 → 仍列")
+        self.assertEqual(self.status("S3-round-limit-lead", out)[0], "STALE", "沒有合入 → 未結")
+
     def test_orphan_when_role_pane_missing(self):
         self.ticket("A-pm.md", age_min=5)
         self.set_tabs({k: v for k, v in RESIDENT.items() if k != "pm"})
@@ -176,14 +205,35 @@ class Handoff(Base):
         self.git("commit", "-q", "-m", "Y-FIX 實作")
         self.assertEqual(self.status("Y-FIX-lead")[0], "OK")
 
+    def test_nofix_re_same_as_pump_awk(self):
+        """NOFIX_RE 與 pump.sh is_reply_done 的 awk、rel_start.py 的 NOFIX_RE 判定一致（2026-12-19：**不需修：理由** 沒被認，單一直 STALE）。"""
+        import rel_start as R
+        line = next(x for x in (SCRIPTS / "pump.sh").read_text(encoding="utf-8").splitlines() if x.startswith("is_reply_done()"))
+        prog = re.search(r"awk -v h=\"\$HANDOFF_DIR/\" '([^']+)'", line).group(1)
+        for t in ("**不需修：** 誤報", "**不需修:** x", "**不需修：**", "**裁決：** **不需修：windows-build 不擋，CI PASS**",
+                  "**不需修：只開粗體", "不需修：沒有粗體", "**Done：** 完成", "**不需修**：冒號在粗體外"):
+            want = bool(W.NOFIX_RE.search(t))
+            self.assertEqual(bool(R.NOFIX_RE.search(t)), want, t)
+            with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8") as f:
+                f.write(f"## Reply\n{t}\n")
+                f.flush()
+                rc = subprocess.run(["awk", "-v", "h=/nonexistent-handoff/", prog, f.name]).returncode
+            self.assertEqual(rc == 0, want, t)
+        self.assertTrue(W.NOFIX_RE.search("**裁決：** **不需修：windows-build 不擋，CI PASS**"))
+        self.assertFalse(W.NOFIX_RE.search("**不需修：只開粗體"))
+
     def test_triage_uses_is_reply_done(self):
         self.ticket("T1-triage.md", age_min=90, reply="**Done：** 只寫 Done 不算（規則 3c 要絕對路徑或不需修）")
         self.ticket("T2-triage.md", age_min=90, reply="**不需修：** 誤報")
         self.ticket("T3-triage.md", age_min=90, reply=f"派 {self.h}/T3-fix-swe-2.md")
         self.ticket("T4-triage.md", age_min=90, reply="處理中\n## 補充\n**不需修：** 寫在 Reply 之後的段落不算")
         self.ticket("T5-triage.md", age_min=90, reply="**不需修:** 半形冒號也算")
+        self.ticket("T6-triage.md", age_min=90, reply="**裁決：** **不需修：windows-build 不擋，CI PASS**")   # 2026-12-19：粗體包整句
+        self.ticket("T7-triage.md", age_min=90, reply="**不需修：只開粗體沒有收尾")
         out = self.run_wa()
         self.assertIsNone(self.status("T5-triage", out))
+        self.assertIsNone(self.status("T6-triage", out), out)
+        self.assertEqual(self.status("T7-triage", out)[0], "STALE")
         self.assertIn("**不需修：**", W.NEXT["handoff-triage"])   # triage 單的提示不得叫人寫 Done（2026-12-10 無限升級）
         self.assertNotIn("**Done：**", W.NEXT["handoff-triage"])
         self.assertEqual(self.status("T1-triage", out)[0], "STALE")
@@ -249,6 +299,26 @@ class Swe(Base):
         self.assertEqual(self.status("DEV-REGRESS-abc1234-retry-swe-8", out)[0], "ORPHAN")
         self.assertIsNone(self.status("NOID-swe-9", out), "檔名推得 Task ID NOID，已交合併單")
 
+    def test_backport_ticket_sealed_or_superseded(self):
+        # 2026-12-18 SA-070：backport 分支已 --seal（head＝tip）或同分支有較新派工單 → 已結（同 pump 規則 3e，scripts/py/blocker_backport.py）
+        br = "SA-70-backport-v0.7.0"
+        self.ticket(f"{br}-swe-5.md", body=f"**Task ID:** {br}-swe-5\n**Worktree:** /x/{br}", age_min=90)
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN", "未登記：仍列入")
+        self.branch(br)
+        head = self.git("rev-parse", br).strip()
+        reg = pathlib.Path(self.tmp.name) / ".local/state/oh-my-moda/release/backports"
+        reg.parent.mkdir(parents=True)
+        reg.write_text(f"{br} SA-70 0.7.0 - x -\n")
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN", "已登記未封存：仍列入")
+        reg.write_text(reg.read_text() + f"{br} SA-70 0.7.0 {head} x -\n")
+        self.assertIsNone(self.status(f"{br}-swe-5"), "已封存且 head＝tip")
+        reg.write_text(reg.read_text() + f"{br} SA-70 0.7.0 - x -\n")   # 重新登記（未封存）
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN")
+        self.ticket(f"{br}-swe-6.md", body=f"**Task ID:** {br}-swe-6\n**Worktree:** /x/{br}", age_min=80)
+        out = self.run_wa()
+        self.assertIsNone(self.status(f"{br}-swe-5", out), "同分支有較新的派工單")
+        self.assertEqual(self.status(f"{br}-swe-6", out)[0], "ORPHAN")
+
     def test_merge_ticket_named_differently(self):
         # 合併單檔名與 Task ID 不同（SA-205-merge-platform.md 交 SA-205-x-defect）：以合併單的 Task ID 欄認定已交
         self.ticket("SA-9-x-defect-swe-5.md", body="**Task ID:** SA-9-x-defect", age_min=90)
@@ -301,6 +371,19 @@ class Blocker(Base):
         acts = {a[0]: a[:3] for a in (ln.split("\t") for ln in self.run_wa("pump").splitlines())}
         self.assertEqual(acts.get("workaudit-rel-pm"), ["workaudit-rel-pm", "3600", "rel-pm"])
         self.assertEqual(acts.get("workaudit-rel-triage"), ["workaudit-rel-triage", "3600", "rel-triage"])
+
+    def test_rel_swe_queued_when_full(self):
+        """2026-12-21 SA-111-backport-v0.8.0-rel-swe-20262150：rel-swe 名額已滿（REL_CAP）時 rel-triage 依設計排隊 → QUEUED；有空位 → ORPHAN。"""
+        self.ticket("R-9-backport-v0.8.0-rel-swe-30.md", body="**Task ID:** R-9-backport-v0.8.0", age_min=90)
+        self.set_tabs({**RESIDENT, "rel-swe-10": "wD:pR10", "rel-swe-11": "wD:pR11"})
+        out = self.run_wa()
+        row = next(r for r in self.rows(out) if len(r) > 2 and r[2] == "R-9-backport-v0.8.0-rel-swe-30")
+        self.assertEqual(row[0], "QUEUED", out)
+        self.assertIn(f"排隊：rel-swe 名額已滿（2/{W.REL_CAP}）", row[-1])
+        self.assertNotIn("workaudit-coordinator", self.run_wa("pump"), "QUEUED 不交 coordinator")
+        self.set_tabs({**RESIDENT, "rel-swe-10": "wD:pR10", "swe-12": "wD:pS12"})
+        st = self.status("R-9-backport-v0.8.0-rel-swe-30")
+        self.assertEqual(st[0], "ORPHAN", "rel-swe 1/2 有空位：仍 ORPHAN（一般 swe 不計入 rel-swe 名額）")
 
     def test_rule3d_set(self):
         self.ticket("DEVELOP-TEST-fail-aaaaaaa-triage.md", age_min=200)
@@ -526,6 +609,65 @@ class Pr(Base):
         self.set_tabs(dict(RESIDENT))
         self.assertEqual(self.status("PR #12", self.run_wa())[0], "STALE", "review tab 不在 → 照常逾時")
 
+    def review_queue_setup(self, rollup=True):
+        done = [{"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"},
+                {"__typename": "StatusContext", "context": "x", "state": "SUCCESS"}]
+        prs = [pr(26, "D-8-swe-6", upd_min=90, now=self.now), pr(27, "D-9-swe-7", upd_min=90, now=self.now)]
+        for p_ in prs:
+            p_["headRefOid"] = f"{p_['number']}".ljust(40, "c")
+            if rollup:
+                p_["statusCheckRollup"] = done if rollup is True else rollup
+        self.set_prs(prs)
+        (self.pump / "prq-scan").write_text("".join(f"{p_['number']}\t{p_['headRefName']}\t{p_['headRefOid']}\tPR WAIT #{p_['number']} u {p_['headRefOid']}\t\n"
+                                                    for p_ in prs))
+        for n, m in ((26, 50), (27, 80)):   # #27 等得較久 → 排第 1
+            w = self.pump / f"review-wait-{n}-{str(n).ljust(12, 'c')}"
+            w.touch()
+            self.age(w, m)
+
+    def patrol(self, line, age_min):
+        t = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(self.now - age_min * 60))
+        (self.root / "docs" / "coordination" / "patrol.log").write_text(f"2000-01-01 00:00:00 [pump] x\n{t} {line}\n")
+
+    def test_review_queue_moving_is_queued(self):
+        """CI 跑完、純 PR WAIT、review 佇列 45 分內有動靜 → QUEUED 附佇列位置；佇列不動 → STALE（2026-12-20 #426～#428）。"""
+        self.review_queue_setup()
+        self.patrol("[review] start wD:p1 PR #25（X-swe-5，head abc1234）", 10)
+        out = self.run_wa(TZ="UTC")
+        self.assertEqual(self.status("PR #26", out)[0], "QUEUED")
+        self.assertEqual(self.status("PR #27", out)[0], "QUEUED")
+        self.assertIn("第 2／2 位", out)
+        self.assertIn("第 1／2 位", out)
+        self.assertIn("PR #25 review 開工", out)
+        self.patrol("[pump] review PR #25 已判定或審查對象已結束 → tab close", 20)
+        out = self.run_wa(TZ="UTC")
+        self.assertEqual(self.status("PR #26", out)[0], "QUEUED")
+        self.assertIn("PR #25 review tab 關閉", out)
+        self.patrol("[review] start wD:p1 PR #25（X-swe-5，head abc1234）", 50)
+        self.assertEqual(self.status("PR #26", self.run_wa(TZ="UTC"))[0], "STALE", "佇列 45 分沒動 → 照常逾時")
+        v = self.pump / f"review-verdict-25-{'d' * 12}"
+        v.write_text("PASS " + "d" * 40)
+        self.age(v, 5)
+        self.assertEqual(self.status("PR #26", self.run_wa(TZ="UTC"))[0], "QUEUED", "判定成立也算佇列在動")
+
+    def test_review_queue_requires_ci_done(self):
+        self.patrol("[review] start wD:p1 PR #25（X-swe-5，head abc1234）", 10)
+        self.review_queue_setup(rollup=[{"__typename": "CheckRun", "name": "lint", "status": "IN_PROGRESS", "conclusion": ""}])
+        self.assertEqual(self.status("PR #26", self.run_wa(TZ="UTC"))[0], "STALE", "CI 未跑完")
+        self.review_queue_setup(rollup=None)
+        self.assertEqual(self.status("PR #26", self.run_wa(TZ="UTC"))[0], "STALE", "舊快取沒有 statusCheckRollup → 不判排隊")
+        self.review_queue_setup(rollup=[{"__typename": "StatusContext", "context": "x", "state": "PENDING"}])
+        self.assertEqual(self.status("PR #26", self.run_wa(TZ="UTC"))[0], "STALE", "StatusContext PENDING")
+
+    def test_review_in_progress_counts_start(self):
+        """正在審的 PR：開工時間算進展（PR 本身 90 分沒更新也不判 STALE）。"""
+        self.review_queue_setup()
+        self.set_tabs({**RESIDENT, "review": "wD:rv"})
+        (self.root / "docs" / "coordination" / ".review-started").write_text(f"26 {'26'.ljust(40, 'c')} wD:rv {self.now - 300} D-8-swe-6\n")
+        out = self.run_wa(TZ="UTC")
+        self.assertEqual(self.status("PR #26", out), ("OK", "pr", "review"))
+        self.assertEqual(self.status("PR #27", out)[0], "QUEUED")
+
     def test_swe_cap_file_overrides_default(self):
         """swe_cap.py 設定檔決定上限（使用者 2026-12-13 動態調整）：預設 2 時一個 swe 不算滿；設 1 → 滿。"""
         self.set_prs([pr(9, "SA-7-swe-3", upd_min=90, now=self.now)])
@@ -543,6 +685,46 @@ class Pr(Base):
         self.assertEqual(W.swe_tid("**Task ID:** SA-208-swe-20261249\n", "SA-208-swe-20261249.md"), "SA-208")
         self.assertEqual(W.swe_tid("**Task ID:** DEVELOP-REGRESS-37237a7-mainfix\n", "x-swe-1.md"), "DEVELOP-REGRESS-37237a7-mainfix")
         self.assertEqual(W.swe_tid("", "SA-9-rel-swe-3.md"), "SA-9")
+
+    def test_record_matched_by_branch(self):
+        # 2026-12-19：PR 已合入、swe tab 已關，派工單 Reply 無 Done → 誤判 ORPHAN。以 PR 紀錄的分支欄對上派工單分支即視為已結
+        self.ticket("PARITY-swe-20261809.md", body="# Task ID: PARITY（swe 實例 swe-20261809，分支 PARITY-swe-20261809）", age_min=10)
+        self.ticket("RELEASE-v0.7.0-swe-20261811-swe-20261816.md",
+                    body="**Task ID:** RELEASE-v0.7.0-swe-20261811（PR 檢查沒過，修正）\n**To:** swe-20261816", age_min=10)
+        self.ticket("OTHER-swe-20261820.md", body="**Task ID:** OTHER（修正）", age_min=10)
+        out = self.run_wa()
+        for n in ("PARITY-swe-20261809", "RELEASE-v0.7.0-swe-20261811-swe-20261816", "OTHER-swe-20261820"):
+            self.assertEqual(self.status(n, out)[0], "ORPHAN", n)
+        self.ticket("PARITY-swe-merge-platform.md", body="**Task ID:** PARITY-swe\n**PR:** #376\n**分支：** PARITY-swe-20261809", age_min=5)
+        (self.h / "archive").mkdir(exist_ok=True)
+        (self.h / "archive" / "RELEASE-v0.7.0-swe-20261811-merge-platform.md").write_text(
+            "**Task ID:** RELEASE-v0.7.0-swe-20261811\n**PR:** #379\n**分支：** RELEASE-v0.7.0-swe-20261811\n")
+        out = self.run_wa()
+        self.assertIsNone(self.status("PARITY-swe-20261809", out), "紀錄 ID PARITY-swe ≠ Task ID PARITY，分支相同")
+        self.assertIsNone(self.status("RELEASE-v0.7.0-swe-20261811-swe-20261816", out), "Task ID 欄原文＝已歸檔紀錄的分支")
+        self.assertEqual(self.status("OTHER-swe-20261820", out)[0], "ORPHAN", "分支對不上的仍判 ORPHAN")
+
+    def test_closed_swe_ticket_worked_by_other_swe(self):
+        # 2026-12-21 D-060-backport：派工單的 swe tab 已關，但另一個活著的 swe 依自己的派工單（分支／worktree 欄＝本單分支）在做 → 不判 ORPHAN（blocker_worked）
+        br = "D-77-backport-v0.8.0"
+        self.ticket(f"{br}-swe-5.md", body=f"**Task ID:** {br}\n**Worktree:** /x/{br}", age_min=90)
+        self.ticket("D-77-swe-9.md", body=f"**Task ID:** D-77（PR 檢查沒過，修正）\n**分支／worktree（沿用，不另開）：** {br} ／ /x/{br}", age_min=30)
+        self.set_tabs({**RESIDENT, "swe-9": "wD:a9"})
+        st = self.status(f"{br}-swe-5")
+        self.assertEqual(st[0], "OK", st)
+        self.assertIn("swe-9", st[2])
+        self.assertIn("接手 swe-5 單", st[2])
+        self.set_tabs(RESIDENT)
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN", "沒有 swe 在做：仍 ORPHAN")
+        self.set_tabs({**RESIDENT, "swe-8": "wD:a8"})
+        self.ticket("Z-1-swe-8.md", body="**Task ID:** Z-1\n**分支：** Z-1-swe-8", age_min=20)
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN", "活著的 swe 做別的分支：仍 ORPHAN")
+
+    def test_closed_swe_label_not_matched_by_rel_ticket(self):
+        # swe-7 tab 的最新派工單只取 *-swe-7.md，不含 *-rel-swe-7.md（label 撞號時誤把 rel-swe 單當成 swe-7 在做）
+        self.ticket("R-1-backport-v0.8.0-rel-swe-7.md", body="**Task ID:** R-1-backport-v0.8.0", age_min=20)
+        self.set_tabs({**RESIDENT, "swe-7": "wD:a7"})
+        self.assertEqual(self.status("R-1-backport-v0.8.0-rel-swe-7")[0], "ORPHAN")
 
 class Backlog(Base):
     def test_four_states(self):
@@ -582,6 +764,18 @@ class Backlog(Base):
         self.ticket("archive/SA-2-merge-platform-pr9.md", age_min=5)
         self.assertIsNotNone(self.status("SA-2"), "開工後 PR 紀錄已歸檔 → 未處理")
 
+
+    def test_redo_hold_token(self):
+        """backlog 列含 [no-redo-dispatch]（redo_hold.py，2026-12-20 REDO-hold-SA-058）→ 維持 Redo 但不列待派工；移除標記 → 列出。"""
+        b = self.root / "oh-my-moda" / "docs" / "requirements" / "backlog.md"
+        self.backlog([("SA-2", "Redo"), ("SA-3", "Pending")])
+        plain = b.read_text()
+        b.write_text(plain.replace("| SA-2 | sa | item SA-2 | Redo | High | lead | n |", "| SA-2 | sa | item SA-2 | Redo | High | lead | n [no-redo-dispatch] |"))
+        out = self.run_wa()
+        self.assertIsNone(self.status("SA-2", out), "有標記 → 不催")
+        self.assertEqual(self.status("SA-3", out)[1:], ("backlog", "lead"), "Pending 照常列出")
+        b.write_text(plain)
+        self.assertEqual(self.status("SA-2")[1:], ("backlog", "lead"), "沒有標記 → 待派 Redo")
 
 class RoleMap(unittest.TestCase):
     """角色對照與 reference/roles.md、lib-roles.sh、pr_lib.py 一致。"""

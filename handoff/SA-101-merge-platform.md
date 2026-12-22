@@ -1,43 +1,44 @@
 **Task ID:** SA-101
-**PR:** #280 https://github.com/wusung/oh-my-moda/pull/280
-**分支：** SA-101-swe-20261618
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-101-swe-20261618
-**Head：** ce18e73fd7d9a6526647814d254eb736dee62ca7
-**標題：** SA-101: 修正 insights total 被 MAX_SESSIONS 截斷與寫入錯誤被吞掉，對齊 REQ-082 方案 b
-**開立：** task_pr.py 2026-12-17 23:51:05（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #421 https://github.com/wusung/oh-my-moda/pull/421
+**分支：** SA-101-swe-20261882
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-101-swe-20261882
+**Head：** d799f191389bb25933102b8c538008d92754141a
+**標題：** Redo insights 連續執行保留兩份時間戳副本（AC-082-02）
+**開立：** task_pr.py 2026-12-20 03:09:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-101 PR #280 重推：修正 CI lint 失敗並對齊 2026-12-17 20:54 PM 釐清（REQ-082 方案 b：本機啟發式，不發計費 API，不計入 /usage）。
+**Task ID:** SA-101（Redo）
+**分支:** SA-101-swe-20261882
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-101-swe-20261882
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-101-swe-20261882.md
+**REQ:** docs/requirements/sa/REQ-082-insights-command.md
+**純文件：** 否
 
-Task ID：SA-101
-分支：SA-101-swe-20261618
-Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-101-swe-20261618
-派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-101-swe-20261644.md
+## Commits（git log --oneline main..HEAD）
+- d799f1913 SA-101: Redo insights 清理天數改讀頂層 cleanupPeriodDays（缺 checkpoint 區段時為 0 會刪掉上次副本，AC-082-02）
 
-本次修正（僅修本任務問題）：
-1. oh-my-moda/crates/oh-my-moda-cli/src/commands/insights.rs `run()`：`total` 改為統計所有非佔位、尚未分析的會話，不受已分析數上限 `MAX_SESSIONS`（200）截斷；分析件數仍最多 200 件（AC-082-04）。
-2. 同檔：`save_analyzed` 與 `write_report` IO 錯誤不再被吞掉；寫入失敗時 `eprintln` 回報錯誤並非零結束，不再輸出「報告已寫入」（AC-082-01 不靜默不符）。
-3. insights.rs 檔頭與 oh-my-moda/docs/requirements/sa/REQ-082-insights-command.md 對齊已修訂 REQ-082（commit 91c44942 / ac592bf5，方案 b）：報告以本機啟發式生成，不發計費 API 請求，不上傳除分析請求外的資料，token 用量不計入 /usage 統計；移除「待 PM／Lead 裁決後補齊」與 NFR-082-03「如模型錯誤」表述。
-4. 本次新增：CI lint 修正 — `oh-my-moda/crates/oh-my-moda-cli/src/args.rs` 合併 main 後達 803 行超過 FILE_MAX 800，觸發 module_lint 新違規；刪除 Insights 子命令 doc 註解與空行（行為不變），降至 800 行；module_lint --base main：MODULE-LINT OK 234，exit 0。
-5. 新增 oh-my-moda/docs/notes/swe/SA-101.md 第 2026-12-17 swe-20261644 節（結果、根因、教訓）。
-6. 已將 main 合入本分支（b27ae692），使 PR 合併狀態與本地驗證一致（handoff step 13；不 rebase）。
+## 逐條對應退回原因（docs/acceptance/SA-101.md 重驗 @ ea688b711）
+| # | 退回原文 | 處置 |
+|---|---|---|
+| 2 | AC-082-02：「copies=1（連續兩次只產生一份 timestamped 副本），未出現兩份」 | **已修**。根因：`insights` 以 `settings.checkpoint.cleanup_period_days` 當清理天數；settings 缺 `checkpoint` 區段時取 `CheckpointSettings::default()`＝0（serde 欄位預設只在區段存在時生效），每次啟動以 0 天清理，刪掉上次的副本。修正：改用頂層 `cleanupPeriodDays`（REQ-176 `retention::resolve`，未設預設 30，對齊 Claude Code）；值無法判定時不清理；`cleanup_old_reports` 遇 `days == 0` 不動作。 |
+| 4 | AC-082-04：「本環境僅 66 會話 < 200，未以黑箱驗證」 | **不實作**：屬驗收環境限制（需 200+ 會話環境），非程式缺陷；`total` 不受 200 截斷已於 de368375b 修正並有單元測試 `generate_html_header_format_ac082_04`。 |
 
-驗證（本機，worktree 內 oh-my-moda/）：
-- cargo check --workspace --tests：EXIT=0
-- cargo test --workspace --no-fail-fast：全綠（insights 13 測試通過）
-- python3 -I scripts/py/module_lint.py --repo <worktree> --base main --report：MODULE-LINT OK 234，exit 0；無新違規
+#1、#3、#5 重驗已 ✅，本 PR 未改動其行為（#3 逾期清理仍以 30 天判定 40 天前檔案）。
 
-提交紀錄（git log --oneline main..HEAD）：
-ce18e73fd SA-101: 修正 CI lint 失敗：args.rs 合併 main 後達 803 行超過 FILE_MAX 800，刪除 Insights 子命令 doc 註解與空行降至 800 行（行為不變）；附 docs/notes/swe/SA-101.md 第 2026-12-17 swe-20261644 節（結果、根因、教訓）
-b27ae692f SA-101: 同步 main（解決與 main 的 args.rs/commands 衝突，為 CI lint 合併狀態做準備）
-de368375b SA-101: 修正 insights run()：total 統計所有非佔位、尚未分析會話，不受 MAX_SESSIONS（200）截斷（AC-082-04）；save_analyzed / write_report IO 失敗回報錯誤並非零結束，不再輸出「報告已寫入」；insights.rs 與 REQ-082 對齊已釐清方案 b（本機啟發式，不發計費 API 請求，不上傳資料，token 不計入 /usage），移除「待 PM／Lead 裁決後補齊」與「如模型錯誤」表述。
-66ef8bb3a SA-101: 修正 insights 寫入錯誤被吞掉（review agent FAIL）
-9bb84f20d SA-101: 實作 Insights command（REQ-082）
+## 測試
+- 新增整合測試 `crates/oh-my-moda-cli/tests/sa101_insights_copies.rs`：實際執行 `ommd insights` 兩次（settings `{}`），斷言 2 份 `report-*.html`。反向驗證：還原 insights.rs 後此測試 FAIL（copies 斷言，line 36），套用修正後 PASS。
+- 新增單元測試：`report_retention_days_defaults_to_30_without_setting`、`report_retention_days_reads_top_level_key`、`two_runs_keep_two_timestamped_copies`。
+- `cargo check --workspace --tests`：通過。
+- `cargo test --workspace --no-fail-fast`：insights 相關全過；非本 PR 範圍的 4 個失敗單獨重跑皆通過：`oh-my-moda-agent tool::todo`（`--test-threads=1` → `test result: ok. 6 passed`，並行時共用狀態競態，本 PR 未改 agent crate）、`plugin::install::install_command_timed_out_sets_command_failed`（`ok. 1 passed`）、`d018_input_echo`（`ok. 4 passed`），屬負載下的既有 flaky。
+- `module_lint.py --base main`：MODULE-LINT OK。
 
-驗收條件（來自 SA-101-merge-platform.md 與 SA-101-verify-fail.md 2026-12-17 釐清）：
-- AC-082-01：執行後 ~/.claude/usage-data/report.html 存在；寫入失敗時非零結束、不輸出「報告已寫入」。
-- AC-082-04：標頭 total 統計所有非佔位、尚未分析會話，不受 MAX_SESSIONS（200）截斷（超過 200 時顯示 N total, N>200）。
-- AC-082-05 / FR-082-05：/insights 報告以本機啟發式生成，不發計費 API 請求，token 用量不計入 /usage 統計；NFR-082-03 移除「如模型錯誤」。
-- CI lint：module_lint、clippy、shellcheck、gitleaks 皆 PASS（最終以 CI 為準；本地 cargo-gate 不放行 clippy，以 CI 結果為最終判定）。
+## 驗收條件
+- AC-082-02：清空 `~/.claude/usage-data` 後連續執行兩次 `ommd insights`，`ls ~/.claude/usage-data/report-*.html | wc -l` ≥ 2，`report.html` 為最新內容。
+- 需重新 build/deploy 後由 qa 以 `tests/acceptance/SA-101.sh` 重驗。
 
-**已合入：** PR #280 2445369132df24f2d78d10dc0f6117f1375ef2e3（pr_merge.py）
+## 範圍外發現（未修，供 lead 參考）
+- `CheckpointSettings` 的 `#[derive(Default)]` 使缺區段時 `cleanup_period_days`＝0、`max_checkpoints`＝0，與 serde 欄位預設（30／100）不一致；目前 repo 內只有 insights 讀 `cleanup_period_days`，本 PR 已改為不依賴它。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #421 bfdfdf06059c12277d1b9fc5323afbfe79c35e1e（pr_merge.py）

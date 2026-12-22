@@ -1,0 +1,111 @@
+//! SA-134 / REQ-125：從 git 位址安裝外掛（FR-125-02～04、NFR-125-02/03）。
+//!
+//! 流程：`git clone --depth 1` 到外掛根目錄下的暫存目錄 → `plugin::discover` 驗證 SKILL.md →
+//! 原子搬入 `~/.ommd/plugins/git/<host>/<owner>/<repo>`。任何失敗都在回傳前清掉暫存，
+//! 既有安裝與註冊不受影響（不留半安裝）。
+
+use super::git_source::GitSource;
+use std::path::{Path, PathBuf};
+
+/// 安裝根目錄下放 git 來源外掛的子目錄。
+const GIT_DIR: &str = "git";
+
+/// clone、驗證並搬入安裝目錄；回傳最終目錄與外掛 skill 定義。失敗時回傳錯誤訊息（暫存已清除）。
+pub(in crate::commands::plugin) fn fetch_and_place(
+    src: &GitSource,
+) -> Result<(PathBuf, Vec<oh_my_moda_agent::skills::SkillDefinition>), String> {
+    let root = plugins_root()?;
+    let staging = tempfile::Builder::new()
+        .prefix(".staging-")
+        .tempdir_in(&root)
+        .map_err(|e| format!("Error: PLG_INSTALL_GIT_STAGING 無法建立暫存目錄：{e}"))?;
+    let checkout = staging.path().join("checkout");
+    clone(&src.clone_url, &checkout)?;
+    let skills = match oh_my_moda_agent::plugin::discover(&checkout) {
+        Ok((skills, _)) => skills,
+        Err(e) => {
+            return Err(format!(
+                "Error: PLG_INSTALL_GIT_MANIFEST '{}' 不是有效外掛（缺少 SKILL.md manifest）：{e}",
+                src.address
+            ))
+        }
+    };
+    let dest = root.join(GIT_DIR).join(&src.host).join(&src.owner).join(&src.repo);
+    swap_into_place(&checkout, &dest, staging.path())?;
+    // 搬入後 skill 路徑改指最終目錄，供 install 命令與當前會話載入使用。
+    let skills = oh_my_moda_agent::plugin::discover(&dest)
+        .map(|(s, _)| s)
+        .unwrap_or(skills);
+    Ok((dest, skills))
+}
+
+/// 外掛安裝根目錄（與 registry.json 同層：`~/.ommd/plugins`）。
+fn plugins_root() -> Result<PathBuf, String> {
+    let reg = super::super::state::registry_path()
+        .map_err(|e| format!("Error: PLG_INSTALL_GIT_ROOT 無法取得外掛安裝目錄：{e}"))?;
+    reg.parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| "Error: PLG_INSTALL_GIT_ROOT 無法取得外掛安裝目錄".to_string())
+}
+
+/// `git clone --depth 1`；停用互動式認證提示，避免在非互動情境卡住。
+fn clone(url: &str, dest: &Path) -> Result<(), String> {
+    let out = std::process::Command::new("git")
+        .args(["clone", "--depth", "1", "--quiet", "--", url])
+        .arg(dest)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("Error: PLG_INSTALL_GIT_CLONE 無法執行 git：{e}"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    Err(format!(
+        "Error: PLG_INSTALL_GIT_CLONE 無法取得 {url}（位址不存在、無權限或網路不可達）：{}",
+        stderr.trim()
+    ))
+}
+
+/// 以 rename 將新版換入 `dest`；既有版本先移入暫存（隨暫存一起刪除），換入失敗時還原。
+fn swap_into_place(new: &Path, dest: &Path, staging: &Path) -> Result<(), String> {
+    let parent = dest.parent().ok_or("Error: PLG_INSTALL_GIT_PLACE 安裝路徑不合法")?;
+    std::fs::create_dir_all(parent)
+        .map_err(|e| format!("Error: PLG_INSTALL_GIT_PLACE 無法建立 {}：{e}", parent.display()))?;
+    let old = staging.join("previous");
+    let had_old = dest.exists();
+    if had_old {
+        std::fs::rename(dest, &old)
+            .map_err(|e| format!("Error: PLG_INSTALL_GIT_PLACE 無法移開既有版本：{e}"))?;
+    }
+    if let Err(e) = std::fs::rename(new, dest) {
+        if had_old {
+            let _ = std::fs::rename(&old, dest);
+        }
+        return Err(format!("Error: PLG_INSTALL_GIT_PLACE 無法搬入 {}：{e}", dest.display()));
+    }
+    Ok(())
+}
+
+/// 從 git 位址安裝：安裝前顯示來源（FR-125-04），完成後執行外掛宣告的 install 命令
+/// （語意與本機路徑／URL 安裝相同）。失敗時印錯誤並以退出碼 1 結束（暫存已清除）。
+pub(in crate::commands::plugin) async fn install_from_git(src: &GitSource, json: bool) -> (String, bool, bool) {
+    if json {
+        eprintln!("從 git 位址安裝外掛：{}", src.address);
+    } else {
+        println!("從 git 位址安裝外掛：{}", src.address);
+    }
+    match fetch_and_place(src) {
+        Ok((dest, skills)) => {
+            if !json {
+                println!("✓ 已從 git 取得並驗證外掛：{} ({} 個元件)", src.address, skills.len());
+            }
+            let (printed, failed) = super::run_install_commands(&skills).await;
+            (dest.to_string_lossy().into_owned(), printed, failed)
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    }
+}

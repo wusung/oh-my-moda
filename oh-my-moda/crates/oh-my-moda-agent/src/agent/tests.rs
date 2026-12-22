@@ -3,18 +3,18 @@ use oh_my_moda_config::output_style::{OutputStyle, OutputStyleSource};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::{Generation, Model};
 use std::pin::Pin;
+use tempfile::TempDir;
 
-/// Isolate HOME so a developer's real ~/.claude/CLAUDE.md never leaks into
-/// these tests (REQ-008 injection happens at Agent::new time).
+/// Isolate HOME so a developer's real ~/.claude/AGENTS.md never leaks into
+/// these tests (REQ-008 injection happens at Agent::new time). The `TempDir` is
+/// held by the caller until the test function ends, then auto-`remove_dir_all`s.
 static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn isolated_home() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-agent-test-home-{}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn isolated_home() -> TempDir {
+    tempfile::Builder::new()
+        .prefix("ommd-agent-test-home-")
+        .tempdir()
+        .expect("create isolated home")
 }
 
 fn set_home(dir: &std::path::Path) {
@@ -35,7 +35,7 @@ impl Model for CapturingModel {
     ) -> Result<Generation, anyhow::Error> {
         self.prompts.lock().unwrap().push(prompt.to_string());
         Ok(Generation {
-            usage: None,
+            thinking: Vec::new(), usage: None,
             text: "OK".to_string(),
             tool_calls: Vec::new(),
         })
@@ -56,7 +56,8 @@ impl Model for CapturingModel {
 #[tokio::test]
 async fn agent_run_sends_system_prompt_as_first_message() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
     let model = Arc::new(CapturingModel { prompts: prompts.clone() });
     let settings = Arc::new(Settings::default());
@@ -83,7 +84,8 @@ async fn agent_run_sends_system_prompt_as_first_message() {
 #[tokio::test]
 async fn agent_run_without_system_prompt_sends_no_system_message() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
     let model = Arc::new(CapturingModel { prompts: prompts.clone() });
     let settings = Arc::new(Settings::default());
@@ -115,7 +117,8 @@ async fn agent_run_without_system_prompt_sends_no_system_message() {
 #[tokio::test]
 async fn output_style_seeded_from_settings() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
     let model = Arc::new(CapturingModel { prompts: prompts.clone() });
     let mut settings = Settings::default();
@@ -136,7 +139,8 @@ async fn output_style_seeded_from_settings() {
 #[tokio::test]
 async fn output_style_settings_wrong_case_falls_back_to_default() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
     let model = Arc::new(CapturingModel { prompts: prompts.clone() });
     let mut settings = Settings::default();
@@ -159,7 +163,8 @@ async fn output_style_settings_wrong_case_falls_back_to_default() {
 #[test]
 fn custom_style_keep_coding_instructions_false_omits_builtin_swe_instructions() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
     let mut agent = Agent::new(model, Arc::new(Settings::default()));
     agent.output_styles.insert(OutputStyle {
@@ -194,9 +199,10 @@ fn custom_style_keep_coding_instructions_false_omits_builtin_swe_instructions() 
 async fn system_prompt_has_base_prompt_with_append_after_it() {
     // AC-202-03：未給 --append-system-prompt 時 system 訊息非空且含 base prompt；
     // AC-202-03／04：給 append 時 base prompt 與 append 皆在系統訊息中，append 位於
-    // base prompt 之後（疊加不覆寫，CLAUDE.md 位於兩者之間，見 system_prompt_parts 順序）。
+    // base prompt 之後（疊加不覆寫，AGENTS.md 位於兩者之間，見 system_prompt_parts 順序）。
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
     let model = Arc::new(CapturingModel { prompts: prompts.clone() });
     let settings = Arc::new(Settings::default());
@@ -217,4 +223,81 @@ async fn system_prompt_has_base_prompt_with_append_after_it() {
     let base_idx = sys.find("You are ommd").expect("base prompt 缺失");
     let append_idx = sys.find("APPEND_MARKER_XYZ").expect("append 缺失");
     assert!(base_idx < append_idx, "append 必須疊加在 base prompt 之後");
+}
+
+#[tokio::test]
+async fn system_prompt_sent_to_model_contains_environment_block() {
+    // SA-249／REQ-238 AC-238-01～03：送出給模型的 system 訊息必須含環境段落
+    //（cwd 絕對路徑、platform 含架構、當日日期），且位於 base prompt 之後。
+    // 其他測試會並行 set_current_dir，故不比對確切 cwd，只驗證為絕對路徑。
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let model = Arc::new(CapturingModel { prompts: prompts.clone() });
+    let agent = Agent::new(model, Arc::new(Settings::default()));
+    let result = agent.run("Hello".to_string(), None).await;
+    assert!(result.is_ok(), "agent.run 必須成功：{result:?}");
+    let captured = prompts.lock().unwrap();
+    let payload: serde_json::Value =
+        serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
+    let sys = payload[0]["content"].as_str().expect("system content");
+    assert_eq!(payload[0]["role"], "system");
+    let env_idx = sys.find("## Environment (REQ-238)").expect("環境段落缺失");
+    let base_idx = sys.find("You are ommd").expect("base prompt 缺失");
+    assert!(base_idx < env_idx, "環境段落必須位於 base prompt 之後");
+    let cwd_line = sys.lines().find(|l| l.starts_with("- cwd: ")).expect("cwd 缺失");
+    let cwd = cwd_line.trim_start_matches("- cwd: ");
+    assert!(std::path::Path::new(cwd).is_absolute(), "cwd 必須為絕對路徑：{cwd}");
+    let platform = sys.lines().find(|l| l.starts_with("- platform: ")).expect("platform 缺失");
+    assert!(platform.contains(std::env::consts::ARCH), "platform 必須含架構：{platform}");
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    assert!(sys.contains(&format!("- date: {today}")), "date 必須為當日 {today}");
+}
+
+#[test]
+fn main_agent_system_prompt_without_subagent_suffix() {
+    // D-085：主代理（default_agent_type 未設，回退 "default"）的 system prompt
+    // 不得附加 SUBAGENT_SUFFIX（"你是子代理…"）。
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let agent = Agent::new(
+        Arc::new(CapturingModel {
+            prompts: Arc::new(std::sync::Mutex::new(Vec::new())),
+        }),
+        Arc::new(Settings::default()),
+    );
+    let parts = agent
+        .system_prompt_parts(&Scratchpad::default())
+        .expect("主代理 system prompt 不得為空");
+    assert!(
+        !parts.contains("你是子代理"),
+        "主代理 system prompt 不得含子代理後綴：{parts}"
+    );
+}
+
+#[test]
+fn subagent_system_prompt_contains_subagent_suffix() {
+    // D-085：以子代理身份執行（is_subagent = true）時，system prompt 須疊加
+    // SUBAGENT_SUFFIX。
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let mut agent = Agent::new(
+        Arc::new(CapturingModel {
+            prompts: Arc::new(std::sync::Mutex::new(Vec::new())),
+        }),
+        Arc::new(Settings::default()),
+    );
+    agent.is_subagent = true;
+    agent.set_default_agent_type(Some("code-review".to_string()));
+    let parts = agent
+        .system_prompt_parts(&Scratchpad::default())
+        .expect("子代理 system prompt 不得為空");
+    assert!(
+        parts.contains("你是子代理"),
+        "子代理 system prompt 應含子代理後綴：{parts}"
+    );
+    assert!(parts.contains("You are running as agent type 'code-review'"));
 }

@@ -1,0 +1,15 @@
+[package]
+name = "oh-my-moda-mcp"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+oh-my-moda-config = { path = "../oh-my-moda-config" }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+libc = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+tempfile = { workspace = true }

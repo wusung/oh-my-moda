@@ -15,15 +15,16 @@ pub(crate) async fn run(session_cmd: SessionCommands, args: Args, mcp_config: Mc
     let permission_prompts = args.permission_prompts;
     let safe_mode = args.safe_mode;
     let fallback_model = args.fallback_model.as_deref();
+    let autocompact = args.autocompact.as_deref();
     let tools = args.tools.clone();
 
-    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact);
     // Set permission mode to DontAsk to avoid prompts for session
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
     let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
     let api_key = settings.model_api_key();
-    let model = Arc::new(ModaModel::new(endpoint, api_key));
+    let model = Arc::new(ModaModel::new(endpoint, api_key).with_default_model(settings.resolved_model()));
     let mut agent = Agent::new(model, settings.clone());
     // Register tools based on effective tools configuration
     let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);

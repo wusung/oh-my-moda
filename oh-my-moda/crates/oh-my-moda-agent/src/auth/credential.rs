@@ -8,8 +8,8 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Credential store file name, kept under the user ommd dir `~/.ommd`.
-pub const CREDENTIAL_FILE_NAME: &str = ".credentials.json";
+/// Credential store file name, kept under `~/.ommd` (FR-221-09).
+pub const CREDENTIAL_FILE_NAME: &str = oh_my_moda_config::credentials::STORE_FILE_NAME;
 
 /// File format version.
 pub const CREDENTIAL_FORMAT_VERSION: u32 = 1;

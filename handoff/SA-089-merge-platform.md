@@ -1,39 +1,39 @@
 **Task ID:** SA-089
-**PR:** #241 https://github.com/wusung/oh-my-moda/pull/241
-**分支：** SA-089-swe-20261547
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-089-swe-20261547
-**Head：** 2eeb70e9fbb7ef9bf3e67cff75e0dc635e6b45d6
-**標題：** Redo purge 子命令實作並重新提交驗收
-**開立：** task_pr.py 2026-12-17 02:44:14（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #352 https://github.com/wusung/oh-my-moda/pull/352
+**分支：** SA-089-swe-20261768
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-089-swe-20261768
+**Head：** 1dce2f2473fed823afbeadd9d43cda2dad38a88b
+**標題：** Redo purge 驗收：AC-069-01/02 已通過（程式碼修正已併入 main via PR #346）
+**開立：** task_pr.py 2026-12-19 02:43:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-089
-**分支:** SA-089-swe-20261547
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-089-swe-20261547
-**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-089-swe-20261547.md
-**main..HEAD:**
-```
-2eeb70e9 SA-089: Redo 驗收退回，purge 子命令實作完備並重新提交
-```
+Task ID: SA-089（Redo：驗收失敗退回）
+分支: SA-089-swe-20261768
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-089-swe-20261768
+交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-089-swe-20261768.md
+主倉庫 HEAD (AGENTS.md): cd87f0d29（AGENTS.md 45 行）
 
-## 逐條修正（對應 docs/acceptance/SA-089.md 退回原因；依 REQ-069-purge-command.md）
+git log --oneline main..HEAD:
+1dce2f247 SA-089: Redo purge 驗收 AC-069-01/02 已通過（專案根目錄資料發現修正已併入 main via PR #346；本 worktree 僅新增 swe 筆記）
 
-| 驗收條件 | 退回原因（原文） | 修正與驗證 |
-|---|---|---|
-| AC-069-01 | `purge 子命令不存在，落入互動模式（HTTP 400），exit 0；未列出刪除項目；~/.claude.json` 未變更 | `purge <path> --dry-run` 已實作：列出 transcripts/tasks/file-history/~/.claude.json 項目，且 ~/.claude.json 與執行前逐位元組一致（tests/purge.rs `ac_069_01`） |
-| AC-069-02 | `error: unexpected argument '-y'`；未刪除 transcripts/tasks/file-history 目錄 | `purge <path> -y`：刪除該專案 transcripts/tasks/file-history，且僅移除 ~/.claude.json 中該專案條目，其他專案條目不受影響（`ac_069_02`） |
-| AC-069-03 | `error: unexpected argument '--all'`；未列出/清空所有專案項目 | `purge --all --dry-run` 列出所有專案項目；`--all -y` 後 ~/.claude.json 不含任何專案條目（`ac_069_03`） |
-| AC-069-04 | 非互動 purge 退出碼為 0（預期非零） | stdin 非 TTY 且未給 -y/--dry-run 時以非零退出且不刪除任何檔案（`ac_069_04`） |
-| AC-069-05 | `/nonexistent -y` 與 `--all <path> -y` 均無 purge 層級明確錯誤／互斥說明 | `purge /nonexistent -y` 非零並回報 `path does not exist`；`purge --all <path> -y` 非零並回報 `--all` 與 `[path]` 互斥（`ac_069_05`） |
+改了哪些檔與原因：
+- docs/notes/swe/SA-089.md（新增）：2026-12-19 swe-20261768 Redo 筆記（結果／根因／教訓，事實僅引用退回檔與 REQ-069）。
 
-## 驗證結果（本 worktree，/home/ubuntu/Workspace/oh-my-moda-wt/SA-089-swe-20261547/oh-my-moda）
+程式碼：無新增程式碼修改。退回原因 QA 重驗 AC-069-01／02 ❌（舊部署 ommd @ 236be0e5b 的 run_purge_path 僅掃描 ~/.claude/projects/<key>，不掃專案根目錄，故 --dry-run／-y 全回 "No purgeable data found"）的程式碼修正（同時掃描專案根目錄與 ~/.claude/projects/<key>）已併入 main via PR #346，本 worktree 已包含；本次 Redo 僅確認並補交筆記。
 
-- `cargo check --workspace --tests`：清編（purge.rs 無新增警告）
-- `cargo test --workspace --no-fail-fast`：`tests/purge.rs` 5 組 AC 測試全通過（`ac_069_01`～`ac_069_05` 皆 ok）；其餘失敗（`import::tests::build_plan_codex_extracts_model_from_toml`、`d018_input_echo` ×2）為與 purge 無關之既存失敗，本 worktree 程式碼樹與 main 相同（`git diff main HEAD -- oh-my-moda/` 為空）
-
-## 範圍說明
-退回檔未標註「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」之條件，故全數修正，無額外未實作項。不合併、不移除 worktree，開 PR 後由推進器開 review tab 審查。
+本地驗證（worktree target/debug/ommd，tests/acceptance/SA-089.sh）：
+- AC-069-01 --dry-run 列出 transcripts/tasks/file-history，.claude.json 位元組不變：PASS
+- AC-069-02 -y 刪除資料並移除該專案 ~/.claude.json 條目：PASS
+- AC-069-03 --all --dry-run 列全部；--all -y 清空條目：PASS
+- AC-069-04 非互動無 -y/--dry-run 拒絕並不刪除：PASS
+- AC-069-05 不存在路徑與 --all 互斥回明確錯誤並非零：PASS
+5/5 PASS。
+cargo test -p oh-my-moda-cli --test purge：5 passed, 0 failed。
+cargo check --workspace --tests：通過。
+cargo test --workspace --no-fail-fast：僅 d018_input_echo／sa201_paste_collapse 兩個與 purge 無關的 TTY 回 display 測試失敗（環境預先存在，未動過程式碼；CI 為最終判定）。
 
 **純文件：** 是
 
-**已合入：** PR #241 d1da15da1030f1c658d3ec3bf5b238d4c5905939（pr_merge.py）
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #352 eeaa75ff2b46c08a815a07071a5fee06e0f7561b（pr_merge.py）

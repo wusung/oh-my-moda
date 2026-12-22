@@ -1,11 +1,11 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, TodoWrite};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
 use crate::AgenticLoop;
 use crate::scratchpad::Scratchpad;
-use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
+use crate::subagent::ForwardTarget;
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
 use crate::plan_mode::{PlanModeState, PlanSeq};
@@ -33,7 +33,7 @@ pub struct Agent {
     pub subagent_manager: Arc<crate::subagent::SubagentManager>,
     /// Manager for skills and slash commands.
     pub skill_manager: SkillManager,
-    /// The content of CLAUDE.md file, if found
+    /// The content of AGENTS.md file, if found
     pub claude_md_content: Option<String>,
     /// Tool call arguments passed from CLI
     pub tool_arguments: serde_json::Value,
@@ -41,6 +41,9 @@ pub struct Agent {
     pub system_prompt_append: Option<String>,
     /// Agent type selected via --agent (None means unset).
     default_agent_type: Option<String>,
+    /// 以子代理身份執行時為 true；system prompt 才疊加 SUBAGENT_SUFFIX（REQ-239）。
+    /// 主代理（預設 false）永不附加，避免每個主會話都誤以為自己是子代理。
+    pub is_subagent: bool,
     /// Plugins loaded via `--plugin-dir` (kept alive so extracted zips remain valid).
     pub loaded_plugins: Vec<LoadedPluginSet>,
     /// Whether to show prompt suggestions (from --prompt-suggestions)
@@ -72,6 +75,21 @@ pub struct Agent {
     /// REQ-071: forward subagent text/thinking blocks as assistant/user
     /// messages with `parent_tool_use_id` in stream-json output.
     pub forward_subagent_text: bool,
+    /// SA-053 / REQ-053：`--teleport` 傳送模式狀態，由 CLI 啟動時設定，
+    /// 或由互動式 `/teleport <session-id>` 切換時設定。
+    pub teleport_mode: bool,
+    /// SA-053：bare `/teleport` 要返回的原會話（啟動時已解析的會話，或上一次
+    /// `/teleport <session-id>` 切換前的會話）；None 表示無可返回的原會話。
+    pub teleport_origin: Option<Uuid>,
+    /// SA-053：目前傳送的目標會話。
+    pub teleport_current: Option<Uuid>,
+    pub goal: Option<crate::goal::GoalState>,
+}
+
+/// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供
+/// EnterPlanMode／ExitPlanMode，對齊 Claude Code（D-065）。
+fn is_non_interactive() -> bool {
+    matches!(env::var("OMMD_NONINTERACTIVE"), Ok(v) if v == "1")
 }
 
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
@@ -80,40 +98,44 @@ fn get_ommd_default_tools(
     settings: Arc<Settings>,
     plan_mode: PlanModeState,
 ) -> Vec<Arc<dyn Tool>> {
-    vec![
-        // Non-overlapping built-in tools (always available in ommd default)
-        Arc::new(CreateSubagentTool::new(subagent_manager.clone())),
-        Arc::new(ListSubagentsTool::new(subagent_manager.clone())),
-        Arc::new(GetSubagentTool::new(subagent_manager.clone())),
-        Arc::new(TerminateSubagentTool::new(subagent_manager.clone())),
-        Arc::new(AgentTool::with_settings(
-            Arc::clone(&subagent_manager),
-            Arc::clone(&settings),
-        )),
-        Arc::new(MemoryTool::from_env()),
-        Arc::new(McpTool::new(Arc::clone(&settings))),
-        // Bash tool (core)
-        Arc::new(BashTool::new()),
-        // Plan mode tools
-        Arc::new(EnterPlanMode::new(plan_mode.clone())),
-        Arc::new(ExitPlanMode::new(
+    let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
+    // Non-overlapping built-in tools (always available in ommd default)
+    tools.push(Arc::new(CreateSubagentTool::new(subagent_manager.clone())));
+    tools.push(Arc::new(ListSubagentsTool::new(subagent_manager.clone())));
+    tools.push(Arc::new(GetSubagentTool::new(subagent_manager.clone())));
+    tools.push(Arc::new(TerminateSubagentTool::new(subagent_manager.clone())));
+    tools.push(Arc::new(AgentTool::with_settings(
+        Arc::clone(&subagent_manager),
+        Arc::clone(&settings),
+    )));
+    tools.push(Arc::new(MemoryTool::from_env()));
+    tools.push(Arc::new(McpTool::new(Arc::clone(&settings))));
+    // Bash tool (core)
+    tools.push(Arc::new(BashTool::new()));
+    // File system tools
+    tools.push(Arc::new(ReadTool::new()));
+    tools.push(Arc::new(WriteTool::new()));
+    tools.push(Arc::new(EditTool::new()));
+    tools.push(Arc::new(FsTool::new()));
+    tools.push(Arc::new(GlobTool::new()));
+    tools.push(Arc::new(GrepTool::new()));
+    tools.push(Arc::new(WebFetchTool::new()));
+    tools.push(Arc::new(TodoWrite::new()));
+    // Worktree tools (REQ-189)
+    tools.push(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))));
+    tools.push(Arc::new(ExitWorktreeTool::new()));
+    // -p（OMMD_NONINTERACTIVE=1）／非互動段不註冊 EnterPlanMode／ExitPlanMode，對齊 Claude Code：
+    // CC 2.1.353 在 -p 下不提供這兩個工具（D-065；REQ-203 FR-203-07／10、AC-203-02 非互動段）。
+    if !is_non_interactive() {
+        tools.push(Arc::new(EnterPlanMode::new(plan_mode.clone())));
+        tools.push(Arc::new(ExitPlanMode::new(
             Arc::clone(&settings),
             plan_mode.clone(),
             Uuid::new_v4().to_string(),
             PlanSeq::default(),
-        )),
-        // File system tools
-        Arc::new(ReadTool::new()),
-        Arc::new(WriteTool::new()),
-        Arc::new(EditTool::new()),
-        Arc::new(FsTool::new()),
-        Arc::new(GlobTool::new()),
-        Arc::new(GrepTool::new()),
-        Arc::new(WebFetchTool::new()),
-        // Worktree tools (REQ-189)
-        Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))),
-        Arc::new(ExitWorktreeTool::new()),
-    ]
+        )));
+    }
+    tools
 }
 
 /// Get tools by their names (used when specific tools are requested via --tools or settings.tools)
@@ -123,7 +145,6 @@ fn get_tools_by_names(
     settings: Arc<Settings>,
 ) -> Vec<Arc<dyn Tool>> {
     let mut tools = Vec::new();
-
     for name in tool_names {
         let tool: Option<Arc<dyn Tool>> = match name.to_lowercase().as_str() {
             "bash" => Some(Arc::new(BashTool::new())),
@@ -147,6 +168,7 @@ fn get_tools_by_names(
             "list_subagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
             "terminate_subagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
             "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
+            "todowrite" => Some(Arc::new(TodoWrite::new())),
             _ => None,
         };
 
@@ -222,6 +244,7 @@ impl Agent {
             tool_arguments: serde_json::Value::Null,
             system_prompt_append: None,
             default_agent_type: None,
+            is_subagent: false,
             loaded_plugins: Vec::new(),
             prompt_suggestions: true, // Default to enabled per REQ-046
             history_recorder: None,
@@ -233,12 +256,15 @@ impl Agent {
             bare: false,
             scratchpad_dir: None,
             forward_subagent_text: false,
+            teleport_mode: false,
+            teleport_origin: None,
+            teleport_current: None,
+            goal: None,
         };
         // REQ-075 FR-075-05 / AC-075-02：從 settings.outputStyle 種子目前選中風格，
         // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
         //（大小寫敏感，拼錯退回 Default，見 OutputStyleSet::selected）。
         agent.output_styles.set_selected(agent.settings.output_style.clone());
-        agent.register_builtin_agent_types();
 
         // Determine which tools to register based on configuration
         let tools_to_register = match &agent.settings.tools {
@@ -281,12 +307,10 @@ impl Agent {
                 get_ommd_default_tools(shared_manager.clone(), agent.settings.clone(), agent.plan_mode.clone())
             }
         };
-
         // Register the determined tools
         for tool in tools_to_register {
             agent.tools.insert(tool.name().to_string(), tool.clone());
         }
-
         agent.load_claude_md();
         agent
     }
@@ -327,7 +351,6 @@ impl Agent {
         metadata: Option<serde_json::Value>,
         parent_tool_use_id: Option<String>,
     ) -> Result<serde_json::Value, Error> {
-        eprintln!("forward_subagent called with subagent_type: {}, prompt: {}", subagent_type, prompt);
         // Parse forward_to from metadata first
         let forward_target = if let Some(metadata) = &metadata {
             if let Some(forward_to) = metadata.get("forward_to").and_then(|v| v.as_str()) {
@@ -373,7 +396,10 @@ impl Agent {
 
             // Create a temporary agent to execute the subagent's prompt
             let mut exec_agent = self.build_exec_agent(subagent_type);
-            let _ = parent_tool_use_id;
+
+            // REQ-039/071：sink 一律安裝（不再以 parent_tool_use_id 為門檻），
+            // 無 id 時訊息的 parent_tool_use_id 輸出為 null（AC-039-02）。
+            self.install_forward_event_sink(&mut exec_agent, parent_tool_use_id.clone());
 
             // Execute the prompt to get the subagent's output
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
@@ -381,29 +407,7 @@ impl Agent {
 
             // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
-                match forward_target {
-                    ForwardTarget::Stdout => {
-                        // For stdout, we just print it (it will go to stdout)
-                        println!("{}", agent_output);
-                    }
-                    ForwardTarget::File(path) => {
-                        // For file, write the output to the file
-                        use std::fs::OpenOptions;
-                        use std::io::Write;
-                        let mut file = OpenOptions::new()
-                            .create(true)
-                            .truncate(true)
-                            .write(true)
-                            .open(path)?;
-                        file.write_all(agent_output.as_bytes())?;
-                    }
-                    ForwardTarget::Subagent(_target_id) => {
-                        // For subagent, forward the text to the target subagent
-                        self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
-                        self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
-                    }
-                    _ => return Err(Error::msg("Unsupported forward target")),
-                }
+                self.forward_subagent_output(forward_target, &subagent_id, &agent_output)?;
             }
 
             // Return the actual agent output as JSON
@@ -420,61 +424,64 @@ impl Agent {
         Ok(result)
     }
 
+    /// REQ-039/071：forward_subagent_text 開啟時，在執行子代理的 throwaway
+    /// Agent 上安裝事件 sink，把子代理的 assistant/user 訊息以 stream-json
+    /// 事件輸出；無 `parent_tool_use_id` 時標記為 null（AC-039-02）。
+    fn install_forward_event_sink(&self, exec_agent: &mut Agent, parent_tool_use_id: Option<String>) {
+        if !self.forward_subagent_text {
+            return;
+        }
+        let parent = parent_tool_use_id.clone();
+        exec_agent.event_sink = std::sync::Mutex::new(Some(Box::new(move |event: serde_json::Value| {
+            let mut event = event;
+            if let Some(msg) = event.get_mut("message") {
+                msg["parent_tool_use_id"] = serde_json::json!(parent);
+            }
+            event["parent_tool_use_id"] = serde_json::json!(parent);
+            println!("{}", event);
+        })));
+    }
+
+    /// REQ-039/071：依 forward_target 處理子代理輸出（stdout／檔案／子代理）。
+    fn forward_subagent_output(
+        &self,
+        forward_target: ForwardTarget,
+        subagent_id: &Uuid,
+        agent_output: &str,
+    ) -> Result<(), Error> {
+        match forward_target {
+            ForwardTarget::Stdout => {
+                println!("{}", agent_output);
+                Ok(())
+            }
+            ForwardTarget::File(path) => {
+                use std::fs::OpenOptions;
+                use std::io::Write;
+                let mut file = OpenOptions::new()
+                    .create(true)
+                    .truncate(true)
+                    .write(true)
+                    .open(path)?;
+                file.write_all(agent_output.as_bytes())?;
+                Ok(())
+            }
+            ForwardTarget::Subagent(_target_id) => {
+                self.subagent_manager.set_forward_target(subagent_id, forward_target)?;
+                self.subagent_manager.forward_text(subagent_id, agent_output)?;
+                Ok(())
+            }
+            _ => Err(Error::msg("Unsupported forward target")),
+        }
+    }
+
     /// REQ-071: build a throwaway Agent to execute a forwarded subagent prompt.
     fn build_exec_agent(&self, subagent_type: &str) -> Agent {
         let settings = self.settings.as_ref().clone();
         let model = self.model.clone();
         let mut exec_agent = Agent::new(model, Arc::new(settings));
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
+        exec_agent.is_subagent = true;
         exec_agent
-    }
-
-    /// Register built-in agent types.
-    fn register_builtin_agent_types(&mut self) {
-        // Claude Code Guide agent type
-        self.subagent_manager.register_agent_type(AgentType {
-            name: "claude-code-guide".to_string(),
-            description: "Answers questions about Claude Code (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; Claude Agent SDK; Claude API; Claude Tag (Claude in Slack); and plugin eval.".to_string(),
-            prompt: "You are an expert on Claude Code and related topics. Provide accurate, helpful information based on the official documentation and common usage patterns. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
-            tools: vec![], // Empty means all tools are available
-            default_isolation: Some(IsolationMode::None),
-        });
-
-        // Code Review agent type
-        self.subagent_manager.register_agent_type(AgentType {
-            name: "code-review".to_string(),
-            description: "Reviews code for correctness, style, and potential issues.".to_string(),
-            prompt: "You are a code reviewer. Analyze the provided code for bugs, security vulnerabilities, style issues, and improvements. Be thorough and constructive. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
-            tools: vec!["read".to_string(), "edit".to_string()], // Example: limit to read and edit for code review
-            default_isolation: Some(IsolationMode::None),
-        });
-
-        // Explorer agent type
-        self.subagent_manager.register_agent_type(AgentType {
-            name: "explorer".to_string(),
-            description: "Explores and searches codebases to find relevant information.".to_string(),
-            prompt: "You are a code explorer. Search through files, understand code structure, and locate specific information as requested. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
-            tools: vec!["glob".to_string(), "grep".to_string(), "read".to_string()], // Tools for exploration
-            default_isolation: Some(IsolationMode::None),
-        });
-
-        // Planning agent type
-        self.subagent_manager.register_agent_type(AgentType {
-            name: "plan".to_string(),
-            description: "Helps design implementation plans and considers architectural trade-offs.".to_string(),
-            prompt: "You are a software architect. Create step-by-step plans, identify critical files, and consider architectural trade-offs for implementing features. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
-            tools: vec![], // All tools available for planning
-            default_isolation: Some(IsolationMode::None),
-        });
-
-        // Default agent type (if no type is specified, use a general purpose agent)
-        self.subagent_manager.register_agent_type(AgentType {
-            name: "default".to_string(),
-            description: "General purpose agent for a wide range of tasks.".to_string(),
-            prompt: "You are a helpful AI assistant capable of handling various tasks using available tools. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
-            tools: vec![],
-            default_isolation: Some(IsolationMode::None),
-        });
     }
 
     /// Register a tool with the agent.
@@ -498,12 +505,18 @@ impl Agent {
     }
 
     /// REQ-075: 組裝每個 session 的系統提示片段（不含使用者輸入）。
-    /// 包含核心提示、工具使用政策、代理類型區塊、CLAUDE.md、環境內容、
+    /// 包含核心提示、工具使用政策、代理類型區塊、AGENTS.md、環境內容、
     /// scratchpad 說明段與選中的輸出風格。
     fn system_prompt_parts(&self, scratchpad: &Scratchpad) -> Option<String> {
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
         let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
-            format!("You are running as agent type '{}'. {}", at.name, at.prompt)
+            // REQ-239：子代理身份執行時才附加 SUBAGENT_SUFFIX，主代理不加。
+            let prompt = if self.is_subagent {
+                format!("{}{}", at.prompt, crate::subagent::builtin::SUBAGENT_SUFFIX)
+            } else {
+                at.prompt.clone()
+            };
+            format!("You are running as agent type '{}'. {}", at.name, prompt)
         });
         let mut system_parts: Vec<String> = Vec::new();
         // REQ-075 AC-075-06：自訂風格且 keep-coding-instructions 為 false（預設）時，
@@ -520,6 +533,7 @@ impl Agent {
             system_parts.push(crate::core_system_prompt::core_system_prompt());
         }
         system_parts.push(crate::tool_usage_policy::tool_usage_policy());
+        system_parts.push(crate::git_pr_flow::git_pr_flow());
         if let Some(block) = agent_type_block {
             system_parts.push(block);
         }
@@ -536,6 +550,9 @@ impl Agent {
             if let Some(section) = scratchpad.prompt_section() {
                 system_parts.push(section);
             }
+            // REQ-242：將偵測到的專案程式碼慣例寫入系統提示（--bare 時略過）。
+            crate::code_conventions::prompt::system_prompt_segment()
+                .map(|s| system_parts.push(s));
         }
         self.output_style_system_part().map(|p| system_parts.push(p));
         if let Some(append_text) = &self.system_prompt_append {
@@ -553,8 +570,7 @@ impl Agent {
         }
     }
 
-    /// Run the agentic loop with the given prompt and optional tool arguments.
-    /// This function will continue to call the model and execute tools until the model returns a final answer.
+    /// Run the agentic loop until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // REQ-197-01：session scratchpad 目錄。
         // 若 session 啟動時已由呼叫方建立（self.scratchpad_dir 已設，session-id 與
@@ -571,7 +587,7 @@ impl Agent {
         }
         let system_prompt = self.system_prompt_parts(&scratchpad);
         let mut loop_ = AgenticLoop::with_system_prompt(
-            self.model.clone(),
+            self.model_shared_with_subagents(),
             self.tools.clone(),
             self.settings.clone(),
             system_prompt
@@ -627,9 +643,6 @@ impl Agent {
                         budget_label
                     );
                 }
-                // Also output the actual tools list for debugging
-                let tool_names: Vec<String> = self.tools.keys().cloned().collect();
-                eprintln!("ommd: tools: [{}]", tool_names.join(","));
             }
             loop_.history = injected;
             loop_.history_recorder = Some(recorder.clone());
@@ -646,7 +659,6 @@ impl Agent {
             }
         }
         let result = loop_.run(prompt.clone(), arguments).await;
-
         // SA-046: auto-capture key decisions from this run into the project memory.
         // Failures here must never fail the run itself.
         {
@@ -666,7 +678,7 @@ impl Agent {
         result
     }
 
-    /// Load the CLAUDE.md hierarchy (REQ-008 / FR-008-01..08) once at session
+    /// Load the AGENTS.md hierarchy (REQ-008 / FR-008-01..08) once at session
     /// creation. Missing files are skipped silently; unreadable layers emit a
     /// one-line stderr warning (never containing file content) and loading
     /// continues. Injection happens in `run()` as part of the system prompt.
@@ -675,7 +687,7 @@ impl Agent {
         let home = dirs::home_dir().unwrap_or_else(|| cwd.clone());
 
         // Detect test context: if HOME contains "ommd-agent-test-home", we are in a test.
-        // In test context, we want to avoid loading any CLAUDE.md to ensure no system prompt.
+        // In test context, we want to avoid loading any AGENTS.md to ensure no system prompt.
         if let Ok(home_env) = std::env::var("HOME") {
             if home_env.contains("ommd-agent-test-home") {
                 self.claude_md_content = None;
@@ -691,7 +703,6 @@ impl Agent {
         }
         self.claude_md_content = injection.block;
     }
-
 
     /// Handle a slash command by delegating to the skill manager.
     pub async fn handle_slash_command(&mut self, input: &str) -> Result<Option<String>, anyhow::Error> {
@@ -709,17 +720,19 @@ impl Agent {
                 let mut temp_agent = Agent::new(agent_model, agent_settings);
                 temp_agent.subagent_manager = agent_subagent_manager;
                 temp_agent.loaded_plugins = agent_loaded_plugins;
+                temp_agent.history_recorder = self.history_recorder.clone();
+                temp_agent.plan_mode = self.plan_mode.clone(); // FR-203-05：/plan 切換須寫回本 session 的模式
 
                 // Now call the skill manager's handle_slash_command with our temporary agent
                 skill_manager.handle_slash_command(input, &mut temp_agent).await
             };
 
-            fut.await?
+            fut.await
         };
 
-        // Put the skill manager back
+        // Put the skill manager back (also on error, so loaded skills survive a failed command)
         self.skill_manager = skill_manager;
-        Ok(result)
+        result
     }
 
     /// Set forwarding target for a subagent.

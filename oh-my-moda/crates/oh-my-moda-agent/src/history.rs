@@ -17,12 +17,15 @@
 //! OMMD_DEBUG=1 prints the injection summary (injected count/tokens, truncation)
 //! to stderr.
 
-use oh_my_moda_model::traits::Generation;
+use oh_my_moda_model::thinking::ThinkingBlock;
+use oh_my_moda_model::traits::{Generation, Usage};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+
+pub mod assistant_text;
 
 /// Prefix used to tag the truncation marker message so
 /// `format_messages_for_openai` can route it to the system channel
@@ -45,8 +48,13 @@ pub enum HistoryEntry {
     User { text: String },
     Assistant {
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage: Option<Usage>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tool_calls: Vec<HistoryToolCall>,
+        /// D-089：thinking block（含 signature）；舊 transcript 沒有此欄位。
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        thinking: Vec<ThinkingBlock>,
     },
     ToolResult { tool_call_id: String, content: String },
 }
@@ -64,13 +72,18 @@ impl HistoryEntry {
     pub fn to_generation(&self) -> Generation {
         match self {
             HistoryEntry::User { text } => Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: text.clone(),
                 tool_calls: Vec::new(),
             },
-            HistoryEntry::Assistant { text, tool_calls } => Generation {
+            HistoryEntry::Assistant { text, tool_calls, thinking, .. } => Generation {
+                thinking: thinking.clone(),
                 usage: None,
-                text: text.clone(),
+                text: if tool_calls.is_empty() {
+                    assistant_text::mark(text)
+                } else {
+                    text.clone()
+                },
                 tool_calls: tool_calls
                     .iter()
                     .map(|tc| oh_my_moda_model::traits::ToolCall {
@@ -81,7 +94,7 @@ impl HistoryEntry {
                     .collect(),
             },
             HistoryEntry::ToolResult { tool_call_id, content } => Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: format!("\u{0}TOOL_CALL_ID:{}\n{}", tool_call_id, content),
                 tool_calls: Vec::new(),
             },
@@ -100,12 +113,17 @@ pub fn estimate_tokens(s: &str) -> u64 {
     }
 }
 
+/// D-089：thinking 本體的 token 估算（簽章不計）。
+pub fn thinking_tokens(blocks: &[ThinkingBlock]) -> u64 {
+    blocks.iter().map(|b| estimate_tokens(b.body())).sum()
+}
+
 /// Approximate token footprint of one history entry (content + overhead).
 pub fn entry_tokens(e: &HistoryEntry) -> u64 {
     match e {
         HistoryEntry::User { text } => estimate_tokens(text) + 4,
-        HistoryEntry::Assistant { text, tool_calls } => {
-            let mut t = estimate_tokens(text) + 4;
+        HistoryEntry::Assistant { text, tool_calls, thinking, .. } => {
+            let mut t = estimate_tokens(text) + 4 + thinking_tokens(thinking);
             for tc in tool_calls {
                 t += estimate_tokens(&tc.id)
                     + estimate_tokens(&tc.name)
@@ -232,7 +250,7 @@ pub fn resolve_history_budget() -> u64 {
 /// Build the truncation marker generation (system role after translation).
 pub fn truncation_marker(dropped_messages: usize, dropped_tokens: u64) -> Generation {
     Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
         text: format!(
             "{}[ommd] Earlier conversation truncated: {} earlier message(s) (~{} tokens) omitted to fit the history budget.",
             TRUNCATION_MARKER_PREFIX, dropped_messages, dropped_tokens
@@ -282,6 +300,56 @@ impl HistoryRecorder {
             if let Ok(line) = serde_json::to_string(&entry) {
                 let _ = writeln!(f, "{}", line);
             }
+        }
+    }
+
+    /// 只寫入檔案、不進對話緩衝的附加行（例：REQ-091 goal 事件）。
+    /// `read_history` 會略過非 `HistoryEntry` 的行，所以不影響對話注入。
+    pub fn record_raw(&self, value: &serde_json::Value) {
+        if !self.file_ok {
+            return;
+        }
+        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
+            let _ = writeln!(f, "{}", value);
+        }
+    }
+
+    /// 記錄一筆助手回應（D-048）：檔案中的 assistant 行另附 `stop_reason` 與
+    /// `usage`（input／output tokens），對齊 Claude Code transcript 的
+    /// `message.stop_reason`／`message.usage`；讀回時 serde 忽略這些欄位。
+    pub fn record_assistant(&self, generation: &Generation) {
+        let entry = HistoryEntry::Assistant {
+            thinking: generation.thinking.clone(),
+            text: generation.text.clone(),
+            usage: generation.usage,
+            tool_calls: generation
+                .tool_calls
+                .iter()
+                .map(|tc| HistoryToolCall {
+                    id: tc.id.clone(),
+                    name: tc.name.clone(),
+                    arguments: tc.args.clone(),
+                })
+                .collect(),
+        };
+        if let Ok(mut guard) = self.entries.lock() {
+            guard.push(entry.clone());
+        }
+        if !self.file_ok {
+            return;
+        }
+        let Ok(mut value) = serde_json::to_value(&entry) else {
+            return;
+        };
+        if let Some(u) = generation.usage {
+            value["stop_reason"] = u.stop_reason.map(|r| r.as_str()).into();
+            value["usage"] = serde_json::json!({
+                "input_tokens": u.input_tokens,
+                "output_tokens": u.output_tokens,
+            });
+        }
+        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
+            let _ = writeln!(f, "{}", value);
         }
     }
 }

@@ -6,24 +6,21 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use tempfile::Builder;
 
-static SHARED_HOME: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+static SHARED_HOME: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
 
 /// A temp dir used as HOME for spawned ommd processes so tests never read the
-/// developer's real ~/.claude/settings.json.
+/// developer's real ~/.claude/settings.json. The `TempDir` is held by the
+/// `OnceLock` for the test process lifetime and auto-`remove_dir_all`s on Drop,
+/// so the isolated HOME never leaks into /tmp.
 pub fn isolated_home() -> &'static std::path::Path {
     SHARED_HOME.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!(
-            "ommd-test-home-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).expect("create isolated HOME");
-        dir
-    })
+        Builder::new()
+            .prefix("ommd-test-home-")
+            .tempdir()
+            .expect("create isolated HOME")
+    }).path()
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -37,7 +34,7 @@ pub fn start_echo_mock() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
     let port = listener.local_addr().expect("local addr").port();
     std::thread::spawn(move || {
-        for stream in listener.incoming().take(64) {
+        for stream in listener.incoming().take(128) { // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），連線數加倍
             let Ok(mut stream) = stream else { break };
             let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
             let mut buf = Vec::with_capacity(4096);
@@ -61,6 +58,12 @@ pub fn start_echo_mock() -> u16 {
                     }
                     Err(_) => break,
                 }
+            }
+            if buf.starts_with(b"GET ") {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
             }
             let echo = find_subslice(&buf, b"\r\n\r\n")
                 .and_then(|pos| serde_json::from_slice::<serde_json::Value>(&buf[pos + 4..]).ok())

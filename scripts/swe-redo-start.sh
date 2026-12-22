@@ -16,7 +16,7 @@ L=$(next_n swe); WT=$ROOT-wt/$id-$L; H=$HANDOFF_DIR/$id-$L.md
 git -C $ROOT worktree add -b "$id-$L" "$WT" main >/dev/null 2>&1 || { echo "SWE-REDO SKIP 建 worktree 失敗（$WT）"; exit 1; }
 row=$(rg -m1 "^\|\s*$id\s*\|" "$BACKLOG" | cut -c1-1500)
 req=$(grep -oP 'REQ-[0-9]+' <<<"$row" | head -1)
-reqf=$( [ -n "$req" ] && ls "$ROOT/$RS/docs/requirements/sa/$req"-*.md 2>/dev/null | head -1)
+reqf=$(python3 -I "$ROOT/scripts/py/dispatch_check.py" --root "$ROOT" req-file "$id")   # 該列記載的 REQ 檔（sa/ 有同號不同檔，舊 ls|head -1 把 SA-013 Redo 派成 REQ-013-model-selection；2026-12-20）
 acc=""; for d in "" "$RS/"; do [ -f "$ROOT/${d}docs/acceptance/$id.md" ] && acc=$ROOT/${d}docs/acceptance/$id.md && break; done
 aud=""; for d in "" "$RS/"; do [ -f "$ROOT/${d}docs/qa/audit/$id.md" ] && aud=$ROOT/${d}docs/qa/audit/$id.md && break; done
 cn=$(clarify_note "$acc")
@@ -42,6 +42,7 @@ cat > "$H" <<EOF
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator；不改 backlog（狀態由 lead／PM 改）。
 EOF
+python3 -I "$ROOT/scripts/py/dispatch_check.py" --root "$ROOT" check "$H" >&2 || { date +%s > "$COORD/.redo-$id"; log pump "Redo $id 派工單 Task ID／REQ 與 backlog 不符，未派（$H；更正後刪 .redo-$id）"; echo "SWE-REDO SKIP $id 派工單 Task ID／REQ 與 backlog 不符（$H）"; exit 1; }
 pane=$(herdr tab create --workspace $WS --label "$L" --cwd "$WT/$RS" --no-focus | jq -r .result.root_pane.pane_id)
 [ -n "$pane" ] && [ "$pane" != null ] || { echo "SWE-REDO SKIP 建立 tab 失敗"; exit 1; }
 herdr pane run "$pane" moda >/dev/null

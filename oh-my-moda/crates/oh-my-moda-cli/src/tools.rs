@@ -6,6 +6,44 @@ use uuid::Uuid;
 /// Priority: CLI args > settings > default (bash and mcp).
 /// This version takes CLI tools as Option<&Vec<String>> for use in agent/subagent commands.
 pub(crate) fn get_effective_tools_tools(cli_tools: Option<&Vec<String>>, settings: &Settings) -> Vec<String> {
+    let explicit = cli_tools.is_some() || settings.tools.is_some();
+    let mut tools = base_effective_tools(cli_tools, settings);
+    // REQ-013：未明確指定 --tools／settings.tools 時，允許清單點名的內建工具一併開放
+    // （ommd 預設僅 bash，對標 Claude Code「全部工具可用」）；裸名 deny 的工具自清單移除。
+    if !explicit {
+        let valid = valid_builtin_tool_names();
+        for name in oh_my_moda_config::tool_rules::allowed_tool_names(settings) {
+            if valid.contains(&name.as_str()) && !tools.contains(&name) {
+                tools.push(name);
+            }
+        }
+    }
+    tools.retain(|t| !oh_my_moda_config::tool_rules::builtin_fully_denied(settings, t));
+    tools
+}
+
+/// REQ-013：套用 `--allowed-tools`／`--disallowed-tools` 與 settings 的 allowedTools／disallowedTools；
+/// 無效項目印警告到 stderr 後繼續（FR-013-06）。
+pub(crate) fn with_tool_rules(mut settings: Settings, allowed: &[String], disallowed: &[String]) -> Settings {
+    for w in oh_my_moda_config::tool_rules::apply_tool_rules(&mut settings, allowed, disallowed) {
+        eprintln!("{w}");
+    }
+    settings
+}
+
+/// REQ-013：移除被裸名 deny（如 `--disallowed-tools Bash`）的已註冊工具，模型看不到該工具。
+pub(crate) fn drop_denied_tools(mut agent: Agent) -> Agent {
+    remove_denied_tools(&mut agent);
+    agent
+}
+
+/// 同 [`drop_denied_tools`]，就地版本（`--print` 路徑）。
+pub(crate) fn remove_denied_tools(agent: &mut Agent) {
+    let settings = agent.settings.clone();
+    agent.tools_mut().retain(|name, _| !oh_my_moda_config::tool_rules::builtin_fully_denied(&settings, name));
+}
+
+fn base_effective_tools(cli_tools: Option<&Vec<String>>, settings: &Settings) -> Vec<String> {
     if let Some(tools) = cli_tools {
         // Claude Code parity：`--tools default` 代表全部內建工具（REL-v0.1.4：SA-204 把預設改成 bash-only 後，boot2 測試以 --tools default 取得 read/edit，但這個值沒有展開）
         let mut out = Vec::new();
@@ -109,14 +147,10 @@ pub(crate) fn register_effective_tools(
                     agent.register_tool(oh_my_moda_agent::tool::MemoryTool::from_env());
                 }
             }
-            "mcp" => {
-                agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(
-                        Arc::new(settings.clone()),
-                        mcp_config.clone(),
-                        strict_mcp_config,
-                        restricted,
-                    ));
-            }
+            // "mcp" is handled by register_mcp_tools() (registers the generic
+            // `mcp` tool plus per-server `mcp__<server>__<tool>` tools), so the
+            // generic `mcp` tool is not registered here to avoid a second pool.
+            "mcp" => {}
             "create_subagent" => {
                 if !restricted {
                     agent.register_tool(oh_my_moda_agent::tool::CreateSubagentTool::new(agent.subagent_manager.clone()));
@@ -139,6 +173,30 @@ pub(crate) fn register_effective_tools(
             }
             _ => {}
         }
+    }
+}
+
+/// Register the generic `mcp` tool (kept for SA-272 / settings parameter-level
+/// rules) plus, for every configured MCP server, an individual
+/// `mcp__<server>__<tool>` tool from `tools/list`. Servers that fail to start
+/// or whose `tools/list` fails are not registered; the failure is logged with
+/// the server name and reason to `--debug` and stderr.
+pub(crate) async fn register_mcp_tools(
+    agent: &mut Agent,
+    settings: &Settings,
+    mcp_config: &McpConfig,
+    strict_mcp_config: bool,
+    restricted: bool,
+) {
+    let mcp_tool = oh_my_moda_agent::tool::McpTool::with_config(
+        Arc::new(settings.clone()),
+        mcp_config.clone(),
+        strict_mcp_config,
+        restricted,
+    );
+    agent.register_tool(mcp_tool.clone());
+    for t in mcp_tool.individual_tools().await {
+        agent.register_tool(t);
     }
 }
 

@@ -17,7 +17,7 @@
   rel_start.py --root R close
       推進器收尾（pump.sh 每輪一行呼叫）：rel-triage／rel-pm tab 的 agent idle／done、距上次推送 ≥ REL_CLOSE_GRACE 秒（預設 600），
       且工作紀錄的交接單都已結（不存在＝已歸檔；*-triage.md：Reply 區有交接單絕對路徑或 **不需修：**，同 pump.sh is_reply_done；
-      其他：Reply 區有結案標記〔Done／結案／作廢／取消／不需修／規劃完成／裁決完成／釐清完成〕或引用其他交接單絕對路徑；程序單與範本〔procedure／template〕不算工作單）
+      其他：Reply 區有結案標記〔close_marker.CLOSE_RE：Done／結案／作廢／取消／不需修／完成／規劃完成／裁決完成／釐清完成〕或引用其他交接單絕對路徑；程序單與範本〔procedure／template〕不算工作單）
       → herdr tab close、清工作紀錄。每關一個印一行 `REL CLOSED <label> <pane>`；herdr 查不到 → 不動作。
       仍有工作時推進器規則照常推送，本腳本會重新開 tab（對話不保留：交接單與 Reply 是唯一狀態）。
   rel_start.py --root R pane <label>      印該 label 的 pane（沒有印空行）
@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
+from close_marker import CLOSE_RE  # noqa: E402  同 work_audit.py（單一定義）
 
 LABELS = ("rel-triage", "rel-pm")
 # 停用臨時 tab（使用者 2026-12-14：「移除 rel-* 相關的 agent。因為現在同時可以跑的 agent 太少了」）：預設停用，
@@ -40,7 +41,7 @@ RESIDENT = {"rel-triage": "triage", "rel-pm": "pm"}
 
 def tabs_on(ctx):
     return (ctx.coord / ".pump" / "rel-tabs-on").exists()
-CLOSE_RE = re.compile(r"^\s*\*\*(Done|結案|作廢|取消|不需修|規劃完成|裁決完成|釐清完成)[^*]*\*\*")   # 同 work_audit.py CLOSE_RE
+NOFIX_RE = re.compile(r"\*\*不需修[：:](\*\*|[^*\n]+\*\*)")   # 同 work_audit.py NOFIX_RE（粗體可包理由）
 INTRO = {
     "rel-triage": "你是 rel-triage（出版專用臨時角色：只處理 RELEASE-fail／REGRESS／backport／凍結線修正，派 rel-swe-<n>；規則 skill reference/roles.md rel-triage 一節；用完由推進器關 tab，狀態一律寫在交接單 Reply）。",
     "rel-pm": "你是 rel-pm（出版專用臨時角色：出版計畫、排除、changelog、正式版標記、rc 驗收判定；規則 skill reference/roles.md rel-pm 一節；用完由推進器關 tab，狀態一律寫在交接單 Reply）。",
@@ -153,7 +154,7 @@ def job_done(ctx, path):
     hd = str(ctx.handoff) + "/"
     for ln in reply.splitlines():
         if p.name.endswith("-triage.md"):
-            if hd in ln or re.search(r"\*\*不需修[：:]\*\*", ln):
+            if hd in ln or NOFIX_RE.search(ln):
                 return True
         elif CLOSE_RE.match(ln) or (hd in ln and ln.replace(str(p), "").find(hd) >= 0):
             return True

@@ -17,12 +17,17 @@ impl EnterPlanMode {
 
 #[async_trait]
 impl super::Tool for EnterPlanMode {
-    fn name(&self) -> &'static str {
-        "EnterPlanMode"
+    fn name(&self) -> String {
+        "EnterPlanMode".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Enter plan mode: allows model to explore and create plans without making changes"
+    fn description(&self) -> String {
+        "Enter plan mode: allows model to explore and create plans without making changes".to_string()
+    }
+
+    /// 模式切換工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code；ExitPlanMode 維持既存 plan 審批流程）。
+    fn requires_permission(&self) -> bool {
+        false
     }
 
     fn input_schema(&self) -> Value {

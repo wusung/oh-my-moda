@@ -1,13 +1,15 @@
 //! Credential store: atomic, permissions-guarded JSON file (REQ-221 FR-221-09, NFR-221-02).
 //!
-//! The store lives at `~/.ommd/.credentials.json` (mode 0600) inside
-//! `~/.ommd` (mode 0700). Writes use "temp file + rename" so a crash never
-//! leaves a half-written credential file.
+//! The store lives at `~/.ommd/.credentials.json` (mode 0600) inside `~/.ommd` (mode 0700),
+//! mirroring Claude Code's `~/.claude/.credentials.json`. A legacy `~/.moda/auth.json` is
+//! migrated (moved) on open. Writes use "temp file + rename" so a crash never leaves a
+//! half-written credential file.
 
-use crate::auth::credential::{Credential, CREDENTIAL_FILE_NAME, CREDENTIAL_FORMAT_VERSION};
+use crate::auth::credential::{Credential, CREDENTIAL_FORMAT_VERSION};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -21,9 +23,25 @@ struct StoreFile {
     credentials: Vec<Credential>,
 }
 
-/// The default credential store location: `~/.ommd/.credentials.json`.
+/// The default credential store location: `~/.ommd/.credentials.json` (FR-221-09).
 pub fn default_store_path() -> Option<PathBuf> {
-    std::env::home_dir().map(|home| home.join(".ommd").join(CREDENTIAL_FILE_NAME))
+    oh_my_moda_config::credentials::store_path()
+}
+
+/// Move a legacy store (`~/.moda/auth.json`) to `path` when `path` does not exist yet.
+/// The new file is written atomically with 0600 before the legacy file is removed.
+pub fn migrate_legacy_store(legacy: &Path, path: &Path) -> Result<bool> {
+    if path.exists() || !legacy.is_file() {
+        return Ok(false);
+    }
+    let data = fs::read_to_string(legacy).with_context(|| format!("read legacy credential store {:?}", legacy.display()))?;
+    let parsed: StoreFile = serde_json::from_str(&data)
+        .with_context(|| format!("parse legacy credential store {:?}", legacy.display()))?;
+    let mut store = JsonCredentialStore::open(path)?;
+    store.credentials = parsed.credentials;
+    store.save()?;
+    fs::remove_file(legacy).with_context(|| format!("remove legacy credential store {:?}", legacy.display()))?;
+    Ok(true)
 }
 
 /// Trait implemented by credential stores.
@@ -64,6 +82,16 @@ impl JsonCredentialStore {
         })
     }
 
+    // Windows has no POSIX mode bits; Claude Code does not chmod there either (D-040).
+    #[cfg(not(unix))]
+    fn tighten_dir(_dir: &Path) {}
+
+    #[cfg(not(unix))]
+    fn tighten_file(&self) -> Result<()> {
+        Ok(())
+    }
+
+    #[cfg(unix)]
     fn tighten_dir(dir: &Path) {
         if let Ok(meta) = fs::metadata(dir) {
             let mode = meta.permissions().mode() & 0o777;
@@ -73,6 +101,7 @@ impl JsonCredentialStore {
         }
     }
 
+    #[cfg(unix)]
     fn tighten_file(&self) -> Result<()> {
         if self.path.exists() {
             let meta = fs::metadata(&self.path)?;
@@ -89,12 +118,14 @@ impl JsonCredentialStore {
     fn save(&mut self) -> Result<()> {
         self.tighten_file()?;
         let dir = self.path.parent().unwrap_or(Path::new("."));
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut temp = tempfile::NamedTempFile::new_in(dir)?;
         let file = StoreFile {
             version: CREDENTIAL_FORMAT_VERSION,
             credentials: self.credentials.clone(),
         };
         serde_json::to_writer_pretty(&temp, &file)?;
+        #[cfg(unix)]
         temp.as_file_mut()
             .set_permissions(fs::Permissions::from_mode(CREDENTIAL_FILE_MODE))?;
         temp.persist(&self.path)

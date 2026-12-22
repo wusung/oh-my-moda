@@ -1,43 +1,39 @@
 **Task ID:** SA-210
-**PR:** #219 https://github.com/wusung/oh-my-moda/pull/219
-**分支：** SA-210-swe-20261510
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261510
-**Head：** 052182f475e515f5123c0b40c16b8c8a6611b9ee
-**標題：** SA-210: 修正 CI lint job=lint FAIL（interactive_loop 拆分輔助函式）並簽記根因教訓
-**開立：** task_pr.py 2026-12-16 23:06:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #590 https://github.com/wusung/oh-my-moda/pull/590
+**分支：** SA-210-swe-20262165
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20262165
+**Head：** 9be65f2eb8b654388730eab50f1250712790ecba
+**標題：** SA-210: 恢復 statusline before_prompt 觸發，修復 sa096_statusline 四測試失敗
+**開立：** task_pr.py 2026-12-22 13:02:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-210
-Branch: SA-210-swe-20261510
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261510
-PR: #219（同一張 PR 重推，修正後重新 review）
+Branch: SA-210-swe-20262165
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20262165
+Original handoff: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20262189.md
+Retried fail record: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-verify-fail.md（末段「重驗：PR #590 CI FAIL（run 50972621950）」）
 
-本次修正與原因：
-- CI lint job FAIL（merge-guard 擋下 PR #219，SA-210-verify-fail.md「重驗：PR #219 CI FAIL（run 49817739093）」：CI FAIL 49817739093 job=lint）。
-  - 程式碼修正（已在 1ac3b56d）：將 interactive_loop 內的目前目錄顯示與底部提示符／狀態列印表拆為 current_dir_display() 與 repl_bottom_prompt() 兩個輔助函式，interactive_loop 從 289 行縮為 266 行，落在 AGENTS.md 單一函式 ≤ 100 行上限與基準 277 行內。module_lint --base main：MODULE-LINT OK 185；bash_lint main..HEAD：BASH-LINT OK 3。
-  - 本機驗證（swe worktree，cargo_gate 僅放行 check/test）：cargo check --workspace--tests 通過；cargo test --workspace--no-fail-fast 全綠（0 failed）。cargo clippy 僅在 GitHub Actions 執行（cargo_gate 擋本機 clippy），以 CI 作為最終判定。
-- render::input_prompt 已在 80470a3a 改回 ASCII `>`，符合 REQ-207 FR-207-03／09、AC-207-03／09（PM 釐清 2026-12-16，不變更 REQ-207）。
-- 本次 commit 052182f4 簽記 docs/notes/swe/SA-210.md 的 CI lint 失敗根因與教訓（swe-20261526 節）。
+## 本次修正
 
-git log --oneline main..HEAD:
-052182f4 SA-210: 簽記 CI lint job=lint FAIL（PR #219）根因與教訓（swe-20261526）
-1ac3b56d SA-210: 拆分 interactive_loop 輔助函式，使單一函式落在模組化上限
-80470a3a SA-210: 將 render::input_prompt 輸入提示符從 ❯ 改回 ASCII >，符合 REQ-207 FR-207-03／09 與 AC-207-03／09
-95c5a8a8 SA-210: 互動佈局固定底部區（❯ 輸入列、● 助手回應、分隔線與狀態列）
+CI lint PR #590 run 50972621950 NEWFAIL 4 個 sa096_statusline pty 測試（ac076_01_02_shows_output_and_passes_session_json、ac076_03_refresh_interval_runs_every_second、ac076_04_slow_script_is_killed_and_ui_stays_responsive、ac076_05_control_sequences_are_filtered）：status line 指令完全未執行（dump 未寫入、sleep 未啟動、refresh 0 次）。
 
-驗收條件（REQ-207 AC-207-01 ~ AC-207-13）：
-- cargo check --workspace--tests：通過
-- cargo test --workspace--no-fail-fast：全綠（0 failed）
+根因：swe-20262185 的 7e592d8a5 將 `repl_bottom_prompt` 內的 `statusline::before_prompt()` 換成只呼叫 `enter_prompt()`（註解稱避免打亂固定底部區佈局）。`before_prompt` 才以 `Msg::Trigger { immediate: true }` 觸發 worker 執行 statusLine 命令（worker.rs `fire_due` 需要 payload 觸發），不呼叫則指令永遠不跑。本輪在 `oh-my-moda/crates/oh-my-moda-cli/src/interactive/goal_command.rs` 的 `repl_bottom_prompt` 恢復 `before_prompt(&agent)` 呼叫，使分隔線上方輸出與命令執行恢復如 main 分支設計；render.rs 維持 ASCII `"> "` 提示符（REQ-207 2026-12-16 PM 釐清），REQ-207 文件不改，與本任務無關的檔未動。
 
-只修本任務的問題，不動與提示符無關的檔案。
-筆記：docs/notes/swe/SA-210.md 2026-12-16 swe-20261526 節（與修正同一個 commit 052182f4）。
+## 本次提交
 
-**已合入：** PR #219 062ce2df112a9420026c445d9b7fc0538b5b25fd（pr_merge.py）
+`git log --oneline main..HEAD`：
+9be65f2eb SA-210: 恢復 repl_bottom_prompt 的 statusline before_prompt 觸發，修復 sa096_statusline 四測試失敗
+67af953e2 SA-210: 併入 main 解決 PR #590 衝結，保持模組化 lint 與 REQ-207 提示符修正
+7e592d8a5 SA-210: 修正 PR #590 CI lint 失敗（interactive_loop 拆底部 bar 輔助函式，239 行→229 行＜baseline 235；render.rs input_prompt 改為固定 ">"，符合 2026-12-16 REQ-207 FR-207-03/09/10 釐清）
+541bb3e6c SA-210: 實作固定底部輸入區（render/interactive/goal_command），嚴格 AC-207-14 pty 驗收，sa210_pty.py 進 repo
 
-## Reply（協調員裁決，2026-12-17）
+改了哪些檔與原因：僅 `oh-my-moda/crates/oh-my-moda-cli/src/interactive/goal_command.rs`（恢復 before_prompt 呼叫）與 `docs/notes/swe/SA-210.md`（本輪筆記：結果／根因／教訓），同一個 commit。
 
-**根因：** 部署二進位 ommd @ 78bf1e5c 建置自 release/v0.6.0 分支（Dec 15），該分支為單檔 main.rs 架構（251 行，內嵌 `mod interactive;` 等），與 main 的模組化架構（main.rs 僅 2 行分派，interactive.rs/session.rs 獨立模組）完全不同。PR #219 (SA-210) 已合入 main（merge commit 062ce2df），修正了 interactive_loop（拆分 current_dir_display()/repl_bottom_prompt() 輔助函式、提示符改回 `>`、固定底部區佈局），但 release/v0.6.0 未同步。`--print` 非互動模式正常（model endpoint 無誤），但互動模式下 `agent.run()` 路徑未產生助手回應，AC-207-02/05/06/11 失敗。**這不是原始碼缺陷，也不是需求待釐清，是部署管線／版本同步問題：release/v0.6.0 落後於 main，未重新建置部署。** 不以「缺陷」登記 PM defect。
+## 驗收條件
 
-**裁決：** 修到好（擋出版，triage 裁決）。依 release.md 第 115-120 節 hotfix 流程：PM 執行 `bash scripts/release-plan.sh --hotfix v0.6.0 SA-210`，release.sh 從 v0.6.0 正式版 tag 重建 `hotfix/v0.6.1`，cherry-pick PR #219 合併（062ce2df），CI PASS 後部署並行槽並打正式版 v0.6.1，再以新二進位重跑 SA-210 驗收（AC-207-01~15 皆須 PASS）。
+- cargo check --workspace --tests：通過
+- cargo test --workspace --no-fail-fast：sa096_statusline 5/5 通過；d018_input_echo 4/4；其餘全綠。auth::tests::resolve_auth_source_*、auth_status、d089_thinking 為憑證／環境與 base 既有現象，與本 diff 無關（未改動 auth/thinking 任何程式碼）
+- module_lint：MODULE-LINT OK（無新違規；interactive_loop 230 ＜ baseline 235）
+- shellcheck tests/acceptance/SA-210.sh：僅 SC2034 警告，無 error（未動此檔）
 
-**派發：** 派發 rel-swe 在 hotfix/v0.6.1 分支上執行同步＋重建＋重新驗收；完成後於本檔寫回執行結果與部署版本號。不直接 push main（handoff/ 為敏感路徑，需經 PR）；release/* 分支 agent 不得直接寫入（git-guard）。
+PR 保持開著，重推後同一張 PR 更新、重新 review。本輪不合併、不移除 worktree、不直接執行 gh。

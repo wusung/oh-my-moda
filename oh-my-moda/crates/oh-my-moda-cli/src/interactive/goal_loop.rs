@@ -1,0 +1,159 @@
+//! REQ-091：`/goal` 自動回合迴圈（介面層）。
+//!
+//! 每個回合結束：
+//! 1. 背景工作（subagent）仍在跑 → 跳過評估；等待到期則送 check-in（FR-091-07）。
+//! 2. 否則送「條件＋完整對話」給評估器（FR-091-02）。
+//! 3. Not yet met → 卡死保護未觸發時，以評估理由為指引自動開下一回合
+//!    （FR-091-08）；Met／Impossible → 結束（FR-091-03）。
+//!
+//! 回合失敗依 `goal::errors` 分類：清除／暫停／自動重試（FR-091-09）。
+//! 判斷邏輯都在 `oh_my_moda_agent::goal`，本檔只負責驅動與輸出。
+
+use oh_my_moda_agent::goal::transcript::{self, GoalEvent};
+use oh_my_moda_agent::goal::{self, checkin, errors, stall};
+use oh_my_moda_agent::subagent::SubAgentStatus;
+use oh_my_moda_agent::Agent;
+use oh_my_moda_cli::render;
+use oh_my_moda_cli::turn_interrupt::{self, TurnInterrupted};
+use std::sync::{Arc, Mutex};
+use uuid::Uuid;
+
+/// SA-118：本互動 session 的識別（`ommd stop <id>` 與 Interrupt payload 用）。
+static SESSION: Mutex<Option<Uuid>> = Mutex::new(None);
+
+/// 以可中斷方式執行一個回合（Esc／Ctrl+C／`ommd stop`／逾時，REQ-109）。
+pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompt: String, active: Option<Uuid>) -> anyhow::Result<String> {
+    if active.is_some() {
+        *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = active;
+    }
+    turn(agent, prompt).await
+}
+
+async fn turn(agent: &Arc<Mutex<Agent>>, prompt: String) -> anyhow::Result<String> {
+    let key = turn_interrupt::session_key(*SESSION.lock().unwrap_or_else(|e| e.into_inner()));
+    let guard = agent.lock().unwrap();
+    turn_interrupt::run_agent_turn(&guard, prompt, key, render::interactive()).await
+}
+
+/// `/goal` 指令：處理設定／查詢／清除；設定成功時立即開始第一回合（FR-091-01）。
+pub async fn command(input: &str, agent: &Arc<Mutex<Agent>>) -> bool {
+    if let Some(prompt) = super::goal_command::handle_goal_command(input, agent) {
+        let result = turn(agent, prompt.clone()).await;
+        drive(agent, prompt, result).await;
+    }
+    true
+}
+
+/// 處理一個回合的結果，並在 goal active 時持續自動開回合，直到達成、
+/// 不可能、卡死、暫停或背景等待。無 active goal 時只輸出結果。
+pub async fn drive(agent: &Arc<Mutex<Agent>>, mut prompt: String, mut result: anyhow::Result<String>) {
+    loop {
+        let next = match result {
+            Ok(answer) => {
+                let _ = render::assistant_block(&answer);
+                after_success(agent, &prompt, &answer).await
+            }
+            // SA-118：中斷不是失敗：顯示中斷來源，交還控制，不重試也不續行 goal。
+            Err(e) if e.is::<TurnInterrupted>() => {
+                println!("{e}");
+                return;
+            }
+            Err(e) => {
+                eprintln!("ommd: {e}");
+                after_error(agent, &prompt, &e.to_string())
+            }
+        };
+        let Some(p) = next else { return };
+        prompt = p;
+        result = turn(agent, prompt.clone()).await;
+    }
+}
+
+/// 成功回合之後：回傳下一回合提示（None＝迴圈結束、交還控制）。
+async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> Option<String> {
+    let mut guard = agent.lock().unwrap();
+    if !goal::is_active(&guard.goal) {
+        return None;
+    }
+    errors::reset_retries(&mut guard.goal);
+    if let Some(reason) = oh_my_moda_config::hooks_gate::HooksGate::load().session_hooks_blocked() {
+        // AC-091-07：閘關閉時不送任何評估請求。
+        println!("/goal is unavailable ({reason}); evaluation skipped.");
+        return None;
+    }
+    let running = running_tasks(&guard);
+    let g = guard.goal.as_mut()?;
+    if !running.is_empty() {
+        println!("Goal evaluation skipped: background work still running ({} task(s)).", running.len());
+        return checkin::on_background_wait(g, goal::now_unix(), &running);
+    }
+    g.waiting_since = None;
+    let (condition, rounds) = (g.condition.clone(), g.rounds);
+    let (conversation, tool_calls) = match &guard.history_recorder {
+        Some(rec) => {
+            let snap = rec.snapshot();
+            (goal::format_conversation(&snap), Some(stall::count_tool_calls(&snap)))
+        }
+        None => (format!("使用者：{input}\n助手：{answer}\n"), None),
+    };
+    let model = guard.model.clone();
+    let msg = goal::evaluate(&mut guard.goal, &conversation, &model).await?;
+    println!("{msg}");
+    record_evaluation(&guard, &condition, rounds);
+    let g = guard.goal.as_mut().filter(|g| g.is_active())?;
+    if stall::note_round(g, tool_calls) {
+        println!("{}", stall::stall_warning());
+        return None;
+    }
+    // 評估失敗（NFR-091-04）時 last_reason 不更新；以條件本身續行。
+    let reason = g.last_reason.clone().unwrap_or_default();
+    Some(continuation_prompt(&g.condition, &reason))
+}
+
+/// 失敗回合之後：依錯誤分類決定清除／暫停／重試。
+fn after_error(agent: &Arc<Mutex<Agent>>, prompt: &str, message: &str) -> Option<String> {
+    let mut guard = agent.lock().unwrap();
+    let condition = guard.goal.as_ref().map(|g| g.condition.clone()).unwrap_or_default();
+    match errors::handle_round_error(&mut guard.goal, message)? {
+        errors::GoalErrorAction::Cleared(m) => {
+            transcript::record(guard.history_recorder.as_ref(), GoalEvent::Cleared, &condition, Some(m.clone()), &None);
+            println!("{m}");
+            None
+        }
+        errors::GoalErrorAction::Paused(m) => {
+            println!("{m}");
+            None
+        }
+        errors::GoalErrorAction::Retry(m) => {
+            println!("{m}");
+            Some(prompt.to_string())
+        }
+    }
+}
+
+/// 評估成功（回合數有增加）時把結果寫入 transcript（achieved／failed／not yet met）。
+fn record_evaluation(agent: &Agent, condition: &str, rounds_before: u64) {
+    let Some(g) = agent.goal.as_ref().filter(|g| g.rounds > rounds_before) else { return };
+    if let Some(event) = transcript::event_after_evaluation(&agent.goal) {
+        transcript::record(agent.history_recorder.as_ref(), event, condition, g.last_reason.clone(), &agent.goal);
+    }
+}
+
+/// 運行中的背景 subagent（名稱＋狀態），供跳過評估與 check-in 列表。
+fn running_tasks(agent: &Agent) -> Vec<String> {
+    agent
+        .subagent_manager
+        .list_subagents()
+        .into_iter()
+        .filter(|s| s.status == SubAgentStatus::Running)
+        .map(|s| format!("subagent {} {} ({})", s.agent_type, s.id, s.status))
+        .collect()
+}
+
+/// Not yet met 時下一回合的提示：條件＋評估理由作為指引。
+fn continuation_prompt(condition: &str, reason: &str) -> String {
+    format!(
+        "[/goal] 目標尚未達成：{condition}\n評估器理由：{reason}\n\
+         請繼續朝目標前進，並在輸出中提供可證明條件達成的證據（例如執行驗證指令並貼出結果）。"
+    )
+}

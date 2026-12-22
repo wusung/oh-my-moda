@@ -160,9 +160,10 @@ fi
 
 # 7 AC-204-07：預設模式下模型若輸出 `read` 工具呼叫 → 收到 FR-204-07 明確錯誤、迴圈繼續、最終以 bash 完成（不 panic、不靜默）。
 # We'll try to trigger a read tool call by asking ommd to read a file? But in default mode, read tool is disabled, so if model tries to call read, we should get error.
-# We'll prompt: "請讀取 /etc/passwd 的第一行並顯示。" This would normally use read tool.
-# Since read is disabled, we expect error message and fallback to bash (maybe using cat).
-out=$(timeout 20 "$BIN" -p "請讀取 /etc/passwd 的第一行並顯示。" 2>&1)
+# D-067：讀取目標改為沙盒 cwd 內自建的 sample.txt（原為 /etc/passwd）。本條要驗的是 read 停用時的錯誤與 bash 後援，
+# 不是讀 cwd 外；D-067 之後 -p 讀 cwd 外會被拒，原寫法會混入權限拒絕。
+printf 'line1\nline2\n' > "$SB/sample.txt"
+out=$(timeout 20 "$BIN" -p "請讀取 sample.txt 的第一行並顯示。" 2>&1)
 # Check that output does not contain panic or silent failure; we expect either error message or the content via bash.
 if echo "$out" | grep -q "panic\|不得 panic"; then
   ng 7 "出現 panic"; fi

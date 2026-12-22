@@ -1,7 +1,6 @@
 use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
-use reqwest::Client;
 use std::any::Any;
 
 /// A tool for downloading content from a URL.
@@ -15,12 +14,12 @@ impl WebFetchTool {
 
 #[async_trait]
 impl Tool for WebFetchTool {
-    fn name(&self) -> &'static str {
-        "webfetch"
+    fn name(&self) -> String {
+        "webfetch".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Download content from a URL. Prefer over bash curl/wget for web requests."
+    fn description(&self) -> String {
+        "Download content from a URL. Prefer over bash curl/wget for web requests.".to_string()
     }
 
     fn input_schema(&self) -> Value {
@@ -41,7 +40,7 @@ impl Tool for WebFetchTool {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'url' argument"))?;
 
-        let client = Client::new();
+        let client = oh_my_moda_model::tls::client();
         let response = client.get(url)
             .timeout(std::time::Duration::from_secs(30))
             .send()

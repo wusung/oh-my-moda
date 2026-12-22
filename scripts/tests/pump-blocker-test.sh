@@ -153,6 +153,13 @@ scan; chk "B1 ID 為其他 ID 前綴（FIX-ZT-1 vs FIX-ZT-10 的 commit／合併
 echo 2 > "$R/oh-my-moda/crates/oh-my-moda-cli/src/zt_1.rs"; g add -A; g commit -q -m "fix loop (FIX-ZT-1)"
 scan; chk "B1 commit 訊息含整詞 FIX-ZT-1 → 已結"         bash -c '! grep -q "FIX-ZT-1	" <<<"$1"' _ "$OUT"
 rm -f "$R/handoff/FIX-ZT-1.md" "$R/handoff/FIX-ZT-10-merge-platform.md"
+# 2026-12-20 D-056：PR 紀錄以 Task ID 命名（task_pr.py：<TaskID>-merge-platform.md），單自己的 ID 是檔名主幹 → 以紀錄的分支／worktree 認領（blocker_taskpr.py）
+ticket ZT-901-swe-7 30 '**Worktree:** /x/ZT-901-swe-7（分支 ZT-901-swe-7）'; sed -i 's/^\*\*Task ID:\*\* .*/**Task ID:** ZT-901/' "$R/handoff/ZT-901-swe-7.md"; touch -d "-30 minutes" "$R/handoff/ZT-901-swe-7.md"
+printf '**Task ID:** ZT-901\n**分支：** ZT-901-swe-1\n**Worktree:** /x/ZT-901-swe-1\n' > "$R/handoff/ZT-901-merge-platform.md"
+scan; chk "B1 Task ID 的 PR 紀錄屬他分支 → 仍閒置"  bash -c 'grep -q "^ZT-901-swe-7	" <<<"$(tr " " "\n" <<<"$1")"' _ "$OUT"
+printf '**Task ID:** ZT-901\n**分支：** ZT-901-swe-7\n**Worktree:** /x/ZT-901-swe-7\n' > "$R/handoff/ZT-901-merge-platform.md"
+scan; chk "B1 Task ID 的 PR 紀錄屬本單分支（D-056）→ 已結"  bash -c '! grep -q "ZT-901-swe-7" <<<"$1"' _ "$OUT"
+rm -f "$R/handoff/ZT-901-swe-7.md" "$R/handoff/ZT-901-merge-platform.md"
 ticket FIX-ZT-D 30 '也提到 v0.1.3-rc.9（已出版）'
 scan; chk "B1 提到的候選版只有部分已出版 → 仍閒置"       bash -c 'grep -q FIX-ZT-D <<<"$1"' _ "$OUT"
 rm -f "$R/handoff/FIX-ZT-D.md"
@@ -160,6 +167,19 @@ ticket FIX-ZT-E 1; g add handoff/FIX-ZT-E.md; GIT_COMMITTER_DATE="$(date -d '-40
 u 'blocker_idle_scan | grep "^FIX-ZT-E" | cut -f3'
 chk "B1 git 首次 commit 40 分鐘前、mtime 剛改 → 建立時間以 git 為準（≥ 2300 秒）"  bash -c '[[ $1 =~ ^[0-9]+$ ]] && [ "$1" -ge 2300 ]' _ "$OUT"
 rm -f "$R/handoff/FIX-ZT-E.md"
+# backport 出版阻斷單（2026-12-18 SA-070：分支已 --seal、同分支已有新派工單仍被催、最後上報使用者）：scripts/py/blocker_backport.py
+rm -f "$R/handoff/FIX-ZT-A.md"; BB=ZT-901-backport-v0.9.0; BPF=$HOME/.local/state/oh-my-moda/release/backports; mkdir -p "${BPF%/*}"; : > "$BPF"; g branch -f "$BB" main
+ticket "$BB-swe-77" 30 "**Worktree:** $R-wt/$BB"
+scan; chk "BP1 backport 單：分支未登記 → 閒置（出版線＝2）"  eq "$OUT" "$BB-swe-77	2"
+echo "$BB ZT-901 0.9.0 - $(g rev-parse main) -" >> "$BPF"
+scan; chk "BP2 已登記但未封存（head＝-）→ 仍閒置"  eq "$OUT" "$BB-swe-77	2"
+echo "$BB ZT-901 0.9.0 $(g rev-parse "$BB") $(g rev-parse main) -" >> "$BPF"
+scan; chk "BP3 已封存且 head＝分支 tip → 已結、不閒置"  eq "$OUT" ""
+g update-ref "refs/heads/$BB" "$(g commit-tree -p main -m bp-more "main^{tree}")"
+scan; chk "BP4 封存後分支又有新 commit（head≠tip）→ 恢復閒置"  eq "$OUT" "$BB-swe-77	2"
+ticket "$BB-swe-78" 20 "**Worktree:** $R-wt/$BB"
+scan; chk "BP5 同分支有較新的派工單 → 舊單已結，只剩新單閒置"  eq "$OUT" "$BB-swe-78	2"
+rm -f "$R/handoff/$BB-swe-77.md" "$R/handoff/$BB-swe-78.md" "$BPF"
 
 ########################################################################
 echo "== B2 名額與建議搶佔對象"
@@ -302,6 +322,18 @@ swe rel-swe-14 FIX-ZT-R 0; tabs swe-11 swe-12 swe-13 rel-swe-14 rel-triage
 scan; chk "B5 rel-swe-14 派工單 Task ID＝FIX-ZT-R → 不閒置（rel-swe 列入忙碌判斷）"  eq "$OUT" ""
 u 'swe_slots "" | grep -v "^rel-" | preempt_pick | cut -f1; blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")" | grep -o "swe 名額 [0-9]*/[0-9]*" | head -1'
 chk "B5 功能面阻斷單：名額只算功能 swe（3/2，rel-swe-14 不計入）"  bash -c 'grep -qx "swe 名額 3/2" <<<"$1"' _ "$OUT"
+# B5-Q（2026-12-21 SA-111-backport-v0.8.0-rel-swe-20262150）：rel-swe 2/2 依設計排隊 → 不計閒置、不上報、不催 lead，只提醒 rel-triage
+printf '**Task ID:** FIX-ZT-Q\n**From:** rel-triage\n**To:** rel-swe-77\n**Background:** RELEASE-fail-v0.9.0-rc.1-triage.md 卡出版。\n' > "$R/handoff/FIX-ZT-Q.md"; touch -d '-200 minutes' "$R/handoff/FIX-ZT-Q.md"
+swe rel-swe-15 ZT-904 0; tabs swe-11 rel-swe-14 rel-swe-15 rel-triage; agent_st wD:x8 idle
+scan; chk "B5-Q rel-swe 名額已滿（2/2）→ 排隊（triage 欄＝3）"  eq "$OUT" "FIX-ZT-Q	3"
+state FIX-ZT-Q "$(( $(NOW) - 200 * 60 )) 3 $(( $(NOW) - 1900 )) 0 0 0 0"; h0=$(hlog_n); nudge; P=$(prompts_since "$h0")
+chk "B5-Q 排隊：不上報 coordinator、不催 lead，只提醒 rel-triage（排隊、不搶佔）"  bash -c '! grep -q "wD:p12" <<<"$1" && ! grep -q "^herdr agent prompt wD:pT" <<<"$1" && grep -q "^herdr agent prompt wD:x8 .*【出版線修正單排隊】.*rel-swe 名額 2/2.*不上報" <<<"$1"' _ "$P"
+chk "B5-Q 排隊：閒置計時重設（第一次判定≈現在、上報旗標 0）"  bash -c '[ $(( $3 - $1 )) -lt 120 ] && [ "$2" = 0 ]' _ "$(sfield FIX-ZT-Q 1)" "$(sfield FIX-ZT-Q 4)" "$(NOW)"
+tabs swe-11 rel-swe-14 rel-triage; agent_st wD:x7 idle; scan
+chk "B5-Q rel-swe 有空位（1/2）→ 照常閒置（triage 欄＝2）"  eq "$OUT" "FIX-ZT-Q	2"
+state FIX-ZT-Q "$(( $(NOW) - 200 * 60 )) 3 $(( $(NOW) - 1900 )) 0 0 0 0"; h0=$(hlog_n); nudge
+chk "B5-Q 有空位、已催 3 次仍閒置 → 照常【上報使用者】"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-Q" <<<"$1"' _ "$(prompts_since "$h0")"
+rm -f "$R/handoff/FIX-ZT-Q.md" "$(STF FIX-ZT-Q)"; tabs swe-11 swe-12 swe-13 rel-swe-14 rel-triage
 rm -f "$R/handoff/FIX-ZT-R"*.md
 rm -f "$R/docs/coordination/.pump/rel-tabs-on"; printf '**Task ID:** FIX-ZT-R\n**Background:** RELEASE-fail-v0.9.0-rc.1-triage.md\n' > "$R/handoff/FIX-ZT-R.md"
 u 'blocker_idle_msg FIX-ZT-R "$PWD/handoff/FIX-ZT-R.md" 1200 "$(swe_slots "")" | grep -o "[a-z-]*swe 名額 [0-9]*/[0-9]*" | head -1'

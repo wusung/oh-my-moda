@@ -668,7 +668,7 @@ OUT=$(bash "$R/scripts/review-start.sh" pr/rv-i "$NI" "$HI" 2>&1)
 ok "I review-start pr/* → REVIEW STARTED（開工紀錄第 5 欄＝分支）" bash -c '[ "$(tail -1 <<<"$1")" = "REVIEW STARTED wD:pR9 PR #'"$NI"'" ] && [ "$(cut -d" " -f1,2,3,5 "$2")" = "'"$NI $HI"' wD:pR9 pr/rv-i" ]' _ "$OUT" "$REC"
 RDI=$R/docs/coordination/.review/PR-$NI
 ok "I 審查資料：PR.diff（PR 完整 diff）、files.txt 有 commit 清單、review 單格式同批次（任務欄 —）" bash -c 'grep -q "scripts/rv.sh" "$1/PR.diff" && grep -q "pr/rv-i: scripts/rv.sh" "$1/files.txt" && grep -q "coordinator 的基礎設施 PR #'"$NI"'" "$2" && grep -q "^| —（pr/\* 沒有任務） | — | $1/PR.diff |" "$2" && [ "$(tail -1 "$2")" = "## Reply（review 判定寫在此行之後）" ]' _ "$RDI" "$R/handoff/PR-$NI-review.md"
-ok "I herdr：以審查目錄為 cwd 開 review tab、無 Bash、派工" bash -c 'grep -q "^herdr tab create --workspace wD --label review --cwd $1 --no-focus" "$2" && grep -q "disallowedTools .Bash," "$2" && grep -q "^herdr agent prompt wD:pR9 請執行 .*PR-'"$NI"'-review.md" "$2"' _ "$RDI" "$L/herdr.log"
+ok "I herdr：以審查目錄為 cwd 開 review tab、無 Bash、dontAsk＋review-settings.json、派工" bash -c 'grep -q "^herdr tab create --workspace wD --label review --cwd $1 --no-focus" "$2" && grep -q "disallowedTools .Bash," "$2" && grep -qF "permission-mode dontAsk --settings '"'"'$1/review-settings.json'"'"'" "$2" && grep -q "\"defaultMode\": \"dontAsk\"" "$1/review-settings.json" && grep -q "^herdr agent prompt wD:pR9 請執行 .*PR-'"$NI"'-review.md" "$2"' _ "$RDI" "$L/herdr.log"
 OUT=$(bash "$R/scripts/review-start.sh" pr/um-b "$NB" "$HB" 2>&1)
 ok "R4 review-start：head 已有保存的判定 → REVIEW SKIP（不重審）" last "^REVIEW SKIP PR #$NB head ${HB:0:7} 已有判定"
 rm -f "$R"/docs/coordination/.pump/review-verdict-*   # 以下驗 review-start 本身：清掉前面各段保存的判定
