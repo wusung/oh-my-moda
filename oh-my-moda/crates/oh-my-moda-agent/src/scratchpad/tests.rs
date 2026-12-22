@@ -1,5 +1,6 @@
 use super::*;
 use oh_my_moda_config::permission_rules::RuleDecision;
+use serde_json::json;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -109,18 +110,128 @@ fn scratchpad_prompt_section_contains_path_when_enabled() {
     assert!(section.contains("deliverables back to the project"));
 }
 
+/// `<tmp>/pad` 為 scratchpad，`<tmp>/out` 為外部目錄；cwd 為 `<tmp>`。
+struct Pad {
+    tmp: tempfile::TempDir,
+    dir: PathBuf,
+}
+
+impl Pad {
+    fn new() -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("pad");
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::create_dir(tmp.path().join("out")).unwrap();
+        std::fs::write(dir.join("draft.txt"), "x").unwrap();
+        Self { tmp, dir }
+    }
+
+    fn exempts(&self, tool: &str, args: serde_json::Value) -> bool {
+        exempts_permission(Some(&self.dir), &RuleDecision::Unmatched, tool, &args, self.tmp.path())
+    }
+
+    /// 以 read、write、edit 三個工具判斷同一路徑，結果必須一致。
+    fn path(&self, path: impl AsRef<Path>) -> bool {
+        let got = ["read", "write", "edit"].map(|t| self.exempts(t, json!({"path": path.as_ref()})));
+        assert!(got.iter().all(|g| *g == got[0]), "{:?}: {got:?}", path.as_ref());
+        got[0]
+    }
+}
+
 /// REQ-197-02：scratchpad 內路徑豁免；deny 規則優先；停用或路徑在外不豁免。
 #[test]
 fn scratchpad_exempts_permission_rules() {
-    let dir = PathBuf::from("/tmp/ommd-1000/abc/sid/scratchpad");
-    let inside = Some("/tmp/ommd-1000/abc/sid/scratchpad/draft.txt");
+    let pad = Pad::new();
+    let inside = json!({"path": pad.dir.join("draft.txt")});
     let deny = RuleDecision::Deny("Write(*)".to_string());
     let none = RuleDecision::Unmatched;
-    assert!(exempts_permission(Some(&dir), &none, inside));
-    assert!(!exempts_permission(Some(&dir), &deny, inside), "deny 規則仍優先");
-    assert!(!exempts_permission(None, &none, inside), "停用時不豁免");
-    assert!(!exempts_permission(Some(&dir), &none, Some("/etc/passwd")));
-    assert!(!exempts_permission(Some(&dir), &none, None));
+    let cwd = pad.tmp.path();
+    assert!(exempts_permission(Some(&pad.dir), &none, "write", &inside, cwd));
+    assert!(!exempts_permission(Some(&pad.dir), &deny, "write", &inside, cwd), "deny 規則仍優先");
+    assert!(!exempts_permission(None, &none, "write", &inside, cwd), "停用時不豁免");
+    assert!(!pad.path("/etc/passwd"));
+    assert!(!pad.path(""));
+    assert!(!pad.exempts("write", json!({})));
+}
+
+/// D-164：清單外的工具不豁免，即使參數以 scratchpad 路徑開頭。
+#[test]
+fn scratchpad_exempts_only_file_tools() {
+    let pad = Pad::new();
+    let (dir, out) = (pad.dir.display(), pad.tmp.path().join("out/leak"));
+    for sep in ["; ", " && ", "\n", " | tee "] {
+        let command = format!("{dir}/x{sep}touch {}", out.display());
+        assert!(!pad.exempts("bash", json!({"command": command})), "{command}");
+    }
+    assert!(!pad.exempts("bash", json!({"command": format!("{dir}/draft.txt")})));
+    for tool in ["bash", "grep", "glob", "fs", "mcp", "Write", "unknown"] {
+        let args = json!({"operation": "write", "path": pad.dir.join("draft.txt")});
+        assert!(!pad.exempts(tool, args), "{tool}");
+    }
+}
+
+/// D-164：scratchpad 內既有、尚不存在（含多層）與相對路徑都豁免。
+#[test]
+fn scratchpad_exempts_paths_inside() {
+    let pad = Pad::new();
+    for path in ["draft.txt", "new.txt", "a/b/c/new.txt", "sub/../new.txt", "sub/./new.txt", ""] {
+        assert!(pad.path(pad.dir.join(path)), "{path}");
+    }
+    assert!(pad.path("pad/new.txt"), "相對路徑以 cwd 解析");
+    assert!(!pad.path("new.txt"), "cwd 不在 scratchpad 內");
+    assert!(!pad.path("~/new.txt"), "工具不展開 `~`");
+}
+
+/// D-164：以 `..` 離開或名稱相近的目錄不豁免。
+#[test]
+fn scratchpad_does_not_exempt_paths_outside() {
+    let pad = Pad::new();
+    std::fs::create_dir(pad.tmp.path().join("pad-evil")).unwrap();
+    for path in ["../out/leak", "sub/../../out/leak", "new/../../out/leak", "new/../ok.txt", ".."] {
+        assert!(!pad.path(pad.dir.join(path)), "{path}");
+    }
+    assert!(!pad.path("pad/../out/leak"));
+    assert!(!pad.path("pad-evil/x"), "名稱相近的兄弟目錄");
+}
+
+/// D-164：連結以實際指向的位置判斷；懸空或循環的連結不豁免。
+#[cfg(unix)]
+#[test]
+fn scratchpad_resolves_symlinks_before_comparing() {
+    use std::os::unix::fs::symlink;
+    let pad = Pad::new();
+    let out = pad.tmp.path().join("out");
+    std::fs::write(out.join("file"), "x").unwrap();
+    symlink(&out, pad.dir.join("dir_link")).unwrap();
+    symlink(out.join("file"), pad.dir.join("file_link")).unwrap();
+    symlink(out.join("leak"), pad.dir.join("dangling")).unwrap();
+    symlink(pad.dir.join("loop"), pad.dir.join("loop")).unwrap();
+    symlink(pad.dir.join("sub"), pad.dir.join("inner")).unwrap();
+    let outside = [
+        "dir_link", "dir_link/leak", "dir_link/a/b", "dir_link/../leak", "file_link", "dangling", "dangling/", "dangling/x", "loop",
+    ];
+    for path in outside {
+        assert!(!pad.path(pad.dir.join(path)), "{path}");
+    }
+    assert!(pad.path(pad.dir.join("inner/new.txt")), "指向 scratchpad 內的連結");
+    symlink(&pad.dir, out.join("back")).unwrap();
+    assert!(pad.path(out.join("back/new.txt")), "由外部連結進入 scratchpad");
+}
+
+/// D-164：scratchpad 根目錄本身位於連結之下（例如 TMPDIR 是連結）。
+#[cfg(unix)]
+#[test]
+fn scratchpad_root_may_be_under_a_symlink() {
+    let pad = Pad::new();
+    let link = pad.tmp.path().join("tmp_link");
+    std::os::unix::fs::symlink(pad.tmp.path(), &link).unwrap();
+    let dir = link.join("pad");
+    let exempts = |path: PathBuf| {
+        exempts_permission(Some(&dir), &RuleDecision::Unmatched, "write", &json!({"path": path}), pad.tmp.path())
+    };
+    assert!(exempts(dir.join("a/new.txt")));
+    assert!(exempts(pad.dir.join("a/new.txt")), "同一位置的實際路徑");
+    assert!(!exempts(dir.join("../out/leak")));
 }
 
 /// AC-197-10：Windows 路徑的 hash16 ＝ SHA-256 前 16 hex；以 FIPS 180-4 標準向量驗證，
