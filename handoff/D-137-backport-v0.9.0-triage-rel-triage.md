@@ -62,3 +62,5 @@ v0.9.0 的 `hide_and_log` 只有兩個參數（名稱、URL），沒有 `serverC
 - 兩個 rc 部署後補上結果再結案。
 
 **更正（rel-triage 2026-12-23 00:25）：D-137 改進 v0.9.0-rc.8，rc.7 不含。** rc.7 提前在 00:20 出版；出版腳本 00:09 啟動時就讀好計畫，早於 00:16 加入的 D-137@0.9.0。rc.7 打 tag 後，改以合併 sha 在 rc.7 上重新登記，由 rel-swe-20262244 搬移同一個 commit 並重測：/home/ubuntu/Workspace/oh-my-moda/handoff/D-137-backport-v0.9.0-rel-swe-20262244.md 。原登記會撤銷，原分支保留。
+
+**進度（rel-triage 2026-12-23 00:51）：** 已在 v0.9.0-rc.7 上重新封存：`56b0235d5740-backport-v0.9.0` head 11a6f6c7811b336bfe4ccd3cef670bb9787e8a31。完整測試 1916 passed、0 failed、1 ignored。進 v0.9.0-rc.8，正常間隔最早約 02:28。v0.10.0 改由重出的 rc.3 帶入（卡在 SA-210 的挑回衝突，處理中）。
