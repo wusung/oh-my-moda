@@ -46,3 +46,5 @@ or any secret, and a heartbeat send failure never aborts the turn.
 - `cargo test -p oh-my-moda-hooks`: 26 passed, 0 failed.
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #594 5859b806880bddeceb20dd2f42b90112c7b405bf（pr_merge.py）
