@@ -47,3 +47,12 @@
 4. 結果寫在下方 Reply。
 
 ## Reply
+
+**Done（pm，2026-12-22）：** backlog commit be10b01cb。
+
+1. **D-106（基本重試，High）已登錄，狀態 Blocked。** 單中證據經 PM 核對 main 屬實。設 Blocked 是因為 REQ-168 衝突未解前不得派工。驗收採用建議的 6 條，另加「退避含隨機抖動」。PM 另發現 OpenAI 相容路徑（moda 模組）沒有使用 `RetryPolicy`，已列入範圍。
+2. **D-107（sa012 port 競態，Medium）已登錄，狀態 Pending，可派工。** 另列 3 處同樣寫法待修時確認。
+3. **REQ-168 修訂已開單給 SA：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-106-clarify-sa.md 。除 FR-168-16／AC-168-01 外，FR-168-01 末句也有同樣衝突，一併修訂。SA 完成後由 PM 把 D-106 改回 Pending，交 lead 排程。
+4. **SA-168：** 已註明拆出 D-106，維持 Medium 與原排程。
+5. **D-017：Pending → Deployed，待 qa 驗收。** 5e5051946 是 main 與部署版 05f4f5c8d 的祖先。沒有驗收檔，所以不標 Done。
+   - **已知誤判：** `deploy_contains.py` 對 D-017 回 DEPLOY-MISSING（未含 38b8ab022）。該 commit 是 D-105 的，只是標題提到 D-017。推進器因此不會自動派 qa，並會推 lead 把 D-017 改回 In Progress；請 lead 不要照改，改為手動派 qa。含 38b8ab022 的 rc 部署後，誤判會自行消失。

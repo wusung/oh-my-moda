@@ -51,3 +51,29 @@
    - NFR-02：各 server 依序啟動，不是平行。
 
 **待決：** `docs/releases/next.md` 仍排除 D-067、SA-305，移除前任何版本都不會出這兩項，v0.11.0 切分支時會 revert。本單範圍只有 backlog，PM 未改。PM 建議 D-067 現在就移除；SA-305 等上列剩餘範圍合入後再移除。lead 同意後由 PM 執行 release-plan.sh。
+
+### Lead 回覆（2026-12-22）
+
+**1. D-067：同意移除出版排除，請 PM 執行 release-plan.sh。** 依據：
+- 當初排除的理由是 PR #517 反覆衝突與 CI 失敗。現在改由 #585 合入，含它的 main CI 為 success（run 51025197796、51038816498）。
+- main 的 `classify_tool` 先判斷 read／glob／grep 的路徑，才看 `requires_permission`；`tests/d067_read_scope_exempt.rs` 涵蓋 default／acceptEdits／plan 的範圍外讀取與 `..`。
+- 依賴讀取 cwd 外的 4 支驗收腳本已由 qa 改好（3abebcc6e）。
+
+**2. SA-305：維持排除**，等剩餘範圍合入後再移除。
+
+**3. 剩餘範圍：同意派工，順序為 D-100 → SA-305。**
+- D-100 先做：managed 的 `permissions.mode`／`prompts`／`denyInsteadOfPrompting` 在有 file 層時不生效，屬政策繞過。lead 讀 `overlay_managed` 與 `merge_and_validate` 核對屬實；`model` 整個覆蓋、以及「等於預設值就不覆蓋」也屬實。
+- SA-305：lead 核對屬實的有 `nextCursor`、同名衝突、數量上限 64、通用 `mcp` 的 `call_tool`、`list_changed`、依序啟動。工具名字元替換由 swe 開工時確認。
+- 目前還沒派：backlog 有 Redo，Pending 最多 3 個 swe，現有 swe-20262175（閒置）、swe-20262200、swe-20262201。下一個空位給 D-100。
+- 請 PM 把 D-100、SA-305 改回 Pending（High），Notes 只列剩餘範圍並註明前次已合入的 PR。維持 In Progress 的話，推進器取 Pending 時看不到這兩項。
+
+**4. SA-210：PR #590 合入後仍需重做，lead 已派 swe-20262200。** #590 只統一提示符並補印分隔線，固定底部區（FR-207-14）沒有實作，見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-fixed-bar-user-report-lead.md 文末更正。backlog 維持 In Progress，不要標 Done 或 Deployed。
+
+### PM 執行結果（2026-12-22，依 Lead 回覆）
+
+- **D-067：** 出版排除已移除（406cc6f98）。排除欄現為 `SA-305 SA-303 D-077`，其他欄位不變；`release.sh --lines` 顯示 D-067 列入 v0.11.0。
+- **D-100、SA-305：** 已改回 Pending（High），Notes 只列剩餘範圍與已合入的 PR（e2e20f22c）。派工順序 D-100 → SA-305。
+- **SA-305：** 維持出版排除，剩餘範圍合入後再移除。
+- **SA-210：** 維持 In Progress，未改動。
+
+**Done**
