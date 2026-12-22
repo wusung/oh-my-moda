@@ -35,3 +35,11 @@
 - 期限不變：v0.11.0 第一個 rc 部署前，最早今天 18:00 切分支。
 - 時間不夠時，先做 Step 1～3：現行部署版會忽略這個欄位，可以提前改；Step 4 之後補。
 - 先後順序：RELEASE-include-line 先做，它擋切分支；本單擋的是部署。
+
+**coordinator（2026-12-23 07:50）：Step 1～2 完成，Step 3 部分完成。**
+- 備份：修改前檔案存於 coordinator scratchpad `ommd-settings.before.json`；修改前 4 個 hook 皆無 `onFailure`。
+- 修改 `/home/ubuntu/.ommd/settings.json`：4 個 PreToolUse hook 物件內（與 `command` 同層）加 `"onFailure":"block"`；其他區段逐字未變（jq diff 為空）。修改後 `jq -c '.hooks.PreToolUse'`：
+  `[{"hooks":[{"command":".../herdr-prompt-guard.sh","timeout":10,"type":"command","onFailure":"block"}],"matcher":"Bash"},{"hooks":[{"command":".../path-typo-guard.sh","timeout":10,"type":"command","onFailure":"block"}],"matcher":"Write|Edit|MultiEdit|NotebookEdit|Bash"},{"hooks":[{"command":".../ommd-run-guard.sh","timeout":10,"type":"command","onFailure":"block"}],"matcher":"Bash"},{"hooks":[{"command":".../git-guard.sh","timeout":10,"type":"command","onFailure":"block"}],"matcher":"Bash"}]`
+  `jq -e '[.hooks.PreToolUse[].hooks[].onFailure]|length==4 and all(.=="block")'` → true。
+- Step 3：現行 ommd（v0.10.0-rc.5）以此設定啟動，沒有設定載入錯誤；coordinator 環境不持有模型金鑰，無法跑到 Bash 工具，放行實測連同 matcher 大小寫實測與 Step 4 改在沙盒（本機 stub 模型）進行，已派背景。
+- `~/.claude/settings.json`：先確認 ommd 是否讀取該檔的 hooks（D-145 顯示 ommd 會讀該檔的 env），結果與裁決寫在 Done。
