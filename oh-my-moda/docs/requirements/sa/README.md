@@ -309,6 +309,7 @@
 |prompt 型 hook 本體（`type: "prompt"`）|hooks 設定支援 `type: "prompt"`：`prompt`（`$ARGUMENTS`）、`model`（預設背景模型，未設則主模型）、`timeout`（預設 30 秒）、`continueOnBlock`；模型回 `{ok, reason, impossible}`；PreToolUse 拒絕工具、Stop 回饋續跑；逾時／錯誤／壞回應一律 fail-open（`onFailure` 不適用，CC 2.1.353 實測）；不支援事件（SessionStart 等）不呼叫並說明【來源: https://code.claude.com/docs/en/hooks；CC 2.1.353 黑箱實測】|未實作（SA-306，SA-128 前置）|M2（P2，M）|REQ-288-prompt-hook.md|
 |`--permission-mode`／`permissions.defaultMode` 接受 CC 值|CLI 接受 `default`／`manual`／`acceptEdits`／`plan`／`auto`／`dontAsk`／`bypassPermissions`（大小寫敏感，manual＝default）；設定鍵 `permissions.defaultMode`，無效值退回 default 並由 doctor 列出；project／local 設定的 auto／bypassPermissions 不生效；ommd `auto` 改對標 CC 無分類器路徑（需審查的動作拒絕）；舊值 accept／大小寫不符／鍵 mode／PascalCase 別名一版＋deprecation（PM 968c693c5）【來源: claude --help；CC 2.1.353 黑箱實測】|未實作（SA-307）|開放線（P2，S～M）|REQ-289-permission-mode-values.md|
 |Connector 本地檔案傳輸（connector-downloads）|Claude Code 2.1.354：終端／VS Code／桌面 App 可將本地檔案傳送到支援的 connector（`-p` 除外），connector 提供的檔案儲存至 `~/.claude/projects/connector-downloads`；首次傳送需使用者確認；Team/Enterprise 需擁有者開啟 File transfers【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，M）|REQ-290-connector-file-transfers.md|
+|技能清單與 Skill 工具（模型自行選用技能）|內建、使用者、專案、自訂命令、外掛技能同列一份清單送給模型，模型以 `Skill` 工具載入；含 frontmatter、`skillOverrides`、長度上限與權限【來源: https://code.claude.com/docs/en/skills ；CC 2.1.355 黑箱實測】|未實作（D-103：模型完全無法自行使用技能）|v0.10.0|REQ-291-skill-listing-to-model.md|
 
 ## Changelog 比對紀錄
 
