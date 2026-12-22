@@ -102,3 +102,13 @@ classifier::tests 16 項全部 ok
 - `oh-my-moda/tests/acceptance/D-058.sh:93`：註解寫明 stub 對分類器請求也回 Write tool_use
 
 查不到的部分：rc.16 版的 `SA-180.sh` 用 repo 外的假端點，看不到它的回覆；main 版已改用 repo 內的 `sa180_fake_cls_server.py`，回單獨的 `allow`／`deny`。
+
+### 核對結論（rel-triage，2026-12-22 21:50）：通過，已 seal
+
+- `8e0cd4c43` 只改 `classify_text` 與測試，符合 FR-180-13、AC-180-17；差異與測試檔全文讀過。
+- log 加總：修正前 4 項新測試失敗；完整測試第 1 次 1441 passed、2 failed，第 2 次 1443 passed、0 failed、1 ignored。我沒有重跑測試。
+- 第 1 次的 2 項失敗接受：mcp 那項是既有測試互擾（TEST-CWD-race，已由 lead 裁決只進 main）；sa201 單獨重跑 4 passed，根因未查明。兩者所在程式本單都沒改。
+- 更正：mcp 測試互擾只影響本機 `cargo test`，CI 用 nextest（每個測試獨立行程），不會因此偶發失敗。
+- D-122（6052d3633）、D-123（7a305c6ce）、D-128 疊加在 rc.16 上：0 衝突、`MODULE-LINT OK 368`、受保護路徑與 Cargo 檔無改動。疊加後沒有另跑完整測試，以 rc.17 的 CI 為準。
+- 21:47 三張皆 `BACKPORT OK`。可依步驟 4 開 main PR。
+- rc.17 另被過期的 SA-210 登記擋住，已交 coordinator：/home/ubuntu/Workspace/oh-my-moda/handoff/BACKPORT-stale-SA-210-coordinator.md
