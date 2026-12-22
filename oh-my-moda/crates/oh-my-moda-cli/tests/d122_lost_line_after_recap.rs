@@ -185,7 +185,7 @@ impl Session {
         }
         let child = cmd.spawn().expect("spawn ommd");
         let mut s = Session { master, child, out: Vec::new(), seen, _root: root };
-        assert!(s.wait_output(0, "> "), "提示列未出現：{:?}", s.text(0));
+        assert!(s.wait_output(0, "❯ "), "提示列未出現：{:?}", s.text(0));
         s
     }
 
