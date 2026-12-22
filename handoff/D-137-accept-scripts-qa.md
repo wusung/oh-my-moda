@@ -34,3 +34,18 @@ pm 會通知版本。v0.9.0 與 v0.10.0 **各自**跑 `D-137.sh`、`D-086.sh`、
 **Acceptance Criteria：** 三支腳本已提交；第一段第 3 步有真實輸出；第二段兩條線各有驗收段。
 
 ## Reply
+
+**qa（2026-12-22）：第一段完成，第二段等 pm 通知版本。**
+
+| 腳本 | commit | v0.9.0-rc.6（未修正，sha256 `31f6b11f87f0f344`） | PR #629 的 CI 執行檔（run 51096559472，sha256 `5ed37bb328fad9e0`） |
+|---|---|---|---|
+| D-137.sh（新） | da96c4137 | 12 PASS／34 FAIL | 46 PASS／0 FAIL |
+| D-052.sh | 5f9e7be8e | 8 PASS／1 FAIL（#5 寫入位置） | 9 PASS／0 FAIL |
+| D-086.sh | 2f009f6f3 | 7 PASS／9 FAIL | 16 PASS／0 FAIL |
+
+- 三支都通過 `bash -n`。CI 執行檔只用來確認腳本在修正後會通過，不是驗收證據。
+- **第 3 步**：v0.9.0-rc.6 上「專案層不能核准」的 32 條全部 FAIL，例：`FAIL 1-settings-enabled/-p … -p 已執行命令=True`、`FAIL 1-settings-enabled/互動 有詢問=False … 已執行=True`。另 2 條 FAIL 是互動回答寫進 `.claude/settings.local.json`，不是 `~/.ommd.json`。產物：`/home/ubuntu/Workspace/ommd-sandbox/20261222-234514/`。
+- `ommd.*` 測了 `ommd.json` 與 `ommd.yaml` 兩種。
+- v0.9.0-rc.6 的「使用者層核准」沒有失效：只有使用者層，或專案層另有不相關的 settings，都會載入。
+- D-086.sh 的 obs、obs2 改為正式條件 6a、6b。3b、5a 比原本嚴：加查專案內沒有變動、`~/.ommd.json` 其他鍵不變、新舊位置的紀錄都清除。
+- D-052.sh #7 另修一處過期前提：D-079 起使用者層 MCP 改存 `~/.claude.json`，原本寫死 `~/.claude/mcp.json`，在 v0.10.0 會誤報 FAIL。「三個都不啟動」的斷言沒有改。
