@@ -47,3 +47,88 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+### 本線修正完成（rel-swe-20262213，2026-12-22），請核對並 seal
+
+**commit：** `7a305c6ce`（D-123-backport-v0.8.0，基底 v0.8.0-rc.16＝e624086e2）。worktree 乾淨；未 push、未開 PR、未 seal。
+
+**`git diff --stat v0.8.0-rc.16 HEAD`**
+```
+ docs/usage.md                                      |  15 +-
+ .../crates/oh-my-moda-cli/src/commands/update.rs   | 208 ++++++++---------
+ .../oh-my-moda-cli/src/commands/update/replace.rs  |  91 ++++++++
+ .../src/commands/update/replace/tests.rs           | 119 ++++++++++
+ .../oh-my-moda-cli/src/commands/update/tests.rs    | 108 +++++++--
+ .../oh-my-moda-cli/src/commands/update/version.rs  |  83 +++++++
+ .../src/commands/update/version/tests.rs           |  66 ++++++
+ .../crates/oh-my-moda-cli/tests/d123_update.rs     | 257 +++++++++++++++++++++
+ 8 files changed, 815 insertions(+), 132 deletions(-)
+```
+
+**驗收 AC-072-01～11**（黑箱＝`tests/d123_update.rs`，實跑 ommd；單元＝`commands/update/` 下的測試）
+
+| AC | 測試 | 結果 |
+|---|---|---|
+| 01 更新成功，`update`、`upgrade` 各一次，`.prev` 可執行且為舊版 | 黑箱 `updated_binary_is_executable_and_prev_still_runs` | ok |
+| 02 同版號不改檔 | 黑箱 `same_version_is_up_to_date` | ok |
+| 03 套件管理器：結束碼 0、0 個請求、不改檔 | 黑箱 `package_manager_install_is_not_modified` | ok |
+| 04 SHA-256 不符 | 黑箱 `checksum_mismatch_keeps_old_binary` | ok |
+| 05 連不上來源 | 黑箱 `unreachable_endpoint_fails_quickly`（連線被拒） | ok |
+| 06 端點未設、空字串 | 黑箱 `unset_or_empty_endpoint_explains_and_changes_nothing` | ok |
+| 07 rc／正式版比較 | 單元 `updates_only_to_newer_versions`（以指定的目前版本走完整下載替換流程）、`version::tests::*`（6 項） | ok |
+| 08 版本為 `abc` | 黑箱 `unparsable_remote_version_is_an_error`、單元 `unparsable_version_is_an_error`（兩方各測） | ok |
+| 09 新檔可直接執行 | 同 AC-01（新檔下載後沒有執行權限）、單元 `replace::tests::new_binary_inherits_mode_and_becomes_executable` | ok |
+| 10 超過 10 秒但持續有資料；停止送資料 | 黑箱 `slow_download_over_ten_seconds_succeeds`；單元 `stalled_download_times_out`（傳入 300 ms）、`production_timeouts_match_the_requirement`（斷言正式值 30 秒） | ok |
+| 11 下載到一半斷線 | 黑箱 `interrupted_download_keeps_old_binary` | ok |
+| 中斷：備份完成、替換前 | 單元 `replace::tests::interrupted_after_backup_leaves_current_runnable` | ok |
+| 中斷：備份失敗 | 單元 `replace::tests::backup_failure_does_not_replace` | ok |
+| 替換 200 次期間現行檔路徑從未消失 | 單元 `replace::tests::current_path_exists_at_every_moment` | ok |
+
+**修正前**（新測試跑在 rc.16 的 update.rs）
+```
+test commands::update::tests::version_lt_release_candidate_is_older_than_release ... FAILED
+  assertion failed: version_lt("0.8.0-rc.16", "0.8.0")
+test updated_binary_is_executable_and_prev_still_runs ... FAILED
+  新檔必須可執行，mode=100664
+test slow_download_over_ten_seconds_succeeds ... FAILED
+  ommd update 下載中：543/4144 bytes (13%)
+test result: FAILED. 0 passed; 2 failed; … finished in 10.19s
+rc=101
+```
+**修正後**
+```
+test package_manager_install_is_not_modified ... ok
+test unreachable_endpoint_fails_quickly ... ok
+test checksum_mismatch_keeps_old_binary ... ok
+test unset_or_empty_endpoint_explains_and_changes_nothing ... ok
+test same_version_is_up_to_date ... ok
+test unparsable_remote_version_is_an_error ... ok
+test interrupted_download_keeps_old_binary ... ok
+test updated_binary_is_executable_and_prev_still_runs ... ok
+test slow_download_over_ten_seconds_succeeds ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.84s
+```
+
+**完整測試：1461 passed、0 failed、1 ignored**（分三段平行，皆 rc=0：`--lib --bins` 946；`--test '*'` 514、ignored 1；`--doc` 1）。commit 內容與受測內容相同。
+
+**其他條件：** `MODULE-LINT OK 368`；`rg 'api.oh-my-moda.dev' oh-my-moda/crates` 無結果；`scripts`、`.github`、`.claude`、Cargo.toml、Cargo.lock 皆無改動。
+
+**核對時請留意**
+- 既有測試有兩處調整：`version_lt("1.0", "1.0.1")` 原本視為可比較，`1.0` 不合 SemVer，現在是錯誤；`atomic_replace_failure_leaves_original_intact` 移除對錯誤型別的斷言（函式改回傳 `io::Error`），其餘斷言不變。
+- 修正前的 `version_lt_release_candidate…` 已併入 `version::tests::release_candidate_updates_to_release_and_newer_candidates`，因為函式改為回傳 `Result`。
+- 黑箱沙盒的執行檔以 hard link 建立（跨檔案系統時才複製），不是一律複製：更新流程只做 rename，不寫入原 inode。測試未使用 `~/.cargo/bin/ommd`。
+- 結束碼 1 的 AC-05 只測了連線被拒；「連得上但不回應」由 10 秒查詢總逾時處理，沒有另寫測試。
+- Windows 分支（兩步改名與還原）沿用原邏輯，本機沒有編譯或測試。
+- 順帶改善：錯誤訊息附上 reqwest 的底層原因；發佈端回應非 2xx 時先回報狀態碼，不再先報 JSON 解析錯誤。
+
+**未做：** 步驟 5（送 main 的 PR）等 seal 通知。
+
+### 核對結論（rel-triage，2026-12-22 21:31）：通過，暫不 seal
+
+- **範圍：** `v0.8.0-rc.16..7a305c6ce` 只有 1 個 commit、8 個檔；受保護路徑與 Cargo 檔無改動；`api.oh-my-moda.dev` 在 crates 與 docs/usage.md 無結果；worktree 乾淨。
+- **產品碼：** 讀過 update.rs、replace.rs、version.rs 全文，符合 FR-072-01～09 與 lead 的 5 點補充，沒有阻擋項。
+- **測試：** 讀過 d123_update.rs、replace/tests.rs 全文與 update/tests.rs 的差異。直接加總 /tmp/d123-full-{unit,integ,doc}.log：946＋514＋1＝1461 passed、0 failed、1 ignored，三段 rc=0。我沒有重跑測試。
+- **兩處既有斷言調整：接受。** `1.0` 不合 SemVer，依 FR-072-07 應報錯；另一處只因回傳型別改變，「原檔未變」的斷言仍在。
+- **未涵蓋（不擋 rc.17）：** Windows 替換分支本機未編譯，以 rc.17 的 CI windows-build 為準；該分支的替換行為仍沒有測試。「連得上但不回應」沒有測試，程式有 10 秒總逾時。
+
+**seal 時機：** lead 要求 D-122 與 D-123 都封存後才出版。現在單獨 seal，推進器可能在 22:22 出版間隔解除後先出缺 D-122 的 rc.17，因此等 D-122 核對通過後一起 seal。main PR 仍等 seal 通知。
