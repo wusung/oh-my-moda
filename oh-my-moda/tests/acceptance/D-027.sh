@@ -76,12 +76,17 @@ run "$A/SA-205-swe-ommd" "$A/sessions" -p --max-turns 1 --session-id "$U" "只�
 run "$A/plain" "$A/sessions" -p --session-id "$U" "只回覆 OK"
 [ "$rc" = 2 ] && grep -qF "$REFUSE" <<<"$out" && ok 5g "非工作樹目錄復用有 task 的 session rc=2 拒絕" || { ng 5g "rc=$rc"; echo "$out" | head -10; }
 
-# 6 module_lint：MODULE-LINT OK（PR 紀錄驗收條件；app.rs::async_main 未超基準）
-if [ -f "$SB/scripts/py/module_lint.py" ]; then
-  lo=$(cd "$SB" && timeout 120 python3 -I scripts/py/module_lint.py 2>&1); lrc=$?
-  [ "$lrc" = 0 ] && grep -q 'MODULE-LINT OK' <<<"$lo" && ok 6 "$(grep 'MODULE-LINT OK' <<<"$lo" | tail -1)" || { ng 6 "module_lint rc=$lrc"; echo "$lo" | tail -10; }
+# 6 module_lint：MODULE-LINT OK（PR 紀錄驗收條件；app.rs::async_main 未超基準）。檢查受測執行檔 --version 對應 tag 的原始碼，不是沙盒 HEAD（main）
+VER=$(timeout 20 "$BIN" --version </dev/null 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?' | head -1)
+# 0.1.0 是未出版建置的預設版號（repo 裡剛好有同名的舊 tag），不能當成受測版本
+if [ "$VER" != 0.1.0 ] && DEP=$(git -C "$SB" rev-parse -q --verify "refs/tags/v$VER^{commit}" 2>/dev/null); then DEP=${DEP:0:9}; DEPN="$DEP（v$VER）"
+else DEP=$(git -C "$SB" rev-parse --short=9 HEAD 2>/dev/null); DEPN="$DEP（沙盒 HEAD；執行檔版本 ${VER:-不明} 沒有對應的 tag）"; fi
+mkdir -p "$W/src"
+if git -C "$SB" archive "$DEP" oh-my-moda/crates scripts 2>/dev/null | tar -x -C "$W/src" 2>/dev/null && [ -f "$W/src/scripts/py/module_lint.py" ]; then
+  lo=$(cd "$W/src" && timeout 120 python3 -I scripts/py/module_lint.py --repo "$W/src" 2>&1); lrc=$?
+  [ "$lrc" = 0 ] && grep -q 'MODULE-LINT OK' <<<"$lo" && ok 6 "$DEPN：$(grep 'MODULE-LINT OK' <<<"$lo" | tail -1)" || { ng 6 "$DEPN：module_lint rc=$lrc"; echo "$lo" | tail -10; }
 else
-  skip 6 "沙盒無 scripts/py/module_lint.py"
+  ng 6 "無法從沙盒 git 取得受測版 $DEPN 的原始碼"
 fi
 
 echo "=== 結束（fail=$fail）==="
