@@ -19,9 +19,22 @@ v0.10.0-rc.3 相對 rc.2：撤回 PR #566（D-125），帶入 D-137（#629）、
 | D-137、D-086、D-052 | 依 /home/ubuntu/Workspace/oh-my-moda/handoff/D-137-accept-scripts-qa.md 第二段 | 同名三支 |
 | D-123 | 條件同 v0.9.0-rc.7，AC-072-07 由受測版號推算 | `D-123.sh` |
 | SA-064 | #1～#5 與 5b-1～5b-6，條件見 /home/ubuntu/Workspace/oh-my-moda/handoff/V090RC8-accept-qa.md 第一段。腳本已補完（575cccebf），直接使用；5b-6 另以 `SA064_ONLY=5b-6` 在背景單獨跑，SKIP 不算通過 | `SA-064.sh` |
-| SA-210 | 只驗 #598 的範圍：#2～#5、#7（空 Enter）、#11、#12、#14、#15，以及縮窄終端後的分隔線。**不驗**：完成後摘要、啟動時的編號建議清單、進度列動詞與 thinking 狀態，這三項屬下一輪 | `SA-210.sh` |
+| SA-210 | 只驗 #598 的範圍：#2～#5、#7（空 Enter）、#11、#12、#14、#15，縮窄終端後的分隔線，以及下節的 #5b。**不驗**：完成後摘要、啟動時的編號建議清單、進度列動詞與 thinking 狀態，這三項屬下一輪 | `SA-210.sh` |
 
 腳本在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/`，驗收檔在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/`。
+
+### SA-210 加測：進度列的 token 數（#5b）
+
+v0.10.0 的 backport（7c3ccefc3）改用行程內計數器取得 token 數，與 main 的實作不同。現有 #5 的格式比對連 `0.0k` 都會通過，測不到這段，請在 `SA-210.sh` 補 #5b（現在就可以先補腳本，實測等部署）：
+
+| # | 情境（stub） | 預期 |
+|---|---|---|
+| 5b-1 | 同一回合兩次請求：第一次回工具呼叫，`output_tokens` 為 2100；第二次慢速回應，期間擷取畫面 | 進度列顯示 `↓ 2.1k tokens` |
+| 5b-2 | 接著送下一回合的慢速請求，第一次回應完成前擷取 | 顯示 `↓ 0.0k tokens`，不沿用上一回合的數字 |
+| 5b-3 | 結束後以 `--resume` 開同一 session，再送慢速請求 | 同 5b-2 |
+| 5b-4 | 以 rc.2（來源同下節的備份）與 rc.3 跑相同對話，比對 transcript 每種紀錄的欄位名稱 | 欄位相同；沒有 rc.2 執行檔時註明未測，不計 FAIL |
+
+token 數在每次回應完成後才更新，回應途中不增加，這與 main 相同，不計 FAIL。
 
 ### D-125 的條件（REQ-180 FR-180-05）
 
