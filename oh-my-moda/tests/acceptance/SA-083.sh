@@ -1,123 +1,67 @@
 #!/usr/bin/env bash
-# 驗收腳本 SA-083（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-063-plugin-command.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
-
-# Isolate HOME to sandbox to avoid touching user's actual ~/.claude
-export HOME="$SB"
-mkdir -p "$HOME/.claude"
-
-PLUGIN_NAME="my-test-plugin"
-PLUGIN_DIR="$HOME/.claude/skills/$PLUGIN_NAME"
-INVALID_JSON="$SB/invalid-marketplace.json"
-
-# 1 AC-063-01：執行 `ommd plugin list`，退出碼 0，輸出包含已安裝外掛清單（空清單亦須正常輸出而非報錯）。
-out=$(timeout 20 "$BIN" plugin list </dev/null 2>&1); ec=$?
-if [[ $ec -ne 0 ]]; then
-    ng 1 "plugin list 退出碼非零：$ec"; echo "$out" | head -20
-else
-    ok 1 "plugin list 退出碼 0（輸出：$out）"
-fi
-
-# 2 AC-063-02：install→list 顯示 enabled→disable→disabled→enable→復原。
-# 無 marketplace 環境，install 純名外掛會註冊為 enabled，足以驗證 啟用/停用/重新啟用 狀態機（同名操作）。
-out=$(timeout 20 "$BIN" plugin install dummy </dev/null 2>&1); ec=$?
-if [[ $ec -eq 2 ]]; then
-    ng 2 "plugin install 子命令不存在（exit 2）"; echo "$out" | head -20
-else
-    ok 2 "plugin install 子命令被接受（非 exit 2；輸出：$out）"
-fi
-out2=$(timeout 20 "$BIN" plugin list </dev/null 2>&1)
-if echo "$out2" | grep -q "dummy"; then
-    ok 2 "plugin list 顯示 dummy 已安裝（輸出：$out2）"
-else
-    ng 2 "plugin list 未列出剛安裝的 dummy（輸出：$out2）"
-fi
-out=$(timeout 20 "$BIN" plugin disable dummy </dev/null 2>&1); ec=$?
-if [[ $ec -eq 2 ]]; then
-    ng 2 "plugin disable 子命令不存在（exit 2）"; echo "$out" | head -20
-elif echo "$out" | grep -q "NOT_FOUND"; then
-    ng 2 "plugin disable dummy 回 NOT_FOUND（輸出：$out）"
-else
-    ok 2 "plugin disable 子命令被接受（輸出：$out）"
-fi
-out=$(timeout 20 "$BIN" plugin enable dummy </dev/null 2>&1); ec=$?
-if [[ $ec -eq 2 ]]; then
-    ng 2 "plugin enable 子命令不存在（exit 2）"; echo "$out" | head -20
-elif echo "$out" | grep -q "NOT_FOUND"; then
-    ng 2 "plugin enable dummy 回 NOT_FOUND（輸出：$out）"
-else
-    ok 2 "plugin enable 子命令被接受（輸出：$out）"
-fi
-
-# 3 AC-063-03：對含語法錯誤的 marketplace.json 執行 `ommd plugin validate <path>`，輸出錯誤位置並以非零退出碼結束。
-echo '{ invalid json' > "$INVALID_JSON"
-out=$(timeout 20 "$BIN" plugin validate "$INVALID_JSON" </dev/null 2>&1); ec=$?
-if [[ $ec -eq 0 ]]; then
-    ng 3 "plugin validate 對無效 JSON 應返回非零退出碼，但返回 0"; echo "$out" | head -20
-elif [[ $ec -eq 2 ]]; then
-    ng 3 "plugin validate 子命令不存在（exit 2）"; echo "$out" | head -20
-else
-    ok 3 "plugin validate 返回非零退出碼（$ec；輸出：$out）"
-    if echo "$out" | grep -qi "位置\|位址\|line\|column\|character\|syntax\|invalid json"; then
-        : # 有錯誤位置資訊
-    else
-        ng 3 "錯誤輸出未顯示錯誤位置（僅回報非 JSON 啟載/zip 問題）"
-    fi
-fi
-
-# 4 AC-063-04：執行 `ommd plugin init <name>` 後，目錄 `~/.claude/skills/<name>/` 存在且含合法 manifest。
-rm -rf "$PLUGIN_DIR"
-out=$(timeout 20 "$BIN" plugin init "$PLUGIN_NAME" </dev/null 2>&1); ec=$?
-if [[ $ec -eq 2 ]]; then
-    ng 4 "plugin init 位置參數用法 init <name> 退碼 2，與 REQ-063 不符"; echo "$out" | head -20
-else
-    ok 4 "plugin init <name> 被接受（非 exit 2；輸出：$out）"
-    if [[ -d "$PLUGIN_DIR" ]]; then
-        ok 4a "目錄 $PLUGIN_DIR 存在"
-        # 尋找 manifest（plugin.json 或同等合法 manifest）
-        manifest_found=0
-        for m in "$PLUGIN_DIR"/plugin.json "$PLUGIN_DIR"/"$PLUGIN_NAME"/plugin.json; do
-            if [[ -f "$m" ]] && jq -e . "$m" >/dev/null 2>&1; then
-                manifest_found=1
-                ok 4b "合法 manifest 存在：$m"
-                break
-            fi
-        done
-        if [[ $manifest_found -eq 0 ]]; then
-            ng 4b "未找到合法 manifest（plugin.json）；實際檔案：$(find "$PLUGIN_DIR" -type f | tr '\n' ' ')"
-        fi
-    else
-        ng 4a "目錄 $PLUGIN_DIR 不存在"
-    fi
-fi
-
-# 5 AC-063-05：`ommd plugin uninstall <name>` 後，`ommd plugin list` 不再列出，且 skills 不再被載入。
-# 先以 init 建立外掛目錄，再以 install（本地路徑）註冊，最後 uninstall 驗證完整移除（註冊＋目錄）。
-out=$(timeout 20 "$BIN" plugin install "$PLUGIN_DIR" </dev/null 2>&1); ec=$?
-if [[ $ec -eq 2 ]]; then
-    ng 5 "plugin install 子命令不存在（exit 2）"; echo "$out" | head -20
-else
-    ok 5 "plugin install '$PLUGIN_DIR' 註冊外掛（非 exit 2；輸出：$out）"
-    out=$(timeout 20 "$BIN" plugin uninstall "$PLUGIN_NAME" </dev/null 2>&1); ec=$?
-    if [[ $ec -eq 2 ]]; then
-        ng 5 "plugin uninstall 子命令不存在（exit 2）"; echo "$out" | head -20
-    else
-        ok 5 "plugin uninstall 子命令被接受（非 exit 2；輸出：$out）"
-        out2=$(timeout 20 "$BIN" plugin list </dev/null 2>&1)
-        if echo "$out2" | grep -q "$PLUGIN_NAME"; then
-            ng 5a "plugin list 仍列出已卸載的外掛"; echo "$out2" | head -20
-        else
-            ok 5a "plugin list 不列出已卸載的外掛"
-        fi
-        if [[ -d "$PLUGIN_DIR" ]]; then
-            ng 5b "外掛目錄未被移除（仍存在：$PLUGIN_DIR）"
-        else
-            ok 5b "外掛目錄已被移除"
-        fi
-    fi
-fi
-
-exit $fail
+# 驗收腳本 SA-083（docs/requirements/sa/REQ-063-plugin-command.md，AC-063-01～05）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。外掛的列出、安裝、停用／啟用、驗證、建立、移除。約 15 秒。
+# 含 uninstall：每個情境都用沙盒內的假 HOME，執行前檢查 HOME 在沙盒之下，否則 exit 2。
+# 2026-12-23 改寫：原腳本把「指令被接受」當成通過（不存在的外掛也算安裝成功），也沒有驗「下次啟動可被識別」與「skills 不再被載入」；
+#   改為建立真的本機 marketplace 與外掛，並用互動模式的 /skill available 確認工作階段看不看得到。
+set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
+SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-083 <<'PY'
+import sys
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+N = "my-test-plugin"
+def case(tag, **k):
+    c = Case(tag, **k)
+    if not os.path.realpath(c.home).startswith(os.path.realpath(SB) + "/") or c.env["HOME"] != c.home:
+        print("HOME 不在沙盒內，停止：" + c.env["HOME"]); os._exit(2)
+    return c
+def cli(c, *a): c.run("plugin", *a); return "rc=%s %s" % (c.rc, one(c.out + " " + c.err, 200))
+def row(c, name):
+    c.run("plugin", "list"); return next((l.strip() for l in c.out.split("\n") if re.search(r"(^|\s)%s\b" % re.escape(name), l)), "")
+def skills(c, sess):
+    """開新的互動工作階段，回傳 /skill available 的輸出（畫面）。"""
+    t = Case.__new__(Case); t.__dict__.update(c.__dict__); t.tag = sess; REQS.setdefault(sess, [])
+    t.tui()
+    if not t.wait(PROMPT, 25): return "（沒有出現輸入提示）"
+    t.key("/skill available"); t.wait(r"No skills installed|Installed skills", 10); time.sleep(0.5); s = t.screen(); t.key("/exit")
+    return one(s[s.rfind("/skill available"):].replace("─", ""), 400)
+def ac1():
+    c = case("a1"); a = cli(c, "list"); check("1", a.startswith("rc=0") and "No plugins installed" in c.out and not c.err.strip(), "沒有外掛時 `plugin list` → " + a)
+def ac2():
+    c = case("a2"); m = c.d + "/mkt"; P = "qa-mkt-plugin"
+    put(m + "/.claude-plugin/marketplace.json", {"name": "qa-mkt", "owner": {"name": "qa"}, "plugins": [{"name": P, "source": "./plugins/" + P, "version": "1.2.3", "description": "d"}]})
+    put(m + "/plugins/%s/.claude-plugin/plugin.json" % P, {"name": P, "version": "1.2.3", "description": "d"})
+    for f in ("/plugins/%s/SKILL.md" % P, "/plugins/%s/skills/%s/SKILL.md" % (P, P)): put(m + f, "---\nname: %s\ndescription: QA-MKT-CONTENT\n---\nQA-MKT-CONTENT\n" % P)
+    put(c.home + "/.claude/settings.json", {"extraKnownMarketplaces": {"qa-mkt": {"source": {"source": "directory", "path": m}}}})
+    add = cli(c, "marketplace", "add", m); a = cli(c, "install", P + "@qa-mkt"); arc = c.rc
+    s = [row(c, P)]; r = []
+    for x in ("disable", "disable", "enable", "enable"): r.append("%s rc=%s" % (x, cli(c, x, P)[3:4])); s.append(row(c, P))
+    st = [(re.search(r"\b(enabled|disabled)\b", x) or ["無"])[0] for x in s]
+    check("2a", arc == 0 and st == ["enabled", "disabled", "disabled", "enabled", "enabled"] and all(x.endswith("rc=0") for x in r), "`install %s@qa-mkt` → %s；list 的狀態依序（安裝、停用×2、啟用×2）=%s；%s" % (P, a, st, "、".join(r)))
+    got = subprocess.run(["grep", "-rl", "QA-MKT-CONTENT", c.home], stdout=subprocess.PIPE).stdout.decode().split()
+    check("2b", bool(got) and "1.2.3" in s[0], "外掛確實取自 marketplace：`marketplace add <目錄>` → %s；HOME 內的外掛內容 %d 檔；list：%s" % (add, len(got), s[0] or "（沒有）"))
+    e = [(x, cli(c, "install", x), row(c, x.split("@")[0])) for x in ("no-such-plugin@qa-mkt", "no-such-two")]
+    check("2c", all(not b.startswith("rc=0 ") and not l for _, b, l in e), "FR-063-01 marketplace 沒有的外掛要報錯且不註冊：" + "；".join("`install %s` → %s，list：%s" % (x, b, l or "無") for x, b, l in e))
+def ac3():
+    c = case("a3"); f = c.d + "/marketplace.json"; good = '{\n  "name": "qa-mkt",\n  "owner": {"name": "qa"},\n  "plugins": []\n}\n'
+    put(f, good.replace('"owner": {"name": "qa"}', '"owner": {"name": }')); a = cli(c, "validate", f); loc = re.search(r"line 3\b.{0,12}column (\d+)|:3:(\d+)", c.err + c.out)
+    put(f, good); b = cli(c, "validate", f)
+    check("3", not a.startswith("rc=0 ") and bool(loc) and b.startswith("rc=0"), "第 3 行有語法錯誤的 marketplace.json → %s；改正後 → %s" % (a.replace(f, "<檔>"), b.replace(f, "<檔>")))
+def ac45():
+    c = case("a4"); d = c.home + "/.claude/skills/" + N; a = cli(c, "init", N); mf = [p for p in (d + "/plugin.json", d + "/.claude-plugin/plugin.json") if os.path.isfile(p)]
+    try: man = json.load(open(mf[0]))
+    except (IndexError, ValueError): man = {}
+    v = cli(c, "validate", d)
+    check("4a", a.startswith("rc=0") and os.path.isdir(d) and man.get("name") == N and man.get("version") and v.startswith("rc=0"), "`init %s` rc=%s；~/.claude/skills/%s/ 存在=%s；manifest=%s；`validate <目錄>` → %s" % (N, a[3:4], N, os.path.isdir(d), man, v.replace(d, "<目錄>")))
+    s = skills(c, "s4"); listed = row(c, N)
+    # 對照：設定指到同一目錄時看得到，證明探針有效、外掛內容也沒問題
+    put(c.home + "/.ommd/settings.json", {"skills": {"paths": [c.home + "/.claude/skills"]}}); s2 = skills(c, "s4b")
+    check("4b", N + " - " in s, "建立後下次啟動，預設設定 `/skill available` → %s；`plugin list`：%s（對照：settings 的 skills.paths 指到同一目錄時看得到=%s）" % (s, listed or "沒有列出", N + " - " in s2))
+    i = cli(c, "install", d); l1 = row(c, N); u = cli(c, "uninstall", N); l2 = row(c, N); s3 = skills(c, "s5")
+    check("5a", i.startswith("rc=0") and "enabled" in l1 and u.startswith("rc=0") and not l2 and not os.path.exists(d), "移除前 list：%s；`uninstall %s` → %s；移除後 list：%s；目錄仍存在=%s" % (l1 or "無", N, u, l2 or "無", os.path.exists(d)))
+    check("5b", N + " - " in s2 and "No skills installed" in s3 and N + " - " not in s3, "同一設定（skills.paths）下新工作階段：移除前看得到=%s，移除後 → %s" % (N + " - " in s2, s3))
+    z = cli(c, "uninstall", N); info("5c", "再移除一次 → " + z)
+par([ac1, ac2, ac3, ac45], 4)
+finish()
+PY
