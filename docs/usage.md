@@ -274,7 +274,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 ### 進度列與完成列（SA-210 / REQ-207）
 
-v0.10.0-rc.3 及更早的版本不含本節功能；v0.10.0-rc.3 的進度列固定顯示 `✻ Thinking… (1s · ↓ 2.1k tokens)`，也沒有完成列。
+本節功能自 v0.10.0-rc.5 起提供。v0.10.0-rc.3、rc.4 的進度列固定顯示 `✻ Thinking… (1s · ↓ 2.1k tokens)`，沒有完成列；更早的版本沒有進度列，只在對話區以轉圈動畫顯示經過時間。
 
 模型工作中（含工具執行），輸入框上方顯示進度列，回合結束後消失：
 
@@ -303,7 +303,7 @@ v0.10.0-rc.3 及更早的版本不含本節功能；v0.10.0-rc.3 的進度列固
 
 - 終端太小而沒有固定底部區時，完成列仍會印；`-p` 與管線輸入的輸出不受影響。
 
-已知限制：輸入列不能用左右鍵、Home、End 移動游標（SA-303）。
+已知限制：輸入列不能用左右鍵、Home、End 移動游標（SA-303）。v0.10.0 在 `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；預計 v0.11.0 改善（SA-210、D-106）。
 
 ### 固定底部輸入區（SA-210）
 
@@ -1089,6 +1089,8 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 ### disableBypassPermissionsMode/disableAutoMode managed 政策閘門（對應 SA-173）
 
 `disableBypassPermissionsMode` 與 `disableAutoMode` 作為 managed 政策閘門，控制是否允許繞過權限提示與自動模式行為。
+
+> 已知限制：優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響。預計 v0.11.0 修正（D-175）。
 
 （對應 SA-173）
 
@@ -2190,7 +2192,7 @@ settings 各層（user→project→local→CLI→managed）以逐鍵深合併，
 - `permissions`：`defaultMode`、`prompts`、`denyInsteadOfPrompting`、`plansDirectory`、`block_writes_outside_working_directories` 逐鍵以 managed 為準。`allow`／`deny`／`ask` 會合併各層規則，managed 排在前面。
 - `model`：寫成字串時只覆蓋模型名稱。寫成物件時可只寫部分欄位，省略或空字串的欄位取其他設定檔的值。
 - managed 給了金鑰（`model.api_key` 或 `providers.moda.apiKey`）時，端點只看 managed，不沿用其他設定檔的 `endpoint`，避免專案設定把組織金鑰送往別處。managed 沒寫端點就用內建預設，所以使用自訂端點時，請把金鑰與 `endpoint` 一起寫在 managed。
-- `disableBypassPermissionsMode`、`disableAutoMode`：任一層設為啟用就生效，managed 寫 `false` 不會解除其他層的限制。
+- `disableBypassPermissionsMode`、`disableAutoMode`：managed 設為啟用就生效，其他層無法解除；managed 寫 `false` 不會解除其他層的限制。使用者與專案各層之間的已知限制見 SA-173 一節（D-175）。
 - `hooks`、`sandbox`、`providers` 等其他區段不逐鍵合併：managed 有寫就整段取代。
 - `null`、空物件與無法解析的值不算有寫。
 
