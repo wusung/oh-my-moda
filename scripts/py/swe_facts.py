@@ -6,7 +6,10 @@
 用法：swe_facts.py --root R <label> [<pane cwd>…]   輸出一行「<階段>\\t<Task ID>\\t<事實與下一步>」
 階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜decide（尚無 commit、無未提交改動，且派工單 ## Reply 寫「請 lead 裁決／無變更」：交 lead 結案或重派，2026-12-14）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
       fix（退回檔比 PR 紀錄新）｜conflict（退回檔最新一段是衝突退回：「**退回原因：** 衝突」，pr_pump.py 寫；2026-12-10 B2）｜
-      done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜unknown（推不出 Task ID）
+      done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜unknown（推不出 Task ID）｜
+      seal（backport 分支 <TaskID|sha12>-backport-v<X.Y.Z> 有 commit、未封存、派工單 ## Reply 尚未在最後一個 commit 之後寫：寫 Reply、通知派工者
+        〔rel-triage／triage〕核對並 backport-register.sh --seal；backport 不開 task PR。Reply 已寫 → wait；分支已封存〔登記 head＝tip〕且乾淨 → done。
+        2026-12-22 BACKPORT-pump-task-pr：rel-swe-20262212 在 D-100-backport-v0.10.0 被推「還沒開 task PR，執行 task_pr.py open」）
 規則順序（2026-12-20 SWEFACTS-desc-only-fix）：PR 紀錄屬本分支（**分支：**／**Worktree:**）且有「**已合入：**」→ wait（沒有 worktree 時含 handoff/archive/ 的紀錄 → done，不判 start）
   ＞ PR 紀錄 **Head：** ＝分支 HEAD、無未提交改動 → wait（不看派工單 mtime：swe 追加 ## Reply 不退回 handoff；退回檔比紀錄新、或 HEAD＝退回 head 且非「只改說明已修好」→ 仍 fix／conflict）
   ＞ 退回 head／mtime 判斷。「只改說明已修好」：退回檔最後一段是 merge-guard 退回且原因全屬「純文件／大量刪除」標記類，紀錄比退回檔新且說明含對應標記（「純文件」退回收「**純文件：** 是」或「**純設定：** 是」；task_guard.py 同一 regex，正本 pr_lib.py）。
@@ -137,6 +140,20 @@ def backport_sealed(ctx, h, wts):
     return "、".join(brs)
 
 
+def backport_stage(ctx, tid, br, wt, h, hs):
+    """backport 分支（有 commit、無未提交改動）的階段：已封存（登記 head＝tip）→ done；派工單 ## Reply 在最後一個 commit 之後寫過 → wait
+    （等派工者核對並 seal，規則 2 關 tab）；否則 seal（寫 Reply、通知派工者）。不提 task_pr.py：照做會把出版線修正推成 main 的 PR。"""
+    if BB.sealed(str(ctx.root), BB.default_reg(), br):
+        return ("done", tid, f"backport 分支 {br} 已封存（登記 head＝分支 tip；backport 不開 task PR，封存即完工）；不要再 commit、不要開 task PR。")
+    rc, o, _ = L.run(["git", "-C", wt, "log", "-1", "--format=%ct"], timeout=30)
+    ct = int(o.strip()) if rc == 0 and o.strip().isdigit() else 0
+    if h and re.search(r"(?m)^## Reply", read(h)) and (L.reply_section(h) or "").strip() and (mtime(h) or 0) >= ct:
+        return ("wait", tid, f"backport 分支 {br} 已 commit，派工單 {h} 已寫 Reply；等派工者（rel-triage／triage）核對並 backport-register.sh --seal {br}。"
+                "不開 task PR、不 push、不合併；這段時間不要改分支。")
+    return ("seal", tid, f"backport 分支 {br}（{wt}）已有 commit、尚未封存。backport 不開 task PR、不 push、不合併。下一步：在派工單 {hs} 的 ## Reply 寫結果"
+            f"（commit hash、驗收輸出），再依派工單指示通知派工者（rel-triage／triage）核對並執行 backport-register.sh --seal {br}。")
+
+
 def cwd_worktree(ctx, cwds, paths):
     """pane cwd 所在的任務 worktree（<root>-wt/<TaskID>-…，取最長前綴）與 Task ID；找不到 → ("", "")。"""
     base = f"{ctx.root}-wt/"
@@ -253,6 +270,7 @@ def facts(ctx, lbl, cwds=()):
     pw = cwd_worktree(ctx, cwds, paths)[0] if cwds and not cwt else ""
     pw = pw if pw and (pw == tw or same_task(Path(pw).name, tid)) else ""
     wt = cwt or pw or tw or next((w for w in paths if re.search(rf"/{re.escape(tid)}-{re.escape(lbl)}(/[^/]+)?$", w)), "") \
+        or next((w for w in paths if w.endswith(f"/{tid}")), "") \
         or next((w for w in paths if re.search(rf"/{re.escape(tid)}-[^/]+(/[^/]+)?$", w)), "")
     wt = wt or mr_wt(ctx, mr, tid, wts)   # 修正單沿用他人命名的 worktree（如 SA-204b → SA-204-swe-1082）
     if wt and not handed():
@@ -300,6 +318,8 @@ def facts(ctx, lbl, cwds=()):
             return ("decide", tid, f"swe 回報無變更、請 lead 裁決（{hs} 的 ## Reply），分支 {br} 相對 main 0 個 commit、無未提交改動；停止催 swe，交 lead 結案或重派並關 tab 釋放名額。")
         if n == 0:
             return ("dev", tid, f"{wt}（分支 {br}）尚無 commit。下一步：依交接單 {hs} 改程式碼，本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定）（訊息含 {tid}）。")
+        if BB.BRANCH_RE.fullmatch(br or ""):   # backport 分支只 commit＋--seal，不開 task PR（2026-12-22 BACKPORT-pump-task-pr）
+            return backport_stage(ctx, tid, br, wt, h, hs)
         if handed():
             return ("wait", tid, f"已開 task PR（紀錄 {mr}），等 review／CI／合併；這段時間不要改分支（衝突或退回時推進器另行通知）。")
         return ("handoff", tid, f"分支 {br} 已有 {n} 個 commit，但還沒開 task PR（沒有比交接單新的 PR 紀錄 {mr}）。下一步（commit 前本機 cargo check／test 應已通過）："
