@@ -59,9 +59,18 @@ mod imp {
     }
 
     /// 以還原後的處置重送訊號（預設處置＝結束行程）。
+    ///
+    /// 原處置是忽略時改為預設處置：非互動 shell 以 `ommd … &` 啟動時會繼承忽略 SIGINT，
+    /// 照原處置重送不會有作用，行程會以一般結束碼離開（D-156）。
     pub(crate) fn raise(sig: i32) {
-        // SAFETY: raise 只對本行程送訊號。
-        unsafe { libc::raise(sig) };
+        // SAFETY: sigaction 只讀寫本行程的處置；raise 只對本行程送訊號。
+        unsafe {
+            let mut current: libc::sigaction = std::mem::zeroed();
+            if libc::sigaction(sig, std::ptr::null(), &mut current) == 0 && current.sa_sigaction == libc::SIG_IGN {
+                libc::signal(sig, libc::SIG_DFL);
+            }
+            libc::raise(sig);
+        }
     }
 
     pub(crate) fn take_signal() -> Option<i32> {
@@ -100,7 +109,7 @@ mod imp {
     }
 }
 
-pub(crate) use imp::{SignalTrap, raise};
+pub(crate) use imp::{SignalTrap, raise, take_signal};
 
 /// 等到下一個 SIGINT／SIGTERM，回傳訊號編號。
 pub(crate) async fn wait() -> i32 {
