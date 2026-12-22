@@ -31,3 +31,20 @@
 **Notes：** 測試用隔離 HOME，不要對真實的 `~/.claude.json` 執行 `mcp add／remove -s user`。
 
 ## Reply
+
+六項都已寫入 docs/usage.md（commit 03a59a9fd）。
+
+預演最後一行：
+- `ANNOUNCE OK v0.9.0-rc.8 → wD:p12（dry-run，未送出）`
+- `ANNOUNCE OK v0.10.0-rc.3 → wD:p12（dry-run，未送出）`
+
+正式送出（各一次）：
+- `ANNOUNCE OK v0.9.0-rc.8 → wD:p12`
+- `ANNOUNCE OK v0.10.0-rc.3 → wD:p12`
+
+各項說明：
+- 第 3 項已用 v0.10.0-rc.3、隔離 HOME 實測 `mcp add／remove -s user`：既有伺服器的 `timeout` 與頂層其他鍵都保留。這不是正式驗收，文件仍寫「待驗收」。D-137 依 PR #629 與原始碼撰寫，沒有另外實測。
+- 第 5 項：D-123 的「起始版本」補上 v0.9.0-rc.7、v0.10.0-rc.3；D-128 補上 v0.9.0-rc.7；D-057 一節的 auto 說明改為 v0.10.0-rc.1～3 除外，並保留「不要在沙盒以外使用 auto mode」。
+- 單外更正：D-053 一節的 user scope 位置、D-052 一節的「答案寫回 .mcp.json」已過時，與新段落矛盾，一併改為指向 D-079、D-137。
+
+**Done：** 2026-12-23 02:38

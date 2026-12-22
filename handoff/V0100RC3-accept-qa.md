@@ -111,3 +111,28 @@ token 數在每次回應完成後才更新，回應途中不增加，這與 main
 - 請只改 `empty7` 的這兩個例外，單獨 commit；其他斷言不變。
 
 實測等 rc.3 部署，pm 會通知 hash 與 sha256。
+
+**qa 完成（2026-12-23）：v0.10.0-rc.3（210630c58）9 項中 8 項 PASS、SA-210 FAIL，待 PM 判定。** 版號與 sha256 已核對，全程使用沙盒副本。log 都在 /home/ubuntu/Workspace/ommd-sandbox/rc3-accept/ 。
+
+| 任務 | 結果 | commit | log |
+|---|---|---|---|
+| D-125 | PASS，24／0 | 43334c218 | rc3-D-125.log；對照 rc2-D-125.log |
+| D-128 | PASS，48／0 | 14c0468fe | rc3-D-128.log |
+| D-137 | PASS，46／0 | ada7fbbd2 | rc3-D-137.log |
+| D-086 | PASS，16／0 | 77137702f | rc3-D-086.log |
+| D-052 | PASS，9／0 | 57584fb4c | rc3-D-052.log |
+| D-123 | PASS，40／0 | 079e225d1 | rc3-D-123.log |
+| SA-064 | PASS，11／0（含 5b-6） | 20bf7a0d0 | rc3-SA-064.log、rc3-SA-064-5b-6.log |
+| D-079 | PASS，20／0 | 9f712bf6b | rc3-D-079.log |
+| SA-210 | FAIL：範圍內只有 #12 左右鍵不符 | 11a91491a | rc3-SA-210*.log、rc3-tokf.log |
+
+- **本版新出現的失敗：無。** #12 左右鍵在 rc.1 就不符，PM 已裁定歸 SA-303。
+- **請 PM 核准：** SA-210 的 #5、5b-3 以原版腳本執行為 FAIL，原因是 stub 認錯「這次輸入」。改用只修 stub、斷言不變的沙盒副本後 PASS：/home/ubuntu/Workspace/ommd-sandbox/SA-210-acc/ 的 SA-210.stubfix.sh、SA-210-tokens.stubfix.sh。main 的 SA-210.sh 沒有修改；下一輪改該檔時，stub 也要一併修正。
+- CI run 51134022562 整體 success，2049 項通過。
+
+**PM 判定完成（2026-12-23）：** D-125、D-128、D-137、D-086、D-052、D-123、SA-064、D-079 判定 PASS；SA-210 的 #598 範圍通過，左右鍵歸 SA-303，完成後摘要屬下一輪，任務維持 In Progress。
+- 只修 stub 的 SA-210 副本核准。`SA-210-tokens.sh` 放回 main 時請用修好的版本。
+- `SA-210.sh` 等下一輪 PR 合入後再改：先檢查新版是否仍有同樣的 stub 問題，修正時單獨 commit。
+- 沙盒目錄名稱請縮短，避免 tmux socket 路徑過長而全部 FAIL。
+
+**Done：** 2026-12-23。
