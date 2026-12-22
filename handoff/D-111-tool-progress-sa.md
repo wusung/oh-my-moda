@@ -37,3 +37,5 @@
 1. 不送 `task_id`，也不送實測看到但官方型別沒有的 `description`、`written_at`（`description` 取自工具輸入）。
 2. 背景 subagent 比照前景送出，但不得晚於最後一個 `result`。
 3. 長時間 hook 的心跳（`tool_use_id` 以 `hook-` 開頭）不納入 D-111。
+
+**Done：** 2026-12-22，規格 84f9d3576 已由 PM 採用，3 個自訂值全部核准（見 backlog D-111）。實作由 lead 依 backlog 派工，前置 D-106。

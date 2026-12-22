@@ -1,5 +1,6 @@
 use crate::client_timeouts::ClientTimeouts;
 use crate::max_tokens::{fixed_default_max_tokens, resolve_max_tokens};
+use crate::retry::{Retrier, RetryPolicy, RetryTimer};
 use crate::traits::{Generation, GenerationChunk, Model};
 use async_trait::async_trait;
 use futures::Stream;
@@ -12,10 +13,8 @@ use tokio::time::timeout;
 
 mod json_body;
 mod response;
-pub mod retry;
 mod sse;
 pub mod sse_error;
-pub use retry::RetryPolicy;
 
 /// Translate the `prompt` argument (a JSON array of OpenAI-style chat
 /// messages, as produced by `AgenticLoop::format_messages_for_openai`) into an
@@ -210,6 +209,7 @@ pub(crate) fn translate_tools(tools: Vec<Value>) -> Vec<Value> {
 /// already ends in `/v1`), `x-api-key` + `anthropic-version: 2023-06-01` headers,
 /// `max_tokens` 依 [`resolve_max_tokens`]（D-060：明確設定 > 模型清單上限／context/2 > 32000）；
 /// [`AnthropicModel::with_default_max_tokens`] 改走固定預設（critique）。
+#[derive(Clone)]
 pub struct AnthropicModel {
     client: Client,
     endpoint: String,
@@ -218,7 +218,7 @@ pub struct AnthropicModel {
     key_resolver: Option<KeyResolver>,
     model: String,
     timeouts: ClientTimeouts,
-    retry: RetryPolicy,
+    retry: Retrier,
     /// `Some(n)`：固定預設（只認 `OMMD_MAX_TOKENS`，否則 n）；`None`：主迴圈解析（D-060）。
     fixed_max_tokens: Option<u32>,
     /// D-089：未設 `MAX_THINKING_TOKENS` 時的 thinking 預算；`None` 表示不送 `thinking`。
@@ -255,7 +255,7 @@ impl AnthropicModel {
             key_resolver: None,
             model,
             timeouts,
-            retry: RetryPolicy::default(),
+            retry: Retrier::from_env(),
             fixed_max_tokens: None,
             default_thinking_budget: None,
         }
@@ -288,9 +288,15 @@ impl AnthropicModel {
         self
     }
 
-    /// 指定 overloaded 重試策略（D-048；測試以 0 延遲注入）。
-    pub fn with_retry_policy(mut self, retry: RetryPolicy) -> Self {
-        self.retry = retry;
+    /// 指定重試策略（D-106；測試以 0 延遲注入）。
+    pub fn with_retry_policy(mut self, policy: RetryPolicy) -> Self {
+        self.retry.policy = policy;
+        self
+    }
+
+    /// 指定重試的等待與亂數來源（測試用假時鐘）。
+    pub fn with_retry_timer(mut self, timer: std::sync::Arc<dyn RetryTimer>) -> Self {
+        self.retry.timer = timer;
         self
     }
 
@@ -309,14 +315,7 @@ impl AnthropicModel {
 
     /// Host portion of the endpoint, for error messages (never includes credentials).
     fn host(&self) -> String {
-        let base = self.endpoint.trim_end_matches('/');
-        match reqwest::Url::parse(base) {
-            Ok(u) => u
-                .host_str()
-                .map(|h| h.to_string())
-                .unwrap_or_else(|| base.to_string()),
-            Err(_) => base.to_string(),
-        }
+        crate::error::endpoint_host(&self.endpoint)
     }
 
     /// Fetch the model ids offered by the endpoint via `GET {endpoint}/v1/models`
@@ -443,18 +442,8 @@ impl Model for AnthropicModel {
 
         crate::thinking::apply_to_request(&mut payload, max_tokens, self.default_thinking_budget);
 
-        // D-048：overloaded（尚未輸出內容前）依 `self.retry` 重試；截斷串流等其他錯誤直接回 Err。
-        let mut attempt = 0;
-        loop {
-            match self.stream_once(&api_key, &payload, sink).await {
-                Err(e) => match self.retry.next_delay(attempt, &e) {
-                    Some(delay) => tokio::time::sleep(delay).await,
-                    None => return Err(e),
-                },
-                ok => return ok,
-            }
-            attempt += 1;
-        }
+        // D-106：暫時性錯誤在尚未輸出文字／tool_use 前重試（兩條路徑共用 `crate::retry`）。
+        self.retry.run(sse::StreamAttempt { model: self, api_key: &api_key, payload: &payload, sink }).await
     }
 
     async fn stream(
@@ -472,17 +461,13 @@ impl Model for AnthropicModel {
     }
 
     fn with_model(&self, model: &str) -> Option<std::sync::Arc<dyn Model>> {
-        Some(std::sync::Arc::new(AnthropicModel {
-            client: self.client.clone(),
-            endpoint: self.endpoint.clone(),
-            api_key: self.api_key.clone(),
-            key_resolver: self.key_resolver.clone(),
-            model: model.to_string(),
-            timeouts: self.timeouts,
-            retry: self.retry,
-            fixed_max_tokens: self.fixed_max_tokens,
-            default_thinking_budget: self.default_thinking_budget,
-        }))
+        Some(std::sync::Arc::new(AnthropicModel { model: model.to_string(), ..self.clone() }))
+    }
+
+    fn with_fallback_next(&self) -> Option<std::sync::Arc<dyn Model>> {
+        let mut model = self.clone();
+        model.retry.fallback_next = true;
+        Some(std::sync::Arc::new(model))
     }
 
     fn model_name(&self) -> Option<String> {

@@ -594,6 +594,7 @@ fn sa012_json_error_unreachable_endpoint() {
     };
     let url = format!("http://127.0.0.1:{}", port);
     let (code, stdout, _stderr) = run(base_command("unreachable", &url)
+        .env("CLAUDE_CODE_MAX_RETRIES", "1") // D-106：預設重試 10 次約需 160 秒
         .arg("-p")
         .arg("hello")
         .arg("--output-format")

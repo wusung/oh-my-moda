@@ -139,8 +139,9 @@ PY
 
 KEY="sa267-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 SP=""; trap '[ -n "$SP" ] && kill $SP 2>/dev/null' EXIT
-# 專案層 .claude/settings.json 存在時使用者層 permissions 不生效（實測：mcp 被 per-call approval 拒），故專案層也寫 bypassPermissions，
-# 並以 read_resource 成功（RES267-CONTENT）確認 MCP server 確實啟動，避免「未啟動」誤判為「關閉」。
+# D-117（REQ-293 FR-293-13）：專案層的 bypassPermissions 不生效，故專案層不寫 permissions。部署版在專案層設定檔存在時不讀使用者層
+# （實測：mcp 被 per-call approval 拒），所以有專案層的情境（1e、1f）以 --permission-mode 旗標免核准，其餘寫在使用者層。
+# 以 read_resource 成功（RES267-CONTENT）確認 MCP server 確實啟動，避免「未啟動」誤判為「關閉」。
 # newcase <名> <user settings JSON 或空> <project .claude/settings.json JSON 或空>
 newcase() { [ -n "$SP" ] && kill $SP 2>/dev/null; C="$ROOT/$1"; mkdir -p "$C/proj" "$SB/SA-267-home/$1/.ommd"
   export HOME="$SB/SA-267-home/$1"
@@ -151,7 +152,7 @@ newcase() { [ -n "$SP" ] && kill $SP 2>/dev/null; C="$ROOT/$1"; mkdir -p "$C/pro
   timeout 300 python3 -I "$ROOT/tools/stub.py" "$C/port" "$C/stub.log" & SP=$!
   for _ in $(seq 1 25); do [ -s "$C/port" ] && break; sleep 0.2; done
   export OMMD_BASE_URL="http://127.0.0.1:$(cat "$C/port")" OMMD_API_KEY="$KEY"; }
-runp() { (cd "$C/proj" && timeout 60 "$BIN" -p --mcp-config "$C/mcp.json" "read the ev267 resource" </dev/null 2>"$C/stderr" | head -200 > "$C/stdout"; echo "${PIPESTATUS[0]}" > "$C/rc"); }
+runp() { (cd "$C/proj" && timeout 60 "$BIN" -p "$@" --mcp-config "$C/mcp.json" "read the ev267 resource" </dev/null 2>"$C/stderr" | head -200 > "$C/stdout"; echo "${PIPESTATUS[0]}" > "$C/rc"); }
 runpty() { (cd "$C/proj" && STEPS="$1" timeout 70 python3 -I "$ROOT/tools/pty.py" 50 "$BIN" --mcp-config "$C/mcp.json" | head -c 1000000 > "$C/screen.txt"); }
 TR() { jq -r 'select(.n==1) | .last_tool_result[]? | (.content|if type=="string" then . else tostring end)' "$C/stub.log" 2>/dev/null | head -1 | tr '\n' ' ' | cut -c1-200; }
 SUB() { grep -c '"resources/subscribe"' "$C/rx.log"; }
@@ -179,12 +180,12 @@ echo "  [on-user] rc=$(cat "$C/rc") tool_result=$(TR)｜subscribe=$(SUB)｜stder
 if grep -q 'EVT267-PUSHED' "$C/stderr" && [ "$(SUB)" -ge 1 ]; then ok 1d "使用者設定 ~/.ommd/settings.json mcpEventSubscriptions=true → 事件出現、送出 resources/subscribe（$(SUB) 次）"
 else ng 1d "true（使用者層）→ 無事件或未訂閱（subscribe=$(SUB)）"; fi
 
-newcase on-project "{$BYP}" "{$BYP,\"mcpEventSubscriptions\":true}"; runp
+newcase on-project "" "{\"mcpEventSubscriptions\":true}"; runp --permission-mode bypassPermissions
 echo "  [on-project] rc=$(cat "$C/rc") subscribe=$(SUB)｜事件=$(EVS)"
 if grep -q 'EVT267-PUSHED' "$C/stderr" && [ "$(SUB)" -ge 1 ]; then ok 1e "專案設定 .claude/settings.json mcpEventSubscriptions=true → 事件出現、已訂閱"
 else ng 1e "true（專案層）→ 無事件或未訂閱（subscribe=$(SUB)）"; fi
 
-newcase prio "{$BYP,\"mcpEventSubscriptions\":true}" "{$BYP,\"mcpEventSubscriptions\":false}"; runp
+newcase prio "{\"mcpEventSubscriptions\":true}" "{\"mcpEventSubscriptions\":false}"; runp --permission-mode bypassPermissions
 echo "  [prio 專案 false／使用者 true] subscribe=$(SUB)｜事件=$(EVS)"
 if [ -z "$(EVS)" ] && [ "$(SUB)" = 0 ] && grep -q RES267-CONTENT <<<"$(TR)"; then ok 1f "專案 false 覆蓋使用者 true → 關閉（層級優先序正確）"
 else ng 1f "專案 false＋使用者 true → 仍開啟：事件=[$(EVS)] subscribe=$(SUB)"; fi

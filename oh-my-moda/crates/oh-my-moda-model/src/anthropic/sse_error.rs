@@ -3,6 +3,7 @@
 //! 對標 Claude Code：串流錯誤要回報給使用者（`API error (<type>): <message>`），
 //! 不得被當成空回應吞掉。
 
+use crate::error::{TransportError, TransportKind};
 use serde_json::Value;
 
 /// 串流中收到的 API 錯誤事件。
@@ -35,9 +36,18 @@ impl StreamApiError {
         })
     }
 
-    /// 是否為 overloaded（可重試的類型）。
+    /// 是否為 overloaded。
     pub fn is_overloaded(&self) -> bool {
         self.error_type == "overloaded_error"
+    }
+
+    /// 屬於伺服器錯誤（可重試）時對應的 HTTP 狀態碼；其他類型回 `None`。
+    pub fn http_status(&self) -> Option<u16> {
+        match self.error_type.as_str() {
+            "overloaded_error" => Some(529),
+            "api_error" => Some(500),
+            _ => None,
+        }
     }
 }
 
@@ -80,5 +90,8 @@ pub(crate) fn check_stop_reason(stop_reason: Option<&str>, limit: u64) -> Result
 
 /// 串流在 `message_stop` 之前就結束（連線中斷、上游截斷）。
 pub(crate) fn truncated_stream_error() -> anyhow::Error {
-    anyhow::anyhow!("stream ended before message_stop")
+    anyhow::Error::new(TransportError {
+        kind: TransportKind::Connection,
+        message: "stream ended before message_stop".to_string(),
+    })
 }
