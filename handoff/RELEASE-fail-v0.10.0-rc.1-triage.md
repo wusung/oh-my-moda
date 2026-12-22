@@ -56,8 +56,8 @@
 
 重判：coordinator 事實核對確認 run 50867248347 的 build-test 編譯成功並跑到 1928 項測試，不是 build failure；實際失敗是 7 項 `oh-my-moda-cli::sa043_permission_prompts`（ac043_02／03／04／05×2／06／08），另有 lint 與 scripts-e2e FAIL。release/v0.10.0 編不出可出版的 rc，屬出版阻斷，不以「不需修」結案。
 
-SA-043-backport-v0.10.0：rel-swe-20262169 已核對完畢（交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-backport-v0.10.0-rel-swe-20262169.md` Reply）。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-043-backport-v0.10.0/oh-my-moda` 基底 `ed8119957`（cut/v0.10.0），HEAD `ed8119957`＝基底，worktree 乾淨，相對 main 0 個 commit，**無變更，無需修正**。SA-043 已在 v0.9.0-rc.4 部署 PASS＋qa 驗收 Done，**不是** v0.10.0-rc.1 失敗原因，故不能 `--seal`（head＝base，無新 commit），也無 forward-merge 內容。
+SA-043-backport-v0.10.0：rel-swe-20262174（接手 rel-swe-20262169 單）已接手，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-043-backport-v0.10.0/oh-my-moda` 基底 `ed8119957`（cut/v0.10.0），有兩個測試檔的未提交修改（auth/tests.rs、auth_status.rs，移除污染 sa043 測試的 auth token env 變數），cargo check 已通過（Finished，無 error）。正在執行 commit 與 `cargo test --test sa043_permission_prompts --no-fail-fast`（驗證 0 failure）。完成後 rel-triage 執行 `backport-register.sh --seal SA-043-backport-v0.10.0`，再 forward-merge 到 main。
 
 重判（依 coordinator 事實核對）：main f118be72f 的 CI 也是同一組 sa043_permission_prompts 測試失敗，推進器已標 main 壞掉。故 sa043 失敗**與 main 同源**，不是 release/v0.10.0 特有回歅。v0.10.0 阻斷仍未解除（run 50867248347：sa043 7 項失敗＋lint failure＋scripts-e2e FAIL）。
 
-裁決：等 main 修正 sa043 後，再 cherry-pick 回 release/v0.10.0；或請 rel-pm 用 `release-plan.sh - <TaskID>` 排除肇事任務。由於 rel-triage 不自行改程式碼，且 main 壞掉需由 main 上的 swe 修正，此單暫不派 rel-swe。請 rel-pm 裁決後回報至本單 Reply。
+裁決：SA-043 修正完成後 rel-triage 執行 `--seal`，再 forward-merge 到 main（RELEASE-v0.10.0-sa043-cherrypick）。若 rel-pm 認定 sa043 與 main 同源應排除而非修正，請用 `release-plan.sh - <TaskID>` 排除肇事任務，結果回報至本單 Reply。
