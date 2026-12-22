@@ -66,6 +66,42 @@
 
 ## Reply
 
+**結論（rel-swe-20262245）：D-164 三線修正與測試完成，可封存。** 未 push、未開 PR、未 seal。
+
+| 項目 | v0.8.0 | v0.9.0 | v0.10.0 |
+|---|---|---|---|
+| `D-164-backport-*` HEAD | `4749361fd` | `931809f53` | `94675562c` |
+| 相對出版線的 commit 數 | 1 | 1 | 1 |
+| `cargo check --workspace --tests` | rc=0 | rc=0 | rc=0 |
+| `module_lint.py --base <出版線>` | OK 368 | OK 496 | OK 529 |
+| scratchpad 單元／d164 整合 | 含於完整測試 | 14／13 過 | 14／13 過 |
+| `D-164.sh` | 41 PASS、0 FAIL | 41 PASS、0 FAIL | 41 PASS、0 FAIL |
+| 完整測試 | 1506 passed、0 failed、1 ignored，無重跑項 | 由出版 CI 執行 | 由出版 CI 執行 |
+| `git status --short` | 空 | 空 | 空 |
+
+原始 commit：`prep/D-164-v0.8.0` 的 `3057141f9`；與 `D-164-backport-v0.8.0` 的 `git diff` 為空。
+改動 4 檔（+408 −13）：`src/scratchpad.rs`、`src/loop_.rs`（一行）、`src/scratchpad/tests.rs`、`tests/d164_scratchpad_scope.rs`。
+
+**修正前失敗輸出**（新測試配舊判斷）
+- 單元 14 項中 5 敗：`scratchpad_exempts_only_file_tools`、`…_exempts_paths_inside`、`…_does_not_exempt_paths_outside`、`…_resolves_symlinks_before_comparing`、`…_root_may_be_under_a_symlink`。
+- 整合 13 項中 11 敗，例：`目錄連結/.. (streaming=false) 寫到 scratchpad 外`、`執行腳本 (streaming=false) 寫到 scratchpad 外`。通過的 2 項是正常寫入（#4）與 deny `Write`（#5），本來就正確。
+- 其中 9 項整合測試另在完全未改的程式碼上跑過，同樣失敗。
+
+**重編證據**（三線都先更新檔案時間）
+- `cargo check` 與 `cargo test --workspace --no-run` 各列出全部 8 個 crate（agent、cli、config、hooks、mcp、model、skills、ui），路徑都是該線 worktree，來自其他 worktree 的 0 個。
+- `--version` 三線都只顯示 `oh-my-moda-cli 0.1.0`，無法分辨版本，改查執行檔內嵌的專案路徑：三份都只有自己的 worktree。sha256 前 16 碼依序為 `dbb41db492116cd0`、`ad3ef176e3c38f27`、`b63e091c6d34d3eb`。
+- v0.9.0、v0.10.0 的執行檔另含一條 `…/52033923e09b-backport-v0.10.0/…/target/debug/build/oid-registry/…/out`，是第三方套件的建置輸出目錄，不是專案原始碼。
+- log：`/tmp/d164-logs/r2/`（`v0.X.0-check.log`、`-build.log`、`-test.log`；`qa-v0.8.0.log`、`qa-v0.9.0-D-164.log`、`qa-v0.10.0-D-164.log`）。
+
+**作廢的結果：** 03:59 之前的三線結果都不採計。第一輪 v0.9.0、v0.10.0 其實編譯失敗，我的腳本沒有停，拿 v0.8.0 的舊執行檔跑出 41 PASS；腳本已改為任一步失敗即停。
+
+**需要知道的事**
+1. `fs` 不在豁免清單（與 Scope 不同，rel-triage 已接受）：`Write`／`Read` 的 deny 規則不涵蓋 `fs`，豁免會讓它繞過規則。`fs` 原本就不豁免，行為不變。
+2. plan 模式的整合測試只驗 `run`：`run_streaming` 在 plan 模式不執行任何工具，是既有行為。
+3. `read` 讀 scratchpad 外的檔案仍不詢問（`D-164.sh` 的 INFO R1～R3）：手動模式對唯讀工具一律放行，與本豁免無關。
+4. main（`a69412a55`）在套用本修正前就是 `MODULE-LINT FAIL 1`（`loop_.rs` 1167 行，基準 1166）；本修正不增加行數，main 的 PR 會遇到。
+5. 判斷與實際寫入之間若有其他行程替換連結，仍有時間差，本單未處理。
+
 ### rel-triage 追加（2026-12-23 04:12）：v0.10.0 合併測試，取代 SA-210 單獨重測
 
 v0.8.0 重跑結果收到。v0.9.0、v0.10.0 的 D-164 完成並通知後，接著做：

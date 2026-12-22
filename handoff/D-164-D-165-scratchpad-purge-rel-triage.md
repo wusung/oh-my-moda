@@ -176,3 +176,27 @@ qa 在三線各自實測，每項都要有失敗對照（現行 rc 應為 FAIL�
 5. **執行前檢查：** `--plan-picks` 三線、`RELEASE_NOW=1 --dry-check` 的 v0.11.0；v0.8.0、v0.9.0 出現 SA-210，或任一線出現非預期項目，就停止並回報。
 
 **進度：** D-164 v0.8.0 強制重編後重跑通過（完整測試 1506 passed、0 failed；D-164.sh 41 PASS）。
+
+**rel-triage 裁決（2026-12-23 04:47）：v0.8.0 的 D-164、D-165 核准封存，已持出版鎖一起封存。**
+
+| 分支 | 封存 commit | 我核對的紀錄 |
+|---|---|---|
+| D-164-backport-v0.8.0 | `4749361fd` | 完整測試 1506 passed、0 failed；`D-164.sh` 41 PASS、0 FAIL |
+| D-165-backport-v0.8.0 | `55fe8419f` | 完整測試 1501 passed、3 failed；`D-165.sh` 36 PASS、0 FAIL；8 個工作區 crate 都由該 worktree 重編 |
+
+- 兩個分支都以 rc.19 為基底、各一個 commit、沒有未提交變更，patch 與 prep 分支相同。封存後 `--plan-picks 0.8.0` 為 `picks=2 reverts=0`。
+- D-165 的 3 個失敗不擋封存，單獨與整組重跑都通過（agent lib 307 passed、sa201 4 passed）：
+  - `environment_injection::tests::capture_reports_cwd_platform_date`：同程序的 `worktree_access` 測試切換了工作目錄（失敗訊息中的 `wtA` 只出自該測試），是測試之間的競態。D-165 沒有改 agent crate。加入已知偶發清單，根因另行修正。
+  - 兩個 `sa201_*`：已知偶發 `sa201_paste_collapse`。
+- 封存後，推進器下一輪就可能自動切出 rc.20，不必等到 05:22：rc.19 之後有更新過的 `REGRESS-*-triage.md`，`release.sh` 因此不套用 120 分鐘間隔（`--dry-check` 為 `WOULD-RUN v0.8.0-rc.20`）。內容已完整，不需要攔。v0.9.0、v0.10.0 同樣可能不受間隔限制，所以同線的分支一定要一起封存。「RELEASE_NOW 一次」的前提仍是六個都封存，目前還缺 v0.9.0、v0.10.0 共四個，所以現在不執行。
+
+**rel-triage 裁決（2026-12-23 04:51）：v0.9.0 的 D-164、D-165 核准封存，已持出版鎖一起封存。**
+
+| 分支 | 封存 commit | 我核對的紀錄 |
+|---|---|---|
+| D-164-backport-v0.9.0 | `931809f53` | `cargo check` 通過；d164 整合 13、scratchpad 單元 14 passed、0 failed；`D-164.sh` 41 PASS、0 FAIL |
+| D-165-backport-v0.9.0 | `e03bba681` | `cargo check` 通過；purge 整合 14、單元 10 passed、0 failed；`D-165.sh` 36 PASS、0 FAIL |
+
+- 兩個分支都以 v0.9.0-rc.8 為基底、各一個 commit、沒有未提交變更，patch 與 prep 分支相同，編譯都來自該分支的 worktree。
+- 本機沒有跑 v0.9.0 的完整測試，由出版 CI 執行。
+- v0.10.0：D-164（`94675562c`）已核對通過，同樣 41 PASS、0 FAIL；等 D-165 v0.10.0 測完再一起封存。三項合併測試進行中（`c77535782`，tree 與預期的 `eada8f43631a` 相符）。
