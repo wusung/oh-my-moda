@@ -49,3 +49,5 @@
 驗收腳本 `tests/acceptance/D-052.sh`、`D-086.sh` 仍以專案層或 settings.local.json 核准，須由 qa 同批改寫，本 PR 未改。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #629 56b0235d574006f02e8011108abf1412dfd921ae（pr_merge.py）

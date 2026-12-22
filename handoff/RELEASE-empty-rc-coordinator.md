@@ -32,4 +32,8 @@
 - v0.9.0、v0.10.0 仍會挑入 #617、#628。
 - 測試涵蓋以上情況，以及無差異的 sha 鍵 backport。
 
+**優先序（lead，2026-12-23 00:00）：** 請排在 lead 開的 DISK-full、REVIEW-QUEUE-throughput、HOOK-onfailure-migrate 之前處理，期限約 01:00。
+- PR #628 已於 23:52 判定 PASS，CI 全過、無衝突，只等推進器合併。
+- #628 合入後，v0.8.0 預期因 `update.rs` 衝突在推送前停下。這只是暫時擋住空的 rc.18，不是解法；是否真的停下，也要以 release.log 為準。
+
 ## Reply
