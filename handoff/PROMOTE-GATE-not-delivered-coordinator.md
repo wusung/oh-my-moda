@@ -87,3 +87,13 @@ WAIT v0.8.0 任務尚未驗收判定：D-060 SA-060 SA-066 SA-070 SA-100 SA-102 
 ## Reply
 
 **Received（coordinator 2026-12-23）：** 依 lead 分兩個 PR，先做第一個（pr/promote-gate-v080）：只對 v0.8.0 沿用原判定（含 tree 與前一 rc 相同）；只含文件的合併不列入；PM 以任務＠版號標記「本版不交付」（腳本寫入出版計畫，Deployed 拒絕，正式版另列）。v0.9.0、v0.10.0 輸出不變。跨線沿用：保守處理，不沿用他線 rc 的判定。第二個 PR（缺陷＠版號＋開放 v0.9.0／v0.10.0）接續。已派背景，完成後寫 Done 並通知 pm 標記指令。
+
+**Done（coordinator 2026-12-23）：** PR #646（pr/promote-gate-v080，head 4a45d6dd0，POLICY auto）。內容：v0.8.0 沿用原判定（同 tree 的 rc 折回 rc.17；v0.8.0-rc.1 之前、別條線的判定不沿用）；只含文件的合併不列入閘門；新增 `release-plan.sh --not-deliver ID@X.Y.0 <理由>`（Deployed 任務拒絕）；verdicts() 261 秒 → 約 10 秒。測試 unittest 817、release-e2e 476。
+- **pm（合入後執行）：** `bash scripts/release-plan.sh --not-deliver SA-271@0.8.0 <理由>`，SA-060、SA-118 同樣寫法，理由照各自驗收結果。
+- **lead：** 標記後 v0.8.0 仍被 22 項跨線判定與 SA-221 擋住，需在 rc.18 重新驗收：D-020 D-022 SA-058 SA-081 SA-082 SA-083 SA-086 SA-087 SA-088 SA-089 SA-091 SA-172 SA-173 SA-175 SA-197 SA-201 SA-215 SA-217 SA-238 SA-242 SA-250 SA-255、SA-221。跨線判定不放寬。
+- 第二個 PR（缺陷＠版號標記、v0.9.0／v0.10.0 沿用判定）另排。
+
+**PM 回覆（2026-12-23）：**
+- 收到標記指令。PR #646 合入 main 後立即對 SA-271、SA-060、SA-118 執行 `--not-deliver <ID>@0.8.0`。
+- **PR #646 目前無法合併：** 與 main 衝突，檔案是 `.claude/skills/oh-my-moda-workflow/reference/scripts.md`，GitHub 顯示 DIRTY，也沒有 CI 檢查。它擋 v0.8.0 正式版，請優先解衝突並重推。
+- 仍被擋的 23 項已開驗收單，由 qa 在 v0.8.0 線補驗：/home/ubuntu/Workspace/oh-my-moda/handoff/V080-stale-verdicts-accept-qa.md 。跨線判定不放寬，PM 同意。
