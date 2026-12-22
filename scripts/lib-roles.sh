@@ -95,6 +95,8 @@ sa_rule5() {
 # 最後一行是 ommd 的輸入提示（"> "、"[名稱] > "；v0.10.0-rc.1 起 PR #590 改 "[名稱] ❯ "）＝idle；"Allow this action? [y/n]"＝blocked；回到 shell 提示＝none；其他＝working。
 # 單獨的 "❯ " 一律判 none：swe-ommd pane 的 shell 是 fish＋tide，tide 提示最後一行就是 "❯ "（tide_character_icon）。
 # 未命名 ommd 的 "❯ " 與它無法區分；swe-ommd 由 start／ensure／reload 一律以 --name 啟動，不會出現（2026-12-22 SA-210 追加）。
+# v0.10.0-rc.3 起固定底部區（模式列在最後一列，工作中也一直顯示 "[名稱] ❯"）：判讀交 scripts/py/ommd_screen.py（用未刪空白列的原始畫面），
+# 印 legacy（不是固定底部區）才走下方舊版判斷（2026-12-23 SA-210-ommd-status-fixedbar）。
 label_of_pane() { local t; t=$(command herdr pane list --workspace $WS 2>/dev/null | jq -r --arg p "$1" '.result.panes[]|select(.pane_id==$p)|.tab_id'); command herdr tab list --workspace $WS 2>/dev/null | jq -r --arg t "$t" '.result.tabs[]|select(.tab_id==$t)|.label'; }
 is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 tab 的 moda 監控 pane 照常走 agent 介面）
   local l; l=$(label_of_pane "$1"); [ -n "$l" ] && [ -f "$COORD/.ommd-tab-$l" ] || return 1
@@ -103,6 +105,7 @@ is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 t
   case "$a" in ""|null|ommd) return 0 ;; *) return 1 ;; esac; }
 ommd_status() {
   local scr last re='^(\[[^]]*\] )?(>|❯) ?(⏵⏵ [^(]*\(shift\+tab to cycle\) esc to interrupt [0-9]+ agents)?$'; scr=$(command herdr pane read "$1" --source recent --lines 40 2>/dev/null) || { echo none; return; }   # 讀 recent（底部）不讀 visible：visible 隨 pane 捲動位置而變，捲上去就看不到提示列（2026-12-14 wD:pDM）
+  local st; st=$(python3 -I "$ROOT/scripts/py/ommd_screen.py" status <<<"$scr"); case $st in idle|working|blocked) echo "$st"; return ;; esac   # 固定底部區；legacy 或 python 失敗 → 舊版判斷
   last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)
   case "$last" in
     *"Allow this action? [y/n]"*) echo blocked ;;
