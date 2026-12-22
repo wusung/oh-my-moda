@@ -75,7 +75,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 
 ## B. 執行允許集合（`true` 時）
 - FR-167-04：允許集合＝下列之聯集：
-  1. **managed settings 宣告的 hooks**（`$OMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json` 內 `hooks` 所列）；
+  1. **managed settings 宣告的 hooks**（managed 檔內 `hooks` 所列；檔案位置依 REQ-051 FR-051-06，系統檔優先於環境變數）；
   2. **host 內嵌 hooks**：ommd 進程內由 host 直接註冊的 hooks（ommd 現無此形態；若 ommd 未來提供 SDK／嵌入式 host API，依 FR-167-06 處理）；
   3. **managed `enabledPlugins` 強制啟用之外掛的 hooks**——以完整 `plugin@marketplace` 識別符匹配（同名不同市集**不放行**），比對 managed settings 之 `enabledPlugins` 值為 `true` 者之集合；外掛來源含 managed `extraKnownMarketplaces` 宣告之市集。
 - FR-167-05：其餘 hooks 全數停止執行：user／project／local settings hooks、未 force-enable 之已安裝外掛之 hooks（含其 mods）、skills／commands／agents frontmatter hooks、未 force-enable 外掛之 monitors（ommd 落地 monitors 時）。
@@ -135,7 +135,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 - plugin monitors 之 force-enable 限制：隨 plugins 落地（REQ-063）一併設計；本 REQ 僅於 FR-167-05 聲明語意。
 - Agent SDK in-process hooks：ommd 無此宿主形態（FR-167-06）；若 ommd 未來成為 SDK 宿主，另立 REQ。
 - `disableCommandPluginSources` 完整語意與 `headersHelper` 封鎖：屬 REQ-164 範圍；本 REQ 不實作 unset→跟隨 `allowManagedHooksOnly` 之繼承（FR-167-09 依賴 REQ-164 修訂併入；缺則為 REQ-164 defect）。
-- `--safe-mode`：ommd 未實作；不在本 REQ。
+- `--safe-mode`：不在本 REQ。safe mode 下保留 managed hooks、停用其他 hooks，見 REQ-051 FR-051-02、FR-051-03。
 - claude.ai 託管面、Desktop、embedding host 政策注入：ommd 無 claude.ai／Desktop 整合；embedding host 之 host 內嵌 hooks 一律豁免本鍵（FR-167-06，OQ-6 已裁決）；若 ommd 日後成為 SDK 宿主，另立 REQ 定義 host 側政策介面。
 
 # 里程碑
@@ -159,3 +159,4 @@ M3（2026-12-05 PM 裁決定案，OQ-5）。與 REQ-164／REQ-165 同批或其�
 
 # 變更紀錄
 - 2026-12-05：依 PM 裁決（handoff/SA-167-pm-ruling.md）——OQ-1～OQ-6 結案改列「裁決紀錄」；FR-167-09 改寫為「依賴 REQ-164 修訂併入（缺則為 REQ-164 defect）」，本 REQ 不實作繼承語意；AC-167-04 與里程碑章節納入 OQ-2 分階段驗收（單元測試先行、完整端到端待 plugins 落地）；OQ-3 明示不另立 REQ 之理由與觸發條件（statusLine／fileSuggestion 立案時一併納入）；里程碑定案 M3；OQ-6 定案 host 內嵌 hooks 一律豁免。不刪除 git 歷史；正文以最新語意為準。
+- 2026-12-23：managed 檔位置與 `--safe-mode` 的說明改為引用 REQ-051（D-174）。

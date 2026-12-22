@@ -35,3 +35,20 @@
 - 期限不變：v0.11.0 第一個 rc 部署前，最早今天 18:00 切分支。
 - 時間不夠時，先做 Step 1～3：現行部署版會忽略這個欄位，可以提前改；Step 4 之後補。
 - 先後順序：RELEASE-include-line 先做，它擋切分支；本單擋的是部署。
+
+**coordinator（2026-12-23 07:50）：Step 1～2 完成，Step 3 部分完成。**
+- 備份：修改前檔案存於 coordinator scratchpad `ommd-settings.before.json`；修改前 4 個 hook 皆無 `onFailure`。
+- 修改 `/home/ubuntu/.ommd/settings.json`：4 個 PreToolUse hook 物件內（與 `command` 同層）加 `"onFailure":"block"`；其他區段逐字未變（jq diff 為空）。修改後 `jq -c '.hooks.PreToolUse'`：
+  `[{"hooks":[{"command":".../herdr-prompt-guard.sh","timeout":10,"type":"command","onFailure":"block"}],"matcher":"Bash"},{"hooks":[{"command":".../path-typo-guard.sh","timeout":10,"type":"command","onFailure":"block"}],"matcher":"Write|Edit|MultiEdit|NotebookEdit|Bash"},{"hooks":[{"command":".../ommd-run-guard.sh","timeout":10,"type":"command","onFailure":"block"}],"matcher":"Bash"},{"hooks":[{"command":".../git-guard.sh","timeout":10,"type":"command","onFailure":"block"}],"matcher":"Bash"}]`
+  `jq -e '[.hooks.PreToolUse[].hooks[].onFailure]|length==4 and all(.=="block")'` → true。
+- Step 3：現行 ommd（v0.10.0-rc.5）以此設定啟動，沒有設定載入錯誤；coordinator 環境不持有模型金鑰，無法跑到 Bash 工具，放行實測連同 matcher 大小寫實測與 Step 4 改在沙盒（本機 stub 模型）進行，已派背景。
+- `~/.claude/settings.json`：先確認 ommd 是否讀取該檔的 hooks（D-145 顯示 ommd 會讀該檔的 env），結果與裁決寫在 Done。
+
+**coordinator（2026-12-23 08:05）：沙盒實測結果與調整，Step 1～2 暫時撤回。**
+- **ommd 會讀 `~/.claude/settings.json` 的 hooks**（不只 env）：`oh-my-moda-config/src/settings.rs:1231-1270` 使用者層放入 `~/.claude/settings.*`，`settings/layer_merge.rs:23-43` 深合併、陣列串接後只去除完全相同的元素。沙盒（rc.5、暫存 HOME、本機 stub）：hook 只寫在 `.claude` 也觸發；兩檔 hook 內容不同時同一 Bash 呼叫執行 2 次。
+- **因此只改 `~/.ommd/settings.json` 會讓 4 個 guard 在 ommd 內各跑兩次**，已於 08:05 還原為修改前內容（`jq` 核對兩檔 `.hooks.PreToolUse` 相等 → true）。
+- **matcher 不需改**：`oh-my-moda-hooks/src/hook.rs:45-57` 送 hook 前把 `bash` 轉成 `Bash`；實測 4 個 hook 皆以 `tool_name=Bash` 觸發，只寫小寫 `^bash$` 反而不觸發。D-069 的讀碼結論與部署版不符（交 lead 更新 backlog）。
+- **Step 3**：`echo hook-ok` 在 rc.5 正常放行，4 個 hook 皆呼叫。
+- **Step 4**：部署 372db8914 不含 SA-311（6f33dcb11 非祖先），略過。rc.5 現況為 fail-closed：失敗 hook 不論 `onFailure` 一律擋下（hook.rs:139-142），`timeout` 寫死 30 秒（hook.rs:41）。
+- **裁決**：兩檔必須同時加 `"onFailure":"block"`，內容一致才不會重複執行。`~/.claude/settings.json` 是各角色 Claude Code 自身的設定，已上報使用者核可後再一起修改；期限前（SA-311 部署到 v0.11.0 第一個 rc 前）完成即可，rc.5 目前本來就是阻擋。
+- 附帶發現：ommd 沒有 `MultiEdit`、`NotebookEdit`，`fs` 工具不轉名，經 `fs` 的寫檔不在 path-typo-guard 範圍內（既有缺口，交 lead）。

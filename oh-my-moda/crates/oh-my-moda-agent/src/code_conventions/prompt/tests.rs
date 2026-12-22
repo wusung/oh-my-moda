@@ -106,3 +106,52 @@ fn sampled_source_files_respects_limit() {
     }
 }
 
+
+fn detected_line(files: &[(&str, &str)]) -> String {
+    let dir = tempfile::tempdir().expect("temp dir");
+    write_git_repo_with_files(dir.path(), files);
+    let segment = system_prompt_segment_for_dir(dir.path()).expect("segment should exist");
+    segment
+        .lines()
+        .find(|line| line.starts_with("Detected project conventions"))
+        .expect("detected line")
+        .to_string()
+}
+
+#[test]
+fn segment_reports_js_and_python_snake_case() {
+    let js = ("src/app.js", "function add_numbers(a, b) {\n  return a + b;\n}\n");
+    let py = ("src/main.py", "def load_config(path):\n  return path\n");
+    for files in [&[js][..], &[py][..], &[js, py][..]] {
+        let line = detected_line(files);
+        assert!(line.ends_with("indent = 2 spaces, naming = snake_case"), "{line}");
+    }
+}
+
+#[test]
+fn segment_reports_js_camel_case() {
+    let line = detected_line(&[(
+        "src/app.js",
+        "function addNumbers(a, b) {\n    return a + b;\n}\n",
+    )]);
+    assert!(line.ends_with("indent = 4 spaces, naming = camelCase"), "{line}");
+}
+
+#[test]
+fn segment_ignores_files_without_evidence() {
+    let line = detected_line(&[
+        ("a.js", "const a = 1;\n"),
+        ("b.js", "const b = 1;\n"),
+        ("c.js", "function add_numbers(a) {\n  return a;\n}\n"),
+    ]);
+    assert!(line.ends_with("indent = 2 spaces, naming = snake_case"), "{line}");
+}
+
+#[test]
+fn segment_is_unclear_when_files_disagree() {
+    let line = detected_line(&[
+        ("a.js", "function add_numbers(a) {\n  return a;\n}\n"),
+        ("b.js", "function addNumbers(a) {\n    return a;\n}\n"),
+    ]);
+    assert!(line.ends_with("indent = unclear, naming = unclear"), "{line}");
+}
