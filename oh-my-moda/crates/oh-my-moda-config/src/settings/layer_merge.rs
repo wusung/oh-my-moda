@@ -9,6 +9,7 @@ use super::{FallbackParse, ModelSettings, ParsedSettings, PermissionsSettings, S
 use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
 use anyhow::{Context, Result};
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -177,6 +178,26 @@ pub(crate) fn opt_managed_or_file<T: Clone>(
         .as_ref()
         .and_then(|(_, _, m, _)| get(m))
         .or_else(|| file_layer.as_ref().and_then(|(_, _, f, _)| get(f)))
+}
+
+/// 解析必須是 JSON 物件的區段（`permissions`、`sandbox`）；未設定回傳預設值，失敗記入 `failures`。
+/// serde 的 derive 也接受陣列（依欄位順序填值），須先擋下：否則陣列會繞過以鍵名檢查的守衛，
+/// 並在合併時取代低層的整個物件，連同其 `deny` 規則（D-117）。
+pub(super) fn object_section<T: Default + DeserializeOwned>(
+    obj: &Map<String, Value>,
+    key: &str,
+    failures: &mut Vec<String>,
+) -> T {
+    let reason = match obj.get(key) {
+        None => return T::default(),
+        Some(v) if !v.is_object() => "必須是 JSON 物件".to_string(),
+        Some(v) => match serde_json::from_value(v.clone()) {
+            Ok(section) => return section,
+            Err(e) => super::sanitize_parse_error(&e.to_string()),
+        },
+    };
+    failures.push(format!("{key}：{reason}"));
+    T::default()
 }
 
 /// 依分段解析失敗清單（`"key：原因"` 或 `"key.sub：原因"`）移除該層的壞欄位，

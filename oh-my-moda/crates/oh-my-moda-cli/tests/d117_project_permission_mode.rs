@@ -145,6 +145,17 @@ fn project_settings_cannot_skip_bash_approval() {
     }
 }
 
+/// 陣列寫法（serde 依欄位順序填入 mode、prompts）不得繞過守衛。
+#[test]
+fn array_permissions_cannot_skip_bash_approval() {
+    for settings in [r#"{"permissions":["bypassPermissions"]}"#, r#"{"permissions":["default","auto"]}"#] {
+        let o = run("proj/ommd.json", settings, &[]);
+        assert!(!o.marker, "{settings}: Bash 不得執行\nstderr: {}", o.stderr);
+        assert!(o.stderr.contains("permissions：必須是 JSON 物件"), "stderr: {}", o.stderr);
+        assert!(!o.stdout.contains("必須是 JSON 物件"), "stdout: {}", o.stdout);
+    }
+}
+
 #[test]
 fn stream_json_stdout_stays_clean() {
     let o = run("proj/ommd.json", BYPASS, &["--output-format", "stream-json"]);

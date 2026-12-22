@@ -1925,6 +1925,8 @@ ommd --settings ci-settings.json -p "..."           # 明示指定的設定檔�
 { "permissions": { "defaultMode": "bypassPermissions" } }
 ```
 
+`permissions` 與 `sandbox` 必須是 JSON 物件。任何一層寫成陣列、字串、數字或 `null` 時，該區段視為解析失敗：印出警告、忽略該層的這個區段（較低優先層的 `deny` 等設定仍保留），權限相關呼叫一律拒絕，直到設定檔修正為止。
+
 （對應 D-117／REQ-293 FR-293-13、REQ-289 FR-289-03）
 
 ### -p 也套用 --permission-mode（D-057）
