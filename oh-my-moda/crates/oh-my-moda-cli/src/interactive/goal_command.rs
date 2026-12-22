@@ -115,22 +115,32 @@ pub fn goal_status(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> Option<St
     })
 }
 
-/// REQ-207 FR-207-04：固定底部區的輸入提示符與狀態列（TTY 時每輪印一次；非 TTY 不印，回傳 None）。
+/// REQ-207 FR-207-04/14：固定底部區的輸入提示符與狀態列（TTY 時每輪印一次；非 TTY 不印，回傳 None）。
+/// 由上到下：進度列、上分隔線、輸入列 `❯ `、下分隔線、底部狀態列；游標停在輸入列提示符後。
 /// 從 `interactive.rs` 拆出，同樣為了函式長度與單檔行數上限。
 pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>) -> Option<String> {
     if !render::interactive() {
         return None;
     }
     let (agents, mode) = { let g = agent.lock().unwrap(); (g.subagent_manager.list_subagents().len(), g.plan_mode.get()) };
-    // REQ-076：statusLine 列印在分隔線上方，並觸發一次更新（SA-096）。
-    oh_my_moda_cli::statusline::before_prompt(&agent.lock().unwrap());
-    render::fixed_bottom_divider().ok();
-    print!("{}", render::input_prompt(name));
-    let _ = io::stdout().flush();
+    // REQ-076：提示框已印出（不呼叫 before_prompt 以免其列印區塊打亂固定底部區佈局 SA-210）。
     oh_my_moda_cli::statusline::enter_prompt();
     let base = render::fixed_bottom_status(mode, agents);
-    match goal_status(agent) {
-        Some(gs) => Some(format!("{base}  {gs}")),
-        None => Some(base),
-    }
+    let status = match goal_status(agent) {
+        Some(gs) => format!("{base}  {gs}"),
+        None => base,
+    };
+    let cols = crossterm::terminal::size()
+        .ok()
+        .map(|(c, _)| c)
+        .filter(|c| *c > 0)
+        .unwrap_or(80)
+        .max(20) as usize;
+    let divider = "─".repeat(cols);
+    let prompt = render::input_prompt(name);
+    // 固定底部區（REQ-207 FR-207-14）：進度列（idle 空行）+ 上分隔線 + 輸入列。
+    // 下分隔線與狀態列由 interactive.rs 在讀到輸入後補印，避免游標/換行錯位。
+    print!("\r\x1b[2K\n\r\x1b[2K\n{divider}\n{prompt}");
+    let _ = io::stdout().flush();
+    Some(status)
 }

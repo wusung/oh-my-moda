@@ -207,9 +207,13 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             Some(inputs) => inputs,
         };
 
-        // REQ-207 FR-207-04: print the fixed bottom status line below the input.
+        // REQ-207 FR-207-04/14: complete fixed bottom bar after input line.
+        // 上分隔線與輸入列已在 repl_bottom_prompt 印出；此處補下分隔線與狀態列。
         if render::interactive() {
             if let Some(ref status) = bottom_status {
+                let cols = crossterm::terminal::size().map(|(c, _)| c).unwrap_or(80).max(20) as usize;
+                let divider = "─".repeat(cols);
+                println!("{divider}");
                 println!("{status}");
             }
         }
