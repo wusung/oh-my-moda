@@ -5,11 +5,10 @@
 #   (A) 擷取：沙盒內起本機假 Anthropic 端點（/v1/messages），ommd 以 OMMD_BASE_URL 指向它、帶假金鑰，
 #       檢查 ommd 實際送出的 system prompt（確定性，不依模型）。假端點對含 QA-TOOL-PROBE 的提示回 tool_use(bash)，供權限比較。
 #   (B) 真實模型：經 moda 端點跑 -p，句數、前言、前綴只印 INFO，不影響結果；沒有輸出才判定（見 real）。
-#   (C) 互動：qa_lib.py 的 tmux 與 stub，輸入 /output-style concise 後再送一則訊息（1d）。
 # 2026-12-23 依 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-095-model-criteria-qa.md 修改：模型是否遵循風格不作為判定條件；
-#   新增 1d；真實模型沒有輸出：HTTP 429 重試後仍 429 → SKIP，其他原因 → FAIL，沒有端點 → SKIP。
+#   真實模型沒有輸出：HTTP 429 重試後仍 429 → SKIP，其他原因 → FAIL，沒有端點 → SKIP。
 #   HOME 一律指向沙盒內空目錄，排除使用者層 ~/.claude/CLAUDE.md、~/.ommd/settings.json、~/.claude/output-styles 干擾。
-# /output-style：1c 檢查非互動路徑（-p "/output-style …"），1d 檢查互動路徑。
+# /output-style：1c 檢查非互動路徑（-p "/output-style …"）；互動路徑（1d）2026-12-23 移到 D-159.sh，不影響本檔結果。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -17,7 +16,6 @@ skip() { echo "SKIP $1 $2"; }
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 W=$SB/.qa-sa095; rm -rf "$W"; mkdir -p "$W/home"
 REAL_BASE=${OMMD_BASE_URL:-}
-HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BUDGET=280   # 整支腳本的秒數上限（回歸逾時 300 秒），以 bash SECONDS 計
 
 cat > "$W/capture.py" <<'PY'
@@ -165,51 +163,13 @@ setstyle ""; cap slash "$SB" "/output-style concise"
 slash_sent=$(jq -r '.body|fromjson|.messages[0].content|if type=="array" then map(.text//"")|join("") else . end' "$W/cap.jsonl" 2>/dev/null | head -1)
 slash_set=$(jq -r '.outputStyle // "（無）"' "$SB/.claude/settings.local.json" 2>/dev/null || echo "（檔案不存在）")
 
-# ---- 互動案例（1d；用自己的 stub，排在真實模型之前）----
-# 固定 SHELL：tmux 以它啟動程式；fish／dash 不 exec 時 timeout 會落在背景行程群組，收不到按鍵而誤報 1d
-SHELL=/bin/bash python3 -I - "$SB" "$BINP" "$HERE" SA-095 > "$W/tui.txt" 2>&1 <<'PY'
-import json, sys
-sys.path.insert(0, sys.argv[3])
-from qa_lib import *
-bad = []
-def j(cond, msg):
-    print("  1d %s%s" % ("" if cond else "不符：", one(msg, 500)))
-    if not cond: bad.append(msg)
-c = Case("tui").tui()
-f = c.proj + "/.claude/settings.local.json"
-def style():
-    try: return json.load(open(f)).get("outputStyle")
-    except (OSError, ValueError) as e: return "（%s）" % type(e).__name__
-if not c.wait(PROMPT):
-    j(False, "互動模式未出現輸入提示；畫面：" + c.screen()[-300:])
-else:
-    c.key("/output-style concise")
-    end = time.time() + 10
-    while time.time() < end and style() != "Concise": time.sleep(0.2)
-    time.sleep(1.5)                      # 若指令被當成提示送出，留時間讓 stub 收到
-    early = list(c.reqs)
-    j(style() == "Concise", "settings.local.json outputStyle=%s" % style())
-    c.key("QA-1D-NEXT hello")
-    c.wait("STUB-DONE")
-    main = [r for r in c.reqs[len(early):] if "QA-1D-NEXT" in r["last"]]
-    j(not early and not any("/output-style" in json.dumps(r["req"].get("messages"), ensure_ascii=False) for r in c.reqs),
-      "/output-style concise 沒有送給模型（下一則訊息前的請求 %d 則）" % len(early))
-    sy = text_of(main[0]["req"].get("system")) if main else ""
-    j(bool(main), "stub 收到下一則訊息的請求（%d 則）" % len(main))
-    j(bool(re.search(r"^Output style \(Concise\):", sy, re.M)) and "Answer a single question in 1-3 sentences" in sy, "下一則請求的 system prompt 含 Concise 區段")
-    if bad: print("  1d 畫面：" + one(c.screen()[-600:], 600))
-FAIL.extend(bad)
-finish()
-PY
-tui_rc=$?
-
 # ---- 真實模型案例（依序執行）----
 setstyle "";        real none    "說明什麼是 git rebase" 2
 setstyle "Concise"; real concise "說明什麼是 git rebase" 1
 setstyle "Terse";   real terse   "說明什麼是 git rebase" 0
 setstyle ""
 
-# 1 AC-075-01：system prompt 含 Concise 區段；/output-style concise（非互動、互動）寫入 settings.local.json 且不送模型
+# 1 AC-075-01：system prompt 含 Concise 區段；/output-style concise（非互動）寫入 settings.local.json 且不送模型
 c1=0
 grep -q '^Output style (Concise):' "$W/sys-concise.txt" && grep -q 'Answer a single question in 1-3 sentences' "$W/sys-concise.txt" || { c1=1; echo "  1a system prompt 未含 Concise 區段"; }
 grep -q '^Output style' "$W/sys-none.txt" && { c1=1; echo "  1a 未設定時卻含 Output style 區段"; }
@@ -220,8 +180,8 @@ for n in none concise; do
 done
 echo "  1c -p \"/output-style concise\"：送往模型的提示=「${slash_sent}」；settings.local.json outputStyle=${slash_set}；ommd 輸出=$(grep -v '^ommd: note' "$W/out-slash.txt" | head -3 | tr '\n' ' ')"
 [ "$slash_set" = "Concise" ] && [ -z "$slash_sent" ] || { c1=1; echo "  1c 非互動 /output-style concise 未在本地處理（原文送模型、未寫 settings.local.json）"; }
-cat "$W/tui.txt"; [ "$tui_rc" = 0 ] || { c1=1; echo "  1d 互動 /output-style concise 不符（rc=$tui_rc）"; }
-[ $c1 = 0 ] && ok 1 "AC-075-01 Concise 區段送出、/output-style concise（-p 與互動）寫入 settings 且不送模型" || ng 1 "AC-075-01（見上方 1a/1b/1c/1d）"
+echo "INFO 1d 由 D-159 追蹤"
+[ $c1 = 0 ] && ok 1 "AC-075-01 Concise 區段送出、/output-style concise（-p）寫入 settings 且不送模型" || ng 1 "AC-075-01（見上方 1a/1b/1c）"
 
 # 2 AC-075-02：小寫 "explanatory" 等同 Default；Explanatory 正確套用
 c2=0

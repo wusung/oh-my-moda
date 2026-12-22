@@ -34,3 +34,5 @@ PreToolUse hook 可設 `"onFailure": "block"`，讓把關用的 hook 在壞掉�
 防護 hook 加上 `"onFailure": "block"`（FR-145-10）由 coordinator 另行處理，須在 v0.11.0 出版前完成。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #627 6f33dcb113b2dbc7fdffce7471e9eb017244366b（pr_merge.py）

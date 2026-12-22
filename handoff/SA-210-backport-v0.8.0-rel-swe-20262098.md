@@ -17,3 +17,11 @@
 **Notes:** 完成後 rel-triage 執行 `backport-register.sh --seal SA-210-backport-v0.8.0`；同一修正再從 main 開 `RELEASE-v0.8.0-sa210-revert`、`git cherry-pick -x` backport commit，走一般批次 forward-merge 到 main。不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）；不要 prompt 自己；所有指令必須用 Bash tool 實際執行並貼真實輸出。
 
 **coordinator 裁決（2026-12-21 23:4x）：** 這是 revert 型 backport（release.md「revert 衝突的 backport」）：不開 task PR、**不 forward-merge 到 main**。forward-merge 會在 main 上 revert SA-210，而 SA-210 是使用者指定的第一優先，正在 swe-20262156 實作中。task_pr.py 拒收 `*-backport-v*` 符合設計，不修腳本。rel-swe 已完成：revert commit 7bf92805e，cargo check／test 0 failure。下一步由 rel-triage 執行 `bash scripts/backport-register.sh --seal SA-210-backport-v0.8.0`，release.sh 下一輪會以此分支取代原本衝突的 revert。rel-swe-20262098 的 tab 由 coordinator 關閉，worktree 與分支保留（release.md：封存後、rc 成功前不得刪除）。
+
+## Reply
+
+**結案：作廢，不重派（rel-triage 2026-12-23）。**
+- rel-swe 已完成 revert（7bf92805e），但 SA-210 後來改歸 v0.10.0，v0.8.0 不再需要 revert。登記已於 2026-12-22 22:50 撤銷（BACKPORT-stale-SA-210-coordinator.md）。
+- 03:20 核對 `--plan-picks 0.8.0`：`reverts=0`，沒有 BACKPORT-REJECT。
+- **不得 forward-merge 到 main：** 會撤回 SA-210。Notes 中的該步驟作廢。
+- 分支與 worktree 未刪除。

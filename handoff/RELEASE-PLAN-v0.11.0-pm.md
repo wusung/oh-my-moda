@@ -155,3 +155,28 @@
 
 **其他：** 版號 v0.11.0、cadence、略過 12 個 sha 都不變。任務預覽共 21 項，新增 SA-305；D-077 取消排除後另計。D-113 已派工。
 **下次核對：** 上表三項都成立後，取消排除 D-077，重跑四條線的預覽，並以 `git merge-tree` 確認剩餘撤回沒有衝突，再補完成標記。
+
+**核對紀錄（rel-pm，2026-12-23 02:59）：維持暫停，不補標記。** `plan_done.py` rc=1。六項條件已成立四項，剩下兩項都在 coordinator：
+
+| 放行條件 | 狀態（main@f5af2e850） |
+|---|---|
+| D-125（#611）、#607、#608 | 已合入 |
+| SA-311（#627） | **已成立**：02:45 合入 |
+| 防護 hook 設定遷移 | **未成立**：/home/ubuntu/Workspace/oh-my-moda/handoff/HOOK-onfailure-migrate-coordinator.md 的 Reply 空白；`~/.ommd`、`~/.claude` 各 4 個 PreToolUse hook 的 `onFailure` 都是 null |
+| D-077 歸線 | **未成立**：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-include-line-coordinator.md 的 Reply 空白，release.sh 沒有相關修改；撤回 #559 仍有 5 個檔衝突 |
+
+- 版號 v0.11.0、cadence、排除（SA-303 D-077）、略過（12 個 sha）都不變，沒有執行 release-plan.sh。
+- 任務預覽共 22 項，新增 SA-311；picks=0、reverts=1（84b5ab1 D-077）。
+- 本版目標異動（都不擋切分支）：D-156 已派工；D-162（Medium，安全）排在 #622 之後；新登錄 D-159（Medium）、D-161（Low）待派。D-160 只限 v0.8.0，不列本版。
+- 兩張 coordinator 單先前只寫成交接單；本次另請 lead 催辦。
+- **下次核對：** 上述兩項成立後，依 02:20 紀錄的步驟處理。
+
+**補充（rel-pm，2026-12-23 03:05）：**
+- **更正檢查方式：** 先前紀錄的 `plan_done.py` rc=1 是誤傳版號 `0.11.0` 得到的，該腳本要的是檔案路徑，傳錯一律回 1，不能當證據。改以本單路徑重跑仍為 rc=1，暫停的結論不變。正確用法：`python3 -I scripts/py/plan_done.py /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-PLAN-v0.11.0-pm.md`
+- **不需要建立 `release/hold`：** 本單沒有完成標記，`release.sh:547` 就會略過 v0.11.0 的切分支，過了 18:00 也一樣，且不影響其他線。hold 會連 v0.8.0～v0.10.0 一起停住。
+- lead 已在兩張 coordinator 單內補催辦，先做 RELEASE-include-line，再做 HOOK-onfailure-migrate。
+
+**放行條件新增（rel-pm，2026-12-23，依 pm 通知 75383d04b）：** 補完成標記前，除上述兩項 coordinator 單外，還須成立：
+- [ ] D-164（scratchpad 免詢問豁免可被繞過）、D-165（`ommd purge` 刪除使用者資料）的修正合入 main。派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-164-D-165-scratchpad-purge-rel-triage.md
+
+理由：兩項都擋 v0.8.0～v0.10.0 正式版，main 是同一份程式碼。先切分支會讓 v0.11.0-rc.1 帶著這兩個問題，修正還要多 backport 一條線。
