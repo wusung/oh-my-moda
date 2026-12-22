@@ -40,12 +40,16 @@
 
 Done（試跑，成果不進系統：未 push、未開 PR、未寫合併單、未改 backlog/changelog、未通知 lead/platform）。
 
-- Commit: 137e9fbc0436dc647872694a2d83e2fafe28b788
+- Commit（修正後）：9923b491473954ae598e7983c945942876aaedf7（先前的 137e9fbc0436dc647872694a2d83e2fafe28b788 已由本 commit 取代，非 amend，而是新增 commit）
 - Lint 末行：MODULE-LINT OK 521
-- 所有步驟均已完成。附註：依模組化規範，測試置於子模組檔，故 commit 為 attach.rs（刪除，轉為 attach/mod.rs）、attach/mod.rs（新增 SIGINT 處理與 FollowResult）、attach/tests.rs（新增），共 3 個檔；未新增依賴。cargo 編譯未自行執行（由 OMMD-WATCH 代跑）。
+- 所有步驟均已完成。
+
+修正說明（OMMD-WATCH cargo check 失敗）：
+1. `attach/tests.rs`：測試中 `alive` 閉包原本對 `alive_calls` 做 `+= 1`，但 `follow_log` 的 `alive` 參數簽章是 `impl Fn()`（不可變捕獲），編譯失敗。改用 `std::sync::atomic::AtomicUsize` 以 `fetch_add` 計數，保留 `Fn` 簽章不放寬，斷言未刪除（仍斷言 `alive` 呼叫次數為 0，即不無限迴圈）。
+2. 以 `git mv` 將 `attach/mod.rs` 搬回 `attach.rs`（內容不變），使 `attach.rs` 直接搭配 `attach/tests.rs`，交接單範圍僅含 `attach.rs` 與 `attach/tests.rs`；未新增依賴。cargo 編譯未自行執行（由 OMMD-WATCH 代跑）。
 
 變更摘要：
-1. `attach/mod.rs`（原 attach.rs）：`run()` 在 `follow_log` 前後安裝／還原 SIGINT 處置；`follow_log` 新增 `interrupted: impl Fn() -> bool` 參數並回傳 `FollowResult`（SessionEnded / UserDetached）；收到 Ctrl-C 時 stderr 印 `[detached from session <short_id>; it is still running. Reattach with: ommd attach <short_id>]` 並以 exit code 0 結束，不接 `--resume`。背景程序自行結束時行為不變（先還原 SIGINT，再照舊 `--resume`）。SIGINT 邏輯以 `#[cfg(unix)]` 門檻保護，非 Unix 維持原行為。
-2. `attach/tests.rs`（新增）：三個測試分別驗證 interrupted=true 時回傳 UserDetached 且不無限迴圈（alive 呼叫 0 次）、alive=false 時回傳 SessionEnded、log 檔不存在時不 panic 視為 SessionEnded。
+1. `attach.rs`：`run()` 在 `follow_log` 前後安裝／還原 SIGINT 處置；`follow_log` 新增 `interrupted: impl Fn() -> bool` 參數並回傳 `FollowResult`（SessionEnded / UserDetached）；收到 Ctrl-C 時 stderr 印 `[detached from session <short_id>; it is still running. Reattach with: ommd attach <short_id>]` 並以 exit code 0 結束，不接 `--resume`。背景程序自行結束時行為不變（先還原 SIGINT，再 `--resume`）。SIGINT 邏輯以 `#[cfg(unix)]` 門檻保護，非 Unix 維持原行為。
+2. `attach/tests.rs`：三個測試分別驗證 interrupted=true 時回傳 UserDetached 且不無限迴圈（alive 呼叫 0 次）、alive=false 時回傳 SessionEnded、log 檔不存在時不 panic 視為 SessionEnded。
 
 REPLY-DONE-D072
