@@ -636,7 +636,7 @@ impl Settings {
         // 1. Managed settings (read-only layer, managed precedence for rules).
         let mut managed: Option<(String, PathBuf, Settings, FallbackParse)> = None;
         if let Some((layer, path)) = resolve_managed_settings() {
-            match layer_merge::read_managed(&path) {
+            match layer_merge::read_managed(&path, &mut warnings) {
                 Ok(parsed) => {
                     for f in &parsed.failures {
                         warnings.push(format!(
@@ -699,7 +699,7 @@ impl Settings {
 
     /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
     fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
-        let obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
+        let obj = sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj)); // D-058：permissions.defaultMode；D-142：sandbox 鍵名
         let mut failures: Vec<String> = Vec::new();
         macro_rules! section {
             ($key:literal, $ty:ty) => {{
@@ -723,7 +723,7 @@ impl Settings {
         let plugin_redirects = section!("pluginRedirects", PluginRedirectsSettings);
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
-        let sandbox: SandboxSettings = layer_merge::object_section(&obj, "sandbox", &mut failures);
+        let sandbox = sandbox::parse(&obj, &mut failures);
         let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = crate::auto_mode::parse_section(obj.get("autoMode"), &mut failures);
         let output_style = section!("outputStyle", Option<String>);
@@ -1259,7 +1259,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
 
     // managed
     if let Some((layer, path)) = resolve_managed_settings() {
-        match layer_merge::read_managed(&path) {
+        match layer_merge::read_managed(&path, &mut Vec::new()) {
             Ok(parsed) => {
                 for f in &parsed.failures {
                     warnings.push(format!("managed settings 區段無法解析：{}：{}", path.display(), f));

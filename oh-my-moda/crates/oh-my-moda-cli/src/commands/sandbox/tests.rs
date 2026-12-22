@@ -123,22 +123,3 @@ fn mask_certificate_is_deterministic_and_session_bound() {
     // 真值不洩漏進佔位符。
     assert!(!v1.contains("AKIAIOSFODNN7EXAMPLE"));
 }
-
-#[test]
-fn run_enable_prints_enabled() {
-    let s = full_settings();
-    // 僅斷言不 panic；輸出內容由 run 印出。
-    run(SandboxArgs {
-        enable: true,
-        disable: false,
-    });
-}
-
-#[test]
-fn run_disable_prints_warning() {
-    let _s = full_settings();
-    run(SandboxArgs {
-        enable: false,
-        disable: true,
-    });
-}

@@ -8,8 +8,21 @@
 //! `SandboxSettings`／`SandboxFilesystem`，使 `settings.sandbox.filesystem.deny_read`
 //! 等既有存取路徑保持不變。
 
+use super::layer_merge::object_section;
 use serde::Deserialize;
-use std::path::PathBuf;
+use serde_json::{Map, Value};
+use std::path::{Path, PathBuf};
+
+/// 值必須是 JSON 物件的內層區段（D-141）。
+const OBJECT_SECTIONS: [&str; 3] = ["filesystem", "network", "certificateMasking"];
+
+/// (棄用的蛇形鍵名, 正式鍵名)（D-142）。
+const LEGACY_KEYS: [(&str, &str); 4] = [
+    ("allow_unsandboxed_commands", "allowUnsandboxedCommands"),
+    ("certificate_masking", "certificateMasking"),
+    ("excluded_commands", "excludedCommands"),
+    ("fail_if_unavailable", "failIfUnavailable"),
+];
 
 /// `sandbox` 設定區段頂層。
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -24,20 +37,20 @@ pub struct SandboxSettings {
     #[serde(default)]
     pub network: SandboxNetwork,
     /// 不進沙箱執行的指令清單（excludedCommands）。
-    #[serde(default)]
+    #[serde(rename = "excludedCommands", alias = "excluded_commands", default)]
     pub excluded_commands: Vec<String>,
     /// 沙箱初始化失敗時直接失敗，不靜默降級（failIfUnavailable）。
-    #[serde(default)]
+    #[serde(rename = "failIfUnavailable", alias = "fail_if_unavailable", default)]
     pub fail_if_unavailable: bool,
     /// OS 層沙箱（bubblewrap/socat）於啟動偵測為可用。非設定檔欄位（serde skip），
     /// 由 ommd 啟動路徑偵測後寫入；不可用時以無沙箱降級（FR-073-08）。
     #[serde(skip)]
     pub os_sandbox_available: bool,
     /// 沙箱失敗後是否允許於沙箱外重試（allowUnsandboxedCommands，預設 false）。
-    #[serde(default)]
+    #[serde(rename = "allowUnsandboxedCommands", alias = "allow_unsandboxed_commands", default)]
     pub allow_unsandboxed_commands: bool,
     /// 憑證遮罩（每會話 sentinel 佔位符，白名單網域代換為真值）。
-    #[serde(default)]
+    #[serde(rename = "certificateMasking", alias = "certificate_masking", default)]
     pub certificate_masking: SandboxCertificateMasking,
 }
 
@@ -88,3 +101,48 @@ impl Default for SandboxSettings {
         }
     }
 }
+
+/// 該層使用的棄用鍵名，每鍵一行警告。須在 [`normalize_keys`] 之前呼叫。
+pub(super) fn legacy_key_warnings(path: &Path, obj: &Map<String, Value>) -> Vec<String> {
+    let Some(Value::Object(section)) = obj.get("sandbox") else { return Vec::new() };
+    LEGACY_KEYS
+        .iter()
+        .filter(|(legacy, _)| section.contains_key(*legacy))
+        .map(|(legacy, key)| {
+            format!("sandbox.{legacy} 是已棄用的舊寫法，請改為 sandbox.{key}：{}", path.display())
+        })
+        .collect()
+}
+
+/// 將 `sandbox` 的蛇形鍵名改為 camelCase，同層兩者皆有時以 camelCase 為準（D-142）。
+/// 須在各層合併前執行：不同層混用兩種寫法時，合併後會有重複欄位而解析失敗。
+pub(super) fn normalize_keys(mut obj: Map<String, Value>) -> Map<String, Value> {
+    if let Some(Value::Object(section)) = obj.get_mut("sandbox") {
+        for (legacy, key) in LEGACY_KEYS {
+            if let Some(value) = section.remove(legacy) {
+                section.entry(key).or_insert(value);
+            }
+        }
+    }
+    obj
+}
+
+/// 解析 `sandbox` 區段；內層區段不是 JSON 物件時，整個 `sandbox` 視為解析失敗（D-141）。
+/// serde derive 也接受陣列，放行的話，陣列會在合併時取代低層的整個物件，連同其限制。
+/// `obj` 須已經 [`normalize_keys`] 正規化。
+pub(super) fn parse(obj: &Map<String, Value>, failures: &mut Vec<String>) -> SandboxSettings {
+    if let Some(Value::Object(section)) = obj.get("sandbox") {
+        let bad: Vec<&str> = OBJECT_SECTIONS
+            .into_iter()
+            .filter(|key| section.get(*key).is_some_and(|v| !v.is_object()))
+            .collect();
+        if !bad.is_empty() {
+            failures.push(format!("sandbox：{} 必須是 JSON 物件", bad.join("、")));
+            return SandboxSettings::default();
+        }
+    }
+    object_section(obj, "sandbox", failures)
+}
+
+#[cfg(test)]
+mod tests;

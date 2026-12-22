@@ -240,6 +240,15 @@ fn unavailable_with_fail_if_unavailable_refuses_all() {
 }
 
 #[test]
+fn fail_if_unavailable_does_not_apply_when_disabled() {
+    // FR-073-08：enabled=false 時行為等同未啟用。
+    let mut s = sb(false, fs_empty(), net_empty());
+    s.os_sandbox_available = false;
+    s.fail_if_unavailable = true;
+    assert!(bash_deny_reason("echo hi", &s, &cwd(), Some(&home())).is_none());
+}
+
+#[test]
 fn available_enforces_rules_with_fail_if_unavailable() {
     // failIfUnavailable=true 但 OS 層沙箱可用時，仍套用一般寫入／網路規則而非一律拒絕。
     let mut s = sb(true, fs_empty(), net_empty());
