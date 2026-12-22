@@ -250,3 +250,17 @@ async fn classify_empty_text_is_allow_d105() {
         "empty text should be allow (D-105)"
     );
 }
+
+/// FR-180-02／03：shell ＞ settings `env` ＞ 主模型；AC-180-08：空白 shell 值要留下忽略原因。
+#[test]
+fn pick_model_precedence_and_ignored_reason() {
+    assert_eq!(pick_model(None, None, "main"), ("main".to_string(), None));
+    assert_eq!(pick_model(None, Some("cfg"), "main"), ("cfg".to_string(), None));
+    assert_eq!(pick_model(Some("sh"), Some("cfg"), "main"), ("sh".to_string(), None));
+    let (model, reason) = pick_model(Some(" "), None, "main");
+    assert_eq!(model, "main");
+    assert_eq!(reason.as_deref(), Some("ignoring CLAUDE_CODE_AUTO_MODE_MODEL: empty value; using session main model"));
+    let (model, reason) = pick_model(Some(""), Some("cfg"), "main");
+    assert_eq!(model, "cfg");
+    assert!(reason.unwrap().contains("using settings env value"));
+}
