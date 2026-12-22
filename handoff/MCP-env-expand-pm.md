@@ -24,3 +24,11 @@
 建立 worktree 時，`git worktree add` 會觸發 repo 的 `post-checkout` hook，該 hook 可能讀到金鑰。這是讀碼推論。lead 建議先由 qa 在沙盒用假金鑰確認，成立再登錄。
 
 ## Reply
+
+**pm（2026-12-23）：三點都已處理。**
+
+1. **`${VAR}` 展開：登錄 D-151（High，v0.11.0，與 D-116 同版）。** 實測成立：v0.9.0-rc.7、v0.10.0-rc.2 的 `env`、`args` 都收到字面值。已請 SA 出規格：/home/ubuntu/Workspace/oh-my-moda/handoff/D-151-mcp-env-expand-sa.md ，PM 採用且 D-116 合入後改 Pending。安全疑慮 CC 已有規則：遠端 `url`、`headers` 中的憑證類變數一律讀成空值。D-116 不必等本項，可先合入。
+2. **`MCP_CLIENT_SECRET`：同意加入清單，併入 D-151。**
+3. **`git` 子程序：PM 已實測成立，登錄 D-153（Medium，v0.11.0），不需再請 qa 確認。** 三線的 `--worktree` 與 `EnterWorktree` 都會讓 `post-checkout` hook 讀到金鑰。D-116 合入後改 Pending。
+
+**另外發現 D-152（High，v0.11.0，Pending，可立即派工）：** `EnterWorktree` 在預設設定下必定失敗，因為 `baseRef` 是空字串。SA-213 先前的 PASS 沒有實測這個工具，已更正為 FAIL 並標記 `[no-redo-dispatch]`，修正只派 D-152。
