@@ -91,8 +91,10 @@ for _ in $(seq 1 30); do [ -s "$ROOT/port" ] && break; sleep 0.3; done
 export OMMD_BASE_URL="http://127.0.0.1:$(cat "$ROOT/port")"
 echo "  stub=$OMMD_BASE_URL；HOME=$HOME；$(timeout 30 "$BIN" --version </dev/null 2>&1 | head -200 | head -1)"
 
-# 每個情境一個專案目錄
-newproj() { P="$ROOT/p-$1"; mkdir -p "$P/.claude"; cd "$P" || exit 2; }
+# 每個情境一個專案目錄；使用者層設定每次清空，不帶到下一個情境
+newproj() { P="$ROOT/p-$1"; mkdir -p "$P/.claude"; cd "$P" || exit 2; user_settings '{}'; }
+# D-137：專案內的檔案不能核准 .mcp.json 伺服器，核准一律放使用者層
+user_settings() { mkdir -p "$HOME/.ommd"; printf '%s\n' "$1" > "$HOME/.ommd/settings.json"; }
 srv() { jq -nc --arg py "$ROOT/fake_mcp.py" --arg log "$P/spawn-$1.log" --arg n "$2" '{command:"python3",args:["-I",$py,$log,$n]}'; }
 # project_json name:tag …  → .mcp.json
 project_json() { local o='{}' a; for a in "$@"; do o=$(jq -c --arg k "${a%%:*}" --argjson v "$(srv "${a#*:}" "${a#*:}")" '.[$k]=$v' <<<"$o"); done; jq -n --argjson s "$o" '{mcpServers:$s}' > "$P/.mcp.json"; }
@@ -118,9 +120,9 @@ runp local loc
 if [ "$INST" = '"python3"' ] && loaded loc loc; then ok 1 "mcp add（local）寫入 ~/.ommd.json projects.<cwd>.mcpServers.loc；-p session 呼叫成功：$(tr1 D052-ECHO)"
 else ng 1 "local：~/.ommd.json 條目=$INST；add=$(head -c120 <<<"$A")；$(st loc)；tr=$(head -c200 <<<"$TRS")"; fi
 
-# 2 專案 .mcp.json：enabledMcpjsonServers 核准者載入；未核准者 -p 不詢問、不載入、stderr 一行提示、不寫回
+# 2 專案 .mcp.json：使用者層 enabledMcpjsonServers 核准者載入；未核准者 -p 不詢問、不載入、stderr 一行提示、不寫回
 newproj approve; project_json ok:ok pend:pend
-echo '{"enabledMcpjsonServers":["ok"]}' > .claude/settings.json
+user_settings '{"enabledMcpjsonServers":["ok"]}'
 cp .mcp.json "$ROOT/mcp-before.json"
 runp approve ok,pend
 NOTE=$(grep -c '未核准的 .mcp.json 伺服器未載入' "$ROOT/out/approve.err")
@@ -130,22 +132,28 @@ if loaded ok ok && notloaded pend pend && [ "$NOTE" = 1 ] && [ "$ASK" = 0 ] && [
   ok 2 "enabledMcpjsonServers=[ok]：ok 載入、pend 未啟動；stderr 提示 1 行「$(grep -m1 '未核准' "$ROOT/out/approve.err" | cut -c1-90)」；未詢問；.mcp.json $SAME｜pend tr：$(tr1 pend)"
 else ng 2 "approve：rc=$RC $(st ok pend) 提示行數=$NOTE 詢問=$ASK .mcp.json=$SAME｜tr=$(head -c300 <<<"$TRS")｜err=$(head -c300 "$ROOT/out/approve.err")"; fi
 
-# 3 enableAllProjectMcpServers=true：專案全部載入
+# 3 使用者層 enableAllProjectMcpServers=true：專案全部載入
 newproj all; project_json a1:a1 a2:a2
-echo '{"enableAllProjectMcpServers":true}' > .claude/settings.json
+user_settings '{"enableAllProjectMcpServers":true}'
 runp all a1,a2
 if loaded a1 a1 && loaded a2 a2; then ok 3 "enableAllProjectMcpServers=true：a1、a2 都載入（$(st a1 a2)）"
 else ng 3 "enableAll：$(st a1 a2)｜tr=$(head -c300 <<<"$TRS")"; fi
 
-# 4 disabledMcpjsonServers 優先於 enableAll／enabled
+# 4 disabledMcpjsonServers 優先於 enableAll／enabled：同在使用者層，以及核准在使用者層、拒絕在專案層
 newproj dis; project_json on:on off:off
-echo '{"enableAllProjectMcpServers":true,"enabledMcpjsonServers":["off"],"disabledMcpjsonServers":["off"]}' > .claude/settings.json
+user_settings '{"enableAllProjectMcpServers":true,"enabledMcpjsonServers":["off"],"disabledMcpjsonServers":["off"]}'
 runp dis on,off
-if loaded on on && notloaded off off; then ok 4 "disabledMcpjsonServers=[off]（同時 enableAll＋enabled 列 off）：on 載入、off 未啟動｜off tr：$(tr1 off)"
-else ng 4 "disabled：$(st on off)｜tr=$(head -c300 <<<"$TRS")"; fi
+ok4=0; loaded on on && notloaded off off && ok4=1; S4="$(st on off)"; T4=$(tr1 off)
+newproj dis2; project_json on:on off:off
+user_settings '{"enableAllProjectMcpServers":true,"enabledMcpjsonServers":["off"]}'
+echo '{"disabledMcpjsonServers":["off"]}' > .claude/settings.json
+runp dis2 on,off
+ok4b=0; loaded on on && notloaded off off && ok4b=1
+if [ $ok4 = 1 ] && [ $ok4b = 1 ]; then ok 4 "disabledMcpjsonServers=[off]（同時 enableAll＋enabled 列 off）：on 載入、off 未啟動；拒絕寫在使用者層或專案層都有效｜off tr：$T4"
+else ng 4 "disabled：同層=$ok4（$S4）專案層拒絕=$ok4b（$(st on off)）｜tr=$(head -c300 <<<"$TRS")"; fi
 
-# 5 互動模式：未核准的專案 server 詢問核准並寫回 .mcp.json（y→approved、N→rejected），之後 -p 依寫回的選擇載入
-newproj inter; project_json a-yes:ay b-no:bn
+# 5 互動模式：未核准的專案 server 詢問核准，寫入 ~/.ommd.json 的 projects.<cwd>（y→enabled、n→disabled），專案內不變；之後 -p 依記錄的選擇載入
+newproj inter; project_json a-yes:ay b-no:bn; cp .mcp.json "$ROOT/mcp-before5.json"
 cat > "$ROOT/pty.py" <<'PY'
 import os, pty, sys, time, select, struct, fcntl, termios
 binp, logf = sys.argv[1], sys.argv[2]; answers = sys.argv[3:]
@@ -177,18 +185,19 @@ PY
 PR=$(timeout 60 python3 -I "$ROOT/pty.py" "$BIN" "$ROOT/out/inter.pty" y n 2>&1 | head -5)
 PTXT=$(tr -d '\r' < "$ROOT/out/inter.pty" | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g')
 QS=$(grep -o "此專案的 .mcp.json 有新的 MCP 伺服器：'[^']*'" <<<"$PTXT" | sed "s/.*：//" | paste -sd,)
-YA=$(jq -r '.mcpServers["a-yes"].approved // false' .mcp.json); NR=$(jq -r '.mcpServers["b-no"].rejected // false' .mcp.json)
+CH=$(jq -c --arg p "$(pwd -P)" '.projects[$p] | [.enabledMcpjsonServers, .disabledMcpjsonServers]' "$HOME/.ommd.json" 2>/dev/null)
+SAME5=$(cmp -s "$ROOT/mcp-before5.json" .mcp.json && [ -z "$(ls -A .claude)" ] && echo 未改 || echo "已改：$(ls -A .claude | paste -sd,)")
 SPI=$(st ay bn)
 runp inter2 a-yes,b-no
 NOTE5=$(grep -c '未核准的 .mcp.json 伺服器未載入' "$ROOT/out/inter2.err")
-if [ "$QS" = "'a-yes','b-no'" ] && [ "$YA" = true ] && [ "$NR" = true ] && loaded a-yes ay && notloaded b-no bn && [ "$NOTE5" = 0 ]; then
-  ok 5 "互動啟動依序詢問 $QS（$PR；「$(grep -m1 '此專案的 .mcp.json' <<<"$PTXT" | cut -c1-60)」）；y→a-yes.approved=true、n→b-no.rejected=true 寫回 .mcp.json；互動後 $SPI；之後 -p：a-yes 載入、b-no 未載入且無未核准提示"
-else ng 5 "互動：詢問=$QS（$PR）a-yes.approved=$YA b-no.rejected=$NR 互動後 $SPI；-p $(st ay bn) 提示=$NOTE5｜pty 尾段：$(tail -c 400 <<<"$PTXT" | tr '\n' ' ')"; fi
+if [ "$QS" = "'a-yes','b-no'" ] && [ "$CH" = '[["a-yes"],["b-no"]]' ] && [ "$SAME5" = 未改 ] && loaded a-yes ay && notloaded b-no bn && [ "$NOTE5" = 0 ]; then
+  ok 5 "互動啟動依序詢問 $QS（$PR；「$(grep -m1 '此專案的 .mcp.json' <<<"$PTXT" | cut -c1-60)」）；~/.ommd.json projects.<cwd> 的 [enabled,disabled]=$CH，專案內檔案 $SAME5；互動後 $SPI；之後 -p：a-yes 載入、b-no 未載入且無未核准提示"
+else ng 5 "互動：詢問=$QS（$PR）~/.ommd.json [enabled,disabled]=$CH 專案內檔案 $SAME5 互動後 $SPI；-p $(st ay bn) 提示=$NOTE5｜pty 尾段：$(tail -c 400 <<<"$PTXT" | tr '\n' ' ')"; fi
 
 # 6 --strict-mcp-config 只用旗標檔；非 strict 時旗標與 scope 合併
 newproj strict
 madd local sloc sloc >/dev/null; project_json sproj:sproj
-echo '{"enableAllProjectMcpServers":true}' > .claude/settings.json
+user_settings '{"enableAllProjectMcpServers":true}'
 jq -n --argjson f "$(srv sflag sflag)" '{mcpServers:{sflag:$f}}' > "$ROOT/flag.json"
 runp strict sloc,sproj,sflag --strict-mcp-config --mcp-config "$ROOT/flag.json"
 S1="$(st sloc sproj sflag)"; okS=0; loaded sflag sflag && notloaded sloc sloc && notloaded sproj sproj && okS=1
@@ -200,16 +209,17 @@ else ng 6 "strict=$okS（$S1）merged=$okM（$(st sloc sproj sflag)）｜tr=$(he
 # 7 deniedMcpServers 對所有 scope 生效（local、project、user）
 newproj denied
 madd local dloc dloc >/dev/null; madd user duser duser >/dev/null; project_json dproj:dproj good:good
-echo '{"enableAllProjectMcpServers":true,"deniedMcpServers":[{"serverName":"dloc"},{"serverName":"dproj"},{"serverName":"duser"}]}' > .claude/settings.json
+user_settings '{"enableAllProjectMcpServers":true}'
+echo '{"deniedMcpServers":[{"serverName":"dloc"},{"serverName":"dproj"},{"serverName":"duser"}]}' > .claude/settings.json
 runp denied dloc,dproj,duser,good
-PRE7=$(jq -r --arg p "$(pwd -P)" '[(.projects[$p].mcpServers.dloc|type)]|join("")' "$HOME/.ommd.json" 2>/dev/null)/$(jq -r '.mcpServers.duser|type' "$HOME/.claude/mcp.json" 2>/dev/null)
+PRE7=$(jq -r --arg p "$(pwd -P)" '[(.projects[$p].mcpServers.dloc|type)]|join("")' "$HOME/.ommd.json" 2>/dev/null)/$(cat "$HOME/.claude.json" "$HOME/.claude/mcp.json" 2>/dev/null | jq -rs '[.[] | .mcpServers.duser? // empty][0] | type')   # 使用者層位置：D-079 起為 ~/.claude.json，之前（v0.9.0）為 ~/.claude/mcp.json
 if [ "$PRE7" = object/object ] && notloaded dloc dloc && notloaded dproj dproj && notloaded duser duser && loaded good good; then ok 7 "前提 dloc／duser 已寫入 local／user 設定（$PRE7）；deniedMcpServers 擋下 local dloc、project dproj、user duser（皆未啟動），good 載入｜dproj tr：$(tr1 dproj)"
 else ng 7 "denied：前提=$PRE7 $(st dloc dproj duser good)｜tr=$(head -c300 <<<"$TRS")"; fi
 
 # 8 同名優先序 local > project > user
 newproj prec
 madd user dup u >/dev/null; madd local dup l >/dev/null; project_json dup:p dup2:p2; madd user dup2 u2 >/dev/null
-echo '{"enableAllProjectMcpServers":true}' > .claude/settings.json
+user_settings '{"enableAllProjectMcpServers":true}'
 runp prec dup,dup2
 if loaded dup l && [ ! -f "$P/spawn-p.log" ] && [ ! -f "$P/spawn-u.log" ] && loaded dup2 p2 && [ ! -f "$P/spawn-u2.log" ]; then
   ok 8 "dup（user/local/project 三處）→ 只啟動 local 定義；dup2（user/project）→ 只啟動 project 定義"

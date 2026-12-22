@@ -37,6 +37,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import backlog  # noqa: E402
 import install_release  # noqa: E402
+import ommd_version  # noqa: E402
 import rc_prior_redo  # noqa: E402
 import release_notes  # noqa: E402
 
@@ -189,12 +190,13 @@ def build(tag, repo, state):
     if not line_slot and release_notes.parse(tag)[1] is None:   # 正式版：主執行檔應是 GitHub Release 的正式版 asset
         asset = f"ommd-{tag}-{install_release.TRIPLE}.tar.gz"
         url = f"https://github.com/{install_release.REPO}/releases/download/{tag}/{asset}"
-        pkg = str(dep.get("version") or "").split(" ")[0] or install_release.PKG
+        want = ommd_version.like(str(dep.get("version") or ""), tag[1:])   # 正式版 asset 與同線 rc 同格式（REBRAND-version-check）
+        want = want or ommd_version.expected(tag[1:])
         if str(dep.get("semver", "")) == tag[1:]:
             install = (f"本機主執行檔已換成正式版 {binpath}（{dep.get('version', '?')}；來源 GitHub Release {tag} 的 {asset}，"
                        f"已驗 sha256／attestation）")
         else:
-            install = (f"正式版 asset {url}（--version 為 {pkg} {tag[1:]}）；本機 {binpath} 目前仍是 {dep.get('version', '?')}，"
+            install = (f"正式版 asset {url}（--version 為 {want}）；本機 {binpath} 目前仍是 {dep.get('version', '?')}，"
                        f"推進器規則 1g（scripts/py/install_release.py）驗證後換成正式版")
     text = (
         f"【版本更新】{release_notes.title(tag)}（部署 {dhash}，執行檔 {dep.get('version', '?')}，tag {'、'.join(tags)}），任務 {'、'.join(ids) or '無'}"

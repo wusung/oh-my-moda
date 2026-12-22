@@ -1,176 +1,193 @@
 #!/usr/bin/env bash
-# 驗收腳本 SA-201（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-201-paste-collapse.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# 注記：本端點模型回 HTTP 402（錢包餘額不足），任何需要模型處理輸入並回應的條件（AC-201-03/04/06/07）不可觸達，標 SKIP（與 SA-200 先例一致）。AC-201-10 cargo test 為 platform 測試，標 SKIP。
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
-MODEL="NVIDIA-Nemotron-3-Super-120B-A12B"
-export ENV_PY="/home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py"
-
-# 短時 pty 驅動：送入輸入後只讀取 $2 秒的客戶端輸出（不等模型回應，避免端點 402 卡住），用於判斷輸入框佔位符/拆分行為。
-drive_short() {
-  BIN="$BIN" MODEL="$MODEL" timeout "$3" python3 -I - "$1" "$2" <<'PYEOF' 2>&1
-import fcntl, os, pty, select, subprocess, sys, time
-bin = os.environ["BIN"]; model = os.environ["MODEL"]
-data = sys.argv[1].encode("utf-8")
-hold = float(sys.argv[2])
-master, slave = pty.openpty()
-env = dict(os.environ)
-p = subprocess.Popen(["python3","-I",os.environ["ENV_PY"],"ommd","--model",model,"--permission-prompts","auto"],
-                     stdin=slave, stdout=slave, stderr=slave, close_fds=True, env=env)
-os.close(slave)
-fcntl.fcntl(master, fcntl.F_SETFL, fcntl.fcntl(master, fcntl.F_GETFL) | os.O_NONBLOCK)
-os.write(master, data)
-out = b""; deadline = time.time() + hold
-while time.time() < deadline:
-    r, _, _ = select.select([master], [], [], 0.2)
-    if r:
+# 驗收腳本 SA-201（REQ：docs/requirements/sa/REQ-201-paste-collapse.md AC-201-01～10）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+# 2026-12-22 改版（v0.8.0-rc.17 重驗）：原本需要真實模型而 SKIP 的 AC-201-03／04／06／07 全部改以 127.0.0.1 stub 實測；不再讀金鑰檔。
+#   PTY 160x40 驅動；「模型收到什麼」以 stub 收到的請求內容為準。AC-201-10 是編譯測試，黑箱無法跑，由驗收檔引用 CI 結果。約 30 秒。
+# 2026-12-22 依 PM 裁決（4dc3cb669）調整：AC-201-01 加驗「按 Enter 之前 stub 沒有收到請求」（1-enter）；
+#   AC-201-08 的 transcript 改為須保留貼上全文（供續接），log、遙測等其他檔案仍不得含貼上內容（8-transcript）。
+set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
+for c in python3 git tmux; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
+for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+unset TMUX SSL_CERT_FILE SSL_CERT_DIR HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
+export HOME="$SB/SA-201-home"; mkdir -p "$HOME"
+ROOT="$SB/acc-SA-201-$$"; mkdir -p "$ROOT" || exit 2
+cat > "$ROOT/t.py" <<'PY'
+# ---- 共用：127.0.0.1 stub（base URL 路徑 /<tag> 分情境）、非互動執行、tmux 120x40 真 TTY 互動 ----
+import http.server, json, os, re, subprocess, sys, threading, time
+from concurrent.futures import ThreadPoolExecutor
+ROOT, BIN = sys.argv[1:3]; FAIL = []; REQS = {}; ANSWER = {}; LOCK = threading.Lock()
+def one(s, n=300): return re.sub(r"\s+", " ", str(s)).strip()[:n]
+def check(i, cond, good, bad=None):
+    print("%s %s %s" % ("PASS" if cond else "FAIL", i, one(good if cond else (bad or good), 700)), flush=True)
+    if not cond: FAIL.append(i)
+def info(i, s): print("INFO %s %s" % (i, one(s, 700)), flush=True)
+def text_of(c):
+    if isinstance(c, str): return c
+    if isinstance(c, dict): return c.get("text") or text_of(c.get("content") or "")
+    return "\n".join(text_of(x) for x in c or [])
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _json(self, obj, code=200):
+        b = json.dumps(obj).encode(); self.send_response(code); self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self._json({"data": [{"id": "moda", "type": "model", "display_name": "moda"}], "has_more": False})
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}"; req = json.loads(raw); tag = self.path.split("/")[1]
+        if "count_tokens" in self.path: return self._json({"input_tokens": 1})
+        msgs = req.get("messages") or []; rec = {"t": time.time(), "done": None, "req": req, "raw": raw.decode("utf-8", "replace"), "system": text_of(req.get("system")),
+            "tools": [t.get("name") for t in req.get("tools") or []], "last": text_of(msgs[-1].get("content")) if msgs else "", "first": text_of(msgs[0].get("content")) if msgs else "",
+            "results": [b for b in (msgs[-1].get("content") if msgs and isinstance(msgs[-1].get("content"), list) else []) if isinstance(b, dict) and b.get("type") == "tool_result"]}
+        with LOCK: REQS.setdefault(tag, []).append(rec)
+        t = {"text": "allow"} if "permission classifier" in rec["raw"] and not getattr(ANSWER.get(tag), "cls", False) else ANSWER.get(tag, lambda r: {"text": "STUB-DONE"})(rec)
+        time.sleep(t.get("delay", 0)); rec["done"] = time.time()
+        blk = {"type": "tool_use", "id": "toolu_%d" % time.time_ns(), "name": t["tool"], "input": t["input"]} if "tool" in t else {"type": "text", "text": t["text"]}
+        stop = "tool_use" if "tool" in t else "end_turn"; model = req.get("model") or "moda"; mid = "msg_%d" % time.time_ns()
         try:
-            d = os.read(master, 65536)
-        except OSError:
-            break
-        if not d:
-            break
-        out += d
-    if p.poll() is not None:
-        time.sleep(0.3)
-        break
-try:
-    p.terminate(); p.wait(timeout=5)
-except Exception:
-    try:
-        p.kill()
-    except Exception:
-        pass
-sys.stdout.buffer.write(out)
-sys.stdout.buffer.write(b"\n---SHORT-END---\n")
-PYEOF
-}
-
-# 長時 pty：送入輸入並讀至 session 結束（/exit），用於 --print 類非模型依賴及較穩定條件。
-drive_exit() {
-  BIN="$BIN" MODEL="$MODEL" timeout 40 python3 -I - <<'PYEOF' 2>&1
-import fcntl, os, pty, select, subprocess, sys, time
-bin = os.environ["BIN"]; model = os.environ["MODEL"]
-master, slave = pty.openpty()
-env = dict(os.environ)
-p = subprocess.Popen(["python3","-I",os.environ["ENV_PY"],"ommd","--model",model,"--permission-prompts","auto"],
-                     stdin=slave, stdout=slave, stderr=slave, close_fds=True, env=env)
-os.close(slave)
-fcntl.fcntl(master, fcntl.F_SETFL, fcntl.fcntl(master, fcntl.F_GETFL) | os.O_NONBLOCK)
-os.write(master, b"/exit\n")
-out = b""; deadline = time.time() + 30
-while time.time() < deadline:
-    r, _, _ = select.select([master], [], [], 0.3)
-    if r:
-        try:
-            d = os.read(master, 65536)
-        except OSError:
-            break
-        if not d:
-            break
-        out += d
-    if p.poll() is not None:
-        time.sleep(0.4)
-        break
-try:
-    p.terminate(); p.wait(timeout=5)
-except Exception:
-    try:
-        p.kill()
-    except Exception:
-        pass
-sys.stdout.buffer.write(out)
-sys.stdout.buffer.write(b"\n---EXIT-END---\n")
-PYEOF
-}
-
-plain() { printf '%s\n' "$1" | sed 's/\x1b\[[0-9;]*[a-zA-Z]//g; s/\r//g'; }
-
-echo "=== SA-201 paste collapse 驗收（bin=$BIN 沙盒=$SB）==="
-
-# AC-201-01：pty bracketed paste 10 行 → 輸入框應顯示 [Pasted text #1 +10 lines]，不得拆成多次提交
-ten=$(printf 'paste line %s\n' $(seq 1 10))
-bracketed=$'\x1b[200~'"$ten"$'\x1b[201~'
-out=$(drive_short "$bracketed" 8 10)
-plain_out=$(plain "$out")
-n_paste=$(printf '%s\n' "$plain_out" | grep -c '\[Pasted text' || true)
-n_prompt=$(printf '%s\n' "$plain_out" | grep -c '^> ' || true)
-if [ "$n_paste" -ge 1 ]; then
-  ok 1 "輸入框出現貼上佔位符 [Pasted text ...]（計數 n=$n_paste）"
-elif [ "$n_prompt" -gt 1 ]; then
-  ng 1 "未出現貼上佔位符，且出現 $n_prompt 個輸入提示（多行貼上被拆成多次提交，違反 FR-201-02）"
-else
-  ng 1 "未觀察到貼上佔位符，亦無明確多次提示（n_paste=$n_paste n_prompt=$n_prompt；端點 HTTP 402 可能干擾觀察）"
-fi
-printf '%s\n' "$plain_out" | grep -m3 'Pasted text\|^> ' | head -3
-
-# AC-201-02：paste 1 行 100 字元（低於 3 行／800 字元閾值）→ 不折疊，原樣進入輸入框
-h100=$(printf 'x%.0s' $(seq 1 100))
-out=$(drive_short "$h100" 6 8)
-plain_out=$(plain "$out")
-if printf '%s\n' "$plain_out" | grep -qF "$h100" && ! printf '%s\n' "$plain_out" | grep -q '\[Pasted text'; then
-  ok 2 "1 行 100 字元未折疊，原樣出現在輸入框（無 [Pasted text）"
-else
-  ng 2 "1 行 100 字元未原樣進入輸入框或被誤折疊"
-fi
-printf '%s\n' "$plain_out" | head -3
-
-# AC-201-03：貼上於佔位符後輸入其他文字並提交 → 模型收到「完整貼上內容＋該文字」
-skip 3 "需模型端點正常處理並回應（本端點 HTTP 402），不可觸達"
-
-# AC-201-04：刪除佔位符 → 整段消失，提交內容不含該段
-skip 4 "佔位符本身未實作（見 AC-201-01 FAIL），無佔位符可刪，條件前提不成立"
-
-# AC-201-05：非 bracketed paste 5 行（>3 行）→ 應僅提交一次、內含全部 5 行
-five=$(printf 'line %s\n' $(seq 1 5))
-out=$(drive_short "$five" 6 8)
-plain_out=$(plain "$out")
-n_prompt=$(printf '%s\n' "$plain_out" | grep -c '^> ' || true)
-if [ "$n_prompt" -le 1 ]; then
-  ok 5 "非 bracketed 5 行未拆成多次提交（輸入提示次數 n=$n_prompt）"
-else
-  ng 5 "非 bracketed 5 行被拆成 $n_prompt 次提交（違反 FR-201-02 不得拆分多行貼上）"
-fi
-printf '%s\n' "$plain_out" | grep -m3 '^> ' | head -3
-
-# AC-201-06：快取遺失 → 一般 prompt 移除佔位符並通知；`/` 命令情境取消提交
-skip 6 "需模型端點正常與 paste-cache 狀態操作（本端點 HTTP 402），不可觸達"
-
-# AC-201-07：貼上含零寬字元（U+200B）→ 提交內容不含 U+200B
-skip 7 "需模型端點正常處理並回應（本端點 HTTP 402），不可觸達"
-
-# AC-201-08：paste cache 檔案權限 0600；目錄 0700；transcript 不出現貼上全文（僅佔位符與參照）
-cache_dir=~/.moda/paste-cache
-if [ -d "$cache_dir" ]; then
-  dmode=$(stat -c %a "$cache_dir")
-  f=$(find "$cache_dir" -type f | head -1)
-  if [ -n "$f" ]; then
-    fmode=$(stat -c %a "$f")
-  else
-    fmode="n/a"
-  fi
-  if [ "$dmode" = "700" ] && [ "$fmode" = "600" ]; then
-    ok 8 "paste-cache 目錄 $dmode、檔案 $fmode（符合 FR-201-05/NFR-201-01）"
-  else
-    ng 8 "paste-cache 權限：目錄=$dmode 檔案=$fmode（預期 700/600）"
-  fi
-else
-  ng 8 "paste-cache 目錄不存在（$cache_dir）"
-fi
-
-# AC-201-09：--print 與非 TTY 行為與現版一致，不新增 ●／⎿／ANSI 渲染字元
-out9=$(timeout 60 "$BIN" --model "$MODEL" --permission-mode bypassPermissions -p "plain text line" </dev/null 2>&1 | head -200)
-if printf '%s\n' "$out9" | grep -qF '●' || printf '%s\n' "$out9" | grep -qF '⎿' || printf '%s\n' "$out9" | grep -q $'\x1b'; then
-  ng 9 "--print 輸出含 ●、⎿ 或 ANSI 轉義字元"
-  printf '%s\n' "$out9" | head -5
-else
-  ok 9 "--print 輸出無 ●、⎿ 或 ANSI 轉義字元（純文本/錯誤訊息）"
-fi
-
-# AC-201-10：cargo test --workspace 全綠（platform 編譯測試，不在 QA 黑箱驗收範圍）
-skip 10 "cargo test --workspace 為 platform 編譯測試，不在 QA 黑箱驗收範圍"
-
-echo "=== 結束（fail=$fail）==="
-exit $fail
+            if self.path.endswith("/chat/completions"): return self._json({"id": mid, "object": "chat.completion", "model": model, "choices": [{"index": 0, "message": {"role": "assistant", "content": t.get("text", "")}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}})
+            if not req.get("stream"): return self._json({"id": mid, "type": "message", "role": "assistant", "model": model, "content": [blk], "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
+            st, de = (dict(blk, input={}), {"type": "input_json_delta", "partial_json": json.dumps(blk["input"])}) if "tool" in t else ({"type": "text", "text": ""}, {"type": "text_delta", "text": blk["text"]})
+            body = b"".join(("event: %s\ndata: %s\n\n" % (e, json.dumps(dict(d, type=e)))).encode() for e, d in [
+                ("message_start", {"message": {"id": mid, "type": "message", "role": "assistant", "model": model, "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 0}}}),
+                ("content_block_start", {"index": 0, "content_block": st}), ("content_block_delta", {"index": 0, "delta": de}), ("content_block_stop", {"index": 0}),
+                ("message_delta", {"delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 1}}), ("message_stop", {})])
+            self.send_response(200); self.send_header("content-type", "text/event-stream"); self.send_header("content-length", str(len(body))); self.end_headers(); self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError): pass
+S = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); S.daemon_threads = True; threading.Thread(target=S.serve_forever, daemon=True).start()
+URL = "http://127.0.0.1:%d" % S.server_address[1]
+def put(p, s, mode=None):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w") as f: f.write(s if isinstance(s, str) else json.dumps(s))
+    if mode: os.chmod(p, mode)
+def get(p):
+    try: return open(p, encoding="utf-8", errors="replace").read()
+    except OSError: return ""
+def jget(p):
+    try: return json.loads(get(p))
+    except ValueError: return None
+def git(d, *a): subprocess.run(["git", "-C", d, "-c", "user.name=qa", "-c", "user.email=qa@sandbox.invalid", "-c", "commit.gpgsign=false", *a], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+class Case:
+    """一個情境：獨立假 HOME（<tag>/home）與 git 專案（<tag>/proj）。"""
+    def __init__(s, tag, settings=None, answer=None, env=None):
+        s.tag = tag; s.home = "%s/%s/home" % (ROOT, tag); s.proj = "%s/%s/proj" % (ROOT, tag)
+        os.makedirs(s.home + "/.ommd"); os.makedirs(s.proj); REQS[tag] = []
+        if answer: ANSWER[tag] = answer
+        if settings is not None: put(s.home + "/.ommd/settings.json", settings)
+        git(s.proj, "init", "-q", "-b", "main"); put(s.proj + "/README", "base\n"); git(s.proj, "add", "README"); git(s.proj, "commit", "-qm", "init")
+        s.env = dict(os.environ, HOME=s.home, OMMD_BASE_URL=URL + "/" + tag, OMMD_API_KEY="qa-" + os.urandom(8).hex(), OMMD_MODEL="moda", LANG="C.UTF-8", LC_ALL="C.UTF-8", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1", GIT_CONFIG_NOSYSTEM="1", **(env or {}))
+    @property
+    def reqs(s): return REQS[s.tag]
+    def run(s, *a, t=60):
+        p = subprocess.run(["timeout", str(t), BIN, *a], cwd=s.proj, env=s.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        s.rc, s.out, s.err = p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace"); return s
+    def tm(s, *a): return subprocess.run(["tmux", "-u", "-S", ROOT + "/t.sock", "-f", "/dev/null", *a], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
+    def tui(s, *a):
+        ev = [x for k in s.env if k.startswith(("HOME", "OMMD_", "LANG", "LC_ALL", "PATH", "SSL_CERT", "NO_PROXY", "no_proxy", "GIT_CONFIG")) for x in ("-e", "%s=%s" % (k, s.env[k]))]
+        with LOCK: s.tm("new-session", "-d", "-s", s.tag, "-x", "120", "-y", "40", "-c", s.proj, *ev, "timeout", "150", BIN, *a, ";", "set-option", "-g", "remain-on-exit", "on")
+        return s
+    def hist(s): return s.tm("capture-pane", "-p", "-J", "-S", "-", "-t", s.tag)
+    def key(s, text): s.tm("send-keys", "-t", s.tag, "-l", text); time.sleep(0.3); s.tm("send-keys", "-t", s.tag, "Enter"); return time.time()
+    def wait(s, rx, t=20):
+        end = time.time() + t
+        while time.time() < end:
+            if re.search(rx, s.hist(), re.M): return time.time()
+            time.sleep(0.15)
+        return None
+    def wreq(s, f, t=20):
+        end = time.time() + t
+        while time.time() < end:
+            r = [x for x in list(s.reqs) if f(x)]
+            if r: return r
+            time.sleep(0.1)
+        return []
+PROMPT = r"^\s*[>❯]"
+def par(fns, n=4):
+    with ThreadPoolExecutor(n) as ex: return [f.result() for f in [ex.submit(f) for f in fns]]
+def finish(): print("  產物：" + ROOT); sys.stdout.flush(); os._exit(1 if FAIL else 0)
+print("  ROOT=%s；%s" % (ROOT, one(subprocess.run(["timeout", "30", BIN, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE).stdout.decode())), flush=True)
+import fcntl, pty, select, stat, struct, termios
+PS, PE = "\x1b[200~", "\x1b[201~"
+class T:
+    """PTY 會話"""
+    def __init__(s, tag, *args, case=None):
+        s.c = case or Case(tag); m, sl = pty.openpty(); fcntl.ioctl(sl, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0)); s.m = m; s.raw = bytearray(); s.n0 = len(s.c.reqs)
+        s.p = subprocess.Popen(["timeout", "60", BIN, *args], stdin=sl, stdout=sl, stderr=sl, close_fds=True, start_new_session=True, cwd=s.c.proj, env=dict(s.c.env, TERM="xterm-256color")); os.close(sl); s.pump(3)
+    def pump(s, t, until=None):
+        a = len(s.raw); e = time.time() + t
+        while time.time() < e:
+            if select.select([s.m], [], [], .05)[0]:
+                try: s.raw.extend(os.read(s.m, 65536))
+                except OSError: return False
+            if until and until in s.raw[a:]: return True
+        return False
+    def w(s, t, wait=.3): os.write(s.m, t.encode()); s.pump(wait)
+    def enter(s, t=8): os.write(s.m, b"\r"); hit = s.pump(t, b"STUB-DONE"); s.pump(1); return hit
+    def scr(s): return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", bytes(s.raw).decode("utf-8", "replace")).replace("\r", "")
+    def end(s):
+        s.w("/exit"); os.write(s.m, b"\r"); e = time.time() + 6
+        while s.p.poll() is None and time.time() < e: s.pump(.2)
+        if s.p.poll() is None: s.p.terminate()
+        put("%s/%s.screen" % (ROOT, s.c.tag), s.scr()); return s
+    def got(s): return [r["last"] for r in s.c.reqs[s.n0:]]   # 模型收到的內容（每個請求一筆）
+def hold(s): return re.findall(r"\[Pasted text #\d+ \+\d+ lines\]", s)
+def lines(p, n): return "\n".join("%s %d" % (p, i) for i in range(1, n + 1))
+def cachefiles(c): d = c.home + "/.moda/paste-cache"; return [d + "/" + f for f in sorted(os.listdir(d))] if os.path.isdir(d) else []
+def a1():
+    t = T("a1"); x = lines("paste line", 10); t.w(PS + x + PE, 1.5); before = t.scr(); n = len(t.got()); t.enter(); t.end(); g = t.got()
+    return [("1", "[Pasted text #1 +10 lines]" in t.scr() and len(g) == 1 and x in g[0] and "[Pasted text" not in g[0], "bracketed paste 10 行 → 佔位符 %s（按 Enter 前就顯示=%s）；模型請求 %d 次（按 Enter 前 %d 次）；內容「%s」" % (sorted(set(hold(t.scr()))), bool(hold(before)), len(g), n, one(g[0] if g else "", 160))),
+            ("1-enter", bool(hold(before)) and n == 0, "貼上後 1.5 秒、還沒按 Enter：顯示佔位符=%s、stub 已收到 %d 個請求（須為 0）" % (bool(hold(before)), n))]
+def a2():
+    out = []
+    for tag, wrap in (("a2-bracketed", True), ("a2-plain", False)):
+        t = T(tag); x = "x" * 100; t.w(PS + x + PE if wrap else x, .8); t.enter(); t.end(); g = t.got()
+        out.append(("2-" + tag[3:], not hold(t.scr()) and x in t.scr().replace("\n", "") and [i.strip() for i in g] == [x], "1 行 100 字元（%s）→ 佔位符 %s；模型收到 %d 則、內容相同=%s" % ("bracketed" if wrap else "無標記", hold(t.scr()) or "無", len(g), [i.strip() for i in g] == [x])))
+    return out
+def a3():
+    t = T("a3"); x = lines("body", 10); t.w("BEFORE " + PS + x + PE + " AFTER-TEXT", 1); t.enter(); t.end(); g = t.got()
+    return [("3-oneblock", len(g) == 1 and ("BEFORE " + x + " AFTER-TEXT") in g[0] and "[Pasted text" not in g[0], "前文、貼上、後文在同一批資料到達 → 模型請求 %d 次，內容「%s」" % (len(g), one(g[0] if g else "", 200)))]
+def a3t():   # 真實操作順序：貼上 → 停 1 秒 → 打字 → Enter
+    t = T("a3t"); x = lines("body", 10); t.w(PS + x + PE, 1.2); n = len(t.got()); t.w("AFTER-TEXT", .5); t.enter(); t.end(); g = t.got()
+    return [("3-typed", len(g) == 1 and x in g[0] and "AFTER-TEXT" in g[0] and "[Pasted text" not in g[0], "貼上後停 1 秒再打 AFTER-TEXT、按 Enter → 打字前已送出 %d 則；模型請求共 %d 次，依序「%s」（規格：1 次，含貼上全文＋該文字）" % (n, len(g), " ／ ".join(one(i.split("STUB-DONE")[-1], 150) for i in g)))]
+def a4():
+    out = []
+    for nm, key in (("ctrl-u", "\x15"), ("ctrl-w", "\x17"), ("backspace", "\x7f")):
+        t = T("a4-" + nm); x = lines("SECRETBODY", 10); t.w(PS + x + PE, 1.2); shown = bool(hold(t.scr())); n = len(t.got()); t.w(key, .6); t.w("KEEP", .4); t.enter(); t.end(); g = t.got()
+        out.append(("4-" + nm, shown and n == 0 and len(g) == 1 and "SECRETBODY" not in g[0] and "[Pasted text" not in g[0] and "KEEP" in g[0], "貼上後按 %s 再輸入 KEEP 送出：按鍵前顯示佔位符=%s、已送出 %d 則；模型收到 %d 則「%s」" % (nm, shown, n, len(g), " ／ ".join(one(i.split("STUB-DONE")[-1], 110) for i in g))))
+    return out
+def a5():
+    t = T("a5"); x = lines("line", 5); os.write(t.m, (x + "\n").encode()); t.pump(8, b"STUB-DONE"); t.pump(3); t.end(); g = t.got()
+    return [("5", len(g) == 1 and x in g[0], "無標記貼上 5 行 → 模型請求 %d 次，內容「%s」" % (len(g), one(" / ".join(g), 200)))]
+def a6():
+    out = []
+    c = Case("a6"); sid = "11111111-2222-4333-8444-555555555555"; t = T("a6", "--session-id", sid, case=c); x = lines("cached", 10); t.w(PS + x + PE, 1); t.enter(); t.end(); fs = cachefiles(c)
+    for f in fs: os.rename(f, c.home + "/moved-" + os.path.basename(f)[:8])
+    u = T("a6", "--resume", sid, case=c); u.w("[Pasted text #1 +10 lines] tail-words"); u.enter(); g = u.got(); n = len(u.got())
+    out.append(("6-text", len(fs) == 1 and len(g) == 1 and g[0].rstrip().endswith("tail-words") and "[Pasted text" not in g[0].split("STUB-DONE")[-1] and "paste cache lost" in u.scr(), "刪除 %d 個快取檔後送「佔位符＋文字」→ 模型收到「%s」；通知「%s」" % (len(fs), one(g[0].split("STUB-DONE")[-1] if g else "", 120), one("".join(re.findall(r"ommd: notice: paste cache[^\n]*", u.scr())), 160))))
+    a = len(u.raw); u.w("/copy [Pasted text #1 +10 lines]"); u.enter(3); s = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", bytes(u.raw[a:]).decode("utf-8", "replace")).replace("\r", ""); m = len(u.got())
+    after = s.split("/copy [Pasted text #1 +10 lines]", 1)[-1]
+    out.append(("6-slash", m == n and re.search(r"cancel|取消", s, re.I) and "[Pasted text #1 +10 lines]" in after, "`/` 命令含遺失的佔位符 → 模型請求增加 %d 次；畫面「%s」（規格：取消提交，輸入框保留原文）" % (m - n, one(s, 300)))); u.end()
+    return out
+def a7():
+    t = T("a7"); t.w(PS + "ze\u200bro\u200b wid\u200bth" + PE, .8); t.enter(); t.end(); g = t.got()
+    v = T("a7b"); x = "\n".join("z\u200bw %d" % i for i in range(1, 7)); v.w(PS + x + PE, 1); v.enter(); v.end(); h = v.got()
+    return [("7", len(g) == 1 and g[0].strip() == "zero width" and len(h) == 1 and "\u200b" not in h[0] and "zw 6" in h[0], "含 U+200B 的貼上：短 → 模型收到 %s；6 行 → 含 U+200B=%s" % (ascii(g), "\\u200b" in ascii(h)))]
+def a8():
+    c = Case("a8"); t = T("a8", "--session-id", "99999999-2222-4333-8444-555555555555", case=c); x = lines("TRANSCRIPT-BODY", 10); t.w(PS + x + PE, 1); t.enter(); t.end(); fs = cachefiles(c); d = c.home + "/.moda/paste-cache"
+    dm = "%o" % stat.S_IMODE(os.stat(d).st_mode) if os.path.isdir(d) else "無"; fm = ["%o" % stat.S_IMODE(os.stat(f).st_mode) for f in fs]
+    leak = []; tr = lambda x: x.endswith(".messages.jsonl")
+    for r, _, names in os.walk(c.home):
+        for f in names:
+            p = os.path.join(r, f)
+            if p in fs: continue
+            b = get(p)
+            if "TRANSCRIPT-BODY 7" in b: leak.append(os.path.relpath(p, c.home))
+    return [("8-mode", dm == "700" and fm == ["600"], "paste-cache 目錄 %s、檔案 %s" % (dm, fm)), ("8-transcript", any(tr(x) for x in leak) and not [x for x in leak if not tr(x)], "transcript 保留貼上全文=%s；transcript 與快取以外（log、遙測等）含貼上內容的檔案 %s" % ([x for x in leak if tr(x)] or "無", [x for x in leak if not tr(x)] or "無"))]
+def a9():
+    c = Case("a9"); c.run("-p", "plain text line"); o = c.out; d = Case("a9b"); x = lines("pipe", 10)
+    p = subprocess.run(["timeout", "40", BIN, "-p"], cwd=d.proj, env=d.env, input=x.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE); po = p.stdout.decode("utf-8", "replace"); g = [r["last"] for r in d.reqs]
+    return [("9", c.rc == 0 and o.strip() == "STUB-DONE" and p.returncode == 0 and po.strip() == "STUB-DONE" and len(g) == 1 and x in g[0] and not re.search("[●⎿\x1b]", o + po), "-p：stdout「%s」；stdin 送 10 行：模型請求 %d 次、含全部內容=%s、stdout「%s」" % (one(o), len(g), bool(g) and x in g[0], one(po)))]
+for r in par([a1, a2, a3, a3t, a4, a5, a6, a7, a8, a9], 8):
+    for i, cond, msg in r: check(i, cond, msg)
+finish()
+PY
+timeout 200 python3 -I "$ROOT/t.py" "$ROOT" "$BIN" </dev/null; rc=$?
+tmux -S "$ROOT/t.sock" kill-server 2>/dev/null
+exit $rc

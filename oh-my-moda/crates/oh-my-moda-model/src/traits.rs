@@ -5,6 +5,14 @@ use serde_json::Value;
 use std::pin::Pin;
 use std::sync::Arc;
 
+/// Longest tool name each endpoint type accepts (REQ-287 NFR-287-03, OQ-3).
+pub mod tool_name_limit {
+    /// Anthropic Messages (`/v1/messages`).
+    pub const ANTHROPIC_MESSAGES: usize = 128;
+    /// moda／OpenAI compatible (`/chat/completions`).
+    pub const OPENAI_COMPATIBLE: usize = 64;
+}
+
 /// The trait that defines the interface for a model.
 #[async_trait]
 pub trait Model: Send + Sync {
@@ -71,11 +79,22 @@ pub trait Model: Send + Sync {
         None
     }
 
+    /// 回傳「fallback 鏈還有下一個模型」的複本：5xx／overloaded 只重試 2 次就交還呼叫端切換
+    /// （FR-168-24）。`None` 表示實作本身不重試，呼叫端照用原實例。
+    fn with_fallback_next(&self) -> Option<Arc<dyn Model>> {
+        None
+    }
+
     /// The model name this instance sends in requests, if known.
     ///
     /// Used only for notices and error messages; never for authorization.
     fn model_name(&self) -> Option<String> {
         None
+    }
+
+    /// Longest tool name accepted by the endpoint type this model sends to.
+    fn max_tool_name_len(&self) -> usize {
+        tool_name_limit::OPENAI_COMPATIBLE
     }
 
     /// 模型端點 base URL（供 model_limits 快取查閱；同步，不發網路請求）。

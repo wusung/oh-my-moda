@@ -16,3 +16,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-22）：** 採 Scope 1：被略過的封存 backport 一律印可見的 BPSKIP 行（--plan-picks、出版 log、--seal 時預警）；Scope 2 只做風險評估、不在本 PR 實作。已派背景修正，分支 `pr/backport-silent-skip`，PR 開出後寫 Done。
+
+**Done：** PR #614（pr/backport-silent-skip，POLICY auto，由流程審查合併）：被略過的封存 backport 一律記 BPSKIP（TaskID 鍵與 sha 鍵；原因「已在本線基底」或「不在本線待挑」），`--plan-picks` 明細與 release-last.log 可見，`--seal` 時預警；不擋出版、不改採用行為。實測 `--plan-picks 0.10.0` 已列 `BPSKIP SA-043-backport-v0.10.0 不採用：任務合併已在本線基底`。release-e2e F4b 10 項，E2E PASS 467。Scope 2 評估不採預設自動採用：可能重複帶入已由載具帶入的修正、forward-merge 後再 cherry-pick 衝突、清單追不到；若要做應另加明確登記旗標（例如 `--seal --line-fix`）由 lead 決定。（coordinator 2026-12-22）

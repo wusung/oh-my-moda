@@ -125,7 +125,7 @@ async fn hook_deny_tool_result_is_error() {
         "PreToolUse".to_string(),
         vec![HookMatcher {
             matcher: "*".to_string(),
-            hooks: vec![HookCommand { kind: "command".to_string(), command: "echo blocked >&2; exit 2".to_string() }],
+            hooks: vec![HookCommand { kind: "command".to_string(), command: "echo blocked >&2; exit 2".to_string(), ..Default::default() }],
         }],
     );
     let (results, calls) = run_and_collect("bash", settings).await;
@@ -133,6 +133,21 @@ async fn hook_deny_tool_result_is_error() {
     assert_eq!(calls, 0, "hook-denied tool must not execute");
     assert_eq!(r["is_error"], json!(true), "hook deny must mark is_error: {r}");
     assert!(r["content"].as_str().unwrap().starts_with("Hook denied tool bash"), "message text unchanged: {r}");
+}
+
+/// D-112（AC-004-05 b）：PreToolUse hook 逾時不阻擋，工具照常執行。
+#[tokio::test]
+async fn timed_out_hook_does_not_block_tool() {
+    let mut settings = base_settings(PermissionMode::BypassPermissions, PermissionPrompts::Auto);
+    settings.hooks = serde_json::from_value(json!({
+        "PreToolUse": [{"hooks": [{"type": "command", "command": "sleep 5; exit 2", "timeout": 1}]}]
+    }))
+    .unwrap();
+    let start = std::time::Instant::now();
+    let (results, calls) = run_and_collect("bash", settings).await;
+    assert!(start.elapsed() < std::time::Duration::from_secs(4), "{:?}", start.elapsed());
+    assert_eq!(calls, 1, "tool must execute after the hook timed out");
+    assert_eq!(only_result(&results)["is_error"], json!(false));
 }
 
 #[tokio::test]

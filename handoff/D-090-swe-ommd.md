@@ -42,4 +42,37 @@
 
 ## Reply
 
-REPLY-PENDING-D090（待 swe-ommd 填寫）
+Commit：9927123371c3f745f2c4da8685567ce0c236863f
+Lint 末行：MODULE-LINT OK 523
+Step 3 自查：傳入 `&[&str]`；`Set` 內為 `String`；測試兩邊型別皆為 `StatuslineAction`；`StatuslineAction` 與 `parse` 均為 `pub(super)`，`slash_commands.rs` 可存取；無未使用 import。
+未完成步驟與原因：無。全部步驟（1-6）均已完成；不 push、不 cargo、不開 PR（試跑，依交接單規定）。
+
+## 退回修正 1（OMMD-WATCH，2026-12-22）
+
+代跑 `cargo check -p oh-my-moda-agent --tests` 對 992712337 失敗（rc=101，6 個錯誤，兩個原因）：
+
+```
+error[E0433]: cannot find type `StatuslineAction` in this scope
+   --> crates/oh-my-moda-agent/src/slash_commands.rs:570:13（577、582 同）
+help: consider importing this enum
+  1 + use crate::slash_commands::statusline_args::StatuslineAction;
+
+error[E0308]: mismatched types
+  --> crates/oh-my-moda-agent/src/slash_commands/statusline_args.rs:25:52（63、73 同）
+25 |             if parts.len() == 2 && matches!(first, "delete" | "clear" | "remove") =>
+   |                                             -----  ^^^^^^^^ expected `&&str`, found `&str`
+help: consider dereferencing: matches!(*first, "delete" | "clear" | "remove")
+```
+
+只做以下三處，其他不動（程式碼路徑同「背景」所列的 src 目錄）：
+1. `slash_commands.rs`：在檔首 use 區加 `use self::statusline_args::StatuslineAction;`。
+2. `slash_commands/statusline_args.rs`：`matches!(first, …)` 改為 `matches!(*first, …)`。
+3. `slash_commands/statusline_args/tests.rs`：刪除 `set_preserves_internal_spaces`（與 `multi_word_set_joins_with_single_space` 重複，且名稱與內容不符），改為測試單一非關鍵字：`parse(&["/statusline", "branch"])` → `Set("branch".to_string())`，函式名 `single_word_description_is_set`。
+
+完成後重跑 Step 4 的 lint，末行 OK 才 commit（新 commit，不 amend，訊息 `D-090: 修正編譯錯誤（試跑）`），再用 Edit 把下一行換成新 commit hash 與 lint 末行。一樣不跑 cargo。
+
+REPLY-PENDING-D090-FIX1（待 swe-ommd 填寫）
+
+Commit：f2e0dbc62883dc2e75f10dbe060fd92d026b3d83
+Lint 末行：MODULE-LINT OK 523
+三處修正：1）slash_commands.rs 加 `use self::statusline_args::StatuslineAction;`；2）statusline_args.rs `matches!(first, …)` 改為 `matches!(*first, …)`；3）tests.rs 刪除 `set_preserves_internal_spaces`，改為 `single_word_description_is_set` 測試 `parse(&["/statusline", "branch"])` → `Set("branch")`。新 commit（非 amend），未 push、未 cargo、不開 PR。

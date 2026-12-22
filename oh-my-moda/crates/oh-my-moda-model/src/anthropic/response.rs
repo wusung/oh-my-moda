@@ -34,15 +34,8 @@ impl AnthropicModel {
             .send()
             .await
             .map_err(|e| self.timeouts.describe("request to", &host, &e))?;
-        let status = response.status();
-        if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
-            let snippet: String = body.chars().take(200).collect();
-            return Err(anyhow::Error::new(crate::error::HttpStatusError {
-                host,
-                status: status.as_u16(),
-                snippet,
-            }));
+        if !response.status().is_success() {
+            return Err(crate::error::HttpStatusError::from_response(host, response).await.into());
         }
         Ok(response)
     }

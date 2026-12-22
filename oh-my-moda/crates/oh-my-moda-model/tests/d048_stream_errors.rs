@@ -242,7 +242,8 @@ async fn a_non_streaming_error_body_with_http_200_is_err() {
     let (addr, count) = spawn_server(vec![json_reply(200, body)]).await;
     let err = model(addr).generate("hi", None).await.expect_err("error body must not be Ok");
     assert!(err.to_string().contains("API error (api_error): upstream failed"), "error: {err}");
-    assert_eq!(count.load(Ordering::SeqCst), 1);
+    // D-106（REQ-168 FR-168-17）：`api_error` 尚未輸出內容時可重試；本檔策略為 2 次。
+    assert_eq!(count.load(Ordering::SeqCst), 3);
 }
 
 #[tokio::test]
@@ -261,11 +262,11 @@ async fn b_non_streaming_http_503_then_success() {
 }
 
 #[tokio::test]
-async fn b_non_streaming_http_500_is_not_retried() {
+async fn b_non_streaming_http_500_then_success() {
+    // D-106（REQ-168 FR-168-17）：所有 5xx 都重試。
     let (addr, count) = spawn_server(vec![(500, "text/plain", "boom".to_string()), ok_message()]).await;
-    let err = model(addr).generate("hi", None).await.expect_err("500 is not retried");
-    assert!(err.to_string().contains("HTTP 500"), "error: {err}");
-    assert_eq!(count.load(Ordering::SeqCst), 1);
+    assert_eq!(model(addr).generate("hi", None).await.expect("retried").text, "pong");
+    assert_eq!(count.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]

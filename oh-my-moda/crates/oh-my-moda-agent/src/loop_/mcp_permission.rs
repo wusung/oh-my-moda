@@ -89,6 +89,7 @@ pub(super) fn mcp_rule_decision(
     tool_name: &str,
     tool_args: &Value,
     settings: &Settings,
+    registered: Option<&Arc<dyn Tool>>,
 ) -> RuleDecision {
     let allow = &settings.permissions.allow;
     let ask = &settings.permissions.ask;
@@ -98,9 +99,11 @@ pub(super) fn mcp_rule_decision(
         oh_my_moda_config::permission_rules::evaluate_mcp_for_tool_args(allow, ask, deny, tool_args)
     } else if let Some(rest) = tool_name.strip_prefix("mcp__") {
         // 個別 mcp__<server>__<tool> 工具：server/tool 已編碼在名稱中，套用參數級規則（SA-272 不退步）。
-        let mut segs = rest.splitn(2, "__");
-        let server = segs.next().unwrap_or("");
-        let tool = segs.next().unwrap_or("");
+        // server 名可含 `__`，以已註冊工具的 server 為準（FR-287-09）；未註冊時取第一個 `__` 之前。
+        let known = registered.and_then(|t| t.as_any().downcast_ref::<crate::tool::mcp::McpServerTool>());
+        let server = known.map(|t| oh_my_moda_config::mcp_names::normalize(t.server()));
+        let split = server.as_deref().and_then(|s| Some((s, rest.strip_prefix(s)?.strip_prefix("__")?)));
+        let (server, tool) = split.or_else(|| rest.split_once("__")).unwrap_or((rest, ""));
         oh_my_moda_config::permission_rules::evaluate_mcp_rules(allow, ask, deny, server, tool, tool_args)
     } else {
         RuleDecision::Unmatched
@@ -249,4 +252,20 @@ async fn test_mcp_parameter_level_ask_denies_in_non_interactive() {
         )
         .await;
     assert!(matches!(decision2, ToolPermission::Allow), "list_servers should be allowed");
+}
+
+// ---------- SA-305：個別工具與通用工具名的 deny ----------
+
+#[tokio::test]
+async fn individual_tool_names_follow_the_same_rules() {
+    let decide = |deny: &str, name: &str, args: Value| {
+        let mut settings = Settings::default();
+        settings.permissions.deny = vec![deny.to_string()];
+        mcp_rule_decision(name, &args, &settings, None)
+    };
+    let hit = |d: RuleDecision| matches!(d, RuleDecision::Deny(_));
+    assert!(hit(decide("mcp__my.srv__get data", "mcp__my_srv__get_data", json!({}))));
+    assert!(hit(decide("mcp__a__b", "mcp__a__b__c", json!({}))));
+    assert!(hit(decide("mcp__s__t(q:secret*)", "mcp__s__t", json!({"q": "secret1"}))));
+    assert!(!hit(decide("mcp__s__t(q:secret*)", "mcp__s__t", json!({"q": "ok"}))));
 }
