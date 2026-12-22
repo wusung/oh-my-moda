@@ -1,7 +1,7 @@
 **Task ID:** RELEASE-v0.9.0-rc.5（卡出版：只擋 v0.9.0 這條版號線）
 **From:** release.sh（自動）
 **To:** rel-triage（出版專用臨時 tab，scripts/py/rel_start.py 開；出版阻斷優先，TRIAGE-procedure.md 步驟 0）
-**Background:** 出版 v0.9.0-rc.5（待正式線；基底 v0.9.0-rc.4，切點 main 69ad4f6，分支 release/v0.9.0）失敗：backport 分支不合規：SA-180-backport-v0.9.0 head 5d8ab7f 與登記的 2ec9f10 不符（登記後又有改動，請重新 --seal）；。主執行檔未變動（0.9.0-rc.4）。本線任務：CC-ALLTOOLS D-008 D-009 D-021 D-025-swe-ommd-handoff-execution-defect D-030 D-031 D-039 D-043 D-044 D-045 D-050 D-052 D-053 D-063 D-066 D-071 D-076 D-082 MAIN-CI-fail-cd682be20296 OMMD-UTF8-ERROR REBRAND-oh-my-jet-1 SA-013 SA-043 SA-060-swe-ommd-handoff-location-defect SA-060-swe-ommd-verify-fail SA-064 SA-067 SA-121 SA-122 SA-124 SA-133 SA-134 SA-142 SA-206-swe-ommd-task-mismatch-defect SA-209-swe-ommd-edit-failure-defect SA-249 SA-251 SA-252 SA-253 SA-254 SA-261 SA-267 SA-294 SEC-ommd-env；cherry-pick：D-053 D-060 D-066 D-082 REBRAND-oh-my-jet-1 SA-064 SA-100 SA-102 SA-110 SA-111 SA-180 SA-209-swe-ommd-edit-failure-defect SA-252 SA-258；revert：無。
+**Background:** 出版 v0.9.0-rc.5（待正式線；基底 v0.9.0-rc.4，切點 main 69ad4f6，分支 release/v0.9.0）失敗：backport 分支不合規：SA-180-backport-v0.9.0 head 5d8ab7f 與登記的 2ec9f10 不符（登記後又有改動，請重新 --seal）；。主執行檔未變動（0.9.0-rc.4）。本線任務：CC-ALLTOOLS D-008 D-009 D-021 D-025-swe-ommd-handoff-execution-defect D-030 D-031 D-039 D-043 D-044 D-045 D-050 D-052 D-053 D-063 D-066 D-071 D-076 D-082 MAIN-CI-fail-cd682be20296 OMMD-UTF8-ERROR REBRAND-oh-my-jet-1 SA-013 SA-043 SA-060-swe-ommd-handoff-location-defect SA-060-swe-ommd-verify-fail SA-064 SA-067 SA-121 SA-122 SA-124 SA-133 SA-134 SA-142 SA-206-swe-ommd-task-mismatch-defect SA-209-swe-ommd-edit-failure-defect SA-249 SA-251 SA-252 SA-253 SA-254 SA-261 SA-267 SA-294 SEC-ommd-env；cherry-pick：D-053 D-060 D-066 D-082 SA-064 SA-100 SA-102 SA-110 SA-111 SA-180 SA-209-swe-ommd-edit-failure-defect SA-252 SA-258；revert：無。
 **Scope（修正以本線為基底，使用者 2026-12-09）：** release 分支只切一次、不從 main 重切。預設做法：
 1. 在本線修：lead／triage 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh <TaskID> 0.9.0`（從 v0.9.0-rc.4 建分支 <TaskID>-backport-v0.9.0 與 worktree /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-backport-v0.9.0；該任務不必已合入 main），派 swe 在該 worktree 只做讓本線恢復的最小修正並 commit（不寫合併單、不合併 main），完成後 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh --seal <TaskID>-backport-v0.9.0`；release.sh 下一輪合併這個分支（main 上已有該任務的合併時改由它取代）。
 2. 同一修正 forward-merge 到 main（一般批次）：從 main 開分支 `RELEASE-v0.9.0-<slug>`，`git cherry-pick -x` 上一步 backport 分支的 commit（內容相同：release.sh 之後挑回本線時為空 commit、不衝突），合併單 Task ID 欄寫 <TaskID>、分支欄寫 `RELEASE-v0.9.0-<slug>`（batch-merge.sh 接受任何 Task ID 配 `RELEASE-v<X.Y.Z>-…` 分支）。
@@ -12,3 +12,10 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**判定（rel-triage 2026-12-22 21:20）：「head 與登記不符」是修正進行中的預期狀態，不另派單；分支尚未 seal。** 派出的修正單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-backport-v0.9.0-rel-swe-20262213.md
+- 根因：原封存的 SA-180-backport-v0.9.0（2ec9f100c）與先挑進的 D-082（43143b5）衝突；另有 SA-258（34538a77f）衝突。兩者已解，16 項疊加 0 衝突、`MODULE-LINT OK 487`、1868 passed／0 failed（log 已重新加總）。
+- 退回一次：核對時發現 2ec9f100c 夾帶 D-070（計畫歸 v0.10.0），使明示 `--permission-prompts auto` 跳過權限分類器。屬放寬權限，已要求移除並重跑疊加測試。v0.8.0-rc.16 沒有這段，不受影響。
+- SA-258-backport-v0.9.0（e56b8154f）核對通過，等 SA-180 一起 seal。
+- REBRAND（234e97ddd）已改歸 v0.11.0（計畫 8463bf848），本線不會再遇到 release-bin 的 `--version` 失敗。
+- 下一步：rel-swe 移除 D-070 並重驗 → rel-triage 核對、seal 兩個分支 → release.sh 重試 rc.5。

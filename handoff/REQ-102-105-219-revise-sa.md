@@ -35,3 +35,17 @@ qa 以 v0.8.0-rc.16 驗收時，發現三份 REQ 有條文和 Claude Code 不一
 
 ## Reply
 
+
+**Done：** 2026-12-22，commit fb7907733。REQ-102、REQ-105、REQ-219 與 README 三列已修訂；作廢條文保留編號、日期與理由。
+
+- REQ-102：FR-102-03、AC-102-04 作廢。
+- REQ-105：FR-105-04、AC-105-03 作廢；FR-105-03、AC-105-04 改為只印指令；新增 SemVer 比較與執行權限（FR-105-05、06，AC-105-05、06）。規格正本改為 REQ-072。
+- REQ-219：改為相容入口，AC 改為跨行程情境。FR-219-08（respawn-one）、FR-219-09（create）作廢；AC-219-07、08 編號沿用，改為驗證移除後的行為。
+
+**待 PM 核准的自訂值：**
+1. 已移除的 `session create`、`session respawn-one`：結束碼 2，stdout 為空，stderr 印替代命令。文字見 FR-219-12。
+2. `session list` 先列背景工作階段（同 `ommd agents`），再列已儲存的對話。
+
+**請 PM 處理：**
+1. 頂層 `ommd respawn --all` 在 0.9.0-rc.4 回報 `unexpected argument '--all'`、結束碼 2，不符 REQ-062 FR-062-06。AC-219-06、REQ-036 FR-036-08、REQ-293 AC-293-25 都依賴它，請登錄缺陷或併入現有任務。
+2. 實作 REQ-219 時，`tests/acceptance/SA-220.sh`、`SA-062.sh` 需要更新。本次未改。

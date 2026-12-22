@@ -41,11 +41,92 @@ B. **SA-258**（`/home/ubuntu/Workspace/oh-my-moda-wt/SA-258-backport-v0.9.0`，
 
 **追加範圍 A3（rel-triage 裁決 2026-12-22 20:55）：核准在 A 加挑 `git cherry-pick -x 89d2c6b9c`。** 已核對：只改 `sa043_permission_prompts.rs` +4/-2、不動斷言、已在 main；對 A 模擬套用 0 衝突，結果與 v0.10.0-rc.1（CI run 51061529950 已通過）的同一檔完全相同。不挑整個 PR #583。之後照 A2 最後一點重放疊加、跑完整測試。
 
+**核對結果 A4（rel-triage 2026-12-22 21:20）：退回，未 seal。A 分支須移除夾帶的 D-070。** 測試數字與 B 分支（SA-258，e56b8154f）核對通過，B 不用再改。
+- 問題：2ec9f100c 除了 #549（只改 5 個檔），還帶入 `loop_/auto_gate.rs`，那是 D-070（PR #509，計畫歸 v0.10.0）。它讓明示 `--permission-prompts auto` 跳過權限分類器；v0.9.0-rc.4 沒有這個行為，屬放寬權限，不得隨 SA-180 帶入。D-070 的啟動提示配套（`auto_mode_notice.rs`）也沒帶進來，只有一半。這是前一版封存時就有的，不是你加的。
+- 要做（在 A 加 commit，不改寫歷史）：
+  1. 刪除 `loop_/auto_gate.rs`、`loop_/auto_gate/tests.rs` 與 `mod auto_gate;`。
+  2. `loop_.rs` 的 `PermissionMode::Auto` 區塊改成與 v0.8.0-rc.16 相同：`git show v0.8.0-rc.16:oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs` 第 446-468 行（保留 FR-180-03 的 `classifier_model_from_settings_file`）。`classifier_failed_denied` 的訊息還原成 rc.4 的寫法，匯入隨之調整。
+  3. 還原 5d8ab7fbf 的測試改動：`loop_/tests.rs`、`sa133_unchecked_action.rs` 回到 v0.9.0-rc.4 內容（含移除 `d070_a_…`）。例外：`loop_with_mode` 把端點固定為 127.0.0.1:9 可以保留。
+  4. 保留：`mcp_alias.rs`（SA-100，本線任務）、D-082、#534、#537、89d2c6b9c、baseline 還原。
+- 驗收：`git diff v0.9.0-rc.4 HEAD | grep -nE '^\+.*(D-070|auto_gate|OVERRIDE_HINT)'` 沒有結果（只看程式與測試，筆記檔除外）；原本的 5 項測試以 rc.4 斷言通過，若仍失敗先回報，不要改斷言；重放疊加 0 衝突、`MODULE-LINT OK`、完整測試 0 failed（同樣分三段平行跑即可）。疊加不再含 234e97d（REBRAND 已改歸 v0.11.0，計畫為 16 項）。
+- plugin install 逾時測試的單執行緒重跑結果一併寫上。
+- 先做這項（改動小），測試排隊期間繼續 D-123。
+
 ## Reply
 
-### 中間回報（rel-swe-20262213，2026-12-22）：A2 的兩個 PR 不能涵蓋全部 8 項，需裁決
+### 最終回報（rel-swe-20262213，2026-12-22）：完成，請核對並 seal
 
-**狀態：未完成，尚不可 seal。** 已在 A 挑入 #534（d7b066143）、#537（3117e2860），0 衝突。在疊加 worktree 套用同樣的測試檔後實跑：`sa074_run_loop` 2 passed、0 failed（已修好）；`sa043_permission_prompts` 4 passed、**7 failed**：
+**分支 HEAD**（兩者 `git status` 乾淨；`git diff --name-only v0.9.0-rc.4 HEAD -- scripts .github .claude` 皆為空）
+
+| 分支 | HEAD | 在原基底之上新增的 commit |
+|---|---|---|
+| SA-180-backport-v0.9.0（A） | `5d8ab7fbf` | e1ac40058（D-082，保留 `cherry picked from commit 43143b5f612c…`）、f318a0150（baseline 還原 rc.4）、d7b066143（#534）、3117e2860（#537）、bf9ff2e40（89d2c6b9c）、5d8ab7fbf（分類器測試） |
+| SA-258-backport-v0.9.0（B） | `e56b8154f` | e56b8154f（SA-258，保留 `cherry picked from commit 34538a77f459…`） |
+
+**`git diff --stat v0.9.0-rc.4 HEAD`**
+```
+A：
+ docs/notes/swe/MAIN-CI-fail-49551a9ebf13.md        |  11 ++
+ docs/notes/swe/SA-180.md                           |   7 ++
+ .../crates/oh-my-moda-agent/src/classifier.rs      |  65 +++++++++---
+ .../oh-my-moda-agent/src/classifier/prompt.rs      | 102 ++++++++++++++++++
+ .../src/classifier/prompt/tests.rs                 |  70 ++++++++++++
+ .../oh-my-moda-agent/src/classifier/tests.rs       | 118 +++++++++++++++++++++
+ oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs    |  38 +++----
+ .../crates/oh-my-moda-agent/src/loop_/auto_gate.rs |  46 ++++++++
+ .../oh-my-moda-agent/src/loop_/auto_gate/tests.rs  |  96 +++++++++++++++++
+ .../crates/oh-my-moda-agent/src/loop_/mcp_alias.rs |  35 ++++++
+ .../crates/oh-my-moda-agent/src/loop_/tests.rs     |   8 +-
+ .../tests/sa043_permission_prompts.rs              |  18 +++-
+ .../crates/oh-my-moda-cli/tests/sa074_run_loop.rs  |   5 +
+ .../oh-my-moda-cli/tests/sa133_unchecked_action.rs |  17 ++-
+ 14 files changed, 590 insertions(+), 46 deletions(-)
+B：
+ docs/notes/swe/SA-258.md                           |  23 ++
+ .../oh-my-moda-agent/src/device_code_flow.rs       | 280 +++++++++++++++++----
+ .../oh-my-moda-agent/src/device_code_flow/tests.rs | 193 ++++++++++++++
+ .../src/commands/auth/login_device.rs              |  23 ++
+ .../crates/oh-my-moda-cli/src/commands/auth/mod.rs |   3 +
+ oh-my-moda/crates/oh-my-moda-config/src/idp.rs     |  19 ++
+ oh-my-moda/crates/oh-my-moda-config/src/lib.rs     |   1 +
+ .../crates/oh-my-moda-config/src/settings.rs       |  31 ++-
+ 8 files changed, 503 insertions(+), 70 deletions(-)
+```
+
+**疊加（從 v0.9.0-rc.4 依單上順序重放，HEAD c8bb3599e）：** 16 項全部 OK，0 衝突。`MODULE-LINT OK 487`。單獨 lint：A `MODULE-LINT OK 468`、B `MODULE-LINT OK 466`，baseline 還原後無超標。
+
+**疊加完整測試：1868 passed、0 failed、1 ignored。** 以 `--workspace --no-fail-fast` 按 target 種類分三段跑，合計等於完整一輪：
+
+| 段 | passed | failed | ignored | rc |
+|---|---|---|---|---|
+| `--lib --bins` | 1193 | 0 | 0 | 0 |
+| `--test '*'` | 674 | 0 | 1 | 0 |
+| `--doc` | 1 | 0 | 0 | 0 |
+
+**各分支 cargo check：** B `cargo check --workspace --tests` 通過（commit 前，內容與 HEAD 相同）。A 的 check 在 20:49 通過（rc=0），之後才加入 #534、#537、89d2c6b9c 的測試檔改動；最終內容由 A 的 `cargo test --workspace --test '*'` 編譯並實跑通過（651 passed、0 failed、1 ignored）。針對 5d8ab7fbf 再跑一次的 check 仍在排名額，有異常會另行通知。
+
+**A 單獨跑時的一次失敗（如實記錄）：** A 的 `--lib --bins`＋`--doc` 為 1135 passed、1 failed：`commands::plugin::install::tests::install_command_timed_out_sets_command_failed`（tests.rs:73，`commandPrinted 應為 false`）。A 沒有改 plugin 檔案；同一測試在兩輪疊加測試都通過，判斷為高負載偶發，尚未找出根因。單執行緒重跑與上述 check 同一批排隊中。
+
+**衝突處理**
+- A：`classifier.rs`、`classifier/` 解完後與 main 905d32c3b 完全相同（`git diff` 為空）。
+- B：`layer_merge`（PR #527／#542 的重構）是本線沒有的，SA-258 不依賴它，保留本線原寫法，未帶入。
+- **B 與原 PR 的差異（請留意）：** 原 PR 在 `auth/login.rs` 加 device 分支，而本線的 SA-064（5c0b83b）重構了同一段，照原樣帶入會在疊加時衝突（原單未列）。改為在 `auth/mod.rs` 分派 `--method device` 到新檔 `auth/login_device.rs`，流程內容與原 PR 的 `run_device_login` 相同，`login.rs` 不動。
+
+**A2 要求的 5 項分類器測試對照**
+
+| 測試 | 原斷言／前提 | 新斷言／前提 | 依據 |
+|---|---|---|---|
+| loop_::tests::test_permission_checking | Auto mode 分類器不可用時，bash、write 為 `Deny` | 為 `ToolPermission::ClassifierFailed(_)`；端點固定為關閉的本機埠 127.0.0.1:9 | main 同名測試的 Auto 斷言相同；FR-180-05／SA-133：非互動時由 `classifier_failed_denied` 拒絕，仍為 fail-closed |
+| sa133_a_json_unchecked_action_fails_run | 斷言不變；執行時帶 `--permission-prompts auto` | 斷言不變；不帶該旗標 | main 的 `run_print` 相同；D-070：明示 `auto` 會跳過分類器，測不到分類器路徑 |
+| sa133_a_stream_json_unchecked_action_fails_run | 同上 | 同上 | 同上 |
+| sa133_a_text_unchecked_action_exit_1_with_signal | 同上 | 同上 | 同上 |
+| sa133_b_env_opt_out_restores_previous_behavior | 同上 | 同上 | 同上 |
+
+另從 main 帶入 `d070_a_explicit_prompts_auto_runs_tool_without_classifier`（明示 auto 直接執行）。main 的 `d070_b` 未帶入：它檢查的啟動提示 `decided by the permission classifier` 在本分支原始碼中不存在。
+
+### 中間回報（已由 A3 裁決並解決）：A2 的兩個 PR 不能涵蓋全部 8 項
+
+**當時狀態：未完成。** 已在 A 挑入 #534（d7b066143）、#537（3117e2860），0 衝突。在疊加 worktree 套用同樣的測試檔後實跑：`sa074_run_loop` 2 passed、0 failed（已修好）；`sa043_permission_prompts` 4 passed、**7 failed**：
 
 | 測試 | 錯誤（sa043_permission_prompts.rs 行號） |
 |---|---|

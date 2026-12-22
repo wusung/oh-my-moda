@@ -19,7 +19,7 @@ A. **本線修正**（worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-122-backp
    5. (d) 若仍失敗：用 `/home/ubuntu/.local/state/oh-my-moda/lines/v0.9.0/bin/ommd`（0.9.0-rc.4）確認是否相同，寫進 Reply 並通知 rel-triage，停在這裡，不擴大範圍。
    6. commit（產品碼與測試分成兩個 commit，測試獨立一個，B 要用）。
 
-B. **main 補測試**（A 通過且已通知 rel-triage 後才做）
+B. **main 補測試**（**2026-12-22 21:10 更正：等 rel-triage 通知「D-122、D-123 都已 seal」後才開 PR**；可先在本機準備與測試，但不要執行 task_pr.py open。原因：main PR 若先合入，release.sh 會挑它單獨出一個不含修正的 rc.17。本條取代 Steps 3 的「不必等回覆，接著做 B」）
    1. `git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b RELEASE-v0.8.0-d122-test /home/ubuntu/Workspace/oh-my-moda-wt/RELEASE-v0.8.0-d122-test main`
    2. 在該 worktree `git cherry-pick -x <A 的測試 commit>`。只加測試，不改產品碼（main 已有那一行）。
    3. 跑該測試檔，通過後在該 worktree 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open RELEASE-v0.8.0-d122-test --title "D-122: 補互動輸入遺失一行的回歸測試" --body-file -`，把 PR 編號寫進 Reply。在 main 上失敗時不要改產品碼，先回報。

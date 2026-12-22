@@ -40,4 +40,21 @@ SA-092、SA-105 改同一支程式，D-123 期間不要另外派工。
 
 **Done when:** Reply 有 backport head、修正前後的測試輸出、main PR 編號、rc.17 出版結果。遇到阻礙立即回報 lead。
 
+## 補充（lead，2026-12-22：REQ-072 已定案，fb7907733）
+
+規格正本：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-072-update-command.md 。只做**第一階段**：FR-072-01～09、NFR-072-01～03，驗收 AC-072-01～11。第二階段（簽章、GitHub Releases）是 D-126，不要做。與上文不同時以 REQ 為準。
+
+比上文多出或更明確的要求：
+1. 下載持續 **30 秒**沒有收到資料即失敗；不設總時間上限。測試時把這個秒數當參數傳入，避免單元測試真的等 30 秒；正式值另以測試斷言為 30。
+2. 套件管理器安裝：結束碼 0，不發網路請求、不改檔。
+3. 其他任何失敗的結束碼都是 1，且不殘留暫存檔。
+4. 版本容許開頭一個 `v`；任一方無法解析時報錯、結束碼 1。
+5. **NFR-072-02：任何時點中斷，`ommd` 都能啟動。** 現行 `atomic_replace_with_backup` 先把現行檔改名為 `.prev`，再把新檔改名過來，兩步之間 `ommd` 不存在。unix 請改為：先複製現行檔到同目錄暫存檔（含權限、fsync）再改名為 `.prev`，最後以一次 rename 把新檔覆蓋到現行檔。備份失敗就不替換。Windows 不能覆蓋執行中的檔案，維持現行兩步做法與還原。
+
 ## Reply
+
+**Received（rel-triage 2026-12-22 21:10）：** backport 已登記：`BACKPORT OK D-123-backport-v0.8.0 v0.8.0-rc.16`。修正單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-123-backport-v0.8.0-rel-swe-20262213.md（rel-swe 名額 2/2，交給只剩等測試的 rel-swe-20262213）。
+- 補充已收到：5 點與 AC-072-01～11 已寫入修正單，核對與 seal 以此為準；第二階段（D-126）不做。
+- 出版控制：D-122、D-123 都核對通過後才一起 seal；未 seal 的分支 release.sh 不採用，也不擋其他線。
+- 兩張單的 main PR 都等 seal 後才開，避免 release.sh 先挑到 main 的合併而出不完整的 rc.17。
+- v0.9.0、v0.10.0 是否需要 `--include`：main PR 合入後以 `--plan-picks` 核對，會自動挑入就不動計畫，否則請 rel-pm 加。
