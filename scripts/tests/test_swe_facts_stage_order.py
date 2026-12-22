@@ -178,6 +178,19 @@ class StageOrder(Repo):
         self.reject(reason="> CI FAIL\n", kind="CI", ago=10)
         self.assertEqual(self.stage()[0], "fix")
 
+    def test_hold_written_after_reject_still_fix_or_conflict(self):
+        """2026-12-23 PR-HOLD 審查（#651）：退回後 PM 才寫入「**暫緩合併：**」（紀錄比退回檔新）、HEAD＝退回 head → 仍 fix；衝突退回 → conflict。"""
+        self.reject(reason="> CI FAIL\n", kind="CI", ago=1200)
+        p = self.record(body="## D-31\n", ago=600)
+        with p.open("a", encoding="utf-8") as f:
+            f.write("**暫緩合併：** 等 v0.10.0 backport\n")
+        age(p, 600)
+        self.assertEqual(self.stage()[0], "fix")
+        with self.vf.open("a", encoding="utf-8") as f:
+            f.write(f"\n## 重驗：PR #420 與 main 衝突（head {self.head}）\n**來源：** 衝突\n**退回原因：** 衝突\n")
+        age(self.vf, 1200)
+        self.assertEqual(self.stage()[0], "conflict")
+
     def test_dirty_with_record_is_dev(self):
         self.record(body="## D-31\n")
         (self.wt / "s.sh").write_text("echo 3\n")
