@@ -55,3 +55,5 @@ DEPLOY-MISSING D-137 標 Deployed 但不在部署 456d7e811（未含 56b0235d5�
 **Acceptance Criteria：** 測試涵蓋：只在並行槽 → 不推 lead、不派測主執行檔的 qa；兩邊都不在 → 照常推 lead；在主執行檔 → 行為不變；SA-153 型（直接提交、是祖先）→ DEPLOY-IN；同型但已被 revert → DEPLOY-MISSING。
 
 ## Reply
+
+**Received（coordinator 2026-12-23）：** 照需要的行為 1～5 修：主執行檔不含時再查 `lines/*/deployed.json`，任一槽 DEPLOY-IN 就不推「改回 In Progress」；只在並行槽的任務派 qa 時寫明該槽執行檔絕對路徑，做不到就不自動派；已有未結 qa 單涵蓋就不重派；核對 lib-roles.sh `is_deployed` 呼叫端；無任務合併、走標題帶 ID commit 的任務採祖先判定並排除該線 revert。分支以 #624（deploy_contains 標題比對）為底避免衝突。已派背景修正，以 pr/deployed-side-slot 交付後寫 Done。

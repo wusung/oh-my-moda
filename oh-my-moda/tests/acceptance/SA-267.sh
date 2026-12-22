@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-267（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-261-mcp-event-subscription.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # v0.9.0-rc.2 重驗（PR #450，設定鍵 mcpEventSubscriptions，預設 false）：
-#   127.0.0.1 Anthropic stub（隨機假金鑰；第 1 輪回 mcp read_resource ev267，第 2 輪回 STUB-DONE；記錄 tool_result）＋
+#   127.0.0.1 Anthropic stub（隨機假金鑰；第 1 輪讀 ev267 的資源，第 2 輪回 STUB-DONE；記錄 tool_result）＋
 #   沙盒內 stdio MCP stub server（宣告 resources.subscribe；initialized 後推 notifications/message＋resources/updated；
 #   收到 resources/subscribe 後再推 resources/updated，2 秒後再推一則 notifications/message＝EVT267-LATE；記錄收到的 JSON-RPC）。
 #   每情境獨立假 HOME（$SB/SA-267-home/<情境>）；ommd 一律 timeout 包住、輸出上限；互動用 PTY（160x40、回 CPR）。約 1～2 分鐘。
@@ -21,7 +21,9 @@ cat > "$ROOT/tools/stub.py" <<'PY'
 import json, sys, http.server
 PORTF, LOG = sys.argv[1], sys.argv[2]
 CNT = [0]
-TURNS = [{"tool": "mcp", "input": {"operation": "read_resource", "server_name": "ev267", "resource_uri": "ev://EVT267-RES"}}, {"text": "STUB-DONE"}]
+# SA-305：tools 清單有通用 mcp 工具（舊版）→ read_resource；沒有（新版）→ ReadMcpResourceTool。不看版號
+OLD = {"tool": "mcp", "input": {"operation": "read_resource", "server_name": "ev267", "resource_uri": "ev://EVT267-RES"}}
+NEW = {"tool": "ReadMcpResourceTool", "input": {"server": "ev267", "uri": "ev://EVT267-RES"}}
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _json(self, obj):
@@ -33,7 +35,7 @@ class H(http.server.BaseHTTPRequestHandler):
         req = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
         model = req.get("model", "moda"); msgs = req.get("messages") or []
         if "permission classifier" in json.dumps(req): t = {"text": "allow"}; n = -1
-        else: n = CNT[0]; CNT[0] += 1; t = TURNS[min(n, len(TURNS) - 1)]
+        else: n = CNT[0]; CNT[0] += 1; t = {"text": "STUB-DONE"} if n else OLD if any(x.get("name") == "mcp" for x in req.get("tools") or []) else NEW
         last = msgs[-1].get("content") if msgs else None
         tr = [c for c in last if isinstance(c, dict) and c.get("type") == "tool_result"] if isinstance(last, list) else []
         with open(LOG, "a") as f:

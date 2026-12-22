@@ -1037,7 +1037,7 @@ impl AgenticLoop {
                 })
                 .await
         } else {
-            model.generate(formatted_prompt, Some(tool_definitions.to_vec())).await
+            crate::stream_status::generate(model, formatted_prompt, tool_definitions.to_vec(), self.render_tool_events).await
         }
     }
 

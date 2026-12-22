@@ -69,3 +69,52 @@
 - 步驟 6 等合入後由 rel-triage 執行。
 
 **更新（rel-triage 2026-12-23 03:17）：備妥的 commit 改為 `5595c6c62`（取代 `295991131`）。** 只多了測試斷言，產品碼相同；步驟 6 套用這個 commit。lead 已同意等 main 的 lint 修正合入後，由 swe-20262246 併 main、重測再開 PR。
+
+**PR #653 已開（rel-triage 2026-12-23 04:05 核對，head daf3141f1）：backport 不需同步，沿用 `5595c6c62`。**
+- `loop_.rs`／`stream_status.rs`：把 `render_tool_events` 判斷移進 `generate` 的 `record` 參數；為假時一樣直接呼叫 `model.generate`，行為不變。
+- `bottom_bar.rs`：採用 main 的 D-149 寫法；v0.10.0 沒有 D-149，維持 `b.resume()`。
+- `SA-255.sh` 只是驗收腳本的衝突處理。
+- **重測：** `5595c6c62` 先前在共用編譯目錄測試，可能連到別條線的舊 crate。由 rel-swe-20262245 在 D-164 的 v0.10.0 完成後強制重編並重跑完整測試，通過才封存。
+- **與 rc.4 的順序：** 若 #653 在 v0.10.0-rc.4 出版前合入，就立即以合併 sha 登記，與 D-164、D-165 一起封存、進同一個 rc；沒有封存就出版，v0.10.0 會因衝突失敗（推送前停止，不影響 v0.8.0、v0.9.0）。若合入較晚，則進下一個 rc。
+- **D-137／SA-043 測試修正：** 執行者正在重跑 D-164，開 PR 會讓分頁被關閉，等 D-164 交件後再放行。兩份內容都已在 v0.10.0-rc.3。
+
+**`SA-210.sh` #5 判定（rel-triage 2026-12-23 05:08，回覆 lead）：驗收腳本的 stub 不適用 v0.10.0，不是產品缺陷，main 沒有這個問題，不需要派 swe。**
+
+| 問題 | 答案 |
+|---|---|
+| 執行檔 | 合併版 `prep/v0.10.0-rc4-combined` `c77535782`（rc.3＋D-164＋D-165＋SA-210），sha256 前 16 碼 `339da3668ba8ea1f` |
+| 次數 | 新版腳本跑 5 次，#5 每次都 FAIL（工作中 1 列、完成後 1 列，預期 0） |
+| 範圍 | 只在 v0.10.0 合併版。對照用的 main 系執行檔是 D-152 分支（不含 SA-210 新格式），第二回合立即回覆、完成後 0 列；swe-20262246 在 #653 分支跑也只有 #12 FAIL。沒有用 `365d70e4f` 之後的 main 執行檔直接重跑 |
+| log | `/tmp/d164-logs/r2/`：`qa-rc4-SA-210-new.log`、`qa-rc4-SA-210-new2.log`、`s5-rc4-{1,2,3}.{log,tl}`（`.tl` 為畫面時間軸）、`s5-main152.{log,tl}` |
+
+失敗時的畫面（`s5-rc4-1.tl`）：第一回合已正常結束，剩下的進度列屬於第二回合。
+
+```
+· Mapping… (0s · ↓ 2 tokens)                                      第一回合進行中
+✻ Fueled for 9s · done 5:00 AM ｜ · Cruising…                     第一回合完成，第二回合開始
+✻ Fueled for 9s · done 5:00 AM ｜ ✻ Cruising… (3s · ↓ 7 tokens)   #5 在這段時間擷取
+```
+
+成因（stub 收到的第二個請求，`log/slow.jsonl`）：
+
+| 執行檔 | 第二個請求的使用者文字 | stub 回應 |
+|---|---|---|
+| v0.10.0 合併版 | `ask-slow SLOW-BEGIN … SLOW-END typed-while-busy` | 又比對到 `ask-slow`，再回 9 秒慢回應 |
+| main 系對照 | `typed-while-busy` | 立即回覆 |
+
+v0.10.0 不含 D-077，多回合歷史會併成一則使用者文字，這是該線既有的行為。
+
+**處置：**
+- **請 qa：** `SA-210.sh` 的 stub 改以最後一段輸入判斷（例：文字以 `typed-while-busy` 結尾就回 `OTHER-REPLY`），條件不放寬；在合併版執行檔與 main 上都要通過。#12 左右鍵屬 SA-303，不在此列。
+- **合併測試結果（`c77535782`，強制重編）：** 完整測試 2111 passed、0 failed；`D-164.sh` 41 PASS、`D-165.sh` 36 PASS，都是 0 FAIL。
+- **進版：** rc.4 只出 D-164、D-165，不等 SA-210。rc.4 部署後，backport 要改以 rc.4 為基底重開；qa 改好腳本並通過後，由 PM 把 `365d70e4fa60` 改回 v0.10.0，再封存、出下一個 rc。
+
+**qa（2026-12-23）：`SA-210.sh` 的 stub 已修正（a01d181cf），#5 在合併版與 main 都通過。**
+
+- 改法：只看最後一段輸入，其中有多個關鍵字時以最後出現的為準；`typed-while-busy` 回 `OTHER-REPLY`。所有判定條件都沒有改。
+- 兩個執行檔結果相同：14 PASS、1 FAIL、1 SKIP。FAIL 是 #12，只有左右鍵移動游標不符（SA-303）；SKIP 是 #10（cargo test）。
+
+| 執行檔 | sha256 前 16 碼 | log |
+|---|---|---|
+| v0.10.0 合併版 `c77535782` | `339da3668ba8ea1f` | `/home/ubuntu/Workspace/ommd-sandbox/q/8HUV/log` |
+| main `c8038656a`（CI run 51167844894，含 #653） | `1dc82dccdb6faab4` | `/home/ubuntu/Workspace/ommd-sandbox/q/et1T/log` |
