@@ -31,7 +31,7 @@ NFR-249-02：現有測試（`cargo test --workspace`）必須全綠；本 REQ �
 NFR-249-03：所有 UI 文字（歡迎標題、footer）應可透過設定或資源檔覆寫，以支援 ommd 品牌化。
 
 ## 驗收條件（可測試）
-AC-249-01：`ommd --session-id test --permission-prompts auto` 啟動後，標準輸出前三行應包含純文字 warning、Session 資訊、版本號，第四行為「Type /help for available commands」。
+AC-249-01：`ommd --session-id 11111111-1111-4111-8111-111111111111 --permission-prompts auto` 啟動後，標準輸出前三行應包含純文字 warning、Session 資訊、版本號，第四行為「Type /help for available commands」。
 AC-249-02：歡迎框標題不得包含「Claude Code」，應為 ommd 相關名稱。
 AC-249-03：歡迎框右邊框與左邊框寬度一致，不得出現邊框錯位（寬度計算正確）。
 AC-249-04：以 PTY 啟動互動模式，等到輸入列出現、尚未輸入時擷取畫面與捲動緩衝區 → 沒有 `Suggestions` 標題，也沒有 `1. /help` 等建議項目；直接按 Enter 後仍然沒有。FR-249-01 的 `Type /help for available commands` 不算建議清單。
@@ -64,3 +64,4 @@ graph TD
 ## 變更紀錄
 - 2026-12-12：新建，根據 SA-206-swe-ommd worktree 啟動畫面擷圖與 `ommd --help` 觀察，定義啟動畫面／歡迎框對齊需求；標註歡迎框 UI 規格為「未證實」；FR-249-06 關聯 REQ-152，不重複定義。
 - 2026-12-22（SA；PM 裁決，見 docs/acceptance/SA-210.md）：FR-249-04、AC-249-04 改為啟動時不印建議清單，解決與 REQ-207 FR-207-07 的衝突；更新現況；OQ-2 關閉。
+- 2026-12-23（SA；PM 派工 /home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 12 項）：AC-249-01 範例的 `--session-id` 改為 UUID。
