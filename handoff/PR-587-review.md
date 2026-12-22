@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-587-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c955df534ad27ccadeb327292ffbe99f42175b63
+**Review：** PASS
+
+D-093 三處改動皆限於 crates/oh-my-moda-cli/plugin/，與任務範圍相符；無 scripts/hooks/.claude/.github/AGENTS.md 碰觸，無備份暫存檔、無巢狀重複目錄、無憑證、無 crates/ 外的 .rs。純外掛名稱分支在寫入 registry 前呼叫 is_plugin_in_marketplace；樁碼回傳 false 時以 eprintln 寫入 stderr 並 exit(1)，不寫 registry，符合 AC「rc≠0、stderr 含 not found in any configured marketplace、registry 不變」。`plugin.contains('@')` 守衛使 name@marketplace 保留既有 SA-130 行為，無回歸。新增單元測試與整合測試分別覆蓋樁碼行為與 AC。
+
+註記（非缺陷，不阻合入）：marketplace 客戶端尚未落地，is_plugin_in_marketplace 暫時對所有名稱回傳 false，故「存在的市場名稱 rc=0、正常註冊」之 AC 待客戶端實作後方成立；合併單與程式碼註解已敘明此暫態。
