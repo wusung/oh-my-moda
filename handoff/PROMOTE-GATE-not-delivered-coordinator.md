@@ -50,6 +50,7 @@ WAIT v0.8.0 任務尚未驗收判定：D-060 SA-060 SA-066 SA-070 SA-100 SA-102 
    | D-123@0.8.0、@0.9.0、@0.10.0 | 三條線的 `update.rs:161` 都寫死 `https://api.oh-my-moda.dev/v1/latest` |
    | D-128@0.8.0、@0.9.0、@0.10.0 | 三條線的 `classify_text` 都用 `contains("allow")` 判斷 |
    | D-125@0.10.0 | 只有 v0.10.0 含 PR #566 |
+   | D-079@0.10.0 | 新增或移除 user MCP server 會遺失 `~/.claude.json` 既有條目的未知欄位；v0.8.0、v0.9.0 不寫這個檔（PM 2026-12-22 補） |
 
 ## 請一併確認
 
