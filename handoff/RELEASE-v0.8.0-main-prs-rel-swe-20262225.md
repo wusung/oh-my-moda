@@ -1,4 +1,7 @@
-**Task ID:** RELEASE-v0.8.0-main-prs（D-122、D-123、D-128 送 main）
+**Task ID:** D-123
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/RELEASE-v0.8.0-d123-update
+**分支：** RELEASE-v0.8.0-d123-update
+**單名：** RELEASE-v0.8.0-main-prs（D-122、D-123、D-128 送 main）。上面三欄供推進器判斷進度（rel-triage 2026-12-22 22:00 更正，原 Task ID 無法解析）。**D-123 的 PR 必須最後開**：開了之後推進器會關閉分頁，所以先開 D-128、D-122，並先把 Reply 寫完。
 **From:** rel-triage
 **To:** rel-swe-20262225
 **Assignee:** rel-swe-20262225
@@ -35,3 +38,21 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+**進行中（rel-swe-20262225，2026-12-22 21:58）：三個分支已建好並 commit，PR 都還沒開，等 cargo 名額。**
+
+| 分支（基底 main aa66f6c6a） | commit | module_lint 對 main | cargo |
+|---|---|---|---|
+| RELEASE-v0.8.0-d128-classifier | 831d5636d | OK 533 | check 排隊中 |
+| RELEASE-v0.8.0-d122-test | 026250909（只有測試檔） | OK 533 | 未開始 |
+| RELEASE-v0.8.0-d123-update | c633ca801 | OK 537 | 未開始 |
+
+- 三個 commit 都保留「(cherry picked from commit …)」行，worktree 乾淨。
+- 測試 log：`/tmp/relprs/<d128|d122|d123>-*.log`。若本分頁被關，接手者從這三個 worktree 續做，不必重新 cherry-pick。
+- 推進器把本單 Task ID 讀成 `RELEASE-v0`，回報「沒有 worktree」並要求另建 `RELEASE-v0-rel-swe-20262225`。與本單 Scope 不符，沒有建立。
+
+**D-123 解衝突後 `update.rs` 與 7a305c6ce 的差異：只有 2 行**，其他子模組與測試完全相同。
+1. `fetch_latest`：`reqwest::Client::builder()` → `oh_my_moda_model::tls::client_builder()`，保留 main 的 CA 憑證政策（SA-261）；後面仍接 `.timeout(timeouts.query)`，查詢總逾時 10 秒。
+2. `download_to_file`：同樣改用 `tls::client_builder()`；後面仍接 `.connect_timeout(timeouts.connect)`（10 秒）與 `.read_timeout(timeouts.idle)`（30 秒），沒有總時間上限。
+
+`tls::client_builder()` 只設定 TLS，不帶逾時（`oh-my-moda-model/src/tls.rs:21`），所以不影響上述數值。main 對此檔的獨有改動只有 843f5add0 這兩處。
