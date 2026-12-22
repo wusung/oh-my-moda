@@ -65,6 +65,12 @@ class ModaEnv(unittest.TestCase):
         self.assertIn('"MODA_ENV_CHILD_HOME": null', p.stdout)
         self.assertEqual(list(ch.iterdir()), [])   # 假 HOME 不放任何複本
 
+    def test_shell_forced_bash(self):
+        """REGRESS-shell-fish：從 SHELL=/usr/bin/fish 啟動，子行程（驗收腳本的 script -qec）看到 SHELL=/bin/bash。"""
+        p = self.run_me("bash", "-c", 'echo "SHELL=$SHELL"', extra={"SHELL": "/usr/bin/fish"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stdout.strip(), "SHELL=/bin/bash")
+
     def test_child_home_must_exist(self):
         p = self.run_me(sys.executable, "-c", "pass", extra={"MODA_ENV_CHILD_HOME": "relative/dir"})
         self.assertEqual(p.returncode, 1)
