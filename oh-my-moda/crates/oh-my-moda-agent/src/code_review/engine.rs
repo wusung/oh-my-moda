@@ -23,8 +23,21 @@ fn clip(diff: &str) -> String {
     format!("{head}\n[diff truncated after {MAX_DIFF_CHARS} characters]\n")
 }
 
+/// REVIEW.md 規則段（REQ-110）；只給負責規範的審查代理，沒有規則時為空字串。
+fn review_md_section(reviewer: Reviewer, review_md: Option<&str>) -> String {
+    match (reviewer, review_md) {
+        (Reviewer::Combined | Reviewer::ClaudeMd, Some(rules)) => format!(
+            "Also report violations of the REVIEW.md rules below, including style or documentation rules. \
+             Apply each file only to the changed files it covers. Tag these findings \"REVIEW.md\" and name the \
+             REVIEW.md path in the summary. When a REVIEW.md rule conflicts with the instructions above, the rule decides \
+             what to report; the answer format never changes.\n\n<review_md>\n{rules}\n</review_md>\n\n"
+        ),
+        _ => String::new(),
+    }
+}
+
 /// 審查 subagent 的 prompt。
-pub fn reviewer_prompt(reviewer: Reviewer, diff: &str, claude_md: Option<&str>) -> String {
+pub fn reviewer_prompt(reviewer: Reviewer, diff: &str, claude_md: Option<&str>, review_md: Option<&str>) -> String {
     let rules = claude_md.unwrap_or("(no CLAUDE.md rules found)");
     format!(
         "You are a code review subagent. Review the diff below and report only {focus}.\n\
@@ -35,14 +48,18 @@ pub fn reviewer_prompt(reviewer: Reviewer, diff: &str, claude_md: Option<&str>) 
          {{\"file\": \"path/in/repo\", \"line\": <line number in the new file or null>, \
          \"summary\": \"what is wrong\", \"suggestion\": \"how to fix it\", \"tags\": [\"Nit\"|\"Pre-existing\"|\"Security\"]}}. \
          Answer [] when there are no issues.\n\n\
-         <claude_md>\n{rules}\n</claude_md>\n\n<diff>\n{diff}\n</diff>\n",
+         <claude_md>\n{rules}\n</claude_md>\n\n{review_md}<diff>\n{diff}\n</diff>\n",
         focus = reviewer.focus(),
+        review_md = review_md_section(reviewer, review_md),
         diff = clip(diff),
     )
 }
 
-/// 驗證輪的 prompt。
-pub fn verify_prompt(diff: &str, findings: &[ReviewFinding]) -> String {
+/// 驗證輪的 prompt；附上 REVIEW.md 規則，避免規則違反被當成不成立而剔除。
+pub fn verify_prompt(diff: &str, findings: &[ReviewFinding], review_md: Option<&str>) -> String {
+    let rules = review_md
+        .map(|r| format!("A violation of these REVIEW.md rules is a real problem:\n<review_md>\n{r}\n</review_md>\n\n"))
+        .unwrap_or_default();
     let mut list = String::new();
     for (i, f) in findings.iter().enumerate() {
         let line = f.finding.line.map(|l| format!(":{l}")).unwrap_or_default();
@@ -51,7 +68,7 @@ pub fn verify_prompt(diff: &str, findings: &[ReviewFinding]) -> String {
     format!(
         "You are verifying code review findings. For each numbered finding below, check the diff and decide \
          whether it is a real problem. Answer with ONLY a JSON array of the numbers that hold, e.g. [1, 3]; \
-         answer [] when none hold.\n\n<findings>\n{list}</findings>\n\n<diff>\n{diff}\n</diff>\n",
+         answer [] when none hold.\n\n{rules}<findings>\n{list}</findings>\n\n<diff>\n{diff}\n</diff>\n",
         diff = clip(diff),
     )
 }
@@ -126,8 +143,13 @@ pub fn dedup(findings: Vec<ReviewFinding>) -> Vec<ReviewFinding> {
 }
 
 /// 驗證輪：保留模型確認成立者；輸出無法解析時保留全部（不靜默丟棄）。
-pub async fn verify_findings(model: &Arc<dyn Model>, diff: &str, findings: Vec<ReviewFinding>) -> Vec<ReviewFinding> {
-    let prompt = verify_prompt(diff, &findings);
+pub async fn verify_findings(
+    model: &Arc<dyn Model>,
+    diff: &str,
+    findings: Vec<ReviewFinding>,
+    review_md: Option<&str>,
+) -> Vec<ReviewFinding> {
+    let prompt = verify_prompt(diff, &findings, review_md);
     let text = match model.generate(&prompt, None).await {
         Ok(g) => g.text,
         Err(_) => return findings,
@@ -155,9 +177,10 @@ pub async fn run_reviewers(
     plan: &ReviewPlan,
     diff: &str,
     rules: Option<&str>,
+    review_md: Option<&str>,
 ) -> Vec<ReviewerOutcome> {
     let calls = plan.reviewers.iter().map(|&reviewer| {
-        let prompt = reviewer_prompt(reviewer, diff, rules);
+        let prompt = reviewer_prompt(reviewer, diff, rules, review_md);
         let m = Arc::clone(model);
         async move {
             let result = match m.generate(&prompt, None).await {
@@ -176,17 +199,18 @@ pub async fn run_review(
     plan: &ReviewPlan,
     diff: &str,
     claude_md: Option<&str>,
+    review_md: Option<&str>,
 ) -> Result<Vec<ReviewFinding>, String> {
     if diff.trim().is_empty() {
         return Ok(Vec::new());
     }
     let mut all = Vec::new();
-    for (_, result) in run_reviewers(&model, plan, diff, claude_md).await {
+    for (_, result) in run_reviewers(&model, plan, diff, claude_md, review_md).await {
         all.extend(result?);
     }
     let findings = dedup(all);
     if plan.verify && !findings.is_empty() {
-        return Ok(verify_findings(&model, diff, findings).await);
+        return Ok(verify_findings(&model, diff, findings, review_md).await);
     }
     Ok(findings)
 }

@@ -1317,7 +1317,7 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 - `--fix`：產生修正 patch 並以 `git apply` 套用到工作區。
 - 給了未知旗標會指出是哪一個，並列出所有有效旗標。
 
-輸出為編號清單，每項含 `檔案:行號`、標籤（Pre-existing／Nit／Security）與 Suggested fix；沒有問題時顯示 `Code review found no issues.`。`/code-review ultra [target]` 改走本機多代理深度審查（同 `ommd ultrareview`，見該段），不能與 `--comment`、`--fix`、`--include-*`、`--max-findings` 併用。此指令只能由使用者輸入，模型不會自行啟動。
+輸出為編號清單，每項含 `檔案:行號`、標籤（Pre-existing／Nit／Security／REVIEW.md）與 Suggested fix；沒有問題時顯示 `Code review found no issues.`。`/code-review ultra [target]` 改走本機多代理深度審查（同 `ommd ultrareview`，見該段），不能與 `--comment`、`--fix`、`--include-*`、`--max-findings` 併用。此指令只能由使用者輸入，模型不會自行啟動。
 
 ```text
 /code-review                         # medium，審目前分支已提交的變更
@@ -1327,6 +1327,13 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 /code-review crates/oh-my-moda-agent --include-nits
 /code-review 432 --comment           # 結果發成 PR inline comment
 ```
+
+**REVIEW.md 規則檔**（對應 SA-119 / REQ-110）：把審查規則寫進 repo，`/code-review` 會自動套用，違規以 `REVIEW.md` 標籤列出。
+
+- 根目錄 `REVIEW.md`：讀預設分支上的版本，適用全部變更檔案；只存在於目前分支的版本不套用。
+- 資料夾 `REVIEW.md`：讀工作區的版本，只適用該資料夾底下的變更檔案。
+- 單一檔案超過 150,000 bytes 會截斷並標示；合計超過 400,000 bytes 或讀取失敗的檔案會列出原因，不中止審查。
+- 輸出尾端列出每個規則檔的來源與是否套用；沒有適用者顯示 `No applicable REVIEW.md for this change.`。repo 沒有任何 `REVIEW.md` 時輸出不變。
 
 （對應 SA-294 / REQ-276）
 
