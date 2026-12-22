@@ -36,7 +36,7 @@ Output style（輸出風格）是一組套用於整個會話的指令，改變 C
 - AC-075-03：建立 `.claude/output-styles/terse.md`（`name: Terse`），重啟後 `/output-style` 列表出現 Terse；選擇後送出的 system prompt 含檔內指令。子目錄巢狀放置時以最接近工作目錄者為準。
 - AC-075-04：frontmatter 含未知欄位（如 `nmae: x`）時風格仍以檔名載入；YAML 語法錯誤時同樣能載入且不影響其他風格。
 - AC-075-05：切換到 Explanatory 後，工具呼叫的權限提示行為與切換前一致。
-- AC-075-06：`keep-coding-instructions: false`（預設）的自訂風格下，回應不含內建 SWE 指令約束；設為 `true` 時保留。
+- AC-075-06：`keep-coding-instructions: false`（預設）的自訂風格下，送出的 system prompt 不含內建 SWE 指令區段；設為 `true` 時保留。
 
 # 相依
 - REQ-011-config-layers（settings 層級與 `.claude/settings.local.json` 寫入）。
