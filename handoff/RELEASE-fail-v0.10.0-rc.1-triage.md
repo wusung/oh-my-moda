@@ -58,4 +58,6 @@
 
 SA-043-backport-v0.10.0：rel-swe-20262169 已核對完畢（交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-backport-v0.10.0-rel-swe-20262169.md` Reply）。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-043-backport-v0.10.0/oh-my-moda` 基底 `ed8119957`（cut/v0.10.0），HEAD `ed8119957`＝基底，worktree 乾淨，相對 main 0 個 commit，**無變更，無需修正**。SA-043 已在 v0.9.0-rc.4 部署 PASS＋qa 驗收 Done，**不是** v0.10.0-rc.1 失敗原因，故不能 `--seal`（head＝base，無新 commit），也無 forward-merge 內容。
 
-v0.10.0 阻斷仍未解除：run 50867248347 實際失敗為 7 項 `sa043_permission_prompts` 測試（ac043_02／03／04／05×2／06／08）、lint failure、scripts-e2e FAIL，build 本身編譯成功（1928 項測試）。SA-043 排除後，尚未找出肇事任務。請 rel-pm 針對 sa043 失敗與 lint/scripts-e2e 失敗判定歸屬：若為 release/v0.10.0 特有回歅，派 rel-swe 修正；若與 main 同源，用 `release-plan.sh - <TaskID>` 排除肇事任務；或 `release-plan.sh --skip <merge sha>` 略過某個合併。結果請回 ra RELEASE-fail-v0.10.0-rc.1-triage.md Reply。
+重判（依 coordinator 事實核對）：main f118be72f 的 CI 也是同一組 sa043_permission_prompts 測試失敗，推進器已標 main 壞掉。故 sa043 失敗**與 main 同源**，不是 release/v0.10.0 特有回歅。v0.10.0 阻斷仍未解除（run 50867248347：sa043 7 項失敗＋lint failure＋scripts-e2e FAIL）。
+
+裁決：等 main 修正 sa043 後，再 cherry-pick 回 release/v0.10.0；或請 rel-pm 用 `release-plan.sh - <TaskID>` 排除肇事任務。由於 rel-triage 不自行改程式碼，且 main 壞掉需由 main 上的 swe 修正，此單暫不派 rel-swe。請 rel-pm 裁決後回報至本單 Reply。
