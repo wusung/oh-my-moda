@@ -138,6 +138,11 @@ fn identity(path: &Path) -> (u64, u64, i64) {
     (m.ino(), m.len(), m.mtime())
 }
 
+/// `--version` 輸出中的版號。新版格式為「0.1.0 (oh my jet)」，舊版為「oh-my-moda-cli 0.1.0」。
+fn number(version: &str) -> &str {
+    version.split_whitespace().find(|w| w.starts_with(|c: char| c.is_ascii_digit())).unwrap()
+}
+
 fn stderr(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
@@ -151,7 +156,7 @@ fn updated_binary_is_executable_and_prev_still_runs() {
         let out = sb.command(&sb.exe()).arg(subcommand).env("OMMD_UPDATE_ENDPOINT", &endpoint).output().unwrap();
         assert!(out.status.success(), "{subcommand}: {}", stderr(&out));
         let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(stdout.contains(old_version.split_whitespace().last().unwrap()) && stdout.contains(NEW_VERSION), "{stdout}");
+        assert!(stdout.contains(number(&old_version)) && stdout.contains(NEW_VERSION), "{stdout}");
         let mode = std::fs::metadata(sb.exe()).unwrap().permissions().mode();
         assert_eq!(mode & 0o100, 0o100, "新檔必須可執行，mode={mode:o}");
         assert_eq!(sb.version_of(&sb.exe()), format!("oh-my-moda-cli {NEW_VERSION}"));
@@ -163,7 +168,7 @@ fn updated_binary_is_executable_and_prev_still_runs() {
 fn same_version_is_up_to_date() {
     let sb = Sandbox::new();
     let version = sb.version_of(&sb.exe());
-    let (endpoint, hits) = serve(version.split_whitespace().last().unwrap(), sha256(&payload()), Delivery::Full);
+    let (endpoint, hits) = serve(number(&version), sha256(&payload()), Delivery::Full);
     let out = sb.update(&[("OMMD_UPDATE_ENDPOINT", &endpoint)]);
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(String::from_utf8_lossy(&out.stdout).contains("已是最新"), "{out:?}");
@@ -230,7 +235,7 @@ fn unset_or_empty_endpoint_explains_and_changes_nothing() {
     for envs in [&[][..], &[("OMMD_UPDATE_ENDPOINT", "")][..]] {
         let sb = Sandbox::new();
         let version = sb.version_of(&sb.exe());
-        let version = version.split_whitespace().last().unwrap();
+        let version = number(&version);
         let out = sb.update(envs);
         let err = stderr(&out);
         assert_eq!(out.status.code(), Some(1), "{envs:?}: {err}");
