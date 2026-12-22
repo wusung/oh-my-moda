@@ -123,7 +123,7 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - FR-172-06（settings 檔永久拒絕寫入）：blockWrites 生效時，Write／Edit 對 ommd／claude 的 settings 檔一律拒絕，**即使該檔位於 working directories 之內**：`.claude/settings.json`、`.claude/settings.local.json`、`~/.claude/settings.json`、`$OMD_SETTINGS_FILE`、`./ommd.json`、`./ommd.yaml|yml`、`./.claude/settings.yaml|yml`、managed settings 檔（`$OMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）。理由：settings 檔可改寫 block 本身，必須自我保護。此拒絕不受任何 settings 值（含 user／managed 層的 allow 規則）解除。
 - FR-172-07（拒絕訊息）：訊息須為單行可讀文字，至少含：(a) 設定鍵名（`blockReadsOutsideWorkingDirectories` 或 `blockWritesOutsideWorkingDirectories`）；(b) 被拒路徑；(c) 解除方式（將該目錄加入 working directories；settings 檔則不可解除）。訊息以 `is_error` tool_result 形式回給模型（對齊 REQ-171 事件語彙），不得 panic、不得中斷回合、不得改變退出碼。
 - FR-172-08（allow 不得穿透）：permissions allow 規則（含 `Read(//abs/path/**)` 類規則）不得放行被 block 拒絕的路徑；block 只由「把該目錄加入 working directories」解除。deny 規則與 block 同時命中時，兩者皆拒絕，訊息可任擇其一但須含鍵名（FR-172-07）。
-- FR-172-09（ommd 自用檔案的讀取例外）：blockReads 生效時，ommd 自身運作必要的檔案維持可讀：`~/.claude/` 下 skills／plugins／rules／agents／commands／`CLAUDE.md`，以及 ommd 對應的使用者層自用目錄（`~/.oh-my-moda`（或 ommd 實際使用之等效路徑；**確切路徑由 Lead 派工時以實作盤點定稿**，PM 2026-12-05 OQ-4 裁決）下 skills／plugins／rules／agents／commands／CLAUDE.md 對應物，若存在）。這是讀取例外；**寫入無此例外**（FR-172-06 已涵蓋 settings；ommd 自用檔案的寫入例外 PM 2026-12-05 OQ-7 裁決：**初版不開放**，fail-closed，待實作盤點後另案評估）。
+- FR-172-09（ommd 自用檔案的讀取例外）：blockReads 生效時，ommd 自身運作必要的檔案維持可讀：`~/.claude/` 下 skills／plugins／rules／agents／commands／`CLAUDE.md`，以及 ommd 對應的使用者層自用目錄（`~/.oh-my-moda`（或 ommd 實際使用之等效路徑；**確切路徑由 Lead 派工時以實作盤點定稿**，PM 2026-12-05 OQ-4 裁決）下 skills／plugins／rules／agents／commands／CLAUDE.md 對應物，若存在）。這是讀取例外；**寫入無此例外**（FR-172-06 已涵蓋 settings；ommd 自用檔案的寫入例外 PM 2026-12-05 OQ-7 裁決：**初版不開放**，fail-closed，待實作盤點後另案評估）。**唯一例外是本會話的 scratchpad（PM 2026-12-23 OQ-9 裁決）**：兩個 block 鍵生效時，REQ-197 的 `<root>/ommd-<uid>/<slug>/<session-id>/scratchpad/` 及其子目錄仍可讀寫。條件：(a) 依 FR-172-14 解析後的實際路徑在該目錄內才豁免，含 `..`、經符號連結離開或無法解析時不豁免；(b) deny 規則仍優先；(c) 只限本會話，其他會話的 scratchpad 不豁免；(d) scratchpad 已停用（FR-197-08）時沒有豁免。
 - FR-172-10（受控拒絕清單）：blockWrites 生效時，除 FR-172-06 外，下列路徑即使位於 working directories 之外也一律拒絕（與 CC 對齊）：(a) 僅由 repository settings 指名的 additionalDirectories 目錄（見 FR-172-05）；(b) subagent worktree（isolation=worktree，若 ommd 未來支援）位於 working directories 外；(c) repository 經 `autoMemoryDirectory`（若 ommd 未來支援）指定的 auto memory 目錄。FR-172-05/06 已涵蓋 (a) 與 settings 檔；(b)(c) 為未來相容條款，ommd 目前無此二功能，實作者於功能落地時啟用本條。
 - FR-172-11（managed 層 fail-closed）：若 managed settings 存在但其 permissions 物件無法解析，blockReads／blockWrites 視為開啟（fail-closed）。ommd 現況：managed settings 解析失敗僅產生警告且不阻斷啟動（`permission_rules.rs` 註記）；本條要求將「managed 檔存在但 permissions 解析失敗」同時觸發兩個 block。managed 檔不存在（常態）不觸發本條。（PM 2026-12-05 OQ-1 裁決：FR-172-11 接受；此變更併入 REQ-011 既有變更流程，不另立變更單。）
 - FR-172-12（EnterWorktree/ExitWorktree）：ommd 無此二工具；本條為保留條款——若未來加入，blockWrites 生效時須移除或拒絕呼叫，對齊 CC v2.1.314+ 行為。不構成本 REQ 的驗收項目。
@@ -173,6 +173,7 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - AC-172-16（`fs`）：兩鍵皆開，bypassPermissions，互動模式：`fs` read、list 外部路徑（直接指定與經連結）都拒絕且含鍵名；`fs` write 外部路徑與 cwd 內 `.claude/settings.json` 都拒絕，檔案不變。對照：cwd 內 read、list、write 成功；未設鍵時外部 read 成功。
 - AC-172-17（glob、grep）：blockReads=true，`link` → 含 `g.txt` 的外部目錄：glob `link/*`、`<外部>/*`，grep `path`=`link` 都拒絕且含鍵名；glob `**/*`、`*/*` 與 grep `path`=cwd 的結果只有內部檔案。所有回傳文字都不含 `g.txt`。
 - AC-172-18（local 層）：兩鍵只寫在 `.claude/settings.local.json` → 外部 read、write 都拒絕（FR-172-01 已列此層）。
+- AC-172-19（scratchpad 豁免）：兩鍵皆開，manual 與 bypassPermissions 各測一次：本會話 scratchpad 內的 write、read、edit、glob、grep 與 `fs` read、write 都成功。以下都拒絕且含鍵名，外部檔案不變：`<scratchpad>/../../x`；scratchpad 內指向外部的連結與懸空連結；另一個會話的 scratchpad。設 deny `Write` 時，寫 scratchpad 被拒絕。
 
 # 開放問題（2026-12-05 PM 裁決，見 handoff/SA-172-175-pm-ruling.md）
 - OQ-1【已裁決】：managed permissions 解析失敗升級為 block（FR-172-11）之變更控制，**併入 REQ-011 既有變更流程**，不另立變更單。FR-172-11 接受（managed 存在但無法解析 → 兩 block 視為開啟）。
@@ -181,9 +182,9 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - OQ-4【已裁決】：讀取例外清單**納入 ommd 對應之使用者層自用目錄**（`~/.oh-my-moda` 或 ommd 實際使用之等效路徑，確切路徑由 Lead 於派工時以實作盤點定稿）；僅限 skills／plugins／rules／agents／commands／CLAUDE.md 對應物。（FR-172-09 已落地）
 - OQ-5【已裁決】：同意——未來 EnterWorktree／subagent worktree／autoMemoryDirectory 落地時，回頭綁定 FR-172-10 驗收。
 - OQ-6【已裁決】：**不**逐字對齊 CC；維持 FR-172-07（訊息含鍵名＋被拒路徑＋解除方式即可）。
-- OQ-7【已裁決】：ommd 自用檔案寫入例外**初版不開放**（fail-closed）；實作盤點後另案評估。（FR-172-09 已落地）
+- OQ-7【已裁決】：ommd 自用檔案寫入例外**初版不開放**（fail-closed）；實作盤點後另案評估。**2026-12-23 由 OQ-9 開放一項例外：本會話的 scratchpad。**（FR-172-09 已落地）
 - OQ-8【已裁決】：`memory.rs` 讀取**納入** blockReads（屬檔案讀取，FR-172-03 語意涵蓋）。（FR-172-03 已落地）
-- OQ-9【待 PM 裁決】：blockWrites 是否豁免 scratchpad。CC 文件明列 scratchpad 在封鎖下仍可寫；REQ-197 FR-197-02 也要求豁免；但 OQ-7（2026-12-05）裁決 ommd 自用檔案寫入例外初版不開放，兩份規格互相矛盾，現行產品是讀寫都拒絕。**SA 建議：開放本 session 的 scratchpad 讀寫**（以 FR-172-14 解析後的實際路徑判斷，deny 規則仍優先），其他自用檔案維持 OQ-7。CC 在 blockReads 下能否以檔案工具讀 scratchpad，文件沒有明寫，未證實。裁決前維持現行產品行為。
+- OQ-9【已裁決，PM 2026-12-23】：兩個 block 鍵都豁免**本會話** scratchpad 的讀寫，以解析後的實際路徑判斷，deny 規則優先；其他自用檔案維持 OQ-7。寫入豁免的依據是 CC 文件（scratchpad 在封鎖下仍可寫）；讀取豁免在 CC 文件沒有明寫，未證實，屬 ommd 裁決。（FR-172-09 已落地）
 
 # 相依
 - REQ-011-config-layers.md（settings 層與 managed 層；FR-172-01／FR-172-11 的載體；OQ-1 變更控制）
@@ -212,3 +213,4 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - 2026-12-05：初版（SA 巡檢新增；來源：CC settings reference（blockWrites 自 v2.1.314、blockReads 自 v2.1.257）、permissions 文件、changelog，2026-12-05 讀取；ommd 現況：無 working-directory 圍欄、無 additionalDirectories／`--add-dir`／NotebookEdit／LSP／EnterWorktree；managed settings 解析失敗僅 warning）。
 - 2026-12-05：落地 PM 裁決（handoff/SA-172-175-pm-ruling.md）：OQ-1～OQ-8 全數裁決；FR-172-03（memory.rs 納入 blockReads）、FR-172-05（不仿 git-untracked 例外）、FR-172-09（~/.oh-my-moda 等效目錄納入讀取例外；寫入例外初版不開放）、FR-172-11（併入 REQ-011 變更流程）；里程碑 M3（PM 裁決，不插 M2）。
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 1 項）與 docs/acceptance/SA-172.md 實測補條文：新增 FR-172-21（`fs`）、FR-172-22（glob、grep）、FR-172-23（恢復後保留錯誤標記）、AC-172-15～18；FR-172-14 補懸空連結、迴圈與查詢失敗；AC-172-07、08、13 補充；新增來源六（CC 2.1.356 實測）與 OQ-9。
+- 2026-12-23：PM 採用（dfb400f51），OQ-9 裁決為豁免本會話 scratchpad 的讀寫；同步 FR-172-09、OQ-7，新增 AC-172-19。
