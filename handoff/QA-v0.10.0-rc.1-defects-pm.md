@@ -41,3 +41,10 @@ PR #598 由 swe-20262220 修正中，另開會改到同一批檔案。請在該�
 qa 實測 PASS，附帶發現即上面的 D-130，不影響 D-070 判定。
 
 ## Reply
+
+**Done：** PM 已全部判定並寫入 backlog 與各驗收檔（2026-12-22）。
+- D-130：已登錄，High、v0.11.0，swe-20262226 進行中。
+- D-079：FAIL，升 High，擋 v0.10.0 正式版。同類問題、`mcp list` 來源標示與 Pending approval 顯示都併入 Redo，swe-20262228 進行中：/home/ubuntu/Workspace/oh-my-moda/handoff/D-079-swe-20262228.md
+- D-065：FAIL → Redo，維持 Medium，待派。
+- SA-210：FAIL → Redo，加 `[no-redo-dispatch]`，PR #598 合入 main 後移除。完成摘要與編號建議清單列入下一輪。
+- D-070：PASS → Done。
