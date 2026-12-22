@@ -58,6 +58,6 @@
 
 SA-043-backport-v0.10.0：rel-swe-20262174 已完成（接手 rel-swe-20262169 單）。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-043-backport-v0.10.0/oh-my-moda` 基底 `ed8119957`（cut/v0.10.0），commit `d52280adc` test(auth): make auth source tests hermetic against env token (SA-043-backport-v0.10.0)，worktree 乾淨。`cargo test --test sa043_permission_prompts --no-fail-fast` 0 failures。seal 結果：`BACKPORT OK SA-043-backport-v0.10.0 d52280adccbe`，head 與登記相符。
 
-下一步 forward-merge 到 main：由 rel-swe 在新 worktree（基於 main）執行 `git cherry-pick -x d52280adccbe`、commit、cargo check/test 0 failure、開 PR（task_pr.py），分支 `RELEASE-v0.10.0-sa043-cherrypick`，合併單 Task ID 欄寫 SA-043。
+下一步 forward-merge 到 main：已取號 `swe-20262182`，交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-backport-v0.10.0-rel-swe-20262182.md` 已備妥（分支 `RELEASE-v0.10.0-sa043-cherrypick`，`git cherry-pick -x d52280adccbe`，合併單 Task ID 欄 SA-043）。**rel-swe 名額 2/2**，hook 已攔截新 tab 建立，需等現有 rel-swe 完成後由推進器關 tab 再開，然後建立 rel-swe-20262182 tab 派單。
 
 重判（依 coordinator 事實核對）：main f118be72f 的 CI 也是同一組 sa043_permission_prompts 測試失敗，推進器已標 main 壞掉。故 sa043 失敗**與 main 同源**，不是 release/v0.10.0 特有回歅。SA-043 修正已完成並 seal，forward-merge 會將修正回 main。若 rel-pm 認定 sa043 應排除而非修正，請用 `release-plan.sh - <TaskID>` 排除肇事任務，結果回報至本單 Reply。
