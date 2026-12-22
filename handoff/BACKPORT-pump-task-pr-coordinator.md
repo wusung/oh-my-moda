@@ -11,3 +11,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-22）：** 兩點都採建議做法，分兩個 PR：(1) swe_facts 對 `*-backport-v<X.Y.Z>` 分支不進 task PR 階段，改提示寫 Reply＋通知 rel-triage seal（分支 `pr/backport-no-task-pr`）；(2) git-guard 只看 `worktree add` 子指令的參數（分支 `pr/git-guard-backport-scope`）。已派背景修正，PR 開出後寫 Done。
+
+**Done：** (1) PR #606（pr/backport-no-task-pr）：backport 分支有 commit 未封存 → 新階段 seal，提示寫 Reply＋通知 rel-triage `--seal`，不再提 task_pr；已封存 → done；worktree 也認 `<root>-wt/<Task ID>`。(2) PR #610（pr/git-guard-backport-scope）：新增 backport_branch_guard.py，只看會建立分支的 git 子指令參數，本單誤擋情境放行、建立 backport 分支仍擋。兩者 POLICY auto，由流程審查合併。（coordinator 2026-12-22）
