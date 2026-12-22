@@ -131,6 +131,8 @@ ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用�
 
 > **安全提醒：plan 模式不要同時使用 `--permission-prompts auto`。** 同時使用時，命令與寫檔會直接執行，畫面仍顯示 plan 模式；以這個旗標啟動後再輸入 `/plan` 也一樣。需要 plan 模式時，請移除這個已棄用的旗標。v0.8.0、v0.9.0、v0.10.0 都受影響，尚無修正版（D-162）。
 
+> **安全提醒：v0.8.0 候選版（到 v0.8.0-rc.18 為止）在會話中切換權限模式沒有作用。** `/plan`、`/permission-mode` 會顯示切換成功，但命令仍依啟動時的模式處理。請改用啟動旗標 `--permission-mode` 指定模式，例如 `--permission-mode plan`。預計 v0.8.0-rc.19 修正；v0.9.0、v0.10.0 不受影響（D-160）。
+
 ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 
 - `/plan` 斜線命令：切換計畫模式的開啟與關閉。
@@ -2149,7 +2151,7 @@ ommd --permission-mode bypassPermissions -p "..."
 - settings 用 Claude Code 的鍵名 `permissions.defaultMode`；舊的 `permissions.mode` 仍可用，兩者並存時以 `defaultMode` 為準。
 - 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
 - 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
-- 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。
+- 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。v0.8.0-rc.18 以前（含）切換後沒有作用，見「計畫模式（SA-203）」的安全提醒（D-160）。
 - `bypassPermissions` 與 `auto` 寫在專案層設定檔不會生效，見下節（D-117）。
 
 （對應 D-058）
