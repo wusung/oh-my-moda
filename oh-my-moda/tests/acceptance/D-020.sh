@@ -1,114 +1,92 @@
 #!/usr/bin/env bash
-# 驗收腳本 D-020（REQ：依 handoff/ISSUE-3-utf8-input-defect.md 及 handoff/D-020-swe-*.md；Source=defect，無 SA REQ）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
-
-# 取得部署 hash（用於引用，不做實測）
-DEPLOY_STATE="${HOME}/.local/state/oh-my-moda/deployed.json"
-DEPLOY_HASH=""; [ -f "$DEPLOY_STATE" ] && DEPLOY_HASH=$(jq -r '.hash // empty' "$DEPLOY_STATE" 2>/dev/null || true)
-
-# ---------------------------------------------------------------------------
-# pty 小助手：在 TTY 下啟動 $BIN，寫入輸入位元組，讀至 EOF/超時，
-# 印出第一行判語（KILLED/ALIVE/CLEAN）、RC 及前段輸出供上層解析。
-# $1=沙盒 $2=執行檔 $3=輸入位元組(十六進位，如 e4b8) $4=是否 iutf8(1/0)
-# ---------------------------------------------------------------------------
-run_pty() {
-  python3 -I - "$SB" "$BIN" "$3" "$4" <<'PY'
-import os, pty, select, subprocess, sys, time, binascii
-sb, bin = sys.argv[1], sys.argv[2]
-inp = binascii.unhexlify(sys.argv[3]) if sys.argv[3] else b""
-iutf8 = (sys.argv[4] == "1")
-master, slave = pty.openpty()
-subprocess.run(["stty", "iutf8"] if iutf8 else ["stty", "-iutf8"],
-               stdin=slave, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-proc = subprocess.Popen([bin], stdin=slave, stdout=slave, stderr=slave, cwd=sb, close_fds=True)
-os.close(slave); os.set_blocking(master, False)
-try:
-    if inp:
-        os.write(master, inp)
-except OSError:
-    pass
-out = b""; start = time.time()
-while time.time() - start < 10:
-    r, _, _ = select.select([master], [], [], 0.2)
-    if master in r:
-        try:
-            c = os.read(master, 4096)
-        except OSError:
-            break
-        if not c:
-            break
-        out += c
-    if proc.poll() is not None:
-        time.sleep(0.2)
-        try:
-            while True:
-                c = os.read(master, 4096)
-                if not c:
-                    break
-                out += c
-        except OSError:
-            pass
-        break
-try:
-    rc = proc.wait(timeout=5)
-except Exception:
-    try: proc.kill()
-    except Exception: pass
-    rc = -1
-text = out.decode(errors="replace")
-killed = ("Error reading input" in text) or (rc == 1)
-if killed:
-    print("KILLED")
-elif rc == 0:
-    print("CLEAN")
-else:
-    print("ALIVE rc=" + str(rc))
-print("RC=" + str(rc))
-print(text[:2200])
+# 驗收腳本 D-020（defect；依據 backlog D-020 列的修法 (a)(b)(c) 與 /home/ubuntu/Workspace/oh-my-moda/handoff/ISSUE-3-utf8-input-defect.md）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。互動輸入遇到非法 UTF-8 不得結束工作階段。約 15 秒。
+# 2026-12-23 改寫：原腳本沒有 stub 與模型，只看有沒有印出錯誤，也沒有驗 IUTF8 旗標與後續輸入能否送出；
+#   改為 PTY＋127.0.0.1 stub，直接讀 termios，並以 strace 注入 tcsetattr 失敗（沒有 strace 時該條記 SKIP）。
+# 3a、3b（-p 收到非 UTF-8 內容）只記錄、不計分：PM 裁決 2026-12-23 另立 D-167。
+set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
+SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" D-020 <<'PY'
+import fcntl, pty, select, shutil, struct, sys, termios
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+IUTF8 = 0o40000
+class Pty:
+    """有控制終端的 PTY；啟動前先關閉 IUTF8。"""
+    def __init__(self, tag, pre=()):
+        self.c = Case(tag); self.m, s = pty.openpty(); self.buf = b""
+        fcntl.ioctl(s, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0)); self.flag(False)
+        self.before = self.iutf8()
+        self.p = subprocess.Popen([*pre, BIN], cwd=self.c.proj, env=dict(self.c.env, TERM="xterm-256color"), stdin=s, stdout=s, stderr=s,
+                                  start_new_session=True, preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0)); os.close(s)
+    def iutf8(self): return bool(termios.tcgetattr(self.m)[0] & IUTF8)
+    def flag(self, on):
+        t = termios.tcgetattr(self.m); t[0] = t[0] | IUTF8 if on else t[0] & ~IUTF8; termios.tcsetattr(self.m, termios.TCSANOW, t)
+    def pump(self, t):
+        end = time.time() + t
+        while time.time() < end:
+            if select.select([self.m], [], [], 0.05)[0]:
+                try: self.buf += os.read(self.m, 65536)
+                except OSError: return
+    def text(self, n=0): return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.buf[n:].decode("utf-8", "replace")).replace("\r", "")
+    def until(self, f, t=15):
+        end = time.time() + t
+        while time.time() < end:
+            self.pump(0.1)
+            if f(): return True
+        return False
+    def ready(self): return self.until(lambda: re.search(r"^[>❯] ", self.text(), re.M), 25)
+    def send(self, b): os.write(self.m, b)
+    def said(self, mark):
+        """送出一行正常文字，回傳 stub 收到的該則輸入；沒收到為 None。"""
+        n = len(self.c.reqs); self.send(mark.encode() + b"\n")
+        self.until(lambda: len(self.c.reqs) > n, 10); self.pump(1)
+        return self.c.reqs[n]["last"].strip().split("\n")[-1] if len(self.c.reqs) > n else None
+    def quit(self):
+        if self.p.poll() is None:
+            self.send(b"/exit\n"); self.until(lambda: self.p.poll() is not None, 8)
+        rc = self.p.poll()
+        if rc is None: self.p.kill()
+        put(self.c.d + "/pty.txt", self.text()); return rc
+WARN = "not valid UTF-8"
+def bad_line(i, tag, data, off):
+    x = Pty(tag)
+    if not x.ready(): return check(i, False, "沒有出現輸入提示：" + x.text()[-300:])
+    if off: x.flag(False)
+    pre = x.iutf8(); n = len(x.buf); r0 = len(x.c.reqs); x.send(data); x.pump(2)
+    got = x.text(n); alive = x.p.poll() is None; sent = len(x.c.reqs) - r0
+    after = x.said("QA-AFTER-" + tag) if alive else None; rc = x.quit()
+    check(i, alive and WARN in got and "Error reading input" not in got and sent == 0 and after == "QA-AFTER-" + tag and rc == 0,
+          "輸入 %s（當下 IUTF8=%s）→ 工作階段存活=%s、該行送出請求 %d 則、之後輸入 stub 收到=%r、/exit rc=%s；輸出：%s" % (data.hex(), pre, alive, sent, after, rc, one(got, 260)))
+def flags():
+    x = Pty("flag"); ok = x.ready(); now = x.iutf8()
+    check("2a", ok and not x.before and now, "啟動前 IUTF8=%s，出現提示後 IUTF8=%s" % (x.before, now))
+    got = x.said("中\x7fQA-BS") if ok else None; rc = x.quit()
+    check("1c", got == "QA-BS" and WARN not in x.text() and rc == 0, "issue #3 原步驟（啟動時無 IUTF8，輸入「中」、退格、再輸入 QA-BS）→ stub 收到=%r、rc=%s" % (got, rc))
+def inject():
+    if not shutil.which("strace"): return print("SKIP 2b 沒有 strace，無法讓 tcsetattr 失敗", flush=True)
+    def calls(f):
+        L = [l.split(None, 1) for l in open(f, errors="replace") if "ioctl(" in l]
+        return [l[1] for l in L if l[0] == L[0][0]]
+    a = Pty("tr1", ["strace", "-f", "-o", ROOT + "/tr1.log", "-e", "trace=ioctl"]); a.ready(); a.quit()
+    k = next((i + 1 for i, l in enumerate(calls(ROOT + "/tr1.log")) if re.search(r"ioctl\(0, TCSETS", l)), 0)
+    if not k: return check("2b", False, "strace 沒有看到對 stdin 的 tcsetattr（TCSETS）")
+    b = Pty("tr2", ["strace", "-f", "-o", ROOT + "/tr2.log", "-e", "trace=ioctl", "-e", "inject=ioctl:error=EPERM:when=%d" % k])
+    ok = b.ready(); now = b.iutf8(); got = b.said("QA-INJ") if ok else None; rc = b.quit()
+    inj = [l.strip() for l in open(ROOT + "/tr2.log", errors="replace") if "INJECTED" in l and "TCSETS" in l]
+    check("2b", bool(inj) and not now and got == "QA-INJ" and rc == 0, "tcsetattr 注入失敗（%s）→ IUTF8=%s，仍可輸入，stub 收到=%r、rc=%s" % (one(inj[:1], 120), now, got, rc))
+def nontty():
+    # 不可用 timeout 命令包住：uutils 的 timeout 自己就會拒絕非 UTF-8 參數（rc=125），ommd 根本沒有執行
+    def go(tag, args, data):
+        c = Case(tag); p = subprocess.run([BIN.encode(), *args], cwd=c.proj, env=c.env, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        return c, p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
+    for i, tag, args, data in [("3a", "arg", [b"-p", b"\xff\xfe\xe4\xb8\xad"], b""), ("3b", "pin", [b"-p"], b"QA \xe4\xb8\n"), ("3c", "int", [b"--interactive"], b"\xe4\xb8\nQA-NEXT\n")]:
+        c, rc, out, err = go(tag, args, data)
+        ok = bool(rc != 0 and re.search(r"utf-?8", err, re.I) and not c.reqs); f = (lambda n, ok, m: info(n, "（D-167，不計分）成立=%s；%s" % (ok, m))) if i in ("3a", "3b") else check
+        f(i, ok, "非 TTY %s、stdin=%s → rc=%s、送出請求 %d 則；stderr：%s" % (" ".join(repr(x)[2:-1] for x in args), data.hex() or "空", rc, len(c.reqs), one(err, 220)))
+    c, rc, out, err = go("ok", [b"-p"], "QA 中文\n".encode())
+    check("3d", rc == 0 and len(c.reqs) == 1 and "QA 中文" in c.reqs[0]["last"], "對照：同一路徑輸入合法 UTF-8 → rc=%s、stub 收到=%r" % (rc, c.reqs[0]["last"][-40:] if c.reqs else None))
+par([lambda: bad_line("1a", "raw", b"\xe4\xb8\n", False), lambda: bad_line("1b", "bs", "中\x7f\n".encode(), True), flags, nontty], 4)
+inject()
+finish()
 PY
-}
-
-# ---------------------------------------------------------------------------
-# AC-D-020-1（對應 D-020 修法 (a)）：互動模式非法 UTF-8 輸入不得終止 session
-# tty 未設 IUTF8，輸入已截斷的 UTF-8 位元組（e4b8）＋ Enter，
-# 預期：警告並丟棄該行、回到提示符，不得 exit(1) 終止 session。
-# ---------------------------------------------------------------------------
-r1=$(run_pty "$SB" "$BIN" "e4b80a" "0")
-if printf '%s\n' "$r1" | grep -q '^KILLED'; then
-  ng 1 "互動模式非法 UTF-8 輸入導致 session 終止（Error reading input＋exit(1)），未達 D-020 警告＋丟棄"
-  printf '%s\n' "$r1" | head -14
-else
-  rc1=$(printf '%s\n' "$r1" | grep '^RC=' | cut -d= -f2)
-  ok 1 "互動模式非法 UTF-8 輸入未終止 session（未出現 Error reading input，rc=$rc1）"
-fi
-
-# ---------------------------------------------------------------------------
-# AC-D-020-2（對應 D-020 修法 (b)）：best-effort tcsetattr 設 IUTF8（失敗不致命）
-# 以 iutf8 TTY 啟動並輸入 /exit，須能正常離開（不致命）。tcsetattr 是否
-# 確實呼叫需原始碼確認（部署雜湊 78bf1e5c 未包含 line_input.rs，見驗收檔）。
-# ---------------------------------------------------------------------------
-r2=$(run_pty "$SB" "$BIN" "2f657869740a" "1")   # /exit\n
-if printf '%s\n' "$r2" | grep -qE '^(CLEAN|ALIVE)'; then
-  ok 2 "以 IUTF8 啟動互動 session 並以 /exit 正常離開（IUTF8 非致命）"
-else
-  ng 2 "以 IUTF8 啟動互動 session 發生異常（$r2）"
-  printf '%s\n' "$r2" | head -14
-fi
-
-# ---------------------------------------------------------------------------
-# AC-D-020-3（對應 D-020 修法 (c)）：--print／非 TTY 對非法 UTF-8 維持明確報錯，不吞
-# 預期：非法 UTF-8 引數明確報錯並非零退出碼（取 PIPESTATUS[0] 為 ommd 碼）。
-# ---------------------------------------------------------------------------
-out=$(timeout 60 "$BIN" -p $'\xff\xfe中' </dev/null 2>&1); ommd_rc=$?
-out_disp=$(printf '%s\n' "$out" | head -200)
-if [ "$ommd_rc" -ne 0 ] && printf '%s\n' "$out_disp" | grep -qi -- 'invalid UTF-8'; then
-  ok 3 "--print 非法 UTF-8 引數明確報錯並非零退出碼（ommd rc=$ommd_rc）"
-else
-  ng 3 "--print 非法 UTF-8 引數未明確報錯（ommd rc=$ommd_rc）"
-  printf '%s\n' "$out_disp" | head -12
-fi
-
-exit $fail

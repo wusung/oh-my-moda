@@ -357,7 +357,7 @@ async fn d125_interactive_blank_responses_are_failed() {
         settings.model.endpoint = messages_endpoint(content.clone()).await;
         settings.model.api_key = "test-fake-token".to_string();
         let args = json!({"command": "echo x"});
-        match classifier_gate_inner(&settings, Some("mock"), "bash", &args, "s1", true).await {
+        match classifier_gate_inner(&settings, "mock", "bash", &args, "s1", true).await {
             ClassifierDecision::Failed(msg) => assert!(msg.contains("回應無法解析"), "{content}: {msg}"),
             other => panic!("{content}: expected Failed, got {other:?}"),
         }
