@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-577-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f75f9095ff24246157bc41ca6f691d4d23a4585d
+**Review：** FAIL
+
+- SA-305｜實作缺陷｜loop_.rs 非測試程式碼在 permission_gate 呼叫 `mcp_permission::mcp_rule_decision(...)`（mcp / `mcp__<server>__<tool>` 參數級規則決策），但 `mod mcp_permission;` 的唯一宣告在 main 中即位於 `#[cfg(test)]`（loop_.rs:1171），並被本 PR 移除（PR.diff:101-102），未補回非測試模組宣告。非測試建置會找不到 `mcp_permission` 模組，`cargo check` 編譯失敗，與自行宣稱「cargo check --workspace --tests：通過（exit 0）」不符；必須在 loop_.rs 以非 `#[cfg(test)]` 方式宣告 `mod mcp_permission;`（或將 `mcp_rule_decision` 移至常編譯模組），再以 cargo check / cargo test / module_lint 重驗後，才能以 pr-merge.sh 合入。
+
+先前兩次審查失敗已修正：plugin/mod.rs 已透過 build_plugin_agent 配套呼叫 register_mcp_tools；run 函式已拆為 build_plugin_agent 輔助函式，module_lint 行數超標已解決。REQ-287 仍為草案，「工具名正規化（FR-287-02／AC-287-03）」與「deny/allow 規則從模型語境移除工具（FR-287-09／AC-287-07~09）」未由本 PR 覆蓋，建議併同修正或與 Lead/PM 釐清，非本次編譯阻塞點。

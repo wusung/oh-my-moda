@@ -97,3 +97,14 @@ lead 2026-12-20：`git merge-tree --write-tree main SA-305-swe-20261957` → `CO
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-305` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #577 review agent FAIL（head f75f9095ff24246157bc41ca6f691d4d23a4585d）
+**來源：** 任務分支 `SA-305-swe-20262147` 的 PR #577 review agent FAIL（head f75f9095ff24246157bc41ca6f691d4d23a4585d），PR https://github.com/wusung/oh-my-moda/pull/577
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-305｜實作缺陷｜loop_.rs 非測試程式碼在 permission_gate 呼叫 `mcp_permission::mcp_rule_decision(...)`（mcp / `mcp__<server>__<tool>` 參數級規則決策），但 `mod mcp_permission;` 的唯一宣告在 main 中即位於 `#[cfg(test)]`（loop_.rs:1171），並被本 PR 移除（PR.diff:101-102），未補回非測試模組宣告。非測試建置會找不到 `mcp_permission` 模組，`cargo check` 編譯失敗，與自行宣稱「cargo check --workspace --tests:通過（exit 0）」不符；必須在 loop_.rs 以非 `#[cfg(test)]` 方式宣告 `mod mcp_permission;`（或將 `mcp_rule_decision` 移至常編譯模組），再以 cargo check / cargo test / module_lint 重驗後，才能以 pr-merge.sh 合入。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-305` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
