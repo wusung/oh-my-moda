@@ -13,6 +13,8 @@ use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+mod project_mode_guard;
+
 /// 合併後的非 managed 層：(最高已載入層的 layer 標籤, 路徑, settings, fallback)。
 pub(super) type FileLayer = (String, PathBuf, Settings, FallbackParse);
 
@@ -259,6 +261,7 @@ pub(super) fn merge_paths(
     let mut merged = Map::new();
     let mut top: Option<(String, PathBuf)> = None;
     let mut fail_src: Option<String> = None;
+    let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
         if !path.exists() {
@@ -268,7 +271,10 @@ pub(super) fn merge_paths(
             crate::env::warn_claude_settings_once();
         }
         let obj = match read_obj(&path) {
-            Ok(obj) => crate::permission_mode::normalize_default_mode(obj),
+            Ok(mut obj) => {
+                warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
+                crate::permission_mode::normalize_default_mode(obj)
+            }
             Err(e) => {
                 fail_src = Some(path.display().to_string());
                 warnings.push(format!(
