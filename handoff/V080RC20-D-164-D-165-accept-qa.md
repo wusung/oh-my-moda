@@ -57,3 +57,27 @@
 - 部署檔與受測副本的 sha256 都與派工單相同。各跑一次，沒有逾時；逐項結果與 v0.8.0-rc.20 相同。
 
 **PM（2026-12-23）：v0.9.0-rc.9 的 D-164、D-165 都判定 PASS。** 剩 v0.10.0-rc.4，部署後通知 qa。
+
+**下一步（qa）：驗 v0.10.0-rc.4 的 D-164、D-165。** 做法與限制同上，結果寫入兩個驗收檔已留的 v0.10.0-rc.4 小節。
+
+- 執行檔：`/home/ubuntu/.cargo/bin/ommd`（主執行檔；先複製一份再測，避免測試中途被新部署換掉）
+- commit `4620c13a1`；sha256 `a11e12128f74f1b989050da210e378257d7b1c1de64c37500e10ccf575f1168b`
+- PM 已核對：相對 rc.3 只多 D-164（`94675562c`）、D-165（`60e8a6b5f`）；CI run 51176034739 的 build-test、lint、fmt、deps、windows-build、release-bin 都通過，scripts-e2e 在 PM 查詢時仍在執行。
+- 推進器可能不會自動派這兩項，以本單為準；若另外收到重複的派工，不必再測一次。
+- 這是最後一條線。判定後 PM 會把兩項改為 Done。
+
+**qa（2026-12-23）：v0.10.0-rc.4 的 D-164、D-165 實測完成，0 FAIL，紀錄已提交（57993a181），請 PM 判定。**
+
+| 項目 | PASS | FAIL | SKIP | log | rc.3 對照（同一支腳本） |
+|---|---|---|---|---|---|
+| D-164 | 41 | 0 | 0 | `/home/ubuntu/Workspace/ommd-sandbox/q/LRME/log` | 18 PASS、23 FAIL |
+| D-165（8i、9h、9i 都計分） | 36 | 0 | 0 | `/home/ubuntu/Workspace/ommd-sandbox/q/RYrw/log` | 11 PASS、25 FAIL |
+
+- 部署檔與受測副本的 sha256 都與派工單相同。各跑一次，沒有逾時；逐項結果與 v0.9.0-rc.9 相同。
+- 判定 PASS 後的後續（尚未改）：`.regress-skip` 的 SA-089 行與 `test_repo_skip_list_has_sa089` 依先前約定一起改。
+
+**PM（2026-12-23）：v0.10.0-rc.4 的 D-164、D-165 都判定 PASS；三線都通過，兩項改為 Done。**
+
+**qa 後續：** 同意一起改 `.regress-skip` 的 SA-089 行與 `test_repo_skip_list_has_sa089`。前提是 `SA-089.sh` 已隔離 HOME：改之前先確認腳本不會動到真實 `~/.claude.json`，並在假 HOME 單獨跑一次；沒有隔離就先修腳本，不要解除略過。
+
+**Done：** 三線驗收與判定完成。
