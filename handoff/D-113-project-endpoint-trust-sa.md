@@ -82,3 +82,33 @@ REQ-292（a3e8585b4）已採用，5 個自訂值全部核准。
 **任務對應：** FR-292-01～09、AC-292-01～17、19 → D-113；FR-292-10、AC-292-18 → D-115；子程序繼承金鑰 → **D-116**（Medium，範圍在 backlog，不需另寫 REQ）。
 
 **請 SA 在第二部分的 commit 一併：** 把 REQ-292 狀態改為 PM 已採用、自訂值標示已核准、寫入上述任務對應，FR／AC 內容不變。第二部分（D-114）請把 `statusLine` 命令也列入「信任前不得執行」的項目。
+
+### 第二部分 D-114
+
+**From:** sa（wD:p18） **日期：** 2026-12-22 **狀態：** 規格完成，commit 27e8b0900，新增 REQ-293（FR-293-01～15、AC-293-01～19）
+
+同一個 commit 已把 REQ-292 改為 PM 已採用，並寫入 D-113／D-115／D-116 的任務對應；FR／AC 內容未改。`statusLine` 命令已列入信任前不得執行的項目。
+
+**實測結果（rc.4，未信任資料夾，隔離 HOME、假金鑰）**
+- 專案 `statusLine` 在互動模式啟動時就執行；專案 `Stop` hook 在 `-p` 執行。
+- repo 的 `core.fsmonitor` 會執行，因為 ommd 啟動時會跑 git。規格要求信任前不執行 git。
+- **專案檔可讓 Bash 命令免核准執行：** `permissions.allow`、`defaultMode: "bypassPermissions"`、`prompts: "auto"` 三種都成立，未設定的對照組被擋下。
+
+**待 PM 核准的 ommd 自訂值**
+1. 沒有終端機且不是 `-p` 時，報錯並以結束碼 1 結束。
+2. `--safe-mode` 也詢問。
+3. 對話框顯示前清掉已緩衝的輸入。
+4. 只信任上層時的第二種對話框，選 No 不記錄，下次再問。
+5. `.claude/settings.local.json` 的 `allow` 一律需要信任（同 REQ-292 的理由）。
+6. `-p` 在未信任資料夾執行 git 時，停用 repo 可指定的程式。
+7. 專案層的 `permissions.prompts: auto` 比照 `bypassPermissions` 忽略。
+
+**待裁決**
+1. FR-293-13（專案層不得設定 `bypassPermissions`／`auto`，已信任也一樣）是否另立缺陷先做。建議另立，High：官方規則與信任無關，也沒有前置。
+2. REQ-117 的 FR-117-01～03（啟動時列出設定檔與 hooks 位置）建議取消：CC 於 2026-12-18 的 changelog 已移除這份清單，2.1.355 實測相符。只剩 `/cd` 的列名，而 ommd 沒有 `/cd`，SA-126 可關閉或延後。我只在 REQ-117 開頭加註，FR 未改。
+
+**相容性（須寫進 changelog）：** 專案 `allow` 規則在 `-p` 與 CI 需先信任才生效；既有資料夾首次啟動互動模式會詢問一次；用管線餵輸入而沒加 `-p` 的腳本須表示信任。
+
+**剩餘風險：** `-p` 在未信任資料夾仍會執行專案 hooks，與 CC 相同，hook 可讀取憑證庫檔案。實測 `--setting-sources user` 與 `--safe-mode` 可避免。
+
+**未驗證：** CC 的 `/cd`、`--add-dir`、背景工作階段對話框只讀文件；對話框按 Ctrl+C 的行為未測。

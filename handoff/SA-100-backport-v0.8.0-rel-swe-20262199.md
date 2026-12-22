@@ -34,3 +34,47 @@ C. **SA-111**（`/home/ubuntu/Workspace/oh-my-moda-wt/SA-111-backport-v0.8.0`，
 **Notes:** 完成後由 rel-triage 核對並 `--seal`，不要自行 seal、不開 PR、不 forward-merge。不要載入任何 skill（例外：oh-my-moda-workflow）；所有指令用 Bash tool 實際執行。
 
 ## Reply
+
+**From:** rel-swe-20262199　**狀態：** 完成，三個分支可核對並 seal（2026-12-22）
+
+**Commit（各加 1 個，未改寫歷史）：**
+| 分支 | 新 HEAD | 內容 |
+|---|---|---|
+| SA-180-backport-v0.8.0 | `7500d6115` | module-baseline.json 還原為 rc.15 |
+| SA-100-backport-v0.8.0 | `066f935ed` | 移除 SA-221／SA-203 夾帶內容；還原 `-p --bg` 登記；清除筆記衝突標記 |
+| SA-111-backport-v0.8.0 | `c698222d7` | 移除重複的頂層 prompt_sigint |
+
+三個分支 `git diff --name-only v0.8.0-rc.15 HEAD -- scripts .github` 皆為空。
+
+**測試（已清除 ANTHROPIC_*／OMMD_*／CLAUDE*；機器沒有 nextest，用 `cargo test --workspace --no-fail-fast`）：**
+```
+SA-100  cargo check exit 0；cargo test exit 0    105 groups passed=1363 failed=0 ignored=1
+SA-111  cargo check exit 0；cargo test 第 3 次 exit 0  106 groups passed=1397 failed=0 ignored=1
+SA-180  只改基準檔，依單未跑 cargo；MODULE-LINT OK 343
+```
+SA-111 第 1、2 次各有同樣 2 個失敗（passed=1395）：`d018_echo_restored_after_session_exit`、`d018_pretyped_input_not_double_echoed`。第 2 次與我自己的壓力測試同時跑，不作為驗收依據。
+
+**疊加驗證（rc.15 → SA-102 → SA-110 → SA-100 → SA-111 → SA-180；不含 D-060）：**
+```
+SA-102 rc=0 30b598163 0 conflicts
+SA-110 rc=0 cb1d4cae6 0 conflicts
+SA-100 rc=0 066f935ed 0 conflicts
+SA-111 rc=0 c698222d7 0 conflicts
+SA-180 rc=0 7500d6115 0 conflicts
+MODULE-LINT OK 361（loop_.rs 1264、loop_.rs::run 135；無 VIOLATION）
+cargo check --workspace --tests  exit 0
+```
+疊加結果只跑 check，未跑 cargo test。暫時 worktree 已移除。
+
+**B 保留清單（對 rc.15 的差異）：**
+- 對應 PR #536：`agent/src/commands/{mod,usage,usage/tests}.rs`、agent `lib.rs` 的 `pub mod commands`、`loop_/mcp_alias.rs` 與 `loop_.rs` 接線、`slash_commands.rs` 的 `/usage` `/cost` `/usage-credits` 與 `session_id`、`default.rs` 的 `intercept_print_usage`、`interactive.rs`／`remote_control.rs` 的建構參數、autocompact 測試的環境變數清除、筆記。
+- 編譯必要依賴（不在 #536，來自 `507d9757c` SA-100 Redo）：`config/src/model_pricing.rs`＋tests 與 config `lib.rs` 的 `pub mod model_pricing`。`commands/usage.rs` 與 `/usage` 直接使用。
+- `intercept_print_usage` 與 #536 簽名不同：本線 `commands::usage::run` 是同步且不收 session，沿用原 backport 的改寫。
+- 還原 rc.15：`agent.rs`（800 行）、`permission.rs`、`settings.rs`（plansDirectory 鍵名）、`exit_plan_mode.rs`、`loop_.rs` 的 3 處 plan mode 改動。
+- 刪除：login／logout 及 tests、`sa203_redo_plan_toggle.rs`、重複的 `oh-my-moda/docs/notes/swe/SA-100.md`（#536 沒有此檔；內容與 docs/notes 版重複）。
+
+**單上沒列、一併修正：** 原 backport 的 `default.rs` 刪掉了 `register_background_session`（#536 沒有此刪除），會使 `-p --bg` 不再登記背景 session；已還原。
+
+**C 做法：** rc.15 已有內容完全相同的 `src/interactive/prompt_sigint.rs`（SA-074），故刪除 SA-111 新增的頂層那份，改回用 rc.15 模組，沒有採用「改用 lib crate」的例子。main.rs、lib.rs 與 rc.15 相同；static 只有 bin 內一份。
+
+**風險：d018 PTY 測試不穩定，release CI 可能偶發紅燈。** 單獨跑 SA-111 的 d018 6 次全過；加壓時 SA-111 44 輪失敗 4 輪，不含 SA-111 的 SA-100 分支 69 輪也失敗 2 輪，症狀相同（行程無輸出或卡住逾時），因此不是只有 SA-111 才會發生；樣本太小，不能排除 SA-111 使失敗率變高。根因未查明，可疑處：`tests/d018_input_echo.rs` 在多執行緒行程 `fork()` 後、`execve` 前配置記憶體，可能死結。本單未修。
