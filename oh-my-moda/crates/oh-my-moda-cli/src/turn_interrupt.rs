@@ -171,7 +171,7 @@ pub async fn run_agent_turn(
 ) -> anyhow::Result<String> {
     let (hooks, cfg) = agent_interrupt_config(agent, session_id, watch_keyboard);
     // SA-210：turn 期間的固定底部區；`run` 返回（監看執行緒已結束）後才恢復 ECHO。
-    let _bar = if watch_keyboard { crate::bottom_bar::begin_turn(agent.history_recorder.clone()) } else { None };
+    let _bar = if watch_keyboard { crate::bottom_bar::begin_turn() } else { None };
     match run(agent.run(prompt, None), &hooks, &cfg).await {
         TurnOutcome::Completed(result) => result,
         TurnOutcome::Interrupted(source) => Err(TurnInterrupted(source).into()),

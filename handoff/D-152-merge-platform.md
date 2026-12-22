@@ -2,12 +2,28 @@
 **PR:** #640 https://github.com/wusung/oh-my-moda/pull/640
 **分支：** D-152-swe-20262249
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-152-swe-20262249
-**Head：** 3aded576905e35bbffee29e95e4991adb8583589
+**Head：** 5cc84be68beff9ec51d0ab1113117a1ada62e738
 **標題：** D-152: EnterWorktree 預設設定可建立，baseRef 依規格生效
-**開立：** task_pr.py 2026-12-23 01:39:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 04:42:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**Task ID:** D-152
+**分支：** D-152-swe-20262249
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-152-swe-20262249
+
 `EnterWorktree` 在預設設定下必定失敗（`fatal: invalid reference: `）。本 PR 修正三個原因，並讓 `worktree.baseRef` 依 REQ-189 FR-189-02／07 生效。
+
+## 本次更新：再次併入 main，解衝突
+
+- 唯一的衝突在 `settings.rs` 的 `Settings::from_obj`：本 PR 的 `worktree::normalize_keys` 與 SA-311 的 `hook_on_failure::drop_invalid` 改到相鄰兩行。
+- 兩者都保留：先正規化鍵名，再移除 `onFailure` 不合法的 hook，最後解析各區段。
+- 前一輪與 D-117 在 `layer_merge.rs` 的衝突解法不變。功能沒有其他改動，筆記補在 `docs/notes/swe/D-152.md`。
+
+```
+5cc84be68 D-152: 併入 main，解 settings.rs 與 SA-311 的衝突
+74e35a37e D-152: 併入 main，解 layer_merge.rs 與 D-117 的衝突
+3aded5769 D-152: EnterWorktree 預設設定可建立，baseRef 依規格生效
+```
 
 ## 原因與修正
 
@@ -27,9 +43,19 @@
 - 需要以目前分支為基礎時，請設 `"worktree": {"baseRef": "head"}`。
 - 先前寫了 `baseRef` 但被忽略的設定，現在會生效。
 
+## 驗收條件
+
+1. 無設定檔、沒有 `worktree`、`{}`、`fresh`、`head`、空字串，六種設定都能建立 worktree。
+2. 以 commit hash 比對：`fresh` 類以主分支為基礎，`head` 以功能分支為基礎。
+3. 有 `origin/HEAD` 時以它為準；沒有 remote 時用本機 `main`；都沒有時用 HEAD。
+4. detached HEAD 下 `fresh` 與 `head` 都能建立。
+5. 測試從設定檔載入，經由 `ommd` 執行檔呼叫工具。
+6. `/code-review` 既有的預設分支測試全部通過。
+
 ## 測試
 
-- `crates/oh-my-moda-cli/tests/d152_enter_worktree_base.rs`：從設定檔載入，經由 `ommd` 執行檔呼叫工具，以 commit hash 比對分支基礎。修正前 12 項中 10 項失敗。
+- 併入 main 後在本機執行：`cargo check --workspace --tests` 通過；全工作區測試 2315 passed、0 failed、4 ignored（分 `oh-my-moda-cli` 與其餘 crate 兩組並行）；`module_lint.py` 通過。
+- 驗收條件 1～5 由 `crates/oh-my-moda-cli/tests/d152_enter_worktree_base.rs` 涵蓋，12 項全部通過；修正前 12 項中 10 項失敗。
 - 設定與分支解析另有單元測試。
 
 ## 同 crate 的類似結構（只列出，未修改）

@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 use std::fs;
 use std::path::{Path, PathBuf};
+pub mod classifier_model;
 mod context;
 mod hook_command;
 mod hook_on_failure;
@@ -108,8 +109,7 @@ pub struct Settings {
     #[serde(default)]
     pub skills: SkillsSettings,
     /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
-    #[serde(default)]
-    #[serde(rename = "pluginRedirects")]
+    #[serde(default, rename = "pluginRedirects")]
     pub plugin_redirects: PluginRedirectsSettings,
     /// Context management configuration
     #[serde(default)]
@@ -128,8 +128,7 @@ pub struct Settings {
     pub checkpoint: CheckpointSettings,
     /// Status line configuration (REQ-076 / FR-076-01；`settings.json` 的
     /// `statusLine` 區段；使用者層與專案層皆生效，未設定則停用）。
-    #[serde(default)]
-    #[serde(rename = "statusLine")]
+    #[serde(default, rename = "statusLine")]
     pub statusline: statusline::StatusLineSettings,
     /// settings（尤其 permissions 區段）解析失敗時為 true：權限相關呼叫一律拒絕
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
@@ -174,19 +173,18 @@ pub struct Settings {
     pub disallowed_tools: Option<Vec<String>>,
     /// Selected output style (REQ-075). `None` means Default. Written to
     /// `.claude/settings.local.json` by `/output-style`.
-    #[serde(default)]
-    #[serde(rename = "outputStyle")]
+    #[serde(default, rename = "outputStyle")]
     pub output_style: Option<String>,
     #[serde(default, rename = "autoMode")]
     pub auto_mode: AutoModeSettings,
+    #[serde(skip)] pub classifier_model: Option<String>, // REQ-180：settings `env` 區塊指定的分類器模型
     #[serde(skip)]
     pub disable_bypass_gate: permission_gate::GateState,
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
     #[serde(default)] pub providers: crate::credentials::ProvidersSettings, // REQ-221 FR-221-08 `providers.<id>.apiKey`
     /// REQ-252 FR-252-01：IdP OIDC 識別碼（`inferenceIdpOidc`）；僅 managed settings 生效。
-    #[serde(default)]
-    #[serde(rename = "inferenceIdpOidc")]
+    #[serde(default, rename = "inferenceIdpOidc")]
     pub inference_idp_oidc: Option<String>,
 }
 impl Default for Settings {
@@ -215,6 +213,7 @@ impl Default for Settings {
                 allowed_tools: None,
                 disallowed_tools: None,
                 auto_mode: AutoModeSettings::default(),
+                classifier_model: None,
                 output_style: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
@@ -675,6 +674,7 @@ impl Settings {
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
         settings.permissions_fail_closed = fail_closed;
         settings.fail_closed_source = fail_closed_source;
+        settings.classifier_model = classifier_model::load();
         permission_gate::apply_gates_to_settings(&mut settings, bypass_gate, auto_gate, &mut warnings);
         // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
         if settings.model.name.is_empty() {

@@ -12,5 +12,6 @@ pub mod session;
 pub mod startup;
 pub mod statusline;
 pub mod turn_interrupt;
+pub mod turn_status;
 pub mod validate;
 pub mod welcome;

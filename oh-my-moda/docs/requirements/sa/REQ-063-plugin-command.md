@@ -22,6 +22,31 @@
 
 以上輸出即為本需求之行為來源{: .claude-help}。
 
+## marketplace 用戶端（2026-12-23 補充）
+
+文件：https://code.claude.com/docs/en/plugins/marketplace-reference 、/plugins/cli-reference 、/plugins/loading（2026-12-23 讀取）。實測：CC 2.1.356，隔離 HOME、無網路、本機 marketplace。
+
+| 操作 | 結果 |
+|---|---|
+| `marketplace` 的子命令 | `add`、`list`、`remove`（`rm`）、`update`；沒有 `search`、`info` |
+| `marketplace add <目錄>` 或 `<marketplace.json 路徑>` | exit 0；名稱取自 `marketplace.json` 的 `name`；寫入使用者設定的 `extraKnownMarketplaces` |
+| 重複加入同一來源 | exit 0，說明已存在 |
+| 同名但不同來源 | exit 0，改指向新來源，並說明原來源與新來源 |
+| 路徑不存在、缺 `marketplace.json`、JSON 或結構錯誤、來源格式錯誤、git clone 失敗 | exit 1，說明原因，不註冊 |
+| 名稱含空白或為保留字 `builtin` | exit 1，不註冊 |
+| `install good@mk` | exit 0；`list` 顯示 `good@mk`、版本、實際讀取目錄、enabled |
+| `install nope@mk` | exit 1：`Plugin "nope" not found in marketplace "mk". Your local copy may be out of date — try …marketplace update mk` |
+| `install good@nomk` | exit 1：`… No marketplace by that name has been added. …` |
+| `install nope` | exit 1：`Plugin "nope" not found in any configured marketplace.` |
+| `install good`，兩個 marketplace 都有 | exit 0，安裝先加入者並顯示完整名稱 `good@aa`。先加入者的名稱字母序也在前，實際依據未證實 |
+| 兩個 marketplace 的同名外掛都安裝 | 並存為 `good@aa`、`good@bb` |
+| 條目 `source` 目錄不存在／不以 `./` 開頭 | exit 1，不註冊 |
+| 版本 | `plugin.json` 的 `version` 優先於條目的 `version`；沒有 `plugin.json` 時以條目為 manifest |
+| 本機目錄內指向外部的連結作為 `source` | 照常安裝 |
+| `marketplace remove mk` | exit 0，同時移除由它安裝的外掛；不存在時 exit 1 |
+
+文件補充：由本機路徑加入的 marketplace，相對路徑外掛直接從原目錄載入；其他情況複製到快取再載入。
+
 # 使用者故事
 作為開發者或團隊管理者，我希望以單一命令完成外掛的安裝、更新、停用、驗證與發佈檢查，使外掛的全生命週期可在 CI/CD 與日常終端中一致化執行，而不必手動管理 `~/.claude/skills` 目錄或 marketplace 來源。
 
@@ -35,11 +60,52 @@
 - FR-063-07：`ommd plugin details <name>` 必須顯示外掛的元件清單與預估 token 成本。
 - FR-063-08：`ommd plugin init <name>` 必須在 `~/.claude/skills/<name>/` scaffold 新外掛，且下次會話可自動以 `<name>@skills-dir` 載入。
 
+## marketplace 用戶端最小範圍（A 階段，SA-083 重做）
+
+- FR-063-09（`marketplace add <source>`）：接受四種來源，其餘以明確訊息拒絕並列出支援格式：
+  - (a) 目錄，內含 `.claude-plugin/marketplace.json`；
+  - (b) `marketplace.json` 檔案路徑，根目錄為該檔往上兩層；
+  - (c) `owner/repo`，可加 `@ref` 或 `#ref`；
+  - (d) git 位址：`user@host:path`，或 CC 規則認定為 git 的 `http(s)://` 位址，可加 `#ref`。
+- FR-063-10（驗證與註冊）：先取得並驗證 `marketplace.json`，全部通過才註冊；任何失敗都是 exit 1、說明原因、不留下設定或目錄。
+  - `name`、`owner.name`、`plugins` 必填。marketplace 名稱與外掛名稱只能用英數字、`.`、`_`、`-`，以英數字開頭，不得含 `..`；`inline`、`builtin`、`skills-dir` 為保留字。
+  - 註冊寫入 ommd 使用者設定 `~/.ommd/settings.json` 的 `extraKnownMarketplaces`，格式照 CC；保留檔案其他內容。不寫入 `~/.claude/settings.json`。
+  - 同一來源重複加入 → exit 0；同名不同來源 → 改指向新來源，並印出新舊來源。
+- FR-063-11（讀取範圍）：可用的 marketplace 為使用者層生效的 `extraKnownMarketplaces`。專案層與 local 層牽涉資料夾信任（REQ-293），A 階段忽略並警告一次；managed 層由 SA-164 處理。
+- FR-063-12（`marketplace list`、`remove`）：`list` 列出名稱與來源，支援 `--json`；沒有時正常輸出、exit 0。`remove <name>`（別名 `rm`）移除註冊與 ommd 自己的 clone，並移除由它安裝的外掛及列出名稱；不得刪除使用者的本機 marketplace 目錄。不存在 → exit 1。
+- FR-063-13（安裝）：`plugin install <name>@<marketplace>` 從該 marketplace 的條目取得外掛。
+  - A 階段只支援相對路徑 `source`：必須以 `./` 開頭、不得含 `..`、目錄必須存在。物件型 `source`（`github`、`url`、`git-subdir`、`npm`、`archive`、`command`）→ exit 1，指出型別尚未支援。
+  - 由 git 取得的 marketplace，`source` 解析符號連結後必須仍在 clone 目錄內，否則拒絕（**ommd 自訂**，CC 對本機目錄不檢查；本機目錄照 CC）。
+  - 本機 marketplace 的外掛直接從原目錄載入；git marketplace 的外掛複製到 `~/.ommd/plugins/` 下的快取。
+  - 版本依序取 `plugin.json`、條目的 `version`；都沒有時顯示 `unknown`。沒有 `plugin.json` 時以條目作為 manifest。
+  - 安裝成功後 `plugin list` 顯示名稱、版本、來源 marketplace、enabled；下一個會話依 D-092 的路徑載入。重複安裝 → exit 0，說明已安裝。
+- FR-063-14（單段名稱）：`plugin install <name>` 依加入順序查找所有 marketplace，取第一個符合者，輸出須顯示完整的 `name@marketplace`。
+- FR-063-15（找不到）：`name@marketplace` 的 marketplace 未加入、其中沒有該外掛、或單段名稱都找不到時，exit 1，訊息分別指出是哪一種並附下一步命令；不得寫入登錄檔，`plugin list` 不出現該外掛。
+- FR-063-16（同名外掛）：同名外掛已由其他來源安裝時，A 階段拒絕並指出現有來源，不得覆寫（**ommd 自訂、暫行**；CC 可並存，B 階段改為以 `name@marketplace` 識別）。
+- FR-063-17（樁碼）：移除 `marketplace search`、`marketplace info`。CC 沒有這兩個命令，現行內容只印出說明文字，卻回傳成功。
+- FR-063-18（單一檢查點）：加入來源、安裝、載入前都呼叫同一個來源檢查函式。A 階段一律放行；SA-164 在此實作政策，不必改動各命令。
+
+### 分階段與分工
+
+| 項目 | 範圍 |
+|---|---|
+| **A 階段：SA-083 重做** | FR-063-09～18 |
+| B 階段：SA-324（派工前補 FR、AC） | `marketplace update`；`plugin update` 對 marketplace 外掛；條目來源 `github`、`url`、`git-subdir`；`install --marketplace`；`--scope project`／`local`（依 REQ-293）；同名並存 |
+| C 階段：SA-325（低優先，派工前補 FR、AC） | `marketplace.json` 直接連結（`url`）；條目來源 `npm`、`archive`、`command`；`--sparse`；`strict: false` 與條目元件合併；自動更新（REQ-123） |
+| SA-134（REQ-125） | 直接安裝 git 位址，不經 marketplace。A 階段共用它的 git 取得函式，不另寫一份 |
+| D-093（已合入） | 單段名稱找不到時報錯。A 階段把它的查詢函式換成真正的查找 |
+| SA-164（REQ-164） | managed 的允許與封鎖清單、受管註冊、鎖定。只使用 FR-063-18 的檢查點 |
+| SA-304 | `/plugin` 互動選單，使用同一組函式 |
+
+`owner/repo` 的歧義：`plugin install owner/repo` 是 REQ-125 的直接安裝；`marketplace add owner/repo` 是加入 marketplace，兩者不互相轉換。
+
 # 非功能需求 (NFR)
 - NFR-063-01：`list`／`details` 等查詢類子命令延遲不得超過 1 秒。
 - NFR-063-02：`install`／`update`／`uninstall` 失敗時必須保證不遺留半完成狀態（或提供 `prune` 可復原）。
 - NFR-063-03：`eval` 必須維持「不受信任外掛先確認」的預設行為；`--trust-plugin` 僅供 CI 明確指定。
 - NFR-063-04：所有子命令的錯誤輸出必須為機器可解析格式（如 `Error: <code> <message>`）。
+- NFR-063-05：marketplace 內容一律視為不可信資料。解析、列出與查找不得執行其中的任何命令；安裝時的外掛 `install` 命令沿用本機路徑安裝的既有規則，不得放寬。
+- NFR-063-06：來源格式錯誤必須在發出網路請求前回報；錯誤訊息與 `list` 不得顯示網址中的帳號、密碼或權杖。
 
 # 驗收條件（可測試）
 - AC-063-01：執行 `ommd plugin list`，退出碼 0，輸出包含已安裝外掛清單（空清單亦須正常輸出而非報錯）。
@@ -47,8 +113,18 @@
 - AC-063-03：對一個含語法錯誤的 marketplace.json 執行 `ommd plugin validate <path>`，輸出錯誤位置並以非零退出碼結束。
 - AC-063-04：執行 `ommd plugin init my-test-plugin` 後，目錄 `~/.claude/skills/my-test-plugin/` 存在且含合法 manifest，下次啟動可被識別。
 - AC-063-05：`ommd plugin uninstall <name>` 完成後，`ommd plugin list` 不再列出該外掛，且其 skills 不再被載入。
+- AC-063-06（加入本機 marketplace）：對含 `good`（`plugin.json` 1.2.3，附一個技能）的目錄 `mk` 執行 `marketplace add` → exit 0；`~/.ommd/settings.json` 出現該項且原有其他鍵不變；`~/.claude/settings.json` 不變；`marketplace list` 顯示 `mk`。改用 `marketplace.json` 路徑結果相同；重複執行 exit 0。
+- AC-063-07（安裝）：接續上條，`plugin install good@mk` → exit 0；`plugin list` 顯示 `good`、`1.2.3`、`mk`、enabled；新會話載入該外掛的技能。以 `plugin install good` 測試結果相同，且輸出含 `good@mk`。
+- AC-063-08（找不到）：`install nope@mk`、`install good@nomk`、`install nope` → 都是 exit 1、訊息可區分；登錄檔逐位元組不變。
+- AC-063-09（加入失敗）：路徑不存在、缺檔、`{ bad`、缺 `name`、名稱含空白、名稱為 `builtin`、`not a source`、連不上的 git 位址 → 都是 exit 1；設定檔不變，沒有殘留目錄。
+- AC-063-10（條目錯誤）：`source` 為 `./gone`、`../outside`、`{"source":"npm",…}` → 都是 exit 1，不註冊；git marketplace 內指向 clone 之外的符號連結也拒絕。
+- AC-063-11（git marketplace）：以本機 HTTP git 伺服器提供 marketplace：`add`、`install`、`list`、新會話載入都成功；`#ref` 取得該分支的版本。伺服器關閉後，已安裝的外掛仍可載入。
+- AC-063-12（同名）：`aa`、`bb` 都有 `good`，裝好 `good@aa` 後 `install good@bb` → exit 1，指出現有來源，登錄檔不變。
+- AC-063-13（移除）：`marketplace remove mk` → exit 0，列出一併移除的 `good`，`plugin list` 不再顯示；使用者的 `mk` 目錄內容不變。`remove zz` → exit 1。
+- AC-063-14：`marketplace search x` → 非零結束，顯示不認得的子命令。
 
 # 相依
+- REQ-125（SA-134，git 取得函式）、REQ-164（SA-164，來源政策）、REQ-293（專案層設定的信任）、D-092（已安裝外掛載入會話）、D-093（單段名稱）。
 - 外掛清單與 marketplace 解析機制（與 `--plugin-dir`／`--plugin-url` 共用外掛載入路徑，見 REQ-044-plugin-dir、REQ-045-plugin-url）
 - skills 目錄自動載入機制（`~/.claude/skills/`）
 - 會話重啟機制（`update` 需重啟後生效）
@@ -61,3 +137,6 @@ M2 — 外掛管理為生態系擴充能力，建議於技能/外掛基礎完成
 - `plugin eval` 的 eval runner 是否與 `plugin test` 共用實作？
 - `restore-set-aside` 的觸發時機與 UI 呈現方式？
 - `tag` 在 plugin.json 與 marketplace 條目不一致時的錯誤訊息格式？
+
+# 變更紀錄
+- 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 9 項）定出 marketplace 用戶端最小範圍：新增 FR-063-09～18、NFR-063-05～06、AC-063-06～14、分階段與分工表、CC 2.1.356 實測。PM 同日採用（bbe03d1bb），A／B／C 拆法與自訂項目全部核准。

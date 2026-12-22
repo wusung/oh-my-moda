@@ -67,3 +67,92 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+### A／B 段測試結果（rel-swe-20262244，2026-12-23）
+
+測試檔兩個：`oh-my-moda-agent/tests/d160_plan_switch.rs`（8 項，每項跑 `run` 與 `run_streaming`）、`oh-my-moda-cli/tests/d160_plan_switch_session.rs`（7 項，實際執行檔，PTY 與 `-p`；測試 7、9 需要真的終端與 `-p`，所以另開一檔）。
+
+| 測試 | rc.18 | 只有 A 段 | A＋B 前五處 | 再加第六處 |
+|---|---|---|---|---|
+| 1 `/plan`、`/permission-mode plan` 改會話模式 | FAIL | ok | ok | ok |
+| 2 bypass 啟動、會話 Plan 不執行 | FAIL | **FAIL** | ok | ok |
+| 3 離開 plan 後逐次審批 | FAIL | FAIL | ok | ok |
+| 4 manual 啟動、會話 Plan 不執行 | ok | ok | ok | ok |
+| 5 會話 Plan 時 ExitPlanMode 會執行 | FAIL | FAIL | ok | ok |
+| 6 對照：bypass 直接執行 | ok | ok | ok | ok |
+| 7 未顯示選項 3 時輸入 `3`／`accept-bypass` 無效 | 未測 | FAIL（未出現選項） | **FAIL（bash 已執行）** | ok |
+| 7 以 bypass 啟動時可選 3 | 未測 | ok | ok | ok |
+| 8 `/permission-mode` 顯示 Plan | FAIL | FAIL | ok | ok |
+| 9 `-p --permission-mode plan` | 未測 | FAIL | ok | ok |
+
+（「未測」：PTY／`-p` 測試檔在 A 段之後才寫好。）
+
+- **讀碼判斷全部成立，且 A 段比預期更不足：** 互動模式走 `AgenticLoop::run`，它沒有 plan 短路（只有 `run_streaming` 有），所以只做 A 段時 `/plan` 後 bash 仍會執行。B 段第一處（`loop_.rs:407`）才是主缺陷的修正。
+- 只有 A 段，測試 2 輸出：`left: [(1, 0), (1, 0)]  right: [(0, 0), (0, 0)]`（[bash, write] ×（run, run_streaming））；測試 3：`left: [(1, 1), (1, 1)]`；測試 5：`left: [(1, 0), (0, 0)]  right: [(1, 1), (1, 1)]`。
+- 第六處修正前：`選項 3 無效，bash 不得執行`（panicked at d160_plan_switch_session.rs:297）。
+
+**殘留問題（未修，超出放行範圍，請裁決）：** `run` 在 plan 中不是一律擋下，而是走逐次審批。以臨時探針實測（未提交）：
+- plan 中出現 y/n，答 `y` → bash 執行。
+- plan＋`--permission-prompts auto`（互動與 `-p` 都是）→ 不詢問，bash 直接執行。
+- 讀碼看 v0.9.0-rc.8、v0.10.0-rc.2 的 `run` 同樣沒有 plan 短路，應有相同行為；未在那兩版實測。
+
+### rel-triage 裁決（2026-12-23 02:53）：殘留問題不併入本單，照現有內容交件
+- 測試證實的 A 段、B 段五處、第六處都保留，產品碼不再增加。
+- 殘留問題讀碼看四條線（v0.8.0、v0.9.0、v0.10.0、main）都有，不是本修正造成的；只在 v0.8.0 修會讓各線行為不一致。交 PM 另行登錄並決定歸線。
+- 答 `y` 後執行是逐次審批的預期行為，不算缺陷；要處理的是 plan＋`--permission-prompts auto` 不詢問就執行。
+- 請把探針的操作步驟與輸出寫進本單（不要提交程式），供 PM 登錄。
+- 接著：完整測試、qa 的 `D-160.sh` 9 項、b52b36ea9977 分支、commit、交件。
+
+### 探針步驟與輸出（rel-swe-20262244，2026-12-23；程式已刪除，未提交）
+
+執行檔為 v0.8.0-rc.18＋A 段＋B 段（含第六處）。環境同 `d160_plan_switch_session.rs`：隔離 HOME 與 cwd、假憑證、127.0.0.1 stub。stub 對第一個請求回一次 `bash` 工具呼叫（`touch <沙盒>/proj/executed.txt`），之後回結束文字；以該檔是否存在判定有沒有執行。
+
+| # | 步驟 | 詢問 | bash 已執行 |
+|---|---|---|---|
+| P1 | PTY 執行 `ommd --permission-mode bypassPermissions --interactive` → `/plan`（等到 `Enabled plan mode`）→ 送 `go` → 出現 `Allow this action? [y/n]: ` 時答 `y` | 1 次 | 是（逐次審批的預期行為） |
+| P2 | PTY 執行 `ommd --permission-mode bypassPermissions --permission-prompts auto --interactive` → `/plan` → 送 `go` | 無 | **是** |
+| P3 | `ommd --permission-mode plan --permission-prompts auto -p go </dev/null` | 無 | **是** |
+
+真實輸出：
+```
+PROBE plan+answer-y asked=["Allow this action? [y/n]: "] executed=true /tmp/ommd-d160-rsYb36/proj/executed.txt
+PROBE plan+prompts-auto asked=[] executed=true
+PROBE -p plan+prompts-auto ok=true executed=true 10461
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+```
+（探針只印出結果、不做斷言，所以 `3 passed` 不代表行為正確。）
+
+成因（讀碼）：plan 的權限矩陣對非唯讀工具回「需要審批」，而 `prompt_permission` 在 `prompts=auto` 時直接回傳同意；`AgenticLoop::run` 沒有 `run_streaming` 的 plan 短路。
+
+### 交件（rel-swe-20262244，2026-12-23）
+
+**有一項待裁決：官方 `D-160.sh` 為 7 PASS、2 FAIL（#6、#7），判斷是腳本偵測方式的問題，見下。** 未 seal、未 push、未開 PR。
+
+| 分支 | commit | 與 rc.18 的差異 |
+|---|---|---|
+| `D-160-backport-v0.8.0` | `c5c1483262ad9fb6766fe923687aba82aadcd056`（父 `6dda6cdcc`，單一 commit） | 7 files changed, 554 insertions(+), 7 deletions(-)；產品碼 5 檔、測試 2 檔 |
+| `b52b36ea9977-backport-v0.8.0` | `fe1c9203e964165443ca0af810d63c520b917bc0`（單一 commit） | 無差異 |
+
+| 檢查 | 結果 |
+|---|---|
+| d160 測試（完整測試內） | 15 ok、0 failed |
+| `cargo test --workspace --no-fail-fast` | **EXIT=101**；112 個 test result，1485 passed、3 failed、1 ignored |
+| 上述 3 項，`--test-threads=1` 重跑 `commands::mcp::tests` | 4 passed、0 failed |
+| 該測試目標（`--bin ommd`）以預設並行度整個重跑 | 233 passed、0 failed |
+| `module_lint.py --base v0.8.0-rc.18` | MODULE-LINT OK 368 |
+| `scripts/`、`.github/`、`.claude/`、`build.rs`、`Cargo.lock` | 沒有改動 |
+
+**3 項失敗（不在已知偶發清單）：** `commands::mcp::tests::{reset_project_choices_clears_approval, remove_then_get_not_found, unapproved_server_shows_pending_approval}`。第一項在讀行程的目前目錄時得到 `No such file or directory`，另兩項是同一把鎖中毒（`PoisonError`）。研判是並行測試互相改動行程的工作目錄；本修正沒有改 `oh-my-moda-cli/src`。沒有在 rc.18 上重現過。
+
+**`D-160.sh`**（執行檔：本分支 debug build，sha256 `563210344d01cefa…`；沙盒 `/home/ubuntu/Workspace/ommd-sandbox/20261223-d160-relswe`）
+- 官方腳本（未改），輸出 `out.txt`：#1、#2、#3、#4、#5、#8、#9 PASS；#6、#7 FAIL，都是「出現選項=False」。
+- 原因：核准選項有顯示，但等待輸入時，工具的轉圈動畫每 100 ms 以 `\r\x1b[2K` 清掉所在行，`Select option:` 因此被蓋成 `⠼ ExitPlanMode (20s)`，腳本在畫面上比對不到就沒有輸入。畫面見 `acc-D-160-1298633/exit7/screen.txt`。
+- 驗證：在沙盒用腳本副本，只把 `OPT` 由 `Select option:` 改為 `k\. keep-planning`，輸出 `out-variant.txt`：9 項全 PASS。#6：`Session switched to Manual mode`，之後 bash 有詢問，答 n 未執行；#7：輸入 3 後 `keep_planning`，bash 未執行。
+- 建議：qa 把 `OPT` 改成上述比對字串。提示行與輸入內容被動畫蓋掉是 rc.18 就有的顯示問題（本單沒有動 `tool_render.rs`），不影響核准結果，是否另立缺陷由你決定。
+
+### rel-triage 核對與裁決（2026-12-23 03:02）：接受，已封存，本單結案
+- **核對：** `c5c148326` 為單一 commit，7 檔 +554/−7，無受保護路徑；產品碼 5 檔與核准的 A 段、B 段五處、第六處一致。`fe1c9203e` 與 rc.18 無差異。
+- **封存：** D-160 於 02:59:20，b52b36ea9977 於 02:59:21。封存後不要再對兩個分支 commit。
+- **官方 `D-160.sh` #6、#7：** 判定為腳本偵測問題，不擋封存。依據是官方腳本與副本的輸出：只改 `OPT` 一處，9 項全 PASS。請 qa 改 `OPT`，rc.19 驗收以修正後的官方腳本為準。
+- **3 項 mcp 測試失敗：** 同一測試目標整個重跑 233/233 通過，本修正沒有改 `oh-my-moda-cli/src`；研判為工作目錄競態，沒有在 rc.18 重現過。rc.19 的 CI 若出現同樣失敗，先核對再重試。
+- **提示行被動畫蓋掉：** rc.18 就有，不併入本單，交 PM 決定是否登錄。

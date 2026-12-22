@@ -44,3 +44,11 @@
 - **根因：** #605 增加 4 行，分支基準為 1174，所以 PR 的 lint 通過；#603（D-117）先合入並把 main 的基準下修為 1166，合併後才超標。不是任何一方的程式錯誤。
 - **不 revert 的理由：** 沒有測試失敗，只差 4 行；revert 會撤掉整個 SA-305，並牽連等 #605 合入的 D-095、D-144、D-148。
 - **做法：** 把權限規則判定的一段純搬移到 `loop_/rule_decision.rs`，並下修基準；不調高基準。
+
+**追加（2026-12-23，lead 裁決）：main 的測試編譯失敗併入同一張 PR，不另開單。**
+- main run 51144881388（6e494b44b）：`classifier/tests.rs:360` E0308。#609（f5af2e850）改了參數型別，#611 的測試沒有跟著改，屬合併後才出現的衝突。
+- 推進器之後若為 6e494b44b、f5af2e850 產生新單，一律併到本單。
+- `MAIN-CI-fail-2a608aca697d`、`MAIN-CI-fail-6f33dcb113b2` 已確認是同一個 `loop_.rs` lint 失敗，隨本單結案。
+- 結案條件：PR 合入後，main 的 push run lint 與 build-test 都是 success。
+
+**結案：**（triage 2026-12-23 04:03）PR #649 合入 main（31c96b9da）。`CI PASS 51153845626`：lint、build-test、scripts-e2e、fmt、deps、windows-build 皆 success。

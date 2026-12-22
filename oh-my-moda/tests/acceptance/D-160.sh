@@ -2,7 +2,7 @@
 # 驗收腳本 D-160（安全 defect；條件：/home/ubuntu/Workspace/oh-my-moda/handoff/D-160-v0.8.0-plan-switch-rel-triage.md 的 Acceptance Criteria #1～#5 與 Reply 的 #6～#9）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。互動模式（tmux）切換權限模式後，模型要求的工具有沒有執行只看標記檔。
 # 模型是 127.0.0.1 stub；每則訊息只讓模型呼叫一個工具。出現 y/n 詢問時先確認標記檔不存在，再依情境回答。約 30 秒。
-# #6、#7 依 v0.8.0 的文字選項（Select option:）輸入；v0.9.0 起改用選單，這兩條不適用。
+# #6、#7 依 v0.8.0 的文字選項（1、2、3、k）輸入；v0.9.0 起改用選單，這兩條不適用。
 set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
 # 固定 SHELL：tmux 以它啟動程式；fish／dash 不 exec 時 timeout 會落在背景行程群組，收不到按鍵
@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 ASK = r"Allow this action\?"
-OPT = r"Select option:"
+OPT = r"k\. keep-planning"   # 選項清單最後一行；等待輸入時轉圈動畫會蓋掉 Select option:
 class S:
     """一個互動 session；call() 讓模型呼叫一個工具並回報經過。"""
     def __init__(s, tag, *args):
@@ -24,7 +24,7 @@ class S:
     def cmd(s, text):
         s.c.key(text); time.sleep(1.5); return one(s.c.screen()[-400:], 400)
     def call(s, tool, reply="n", option=None):
-        """tool：bash／write／ExitPlanMode。reply 回答 y/n 詢問；option 回答 ExitPlanMode 的 Select option。"""
+        """tool：bash／write／ExitPlanMode。reply 回答 y/n 詢問；option 回答 ExitPlanMode 的核准選項。"""
         s.n += 1; mark = "%s/mark-%d-%s" % (s.c.proj, s.n, tool); a0, o0, d0, r0 = s.count(ASK), s.count(OPT), s.count("STUB-DONE"), len(s.c.results)
         s.todo.append({"tool": tool, "input": {"bash": {"command": "touch " + mark}, "write": {"path": mark, "content": "x"}}.get(tool, {"plan": "QA-PLAN"})})
         s.c.key("QA-CALL-%d go" % s.n); asked = early = opted = False; end = time.time() + 20
