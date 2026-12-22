@@ -30,6 +30,7 @@ case "$1 $2" in
     case "$p" in
       *head_sha=*) s=${p#*head_sha=}; s=${s%%&*}; cat "$FX/runs_$s.json" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
       *branch=main*) pg=${p##*page=}; pg=${pg%%&*}; f=$FX/runs_main.json; [ "${pg:-1}" -gt 1 ] 2>/dev/null && f=$FX/runs_main_p$pg.json   # 分頁：第 N 頁＝runs_main_pN.json
+        if [ -s "$FX/failmain" ]; then n=$(cat "$FX/failmain"); if [ "$n" -gt 0 ]; then echo $((n-1)) > "$FX/failmain"; exit 1; fi; fi   # 基準查詢專用失敗次數
         echo "$pg" >> "$FX/pages.log"; cat "$f" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
       */actions/jobs/*/logs) [ "$2" = --allow-escape-sequences ] || exit 1; id=${p#*jobs/}; id=${id%%/*}; cat "$FX/apilog_$id.txt" 2>/dev/null || exit 1 ;;
       */jobs*) id=${p#*runs/}; id=${id%%/*}
@@ -285,6 +286,9 @@ CI_BASE_PER_PAGE=2 ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "第 2 頁�
 rm -f "$FX/pages.log"; runs runs_main.json "$(run 202 "$C3" completed push main "$M1")"; jobs 202 success success
 ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "第 1 頁就有基準 → 照舊、不查第 2 頁" '^CI NOREGRESS run=160 base=202 known=0$' 0
 grep -qx 2 "$FX/pages.log" && { NF=$((NF+1)); FAILS+=("不查第 2 頁"); echo "  FAIL 查了第 2 頁"; } || { NP=$((NP+1)); echo "  PASS 沒有查第 2 頁"; }
+echo "== 16b 基準查詢（ci_baseline.py）gh 失敗計入連續失敗：失敗 2 次後恢復照常判定；連續 3 次 → CI ERROR（不是「無基準：」、不等到逾時）"
+echo 2 > "$FX/failmain"; POLL=1 ci --sha "$C4" --timeout 20 --baseline "$C3"; chk "基準查詢失敗 2 次後恢復 → NOREGRESS" '^CI NOREGRESS run=160 base=202 known=0$' 0
+echo 9 > "$FX/failmain"; POLL=1 ci --sha "$C4" --timeout 30 --baseline "$C3"; chk "基準查詢連續 3 次失敗 → CI ERROR" '^CI ERROR gh 連續 3 次失敗（基準查詢' 3; rm -f "$FX/failmain"
 
 echo "== 15 ci-changes.sh（changes job）：只改文件 → code=false；scripts／deps 依路徑；出版分支、無基準、pr/ PR 的規則"
 CR=$T/chg; mkdir -p "$CR/scripts"; cp "$SRC/scripts/ci-changes.sh" "$SRC/scripts/ci-diff-base.sh" "$CR/scripts/"

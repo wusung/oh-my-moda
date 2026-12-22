@@ -230,7 +230,7 @@ while :; do f0=$GHFAIL
     [ -n "$BRUN" ] && break
     [ -n "$bnote" ] || { echo "CI ERROR 無基準：main 往回 ${CI_BASE_PAGES:-10} 頁的 push run 中沒有 ${bs:0:12} 祖先且有 build／test 結果的 run（merge-base 太舊，不是暫時性錯誤）：請在 PR 分支合入最新 main 後重推"; exit 3; }
     wait_or "等基準：$bnote"
-  else wait_or "gh 查詢失敗（基準）"; fi
+  else GHFAIL=$((GHFAIL+1)); [ "$GHFAIL" -ge 3 ] && { echo "CI ERROR gh 連續 $GHFAIL 次失敗（基準查詢 ci_baseline.py）"; exit 3; }; wait_or "gh 查詢失敗（基準）"; fi   # 計入連續失敗（同 ghq）
 done
 BT=""; bab=""
 if [ "$(jq -r .test <<<"$BS")" = failure ]; then
