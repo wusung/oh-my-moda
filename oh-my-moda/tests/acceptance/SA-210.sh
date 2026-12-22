@@ -14,7 +14,8 @@ export OMMD_API_KEY="qa-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
 # 127.0.0.1 stub：base URL 帶情境名（http://127.0.0.1:PORT/<tag>），各情境互不干擾、可同時跑。
 # scen/<tag>.json：{"turns":[…],"by":{"關鍵字":[…]},"sub":[…],"classifier":"deny|allow|500"}；turn＝{"tool","input"} 或 {"text","chunks","delay"}
-# 回合序號＝最後一則使用者文字訊息之後的 tool_result 訊息數；log/<tag>.jsonl 逐請求記錄工具清單與 tool_result（含 is_error）。
+# 不含 D-077 的版本會把整段歷史併進同一則使用者訊息，因此只看最後一段輸入：取最後一段文字，其中有多個關鍵字時以最後出現的為準。
+# 回合序號＝最後一段輸入之後含 tool_result 的訊息數；log/<tag>.jsonl 逐請求記錄工具清單與 tool_result（含 is_error）。
 cat > "$ROOT/stub.py" <<'PY'
 import json, os, sys, time, http.server
 ROOT = sys.argv[1]
@@ -44,13 +45,16 @@ class H(http.server.BaseHTTPRequestHandler):
                 rec["results"].append({"is_error": b.get("is_error"), "text": v})
         n, text = 0, ""
         for m in reversed(users):
-            bs = blocks(m)
-            if any(b.get("type") == "tool_result" for b in bs): n += 1; continue
-            text = " ".join(b.get("text", "") for b in bs); break
+            hit = False
+            for b in reversed(blocks(m)):
+                if b.get("type") == "tool_result": hit = True
+                elif b.get("text"): text = b["text"]; break
+            n += hit
+            if text: break
         turns = sc.get("turns") or [{"text": "STUB-DONE"}]
         if users and any("SUBPROBE" in b.get("text", "") for b in blocks(users[0])): rec["kind"] = "sub"; turns = sc.get("sub") or turns
-        for k, t in (sc.get("by") or {}).items():
-            if k in text: turns = t
+        by = {k: t for k, t in (sc.get("by") or {}).items() if k in text}
+        if by: turns = by[max(by, key=text.rfind)]
         rec["n"] = n; rec["user"] = text[-200:]; self.log(tag, rec); self.reply(req, turns[min(n, len(turns) - 1)])
     def log(self, tag, rec):
         with open(os.path.join(ROOT, "log", tag + ".jsonl"), "a") as f: f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -109,7 +113,7 @@ echo "  ROOT=$ROOT；stub=$URL；$(timeout 30 "$BIN" --version </dev/null 2>&1 |
 T60=$(for i in $(seq 1 60); do printf 'LONG-LINE-%02d\\n' "$i"; done)
 SLOW='{"text":"SLOW-BEGIN aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj SLOW-END","chunks":10,"delay":0.9}'
 LONGCMD="sleep 3; echo $(printf 'abcdefghij%.0s' $(seq 1 20)) TOOLOUT"
-SCEN=$(jq -nc --argjson slow "$SLOW" --arg long "$(printf '%b' "$T60")" --arg cmd "$LONGCMD" '{by:{"ask-fast":[{text:"FAST-REPLY"}],"ask-slow":[$slow],"ask-long":[{text:$long}],"ask-tool":[{tool:"bash",input:{command:$cmd}},{tool:"read",input:{path:"README"}},{text:"TOOLS-DONE"}],"queued-msg":[{text:"QUEUED-REPLY"}]},turns:[{text:"OTHER-REPLY"}]}')
+SCEN=$(jq -nc --argjson slow "$SLOW" --arg long "$(printf '%b' "$T60")" --arg cmd "$LONGCMD" '{by:{"ask-fast":[{text:"FAST-REPLY"}],"ask-slow":[$slow],"ask-long":[{text:$long}],"ask-tool":[{tool:"bash",input:{command:$cmd}},{tool:"read",input:{path:"README"}},{text:"TOOLS-DONE"}],"queued-msg":[{text:"QUEUED-REPLY"}],"typed-while-busy":[{text:"OTHER-REPLY"}]},turns:[{text:"OTHER-REPLY"}]}')
 HSUB=""; for t in fast slow esc tool auto long size; do mk $t '{}' "$SCEN"; done
 tui fast; tui slow; tui esc; tui tool --permission-mode bypassPermissions; tui auto --permission-prompts auto; tui long; tui size
 for t in fast slow esc tool auto long size; do wt $t '❯' 30 || echo "  [$t] 30 秒內未見提示符"; done; sleep 2
