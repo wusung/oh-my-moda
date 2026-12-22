@@ -7,6 +7,29 @@
 - 來源：`https://code.claude.com/docs/en/changelog`（2026-12-05 取得）。本行為針對 claude.ai connector（Claude.ai 內建連接器）與自訂 MCP server 的 URL 匹配。
 - 既有 MCP 設定層級見 REQ-005-mcp、REQ-011-config-layers、REQ-052-strict-mcp-config。
 
+## `serverUrl` 與變數展開實測（CC 2.1.355，2026-12-22）
+**方法：** 隔離 HOME，以 bwrap 斷網並掛上測試用的 `/etc/claude-code/managed-settings.json`，執行 `claude mcp list`。兩輪各先跑「無規則」對照，所有 server 都列得出來。官方依據：https://code.claude.com/docs/en/managed-mcp 「How serverUrl entries match」「Environment variables in serverCommand and serverUrl entries」。
+
+下表的 `H` 是 `staging.example.com`。
+
+| 規則 | 隱藏 | 仍列出 |
+|---|---|---|
+| `https://H/*` | `https://` 下的 `H`、`H/api`、`x@H/api`、`x:y@H/api`、`H:443/api`、`H./api`、`HTTPS://STAGING…/api` | `H:8443`、`http://H`、`https://H@ok.test/api`（實際主機是 `ok.test`） |
+| `https://H/api`、`https://H/api/` | `/api`、`/api/`、`/api?x=1`、`/api#f`、`/x/../api`，以及帶帳號密碼、`:443`、結尾點的寫法 | `/api2`、`/api/v2`、`/API`、`//api`、`/%61pi` |
+| `https://H/api?x=1` | `/api?x=1` | `/api`、`/api?x=2` |
+| `https://H/api/*` | `/api/`、`/api/v2` | `/api`、`/api?x=1` |
+| `https://H`（沒有路徑） | 所有路徑 | `H:8443`、`http://H` |
+| `https://H/`（路徑是 `/`） | `H`、`H/`、`H/?x=1` | `H/api` |
+| `https://z@H/*`、`https://H:443/*`、`https://H./*` | 與 `https://H/*` 相同 | 同左 |
+| `*://H/*` | `https` 的 443、`http` 的 80 | `https://H:8443`、`http://H:443` |
+| `https://*.example.com:8443/*` | `:8443` | 預設 port、`:9000` |
+| `https://*.example.com:443/*` | **所有 port** | `http://` |
+
+- **帳號密碼：** CC 忽略，規則與 server 兩邊都是。文件未載明，實測與 PM 裁決一致。
+- **`:443` 加萬用字元 host：** CC 把明寫的預設 port 當成沒寫，所以比對所有 port，見 OQ-6。
+- 使用者層與專案層的規則同樣生效（各測 `https://H/*`）。
+- 規則 `https://${MH}/*` 的變數來源，實測優先序為：managed `env`、啟動環境、`:-default`、使用者層 `env`。專案層 `env` 不參與，包括其他來源都沒有值的時候。
+
 # 使用者故事
 作為組織管理員，我想以 managed settings 精準封鎖某個 claude.ai connector（例如某個外部服務），而不誤傷掛在同一個 URL 端點上的其他 connector；若我要整個端點封鎖，我希望寫一條 URL 規則就能做到，而不是逐一列舉名稱。
 
@@ -23,50 +46,64 @@
   - URL 型：`{ "serverUrl": "<URL 或含 * 的 URL 樣式>" }`（萬用字元見 FR-115-10）。
   - 指令型：`{ "serverCommand": ["npx", "-y", "@modelcontextprotocol/server-filesystem", "."] }`（指令與全部參數依序列出），值為非空的字串陣列（見 FR-115-11；PM 裁決 OQ-4，D-094 放寬）。
   - 每個物件只能有上述其中一個鍵。
-  - 其他形狀在載入時報錯，錯誤要能定位到設定檔與元素位置。其他形狀包括：
+  - 其他形狀在載入時報錯。managed、使用者、專案各層的訊息都要含該設定檔的完整路徑與元素索引（例 `deniedMcpServers[0]`），不能只寫層名；列舉可用的鍵時三個都要列。其他形狀包括：
     - 字串元素，例 `"name:example"`。
     - 三個鍵都沒有的物件，或同時有兩個以上鍵的物件。
     - `serverName`／`serverUrl` 的值不是字串。
     - `serverCommand` 的值不是非空字串陣列。
-- FR-115-09（Lead 裁決）：URL 比對前只做兩種正規化：scheme 與 host 轉小寫、去掉結尾的 `/`。不含 `*` 的部分精確比對，不做子網域或模糊推斷（NFR-115-02）。
-- FR-115-10（PM 裁決 OQ-4，D-094，v0.10.0）：`serverUrl` 支援 `*` 萬用字元，規則依 CC managed-mcp 文件「How serverUrl entries match」。
-  - `*` 可出現在 scheme、host、port、path 任一段；整個 scheme 也可以是 `*`。例：`*://staging.example.com:*/*`。
-  - host 比對不分大小寫，忽略結尾的 FQDN 點；path 分大小寫。
-  - 沒寫 port 時：
-    - host 寫成完整名稱：只比對該 scheme 的預設 port（https 443、http 80）。
-    - host 含 `*`：比對所有 port。
-  - 樣式沒有 path 時，比對該 host 的所有 path。
+- FR-115-09（PM 裁決 2026-12-22，d125a8dc8，取代 Lead 裁決的兩種正規化）：所有 `serverUrl` 規則使用同一套比對，不分有沒有 `*`。變數展開（FR-115-12）後，規則與 server 兩邊先做相同的正規化，再依 FR-115-10 比對：
+  - scheme 與 host 轉小寫；忽略 host 結尾的 FQDN 點。
+  - 忽略帳號密碼部分（`user@`、`user:pass@`）。host 以最後一個 `@` 之後的部分為準。
+  - 明寫的預設 port（https 443、http 80）等同沒寫，規則的 host 含 `*` 時也一樣（OQ-6）。
+  - 路徑結尾的 `/` 忽略；但路徑只有 `/` 時保留，不等於沒有路徑。
+  - 忽略 `#` 片段；路徑中的 `.`、`..` 先化簡。規則沒有寫查詢字串時，忽略 server 的查詢字串；有寫時須相同。（SA 依 CC 實測補充，PM 3ea00733b 採用）
+- FR-115-10（PM 裁決 OQ-4，D-094；2026-12-22 改為適用所有 `serverUrl` 規則）：比對規則依 CC managed-mcp 文件「How serverUrl entries match」。
+  - `*` 可出現在 scheme、host、port、path 任一段；整個 scheme 也可以是 `*`。例：`*://staging.example.com:*/*`。沒有 `*` 的段落須完全相同。
+  - host 比對不分大小寫；path 分大小寫，不解碼百分號編碼。
+  - port：
+    - 規則寫了非預設 port：只比對該 port，不論 host 有沒有 `*`；寫 `*` 時比對所有 port。
+    - 沒寫或明寫預設 port，host 是完整名稱：只比對該 scheme 的預設 port。scheme 為 `*` 時，各 scheme 比對自己的預設 port。
+    - 沒寫或明寫預設 port，host 含 `*`：比對所有 port。例：`https://*.example.com:443/*` 與 `https://*.example.com/*` 相同（照 CC，OQ-6）。
+  - 規則沒有 path 時，比對該 host 的所有 path。`https://host/` 有路徑，只比對根路徑。
+  - 結尾 `/` 的忽略不改變 `*` 的意思：`https://host/api/*` 比對 `/api/` 與 `/api/v2`，不比對 `/api`。
   - 萬用字元是 CC 寫法，不算 NFR-115-02 所禁止的模糊推斷。
 - FR-115-11（PM 裁決 OQ-4，D-094，v0.10.0）：`serverCommand` 以完整指令陣列精確比對 stdio server。
   - 比對範圍是設定中的指令加參數，所有元素依序逐一相同才算命中；少一個或多一個參數都不命中。
   - 不比對 `env`。
 - FR-115-12（PM 裁決 OQ-5，併入 D-094）：`serverCommand` 與 `serverUrl` 的值在比對前先展開 `${VAR}` 與 `${VAR:-default}`。規則依 CC managed-mcp 文件「Environment variables in serverCommand and serverUrl entries」。
   - 政策項目與 server 設定值兩邊都要展開：
-    - **server 設定值**：從當下的行程環境展開，與 `.mcp.json` 其他欄位相同。
-    - **政策項目**：從「釘選環境」展開，也就是 ommd 啟動時的環境，加上 managed settings 的 `env`。專案層或使用者層 settings 設的變數，不能改變政策項目的意思。
+    - **server 設定值**：使用 REQ-299 的展開結果，與實際連線相同（FR-299-06）。遠端 `url` 中的憑證類變數因此以空值比對。
+    - **政策項目**：從「釘選環境」展開，也就是 ommd 啟動時的環境，加上 managed settings 的 `env`；同名時 managed 優先。使用者層只能依下方規則補值，不能覆寫已有的值或 `:-default`；專案層完全不參與。
   - `deniedMcpServers` 的補值規則：
-    - 變數在啟動環境沒有值，也沒有 `:-default` 時，改從 repo 外的設定檔（使用者層、managed 層）的 `env` 補值。這只會讓項目比對到更多 server，不會讓它變窄。
+    - 變數在啟動環境沒有值，也沒有 `:-default` 時，改從 repo 外的設定檔（使用者層、managed 層）的 `env` 補值，managed 優先。專案層有值也不採用。這只會讓項目比對到更多 server，不會讓它變窄。
     - 展開後即使改變了 URL 的 scheme、host 或 path 範圍，這個項目仍然生效。
   - 範例：項目寫成 `["${HOME}/bin/server"]`，`.mcp.json` 的 server 寫同一個參照或寫展開後的路徑，兩者都命中。
+  - 語法、未設與空字串的處理兩邊都依 REQ-299 FR-299-02：未設且沒有預設值時保留原文，不換成空字串；空字串算已設定，不用預設值。（CC 2.1.355 實測，REQ-299 C50、C51）
+  - 政策項目的 `serverUrl` 引用 REQ-299 FR-299-05 的憑證類變數時，以實際值與空值各比對一次，任一符合就命中（REQ-299 C53）。`serverCommand` 只用實際值。
   - `serverName` 不展開。
 
 # 非功能需求
 - NFR-115-01：隱藏動作不得發起對 connector 端點的額外網路請求（純本地過濾）。
-- NFR-115-02：規則比對為精確比對：名稱比對名稱、URL 比對正規化後的 URL、指令比對完整陣列。不做模糊或子網域推斷；唯一例外是 `serverUrl` 中明寫的 `*` 萬用字元（FR-115-10）。
+- NFR-115-02：規則比對為精確比對：名稱比對名稱、URL 依 FR-115-09、FR-115-10 比對、指令比對完整陣列。不做模糊或子網域推斷；唯一例外是 `serverUrl` 中明寫的 `*` 萬用字元（FR-115-10）。
 - NFR-115-03：變更 `deniedMcpServers` 後無需重啟即依一般 settings 熱重載行為生效（或明示需重啟）。
 
 # 驗收條件（可測試）
+**共同要求：** 每個案例都先在沒有規則時執行，確認所有用到的 server 都列得出來，再套用規則比對。除另有說明外，規則放在 managed settings，以 `ommd mcp list` 判定。
 - AC-115-01：名稱型。
   - 設定 `"deniedMcpServers": [{ "serverName": "example" }]`。
   - 名稱為 `example` 的 server 不出現；同 URL 下名稱為 `example2` 的 server 仍然出現。
 - AC-115-02：URL 型。
   - 設定 `"deniedMcpServers": [{ "serverUrl": "https://<host>/mcp" }]`。
   - 該 URL 下所有名稱的 server 都不出現。
-  - 正規化：寫成 `HTTPS://<HOST>/mcp/` 時效果相同；`https://<host>/mcp2` 不受影響（精確比對）。
+  - 正規化：規則寫成 `HTTPS://<HOST>/mcp/` 時效果相同；`https://<host>/mcp2`、`/mcp/v2`、`/MCP` 不受影響。
+  - 其餘正規化見 AC-115-10。
 - AC-115-03：設定 `"deniedMcpServers": [{ "serverName": "example" }, { "serverUrl": "https://<host2>/mcp" }]`，兩者都生效：名稱為 `example` 的 server 與 `https://<host2>/mcp` 下的所有 server 都不出現。
 - AC-115-06：形狀錯誤。
   - 設定 `"deniedMcpServers": ["name:example"]`（字串元素）或 `[{ "foo": "x" }]` 時，載入報錯。
-  - 錯誤訊息含設定檔路徑與元素索引（例 `deniedMcpServers[0]`）。
+  - 錯誤訊息含設定檔完整路徑與元素索引（例 `deniedMcpServers[0]`）。
+  - managed、使用者、專案三層各測一次，訊息都顯示出錯的那個檔案；使用者層有兩個候選檔（`~/.claude/settings.json`、`~/.ommd/settings.json`）時各測一次，要能分辨。
+  - 列舉可用鍵的訊息含 `serverName`、`serverUrl`、`serverCommand` 三者。
+  - 對照：拿掉該項目後，同一個檔案正常載入，`mcp list` 列得出 server。
   - D-094 後補驗：`[{ "serverCommand": [] }]`、`[{ "serverCommand": "npx" }]`、`[{ "serverName": "a", "serverUrl": "https://h/mcp" }]` 也都載入報錯。
   - D-094 後補驗：`[{ "serverCommand": ["node", "server.js"] }]` 正常載入，不報錯。
 - AC-115-07（FR-115-10，D-094）：`serverUrl` 萬用字元。
@@ -91,6 +128,31 @@
   - 啟動環境設 `MCP_HOST=a.example.com`，同時在專案層 `.claude/settings.json` 的 `env` 設 `MCP_HOST=b.example.com`：
     - 政策項目展開為 `a.example.com`；`https://a.example.com/api` 不出現，`https://b.example.com/api` 仍然出現（專案層不能改變政策項目）。
   - `{ "serverName": "${X}" }` 只比對名稱字面值 `${X}`。
+- AC-115-10（FR-115-09、FR-115-10）：不含 `*` 與含 `*` 的規則共用比對。`H` 為 `staging.example.com`。
+  - 規則 `https://H/*` 與 `https://H/api` 各跑一次：`https://H/api`、`https://H:443/api`、`https://H./api`、`https://x@H/api`、`https://x:y@H/api`、`https://H/api?x=1` 都不出現；`https://H:8443/api`、`http://H/api`、`https://H@ok.test/api` 仍然出現。
+  - 規則 `https://z@H/api`、`https://H:443/api`、`https://H./api` → 結果與 `https://H/api` 相同。
+  - 規則 `https://H` → `https://H`、`https://H/api`、`https://H/api/v2` 都不出現，`https://H:8443/api` 仍然出現。
+  - 規則 `https://H/` → `https://H`、`https://H/` 不出現，`https://H/api` 仍然出現。
+  - 規則 `https://H/api` → `https://H/x/../api`、`https://H/api#f` 不出現。規則 `https://H/api?x=1` → `/api?x=1` 不出現，`/api`、`/api?x=2` 仍然出現。
+  - 規則 `https://H/api/*` → `/api/v2` 不出現，`/api` 仍然出現。
+  - 規則 `https://*.example.com:8443/*` → `https://a.example.com:8443/api` 不出現；`https://a.example.com/api`、`https://a.example.com:9000/api` 仍然出現。
+  - 規則 `https://*.example.com:443/*`（OQ-6）→ `https://a.example.com/api`、`https://a.example.com:443/api`、`https://a.example.com:8443/api` 都不出現；`http://a.example.com/api`、`https://ok.test/api` 仍然出現。
+  - 規則 `*://H/*` → `https://H/api`、`http://H/api` 不出現；`http://H:443/api` 仍然出現。
+- AC-115-11（FR-115-12）：政策項目的變數來源。server 為 `https://a.example.com/api`、`https://b.example.com/api`、`https://ok.test/api`；`ok.test` 每次都要列出。除非寫明，啟動環境沒有 `MCP_HOST`。
+
+  | 規則 | `MCP_HOST` 的值 | 不出現的 server |
+  |---|---|---|
+  | `https://${MCP_HOST:-zz.test}/*` | managed `env`＝a | a |
+  | `https://${MCP_HOST}/*` | 啟動環境＝b，managed `env`＝a | a |
+  | `https://${MCP_HOST}/*` | 使用者層 `env`＝a | a |
+  | `https://${MCP_HOST}/*` | 啟動環境＝b，使用者層 `env`＝a | b |
+  | `https://${MCP_HOST:-b.example.com}/*` | 使用者層 `env`＝a | b |
+  | `https://${MCP_HOST}/*` | managed `env`＝b，使用者層 `env`＝a | b |
+  | `https://${MCP_HOST}/*` | 專案層 `env`＝a | 無，三個都列出 |
+  | `https://${MCP_HOST}/*` | 使用者層 `env`＝b，專案層 `env`＝a | b |
+
+  - 表中的 a、b 代表 `a.example.com`、`b.example.com`。第 1、3、7 列另以 `ommd -p` 由模型列出 MCP server，結果相同。
+  - `serverCommand` 使用同一個變數來源：規則 `["${TOOL_DIR}/server"]`，值只在 managed `env`、只在使用者層 `env` 各測一次 → 指令為展開後路徑的 stdio server 不出現；只在專案層 `env` → 仍然出現。
 - AC-115-04：移除名稱型項目後，對應 connector 重新出現（熱重載或重啟後）。
 - AC-115-05：project settings 的 `deniedMcpServers` 不得覆寫 managed settings 的同名設定。
 
@@ -107,7 +169,8 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
 - changelog 未說明「名稱型」的確切鍵格式（是否為 `"name:xxx"` 前綴、或裸名稱、或與 URL 同陣列的字串型別區分規則）；實作前需對照官方 settings 文件或實測確認。
   - **已裁決（Lead 2026-12-20）：** 物件型 `{ "serverName" }`／`{ "serverUrl" }`，見 FR-115-08。
 - URL 正規化規則（尾斜線、預設埠、大小寫）未述明。
-  - **已裁決（Lead）：** 只把 scheme 與 host 轉小寫、去掉結尾 `/`，其餘精確比對，見 FR-115-09。
+  - **已裁決（Lead）：** 只把 scheme 與 host 轉小寫、去掉結尾 `/`，其餘精確比對。
+  - **已改（PM 2026-12-22，d125a8dc8）：** 所有規則共用一套比對，見 FR-115-09、FR-115-10。
 - 被隱藏項目在 telemetry 中是否計數，未述明。
   - **已裁決（Lead）：** 不計數，本專案沒有對應的遙測。
 - OQ-4（PM，2026-12-20 SA 對照官方文件新增）：CC managed-mcp 文件與 Lead 裁決的範圍有兩處差異。
@@ -122,6 +185,10 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
 - OQ-5（PM，2026-12-20 新增，非阻擋）：CC 在比對前，會先展開 `serverCommand`／`serverUrl` 中的 `${VAR}` 與 `${VAR:-default}`（政策項目從釘選的環境展開，v2.1.219 起）。D-094 範圍沒有包含這一點，是否一併納入請 PM 裁決。SA 建議列入 D-094 的後續項，不擋 v0.10.0。
   - **PM 裁決（2026-12-20，afc8b2cc1 後）：** `${VAR}` 展開併入 D-094。已寫入 FR-115-12、AC-115-09。
 
+- OQ-6（**已裁決**，2026-12-22 新增）：規則 `https://*.example.com:443/*` 要比對哪些 port？
+  - PM 原裁決「指定 port 時只比對該 port」；CC 2.1.355 實測比對**所有 port**，因為明寫的預設 port 被當成沒寫。官方文件沒有寫到這個組合。非預設 port（例 `:8443`）兩者一致。
+  - **PM 裁決（2026-12-22，3ea00733b，更正原裁決）：** 照 CC，明寫預設 port 等同沒寫，比對所有 port。已寫入 FR-115-09、FR-115-10、AC-115-10。
+
 # 變更紀錄
 - 2026-12-05：初版，依 CC 2.1.330 changelog 撰寫。
 - 2026-12-20：依 Lead 裁決（/home/ubuntu/Workspace/oh-my-moda/handoff/SA-124-swe-20261881.md）修訂（SA-124 PASS 後 PM 派工）。
@@ -135,3 +202,10 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
   - 新增 AC-115-07／08，AC-115-06 補驗項；NFR-115-02 加例外。
   - 新增 OQ-5（環境變數展開）。
 - 2026-12-20：PM 裁決 OQ-5，`${VAR}` 展開併入 D-094；新增 FR-115-12 與 AC-115-09。
+- 2026-12-22：依 PM d125a8dc8（D-094 驗收 FAIL）修訂。
+  - FR-115-09 改為所有 `serverUrl` 規則共用一套正規化與比對，忽略帳號密碼；FR-115-10 補 port 規則；NFR-115-02 同步。
+  - FR-115-08、AC-115-06：錯誤訊息須含設定檔完整路徑，涵蓋三層。
+  - FR-115-12 寫明變數來源的優先序；新增 AC-115-10、AC-115-11 與無規則對照的共同要求。
+  - 新增 CC 2.1.355 實測表；依實測補查詢字串、片段、`..` 與 `https://host/` 的規則；新增 OQ-6。
+- 2026-12-22：PM 採用 87118757a 並裁決 OQ-6（3ea00733b）：host 含 `*` 且明寫預設 port 時比對所有 port；FR-115-09、FR-115-10、AC-115-10 同步。
+- 2026-12-23：FR-115-12 的展開語法與伺服器端的值改依 REQ-299（D-151）：未設的變數保留原文、空字串算已設定、憑證類變數的比對；驗收見 AC-299-15（PM 2026-12-23 採用）。

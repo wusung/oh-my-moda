@@ -116,3 +116,65 @@ fn safe_mode_loads_no_layers() {
     assert!(r.sources.is_empty(), "safe mode 不得載入 project／local 等任何層");
     assert!(r.settings.model.name.is_empty());
 }
+
+/// 合併使用者層 `low`（低）與專案層（高），斷言專案層觸發 fail-closed 並有對應區段的警告。
+fn merge_bad_project(section: &str, bad: &serde_json::Value, low: serde_json::Value) -> Settings {
+    let (_dir, cands) = layers(&[("project", "p.json", json!({ section: bad })), ("user", "u.json", low)]);
+    let project = cands[0].1.display().to_string();
+    let (mut w, mut s) = (Vec::new(), Vec::new());
+    let (layer, fail) = merge_paths(cands, &mut w, &mut s);
+    assert_eq!(fail, Some(project), "{section}={bad} 應 fail-closed");
+    assert!(w.iter().any(|x| x.contains(&format!("{section}："))), "{section}={bad} 應有警告：{w:?}");
+    layer.expect("至少一層").2
+}
+
+/// D-117：serde derive 接受陣列並依欄位順序填值，不得藉此繞過專案層守衛或蓋掉使用者的規則。
+#[test]
+fn non_object_permissions_fail_closed_and_keep_user_rules() {
+    for bad in [
+        json!(["bypassPermissions"]),
+        json!(["default", "auto"]),
+        json!([]),
+        json!("bypassPermissions"),
+        json!(1),
+        json!(null),
+    ] {
+        let p = merge_bad_project("permissions", &bad, json!({})).permissions;
+        assert_eq!(p, PermissionsSettings::default(), "{bad}");
+
+        let user = json!({"permissions": {"mode": "plan", "prompts": "none", "deny": ["WebFetch"]}});
+        let p = merge_bad_project("permissions", &bad, user).permissions;
+        assert_eq!(p.mode, crate::permission_mode::PermissionMode::Plan, "{bad}");
+        assert_eq!(p.prompts, crate::permission_prompts::PermissionPrompts::Deny, "{bad}");
+        assert_eq!(p.deny, vec!["WebFetch"], "{bad}");
+    }
+}
+
+#[test]
+fn non_object_sandbox_fail_closed_and_keeps_user_sandbox() {
+    for bad in [json!([]), json!([false]), json!("off"), json!(null)] {
+        let user = json!({"sandbox": {"enabled": true, "filesystem": {"denyRead": ["/secret"]}}});
+        let s = merge_bad_project("sandbox", &bad, user).sandbox;
+        assert!(s.enabled, "{bad}");
+        assert_eq!(s.filesystem.deny_read, vec!["/secret"], "{bad}");
+    }
+}
+
+/// 同一規則適用所有層：使用者層與 managed 層寫陣列也算解析失敗。
+#[test]
+fn non_object_sections_fail_closed_in_every_layer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("s.json");
+    for section in ["permissions", "sandbox"] {
+        std::fs::write(&path, json!({ section: [] }).to_string()).unwrap();
+        for parsed in [read_managed(&path).unwrap(), Settings::from_file(&path).unwrap()] {
+            assert!(parsed.fail_closed, "{section}");
+            assert!(!parsed.settings.layer_keys.has(section), "{section}");
+        }
+        for layer in ["user", "local", "custom"] {
+            let (mut w, mut s) = (Vec::new(), Vec::new());
+            let (_, fail) = merge_paths(vec![(layer.to_string(), path.clone())], &mut w, &mut s);
+            assert!(fail.is_some(), "{layer} {section}");
+        }
+    }
+}

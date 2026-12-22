@@ -145,7 +145,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - 推進器規則 1c 每輪 `push-preflight.sh` 檢查未推送範圍（憑證、>50MB）→ 問題寫 `PREPUSH-<hash>-triage.md`；改寫歷史屬破壞性操作，上報使用者。
 
 ## GitHub Release 頁面規則（使用者 2026-12-09：打 tag＝出版）
-- **tag 推上 GitHub 就自動建立 Release**：`.github/workflows/release.yml`（`push` `v*` tag 觸發）在代管 runner 以該 tag 原始碼建置 `ommd`（`OMMD_VERSION`＝tag 版號，所以 Release 附的執行檔 `--version` 是正式版號；正式版的 asset 由推進器規則 1g 驗證後裝成本機主執行檔，見「正式版」節）、附 build provenance、上傳 `ommd-<tag>-x86_64-unknown-linux-gnu.tar.gz`＋`.sha256`。
+- **tag 推上 GitHub 就自動建立 Release**：`.github/workflows/release.yml`（`push` `v*` tag 觸發）在代管 runner 以該 tag 原始碼建置 `ommd`（`OMMD_VERSION`＝tag 版號，所以 Release 附的執行檔 `--version` 是正式版號；建置後驗 `--version` 完全等於 `oh-my-moda-cli <版號>` 或 `<版號> (oh my jet)`（PR #573 起，REBRAND-version-check 2026-12-22），否則 `RELEASE FAIL`；正式版的 asset 由推進器規則 1g 驗證後裝成本機主執行檔，見「正式版」節）、附 build provenance、上傳 `ommd-<tag>-x86_64-unknown-linux-gnu.tar.gz`＋`.sha256`。
 - 標題＝`oh my jet <tag>`（`release_notes.py title`；2026-12-20 前為 `ommd <tag>`）；既有 Release 重跑 workflow 時一併改標題。
 - rc → `--prerelease`；正式版 → 只有最大的正式版標 latest（補建舊版不搶）。
 - 內文＝main 上 `docs/changelog.md` 的 `## [oh my jet ]<tag>` 段落（`scripts/py/release_notes.py notes`）；changelog 晚於 tag 時先放預設說明，PM 寫入 main 後 `.github/workflows/release-notes-sync.yml` 自動更新所有 Release 內文。**改 Release 內文＝改 changelog**，不得在 GitHub 上手改。

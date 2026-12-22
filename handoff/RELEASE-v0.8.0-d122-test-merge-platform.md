@@ -31,3 +31,5 @@
 五個情境的每一行輸入都恰好送達一次，`/config` 會執行，`/exit` 正常結束。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #618 6f45ab891c41339bcb417cd91828743f941686c5（pr_merge.py）

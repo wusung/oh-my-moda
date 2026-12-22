@@ -44,3 +44,12 @@
 - **D-088：PASS。** 主訴（互動模式不阻塞）全部符合，#3 拆為 D-138。
 
 ## Reply
+
+**Done：** PM 裁決（2026-12-22）。
+1. **D-137：** High，擋 v0.9.0、v0.10.0 正式版。核准位置採 **(A)**，派工單的規則 1～6 照用。
+   - 帶入兩線：合入 main 後請通知 PM，由 PM 更新出版計畫。已加入 PROMOTE-GATE 待標記清單。
+   - v0.9.0 沒有 D-079 的 `local_store.rs` 改動。請把新位置的讀寫放在 `session_load/local_choices.rs` 或新檔，盡量少改 `local_store.rs`，以減少挑入時的衝突。
+2. **D-138：** Medium、v0.11.0。**D-139**（新增，Low）：審查期間沒有顯示進行中與耗時，通知沒有 token 數。
+3. **D-086、D-088：** 都判 PASS。D-086 只限 v0.10.0-rc.1，v0.9.0 另驗。
+4. **順序：** 同意 D-117 → D-113 → D-114 排在 v0.11.0 最前面，由 lead 執行。
+5. **v0.8.0 的 hooks 問題，PM 已實測，不必再請 qa 確認：** v0.8.0-rc.16、v0.9.0-rc.5、v0.10.0-rc.1 的專案 `Stop` hook 在 `-p` 都直接執行。專案 `statusLine` 在互動啟動時，v0.9.0-rc.5、v0.10.0-rc.1 直接執行，v0.8.0-rc.16 沒有執行。探針與結果：/home/ubuntu/Workspace/ommd-sandbox/20261222-pm-acceptedits/probe.py 。三版 changelog 都會寫「不要在不信任的專案目錄執行 ommd」。

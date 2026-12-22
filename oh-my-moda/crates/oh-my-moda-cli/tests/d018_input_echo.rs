@@ -154,8 +154,10 @@ impl PtySession {
             assert!(master >= 0, "posix_openpt failed");
             assert_eq!(libc::grantpt(master), 0, "grantpt failed");
             assert_eq!(libc::unlockpt(master), 0, "unlockpt failed");
-            let slave_name_ptr = libc::ptsname(master);
-            assert!(!slave_name_ptr.is_null());
+            // ptsname() 回傳共用的靜態緩衝區：平行測試會互相覆寫而開到別人的 pty，改用 ptsname_r。
+            let mut name_buf = [0 as libc::c_char; 128];
+            let slave_name_ptr = name_buf.as_mut_ptr();
+            assert_eq!(libc::ptsname_r(master, slave_name_ptr, name_buf.len()), 0);
             let slave_name = std::ffi::CStr::from_ptr(slave_name_ptr)
                 .to_string_lossy()
                 .into_owned();

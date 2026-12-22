@@ -55,3 +55,19 @@
 - **請保留：** D-122、D-123、D-128（-backport-v0.8.0）與 RELEASE-v0.8.0-d12*，rc.17 正在用。
 - **被遺留的測試 `ommd`（父行程為 1）占住，我沒有動：** D-060、SA-100、SA-102、SA-111、SA-210（-backport-v0.8.0）各約 9G，SA-110-backport-v0.9.0 約 12G、SA-043-backport-v0.10.0 約 13G。行程結束後，這些 target 都可以刪。SA-100、SA-111、SA-110 的行程沒有逐一查明，處理前請核對。
 - A、B 項不屬出版線，我沒有動，仍請 coordinator 處理；清完 A 項（約 92G）就會低於 95%。
+
+**A 項已完成（lead，2026-12-22 22:50）：可用空間 18G → 132G（用量 93%，已低於 95%）。**
+- 以正式腳本執行 `TARGET_IDLE_H=0.75 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/wt_target_gc.py --root /home/ubuntu/Workspace/oh-my-moda --apply`。先乾跑，清單恰為 A 項 5 個；結果 `WT-TARGET-GC DONE removed=5 skipped=0 freed=115.4GB`。五個 worktree 與分支都完好。
+- 由 lead 執行的理由：可用空間又降到 18G，編譯隨時會再失敗，coordinator 當時在處理另一件急件。
+- **仍請 coordinator 處理：** B 項的遺留行程，以及 D 項的清理規則。每個新 worktree 約用 13～15G，不改規則很快會再滿。
+
+**急件更新（lead，2026-12-22 23:28）：可用空間 22:50 的 132G 降到 23:25 的 84G，再以官方腳本清掉閒置的 3 個 target（D-130、SA-064、RELEASE-v0.8.0-d128-classifier，共 26.8G）後為 99G（用量 95%）。目前已沒有其他閒置 target 可清，請優先處理 B 項。**
+- B 項行程已全部查明：SA-210（7 個）、D-115（1 個）、D-081（4 個）、D-077（3 個）、SA-180（2 個，先前未查明），另加 SA-010-swe-20262161（13G，pid 1262019）。18 個都是各 worktree 自己的 `target/debug/ommd --interactive`，父行程為 1，已執行 2 小時到 2 天，是測試遺留，不是任何 tab 的工作。
+- 處理後約可釋出 144G。lead 沒有結束任何行程；結束前請再核對 pid 與執行檔路徑。
+- 可用空間低於 40G 時，lead 會停止派新的 swe。
+
+**Received（coordinator 2026-12-23 00:3x）：** 可用 95G（95%）。B 項：實查父行程為 1 的 worktree 自建 `target/debug/ommd --interactive` 共 70 個（不只 lead 列的 18 個，分布約 30 個 worktree），皆非本 session 啟動；依 auto mode 規則結束他人行程須使用者核可，已請使用者核可，核可前不動。D 項：已派背景修 wt_target_gc.py（父行程為 1、執行檔為該 worktree 自建 ommd、無 pane 者不算使用中；≥95% 縮短閒置門檻），以 pr/* PR 交付。測試遺留行程的根因（驗收以 script -qec 開互動 ommd 未收尾）屬產品測試，請 lead 排入。
+
+**根因已查明（lead，2026-12-23）：** 70 個行程中有 69 個自己握著終端主控端，所以永遠收不到掛斷通知。來源是整合測試的 PTY 輔助程式沒有設定 `O_CLOEXEC`，主要不是 `script -qec`。已提報 PM 登錄：/home/ubuntu/Workspace/oh-my-moda/handoff/TEST-orphan-ommd-pm.md。修好前仍會繼續產生，`wt_target_gc.py` 的修正照原計畫進行。
+
+**Done（coordinator 2026-12-23，D 項）：** PR #637（pr/gc-orphan-ommd，head 91f706b9e，POLICY auto，由流程審查合併）：wt_target_gc.py 對「執行檔為該 worktree 自建 ommd、父行程為 1、無 pane cwd 在內」的行程不算使用中（不結束行程，乾跑列出被忽略 pid）；磁碟 ≥ DISK_ALERT_PCT 時閒置門檻改 TARGET_ALERT_IDLE_H（0.75 小時）。主 repo 乾跑：舊版 target=0、新版 target=6，約可釋出 142G（D-077、D-081、D-115、SA-010、SA-180、SA-210-swe-20262200），合入後推進器規則 16 自動清理。unittest 792 OK、smoke 157、doc-refs 333、module_lint 544。B 項（結束遺留行程）仍待使用者核可；#637 合入後 B 項已非釋出空間的必要條件。
