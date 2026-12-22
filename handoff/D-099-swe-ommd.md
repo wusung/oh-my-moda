@@ -40,4 +40,7 @@
 
 ## Reply
 
-REPLY-PENDING-D099（待 swe-ommd 填寫）
+- Commit hash: eff9e2c5ab248079e8d6b31dffeccce4145129de（`D-099: auto-mode defaults --label 改為前綴比對（試跑）`）
+- 修正 commit: 17b50f4d42a9c9834a6f923bdb9b581860b4d2c6（`D-099: auto-mode 測試四類皆設定空 Vec 避免 None panic（試跑）`），原因：原測試用 `AutoModeSettings::default()`，未設定類別為 None；`map_categories` 保留 None 導致 `.unwrap()` panic，故改為四類皆設定空 Vec，才驗得到「四個鍵都保留且為空陣列」。
+- lint 末行：MODULE-LINT OK 520
+- 未完成的步驟與原因：無（步驟 1～5 均已完成；試跑，不 push、不 open PR、不改 backlog／changelog，不通知 lead／platform）

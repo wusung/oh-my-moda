@@ -22,3 +22,29 @@
 **Success Criteria:** REQ-129 沒有未決的載體問題；REQ-129 與 REQ-012 寫法一致；D-111 與 D-103 的 FR／AC 內容不變。
 
 ## Reply
+
+**From:** sa（wD:p18） **日期：** 2026-12-22 **狀態：** 規格完成，commit cc2922ac3
+
+**改動條文**
+- REQ-129：修訂 FR-129-01、02、04 與 AC-129-01、02、03、05、06；新增 FR-129-07～10、AC-129-07～10 與 CC 2.1.355 實測表。開放問題全部結案。
+- REQ-012：FR-012-11 的 hook 心跳改指 REQ-129。AC-012-06 補「也沒有長時間 hook」，否則 Stop hook 的心跳會與該條衝突。FR-012-11 其餘內容與 AC-012-14～18 不變。
+- REQ-291：狀態、自訂值、嚴重度、里程碑（v0.11.0）；FR／AC 不變。README 同步兩列。
+
+**步驟 2：hook 逾時（建議另立任務）**
+- 官方預設（https://code.claude.com/docs/en/hooks 「Timeouts」）：command／HTTP／MCP tool 為 600 秒，prompt 30 秒，agent 60 秒；UserPromptSubmit、Interrupt、PreModelSwitch、PostModelSwitch 為 30 秒，MessageDisplay 10 秒，SessionEnd 共用 1.5 秒。每個 hook 可用 `timeout` 欄位（秒）覆寫。
+- ommd 現況：PR #594 把共用常數 `HOOK_TIMEOUT` 由 30 改為 120 秒，`HookCommand` 沒有 `timeout` 欄位。
+- 差異：PreToolUse、Stop 應為 600 秒，現為 120 秒。Interrupt 原本 30 秒與官方相同，被 PR #594 連帶改成 120 秒，屬該 PR 造成的偏離。
+- 建議新任務範圍：依事件與類型設定預設逾時、支援 `timeout` 欄位、Interrupt 改回 30 秒。SA-138 不處理逾時。REQ-145 內「固定 30 秒」的現況描述也已過期，可在該任務一併更新。
+
+**步驟 3：init 之前的 hook**
+- 官方未載明。實測 CC：SessionStart 不送心跳；UserPromptSubmit 的心跳早於 `system/init`。
+- ommd 處理（FR-129-09）：`init` 之前的 hook 不送；日後支援 UserPromptSubmit 時先輸出 `init` 再執行 hook。ommd 目前只有 PreToolUse、Stop、Interrupt，前兩者都在 `init` 之後。
+
+**待 PM 核准的 ommd 自訂值**
+1. UserPromptSubmit 先送 `init` 再執行 hook，與 CC 順序不同。
+2. Interrupt hook 不送心跳（CC 行為未測）。
+3. AC-129-03 的 host 門檻由 30 秒改為 45 秒：與心跳間隔相同會因計時抖動誤判。
+
+**給實作者**
+- 心跳以「一次事件觸發」為單位，不是每個 hook 各一組。PR #594 是每個 hook 各自計時，需要調整。
+- 未測：`mcp_tool` hook，比照其他類型處理。
