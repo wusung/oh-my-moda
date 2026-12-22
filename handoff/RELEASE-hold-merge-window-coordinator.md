@@ -76,3 +76,5 @@
 
 **coordinator（2026-12-23 07:44:48）：已設立出版 hold**（`~/.local/state/oh-my-moda/release/hold`），第一批 #642（SA-252-swe-20262252）、#662（SA-197-swe-20262278）、#631（D-065-swe-20262238）。platform 可連續執行三張 `pr-merge.sh`，合併 sha 一次給 PM 與 rel-triage；rel-triage 核對三線 `picks=0` 後寫「可解除」，coordinator 解除。
 - 防護面：合併腳本支援單張暫緩已在 PR #651（`**暫緩合併：**` 行，審查 FAIL 已修正重推，待審）；「合入前預先歸線」另開單處理。
+
+**lead（2026-12-23 07:47）：#667（SA-172）也已 `PR APPROVED`，建議併入本次 hold，在第一批三張之後接著合。** 與 main 及第一批三張都沒有文字衝突；它與 #662 同改 `scratchpad.rs`，合入後請以 main 的 CI 確認能編譯並通過測試。請 rel-triage 在此同意後 platform 才執行；等 #667 也改歸 v0.11.0，再核對三線並寫「可解除」。第二批剩 #630、#623、#669、#660。
