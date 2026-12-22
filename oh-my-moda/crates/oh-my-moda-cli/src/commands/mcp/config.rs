@@ -1,4 +1,4 @@
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -6,8 +6,12 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 mod compat;
+mod entry_edit;
+mod entry_format;
 pub mod local_store;
-mod project_file;
+
+pub(in crate::commands::mcp) use entry_edit::edit_state_project;
+pub(crate) use entry_edit::{add_entries, remove_entry, remove_old_user_entry};
 
 /// MCP 伺服器註冊檔的單一伺服器定義（與 ~/.claude.json 頂層 mcpServers 及專案 .mcp.json 相容；
 /// 舊檔 ~/.claude/mcp.json 僅保留讀取相容，不寫入、不自動遷移）。
@@ -41,13 +45,20 @@ pub struct McpServerConfig {
     /// OAuth 回調連接埠（非敏感，可寫入設定檔，供 login 建構 redirect_uri 使用）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub callback_port: Option<u16>,
-    /// 是否已核准。false/未設 = 未核准（⏸ Pending approval，不得建立連線）。
+    /// 是否已核准。false = 未核准（⏸ Pending approval，不得建立連線）。設定檔中的值不採信，
+    /// 由 `list_all` 依範圍決定：user、local 一律核准，project 看設定層。
     #[serde(default)]
     pub approved: bool,
     /// 專案 `.mcp.json` 伺服器在啟動詢問時被拒絕（D-052）；`reset-project-choices` 清除。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rejected: bool,
+    /// 來自 user scope 舊檔（~/.claude/mcp.json）；只供 `list`／`get` 標示來源，不讀寫設定檔。
+    #[serde(skip)]
+    pub from_old_file: bool,
 }
+
+/// `list`／`get` 標示舊檔條目的來源。
+pub(crate) const OLD_FILE_LABEL: &str = "舊檔 ~/.claude/mcp.json";
 
 /// 伺服器所在的範圍。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,49 +143,26 @@ pub(crate) fn load_user_scope(cwd: &Path) -> Result<BTreeMap<String, McpServerCo
     if !old.is_empty() {
         print_user_mcp_deprecation_once(&old_path);
     }
-    for (name, cfg) in old {
+    for (name, mut cfg) in old {
+        cfg.from_old_file = true;
         servers.entry(name).or_insert(cfg);
     }
     Ok(servers)
 }
 
-/// 只讀 user scope 新位置（~/.claude.json），不併入舊檔；供寫入側使用，
-/// 避免把舊檔條目自動遷移進新位置。
-pub(crate) fn load_user_new_only(cwd: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
-    load_config(&config_path_for_scope(Scope::User, cwd))
-}
-
-/// scope 寫入前準備：回傳該 scope 條目（供寫入）。user scope 讀取含舊檔相容
-/// 僅做重複檢查，寫入只碰新位置（不自動遷移舊檔條目）。名稱在可見集合
-/// 已存在則回報錯誤。
-pub(crate) fn prepare_add(scope: Scope, cwd: &Path, location: &str, name: &str) -> Result<BTreeMap<String, McpServerConfig>> {
-    let (servers, visible) = match scope {
-        Scope::User => (load_user_new_only(cwd)?, load_user_scope(cwd)?),
-        _ => {
-            let s = load_scope(scope, cwd)?;
-            (s.clone(), s)
-        }
-    };
-    if visible.contains_key(name) {
+/// 新增單一伺服器。名稱在該 scope 的可見集合（user 含舊檔）已存在則回報錯誤；
+/// 寫入只碰新位置，不自動遷移舊檔條目。
+pub(crate) fn add_server(scope: Scope, cwd: &Path, name: &str, cfg: McpServerConfig) -> Result<()> {
+    if load_scope(scope, cwd)?.contains_key(name) {
         bail!(
             "MCP server '{}' 已存在於 {}（scope={}），請先用 'ommd mcp remove {}' 移除或改用其他名稱",
             name,
-            location,
+            scope_location(scope, cwd),
             scope.as_str(),
             name
         );
     }
-    Ok(servers)
-}
-
-/// 寫入指定範圍的伺服器（local 只改 ~/.ommd.json 的本專案 mcpServers，保留其他鍵；
-/// project 只寫 Claude Code 的鍵，D-086）。
-pub fn save_scope(scope: Scope, cwd: &Path, servers: &BTreeMap<String, McpServerConfig>) -> Result<()> {
-    match scope {
-        Scope::Local => local_store::save(cwd, servers),
-        Scope::Project => project_file::save(&config_path_for_scope(scope, cwd), servers),
-        Scope::User => save_config(&config_path_for_scope(scope, cwd), servers),
-    }
+    add_entries(scope, cwd, &BTreeMap::from([(name.to_string(), cfg)]))
 }
 
 /// 供輸出顯示的儲存位置（local 附 `projects.<cwd>` 區段）。
@@ -184,93 +172,6 @@ pub fn scope_location(scope: Scope, cwd: &Path) -> String {
         Scope::Local => format!("{}（projects.{}）", path.display(), local_store::project_key(cwd)),
         _ => path.display().to_string(),
     }
-}
-
-/// 寫入 user scope 配置檔（~/.claude.json）。
-/// 只改 `mcpServers`，保留檔內其他所有鍵與未知欄位（讀→改 mcpServers→暫存檔＋rename
-/// 原子寫回）；權限沿用原檔；檔不存在時建立只含 mcpServers 的物件。
-pub fn save_config(path: &Path, servers: &BTreeMap<String, McpServerConfig>) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create dir {}", parent.display()))?;
-    }
-    // 不凭空建立空檔：移除最後一條時，新位置不存在則不寫入。
-    if servers.is_empty() && !path.exists() {
-        return Ok(());
-    }
-    let mut existing: serde_json::Value = if path.exists() {
-        let content = fs::read_to_string(path)
-            .with_context(|| format!("failed to read MCP config {}", path.display()))?;
-        serde_json::from_str(&content)
-            .with_context(|| format!("invalid MCP config JSON: {}", path.display()))?
-    } else {
-        serde_json::json!({})
-    };
-    let object = existing
-        .as_object_mut()
-        .ok_or_else(|| anyhow!("{} 的根節點必須是 JSON 物件", path.display()))?;
-    object.insert("mcpServers".to_string(), serde_json::to_value(servers)?);
-    let content = serde_json::to_string_pretty(&existing)?;
-    // 原子寫回：同目錄暫存檔＋rename，權限沿用原檔（不存在則 0600）。
-    let mode = {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            path.metadata()
-                .ok()
-                .and_then(|m| Some(m.permissions().mode()))
-                .unwrap_or(0o600)
-        }
-        #[cfg(not(unix))]
-        {
-            0o600u32
-        }
-    };
-    write_config_atomic(path, &content, mode)?;
-    Ok(())
-}
-
-/// 同目錄暫存檔＋rename 原子寫回；寫入前 sync，失敗時清理暫存檔。
-fn write_config_atomic(path: &Path, content: &str, mode: u32) -> Result<()> {
-    let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    let file_name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| ".claude.json".to_string());
-    let tmp = dir.join(format!("{file_name}.tmp-{}", std::process::id()));
-    let result = (|| -> Result<()> {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-            let mut file = fs::OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(true)
-                .mode(mode)
-                .open(&tmp)
-                .with_context(|| format!("failed to open {}", tmp.display()))?;
-            file.set_permissions(std::fs::Permissions::from_mode(mode))?;
-            file.write_all(content.as_bytes())?;
-            file.sync_all()?;
-        }
-        #[cfg(not(unix))]
-        {
-            let mut file = fs::OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(true)
-                .open(&tmp)
-                .with_context(|| format!("failed to open {}", tmp.display()))?;
-            file.write_all(content.as_bytes())?;
-            file.sync_all()?;
-        }
-        fs::rename(&tmp, path)
-            .with_context(|| format!("failed to rename {} to {}", tmp.display(), path.display()))
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    result
 }
 
 /// 舊檔 deprecation 訊息每個行程只印一次。
@@ -285,24 +186,11 @@ fn print_user_mcp_deprecation_once(old_path: &Path) {
     });
 }
 
-/// 移除 user scope 舊檔（~/.claude/mcp.json）的同名條目；檔不存在或無該名稱則不動作。
-/// 舊檔其餘鍵與條目保留，不自動遷移。
-pub fn remove_from_old_user_config(name: &str, cwd: &Path) -> Result<()> {
-    let old_path = old_user_config_path();
-    if !old_path.exists() {
-        return Ok(());
-    }
-    let mut servers = load_config(&old_path)?;
-    if servers.remove(name).is_some() {
-        save_config(&old_path, &servers)?;
-    }
-    Ok(())
-}
-
 /// 列出所有範圍的伺服器（local → project → user），每項附帶所在 scope，依名稱排序
 /// （穩定排序：同名時 local 優先，與 Claude Code 的範圍優先序相同）。
 /// 被 `deniedMcpServers` 隱藏者不列出（REQ-115 FR-115-03；原因寫 debug log）。
-/// D-086：project 伺服器的 `approved` 依設定層 `enabledMcpjsonServers` 等判定，不信任 `.mcp.json`。
+/// D-086：project 伺服器的 `approved` 依設定層 `enabledMcpjsonServers` 等判定，不信任 `.mcp.json`；
+/// D-079：user、local 由使用者自行加入，一律視為已核准（忽略條目上殘留的 `approved:false`）。
 pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
     use super::session_load::user_choices;
     use oh_my_moda_config::mcpjson_choices::SettingsVerdict;
@@ -311,10 +199,9 @@ pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
     let mut out: Vec<(Scope, String, McpServerConfig)> = Vec::new();
     for scope in [Scope::Local, Scope::Project, Scope::User] {
         for (name, mut cfg) in load_scope(scope, cwd)? {
-            if scope == Scope::Project {
-                cfg.approved = choices.verdict(&name) == SettingsVerdict::Enabled;
-                cfg.rejected = false;
-            }
+            cfg.approved =
+                scope != Scope::Project || choices.verdict(&name) == SettingsVerdict::Enabled;
+            cfg.rejected = false;
             let command: Vec<&str> = cfg
                 .command
                 .as_deref()
