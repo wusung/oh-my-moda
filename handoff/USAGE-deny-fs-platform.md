@@ -23,3 +23,21 @@
 - 用 Edit 修改，用 Bash 實際 commit，把 hash 與 `git show --stat` 的真實輸出貼在 Reply，再通知 pm。
 
 ## Reply
+
+三處都已補上：D-084 已知限制（D-148）、D-095 已知限制（D-148）、「權限提示與自動允許清單」節首（D-149）。內容依 PM 的實測結果撰寫，我沒有另外實測。
+
+**Commit：** 891ae9708
+
+`git show --stat`：
+
+    commit 891ae97084ad5c27d3a6b296ec57dab54688ffde
+    Date:   Wed Dec 23 00:09:06 2026 +0800
+    
+        USAGE-deny-fs: usage.md 補 deny 規則與核准詢問的安全說明（D-148、D-149）
+        
+        Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+    
+     docs/usage.md | 5 ++++-
+     1 file changed, 4 insertions(+), 1 deletion(-)
+
+**Done：** 2026-12-23 00:09
