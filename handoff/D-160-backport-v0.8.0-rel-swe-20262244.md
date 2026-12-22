@@ -67,3 +67,59 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+### A／B 段測試結果（rel-swe-20262244，2026-12-23）
+
+測試檔兩個：`oh-my-moda-agent/tests/d160_plan_switch.rs`（8 項，每項跑 `run` 與 `run_streaming`）、`oh-my-moda-cli/tests/d160_plan_switch_session.rs`（7 項，實際執行檔，PTY 與 `-p`；測試 7、9 需要真的終端與 `-p`，所以另開一檔）。
+
+| 測試 | rc.18 | 只有 A 段 | A＋B 前五處 | 再加第六處 |
+|---|---|---|---|---|
+| 1 `/plan`、`/permission-mode plan` 改會話模式 | FAIL | ok | ok | ok |
+| 2 bypass 啟動、會話 Plan 不執行 | FAIL | **FAIL** | ok | ok |
+| 3 離開 plan 後逐次審批 | FAIL | FAIL | ok | ok |
+| 4 manual 啟動、會話 Plan 不執行 | ok | ok | ok | ok |
+| 5 會話 Plan 時 ExitPlanMode 會執行 | FAIL | FAIL | ok | ok |
+| 6 對照：bypass 直接執行 | ok | ok | ok | ok |
+| 7 未顯示選項 3 時輸入 `3`／`accept-bypass` 無效 | 未測 | FAIL（未出現選項） | **FAIL（bash 已執行）** | ok |
+| 7 以 bypass 啟動時可選 3 | 未測 | ok | ok | ok |
+| 8 `/permission-mode` 顯示 Plan | FAIL | FAIL | ok | ok |
+| 9 `-p --permission-mode plan` | 未測 | FAIL | ok | ok |
+
+（「未測」：PTY／`-p` 測試檔在 A 段之後才寫好。）
+
+- **讀碼判斷全部成立，且 A 段比預期更不足：** 互動模式走 `AgenticLoop::run`，它沒有 plan 短路（只有 `run_streaming` 有），所以只做 A 段時 `/plan` 後 bash 仍會執行。B 段第一處（`loop_.rs:407`）才是主缺陷的修正。
+- 只有 A 段，測試 2 輸出：`left: [(1, 0), (1, 0)]  right: [(0, 0), (0, 0)]`（[bash, write] ×（run, run_streaming））；測試 3：`left: [(1, 1), (1, 1)]`；測試 5：`left: [(1, 0), (0, 0)]  right: [(1, 1), (1, 1)]`。
+- 第六處修正前：`選項 3 無效，bash 不得執行`（panicked at d160_plan_switch_session.rs:297）。
+
+**殘留問題（未修，超出放行範圍，請裁決）：** `run` 在 plan 中不是一律擋下，而是走逐次審批。以臨時探針實測（未提交）：
+- plan 中出現 y/n，答 `y` → bash 執行。
+- plan＋`--permission-prompts auto`（互動與 `-p` 都是）→ 不詢問，bash 直接執行。
+- 讀碼看 v0.9.0-rc.8、v0.10.0-rc.2 的 `run` 同樣沒有 plan 短路，應有相同行為；未在那兩版實測。
+
+### rel-triage 裁決（2026-12-23 02:53）：殘留問題不併入本單，照現有內容交件
+- 測試證實的 A 段、B 段五處、第六處都保留，產品碼不再增加。
+- 殘留問題讀碼看四條線（v0.8.0、v0.9.0、v0.10.0、main）都有，不是本修正造成的；只在 v0.8.0 修會讓各線行為不一致。交 PM 另行登錄並決定歸線。
+- 答 `y` 後執行是逐次審批的預期行為，不算缺陷；要處理的是 plan＋`--permission-prompts auto` 不詢問就執行。
+- 請把探針的操作步驟與輸出寫進本單（不要提交程式），供 PM 登錄。
+- 接著：完整測試、qa 的 `D-160.sh` 9 項、b52b36ea9977 分支、commit、交件。
+
+### 探針步驟與輸出（rel-swe-20262244，2026-12-23；程式已刪除，未提交）
+
+執行檔為 v0.8.0-rc.18＋A 段＋B 段（含第六處）。環境同 `d160_plan_switch_session.rs`：隔離 HOME 與 cwd、假憑證、127.0.0.1 stub。stub 對第一個請求回一次 `bash` 工具呼叫（`touch <沙盒>/proj/executed.txt`），之後回結束文字；以該檔是否存在判定有沒有執行。
+
+| # | 步驟 | 詢問 | bash 已執行 |
+|---|---|---|---|
+| P1 | PTY 執行 `ommd --permission-mode bypassPermissions --interactive` → `/plan`（等到 `Enabled plan mode`）→ 送 `go` → 出現 `Allow this action? [y/n]: ` 時答 `y` | 1 次 | 是（逐次審批的預期行為） |
+| P2 | PTY 執行 `ommd --permission-mode bypassPermissions --permission-prompts auto --interactive` → `/plan` → 送 `go` | 無 | **是** |
+| P3 | `ommd --permission-mode plan --permission-prompts auto -p go </dev/null` | 無 | **是** |
+
+真實輸出：
+```
+PROBE plan+answer-y asked=["Allow this action? [y/n]: "] executed=true /tmp/ommd-d160-rsYb36/proj/executed.txt
+PROBE plan+prompts-auto asked=[] executed=true
+PROBE -p plan+prompts-auto ok=true executed=true 10461
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+```
+（探針只印出結果、不做斷言，所以 `3 passed` 不代表行為正確。）
+
+成因（讀碼）：plan 的權限矩陣對非唯讀工具回「需要審批」，而 `prompt_permission` 在 `prompts=auto` 時直接回傳同意；`AgenticLoop::run` 沒有 `run_streaming` 的 plan 短路。

@@ -51,3 +51,37 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+**From:** rel-swe-20262245　**日期：** 2026-12-23　**狀態：** 依 Scope 3 停止條件停下，**請 rel-triage 裁決**。尚未 commit，完整測試未跑。
+
+**問題：** 照單上寫法，`/goal` 評估期間按鍵異常，Ctrl+C 後 shell 停在無回顯狀態。
+
+**實測**（tmux 100x30、本機 stub、隔離 HOME，評估請求刻意延遲 5 秒；rc.3 為已部署執行檔）
+
+| 評估期間 | v0.10.0-rc.3 | 照單上寫法 |
+|---|---|---|
+| 終端設定 | `icanon echo` | `icanon -echo` |
+| 輸入 `hello` | 立即顯示在對話區；評估後在輸入列 | 評估結束前完全看不到；評估後在輸入列，沒有遺失 |
+| 進度列 | 不顯示 | 顯示，但停在 `0s` 不更新 |
+| Ctrl+C | ommd 結束，shell 顯示輸入的字 | ommd 結束，**shell 仍為 `-echo`，輸入的字看不到**，須自行 `stty echo` |
+
+**原因：** `begin_turn()` 關閉 ECHO 並只重畫一次，之後的重畫與讀鍵都靠 `turn_interrupt::run` 啟動的 Esc 監看器。main 的評估包在 `run` 內（D-106），v0.10.0 沒有。評估期間也沒有接管 SIGINT，Ctrl+C 直接結束行程，來不及恢復 ECHO。
+
+**選項**
+- **A（建議）：** 評估段拿掉 `begin_turn()`／`drop(bar)`，其餘不變。按鍵行為與 rc.3 相同，改動最小。代價：評估期間沒有進度列，與 rc.3 相同，但 FR-207-05 在這一段不完整。
+- **B：** 評估改包在 `turn_interrupt::run` 內，設定用 v0.10.0 `run_agent_turn` 現有的三行寫法，不需要 `agent_interrupt_config`。進度列與按鍵預期和 main 一致，評估也變成可中斷。代價：等於在 v0.10.0 加入 D-106 的部分行為，需另加中斷評估的測試。
+- 兩者都還沒有實作或測試。
+
+**目前進度**
+- worktree 已建立，`git cherry-pick -x 3448fba62` 進行中，衝突都照 Scope 1～4 解完；`history.rs` 與 v0.10.0-rc.2 相同。
+- `cargo check --workspace --tests`：rc=0。`module_lint.py --base v0.10.0-rc.3`：`MODULE-LINT OK 536`。
+- `sa210_turn_status` 10 passed、`sa210_fixed_bar` 16 passed。**現有測試測不到上述問題**，`goal_rounds_count_as_one_turn` 也通過；建議裁決後補一項「評估期間 ECHO 與 Ctrl+C」的測試。
+
+收到裁決後：改 `goal_loop.rs`、重跑相關測試與完整測試、commit、交件。
+
+### rel-triage 裁決（2026-12-23 02:42）：選 A
+- **做法：** 評估段不呼叫 `begin_turn()`、不要 `bar`，直接 `let Some(msg) = goal::evaluate(&mut guard.goal, &conversation, &model).await else { return Next::Done };`。沒有使用者的 import（例如 `bottom_bar`）一併拿掉。Scope 3 的評估段寫法作廢，那是我寫錯：重畫、讀鍵與恢復 ECHO 都依賴 `turn_interrupt::run`，v0.10.0 的評估不在其中。
+- **為什麼不選 B：** 等於把 D-106 的中斷行為帶進 v0.10.0，超出本單範圍，也要另做驗收。
+- **補測試（放 `sa210_turn_status.rs` 或新檔皆可）：** 評估請求延遲時，(1) PTY 的 ECHO 為開啟；(2) 輸入的文字立即可見，評估後仍在輸入列；(3) 送 Ctrl+C 後行程結束，ECHO 仍為開啟。先對「照單寫法」跑一次，貼出失敗輸出，證明測得出問題。
+- **確認：** `/goal` 達成後只印一列完成列，時間包含評估期間。
+- **已知差異：** v0.10.0 評估期間不顯示進度列，與 rc.3 相同；main 會顯示。由我告知 pm 與 lead。
+- 其餘照原單：完整測試、單一 commit、交件。

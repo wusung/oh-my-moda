@@ -80,12 +80,11 @@ impl AgenticLoop {
         tool_name: &str,
         tool_args: &Value,
     ) -> ToolPermission {
-        // FR-180-03：shell 環境變數 ＞ settings `env` 區塊；未設時依 FR-180-02 主模型。
-        let model = crate::classifier::classifier_model_from_env()
-            .or_else(crate::classifier::classifier_model_from_settings_file);
+        // FR-180-02：未指定時用本 loop 實際使用的主模型（含 --model），不可只看 settings。
+        let model = crate::classifier::resolve_model(&self.settings, &self.primary_model_name());
         let classify = crate::classifier::classifier_gate(
             &self.settings,
-            model.as_deref(),
+            &model,
             tool_name,
             tool_args,
             &self.session_id,
