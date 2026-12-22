@@ -415,13 +415,13 @@ pub async fn prompt_permission_force(description: &str) -> Result<bool, anyhow::
     }
 
     loop {
-        println!("\nClassifier could not determine safety. Permission required for: {}", description);
-        print!("Allow this action? [y/n]: ");
-        let _ = std::io::stdout().flush();
+        let question = format!(
+            "\nClassifier could not determine safety. Permission required for: {description}\nAllow this action? [y/n]: "
+        );
 
         let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
             let mut input = String::new();
-            let n = oh_my_moda_ui::stdin_gate::read_line(&mut input)?;
+            let n = oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input)?;
             Ok((n, input))
         }).await?;
 

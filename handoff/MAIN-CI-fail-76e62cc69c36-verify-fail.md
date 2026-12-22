@@ -24,7 +24,13 @@ PR #605（SA-305）讓 `loop_.rs` 增加 4 行，分支上的基準還是 1174�
 **驗收條件：**
 - `python3 -I scripts/py/module_lint.py --base <與 main 的 merge-base>` 為 `MODULE-LINT OK`。
 - `cargo check --workspace --tests` 通過；`cargo test -p oh-my-moda-agent` 與 `cargo test -p oh-my-moda-cli --test sa305_mcp_tools --test d137_mcp_project_approval` 0 失敗。
-- `git diff main` 只有 `loop_.rs`、`loop_/rule_decision.rs`、`module-baseline.json`，以及流程要求的筆記。
+- `git diff main` 只有 `loop_.rs`、`loop_/rule_decision.rs`、`module-baseline.json`、`classifier/tests.rs`（見下方追加），以及流程要求的筆記。
+- **追加（2026-12-23 03:2x，lead 裁決併入同一張 PR）：修正 main 的測試編譯失敗。**
+  - 錯誤：`crates/oh-my-moda-agent/src/classifier/tests.rs:360` E0308，`expected &str, found Option<&str>`。#609（SA-180）把 `classifier_gate_inner` 的 `model_name` 改為 `&str`，#611（D-125）新增的測試仍傳 `Some("mock")`。
+  - 改法：只把該行的 `Some("mock")` 改為 `"mock"`，斷言不動，不改產品碼。
+  - 必須同一張 PR：main 同時有 lint 與編譯失敗，分開修時兩張 PR 的 CI 都不會過。
+  - 驗收：`cargo test -p oh-my-moda-agent` 0 失敗，包含 `d125_interactive_blank_responses_are_failed`；`cargo check --workspace --tests` 通過。
+  - 這一項不是搬移，PR 說明請另起一行寫明。
 - PR 說明首行：`**大量刪除：** 純搬移，把權限規則判定移到 loop_/rule_decision.rs`。
 - 合入後 main 的 push run lint 為 success。
 
