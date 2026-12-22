@@ -1,8 +1,8 @@
 **Task ID:** RELEASE-v0.10.0-rc.1（卡出版：只擋 v0.10.0 這條版號線）
 **From:** release.sh（自動）
 **To:** rel-triage（出版專用臨時 tab，scripts/py/rel_start.py 開；出版阻斷優先，TRIAGE-procedure.md 步驟 0）
-**Background:** 出版 v0.10.0-rc.1（待正式線；基底 切點 main ed81199（cut/v0.10.0，凍結線尚無 rc），切點 main ed81199，分支 release/v0.10.0）失敗：沒有 CI 結果，不出版（本機不編譯；CI ERROR 讀不到 run 50867248347 的 cargo test log（預算 2700s））。主執行檔未變動（0.9.0-rc.4）。本線任務：D-065 D-070 D-079 D-083 D-084 D-085 D-086 D-088 D-092 D-094 D-095 D-096 D-100 D-105 SA-130 SA-210；cherry-pick：D-100 SA-210；revert：D-077。
-**CI：** 沒有 CI 結果：CI ERROR 讀不到 run 50867248347 的 cargo test log（預算 2700s）（工具輸出見下方 Evidence）
+**Background:** 出版 v0.10.0-rc.1（待正式線；基底 切點 main ed81199（cut/v0.10.0，凍結線尚無 rc），切點 main ed81199，分支 release/v0.10.0）失敗：沒有 CI 結果，不出版（本機不編譯；CI ERROR 讀不到 run 50915832065 的 cargo test log（預算 2700s））。主執行檔未變動（0.9.0-rc.4）。本線任務：D-065 D-070 D-079 D-083 D-084 D-085 D-086 D-088 D-092 D-094 D-095 D-096 D-100 D-105 SA-130 SA-210；cherry-pick：D-088 D-100 SA-210；revert：D-077。
+**CI：** 沒有 CI 結果：CI ERROR 讀不到 run 50915832065 的 cargo test log（預算 2700s）（工具輸出見下方 Evidence）
 **凍結：** v0.10.0 第一次切 release 分支即凍結（切點紀錄 /home/ubuntu/.local/state/oh-my-moda/release/cut/v0.10.0.txt）；重試 rc.1 從切點開始、只 cherry-pick 屬於本線的修正，不從 main 重切。切點之後合入 main 的新任務歸下一個版號（release.sh --lines 的 open=）。
 **Scope（修正以本線為基底，使用者 2026-12-09）：** release 分支只切一次、不從 main 重切。預設做法：
 1. 在本線修：lead／triage 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh <TaskID> 0.10.0`（從 切點 main ed81199（cut/v0.10.0，凍結線尚無 rc） 建分支 <TaskID>-backport-v0.10.0 與 worktree /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-backport-v0.10.0；該任務不必已合入 main），派 swe 在該 worktree 只做讓本線恢復的最小修正並 commit（不寫合併單、不合併 main），完成後 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh --seal <TaskID>-backport-v0.10.0`；release.sh 下一輪合併這個分支（main 上已有該任務的合併時改由它取代）。
@@ -15,41 +15,49 @@
 > HEAD is now at ed8119957 handoff: 自動提交 1 張交接單（pump 規則 11）
 > Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
 > Auto-merging scripts/module-baseline.json
-> [release/v0.10.0 fd0f2ec6e] Revert "Merge pull request #559 from wusung/D-077-swe-20262117"
->  Date: Tue Dec 22 02:16:17 2026 +0800
+> [release/v0.10.0 4a9ff976b] Revert "Merge pull request #559 from wusung/D-077-swe-20262117"
+>  Date: Tue Dec 22 06:34:52 2026 +0800
 >  8 files changed, 17 insertions(+), 225 deletions(-)
 >  delete mode 100644 oh-my-moda/crates/oh-my-moda-agent/src/history/assistant_text.rs
 >  delete mode 100644 oh-my-moda/crates/oh-my-moda-agent/src/history/assistant_text/tests.rs
 >  delete mode 100644 oh-my-moda/crates/oh-my-moda-model/src/moda/messages.rs
 >  delete mode 100644 oh-my-moda/crates/oh-my-moda-model/src/moda/messages/tests.rs
 > Auto-merging oh-my-moda/tests/acceptance/SA-210.sh
-> [release/v0.10.0 e0c2a5e20] Merge pull request #580 from wusung/SA-210-swe-20262152
+> [release/v0.10.0 a6e9c5833] Merge pull request #580 from wusung/SA-210-swe-20262152
 >  Author: Wusung Peng <twkoci@gmail.com>
 >  Date: Tue Dec 22 01:11:49 2026 +0800
 >  2 files changed, 129 insertions(+), 3 deletions(-)
 >  create mode 100644 oh-my-moda/tests/acceptance/sa210_pty.py
-> [release/v0.10.0 1454b5cab] Merge pull request #582 from wusung/D-100-swe-20262158
+> [release/v0.10.0 f9433ce3d] Merge pull request #582 from wusung/D-100-swe-20262158
 >  Author: Wusung Peng <twkoci@gmail.com>
 >  Date: Tue Dec 22 02:16:00 2026 +0800
+> [release/v0.10.0 c5c4cc5cf] Merge pull request #584 from wusung/D-088-swe-20262167
+>  Author: Wusung Peng <twkoci@gmail.com>
+>  Date: Tue Dec 22 06:34:31 2026 +0800
+>  10 files changed, 644 insertions(+), 159 deletions(-)
+>  create mode 100644 oh-my-moda/crates/oh-my-moda-agent/src/code_review/background.rs
+>  create mode 100644 oh-my-moda/crates/oh-my-moda-agent/src/code_review/background/tests.rs
+>  create mode 100644 oh-my-moda/crates/oh-my-moda-cli/src/interactive/background_review.rs
+>  create mode 100644 oh-my-moda/crates/oh-my-moda-cli/tests/d088_background_review.rs
 > PUSH OK 分支 release/v0.10.0
-> RUN 50867248347 commit=1454b5cab6f1206351514719ce90a3e47f813afe branch=release/v0.10.0
+> RUN 50915832065 commit=c5c4cc5cf070350cc9dddefba49ff02c02674efe branch=release/v0.10.0
 > JOB changes success
-> JOB windows-build success
+> JOB deps success
 > JOB build-test failure
 > JOB fmt success
+> JOB windows-build success
 > JOB scripts-e2e in_progress
 > JOB lint failure
-> JOB deps success
 > JOB release-bin skipped
-> CI ERROR 讀不到 run 50867248347 的 cargo test log
+> CI ERROR 讀不到 run 50915832065 的 cargo test log
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
 
-不需修：根因為 D-077 revert 刪除了 `crates/oh-my-moda-agent/src/history/assistant_text.rs` 與 `crates/oh-my-moda-model/src/moda/messages.rs`（CI run 50867248347，commit 1454b5cab），但 `history.rs:27` (`pub mod assistant_text;`)、`history.rs:76` (`assistant_text::mark(...)`)、`loop_.rs:659` (`crate::history::assistant_text::plain_role(...)`) 仍引用該檔，導致 build-test failure。D-077 已在 `docs/releases/next.md` 第 3 行排除清單（`排除：SA-305 SA-303 D-067 D-077`），故不派 rel-swe，請 rel-pm 登錄 defect。SA-210 並非失敗原因，已在納入清單（SA-210@0.10.0），可後續 cherry-pick 到 release/v0.10.0。
+重判：coordinator 事實核對確認 run 50867248347 的 build-test 編譯成功並跑到 1928 項測試，不是 build failure；實際失敗是 7 項 `oh-my-moda-cli::sa043_permission_prompts`（ac043_02／03／04／05×2／06／08），另有 lint 與 scripts-e2e FAIL。release/v0.10.0 編不出可出版的 rc，屬出版阻斷，不以「不需修」結案。
 
-狀態：TRIAGE-procedure.md 步驟 0 已處理，Reply 寫入「不需修」，等待 rel-pm 登錄 defect。
-**coordinator 事實核對（2026-12-22 05:5x，不是結案）：** 上面「不需修」的根因與 CI 不符，請重判。
-- `git grep assistant_text origin/release/v0.10.0 -- crates` 沒有任何引用；檔案不存在但也沒有懸空的 `pub mod`。run 50867248347 的 build-test 有編譯成功並跑到 1928 項測試，不是 build failure。
-- 實際失敗（`gh run view 50867248347 --log-failed`）：build-test 7 項 `oh-my-moda-cli::sa043_permission_prompts`（ac043_02／03／04／05×2／06／08），另有 lint 與 scripts-e2e FAIL。
-- release/v0.10.0 編不出可出版的 rc，屬出版阻斷，不能以「不需修」結案：請依 TRIAGE-procedure.md 判定歸屬（sa043 失敗是否與 main 同源、是否在本線範圍），派 rel-swe 修或請 rel-pm 排除肇事任務，在本單 Reply 寫派出的單絕對路徑。
+SA-043-backport-v0.10.0：rel-swe-20262174 已完成（接手 rel-swe-20262169 單）。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-043-backport-v0.10.0/oh-my-moda` 基底 `ed8119957`（cut/v0.10.0），commit `d52280adc` test(auth): make auth source tests hermetic against env token (SA-043-backport-v0.10.0)，worktree 乾淨。`cargo test --test sa043_permission_prompts --no-fail-fast` 0 failures。seal 結果：`BACKPORT OK SA-043-backport-v0.10.0 d52280adccbe`，head 與登記相符。
+
+下一步 forward-merge 到 main：已取號 `swe-20262182`，交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-043-backport-v0.10.0-rel-swe-20262182.md` 已備妥（分支 `RELEASE-v0.10.0-sa043-cherrypick`，`git cherry-pick -x d52280adccbe`，合併單 Task ID 欄 SA-043）。**rel-swe 名額 2/2**，hook 已攔截新 tab 建立，需等現有 rel-swe 完成後由推進器關 tab 再開，然後建立 rel-swe-20262182 tab 派單。
+
+重判（依 coordinator 事實核對）：main f118be72f 的 CI 也是同一組 sa043_permission_prompts 測試失敗，推進器已標 main 壞掉。故 sa043 失敗**與 main 同源**，不是 release/v0.10.0 特有回歅。SA-043 修正已完成並 seal，forward-merge 會將修正回 main。若 rel-pm 認定 sa043 應排除而非修正，請用 `release-plan.sh - <TaskID>` 排除肇事任務，結果回報至本單 Reply。

@@ -14,7 +14,7 @@ struct MockModel;
 #[async_trait::async_trait]
 impl Model for MockModel {
     async fn generate(&self, _prompt: &str, _tools: Option<Vec<Value>>) -> Result<Generation, anyhow::Error> {
-        Ok(Generation { usage: None, text: String::new(), tool_calls: Vec::new() })
+        Ok(Generation { thinking: Vec::new(), usage: None, text: String::new(), tool_calls: Vec::new() })
     }
     async fn stream(
         &self,
@@ -32,7 +32,7 @@ fn agent_with(entries: Vec<HistoryEntry>, dir: &std::path::Path) -> Agent {
 }
 
 fn assistant(text: &str) -> HistoryEntry {
-    HistoryEntry::Assistant { text: text.into(), usage: None, tool_calls: vec![] }
+    HistoryEntry::Assistant { thinking: Vec::new(), text: text.into(), usage: None, tool_calls: vec![] }
 }
 
 #[tokio::test]

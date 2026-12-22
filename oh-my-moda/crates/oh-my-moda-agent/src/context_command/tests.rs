@@ -232,7 +232,7 @@ async fn handle_context_command_reads_recent_session() {
             text: "你好，這是測試訊息".to_string(),
         },
         HistoryEntry::Assistant {
-            text: "這是助手的回覆，內容較長一點用來佔用 token".to_string(),
+            thinking: Vec::new(), text: "這是助手的回覆，內容較長一點用來佔用 token".to_string(),
             usage: None,
             tool_calls: vec![],
         },

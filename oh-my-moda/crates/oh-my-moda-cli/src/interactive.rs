@@ -10,9 +10,12 @@ use std::io::{self, BufRead};
 use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
 mod auto_recap;
+mod background_review;
 mod goal_command;
 mod goal_loop;
 use auto_recap::{AutoRecap, WatchOutcome};
+use background_review::Wake;
+use oh_my_moda_agent::code_review::background::BackgroundReviews;
 
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
 /// when prompt suggestions are enabled (FR-249-04, numbered).
@@ -151,7 +154,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     );
 
     let mut recap = AutoRecap::new();
-
     let mut pending_prompt = initial_prompt;
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
     // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
@@ -181,6 +183,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // 的「僅提交一次」觀感被額外的 `> ` 破壞）。僅對貼上輸入生效。
     let mut skip_next_prompt = false;
     'repl: loop {
+        background_review::deliver(&slash_handler, &agent, active_session, &mut recap).await; // D-088
+        // REQ-207 FR-207-04：固定底部區狀態列於每輪重印，貼上後模型錯誤時省略提示符（AC-201-05）。
         let show_prompt = !skip_next_prompt;
         skip_next_prompt = false;
         bottom_status = bottom_status_line(show_prompt, &agent, args.name.as_deref());
@@ -192,7 +196,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             stdin_pre_typed,
             &mut paste_session,
             &mut paste_state,
-            (&mut recap, active_session), // REQ-092：提示列等待時監看終端焦點
+            (&mut recap, active_session, &slash_handler.background_reviews), // REQ-092：監看終端焦點；D-088：背景審查完成
         ) {
             None => {
                 restore_bracketed();
@@ -291,7 +295,7 @@ fn read_stdin_units(
     stdin_pre_typed: bool,
     paste_session: &mut Option<(String, String)>,
     paste_state: &mut PasteState,
-    (recap, active_session): (&mut AutoRecap, Option<Uuid>),
+    (recap, active_session, reviews): (&mut AutoRecap, Option<Uuid>, &BackgroundReviews),
 ) -> Option<Vec<String>> {
     let _leave = oh_my_moda_cli::statusline::LeavePromptOnDrop; // REQ-076：讀到輸入即停止就地改寫狀態列
     // SA-074 / REQ-016 AC-016-01：初始 prompt（含 `--run --print "<p>"`）一律送出，不只回顯。
@@ -302,7 +306,7 @@ fn read_stdin_units(
     // REQ-016 FR-016-03：等待提示列輸入期間接管 Ctrl+C（第一次提示、第二次正常結束 rc 0）。
     let sigint = crate::prompt_sigint::PromptSigint::install(is_interactive);
     // REQ-092 FR-092-01/02：失焦後回來且符合條件時顯示自動 recap（顯示後重印提示列）。
-    match auto_recap::watch_idle_focus(recap, active_session) {
+    match auto_recap::watch_idle_focus(recap, active_session, reviews) {
         WatchOutcome::Proceed => {}
         WatchOutcome::Recap(line) => {
             println!("\r\x1b[2K{line}");
@@ -310,9 +314,15 @@ fn read_stdin_units(
         }
         WatchOutcome::Eof => return None,
     }
+    // D-088：背景審查完成時不必等使用者輸入，回到迴圈開頭注入 task notification。
+    if background_review::wait_for_input(reviews, is_interactive) == Wake::Review {
+        return Some(vec![]);
+    }
     let next = oh_my_moda_cli::line_input::next_stdin_line(is_interactive);
     drop(sigint);
     match next {
+        // 管線輸入已讀完但審查未完：等結果交付後再結束，不丟棄審查。
+        NextLine::Eof if !is_interactive && reviews.wait_ready() => Some(vec![]),
         NextLine::Eof => None,
         NextLine::Skip => Some(vec![]),
         NextLine::Line(raw) => {

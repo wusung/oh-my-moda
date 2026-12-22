@@ -8,6 +8,7 @@
 use super::AnthropicModel;
 use super::sse_error::{StreamApiError, check_stop_reason, truncated_stream_error};
 use crate::stop_reason::StopReason;
+use crate::thinking::ThinkingBlock;
 use crate::traits::{Generation, ToolCall, Usage};
 use futures::StreamExt as _;
 use serde_json::{Value, json};
@@ -17,6 +18,8 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(crate) struct SseAccumulator {
     text: String,
+    /// index → thinking／redacted_thinking（D-089）
+    thinking_blocks: BTreeMap<i64, ThinkingBlock>,
     /// index → (id, name, partial_json)
     tool_blocks: BTreeMap<i64, (String, String, String)>,
     usage: Option<Usage>,
@@ -29,9 +32,9 @@ fn usage_field(u: &Value, name: &str, prev: u64) -> u64 {
 }
 
 impl SseAccumulator {
-    /// 已輸出文字或 tool_use（決定 overloaded 可否重試）。
+    /// 已輸出文字、thinking 或 tool_use（決定 overloaded 可否重試）。
     fn output_started(&self) -> bool {
-        !self.text.is_empty() || !self.tool_blocks.is_empty()
+        !self.text.is_empty() || !self.tool_blocks.is_empty() || !self.thinking_blocks.is_empty()
     }
 
     /// 處理一行 SSE：`event:`、註解、空行略過；只有 `data:` 帶 JSON。
@@ -72,6 +75,8 @@ impl SseAccumulator {
                 if block.get("type").and_then(Value::as_str) == Some("tool_use") {
                     let s = |k: &str| block.get(k).and_then(Value::as_str).unwrap_or("").to_string();
                     self.tool_blocks.insert(index, (s("id"), s("name"), String::new()));
+                } else if let Some(thinking) = ThinkingBlock::from_content_block(&block) {
+                    self.thinking_blocks.insert(index, thinking);
                 }
             }
             Some("content_block_delta") => self.apply_delta(event),
@@ -116,7 +121,11 @@ impl SseAccumulator {
                     entry.2.push_str(partial);
                 }
             }
-            _ => {}
+            _ => {
+                if let Some(block) = self.thinking_blocks.get_mut(&index) {
+                    block.push_delta(delta);
+                }
+            }
         }
     }
 
@@ -147,6 +156,7 @@ impl SseAccumulator {
             })
             .collect();
         Ok(Generation {
+            thinking: self.thinking_blocks.into_values().filter(|b| !b.is_blank()).collect(),
             text: self.text,
             tool_calls,
             usage,

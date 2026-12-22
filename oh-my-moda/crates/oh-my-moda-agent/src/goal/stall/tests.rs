@@ -5,7 +5,7 @@ fn assistant(n: usize) -> HistoryEntry {
     let tool_calls = (0..n)
         .map(|i| HistoryToolCall { id: format!("t{i}"), name: "Bash".into(), arguments: serde_json::json!({}) })
         .collect();
-    HistoryEntry::Assistant { text: "ok".into(), usage: None, tool_calls }
+    HistoryEntry::Assistant { thinking: Vec::new(), text: "ok".into(), usage: None, tool_calls }
 }
 
 #[test]

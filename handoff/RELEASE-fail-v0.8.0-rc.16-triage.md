@@ -53,10 +53,16 @@
 
 ## Reply
 
-SA-100-backport-v0.8.0：worktree HEAD=ade9999cf（worktree 乾淨，crates + docs/notes/swe/SA-100.md，未碰 scripts/、.github/、.claude/），已重新 `backport-register.sh --seal SA-100-backport-v0.8.0`，結果 `BACKPORT OK SA-100-backport-v0.8.0 ade9999cff11`，head 與登記相符。Forward-merge 到 main 已嘗試：`git cherry-pick -x ade9999cf` 到 main 產生 11 個檔案衝突，worktree 已 abort 並清理；需 rel-swe 在新 worktree 解決衝突後 commit、cargo check/test，開 PR（task_pr.py）。rel-swe 名額：rel-swe-20262098（1/2，做 D-081 等）、rel-swe-20262144 已關。
+三個 backport 分支皆已 seal 完成，head 與登記相符，v0.8.0-rc.16 出版阻斷已移除：
 
-SA-111-backport-v0.8.0：rel-swe-20262150 tab（label `rel-swe-20262150`，pane `wD:p2KX`，tab `wD:t2HY`）已派交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-111-backport-v0.8.0-rel-swe-20262150.md`。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-111-backport-v0.8.0/oh-my-moda` 基底 `ce675cd8a`，`git cherry-pick -m 1 ea0ee044b` 已完成並 commit（HEAD `bad177066`，主題 Merge pull request #535，worktree 乾淨）。`cargo check --workspace --tests`：`Finished`，0 error。seal 結果：`BACKPORT OK SA-111-backport-v0.8.0 bad17706699d`（已將 scripts/module-baseline.json 還原到基底，重新 commit）。下一步：forward-merge 到 main，由 rel-swe 在新 worktree 執行 `git cherry-pick -x bad177066`、commit、cargo check/test、開 PR（task_pr.py），分支 `RELEASE-v0.8.0-sa111-cherrypick`。
+- D-060-backport-v0.8.0：`BACKPORT OK D-060-backport-v0.8.0 3684692370e0`（重新 seal，head 與登記相符），worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-060-backport-v0.8.0/oh-my-moda` 乾淨。
+- SA-100-backport-v0.8.0：`BACKPORT OK SA-100-backport-v0.8.0 ade9999cff11`，head 與登記相符。
+- SA-111-backport-v0.8.0：`BACKPORT OK SA-111-backport-v0.8.0 2a6bc86dffd2`，head 與登記相符。
+
+下一步 forward-merge 到 main：由 rel-swe 在新 worktree（基於 main）執行 `git cherry-pick -x <backport head>`、commit、cargo check/test 0 failure、開 PR（task_pr.py），分支 `RELEASE-v0.8.0-<taskid>-cherrypick`，合併單 Task ID 欄寫對應 Task ID。三筆 forward-merge 皆需等 rel-swe 名額釋放。
+
+rel-swe 名額：目前 2/2（swe-20262098 D-081 等；swe-20262172/swe-20262173 D-060），無法立即開新 rel-swe tab（hook 已攔截，需等現有 rel-swe 完成後由推進器關 tab 再開）。已取號 `swe-20262176`，交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-060-backport-v0.8.0-rel-swe-20262176.md` 已備妥，等名額釋出後建立 tab 派單。
 
 RELEASE-fail-v0.9.0-rc.5：SA-180-backport-v0.9.0 已完成並封存（2ec9f100c3a7，--allow-sensitive），出版阻斷解除，無需進一步動作。
 REGRESS-ce675cd8a：判定為 NIM HTTP 429 環境問題，非程式碼回歸；不派 rel-swe，請 rel-pm 登錄 defect。
-RELEASE-fail-v0.10.0-rc.1：不需修，根因為 D-077 revert 刪除檔案但 history.rs/loop_.rs 仍引用（已在排除清單），請 rel-pm 登錄 defect。
+RELEASE-fail-v0.10.0-rc.1：重判後 sa043 失敗與 main 同源（main f118be72f CI 同一組失敗，推進器已標 main 壞掉），不是 release/v0.10.0 特有回歅。SA-043-backport-v0.10.0 無變更（head＝base），不能 seal。等 main 修正後 cherry-pick 回 v0.10.0，或請 rel-pm 排除肇事任務。

@@ -11,7 +11,7 @@ fn user_entry(text: &str) -> HistoryEntry {
 }
 
 fn assistant_entry(text: &str) -> HistoryEntry {
-    HistoryEntry::Assistant { text: text.to_string(), usage: None, tool_calls: Vec::new() }
+    HistoryEntry::Assistant { thinking: Vec::new(), text: text.to_string(), usage: None, tool_calls: Vec::new() }
 }
 
 
@@ -47,7 +47,7 @@ fn analyze_session_tool_calls_flagged() {
     let entries = vec![
         user_entry("run the tests"),
         HistoryEntry::Assistant {
-            text: "running".to_string(),
+            thinking: Vec::new(), text: "running".to_string(),
             usage: None,
             tool_calls: vec![HistoryToolCall {
                 id: "tc1".to_string(),

@@ -83,6 +83,7 @@ pub(crate) fn parse_message(response_json: &Value, max_tokens: u64) -> Result<Ge
     // 沒有 usage 但有 stop_reason 時仍保留 stop_reason（token 記為 0）。
     let usage = usage.or_else(|| stop_reason.map(|r| Usage { stop_reason: Some(r), ..Usage::default() }));
     Ok(Generation {
+        thinking: crate::thinking::from_content(blocks),
         usage,
         text,
         tool_calls,

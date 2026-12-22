@@ -9,7 +9,7 @@ use crate::*;
 const HOOK_EVENTS: &[(&str, &str)] = &[
     (
         "PreToolUse",
-        "工具執行前觸發；matcher 可限定工具名稱（PreToolUseDecision：Allow/Deny，失敗採 fail-closed 拒絕）。",
+        "工具執行前觸發；matcher 可限定工具名稱（PreToolUseDecision：Allow/Deny，只有 exit 2 或 JSON deny 會阻擋，hook 失敗不阻擋）。",
     ),
     (
         "Stop",

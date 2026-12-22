@@ -62,3 +62,13 @@ fn non_array_json_object_becomes_single_user() {
     assert_eq!(msgs[0]["role"], "user");
     assert_eq!(msgs[0]["content"], "{\"a\":1}");
 }
+
+/// D-089：thinking 只供 anthropic 回送，moda 端點不應收到內部欄位。
+#[test]
+fn assistant_thinking_blocks_are_not_sent() {
+    let prompt = json!([
+        {"role": "assistant", "content": "a", "thinking_blocks": [{"type": "thinking", "thinking": "t", "signature": "s"}]}
+    ])
+    .to_string();
+    assert_eq!(prompt_messages(&prompt), vec![json!({"role": "assistant", "content": "a"})]);
+}

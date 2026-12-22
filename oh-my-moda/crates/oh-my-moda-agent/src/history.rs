@@ -17,6 +17,7 @@
 //! OMMD_DEBUG=1 prints the injection summary (injected count/tokens, truncation)
 //! to stderr.
 
+use oh_my_moda_model::thinking::ThinkingBlock;
 use oh_my_moda_model::traits::{Generation, Usage};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
@@ -51,6 +52,9 @@ pub enum HistoryEntry {
         usage: Option<Usage>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tool_calls: Vec<HistoryToolCall>,
+        /// D-089：thinking block（含 signature）；舊 transcript 沒有此欄位。
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        thinking: Vec<ThinkingBlock>,
     },
     ToolResult { tool_call_id: String, content: String },
 }
@@ -68,11 +72,12 @@ impl HistoryEntry {
     pub fn to_generation(&self) -> Generation {
         match self {
             HistoryEntry::User { text } => Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: text.clone(),
                 tool_calls: Vec::new(),
             },
-            HistoryEntry::Assistant { text, tool_calls, .. } => Generation {
+            HistoryEntry::Assistant { text, tool_calls, thinking, .. } => Generation {
+                thinking: thinking.clone(),
                 usage: None,
                 text: if tool_calls.is_empty() {
                     assistant_text::mark(text)
@@ -89,7 +94,7 @@ impl HistoryEntry {
                     .collect(),
             },
             HistoryEntry::ToolResult { tool_call_id, content } => Generation {
-                usage: None,
+                thinking: Vec::new(), usage: None,
                 text: format!("\u{0}TOOL_CALL_ID:{}\n{}", tool_call_id, content),
                 tool_calls: Vec::new(),
             },
@@ -108,12 +113,17 @@ pub fn estimate_tokens(s: &str) -> u64 {
     }
 }
 
+/// D-089：thinking 本體的 token 估算（簽章不計）。
+pub fn thinking_tokens(blocks: &[ThinkingBlock]) -> u64 {
+    blocks.iter().map(|b| estimate_tokens(b.body())).sum()
+}
+
 /// Approximate token footprint of one history entry (content + overhead).
 pub fn entry_tokens(e: &HistoryEntry) -> u64 {
     match e {
         HistoryEntry::User { text } => estimate_tokens(text) + 4,
-        HistoryEntry::Assistant { text, tool_calls, .. } => {
-            let mut t = estimate_tokens(text) + 4;
+        HistoryEntry::Assistant { text, tool_calls, thinking, .. } => {
+            let mut t = estimate_tokens(text) + 4 + thinking_tokens(thinking);
             for tc in tool_calls {
                 t += estimate_tokens(&tc.id)
                     + estimate_tokens(&tc.name)
@@ -240,7 +250,7 @@ pub fn resolve_history_budget() -> u64 {
 /// Build the truncation marker generation (system role after translation).
 pub fn truncation_marker(dropped_messages: usize, dropped_tokens: u64) -> Generation {
     Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
         text: format!(
             "{}[ommd] Earlier conversation truncated: {} earlier message(s) (~{} tokens) omitted to fit the history budget.",
             TRUNCATION_MARKER_PREFIX, dropped_messages, dropped_tokens
@@ -309,6 +319,7 @@ impl HistoryRecorder {
     /// `message.stop_reason`／`message.usage`；讀回時 serde 忽略這些欄位。
     pub fn record_assistant(&self, generation: &Generation) {
         let entry = HistoryEntry::Assistant {
+            thinking: generation.thinking.clone(),
             text: generation.text.clone(),
             usage: generation.usage,
             tool_calls: generation

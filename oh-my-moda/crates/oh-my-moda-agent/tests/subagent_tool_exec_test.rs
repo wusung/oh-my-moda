@@ -31,14 +31,14 @@ struct ScriptedModel {
 
 fn call(id: &str, name: &str, args: Value) -> Generation {
     Generation {
-        usage: None,
+        thinking: Vec::new(), usage: None,
         text: String::new(),
         tool_calls: vec![ToolCall { id: id.into(), name: name.into(), args }],
     }
 }
 
 fn text(t: &str) -> Generation {
-    Generation { usage: None, text: t.into(), tool_calls: Vec::new() }
+    Generation { thinking: Vec::new(), usage: None, text: t.into(), tool_calls: Vec::new() }
 }
 
 #[async_trait]
@@ -72,7 +72,7 @@ impl Model for ScriptedModel {
     ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
         let g = self.generate(prompt, tools).await?;
         Ok(Box::pin(stream::once(async move {
-            Ok(GenerationChunk { text: Some(g.text), tool_calls: Some(g.tool_calls) })
+            Ok(GenerationChunk { thinking: None, text: Some(g.text), tool_calls: Some(g.tool_calls) })
         })))
     }
 }
@@ -181,7 +181,7 @@ impl Model for D084Model {
     ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
         Ok(Box::pin(stream::once(async move {
             Ok(GenerationChunk {
-                text: None,
+                thinking: None, text: None,
                 tool_calls: None,
             })
         })))

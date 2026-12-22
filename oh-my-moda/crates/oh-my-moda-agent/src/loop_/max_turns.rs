@@ -197,7 +197,7 @@ impl AgenticLoop {
         guard: &LoopGuard,
         prompt: &str,
     ) -> String {
-        messages.push(Generation { usage: None, text: prompt.to_string(), tool_calls: Vec::new() });
+        messages.push(Generation { thinking: Vec::new(), usage: None, text: prompt.to_string(), tool_calls: Vec::new() });
         let formatted_prompt = self.format_messages_for_openai(messages);
         let tool_definitions = self.tool_definitions();
         let spinner = crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
@@ -215,7 +215,7 @@ impl AgenticLoop {
                         generation.tool_calls.len()
                     );
                 }
-                let text_only = Generation { usage: generation.usage, text: generation.text, tool_calls: Vec::new() };
+                let text_only = Generation { thinking: generation.thinking, usage: generation.usage, text: generation.text, tool_calls: Vec::new() };
                 self.emit_assistant_event(&text_only);
                 self.record_assistant(&text_only);
                 if text_only.text.trim().is_empty() {
