@@ -140,7 +140,7 @@ ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用�
 
 > **安全提醒：plan 模式不要同時使用 `--permission-prompts auto`。** 同時使用時，命令與寫檔會直接執行，畫面仍顯示 plan 模式；以這個旗標啟動後再輸入 `/plan` 也一樣。需要 plan 模式時，請移除這個已棄用的旗標。v0.8.0、v0.9.0、v0.10.0 都受影響，尚無修正版（D-162）。
 
-> **安全提醒：v0.8.0 候選版（到 v0.8.0-rc.18 為止）在會話中切換權限模式沒有作用。** `/plan`、`/permission-mode` 會顯示切換成功，但命令仍依啟動時的模式處理。請改用啟動旗標 `--permission-mode` 指定模式，例如 `--permission-mode plan`。預計 v0.8.0-rc.19 修正；v0.9.0、v0.10.0 不受影響（D-160）。
+> **安全提醒：v0.8.0 候選版（到 v0.8.0-rc.18 為止）在會話中切換權限模式沒有作用。** `/plan`、`/permission-mode` 會顯示切換成功，但命令仍依啟動時的模式處理。請換到 v0.8.0-rc.19，或改用啟動旗標 `--permission-mode` 指定模式，例如 `--permission-mode plan`。v0.8.0-rc.19 已修正；v0.9.0、v0.10.0 不受影響（D-160）。
 
 ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 
@@ -965,7 +965,7 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 
 `ommd auto-mode` 不需啟動互動會話即可檢視、評估與重置 auto mode 規則（`environment`、`allow`、`soft_deny`、`hard_deny` 四類）：
 
-- `ommd auto-mode config`：印出目前生效的規則 JSON。使用者設定有覆寫的類別以使用者值為準，未設定的類別以內建預設填充；只輸出 JSON，可接 `| jq`。
+- `ommd auto-mode config`：印出合併後的規則 JSON（分類器尚未套用，見 D-044 一節）。使用者設定有覆寫的類別以使用者值為準，未設定的類別以內建預設填充；只輸出 JSON，可接 `| jq`。
 - `ommd auto-mode defaults [--label <文字>]`：印出內建預設規則 JSON；`--label` 以不分大小寫的子字串比對過濾規則。
 - `ommd auto-mode critique [--model <模型>]`：請模型評估使用者自訂的規則並給回饋；未指定 `--model` 時用設定的主模型。使用者設定沒有任何 autoMode 規則時只印「無需評估」並結束。這是群組中唯一會呼叫模型 API 的子命令。
 - `ommd auto-mode reset [-y|--yes]`：從可寫入的設定檔（`OMMD_SETTINGS_FILE`，或依序找到的 `ommd.json`／`.claude/settings.json` 等）移除 `autoMode` 區段，恢復內建預設。互動終端機會詢問 `[y/N]`；非互動環境必須加 `-y`，否則拒絕並以非 0 結束。設定檔不存在或沒有 `autoMode` 區段時不做任何變更。寫入採暫存檔＋rename。
@@ -980,7 +980,7 @@ ommd auto-mode reset -y
 
 ### settings autoMode 規則改用自然語言字串（D-044）
 
-> v0.8.0 候選版會忽略字串格式的規則，而且不會警告；v0.9.0 起可用（SA-087）。
+> **警告：settings 的 `autoMode` 自訂規則（包括 `soft_deny`、`hard_deny`）目前不影響 auto mode 的判定，不要用來阻擋動作。** 需要阻擋時請用 `permissions.deny`。v0.8.0 候選版會忽略字串格式的規則且不警告；v0.9.0 起可讀入並由 `ommd auto-mode config` 列出，但分類器尚未套用（SA-087、D-044）。
 
 settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`hard_deny` 都是**字串陣列**，每條規則用一句自然語言描述，對標 Claude Code：
 
@@ -995,7 +995,7 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 ```
 
 - 舊格式（含 `label`／`tool`／`pattern` 的物件）仍可讀入，會轉成一句字串規則（例如 `bash:ls（tool=bash, pattern=ls *）`）；寫回設定時一律輸出字串。
-- 單一壞元素（例如數字 `42`）只略過該條，並警告 `autoMode.<分類>[<索引>]`，其餘規則照常生效；某分類整個不是陣列時只略過該分類。警告不含設定內容。
+- 單一壞元素（例如數字 `42`）只略過該條，並警告 `autoMode.<分類>[<索引>]`，其餘規則照常讀入；某分類整個不是陣列時只略過該分類。警告不含設定內容。
 - `ommd auto-mode config` 列出合併後的字串規則。
 - 內建預設規則同樣是字串，可用 `ommd auto-mode defaults` 查看；`ommd auto-mode defaults --label <文字>` 以不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對命中的規則仍會命中）。
 
