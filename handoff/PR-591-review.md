@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-591-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5474f35a967db0146ebef09b87af2edfb6ce9fc8
+**Review：** PASS
+
+判定摘要：D-093 僅改動 `oh-my-moda/crates/oh-my-moda-cli/src/commands/plugin/install.rs` 與其兩份測試（`install/tests.rs` 單元測試、`tests/d093_plugin_install_marketplace.rs` 整合測試），共 78 新增／1 刪除；自動檢查確認無 scripts/hooks/.claude/.github/AGENTS.md 變動、無備份暫存檔、無巢狀重複目錄、無憑證、無 crates/ 外 .rs。純外掛名稱分支在寫入 registry 前呼叫 `is_plugin_in_marketplace(&name)`；樁碼目前回傳 false，故查無即以 `✘ Failed to install plugin "<name>": Plugin "<name>" not found in any configured marketplace.` 寫入 stderr 並 `std::process::exit(1)`，不寫 registry、不列於 `plugin list`；`name@marketplace` 保留既有直接註冊行為（SA-130 不回歸）。錯誤文案與 CC 2.1.353 規定一致。`name`（line 57-60 綁定）與 `plugin` 原始 spec 在分支前已取得且未再變動，無未綁定變數；`pub(crate)` 樁碼已被單元測試與整合測試呼叫，不會產生 dead-code warning。整合測試以 `assert_cmd`/`tempfile` 在沙盒 HOME 執行，驗證 rc≠0、stderr 含指定文案、registry 未建立、`plugin list` 無 `source=default`，符合 D-093 所有驗收條件。市場客戶端尚未落地，故「存在於 marketplace 的單段名稱正常註冊」條件於客戶端實作後才生效，單已在樁碼註解以 TODO 說明遞補，不阻塞本 PR。

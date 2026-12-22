@@ -28,3 +28,7 @@ Commit (git log --oneline main..HEAD):
 - `cargo test --workspace --no-fail-fast`：D-093 相關測試全通過（install:: 24、d093 1、sa130 2、d092 7）；auth/d018/d089/sa201 等與 D-093 無關的目標因環境（PTY/憑證）失敗為預存在，與本改動無關。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #591 92e6cd0708c466c65662254a72e424b802900d8b（pr_merge.py）
+
+**已合入：** PR #591 92e6cd0708c466c65662254a72e424b802900d8b（pr_merge.py）
