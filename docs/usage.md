@@ -1266,6 +1266,28 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 （對應 SA-118 / REQ-109）
 
+### Hook 逾時（`timeout` 欄位，對應 D-112 / REQ-004 FR-004-06）
+
+每個 hook 可設選用欄位 `timeout`（秒），優先於預設值：
+
+```json
+{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+  {"type": "command", "command": "./check.sh", "timeout": 30}
+]}]}}
+```
+
+| 事件 | 未設 `timeout` 時的預設 | 逾時後 |
+|---|---|---|
+| `PreToolUse` | 600 秒 | 不阻擋，工具照常走權限流程；互動模式顯示 `hook timed out after <秒數>s` |
+| `Stop` | 600 秒 | 印警告，允許結束 |
+| `Interrupt` | 30 秒 | 印警告，turn 仍保持中斷 |
+
+- 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
+- `timeout` 必須是大於 0 的數字，可用小數（例：`0.5`）。其他值（0、負數、字串等）會被忽略並改用預設值，啟動時印一行 `warning`；其餘設定不受影響。
+- hook 在獨立的 session 執行，沒有控制終端機，不能開啟 `/dev/tty`。執行中按 Ctrl+C 會終止 hook 與其子程序。
+
+（對應 D-112）
+
 ### /copy [N] 剪貼簿斜線命令（對應 SA-114 / REQ-095）
 
 `/copy` 將助手回應內容複製到剪貼簿。

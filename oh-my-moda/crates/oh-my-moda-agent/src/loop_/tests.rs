@@ -269,8 +269,8 @@ fn hook_settings(event: &str, matcher: &str, command: &str) -> Settings {
         vec![oh_my_moda_config::settings::HookMatcher {
             matcher: matcher.to_string(),
             hooks: vec![oh_my_moda_config::settings::HookCommand {
-                kind: "command".to_string(),
                 command: command.to_string(),
+                ..Default::default()
             }],
         }],
     );
