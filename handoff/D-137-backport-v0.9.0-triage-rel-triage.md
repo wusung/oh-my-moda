@@ -53,3 +53,10 @@ v0.9.0 的 `hide_and_log` 只有兩個參數（名稱、URL），沒有 `serverC
 - 已核對派工單：衝突解法、不得帶入 `serverCommand`、D-096 差異與驗收條件都和本單一致。
 - 該單等 #629 合入 main、rel-triage 登記 backport 後才開工；目前 #629 尚未合入，沒開工屬正常。
 - 本單的收件人是 rel-triage，後續進度由 rel-triage 接著寫在下方。
+
+**進度（rel-triage 2026-12-23 00:16）：** backport head `13d162d376ae51c8903eb84085ddd02dbe6623c3`，已封存；解法照本單。
+- 測試：`cargo test --workspace --no-fail-fast` 1879 passed、0 failed、1 ignored，含 `d137_mcp_project_approval` 5 項、`d052_mcp_session_load` 7 項。
+- 測試適配 2 處，斷言未動：補寫內容為 `{}` 的 managed.json（v0.9.0 沒有 D-096）、提示符改等「> 」。
+- v0.9.0：已請 PM 加 D-137@0.9.0，目標 rc.7（約 01:09）。預覽 picks=3、無衝突。
+- v0.10.0：PM 已加 D-137@0.10.0，`--plan-picks` 有挑到 56b0235，目標 rc.3（約 01:37）。
+- 兩個 rc 部署後補上結果再結案。

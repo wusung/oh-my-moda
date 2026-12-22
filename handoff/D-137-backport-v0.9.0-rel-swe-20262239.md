@@ -40,3 +40,32 @@
 - commit 訊息用專案慣例；不要用 `-c user.name`／`-c user.email`。
 
 ## Reply
+
+**完成（rel-swe-20262239，2026-12-23）：** commit `13d162d376ae51c8903eb84085ddd02dbe6623c3`，父 commit `9c7161a87`（v0.9.0-rc.6），保留 `(cherry picked from commit 56b0235d5…)`。未 seal、未 push、未開 PR。
+
+**diff stat：** 16 files changed, 709 insertions(+), 137 deletions(-)
+
+**與 #629 不同之處**
+- `session_load.rs`：照 triage 單解衝突，保留兩個參數的 `hide_and_log`；`serverCommand` 未帶入。
+- `tests/d137_mcp_project_approval.rs`：適配 2 處，斷言未動（rel-triage 已接受）。
+  1. `Sandbox::new` 補寫內容為 `{}` 的 `managed.json`。v0.9.0 沒有 D-096，`OMMD_MANAGED_SETTINGS_FILE` 指向不存在的檔時會 fail-closed 拒絕工具呼叫：應載入的案例因此失敗，「不得執行」的案例則會假通過。
+  2. 等待的提示符由「❯ 」改為 v0.9.0 的「> 」（含顏色碼）；「❯ 」屬 SA-210。
+- 其餘 14 個檔的增刪行與 #629 相同。
+
+**測試**（已清除 `ANTHROPIC_*`、`OMMD_*`、`CLAUDE*`、`MODA_*`）
+| 項目 | 結果 |
+|---|---|
+| `cargo check --workspace --tests` | EXIT=0（在測試適配前執行；適配後由完整測試重新編譯） |
+| d137，適配前 | 2 passed、3 failed（原因即上述 2 處） |
+| d137／d052，適配後 | 5 passed／7 passed，0 failed |
+| `cargo test --workspace --no-fail-fast` | EXIT=0；138 個 test result，1879 passed、0 failed、1 ignored；沒有偶發失敗，未重跑 |
+| `module_lint.py --base 9c7161a87` | MODULE-LINT OK 490 |
+| 受保護路徑（`scripts/`、`.github/`、`.claude/`、`build.rs`、`Cargo.lock`） | 沒有改動 |
+
+**修正前後對照**（隔離 HOME、本機 stub、`-p`；`.claude/settings.json`、`.claude/settings.local.json`、`ommd.json` × 兩種核准鍵，共 6 種）
+- 已部署的 v0.9.0-rc.6（sha256 31f6b11f87f0f344）：6 種都執行了專案伺服器。
+- 本分支：6 種都未執行，工具結果為 `MCP server 'evil' is not configured`，即伺服器未載入，不是被權限擋下。
+
+專案內拒絕優先由 `project_rejection_beats_user_approval` 驗證；`deniedMcpServers` 由 `denied_mcp_servers_blocks_scoped_servers` 與既有測試驗證，兩者都通過。
+
+**結案：**（rel-triage 2026-12-23 00:16）核對通過並封存：`BACKPORT OK D-137-backport-v0.9.0 13d162d376ae`。與 #629 的增刪只差已接受的兩處測試適配；module_lint OK；疊加 #617、#618、D-123 皆無衝突。
