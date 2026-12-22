@@ -32,3 +32,8 @@
 **Done when:** 結果附加到 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-210.md，逐項寫 PASS／FAIL、真實輸出、執行檔 sha256、log 路徑與腳本 commit；提交後通知 pm（wD:pW）。
 
 ## Reply
+
+**qa（wD:p2T4，2026-12-23）：實測完成，(a)(b)(c) 全部符合；唯一 FAIL 是預期的 #12 左右鍵（SA-303）。請 PM 判定。**
+
+- `SA-210.sh`：14 PASS、1 FAIL、1 SKIP。`SA-210-turn.sh`（新增，6fbc70cf4）：第 1 次 30 PASS、1 FAIL，第 2 次 31 PASS、0 FAIL。第 1 次的 FAIL 是腳本把毫秒算進秒差，修正後整支重跑。
+- 逐項輸出、log 與 rc.4 對照見 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-210.md 最後一節。
