@@ -3,18 +3,16 @@
 - **不要執行 `ommd update` 或 `ommd upgrade`**，請改到 GitHub Releases 下載新版。更新主機不存在，若被他人取得可能散布惡意檔案。受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～5、v0.10.0-rc.1（D-123）
 - **不要用 auto mode 處理重要檔案**，請改用其他權限模式。auto mode 的分類器可能把不應允許的動作放行。受影響版本同上（D-128）
 - 使用 v0.8.0-rc.1～15 或 v0.9.0-rc.1～4 時，也不要執行 `ommd install`，原因同第一項；本版的 `install` 已不再使用該主機（D-123）
+- **`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消**，之後送出的任何文字都會被存成憑證。要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter；若已誤存，執行 `ommd auth logout`。受影響版本：v0.9.0-rc.5、v0.10.0-rc.1（SA-064）
 
 ### 功能
-- D-053: `ommd mcp` 的 scope 儲存位置與設定欄位對齊 Claude Code；`mcp add-json` 不再接受 `websocket` 類型，`ws` 類型會提示尚未支援（先前驗收未通過的修正，本版待驗收）
 - D-060: 輸出上限改依模型清單決定：清單有輸出上限就採用，沒有則用 32000，且不超過模型的 context；自行設定的 `--max-tokens`／`OMMD_MAX_TOKENS`／`CLAUDE_CODE_MAX_OUTPUT_TOKENS` 照設定值送出（v0.8.0-rc.16 驗收通過）
-- D-066: acceptEdits 模式只自動放行工作目錄內的 Write／Edit；settings 的 `permissions.additionalDirectories` 所列目錄也算工作目錄（先前驗收未通過的修正，本版待驗收）
-- D-082: auto mode 分類器判斷時看得到工具參數的實際內容（例如 Bash 指令），不再只看到參數名稱（本版待驗收）
-- SA-064: 在終端機登入時按 Ctrl-C 取消，會顯示取消訊息、恢復終端機回顯，並以 130 結束（先前驗收未通過的修正，本版待驗收）
+- D-066: acceptEdits 模式只自動放行工作目錄內的 Write／Edit；settings 的 `permissions.additionalDirectories` 所列目錄也算工作目錄（本版驗收通過）
+- D-082: auto mode 分類器判斷時看得到工具參數的實際內容（例如 Bash 指令），不再只看到參數名稱（本版驗收通過）
 - SA-102: `ommd install [stable|latest|版本號]` 可下載、校驗並安裝 Claude Code 原生建置，不再一執行就當掉；失敗時保留現有安裝（v0.8.0-rc.16 驗收通過）
 - SA-110: `/goal` 完成條件會寫入會話紀錄，`--resume`／`--continue` 後自動還原；目標迴圈執行中輸入的文字會排隊，不再遺失（v0.8.0-rc.16 驗收通過）
-- SA-209-swe-ommd-edit-failure-defect: Edit 工具處理 BOM／CRLF 檔案時保留原格式，`old_string` 含 CRLF 也能比對成功（先前驗收未通過的修正，本版待驗收）
-- SA-252: 建議程式碼變更時會參考專案既有的縮排與命名慣例，不確定時先詢問（先前驗收未通過的修正，本版待驗收）
-- SA-133: `-p`／SDK 在 auto 模式無法核實動作時以失敗結束（is_error=true、exit 1）（本版改動相關程式，待重新驗收）
+- SA-209-swe-ommd-edit-failure-defect: Edit 工具處理 BOM／CRLF 檔案時保留原格式，`old_string` 含 CRLF 也能比對成功（本版驗收通過）
+- SA-133: `-p`／SDK 在 auto 模式無法核實動作時以失敗結束（is_error=true、exit 1）（本版驗收通過）
 - SA-043: `-p` 需要核准的工具呼叫改由 `--permission-prompts host`（預設，交給 `--permission-prompt-tool` 指定的 MCP 工具回答）或 `none`（一律拒絕）處理；舊值 user／deny／auto 仍可用但會印棄用警告（v0.9.0-rc.4 驗收通過）
 - SA-074: `--run --print "<prompt>"` 進入互動模式並先送出初始 prompt；互動中按一次 Ctrl+C 回到提示列，再按一次才結束（v0.8.0-rc.15 與 v0.9.0-rc.4 驗收通過）
 - D-071: 背景會話 stop／respawn 先核對程序身分，pid 被系統重用時不再誤殺無關程序
@@ -83,7 +81,7 @@
 - SA-076: --json-schema JSON Schema 驗證旗標
 - SA-078: --startup-download 啟動檔案下載
 - SA-079: --config <path> 載入單一 JSON/YAML 設定檔（REQ-022；與 SA-011 設定層級不同；非 Claude Code 選項，下一版起標示 deprecated、改用 --settings）
-- SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.moda/auth.json`（權限 0600），輸出不含完整金鑰
+- SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
 - SA-097: Vim mode 編輯引擎
@@ -136,7 +134,10 @@
 - SA-049: replay user messages
 - SA-053: teleport 功能
 - SA-058: --no-chrome 選項
-- SA-066: mcp 子命令群組（v0.9.0-rc.4 驗收時專案層核准相關條件未通過；本版已含 D-053 的修正，待重驗）
+- D-053: `ommd mcp` 的 scope 儲存位置與設定欄位已對齊 Claude Code，`mcp add-json` 也不再註冊不支援的 `websocket`／`ws` 類型；未通過的只有這兩種情況的錯誤訊息，內容沒有指出伺服器名稱
+- SA-064: 終端機登入的取消行為：按 Ctrl-C 無法取消（見安全提醒）；登入、登出與狀態查詢可用
+- SA-252: 建議程式碼變更時參考專案既有的縮排與命名慣例：JS／Python 專案偵測不到命名慣例，以類別方法為主的 2 空格專案會誤判為 4 空格；需要固定風格時請寫在 `CLAUDE.md`／`AGENTS.md`
+- SA-066: mcp 子命令群組（未通過的是 `mcp add-json` 的錯誤訊息，同 D-053）
 - SA-070: Allowed tools（未完成）
 - SA-082: 背景會話 REQ-062 其餘行為（--bg 啟動、名稱前綴 attach、stop 後可 --resume、respawn --all）
 - SA-083: plugin 子命令群組
