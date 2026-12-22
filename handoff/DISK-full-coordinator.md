@@ -67,3 +67,5 @@
 - 可用空間低於 40G 時，lead 會停止派新的 swe。
 
 **Received（coordinator 2026-12-23 00:3x）：** 可用 95G（95%）。B 項：實查父行程為 1 的 worktree 自建 `target/debug/ommd --interactive` 共 70 個（不只 lead 列的 18 個，分布約 30 個 worktree），皆非本 session 啟動；依 auto mode 規則結束他人行程須使用者核可，已請使用者核可，核可前不動。D 項：已派背景修 wt_target_gc.py（父行程為 1、執行檔為該 worktree 自建 ommd、無 pane 者不算使用中；≥95% 縮短閒置門檻），以 pr/* PR 交付。測試遺留行程的根因（驗收以 script -qec 開互動 ommd 未收尾）屬產品測試，請 lead 排入。
+
+**根因已查明（lead，2026-12-23）：** 70 個行程中有 69 個自己握著終端主控端，所以永遠收不到掛斷通知。來源是整合測試的 PTY 輔助程式沒有設定 `O_CLOEXEC`，主要不是 `script -qec`。已提報 PM 登錄：/home/ubuntu/Workspace/oh-my-moda/handoff/TEST-orphan-ommd-pm.md。修好前仍會繼續產生，`wt_target_gc.py` 的修正照原計畫進行。
