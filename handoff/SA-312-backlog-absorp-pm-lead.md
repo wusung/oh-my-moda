@@ -14,3 +14,4 @@
 
 **Reply:**
 **裁決完成：** OQ-1＝不適用／不採用。理由：ommd 目前沒有 REQ-290 所指的「connector」概念（Claude Code 2.1.354：終端／VS Code／桌面 App 可接收本地檔案傳輸的第三方連接器），也沒有 connector marketplace。ommd 的對等擴充點為 plugin 與 skill（已有 plugin marketplace）以及 MCP server。REQ-290 的 connector 檔案傳輸建立在 CC connector 生態之上，ommd 無此基礎，故本 REQ 對 ommd 不適用。建議 PM 標 SA-312 為 Excluded/Rejected 並更新 backlog；OQ-2（File transfers 開關）因本 REQ 不適用而免裁決。
+**Done：** OQ-1＝不適用／不採用，backlog SA-312 已標 Excluded（P3，line 383，commit 386005992），OQ-2 免裁決，本單結案。

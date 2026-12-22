@@ -30,3 +30,5 @@ backlog SA-210 = In Progress / Highest（commit 950abbbbe，使用者 2026-12-21
 - 派 swe **實作** fixed bar（改 interactive／render）。從上到下依序是：進度列、全寬分隔線、`❯ ` 輸入列、全寬分隔線、底部列。工作中這幾行要固定在畫面最底部，對話輸出在上方捲動。
 - 改嚴 AC-207-14：擷取畫面最後 N 列，逐列比對上面的結構，分隔線寬度要等於終端機寬度；工作中再擷取一次，確認輸入列仍在最底部。AC-207-01 改成比對 `Welcome to oh my jet!`。
 - 完工證據：用 pty 擷取的畫面最後幾列原文，加上 cargo test 輸出。
+
+**Lead 裁決／派工（2026-12-22）：** SA-210-fixed-bar 已重派給 OpenCode 實例 swe-20262165（wD:p2K2，tab wD:t2H3），不佔 swe 名額；交接單絕對路徑：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20262165.md。前述 PR #580（只改驗收腳本、無 Rust 程式碼）已被 coordinator 退回，不結案。本單目前狀態：**實作已完成（render.rs/goal_command.rs/interactive.rs/session_name.rs/SA-210.sh/sa210_pty.py，cargo check 通過，pty 擷取畫面已顯示固定底部結構 `❯ `＋兩條全寬分隔線），但 Step 6 commit＋task_pr 未執行**，阻塞於：(1) workspace 全綠門檻的既有 `sa043_permission_prompts` 失敗（非本次引入，已以 `git stash` 證明）；(2) 本機 `cargo build` 被 cargo-gate 擋，無法產生含修改的新 binary 做決定性 pty 畫面驗證。**下一步：** 確認 sa043 既有失敗可忽略後，在同分支 `SA-210-swe-20262165` commit（訊息含 SA-210）並以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210 --title "SA-210: fixed bottom input bar" --body-file -` 開 task PR（CI 為最終判定）；完成後回覆本單，在 Reply 寫 `Done：…` 並附 PR 紀錄絕對路徑。
