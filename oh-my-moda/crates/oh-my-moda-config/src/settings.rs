@@ -10,6 +10,8 @@ mod context;
 mod hook_command;
 mod hook_on_failure;
 mod layer_merge;
+#[cfg(test)] mod managed_file_tests;
+mod safe_mode;
 pub mod keybindings;
 pub mod sandbox;
 pub mod plugin_redirects;
@@ -589,11 +591,8 @@ fn sanitize_parse_error(msg: &str) -> String {
 
 impl Settings {
     /// Load settings, honoring safe mode.
-    /// In safe mode, **no** custom configuration is read from disk:
-    /// no settings files (`ommd.json`/`.claude/settings.json`/`~/.ommd/settings.json`/`~/.claude/settings.json`,
-    /// `OMMD_SETTINGS_FILE`), no keybindings, no hooks, no skills paths, no custom model.
-    /// Factory defaults are returned, equivalent to a fresh, uncustomized installation.
-    ///
+    /// Safe mode reads the same layers and only drops customizations (see [`safe_mode`]);
+    /// managed policy, permission rules and general settings still apply (REQ-051, D-174).
     /// Outside safe mode this is identical to [`Settings::load`].
     pub fn load_with_safe_mode(safe_mode: bool) -> Result<Self> {
         Ok(Self::load_with_report(safe_mode).settings)
@@ -613,15 +612,11 @@ impl Settings {
     /// → ./.claude/settings.local.json → $OMMD_SETTINGS_FILE（見 [`layer_merge`]）；managed 最高。
     /// Invalid rules are dropped from `permissions.allow`/`deny` and reported via [`SettingsReport::issues`] (FR-116-04/05/06).
     pub fn load_with_report(safe_mode: bool) -> SettingsReport {
-        if safe_mode {
-            return SettingsReport {
-                settings: Self::default(),
-                issues: Vec::new(),
-                warnings: Vec::new(),
-                sources: Vec::new(),
-            };
-        }
+        Self::load_layers(resolve_managed_settings(), safe_mode)
+    }
 
+    /// 載入流程本體；managed 檔由參數傳入，測試可注入系統檔路徑。
+    fn load_layers(managed_file: Option<(String, PathBuf)>, safe_mode: bool) -> SettingsReport {
         let mut warnings = Vec::new();
         let mut sources: Vec<SettingsSource> = Vec::new();
         let mut fail_closed = false;
@@ -634,8 +629,8 @@ impl Settings {
 
         // 1. Managed settings (read-only layer, managed precedence for rules).
         let mut managed: Option<(String, PathBuf, Settings, FallbackParse)> = None;
-        if let Some((layer, path)) = resolve_managed_settings() {
-            match layer_merge::read_managed(&path) {
+        if let Some((layer, path)) = managed_file.clone() {
+            match layer_merge::read_managed(&path, safe_mode) {
                 Ok(parsed) => {
                     for f in &parsed.failures {
                         warnings.push(format!(
@@ -665,7 +660,7 @@ impl Settings {
         }
 
         // 2-5. 非 managed 層逐鍵深合併（D-096）。
-        let (file_layer, file_fail) = layer_merge::load_file_layers(&mut warnings, &mut sources);
+        let (file_layer, file_fail) = layer_merge::load_file_layers(safe_mode, &mut warnings, &mut sources);
         if let Some(src) = file_fail {
             fail_closed = true;
             fail_closed_source.get_or_insert(src);
@@ -674,7 +669,7 @@ impl Settings {
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
         settings.permissions_fail_closed = fail_closed;
         settings.fail_closed_source = fail_closed_source;
-        settings.classifier_model = classifier_model::load();
+        settings.classifier_model = classifier_model::load(managed_file);
         permission_gate::apply_gates_to_settings(&mut settings, bypass_gate, auto_gate, &mut warnings);
         // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
         if settings.model.name.is_empty() {
@@ -1180,19 +1175,7 @@ impl SettingsReport {
     }
 }
 
-/// managed settings 的路徑：`$OMMD_MANAGED_SETTINGS_FILE` 優先
-/// （舊名 `OMD_MANAGED_SETTINGS_FILE` 後備，命中時警告一次），
-/// 否則 `/etc/oh-my-moda/managed-settings.json`（存在時才採用）。
-pub(crate) fn resolve_managed_settings() -> Option<(String, PathBuf)> {
-    if let Some(f) = crate::env::lookup_env("OMMD_MANAGED_SETTINGS_FILE") {
-        return Some(("managed".to_string(), PathBuf::from(f)));
-    }
-    let default = PathBuf::from("/etc/oh-my-moda/managed-settings.json");
-    if default.exists() {
-        return Some(("managed".to_string(), default));
-    }
-    None
-}
+pub(crate) use crate::managed_path::resolve_managed_settings;
 
 /// `~/.claude/settings.json|yaml|yml` 是否為「使用者層後備」（相對於專案層 `./.claude/...`）。
 fn is_user_claude_settings(path: &Path) -> bool {
@@ -1259,7 +1242,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
 
     // managed
     if let Some((layer, path)) = resolve_managed_settings() {
-        match layer_merge::read_managed(&path) {
+        match layer_merge::read_managed(&path, false) {
             Ok(parsed) => {
                 for f in &parsed.failures {
                     warnings.push(format!("managed settings 區段無法解析：{}：{}", path.display(), f));

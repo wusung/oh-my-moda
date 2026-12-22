@@ -158,7 +158,7 @@ fn main() {
     }
     // REQ-051 / AC-051-04: always indicate when running in safe mode.
     if args.safe_mode {
-        eprintln!("Safe mode: custom configuration (settings, keybindings, hooks, skills, plugins) is disabled; running with factory defaults.");
+        crate::setup::safe_mode_notice::print();
     }
     // Handle instance commands
     if let Some(Commands::Instance(instance_cmd)) = &args.command {

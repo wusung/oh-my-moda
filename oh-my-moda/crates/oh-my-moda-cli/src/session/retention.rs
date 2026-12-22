@@ -220,7 +220,8 @@ pub fn finish_startup_sweep(max_wait: Duration) {
 
 /// 啟動接線（`setup::load_settings` 呼叫）：驗證 `cleanupPeriodDays`（`Err`＝fail-closed，
 /// 呼叫端印出後以非 0 退出）；可安全判定保留期時啟動背景 sweep。
-/// safe mode 或 settings fail-closed（有檔案無法解析）時無法確知使用者設定 → 不 sweep。
+/// settings fail-closed（有檔案無法解析）時無法確知使用者設定 → 不 sweep。
+/// safe mode 不清理（刪除無法復原，REQ-051 FR-051-07），也就不驗證該鍵。
 pub fn startup(
     sources: &[oh_my_moda_config::settings::SettingsSource],
     settings_unreliable: bool,
@@ -228,8 +229,11 @@ pub fn startup(
     safe_mode: bool,
 ) -> Result<(), String> {
     use oh_my_moda_config::retention::{resolve, Retention};
+    if safe_mode {
+        return Ok(());
+    }
     let retention = resolve(sources)?;
-    if safe_mode || settings_unreliable {
+    if settings_unreliable {
         return Ok(());
     }
     if let Retention::Days(days) = retention {
