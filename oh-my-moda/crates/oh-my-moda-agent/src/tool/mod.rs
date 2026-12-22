@@ -30,7 +30,7 @@ pub use edit::EditTool;
 pub use glob::GlobTool;
 pub use grep::GrepTool;
 pub use webfetch::WebFetchTool;
-pub use mcp::McpTool;
+pub use mcp::McpSession;
 pub use sendmessage::SendMessageTool;
 pub use skill::SkillTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};

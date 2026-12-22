@@ -86,6 +86,25 @@ class Pin(unittest.TestCase):
         self.assertTrue(out.startswith("REGRESS-PIN FAIL ") and "不符" in out, out)
         self.assertEqual(list(self.into.iterdir()), [])
 
+    def fake_line(self, line):
+        self.src.write_text(f'#!/bin/sh\n[ "$1" = --version ] && echo "{line}" && exit 0\necho run\n')
+        self.src.chmod(0o755)
+
+    def test_new_version_format_exact(self):
+        """REBRAND-version-check：「<版號> (oh my jet)」版號完全相等才過；錯版號、多餘字、套件名不符都 FAIL。"""
+        self.fake_line("0.11.0-rc.1 (oh my jet)")
+        rc, out = self.pin("--expect", "0.11.0-rc.1", "--into", str(self.into), str(self.src))
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(out.endswith(" 0.11.0-rc.1 (oh my jet)"), out)
+        for line, expect in (("0.11.0-rc.2 (oh my jet)", "0.11.0-rc.1"), ("0.11.0 (oh my jet)", "0.11.0-rc.1"),
+                             ("0.11.0-rc.1 (oh my jet) x", "0.11.0-rc.1"), ("0.11.0-rc.1 (Claude Code)", "0.11.0-rc.1"),
+                             ("other-cli 0.8.0-rc.13", "0.8.0-rc.13"), ("oh-my-moda-cli 0.8.0-rc.130", "0.8.0-rc.13")):
+            self.fake_line(line)
+            rc, out = self.pin("--expect", expect, "--into", str(self.into), str(self.src))
+            self.assertEqual(rc, 1, (line, out))
+            self.assertTrue(out.startswith("REGRESS-PIN FAIL ") and "不符" in out, out)
+        self.assertEqual(len(list(self.into.iterdir())), 1)   # 只剩第一次成功的那個
+
     def test_stamp_sha_mismatch_fails(self):
         fake(self.src, "0.8.0-rc.13 ")   # 版號相同、內容不同
         rc, out = self.pin("--stamp", str(self.stamp), "--into", str(self.into), str(self.src))

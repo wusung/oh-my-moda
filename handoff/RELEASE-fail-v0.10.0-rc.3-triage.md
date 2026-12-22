@@ -66,4 +66,5 @@
 - **派工：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-137-backport-v0.10.0-rel-swe-20262245.md
 - **main 也補同一行（PM 裁決）：** 工具全被拒絕時，「不得執行」的斷言沒有意義。另開 PR，分支 `RELEASE-v0.10.0-d137-test`，不擋 rc.3。
 - **PM 裁決：** D-137、D-079 都擋 v0.10.0 正式版，不排除、不略過。PM 的成因分析與上述一致。
+- **02:08 更新：** rel-swe 已在本機重現那 2 項失敗，加上測試設定後 5 項全過，根因證實。backport 已核對並封存（4d4558731），`--plan-picks 0.10.0` 為 `picks=6 reverts=1`，無 REJECT，等 release.sh 重出 rc.3。
 - **影響：** v0.10.0-rc.2 與主執行檔不變。封存前若又有 v0.10.0 修正合入 main，本單可能再被重寫一次。

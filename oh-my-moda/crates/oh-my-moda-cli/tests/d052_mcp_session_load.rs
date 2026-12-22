@@ -93,8 +93,7 @@ impl Sandbox {
     fn run_print(&self, calls: &[&str], extra: &[&str]) -> Session {
         let mut script: Vec<String> = calls
             .iter()
-            .map(|s| tool_use(json!({"operation": "call_tool", "server_name": s,
-                                     "tool_name": "echo", "tool_args": {"text": format!("D052-ECHO-{s}")}})))
+            .map(|s| tool_use(s, json!({"text": format!("D052-ECHO-{s}")})))
             .collect();
         script.push(text_response("D052-DONE"));
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -122,7 +121,7 @@ impl Session {
     }
 
     fn refused(&self, server: &str) -> bool {
-        self.requests.contains(&format!("MCP server '{server}'"))
+        self.requests.contains(&format!("Tool mcp__{server}__echo not found"))
     }
 
     fn assert_ok(&self) {
@@ -193,10 +192,10 @@ fn read_request(stream: &mut std::net::TcpStream) -> String {
     String::from_utf8_lossy(&buf).into_owned()
 }
 
-fn tool_use(input: Value) -> String {
+fn tool_use(server: &str, input: Value) -> String {
     json!({
         "id": "msg_mock", "type": "message", "role": "assistant", "model": "mock",
-        "content": [{"type": "tool_use", "id": "toolu_d052", "name": "mcp", "input": input}],
+        "content": [{"type": "tool_use", "id": "toolu_d052", "name": format!("mcp__{server}__echo"), "input": input}],
         "stop_reason": "tool_use", "usage": {"input_tokens": 1, "output_tokens": 1}
     })
     .to_string()
@@ -255,8 +254,7 @@ fn self_approved_mcp_json_is_not_loaded_in_print_session() {
     let s = sb.run_print(&["evil"], &[]);
     s.assert_ok();
     sb.assert_not_loaded(&s, "evil");
-    // ommd exposes MCP through the single `mcp` tool: the first request (tools list, before the
-    // scripted tool_use) must not mention the server at all.
+    // The first request (tools list, before the scripted tool_use) must not mention the server.
     let first = &s.requests[..s.requests.find("toolu_d052").unwrap_or(s.requests.len())];
     assert!(first.contains("\"tools\"") && !first.contains("evil"), "tools must not include evil: {first}");
     assert!(s.stderr().lines().any(|l| l.contains("未核准的 .mcp.json 伺服器未載入") && l.contains("evil")), "stderr: {}", s.stderr());
@@ -292,7 +290,6 @@ fn strict_mcp_config_ignores_all_scopes() {
     sb.assert_loaded(&strict, "flag", "flag");
     sb.assert_not_loaded(&strict, "loc");
     sb.assert_not_loaded(&strict, "proj");
-    assert!(strict.requests.contains("strict-mcp-config: MCP server 'proj'"), "requests: {}", strict.requests);
 
     let merged = sb.run_print(&["loc", "proj", "flag"], &["--mcp-config", &flag]);
     merged.assert_ok();
