@@ -44,3 +44,5 @@ e3d33d879 Merge branch 'main' into MAIN-CI-fail-76e62cc69c36-swe-20262257
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #649 31c96b9da105e0c5c011b5d0a70cdce88d42a0ab（pr_merge.py）

@@ -50,6 +50,10 @@
    - **三線都要跑 `D-164.sh`（pm 2026-12-23，手動出版的前提）：** v0.9.0、v0.10.0 也各以該分支編出的執行檔跑一次，全部 PASS。每次先用 `--version` 確認執行檔來自該分支，並貼 log 路徑。
    - 每個分支只能有這一個 commit。不要 seal。main 不必試，由之後的 PR 處理。
    - 順序：先 `D-164.sh` 與 v0.8.0，再 v0.9.0、v0.10.0。**v0.8.0 的完整測試與 `D-164.sh` 通過就先通知，不必等另外兩線**，訊息寫明「v0.8.0 可封存」。
+   **結果作廢，三線重跑（rel-triage 2026-12-23 03:59）：** 不同 worktree 共用 `CARGO_TARGET_DIR` 時，cargo 會沿用別條線編出的同名 crate（rel-swe-20262262 在 D-165 證實）。這是 rel-triage 要求共用目錄造成的。先前 v0.8.0 的 1506 passed 與 `D-164.sh` 41 PASS 都不採計；commit 與原始碼沒有問題，不用改。
+   - 每次切換 worktree，先更新該 worktree 全部受版控的 `.rs`、`Cargo.toml`、`Cargo.lock` 的檔案時間：`git -C <worktree> ls-files -z -- '*.rs' '*Cargo.toml' '*Cargo.lock' | (cd <worktree> && xargs -0 touch)`，再編譯。一條線全部跑完才換下一條，不要交錯，也不要與別人共用這個目錄。
+   - 證明：編譯輸出要列出全部 `oh-my-moda-*` crate 的 `Compiling`／`Checking`，路徑都是目前的 worktree；`git status --short` 仍為空。
+   - v0.8.0：完整測試與 `D-164.sh`。v0.9.0、v0.10.0：`cargo check --workspace --tests`、d164 與 scratchpad 測試、`D-164.sh`。已在這三線跑過的結果同樣重跑。
 4. 跑完整測試與三個版本的套用檢查，寫 Reply，再通知：`herdr agent prompt wD:p2F0 "D-164 完成，請核對：/home/ubuntu/Workspace/oh-my-moda/handoff/D-164-scratchpad-rel-swe-20262245.md"`
 
 **Notes:**

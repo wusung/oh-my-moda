@@ -61,3 +61,36 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+**rel-swe-20262262（2026-12-23）：v0.8.0 完成；v0.9.0、v0.10.0 進行中。**
+
+Commit：prep `01fe7f4b4`；backport v0.8.0 `55fe8419f`、v0.9.0 `e03bba681`、v0.10.0 `60e8a6b5f`（皆 `cherry-pick -x`、無衝突、未 seal）。backport-v0.8.0 與 prep 的 `git diff` 為空。
+
+### v0.8.0 結果
+
+log 目錄：`/home/ubuntu/Workspace/ommd-sandbox/d165-v080/`
+
+| 項目 | 結果 | log |
+|---|---|---|
+| 修正前的 purge 整合測試（失敗對照） | 6 passed、8 failed，失敗的都是 `d165_*` | `before.log` |
+| 修正後的 purge 測試 | 整合 14 passed、單元 10 passed、0 failed | `after.log` |
+| `cargo check --workspace --tests` | 通過 | `check.log` |
+| `cargo test --workspace --no-fail-fast` | 112 組：1501 passed、3 failed、1 ignored | `full.log` |
+| `ommd` bin 測試整組重跑 | 240 passed、0 failed | `bin-rerun.log` |
+| `D-165.sh`，修正後 | 36 PASS、0 FAIL | `fix.log` |
+| `D-165.sh`，已安裝的 v0.10.0-rc.3（失敗對照） | 11 PASS、25 FAIL | `old.log` |
+| `module_lint.py --base e5e8777c5` | `MODULE-LINT OK 370` | — |
+
+- 3 個失敗是 `commands::mcp::tests` 的 `reset_project_choices_clears_approval`、`unapproved_server_shows_pending_approval`、`remove_then_get_not_found`，屬單子列的已知偶發（取目前目錄失敗，另兩個因 mutex poison 連帶失敗）。逐項單獨重跑都通過。
+- 上表 `D-165.sh` 用的執行檔在 commit 前編出，原始碼與 `01fe7f4b4` 相同，但內嵌的 build commit 是基底 `e5e8777c5`。會再以 backport-v0.8.0 分支重編後補跑。
+
+### 實作說明
+
+- 既有測試沒有斷言會刪除專案根目錄的資料，因此沒有改斷言；只把建立指令的寫法改成共用的 `purge_cmd`，執行前檢查 HOME 在暫存目錄內。
+- 單一專案的 purge 也會移除「以符號連結路徑記錄、實際指向同一專案」的條目。
+- 寫入 `~/.claude.json` 失敗時，剛建立的那份備份會刪掉，因為原檔沒有變。
+- 沒有新增相依套件，沒有改到禁止的路徑。
+
+### 發現但沒有改（不在本單 Scope）
+
+- `purge --all -i` 對資料目錄逐項詢問，但移除 `~/.claude.json` 的全部專案條目時不詢問；即使每項都答 n，條目仍會被清空（原有行為，有備份）。不符 FR-069-04，建議另開單。
