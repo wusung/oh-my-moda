@@ -9,7 +9,7 @@
 |內建工具 (Read/Write/Edit/Bash/Glob/Grep/WebFetch 等)| 基於 `claude --help` 顯示的 Tools 節與官方文件【來源: claude --help】 | 部分實作（oh-my-moda-agent 實作了 FsTool、BashTool 等基礎工具） | M1 |REQ-001-builtin-tools.md|
 |權限模式| `claude --help` 顯示 `--permission-mode` 選項，具有 acceptEdits、auto、bypassPermissions、manual、dontAsk、plan 等模式【來源: claude --help】 | 未實作（oh-my-moda 目前未實作權限模式機制） | M1 |REQ-002-permission-mode.md|
 |slash commands| `claude --help` 未直接列出，但官方文件提iong `/skill`, `/config` 等【來源: Claude Code 官方文件】 | 部分實作（oh-my-moda 透過 Herdr 實作類似功能，但非原生 slash commands） | M2 |REQ-003-slash-commands.md|
-|基本安裝/更新| `install [options] [target]` 安裝 Claude Code 原生建置。使用 [target] 選擇版本（穩定、最新或特定版本號）【來源: claude --help】 | 未實作（oh-my-moda 目前未實作安裝指令機制） | M1 |REQ-102-install-command.md|
+|基本安裝/更新| `install [options] [target]` 安裝 Claude Code 原生建置。使用 [target] 選擇版本（穩定、最新或特定版本號）【來源: claude --help】 | 已實作（`commands/install.rs`）；互動佇列條文作廢 | M1 |REQ-102-install-command.md|
 |hooks| `claude --help` 顯示 `--append-system-prompt` 等與 hooks 相選項，官方文件有 hooks 系統【來源: claude --help】 | 未實作 | M2 |REQ-004-hooks.md|
 |MCP (Model Context Protocol)| `claude --help` 顯示 `--mcp-config` 選項，官方文件有 MCP 整合【來源: claude --help】 | 未實作 | M2 |REQ-005-mcp.md|
 |subagents| `claude --help` 顯示 `--agent`、`--agents` 選項，官方文件有背景代理【來源: claude --help】 | 部分實作（oh-my-moda 使用 Herdr 實作多角色代理，但非原生 subagents） | M1 |REQ-006-subagents.md|
@@ -19,7 +19,7 @@
 |memory 子命令|memory 子命令提供管理專案記憶檔案的能力，允許使用者列出、讀取、寫入和刪除記憶檔案。這些記憶檔案用於儲存專案特定的 AI 記憶（例如，自動記憶功能使用的主題檔案）。|未實作|M2|REQ-220-memory-subcommand.md|
 |context compaction| `claude --help` 顯示 `--autocompact` 選項【來源: claude --help】 | 未實作 | M2 |REQ-009-context-compaction.md|
 |session resume| `claude --help` 顯示 `--continue`、`--resume`、`--bg` 等選項【來源: claude --help】 | 部分實作（透過 Herdr 能保持工作區，但非原生 session resume） | M1 |REQ-010-session-resume.md|
-| session 管理 | Manage background sessions including list, attach, logs, stop, kill, rm, respawn, respawn-one, create【來源: ommd --help session】 | 未實作 | M2 | REQ-219-session.md |
+| session 管理 | `ommd session` 為相容入口：`list`、`attach`、`logs`、`stop`／`kill`、`rm`、`respawn` 與頂層命令共用實作與儲存；`respawn-one`、`create` 移除。CC 沒有 `session` 群組【來源: 官方文件 cli-reference】 | 部分實作（現有子命令看不到 `--bg` 建立的工作階段） | M2 | REQ-219-session.md |
 |設定檔層級| `claude --help` 顯示的 `--settings`、`--setting-sources` 選項，官方文件有用戶/專案/本地設定層級【來源: claude --help】 | 未實作 | M1 |REQ-011-config-layers.md|
 |非互動模式 (-p / 輸出格式)| `claude --help` 顯得的 `-p/--print` 選項及各種 `--output-format`【來源: claude --help】 | 已實作（oh-my-moda 透過終端機互動，但支援非互動模式） | M0 |REQ-012-non-interactive.md|
 |工具允許清單 (allowed/disallowed tools)| 基於 `claude --help` 顯得的 `--allowed-tools` 與 `--disallowed-tools` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作工具允許清單機制） | M1 |REQ-013-tool-allowlist.md|
@@ -97,7 +97,7 @@
 |清除專案本機資料 (purge)| `claude purge --help`：`[path]`（預設當前目錄）、`--all`、`--dry-run`、`-i/--interactive`、`-y/--yes`；刪除 transcripts/tasks/file history 及 ~/.claude.json 專案條目 {: .claude-help} | 未實作 | M2 |REQ-069-purge-command.md|
 |長效認證 token (setup-token)| `claude setup-token`：設定長效認證 token（需 Claude 訂閱），供 CI/headless 非互動環境使用 {: .claude-help} | 未實作 | M2 |REQ-079-setup-token-command.md|
 |轉發子代理文字區塊 (--forward-subagent-text)| `claude --help` 顯示 `--forward-subagent-text` 選項：subagent 的 text/thinking blocks 以 assistant/user 訊息（含 parent_tool_use_id）轉發，僅在 `--print` + `--output-format=stream-json` 下生效 {: .claude-help} | 未實作 | M2 |REQ-071-forward-subagent-text.md|
-|自我更新 (update\|upgrade)| `claude update\\|upgrade`：檢查並安裝最新版；套件管理器安裝則改由套件管理器更新 {: .claude-help} | 未實作 | M3 |REQ-072-update-command.md|
+|自我更新 (update\|upgrade)| `ommd update\|upgrade`：第一階段為 D-123 的更新行為；第二階段從 GitHub Releases 取正式版，並以內建公鑰驗證簽章【來源: claude update --help、官方文件 setup】 | 部分實作（第一階段由 D-123 進行，第二階段未實作） | 第一階段 v0.8.0；第二階段開放線 |REQ-072-update-command.md|
 |Sandbox 隔離 (/sandbox、sandbox 設定)| 官方文件 sandboxing：shell 命令的 FS 寫入限制（工作目錄+暫存目錄+--add-dir）與網路 proxy 網域白名單；憑證遮罩；`sandbox.enabled`／`excludedCommands`／`failIfUnavailable` {: .doc} | 未實作 | M2 |REQ-073-sandbox.md|
 |檢查點與 rewind（/rewind、雙 Esc）| 官方文件 checkpointing：每 turn 自動快照（上限 100、隨會話保存、約 30 天清理）；`/rewind`（或 `/undo`）還原 code／conversation／兩者，或 Summarize from/up to here；Bash 寫入不追蹤、subagent 編輯多不還原、symlink/hard link 跳過 {: .doc} | 未實作 | M2 |REQ-074-checkpointing-rewind.md|
 |輸出風格 (/output-style)| 官方文件 output-styles：內建 Default/Proactive/Concise/Explanatory/Learning；`/output-style` 切換；`.claude/output-styles/*.md` 自訂風格（frontmatter：name/description/keep-coding-instructions/force-for-plugin） {: .doc} | 未實作 | M2 |REQ-075-output-style.md|
@@ -226,7 +226,7 @@
 
 ## 雲端和遠端功能
 | 雲端整合 | 支援雲端服務整合【來源: ommd --help】 | 重複：與 REQ-103-cloud.md 重複，正本為 REQ-103（SA-103） | — | REQ-025-cloud.md |
-| 更新指令 | 提供自我更新功能的指令【來源: ommd --help】 | 未實作 | M3 | REQ-105-update-command.md |
+| 更新指令 | `update`、`upgrade` 終端機子命令，規格正本為 REQ-072【來源: claude update --help】 | 部分實作（D-123 進行中） | M3 | REQ-105-update-command.md |
 | 雲端排程任務 | 在雲端環境中建立和管理排程任務【來源: ommd --help】 | 未實作 | M3 | REQ-106-schedule-cloud-tasks.md |
 | VS Code／Insiders 支援（重核 `--vscode-insiders`） | CC 無 `--vscode-insiders`；VS Code 支援為擴充功能＋`--ide`／`/ide`；建議移除 ommd 的非 CC 終端編輯器，連線需求轉 REQ-041【來源: claude --help、https://code.claude.com/docs/en/vs-code；CC 2.1.353 黑箱實測】 | PM 已採用（OQ-1＝B：deprecation＋exit 1 指向 --ide，SA-309 移除；backlog SA-222） | — | REQ-107-vscode-insiders.md |
 | 遠端開發 | 支援遠端開發環境【來源: ommd --help】 | 不採用：PM 2026-12-20 裁決，Claude Code CLI 無 --ssh／遠端開發旗標（對標原則），不立任務 | — | REQ-205-remote-development.md |
