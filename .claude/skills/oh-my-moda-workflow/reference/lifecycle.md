@@ -288,7 +288,7 @@ flowchart LR
 4. 推進器事實觸發（規則 6）：
    - 已部署但沒有驗收檔、或驗收已過期（`scripts/py/acc_stale.py`：驗收後有標題帶 ID 的程式碼 commit，或該任務 `<ID>-swe-…` 分支的 PR 合併比最後一輪 qa 實測新，即修正後重新部署；過期的舊 PASS／FAIL 不用於標 Done／Redo，2026-12-18）→ 收集成一批（最多 5 項），qa tab 不存在時以 `scripts/qa-start.sh ACCEPT-procedure-qa.md` 開 qa 實測，全部 commit 後自動關 tab。
    - 重驗時 qa 在原驗收檔末尾追加 `## 重驗` 段，PM 只判定最後一輪。
-   - 派 qa 前核對部署內容（`scripts/py/deploy_contains.py`，2026-12-20）：任務在 main 的合併（含之後的修正合併）須全在 `deployed.json` hash 內（rc tag 的合併清單、祖先〔無清單時〕，或 release 線 cherry-pick〔短 sha、附註亦可〕，或 backport 登記檔已封存且在部署內的載具分支，例 D-062 帶 OMMD-UTF8-ERROR）；只改 scripts/、.claude/、docs/、handoff/、tasks/ 的合併免查。不在 → 不派 qa，推 lead 一次（6 小時冷卻）「<ID> 標 Deployed 但不在部署 <hash>」，由 lead 改回 In Progress 或排進下一個 rc。
+   - 派 qa 前核對部署內容（`scripts/py/deploy_contains.py`，2026-12-20）：任務在 main 的合併（含之後的修正合併）須全在 `deployed.json` hash 內（rc tag 的合併清單、祖先〔無清單時〕，或 release 線 cherry-pick〔短 sha、附註亦可〕，或 backport 登記檔已封存且在部署內的載具分支，例 D-062 帶 OMMD-UTF8-ERROR）；只改 scripts/、.claude/、docs/、handoff/、tasks/ 的合併免查。不在 → 不派 qa，推 lead 一次（6 小時冷卻）「<ID> 標 Deployed 但不在部署 <hash>」，由 lead 改回 In Progress 或排進下一個 rc。主執行檔不含、並行槽（`~/.local/state/oh-my-moda/lines/v<X.Y.Z>/deployed.json`）含 → Deployed 正確，不推 lead、不自動派 qa，推 PM 開寫明該槽執行檔絕對路徑的 qa 單（已有未結案的涵蓋單則不推；2026-12-23 DEPLOYED-PRECHECK-side-slot）。
    - 有驗收檔但沒有判定行 → 推 rel-pm（出版專用臨時 tab，2026-12-10）判定；已判定但 backlog 仍 Deployed → 推 rel-pm 標 Done／Redo（規則同 PM）。
 
 **D. QA 獨立抽審（PPQA）**——swe 自審不具客觀性，以獨立抽審補足。

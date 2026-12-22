@@ -15,6 +15,9 @@
      - 部署 hash 是 v<semver> tag 且有合併清單 <state>/release/manifest/<tag>.txt（release.sh 寫，已扣 revert／排除；
        每行「<main 合併> <承載 commit>」）→ 合併在清單第一欄即算在內（有清單時不採「祖先」，清單沒有＝已 revert／排除）；
      - 沒有清單：是部署 hash 的祖先；
+     - 退回的標題帶 ID commit（沒有任務合併）：不論有無清單都採「祖先」（清單只記合併，永遠不會有這些 commit），
+       但部署 hash 的歷史中有 `This reverts commit <該 commit>` 或標題 `Revert "<該 commit 標題>"` 者不算
+       （DEPLOYED-PRECHECK-side-slot 2026-12-23：SA-153 ba965fcf9／3128a4394 是 v0.9.0-rc.5、v0.10.0-rc.1 的祖先卻報 MISSING）；
      - 都可（清單沒有時仍查，2026-12-20 PUMP-deployed-check-backport）：main..部署 上有「cherry picked from commit X」
        （7～40 位，後面可接附註，例「(cherry picked from commit b95407b98, notes excluded)」；被 revert 的 pick 不算）、
        X＝該合併或該合併帶入的任一 commit（release 線 cherry-pick，例 SA-113 72e486c29 → b4cfeded2）；
@@ -25,14 +28,26 @@
   4. 都找不到程式改動（沒有合併也沒有帶 ID 的程式 commit）→ 有鍵＝ID 的已部署 backport（先修本線）→ DEPLOY-IN，
      否則 DEPLOY-NOCODE（無法判定，不擋）；沒有部署紀錄 → DEPLOY-UNKNOWN（不擋）。
 
-用法：deploy_contains.py --root R [--stamp <deployed.json>] [--state <狀態目錄>] [--reg <backport 登記檔>] [--strict] <ID…>
+  5. --any-slot（推進器規則 6、lib-roles.sh is_deployed；DEPLOYED-PRECHECK-side-slot 2026-12-23）：主執行檔（--stamp）結果是
+     MISSING／NOCODE／UNKNOWN 時，再依序查各並行槽 <lines>/v<X.Y.Z>/deployed.json（驗證與執行檔路徑見 deploy_slots.py），
+     任一槽 DEPLOY-IN → 該 ID 算「只在並行槽」（例 SA-100 在 v0.8.0-rc.16 槽、SA-064 在 v0.9.0-rc.8 槽）；
+     含該任務的槽中有一槽已有未結案 qa 單（deploy_slots.open_qa：內容含 ID 與 `lines/v<X.Y.Z>/`）→ SLOT-QA，否則取最新版號的槽。
+
+用法：deploy_contains.py --root R [--stamp <deployed.json>] [--state <狀態目錄>] [--reg <backport 登記檔>]
+                         [--any-slot [--lines <並行槽目錄>] [--handoff <交接單目錄>]] [--strict] <ID…>
   每個 ID 印一行：
     DEPLOY-IN <ID> <hash> <依據>          exit 0
     DEPLOY-EXEMPT <ID> scripts-only        exit 0
     DEPLOY-NOCODE <ID>                     exit 0
     DEPLOY-UNKNOWN <ID> <原因>             exit 0（含非預期錯誤：不擋 qa）
     DEPLOY-MISSING <ID> 標 Deployed 但不在部署 <hash>（未含 <合併 9 位…>）   任一 MISSING → exit 1
-  --strict（lib-roles.sh is_deployed 用）：只有每個 ID 都是 DEPLOY-IN 才 exit 0，其餘（含 EXEMPT／NOCODE／UNKNOWN）exit 1。
+  --any-slot 另有（主執行檔不含、某並行槽含）：
+    DEPLOY-SLOT <ID> 只部署在並行槽 v<semver>（執行檔 <絕對路徑>；<hash> <依據>），主執行檔 <主部署說明>     exit 3
+    DEPLOY-SLOT-QA <ID> 只部署在並行槽 v<semver>（執行檔 <絕對路徑>），已有未結案 qa 單 <路徑>                 exit 4
+    （exit 取最嚴重者：MISSING 1 ＞ SLOT 3 ＞ SLOT-QA 4 ＞ 0。推進器：3 → 不派 qa、推 PM 開寫明該槽執行檔的 qa 單；
+      4 → 不派、不推；--lines 預設 <state>/lines，--handoff 預設 <root>/handoff）
+  --strict（lib-roles.sh is_deployed 用）：只有每個 ID 都是 DEPLOY-IN（--any-slot 時含 SLOT／SLOT-QA）才 exit 0，
+    其餘（含 EXEMPT／NOCODE／UNKNOWN）exit 1。
   用法錯誤 exit 2。
 """
 import json
@@ -43,6 +58,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import deploy_picks  # noqa: E402
+import deploy_slots  # noqa: E402
 import main_merges  # noqa: E402
 import pr_lib as L  # noqa: E402
 import task_ids  # noqa: E402
@@ -79,11 +95,20 @@ class Deploy(deploy_picks.Deploy):
             except OSError:
                 self.manifest = None
 
-    def has(self, i, sha, carried):
-        """sha＝main 合併或 commit；carried＝它帶入的 commit（cherry-pick 來源比對用）。→ 依據字串或 None。"""
+    def has(self, i, sha, carried, merge=True):
+        """sha＝main 合併或 commit（merge=False：標題帶 ID 的 commit）；carried＝它帶入的 commit。→ 依據字串或 None。"""
         if self.manifest is not None and sha in self.manifest:
             return self.src
+        if not merge:   # 清單只記合併：標題帶 ID 的 commit 一律採祖先，扣掉本線 revert（SA-153）
+            return self.contains(i, sha, carried, ancestor=not self.reverted(sha))
         return self.contains(i, sha, carried, ancestor=self.manifest is None)
+
+    def reverted(self, sha):
+        """部署 hash 的歷史中有 revert sha 的 commit（`This reverts commit <sha 前 7 位…>` 或 `Revert "<標題>"`）。"""
+        rc, t, _ = self.ctx.git("log", "-1", "--format=%s", sha)
+        greps = ["--grep", f"This reverts commit {sha[:7]}"] + (["--grep", f'Revert "{t.strip()}"'] if rc == 0 and t.strip() else [])
+        rc, o, _ = self.ctx.git("log", "-1", "--format=%H", "-F", *greps, self.h, timeout=300)
+        return rc == 0 and bool(o.strip())
 
 
 def changed(ctx, sha, merge):
@@ -130,43 +155,83 @@ def check(ctx, i, dep, merges):
     if not need:
         return "exempt", "scripts-only"
     why, miss = [], []
-    for s, _m, c in need:
-        w = dep.has(i, s, c)
+    for s, m, c in need:
+        w = dep.has(i, s, c, m)
         (why if w else miss).append(w or s[:9])
     if miss:
         return "missing", f"標 Deployed 但不在部署 {dep.h[:9]}（未含 {' '.join(miss)}）"
     return "in", f"{dep.h[:9]} {'、'.join(dict.fromkeys(why))}"
 
 
-def main(argv):
-    args, ids, opt = {"--stamp": None, "--state": None, "--root": None, "--reg": None}, [], None
-    strict = "--strict" in argv
-    argv = [a for a in argv if a != "--strict"]
-    for a in argv:
+def parse(argv):
+    """→ (選項 dict, ID 清單, 旗標 set) 或 None（用法錯誤）。"""
+    args, ids, opt = {"--stamp": None, "--state": None, "--root": None, "--reg": None, "--lines": None, "--handoff": None}, [], None
+    flags = {a for a in argv if a in ("--strict", "--any-slot")}
+    for a in (a for a in argv if a not in flags):
         if opt:
             args[opt], opt = a, None
         elif a in args:
             opt = a
         else:
             ids.append(a)
-    if opt or not args["--root"] or not ids:
-        print("用法：deploy_contains.py --root R [--stamp <deployed.json>] [--state <dir>] [--reg <登記檔>] [--strict] <ID…>", file=sys.stderr)
-        return 2
-    state = args["--state"] or os.path.join(os.path.expanduser("~"), ".local", "state", "oh-my-moda")
-    ctx = L.Ctx(args["--root"])
-    h, semver = load_stamp(args["--stamp"] or os.path.join(state, "deployed.json"))
+    return None if opt or not args["--root"] or not ids else (args, ids, flags)
+
+
+def deploy_of(ctx, stamp, state, reg):
+    """部署紀錄 → (Deploy 或 None, 無法判定的原因)。"""
+    h, semver = load_stamp(stamp)
     full = rev(ctx, h) if h else None
     if not full:
-        for i in ids:
-            print(f"DEPLOY-UNKNOWN {i} {'部署 hash ' + h + ' 不在 repo' if h else '沒有部署紀錄'}")
-        return 1 if strict else 0
+        return None, ("部署 hash " + h + " 不在 repo") if h else "沒有部署紀錄"
+    return Deploy(ctx, full, semver, state, reg), ""
+
+
+def on_slot(ctx, i, slots, merges, handoff):
+    """→ (semver, 執行檔, 說明, 未結案 qa 單或 None) 或 None：含任務 i 的並行槽中，先取已有未結案 qa 單者，否則最新版號者。"""
+    hits = [(sv, exe, d, why) for sv, _h, exe, d, dep in slots for st, why in [check(ctx, i, dep, merges)] if st == "in"]
+    for sv, exe, d, why in hits:
+        qa = deploy_slots.open_qa(handoff, i, d)
+        if qa:
+            return sv, exe, why, qa
+    return (*hits[0][:2], hits[0][3], None) if hits else None
+
+
+def main(argv):
+    p = parse(argv)
+    if not p:
+        print("用法：deploy_contains.py --root R [--stamp <deployed.json>] [--state <dir>] [--reg <登記檔>] "
+              "[--any-slot [--lines <dir>] [--handoff <dir>]] [--strict] <ID…>", file=sys.stderr)
+        return 2
+    args, ids, flags = p
+    strict = "--strict" in flags
+    state = args["--state"] or os.path.join(os.path.expanduser("~"), ".local", "state", "oh-my-moda")
+    ctx = L.Ctx(args["--root"])
     reg = args["--reg"] or os.path.join(state, "release", "backports")
-    dep, merges, rc = Deploy(ctx, full, semver, state, reg), main_merges.merges(ctx), 0
+    dep, unk = deploy_of(ctx, args["--stamp"] or os.path.join(state, "deployed.json"), state, reg)
+    if not dep and "--any-slot" not in flags:
+        for i in ids:
+            print(f"DEPLOY-UNKNOWN {i} {unk}")
+        return 1 if strict else 0
+    merges, slots, codes = main_merges.merges(ctx), None, []
     for i in ids:
-        st, why = check(ctx, i, dep, merges)
+        st, why = check(ctx, i, dep, merges) if dep else ("unknown", unk)
+        hit = None
+        if "--any-slot" in flags and st in ("missing", "nocode", "unknown"):
+            if slots is None:
+                slots = [(sv, h, exe, d, Deploy(ctx, h, sv, state, reg))
+                         for sv, h, exe, d in deploy_slots.slots(ctx, args["--lines"] or os.path.join(state, "lines"))]
+            hit = on_slot(ctx, i, slots, merges, args["--handoff"] or str(ctx.handoff))
+        if hit:
+            sv, exe, sw, qa = hit
+            main_why = why or f"無法判定（{st}）"
+            st = "slot-qa" if qa else "slot"
+            why = (f"只部署在並行槽 v{sv}（執行檔 {exe}），已有未結案 qa 單 {qa}" if qa else
+                   f"只部署在並行槽 v{sv}（執行檔 {exe}；{sw}），主執行檔：{main_why}")
         print(f"DEPLOY-{st.upper()} {i}{' ' + why if why else ''}")
-        rc = 1 if st == "missing" or (strict and st != "in") else rc
-    return rc
+        codes.append(st)
+    if strict:
+        return 0 if all(c in ("in", "slot", "slot-qa") for c in codes) else 1
+    return next((rc for c, rc in (("missing", 1), ("slot", 3), ("slot-qa", 4)) if c in codes), 0)
 
 
 def safe_main(argv):
