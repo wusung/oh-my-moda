@@ -25,6 +25,7 @@ fn settings_with_hooks(event: &str, matcher: &str, command: &str) -> Settings {
             hooks: vec![oh_my_moda_config::settings::HookCommand {
                 kind: "command".to_string(),
                 command: command.to_string(),
+                ..Default::default()
             }],
         }],
     );
@@ -100,7 +101,7 @@ async fn pre_tool_use_failure_is_non_blocking_and_reported() {
     }
 }
 
-/// Paused clock: advance virtual time past the 120s hook timeout while the hook
+/// Paused clock: advance virtual time past the default 600s hook timeout while the hook
 /// hangs; the hook failure must be non-blocking and reported.
 #[tokio::test(start_paused = true)]
 async fn pre_tool_use_timeout_is_non_blocking() {
@@ -108,7 +109,7 @@ async fn pre_tool_use_timeout_is_non_blocking() {
     let handle = tokio::spawn(async move {
         hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await
     });
-    for _ in 0..13 {
+    for _ in 0..61 {
         tokio::time::advance(Duration::from_secs(10)).await;
         if handle.is_finished() {
             break;
@@ -118,7 +119,7 @@ async fn pre_tool_use_timeout_is_non_blocking() {
     assert_eq!(outcome.decision, PreToolUseDecision::Allow);
     assert_eq!(outcome.failures.len(), 1);
     assert!(
-        outcome.failures[0].contains("timed out after 120s"),
+        outcome.failures[0].contains("timed out after 600s"),
         "{:?}",
         outcome.failures
     );
@@ -131,6 +132,7 @@ async fn pre_tool_use_exit_2_after_failed_hook_still_denies() {
     groups[0].hooks.push(oh_my_moda_config::settings::HookCommand {
         kind: "command".to_string(),
         command: "echo guard >&2; exit 2".to_string(),
+        ..Default::default()
     });
     let hooks = Hooks::new(settings);
     let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
@@ -249,6 +251,7 @@ async fn unsupported_hook_type_is_non_blocking_for_pre_tool_use() {
             hooks: vec![oh_my_moda_config::settings::HookCommand {
                 kind: "python".to_string(),
                 command: "whatever".to_string(),
+                ..Default::default()
             }],
         }],
     );
@@ -279,6 +282,7 @@ fn hb_hook(command: &str) -> HookCommand {
     HookCommand {
         kind: "command".to_string(),
         command: command.to_string(),
+        ..Default::default()
     }
 }
 
@@ -311,7 +315,7 @@ fn heartbeat_send_writes_progress_only() {
 async fn heartbeat_enabled_runs_short_command() {
     let hook = hb_hook("exit 0");
     let context = json!({});
-    match run_hook_command(&hook, &context, true).await {
+    match run_hook_command("PreToolUse", &hook, &context, true).await {
         HookOutcome::Success { stdout } => assert!(stdout.is_empty()),
         other => panic!("short command should succeed, got {other:?}"),
     }
@@ -322,7 +326,7 @@ async fn heartbeat_enabled_runs_short_command() {
 async fn heartbeat_disabled_runs_short_command() {
     let hook = hb_hook("exit 0");
     let context = json!({});
-    match run_hook_command(&hook, &context, false).await {
+    match run_hook_command("PreToolUse", &hook, &context, false).await {
         HookOutcome::Success { stdout } => assert!(stdout.is_empty()),
         other => panic!("short command should succeed, got {other:?}"),
     }
