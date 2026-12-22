@@ -129,6 +129,8 @@ ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用�
 
 ### 計畫模式（SA-203）
 
+> **安全提醒：plan 模式不要同時使用 `--permission-prompts auto`。** 同時使用時，命令與寫檔會直接執行，畫面仍顯示 plan 模式；以這個旗標啟動後再輸入 `/plan` 也一樣。需要 plan 模式時，請移除這個已棄用的旗標。v0.8.0、v0.9.0、v0.10.0 都受影響，尚無修正版（D-162）。
+
 ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 
 - `/plan` 斜線命令：切換計畫模式的開啟與關閉。
@@ -254,6 +256,8 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 ### 互動模式啟動畫面（SA-210）
 
 啟動時顯示歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色；對話區／輸入區／底部列等佈局與視覺呈現對齊 Claude Code。
+
+已知限制：輸入列不能用左右鍵、Home、End 移動游標（SA-303）。
 
 ### ommd session 子命令（SA-220 / REQ-219）
 
@@ -557,7 +561,7 @@ ommd --config ./config.yaml -p "hello"
 >
 > 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。
 
-v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新（D-123；v0.10.0-rc.3 待驗收）：
+v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新（D-123）：
 
 - `ommd update`：顯示目前版本與 GitHub Releases 下載網址，不連線、不更新，結束碼 1。
 - 設定 `OMMD_UPDATE_ENDPOINT` 指向你信任的發佈端時，才會查詢並更新：有新版就下載、驗證 SHA-256、替換執行檔並保留 `.prev` 備份；失敗時保留現行安裝，結束碼 1。查詢逾時為 10 秒；下載不限總時間，連線逾時 10 秒，連續 30 秒沒有收到資料即中止。
@@ -649,7 +653,7 @@ ommd auth logout                                    # 清除
 > - 要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter。
 > - 若已誤存，執行 `ommd auth logout`。
 >
-> 受影響版本：v0.9.0-rc.5～7、v0.10.0-rc.1～2。v0.9.0-rc.8 已修正並驗收通過；v0.10.0-rc.3 已修正，待驗收。
+> 受影響版本：v0.9.0-rc.5～7、v0.10.0-rc.1～2。v0.9.0-rc.8 與 v0.10.0-rc.3 已修正並驗收通過。
 
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
@@ -1900,12 +1904,11 @@ ommd mcp login docs --no-browser
 
 > **警告：不要用 v0.10.0-rc.1～2 執行 `ommd mcp add -s user` 或 `ommd mcp remove -s user`。** 這兩個指令會讓 `~/.claude.json` 內既有的 MCP 伺服器遺失部分設定（例如 `timeout`），Claude Code 也會受影響。
 >
-> v0.10.0-rc.3 已修正，但還沒通過驗收，執行前請先備份 `~/.claude.json`。
+> v0.10.0-rc.3 已修正並驗收通過。
 
 v0.10.0 起，user scope 的 MCP 伺服器存在 `~/.claude.json` 頂層的 `mcpServers`，與 Claude Code 共用：在其中一邊加入的伺服器，另一邊也讀得到。
 
 ```bash
-cp ~/.claude.json ~/.claude.json.bak        # 先備份
 ommd mcp add -s user --transport http docs https://mcp.example.com/mcp
 ommd mcp list
 ```
@@ -2182,12 +2185,13 @@ ommd --settings ci-settings.json -p "..."           # 明示指定的設定檔�
 
 ```bash
 ommd -p --permission-mode plan "重構這個模組"          # 只規劃、不寫檔
-ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本，v0.10.0-rc.1～3 除外（D-125；rc.3 已修正，待驗收）
+ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本，v0.10.0-rc.1～2 除外（D-125）
 ```
 
 - 不建議使用 `acceptEdits` 與 `accept`，見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
-- 只有含 D-128 修正的版本才適合使用 `auto`，v0.10.0-rc.1～3 除外（D-125；rc.3 已修正，待驗收），見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
+- 只有含 D-128 修正的版本才適合使用 `auto`，v0.10.0-rc.1～2 除外（D-125），見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
 
+- **安全提醒：plan 模式不要同時使用 `--permission-prompts auto`**，命令與寫檔會直接執行。需要 plan 模式時，請移除這個已棄用的旗標；詳見「計畫模式（SA-203）」（D-162）。
 - 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
 - 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
 - 已知限制：旗標被政策降級時，不會輸出警告；互動模式下的斜線命令處理器尚未套用這個旗標。
@@ -2219,6 +2223,7 @@ echo "exit=$?"
 - 明示 `--permission-prompts auto`：不呼叫分類器，工具呼叫直接放行；分類器相關的 deny 規則、sandbox、安全閘與工作目錄圍欄仍在 `decide()` 之前先判定，故 deny 規則在此模式下仍優先拒絕。不顯示 "auto-approved" 字串。
 - 未明示 `--permission-prompts auto`（或未帶任何 prompts 旗標）：走分類器判定；分類器拒絕或不可用時，tool_result 寫明原因與覆寫方式（`--permission-mode bypassPermissions`、`acceptEdits`，或明示 `--permission-prompts auto`）。啟動時 stderr 印一行分類器說明，同一行程最多一次。
 - **訊息中雖列出 `acceptEdits`，但任何專案都不建議使用這個模式。** 它可能未經核准就執行命令、寫入工作目錄以外的檔案或刪除檔案（D-134、D-135、D-140）。分類器拒絕時，請改用 default 模式逐次核准。
+- **安全提醒：plan 模式不要同時使用 `--permission-prompts auto`**，命令與寫檔會直接執行。需要 plan 模式時，請移除這個已棄用的旗標；詳見「計畫模式（SA-203）」（D-162）。
 - 已知限制：`-p` 預設的 `note: --print is non-interactive; tool calls denied by default` 可能與分類器說明同時出現，文字不夠精確（屬 D-006／D-057 範圍，未改）。
 
 ```bash
@@ -2242,10 +2247,12 @@ auto mode 由分類器模型判定每個工具呼叫。v0.8.0-rc.17、v0.9.0-rc.
 
 不需要任何設定。`permissions.deny` 規則仍在分類器之前判定。
 
-> **注意：使用未修正的版本或 v0.10.0-rc.1～3 時，不要用 auto mode 處理重要檔案，也不要在沙盒以外使用 auto mode。請改用 default 模式逐次核准，不要改用 `acceptEdits`。**
+> **注意：使用未修正的版本或 v0.10.0-rc.1～2 時，不要用 auto mode 處理重要檔案，也不要在沙盒以外使用 auto mode。請改用 default 模式逐次核准，不要改用 `acceptEdits`。**
 >
 > - 此修正已在 v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.2 驗收通過，之後的候選版也包含；v0.9.0-rc.6 與 v0.10.0-rc.1 以前的版本沒有。
-> - v0.10.0-rc.1～2 在分類器沒有回覆內容時仍會放行（D-125）。v0.10.0-rc.3 已改為不放行，但還沒通過驗收，通過前仍請遵守上述限制。
+> - v0.10.0-rc.1～2 在分類器沒有回覆內容時仍會放行（D-125）。v0.10.0-rc.3 已修正並驗收通過。
+
+已知限制（D-105）：部分模型判定時只輸出思考內容、沒有文字。v0.10.0-rc.3 起，這時不會自動放行：`-p` 會全部拒絕，互動模式會逐次詢問。
 
 （對應 D-128）
 
@@ -2413,6 +2420,7 @@ session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目
 - `--permission-prompts host`（預設）：交給 `--permission-prompt-tool` 指定的 MCP 工具回答；沒有指定時，該次呼叫被拒並回傳「needs approval」給模型。
 - `--permission-prompts none`：沒有人回答，需要核准的呼叫一律自動拒絕，不會詢問 prompt tool；模型收到的 tool_result 說明動作未執行、不要宣稱成功也不要重試。其他判定仍由 `--permission-mode` 決定。
 - 只接受 `host`、`none`；其他值以 exit 1 結束並列出可用值。
+- **安全提醒：plan 模式不要同時使用 `--permission-prompts auto`**，命令與寫檔會直接執行。需要 plan 模式時，請移除這個已棄用的旗標；詳見「計畫模式（SA-203）」（D-162）。
 
 `--permission-prompt-tool mcp__<server>__<tool>`：用 `--mcp-config` 載入的 MCP 伺服器上的工具回答權限詢問。ommd 傳入 `{tool_name, input, tool_use_id}`，工具回傳：
 
