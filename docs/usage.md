@@ -2082,11 +2082,11 @@ ommd --permission-mode bypassPermissions -p "..."
 
 ```bash
 ommd -p --permission-mode plan "重構這個模組"          # 只規劃、不寫檔
-ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本
+ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本，v0.10.0-rc.1～2 除外（D-125）
 ```
 
 - 不建議使用 `acceptEdits` 與 `accept`，見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
-- 只有含 D-128 修正的版本才適合使用 `auto`，見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
+- 只有含 D-128 修正的版本才適合使用 `auto`，v0.10.0-rc.1～2 除外（D-125），見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
 
 - 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
 - 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
