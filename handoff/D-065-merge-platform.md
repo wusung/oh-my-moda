@@ -1,16 +1,32 @@
 **Task ID:** D-065
-**PR:** #546 https://github.com/wusung/oh-my-moda/pull/546
-**分支：** D-065-swe-20262092
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-065-swe-20262092
-**Head：** 2925fc8c714e2fa2ac7290984e4db867a71b7c84
-**標題：** D-065: -p 不註冊 EnterPlanMode/ExitPlanMode，對齊 Claude Code
-**開立：** task_pr.py 2026-12-21 06:03:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #631 https://github.com/wusung/oh-my-moda/pull/631
+**分支：** D-065-swe-20262238
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-065-swe-20262238
+**Head：** 6826f246d3e7c11fa47a1b0f0a6d23827b5fbc75
+**標題：** Redo 呼叫不在清單的工具時回 Claude Code 相同訊息
+**開立：** task_pr.py 2026-12-22 23:57:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-- `-p`（`--print`，`OMMD_NONINTERACTIVE=1`）下不再註冊 EnterPlanMode／ExitPlanMode，對齊 Claude Code 2.1.353 行為
-- 模型硬呼叫這兩工具時回 `is_error: true`；`-p` 的 `--permission-mode plan` 維持 plan 不自動退出；互動模式不變
-- sa202_interactive_tools.rs：ac202_01 對齊 D-065，互動路徑含 EnterPlanMode/ExitPlanMode，print 路徑不含（SA-203 ac203-02f/2g 對齊；SA-202 AC-202-01 一致性斷言改為分別驗證兩路徑）
-- `cargo check --workspace --tests` 通過；`sa202_interactive_tools::ac202_01_interactive_and_print_print_same_tools_line` 測試通過
-- Task ID: D-065；改 agent.rs、SA-203.sh、sa202_interactive_tools.rs
+**Task ID:** D-065（Redo）
+**分支：** D-065-swe-20262238
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-065-swe-20262238
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-065-swe-20262238.md
 
-**已合入：** PR #546 2bcacddf08222abe69eb72ed67ae7afff452a7cf（pr_merge.py）
+`git log --oneline main..HEAD`：
+```
+6826f246d D-065: Redo 呼叫不在清單的工具時回 Claude Code 相同訊息（各權限模式、主代理與子代理）
+```
+
+## 對應退回原因
+- **#2（實作缺陷）已修正**：`loop_.rs` 找不到工具的共用分支原回 `Tool <名稱> not found`，改為 `No such tool available: <Name>. <Name> is disabled for this session, in subagents as well as here.`（FR-203-07、FR-016-07），`is_error: true` 不變。不特判 PlanMode 工具，主代理與子代理相同。
+- **#1b 未做**：`--input-format` 屬 SA-031，PM 判定不計入 D-065。
+
+## 超出 backlog「只改共用分支」的部分
+未註冊的工具不再先判定權限（`registered_tool_gate`，`run`／`run_streaming` 共用），`run_streaming` 的 plan mode 短路也略過未註冊工具。理由：讀碼可見 `dontAsk` 預設拒絕、`auto` 走分類器，都會在共用分支之前先回權限訊息；CC 2.1.353 黑箱實測（handoff/D-059-sa-cc-exitplanmode.md）各權限模式都回同一訊息。未註冊的工具沒有可執行的東西，不會因此放行任何動作；已註冊工具的權限判定不變。PreToolUse hook 仍先於此訊息執行，與原行為相同。
+
+## 驗收條件與證據
+- 新增 `tests/d065_missing_tool_message.rs`：逐字比對訊息；`run`、`run_streaming` 各跑六種權限模式（ExitPlanMode、EnterPlanMode、bash），子代理跑 bypassPermissions。
+- 本機 `cargo check --workspace --tests` rc=0；`cargo test --workspace --no-fail-fast` rc=0：2099 passed、0 failed、1 ignored。module_lint OK。
+- 未跑 `tests/acceptance/D-065.sh`：本機不得 build 執行檔，待 rc 部署後由 qa 重驗 #2 與子代理訊息。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

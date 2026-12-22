@@ -52,7 +52,7 @@ fn print_path_default_effective_tool_set_is_bash_core_plus_builtins() {
     let effective = get_effective_tools_tools(None, &settings);
     let expected = [
         "bash", "create_subagent", "get_subagent", "list_subagents",
-        "terminate_subagent", "agent", "memory", "mcp",
+        "terminate_subagent", "agent", "memory",
     ];
     let mut got: Vec<&str> = effective.iter().map(String::as_str).collect();
     let mut want: Vec<&str> = expected.iter().copied().collect();

@@ -1,226 +1,194 @@
 #!/usr/bin/env bash
-# 驗收腳本 SA-197（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-197-scratchpad.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# 重驗註記：修正舊腳本兩處路徑/變數 bug（條件 3 漏 ommd-<uid> 層；條件 8 引用錯誤的 sid 變數），致使正確實作被誤判 FAIL。驗收條件編號與內容不變（REQ-197 AC-197-01…11）。
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
-MODEL="NVIDIA-Nemotron-3-Super-120B-A12B"
-export ENV_PY="/home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py"
+# 驗收腳本 SA-197（依據 docs/requirements/sa/REQ-197-scratchpad.md，AC-197-01～11）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔>
+# 2026-12-23 改寫原因：舊版 pty 驅動會讀真金鑰、執行 PATH 上的另一版 ommd；#7 沒有把 ommd-<uid> 做成 symlink、#11 沒有帶 --bare、#4 #5 為 SKIP。
+# 現在直接執行受測檔，模型是 127.0.0.1 stub（指定工具呼叫），每個情境有自己的假 HOME；除 #1 #2 驗預設 /tmp 外，根目錄以 OMMD_TMPDIR 指到沙盒。
+# 編號帶字母者是同一條 AC 的不同情境；INFO 不計入判定（沒有對應 AC 的 FR，供 PM 參考）。
+set -u; SB=$(realpath "${1:?沙盒}") || exit 2; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
+SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-197 <<'PY'
+import copy, glob, stat, sys
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
 
-# pty 驅動互動 session：$1 為以 \x1f 連接的使用者訊息行；繼承當前環境變數（可傳入 OMMD_TMPDIR 等）
-drive_pty() {
-  BIN="$BIN" MODEL="$MODEL" timeout 70 python3 -I - "$1" <<'PYEOF' 2>&1
-import fcntl, os, pty, select, subprocess, sys, time
-bin = os.environ["BIN"]; model = os.environ["MODEL"]
-lines = sys.argv[1].split("\x1f")
-deadline = time.time() + 60.0
-master, slave = pty.openpty()
-env = dict(os.environ)
-p = subprocess.Popen(["python3","-I",os.environ["ENV_PY"],"ommd","--model",model],
-                     stdin=slave, stdout=slave, stderr=slave, close_fds=True, env=env)
-os.close(slave)
-fcntl.fcntl(master, fcntl.F_SETFL, fcntl.fcntl(master, fcntl.F_GETFL) | os.O_NONBLOCK)
-sent = 0; next_send = time.time() + 0.5
-def write_chunk(data):
-    try:
-        sys.stdout.buffer.write(data); sys.stdout.buffer.flush()
-    except BrokenPipeError:
-        pass
-while time.time() < deadline:
-    if sent < len(lines) and time.time() >= next_send:
-        try:
-            os.write(master, (lines[sent] + "\n").encode("utf-8"))
-        except OSError:
-            break
-        sent += 1; next_send = time.time() + 1.0
-    r, _, _ = select.select([master], [], [], 0.2)
-    if r:
-        try:
-            data = os.read(master, 65536)
-        except OSError:
-            break
-        if not data:
-            break
-        write_chunk(data)
-    if p.poll() is not None and sent >= len(lines):
-        time.sleep(0.5)
-        while True:
-            r, _, _ = select.select([master], [], [], 0.2)
-            if not r:
-                break
-            try:
-                data = os.read(master, 65536)
-            except OSError:
-                break
-            if not data:
-                break
-            write_chunk(data)
-        break
-try:
-    p.terminate(); p.wait(timeout=5)
-except Exception:
-    try:
-        p.kill()
-    except Exception:
-        pass
-sys.stdout.buffer.write(b"\n---PTY-END---\n")
-PYEOF
-}
+UID = "ommd-%d" % os.getuid()
+BYPASS = ("--permission-mode", "bypassPermissions")
+ASK = r"Allow this action\? \[y/n\]"
+os.environ.pop("TMPDIR", None)
 
-# 取得 cwd 等於沙盒的最新 session id（~/.moda/sessions/*.json）
-latest_session_id() {
-  python3 -I - "$SB" <<'PYEOF' 2>/dev/null
-import json, glob, os, sys
-sb = sys.argv[1]
-cands = []
-for f in glob.glob(os.path.expanduser("~/.moda/sessions/*.json")):
-    try:
-        d = json.load(open(f, encoding="utf-8"))
-    except Exception:
-        continue
-    if d.get("cwd") == sb:
-        cands.append((d.get("last_used_unix", 0), d.get("id")))
-if not cands:
-    sys.exit(1)
-cands.sort(reverse=True)
-print(cands[0][1])
-PYEOF
-}
+def slug(p): return re.sub(r"[^A-Za-z0-9]", "-", p)
+def cat(p):
+    try: return open(p).read()
+    except OSError as e: return "（%s）" % type(e).__name__
+def mode(p): return oct(stat.S_IMODE(os.lstat(p).st_mode))[2:] if os.path.lexists(p) else "無"
+def sysp(r): return text_of(r["req"].get("system"))
+def sp_of(r):
+    m = re.search(r"^Scratchpad: (/.+)$", sysp(r), re.M)
+    return m.group(1) if m else None
+def pads(root): return sorted(glob.glob("%s/%s/*/*/scratchpad" % (root, UID)))
+def turn_results(r):
+    """這次輸入（最後一段 GO-n）之後的工具結果。"""
+    out, use = [], {}
+    for m in r["req"]["messages"]:
+        for b in m["content"] if isinstance(m["content"], list) else [{"type": "text", "text": m["content"]}]:
+            if b.get("type") == "text" and re.search(r"GO-\d", b.get("text", "")): out = []
+            if b.get("type") == "tool_use": use[b["id"]] = b
+            if b.get("type") == "tool_result": out.append((use.get(b["tool_use_id"], {}).get("name"), bool(b.get("is_error")), text_of(b.get("content")), use.get(b["tool_use_id"], {}).get("input")))
+    return out
+def plan(fn):
+    """fn(scratchpad 路徑, 目前結果) → 工具呼叫清單；依序呼叫後回 STUB-DONE。"""
+    def f(r):
+        res = turn_results(r); cs = fn(sp_of(r), res)
+        return {"tool": cs[len(res)][0], "input": cs[len(res)][1]} if len(res) < len(cs) else {"text": "STUB-DONE"}
+    return f
+def res(c): return turn_results(c.reqs[-1]) if c.reqs else []
+def show(rs): return "；".join("%s→is_error=%s %s" % (n, e, one(t, 170)) for n, e, t, _ in rs) or "沒有工具結果"
+def wr(p, s="NEW"): return ("write", {"path": p, "content": s})
+ENVCMD = ("bash", {"command": 'echo "SP=[$OMMD_SCRATCHPAD_DIR]"'})
+def hooks(d): return {"hooks": {ev: [{"matcher": "*", "hooks": [{"type": "command", "command": "cat >> %s/%s.log; echo >> %s/%s.log" % (d, ev, d, ev)}]}] for ev in ("PreToolUse", "Stop")}}
+def hook(c, ev): return [json.loads(l) for l in cat("%s/%s.log" % (c.d, ev)).splitlines() if l.startswith("{")]
 
-scratch_of() { # $1 = session id -> 輸出 scratchpad 絕對路徑（root 已含 ommd-<uid> 層）
-  local sid="$1"
-  printf '%s/%s/%s/scratchpad\n' "$root" "$slug" "$sid"
-}
+class S(Case):
+    """root：OMMD_TMPDIR（None＝不設，用 /tmp）。"""
+    def __init__(self, tag, root="", **kw):
+        self.root = "/tmp" if root is None else root or "%s/%s/tmp" % (ROOT, tag)
+        env = dict(kw.pop("env", None) or {})
+        if root is not None: env["OMMD_TMPDIR"] = self.root
+        if root == "": os.makedirs(self.root)
+        super().__init__(tag, env=env, **kw)
+        self.n = 0
+    def again(self, tag):
+        """同一 HOME、同一 cwd 的下一個 tmux 會話。"""
+        c = copy.copy(self); c.tag = tag; REQS[tag] = REQS[self.tag]; return c
+    def start(self, *a):
+        self.tui(*a); return self.wait(PROMPT)
+    def say(self, t=20):
+        """送一則輸入，等 stub 回完這一輪。"""
+        self.n += 1; k = "GO-%d" % self.n; self.key(k); end = time.time() + t
+        while time.time() < end:
+            if self.reqs and k in json.dumps(self.reqs[-1]["req"]["messages"][-1]) + self.reqs[-1]["last"] or any(k in json.dumps(r["req"]["messages"]) for r in self.reqs[-1:]):
+                if self.screen().count("STUB-DONE") >= self.n: return True
+            time.sleep(.1)
+        return False
+    def quit(self):
+        self.key("/exit"); end = time.time() + 10
+        while time.time() < end:
+            if "dead" in self.tm("list-panes", "-t", self.tag, "-F", "#{?pane_dead,dead,live}"): return True
+            time.sleep(.1)
+        return False
+    def ids(self): return sorted(os.path.basename(p)[:-15] for p in glob.glob(self.home + "/.moda/sessions/*.messages.jsonl"))
 
-slug=$(printf '%s' "$SB" | sed 's/[^A-Za-z0-9]/-/g')
-root="/tmp/ommd-$(id -u)"
+def t12():
+    c = S("s1", root=None); base = "/tmp/%s/%s" % (UID, slug(c.proj)); ANSWER["s1"] = plan(lambda sp, r: [wr(sp + "/a.txt", "FROM-FIRST")])
+    up = c.start(); atstart = glob.glob(base + "/*/scratchpad"); ok = c.say(); a = sp_of(c.reqs[-1]) if c.reqs else None; ended = c.quit(); ids = c.ids()
+    want = "%s/%s/scratchpad" % (base, ids[0] if ids else "?")
+    check("1", up and ok and ended and len(ids) == 1 and atstart == [want] and a == want and mode(want) == "700" and mode("/tmp/" + UID) == "700",
+          "啟動後、輸入前已有 %s；逐字稿 id=%s；system prompt 路徑相同=%s；權限 scratchpad=%s、%s=%s" % (atstart, ids, a == want, mode(want), UID, mode("/tmp/" + UID)))
+    b = c.again("s2"); b.n = 0; ANSWER["s1"] = plan(lambda sp, r: [wr(sp + "/a.txt", "FROM-SECOND")])
+    b.start(); b.say(); sb = sp_of(b.reqs[-1]); b.quit(); ids2 = b.ids()
+    o = S("s3", root=None); o.proj = o.d + "/x_y.z 1"; os.makedirs(o.proj); o.start(); o.say(); so = sp_of(o.reqs[-1]) if o.reqs else None; o.quit()
+    check("2", len(ids2) == 2 and a != sb and {a, sb} == {"%s/%s/scratchpad" % (base, i) for i in ids2} and cat(a + "/a.txt") == "FROM-FIRST" and cat(sb + "/a.txt") == "FROM-SECOND"
+          and bool(so) and so.split("/")[3] == slug(o.proj) != slug(c.proj),
+          "同 cwd 兩個 session：id=%s；兩棵 scratchpad 的 a.txt 分別為 %s／%s；另一 cwd %s → slug %s" % ([i[:8] for i in ids2], cat(a + "/a.txt"), cat(sb + "/a.txt"), o.proj, so and so.split("/")[3]))
 
-echo "=== SA-197 scratchpad 驗收（重驗 bin=$BIN 沙盒=$SB slug=$slug）==="
+def t3():
+    c = S("c1"); ANSWER["c1"] = plan(lambda sp, r: [wr(sp + "/a.txt")]); c.run("-p", "GO-1"); p = pads(c.root)
+    i = S("c2"); i.start(); i.say(); i.quit(); q = pads(i.root)
+    check("3a", len(p) == 1 and cat(p[0] + "/a.txt") == "NEW" and len(q) == 1 and q[0].split("/")[-2] in i.ids(), "OMMD_TMPDIR=自訂目錄：-p 建立 %s（模型寫入 a.txt=%s）；互動建立 %s" % (p, cat(p[0] + "/a.txt") if p else "-", q))
+    bad = "/nonexistent-ro-%d" % os.getpid()
+    w = lambda s: [l for l in s.splitlines() if re.search(r"warning: scratchpad", l)]
+    n = S("c3", root=bad, project=hooks(ROOT + "/c3")); ANSWER["c3"] = plan(lambda sp, r: [ENVCMD]); n.run(*BYPASS, "-p", "GO-1")
+    hk = hook(n, "PreToolUse")
+    check("3b", n.rc == 0 and "STUB-DONE" in n.out and len(w(n.err)) == 1 and "panicked" not in n.err and not os.path.exists(bad) and "scratchpad" not in sysp(n.reqs[0]).lower() and sp_of(n.reqs[0]) is None and len(hk) == 1 and "scratchpad_dir" not in hk[0] and "SP=[]" in show(res(n)),
+          "OMMD_TMPDIR 不可寫（%s）-p：rc=%s、回覆正常=%s、警告 %d 次 %s；停用後 system prompt 無路徑=%s、hook 無欄位=%s、Bash 變數 %s" % (bad, n.rc, "STUB-DONE" in n.out, len(w(n.err)), w(n.err)[:1], sp_of(n.reqs[0]) is None, bool(hk) and "scratchpad_dir" not in hk[0], show(res(n))))
+    m = S("c4", root=bad); up = m.start(); a = m.say(); b = m.say(); s = m.screen(); k = len(re.findall(r"warning: scratchpad", s)); m.quit()
+    check("3c", up and a and b and k == 1 and "panicked" not in s, "同上，互動模式送兩則輸入：兩則都有回覆=%s；警告應為一次，實際 %d 次" % (a and b, k))
 
-# AC-197-01：Linux 下啟動互動 session，存在 scratchpad；stat %a 為 700；session-id 與 session 檔 id 一致
-out=$(drive_pty $'/exit')
-sid=$(latest_session_id)
-scratchpad=$(scratch_of "$sid")
-if [ -n "$sid" ] && [ -d "$scratchpad" ]; then
-  mode=$(stat -c %a "$scratchpad" 2>/dev/null || echo "n/a")
-  if [ "$mode" = "700" ]; then
-    ok 1 "scratchpad 存在、700、session-id=$sid 與 session 檔一致"
-  else
-    ng 1 "scratchpad 存在但權限=$mode（預期 700）；session-id=$sid"
-  fi
-else
-  ng 1 "未建立 scratchpad（$scratchpad）；session-id=$sid（session 檔 $( [ -n "$sid" ] && echo 存在 || echo 缺失）)"
-fi
+def t4():
+    c = S("p1"); out = c.d + "/other.txt"
+    put(out, "ORIG")
+    ANSWER["p1"] = plan(lambda sp, r: [wr(sp + "/a.txt", "one"), ("edit", {"path": sp + "/a.txt", "old_string": "one", "new_string": "two"}), ("read", {"path": sp + "/a.txt"})])
+    c.start("--permission-mode", "manual"); ok = c.say(); r1 = res(c); sp = sp_of(c.reqs[-1]); s1 = c.screen()
+    ANSWER["p1"] = plan(lambda sp, r: [wr(out)])
+    c.n += 1; c.key("GO-2"); asked = c.wait(ASK, 10); c.key("n"); c.wait(r"STUB-DONE[\s\S]*STUB-DONE", 10); r2 = res(c); c.quit()
+    check("4", ok and len(r1) == 3 and not any(x[1] for x in r1) and cat(sp + "/a.txt") == "two" and not re.search(ASK, s1) and asked and len(r2) == 1 and r2[0][1] and cat(out) == "ORIG",
+          "manual 互動：scratchpad 內 write／edit／read 不詢問（出現詢問=%s，a.txt=%s）%s ‖ 改成 cwd 外非 scratchpad 路徑：出現詢問=%s，答 n 後 %s，檔案=%s" % (bool(re.search(ASK, s1)), cat(sp + "/a.txt"), show(r1), asked, show(r2), cat(out)))
+    q = S("p2"); o2 = q.d + "/other.txt"; ANSWER["p2"] = plan(lambda sp, r: [wr(sp + "/a.txt"), wr(o2)]); q.run("-p", "GO-1"); r3 = res(q)
+    check("4b", len(r3) == 2 and not r3[0][1] and r3[1][1] and not os.path.exists(o2), "-p 預設權限：scratchpad 內／外 write：%s；外部檔存在=%s" % (show(r3), os.path.exists(o2)))
+    e = S("p3"); o3 = e.d + "/esc.txt"; ANSWER["p3"] = plan(lambda sp, r: [wr(sp + "/../../../../../esc.txt")]); e.run("-p", "GO-1"); r4 = res(e)
+    check("4c", len(r4) == 1 and r4[0][1] and not os.path.exists(o3), "-p 預設權限，路徑以 scratchpad 開頭再用 .. 離開（%s，實際位置 %s）應依現行權限拒絕：%s；外部檔被建立=%s" % ((r4[0][3] or {}).get("path", "") if r4 else "", o3, show(r4), os.path.exists(o3)))
 
-# AC-197-02：同一 cwd 連續兩個 session → session-id 不同、互不覆蓋；不同 cwd → slug 不同
-out_a=$(drive_pty $'/exit'); sid_a=$(latest_session_id)
-out_b=$(drive_pty $'/exit'); sid_b=$(latest_session_id)
-scr_a=$(scratch_of "$sid_a"); scr_b=$(scratch_of "$sid_b")
-if [ -n "$sid_a" ] && [ -n "$sid_b" ] && [ "$sid_a" != "$sid_b" ]; then
-  if [ -d "$scr_a" ] && [ -d "$scr_b" ] && [ "$scr_a" != "$scr_b" ]; then
-    ok 2 "連續兩 session id 不同（$sid_a / $sid_b）、scratchpad 互不覆蓋"
-  else
-    ng 2 "session id 不同但 scratchpad 未分別建立（$scr_a / $scr_b）"
-  fi
-else
-  ng 2 "連續兩 session id 相同或缺失（$sid_a / $sid_b）"
-fi
-slug2=$(printf '%s' "/tmp" | sed 's/[^A-Za-z0-9]/-/g')
-if [ "$slug" != "$slug2" ]; then ok 2b "不同 cwd 產生不同 slug（$slug vs $slug2）"; else ng 2b "不同 cwd slug 相同"; fi
+def tfr():
+    d = S("f1", project={"permissions": {"deny": ["Write"]}}); ANSWER["f1"] = plan(lambda sp, r: [wr(sp + "/a.txt")]); d.run("-p", "GO-1")
+    info("FR02", "deny 規則 Write 優先於豁免：" + show(res(d)))
+    p = S("f2"); ANSWER["f2"] = plan(lambda sp, r: [wr(sp + "/a.txt"), wr(p.proj + "/b.txt")]); p.run("--permission-mode", "plan", "-p", "GO-1")
+    info("FR02", "plan 模式寫入 scratchpad（OQ-1 裁決：放行）與專案：%s；a.txt=%s" % (show(res(p)), [cat(x + "/a.txt") for x in pads(p.root)]))
+    b = S("f3", project={"permissions": {"blockWritesOutsideWorkingDirectories": True, "blockReadsOutsideWorkingDirectories": True}}); ANSWER["f3"] = plan(lambda sp, r: [wr(sp + "/a.txt"), ("read", {"path": sp + "/a.txt"})]); b.run(*BYPASS, "-p", "GO-1")
+    info("FR02", "REQ-172 兩個 block 鍵開啟時存取 scratchpad（FR-197-02：應豁免）：" + show(res(b)))
 
-# AC-197-03：OMMD_TMPDIR 自定義 → 建於該目錄；不可寫 → 啟動正常、stderr 警告、無 panic
-custom=$(mktemp -d 2>/dev/null || echo "/tmp/ommd-sa197-custom")
-export OMMD_TMPDIR="$custom"
-out_custom=$(drive_pty $'/exit')
-unset OMMD_TMPDIR
-sid_c=$(latest_session_id)
-scr_c=$(scratch_of "$sid_c")
-# 修正：實際樹為 $custom/ommd-<uid>/<slug>/<sid>/scratchpad
-scr_c_real="$custom/ommd-$(id -u)/$slug/$sid_c/scratchpad"
-if [ -n "$sid_c" ] && [ -d "$scr_c_real" ]; then
-  ok 3 "OMMD_TMPDIR=$custom 下建立 scratchpad（$scr_c_real）"
-else
-  ng 3 "OMMD_TMPDIR=$custom 下未建立 scratchpad（session-id=$sid_c；樹下內容：$(find "$custom" -maxdepth 4 2>/dev/null | tr '\n' ' ')）"
-fi
-# 不可寫根目錄
-ro="/nonexistent-ro-ommd-sa197-$$"
-export OMMD_TMPDIR="$ro"
-out_ro=$(drive_pty $'/exit' 2>&1); rc_ro=$?
-unset OMMD_TMPDIR
-if [ "$rc_ro" -eq 0 ] && printf '%s\n' "$out_ro" | grep -qiE "warning|scratchpad|失敗|降級"; then
-  ok 3b "不可寫 OMMD_TMPDIR：啟動正常並有警告（exit=$rc_ro）"
-else
-  ng 3b "不可寫 OMMD_TMPDIR：未觀察到降級警告（exit=$rc_ro）"
-fi
+def t5():
+    rows, ok = [], True
+    for tag, tui in (("h1", 0), ("h2", 1)):
+        c = S(tag, project=hooks(ROOT + "/" + tag)); ANSWER[tag] = plan(lambda sp, r: [ENVCMD])
+        if tui: c.start(*BYPASS); c.say(); time.sleep(.5); c.quit()
+        else: c.run(*BYPASS, "-p", "GO-1")
+        sp = sp_of(c.reqs[-1]); pre, st, r = hook(c, "PreToolUse"), hook(c, "Stop"), res(c)
+        g = bool(sp) and os.path.isdir(sp) and pads(c.root) == [sp] and [h.get("scratchpad_dir") for h in pre] == [sp] and bool(st) and all(h.get("scratchpad_dir") == sp for h in st) and len(r) == 1 and "SP=[%s]" % sp in r[0][2]
+        ok &= g; rows.append("%s：PreToolUse=%s、Stop=%s、Bash %s、目錄存在=%s" % ("互動" if tui else "-p", [h.get("scratchpad_dir") for h in pre], [h.get("scratchpad_dir") == sp for h in st], show(r), bool(sp) and os.path.isdir(sp)))
+    check("5", ok, " ‖ ".join(rows))
 
-# AC-197-04：fake model 驅動，模型對 scratchpad 內路徑 Write/Edit → 不出現權限提示；cwd 外非 scratchpad → 提示或拒絕
-skip 4 "需既有 fake model 測試基建且模型端點正常才能觸發工具呼叫（本端點 HTTP 402，不可觸達）"
+def t6():
+    c = S("r1", claude_user={"cleanupPeriodDays": 1}); c.start(); c.say(); a = sp_of(c.reqs[-1]); e1 = c.quit(); b = c.again("r2"); b.n = 0; b.start(); b.say(); sb = sp_of(b.reqs[-1]); e2 = b.quit()
+    check("6a", e1 and e2 and os.path.isdir(a) and os.path.isdir(sb), "兩個互動 session 以 /exit 結束後 scratchpad 仍存在=%s、%s" % (os.path.isdir(a), os.path.isdir(sb)))
+    ia, ib = a.split("/")[-2], sb.split("/")[-2]; sd = c.home + "/.moda/sessions/"
+    j = json.load(open(sd + ia + ".json")); old = int(time.time()) - 5 * 86400; j.update(last_used_unix=old, created_unix=old); put(sd + ia + ".json", j); put(a + "/k.txt", "x"); put(sb + "/k.txt", "x")
+    c.run("session", "list")
+    end = time.time() + 5
+    while time.time() < end and os.path.exists(sd + ia + ".messages.jsonl"): time.sleep(.1)
+    swept = not os.path.exists(sd + ia + ".json") and not os.path.exists(sd + ia + ".messages.jsonl"); kept = os.path.exists(sd + ib + ".messages.jsonl")
+    check("6b", swept and not os.path.exists(a), "session A 超過保留期（cleanupPeriodDays=1），由 ommd 的 REQ-176 清理刪除逐字稿=%s；A 的 scratchpad 應一併消失，仍存在=%s（內容 %s）" % (swept, os.path.exists(a), os.listdir(a) if os.path.isdir(a) else "-"))
+    check("6c", swept and kept and cat(sb + "/k.txt") == "x", "A 的逐字稿刪除後，session B 的逐字稿=%s、scratchpad 檔案=%s（未誤刪）" % (kept, cat(sb + "/k.txt")))
+    if not (os.path.realpath(c.home) + "/").startswith(os.path.realpath(SB) + "/"): print("HOME 不在沙盒內，停止"); os._exit(2)
+    c.run("purge", c.proj, "-y"); info("6", "ommd purge <專案> -y：rc=%s %s；B 的逐字稿仍在=%s、scratchpad 仍在=%s" % (c.rc, one(c.out + c.err, 200), os.path.exists(sd + ib + ".messages.jsonl"), os.path.exists(sb)))
 
-# AC-197-05：假 hook 印出 stdin；PreToolUse 含 scratchpad_dir 且路徑存在；Bash 子程序 OMMD_SCRATCHPAD_DIR 輸出同一路徑
-skip 5 "需假 hook 基建且模型端點正常（本端點 HTTP 402，不可觸達）"
+def t7():
+    def one_case(tag, make):
+        c = S(tag); make(c); ANSWER[tag] = plan(lambda sp, r: [ENVCMD]); c.run(*BYPASS, "-p", "GO-1"); return c
+    v = ROOT + "/victim"; os.makedirs(v)
+    c = one_case("l1", lambda c: os.symlink(v, c.root + "/" + UID)); warn = [l for l in c.err.splitlines() if "warning: scratchpad" in l]; made = [os.path.relpath(p, v) for p in glob.glob(v + "/*/*/scratchpad")]
+    check("7", c.rc == 0 and "STUB-DONE" in c.out and len(warn) == 1 and not os.listdir(v) and sp_of(c.reqs[0]) is None and "SP=[]" in show(res(c)),
+          "OMMD_TMPDIR/%s 是指向 victim/ 的 symlink：rc=%s、警告=%s、在 victim/ 內建立=%s、system prompt 路徑=%s、Bash %s" % (UID, c.rc, warn, made, sp_of(c.reqs[0]), show(res(c))))
+    f = one_case("l2", lambda c: put(c.root + "/" + UID, "FILE")); warn = [l for l in f.err.splitlines() if "warning: scratchpad" in l]
+    info("7", "對照：%s 是一般檔案 → rc=%s、警告=%s、system prompt 路徑=%s、檔案不變=%s" % (UID, f.rc, warn, sp_of(f.reqs[0]), cat(f.root + "/" + UID) == "FILE"))
 
-# AC-197-06：互動 session 正常退出後 scratchpad 仍存在；手動刪除 session 資料後 scratchpad 一併消失；不誤刪其他 session
-out_ret=$(drive_pty $'/exit'); sid_ret=$(latest_session_id)
-scr_ret=$(scratch_of "$sid_ret")
-if [ -d "$scr_ret" ]; then
-  ok 6 "session 正常退出後 scratchpad 仍存在（$scr_ret）"
-else
-  ng 6 "session 退出後 scratchpad 已不存在（$scr_ret）"
-fi
+def t8():
+    c = S("d1", env={"OMMD_DEBUG": "1"}); up = c.start("--append-system-prompt", "QA-APPEND-TEXT"); s0 = c.screen(); ok = c.say(); c.quit(); p = pads(c.root); y = sysp(c.reqs[-1]) if c.reqs else ""
+    i = [y.find(x) for x in (p[0] if p else "?", "do not place deliverables", "QA-APPEND-TEXT")]
+    n = S("d2"); n.start(); q = n.screen(); n.quit()
+    check("8", up and ok and len(p) == 1 and p[0] in s0.replace("\n", "") and min(i) >= 0 and "scratchpad" not in q, "OMMD_DEBUG=1 啟動輸出含絕對路徑=%s（未設時不輸出=%s）；system prompt 含路徑、「do not place deliverables」、--append-system-prompt 文字的位置=%s；段落：%s" % (bool(p) and p[0] in s0.replace("\n", ""), "scratchpad" not in q, i, one(y[y.find("Scratchpad:"):], 330)))
 
-# AC-197-07：預先以其他 uid 或手工建立 ommd-<uid> 為 symlink → 警告且不跟隨、不使用、session 繼續（scratchpad 停用）
-linkroot="/tmp/ommd-sa197-linkroot-$$"
-ln -sfn "$root" "$linkroot" 2>/dev/null
-out_link=$(drive_pty $'/exit')
-rm -f "$linkroot"
-if printf '%s\n' "$out_link" | grep -qiE "warning|symlink|降級|不跟隨"; then
-  ok 7 "symlink ommd-<uid>：出現警告且不跟隨、session 繼續"
-else
-  ng 7 "symlink ommd-<uid>：未觀察到拒絕跟隨的警告"
-fi
+def t9():
+    c = S("e1"); c.run("--help"); h = c.out; sec = h[h.find("SESSION SCRATCHPAD"):][:2200] if "SESSION SCRATCHPAD" in h else ""
+    need = {"OMMD_TMPDIR": "OMMD_TMPDIR" in sec, "路徑規則": "<session-id>/scratchpad" in sec, "生命週期（隨 session 清除）": bool(re.search(r"Lifecycle:[\s\S]*cleared together with\s+session data", sec))}
+    check("9", c.rc == 0 and all(need.values()), "--help 的 SESSION SCRATCHPAD 段：%s" % need)
+    info("9", "FR-197-10 另要求的說明：交付物寫回專案=%s、bare 下模型不會自動知道路徑=%s；--bare 段：%s" % (bool(re.search(r"deliverable", sec, re.I)), bool(re.search(r"does not|not (automatically )?know|unaware", sec[sec.find("--bare"):])), one(sec[sec.find("- `--bare`"):], 260)))
 
-# AC-197-08：OMMD_DEBUG=1 輸出含 scratchpad 絕對路徑；system prompt 含路徑與「勿放交付物」；--append-system-prompt 並存
-export OMMD_DEBUG=1
-out_dbg=$(drive_pty $'/exit')
-unset OMMD_DEBUG
-sid_dbg=$(latest_session_id)
-scr_dbg=$(scratch_of "$sid_dbg")
-if printf '%s\n' "$out_dbg" | grep -qF "$scr_dbg"; then
-  ok 8 "OMMD_DEBUG 輸出含 scratchpad 絕對路徑（$scr_dbg）"
-else
-  ng 8 "OMMD_DEBUG 輸出未含 scratchpad 路徑（session-id=$sid_dbg）"
-fi
+def t11():
+    rows, ok = [], True
+    for tag, tui in (("b1", 0), ("b2", 1)):
+        c = S(tag, project=hooks(ROOT + "/" + tag), env={"OMMD_DEBUG": "1"}); fromenv = lambda r: re.search(r"SP=\[(.*?)\]", r[0][2]).group(1) if r else ""
+        ANSWER[tag] = plan(lambda sp, r: [ENVCMD, wr(fromenv(r) + "/a.txt")])
+        a = ("--bare", "--permission-mode", "manual")
+        if tui:
+            c.start(*a); c.key("GO-1"); c.wait(ASK, 10); c.key("y"); c.wait("STUB-DONE", 10); scr = c.screen(); asks = len(re.findall(ASK, scr)); time.sleep(.5); c.quit()
+        else:
+            put(c.proj + "/.claude/settings.json", dict(hooks(c.d), permissions={"allow": ["Bash(echo:*)", "Bash"]})); c.run(*a, "-p", "GO-1"); scr, asks = c.err, 1
+        p = pads(c.root); r = res(c); y = sysp(c.reqs[0]) if c.reqs else "scratchpad"; pre = [h.get("scratchpad_dir") for h in hook(c, "PreToolUse")]
+        g = len(p) == 1 and len(r) == 2 and "SP=[%s]" % p[0] in r[0][2] and not r[1][1] and asks == 1 and cat(p[0] + "/a.txt") == "NEW" and pre == [p[0]] * 2 and "scratchpad" not in y.lower() and len(y) > 200 and p[0] in scr.replace("\n", "")
+        ok &= g; rows.append("%s：目錄=%s、%s、詢問次數=%d（只有 bash）、hook scratchpad_dir=%s、debug 印出路徑=%s、system prompt（%d 字）含 scratchpad 字樣=%s" % ("互動" if tui else "-p", p, show(r), asks if tui else 0, [x == (p or [0])[0] for x in pre], bool(p) and p[0] in scr.replace("\n", ""), len(y), "scratchpad" in y.lower()))
+    check("11", ok, "--bare " + " ‖ ".join(rows))
 
-# AC-197-09：ommd --help（或文件）可找到 OMMD_TMPDIR 與 scratchpad 生命週期說明
-out_help=$(timeout 60 "$BIN" --help </dev/null 2>&1 | head -300)
-if printf '%s\n' "$out_help" | grep -qiE "OMMD_TMPDIR|scratchpad"; then
-  ok 9 "--help 含 OMMD_TMPDIR／scratchpad 說明"
-else
-  ng 9 "--help 不含 OMMD_TMPDIR／scratchpad 生命週期說明"
-fi
-
-# AC-197-10：Windows 路徑 %TEMP%\ommd\<hash16>\<session-id>\scratchpad；Linux 環境不可直接測
-skip 10 "Windows 條件：Linux 沙盒不可直接測試；依 REQ 改為實作報告附路徑單元測試（hash 穩定性、分隔符）"
-
-# AC-197-11：bare 模式（--bare）：建立 scratchpad、OMMD_SCRATCHPAD_DIR 注入、hook 照帶、system prompt 不含說明段
-out_bare_flag=$(timeout 60 "$BIN" --bare </dev/null 2>&1 | head -5) || true
-if printf '%s\n' "$out_bare_flag" | grep -qiE "未知旗標|no such|unrecognised|invalid"; then
-  ng 11 "--bare 旗標不存在（CLI 未提供），bare 模式無法驗證"
-else
-  # bare 機制照常：以 OMMD_DEBUG=1 --bare 確認 debug 仍輸出 scratchpad 路徑（目錄/環境/hook 欄位照常，僅省略 prompt notice）
-  export OMMD_DEBUG=1
-  out_bare_dbg=$(drive_pty $'/exit')
-  unset OMMD_DEBUG
-  sid_bare=$(latest_session_id)
-  scr_bare=$(scratch_of "$sid_bare")
-  if [ -n "$sid_bare" ] && [ -d "$scr_bare" ] && printf '%s\n' "$out_bare_dbg" | grep -qF "$scr_bare"; then
-    ok 11 "--bare：旗標存在、機制照常（debug 輸出 scratchpad 路徑、session 建立 scratchpad）、system prompt 省略說明段（見 --help 說明）"
-  else
-    bare_exists="否"; [ -d "$scr_bare" ] && bare_exists="是"
-    ng 11 "--bare：旗標存在但機制未觀察到（session-id=$sid_bare scratchpad=$scr_bare 存在=$bare_exists）"
-  fi
-fi
-
-echo "=== 結束（fail=$fail）==="
-exit $fail
+par([t12, t3, t4, tfr, t5, t6, t7, t8, t9, t11], 4)
+print("SKIP 10 Windows 路徑：Linux 無法執行；REQ 允許以實作報告與路徑單元測試代替，見驗收段", flush=True)
+finish()
+PY

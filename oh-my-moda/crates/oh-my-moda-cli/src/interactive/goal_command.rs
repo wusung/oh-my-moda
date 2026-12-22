@@ -10,8 +10,7 @@ use oh_my_moda_agent::goal::{
     GOAL_MAX_CONDITION_CHARS,
 };
 use oh_my_moda_config::hooks_gate::HooksGate;
-use oh_my_moda_cli::render;
-use std::io::{self, Write};
+use oh_my_moda_cli::{bottom_bar, render, statusline};
 
 /// REQ-091: handle `/goal` (set / show / clear) on the live agent.
 ///
@@ -115,33 +114,23 @@ pub fn goal_status(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> Option<St
     })
 }
 
-/// REQ-207 FR-207-04/14：固定底部區的輸入提示符與狀態列（TTY 時每輪印一次；非 TTY 不印，回傳 None）。
-/// 由上到下：進度列、上分隔線、輸入列 `> `、下分隔線、底部狀態列；游標停在輸入列提示符後。
+/// REQ-207 FR-207-04/14：顯示提示框（固定底部區，放不下時逐行輸出）；非 TTY 不印。
 /// 從 `interactive.rs` 拆出，同樣為了函式長度與單檔行數上限。
-pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>) -> Option<String> {
+pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>) {
     if !render::interactive() {
-        return None;
+        return;
+    }
+    if bottom_bar::prepare() {
+        super::bar_input::keep_typed_ahead();
     }
     let (agents, mode) = { let g = agent.lock().unwrap(); (g.subagent_manager.list_subagents().len(), g.plan_mode.get()) };
-    // REQ-076（SA-096）：觸發 statusLine 命令執行，並把最近一次輸出印在分隔線上方；不干擾輸入列。
-    oh_my_moda_cli::statusline::before_prompt(&agent.lock().unwrap());
-    oh_my_moda_cli::statusline::enter_prompt();
+    // REQ-076（SA-096）：觸發 statusLine 命令執行，並更新狀態列。
+    statusline::before_prompt(&agent.lock().unwrap());
+    statusline::enter_prompt();
     let base = render::fixed_bottom_status(mode, agents);
     let status = match goal_status(agent) {
         Some(gs) => format!("{base}  {gs}"),
         None => base,
     };
-    let cols = crossterm::terminal::size()
-        .ok()
-        .map(|(c, _)| c)
-        .filter(|c| *c > 0)
-        .unwrap_or(80)
-        .max(20) as usize;
-    let divider = "─".repeat(cols);
-    let prompt = render::input_prompt(name);
-    // 固定底部區（REQ-207 FR-207-14）：進度列（idle 空行）+ 上分隔線 + 輸入列。
-    // 下分隔線與狀態列由 interactive.rs 在讀到輸入後補印，避免游標/換行錯位。
-    print!("\r\x1b[2K\n\r\x1b[2K\n{divider}\n{prompt}");
-    let _ = io::stdout().flush();
-    Some(status)
+    bottom_bar::show_prompt(render::input_prompt(name), status);
 }

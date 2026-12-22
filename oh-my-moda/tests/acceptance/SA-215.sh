@@ -1,37 +1,56 @@
 #!/usr/bin/env bash
-# 驗收腳本 SA-215（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-213-agents-file.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
+# 驗收腳本 SA-215（REQ：docs/requirements/sa/REQ-213-agents-file.md，AC-213-01～04）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。約 5 秒。
+# 2026-12-23 改寫：原腳本沒有模型端點，#1、#4 在送出前就以 no API key configured 結束；改用 qa_lib 的 127.0.0.1 stub＋假 HOME。
+# 原 #1、#4 只看 rc=0，旗標完全沒作用也會通過；加驗「代理確實載入」：`agent-prompt --json` 列出的登記清單含該定義，不給 --agents 時不含。
+# 定義含 prompt 欄位沿用 PM 2026-12-18 判定；AC 條文的字面範例（缺 prompt／description）列 INFO。C1～C3 為對照。
+set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
+SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-215 <<'PY'
+import sys
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+DEF = {"name": "test-agent", "description": "a test agent", "prompt": "QA-AGENT-PROMPT"}
+DIR = {"name": "direct", "description": "direct agent", "prompt": "QA-DIRECT-PROMPT"}
+def errs(c): return [l for l in c.err.splitlines() if "rror" in l]
+def registry(c, *a):
+    c.run(*a, "agent-prompt", "--json")
+    try: return {x["name"]: x for x in json.loads(c.out)}
+    except ValueError: return {}
+def loaded(reg, d): return all(reg.get(d["name"], {}).get(k) == v for k, v in d.items())
+def printed(c, *a):
+    """--print 正常：rc=0、stdout 是模型回應、恰好一則請求且帶使用者輸入。"""
+    c.run(*a, "--print", "QA-TEST"); return c.rc == 0 and c.out.strip() == "STUB-DONE" and len(c.reqs) == 1 and "QA-TEST" in c.reqs[0]["last"]
 
-AGENTS_DIR="${SB}/agents-sa215"; rm -rf "$AGENTS_DIR"; mkdir -p "$AGENTS_DIR"
-# 現行實作將代理類型反序列化為含 `prompt` 欄位的 AgentType，故有效定義須含 prompt（REQ-213 AC-213-01「有效自定義代理定義」）。
-printf '[{"name":"test-agent","description":"a test agent","prompt":"You are a test agent."}]' > "$AGENTS_DIR/valid.json"
-printf '{ invalid' > "$AGENTS_DIR/invalid.json"
+def ac1():
+    c = Case("a"); f = c.d + "/valid.json"; put(f, [DEF]); a = ("--agents-file", "--agents", f)
+    p = printed(c, *a); rc = c.rc; reg = registry(c, *a)
+    check("1", p and loaded(reg, DEF), "AC-213-01 合法檔案：--print rc=%s、回應正常=%s；登記清單含該定義=%s（%s）" % (rc, p, loaded(reg, DEF), sorted(reg)))
+def bad(i, name, body, rx, title):
+    c = Case(name); f = c.d + "/f.json"
+    if body is not None: put(f, body)
+    c.run("--agents-file", "--agents", f, "--print", "QA-TEST")
+    check(i, c.rc != 0 and re.search(rx, c.err, re.I) and not c.reqs, "%s：rc=%s、請求 %d 則、%s" % (title, c.rc, len(c.reqs), errs(c)))
+def ac4():
+    c = Case("d"); a = ("--agents", json.dumps([DIR])); p = printed(c, *a); rc = c.rc; reg = registry(c, *a)
+    check("4", p and loaded(reg, DIR), "AC-213-04 JSON 字串：--print rc=%s、回應正常=%s；登記清單含該定義=%s（%s）" % (rc, p, loaded(reg, DIR), sorted(reg)))
+def ctl():
+    c = Case("e"); reg = registry(c)
+    check("C1", bool(reg) and "test-agent" not in reg and "direct" not in reg, "對照（不給 --agents）：登記清單只有內建 %s" % sorted(reg))
+    c = Case("f"); f = c.d + "/valid.json"; put(f, [DEF]); c.run("--agents", f, "--print", "x")
+    check("C2", c.rc != 0 and "Invalid JSON" in c.err and not c.reqs, "對照（給檔案路徑但不加 --agents-file）：當成 JSON 字串而失敗，rc=%s、%s" % (c.rc, errs(c)))
+    c = Case("g"); c.run("--agents-file", "--agents", json.dumps([DIR]), "--print", "x")
+    check("C3", c.rc != 0 and "Failed to read agents file" in c.err and not c.reqs, "對照（JSON 字串加 --agents-file）：當成路徑而失敗，rc=%s、%s" % (c.rc, errs(c)))
+def notes():
+    for i, d in (("AC-213-01", {"name": "test-agent", "description": "a test agent"}), ("AC-213-04", {"name": "direct"})):
+        c = Case("l" + i[-1]); c.run("--agents", json.dumps([d]), "--print", "x")
+        info("L", "%s 條文的字面範例 %s：rc=%s、%s" % (i, json.dumps([d]), c.rc, errs(c)))
+    c = Case("u"); a = ("--agents", json.dumps([DEF])); c.run(*a, "--agent", "test-agent", "--print", "x")
+    u1 = "QA-AGENT-PROMPT" in json.dumps([r["req"] for r in c.reqs])
+    c = Case("v", script([("Agent", {"description": "d", "prompt": "QA-SUB", "subagent_type": "test-agent"})])); c.run(*a, "--permission-mode", "bypassPermissions", "--print", "x")
+    info("U", "FR-213-05（非 AC）載入後能否使用：-p --agent test-agent 的請求含該 prompt=%s；Agent 工具 subagent_type=test-agent → %s" % (u1, one([b.get("content") for b in c.results], 220)))
 
-# AC-213-01：--agents-file 指向合法 JSON 檔案，--print 正常執行
-out=$(timeout 60 "$BIN" --agents-file --agents "$AGENTS_DIR/valid.json" --print "test" </dev/null 2>&1); rc=$?
-if [ "$rc" -eq 0 ]; then ok 1 "--agents-file 指向合法檔案，--print 正常執行（rc=0）"; else ng 1 "--agents-file 合法檔案失敗（rc=$rc）"; printf '%s\n' "$out" | head -20; fi
-
-# AC-213-02：指定不存在檔案路徑，應顯示明確錯誤訊息
-out=$(timeout 60 "$BIN" --agents-file --agents "$AGENTS_DIR/no-such.json" --print "test" </dev/null 2>&1); rc=$?
-if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qi 'no such file or directory'; then
-  ok 2 "不存在檔案顯示明確錯誤（rc=$rc）"
-else
-  ng 2 "不存在檔案未顯示明確錯誤（rc=$rc）"; printf '%s\n' "$out" | head -20
-fi
-
-# AC-213-03：檔案含無效 JSON，應顯示 JSON 解析錯誤
-out=$(timeout 60 "$BIN" --agents-file --agents "$AGENTS_DIR/invalid.json" --print "test" </dev/null 2>&1); rc=$?
-if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qiE 'JSON|parse|invalid'; then
-  ok 3 "無效 JSON 顯示解析錯誤（rc=$rc）"
-else
-  ng 3 "無效 JSON 未顯示解析錯誤（rc=$rc）"; printf '%s\n' "$out" | head -20
-fi
-
-# AC-213-04：未指定 --agents-file 但提供 --agents JSON 字串，仍能直接載入
-out=$(timeout 60 "$BIN" --agents '[{"name":"direct","description":"direct agent","prompt":"direct."}]' --print "test" </dev/null 2>&1); rc=$?
-if [ "$rc" -eq 0 ]; then ok 4 "未 --agents-file 時 --agents JSON 字串直接載入（rc=0）"; else ng 4 "--agents JSON 字串直接載入失敗（rc=$rc）"; printf '%s\n' "$out" | head -20; fi
-
-exit $fail
+par([ac1, lambda: bad("2", "b", None, r"Failed to read agents file .*no such file or directory", "AC-213-02 檔案不存在"),
+     lambda: bad("3", "c", "{ invalid", r"Invalid JSON for --agents: .*line \d+ column \d+", "AC-213-03 無效 JSON"), ac4, ctl, notes], 4)
+finish()
+PY

@@ -1,4 +1,4 @@
-use super::config::scope_location;
+use super::config::{scope_location, OLD_FILE_LABEL};
 use super::health::check;
 use super::server_message::render_health;
 use anyhow::{bail, Result};
@@ -11,7 +11,11 @@ pub(crate) async fn run(name: String) -> Result<()> {
         bail!("找不到 MCP 伺服器 '{}'（請先用 'ommd mcp add' 新增，或確認名稱與 scope 是否正確）", name);
     };
     println!("MCP 伺服器：{}", name);
-    println!("  檔案：{}", scope_location(*scope, &cwd));
+    if cfg.from_old_file {
+        println!("  檔案：{}", OLD_FILE_LABEL);
+    } else {
+        println!("  檔案：{}", scope_location(*scope, &cwd));
+    }
     println!("  範圍：{}", scope.as_str());
     println!("  傳輸：{}", cfg.transport);
     if cfg.transport == "stdio" {
