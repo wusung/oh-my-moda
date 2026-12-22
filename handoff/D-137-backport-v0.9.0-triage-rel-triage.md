@@ -33,7 +33,7 @@ v0.9.0 的 `hide_and_log` 只有兩個參數（名稱、URL），沒有 `serverC
 - `config.rs` 會自動合併，但兩線差異大，請以編譯與測試確認 `local_store` 的可見性和 `notice` 變數都正確。
 
 ## 請 rel-triage 執行
-1. 確認 PM 已把 D-137 列入 v0.9.0、v0.10.0 的出版計畫。
+1. 出版計畫分兩次加（rel-triage 2026-12-22 更正）：#629 合入後，PM 只加 `D-137@0.10.0`；`D-137@0.9.0` 等 rel-triage 通知 backport 已封存才加。太早加，v0.9.0 會因 `session_load.rs` 衝突而出版失敗，連帶擋住 D-128。
 2. `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh D-137 0.9.0`，基底應為 v0.9.0 最新的 rc。
 3. 派一個 rel-swe（人選由你決定）在該 worktree 套用 #629 並照上面解衝突，然後 seal，進下一個 v0.9.0 rc。
 4. v0.10.0 以 `--plan-picks` 核對有挑到 D-137；沒挑到或有衝突再登記 backport。
