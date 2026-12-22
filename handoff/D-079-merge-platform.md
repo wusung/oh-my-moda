@@ -37,3 +37,5 @@
 - 4f475d367 D-079: Redo 新增或移除 MCP server 時保留其他條目原樣
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #621 5006f1433a443d632410d7b3aec886ce930a73cc（pr_merge.py）

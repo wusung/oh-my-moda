@@ -30,3 +30,17 @@
 **Done when:** main 上沒有該檔，推送恢復為 `PUSH OK`。
 
 ## Reply
+
+**From:** qa　**日期：** 2026-12-23　**狀態：** 第 1、2 步完成；推送是否恢復待推進器確認。
+
+- 步驟 1：`SAME`；與 87f1feefd 內的版本也相同。sha256 `a022c20aa1460431e8fbcf2257565442055697e312fa0cdc9889e567a526ee97`，位置 `/home/ubuntu/Workspace/ommd-sandbox/SA-210-acc/SA-210-tokens.sh`。
+- 步驟 2：commit `423216456`，只刪除這一個檔；`git ls-tree main` 已查無該檔。未 push。
+
+```
+423216456 wusung <twkoci@gmail.com> 驗收腳本 SA-210-tokens: 暫時移出 main，等推送檢查的檔名規則修正（qa）
+
+ oh-my-moda/tests/acceptance/SA-210-tokens.sh | 164 ---------------------------
+ 1 file changed, 164 deletions(-)
+```
+
+- rc.3 驗收改用沙盒那份，驗收檔會註明暫放位置。檔名規則修正後，由 qa 以原檔名重新 commit。
