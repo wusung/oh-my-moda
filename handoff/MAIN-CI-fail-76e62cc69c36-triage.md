@@ -50,3 +50,5 @@
 - 推進器之後若為 6e494b44b、f5af2e850 產生新單，一律併到本單。
 - `MAIN-CI-fail-2a608aca697d`、`MAIN-CI-fail-6f33dcb113b2` 已確認是同一個 `loop_.rs` lint 失敗，隨本單結案。
 - 結案條件：PR 合入後，main 的 push run lint 與 build-test 都是 success。
+
+**結案：**（triage 2026-12-23 04:03）PR #649 合入 main（31c96b9da）。`CI PASS 51153845626`：lint、build-test、scripts-e2e、fmt、deps、windows-build 皆 success。

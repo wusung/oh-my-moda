@@ -18,3 +18,5 @@
 - **與 PR #627 無關：** 超標由 PR #605 帶入（1170 行）；#627 反而少 1 行，成為 1169 行。
 - **單上「相對基準是新失敗」不成立：** 合併前的 main 已有同一項 lint 失敗，見 /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-76e62cc69c36-triage.md
 - **結案條件：** 修正合入後，main 的 push run lint 為 success，本單同時結案。
+
+**結案：**（triage 2026-12-23 04:03）PR #649 合入 main（31c96b9da），`CI PASS 51153845626`，lint success。
