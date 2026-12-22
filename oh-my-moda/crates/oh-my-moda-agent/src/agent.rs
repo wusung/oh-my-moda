@@ -182,8 +182,15 @@ fn get_tools_by_names(
 
 impl Agent {
     /// REQ-197-03：設定 bare 模式（不注入 scratchpad 說明段）。
+    /// REQ-015 FR-015-04：bare 模式另載入 `--add-dir` 目錄的 CLAUDE.md／AGENTS.md。
     pub fn with_bare(mut self, bare: bool) -> Self {
         self.bare = bare;
+        if bare {
+            let extra = crate::claude_md::load_add_dirs(oh_my_moda_config::add_dir::cli_dirs());
+            extra.warnings.iter().for_each(|w| eprintln!("{w}"));
+            let blocks: Vec<String> = self.claude_md_content.take().into_iter().chain(extra.block).collect();
+            self.claude_md_content = (!blocks.is_empty()).then(|| blocks.join("\n\n"));
+        }
         self
     }
 
