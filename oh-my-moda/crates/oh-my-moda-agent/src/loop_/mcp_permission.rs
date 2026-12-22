@@ -9,6 +9,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::any::Any;
+use oh_my_moda_config::permission_rules::RuleDecision;
+use oh_my_moda_config::settings::Settings;
 
 // ---------- FR-266 / AC-266-01：參數級 deny 規則阻擋符合條件的 mcp 呼叫 ----------
 
@@ -69,8 +71,8 @@ struct McpCountingTool {
 
 #[async_trait]
 impl Tool for McpCountingTool {
-    fn name(&self) -> &'static str { "mcp" }
-    fn description(&self) -> &'static str { "Counts mcp invocations" }
+    fn name(&self) -> String { "mcp".to_string() }
+    fn description(&self) -> String { "Counts mcp invocations".to_string() }
     fn input_schema(&self) -> Value {
         json!({ "type": "object", "properties": { "operation": { "type": "string" }, "server_name": { "type": "string" }, "tool_name": { "type": "string" }, "tool_args": { "type": "object" } }, "required": ["operation"] })
     }
@@ -79,6 +81,30 @@ impl Tool for McpCountingTool {
         Ok(json!({ "ok": true }))
     }
     fn as_any(&self) -> &(dyn Any + 'static) { self }
+}
+
+// SA-305：個別 mcp__<server>__<tool> 與通用 mcp 工具的參數級規則判定。
+// 回傳規則決策（未含 accept-program 閘門，由呼叫端再套用 accepted_program_gate::apply）。
+pub(super) fn mcp_rule_decision(
+    tool_name: &str,
+    tool_args: &Value,
+    settings: &Settings,
+) -> RuleDecision {
+    let allow = &settings.permissions.allow;
+    let ask = &settings.permissions.ask;
+    let deny = &settings.permissions.deny;
+    if tool_name == "mcp" {
+        // 通用 mcp 工具：從參數取得 server/tool，套用參數級規則（SA-117 / SA-272）。
+        oh_my_moda_config::permission_rules::evaluate_mcp_for_tool_args(allow, ask, deny, tool_args)
+    } else if let Some(rest) = tool_name.strip_prefix("mcp__") {
+        // 個別 mcp__<server>__<tool> 工具：server/tool 已編碼在名稱中，套用參數級規則（SA-272 不退步）。
+        let mut segs = rest.splitn(2, "__");
+        let server = segs.next().unwrap_or("");
+        let tool = segs.next().unwrap_or("");
+        oh_my_moda_config::permission_rules::evaluate_mcp_rules(allow, ask, deny, server, tool, tool_args)
+    } else {
+        RuleDecision::Unmatched
+    }
 }
 
 #[tokio::test]

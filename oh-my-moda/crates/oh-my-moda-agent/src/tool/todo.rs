@@ -64,12 +64,12 @@ impl TodoWrite {
 
 #[async_trait]
 impl Tool for TodoWrite {
-    fn name(&self) -> &'static str {
-        "todowrite"
+    fn name(&self) -> String {
+        "todowrite".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Create, list, mark complete, or remove todo items for the current session (REQ-241)."
+    fn description(&self) -> String {
+        "Create, list, mark complete, or remove todo items for the current session (REQ-241).".to_string()
     }
 
     /// 僅維護會話待辦，無檔案／外部副作用，Manual 模式免逐次權限詢問（D-095，對標 Claude Code TodoWrite）。

@@ -14,12 +14,12 @@ impl WebFetchTool {
 
 #[async_trait]
 impl Tool for WebFetchTool {
-    fn name(&self) -> &'static str {
-        "webfetch"
+    fn name(&self) -> String {
+        "webfetch".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Download content from a URL. Prefer over bash curl/wget for web requests."
+    fn description(&self) -> String {
+        "Download content from a URL. Prefer over bash curl/wget for web requests.".to_string()
     }
 
     fn input_schema(&self) -> Value {

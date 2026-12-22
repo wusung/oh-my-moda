@@ -139,9 +139,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
-        let strict_mcp_config = args.strict_mcp_config;
-        let print_plan_mode = print_agent.plan_mode.clone();
+        let strict_mcp_config = args.strict_mcp_config; let print_plan_mode = print_agent.plan_mode.clone();
         register_effective_tools(&mut print_agent, &effective_tools, &print_settings, print_plan_mode, &mcp_config, strict_mcp_config, false);
+        crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, false).await;
         configure_agent_forwarding(&mut print_agent, args.forward_subagent_text); crate::tools::remove_denied_tools(&mut print_agent); // REQ-013
         attach_history(&mut print_agent, active_session, false);
         if output_format != "text" {

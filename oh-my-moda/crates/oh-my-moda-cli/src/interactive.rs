@@ -93,7 +93,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         agent.register_tool(GrepTool::new());
         agent.register_tool(WebFetchTool::new());
     }
-    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config, strict_mcp_config, args.restricted));
+    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
     agent.prompt_suggestions = args.prompt_suggestions;
     display_welcome_screen(&current_dir, &model_name, agent.generate_suggestions(""));
     // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)

@@ -16,12 +16,12 @@ impl EditTool {
 
 #[async_trait]
 impl Tool for EditTool {
-    fn name(&self) -> &'static str {
-        "edit"
+    fn name(&self) -> String {
+        "edit".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Replace a specific string in a file with another string. Prefer over bash sed for precise text replacement."
+    fn description(&self) -> String {
+        "Replace a specific string in a file with another string. Prefer over bash sed for precise text replacement.".to_string()
     }
 
     fn input_schema(&self) -> Value {

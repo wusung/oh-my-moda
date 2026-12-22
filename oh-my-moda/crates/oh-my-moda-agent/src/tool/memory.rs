@@ -321,12 +321,12 @@ impl MemoryTool {
 
 #[async_trait]
 impl Tool for MemoryTool {
-    fn name(&self) -> &'static str {
-        "memory"
+    fn name(&self) -> String {
+        "memory".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Persist key decisions from the current conversation as a memory file in the project's memory directory, and update the MEMORY.md index."
+    fn description(&self) -> String {
+        "Persist key decisions from the current conversation as a memory file in the project's memory directory, and update the MEMORY.md index.".to_string()
     }
 
     fn input_schema(&self) -> Value {

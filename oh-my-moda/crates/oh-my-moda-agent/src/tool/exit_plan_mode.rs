@@ -108,12 +108,12 @@ impl ExitPlanMode {
 
 #[async_trait]
 impl super::Tool for ExitPlanMode {
-    fn name(&self) -> &'static str {
-        "ExitPlanMode"
+    fn name(&self) -> String {
+        "ExitPlanMode".to_string()
     }
 
-    fn description(&self) -> &'static str {
-        "Exit plan mode: submit your plan for approval. After approval, the session will switch to the selected permission mode."
+    fn description(&self) -> String {
+        "Exit plan mode: submit your plan for approval. After approval, the session will switch to the selected permission mode.".to_string()
     }
 
     fn input_schema(&self) -> Value {
