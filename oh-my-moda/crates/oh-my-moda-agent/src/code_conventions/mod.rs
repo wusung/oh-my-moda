@@ -9,8 +9,6 @@
 //! 偵測結果不明確時回傳 `Unknown`，由呼叫端決定是否詢問使用者，而不臆測
 //! （FR-242-03，AC-242-03 的不確定處理）。
 
-use std::collections::HashMap;
-
 /// 縮排樣式。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum IndentationStyle {
@@ -80,141 +78,13 @@ impl CodeConventions {
     }
 }
 
-/// 偵測 `content` 的縮排樣式。
-///
-/// 逐行檢查非空行的前導空白：以 tab 開頭歸類為 tab 縮排，以空白開頭則記錄
-/// 空白數；取出現次數最多的空白數作為縮排寬度。無任何縮排行或樣式不一致
-/// 時回傳 `Unknown`。
-pub fn detect_indentation(content: &str) -> IndentationStyle {
-    let mut space_counts: HashMap<usize, usize> = HashMap::new();
-    let mut tab_lines = 0usize;
-    let mut indented_lines = 0usize;
-
-    for line in content.lines() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let leading = leading_whitespace(line);
-        match leading {
-            LeadingWhitespace::Tabs(n) => {
-                tab_lines += n;
-                indented_lines += 1;
-            }
-            LeadingWhitespace::Spaces(n) => {
-                if n > 0 {
-                    *space_counts.entry(n).or_insert(0) += 1;
-                    indented_lines += 1;
-                }
-            }
-            LeadingWhitespace::None => {}
-        }
-    }
-
-    if indented_lines == 0 {
-        return IndentationStyle::Unknown;
-    }
-
-    // tab 縮排行佔多數時以 tab 為主。
-    if tab_lines > 0 && tab_lines >= space_counts.values().sum::<usize>() {
-        return IndentationStyle::Tabs;
-    }
-
-    // 取空白數眾數；若無空白縮排行則 Unknown。
-    let (width, _) = space_counts
-        .iter()
-        .max_by_key(|&(_, &count)| count)
-        .map(|(&w, &c)| (w, c))
-        .unwrap_or((0, 0));
-    if width == 0 {
-        return IndentationStyle::Unknown;
-    }
-    IndentationStyle::Spaces(width)
-}
-
-/// 偵測 `content` 中函式定義的命名慣例。
-///
-/// 比對 `fn <name>(` 形式的函式定義，依名稱型別分類並取出現次數最多者。無
-/// 函式定義或慣例不一致時回傳 `Unknown`。
-pub fn detect_function_naming(content: &str) -> NamingConvention {
-    let re = regex::Regex::new(r"fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(").expect("function regex should compile");
-    let mut counts: HashMap<NamingConvention, usize> = HashMap::new();
-    for cap in re.captures_iter(content) {
-        let name = &cap[1];
-        let convention = classify_name(name);
-        *counts.entry(convention).or_insert(0) += 1;
-    }
-    if counts.is_empty() {
-        return NamingConvention::Unknown;
-    }
-    let (convention, _) = counts
-        .iter()
-        .max_by_key(|&(_, &count)| count)
-        .map(|(c, &n)| (c.clone(), n))
-        .unwrap();
-    convention
-}
-
-/// 前導空白的型別與長度。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LeadingWhitespace {
-    Spaces(usize),
-    Tabs(usize),
-    None,
-}
-
-fn leading_whitespace(line: &str) -> LeadingWhitespace {
-    let mut spaces = 0usize;
-    let mut tabs = 0usize;
-    for ch in line.chars() {
-        match ch {
-            ' ' => spaces += 1,
-            '\t' => tabs += 1,
-            _ => break,
-        }
-    }
-    match (spaces, tabs) {
-        (0, 0) => LeadingWhitespace::None,
-        (_, 0) => LeadingWhitespace::Spaces(spaces),
-        (0, _) => LeadingWhitespace::Tabs(tabs),
-        (s, t) => {
-            // 兩者皆有：取較長者為主導。
-            if s >= t {
-                LeadingWhitespace::Spaces(s)
-            } else {
-                LeadingWhitespace::Tabs(t)
-            }
-        }
-    }
-}
-
-/// 將單一識別名稱分類為命名慣例。
-///
-/// 單一小寫單字（例如 `multiply`）也是合法的 `snake_case`。
-fn classify_name(name: &str) -> NamingConvention {
-    let has_upper = name.chars().any(|c| c.is_uppercase());
-    let has_lower = name.chars().any(|c| c.is_lowercase());
-
-    if !has_upper && has_lower {
-        // 字母皆為小寫：視為 snake_case（單一單字亦然）。
-        // 含底線時，不允許以底線開頭/結尾，亦不允許連續底線。
-        if name.contains('_') {
-            let bytes = name.as_bytes();
-            if bytes[0] == b'_' || *bytes.last().unwrap() == b'_' || name.contains("__") {
-                return NamingConvention::Unknown;
-            }
-        }
-        return NamingConvention::SnakeCase;
-    }
-    if has_upper && has_lower {
-        if name.chars().next().map_or(false, |c| c.is_uppercase()) {
-            return NamingConvention::PascalCase;
-        }
-        return NamingConvention::CamelCase;
-    }
-    NamingConvention::Unknown
-}
-
+mod indentation;
+mod naming;
 pub mod prompt;
+mod votes;
+
+pub use indentation::detect_indentation;
+pub use naming::detect_function_naming;
 
 #[cfg(test)]
 mod tests;

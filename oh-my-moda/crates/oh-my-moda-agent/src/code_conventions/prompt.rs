@@ -4,7 +4,6 @@
 //! 偵測專案慣例並產生寫入系統提示的段落：遵循既有縮排／命名（FR-242-01）、
 //! 不自動格式化（FR-242-02）、不確定時先詢問使用者（FR-242-03）。
 
-use std::collections::HashMap;
 use std::fs;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -12,6 +11,9 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use super::indentation::indentation_votes;
+use super::naming::naming_votes as naming_votes_in;
+use super::votes::Votes;
 use super::{CodeConventions, IndentationStyle, NamingConvention};
 
 /// cwd 取樣的原始碼檔上限（NFR-242-01：避免偵測造成顯著延遲）。
@@ -72,32 +74,32 @@ pub fn sampled_source_files(cwd: &Path, limit: usize) -> Vec<PathBuf> {
     files
 }
 
-/// 從取樣檔彙總專案慣例（縮排／命名各取可偵測結果的眾數；全不可偵測則
-/// 回傳 `Unknown`，由呼叫端在提示中註明需先詢問使用者）。
+/// 從取樣檔彙總專案慣例：每個檔案一票，沒有證據的檔案不投票，檔案內部
+/// 分歧者投 `Unknown`；沒有足夠多數時回傳 `Unknown`，由呼叫端在提示中註明
+/// 需先詢問使用者。
 pub fn detect_project(cwd: &Path) -> CodeConventions {
-    let mut indent_counts: HashMap<IndentationStyle, usize> = HashMap::new();
-    let mut naming_counts: HashMap<NamingConvention, usize> = HashMap::new();
+    let mut indent_votes = Votes::default();
+    let mut naming_votes = Votes::default();
     for path in sampled_source_files(cwd, SAMPLE_FILE_LIMIT) {
         let content = match fs::read_to_string(&path) {
             Ok(content) => content,
             Err(_) => continue,
         };
-        let cc = CodeConventions::detect(&content);
-        *indent_counts.entry(cc.indentation).or_insert(0) += 1;
-        *naming_counts.entry(cc.naming).or_insert(0) += 1;
+        if let Some(style) = indentation_votes(&content).verdict(IndentationStyle::Unknown) {
+            indent_votes.add(style);
+        }
+        if let Some(convention) = naming_votes_in(&content).verdict(NamingConvention::Unknown) {
+            naming_votes.add(convention);
+        }
     }
     CodeConventions {
-        indentation: top_key(indent_counts).unwrap_or(IndentationStyle::Unknown),
-        naming: top_key(naming_counts).unwrap_or(NamingConvention::Unknown),
+        indentation: indent_votes
+            .verdict(IndentationStyle::Unknown)
+            .unwrap_or(IndentationStyle::Unknown),
+        naming: naming_votes
+            .verdict(NamingConvention::Unknown)
+            .unwrap_or(NamingConvention::Unknown),
     }
-}
-
-/// 回傳出現次數最多的鍵；空時回傳 None。
-fn top_key<K: Eq + std::hash::Hash + Clone>(counts: HashMap<K, usize>) -> Option<K> {
-    counts
-        .into_iter()
-        .max_by_key(|(_, count)| *count)
-        .map(|(key, _)| key)
 }
 
 fn is_source_file(path: &Path) -> bool {
