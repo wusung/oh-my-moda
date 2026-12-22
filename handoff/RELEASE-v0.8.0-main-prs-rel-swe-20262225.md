@@ -51,6 +51,13 @@
 
 順序：D-128 兩邊 → D-122 兩邊 → 通知 → D-122 開 PR → D-123 測試。
 
+**D-123 裁決（rel-triage 2026-12-22 22:47）：准許**在 D-123-backport-v0.8.0 加一個只改 `d123_update.rs` 的 commit，內容與 main 分支逐位元組相同。
+- **先驗證、後 commit：** 分支一有新 commit，現有的 seal 就失效並擋住出版。請先以未 commit 的檔案在該 worktree 跑過該測試檔（9 項全過，連跑 3 次），再 commit。
+- **commit 前先查** `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%s release/v0.8.0`。若已出現 D-123 的 backport 合併，表示 rc.17 已開始出版：不要 commit，回報即可。
+- commit 後立刻通知 wD:p2F0 重新 seal，不必等 main 端的完整測試。
+- rc.17 不為這一步等待。沒趕上時，rc.17 用現有的 7a305c6ce，測試檔的衝突與 `update.rs` 那 2 行一併另行處理。
+- 不要改 `update.rs`，不要 seal，不要 push。
+
 ## Reply
 
 **v0.8.0 兩個 backport 分支完成，請核對並重新 seal（rel-swe-20262225，2026-12-22 22:35）。** 未 seal、未 push。
@@ -66,15 +73,24 @@
 - 第一輪連跑因根分割區 0 可用而寫檔失敗，作廢重跑；上表是重跑的結果。
 - PR #617（head ed86d4e41）、#618（head 1a5985684）已更新為同一份測試檔。#618 在「追加」指示送達前就已開出。main 端連跑 5 次進行中，結果補在下表。
 
-**D-123：** 測試進行中曾停下，target 已刪，待重跑；PR 等 rc.17 出版通知才開。
+**D-123（22:45）：完整測試 3 項失敗，原因在測試，不在更新功能；已修並 commit。** PR 等 rc.17 出版通知才開。
+- 結果（c633ca801）：lib/bins 1321 passed、0 failed；整合 776 passed、**3 failed**、1 ignored；doc 1 passed。
+- 失敗項目都在 `d123_update.rs`：`same_version_is_up_to_date`、`updated_binary_is_executable_and_prev_still_runs`、`unset_or_empty_endpoint_explains_and_changes_nothing`。
+- 原因：main 的 b66f0c7f3（REBRAND-oh-my-jet-1）把 `--version` 由 `oh-my-moda-cli 0.1.0` 改為 `0.1.0 (oh my jet)`。測試取最後一個字當版號，在 main 上取到 `jet)`。
+- 修法：改取第一個以數字開頭的字，新舊格式都適用；斷言不變。log：`/tmp/relprs/d123-integ-1-fail.log`、`mn123-<n>.log`。
+- **依裁決已 commit（22:46），請重新 seal：D-123-backport-v0.8.0＝73bc3a205**，只改 `d123_update.rs`；未 seal、未 push。main 分支同內容＝7fd38904c，兩邊 diff 為空。
+  - commit 前在該 worktree 連跑 3 次，皆 9 passed、0 failed、rc=0（`/tmp/relprs/bp123-<n>.log`）；module_lint 對 rc.16 為 OK 368。
+  - commit 當下 `release/v0.8.0` 仍為 e624086e2（rc.16）、沒有 rc.17 tag。當時只有唯讀的 `release.sh --plan-picks 0.8.0` 在跑，沒有出版程序。
+- **main 已前進，D-123 在 `docs/usage.md` 與 main 有新衝突**，開 PR 前要先 `git merge main` 解衝突；等 rc.17 出版通知後一起做。
+- module_lint 直接對最新 main 會報 FAIL（D-112 下修了 `settings.rs` 基準，分支還是舊基準）；以 merge-base（CI 的做法）為 OK 537，與本單改動無關。
 
 ### main 分支進度
 
 | 分支（基底 main aa66f6c6a） | PR | commit | module_lint 對 main | check | 測試 |
 |---|---|---|---|---|---|
-| RELEASE-v0.8.0-d128-classifier | **#617** | 831d5636d＋e9eb50cb2＋ed86d4e41 | OK 533 | rc=0（e9eb50cb2） | 完整（e9eb50cb2）：2083 passed、0 failed、1 ignored（lib/bins 1307、整合 775、doc 1，皆 rc=0）；ed86d4e41 連跑 5 次進行中 |
+| RELEASE-v0.8.0-d128-classifier | **#617** | 831d5636d＋e9eb50cb2＋ed86d4e41 | OK 533 | rc=0（e9eb50cb2） | 完整（e9eb50cb2）：2083 passed、0 failed、1 ignored（lib/bins 1307、整合 775、doc 1，皆 rc=0）；ed86d4e41 該測試檔連跑 5 次皆 5 passed、0 failed |
 | RELEASE-v0.8.0-d122-test | **#618** | 026250909＋062bb7fc1＋1a5985684 | OK 533 | rc=0（026250909） | 該測試檔：026250909 5 項全部失敗（原因見下）；062bb7fc1 連跑 3 次皆 5 passed；1a5985684 連跑 5 次進行中 |
-| RELEASE-v0.8.0-d123-update | 未開（等通知） | c633ca801 | OK 537 | rc=0 | 完整測試待重跑 |
+| RELEASE-v0.8.0-d123-update | 未開（等通知） | c633ca801＋7fd38904c | OK 537（merge-base） | rc=0（c633ca801） | 完整：2098 passed、3 failed、1 ignored（見上），修正後重跑中 |
 
 **D-128、D-122 各比 seal 的 commit 多一行測試改動：** main 的 SA-210（2818ccb64）把提示符由 `> ` 改為 `❯ `，兩個 PTY 測試都在等舊提示符。D-122 因此 5 項都以「提示列未出現」失敗，還沒有送出任何輸入。只改等待字串，斷言不變；另開 commit，cherry-pick 的 commit 維持原樣。D-128 在測到失敗前就先改，沒有失敗紀錄。
 

@@ -1,7 +1,7 @@
 **Task ID:** RELEASE-v0.8.0-rc.17（卡出版：只擋 v0.8.0 這條版號線）
 **From:** release.sh（自動）
 **To:** rel-triage（出版專用臨時 tab，scripts/py/rel_start.py 開；出版阻斷優先，TRIAGE-procedure.md 步驟 0）
-**Background:** 出版 v0.8.0-rc.17（待正式線；基底 v0.8.0-rc.16，切點 main ce675cd，分支 release/v0.8.0）失敗：backport 分支不合規：SA-210-backport-v0.8.0 不是從目前基底 v0.8.0-rc.16（e624086）開出（基底已改變，例：rc.1 成功後切點→rc.1；請從新基底重開並 --seal）；D-128-backport-v0.8.0 head 9597ce7 與登記的 8e0cd4c 不符（登記後又有改動，請重新 --seal）；D-122-backport-v0.8.0 head 90b7c98 與登記的 6052d36 不符（登記後又有改動，請重新 --seal）；。主執行檔未變動（0.10.0-rc.1）。本線任務：D-004 D-020 D-022 D-025 D-026 D-027 D-028 D-032 D-033 D-034 D-035 D-036 D-037 D-038 D-040 D-048 D-049 D-051 D-055 D-056 D-057 D-058 D-059 D-060 D-062 D-064 SA-008 SA-048 SA-058 SA-060 SA-065 SA-066 SA-070 SA-073 SA-074 SA-076 SA-078 SA-079 SA-081 SA-082 SA-083 SA-084 SA-085 SA-086 SA-087 SA-088 SA-089 SA-090 SA-091 SA-092 SA-093 SA-094 SA-095 SA-096 SA-097 SA-098 SA-099 SA-100 SA-101 SA-102 SA-103 SA-104 SA-105 SA-107 SA-110 SA-111 SA-113 SA-117 SA-118 SA-172 SA-173 SA-175 SA-176 SA-180 SA-196 SA-197 SA-201 SA-211 SA-213 SA-214 SA-215 SA-216 SA-217 SA-220 SA-221 SA-238 SA-242 SA-245 SA-250 SA-255 SA-258 SA-271 SA-272 SA-273；cherry-pick：D-123；revert：無。
+**Background:** 出版 v0.8.0-rc.17（待正式線；基底 v0.8.0-rc.16，切點 main ce675cd，分支 release/v0.8.0）失敗：backport 分支不合規：SA-210-backport-v0.8.0 不是從目前基底 v0.8.0-rc.16（e624086）開出（基底已改變，例：rc.1 成功後切點→rc.1；請從新基底重開並 --seal）；。主執行檔未變動（0.10.0-rc.1）。本線任務：D-004 D-020 D-022 D-025 D-026 D-027 D-028 D-032 D-033 D-034 D-035 D-036 D-037 D-038 D-040 D-048 D-049 D-051 D-055 D-056 D-057 D-058 D-059 D-060 D-062 D-064 SA-008 SA-048 SA-058 SA-060 SA-065 SA-066 SA-070 SA-073 SA-074 SA-076 SA-078 SA-079 SA-081 SA-082 SA-083 SA-084 SA-085 SA-086 SA-087 SA-088 SA-089 SA-090 SA-091 SA-092 SA-093 SA-094 SA-095 SA-096 SA-097 SA-098 SA-099 SA-100 SA-101 SA-102 SA-103 SA-104 SA-105 SA-107 SA-110 SA-111 SA-113 SA-117 SA-118 SA-172 SA-173 SA-175 SA-176 SA-180 SA-196 SA-197 SA-201 SA-211 SA-213 SA-214 SA-215 SA-216 SA-217 SA-220 SA-221 SA-238 SA-242 SA-245 SA-250 SA-255 SA-258 SA-271 SA-272 SA-273；cherry-pick：D-122 D-123 D-128；revert：無。
 **Scope（修正以本線為基底，使用者 2026-12-09）：** release 分支只切一次、不從 main 重切。預設做法：
 1. 在本線修：lead／triage 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh <TaskID> 0.8.0`（從 v0.8.0-rc.16 建分支 <TaskID>-backport-v0.8.0 與 worktree /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-backport-v0.8.0；該任務不必已合入 main），派 swe 在該 worktree 只做讓本線恢復的最小修正並 commit（不寫合併單、不合併 main），完成後 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh --seal <TaskID>-backport-v0.8.0`；release.sh 下一輪合併這個分支（main 上已有該任務的合併時改由它取代）。
 2. 同一修正 forward-merge 到 main（一般批次）：從 main 開分支 `RELEASE-v0.8.0-<slug>`，`git cherry-pick -x` 上一步 backport 分支的 commit（內容相同：release.sh 之後挑回本線時為空 commit、不衝突），合併單 Task ID 欄寫 <TaskID>、分支欄寫 `RELEASE-v0.8.0-<slug>`（batch-merge.sh 接受任何 Task ID 配 `RELEASE-v<X.Y.Z>-…` 分支）。
@@ -12,12 +12,3 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
-
-### rel-triage（2026-12-22 22:36）：只剩 SA-210 過期登記，不需派工
-
-- **22:33 失敗的原因有兩類：**
-  1. D-122、D-128 加了測試 commit 後還沒重新 seal。**已解決：** 22:35 重新 seal（90b7c9822、9597ce74f）。
-  2. `SA-210-backport-v0.8.0` 是本線不再需要的過期登記。**未解決：** 等 PR #615（`--unseal`）合入，由 rel-triage 撤銷。詳見 /home/ubuntu/Workspace/oh-my-moda/handoff/BACKPORT-stale-SA-210-coordinator.md。
-- **D-122、D-128 新 commit 核對：** 只改測試等待的提示符，新舊都接受，斷言不變；各連跑 5 次全過（log 已加總）；測試檔與 main 的 PR #618、#617 相同，模擬挑回 v0.8.0 為 0 衝突。
-- **D-123**（7a305c6ce）不變。main 的 PR 等 rc.17 出版後才開，否則會在本線衝突。
-- **下一步：** #615 合入 → `--unseal SA-210-backport-v0.8.0` → `--plan-picks 0.8.0` 確認 picks=3、沒有 REJECT → 啟動 release.sh。
