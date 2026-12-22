@@ -2,9 +2,9 @@
 **PR:** #636 https://github.com/wusung/oh-my-moda/pull/636
 **分支：** D-116-swe-20262242
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-116-swe-20262242
-**Head：** 5c385806937c46c6b89d8ac91d916badf1209608
+**Head：** 2b89c04ea3a6ba9243b72735ac633fbd1bda6b92
 **標題：** D-116: 子程序不再繼承使用者的金鑰環境變數
-**開立：** task_pr.py 2026-12-23 00:36:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 03:43:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ommd 啟動的第三方子程序不再繼承使用者的金鑰環境變數。
@@ -32,6 +32,36 @@ ommd 啟動的第三方子程序不再繼承使用者的金鑰環境變數。
 ## 測試
 
 - 新增 `d116_subprocess_env.rs`：以假金鑰與本機 stub 逐一驗證六種子程序、MCP `env` 明確值，以及主行程仍用環境變數的金鑰送出模型請求。修正前 9 個失敗，修正後 10 個全過。
-- `cargo test --workspace --no-fail-fast`：2122 passed、0 failed、1 ignored。
+- 併入 main 後的結果見下節。
+
+## 本次更新：併入 main 解衝突
+
+- **原因**：PR 與 main 衝突。衝突只有 `oh-my-moda-hooks/src/hook.rs` 的 `use` 區塊：main 新增 `use failure::…`，本 PR 改了相鄰的 `SENSITIVE_ENV_VARS` 那行。兩邊都保留，沒有其他產品碼改動。
+- main 新增的 `Command::new` 都在測試檔，沒有新的第三方子程序需要處理。
+
+**main 目前無法編譯測試，本 PR 的 CI 預期會一起失敗。** `classifier/tests.rs:360` 有 E0308（#609 與 #611 合併後造成），`loop_.rs` 也超過 lint 基準；兩者都由 #649 修正，本 PR 不夾帶。#649 合入後，本分支需再併一次 main。
+
+本機驗證時暫時套用 #649 的那一行測試修正，commit 前已還原，**提交的內容本身在 #649 合入前編譯不過測試**：
+
+- `cargo check --workspace --tests`：通過。
+- 完整 `cargo test --workspace --no-fail-fast`（分兩組並行，doc test 另跑）：2278 passed、1 failed、2 ignored。`d116_subprocess_env` 10 個全過。
+- 失敗的是 `sa118_interrupt` 的 `second_sigint_ends_process_and_kills_interrupt_hook`（`left: None, right: Some(2)`），為已登記的高負載偶發（D-156）。單獨重跑該檔 12 次，每次 7 passed、0 failed；整組沒有再重跑。
+
+## 任務資訊
+
+- Task ID：D-116
+- 分支：D-116-swe-20262242
+- Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-116-swe-20262242
+
+```
+2b89c04ea D-116: 併入 main，解 hook.rs 的 use 區塊衝突
+5c3858069 D-116: 子程序不再繼承使用者的金鑰環境變數
+```
+
+## 驗收條件
+
+- 六種第三方子程序（Bash、hook、`statusLine`、stdio MCP、MCP 健康檢查、外掛安裝命令）都看不到清單內的金鑰變數，一般變數照常傳入。
+- MCP 伺服器 `env` 明確給的金鑰仍會傳入。
+- 主行程仍能用環境變數的金鑰送出模型請求。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

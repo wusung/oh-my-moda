@@ -59,3 +59,13 @@
 - **另須驗證：** `/goal` 評估期間與結束後，終端回顯正常，輸入框可再次使用。
 - **限制只適用 v0.10.0：** v0.11.0 驗收時這一段必須顯示進度列，並且可以中斷。
 - changelog：列為 v0.10.0 已知限制，已寫入 /home/ubuntu/Workspace/oh-my-moda/handoff/V0.8.0-changelog-notes-pm.md 。
+
+**步驟 1～4 完成（rel-triage 2026-12-23 03:16）：backport 已備妥（`295991131`），lead 可以開 PR。**
+- 核對結論見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-r2-prep-v0.10.0-rel-swe-20262245.md 。產品碼已定；另請 rel-swe 補一個「評估後可再送出訊息」的測試斷言，不擋開 PR。
+- `3448fba62` 併入 main 沒有文字衝突（03:12 模擬，未編譯）。
+- **開 PR 前要處理 lint：** main 的 `loop_.rs` 現為 1167 行，已超過基準 1166（修正單 /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-76e62cc69c36-verify-fail.md ，swe-20262257）。本輪再加 2 行，依目前 main 合併後為 1169。請等該修正合入後再併 main；若仍超標，把本輪加的分支移出 `loop_.rs`，不要調高基準。
+- 為此或因審查而改動時，請附 commit 通知 rel-triage，以便同步 backport。
+- **D-137 測試修正（432fe099e）暫不放行：** 它只有 2 行，會比本輪更早合入而多出只改測試的 rc.4。等本輪 PR 開出後再放行。
+- 步驟 6 等合入後由 rel-triage 執行。
+
+**更新（rel-triage 2026-12-23 03:17）：備妥的 commit 改為 `5595c6c62`（取代 `295991131`）。** 只多了測試斷言，產品碼相同；步驟 6 套用這個 commit。lead 已同意等 main 的 lint 修正合入後，由 swe-20262246 併 main、重測再開 PR。

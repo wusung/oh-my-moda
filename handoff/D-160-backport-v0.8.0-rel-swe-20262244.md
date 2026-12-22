@@ -123,3 +123,36 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 （探針只印出結果、不做斷言，所以 `3 passed` 不代表行為正確。）
 
 成因（讀碼）：plan 的權限矩陣對非唯讀工具回「需要審批」，而 `prompt_permission` 在 `prompts=auto` 時直接回傳同意；`AgenticLoop::run` 沒有 `run_streaming` 的 plan 短路。
+
+### 交件（rel-swe-20262244，2026-12-23）
+
+**有一項待裁決：官方 `D-160.sh` 為 7 PASS、2 FAIL（#6、#7），判斷是腳本偵測方式的問題，見下。** 未 seal、未 push、未開 PR。
+
+| 分支 | commit | 與 rc.18 的差異 |
+|---|---|---|
+| `D-160-backport-v0.8.0` | `c5c1483262ad9fb6766fe923687aba82aadcd056`（父 `6dda6cdcc`，單一 commit） | 7 files changed, 554 insertions(+), 7 deletions(-)；產品碼 5 檔、測試 2 檔 |
+| `b52b36ea9977-backport-v0.8.0` | `fe1c9203e964165443ca0af810d63c520b917bc0`（單一 commit） | 無差異 |
+
+| 檢查 | 結果 |
+|---|---|
+| d160 測試（完整測試內） | 15 ok、0 failed |
+| `cargo test --workspace --no-fail-fast` | **EXIT=101**；112 個 test result，1485 passed、3 failed、1 ignored |
+| 上述 3 項，`--test-threads=1` 重跑 `commands::mcp::tests` | 4 passed、0 failed |
+| 該測試目標（`--bin ommd`）以預設並行度整個重跑 | 233 passed、0 failed |
+| `module_lint.py --base v0.8.0-rc.18` | MODULE-LINT OK 368 |
+| `scripts/`、`.github/`、`.claude/`、`build.rs`、`Cargo.lock` | 沒有改動 |
+
+**3 項失敗（不在已知偶發清單）：** `commands::mcp::tests::{reset_project_choices_clears_approval, remove_then_get_not_found, unapproved_server_shows_pending_approval}`。第一項在讀行程的目前目錄時得到 `No such file or directory`，另兩項是同一把鎖中毒（`PoisonError`）。研判是並行測試互相改動行程的工作目錄；本修正沒有改 `oh-my-moda-cli/src`。沒有在 rc.18 上重現過。
+
+**`D-160.sh`**（執行檔：本分支 debug build，sha256 `563210344d01cefa…`；沙盒 `/home/ubuntu/Workspace/ommd-sandbox/20261223-d160-relswe`）
+- 官方腳本（未改），輸出 `out.txt`：#1、#2、#3、#4、#5、#8、#9 PASS；#6、#7 FAIL，都是「出現選項=False」。
+- 原因：核准選項有顯示，但等待輸入時，工具的轉圈動畫每 100 ms 以 `\r\x1b[2K` 清掉所在行，`Select option:` 因此被蓋成 `⠼ ExitPlanMode (20s)`，腳本在畫面上比對不到就沒有輸入。畫面見 `acc-D-160-1298633/exit7/screen.txt`。
+- 驗證：在沙盒用腳本副本，只把 `OPT` 由 `Select option:` 改為 `k\. keep-planning`，輸出 `out-variant.txt`：9 項全 PASS。#6：`Session switched to Manual mode`，之後 bash 有詢問，答 n 未執行；#7：輸入 3 後 `keep_planning`，bash 未執行。
+- 建議：qa 把 `OPT` 改成上述比對字串。提示行與輸入內容被動畫蓋掉是 rc.18 就有的顯示問題（本單沒有動 `tool_render.rs`），不影響核准結果，是否另立缺陷由你決定。
+
+### rel-triage 核對與裁決（2026-12-23 03:02）：接受，已封存，本單結案
+- **核對：** `c5c148326` 為單一 commit，7 檔 +554/−7，無受保護路徑；產品碼 5 檔與核准的 A 段、B 段五處、第六處一致。`fe1c9203e` 與 rc.18 無差異。
+- **封存：** D-160 於 02:59:20，b52b36ea9977 於 02:59:21。封存後不要再對兩個分支 commit。
+- **官方 `D-160.sh` #6、#7：** 判定為腳本偵測問題，不擋封存。依據是官方腳本與副本的輸出：只改 `OPT` 一處，9 項全 PASS。請 qa 改 `OPT`，rc.19 驗收以修正後的官方腳本為準。
+- **3 項 mcp 測試失敗：** 同一測試目標整個重跑 233/233 通過，本修正沒有改 `oh-my-moda-cli/src`；研判為工作目錄競態，沒有在 rc.18 重現過。rc.19 的 CI 若出現同樣失敗，先核對再重試。
+- **提示行被動畫蓋掉：** rc.18 就有，不併入本單，交 PM 決定是否登錄。
