@@ -7,8 +7,6 @@ use reqwest::Client;
 use serde_json::Value;
 use std::pin::Pin;
 
-mod messages;
-
 /// Parse the `tool_calls` array of a single chat-completion choice.
 ///
 /// Priority for each call's arguments:
@@ -101,7 +99,11 @@ impl Model for ModaModel {
             anyhow::anyhow!("no model configured: set OMMD_MODEL, settings model.name, or --model")
         })?;
 
-        let messages = messages::prompt_messages(prompt);
+        let mut messages = Vec::new();
+        messages.push(serde_json::json!({
+            "role": "user",
+            "content": prompt
+        }));
 
         // D-060：與 anthropic 路徑同一函式（明確設定 > 模型清單上限／context/2 > 32000）。
         let max_tokens =

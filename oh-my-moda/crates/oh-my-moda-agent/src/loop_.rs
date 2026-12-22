@@ -656,12 +656,16 @@ impl AgenticLoop {
                 openai_messages.push(json!(assistant_message));
             } else {
                 // Check if this is a tool result message with prefix
-                let (role, content) = crate::history::assistant_text::plain_role(
-                    &msg.text,
-                    i == 0 && self.system_prompt.is_some(),
-                );
-                let mut role = role;
-                let mut content = content;
+                let mut role = "user";  // Default to user role
+                let mut content = msg.text.clone();
+                if let Some(rest) = msg.text.strip_prefix(crate::history::TRUNCATION_MARKER_PREFIX) {
+                    // Truncation marker (REQ-010): surface as a system message, never as user/assistant
+                    role = "system";
+                    content = rest.to_string();
+                } else if i == 0 && self.system_prompt.is_some() {
+                    // First message is system prompt (only when self.system_prompt is set)
+                    role = "system";
+                }
                 let mut tool_call_id = None;
                 let mut is_error = false;
                 let sentinel = if let Some(stripped) = msg.text.strip_prefix("\x00TOOL_CALL_ERROR:") {
