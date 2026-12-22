@@ -681,7 +681,7 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 ### ommd import 子命令（SA-088 / REQ-068）
 
-> 已知限制：還沒有 `~/.ommd` 目錄時會寫入失敗，請先執行 `mkdir -p ~/.ommd`（SA-088）。
+> 已知限制：還沒有 `~/.ommd` 目錄時會寫入失敗，請先執行 `mkdir -p ~/.ommd`。v0.11.0 起會自動建立（SA-088）。
 
 `ommd import` 將外部組態（codex、gemini、cursor）匯入 ommd 設定（對應 REQ-068，AC-068-01～05）。
 
@@ -1727,6 +1727,18 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 
 （對應 D-033）
 
+### 模型端點重新導向到其他主機時不跟隨（D-115）
+
+適用於 v0.11.0 起（尚未出版）。
+
+模型端點把請求重新導向到其他主機或埠，或從 https 降為 http 時，ommd 會停止並報錯，不會把 API 金鑰與對話內容送過去，也不會重試。適用於模型請求、模型清單與 `--file` 下載。
+
+- 同一主機、同一埠的重新導向照常跟隨，最多 10 次。
+- 看到 `redirected to … not followed` 時，請確認新位址可信，再把端點直接設成該位址。
+- 端點請直接設成 `https://`。同一主機由 http（80）轉到 https（443）會跟隨，但部分請求會因此認證失敗。
+
+（對應 D-115）
+
 ### 模型請求自動重試（D-106）
 
 模型端點回報暫時性錯誤時，ommd 會等待後自動重試，預設最多 10 次。等待從 0.5 秒起每次加倍、32 秒封頂，再加上 0～25% 的隨機時間，10 次合計約 160～200 秒。
@@ -2281,6 +2293,8 @@ ommd plugin update repo                               # 重新 clone 並換版�
 
 ### 模型自行選用技能：技能清單（D-103 / REQ-291）
 
+適用於 v0.11.0 起（尚未出版）。
+
 模型會在系統提示中看到可用技能的名稱與描述，工作內容符合時自行以 `Skill` 工具載入，不必由你輸入 `/名稱`。互動模式、`-p` 與 subagent 都適用。
 
 清單包含使用者技能（`~/.claude/skills/`）、專案技能（`.claude/skills/`）、自訂命令（`.claude/commands/`）與外掛技能（名稱為 `外掛:技能`）。每個技能一列：
@@ -2535,6 +2549,7 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 - 工作目錄（目前目錄）內，以及 settings `permissions.additionalDirectories` 列出的目錄內：自動放行。
 - 範圍外：改為詢問核准，訊息為 `ommd requested permissions to write to <path>, but you haven't granted it yet.`。`-p` 沒有核准途徑，因此會拒絕。
 - 用 `../` 跳出工作目錄的路徑視為範圍外，無法解析的路徑也一樣。經由 symlink 指向外部的路徑原則上也視為範圍外，但目前部分經由 symlink 的寫入仍會放行（D-134）。
+- v0.11.0 起（尚未出版）改依 symlink 的實際指向判斷：指向範圍外時詢問核准，`-p` 拒絕；連結形成迴圈或路徑無法讀取時直接拒絕。Bash 檔案指令同樣適用，範圍也納入 `--add-dir` 與 `additionalDirectories`；引數含萬用字元時，除了 `rm *.log` 這類寫法，都會詢問核准。上方的注意事項仍然有效（D-135、D-140 尚未修正）。
 - 其他權限模式（`default`、`plan`、`auto`、`bypassPermissions`、`dontAsk`）與其他工具不受影響。
 
 ```json
@@ -2703,6 +2718,6 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 - 搭配 `--bare` 時，另外載入這些目錄的 `CLAUDE.md`、`AGENTS.md`（含 `.claude/` 下的同名檔）；沒有 `--bare` 時不載入。
 - `/permissions` 會分別列出來自 `--add-dir` 與 `additionalDirectories` 的目錄。
 
-已知限制：`acceptEdits` 對 Bash 檔案指令的自動放行仍只看目前目錄；`--background` 與 `--worktree` 併用時，相對路徑可能改以 worktree 解析，請用絕對路徑。
+已知限制：v0.11.0 以前，`acceptEdits` 對 Bash 檔案指令的自動放行只看目前目錄；`--background` 與 `--worktree` 併用時，相對路徑可能改以 worktree 解析，請用絕對路徑。
 
 （對應 SA-015）
