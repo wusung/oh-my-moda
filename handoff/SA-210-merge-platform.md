@@ -114,3 +114,5 @@ cf99b04e6 SA-210: 固定底部輸入區（捲動區域＋工作中可輸入）
 - （首輪 cf99b04e6 的結果，本次未重跑）`-p` 輸出與 0.9.0-rc.4 逐位元組相同。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #598 52033923e09bf1baea3c57c3e5db91460a40bc6b（pr_merge.py）

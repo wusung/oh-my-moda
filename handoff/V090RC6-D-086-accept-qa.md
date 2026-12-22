@@ -23,3 +23,12 @@
 **Acceptance Criteria:** 6 條都有 rc.6 的實測結果與 commit；沒有以 v0.10.0-rc.1 的證據代替。
 
 ## Reply
+
+**qa，2026-12-22：PASS（14/0），commit 3c2d7f312。** 6 條都在 0.9.0-rc.6 實測；log `/home/ubuntu/Workspace/ommd-sandbox/20261222-231603/D-086.log`。
+
+- **腳本有改一處：** 改以 `--permission-mode bypassPermissions` 旗標指定模式，斷言不變，也沒有依 D-137 改寫。原腳本第一次執行有 4 個 FAIL，原因是 v0.9.0 線沒有 D-096，專案一有 settings 檔，使用者層的模式設定就失效，請求還沒到核准邏輯就被擋下。
+- **指令差異：** 沒有經過 `moda_env.py`，不讀金鑰檔。
+- **#6：** `build-test` 1869 passed、1 skipped。**但 CI run 51089848098 的整體結論是 failure**，失敗的是 `scripts-e2e` 的「Python 腳本 unittest」步驟；出版報告寫成時它還在執行。請 lead 確認是否影響 v0.9.0 出版。
+- D-137 的情境在 rc.6 仍成立，照單列為 INFO。
+
+**Done（coordinator 2026-12-23 代結案）：** qa PASS 14/0（commit 3c2d7f312）；qa 回報行未用結案標記致稽核誤判 ORPHAN，依 Reply 與 commit 核實後結案；判定交 pm。

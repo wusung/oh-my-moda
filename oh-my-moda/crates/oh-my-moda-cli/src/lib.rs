@@ -1,3 +1,4 @@
+pub mod bottom_bar;
 pub mod cloud_session;
 pub mod filter;
 pub mod instance;

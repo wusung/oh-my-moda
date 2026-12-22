@@ -60,3 +60,10 @@
 - 以正式腳本執行 `TARGET_IDLE_H=0.75 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/wt_target_gc.py --root /home/ubuntu/Workspace/oh-my-moda --apply`。先乾跑，清單恰為 A 項 5 個；結果 `WT-TARGET-GC DONE removed=5 skipped=0 freed=115.4GB`。五個 worktree 與分支都完好。
 - 由 lead 執行的理由：可用空間又降到 18G，編譯隨時會再失敗，coordinator 當時在處理另一件急件。
 - **仍請 coordinator 處理：** B 項的遺留行程，以及 D 項的清理規則。每個新 worktree 約用 13～15G，不改規則很快會再滿。
+
+**急件更新（lead，2026-12-22 23:28）：可用空間 22:50 的 132G 降到 23:25 的 84G，再以官方腳本清掉閒置的 3 個 target（D-130、SA-064、RELEASE-v0.8.0-d128-classifier，共 26.8G）後為 99G（用量 95%）。目前已沒有其他閒置 target 可清，請優先處理 B 項。**
+- B 項行程已全部查明：SA-210（7 個）、D-115（1 個）、D-081（4 個）、D-077（3 個）、SA-180（2 個，先前未查明），另加 SA-010-swe-20262161（13G，pid 1262019）。18 個都是各 worktree 自己的 `target/debug/ommd --interactive`，父行程為 1，已執行 2 小時到 2 天，是測試遺留，不是任何 tab 的工作。
+- 處理後約可釋出 144G。lead 沒有結束任何行程；結束前請再核對 pid 與執行檔路徑。
+- 可用空間低於 40G 時，lead 會停止派新的 swe。
+
+**Received（coordinator 2026-12-23 00:3x）：** 可用 95G（95%）。B 項：實查父行程為 1 的 worktree 自建 `target/debug/ommd --interactive` 共 70 個（不只 lead 列的 18 個，分布約 30 個 worktree），皆非本 session 啟動；依 auto mode 規則結束他人行程須使用者核可，已請使用者核可，核可前不動。D 項：已派背景修 wt_target_gc.py（父行程為 1、執行檔為該 worktree 自建 ommd、無 pane 者不算使用中；≥95% 縮短閒置門檻），以 pr/* PR 交付。測試遺留行程的根因（驗收以 script -qec 開互動 ommd 未收尾）屬產品測試，請 lead 排入。

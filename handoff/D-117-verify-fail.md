@@ -38,3 +38,11 @@
 - 不要新增其他修改。若合併後測試失敗，只修合併造成的問題，並在 Reply 說明。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #603 與 main 衝突（head ae3fbfa955944a35212cf00b896fddf0d269b8df）
+**來源：** 推進器（pr_pump.py scan）：分支 `D-117-swe-20262209` 的 PR #603 與 main 衝突（head ae3fbfa955944a35212cf00b896fddf0d269b8df），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-117-swe-20262209 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-117-swe-20262209 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-117-swe-20262209 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-117` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷

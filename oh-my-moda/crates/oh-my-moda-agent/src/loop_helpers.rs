@@ -5,7 +5,8 @@ use std::io::IsTerminal;
 /// interactive session keeps ECHO enabled (D-018), so this normally returns
 /// false and the kernel echoes the y/n answer line naturally.
 pub(crate) fn stdin_echo_suspended() -> bool {
-    if !std::io::stdin().is_terminal() {
+    // SA-210：固定底部區在提示期間開啟 ECHO，答案已由終端回顯。
+    if !std::io::stdin().is_terminal() || oh_my_moda_ui::stdin_gate::prompt_hook_installed() {
         return false;
     }
     #[cfg(unix)]

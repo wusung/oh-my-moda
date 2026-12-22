@@ -20,6 +20,8 @@ ommd /forward-subagent 123e4567-e89b-12d3-a456-426614174000 "read /path/to/file"
 
 ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，以及改進的權限提示格式。
 
+> **安全提醒：回合進行中不要先輸入 `y` 或 `yes`。** 之後出現的核准詢問會把它當成答案，直接執行（D-149）。請等詢問顯示、看過內容後再回答。
+
 - `--allowed-tools <規則>...`：清單項目併入 `permissions.allow`，符合的工具呼叫不經詢問直接放行；未列出的工具依原本的權限模式處理。
 - `--disallowed-tools <規則>...`：清單項目併入 `permissions.deny`，deny 優先於 allow。詳細用法見「--allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）」。
 - 權限提示現在會顯示工具的易讀名稱與參數摘要，例如：
@@ -431,6 +433,9 @@ ommd --agents '[{"name":"doc-reader","description":"只讀文件並摘要","prom
 - 不認得的名稱會略過，並在 stderr 印一次警告。清單裡沒有任何可用的名稱時，子代理沒有工具可用，不會退回全部工具。
 - 模型呼叫清單外的工具時不會執行，子代理會收到錯誤結果並繼續回合。
 - 主會話的工具不受影響。
+- `fs` 與 `Bash` 也能寫檔。唯讀的類型除了不列 `Edit`、`Write`，也不要列這兩個工具。
+
+v0.10.0 與更早的版本不會依 `tools` 限制工具，子代理仍可使用全部工具。需要禁止某些工具時，請用 `permissions.deny` 規則。禁止寫入時，除了 `Edit`、`Write`，還要 deny `fs` 與 `Bash`（D-148）。
 
 （對應 D-084）
 
@@ -447,12 +452,18 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 
 其他工具（例如 Bash 與寫入檔案）仍依權限模式與規則判定。
 
-- `permissions.deny` 與 `permissions.ask` 規則仍優先：命中 deny 一律拒絕；命中 ask 會詢問，沒有人可回答時拒絕。
+- `permissions.deny` 與 `permissions.ask` 規則仍優先：命中 deny 一律拒絕，例外見下方「已知限制」；命中 ask 會詢問，沒有人可回答時拒絕。
 - `dontAsk` 模式不變：沒有命中 allow 規則的工具仍會被拒絕。
 
-已知限制：v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
+已知限制：
 
-（對應 D-095）
+- v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
+- 以 deny 限制讀取時，只 deny `Read` 不夠，還要 deny `fs`、`Grep`；Bash 命令也能讀檔。指定路徑的規則目前不可靠，機密檔請移出 ommd 讀得到的位置（D-148）。
+- `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
+- deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
+- deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
+
+（對應 D-095、D-144）
 
 ### --no-chrome 選項（SA-058 / REQ-058）
 
@@ -537,7 +548,7 @@ ommd --config ./config.yaml -p "hello"
 
 > **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
 >
-> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1。
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。
 
 v0.8.0-rc.17 起，ommd 預設不提供自動更新（D-123）：
 
@@ -631,7 +642,7 @@ ommd auth logout                                    # 清除
 > - 要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter。
 > - 若已誤存，執行 `ommd auth logout`。
 >
-> 受影響版本：v0.9.0-rc.5～6、v0.10.0-rc.1。
+> 受影響版本：v0.9.0-rc.5～6、v0.10.0-rc.1～2。
 
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
@@ -1689,7 +1700,7 @@ ls ~/.claude/usage-data/report-*.html
 
 > **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
 >
-> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1。
+> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。
 
 v0.8.0-rc.17 起，未設定 `OMMD_UPDATE_ENDPOINT` 時，`ommd update`／`ommd upgrade` 只顯示下載說明，結束碼 1；設定後才會下載並顯示進度。詳見前方「ommd update / ommd upgrade 指令（SA-092）」。
 
@@ -2091,11 +2102,11 @@ ommd --permission-mode bypassPermissions -p "..."
 
 ```bash
 ommd -p --permission-mode plan "重構這個模組"          # 只規劃、不寫檔
-ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本
+ommd -p --permission-mode auto "整理測試"               # 由權限分類器判定；只適合含 D-128 修正的版本，v0.10.0-rc.1～2 除外（D-125）
 ```
 
 - 不建議使用 `acceptEdits` 與 `accept`，見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
-- 只有含 D-128 修正的版本才適合使用 `auto`，見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
+- 只有含 D-128 修正的版本才適合使用 `auto`，v0.10.0-rc.1～2 除外（D-125），見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」一節。
 
 - 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
 - 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
@@ -2151,7 +2162,10 @@ auto mode 由分類器模型判定每個工具呼叫。v0.8.0-rc.17 起，分類
 
 不需要任何設定。`permissions.deny` 規則仍在分類器之前判定。
 
-> **注意：目前只有 v0.8.0-rc.17 含此修正，v0.9.0-rc.6 與 v0.10.0-rc.1 尚未帶入。** 使用未修正的版本時，不要用 auto mode 處理重要檔案，請改用 default 模式逐次核准，不要改用 `acceptEdits`。
+> **注意：使用未修正的版本或 v0.10.0-rc.2 時，不要用 auto mode 處理重要檔案，請改用 default 模式逐次核准，不要改用 `acceptEdits`。**
+>
+> - v0.8.0-rc.17 與 v0.10.0-rc.2 含此修正，已驗收通過；v0.9.0-rc.6 與 v0.10.0-rc.1 尚未帶入。
+> - v0.10.0-rc.1～2 在分類器沒有回覆內容時仍會放行（D-125），所以 v0.10.0-rc.2 雖含此修正，仍不適合用 auto mode 處理重要檔案。
 
 （對應 D-128）
 

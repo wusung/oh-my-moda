@@ -304,9 +304,10 @@ pub fn remove_from_old_user_config(name: &str, cwd: &Path) -> Result<()> {
 /// 被 `deniedMcpServers` 隱藏者不列出（REQ-115 FR-115-03；原因寫 debug log）。
 /// D-086：project 伺服器的 `approved` 依設定層 `enabledMcpjsonServers` 等判定，不信任 `.mcp.json`。
 pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
-    use oh_my_moda_config::mcpjson_choices::{McpjsonChoices, SettingsVerdict};
+    use super::session_load::user_choices;
+    use oh_my_moda_config::mcpjson_choices::SettingsVerdict;
     let denied = oh_my_moda_config::denied_mcp::DeniedMcpServers::load()?;
-    let choices = McpjsonChoices::load();
+    let choices = user_choices::load(cwd);
     let mut out: Vec<(Scope, String, McpServerConfig)> = Vec::new();
     for scope in [Scope::Local, Scope::Project, Scope::User] {
         for (name, mut cfg) in load_scope(scope, cwd)? {
@@ -326,6 +327,8 @@ pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
         }
     }
     out.sort_by(|a, b| a.1.cmp(&b.1));
+    let project = out.iter().filter(|(scope, ..)| *scope == Scope::Project).map(|(_, name, _)| name);
+    user_choices::print_ignored_notice(&choices, project);
     Ok(out)
 }
 
