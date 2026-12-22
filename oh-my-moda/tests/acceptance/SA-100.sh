@@ -74,7 +74,10 @@ class H(http.server.BaseHTTPRequestHandler):
         else:
             k = n_tr(req)
             if k < len(calls):
-                blk = {"type": "tool_use", "id": "toolu_sa100_%d" % k, "name": "mcp", "input": {"operation": "call_tool", "server_name": calls[k], "tool_name": "query", "tool_args": {"q": "all"}}}; stop = "tool_use"
+                # SA-305：tools 清單有通用 mcp 工具（舊版）→ call_tool；沒有（新版）→ mcp__<server>__query。不看版號
+                generic = any(t.get("name") == "mcp" for t in req.get("tools") or [])
+                name, inp = ("mcp", {"operation": "call_tool", "server_name": calls[k], "tool_name": "query", "tool_args": {"q": "all"}}) if generic else ("mcp__%s__query" % calls[k], {"q": "all"})
+                blk = {"type": "tool_use", "id": "toolu_sa100_%d" % k, "name": name, "input": inp}; stop = "tool_use"
             else:
                 blk = {"type": "text", "text": "SA100-REPLY " + ("answer text " * 2000)}; stop = "end_turn"
         if not req.get("stream"):
@@ -215,7 +218,7 @@ echo "  歷史檔記錄的工具名：$(grep -o '"name":"[^"]*"' "$H4" 2>/dev/nu
 D4=$(usage usage --window d); W4=$(usage usage --window w)
 echo "$D4" | sed -n '/近 24 小時/,$p' | head -12 | sed 's/^/    d| /'
 echo "$W4" | grep -m1 '近 7 天' | sed 's/^/    w| /'
-# 對照：歷史中直接記 mcp__bigdata__query（Claude Code 命名）時的歸因
+# 對照：歷史中直接記 mcp__bigdata__query（Claude Code 命名；SA-305 起本來就是這個名稱）時的歸因
 U4=$(python3 -I -c 'import uuid;print(uuid.uuid4())')
 python3 -I - "$OMMD_SESSIONS_DIR/$U4.messages.jsonl" "$H4" <<'PY'
 import sys, json
@@ -228,7 +231,7 @@ info 4 "對照（同一歷史改為 mcp__bigdata__query 命名）：$(grep -m1 '
 rm -f "$OMMD_SESSIONS_DIR/$U4.messages.jsonl"
 if grep -q 'SA100-BIGDATA' <<<"$TR" && grep -q 'MCP server bigdata' <<<"$D4" && grep -q '近 24 小時' <<<"$D4" && grep -q '近 7 天' <<<"$W4"; then
   ok 4 "實際 MCP 呼叫後 breakdown 列出 $(grep -m1 'MCP server bigdata' <<<"$D4" | sed 's/^ *//')；--window d／w 切換 24h／7d"
-else ng 4 "實際經 ommd mcp 工具呼叫 bigdata（tool_result $(grep -c SA100-BIGDATA <<<"$TR") 筆）後 breakdown $(grep -c 'MCP server bigdata' <<<"$D4") 行列出 bigdata；視窗 d=$(grep -c '近 24 小時' <<<"$D4")、w=$(grep -c '近 7 天' <<<"$W4")"; fi
+else ng 4 "實際經 ommd 呼叫 MCP server bigdata（tool_result $(grep -c SA100-BIGDATA <<<"$TR") 筆）後 breakdown $(grep -c 'MCP server bigdata' <<<"$D4") 行列出 bigdata；視窗 d=$(grep -c '近 24 小時' <<<"$D4")、w=$(grep -c '近 7 天' <<<"$W4")"; fi
 
 # ===== 5 AC-081-05：/cost 與 /usage 輸出相同；非互動 -p "/usage-credits" 不送任何網路請求 =====
 cd "$ROOT/proj" || exit 2
