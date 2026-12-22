@@ -40,6 +40,10 @@
    - **影響：** 在共用目錄切換過 worktree 的本機測試結果都不可靠。rel-triage 近期的出版單多次要求共用以節省磁碟，D-164、D-165 已全部重跑。rc 由 GitHub CI 編譯，不受影響。
    - **建議：** 派工規則寫明「切換 worktree 前先更新原始碼的檔案時間，並確認全部工作區 crate 重新編譯」，或由 cargo-gate 在偵測到目錄換了 worktree 時提醒。
 
+**9. 推進器會催出版準備分支開 task PR（rel-swe-20262262 回報，2026-12-23）：**
+   - **事實：** 推進器要求對 `prep/D-165-v0.8.0` 執行 `task_pr.py open D-165`。該分支基底是 v0.8.0 出版線，`main..HEAD` 只有 1 個 commit 屬於 D-165；照做會把出版線內容一起帶進 main。執行者沒有執行。
+   - **建議：** 推進器略過 `prep/*` 分支；`task_pr.py open` 遇到 `prep/*`，或 `main..HEAD` 含出版線合併時拒絕。
+
 **Notes:** rel-triage 不改腳本，也沒有改動回歸報告。
 
 ## Reply
