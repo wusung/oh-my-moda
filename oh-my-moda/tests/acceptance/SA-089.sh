@@ -8,7 +8,7 @@
 set -u; SB=$(cd "${1:?沙盒}" && pwd -P) || exit 2; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
 REAL=$(getent passwd "$(id -u)" | cut -d: -f6); REAL=$(cd "${REAL:-/nonexistent}" 2>/dev/null && pwd -P) || { echo "ABORT 查不到真實家目錄"; exit 2; }
-case "$REAL/" in "$SB"/*) echo "ABORT 沙盒 $SB 等於或包含真實家目錄 $REAL"; exit 2;; esac
+T=${SB%/}; case "$REAL/" in "$T"/*) echo "ABORT 沙盒 $SB 等於或包含真實家目錄 $REAL"; exit 2;; esac
 export HOME="$SB/acc-purge-home"; mkdir -p "$HOME" || exit 2; unset CLAUDE_CONFIG_DIR
 SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-089 <<'PY'
 import hashlib, json, pwd, sys
