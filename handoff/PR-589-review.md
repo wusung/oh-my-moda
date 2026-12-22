@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-589-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d3ceda14ce7f7155266992bebad9a42deb2a11d9
+**Review：** PASS
+
+摘要：D-101 只把 `--plugin-dir`/`--plugin-url` 載入從 `default.rs::run` 抽出為 `load_print_plugins()`（29 行 ≤ 100），`run` 回縮至 255 行（≤ 基準 258），`scripts/module-baseline.json` 已同步改為 255；行為本身不變（safe mode 仍跳過、錯誤仍 `eprintln!` + `exit(1)`、目錄驗證與封存下載在 caller 已完成）。`d101_print_plugins.rs` 有 5 個測試，涵蓋 `--plugin-dir`／`--plugin-url` 與 safe mode 兩路徑及 stream-json；`zip` 工作區依賴已補到 `Cargo.toml`，測試用 `tests/common/mod.rs` 的 `with_mock_env`（本地 echo mock，不連真實網路/憑證）。無無關檔案、無備份/暫存檔、無巢狀重複目錄、無衝突標記、無憑證。
