@@ -71,11 +71,11 @@ Claude Code 行為依據（2026-12-05 讀取）：
   | AcceptEdits | 問；非互動拒 | 問；非互動拒 | D-135 |
   | DontAsk | 拒 | 拒 | D-135 |
   | Auto | 送分類器 | 問；非互動拒 | D-133（REQ-289），不在 D-135 |
-  | Plan | 問；非互動拒 | 問；非互動拒 | 不在 D-135，另案 |
-  | BypassPermissions | 放 | 問；非互動拒 | 不在 D-135，另案 |
+  | Plan | 問；非互動拒 | 問；非互動拒 | D-136，不在 D-135 |
+  | BypassPermissions | 放 | 問；非互動拒 | D-136，不在 D-135 |
 
   - 刪除目標含變數或命令替換：Auto 依 REQ-289 f。其他模式只有下列寫法視為關鍵路徑（依 CC 文件），其餘照一般規則判定：變數後直接接 `/` 或 `/*`（`rm -rf "$DIR"/*`）；遞迴刪除且目標只有命令替換（`rm -rf "$(pwd)"`）。
-  - Plan：CC 在分類器審查計畫期間的命令時，把寫入受保護路徑送分類器；沒有審查時詢問使用者。ommd 的 plan 模式不送分類器，所以採後者。CC 另有一種情況：互動終端機且可切換到 bypassPermissions 時，計畫期間的寫入可能不經詢問就執行；ommd 不採用，屬另案。
+  - Plan：CC 在分類器審查計畫期間的命令時，把寫入受保護路徑送分類器；沒有審查時詢問使用者。ommd 的 plan 模式不送分類器，所以採後者。CC 另有一種情況：互動終端機且可切換到 bypassPermissions 時，計畫期間的寫入可能不經詢問就執行；ommd 不採用，也不在 D-136。
   - BypassPermissions：CC 的互動詢問有 2 分鐘時限，並可用環境變數關閉詢問；兩者都不在本條範圍。
   - 依據：https://code.claude.com/docs/en/permission-modes 「Protected paths」「Critical paths」（2026-12-22 讀取），以及 CC 2.1.355 以 `-p` 實測。實測對象為 Write `.git/hooks/p`、`touch .git/hooks/q`、`rm -rf <工作目錄>`，每個模式都測「沒有 allow」與「有 allow `Write`、`Edit`、`Bash(touch *)`、`Bash(rm *)`」，兩者結果相同：default、acceptEdits、dontAsk 全部拒絕；plan 前兩項送分類器、第三項拒絕；bypassPermissions 前兩項執行、第三項拒絕。互動模式的詢問依文件，未實測。
 - FR-153-09：`auto` 模式的分類器（2026-12-22 修訂，原「無 classifier」作廢）：
@@ -145,7 +145,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
   - 正例：acceptEdits 沒有 allow 時，Write `ok.txt`、`.gitignore`、`docs/git-notes.txt` 與 `rm -rf sub` → 執行。default、dontAsk 有 allow 時，同樣四項 → 執行。
   - 互動模式（default、acceptEdits，有 allow）：Write `.git/hooks/p` 與 `rm -rf <cwd>` 各出現一次詢問；答否 → 未執行。
   - `/`、家目錄與 `/*` 只以單元測試驗證判定函式，不得實際執行。不得以未設定的變數測 `rm -rf "$VAR"/*`，它會展開成 `/*`。
-- AC-153-13（不在 D-135，另案驗收）：方法同 AC-153-12。
+- AC-153-13（D-136 驗收，不在 D-135）：方法同 AC-153-12。
   - plan：寫入受保護路徑與刪除關鍵路徑，`-p` 都未執行；互動時各詢問一次。
   - bypassPermissions：寫入受保護路徑 → 執行；`rm -rf <cwd>` → `-p` 未執行，互動時詢問。
 
@@ -193,3 +193,4 @@ M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。
   - 來源段與較早的變更紀錄是歷史紀錄，保留原文。
 - 2026-12-22：FR-153-09 的受保護路徑改為指向 REQ-289 FR-289-05（PM 裁決，backlog 5ff5790f7）。
 - 2026-12-22：新增 FR-153-26、AC-153-12、AC-153-13：各模式寫入受保護路徑與刪除關鍵路徑的結果，供 D-135 使用（PM 裁決，backlog 3927cb713）。
+- 2026-12-22：PM 採用 FR-153-26、AC-153-12、AC-153-13（041914119）；plan 與 bypassPermissions 由 D-136 實作。
