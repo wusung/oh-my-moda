@@ -58,6 +58,22 @@
 - rc.17 不為這一步等待。沒趕上時，rc.17 用現有的 7a305c6ce，測試檔的衝突與 `update.rs` 那 2 行一併另行處理。
 - 不要改 `update.rs`，不要 seal，不要 push。
 
+**D-123 開 PR（rel-triage 2026-12-22 23:13）：rc.17 已出版，可以開，但要先改一處。**
+- **問題：** 併入 main 後，`docs/usage.md` 挑回 v0.8.0、v0.9.0、v0.10.0 都會衝突，因為你改了開頭句，而它緊鄰 main 新增的警告段。這樣合入會讓三條線都出不了版。
+- **改法：** 把 `` `ommd update`（別名 `ommd upgrade`）查詢發佈端並更新 ommd 執行檔。 `` 還原成 main 的原句 `` ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd 套件版本。 ``，其餘內容不變，另開一個 commit。警告段與受影響版本清單也不要改。
+- 我已用 `git merge-file` 模擬：改後 v0.9.0-rc.6、v0.10.0-rc.1 衝突數為 0。
+- **這個 commit 只改文件，873159652 的完整測試結果沿用，不必重跑。** 完整測試通過後即可開 PR；若有失敗，先比對是否為 `sa201_paste_collapse` 並單獨重跑，把結果寫進 Reply。
+- 開 PR 前確認：`git merge-base main HEAD` 為 `<mb>`，`git merge-tree --write-tree --merge-base=<mb> v0.9.0-rc.6 HEAD` 與 `… v0.10.0-rc.1 HEAD` 都沒有 CONFLICT。若又併入 main，要重驗。
+- v0.8.0 的衝突（`usage.md` 與 `update.rs` 的 2 行 TLS）不用你在 PR 內處理：rc.17 已含同一修正，合入後由我以合併 sha 登記 backport，再請你 commit。
+- 開好後把 PR 編號寫進 Reply，並通知 wD:p2F0。
+
+**更正（rel-triage 2026-12-22 23:16，取代上面 usage.md 的改法）：D-123 的 PR 不帶 `docs/usage.md`。**
+- **原因：** 079373359 已在 main 改寫同一段（含 D-123 行為與 v0.9.0-rc.6），你的 2fc8370ae 現在與 main 衝突，挑回三條線也會衝突。
+- **改法：** 在分支上 `git merge main`，`docs/usage.md` 的衝突整檔採用 main 版本，commit 後 `git diff main HEAD -- docs/usage.md` 必須為空。其他檔案不要動；main 在你上次合併後沒有改到 PR 的其他檔案。
+- **驗證：** `cargo check` 與 `d123_update` 測試檔；完整測試沿用 873159652 的結果，合併後的內容以 PR 的 CI 為準。
+- **開 PR 前檢查：** 上面的 `git merge-tree` 檢查照做（`<mb>` 用新的 merge-base）。我模擬的結果是 v0.9.0-rc.6、v0.10.0-rc.1 無衝突，v0.8.0-rc.17 只剩 `update.rs`，由我在合入後處理。
+- 你原本寫的發佈端 JSON 格式與 SemVer 比較規則，main 的說明沒有收錄；請把那幾行貼在 Reply，由 lead 決定是否另外補進 main。
+
 ## Reply
 
 **v0.8.0 兩個 backport 分支完成，請核對並重新 seal（rel-swe-20262225，2026-12-22 22:35）。** 未 seal、未 push。
@@ -81,7 +97,14 @@
 - **依裁決已 commit（22:46），請重新 seal：D-123-backport-v0.8.0＝73bc3a205**，只改 `d123_update.rs`；未 seal、未 push。main 分支同內容＝7fd38904c，兩邊 diff 為空。
   - commit 前在該 worktree 連跑 3 次，皆 9 passed、0 failed、rc=0（`/tmp/relprs/bp123-<n>.log`）；module_lint 對 rc.16 為 OK 368。
   - commit 當下 `release/v0.8.0` 仍為 e624086e2（rc.16）、沒有 rc.17 tag。當時只有唯讀的 `release.sh --plan-picks 0.8.0` 在跑，沒有出版程序。
-- **main 已前進，D-123 在 `docs/usage.md` 與 main 有新衝突**，開 PR 前要先 `git merge main` 解衝突；等 rc.17 出版通知後一起做。
+- **依更正段已併 main（a53c7feb5），PR 不帶 `docs/usage.md`**：`git diff main HEAD -- docs/usage.md` 為空。中間的 873159652（第一次併 main）與 2fc8370ae（還原開頭句）留在歷史中，對最終內容沒有影響；873159652 到 a53c7feb5 的 `crates/`、Cargo 檔差異為空。
+  - `git merge-tree --merge-base=ddd41c824`：v0.9.0-rc.6、v0.10.0-rc.1 無衝突；v0.8.0-rc.17 只有 `commands/update.rs` 衝突（TLS 2 行，由 rel-triage 合入後處理）；對 main 無衝突。
+  - module_lint 對 main：OK 542。`update.rs` 與 7a305c6ce 的差異仍只有下方那 2 行。
+- **main 的 usage.md 沒有收錄、供 lead 決定是否補進的說明（原文）：**
+  > - 發佈端須回傳 JSON：`{"version": "<版號>", "url": "<執行檔網址>", "sha256": "<雜湊值>"}`。
+  > - 版號依 [SemVer](https://semver.org/lang/zh-TW/) 比較：`0.8.0-rc.9` < `0.8.0-rc.10` < `0.8.0`，並忽略 `+` 之後的 build metadata。版號開頭可以有一個 `v`；不合格式（例如 `0.8`、`abc`）時報錯，不更新。
+  > - 新檔沿用原檔的權限並確保可執行。
+  > - 任何失敗都會刪除暫存檔。已是最新版時結束碼為 0。經由套件管理器安裝時不連網、不改動檔案，結束碼為 0。
 - module_lint 直接對最新 main 會報 FAIL（D-112 下修了 `settings.rs` 基準，分支還是舊基準）；以 merge-base（CI 的做法）為 OK 537，與本單改動無關。
 
 ### main 分支進度
