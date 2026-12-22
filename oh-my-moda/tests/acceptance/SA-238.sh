@@ -17,7 +17,8 @@ GENV = {"GIT_CEILING_DIRECTORIES": ROOT, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR
 def sh(c, *a, **env):
     return subprocess.run(a, cwd=c.proj, env=dict(c.env, **env), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
 def field(s, rx):
-    m = re.search(r"^[-*\s]*(?:%s)\s*:\s*(.+?)\s*$" % rx, s or "", re.M | re.I)
+    # 只在同一行內比對：v0.9.0 起另有「Git/PR flow (REQ-243):」標題行，跨行會誤抓到下一行
+    m = re.search(r"^[-* \t]*(?:%s)[ \t]*:[ \t]*(\S.*?)[ \t]*$" % rx, s or "", re.M | re.I)
     return m.group(1) if m else None
 def ask(c, name, *a):
     """執行一次 ommd -p，回傳這次第一則請求的 system prompt（沒收到請求為 None）。"""
