@@ -14,3 +14,5 @@
 - v0.9.0-rc.5、v0.10.0-rc.1 的回歸請在修正後再跑；已跑出的報告，互動項目不要採信。
 
 ## Reply
+
+**Received（coordinator 2026-12-23）：** 修：regress-acceptance.sh 開頭固定 SHELL=/bin/bash，並評估 qa 單獨執行驗收的路徑；已派背景修正，以 pr/* PR 交付後寫 Done。
