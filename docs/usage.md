@@ -20,6 +20,8 @@ ommd /forward-subagent 123e4567-e89b-12d3-a456-426614174000 "read /path/to/file"
 
 ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，以及改進的權限提示格式。
 
+> **安全提醒：回合進行中不要先輸入 `y` 或 `yes`。** 之後出現的核准詢問會把它當成答案，直接執行（D-149）。請等詢問顯示、看過內容後再回答。
+
 - `--allowed-tools <規則>...`：清單項目併入 `permissions.allow`，符合的工具呼叫不經詢問直接放行；未列出的工具依原本的權限模式處理。
 - `--disallowed-tools <規則>...`：清單項目併入 `permissions.deny`，deny 優先於 allow。詳細用法見「--allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）」。
 - 權限提示現在會顯示工具的易讀名稱與參數摘要，例如：
@@ -416,7 +418,7 @@ ommd --agents ./agents.json --agents-file -p "用 doc-reader 代理摘要 docs/ 
 - `name`、`description`、`prompt` 必填。
 - 互動模式與 `-p` 都適用。
 
-已知限制：定義中的 `tools` 欄位可以填寫，但 v0.10.0-rc.1 不會依它限制工具，子代理仍可使用全部工具。需要禁止某些工具時，請用 `permissions.deny` 規則。
+已知限制：定義中的 `tools` 欄位可以填寫，但 v0.10.0-rc.1 不會依它限制工具，子代理仍可使用全部工具。需要禁止某些工具時，請用 `permissions.deny` 規則。禁止寫入時，除了 `Edit`、`Write`，還要 deny `fs` 與 `Bash`（D-148）。
 
 （對應 D-084）
 
@@ -439,6 +441,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 已知限制：
 
 - v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
+- 以 deny 限制讀取時，只 deny `Read` 不夠，還要 deny `fs`、`Grep`；Bash 命令也能讀檔。指定路徑的規則目前不可靠，機密檔請移出 ommd 讀得到的位置（D-148）。
 - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
 - deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
 - deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
