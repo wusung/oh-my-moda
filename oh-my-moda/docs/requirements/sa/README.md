@@ -312,6 +312,8 @@
 |技能清單與 Skill 工具（模型自行選用技能）|內建、使用者、專案、自訂命令、外掛技能同列一份清單送給模型，模型以 `Skill` 工具載入；含 frontmatter、`skillOverrides`、長度上限與權限【來源: https://code.claude.com/docs/en/skills ；CC 2.1.355 黑箱實測】|未實作（D-103：模型完全無法自行使用技能）|v0.11.0|REQ-291-skill-listing-to-model.md|
 |專案設定的 endpoint 不得取得使用者金鑰|專案層設定檔指定的非 loopback endpoint，在資料夾未受信任時不得收到使用者金鑰，互動與 `-p` 相同；含信任清單判定、`--trust-workspace` 與跨主機重新導向【來源: https://code.claude.com/docs/en/permissions ；ommd 0.9.0-rc.4 與 CC 2.1.355 實測；`-p` 較 CC 嚴格，PM 核准】|未實作（D-113、D-115）|v0.11.0|REQ-292-project-endpoint-key-guard.md|
 |互動模式的資料夾信任|未信任資料夾啟動互動模式時先詢問；同意前 hooks、`statusLine`、專案 `allow` 規則、MCP 核准與 git 都不生效；含 `-p` 警告、背景工作階段，以及專案檔不得設定 `bypassPermissions`【來源: https://code.claude.com/docs/en/permissions ；CC 2.1.355 與 ommd 0.9.0-rc.4 實測】|未實作（D-114、D-117）|v0.11.0|REQ-293-workspace-trust.md|
+|工具輸出上限（Bash、MCP、Read）|Bash 有效結果超過 30,000 字元、MCP 結果超過 50,000 字元或 25,000 tokens 時存檔，模型只收到預覽與路徑；Bash 失敗結果與 MCP 錯誤保留頭尾；Read 單次上限 25,000 tokens；含 `bashOutputMaxChars`、`BASH_MAX_OUTPUT_LENGTH`、`MAX_MCP_OUTPUT_TOKENS`、`CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`【來源: https://code.claude.com/docs/en/tools-reference 、mcp、settings-reference；ommd 0.9.0-rc.4 實測】|未實作（bash 輸出 20 萬字元原樣送給模型）|開放線|REQ-294-tool-output-limits.md|
+|MCP 伺服器白名單|`allowedMcpServers` 只允許清單內的伺服器；`allowManagedMcpServersOnly` 只採用 managed 清單；黑名單優先，`--mcp-config` 不能繞過【來源: https://code.claude.com/docs/en/managed-mcp 】|未實作|開放線|REQ-295-allowed-mcp-servers.md|
 
 ## Changelog 比對紀錄
 
@@ -567,3 +569,8 @@
 - v2.1.346 Added `error.type`, request settings and tool names to OpenTelemetry spans：不適用：已由 REQ-162 OTel 遙測涵蓋
 - v2.1.346 Added `cc_entrypoint` attribution header to LLM gateway requests：不適用：已由 REQ-162 OTel 遙測涵蓋
 - v2.1.346 項目 10-88 錯誤修復與行為變更（Esc/rewind、MCP 工具、plugin marketplace、sandbox、VS Code、Remote Control、self-hosted runner 等 Bug 修正）：不適用：錯誤修復，不涉新 ommd 能力
+- 官方文件巡檢 2026-12-22（settings-reference、env-vars、hooks、tools-reference 逐鍵比對 REQ 全文，cc-changelog UPTODATE v2.1.355）：`bashOutputMaxChars`／`BASH_MAX_OUTPUT_LENGTH`／`MAX_MCP_OUTPUT_TOKENS`／`CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`、`allowedMcpServers`：已建 REQ-294、REQ-295
+- 官方文件巡檢 2026-12-22 `enabledMcpjsonServers`、`disabledMcpjsonServers`：不適用（已涵蓋）：D-052、D-086 已實作，信任規則見 REQ-293
+- 官方文件巡檢 2026-12-22 `taskOutputMaxChars`、`TASK_MAX_OUTPUT_LENGTH`、`TaskOutput`：不適用：官方於 v2.1.277 移除
+- 官方文件巡檢 2026-12-22 `CwdChanged` hook：不適用：ommd 的 bash 每次以新的 `sh -c` 執行，工作目錄不會延續；日後支援延續時再建 REQ
+- 官方文件巡檢 2026-12-22 待下輪查證（全文搜尋沒有出現，尚未逐項判定，不代表都是缺口）：hook 事件 `DirectoryAdded`、`WorktreeCreate`、`Elicitation`；設定鍵 `allowedHttpHookUrls`、`disableSkillShellExecution`、`respectGitignore`、`worktree.*`；環境變數 `API_TIMEOUT_MS`、`ANTHROPIC_CUSTOM_HEADERS`、`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`、`MCP_TOOL_TIMEOUT`
