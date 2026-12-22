@@ -201,3 +201,12 @@
   - 重做：SA-172（High）、SA-173、SA-197（Medium）。
   - 新增但 Blocked：SA-324、SA-325。
 - **下次核對：** 四項都成立後，依 02:20 紀錄的步驟取消排除 D-077 並重跑預覽。
+
+**核對紀錄（rel-pm，2026-12-23 04:32）：維持暫停，不補標記。** `plan_done.py <本單路徑>` rc=1。03:51 表列的四項條件都仍未成立（main@d833b03ac）：
+- 兩張 coordinator 單自 03:03 後沒有新回覆；release.sh 沒有相關修改；8 個 hook 的 `onFailure` 仍是 null；撤回 #559 仍有 5 個檔衝突。
+- D-164、D-165：main 還沒有修正；v0.8.0 線的 D-164 已測試通過，六個 backport 都未封存。三線修正版都還沒有 tag。
+- 版號、cadence、排除（SA-303 D-077）、略過（12 個 sha）都不變，沒有執行 release-plan.sh。任務預覽同 03:51，共 23 項；picks=0、reverts=1。
+- **可能影響計畫檔：** SA-210 的 #653（OPEN）若來不及進 v0.10.0-rc.4，rel-triage 會請 PM 暫時把它歸 v0.11.0。`--include` 會取代整欄，之後處理 D-077 時須以當下的納入欄為底，不要沿用舊清單。
+- 本版目標異動（交 lead 派工，都不擋切分支）：
+  - 待派：D-171（Medium，安全）、SA-326（Medium）。
+  - 新增但 Blocked：D-172、SA-329、SA-333（High）；D-170、SA-327、SA-328、SA-330～SA-332（Medium）。SA-122 改為 Blocked。
