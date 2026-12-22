@@ -24,14 +24,21 @@ fn start_mock(responses: Vec<String>) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
-        for (idx, stream) in listener.incoming().take(8).enumerate() {
+        let mut idx = 0usize; // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+        for stream in listener.incoming().take(10) {
             let Ok(mut stream) = stream else { break };
             let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-            read_request(&mut stream);
+            if read_request(&mut stream) {
+                // D-060：ommd 先打 GET /v1/models 取模型上限；回 404（＝清單沒有上限），不佔腳本回覆
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+                let _ = stream.flush();
+                continue;
+            }
             let body = responses
                 .get(idx)
                 .cloned()
                 .unwrap_or_else(|| text_response("(mock script exhausted)"));
+            idx += 1;
             let resp = format!(
                 "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
                 body.len(),
@@ -43,12 +50,13 @@ fn start_mock(responses: Vec<String>) -> u16 {
     port
 }
 
-fn read_request(stream: &mut std::net::TcpStream) {
+/// 回傳是否為 GET（D-060）。
+fn read_request(stream: &mut std::net::TcpStream) -> bool {
     let mut buf = Vec::new();
     let mut tmp = [0u8; 8192];
     loop {
         match stream.read(&mut tmp) {
-            Ok(0) | Err(_) => return,
+            Ok(0) | Err(_) => return buf.starts_with(b"GET "),
             Ok(n) => buf.extend_from_slice(&tmp[..n]),
         }
         let text = String::from_utf8_lossy(&buf).to_string();
@@ -64,7 +72,7 @@ fn read_request(stream: &mut std::net::TcpStream) {
             })
             .unwrap_or(0usize);
         if buf.len() >= head_end + 4 + len {
-            return;
+            return buf.starts_with(b"GET ");
         }
     }
 }
