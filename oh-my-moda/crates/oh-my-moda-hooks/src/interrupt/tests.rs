@@ -24,6 +24,7 @@ fn settings_with_interrupt(command: &str) -> Settings {
             hooks: vec![oh_my_moda_config::settings::HookCommand {
                 kind: "command".to_string(),
                 command: command.to_string(),
+                ..Default::default()
             }],
         }],
     );

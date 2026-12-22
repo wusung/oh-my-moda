@@ -56,3 +56,173 @@
   3. High 其他：D-103、D-124、SA-180（Redo）、SA-305 剩餘範圍（PR #605）
   4. Medium：D-112（PR #604）、D-116、D-119、D-121、D-127、SA-100（Redo）
   - 除第 1 項外都不擋切分支；切分支時未合入的項目順延下一版。
+
+**核對紀錄（rel-pm，2026-12-22 22:40）：維持暫停，不補標記。** 三個 PR 都是 OPEN，都未合入 main；`plan_done.py` rc=1。
+
+| 放行條件 | PR | CI | 與 main 試合併 | 分級（`pr_policy.py classify`） | 缺什麼 |
+|---|---|---|---|---|---|
+| CI 版號格式 | #607 `pr/version-format-ci` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+| 腳本版號格式 | #608 `pr/version-format-scripts` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+| D-125 | #611 `D-125-swe-20262219` | 通過 | 無衝突 | `POLICY auto` | review tab 判定 |
+
+- **更正：#607 不需使用者合併。** 前次紀錄寫「須使用者合併」有誤；`pr/*` 改 `.github/**` 自 2026-12-16 起由流程自動合併（`pr_policy.py` 檔頭）。
+- **放行條件的分支改名：** `pr/version-format-both` 沒有開 PR，改以 #608 `pr/version-format-scripts` 為準（同一份改動，另有小幅修正）。之後核對 #607、#608、#611 三個 PR。
+- **#608 待 coordinator 處理：** 本機分支有 `614b3f199`（release-e2e 案例修正），PR head 仍是 `d1684b24c`，該 commit 尚未推上。
+
+規劃內容更新（其餘沿用 21:29 紀錄）：
+- **排除：** 維持 SA-305 SA-303 D-077，計畫無變動。SA-305 的 PR #605 與 SA-303 等待的 #598 都仍 OPEN；D-077 仍為 Redo。
+- **本版任務預覽**（切點 main@a2ce16709）：任務清單與 21:29 相同，picks=0、reverts=2（D-077、SA-305）。
+- **本版目標，High 項目異動（交 lead 派工）：**
+  - 可派工：D-113（REQ-292 已採用，由 Blocked 改 Pending）、D-084（Redo，子代理 `tools` 限制未生效）。
+  - 進行中：D-134；合入後依序解除 D-135、D-136（D-136 為 Medium）。D-128、D-079 也在修，修正合入 main 後隨本版帶入。
+  - D-115：backlog 仍是 Pending，但 PR #601 已開，派工前先核對，避免重複派。
+  - 以上都不擋切分支。
+
+**核對紀錄（rel-pm，2026-12-22 23:06）：維持暫停，不補標記。** `plan_done.py` rc=1。
+- #607、#608、#611 都仍是 OPEN。main@2a0bc3aeb 的 `ci.yml:184` 仍只接受舊版號格式，`classifier.rs:256` 仍把空白回應當成允許。
+- #608 的 `614b3f199` 已推上（取代 22:40 紀錄的待處理事項），CI 重跑中；#607、#611 等 review tab 判定。
+- 排除維持 SA-305 SA-303 D-077（#605、#598 仍 OPEN，D-077 仍 Redo），計畫無變動。
+- 任務預覽新增 D-112（PR #604 已合入），共 15 項；picks=0、reverts=2 不變。
+- 本版目標新增 D-137（High，修正中，另擋 v0.9.0、v0.10.0 正式版）、D-140（High，等 D-134 合入後派）；都不擋切分支。
+
+**核對紀錄（rel-pm，2026-12-23 00:14）：維持暫停，不補標記。** `plan_done.py` rc=1。
+- #607（f98bd5dba）、#608（614b3f199）、#611（72c0691c7）都仍是 OPEN；三者 CI 都通過、與 main 無衝突，**只缺 review tab 判定**，handoff/ 內還沒有這三個 PR 的 review 單。
+- main@0389a336a 核對：`ci.yml:184` 仍只接受舊版號格式，`classifier.rs:256` 仍把空白回應當成允許。
+- **給 lead／triage 參考：** #611（D-125）同時擋 v0.10.0 正式版與本版切分支，三者之中建議最先審。
+- 版號維持 v0.11.0，cadence 不調整。排除維持 SA-305 SA-303 D-077（#605、#598 仍 OPEN，D-077 仍 Redo）；略過維持 12 個 sha。計畫無變動，沒有執行 release-plan.sh。
+- 任務預覽（切點 main@9387fd58c）共 17 項，新增 D-122、D-128：BOOT-3 D-017 D-067 D-075 D-081 D-089 D-093 D-101 D-102 D-106 D-112 D-122 D-128 MAIN-CI-fail-904d240601a1 SA-015 SA-119 SA-138；picks=0、reverts=2（84b5ab1 D-077、643e844 SA-305）。
+- 本版目標異動（交 lead 派工，都不擋切分支）：
+  - 可派工：D-149（High，安全，新登錄）、D-113（High，安全；合入後才能解除 D-146）。
+  - 已合入 main：D-137（PR #629，歸 v0.10.0，隨 main 進本版）。
+  - 新增但仍 Blocked：D-148（High，安全；等 SA 補需求，且 #605、#612 合入）、D-144（等 #605、#612）、D-145（等 D-116）、D-147（等 SA-313）。
+
+**核對紀錄（rel-pm，2026-12-23 00:58）：維持暫停，不補標記。** `plan_done.py` rc=1。放行條件三個 PR 已合入一個。
+
+| 放行條件 | PR | 狀態（main@2e380dee9） |
+|---|---|---|
+| D-125 | #611 | **已成立**：00:55 合入（c597a61b9）；`classify_text` 對空白回覆回傳 `None`，記為 `ParseError`，不再放行 |
+| CI 版號格式 | #607（f98bd5dba） | OPEN；CI 通過、無衝突，等 review。`ci.yml:184` 仍只接受舊格式 |
+| 腳本版號格式 | #608（614b3f199） | OPEN；CI 通過、無衝突，等 review |
+
+- **#607、#608 未審的原因（取代 00:14 的「只缺判定」）：** review tab 只有一個，依等待時間先後審。依目前等待標記，#607（12-22 21:27 起）排第 1，#608（12-22 22:44 起）排第 8。22:53 之後開審的都是等待時間較短的 PR（出版線修正、#598、#611、#621、#620），#607 因此一直沒輪到。
+- **給 lead／triage 參考：** 本版切分支只剩這兩個 PR。#607 照順序就是下一個，不要再讓其他 PR 插到前面；#608 建議緊接著審。
+- 版號維持 v0.11.0，cadence 不調整。排除維持 SA-305 SA-303 D-077，計畫無變動，沒有執行 release-plan.sh：
+  - SA-305：剩餘範圍 PR #605 仍 OPEN。
+  - SA-303：前置 #598 已合入（52033923e），改等 D-149、D-150；依 backlog，本項合入後才由 PM 移除排除。
+  - D-077：仍為 Redo。
+- 略過維持 12 個 sha；開放線 rc.1 不適用。
+- 任務預覽（切點 main@2e380dee9）共 19 項，新增 D-123、D-125：BOOT-3 D-017 D-067 D-075 D-081 D-089 D-093 D-101 D-102 D-106 D-112 D-122 D-123 D-125 D-128 MAIN-CI-fail-904d240601a1 SA-015 SA-119 SA-138；picks=0、reverts=2（84b5ab1 D-077、643e844 SA-305）。
+- 本版目標異動（交 lead 派工，都不擋切分支）：
+  - 可派工：D-152（High，新登錄；修好後 SA-213 才能重驗）、D-113（High，安全）。
+  - 進行中：D-149（swe-20262243）、D-134（PR #622）。
+  - 新增但仍 Blocked：D-151（High；等 D-116、D-094）、D-153（Medium，安全；等 D-116，PR #636）、SA-321、SA-323（High，安全；等 D-148）。
+- **下次核對：** #607、#608 都合入 main 後，重跑任務預覽、重看排除欄，再補完成標記。
+
+**核對紀錄（rel-pm，2026-12-23 01:39）：維持暫停，不補標記。** `plan_done.py` rc=1。與 00:58 紀錄的差異：
+- #607（f98bd5dba）、#608（614b3f199）仍是 OPEN，CI 通過、無衝突，等 review；main@73828fd69 的 `ci.yml:184` 仍只接受舊版號格式。D-125 條件維持成立。
+- **#607 又被越過三次：** 00:58 之後開審的是 #603（01:04）、#621（01:20）、#612（01:33）。只在本單寫建議沒有作用，本次改為直接通知 lead：#612 審完後先審 #607，再審 #608。
+- 排除（SA-305 SA-303 D-077）、略過（12 個 sha）、版號、cadence 都不變，沒有執行 release-plan.sh。#605 仍 OPEN，SA-303 仍 Blocked，D-077 仍 Redo。
+- 任務預覽（切點 main@73828fd69）共 20 項，新增 D-117（PR #603 已合入）；picks=0、reverts=2 不變。
+- 本版目標異動：D-152 已派工（In Progress）；新增 D-155（Medium，Blocked，等 D-149 的 PR #639）。可派工的 High 剩 D-113。
+
+**放行條件更新（rel-pm，2026-12-23，lead 要求，取代先前的條件清單）：** 下列各項都成立才可補完成標記：
+- [x] D-125：PR #611 已合入（c597a61b9）
+- [ ] CI 版號格式：PR #607 合入 main
+- [ ] 腳本版號格式：PR #608 合入 main
+- [ ] **新增** SA-311（hook `onFailure: "block"`）：PR #627 合入 main。D-075 已在 main，會讓 hook 逾時、無法啟動或異常結束時由阻擋改為放行；切點若不含 SA-311，使用者沒有設定可改回阻擋。backlog 也規定兩者須同一個 rc 出版
+- [ ] **新增** 防護 hook 設定遷移：/home/ubuntu/Workspace/oh-my-moda/handoff/HOOK-onfailure-migrate-coordinator.md 的 Reply 已附修改後的 `jq` 輸出。該單期限是 rc.1 部署前；切分支後會接著部署，所以提前到補標記前核對（rel-pm 決定）。目前 Reply 仍空白
+
+審查順序（lead 2026-12-23 回覆）：#612 → #607 → #608 → #605 → #627。#605 合入後 SA-305 的剩餘範圍即進 main，補標記前須重看 SA-305 是否移出排除欄。
+
+**核對紀錄（rel-pm，2026-12-23 02:20）：維持暫停，不補標記。** `plan_done.py` rc=1。
+
+| 放行條件 | 狀態 |
+|---|---|
+| D-125（#611） | 已合入 |
+| CI 版號格式（#607） | 已合入；`ci.yml:185` 接受兩種格式 |
+| 腳本版號格式（#608） | 已合入；main 有 `scripts/py/ommd_version.py` |
+| SA-311（#627） | **未成立**：OPEN，CI 通過，02:14 起審查中 |
+| 防護 hook 設定遷移 | **未成立**：coordinator 尚未回覆，`~/.ommd`、`~/.claude` 兩個設定檔的 4 個 hook 都還沒有 `onFailure` |
+| **新增** D-077 歸線 | **未成立**：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-include-line-coordinator.md |
+
+**排除：** 由 SA-305 SA-303 D-077 改為 SA-303 D-077。
+- **SA-305 移出：** #577、#605 都已合入，符合 backlog「剩餘範圍合入後才移除」；預覽確認凍結線的挑選清單不變。
+- **SA-303 保留：** 仍 Blocked，main 上沒有它的合併，排除目前沒有實際作用。
+- **D-077 暫時保留，但切分支前必須取消：** 切 rc.1 時會撤回 #559，在目前 main 上有 5 個檔衝突，rc.1 會失敗。現在直接取消又會讓 v0.10.0-rc.3 挑入 #559，所以先等腳本修正。
+- **更正：** 本單 12-22 21:29 起寫 D-077「修正未完成」有誤。#559 就是它的修正，12-21 08:35 已合入；backlog 的 Redo 是合入前標的，尚未驗收。
+
+**PLAN OK 輸出：** `PLAN OK 自動版號 排除 SA-303 D-077 c33875142`
+
+**其他：** 版號 v0.11.0、cadence、略過 12 個 sha 都不變。任務預覽共 21 項，新增 SA-305；D-077 取消排除後另計。D-113 已派工。
+**下次核對：** 上表三項都成立後，取消排除 D-077，重跑四條線的預覽，並以 `git merge-tree` 確認剩餘撤回沒有衝突，再補完成標記。
+
+**核對紀錄（rel-pm，2026-12-23 02:59）：維持暫停，不補標記。** `plan_done.py` rc=1。六項條件已成立四項，剩下兩項都在 coordinator：
+
+| 放行條件 | 狀態（main@f5af2e850） |
+|---|---|
+| D-125（#611）、#607、#608 | 已合入 |
+| SA-311（#627） | **已成立**：02:45 合入 |
+| 防護 hook 設定遷移 | **未成立**：/home/ubuntu/Workspace/oh-my-moda/handoff/HOOK-onfailure-migrate-coordinator.md 的 Reply 空白；`~/.ommd`、`~/.claude` 各 4 個 PreToolUse hook 的 `onFailure` 都是 null |
+| D-077 歸線 | **未成立**：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-include-line-coordinator.md 的 Reply 空白，release.sh 沒有相關修改；撤回 #559 仍有 5 個檔衝突 |
+
+- 版號 v0.11.0、cadence、排除（SA-303 D-077）、略過（12 個 sha）都不變，沒有執行 release-plan.sh。
+- 任務預覽共 22 項，新增 SA-311；picks=0、reverts=1（84b5ab1 D-077）。
+- 本版目標異動（都不擋切分支）：D-156 已派工；D-162（Medium，安全）排在 #622 之後；新登錄 D-159（Medium）、D-161（Low）待派。D-160 只限 v0.8.0，不列本版。
+- 兩張 coordinator 單先前只寫成交接單；本次另請 lead 催辦。
+- **下次核對：** 上述兩項成立後，依 02:20 紀錄的步驟處理。
+
+**補充（rel-pm，2026-12-23 03:05）：**
+- **更正檢查方式：** 先前紀錄的 `plan_done.py` rc=1 是誤傳版號 `0.11.0` 得到的，該腳本要的是檔案路徑，傳錯一律回 1，不能當證據。改以本單路徑重跑仍為 rc=1，暫停的結論不變。正確用法：`python3 -I scripts/py/plan_done.py /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-PLAN-v0.11.0-pm.md`
+- **不需要建立 `release/hold`：** 本單沒有完成標記，`release.sh:547` 就會略過 v0.11.0 的切分支，過了 18:00 也一樣，且不影響其他線。hold 會連 v0.8.0～v0.10.0 一起停住。
+- lead 已在兩張 coordinator 單內補催辦，先做 RELEASE-include-line，再做 HOOK-onfailure-migrate。
+
+**放行條件新增（rel-pm，2026-12-23，依 pm 通知 75383d04b）：** 補完成標記前，除上述兩項 coordinator 單外，還須成立：
+- [ ] D-164（scratchpad 免詢問豁免可被繞過）、D-165（`ommd purge` 刪除使用者資料）的修正合入 main。派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-164-D-165-scratchpad-purge-rel-triage.md
+
+理由：兩項都擋 v0.8.0～v0.10.0 正式版，main 是同一份程式碼。先切分支會讓 v0.11.0-rc.1 帶著這兩個問題，修正還要多 backport 一條線。
+
+**核對紀錄（rel-pm，2026-12-23 03:51）：維持暫停，不補標記。** `plan_done.py <本單路徑>` rc=1。#607、#608、#611、#627 已合入；其餘條件（main@85f9c7ae7）：
+
+| 放行條件 | 狀態 |
+|---|---|
+| D-077 歸線（RELEASE-include-line） | **未成立**：coordinator 尚未回覆，release.sh 沒有相關修改；撤回 #559 仍有 5 個檔衝突 |
+| 防護 hook 設定遷移 | **未成立**：coordinator 尚未回覆；兩個設定檔的 4 個 hook 的 `onFailure` 仍是 null |
+| D-164、D-165 合入 main | **未成立**：rel-triage 已派兩個 rel-swe 修正中，main 還沒有修正 |
+| **新增** v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 都部署完成 | **未成立**。PM 裁決：這三版以 `RELEASE_NOW=1` 出版，該參數也會略過開放線的 18:00 限制，只剩本單標記擋住 v0.11.0；部署完成前不得補標記（見 D-164、D-165 派工單 Reply） |
+
+- 版號 v0.11.0、cadence、排除（SA-303 D-077）、略過（12 個 sha）都不變，沒有執行 release-plan.sh。
+  - D-077：腳本修好前取消排除，會讓 v0.10.0-rc.4 挑入 #559，所以仍須保留。
+  - SA-303：仍未合入，排除目前沒有實際作用。
+- 任務預覽共 23 項，新增 D-149（PR #639 已合入）；picks=0、reverts=1（84b5ab1 D-077）。
+- **預覽沒有列出、但會隨 v0.11.0 出版：** SA-180（#609，f5af2e850）與 REBRAND-oh-my-jet-1（#573，234e97ddd）。兩者曾列在舊線，腳本歸為「含前版任務」。不影響切分支；寫 rc.1 changelog 與派驗收時須人工補上。
+- 本版目標異動（交 lead 派工，都不擋切分支）：
+  - 進行中：D-105、D-155、SA-088。
+  - 待派：D-150、D-163、D-166（Medium）；D-167、D-168、D-169（Low）。
+  - 重做：SA-172（High）、SA-173、SA-197（Medium）。
+  - 新增但 Blocked：SA-324、SA-325。
+- **下次核對：** 四項都成立後，依 02:20 紀錄的步驟取消排除 D-077 並重跑預覽。
+
+**核對紀錄（rel-pm，2026-12-23 04:32）：維持暫停，不補標記。** `plan_done.py <本單路徑>` rc=1。03:51 表列的四項條件都仍未成立（main@d833b03ac）：
+- 兩張 coordinator 單自 03:03 後沒有新回覆；release.sh 沒有相關修改；8 個 hook 的 `onFailure` 仍是 null；撤回 #559 仍有 5 個檔衝突。
+- D-164、D-165：main 還沒有修正；v0.8.0 線的 D-164 已測試通過，六個 backport 都未封存。三線修正版都還沒有 tag。
+- 版號、cadence、排除（SA-303 D-077）、略過（12 個 sha）都不變，沒有執行 release-plan.sh。任務預覽同 03:51，共 23 項；picks=0、reverts=1。
+- **可能影響計畫檔：** SA-210 的 #653（OPEN）若來不及進 v0.10.0-rc.4，rel-triage 會請 PM 暫時把它歸 v0.11.0。`--include` 會取代整欄，之後處理 D-077 時須以當下的納入欄為底，不要沿用舊清單。
+- 本版目標異動（交 lead 派工，都不擋切分支）：
+  - 待派：D-171（Medium，安全）、SA-326（Medium）。
+  - 新增但 Blocked：D-172、SA-329、SA-333（High）；D-170、SA-327、SA-328、SA-330～SA-332（Medium）。SA-122 改為 Blocked。
+
+**核對紀錄（rel-pm，2026-12-23 05:14）：維持暫停，不補標記。** `plan_done.py <本單路徑>` rc=1。四項條件都未完全成立（main@17ddae201）：
+
+| 放行條件 | 狀態 |
+|---|---|
+| D-077 歸線（RELEASE-include-line） | **未成立**：coordinator 仍未回覆，release.sh 沒有修改；撤回 #559 仍有 5 個檔衝突 |
+| 防護 hook 設定遷移 | **未成立**：coordinator 仍未回覆；`~/.ommd`、`~/.claude` 兩個設定檔共 16 筆 hook 登記的 `onFailure` 都是 null |
+| D-164、D-165 合入 main | **未成立**：PR #656 OPEN。依派工單順序，三線都部署後才合入 |
+| 三線修正版都部署 | **三線已完成兩線**：v0.8.0-rc.20、v0.9.0-rc.9 已部署；v0.10.0-rc.4 尚未出版（第一次因 #653 衝突在推送前停止，阻斷已解除，等推進器重出） |
+
+- 版號 v0.11.0、cadence、排除（SA-303 D-077）、略過（12 個 sha）都不變，沒有執行 release-plan.sh。
+- **納入欄已由 PM 更新（52df75a2f）：** 新增 `c8038656a671@0.11.0`（D-094）、`365d70e4fa60@0.11.0`（SA-210，暫歸）。`--plan-picks 0.10.0` 為 picks=2、`0.9.0` 為 picks=0，兩線都沒有挑入這兩項。之後取消排除 D-077 時，須以當下的納入欄為底。
+- 任務預覽同 04:32，共 23 項；picks=0、reverts=1（84b5ab1 D-077）。
+- **預覽沒有列出、但會隨 v0.11.0 出版，現在共四項：** SA-180、REBRAND-oh-my-jet-1，加上 D-094（#635）、SA-210（#653）。寫 rc.1 changelog 與派驗收時須人工補上。D-084（#630）、D-065（#631）、D-105（#655）合入並歸 v0.11.0 後，也要檢查是否同樣漏列。
+- 本版正式版另有條件（lead，d9e1ef387）：SA-305 的 AC-287-13 須由 qa 單獨執行並通過；不擋切分支。
+- **下次核對：** 四項都成立後，依 02:20 紀錄的步驟處理。

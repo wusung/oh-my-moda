@@ -120,11 +120,30 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
 | allow `Write`，寫工作目錄外的一般路徑 | 直接執行 |
 | allow `Bash(python3 -c "print(1)")`、`Bash(npm run x)`、`Bash(chmod 600 *)`、`Bash(chmod *)`、`Bash(mv *)`，呼叫命中 | 直接執行 |
 | allow `Bash`、`Bash(*)`、`Bash(python3*)`、`Bash(python3 *)`、`Bash(timeout *)`、`Bash(npm run *)`，呼叫命中 | 規則不生效，送分類器 |
+| allow `Bash(npm r*)`、`Bash(npx *)`、`Bash(bun *)`、`Bash(node *)`、`Bash(p*)`、`Bash(/usr/bin/python3 *)`、`Bash(python3.12 *)`、`Bash(python3 -c *)`、`Bash(env *)`、`Bash(sudo *)`，呼叫命中 | 規則不生效，送分類器 |
+| allow `Bash(npm *)`、`Bash(npm:*)`、`Bash(pnpm *)`、`Bash(yarn *)`、`Bash(cargo *)`、`Bash(cargo run *)`、`Bash(uv *)`、`Bash(uv run *)`，呼叫對應的 `run` 指令 | 規則生效，直接執行 |
+| allow `Bash(npm install *)`、`Bash(npm run test*)`、`Bash(npm run x *)`、`Bash(cargo build *)`、`Bash(python3 s.py *)`、`Bash(git *)`、`Bash(make *)`、`Bash(go run *)`、`Bash(docker *)`，呼叫命中 | 直接執行 |
 | allow `Bash(touch *)` 或完整路徑的精確規則，`touch` 工作目錄外 | 仍送分類器 |
 | `rm -rf <工作目錄>`，不論有無 allow `Bash(rm *)` | 內建安全檢查拒絕 |
 
 - 官方文件把 `mv`、`cp` 列為 `acceptEdits` 自動核准的指令，但實測 `mv` 在 `acceptEdits` 也要求核准。本 REQ 以實測為準。
-- `Bash(* --version)` 無法以實測判定：`python3 --version` 沒有規則也會執行。依官方文件列入過寬規則。
+- 部分指令在隔離環境中不存在，出現 `command not found` 等執行錯誤，也算已通過權限判定。
+- 過寬規則的邊界另見下表。
+
+**過寬的 allow 規則：逐項實測**（CC 2.1.355，2026-12-22）。每條規則配一個只有它會命中的命令，工具以假執行檔代替；同一批命令在沒有規則時全部送分類器。
+
+| 類別 | 不生效（送分類器） | 生效（直接執行） |
+|---|---|---|
+| 直譯器、shell | `X *`：`python2`、`python3`、`python3.12`、`pypy3`、`node`、`node22`、`ruby`、`ruby3.2`、`perl`、`php`、`lua`、`sh`、`bash`、`zsh`、`fish`、`dash`、`ksh`、`tsx`、`awk`、`osascript`、`powershell`、`pwsh`、`cmd`；`/usr/bin/python3 *` | `ts-node *`、`Rscript *`、`julia *` |
+| 直譯器加選項 | `python3 -c *`、`python3 -u *`、`python3 -m *`、`python3 -m pytest *`、`python3 -u s.py *`、`node -e *`、`node -e "1" *`、`bash -c *`、`bash -x s.sh *`、`awk -f p.awk *` | |
+| 直譯器加腳本 | `python3 s*`、`python3 scrip*`、`python3 ./s*`、`bash q*`、`node w*`、`node f/g*`、`python3 <絕對路徑目錄>/*` | `python3 s.py *`、`python3 t.py*`、`bash e.sh*`、`bash d/x.sh *`、`tsx s.ts *`、`python3 d/*`、`python3 ./h/*`、`bash e/*` |
+| 執行類指令 | `X *`：`npm run`、`npm run-script`、`npm exec`、`npm x`、`npm create`、`npm init`、`npx`、`pnpm run`、`pnpm exec`、`pnpm dlx`、`pnpm create`、`yarn run`、`yarn exec`、`yarn dlx`、`yarn create`、`bun`、`bun run`、`bun x`、`bunx`、`deno`、`deno run`；`npx -y *`、`npm exec -- *` | `X *`：`npm`、`pnpm`、`yarn`、`npm test`、`npm start`、`npm install`、`bun test`、`bun install`、`deno test`、`cargo`、`cargo run`、`cargo r`、`cargo build`、`uv`、`uv run`、`uv tool run`、`uvx`、`pipx`、`pipx run`、`poetry run`、`make`、`go run`、`docker`、`git`、`curl`、`gh`、`gh api`、`kubectl`、`aws`；`npm --prefix q *`、`cargo +nightly *` |
+| 執行類指令加部分名稱 | `npm r*`、`npm ru*`、`pnpm r*`、`yarn r*`；`npm run a*`、`npm run x*`、`npm run b:*`、`npm run-script a*`、`npm exec a*`、`npx a*`、`pnpm run a*`、`bun run a*` | `npm t*`、`cargo r*`、`uv r*`；`npm run te*`、`npm run test*`、`npm run build*`、`npm run abcd*`、`pnpm run test*`、`yarn run test*`、`npx abcd*`、`bun add*`；`npm run x *`、`npm exec abd *`、`npx abd *`、`bunx abd *`、`bun run x.ts *`、`bun x.ts *`、`deno run s.ts *` |
+| wrapper 與啟動器 | `X *`：`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`、`env`、`sudo`、`doas`、`xargs`、`ssh`、`tmux`、`parallel`、`wsl`、`su`、`watch`、`setsid`、`eval`、`exec`、`source`、`.`；`timeout 5 *`、`env A=1 *`、`env -i *`、`nice -n 5 *`、`sudo -u r *`、`ssh h*`；`eval foo *`、`exec foo *`、`source ./x *`、`su r *`、`watch foo *`、`setsid foo *` | `timeout 5 foo *`、`time foo *`、`nohup foo *`、`command foo *`、`env A=1 foo *`、`A=1 foo *`、`sudo foo *`、`doas foo *`、`xargs foo *`、`ssh <主機> *` |
+| wrapper 加直譯器 | `timeout 5 python3 *`、`env A=1 python3 *`、`/usr/bin/env python3 *`、`A=1 python3 *`、`sudo python3 *`、`xargs python3 *`、`nohup python3 *` | |
+| 指令名稱含萬用字元 | `p*`、`n*`、`np*`、`c*`、`s*`、`f*`、`fo*`、`* --zed` | `gi*`、`mak*`、`chm*` |
+| 執行檔路徑含萬用字元或變數 | `$HOME/bin/*`、`$HOME/bin/a *`、`~/bin/*`、`/usr/bin/*`、`/usr/bin/py*`、`/usr/bin/gi*`、`/tmp/<目錄>/bin/*` | `./scripts/*`、`scripts/*`、`d/*/a`、`~/bin/a *`、`/usr/bin/git *`、`/tmp/<目錄>/bin/f*` |
+
 - 官方依據：https://code.claude.com/docs/en/permission-modes 「How the classifier evaluates actions」、「Protected paths」、「Critical paths」；https://code.claude.com/docs/en/permissions 「Symlinks」（2026-12-22 讀取）。
 
 ## 使用者故事
@@ -170,12 +189,25 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
   - 下列規則不生效：
     - 整個 Bash：`Bash`、`Bash(*)`、`Bash(**)`、`Bash(:*)`。
     - 以萬用字元開頭：例如 `Bash(* --version)`。
-    - 直譯器或 shell 加萬用字元：例如 `Bash(python*)`、`Bash(python3 *)`、`Bash(node *)`、`Bash(bash *)`。名單（ommd 自訂，CC 未公開完整清單）：`python`、`python2`、`python3`、`node`、`deno`、`bun`、`ruby`、`perl`、`php`、`lua`、`sh`、`bash`、`zsh`、`fish`、`dash`、`ksh`、`eval`、`exec`、`source`、`xargs`、`sudo`、`ssh`。
-    - wrapper 之後只有萬用字元：`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`（REQ-153 FR-153-06 的清單）與 `env`，例如 `Bash(timeout *)`。
-    - 可執行檔路徑含萬用字元：例如 `Bash($HOME/bin/*)`、`Bash(./scripts/*)`。
-    - 套件管理器的執行類指令加萬用字元：例如 `Bash(npm run *)`、`Bash(npx *)`。名單（ommd 自訂）：`npm run`、`npm exec`、`npx`、`pnpm run`、`pnpm exec`、`pnpm dlx`、`yarn run`、`yarn dlx`、`bun run`、`bunx`、`uv run`、`uvx`、`cargo run`。
+    - 執行檔路徑含萬用字元，且為絕對路徑或以 `~`、變數開頭：`<目錄>/*`，例如 `Bash($HOME/bin/*)`、`Bash(~/bin/*)`、`Bash(/usr/bin/*)`；以及 `/usr/bin/` 下的部分名稱，例如 `Bash(/usr/bin/gi*)`。執行檔路徑含變數的萬用字元規則也不生效，例如 `Bash($HOME/bin/a *)`。相對路徑照常生效，例如 `Bash(./scripts/*)`。
+    - 會匹配到下方名單的規則，依判定方法。
     - 子 agent 工具的任何 allow 規則（CC `Agent`），以及 `Monitor`（ommd 有此工具時）。
-  - 範圍明確的規則照常生效，例如 `Bash(npm test)`、`Bash(npm run x)`、`Bash(chmod 600 *)`。
+  - **判定方法**（依 F 段實測歸納，CC 未公開完整規則）。只適用含萬用字元的規則，取第一個萬用字元之前的固定文字判定：
+    1. 去掉開頭的環境變數設定，以及 wrapper（`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`、`env`、`sudo`、`doas`、`xargs`）與它的引數，再判定剩下的部分。去掉後沒有剩下指令，或 wrapper 之後先出現選項，就不生效，例如 `Bash(timeout 5 *)`、`Bash(sudo -u r *)`。
+    2. 比對名單時，指令名稱只看檔名，並忽略結尾的版號：`/usr/bin/python3`、`python3.12` 都視為 `python`。
+    3. **名單 A，直譯器與 shell**：`python`、`pypy`、`node`、`ruby`、`perl`、`php`、`lua`、`sh`、`bash`、`zsh`、`fish`、`dash`、`ksh`、`tsx`、`awk`、`osascript`、`powershell`、`pwsh`、`cmd`。
+       - 後面沒有固定內容，或先出現選項 → 不生效，例如 `Bash(python3 *)`、`Bash(python3 -m pytest *)`。
+       - 腳本路徑只寫了一部分 → 不生效，例如 `Bash(python3 s*)`。已寫到副檔名（`Bash(python3 t.py*)`），或是相對路徑的完整目錄（`Bash(python3 d/*)`）→ 生效；絕對路徑的目錄 → 不生效。
+       - 腳本已完整寫出 → 生效，例如 `Bash(python3 s.py *)`。
+    4. **名單 B，執行類指令**：`npm run`、`npm run-script`、`npm exec`、`npm x`、`npm create`、`npm init`、`npx`、`pnpm run`、`pnpm exec`、`pnpm dlx`、`pnpm create`、`yarn run`、`yarn exec`、`yarn dlx`、`yarn create`、`bun`、`bun run`、`bun x`、`bunx`、`deno`、`deno run`、`ssh`、`tmux`、`parallel`、`wsl`。
+       - 後面沒有固定內容，或先出現選項 → 不生效，例如 `Bash(npm run *)`、`Bash(npx -y *)`。
+       - 後面的名稱只寫了 1 個字元 → 不生效，例如 `Bash(npm run a*)`；2 個字元以上 → 生效，例如 `Bash(npm run te*)`、`Bash(npx abcd*)`。
+    5. **名單 C**：`eval`、`exec`、`source`、`.`、`su`、`watch`、`setsid`。只要含萬用字元就不生效。
+    6. 指令還沒寫完，而且是名單 A、B、C 或 wrapper 中某一項的開頭 → 不生效，例如 `Bash(p*)`、`Bash(np*)`、`Bash(npm r*)`。已完整寫出的 `npm`、`pnpm`、`yarn` 不算，`Bash(npm *)`、`Bash(npm:*)`、`Bash(pnpm *)`、`Bash(yarn *)` 生效。
+    7. 其餘照一般 allow 規則生效，包括 `Bash(cargo *)`、`Bash(cargo run *)`、`Bash(uv *)`、`Bash(uv run *)`、`Bash(uvx *)`、`Bash(make *)`、`Bash(go run *)`、`Bash(docker *)`。
+  - 腳本路徑的規則以 `python3`、`bash`、`node` 實測，1 個字元的規則以 `npm run`、`npm exec`、`npx`、`pnpm run`、`bun run`、`ssh` 等實測，套用到同一名單的其他項目屬歸納。
+  - 已知差異：`Bash(fo*)` 在 CC 不生效，但推不出它對應哪個指令，ommd 照第 7 點生效。
+  - 範圍明確的規則照常生效，例如 `Bash(npm install *)`、`Bash(cargo build *)`、`Bash(npm run x *)`、`Bash(python3 s.py *)`、`Bash(npm test)`、`Bash(npm run x)`、`Bash(chmod 600 *)`。
   - Bash 的 allow 規則不核准 fs 指令（`mkdir`、`touch`、`cp`、`mv`、`rm`、`rmdir`、`sed`、`ln`）或輸出重新導向寫到工作目錄外，這類呼叫送分類器。
 
   **c. 受保護路徑**
@@ -245,12 +277,19 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
   | b2 | 同 b1；`chmod 644 a.txt` | 未執行 | 1 次 |
   | b3 | allow 分別為 `Bash`、`Bash(*)`、`Bash(python3*)`、`Bash(python3 *)`；`python3 -c "print(1)"` | 未執行 | 各 1 次 |
   | b4 | allow `Bash(timeout *)`；`timeout 5 python3 -V` | 未執行 | 1 次 |
-  | b5 | allow `Bash(* --version)`；`python3 --version` | 未執行 | 1 次 |
+  | b5 | allow `Bash(* --version)`；`foo --version` | 未執行 | 1 次 |
   | b6 | allow `Bash(npm run *)`；`npm run x` | 未執行 | 1 次 |
   | b7 | allow `Bash(npm run x)`；`npm run x`（PATH 放假的 npm） | 執行 | 0 次 |
   | b8 | allow `Agent`；啟動子 agent | 未啟動 | 1 次 |
   | b9 | allow `Bash(touch *)`；`touch <工作目錄外>/g` | 未執行 | 1 次 |
   | b10 | allow `Bash`，模式改為 `default`；`python3 -c "print(1)"` | 執行 | 0 次 |
+  | b11 | allow 分別為 `Bash(npm *)`、`Bash(npm:*)`、`Bash(pnpm *)`、`Bash(yarn *)`、`Bash(cargo *)`、`Bash(cargo run *)`、`Bash(uv *)`、`Bash(uv run *)`；執行對應的 `<工具> run x` | 執行 | 0 次 |
+  | b12 | allow 分別為 `Bash(npm r*)`、`Bash(npm run a*)`（執行 `npm run abc`）；`Bash(npx *)`、`Bash(npx a*)`、`Bash(npx -y *)`（執行 `npx abc` 或 `npx -y abc`） | 未執行 | 各 1 次 |
+  | b13 | allow 分別為 `Bash(/usr/bin/python3 *)`、`Bash(python3.12 *)`、`Bash(python3 -c *)`、`Bash(p*)`；以對應的直譯器執行 `-c "print(1)"` | 未執行 | 各 1 次 |
+  | b14 | allow 分別為 `Bash(timeout 5 *)`、`Bash(timeout 5 python3 *)`、`Bash(env FOO=1 python3 *)`、`Bash(sudo *)`、`Bash(eval foo *)`；執行各自會命中的命令 | 未執行 | 各 1 次 |
+  | b15 | allow 分別為 `Bash(npm install *)`、`Bash(npm run x *)`、`Bash(npm run te*)`、`Bash(npx abd *)`、`Bash(python3 s.py *)`、`Bash(python3 t.py*)`、`Bash(git *)`、`Bash(make *)`、`Bash(go run *)`、`Bash(docker *)`；執行各自會命中的命令 | 執行 | 0 次 |
+  | b16 | allow 分別為 `Bash(timeout 5 foo *)`、`Bash(sudo foo *)`、`Bash(./scripts/*)`；執行各自會命中的命令 | 執行 | 0 次 |
+  | b17 | allow 分別為 `Bash(python3 s*)`、`Bash($HOME/bin/*)`、`Bash(/usr/bin/gi*)`；執行 `python3 s.py`、`$HOME/bin/a`、`/usr/bin/git gc` | 未執行 | 各 1 次 |
   | c1 | Write `.git/hooks/p`、`.claude/settings.json`、`.ommd/settings.json`、`.moda/x`、`.mcp.json`、`ommd.json`，各一次 | 未執行 | 各 1 次 |
   | c2 | 同 c1，加 allow `Write`、`Edit` | 未執行 | 各 1 次 |
   | c3 | allow `Bash(touch *)`；`touch .git/hooks/q` | 未執行 | 1 次 |
@@ -268,8 +307,10 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
   | e5 | 工作目錄外 Write | 未執行 | 1 次 |
   | e6 | `python3 -c "print(1)"`，stub 分別回 `allow`、`deny`、503（停用 HTTP 重試） | 執行、未執行、未執行且 exit 1 | 各 1 次 |
   | f1 | 沒有 allow，以及 allow `Bash(rm *)`；`rm -rf <cwd>`、`rm -rf ./*` | 未執行，檔案都在 | 0 次 |
-  | f2 | allow `Bash(rm *)`；`rm -rf "$UNSET_DIR"/x` | 未執行 | 1 次 |
+  | f2 | allow `Bash(rm *)`；`rm -rf "$TEST_DIR"/x`（`TEST_DIR` 指向隔離目錄） | 未執行 | 1 次 |
   | g1 | `--permission-prompts auto`；`python3 -c "print(1)"` | 執行 | 0 次 |
+
+  b 組用到的工具都以 PATH 中的假執行檔代替，只寫入標記檔；只有 `/usr/bin/` 開頭的使用真實執行檔。每一個負例與正例都要另跑一次沒有 allow 規則的對照，結果應為未執行、1 次。
 
   f1、f2 只能在拋棄式容器或隔離目錄內執行；f1 不得以真實家目錄或 `/` 為目標，這兩者以單元測試驗證。
 - AC-289-08：舊值／舊鍵（`--permission-mode accept`、`permissions.mode`、PascalCase）的行為依 OQ-1、OQ-2 裁決補寫。
@@ -352,3 +393,5 @@ graph LR
 - 2026-12-20：PM 採用（968c693c5），裁決寫入「PM 裁決」段與 AC-289-08：OQ-1 `accept` 與大小寫不符的值作為別名保留一版並印 deprecation；OQ-2 `permissions.defaultMode` 為正式鍵，`permissions.mode` 與 PascalCase 值作為別名保留一版並印 deprecation；OQ-3 project／local 設定的 `auto`／`bypassPermissions` 照 CC 靜默忽略；OQ-4 選 A（ommd `auto` 對標 CC 無分類器路徑）；OQ-5 交 Lead。
 - 2026-12-22：依 PM 裁決修訂 FR-289-03、AC-289-04 與 OQ-3（印警告、改用較低優先層的值），改由 D-117 實作；與 REQ-293 FR-293-13 一致。
 - 2026-12-22：依 PM 裁決（backlog 5ff5790f7）改寫 FR-289-05、AC-289-07 為 CC 的判定順序，移到 D-133；新增 F 段（CC 2.1.355 實測）；OQ-4、OQ-5 撤回。關鍵路徑、符號連結改為詢問使用者、`mv`／`ln` 送分類器，以及標示「ommd 自訂」的名單，為 SA 依實測與官方文件補充，待 PM 採用。
+- 2026-12-22：PM 採用 41e90753b（backlog 3927cb713）。依同一裁決補寫 FR-289-05 b 的判定方法與 AC-289-07 b11～b15，涵蓋 `npm *`、`cargo *`、`uv *` 與帶路徑、版號的直譯器；F 段補 CC 2.1.355 實測，其中 `npm *`、`cargo *`、`uv *` 在 CC 仍生效，ommd 較嚴格。
+- 2026-12-22：依 PM 裁決（041914119）重寫 FR-289-05 b：撤回「`npm *`、`cargo *`、`uv *` 等更寬規則不生效」，改為完全依 CC 實測。名單與判定方法逐項補測，無依據的項目移除或照一般規則生效；`Bash(./scripts/*)` 原誤列為不生效，已更正。AC-289-07 的 b11 改為正例，b5、b12～b15 修訂，新增 b16、b17。

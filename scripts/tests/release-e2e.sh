@@ -400,6 +400,32 @@ rel
 chk "F3 竄改登記 → release.sh 擋（merge-base ≠ 切點）、不出 rc.3"  bash -c 'grep -q "backport 分支不合規：.*merge-base" <<<"$1" && ! git -C "$2" rev-parse -q --verify refs/tags/v0.2.0-rc.3' _ "$OUT" "$R"
 chk "F3 rc.3 未混入較新線任務 C"                           bash -c '! git -C "$1" show "$(git -C "$1" tag -l "v0.2.0-rc.*" | sort -V | tail -1):oh-my-moda/crates/oh-my-moda-cli/src/shared.rs" | grep -q line=C' _ "$R"
 
+echo "== F3b 封存的 backport 未被採用、基底換新 rc → BACKPORT-REJECT；--unseal 撤銷封存（分支／worktree 保留）→ 不再 REJECT"
+fresh f3b
+task ZT-901 swe-1 a.rs "A v1"; rel
+OUT=$(cd "$R" && bash scripts/backport-register.sh ZT-901 0.2.0 2>&1)
+chk "F3b backport-register 建分支（rc.1）"                 last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 v0\.2\.0-rc\.1$'
+BW=$R-wt/ZT-901-backport-v0.2.0
+printf 'A v1 bp\n' > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/a.rs"; git -C "$BW" commit -q -am "ZT-901: 本線修正"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
+chk "F3b --seal OK"                                         last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 [0-9a-f]{12}$'
+bph=$(g rev-parse ZT-901-backport-v0.2.0)
+task ZT-901 swe-2 a2.rs "A v2"; rel                         # 任務合併已在基底 → 不採用該分支；rc.2 照常出
+chk "F3b rc.2 PASS（未採用該 backport）"                    out_has "RELEASE PASS v0.2.0-rc.2"
+rel --plan-picks 0.2.0
+chk "F3b 基底換 rc.2 → BACKPORT-REJECT 並提示 --unseal"     out_has "BACKPORT-REJECT ZT-901-backport-v0.2.0 不是從目前基底 v0.2.0-rc.2"
+chk "F3b REJECT 訊息附撤銷指令"                             out_has "backport-register.sh --unseal ZT-901-backport-v0.2.0"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --unseal ZT-901-backport-v0.2.0 --reason "本線不再需要" 2>&1)
+chk "F3b --unseal OK"                                       last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 unsealed$'
+chk "F3b 登記檔追加 head「-」、鍵／版號／登記時 main 沿用"  bash -c '[ "$(tail -1 "$1")" = "ZT-901-backport-v0.2.0 ZT-901 0.2.0 - $2 -" ]' _ "$HOME/.local/state/oh-my-moda/release/backports" "$(awk '$1=="ZT-901-backport-v0.2.0" {t=$5} END {print t}' "$HOME/.local/state/oh-my-moda/release/backports")"
+chk "F3b 分支與 worktree 保留"                              bash -c '[ "$(git -C "$1" rev-parse ZT-901-backport-v0.2.0)" = "$2" ] && [ -d "$3" ]' _ "$R" "$bph" "$BW"
+rel --plan-picks 0.2.0
+chk "F3b --unseal 後 --plan-picks 不再 REJECT"              out_lacks "BACKPORT-REJECT"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --unseal ZT-901-backport-v0.2.0 2>&1)
+chk "F3b 重複 --unseal → FAIL"                              last_re '^BACKPORT FAIL .*尚未封存或已撤銷封存'
+OUT=$(cd "$R" && bash scripts/backport-register.sh --unseal ZT-999-backport-v0.2.0 2>&1)
+chk "F3b 沒有登記的分支 --unseal → FAIL"                    last_re '^BACKPORT FAIL 登記檔沒有 ZT-999-backport-v0\.2\.0$'
+
 echo "== F4 main 上 revert 任務合併 → 同步 revert 到待正式線；promote-check 等新 rc"
 fresh f4
 task ZT-901 swe-1 a.rs "A v1"; task ZT-902 swe-1 b.rs "B bad"; rel
@@ -1076,6 +1102,19 @@ OUT=$(cd "$R" && bash scripts/backport-register.sh --seal "$k902-backport-v0.2.0
 chk "ID sha 鍵 backport 封存"                               last_re "^BACKPORT OK $k902-backport-v0\\.2\\.0 "
 rel --plan-picks 0.2.0
 chk "ID sha 鍵 backport 的合併不在本線待挑 → BACKPORT-REJECT"  out_has "$k902-backport-v0.2.0 的鍵 $k902 不是本線待挑的合併（不屬本線（"
+
+echo "== VF ommd --version 新格式「<版號> (oh my jet)」（PR #573 起；REBRAND-version-check）：部署、回歸固定副本都接受，版號仍完全相等"
+fresh vf
+echo new > "$G/deploy-ci-fmt"
+task ZT-901 swe-1 a.rs "A v1"; rel
+chk "VF 新格式 rc.1 → RELEASE PASS"                         last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+chk "VF deployed.json version＝「0.2.0-rc.1 (oh my jet)」"   bash -c '[ "$(jq -r .version "$1")" = "0.2.0-rc.1 (oh my jet)" ] && [ "$(jq -r .semver "$1")" = 0.2.0-rc.1 ]' _ "$(ST)/deployed.json"
+mkdir -p "$G/acc"; printf '#!/usr/bin/env bash\necho "PASS 1 ok"\n' > "$G/acc/ZT-901.sh"
+OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1)
+chk "VF 回歸：regress_pin 接受新格式，報告首行記「0.2.0-rc.1 (oh my jet)」"  bash -c 'head -1 "$1" | grep -qF "（$2 0.2.0-rc.1 (oh my jet)（固定副本 sha256 " && grep -q "^| ZT-901 | PASS" "$1"' _ "$G/regress.md" "$HOME/.cargo/bin/ommd"
+echo newbad > "$G/deploy-ci-fmt"
+task ZT-902 swe-1 b.rs "B v1"; rel
+chk "VF 新格式但版號不符（假執行檔印 v0.3.0-rc.10，預期 v0.3.0-rc.1）→ deploy-ommd.sh --version 不符、RELEASE FAIL、沒有 v0.3.0-rc.1 tag"  bash -c 'grep -q "^RELEASE FAIL v0.3.0-rc.1" <<<"$(tail -1 <<<"$1")" && grep -qF -- "--version 不符" <<<"$1" && ! git -C "$2" rev-parse -q --verify refs/tags/v0.3.0-rc.1 >/dev/null' _ "$OUT" "$R"
 
 echo "== NC 全程：本機不編譯（使用者 2026-12-10）——所有案例都沒有呼叫 cargo"
 chk "NC 假 cargo 從未被呼叫（$E_LOG/cargo.log 不存在）"     fmissing "$E_LOG/cargo.log"

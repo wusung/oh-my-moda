@@ -226,3 +226,15 @@ fn snapshot_payload_context_window_falls_back_to_assumed() {
         json!(ASSUMED_CONTEXT_WINDOW)
     );
 }
+
+#[test]
+fn default_line_shows_dir_branch_model_and_context() {
+    use super::default_line::{format_line, short_dir};
+    let home = std::path::Path::new("/home/u");
+    assert_eq!(short_dir("/home/u/a/b", Some(home)), "~/a/b");
+    assert_eq!(short_dir("/home/u", Some(home)), "~");
+    assert_eq!(short_dir("/srv", Some(home)), "/srv");
+    let payload = json!({ "model": { "display_name": "moda" }, "context_window": { "used_percentage": 7 } });
+    assert_eq!(format_line("~/a", Some("main"), &payload), "~/a  main  moda  ctx 7%");
+    assert_eq!(format_line("~/a\x1b[2J", None, &payload), "~/a  moda  ctx 7%");
+}

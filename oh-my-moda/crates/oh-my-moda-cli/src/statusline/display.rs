@@ -1,5 +1,6 @@
 //! statusLine 在互動畫面上的顯示（REQ-076 FR-076-03、AC-076-01/04）。
 //!
+//! 使用固定底部區（SA-210）時交給它的狀態列顯示。逐行輸出時，
 //! 每次顯示提示框前，把最近一次輸出印在分隔線上方（已設定 statusLine 時至少
 //! 保留一列）。停在提示框時若有新輸出，用 ESC 7／ESC 8 存回游標，就地改寫
 //! 這幾列，不動使用者正在輸入的那一列；腳本慢或卡住時畫面維持上一次輸出。
@@ -48,7 +49,10 @@ impl Display {
         let mut st = self.lock();
         st.output = sanitize(raw);
         st.generation += 1;
-        if st.at_prompt {
+        if crate::bottom_bar::active() {
+            st.shown = st.generation;
+            crate::bottom_bar::set_status(fit_rows(&st.output, st.padding, u16::MAX));
+        } else if st.at_prompt {
             redraw(&mut st);
         }
     }
@@ -59,6 +63,12 @@ impl Display {
         st.at_prompt = false;
         if !configured {
             st.reserved = 0;
+            return;
+        }
+        if crate::bottom_bar::active() {
+            st.reserved = 0;
+            st.shown = st.generation;
+            crate::bottom_bar::set_status(fit_rows(&st.output, st.padding, u16::MAX));
             return;
         }
         let (cols, rows) = term_size();

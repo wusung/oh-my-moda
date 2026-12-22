@@ -1,6 +1,7 @@
 """scripts/py/wt_target_gc.py 的 unittest（推進器規則 16 (c)：閒置、沒人在用的 worktree 只刪 target/；2026-12-20 根檔案系統 100%）。
 真 git（暫存 repo＋oh-my-moda-wt 下的 worktree）；herdr／gh 用假的（PATH 前置）。「閒置」以 --now 推到未來模擬。
-模式以 DISK_CLEAN_PCT 固定（預設 101＝normal，0＝pressure），不受測試機實際磁碟用量影響。
+模式以 DISK_CLEAN_PCT 固定（預設 101＝normal，0＝pressure）、閒置門檻以 DISK_ALERT_PCT 固定（預設 101＝TARGET_IDLE_H），
+不受測試機實際磁碟用量影響。孤兒 ommd 測試以 WT_TARGET_GC_PROC 指向假 /proc（<pid>/cwd、<pid>/exe 符號連結＋<pid>/stat）。
 執行：python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'
 """
 import json
@@ -76,11 +77,24 @@ class WtTargetGc(unittest.TestCase):
         (w / "oh-my-moda" / "target" / "debug" / "big").write_bytes(b"0" * 1024)
         return w
 
-    def run_gc(self, *a, ahead=48 * H, pct="101"):
-        e = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.t), "FAKE_DIR": str(self.t), "DISK_CLEAN_PCT": pct}
+    def run_gc(self, *a, ahead=48 * H, pct="101", alert="101", **env):
+        e = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.t), "FAKE_DIR": str(self.t), "DISK_CLEAN_PCT": pct,
+             "DISK_ALERT_PCT": alert, **env}
         r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--root", str(self.root), "--wtd", str(self.wtd),
                             "--now", str(time.time() + ahead), *a], capture_output=True, text=True, env=e, cwd=self.t, timeout=120)
         return r.returncode, r.stdout.strip().splitlines()
+
+    def fake_proc(self, *ps):
+        """假 /proc：ps＝(pid, cwd, exe, ppid)；另放一個無關行程（避免「行程掃描失敗」）。→ 路徑。"""
+        d = self.t / "proc"
+        d.mkdir(exist_ok=True)
+        for pid, cwd, exe, ppid in ((9, "/", "/usr/bin/sleep", 1),) + ps:
+            q = d / str(pid)
+            q.mkdir()
+            (q / "cwd").symlink_to(cwd)
+            (q / "exe").symlink_to(exe)
+            (q / "stat").write_text(f"{pid} (ommd x) S {ppid} {pid} {pid} 0\n")
+        return str(d)
 
     def has_target(self, w):
         return (w / "oh-my-moda" / "target").exists()
@@ -175,6 +189,52 @@ class WtTargetGc(unittest.TestCase):
         rc, out = self.run_gc("--apply", pct="0")
         self.assertEqual(rc, 0, out)
         self.assertFalse(self.has_target(w), "pressure 模式不需要 gh")
+
+    def test_orphan_ommd_disregarded(self):
+        """ppid＝1、exe＝該 worktree 自己的 target/*/ommd、無 pane → 不算使用中；其餘行程照舊 KEEP（2026-12-23）。"""
+        orphan, child, foreign, paned = (self.wt(f"SA-{i}-swe-{i}") for i in range(1, 5))
+        exe = lambda w: f"{w}/oh-my-moda/target/debug/ommd (deleted)"
+        cli = lambda w: f"{w}/oh-my-moda/crates/oh-my-moda-cli"
+        proc = self.fake_proc((101, cli(orphan), exe(orphan), 1), (102, cli(orphan), exe(orphan), 1),
+                              (201, cli(child), exe(child), 4242),                 # ppid≠1：父行程還在
+                              (301, cli(foreign), exe(orphan), 1),                 # exe 是別的 worktree 的 ommd
+                              (302, f"{foreign}/x", "/usr/bin/ommd", 1),          # exe 不在 worktree 內
+                              (401, cli(paned), exe(paned), 1))                    # 有 pane 在其中
+        self.panes([str(paned / "oh-my-moda")])
+        rc, out = self.run_gc(pct="0", WT_TARGET_GC_PROC=proc)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.classes(out), {"SA-1-swe-1": "TARGET", "SA-2-swe-2": "KEEP", "SA-3-swe-3": "KEEP", "SA-4-swe-4": "KEEP"}, out)
+        row = {pathlib.Path(x.split()[1]).name: x for x in out if x.startswith(("TARGET ", "KEEP "))}
+        self.assertIn("忽略孤兒 ommd pid 101,102", row["SA-1-swe-1"])
+        self.assertIn("行程的 cwd", row["SA-2-swe-2"])
+        self.assertIn("行程的 cwd", row["SA-3-swe-3"])
+        self.assertIn("herdr pane", row["SA-4-swe-4"])
+        rc, out = self.run_gc("--apply", pct="0", WT_TARGET_GC_PROC=proc)
+        self.assertTrue(out[-1].startswith("WT-TARGET-GC DONE removed=1 skipped=0 "), out)
+        self.assertFalse(self.has_target(orphan))
+        self.assertTrue(all(self.has_target(w) for w in (child, foreign, paned)))
+
+    def test_alert_pct_shortens_idle(self):
+        """磁碟 ≥ DISK_ALERT_PCT：閒置門檻 TARGET_IDLE_H（2）→ TARGET_ALERT_IDLE_H（0.75）。"""
+        self.wt("SA-1-swe-1", merge=True)
+        rc, out = self.run_gc(ahead=1 * H)
+        self.assertIn("閒置門檻 2 小時", out[0])
+        self.assertEqual(out[-1], "WT-TARGET-GC DRY target=0 keep=1 mode=normal")
+        rc, out = self.run_gc(ahead=1 * H, alert="0")
+        self.assertIn("閒置門檻 0.75 小時", out[0])
+        self.assertEqual(out[-1], "WT-TARGET-GC DRY target=1 keep=0 mode=normal")
+        rc, out = self.run_gc(ahead=0.5 * H, alert="0")
+        self.assertEqual(out[-1], "WT-TARGET-GC DRY target=0 keep=1 mode=normal", "< 0.75 小時仍 KEEP")
+        sys.path.append(str(SCRIPT.parent))
+        import wt_target_gc as T
+        old = {k: os.environ.pop(k, None) for k in ("DISK_ALERT_PCT", "TARGET_IDLE_H", "TARGET_ALERT_IDLE_H")}
+        try:
+            self.assertEqual((T.idle_hours(94.9), T.idle_hours(95.0), T.idle_hours(None)), (2, 0.75, 2))
+            os.environ["TARGET_ALERT_IDLE_H"] = "0.5"
+            self.assertEqual(T.idle_hours(99), 0.5)
+        finally:
+            for k, v in old.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
 
     def test_target_mtime_depth2(self):
         sys.path.append(str(SCRIPT.parent))

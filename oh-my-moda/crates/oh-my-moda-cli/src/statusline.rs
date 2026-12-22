@@ -1,13 +1,15 @@
 //! REQ-076 statusLine 執行端（SA-096）。
 //!
 //! 互動模式下依 `statusLine` 設定執行使用者命令：會話狀態 JSON 經 stdin 傳入，
-//! 消毒後的 stdout 顯示在提示框上方。排程見 [`worker`]、單次執行見 [`exec`]、
+//! 消毒後的 stdout 顯示在固定底部區的狀態列（逐行輸出時在提示框上方）；沒設定時
+//! 狀態列顯示 [`default_line`]。排程見 [`worker`]、單次執行見 [`exec`]、
 //! 輸出消毒見 [`sanitize`]、JSON 欄位見 [`payload`]、畫面見 [`display`]。
 //!
 //! 觸發點：每次顯示提示框（會話開始＝第一次，立即執行；之後涵蓋新助手訊息、
 //! `/compact`、權限模式變更等所有輸入處理完成的時機），`refreshInterval`
 //! 到期，以及設定中的 `command` 變更（立即）。非互動模式（`-p`、非 TTY）不啟動。
 
+pub mod default_line;
 pub mod display;
 pub mod exec;
 pub mod payload;
@@ -100,7 +102,11 @@ pub fn before_prompt(agent: &Agent) {
         let payload = snapshot_payload(agent, &rt.info);
         let _ = rt.tx.send(worker::Msg::Trigger { payload, immediate });
     }
-    rt.display.print_block(configured);
+    if crate::bottom_bar::active() && !configured {
+        crate::bottom_bar::set_status(vec![default_line::default_line(&snapshot_payload(agent, &rt.info))]);
+    } else {
+        rt.display.print_block(configured);
+    }
 }
 
 /// 提示框已印出時呼叫。
@@ -112,6 +118,7 @@ pub fn enter_prompt() {
 
 /// 讀到輸入後呼叫（離開提示框）。
 pub fn leave_prompt() {
+    crate::bottom_bar::leave_prompt();
     if let Some(rt) = RUNTIME.get() {
         rt.display.leave_prompt();
     }

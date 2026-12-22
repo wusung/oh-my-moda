@@ -1,12 +1,14 @@
 use anyhow::Result;
 use dirs::home_dir;
 use serde::Deserialize;
-use std::collections::HashMap;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 use std::fs;
 use std::path::{Path, PathBuf};
+pub mod classifier_model;
 mod context;
+mod hook_command;
+mod hook_on_failure;
 mod layer_merge;
 pub mod keybindings;
 pub mod sandbox;
@@ -17,6 +19,7 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
+pub use hook_command::{HookCommand, HookOnFailure, HookTimeout};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use crate::settings::vim::{EditorMode, VimSettings};
@@ -25,7 +28,7 @@ pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
 use crate::permission_rules::{
-    check_rule, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
+    check_rule_in, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
     PermissionRuleIssue, RuleList,
 };
 fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
@@ -106,8 +109,7 @@ pub struct Settings {
     #[serde(default)]
     pub skills: SkillsSettings,
     /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
-    #[serde(default)]
-    #[serde(rename = "pluginRedirects")]
+    #[serde(default, rename = "pluginRedirects")]
     pub plugin_redirects: PluginRedirectsSettings,
     /// Context management configuration
     #[serde(default)]
@@ -126,8 +128,7 @@ pub struct Settings {
     pub checkpoint: CheckpointSettings,
     /// Status line configuration (REQ-076 / FR-076-01；`settings.json` 的
     /// `statusLine` 區段；使用者層與專案層皆生效，未設定則停用）。
-    #[serde(default)]
-    #[serde(rename = "statusLine")]
+    #[serde(default, rename = "statusLine")]
     pub statusline: statusline::StatusLineSettings,
     /// settings（尤其 permissions 區段）解析失敗時為 true：權限相關呼叫一律拒絕
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
@@ -172,19 +173,18 @@ pub struct Settings {
     pub disallowed_tools: Option<Vec<String>>,
     /// Selected output style (REQ-075). `None` means Default. Written to
     /// `.claude/settings.local.json` by `/output-style`.
-    #[serde(default)]
-    #[serde(rename = "outputStyle")]
+    #[serde(default, rename = "outputStyle")]
     pub output_style: Option<String>,
     #[serde(default, rename = "autoMode")]
     pub auto_mode: AutoModeSettings,
+    #[serde(skip)] pub classifier_model: Option<String>, // REQ-180：settings `env` 區塊指定的分類器模型
     #[serde(skip)]
     pub disable_bypass_gate: permission_gate::GateState,
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
     #[serde(default)] pub providers: crate::credentials::ProvidersSettings, // REQ-221 FR-221-08 `providers.<id>.apiKey`
     /// REQ-252 FR-252-01：IdP OIDC 識別碼（`inferenceIdpOidc`）；僅 managed settings 生效。
-    #[serde(default)]
-    #[serde(rename = "inferenceIdpOidc")]
+    #[serde(default, rename = "inferenceIdpOidc")]
     pub inference_idp_oidc: Option<String>,
 }
 impl Default for Settings {
@@ -213,6 +213,7 @@ impl Default for Settings {
                 allowed_tools: None,
                 disallowed_tools: None,
                 auto_mode: AutoModeSettings::default(),
+                classifier_model: None,
                 output_style: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
@@ -393,10 +394,6 @@ pub struct HooksSettings {
 fn default_hook_matcher() -> String {
     "*".to_string()
 }
-/// Default hook command type. Only `command` is supported.
-fn default_hook_type() -> String {
-    "command".to_string()
-}
 /// One matcher group for a hook event. `matcher` is a regex searched against
 /// the (Claude Code style) tool name; missing/empty means match everything.
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -416,25 +413,6 @@ impl Default for HookMatcher {
         }
     }
 }
-/// A single hook command entry (`{"type": "command", "command": "..."}`).
-#[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct HookCommand {
-    /// Hook type; only `command` is supported. Defaults to `command`.
-    #[serde(rename = "type", default = "default_hook_type")]
-    pub kind: String,
-    /// Shell command executed via `sh -c`. Empty commands are skipped.
-    #[serde(default)]
-    pub command: String,
-}
-impl Default for HookCommand {
-    fn default() -> Self {
-        Self {
-            kind: default_hook_type(),
-            command: String::new(),
-        }
-    }
-}
-
 pub use crate::permission_mode::PermissionMode;
 pub use crate::permission_prompts::PermissionPrompts;
 
@@ -696,6 +674,7 @@ impl Settings {
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
         settings.permissions_fail_closed = fail_closed;
         settings.fail_closed_source = fail_closed_source;
+        settings.classifier_model = classifier_model::load();
         permission_gate::apply_gates_to_settings(&mut settings, bypass_gate, auto_gate, &mut warnings);
         // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
         if settings.model.name.is_empty() {
@@ -707,6 +686,7 @@ impl Settings {
             }
         }
         warnings.extend(policy_warnings);
+        warnings.extend(hook_command::timeout_warnings(&settings.hooks));
 
         SettingsReport { settings, issues, warnings, sources }
     }
@@ -719,8 +699,8 @@ impl Settings {
 
     /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
     fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
-        let obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
-        let mut failures: Vec<String> = Vec::new();
+        let mut obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
+        let mut failures = hook_on_failure::drop_invalid(&mut obj); // SA-311：須在解析各區段之前
         macro_rules! section {
             ($key:literal, $ty:ty) => {{
                 match obj.get($key) {
@@ -736,14 +716,14 @@ impl Settings {
             }};
         }
         let model = section!("model", ModelSettings);
-        let permissions = section!("permissions", PermissionsSettings);
+        let permissions: PermissionsSettings = layer_merge::object_section(&obj, "permissions", &mut failures);
         let keybindings = section!("keybindings", KeybindingsSettings);
         let hooks = section!("hooks", HooksSettings);
         let skills = section!("skills", SkillsSettings);
         let plugin_redirects = section!("pluginRedirects", PluginRedirectsSettings);
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
-        let sandbox = section!("sandbox", SandboxSettings);
+        let sandbox: SandboxSettings = layer_merge::object_section(&obj, "sandbox", &mut failures);
         let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = crate::auto_mode::parse_section(obj.get("autoMode"), &mut failures);
         let output_style = section!("outputStyle", Option<String>);
@@ -1339,7 +1319,7 @@ fn push_inspected(
                 list,
                 layer: layer.to_string(),
                 source: source.clone(),
-                error: check_rule(rule).err(),
+                error: check_rule_in(rule, list).err(),
             });
         }
     }

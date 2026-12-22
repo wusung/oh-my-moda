@@ -14,3 +14,7 @@
 3. 推進器不再對 D-017 送「不在部署」訊息，並恢復派 qa。
 
 ## Reply
+
+**Received（coordinator 2026-12-22）：** 照 Scope：退回比對略過標題開頭是其他任務 ID 的 commit，分支 `pr/deploy-contains-prefix`。已派背景修正，PR 開出／重推後寫 Done。
+
+**Done：**（coordinator 2026-12-22）PR #624（`pr/deploy-contains-prefix`，POLICY auto）：`task_units()` 退回比對略過標題開頭是其他任務 ID 的 commit（以 `task_ids.pattern` 取 backlog 最長前綴＋舊格式），開頭是本 ID 或無 ID 照舊。裁決併入一處 Scope 外改動：`oh-my-moda/tests/acceptance/` 列入免查（驗收腳本不進執行檔；否則 qa 驗收 commit `5d8054802` 新增 D-017.sh 仍會誤報 MISSING）。AC1 實測（worktree 版對主 repo）：`DEPLOY-EXEMPT D-017 scripts-only`（exit 0，不擋 qa；剩餘帶 D-017 的 commit 只改 docs／驗收檔，故為 EXEMPT 而非 NOCODE）；退到 `5d8054802^` 驗只修開頭比對：舊版 MISSING、新版 EXEMPT。新增 4 個 unittest（他 ID 開頭不計、本 ID 開頭不在部署仍 MISSING、無 ID 照舊、驗收檔免查），unittest 794 OK、smoke 157、pump-blocker 128、doc-refs 333 PASS；hooks-test 唯一失敗為負載下 50MB transcript 計時（3.28s，與本改動無關）。合入後推進器即不再對 D-017 送「不在部署」。

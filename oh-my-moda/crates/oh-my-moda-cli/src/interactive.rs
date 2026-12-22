@@ -4,6 +4,7 @@ use crate::paste::{
     strip_zero_width, default_cache_dir, PasteState,
 };
 use oh_my_moda_agent::cli_session_store::SessionStore;
+use oh_my_moda_cli::bottom_bar;
 use oh_my_moda_cli::line_input::{NextLine, stdin_pre_typed};
 use std::io::{self, BufRead};
 
@@ -11,21 +12,17 @@ use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
 mod auto_recap;
 mod background_review;
+mod bar_input;
 mod goal_command;
 mod goal_loop;
 use auto_recap::{AutoRecap, WatchOutcome};
 use background_review::Wake;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 
-/// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
-/// when prompt suggestions are enabled (FR-249-04, numbered).
-pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, suggestions: Option<Vec<String>>) {
+/// REQ-249: welcome box (FR-249-02/03); no suggestion list (FR-249-04).
+pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
     let ascii = oh_my_moda_agent::bullet_glyph() != "●";
     println!("{}", welcome::welcome_box(current_dir, model_name, ascii));
-    let block = welcome::suggestions_block(&suggestions.unwrap_or_default(), true);
-    if !block.is_empty() {
-        println!("{block}");
-    }
     let _ = io::stdout().flush();
 }
 
@@ -95,7 +92,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
     agent.prompt_suggestions = args.prompt_suggestions;
-    display_welcome_screen(&current_dir, &model_name, agent.generate_suggestions(""));
+    display_welcome_screen(&current_dir, &model_name);
     // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
     // before `set_default_agent_type` validates --agent against registered types.
     if let Some(agents_input) = &args.agents {
@@ -176,18 +173,16 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             let _ = io::stdout().flush();
         }
     };
-    // REQ-207 FR-207-04: fixed bottom bar status line, re-printed every turn
-    // below the submitted input so it stays at the bottom of the fixed area.
-    let mut bottom_status: Option<String>;
+    let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
     // REQ-201：貼上單一提交後模型呼叫失敗時，省略下一輪提示符（避免 AC-201-05
     // 的「僅提交一次」觀感被額外的 `> ` 破壞）。僅對貼上輸入生效。
     let mut skip_next_prompt = false;
     'repl: loop {
         background_review::deliver(&slash_handler, &agent, active_session, &mut recap).await; // D-088
-        // REQ-207 FR-207-04：固定底部區狀態列於每輪重印，貼上後模型錯誤時省略提示符（AC-201-05）。
-        let show_prompt = !skip_next_prompt;
-        skip_next_prompt = false;
-        bottom_status = bottom_status_line(show_prompt, &agent, args.name.as_deref());
+        // 貼上後模型錯誤時省略逐行提示符（AC-201-05）；固定底部區（REQ-207 FR-207-14）一律顯示。
+        if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() {
+            goal_command::repl_bottom_prompt(&agent, args.name.as_deref());
+        }
 
         // REQ-201：收集本次讀取產生的輸入單元（FR-201-02）。
         let inputs = match read_stdin_units(
@@ -206,15 +201,12 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             Some(inputs) => inputs,
         };
 
-        // REQ-207 FR-207-04/14: complete fixed bottom bar after input line.
-        // 上分隔線與輸入列已在 repl_bottom_prompt 印出；此處補下分隔線與狀態列。
-        if let Some(ref status) = bottom_status {
-            print_bottom_status(status);
-        }
+        bottom_bar::after_input();
 
         // 將每個輸入單元交給 agent（REQ-201 FR-201-03/04/06/07、NFR-154-04）。
         let mut should_continue = true;
         for raw in inputs {
+            bottom_bar::echo_user(&raw);
             let mut input = expand_placeholders(&paste_state, &raw);
             input = strip_zero_width(&input).trim().to_string();
             pretype_gate.admit(&mut input);
@@ -268,26 +260,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
 }
 
-/// REQ-207 FR-207-04：固定底部區每輪的狀態列；貼上後模型錯誤時回傳 None（AC-201-05：省略提示符）。
-fn bottom_status_line(
-    show_prompt: bool,
-    agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
-    name: Option<&str>,
-) -> Option<String> {
-    if !show_prompt {
-        return None;
-    }
-    goal_command::repl_bottom_prompt(agent, name)
-}
-
-/// REQ-207 FR-207-04/14：補印固定底部區的下分隔線與狀態列（從 interactive_loop 拆出，控制單一函式行數）。
-fn print_bottom_status(status: &str) {
-    let cols = crossterm::terminal::size().map(|(c, _)| c).unwrap_or(80).max(20) as usize;
-    let divider = "─".repeat(cols);
-    println!("{divider}");
-    println!("{status}");
-}
-
 /// 讀取下一組輸入單元（FR-201-02）；bracketed paste 跨多次 read_line 時合併為一個單元，`None`=EOF。
 fn read_stdin_units(
     pending_prompt: &mut Option<String>,
@@ -300,11 +272,23 @@ fn read_stdin_units(
     let _leave = oh_my_moda_cli::statusline::LeavePromptOnDrop; // REQ-076：讀到輸入即停止就地改寫狀態列
     // SA-074 / REQ-016 AC-016-01：初始 prompt（含 `--run --print "<p>"`）一律送出，不只回顯。
     if let Some(q) = pending_prompt.take() {
-        println!("{q}");
+        if !bottom_bar::active() { println!("{q}"); }
         return Some(vec![format!("{q}\n")]);
     }
     // REQ-016 FR-016-03：等待提示列輸入期間接管 Ctrl+C（第一次提示、第二次正常結束 rc 0）。
     let sigint = crate::prompt_sigint::PromptSigint::install(is_interactive);
+    // SA-210：固定底部區自行讀鍵並重繪輸入列；未啟用時照一般讀行。
+    match bar_input::read(recap, active_session, reviews) {
+        bar_input::Read::Unused => {}
+        bar_input::Read::Wake => return Some(vec![]),
+        bar_input::Read::Eof => return None,
+        bar_input::Read::Raw(raw) => {
+            crate::prompt_sigint::reset();
+            let mut inputs = Vec::new();
+            process_stdin_line(&raw, paste_session, paste_state, &mut inputs);
+            return Some(inputs);
+        }
+    }
     // REQ-092 FR-092-01/02：失焦後回來且符合條件時顯示自動 recap（顯示後重印提示列）。
     match auto_recap::watch_idle_focus(recap, active_session, reviews) {
         WatchOutcome::Proceed => {}
@@ -630,7 +614,7 @@ fn complete_bracketed(
     let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
     let folded = fold_paste(paste_state, &paste_text);
     // 超過閾值的貼上折疊為 `[Pasted text #N +M lines]` 佔位符（FR-201-01／AC-201-01）。
-    if is_oversized(&paste_text) {
+    if is_oversized(&paste_text) && !bottom_bar::active() {
         println!("{folded}");
         let _ = io::stdout().flush();
     }
@@ -665,7 +649,7 @@ fn process_stdin_line(
             let folded = fold_paste(paste_state, &paste_text);
             // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
             //（REQ-201 FR-201-01／AC-201-01／AC-201-05）。
-            if is_oversized(&paste_text) {
+            if is_oversized(&paste_text) && !bottom_bar::active() {
                 println!("{folded}");
                 let _ = io::stdout().flush();
             }
@@ -699,7 +683,7 @@ fn process_stdin_line(
             let folded = fold_paste(paste_state, &raw);
             // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
             //（REQ-201 FR-201-01／AC-201-01／AC-201-05）。
-            if is_oversized(&raw) {
+            if is_oversized(&raw) && !bottom_bar::active() {
                 println!("{folded}");
                 let _ = io::stdout().flush();
             }

@@ -20,7 +20,7 @@
 use serde_json::{Value, json};
 use std::path::Path;
 
-use super::hook::{format_hook_failure, non_empty, run_hook_command, HookOutcome};
+use super::hook::{format_hook_failure, non_empty, run_hook_command, timeout_detail, HookOutcome};
 
 /// 中斷來源（FR-109-03：person / session / system 三者之一；欄位名穩定並寫入文件）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,7 +83,7 @@ impl super::Hooks {
         };
         for group in groups {
             for hook in &group.hooks {
-                match run_hook_command(hook, &context, false).await {
+                match run_hook_command("Interrupt", hook, &context, false).await {
                     HookOutcome::Success { .. } => {}
                     HookOutcome::Exit2 { stderr } => {
                         let detail = non_empty(stderr)
@@ -98,6 +98,10 @@ impl super::Hooks {
                             format_hook_failure(code, &detail)
                         );
                     }
+                    HookOutcome::TimedOut(limit) => eprintln!(
+                        "warning: Interrupt hook failed: {}",
+                        format_hook_failure(None, &timeout_detail(limit))
+                    ),
                 }
             }
         }

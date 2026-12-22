@@ -98,28 +98,62 @@ pub fn describe(source: &InterruptSource) -> String {
 
 /// 執行 `fut`，期間監看中斷來源；中斷時先丟棄 `fut`（資源清理）再跑 `Interrupt` hook。
 pub async fn run<F: Future>(fut: F, hooks: &Hooks, cfg: &TurnInterruptConfig) -> TurnOutcome<F::Output> {
+    run_watched(fut, hooks, cfg, if cfg.watch_keyboard { esc_watch::EscWatch::start } else { || None }).await
+}
+
+/// [`run`] 的本體；`watch` 啟動 Esc 監看（測試可換成不檢查 TTY 的版本）。
+async fn run_watched<F: Future>(
+    fut: F,
+    hooks: &Hooks,
+    cfg: &TurnInterruptConfig,
+    watch: fn() -> Option<esc_watch::EscWatch>,
+) -> TurnOutcome<F::Output> {
     let first = {
         let _registration = stop_request::Registration::new(&cfg.stop_dir, &cfg.session_id);
         let _signals = signals::SignalTrap::install();
-        let esc = if cfg.watch_keyboard { esc_watch::EscWatch::start() } else { None };
-        tokio::pin!(fut);
-        tokio::select! {
-            biased;
-            out = &mut fut => Ok(out),
-            source = wait_source(cfg, esc.as_ref()) => Err(source),
+        let esc = watch();
+        let first = {
+            tokio::pin!(fut);
+            tokio::select! {
+                biased;
+                out = &mut fut => Ok(out),
+                source = wait_source(cfg, esc.as_ref()) => Err(source),
+            }
+            // turn future 在此 drop（子程序終止）。
+        };
+        if let (Err(_), Some(esc)) = (&first, esc) {
+            esc.stop_interrupted();
         }
-        // 離開區塊：turn future 先 drop（子程序終止），再停 Esc 監看、還原訊號、移除登記。
+        first
+        // 離開區塊：（正常完成時）停 Esc 監看，再還原訊號、移除登記。
     };
     match first {
         Ok(out) => TurnOutcome::Completed(out),
         Err(source) => {
+            // 被丟棄的 turn 可能還有 y/n 提示在讀 stdin。
+            oh_my_moda_ui::stdin_gate::cancel_prompts();
             log_interrupt(cfg, &source);
             // FR-109-07：hook 失敗只記錄（run_interrupt 內），中斷照常成立。
-            let _ = hooks
-                .run_interrupt(&cfg.session_id, &cfg.cwd, source.clone(), cfg.scratchpad_dir.as_deref())
-                .await;
+            run_interrupt_hooks(hooks, cfg, &source).await;
             TurnOutcome::Interrupted(source)
         }
+    }
+}
+
+/// 執行 `Interrupt` hook。hook 在自己的 session 執行，終端機的 Ctrl+C 只送到 ommd（D-112）：
+/// 期間再收到 SIGINT／SIGTERM 就先終止 hook 子程序樹，再以原處置重送訊號，行程照舊結束。
+async fn run_interrupt_hooks(hooks: &Hooks, cfg: &TurnInterruptConfig, source: &InterruptSource) {
+    let signal = {
+        let _signals = signals::SignalTrap::install();
+        tokio::select! {
+            biased;
+            _ = hooks.run_interrupt(&cfg.session_id, &cfg.cwd, source.clone(), cfg.scratchpad_dir.as_deref()) => None,
+            sig = signals::wait() => Some(sig),
+        }
+        // 離開區塊：hook future 先 drop（子程序樹終止），再還原訊號處置。
+    };
+    if let Some(sig) = signal {
+        signals::raise(sig);
     }
 }
 
@@ -131,6 +165,8 @@ pub async fn run_agent_turn(
     watch_keyboard: bool,
 ) -> anyhow::Result<String> {
     let (hooks, cfg) = agent_interrupt_config(agent, session_id, watch_keyboard);
+    // SA-210：turn 期間的固定底部區；`run` 返回（監看執行緒已結束）後才恢復 ECHO。
+    let _bar = if watch_keyboard { crate::bottom_bar::begin_turn() } else { None };
     match run(agent.run(prompt, None), &hooks, &cfg).await {
         TurnOutcome::Completed(result) => result,
         TurnOutcome::Interrupted(source) => Err(TurnInterrupted(source).into()),
@@ -190,5 +226,7 @@ fn log_interrupt(cfg: &TurnInterruptConfig, source: &InterruptSource) {
     }
 }
 
+#[cfg(all(test, unix))]
+mod race_tests;
 #[cfg(test)]
 mod tests;

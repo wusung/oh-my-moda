@@ -14,7 +14,7 @@ FR-013-01: 系統必須接受 `--allowed-tools <tools...>` 選項來指定允許
 FR-013-02: 系統必須接受 `--disallowed-tools <tools...>` 選項來指定被拒絕的工具清單
 FR-013-03: 當同時指定 --allowed-tools 和 --disallowed-tools 時，系統必須先套用允許清單，然後從中移除被拒絕的工具；deny 優先，被 --disallowed-tools 命中的呼叫一律拒絕，即使同時符合更具體的 allow 規則（PM 2026-12-20 補述，對標 CC）
 FR-013-04: 系統必須支援工具名稱的通配符匹配（例如： "Bash(git *)" 來匹配所有以 "git" 開頭的 Bash 工具變體）
-FR-013-05: 系統必須提供方式來查看當前配置的允許和被拒絕工具清單
+FR-013-05: 系統必須提供方式來查看當前配置的允許和被拒絕工具清單。方式為互動模式的 `/permissions`；`-p "/permissions"` 照 CC 不可用，依 REQ-296 FR-296-03（PM 2026-12-22 裁決 OQ-1）
 FR-013-06: 系統必須適當處理無效的工具名稱（應該提供警告但繼續使用預設行為）
 
 # 非功能需求
@@ -29,7 +29,7 @@ AC-013-02: 執行 `claude --disallowed-tools "Bash" --print "test"` 時，系統
 AC-013-03: 執行 `claude --allowed-tools "Bash(git *)" --disallowed-tools "Bash" --print "test"` 時，deny 優先：`--disallowed-tools "Bash"` 擋掉所有 Bash 呼叫，`git status` 等以 "git" 開頭的指令也被拒（與 Claude Code 一致：deny 規則優先於 allow，不論 allow 規則多具體）
   - PM 修訂 2026-12-20：原文「應該只允許以 "git" 開頭的 Bash 工具變體」與 Claude Code 衝突（CC 權限規則評估順序 deny → ask → allow，deny 命中即拒），依產品原則對標 CC 改寫。來源：lead 提報（SA-013 Redo PR #470，409c3248d）。
 AC-013-04: 執行 `claude --allowed-tools "InvalidTool" --print "test"` 時，系統應該提供適當的警告但繼續運行
-AC-013-05: 系統應該提供指令來顯示當前配置的允許和被拒絕工具清單
+AC-013-05: 互動模式執行 `/permissions`，顯示當前配置的允許和被拒絕工具清單；`-p "/permissions"` 印 `/permissions isn't available in this environment.`，不送模型，結束碼 0（後半於 SA-318 驗收）
 
 # 相依
 - 內建工具管理系統（必須能夠識別和分類 Claude Code 的內建工具）

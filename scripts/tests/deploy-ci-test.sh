@@ -22,6 +22,7 @@ R=$T/repo; FB=$T/bin; FX=$T/fx; BWD=$T/bw; export FX E_LOG=$T/log; mkdir -p "$R/
 REAL=/home/ubuntu/Workspace/oh-my-moda
 sed "s#$REAL#$R#g" "$SRC/scripts/deploy-ommd.sh" > "$R/scripts/deploy-ommd.sh"
 grep -q "$REAL" "$R/scripts/deploy-ommd.sh" && { echo "ABORT 複製的腳本仍指向真 repo"; exit 2; }
+mkdir -p "$R/scripts/py"; cp "$SRC/scripts/py/ommd_version.py" "$R/scripts/py/"   # deploy-ommd.sh 的 --version 比對（REBRAND-version-check）
 printf '#!/usr/bin/env bash\nexit 0\n' > "$R/scripts/swe-ommd-reload.sh"
 # 假 cargo：共用 fake-bin/cargo（每次呼叫記到 $E_LOG/cargo.log）；本機不編譯，cargo.log 應全程不存在
 cp "$SRC/scripts/tests/fake-bin/cargo" "$FB/cargo"; chmod +x "$FB/cargo"
@@ -201,6 +202,9 @@ ok "1b bwrap 隔離參數：--unshare-all --die-with-parent、只唯讀掛 /usr 
   bash -c '[[ $(cat "$1") =~ ^--unshare-all\ --die-with-parent\ --ro-bind\ /usr\ /usr\ --ro-bind\ /lib\ /lib\ --ro-bind\ /lib64\ /lib64\ --ro-bind\ [^\ ]+/ommd\ /ommd\ --tmpfs\ /tmp\ /ommd\ --version$ ]]' _ "$FX/bwrap-args"
 ok "1b 安裝後 --version／--help 以 env -i 執行，環境只有 PATH、HOME（沒有 TOKEN／KEY／SECRET；審查 e2e 資訊項）"  \
   bash -c 'for a in --version --help; do l=$(grep -F " $2 $a" "$1" | tail -1); [ "$l" = "-i PATH=/usr/bin:/bin HOME=$3 $2 $a" ] || exit 1; done; ! grep -F " $2 " "$1" | grep -qiE "token|key|secret"' _ "$FX/env-i.log" "$P" "$HOME"
+echo "== 1c 新格式 --version「<版號> (oh my jet)」（PR #573 起；REBRAND-version-check）：版號完全相等 → 安裝"
+good; setart $RID "$VER (oh my jet)"; SEMVER_SET=$VER dep ZT-1
+ok "1c DEPLOY PASS 來源 CI、主執行檔＝artifact、deployed.json version＝新格式輸出"  bash -c '[ "$1" = 0 ] && tail -1 <<<"$2" | grep -qF "來源：CI run 9001" && cmp -s "$3" "$4" && [ "$(jq -r .version "$5")" = "$6 (oh my jet)" ]' _ "$RC" "$OUT" "$P" "$FX/art_$RID/ommd" "$ST/deployed.json" "$VER"
 kill "$RUNPID" 2>/dev/null; wait "$RUNPID" 2>/dev/null
 cp "$T/old-ommd" "$P"; cp "$T/old-stamp" "$ST/deployed.json"; SEMVER_SET=$VER dep ZT-1 >/dev/null; cp "$T/old-ommd" "$P.prev"; cp "$T/old-stamp" "$ST/deployed.json.prev"
 
@@ -266,6 +270,10 @@ good; patch "$FX/art_$RID/ommd" $OFF_MACHINE '\xb7\x00'; resum $RID; noart "4m2 
 good; patch "$FX/art_$RID/ommd" $OFF_CLASS '\x01'; resum $RID; noart "4m3 32 位元 ELF" "不是 ELF 64 位元"
 good; setart $RID "oh-my-moda-cli $VER" 1; noart "4n --version 執行失敗" "--version（bwrap 隔離）執行失敗"
 good; setart $RID "oh-my-moda-cli 0.2.0-rc.9"; noart "4o --version 不符" "--version 不符"
+good; setart $RID "0.2.0-rc.9 (oh my jet)"; noart "4o2 新格式 --version 版號不符" "--version 不符"
+good; setart $RID "0.2.0-rc.10 (oh my jet)"; noart "4o3 新格式版號只差尾碼（不是「包含」比對）" "--version 不符"
+good; setart $RID "$VER (oh my jet) extra"; noart "4o4 新格式後面多字" "--version 不符"
+good; setart $RID "other-cli $VER"; noart "4o5 舊格式套件名不符" "--version 不符"
 good; touch "$FX/attest_fail"; noart "4s attestation 驗證失敗" "attestation 驗證失敗"
 good; echo release/v9.9.9 > "$FX/expect_br"; noart "4s2 attestation 的 source-ref 不符" "attestation 驗證失敗"
 good; echo 2.63.0 > "$FX/ghver"; noart "4t gh 版本過低（2.63.0）" "gh 版本 2.63.0 低於 2.63.1"

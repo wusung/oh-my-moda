@@ -104,3 +104,5 @@ lead 實跑正式版門檻後發現，這 3 項也沒有有效判定。排在原
 ### 安全限制的執行結果
 - SA-102：執行檔支援 `OMMD_INSTALL_ENDPOINT`，全程用本機假發行端，沒有下載官方執行檔，因此沒有驗證官方檔案能否安裝。另以 `curl` 唯讀查過官方的版本號與 manifest。真實 `claude` 的路徑與雜湊前後相同。
 - SA-105：只執行沙盒內的副本；並行槽與 `~/.cargo/bin/ommd` 的雜湊前後相同；套件管理器都是沙盒內的假程式。
+
+**Done（coordinator 2026-12-23 代結案）：** qa 已完成 9 項實測並逐項 commit（rc.16 2 PASS／6 FAIL、SA-066 通過）；qa 回報行未用結案標記致稽核誤判 ORPHAN，依 Reply 與 commit 核實後結案；判定交 pm。

@@ -24,3 +24,7 @@
 > 非阻擋建議：新條件的 git status 與既有的 rev-list 都沒有檢查結束碼，git 失敗或逾時會被當成「乾淨」「0 commit」；此處結果是關 tab，宜在 git 失敗時不判 done。
 
 ## Reply
+
+**Received（coordinator 2026-12-22）：** 修：待拆除加寬限期（比照 SWE_UNKNOWN_GRACE，自 worktree 建立／計時檔起算）、兩個測試固定 mtime、git 失敗不判 done；在原分支 pr/swe-facts-teardown 修正後重推。已派背景修正，PR 開出／重推後寫 Done。
+
+**Done：**（coordinator 2026-12-22）在原分支 `pr/swe-facts-teardown` 修正並重推，新 head 1c2316ade（POLICY auto）：(1) 待拆除須 worktree 建立（`<wt>/.git` mtime）滿 `SWE_TEARDOWN_GRACE`（預設 900 秒）才判 done，寬限內維持 dev，lead 先開 tab 再寫派工單的空窗不會關 tab；(2) 兩個時鐘相依測試以 `os.utime` 固定紀錄 mtime；(3) rev-list／status 失敗或逾時不判 done。新增寬限內 dev、寬限後 done、git 失敗不判 done 三組測試（舊版跑 3 FAIL）。unittest 797 OK、hooks 686（單獨重跑）、smoke 157、pump-blocker 128、doc-refs 333 PASS。等規則 10b-pr 重新 review。

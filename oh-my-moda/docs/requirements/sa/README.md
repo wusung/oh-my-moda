@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.355
+**已比對到 Claude Code：** v2.1.356
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -98,7 +98,7 @@
 |長效認證 token (setup-token)| `claude setup-token`：設定長效認證 token（需 Claude 訂閱），供 CI/headless 非互動環境使用 {: .claude-help} | 未實作 | M2 |REQ-079-setup-token-command.md|
 |轉發子代理文字區塊 (--forward-subagent-text)| `claude --help` 顯示 `--forward-subagent-text` 選項：subagent 的 text/thinking blocks 以 assistant/user 訊息（含 parent_tool_use_id）轉發，僅在 `--print` + `--output-format=stream-json` 下生效 {: .claude-help} | 未實作 | M2 |REQ-071-forward-subagent-text.md|
 |自我更新 (update\|upgrade)| `ommd update\|upgrade`：第一階段為 D-123 的更新行為；第二階段從 GitHub Releases 取正式版，並以內建公鑰驗證簽章【來源: claude update --help、官方文件 setup】 | 部分實作（第一階段由 D-123 進行，第二階段未實作） | 第一階段 v0.8.0；第二階段開放線 |REQ-072-update-command.md|
-|Sandbox 隔離 (/sandbox、sandbox 設定)| 官方文件 sandboxing：shell 命令的 FS 寫入限制（工作目錄+暫存目錄+--add-dir）與網路 proxy 網域白名單；憑證遮罩；`sandbox.enabled`／`excludedCommands`／`failIfUnavailable` {: .doc} | 未實作 | M2 |REQ-073-sandbox.md|
+|Sandbox 隔離 (/sandbox、sandbox 設定)| 官方文件 sandboxing：shell 命令的 FS 寫入限制（工作目錄+暫存目錄+--add-dir）與網路 proxy 網域白名單；憑證遮罩；`sandbox.enabled`／`excludedCommands`／`failIfUnavailable` {: .doc} | 部分實作（只比對命令文字，沒有 OS 層隔離，SA-093） | M2 |REQ-073-sandbox.md|
 |檢查點與 rewind（/rewind、雙 Esc）| 官方文件 checkpointing：每 turn 自動快照（上限 100、隨會話保存、約 30 天清理）；`/rewind`（或 `/undo`）還原 code／conversation／兩者，或 Summarize from/up to here；Bash 寫入不追蹤、subagent 編輯多不還原、symlink/hard link 跳過 {: .doc} | 未實作 | M2 |REQ-074-checkpointing-rewind.md|
 |輸出風格 (/output-style)| 官方文件 output-styles：內建 Default/Proactive/Concise/Explanatory/Learning；`/output-style` 切換；`.claude/output-styles/*.md` 自訂風格（frontmatter：name/description/keep-coding-instructions/force-for-plugin） {: .doc} | 未實作 | M2 |REQ-075-output-style.md|
 |自訂狀態列 (statusLine)| 官方文件 statusline：settings.json `statusLine`（command/padding/refreshInterval/hideVimModeIndicator），stdin 傳入 JSON（model/context_window/cost/rate_limits 等），事件觸發＋300ms debounce＋可選定時刷新 {: .doc} | 未實作 | M2 |REQ-076-statusline.md|
@@ -133,7 +133,7 @@
 | `/tasks` 工作總覽 | Claude Code 2.1.329 changelog：`/tasks` 納入本 session 的 scheduled tasks、`/loop` wakeups、goal 與本對話 forks；以 `x` 確認後停止其中一項。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-112-session-tasks.md |
 | PreSkillShellCommand hook event | Claude Code 2.1.332 changelog：新增 `PreSkillShellCommand` hook 事件，可在 skill／指令的 inline shell 指令載入時拒絕執行；2.1.331 以前的版本若 settings 列出此事件，啟動時開啟 dialog。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-113-preskill-shell-command-hook.md |
 | Code Mode（REPL 工具） | Claude Code v2.1.323+：實驗性 Code Mode；Claude 以 JavaScript 寫一次性程式透過 `REPL` 工具執行多次工具呼叫；預設關閉，`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` 啟用；限 Opus 5.5／Sonnet 5.5／Haiku 5.5／Fable 5.2、互動式終端機、特定 provider。【來源: https://code.claude.com/docs/en/code-mode】 | 未實作 | M3 | REQ-114-code-mode.md |
-| deniedMcpServers 語義 | Claude Code 2.1.330 changelog：`deniedMcpServers` 的名稱型項目只隱藏該名稱的 claude.ai connector，不再波及同 URL 的其他 connector；欲封鎖整個 URL 須以該確切 URL 作為項目。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-115-denied-mcp-servers.md |
+| deniedMcpServers 語義 | Claude Code 2.1.330 changelog：`deniedMcpServers` 的名稱型項目只隱藏該名稱的 claude.ai connector，不再波及同 URL 的其他 connector；欲封鎖整個 URL 須以該確切 URL 作為項目。【來源: https://code.claude.com/docs/en/changelog】 | 部分實作（D-094 Redo：URL 正規化、政策變數來源、錯誤訊息路徑） | 開放線（D-094，v0.11.0） | REQ-115-denied-mcp-servers.md |
 | `/permissions` 無效規則拒絕 | Claude Code 2.1.332 changelog：`/permissions` 拒絕下次啟動會被略過的規則（如缺少工具名的 `rm -rf`），並顯示原因。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-116-permissions-rule-validation.md |
 | 資料夾信任提示的設定來源列名 | Claude Code 2.1.329／2.1.330 changelog：信任對話框警告指出此資料夾的 hooks 宣告於何處；啟動與 `/cd` 的 folder trust 提示列出將載入的專案設定檔，啟動時另標示哪些檔案會執行命令，並在拒絕信任時說明結束原因。CC 已於 2026-12-18 移除啟動時的清單。【來源: https://code.claude.com/docs/en/changelog】 | 已由 REQ-293 取代 | — | REQ-117-trust-prompt-settings-provenance.md |
 | Managed hooks 載入失敗警告 | Claude Code 2.1.329 changelog：managed settings 中的 hooks 載入失敗時，於對話中（及 Claude Desktop 與其他非互動主機）顯示警告。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-118-managed-hooks-load-failure-warning.md |
@@ -210,7 +210,7 @@
 | 互動輸入層上下文建議與 Tab 接受（prompt suggestions 完整版） | Claude Code：模型每輪回應後以同一模型背景請求產生下一個使用者輸入建議（重用 prompt cache）；灰字顯示於輸入區；`Tab`／`→` 放入輸入框（不自動送出）；開始輸入即關閉；`Tab`/`→` 接受；關閉三途（`/config` 開關、`promptSuggestionEnabled: false`、`CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`，env 優先）；print 模式預設關閉，`-p --output-format stream-json --verbose --prompt-suggestions` 發出 `prompt_suggestion` 訊息【來源: https://code.claude.com/docs/en/interactive-mode.md、https://code.claude.com/docs/en/cli-reference（2026-12-05 讀取）】 | 未實作（現僅 REQ-046 v1 靜態清單；無上下文分析、無 Tab 接受、無 `prompt_suggestion` stream-json 訊息） | 待 PM 裁決（M4 候選） | REQ-198-prompt-suggestions-interactive.md |
 | 檔案檢查點與 /rewind（checkpointing） | Claude Code 自動追蹤檔案編輯工具的變更：每個開啟 turn 的 prompt 建立一個 checkpoint；`/rewind`（別名 `/undo`）或空輸入雙 `Esc` 開選單——Restore code and conversation／Restore conversation／Restore code／Summarize from/up to here／Never mind；每 session 保留 100 個；快照隨 transcript 保存、`--resume` 後可用、隨 cleanupPeriodDays 清除；symlink/hardlink 跳過；Bash 變更僅對已追蹤檔案被後續 checkpoint 擷取；非 foreground fork 的 subagent 編輯不還原 | 未實作（ommd 無 checkpoint、無 `/rewind`（`crates/` 無 rewind/checkpoint 匹配）；誤改檔只能靠外部 git 救） | 待 PM 裁決（M4 候選） | REQ-199-rewind-checkpoint.md |
 | 互動模式工具呼叫與結果呈現（tool call／result rendering） | Claude Code 互動模式：每個工具呼叫一行 `● <Tool>(<摘要>)`（單行、截斷）、結果以 `⎿` 縮排顯示前幾行＋`… +N lines`、模型說明文字照常顯示、工作中 spinner＋經過時間、auto／bypass 權限模式不逐條印權限通知、介面字串語言一致【來源: handoff/OMMD-UX-display-sa-lead.md（使用者原話 2026-12-05 「ommd 現在出的文字 人類應該是看不懂的」、issue #4 https://github.com/wusung/oh-my-moda/issues/4）；code.claude.com/docs/en/interactive-mode（2026-12-05 讀取）】 | 未實作（現況：無工具呼叫標頭／無結果摘要／無 spinner；auto 模式仍逐次印含矛盾字串 `Permission auto-approved …：Manual 模式：需逐次核准` 之權限行，來源 loop_.rs:463 × permission.rs:396） | 待 PM 裁決（PM 2026-12-05 裁定最高優先、排最前） | REQ-200-interactive-tool-rendering.md |
-| 大段貼上折疊（paste collapsing） | Claude Code 互動貼上：超過 800 字元或 3 行的貼上折疊為 `[Pasted text #N +M lines]` 佔位符，完整內容隨提交送出；貼上內容存 `~/.claude/paste-cache/`，隨 cleanupPeriodDays 清除；`/` 命令或 shell 模式或移除後為空時快取遺失則取消提交；模型側以「貼上」標記區分於親打；Enter 移除不可見 Unicode；貼上為 bracketed-paste 偵測【來源: https://code.claude.com/docs/en/terminal-config.md「Paste large content」（2026-12-05 讀取）；互動歷史回取行為見 interactive-mode.md】 | 未實作（ommd 無任何 paste 處理：`grep -ri 'paste\|bracketed' crates/` 零命中；互動輸入為 canonical `read_line`，多行貼上被逐行當多次提交，無佔位符、無 paste cache、無還原語義） | 待 PM 裁決（M2 互動體驗候選；與 REQ-200 同批候選） | REQ-201-paste-collapse.md |
+| 大段貼上折疊（paste collapsing） | Claude Code 互動貼上：超過 800 字元或 3 行的貼上折疊為 `[Pasted text #N +M lines]` 佔位符，完整內容隨提交送出；貼上內容存 `~/.claude/paste-cache/`，隨 cleanupPeriodDays 清除；`/` 命令或 shell 模式或移除後為空時快取遺失則取消提交；模型側以「貼上」標記區分於親打；Enter 移除不可見 Unicode；貼上為 bracketed-paste 偵測【來源: https://code.claude.com/docs/en/terminal-config.md「Paste large content」（2026-12-05 讀取）；互動歷史回取行為見 interactive-mode.md】 | 部分實作（SA-201 驗收 FAIL：貼上後未等 Enter 就送出；快取遺失時 `/` 命令沒有取消） | 開放線（SA-201，v0.11.0） | REQ-201-paste-collapse.md |
 | Agent loop 對齊（工具組／system prompt／迴圈控制） | Claude Code agentic loop＝gather→act→verify：base system prompt 明示專用工具優先於 bash（Read 而非 cat/sed、Grep/Glob 而非 grep/find、Edit 而非 sed -i）、探索→計畫→修改→驗證工作流、簡潔回報、max turns（`--max-turns`，預設無上限）、auto-compaction、session 續接（`--resume`/`-c`/`--session-id`）【來源: https://code.claude.com/docs/en/how-claude-code-works、tools-reference、best-practices（2026-12-05 讀取）；ommd 側實證：print 路徑僅註冊 Read/Write/Edit/Bash（main.rs:2003-2006）、模型自報清單含未註冊之 `multi_tool_parallel`（模型幻覺）、互動路徑註冊完整但模型偏 bash（SA-197：67 步 62 次唯讀 bash、0 檔案修改）、無 base system prompt（agent.rs）、autocompact 僅剩 settings 欄位未實作、max turns 由 REQ-196 涵蓋】 | 未實作（FR-202-01..08：print 工具組補齊並單一註冊函式、base system prompt〔專用工具優先＋工作流＋驗證證據〕、Bash 描述引導、OMD_DEBUG 印出送出工具清單、no-progress/超限語義文件化；session UUID 缺陷歸 ISSUE-4、畫面呈現歸 REQ-200、max-turns 歸 REQ-196；autocompact 建議另立 REQ） | 待 PM 裁決（M2 候選；建議與 issue #4／REQ-200 同批，為「ommd 能否勝任 swe 工作」根因修正） | REQ-202-agent-loop-parity.md |
 | 自定義代理載入 (--agents-file) | Treat --agents as a file path【來源: ommd --help】 | 未實作 | M1 | REQ-213-agents-file.md |
 | 記憶體專案設定 (--project) | Project name for memory operations (default: current directory, Claude Code encoded)【來源: ommd --help】 | 未實作 | M1 | REQ-211-project.md |
@@ -314,6 +314,15 @@
 |互動模式的資料夾信任|未信任資料夾啟動互動模式時先詢問；同意前 hooks、`statusLine`、專案 `allow` 規則、MCP 核准與 git 都不生效；含 `-p` 警告、背景工作階段，以及專案檔不得設定 `bypassPermissions`【來源: https://code.claude.com/docs/en/permissions ；CC 2.1.355 與 ommd 0.9.0-rc.4 實測】|未實作（D-114、D-117）|v0.11.0|REQ-293-workspace-trust.md|
 |工具輸出上限（Bash、MCP、Read）|Bash 有效結果超過 30,000 字元、MCP 結果超過 50,000 字元或 25,000 tokens 時存檔，模型只收到預覽與路徑；Bash 失敗結果與 MCP 錯誤保留頭尾；Read 單次上限 25,000 tokens；含 `bashOutputMaxChars`、`BASH_MAX_OUTPUT_LENGTH`、`MAX_MCP_OUTPUT_TOKENS`、`CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`【來源: https://code.claude.com/docs/en/tools-reference 、mcp、settings-reference；ommd 0.9.0-rc.4 實測】|未實作（bash 輸出 20 萬字元原樣送給模型）|開放線|REQ-294-tool-output-limits.md|
 |MCP 伺服器白名單|`allowedMcpServers` 只允許清單內的伺服器；`allowManagedMcpServersOnly` 只採用 managed 清單；黑名單優先，`--mcp-config` 不能繞過【來源: https://code.claude.com/docs/en/managed-mcp 】|未實作|開放線|REQ-295-allowed-mcp-servers.md|
+|`-p` 下的斜線指令|`-p "/<名稱>"` 依種類處理：本機執行、回覆不可用、展開技能與自訂命令，ommd 尚未支援的 CC 指令也回覆不可用，兩邊都沒有的名稱才當成一般訊息；結束碼 0【來源: CC 2.1.355 實測；https://code.claude.com/docs/en/headless 】|部分實作（6 個指令）|開放線（P2，M）|REQ-296-print-slash-commands.md|
+|設定檔的 `env` 區段|各層設定檔的 `env` 套用到 ommd 與所有子程序，蓋過 shell 的同名變數；空字串用來取消；專案層須先信任，且不能設檔案位置、遙測、登入等變數【來源: https://code.claude.com/docs/en/settings-reference 「env」；CC 2.1.355 實測】|部分實作（只有 `~/.claude/settings.json` 的端點、金鑰、模型）|開放線 v0.11.0（D-145）|REQ-297-settings-env.md|
+|檔案路徑的權限規則|`Read(路徑)`、`Edit(路徑)` 比對實際檔案，不受路徑寫法影響，並適用 Write、Grep、Glob、`fs`；gitignore 語法、四種起點、`!` 例外、符號連結、Bash 檔案指令【來源: https://code.claude.com/docs/en/permissions 「Read and Edit」；CC 2.1.355 實測】|部分實作（只比對字串）|開放線 v0.11.0（D-148、SA-321～323）|REQ-298-file-path-permission-rules.md|
+|MCP 設定的變數展開|`command`、`args`、`env`、`url`、`headers` 展開 `${VAR}`、`${VAR:-default}`；遠端欄位的憑證類變數為空；列表、錯誤與設定檔保留原文；政策比對與連線使用同一份結果【來源: https://code.claude.com/docs/en/mcp 「Environment variable expansion」；CC 2.1.355 實測】|未實作（只有政策比對會展開）|開放線 v0.11.0（D-151）|REQ-299-mcp-env-expansion.md|
+|唯讀工具呼叫並行執行|同一回覆中連續的唯讀呼叫（Read、Grep、唯讀 Bash、`readOnlyHint` 的 MCP 工具、Agent）同時執行，寫入類依序；`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` 設上限【來源: https://code.claude.com/docs/en/agent-sdk/agent-loop 、env-vars；CC 2.1.356 實測】|未實作（全部逐一執行）|開放線（SA-326～328）|REQ-300-parallel-tool-calls.md|
+|訊息中的 `@路徑` 引用|`@檔案`、`@檔案#L2-3`、`@目錄` 隨訊息附上內容或清單，互動模式有檔案選單；deny 規則與工作目錄限制適用；`respectGitignore` 控制選單【來源: https://code.claude.com/docs/en/common-workflows 、interactive-mode、settings-reference；CC 2.1.356 實測】|未實作（以純文字送出）|開放線（SA-329、SA-330）|REQ-301-at-file-mentions.md|
+|技能的內嵌 shell 與變數|`` !`命令` `` 與 ` ```! ` 區塊在送出前執行並換成輸出，未獲准或失敗時中止技能；`${CLAUDE_SKILL_DIR}` 等變數、具名參數；`disableSkillShellExecution` 停用【來源: https://code.claude.com/docs/en/skills 、settings-reference；CC 2.1.356 實測】|未實作（送出原文）|開放線（SA-331；前置 D-103、D-114）|REQ-302-skill-inline-shell.md|
+|模型請求的自訂標頭與逾時|`ANTHROPIC_CUSTOM_HEADERS` 替模型請求加標頭，無效內容不送出且訊息不含值；`API_TIMEOUT_MS` 為每次嘗試等待回應標頭的時限【來源: https://code.claude.com/docs/en/env-vars 、errors；CC 2.1.356 實測】|未實作（只有 ommd 自有的逾時變數）|開放線（SA-332；前置 D-115）|REQ-303-model-request-headers-timeout.md|
+|唯讀 Bash 命令免詢問|`ls`、`cat`、`grep`、`find`、唯讀的 `git` 等在工作目錄內不詢問就執行，`-p` 也一樣；以命令、旗標、語法、路徑白名單判定，無法判定時詢問；deny、ask 規則優先【來源: https://code.claude.com/docs/en/permissions 「Read-only commands」；CC 2.1.356 實測】|未實作（逐次詢問，`-p` 拒絕）|開放線 v0.11.0（D-172；git 為 SA-333）|REQ-304-readonly-bash-commands.md|
 
 ## Changelog 比對紀錄
 
@@ -416,6 +425,7 @@
 - v2.1.354 [Remote Control] 項目 163：不適用：Remote Control，不在 ommd 實作範圍
 - v2.1.354 [Code Review] 項目 164：不適用：Code Review 管理後台，不在 ommd 實作範圍
 - v2.1.355 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
+- v2.1.356 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
 - 官方文件巡檢 2026-12-20（commands 頁，cc-changelog UPTODATE v2.1.353）：`/export`、`/branch`、`/subtask`、`/security-review`、`/reload-plugins`＋`/reload-skills`、`/team-onboarding`：已建 REQ-277～REQ-282
 - 官方文件巡檢 2026-12-20 `/list-agents`：不適用：與 REQ-148 ListAgents 同一資料來源，建議 PM 吸收時併入 REQ-148 為斜線命令入口
 - 官方文件巡檢 2026-12-20 bundled skills（`/batch`、`/verify`、`/run-skill-generator`、`/update-config`、`/fewer-permission-prompts`、`/dataviz`、`/plugin-authoring`、`/artifact-capabilities`、`/artifact-diagramming`、`/motion`、`/slides`、`/whiteboard`、`/claude-approvals`、`/claude-in-chrome`）：不適用：skill 機制已由 REQ-006／REQ-007 涵蓋；個別內建 skill 內容屬 CC 產品內容（多數綁 claude.ai artifact／Chrome／Approvals），不在 ommd 指令範圍
@@ -573,4 +583,10 @@
 - 官方文件巡檢 2026-12-22 `enabledMcpjsonServers`、`disabledMcpjsonServers`：不適用（已涵蓋）：D-052、D-086 已實作，信任規則見 REQ-293
 - 官方文件巡檢 2026-12-22 `taskOutputMaxChars`、`TASK_MAX_OUTPUT_LENGTH`、`TaskOutput`：不適用：官方於 v2.1.277 移除
 - 官方文件巡檢 2026-12-22 `CwdChanged` hook：不適用：ommd 的 bash 每次以新的 `sh -c` 執行，工作目錄不會延續；日後支援延續時再建 REQ
-- 官方文件巡檢 2026-12-22 待下輪查證（全文搜尋沒有出現，尚未逐項判定，不代表都是缺口）：hook 事件 `DirectoryAdded`、`WorktreeCreate`、`Elicitation`；設定鍵 `allowedHttpHookUrls`、`disableSkillShellExecution`、`respectGitignore`、`worktree.*`；環境變數 `API_TIMEOUT_MS`、`ANTHROPIC_CUSTOM_HEADERS`、`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`、`MCP_TOOL_TIMEOUT`
+- 官方文件巡檢 2026-12-23（逐項判定 2026-12-22 留下的清單，cc-changelog UPTODATE v2.1.356）：`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`、`respectGitignore`、`disableSkillShellExecution`、`ANTHROPIC_CUSTOM_HEADERS`＋`API_TIMEOUT_MS`：已建 REQ-300～REQ-303
+- 官方文件巡檢 2026-12-23 `MCP_TOOL_TIMEOUT`、`MCP_TIMEOUT`：不適用（已實作）：`oh-my-moda-mcp/src/timeouts.rs`；`MCP_TOOL_TIMEOUT` 預設 10 分鐘，CC 約 28 小時
+- 官方文件巡檢 2026-12-23 `worktree.baseRef`：不適用（已涵蓋）：REQ-189
+- 官方文件巡檢 2026-12-23 `worktree.location`：不適用：只用於 Desktop SSH 會話
+- 官方文件巡檢 2026-12-23 `DirectoryAdded` hook：不適用：ommd 沒有會話中的 `/add-dir`；日後新增該命令時一併處理
+- 官方文件巡檢 2026-12-23 `Elicitation`、`ElicitationResult` hook：不適用：ommd 的 MCP 用戶端不支援 elicitation；依 REQ-185 OQ-2 裁決，支援時另立 REQ
+- 官方文件巡檢 2026-12-23 確認為缺口、下輪寫 REQ：`type: "http"` hook 本體與 `allowedHttpHookUrls`（ommd 回報 unsupported hook type）；`WorktreeCreate`／`WorktreeRemove` hook、`worktree.symlinkDirectories`、`worktree.sparsePaths`、`worktree.bgIsolation`

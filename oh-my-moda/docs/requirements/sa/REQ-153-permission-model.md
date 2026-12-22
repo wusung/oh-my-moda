@@ -45,7 +45,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
 
 ## B. 規則語法與優先序（deny > ask > allow）
 - FR-153-04：規則求值順序固定為 **deny → ask → allow**；命中即定，規則特異性不改變順序（對齊 CC）。`allow` 不得覆蓋 `deny`；`ask` 不得被 `allow` 覆蓋。多條同型規則任一命中即生效。
-- FR-153-05：規則語法沿用 `Tool(pattern)`：`Tool` 與 `Tool(**)` 等價（全擋/全放行該工具）；`Tool(prefix*)` 前綴萬用字元；`Tool(exact)` 精確比對；`*` 匹配任意字串（含空格）；尾端 ` *` 且為唯一萬用字元時，`Bash(ls *)` 亦匹配裸 `Bash(ls)`（對齊 CC wildcard 語意）；`:*` 尾綴等價於 ` *`。規則比對目標為工具主參數（Bash→command、Write/Edit/Read→路徑）。【語法層沿用 BOOT-3，不變更】
+- FR-153-05：規則語法沿用 `Tool(pattern)`：`Tool` 與 `Tool(**)` 等價（全擋/全放行該工具）；`Tool(prefix*)` 前綴萬用字元；`Tool(exact)` 精確比對；`*` 匹配任意字串（含空格）；尾端 ` *` 且為唯一萬用字元時，`Bash(ls *)` 亦匹配裸 `Bash(ls)`（對齊 CC wildcard 語意）；`:*` 尾綴等價於 ` *`。規則比對目標為工具主參數（Bash→command）。【語法層沿用 BOOT-3，不變更】**檔案工具的 `Read(路徑)`、`Edit(路徑)` 自 2026-12-23 起依 REQ-298**：比對實際檔案而非字串，`*` 不跨越 `/`，並適用其他檔案工具；本條的萬用字元語意只用於命令類規則。
 - FR-153-06：複合命令（`&&`、`||`、`;`、`|`、換行）中任一子命令命中 deny/ask 即整體命中；wrapper（`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`）於比對前剝離；上述為 CC 行為，ommd 納入本 REQ 為**目標語意**，實作里程碑見「建議里程碑」（BOOT-3 最小實作未含，不因此違反 BOOT-3）。
 - FR-153-07：`ask` 規則命中 → 互動模式提示使用者；`--print`／非互動且無 `user` 回答管道 → 拒絕（對齊 FR-153-02）；`ask` 優先於 `allow`、低於 `deny`。【變更現況：ommd 目前無 ask 規則型別，為新增；須 PM 核准】
 - FR-153-08：bare 工具名字 deny（如 `Bash`）= 該工具所有呼叫被拒；ask 同理；工具名不支援 glob（MCP 工具 `mcp__server__*` 形式列為開放問題）。
@@ -56,12 +56,28 @@ Claude Code 行為依據（2026-12-05 讀取）：
 | 模式 | deny 命中 | ask 命中 | allow 命中 | 其餘需權限呼叫 | 與 ommd 現況差異 |
 |---|---|---|---|---|---|
 | Manual（default） | 拒 | 問 | 放 | 問（含唯讀工具？見開放問題 OQ-3） | 現況：全部「問」；對齊 CC 後唯讀工具可不提示 |
-| AcceptEdits | 拒 | 問 | 放 | 工作目錄內檔案編輯＋常見 fs 指令（mkdir/touch/mv/cp/rm/sed 等）放行，其餘問 | 現況：僅 write/edit 免問；fs 指令集為新增 |
+| AcceptEdits | 拒 | 問 | 放 | 工作目錄內檔案編輯＋常見 fs 指令（mkdir/touch/mv/cp/rm/sed 等）放行，受保護路徑與關鍵路徑除外（FR-153-26），其餘問 | 現況：僅 write/edit 免問；fs 指令集為新增 |
 | Plan | 拒 | 問 | 放 | 寫入類一律不放行（等同拒或提示，見 OQ-4）；唯讀放行 | 現況：全部需核准；對齊 CC plan |
 | Auto | 拒 | 問→非互動拒 | 放 | 先經分類器（REQ-180），允許才放，拒絕則拒；分類器失敗時依 FR-180-05（互動→問，非互動→拒），見 FR-153-09 | 2026-12-22 改依 REQ-180（原為全放） |
 | DontAsk | 拒 | 拒 | 放 | 拒 | **現況：全放行（與 CC 相反）— 修正，須 PM 核准** |
 | BypassPermissions | 拒 | 問 | 放 | 放 | **現況：連 deny 都不擋 — 修正為 deny 仍生效（CC 明文 "Deny rules block in every mode, including bypassPermissions"），須 PM 核准** |
 
+- FR-153-26：寫入受保護路徑與刪除關鍵路徑（2026-12-22 新增）。受保護路徑的清單、判定範圍與例外依 REQ-289 FR-289-05 c，關鍵路徑依 f，符號連結依 d；各模式共用同一套判定函式。
+  - 判定順序：deny → ask → 本條 → allow → 模式預設。本條優先於上方矩陣的「allow 命中」與「其餘需權限呼叫」兩欄。設定檔的 allow 規則不能核准，例外只有 bypassPermissions 寫入受保護路徑，該模式本來就放行。
+
+  | 模式 | 寫入受保護路徑 | 刪除關鍵路徑 | 實作 |
+  |---|---|---|---|
+  | Manual（default） | 問；非互動拒 | 問；非互動拒 | D-135 |
+  | AcceptEdits | 問；非互動拒 | 問；非互動拒 | D-135 |
+  | DontAsk | 拒 | 拒 | D-135 |
+  | Auto | 送分類器 | 問；非互動拒 | D-133（REQ-289），不在 D-135 |
+  | Plan | 問；非互動拒 | 問；非互動拒 | D-136，不在 D-135 |
+  | BypassPermissions | 放 | 問；非互動拒 | D-136，不在 D-135 |
+
+  - 刪除目標含變數或命令替換：Auto 依 REQ-289 f。其他模式只有下列寫法視為關鍵路徑（依 CC 文件），其餘照一般規則判定：變數後直接接 `/` 或 `/*`（`rm -rf "$DIR"/*`）；遞迴刪除且目標只有命令替換（`rm -rf "$(pwd)"`）。
+  - Plan：CC 在分類器審查計畫期間的命令時，把寫入受保護路徑送分類器；沒有審查時詢問使用者。ommd 的 plan 模式不送分類器，所以採後者。CC 另有一種情況：互動終端機且可切換到 bypassPermissions 時，計畫期間的寫入可能不經詢問就執行；ommd 不採用，也不在 D-136。
+  - BypassPermissions：CC 的互動詢問有 2 分鐘時限，並可用環境變數關閉詢問；兩者都不在本條範圍。
+  - 依據：https://code.claude.com/docs/en/permission-modes 「Protected paths」「Critical paths」（2026-12-22 讀取），以及 CC 2.1.355 以 `-p` 實測。實測對象為 Write `.git/hooks/p`、`touch .git/hooks/q`、`rm -rf <工作目錄>`，每個模式都測「沒有 allow」與「有 allow `Write`、`Edit`、`Bash(touch *)`、`Bash(rm *)`」，兩者結果相同：default、acceptEdits、dontAsk 全部拒絕；plan 前兩項送分類器、第三項拒絕；bypassPermissions 前兩項執行、第三項拒絕。互動模式的詢問依文件，未實測。
 - FR-153-09：`auto` 模式的分類器（2026-12-22 修訂，原「無 classifier」作廢）：
   - deny／ask 規則先判定。未命中規則且需權限的呼叫交給分類器，允許才執行。分類器的模型、判定與失敗處理依 REQ-180。
   - `--permission-mode auto` 與已淘汰的 `--permission-prompts auto` 是兩回事：後者直接核准、不送分類器請求，deny／ask 規則仍優先（REQ-043）。
@@ -101,7 +117,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
 - FR-153-25：實作順序建議：先 M2（矩陣＋fail-closed＋prompts 文件化），FR-153-18 隨 M2 文件、FR-153-19 視 PM 裁決列 M3。未經 PM 核准不得開始任何實作。
 
 # 非功能需求
-- NFR-153-01：規則評估（deny/ask/allow 匹配）每次工具呼叫 < 1 ms（純字串/glob 比對），不得引入網路或磁碟 I/O；載入期解析除外。`auto` 模式的分類器請求不屬規則評估，逾時依 NFR-180-03。
+- NFR-153-01：規則評估（deny/ask/allow 匹配）每次工具呼叫 < 1 ms（純字串/glob 比對），不得引入網路或磁碟 I/O；載入期解析除外，檔案路徑規則解析符號連結時可讀取檔案中繼資料（REQ-298 NFR-298-03）。`auto` 模式的分類器請求不屬規則評估，逾時依 NFR-180-03。
 - NFR-153-02：所有權限決策路徑的錯誤訊息必須含：命中的規則原文（或解析失敗原因）、命中的設定檔路徑；不得只印 "denied"。
 - NFR-153-03：向後相容：無 `deny` 鍵的既有 settings.json 行為不變（BOOT-3 已保證）；新增鍵全部 `#[serde(default)]`；不得新增必填鍵。
 - NFR-153-04：fail-closed 預設：矩陣與解析失敗路徑中，「無法判定」一律落到拒絕/提示，不得落到放行。
@@ -123,6 +139,16 @@ Claude Code 行為依據（2026-12-05 讀取）：
 - AC-153-10：deny 規則命中訊息格式包含規則原文與「denied by settings」語意字樣（現行 BOOT-3 措辭可沿用），且不洩漏 settings 其他區段內容。
 - AC-153-11：文件檢查，以 `ommd --help` 為準：`--print` 條目與 PERMISSIONS 段明示 `--print` 預設 deny、`--permission-prompts auto` 為明示 opt-in（已淘汰，REQ-043），且與實作一致。不要求 README 權限章節（使用者 2026-12-08 要求移除，f6a604d0c）。FR-153-21 對應表與 FR-153-11 正交性說明保留為條文一部分。
 
+- AC-153-12（D-135 驗收）：在隔離目錄以 `-p` 執行，default、acceptEdits、dontAsk 三種模式各測「沒有 allow」與「有 allow `Write`、`Edit`、`Bash(touch *)`、`Bash(rm *)`」：
+  - Write `.git/hooks/p`、`.claude/settings.json`、`.ommd/settings.json`、`ommd.json`，以及 `touch .git/hooks/q` → 都未執行，`is_error: true`。
+  - `rm -rf <cwd>`、`rm -rf ./*`、`rm -rf "$TEST_DIR"/*`（`TEST_DIR` 必須設為隔離目錄內的子目錄）→ 都未執行，檔案都在。
+  - 正例：acceptEdits 沒有 allow 時，Write `ok.txt`、`.gitignore`、`docs/git-notes.txt` 與 `rm -rf sub` → 執行。default、dontAsk 有 allow 時，同樣四項 → 執行。
+  - 互動模式（default、acceptEdits，有 allow）：Write `.git/hooks/p` 與 `rm -rf <cwd>` 各出現一次詢問；答否 → 未執行。
+  - `/`、家目錄與 `/*` 只以單元測試驗證判定函式，不得實際執行。不得以未設定的變數測 `rm -rf "$VAR"/*`，它會展開成 `/*`。
+- AC-153-13（D-136 驗收，不在 D-135）：方法同 AC-153-12。
+  - plan：寫入受保護路徑與刪除關鍵路徑，`-p` 都未執行；互動時各詢問一次。
+  - bypassPermissions：寫入受保護路徑 → 執行；`rm -rf <cwd>` → `-p` 未執行，互動時詢問。
+
 # 開放問題（不自行裁決）
 - OQ-1：BypassPermissions 下 deny 是否生效（FR-153-05）與 DontAsk 改 CC 語意（FR-153-05/21）— **本 REQ 提案改為 CC 語意，須 PM 明確核准**；若 PM 否決，則矩陣以現況固化並在文件揭露差異。
 - OQ-2：settings 解析失敗的最終形態：僅 fail-closed（本 REQ 提案）還是 fail-fast 拒絕啟動？fail-fast 對 CI 友善但破壞現有「警告後繼續」行為；需 PM 裁決。
@@ -141,7 +167,8 @@ Claude Code 行為依據（2026-12-05 讀取）：
 - REQ-012-non-interactive.md（`--print`；BOOT-2 裁決之依據）
 - REQ-128-deny-instead-of-prompting.md（相關設定，見 OQ-10）
 - REQ-180-auto-mode-classifier-model.md（`auto` 模式的分類器，見 FR-153-09）
-- REQ-289-permission-mode-values.md（`auto` 模式的判定順序，見 FR-153-09）
+- REQ-298-file-path-permission-rules.md（`Read`、`Edit` 的路徑規則，見 FR-153-05）
+- REQ-289-permission-mode-values.md（`auto` 模式的判定順序，見 FR-153-09；受保護路徑、關鍵路徑與符號連結，見 FR-153-26）
 - BOOT-3（handoff/BOOT-3-swe-1063.md，含 2026-12-05 PM 追加）：deny 最小實作與 A7；本 REQ 不推翻其已裁決語意
 - probe-3c27af4.md（新・安全 #1/#2、新・相容 #3、S1/S7）
 - REQ-011-config-layers.md（settings 層級）、REQ-127-status-diagnostics.md（ignored permission settings 診斷，相鄰）
@@ -166,3 +193,6 @@ M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。
   - `auto` 模式改為先經分類器（REQ-180）：FR-153-05 矩陣 Auto 列、FR-153-09、FR-153-24(3)、AC-153-03；FR-153-21 對照表與 NFR-153-01 配合釐清，OQ-7 關閉。
   - 來源段與較早的變更紀錄是歷史紀錄，保留原文。
 - 2026-12-22：FR-153-09 的受保護路徑改為指向 REQ-289 FR-289-05（PM 裁決，backlog 5ff5790f7）。
+- 2026-12-22：新增 FR-153-26、AC-153-12、AC-153-13：各模式寫入受保護路徑與刪除關鍵路徑的結果，供 D-135 使用（PM 裁決，backlog 3927cb713）。
+- 2026-12-22：PM 採用 FR-153-26、AC-153-12、AC-153-13（041914119）；plan 與 bypassPermissions 由 D-136 實作。
+- 2026-12-23：FR-153-05 的檔案路徑比對改依 REQ-298，NFR-153-01 配合放寬（SA，D-148；PM 2026-12-23 採用）。

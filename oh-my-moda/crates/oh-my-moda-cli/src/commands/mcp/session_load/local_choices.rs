@@ -1,35 +1,20 @@
-//! D-086：專案 `.mcp.json` 伺服器的核准選擇存在 `<cwd>/.claude/settings.local.json`
-//! 的 `enabledMcpjsonServers`／`disabledMcpjsonServers`（對齊 Claude Code），
-//! 不再寫進會進版控的 `.mcp.json`。
+//! 舊版（D-086）把專案 `.mcp.json` 伺服器的選擇存在 `<cwd>/.claude/settings.local.json`。
+//! D-137 起改存 `~/.ommd.json`（`user_choices`）；本檔只供 `reset-project-choices` 清除舊紀錄。
 //!
-//! 寫入只改這兩個鍵、保留檔內其他所有鍵；以同目錄暫存檔＋rename 寫回，檔案不存在就建立。
-//! 檔案存在但不是 JSON 物件時回錯誤，不覆寫。
+//! 只改 `enabledMcpjsonServers`／`disabledMcpjsonServers`、保留檔內其他所有鍵；以同目錄
+//! 暫存檔＋rename 寫回。檔案存在但不是 JSON 物件時回錯誤，不覆寫。
 
 use anyhow::{bail, Context, Result};
 use serde_json::{Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const ENABLED: &str = "enabledMcpjsonServers";
-const DISABLED: &str = "disabledMcpjsonServers";
+pub(super) const ENABLED: &str = "enabledMcpjsonServers";
+pub(super) const DISABLED: &str = "disabledMcpjsonServers";
 
 /// `<cwd>/.claude/settings.local.json`。
 pub(crate) fn settings_local_path(cwd: &Path) -> PathBuf {
     cwd.join(".claude").join("settings.local.json")
-}
-
-/// 記錄選擇：`enabled` 加進 `enabledMcpjsonServers`、`disabled` 加進 `disabledMcpjsonServers`；
-/// 同名者從另一個清單移除。
-pub(crate) fn record(cwd: &Path, enabled: &[String], disabled: &[String]) -> Result<()> {
-    if enabled.is_empty() && disabled.is_empty() {
-        return Ok(());
-    }
-    update(&settings_local_path(cwd), |map| {
-        add_names(map, ENABLED, enabled);
-        remove_names(map, DISABLED, enabled);
-        add_names(map, DISABLED, disabled);
-        remove_names(map, ENABLED, disabled);
-    })
 }
 
 /// 從兩個清單移除 `names`（`reset-project-choices`）；回傳移除的項目數。檔案不存在時不建立。
@@ -45,23 +30,7 @@ pub(crate) fn clear(cwd: &Path, names: &[String]) -> Result<usize> {
     Ok(removed)
 }
 
-fn add_names(map: &mut Map<String, Value>, key: &str, names: &[String]) {
-    if names.is_empty() {
-        return;
-    }
-    let entry = map.entry(key.to_string()).or_insert_with(|| Value::Array(Vec::new()));
-    if !entry.is_array() {
-        *entry = Value::Array(Vec::new());
-    }
-    let list = entry.as_array_mut().expect("剛確認為陣列");
-    for name in names {
-        if !list.iter().any(|v| v.as_str() == Some(name)) {
-            list.push(Value::String(name.clone()));
-        }
-    }
-}
-
-fn remove_names(map: &mut Map<String, Value>, key: &str, names: &[String]) -> usize {
+pub(super) fn remove_names(map: &mut Map<String, Value>, key: &str, names: &[String]) -> usize {
     let Some(list) = map.get_mut(key).and_then(Value::as_array_mut) else {
         return 0;
     };

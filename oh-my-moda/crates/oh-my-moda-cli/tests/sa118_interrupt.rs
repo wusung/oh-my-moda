@@ -237,6 +237,82 @@ fn sigint_fires_person_hook() {
     assert_eq!(p["source"]["channel"], "signal");
 }
 
+/// D-112：hook 的子程序把 pid 寫入 `pid_file` 後 `sleep 5`。
+#[cfg(unix)]
+fn sleeping_hook(pid_file: &Path) -> String {
+    format!("sh -c 'echo $$ > {}; exec sleep 5'; true", pid_file.display())
+}
+
+#[cfg(unix)]
+fn wait_pid(pid_file: &Path) -> String {
+    let start = Instant::now();
+    loop {
+        let pid = std::fs::read_to_string(pid_file).unwrap_or_default();
+        if pid.ends_with('\n') {
+            return pid.trim().to_string();
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "hook child never started");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[cfg(unix)]
+fn assert_gone(pid: &str) {
+    let start = Instant::now();
+    loop {
+        let out = Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap();
+        let stat = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if stat.is_empty() || stat.starts_with('Z') {
+            return;
+        }
+        assert!(start.elapsed() < Duration::from_secs(1), "hook child {pid} still running");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// D-112：PreToolUse hook 執行中按 Ctrl+C → turn 中斷、hook 子程序不殘留、工具不執行。
+#[cfg(unix)]
+#[test]
+fn sigint_during_pre_tool_hook_kills_hook_tree() {
+    let fx = fixture("");
+    let pid_file = fx.work.join("pid");
+    let settings = serde_json::json!({"hooks": {
+        "PreToolUse": [{"hooks": [{"type": "command", "command": sleeping_hook(&pid_file)}]}],
+        "Interrupt": [{"hooks": [{"type": "command", "command": format!("cat > {}", fx.payload.display())}]}]
+    }});
+    std::fs::write(fx.home.join(".claude/settings.json"), settings.to_string()).unwrap();
+    let marker = fx.work.join("marker");
+    let port = start_stub(Some(bash_tool_use(&format!("touch {}", marker.display()))));
+    let child = spawn_print(&fx, port, None);
+    let pid = wait_pid(&pid_file);
+    unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
+    let out = wait_exit(child, Duration::from_secs(4));
+    assert!(!out.status.success());
+    assert_gone(&pid);
+    assert_eq!(payload(&fx)["source"]["channel"], "signal");
+    assert!(!marker.exists(), "tool must not run after the turn was interrupted");
+}
+
+/// D-112：Interrupt hook 執行中再按 Ctrl+C → ommd 照舊被訊號結束，hook 子程序不殘留。
+#[cfg(unix)]
+#[test]
+fn second_sigint_ends_process_and_kills_interrupt_hook() {
+    use std::os::unix::process::ExitStatusExt;
+    let root = tempfile::tempdir().unwrap();
+    let pid_file = root.path().join("pid");
+    let fx = fixture(&format!("; {}", sleeping_hook(&pid_file)));
+    let port = start_stub(None);
+    let child = spawn_print(&fx, port, None);
+    wait_running(&fx.interrupt_dir);
+    std::thread::sleep(Duration::from_millis(300));
+    unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
+    let pid = wait_pid(&pid_file);
+    unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
+    let out = wait_exit(child, Duration::from_secs(3));
+    assert_eq!(out.status.signal(), Some(libc::SIGINT));
+    assert_gone(&pid);
+}
+
 /// AC-109-04：正常完成的 turn 不觸發 Interrupt，也不留登記檔。
 #[test]
 fn completed_turn_does_not_fire_hook() {

@@ -27,3 +27,23 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）。文件內容不得含金鑰或憑證內容。
 
 ## Reply
+
+7 項已寫入 main 的 docs/usage.md（commit b89ed62c4）。dry-run 最後一行：
+
+`ANNOUNCE OK v0.10.0-rc.1 → wD:p12（dry-run，未送出）`
+
+**送出前要先處理：changelog 第 177 行 D-084 寫「會使用自訂的 prompt 與工具限制」，其中「工具限制」不成立。**
+- 依據：bc8989d79 與 main 的非測試程式碼都沒有讀取 `AgentType.tools`；tool/agent.rs 建立的 exec_agent 工具清單來自 settings（agent.rs 270-313），代理類型只影響 system prompt（agent.rs 512）。D-084 的兩個測試只驗 prompt 與名稱，沒有驗工具限制。以上是讀碼結論，沒有實機執行。
+- backlog D-084 的修正範圍含「自訂 agent 的 tools 限制一併生效」，所以這項只完成一半；內建類型（例如 explorer）的 tools 清單同樣不生效。
+- 請 PM 更正 changelog 第 177 行（platform 不改 changelog），並裁決 D-084 退回或另立缺陷。usage.md 已寫成已知限制。
+
+與派工單不同之處（皆依 bc8989d79 原始碼）：
+- 第 3 項：`-p` 不是前景等待。`ommd -p "/code-review"` 只把字串當一般提示送給模型，不執行審查；usage.md 改寫為請用 `ommd ultrareview`。
+- 第 5 項：另寫已知限制，本版 read／glob／grep 讀工作目錄外也不詢問（D-067 不在本版）。
+- 第 7 項：依據檔的實際位置是 oh-my-moda/docs/acceptance/SA-252.md；同段原本的命名慣例敘述一併限縮為 Rust 函式。
+
+另外發現、未處理：
+- 互動模式 `/login` 用另一段讀取程式（slash_commands/login.rs），Ctrl-C 行為未驗證，警告只寫 `ommd auth login`。
+- usage.md 的 SA-215 段寫 `--agents-file <path>`，實際上它是不帶值的開關，路徑由 `--agents` 提供。
+
+**Done：** 2026-12-22 22:20

@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# 驗收腳本 D-085（defect，無 REQ；依據 /home/ubuntu/Workspace/oh-my-moda/handoff/D-085-swe-20262114.md Acceptance Criteria；子代理後綴規格 REQ-239 FR-239-02）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。模型＝127.0.0.1 stub，記錄每個請求的完整 system；HOME＝沙盒假 HOME。
+set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
+for c in python3 git tmux; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
+for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+unset TMUX SSL_CERT_FILE SSL_CERT_DIR HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
+export HOME="$SB/D-085-home"; mkdir -p "$HOME"
+ROOT="$SB/acc-D-085-$$"; mkdir -p "$ROOT" || exit 2
+cat > "$ROOT/t.py" <<'PY'
+# ---- 共用：127.0.0.1 stub（base URL 路徑 /<tag> 分情境）、非互動執行、tmux 120x40 真 TTY 互動 ----
+import http.server, json, os, re, subprocess, sys, threading, time
+from concurrent.futures import ThreadPoolExecutor
+ROOT, BIN = sys.argv[1:3]; FAIL = []; REQS = {}; ANSWER = {}; LOCK = threading.Lock()
+def one(s, n=300): return re.sub(r"\s+", " ", str(s)).strip()[:n]
+def check(i, cond, good, bad=None):
+    print("%s %s %s" % ("PASS" if cond else "FAIL", i, one(good if cond else (bad or good), 700)), flush=True)
+    if not cond: FAIL.append(i)
+def info(i, s): print("INFO %s %s" % (i, one(s, 700)), flush=True)
+def text_of(c):
+    if isinstance(c, str): return c
+    if isinstance(c, dict): return c.get("text") or text_of(c.get("content") or "")
+    return "\n".join(text_of(x) for x in c or [])
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _json(self, obj, code=200):
+        b = json.dumps(obj).encode(); self.send_response(code); self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self._json({"data": [{"id": "moda", "type": "model", "display_name": "moda"}], "has_more": False})
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}"; req = json.loads(raw); tag = self.path.split("/")[1]
+        if "count_tokens" in self.path: return self._json({"input_tokens": 1})
+        msgs = req.get("messages") or []; rec = {"t": time.time(), "done": None, "req": req, "raw": raw.decode("utf-8", "replace"), "system": text_of(req.get("system")),
+            "tools": [t.get("name") for t in req.get("tools") or []], "last": text_of(msgs[-1].get("content")) if msgs else "", "first": text_of(msgs[0].get("content")) if msgs else "",
+            "results": [b for b in (msgs[-1].get("content") if msgs and isinstance(msgs[-1].get("content"), list) else []) if isinstance(b, dict) and b.get("type") == "tool_result"]}
+        with LOCK: REQS.setdefault(tag, []).append(rec)
+        t = {"text": "allow"} if "permission classifier" in rec["raw"] else ANSWER.get(tag, lambda r: {"text": "STUB-DONE"})(rec)
+        time.sleep(t.get("delay", 0)); rec["done"] = time.time()
+        blk = {"type": "tool_use", "id": "toolu_%d" % time.time_ns(), "name": t["tool"], "input": t["input"]} if "tool" in t else {"type": "text", "text": t["text"]}
+        stop = "tool_use" if "tool" in t else "end_turn"; model = req.get("model") or "moda"; mid = "msg_%d" % time.time_ns()
+        try:
+            if self.path.endswith("/chat/completions"): return self._json({"id": mid, "object": "chat.completion", "model": model, "choices": [{"index": 0, "message": {"role": "assistant", "content": t.get("text", "")}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}})
+            if not req.get("stream"): return self._json({"id": mid, "type": "message", "role": "assistant", "model": model, "content": [blk], "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
+            st, de = (dict(blk, input={}), {"type": "input_json_delta", "partial_json": json.dumps(blk["input"])}) if "tool" in t else ({"type": "text", "text": ""}, {"type": "text_delta", "text": blk["text"]})
+            body = b"".join(("event: %s\ndata: %s\n\n" % (e, json.dumps(dict(d, type=e)))).encode() for e, d in [
+                ("message_start", {"message": {"id": mid, "type": "message", "role": "assistant", "model": model, "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 0}}}),
+                ("content_block_start", {"index": 0, "content_block": st}), ("content_block_delta", {"index": 0, "delta": de}), ("content_block_stop", {"index": 0}),
+                ("message_delta", {"delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 1}}), ("message_stop", {})])
+            self.send_response(200); self.send_header("content-type", "text/event-stream"); self.send_header("content-length", str(len(body))); self.end_headers(); self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError): pass
+S = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); S.daemon_threads = True; threading.Thread(target=S.serve_forever, daemon=True).start()
+URL = "http://127.0.0.1:%d" % S.server_address[1]
+def put(p, s, mode=None):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w") as f: f.write(s if isinstance(s, str) else json.dumps(s))
+    if mode: os.chmod(p, mode)
+def get(p):
+    try: return open(p, encoding="utf-8", errors="replace").read()
+    except OSError: return ""
+def jget(p):
+    try: return json.loads(get(p))
+    except ValueError: return None
+def git(d, *a): subprocess.run(["git", "-C", d, "-c", "user.name=qa", "-c", "user.email=qa@sandbox.invalid", "-c", "commit.gpgsign=false", *a], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+class Case:
+    """一個情境：獨立假 HOME（<tag>/home）與 git 專案（<tag>/proj）。"""
+    def __init__(s, tag, settings=None, answer=None, env=None):
+        s.tag = tag; s.home = "%s/%s/home" % (ROOT, tag); s.proj = "%s/%s/proj" % (ROOT, tag)
+        os.makedirs(s.home + "/.ommd"); os.makedirs(s.proj); REQS[tag] = []
+        if answer: ANSWER[tag] = answer
+        if settings is not None: put(s.home + "/.ommd/settings.json", settings)
+        git(s.proj, "init", "-q", "-b", "main"); put(s.proj + "/README", "base\n"); git(s.proj, "add", "README"); git(s.proj, "commit", "-qm", "init")
+        s.env = dict(os.environ, HOME=s.home, OMMD_BASE_URL=URL + "/" + tag, OMMD_API_KEY="qa-" + os.urandom(8).hex(), OMMD_MODEL="moda", LANG="C.UTF-8", LC_ALL="C.UTF-8", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1", GIT_CONFIG_NOSYSTEM="1", **(env or {}))
+    @property
+    def reqs(s): return REQS[s.tag]
+    def run(s, *a, t=60):
+        p = subprocess.run(["timeout", str(t), BIN, *a], cwd=s.proj, env=s.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        s.rc, s.out, s.err = p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace"); return s
+    def tm(s, *a): return subprocess.run(["tmux", "-u", "-S", ROOT + "/t.sock", "-f", "/dev/null", *a], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
+    def tui(s, *a):
+        ev = [x for k in s.env if k.startswith(("HOME", "OMMD_", "LANG", "LC_ALL", "PATH", "SSL_CERT", "NO_PROXY", "no_proxy", "GIT_CONFIG")) for x in ("-e", "%s=%s" % (k, s.env[k]))]
+        with LOCK: s.tm("new-session", "-d", "-s", s.tag, "-x", "120", "-y", "40", "-c", s.proj, *ev, "timeout", "150", BIN, *a, ";", "set-option", "-g", "remain-on-exit", "on")
+        return s
+    def hist(s): return s.tm("capture-pane", "-p", "-J", "-S", "-", "-t", s.tag)
+    def key(s, text): s.tm("send-keys", "-t", s.tag, "-l", text); time.sleep(0.3); s.tm("send-keys", "-t", s.tag, "Enter"); return time.time()
+    def wait(s, rx, t=20):
+        end = time.time() + t
+        while time.time() < end:
+            if re.search(rx, s.hist(), re.M): return time.time()
+            time.sleep(0.15)
+        return None
+    def wreq(s, f, t=20):
+        end = time.time() + t
+        while time.time() < end:
+            r = [x for x in list(s.reqs) if f(x)]
+            if r: return r
+            time.sleep(0.1)
+        return []
+PROMPT = r"^\s*[>❯]"
+def par(fns, n=4):
+    with ThreadPoolExecutor(n) as ex: return [f.result() for f in [ex.submit(f) for f in fns]]
+def finish(): print("  產物：" + ROOT); sys.stdout.flush(); os._exit(1 if FAIL else 0)
+print("  ROOT=%s；%s" % (ROOT, one(subprocess.run(["timeout", "30", BIN, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE).stdout.decode())), flush=True)
+SUF = re.compile(r"你是子代理|為子代理身份|不自動繼承使用者記憶體|[Yy]ou are a sub-?agent")
+BY = {"permissions": {"defaultMode": "bypassPermissions"}}
+def agent_answer(inp):
+    def f(r):
+        if r["first"].strip().startswith("D085-SUBTASK"): return {"text": "SUB-OK"}
+        if r["results"]: return {"text": "MAIN-DONE"}
+        return {"tool": "Agent", "input": inp}
+    return f
+is_sub = lambda r: r["first"].strip().startswith("D085-SUBTASK")
+def mains(c): return [r for r in c.reqs if not is_sub(r) and "permission classifier" not in r["raw"]]
+plain = {"p": (), "bare": ("--bare",), "plan": ("--permission-mode", "plan"), "agent": ("--agent", "explorer")}
+P = {k: Case("m-" + k, {}) for k in plain}
+types = ["claude-code-guide", "code-review", "default", "explorer", "general-purpose", "plan"]
+SUBS = {t: Case("s-" + t, BY, agent_answer({"description": "d085", "prompt": "D085-SUBTASK say hi", "subagent_type": t})) for t in types}
+SUBS["(未指定)"] = Case("s-none", BY, agent_answer({"description": "d085", "prompt": "D085-SUBTASK say hi"}))
+I = Case("m-tui", BY, agent_answer({"description": "d085", "prompt": "D085-SUBTASK say hi", "subagent_type": "general-purpose"}))
+def tui():
+    I.tui(); I.wait(PROMPT); time.sleep(1); I.key("delegate"); I.wait("MAIN-DONE", 25)
+par([tui] + [lambda k=k: P[k].run(*plain[k], "-p", "say hi") for k in plain] + [lambda c=c: c.run("-p", "delegate") for c in SUBS.values()])
+def main_ok(c): m = mains(c); return bool(m) and all(r["system"] and not SUF.search(r["system"]) for r in m)
+def desc(c): m = mains(c); return "主請求 %d 筆，system %s 字元，後綴命中 %d" % (len(m), "/".join(str(len(r["system"])) for r in m), sum(bool(SUF.search(r["system"])) for r in m))
+for k, c in P.items(): check("1-" + k, c.rc == 0 and main_ok(c), "主代理 -p %s：%s" % (" ".join(plain[k]), desc(c)), "rc=%s %s %s" % (c.rc, desc(c), c.err[-300:]))
+check("1-tui", main_ok(I), "主代理 互動（tmux）：" + desc(I))
+check("1-main-in-sub", all(main_ok(c) for c in SUBS.values()), "會委派子代理的 7 個主會話（委派前後的請求）皆無後綴：" + "；".join("%s %s" % (t, desc(c)) for t, c in SUBS.items()))
+info("1-sys", "主代理 -p system 開頭：" + P["p"].reqs[0]["system"][:200] if P["p"].reqs else "無請求")
+for t, c in list(SUBS.items()) + [("互動 general-purpose", I)]:
+    s = [r for r in c.reqs if is_sub(r)]
+    check("2-" + t.replace(" ", ""), len(s) >= 1 and all("你是子代理" in r["system"] for r in s), "子代理 %s：請求 %d 筆，system 皆含「你是子代理」：%s" % (t, len(s), one(s[0]["system"][s[0]["system"].find("你是子代理"):][:90]) if s else ""), "子代理 %s：請求 %d 筆，後綴缺少；tool_result=%s" % (t, len(s), one([r["results"] for r in c.reqs if r["results"]])))
+finish()
+PY
+timeout 200 python3 -I "$ROOT/t.py" "$ROOT" "$BIN" </dev/null; rc=$?
+tmux -S "$ROOT/t.sock" kill-server 2>/dev/null
+exit $rc

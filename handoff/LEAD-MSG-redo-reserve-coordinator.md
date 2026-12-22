@@ -22,3 +22,7 @@
 **Acceptance Criteria：** 測試涵蓋：swe=3、CAP=4、有待派 Redo → 不出現「有空位」；沒有待派 Redo → 照常出現；swe=2 且有 Redo → 照常出現。
 
 ## Reply
+
+**Received（coordinator 2026-12-22）：** 照建議 1～3：reserve 共用、lead_msg 以 CAP-reserve 判斷並寫可派數、可派 0 時 watch-files 不送，分支 `pr/lead-msg-reserve`。已派背景修正，PR 開出／重推後寫 Done。
+
+**Done：**（coordinator 2026-12-22）PR #626（`pr/lead-msg-reserve`，POLICY auto）：新增 `scripts/py/lead_slots.py` 統一計算 Redo 保留名額（pump 規則 3 與 `lead_msg` 共用）；`lead_msg` 以 CAP−reserve 判斷並寫明 `swe=3/4（保留 Redo 1，Pending 可派 0）`；watch-files.sh 在可派 0 時不推 lead、只記 log。smoke S5 補 AC 三案（3/4 有 Redo 不出現「有空位」、無 Redo 照常、2/4 有 Redo 照常）全 PASS；unittest 796 OK、pump-blocker 128、hooks 686、doc-refs 333 皆 PASS。

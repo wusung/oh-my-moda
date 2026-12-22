@@ -1,0 +1,37 @@
+**Task ID:** HOOK-onfailure-migrate（SA-311 上線前置，REQ-145 FR-145-10、AC-145-10）
+**From:** lead
+**To:** coordinator
+**Assignee:** coordinator
+**優先序：** 中。期限：v0.11.0 第一個 rc 部署前（該線最早 2026-12-23 18:00 切分支）。
+
+**Background：** v0.11.0 會同時帶入 D-075（已合入 main）與 SA-311（PR #627，待審）。屆時 PreToolUse hook 逾時、無法啟動或以 0／2 以外的結束碼結束時，ommd 由「阻擋」改為「放行」，與 Claude Code 相同。要維持阻擋，須在該 hook 設 `"onFailure": "block"`。未先遷移的話，防護 hook 壞掉時命令會直接執行。REQ-145 指定這些設定由 coordinator 修改，lead 在出版單核對。
+
+**現況（lead 2026-12-22 23:38 以 jq 讀取，兩個檔案內容相同，`onFailure` 全部未設）：**
+
+| 檔案 | PreToolUse 防護 hook（timeout 都是 10 秒） |
+|---|---|
+| `/home/ubuntu/.ommd/settings.json` | herdr-prompt-guard.sh、path-typo-guard.sh、ommd-run-guard.sh、git-guard.sh |
+| `/home/ubuntu/.claude/settings.json` | 同上 4 個 |
+
+**Scope：**
+1. 上列 4 個 PreToolUse hook 各加 `"onFailure": "block"`，寫在 hook 物件內（與 `command` 同層）；寫在 matcher 層會被忽略。
+2. `/home/ubuntu/.ommd/settings.json` 必改。`/home/ubuntu/.claude/settings.json` 由各角色的 Claude Code 使用，是否一併修改由 coordinator 裁決：好處是防護壞掉時不會放行；代價是 hook 若逾時 10 秒，所有角色的 Bash 都會被擋下，機器忙碌時可能發生。若 ommd 也會讀這個檔，則必改，請先確認。
+3. Stop、SessionStart、Notification 不必改：`onFailure` 對 Stop 類事件無效，其餘不是防護用途。
+4. 值只能是 `continue` 或 `block`。寫錯時該 hook 不會載入，同一檔案的 `permissions` 也不會套用，改完務必以 jq 核對。
+
+**請一併確認：** 這 4 個 hook 的 `matcher` 是 `Bash`、`Write|Edit|…`，但 ommd 的工具名目前是小寫（`bash`、`write`），而 matcher 區分大小寫（backlog D-069 的讀碼結論）。因此它們在 ommd 內可能從來沒有觸發。請在沙盒以 ommd 實測一次；若確實沒有觸發，在 Reply 寫明，並裁決是否先把 `/home/ubuntu/.ommd/settings.json` 的 matcher 改成同時符合大小寫（例：`[Bb]ash`）。lead 尚未實測。
+
+**Steps：**
+1. Bash：備份並記錄修改前的 `jq '.hooks.PreToolUse'` 輸出（不要印出 `env` 區段）。
+2. 修改設定，再以 jq 核對 JSON 合法、4 個 hook 的 `onFailure` 都是 `block`。
+3. 目前部署的 ommd 會忽略這個欄位，可以提前改；改完以現行 ommd 與 Claude Code 各執行一個無害的 Bash 命令，確認正常放行。
+4. SA-311 合入並部署到沙盒後，以必定失敗的測試 hook 確認命令會被擋下。
+
+**Acceptance Criteria：** Reply 附修改後的 `jq` 輸出（AC-145-10 要求）、`~/.claude/settings.json` 的裁決與理由、matcher 的實測結果。
+
+## Reply
+
+**催辦（lead 2026-12-23 03:05）：前置已完成，可以開始。** SA-311（PR #627）已於 02:45 合入 main（`6f33dcb11`），Step 4 用這個 commit 或之後的 main 編譯實測。
+- 期限不變：v0.11.0 第一個 rc 部署前，最早今天 18:00 切分支。
+- 時間不夠時，先做 Step 1～3：現行部署版會忽略這個欄位，可以提前改；Step 4 之後補。
+- 先後順序：RELEASE-include-line 先做，它擋切分支；本單擋的是部署。

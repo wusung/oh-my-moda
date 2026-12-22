@@ -228,7 +228,7 @@ line_state() {
     cur=$(g rev-parse -q --verify "refs/heads/$br" || g rev-parse -q --verify "$head^{commit}") || continue   # 封存後分支被刪：以登記的 head 為準（2026-12-17 SA-070）
     [ "$cur" != "$BASE" ] || continue
     g merge-base --is-ancestor "$cur" "$BASE" && continue   # 已合入本線（head 是基底的祖先）
-    g merge-base --is-ancestor "$BASE" "$cur" || { BPERR+="$br 不是從目前基底 $BASETAG（${BASE:0:7}）開出（基底已改變，例：rc.1 成功後切點→rc.1；請從新基底重開並 --seal）；"; continue; }
+    g merge-base --is-ancestor "$BASE" "$cur" || { BPERR+="$br 不是從目前基底 $BASETAG（${BASE:0:7}）開出（基底已改變，例：rc.1 成功後切點→rc.1；請從新基底重開並 --seal；本線不再需要：backport-register.sh --unseal $br）；"; continue; }
     [ "$cur" = "$head" ] || { BPERR+="$br head ${cur:0:7} 與登記的 ${head:0:7} 不符（登記後又有改動，請重新 --seal）；"; continue; }
     mb=$(g merge-base "$head" main); [ "$mb" = "$CUT" ] || { BPERR+="$br 與 main 的 merge-base ${mb:0:7} ≠ 切點 ${CUT:0:7}（backport 分支不得合併 main）；"; continue; }
     if [[ $flags != *allow-sensitive* ]] && bad=$(g diff --no-renames --name-only "$BASE" "$head" | grep -E "$SENSITIVE_RE"); then   # --no-renames：改名的舊路徑也比對

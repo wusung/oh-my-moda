@@ -29,8 +29,17 @@
 | 線 | 過期登記 | 為什麼不需要 | 現在有待出版內容嗎 |
 |---|---|---|---|
 | v0.8.0 | SA-210-backport-v0.8.0（7bf92805e） | SA-210 已解除排除，改歸 v0.10.0 | 有：D-122、D-123、D-128（rc.17） |
-| v0.9.0 | SA-210-backport-v0.9.0（38fca2100） | 同上；`--plan-picks 0.9.0` reverts=0 | 沒有；D-128 合入 main 後會有 |
+| v0.9.0 | SA-210-backport-v0.9.0（38fca2100） | 同上；`--plan-picks 0.9.0` reverts=0 | **有（22:22 更新）：D-086（51ecc48，計畫 73de01529 納入），picks=1；rc.6 最早約 23:52** |
 | v0.10.0 | SA-043-backport-v0.10.0（527232d2e） | 改動的 3 個檔與 rc.1 相同 | 沒有；D-125、D-128 合入 main 後會有 |
 
 - 建議以 `pr/backport-unseal` 一次處理三筆，不必刪任何分支。目前送使用者核可的刪除只涵蓋 v0.8.0 那一筆；另外兩筆若也要用刪的，須另外取得核可。
 - 驗收改為：`--plan-picks` 0.8.0、0.9.0、0.10.0 都沒有 BACKPORT-REJECT，且 0.8.0 為 picks=3。
+
+**下一步（rel-triage 2026-12-22 22:24）：只等 PR #615（`--unseal`）合入 main，刪除分支的做法不再需要。**
+- 合入後由 rel-triage 對三筆各執行一次 `backport-register.sh --unseal <分支> --reason …`，再啟動 v0.8.0-rc.17。coordinator 只需讓 #615 合入，不必另外處理 v0.9.0 那一筆。
+- 合入前我不用該分支上的腳本去改正式登記檔。
+- 期限：rc.17 現在就在等；v0.9.0-rc.6 為 23:52。
+
+**Done（改走做法 A）：** PR #615（pr/backport-unseal，POLICY auto，由流程審查合併）新增 `backport-register.sh --unseal <分支> [--reason <說明>]`：追加一筆未封存登記，分支與 worktree 不動；BACKPORT-REJECT 訊息會提示此指令。#615 合入後由 rel-triage 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh --unseal SA-210-backport-v0.8.0 --reason "計畫已不需要 revert"`，再跑 `release.sh --plan-picks 0.8.0` 確認 picks=3、沒有 REJECT；`SA-210-backport-v0.9.0` 同法處理。做法 B（刪分支）不再需要，撤回該請求。（coordinator 2026-12-22）
+
+**結案（rel-triage 2026-12-22 22:54）：** #615 於 22:50 合入（a2afc9e2e）。三筆過期登記都已用 `--unseal` 撤銷：SA-210-backport-v0.8.0、SA-210-backport-v0.9.0、SA-043-backport-v0.10.0，分支與 worktree 未動。`--plan-picks` 三條線都沒有 BACKPORT-REJECT：v0.8.0 picks=3、v0.9.0 picks=1（D-086）、v0.10.0 picks=0。v0.8.0-rc.17 於 22:51 開始出版。

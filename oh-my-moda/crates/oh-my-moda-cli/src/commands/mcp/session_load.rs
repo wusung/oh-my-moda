@@ -10,20 +10,21 @@
 //! - `--strict-mcp-config`：不載入任何 scope（由呼叫端略過本模組）。
 //! - `deniedMcpServers`（REQ-115）對所有 scope 生效；被隱藏者不詢問核准。
 //! - 專案 `.mcp.json`：依 `disabledMcpjsonServers` > `enableAllProjectMcpServers`／
-//!   `enabledMcpjsonServers` 決定（設定層含 `.claude/settings.local.json`）；都沒有時
-//!   互動模式詢問並把選擇寫進 `<cwd>/.claude/settings.local.json`（`local_choices`），
-//!   非互動模式不詢問、不載入，stderr 印一行提示。
+//!   `enabledMcpjsonServers` 決定；都沒有時互動模式詢問並把選擇寫進 `~/.ommd.json` 的
+//!   `projects.<cwd>`（`user_choices`），非互動模式不詢問、不載入，stderr 印一行提示。
+//! - D-137：專案內的設定檔只能拒絕、不能核准；被忽略的核准在 stderr 印一行。
 //! - D-086：`.mcp.json` 條目上的 `approved`／`rejected` 一律忽略（進版控的檔不得自帶核准）。
 
-use super::config::{load_scope, McpServerConfig, Scope};
+use super::config::{load_scope, local_store, McpServerConfig, Scope};
 use oh_my_moda_config::denied_mcp::DeniedMcpServers;
 use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
 use oh_my_moda_config::mcpjson_choices::{McpjsonChoices, SettingsVerdict};
 use std::collections::BTreeMap;
-use std::io::{BufRead, Write};
+use std::io::Write;
 use std::path::Path;
 
 pub(crate) mod local_choices;
+pub(crate) mod user_choices;
 
 /// 未核准的 `.mcp.json` 伺服器如何處理。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,11 +46,11 @@ pub(crate) enum ProjectDecision {
 /// 互動詢問的回答。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Answer {
-    /// 使用此伺服器（加進 settings.local.json 的 `enabledMcpjsonServers`）。
+    /// 使用此伺服器（加進 `~/.ommd.json` 的 `enabledMcpjsonServers`）。
     Approve,
     /// 使用本專案所有 `.mcp.json` 伺服器（其餘待核准者一併核准）。
     ApproveAll,
-    /// 不使用此伺服器（加進 settings.local.json 的 `disabledMcpjsonServers`）。
+    /// 不使用此伺服器（加進 `~/.ommd.json` 的 `disabledMcpjsonServers`）。
     Reject,
 }
 
@@ -76,7 +77,7 @@ pub(crate) fn load_for_session(policy: PendingPolicy, denied: &DeniedMcpServers)
     let Ok(cwd) = std::env::current_dir() else {
         return McpConfig::empty();
     };
-    let choices = McpjsonChoices::load();
+    let choices = user_choices::load(&cwd);
     load_scoped(&cwd, denied, &choices, policy, &mut ask_stdin)
 }
 
@@ -108,9 +109,12 @@ pub(crate) fn load_scoped(
             .collect();
         !denied.hide_and_log(name, cfg.url.as_deref(), Some(command.as_slice()))
     };
-    let project = approve_project(cwd, project, choices, policy, ask, |name, cfg| {
-        !local.contains_key(name) && visible(name, cfg)
-    });
+    let considered = |name: &str, cfg: &McpServerConfig| !local.contains_key(name) && visible(name, cfg);
+    if notice {
+        user_choices::print_ignored_notice(choices, project.iter().filter(|(n, c)| considered(n, c)).map(|(n, _)| n));
+    }
+    let state = local_store::state_path();
+    let project = approve_project(&state, cwd, project, choices, policy, ask, considered);
     let mut servers = BTreeMap::new();
     for (name, cfg) in user.into_iter().chain(project).chain(local) {
         if !visible(&name, &cfg) {
@@ -126,6 +130,7 @@ pub(crate) fn load_scoped(
 
 /// 回傳可載入的專案伺服器；`considered` 為 false 者（被 local 覆蓋或被拒絕政策隱藏）不詢問、不回傳。
 fn approve_project(
+    state: &Path,
     cwd: &Path,
     project: BTreeMap<String, McpServerConfig>,
     choices: &McpjsonChoices,
@@ -165,14 +170,14 @@ fn approve_project(
             loaded.insert(name.clone(), cfg.clone());
         }
     }
-    if let Err(e) = local_choices::record(cwd, &enabled, &disabled) {
-        let path = local_choices::settings_local_path(cwd);
-        eprintln!("[mcp] 無法寫入 .mcp.json 核准選擇（{}）：{:#}", path.display(), e);
+    if let Err(e) = user_choices::record(state, cwd, &enabled, &disabled) {
+        eprintln!("[mcp] 無法寫入 .mcp.json 核准選擇（{}）：{:#}", state.display(), e);
     }
     if policy == (PendingPolicy::Skip { notice: true }) && !skipped.is_empty() {
         eprintln!(
-            "[mcp] 未核准的 .mcp.json 伺服器未載入（非互動模式不詢問）：{}；以設定 enabledMcpjsonServers 核准，或在互動模式啟動 ommd 回答",
-            skipped.join(", ")
+            "[mcp] 未核准的 .mcp.json 伺服器未載入（非互動模式不詢問）：{}；{}",
+            skipped.join(", "),
+            user_choices::HOW_TO_APPROVE
         );
     }
     loaded
@@ -197,15 +202,18 @@ pub(crate) fn merge_flag(mut scoped: McpConfig, flag: McpConfig) -> McpConfig {
     scoped
 }
 
-/// 以 stderr 詢問、stdin 讀一行；EOF 或讀取失敗回 None。
+/// 以 stderr 詢問、stdin 讀一行；EOF 或讀取失敗回 None。詢問顯示前輸入的內容不會成為答案（D-149）。
 fn ask_stdin(name: &str, cfg: &McpServerConfig) -> Option<Answer> {
     let target = cfg.command.as_deref().or(cfg.url.as_deref()).unwrap_or("");
-    eprintln!("此專案的 .mcp.json 有新的 MCP 伺服器：'{}'（{} {}）", name, target, cfg.args.join(" "));
-    eprintln!("  [y] 使用此伺服器  [a] 使用本專案所有 .mcp.json 伺服器  [N] 不使用");
-    eprint!("選擇 [y/a/N]: ");
-    let _ = std::io::stderr().flush();
+    let show = || {
+        let mut err = std::io::stderr();
+        writeln!(err, "此專案的 .mcp.json 有新的 MCP 伺服器：'{}'（{} {}）", name, target, cfg.args.join(" "))?;
+        writeln!(err, "  [y] 使用此伺服器  [a] 使用本專案所有 .mcp.json 伺服器  [N] 不使用")?;
+        write!(err, "選擇 [y/a/N]: ")?;
+        err.flush()
+    };
     let mut line = String::new();
-    match std::io::stdin().lock().read_line(&mut line) {
+    match oh_my_moda_ui::stdin_gate::ask_line(show, &mut line) {
         Ok(0) | Err(_) => None,
         Ok(_) => Some(parse_answer(&line)),
     }

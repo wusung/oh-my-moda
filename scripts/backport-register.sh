@@ -9,6 +9,7 @@
 #   backport-register.sh --seal <分支> [--allow-sensitive]
 #       swe commit 後封存：記下 head。檢查：從基底開出、有新 commit、與 main 的 merge-base 等於基底的切點（不得合併 main）、
 #       沒改到 scripts/、.claude/、.github/、build.rs、Cargo.lock（--allow-sensitive 例外，需 lead 判斷）。之後再改分支須重新 --seal。
+#   backport-register.sh --unseal <分支> [--reason <說明>]：撤銷封存（本線不再需要；不動分支與 worktree）＝追加一筆 head「-」的登記，release.sh 不再採用也不再 REJECT
 # 最後一行：BACKPORT OK <分支> <基底|head> | BACKPORT FAIL <原因>
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
@@ -27,6 +28,9 @@ base_of() { # <X.Y.Z> → 基底 tag（凍結線沒有 rc 時＝切點 main comm
   r=$(g tag -l "v$v-rc.*" | sort -V | tail -1); [ -n "$r" ] && { echo "$r"; return 0; }
   cut_main "$v"; }   # 凍結但 rc.1 尚未成功：基底＝切點紀錄的 main commit
 
+if [ "${1:-}" = --unseal ]; then br=${2:-}; why=""; [ "${3:-}" = --reason ] && why=${4:-}
+  read -r _ key v head tip _ < <(bp_entry "$br"); [ -n "${key:-}" ] || die "登記檔沒有 ${br:-（空）}"; [ "$head" != - ] || die "$br 尚未封存或已撤銷封存"
+  echo "$br $key $v - $tip -" >> "$BPREG"; log release "backport 撤銷封存 $br（原 head ${head:0:7}${why:+；$why}）"; echo "BACKPORT OK $br unsealed"; exit 0; fi
 if [ "${1:-}" = --seal ]; then
   br=${2:-}; flags=-; [ "${3:-}" = --allow-sensitive ] && flags=allow-sensitive
   read -r key v < <(python3 -I "$ROOT/scripts/py/task_ids.py" backport-branch "$BACKLOG" "$br") || die "分支名須為 <TaskID|sha12>-backport-v<X.Y.Z>：${br:-（空）}"   # TaskID 文法正本 task_ids.py
@@ -45,7 +49,7 @@ if [ "${1:-}" = --seal ]; then
 fi
 
 key=${1:-}; v=${2:-}; v=${v#v}; front=""
-[[ $v =~ $SEMVER_RE ]] || die "用法：backport-register.sh <TaskID|main 合併 sha> <X.Y.Z> ｜ --seal <分支> [--allow-sensitive]"
+[[ $v =~ $SEMVER_RE ]] || die "用法：backport-register.sh <TaskID|main 合併 sha> <X.Y.Z> ｜ --seal <分支> [--allow-sensitive] ｜ --unseal <分支> [--reason <說明>]"
 if python3 -I "$ROOT/scripts/py/task_ids.py" key "$BACKLOG" "$key"; then   # backlog 的 ID（OMMD-UTF8-ERROR 等）或舊格式 <大寫>-<數字>
   [ -n "$(task_merges_of "$key")" ] || front=1   # 先修本線（2026-12-09）：main 上還沒有該任務的合併也可登記
 elif [[ $key =~ ^[0-9a-f]{7,40}$ ]]; then

@@ -27,6 +27,7 @@ pub mod skills;
 pub mod tool;
 pub mod subagent;
 pub mod slash_commands;
+pub mod stream_status;
 pub mod todo;
 pub mod session;
 mod session_binding;
@@ -38,4 +39,4 @@ pub use agent::Agent;
 pub use loop_::AgenticLoop;
 pub use plugin::LoadedPluginSet;
 pub use tool::Tool; // Fix for INTEGRATE-a41b55d: ensure crates have changes
-pub use tool_render::bullet_glyph;
+pub use tool_render::{bullet_glyph, set_model_progress_in_ui};

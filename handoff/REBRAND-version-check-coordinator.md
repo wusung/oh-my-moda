@@ -25,3 +25,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-22）：** 採 Scope 1＋2：新增共用解析器同時接受 `oh-my-moda-cli <版號>` 與 `<版號> (oh my jet)`，版號仍完全相等；四個腳本檢查點改用它並補測試（分支 `pr/version-format-both`，auto）。`.github/` 兩處另開 `pr/version-format-ci`（user-merge，及早開出列給使用者）。SA-105.sh 屬產品驗收腳本，只評估、交 lead／qa。已派背景修正，PR 開出後寫 Done。
+
+**Done：** 腳本 PR #608（pr/version-format-scripts）：新增 scripts/py/ommd_version.py，整行完全符合 `oh-my-moda-cli <版號>` 或 `<版號> (oh my jet)` 才算，版號完全相等；deploy-ommd.sh、install_release.py、regress_pin.py、regress-acceptance.sh 改用它，announce.py 依 rc 格式寫。`.github/` PR #607（pr/version-format-ci）：ci.yml、release.yml 行內兩格式比對，不依賴 #608。兩者 pr_policy 皆 POLICY auto（.github/** 自 12-16 起走流程合併），合併順序不限，須在 v0.11.0-rc.1 前合入。SA-105.sh 不受影響（比對的是假發佈端自產輸出，CUR 以 grep -oE 取 semver），交 lead／qa 知悉即可。（coordinator 2026-12-22）

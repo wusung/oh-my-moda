@@ -350,15 +350,14 @@ pub(crate) fn render_tool_result(raw: &str, is_error: bool) {
 }
 
 /// REQ-154 assistant block for intermediate model text (FR-200-03): blank
-/// line, `assistant` marker, text, blank line. Same shape as render.rs.
+/// line, `● ` prefix and text, blank line. No standalone `assistant` label
+/// line (REQ-207 FR-207-07／14). Same shape as render.rs.
 pub(crate) fn render_assistant_text(text: &str) {
     if !interactive_tty() {
         return;
     }
     println!();
-    println!();
-    println!("{}", tint("36", "assistant"));
-    println!("{text}");
+    println!("{}{text}", tint("36", &format!("{} ", bullet_glyph())));
     println!();
 }
 
@@ -369,6 +368,18 @@ pub(crate) fn format_elapsed(secs: u64) -> String {
     } else {
         format!("{secs}s")
     }
+}
+
+/// Label of the spinner shown while waiting for the model.
+pub(crate) const THINKING_LABEL: &str = "Thinking";
+
+/// The UI shows model progress elsewhere (SA-210: the fixed bottom bar's
+/// progress row), so the inline [`THINKING_LABEL`] spinner is not printed.
+static MODEL_PROGRESS_IN_UI: AtomicBool = AtomicBool::new(false);
+
+/// Declare whether the UI currently shows model progress itself.
+pub fn set_model_progress_in_ui(on: bool) {
+    MODEL_PROGRESS_IN_UI.store(on, Ordering::Relaxed);
 }
 
 /// Spinner with elapsed seconds (FR-200-04, OQ-4: hand-rolled ANSI, ≤10 Hz,
@@ -386,6 +397,9 @@ impl Spinner {
     /// `None` when disabled or when no tokio runtime is active.
     pub(crate) fn start(enabled: bool, label: &str) -> Option<Spinner> {
         if !enabled || !interactive_tty() {
+            return None;
+        }
+        if label == THINKING_LABEL && MODEL_PROGRESS_IN_UI.load(Ordering::Relaxed) {
             return None;
         }
         tokio::runtime::Handle::try_current().ok()?;

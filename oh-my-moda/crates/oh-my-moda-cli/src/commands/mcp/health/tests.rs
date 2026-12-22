@@ -16,6 +16,7 @@ fn http_cfg(url: String) -> McpServerConfig {
         callback_port: None,
         approved: true,
         rejected: false,
+        from_old_file: false,
     }
 }
 

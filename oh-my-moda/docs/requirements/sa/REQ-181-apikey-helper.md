@@ -41,7 +41,7 @@ Claude Code 支援以 `apiKeyHelper` 設定鍵指定一個 shell 命令，在請
 - FR-181-05（失敗語意）：helper 非零退出／逾時／空輸出 → 最多三次嘗試後，請求以明確錯誤失敗；逾時上限 30 秒，以 `wait_timeout` 或等價機制 kill 子行程，逾時計為一次失敗嘗試（類別 `timeout`），計入三次；三次嘗試間固定 100ms 間隔、不指數退避（Lead 2026-12-05 裁決）；錯誤訊息須含 `apiKeyHelper` 字樣與失敗類別（exit code／timeout／empty output）；不得靜默退回其他憑證來源；不得在錯誤訊息或 log 中輸出 helper 的 stdout/stderr 原文。
 - FR-181-06（慢速警告）：helper 執行超過 10 秒未返回 → 顯示警告（含已耗秒數）；非阻斷。
 - FR-181-07（來源限制）：`apiKeyHelper` 僅接受 **managed 與 user 層**（含 `OMD_SETTINGS_FILE`）來源的 helper 才執行；**project／project-local settings 中的 `apiKeyHelper` 一律不執行**——stderr 輸出一行 `apiKeyHelper ignored (project-scoped source requires trust)`、`--debug-file` 記錄一次（來源檔層級、`apiKeyHelper` 被忽略），請求繼續走 FR-181-08 憑證鏈下一順位（helper 視同未設；無更下順位憑證則依現行行為報錯）。理由：ommd 無 CC 式 workspace trust 機制，project settings 隨 repo 進入即為任意指令執行／外洩面；來源限制為 trust 的最小子集。與 CC 的偏差已記入〈CC 偏差紀錄〉（Lead 2026-12-05 裁決）。
-- FR-181-08（憑證優先序）：ommd 憑證解析順序調整為：settings `model.api_key` → `ANTHROPIC_AUTH_TOKEN`（settings `env` 優先於 shell？否——維持現行 env_or_claude 順序：env 優先於 settings `env`）→ `ANTHROPIC_API_KEY`（同）→ **apiKeyHelper** → `MODA_API_KEY`（legacy）。與 CC 的主要差異：ommd 無 OAuth 層（位置由 apiKeyHelper 後移）、`model.api_key` 明示覆寫最高（ommd 既有行為，保留）。差異須於文件註明為 CC 偏差。
+- FR-181-08（憑證優先序）：ommd 憑證解析順序調整為：settings `model.api_key` → `ANTHROPIC_AUTH_TOKEN` → `ANTHROPIC_API_KEY` → **apiKeyHelper** → `MODA_API_KEY`（legacy）。與 CC 的主要差異：ommd 無 OAuth 層（位置由 apiKeyHelper 後移）、`model.api_key` 明示覆寫最高（ommd 既有行為，保留）。差異須於文件註明為 CC 偏差。同一個變數同時寫在 settings `env` 與 shell 時，以 settings `env` 為準（PM 2026-12-23 裁決，照 CC，見 REQ-297 FR-297-02），鏈上順位不變。新優先序由 D-145 實作與驗收，SA-181 不因尚未改優先序而判定不通過。
 - FR-181-09（稽核）：每次 helper 執行於 debug log 記錄：時間戳、來源設定檔層級（user/project/local/managed）、觸發原因（initial／ttl／401／403／jwt-expired）、耗時、結果（ok／fail＋類別）。不得記錄憑證內容或 helper 輸出。
 - FR-181-10（concurrent）：同一快取週期內多個並發請求同時 miss 時，helper 只執行一次（single-flight）；其餘請求等待該次結果。
 - FR-181-11（文件）：`--help` 或 docs 記載 `apiKeyHelper`（鍵名、預設、TTL 變數、重跑時機、失敗行為、範例命令），並聲明僅支援 Unix（`/bin/sh -c`），Windows 不支援；使用者不查原始碼即可得知。
@@ -100,6 +100,7 @@ PM 裁決（與 auth 相關，建議盡早；與 auto mode 里程碑無依賴）
 - OQ-7（managed 阻擋）：不引入 `forceLoginMethod`／`forceLoginOrgUUID`（moda 無 Anthropic 登入體系）。（PM 2026-12-05 無異議）
 
 # 變更紀錄
+- 2026-12-23（SA；PM 裁決，D-145）：FR-181-08 的同名變數改為 settings `env` 優先於 shell；憑證鏈順位不變。
 
 - 2026-12-05：初版（SA 巡檢；來源：code.claude.com/docs/en/settings-reference（`### apiKeyHelper`，2026-12-05 讀取）、authentication.md（Credential management／Authentication precedence，2026-12-05 讀取）、env-vars.md（`CLAUDE_CODE_API_KEY_HELPER_TTL_MS`，2026-12-05 讀取）、settings.md（settings 編輯即時生效，2026-12-05 讀取）；ommd 現況：`crates/oh-my-moda-config/src/settings.rs`（憑證鏈 `model.api_key`→`ANTHROPIC_AUTH_TOKEN`→`ANTHROPIC_API_KEY`→`MODA_API_KEY`）、`crates/oh-my-moda-model/src/{moda.rs（Bearer）, anthropic.rs（x-api-key）}`；與 CC 差異：ommd 無 OAuth 層）。
 - 2026-12-05：PM 採用並登錄 backlog（SA-181，commit `afc14f8`，Priority Medium，依賴 REQ-011／013／016／032）。PM 裁決：OQ-2（TTL 沿用 CC 預設 5 分鐘）、OQ-3（401 與 403 皆觸發 helper 重跑）、OQ-5（納入 JWT exp 預檢，AC-181-11 生效）、OQ-7（不引入 forceLoginMethod／forceLoginOrgUUID，記錄為 CC 偏差，PM 無異議）。OQ-1／OQ-4／OQ-6 標【Lead 待裁決】。排序：SA-180 → D-016 → SA-181 → SA-177 → REQ-179；未經 Lead 排程不得派工。

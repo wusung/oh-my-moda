@@ -41,12 +41,12 @@ ommd 既有自有變數前綴為 `OMD_`（`OMD_SETTINGS_FILE`、`OMD_MANAGED_SET
 - FR-184-03：**設定檔路徑改名**（OQ-3 已裁決（iii））：project 層維持 `./ommd.json`（不改）；user 層**新增** `~/.ommd/settings.json`，載入優先於 `~/.claude/settings.json`；`~/.claude/settings.json` 降為後備＋一次性棄用警告（內容讀取行為不變，僅降優先序）；顯式路徑變數改名 `OMMD_SETTINGS_FILE`（舊 `OMD_SETTINGS_FILE` 後備＋警告），維持最高優先；不採 XDG（`~/.config/ommd/`）；`./.claude/settings.json`（project 層）維持可讀、不改名、不刪除（OQ-4 已裁決）。
 - FR-184-04：**錯誤訊息與文件同步**：`no API key configured …` 等訊息、`--help`／usage、README 與 `docs/` 內所有 `ANTHROPIC_*`／錯誤路徑字樣同步改名；錯誤訊息不得再出現 `ANTHROPIC_`（grep 驗收）。
 - FR-184-05：**非目標（明確排除）**：(a) HTTP wire 協議欄位不改：`anthropic-version: 2023-06-01` header、`x-api-key` header、`defer_loading`／`tool_reference` 等（協議層，改名即失去 Anthropic-compatible 端點相容性，moda 端不接受）；(b) Claude Code 生態內容檔（`CLAUDE.md`、`.claude/rules/`、`~/.claude/projects/` auto memory、`.claude/settings.json`）本 REQ 不動（OQ-4 已裁決：`.claude/settings.json` 僅降為後備、不改名），如需改名另立 REQ；(c) `MODA_API_KEY`／`MODA_ENDPOINT` 維持不變（OQ-6 已裁決）。
-- FR-184-06：**相容策略**（OQ-2 已裁決（b）：舊名後備＋stderr 一次性棄用警告，不硬切換、不靜默）。優先順序（寫入文件）：settings `model.api_key` → `OMMD_*`（`OMMD_AUTH_TOKEN` → `OMMD_API_KEY`）→ 舊名後備（`OMD_*`／`ANTHROPIC_*`，含 `~/.claude/settings.json` 的 `env` 區塊）→ `MODA_API_KEY`。舊名命中時每程序僅印一次棄用警告，訊息不含金鑰值；新舊同時存在時以新名為準。
+- FR-184-06：**相容策略**（OQ-2 已裁決（b）：舊名後備＋stderr 一次性棄用警告，不硬切換、不靜默）。優先順序（寫入文件）：settings `model.api_key` → `OMMD_*`（`OMMD_AUTH_TOKEN` → `OMMD_API_KEY`）→ 舊名後備（`OMD_*`／`ANTHROPIC_*`，含 `~/.claude/settings.json` 的 `env` 區塊）→ `MODA_API_KEY`。舊名命中時每程序僅印一次棄用警告，訊息不含金鑰值；新舊同時存在時以新名為準，不論值來自 shell 或設定檔的 `env`。同一個變數名稱同時寫在 shell 與設定檔的 `env` 時，以設定檔為準（PM 2026-12-23 裁決，照 CC，見 REQ-297 FR-297-02；由 D-145 實作）。
 - FR-184-07：**測試**：以假端點（mock HTTP server）與暫存 HOME 測試；不打真實 moda 端點、不使用真實金鑰；涵蓋：新變數生效、舊名後備＋一次性警告（每程序僅一次、訊息不含金鑰值）、`OMMD_SETTINGS_FILE` 顯式路徑（含舊 `OMD_SETTINGS_FILE` 後備）、`~/.ommd/settings.json` 讀取且優先於 `~/.claude/settings.json`、錯誤訊息不含 `ANTHROPIC_`、`--help` 輸出不含 `ANTHROPIC_`。
 
 # 非功能需求
 
-- NFR-184-01：舊名（`OMD_*`／`ANTHROPIC_*`／`~/.claude/settings.json` 的 `env`）僅作後備，不得優先於 `OMMD_*`；無靜默行為變更——若使用者僅設舊變數，須印出一次性棄用警告（OQ-2（b）），不得無聲失敗。
+- NFR-184-01：舊名（`OMD_*`／`ANTHROPIC_*`，含寫在設定檔 `env` 者）僅作後備，不得優先於 `OMMD_*`；設定檔 `env` 中的 `OMMD_*` 屬新名，不是後備；無靜默行為變更——若使用者僅設舊變數，須印出一次性棄用警告（OQ-2（b）），不得無聲失敗。
 - NFR-184-02：文件一致性：`rg -n 'ANTHROPIC_' docs/ README.md` 於本 REQ 完成後僅允許出現在「相容策略／棄用說明」段落。
 - NFR-184-03：不得削弱安全性：改名後金鑰不得出現在 log、錯誤訊息、debug 輸出（同現行行為）。
 
@@ -84,5 +84,6 @@ M3（PM 2026-12-05 裁決：使用者直接指示）。PM 已核准 moda 平台�
 
 # 變更紀錄
 
+- 2026-12-23（SA；PM 裁決，D-145）：FR-184-06、NFR-184-01 補上設定檔 `env` 與 shell 同名時以設定檔為準；`OMMD_*` 優先於舊名、`model.api_key` 最高不變。
 - 2026-12-05：初版（使用者經 coordinator 轉交；原話：「ANTHROPIC_BASE_URL 變數或是設定檔案有關 anthropic 要改為 ommd or OMMD」）。盤點數字為 `rg` 實測（`crates/`：`ANTHROPIC_*` 約 129 處含測試；`docs/` 112 處；`.claude` 字樣 docs 582 處）。
 - 2026-12-05（修訂）：依 PM 2026-12-05 全部裁決落實——OQ-1 統一 `OMMD_*`（既有 `OMD_*` 一併改名，不保留雙前綴）；OQ-2 舊名後備＋stderr 一次性棄用警告（不硬切換、不靜默），優先序 `model.api_key` → `OMMD_*` → 舊名（`OMD_*`／`ANTHROPIC_*`，含 `~/.claude/settings.json` env）→ `MODA_API_KEY`；OQ-3 project 維持 `./ommd.json`、user 層新增 `~/.ommd/settings.json`（優先）、`~/.claude/settings.json` 降為後備＋警告、`OMMD_SETTINGS_FILE` 顯式路徑最高優先（`OMD_SETTINGS_FILE` 後備）、不採 XDG；OQ-4 `.claude/` 內容檔不動；OQ-5 wire 不改；OQ-6 不新增未實作變數、`MODA_*` 維持；里程碑 M3。FR-184-01/02/03/05/06/07、NFR-184-01、AC-184-01/03/04 同步更新，新增 AC-184-08；PM 已核准 moda 平台例外。REQ-184 已登錄為 SA-184。

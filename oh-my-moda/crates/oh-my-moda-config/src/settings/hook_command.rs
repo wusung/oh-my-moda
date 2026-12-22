@@ -1,0 +1,97 @@
+//! 單一 hook 設定（`{"type": "command", "command": "...", "timeout": 30}`）。
+use super::HooksSettings;
+pub use super::hook_on_failure::HookOnFailure;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
+use std::time::Duration;
+
+/// Default hook command type. Only `command` is supported.
+fn default_hook_type() -> String {
+    "command".to_string()
+}
+
+/// A single hook command entry (`{"type": "command", "command": "..."}`).
+#[derive(Debug, Deserialize, Clone, PartialEq)]
+pub struct HookCommand {
+    /// Hook type; only `command` is supported. Defaults to `command`.
+    #[serde(rename = "type", default = "default_hook_type")]
+    pub kind: String,
+    /// Shell command executed via `sh -c`. Empty commands are skipped.
+    #[serde(default)]
+    pub command: String,
+    /// 逾時秒數；未設或不合法時用事件／類型的預設值（REQ-004 FR-004-06）。
+    #[serde(default)]
+    pub timeout: HookTimeout,
+    /// 失敗時阻擋或放行；非法值在解析前已由 `hook_on_failure::drop_invalid` 移除。
+    #[serde(default, rename = "onFailure")]
+    pub on_failure: HookOnFailure,
+}
+
+impl Default for HookCommand {
+    fn default() -> Self {
+        Self {
+            kind: default_hook_type(),
+            command: String::new(),
+            timeout: HookTimeout::Unset,
+            on_failure: HookOnFailure::Continue,
+        }
+    }
+}
+
+/// `timeout` 欄位（D-112）。不合法值不讓 `hooks` 區段解析失敗，只記下原因供載入時警告。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum HookTimeout {
+    /// 未設（或 `null`）。
+    #[default]
+    Unset,
+    /// 大於 0 的秒數，可含小數（同 Claude Code 設定 schema：number、exclusiveMinimum 0）。
+    After(Duration),
+    /// 不合法值的描述；不含字串內容（NFR-153-06）。
+    Invalid(String),
+}
+
+impl From<&Value> for HookTimeout {
+    fn from(value: &Value) -> Self {
+        let kind = match value {
+            Value::Null => return Self::Unset,
+            Value::Number(n) => {
+                // 過大或捨入成 0 的值也算不合法，避免永不逾時或立即逾時。
+                return match n.as_f64().map(Duration::try_from_secs_f64) {
+                    Some(Ok(d)) if !d.is_zero() => Self::After(d),
+                    _ => Self::Invalid(n.to_string()),
+                };
+            }
+            Value::String(_) => "string",
+            Value::Bool(_) => "boolean",
+            Value::Array(_) => "array",
+            Value::Object(_) => "object",
+        };
+        Self::Invalid(kind.to_string())
+    }
+}
+
+impl<'de> Deserialize<'de> for HookTimeout {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Value::deserialize(deserializer).map(|v| Self::from(&v))
+    }
+}
+
+/// 每個不合法的 `timeout` 一行警告（依事件名排序）。
+pub(super) fn timeout_warnings(hooks: &HooksSettings) -> Vec<String> {
+    let mut out: Vec<String> = hooks
+        .hooks
+        .iter()
+        .flat_map(|(event, groups)| groups.iter().flat_map(move |g| g.hooks.iter().map(move |h| (event, h))))
+        .filter_map(|(event, hook)| match &hook.timeout {
+            HookTimeout::Invalid(got) => Some(format!(
+                "hooks.{event}：timeout 必須是大於 0 的秒數（得到 {got}），已忽略並改用預設值"
+            )),
+            _ => None,
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[cfg(test)]
+mod tests;

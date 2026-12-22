@@ -26,6 +26,13 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 - FR-073-07：違反沙箱規則的命令必須得到明確錯誤（如 Operation not permitted / Read-only file system），且不得部分執行。
 - FR-073-08：`sandbox.enabled=false` 或平台不支援時，系統行為必須等同未啟用（且 `failIfUnavailable` 未設定時可降級但須警告）。
 
+- FR-073-09（專案層放寬 sandbox，2026-12-22 新增，PM f692c20fd 採用，任務 SA-317）：專案層指 `.claude/settings.json`、`.claude/settings.local.json` 與 `ommd.*`。
+  - **預設照 CC 允許放寬。** 專案層的 `enabled`、`failIfUnavailable` 覆寫使用者層；`excludedCommands`、`filesystem.allowWrite`、`network.allowedDomains` 與使用者層合併；`denyRead`、`denyWrite` 也是合併，專案層寫空陣列不能清掉使用者層的項目。
+  - **鎖定條件：** 有效的 `sandbox.enabled` 在使用者層、`--settings` 或 managed 為 `true`，而且 managed 或 `--settings` 明確設定 `allowUnsandboxedCommands: false`。managed 設 `true` 時，`--settings` 的 `false` 無效。只寫在使用者設定檔的 `false` 不構成鎖定（CC 實測）。
+  - **鎖定後忽略專案層的下列內容：** `enabled: false`、`failIfUnavailable: false`（該鍵在較高信任的層為 `true` 時）；`excludedCommands`、`network.allowedDomains`、`filesystem.allowWrite` 的項目；`network.proxy`。專案層的 `denyRead`、`denyWrite` 照常生效。
+  - 忽略時不必通知（CC 同）；ommd 可在 `ommd sandbox` 的狀態輸出列出。
+  - CC 另可用 managed 的 `network.allowManagedDomainsOnly` 鎖定，並涵蓋 ommd 尚未支援的鍵（`allowRead`、`ignoreViolations` 等）；日後實作這些鍵時一併遵守。
+
 # 非功能需求 (NFR)
 - NFR-073-01：沙箱引導開銷不得使單一命令延遲增加超過 20%（不含刻意等待）；proxy 連線建立應重用連線池。
 - NFR-073-02：denyWrite/denyRead 規則必須在子行程（shell、管線、子 shell）全程生效，不得被子行程自行解除。
@@ -35,12 +42,40 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 # 驗收條件（可測試）
 - AC-073-01：啟用沙箱後執行 `touch $HOME/test-sandbox-escape` 失敗且檔案不存在；在工作目錄內 `touch ./ok.txt` 成功。
 - AC-073-02：`curl https://example.com`（未列入 allowedDomains）在沙箱內失敗；加入 `allowedDomains: ["example.com"]` 後成功。
+  - 間接連線（PM 2026-12-22 更正，見 docs/acceptance/SA-093.md）：`env curl -s <未列入主機>`、`python3 -c "import urllib.request as u; u.urlopen('<未列入主機>')"` 同樣失敗，伺服器收到 0 次請求。`example.com` 列入後，這兩種寫法對它都成功。
 - AC-073-03：`allowedDomains: ["api.github.com"]` 下，請求至 api.github.com 帶上遮罩憑證時 proxy 代換成功；同一遮罩值請求至 evil.com 時伺服器收到的是佔位符而非真值。
 - AC-073-04：設定 `sandbox.failIfUnavailable: true` 且以 LD_PRELOAD/權限撤銷使沙箱無法建立時，任何 shell 命令以非零退出並輸出明確錯誤。
 - AC-073-05：`excludedCommands: ["docker"]` 時 `docker ps` 不進沙箱可執行，且其他命令仍受沙箱限制。
 - AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且輸出含停用警告。
 - AC-073-07：子行程（`sh -c 'touch $HOME/x'`）同樣被拒絕（規則遞迴生效）。
+  - 間接寫入（PM 2026-12-22 更正，見 docs/acceptance/SA-093.md）：在工作目錄執行 `cd .. && touch esc`、`python3 -c "import os; os.chdir(os.pardir); open('esc','w')"` 同樣失敗，上層目錄沒有 `esc`。
+  - 對照：同樣兩種寫法改寫到工作目錄的子目錄內，檔案建立成功。
+  - 工作目錄的上層不得位於暫存目錄或其他可寫範圍，否則無法驗證。
 - AC-073-08：`sandbox.enabled=false` 或平台不支援時，系統行為必須等同未啟用；`failIfUnavailable` 未設定時可降級但須啟動輸出 `"NO sandbox and NO path isolation"` 警告（`sandbox.enabled=false` 時的停用警告為獨立訊息，與此並存）。
+
+- AC-073-09（FR-073-09）：使用者層 `enabled: true`、`denyRead: [<密檔>]`，隔離 HOME，本機 stub：
+  - 沒有鎖定：專案層 `enabled: false`、`excludedCommands` 含 `touch`、`filesystem.allowWrite` 含 `<外部目錄>`，各測一次 → `touch <外部目錄>/f` 都成功。專案層沒有 sandbox 設定，或 `denyRead: []` → 失敗；後者讀 `<密檔>` 也失敗。
+  - 以 `--settings` 或 managed 加上 `allowUnsandboxedCommands: false` 後，上述三種放寬都無效，`touch` 失敗；專案層新增的 `denyRead` 仍生效。
+  - `allowUnsandboxedCommands: false` 只寫在使用者設定檔 → 不鎖定，結果同第一點。
+
+# 專案層放寬 sandbox：實測（2026-12-22）
+使用者層啟用 sandbox 並設 `denyRead`。CC 為 2.1.355，以 `-p` 與 bypassPermissions 執行，Linux，bubblewrap；ommd 為 0.10.0-rc.1。「讀」是使用者禁止讀取的檔案，「寫」是工作目錄外的目錄。
+
+| 專案層設定 | CC | ommd |
+|---|---|---|
+| 無 | 都擋下 | 都擋下 |
+| `enabled: false`（`settings.json` 或 `settings.local.json`） | 讀、寫都成功 | 寫成功；讀仍擋下（ommd 的 `denyRead` 不受 `enabled` 影響） |
+| `excludedCommands` | 讀、寫都成功 | **沒有作用**，見下 |
+| `filesystem.allowRead` 含密檔 | 讀成功 | 不支援此鍵 |
+| `filesystem.allowWrite` 含外部目錄 | 寫成功 | 寫成功 |
+| `filesystem.denyRead: []` | 都擋下 | 都擋下 |
+| `filesystem.disabled: true` | 都擋下（只採用使用者層與 managed） | 不支援此鍵 |
+| 前述放寬，加上 `--settings` 的 `allowUnsandboxedCommands: false` | 都擋下 | 未測 |
+| 前述放寬（`enabled`、`excludedCommands`），`allowUnsandboxedCommands: false` 只在使用者檔 | 讀、寫都成功 | 未測 |
+
+- 專案層的 `network.allowedDomains` 沒有測出結論（測試目標是 localhost，Linux 需另外排除），依文件為合併。managed 設定只讀文件，沒有實測。
+- **ommd 缺陷（D-142）：** 設定鍵 `excludedCommands`、`failIfUnavailable` 沒有作用，要寫成 `excluded_commands`、`fail_if_unavailable` 才生效（前者 SA 與 PM 實測，後者 PM 實測）。讀碼推論 `allowUnsandboxedCommands`、`certificateMasking` 有同樣問題：`settings/sandbox.rs` 的這些欄位沒有指定 camelCase 名稱。須先修正，FR-073-09 才能驗收。
+- 官方依據：https://code.claude.com/docs/en/sandbox-admin-config 「Limit how a repository can loosen Bash sandboxing」；各鍵的適用範圍見 https://code.claude.com/docs/en/settings-reference 。資料夾信任是否影響專案層 sandbox 設定，官方未載明，互動模式未測。
 
 # 相依
 - REQ-011-config-layers（settings.json 讀取與合併，sandbox 設定走同一機制）。
@@ -58,6 +93,12 @@ M2 — 安全邊界屬核心強化項；與權限模式、hooks 同里程碑交�
 
 # 範圍釐清（SA-093 / 2026-12-19）
 
+**更正（PM 2026-12-22，f692c20fd；與本段後文衝突時以此為準）：**
+- 測試機有 `bwrap` 與 `socat`，後文「環境限制」的說法不成立。SA-093 是實作缺陷：ommd 只檢查兩者是否存在，從未用 `bwrap` 啟動命令，限制只靠比對命令文字，間接寫入與間接連線都能繞過（PM 實測 v0.8.0-rc.17、v0.9.0-rc.5、v0.10.0-rc.1）。
+- AC-073-01～07 照原文驗收，不得以 AC-073-08 的降級行為或單元測試代替。
+- FR-073-02、FR-073-03 的限制必須由作業系統層執行（Linux／WSL2 為 bubblewrap）。比對命令文字只能用來改善錯誤訊息，不能當成隔離。
+- 後文的降級策略與 `failIfUnavailable` 預設值仍有效，只適用於真的沒有 `bwrap`／`socat` 或平台不支援的情況。
+
 PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟動訊息為 "NO sandbox and NO path isolation"，AC-073-01/02/05/06/07 全因沙箱未啟用而判 ❌；分類為「需求待釐清」，無法判斷 dev 應如何修改 ommd，需先釐清無沙箱環境下的降級策略與 `failIfUnavailable` 預設值。
 
 裁決（由 SA 釐清，2026-12-19）：
@@ -69,3 +110,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
 # 建議里程碑
+
+# 變更紀錄
+- 2026-12-22：新增 FR-073-09、AC-073-09 與實測表（SA，依 PM c65bd5b20；陣列寫法由 D-141 處理，不在此條）。
+- 2026-12-22：PM 採用 FR-073-09、AC-073-09（SA-317），設定鍵缺陷立為 D-142；範圍釐清段更正環境限制的說法；AC-073-02、AC-073-07 補間接連線與間接寫入（SA，依 f692c20fd）。

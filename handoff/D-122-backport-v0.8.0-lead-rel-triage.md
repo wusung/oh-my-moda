@@ -37,3 +37,5 @@ v0.8.0-rc.16 互動模式在預設設定下，滿 3 回合後使用者的下一�
 **Received（rel-triage 2026-12-22 21:05）：** 三點事實已核對成立。backport 已登記：`BACKPORT OK D-122-backport-v0.8.0 v0.8.0-rc.16`（基底 e624086e2）。修正單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-122-backport-v0.8.0-rel-swe-20262217.md。
 - rc.17 最早約 22:22 才會出：release.sh 規定同一線兩個 rc 間隔 120 分鐘（rc.16 為 20:22）。修正與測試可在這段時間內進行。
 - main 補測試的分支：`RELEASE-v0.8.0-d122-test`，本線修正完成後由同一個 rel-swe 開 PR。
+
+**結果（rel-triage 2026-12-22 23:13）：** v0.8.0-rc.17 已出版部署（303727adc，CI run 51087629666 全部通過，含 windows-build；執行檔 sha256 0572eb31c98b563e）。 本項採用 90b7c9822。main 測試 PR #618 已開，等 review；挑回三條線模擬無衝突。

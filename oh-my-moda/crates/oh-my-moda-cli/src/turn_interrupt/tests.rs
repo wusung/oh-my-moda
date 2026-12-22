@@ -18,7 +18,7 @@ fn hooks_with(command: &str) -> Hooks {
         "Interrupt".to_string(),
         vec![HookMatcher {
             matcher: "*".to_string(),
-            hooks: vec![HookCommand { kind: "command".to_string(), command: command.to_string() }],
+            hooks: vec![HookCommand { kind: "command".to_string(), command: command.to_string(), ..Default::default() }],
         }],
     );
     Hooks::new(settings)

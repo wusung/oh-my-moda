@@ -1,6 +1,6 @@
-//! `ommd update` / `ommd upgrade` — 客戶端自我更新（REQ-072）。
+//! `ommd update` / `ommd upgrade` — 客戶端自我更新（REQ-072 第一階段）。
 //!
-//! 查詢發佈端「latest」端點，與目前版本比較；有新版且為原生安裝時
+//! 查詢 `OMMD_UPDATE_ENDPOINT` 指定的發佈端，與目前版本比較；有新版且為原生安裝時
 //! 下載、SHA-256 驗證、原子替換現行執行檔，並保留 `.prev` 備份；
 //! 套件管理器安裝時輸出套件管理器更新指令而不自行改寫檔案。任何失敗
 //! 都保持「完整換新或完整保留舊」，不留損毀安裝。
@@ -15,11 +15,33 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::time::{Duration, Instant};
 
-/// 下載與版本查詢請求的逾時（秒；NFR-072-03 建議 10 秒）。
-const DOWNLOAD_TIMEOUT_SECS: u64 = 10;
+mod replace;
+mod version;
+
+use replace::{TempFile, atomic_replace_with_backup, prepare_new_binary};
+use version::version_lt;
 
 /// 舊版執行檔備份副檔名。
 const PREV_BACKUP_SUFFIX: &str = ".prev";
+
+/// 沒有設定發佈端時，請使用者手動下載的頁面。
+const RELEASES_URL: &str = "https://github.com/wusung/oh-my-moda/releases";
+
+/// 網路逾時（FR-072-09）。下載不設總時間上限，只限制連線與持續無資料的時間。
+struct Timeouts {
+    /// 版本查詢的總時間。
+    query: Duration,
+    /// 下載的連線時間。
+    connect: Duration,
+    /// 下載持續沒有收到資料的時間。
+    idle: Duration,
+}
+
+const TIMEOUTS: Timeouts = Timeouts {
+    query: Duration::from_secs(10),
+    connect: Duration::from_secs(10),
+    idle: Duration::from_secs(30),
+};
 
 /// 發佈端 `latest` 端點回傳的版本資訊。
 #[derive(Debug, Deserialize)]
@@ -36,6 +58,13 @@ enum InstallMethod {
     Native,
     /// 套件管理器安裝：應交由套件管理器更新，並提示對應指令。
     PackageManager { hint: String },
+}
+
+/// 更新流程的成功結果。
+#[derive(Debug, PartialEq)]
+enum Outcome {
+    UpToDate,
+    Updated { version: String },
 }
 
 /// 更新流程錯誤。
@@ -68,42 +97,43 @@ impl From<io::Error> for UpdateError {
 }
 
 impl From<reqwest::Error> for UpdateError {
+    /// reqwest 的訊息不含底層原因（逾時、連線被拒等），逐層附上。
     fn from(e: reqwest::Error) -> Self {
-        UpdateError::Http(e.to_string())
+        let mut msg = e.to_string();
+        let mut source = std::error::Error::source(&e);
+        while let Some(cause) = source {
+            msg.push_str(&format!("：{cause}"));
+            source = cause.source();
+        }
+        UpdateError::Http(msg)
     }
 }
 
 /// `ommd update` / `ommd upgrade` 進入點（別名）。
 pub(crate) async fn run() {
-    match detect_install_method() {
-        InstallMethod::PackageManager { hint } => {
-            println!("{hint}");
-            return;
-        }
-        InstallMethod::Native => {}
-    }
-
-    let current = ommd_version().to_string();
-
-    let latest = match fetch_latest().await {
-        Ok(latest) => latest,
-        Err(e) => {
-            eprintln!("ommd update: 無法查詢最新版本：{e}");
-            process::exit(1);
-        }
-    };
-
-    if !version_lt(&current, &latest.version) {
-        println!("ommd 已是最新版本 ({current})，不做任何修改。");
+    if let InstallMethod::PackageManager { hint } = detect_install_method() {
+        println!("{hint}");
         return;
     }
 
-    if let Err(e) = apply_update(&latest).await {
-        eprintln!("ommd update: 更新失敗：{e}；現行安裝未變更。");
+    let current = ommd_version();
+    let Some(endpoint) = update_endpoint() else {
+        eprintln!("ommd update: 此版本不提供自動更新（目前版本 {current}）。請到 {RELEASES_URL} 下載新版。");
         process::exit(1);
-    }
+    };
 
-    println!("ommd 已更新 {current} → {}。", latest.version);
+    let result = match std::env::current_exe() {
+        Ok(exe) => update_exe(&exe, current, &endpoint, &TIMEOUTS).await,
+        Err(e) => Err(e.into()),
+    };
+    match result {
+        Ok(Outcome::UpToDate) => println!("ommd 已是最新版本 ({current})，不做任何修改。"),
+        Ok(Outcome::Updated { version }) => println!("ommd 已更新 {current} → {version}。"),
+        Err(e) => {
+            eprintln!("ommd update: 更新失敗：{e}；現行安裝未變更。");
+            process::exit(1);
+        }
+    }
 }
 
 /// 偵測安裝方式。環境變數 `OMMD_UPDATE_PACKAGE_MANAGER` 可覆寫為套件
@@ -155,82 +185,54 @@ fn detect_install_method() -> InstallMethod {
     InstallMethod::Native
 }
 
-/// 發佈端「latest」端點 URL（可透過 `OMMD_UPDATE_ENDPOINT` 覆寫，以利測試）。
-fn update_endpoint() -> String {
-    std::env::var("OMMD_UPDATE_ENDPOINT")
-        .unwrap_or_else(|_| "https://api.oh-my-moda.dev/v1/latest".to_string())
+/// 發佈端「latest」端點（`OMMD_UPDATE_ENDPOINT`）；未設或為空時沒有預設值（FR-072-06）。
+fn update_endpoint() -> Option<String> {
+    std::env::var("OMMD_UPDATE_ENDPOINT").ok().filter(|v| !v.trim().is_empty())
 }
 
-/// 向發佈端查詢最新可用版本（NFR-072-03：10 秒逾時）。
-async fn fetch_latest() -> Result<LatestRelease, UpdateError> {
+/// 查詢、比較版本，有新版時更新 `exe`。任何錯誤都不改動 `exe`。
+async fn update_exe(exe: &Path, current: &str, endpoint: &str, timeouts: &Timeouts) -> Result<Outcome, UpdateError> {
+    let latest = fetch_latest(endpoint, timeouts).await?;
+    if !version_lt(current, &latest.version).map_err(UpdateError::VersionParse)? {
+        return Ok(Outcome::UpToDate);
+    }
+    apply_update(exe, &latest, timeouts).await?;
+    Ok(Outcome::Updated { version: latest.version })
+}
+
+/// 向發佈端查詢最新可用版本。
+async fn fetch_latest(endpoint: &str, timeouts: &Timeouts) -> Result<LatestRelease, UpdateError> {
     let client = oh_my_moda_model::tls::client_builder()
-        .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
+        .timeout(timeouts.query)
         .build()
         .map_err(UpdateError::from)?;
 
-    let resp = client
-        .get(&update_endpoint())
-        .send()
-        .await
-        .map_err(UpdateError::from)?;
-
-    let status = resp.status();
-    let latest: LatestRelease = resp.json().await.map_err(UpdateError::from)?;
-
-    if !status.is_success() {
-        return Err(UpdateError::Http(format!("發佈端回應 {status}")));
+    let resp = client.get(endpoint).send().await.map_err(UpdateError::from)?;
+    if !resp.status().is_success() {
+        return Err(UpdateError::Http(format!("發佈端回應 {}", resp.status())));
     }
-    Ok(latest)
+    resp.json().await.map_err(UpdateError::from)
 }
 
-/// 簡易語義化版本比較：`a < b` 回傳 true。各段以數字比較，缺段視為 0。
-fn version_lt(a: &str, b: &str) -> bool {
-    let mut pa = a.split('.').filter_map(|s| s.trim().parse::<u64>().ok());
-    let mut pb = b.split('.').filter_map(|s| s.trim().parse::<u64>().ok());
-    loop {
-        match (pa.next(), pb.next()) {
-            (Some(x), Some(y)) => {
-                if x < y {
-                    return true;
-                }
-                if x > y {
-                    return false;
-                }
-            }
-            (Some(_), None) => return false,
-            (None, Some(_)) => return true,
-            (None, None) => return false,
-        }
-    }
-}
+/// 執行更新：下載、SHA-256 驗證、設定權限、原子替換並保留 `.prev` 備份。
+async fn apply_update(exe: &Path, latest: &LatestRelease, timeouts: &Timeouts) -> Result<(), UpdateError> {
+    let mut prev = exe.as_os_str().to_owned();
+    prev.push(PREV_BACKUP_SUFFIX);
 
-/// 執行更新：下載、SHA-256 驗證、原子替換並保留 `.prev` 備份。
-async fn apply_update(latest: &LatestRelease) -> Result<(), UpdateError> {
-    let exe = std::env::current_exe().map_err(UpdateError::from)?;
-    let exe_dir = exe.parent().unwrap_or_else(|| Path::new("."));
-    let file_name = exe.file_name().unwrap().to_string_lossy().to_string();
-    let prev_path = exe_dir.join(format!("{file_name}{PREV_BACKUP_SUFFIX}"));
-
-    // 下載到同目錄暫存檔（確保 rename 於同一檔案系統，具備原子性）。
-    let temp_path = exe_dir.join(format!(".ommd-update-{}.tmp", process::id()));
-    download_to_file(&latest.url, &temp_path).await?;
-
-    // 驗證失敗時刪除暫存檔，絕不碰觸現行執行檔（NFR-072-01、FR-072-05）。
-    verify_sha256(&temp_path, &latest.sha256).map_err(|e| {
-        let _ = fs::remove_file(&temp_path);
-        e
-    })?;
-
-    // 原子替換：現行 → .prev 備份，暫存 → 現行。
-    atomic_replace_with_backup(&exe, &temp_path, &prev_path)?;
-
+    // 暫存檔與執行檔同目錄（同一檔案系統，rename 才具原子性）；失敗時由 TempFile 刪除。
+    let temp = TempFile::beside(exe, "new");
+    download_to_file(&latest.url, temp.path(), timeouts).await?;
+    verify_sha256(temp.path(), &latest.sha256)?;
+    prepare_new_binary(exe, temp.path())?;
+    atomic_replace_with_backup(exe, temp.path(), Path::new(&prev))?;
     Ok(())
 }
 
-/// 將 URL 內容下載至指定檔案（10 秒逾時），並在下載時顯示進度（NFR-105-01）。
-async fn download_to_file(url: &str, dest: &Path) -> Result<(), UpdateError> {
+/// 將 URL 內容下載至指定檔案，並在下載時顯示進度（NFR-105-01）。
+async fn download_to_file(url: &str, dest: &Path, timeouts: &Timeouts) -> Result<(), UpdateError> {
     let client = oh_my_moda_model::tls::client_builder()
-        .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
+        .connect_timeout(timeouts.connect)
+        .read_timeout(timeouts.idle)
         .build()
         .map_err(UpdateError::from)?;
 
@@ -261,7 +263,6 @@ async fn download_to_file(url: &str, dest: &Path) -> Result<(), UpdateError> {
             last_report = Instant::now();
         }
     }
-    file.sync_all().map_err(UpdateError::from)?;
     eprintln!(); // 結束進度列，換行
     Ok(())
 }
@@ -280,31 +281,6 @@ fn verify_sha256(path: &Path, expected: &str) -> Result<(), UpdateError> {
             actual,
         })
     }
-}
-
-/// 原子替換：現行執行檔更名為 `.prev` 備份，暫存檔更名為現行執行檔。
-/// 中途失敗時盡量保留現行執行檔（NFR-072-02、FR-072-05）。
-fn atomic_replace_with_backup(exe: &Path, temp: &Path, prev: &Path) -> Result<(), UpdateError> {
-    // 將現行執行檔更名為 .prev 備份（既有 .prev 會被覆寫，只保留一組）。
-    if let Err(e) = fs::rename(exe, prev) {
-        // rename 失敗（例如權限不足）：不碰觸現行檔，回報錯誤。
-        return Err(UpdateError::Io(e));
-    }
-
-    // 將暫存檔更名為現行執行檔。若此步驟失敗，現行檔已在 .prev，嘗試還原。
-    if let Err(e) = fs::rename(temp, exe) {
-        let _ = fs::rename(prev, exe);
-        return Err(UpdateError::Io(e));
-    }
-
-    // fsync 父目錄，使更名持久化。
-    if let Some(dir) = exe.parent() {
-        if let Ok(f) = fs::File::open(dir) {
-            let _ = f.sync_all();
-        }
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]
