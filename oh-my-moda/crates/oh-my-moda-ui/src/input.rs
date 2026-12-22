@@ -2,6 +2,12 @@ use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
 use std::io::{self, Write};
 
+fn show(prompt: &str) -> io::Result<()> {
+    let mut out = io::stdout();
+    write!(out, "{prompt}")?;
+    out.flush()
+}
+
 /// A helper for fuzzy matching and input.
 pub struct Input {
     matcher: SkimMatcherV2,
@@ -32,10 +38,8 @@ impl Input {
 
     /// Prompt the user for input (placeholder: in a real app we would use crossterm to read input).
     pub fn prompt(&self, prompt: &str) -> io::Result<String> {
-        print!("{}", prompt);
-        io::stdout().flush()?;
         let mut input = String::new();
-        crate::stdin_gate::read_line(&mut input)?;
+        crate::stdin_gate::ask_line(|| show(prompt), &mut input)?;
         Ok(input.trim().to_string())
     }
 }

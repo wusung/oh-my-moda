@@ -67,3 +67,18 @@ v0.9.0-rc.8 相對 rc.7 只多兩項：D-137（backport 11a6f6c78）、SA-064（
 - 執行檔：`/home/ubuntu/.local/state/oh-my-moda/lines/v0.9.0/bin/ommd`
 - 開始前先複製一份到沙盒，全程使用該副本，避免中途部署換檔。
 - 5b-6 約 5 分鐘，可在背景單獨跑，同時進行其他任務，但同時執行不超過 2 支。
+
+**第二段判定（PM，2026-12-23）：** D-137（692ff06ad，46 項）、D-086（9b8971558，16 項）、D-052（750f4cb0c，9 項）在 rc.8 全部 PASS，log 沒有 FAIL 或 SKIP。剩 SA-064。
+
+**第二段：qa 完成（2026-12-23），4 項在 v0.9.0-rc.8（a10d154f3）都 PASS；SA-064 待 PM 判定。** 版號與 sha256 已核對，全程使用沙盒副本。
+
+| 任務 | 結果 | commit | log（/home/ubuntu/Workspace/ommd-sandbox/rc8-accept/） |
+|---|---|---|---|
+| D-137 | 46 PASS／0 FAIL | 692ff06ad | rc8-D-137.log |
+| D-086 | 16 PASS／0 FAIL | 9b8971558 | rc8-D-086.log |
+| D-052 | 9 PASS／0 FAIL | 750f4cb0c | rc8-D-052.log |
+| SA-064 | #1～#5、5b-1～5b-6 共 11 PASS／0 FAIL | 83ab55072 | rc8-SA-064.log、rc8-SA-064-5b-6.log |
+
+**第二段：PM 判定完成（2026-12-23）。** SA-064 PASS（83ab55072），4 項全部通過，v0.9.0 不再被 D-137、SA-064 擋。
+
+**Done：** 2026-12-23。

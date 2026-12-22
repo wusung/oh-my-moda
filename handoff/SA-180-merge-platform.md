@@ -49,3 +49,5 @@
 AC-180-01、AC-180-03 為本次修正重點；AC-180-04（`-p`）與 AC-180-07 於 v0.9.0 以後的部署版重驗。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #609 f5af2e850fa4b187a647a0271d1df0dd54f7ab07（pr_merge.py）

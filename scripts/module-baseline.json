@@ -1,6 +1,6 @@
 {
  "file": {
-  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs": 1166,
+  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs": 1158,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs": 970,
   "oh-my-moda/crates/oh-my-moda-config/src/permission/tests.rs": 906,
   "oh-my-moda/crates/oh-my-moda-config/src/settings.rs": 1328,
@@ -8,7 +8,7 @@
  },
  "fn": {
   "oh-my-moda/crates/oh-my-moda-agent/src/agent.rs::run": 106,
-  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call": 109,
+  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call": 108,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run": 131,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run_streaming": 204,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs::invoke": 217,

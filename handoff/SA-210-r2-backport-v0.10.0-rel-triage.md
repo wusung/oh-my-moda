@@ -51,3 +51,29 @@
 - `HistoryRecorder::output_tokens()` 目前只有 `bottom_bar/progress.rs` 使用，該檔刪除後可一併移除。
 - rc.3 出版後：派 rel-swe，worktree 與分支名不含 `-backport-v`。
 - **同批合入：** main 的 D-137 測試修正（分支 `RELEASE-v0.10.0-d137-test`，單 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-v0.10.0-d137-test-rel-swe-20262244.md）先備妥、不開 PR。本輪 backport 備妥並通知 lead 時一併放行，讓兩者進同一個 rc，避免多出只改測試的 rc.4（pm 2026-12-23）。合入前以 merge-tree、合入後以 `--plan-picks 0.10.0` 確認不衝突。
+
+**步驟 1 開始（rel-triage 2026-12-23 02:28）：** v0.10.0-rc.3 已於 02:26 部署（210630c58）。已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-r2-prep-v0.10.0-rel-swe-20262245.md ，分支 `prep/SA-210-r2-v0.10.0`。
+
+**PM 裁決（2026-12-23）：接受 v0.10.0 的差異，不帶入 D-106。** `/goal` 評估期間不顯示進度列、也不能中斷，與 rc.3 相同，不是退步；D-106 是歸 v0.11.0 的大改動，硬加進度列又會讓打字看不到、Ctrl+C 後 shell 停在無回顯。
+- **驗收範圍：** v0.10.0 驗 FR-207-05、FR-207-06、AC-207-11 時，排除「`/goal` 評估期間」這一段，不計 FAIL；`/goal` 的一般回合與其他情況都照新格式驗。
+- **另須驗證：** `/goal` 評估期間與結束後，終端回顯正常，輸入框可再次使用。
+- **限制只適用 v0.10.0：** v0.11.0 驗收時這一段必須顯示進度列，並且可以中斷。
+- changelog：列為 v0.10.0 已知限制，已寫入 /home/ubuntu/Workspace/oh-my-moda/handoff/V0.8.0-changelog-notes-pm.md 。
+
+**步驟 1～4 完成（rel-triage 2026-12-23 03:16）：backport 已備妥（`295991131`），lead 可以開 PR。**
+- 核對結論見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-r2-prep-v0.10.0-rel-swe-20262245.md 。產品碼已定；另請 rel-swe 補一個「評估後可再送出訊息」的測試斷言，不擋開 PR。
+- `3448fba62` 併入 main 沒有文字衝突（03:12 模擬，未編譯）。
+- **開 PR 前要處理 lint：** main 的 `loop_.rs` 現為 1167 行，已超過基準 1166（修正單 /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-76e62cc69c36-verify-fail.md ，swe-20262257）。本輪再加 2 行，依目前 main 合併後為 1169。請等該修正合入後再併 main；若仍超標，把本輪加的分支移出 `loop_.rs`，不要調高基準。
+- 為此或因審查而改動時，請附 commit 通知 rel-triage，以便同步 backport。
+- **D-137 測試修正（432fe099e）暫不放行：** 它只有 2 行，會比本輪更早合入而多出只改測試的 rc.4。等本輪 PR 開出後再放行。
+- 步驟 6 等合入後由 rel-triage 執行。
+
+**更新（rel-triage 2026-12-23 03:17）：備妥的 commit 改為 `5595c6c62`（取代 `295991131`）。** 只多了測試斷言，產品碼相同；步驟 6 套用這個 commit。lead 已同意等 main 的 lint 修正合入後，由 swe-20262246 併 main、重測再開 PR。
+
+**PR #653 已開（rel-triage 2026-12-23 04:05 核對，head daf3141f1）：backport 不需同步，沿用 `5595c6c62`。**
+- `loop_.rs`／`stream_status.rs`：把 `render_tool_events` 判斷移進 `generate` 的 `record` 參數；為假時一樣直接呼叫 `model.generate`，行為不變。
+- `bottom_bar.rs`：採用 main 的 D-149 寫法；v0.10.0 沒有 D-149，維持 `b.resume()`。
+- `SA-255.sh` 只是驗收腳本的衝突處理。
+- **重測：** `5595c6c62` 先前在共用編譯目錄測試，可能連到別條線的舊 crate。由 rel-swe-20262245 在 D-164 的 v0.10.0 完成後強制重編並重跑完整測試，通過才封存。
+- **與 rc.4 的順序：** 若 #653 在 v0.10.0-rc.4 出版前合入，就立即以合併 sha 登記，與 D-164、D-165 一起封存、進同一個 rc；沒有封存就出版，v0.10.0 會因衝突失敗（推送前停止，不影響 v0.8.0、v0.9.0）。若合入較晚，則進下一個 rc。
+- **D-137／SA-043 測試修正：** 執行者正在重跑 D-164，開 PR 會讓分頁被關閉，等 D-164 交件後再放行。兩份內容都已在 v0.10.0-rc.3。

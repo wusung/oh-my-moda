@@ -4,10 +4,11 @@
 //! - 數字鍵 `1`～`9` 直接選該項（對標 Claude Code 選單）；
 //! - Ctrl+C／Ctrl+D／EOF 取消，回傳 `None`。
 //!
-//! 讀鍵經 [`crate::stdin_gate`]：持有 `PromptGuard` 期間 Esc 監看器讓出 stdin，
-//! 監看器先讀到的預先輸入（pending）優先取用。非 TTY 由呼叫端略過，不輸出控制碼（NFR-203-03）。
+//! 讀鍵經 [`crate::stdin_gate`] 的 `Prompt`：期間 Esc 監看器讓出 stdin，選單顯示之前
+//! 輸入的內容不會成為選擇（D-149）。非 TTY 由呼叫端略過，不輸出控制碼（NFR-203-03）。
 
-use std::io::{self, Read, Write};
+use crate::stdin_gate::Prompt;
+use std::io::{self, Write};
 
 /// 單一按鍵解析結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,12 +73,14 @@ pub fn option_line(index: usize, label: &str, selected: bool) -> String {
 }
 
 /// 互動選單：raw mode 讀鍵、原地重繪。回傳選定索引；取消或 EOF 回 `None`。
-pub fn select(options: &[String]) -> io::Result<Option<usize>> {
-    let _guard = crate::stdin_gate::PromptGuard::new();
+/// `show` 印出選單前的說明；它執行之前輸入的內容不會成為選擇。
+pub fn select(show: impl FnOnce() -> io::Result<()>, options: &[String]) -> io::Result<Option<usize>> {
+    let mut prompt = Prompt::open()?;
+    show()?;
     let mut out = io::stdout();
     draw(&mut out, options, 0, false)?;
     let raw = crossterm::terminal::enable_raw_mode().is_ok();
-    let result = run(&mut out, options);
+    let result = run(&mut prompt, &mut out, options);
     if raw {
         let _ = crossterm::terminal::disable_raw_mode();
     }
@@ -86,18 +89,8 @@ pub fn select(options: &[String]) -> io::Result<Option<usize>> {
     result
 }
 
-fn run(out: &mut io::Stdout, options: &[String]) -> io::Result<Option<usize>> {
-    let mut pending = crate::stdin_gate::take_pending_bytes().into_iter();
-    let mut next = move || -> io::Result<Option<u8>> {
-        if let Some(b) = pending.next() {
-            return Ok(Some(b));
-        }
-        let mut buf = [0u8; 1];
-        match io::stdin().lock().read(&mut buf)? {
-            0 => Ok(None),
-            _ => Ok(Some(buf[0])),
-        }
-    };
+fn run(prompt: &mut Prompt, out: &mut io::Stdout, options: &[String]) -> io::Result<Option<usize>> {
+    let mut next = || prompt.read_byte();
     let mut cursor = 0;
     loop {
         let Some(key) = read_key(&mut next)? else { return Ok(None) };
