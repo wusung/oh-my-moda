@@ -7,7 +7,9 @@
 - **sandbox 不是作業系統層的隔離，不要當成安全邊界**。啟用後只檢查命令文字，間接執行的寫入與連線不一定會被擋下；設定鍵 `excludedCommands`、`failIfUnavailable` 目前沒有作用。`ommd sandbox --enable` 與 `--disable` 會顯示已啟用或已停用，實際沒有任何效果。需要隔離時請用容器或虛擬機。這不是本版才有的問題，尚無修正版（SA-093、D-142）
 - **不要只靠檔案路徑的 deny 規則保護機密檔**。`Read(./檔名)`、`Edit(./檔名)` 這類規則可能擋不住讀取或寫入。請把機密檔移到 ommd 讀不到的位置。暫時無法移動時，可用 `Read(*檔名)`，並另外 deny `fs` 與 `Grep` 來降低風險；這些規則管不到 Bash 命令。這不是本版才有的問題，尚無修正版（D-148）
 - **回合進行中不要先輸入 `y` 或 `yes`**。之後出現的核准詢問會把先前的輸入當成答案，直接執行命令。請等詢問出現、看過內容後再回答。回合中先打的一般訊息，遇到核准詢問時也會遺失。這不是本版才有的問題，尚無修正版（D-149）
-- **執行 `ommd purge`、`ommd ultrareview` 時，詢問出現前不要先輸入 `y`**。先前的輸入會被當成答案：`purge` 直接刪除資料，`ultrareview` 直接信任資料夾並把變更送到模型。這不是本版才有的問題，尚無修正版（D-155）
+- **啟動 ommd 前，請設定環境變數 `OMMD_TMPDIR=/dev/null`**。預設權限下，部分命令與寫檔可能不經詢問就執行，包括寫到工作目錄以外。設定後會停用會話暫存目錄，並恢復正常詢問。所有已出版的候選版都受影響，預計 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 修正（D-164）
+- **不要執行 `ommd purge`**。它會清掉 `~/.claude.json` 內 Claude Code 的其他設定（包括 MCP 伺服器）；`ommd purge <路徑>` 還會刪掉專案目錄下你自己的 `tasks/`、`transcripts/`、`file-history/`。已執行過的話，請先檢查備份 `~/.claude.json.purge.bak`，不要再執行一次，否則備份會被蓋掉。所有已出版的候選版都受影響，預計 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 修正（D-165）
+- **執行 `ommd ultrareview` 時，詢問出現前不要先輸入 `y`**。先前的輸入會被當成答案，直接信任資料夾並把變更送到模型。這不是本版才有的問題，尚無修正版（D-155）
 - **plan 模式不要同時使用 `--permission-prompts auto`**。命令與寫檔會直接執行，plan 模式不會擋下，畫面仍顯示 plan 模式。需要 plan 模式時，請移除這個已棄用的旗標。這不是本版才有的問題，尚無修正版（D-162）
 
 ### 功能
@@ -123,10 +125,8 @@
 - SA-065: doctor 子命令，診斷安裝狀態、設定檔、API 連線；輸出格式對齊 Claude Code，Commit 顯示建置版本、不受目前目錄影響
 - SA-081: --fork-session 分叉會話，修復 --resume 不分叉與歷史未持久化
 - SA-090: setup-token 子命令：從 stdin 或不回顯的終端讀取 moda 簽發的長效憑證，經端點驗證後才寫入；憑證失效時 -p 提示重新執行 setup-token
-- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄
 - SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
 - SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
-- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄
 - SA-212: --remote-control-client <ADDR> 連線到遠端控制伺服器
 - SA-215: --agents-file 選項，載入代理檔案
 - SA-216: --include-partial-messages，stream-json 輸出包含原始串流事件
@@ -142,6 +142,8 @@
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
 - 計畫核准畫面選 `keep-planning` 後，輸入修改意見的提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，意見會送給模型（D-163）
+- **`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories` 不能完全阻擋工作目錄外的存取**，經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機；預計 v0.11.0 修正。這是 v0.8.0-rc.18 的實測結果，本版尚未實測（SA-172）
+- 指定子代理使用其他模型時沒有作用，仍使用主會話的模型（D-166）
 - `--output-format stream-json` 或 `json` 搭配 `--verbose` 時，stdout 會混入除錯紀錄而無法解析；請不要加 `--verbose`（D-130）
 - 代理類型的 `tools` 清單不生效：即使只列出唯讀工具，子代理仍可使用 `bash`、`write` 等全部工具。內建的 `explorer`、`code-review` 子代理也一樣，可以寫檔與執行 bash。需要限制時，請改用 `permissions.deny` 規則：限制寫入要 deny `Edit`、`Write`、`fs`、`Bash`；限制讀取要 deny `Read`、`Grep`、`fs`、`Bash`（D-084）
 - read／glob／grep 讀取工作目錄以外的檔案時不會詢問（D-067）
@@ -190,9 +192,11 @@
 - SA-093: Sandbox 子命令與讀取限制規則：沒有作業系統層的隔離（見安全提醒）
 - SA-100: 用量與花費：互動 `/usage`、`/cost`、`/usage-credits` 可用，`-p` 使用時在本機處理；互動 `/usage` 沒有方案用量與歸因明細（可改用 `ommd usage --detail`），`-p "/stats"` 仍會送給模型
 - SA-134: `/plugin install <git 位址>`（`ommd plugin install` 可用；互動 `/plugin` 未完成，單段名稱應報錯）
+- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄：不能完全阻擋工作目錄外的存取（見已知限制）
 - SA-180: auto mode 權限分類器不限 Claude 模型：可用 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定模型；只用 `--model` 指定主模型時，分類器會失敗並拒絕動作，需另設 `OMMD_MODEL` 或 `CLAUDE_CODE_AUTO_MODE_MODEL`
+- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄：請先停用（見安全提醒 D-164）
 - SA-201: 大段貼上折疊（paste collapsing）：貼上後不等 Enter 就送出（見已知限制）
-- SA-203: plan mode 完整語意（互動模式未套用 plan 唯讀限制，plan 檔也未豁免）
+- SA-203: plan mode 完整語意（plan 檔未豁免）
 - SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）：預設設定下 `EnterWorktree` 無法建立 worktree（見已知限制）
 - SA-217: agent-prompt 子命令
 - SA-220: ommd session 子命令（v0.8.0-rc.16 驗收未通過）
@@ -212,7 +216,9 @@
 - **sandbox 不是作業系統層的隔離，不要當成安全邊界**。啟用後只檢查命令文字，間接執行的寫入與連線不一定會被擋下；設定鍵 `excludedCommands`、`failIfUnavailable` 目前沒有作用。`ommd sandbox --enable` 與 `--disable` 會顯示已啟用或已停用，實際沒有任何效果。需要隔離時請用容器或虛擬機。這不是本版才有的問題，尚無修正版（SA-093、D-142）
 - **不要只靠檔案路徑的 deny 規則保護機密檔**。`Read(./檔名)`、`Edit(./檔名)` 這類規則可能擋不住讀取或寫入。請把機密檔移到 ommd 讀不到的位置。暫時無法移動時，可用 `Read(*檔名)`，並另外 deny `fs` 與 `Grep` 來降低風險；這些規則管不到 Bash 命令。這不是本版才有的問題，尚無修正版（D-148）
 - **回合進行中不要先輸入 `y` 或 `yes`**。之後出現的核准詢問會把先前的輸入當成答案，直接執行命令。請等詢問出現、看過內容後再回答。回合中先打的一般訊息，遇到核准詢問時也會遺失。這不是本版才有的問題，尚無修正版（D-149）
-- **執行 `ommd purge`、`ommd ultrareview` 時，詢問出現前不要先輸入 `y`**。先前的輸入會被當成答案：`purge` 直接刪除資料，`ultrareview` 直接信任資料夾並把變更送到模型。這不是本版才有的問題，尚無修正版（D-155）
+- **啟動 ommd 前，請設定環境變數 `OMMD_TMPDIR=/dev/null`**。預設權限下，部分命令與寫檔可能不經詢問就執行，包括寫到工作目錄以外。設定後會停用會話暫存目錄，並恢復正常詢問。所有已出版的候選版都受影響，預計 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 修正（D-164）
+- **不要執行 `ommd purge`**。它會清掉 `~/.claude.json` 內 Claude Code 的其他設定（包括 MCP 伺服器）；`ommd purge <路徑>` 還會刪掉專案目錄下你自己的 `tasks/`、`transcripts/`、`file-history/`。已執行過的話，請先檢查備份 `~/.claude.json.purge.bak`，不要再執行一次，否則備份會被蓋掉。所有已出版的候選版都受影響，預計 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 修正（D-165）
+- **執行 `ommd ultrareview` 時，詢問出現前不要先輸入 `y`**。先前的輸入會被當成答案，直接信任資料夾並把變更送到模型。這不是本版才有的問題，尚無修正版（D-155）
 - **plan 模式不要同時使用 `--permission-prompts auto`**。命令與寫檔會直接執行，plan 模式不會擋下，畫面仍顯示 plan 模式。需要 plan 模式時，請移除這個已棄用的旗標。這不是本版才有的問題，尚無修正版（D-162）
 
 ### 功能
@@ -318,10 +324,8 @@
 - SA-065: doctor 子命令，診斷安裝狀態、設定檔、API 連線；輸出格式對齊 Claude Code，Commit 顯示建置版本、不受目前目錄影響
 - SA-081: --fork-session 分叉會話，修復 --resume 不分叉與歷史未持久化
 - SA-090: setup-token 子命令：從 stdin 或不回顯的終端讀取 moda 簽發的長效憑證，經端點驗證後才寫入；憑證失效時 -p 提示重新執行 setup-token
-- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄
 - SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
 - SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
-- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄
 - SA-212: --remote-control-client <ADDR> 連線到遠端控制伺服器
 - SA-215: --agents-file 選項，載入代理檔案
 - SA-216: --include-partial-messages，stream-json 輸出包含原始串流事件
@@ -336,6 +340,8 @@
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
 - 計畫核准畫面選 `keep-planning` 後，輸入修改意見的提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，意見會送給模型（D-163）
+- **`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories` 不能完全阻擋工作目錄外的存取**，經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機；預計 v0.11.0 修正。這是 v0.8.0-rc.18 的實測結果，本版尚未實測（SA-172）
+- 指定子代理使用其他模型時沒有作用，仍使用主會話的模型（D-166）
 - `--output-format stream-json` 或 `json` 搭配 `--verbose` 時，stdout 會混入除錯紀錄而無法解析；請不要加 `--verbose`（D-130）
 - `ommd plugin install <名稱>@<市集> --json` 的 stdout 會先多一行文字，無法直接解析；v0.10.0 起修正（SA-130）
 - TLS 拒絕非 CA 憑證時，錯誤訊息只顯示 error sending request for url，不含憑證 subject 與原因；v0.10.0 起修正，檢查方式見 docs/usage.md SA-261 段（D-083）
@@ -374,9 +380,11 @@
 - SA-093: Sandbox 子命令與讀取限制規則：沒有作業系統層的隔離（見安全提醒）
 - SA-100: 用量與花費：互動 `/usage`、`/cost`、`/usage-credits` 可用，`-p` 使用時在本機處理；互動 `/usage` 沒有方案用量與歸因明細（可改用 `ommd usage --detail`），`-p "/stats"` 仍會送給模型
 - SA-134: `/plugin install <git 位址>`（`ommd plugin install` 可用；互動 `/plugin`、安裝後於會話載入外掛未完成，單段名稱應報錯）
+- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄：不能完全阻擋工作目錄外的存取（見已知限制）
 - SA-180: auto mode 權限分類器不限 Claude 模型：可用 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定模型；只用 `--model` 指定主模型時，分類器會失敗並拒絕動作，需另設 `OMMD_MODEL` 或 `CLAUDE_CODE_AUTO_MODE_MODEL`
+- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄：請先停用（見安全提醒 D-164）
 - SA-201: 大段貼上折疊（paste collapsing）：貼上後不等 Enter 就送出（見已知限制）
-- SA-203: plan mode 完整語意（互動模式未套用 plan 唯讀限制，plan 檔也未豁免）
+- SA-203: plan mode 完整語意（plan 檔未豁免）
 - SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）：預設設定下 `EnterWorktree` 無法建立 worktree（見已知限制）
 - SA-217: agent-prompt 子命令
 - SA-220: ommd session 子命令（v0.8.0-rc.16 驗收未通過）
@@ -576,7 +584,8 @@
 - **sandbox 不是作業系統層的隔離，不要當成安全邊界**。啟用後只檢查命令文字，間接執行的寫入與連線不一定會被擋下；設定鍵 `excludedCommands`、`failIfUnavailable` 目前沒有作用。`ommd sandbox --enable` 與 `--disable` 會顯示已啟用或已停用，實際沒有任何效果。需要隔離時請用容器或虛擬機。這不是本版才有的問題，尚無修正版（SA-093、D-142）
 - **不要只靠檔案路徑的 deny 規則保護機密檔**。`Read(./檔名)`、`Edit(./檔名)` 這類規則可能擋不住讀取或寫入。請把機密檔移到 ommd 讀不到的位置。暫時無法移動時，可用 `Read(*檔名)`，並另外 deny `fs` 與 `Grep` 來降低風險；這些規則管不到 Bash 命令。這不是本版才有的問題，尚無修正版（D-148）
 - **回合進行中不要先輸入 `y` 或 `yes`**。之後出現的核准詢問會把先前的輸入當成答案，直接執行命令。請等詢問出現、看過內容後再回答。回合中先打的一般訊息，遇到核准詢問時也會遺失。這不是本版才有的問題，尚無修正版（D-149）
-- **執行 `ommd purge` 時，詢問出現前不要先輸入 `y`**。先前的輸入會被當成答案，直接刪除資料。這不是本版才有的問題，尚無修正版（D-155）
+- **啟動 ommd 前，請設定環境變數 `OMMD_TMPDIR=/dev/null`**。預設權限下，部分命令與寫檔可能不經詢問就執行，包括寫到工作目錄以外。設定後會停用會話暫存目錄，並恢復正常詢問。所有已出版的候選版都受影響，預計 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 修正；v0.8.0-rc.19 不含這項修正（D-164）
+- **不要執行 `ommd purge`**。它會清掉 `~/.claude.json` 內 Claude Code 的其他設定（包括 MCP 伺服器）；`ommd purge <路徑>` 還會刪掉專案目錄下你自己的 `tasks/`、`transcripts/`、`file-history/`。已執行過的話，請先檢查備份 `~/.claude.json.purge.bak`，不要再執行一次，否則備份會被蓋掉。所有已出版的候選版都受影響，預計 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 修正；v0.8.0-rc.19 不含這項修正（D-165）
 - **會話中切換權限模式沒有作用**。`/plan`、`/permission-mode` 會顯示切換成功，但命令仍依啟動時的模式處理。請改用啟動旗標 `--permission-mode` 指定模式。受影響版本：v0.8.0-rc.18 以前的 v0.8.0 候選版，預計 v0.8.0-rc.19 修正（D-160）
 - **plan 模式不要同時使用 `--permission-prompts auto`**。命令與寫檔會直接執行，plan 模式不會擋下，畫面仍顯示 plan 模式。需要 plan 模式時，請移除這個已棄用的旗標。這不是本版才有的問題，尚無修正版（D-162）
 
@@ -638,18 +647,15 @@
 - SA-107: --autocompact 啟動旗標，設定本次 session 的自動壓縮視窗（REQ-107）
 - SA-113: /autocompact 指令與 settings autoCompactWindow 設定自動壓縮視窗（REQ-094）
 - SA-117: accept-program 子命令，核准結果供其他路徑讀取
-- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄
 - SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
 - SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
 - SA-176: cleanupPeriodDays 會話保留期：啟動時在背景清除超過保留天數的會話檔
 - SA-196: --max-turns 回合上限：-p 預設不限回合，達上限先收尾再以 error_max_turns 結束；說明列在 --help
-- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄
 - SA-202: agent loop 對齊
 - SA-211: --project 隔離 auto-memory 專案目錄，`ommd --project <名稱> memory list` 列出該專案記憶
 - SA-212: --remote-control-client <ADDR> 連線到遠端控制伺服器
 - SA-215: --agents-file 選項，載入代理檔案
 - SA-216: --include-partial-messages，stream-json 輸出包含原始串流事件
-- SA-221: auth login／logout／status 重做：重寫憑證來源優先序，`/login`／`/logout` 同會話立即生效
 - SA-238: system prompt 環境資訊注入
 - SA-242: 工具使用政策，優先使用專用工具而非 bash
 - SA-245: 自動模型切換
@@ -658,9 +664,12 @@
 - SA-273: pluginRedirects 受管理設定：組織可把使用者從某個外掛導向市集中經審核的副本；只讀受管理設定層，原外掛改為停用而不刪除
 
 ### 已知限制
+- **`ommd auth login` 會顯示登入成功，但之後的請求不會使用該憑證**，也沒有 `/login`、`/logout`。請改用環境變數 `OMMD_API_KEY` 設定金鑰；v0.9.0 起可用（SA-221）
+- **`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories` 不能完全阻擋工作目錄外的存取**，經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機；預計 v0.11.0 修正（SA-172）
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
 - 計畫核准畫面等待選擇時，`Select option:` 提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，核准結果不受影響（D-163）
+- 指定子代理使用其他模型時沒有作用，仍使用主會話的模型（D-166）
 - `ommd session` 的管理子命令無法管理背景工作階段；請改用 `ommd agents`、`attach`、`logs`、`stop`、`rm`、`respawn`（SA-220）
 - `ommd mcp add` 加入的伺服器與專案的 `.mcp.json` 不會在會話中載入，須用 `--mcp-config` 指定；v0.9.0 起會載入（SA-066、D-052）
 - 使用 auto mode 並以 `--model` 指定模型時，須同時設定 `OMMD_MODEL`，否則分類器會失敗並拒絕動作（SA-180）
@@ -691,7 +700,9 @@
 - SA-093: Sandbox 子命令與讀取限制規則：沒有作業系統層的隔離（見安全提醒）
 - SA-100: 用量與花費：互動 `/usage`、`/cost`、`/usage-credits` 可用，`-p` 使用時在本機處理；互動 `/usage` 沒有方案用量與歸因明細，`ommd usage` 子命令也沒有最近一次用量快照與 MCP 伺服器歸因明細
 - SA-118: Interrupt hook event，中斷時觸發 hook（待重驗）
+- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄：不能完全阻擋工作目錄外的存取（見已知限制）
 - SA-180: auto mode 權限分類器不限 Claude 模型：可用 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定模型；只用 `--model` 時的問題見已知限制
+- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄：請先停用（見安全提醒 D-164）
 - SA-201: 大段貼上折疊（paste collapsing）：貼上後不等 Enter 就送出（見已知限制）
 - SA-203: plan mode 完整語意
 - SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）：預設設定下 `EnterWorktree` 無法建立 worktree（見已知限制）
@@ -1082,7 +1093,8 @@
 - **sandbox 不是作業系統層的隔離，不要當成安全邊界**。啟用後只檢查命令文字，間接執行的寫入與連線不一定會被擋下；設定鍵 `excludedCommands`、`failIfUnavailable` 目前沒有作用。`ommd sandbox --enable` 與 `--disable` 會顯示已啟用或已停用，實際沒有任何效果。需要隔離時請用容器或虛擬機。這不是本版才有的問題，尚無修正版（SA-093、D-142）
 - **不要只靠檔案路徑的 deny 規則保護機密檔**。`Read(./檔名)`、`Edit(./檔名)` 這類規則可能擋不住讀取或寫入。請把機密檔移到 ommd 讀不到的位置。暫時無法移動時，可用 `Read(*檔名)`，並另外 deny `fs` 與 `Grep` 來降低風險；這些規則管不到 Bash 命令。這不是本版才有的問題，尚無修正版（D-148）
 - **回合進行中不要先輸入 `y` 或 `yes`**。之後出現的核准詢問會把先前的輸入當成答案，直接執行命令。請等詢問出現、看過內容後再回答。回合中先打的一般訊息，遇到核准詢問時也會遺失。這不是本版才有的問題，尚無修正版（D-149）
-- **執行 `ommd purge` 時，詢問出現前不要先輸入 `y`**。先前的輸入會被當成答案，直接刪除資料。這不是本版才有的問題，尚無修正版（D-155）
+- **啟動 ommd 前，請設定環境變數 `OMMD_TMPDIR=/dev/null`**。預設權限下，部分命令與寫檔可能不經詢問就執行，包括寫到工作目錄以外。設定後會停用會話暫存目錄，並恢復正常詢問。所有已出版的候選版都受影響，預計 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 修正；v0.8.0-rc.19 不含這項修正（D-164）
+- **不要執行 `ommd purge`**。它會清掉 `~/.claude.json` 內 Claude Code 的其他設定（包括 MCP 伺服器）；`ommd purge <路徑>` 還會刪掉專案目錄下你自己的 `tasks/`、`transcripts/`、`file-history/`。已執行過的話，請先檢查備份 `~/.claude.json.purge.bak`，不要再執行一次，否則備份會被蓋掉。所有已出版的候選版都受影響，預計 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 修正；v0.8.0-rc.19 不含這項修正（D-165）
 - **會話中切換權限模式沒有作用**。`/plan`、`/permission-mode` 會顯示切換成功，但命令仍依啟動時的模式處理。請改用啟動旗標 `--permission-mode` 指定模式。受影響版本：v0.8.0-rc.18 以前的 v0.8.0 候選版，預計 v0.8.0-rc.19 修正（D-160）
 - **plan 模式不要同時使用 `--permission-prompts auto`**。命令與寫檔會直接執行，plan 模式不會擋下，畫面仍顯示 plan 模式。需要 plan 模式時，請移除這個已棄用的旗標。這不是本版才有的問題，尚無修正版（D-162）
 
@@ -1144,18 +1156,15 @@
 - SA-107: --autocompact 啟動旗標，設定本次 session 的自動壓縮視窗（REQ-107）
 - SA-113: /autocompact 指令與 settings autoCompactWindow 設定自動壓縮視窗（REQ-094）
 - SA-117: accept-program 子命令，核准結果供其他路徑讀取
-- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄
 - SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
 - SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
 - SA-176: cleanupPeriodDays 會話保留期：啟動時在背景清除超過保留天數的會話檔
 - SA-196: --max-turns 回合上限：-p 預設不限回合，達上限先收尾再以 error_max_turns 結束；說明列在 --help
-- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄
 - SA-202: agent loop 對齊
 - SA-211: --project 隔離 auto-memory 專案目錄，`ommd --project <名稱> memory list` 列出該專案記憶
 - SA-212: --remote-control-client <ADDR> 連線到遠端控制伺服器
 - SA-215: --agents-file 選項，載入代理檔案
 - SA-216: --include-partial-messages，stream-json 輸出包含原始串流事件
-- SA-221: auth login／logout／status 重做：重寫憑證來源優先序，`/login`／`/logout` 同會話立即生效
 - SA-238: system prompt 環境資訊注入
 - SA-242: 工具使用政策，優先使用專用工具而非 bash
 - SA-245: 自動模型切換
@@ -1164,9 +1173,12 @@
 - SA-273: pluginRedirects 受管理設定：組織可把使用者從某個外掛導向市集中經審核的副本；只讀受管理設定層，原外掛改為停用而不刪除
 
 ### 已知限制
+- **`ommd auth login` 會顯示登入成功，但之後的請求不會使用該憑證**，也沒有 `/login`、`/logout`。請改用環境變數 `OMMD_API_KEY` 設定金鑰；v0.9.0 起可用（SA-221）
+- **`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories` 不能完全阻擋工作目錄外的存取**，經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機；預計 v0.11.0 修正（SA-172）
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
 - 計畫核准畫面等待選擇時，`Select option:` 提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，核准結果不受影響（D-163）
+- 指定子代理使用其他模型時沒有作用，仍使用主會話的模型（D-166）
 - `ommd session` 的管理子命令無法管理背景工作階段；請改用 `ommd agents`、`attach`、`logs`、`stop`、`rm`、`respawn`（SA-220）
 - `ommd mcp add` 加入的伺服器與專案的 `.mcp.json` 不會在會話中載入，須用 `--mcp-config` 指定；v0.9.0 起會載入（SA-066、D-052）
 - 使用 auto mode 並以 `--model` 指定模型時，須同時設定 `OMMD_MODEL`，否則分類器會失敗並拒絕動作（SA-180）
@@ -1197,7 +1209,9 @@
 - SA-093: Sandbox 子命令與讀取限制規則：沒有作業系統層的隔離（見安全提醒）
 - SA-100: 用量與花費：互動 `/usage`、`/cost`、`/usage-credits` 可用，`-p` 使用時在本機處理；互動 `/usage` 沒有方案用量與歸因明細，`ommd usage` 子命令也沒有最近一次用量快照與 MCP 伺服器歸因明細
 - SA-118: Interrupt hook event，中斷時觸發 hook（待重驗）
+- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄：不能完全阻擋工作目錄外的存取（見已知限制）
 - SA-180: auto mode 權限分類器不限 Claude 模型：可用 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定模型；只用 `--model` 時的問題見已知限制
+- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄：請先停用（見安全提醒 D-164）
 - SA-201: 大段貼上折疊（paste collapsing）：貼上後不等 Enter 就送出（見已知限制）
 - SA-203: plan mode 完整語意
 - SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）：預設設定下 `EnterWorktree` 無法建立 worktree（見已知限制）
