@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-593-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 173a88f1667042c2daaefd1f46e6759953a838b4
+**Review：** FAIL
+- SA-119｜實作缺陷｜`tests/code_review_review_md_test.rs` 中 `RuleMock` 新增欄位 `fix_patch` 從未被讀取，`cargo check --workspace --tests` 會產生新的 dead_code 警告，違反「無新增 warning」驗收條件；請移除該欄位或加上 `#[allow(dead_code)]` 後重推。
+
+摘要：FR-110-01～08 行為（預設分支根目錄 REVIEW.md、各變更檔向上目錄蒐集、括號資料夾名不略過、超過 150,000 bytes 回傳明確錯誤、無適用規則不誤報、規則來源與路徑標示）均已實作；新測試三案對應 AC-110-01／02／03／04／05／08，邏輯自洽。diff 僅 4 個與 SA-119 相關檔案，無 scripts／hooks／.claude／.github／AGENTS.md 改動，無備份暫存檔、巢狀重複目錄、crates/ 外 .rs、憑證，亦未刪除既有行為（無 REVIEW.md 時與既有 claude_md 傳入等價）。另註記：AC-110-06 debug-log 可追蹤未在本 diff 做 instrumentation，屬 REQ-110 開放問題，非阻斷性缺陷，建議後續補齊。
