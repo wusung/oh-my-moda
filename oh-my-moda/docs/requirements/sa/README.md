@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.355
+**已比對到 Claude Code：** v2.1.356
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -318,6 +318,11 @@
 |設定檔的 `env` 區段|各層設定檔的 `env` 套用到 ommd 與所有子程序，蓋過 shell 的同名變數；空字串用來取消；專案層須先信任，且不能設檔案位置、遙測、登入等變數【來源: https://code.claude.com/docs/en/settings-reference 「env」；CC 2.1.355 實測】|部分實作（只有 `~/.claude/settings.json` 的端點、金鑰、模型）|開放線 v0.11.0（D-145）|REQ-297-settings-env.md|
 |檔案路徑的權限規則|`Read(路徑)`、`Edit(路徑)` 比對實際檔案，不受路徑寫法影響，並適用 Write、Grep、Glob、`fs`；gitignore 語法、四種起點、`!` 例外、符號連結、Bash 檔案指令【來源: https://code.claude.com/docs/en/permissions 「Read and Edit」；CC 2.1.355 實測】|部分實作（只比對字串）|開放線 v0.11.0（D-148、SA-321～323）|REQ-298-file-path-permission-rules.md|
 |MCP 設定的變數展開|`command`、`args`、`env`、`url`、`headers` 展開 `${VAR}`、`${VAR:-default}`；遠端欄位的憑證類變數為空；列表、錯誤與設定檔保留原文；政策比對與連線使用同一份結果【來源: https://code.claude.com/docs/en/mcp 「Environment variable expansion」；CC 2.1.355 實測】|未實作（只有政策比對會展開）|開放線 v0.11.0（D-151）|REQ-299-mcp-env-expansion.md|
+|唯讀工具呼叫並行執行|同一回覆中連續的唯讀呼叫（Read、Grep、唯讀 Bash、`readOnlyHint` 的 MCP 工具、Agent）同時執行，寫入類依序；`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` 設上限【來源: https://code.claude.com/docs/en/agent-sdk/agent-loop 、env-vars；CC 2.1.356 實測】|未實作（全部逐一執行）|開放線（SA-326～328）|REQ-300-parallel-tool-calls.md|
+|訊息中的 `@路徑` 引用|`@檔案`、`@檔案#L2-3`、`@目錄` 隨訊息附上內容或清單，互動模式有檔案選單；deny 規則與工作目錄限制適用；`respectGitignore` 控制選單【來源: https://code.claude.com/docs/en/common-workflows 、interactive-mode、settings-reference；CC 2.1.356 實測】|未實作（以純文字送出）|開放線（SA-329、SA-330）|REQ-301-at-file-mentions.md|
+|技能的內嵌 shell 與變數|`` !`命令` `` 與 ` ```! ` 區塊在送出前執行並換成輸出，未獲准或失敗時中止技能；`${CLAUDE_SKILL_DIR}` 等變數、具名參數；`disableSkillShellExecution` 停用【來源: https://code.claude.com/docs/en/skills 、settings-reference；CC 2.1.356 實測】|未實作（送出原文）|開放線（SA-331；前置 D-103）|REQ-302-skill-inline-shell.md|
+|模型請求的自訂標頭與逾時|`ANTHROPIC_CUSTOM_HEADERS` 替模型請求加標頭，無效內容不送出且訊息不含值；`API_TIMEOUT_MS` 為每次嘗試等待回應標頭的時限【來源: https://code.claude.com/docs/en/env-vars 、errors；CC 2.1.356 實測】|未實作（只有 ommd 自有的逾時變數）|開放線（SA-332；前置 D-115）|REQ-303-model-request-headers-timeout.md|
+|唯讀 Bash 命令免詢問|`ls`、`cat`、`grep`、`find`、唯讀的 `git` 等在工作目錄內不詢問就執行，`-p` 也一樣；以命令、旗標、語法、路徑白名單判定，無法判定時詢問；deny、ask 規則優先【來源: https://code.claude.com/docs/en/permissions 「Read-only commands」；CC 2.1.356 實測】|未實作（逐次詢問，`-p` 拒絕）|開放線 v0.11.0（D-172）|REQ-304-readonly-bash-commands.md|
 
 ## Changelog 比對紀錄
 
@@ -420,6 +425,7 @@
 - v2.1.354 [Remote Control] 項目 163：不適用：Remote Control，不在 ommd 實作範圍
 - v2.1.354 [Code Review] 項目 164：不適用：Code Review 管理後台，不在 ommd 實作範圍
 - v2.1.355 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
+- v2.1.356 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
 - 官方文件巡檢 2026-12-20（commands 頁，cc-changelog UPTODATE v2.1.353）：`/export`、`/branch`、`/subtask`、`/security-review`、`/reload-plugins`＋`/reload-skills`、`/team-onboarding`：已建 REQ-277～REQ-282
 - 官方文件巡檢 2026-12-20 `/list-agents`：不適用：與 REQ-148 ListAgents 同一資料來源，建議 PM 吸收時併入 REQ-148 為斜線命令入口
 - 官方文件巡檢 2026-12-20 bundled skills（`/batch`、`/verify`、`/run-skill-generator`、`/update-config`、`/fewer-permission-prompts`、`/dataviz`、`/plugin-authoring`、`/artifact-capabilities`、`/artifact-diagramming`、`/motion`、`/slides`、`/whiteboard`、`/claude-approvals`、`/claude-in-chrome`）：不適用：skill 機制已由 REQ-006／REQ-007 涵蓋；個別內建 skill 內容屬 CC 產品內容（多數綁 claude.ai artifact／Chrome／Approvals），不在 ommd 指令範圍
@@ -577,4 +583,10 @@
 - 官方文件巡檢 2026-12-22 `enabledMcpjsonServers`、`disabledMcpjsonServers`：不適用（已涵蓋）：D-052、D-086 已實作，信任規則見 REQ-293
 - 官方文件巡檢 2026-12-22 `taskOutputMaxChars`、`TASK_MAX_OUTPUT_LENGTH`、`TaskOutput`：不適用：官方於 v2.1.277 移除
 - 官方文件巡檢 2026-12-22 `CwdChanged` hook：不適用：ommd 的 bash 每次以新的 `sh -c` 執行，工作目錄不會延續；日後支援延續時再建 REQ
-- 官方文件巡檢 2026-12-22 待下輪查證（全文搜尋沒有出現，尚未逐項判定，不代表都是缺口）：hook 事件 `DirectoryAdded`、`WorktreeCreate`、`Elicitation`；設定鍵 `allowedHttpHookUrls`、`disableSkillShellExecution`、`respectGitignore`、`worktree.*`；環境變數 `API_TIMEOUT_MS`、`ANTHROPIC_CUSTOM_HEADERS`、`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`、`MCP_TOOL_TIMEOUT`
+- 官方文件巡檢 2026-12-23（逐項判定 2026-12-22 留下的清單，cc-changelog UPTODATE v2.1.356）：`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`、`respectGitignore`、`disableSkillShellExecution`、`ANTHROPIC_CUSTOM_HEADERS`＋`API_TIMEOUT_MS`：已建 REQ-300～REQ-303
+- 官方文件巡檢 2026-12-23 `MCP_TOOL_TIMEOUT`、`MCP_TIMEOUT`：不適用（已實作）：`oh-my-moda-mcp/src/timeouts.rs`；`MCP_TOOL_TIMEOUT` 預設 10 分鐘，CC 約 28 小時
+- 官方文件巡檢 2026-12-23 `worktree.baseRef`：不適用（已涵蓋）：REQ-189
+- 官方文件巡檢 2026-12-23 `worktree.location`：不適用：只用於 Desktop SSH 會話
+- 官方文件巡檢 2026-12-23 `DirectoryAdded` hook：不適用：ommd 沒有會話中的 `/add-dir`；日後新增該命令時一併處理
+- 官方文件巡檢 2026-12-23 `Elicitation`、`ElicitationResult` hook：不適用：ommd 的 MCP 用戶端不支援 elicitation；依 REQ-185 OQ-2 裁決，支援時另立 REQ
+- 官方文件巡檢 2026-12-23 確認為缺口、下輪寫 REQ：`type: "http"` hook 本體與 `allowedHttpHookUrls`（ommd 回報 unsupported hook type）；`WorktreeCreate`／`WorktreeRemove` hook、`worktree.symlinkDirectories`、`worktree.sparsePaths`、`worktree.bgIsolation`

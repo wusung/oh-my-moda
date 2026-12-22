@@ -24,6 +24,8 @@
 //!   Claude Code (D-075, REQ-145 FR-145-02): the next hook runs and the failure
 //!   is returned in [`PreToolUseOutcome::failures`] for the caller to display.
 //!   It is never sent to the model, and nothing is printed here.
+//!   With `"onFailure": "block"` on the hook the failure denies the call instead,
+//!   see `hook/failure.rs` (SA-311). `Stop` and `Interrupt` ignore `onFailure`.
 //!
 //! # Stop
 //! The hook receives `{"hook_event_name":"Stop","session_id":"...","cwd":"..."}`.
@@ -37,9 +39,12 @@
 //! Each hook's `timeout` (seconds) overrides the event/type default, see `hook/timeout.rs`.
 //! A timed-out hook is killed with its child processes and its output is discarded.
 
+mod failure;
 mod process_tree;
 mod timeout;
 
+use failure::HookFailure;
+pub(crate) use failure::timeout_detail;
 use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
 use oh_my_moda_config::settings::{HookCommand, Settings};
 use serde_json::{Value, json};
@@ -85,6 +90,9 @@ pub struct PreToolUseOutcome {
     /// One user-facing notice per failed (non-blocking) hook:
     /// `PreToolUse:<Tool> hook failed`, then the failure detail on the next line.
     pub failures: Vec<String>,
+    /// The denial comes from a failed hook with `"onFailure": "block"`, so the reason
+    /// is already a complete `PreToolUse:<Tool> hook error: ...` message.
+    pub denied_by_failure: bool,
 }
 
 /// Decision returned by a `Stop` hook run.
@@ -110,8 +118,10 @@ pub(crate) enum HookOutcome {
     Success { stdout: String },
     /// Exit code 2.
     Exit2 { stderr: String },
-    /// Any other exit code, spawn failure, or timeout.
+    /// Any other exit code, or spawn failure.
     Failed { code: Option<i32>, stderr: String },
+    /// Killed after reaching its time limit.
+    TimedOut(Duration),
 }
 
 impl Hooks {
@@ -133,8 +143,9 @@ impl Hooks {
 }
 
     /// Run all `PreToolUse` hooks whose matcher matches `tool_name` (mapped
-    /// through [`claude_tool_name`]). Only exit 2 or a JSON deny blocks; a hook
-    /// failure is collected in the outcome and the remaining hooks still run.
+    /// through [`claude_tool_name`]). Exit 2, a JSON deny, or a failure of a hook with
+    /// `"onFailure": "block"` blocks; any other hook failure is collected in the
+    /// outcome and the remaining hooks still run.
     pub async fn run_pre_tool_use(
         &self,
         tool_name: &str,
@@ -161,26 +172,33 @@ impl Hooks {
                 HookOutcome::Success { stdout } => {
                     if let Some(reason) = parse_pre_tool_use_deny(&stdout) {
                         let decision = PreToolUseDecision::Deny(reason);
-                        return PreToolUseOutcome { decision, failures };
+                        return PreToolUseOutcome { decision, failures, denied_by_failure: false };
                     }
-                    invalid_permission_decision(&stdout)
+                    invalid_permission_decision(&stdout).map(HookFailure::InvalidOutput)
                 }
                 HookOutcome::Exit2 { stderr } => {
                     let reason = non_empty(stderr)
                         .unwrap_or_else(|| "denied by PreToolUse hook (exit 2)".to_string());
                     let decision = PreToolUseDecision::Deny(reason);
-                    return PreToolUseOutcome { decision, failures };
+                    return PreToolUseOutcome { decision, failures, denied_by_failure: false };
                 }
-                HookOutcome::Failed { code, stderr } => Some(format_hook_failure(code, &stderr)),
+                HookOutcome::Failed { code, stderr } => Some(HookFailure::Failed { code, stderr }),
+                HookOutcome::TimedOut(limit) => Some(HookFailure::TimedOut(limit)),
             };
-            if let Some(detail) = failure {
+            if let Some(failure) = failure {
+                if let Some(reason) = failure.block_reason(&mapped, &hook) {
+                    oh_my_moda_config::debug::log_with("hooks", || reason.clone());
+                    let decision = PreToolUseDecision::Deny(reason);
+                    return PreToolUseOutcome { decision, failures, denied_by_failure: true };
+                }
+                let detail = failure.detail();
                 oh_my_moda_config::debug::log_with("hooks", || {
                     format!("PreToolUse:{mapped} hook {:?} failed (non-blocking): {detail}", hook.command)
                 });
                 failures.push(format!("PreToolUse:{mapped} hook failed\n{detail}"));
             }
         }
-        PreToolUseOutcome { decision: PreToolUseDecision::Allow, failures }
+        PreToolUseOutcome { decision: PreToolUseDecision::Allow, failures, denied_by_failure: false }
     }
 
     /// Run all `Stop` hooks. Matcher is not applied to Stop hooks.
@@ -216,6 +234,13 @@ impl Hooks {
                         "warning: Stop hook failed ({}): {}; ignoring",
                         format_hook_failure(code, &stderr),
                         non_empty(stderr).unwrap_or_else(|| "no stderr".to_string())
+                    );
+                }
+                HookOutcome::TimedOut(limit) => {
+                    let detail = timeout_detail(limit);
+                    eprintln!(
+                        "warning: Stop hook failed ({}): {detail}; ignoring",
+                        format_hook_failure(None, &detail)
                     );
                 }
             }
@@ -429,10 +454,7 @@ pub(crate) async fn run_hook_command(
             code: None,
             stderr: format!("failed to wait on hook {command:?}: {e}"),
         },
-        Err(_) => HookOutcome::Failed {
-            code: None,
-            stderr: format!("hook timed out after {}s", limit.as_secs_f64()),
-        },
+        Err(_) => HookOutcome::TimedOut(limit),
     };
     stop_heartbeat.store(true, Ordering::SeqCst);
     result

@@ -14,6 +14,7 @@ mod mcp_refresh;
 mod merge_args;
 mod pre_tool_hook;
 mod prompt_answer;
+mod rule_decision;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 use max_turns::LimitSource;
 mod safety_gate;
@@ -30,7 +31,6 @@ use oh_my_moda_hooks::{Hooks, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
 use crate::loop_helpers::main_tool_arg;
-use crate::classifier::{classifier_model_from_env, classifier_model_from_settings_file};
 /// Check if we should show permission notifications (NOT in auto/accept/dontAsk mode).
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
     matches!(mode, PermissionMode::Manual) ||
@@ -396,17 +396,7 @@ impl AgenticLoop {
             tool_name,
             tool_args,
             &cwd,
-            if tool_name == "mcp" || tool_name.starts_with("mcp__") {
-                mcp_permission::mcp_rule_decision(tool_name, tool_args, settings, self.tools.get(tool_name))
-            } else {
-                oh_my_moda_config::permission_rules::evaluate_rules(
-                    &settings.permissions.allow,
-                    &settings.permissions.ask,
-                    &settings.permissions.deny,
-                    &mapped,
-                    arg.as_deref(),
-                )
-            },
+            rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), &mapped, arg.as_deref()),
         );
         // D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
         let requires_permission = self.tools.get(tool_name).map(|t| t.requires_permission()).unwrap_or(true);
@@ -445,12 +435,11 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::Allow => {
                 // Auto mode：放行前經權限分類器（REQ-180）；明示 --permission-prompts auto 不走分類器（D-070）。
                 if matches!(mode, PermissionMode::Auto) {
-                    // FR-180-03：shell 環境變數 ＞ settings `env` 區塊；未設時依 FR-180-02 主模型。
-                    let classifier_model = classifier_model_from_env()
-                        .or_else(|| classifier_model_from_settings_file());
+                    // FR-180-02：未指定時用本 loop 實際使用的主模型（含 --model），不可只看 settings。
+                    let classifier_model = crate::classifier::resolve_model(settings, &self.primary_model_name());
                     let classify = crate::classifier::classifier_gate(
                         settings,
-                        classifier_model.as_deref(),
+                        &classifier_model,
                         tool_name,
                         tool_args,
                         &self.session_id,
@@ -534,9 +523,8 @@ impl AgenticLoop {
         }
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-        if let Some(reason) = self.pre_tool_hook_denial(&tool_call.name, &merged_args, render_tool_events).await {
-            let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
-            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
+        if let Some(deny_msg) = self.pre_tool_hook_denial(&tool_call.name, &merged_args, render_tool_events).await {
+            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {deny_msg}"));
             if render_tool_events {
                 crate::tool_render::render_tool_result(&deny_msg, true);
             }
