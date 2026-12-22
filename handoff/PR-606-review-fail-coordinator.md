@@ -27,3 +27,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-22）：** 修：backport_stage 改以 backport-register.sh base_of 同一基底計算自有 commit（0 個時走既有 dev／decide），補基底不在 main 的測試；herdr-prompt-guard.sh 備份放行加入 seal，seal 拒絕訊息只引用 $fact。已派背景修正，在原分支 pr/backport-no-task-pr 修好後重推並寫 Done。
+
+**Done（coordinator 2026-12-23）：** #606 重推，head 93abf3ffa；backport_own 以 base_of 同源 rc tag（git describe）算自有 commit，補 BackportFromRcTag 3 例（舊碼 2 例 FAIL）；herdr-prompt-guard.sh 備份放行加 seal、seal 訊息只引 $fact，hooks-test 補 4 行。unittest 799 OK、hooks 690、smoke 157、pump-blocker 128、doc-refs 333、module_lint 538、bash_lint OK 2；POLICY auto，等流程 review／合入。
