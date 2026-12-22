@@ -1,48 +1,92 @@
-# 功能描述
-session 管理：Manage background sessions including list, attach, logs, stop, kill, rm, respawn, respawn-one, create【來源: ommd --help session】
+# REQ-219：`ommd session`（相容入口）
 
-# Claude Code 行為（含來源）
-基於 `ommd --help session` 顯示，session 管理提供對背景會話的列表、附加、日志、停止、終止、移除、重新生成、單個重新生成和創建等操作。
+**狀態：** 2026-12-22 依 PM 裁決改寫。標「ommd 自訂」的值待 PM 核准。實作在 D-114、D-118 合入後進行。
+
+# 功能描述
+
+`ommd session` 是既有使用者的相容入口。它的子命令與頂層的背景工作階段命令共用同一套實作與儲存，因此能管理 `ommd --bg` 建立的工作階段。行為正本是 REQ-062、REQ-104 與 REQ-036，本檔不重述。
+
+# Claude Code 行為（來源）
+
+官方文件 cli-reference（2026-12-22 擷取）：CC 沒有 `claude session` 群組。對應的是頂層命令 `agents`、`attach`、`logs`、`stop`（別名 `kill`）、`rm`、`respawn`；建立背景工作階段使用 `claude --bg`。
+
+# 現況與問題
+
+現有的 `session` 子命令使用只存在於當次行程記憶體的 `SessionManager`。因此（0.9.0-rc.4 實測）：
+
+- `ommd --bg` 建立的工作階段，`session list` 看不到，`session logs`／`stop`／`rm` 回報 `Session not found`。
+- `session create` 印出 ID 且結束碼 0，但行程結束後該工作階段就不存在。
+- `session respawn-one` 找不到對象時，結束碼仍為 0。
 
 # 使用者故事
-作為一個需要管理背景會話的開發者，我希望能透過 session 管理子命令來列出、附加、查看日誌、停止、終止、移除、重新生成、單個重新生成和創建背景會話，這樣我就可以在不離開當前工作流程的情況下，對長時間執行的任務進行控制和監控。
+
+作為已在腳本中使用 `ommd session` 的使用者，我希望它看到並管理的工作階段與頂層命令相同。
 
 # 功能需求 (FR)
-FR-219-01: 系統必須實作 session 管理子命令。
-FR-219-02: session 管理子命令必須支援 list 操作來列出所有背景會話。
-FR-219-03: session 管理子命令必須支援 attach <id|name> 操作來附加到指定的背景會話。
-FR-219-04: session 管理子命令必須支援 logs <id|name> 操作來顯示指定背景會話的日誌。
-FR-219-05: session 管理子命令必須支援 stop|kill <id> 操作來停止或終止指定的背景會話。
-FR-219-06: session 管理子命令必須支援 rm <id> 操作來移除指定的背景會話。
-FR-219-07: session 管理子命令必須支援 respawn [id] 操作來重新生成背景會話（可選 id）。
-FR-219-08: session 管理子命令必須支援 respawn-one 操作來重新生成單個背景會話。
-FR-219-09: session 管理子命令必須支援 create 操作來創建新的背景會話。
+
+- FR-219-01：`ommd session` 保留為相容入口，提供 `list`、`attach`、`logs`、`stop`、`kill`、`rm`、`respawn`。說明文字註明對應的頂層命令。
+- FR-219-02：`session list` 先列出背景工作階段，內容與 `ommd agents` 相同；再列出已儲存的對話（維持 D-008 行為）。兩者各有標題。
+- FR-219-03：`session attach <id|name>` 等同 `ommd attach`（REQ-062 FR-062-02、REQ-036）。
+- FR-219-04：`session logs <id|name>` 等同 `ommd logs`（REQ-062 FR-062-03）。
+- FR-219-05：`session stop <id>` 與 `session kill <id>` 等同 `ommd stop`（REQ-062 FR-062-04）。
+- FR-219-06：`session rm <id>` 等同 `ommd rm`，包含安全條件與其選項（REQ-062 FR-062-05、REQ-283）。
+- FR-219-07：`session respawn [id]` 等同 `ommd respawn`，包含 `--all`（REQ-062 FR-062-06）。
+- FR-219-08：**原 `respawn-one` 作廢（2026-12-22，PM 裁決）**，該子命令移除。理由：CC 沒有此命令，`respawn <id>` 已涵蓋。移除後的行為見 FR-219-12。
+- FR-219-09：**原 `create` 作廢（2026-12-22，PM 裁決）**，該子命令移除。理由：CC 以 `--bg` 建立，而現有實作建立的工作階段無法保留。移除後的行為見 FR-219-12。
+- FR-219-10：「等同」指參數、輸出、結束碼、信任判定（REQ-293 FR-293-16、17）與副作用都相同，且讀寫同一份儲存。日後頂層命令變更時，`session` 不需另外修改。
+- FR-219-11：`session` 子命令不得為了執行而啟動模型連線、MCP 伺服器或 hooks；頂層命令本身需要的除外。
+- FR-219-12：執行已移除的子命令時，不建立任何工作階段，stdout 為空，結束碼 2，stderr 印出（ommd 自訂）：
+
+  | 命令 | stderr |
+  |---|---|
+  | `ommd session create …` | `error: 'ommd session create' was removed. Use: ommd --bg "<prompt>"` |
+  | `ommd session respawn-one …` | `error: 'ommd session respawn-one' was removed. Use: ommd respawn <id>` |
+
+  後面帶有任何參數時，結果相同。兩者不出現在 `--help`。
 
 # 非功能需求
-NFR-219-01: session 管理子命令應該在合理時間內回應。
-NFR-219-02: session 管理子命令應該適當處理錯誤情況（例如，會話不存在）並提供有意義的錯誤訊息。
-NFR-219-03: session 管理子命令應該支援與既有會話系統的整合。
-NFR-219-04: session 管理子命令應該遵守既有的權限模式（若適用）。
+
+- NFR-219-01：`session list` 的延遲要求同 NFR-062-01。
+- NFR-219-02：找不到工作階段時，錯誤訊息與頂層命令相同（NFR-062-03），結束碼 1。
+- NFR-219-03：（併入 FR-219-10）
+- NFR-219-04：（併入 FR-219-10）
 
 # 驗收條件（可測試）
-AC-219-01: 給定無參數的 session list 命令，應該能夠返回所有背景會話的列表。
-AC-219-02: 給定一個有效的會話 ID 或名稱，使用 session attach 應該能夠附加到該會話並顯示其互動。
-AC-219-03: 給定一個有效的會話 ID 或名稱，使用 session logs 應該能夠返回該會話的日誌內容。
-AC-219-04: 給定一個有效的會話 ID，使用 session stop 或 kill 應該能夠停止或終止該會話。
-AC-219-05: 給定一個有效的會話 ID，使用 session rm 應該能夠移除該會話。
-AC-219-06: 給定可選的會話 ID，使用 session respawn 應該能夠重新生成指定會話或在未提供 ID 時重新生成最近的會話。
-AC-219-07: 使用 session respawn-one 應該能夠重新生成單個背景會話。
-AC-219-08: 使用 session create 應該能夠創建新的背景會話並返回會話 ID。
+
+使用隔離的 HOME、受信任的資料夾與假模型端點；端點延遲 30 秒回應。「另一個行程」指另外啟動的 `ommd` 命令。
+
+- AC-219-01：`ommd --bg "hello"` 取得 ID 後，由另一個行程執行 `ommd session list` → 結束碼 0，列出該 ID，狀態與 `ommd agents` 相同。有已儲存的對話時也會列出。
+- AC-219-02：對同一 ID 執行 `ommd session attach <id>`（PTY）→ 顯示的內容與 `ommd attach <id>` 相同。
+- AC-219-03：`ommd session logs <id>` → stdout 與結束碼和 `ommd logs <id>` 相同，工作階段仍在執行。
+- AC-219-04：由另一個行程執行 `ommd session stop <id>` → 結束碼 0，背景行程已結束，`ommd agents` 顯示 stopped。以 `session kill` 對另一個工作階段重做，結果相同。
+- AC-219-05：對已停止的 ID 執行 `ommd session rm <id>` → 結束碼 0，`ommd agents` 與 `session list` 的背景工作階段都不再列出，對話紀錄保留。worktree 有未提交變更時，拒絕訊息與結束碼和 `ommd rm` 相同。
+- AC-219-06：`ommd session respawn <id>` → 重新啟動，`ommd agents` 看得到。`ommd session respawn --all` → 結果與 `ommd respawn --all` 相同。
+- AC-219-07：`ommd session respawn-one` 與 `ommd session respawn-one abc` → 結束碼 2，stdout 為空，stderr 為 FR-219-12 的文字，沒有工作階段被重啟。
+- AC-219-08：`ommd session create` 與 `ommd session create --name x` → 結束碼 2，stdout 為空，stderr 為 FR-219-12 的文字，前後 `ommd agents` 的輸出相同。
+- AC-219-09：對不存在的 `zzz` 執行 `session attach`、`logs`、`stop`、`kill`、`rm`、`respawn` → stderr 與結束碼（1）都和對應的頂層命令相同。
+- AC-219-10：`ommd session --help` → 列出 FR-219-01 的七個子命令，不含 `create`、`respawn-one`。
+
+# 相容性
+
+- 使用 `session create`、`session respawn-one` 的腳本會失敗，並看到替代命令。
+- 找不到對象時，結束碼由部分情況的 0 改為 1，與頂層命令一致。
+- 需要更新的既有驗收腳本：`tests/acceptance/SA-220.sh`（使用 `create`、`respawn-one`）、`SA-062.sh`（使用 `session respawn --all`）。`D-008.sh`、`SA-176.sh` 使用的 `session list` 行為保留。
 
 # 相依
-- 會話管理系統（必須能夠創建、列出、附加、控制和終止背景會話）
-- 日誌捕捉機制（必須能夠捕捉並返回會話的日誌）
-- 權限模式（必須遵守既有的權限檢查）
+
+- REQ-062、REQ-104-background-session-commands、REQ-036（行為正本）、REQ-283、REQ-293。
+- D-114、D-118 合入 main；D-008（已儲存對話的列表）。
+- 頂層 `ommd respawn --all` 必須可用（REQ-062 FR-062-06；0.9.0-rc.4 回報 unexpected argument）。
 
 # 建議里程碑
-M2 - 這是一個增強功能，應該在核心功能完成後實作。
+
+M2，在 D-114、D-118 之後。
 
 # 開放問題
-- session 管理子命令應該如何處理會話的持久化存儲？
-- 是否應該提供選項來指定會話的超時時間？
-- session 管理子命令應該如何與 existing agent 系統互動？
+
+無。持久化使用頂層命令的儲存；不提供工作階段逾時選項；與背景工作階段的關係見 FR-219-10。
+
+# 變更紀錄
+
+- 初版（SA-220）。
+- 2026-12-22（SA；PM 裁決）：改為相容入口，與頂層命令共用實作與儲存；FR-219-08、FR-219-09 作廢，AC-219-07、08 改為驗證移除後的行為；AC 全部改為跨行程情境；新增 FR-219-10～12、AC-219-09、10。

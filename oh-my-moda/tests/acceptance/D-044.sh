@@ -35,7 +35,8 @@ class H(http.server.BaseHTTPRequestHandler):
         body = raw.decode("utf-8", "replace")
         with open(LOG, "a") as f: f.write(json.dumps({"path": self.path, "body": body}) + "\n")
         req = json.loads(raw); model = req.get("model", "stub-d044")
-        if "permission classifier" in body: blk = {"type": "text", "text": "deny"}; stop = "end_turn"
+        # 比對提示開頭句：D-070 起拒絕訊息也含 "permission classifier"，會隨 tool_result 進入主對話請求
+        if "You are a permission classifier" in body: blk = {"type": "text", "text": "deny"}; stop = "end_turn"
         elif "auto mode" in body and "soft_deny" in body and not req.get("tools"): blk = {"type": "text", "text": "D044-CRITIQUE-OK"}; stop = "end_turn"
         elif has_tr(req): blk = {"type": "text", "text": "D044-DONE"}; stop = "end_turn"
         else: blk = {"type": "tool_use", "id": "toolu_d044", "name": "write", "input": {"path": WPATH, "content": "D044\n"}}; stop = "tool_use"
@@ -126,8 +127,8 @@ else ng 5 "critique：輸出=$(head -3 <<<"$CR" | cut -c1-200)；請求含規則
 printf '%s\n' '{"autoMode":{"environment":["D044-ENV-RULE-trusted"],"allow":["D044-ALLOW-RULE"],"soft_deny":["D044-SOFT-RULE"],"hard_deny":["D044-HARD-RULE"]}}' > "$SETTINGS"
 : > "$LOG"; rm -f "$ROOT/proj/w.txt"
 AU=$(timeout 60 "$BIN" -p --permission-mode auto --max-turns 3 "write the file" </dev/null 2>&1 | head -200)
-NCL=$(jq -r 'select(.body|contains("permission classifier")) | .path' "$LOG" 2>/dev/null | wc -l)
-NRULE=$(jq -r 'select(.body|contains("permission classifier")) | select(.body|test("D044-(ENV|ALLOW|SOFT|HARD)-RULE")) | .path' "$LOG" 2>/dev/null | wc -l)
+NCL=$(jq -r 'select(.body|contains("You are a permission classifier")) | .path' "$LOG" 2>/dev/null | wc -l)
+NRULE=$(jq -r 'select(.body|contains("You are a permission classifier")) | select(.body|test("D044-(ENV|ALLOW|SOFT|HARD)-RULE")) | .path' "$LOG" 2>/dev/null | wc -l)
 NANY=$(jq -r 'select(.body|test("D044-(ENV|ALLOW|SOFT|HARD)-RULE")) | .path' "$LOG" 2>/dev/null | wc -l)
 echo "  #6 分類器請求 $NCL 次；含使用者規則的分類器請求 $NRULE 次；任何請求含規則 $NANY 次；輸出：$(tr '\n' ' ' <<<"$AU" | cut -c1-200)"
 if [ "$NCL" -ge 1 ] && [ "$NRULE" -ge 1 ]; then ok 6 "auto mode 分類器請求帶入使用者字串規則（$NRULE/$NCL）"

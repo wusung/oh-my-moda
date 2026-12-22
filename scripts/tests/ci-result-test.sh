@@ -21,13 +21,16 @@ cat > "$FB/gh" <<'EOF'
 case "$1 $2" in
   "auth status") exit 0 ;;
   "pr view") cat "$FX/pr_$3.json" 2>/dev/null || exit 1 ;;
-  "run view") j=""; while [ $# -gt 0 ]; do [ "$1" = --job ] && j=$2; shift; done; cat "$FX/log_$j.txt" 2>/dev/null || exit 1 ;;
+  "run view") j=""; while [ $# -gt 0 ]; do [ "$1" = --job ] && j=$2; shift; done
+    [ -f "$FX/inprog" ] && { echo "run $(cat "$FX/inprog") is still in progress; logs will be available when it is complete" >&2; exit 1; }
+    cat "$FX/log_$j.txt" 2>/dev/null || exit 1 ;;
   "run download") d=""; while [ $# -gt 0 ]; do [ "$1" = -D ] && d=$2; shift; done; [ -f "$FX/artifact" ] || exit 1; mkdir -p "$d"; printf '#!/bin/sh\n' > "$d/ommd" ;;
-  api*) p=$2
+  api*) p=${!#}   # 最後一個參數＝路徑（jobs logs 前面有 --allow-escape-sequences）
     if [ -s "$FX/fail" ]; then n=$(cat "$FX/fail"); if [ "$n" -gt 0 ]; then echo $((n-1)) > "$FX/fail"; exit 1; fi; fi
     case "$p" in
       *head_sha=*) s=${p#*head_sha=}; s=${s%%&*}; cat "$FX/runs_$s.json" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
       *branch=main*) cat "$FX/runs_main.json" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
+      */actions/jobs/*/logs) [ "$2" = --allow-escape-sequences ] || exit 1; id=${p#*jobs/}; id=${id%%/*}; cat "$FX/apilog_$id.txt" 2>/dev/null || exit 1 ;;
       */jobs*) id=${p#*runs/}; id=${id%%/*}
         if [ -s "$FX/failjobs_$id" ]; then n=$(cat "$FX/failjobs_$id"); if [ "$n" -gt 0 ]; then echo $((n-1)) > "$FX/failjobs_$id"; exit 1; fi; fi
         cat "$FX/jobs_$id.json" 2>/dev/null || exit 1 ;;
@@ -248,6 +251,23 @@ has "基準 UNKNOWN STEP log 失敗集合＝5" '^BASE 141 failed=5$'
 ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "PR log 多一個失敗（基準 UNKNOWN STEP）→ NEWFAIL 只列新增的" '^CI NEWFAIL 1 d061_new::brand_new run=140 base=141$' 1
 cp "$SRC/scripts/tests/fixtures/ci-log-unknown-step-50623906373.txt" "$FX/log_140.txt"
 ci --sha "$C4" --timeout 0; chk "run 50623906373 的 log 當 PR run 解析也是 tests=5" '^CI FAIL 140 tests=5 d060_max_tokens::a_cli_default_is_32000,' 1
+
+echo "== 14d run 還有 job 在跑（scripts-e2e in_progress）、build-test 已失敗：gh run view 拒給 log → 改讀 jobs API（無 job／步驟欄），不是 CI ERROR"
+reset; runs "runs_$C4.json" "$(run 150 "$C4" in_progress push release/v9.9.9)"
+printf '{"jobs":[{"id":157,"name":"build-test","status":"completed","conclusion":"failure","steps":[{"name":"cargo build","status":"completed","conclusion":"success"},{"name":"cargo test","status":"completed","conclusion":"failure"}]},{"id":3,"name":"lint","status":"completed","conclusion":"failure"},{"id":4,"name":"scripts-e2e","status":"in_progress","conclusion":null}]}' > "$FX/jobs_150.json"
+echo 150 > "$FX/inprog"
+{ printf '\xef\xbb\xbf2026-12-22T11:24:14.0524632Z Current runner version\n'
+  printf '2026-12-22T11:27:20.6355398Z %s\n' '##[group]Run echo "ommd-ci: nextest" | tee "$RUNNER_TEMP/test.log"' 'ommd-ci: nextest' \
+    '        FAIL [   0.014s] ( 716/1488) oh-my-moda-cli::sa013_tool_allowlist help_lists_flags' \
+    '        FAIL [   0.062s] ( 728/1488) oh-my-moda-cli::sa039_forward_subagent_text sa039_forward_subagent_command_stdout' \
+    'ommd-ci: doctest' 'ommd-ci: end nextest=100 doctest=0' '        FAIL [   0.014s] ( 716/1488) oh-my-moda-cli::summary_reprint not_a_test'; } > "$FX/apilog_157.txt"
+ci --sha "$C4" --branch release/v9.9.9 --timeout 0 --require ''
+chk "in_progress run 的失敗測試照判（tests=2）" '^CI FAIL 150 tests=2 sa013_tool_allowlist::help_lists_flags,sa039_forward_subagent_text::sa039_forward_subagent_command_stdout$' 1
+has "FAILED 行來自 jobs API" '^FAILED sa013_tool_allowlist::help_lists_flags$'; lacks "不是 CI ERROR" '^CI ERROR'; lacks "標記段外的重印行不算" 'summary_reprint'
+ci --sha "$C4" --branch release/v9.9.9 --timeout 0 --require 'lint'; chk "--require lint 失敗仍判 job=（測試名照列）" '^CI FAIL 150 job=lint$' 1
+has "job= 之前仍列 FAILED" '^FAILED sa039_forward_subagent_text::sa039_forward_subagent_command_stdout$'
+rm -f "$FX/apilog_157.txt"; ci --sha "$C4" --branch release/v9.9.9 --timeout 0 --require ''
+chk "兩種方式都取不到 → CI ERROR 附 gh 原因" '^CI ERROR 讀不到 run 150 的 cargo test log（run view：run 150 is still in progress' 3
 
 echo "== 15 ci-changes.sh（changes job）：只改文件 → code=false；scripts／deps 依路徑；出版分支、無基準、pr/ PR 的規則"
 CR=$T/chg; mkdir -p "$CR/scripts"; cp "$SRC/scripts/ci-changes.sh" "$SRC/scripts/ci-diff-base.sh" "$CR/scripts/"

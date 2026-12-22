@@ -73,11 +73,11 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 
 ### 5.1 Read — 分頁讀取（對齊 TOOLS-PARITY #1）
 
-**FR-250-01-01**：Read 支援 `offset` 與 `limit` 參數，分頁讀取檔案；`offset` 預設 0（從開頭），`limit` 預設依實作上限（未給則讀至檔尾）。
+**FR-250-01-01**：Read 支援 `offset` 與 `limit` 參數，分頁讀取檔案；`offset` 為從 1 起算的起始行號，預設 1（從第一行開始）；`limit` 為行數，未給則讀至檔尾。輸出上限依 REQ-294 FR-294-06。
 **FR-250-01-02**：Read 錯誤處理：檔案不存在、路徑不對、權限不足時回傳明確錯誤，不 panic。
 **FR-250-01-03**：Read 行為與 Claude Code 一致：回傳內文連同行號，超大檔案不得靜默截斷導致模型誤判。
 
-**AC-250-01-01**：`Read(file_path, offset=5, limit=10)` 回傳第 6～15 行，且每行標示實際行號。
+**AC-250-01-01**：`Read(file_path, offset=5, limit=10)` 回傳第 5～14 行，且每行標示實際行號。
 **AC-250-01-02**：讀取不存在檔案 → 明確錯誤訊息，程式不崩潰。
 **AC-250-01-03**：`--tools ""` 下 Read 不在模型可用工具清單（stream-json init `tools` 不含 read）；`--tools Read` 下含 read。
 
@@ -211,3 +211,4 @@ M2（與 REQ-202／SA-202 同批；實作由 lead 派 moda swe；swe-ommd 不得
 
 - 2026-12-13：初版。盤點 Claude Code 全部內建工具（Read/Write/Edit/Bash/Glob/Grep/WebFetch/TodoWrite/NotebookEdit），產出總表＋每缺口 FR／AC；依 REQ-204 裁決非預設啟用。官方文件 WebFetch 404 未能線上驗證，以 Claude Code 工具定義＋公開文件內容整理，待 PM/Lead 校正。
 - 2026-12-20：AC-250-R04 修訂為與 REQ-016 AC-016-01／05 一致（CC 2.1.353 實測：未知工具名靜默忽略、exit 0，不是 exit 2；PM 採用 REQ-016 e45f4129a）。
+- 2026-12-22：更正 FR-250-01-01 與 AC-250-01-01：`offset` 從 1 起算，`offset=5, limit=10` 回傳第 5～14 行（PM 以 CC Read 實測）；輸出上限改引用 REQ-294 FR-294-06。

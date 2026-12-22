@@ -1,6 +1,6 @@
 # REQ-289：`--permission-mode` 與 `permissions.defaultMode` 接受 Claude Code 的值
 
-**狀態：** 已採用（PM 2026-12-20，968c693c5；backlog SA-307；OQ-1～4 已裁決，OQ-5 交 Lead）
+**狀態：** 已採用（PM 2026-12-20，968c693c5；backlog SA-307；OQ-1～4 已裁決，OQ-5 交 Lead）。FR-289-03、AC-289-04 於 2026-12-22 抽出，由 D-117（High）實作，SA-307 不含這兩條；OQ-3 已改判
 
 ## 功能描述
 讓 ommd 的權限模式在 CLI（`--permission-mode`）與設定檔（`permissions.defaultMode`）都接受 Claude Code 的值，大小寫與 CC 相同。ommd 現有舊值依 OQ-1 保留為別名並印 deprecation。並核對 ommd `auto` 與 CC `auto` 的語意（同名但語意不同）。
@@ -116,10 +116,11 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
   - 值接受 `default`、`acceptEdits`、`plan`、`auto`、`dontAsk`、`bypassPermissions`，另接受 `manual`（等同 `default`、不警告），大小寫敏感。
   - 無效值：該鍵退回 `default`，`ommd doctor` 的 Invalid settings 列出檔案、`permissions.defaultMode` 與允許值清單（對標 B 表文字），其餘設定照常載入。
   - ommd 舊鍵 `permissions.mode` 與 PascalCase 值依 OQ-2 處理。
-- **FR-289-03 設定來源範圍**
-  - project 與 local 設定的 `defaultMode: "auto"`／`"bypassPermissions"` 不生效，退回 `default`（對標 C 表）。
+- **FR-289-03 設定來源範圍**（由 D-117 實作；完整規則見 REQ-293 FR-293-13，兩者不一致時以 REQ-293 為準）
+  - project 與 local 設定的 `defaultMode: "auto"`／`"bypassPermissions"` 不生效，資料夾已受信任也一樣。
+  - 忽略後改用較低優先層的值，都沒有才是 `default`。
   - user 設定與 CLI 旗標可以設這兩個值。
-  - 是否要提示使用者見 OQ-3。
+  - 忽略時在 stderr 印一行警告；`-p` 的 stdout 不得混入。
 - **FR-289-04 優先序**：CLI 旗標 > 設定 `defaultMode` > `default`。`-p` 與互動模式一致（依賴 D-057）。
 - **FR-289-05 `auto` 語意（對標 CC 無分類器路徑）**
   - ommd 沒有分類器。`auto` 模式中：
@@ -146,8 +147,9 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
 - AC-289-03：專案設定 `defaultMode: "bogus"` 時：
   - 模式為 `default`；
   - `ommd doctor` 的 Invalid settings 含 `permissions.defaultMode` 與 6 個允許值。
-- AC-289-04：設定 `defaultMode: "bypassPermissions"`：
-  - 放在 project 或 local 時，init 為 `default`；
+- AC-289-04（由 D-117 驗收）：設定 `defaultMode: "bypassPermissions"`；`"auto"` 同理：
+  - 放在 project 或 local，且其他層都沒有設定時，init 為 `default`，stderr 有一行警告；
+  - 放在 project，user 設定為 `acceptEdits` 時，init 為 `acceptEdits`，stderr 有一行警告；
   - 放在 user 設定時，init 為 `bypassPermissions`。
 - AC-289-05：設定 `acceptEdits` 加 `--permission-mode plan`，init 為 `plan`。
 - AC-289-06：`--permission-mode bypassPermissions` 加 deny `Bash(touch *)` 時，touch 未執行，tool_result 含 denied；ls 放行。
@@ -204,7 +206,7 @@ graph LR
 ### PM 裁決（2026-12-20）
 - **OQ-1：`accept` 與大小寫都給一版過渡。** `accept` 保留為 `acceptEdits` 的別名；大小寫不符但可對應正式值的輸入（`Manual`、`AcceptEdits` 等）照常生效；兩者都在 stderr 印 deprecation，下一個 minor 版移除，之後大小寫敏感、`accept` 為 CLI 錯誤（對標 CC）。與 REQ-043 OQ-1 同一策略、同一移除時點。
 - **OQ-2：`defaultMode` 為正式鍵；`permissions.mode` 與 PascalCase 值別名一版並印 deprecation。** 兩鍵並存時以 `defaultMode` 為準。D-058 的 alias 修法與本裁決一致（屬過渡期行為），但須補 deprecation；別名期滿後 PascalCase 為無效值（退 `default`＋doctor Invalid settings），`permissions.mode` 不再讀取。
-- **OQ-3：照 CC，project／local 設定的 `auto`、`bypassPermissions` 靜默不生效，不加 doctor 提示。** 理由：產品原則對標 CC；此行為是安全邊界（防止 clone 下來的專案自行提高權限），不是 moda 平台需要。
+- **OQ-3（已於 2026-12-22 改判，見下方）：照 CC，project／local 設定的 `auto`、`bypassPermissions` 靜默不生效，不加 doctor 提示。** 理由：產品原則對標 CC；此行為是安全邊界（防止 clone 下來的專案自行提高權限），不是 moda 平台需要。
 - **OQ-4：選 A，`auto` 對標 CC。** 審查類動作在沒有分類器時拒絕，訊息對標 E 段。理由：與 REQ-043 OQ-1 否決 C 案相同——撞名而語意相反，且現行「一律放行」等同 `bypassPermissions`，要一律放行的使用者改用 `bypassPermissions`。此變更須寫入 changelog 的不相容變更說明；`--permission-prompts auto`（REQ-043 別名期內維持自動核准）不受本項影響。
 - OQ-5 交 Lead，派工時裁決。
 
@@ -218,6 +220,12 @@ graph LR
   - 實作位置：在 permission.rs 的模式判斷加 `auto` 分支；permission.rs 目前 427 行，若超過 500 行目標，`auto` 判斷另開 `permission/auto_mode.rs`，在 permission.rs 只留一行呼叫。補單元測試於 `permission/tests.rs` 或新子模組 tests，涵蓋四類＋cwd 內外 Write。
   - 驗收沿用 AC-289-07，另加：`--permission-mode auto` 下 Read cwd 外檔案放行；Write cwd 外路徑未執行、tool_result 含 `safety check`。
 
+### PM 裁決（2026-12-22，取代 OQ-3 原裁決）
+- **project／local 設定的 `auto`、`bypassPermissions` 仍不生效，但要在 stderr 印一行警告。** 比 CC 多。理由：ommd 現行會生效，靜默改變會讓既有腳本無從查因。
+- **忽略後改用較低優先層的值，都沒有才是 `default`。** 依據：官方 https://code.claude.com/docs/en/permission-modes 寫的是沒有其他設定檔指定時，才以 Manual 啟動。
+- FR-289-03、AC-289-04 由 SA-307 抽出為 D-117（High）先做。
+
 ## 變更紀錄
 - 2026-12-20：初版（SA；PM 派工確認 REQ-153 是否足以作為 SA-307 的 REQ → 不足，另立本 REQ；CC 2.1.353 黑箱實測 A～E）。
 - 2026-12-20：PM 採用（968c693c5），裁決寫入「PM 裁決」段與 AC-289-08：OQ-1 `accept` 與大小寫不符的值作為別名保留一版並印 deprecation；OQ-2 `permissions.defaultMode` 為正式鍵，`permissions.mode` 與 PascalCase 值作為別名保留一版並印 deprecation；OQ-3 project／local 設定的 `auto`／`bypassPermissions` 照 CC 靜默忽略；OQ-4 選 A（ommd `auto` 對標 CC 無分類器路徑）；OQ-5 交 Lead。
+- 2026-12-22：依 PM 裁決修訂 FR-289-03、AC-289-04 與 OQ-3（印警告、改用較低優先層的值），改由 D-117 實作；與 REQ-293 FR-293-13 一致。

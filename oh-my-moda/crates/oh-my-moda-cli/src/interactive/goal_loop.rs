@@ -14,7 +14,7 @@ use oh_my_moda_agent::goal::{self, checkin, errors, stall};
 use oh_my_moda_agent::subagent::SubAgentStatus;
 use oh_my_moda_agent::Agent;
 use oh_my_moda_cli::render;
-use oh_my_moda_cli::turn_interrupt::{self, TurnInterrupted};
+use oh_my_moda_cli::turn_interrupt::{self, TurnInterrupted, TurnOutcome};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -30,9 +30,12 @@ pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompt: String, active: Option<
 }
 
 async fn turn(agent: &Arc<Mutex<Agent>>, prompt: String) -> anyhow::Result<String> {
-    let key = turn_interrupt::session_key(*SESSION.lock().unwrap_or_else(|e| e.into_inner()));
     let guard = agent.lock().unwrap();
-    turn_interrupt::run_agent_turn(&guard, prompt, key, render::interactive()).await
+    turn_interrupt::run_agent_turn(&guard, prompt, session_key(), render::interactive()).await
+}
+
+fn session_key() -> String {
+    turn_interrupt::session_key(*SESSION.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// `/goal` 指令：處理設定／查詢／清除；設定成功時立即開始第一回合（FR-091-01）。
@@ -60,7 +63,7 @@ pub async fn drive(agent: &Arc<Mutex<Agent>>, mut prompt: String, mut result: an
             }
             Err(e) => {
                 eprintln!("ommd: {e}");
-                after_error(agent, &prompt, &e.to_string())
+                after_error(agent, &prompt, &oh_my_moda_model::retry::original_message(&e))
             }
         };
         let Some(p) = next else { return };
@@ -97,7 +100,16 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
         None => (format!("使用者：{input}\n助手：{answer}\n"), None),
     };
     let model = guard.model.clone();
-    let msg = goal::evaluate(&mut guard.goal, &conversation, &model).await?;
+    // D-106：評估請求也會等待重試，須與回合一樣可中斷（中斷時 goal 保留）。
+    let (hooks, cfg) = turn_interrupt::agent_interrupt_config(&guard, session_key(), render::interactive());
+    let evaluation = goal::evaluate(&mut guard.goal, &conversation, &model);
+    let msg = match turn_interrupt::run(evaluation, &hooks, &cfg).await {
+        TurnOutcome::Completed(msg) => msg?,
+        TurnOutcome::Interrupted(source) => {
+            println!("{}", turn_interrupt::describe(&source));
+            return None;
+        }
+    };
     println!("{msg}");
     record_evaluation(&guard, &condition, rounds);
     let g = guard.goal.as_mut().filter(|g| g.is_active())?;

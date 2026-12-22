@@ -177,11 +177,11 @@ fn extra_working_dirs() -> Vec<PathBuf> {
 
 static BLOCK_EXTRA_DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
 
-fn block_extra_dirs() -> Vec<PathBuf> {
+pub(crate) fn block_extra_dirs() -> Vec<PathBuf> {
     BLOCK_EXTRA_DIRS.get_or_init(extra_working_dirs).clone()
 }
 
-/// working directories = canonicalize(cwd) ∪ user/managed/custom `permissions.additionalDirectories`。
+/// working directories = canonicalize(cwd) ∪ user/managed/custom `permissions.additionalDirectories` ∪ `--add-dir`。
 pub(crate) fn working_directories(cwd: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     let cwd_abs = if cwd.is_absolute() {
@@ -203,6 +203,12 @@ pub(crate) fn working_directories(cwd: &Path) -> Vec<PathBuf> {
         let canon = abs.canonicalize().unwrap_or(abs);
         if !dirs.iter().any(|d| d == &canon) {
             dirs.push(canon);
+        }
+    }
+    // SA-015：`--add-dir`（註冊時已 canonicalize 並排除無效目錄）。
+    for dir in crate::add_dir::cli_dirs() {
+        if !dirs.contains(dir) {
+            dirs.push(dir.clone());
         }
     }
     dirs

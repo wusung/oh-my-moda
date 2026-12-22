@@ -132,15 +132,20 @@ pub async fn run_agent_turn(
     session_id: String,
     watch_keyboard: bool,
 ) -> anyhow::Result<String> {
-    let hooks = Hooks::new(agent.settings.as_ref().clone());
-    let mut cfg = TurnInterruptConfig::for_session(session_id, watch_keyboard);
-    cfg.scratchpad_dir = agent.scratchpad_dir.clone();
+    let (hooks, cfg) = agent_interrupt_config(agent, session_id, watch_keyboard);
     // SA-210：turn 期間的固定底部區；`run` 返回（監看執行緒已結束）後才恢復 ECHO。
     let _bar = if watch_keyboard { crate::bottom_bar::begin_turn(agent.history_recorder.clone()) } else { None };
     match run(agent.run(prompt, None), &hooks, &cfg).await {
         TurnOutcome::Completed(result) => result,
         TurnOutcome::Interrupted(source) => Err(TurnInterrupted(source).into()),
     }
+}
+
+/// 依 agent 設定組出 [`run`] 所需的 hooks 與中斷設定。
+pub fn agent_interrupt_config(agent: &Agent, session_id: String, watch_keyboard: bool) -> (Hooks, TurnInterruptConfig) {
+    let mut cfg = TurnInterruptConfig::for_session(session_id, watch_keyboard);
+    cfg.scratchpad_dir = agent.scratchpad_dir.clone();
+    (Hooks::new(agent.settings.as_ref().clone()), cfg)
 }
 
 /// 中斷要求所用的 session 識別：有持久化 session 用其 UUID，否則用本行程固定的 UUID。

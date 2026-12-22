@@ -8,12 +8,12 @@
 ## 背景（OMMD-WATCH 以 main 150a748ea 核對）
 - `$WT/crates/oh-my-moda-agent/src/skills/tests.rs:55-69` `execute_script_skill_passes_args`：`tempfile::tempdir()` 建臨時目錄 → `write_skill()` 建 skill 目錄 → `std::fs::write(&script, ...)` 寫入 `run.sh` → 設定執行權限 → `load_skill_from_dir()` → `execute_skill()` spawn 執行。
 - 競態：`std::fs::write` 寫入後隨即 spawn，Linux 上寫入 fd / page cache 可能未完全釋放即被 exec，觸發 ETXTBSY（os error 26，Text file busy）。
-- 同檔已有 `retry_on_etxtbsy`（:90 起）輔助函式，但 `execute_script_skill_passes_args` 未使用。
+- **更正（OMMD-WATCH 2026-12-22）**：產品端 `skills.rs:246` 的 `retry_on_etxtbsy` 已由 commit 5e5051946 加入，`execute_skill()`（:302、:306）spawn 時已最多嘗試 5 次，本測試走該路徑，競態實際已處理；`tests.rs:90` 起是該函式的單元測試。本單只為驗證 ommd 能改檔並 commit：請只做測試端 fsync（`File::create`＋`write_all`＋`sync_all`，離開 scope 關閉 fd），不要再包一層 `retry_on_etxtbsy`。
 - 尚無 `docs/acceptance/D-017.md`，驗收條件以下方 Steps 為準。
 
 ## 修正範圍
 僅 `$WT/crates/oh-my-moda-agent/src/skills/tests.rs` 的 `execute_script_skill_passes_args`：
-- 在 `std::fs::write` 之後、spawn 之前，確保寫入已落盤（fsync）並檔案描述符已關閉；或呼叫既有 `retry_on_etxtbsy` 包裝 `execute_skill`；或兩者擇一。
+- 在 `std::fs::write` 之後、spawn 之前，確保寫入已落盤（fsync）並檔案描述符已關閉。
 - 不改動非測試程式碼、不改動其他測試函式、不新增依賴。
 
 ## Steps
@@ -31,4 +31,16 @@
 
 ## Reply
 
-（待 swe-ommd 執行後填寫）
+- commit：`04254729d873912459529d2a5319d1276532312a`（分支 D-017-swe-ommd，基於 main 150a748ea，1 file changed, 5 insertions(+), 1 deletion(-)）。未 push、未開 PR、未改 backlog、未通知 lead／platform（試跑性質）。
+- cargo check 末行：由 OMMD-WATCH 代跑，`Finished dev profile`，51.29s，rc=0。
+- lint 末行：`MODULE-LINT OK 471`（python3 -I module_lint.py --repo $WT，末行為 OK，符合 commit 條件）。
+- 已完成所有 Step：
+  - Step 1：確認 `execute_script_skill_passes_args`（tests.rs 約第 55-69 行）與 `retry_on_etxtbsy`（約第 90-110 行）。
+  - Step 2：將 `std::fs::write(&script, ...)` 改為 `File::create` + `write_all` + `sync_all`，fd 離開 scope 即關閉，消除寫入後立即 spawn 的 ETXTBSY 競態；不包一層 retry_on_etxtbsy（符合更正）。
+  - Step 3：cargo check 通過（OMMD-WATCH 代跑）。
+  - Step 4：module_lint 末行 OK。
+  - Step 5：git add/commit 完成。
+  - Step 6：本 Reply 已填寫。
+- 所有回報檔案均已 ls 確認存在：tests.rs、handoff 本檔。
+
+## 原 handoff

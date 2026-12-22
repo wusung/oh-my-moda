@@ -91,9 +91,37 @@ pub struct ClaudeMdInjection {
 /// Missing files are skipped silently. Unreadable files produce exactly
 /// one warning line each; the remaining layers are still loaded.
 pub fn load_injection(cwd: &Path, home: &Path) -> ClaudeMdInjection {
+    load_layers(hierarchy(cwd, home))
+}
+
+/// REQ-015 FR-015-04: instruction files of the `--add-dir` directories (used with
+/// `--bare`), in flag order. A file reachable by several names (e.g. `CLAUDE.md`
+/// symlinked to `AGENTS.md`) is loaded once.
+pub fn load_add_dirs(dirs: &[PathBuf]) -> ClaudeMdInjection {
+    let mut seen: Vec<PathBuf> = Vec::new();
+    let mut layers = Vec::new();
+    for dir in dirs {
+        for (tag, rel) in [
+            ("add-dir CLAUDE.md", "CLAUDE.md"),
+            ("add-dir .claude/CLAUDE.md", ".claude/CLAUDE.md"),
+            ("add-dir AGENTS.md", "AGENTS.md"),
+            ("add-dir .claude/AGENTS.md", ".claude/AGENTS.md"),
+        ] {
+            let path = dir.join(rel);
+            let Ok(canon) = path.canonicalize() else { continue };
+            if !seen.contains(&canon) {
+                seen.push(canon);
+                layers.push(ClaudeMdLayer { tag, path });
+            }
+        }
+    }
+    load_layers(layers)
+}
+
+fn load_layers(layers: Vec<ClaudeMdLayer>) -> ClaudeMdInjection {
     let mut blocks = Vec::new();
     let mut warnings = Vec::new();
-    for layer in hierarchy(cwd, home) {
+    for layer in layers {
         if !layer.path.exists() {
             continue;
         }

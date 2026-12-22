@@ -422,6 +422,10 @@ pub(crate) fn apply_config(args: &mut Args) {
         }
     }
     apply_debug(args);
+    // SA-015：須在 --worktree 切換 cwd 之前註冊，相對路徑才以啟動目錄解析。
+    for warning in oh_my_moda_config::add_dir::register(&args.add_dir) {
+        eprintln!("{warning}");
+    }
 }
 
 /// REQ-016：依 `--debug [filter]`／`--debug-file <path>` 啟用偵錯模式（在 `--config` 覆寫之後）。

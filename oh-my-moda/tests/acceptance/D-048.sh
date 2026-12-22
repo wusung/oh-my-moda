@@ -115,6 +115,8 @@ done
 # 5 overloaded 重試（內容送出前）：(a) 前 1 次失敗、第 2 次成功 → success；(b) 一直失敗 → 最多重試 2 次（共 3 請求）後錯誤
 FMT=stream-json; TAG=5a-retry-ok; run $TAG '{"mode":"early","fail":1,"etype":"overloaded_error","emsg":"Overloaded"}' $FMT
 [ "$RC" = 0 ] && [ "$NREQ" = 2 ] && [ "$(jq -r '.subtype' <<<"${RES:-null}")" = success ] && grep -q STUB-NORMAL-OK <<<"$RES" && ok 5a "overloaded 一次後重試成功：請求數 2、result=$RES" || ng 5a "重試成功情境 rc=$RC 請求數=$NREQ result=$RES"
+# D-106 起預設重試 10 次（FR-168-16）：5b／5c 明設 2 次，仍是 1＋2＝3 個請求；D-106 前的版本不認這個變數，預設就是重試 2 次
+export CLAUDE_CODE_MAX_RETRIES=2
 TAG=5b-retry-exhaust; t0=$(date +%s); run $TAG '{"mode":"early","fail":99,"etype":"overloaded_error","emsg":"Overloaded"}' $FMT; el=$(( $(date +%s) - t0 ))
 chk 5b "overloaded 持續（請求數 $NREQ、耗時 ${el}s）" 'overloaded'
 [ "$NREQ" = 3 ] || ng 5b-n "overloaded 持續時請求數應為 3（重試 2 次），實際 $NREQ"

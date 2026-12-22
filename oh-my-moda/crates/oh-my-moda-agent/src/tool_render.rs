@@ -388,6 +388,8 @@ pub fn set_model_progress_in_ui(on: bool) {
 pub(crate) struct Spinner {
     stop: Arc<AtomicBool>,
     handle: Option<tokio::task::JoinHandle<()>>,
+    /// D-106：進度列存在期間，模型重試提示顯示在這一列。
+    _retry_line: crate::retry_notice::ProgressLine,
 }
 
 impl Spinner {
@@ -420,7 +422,7 @@ impl Spinner {
                 }
                 let elapsed = format_elapsed(start.elapsed().as_secs());
                 let frame = frames[i % frames.len()];
-                print!("\r\x1b[2K{frame} {label} ({elapsed})");
+                print!("\r\x1b[2K{frame} {label} ({elapsed}){}", crate::retry_notice::progress_suffix());
                 let _ = io::stdout().flush();
                 i = i.wrapping_add(1);
                 tokio::time::sleep(Duration::from_millis(100)).await;
@@ -431,6 +433,7 @@ impl Spinner {
         Some(Spinner {
             stop,
             handle: Some(handle),
+            _retry_line: crate::retry_notice::ProgressLine::show(),
         })
     }
 

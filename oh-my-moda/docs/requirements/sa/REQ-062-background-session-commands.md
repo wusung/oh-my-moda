@@ -18,12 +18,12 @@
 作為開發者，我希望能啟動一個不佔用終端的背景會話來執行長時間任務（建置、批次修改、監控），之後能列出目前有哪些背景會話、接回終端繼續操作、查看其最近輸出、停止不需要的會話、刪除已結束的會話條目，或將所有背景會話重啟至最新版本，而不必一開始就決定要看哪個。
 
 # 功能需求 (FR)
-- FR-062-01：`ommd agents`（或等效子命令）必須列出所有背景會話，至少包含：session ID、名稱（若有）、狀態（running／stopped）、建立時間與工作目錄。
-- FR-062-02：`ommd attach <id|name>` 必須將終端接到指定背景會話；`<id>` 接受 `ommd --bg` 印出的短 ID，亦接受會話名稱的前綴。
+- FR-062-01：`ommd agents`（或等效子命令）必須列出所有背景會話，至少包含：session ID、名稱（若有）、狀態（D-120 前為 running／exited／stopped；之後依 REQ-036 FR-036-13）、建立時間與工作目錄。
+- FR-062-02：`ommd attach <id|name>` 必須將終端接到指定背景會話（D-120 起，行程仍在時連到同一個行程，見 REQ-036 FR-036-14）；`<id>` 接受 `ommd --bg` 印出的短 ID（格式見 REQ-036 FR-036-04），亦接受會話名稱的前綴。
 - FR-062-03：`ommd logs <id|name>` 必須輸出該背景會話最近的終端輸出，不改變會話執行狀態。
 - FR-062-04：`ommd stop <id>`（別名 `kill`）必須停止指定背景會話；停止後其對話記錄必須保留，且可用 `ommd attach <id>` 或 `ommd --resume <id>` 重新開啟。
 - FR-062-05：`ommd rm <id>` 必須僅在安全時移除背景會話（刪除會話條目與其 worktree）；對話記錄必須保留且仍可經 `--resume` 列出。「安全」條件與 `--discard-unpushed`／`--force-remove-worktree` 以 REQ-283（SA-301）為正本（PM 2026-12-20 裁決）。
-- FR-062-06：`ommd respawn [id]` 必須以當前版本重啟指定背景會話；`--all` 時重啟所有背景會話。
+- FR-062-06：`ommd respawn [id]` 必須以當前版本重啟指定背景會話；`--all` 時重啟所有行程仍在執行的背景會話（含 D-120 的 `idle`、`waiting`），已停止或已結束的不啟動、不更動。單獨指定 `<id>` 時，執行中與已停止的都可重啟。`--all` 與 `<id>` 同時給時報錯，結束碼 2。沒有執行中的會話時，印出 `No running background sessions to respawn`，結束碼 0（ommd 自訂）。以 `-p` 建立的舊紀錄依 REQ-036 FR-036-08；信任判定依 REQ-293 FR-293-17。
 - FR-062-07：所有子命令在找不到指定 `<id|name>` 時，必須輸出明確錯誤訊息並以非零退出碼結束。
 
 # 非功能需求 (NFR)
@@ -32,15 +32,15 @@
 - NFR-062-03：錯誤訊息必須可機器解析（例如 `Error: background session "<id>" not found`）。
 
 # 驗收條件（可測試）
-- AC-062-01：以 `ommd --bg -p "sleep 30"` 啟動背景會話後，執行 `ommd agents`，輸出包含該會話的 ID 與 running 狀態，退出碼 0。
+- AC-062-01：stub 延遲 30 秒，以 `ommd --bg "hello"` 啟動背景會話後（`--bg` 不能與 `-p` 併用，見 REQ-036 FR-036-03），執行 `ommd agents`，輸出包含該會話的 ID 與 running 狀態，退出碼 0。
 - AC-062-02：執行 `ommd logs <id>`，輸出與該背景會話終端輸出一致，且會話仍在執行。
 - AC-062-03：執行 `ommd stop <id>` 後，`ommd agents` 顯示該會話狀態為 stopped；再執行 `ommd attach <id>` 可重新接回，退出碼 0。
 - AC-062-04：對已結束的會話執行 `ommd rm <id>`，`ommd agents` 不再列出該會話；`ommd --resume <id>` 仍可列出並恢復其對話。
-- AC-062-05：`ommd respawn --all` 後，所有背景會話以當前 `ommd --version` 版本執行。
+- AC-062-05：兩個執行中、一個已停止的背景會話，執行 `ommd respawn --all` → 結束碼 0，前兩者換成新的行程並以當前 `ommd --version` 版本執行；已停止者的狀態與紀錄不變。只剩已停止者時再執行 → 印出沒有執行中的會話，結束碼 0。`ommd respawn --all <id>` → 結束碼 2，沒有會話被重啟。
 - AC-062-06：`ommd attach nonexistent-id` 輸出錯誤訊息並以非零退出碼結束。
 
 # 相依
-- 背景會話管理（`--background`／`--bg`，見 REQ-036-background）
+- 背景啟動（`--background`／`--bg`，正本為 REQ-036-background）
 - 會話持久化與 `--resume` 機制（見 REQ-010-session-resume）
 - 會話命名（`--name`，見 REQ-056-session-name）供 `attach <name>` 使用
 
@@ -53,4 +53,7 @@ M2 — 背景會話生命週期管理，建議於 `--background` 基本能力完
 - `agents` 是否需要 JSON 輸出格式（`--output-format json`）以利腳本化？
 
 # 變更紀錄
+- 2026-12-22（D-127）：FR-062-06、AC-062-05 的 `--all` 改為只重啟執行中的會話。依據：官方文件 agent-view「`claude respawn --all`：Restart running sessions」、「`claude respawn <id>`：Restart a session, running or stopped」。CLI `--help` 的「all of them」較籠統，以前者為準。
+- 2026-12-22（D-120）：FR-062-01 狀態與 FR-062-02 接回改為引用 REQ-036。
+- 2026-12-22（D-118）：AC-062-01 改用 `ommd --bg "<prompt>"`；FR-062-02、FR-062-06 加引用 REQ-036、REQ-293。
 - 2026-12-20：FR-062-05 加引用 REQ-283（rm 安全條件正本，PM 裁決 REQ-283 OQ-1）；開放問題「rm 安全判定」標已裁決。
