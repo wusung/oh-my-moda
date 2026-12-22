@@ -21,7 +21,7 @@ struct InstallJsonReport {
     command_failed: bool,
 }
 
-fn build_agent(args: &Args, mcp_config: &McpConfig) -> Agent {
+fn build_agent(args: &Args) -> Agent {
     let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
@@ -37,7 +37,6 @@ fn build_agent(args: &Args, mcp_config: &McpConfig) -> Agent {
     agent.register_tool(GlobTool::new());
     agent.register_tool(GrepTool::new());
     agent.register_tool(WebFetchTool::new());
-    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
     agent
 }
 
@@ -47,9 +46,9 @@ pub(crate) async fn run(
     force: bool,
     json: bool,
     args: &Args,
-    mcp_config: &McpConfig,
+    _mcp_config: &McpConfig,
 ) {
-    let mut agent = build_agent(args, mcp_config);
+    let mut agent = build_agent(args);
 
     let plugin_path = std::path::Path::new(&plugin);
     // git 位址（REQ-125）以 repo 名稱為外掛名稱、位址為來源；其餘解析 plugin[@marketplace] 規格

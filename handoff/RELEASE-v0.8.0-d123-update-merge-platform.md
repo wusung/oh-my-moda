@@ -42,3 +42,5 @@ AC-072-01～11：更新後新檔可執行、`.prev` 可執行；rc 可更新到�
 挑回 v0.9.0-rc.6、v0.10.0-rc.1 經 `git merge-tree` 檢查無衝突；v0.8.0 會在 `update.rs` 的 2 行 TLS 衝突，由 rel-triage 合入後處理。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #628 b52b36ea99774400e1d29a926504bb418d5dd4d8（pr_merge.py）

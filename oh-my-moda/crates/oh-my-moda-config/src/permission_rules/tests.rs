@@ -583,7 +583,7 @@ fn mcp_rule_matches_whole_tool_level() {
 #[test]
 fn evaluate_mcp_rules_priority_deny_over_ask_over_allow() {
     let tool_args = serde_json::json!({"repo": "acme-org"});
-    let allow = vec!["mcp__github__create_pull_request(repo:*)".to_string()];
+    let allow = vec!["mcp__github__create_pull_request".to_string()];
     let ask = vec!["mcp__github__create_pull_request(repo:ac*)".to_string()];
     let deny = vec!["mcp__github__create_pull_request(repo:acme*)".to_string()];
     // deny 優先
@@ -601,7 +601,7 @@ fn evaluate_mcp_rules_priority_deny_over_ask_over_allow() {
     let tool_args3 = serde_json::json!({"repo": "other-org"});
     assert_eq!(
         evaluate_mcp_rules(&allow, &[], &[], "github", "create_pull_request", &tool_args3),
-        RuleDecision::Allow("mcp__github__create_pull_request(repo:*)".to_string())
+        RuleDecision::Allow("mcp__github__create_pull_request".to_string())
     );
     // 無命中
     assert_eq!(
