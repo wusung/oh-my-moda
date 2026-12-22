@@ -1,0 +1,32 @@
+# qa 接續工作彙整（2026-12-23）
+
+**Task ID:** SA-173、SA-089、SA-305（只改驗收腳本與紀錄，不改產品碼）
+**From:** lead
+**To:** qa
+**Priority:** High
+
+**Background：** 前一個 qa tab 已關閉，三張單的剩餘項目沒有人執行。本單只列順序與前提，內容以各原單為準：
+- /home/ubuntu/Workspace/oh-my-moda/handoff/SA173-D163-findings-pm.md
+- /home/ubuntu/Workspace/oh-my-moda/handoff/V080RC20-D-164-D-165-accept-qa.md
+- /home/ubuntu/Workspace/oh-my-moda/handoff/SA-305-acceptance-scripts-qa.md
+
+D-164、D-165 三條線都已由 PM 判定 PASS，不必再測。
+
+## Tasks（依序）
+
+1. **SA-173 腳本（現在開始）：** 做 SA173-D163-findings-pm.md 文末「給 qa」的四項。D-163 修正後的執行檔取自 PR #661 的 CI 產物；main 尚未含 #661。
+2. **解除 SA-089 略過（整輪回歸結束後）：** 依 V080RC20 單最後的「qa 後續」。先確認 `SA-089.sh` 不會動到真實 `~/.claude.json`，並在假 HOME 單獨跑一次；沒有隔離就先修腳本。確認後才改 `.regress-skip` 的 SA-089 行與 `scripts/tests/test_regress_home_guard.py` 的 `test_repo_skip_list_has_sa089`，並跑該測試檔。
+3. **SA-305 真實模型補跑（等 rel-triage 通知空檔）：** 依 SA-305 單的「判定門檻」與 `SA305_PREV` 做法，13a、13b 各湊滿 10 個有結果的 session，14a、14b 各至少成功一次。沒有通知前不要連真實模型。
+
+`SA-255.sh` 的 1a、1b 已在 `17ddae201` 依 AC-249-01 修訂版改寫，不必再做。
+
+## Constraints
+
+- v0.8.0 整輪回歸仍在執行，正在讀 `oh-my-moda/tests/acceptance/`。結束前（`pgrep -f scripts/regress-acceptance.sh` 沒有輸出）不要改該目錄的檔案；第 1 項先在沙盒副本改寫與測試，結束後再搬回並提交。
+- 同一時間最多跑一支測試。
+- 只用假 HOME、沙盒與假金鑰；不在真實 HOME 執行 `ommd purge`；執行 ommd 前先設 `OMMD_TMPDIR=/dev/null`，除非腳本要測 scratchpad。
+- 發現產品缺陷寫在 Reply，不自行修。
+
+**Done when:** 第 1、2 項有逐項 PASS／FAIL／SKIP 數、執行檔版本、log 路徑與 commit；第 3 項有結果，或寫明仍在等待。
+
+## Reply

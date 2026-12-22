@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 use serde_json::Value;
 
 use crate::managed_path::{is_absent, managed_settings_path};
+use crate::permission::resolve::resolve_path;
 use crate::permission::{normalize_path, path_within};
 
 /// 兩個 block 鍵的有效狀態（any-true-wins：任一層 true 即生效，FR-172-02）。
@@ -236,24 +237,12 @@ fn settings_files(cwd: &Path, home: Option<&Path>) -> Vec<PathBuf> {
     out
 }
 
-/// 解析目標路徑為盡可能正規化的絕對路徑（canonicalize，解析 symlink 與 `..`）。
-/// 無法正規化時回傳 `None`（caller 應 fail-closed 拒絕，FR-172-14）。
+/// 解析目標路徑為正規化的絕對路徑（展開 symlink〔含懸空連結，D-134〕與 `..`）。
+/// 無法解析，或目標與其上層目錄都不存在時回傳 `None`（caller 應 fail-closed 拒絕，FR-172-14）。
 fn resolve_target(path: &Path, cwd: &Path) -> Option<PathBuf> {
-    let abs = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        cwd.join(path)
-    };
-    if abs.exists() {
-        return abs.canonicalize().ok();
-    }
-    if let Some(parent) = abs.parent() {
-        if parent.exists() {
-            let pc = parent.canonicalize().ok()?;
-            return Some(pc.join(abs.file_name()?));
-        }
-    }
-    None
+    let present = |p: &Path| p.exists() || p.parent().is_some_and(Path::exists);
+    let resolved = resolve_path(path, cwd)?;
+    (present(&cwd.join(path)) && present(&resolved)).then_some(resolved)
 }
 
 /// 路徑是否位於任一 working directory 內（元件邊界，`/work/proj2` 不屬於 `/work/proj`）。

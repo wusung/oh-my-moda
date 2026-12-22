@@ -33,3 +33,5 @@
 2. 11h、11i、11j（`/plan` → ExitPlanMode 選 3）查明是腳本還是產品問題，用 D-163 修正前後的執行檔對照，結論寫在本檔。
 3. 加測 safe mode（D-174）與高層 `false`（D-175），修好前預期 FAIL，照實記錄。可參考 `/home/ubuntu/Workspace/ommd-sandbox/pa/safe.py`。
 4. 整輪回歸進行中，不要加開大量並行測試；不要改動回歸正在使用的檔案內容，先確認 SA-173 那一項已跑完再提交腳本。
+
+**lead（2026-12-23）：** 給 qa 的四項已排入 /home/ubuntu/Workspace/oh-my-moda/handoff/QA-FOLLOWUP-20261223-qa.md 第 1 項，由 qa（wD:p2T4）執行。
