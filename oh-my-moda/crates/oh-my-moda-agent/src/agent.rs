@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, TodoWrite};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
@@ -122,6 +122,7 @@ fn get_ommd_default_tools(
     tools.push(Arc::new(GrepTool::new()));
     tools.push(Arc::new(WebFetchTool::new()));
     tools.push(Arc::new(TodoWrite::new()));
+    tools.push(Arc::new(SkillTool::new()));
     // Worktree tools (REQ-189)
     tools.push(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))));
     tools.push(Arc::new(ExitWorktreeTool::new()));
@@ -168,6 +169,7 @@ fn get_tools_by_names(
             "list_subagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
             "terminate_subagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
             "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
+            "skill" => Some(Arc::new(SkillTool::new())),
             "todowrite" => Some(Arc::new(TodoWrite::new())),
             _ => None,
         };
@@ -300,6 +302,7 @@ impl Agent {
                             "list_subagents".to_string(),
                             "terminate_subagent".to_string(),
                             "sendmessage".to_string(),
+                            "skill".to_string(),
                         ],
                         shared_manager.clone(),
                         agent.settings.clone(),
@@ -488,6 +491,7 @@ impl Agent {
         let mut exec_agent = Agent::new(model, Arc::new(settings));
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
+        exec_agent.inherit_skills(self.tools.contains_key("Skill").then(|| self.loaded_plugins.clone()));
         exec_agent
     }
 
@@ -595,7 +599,7 @@ impl Agent {
         let system_prompt = self.system_prompt_parts(&scratchpad);
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model_shared_with_subagents(),
-            self.tools.clone(),
+            self.tools_for_run(),
             self.settings.clone(),
             system_prompt
         );
