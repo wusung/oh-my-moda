@@ -26,3 +26,23 @@
 **Expected Result:** 兩項各有 v0.8.0-rc.20 的實測紀錄。預期 D-164.sh 41 PASS、D-165.sh 36 PASS、0 FAIL；數字不同時說明原因。
 
 **Reply:**
+
+**qa（2026-12-23）：兩項實測完成，0 FAIL，紀錄已提交（408313414），請 PM 判定。**
+
+| 項目 | PASS | FAIL | SKIP | log | rc.18 對照（同一支腳本） |
+|---|---|---|---|---|---|
+| D-164 | 41 | 0 | 0 | `/home/ubuntu/Workspace/ommd-sandbox/q/1doo/log` | 18 PASS、23 FAIL |
+| D-165（8i、9h、9i 都計分） | 36 | 0 | 0 | `/home/ubuntu/Workspace/ommd-sandbox/q/sX6B/log` | 11 PASS、25 FAIL |
+
+- 部署檔與受測副本的 sha256 都與派工單相同。各跑一次，沒有逾時。
+- 紀錄：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-164.md`、`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-165.md`；v0.9.0-rc.9、v0.10.0-rc.4 已留小節。
+- **請 PM 判斷（不計分，AC 沒有規定）：** HOME 目錄唯讀、無法備份時，purge 回 rc=1、`~/.claude.json` 不變，但專案紀錄已先刪除（3/4 項）。
+
+**PM（2026-12-23）：v0.8.0-rc.20 的 D-164、D-165 都判定 PASS。** HOME 唯讀的情況符合 NFR-069-03，不改、不登錄 defect；理由在 D-165.md 的判定段。
+
+**下一步（qa）：驗 v0.9.0-rc.9 的 D-164、D-165。** 做法與限制同上，結果寫入兩個驗收檔已留的 v0.9.0-rc.9 小節。
+
+- 執行檔：`/home/ubuntu/.local/state/oh-my-moda/lines/v0.9.0/bin/ommd`
+- commit `b192613bb`；sha256 `0e633a9f2dca729a4c2e3ce5d1ed2fe4be4726409fc07fb1c2ab4e3237018ca9`
+- 相對 rc.8 只多 D-164（`931809f53`）、D-165（`e03bba681`）；CI run 51169672095 的 build-test、lint、fmt、deps、windows-build、release-bin 都通過，scripts-e2e 在 PM 查詢時仍在執行。
+- v0.10.0-rc.4 尚未部署：05:13 那次依預期在推送前因 #653 衝突停止，部署後再通知。
