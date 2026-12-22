@@ -9,6 +9,7 @@ mod d009_manual_reason;
 mod debug_tools;
 mod empty_response;
 mod max_turns;
+mod mcp_alias;
 mod merge_args;
 mod prompt_answer;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
@@ -27,7 +28,7 @@ use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
 use crate::loop_helpers::main_tool_arg;
-use crate::classifier::{ClassifierDecision, classifier_model_from_env};
+use crate::classifier::{ClassifierDecision, classifier_model_from_env, classifier_model_from_settings_file};
 /// Check if we should show permission notifications (NOT in auto/accept/dontAsk mode).
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
     matches!(mode, PermissionMode::Manual) ||
@@ -352,14 +353,8 @@ impl AgenticLoop {
         }
         tool_definitions
     }
-    /// 把助手訊息的工具呼叫陣列寫入訊息清單與歷史紀錄（run 與 run_streaming 共用）。
     fn record_assistant_tool_calls(&mut self, messages: &mut Vec<Generation>, generation: &Generation) {
-        messages.push(Generation {
-            usage: None,
-            text: generation.text.clone(),
-            tool_calls: generation.tool_calls.clone(),
-        });
-        self.record_assistant(generation);
+        self.record_assistant(&mcp_alias::rename_mcp_history_calls(messages, generation));
     }
     /// Append an entry to the session history file (if recording is enabled).
     fn record_history(&self, entry: crate::history::HistoryEntry) {
@@ -456,9 +451,11 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::Allow => {
                 // Auto mode：放行前必須經過權限分類器（REQ-180）。
                 if matches!(mode, PermissionMode::Auto) {
+                    // FR-180-03：shell 環境變數 ＞ settings `env` 區塊；未設時依 FR-180-02 主模型。
+                    let classifier_model = classifier_model_from_env().or_else(classifier_model_from_settings_file);
                     return match crate::classifier::classifier_gate(
                         settings,
-                        classifier_model_from_env().as_deref(),
+                        classifier_model.as_deref(),
                         tool_name,
                         tool_args,
                         &self.session_id,
@@ -506,7 +503,6 @@ impl AgenticLoop {
         if render_tool_events {
             crate::tool_render::render_tool_call(&tool_call.name, &tool_call.args);
         }
-
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
         let mut updated_input: Option<Value> = None; // REQ-043：prompt tool 的 updatedInput
         match self.permission_gate(&tool_call.name, &tool_call.args).await {
@@ -663,7 +659,6 @@ impl AgenticLoop {
                     tool_calls.push(json!(tc));
                 }
                 assistant_message.insert("tool_calls".to_string(), json!(tool_calls));
-
                 openai_messages.push(json!(assistant_message));
             } else {
                 // Check if this is a tool result message with prefix

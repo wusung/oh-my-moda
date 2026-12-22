@@ -136,7 +136,7 @@ fn gate_is_deny(g: ToolPermission) -> bool {
 fn loop_with_mode(mode: PermissionMode) -> AgenticLoop {
     let tools = HashMap::new();
     let mut settings = Settings::default();
-    settings.permissions.mode = mode;
+    settings.permissions.mode = mode; settings.model.endpoint = "http://127.0.0.1:9".to_string(); // 分類器端點指向關閉的本機埠
     let settings = Arc::new(settings);
     let mock_model = MockModel {
         responses: vec![Generation {
