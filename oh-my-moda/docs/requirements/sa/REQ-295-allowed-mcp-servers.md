@@ -1,6 +1,6 @@
 # REQ-295：MCP 伺服器白名單（`allowedMcpServers`、`allowManagedMcpServersOnly`）
 
-**狀態：** 草案（2026-12-22，SA；官方文件巡檢，changelog 已比對至 v2.1.355）。
+**狀態：** 已採用（PM 2026-12-22，SA-316）。ommd 自訂值已核准。
 
 # 功能說明
 
@@ -37,7 +37,7 @@
 
 - FR-295-01：支援 `allowedMcpServers`。項目格式依 REQ-115 FR-115-08，另限制 `serverName` 只能含英數字、`-`、`_`。
 - FR-295-02：未設定時不限制；任一有效來源設定了白名單（包含空陣列）就啟用檢查，各來源的項目取聯集。
-- FR-295-03：managed 設定 `allowManagedMcpServersOnly: true` 時，忽略其他層的 `allowedMcpServers`。該鍵寫在非 managed 層時不生效，並在 debug log 記錄。managed 只設此鍵而沒有白名單時，視為未設定白名單（官方未載明，ommd 自訂）。
+- FR-295-03：managed 設定 `allowManagedMcpServersOnly: true` 時，忽略其他層的 `allowedMcpServers`。該鍵寫在非 managed 層時不生效，並在 debug log 記錄。managed 只設此鍵而沒有白名單時，視為未設定白名單，並在 debug log 註明目前不限制伺服器（官方未載明，ommd 自訂）。
 - FR-295-04：先檢查黑名單，再檢查白名單，兩者都通過才載入。
 - FR-295-05：依伺服器類型比對，規則如上表。`serverUrl`、`serverCommand` 的比對依 REQ-115 FR-115-09～11。
 - FR-295-06：變數展開依 REQ-115 FR-115-12 的釘選環境，但不從其他設定檔補值。變數沒有值也沒有預設值，或展開後改變 URL 的 scheme、host、path 範圍時，忽略該項目。白名單因此沒有有效項目時，仍視為已設定，也就是全部封鎖。
@@ -60,7 +60,7 @@
 - AC-295-02：只有 `{"serverCommand": ["sh", "a.sh"]}` → 該命令載入；多一個參數的封鎖；HTTP 伺服器封鎖。
 - AC-295-03：白名單含一筆 `serverCommand` 與 `{"serverName": "x"}`，名為 `x` 但命令不同的 stdio 伺服器 → 封鎖；名為 `x` 的 HTTP 伺服器 → 載入。
 - AC-295-04：同一伺服器同時符合白名單與黑名單 → 封鎖。
-- AC-295-05：使用者層列 A、managed 列 B → 兩者都載入。managed 加上 `allowManagedMcpServersOnly: true` → 只有 B 載入。該鍵改放使用者層 → 兩者都載入。
+- AC-295-05：使用者層列 A、managed 列 B → 兩者都載入。managed 加上 `allowManagedMcpServersOnly: true` → 只有 B 載入。該鍵改放使用者層 → 兩者都載入。managed 只設該鍵、沒有白名單 → 兩者都載入，debug log 註明目前不限制伺服器。
 - AC-295-06：以 `--mcp-config` 加 `--strict-mcp-config` 指定不在白名單的伺服器 → 封鎖。
 - AC-295-07：`{"serverUrl": "https://${H}/*"}`，啟動環境沒有 `H`，專案設定的 `env` 有 `H` → 項目被忽略，伺服器封鎖。
 - AC-295-08：`ommd mcp add` 加入不在白名單的伺服器 → 結束碼 1，設定檔不變。
@@ -69,12 +69,13 @@
 
 # 相依
 
-- REQ-115（格式與比對規則；D-094）、REQ-066（`mcp` 子命令）、REQ-052（strict）、REQ-287（工具註冊）、REQ-293（資料夾信任）。
+- REQ-115（格式與比對規則；D-094 已在 main）、REQ-066（`mcp` 子命令）、REQ-052（strict）、REQ-287（工具註冊）、REQ-293（資料夾信任）。
+- 尚未完成的前置條件只有 D-114（FR-295-11 需要）。
 - `managedMcpServers`、`managed-mcp.json` 與 claude.ai connector 不在本 REQ 範圍。
 
 # 建議里程碑
 
-開放線，Medium。放在 D-094、D-114 之後。
+開放線，Medium。放在 D-114 之後。
 
 # 開放問題
 
@@ -83,3 +84,4 @@
 # 變更紀錄
 
 - 2026-12-22：初版（SA）。
+- 2026-12-22：PM 採用。FR-295-03 補 debug log；前置條件更新為只剩 D-114。
