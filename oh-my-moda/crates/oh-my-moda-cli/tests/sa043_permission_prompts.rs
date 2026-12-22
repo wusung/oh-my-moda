@@ -20,7 +20,9 @@ fn mock(responses: Vec<String>) -> (u16, Arc<Mutex<Vec<String>>>) {
     let bodies = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&bodies);
     std::thread::spawn(move || {
-        for (idx, stream) in listener.incoming().take(8).enumerate() {
+        // 只有非 GET 請求才取用下一個腳本回覆（GET /v1/models 不佔槽位）。
+        let mut responses = responses.into_iter();
+        for stream in listener.incoming().take(8) {
             let Ok(mut stream) = stream else { break };
             let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
             let mut buf = Vec::new();
@@ -54,7 +56,7 @@ fn mock(responses: Vec<String>) -> (u16, Arc<Mutex<Vec<String>>>) {
                 let _ = stream.flush();
                 continue;
             }
-            let body = responses.get(idx).cloned().unwrap_or_else(|| text_response("(exhausted)"));
+            let body = responses.next().unwrap_or_else(|| text_response("(exhausted)"));
             let resp = format!(
                 "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
                 body.len()
