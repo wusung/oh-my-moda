@@ -7,7 +7,9 @@
 //! - `read_timeout`：閒置逾時，兩次讀取之間（含等待回應標頭）沒有資料才逾時，
 //!   保留 80ddbf6ef 的目的（後端卡住時不無限等待），但不切斷持續輸出的回應。
 
+use crate::error::{TransportError, TransportKind};
 use reqwest::Client;
+use serde_json::Value;
 use std::time::Duration;
 
 /// 連線逾時預設值（秒）：本機／內網端點正常連線遠低於此值。
@@ -62,8 +64,8 @@ impl ClientTimeouts {
     /// 不只顯示最外層的泛用連線錯誤。
     /// `action` 例：`request to`、`failed to read stream from`。
     pub fn describe(&self, action: &str, host: &str, e: &reqwest::Error) -> anyhow::Error {
-        if e.is_timeout() && e.is_connect() {
-            anyhow::anyhow!(
+        let message = if e.is_timeout() && e.is_connect() {
+            format!(
                 "{} {} failed: connect timeout after {}s ({}): {}",
                 action,
                 host,
@@ -72,7 +74,7 @@ impl ClientTimeouts {
                 error_chain(e)
             )
         } else if e.is_timeout() {
-            anyhow::anyhow!(
+            format!(
                 "{} {} failed: read timeout, no data for {}s ({}): {}",
                 action,
                 host,
@@ -81,17 +83,16 @@ impl ClientTimeouts {
                 error_chain(e)
             )
         } else {
-            anyhow::anyhow!("{} {} failed: {}", action, host, error_chain(e))
-        }
+            format!("{} {} failed: {}", action, host, error_chain(e))
+        };
+        anyhow::Error::new(TransportError { kind: TransportKind::of(e), message })
     }
 
-    /// 讀取／解析非串流回應本體失敗：逾時沿用 [`Self::describe`]，其他視為解析錯誤。
-    pub fn describe_body(&self, host: &str, e: &reqwest::Error) -> anyhow::Error {
-        if e.is_timeout() {
-            self.describe("response read from", host, e)
-        } else {
-            anyhow::anyhow!("failed to parse response from {}: {}", host, e)
-        }
+    /// 讀完非串流回應本體並解析 JSON。讀取失敗（逾時、中斷）沿用 [`Self::describe`]（可重試）；
+    /// 本體完整但不是合法 JSON 屬解析錯誤（不重試，D-106）。
+    pub(crate) async fn read_json(&self, host: &str, response: reqwest::Response) -> Result<Value, anyhow::Error> {
+        let body = response.bytes().await.map_err(|e| self.describe("response read from", host, &e))?;
+        serde_json::from_slice(&body).map_err(|e| anyhow::anyhow!("failed to parse response from {}: {}", host, e))
     }
 }
 
