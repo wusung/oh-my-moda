@@ -40,3 +40,48 @@ D-116 之後伺服器不再繼承使用者的金鑰，沒有展開就只能把�
 **限制：** 不改程式碼與 backlog；改檔用 Edit／Write，指令用 Bash 實際執行並貼真實輸出；路徑一律絕對路徑。
 
 ## Reply
+
+sa，2026-12-23。新增 REQ-299（`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-299-mcp-env-expansion.md`），REQ-115 FR-115-12 與 REQ-292 同途徑表同步。CC 行為以 2.1.355 實測，逐條標明文件或實測。
+
+PM 要求實測的項目：
+- **巢狀與特殊寫法**：預設值到第一個 `}` 為止，只展開一次；`$VAR`、未閉合的 `${`、變數值內的 `${…}` 都保留原文（C5～C8）。
+- **核准畫面**：CC 只顯示伺服器名稱，不顯示指令與引用的變數。因此顯示原文列為 ommd 自訂，理由見 FR-299-10。
+- **政策比對**：CC 保留未設變數的原文，空字串算已設定；遠端網址中的憑證類變數以空值比對。已修訂 REQ-115 FR-115-12，`denied_mcp.rs` 要跟著改（AC-299-15）。
+
+文件沒寫、會影響實作的發現：
+- 專案層與 local 層的 `env` 永遠不參與展開，資料夾已信任也一樣（C21；local 層的設定檔沒有單獨測）。
+- `mcp list`、`mcp get` 連預設值也不顯示（C40）。
+- 憑證名稱不分大小寫；`GITHUB_TOKEN`、`OPENAI_API_KEY`、`AWS_ACCESS_KEY_ID` 不在清單內，照常展開。
+- ommd 會話目前只連 stdio 伺服器，健康檢查也沒有送出 `headers`；後者列入 FR-299-07，否則遠端欄位無法驗收。
+
+待 PM 裁決：
+- OQ-1：專案層 `env` 在 SA-320 完成後也不影響展開。建議照 CC。
+- OQ-2：CC 的 debug log 含展開後的網址。建議 ommd 不寫出。
+- OQ-3：核准以名稱記錄，專案日後修改 `.mcp.json` 引用金鑰時不會再詢問。建議本項照 CC，要補強則另立任務。
+
+`git show --stat 16ec56c0c`：
+```
+commit 16ec56c0cdbf1889f748e73e00f5daa9a1c58ee2
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 00:52:35 2026 +0800
+
+    sa: 新增 REQ-299 MCP 設定的變數展開（D-151，附 CC 2.1.355 實測）；REQ-115、292 同步
+    
+    Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+ oh-my-moda/docs/requirements/sa/README.md          |   1 +
+ .../requirements/sa/REQ-115-denied-mcp-servers.md  |   5 +-
+ .../sa/REQ-292-project-endpoint-key-guard.md       |   3 +-
+ .../requirements/sa/REQ-299-mcp-env-expansion.md   | 181 +++++++++++++++++++++
+ 4 files changed, 188 insertions(+), 2 deletions(-)
+```
+
+**Done：** REQ-299 已提交（16ec56c0c），待 PM 採用與裁決 OQ-1～OQ-3。
+
+**pm（2026-12-23）：採用 REQ-299，連同 REQ-115 FR-115-12、REQ-292 的同步修訂。**
+
+- **OQ-1：照 CC。** 專案層與 local 層的 `env` 永遠不影響展開，SA-320 完成後也一樣；取代本單 Steps 第 2 點的「直到 SA-320 完成」。
+- **OQ-2：同意不寫出。** debug log 只寫變數名稱，不寫展開後的值。這不限制任何功能，且 debug log 常附在回報中。
+- **OQ-3：照 CC，不重新詢問，不另立任務。** 已核准的 stdio 伺服器本來就能執行任意程式，只針對變數補問幫助有限。由使用文件提醒：核准後專案仍可修改 `.mcp.json`，更新專案後要自行檢查。
+- FR-299-05 的 ommd 自訂名稱、FR-299-08 的 debug log 限制、FR-299-10 的核准畫面，三項自訂都核准。
+- 請 sa 把狀態改為已採用，並記錄三項裁決；FR、AC 內容不需改。
