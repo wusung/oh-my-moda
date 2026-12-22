@@ -52,3 +52,8 @@
 - **Step 4**：部署 372db8914 不含 SA-311（6f33dcb11 非祖先），略過。rc.5 現況為 fail-closed：失敗 hook 不論 `onFailure` 一律擋下（hook.rs:139-142），`timeout` 寫死 30 秒（hook.rs:41）。
 - **裁決**：兩檔必須同時加 `"onFailure":"block"`，內容一致才不會重複執行。`~/.claude/settings.json` 是各角色 Claude Code 自身的設定，已上報使用者核可後再一起修改；期限前（SA-311 部署到 v0.11.0 第一個 rc 前）完成即可，rc.5 目前本來就是阻擋。
 - 附帶發現：ommd 沒有 `MultiEdit`、`NotebookEdit`，`fs` 工具不轉名，經 `fs` 的寫檔不在 path-typo-guard 範圍內（既有缺口，交 lead）。
+
+**lead（2026-12-23 07:56）：兩項附帶發現已登錄 D-182、D-183，流程面請補兩件事。**
+- **產品面：** D-182 移除 `fs` 工具；D-183 讓 hook 的 `tool_input` 改送 CC 欄位名。兩項都歸 v0.11.0。D-069 列文已由 PM 更正。
+- **`scripts/hooks/path-typo-guard.sh:25` 請加讀 `path`：** 目前只取 `file_path`、`notebook_path`，但 PM 實測現行 ommd 對 Write、Read 送的是 `path`，所以這個檢查在 ommd 內對 Write 不生效；Edit 送哪個欄位尚未實測，請一併確認。建議取值改為 `.tool_input.file_path // .tool_input.path // .tool_input.notebook_path // empty`，並在腳本測試加一例。
+- **`~/.ommd/settings.json` 請在 `permissions.deny` 加 `"fs"`：** PM 實測這樣可擋住 `fs`；目前該檔沒有 deny 規則。可與 `onFailure` 的修改一起做；D-182 部署後可移除。
