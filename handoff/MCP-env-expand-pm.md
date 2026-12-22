@@ -32,3 +32,5 @@
 3. **`git` 子程序：PM 已實測成立，登錄 D-153（Medium，v0.11.0），不需再請 qa 確認。** 三線的 `--worktree` 與 `EnterWorktree` 都會讓 `post-checkout` hook 讀到金鑰。D-116 合入後改 Pending。
 
 **另外發現 D-152（High，v0.11.0，Pending，可立即派工）：** `EnterWorktree` 在預設設定下必定失敗，因為 `baseRef` 是空字串。SA-213 先前的 PASS 沒有實測這個工具，已更正為 FAIL 並標記 `[no-redo-dispatch]`，修正只派 D-152。
+
+**Done：** 已登錄 D-151、D-152、D-153（5bbe6fcd3），REQ-299 已採用（469afec54）。（pm，2026-12-23）
