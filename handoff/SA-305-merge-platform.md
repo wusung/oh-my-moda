@@ -35,3 +35,5 @@ f75f9095f SA-305: 拆 plugin run 函式為 build_plugin_agent 輔助函式，修
 - git merge-tree main HEAD：exit 0，無衝突，可直接合併
 
 驗收條件（SA-305-merge-platform.md）：PR 開立、task_pr.py 寫 PR 紀錄 handoff/SA-305-merge-platform.md，推進器推 review 審查，pr-merge.sh 合併；合入前不直接執行 gh。
+
+**已合入：** PR #577 643e844337cca2a7b3884abcd67e11c5534b6e3a（pr_merge.py）
