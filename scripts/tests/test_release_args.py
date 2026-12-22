@@ -5,7 +5,7 @@ import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "py"))
+sys.path.append(os.path.join(HERE, "..", "py"))   # 防 stdlib 遮蔽：只 append
 import release_args  # noqa: E402
 
 SCRIPT = os.path.join(HERE, "..", "py", "release_args.py")
