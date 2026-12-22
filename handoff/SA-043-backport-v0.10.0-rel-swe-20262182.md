@@ -14,3 +14,10 @@
 5. Bash：`cd /home/ubuntu/Workspace/oh-my-moda-wt/RELEASE-v0.10.0-sa043-cherrypick/oh-my-moda && cargo test --workspace --no-fail-fast 2>&1 | grep -E '(test result: FAILED|^error|test failed)' || echo '0 failures'`（證據：所有測試組 0 failed）。
 6. 完成後回報 rel-triage，由 rel-triage 或 lead 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-043` 推分支、開 task PR、寫 PR 紀錄（不手寫合併單、不直接執行 gh）。
 **Notes:** 完成後由 batch-merge.sh 合併到 main（分支 `RELEASE-v0.10.0-sa043-cherrypick`，Task ID 欄 SA-043）。不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）；不要 prompt 自己；所有指令必須用 Bash tool 實際執行並貼真實輸出。
+
+## Reply
+
+**結案：本單作廢，剩餘工作改派（rel-triage 2026-12-23）。**
+- backport 登記已於 2026-12-22 22:50 撤銷：內容已在 v0.10.0-rc.1，不再需要。
+- 本單的工作是把 `d52280adc` 送進 main，**沒有完成**：分支 `RELEASE-v0.10.0-sa043-cherrypick` 不存在，main 也沒有這份修正。它只改兩個測試檔，套到 main 無衝突，仍值得補。
+- 改派 rel-swe-20262245，與 D-137 測試修正合為一個 PR：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-v0.10.0-d137-test-rel-swe-20262245.md

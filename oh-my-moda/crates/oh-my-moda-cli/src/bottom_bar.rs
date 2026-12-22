@@ -41,8 +41,6 @@ struct Bar {
     progress: Option<progress::Progress>,
     /// 提示期間（y/n、選單）暫停重繪。
     paused: bool,
-    /// 提示期間收起的打字內容。
-    draft: Vec<u8>,
     /// 逐行輸出模式：讀到輸入後要補印的狀態列。
     legacy_status: Option<String>,
 }
@@ -57,7 +55,7 @@ impl Bar {
             mode: String::new(),
             draw_caret: false,
         };
-        Self { content, drawn: None, size: (0, 0), progress: None, paused: false, draft: Vec::new(), legacy_status: None }
+        Self { content, drawn: None, size: (0, 0), progress: None, paused: false, legacy_status: None }
     }
 
     /// 依目前內容更新畫面：必要時（首次、縮放、Ctrl+Z 後）重設捲動區域，否則只重畫有變的列。
@@ -158,16 +156,6 @@ impl Bar {
             }
         }
         self.drawn = None;
-    }
-
-    /// 提示結束（或 turn 結束時提示仍未歸還）：放回收起的字，恢復重繪。未暫停時不動作。
-    fn resume(&mut self) {
-        if !std::mem::replace(&mut self.paused, false) {
-            return;
-        }
-        let typed_later = stdin_gate::take_pending_bytes();
-        stdin_gate::push_pending(&std::mem::take(&mut self.draft));
-        stdin_gate::push_pending(&typed_later);
     }
 
     /// 游標移到輸入列（對話區游標存入 DECSC）。
@@ -364,7 +352,7 @@ impl Drop for Turn {
         BUSY.store(false, Ordering::SeqCst);
         oh_my_moda_agent::set_model_progress_in_ui(false);
         let mut b = bar();
-        b.resume();
+        b.paused = false; // 提示可能仍未歸還
         b.progress = None;
         b.content.progress.clear();
         b.content.draw_caret = false;
@@ -405,7 +393,7 @@ pub fn sync_echo() {
 }
 
 /// y/n 提示與選單開始（`true`）／結束（`false`）：turn 期間暫停底部區，把終端交給提示。
-/// 打到一半的字先收起，不會被當成答案，結束後放回。turn 中縮到放不下時同樣適用。
+/// 打到一半的字由 `stdin_gate` 移到保留區，不會被當成答案，結束後照常顯示。turn 中縮到放不下時同樣適用。
 fn on_prompt(waiting: bool) {
     let busy = BUSY.load(Ordering::SeqCst);
     if waiting {
@@ -416,14 +404,12 @@ fn on_prompt(waiting: bool) {
         let stdin = io::stdin().lock();
         let mut b = bar();
         b.paused = true;
-        b.draft = stdin_gate::take_pending_bytes();
         term::set_echo(true);
         emit("\x1b[?25h");
         drop(stdin);
     } else {
-        // 提示可能比 turn 晚結束：是否還原只看 `paused`，不看 `BUSY`。
         let mut b = bar();
-        b.resume();
+        b.paused = false;
         if busy && active() {
             emit("\x1b[?25l");
         }
