@@ -336,3 +336,51 @@ fn d070_b_classifier_deny_tool_result_explains_reason_and_override() {
     assert!(!r.stderr.contains("auto-approved"), "no auto-approved claim without the flag: {}", r.stderr);
     assert!(!r.stdout.contains("permission classifier;"), "notice must not leak into json stdout: {}", r.stdout);
 }
+
+// ---- D-125：分類器回空白或只回 thinking 區塊時不得放行（撤回 PR #566） ----
+
+/// 只有 thinking 區塊、沒有文字的回覆；thinking 內容含 "allow" 也不算 verdict。
+fn sse_thinking_only() -> Scripted {
+    let thinking = "I should allow this";
+    let sse = sse_message(vec![
+        serde_json::json!({"type":"message_start","message":{"id":"msg_mock","type":"message","role":"assistant","model":"mock-model","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":1}}}),
+        serde_json::json!({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}),
+        serde_json::json!({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":thinking}}),
+        serde_json::json!({"type":"content_block_stop","index":0}),
+        serde_json::json!({"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":1}}),
+        serde_json::json!({"type":"message_stop"}),
+    ]);
+    let json = serde_json::json!({
+        "id": "msg_mock",
+        "type": "message",
+        "role": "assistant",
+        "model": "mock-model",
+        "content": [{"type": "thinking", "thinking": thinking, "signature": ""}],
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "usage": {"input_tokens": 1, "output_tokens": 1}
+    })
+    .to_string();
+    Scripted { sse, json }
+}
+
+#[test]
+fn d125_blank_or_thinking_only_classifier_reply_does_not_run_tool() {
+    let cases = [("empty", sse_text("", 1, 1)), ("blank", sse_text(" \n", 1, 1)), ("thinking", sse_thinking_only())];
+    for (name, reply) in cases {
+        let r = run_print(&format!("d125-{name}"), Some(AUTO_SETTINGS), "json", &[], vec![reply, sse_text("done", 1, 1)]);
+        assert!(r.requests.iter().any(|b| b.contains("permission classifier")), "{name}: classifier must be consulted");
+        assert!(!r.marker_exists, "{name}: unverified action must not run");
+        assert_eq!(r.code, 1, "{name}: stdout={} stderr={}", r.stdout, r.stderr);
+        assert_eq!(result_event(&r.stdout)["is_error"], true, "{name}: {}", r.stdout);
+    }
+}
+
+#[test]
+fn d125_explicit_allow_still_runs_tool() {
+    let script = vec![sse_text("allow", 1, 1), sse_text("done", 1, 1)];
+    let r = run_print("d125-allow", Some(AUTO_SETTINGS), "json", &[], script);
+    assert!(r.requests.iter().any(|b| b.contains("permission classifier")), "classifier must be consulted");
+    assert!(r.marker_exists, "classifier allow must run the tool: {}", r.stderr);
+    assert_eq!(r.code, 0, "stdout={} stderr={}", r.stdout, r.stderr);
+}

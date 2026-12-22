@@ -10,6 +10,7 @@ mod debug_tools;
 mod empty_response;
 mod max_turns;
 mod mcp_alias;
+mod mcp_refresh;
 mod merge_args;
 mod pre_tool_hook;
 mod prompt_answer;
@@ -29,7 +30,6 @@ use oh_my_moda_hooks::{Hooks, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
 use crate::loop_helpers::main_tool_arg;
-use crate::classifier::{classifier_model_from_env, classifier_model_from_settings_file};
 /// Check if we should show permission notifications (NOT in auto/accept/dontAsk mode).
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
     matches!(mode, PermissionMode::Manual) ||
@@ -185,6 +185,8 @@ pub struct AgenticLoop {
     pub model: Arc<dyn Model>,
     /// The tools available to the agent, mapped by name.
     pub tools: HashMap<String, Arc<dyn Tool>>,
+    /// MCP servers whose tool lists may change during the session.
+    pub mcp: Option<Arc<crate::tool::McpSession>>,
     /// Pending tool call IDs from the last assistant message, to be matched with tool result messages.
     pending_tool_call_ids: Vec<String>,
     /// Application settings
@@ -243,6 +245,7 @@ impl AgenticLoop {
         Self {
             model,
             tools,
+            mcp: None,
             settings,
             plan_mode,
             pending_tool_call_ids: Vec::new(),
@@ -393,7 +396,7 @@ impl AgenticLoop {
             tool_args,
             &cwd,
             if tool_name == "mcp" || tool_name.starts_with("mcp__") {
-                mcp_permission::mcp_rule_decision(tool_name, tool_args, settings)
+                mcp_permission::mcp_rule_decision(tool_name, tool_args, settings, self.tools.get(tool_name))
             } else {
                 oh_my_moda_config::permission_rules::evaluate_rules(
                     &settings.permissions.allow,
@@ -441,12 +444,11 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::Allow => {
                 // Auto mode：放行前經權限分類器（REQ-180）；明示 --permission-prompts auto 不走分類器（D-070）。
                 if matches!(mode, PermissionMode::Auto) {
-                    // FR-180-03：shell 環境變數 ＞ settings `env` 區塊；未設時依 FR-180-02 主模型。
-                    let classifier_model = classifier_model_from_env()
-                        .or_else(|| classifier_model_from_settings_file());
+                    // FR-180-02：未指定時用本 loop 實際使用的主模型（含 --model），不可只看 settings。
+                    let classifier_model = crate::classifier::resolve_model(settings, &self.primary_model_name());
                     let classify = crate::classifier::classifier_gate(
                         settings,
-                        classifier_model.as_deref(),
+                        &classifier_model,
                         tool_name,
                         tool_args,
                         &self.session_id,
@@ -530,9 +532,8 @@ impl AgenticLoop {
         }
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-        if let Some(reason) = self.pre_tool_hook_denial(&tool_call.name, &merged_args, render_tool_events).await {
-            let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
-            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
+        if let Some(deny_msg) = self.pre_tool_hook_denial(&tool_call.name, &merged_args, render_tool_events).await {
+            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {deny_msg}"));
             if render_tool_events {
                 crate::tool_render::render_tool_result(&deny_msg, true);
             }
@@ -728,7 +729,7 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            let tool_definitions = debug_tools::announce(self.tool_definitions());
+            let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
 
             // Generate a response from the model with tool definitions.
             // An event sink registered via SA-012 streams raw model SSE events
@@ -867,7 +868,7 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            let tool_definitions = debug_tools::announce(self.tool_definitions());
+            let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
 
             // Generate a response from the model with tool definitions (REQ-174 fallback chain).
             let model_spinner =

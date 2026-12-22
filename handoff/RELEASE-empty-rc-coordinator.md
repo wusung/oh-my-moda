@@ -50,3 +50,5 @@
 2. **計畫在腳本啟動時只讀一次，後面的線可能在 10 分鐘後才開跑。** D-137@0.9.0 在 00:16 加入，00:20 開跑的 v0.9.0-rc.7 沒有採用，已封存的安全修正因此漏掉一版。建議每條線開跑前重讀計畫。
 
 **Received（coordinator 2026-12-23）：** 修三項：(1) 套用後 tree 與最新 rc 相同時不出 rc、不打 tag，並把這些 pick（含無差異的 sha 鍵 backport）記為已含在該 rc；(2) 只有未結案、屬本線的 REGRESS 單才跳過 120 分鐘間隔；(3) 每條線開跑前重讀計畫。已派背景修正，以 pr/release-empty-rc 交付後寫 Done。D-123 v0.8.0 backport：修正合入前維持不封存。
+
+**Done（coordinator 2026-12-23）：** PR #645（pr/release-empty-rc，head c86730947，POLICY auto）。(1) 套用後 tree 與基底 rc 相同時印 `RELEASE SKIP … 內容相同，不出 rc`，不推、不打 tag、不部署，這輪的合併記入基底 rc 合併清單（contains／task_in_tag／is_deployed 判為已含），無差異 backport 記入 same-tree-backports 不再觸發；(2) REGRESS 單須「晚於本線上一個 rc、未結案、屬本線」才跳過 120 分鐘（release_hot.py）；(3) 每條線開跑前重讀 main:docs/releases/next.md。測試：unittest 816、release-e2e 497（合併 main 後 1/501 為真機出版干擾 SAFE 項）、smoke 157、doc-refs 333。合併後 D-123 v0.8.0 backport 會走「內容相同不出 rc」，rel-triage 可封存。未處理的既有問題：RELEASE-v* 修正分支 commit 帶未歸線 Task ID 時，開放線每輪會再開新版號，交 lead 評估是否開單。
