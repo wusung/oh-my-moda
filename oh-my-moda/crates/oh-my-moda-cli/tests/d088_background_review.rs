@@ -200,7 +200,7 @@ fn background_flow(command: &str) {
     let root = tempfile::tempdir().unwrap();
     let (port, stub) = start_stub();
     let mut pty = Pty::spawn(ommd(root.path(), port));
-    pty.wait_for("> ");
+    pty.wait_for("❯ ");
     pty.send(&format!("{command}\n"));
     pty.wait_for("Running in the background as @code-review");
     pty.wait_until("審查請求", || *stub.review_seen.lock().unwrap());

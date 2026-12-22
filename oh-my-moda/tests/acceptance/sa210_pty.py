@@ -71,7 +71,7 @@ def run_pty(sb, bin_path, ommd_flags, input_text, timeout):
                 if (
                     not input_sent
                     and input_text
-                    and b"> " in output
+                    and b"❯ " in output
                 ):
                     os.write(master_fd, input_text.encode("utf-8", "replace"))
                     input_sent = True
