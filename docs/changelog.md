@@ -17,8 +17,8 @@
 - D-086: 專案 `.mcp.json` 自帶的核准標記一律忽略；核准結果改存 `.claude/settings.local.json`。專案仍可透過設定檔自行核准，見安全提醒（v0.10.0-rc.1 驗收通過）
 - D-088: 互動模式的 `/code-review`／`/review` 改在背景執行，審查期間可繼續對話，完成後通知主對話（v0.10.0-rc.1 驗收通過）
 - D-092: 已安裝並啟用的外掛會在新會話自動載入；外掛的技能目前還不能使用，見已知限制（v0.10.0-rc.1 驗收通過）
-- D-096: settings 各層改為逐鍵合併，專案有 `.claude/settings.json` 時，使用者層設定不再整份被忽略（待驗收）
-- D-100: 受管理設定（managed settings）的一般設定值優先於使用者與專案設定，包括權限模式、`prompts` 與 `denyInsteadOfPrompting`（待驗收）
+- D-096: settings 各層改為逐鍵合併，專案有 `.claude/settings.json` 時，使用者層設定不再整份被忽略；例外見已知限制（本版驗收通過）
+- D-100: 受管理設定（managed settings）的一般設定值優先於使用者與專案設定，包括權限模式、`prompts` 與 `denyInsteadOfPrompting`。受管理設定的 `defaultMode` 仍可被命令列旗標蓋過（與 Claude Code 相同）；要禁止 bypass，請設 `permissions.disableBypassPermissionsMode`（本版驗收通過）
 - D-060: 輸出上限改依模型清單決定：清單有輸出上限就採用，沒有則用 32000，且不超過模型的 context；自行設定的 `--max-tokens`／`OMMD_MAX_TOKENS`／`CLAUDE_CODE_MAX_OUTPUT_TOKENS` 照設定值送出（v0.8.0-rc.16 驗收通過）
 - D-066: acceptEdits 模式只自動放行工作目錄內的 Write／Edit；settings 的 `permissions.additionalDirectories` 所列目錄也算工作目錄（v0.9.0-rc.5 驗收通過）
 - D-082: auto mode 分類器判斷時看得到工具參數的實際內容（例如 Bash 指令），不再只看到參數名稱（v0.9.0-rc.5 驗收通過）
@@ -138,6 +138,8 @@
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。建議在主機前後都加 `*`，例如 `*://*staging.example.com*/*`；名稱含該字串的其他主機也會被擋。規則中請寫固定值，不要用 `${VAR}`（D-094）
 - 外掛載入後，其中的技能還不能使用：互動模式輸入 `/<技能名稱>` 會顯示不認得的命令（D-102），模型也不會自行使用技能（D-103）。`-p` 不會載入 `--plugin-dir`／`--plugin-url` 指定的外掛（D-101）
+- 使用者設定的 `model` 是含 `endpoint`、`api_key` 的物件時，專案設定檔若把 `model` 寫成字串，端點與金鑰會一起消失，ommd 無法啟動並顯示 `no API key configured`。這種情況下，請不要在專案設定檔寫字串 `model`（D-146）
+- settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - 部分 `permissions.deny` 規則不生效（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
@@ -674,8 +676,8 @@
 - D-086: 專案 `.mcp.json` 自帶的核准標記一律忽略；核准結果改存 `.claude/settings.local.json`。專案仍可透過設定檔自行核准，見安全提醒（本版驗收通過）
 - D-088: 互動模式的 `/code-review`／`/review` 改在背景執行，審查期間可繼續對話，完成後通知主對話（本版驗收通過）
 - D-092: 已安裝並啟用的外掛會在新會話自動載入；外掛的技能目前還不能使用，見已知限制（本版驗收通過）
-- D-096: settings 各層改為逐鍵合併，專案有 `.claude/settings.json` 時，使用者層設定不再整份被忽略（本版待驗收）
-- D-100: 受管理設定（managed settings）的一般設定值優先於使用者與專案設定，包括權限模式、`prompts` 與 `denyInsteadOfPrompting`（本版待驗收）
+- D-096: settings 各層改為逐鍵合併，專案有 `.claude/settings.json` 時，使用者層設定不再整份被忽略；例外見已知限制（v0.10.0-rc.2 驗收通過）
+- D-100: 受管理設定（managed settings）的一般設定值優先於使用者與專案設定，包括權限模式、`prompts` 與 `denyInsteadOfPrompting`。受管理設定的 `defaultMode` 仍可被命令列旗標蓋過（與 Claude Code 相同）；要禁止 bypass，請設 `permissions.disableBypassPermissionsMode`（v0.10.0-rc.2 驗收通過）
 - D-060: 輸出上限改依模型清單決定：清單有輸出上限就採用，沒有則用 32000，且不超過模型的 context；自行設定的 `--max-tokens`／`OMMD_MAX_TOKENS`／`CLAUDE_CODE_MAX_OUTPUT_TOKENS` 照設定值送出（v0.8.0-rc.16 驗收通過）
 - D-066: acceptEdits 模式只自動放行工作目錄內的 Write／Edit；settings 的 `permissions.additionalDirectories` 所列目錄也算工作目錄（v0.9.0-rc.5 驗收通過）
 - D-082: auto mode 分類器判斷時看得到工具參數的實際內容（例如 Bash 指令），不再只看到參數名稱（v0.9.0-rc.5 驗收通過）
@@ -794,6 +796,8 @@
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。建議在主機前後都加 `*`，例如 `*://*staging.example.com*/*`；名稱含該字串的其他主機也會被擋。規則中請寫固定值，不要用 `${VAR}`（D-094）
 - 外掛載入後，其中的技能還不能使用：互動模式輸入 `/<技能名稱>` 會顯示不認得的命令（D-102），模型也不會自行使用技能（D-103）。`-p` 不會載入 `--plugin-dir`／`--plugin-url` 指定的外掛（D-101）
+- 使用者設定的 `model` 是含 `endpoint`、`api_key` 的物件時，專案設定檔若把 `model` 寫成字串，端點與金鑰會一起消失，ommd 無法啟動並顯示 `no API key configured`。這種情況下，請不要在專案設定檔寫字串 `model`（D-146）
+- settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - 部分 `permissions.deny` 規則不生效（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
