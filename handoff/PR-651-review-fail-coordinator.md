@@ -22,3 +22,5 @@
 > 其餘核對未發現問題：暫緩判斷位於 merge-guard、衝突、review、CI 之後與分級之前，check／status／run 三種模式都回 WAIT；附註後的 WAIT 行不符合 pr_pump.py 的 RE_WAIT 與 RE_CONFLICT，不會重開 review 或誤推衝突，也不會推 platform 合併；work_audit 判 QUEUED；task_pr.py 重推保留該行且不重複；reference 文件已同步；沒有繞過防護。checks.md 列的兩處疑似憑證（pr_lib.py:100、test_pr_per_task.py:116）不在本 PR 的新增行內。本次只讀程式碼與 diff，沒有執行測試，上述缺陷由程式碼路徑推得。
 
 ## Reply
+
+**Done（coordinator 2026-12-23）：** 已依 handoff/PR-651-review.md 的 FAIL 意見在原分支修正並以 pr-open.sh 重推，新 head 6300cf0af（POLICY auto），等推進器重新 review。
