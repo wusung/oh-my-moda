@@ -2,7 +2,9 @@
 # ommd 狀態事件化（使用者 2026-12-06：「可以用 event trigger 嗎？herdr pane 是否有可以 event 可以訂閱」→「好 套去」）。
 # herdr 認不出 ommd 是 agent，所以 ommd pane 不會產生 pane.agent_status_changed。本腳本把 ommd 的狀態用
 # `herdr pane report-agent` 回報給 herdr，讓 event-watch.sh 既有的 agent 狀態訂閱直接觸發推進器：
-#   working：訂閱 herdr 的 pane.output_matched（ommd 回到 `>` 提示、或出現 `Allow this action? [y/n]`）等事件，不讀畫面
+#   working：固定底部區（v0.10.0-rc.3 起，scripts/py/ommd_screen.py fixedbar）每 5 秒重讀畫面——herdr 的比對逐列、不支援跨列，
+#     工作中也一直有「[名稱] ❯」列（2026-12-23 SA-210-ommd-status-fixedbar）；舊版畫面訂閱 herdr 的 pane.output_matched
+#     （ommd 回到 `>`／`❯` 提示、或出現 `Allow this action? [y/n]`）等事件，返回後至少隔 5 秒才再讀（不連續重開 socat）
 #   idle／blocked：每 5 秒讀一次畫面等它重新開始工作（herdr 沒有「不再符合」事件）；閒置滿 OMMD_TRIAL_IDLE 秒觸發推進器一次
 #   回到 shell：release-agent（交給 swe-ommd-ensure.sh 重啟）
 # 對象：有 docs/coordination/.ommd-tab-<label> 標記的 tab 的第一個 pane（目前只有 swe-ommd）。由 coordinator-watch.sh 以 keep 常駐。
@@ -10,7 +12,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
 SOCK=${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}
 SRC=oh-my-moda:ommd
-IDLE_RE='(?m)^(\[[^\]]*\] )?> ?$'
+IDLE_RE='(?m)^(\[[^\]]*\] )?(>|❯) ?(⏵⏵ [^(\n]*\(shift\+tab to cycle\) esc to interrupt [0-9]+ agents)?$'   # 只用於舊版畫面（固定底部區不訂閱）；與 lib-roles.sh ommd_status 的 re 同步（v0.10.0-rc.1 提示改 ❯）
 BLOCK_TXT='Allow this action? [y/n]'
 IDLE_AFTER=${OMMD_TRIAL_IDLE:-600}
 
@@ -55,7 +57,7 @@ while :; do
     [ "$st" = idle ] && { idle_since=$(date +%s); fired=0; }
   fi
   case "$st" in
-    working) wait_event "$P" 900 ;;
+    working) command herdr pane read "$P" --source recent --lines 40 2>/dev/null | python3 -I "$ROOT/scripts/py/ommd_screen.py" fixedbar || wait_event "$P" 900; sleep 5 ;;   # 固定底部區：herdr 逐列比對、工作中也有「[名稱] ❯」列 → 不訂閱，每 5 秒重讀；舊版才訂閱，返回後也至少隔 5 秒（不連續重開 socat）
     idle)
       if [ "$fired" = 0 ] && [ $(( $(date +%s) - idle_since )) -ge "$IDLE_AFTER" ]; then
         echo "ommd $P 閒置 $((IDLE_AFTER/60)) 分鐘" > "$COORD/.pump-trigger"; log event "ommd $P 閒置 $((IDLE_AFTER/60)) 分鐘 → 觸發 pump"; fired=1

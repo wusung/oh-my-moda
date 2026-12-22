@@ -31,6 +31,8 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 
 > **安全提醒：不含 D-149 修正的版本，回合進行中不要先輸入 `y` 或 `yes`。** 之後出現的核准詢問會把它當成答案，直接執行。
 
+以下兩個旗標 v0.9.0 起提供（SA-013）：
+
 - `--allowed-tools <規則>...`：清單項目併入 `permissions.allow`，符合的工具呼叫不經詢問直接放行；未列出的工具依原本的權限模式處理。
 - `--disallowed-tools <規則>...`：清單項目併入 `permissions.deny`，deny 優先於 allow。詳細用法見「--allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）」。
 - 權限提示現在會顯示工具的易讀名稱與參數摘要，例如：
@@ -272,7 +274,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 ### 進度列與完成列（SA-210 / REQ-207）
 
-v0.10.0-rc.3 及更早的版本不含本節功能；v0.10.0-rc.3 的進度列固定顯示 `✻ Thinking… (1s · ↓ 2.1k tokens)`，也沒有完成列。
+本節功能自 v0.10.0-rc.5 起提供。v0.10.0-rc.3、rc.4 的進度列固定顯示 `✻ Thinking… (1s · ↓ 2.1k tokens)`，沒有完成列；更早的版本沒有進度列，只在對話區以轉圈動畫顯示經過時間。
 
 模型工作中（含工具執行），輸入框上方顯示進度列，回合結束後消失：
 
@@ -301,7 +303,7 @@ v0.10.0-rc.3 及更早的版本不含本節功能；v0.10.0-rc.3 的進度列固
 
 - 終端太小而沒有固定底部區時，完成列仍會印；`-p` 與管線輸入的輸出不受影響。
 
-已知限制：輸入列不能用左右鍵、Home、End 移動游標（SA-303）。
+已知限制：輸入列不能用左右鍵、Home、End 移動游標（SA-303）。v0.10.0 在 `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；預計 v0.11.0 改善（SA-210、D-106）。
 
 ### 固定底部輸入區（SA-210）
 
@@ -1089,6 +1091,8 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 
 `disableBypassPermissionsMode` 與 `disableAutoMode` 作為 managed 政策閘門，控制是否允許繞過權限提示與自動模式行為。
 
+> 已知限制：優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響。預計 v0.11.0 修正（D-175）。
+
 （對應 SA-173）
 
 ### availableModels/availableModelsMatch/deniedModels 模型閘門（對應 SA-175）
@@ -1224,6 +1228,8 @@ ommd forward-subagent --subagent-type explore --prompt "列出 src 目錄" \
 
 ### agent loop 對齊（對應 SA-202）
 
+> v0.8.0 候選版的 `-p` 會接受 `--append-system-prompt`，但內容不會送給模型，也沒有提示。v0.9.0 起可用（SA-202）。
+
 `agent loop 對齊` 使 ommd 的代理循環行為與 Claude Code 保持一致，包括互動模式、工具呼叫與回應呈現等方面。
 
 - `-p` 也套用 `--append-system-prompt`（之前只在互動模式生效）。system prompt 的組成順序為：基本提示 → AGENTS.md → `--append-system-prompt` 內容。
@@ -1260,6 +1266,8 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 （對應 SA-099 / REQ-080）
 
 ### statusline 設定區段（對應 SA-096 / REQ-076）
+
+> v0.8.0 候選版可以寫入 `statusLine` 設定，但不會執行命令，畫面也不會顯示狀態列。v0.9.0 起可用（SA-096）。
 
 `settings.json` 的 `statusLine` 區段設定 ommd 底部狀態列的旁站腳本與顯示行為，對應 `Settings::statusline`（`statusline::StatusLineSettings`），使用者層與專案層皆生效，未設定則停用。
 
@@ -1461,6 +1469,8 @@ ommd autocompact auto
 （對應 SA-113 / REQ-094）
 
 ### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
+
+> 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
 
 `ommd hooks` 列出可用的 hook 事件與其語義，目前支援 Interrupt 事件。
 
@@ -2133,6 +2143,8 @@ ommd --model other-model          # --model 優先
 
 ### --allowed-tools／--disallowed-tools 與 settings allowedTools／disallowedTools（SA-013）
 
+> v0.8.0 候選版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束。v0.9.0 起提供（SA-013）。
+
 用工具規則放行或拒絕工具呼叫，對齊 Claude Code。別名為 `--allowedTools`／`--disallowedTools`；可重複指定；清單項目可用逗號或空白分隔，括號內的空白不會被切開。
 
 ```bash
@@ -2167,6 +2179,8 @@ settings 各層（user→project→local→CLI→managed）以逐鍵深合併，
 
 ### managed settings 優先於使用者與專案設定（D-100）
 
+> **安全提醒：使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效。** 需要這些限制時，不要使用這個旗標。尚無修正版（D-174）。
+
 管理者可在 `/etc/oh-my-moda/managed-settings.json`（或環境變數 `OMMD_MANAGED_SETTINGS_FILE` 指定的檔案）強制組織設定。managed 有寫的鍵以 managed 為準，沒寫的鍵才取使用者、專案等設定檔的值；明確寫成預設值也算有寫。
 
 ```json
@@ -2179,7 +2193,7 @@ settings 各層（user→project→local→CLI→managed）以逐鍵深合併，
 - `permissions`：`defaultMode`、`prompts`、`denyInsteadOfPrompting`、`plansDirectory`、`block_writes_outside_working_directories` 逐鍵以 managed 為準。`allow`／`deny`／`ask` 會合併各層規則，managed 排在前面。
 - `model`：寫成字串時只覆蓋模型名稱。寫成物件時可只寫部分欄位，省略或空字串的欄位取其他設定檔的值。
 - managed 給了金鑰（`model.api_key` 或 `providers.moda.apiKey`）時，端點只看 managed，不沿用其他設定檔的 `endpoint`，避免專案設定把組織金鑰送往別處。managed 沒寫端點就用內建預設，所以使用自訂端點時，請把金鑰與 `endpoint` 一起寫在 managed。
-- `disableBypassPermissionsMode`、`disableAutoMode`：任一層設為啟用就生效，managed 寫 `false` 不會解除其他層的限制。
+- `disableBypassPermissionsMode`、`disableAutoMode`：managed 設為啟用就生效，其他層無法解除；managed 寫 `false` 不會解除其他層的限制。使用者與專案各層之間的已知限制見 SA-173 一節（D-175）。
 - `hooks`、`sandbox`、`providers` 等其他區段不逐鍵合併：managed 有寫就整段取代。
 - `null`、空物件與無法解析的值不算有寫。
 
@@ -2559,6 +2573,8 @@ v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最�
 （對應 SA-252）
 
 ### 預設拒絕系統破壞指令；deny 規則在所有模式生效（SA-254）
+
+> **安全提醒：使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效。** 需要這些限制時，不要使用這個旗標。尚無修正版（D-174）。
 
 Bash 工具執行前，ommd 會先擋下會破壞系統的指令，不論權限模式（含 `--permission-mode bypassPermissions`）都一律拒絕，不需要自行設定 `permissions.deny`：
 

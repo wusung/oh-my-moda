@@ -12,6 +12,7 @@ use oh_my_moda_agent::code_review::git::ReviewEnv;
 use oh_my_moda_agent::code_review::ultra;
 use oh_my_moda_config::trust;
 use oh_my_moda_model::Model;
+use oh_my_moda_ui::stdin_gate::ask_line;
 
 use crate::Args;
 
@@ -56,10 +57,13 @@ fn ensure_trusted(home: &Path, dir: &Path) {
             dir.display()
         ));
     }
-    eprint!("Do you trust the files in {}? ultrareview sends its changes to the moda model. [y/N] ", dir.display());
-    let _ = std::io::stderr().flush();
+    let show = || {
+        eprint!("Do you trust the files in {}? ultrareview sends its changes to the moda model. [y/N] ", dir.display());
+        std::io::stderr().flush()
+    };
+    // 詢問出現前輸入的內容不算回答（D-155）；EOF 或讀取失敗時 answer 為空，視為不信任。
     let mut answer = String::new();
-    let _ = std::io::stdin().read_line(&mut answer);
+    let _ = ask_line(show, &mut answer);
     if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
         fail("folder not trusted; review not started");
     }

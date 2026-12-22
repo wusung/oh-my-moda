@@ -14,6 +14,7 @@ mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub use model_access::{EndpointBlocked, ModelAccess};
 pub mod keybindings;
 pub mod sandbox;
+mod skills;
 pub mod plugin_redirects;
 pub mod checkpoint;
 mod worktree;
@@ -24,6 +25,7 @@ pub use context::ContextSettings;
 pub use hook_command::{HookCommand, HookOnFailure, HookTimeout};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
+pub use skills::{SkillOverride, SkillOverrides, SkillsSettings};
 pub use crate::settings::vim::{EditorMode, VimSettings};
 pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
@@ -110,6 +112,9 @@ pub struct Settings {
     /// Skills configuration
     #[serde(default)]
     pub skills: SkillsSettings,
+    /// `skillOverrides`：個別技能對模型的可見與可呼叫程度（REQ-291）。
+    #[serde(default, rename = "skillOverrides")]
+    pub skill_overrides: SkillOverrides,
     /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
     #[serde(default, rename = "pluginRedirects")]
     pub plugin_redirects: PluginRedirectsSettings,
@@ -200,6 +205,7 @@ impl Default for Settings {
             keybindings: KeybindingsSettings::default(),
             hooks: HooksSettings::default(),
             skills: SkillsSettings::default(),
+            skill_overrides: SkillOverrides::new(),
             plugin_redirects: PluginRedirectsSettings::default(),
             context: ContextSettings::default(),
             worktree: WorktreeSettings::default(),
@@ -422,21 +428,6 @@ impl Default for HookMatcher {
 pub use crate::permission_mode::PermissionMode;
 pub use crate::permission_prompts::PermissionPrompts;
 
-/// Skills configuration
-#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
-pub struct SkillsSettings {
-    /// List of directories to search for skills. Empty means use built-in skills only.
-    #[serde(default)]
-    pub paths: Vec<String>,
-    /// Whether to automatically load skills from the configured paths on startup.
-    #[serde(default = "SkillsSettings::default_auto_load")]
-    pub auto_load: bool,
-}
-impl SkillsSettings {
-    fn default_auto_load() -> bool {
-        true
-    }
-}
 /// settings 檔案的分段解析結果：每個 section 獨立解析（FR-153-13）。
 /// `failures` 記錄各 section 的失敗原因（已去除可能夾帶的檔案內容）；
 /// `fail_closed` 為 true 代表 permissions 或 sandbox section 解析失敗。
@@ -726,6 +717,7 @@ impl Settings {
         let keybindings = section!("keybindings", KeybindingsSettings);
         let hooks = section!("hooks", HooksSettings);
         let skills = section!("skills", SkillsSettings);
+        let skill_overrides = skills::parse_overrides(obj.get("skillOverrides"), &mut failures);
         let plugin_redirects = section!("pluginRedirects", PluginRedirectsSettings);
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
@@ -746,6 +738,7 @@ impl Settings {
             keybindings,
             hooks,
             skills,
+            skill_overrides,
             plugin_redirects,
             context,
             worktree,
