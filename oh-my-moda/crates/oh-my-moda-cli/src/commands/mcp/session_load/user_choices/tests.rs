@@ -59,3 +59,19 @@ fn clear_removes_only_listed_names_of_this_project() {
     let project = json!({"enabledMcpjsonServers": ["keep"], "disabledMcpjsonServers": []});
     assert_eq!(read(&state), json!({"projects": {"/other": other, CWD: project}}));
 }
+
+/// D-079：核准選擇與 `mcp add` 共用寫入，`~/.ommd.json` 是 symlink 時寫到目標檔，權限 0600。
+#[cfg(unix)]
+#[test]
+fn record_keeps_symlink_and_private_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let (state, real) = (tmp.path().join(".ommd.json"), tmp.path().join("real.json"));
+    fs::write(&real, r#"{"keep":1}"#).unwrap();
+    fs::set_permissions(&real, fs::Permissions::from_mode(0o644)).unwrap();
+    std::os::unix::fs::symlink("real.json", &state).unwrap();
+    record(&state, Path::new(CWD), &names(&["a"]), &[]).unwrap();
+    assert!(fs::symlink_metadata(&state).unwrap().file_type().is_symlink());
+    assert_eq!(read(&real), json!({"keep": 1, "projects": {CWD: {"enabledMcpjsonServers": ["a"]}}}));
+    assert_eq!(fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o600);
+}
