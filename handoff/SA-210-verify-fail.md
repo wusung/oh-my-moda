@@ -289,3 +289,15 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #598 review agent FAIL（head cf99b04e6152797e7a5e15f72f498b1c319d1498）
+**來源：** 任務分支 `SA-210-swe-20262200` 的 PR #598 review agent FAIL（head cf99b04e6152797e7a5e15f72f498b1c319d1498），PR https://github.com/wusung/oh-my-moda/pull/598
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-210｜實作缺陷｜在 y/n 權限提示按 Ctrl+C（或被 `ommd stop`、逾時中斷）後，底部區在後續 turn 停止更新，違反 FR-207-11／FR-207-14。路徑:`agent/src/loop_/prompt_answer.rs:139` 與 `classifier.rs:456` 以 `spawn_blocking` 讀答案；中斷只丟棄 turn future，讀取執行緒仍持有 `PromptGuard`。`Turn::drop` 先把 `BUSY` 設為 false，沒有清 `Bar.paused`；之後讀取執行緒讀完一行，`on_prompt(false)` 因 `!BUSY` 提早返回，`paused` 一直是 true，收起的 `draft` 也沒放回。`begin_turn` 同樣不重設 `paused`，所以下一個 turn 的 `tick()` 每次都提早返回:進度列不出現、不處理縮放，且 ECHO 已關閉，鍵入的字看不到；`set_status()` 也不重繪。要等到下一次 turn 內的提示正常結束才恢復。修正方向:`Turn::dro
+> SA-210｜實作缺陷｜turn 期間終端縮到放不下底部區（小於 20x10）時，該 turn 剩餘時間 ECHO 維持關閉。`tick()`→`paint()` 把 `ACTIVE` 設為 false，但 `begin_turn` 關閉的 ECHO 要到 `Turn::drop` 才恢復，鍵入的字看不到。此時若出現 y/n 提示，`on_prompt(true)` 因 `!active()` 提早返回，不開 ECHO、也不收起打到一半的字；`stdin_echo_suspended()` 又因 hook 已登記而固定回傳 false，結果答案不顯示，且先前打的字會併入答案。修正方向:退回逐行輸出時立即恢復 ECHO，提示端的草稿收起與 ECHO 處理不可依賴 `active()`；補 turn 中縮小的測試（現有 `tiny_terminal_falls_back` 只測閒置）。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
