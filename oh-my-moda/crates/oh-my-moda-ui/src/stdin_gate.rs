@@ -7,18 +7,34 @@
 //!   [`read_line`]／[`take_pending_line`] 先取用，不遺失使用者輸入。
 
 use std::io::{self, BufRead};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static PROMPT_WAITING: AtomicUsize = AtomicUsize::new(0);
 static PENDING: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+static PROMPT_HOOK: OnceLock<fn(bool)> = OnceLock::new();
+
+/// 登記提示開始（`true`）／結束（`false`）時的回呼（SA-210：暫停／恢復固定底部區）。
+/// 巢狀 guard 只在最外層呼叫；只能登記一次。
+pub fn set_prompt_hook(hook: fn(bool)) {
+    let _ = PROMPT_HOOK.set(hook);
+}
+
+/// 是否已登記提示回呼：登記者負責在提示期間開啟終端 ECHO，提示端不必自己回顯答案。
+pub fn prompt_hook_installed() -> bool {
+    PROMPT_HOOK.get().is_some()
+}
 
 /// 提示等待中的 RAII 標記；存在期間監看器不讀 stdin。
 pub struct PromptGuard(());
 
 impl PromptGuard {
     pub fn new() -> Self {
-        PROMPT_WAITING.fetch_add(1, Ordering::SeqCst);
+        if PROMPT_WAITING.fetch_add(1, Ordering::SeqCst) == 0 {
+            if let Some(hook) = PROMPT_HOOK.get() {
+                hook(true);
+            }
+        }
         PromptGuard(())
     }
 }
@@ -31,6 +47,11 @@ impl Default for PromptGuard {
 
 impl Drop for PromptGuard {
     fn drop(&mut self) {
+        if PROMPT_WAITING.load(Ordering::SeqCst) == 1 {
+            if let Some(hook) = PROMPT_HOOK.get() {
+                hook(false);
+            }
+        }
         PROMPT_WAITING.fetch_sub(1, Ordering::SeqCst);
     }
 }
@@ -61,6 +82,11 @@ pub fn take_pending_line() -> (Vec<u8>, bool) {
 /// pending 是否有尚未取用的位元組（REQ-092：有預先輸入時不進入焦點監看；REQ-091：讀 fd 前先確認，避免較晚的 fd 資料插到 pending 前面）。
 pub fn has_pending() -> bool {
     !lock_pending().is_empty()
+}
+
+/// 複製目前的 pending（不取出）：底部區用來畫出 turn 期間已鍵入的文字（SA-210）。
+pub fn peek_pending() -> Vec<u8> {
+    lock_pending().clone()
 }
 
 /// 取出全部 pending 位元組（逐鍵讀取的選單用，見 `select_menu`）。

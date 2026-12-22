@@ -1,6 +1,7 @@
 //! turn 期間在 TTY 上監看 Esc（SA-118／REQ-109 AC-109-01）。
 //!
-//! 背景執行緒每個週期：取得 stdin 鎖 → 暫時關閉 ICANON（保留 ECHO／ISIG）→
+//! 背景執行緒每個週期：更新固定底部區（SA-210）→ 取得 stdin 鎖 → 暫時關閉 ICANON
+//! （保留 ISIG；使用底部區時 ECHO 已關閉，由它畫出已鍵入的文字）→
 //! poll 100ms → 讀取可讀位元組 → 還原 termios → 釋放鎖。
 //! - 單獨的 ESC（其後無位元組，或緊接另一個 ESC）視為按下 Esc；
 //!   方向鍵等 `ESC [ …` 序列不算。
@@ -72,6 +73,7 @@ pub(crate) fn split_esc(bytes: &[u8]) -> (bool, Vec<u8>) {
 #[cfg(unix)]
 mod imp {
     use super::{ESC, split_esc};
+    use crate::bottom_bar;
     use oh_my_moda_ui::stdin_gate;
     use std::io::BufRead;
     use std::os::fd::AsRawFd;
@@ -86,23 +88,29 @@ mod imp {
                 std::thread::sleep(IDLE);
                 continue;
             }
-            let Some(bytes) = read_cycle() else {
+            bottom_bar::tick();
+            let Some(esc) = read_cycle() else {
                 std::thread::sleep(IDLE);
                 continue;
             };
-            let (esc, rest) = split_esc(&bytes);
-            stdin_gate::push_pending(&rest);
             if esc {
+                bottom_bar::tick();
                 pressed.store(true, Ordering::SeqCst);
                 return;
             }
         }
     }
 
-    /// 一個監看週期。`None`＝stdin 已關閉或讀取失敗（呼叫方稍候再試）；`Some(空)`＝無輸入。
-    fn read_cycle() -> Option<Vec<u8>> {
+    /// 一個監看週期：讀到的位元組在放開 stdin 鎖之前存入 pending，回傳是否按下 Esc。
+    /// `None`＝stdin 已關閉或讀取失敗，或提示已開始等待（呼叫方稍候再試）。
+    fn read_cycle() -> Option<bool> {
         let stdin = std::io::stdin();
         let mut locked = stdin.lock();
+        // 取得鎖之前提示可能已開始並改好 termios：不可再動。
+        if stdin_gate::prompt_waiting() {
+            return None;
+        }
+        bottom_bar::keep_echo_off();
         let fd = stdin.as_raw_fd();
         let mut orig: libc::termios = unsafe { std::mem::zeroed() };
         if unsafe { libc::tcgetattr(fd, &mut orig) } != 0 {
@@ -115,7 +123,9 @@ mod imp {
         unsafe { libc::tcsetattr(fd, libc::TCSANOW, &raw) };
         let mut out = Vec::new();
         let mut ok = true;
-        if poll_readable(fd, 100) && !stdin_gate::prompt_waiting() {
+        // 分段等待：提示開始後盡快讓出 stdin，提示才來得及開啟 ECHO（SA-210）。
+        let readable = (0..5).any(|_| stdin_gate::prompt_waiting() || poll_readable(fd, 20));
+        if readable && !stdin_gate::prompt_waiting() {
             ok = read_available(&mut locked, &mut out);
             // 結尾的 ESC 可能是序列開頭：短暫等待後續位元組再判定。
             if ok && out.last() == Some(&ESC) && poll_readable(fd, 30) {
@@ -123,7 +133,12 @@ mod imp {
             }
         }
         unsafe { libc::tcsetattr(fd, libc::TCSANOW, &orig) };
-        ok.then_some(out)
+        if !ok {
+            return None;
+        }
+        let (esc, rest) = split_esc(&out);
+        stdin_gate::push_pending(&rest);
+        Some(esc)
     }
 
     fn poll_readable(fd: i32, timeout_ms: i32) -> bool {

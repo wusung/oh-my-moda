@@ -133,6 +133,8 @@ pub async fn run_agent_turn(
     let hooks = Hooks::new(agent.settings.as_ref().clone());
     let mut cfg = TurnInterruptConfig::for_session(session_id, watch_keyboard);
     cfg.scratchpad_dir = agent.scratchpad_dir.clone();
+    // SA-210：turn 期間的固定底部區；`run` 返回（監看執行緒已結束）後才恢復 ECHO。
+    let _bar = if watch_keyboard { crate::bottom_bar::begin_turn(agent.history_recorder.clone()) } else { None };
     match run(agent.run(prompt, None), &hooks, &cfg).await {
         TurnOutcome::Completed(result) => result,
         TurnOutcome::Interrupted(source) => Err(TurnInterrupted(source).into()),

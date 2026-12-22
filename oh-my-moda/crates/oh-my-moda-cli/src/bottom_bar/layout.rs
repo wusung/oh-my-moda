@@ -1,0 +1,115 @@
+//! 底部區各列的內容（純函式，不碰終端）。
+
+use console::{measure_text_width, truncate_str};
+
+/// 對話區至少保留的列數。
+const MIN_CONTENT_ROWS: u16 = 4;
+/// 單列輸入、單列狀態時的底部區列數。
+const BASE_ROWS: u16 = 6;
+const MIN_COLS: u16 = 20;
+
+/// 底部區要顯示的內容。
+#[derive(Debug, Default, Clone)]
+pub(super) struct Content {
+    pub progress: String,
+    /// 輸入列提示符（可含 SGR），例如 `❯ `。
+    pub label: String,
+    pub input: String,
+    pub status: Vec<String>,
+    pub mode: String,
+    /// 由底部區自己畫游標（turn 期間實際游標在對話區）。
+    pub draw_caret: bool,
+}
+
+/// 排好的底部區：由上到下的列，與輸入游標位置（列索引、欄索引，0 起算）。
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(super) struct Layout {
+    pub rows: Vec<String>,
+    pub caret: (u16, u16),
+}
+
+/// 終端大小是否放得下底部區。
+pub(super) fn fits((cols, rows): (u16, u16)) -> bool {
+    cols >= MIN_COLS && rows >= BASE_ROWS + MIN_CONTENT_ROWS
+}
+
+pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
+    let width = cols as usize;
+    let spare = rows.saturating_sub(BASE_ROWS + MIN_CONTENT_ROWS) as usize;
+    let mut status: Vec<String> = c.status.iter().take(1 + spare / 3).map(|s| fit(s, width)).collect();
+    if status.is_empty() {
+        status.push(String::new());
+    }
+    // 名稱過長時只留提示符，輸入仍要有空間。
+    let label = if measure_text_width(&c.label) * 2 > width { "❯ " } else { c.label.as_str() };
+    let max_input = 1 + spare - (status.len() - 1);
+    let (input, caret) = input_rows(label, &c.input, width, max_input, c.draw_caret);
+    let divider = "─".repeat(width);
+    let mut out = vec![fit(&c.progress, width), divider.clone()];
+    let caret = (out.len() as u16 + caret.0, caret.1);
+    out.extend(input);
+    out.push(divider);
+    out.extend(status);
+    out.push(fit(&c.mode, width));
+    Layout { rows: out, caret }
+}
+
+fn fit(s: &str, width: usize) -> String {
+    truncate_str(s, width.saturating_sub(1), "…").into_owned()
+}
+
+/// 輸入文字折成多列：第一列接提示符，其餘縮排對齊；超過 `max` 列時只留最後幾列。
+fn input_rows(label: &str, text: &str, width: usize, max: usize, draw_caret: bool) -> (Vec<String>, (u16, u16)) {
+    let indent = measure_text_width(label);
+    let avail = width.saturating_sub(indent + 1).max(2);
+    let mut lines = vec![String::new()];
+    let mut used = 0;
+    for ch in text.chars() {
+        if ch == '\n' {
+            lines.push(String::new());
+            used = 0;
+            continue;
+        }
+        let ch = if ch == '\t' { ' ' } else { ch };
+        if ch.is_control() {
+            continue;
+        }
+        let w = measure_text_width(ch.encode_utf8(&mut [0; 4]));
+        if used + w > avail {
+            lines.push(String::new());
+            used = 0;
+        }
+        if let Some(line) = lines.last_mut() {
+            line.push(ch);
+        }
+        used += w;
+    }
+    if draw_caret {
+        if let Some(line) = lines.last_mut() {
+            line.push_str("\x1b[7m \x1b[0m");
+        }
+    }
+    let skip = lines.len().saturating_sub(max.max(1));
+    let pad = " ".repeat(indent);
+    let rows: Vec<String> = lines
+        .iter()
+        .enumerate()
+        .skip(skip)
+        .map(|(i, l)| format!("{}{l}", if i == skip { label } else { pad.as_str() }))
+        .collect();
+    let caret = (rows.len() as u16 - 1, (indent + used) as u16);
+    (rows, caret)
+}
+
+/// 終端縮放後（會重排過長列），輸入游標到底部區第一列的列距。
+pub(super) fn rows_above_caret(old: &Layout, cols: u16) -> u16 {
+    let cols = cols.max(1) as usize;
+    let above: usize = old.rows[..old.caret.0 as usize]
+        .iter()
+        .map(|r| measure_text_width(r).div_ceil(cols).max(1))
+        .sum();
+    (above + old.caret.1 as usize / cols) as u16
+}
+
+#[cfg(test)]
+mod tests;
