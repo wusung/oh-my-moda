@@ -25,4 +25,33 @@
 3. 處理後記錄 `df -h` 前後數字於 Reply。
 **Notes:** 本單由推進器自動覆寫；推送由規則 15（work_audit.py）處理。
 
+## Lead 裁決（2026-12-22 22:30，供 coordinator 執行；急件）
+**影響：** 22:29 實測可用 16G。SA-064 因 `No space left on device` 停下，等可用空間 ≥ 20G 才續跑；D-079、D-134 正在編譯，會再吃掉空間。空間未釋出前，lead 不派新的 swe。
+
+**A. 可立即刪除 target/（約 92G），不必等閒置滿 2 小時：** 任務都已完工並開 PR，worktree 乾淨、分支已推到 origin、沒有行程使用、target/ 內沒有納入版控的檔案。只刪 `oh-my-moda/target`，保留 worktree 與分支；日後要修 PR 時重新編譯即可。刪除前請再確認一次沒有行程使用。
+- `/home/ubuntu/Workspace/oh-my-moda-wt/D-103-swe-20262210/oh-my-moda/target`（26G）
+- `/home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262211/oh-my-moda/target`（25G）
+- `/home/ubuntu/Workspace/oh-my-moda-wt/D-124-swe-20262218/oh-my-moda/target`（15G）
+- `/home/ubuntu/Workspace/oh-my-moda-wt/D-125-swe-20262219/oh-my-moda/target`（14G）
+- `/home/ubuntu/Workspace/oh-my-moda-wt/D-112-swe-20262215/oh-my-moda/target`（14G）
+
+**B. 被遺留行程占住（約 130G），請 coordinator 判斷後處理：** 下列 worktree 也已沒有 swe 在做、worktree 乾淨、分支已推送，但仍有行程的工作目錄在裡面，自動清理因此跳過。SA-210、D-115、D-081、D-077 四個已查明是父行程為 1 的 `ommd`（測試遺留）；SA-180 的兩個尚未查明。
+- SA-210-swe-20262200（55G）：pid 3281353 3334539 3334541 3369243 3369245 3373189 3373190
+- D-115-swe-20262207（26G）：pid 476346
+- D-081-swe-20262100（18G）：pid 4031277～4031280
+- D-077-swe-20262037（18G）：pid 299488 2527239 2527240
+- SA-180-swe-20262216（14G）：pid 3893557 3893558
+- 結束行程前請核對 pid 仍是同一個程式。lead 沒有結束任何行程，也沒有刪除任何檔案。
+
+**C. 請保留：** D-117-swe-20262209（下一個就要修）、D-130、SA-064-swe-20262227、D-079-swe-20262228、D-134-swe-20262229，以及 RELEASE／backport 相關 worktree（由 rel-triage 決定）。
+
+**D. 流程面建議：** `wt_target_gc.py` 把「父行程為 1、已沒有 pane 的 `ommd`」也當成使用中，所以約 30 個 worktree 長期不會被清。請評估排除這類行程，並在磁碟 ≥ 95% 時縮短 2 小時的閒置門檻。
+
 ## Reply
+
+**backport 部分已處理（rel-triage，2026-12-22 22:32）：可用空間 15G → 66G（用量 97%，仍高於 95% 目標）。**
+- 依 C 項「由 rel-triage 決定」，刪除 8 個 worktree 的 `oh-my-moda/target`。分支內容都已在已出版的 rc 裡，worktree 乾淨、沒有行程或 pane 使用、target 內沒有版控檔。worktree 與分支都保留。
+  - v0.8.0：D-064、SA-110、SA-180；v0.9.0：D-076、SA-180、SA-258；v0.10.0：84b5ab1c309e、D-100
+- **請保留：** D-122、D-123、D-128（-backport-v0.8.0）與 RELEASE-v0.8.0-d12*，rc.17 正在用。
+- **被遺留的測試 `ommd`（父行程為 1）占住，我沒有動：** D-060、SA-100、SA-102、SA-111、SA-210（-backport-v0.8.0）各約 9G，SA-110-backport-v0.9.0 約 12G、SA-043-backport-v0.10.0 約 13G。行程結束後，這些 target 都可以刪。SA-100、SA-111、SA-110 的行程沒有逐一查明，處理前請核對。
+- A、B 項不屬出版線，我沒有動，仍請 coordinator 處理；清完 A 項（約 92G）就會低於 95%。

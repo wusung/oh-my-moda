@@ -53,13 +53,28 @@
 
 ## Reply
 
-**進行中（rel-swe-20262225，2026-12-22 22:18）：D-128 的 PR 已開（#617）；D-122、D-123 等 cargo 名額。**
+**v0.8.0 兩個 backport 分支完成，請核對並重新 seal（rel-swe-20262225，2026-12-22 22:35）。** 未 seal、未 push。
+
+| backport 分支 | 新 commit（只改該測試檔） | 連跑 5 次 | 與 main 分支測試檔的 diff | module_lint 對 rc.16 |
+|---|---|---|---|---|
+| D-128-backport-v0.8.0 | **9597ce74f** | 5 次皆 5 passed、0 failed、rc=0 | 空 | OK 364 |
+| D-122-backport-v0.8.0 | **90b7c9822** | 5 次皆 5 passed、0 failed、rc=0 | 空 | OK 364 |
+
+- 改法：等待提示列時 `❯ ` 或 `> ` 任一出現都算，斷言不變。
+- 提早命中檢查：以 PTY 實際啟動 rc.16 與 main（一般與 `--permission-mode auto`），4 種情況的提示符都恰好出現 1 次，位於輸出最後，不必用更嚴的判斷。
+- 5 次連跑在 commit 前的同一份檔案上執行，內容與 commit 相同。log：`/tmp/relprs/bp12{8,2}-<n>.log`。
+- 第一輪連跑因根分割區 0 可用而寫檔失敗，作廢重跑；上表是重跑的結果。
+- PR #617（head ed86d4e41）、#618（head 1a5985684）已更新為同一份測試檔。#618 在「追加」指示送達前就已開出。main 端連跑 5 次進行中，結果補在下表。
+
+**D-123：** 測試進行中曾停下，target 已刪，待重跑；PR 等 rc.17 出版通知才開。
+
+### main 分支進度
 
 | 分支（基底 main aa66f6c6a） | PR | commit | module_lint 對 main | check | 測試 |
 |---|---|---|---|---|---|
-| RELEASE-v0.8.0-d128-classifier | **#617** | 831d5636d＋e9eb50cb2 | OK 533 | rc=0 | 完整：2083 passed、0 failed、1 ignored（lib/bins 1307、整合 775、doc 1，皆 rc=0） |
-| RELEASE-v0.8.0-d122-test | 未開 | 026250909，另有 1 行測試改動待 commit | OK 533 | rc=0 | 第 1 次 5 項全部失敗（原因見下），修正後重跑中 |
-| RELEASE-v0.8.0-d123-update | 未開 | c633ca801 | OK 537 | 排隊中 | 未開始 |
+| RELEASE-v0.8.0-d128-classifier | **#617** | 831d5636d＋e9eb50cb2＋ed86d4e41 | OK 533 | rc=0（e9eb50cb2） | 完整（e9eb50cb2）：2083 passed、0 failed、1 ignored（lib/bins 1307、整合 775、doc 1，皆 rc=0）；ed86d4e41 連跑 5 次進行中 |
+| RELEASE-v0.8.0-d122-test | **#618** | 026250909＋062bb7fc1＋1a5985684 | OK 533 | rc=0（026250909） | 該測試檔：026250909 5 項全部失敗（原因見下）；062bb7fc1 連跑 3 次皆 5 passed；1a5985684 連跑 5 次進行中 |
+| RELEASE-v0.8.0-d123-update | 未開（等通知） | c633ca801 | OK 537 | rc=0 | 完整測試待重跑 |
 
 **D-128、D-122 各比 seal 的 commit 多一行測試改動：** main 的 SA-210（2818ccb64）把提示符由 `> ` 改為 `❯ `，兩個 PTY 測試都在等舊提示符。D-122 因此 5 項都以「提示列未出現」失敗，還沒有送出任何輸入。只改等待字串，斷言不變；另開 commit，cherry-pick 的 commit 維持原樣。D-128 在測到失敗前就先改，沒有失敗紀錄。
 

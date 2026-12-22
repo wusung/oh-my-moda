@@ -2,9 +2,9 @@
 **PR:** #617 https://github.com/wusung/oh-my-moda/pull/617
 **分支：** RELEASE-v0.8.0-d128-classifier
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/RELEASE-v0.8.0-d128-classifier
-**Head：** e9eb50cb2d5d206afbba8469dd3b6ff768bb3f90
+**Head：** ed86d4e416b0c420b3dce83f842c81138d44fd7f
 **標題：** D-128: 分類器回覆須恰為 allow 才放行
-**開立：** task_pr.py 2026-12-22 22:17:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-22 22:32:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID：** D-128（v0.8.0 本線修正送 main）
@@ -22,6 +22,7 @@
 ## Commit
 - 831d5636d：cherry-pick 自 8e0cd4c43（已 seal 的 v0.8.0 本線修正），無衝突。
 - e9eb50cb2：只改測試一行。main 的 SA-210（2818ccb64）把提示符由 `> ` 改為 `❯ `，互動測試的等待字串隨之更新，斷言不變。
+- ed86d4e41：同一個測試檔，等待提示列時 `❯ ` 或 `> ` 任一出現都算，斷言不變。本修正會挑進仍用 `> ` 的 v0.8.0、v0.9.0；測試檔與 v0.8.0 backport 分支逐位元組相同。上述本機測試結果取自前一個 commit，此 commit 以 CI 為準。
 
 ## 驗證（本機，已清除 ANTHROPIC_*、OMMD_*、CLAUDE*、MODA_*）
 - `cargo check --workspace --tests`：通過。

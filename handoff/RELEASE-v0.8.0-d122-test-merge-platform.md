@@ -2,9 +2,9 @@
 **PR:** #618 https://github.com/wusung/oh-my-moda/pull/618
 **分支：** RELEASE-v0.8.0-d122-test
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/RELEASE-v0.8.0-d122-test
-**Head：** 062bb7fc19f78a59f2ba5f189e53713a7740bebf
+**Head：** 1a5985684cefe2afbd10dc8a5196aafc619f0a6a
 **標題：** D-122: 補互動輸入遺失一行的回歸測試
-**開立：** task_pr.py 2026-12-22 22:24:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-22 22:33:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID：** D-122（v0.8.0 本線修正送 main）
@@ -20,6 +20,7 @@
 ## Commit
 - 026250909：cherry-pick 自 6052d3633（已 seal 的 v0.8.0 本線測試），無衝突。
 - 062bb7fc1：只改一行。main 的 SA-210（2818ccb64）把提示符由 `> ` 改為 `❯ `，等待字串隨之更新，斷言不變。
+- 1a5985684：同一個測試檔，等待提示列時 `❯ ` 或 `> ` 任一出現都算，斷言不變。本修正會挑進仍用 `> ` 的 v0.8.0、v0.9.0；測試檔與 v0.8.0 backport 分支逐位元組相同。上述本機測試結果取自前一個 commit，此 commit 以 CI 為準。
 
 ## 驗證（本機，已清除 ANTHROPIC_*、OMMD_*、CLAUDE*、MODA_*）
 - `cargo check --workspace --tests`：通過。
