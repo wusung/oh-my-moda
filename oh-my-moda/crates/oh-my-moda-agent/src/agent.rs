@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, TodoWrite};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
@@ -22,6 +22,8 @@ pub struct Agent {
     pub model: Arc<dyn Model>,
     /// The tools available to the agent, mapped by name.
     pub tools: HashMap<String, Arc<dyn Tool>>,
+    /// MCP servers of this session (set by `attach_mcp`).
+    pub mcp: Option<Arc<McpSession>>,
     /// Application settings
     pub settings: Arc<Settings>,
     /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools
@@ -109,7 +111,6 @@ fn get_ommd_default_tools(
         Arc::clone(&settings),
     )));
     tools.push(Arc::new(MemoryTool::from_env()));
-    tools.push(Arc::new(McpTool::new(Arc::clone(&settings))));
     // Bash tool (core)
     tools.push(Arc::new(BashTool::new()));
     // File system tools
@@ -121,6 +122,7 @@ fn get_ommd_default_tools(
     tools.push(Arc::new(GrepTool::new()));
     tools.push(Arc::new(WebFetchTool::new()));
     tools.push(Arc::new(TodoWrite::new()));
+    tools.push(Arc::new(SkillTool::new()));
     // Worktree tools (REQ-189)
     tools.push(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))));
     tools.push(Arc::new(ExitWorktreeTool::new()));
@@ -158,7 +160,6 @@ fn get_tools_by_names(
             "grep" => Some(Arc::new(GrepTool::new())),
             "webfetch" => Some(Arc::new(WebFetchTool::new())),
             "memory" => Some(Arc::new(MemoryTool::from_env())),
-            "mcp" => Some(Arc::new(McpTool::new(Arc::clone(&settings)))),
             "agent" => Some(Arc::new(AgentTool::with_settings(
                 Arc::clone(&subagent_manager),
                 Arc::clone(&settings),
@@ -168,6 +169,7 @@ fn get_tools_by_names(
             "list_subagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
             "terminate_subagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
             "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
+            "skill" => Some(Arc::new(SkillTool::new())),
             "todowrite" => Some(Arc::new(TodoWrite::new())),
             _ => None,
         };
@@ -242,6 +244,7 @@ impl Agent {
         let mut agent = Self {
             model,
             tools: HashMap::new(),
+            mcp: None,
             settings,
             plan_mode,
             output_styles: OutputStyleSet::load_output_styles(&std::env::current_dir().unwrap_or_default(), &[]),
@@ -293,13 +296,13 @@ impl Agent {
                             "grep".to_string(),
                             "webfetch".to_string(),
                             "memory".to_string(),
-                            "mcp".to_string(),
                             "agent".to_string(),
                             "create_subagent".to_string(),
                             "get_subagent".to_string(),
                             "list_subagents".to_string(),
                             "terminate_subagent".to_string(),
                             "sendmessage".to_string(),
+                            "skill".to_string(),
                         ],
                         shared_manager.clone(),
                         agent.settings.clone(),
@@ -489,6 +492,7 @@ impl Agent {
         exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
+        exec_agent.inherit_skills(self.tools.contains_key("Skill").then(|| self.loaded_plugins.clone()));
         crate::subagent::tool_filter::apply(&mut exec_agent);
         exec_agent
     }
@@ -597,13 +601,13 @@ impl Agent {
         let system_prompt = self.system_prompt_parts(&scratchpad);
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model_shared_with_subagents(),
-            self.tools.clone(),
+            self.tools_for_run(),
             self.settings.clone(),
             system_prompt
         );
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
-        loop_.plan_mode = self.plan_mode.clone();
+        loop_.plan_mode = self.plan_mode.clone(); loop_.mcp = self.mcp.clone();
         loop_.set_session_id(session_id.clone());
         // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
         // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。
@@ -757,24 +761,6 @@ impl Agent {
     /// Set tool arguments for the next tool call.
     pub fn set_tool_arguments(&mut self, arguments: serde_json::Value) {
         self.tool_arguments = arguments;
-    }
-
-    /// Generate prompt suggestions based on current context.
-    /// Returns a list of suggestions or None if suggestions are disabled.
-    pub fn generate_suggestions(&self, _context: &str) -> Option<Vec<String>> {
-        if !self.prompt_suggestions {
-            return None;
-        }
-        // Minimal viable implementation: suggest common slash commands
-        // This can be enhanced later with context-aware suggestions
-        Some(vec![
-            "/help".to_string(),
-            "/exit".to_string(),
-            "/clear".to_string(),
-            "/config".to_string(),
-            "What is the status of my task?".to_string(),
-            "Show me the recent changes".to_string(),
-        ])
     }
 }
 #[cfg(test)]

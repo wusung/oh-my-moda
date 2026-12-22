@@ -3,8 +3,9 @@
 # SA-092.sh 直接呼叫本檔（兩者條件相同）。
 # 安全：update 會覆寫執行檔。本腳本只執行沙盒內的副本；HOME、XDG_*、PATH 都指向沙盒，套件管理器是假程式（只記錄呼叫）；發佈端與下載網址都是 127.0.0.1。
 #   前後比對來源檔與真實 ~/.cargo/bin/ommd 的雜湊。
-# 目前版本不是受測版的情境（0.8.0-rc.16、0.8.0、rc.9）：把沙盒副本內嵌的版號字串改成等長的另一個版號，其餘位元組不動；另以未修改的副本測同一規則。
-#   0.8.0 沒有等長寫法，用 0.8.0+rc.17（build metadata 不影響比較）；rc.9 用 10.8.0-rc.9 對 10.8.0-rc.10。
+# AC-072-07 的比較版號由受測版號 X.Y.Z-rc.N 推算（見 plan07），v0.8.0、v0.9.0、v0.10.0 線共用；受測版號不是這個格式時記 FAIL，不略過。
+# 目前版本不是受測版的情境：把沙盒副本內嵌的版號字串改成等長的另一個版號，其餘位元組不動；另以未修改的副本測同一規則。
+#   正式版 X.Y.Z 沒有等長寫法，用 X.Y.Z+rc.N（build metadata 不影響比較）；rc 序號位數較少時主版號前補 1，例如 0.8.0-rc.17 用 10.8.0-rc.9 對 10.8.0-rc.10。
 # 各情境有自己的副本，同時跑；最慢的是「停止送資料 30 秒」，全程約 40 秒。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; SRC=$(command -v "$BIN") || exit 2; SRC=$(readlink -f "$SRC"); cd "$SB" || exit 2
 for c in python3 strace; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
@@ -125,12 +126,22 @@ def ac06():
         if v is not None: c.env["OMMD_UPDATE_ENDPOINT"] = v
         c.run(trace="network"); net = [l for l in trace(c) if re.search(r"\b(socket|connect|sendto|sendmsg)\(", l) and "AF_UNIX" not in l and "socketpair" not in l]
         check("AC-072-06-" + n, c.rc == 1 and CUR in c.err and "https://github.com/wusung/oh-my-moda/releases" in c.err and not HITS[c.tag] and not inet(c) and c.intact(), "%s：%s；strace -f trace=network：AF_INET／AF_INET6 %d 個、其他網路呼叫 %s" % ("未設定" if v is None else "空字串", c.desc(), len(inet(c)), [one(x, 80) for x in net][:3] or "無"))
+def plan07(cur):
+    """由受測版號推算 AC-072-07 情境：(未修改的副本, 等長改寫)，每項為 (目前版本, 來源版本, 是否更新)"""
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)-rc\.(\d+)", cur)
+    if not m or int(m[4]) < 1: raise ValueError("受測版號 %s 不是 X.Y.Z-rc.N（N≥1），無法推算 AC-072-07 情境" % cur)
+    x, y, z, n = map(int, m.groups()); rel = "%d.%d.%d" % (x, y, z); nxt = "%d.%d.%d" % (x, y, z + 1); rc = lambda k, b=rel: "%s-rc.%d" % (b, k)
+    def base(k): return "1" * (len(str(n)) - len(str(k))) + rel   # rc.k 位數較少時補主版號，維持等長
+    older = [rc(n - 1)] + ([rc(9)] if n > 10 else []) + (["%d.%d.0" % (x, y - 1)] if y else [])   # rc.9：序號須以數字比較
+    real = [(None, v, 1) for v in (rel, nxt, rc(n + 1), rc(100))] + [(None, v, 0) for v in older]
+    b = base(n - 1); prev = rc(n - 1, b); bz = b.rsplit(".", 1)[0] + ".%d" % (z + 1); fin = "%s+rc.%d" % (rel, n); nine = base(9)
+    return real, [(prev, b, 1), (prev, bz, 1), (prev, rc(n, b), 1), (fin, rc(n - 1), 0), (fin, rel, 0), (rc(9, nine), rc(11 if n == 10 else 10, nine), 1)]   # N＝10 時 rc.9→rc.10 已由第三項涵蓋
 @case
 def ac07a():
-    for cur, v, up in ((None, "0.8.0", 1), (None, "0.8.1", 1), (None, "0.8.0-rc.18", 1), (None, "0.8.0-rc.100", 1), (None, "0.8.0-rc.9", 0), (None, "0.8.0-rc.16", 0)): cmpv(cur, v, up)
+    for a in plan07(CUR)[0]: cmpv(*a)
 @case
 def ac07b():
-    for cur, v, up in (("0.8.0-rc.16", "0.8.0", 1), ("0.8.0-rc.16", "0.8.1", 1), ("0.8.0-rc.16", "0.8.0-rc.17", 1), ("0.8.0+rc.17", "0.8.0-rc.16", 0), ("0.8.0+rc.17", "0.8.0", 0), ("10.8.0-rc.9", "10.8.0-rc.10", 1)): cmpv(cur, v, up)
+    for a in plan07(CUR)[1]: cmpv(*a)
 def cmpv(cur, v, up):
     n = "%s→%s" % (cur or CUR, v); c = Copy("ac07-%s-%s" % (cur or "real", v), cur, v=v)
     pre = c.ver(); c.run(); good = c.updated(v) if up else (c.rc == 0 and "已是最新" in c.out and c.intact() and HITS[c.tag] == ["latest"])

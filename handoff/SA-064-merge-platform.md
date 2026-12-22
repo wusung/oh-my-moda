@@ -25,3 +25,5 @@ TTY 下 `ommd auth login` 讀取金鑰時，按 Ctrl-C 沒有反應且回顯維�
 - `cargo test --workspace --no-fail-fast`：2085 passed、0 failed、1 ignored。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #620 36f1680251d3657df7147549967b20fbda33c4cb（pr_merge.py）

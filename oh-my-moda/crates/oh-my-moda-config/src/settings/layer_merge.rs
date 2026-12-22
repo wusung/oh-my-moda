@@ -9,9 +9,12 @@ use super::{FallbackParse, ModelSettings, ParsedSettings, PermissionsSettings, S
 use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
 use anyhow::{Context, Result};
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+
+mod project_mode_guard;
 
 /// 合併後的非 managed 層：(最高已載入層的 layer 標籤, 路徑, settings, fallback)。
 pub(super) type FileLayer = (String, PathBuf, Settings, FallbackParse);
@@ -110,6 +113,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
     overlay_model(&mut base.model, managed);
     overlay_permissions(&mut base.permissions, managed);
+    base.skill_overrides.extend(managed.skill_overrides.clone());
     base
 }
 
@@ -175,6 +179,26 @@ pub(crate) fn opt_managed_or_file<T: Clone>(
         .as_ref()
         .and_then(|(_, _, m, _)| get(m))
         .or_else(|| file_layer.as_ref().and_then(|(_, _, f, _)| get(f)))
+}
+
+/// 解析必須是 JSON 物件的區段（`permissions`、`sandbox`）；未設定回傳預設值，失敗記入 `failures`。
+/// serde 的 derive 也接受陣列（依欄位順序填值），須先擋下：否則陣列會繞過以鍵名檢查的守衛，
+/// 並在合併時取代低層的整個物件，連同其 `deny` 規則（D-117）。
+pub(super) fn object_section<T: Default + DeserializeOwned>(
+    obj: &Map<String, Value>,
+    key: &str,
+    failures: &mut Vec<String>,
+) -> T {
+    let reason = match obj.get(key) {
+        None => return T::default(),
+        Some(v) if !v.is_object() => "必須是 JSON 物件".to_string(),
+        Some(v) => match serde_json::from_value(v.clone()) {
+            Ok(section) => return section,
+            Err(e) => super::sanitize_parse_error(&e.to_string()),
+        },
+    };
+    failures.push(format!("{key}：{reason}"));
+    T::default()
 }
 
 /// 依分段解析失敗清單（`"key：原因"` 或 `"key.sub：原因"`）移除該層的壞欄位，
@@ -259,6 +283,7 @@ pub(super) fn merge_paths(
     let mut merged = Map::new();
     let mut top: Option<(String, PathBuf)> = None;
     let mut fail_src: Option<String> = None;
+    let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
         if !path.exists() {
@@ -268,7 +293,10 @@ pub(super) fn merge_paths(
             crate::env::warn_claude_settings_once();
         }
         let obj = match read_obj(&path) {
-            Ok(obj) => crate::permission_mode::normalize_default_mode(obj),
+            Ok(mut obj) => {
+                warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
+                crate::permission_mode::normalize_default_mode(obj)
+            }
             Err(e) => {
                 fail_src = Some(path.display().to_string());
                 warnings.push(format!(
@@ -291,6 +319,7 @@ pub(super) fn merge_paths(
             fail_src = Some(path.display().to_string());
         }
         let mut obj = obj;
+        super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
         merge_layer(&mut merged, obj);
         sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });

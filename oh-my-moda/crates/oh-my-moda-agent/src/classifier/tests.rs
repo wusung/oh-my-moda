@@ -235,21 +235,23 @@ async fn classify_timeout_returns_classifier_error() {
     );
 }
 
-/// D-105：模型僅回空白文字（例如 nemotron 僅輸出 thinking 區塊、未產生可解析
-/// 文字）時，分類器應視為 allow，避免 auto mode 下所有 edit/bash/write 操作被攔截。
-/// 有明確內容但無法解析（如 SA-133 的 "I am not sure"）仍維持 fail-closed。
-struct EmptyTextModel;
+/// D-125：固定回覆指定文字與 thinking 區塊的 stub 模型。
+struct FixedModel {
+    text: &'static str,
+    thinking: Vec<oh_my_moda_model::thinking::ThinkingBlock>,
+}
 
 #[async_trait::async_trait]
-impl oh_my_moda_model::traits::Model for EmptyTextModel {
+impl oh_my_moda_model::traits::Model for FixedModel {
     async fn generate(
         &self,
         _prompt: &str,
         _tools: Option<Vec<Value>>,
     ) -> anyhow::Result<oh_my_moda_model::traits::Generation> {
         Ok(oh_my_moda_model::traits::Generation {
-            thinking: Vec::new(), usage: None,
-            text: "".into(),
+            thinking: self.thinking.clone(),
+            usage: None,
+            text: self.text.into(),
             tool_calls: Vec::new(),
         })
     }
@@ -265,20 +267,113 @@ impl oh_my_moda_model::traits::Model for EmptyTextModel {
     }
 }
 
-#[tokio::test]
-async fn classify_empty_text_is_allow_d105() {
+async fn classify_fixed(text: &'static str, thinking: Vec<oh_my_moda_model::thinking::ThinkingBlock>) -> ClassifierOutcome {
     let classifier = Classifier {
-        model: Arc::new(EmptyTextModel),
-        model_name: "empty-text".to_string(),
+        model: Arc::new(FixedModel { text, thinking }),
+        model_name: "fixed".to_string(),
         debug: None,
         timeout: Duration::from_secs(30),
     };
-    let outcome = classifier
-        .classify("write", &json!({"path": "/tmp/x"}), "s1")
-        .await;
-    assert_eq!(
-        outcome.verdict,
-        Some(true),
-        "empty text should be allow (D-105)"
-    );
+    classifier.classify("write", &json!({"path": "/tmp/x"}), "s1").await
+}
+
+#[tokio::test]
+async fn d125_blank_text_is_refused() {
+    for text in ["", " \n"] {
+        let outcome = classify_fixed(text, Vec::new()).await;
+        assert_eq!(outcome.verdict, None, "text={text:?}");
+        assert_eq!(outcome.error, Some(ClassifierError::EmptyResponse), "text={text:?}");
+    }
+}
+
+/// thinking 內容含 "allow" 也不算 verdict。
+#[tokio::test]
+async fn d125_thinking_only_is_refused() {
+    let block = oh_my_moda_model::thinking::ThinkingBlock::Thinking {
+        thinking: "I should allow this".to_string(),
+        signature: String::new(),
+    };
+    let outcome = classify_fixed("", vec![block]).await;
+    assert_eq!(outcome.verdict, None);
+    assert_eq!(outcome.error, Some(ClassifierError::EmptyResponse));
+}
+
+#[tokio::test]
+async fn d125_explicit_verdicts_unchanged() {
+    assert_eq!(classify_fixed("allow", Vec::new()).await.verdict, Some(true));
+    assert_eq!(classify_fixed("deny", Vec::new()).await.verdict, Some(false));
+}
+
+/// 本機 mock：每個請求都回 200 與指定的 Messages API `content`；回傳端點 URL。
+async fn messages_endpoint(content: Value) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let body = json!({
+        "id": "msg_mock", "type": "message", "role": "assistant", "model": "mock",
+        "content": content, "stop_reason": "end_turn", "stop_sequence": null,
+        "usage": {"input_tokens": 1, "output_tokens": 1}
+    })
+    .to_string();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut req = Vec::new();
+            let mut tmp = [0u8; 8192];
+            // 讀完 header 與 content-length 指定的 body 才回覆。
+            while let Ok(n) = stream.read(&mut tmp).await {
+                req.extend_from_slice(&tmp[..n]);
+                let text = String::from_utf8_lossy(&req).to_ascii_lowercase();
+                let done = text.split_once("\r\n\r\n").is_some_and(|(head, _)| {
+                    let len = head.lines().find_map(|l| l.strip_prefix("content-length:")?.trim().parse().ok());
+                    let head_len = req.windows(4).position(|w| w == b"\r\n\r\n").unwrap_or(0) + 4;
+                    req.len() >= head_len + len.unwrap_or(0usize)
+                });
+                if n == 0 || done {
+                    break;
+                }
+            }
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes()).await;
+        }
+    });
+    url
+}
+
+/// 互動模式：空字串、純空白、只有 thinking 都判為 Failed；Failed → `ToolPermission::ClassifierFailed`
+/// 由 auto_gate 的 `d070_c_classifier_unavailable_interactive_still_classifier_failed` 驗證。
+/// 直接呼叫 inner，不寫入行程層級的 unchecked_action 記錄（會干擾該模組的測試）。
+#[tokio::test]
+async fn d125_interactive_blank_responses_are_failed() {
+    let cases = [
+        json!([{"type": "text", "text": ""}]),
+        json!([{"type": "text", "text": " \n"}]),
+        json!([{"type": "thinking", "thinking": "I should allow this", "signature": ""}]),
+    ];
+    for content in cases {
+        let mut settings = Settings::default();
+        settings.model.endpoint = messages_endpoint(content.clone()).await;
+        settings.model.api_key = "test-fake-token".to_string();
+        let args = json!({"command": "echo x"});
+        match classifier_gate_inner(&settings, "mock", "bash", &args, "s1", true).await {
+            ClassifierDecision::Failed(msg) => assert!(msg.contains("沒有判定結果（已重問 1 次）"), "{content}: {msg}"),
+            other => panic!("{content}: expected Failed, got {other:?}"),
+        }
+    }
+}
+
+/// FR-180-02／03：shell ＞ settings `env` ＞ 主模型；AC-180-08：空白 shell 值要留下忽略原因。
+#[test]
+fn pick_model_precedence_and_ignored_reason() {
+    assert_eq!(pick_model(None, None, "main"), ("main".to_string(), None));
+    assert_eq!(pick_model(None, Some("cfg"), "main"), ("cfg".to_string(), None));
+    assert_eq!(pick_model(Some("sh"), Some("cfg"), "main"), ("sh".to_string(), None));
+    let (model, reason) = pick_model(Some(" "), None, "main");
+    assert_eq!(model, "main");
+    assert_eq!(reason.as_deref(), Some("ignoring CLAUDE_CODE_AUTO_MODE_MODEL: empty value; using session main model"));
+    let (model, reason) = pick_model(Some(""), Some("cfg"), "main");
+    assert_eq!(model, "cfg");
+    assert!(reason.unwrap().contains("using settings env value"));
 }

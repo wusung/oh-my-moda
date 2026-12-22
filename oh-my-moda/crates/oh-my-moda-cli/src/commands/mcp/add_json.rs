@@ -1,10 +1,10 @@
-use super::config::{load_scope, parse_transport, save_scope, scope_location, McpServerConfig, Scope};
+use super::config::{add_server, parse_transport, scope_location, McpServerConfig, Scope};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::io::Read;
 
-/// add-json 接受的伺服器定義（相容 Claude Code mcpServers 條目，擴充 transport/scope/approved）。
+/// add-json 接受的伺服器定義（相容 Claude Code mcpServers 條目；其他欄位忽略，不寫入）。
 #[derive(Debug, Deserialize)]
 struct AddJsonServer {
     #[serde(default, rename = "type")]
@@ -19,10 +19,6 @@ struct AddJsonServer {
     env: BTreeMap<String, String>,
     #[serde(default)]
     headers: BTreeMap<String, String>,
-    #[serde(default, rename = "scope")]
-    scope: Option<String>,
-    #[serde(default)]
-    approved: Option<bool>,
 }
 
 pub(crate) fn run(name: String, json: String, scope: String, client_secret: Option<String>) -> Result<()> {
@@ -53,35 +49,17 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
 
     let cwd = std::env::current_dir().context("failed to get current directory")?;
     let location = scope_location(scope, &cwd);
-    let mut servers = load_scope(scope, &cwd)?;
-    if servers.contains_key(&name) {
-        bail!(
-            "MCP server '{}' 已存在於 {}（scope={})，請先用 'ommd mcp remove {}' 移除或改用其他名稱",
-            name,
-            location,
-            scope.as_str(),
-            name
-        );
-    }
     let transport_for_print = transport.clone();
-    servers.insert(
-        name.clone(),
-        McpServerConfig {
-            transport,
-            command: parsed.command,
-            args: parsed.args,
-            url: parsed.url,
-            env: parsed.env,
-            headers: parsed.headers,
-            scope: parsed.scope.or_else(|| Some(scope.as_str().to_string())),
-            approved: parsed.approved.unwrap_or(true),
-            rejected: false,
-            client_id: None,
-            callback_port: None,
-        },
-    );
-    save_scope(scope, &cwd, &servers)
-        .with_context(|| format!("failed to write MCP server '{}'", name))?;
+    let server = McpServerConfig {
+        transport,
+        command: parsed.command,
+        args: parsed.args,
+        url: parsed.url,
+        env: parsed.env,
+        headers: parsed.headers,
+        ..Default::default()
+    };
+    add_server(scope, &cwd, &name, server)?;
     println!(
         "MCP server '{}' 已透過 add-json 註冊（scope={}, transport={}, 檔案：{}）",
         name,

@@ -11,18 +11,25 @@
 //! 可稽核性（FR-180-07）：每次分類器請求皆寫入 debug log，欄位含
 //! `classifier_request_started`、`model=` 與 `classifier_request_<result>`，
 //! 不含憑證與完整工具參數中的機密值（NFR-180-04）。
+//!
+//! 子模組：[`attempt`] 送出請求並在空白時重問一次（D-105）；[`failure`] 為失敗類別、
+//! 訊息與指引；[`prompt`] 組裝 prompt。
 
+use oh_my_moda_config::settings::classifier_model::CLASSIFIER_MODEL_ENV;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::anthropic::AnthropicModel;
-use oh_my_moda_model::error::http_status_of;
 use oh_my_moda_model::traits::Model;
 use serde_json::Value;
 use std::io::{IsTerminal, Write};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tokio::time::timeout;
 
+mod attempt;
+mod failure;
 pub mod prompt;
+
+pub use failure::ClassifierError;
+use failure::classify_error;
 
 /// 分類器判定結果，供呼叫端（loop_.rs）映射到 ToolPermission。
 #[derive(Debug, Clone)]
@@ -33,33 +40,6 @@ pub enum ClassifierDecision {
     Deny(String),
     /// 分類器呼叫失敗，fail-closed；字串為含模型名、失敗類別與指引的訊息。
     Failed(String),
-}
-
-/// 分類器呼叫失敗類別（FR-180-06 用於組裝錯誤訊息）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ClassifierError {
-    /// 指定的模型不存在（HTTP 404 / 模型下架）。
-    ModelNotFound,
-    /// 服務不可用（HTTP 5xx）。
-    ServiceUnavailable,
-    /// 網路錯誤、連線失敗或逾時（無 HTTP status 的 transport 錯誤）。
-    Timeout,
-    /// 回應無法解析或不含可辨認的 verdict。
-    ParseError,
-    /// 其他失敗，訊息在 String 內。
-    Other(String),
-}
-
-impl std::fmt::Display for ClassifierError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ClassifierError::ModelNotFound => write!(f, "model not found"),
-            ClassifierError::ServiceUnavailable => write!(f, "service unavailable"),
-            ClassifierError::Timeout => write!(f, "request timed out"),
-            ClassifierError::ParseError => write!(f, "response could not be parsed"),
-            ClassifierError::Other(s) => write!(f, "{s}"),
-        }
-    }
 }
 
 /// 單次分類判定的詳細結果（供 debug log 與稽核）。
@@ -117,8 +97,8 @@ pub struct Classifier {
     model_name: String,
     /// debug 輸出管道（None ＝ stderr）。
     debug: Option<Arc<DebugSink>>,
-    /// 分類器請求逾時上限（NFR-180-03：不得無限等待；預設 30s，避免 hold-open
-    /// 連線阻塞主對話，見 AC-180-06。不新增 CLI 旋鈕；Lead 得依實作證據調整）。
+    /// 每次分類器請求的逾時上限（NFR-180-03：不得無限等待；預設 30s，避免 hold-open
+    /// 連線阻塞主對話，見 AC-180-06；空白重問時重新計時，合計最多 60s。不新增 CLI 旋鈕）。
     timeout: Duration,
 }
 
@@ -135,79 +115,43 @@ pub fn classifier_error_msg(
     )
 }
 
-/// Auto mode 分類器模型名：讀取 shell 環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL`。
-/// 未設定或為空白時回傳 None，由呼叫端退回主模型（FR-180-04：不做 alias 展開、不限 Claude 模型）。
-/// settings `env` 區塊的 `CLAUDE_CODE_AUTO_MODE_MODEL` 由呼叫端於
-/// `Settings::classifier_model()` 解析後傳入（見 loop_.rs；該存取器尚未公開，見下方「未完成項」）。
-pub fn classifier_model_from_env() -> Option<String> {
-    std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL")
-        .ok()
-        .filter(|v| !v.trim().is_empty())
-        .map(|s| s.trim().to_string())
-}
-
-/// 回傳 `CLAUDE_CODE_AUTO_MODE_MODEL` 被忽略的原因（設定為空字串/純空白時），否則 None。
-/// 呼叫端（loop_.rs）可將此訊息寫入 debug log（AC-180-08：空值忽略原因須記錄，改用主模型）。
-pub fn classifier_model_ignored_reason() -> Option<String> {
-    match std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL") {
-        Ok(v) if v.trim().is_empty() => Some(
-            "ignoring CLAUDE_CODE_AUTO_MODE_MODEL: value is empty; using session main model"
-                .to_string(),
-        ),
-        _ => None,
+/// 決定分類器模型（FR-180-02／03）：shell 環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL`
+/// ＞ settings `env` 區塊（`settings.classifier_model`）＞ `main_model`。
+/// `main_model` 是 session 實際使用的主模型（含 `--model`、`/model`），由 loop 傳入。
+/// 不做 alias 展開、不限模型系列（FR-180-04）；shell 值為空白時記錄忽略原因（AC-180-08）。
+pub fn resolve_model(settings: &Settings, main_model: &str) -> String {
+    let shell = std::env::var(CLASSIFIER_MODEL_ENV).ok();
+    let (model, ignored) = pick_model(shell.as_deref(), settings.classifier_model.as_deref(), main_model);
+    if let Some(reason) = ignored {
+        match global_debug_sink() {
+            Some(sink) => sink.log(&reason),
+            None => eprintln!("{reason}"),
+        }
     }
+    model
 }
 
-/// 從 `--settings` 指定的設定檔（`OMMD_SETTINGS_FILE`）的 `env` 區塊讀取
-/// `CLAUDE_CODE_AUTO_MODE_MODEL`（FR-180-03：settings `env` 區塊亦可提供分類器模型；
-/// shell 環境變數優先，由呼叫端 `classifier_model()` 合併）。值為空白或檔案
-/// 不可讀時回傳 None，視為未設定（改用主模型；忽略原因由 `Classifier::new`
-/// 於空白 shell 值時寫入 debug log，見 AC-180-08）。
-pub fn classifier_model_from_settings_file() -> Option<String> {
-    let path = std::env::var("OMMD_SETTINGS_FILE").ok()?;
-    let content = std::fs::read_to_string(&path).ok()?;
-    let obj: serde_json::Value = serde_json::from_str(&content).ok()?;
-    obj.get("env")
-        .and_then(|e| e.as_object())
-        .and_then(|e| e.get("CLAUDE_CODE_AUTO_MODE_MODEL"))
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| s.to_string())
+/// [`resolve_model`] 的純函式部分：回傳 (模型名, shell 值被忽略的原因)。
+fn pick_model(shell: Option<&str>, from_settings: Option<&str>, main_model: &str) -> (String, Option<String>) {
+    let shell_value = shell.map(str::trim).filter(|v| !v.is_empty());
+    let model = shell_value.or(from_settings).unwrap_or(main_model).to_string();
+    let ignored = (shell.is_some() && shell_value.is_none()).then(|| {
+        let used = if from_settings.is_some() { "settings env value" } else { "session main model" };
+        format!("ignoring {CLASSIFIER_MODEL_ENV}: empty value; using {used}")
+    });
+    (model, ignored)
 }
 
 impl Classifier {
-    /// 建立分類器。
-    ///
-    /// 分類器模型解析優先序：shell 環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL`
-    /// ＞ session 主模型（`settings.model_name()`）。指定的模型名稱原樣
-    /// 使用，不做 alias 展開、不做 Claude 模型對應（FR-180-04）。
-    /// settings `env` 區塊的 `CLAUDE_CODE_AUTO_MODE_MODEL` 由呼叫端於
-    /// `Settings::classifier_model()` 解析後傳入（見 loop_.rs）。
-    pub fn new(settings: &Settings, classifier_model: Option<&str>) -> Option<Self> {
-        let model_name = classifier_model
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| settings.model_name());
-
-        // AC-180-08：shell 設了但為空白值，忽略並改用主模型，於 debug log 記錄原因。
-        if classifier_model.is_none()
-            && matches!(
-                std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL"),
-                Ok(v) if v.trim().is_empty()
-            )
-        {
-            let ignored = "ignoring CLAUDE_CODE_AUTO_MODE_MODEL: empty value; using session main model";
-            if let Some(sink) = &global_debug_sink() {
-                sink.log(ignored);
-            } else {
-                let _ = eprint!("{ignored}\n");
-            }
-        }
-
+    /// 建立分類器；`model_name` 為 [`resolve_model`] 的結果，原樣送至端點（FR-180-04）。
+    pub fn new(settings: &Settings, model_name: &str) -> Option<Self> {
+        let model_name = model_name.to_string();
         let model = AnthropicModel::new(
             settings.model_endpoint_or_default(),
             settings.model_api_key(),
             model_name.clone(),
-        );
+        )
+        .without_thinking(); // FR-180-15：`MAX_THINKING_TOKENS` 只影響主對話。
         Some(Self {
             model: Arc::new(model),
             model_name,
@@ -234,67 +178,13 @@ impl Classifier {
         session_id: &str,
     ) -> ClassifierOutcome {
         let started = Instant::now();
-        let model_name = self.model_name.clone();
-        let args_summary = summarize_args(tool_args);
-
-        // 稽核：請求起始（對齊 CC 的 classifier_request_started + model=）。
-        self.debug_log(&format!(
-            "classifier_request_started session={session_id} model={model_name} tool={tool_name} args={args_summary}"
-        ));
-
         let prompt = prompt::build_classifier_prompt(tool_name, tool_args);
-
-        let result = timeout(self.timeout, self.model.generate(&prompt, None)).await;
-        let duration_ms = started.elapsed().as_millis() as u64;
-
-        match result {
-            Ok(Ok(generation)) => {
-                let text = generation.text.trim().to_lowercase();
-                // 空白回應（例如模型僅輸出 thinking 區塊、未產生可解析文字）不視為拒絕，
-                // 避免 auto mode 下所有 edit/bash/write 操作被分類器攔截（D-105）。
-                // 有明確內容但無法解析時仍回 ParseError，維持 fail-closed（SA-133 / FR-180-05）。
-                let verdict = if text.is_empty() {
-                    Some(true)
-                } else {
-                    classify_text(&text)
-                };
-                let (result_tag, error) = match verdict {
-                    Some(true) => ("allow", None),
-                    Some(false) => ("deny", None),
-                    None => ("error", Some(ClassifierError::ParseError)),
-                };
-                self.debug_log(&format!(
-                    "classifier_request_{result_tag} session={session_id} model={model_name} duration_ms={duration_ms}"
-                ));
-                ClassifierOutcome {
-                    verdict,
-                    error,
-                    duration_ms,
-                }
-            }
-            Ok(Err(err)) => {
-                let error = classify_error(&err);
-                self.debug_log(&format!(
-                    "classifier_request_error session={session_id} model={model_name} error={error} duration_ms={duration_ms}"
-                ));
-                ClassifierOutcome {
-                    verdict: None,
-                    error: Some(error),
-                    duration_ms,
-                }
-            }
-            Err(_) => {
-                let error = ClassifierError::Timeout;
-                self.debug_log(&format!(
-                    "classifier_request_error session={session_id} model={model_name} error={error} duration_ms={duration_ms}"
-                ));
-                ClassifierOutcome {
-                    verdict: None,
-                    error: Some(error),
-                    duration_ms,
-                }
-            }
-        }
+        let action = attempt::Action { session_id, tool_name, args_summary: &summarize_args(tool_args) };
+        let (verdict, error) = match self.ask(&prompt, &action).await {
+            Ok(allow) => (Some(allow), None),
+            Err(error) => (None, Some(error)),
+        };
+        ClassifierOutcome { verdict, error, duration_ms: started.elapsed().as_millis() as u64 }
     }
 
     /// 回傳自 Unix 紀元起的毫秒數，供 debug log 時間戳（FR-180-07）。
@@ -322,14 +212,14 @@ impl Classifier {
 /// 失敗（無法核實）時另記錄到 `unchecked_action`，供 `-p` 以失敗結束（REQ-124 FR-124-01）。
 pub async fn classifier_gate(
     settings: &Settings,
-    classifier_model: Option<&str>,
+    model_name: &str,
     tool_name: &str,
     tool_args: &Value,
     session_id: &str,
     interactive: bool,
 ) -> ClassifierDecision {
     let decision =
-        classifier_gate_inner(settings, classifier_model, tool_name, tool_args, session_id, interactive).await;
+        classifier_gate_inner(settings, model_name, tool_name, tool_args, session_id, interactive).await;
     if let ClassifierDecision::Failed(msg) = &decision {
         crate::unchecked_action::record(&shown_action(tool_name, tool_args), msg);
     }
@@ -346,22 +236,19 @@ fn shown_action(tool_name: &str, tool_args: &Value) -> String {
 
 async fn classifier_gate_inner(
     settings: &Settings,
-    classifier_model: Option<&str>,
+    model_name: &str,
     tool_name: &str,
     tool_args: &Value,
     session_id: &str,
     _interactive: bool,
 ) -> ClassifierDecision {
     let shown = shown_action(tool_name, tool_args);
-    let model_name = classifier_model
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| settings.model_name());
 
-    let classifier = match Classifier::new(settings, classifier_model) {
+    let classifier = match Classifier::new(settings, model_name) {
         Some(c) => c,
         None => {
             return ClassifierDecision::Failed(classifier_error_msg(
-                &model_name,
+                model_name,
                 "其他失敗",
                 "請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。",
                 &shown,
@@ -378,23 +265,13 @@ async fn classifier_gate_inner(
             "permission denied by classifier (model {model_name}): {shown}"
         )),
         None => {
-            let category = match outcome.error {
-                Some(ClassifierError::ModelNotFound) => "模型不存在",
-                Some(ClassifierError::ServiceUnavailable) => "服務不可用",
-                Some(ClassifierError::Timeout) => "逾時",
-                Some(ClassifierError::ParseError) => "回應無法解析",
-                Some(ClassifierError::Other(_)) | None => "其他失敗",
-            };
-            let detail = outcome
-                .error
-                .map(|e| e.to_string())
-                .unwrap_or_else(|| "unknown".to_string());
+            let error = outcome.error.unwrap_or_else(|| ClassifierError::Other("unknown".to_string()));
             ClassifierDecision::Failed(classifier_error_msg(
-                &model_name,
-                category,
-                "請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。",
+                model_name,
+                error.category(),
+                error.guidance(),
                 &shown,
-                &detail,
+                &error.to_string(),
             ))
         }
     }
@@ -424,29 +301,6 @@ fn classify_text(text: &str) -> Option<bool> {
     None
 }
 
-/// 將模型呼叫錯誤分類為 ClassifierError（FR-180-06 失敗類別）。
-///
-/// HTTP 404 → ModelNotFound；HTTP 5xx → ServiceUnavailable；其他 HTTP
-/// 狀態碼（含 4xx 非 404） → Other；無 HTTP status 的 transport 錯誤：
-/// 逾時 → Timeout；其餘（DNS/連線失敗/重設） → Other。
-fn classify_error(err: &anyhow::Error) -> ClassifierError {
-    if let Some(status) = http_status_of(err) {
-        match status {
-            404 => ClassifierError::ModelNotFound,
-            s if (500..=599).contains(&s) => ClassifierError::ServiceUnavailable,
-            _ => ClassifierError::Other(format!("HTTP {status}")),
-        }
-    } else if let Some(req_err) = err.downcast_ref::<reqwest::Error>() {
-        if req_err.is_timeout() {
-            ClassifierError::Timeout
-        } else {
-            ClassifierError::Other(format!("transport error: {req_err}"))
-        }
-    } else {
-        ClassifierError::Other(format!("unknown error: {err}"))
-    }
-}
-
 /// REQ-180 FR-180-05(a)：分類器失敗時的強制互動詢問。
 /// 不檢查 `permissions.prompts`（不會因 `prompts=auto` 自動核准，也不會因
 /// `prompts=deny` 自動拒絕），確保分類器失敗時 fail-closed、不靜默放行。
@@ -461,13 +315,13 @@ pub async fn prompt_permission_force(description: &str) -> Result<bool, anyhow::
     }
 
     loop {
-        println!("\nClassifier could not determine safety. Permission required for: {}", description);
-        print!("Allow this action? [y/n]: ");
-        let _ = std::io::stdout().flush();
+        let question = format!(
+            "\nClassifier could not determine safety. Permission required for: {description}\nAllow this action? [y/n]: "
+        );
 
         let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
             let mut input = String::new();
-            let n = oh_my_moda_ui::stdin_gate::read_line(&mut input)?;
+            let n = oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input)?;
             Ok((n, input))
         }).await?;
 

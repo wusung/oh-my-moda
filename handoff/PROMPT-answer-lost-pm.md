@@ -47,3 +47,5 @@
 4. 連續兩個詢問，第一個快速輸入兩次 `y` → 第二個不得自動放行。
 5. 權限、auto 分類器、worktree、plan mode、選單都適用；stdin 不是終端時行為不變。
 6. Esc 中斷與一般的預先輸入（回合中沒有詢問）既有測試全過。既有測試若斷言「詢問前的輸入可當答案」，依本裁決修改，並在 PR 說明列出。不得以加長逾時、重跑或 ignore 處理。
+
+**Done：** 已登錄 D-149（31fff9d10），lead 已派 /home/ubuntu/Workspace/oh-my-moda/handoff/D-149-swe-20262243.md 。（pm，2026-12-23）

@@ -1,10 +1,11 @@
 //! D-137：專案 `.mcp.json` 伺服器的核准選擇存在使用者狀態檔 `~/.ommd.json` 的
 //! `projects.<cwd>.enabledMcpjsonServers`／`disabledMcpjsonServers`，不放在專案內
 //! （專案內的檔案可隨 repo 散布，不能當作使用者同意）。
-//! 讀檔與原子寫入沿用 `config::local_store`，保留檔內其他所有鍵。
+//! 讀檔用 `config::local_store`，寫入用 `config::edit_state_project`，保留檔內其他所有鍵。
 
 use super::local_choices::{remove_names, DISABLED, ENABLED};
-use crate::commands::mcp::config::local_store::{object_entry, project_key, read_state, state_path, write_atomic};
+use crate::commands::mcp::config::edit_state_project;
+use crate::commands::mcp::config::local_store::{project_key, read_state, state_path};
 use anyhow::Result;
 use oh_my_moda_config::mcpjson_choices::{McpjsonChoices, SettingsVerdict};
 use serde_json::{Map, Value};
@@ -30,7 +31,7 @@ pub(crate) fn record(state: &Path, cwd: &Path, enabled: &[String], disabled: &[S
     if enabled.is_empty() && disabled.is_empty() {
         return Ok(());
     }
-    update(state, cwd, |project| {
+    edit_state_project(state, cwd, |project| {
         add_names(project, ENABLED, enabled);
         remove_names(project, DISABLED, enabled);
         add_names(project, DISABLED, disabled);
@@ -45,7 +46,7 @@ pub(crate) fn clear(state: &Path, cwd: &Path, names: &[String]) -> Result<()> {
     if !project.is_some_and(|p| p.get(ENABLED).is_some() || p.get(DISABLED).is_some()) {
         return Ok(());
     }
-    update(state, cwd, |project| {
+    edit_state_project(state, cwd, |project| {
         remove_names(project, ENABLED, names);
         remove_names(project, DISABLED, names);
     })
@@ -65,14 +66,6 @@ pub(crate) fn print_ignored_notice<'a>(choices: &McpjsonChoices, servers: impl I
     if !items.is_empty() {
         eprintln!("[mcp] 已忽略專案設定檔對 .mcp.json 伺服器的核准：{}；{}", items.join("、"), HOW_TO_APPROVE);
     }
-}
-
-fn update(state: &Path, cwd: &Path, edit: impl FnOnce(&mut Map<String, Value>)) -> Result<()> {
-    let mut value = read_state(state)?;
-    let root = value.as_object_mut().expect("read_state 只回傳 JSON 物件");
-    let projects = object_entry(root, "projects", state)?;
-    edit(object_entry(projects, &project_key(cwd), state)?);
-    write_atomic(state, &serde_json::to_string_pretty(&value)?)
 }
 
 fn add_names(map: &mut Map<String, Value>, key: &str, names: &[String]) {

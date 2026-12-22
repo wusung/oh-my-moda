@@ -72,12 +72,14 @@
   - 不比對 `env`。
 - FR-115-12（PM 裁決 OQ-5，併入 D-094）：`serverCommand` 與 `serverUrl` 的值在比對前先展開 `${VAR}` 與 `${VAR:-default}`。規則依 CC managed-mcp 文件「Environment variables in serverCommand and serverUrl entries」。
   - 政策項目與 server 設定值兩邊都要展開：
-    - **server 設定值**：從當下的行程環境展開，與 `.mcp.json` 其他欄位相同。
+    - **server 設定值**：使用 REQ-299 的展開結果，與實際連線相同（FR-299-06）。遠端 `url` 中的憑證類變數因此以空值比對。
     - **政策項目**：從「釘選環境」展開，也就是 ommd 啟動時的環境，加上 managed settings 的 `env`；同名時 managed 優先。使用者層只能依下方規則補值，不能覆寫已有的值或 `:-default`；專案層完全不參與。
   - `deniedMcpServers` 的補值規則：
     - 變數在啟動環境沒有值，也沒有 `:-default` 時，改從 repo 外的設定檔（使用者層、managed 層）的 `env` 補值，managed 優先。專案層有值也不採用。這只會讓項目比對到更多 server，不會讓它變窄。
     - 展開後即使改變了 URL 的 scheme、host 或 path 範圍，這個項目仍然生效。
   - 範例：項目寫成 `["${HOME}/bin/server"]`，`.mcp.json` 的 server 寫同一個參照或寫展開後的路徑，兩者都命中。
+  - 語法、未設與空字串的處理兩邊都依 REQ-299 FR-299-02：未設且沒有預設值時保留原文，不換成空字串；空字串算已設定，不用預設值。（CC 2.1.355 實測，REQ-299 C50、C51）
+  - 政策項目的 `serverUrl` 引用 REQ-299 FR-299-05 的憑證類變數時，以實際值與空值各比對一次，任一符合就命中（REQ-299 C53）。`serverCommand` 只用實際值。
   - `serverName` 不展開。
 
 # 非功能需求
@@ -206,3 +208,4 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
   - FR-115-12 寫明變數來源的優先序；新增 AC-115-10、AC-115-11 與無規則對照的共同要求。
   - 新增 CC 2.1.355 實測表；依實測補查詢字串、片段、`..` 與 `https://host/` 的規則；新增 OQ-6。
 - 2026-12-22：PM 採用 87118757a 並裁決 OQ-6（3ea00733b）：host 含 `*` 且明寫預設 port 時比對所有 port；FR-115-09、FR-115-10、AC-115-10 同步。
+- 2026-12-23：FR-115-12 的展開語法與伺服器端的值改依 REQ-299（D-151）：未設的變數保留原文、空字串算已設定、憑證類變數的比對；驗收見 AC-299-15（PM 2026-12-23 採用）。

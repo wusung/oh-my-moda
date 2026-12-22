@@ -13,10 +13,10 @@ use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
-/// `-p` 下未限制的子代理工具（修正前的實際清單）。
+/// `-p` 下未限制的子代理工具。
 const ALL_TOOLS: [&str; 18] = [
-    "Agent", "EnterWorktreeTool", "ExitWorktreeTool", "bash", "create_subagent", "edit", "fs", "get_subagent", "glob",
-    "grep", "list_subagents", "mcp", "memory", "read", "terminate_subagent", "todowrite", "webfetch", "write",
+    "Agent", "EnterWorktreeTool", "ExitWorktreeTool", "Skill", "bash", "create_subagent", "edit", "fs", "get_subagent", "glob",
+    "grep", "list_subagents", "memory", "read", "terminate_subagent", "todowrite", "webfetch", "write",
 ];
 
 /// 讀完一個 HTTP 請求；GET 回 None，POST 回 JSON body。

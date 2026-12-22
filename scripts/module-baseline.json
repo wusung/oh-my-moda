@@ -1,14 +1,14 @@
 {
  "file": {
-  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs": 1174,
+  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs": 1153,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs": 970,
   "oh-my-moda/crates/oh-my-moda-config/src/permission/tests.rs": 906,
-  "oh-my-moda/crates/oh-my-moda-config/src/settings.rs": 1328,
+  "oh-my-moda/crates/oh-my-moda-config/src/settings.rs": 1321,
   "oh-my-moda/crates/oh-my-moda-config/src/settings/tests.rs": 1364
  },
  "fn": {
   "oh-my-moda/crates/oh-my-moda-agent/src/agent.rs::run": 106,
-  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call": 109,
+  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call": 108,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run": 131,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run_streaming": 204,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs::invoke": 217,
@@ -18,7 +18,6 @@
   "oh-my-moda/crates/oh-my-moda-cli/src/editor/keys.rs::handle_insert_mode": 108,
   "oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs::interactive_loop": 225,
   "oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs::handle_connection": 127,
-  "oh-my-moda/crates/oh-my-moda-cli/src/tools.rs::register_effective_tools": 103,
   "oh-my-moda/crates/oh-my-moda-model/src/anthropic.rs::translate_prompt": 148
  },
  "inline": {

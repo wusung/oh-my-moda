@@ -40,3 +40,5 @@ PR #566（D-105，merge a7b764591）在 `classifier.rs` 的 `classify()` 把空�
 - `module_lint.py`：`MODULE-LINT OK 533`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #611 c597a61b9dd7515f207be0628e2afa78aa701c27（pr_merge.py）

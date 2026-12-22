@@ -63,6 +63,7 @@ fn accepts_ommd_and_claude_code_names() {
         filtered(&["EnterWorktree", "ExitWorktree", "TodoWrite", "WebFetch"], Settings::default()),
         ["EnterWorktreeTool", "ExitWorktreeTool", "todowrite", "webfetch"]
     );
+    assert_eq!(filtered(&["skill", "read"], Settings::default()), ["Skill", "read"]);
 }
 
 #[test]

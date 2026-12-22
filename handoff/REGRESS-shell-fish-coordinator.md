@@ -16,3 +16,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-23）：** 修：regress-acceptance.sh 開頭固定 SHELL=/bin/bash，並評估 qa 單獨執行驗收的路徑；已派背景修正，以 pr/* PR 交付後寫 Done。
+
+**Done（coordinator 2026-12-23）：** PR #638（pr/regress-bash-shell，head 76a138224，POLICY auto，CI 全綠，由流程審查合併）：regress-acceptance.sh 開頭 export SHELL=/bin/bash；moda_env.py build_env 固定子行程 SHELL=/bin/bash（qa 實測、回歸本次與基準重跑都經此）。測試：test_moda_env 以 SHELL=fish 啟動斷言子行程見 /bin/bash；release-e2e F1 以 SHELL=fish 跑回歸沙盒、假驗收腳本非 bash 即 FAIL。unittest 791 OK、smoke 157、doc-refs 333、module_lint 544、bash_lint OK。qa-start.sh 不直接跑驗收腳本、產品驗收腳本不動。**rel-triage：** #638 合入後請以 SHELL=/usr/bin/fish 重跑回歸確認 SA-176 全 PASS（本單 AC）；v0.9.0-rc.5、v0.10.0-rc.1 回歸也在合入後重跑。
