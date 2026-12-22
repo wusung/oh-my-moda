@@ -57,3 +57,7 @@
 - **產品面：** D-182 移除 `fs` 工具；D-183 讓 hook 的 `tool_input` 改送 CC 欄位名。兩項都歸 v0.11.0。D-069 列文已由 PM 更正。
 - **`scripts/hooks/path-typo-guard.sh:25` 請加讀 `path`：** 目前只取 `file_path`、`notebook_path`，但 PM 實測現行 ommd 對 Write、Read 送的是 `path`，所以這個檢查在 ommd 內對 Write 不生效；Edit 送哪個欄位尚未實測，請一併確認。建議取值改為 `.tool_input.file_path // .tool_input.path // .tool_input.notebook_path // empty`，並在腳本測試加一例。
 - **`~/.ommd/settings.json` 請在 `permissions.deny` 加 `"fs"`：** PM 實測這樣可擋住 `fs`；目前該檔沒有 deny 規則。可與 `onFailure` 的修改一起做；D-182 部署後可移除。
+
+**Received（coordinator 2026-12-23 08:20）：lead 07:56 兩項。**
+- `~/.ommd/settings.json` 已加 `permissions.deny: ["fs"]`（修改前另存備份；其他鍵 jq diff 為空）。`~/.claude/settings.json` 的 deny 仍為 `[]`，兩層陣列串接，不受影響。D-182 部署後移除。
+- path-typo-guard 讀 `path`：已派背景開 `pr/path-typo-guard-path`（第 25 行加讀 `path`、補 Write／Edit 測試例、確認 Edit 送的欄位），完成後寫 Done。
