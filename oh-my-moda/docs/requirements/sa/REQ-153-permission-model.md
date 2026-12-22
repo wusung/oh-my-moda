@@ -66,7 +66,8 @@ Claude Code 行為依據（2026-12-05 讀取）：
   - deny／ask 規則先判定。未命中規則且需權限的呼叫交給分類器，允許才執行。分類器的模型、判定與失敗處理依 REQ-180。
   - `--permission-mode auto` 與已淘汰的 `--permission-prompts auto` 是兩回事：後者直接核准、不送分類器請求，deny／ask 規則仍優先（REQ-043）。
   - 文件與 `--help` 不得再寫 ommd 沒有分類器；分類器的說明依 FR-180-10。
-  - CC 的 protected path 路由與連續阻擋後暫停，不在本 REQ 範圍。
+  - 判定順序、過寬的 allow 規則、受保護路徑與符號連結，依 REQ-289 FR-289-05（D-133）。
+  - CC 的連續阻擋後暫停，不在本 REQ 範圍。
 - FR-153-10：規則跨設定層級（user/project/local/CLI）合併時，任一層級的 deny 優先於任何層級的 allow（對齊 CC：deny rules from any scope are evaluated before allow rules）。
 - FR-153-11：`--permission-prompts` 與 `permissions.mode` 為兩個正交軸（誰回答 × 是否需要提示）；`--permission-prompts` 旗標覆寫 settings 的 `prompts` 值（現行行為，固化）。
 
@@ -140,6 +141,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
 - REQ-012-non-interactive.md（`--print`；BOOT-2 裁決之依據）
 - REQ-128-deny-instead-of-prompting.md（相關設定，見 OQ-10）
 - REQ-180-auto-mode-classifier-model.md（`auto` 模式的分類器，見 FR-153-09）
+- REQ-289-permission-mode-values.md（`auto` 模式的判定順序，見 FR-153-09）
 - BOOT-3（handoff/BOOT-3-swe-1063.md，含 2026-12-05 PM 追加）：deny 最小實作與 A7；本 REQ 不推翻其已裁決語意
 - probe-3c27af4.md（新・安全 #1/#2、新・相容 #3、S1/S7）
 - REQ-011-config-layers.md（settings 層級）、REQ-127-status-diagnostics.md（ignored permission settings 診斷，相鄰）
@@ -163,3 +165,4 @@ M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。
   - AC-153-06 的拒絕訊息改為 `denied automatically`（REQ-043 AC-043-02）。
   - `auto` 模式改為先經分類器（REQ-180）：FR-153-05 矩陣 Auto 列、FR-153-09、FR-153-24(3)、AC-153-03；FR-153-21 對照表與 NFR-153-01 配合釐清，OQ-7 關閉。
   - 來源段與較早的變更紀錄是歷史紀錄，保留原文。
+- 2026-12-22：FR-153-09 的受保護路徑改為指向 REQ-289 FR-289-05（PM 裁決，backlog 5ff5790f7）。
