@@ -117,6 +117,7 @@ pub(crate) fn attribute_entries(entries: &[HistoryEntry], acc: &mut Attribution)
             HistoryEntry::ToolResult {
                 tool_call_id,
                 content,
+                ..
             } => {
                 let t = estimate_tokens(content);
                 acc.total_tokens += t;

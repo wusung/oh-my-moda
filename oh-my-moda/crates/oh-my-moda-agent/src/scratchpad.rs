@@ -211,6 +211,9 @@ pub fn exempts_permission(
     cwd: &Path,
 ) -> bool {
     use oh_my_moda_config::permission_rules::RuleDecision;
+    if !matches!(rule, RuleDecision::Deny(_)) && matches!(tool_name, "glob" | "grep") {
+        return scratchpad_dir.is_some_and(|dir| exempts_search(dir, tool_name, tool_args, cwd));
+    }
     if matches!(rule, RuleDecision::Deny(_)) || !matches!(tool_name, "read" | "write" | "edit") {
         return false;
     }
@@ -220,6 +223,21 @@ pub fn exempts_permission(
     };
     match (dir.canonicalize(), resolve_real_path(&cwd.join(path))) {
         (Ok(root), Some(target)) => target.starts_with(root),
+        _ => false,
+    }
+}
+
+/// AC-172-19：blockReads 生效時，glob／grep 搜尋 scratchpad 也免詢問。只在此時豁免，因為
+/// 結果由 `read_fence` 過濾；未設鍵時 grep 會讀取 scratchpad 內指向外部的檔案連結。
+fn exempts_search(dir: &Path, tool_name: &str, args: &serde_json::Value, cwd: &Path) -> bool {
+    use oh_my_moda_config::{block, permission::resolve::resolve_path};
+    let key = if tool_name == "glob" { "pattern" } else { "path" };
+    let Some(raw) = args.get(key).and_then(serde_json::Value::as_str).filter(|_| block::reads_blocked()) else {
+        return false;
+    };
+    let root = if tool_name == "glob" { block::glob_root(raw) } else { PathBuf::from(raw) };
+    match (dir.canonicalize(), resolve_path(&root, cwd)) {
+        (Ok(pad), Some(target)) => target.starts_with(pad),
         _ => false,
     }
 }

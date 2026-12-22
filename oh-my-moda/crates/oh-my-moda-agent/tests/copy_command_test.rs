@@ -41,7 +41,7 @@ async fn copy_out_of_range_reports_available_count() {
     let entries = vec![
         HistoryEntry::User { text: "q".into() },
         assistant("一"),
-        HistoryEntry::ToolResult { tool_call_id: "t".into(), content: "r".into() },
+        HistoryEntry::ToolResult { tool_call_id: "t".into(), content: "r".into(), is_error: false },
         assistant("二"),
     ];
     let mut agent = agent_with(entries, dir.path());
