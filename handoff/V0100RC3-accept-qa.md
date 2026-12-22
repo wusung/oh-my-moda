@@ -6,7 +6,7 @@
 
 ## Background
 
-v0.10.0-rc.3 相對 rc.2：撤回 PR #566（D-125），帶入 D-137（#629）、D-123（#628）、SA-064（#620）、SA-210（#598，以 backport 帶入）、D-122 測試（#618）。前四項擋 v0.10.0 正式版。一條線通過不代表另一條線通過，所以都要在 rc.3 重跑。
+v0.10.0-rc.3 相對 rc.2：撤回 PR #566（D-125），帶入 D-137（#629）、D-123（#628）、SA-064（#620）、SA-210（#598，以 backport 帶入）、D-079（#621）、D-122 測試（#618）。D-125、D-137、D-123、SA-064、D-079 擋 v0.10.0 正式版。一條線通過不代表另一條線通過，所以都要在 rc.3 重跑。
 
 **執行檔：** `/home/ubuntu/.cargo/bin/ommd`，版號應為 0.10.0-rc.3；sha256 以 pm 通知為準，不符就停下回報。
 
@@ -19,9 +19,27 @@ v0.10.0-rc.3 相對 rc.2：撤回 PR #566（D-125），帶入 D-137（#629）、
 | D-137、D-086、D-052 | 依 /home/ubuntu/Workspace/oh-my-moda/handoff/D-137-accept-scripts-qa.md 第二段 | 同名三支 |
 | D-123 | 條件同 v0.9.0-rc.7，AC-072-07 由受測版號推算 | `D-123.sh` |
 | SA-064 | #1～#5 與 5b-1～5b-6，條件見 /home/ubuntu/Workspace/oh-my-moda/handoff/V090RC8-accept-qa.md 第一段。腳本已補完（575cccebf），直接使用；5b-6 另以 `SA064_ONLY=5b-6` 在背景單獨跑，SKIP 不算通過 | `SA-064.sh` |
+| D-079 | 原有 1a～6b 全部重跑，另加 7a～7g，見下節 | `D-079.sh`（現在就可以先補） |
 | SA-210 | 只驗 #598 的範圍：#2～#5、#7（空 Enter）、#11、#12、#14、#15，縮窄終端後的分隔線，以及下節的 #5b。**不驗**：完成後摘要、啟動時的編號建議清單、進度列動詞與 thinking 狀態，這三項屬下一輪 | `SA-210.sh` |
 
 腳本在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/`，驗收檔在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/`。
+
+### D-079 加測：其他設定檔與核准狀態（#7）
+
+現有腳本只測 user scope 的 `add`，沒有涵蓋重做範圍的其餘部分。每列一個全新的假 HOME 與專案；既有條目都帶 `timeout`、一個未知欄位，檔案頂層也帶其他鍵。
+
+| # | 操作 | 預期 |
+|---|---|---|
+| 7a | 專案 `.mcp.json`：`add -s project`、`add-json -s project`、`remove -s project` 各一次 | 每次操作後，其他條目與頂層其他鍵和操作前完全相同；不多出 `approved`、`headers`、`url` 等空欄位 |
+| 7b | `~/.ommd.json`（local scope）：同上三種操作 | 同上，其他專案的區段也不變 |
+| 7c | `~/.claude.json`：`add-json -s user`、`remove -s user` | 同上；舊檔 `~/.claude/mcp.json` 的條目不得被帶入新檔 |
+| 7d | 三個檔各為無效 JSON 時執行 `add` | 結束碼非 0，檔案位元組不變 |
+| 7e | 三個檔各為 symlink 時執行 `add` | 仍是 symlink，內容寫到目標檔 |
+| 7f | `mcp list`、`mcp get` 看 user、local 的伺服器 | 不顯示 `Pending approval` |
+| 7g | 專案 `.mcp.json` 未核准的伺服器 | `mcp list` 顯示 `Pending approval`；`-p` session 不啟動它（以標記檔判斷） |
+
+- **證明腳本測得出問題：** 以備份的 rc.2（路徑見 Reply）跑一次，1c、4c、7f 應為 FAIL。
+- 舊檔提示照做會失敗、沒有 `type` 的條目顯示不可達，這兩點已登錄 D-158，不計 FAIL。
 
 ### SA-210 加測：進度列的 token 數（#5b）
 
@@ -71,7 +89,7 @@ token 數在每次回應完成後才更新，回應途中不增加，這與 main
 - 不放寬斷言，不以 skip 或讀原始碼代替可實測的條件；不改產品碼與 backlog；不判定驗收。
 - 改檔用 Edit／Write，指令用 Bash 實際執行並貼真實輸出。
 
-**Acceptance Criteria：** 8 個任務都有 rc.3 的驗收段、log 路徑與 commit；Reply 有總表。
+**Acceptance Criteria：** 9 個任務都有 rc.3 的驗收段、log 路徑與 commit；Reply 有總表。
 
 ## Reply
 
