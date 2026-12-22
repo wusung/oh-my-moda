@@ -27,6 +27,7 @@ pub mod retention;
 pub mod safety_refusal;
 pub mod session_recap;
 pub mod settings;
+pub mod show_turn_duration;
 pub mod skill_rules;
 pub mod tool_rules;
 pub use settings::*;

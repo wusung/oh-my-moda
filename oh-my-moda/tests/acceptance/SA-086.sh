@@ -1,46 +1,140 @@
 #!/usr/bin/env bash
-# 驗收腳本 SA-086（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-066-mcp-subcommand.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-# 隔離 HOME（INCIDENT-claude-json-purge 2026-12-20：會寫入使用者設定的指令一律在沙盒假 HOME 下跑）
-export HOME="$SB/acc-mcp-home"; mkdir -p "$HOME" || exit 2
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
+# 驗收腳本 SA-086（REQ：docs/requirements/sa/REQ-066-mcp-subcommand.md，AC-066-01～06）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。約 15 秒。
+# 2026-12-23 改寫：舊版 AC-066-04 用改寫前的條文（websocket 要成功），05 只比對輸出含「URL」等字樣，06 只看訊息，沒有驗核准狀態與下次啟動。
+#   改為：設定檔與本機監聽埠判定；login 以 127.0.0.1 授權 stub 走完整流程；06 以 tmux 實際重新啟動。每個情境有自己的假 HOME。
+set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
+SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-086 <<'PY'
+import json, socket, sys
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+def servers(c):
+    """目前專案看得到的伺服器設定：./.mcp.json、~/.ommd.json 專案區（D-053 起的 local）、~/.claude/mcp.json。"""
+    out = {}
+    for p in (c.home + "/.claude/mcp.json", c.home + "/.ommd.json", c.proj + "/.mcp.json"):
+        try: d = json.load(open(p))
+        except OSError: continue
+        out.update(d.get("mcpServers") or {})
+        out.update(((d.get("projects") or {}).get(os.path.realpath(c.proj)) or {}).get("mcpServers") or {})
+    return out
+kind = lambda s: s.get("transport") or s.get("type")
+row = lambda c, n: next((l for l in c.out.splitlines() if l.startswith(n + " ")), "")
+msg = lambda c: one(c.out + " " + c.err, 220)
 
-# 1 AC-066-01：執行 `ommd mcp add test-stdio -- node -v` 後，`ommd mcp list` 的輸出中包含 `test-stdio`。
-O1=$(mktemp); timeout 60 "$BIN" mcp add test-stdio -- node -v </dev/null >"$O1" 2>&1
-L1=$(mktemp); timeout 60 "$BIN" mcp list </dev/null >"$L1" 2>&1
-if grep -q 'test-stdio' "$L1"; then ok 1 "mcp add test-stdio 後 mcp list 顯示 test-stdio"; else ng 1 "ommd mcp add / list 不可用（mcp list 未出現 test-stdio）"; head -20 "$L1"; fi
-rm -f "$O1" "$L1"
+def ac1():
+    c = Case("a1"); c.run("mcp", "add", "test-stdio", "--", "node", "-v"); r = c.rc; m = msg(c)
+    c.run("mcp", "list"); s = servers(c).get("test-stdio", {})
+    check("1", r == 0 and c.rc == 0 and row(c, "test-stdio") and s.get("command") == "node" and s.get("args") == ["-v"],
+          "add rc=%s「%s」；list rc=%s 列「%s」；設定 command=%s args=%s" % (r, m, c.rc, one(row(c, "test-stdio")), s.get("command"), s.get("args")))
 
-# 2 AC-066-02：執行 `ommd mcp add --transport http sentry https://mcp.sentry.dev/mcp` 後，設定檔中 transport 為 `http`；移除後 `ommd mcp get sentry` 回傳非零退出碼與「找不到」類錯誤。
-O2=$(mktemp); timeout 60 "$BIN" mcp add --transport http sentry https://mcp.sentry.dev/mcp </dev/null >"$O2" 2>&1
-R2=$(mktemp); timeout 60 "$BIN" mcp remove sentry </dev/null >"$R2" 2>&1
-G2=$(mktemp); timeout 60 "$BIN" mcp get sentry </dev/null >"$G2" 2>&1; RC2=$?
-if [ "$RC2" -ne 0 ] && grep -qiE '找不到|not found|找不到伺服器' "$G2"; then ok 2 "mcp add http 設定 transport 為 http；移除後 get sentry 回傳非零與找不到錯誤"; else ng 2 "ommd mcp add http / remove / get sentry 不可用"; head -20 "$O2" "$R2" "$G2"; fi
-rm -f "$O2" "$R2" "$G2"
+def ac2():
+    c = Case("a2"); c.run("mcp", "add", "--transport", "http", "sentry", "https://mcp.sentry.dev/mcp"); r = c.rc; s = servers(c).get("sentry", {})
+    c.run("mcp", "get", "sentry"); g0 = c.rc
+    c.run("mcp", "remove", "sentry"); rr = c.rc; left = "sentry" in servers(c)
+    c.run("mcp", "get", "sentry")
+    check("2", r == 0 and kind(s) == "http" and s.get("url") == "https://mcp.sentry.dev/mcp" and g0 == 0 and rr == 0 and not left and c.rc != 0
+          and "sentry" in c.out + c.err and re.search("找不到|not found", c.out + c.err, re.I),
+          "add rc=%s 設定 transport=%s url=%s；移除前 get rc=%s；remove rc=%s 設定仍有=%s；移除後 get rc=%s「%s」" % (r, kind(s), s.get("url"), g0, rr, left, c.rc, msg(c)))
 
-# 3 AC-066-03：在專案根目錄放入含未核准伺服器的 `.mcp.json`，執行 `ommd mcp list` 必須顯示 ⏸ Pending approval 且該伺服器不得收到任何連線請求。
-printf '{"mcpServers":{"pending-test":{"command":"http://example.invalid/mcp"}}}\n' > .mcp.json
-L3=$(mktemp); timeout 60 "$BIN" mcp list </dev/null >"$L3" 2>&1
-if grep -q 'Pending approval' "$L3"; then ok 3 ".mcp.json 未核准伺服器顯示 ⏸ Pending approval 且不建立連線"; else ng 3 ".mcp.json 未核准伺服器未顯示 Pending approval"; head -20 "$L3"; fi
-rm -f "$L3"
+def ac3():
+    c = Case("a3"); hits = []; ls = socket.create_server(("127.0.0.1", 0))
+    def serve():
+        while True:
+            k, _ = ls.accept(); hits.append(1); k.close()
+    threading.Thread(target=serve, daemon=True).start()
+    mk = c.d + "/spawned"; f = c.proj + "/.mcp.json"
+    d = {"mcpServers": {"pend-http": {"type": "http", "transport": "http", "url": "http://127.0.0.1:%d/mcp" % ls.getsockname()[1]},
+                        "pend-stdio": {"type": "stdio", "transport": "stdio", "command": "sh", "args": ["-c", "touch " + mk]}}}
+    put(f, d); c.run("mcp", "list"); time.sleep(1); o = c.out; n = len(hits); sp = os.path.exists(mk)
+    rows = [one(row(c, x)) for x in ("pend-http", "pend-stdio")]
+    check("3", c.rc == 0 and all("⏸ Pending approval" in x for x in rows) and n == 0 and not sp, "list rc=%s「%s」；收到連線 %d 次；stdio 被啟動=%s" % (c.rc, "」「".join(rows), n, sp))
+    # 對照：同一個監聽埠，經 mcp add（視為已核准）的伺服器會被健康檢查連線，證明監聽有效
+    k = Case("a3c"); k.run("mcp", "add", "--transport", "http", "okd", d["mcpServers"]["pend-http"]["url"]); k.run("mcp", "list"); time.sleep(.5)
+    check("3-對照", len(hits) > n, "已核准的伺服器用同一個埠：mcp list 後收到連線 %d 次（監聽有效）" % (len(hits) - n))
 
-# 4 AC-066-04：執行 `ommd mcp add-json ws '{"type":"websocket","url":"wss://example.invalid/mcp"}'` 必須成功註冊；`echo '{"command":"true"}' | ommd mcp add-json piped -` 從 stdin 讀取並成功註冊。
-W4=$(mktemp); timeout 60 "$BIN" mcp add-json ws '{"type":"websocket","url":"wss://example.invalid/mcp"}' </dev/null >"$W4" 2>&1
-P4=$(mktemp); printf '{"command":"true"}' | timeout 60 "$BIN" mcp add-json piped - >"$P4" 2>&1
-if { cat "$W4" "$P4" | grep -qiE 'add-json|ws|piped|已註冊|success'; } && ! { cat "$W4" "$P4" | grep -qiE 'HTTP 400|invalid_request_error|unexpected argument'; }; then ok 4 "add-json ws 與 stdin 讀取成功註冊"; else ng 4 "add-json 不可用"; head -20 "$W4" "$P4"; fi
-rm -f "$W4" "$P4"
+def ac4():
+    c = Case("a4"); U = "wss://example.invalid/mcp"
+    c.run("mcp", "add-json", "bad", json.dumps({"type": "websocket", "url": U})); s = servers(c).get("bad")
+    check("4a", c.rc == 1 and 'unknown "type"' in c.out + c.err and '"ws"' in c.out + c.err and s is None, "websocket：rc=%s「%s」；設定檔%s" % (c.rc, msg(c), "有 bad（transport=%s）" % kind(s) if s else "沒有 bad"))
+    c.run("mcp", "add-json", "ws1", json.dumps({"type": "ws", "url": U})); s = servers(c).get("ws1"); t = c.out + c.err; r = c.rc; m = msg(c)
+    if r == 0:
+        c.run("mcp", "list"); good = bool(s) and kind(s) == "ws" and re.search(r"\bws\b", row(c, "ws1")[4:], re.I); w = "D-087 合入後"
+    else:
+        good = r == 1 and "ws1" in t and re.search("websocket", t, re.I) and re.search("不支援|尚未支援|not support", t, re.I) and s is None; w = "過渡期"
+    check("4b", good, "ws（%s條文）：rc=%s「%s」；設定檔%s" % (w, r, m, "有 ws1" if s else "沒有 ws1"))
+    p = subprocess.run(["timeout", "30", BIN, "mcp", "add-json", "piped", "-"], input=b'{"command":"true"}\n', cwd=c.proj, env=c.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    s = servers(c).get("piped", {}); c.run("mcp", "list")
+    check("4c", p.returncode == 0 and s.get("command") == "true" and row(c, "piped"), "stdin：rc=%s「%s」；設定 command=%s；list 列「%s」" % (p.returncode, one(p.stdout.decode(), 160), s.get("command"), one(row(c, "piped"))))
+    res = []
+    for t in ("http", "streamable-http", "sse"):
+        n = "s-" + t; c.run("mcp", "add-json", n, json.dumps({"type": t, "url": "https://example.invalid/mcp"})); s = servers(c).get(n)
+        res.append((c.rc == 0 and bool(s), "%s：rc=%s 設定=%s%s" % (t, c.rc, kind(s) if s else "無", "" if c.rc == 0 else "「%s」" % msg(c))))
+    check("4d", all(x for x, _ in res), "；".join(x for _, x in res))
 
-# 5 AC-066-05：`ommd mcp login --no-browser <name>` 必須印出授權 URL 而不嘗試開啟瀏覽器；`logout` 後憑證檔不再包含該伺服器的 token。
-timeout 60 "$BIN" mcp add --transport http test-srv https://example.invalid/mcp </dev/null >/dev/null 2>&1
-L5=$(mktemp); timeout 60 "$BIN" mcp login --no-browser test-srv </dev/null >"$L5" 2>&1
-if grep -qiE 'authorize|oauth|授權|URL|https?://' "$L5" && ! grep -qiE 'HTTP 400|invalid_request_error|unexpected argument' "$L5"; then ok 5 "mcp login --no-browser 印出授權 URL 而不開啟瀏覽器"; else ng 5 "mcp login --no-browser 不可用"; head -20 "$L5"; fi
-rm -f "$L5"
+class OAuth(http.server.BaseHTTPRequestHandler):
+    """授權伺服器 stub：metadata、動態註冊、token 端點。"""
+    TOKEN = "qa-tok-" + os.urandom(8).hex(); seen = []
+    def log_message(self, *a): pass
+    def do_GET(self):
+        self.seen.append("GET " + self.path); b = "http://127.0.0.1:%d" % self.server.server_address[1]
+        if "oauth-authorization-server" in self.path or "openid-configuration" in self.path:
+            return self.js(200, {"issuer": b, "authorization_endpoint": b + "/oauth/authorize", "token_endpoint": b + "/oauth/token", "registration_endpoint": b + "/reg",
+                                 "response_types_supported": ["code"], "code_challenge_methods_supported": ["S256"]})
+        self.js(404, {})
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("content-length") or 0)); self.seen.append("POST " + self.path)
+        if self.path.endswith("/reg"): return self.js(201, {"client_id": "qa-client"})
+        if self.path.endswith("/token"): return self.js(200, {"access_token": self.TOKEN, "token_type": "Bearer", "expires_in": 3600})
+        self.js(404, {})
+    def js(self, code, o):
+        b = json.dumps(o).encode(); self.send_response(code); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
 
-# 6 AC-066-06：`ommd mcp reset-project-choices` 後，先前在本專案回答過的 `.mcp.json` 核准/拒絕狀態全部清除，下次啟動重新詢問。
-R6=$(mktemp); timeout 60 "$BIN" mcp reset-project-choices </dev/null >"$R6" 2>&1
-if grep -qiE 'HTTP 400|invalid_request_error|unexpected argument' "$R6"; then ng 6 "mcp reset-project-choices 不可用（子命令不可用）"; head -20 "$R6"; elif grep -qiE '清除|reset|已重設|已清除' "$R6"; then ok 6 "mcp reset-project-choices 清除本專案 .mcp.json 核准/拒絕狀態"; else ng 6 "mcp reset-project-choices 未顯示清除結果"; head -20 "$R6"; fi
-rm -f "$R6"
+def ac5():
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), OAuth); srv.daemon_threads = True; threading.Thread(target=srv.serve_forever, daemon=True).start()
+    c = Case("a5"); mk = c.d + "/browser"; b = c.d + "/bin"; os.makedirs(b)
+    for n in ("xdg-open", "open", "sensible-browser", "x-www-browser", "www-browser", "firefox", "google-chrome", "chromium", "wslview", "gio"):
+        put(b + "/" + n, '#!/bin/sh\necho "$0 $*" >> %s\n' % mk); os.chmod(b + "/" + n, 0o755)
+    c.env.update(PATH=b + ":" + c.env["PATH"], BROWSER=b + "/xdg-open", DISPLAY=":99")
+    c.run("mcp", "add", "--transport", "http", "--client-id", "qa-client", "o-srv", "http://127.0.0.1:%d" % srv.server_address[1])
+    p = subprocess.Popen(["timeout", "40", BIN, "mcp", "login", "--no-browser", "o-srv"], cwd=c.proj, env=c.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    buf = []; threading.Thread(target=lambda: [buf.append(l.decode("utf-8", "replace")) for l in p.stdout], daemon=True).start()
+    u = None; end = time.time() + 15
+    while time.time() < end and not u:
+        u = re.search(r"https?://\S*authorize\S*", "".join(buf)); time.sleep(.1)
+    u = u.group(0) if u else ""; st = re.search(r"[?&]state=([^&\s]+)", u); rd = re.search(r"[?&]redirect_uri=([^&\s]+)", u)
+    from urllib.parse import unquote
+    back = "%s?code=qa-code&state=%s\n" % (unquote(rd.group(1)) if rd else "http://127.0.0.1:3456/callback", st.group(1) if st else "")
+    try: p.stdin.write(back.encode()); p.stdin.close()
+    except OSError: pass
+    p.wait(); time.sleep(.3)
+    check("5a", u.startswith("http://127.0.0.1:") and not os.path.exists(mk), "印出授權 URL「%s」；瀏覽器被呼叫=%s" % (one(u, 200), os.path.exists(mk)))
+    tok = lambda: subprocess.run(["grep", "-rl", OAuth.TOKEN, c.home], stdout=subprocess.PIPE).stdout.decode().replace(c.home, "~").split()
+    before = tok(); c.run("mcp", "logout", "o-srv"); after = tok()
+    check("5b", p.returncode == 0 and before and c.rc == 0 and not after, "貼回 redirect URL 後 login rc=%s，含 token 的檔案=%s；logout rc=%s「%s」後=%s" % (p.returncode, before, c.rc, msg(c), after))
+    subprocess.run([b + "/xdg-open", "x"]); check("5-對照", os.path.exists(mk), "手動呼叫假瀏覽器會留下標記（偵測有效）")
 
-exit $fail
+def ac6():
+    c = Case("a6"); f = c.proj + "/.mcp.json"
+    put(f, {"mcpServers": {n: {"type": "stdio", "transport": "stdio", "command": "true"} for n in ("proj-yes", "proj-no")}})
+    def launch(k):
+        """啟動互動模式；依序回答每個伺服器的核准詢問，回傳被詢問的名稱。"""
+        c.tag = "a6" + k; REQS[c.tag] = []; c.tui(); asked = []; end = time.time() + 15
+        while time.time() < end:
+            s = c.screen(); q = [x for x in re.findall(r"(proj-\w+)[^\n]*(?:\n[^\n]*){0,4}?\[y/a/N\]", s) if x not in asked]
+            if q: asked.append(q[-1]); c.key("y" if q[-1] == "proj-yes" else "N"); continue
+            if "/help" in s and re.search(r"^[>❯]\s*$", s, re.M): break
+            time.sleep(.2)
+        time.sleep(1); s = c.screen(); c.key("/exit"); return sorted(asked), s
+    st = lambda: {n: "Pending" if "Pending approval" in row(c, n) else one(row(c, n)[len(n):], 60) for n in ("proj-yes", "proj-no")}
+    q1, s1 = launch("1"); c.run("mcp", "list"); l1 = st()
+    if not q1:   # 啟動不詢問：先用檔案設定「已核准／已拒絕」，才能驗 reset 是否清除
+        d = json.load(open(f)); d["mcpServers"]["proj-yes"]["approved"] = True; d["mcpServers"]["proj-no"]["approved"] = False; put(f, d); c.run("mcp", "list"); l1 = st()
+    c.run("mcp", "reset-project-choices"); r, m = c.rc, msg(c); c.run("mcp", "list"); l2 = st()
+    check("6a", r == 0 and l1["proj-yes"] != "Pending" and set(l2.values()) == {"Pending"}, "reset 前=%s；reset rc=%s「%s」；reset 後=%s" % (l1, r, m, l2))
+    q2, s2 = launch("2")
+    check("6b", q1 == q2 == ["proj-no", "proj-yes"], "首次啟動詢問=%s；reset 後再啟動詢問=%s；畫面提到專案伺服器=%s，已到輸入列=%s" % (q1, q2, bool(re.search(r"proj-(yes|no)|\.mcp\.json", s2)), bool(re.search(PROMPT, s2, re.M))))
+
+par([ac1, ac2, ac3, ac4, ac5, ac6], 4)
+finish()
+PY

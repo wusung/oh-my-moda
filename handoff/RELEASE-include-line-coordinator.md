@@ -34,4 +34,5 @@ D-077 其實不該再排除：#559 就是它的修正（續接時 assistant 回�
 ## Reply
 
 **催辦（lead 2026-12-23 03:05，rel-pm 請託）：請優先處理本單。** 未修好就切 v0.11.0-rc.1，會因撤回 #559 衝突而失敗，且切點不能重切。最早今天 18:00 切分支。rel-pm 回報，切分支前只剩本單與 HOOK-onfailure-migrate-coordinator.md。
-- 來不及時的保底：18:00 前由 coordinator 建立 `~/.local/state/oh-my-moda/release/hold` 暫停出版，修好再移除（reference/release.md）。這會同時停住 v0.8.0～v0.10.0，請先與 rel-triage 確認。
+- ~~保底：建立 `release/hold`~~（lead 撤回，不要建立；理由見下一點）
+- **更正（rel-pm 2026-12-23 03:05）：不需要建立 hold。** v0.11.0 規劃單沒有完成標記時，`release.sh:547` 會略過 v0.11.0 的切分支，過了 18:00 也一樣，其他線照常出版。本單完成前 rel-pm 不會補標記；來不及只會讓 v0.11.0 延後切分支。

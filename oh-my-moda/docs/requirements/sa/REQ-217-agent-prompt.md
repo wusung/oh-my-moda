@@ -14,7 +14,11 @@ Claude Code 提供了 agent-prompt 子命令，允許使用者向現有的代理
 # 功能需求 (FR)
 - **FR-217-01**：ommd 必須提供 `agent-prompt` 子命令，接受代理名稱或標籤以及提示詞作為參數
 - **FR-217-02**：執行 `agent-prompt` 時，必須向指定代理發送提示詞並取得其回應
-- **FR-217-03**：代理標識必須支援名稱（透過 `--agent` 指定）和標籤（透過自定義代理載入時的標籤）
+- **FR-217-03**：以名稱或標籤指定代理。**標籤指代理名稱的部分比對**（PM 2026-12-23），不是代理定義的欄位；定義中的 `label` 欄位不參與比對。依序採用第一個成立的規則：
+  1. 名稱完全相同（區分大小寫）；
+  2. 名稱相同但不分大小寫，且只有一個；
+  3. 名稱包含該字串（不分大小寫），且只有一個。
+  - 同時符合多個時不得自行挑選：不送出請求，結束碼 1，stderr 說明不明確並列出所有符合的名稱。空字串視為缺少參數。
 - **FR-217-04**：`agent-prompt` 的回應必須在當前會話中顯示，但不會被加入主會話的對話歷史
 - **FR-217-05**：如果指定的代理不存在或未載入，`agent-prompt` 必須返回明確的錯誤訊息
 - **FR-217-06**：`agent-prompt` 必須尊重目標代理的工具可用性設定和權限規則
@@ -28,7 +32,7 @@ Claude Code 提供了 agent-prompt 子命令，允許使用者向現有的代理
 - **AC-217-01**：執行 `ommd agent-prompt reviewer "檢查這段程式碼是否有漏洞"` 時（假設 reviewer 代理已載入），系統必須顯示 reviewer 代理的回應
 - **AC-217-02**：執行 `ommd agent-prompt nonexistent "test"` 時，系統必須返回錯誤訊息表明指定的代理不存在
 - **AC-217-03**：`agent-prompt` 的回應不得被加入 `ommd memory` 或主會話的對話歷史中
-- **AC-217-04**：`agent-prompt` 必須支援透過代理名稱和標籤兩種方式指定目標代理
+- **AC-217-04**：`agent-prompt` 必須支援透過代理名稱和標籤兩種方式指定目標代理：載入 `sec-auditor` 時，`agent-prompt sec-auditor` 與 `agent-prompt AUDIT` 送出的請求都含該代理的 prompt。另載入 `code-auditor` 後，`agent-prompt audit` → 結束碼 1，列出兩個名稱，沒有送出請求；`agent-prompt sec-auditor` 仍成功
 - **AC-217-05**：`cargo test --workspace` 必須全綠
 
 # 相依
@@ -47,3 +51,4 @@ M2 — 核心代理通訊功能；可與 REQ-006、REQ-014、REQ-035 同批交�
 
 # 變更紀錄
 - 2026-12-06：初始版本，根據研究 Claude Code agent-prompt 功能並識別 oh-my-moda 缺失的對應 REQ 檔案而撰寫。
+- 2026-12-23：依 PM 裁決（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 10 項）定義標籤為名稱的部分比對，並定出多個符合時的行為。現行產品已拒絕多個符合的情況，但訊息是 `agent not found`，需改為列出符合的名稱。另查證：CC 2.1.356 的 `claude --help` 沒有 `agent-prompt`，上文「Claude Code 行為」的來源其實是 `ommd --help`，此命令為 ommd 自有功能。

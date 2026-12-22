@@ -13,3 +13,10 @@
 4. 重推：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-CI-fail-76e62cc69c36 --body-file - <<'EOF'` …PR 說明… `EOF`（Task ID、分支 MAIN-CI-fail-76e62cc69c36-swe-20262257、worktree /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-76e62cc69c36-swe-20262257、本次修正與原因、`git -C /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-76e62cc69c36-swe-20262257 log --oneline main..HEAD`、驗收條件；不帶 --body-file 則沿用原說明），看最後一行 TASKPR OPEN（腳本推分支、更新同一張 PR、改寫 PR 紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-76e62cc69c36-merge-platform.md）。與 main 衝突：先 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-76e62cc69c36-swe-20262257 merge main` 解衝突（不要 rebase）。
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
+
+**Lead 裁決（2026-12-23 03:23）：測試編譯錯誤併入本 PR 一起修，不必等 triage。**
+- 理由：main 同時有 lint 與測試編譯兩種失敗，分兩張 PR 會互相卡住，兩張的 CI 都過不了。
+- 範圍：`crates/oh-my-moda-agent/src/classifier/tests.rs` 的 `Some("mock")` 改為 `"mock"`，保留這個改動，不要還原。只改這一處測試，不改產品碼。
+- 成因：#611（D-125）的測試與 #609（SA-180）改的函式簽名，各自通過，合在一起才編譯失敗。
+- commit 分開：純搬移與測試修正各一個 commit，訊息都以 `MAIN-CI-fail-76e62cc69c36: ` 開頭。PR 說明寫明兩件事與上述理由。這是「純搬移不夾帶其他改動」的例外，由 lead 核准。
+- 測試通過就立刻開 PR，不再等其他事。main 若又前進，只有出現衝突或 lint 超標時才再併 main。

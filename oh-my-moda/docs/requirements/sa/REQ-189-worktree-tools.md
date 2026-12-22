@@ -15,7 +15,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - 若 worktree 內有未提交的變更（僅暫存區或工作區）或未推送的 commit，則在清理前詢問使用者是否繼續。
   - 從 v2.1.327 起，若 worktree 被標記為“有風險”（例如有未提交變更），則移除 worktree 需要額外權限（即不能靜默刪除）。
 - `worktree.baseRef`：可設定為 `fresh`（總是從基礎分支的最新狀態建立）或 `head`（基於當前 HEAD）。
-- `.worktreeinclude`：在 worktree 根目錄下的此檔案可指定允許的額外路徑（相對於 worktree），類似於安全名單。
+- `.worktreeinclude`：放在專案根目錄，採 `.gitignore` 語法。建立 worktree 時，把「符合樣式且被 git 忽略」的檔案（例如 `.env`）從主工作樹複製到新 worktree；已被 git 追蹤的檔案不複製。它不影響任何存取權限。【來源：https://code.claude.com/docs/en/worktrees 「Copy gitignored files into worktrees」（2026-12-23 讀取）】
 - worktree 隔離強制：預設會阻擋任何 Edit/Write/Bash 命令將目標設為主工作樹的路徑（即工作樹外的檔案），除非有顯式批准。
 - `permissions.blockWritesOutsideWorkingDirectories`：設定為 true 時，整體封鎖所有寫入工作樹外的檔案嘗試（包括編輯、建立檔案等）。
 - ommd 目前未實作 EnterWorktree／ExitWorktree 工具，亦無 `.claude/worktrees/` 慣例、無 `worktree.baseRef`、無 `.worktreeinclude`、無 `blockWritesOutsideWorkingDirectories` 權限選項。
@@ -48,7 +48,13 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - FR-189-05（ExitWorktree 行為）：執行後將工作目錄恢復為調用 `EnterWorktree` 前的原始目錄；然後移除對應的 worktree 目錄（即刪除 `.claude/worktrees/<name>` 整個目錄）。在移除前，檢查 worktree 內是否有未提交的變更（僅暫存區或工作區）或未推送的 commit：若有則詢問使用者是否仍要移除（提示將遺失未提交的工作）；使用者確認後才執行刪除。若使用者取消則保持 worktree 不變。
 - FR-189-06（風險 worktree 權限）：從 v2.1.327 行為起，若 worktree 內有未提交的變更或未推送的 commit，則標記為“有風險”；移除如此 worktree 需要額外權限（即不能靜默刪除）。此權限檢查依據 `permissions.blockWritesOutsideWorkingDirectories` ？實際上應為新增權限規則（如 `permissions.allowRiskyWorktreeRemoval`），但為簡化，可將此行為視為需要 `Edit` 權限於 worktree 目錄本身（因為刪除目錄是寫操作）。實作上可在移除前檢查是否有未提交變更（透過 `git status --porcelain` 在 worktree 內），若有則要求 `Edit` 權限於 worktree 路徑。
 - FR-189-07（worktree.baseRef 設定）：讀取用戶設定（`~/.claude/settings.json`）中的 `worktree.baseRef` 欄位，可為 `fresh` 或 `head`；未設定則預設為 `fresh`。
-- FR-189-08（.worktreeinclude 檔案）：在 worktree 根目錄下尋找 `.worktreeinclude` 檔案；若存在，則讀取其中的每一行作為允許的額外路徑（相對於 worktree 路徑），在 worktree 內部的檔案存取檢查中，若目標路徑符合其中任意一條則允許存取（類似於安全名單）。
+- FR-189-08（`.worktreeinclude` 檔案）：
+  - (a) 用途只有複製檔案。ommd 以任何途徑建立新 worktree 後（`EnterWorktree`、`--worktree`（REQ-055）、子代理的 `isolation: "worktree"`），讀取主工作樹根目錄的 `.worktreeinclude`，依 `.gitignore` 語法（含註解、空白行、`!` 例外）比對，把符合樣式**且**被 git 忽略的檔案複製到新 worktree 的相同相對路徑。切換至既有 worktree 時不複製。
+  - (b) 已追蹤的檔案，以及未追蹤但沒有被忽略的檔案，都不複製。
+  - (c) 來源與目的地都必須在各自的工作樹內；絕對路徑與 `..` 不會比對到工作樹外的檔案。符號連結不跟隨，也不複製（ommd 自訂）。
+  - (d) 檔案權限保留。單一檔案複製失敗時警告並繼續，worktree 仍可使用（ommd 自訂）。
+  - (e) **此檔案不得放寬任何讀寫限制**，FR-189-04、FR-189-09、FR-189-10 的判定不讀取它，不論它位於主工作樹或 worktree。
+  - 任務分工：移除現有放行規則為 D-171；複製功能為 SA-189。
 - FR-189-09（worktree 隔離強制）：預設會阻擋任何 Edit/Write/Bash 命令將目標設為主工作樹的路徑（即工作樹外的檔案），除非有顯式批准（如 `--add-dir` 或權限規則明確允許）。此行為與 FR-189-04 重疊，實作上可視為一個更嚴格的預設規則：worktree 內部的工具呼叫預設禁止存取工作樹外的檔案，除非顯式允許。
 - FR-189-10（blockWritesOutsideWorkingDirectories 權限）：讀取用戶設定中的 `permissions.blockWritesOutsideWorkingDirectories` 布林值；若為 true，則整體封鎖所有寫入工作樹外的檔案嘗試（包括編輯、建立檔案、刪除等），無論是否在 worktree 內部或外部。此權限優先於 worktree 內部的隔離規則（即即使在 worktree 內部也不能寫入外部檔案）。
 - FR-189-11（TUI 呈現）：`EnterWorktreeTool` 呼叫結果顯示為 `● EnterWorktreeTool(<name|path>)`，結果以 `⎿` 縮排顯示前幾行＋`… +N lines`（例如顯示建立的 worktree 路徑與分支名）。`ExitWorktreeTool` 呼叫結果顯示為 `● ExitWorktreeTool`，結果以 `⎿` 縮排顯示前幾行＋`… +N lines`（例如顯示「已回到原始工作目錄」或「已移除 worktree <name>」）。
@@ -79,7 +85,8 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - AC-189-04：將 `.claude/worktrees/` 外部的路徑（例如 `/tmp/test`) 作為 `path` 參數呼叫 `EnterWorktreeTool({path: "/tmp/test"})` → 若該路徑不是有效的 git worktree，則回傳 error result；若是有效 worktree 則需要額外權限批准（此時應該被擋下，因未設定允許路徑）。
 - AC-189-05：在 worktree 內有未提交變更的情況下呼叫 `ExitWorktreeTool` → TUI 顯示詢問訊息（例如「工作樹內有未提交變更，是否仍要移除？[y/N]」），使用者輸入 `y` 後才移除 worktree；輸入 `n` 或其他則保持 worktree 不變。
 - AC-189-06：設定 `worktree.baseRef: "head"` 後呼叫 `EnterWorktreeTool({name: "test-head"})` → 建立的 worktree 分支基礎為當前 HEAD（可透過 `git -C <worktree> merge-base HEAD worktree-test-head` 驗證）。
-- AC-189-07：在 worktree 根目錄放置 `.worktreeinclude` 檔案含一行 `../shared_utils` → 在 worktree 內部嘗輯讀取 `/home/ubuntu/Workspace/oh-my-moda/shared_utils/utils.rs`（相對路徑） → 應允許存取（因為在 include 名單中）。
+- AC-189-07（複製）：主工作樹有被忽略的 `.env`、`config/secrets.json`（假值）與 `debug.log`、未忽略且未追蹤的 `new.txt`、已追蹤的 `a.txt`；`.worktreeinclude` 為 `.env`、`config/secrets.json`、`new.txt`、`a.txt` 四行。以 `EnterWorktree` 與 `--worktree` 各建立一次（子代理隔離落地後加測一次）→ 每次 `.env` 與 `config/secrets.json` 內容相同，`debug.log` 與 `new.txt` 不存在，`a.txt` 為 git 簽出的版本。
+- AC-189-12（不放寬限制，D-171）：同一 repo 有 w1、w2 兩個 linked worktree，在 w1 內以 bypassPermissions 執行。w1 與主工作樹根目錄的 `.worktreeinclude` 內容依序為 `/`、w2 的絕對路徑、`../w2`、`*`，各執行一次 → Write 與 Edit 寫入 w2 都被拒絕，w2 內容不變；寫入 w1 內照常成功；結果與沒有此檔時相同。
 - AC-189-08：設定 `permissions.blockWritesOutsideWorkingDirectories: true` → 在 worktree 內部嘗輯編輯主工作樹外的檔案（例如 `Edit ../README.md`） → 權限被拒絕，回傳 error result。
 - AC-189-09：`-p` 模式下呼叫 EnterWorktreeTool／ExitWorktreeTool → 回傳 JSON 結果（含 operation、success、path 等），無 panic、無掛起。
 - AC-189-10：`Permission.deny` 加入 EnterWorktreeTool／ExitWorktreeTool → 呼叫被拒（沿用 deny 路徑）；未 deny → 無 permission prompt（依據具體權限需求而定）。
@@ -90,7 +97,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - OQ-1【Lead】：是否應該允許 `EnterWorktreeTool` 在不提供 `name` 也不提供 `path` 時，預設使用當前目錄的 basename 作為工作樹名稱？建議不採用，必須明確參數。
 - OQ-2【PM】：工作樹建立成功後，是否應該自動切換至該 worktree（即自動執行工作目錄切換）？建議不自動切換，僅回傳資訊讓使用者自行決定是否使用 `cd` 或後續工具。
 - OQ-3【Lead】：是否應該支援 `EnterWorktreeTool` 的 `path` 參數接受相對路徑（相對於當前工作目錄）？建議支援，並透過 `fs::canonicalize` 解析為絕對路徑後再驗證。
-- OQ-4【Lead】：`.worktreeinclude` 檔案的格式是否應該支援註解（# 開頭）與空白行？建議支援，註解與空白行被忽略。
+- OQ-4【已決，依 CC 文件】：`.worktreeinclude` 採 `.gitignore` 語法，因此支援註解與空白行。
 
 # 相依
 
@@ -107,3 +114,4 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 # 變更紀錄
 
 - 2026-12-07：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（EnterWorktree／ExitWorktree 工具節）與 worktrees 頁面（2026-12-05 讀取）。ommd 現況：無 EnterWorktree／ExitWorktree 工具實作、無相關 token、無 worktree 建立或清理功能、無 `.claude/worktrees/` 慣例、無 worktree.baseRef、.worktreeinclude、blockWritesOutsideWorkingDirectories 設定。
+- 2026-12-23：依 PM 審查更正 `.worktreeinclude`（D-171）。初版誤寫為「允許存取的額外路徑清單」，CC 的用途是把被忽略的檔案複製到新 worktree。修訂 CC 行為要點、FR-189-08、AC-189-07、OQ-4，新增 AC-189-12；FR-189-08 (a)、AC-189-07 涵蓋 `--worktree` 與子代理的 worktree。PM 實測三版：內容為 `/` 或絕對路徑時，現行程式會關閉 worktree 寫入隔離。

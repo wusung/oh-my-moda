@@ -14,6 +14,7 @@ mod mcp_refresh;
 mod merge_args;
 mod pre_tool_hook;
 mod prompt_answer;
+mod rule_decision;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 use max_turns::LimitSource;
 mod safety_gate;
@@ -400,17 +401,7 @@ impl AgenticLoop {
             tool_name,
             tool_args,
             &cwd,
-            if tool_name == "mcp" || tool_name.starts_with("mcp__") {
-                mcp_permission::mcp_rule_decision(tool_name, tool_args, settings, self.tools.get(tool_name))
-            } else {
-                oh_my_moda_config::permission_rules::evaluate_rules(
-                    &settings.permissions.allow,
-                    &settings.permissions.ask,
-                    &settings.permissions.deny,
-                    &mapped,
-                    arg.as_deref(),
-                )
-            },
+            rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), &mapped, arg.as_deref()),
         );
         // D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
         let requires_permission = self.tools.get(tool_name).map(|t| t.requires_permission()).unwrap_or(true);
@@ -1041,7 +1032,7 @@ impl AgenticLoop {
                 })
                 .await
         } else {
-            model.generate(formatted_prompt, Some(tool_definitions.to_vec())).await
+            crate::stream_status::generate(model, formatted_prompt, tool_definitions.to_vec(), self.render_tool_events).await
         }
     }
 

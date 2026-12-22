@@ -12,7 +12,7 @@
 # 功能需求 (FR)
 - FR-213-01：當同時指定 `--agents-file` 與 `--agents <path>` 時，系統必須將 `<path>` 視為檔案路徑，讀取其內容並解析為 JSON 陣列，用於註冊自定義代理類型。
 - FR-213-02：未指定 `--agents-file` 時，`--agents` 仍應直接解讀為 JSON 字串（與原始行為相容）。
-- FR-213-03：被讀取的檔案必須為有效的 JSON，格式為陣列，每個元素描述一個代理類型（含 name、description 等欄位，依據 ommd 代理框架）。
+- FR-213-03：被讀取的檔案必須為有效的 JSON，格式為陣列，每個元素描述一個代理類型（`name`、`description`、`prompt` 必填，缺少時報錯並指出欄位；其餘欄位依據 ommd 代理框架）。
 - FR-213-04：檔案讀取失敗（不存在、權限不足、JSON 無效）時，ommd 必須在 stderr 輸出明確錯誤訊息，並依使用者選擇的互動模式決定是否繼續啟動（預設應繼續但不載入任何自定義代理）。
 - FR-213-05：載入的自定義代理必須與一般代理享有同等權限與生命週期，可透過 `--agent` 或 subagent 系統使用。
 
@@ -21,10 +21,10 @@
 - NFR-213-02：自定義代理的註冊不得影響 ommd 內建工具或核心流程的效能。
 
 # 驗收條件（可測試）
-- AC-213-01：建立一個包含有效自定義代理定義的 JSON 檔案（例如 `[{"name":"test-agent","description":"a test agent"}]`），執行 `ommd --agents-file --agents /path/to/file.json --print "test"` → 應成功載入該代理並能正常執行 print 指令（代理不影響主要流程）。
+- AC-213-01：建立一個包含有效自定義代理定義的 JSON 檔案（例如 `[{"name":"test-agent","description":"a test agent","prompt":"You are a test agent."}]`），執行 `ommd --agents-file --agents /path/to/file.json --print "test"` → 應成功載入該代理並能正常執行 print 指令（代理不影響主要流程）。
 - AC-213-02：指定不存在的檔案路徑時，應顯示錯誤訊息如 “Failed to read agents file: no such file or directory”。
 - AC-213-03：指定的檔案含無效 JSON（例如 `{ invalid`）時，應顯示 JSON 解析錯誤。
-- AC-213-04：未指定 `--agents-file` 但提供 `--agents '[{\"name\":\"direct\"}]'` 時，應仍能直接載入 JSON 字串所描述的代理。
+- AC-213-04：未指定 `--agents-file` 但提供 `--agents '[{"name":"direct","description":"direct agent","prompt":"You are a direct agent."}]'` 時，應仍能直接載入 JSON 字串所描述的代理。
 
 # 相依
 - REQ-014-custom-agents.md（自定義代理 (--agents)）
@@ -39,3 +39,4 @@ M2 — 與自定義代理功能同步實作。
 
 # 變更紀錄
 - 2026-12-06：初版。依據 ommd --help 中 `--agents-file` 說明撰寫。
+- 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 8 項）更正 AC-213-01、AC-213-04 範例並補 FR-213-03 必填欄位。CC 2.1.356 實測同樣要求 `description`、`prompt`（缺少時 exit 1）。`--agents-file` 與陣列格式依 REQ-035 OQ-1 為過渡相容，CC 格式見 REQ-035。
