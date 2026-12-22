@@ -21,3 +21,12 @@
 **Notes：** 不需重送公告，rel-pm 已處理。
 
 ## Reply
+
+七項都已更新（commit fde8adba0）。
+
+- `rg -n 'rc\.3.*待驗收|還沒通過驗收'`：沒有輸出
+- 預演最後一行：`ANNOUNCE OK v0.10.0-rc.3 → wD:p12（dry-run，未送出）`
+
+D-162 的完整提醒放在 SA-203 一節，SA-043、D-057、D-070 放簡短版並指向該節；沒有範例同時使用 plan 與 `--permission-prompts auto`。沒有重送公告。
+
+**Done：** 2026-12-23 02:54
