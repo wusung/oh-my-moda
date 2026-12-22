@@ -202,6 +202,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - `--strict`：有任何 warning 就以結束代碼 1 退出（未加時 warning 不影響結束代碼，仍為 0）。例：`ommd plugin validate ./my-plugin --strict`（對應 SA-142 / REQ-133）。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
+- 已知限制：`ommd plugin install <名稱>@<marketplace>` 會顯示已安裝，實際沒有取得外掛；請改由本機路徑安裝（SA-083）。
 
 （對應 SA-083 / REQ-063）
 
@@ -428,7 +429,7 @@ Agent 工具啟動的 subagent 現在沿用主對話當下的模型（含 `/mode
 
 - 修正前 subagent 自建另一種模型連線，收不到工具呼叫，常以空結果 `{"output":"","status":"completed"}` 結束。修正後 subagent 會實際執行 Write、Bash 等工具，並把結果送回模型繼續完成工作。
 - subagent 與主對話走同一套權限判定：settings 的 allow／deny、`denyInsteadOfPrompting`、PreToolUse hook 都同樣生效；被拒絕時拒絕結果會送回 subagent，subagent 繼續回合而不是中斷。
-- Agent 工具的 `model` 參數（如 sonnet、opus）目前只做格式檢查，尚未套用到 subagent。
+- 已知限制：指定子代理使用其他模型時沒有作用，仍使用主會話的模型；Agent 工具的 `model` 參數（如 sonnet、opus）目前只做格式檢查（D-166）。
 
 （對應 D-037）
 
@@ -614,6 +615,8 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 ### ommd import 子命令（SA-088 / REQ-068）
 
+> 已知限制：還沒有 `~/.ommd` 目錄時會寫入失敗，請先執行 `mkdir -p ~/.ommd`（SA-088）。
+
 `ommd import` 將外部組態（codex、gemini、cursor）匯入 ommd 設定（對應 REQ-068，AC-068-01～05）。
 
 - `ommd import <來源> --dry-run`：列出將匯入的項目（model），寫入 0 檔案，退碼 0（AC-068-01）。
@@ -659,6 +662,8 @@ ommd auth logout                                    # 清除
 （對應 SA-250 / D-085 / REQ-239 / AC-239-02）
 
 ### ommd auth 子命令（SA-221 / SA-064 / REQ-221）
+
+> **v0.8.0 候選版的 `ommd auth login` 會顯示登入成功，但之後的請求不會使用該憑證，也沒有 `/login`、`/logout`。** 請改用環境變數 `OMMD_API_KEY` 設定金鑰。v0.9.0 起可用（SA-221）。
 
 > **警告：`ommd auth login` 輸入金鑰時，按 Ctrl-C 不會取消。** 之後送出的任何文字都會被存成憑證。
 >
@@ -869,11 +874,15 @@ ommd -p "..." --json-schema schema.json
 
 ### 背景工作階段指令（對應 SA-082）
 
+> **警告：v0.8.0 候選版不要使用背景工作階段（`--bg`／`--background`）。** `ommd stop` 會顯示已停止，但行程仍在執行並繼續呼叫模型；之後執行 `ommd rm` 就無法再用 ommd 管理它，只能自行結束該行程。`logs`、`attach` 也沒有作用。v0.9.0 起可用（SA-082、SA-104）。
+
 `ommd agents` 背景工作階段指令族（attach/logs/stop/rm/respawn 等），搭配 `--bg` 旗標，在背景管理會話生命週期。
 
 （對應 SA-082）
 
 ### 背景工作階段指令遷移（對應 SA-104）
+
+> **警告：v0.8.0 候選版不要使用背景工作階段**，原因見上方「背景工作階段指令（對應 SA-082）」。v0.9.0 起可用。
 
 `ommd agents`、`ommd attach`、`ommd logs`、`ommd stop`、`ommd kill`、`ommd rm`、`ommd respawn` 等背景工作階段指令已遷移為頂層子命令，各子命令僅做分派，領域邏輯在 `commands::background`。不存在的會話會回報明確錯誤並結束非零。
 
@@ -947,6 +956,8 @@ ommd auto-mode reset -y
 
 ### settings autoMode 規則改用自然語言字串（D-044）
 
+> v0.8.0 候選版會忽略字串格式的規則，而且不會警告；v0.9.0 起可用（SA-087）。
+
 settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`hard_deny` 都是**字串陣列**，每條規則用一句自然語言描述，對標 Claude Code：
 
 ```json
@@ -968,6 +979,10 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 
 ### ommd purge 子命令（對應 SA-089）
 
+> **警告：不要執行 `ommd purge`。** 它會清掉 `~/.claude.json` 內 Claude Code 的其他設定（包括 MCP 伺服器）；`ommd purge <路徑>` 還會刪掉專案目錄下你自己的 `tasks/`、`transcripts/`、`file-history/`。已執行過的話，請先檢查備份 `~/.claude.json.purge.bak`，不要再執行一次，否則備份會被蓋掉。所有已出版的候選版都受影響，預計 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 修正（D-165）。
+>
+> 另外，`ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）。
+
 `ommd purge [path]` 清除指定路徑的快取與暫存檔案，釋放磁碟空間並重置相關狀態。
 
 （對應 SA-089）
@@ -986,7 +1001,9 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 
 ### blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄（對應 SA-172）
 
-`blockReads` 與 `blockWritesOutsideWorkingDirectories` 設定工作目錄圍欄，限制沙箱內的檔案讀寫範圍，防止存取工作目錄外的資源。
+> **安全提醒：這兩個設定不能完全阻擋工作目錄外的存取。** 經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機。v0.8.0-rc.18 實測，v0.9.0、v0.10.0 尚未實測；預計 v0.11.0 修正（SA-172）。
+
+`blockReads` 與 `blockWritesOutsideWorkingDirectories` 設定工作目錄圍欄，限制沙箱內的檔案讀寫範圍，降低存取工作目錄外資源的風險。
 
 （對應 SA-172）
 
@@ -1003,6 +1020,8 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 （對應 SA-175）
 
 ### session scratchpad 目錄（對應 SA-197）
+
+> **安全提醒：啟動 ommd 前，請設定環境變數 `OMMD_TMPDIR=/dev/null`。** 預設權限下，部分命令與寫檔可能不經詢問就執行，包括寫到工作目錄以外。設定後會停用會話暫存目錄，並恢復正常詢問。所有已出版的候選版都受影響，預計 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 修正（D-164）。
 
 每個 session 都有專屬的 scratchpad 目錄，用於儲存臨時檔案與中間產出，session 結束後可依設定清理。
 
@@ -1027,6 +1046,8 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 （對應 SA-213）
 
 ### 會話暫存目錄（對應 SA-214）
+
+> **安全提醒：目前請先停用會話暫存目錄**，做法見「session scratchpad 目錄（對應 SA-197）」的安全提醒（D-164）。
 
 會話暫存目錄（scratchpad directory）供每個 session 專屬使用，儲存臨時資料，session 結束後依清理週期處理。
 
@@ -1054,6 +1075,8 @@ ommd -p "說明這個專案" --output-format stream-json --include-partial-messa
 （對應 SA-216 / REQ-214）
 
 ### agent-prompt 子命令（對應 SA-217）
+
+> 已知限制：指定自訂代理時，會改用預設代理執行（SA-217）。
 
 `ommd agent-prompt` 向特定代理發送提示詞，支援 `--json` 旗標列出所有已註冊代理類型及其 system prompt。
 
@@ -1108,6 +1131,8 @@ ommd forward-subagent --subagent-type explore --prompt "列出 src 目錄" \
 （對應 SA-039）
 
 ### --forward-subagent-text 旗標（對應 SA-091）
+
+> v0.8.0 候選版不會轉發子代理內文，v0.9.0 起可用（SA-091）。
 
 `--forward-subagent-text` 旗標啟用 stream-json 模式下的子代理文字轉發，將子代理輸出以結構化 JSON 形式回傳至父代理，適合程式化處理子代理回應。
 
