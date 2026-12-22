@@ -47,9 +47,9 @@ impl ClientTimeouts {
         }
     }
 
-    /// 建立不設總時限、只設連線與閒置讀取逾時的 client。
+    /// 建立不設總時限、只設連線與閒置讀取逾時的 client；帶金鑰，不跟隨跨主機重新導向（D-115）。
     pub fn build_client(&self) -> Client {
-        crate::tls::client_builder()
+        crate::tls::model_client_builder()
             .connect_timeout(self.connect)
             .read_timeout(self.read)
             .build()
@@ -61,8 +61,11 @@ impl ClientTimeouts {
     ///（`certificate is not a CA`、`not valid for this usage`）與憑證 subject 可見，
     /// 不只顯示最外層的泛用連線錯誤。
     /// `action` 例：`request to`、`failed to read stream from`。
+    /// D-115：拒絕跟隨的重新導向回 [`crate::tls::RedirectRefused`]（可 downcast），不附目標 URL。
     pub fn describe(&self, action: &str, host: &str, e: &reqwest::Error) -> anyhow::Error {
-        if e.is_timeout() && e.is_connect() {
+        if let Some(refused) = crate::tls::redirect_refused(e) {
+            anyhow::Error::new(refused)
+        } else if e.is_timeout() && e.is_connect() {
             anyhow::anyhow!(
                 "{} {} failed: connect timeout after {}s ({}): {}",
                 action,

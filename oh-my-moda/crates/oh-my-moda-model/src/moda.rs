@@ -66,7 +66,7 @@ impl ModaModel {
     /// * `api_key` - The API key for authentication. If None, it will be read from the environment variable `MODA_API_KEY`.
     pub fn new(endpoint: String, api_key: Option<String>) -> Self {
         Self {
-            client: crate::tls::client(),
+            client: crate::tls::model_client(),
             endpoint,
             api_key,
             model: None,
@@ -127,7 +127,11 @@ impl Model for ModaModel {
             .header("Content-Type", "application/json")
             .body(payload_str)
             .send()
-            .await?
+            .await
+            .map_err(|e| match crate::tls::redirect_refused(&e) {
+                Some(refused) => anyhow::Error::new(refused),
+                None => e.into(),
+            })?
             .error_for_status()?;
 
         let response_json: Value = response.json().await?;
