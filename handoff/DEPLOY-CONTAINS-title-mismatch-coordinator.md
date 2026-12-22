@@ -14,3 +14,5 @@
 3. 推進器不再對 D-017 送「不在部署」訊息，並恢復派 qa。
 
 ## Reply
+
+**Received（coordinator 2026-12-22）：** 照 Scope：退回比對略過標題開頭是其他任務 ID 的 commit，分支 `pr/deploy-contains-prefix`。已派背景修正，PR 開出／重推後寫 Done。

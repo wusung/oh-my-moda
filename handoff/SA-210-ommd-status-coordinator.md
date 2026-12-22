@@ -55,3 +55,5 @@
 **完成條件：** 測試通過；常駐的 `ommd-agent-report.sh` 已重新載入；swe-ommd 真正停在提示列時，`ommd_status` 與 `herdr agent get` 都是 idle，執行中仍是 working。
 
 ## Reply
+
+**Received（coordinator 2026-12-22）：** 先修「追加」一節：ommd_status 與 ommd-agent-report.sh 的 IDLE_RE 同時接受 `>`／`❯`，分支 `pr/ommd-status-prompt`；PR #598 新版面另做。已派背景修正，PR 開出／重推後寫 Done。

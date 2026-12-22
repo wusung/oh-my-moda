@@ -24,3 +24,5 @@
 > 非阻擋建議：新條件的 git status 與既有的 rev-list 都沒有檢查結束碼，git 失敗或逾時會被當成「乾淨」「0 commit」；此處結果是關 tab，宜在 git 失敗時不判 done。
 
 ## Reply
+
+**Received（coordinator 2026-12-22）：** 修：待拆除加寬限期（比照 SWE_UNKNOWN_GRACE，自 worktree 建立／計時檔起算）、兩個測試固定 mtime、git 失敗不判 done；在原分支 pr/swe-facts-teardown 修正後重推。已派背景修正，PR 開出／重推後寫 Done。
