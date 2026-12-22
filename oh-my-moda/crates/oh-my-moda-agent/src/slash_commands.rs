@@ -248,7 +248,7 @@ impl SkillManager {
     async fn handle_permission_mode(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
         if parts.len() == 1 {
             // Get current permission mode
-            Ok(Some(format!("Current permission mode: {:?}", agent.settings.permissions.mode)))
+            Ok(Some(format!("Current permission mode: {:?}", agent.plan_mode.get())))
         } else if parts.len() == 2 {
             // Set permission mode
             let new_mode = match parts[1].to_lowercase().as_str() {
@@ -626,7 +626,7 @@ impl SlashCommandHandler {
         // Clone the Arc to avoid holding the lock across the await point
         let agent_clone = self.agent.clone();
         // Extract what we need from the agent while holding the lock
-        let (model, settings, subagent_manager, loaded_plugins, history_recorder) = {
+        let (model, settings, subagent_manager, loaded_plugins, history_recorder, plan_mode) = {
             let agent_lock = agent_clone.lock().expect("Failed to lock agent");
             (
                 agent_lock.model.clone(),
@@ -634,6 +634,7 @@ impl SlashCommandHandler {
                 agent_lock.subagent_manager.clone(),
                 agent_lock.loaded_plugins.clone(),
                 agent_lock.history_recorder.clone(),
+                agent_lock.plan_mode.clone(),
             )
         }; // lock is dropped here
 
@@ -655,6 +656,7 @@ impl SlashCommandHandler {
         temp_agent.subagent_manager = subagent_manager;
         temp_agent.loaded_plugins = loaded_plugins;
         temp_agent.history_recorder = history_recorder;
+        temp_agent.plan_mode = plan_mode; // FR-203-05：/plan、/permission-mode 須改到本 session 的模式
 
         // Delegate to the temporary agent's handle_slash_command method.
         let result = temp_agent.handle_slash_command(input).await?;

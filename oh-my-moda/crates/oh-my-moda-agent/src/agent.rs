@@ -750,7 +750,7 @@ impl Agent {
                 temp_agent.subagent_manager = agent_subagent_manager;
                 temp_agent.loaded_plugins = agent_loaded_plugins;
                 temp_agent.history_recorder = self.history_recorder.clone();
-
+                temp_agent.plan_mode = self.plan_mode.clone(); // FR-203-05：/plan 切換須寫回本 session 的模式
                 // Now call the skill manager's handle_slash_command with our temporary agent
                 skill_manager.handle_slash_command(input, &mut temp_agent).await
             };
