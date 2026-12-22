@@ -10,7 +10,8 @@
     複製到私有暫存目錄（mkdtemp `regress-pin-*`，0700；--into 時建在該目錄底下），副本名＝--name（預設來源檔名），0700。
     同目錄放 shim `<名稱>-moda`（exec 副本；moda 端點環境由 moda_env.py 設好），呼叫端把此目錄放 PATH 最前面，
       驗收腳本以名稱呼叫 `ommd`／`ommd-moda` 也拿到副本。
-    驗證副本：`--version`（env -i PATH=/usr/bin:/bin HOME，逾時 10 秒）第 1 行第 2 欄＝預期版號
+    驗證副本：`--version`（env -i PATH=/usr/bin:/bin HOME，逾時 10 秒）第 1 行以 ommd_version.py 解析出的版號＝預期版號
+      （「oh-my-moda-cli <版號>」或「<版號> (oh my jet)」，完全相等；REBRAND-version-check 2026-12-22）
       （--expect；未給時取 --stamp 的 semver；兩者皆無 → 不比版號，但須有輸出）；--stamp 有 64 位 sha256 時副本 sha256 須相同。
     同目錄寫 `.pin.json`（來源、名稱、sha256、版本行）。順手清掉 2 天前、本使用者、含 .pin.json 的舊 regress-pin-* 目錄。
     成功：stdout 一行 `<目錄> <副本路徑> <版本行>`，exit 0；失敗：stdout `REGRESS-PIN FAIL <原因>`，exit 1（不留目錄）。
@@ -33,6 +34,9 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import ommd_version  # noqa: E402
 
 PREFIX = "regress-pin-"
 STATE = ".pin.json"
@@ -122,8 +126,7 @@ def pin(a):
         ver = version_line(exe)
         if not ver:
             raise ValueError(f"{src} --version 沒有輸出")
-        fields = ver.split()
-        if expect and (len(fields) < 2 or fields[1] != expect):
+        if expect and not ommd_version.matches(ver, expect):
             raise ValueError(f"{src} 版本 {ver} 與預期 {expect} 不符")
         if not name.endswith("-moda"):
             shim = d / f"{name}-moda"

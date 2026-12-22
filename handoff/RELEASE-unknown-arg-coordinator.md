@@ -22,3 +22,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-23）：** 修：release.sh 開頭檢查參數，--help／-h 印用法結束、未知參數報錯非 0 且不取鎖不動作，無參數與既有唯讀參數不變，補測試；已派背景修正，以 pr/* PR 交付後寫 Done。
+
+**Done（coordinator 2026-12-23）：** PR #641（pr/release-arg-check，head dd0028bd0，POLICY auto，由流程審查合併）：release.sh 在 source lib、讀計畫、取鎖與任何 git 動作前先跑新增的 scripts/py/release_args.py；--help／-h 印用法 exit 0；不認得的參數印 `RELEASE ERROR 不認得的參數` exit 2，不取鎖、不合併、不推送。認得：無參數、--dry-check、--lines、--promote-check、--plan-picks [X.Y.Z]、--promote [--now]；多餘參數（如 --lines x）也改為拒絕，已核對推進器等呼叫端只用合法形式。release-e2e 新增 ARG 段 43 項（E2E PASS 512）、unittest 796 OK、doc-refs 333、module_lint 544、bash_lint OK。

@@ -152,4 +152,71 @@ base s "$(jq -nc --argjson a "$(call cc)" --argjson b "$(call oldonly)" '{turns:
 run s --permission-mode bypassPermissions -p hi; R=$(tr1 s); N=$(grep -cE "$DEP" "$ROOT/out/s.err"); echo "  [session] rc=$(rc s) deprecation=$N tool_result=「$R」"
 grep -q 'D079-ECHO-cc' <<<"$R" && ! grep -q WRONG <<<"$R" && ok 6a "-p session 載入 ~/.claude.json 的 cc，同名以新位置為準" || ng 6a "tool_result=$R"
 grep -q 'D079-ECHO-oldonly' <<<"$R" && [ "$N" = 1 ] && ok 6b "舊檔 oldonly 仍可載入，deprecation 印一次" || ng 6b "deprecation=$N tool_result=$R"
+
+# 7 其他設定檔與核准狀態（2026-12-23，V0100RC3 驗收單）。每列獨立假 HOME 與專案；既有條目帶 timeout 與未知欄位，頂層帶其他鍵。
+# 舊檔提示照做會失敗、沒有 type 的條目顯示不可達屬 D-158，不在此判定（本節條目都帶 type）。
+cat > "$ROOT/mark_mcp.py" <<'PY'
+import os, sys
+open(sys.argv[2], "a").write("started\n")   # 啟動即留標記，再換成假 MCP 伺服器
+os.execv(sys.executable, [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_mcp.py"), sys.argv[1]])
+PY
+ent7() { jq -nc --argjson s "$(srv "$1")" '$s+{timeout:5000,qaUnknown:{k:[1,null]}}'; }   # CC 風格既有條目：無 approved
+# file7 <情境> <scope>：該 scope 的設定檔路徑；keys7：該檔中 mcpServers 的 jq 路徑
+file7() { case $2 in project) echo "$ROOT/$1/proj/.mcp.json";; local) echo "$ROOT/$1/home/.ommd.json";; user) echo "$ROOT/$1/home/.claude.json";; esac; }
+path7() { [ "$2" = local ] && jq -nc --arg p "$ROOT/$1/proj" '["projects",$p,"mcpServers"]' || echo '["mcpServers"]'; }
+# seed7 <情境> <scope>：建立帶 keep、gone 兩個條目的設定檔
+seed7() { local f; mk "$1" '{}' "${3:-{\}}"; f=$(file7 "$1" "$2")
+  jq -n --argjson k "$(ent7 keep)" --argjson g "$(ent7 gone)" --argjson p "$(path7 "$1" "$2")" --arg s "$2" \
+    '{qaTop:{a:[1,null]},qaNull:null} + (if $s=="project" then {} else {projects:{"/qa-other":{qaNote:"x",mcpServers:{other:($k+{url:null})}}}} end) | setpath($p;{keep:$k,gone:$g}) | if $s=="local" then setpath($p[:2]+["qaProj"];"y") else . end' > "$f"; }
+# same7 <原檔> <現檔> <mcpServers 路徑> <現檔要扣除的條目> <原檔要扣除的條目>：扣除後整份 JSON 相同
+same7() { [ "$(jq -S --argjson p "$3" --argjson d "$4" 'delpaths([$d[]|$p+[.]])' "$2" 2>&1)" = "$(jq -S --argjson p "$3" --argjson d "$5" 'delpaths([$d[]|$p+[.]])' "$1")" ]; }
+# empty7 <檔> <路徑> <名稱>：新條目中不該有的欄位（approved／rejected／scope、null、空物件、空陣列、空字串）；
+#   例外：空的 args 陣列與空的 env 物件（CC 2.1.355 的 claude mcp add 也會寫，PM 2026-12-23 裁決）
+empty7() { jq -r --argjson p "$2" --arg n "$3" 'getpath($p+[$n]) // {"(無此條目)":null} | to_entries[] | select(. != {key:"args",value:[]} and . != {key:"env",value:{}}) | select((.key|IN("approved","rejected","scope")) or (.value|IN(null,{},[],""))) | .key' "$1" 2>&1 | paste -sd,; }
+# ops7 <編號> <情境> <scope> <操作…>：依序操作，每次操作後比對；操作＝add｜add-json｜remove
+ops7() { local id=$1 t=$2 s=$3 f p o bad="" added='[]' gone='[]' x; shift 3; f=$(file7 "$t" "$s"); p=$(path7 "$t" "$s"); cp "$f" "$ROOT/out/$t.before"
+  for o in "$@"; do
+    case $o in
+      add) m "$t" add -s "$s" -- n-add python3 x; x=n-add; added=$(jq -c '.+["n-add"]' <<<"$added");;
+      add-json) m "$t" add-json -s "$s" n-json '{"type":"stdio","command":"python3","args":["y"]}'; x=n-json; added=$(jq -c '.+["n-json"]' <<<"$added");;
+      remove) m "$t" remove -s "$s" gone; x=""; gone='["gone"]';;
+    esac
+    [ "$RC" = 0 ] || bad+="$o rc=$RC $(head -c 200 <<<"$E")；"
+    same7 "$ROOT/out/$t.before" "$f" "$p" "$added" "$gone" || bad+="$o 後其他內容被改動（keep：$(jq -c --argjson p "$p" 'getpath($p+["keep"])' "$f" 2>&1 | cut -c1-220)）；"
+    if [ -n "$x" ]; then x=$(empty7 "$f" "$p" "$x"); [ -z "$x" ] || bad+="$o 的新條目多出欄位 $x；"
+    else jq -e --argjson p "$p" 'getpath($p)|has("gone")|not' "$f" >/dev/null || bad+="remove 後 gone 仍在；"; fi
+    echo "  [$id $o] rc=$RC 條目=$(jq -c --argjson p "$p" 'getpath($p)|keys' "$f" 2>&1)"
+  done; B7=$bad; }
+seed7 g7a project; ops7 7a g7a project add add-json remove; [ -z "$B7" ] && ok 7a ".mcp.json：add／add-json／remove 後其他條目與頂層鍵不變，無空欄位" || ng 7a "$B7"
+seed7 g7b local; ops7 7b g7b local add add-json remove; [ -z "$B7" ] && ok 7b "~/.ommd.json：三種操作後其他條目、頂層鍵與其他專案區段不變，無空欄位" || ng 7b "$B7"
+seed7 g7c user; old g7c "$(jq -nc --argjson o "$(srv legacy)" '{mcpServers:{legacy:$o},keep:1}')"; cp "$ROOT/g7c/home/.claude/mcp.json" "$ROOT/out/g7c.old"
+ops7 7c g7c user add-json remove; jq -e '.mcpServers|has("legacy")' "$(file7 g7c user)" >/dev/null && B7+="舊檔條目 legacy 被帶入新檔；"; cmp -s "$ROOT/g7c/home/.claude/mcp.json" "$ROOT/out/g7c.old" || B7+="舊檔被改動；"
+[ -z "$B7" ] && ok 7c "~/.claude.json：add-json／remove 後其他內容不變，舊檔條目未帶入、舊檔未改" || ng 7c "$B7"
+# 7d 無效 JSON：rc 非 0、位元組不變；7e symlink：仍是 symlink、內容寫到目標檔
+BD=""; BE=""
+for s in project local user; do
+  mk "g7d$s" '{}' '{}'; f=$(file7 "g7d$s" $s); printf '{"mcpServers": {"keep": {"command": "x"},}, // broken\n' > "$f"; cp "$f" "$ROOT/out/g7d.$s"; m "g7d$s" add -s $s -- n-add python3 x
+  echo "  [7d $s] rc=$RC $(head -1 <<<"$E" | cut -c1-160)"; [ "$RC" != 0 ] && [ "$RC" != 124 ] || BD+="$s rc=$RC；"; cmp -s "$f" "$ROOT/out/g7d.$s" || BD+="$s 檔案被改動；"
+  seed7 "g7e$s" $s; f=$(file7 "g7e$s" $s); T7="$ROOT/g7e$s/target"; mkdir "$T7"; mv "$f" "$T7/real.json"; ln -s "$T7/real.json" "$f"; cp "$T7/real.json" "$ROOT/out/g7e.$s"; m "g7e$s" add -s $s -- n-add python3 x
+  p=$(path7 "g7e$s" $s); echo "  [7e $s] rc=$RC $([ -L "$f" ] && echo "symlink → $(readlink "$f" | sed "s|$ROOT|\$ROOT|")" || echo 已非symlink) 目標檔條目=$(jq -c --argjson p "$p" 'getpath($p)|keys' "$T7/real.json")"
+  [ "$RC" = 0 ] || BE+="$s rc=$RC；"; [ -L "$f" ] && [ "$(readlink "$f")" = "$T7/real.json" ] || BE+="$s 不再是原 symlink；"
+  jq -e --argjson p "$p" 'getpath($p)|has("n-add") and has("keep")' "$T7/real.json" >/dev/null || BE+="$s 目標檔沒有新條目；"
+done
+[ -z "$BD" ] && ok 7d "三個檔為無效 JSON 時 add 皆失敗，檔案位元組不變" || ng 7d "$BD"
+[ -z "$BE" ] && ok 7e "三個檔為 symlink 時 add 後仍是 symlink，內容寫到目標檔" || ng 7e "$BE"
+# 7f user／local 不需核准：手寫（無 approved）與 ommd 加入的條目，list 與 get 都不得顯示 Pending approval
+seed7 g7f user; mv "$(file7 g7f user)" "$ROOT/out/g7f.user"; seed7 g7f local >/dev/null 2>&1; mv "$ROOT/out/g7f.user" "$(file7 g7f user)"
+jq '.mcpServers |= with_entries(.key="u-"+.key)' "$(file7 g7f user)" > "$ROOT/out/x" && cp "$ROOT/out/x" "$(file7 g7f user)"
+m g7f add -s user -- u-add python3 -I "$ROOT/fake_mcp.py" u; m g7f add -s local -- l-add python3 -I "$ROOT/fake_mcp.py" l
+m g7f list; B7=""; sed 's/^/    | /' <<<"$O"
+for n in u-keep u-add keep l-add; do L=$(grep -E "^$n " <<<"$O"); [ -n "$L" ] || B7+="list 沒有 $n；"; ! grep -q 'Pending' <<<"$L" || B7+="list $n 顯示 Pending；"; done
+for n in u-keep u-add keep l-add; do m g7f get $n; echo "  [get $n] rc=$RC $(grep -E '範圍|核准' <<<"$O" | tr -s ' ' | paste -sd' ')"; [ "$RC" = 0 ] || B7+="get $n rc=$RC；"; ! grep -q 'Pending' <<<"$O$E" || B7+="get $n 顯示 Pending；"; done
+[ -z "$B7" ] && ok 7f "user、local 伺服器（手寫與 ommd 加入）在 list／get 都不顯示 Pending approval" || ng 7f "$B7"
+# 7g 專案 .mcp.json 未核准：list 顯示 Pending、-p session 不啟動；同一 session 的 user 伺服器會啟動（證明標記檔有效）
+MK="$ROOT/g7g/mark"; mk g7g '{}' "$(jq -nc --argjson a "$(call proj7)" --argjson b "$(call user7)" '{turns:[$a,$b,{text:"STUB-DONE"}]}')"
+mkdir "$MK"; for x in proj:project user:user; do jq -n --arg py "$ROOT/mark_mcp.py" --arg n "${x%%:*}7" --arg k "$MK/${x%%:*}" '{mcpServers:{($n):{type:"stdio",command:"python3",args:["-I",$py,$n,$k]}}}' > "$(file7 g7g "${x##*:}")"; done
+m g7g list; L=$(grep '^proj7 ' <<<"$O"); echo "  [7g list] $(tr -s ' ' <<<"$L")；list 後 proj 標記=$([ -e "$MK/proj" ] && echo 有 || echo 無)"; PL=$([ -e "$MK/proj" ] && echo 1 || echo 0)
+run g7g --permission-mode bypassPermissions -p hi; R=$(tr1 g7g); echo "  [7g session] rc=$(rc g7g) 標記：proj=$([ -e "$MK/proj" ] && echo 有 || echo 無) user=$([ -e "$MK/user" ] && echo 有 || echo 無)；tool_result=「$R」"
+grep -q 'Pending approval' <<<"$L" && [ $PL = 0 ] && [ ! -e "$MK/proj" ] && ! grep -q 'D079-ECHO-proj7' <<<"$R" && grep -q 'D079-ECHO-user7' <<<"$R" && [ -e "$MK/user" ] \
+  && ok 7g "未核准的專案伺服器：list 顯示 Pending approval，-p session 未啟動（對照 user 伺服器有啟動）" || ng 7g "list「$L」；標記 proj=$([ -e "$MK/proj" ] && echo 有 || echo 無)（預期無）user=$([ -e "$MK/user" ] && echo 有 || echo 無)（預期有）；tool_result=$R"
 exit $fail
