@@ -1,0 +1,48 @@
+//! `permissions` 區段的資料結構。
+
+use serde::Deserialize;
+use super::{PermissionMode, PermissionPrompts};
+use crate::permission_gate;
+
+fn default_plans_directory() -> String {
+    "~/.moda/plans".to_string()
+}
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
+pub struct PermissionsSettings {
+    /// Permission mode for the agent.
+    #[serde(default)]
+    pub mode: PermissionMode,
+    /// Who answers permission prompts for the agent.
+    #[serde(default)]
+    pub prompts: PermissionPrompts,
+    /// List of allowed commands (for bash tool). Empty means all allowed (not recommended for production).
+    #[serde(default)]
+    pub allow: Vec<String>,
+    /// List of denied commands.
+    #[serde(default)]
+    pub deny: Vec<String>,
+    /// List of commands requiring interactive confirmation (命中即詢問；非互動環境拒絕)。
+    #[serde(default)]
+    pub ask: Vec<String>,
+    /// REQ-128 `permissions.denyInsteadOfPrompting`：true 將等待提示的呼叫改為直接拒絕，回合繼續。
+    #[serde(default, rename = "denyInsteadOfPrompting")]
+    pub deny_instead_of_prompting: bool,
+    #[serde(default)]
+    #[serde(rename = "disableBypassPermissionsMode")]
+    pub disable_bypass_permissions_mode: permission_gate::GateValue,
+    #[serde(default)]
+    #[serde(rename = "disableAutoMode")]
+    pub disable_auto_mode: permission_gate::GateValue,
+    /// Directory for saving plan files (default: "~/.moda/plans")
+    #[serde(default = "default_plans_directory", rename = "plansDirectory", alias = "plans_directory")]
+    pub plans_directory: String,
+    /// 設為 true 時整體封鎖所有寫入工作樹外的檔案嘗試（REQ-189 FR-189-10）。
+    #[serde(default)]
+    pub block_writes_outside_working_directories: bool,
+    /// REQ-043：`--print` 執行（無終端回答者；`host` 只由 `prompt_tool` 回答）。僅 CLI 設定。
+    #[serde(skip)]
+    pub headless: bool,
+    /// REQ-043 FR-043-04：`--permission-prompt-tool mcp__<server>__<tool>`。僅 CLI 設定。
+    #[serde(skip)]
+    pub prompt_tool: Option<String>,
+}
