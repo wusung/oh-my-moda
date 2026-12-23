@@ -55,7 +55,7 @@ impl AgenticLoop {
             }
         }
         let args = target.as_ref().map_or_else(|| args.clone(), |t| t.gate_args(args));
-        // REQ-189 FR-189-04/09：worktree 內部存取隔離（僅允許 worktree 內或 .worktreeinclude 路徑）。
+        // REQ-189 FR-189-04/09：worktree 內部存取隔離（不得寫入同一 repo 的其他 linked worktree）。
         if let Some(msg) = worktree_access::deny_message(tool_name, &args, &self.settings) {
             return Err(denied(msg));
         }

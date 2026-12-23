@@ -19,6 +19,7 @@ use oh_my_moda_model::Model;
 
 pub mod login;
 pub mod logout;
+mod mcp;
 pub mod output_style;
 pub mod registry;
 
@@ -188,7 +189,7 @@ impl SkillManager {
             },
             "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),
             "/login" => Ok(Some(login::handle(&parts))),
-            "/mcp" => self.handle_mcp(parts, agent).await,
+            "/mcp" => Ok(Some(mcp::handle(agent))),
             "/logout" => Ok(Some(logout::handle(&parts))),
             "/output-style" => self.handle_output_style(parts, agent).await,
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
@@ -601,18 +602,6 @@ impl SkillManager {
         Ok(Some(response))
     }
 
-    /// `/mcp` — 顯示 MCP 伺服器狀態摘要（REQ-066 / REQ-122）。
-    ///
-    /// 詳細的伺服器頁面與「Server message」請透過 `ommd mcp get <名稱>` 查看。
-    async fn handle_mcp(&self, _parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
-        Ok(Some(
-            "MCP 伺服器：\n\
-              透過 `ommd mcp get <名稱>` 檢視單一伺服器的連線狀態與 Server message；\n\
-              透過 `ommd mcp list` 列出已設定的 MCP 伺服器。\n"
-                .to_string(),
-        ))
-    }
-
     /// Get help text for slash commands.
     fn get_help(&self) -> String {
         let mut help = String::from("Available slash commands:\n");
@@ -723,6 +712,7 @@ impl SlashCommandHandler {
         // SlashCommandHandler 與 SkillManager 同模組，可存取私有欄位 loaded_skills。
         {
             let live_agent = agent_clone.lock().expect("Failed to lock agent");
+            temp_agent.mcp = live_agent.mcp.clone(); // `/mcp` 列出本次會話缺少的環境變數（REQ-299）
             temp_agent.skill_manager.config.paths = live_agent.skill_manager.config.paths.clone();
             temp_agent.skill_manager.plugin_skills = live_agent.skill_manager.plugin_skills.clone();
             for (name, loaded_skill) in &live_agent.skill_manager.loaded_skills {
