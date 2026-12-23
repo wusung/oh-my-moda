@@ -57,3 +57,5 @@ ae3062a32 SA-100: Redo 互動 /usage 補方案用量、breakdown 與 d／w／r�
 AC-081-02～05 互動與子命令皆符合；AC-081-01 的 `/clear` 部分待 D-124。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #623 42cf8c8f4bf28b00f0834c346f54524319681494（pr_merge.py）

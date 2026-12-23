@@ -64,3 +64,5 @@ fe7c3baad D-141: sandbox 內層區段須為物件，設定鍵改認 camelCase（
 #640（D-152）與本 PR 在 `settings.rs`、`layer_merge.rs` 仍有衝突；#644（D-113）也改到這兩個檔。後合入的一方解衝突時，兩邊的前處理都要保留。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #643 0c4d67d6ef69e60bac1a34bb7c09a287cd9e07dc（pr_merge.py）

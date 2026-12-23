@@ -5,6 +5,7 @@ use serde_json::Value;
 use std::path::Path;
 
 pub(crate) mod auto_mode_notice;
+pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，在送出任何請求前結束
 pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
 pub(crate) mod safe_mode_notice;
@@ -329,7 +330,7 @@ pub(crate) fn load_cli_settings(args: &Args, prompts: Option<PermissionPrompts>)
 ///
 /// Uses the Anthropic Messages API (`POST {endpoint}/v1/messages`); endpoint,
 /// credentials and model name come from the settings fallback chain (see
-/// `Settings::model_endpoint` / `model_api_key` / `model_name`), with an
+/// `Settings::model_access` / `model_name`), with an
 /// explicit `--model` flag taking precedence over all of them.
 pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> AnthropicModel {
     let model = model_override
@@ -338,14 +339,7 @@ pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> 
     // REQ-221 FR-221-08：每次請求重新解析（設定檔 > 憑證庫 > env），`auth login`／`/login`／
     // `/logout` 在同一 session 立即生效。FR-079-01／AC-079-03：都沒有時以已儲存的長效
     // setup-token 作為憑證（不以明文寫入日誌，NFR-079-04；網路交換僅 TLS，NFR-079-03）。
-    let resolver_settings = settings.clone();
-    AnthropicModel::new(settings.model_endpoint_or_default(), None, model).with_key_resolver(
-        std::sync::Arc::new(move || {
-            resolver_settings
-                .model_api_key()
-                .or_else(crate::commands::setup_token::load_setup_token)
-        }),
-    )
+    model_access::anthropic_or_setup_token(settings, model)
     .with_default_thinking_budget(
         oh_my_moda_config::always_thinking::enabled()
             .then_some(oh_my_moda_model::thinking::DEFAULT_BUDGET_TOKENS),
@@ -357,6 +351,7 @@ pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> 
 /// stderr message (including the available list, or the fetch failure reason)
 /// otherwise. Error messages carry the endpoint host only, never credentials.
 pub(crate) async fn validate_model_override(settings: &Settings, requested: &str) {
+    endpoint_trust::exit_if_blocked(settings);
     let probe = build_model(settings, Some(requested));
     match probe.list_models().await {
         Ok(models) => {
