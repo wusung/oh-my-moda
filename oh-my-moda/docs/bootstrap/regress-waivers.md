@@ -7,3 +7,4 @@
 | v0.8.0-rc.20 | SA-013 | 2026-12-23 10:25:11 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 修正沒有帶入本版，產品現況未通過、不是測試問題；v0.8.0-rc.18 已同樣 FAIL，不是 rc.20 的退步（PM 2026-12-23 同意，只限本 rc） |
 | v0.8.0-rc.20 | SA-016 | 2026-12-23 10:25:15 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 修正沒有帶入本版，產品現況未通過、不是測試問題；v0.8.0-rc.18 已同樣 FAIL，不是 rc.20 的退步（PM 2026-12-23 同意，只限本 rc） |
 | v0.8.0-rc.20 | SA-060 | 2026-12-23 10:25:19 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 修正沒有帶入本版，產品現況未通過、不是測試問題；v0.8.0-rc.18 已同樣 FAIL，不是 rc.20 的退步（PM 2026-12-23 同意，只限本 rc） |
+| v0.8.0-rc.20 | SA-096 | 2026-12-23 10:25:22 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 修正沒有帶入本版，產品現況未通過、不是測試問題；v0.8.0-rc.18 已同樣 FAIL，不是 rc.20 的退步（PM 2026-12-23 同意，只限本 rc） |
