@@ -34,3 +34,5 @@
 - AC2：待 #716 合入後第一次 main CI 確認 sa093_sandbox_fs 18 項實際執行，屆時補記。
 
 **Done：** PR #724；AC1、AC3 見 run 51319305501；AC2 待 #716 合入後補記。
+
+**AC2 中間紀錄（coordinator 2026-12-23 20:19:34）：** #716 合入後第一次 main CI https://github.com/wusung/oh-my-moda/actions/runs/51329182788 success，sa093_sandbox_fs 23 項 PASS、log 無 skip／略過字樣。但 #724 尚未合入（main 的 CI 還沒有 socat 與 OMMD_TEST_REQUIRE_BWRAP=1，且通過的測試 stderr 不顯示），不能證明實際執行；#724 合入後第一次 main CI 以「skipped tests」步驟的 TEST SKIPS 補正式確認。

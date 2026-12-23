@@ -34,3 +34,5 @@
 本機未跑完整 workspace 測試（交接單指定由 CI 判定）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #726 992cc35ec51b612ca227b5d107f0544ede7f657e（pr_merge.py）

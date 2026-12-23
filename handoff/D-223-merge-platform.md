@@ -2,9 +2,9 @@
 **PR:** #728 https://github.com/wusung/oh-my-moda/pull/728
 **分支：** D-223-swe-20262340
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-223-swe-20262340
-**Head：** a6b44cbaa12761775028138d2fee7e6f79cf8430
+**Head：** f36dd5bde0c2e1f308976e043fc6c52f441f6135
 **標題：** D-223: Bash 檔案命令對應到 Read、Edit 規則的方式照 Claude Code
-**開立：** task_pr.py 2026-12-23 19:42:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 19:56:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Bash 檔案命令改照 Claude Code 對應到 `Read(路徑)`、`Edit(路徑)` 規則（REQ-298 FR-298-10「規則對應」、AC-298-53）。
