@@ -85,3 +85,41 @@
 尚未動工、排最後做（不影響上述、也不是 SA 條文工作）：D-230（沙箱內 `/permissions add` 寫進專案 `ommd.json`，只需重現並回報）、SA-358 補測（`excludedCommands` 為 `*` 時 `deno eval`／`Rscript`／`luajit` 行內程式碼，CC 也放行就不改）。兩者待 lead／PM 指定時機或我接續排程處理，不擋本單。
 
 **Done：** 本單 SA 條文工作結案（`69c28310d`、`c10815d84`、`8bedf6893`）；D-226/227 實作在 swe-20262345、D-228 可獨立派工；D-230、SA-358 補測排最後，非本單條文範圍。
+
+---
+## D-230、SA-358 重現並回報（2026-12-23，#716 建置 pmbin-716，本機 bwrap；稽核回覆）
+重現腳本備份於 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-358/`（`s358.py`、`d230.py`、`lib.py`）。隔離 HOME、本機模型 stub、假金鑰、工作目錄在 ommd-sandbox 下。
+
+### D-230（`/permissions add` 寫入位置；只重現回報，不改條文）
+**根因（讀碼）：** `crates/oh-my-moda-config/src/permission_rules.rs` 的 `writable_settings_path()` 順序為 `$OMMD_SETTINGS_FILE → ./ommd.json → ./.claude/settings.json → …yaml/yml → ~/.ommd/settings.json`；`/permissions add`（`slash_commands.rs::handle_permissions`）寫入此結果。
+**實測（pmbin-716，互動 pty）：**
+- 專案根有 `ommd.json`（版控檔）→ `/permissions add deny Bash(rm -rf *)` **寫進專案 `ommd.json`**。
+- 專案無設定檔 → 寫進 **`~/.ommd/settings.json`**（使用者層），不是 `.claude/settings.local.json`。
+**CC 對照（官方文件 permissions.md）：** CC 的 `/permissions`／「don't ask again」存到 **`.claude/settings.local.json`**（本機、gitignore），不碰版控的專案設定。
+**回報結論：** ommd 與 CC 有兩處差異——(1) 專案有 `ommd.json` 時把權限規則寫進版控檔（會被 commit、影響團隊）；(2) 否則寫使用者層而非專案本機層。屬權限設定寫入位置的對標缺口（與沙箱是否啟用無關；沙箱保護 `ommd.json` 唯讀只擋沙箱內命令，`/permissions` 在 ommd 行程本身執行、不受限）。交 PM 裁決是否調整 `writable_settings_path()` 的預設（例如改寫 `.claude/settings.local.json`）。
+
+### SA-358（`excludedCommands` 為 `*` 時 `deno eval`／`Rscript`／`luajit` 行內程式碼）
+**根因（讀碼）：** `crates/oh-my-moda-config/src/settings/sandbox/excluded/allow.rs` 的 `INTERPRETERS` 清單（ash/bash/bun/csh/dash/fish/ksh/lua/mksh/node/nodejs/perl/php/pypy/python/rbash/ruby/sh/tcsh/zsh）**不含 `deno`、`Rscript`、`luajit`**。不在清單者 `runs_only_itself` 走預設回 `true`（視為只執行自己），故 `excludedCommands:["*"]` 時被排除出沙箱。`lua` 在清單（`luajit` 經 family 去尾數後仍是 `luajit`、不等於 `lua`，故不命中）。
+**實測（pmbin-716，沙箱＋`excludedCommands:["*"]`，假直譯器寫專案外標記）：**
+| 命令 | 結果 |
+|---|---|
+| `deno eval 'x'` | **逃出沙箱**（標記寫到專案外） |
+| `Rscript -e 'x'` | **逃出沙箱** |
+| `luajit -e 'x'` | **逃出沙箱** |
+| `deno run app.ts` | **逃出沙箱**（deno 完全不在清單） |
+| `lua -e 'x'` | 留在沙箱（寫入被擋） |
+| `python3 -c 'x'` | 留在沙箱 |
+**CC 對照：** CC 的 Linux 沙箱（sandbox-runtime）無法在本 harness 建立，未能實測 CC 是否也放行這三者。依 PM 規則「CC 也放行就不改」，此項的裁決取決於 CC 實測。
+**回報結論＋建議：** 若 CC 把 `deno eval`／`Rscript -e`／`luajit -e` 也排除出沙箱，則 ommd 行為一致、不改；若 CC 留在沙箱，建議把 `deno`、`Rscript`、`luajit` 加入 `INTERPRETERS`（行內程式碼選項：deno `eval`／`--eval`、Rscript `-e`、luajit `-e`），比照 lua／python 留在沙箱。交 PM／能建 CC 沙箱者裁決。
+
+**Done（稽核回覆）：** D-230、SA-358 已以 #716 建置重現並回報（見上）；兩者皆「只重現回報」、未改條文，待 PM 裁決（D-230 是否改 `/permissions add` 預設寫入檔；SA-358 視 CC 實測決定是否把 deno/Rscript/luajit 加入沙箱內清單）。本單 SA 工作全部完成。
+
+---
+## PM 裁決：D-230、SA-358（2026-12-23）
+sa 的重現與回報收到，兩項裁決如下（backlog 同步）。
+
+**D-230（`/permissions add` 寫入位置）：對標 CC。** ommd 把規則寫進版控的專案 `ommd.json`（存在時）或 `~/.ommd/settings.json`，CC 寫 `.claude/settings.local.json`（本機、gitignore）。裁決：`/permissions add`／「不再詢問」須寫入專案本機、gitignore 的設定檔（ommd 對應檔，名稱由 sa 定，建議 `ommd.local.json` 或 `.ommd/settings.local.json`），不得寫版控的 `ommd.json`，以免規則被 commit、影響團隊；無專案情境時使用者層可接受。與沙箱無關、可獨立 PR。D-230 改 Pending，請 sa 補條文（`/permissions` 寫入位置與本機層檔的 REQ）後由 lead 派。
+
+**SA-358（`deno`／`Rscript`／`luajit` 行內程式碼逃出沙箱）：從嚴，不依賴 CC 實測。** 裁決把三者加入 `INTERPRETERS`（行內程式碼選項 deno `eval`／`--eval`、Rscript `-e`、luajit `-e`），比照既有 python／node／lua 在 `excludedCommands:["*"]` 下仍留在沙箱。理由：沙箱目的是讓可執行任意程式碼的直譯器受限，ommd 既有設計已對 python／node／lua 如此，三者遺漏屬內部一致性缺口，同 D-212「直譯器一律留在沙盒」原則；此判斷不需 CC 實測。若日後能建 CC 沙箱、CC 明確排除且有強理由，再議；預設從嚴。請 sa 在 SA-358 補 REQ-073 FR-073-04／AC-073-05（或 `INTERPRETERS` 清單）條文。
+
+兩項條文補完後回報 commit，PM 採用。D-226 交接單的 sa 重現工作已全部完成、確認收到。
