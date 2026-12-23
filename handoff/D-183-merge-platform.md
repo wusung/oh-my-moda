@@ -22,3 +22,5 @@ PreToolUse hook 與 `--permission-prompt-tool` 收到的 Read、Write、Edit 輸
 - 併入 #679 後補跑 `cargo test -p oh-my-moda-config`：536 通過。合併後的整體結果由 CI 判定。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #682 d9f551f5f24e076f1632e544e2eb3a9dc39c6a61（pr_merge.py）

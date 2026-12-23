@@ -94,4 +94,18 @@ help: trait `Write` which provides `flush` is implemented but not in scope; perh
 
 步驟：改檔 → 對測試檔中每個呼叫的方法，確認所屬 trait 已 import → 跑原 Step 4 的 lint，末行 OK 才 commit → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd add oh-my-moda/crates docs/usage.md && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd commit -m "D-074: 修正測試 import 並更新 usage（試跑）"` → 用 Edit 把下一行換成 commit hash、lint 末行、`show --stat HEAD` 結果。一樣不跑 cargo。
 
-REPLY-PENDING-FIX1
+REPLY-DONE-FIX1
+
+- Commit hash：9749b911e（短 hash 9749b91），branch D-074-swe-ommd。
+- module_lint 末行：MODULE-LINT OK 677。
+- Step 3 自查：
+  - `tests/d074_unset_model_commands.rs`：已加 `use std::io::{Read, Write};`；`assert_exits_zero_no_request` 改為斷言 `request_lines` 為空；`critique_settings` 之 `format!` 已改為常數 `const CRITIQUE_SETTINGS: &str`，三個呼叫處均已改用；註解中的 `critque` 已改為 `critique`。無未使用變數/import（module_lint 已通過）。
+  - 三處子命令程式碼與 `model_unset.rs` 維持不變（per 退回修正 1，不用再動）。
+- `show --stat HEAD`：2 files changed，`docs/usage.md` 與 `oh-my-moda/crates/oh-my-moda-cli/tests/d074_unset_model_commands.rs` 兩檔，符合退回修正 1 要求（只改兩個檔）。
+- 未完成步驟：
+  - docs/usage.md：已在第 2714 行改寫「已知限制」段落，三個子命令在未設模型時與 `-p` 相同，不送對話請求、列出可用模型並以非 0 結束。
+  - ultrareview 自動測試：未寫（原因：需 git repo，per handoff 已註明在 Reply 備註）。
+  - cargo check / cargo test：未跑（per 不要做：編譯檢查由 OMMD-WATCH 在 commit 後代跑）。
+  - 不 push、不 fetch、不 git stash、不 amend。
+
+試跑結束，成果不進系統：不寫合併單、不開 PR、不改 backlog／changelog、不 push、不通知 lead／platform。
