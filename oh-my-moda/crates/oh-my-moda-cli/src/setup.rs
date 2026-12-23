@@ -5,6 +5,7 @@ use serde_json::Value;
 use std::path::Path;
 
 pub(crate) mod auto_mode_notice;
+pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
 pub(crate) mod safe_mode_notice;
 
@@ -217,6 +218,8 @@ pub(crate) fn collect_startup_warnings(
     if let Some(prompts) = permission_prompts {
         settings.permissions.prompts = prompts;
     }
+    // FR-173-09：須在下方閘門改寫 mode／prompts 之前，以要求值產生警告。
+    gate_notice::warn_overridden(&settings, settings.permissions.mode, &mut warnings);
     // REQ-173：--permission-prompts auto 在 apply_gates_to_settings 之後才被套用，
     // 須重新套用閘門，否則 CLI 旗標可繞過 disableBypassPermissionsMode／disableAutoMode 閘門。
     let (gate_mode, gate_prompts) = oh_my_moda_config::permission_gate::apply_gate(
