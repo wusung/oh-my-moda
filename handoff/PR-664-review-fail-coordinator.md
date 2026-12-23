@@ -58,3 +58,5 @@
 - task_pr.py release_line_commits：for-each-ref、rev-list、rev-list --stdin 任一結束碼非 0（含逾時）即 Fail「無法核對出版線 commit；為安全起見不開 task PR」。
 - reference：automation.md 規則 2、scripts.md、guards.md、roles.md 同步。
 - 測試：swe_facts*／test_pr_per_task 130 項 OK（新增 test_prep_branch_done_exit、test_release_line_git_failure_fails_closed；舊程式 3 項 FAIL）；hooks-test E2E PASS 710（新增 prep 6 項，舊 hook 下 prep 專屬 3 項 FAIL；另 2 項為無關效能不穩，新版重跑未出現）；pump-blocker 135 PASS；bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
+
+**Received（coordinator 2026-12-24 04:41:30）：** 週額度中斷後接續：最新一輪退回意見交背景修正（先合 main），重推後在此寫 Done。

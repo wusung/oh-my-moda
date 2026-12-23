@@ -22,3 +22,5 @@
 > 摘要：以靜態閱讀核對，未執行測試。其餘部分沒有發現缺陷：只在主 tree 位於 main 且無進行中 merge 時推送；推送走 push-remote.sh 一般模式，保留 pr-land 鎖、push_policy、gitleaks，不 force；遠端領先時不 pull／merge，交由規則 0；PUSH OK／SKIP／FAIL 的判讀與 push-remote.sh 實際輸出相符；pump.sh 的通知行格式與既有規則一致；automation.md、scripts.md 已同步更新；沒有無關改動、憑證或備份檔。修正上列問題時，automation.md 規則 11b 的重試與 key 說明須一併更新。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 04:41:30）：** 週額度中斷後接續：最新一輪退回意見交背景修正（先合 main），重推後在此寫 Done。
