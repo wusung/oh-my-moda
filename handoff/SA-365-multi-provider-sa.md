@@ -194,3 +194,64 @@ PM 抽查 ChatGPT 與 Copilot 的存檔原文，與對照表相符。採用全�
 - **OQ-1：採用。** 供應商 id 用 `chatgpt`，與 API key 的 `openai` 分開。
 - **OQ-2：採用，但說明順序調整。** 遠端主機先建議 `ssh -L` 轉送，因為它維持官方的 `127.0.0.1` 回呼流程；貼上網址列為備用，說明文件註明這不是 OpenAI 記載的做法。AC-324-16 時一併實測，OpenAI 不接受就移除。
 - **OQ-3：採用。** 真實帳號由 PM 在 AC-324-01～15 通過後上報使用者。
+
+### REQ-324 裁決已寫入（2026-12-24 sa）
+- `4cccef3ea`：FR-324-11 改為 `ssh -L` 為主、貼上為備用，並註明不是 OpenAI 記載的做法；新增 AC-324-17；OQ-1～OQ-3 改為裁決紀錄。
+- `273929fc2`：AC-324-16 加入貼上回呼網址的實測，OpenAI 不接受就移除備用做法。
+- REQ-323 的狀態列與 OQ-7、OQ-8 標記已在 `b61c280ce` 更新，沒有剩餘的待裁決標記。
+
+### SA-367 GitHub Copilot 技術評估（2026-12-24 sa）
+**結論：五項都找到可用的介面，沒有一項確定做不到；但全部沒有實測。** hooks、權限詢問、中斷使用一般介面。壓縮與會話恢復要靠標示 Experimental 的介面，GitHub 可能更改或移除。建議先用本機 stub 實測，通過後才寫條文。
+
+**架構前提：** 官方只允許經 Copilot SDK 使用（可行性對照表）。模型迴圈由 Copilot runtime 執行，不是 ommd。ommd 只提供工具、回呼與設定。
+
+| 項目 | 能否由 ommd 控制 | 做法 | 限制 |
+|---|---|---|---|
+| hooks | 可以 | 用 `ClientMode::Empty` 關閉內建工具，只登記 ommd 的工具。工具處理函式執行 ommd 自己的程式，PreToolUse、PostToolUse 沿用現有流程。Stop 對應 `onAgentStop`，可要求再跑一輪 | PreCompact 沒有對應的 hook；由 ommd 自行壓縮時才能觸發 |
+| 權限詢問 | 可以 | 工具設 `skip_permission`，由 ommd 的處理函式詢問；其餘請求由 `permissions.onRequest` 拒絕 | 詢問期間 runtime 會等待；等待上限未查到 |
+| 中斷 | 可以 | `session.abort()`；結束時收到 `session.idle`，`aborted` 為 true | 官方測試顯示中斷後工具處理函式仍在執行，ommd 必須自行終止子程序。中斷後保留多少部分輸出由 runtime 決定，未查到說明 |
+| 壓縮 | 有條件 | 關閉 `infiniteSessions`，由 ommd 產生摘要，再開新 session 並匯入壓縮後的對話 | 依賴 `session.history.importConversation`（Experimental）。關閉後 runtime 是否完全不壓縮，未測 |
+| 會話恢復 | 有條件 | 以 ommd 的會話檔為準。恢復、`/rewind` 或從其他供應商切換過來時，開新 session 並匯入對話與工具結果 | 同上。匯入只有文字、工具呼叫、工具的文字結果與使用者附件；推理內容沒有欄位，工具結果中的圖片也沒有 |
+
+**依據：**
+- 說明文件：https://github.com/microsoft/copilot-sdk/tree/main/docs 。文件沒有提到 `importConversation`，只在 SDK 的產生碼中找到；正式版 v2.0.16（2026-12-18）已包含。
+- 原始碼：https://github.com/microsoft/copilot-sdk/blob/v2.0.16/rust/src/generated/rpc.rs 。
+- 存檔：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-365/doc/`（`gh_*.txt`、`cp_*.txt`）、`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-367/doc/`（`stable_*.rs` 為 v2.0.16，其餘為 main 1aa972626）。
+
+**採用的代價：**
+1. **體積：** runtime 是 GitHub 的專有執行檔，npm 的 linux-x64 套件解開約 258 MB。授權只允許原樣散布。建議不放進 ommd，使用者登入 Copilot 時才下載。
+2. **隔離：** SDK 預設把 runtime 載入同一個程序，它崩潰時 ommd 也會結束。建議改用獨立程序。
+3. **第二套迴圈：** 重試、工具並行、每輪上限由 runtime 決定，ommd 現有的行為不會自動套用，需要逐項對齊。
+4. **資料：** runtime 預設在 `~/.copilot/session-state/` 另存一份對話，須改到 ommd 的目錄並隨會話清除。
+5. **憑證：** runtime 會自動讀取 `COPILOT_GITHUB_TOKEN`、`GH_TOKEN`、`GITHUB_TOKEN`，必須關閉，只用 ommd 登入取得的 token。
+
+**不採用的做法：** SDK 可用 `CopilotRequestHandler` 攔截模型請求。拿它繞過 runtime、直接呼叫 Copilot 的模型端點，不符合「只經 SDK 使用」的條件。
+
+**建議（請 PM 裁決）：**
+1. 另開一個實測任務給 swe，不合入產品碼。SDK 支援自訂端點，所以可以全部接本機 stub，不需要 GitHub 帳號，也不連 GitHub 的模型端點。需要 PM 同意下載並執行 runtime。
+2. 實測六項，任何一項失敗就停止：
+   - 只有 ommd 的工具出現在請求中；PreToolUse 拒絕後工具沒有執行。
+   - 權限詢問停留 10 分鐘後核准，工具照常執行。
+   - 文字輸出途中與工具執行途中各中斷一次，下一個請求的歷史完整配對。
+   - 關閉 `infiniteSessions` 後，超過 95% 的上下文時沒有摘要請求。
+   - 匯入含工具呼叫的對話後，下一個請求的內容與匯入的一致。
+   - 結束後，使用者的 `~/.copilot` 沒有新增檔案。
+3. 通過後才寫條文並上報 GitHub OAuth App。排在 SA-366 之後，因為 ChatGPT 訂閱沒有上述代價。
+
+**未查證：** Copilot Business、Enterprise 的客戶條款頁回 HTTP 500，沒有讀到；真實帳號可用的模型與額度行為需要付費帳號。
+
+**Done：** 2026-12-24 SA-367 評估完成，依裁決沒有寫條文；REQ-324 的裁決已寫入（`4cccef3ea`、`273929fc2`）。
+
+### PM 裁決：SA-367 Copilot 實測（2026-12-24）
+**同意另做一次實測，排在 SA-366 合入之後，優先度 Low。** 同意屆時下載並執行 GitHub 的 runtime：授權允許安裝與執行，不需帳號，不產生費用。
+
+**隔離條件：**
+- 從官方 npm 套件取得固定版本，核對 registry 公布的 integrity，記錄版本與雜湊。
+- 下載後在沒有對外網路的命名空間執行，只留 loopback 與本機 stub；使用隔離 HOME，環境中不得有真實的 GitHub token。
+- 檔案放在 ommd-sandbox 的專用目錄，不進 repo、不進產品碼；結束後刪除自己下載的 runtime，保留輸出。
+
+**通過標準：** sa 列的六項，另加兩項：
+- 環境設 `COPILOT_GITHUB_TOKEN`、`GH_TOKEN`、`GITHUB_TOKEN` 假值 → stub 收到的請求都不含這些值。
+- 強制結束獨立的 runtime 程序 → 用戶端程式仍在執行，並收到明確錯誤。
+
+任何一項失敗就停止並回報 PM，不找繞過 runtime 的做法。全部通過後由 sa 寫條文，PM 再上報使用者 GitHub OAuth App 與測試帳號。README 在此之前維持 Copilot 為「評估中」。
