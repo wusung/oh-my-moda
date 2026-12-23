@@ -1265,13 +1265,13 @@ ommd logs <id>                  # 印出該會話最近 200 行輸出（stdout�
 ommd attach <id>                # 重播並跟隨輸出，結束後以 --resume 在前景接續對話
 ommd stop <id>                  # 或 kill：終止程序群組，印 Stopped session <id>
 ommd respawn <id>               # 終止舊程序並以原參數加 --resume 重啟，印 Respawned session <id> (pid N)
-ommd respawn --all              # 重啟所有執行中的會話
+ommd respawn --all              # 重啟所有執行中的會話（v0.11.0 起，尚未出版）
 ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <id>
 ```
 
 - `stop`／`kill` 先送 SIGTERM，3 秒後仍存活就送 SIGKILL。
 - `rm` 遇到仍在執行的會話會拒絕，請先 `stop`。
-- `respawn --all` 不能與 `<id>` 並用（結束碼 2）。沒有執行中的會話時印 `No running background sessions to respawn`，結束碼 0。個別會話失敗或未取得資料夾信任時略過並印出原因，其餘照常重啟，結束碼 1（D-127）。
+- `respawn --all`（v0.11.0 起，尚未出版；更早的版本回報 `unexpected argument`）不能與 `<id>` 並用（結束碼 2）。沒有執行中的會話時印 `No running background sessions to respawn`，結束碼 0。個別會話失敗或未取得資料夾信任時略過並印出原因，其餘照常重啟，結束碼 1（D-127）。
 - `attach`、`respawn` 可能先詢問資料夾信任，見「資料夾信任（D-114）」。
 - 每個會話有自己的日誌檔，存在背景會話目錄中。
 - 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
@@ -3041,7 +3041,7 @@ endpoint 寫在使用者設定、managed 設定、`--settings` 指定的檔或 `
 
 ### 資料夾信任（D-114）
 
-適用於 v0.11.0 起（尚未出版）。
+適用於 v0.11.0 起（尚未出版）。**v0.10.0 以前（含）啟動時不詢問資料夾信任**，專案的 hooks、`statusLine` 命令與 `allow` 規則會直接生效；使用這些版本時，請勿在不信任的 repo 執行 ommd。
 
 在還沒信任的資料夾啟動互動模式時，ommd 會先詢問。選 Yes 之前，不執行任何 hook、`statusLine`、git 命令或 MCP 伺服器，也不呼叫模型。
 
