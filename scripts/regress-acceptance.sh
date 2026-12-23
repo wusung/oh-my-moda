@@ -27,7 +27,7 @@ HG=(python3 -I "$ROOT/scripts/py/regress_home_guard.py" run --log "$LOG" --accdi
 mkdir -p "$(dirname "$REP")"   # 2026-12-07：目錄不存在時報告寫不出、同一 hash 每輪重跑
 [ -n "${REGRESS_DRY:-}" ] && REP=$REGRESS_DRY   # 測試用：報告寫到指定檔，不 commit、不寫 triage 單
 [ "${1:-}" = --force ] || ! git -C $ROOT cat-file -e "main:$REL" 2>/dev/null || { echo "REGRESS SKIP $H 已有回歸報告"; exit 0; }
-mapfile -t S < <(find "$TD" -maxdepth 1 -type f \( -name "*.sh" -o -name "*.py" \) 2>/dev/null | sort)
+mapfile -t S < <(find "$TD" -maxdepth 1 -type f \( -name "*.sh" -o -name "*.py" \) ! -name "*_*" 2>/dev/null | sort)   # bash-ok: Task ID 不含底線，含底線者是輔助檔（qa_lib.py、sa210_pty.py 等），不當驗收腳本執行
 [ ${#S[@]} -gt 0 ] || { echo "REGRESS SKIP 沒有驗收腳本（$TD）"; exit 0; }
 # 固定執行檔（REGRESS-ecabb7cb9，2026-12-20：回歸途中部署換掉執行檔，後半段腳本測到別版）：開始時複製到私有暫存目錄、驗 --version（＝部署紀錄 semver）與 sha256，
 #   整輪只用副本 $PBIN；副本目錄放 PATH 最前面（腳本以名稱呼叫 ommd／ommd-moda 也拿到副本）。結束時 finish 把固定版本寫進報告首行，來源中途被換則註明。
