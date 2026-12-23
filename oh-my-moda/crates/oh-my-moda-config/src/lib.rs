@@ -3,6 +3,7 @@ pub mod add_dir;
 pub mod always_thinking;
 pub mod auto_mode;
 pub mod autocompact_window;
+pub mod bash_script;
 pub mod bash_words;
 pub mod block;
 pub mod command_path;

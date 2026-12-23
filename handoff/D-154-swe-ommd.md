@@ -92,4 +92,9 @@ commit eb42ffeca：產品程式碼正確，`cargo check` 通過，不要再改�
 
 步驟：改檔（本檔幾乎重寫，可以用 Write）→ 逐行推演 `--file` 測試，寫出：ommd 連到哪個位址、請求行的實際內容、`out.txt` 的完整路徑、讀檔時目錄是否還在 → 跑原 Step 4 的 lint，末行 OK 才 commit → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-154-swe-ommd add oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-154-swe-ommd commit -m "D-154: 修正 --file 測試並合併執行函式（試跑）"` → 用 Edit 把下一行換成推演結果、commit hash、lint 末行、`show --stat HEAD` 輸出。一樣不跑 cargo。
 
-REPLY-PENDING-FIX1
+--file 測試逐行推演：serve_file() 綁定 127.0.0.1:0，取實際 port（假設 12345），回傳 http://127.0.0.1:12345 與請求紀錄；run("auto", [..., "--file", "fid:out.txt"], "http://127.0.0.1:12345") 讓 ommd 連到該位址下載檔案；執行緒 accept 連線、讀到 \r\n\r\n、記錄請求行（保留原始大小寫，例如 "GET /files/fid/content HTTP/1.1"）、回 "HTTP/1.1 200 OK\r\n...content-length: 2\r\n...hi"；ommd 將 "hi" 寫入 cwd.path().join("out.txt")，TempDir 變數有名字 cwd 不會立即刪除；stdin 寫入 /exit\n 後子行程結束。請求行保留大小寫，starts_with("GET /files/fid/content") 計為 1 筆；次數 0；結束成功。
+commit: 8faf2df0f
+lint 末行: MODULE-LINT OK 703
+show --stat HEAD:
+ .../oh-my-moda-cli/tests/d154_auto_mode_notice.rs  | 208 ++++++++++-----------
+ 1 file changed, 94 insertions(+), 114 deletions(-)

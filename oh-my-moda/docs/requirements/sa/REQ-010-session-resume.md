@@ -61,6 +61,7 @@ FR-010-04: 當使用 `--bg` 與 `--resume <session-id>` 組合時，系統必須
 FR-010-05: 系統必須提供方式來查看所有背景會話的列表及其狀態
 FR-010-06: 系統必須允許用戶透過 session ID 重新連接到背景會話
 FR-010-07: 會話續接（`--continue`／`--resume`／`--session-id` 載入既有會話）時，系統必須將先前的對話歷史重建為模型可見的訊息序列，注入位置在 system prompt 之後、當前輸入之前；注入內容含 user／assistant／tool_use／tool_result，不得遺漏 tool_use 與其對應的 tool_result 配對。
+（訂正，2026-12-23，待 PM 審核：REQ-310 FR-310-29 合入後，恢復時不再丟棄最舊的訊息，改由自動壓縮處理；合入前本條照舊。）
 FR-010-08: 歷史注入必須有上限：以 token 預算計，預設不超過模型上下文窗口的 50%（或 32,000 tokens，取較小者；可經設定調整）。超過時從最早的訊息開始丟棄，並在截斷處插入明確標記（例如 `[... 省略較早的 N 則訊息（約 M tokens）...]`），讓模型知悉歷史不完整。
 FR-010-09: 截斷以「訊息組」為最小單位：tool_use 與其 tool_result 不得分割；system prompt 不參與截斷；當前輸入不參與截斷。截斷後的第一則保留訊息不得是孤立的 tool_result。
 FR-010-10: `--continue` 語意：以當前工作目錄（cwd）為搜尋範圍，選擇**最後活動時間**最新的 session 予以續接；無任何可續接 session 時：非互動模式輸出錯誤至 stderr（如 `no recent session to continue`）且 exit code 為 1；互動模式顯示同義訊息並進入新會話（不得靜默建立空白續接）。

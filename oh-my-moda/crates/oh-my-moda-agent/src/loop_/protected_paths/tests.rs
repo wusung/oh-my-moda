@@ -1,0 +1,88 @@
+//! D-135：session 的例外由 agent 端提供，並套用到整個權限閘門。
+
+use super::super::ToolPermission;
+use super::*;
+use crate::plan_mode::{PlanModeState, PlanSeq};
+use crate::tool::Tool;
+use async_trait::async_trait;
+use futures::Stream;
+use oh_my_moda_config::settings::Settings;
+use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
+use serde_json::json;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::Arc;
+
+struct NoModel;
+
+#[async_trait]
+impl Model for NoModel {
+    async fn generate(&self, _: &str, _: Option<Vec<Value>>) -> Result<Generation, anyhow::Error> {
+        anyhow::bail!("not expected")
+    }
+    async fn stream(
+        &self,
+        _: &str,
+        _: Option<Vec<Value>>,
+    ) -> Result<Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error> {
+        anyhow::bail!("not expected")
+    }
+}
+
+/// `plans` 為 plansDirectory；scratchpad 為 `<base>/.moda/s1/scratchpad`。allow 規則放行所有 Write。
+fn agent(mode: PermissionMode, base: &Path) -> AgenticLoop {
+    let mut settings = Settings::default();
+    settings.permissions.mode = mode;
+    settings.permissions.allow = vec!["Write".to_string()];
+    settings.permissions.plans_directory = base.join(".moda/plans").to_string_lossy().into_owned();
+    let settings = Arc::new(settings);
+    let plan = ExitPlanMode::new(settings.clone(), PlanModeState::new(mode), "s1".into(), PlanSeq::default());
+    let tools: HashMap<String, Arc<dyn Tool>> =
+        HashMap::from([("write".to_string(), Arc::new(crate::tool::WriteTool) as _), ("ExitPlanMode".to_string(), Arc::new(plan) as _)]);
+    let mut agent = AgenticLoop::new(Arc::new(NoModel), tools, settings);
+    agent.set_scratchpad_dir(base.join(".moda/s1/scratchpad"));
+    agent
+}
+
+fn base() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().canonicalize().unwrap();
+    for dir in [".moda/plans", ".moda/s1/scratchpad", ".git/hooks"] {
+        std::fs::create_dir_all(base.join(dir)).unwrap();
+    }
+    (tmp, base)
+}
+
+async fn gate(agent: &AgenticLoop, path: PathBuf) -> ToolPermission {
+    agent.permission_gate("write", &json!({"path": path, "content": "x"})).await
+}
+
+#[tokio::test]
+async fn plan_file_and_scratchpad_are_exempt() {
+    let (_tmp, base) = base();
+    for mode in [PermissionMode::Manual, PermissionMode::AcceptEdits, PermissionMode::DontAsk] {
+        let agent = agent(mode, &base);
+        for path in [".moda/plans/s1-1.md", ".moda/s1/scratchpad/.git/x"] {
+            assert!(matches!(gate(&agent, base.join(path)).await, ToolPermission::Allow), "{mode:?} {path}");
+        }
+        for path in [".moda/plans/s2-1.md", ".git/hooks/p"] {
+            assert!(!matches!(gate(&agent, base.join(path)).await, ToolPermission::Allow), "{mode:?} {path}");
+        }
+    }
+}
+
+/// scratchpad 被換成指向 `.git` 的連結：免詢問不得放行；不在本項範圍的模式維持原結果。
+#[tokio::test]
+async fn replaced_scratchpad_does_not_skip_approval() {
+    let (_tmp, base) = base();
+    std::fs::remove_dir(base.join(".moda/s1/scratchpad")).unwrap();
+    std::os::unix::fs::symlink(base.join(".git"), base.join(".moda/s1/scratchpad")).unwrap();
+    let target = base.join(".moda/s1/scratchpad/hooks/p");
+    for mode in [PermissionMode::Manual, PermissionMode::AcceptEdits, PermissionMode::DontAsk] {
+        assert!(!matches!(gate(&agent(mode, &base), target.clone()).await, ToolPermission::Allow), "{mode:?}");
+    }
+    for mode in [PermissionMode::Plan, PermissionMode::BypassPermissions] {
+        assert!(matches!(gate(&agent(mode, &base), target.clone()).await, ToolPermission::Allow), "{mode:?}");
+    }
+}
