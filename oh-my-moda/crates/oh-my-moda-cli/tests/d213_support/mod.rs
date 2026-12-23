@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::FromRawFd;
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
@@ -117,10 +117,16 @@ impl Sandbox {
         self.cmd(port, &[], args).stdin(Stdio::null()).output().unwrap()
     }
 
+    /// 以權限模式 `mode` 啟動互動模式，等到輸入列出現。
+    pub fn start(&self, port: u16, cols: u16, envs: &[(&str, &str)], mode: &str) -> Tui {
+        let tui = Tui::spawn(self.cmd(port, envs, &["--interactive", "--permission-mode", mode]), cols);
+        tui.wait_for("❯");
+        tui
+    }
+
     /// 互動模式送出 `go`，等到畫面出現 `end`。
     pub fn ask(&self, port: u16, cols: u16, envs: &[(&str, &str)], end: &str) -> Tui {
-        let mut tui = Tui::spawn(self.cmd(port, envs, &["--interactive", "--permission-mode", "bypassPermissions"]), cols);
-        tui.wait_for("❯");
+        let mut tui = self.start(port, cols, envs, "bypassPermissions");
         tui.send("go\r");
         tui.wait_for(end);
         tui
@@ -175,6 +181,14 @@ impl Tui {
 
     pub fn screen(&self) -> Screen {
         Screen::replay(&self.raw(), self.cols as usize, ROWS as usize)
+    }
+
+    /// 改變終端大小；之後的 [`Self::screen`] 以新寬度重播，因此只能看縮放後才印出的列。
+    pub fn resize(&mut self, cols: u16) {
+        let size = libc::winsize { ws_row: ROWS, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 };
+        // SAFETY: master 是有效的 pty fd，size 在呼叫期間有效。
+        assert_eq!(unsafe { libc::ioctl(self.master.as_raw_fd(), libc::TIOCSWINSZ as _, &size) }, 0);
+        self.cols = cols;
     }
 
     pub fn wait_for(&self, needle: &str) {
