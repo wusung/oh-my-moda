@@ -54,7 +54,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
     - 命令名稱加引號、含反斜線或來自變數。
     - 任何一段是 `cd`、`pushd`、`popd`、`export` 或單獨的變數指定。
     - `sudo`、`eval`、`exec`、`command`、`xargs`、`unshare`、`setsid`、`ionice`、`env` 帶選項；`bash -c` 等 shell 的 `-c`。
-    - 直譯器帶行內程式碼，例如 `python3 -c`、`node -e`、`perl -e`。執行腳本檔（`python3 x.py`）可以離開。
+    - 直譯器帶行內程式碼，例如 `python3 -c`、`node -e`、`perl -e`、`lua -e`、`ruby -e`、`deno eval`／`deno --eval`、`Rscript -e`、`luajit -e`。執行腳本檔（`python3 x.py`、`deno run x.ts`、`Rscript x.R`、`luajit x.lua`）可以離開。（`deno`、`Rscript`、`luajit` 於 2026-12-23 SA-358 加入直譯器清單＝`INTERPRETERS`：從嚴、不依賴 CC 實測，理由為與 `python`／`node`／`lua` 的內部一致性與 D-212「看不懂的留在沙箱」原則；`luajit` 與 `lua` 分別列出，`luajit -e` 不得被當成 `lua`。）
     - `git -C`、`git -c`、`git --git-dir`、`git config --file`；`git clone`、`init`、`worktree add`、`worktree move`、`bundle create` 的路徑參數為絕對路徑、以 `~` 開頭或含 `..`。
   - **完整路徑：** `/usr/bin/docker ps` 不符合 `docker *`，須在模式中寫出同樣的路徑。
   - **權限：** 離開沙箱的命令仍依一般權限判定，不因 `autoAllowBashIfSandboxed` 免詢問。
@@ -248,6 +248,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - `["docker *"]`：`docker`、`docker ps`、`docker ps 2>&1`、`docker "$HOME"`、`timeout 5 docker ps`、`LANG=C docker ps` → 沙箱外。同一會話的 `touch <外部目錄>/f` 仍失敗。
   - `["docker"]`：`docker` → 沙箱外；`docker ps` → 沙箱內。
   - `["docker *", "echo *"]`：`echo a && docker ps`、`echo a | docker ps` → 沙箱外。`docker ps; ls`、`docker $(echo ps)`、`` docker `echo ps` ``、`docker '$(x)'`、`docker <(echo a)` → 沙箱內。
+  - 直譯器行內程式碼（SA-358），模式為 `["*"]`：`deno eval 'x'`、`deno --eval 'x'`、`Rscript -e 'x'`、`luajit -e 'x'`、`python3 -c 'x'`、`node -e 'x'`、`lua -e 'x'` → 都留在沙箱（寫外部失敗）。對照：`deno run x.ts`、`Rscript x.R`、`luajit x.lua`、`python3 x.py`（執行腳本檔）→ 沙箱外。以假直譯器（寫專案外標記）驗證：留在沙箱者標記不出現、沙箱外者出現。
   - `["*"]`：FR-073-04「一律留在沙箱」每一類至少一例 → 沙箱內。`docker ps`、`<完整路徑>/docker ps` → 沙箱外。
   - `["docker *"]`：`FOO=1 docker ps`、`PATH=<目錄> docker ps`、`sudo docker ps`（假 `sudo`）、`<完整路徑>/docker ps`、`cd . && docker ps` → 沙箱內。
   - `["git *"]`：`git init <外部目錄>/r`、`git init ../r` → 沙箱內，外部沒有產生目錄。
@@ -574,6 +575,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 - 2026-12-23：新增 FR-073-19、AC-073-31～35 與 git 實測表（SA-353）。
 - 2026-12-23：NFR-073-01 由 20% 改為固定 20 ms，只計 ommd 額外增加的時間（依 PM 對 PR #716 的裁決）。
 - 2026-12-23：FR-073-04、AC-073-05 補引號外的反斜線、前綴選項與管線接 shell，附補測表（SA，PM 要求）。
+- 2026-12-23：FR-073-04、AC-073-05 把 `deno`、`Rscript`、`luajit` 加入直譯器清單（SA-358，PM 從嚴裁決；行內程式碼 `deno eval`／`--eval`、`Rscript -e`、`luajit -e` 在 `excludedCommands:["*"]` 下仍留在沙箱，比照 python／node／lua）。
 - 2026-12-23：改寫 FR-073-04 的比對規則與 AC-073-05，新增實測表（D-212，依 PM 對 PR #716 的裁決）。
 - 2026-12-23：FR-073-09 註明資料夾信任不影響放寬，AC-073-09 補未信任一例，附 CC 2.1.357 實測（D-191）；行為不變。
 - 2026-12-23：新增 FR-073-18、AC-073-27～30 與預設隱藏憑證位置的實測（SA-340）；新增 `filesystem.allowRead`。

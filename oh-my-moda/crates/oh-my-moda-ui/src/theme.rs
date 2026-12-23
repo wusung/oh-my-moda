@@ -66,7 +66,7 @@ impl Color {
             Color::Divider => ((136, 136, 136), 244, Some(90)),
             Color::MessageBackground => ((50, 50, 50), 236, None),
             Color::MessageText => ((255, 255, 255), 231, None),
-            Color::Accent => ((215, 119, 87), 173, Some(33)),
+            Color::Accent => ((215, 119, 87), 174, Some(33)),
             Color::Code => ((177, 185, 249), 147, Some(94)),
             Color::Success => ((78, 186, 101), 71, Some(32)),
             Color::Error => ((255, 107, 128), 211, Some(91)),

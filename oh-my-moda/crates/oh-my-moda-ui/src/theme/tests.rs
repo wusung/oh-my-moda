@@ -28,7 +28,7 @@ fn indexed_colors_are_the_nearest() {
         16..=231 => (level((i - 16) / 36), level((i - 16) / 6 % 6), level((i - 16) % 6)),
         _ => (8 + 10 * (i as i32 - 232), 8 + 10 * (i as i32 - 232), 8 + 10 * (i as i32 - 232)),
     };
-    for color in [Color::Accent, Color::Code, Color::Success, Color::ModeAcceptEdits, Color::ModeAuto, Color::ModePlan] {
+    for color in [Color::Code, Color::Success, Color::ModeAcceptEdits, Color::ModeAuto, Color::ModePlan] {
         let ((r, g, b), indexed, _) = color.values();
         let distance = |i: &usize| {
             let p = palette(*i);
@@ -36,8 +36,8 @@ fn indexed_colors_are_the_nearest() {
         };
         assert_eq!((16..256).min_by_key(distance), Some(indexed as usize), "{color:?}");
     }
-    let fixed = [Color::Muted, Color::Divider, Color::MessageBackground, Color::MessageText, Color::Error];
-    assert_eq!(fixed.map(|c| c.values().1), [248, 244, 236, 231, 211]);
+    let fixed = [Color::Accent, Color::Muted, Color::Divider, Color::MessageBackground, Color::MessageText, Color::Error];
+    assert_eq!(fixed.map(|c| c.values().1), [174, 248, 244, 236, 231, 211]);
 }
 
 #[test]

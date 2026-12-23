@@ -9,6 +9,7 @@
 mod block;
 mod inline;
 mod line;
+mod number;
 mod table;
 mod wrap;
 
@@ -19,7 +20,7 @@ use oh_my_moda_ui::theme::ColorDepth;
 /// 一份回覆的轉換狀態。
 ///
 /// 第一列不含縮排，接在 `● ` 之後；其餘各列已縮排兩格。每列都不含換行，樣式在列尾重設。
-/// 程式碼區塊的列不折行，可能超過終端寬度，由終端自動換行，複製時才會是完整的一行。
+/// 長的程式碼也已折行；需要原文時用 `/copy`。終端窄到放不下縮排時，列可能超過終端寬度。
 #[derive(Clone, Debug)]
 pub struct MarkdownStream {
     filter: TerminalFilter,

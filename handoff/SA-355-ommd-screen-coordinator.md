@@ -25,3 +25,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-23 21:51:55）：** 依單上排序在 PR #729 合入後才做（避免同時改 ommd_screen.py）；#729 目前 review 修正已重推（head 2b799719a）等重審。lead 對 #729 兩個未決項的裁決已知悉。
+
+**進度（coordinator 2026-12-23 23:09:52）：** 前置 PR #729 已合入（53288e6ee），開始實作。

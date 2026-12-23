@@ -39,8 +39,9 @@ libc = { workspace = true }
 log = "0.4"
 crossterm = "0.29.0"
 chrono = { workspace = true }
-# 與 console 相同的寬度表；逐字計算時略過 console 每次的 ANSI 掃描（D-213）
+# 折行不切開組合字元（D-224）
 unicode-segmentation = "1"
+# 與 console 相同的寬度表；逐字計算時略過 console 每次的 ANSI 掃描（D-213）
 unicode-width = "0.2"
 
 [target.'cfg(unix)'.dependencies]
