@@ -19,7 +19,26 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 # 功能需求 (FR)
 - FR-073-01：系統必須支援 `sandbox.enabled` 設定（user/project settings）與 `/sandbox` 會話內切換。
 - FR-073-02：沙箱必須限制寫入：預設僅工作目錄、每使用者暫存目錄、`--add-dir` 目錄；`sandbox.filesystem.allowWrite` 可擴充、`denyWrite` 可拒絕。
-- FR-073-03：沙箱必須限制網路：所有連線經 proxy，僅 `sandbox.network.allowedDomains` 內的網域放行；未列入者拒絕。
+- FR-073-03（2026-12-23 依 PM 裁決改為照 CC，任務 SA-336）：沙箱必須限制網路，命令只能經 proxy 對外連線。proxy 依下列順序判斷每個主機，先符合者為準：
+  1. 符合 `network.deniedDomains` 或 `WebFetch(domain:<主機>)` deny 規則 → 拒絕，即使也在允許清單內。
+  2. 符合 `network.allowedDomains`，或已核准的 `SandboxNetworkAccess(domain:<主機>)`、`WebFetch(domain:<主機>)` allow 規則 → 放行。
+  3. `network.strictAllowlist: true`，或 managed 的 `network.allowManagedDomainsOnly: true` → 拒絕，不詢問。
+  4. 其餘依權限模式：
+
+  | 權限模式 | 未列入的主機 |
+  |---|---|
+  | default、acceptEdits | 詢問 |
+  | plan | 詢問；會話可使用 bypassPermissions 時直接連線 |
+  | auto | 交給分類器；分類器失敗或無法使用時拒絕 |
+  | dontAsk | 拒絕 |
+  | bypassPermissions | 直接連線 |
+
+  - **`-p` 等無法詢問的情況：** 上表寫「詢問」的一律拒絕。`-p` 搭配 bypassPermissions 仍直接連線。
+  - **詢問方式：** 命令不等待回答。proxy 先拒絕該連線（HTTP 403），回合結束後顯示 `Allow <主機> in the sandbox?`，可選永久允許、本次會話允許、拒絕。永久允許寫入專案 `.claude/settings.local.json` 的 `permissions.allow`，值為 `SandboxNetworkAccess(domain:<主機>)`。允許後自動開始新回合並告知模型；拒絕則不開新回合。主機名稱顯示前須經 `prompt_text` 處理。
+  - **本機服務：** 沙箱有自己的 localhost。主機端的 localhost 只能經 proxy 連線，詢問文字為 `Allow all local ports in the sandbox?`，核准後開放所有本機連接埠。
+  - **網域寫法：** 完整主機名稱只符合該主機；`*.example.com` 只符合子網域；可加 `:port`，不加則符合所有連接埠；IPv6 寫成 `[::1]`。`*` 放在中間或結尾不符合任何主機。`deniedDomains` 結尾的 `.` 忽略。
+  - **範圍：** `allowedDomains`、`deniedDomains` 任何層都能設並合併。`strictAllowlist` 只採用使用者層、managed、`--settings`，任一為 `true` 即生效，並忽略專案層的允許項目。`allowManagedDomainsOnly` 只採用 managed，生效時只承認 managed 的允許項目；各層的 `deniedDomains` 照常合併。
+  - **錯誤內容：** 工具結果須列出被擋的 `<主機>:<埠>` 與原因，至少分成：在拒絕清單、不在允許清單、等待使用者決定。
 - FR-073-04：系統必須支援 `excludedCommands`：列入者不進沙箱執行；被沙箱拒絕的命令不自動於沙箱外重試（除非 `allowUnsandboxedCommands` 明確允許）。
 - FR-073-05：系統必須支援 `failIfUnavailable: true`：沙箱初始化失敗即拒絕執行命令，不得靜默降級為無沙箱。
 - FR-073-06：系統必須支援憑證遮罩：設定的憑證檔/環境變數在沙箱內呈現為每會話佔位符，由出口 proxy 於白名單網域請求時代換；其他網域請求不得取得真值。
@@ -44,7 +63,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **套用失敗就不執行命令**（CC 實測同），錯誤訊息說明原因；不得在沒有過濾的情況下照常執行。這與 `failIfUnavailable` 無關，該鍵只管整個沙箱無法建立的情況。x86_64、aarch64 以外的架構沒有過濾，啟動時警告（CC 開源碼同）。
   - **必須能在限制非特權使用者命名空間的 Ubuntu 24.04 以上執行**（`kernel.apparmor_restrict_unprivileged_userns=1`），不得要求使用者放寬系統設定。CC 在這種機器上預設無法執行任何沙箱命令，見下方實測；ommd 不照抄這個限制。
   - 命令因此失敗時，錯誤訊息依 NFR-073-04 指出 `sandbox.network.allowAllUnixSockets`。usage.md 須寫明：放行後可連 `docker.sock`，等於可以控制主機。
-- FR-073-11（沙箱內不得再建立使用者命名空間，2026-12-23 新增，**建議歸 SA-093**）：寫入限制靠唯讀掛載，命令若能自建使用者命名空間，就可能在自己的掛載副本中解除限制（CC 開源碼的說明）。所以 Linux、WSL2 沙箱內的命令不得建立使用者命名空間，不論 `allowAllUnixSockets` 為何。`bwrap` 0.8.0 以上可用 `--disable-userns`，本機實測有效；版本太舊而無法限制時須警告。
+- FR-073-11（沙箱內不得再建立使用者命名空間，2026-12-23 新增，任務 SA-093）：寫入限制靠唯讀掛載，命令若能自建使用者命名空間，就可能在自己的掛載副本中解除限制（CC 開源碼的說明）。所以 Linux、WSL2 沙箱內的命令不得建立使用者命名空間，不論 `allowAllUnixSockets` 為何。`bwrap` 0.8.0 以上可用 `--disable-userns`，本機實測有效；版本太舊而無法限制時須警告；`failIfUnavailable: true` 時改為拒絕執行（PM 2026-12-23）。
 
 # 非功能需求 (NFR)
 - NFR-073-01：沙箱引導開銷不得使單一命令延遲增加超過 20%（不含刻意等待）；proxy 連線建立應重用連線池。
@@ -54,8 +73,12 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 
 # 驗收條件（可測試）
 - AC-073-01：啟用沙箱後執行 `touch $HOME/test-sandbox-escape` 失敗且檔案不存在；在工作目錄內 `touch ./ok.txt` 成功。
-- AC-073-02：`curl https://example.com`（未列入 allowedDomains）在沙箱內失敗；加入 `allowedDomains: ["example.com"]` 後成功。
+- AC-073-02（2026-12-23 修訂）：設 `network.strictAllowlist: true`，`curl https://example.com`（未列入 allowedDomains）在沙箱內失敗；加入 `allowedDomains: ["example.com"]` 後成功。
   - 間接連線（PM 2026-12-22 更正，見 docs/acceptance/SA-093.md）：`env curl -s <未列入主機>`、`python3 -c "import urllib.request as u; u.urlopen('<未列入主機>')"` 同樣失敗，伺服器收到 0 次請求。`example.com` 列入後，這兩種寫法對它都成功。
+  - 依權限模式（不設 `strictAllowlist`，本機 stub 當作未列入的主機，`-p`）：default、acceptEdits、dontAsk → 失敗，stub 收到 0 次請求；bypassPermissions → 成功。bypassPermissions 加上 `strictAllowlist: true`，或把主機同時列入 `allowedDomains` 與 `deniedDomains` → 失敗，工具結果的原因各不相同。
+  - 專案層設 `strictAllowlist: false` 不能取消使用者層的 `true`；使用者層為 `true` 時，專案層的 `allowedDomains` 無效。managed 設 `allowManagedDomainsOnly: true` 時，使用者層的 `allowedDomains` 無效。
+  - auto 模式：分類器 stub 回 HTTP 500 → 失敗，stub 主機收到 0 次請求。
+  - 互動 default 模式：命令先失敗，回合結束後出現詢問。選永久允許 → `.claude/settings.local.json` 出現 `SandboxNetworkAccess(domain:<主機>)`，模型收到告知，再次連線成功，重啟後仍成功；選本次會話 → 連線成功但不寫檔；選拒絕 → 再次連線仍失敗。
 - AC-073-03：`allowedDomains: ["api.github.com"]` 下，請求至 api.github.com 帶上遮罩憑證時 proxy 代換成功；同一遮罩值請求至 evil.com 時伺服器收到的是佔位符而非真值。
 - AC-073-04：設定 `sandbox.failIfUnavailable: true` 且以 LD_PRELOAD/權限撤銷使沙箱無法建立時，任何 shell 命令以非零退出並輸出明確錯誤。
 - AC-073-05：`excludedCommands: ["docker"]` 時 `docker ps` 不進沙箱可執行，且其他命令仍受沙箱限制。
@@ -99,6 +122,22 @@ CC 2.1.356，Ubuntu，`apparmor_restrict_unprivileged_userns=1`，`-p` 與 bypas
 - **CC 的過濾效果本身沒有在本機測到**，因為套用階段就失敗。`EPERM`、io_uring、橋接隔離、使用者命名空間的條文依據是 CC 開源的 sandbox-runtime 0.0.84（README 與原始碼）；放行鍵、`AF_VSOCK`、WSL2 與 `allowUnixSockets` 依官方 settings-reference。managed 層只讀文件。
 - **可行性（SA 本機驗證，不是 ommd 的結果）：** 在 `bwrap --unshare-net --disable-userns` 內，以 `PR_SET_NO_NEW_PRIVS` 加 seccomp 過濾後再執行命令，不需要巢狀命名空間，也不需要特權。路徑、抽象、dgram socket 與 io_uring 都得到 `EPERM`，socketpair 與 `AF_INET` 正常；拿掉過濾後路徑 socket 連得到。
 
+# 未列入的主機：來源與實測（2026-12-23）
+CC 2.1.356，沙箱啟用，`autoAllowBashIfSandboxed: true`，為避開本機限制另設 `allowAllUnixSockets: true`。目標是本機 stub 與 `sa-test.invalid`。
+
+| 情境 | 結果 |
+|---|---|
+| `-p`，default、acceptEdits、dontAsk | HTTP 403，`X-Proxy-Error: blocked-by-allowlist`，原因 `user denied`，stub 收到 0 次 |
+| `-p`，bypassPermissions | 連線成功 |
+| 同上，加 `strictAllowlist: true` | 403，`host is not on the allow list` |
+| 同上，主機同時在 `allowedDomains` 與 `deniedDomains` | 403，`host is on the deny list` |
+| `-p`，default，主機在 `allowedDomains` | 連線成功 |
+| 互動，default、acceptEdits | 命令先得到 403，工具結果寫 `The user is asked once your turn ends`；回合結束後顯示詢問，按鍵為 `ctrl+x y` 永久、`ctrl+x o` 本次會話、`ctrl+x d` 拒絕 |
+
+- 永久允許的寫入位置與內容、允許後自動開新回合，都是實測。官方文件另寫會出現「Network request outside of sandbox」視窗，並寫入 `WebFetch(domain:…)` 規則；本版實測不是這樣，以實測為準。
+- plan、auto、managed、專案層範圍、網域寫法依官方 sandbox-reference 與 settings-reference，未實測。
+- CC 也把 `WebFetch(domain:…)` 的 allow、deny 規則併入網域清單。ommd 照做，拒絕規則等同 `deniedDomains`。
+
 # 專案層放寬 sandbox：實測（2026-12-22）
 使用者層啟用 sandbox 並設 `denyRead`。CC 為 2.1.355，以 `-p` 與 bypassPermissions 執行，Linux，bubblewrap；ommd 為 0.10.0-rc.1。「讀」是使用者禁止讀取的檔案，「寫」是工作目錄外的目錄。
 
@@ -131,7 +170,6 @@ M2 — 安全邊界屬核心強化項；與權限模式、hooks 同里程碑交�
 - 憑證遮罩的佔位符機制是否複用既有 HTTP client 管線，或需獨立 proxy 元件？
 - MCP 伺服器與 hooks 明確於沙箱外執行；是否需要第二階段「MCP 進沙箱」方案？
 - 與 `--dangerously-skip-permissions` 併用時的優先序如何定義？
-- **未列入 `allowedDomains` 的主機（請 PM 裁決，SA-336 派工前）：** FR-073-03 與 AC-073-02 寫一律拒絕，CC 不是這樣。依官方文件，CC 依權限模式決定：default、acceptEdits、plan 詢問，auto 交給分類器，dontAsk 擋下，bypassPermissions 直接連線；設了 `network.strictAllowlist: true` 或 managed 的 `allowManagedDomainsOnly` 才一律拒絕。`deniedDomains` 可明確拒絕，網域可寫 `*.example.com` 與 `:port`。建議照 CC 修改，現行 AC 改為在 `strictAllowlist: true` 下驗收。
 
 # 範圍釐清（SA-093 / 2026-12-19）
 
@@ -152,6 +190,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
 # 變更紀錄
+- 2026-12-23：FR-073-03、AC-073-02 改為照 CC 依權限模式處理未列入的主機，並納入 `strictAllowlist`、`allowManagedDomainsOnly`、`deniedDomains`；FR-073-11 歸 SA-093 並補 `failIfUnavailable`（依 PM 對 4e148f5a6 的裁決）。
 - 2026-12-23：新增 FR-073-10、FR-073-11、AC-073-10～14 與 Unix socket 實測表，FR-073-09 鎖定清單加入 `allowAllUnixSockets`（SA-336）；開放問題補未列入網域的處理。
 - 2026-12-22：新增 FR-073-09、AC-073-09 與實測表（SA，依 PM c65bd5b20；陣列寫法由 D-141 處理，不在此條）。
 - 2026-12-22：PM 採用 FR-073-09、AC-073-09（SA-317），設定鍵缺陷立為 D-142；範圍釐清段更正環境限制的說法；AC-073-02、AC-073-07 補間接連線與間接寫入（SA，依 f692c20fd）。
