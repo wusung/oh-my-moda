@@ -172,3 +172,7 @@
 - c9：模型呼叫 `mcp__t__echo`（text=hi），server 收到，tool_result 不是錯誤，session 正常結束（rc=0）。
 - 沒有「沒有結果」的 session，所以不需人工複查。
 - 仍要做：v0.11.0 最後一個 rc 部署後、正式版前整支重跑一次，不沿用這次結果。
+
+**PM 判定（2026-12-23）：AC-287-13 在 main `a2a866d62` 上 PASS。** 依據：log `/home/ubuntu/Workspace/ommd-sandbox/q/HOpY/log`，13a、13b 各 10/10，14a、14b 各成功一次，0 FAIL、0 SKIP；全部來自同一執行檔（sha256 開頭 `d0a6801da6567077`）；沒有結果的 18 個 session 已由 qa 複查，沒有 FAIL。lead 的判定門檻都符合。
+- SA-305 維持 In Progress。其餘 AC 待 v0.11.0 rc 部署後驗收。
+- v0.11.0 最後一個 rc 部署後、正式版前整支重跑一次，不沿用這次結果，結果寫進 docs/acceptance/SA-305.md。

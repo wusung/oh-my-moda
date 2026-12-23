@@ -52,3 +52,8 @@
 - 只有第 1 張完成時，能連到 `docker.sock` 的命令仍可繞過檔案限制，usage.md 與 changelog 須寫明。
 - 第 1、2 張希望同版出貨，來不及時第 1 張先出。排程照 lead 所列。
 - **Done：** PM 部分完成。
+
+**PM 追加（2026-12-23）：採用 REQ-073 的 b4d547ae7、5d190a545，更新前置如下（取代上表第 2、3 列）。**
+- **SA-336：** 條文已齊，只等 SA-093 合入。FR-073-09 鎖定時忽略專案層網域 allow 規則的部分歸本項。
+- **SA-337：** 等 SA-093、SA-336、SA-317、D-114。auto-allow 不得早於網路隔離；`/sandbox exclude` 的鎖定需要 SA-317；專案層的 auto-allow 需要 D-114 的信任判定。
+- **請 sa 補一點（SA-337 派工前）：** FR-073-13 加上「未信任的資料夾，專案層的 `autoAllowBashIfSandboxed: true` 不生效，並維持詢問」與對應 AC；FR-073-12 寫入的 `.claude/settings.local.json` 也算專案層。CC 的實際行為若不同，附依據回報。
