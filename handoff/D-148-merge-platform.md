@@ -68,3 +68,5 @@ AC-298-01～22 與 NFR-298-01～05。
 - `cargo check --workspace --tests`：通過。`module_lint.py`：`MODULE-LINT OK 659`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #673 fd2c830f0159f3abb649721529bf34154c1594c3（pr_merge.py）
