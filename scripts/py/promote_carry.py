@@ -1,8 +1,11 @@
 #!/usr/bin/env -S python3 -I
-"""正式版門檻（promote_gate.py）的 v0.8.0 規則：沿用原判定、只含文件的合併不算交付（2026-12-23 PROMOTE-GATE-not-delivered）。
+"""正式版門檻（promote_gate.py）的 v0.8.0／v0.9.0 規則：沿用原判定、只含文件的合併不算交付（2026-12-23 PROMOTE-GATE-not-delivered）。
 
-只對 CARRY_LINES 的主線生效（第一個 PR 只開 v0.8.0；v0.9.0、v0.10.0 須等「缺陷＠版號」標記上線後才開放，
-否則 v0.10.0 只靠「D-105 判定早於 rc.1」擋住正式版的把關會失效）。hotfix 一律不套用。
+只對 CARRY_LINES 的主線生效（第一個 PR 只開 v0.8.0）。hotfix 一律不套用。
+v0.9.0 開放（coordinator 2026-12-23，依 rel-triage 11:00 第 3 點核對，handoff/RELEASE-backport-ids-coordinator.md）：
+  rc.9 報告「任務」漏列 D-164、D-165、D-123、D-128、D-122、D-075，均已有 PM 判定、回歸 PASS 或只改測試，
+  以人工核對代替「先補門檻」。
+v0.10.0 仍未開放：須等「缺陷＠版號」標記上線，否則 v0.10.0 只靠「D-105 判定早於 rc.1」擋住正式版的把關會失效。
 
 一、沿用原判定（carry）
   rc 鏈＝本線 v<X.Y.Z>-rc.N（N ≤ 本 rc），時間＝tag 建立時間（tag 在部署 PASS 後才建）。
@@ -29,7 +32,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # -I 不含腳本�
 import main_merges  # noqa: E402
 import task_ids  # noqa: E402
 
-CARRY_LINES = frozenset({"0.8.0"})
+CARRY_LINES = frozenset({"0.8.0", "0.9.0"})
 NON_PRODUCT = ("oh-my-moda/docs/", "oh-my-moda/handoff/", "oh-my-moda/tests/acceptance/")   # 驗收腳本是 qa 產物，不是產品程式
 PRODUCT_SPEC = ("oh-my-moda/", ":(exclude)oh-my-moda/docs/", ":(exclude)oh-my-moda/handoff/", ":(exclude)oh-my-moda/tests/acceptance/",
                 ":(exclude,glob)oh-my-moda/*.md")
