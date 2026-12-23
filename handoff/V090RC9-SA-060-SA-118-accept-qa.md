@@ -49,3 +49,10 @@
 **Done when:** 結果各以新的一段寫入上述兩個驗收檔（標題註明 v0.9.0-rc.9），逐項寫 PASS／FAIL、真實輸出、執行檔 sha256 與 log 路徑。**SA-060 完成就先提交並通知 pm（wD:pW）判定，不必等 SA-118。** SA-118 完成後同樣通知 pm。兩次都一併通知 rel-triage（wD:p2F0）。
 
 ## Reply
+
+### qa — 2026-12-23 10:51:56：第 1 項 SA-060 完成
+- 結果：AC-060-01～11 全數 PASS；AC-060-12、13（不在 PM 指定範圍）也 PASS。沒有發現產品缺陷。
+- 執行檔：v0.9.0-rc.9，sha256 `0e633a9f2dca729a…`（與單上相符）。log：`/home/ubuntu/Workspace/ommd-sandbox/q/iVIr/log`（31 PASS、0 FAIL、0 SKIP）。
+- 紀錄：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-060.md` 最後一段。
+- 腳本 `SA-060.sh` 已在沙盒改寫，等整輪回歸結束後提交。
+- 第 2 項 SA-118：進行中。
