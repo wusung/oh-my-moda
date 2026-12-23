@@ -15,6 +15,7 @@ pub mod environment_injection;
 pub mod git_pr_flow;
 pub mod history;
 pub mod loop_;
+pub mod live_reply;
 pub mod model_access;
 pub mod plan_mode;
 pub mod classifier;

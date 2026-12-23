@@ -1,0 +1,84 @@
+use super::*;
+use crate::render::assistant_reply;
+
+const SAMPLE: &str = "# 標題\n一段 **粗體** 與 `程式碼`\n第二行\n\n- 甲\n  - 乙\n1. 丙\n\n> 引用\n\n```rust\nfn x() {}\n```\n\n| a | b |\n|---|---|\n| 1 | `2` |\n\n結尾，沒有換行";
+
+/// 分段送入，途中不時取出已確定的列；回傳寫進對話區的全部內容。
+fn written(pieces: &[&str], reply: Option<&str>) -> String {
+    let mut live = Live::new();
+    let mut out = String::new();
+    for (i, piece) in pieces.iter().enumerate() {
+        live.push(piece);
+        if i % 3 == 0 {
+            out.push_str(&live.take_rows());
+        }
+    }
+    let complete = reply.is_some_and(|reply| live.complete(reply));
+    out + &live.close(complete)
+}
+
+fn chars(text: &str) -> Vec<&str> {
+    text.split_inclusive(|_| true).collect()
+}
+
+#[test]
+fn pieces_add_up_to_the_one_shot_block() {
+    for text in [SAMPLE, "\n\n前面有空行", "結尾有空行\n\n\n", "一行", "\x1b[2J文字\x1b]0;t\x07"] {
+        let whole = format!("\n{}\n\n", assistant_reply(text));
+        assert_eq!(written(&chars(text), Some(text)), whole, "{text:?}");
+        assert_eq!(written(&[text], Some(text)), whole, "{text:?}");
+        assert_eq!(written(&chars(text), None), whole, "中斷時也轉成正式的列：{text:?}");
+    }
+}
+
+#[test]
+fn missing_tail_is_added_and_other_text_is_not_reported_as_shown() {
+    let mut live = Live::new();
+    live.push("前半");
+    assert!(live.complete("前半與後半"));
+    assert_eq!(live.close(true), format!("\n{}\n\n", assistant_reply("前半與後半")));
+
+    let mut live = Live::new();
+    live.push("甲");
+    assert!(!live.complete("乙"));
+}
+
+#[test]
+fn blank_reply_shows_nothing() {
+    let mut live = Live::new();
+    live.push(" \n\n ");
+    live.refresh(9, Instant::now());
+    assert!(live.preview.is_empty(), "{:?}", live.preview);
+    assert!(!live.complete(" \n\n "));
+    assert_eq!(live.close(false), "");
+}
+
+#[test]
+fn preview_keeps_the_last_rows_and_a_minimum_interval() {
+    let (mut live, start) = (Live::new(), Instant::now());
+    live.push("**未關閉");
+    live.refresh(9, start);
+    assert_eq!(live.preview, ["", "● **未關閉"].map(|r| r.replace('●', oh_my_moda_agent::bullet_glyph())));
+    live.push("**");
+    live.refresh(9, start + REFRESH / 2);
+    assert!(live.preview[1].contains("**"), "間隔內不重新排版");
+    live.refresh(9, start + REFRESH);
+    assert!(!live.preview[1].contains("**"), "{:?}", live.preview);
+
+    live.resize(40);
+    live.push(&"長".repeat(500));
+    live.refresh(3, start + REFRESH * 2);
+    assert_eq!(live.preview.len(), 3);
+    assert!(live.preview.iter().all(|r| r.starts_with("  長")), "{:?}", live.preview);
+}
+
+#[test]
+fn confirmed_rows_leave_the_preview_at_once() {
+    let (mut live, start) = (Live::new(), Instant::now());
+    live.push("第一段");
+    live.refresh(9, start);
+    live.push("\n\n第二段");
+    live.refresh(9, start); // 間隔未到也要更新
+    assert!(!live.preview.concat().contains("第一段"), "{:?}", live.preview);
+    assert!(live.take_rows().contains("第一段"));
+}
