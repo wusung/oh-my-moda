@@ -258,13 +258,15 @@ pub(super) fn read_obj(path: &Path) -> Result<Map<String, Value>> {
 }
 
 /// 讀取並分段解析 managed 設定檔；`model` 物件可省略欄位，缺的補空字串（＝未設）。
+/// 棄用鍵名的警告寫入 `warnings`。
 /// 只放寬 managed：file 層若也可省略，專案檔只寫 endpoint 就會與使用者層的 api_key 深合併，造成金鑰外送。
-pub(super) fn read_managed(path: &Path, safe_mode: bool) -> Result<ParsedSettings> {
+pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<String>) -> Result<ParsedSettings> {
     const FIELDS: [&str; 3] = ["name", "endpoint", "api_key"];
     let mut obj = read_obj(path)?;
     if safe_mode {
         super::safe_mode::strip_disabled("managed", path, &mut obj);
     }
+    warnings.extend(super::sandbox::legacy_key_warnings(path, &obj));
     if let Some(Value::Object(model)) = obj.get_mut("model")
         && FIELDS.iter().any(|k| model.contains_key(*k))
     {
@@ -329,7 +331,8 @@ fn merge_candidates(
                 if safe_mode {
                     warnings.extend(super::safe_mode::strip_disabled(&layer, &path, &mut obj)); // D-174
                 }
-                crate::permission_mode::normalize_default_mode(obj)
+                warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
+                super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))
             }
             Err(e) => {
                 fail_src = Some(path.display().to_string());
