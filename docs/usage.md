@@ -91,6 +91,8 @@ ommd 的互動模式現在提供了更友好的版面配置，以提升使用體
 
 這些改進使得 ommd 的互動介面更符合現代終端應用的預期，提升了可讀性和使用便利性。
 
+> 已知限制：v0.10.0 以前（含），模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）。
+
 ## 新增功能（v0.2.0）
 
 ### --verbose 旗標
@@ -1472,7 +1474,7 @@ OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
 - `/context all`：展開逐項明細，列出每個工具／檔案／訊息類別的 token 佔用。
 - 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
 - 輸出包含目前模型的 context window 大小與剩餘 token 數。
-- 互補指令：`/compact [instructions]` 以摘要釋放 context，可帶 focus 指示。
+- 互補指令：`/compact [instructions]` 以摘要釋放 context，可帶 focus 指示。**目前沒有這個指令**，輸入後會顯示 `Unknown command: /compact`；本文件與畫面提到 `/compact` 的地方都還不能使用。可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要，見「較長對話的內容保留」（D-204）。
 - token 計數僅以本地 tokenizer 估算，不發起 API 請求，執行時間 < 200ms；與 API 回報的 usage 誤差 < 5%（同一 tokenizer）。
 - 輸出渲染不破壞既有對話渲染（grid 以 ANSI/字元繪製）。
 
@@ -1655,6 +1657,19 @@ ommd --autocompact tokens:200000
 ommd --autocompact disabled
 ```
 
+**較長對話的內容保留（已知限制，D-205）。** 下列情況會移除先前的對話，而且沒有提示：
+
+- 以 `-c` 繼續對話時，超過約 32,000 token 的部分不會送給模型，從最舊的開始捨棄。
+- 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要。
+
+要完整保留歷史，兩個設定都要加；只設環境變數時仍會自動壓縮：
+
+```bash
+OMMD_HISTORY_BUDGET=200000 ommd -c --autocompact 0
+```
+
+對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。
+
 （對應 SA-107 / REQ-107）
 
 ### /recap Session recap（對應 SA-111 / REQ-092）
@@ -1693,6 +1708,8 @@ ommd autocompact auto
 （對應 SA-113 / REQ-094）
 
 ### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
+
+> 已知限制：`PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續（D-202）。
 
 > 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
 
