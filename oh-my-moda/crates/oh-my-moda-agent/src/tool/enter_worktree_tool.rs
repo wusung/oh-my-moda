@@ -1,3 +1,4 @@
+use crate::repo_git;
 use crate::tool::worktree_access;
 use crate::tool::Tool;
 use async_trait::async_trait;
@@ -8,7 +9,6 @@ use std::env;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command as SyncCommand;
 use std::sync::Arc;
 use tokio::process::Command;
 
@@ -43,10 +43,7 @@ impl EnterWorktreeTool {
         match base_ref.as_str() {
             "fresh" => {
                 // 以目前主分支最新為基礎
-                let output = SyncCommand::new("git")
-                    .arg("branch")
-                    .arg("--show-current")
-                    .output()?;
+                let output = repo_git::command(Path::new("."), &["branch", "--show-current"])?.output()?;
                 if output.status.success() {
                     let branch = String::from_utf8_lossy(&output.stdout).trim().to_string();
                     if !branch.is_empty() {
@@ -56,10 +53,7 @@ impl EnterWorktreeTool {
                 Ok("main".to_string())
             }
             "head" => {
-                let output = SyncCommand::new("git")
-                    .arg("rev-parse")
-                    .arg("HEAD")
-                    .output()?;
+                let output = repo_git::command(Path::new("."), &["rev-parse", "HEAD"])?.output()?;
                 if output.status.success() {
                     let head = String::from_utf8_lossy(&output.stdout).trim().to_string();
                     if !head.is_empty() {
@@ -125,15 +119,8 @@ impl EnterWorktreeTool {
 
     /// 驗證路徑是否為有效的 git worktree。
     fn is_valid_worktree(&self, path: &Path) -> bool {
-        let status = SyncCommand::new("git")
-            .arg("rev-parse")
-            .arg("--is-inside-work-tree")
-            .current_dir(path)
-            .output();
-        match status {
-            Ok(out) => out.status.success(),
-            Err(_) => false,
-        }
+        let Ok(mut command) = repo_git::command(path, &["rev-parse", "--is-inside-work-tree"]) else { return false };
+        command.output().is_ok_and(|out| out.status.success())
     }
 
     /// 持久化 enter 狀態（原始目錄、目前 worktree、工作樹名稱）。
@@ -248,9 +235,7 @@ impl Tool for EnterWorktreeTool {
             let base_ref = self.resolve_base_ref()?;
 
             // 執行 git worktree add -b worktree-<name> <base>
-            let output = Command::new("git")
-                .arg("worktree")
-                .arg("add")
+            let output = Command::from(repo_git::command(Path::new("."), &["worktree", "add"])?)
                 .arg("-b")
                 .arg(&worktree_name)
                 .arg(&worktree_path)

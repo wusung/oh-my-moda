@@ -9,12 +9,12 @@
 //! - 檢查 `permissions.blockWritesOutsideWorkingDirectories` 設定
 //! - 判斷給定路徑是否允許在當前 worktree 內存取
 
+use crate::repo_git;
 use oh_my_moda_config::settings::Settings;
 use serde_json::Value;
 use std::env;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 const STATE_FILE: &str = ".enter_worktree_state.json";
 const WORKTREES_DIR: &str = ".claude/worktrees";
@@ -50,20 +50,7 @@ fn path_within(path: &Path, root: &Path) -> bool {
 /// 與 ExitWorktreeTool／worktree_access 讀取的位置一致。非 git 目錄則
 /// 退回處理序目前工作目錄（保留舊行為）。
 pub fn state_dir() -> Option<PathBuf> {
-    let output = Command::new("git")
-        .arg("rev-parse")
-        .arg("--git-common-dir")
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let git_dir = String::from_utf8_lossy(&output.stdout);
-    let git_dir = git_dir.trim();
-    if git_dir.is_empty() {
-        return None;
-    }
-    PathBuf::from(git_dir)
+    PathBuf::from(git_rev_parse(Path::new("."), "--git-common-dir")?)
         .parent()
         .map(|root| root.join(".claude").join("worktrees"))
 }
@@ -100,12 +87,7 @@ fn state_worktree_root() -> Option<PathBuf> {
 
 /// 在 `cwd` 執行 `git rev-parse <arg>`，回傳去除空白的輸出（失敗或空輸出 → None）。
 fn git_rev_parse(cwd: &Path, arg: &str) -> Option<String> {
-    let output = Command::new("git")
-        .arg("rev-parse")
-        .arg(arg)
-        .current_dir(cwd)
-        .output()
-        .ok()?;
+    let output = repo_git::command(cwd, &["rev-parse", arg]).ok()?.output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -204,13 +186,8 @@ fn canonicalize_target(path: &Path) -> PathBuf {
 /// 以 `git worktree list --porcelain` 列出 `dir` 所屬 repo 的所有 worktree 根
 /// （第一筆為主 working tree），路徑皆已 canonicalize。git 失敗回傳空清單。
 fn list_worktree_roots(dir: &Path) -> Vec<PathBuf> {
-    let Ok(output) = Command::new("git")
-        .args(["worktree", "list", "--porcelain"])
-        .current_dir(dir)
-        .output()
-    else {
-        return Vec::new();
-    };
+    let listed = repo_git::command(dir, &["worktree", "list", "--porcelain"]).ok().and_then(|mut c| c.output().ok());
+    let Some(output) = listed else { return Vec::new() };
     if !output.status.success() {
         return Vec::new();
     }

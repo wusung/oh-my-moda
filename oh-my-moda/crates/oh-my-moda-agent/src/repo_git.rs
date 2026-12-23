@@ -1,0 +1,101 @@
+//! ommd 自行執行的 git（D-114／REQ-293 FR-293-11）。
+//!
+//! repo 的設定可以讓一般的 git 命令執行程式。資料夾未受信任時（`-p` 與子命令）：
+//! - 停用 `core.fsmonitor`、hooks、submodule 遞迴與所有傳輸協定；
+//! - 會讀寫工作區內容的命令，在 repo 設定含 filter、textconv 等程式時不執行。
+//!
+//! 模型透過 Bash 執行的 git 不經過這裡，由權限規則管制。
+
+use oh_my_moda_config::trust::{session_level, TrustLevel};
+use std::path::Path;
+use std::process::Command;
+
+/// 只讀 refs、設定或 index，不會套用 filter 的子命令。其他一律先檢查 repo 設定。
+const METADATA_ONLY: &[&str] =
+    &["branch", "config", "for-each-ref", "ls-files", "merge-base", "remote", "rev-list", "rev-parse", "symbolic-ref"];
+
+/// 值是「要執行的程式」、又無法以 `-c` 逐一停用的設定鍵。
+const PROGRAM_KEYS: &str = r"^(filter\.|hook\.|merge\..*\.driver$|diff\.external$|diff\..*\.(command|textconv)$)";
+
+const OVERRIDES: [(&str, &str); 3] =
+    [("core.fsmonitor", "false"), ("core.hooksPath", "/dev/null"), ("submodule.recurse", "false")];
+
+/// 未受信任的 repo 指定了要執行的程式，因此不執行 git。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RepoRunsPrograms;
+
+impl std::fmt::Display for RepoRunsPrograms {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("skipped git: this folder is not trusted and its git configuration can run programs")
+    }
+}
+
+impl std::error::Error for RepoRunsPrograms {}
+
+/// 在 `dir` 執行 `git <args>` 的命令；`args[0]` 必須是子命令。呼叫端可再附加參數。
+pub fn command(dir: &Path, args: &[&str]) -> Result<Command, RepoRunsPrograms> {
+    command_at(session_level(), dir, args)
+}
+
+fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, RepoRunsPrograms> {
+    if level != TrustLevel::Untrusted {
+        let mut cmd = Command::new("git");
+        cmd.current_dir(dir).args(args);
+        return Ok(cmd);
+    }
+    let subcommand = args.first().copied().unwrap_or_default();
+    // `worktree list` 用於禁止寫入其他 worktree，略過會讓該限制失效。
+    let metadata_only = METADATA_ONLY.contains(&subcommand) || args.starts_with(&["worktree", "list"]);
+    if !metadata_only && runs_programs(dir) {
+        return Err(RepoRunsPrograms);
+    }
+    let mut cmd = restricted(dir);
+    cmd.args(args);
+    if subcommand == "status" {
+        cmd.arg("--ignore-submodules=all"); // submodule 有自己的設定，上面沒有檢查
+    }
+    Ok(cmd)
+}
+
+fn restricted(dir: &Path) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.current_dir(dir).arg("--no-optional-locks");
+    for (key, value) in OVERRIDES {
+        cmd.arg("-c").arg(format!("{key}={value}"));
+    }
+    forbid_transports(&mut cmd);
+    cmd
+}
+
+/// partial clone 缺物件時 git 會自動連線，經由 repo 指定的 ssh 命令或 `ext::` 執行程式。
+fn forbid_transports(cmd: &mut Command) {
+    cmd.env("GIT_ALLOW_PROTOCOL", "none").env("GIT_NO_LAZY_FETCH", "1");
+}
+
+/// 會自行呼叫 git 的外部工具（`gh`、`glab`）：未受信任時以環境變數傳入同樣的覆寫。
+pub fn restrict_tool(cmd: &mut Command) {
+    if session_level() != TrustLevel::Untrusted {
+        return;
+    }
+    cmd.env("GIT_CONFIG_COUNT", OVERRIDES.len().to_string());
+    for (i, (key, value)) in OVERRIDES.iter().enumerate() {
+        cmd.env(format!("GIT_CONFIG_KEY_{i}"), key).env(format!("GIT_CONFIG_VALUE_{i}"), value);
+    }
+}
+
+/// repo 自己的設定（含 include 的檔案）是否指定了程式。無法確認時視為是。
+fn runs_programs(dir: &Path) -> bool {
+    let query = ["config", "--includes", "--show-scope", "--name-only", "--get-regexp", PROGRAM_KEYS];
+    let Ok(out) = restricted(dir).args(query).output() else { return true };
+    match out.status.code() {
+        Some(1) => false, // 沒有符合的鍵
+        Some(0) => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            text.lines().any(|l| !matches!(l.split('\t').next(), Some("system" | "global")))
+        }
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests;

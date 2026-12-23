@@ -1,3 +1,4 @@
+use crate::repo_git;
 use crate::tool::worktree_access;
 use crate::tool::Tool;
 use async_trait::async_trait;
@@ -7,7 +8,6 @@ use std::env;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// ExitWorktreeTool: 回到調用 `EnterWorktreeTool` 之前的原始工作目錄，
 /// 並移除對應的 worktree。無輸入參數。
@@ -65,12 +65,10 @@ impl ExitWorktreeTool {
 
     /// 檢查 worktree 內是否有未提交的變更（git status --porcelain 非空）。
     fn has_uncommitted_changes(path: &Path) -> anyhow::Result<bool> {
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(path)
-            .arg("status")
-            .arg("--porcelain")
-            .output()?;
+        let Ok(mut command) = repo_git::command(path, &["status", "--porcelain"]) else {
+            return Ok(true); // 未受信任的 repo 設定了要執行的程式，不執行 git status（D-114）
+        };
+        let output = command.output()?;
         if !output.status.success() {
             // 無法取得狀態，視為有變更以採保守態度
             return Ok(true);
@@ -97,11 +95,7 @@ impl ExitWorktreeTool {
 
     /// 執行 git worktree remove <path>。
     fn remove_worktree(path: &Path) -> anyhow::Result<()> {
-        let output = Command::new("git")
-            .arg("worktree")
-            .arg("remove")
-            .arg(path)
-            .output()?;
+        let output = repo_git::command(Path::new("."), &["worktree", "remove"])?.arg(path).output()?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             anyhow::bail!("Failed to remove worktree '{}': {}", path.display(), stderr);
