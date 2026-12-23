@@ -1,10 +1,12 @@
 //! deny、ask 的比對（FR-153-29、32）：任一段符合就生效，盡量多比對。
 
+use std::collections::HashSet;
+
+use super::evaluated::{computes, deferred, has_substitution, names_special, octal_decoded, operands, reevaluates};
 use super::prefix::restrict_positions;
-use super::evaluated::{has_substitution, operands};
-use super::segment::{base_name, is_complete, join, rough, text_from, unquoted};
+use super::segment::{base_name, is_complete, join, readings, rough, text_from, unquoted};
 use super::Pattern;
-use crate::bash_script::{substitutions, Item, Reading, ShellKind, ShellWord, Simple, Token, UNKNOWN};
+use crate::bash_script::{every_substitution, substitutions, Heading, Item, Reading, ShellKind, ShellWord, Simple, Token, UNKNOWN};
 use crate::permission::protected::expand::braces;
 
 /// 一個命令要比對的所有文字；deny 與 ask 共用同一份。
@@ -13,6 +15,11 @@ pub(super) struct Texts {
     shell: ShellKind,
     /// 已經另外解析的引數長度。
     evaluated_chars: usize,
+    /// 有會計算變數內容的寫法或內建命令。
+    reevaluates: bool,
+    /// 含命令替換寫法的字面文字；`seen` 用來避免重複。
+    literals: Vec<String>,
+    seen: HashSet<String>,
     /// 整串命令。
     whole: Vec<String>,
     /// 每一段的各種寫法。
@@ -37,6 +44,10 @@ pub(super) fn texts(command: &str, readings: &[Reading], shell: ShellKind) -> Te
             texts.words(&words, 0);
         }
     }
+    // 反斜線加換行會先被去掉（同 `readings`）
+    let joined = command.contains("\\\n").then(|| command.replace("\\\n", ""));
+    let whole: Vec<String> = [Some(command.to_string()), joined].into_iter().flatten().collect();
+    texts.computed_later(&whole);
     texts
 }
 
@@ -69,6 +80,14 @@ impl Texts {
 
     fn command(&mut self, cmd: &Simple) {
         let words = &cmd.written.words;
+        let heading = match &cmd.written.heading {
+            Some(Heading::For(words) | Heading::Select(words) | Heading::Case(words)) => words.as_slice(),
+            None | Some(Heading::Condition | Heading::Heredoc) => &[],
+        };
+        for token in words.iter().chain(heading).chain(cmd.written.redirects.iter().map(|r| &r.target)) {
+            self.reevaluates |= names_special(&token.plain);
+            self.remember(&token.plain);
+        }
         let positions = self.words(words, 0);
         if let Some(expanded) = brace_expanded(&cmd.words) {
             self.words(&expanded, 0);
@@ -104,6 +123,10 @@ impl Texts {
             for operand in operands(&words[*at..]) {
                 self.evaluated(&operand.plain);
             }
+            self.reevaluates |= reevaluates(&words[*at..]);
+            for code in deferred(&words[*at..]) {
+                self.deferred(code);
+            }
         }
         if let Some(command) = found.split {
             if depth < MAX_SPLITS {
@@ -115,21 +138,76 @@ impl Texts {
         found.at
     }
 
+    /// 巢狀時同樣的內容會解析多次，限制總量；超過時視為看不懂。
+    fn within_limit(&mut self, text: &str) -> bool {
+        const MAX_CHARS: usize = 50_000;
+        self.evaluated_chars += text.len();
+        let within = self.evaluated_chars <= MAX_CHARS;
+        self.unclear |= !within;
+        within
+    }
+
     /// bash 會再計算一次的引數，其中的命令替換即使在單引號內也會執行（FR-320-09）。
     fn evaluated(&mut self, text: &str) {
-        // 巢狀時同樣的內容會解析多次，限制總量
-        const MAX_CHARS: usize = 50_000;
-        if !has_substitution(text) {
-            return;
-        }
-        self.evaluated_chars += text.len();
-        if self.evaluated_chars > MAX_CHARS {
-            self.unclear = true;
+        if !has_substitution(text) || !self.within_limit(text) {
             return;
         }
         let (subs, done) = substitutions(text);
         self.unclear |= done.is_err();
         subs.iter().for_each(|sub| self.walk(sub));
+    }
+
+    /// 之後才執行的命令（`trap`、`mapfile -C`）；內容整個來自變數時無法得知。
+    fn deferred(&mut self, code: &str) {
+        self.unclear |= code.trim_start().starts_with('$');
+        if !self.within_limit(code) {
+            return;
+        }
+        for reading in readings(code, self.shell) {
+            self.unclear |= reading.parsed.is_err();
+            self.walk(&reading.items);
+        }
+    }
+
+    /// 記下字面文字；有計算點時才比對其中的命令替換。
+    fn remember(&mut self, text: &str) {
+        for text in [Some(text.to_string()), octal_decoded(text)].into_iter().flatten() {
+            if has_substitution(&text) && !self.seen.contains(&text) {
+                self.seen.insert(text.clone());
+                self.literals.push(text);
+            }
+        }
+    }
+
+    /// 命令中有計算點時，任何字面文字都可能經由變數、`read`、`printf -v` 等送到那裡。
+    /// `whole` 是整串命令，包含沒有另外記下的 here-doc 內文。
+    fn computed_later(&mut self, whole: &[String]) {
+        self.reevaluates |= whole.iter().any(|text| computes(text));
+        if !self.reevaluates {
+            return;
+        }
+        whole.iter().filter(|text| has_substitution(text)).for_each(|text| self.literal(text));
+        while let Some(text) = self.literals.pop() {
+            if self.within_limit(&text) {
+                self.literal(&text);
+            }
+        }
+    }
+
+    /// 字面文字中的命令替換。文字不一定是 shell 語法，解析不了時改用粗略切段，不視為看不懂。
+    fn literal(&mut self, text: &str) {
+        const MAX_WORK: usize = 200_000;
+        // 另一個命令替換內的引號與 here-doc 也是字面文字，因此每個開頭都要解析
+        let (nested, all) = every_substitution(text, MAX_WORK);
+        self.unclear |= all.is_err();
+        let (subs, done) = substitutions(text);
+        nested.iter().chain(&subs).for_each(|sub| self.walk(sub));
+        let from = ["$(", "`", "${"].iter().filter_map(|start| text.find(start)).min();
+        if let Some(from) = from.filter(|_| done.is_err()) {
+            for words in rough(&text[from..]) {
+                self.words(&words, 0);
+            }
+        }
     }
 
     /// 同一個命令的各種寫法：原文、去引號、去目錄。

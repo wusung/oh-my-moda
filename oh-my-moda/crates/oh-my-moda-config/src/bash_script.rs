@@ -14,7 +14,9 @@ mod written;
 pub use expansion::{Form, Source};
 pub use reading::{readings, Dialect, Reading, ShellKind};
 pub use word::{Ch, ShellWord, UNKNOWN};
-pub use written::{Heading, Redirect, Token, Written};
+pub use written::{assignment, Heading, Redirect, Token, Written};
+
+use word::Mode;
 
 /// 命令之間的連接方式。`;`、換行、`;;` 都是 `Seq`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +88,14 @@ pub fn substitutions(text: &str) -> (Vec<Vec<Item>>, Result<(), Broken>) {
     (subs, done)
 }
 
+/// 同 [`substitutions`]，但從每一個 `$(`、`${ ` 各解析一次，包含另一個命令替換內的引號與 here-doc 內文。
+/// 解析的字元總數超過 `limit` 時回傳 `Err`。
+pub fn every_substitution(text: &str, limit: usize) -> (Vec<Vec<Item>>, Result<(), Broken>) {
+    let mut subs = Vec::new();
+    let done = word::every_start(text, limit, &mut subs);
+    (subs, done)
+}
+
 /// `text` 從頭開始是否為 bash 5.3 的命令替換：`${ 命令; }`、`${| 命令; }`。
 pub fn is_brace_substitution(text: &str) -> bool {
     text.strip_prefix("${").is_some_and(|rest| rest.starts_with([' ', '\t', '\n', '|']))
@@ -151,6 +161,7 @@ impl Parser {
     fn script(&mut self, out: &mut Vec<Item>, end: End) -> Result<(), Broken> {
         let (mut cmd, mut open) = (Simple::default(), Vec::new());
         let mut fd = String::new(); // 緊接在前的檔案描述子
+        let mut leading = true; // 目前的命令只有保留字與變數指定
         loop {
             self.skip_blanks();
             let Some(c) = self.at(0) else {
@@ -199,7 +210,13 @@ impl Parser {
                     self.keep(out, &mut cmd, &mut open, done)?;
                 }
                 _ => {
-                    let word = self.word(&mut cmd.subs);
+                    leading |= cmd.words.is_empty();
+                    let mode = match leading {
+                        true if open.contains(&"esac") => Mode::LeadingInCase,
+                        true => Mode::Leading,
+                        false => Mode::Plain,
+                    };
+                    let word = self.word_as(&mut cmd.subs, mode);
                     let (word, token) = self.keep(out, &mut cmd, &mut open, word)?;
                     // `2>x`、`{fd}>x` 的開頭是檔案描述子，不是引數
                     if matches!(self.at(0), Some('<' | '>')) && self.at(1) != Some('(') && word.is_fd() {
@@ -208,6 +225,7 @@ impl Parser {
                         if cmd.written.heading == Some(Heading::Condition) {
                             finish(out, &mut cmd, &mut open); // `if [[ a ]] then b`：不必有分號
                         }
+                        leading = leading && (assignment(&token.raw).is_some() || LEADING.contains(&keyword(&word).as_str()));
                         cmd.words.push(word);
                         cmd.written.words.push(token);
                     }
@@ -334,6 +352,9 @@ impl Parser {
 fn keyword(word: &ShellWord) -> String {
     if word.0.iter().all(|c| c.bare) { word.text() } else { String::new() }
 }
+
+/// 後面仍是命令開頭的保留字。
+const LEADING: [&str; 13] = ["!", "--", "-p", "coproc", "do", "elif", "else", "if", "then", "time", "until", "while", "{"];
 
 /// 複合命令開頭的保留字，以及對應的結尾。
 fn closer(keyword: &str) -> Option<&'static str> {

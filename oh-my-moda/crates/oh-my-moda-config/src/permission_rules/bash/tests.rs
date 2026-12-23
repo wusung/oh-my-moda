@@ -12,6 +12,8 @@ use crate::settings::PermissionsSettings;
 #[cfg(target_os = "linux")]
 mod differential;
 mod random;
+#[cfg(target_os = "linux")]
+mod reevaluated;
 
 fn rules(list: &[&str]) -> Vec<String> {
     list.iter().map(|r| r.to_string()).collect()

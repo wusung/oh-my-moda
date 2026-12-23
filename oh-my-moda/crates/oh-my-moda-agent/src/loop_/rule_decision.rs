@@ -42,7 +42,7 @@ fn judge_bash(command: &str, settings: &Settings, mode: PermissionMode) -> Judge
     let ((cwd, _), roots) = (file_gate::cwd_and_home(), file_gate::roots());
     let accept_edits = matches!(mode, PermissionMode::Accept | PermissionMode::AcceptEdits);
     let place = Place { permissions, cwd: &cwd, roots: &roots, accept_edits };
-    judge(shell::current().kind(), &permissions.allow,&permissions.ask, &permissions.deny, command, Some(&place))
+    judge(shell::current().kind(), &permissions.allow, &permissions.ask, &permissions.deny, command, Some(&place))
 }
 
 /// Bash 的拒絕與詢問訊息附上命中的那一段，或不能放行的原因（D-219）。

@@ -14,13 +14,13 @@ use std::time::{Duration, Instant};
 const PROGRAMS: [&str; 3] = ["aa", "bb", "cc"];
 const LIMIT: Duration = Duration::from_secs(5);
 
-struct Sandbox {
+pub(super) struct Sandbox {
     dir: tempfile::TempDir,
     shell: ShellKind,
 }
 
 impl Sandbox {
-    fn new(shell: ShellKind) -> Self {
+    pub(super) fn new(shell: ShellKind) -> Self {
         let dir = tempfile::tempdir().unwrap();
         for name in ["bin", "home", "work"] {
             std::fs::create_dir(dir.path().join(name)).unwrap();
@@ -70,7 +70,7 @@ impl Sandbox {
     }
 
     /// 比對一個命令；回傳（是否放行、有幾個程式確實執行而且被擋下），或判定的錯誤。
-    fn check(&self, command: &str, granted: &[&str]) -> Result<(bool, usize), String> {
+    pub(super) fn check(&self, command: &str, granted: &[&str]) -> Result<(bool, usize), String> {
         let rule = |p: &&str| format!("Bash({p} *)");
         let allow: Vec<String> = granted.iter().map(rule).collect();
         let allowed = matches!(judge(self.shell, &allow, &[], &[], command, None).decision, RuleDecision::Allow(_));
@@ -100,7 +100,7 @@ impl Writer {
             return self.simple(0);
         }
         let inner = depth - 1;
-        match self.0.roll(20) {
+        match self.0.roll(24) {
             0 => format!("[[ {} ]]", self.condition(inner)),
             1 => format!("[[ {} ]] && {}", self.condition(inner), self.command(inner)),
             2 => format!("if [[ {} ]]{} then {}; fi", self.condition(inner), self.0.pick(&[";", "", "\n"]), self.command(inner)),
@@ -117,7 +117,59 @@ impl Writer {
                 let separator = self.0.pick(&["; ", " && ", " || ", " | ", " |& ", " & ", "\n"]);
                 format!("{}{separator}{}", self.command(inner), self.command(inner))
             }
+            16 => self.assigned(inner),
+            17 | 18 => self.stored(inner),
+            19 => self.deferred(inner),
             _ => self.simple(depth),
+        }
+    }
+
+    /// 直接指定與複合指定的索引（修正輪）。
+    fn assigned(&mut self, depth: usize) -> String {
+        let inner = self.substitution(depth);
+        let index = match self.0.roll(5) {
+            0 => format!("'{inner}'"),
+            1 => format!("'b[{inner}]'"),
+            2 => format!(" '{inner}' "),
+            3 => format!("0 + 'b[{inner}]'"),
+            _ => format!("\\{inner}"),
+        };
+        let operator = self.0.pick(&["=", "+="]);
+        match self.0.roll(5) {
+            0 | 1 => format!("a[{index}]{operator}1"),
+            2 => format!("a=([{index}]{operator}1)"),
+            3 => format!("a+=(1 [{index}]=1)"),
+            _ => format!("a[{index}]=1 {}", self.simple(0)),
+        }
+    }
+
+    /// 文字先存進變數，由後面的命令計算（修正輪）。
+    fn stored(&mut self, depth: usize) -> String {
+        const USES: [&str; 22] = [
+            "((x))", "echo $((x + 1))", "echo $[x]", "echo ${b[x]}", "b[x]=1", "b=([x]=1)", "echo ${HOME:x}", "echo ${!x}", "[[ x -eq 0 ]]", "[[ -v $x ]]",
+            "let x", "for ((;x;)); do break; done", "declare -i n=x", "declare -i n; n=x", "declare -n x; x=1", "read \"$x\" <<< 1", "printf -v \"$x\" 1",
+            "RANDOM=$x", "echo $x", "echo \"${x@P}\"", "PS4=$x; set -x; :", "declare \"$x=1\"",
+        ];
+        let inner = self.substitution(depth);
+        let text = if self.0.roll(4) == 0 { inner } else { format!("a[{inner}]") };
+        let store = match self.0.roll(6) {
+            0 => format!("read x <<< '{text}'; "),
+            1 => format!("printf -v x %s '{text}'; "),
+            2 => format!("mapfile -t x <<< '{text}'; "),
+            3 => format!("read -r x <<'E'\n{text}\nE\n"),
+            _ => format!("x='{text}'; "),
+        };
+        store + self.0.pick(&USES)
+    }
+
+    /// 引數是之後才執行的命令（修正輪）。
+    fn deferred(&mut self, depth: usize) -> String {
+        let command = self.command(depth);
+        match self.0.roll(4) {
+            0 => format!("trap '{command}' EXIT"),
+            1 => format!("trap '{command}' ERR; false"),
+            2 => format!("trap '{command}' DEBUG; :"),
+            _ => format!("mapfile -c 1 -C '{command};:' x <<< a"),
         }
     }
 

@@ -2,7 +2,7 @@
 
 use std::path::{Component, Path};
 
-use super::evaluated::{has_substitution, is_plain_test, is_test, operands};
+use super::evaluated::{deferred, has_substitution, is_plain_test, is_test, operands, reevaluates};
 use super::prefix::allow_positions;
 use super::segment::{assignment, base_name, is_complete, join, text_from};
 use super::writes::{approve, edit_rules, Place};
@@ -174,6 +174,13 @@ impl Walker<'_, '_> {
         }
         if operands(&words[last..]).iter().any(|w| has_substitution(&w.plain)) {
             return Err(format!("「{}」的引數含命令替換，bash 會執行，allow 規則不放行", short(&shown())));
+        }
+        // 變數的內容可能由前面的命令設定，這裡無法得知
+        if reevaluates(&words[last..]) {
+            return Err(format!("「{}」會把變數或引數的內容當成算式或名稱再計算一次，帶範圍的 allow 規則不放行", short(&shown())));
+        }
+        if !deferred(&words[last..]).is_empty() {
+            return Err(format!("「{}」的引數是之後才執行的命令，帶範圍的 allow 規則不放行", short(&shown())));
         }
         let mut texts: Vec<String> = positions.iter().map(|at| join(words[*at..].iter().map(|w| w.raw.as_str()))).collect();
         if !cmd.written.redirects.is_empty() {

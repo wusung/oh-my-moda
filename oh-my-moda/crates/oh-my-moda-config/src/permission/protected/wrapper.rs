@@ -30,8 +30,20 @@ pub(super) enum Unwrapped<'a> {
     Nothing,
 }
 
-/// `NAME=value` 或 `NAME+=value`；名稱必須未加引號。
+/// `NAME[索引]=value`、`NAME[索引]+=value` 的名稱；名稱與括號必須未加引號。
+pub(super) fn element_name(word: &ShellWord) -> Option<String> {
+    let bare = |i: usize, c: char| word.0.get(i).is_some_and(|ch| ch.bare && ch.c == c);
+    let open = word.0.iter().position(|c| !(c.bare && (c.c.is_ascii_alphanumeric() || c.c == '_')))?;
+    let named = open > 0 && !word.0[0].c.is_ascii_digit() && bare(open, '[');
+    let assigned = |i: usize| bare(i, ']') && (bare(i + 1, '=') || (bare(i + 1, '+') && bare(i + 2, '=')));
+    (named && (open..word.0.len()).any(assigned)).then(|| word.0[..open].iter().map(|c| c.c).collect())
+}
+
+/// `NAME=value`、`NAME+=value` 或陣列元素的指定；名稱必須未加引號。
 pub(super) fn is_assignment(word: &ShellWord) -> bool {
+    if element_name(word).is_some() {
+        return true;
+    }
     let Some(eq) = word.0.iter().position(|c| c.c == '=') else { return false };
     let name = if eq > 0 && word.0[eq - 1].c == '+' { &word.0[..eq - 1] } else { &word.0[..eq] };
     name.first().is_some_and(|c| !c.c.is_ascii_digit())

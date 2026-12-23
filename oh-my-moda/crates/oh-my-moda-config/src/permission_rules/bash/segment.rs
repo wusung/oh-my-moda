@@ -1,5 +1,6 @@
 //! 切段：各種 shell 解讀、每一段的文字、語法是否完整，以及無法解析時的粗略切段。
 
+pub(super) use crate::bash_script::assignment;
 use crate::bash_script::{self, Heading, Item, Op, Reading, ShellKind, Simple, Token};
 
 /// 命令可能的解讀；第一個是 bash 對原文的解讀。
@@ -35,17 +36,6 @@ pub(super) fn text_from(cmd: &Simple, from: usize) -> String {
         parts.extend(words.get(i).map(|w| w.raw.as_str()));
     }
     join(parts)
-}
-
-/// `NAME=value`、`NAME+=value`、`NAME[i]=value` 的名稱與值；名稱不可加引號。
-pub(super) fn assignment(raw: &str) -> Option<(&str, &str)> {
-    let (left, value) = raw.split_once('=')?;
-    let end = left.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(left.len());
-    let (name, rest) = left.split_at(end);
-    let index = rest.strip_suffix('+').unwrap_or(rest);
-    let indexed = index.starts_with('[') && index.ends_with(']');
-    let named = !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit());
-    (named && (index.is_empty() || indexed)).then_some((left, value))
 }
 
 /// 去掉目錄的名稱。

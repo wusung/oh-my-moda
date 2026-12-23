@@ -1,6 +1,6 @@
 //! 單一字詞：引號、跳脫與展開。
 
-use super::{is_brace_substitution, Broken, Dialect, End, Item, Parser, Source, Token, MAX_NEST};
+use super::{ansi, is_brace_substitution, Broken, Dialect, End, Item, Parser, Source, Token, MAX_NEST};
 
 /// 代表一段展開（變數、命令替換…）的字元；命令列引數不可能含 NUL。
 pub const UNKNOWN: char = '\0';
@@ -60,6 +60,11 @@ impl ShellWord {
         !text.is_empty() && self.0.iter().all(|c| c.bare) && (named || text.chars().all(|c| c.is_ascii_digit()))
     }
 
+    /// 是否為未加引號的變數名稱。
+    fn is_name(&self) -> bool {
+        self.0.first().is_some_and(|c| !c.c.is_ascii_digit()) && self.0.iter().all(|c| c.bare && (c.c.is_ascii_alphanumeric() || c.c == '_'))
+    }
+
     fn push(&mut self, c: char, bare: bool) {
         self.0.push(Ch::new(c, bare));
     }
@@ -70,6 +75,38 @@ impl ShellWord {
 }
 
 pub(super) type Subs = Vec<Vec<Item>>;
+
+/// 每個 `)` 之前都有對應的 `(`。
+fn is_balanced(text: &str) -> bool {
+    let mut depth = 0i64;
+    text.chars().all(|c| {
+        depth += i64::from(c == '(') - i64::from(c == ')');
+        depth >= 0
+    })
+}
+
+/// 從 `text` 中每一個 `$(`、`${ ` 開始各解析一次，不理會它在哪一種引號、here-doc 或註解內。
+/// 解析的字元總數超過 `limit` 時回傳 `Err`，只包含已找到的部分。
+pub(super) fn every_start(text: &str, limit: usize, subs: &mut Subs) -> Result<(), Broken> {
+    let mut parser = Parser::new(text, 0, Dialect::Bash);
+    let mut work = 0;
+    for start in 0..parser.chars.len() {
+        parser.pos = start;
+        if parser.chars[start] != '$' || !(parser.at(1) == Some('(') || parser.at_brace_substitution()) {
+            continue;
+        }
+        (parser.nest, parser.heredoc_work) = (0, 0);
+        parser.heredocs.clear();
+        parser.marks.clear();
+        // 解析不了時仍保留已找到的命令
+        let _ = parser.dollar(&mut ShellWord::default(), subs, true);
+        work += parser.pos.saturating_sub(start);
+        if work > limit {
+            return Err(Broken);
+        }
+    }
+    Ok(())
+}
 
 /// 找出 bash 計算 `text` 時會執行的命令，不理會引號；另外去掉反斜線再找一次。
 pub(super) fn evaluated(text: &str, nest: usize, dialect: Dialect, subs: &mut Subs) -> Result<(), Broken> {
@@ -92,6 +129,10 @@ pub(super) fn evaluated(text: &str, nest: usize, dialect: Dialect, subs: &mut Su
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
     Plain,
+    /// 命令開頭或變數指定之後：`名稱[…]` 整段是一個字詞，其中的空白與運算子不分隔。
+    Leading,
+    /// 同上，但在 `case` 之內：也可能是樣式 `a[bc])`。
+    LeadingInCase,
     /// `==` 右側：`@(a|b)`。
     Pattern,
     /// `=~` 右側。
@@ -132,6 +173,9 @@ impl Parser {
                     self.pos += 1;
                     word.push(c, false);
                 }
+                '[' if matches!(mode, Mode::Leading | Mode::LeadingInCase) && self.dialect == Dialect::Bash && word.is_name() => {
+                    self.index(&mut word, subs, mode)?;
+                }
                 ' ' | '\t' | '\n' | ';' | '&' | '|' | '(' | ')' => break,
                 '<' | '>' if self.at(1) != Some('(') => break,
                 '<' | '>' => {
@@ -163,6 +207,35 @@ impl Parser {
             }
         }
         Ok(word)
+    }
+
+    /// `名稱[…]` 的索引，讀到對應的 `]`。索引會當成算式計算，其中的命令替換由 `enclosed` 找出。
+    fn index(&mut self, word: &mut ShellWord, subs: &mut Subs, mode: Mode) -> Result<(), Broken> {
+        let known = self.marks.len();
+        self.pos += 1;
+        let start = self.pos;
+        self.enclosed(']', true, subs)?;
+        let marks = self.marks.split_off(known);
+        let text = |from: usize, to: usize| self.chars[from..to].iter().collect::<String>();
+        let inner = text(start, self.pos - 1);
+        // 內容保留原文，只有 `$'…'` 換成實際字元：`$'\x24(cmd)'` 計算時會執行
+        let (mut decoded, mut at) = (String::new(), start);
+        for (from, to) in marks {
+            let part = text(from, to);
+            decoded += &text(at, from);
+            decoded += &ansi::decode(&part).unwrap_or(part);
+            at = to;
+        }
+        decoded += &text(at, self.pos - 1);
+        // `case` 的樣式 `a[1)` 之後是另一個命令，不能當成索引略過；分不清楚時視為看不懂
+        if mode == Mode::LeadingInCase && inner.contains(')') && (inner.contains(['\'', '"', '\\']) || !is_balanced(&inner)) {
+            return Err(Broken);
+        }
+        word.push('[', true);
+        // NUL 代表展開（`UNKNOWN`），不能出現在文字中
+        decoded.chars().filter(|c| *c != UNKNOWN).for_each(|c| word.push(c, false));
+        word.push(']', true);
+        Ok(())
     }
 
     fn single_quoted(&mut self, word: &mut ShellWord) -> Result<(), Broken> {

@@ -64,6 +64,21 @@ impl Token {
     }
 }
 
+/// `NAME=value`、`NAME+=value`、`NAME[i]=value` 的名稱與值；名稱不可加引號，索引可以是任何文字。
+pub fn assignment(raw: &str) -> Option<(&str, &str)> {
+    let end = raw.find(|c: char| !c.is_ascii_alphanumeric() && c != '_')?;
+    if end == 0 || raw.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let equals = if raw[end..].starts_with('[') {
+        let ends = ["]=", "]+="].iter().filter_map(|close| raw[end..].find(close).map(|at| end + at + close.len() - 1));
+        ends.min()?
+    } else {
+        end + usize::from(raw[end..].starts_with('+'))
+    };
+    raw[equals..].strip_prefix('=').map(|value| (&raw[..equals], value))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Redirect {
     /// 前面有幾個字詞。

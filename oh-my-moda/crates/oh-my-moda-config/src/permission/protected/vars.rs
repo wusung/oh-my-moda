@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use super::command::skip_assignments;
-use super::wrapper::is_assignment;
+use super::wrapper::{element_name, is_assignment};
 use crate::bash_script::{Ch, Form, ShellWord, Source};
 
 #[derive(Clone, Default)]
@@ -60,6 +60,11 @@ impl Vars {
             },
         };
         for word in assigned.iter().filter(|w| is_assignment(w)) {
+            // `a[0]=x` 也會改變 `$a`
+            if let Some(name) = element_name(word) {
+                self.assign(name, false, certain);
+                continue;
+            }
             let eq = word.0.iter().position(|c| c.c == '=').unwrap_or(0);
             let name: String = word.0[..eq].iter().map(|c| c.c).collect();
             self.splits |= name.trim_end_matches('+') == "IFS";

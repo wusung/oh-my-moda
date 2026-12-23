@@ -57,8 +57,9 @@ fn wrappers_and_assignments_are_skipped() {
         "timeout -k 3 --signal=KILL 5s touch .git/x", "time touch .git/x", "time -p touch .git/x", "nice touch .git/x",
         "nice -n 5 touch .git/x", "nice -5 touch .git/x", "sudo nice env timeout 1 touch .git/x", "/usr/bin/env touch .git/x",
         "exec touch .git/x", "env -C .git touch x", "sudo -D .git touch x",
+        "a[0]=1 touch .git/x", "a[0 + 1]=1 touch .git/x", "a[1;2]+=1 B=2 touch .git/x", "if a[1 | 2]=1 touch .git/x; then :; fi",
     ]);
-    fx.critical(&["sudo rm -rf /", "env -S 'rm -rf x'", "env A=1 timeout 3 rm -rf ./*"]);
+    fx.critical(&["a[0 + 1]=1 rm -rf /", "sudo rm -rf /","env -S 'rm -rf x'", "env A=1 timeout 3 rm -rf ./*"]);
     fx.ordinary(&["command -v touch .git/x", "sudo cat .git/x", "timeout 5 grep touch .git/x", "env", "A=.git/x", "sudo -u touch cat .git/x"]);
 }
 

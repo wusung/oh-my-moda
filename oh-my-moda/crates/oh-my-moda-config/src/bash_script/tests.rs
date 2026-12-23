@@ -33,6 +33,23 @@ fn separators_and_groups() {
     assert_eq!(run("a \\\n b"), ["a b"]);
 }
 
+/// 命令開頭的 `名稱[…]` 整段是一個字詞（以 bash 5.3.9 實測）；其他位置不是。
+#[test]
+fn an_index_may_contain_blanks_and_operators() {
+    assert_eq!(run("a[0 + 1]=1 b c"), ["a[0 + 1]=1 b c"]);
+    assert_eq!(run("a[1;2]=1 x=2 b[3 | 4]+=1 c"), ["a[1;2]=1 x=2 b[3 | 4]+=1 c"]);
+    assert_eq!(run("if ! a[ 1 ]=1 b; then c; fi"), ["a[ 1 ]=1 b", "c"]);
+    assert_eq!(run("a[ # ]; b"), ["a[ # ]", "b"]);
+    assert_eq!(run("a[ \"$(b \"]\")\" ]=1 c"), ["b ]", "a[ \"$(b \"]\")\" ]=1 c"]);
+    assert_eq!(run("a['$(b)']=1"), ["b", "a['$(b)']=1"]);
+    assert_eq!(run("x a[ 1; b ]"), ["x a[ 1", "b ]"]);
+    assert_eq!(run("case x in a[bc]) d;; y) a[0 + 1]=1 e;; esac"), ["d", "y", "a[0 + 1]=1 e"]);
+    // 樣式與索引分不清楚時不能略過後面的命令
+    assert_eq!(parse("case x in y) ;; a[1) b;; c]) ;; esac").1, Err(Broken));
+    assert_eq!(assignment("a[b==1]+=c=d"), Some(("a[b==1]+", "c=d")));
+    assert_eq!([assignment("a[0]"), assignment("1a=b"), assignment("a-b=c"), assignment("a[0]b=c")], [None; 4]);
+}
+
 #[test]
 fn compound_commands() {
     assert_eq!(run("if a; then b; elif c; then d; else e; fi"), ["a", "b", "c", "d", "e"]);

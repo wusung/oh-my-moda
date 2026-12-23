@@ -57,7 +57,7 @@ const REFUSED: [&str; 25] = [
 ];
 
 /// 會執行 `touch PWN` 的寫法；deny `Bash(touch *)` 都要擋下。
-const TOUCHING: [&str; 30] = [
+const TOUCHING: [&str; 50] = [
     "[[ 'a[$(touch PWN)]' -eq 0 ]]",
     "[[ -v 'a[$(touch PWN)]' ]]",
     "[ -v 'a[$(touch PWN)]' ]",
@@ -88,6 +88,26 @@ const TOUCHING: [&str; 30] = [
     "let 'a[$(touch PWN)]'",
     "declare 'a[$(touch PWN)]=1'",
     "printf -v 'a[$(touch PWN)]' x",
+    "a['b[$(touch PWN)]']=1",
+    "a['$(touch PWN)']=1",
+    "a['b[$(touch PWN)]']+=1",
+    "a['b[$(touch PWN)]']=1 true",
+    "a=(['b[$(touch PWN)]']=1)",
+    "a=(['$(touch PWN)']=1)",
+    "echo ${HOME:'a[$(touch PWN)]'}",
+    "for ((;'a[$(touch PWN)]';)); do break; done",
+    "x='a[$(touch PWN)]'; ((x))",
+    "x='a[$(touch PWN)]'; echo ${b[x]}",
+    "x='a[$(touch PWN)]'; echo ${!x}",
+    "x='a[$(touch PWN)]'; declare -i n=x",
+    "declare -n r='a[$(touch PWN)]'; r=1",
+    "read x <<< 'a[$(touch PWN)]'; ((x))",
+    "RANDOM='a[$(touch PWN)]'",
+    "true & wait -n -p 'a[$(touch PWN)]'",
+    "x='$(touch PWN)'; echo ${x@P}",
+    "PS4='$(touch PWN)'; set -x; :",
+    "trap 'touch PWN' EXIT",
+    "mapfile -C 'touch PWN;:' -c 1 x <<< a",
 ];
 
 fn env(permissions: Value) -> Env {
@@ -163,6 +183,8 @@ fn ac10_ac17_other_commands_still_run() {
     let commands =
         ["[[ a && b ]]; echo ok", "echo ${HOME} ${X:-d} ${#HOME} ${!H*}", "[[ 'a[$(touch x)]' == b ]]", "[[ a > touch ]]", "echo $((1+2)) $[1+2]", "echo a |& cat"];
     all_ran(&env, &texts(&commands));
+    // 只提到命令，沒有再計算
+    all_ran(&env, &texts(&["x='$(touch x)'; echo \"$x\"", "a=('$(touch x)'); echo ${a[@]} ${a[0]}", "trap - EXIT; echo 'touch x'"]));
 }
 
 /// AC-320-11：bash 的 `&>`、`|&` 不因 dash 的解讀而擋下。
