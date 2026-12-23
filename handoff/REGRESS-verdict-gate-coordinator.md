@@ -116,3 +116,10 @@
 - **完成前的替代做法：** v0.9.0、v0.10.0 每輪由 rel-triage 另外與同線先前報告逐項比對，不只看報告最後一行。
 
 **Received（coordinator 2026-12-23 09:15）：rel-triage 09:10。** 更正收到：v0.8.0 正式版只等 #666，#666 合入後登錄全部 13 項。#676 兩個漏報缺口（正式版報告造成跨線基準回歸、同線 rc.N 新失敗到 rc.N+1 變既有）已交背景在 #676 補：基準報告為 FAIL 時，同線先前報告、同版腳本曾 PASS 仍算新失敗；附真實資料驗證後重推，於 v0.9.0 正式版判定前完成。
+
+**Done（coordinator 2026-12-23 09:35）：#676 兩個漏報缺口已補，head bfea2e3a0（POLICY auto）。** 與 #666、#670 merge-tree 無衝突。
+- `regress_line.py regressed`：基準報告該項 FAIL／TIMEOUT 時，同線版本較小的任一份報告、同一版腳本曾 PASS → 仍算新失敗；同線近 N 份時好時壞則照舊。`regress-acceptance.sh` 加一行呼叫。
+- 不穩定條件改為 PASS／FAIL 至少交替兩次（`flaky` 與 `regressed` 共用）；只換一次者是修正或真退步，不算不穩定。避免 PASS→FAIL→FAIL 被洗白。
+- 真實資料：① 模擬 v0.9.0-rc.9 以 v0.8.0 正式版報告 regress-f6c832a19.md 為基準，SA-013、SA-016、SA-060、SA-096、SA-104、SA-202、SA-221 七項都因 v0.9.0-rc.8 同版腳本曾 PASS 而仍算新失敗；對照 v0.8.0-rc.20 以 rc.18 為基準，七項照舊算既有失敗。② SA-107 v0.8.0 rc.15 新 FAIL，模擬 rc.16 以 rc.15 為基準，因 rc.12 同版腳本曾 PASS 仍算新失敗；對照 SA-095（FAIL→PASS→FAIL）照舊。七項在兩線都不判不穩定。
+- 測試：test_regress*.py 43 OK、doc-refs 334、module_lint、bash_lint OK；release-e2e 本輪未重跑（上輪 354 PASS、因負載在 CI8 段逾時），待 PR CI scripts-e2e 補驗。
+- 已知限制：腳本剛改寫、同線尚無新版腳本 PASS 時照舊；新線第一個 rc（同線無報告）不作用，仍需 rel-triage 人工逐項比對。
