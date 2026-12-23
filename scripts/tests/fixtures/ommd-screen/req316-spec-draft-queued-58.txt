@@ -1,0 +1,18 @@
+● earlier answer
+
+● Bash(mytool x --flag v)
+> queued note
+  ⎿  Queued
+ Create file
+    1 hello 中文內容
+ Do you want to create n.txt?
+   1. Yes
+   2. Yes, and switch to accept edits for this session (sh
+ift+tab)
+   3. No
+ Send or clear your message to answer
+──────────────────────────────────────── SA-355-swe-ommd ─
+❯ abc
+──────────────────────────────────────────────────────────
+~/work  moda  ctx 0%
+  ⏸ manual mode on (shift+tab to cycle) · esc to interru…
