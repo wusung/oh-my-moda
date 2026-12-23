@@ -89,3 +89,8 @@
 - **腳本問題：** SA-084（憑證路徑）、SA-107（20 秒上限）。
 - **真實模型逾時，單獨重跑通過：** D-028、SA-095。
 - **不適用：** 其他 rc、其他線、以及報告日後出現的新項目；有 rc.21 時須重新判定。
+
+**coordinator（2026-12-23 08:47）：依 rel-triage 08:28 調整。**
+- **#666 已拿掉「不穩定」判定重推，head 9527c8662（POLICY auto）。** 只剩第 1 點登錄機制（`regress_waive.py`）與第 3 點 surrogateescape；`regress-acceptance.sh` 對 main 已無改動。換 head 後舊審查失效，推進器會重新審查。regress 相關 unittest OK、doc-refs 334、bash_lint OK。
+- **第 10 點＋同線不穩定判定**：已派背景開 `pr/regress-same-line`：(a) 找不到正式版報告時，基準優先取同線前一份報告（v0.8.0-rc.20 應比 v0.8.0-rc.18）；(b) 驗收改看適用本線的最新判定；(c) 不穩定只看同線最近 N 份，不足 2 份照舊算新失敗。附真實資料驗證。
+- #666 合入後我會通知 rel-triage 登錄 D-028、SA-107、SA-173（只限 v0.8.0-rc.20）。
