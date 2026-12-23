@@ -10,6 +10,7 @@
 use super::AgenticLoop;
 use oh_my_moda_config::permission_prompts::NONE_DENIED_MESSAGE;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
+use oh_my_moda_hooks::hook::tool_input::{from_claude_input, to_claude_input};
 use serde_json::{json, Value};
 use std::io::{IsTerminal, Write};
 
@@ -110,13 +111,19 @@ impl AgenticLoop {
         let Some(mcp) = &self.mcp else {
             return fail("MCP is not available in this session".to_string());
         };
+        // D-183：與 PreToolUse hook 共用同一份欄位轉換。
+        let cwd = std::env::current_dir().unwrap_or_default();
         let args = json!({
             "tool_name": oh_my_moda_hooks::claude_tool_name(tool_name),
-            "input": tool_args,
+            "input": to_claude_input(tool_name, tool_args, &cwd),
             "tool_use_id": tool_use_id,
         });
         match mcp.call_by_full_name(prompt_tool, args).await {
-            Ok(result) => parse_prompt_tool_result(prompt_tool, &result),
+            Ok(result) => match parse_prompt_tool_result(prompt_tool, &result) {
+                PromptAnswer::Allow(Some(updated)) => from_claude_input(tool_name, tool_args, updated, &cwd)
+                    .map_or_else(fail, |args| PromptAnswer::Allow(Some(args))),
+                answer => answer,
+            },
             Err(e) => fail(format!("{e:#}")),
         }
     }
