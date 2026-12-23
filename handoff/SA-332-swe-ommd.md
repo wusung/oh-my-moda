@@ -476,3 +476,24 @@ async fn non_streaming_limit_covers_the_body() {
 ## Reply
 
 REPLY-PENDING
+
+## 接續 1（OMMD-WATCH，2026-12-23）
+步驟 1～6 已完成並核對正確，**不要重做，也不要重讀那些檔案**。上一個 session 因多次讀取整份 `usage.md` 用盡 context。只做下面幾步：
+
+1. Read `/home/ubuntu/Workspace/oh-my-moda-wt/SA-332-swe-ommd/docs/usage.md`，**必須帶 `offset` 2420、`limit` 25**，不可讀整份。
+2. Edit 同一檔：`old_string` 為 `| 讀取逾時 | 120 秒 | 兩次收到資料之間的閒置上限（非總時長） | `OMMD_MODEL_READ_TIMEOUT_SECS` |` 這一整行，`new_string` 為原行加上下一行：
+```markdown
+| 等待回應標頭（v0.11.0 起，SA-332） | 同讀取逾時 | 每次嘗試等待回應標頭的上限（毫秒）；`/chat/completions` 為整個回應的上限 | `API_TIMEOUT_MS` |
+```
+3. Edit 同一檔：`- 環境變數為空、0 或非數字時沿用預設值。` 換成：
+```markdown
+- `OMMD_MODEL_*` 環境變數為空、0 或非數字時沿用預設值。
+- 設定 `API_TIMEOUT_MS` 後，等待標頭只看這個值，不受讀取逾時限制；收到標頭後的串流仍由讀取逾時控制。`0` 表示不限制等待標頭的時間，但 `/chat/completions` 仍有 300 秒上限。負數或非數字視為未設，並警告一次。
+- 未設 `API_TIMEOUT_MS` 時為 120 秒，與 Claude Code 的 600 秒不同。
+```
+4. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-332-swe-ommd diff docs/usage.md`（只有上面兩處）。
+5. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-332-swe-ommd add oh-my-moda/crates docs/usage.md`，再 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-332-swe-ommd commit -m 'SA-332: 支援 API_TIMEOUT_MS（REQ-303 B 節；試跑）'`。不 amend、不 push、不跑 cargo、不執行 ommd。
+6. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-332-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-332-swe-ommd show --stat HEAD`（15 個檔）。
+7. 用 Edit 把本檔最後一行換成 commit hash、步驟 6 的原始輸出與未完成事項。只印在對話裡不算完成。
+
+REPLY-PENDING-CONT1
