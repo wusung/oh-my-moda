@@ -23,7 +23,7 @@ async fn pre_tool(hook: Value, input: Value) -> PreToolUseOutcome {
 fn denial(outcome: PreToolUseOutcome) -> String {
     match outcome.decision {
         PreToolUseDecision::Deny(reason) => reason,
-        PreToolUseDecision::Allow => panic!("應擋下：{:?}", outcome.failures),
+        other => panic!("應擋下，實得 {other:?}：{:?}", outcome.failures),
     }
 }
 
@@ -66,7 +66,7 @@ async fn unstartable_hooks_fail_and_honor_on_failure() {
     ];
     for (mut hook, detail) in cases {
         let outcome = pre_tool(hook.clone(), json!({})).await;
-        assert_eq!(outcome.decision, PreToolUseDecision::Allow, "{hook}");
+        assert_eq!(outcome.decision, PreToolUseDecision::Unset, "{hook}");
         assert_eq!(outcome.failures.len(), 1, "{hook}");
         assert!(outcome.failures[0].contains(detail), "{:?}", outcome.failures);
         hook["onFailure"] = json!("block");

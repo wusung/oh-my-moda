@@ -566,6 +566,7 @@ impl Agent {
             system_parts.push(claude_md.clone());
         }
         system_parts.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
+        system_parts.extend(self.mcp_instructions()); // REQ-314
         let env_block = crate::environment_injection::render(
             &crate::environment_injection::capture_environment(),
         );
