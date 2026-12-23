@@ -991,3 +991,16 @@
 - **唯一剩下的切分支條件：** `~/.ommd/settings.json`、`~/.claude/settings.json` 的 PreToolUse 防護 hook 設 `onFailure: "block"`，目前兩檔都是 0／4。使用者核可後由 coordinator 修改，rel-pm 隔 1 分鐘以上複查，再重跑兩線預覽並補標記。
 - **預覽（23:20）：** v0.11.0 共 77 項、picks=0、reverts=0；v0.10.0 picks=0。
 - **正式版仍缺：** D-225 → D-194、D-200；其餘條件見上面清單。
+
+**更新（rel-pm，2026-12-23 23:39 核對，main@931d31fca）：D-177（PR #730，06c3dc655）、D-156（PR #648，931d31fca）已合入；切分支仍只剩 hook 設定遷移，維持暫停，不補標記。**
+
+- **範圍：** 預覽列 79 項，新增 D-177、D-156，計畫排除 SA-303。兩線都是 picks=0、reverts=0。
+- **切分支條件：** 只剩 hook 設定遷移，兩檔仍是 0／4，等使用者核可。D-177 會把內容相同的 hook 去重，所以兩檔必須改成相同內容，否則同一個防護 hook 會執行兩次。
+- **rc.1 changelog 必寫（D-177，行為變更），取代先前依合入狀態的兩種寫法，不再列已知限制：**
+  - 已設 `disableAllHooks: true` 的使用者，升級後 hook 會真的停止執行，包括把關用的 PreToolUse hook。仍需要把關時，請先移除這個鍵。
+  - managed、使用者、專案、local 與 `--settings` 的 hooks 改為合併，全部執行；v0.10.0 只執行 managed 的。managed 的 `allowManagedHooksOnly` 生效。
+  - 專案設定檔也能停用使用者自己的 hook。在不可信的 repo 執行 `-p` 時，請加 `--setting-sources user`。
+  - 值不是布林時：managed 的這兩個鍵會讓啟動失敗；其他設定檔的 `disableAllHooks` 會警告，且該檔的 hooks 不載入，細節指向 usage.md「各層 hook 的合併與停用」。
+- **rc.1 changelog（D-156）：** 修正 `ommd -p` 連按兩次 Ctrl+C 時，偶爾不以 SIGINT 結束。
+- **正式版仍缺：** D-225（修正輪）→ D-194；D-200（解衝突中）。
+- **v0.10.0：** tag 還沒打。`--promote-check` 由 11 項增為 13 項：PR #705 讓回移任務也進門檻，新增 D-164、D-165，判定都早於 rc.6 部署，須在 rc.6 上重新判定。

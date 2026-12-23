@@ -3,3 +3,10 @@
 SA-089 未隔離 HOME，第 42 行 purge --all -y 清掉使用者 ~/.claude.json（handoff/INCIDENT-claude-json-purge-lead.md；修正單 handoff/INCIDENT-purge-home-isolation-qa.md）
 # 長期略過（不是等修好就刪）：SA-305。v0.11.0 起每條線最後一個 rc 部署後、promote 前由 qa 單獨執行，結果寫 docs/acceptance/SA-305.md（lead 2026-12-23，handoff/SA-305-acceptance-scripts-qa.md）。
 SA-305 真實模型測試，正常也要十幾分鐘，超過單支 300 秒上限；由 qa 在正式版前單獨執行（長期略過）
+# 作廢／Rejected 的任務（長期略過；依 docs/requirements/backlog.md 狀態欄，2026-12-23 核對，handoff/REGRESS-c840e208b-scripts-qa.md）。任務恢復時由 qa 刪掉該行並先核對腳本。
+SA-085 任務作廢（PM 2026-12-20：併入 SA-065，驗收以 SA-065 為準）
+SA-207 任務作廢（PM 2026-12-20：併入 SA-103）
+SA-214 任務作廢（PM 2026-12-20：併入 SA-197，驗收以 SA-197 為準）
+SA-240 任務 Rejected（冒用品牌，不實作）
+SA-060-swe-ommd-handoff-location-defect 任務作廢（PM 2026-12-20：併入 D-034）
+SA-204 任務作廢（backlog SA-204 列）

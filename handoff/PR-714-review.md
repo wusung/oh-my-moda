@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-714-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 04a09ab9a0ce404e5c8c93feba8d34809856dcc4
+**Review：** FAIL
+- .claude/skills/oh-my-moda-workflow/reference/roles.md｜實作缺陷｜搶佔規則改了但規則正本沒有同步。lib-roles.sh 規則 3e 註解寫明正本是 roles.md lead 一節「出版阻斷單搶佔 swe 名額」（第 62 行），該節規定出版阻斷單「不得因名額已滿而等待」，且「不得搶佔」只列出版阻斷單與已交合併單的 swe。本 PR 新增第三種不搶佔對象（開放線正式版條件，swe_slots 第 7 欄 2）；名額全被這類任務佔滿時，blocker_idle_msg 會要 lead 等「名額一釋出立即派」，與正本直接衝突，而訊息本身又引用該節。backlog 目前已有多項任務標為 v0.11.0 正式版條件、功能 swe 上限為 2，這個情況容易發生。請在該節補上這個例外，並寫明名額全為正式版條件任務時如何處理（等待，或由 lead 裁決）。
+- scripts/py/review_prio.py｜實作缺陷｜第 25 行另有一份相同的 BLOCKER_REF_RE，docstring（第 12 行）註明「同 lib-roles.sh BLOCKER_REF_RE，規則 3e 的出版阻斷單辨識」。本 PR 刪除 lib-roles.sh 的該變數、改以 blocker_ref.py 為正本，但沒有改這份，註解因此指向不存在的變數，兩邊判定也不再一致：派給 swe 且寫「不擋出版」的單，規則 3e 不算出版阻斷，審查佇列（規則 10b-pr）仍算擋出版而讓它的 PR 插隊；automation.md 規則 10b-pr 所寫「規則 3e 的出版阻斷字樣」也不再成立。請改為 import blocker_ref 的 refs_blocker，並在 test_review_next.py 補否定寫法案例。
+
+其餘核對結果：否定片語先刪除再比對、肯定與否定並存仍命中、正式版條件的否定與已出版判定、preempt_pick 只選第 7 欄 0，邏輯與 commit 宣稱一致；automation.md 規則 3e 與 scripts.md 已同步。未發現繞過防護、憑證外洩、無關改動或備份檔。本審查只讀，沒有執行測試。
