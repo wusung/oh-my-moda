@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use crate::prompt_text::visible_inline;
+
 const ELLIPSIS_UTF8: &str = "…";
 const ELLIPSIS_ASCII: &str = "...";
 const SPINNER_UTF8: &[char] = &['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
@@ -59,14 +61,7 @@ fn utf8_locale() -> bool {
 /// DEL, C1 controls, and bidirectional/invisible characters with U+FFFD.
 fn sanitize_for_terminal(s: &str) -> String {
     s.chars()
-        .map(|c| match c {
-            '\n' | '\t' => c,
-            c if (c as u32) < 0x20 => '\u{FFFD}', // Control characters except \n, \t
-            c if (0x7f..=0x9f).contains(&(c as u32)) => '\u{FFFD}', // DEL + C1 controls
-            '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
-                | '\u{2028}' | '\u{2029}' | '\u{feff}' => '\u{FFFD}', // Bidi/invisible
-            _ => c,
-        })
+        .map(|c| if crate::prompt_text::is_terminal_control(c) { '\u{FFFD}' } else { c })
         .collect()
 }
 
@@ -78,13 +73,16 @@ fn tint(code: &str, s: &str) -> String {
     }
 }
 
-/// Terminal column count via ioctl(TIOCGWINSZ) on unix; fallbacks: `COLUMNS`, then 80.
-fn terminal_width() -> usize {
+/// Terminal column count via ioctl(TIOCGWINSZ) on unix (stdout, then stderr, where some
+/// prompts are shown); fallbacks: `COLUMNS`, then 80.
+pub(crate) fn terminal_width() -> usize {
     #[cfg(unix)]
-    unsafe {
-        let mut ws: libc::winsize = std::mem::zeroed();
-        if libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut ws) == 0 && ws.ws_col > 0 {
-            return ws.ws_col as usize;
+    for fd in [libc::STDOUT_FILENO, libc::STDERR_FILENO] {
+        unsafe {
+            let mut ws: libc::winsize = std::mem::zeroed();
+            if libc::ioctl(fd, libc::TIOCGWINSZ, &mut ws) == 0 && ws.ws_col > 0 {
+                return ws.ws_col as usize;
+            }
         }
     }
     if let Ok(v) = std::env::var("COLUMNS") {
@@ -181,6 +179,7 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
             .get("command")
             .and_then(Value::as_str)
             .map(first_command_line),
+        // `fs` 已移除（D-182），舊會話仍可能含它的呼叫。
         "write" | "edit" | "read" | "fs" => str_arg("path"),
         "grep" | "glob" => str_arg("pattern").or_else(|| str_arg("query")),
         "webfetch" => str_arg("url"),
@@ -204,7 +203,8 @@ pub(crate) fn render_tool_call(tool_name: &str, args: &Value) {
     }
     let bullet = if cached_utf8_locale() { "●" } else { "*" };
     let name = display_name(tool_name);
-    let sanitized_name = sanitize_for_terminal(&name);
+    // 名稱與參數來自模型：控制與隱形字元的顯示與核准提示一致（D-181）。
+    let sanitized_name = visible_inline(&name);
     // Cap tool name length to 64 chars (security I-2)
     let name_display = if sanitized_name.chars().count() > 64 {
         let mut chars = sanitized_name.chars();
@@ -216,9 +216,7 @@ pub(crate) fn render_tool_call(tool_name: &str, args: &Value) {
     match tool_summary(tool_name, args) {
         Some(s) => {
             let limit = summary_limit();
-            let mut summary = s.clone();
-            summary = sanitize_for_terminal(&summary);
-            println!("{bullet} {name_display}({})", truncate_chars(&summary, limit));
+            println!("{bullet} {name_display}({})", truncate_chars(&visible_inline(&s), limit));
         }
         None => println!("{bullet} {name_display}"),
     }
@@ -357,6 +355,7 @@ pub(crate) fn render_assistant_text(text: &str) {
     if !interactive_tty() {
         return;
     }
+    let text = crate::terminal_text::for_stdout(text); // D-181
     println!();
     println!("{}{text}", tint("36", &format!("{} ", bullet_glyph())));
     println!();

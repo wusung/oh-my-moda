@@ -1,10 +1,6 @@
 use super::*;
 use std::process::Command as StdCommand;
-use std::sync::Mutex;
 use tempfile;
-
-/// 序列化所有涉及全局 cwd 變更的測試，避免多執行緒測試互相干擾。
-static CWD_LOCK: Mutex<()> = Mutex::new(());
 
 /// 進入指定目錄，離開作用域時恢復原 cwd（避免跨測試 cwd 污染）。
 struct DirGuard {
@@ -46,24 +42,10 @@ fn test_lexical_normalize() {
 }
 
 #[test]
-fn test_path_within() {
-    assert!(path_within(Path::new("/a/b/c"), Path::new("/a/b")));
-    assert!(!path_within(Path::new("/a/b2/c"), Path::new("/a/b")));
-}
-
-#[test]
 fn test_is_write_tool() {
     assert!(is_write_tool("write", &serde_json::json!({})));
     assert!(is_write_tool("edit", &serde_json::json!({})));
     assert!(!is_write_tool("read", &serde_json::json!({})));
-    assert!(is_write_tool(
-        "fs",
-        &serde_json::json!({"operation": "write"})
-    ));
-    assert!(!is_write_tool(
-        "fs",
-        &serde_json::json!({"operation": "read"})
-    ));
 }
 
 #[test]
@@ -114,7 +96,7 @@ fn linked_worktree_fixture() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf, P
 /// D-032：一般 git repo（主 working tree）無 state 檔時，cwd fallback 回傳 None，不施加隔離。
 #[test]
 fn test_cwd_fallback_plain_repo_is_none() {
-    let _lock = CWD_LOCK.lock().unwrap();
+    let _lock = crate::tool::test_cwd::lock();
     let (_tmp, repo, _a, _b, outside) = linked_worktree_fixture();
     let _guard = DirGuard::enter(&repo);
     assert_eq!(current_worktree_root(), None);
@@ -125,7 +107,7 @@ fn test_cwd_fallback_plain_repo_is_none() {
 /// D-032／FR-189-04/09：cwd 在 linked worktree 時，fallback 回傳該 worktree 根。
 #[test]
 fn test_cwd_fallback_linked_worktree_root() {
-    let _lock = CWD_LOCK.lock().unwrap();
+    let _lock = crate::tool::test_cwd::lock();
     let (_tmp, _repo, wt_a, _b, _o) = linked_worktree_fixture();
     let sub = wt_a.join("sub");
     fs::create_dir_all(&sub).unwrap();
@@ -136,7 +118,7 @@ fn test_cwd_fallback_linked_worktree_root() {
 /// D-028／D-032：cwd 在 wtA，寫入 wtB 被拒（Write 與 Bash 重導向），寫入 wtA 允許。
 #[test]
 fn test_linked_worktree_cross_write_denied() {
-    let _lock = CWD_LOCK.lock().unwrap();
+    let _lock = crate::tool::test_cwd::lock();
     let (_tmp, _repo, wt_a, wt_b, _o) = linked_worktree_fixture();
     let _guard = DirGuard::enter(&wt_a);
     let s = Settings::default();
@@ -153,7 +135,7 @@ fn test_linked_worktree_cross_write_denied() {
 /// D-034：cwd=wtA 寫主 working tree（含 handoff/ 新檔）與 /tmp 允許，回到一般權限流程。
 #[test]
 fn test_write_main_tree_and_tmp_allowed() {
-    let _lock = CWD_LOCK.lock().unwrap();
+    let _lock = crate::tool::test_cwd::lock();
     let (_tmp, repo, wt_a, _b, outside) = linked_worktree_fixture();
     let _guard = DirGuard::enter(&wt_a);
     let s = Settings::default();
@@ -168,7 +150,7 @@ fn test_write_main_tree_and_tmp_allowed() {
 /// D-034：`wtA/../wtB/x` 與 wtA 內指向 wtB 的 symlink 仍被拒。
 #[test]
 fn test_cross_write_bypass_denied() {
-    let _lock = CWD_LOCK.lock().unwrap();
+    let _lock = crate::tool::test_cwd::lock();
     let (_tmp, _repo, wt_a, wt_b, _o) = linked_worktree_fixture();
     let _guard = DirGuard::enter(&wt_a);
     let s = Settings::default();
@@ -184,7 +166,7 @@ fn test_cross_write_bypass_denied() {
 /// D-032：讀取 worktree／repo 外檔案不因 worktree 隔離被拒（linked worktree 與一般 repo 皆然）。
 #[test]
 fn test_read_outside_not_denied() {
-    let _lock = CWD_LOCK.lock().unwrap();
+    let _lock = crate::tool::test_cwd::lock();
     let (_tmp, repo, wt_a, wt_b, outside) = linked_worktree_fixture();
     let s = Settings::default();
     let read = |p: &Path| serde_json::json!({"path": p.to_str().unwrap()});
@@ -200,7 +182,7 @@ fn test_read_outside_not_denied() {
 /// 寫入 state 檔後，current_worktree_root 應優先回傳 state 記錄的 worktree 根。
 #[test]
 fn test_write_state_then_current_worktree_root() {
-    let _lock = CWD_LOCK.lock().unwrap();
+    let _lock = crate::tool::test_cwd::lock();
     let repo = tempfile::tempdir().unwrap();
     init_git_repo(&repo);
 

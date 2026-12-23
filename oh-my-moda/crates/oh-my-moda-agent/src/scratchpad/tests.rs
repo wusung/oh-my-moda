@@ -67,6 +67,39 @@ fn scratchpad_creates_ommd_uid_layer_with_700() {
     assert_eq!(mode & 0o777, 0o700, "ommd-<uid> 權限應為 0700");
 }
 
+/// AC-197-07／FR-197-09：路徑上任何一層是符號連結（含懸空）或一般檔案 → 停用，且不在連結目標內建立東西。
+#[cfg(unix)]
+#[test]
+fn scratchpad_disabled_when_any_level_is_a_symlink_or_file() {
+    for level in ["tree", "tree/p", "tree/p/sid", "tree/p/sid/scratchpad"] {
+        for kind in ["dir", "dangling", "file"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (victim, at) = (tmp.path().join("victim"), tmp.path().join(level));
+            std::fs::create_dir(&victim).unwrap();
+            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+            match kind {
+                "file" => std::fs::write(&at, "x").unwrap(),
+                "dir" => std::os::unix::fs::symlink(&victim, &at).unwrap(),
+                _ => std::os::unix::fs::symlink(victim.join("none"), &at).unwrap(),
+            }
+            let got = create_tree(&tmp.path().join("tree"), "p", "sid");
+            assert!(got.is_err(), "{level} {kind}: {got:?}");
+            assert_eq!(std::fs::read_dir(&victim).unwrap().count(), 0, "{level} {kind}");
+        }
+    }
+}
+
+/// 既有目錄沿用（同一 session 續接），內容不變。
+#[test]
+fn scratchpad_reuses_existing_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tree = tmp.path().join("root/tree");
+    let dir = create_tree(&tree, "p", "sid").unwrap();
+    std::fs::write(dir.join("k"), "x").unwrap();
+    assert_eq!(create_tree(&tree, "p", "sid").unwrap(), dir);
+    assert!(dir.join("k").exists());
+}
+
 #[test]
 fn scratchpad_slug_replaces_non_alphanumeric() {
     let slug = slugify(&PathBuf::from("/tmp/my project-1.0"));
@@ -164,7 +197,7 @@ fn scratchpad_exempts_only_file_tools() {
         assert!(!pad.exempts("bash", json!({"command": command})), "{command}");
     }
     assert!(!pad.exempts("bash", json!({"command": format!("{dir}/draft.txt")})));
-    for tool in ["bash", "grep", "glob", "fs", "mcp", "Write", "unknown"] {
+    for tool in ["bash", "grep", "glob", "mcp", "Write", "unknown"] {
         let args = json!({"operation": "write", "path": pad.dir.join("draft.txt")});
         assert!(!pad.exempts(tool, args), "{tool}");
     }

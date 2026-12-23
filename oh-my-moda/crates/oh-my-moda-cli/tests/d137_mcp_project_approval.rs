@@ -37,6 +37,8 @@ impl Sandbox {
         for dir in ["home", "memory", "proj/.claude"] {
             std::fs::create_dir_all(sb.root.path().join(dir)).unwrap();
         }
+        // 指定的 managed 檔不存在時所有工具呼叫都被拒絕，「不得執行」的斷言會失去意義。
+        write_json(&sb.root.path().join("managed.json"), &json!({}));
         sb.write_mcp_json(&sb.proj());
         sb
     }
@@ -75,6 +77,7 @@ impl Sandbox {
             .env("OMMD_MANAGED_SETTINGS_FILE", self.root.path().join("managed.json"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("OMMD_MODEL", "moda")
+            .env("OMMD_TRUST_WORKSPACE", "1") // 已受信任的資料夾，專案檔仍不能核准
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", self.port))
             .stdin(Stdio::null())
             .args(args);

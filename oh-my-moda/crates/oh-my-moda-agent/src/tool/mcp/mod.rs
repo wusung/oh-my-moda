@@ -76,6 +76,12 @@ impl McpSession {
         })
     }
 
+    /// One line per server whose configuration refers to unset variables (REQ-299).
+    pub fn missing_variable_warnings(&self) -> Vec<String> {
+        let servers = self.config.servers.iter();
+        servers.filter_map(|(name, s)| s.expanded().missing_warning(name, s.origin())).collect()
+    }
+
     /// Whether restricted mode permits calling `tool` (its original name).
     fn command_allowed(&self, server: &str, tool: &str) -> bool {
         let allowed = self.config.get(server).map(|entry| entry.allowed_commands.as_slice()).unwrap_or_default();

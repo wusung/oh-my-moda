@@ -228,7 +228,8 @@ pub struct AnthropicModel {
 }
 
 /// 每次請求呼叫的金鑰解析器（回傳機密值，呼叫端不得記錄）。
-pub type KeyResolver = std::sync::Arc<dyn Fn() -> Option<String> + Send + Sync>;
+/// `Ok(None)`＝沒有金鑰；`Err`＝不得送出（D-113：未信任專案指定的 endpoint）。
+pub type KeyResolver = std::sync::Arc<dyn Fn() -> anyhow::Result<Option<String>> + Send + Sync>;
 
 impl AnthropicModel {
     /// Create a new AnthropicModel.
@@ -265,6 +266,7 @@ impl AnthropicModel {
     }
 
     /// REQ-221：以解析器取代固定金鑰（`api_key` 為 `None` 時使用；每次請求重新呼叫）。
+    /// 設定解析器後不再自行讀環境變數，否則會繞過解析器的拒絕（D-113）。
     pub fn with_key_resolver(mut self, resolver: KeyResolver) -> Self {
         self.key_resolver = Some(resolver);
         self
@@ -333,7 +335,7 @@ impl AnthropicModel {
     /// Same base URL and credentials as the chat endpoint. Error messages
     /// carry the host only, never credentials.
     pub async fn list_models(&self) -> Result<Vec<String>, anyhow::Error> {
-        let api_key = self.get_api_key().ok_or_else(|| self.missing_key_error())?;
+        let api_key = self.get_api_key()?;
         let url = self.models_url();
         let host = self.host();
         let response = timeout(
@@ -379,15 +381,19 @@ impl AnthropicModel {
         }
     }
 
-    fn get_api_key(&self) -> Option<String> {
-        self.api_key
-            .clone()
-            .or_else(|| self.key_resolver.as_ref().and_then(|f| f()))
-            .or_else(|| {
-                std::env::var("OMMD_AUTH_TOKEN")
-                    .ok()
-                    .filter(|v| !v.is_empty())
-            })
+    fn get_api_key(&self) -> Result<String, anyhow::Error> {
+        let key = match (&self.api_key, &self.key_resolver) {
+            (Some(key), _) => Some(key.clone()),
+            (None, Some(resolve)) => resolve()?,
+            (None, None) => Self::env_api_key(),
+        };
+        key.ok_or_else(|| self.missing_key_error())
+    }
+
+    fn env_api_key() -> Option<String> {
+        std::env::var("OMMD_AUTH_TOKEN")
+            .ok()
+            .filter(|v| !v.is_empty())
             .or_else(|| std::env::var("OMMD_API_KEY").ok().filter(|v| !v.is_empty()))
             .or_else(|| legacy_env("ANTHROPIC_AUTH_TOKEN"))
             .or_else(|| legacy_env("ANTHROPIC_API_KEY"))
@@ -432,7 +438,7 @@ impl Model for AnthropicModel {
         tools: Option<Vec<Value>>,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<Generation, anyhow::Error> {
-        let api_key = self.get_api_key().ok_or_else(|| self.missing_key_error())?;
+        let api_key = self.get_api_key()?;
 
         let max_tokens = match self.fixed_max_tokens {
             Some(default) => fixed_default_max_tokens(default),
@@ -491,6 +497,11 @@ impl Model for AnthropicModel {
 
     fn endpoint(&self) -> Option<&str> {
         Some(&self.endpoint)
+    }
+
+    async fn context_window(&self) -> Option<u32> {
+        let key = self.get_api_key().ok()?; // endpoint 未受信任時不送請求（D-113），由主請求回報
+        crate::model_limits::limits_for(&self.client, &self.endpoint, Some(&key), &self.model).await.context_window
     }
 }
 

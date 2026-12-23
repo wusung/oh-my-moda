@@ -29,8 +29,19 @@ fn first_user_file_wins_and_scalars_are_accepted() {
     assert_eq!(e.expand_rule("${D094_NONE}/${D094_B}"), "8443/true");
 }
 
+/// REQ-299 C50、C51：未設的變數保留原文；空字串算已設定，不用預設值。
 #[test]
-fn server_values_ignore_settings_env_and_unclosed_is_literal() {
-    assert_eq!(expand_server("a${D094_NONE}b${D094_NONE:-d}"), "abd");
-    assert_eq!(expand_server("x${D094_NONE"), "x${D094_NONE");
+fn unset_is_literal_and_empty_counts_as_set() {
+    let e = env(&[("managed", json!({"D094_EMPTY": ""}))]);
+    assert_eq!(e.expand_rule("a${D094_NONE}b${D094_NONE:-d}"), "a${D094_NONE}bd");
+    assert_eq!(e.expand_rule("a${D094_EMPTY:-d}"), "a");
+    assert_eq!(e.expand_rule("x${D094_NONE"), "x${D094_NONE");
+}
+
+/// REQ-299 C53、C54：憑證類變數在 `serverUrl` 比對實際值與空值，在 `serverCommand` 只用實際值。
+#[test]
+fn credentials_in_url_rules_match_both_values() {
+    let e = env(&[("managed", json!({"VAULT_TOKEN": "v"}))]);
+    assert_eq!(e.expand_url_rule("h/${VAULT_TOKEN}"), ["h/v", "h/"]);
+    assert_eq!(e.expand_rule("${VAULT_TOKEN}"), "v");
 }

@@ -5,6 +5,7 @@
 //! partial／stream 事件不受影響（NFR-124-03）。
 //! `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR` 為真時退回原行為（FR-124-02）。
 
+use oh_my_moda_agent::terminal_text::for_stdout;
 use oh_my_moda_agent::unchecked_action;
 use serde_json::Value;
 use std::io::{self, Write};
@@ -20,10 +21,10 @@ pub(super) fn finish(output_format: &str, answer: &str, make_result: &dyn Fn(boo
         }
         ("json" | "stream-json", None) => println!("{}", make_result(false, "success", answer)),
         (_, Some(action)) => {
-            println!("{answer}");
+            println!("{}", for_stdout(answer));
             eprintln!("ommd: {}", action.message());
         }
-        (_, None) => println!("{answer}"),
+        (_, None) => println!("{}", for_stdout(answer)),
     }
     let _ = io::stdout().flush();
     std::process::exit(if failure.is_some() { 1 } else { 0 });

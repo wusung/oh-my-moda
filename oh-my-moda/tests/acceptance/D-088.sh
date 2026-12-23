@@ -2,9 +2,11 @@
 # 驗收腳本 D-088（defect；依據 /home/ubuntu/Workspace/oh-my-moda/handoff/D-088-swe-20262122.md Acceptance Criteria
 #   ＋REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-276-code-review-command.md AC-276-13、AC-276-14）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。stub 把審查請求扣住（/code-review 30 秒依 AC-276-13、-p 10 秒依 AC-276-14），其他請求立即回應並記錄時間；互動＝tmux 120x40。四情境同時跑，約 45 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for c in python3 git tmux; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 unset TMUX SSL_CERT_FILE SSL_CERT_DIR HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
 export HOME="$SB/D-088-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-D-088-$$"; mkdir -p "$ROOT" || exit 2

@@ -1,4 +1,4 @@
-use crate::tool::Tool;
+use crate::tool::{AccessKind, FileUse, Tool};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
@@ -39,6 +39,10 @@ impl Tool for WriteTool {
             },
             "required": ["path", "content"]
         })
+    }
+
+    fn file_use(&self, args: &Value) -> FileUse {
+        FileUse::path(AccessKind::Write, "path", args)
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {

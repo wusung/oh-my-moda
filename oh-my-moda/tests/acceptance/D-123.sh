@@ -7,6 +7,7 @@
 # 目前版本不是受測版的情境：把沙盒副本內嵌的版號字串改成等長的另一個版號，其餘位元組不動；另以未修改的副本測同一規則。
 #   正式版 X.Y.Z 沒有等長寫法，用 X.Y.Z+rc.N（build metadata 不影響比較）；rc 序號位數較少時主版號前補 1，例如 0.8.0-rc.17 用 10.8.0-rc.9 對 10.8.0-rc.10。
 # 各情境有自己的副本，同時跑；最慢的是「停止送資料 30 秒」，全程約 40 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; SRC=$(command -v "$BIN") || exit 2; SRC=$(readlink -f "$SRC"); cd "$SB" || exit 2
 for c in python3 strace; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\|XDG\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
@@ -15,6 +16,7 @@ ROOT=$(mktemp -d "$SB/acc-d123-XXXXXX") || exit 2
 cat > "$ROOT/t.py" <<'PY'
 import hashlib, http.server, json, os, re, shutil, signal, socket, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
+sys.dont_write_bytecode = True; sys.path.insert(0, "/home/ubuntu/Workspace/oh-my-moda/scripts/py"); import ommd_version as OV   # --version 兩種格式的共用解析規則（完全比對）
 ROOT, SRC, REAL = sys.argv[1:4]; FAIL = []; HITS = {}; PLAN = {}
 def sha(p):
     try: return hashlib.sha256(open(p, "rb").read()).hexdigest()
@@ -24,7 +26,7 @@ def check(i, cond, msg):
     print("%s %s %s" % ("PASS" if cond else "FAIL", i, one(msg, 900)), flush=True)
     if not cond: FAIL.append(i)
 def info(i, s): print("INFO %s %s" % (i, one(s, 900)), flush=True)
-def binary(v): return ("#!/bin/sh\necho 'oh-my-moda-cli %s'\n" % v).encode() + b"#" * 4096
+def binary(v): return ("#!/bin/sh\necho '%s'\n" % OV.like(VER, v)).encode() + b"#" * 4096
 class H(http.server.BaseHTTPRequestHandler):
     """/<tag>/latest 與 /<tag>/bin；行為由 PLAN[tag] 決定"""
     def log_message(self, *a): pass
@@ -56,8 +58,10 @@ class Srv(http.server.ThreadingHTTPServer):
 S = Srv(("127.0.0.1", 0), H); threading.Thread(target=S.serve_forever, daemon=True).start()
 BASE = "http://127.0.0.1:%d" % S.server_address[1]
 SRC0, REAL0 = sha(SRC), sha(REAL)
-VER = subprocess.run(["timeout", "30", SRC, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env={"HOME": ROOT, "PATH": "/usr/bin:/bin"}).stdout.decode().strip()
-CUR = VER.split()[-1]
+VER = subprocess.run(["timeout", "30", SRC, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env={"HOME": ROOT, "PATH": "/usr/bin:/bin"}).stdout.decode("utf-8", "replace")
+CUR = OV.parse(VER)
+if CUR is None: check("version", False, "--version 不是「oh-my-moda-cli <版號>」或「<版號> (oh my jet)」：%r" % VER); sys.exit(1)
+VER = VER.strip()
 print("  ROOT=%s；來源 %s（%s）；sha256 %s；~/.cargo/bin/ommd %s" % (ROOT, SRC, VER, SRC0[:16], REAL0[:16]), flush=True)
 os.makedirs(ROOT + "/tools"); os.makedirs(ROOT + "/pm")
 for t in ("sh", "env"): os.symlink(shutil.which(t), ROOT + "/tools/" + t)
@@ -73,18 +77,20 @@ class Copy:
         with open(s.exe, "wb") as f: f.write(data)
         os.chmod(s.exe, mode); s.h0 = sha(s.exe); s.st0 = os.stat(s.exe); s.cur = cur or CUR; PLAN[tag] = plan; HITS[tag] = []
         s.env = {"HOME": s.d + "/home", "XDG_CONFIG_HOME": s.d + "/home/.config", "XDG_DATA_HOME": s.d + "/home/.local/share", "XDG_CACHE_HOME": s.d + "/home/.cache",
-                 "PATH": ROOT + "/tools", "LANG": "C.UTF-8", "OMMD_MODEL": "stub-model", "PMLOG": s.d + "/pm.log", "BREWROOT": s.d + "/brewroot", "OMMD_UPDATE_ENDPOINT": "%s/%s/latest" % (BASE, tag)}
+                 "PATH": ROOT + "/tools", "LANG": "C.UTF-8", "OMMD_MODEL": "stub-model", "OMMD_TMPDIR": os.environ["OMMD_TMPDIR"], "PMLOG": s.d + "/pm.log", "BREWROOT": s.d + "/brewroot", "OMMD_UPDATE_ENDPOINT": "%s/%s/latest" % (BASE, tag)}
     def run(s, sub="update", trace=None, t=60):
         a = ["/usr/bin/timeout", str(t), s.exe, sub]
         if trace: a = ["/usr/bin/strace", "-f", "-qq", "-s", "300", "-e", "trace=" + trace, "-o", s.d + "/strace"] + a
         t0 = time.time(); p = subprocess.run(a, cwd=s.d, env=s.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         s.sec = time.time() - t0; s.rc = p.returncode; s.out = p.stdout.decode("utf-8", "replace"); s.err = p.stderr.decode("utf-8", "replace"); return s
-    def ver(s, p=None):
-        try: r = subprocess.run([p or s.exe, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=s.env, timeout=20); return one(r.stdout.decode("utf-8", "replace"), 80)
+    def raw(s, p=None):
+        try: r = subprocess.run([p or s.exe, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=s.env, timeout=20); return r.stdout.decode("utf-8", "replace")
         except OSError as e: return "無法執行：%s" % e
+    def ver(s, p=None): return one(s.raw(p), 80)
+    def at(s, v, p=None): w = OV.like(VER, v); return s.raw(p) in (w, w + "\n")   # 與受測執行檔同一格式、完全相等（v 可帶 +build，共用規則的 parse 不收）
     def ls(s): return sorted(os.listdir(s.dir))
-    def intact(s): return sha(s.exe) == s.h0 and s.ver() == "oh-my-moda-cli " + s.cur and s.ls() == ["ommd"]
-    def updated(s, v): return s.rc == 0 and s.ver() == "oh-my-moda-cli " + v and s.ls() == ["ommd", "ommd.prev"] and sha(s.exe + ".prev") == s.h0 and s.ver(s.exe + ".prev") == "oh-my-moda-cli " + s.cur
+    def intact(s): return sha(s.exe) == s.h0 and s.at(s.cur) and s.ls() == ["ommd"]
+    def updated(s, v): return s.rc == 0 and s.at(v) and s.ls() == ["ommd", "ommd.prev"] and sha(s.exe + ".prev") == s.h0 and s.at(s.cur, s.exe + ".prev")
     def desc(s): return "rc=%s、%.1f 秒；stdout「%s」；stderr「%s」；之後 --version「%s」；目錄 %s；發佈端請求 %s" % (s.rc, s.sec, one(s.out, 160), one(re.sub(r"\s*ommd update 下載中：[^\n]*", "", s.err), 260), s.ver(), s.ls(), HITS[s.tag])
 def trace(c): return open(c.d + "/strace", errors="replace").read().split("\n")
 def inet(c): return [l for l in trace(c) if re.search(r"AF_INET|sin6?_port", l)]
@@ -128,8 +134,14 @@ def ac06():
         check("AC-072-06-" + n, c.rc == 1 and CUR in c.err and "https://github.com/wusung/oh-my-moda/releases" in c.err and not HITS[c.tag] and not inet(c) and c.intact(), "%s：%s；strace -f trace=network：AF_INET／AF_INET6 %d 個、其他網路呼叫 %s" % ("未設定" if v is None else "空字串", c.desc(), len(inet(c)), [one(x, 80) for x in net][:3] or "無"))
 def plan07(cur):
     """由受測版號推算 AC-072-07 情境：(未修改的副本, 等長改寫)，每項為 (目前版本, 來源版本, 是否更新)"""
+    f = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", cur)
+    if f:   # 沒有 rc 的版號（main 的 CI 產物 0.1.0、正式版）：等長改寫放不下 rc 序號，rc 與正式版的先後由來源版本這一側驗
+        x, y, z = map(int, f.groups()); v = lambda *a: "%d.%d.%d" % a
+        real = [(None, w, 1) for w in (v(x, y, z + 1), v(x, y + 1, 0), v(x, y, z + 1) + "-rc.1", v(x + 1, 0, 0))] + [(None, w, 0) for w in [cur + "-rc.9", cur + "-rc.100"] + ([v(x, y - 1, 9)] if y else [])]
+        lo, hi = re.sub(r"\d$", "8", cur), re.sub(r"\d$", "9", cur); up = hi.rsplit(".", 1)[0] + ".%d" % (int(hi.rsplit(".", 1)[1]) + 1)
+        return real, [(lo, hi, 1), (hi, lo, 0), (hi, up, 1), (hi, up + "-rc.1", 1), (lo, hi + "-rc.1", 1), (lo, lo + "-rc.1", 0)]   # 9→10：以數字比較
     m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)-rc\.(\d+)", cur)
-    if not m or int(m[4]) < 1: raise ValueError("受測版號 %s 不是 X.Y.Z-rc.N（N≥1），無法推算 AC-072-07 情境" % cur)
+    if not m or int(m[4]) < 1: raise ValueError("受測版號 %s 不是 X.Y.Z 或 X.Y.Z-rc.N（N≥1），無法推算 AC-072-07 情境" % cur)
     x, y, z, n = map(int, m.groups()); rel = "%d.%d.%d" % (x, y, z); nxt = "%d.%d.%d" % (x, y, z + 1); rc = lambda k, b=rel: "%s-rc.%d" % (b, k)
     def base(k): return "1" * (len(str(n)) - len(str(k))) + rel   # rc.k 位數較少時補主版號，維持等長
     older = [rc(n - 1)] + ([rc(9)] if n > 10 else []) + (["%d.%d.0" % (x, y - 1)] if y else [])   # rc.9：序號須以數字比較
@@ -144,8 +156,8 @@ def ac07b():
     for a in plan07(CUR)[1]: cmpv(*a)
 def cmpv(cur, v, up):
     n = "%s→%s" % (cur or CUR, v); c = Copy("ac07-%s-%s" % (cur or "real", v), cur, v=v)
-    pre = c.ver(); c.run(); good = c.updated(v) if up else (c.rc == 0 and "已是最新" in c.out and c.intact() and HITS[c.tag] == ["latest"])
-    check("AC-072-07-%s%s" % (n, "" if cur else "（未修改的副本）"), good and pre == "oh-my-moda-cli " + c.cur, "預期%s：更新前「%s」；%s" % ("更新" if up else "不更新", pre, c.desc()))
+    pre, ok0 = c.ver(), c.at(c.cur); c.run(); good = c.updated(v) if up else (c.rc == 0 and "已是最新" in c.out and c.intact() and HITS[c.tag] == ["latest"])
+    check("AC-072-07-%s%s" % (n, "" if cur else "（未修改的副本）"), good and ok0, "預期%s：更新前「%s」；%s" % ("更新" if up else "不更新", pre, c.desc()))
 @case
 def ac08():
     for v in ("abc", "0.9", ""): bad("AC-072-08-%s" % (v or "空字串"), "ac08-" + (v or "empty"), "來源版本「%s」" % v, "版本", v=v)
@@ -183,7 +195,7 @@ def killed():   # NFR-072-02：下載中途被中斷
         e = time.time() + 10
         while time.time() < e and not [x for x in c.ls() if x != "ommd"]: time.sleep(.05)
         time.sleep(.5); mid = c.ls(); p.send_signal(sig); p.wait(10)
-        check("NFR-072-02-" + n, len(mid) == 2 and sha(c.exe) == c.h0 and c.ver() == "oh-my-moda-cli " + CUR, "下載中（目錄 %s）送 %s：結束 %s；舊檔不變且可執行「%s」" % (mid, n, p.returncode, c.ver()))
+        check("NFR-072-02-" + n, len(mid) == 2 and sha(c.exe) == c.h0 and c.at(CUR), "下載中（目錄 %s）送 %s：結束 %s；舊檔不變且可執行「%s」" % (mid, n, p.returncode, c.ver()))
         info("殘留-" + n, "中斷後目錄 %s" % c.ls())
 @case
 def url():
@@ -191,7 +203,8 @@ def url():
     eps = sorted({m.decode() for m in re.findall(rb"https?://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]*(?:latest|update|install)[A-Za-z0-9._/-]*", data)})
     docs = [e for e in eps if e.startswith("https://docs.rs/")]; eps = [e for e in eps if e not in docs]   # 相依套件錯誤訊息裡的說明文件網址
     check("URL-binary", not old and not eps, "執行檔內 oh-my-moda.dev 字串 %s；含 latest／update／install 的網址 %s；GitHub Releases 說明網址 %d 處（相依套件的 docs.rs 文件網址 %d 個不計）" % (old or "無", eps or "無", rel, len(docs)))
-with ThreadPoolExecutor(12) as ex: res = [(n, ex.submit(f)) for n, f in R.items()]
+with ThreadPoolExecutor(1) as ex: res = [("fr09q", ex.submit(R.pop("fr09q")))]   # 先單獨跑：由本行程內的發佈端計時，與其他情境並行時計時會被拖慢
+with ThreadPoolExecutor(12) as ex: res += [(n, ex.submit(f)) for n, f in R.items()]
 for n, f in res:
     if f.exception(): check("例外-" + n, False, repr(f.exception()))
 check("H", sha(SRC) == SRC0 and sha(REAL) == REAL0, "執行後雜湊：來源 %s、~/.cargo/bin/ommd %s（前後相同）" % (sha(SRC)[:16], sha(REAL)[:16]))

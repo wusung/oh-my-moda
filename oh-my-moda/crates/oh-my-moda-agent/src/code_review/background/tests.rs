@@ -6,7 +6,21 @@ fn note(result: Result<&str, &str>, secs: u64) -> Notification {
         command: "/code-review".into(),
         result: result.map(str::to_string).map_err(str::to_string),
         elapsed: Duration::from_secs(secs),
+        detached: false,
     }
+}
+
+/// D-124：切換對話時，已完成未取出與仍在執行的審查都標為 detached；之後開始的不受影響。
+#[test]
+fn detach_marks_ready_and_running_reviews_only() {
+    let reviews = BackgroundReviews::default();
+    reviews.lock().running = 3;
+    reviews.finish(note(Ok("ready"), 1), 0);
+    reviews.detach();
+    reviews.finish(note(Ok("running"), 1), 0);
+    reviews.finish(note(Ok("later"), 1), 1);
+    let marks: Vec<bool> = reviews.take_ready().iter().map(|n| n.detached).collect();
+    assert_eq!(marks, [true, true, false]);
 }
 
 #[test]

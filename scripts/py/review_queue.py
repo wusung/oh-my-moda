@@ -13,7 +13,7 @@ active(moving 結果, now)：動靜在 REVIEW_MAX_AGE（預設 2700 秒，同 re
 ci_done(p)：gh pr list 的 statusCheckRollup（work_audit 既有的同一次 gh 呼叫多取此欄，不逐 PR 查）非空且全部跑完
   （CheckRun status=COMPLETED；StatusContext state 不是 PENDING／EXPECTED）；欄位不存在（舊快取）→ False。
 position(ctx, rows, n)：(第幾位, 共幾張)：prq-scan 中純 `PR WAIT`（pr_pump.RE_WAIT）且目前 head 無判定、未被 review_stuck.gated 擋下的 PR，
-  依 .pump/review-wait-<n>-<head12> 的 mtime 排序（同 pr_pump worker「等最久者先審」）；n 不在其中 → None。
+  依 review_prio.order 排序（擋出版先審，同級依 .pump/review-wait-<n>-<head12> 的 mtime 等最久者先審；同 pr_pump worker）；n 不在其中 → None。
 """
 import os
 import re
@@ -21,6 +21,7 @@ import time
 
 import pr_lib as L
 import pr_pump as P
+import review_prio
 import review_stuck
 
 TAIL_BYTES = 256 * 1024
@@ -104,8 +105,8 @@ def waiting(ctx, rows, now):
             t = w.stat().st_mtime
         except OSError:
             t = now
-        out.append((t, int(n), n))
-    return [n for _, _, n in sorted(out)]
+        out.append((t, int(n), n, r[1]))
+    return [x[2] for x in review_prio.order(ctx, out, now)]
 
 
 def position(ctx, rows, n, now):

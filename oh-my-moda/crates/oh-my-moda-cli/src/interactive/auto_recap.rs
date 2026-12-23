@@ -126,6 +126,8 @@ pub(crate) enum WatchOutcome {
     Proceed,
     /// 重新聚焦且符合條件：顯示這一行 recap。
     Recap(String),
+    /// 沒有輸入，但要回到迴圈開頭（終端已放得下固定底部區）。
+    Wake,
     /// 使用者在空白提示列按 Ctrl+D。
     Eof,
 }
@@ -151,42 +153,51 @@ pub(crate) fn watch_idle_focus(
 
 pub(super) fn recap_line(id: &Uuid) -> String {
     let summary = recap::generate_summary_for_session(&SessionStore::with_default_dir(), id);
-    format!("{AUTO_RECAP_PREFIX}{summary}")
+    format!("{AUTO_RECAP_PREFIX}{}", oh_my_moda_agent::terminal_text::for_stdout(&summary))
 }
 
 #[cfg(unix)]
 pub(super) use imp::set_focus_reporting;
 
 #[cfg(unix)]
-mod imp {
+pub(super) mod imp {
     use super::line_edit::{Fed, LineEdit};
     use super::*;
     use std::io::{BufRead, Write};
 
     pub(super) fn watch(recap: &mut AutoRecap, id: &Uuid, reviews: &BackgroundReviews) -> WatchOutcome {
+        with_raw_tty(|| {
+            set_focus_reporting(true);
+            let outcome = watch_loop(recap, id, reviews);
+            set_focus_reporting(false);
+            outcome
+        })
+        .unwrap_or(WatchOutcome::Proceed)
+    }
+
+    /// 關閉 ICANON／ECHO 執行 `f`，結束後還原；stdin 不是終端時回傳 `None`。
+    pub(in crate::interactive) fn with_raw_tty<T>(f: impl FnOnce() -> T) -> Option<T> {
         // 用 dup 的 tty fd 還原 termios：第二次 Ctrl+C 會把 fd 0 換成 /dev/null。
         let tty = unsafe { libc::dup(libc::STDIN_FILENO) };
         if tty < 0 {
-            return WatchOutcome::Proceed;
+            return None;
         }
         let mut orig: libc::termios = unsafe { std::mem::zeroed() };
         if unsafe { libc::tcgetattr(tty, &mut orig) } != 0 {
             unsafe { libc::close(tty) };
-            return WatchOutcome::Proceed;
+            return None;
         }
         let mut raw = orig;
         raw.c_lflag &= !(libc::ICANON | libc::ECHO);
         raw.c_cc[libc::VMIN] = 1;
         raw.c_cc[libc::VTIME] = 0;
         unsafe { libc::tcsetattr(tty, libc::TCSANOW, &raw) };
-        set_focus_reporting(true);
-        let outcome = watch_loop(recap, id, reviews);
-        set_focus_reporting(false);
+        let out = f();
         unsafe {
             libc::tcsetattr(tty, libc::TCSANOW, &orig);
             libc::close(tty);
         }
-        outcome
+        Some(out)
     }
 
     pub(in super::super) fn set_focus_reporting(on: bool) {
@@ -248,7 +259,7 @@ mod imp {
         }
     }
 
-    fn write_echo(echo: &str) {
+    pub(in crate::interactive) fn write_echo(echo: &str) {
         if echo.is_empty() {
             return;
         }
@@ -258,7 +269,7 @@ mod imp {
     }
 
     /// 貼上：收齊同一波位元組，回顯並存入 pending，交回一般讀行的貼上處理。
-    fn hand_over(mut rest: Vec<u8>) {
+    pub(in crate::interactive) fn hand_over(mut rest: Vec<u8>) {
         while poll_stdin(30) > 0 {
             match read_available() {
                 Some(more) => rest.extend_from_slice(&split_focus(&more).1),
@@ -270,13 +281,13 @@ mod imp {
     }
 
     /// poll stdin：>0 可讀（含 HUP）、0 逾時、<0 錯誤（EINTR）。
-    fn poll_stdin(timeout_ms: i32) -> i32 {
+    pub(in crate::interactive) fn poll_stdin(timeout_ms: i32) -> i32 {
         let mut pfd = libc::pollfd { fd: libc::STDIN_FILENO, events: libc::POLLIN, revents: 0 };
         unsafe { libc::poll(&mut pfd, 1, timeout_ms) }
     }
 
     /// 讀一次（含 std 內部緩衝）；EOF 或錯誤回傳 None。
-    fn read_available() -> Option<Vec<u8>> {
+    pub(in crate::interactive) fn read_available() -> Option<Vec<u8>> {
         let mut locked = std::io::stdin().lock();
         match locked.fill_buf() {
             Ok(buf) if !buf.is_empty() => {
@@ -297,7 +308,7 @@ mod imp {
     }
 }
 
-mod line_edit;
+pub(super) mod line_edit;
 
 #[cfg(test)]
 mod tests;

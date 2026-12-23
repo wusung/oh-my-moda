@@ -12,6 +12,7 @@ mod respawn;
 mod rm;
 mod stop;
 mod store;
+pub(crate) mod trust;
 #[cfg(test)]
 mod tests;
 
@@ -50,11 +51,12 @@ pub(crate) enum BackgroundCommands {
         /// Short id, UUID or name prefix of the session.
         id: String,
     },
-    /// Restart a background session's process with the current ommd; --all restarts all.
+    /// Restart a background session's process with the current ommd.
     Respawn {
-        /// Short id, UUID or name prefix of the session; omitted means all with --all.
-        #[arg(long = "all", action = clap::ArgAction::SetTrue)]
+        /// Restart every running background session.
+        #[arg(long, conflicts_with = "id")]
         all: bool,
+        /// Short id, UUID or name prefix of the session; omitted means the newest one.
         id: Option<String>,
     },
 }

@@ -14,6 +14,7 @@
 #   refused  → HTTPS_PROXY 指向未監聽的 port（connection refused）
 # proxy 記錄每個 CONNECT 與 GET 行，用來驗重試次數。模型端點只指向 127.0.0.1 stub（記請求，預期 0）＋隨機假金鑰。
 # 判定：每條 AC 印 PASS／FAIL／INFO；有 FAIL 則 exit 1。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}
 FIXTURE=${3:-/home/ubuntu/Workspace/ommd-sandbox/sa078-FOOh/.home/.ommd/startup/rust-logo-512x512.png}
 cd "$SB" || exit 2; fail=0

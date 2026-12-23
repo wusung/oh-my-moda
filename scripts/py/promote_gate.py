@@ -17,7 +17,7 @@
   5. 主線「本版不交付」（2026-12-23 PROMOTE-GATE-not-delivered）：出版計畫 `**本版不交付：** <TaskID>@<X.Y.0> <理由>`
      （plan_undeliver.py；release-plan.sh --not-deliver 寫入）指定本線版號的任務視同已判定、不需晚於 rc；目前狀態是 Deployed 時標記不生效。
      計畫來源：--plan <檔案或 <ref>:<路徑>>（release.sh 傳 PLANSRC），預設 main:docs/releases/next.md。hotfix 不套用。
-  6. 只對 promote_carry.CARRY_LINES（目前只有 0.8.0）的主線：沿用原判定（含 tree 與前一個 rc 相同）、只含文件的合併不列入
+  6. 只對 promote_carry.CARRY_LINES（目前 0.8.0、0.9.0；0.9.0 依據見 promote_carry.py 檔頭，0.10.0 未開放）的主線：沿用原判定（含 tree 與前一個 rc 相同）、只含文件的合併不列入
      （細節見 promote_carry.py）。其他線的輸出與修改前完全相同。
 效能：判定時間以一次 `git log -p -U0`（backlog 每個 commit 改到哪些列）找出可能改狀態的 commit，只讀那些 commit 的 backlog 全文
   （舊做法每個任務逐一讀每個 commit 的全文，69 個任務在負載高時超過 120 秒）。
