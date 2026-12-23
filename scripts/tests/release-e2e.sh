@@ -303,9 +303,13 @@ chk "F1 回歸：.regress-skip 列的 A → SKIP、印 SKIP、不算失敗"   ba
 cp "$G/acc/ZT-901.sh" "$G/acc/ZT-901.bak"; printf '#!/usr/bin/env bash\necho x >> "%s/.claude/settings.json"; echo "PASS 1 ok"\n' "$HOME" > "$G/acc/ZT-901.sh"; printf '#!/usr/bin/env bash\necho "PASS 1 ok"\n' > "$G/acc/ZT-999.sh"
 printf '#!/usr/bin/env bash\nmkdir -p "$HOME/.claude"; echo y >> "$HOME/.claude/settings.json"; echo "PASS 1 HOME=$HOME"\n' > "$G/acc/ZT-900.sh"   # 隔離 HOME：寫自己的 $HOME 不影響真 HOME
 mkdir -p "$HOME/.claude"; echo '{}' > "$HOME/.claude/settings.json"; OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1)
-chk "F1 回歸：ZT-900 寫 \$HOME 落在假 HOME（PASS）；ZT-901 以絕對路徑改 ~/.claude/settings.json → HOME-GUARD FAIL、不還原、中止本輪（ZT-999 未跑）"   bash -c 'grep -q "^| ZT-900 | PASS" "$1" && grep -q "^| ZT-901 | FAIL" "$1" && ! grep -q "^| ZT-999 " "$1" && grep -q "HOME-GUARD 中止於 ZT-901，其餘腳本未跑" "$1" && ! grep -q "新出現：無）$" "$1" && [ "$(tail -1 <<<"$2")" = "REGRESS FAIL $3 1 HOME-GUARD 中止於 ZT-901" ] && [ "$(cat "$4")" = "{}
+chk "F1 回歸：假 HOME 下 ZT-901 以絕對路徑改 ~/.claude/settings.json → 無法歸因，只列「## HOME 改動（未歸因）」、不中止不判失敗、不還原（REGRESS-c840e208b）"   bash -c 'grep -q "^| ZT-900 | PASS" "$1" && grep -q "^| ZT-901 | PASS" "$1" && grep -q "^| ZT-999 | PASS" "$1" && grep -qx "## HOME 改動（未歸因）" "$1" && grep -q "^- ZT-901：改動使用者 HOME 設定 ~/.claude/settings.json（內容改變；無法歸因（假 HOME 下發生，可能是使用者操作），mtime " "$1" && [ "$(tail -1 <<<"$2")" = "REGRESS PASS $3" ] && [ "$(cat "$4")" = "{}
 x" ]' _ "$G/regress.md" "$OUT" "$(jq -r .hash "$(ST)/deployed.json")" "$HOME/.claude/settings.json"
-mv "$G/acc/ZT-901.bak" "$G/acc/ZT-901.sh"; rm -f "$G/acc/ZT-900.sh" "$G/acc/ZT-999.sh" "$HOME/.claude/settings.json"
+echo "ZT-901 e2e 真 HOME" > "$G/acc/.regress-realhome"
+mkdir -p "$HOME/.claude"; echo '{}' > "$HOME/.claude/settings.json"; OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1)
+chk "F1 回歸：ZT-900 寫 \$HOME 落在假 HOME（PASS）；ZT-901（.regress-realhome，真 HOME）改 ~/.claude/settings.json → HOME-GUARD FAIL、不還原、中止本輪（ZT-999 未跑）"   bash -c 'grep -q "^| ZT-900 | PASS" "$1" && grep -q "^| ZT-901 | FAIL" "$1" && ! grep -q "^| ZT-999 " "$1" && grep -q "HOME-GUARD 中止於 ZT-901，其餘腳本未跑" "$1" && ! grep -q "新出現：無）$" "$1" && [ "$(tail -1 <<<"$2")" = "REGRESS FAIL $3 1 HOME-GUARD 中止於 ZT-901" ] && [ "$(cat "$4")" = "{}
+x" ]' _ "$G/regress.md" "$OUT" "$(jq -r .hash "$(ST)/deployed.json")" "$HOME/.claude/settings.json"
+mv "$G/acc/ZT-901.bak" "$G/acc/ZT-901.sh"; rm -f "$G/acc/ZT-900.sh" "$G/acc/ZT-999.sh" "$G/acc/.regress-realhome" "$HOME/.claude/settings.json"
 rel --plan-picks 0.2.0
 chk "F1 唯讀模式不寫合併清單快取（舊 tag v0.1.3）"         fmissing "$(MANIF v0.1.3)"
 
