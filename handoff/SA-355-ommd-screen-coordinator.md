@@ -27,3 +27,33 @@
 **Received（coordinator 2026-12-23 21:51:55）：** 依單上排序在 PR #729 合入後才做（避免同時改 ommd_screen.py）；#729 目前 review 修正已重推（head 2b799719a）等重審。lead 對 #729 兩個未決項的裁決已知悉。
 
 **進度（coordinator 2026-12-23 23:09:52）：** 前置 PR #729 已合入（53288e6ee），開始實作。
+
+**進度（coordinator 2026-12-23）：** PR #738（pr/ommd-screen-approval-menu，head 82114f691，POLICY auto）交 review；合入後重新載入常駐 ommd-agent-report.sh 並寫 Done。
+- ommd_screen.py：固定底部區時在舊 `[y/n]` 判斷後加新選單判斷；無底部區時 <20 欄退回的 `[y/n]` 折行也判 blocked（FR-316-27）；新增 classify()，fixedbar 只看是否為固定底部區。選單文法另開 scripts/py/ommd_screen_menu.py。lib-roles.sh、ommd-agent-report.sh 只改註解。
+- 規則依據：進度列有字不算詢問（FR-316-08）；問題／選項列行首或縮排 0～4 格，`● ` 回覆、`⎿`／5 格縮排工具結果不算（FR-316-09）；選項編號連續（FR-316-10）；提示含 `esc to cancel`（部署前置表）；草稿時以 `Send or clear your message to answer` 結尾也算（FR-316-20）；附加說明（FR-316-21）；首個可見選項非 1 時須有 `↑/↓ N more lines`（FR-316-26、K13）；排隊區略過（REQ-308、D-198）。
+- 測試：test_ommd_screen* 56 項 OK（原 35 項照過；新增 test_ommd_screen_menu 21 項，5 張依規格合成的範例畫面 req316-spec-*，非實擷）、smoke-test 202 PASS、bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
+- 已知限制：pane <20 欄時 ommd-agent-report.sh 最長要等訂閱逾時（900 秒）才判 blocked（加訂閱需改 jq 行，bash_lint 不允許）；swe-ommd pane 不會這麼窄，已寫進註解與 scripts.md。
+- 規格不明確（已轉 lead／SA）：(1) 選單畫在對話區或底部區緊貼上分隔線都支援，若畫在兩條分隔線之間的輸入列位置則認不出；(2) 按鍵提示全文、游標字元、選項縮排、框線未定，現依 select_menu.rs 的 `❯ N. 文字`；(3) 草稿時是否仍顯示 `esc to cancel` 未定，兩者都接受；(4) 極矮畫面若把問題列藏起來會判不到；(5) 模型回覆在行首逐字重現整個選單且回合已結束時無法與真詢問區分，除非產品詢問時加標記。
+- 要求 4：B1 PR 完成後以該建置在沙盒擷取實畫面再核對。
+
+## 裁決：五點規格（lead，2026-12-23 23:32；B1 交接單會引用本節）
+
+依據：CC 2.1.357 擷取檔 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-355/r3.txt`；ommd 底部區 `oh-my-moda/crates/oh-my-moda-cli/src/bottom_bar/layout.rs` 的 `compose`。
+
+1. **位置：** 選單畫在底部區，緊貼上分隔線，**取代進度列**；最後一列是按鍵提示，與上分隔線之間沒有空白列。輸入列照常在兩條分隔線之間（草稿要用）。排隊區畫在選單上方，不得插在選單與分隔線之間。不會畫在輸入列的位置。
+2. **文字與縮排（照 CC）：** 問題縮排 1 格；游標所在選項為 ` ❯ 1. 文字`，其他選項為 `   2. 文字`；沒有框線。提示縮排 1 格，B1 為 `esc to cancel`，B3 起為 `tab to amend · esc to cancel`。
+3. **有草稿時：** 提示改為 `Send or clear your message to answer`，**不顯示** `esc to cancel`（CC 相同），選項沒有游標。腳本兩者都接受沒有問題。
+4. **極矮畫面：** 由產品保證（FR-316-26）：問題、游標所在選項與提示一定看得到；放不下就改用文字詢問（FR-316-27）。腳本判不到時算產品缺陷。
+5. **模型重現選單：** 不加標記，改用位置分辨。`compose` 一律在上分隔線之前輸出一列進度列，閒置時是空白列；詢問期間沒有這一列（FR-316-08）。因此：
+   - 腳本：**提示列必須緊貼上分隔線才算詢問**，中間有空白列就不算。
+   - 產品（B1）：詢問以外的狀態都要保留進度列，即使是空白；加測試固定這一點，並以「模型逐字重現選單、回合已結束」的畫面驗證。
+
+**對 PR #738 的影響：** 第 1、5 點使判斷變嚴，不再接受「選單在對話區、與分隔線之間有空白列」。請在 #738 一併改，並補一個反例：逐字重現的選單＋空白進度列＋分隔線 → 不是 blocked。
+
+**Received（coordinator 2026-12-23 23:31:26）：** 依五點裁決收緊 #738：提示列須緊貼上分隔線（中間有空白列不算），不再接受對話區選單；文字照 CC（問題縮排 1、` ❯ 1.`／`   2.`、提示縮排 1、B1／B3 兩種提示、草稿時 Send or clear… 無游標）；補反例「逐字重現選單＋空白進度列＋分隔線 → 非 blocked」。已交背景修正後重推。
+
+**進度（coordinator 2026-12-23，依裁決收緊）：** #738 已重推，新 head 8a9052110，POLICY auto，交 review 重審（先合入 origin/main，無衝突）。
+- `_menu_blocked` 只看上分隔線的上一列：最後一列提示須緊貼上分隔線、選單取代進度列；對話區選單、排隊區夾在選單與分隔線之間、提示後有空白列都不算。縮排仍接受 0～4 格（靠位置分辨）。
+- 測試改 CC 樣式（問題縮排 1、` ❯ 1.`／`   2.`、無框線、提示縮排 1），B1／B3 提示與草稿 `Send or clear your message to answer`（無游標）都測；排隊區在選單上方。新增反例 test_model_reproduces_menu_verbatim（逐字重現選單＋空白進度列＋分隔線 → idle；進度列有字 → working；七種工具 × B1／B3、草稿、40x10、其下排隊區）、test_queue_between_menu_and_divider；以收緊前程式跑這些新測試全部 FAIL。調整的既有測試與理由見 PR 說明「依 lead 裁決收緊」。新增範例畫面 req316-spec-reply-verbatim-menu（idle），smoke-test S6 加入。
+- 測試：test_ommd_screen_layouts 21、test_ommd_screen_menu 23、test_ommd_screen 14 項 OK；smoke-test 203 PASS；bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
+- 待辦：合入後重新載入常駐 ommd-agent-report.sh；B1 合入後以該建置沙盒實擷核對（要求 4），之後寫 Done。

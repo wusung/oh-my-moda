@@ -25,7 +25,7 @@ fn ac07_queued_yes_never_answers() {
     let stub = Stub::start(vec![bash("t1", "touch ran")]);
     let Some(screen) = Screen::start(&stub, SIZE, "") else { return };
     screen.go(&stub);
-    screen.enqueue("y", &["> y"]);
+    screen.enqueue("y", &["❯ y"]);
     screen.typed("dr");
     screen.wait_input("dr");
     stub.release(1);
@@ -33,14 +33,14 @@ fn ac07_queued_yes_never_answers() {
     std::thread::sleep(Duration::from_millis(300));
     assert!(!ran(&screen) && asking(&screen.rows()), "仍在等待");
     let bar = Bar::parse(&rows).expect("底部區");
-    assert_eq!(bar.queue, ["> y"]);
+    assert_eq!(bar.queue, ["❯ y"]);
     assert!(bar.above.iter().any(|l| l.contains(ASK)), "詢問在排隊區之上：\n{}", rows.join("\n"));
     println!("--- 等待核准時有排隊 ---\n{}", screen.rows().join("\n"));
     screen.key("y");
     screen.key("Enter");
     stub.request(2, &screen);
     assert!(ran(&screen), "詢問後的 y 才核准");
-    screen.wait_queue(&["> y"]);
+    screen.wait_queue(&["❯ y"]);
     screen.wait_input("dr");
     stub.release(3);
     assert_eq!(last_user(&stub.request(3, &screen)), ["y"]);
@@ -81,11 +81,11 @@ fn ac08_paste_is_one_item() {
     let rows = screen.wait_input("see [Pasted text +5 lines]");
     assert!(Bar::parse(&rows).unwrap().queue.is_empty());
     screen.key("Enter");
-    screen.wait_queue(&["> see [Pasted text +5 lines]"]);
+    screen.wait_queue(&["❯ see [Pasted text +5 lines]"]);
     stub.release(2);
     assert_eq!(last_user(&stub.request(2, &screen)), ["see p1\np2\np3\np4\np5"]);
     screen.wait_idle("");
-    assert_lines(&screen.history(), "> see [Pasted text #1 +5 lines]", 1);
+    assert_lines(&screen.history(), "❯ see [Pasted text #1 +5 lines]", 1);
 }
 
 /// 沒有 bracketed paste 標記的整批多行：與閒置時相同，視為一則；含 `/` 命令時逐行。
@@ -96,10 +96,10 @@ fn unmarked_burst_is_one_item() {
     screen.go(&stub);
     screen.tmux(&["set-buffer", "b1\nb1\nb2\n"]);
     screen.tmux(&["paste-buffer", "-r"]);
-    screen.wait_queue(&["> b1", "  b1", "  b2"]);
+    screen.wait_queue(&["❯ b1", "  b1", "  b2"]);
     screen.tmux(&["set-buffer", "c1\n/status\n"]);
     screen.tmux(&["paste-buffer", "-r"]);
-    screen.wait_queue(&["> b1", "  b1", "  b2", "> c1", "> /status"]);
+    screen.wait_queue(&["❯ b1", "  b1", "  b2", "❯ c1", "❯ /status"]);
     stub.release(2);
     assert_eq!(last_user(&stub.request(2, &screen)), ["b1\nb1\nb2", "c1"]);
     screen.wait_idle("");
@@ -125,7 +125,7 @@ fn ac09_many_items_on_a_short_terminal() {
             assert!(Bar::parse(&rows).unwrap().queue[2].ends_with('…'), "放不下的長訊息以 … 結尾：\n{}", rows.join("\n"));
         }
     }
-    let expected = ["  … +8 more queued", "> 第8則 item", "> 第9則 item"];
+    let expected = ["  … +8 more queued", "❯ 第8則 item", "❯ 第9則 item"];
     let rows = screen.wait_queue(&expected);
     assert_eq!((rows.len(), Bar::parse(&rows).unwrap().above.len()), (14, 4), "對話區保留 4 列");
     println!("--- 高度不足 80x14 ---\n{}", rows.join("\n"));
@@ -136,7 +136,7 @@ fn ac09_many_items_on_a_short_terminal() {
     screen.resize(60, 32);
     let rows = screen.wait("放大後全部列出", |r| Bar::parse(r).is_some_and(|b| b.queue.len() == 9 + 11));
     let bar = Bar::parse(&rows).unwrap();
-    assert_eq!((bar.queue[0].as_str(), bar.queue[19].as_str()), ("> 第0則 item", "> 第9則 item"));
+    assert_eq!((bar.queue[0].as_str(), bar.queue[19].as_str()), ("❯ 第0則 item", "❯ 第9則 item"));
     assert!(bar.queue[5].starts_with("  文字中"), "折行縮排兩格：\n{}", rows.join("\n"));
 
     stub.release(2);
@@ -166,7 +166,7 @@ fn shrinking_below_the_threshold_keeps_everything() {
     let stub = Stub::start(vec![]);
     let Some(screen) = Screen::start(&stub, SIZE, "") else { return };
     screen.go(&stub);
-    screen.enqueue("q1", &["> q1"]);
+    screen.enqueue("q1", &["❯ q1"]);
     screen.typed("dr");
     screen.wait_input("dr");
     screen.resize(80, 9);
@@ -213,13 +213,13 @@ fn over_the_limit_stays_in_the_input_row() {
     screen.paste(&big);
     screen.wait_input(folded);
     screen.key("Enter");
-    screen.wait_queue(&[&format!("> {folded}")]);
+    screen.wait_queue(&[&format!("❯ {folded}")]);
     screen.paste(&big);
     screen.wait_input(folded);
     screen.key("Enter");
     let rows = screen.wait("提示", |r| r.iter().any(|l| l.contains("Message queue is full")));
     let bar = Bar::parse(&rows).unwrap();
-    assert_eq!((bar.queue, bar.input), (vec![format!("> {folded}")], vec![folded.to_string()]));
+    assert_eq!((bar.queue, bar.input), (vec![format!("❯ {folded}")], vec![folded.to_string()]));
     screen.key("BSpace");
     screen.wait_input(HINT);
     assert!(!screen.rows().iter().any(|l| l.contains("Message queue is full")), "繼續輸入後提示消失");
@@ -323,8 +323,8 @@ fn resume_keeps_separate_messages() {
     let stub = Stub::start(vec![]);
     let Some(screen) = Screen::start(&stub, SIZE, "") else { return };
     screen.go(&stub);
-    screen.enqueue("m1", &["> m1"]);
-    screen.enqueue("m2", &["> m1", "> m2"]);
+    screen.enqueue("m1", &["❯ m1"]);
+    screen.enqueue("m2", &["❯ m1", "❯ m2"]);
     stub.release(2);
     let before = stub.request(2, &screen)["messages"].clone();
     screen.wait_idle("");

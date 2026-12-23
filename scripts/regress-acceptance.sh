@@ -22,7 +22,7 @@ elif [ "$DJ" = "$MAIN_STAMP" ]; then   # 主執行檔的手動部署（非 rc）
   [[ $H =~ ^[0-9a-f]{7,40}$ && $BIN =~ ^[a-z0-9-]+$ ]] || { echo "REGRESS SKIP 部署紀錄格式不符"; exit 0; }
 else echo "REGRESS SKIP $DJ 驗證不過（semver／hash 與 rc tag 不符）"; exit 0; fi
 TD=${REGRESS_DIR:-$RSDIR/tests/acceptance}; REL=$RS/docs/bootstrap/regress-$H.md; REP=$ROOT/$REL
-# HOME 防護（INCIDENT-claude-json-purge）：每支腳本經 regress_home_guard.py run 執行，以隔離 HOME 執行（$TD/.regress-realhome 例外），前後比對真 HOME 設定檔與新增路徑；命中 → exit 86、不還原、中止本輪（HGSTOP）；$TD/.regress-skip 列的腳本 SKIP
+# HOME 防護（INCIDENT-claude-json-purge）：每支腳本經 regress_home_guard.py run 執行，以隔離 HOME 執行（$TD/.regress-realhome 例外），前後比對真 HOME 設定檔與新增路徑；命中 → exit 86、不還原、中止本輪（HGSTOP）；假 HOME 下的設定改動無法歸因 → 只印 HOME-GUARD NOTE（報告「## HOME 改動（未歸因）」），不算失敗；$TD/.regress-skip 列的腳本 SKIP
 HG=(python3 -I "$ROOT/scripts/py/regress_home_guard.py" run --log "$LOG" --accdir "$TD" --tag)
 # 時間上限（SA-196-regress-timeout，2026-12-23）：每支腳本由 scripts/py/regress_timeout.py 清單決定（一行一筆附理由；SA-196 600 秒，其餘 300 秒）。
 #   優先順序：明確設定的 REGRESS_TIMEOUT（正整數）＞ 清單 ＞ 300；REGRESS_TIMEOUT 無效 → 警告並照清單。受測與基準執行檔（base_fails）以同一支腳本路徑查，同一值。
@@ -72,7 +72,7 @@ base_fails() { # <腳本> → 0＝基準執行檔也 FAIL（既有缺口）
   out=$(cd "$bsb" && PATH="$BPD:$PATH" "${HG[@]}" "base:$(basename "$1")" -- timeout "$(python3 -I "$ROOT/scripts/py/regress_timeout.py" get "$1" || echo 300)" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
   [ $? = 86 ] && { HGSTOP="$HGSTOP 基準:$(basename "$1")"; return 1; }   # 基準重跑也改了 Claude Code 設定：算新失敗、中止本輪
   grep -q '^FAIL' <<<"$out"; }
-rows=""; detail=""; nfail=0; newfail=""; HGSTOP=""; flaky=""
+rows=""; detail=""; nfail=0; newfail=""; HGSTOP=""; flaky=""; hgnote=""
 # 本版不含的任務 → 跳過，不算失敗。rc 部署以該 tag 的合併清單判斷（release 分支上 revert 掉的、計畫排除的都算不含）；
 #   main 上沒有該任務的批次合併 → 照跑；非出版部署（無 rc tag）退回歷史判斷（合併在 H 的歷史且未在 H 裡 revert，或有 cherry-pick 紀錄）
 RTAG=""; [ -n "${SVL:-}" ] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$(jq -r '.semver // ""' "$DJ" 2>/dev/null)^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$H^{commit}" 2>/dev/null)" ] && RTAG=v$(jq -r .semver "$DJ")
@@ -93,6 +93,7 @@ for s in "${S[@]}"; do
     out=$(cd "$SB" && "${HG[@]}" "$id" -- timeout "$(python3 -I "$ROOT/scripts/py/regress_timeout.py" get "$s" || echo 300)" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$s" "$SB" "$PBIN" </dev/null 2>&1)
   fi
   rc=$?
+  while IFS= read -r l; do hgnote+="- $id：${l#HOME-GUARD NOTE }"$'\n'; done < <(grep '^HOME-GUARD NOTE ' <<<"$out")   # 假 HOME 下真 HOME 設定改動（無法歸因，不算失敗）→ 報告另列
   p=$(grep -c '^PASS' <<<"$out"); f=$(grep -c '^FAIL' <<<"$out"); k=$(grep -c '^SKIP' <<<"$out")
   case $rc in 0) r=PASS ;; 124) r=TIMEOUT ;; 86) r=FAIL; HGSTOP="$HGSTOP $id" ;; *) r=FAIL ;; esac
   rows+="| $id | $r | $p | $f | $k | $(( $(date +%s) - t0 ))s | $(git -C $ROOT log -1 --format=%h main -- "${s#$ROOT/}" 2>/dev/null) |"$'\n'
@@ -116,6 +117,7 @@ done
   echo; echo "| Task | 結果 | PASS | FAIL | SKIP | 耗時 | 腳本 commit |"; echo "|---|---|---|---|---|---|---|"; printf '%s' "$rows"
   [ -n "$detail" ] && { echo; echo "## 失敗明細"; printf '%s' "$detail"; }
   [ -n "$flaky" ] && { echo; echo "## 不穩定（同線同一版腳本最近 ${REGRESS_FLAKY_N:-5} 份報告時好時壞，不算新失敗）"; echo "${flaky% }"; }
+  [ -n "$hgnote" ] && { echo; echo "## HOME 改動（未歸因）"; printf '%s' "$hgnote"; }
   echo; [ $nfail -eq 0 ] && echo "REGRESS PASS" || echo "REGRESS FAIL $nfail（新出現：${newfail:-無}）${HGSTOP:+ HOME-GUARD 中止於${HGSTOP}，其餘腳本未跑}"; } > "$REP"
 python3 -I "$ROOT/scripts/py/regress_pin.py" finish "$PD" "$REP" --log "$LOG"   # 首行改記固定副本的版本；來源中途被換 → 報告註明
 # 正式版由 release.sh --promote 打（依序；回歸沒有新失敗＋任務皆已判定），本腳本只產報告（2026-12-07 審查 P0-1）

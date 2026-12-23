@@ -94,10 +94,12 @@ if allis "$A" d056-env-model && grep -q STUB-OK "$ROOT/a.txt"; then ok a "互動
 B=$(interactive b d056-settings-model); show b "$B"
 if allis "$B" d056-settings-model && grep -q STUB-OK "$ROOT/b.txt"; then ok b "互動模式送 model=settings model.name（d056-settings-model）"; else ng b "互動模式 model=$B（預期 d056-settings-model）"; tail -15 "$ROOT/b.txt"; fi
 
-# c 兩者皆無 → 與 -p 路徑相同的預設
+# c 兩者皆無 → 與 -p 路徑相同。D-064 起沒有寫死的預設模型：兩條路徑都不送模型請求，並印出相同的設定提示
 CP=$(pmode cp ""); echo "    [-p 預設] stub model=${CP:-（無請求）}；輸出：$(head -2 "$ROOT/cp.txt" | tr '\n' ' ')"
 C=$(interactive c ""); show c "$C"
-if [ -n "$CP" ] && allis "$C" "$CP" && grep -q STUB-OK "$ROOT/c.txt"; then ok c "互動模式預設 model=$C，與 -p 預設 $CP 相同"; else ng c "互動預設=$C，-p 預設=$CP"; tail -15 "$ROOT/c.txt"; fi
+hint() { grep -q 'no model configured' "$1" && grep -q 'Set a model with OMMD_MODEL' "$1" && ! grep -q STUB-OK "$1"; }
+if [ -z "$CP$C" ] && hint "$ROOT/cp.txt" && hint "$ROOT/c.txt"; then ok c "未設定模型：互動與 -p 都沒有送出模型請求，都提示 no model configured 與設定方式"
+else ng c "未設定模型：互動送出 model=${C:-無}、-p 送出 model=${CP:-無}（應皆無）；提示 互動=$(hint "$ROOT/c.txt" && echo 有 || echo 無)、-p=$(hint "$ROOT/cp.txt" && echo 有 || echo 無)"; tail -15 "$ROOT/c.txt"; fi
 
 # d --model 仍優先（同時設 OMMD_MODEL 與 settings model.name）
 D=$(OMMD_MODEL=d056-env-model interactive d d056-settings-model --model d056-flag-model); show d "$D"

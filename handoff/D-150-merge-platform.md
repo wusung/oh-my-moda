@@ -2,23 +2,32 @@
 **PR:** #663 https://github.com/wusung/oh-my-moda/pull/663
 **分支：** D-150-swe-20262275
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-150-swe-20262275
-**Head：** 656466b34988e559d9429532e9655dc2c94797d4
-**標題：** D-150: 整合測試共用 PTY 輔助模組，中斷後不留下 ommd
-**開立：** task_pr.py 2026-12-23 07:09:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** da2441397391404c3b0b9cbf9d72011f59105d3b
+**標題：** D-150: 整合測試共用 PTY 輔助模組，中斷後不留下 ommd（含 D-197、D-233）
+**開立：** task_pr.py 2026-12-24 01:13:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**大量刪除：** 14 個測試檔各自重複的 PTY 開啟、fork 與清理程式碼搬到共用模組 `tests/common/pty.rs`；`#[test]` 數量前後都是 576，沒有刪除測試，也沒有改 `src/`。
+**大量刪除：** 27 個測試檔各自重複的 PTY 開啟與啟動程式碼改用共用模組 `tests/common/pty.rs`；沒有刪除測試，也沒有改 `src/`。
 
-整合測試中斷後會留下永遠不結束的 `ommd`：PTY 主控端沒有設 `O_CLOEXEC`，並行測試的子行程互握對方的終端，誰都收不到掛斷通知。只改測試，不改產品。
+包含 **D-150、D-197、D-233**，只改測試。整合測試中斷後會留下不結束的 `ommd`：PTY 主控端沒有在開啟時設 `O_CLOEXEC`，並行測試的子行程互握對方的終端，誰都收不到掛斷通知。
 
 ## 改動
-- 新增 `crates/oh-my-moda-cli/tests/common/pty.rs`：兩端開啟時就帶 `O_CLOEXEC`；子行程以 PTY 為控制終端；`PtyChild` 丟棄時（含 panic）終止並回收子行程。
-- 14 個測試檔改用此模組，只換開啟、啟動與清理部分。測試名稱、數量與測試斷言不變；減少的 `assert` 都是開 PTY 與 fork 的檢查，已由共用模組處理。
+- **D-150／D-197**：新增 `tests/common/pty.rs`，兩端開啟時就帶 `O_CLOEXEC`，從端名稱用 `ptsname_r`；子行程在 guard 丟棄時（含 panic）終止並回收。
+- **D-233**：
+  - 其餘 14 個用 `openpty` 的整合測試也改用此模組。
+  - `background_writer_cannot_race_the_cleanup` 的無限迴圈改為最多 1000 次，沙箱沒有生效時也會自行結束。原寫法在拿掉產品保護後只有約一成機率失敗，改寫後 6 次都失敗。
+  - `sa314_support` 啟動的 `ommd` 隨測試行程結束；7 個測試逾時時會終止並回收 `ommd`。
+- **2026-12-23 重推**：併入 main，解 `sa074_run_loop.rs`、`sa096_statusline.rs`、`sa202_interactive_tools.rs` 的衝突，保留 main 新增的 `OMMD_TRUST_WORKSPACE=1`。減少的 `assert` 是開 PTY 的檢查（已在共用模組）與改寫成 `panic!` 的逾時檢查。
+- **2026-12-24 重推**：再次併入 main（含 #731、#742），解 `d213_support/mod.rs`、`sa341_hook_type_warnings/harness.rs` 的衝突，保留 main 新增的 `interactive_with`；main 新合入的 `d217_support`（`d217_*`、`d218_*` 共用）也改用共用模組。測試函式清單與 main 相同；`cargo check --workspace --tests`、`module_lint` 通過，本分支改動與受影響的 42 個測試檔 336 項全部通過。這次沒有重跑整個 workspace。
 
 ## 驗證
-- 重複以 SIGKILL 中斷 `sa201_paste_collapse`、`d018_input_echo`：修正前 238 次留下 81 個 `ommd`，修正後 150 次留下 0 個；其餘 12 檔 38 次也是 0。
-- `cargo test --workspace` 中途終止（當時 7 個 `ommd` 活著）與完整執行後，殘留都是 0。
-- `cargo check --workspace --tests`、`module_lint` 通過。`cargo test --workspace --no-fail-fast`：2367 passed、0 failed。
-- 前一次完整測試有 1 項失敗：`d053_mcp_scope` 的 `g_no_browser_only_prints_url`，重跑通過。該檔未改動，研判是測試在標記檔寫入前就讀取的既有競態。
+- `cargo check --workspace --tests`、`module_lint` 通過；246 個測試執行檔全部通過，0 failed、8 ignored。之後只再改 `sa314_support`，已重跑用到它的兩個測試檔。
+- 原本沒設 CLOEXEC 的 9 檔加 `sa093_sandbox_fs` 各連跑 20 輪，0 失敗，沒有孤兒行程。
+- 執行中 SIGKILL：9 檔各 2 次、`sa093_sandbox_fs` 與 `sa314_bash_output` 各 6 次，1 秒內都沒有殘留。
+- 合併後第一次執行時，`d224_markdown_details` 的 `ac_315_16_copy_keeps_the_source` 逾時一次，重跑通過；本 PR 沒有改這個檔。
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+## 未涵蓋
+- `src/` 內 3 個單元測試仍用 `openpty`。
+- 其他直接啟動 `ommd -p` 的測試被 SIGKILL 時，`ommd` 可能重試一段時間才結束，沒有逐一測。
+
+分支 `D-150-swe-20262275`，派工單 `handoff/D-150-swe-20262351.md`、`handoff/D-197-swe-20262328.md`。
