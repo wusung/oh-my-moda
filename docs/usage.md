@@ -223,7 +223,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
 ### 外掛的技能目錄結構（D-131）
 
-適用於 v0.11.0 起（尚未出版）。
+適用於 v0.11.0 起（尚未出版）。更早的版本只認根目錄的 `SKILL.md` 與 `<名稱>/SKILL.md`；只有 `skills/` 結構的外掛會顯示「no plugins found」，無法安裝。
 
 標準結構與 Claude Code 相同，每個技能放在 `skills/<名稱>/SKILL.md`：
 
