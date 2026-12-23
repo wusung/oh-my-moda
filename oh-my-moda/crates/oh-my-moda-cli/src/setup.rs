@@ -83,6 +83,7 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     }
     std::env::set_current_dir(&wt_path)
         .map_err(|e| format!("failed to enter worktree {}: {}", wt_path.display(), e))?;
+    oh_my_moda_config::path_rules::set_session_root();
     // 寫入 worktree 狀態，使 worktree_access::current_worktree_root() 能綁定
     // 當前 worktree，進而讓 is_path_allowed 的 worktree 隔離正常施加，
     // 禁止跨工作樹存取（REQ-189 FR-189-04/09）。
@@ -199,6 +200,7 @@ pub(crate) fn collect_startup_warnings(
 ) -> (Settings, Vec<String>) {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
     let mut warnings: Vec<String> = report.warning_lines_once();
+    warnings.extend(oh_my_moda_config::path_rules::advice::startup_warnings()); // D-148；safe mode 也套用權限規則（D-174）
     let mut settings = report.settings;
     // REQ-176：cleanupPeriodDays 驗證（fail-closed）＋背景保留期 sweep（啟動不等待）。
     if let Err(msg) = oh_my_moda_cli::session::retention::startup(
@@ -426,6 +428,7 @@ pub(crate) fn apply_config(args: &mut Args) {
         }
     }
     apply_debug(args);
+    oh_my_moda_config::path_rules::set_session_root(); // D-148：相對規則的起點
     // SA-015：須在 --worktree 切換 cwd 之前註冊，相對路徑才以啟動目錄解析。
     for warning in oh_my_moda_config::add_dir::register(&args.add_dir) {
         eprintln!("{warning}");
