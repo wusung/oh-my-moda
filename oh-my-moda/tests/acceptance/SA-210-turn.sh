@@ -9,6 +9,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-210-turn <<'PY'
 import datetime, sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 if re.search(r"oh-my-moda-cli 0\.[1-9]\.", VERSION):   # 本檔名不是 backlog 的 ID，整輪回歸在每條線都會跑
     print("SKIP all 本輪功能自 v0.10.0-rc.5 起才有，%s 不適用" % VERSION); finish()
 PLAN, EV = {}, {}   # PLAN[tag]：每個帶 tools 的請求依序取一份；EV[tag]：[(事件, 時間)]
