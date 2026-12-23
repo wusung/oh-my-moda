@@ -26,7 +26,7 @@ fn is_safeguard_signal_ignores_http_status_alone() {
     let err = anyhow::Error::new(crate::error::HttpStatusError {
         host: "mock.local".to_string(),
         status: 403,
-        snippet: "forbidden".to_string(), hints: Default::default(),
+        snippet: "forbidden".to_string(), hints: Default::default(), detail: Default::default(),
     });
     assert!(!is_safeguard_signal(&err));
 }

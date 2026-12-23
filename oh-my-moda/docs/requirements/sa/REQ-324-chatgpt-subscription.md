@@ -21,7 +21,7 @@
 - **FR-324-02 端點固定：** 只連下列主機，任何設定或環境變數都不能更改。測試以程式內注入的方式替換，正式執行檔不提供開關。
   - 登入與更新：`https://auth.openai.com`。
   - 模型：`https://api.openai.com/v1/models`、`https://api.openai.com/v1/responses`。不得使用 ChatGPT 的 `backend-api`。
-- **FR-324-03 可用的設定：** `providers.chatgpt` 只接受 `models.<slug>` 的 `limit.context`、`effort`、`input`，層級限制同 FR-323-03。其他鍵忽略並警告。不接受 API key。
+- **FR-324-03 可用的設定：** `providers.chatgpt` 只接受 `models.<slug>` 的 `limit.context`、`capabilities`，層級限制同 FR-323-03。其他鍵忽略並警告。不接受 API key。
 - **FR-324-04 client ID：** 首次登入以 `dynamic_agent_client` 註冊，使用 OpenAI 發給的 client ID。不得使用 Codex 或其他產品的 client ID，也不讀取其他產品的憑證檔（例如 `~/.codex/auth.json`）。
 
 ## 二、登入
@@ -122,5 +122,6 @@
 API key（REQ-323）、Codex app-server、WebSocket 傳輸、網頁搜尋等供應商代管工具、憑證搬移命令、付費或遠端代管的情境。
 
 # 變更紀錄
+- 2026-12-24：FR-324-03 的鍵名隨 REQ-323 改為 `capabilities`。
 - 2026-12-24：PM 採用；FR-324-11 改為 `ssh -L` 為主、貼上為備用，新增 AC-17。
 - 2026-12-24：初版（SA-366）。

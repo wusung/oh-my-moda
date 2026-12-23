@@ -271,7 +271,7 @@ unset OMMD_MANAGED_SETTINGS_FILE   # 同一會話不打折的花費，作為 lis
 STEPS=$(mk_steps "" A=/usage E=/exit) timeout 60 python3 -I "$ROOT/pty.py" "$ROOT/out/i3" 40 "$BIN" --resume "$U6"
 unset OMMD_USAGE_ENDPOINT
 # seg <檔> <起> <迄>：兩標記間的指令輸出（去掉送出回顯、狀態列、提示列）；送出回顯的前綴 v0.11.0 起為「❯ 」（D-200），之前為「> 」
-seg() { sed -n "/<<MARK $2 /,/<<MARK $3 /p" "$ROOT/out/$1.txt" | tr -d '\r' | grep -vE '^<<|^\s*$|^─|esc to interrupt|^> |^/|^❯ ([>❯] )?/' ; }
+seg() { sed -n "/<<MARK $2 /,/<<MARK $3 /p" "$ROOT/out/$1.txt" | tr -d '\r' | grep -vE '^<<|^\s*$|^─|esc to interrupt|shift\+tab to cycle|^> |^/|^❯ ([>❯] )?/' ; }
 IA=$(seg i2 A B); IB=$(seg i2 B C); IC=$(seg i2 C D); ID=$(seg i2 D E); I429=$(seg i3 A E); G1=$(grep -c 'GET /usage' "$LOG")
 echo "  互動 /usage（managed 0.5、端點 200）："; sed 's/^/    i| /' <<<"$IA" | head -24
 echo "  互動 /usage（端點 429）：$(grep -E 'Plan usage|last-known|錯誤|視窗' <<<"$I429" | head -3 | tr '\n' '|')；GET /usage 請求數 $((G1-G0))"

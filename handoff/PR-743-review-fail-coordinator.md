@@ -27,3 +27,6 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 04:41:30）：** 週額度中斷後接續：最新一輪退回意見交背景修正（先合 main），重推後在此寫 Done。
+
+### Done（coordinator 2026-12-24 05:15:16）
+已修正並重推 PR #743，新 head 908a8d547（已合入 main，POLICY auto，無衝突標記）。swe_close.py 的 BUSY_RE 拆成 RUN_RE（只認「N shells/bashes (still) running」「N background tasks」，後接 completed／finished／done／stopped／failed／killed 不算）與 BAR_RE（只認底部狀態列整段「· N shells」，限最後 PROMPT_SCAN 個非空行）；「Ran 2 shell commands」等摘要列不再判忙；捲動紀錄只看最新一則 ✻ 完成列之後。測試：舊程式跑新測試 FAILED (failures=3)；test_swe_close 16 OK、smoke 203、pump-blocker 135、bash_lint、module_lint、doc-refs 334 OK。reference automation.md、scripts.md 同步。

@@ -16,10 +16,16 @@ oh-my-moda (ommd) is a terminal coding-agent CLI. Its goal is to **match Claude 
 | Model source | Status | Notes |
 |---|---|---|
 | moda AI compute platform | ✅ Available | Default source; `ommd --list-models` lists the models |
-| OpenAI (Codex) | ⏳ Planned | Cannot log in or call it yet |
-| GitHub Copilot | ⏳ Planned | Cannot log in or call it yet |
-| Custom OpenAI-compatible endpoints | ⏳ Planned | Gateways (OpenRouter, LiteLLM, ...) and local models (Ollama, LM Studio, vLLM, ...); coming first |
-| Others (Google, GitLab, xAI, cloud platforms, ...) | ⏳ Planned | Cannot log in or call them yet |
+| OpenAI-compatible endpoints (API key) | ⏳ Planned | Coming first. OpenAI, Google Gemini, xAI, Groq, Mistral, DeepSeek, and gateways such as OpenRouter and LiteLLM |
+| Local models | ⏳ Planned | Ollama, LM Studio, vLLM; no API key needed |
+| OpenAI (ChatGPT subscription) | ⏳ Planned | Sign in with a ChatGPT account; cannot log in or call it yet |
+| Anthropic (API key) | ⏳ Planned | Signing in with a Claude subscription is not supported |
+| Azure, Amazon Bedrock | ⏳ Planned | API keys first; cloud identity sign-in is planned separately |
+| Google Vertex | ⏳ Planned | Requires cloud identity sign-in |
+| GitHub Copilot | ⏳ Under evaluation | Support is not confirmed yet |
+| Google AI Ultra, SuperGrok, GitLab Duo, Claude subscriptions | ➖ Not supported | The terms do not allow it, or the provider offers no supported way for third-party CLIs |
+
+Some providers' coding plans restrict which tools may use them or forbid automation; check the terms before use.
 
 `ommd auth login` currently offers `moda` only. `OMMD_BASE_URL` can point to another Anthropic-compatible endpoint, but this project has not verified them one by one. Each provider is integrated only through authentication its terms allow; for example, Claude models require an Anthropic API key, and using Claude subscription OAuth credentials with ommd is not supported.
 

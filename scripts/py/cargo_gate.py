@@ -9,6 +9,10 @@
 仍擋：主 tree、ommd-sandbox、以及 build／install／clippy／run 等其他編譯子命令；出版／部署的執行檔一律以 CI（.github/workflows/ci.yml）為準，CI 仍是合併的最終判定。
 不擋非編譯子命令（fmt、metadata、tree、--version…，由 cargo-limit.sh 直接放行，不呼叫本檔）。
 最後一行：被擋時 stderr `CARGO-GATE BLOCK <子命令> <目錄>`。
+共用 target 提醒（2026-12-23 REGRESS-verdict-gate 第 8 點；只提醒不擋）：放行且 cwd 在 <主 tree>-wt/<worktree>/ 底下、target 目錄
+（--target-dir 或 CARGO_TARGET_DIR）不在該 worktree 內 → 讀寫 <target>/.ommd-last-worktree（上次使用的 worktree）；與本次不同 →
+stderr `CARGO-GATE NOTE 共用 target …`：同名 crate 雜湊相同、cargo 只比檔案時間，會連到上一個 worktree 的編譯產物；先 touch 全部工作區 crate 的 src
+或改用本 worktree 自己的 target。
 """
 import os
 import sys
@@ -48,9 +52,64 @@ def blocked(cwd, args, rs=None):
     return next((str(p) for p in paths if under(p, rs)), "")
 
 
-def main(argv, cwd=None, err=sys.stderr):
+MARK = ".ommd-last-worktree"   # 共用 target 目錄內記錄上次使用的 worktree
+
+
+def worktree_of(p, root=None):
+    """p 所在的 <主 tree>-wt/<名稱> → 該路徑字串；不在 -wt/ 底下 → ""。"""
+    base = Path(str(root or ROOT) + "-wt")
+    try:
+        q = Path(p).resolve()
+    except OSError:
+        return ""
+    return str(base / q.relative_to(base).parts[0]) if base in q.parents else ""
+
+
+def target_dir(cwd, args, env):
+    """--target-dir（最後一個）或 CARGO_TARGET_DIR，相對路徑以 cwd 為準；都沒有（用 crate 自己的 target）→ ""。"""
+    t = ""
+    for i, a in enumerate(args):
+        if a == "--":
+            break
+        if a == "--target-dir" and i + 1 < len(args):
+            t = args[i + 1]
+        elif a.startswith("--target-dir="):
+            t = a.split("=", 1)[1]
+    t = t or env.get("CARGO_TARGET_DIR", "")
+    return os.path.join(cwd, t) if t else ""
+
+
+def shared_target_note(cwd, args, env=None, root=None):
+    """共用 target 目錄換了 worktree → 提醒字串，否則 ""；並把本次 worktree 寫入 <target>/.ommd-last-worktree（失敗不影響編譯）。"""
+    wt = worktree_of(cwd, root)
+    td = target_dir(cwd, args, os.environ if env is None else env)
+    if not wt or not td or under(td, [Path(wt)]):
+        return ""
+    mark = Path(td) / MARK
+    try:
+        last = mark.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        last = ""
+    if last != wt:
+        try:
+            Path(td).mkdir(parents=True, exist_ok=True)
+            mark.write_text(wt + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    if not last or last == wt:
+        return ""
+    return (f"cargo-gate 提醒：共用 target 目錄 {td} 上次由 {last} 使用，本次是 {wt}。同名 crate 雜湊相同、cargo 只比檔案時間，"
+            f"可能連到上一個 worktree 的編譯產物，測試結果不可靠。請先 touch 全部工作區 crate 的 src"
+            f"（find {wt}/oh-my-moda/crates -name '*.rs' -exec touch {{}} +）再編譯，或改用本 worktree 自己的 target（unset CARGO_TARGET_DIR）。只提醒不擋。\n"
+            f"CARGO-GATE NOTE 共用 target {td} 換 worktree：{last} → {wt}")
+
+
+def main(argv, cwd=None, err=sys.stderr, env=None):
     d = blocked(cwd or os.getcwd(), argv)
     if not d:
+        note = shared_target_note(cwd or os.getcwd(), argv, env)
+        if note:
+            print(note, file=err)
         return 0
     sub = next((a for a in argv if not a.startswith(("-", "+"))), "?")
     print("cargo-gate：oh-my-moda 的 Rust 編譯由 GitHub Actions 執行（使用者 2026-12-10）；本機只在 swe worktree（" + str(ROOT) + "-wt/）放行 cargo check／test（2026-12-14）。\n"
