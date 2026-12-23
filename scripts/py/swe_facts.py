@@ -14,8 +14,9 @@
       seal（backport 分支 <TaskID|sha12>-backport-v<X.Y.Z> 有自有 commit〔從基底 rc／正式版 tag 算，backport_own〕、未封存、派工單 ## Reply 尚未在最後一個 commit 之後寫：寫 Reply、通知派工者
         〔rel-triage／triage〕核對並 backport-register.sh --seal；backport 不開 task PR。Reply 已寫 → wait；分支已封存〔登記 head＝tip〕且乾淨 → done。
         2026-12-22 BACKPORT-pump-task-pr：rel-swe-20262212 在 D-100-backport-v0.10.0 被推「還沒開 task PR，執行 task_pr.py open」）｜
-      prep（worktree 在出版準備分支 prep/*：不開 task PR〔task_pr.py 拒絕〕；有未提交改動或派工單 ## Reply 尚未在最後一個 commit 之後寫 → prep
-        〔推進器推本人寫 Reply、通知派工者〕；無未提交改動且 Reply 已寫 → wait〔hook 放行關 tab、規則 2 關 tab 釋放名額〕。2026-12-23 REGRESS-verdict-gate 第 9 點、PR-664 review）
+      prep（worktree 在出版準備分支 prep/*：不開 task PR〔task_pr.py 拒絕〕；0 個自有 commit〔從出版線基底算，prep_own〕、有未提交改動〔含未追蹤檔〕或派工單 ## Reply
+        尚未在最後一個 commit 之後寫 → prep〔推進器推本人寫 Reply、通知派工者〕；有自有 commit、乾淨且 Reply 已寫 → wait〔hook 放行關 tab、規則 2 關 tab 釋放名額〕。
+        2026-12-23 REGRESS-verdict-gate 第 9 點、PR-664 review）
       PR 紀錄屬本分支且有「**暫緩合併：**」行（2026-12-23 PR-HOLD）、無未提交改動、已交出 → wait（附暫緩理由；退回 fix／conflict 仍優先），不判 handoff。
 規則順序（2026-12-20 SWEFACTS-desc-only-fix）：PR 紀錄屬本分支（**分支：**／**Worktree:**）且有「**已合入：**」→ wait（沒有 worktree 時含 handoff/archive/ 的紀錄 → done，不判 start）
   ＞ PR 紀錄 **Head：** ＝分支 HEAD、無未提交改動 → wait（不看派工單 mtime：swe 追加 ## Reply 不退回 handoff；退回檔比紀錄新、或 HEAD＝退回 head 且非「只改說明已修好」→ 仍 fix／conflict）
@@ -186,18 +187,34 @@ def backport_stage(ctx, tid, br, wt, h, hs):
             f"（commit hash、驗收輸出），再依派工單指示通知派工者（rel-triage／triage）核對並執行 backport-register.sh --seal {br}。")
 
 
+PREP_LINE_REFS = ("--glob=refs/heads/release/*", "--glob=refs/remotes/origin/release/*", "--glob=refs/heads/hotfix/*",
+                  "--glob=refs/remotes/origin/hotfix/*", "--tags=v*")
+
+
+def prep_own(wt):
+    """prep/* 分支的自有 commit 數：HEAD 可達、但 main 與出版線（release/*、hotfix/* 分支、v* tag）都不可達者（PR-664 review 第 2 輪：
+    prep/* 從出版線開，main..HEAD 含出版線上 release.sh 的 cherry-pick，0 個自有 commit 也會 >0；同 backport_own 的 PR-606 缺陷）。
+    git 失敗或逾時 → None（呼叫端視同 0，不判完工）。"""
+    rc, o, _ = L.run(["git", "-C", wt, "rev-list", "--count", "HEAD", "--not", "main", *PREP_LINE_REFS], timeout=30)
+    return int(o.strip()) if rc == 0 and o.strip().isdigit() else None
+
+
 def prep_stage(tid, br, wt, h, hs):
-    """出版準備分支 prep/*（基底為出版線，task_pr.py 拒絕）的階段：無未提交改動、派工單 ## Reply 在最後一個 commit 之後寫過 → wait
-    （完工出口：hook 放行關 tab、推進器規則 2 關 tab 釋放 rel-swe 名額；PR-664 review）；否則 prep（寫 Reply、通知派工者，不開 task PR）。
-    git status／log 失敗或逾時 → prep（不判完工）。比照 backport_stage 的 seal → wait。"""
-    rs, so, _ = L.run(["git", "-C", wt, "status", "--porcelain", "-uno"], timeout=60)
+    """出版準備分支 prep/*（基底為出版線，task_pr.py 拒絕）的階段：有自有 commit（prep_own ≥ 1）、無未提交改動〔含未追蹤檔〕、
+    派工單 ## Reply 在最後一個 commit 之後寫過 → wait（完工出口：hook 放行關 tab、推進器規則 2 關 tab 釋放 rel-swe 名額；PR-664 review）；
+    否則 prep（寫 Reply、通知派工者，不開 task PR）。0 個自有 commit、git status／rev-list／log 失敗或逾時 → prep（不判完工；PR-664 review 第 2 輪）。
+    比照 backport_stage 的 seal → wait。"""
+    own = prep_own(wt) or 0
+    rs, so, _ = L.run(["git", "-C", wt, "status", "--porcelain"], timeout=60)
     rc, o, _ = L.run(["git", "-C", wt, "log", "-1", "--format=%ct"], timeout=30)
     ct = int(o.strip()) if rc == 0 and o.strip().isdigit() else None
-    if (rs == 0 and not so.strip() and ct is not None and h and re.search(r"(?m)^## Reply", read(h))
+    if (own > 0 and rs == 0 and not so.strip() and ct is not None and h and re.search(r"(?m)^## Reply", read(h))
             and (L.reply_section(h) or "").strip() and (mtime(h) or 0) >= ct):
-        return ("wait", tid, f"出版準備分支 {br} 已 commit、無未提交改動，派工單 {h} 已寫 Reply；等派工者依出版線流程接手。"
-                "不開 task PR、不 push、不合併；這段時間不要改分支。")
-    return ("prep", tid, f"{wt} 在出版準備分支 {br}（基底為出版線）：不開 task PR（task_pr.py 拒絕 prep/*，開了會把出版線內容帶進 main）。"
+        return ("wait", tid, f"出版準備分支 {br} 有 {own} 個自有 commit（從出版線基底算）、無未提交改動，派工單 {h} 已在最後一個 commit 之後寫 Reply；"
+                "等派工者依出版線流程接手。不開 task PR、不 push、不合併；這段時間不要改分支。")
+    state = ("尚無自有 commit（從出版線基底算）" if own == 0 else
+             f"有 {own} 個自有 commit，但" + ("有未提交改動（含未追蹤檔）" if rs != 0 or so.strip() else "派工單 ## Reply 尚未在最後一個 commit 之後寫"))
+    return ("prep", tid, f"{wt} 在出版準備分支 {br}（基底為出版線），{state}：不開 task PR（task_pr.py 拒絕 prep/*，開了會把出版線內容帶進 main）。"
             f"下一步：依派工單 {hs} 走出版線流程，改動全部 commit 後在派工單 ## Reply 寫結果（commit hash、驗收輸出），再依派工單指示通知派工者。")
 
 

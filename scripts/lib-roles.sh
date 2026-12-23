@@ -236,7 +236,7 @@ acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d
   | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
-  # 實作與階段（start／dev／decide／handoff／seal／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
+  # 實作與階段（start／dev／decide／handoff／seal／prep／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
   python3 -I "$ROOT/scripts/py/swe_facts.py" --root "$ROOT" "$@"   # swe_facts <label> [pane cwd…]：label 推不出任務時以 pane cwd 所在 worktree 退路（2026-12-12）
 }
 

@@ -151,6 +151,45 @@ class CwdFallback(unittest.TestCase):
         self.assertNotIn("task_pr.py open", msg)
         (wt / "p").write_text("dirty\n")
         self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "prep", "有未提交改動 → prep")
+        (wt / "p").write_text("p\n")
+        os.utime(h, None)
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "wait")
+        (wt / "new.txt").write_text("forgot git add\n")
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "prep", "未追蹤檔（忘了 git add）→ prep")
+
+    def test_prep_branch_zero_own_commits_not_wait(self):
+        """PR-664 review 第 2 輪：prep/* 從 rc tag 開（tag 上有不在 main 的 cherry-pick，main..HEAD > 0）、0 個自有 commit、工作樹乾淨、
+        派工單 ## Reply 已寫收單／請裁決 → 仍 prep（不得判 wait 關 tab）；之後 commit 一個自有 commit 並寫 Reply → wait。"""
+        line = pathlib.Path(f"{self.root}-wt") / "rel-line"
+        self.git("worktree", "add", "-q", "-b", "rel-line", str(line), "main")
+        (line / "cp").write_text("cherry-picked onto rc\n")
+        self.git("add", "cp", cwd=line)
+        self.git("commit", "-qm", "cherry-pick X", cwd=line)
+        self.git("tag", "v0.8.0-rc.3", "rel-line")
+        self.git("worktree", "remove", "--force", str(line))
+        self.git("branch", "-D", "rel-line")
+        wt = pathlib.Path(f"{self.root}-wt") / "D-167-v0.8.0-prep"
+        self.git("worktree", "add", "-q", "-b", "prep/D-167-v0.8.0", str(wt), "v0.8.0-rc.3")
+        h = self.ctx.handoff / "D-167-swe-9.md"
+        h.write_text("**Task ID:** D-167\n**分支：** prep/D-167-v0.8.0\n\n## Reply\n收單；請派工者裁決基底\n")
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-9")
+        self.assertEqual((st, tid), ("prep", "D-167"), msg)
+        self.assertIn("尚無自有 commit", msg)
+        self.assertNotIn("已 commit", msg)
+        (wt / "fix").write_text("fix\n")
+        self.git("add", "fix", cwd=wt)
+        self.git("commit", "-qm", "D-167: fix", cwd=wt)
+        old = time.time() - 7200
+        os.utime(h, (old, old))
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "prep", "Reply 早於自有 commit → prep")
+        os.utime(h, None)
+        st, _, msg = swe_facts.facts(self.ctx, "swe-9")
+        self.assertEqual(st, "wait", msg)
+        self.assertIn("1 個自有 commit", msg)
+
+    def test_prep_own_git_failure_is_none(self):
+        """prep_own：git 失敗（非 repo）→ None，prep_stage 視同 0 個自有 commit、不判 wait。"""
+        self.assertIsNone(swe_facts.prep_own(str(pathlib.Path(self.tmp.name) / "nope")))
 
     def test_no_cwd_still_unknown(self):
         st, tid, msg = swe_facts.facts(self.ctx, "swe-1352")

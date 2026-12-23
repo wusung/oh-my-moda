@@ -479,6 +479,9 @@ printf '完成：commit p，驗收 ok\n' >> "$R/handoff/ZT-906-swe-11.md"; touch
 expect deny "prep 階段：Reply 早於最後 commit → 仍擋" $HP "$(bj 'herdr tab close wD:t11')" $ME
 touch -d '+1 minute' "$R/handoff/ZT-906-swe-11.md"
 expect allow "prep 完工出口：無未提交改動、Reply 晚於最後 commit → wait 放行關 tab" $HP "$(bj 'herdr tab close wD:t11')" $ME; rm -f "$R/handoff/ZT-906-"*.md; g worktree remove --force "$W11"; g branch -D -q prep/ZT-906-v0.9.0; set_tabs "${DEFTABS[@]}"
+# PR-664 review 第 2 輪：prep/* 0 個自有 commit、工作樹乾淨、Reply 已寫（收單／請裁決）→ 仍 prep 擋（不得當完工關 tab）
+W12=$R-wt/ZT-907-v0.9.0-prep; g worktree add -q -b prep/ZT-907-v0.9.0 "$W12" main; printf '# 派工\n**Task ID:** ZT-907\n**分支：** prep/ZT-907-v0.9.0\n\n## Reply\n收單；請派工者裁決\n' > "$R/handoff/ZT-907-swe-12.md"; touch -d '+1 minute' "$R/handoff/ZT-907-swe-12.md"; set_tabs "${DEFTABS[@]}" wD:t12=swe-12
+expect deny "prep 0 個自有 commit、Reply 已寫 → 仍擋（不判完工）" $HP "$(bj 'herdr tab close wD:t12')" $ME; why "prep 0 commit 理由寫尚無自有 commit" "尚無自有 commit"; rm -f "$R/handoff/ZT-907-"*.md; g worktree remove --force "$W12"; g branch -D -q prep/ZT-907-v0.9.0; set_tabs "${DEFTABS[@]}"
 expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
 set_tabs "${DEFTABS[@]}" wD:t8=swe-8
 expect allow "關閉 swe tab：unknown（swe-8 無交接單）" $HP "$(bj 'herdr tab close "wD:t8"')" $ME

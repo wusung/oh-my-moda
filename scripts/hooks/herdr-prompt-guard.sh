@@ -110,7 +110,7 @@ while read -r tab; do
     done|decide|wait) ;;   # wait：已開 task PR＝完工（推進器規則 2 同樣關 tab，2026-12-20 SWEFACTS-wait-stage-tabclose）；decide：swe 回報無變更、請 lead 裁決（0 commit、無未提交改動，沒有可遺失的改動）→ lead 結案後可關 tab 釋放名額（2026-12-14）
     unknown|start) ;;   # 找不到交接單，或尚未開工（沒有 worktree、沒有改動可遺失）：不擋，派工與否由 lead 負責
     seal) deny tabclose "已攔截：$tab（$lbl，$id）backport 分支尚未完工（階段 seal）：$fact agent 狀態 done 只代表閒置。請用 herdr agent prompt 催它完成這一步再關。" ;;   # backport 不開 task PR、不交合併單（2026-12-22 PR-606 review）
-    prep) deny tabclose "已攔截：$tab（$lbl，$id）出版準備分支尚未完工（階段 prep）：$fact agent 狀態 done 只代表閒置。完工＝改動全部 commit 且派工單 ## Reply 在最後一個 commit 之後寫過（不開 task PR）；請用 herdr agent prompt 催它完成這一步再關，或先把半成品備份到 handoff/backup/$id/。" ;;   # PR-664 review
+    prep) deny tabclose "已攔截：$tab（$lbl，$id）出版準備分支尚未完工（階段 prep）：$fact agent 狀態 done 只代表閒置。完工＝有自有 commit（從出版線基底算）、改動全部 commit 且派工單 ## Reply 在最後一個 commit 之後寫過（不開 task PR）；請用 herdr agent prompt 催它完成這一步再關，或先把半成品備份到 handoff/backup/$id/。" ;;   # PR-664 review
     *) deny tabclose "已攔截：$tab（$lbl，$id）事實核對尚未完工（階段 $st）：$fact agent 狀態 done 只代表閒置。swe 完工＝已 commit 並交合併單 handoff/<TaskID>-merge-platform.md，或已合入 main。請用 herdr agent prompt 催它完成這一步再關。" ;;
   esac
 done < <(grep -oP 'herdr tab close\s+\K[^\s;&|]+' <<<"$cmd" | tr -d "\"'")

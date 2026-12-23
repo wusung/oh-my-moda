@@ -150,7 +150,7 @@
 - **2026-12-14 起預設停用**（使用者：「移除 rel-* 相關的 agent。因為現在同時可以跑的 agent 太少了」）：herdr-prompt-guard 擋開 rel-swe tab，出版線修正改開一般 swe-<n>、佔一般 swe 名額（出版阻斷仍可搶佔）；`docs/coordination/.pump/rel-tabs-on` 存在時恢復下列行為。
 - label `rel-swe-<n>`（`<n>` 用 `next_n swe` 或 `swe_seq.py alloc` 取號〔同一原子序列，見上方「swe 開 tab」〕，與 swe-N 不重號；名額滿要排隊時先取號再寫單，號碼已保留，開 tab 時沿用）；上限 `REL_CAP` 2（`lib-roles.sh`），與功能 swe 上限 2（`CAP`）互不計入、互不搶佔（`herdr-prompt-guard.sh` 各自擋）。
 - 開：`scripts/swe-fix-start.sh <TaskID>` 在 Task ID 為 `RELEASE-v*`／`REGRESS-*`／`*-backport-*`（或帶 `--rel`）時開 rel-swe；rel-triage 派 backport 修正時同 swe 開 tab 寫法（label 改 `rel-swe-<n>`，交接單 `handoff/<ID>-rel-swe-<n>.md`）。
-- 做：同 swe-N（改 code → commit → `task_pr.py open` 開 fix PR；backport 分支只 commit＋`--seal`；出版準備分支 `prep/*` 不開 task PR，改動全部 commit 後在派工單 ## Reply 寫結果並通知派工者）；開出 PR 後（prep／backport：Reply 寫完後）推進器規則 2 關 tab。逾時由 rel-triage 督導（work_audit）。
+- 做：同 swe-N（改 code → commit → `task_pr.py open` 開 fix PR；backport 分支只 commit＋`--seal`；出版準備分支 `prep/*` 不開 task PR，改動全部 commit（至少一個自有 commit）後在派工單 ## Reply 寫結果並通知派工者）；開出 PR 後（prep／backport：Reply 寫完後）推進器規則 2 關 tab。逾時由 rel-triage 督導（work_audit）。
 
 ## qa（臨時 tab `qa`，單一）
 - 關 tab：規則 9（報告或指派的驗收檔 commit 後）；其餘情況閒置超過寬限期且無未完成驗收批次，由 `scripts/py/qa_gate.py`（規則 6 之後）關閉，規則 6 下一輪重開（2026-12-14）。手動以 qa-start.sh 跑 ACCEPT 時不寫 `.qa-accept-ids`，跑完不會被規則 9 關，靠此閘門回收。
