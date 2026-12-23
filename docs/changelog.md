@@ -173,10 +173,13 @@
 - 部分 `permissions.deny` 規則不生效（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
+- `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；預計 v0.11.0 修正（CC-ALLTOOLS）
+- `ommd auto-mode defaults --label <文字>` 會列出所有包含該文字的規則，不是只列以它開頭的規則，結果可能比 Claude Code 多；尚無修正版（D-099）
+- `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
 
 ### 未通過驗收，待重做
-- CC-ALLTOOLS: Claude Code 全部內建工具對齊（未完成）
-- REBRAND-oh-my-jet-1: 產品顯示名稱改為 oh my jet（未完成）
+- CC-ALLTOOLS: Claude Code 全部內建工具對齊：`--tools` 的空值與未知名稱處理不同（見已知限制），其餘範圍尚未驗證
+- REBRAND-oh-my-jet-1: 產品顯示名稱改為 oh my jet：`--version` 與 `--help` 尚未改（見已知限制）
 - D-044: settings 的 `autoMode` 規則改用字串陣列（auto mode 分類器執行時尚未套用這些規則）
 - SA-039: forward subagent text（thinking 區塊未轉送，待 D-089 修正後重驗）
 - SA-049: replay user messages
