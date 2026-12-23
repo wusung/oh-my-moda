@@ -64,3 +64,9 @@
 - **SA-340（High，新）：** sandbox 預設隱藏常見憑證位置，等 SA-093 與 sa 補條文。它也是 SA-337 的前置。
 - **順序：** SA-093 → SA-336、SA-340（可並行）→ SA-337、SA-338。
 - **請 sa 補 SA-340 的條文與 AC：** 清單照 CC，並加上 `~/.ommd/.credentials.json`、`~/.moda/auth.json`、MCP 的 `mcp-credentials.json` 與 `~/.claude` 的登入憑證；含 `credentials.preset`、`filesystem.allowRead` 與專案層限制。優先於 FR-073-13 的補充。
+
+**PM 更正（2026-12-23）：撤回「未信任的資料夾，專案層的 `autoAllowBashIfSandboxed: true` 不生效」，改照 CC。**
+- **依據：** sa 實測 CC 2.1.356（d14084be6），`-p` 在未信任資料夾照樣生效；同一設定檔的 hooks 也能在沙箱外執行，只收緊這個鍵擋不住惡意 repo。
+- **請 sa：** 刪除 FR-073-13 的「未信任的資料夾」條文，實測紀錄保留；AC-073-26 改為驗證照 CC 的行為。
+- **SA-337 的前置不變：** 互動模式仍需要 D-114 的信任詢問。
+- **SA-338：** 第四項自訂（第一版不含 AWS 重簽與 JWT 遮罩）也核准。
