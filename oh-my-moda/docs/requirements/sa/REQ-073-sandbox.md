@@ -41,7 +41,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **錯誤內容：** 工具結果須列出被擋的 `<主機>:<埠>` 與原因，至少分成：在拒絕清單、不在允許清單、等待使用者決定。
 - FR-073-04：系統必須支援 `excludedCommands`：列入者不進沙箱執行；被沙箱拒絕的命令不自動於沙箱外重試（除非 `allowUnsandboxedCommands` 明確允許）。
 - FR-073-05：系統必須支援 `failIfUnavailable: true`：沙箱初始化失敗即拒絕執行命令，不得靜默降級為無沙箱。
-- FR-073-06：系統必須支援憑證遮罩：設定的憑證檔/環境變數在沙箱內呈現為每會話佔位符，由出口 proxy 於白名單網域請求時代換；其他網域請求不得取得真值。
+- FR-073-06：系統必須支援憑證遮罩：設定的憑證檔與環境變數在沙箱內呈現為每會話佔位符，由 proxy 對允許的主機代換真值，其他主機只收到佔位符。設定、HTTPS 與 CA 的規則見 FR-073-14～16。
 - FR-073-07：違反沙箱規則的命令必須得到明確錯誤（如 Operation not permitted / Read-only file system），且不得部分執行。
 - FR-073-08：`sandbox.enabled=false` 或平台不支援時，系統行為必須等同未啟用（且 `failIfUnavailable` 未設定時可降級但須警告）。
 
@@ -84,6 +84,30 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **`/sandbox exclude "<pattern>"`：** 把 pattern 加入同一個檔案的 `excludedCommands`，顯示 `Added "<pattern>" to excluded commands in .claude/settings.local.json`，立即生效。沒給 pattern 時顯示 `Nothing excluded.` 與用法。FR-073-09 鎖定時不寫檔，說明是哪一層的設定使專案的排除項目無效。
 - FR-073-13（`sandbox.autoAllowBashIfSandboxed`，2026-12-23 新增，任務 SA-337）：布林，預設 `false`，任何層都能設。`true` 時，實際在沙箱內執行的 Bash 命令不詢問；`false` 時照一般權限流程。下列情況即使為 `true` 仍照一般流程：在沙箱外執行的命令、符合 deny 規則或 `Bash(git push *)` 這類有內容的 ask 規則、plan 與 auto 模式、對重要路徑的 `rm`／`rmdir`。沙箱不可用而降級時不得自動允許。
 
+- FR-073-14（憑證設定，2026-12-23 新增，任務 SA-338）：設定鍵照 CC，為 `sandbox.credentials`。
+  - `files[]`（`path`、`mode`）與 `envVars[]`（`name`、`mode`），`mode` 為 `deny` 或 `mask`；各層陣列合併。
+  - **`deny`：** 檔案不可讀，環境變數移除。同一變數同時有 `deny` 與 `mask` 時以 `deny` 為準。任何層都能設。
+  - **`mask`：** 命令看到 `fake_value_<UUID>`，每個會話不同，同一會話內不變。只採用使用者層、managed、`--settings` 的項目；專案層的 `mask` 忽略並警告。
+  - **`injectHosts`：** 限定可代換真值的主機，比對時忽略連接埠；這些主機仍須通過 FR-073-03。省略時，所有放行的主機都會收到真值，usage.md 須建議每個項目都設定。
+  - **`extract`：** 至少含一個擷取群組的正規表示式，只遮罩第 1 群組，其餘內容保留。省略時整個檔案或整個值換成一個佔位符。
+  - **`onExtractNoMatch`：** `warn`（預設，照原樣提供真值並警告）、`deny`、`error`（沙箱不啟動）。
+  - **檔案無法遮罩時改為 `deny`：** glob、超過 8 MiB、非 UTF-8；macOS 上一律改為 `deny`。
+  - **真值只存在 ommd 行程的記憶體**，不寫入磁碟、日誌、逐字稿或錯誤訊息。
+  - 第一版不含 `decode`、`maskClaims`、`maskDuplicates`、`awsPairs`、`sigv4`。項目出現不支援的欄位時，該項目改為 `deny` 並警告，不得照原樣提供真值（ommd 自訂）。
+  - 現有的 `certificateMasking.paths` 是 ommd 自訂鍵，CC 沒有，也從未有遮罩作用。改為視同 `credentials.files` 的 `deny` 項目，並警告請改用新鍵（ommd 自訂）。
+- FR-073-15（HTTPS 代換與 CA，2026-12-23 新增，任務 SA-338）：
+  - **開關：** `sandbox.network.tlsTerminate`，預設不設，proxy 不解開 TLS。設為 `{}` 時每會話產生臨時 CA；設 `caCertPath` 與 `caKeyPath` 時用指定的 CA。只採用 managed、`--settings`、使用者層，依此優先序取一個；專案層忽略。
+  - **沒有開啟而有 `mask` 項目：** 命令仍只看到佔位符，HTTPS 請求照原樣通過，伺服器收到佔位符；啟動時警告須設定 `tlsTerminate`。不得退回提供真值。
+  - **臨時 CA：** 私鑰只留在 ommd 行程，不得出現在沙箱可讀的路徑，也不加入系統或使用者的信任清單。沙箱內只看得到憑證組合檔，內容為該 CA 加上系統原有的根憑證。會話結束時刪除相關檔案；異常結束留下的檔案，下次啟動時清除自己建立且行程已不存在的部分。
+  - **讓沙箱內的程式信任 CA：** 設定下列環境變數指向組合檔：`NODE_EXTRA_CA_CERTS`、`SSL_CERT_FILE`、`CURL_CA_BUNDLE`、`REQUESTS_CA_BUNDLE`、`PIP_CERT`、`GIT_SSL_CAINFO`、`AWS_CA_BUNDLE`、`CARGO_HTTP_CAINFO`、`DENO_CERT`、`CLOUDSDK_CORE_CUSTOM_CA_CERTS_FILE`、`NIX_SSL_CERT_FILE`。只在沙箱內設定。
+  - **上游驗證：** proxy 必須驗證真正伺服器的憑證，失敗時回 502，不得送出任何憑證，也不提供略過選項。使用者以 `NODE_EXTRA_CA_CERTS` 提供的 CA 要納入驗證。
+  - 固定憑證（pinning）或使用 mTLS 的程式會失敗，usage.md 須說明可改用 `excludedCommands`。
+- FR-073-16（代換範圍，2026-12-23 新增，任務 SA-338）：
+  - 代換請求標頭與內文中的佔位符，內文長度改變時須正確重算或改用 chunked。
+  - 不代換網址（路徑與查詢字串），也不代換 Base64 編碼後的內容，所以 `curl -u user:$TOKEN` 這類 Basic 認證無法使用，usage.md 須說明。
+  - 純 HTTP 預設不代換；`credentials.allowPlaintextInject: true` 才代換，範圍為使用者層、managed、`--settings`。
+  - 遮罩整個檔案時真值可能含結尾換行，代入標頭前須去除結尾的 CR、LF（ommd 自訂；CC 會因此回 502）。
+
 # 非功能需求 (NFR)
 - NFR-073-01：沙箱引導開銷不得使單一命令延遲增加超過 20%（不含刻意等待）；proxy 連線建立應重用連線池。
 - NFR-073-02：denyWrite/denyRead 規則必須在子行程（shell、管線、子 shell）全程生效，不得被子行程自行解除。
@@ -98,7 +122,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - 專案層設 `strictAllowlist: false` 不能取消使用者層的 `true`；使用者層為 `true` 時，專案層的 `allowedDomains` 無效。managed 設 `allowManagedDomainsOnly: true` 時，使用者層的 `allowedDomains` 無效。
   - auto 模式：分類器 stub 回 HTTP 500 → 失敗，stub 主機收到 0 次請求。
   - 互動 default 模式：命令先失敗，回合結束後出現詢問。選永久允許 → `.claude/settings.local.json` 出現 `SandboxNetworkAccess(domain:<主機>)`，模型收到告知，再次連線成功，重啟後仍成功；選本次會話 → 連線成功但不寫檔；選拒絕 → 再次連線仍失敗。
-- AC-073-03：`allowedDomains: ["api.github.com"]` 下，請求至 api.github.com 帶上遮罩憑證時 proxy 代換成功；同一遮罩值請求至 evil.com 時伺服器收到的是佔位符而非真值。
+- AC-073-03（2026-12-23 改用本機 stub，不得使用真實憑證或外部主機）：HTTPS stub 使用測試 CA，並列入 `NODE_EXTRA_CA_CERTS`；`tlsTerminate: {}`，`allowedDomains: ["localhost", "127.0.0.1"]`，環境變數假值以 `mask` 遮罩，`injectHosts: ["localhost"]`。`curl --noproxy '' -H "Authorization: Bearer $VAR"` 送到 `https://localhost:<埠>` → stub 收到真值；送到 `https://127.0.0.1:<埠>` → 收到佔位符；命令中 `echo $VAR` 只看到佔位符。
 - AC-073-04：設定 `sandbox.failIfUnavailable: true` 且以 LD_PRELOAD/權限撤銷使沙箱無法建立時，任何 shell 命令以非零退出並輸出明確錯誤。
 - AC-073-05：`excludedCommands: ["docker"]` 時 `docker ps` 不進沙箱可執行，且其他命令仍受沙箱限制。
 - AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且輸出含停用警告。
@@ -143,6 +167,39 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - PATH 中沒有 `bwrap` → 只有 Dependencies 分頁。
   - `.claude` 目錄唯讀 → 顯示 `Sandbox settings not changed`，沙箱狀態不變。
 - AC-073-18（FR-073-13）：default 模式，沙箱啟用。`true` → 工作目錄內的 `touch a` 不詢問就執行；`false` 或未設 → 詢問。`true` 時，符合 `Bash(touch *)` ask 規則的命令仍詢問，符合 deny 規則的命令被拒絕，`excludedCommands` 的命令仍詢問；沒有 `bwrap` 的環境中 `touch a` 仍詢問。
+
+- AC-073-19（FR-073-14 設定）：環境同 AC-073-03，憑證檔內容為 `user: bob` 與 `tok: <假值>` 兩行：
+  - `extract: "tok: (\\S+)"` → 沙箱內第一行不變，第二行為佔位符；用該佔位符當標頭送到 `localhost`，stub 收到真值。
+  - 不符合的 `extract`：預設 → 讀到原內容且有警告；`onExtractNoMatch: "deny"` → 讀取失敗。
+  - `mode: "deny"` → 檔案讀取失敗，變數為空；同一變數再加 `mask` 仍為空。
+  - `mask` 只寫在專案層 → 沒有遮罩作用，並出現警告；`deny` 寫在專案層 → 有效。
+  - 項目含 `decode` → 檔案不可讀並警告。
+- AC-073-20（FR-073-15 CA）：
+  - 沙箱內 `curl -v` 看到的簽發者是 ommd 的 CA；`$SSL_CERT_FILE` 所在目錄與沙箱可讀的其他路徑都找不到私鑰。沙箱外同一請求看到的是測試 CA，環境變數沒有改變。
+  - 正常結束後暫存目錄沒有殘留；以 SIGKILL 結束後再啟動一次，殘留被清除，其他執行中的 ommd 的檔案不受影響。
+  - 測試 CA 不列入信任 → 回 502，stub 收到 0 個 HTTP 請求。
+  - 不設 `tlsTerminate` → 啟動警告；`curl -k` 送到 `localhost`，stub 收到佔位符。專案層設 `tlsTerminate: {}` 結果相同。
+- AC-073-21（FR-073-16 範圍）：送到 `https://localhost`：標頭與 `-d` 內文 → 真值，且內文完整；查詢字串與 `curl -u` → 佔位符。`http://localhost` → 佔位符；加 `allowPlaintextInject: true` → 真值。整檔遮罩且檔案結尾有換行，`-H "x-key: $(cat <檔>)"` → stub 收到不含換行的真值。
+- AC-073-22（FR-073-14 不外洩）：執行 AC-073-03、19～21 後，以假值搜尋 ommd 的日誌、逐字稿、暫存目錄與 debug 輸出，0 筆。設定檔與憑證檔本身除外。
+
+# 憑證遮罩：來源與實測（2026-12-23）
+CC 2.1.356，Linux，本機 stub、測試 CA 與假憑證；為避開本機限制另設 `allowAllUnixSockets: true`。
+
+| 情境 | 伺服器收到 |
+|---|---|
+| `tlsTerminate: {}`，`injectHosts` 內的主機，標頭或內文 | 真值 |
+| 同上，查詢字串，或 Base64 編碼的 Basic 認證 | 佔位符 |
+| 同上，放行但不在 `injectHosts` 的主機 | 佔位符 |
+| 省略 `injectHosts`，放行的主機 | 真值 |
+| 純 HTTP | 佔位符；`allowPlaintextInject: true` 時為真值 |
+| 不設 `tlsTerminate` | 佔位符（HTTP），啟動時警告；HTTPS 未被解開，用戶端看到原伺服器的憑證 |
+| 上游憑證不受信任 | 沒有收到請求，用戶端得到 502 |
+| 整檔遮罩，檔案結尾有換行，代入標頭 | 沒有收到請求，用戶端得到 502；去掉換行後正常 |
+| `mask` 只寫在專案層 | 真值，命令也看到真值；沒有明顯警告 |
+
+- **CA（實測）：** 簽發者為 `sandbox-runtime ephemeral CA`；沙箱內的目錄只有 `trust-bundle.crt`；`-p` 正常結束後沒有殘留。RSA-2048、每會話產生、私鑰檔權限 0600、佔位符對照只在記憶體，依 CC 開源的 sandbox-runtime 0.0.84。CC 把私鑰寫在沙箱外的暫存目錄，ommd 可只留在記憶體。
+- **依官方 settings-reference，未實測：** `error`、8 MiB 與非 UTF-8 的退回、managed 優先序、macOS 行為。CC 把 `tlsTerminate` 標為實驗功能。
+- CC 對 localhost 與私有位址設定 `NO_PROXY`，測試時 curl 須加 `--noproxy ''`，否則不經 proxy。
 
 # `/sandbox`：來源與實測（2026-12-23）
 CC 2.1.356，互動模式。
@@ -210,7 +267,7 @@ CC 2.1.356，沙箱啟用，`autoAllowBashIfSandboxed: true`，為避開本機�
 M2 — 安全邊界屬核心強化項；與權限模式、hooks 同里程碑交付。Linux/macOS/WSL2 先行，原生 Windows 標為不支援。
 
 # 開放問題
-- 憑證遮罩的佔位符機制是否複用既有 HTTP client 管線，或需獨立 proxy 元件？
+- **預設隱藏的憑證位置（請 PM 登錄）：** CC 2.1.341 起，沙箱預設不讓命令讀取 `~/.ssh`（公鑰與 `known_hosts` 除外）、`~/.aws`、`~/.config/gcloud`、`~/.azure`、`~/.okta`、`~/.vault-token`、Terraform 憑證、`~/.gnupg` 與 CC 的登入憑證，可用 `filesystem.allowRead` 重新開放，或以 `credentials.preset: "none"` 關閉。ommd 沒有這項保護，FR-073-02 也未涵蓋。屬於檔案隔離，須另補條文。
 - MCP 伺服器與 hooks 明確於沙箱外執行；是否需要第二階段「MCP 進沙箱」方案？
 - 與 `--dangerously-skip-permissions` 併用時的優先序如何定義？
 
@@ -233,6 +290,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
 # 變更紀錄
+- 2026-12-23：FR-073-06 改寫，新增 FR-073-14～16、AC-073-19～22 與憑證遮罩實測，AC-073-03 改用本機 stub（SA-338）；開放問題補預設隱藏的憑證位置。
 - 2026-12-23：新增 FR-073-12、FR-073-13、AC-073-15～18 與 `/sandbox` 實測（SA-337）；FR-073-09 鎖定清單補網域 allow 規則。
 - 2026-12-23：FR-073-03、AC-073-02 改為照 CC 依權限模式處理未列入的主機，並納入 `strictAllowlist`、`allowManagedDomainsOnly`、`deniedDomains`；FR-073-11 歸 SA-093 並補 `failIfUnavailable`（依 PM 對 4e148f5a6 的裁決）。
 - 2026-12-23：新增 FR-073-10、FR-073-11、AC-073-10～14 與 Unix socket 實測表，FR-073-09 鎖定清單加入 `allowAllUnixSockets`（SA-336）；開放問題補未列入網域的處理。
