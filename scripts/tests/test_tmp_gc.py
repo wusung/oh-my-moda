@@ -124,6 +124,82 @@ class TmpGc(unittest.TestCase):
         self.assertTrue(res["fail"])
         self.assertEqual(len(list(self.tmp.iterdir())), 2, "/proc 掃描失敗不刪")
 
+    def test_shared_product_roots_kept(self):
+        # /tmp/ommd-<uid>：深層 scratchpad 剛寫入、上兩層 mtime 舊、無 refs → 保留（PR-711 review）
+        root = self.mkdir(f"ommd-{os.getuid()}", 10, files=())
+        sp = root / "proj" / "sess-1" / "scratchpad"
+        sp.mkdir(parents=True)
+        (sp / "note.txt").write_text("x")
+        for p in (sp, sp.parent, root / "proj", root):
+            self.age(p, 10)
+        old_root = self.mkdir("ommd-1234", 30)   # 整棵都舊也不刪
+        tr = self.mkdir("ommd-0f8fad5b-d9cb-469f-a165-70867728950e", 30, files=())
+        (tr / "tool-results").mkdir()
+        self.age(tr / "tool-results", 30)
+        self.age(tr, 30)
+        res, lines = self.run_gc()
+        for p in (sp / "note.txt", old_root, tr / "tool-results"):
+            self.assertTrue(p.exists(), lines)
+        self.assertEqual((res["removed"], res["keep"]), (0, 3))
+        self.assertIn("產品共用根目錄", "\n".join(lines))
+
+    def test_deep_recent_write_keeps(self):
+        d = self.mkdir("ommd-test-home-deep", 10)
+        deep = d / "x" / "y"
+        deep.mkdir(parents=True)
+        (deep / "f").write_text("x")   # 深層剛寫入
+        self.age(deep, 10)
+        self.age(deep.parent, 10)
+        self.age(d, 10)
+        self.run_gc()
+        self.assertTrue((deep / "f").exists(), "遞迴最新 mtime 未滿閒置門檻不刪")
+
+    def test_refresh_failure_stops(self):
+        for i in range(4):
+            self.mkdir(f"ommd-test-home-{i}", 10)
+        calls = []
+
+        def refs(_t):
+            calls.append(1)
+            return set() if len(calls) == 1 else None
+        old = T.REFRESH
+        T.REFRESH = 2
+        try:
+            res, _ = self.run_gc(refs=refs)
+        finally:
+            T.REFRESH = old
+        self.assertTrue(res["fail"])
+        self.assertEqual(res["removed"], 1)
+        self.assertEqual(len(list(self.tmp.iterdir())), 3, "中途重掃失敗即停止刪除")
+
+    def test_refresh_rejudges_current(self):
+        ds = [self.mkdir(f"ommd-test-home-{i}", 10) for i in range(3)]
+        calls = []
+
+        def refs(_t):
+            calls.append(1)
+            return set() if len(calls) == 1 else {str(ds[1] / "a")}   # 重掃時第 2 項剛被使用
+        old = T.REFRESH
+        T.REFRESH = 2
+        try:
+            res, lines = self.run_gc(refs=refs)
+        finally:
+            T.REFRESH = old
+        self.assertFalse(res["fail"])
+        self.assertTrue(ds[1].exists(), lines)
+        self.assertFalse(ds[0].exists() or ds[2].exists())
+        self.assertEqual((res["removed"], res["keep"]), (2, 1))
+
+    def test_big_inside_ommd_protected(self):
+        inner = self.big("ommd-pmbin-x/bin/ommd", 150, 10)
+        self.age(inner.parent, 10)
+        self.age(self.tmp / "ommd-pmbin-x", 10)
+        top = self.big("ommd-big.bin", 150, 10)
+        res, lines = self.run_gc()
+        self.assertTrue(inner.exists() and top.exists(), lines)
+        self.assertEqual(res["removed"], 0)
+        self.assertEqual(sorted(p for _, p in res["big"]), sorted([str(inner), str(top)]), "大檔仍通知")
+
     def test_dry_run_deletes_nothing(self):
         d = self.mkdir("ommd-test-home-1", 10)
         res, lines = self.run_gc(apply=False)

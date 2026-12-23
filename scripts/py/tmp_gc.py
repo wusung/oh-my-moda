@@ -6,12 +6,15 @@
 （每個約 260MB，pmbin-*、d164-*…）；可用記憶體降到約 3G，mem_gate 擋住所有新 swe。測試不清假 HOME 屬產品端問題（lead 另派），本檔只做防止累積。
 
 回收（只看 <TMP> 第一層；TMP 預設 /tmp，TMP_GC_ROOT 可覆寫）——全部成立才 DEL：
-  名稱以 `ommd-` 開頭；擁有者＝目前使用者（lstat st_uid）；
-  閒置 ≥ TMP_GC_AGE 秒（預設 21600）：項目本身與（目錄時）直接子項的 lstat mtime 最大值；
+  名稱以 `ommd-` 開頭，且不是產品共用根目錄：`ommd-<數字>`（scratchpad 樹 /tmp/ommd-<uid>，scratchpad.rs tree_root；
+  所有 session 共用，由產品自己的保留期清理）與 `ommd-<uuid>`（ToolResults::private() 的 tool-results，session 結束才刪）
+  一律 KEEP、不走訪；擁有者＝目前使用者（lstat st_uid）；
+  閒置 ≥ TMP_GC_AGE 秒（預設 21600）：整棵樹（遞迴、不跟隨符號連結）的 lstat mtime 最大值，走訪超過 TMP_GC_WALK 項（預設 200000）→ KEEP；
+  樹內沒有 > TMP_BIG_MB 的一般檔案（含大檔的項目不刪，只走下方大檔通知，由擁有角色處理）；
   沒有任何行程以其內路徑為 cwd／exe／開啟檔案（掃 /proc/<pid>/{cwd,exe,fd/*}）。
   符號連結：只 unlink 連結本身，不跟隨、不刪目標；目錄：shutil.rmtree（不跟隨內部符號連結）；其他：unlink。
-  每輪最多 TMP_GC_MAX 項（預設 2000），每 REFRESH 項重掃 /proc；/proc 掃描失敗（讀不到任何其他行程）→ 拒絕刪除。
-大檔（<TMP> 之下深度 ≤ 4 的一般檔案，不跟隨符號連結，走訪 TMP_BIG_BUDGET 秒內為限，預設 20）——不刪：
+  每輪最多 TMP_GC_MAX 項（預設 2000），每 REFRESH 項重掃 /proc 並對當前項重新判定；/proc 掃描失敗（讀不到任何其他行程，含中途重掃）→ 停止刪除、FAIL。
+大檔（<TMP> 之下深度 ≤ 4 的一般檔案，不跟隨符號連結，走訪 TMP_BIG_BUDGET 秒內為限，預設 20）——一律不刪（含 ommd-* 內的大檔）：
   大小 > TMP_BIG_MB（預設 100）MB、擁有者＝目前使用者、mtime 閒置 ≥ TMP_BIG_AGE 秒（預設 7200）、沒有行程使用 → 列入通知；
   pump 印 TSV「tmp-big<TAB>3600<TAB>wD:p12<TAB>訊息」給 pump.sh push（冷卻 3600 秒），請 coordinator 通知擁有角色移到
   /home/ubuntu/Workspace/ommd-sandbox/<角色>/ 或刪除。
@@ -22,6 +25,7 @@
 """
 import argparse
 import os
+import re
 import shutil
 import stat
 import sys
@@ -33,6 +37,8 @@ COORD_PANE = "wD:p12"   # 同 pr_lib.COORD_PANE
 PUSH_COOLDOWN = 3600
 REFRESH = 500
 MB = 1024 ** 2
+# 產品共用根目錄：/tmp/ommd-<uid>（scratchpad 樹）、/tmp/ommd-<uuid>（不保存 session 的 tool-results）
+SHARED = re.compile(r"ommd-(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", re.I)
 
 
 def env_num(k, d):
@@ -77,19 +83,33 @@ def used_tops(tmp, refs):
     return {r[n:].split("/", 1)[0] for r in refs}
 
 
-def newest_mtime(p, st):
-    best = st.st_mtime
-    if stat.S_ISDIR(st.st_mode):
+def scan(p, st, recent, big):
+    """→ (最新 mtime, 含大檔, 走訪未完)。遞迴、不跟隨符號連結；遇到 mtime ≥ recent 即提早結束（反正 KEEP）。"""
+    best, cap, n = st.st_mtime, int(env_num("TMP_GC_WALK", 200000)), 0
+    if not stat.S_ISDIR(st.st_mode):
+        return best, stat.S_ISREG(st.st_mode) and st.st_size > big, False
+    stack = [p]
+    while stack:
         try:
-            with os.scandir(p) as it:
+            with os.scandir(stack.pop()) as it:
                 for e in it:
+                    n += 1
+                    if n > cap:
+                        return best, False, True
                     try:
-                        best = max(best, e.stat(follow_symlinks=False).st_mtime)
+                        es = e.stat(follow_symlinks=False)
                     except OSError:
                         continue
+                    best = max(best, es.st_mtime)
+                    if best >= recent:
+                        return best, False, False
+                    if stat.S_ISREG(es.st_mode) and es.st_size > big:
+                        return best, True, False
+                    if stat.S_ISDIR(es.st_mode):
+                        stack.append(e.path)
         except OSError:
-            pass
-    return best
+            continue
+    return best, False, False
 
 
 def judge(tmp, name, tops, now, uid):
@@ -105,9 +125,17 @@ def judge(tmp, name, tops, now, uid):
         return "KEEP", "擁有者不是目前使用者"
     if name in tops:
         return "KEEP", "有行程以其內路徑為 cwd／exe／開啟檔案"
-    age, lim = now - newest_mtime(p, st), env_num("TMP_GC_AGE", 21600)
+    if SHARED.fullmatch(name):
+        return "KEEP", "產品共用根目錄（ommd-<uid> scratchpad 樹／ommd-<uuid> tool-results），不刪"
+    lim, big = env_num("TMP_GC_AGE", 21600), env_num("TMP_BIG_MB", 100) * MB
+    newest, has_big, partial = scan(p, st, now - lim, big)
+    if partial:
+        return "KEEP", f"樹太大（> {int(env_num('TMP_GC_WALK', 200000))} 項）未走訪完"
+    age = now - newest
     if age < lim:
         return "KEEP", f"最後修改 {age / 3600:.1f} 小時前（< {lim / 3600:g} 小時）"
+    if has_big:
+        return "KEEP", f"含 > {big / MB:g}MB 大檔（只通知，不刪）"
     kind = "符號連結（只刪連結）" if stat.S_ISLNK(st.st_mode) else "目錄" if stat.S_ISDIR(st.st_mode) else "檔案"
     return "DEL", f"{kind}閒置 {age / 3600:.0f} 小時、沒人在用"
 
@@ -180,9 +208,19 @@ def run(tmp, now, apply, refs_fn=proc_refs, uid=None, emit=print):
             emit(f"DEL {tmp / name} {j[1]}")
             continue
         n += 1
-        if n % REFRESH == 0:   # 長清單中途重掃（可能有人剛進去）
-            fresh = refs_fn(tmp)
-            tops = used_tops(tmp, fresh) if fresh is not None else tops
+        if n % REFRESH == 0:   # 長清單中途重掃（可能有人剛進去），重掃後對當前項重新判定
+            refs = refs_fn(tmp)
+            if refs is None:
+                res["fail"] = f"中途重掃行程失敗（/proc 讀不到其他行程），已刪 {res['removed']} 項後停止"
+                return res
+            tops = used_tops(tmp, refs)
+            j = judge(tmp, name, tops, now, uid)
+            if not j:
+                continue
+            if j[0] == "KEEP":
+                res["keep"] += 1
+                emit(f"KEEP {tmp / name} {j[1]}")
+                continue
         try:
             remove(tmp / name)
             res["removed"] += 1
