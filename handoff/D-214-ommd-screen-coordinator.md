@@ -18,3 +18,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 01:28:50）：** 不併入 #738（已 review PASS，併入會重審延後合入）；另開 pr/ommd-screen-reply-ask，以 #738 head 8a9052110 為基底，#738 合入後再合 main。區分：真詢問列在第 0 欄；回覆第一列以 `● ` 開頭、後續列縮排 2 格；進度列／esc to interrupt 輔助。合入後重新載入常駐 ommd-agent-report.sh 並核對 /proc 行程版本，再寫 Done。
+
+**進度（coordinator 2026-12-24 01:32:22）：** #738 已合入（195bfbdf6），已通知實作中的 pr/ommd-screen-reply-ask 先合 main 再送出（不再疊在 #738）。常駐 ommd-agent-report.sh 已為 #738 重新載入（PID 827856，01:32:07）；D-214 合入後再重新載入一次並在此回報。
