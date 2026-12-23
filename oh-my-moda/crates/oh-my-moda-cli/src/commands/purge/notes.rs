@@ -48,6 +48,11 @@ impl Notes {
         println!(
             "Not deleted: ~/.moda/checkpoints, ~/.moda/paste-cache and ~/.moda/background-sessions may still contain project content."
         );
+        println!(
+            "Not deleted: ~/.claude/usage-data (or the directory set by OMMD_USAGE_DATA_DIR) may still contain project content from `ommd insights`."
+        );
+        println!("Not deleted: project entries in ~/.ommd.json; they may contain MCP server settings and secrets.");
+        println!("Not deleted: trusted folders in ~/.config/ommd/trusted-folders.");
         println!("Not deleted: scratchpads; they are cleared after the retention period (cleanupPeriodDays).");
     }
 }

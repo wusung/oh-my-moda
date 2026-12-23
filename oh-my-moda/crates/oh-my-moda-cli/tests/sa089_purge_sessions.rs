@@ -367,6 +367,39 @@ fn ac_069_13_custom_plans_directory_is_kept() {
     assert!(!sb.has_session(&id));
 }
 
+// FR-069-14 (c)：說明仍留在本機的專案條目、信任紀錄與使用資料；不動檔案，也不印出內容。
+#[test]
+fn remaining_user_files_are_named_but_not_shown() {
+    const MARKER: &str = "FAKE-KEY-MARKER";
+    for all in [false, true] {
+        let sb = Sandbox::new();
+        let app = sb.path("app");
+        sb.seed(1, &app);
+        let server = json!({"command": "srv", "env": {"API_KEY": MARKER}});
+        let state = json!({"projects": {text(&app): {"mcpServers": {"srv": server}}}});
+        let files = [
+            sb.write("home/.ommd.json", &state.to_string()),
+            sb.write("home/.config/ommd/trusted-folders", &format!("# {MARKER}\n{}\n", app.display())),
+            sb.write("home/.claude/usage-data/report.html", MARKER),
+        ];
+        let before = files.each_ref().map(|f| fs::read(f).unwrap());
+        let target = if all { "--all" } else { text(&app) };
+
+        // 依序為：預覽、摘要、沒有可刪除的項目。計畫需要終端機，見 d155_subcommand_typeahead.rs。
+        for mode in ["--dry-run", "-y", "-y"] {
+            let args = ["purge", target, mode];
+            let out = sb.run(".", &args, "");
+            assert!(out.status.success(), "{args:?}：{out:?}");
+            let shown = [out.stdout, out.stderr].map(|b| String::from_utf8(b).unwrap()).concat();
+            for place in ["~/.ommd.json", "~/.config/ommd/trusted-folders", "~/.claude/usage-data", "OMMD_USAGE_DATA_DIR"] {
+                assert_eq!(shown.matches(place).count(), 1, "{args:?} 應列出 {place} 一次：{shown}");
+            }
+            assert!(!shown.contains(MARKER), "不得印出檔案內容：{shown}");
+            assert_eq!(files.each_ref().map(|f| fs::read(f).unwrap()), before, "逐位元組不變");
+        }
+    }
+}
+
 // D-170：`--all -i` 對每個條目各問一次，只移除答 y 的。
 #[test]
 fn d170_all_interactive_asks_for_each_project_entry() {

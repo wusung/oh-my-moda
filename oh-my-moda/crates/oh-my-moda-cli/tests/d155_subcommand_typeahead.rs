@@ -519,6 +519,22 @@ fn extra_lines_do_not_answer_the_next_prompt() {
     sb.assert_untouched("import 選擇來源時多打 y");
 }
 
+/// SA-089（FR-069-14 (c)）：計畫在詢問之前列出不刪除的使用者檔案。
+#[test]
+fn purge_plan_names_remaining_user_files() {
+    for case in [&PURGE, &PURGE_ALL] {
+        let sb = Sandbox::new(case);
+        let mut term = Term::spawn(sb.command(case.args), "");
+        term.wait_for(case.asks[0]);
+        let screen = term.screen();
+        for place in ["~/.ommd.json", "~/.config/ommd/trusted-folders", "~/.claude/usage-data", "OMMD_USAGE_DATA_DIR"] {
+            assert!(screen.contains(place), "{:?} 計畫缺 {place}：{screen}", case.args);
+        }
+        assert_eq!(answer(&mut term, case.asks, case.refuse), Some(case.refuse_code));
+        sb.assert_untouched("拒絕計畫");
+    }
+}
+
 /// stdin 為管線時執行 `case`，輸入 `input`。
 fn piped(sb: &Sandbox, args: &[&str], input: &str) -> Output {
     let mut cmd = sb.command(args);
