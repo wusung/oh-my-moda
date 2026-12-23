@@ -7,6 +7,8 @@ use oh_my_moda_ui::theme::Style;
 
 /// 一格折行後超過這個列數就改為逐欄列出（與 Claude Code 相同）。
 const MAX_CELL_ROWS: usize = 4;
+/// 每欄最小的寬度（與 Claude Code 相同）。
+const MIN_COLUMN: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Align {
@@ -92,7 +94,7 @@ fn boxed(header: &[Row], aligns: &[Align], rows: &[Vec<Row>], width: usize, base
 
 /// 各欄寬度，總和不超過 `room`；有單字放不進去時回傳 `None`。
 fn column_widths(header: &[Row], rows: &[Vec<Row>], count: usize, room: usize) -> Option<Vec<usize>> {
-    let (mut natural, mut least) = (vec![1; count], vec![1; count]);
+    let (mut natural, mut least) = (vec![MIN_COLUMN; count], vec![MIN_COLUMN; count]);
     for row in std::iter::once(header).chain(rows.iter().map(Vec::as_slice)) {
         for (i, cell) in row.iter().enumerate() {
             natural[i] = row_width(cell).max(natural[i]);
