@@ -46,7 +46,8 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 | Bash | 完整指令 |
 | WebFetch | 主機名稱、完整網址與 `prompt`。主機取自實際連線的網址，`https://trusted.example@evil.example/` 顯示 `evil.example` |
 | MCP 工具 | 完整工具名稱、全部參數，以及伺服器提供的工具說明（`About:`） |
-| Write、Edit | 目前只顯示路徑，不顯示要寫入的內容 |
+| Write | 新檔（`Create file`）顯示全部內容；既有檔案（`Overwrite file`）顯示與原內容的差異 |
+| Edit | 實際會寫入的差異，前後各 3 行 |
 | 其他工具 | 工具名稱與全部參數 |
 
 ```
@@ -60,11 +61,28 @@ Allow this action? [y/n]:
 
 參數值的第二行起縮排較深，因此 `鍵: 值` 那一欄的文字一定是真正的參數。`About:` 是伺服器自己寫的，不代表 ommd 驗證過。
 
+Write 與 Edit 的內容附行號，`-` 是刪除的行，`+` 是新增的行：
+
+```
+Permission required for: Edit file: /home/me/proj/app.toml: Manual mode: per-call approval required
+    1   [server]
+    2 - port = 8080
+    2 + port = 9090
+    3   host = "127.0.0.1"
+Allow this action? [y/n]:
+```
+
+- 路徑是實際開啟的絕對路徑。經過符號連結時，另以 `links to:` 顯示實際寫入的檔案。
+- 檔案混用 CRLF 與 LF 時，Edit 會把全部換行統一為 CRLF，差異會列出每一個因此改變的行；行尾的 CR 顯示為 `\x0d`。
+- 既有檔案不是 UTF-8、讀不到、不是一般檔案或超過 10 MB 時，Write 顯示 `existing file cannot be shown` 與全部新內容。
+- Edit 無法套用時（例如找不到 `old_string`），顯示 `change cannot be shown as a diff` 與 `old_string`、`new_string` 全文。
+- 差異以提示出現當時的檔案計算。核准之前檔案若被其他程式修改，Edit 會套用在修改後的內容上。
+
 提示過長時，問題前會多出以下說明，可能同時出現：
 
 - `↑ N lines above — scroll up to review …`：提示比終端畫面長，請往上捲再決定。
 - `The start of this prompt may have scrolled out of reach — deny if you cannot see it.`：提示超過 1,500 行，開頭可能已超出終端的捲動紀錄。捲不到開頭就拒絕。
-- `Not all content is shown — deny unless expected.`：有單一值超過 1,000 行，只顯示前後各 500 行，省略處標示 `… N lines (M characters) not shown …`。網址、參數名稱與 Bash 指令不會省略。
+- `Not all content is shown — deny unless expected.`：有單一值、檔案內容或差異超過 1,000 行，只顯示前後各 500 行，省略處標示 `… N lines (M characters) not shown …`。網址、路徑、參數名稱與 Bash 指令不會省略。
 
 > **注意：提示不遮蔽金鑰、token 與密碼**，讓你看得出哪些憑證會被送出。分享畫面或錄影時請留意。拒絕後回給模型的訊息不含參數值，但 Bash 的指令除外。
 
@@ -788,7 +806,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
 - deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
 - deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
-- 部分工具的核准提示不會顯示完整內容，v0.8.0、v0.9.0 也有這個問題。WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，v0.11.0 起已修正（尚未出版）。Write、Edit 只顯示路徑、不顯示要寫入的內容，尚未修正。核准前若看不到完整內容，請拒絕該請求（D-184）。
+- v0.10.0 與更早的版本，部分工具的核准提示不會顯示完整內容：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。v0.11.0 起已修正（尚未出版，D-184）。
 
 （對應 D-095、D-144）
 
