@@ -1,0 +1,164 @@
+//! D-217：進行中回合的狀態，以及回合被使用者中斷後的收尾。
+//!
+//! 中斷時回合的 future 直接被丟棄，因此還沒寫入歷史的內容放在 [`HistoryRecorder`]（各複本共用），
+//! 丟棄之後由 [`HistoryRecorder::finish_interrupted`] 一次補齊：缺少的工具結果、已收到的回覆文字、
+//! 已載入但還沒送出的技能內容，最後是一則中斷說明。
+//!
+//! 只有使用者中斷會保留收到一半的文字；連線中斷而放棄的文字不進歷史（D-109），
+//! 模型呼叫失敗時立即由 [`HistoryRecorder::reply_finished`] 清掉。
+
+use super::{HistoryEntry, HistoryRecorder};
+use crate::tool::skill::{self, SkillLaunch};
+use oh_my_moda_model::thinking::ThinkingBlock;
+use oh_my_moda_model::traits::Generation;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::sync::{MutexGuard, PoisonError};
+
+/// 中斷說明，文字與 Claude Code 相同。
+pub const INTERRUPTED: &str = "[Request interrupted by user]";
+pub const INTERRUPTED_TOOL_USE: &str = "[Request interrupted by user for tool use]";
+const RUNNING: &str = "Interrupted: the turn was stopped while this tool was running. Its output was lost and it may have taken partial or full effect; check the current state before retrying.";
+const SKIPPED: &str = "This tool call was not executed: the turn was interrupted before it started.";
+
+#[derive(Debug, Default)]
+pub(super) struct LiveTurn {
+    /// 回合開始時的歷史筆數與使用者訊息；沒有進行中的回合時為 `None`。
+    turn: Option<(usize, String)>,
+    /// 目前這次模型回覆已收到、尚未寫入歷史的內容。
+    text: String,
+    /// 依 content block 編號；`true` 為已收完。
+    thinking: BTreeMap<u64, (ThinkingBlock, bool)>,
+    /// 第一個還沒有結果的工具呼叫已開始執行（工具依序執行）。
+    tool_running: bool,
+    skills: Vec<SkillLaunch>,
+}
+
+impl LiveTurn {
+    fn clear_reply(&mut self) {
+        self.text.clear();
+        self.thinking.clear();
+    }
+
+    /// 歷史寫入一筆之後，對應的進行中狀態已不需要。
+    pub(super) fn recorded(&mut self, entry: &HistoryEntry) {
+        match entry {
+            HistoryEntry::Assistant { .. } => self.clear_reply(),
+            HistoryEntry::ToolResult { .. } => self.tool_running = false,
+            HistoryEntry::User { .. } | HistoryEntry::Injected { .. } => {}
+        }
+    }
+
+    /// 累積一個 Anthropic SSE 事件。工具呼叫不累積：回覆收完之前都不會執行。
+    fn observe(&mut self, event: &Value) {
+        let index = event["index"].as_u64().unwrap_or(0);
+        match event["type"].as_str() {
+            Some("message_start") => self.clear_reply(), // 重試會重新開始一則訊息
+            Some("content_block_start") => {
+                if let Some(block) = ThinkingBlock::from_content_block(&event["content_block"]) {
+                    self.thinking.insert(index, (block, false));
+                }
+            }
+            Some("content_block_delta") => {
+                let delta = &event["delta"];
+                if delta["type"] == "text_delta" {
+                    self.text.push_str(delta["text"].as_str().unwrap_or(""));
+                } else if let Some((block, _)) = self.thinking.get_mut(&index) {
+                    block.push_delta(delta);
+                }
+            }
+            Some("content_block_stop") => {
+                if let Some((_, done)) = self.thinking.get_mut(&index) {
+                    *done = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// 取出已收到的回覆；沒有文字時為 `None`。thinking 只留收完且可回送的（D-089）。
+    fn take_reply(&mut self) -> Option<Generation> {
+        let text = std::mem::take(&mut self.text);
+        let thinking = std::mem::take(&mut self.thinking);
+        if text.trim().is_empty() {
+            return None;
+        }
+        let thinking = thinking.into_values().filter(|(b, done)| *done && b.is_replayable()).map(|(b, _)| b).collect();
+        Some(Generation { thinking, text, ..Default::default() })
+    }
+}
+
+impl HistoryRecorder {
+    pub(super) fn live(&self) -> MutexGuard<'_, LiveTurn> {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// 可中斷的回合開始之前呼叫。
+    pub fn begin_turn(&self, prompt: &str) {
+        let start = self.snapshot().len();
+        *self.live() = LiveTurn { turn: Some((start, prompt.to_string())), ..Default::default() };
+    }
+
+    /// 模型呼叫期間的一個串流事件。
+    pub(crate) fn observe_reply(&self, event: &Value) {
+        self.live().observe(event);
+    }
+
+    /// 模型呼叫結束。成功時保留到寫入歷史為止（之後還有 Stop hook 等步驟可能被中斷）；失敗時丟棄。
+    pub(crate) fn reply_finished(&self, reply: Option<&Generation>) {
+        let mut live = self.live();
+        live.clear_reply();
+        if let Some(reply) = reply {
+            live.text = reply.text.clone();
+            live.thinking = (0..).zip(reply.thinking.iter().map(|b| (b.clone(), true))).collect();
+        }
+    }
+
+    pub(crate) fn tool_started(&self) {
+        self.live().tool_running = true;
+    }
+
+    /// 技能已載入，內容等下一個請求才送出。
+    pub(crate) fn skill_loaded(&self, launch: SkillLaunch) {
+        self.live().skills.push(launch);
+    }
+
+    /// 暫存的技能內容已寫入歷史。
+    pub(crate) fn skills_sent(&self) {
+        self.live().skills.clear();
+    }
+
+    /// 回合被中斷、future 已丟棄之後呼叫：把歷史補到可以直接接下一個請求。返回時會話檔已寫完。
+    /// 沒有進行中的回合時不做任何事，因此重複呼叫只有一則說明。
+    pub fn finish_interrupted(&self) {
+        let mut live = std::mem::take(&mut *self.live());
+        let Some((start, prompt)) = live.turn.take() else { return };
+        let entries = self.snapshot();
+        let turn = entries.get(start..).unwrap_or_default();
+        if !turn.iter().any(|e| matches!(e, HistoryEntry::User { .. })) {
+            self.record(HistoryEntry::User { text: prompt });
+        }
+        let missing = super::repair::missing_in_last_group(turn);
+        let note = if missing.is_empty() { INTERRUPTED } else { INTERRUPTED_TOOL_USE };
+        for (i, tool_call_id) in missing.into_iter().enumerate() {
+            let content = if i == 0 && live.tool_running { RUNNING } else { SKIPPED };
+            self.record(HistoryEntry::ToolResult { tool_call_id, content: content.to_string(), is_error: true });
+        }
+        if let Some(reply) = live.take_reply() {
+            self.record_assistant(&reply);
+        }
+        for launch in live.skills {
+            let loaded = |e: &HistoryEntry| matches!(e, HistoryEntry::Injected { text } if *text == launch.content);
+            let text = if entries.iter().any(loaded) {
+                skill::already_loaded(&launch.name, &launch.args)
+            } else {
+                launch.content
+            };
+            self.record(HistoryEntry::Injected { text });
+        }
+        self.record(HistoryEntry::Injected { text: note.to_string() });
+    }
+}
+
+#[cfg(test)]
+mod tests;

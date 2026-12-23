@@ -1,0 +1,136 @@
+use super::*;
+use crate::history::{HistoryToolCall, read_history};
+use serde_json::json;
+
+fn recorder() -> (tempfile::TempDir, HistoryRecorder) {
+    let dir = tempfile::tempdir().unwrap();
+    let recorder = HistoryRecorder::open(dir.path().join("s.messages.jsonl"), Vec::new());
+    recorder.begin_turn("go");
+    recorder.record(HistoryEntry::User { text: "go".into() });
+    (dir, recorder)
+}
+
+fn assistant(text: &str, ids: &[&str]) -> HistoryEntry {
+    let call = |id: &&str| HistoryToolCall { id: id.to_string(), name: "bash".into(), arguments: json!({}) };
+    HistoryEntry::Assistant { text: text.into(), usage: None, tool_calls: ids.iter().map(call).collect(), thinking: Vec::new() }
+}
+
+fn result(id: &str, content: &str, is_error: bool) -> HistoryEntry {
+    HistoryEntry::ToolResult { tool_call_id: id.into(), content: content.into(), is_error }
+}
+
+fn injected(text: &str) -> HistoryEntry {
+    HistoryEntry::Injected { text: text.into() }
+}
+
+fn text_delta(text: &str) -> Value {
+    json!({"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": text}})
+}
+
+/// 收尾後 `go` 之後的內容；檔案與記憶體必須相同。
+fn finished(dir: &tempfile::TempDir, recorder: &HistoryRecorder) -> Vec<HistoryEntry> {
+    recorder.finish_interrupted();
+    let entries = recorder.snapshot();
+    assert_eq!(read_history(&dir.path().join("s.messages.jsonl")).unwrap(), entries);
+    recorder.finish_interrupted();
+    assert_eq!(recorder.snapshot().len(), entries.len(), "重複收尾不得再加");
+    entries[1..].to_vec()
+}
+
+#[test]
+fn separates_finished_running_and_skipped_calls() {
+    let (dir, recorder) = recorder();
+    recorder.record(assistant("", &["a", "b", "c"]));
+    recorder.tool_started();
+    recorder.record(result("a", "ok", false));
+    recorder.tool_started();
+    let expected = [
+        assistant("", &["a", "b", "c"]),
+        result("a", "ok", false),
+        result("b", RUNNING, true),
+        result("c", SKIPPED, true),
+        injected(INTERRUPTED_TOOL_USE),
+    ];
+    assert_eq!(finished(&dir, &recorder), expected);
+}
+
+/// 前一個工具已完成、下一個還在等核准：兩者都不是「執行到一半」。
+#[test]
+fn waiting_call_after_a_finished_one_is_skipped() {
+    let (dir, recorder) = recorder();
+    recorder.record(assistant("", &["a", "b"]));
+    recorder.tool_started();
+    recorder.record(result("a", "ok", false));
+    assert_eq!(finished(&dir, &recorder)[2..], [result("b", SKIPPED, true), injected(INTERRUPTED_TOOL_USE)]);
+}
+
+/// 重試重新開始一則訊息時，上一次收到的不算。
+#[test]
+fn keeps_only_the_latest_attempt() {
+    let (dir, recorder) = recorder();
+    for event in [json!({"type": "message_start"}), text_delta("lost"), json!({"type": "message_start"}), text_delta("kept")] {
+        recorder.observe_reply(&event);
+    }
+    assert_eq!(finished(&dir, &recorder), [assistant("kept", &[]), injected(INTERRUPTED)]);
+}
+
+/// D-109：模型呼叫失敗後才被中斷，已放棄的文字不得出現。
+#[test]
+fn failed_reply_is_not_kept() {
+    let (dir, recorder) = recorder();
+    recorder.observe_reply(&text_delta("abandoned"));
+    recorder.reply_finished(None);
+    assert_eq!(finished(&dir, &recorder), [injected(INTERRUPTED)]);
+}
+
+/// 回覆已收完、還在執行 Stop hook 時中斷：保留一次；寫入歷史之後中斷也只有一次。
+#[test]
+fn complete_reply_is_kept_once() {
+    for already_recorded in [false, true] {
+        let (dir, recorder) = recorder();
+        recorder.observe_reply(&text_delta("answer"));
+        let reply = Generation { text: "answer".into(), ..Default::default() };
+        recorder.reply_finished(Some(&reply));
+        if already_recorded {
+            recorder.record_assistant(&reply);
+        }
+        assert_eq!(finished(&dir, &recorder), [assistant("answer", &[]), injected(INTERRUPTED)]);
+    }
+}
+
+/// 只有收完且有簽章的 thinking 會留下（D-089）。
+#[test]
+fn only_signed_and_closed_thinking_is_kept() {
+    let (_dir, recorder) = recorder();
+    let block = |i: u64, signature: &str| json!({"type": "content_block_start", "index": i,
+        "content_block": {"type": "thinking", "thinking": format!("t{i}"), "signature": signature}});
+    let stop = |i: u64| json!({"type": "content_block_stop", "index": i});
+    for event in [block(0, "sig"), stop(0), text_delta("x"), block(2, ""), stop(2), block(3, "sig")] {
+        recorder.observe_reply(&event);
+    }
+    recorder.finish_interrupted();
+    let HistoryEntry::Assistant { thinking, .. } = &recorder.snapshot()[1] else { panic!() };
+    assert_eq!(*thinking, [ThinkingBlock::Thinking { thinking: "t0".into(), signature: "sig".into() }]);
+}
+
+/// 使用者訊息寫入歷史之前就中斷：補上訊息。
+#[test]
+fn prompt_is_kept_when_interrupted_before_it_was_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let recorder = HistoryRecorder::open(dir.path().join("s.messages.jsonl"), Vec::new());
+    recorder.begin_turn("go");
+    recorder.finish_interrupted();
+    assert_eq!(recorder.snapshot(), [HistoryEntry::User { text: "go".into() }, injected(INTERRUPTED)]);
+}
+
+/// 技能已載入但內容還沒送出：內容在工具結果之後、說明之前。
+#[test]
+fn loaded_skill_content_is_kept() {
+    let (dir, recorder) = recorder();
+    recorder.record(assistant("", &["a", "b"]));
+    recorder.tool_started();
+    recorder.skill_loaded(SkillLaunch { name: "s".into(), args: String::new(), content: "skill body".into() });
+    recorder.record(result("a", "Launching skill: s", false));
+    let expected = [result("b", SKIPPED, true), injected("skill body"), injected(INTERRUPTED_TOOL_USE)];
+    assert_eq!(finished(&dir, &recorder)[2..], expected);
+}

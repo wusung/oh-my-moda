@@ -1906,6 +1906,15 @@ v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `too
 | 超過 `OMMD_TURN_TIMEOUT_SECS` 秒 | `system` | `reason: "timeout"` |
 | SIGTERM | `system` | `reason: "shutdown"` |
 
+**中斷後的對話歷史（D-217，v0.11.0 起，尚未出版）。** 中斷後可以直接繼續對話，模型會看到中斷前的內容：
+
+- 已收到的回覆文字與已完成的工具結果會保留。
+- 還沒執行的工具呼叫註明沒有執行；執行到一半的註明已中斷，可能已有部分作用，請自行確認檔案或行程的狀態。
+- 每次中斷加一則說明：`[Request interrupted by user]`，或中斷時有未完成的工具呼叫則為 `[Request interrupted by user for tool use]`。
+- 以 `--resume` 恢復舊版留下、缺少工具結果的會話時，會在送出的內容補上結果，不改寫原有的會話紀錄。
+
+更早的版本中斷後可能缺少工具結果，模型端點可能因此拒絕後續請求。
+
 - 執行中 turn 的 id 可在 `~/.moda/interrupts/*.running` 查到（`OMMD_INTERRUPT_DIR` 可改目錄）。對不存在、也沒有在執行的 id 執行 `ommd stop`，仍回 not found。
 - hook 以非 0 結束時，stderr 顯示 `Interrupt hook failed`，turn 仍保持中斷。
 
