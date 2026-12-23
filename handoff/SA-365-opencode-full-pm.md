@@ -10,3 +10,20 @@
 - 完整對照交給 sa，另立 SA-368：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-368-opencode-mapping-sa.md 。
 - 先交機制對照，確認 SA-365 1a 的設定格式不必日後改；1a 等這一段完成才派。
 - 缺口登錄與排期、README 模型來源表，等 sa 的供應商對照完成後由 PM 處理，屆時在本單寫 Done。
+
+### PM 裁決：SA-368 第一段（2026-12-24）
+**7 處修改全部採用。** 補充：
+- **第 1 處（`models` 不再是允許清單）：** `{baseURL}/models` 查不到、回 404 或連不上時，報錯並提示把名稱寫進 `models`，不得直接送出請求。Bedrock 等沒有 `/models` 的端點因此仍可使用。
+- **第 4 處（id 允許 `.`）：** 仍須以英數開頭。
+- **第 6 處（未知的鍵）：** 1a 的 AC 須包含：同一檔有一筆型別錯誤的供應商時，`providers.moda.apiKey` 與其他供應商照常可用。
+- **第 7 處（已定義的供應商）：** 1a 的 AC 須包含：環境只有 `OPENAI_API_KEY`、沒有定義 `openai` 時，`openai/x` 照現行方式送 moda，且請求不含該金鑰。
+
+**`headers`：加入 1b（OQ-3 改判）。** 理由：使用者指示完整參考 OpenCode，部分閘道需要。條件：
+- 只能寫在供應商定義可用的設定層；只送給該供應商，跨來源重新導向時不帶。
+- 值一律視為機密，適用 NFR-323-01。
+- 不得設定 `Authorization`、`Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、`Content-Type`，比對不分大小寫；名稱或值含換行視為定義無效。
+- `body` 不做。
+
+**型錄：第一版只隨執行檔附帶，不連外。** 附上 models.dev 的 MIT 授權聲明與資料日期。型錄的 `env` 要分開金鑰與一般設定，避免 `AWS_REGION` 等變數從 Bash 環境消失。型錄另立任務，等第二段一起排期。
+
+其他「維持」的建議都同意。`availableModels` 支援 `openrouter/*`、`models.<m>.cost` 列入第二段的缺口。
