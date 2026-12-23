@@ -271,7 +271,8 @@ chk "B3 參數列出的 pane（同輪已推）略過"                  eq "$(pro
 S0=$(cat "$(STF FIX-ZT-A)"); mv "$FH/tabs.json" "$FH/tabs.json.off"; h0=$(hlog_n); u 'blocker_idle_nudge; echo "rc=$?"'
 chk "B3 herdr tab list 失敗 → rc≠0、不送、狀態不變"        bash -c '[ "$1" = "rc=1" ] && [ -z "$2" ] && [ "$3" = "$4" ]' _ "$OUT" "$(prompts_since "$h0")" "$S0" "$(cat "$(STF FIX-ZT-A)")"
 mv "$FH/tabs.json.off" "$FH/tabs.json"
-# 連續 3 次後 → 上報 coordinator（只一次）
+# 連續 3 次後 → 上報 coordinator（只一次）；重設建立時間為 20 分鐘前（機器負載高時 B3 前段可能已跑超過 1 分鐘，訊息會變「建立已 21 分鐘」）
+touch -d '-20 minutes' "$R/handoff/FIX-ZT-A.md"
 state FIX-ZT-A "$(NOW) 3 $(( $(NOW) - 1860 )) 0 0 0"; h0=$(hlog_n); nudge; P=$(prompts_since "$h0"); OUT=$P
 chk "B3 已催 3 次仍閒置 → 【上報使用者】送 coordinator（wD:p12），附閒置時間與次數"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-A.*自判定閒置起已 0 分鐘（建立已 20 分鐘），已催 lead／triage 3 次" <<<"$1"' _ "$P"
 state FIX-ZT-A "$(sfield FIX-ZT-A 1) 4 $(( $(NOW) - 1860 )) 1 0 0"; h0=$(hlog_n); nudge
