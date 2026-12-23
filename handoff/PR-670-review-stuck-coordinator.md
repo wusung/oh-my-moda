@@ -53,3 +53,6 @@
 3. 決定與理由寫在 Reply 區，結案寫「**Done：** …」。
 
 ## Reply
+
+### Done（coordinator 2026-12-24 04:59:37）
+卡住原因：review tab 的 Claude Code 週額度用完，停在「Stop and wait for limit to reset」對話框，與 review_start.py 參數無關，不改流程。額度已恢復；PR #670 已合入最新 main 並以 pr-open.sh 重推，新 head a2ee30d87（POLICY auto、無衝突標記），推進器依新 head 自動重新計數並開 review，不需刪 review-abort 檔。

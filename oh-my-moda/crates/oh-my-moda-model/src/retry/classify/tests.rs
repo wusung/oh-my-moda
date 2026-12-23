@@ -2,7 +2,7 @@ use super::*;
 use crate::error::RetryHints;
 
 fn http(status: u16, hints: RetryHints) -> anyhow::Error {
-    HttpStatusError { host: "h".into(), status, snippet: String::new(), hints }.into()
+    HttpStatusError { host: "h".into(), status, snippet: String::new(), hints, detail: Default::default() }.into()
 }
 
 fn event(error_type: &str) -> anyhow::Error {

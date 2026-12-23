@@ -341,7 +341,7 @@ pub async fn evaluate(
                 GoalVerdict::NotYetMet => Some(format!("Goal not yet met: {reason}")),
             }
         }
-        Err(e) => Some(format!("Goal evaluation error: {e}; goal retained.")),
+        Err(e) => Some(format!("Goal evaluation error: {}; goal retained.", crate::api_error::for_stdout(&e))),
     }
 }
 

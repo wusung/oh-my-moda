@@ -106,7 +106,14 @@ pub fn interrupted(text: &str, depth: ColorDepth) -> String {
     Style { italic: true, foreground: Some(Color::Muted), ..Style::default() }.paint(text, depth)
 }
 
-/// 模式列：開頭的模式名稱依模式上色，其後為次要色。
+/// 錯誤訊息：錯誤色斜體，折行的續列縮排兩格。`text` 須已移除控制字元。沒有結尾換行。
+pub fn error_message(text: &str, cols: usize, depth: ColorDepth) -> String {
+    let style = Style { italic: true, foreground: Some(Color::Error), ..Style::default() };
+    let rows = wrap(text, cols.saturating_sub(INDENT.len() + 1).max(2));
+    rows.iter().map(|row| style.paint(row.trim_end(), depth)).collect::<Vec<_>>().join(&format!("\n{INDENT}"))
+}
+
+/// 模式列：縮排之後的模式名稱依模式上色，其後為次要色。
 pub fn mode_row(mode: PermissionMode, row: &str, depth: ColorDepth) -> String {
     let color = match mode {
         PermissionMode::Manual => Color::Muted,
@@ -115,9 +122,10 @@ pub fn mode_row(mode: PermissionMode, row: &str, depth: ColorDepth) -> String {
         PermissionMode::Auto => Color::ModeAuto,
         PermissionMode::BypassPermissions | PermissionMode::DontAsk => Color::Error,
     };
-    let name = render::mode_indicator(mode).filter(|name| row.starts_with(name)).map_or(0, str::len);
+    let (indent, row) = row.split_at(if row.starts_with(render::MODE_INDENT) { render::MODE_INDENT.len() } else { 0 });
+    let name = Some(render::mode_indicator(mode)).filter(|name| row.starts_with(name)).map_or(0, str::len);
     let (name, rest) = row.split_at(name);
-    format!("{}{}", paint(color, name, depth), paint(Color::Muted, rest, depth))
+    format!("{indent}{}{}", paint(color, name, depth), paint(Color::Muted, rest, depth))
 }
 
 #[cfg(test)]

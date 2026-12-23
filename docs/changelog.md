@@ -2,6 +2,8 @@
 這是 v0.8.0 的下一個正式版，程式與 v0.9.0-rc.9 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，尚無修正版（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0-rc.6 起已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。專案另有設定檔時，使用者設定不生效（見已知限制 D-096），請把規則寫在專案設定檔。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
@@ -112,8 +114,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型；互動模式的限制見已知限制
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -156,7 +158,14 @@
 - 會話暫存目錄不會隨過期的會話紀錄一併刪除，需自行清理；預計 v0.11.0 修正（SA-197）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
+- **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。尚無修正版（D-245）
+- **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
+- **端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗**；`-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題。沒有設定可以避開，尚無修正版（D-244）
+- **狀態列的上下文用量不準確，通常低估**。數字只依對話文字估算，不含系統提示與工具定義，也不採用端點回報的用量。不要依狀態列的百分比判斷是否該壓縮。尚無修正版（D-243）
+- **`ommd --background` 不要與 `--worktree` 併用**。指定 worktree 名稱時，畫面顯示已啟動、結束碼 0，但背景工作會立即失敗，沒有執行；沒有指定名稱時，工作會在多建立的另一個 worktree 內執行，位置與 `ommd agents` 顯示的不同。請先用 `git worktree add` 建立 worktree，再到該目錄執行 `ommd --background`。尚無修正版（D-248）
 - JS、Python 專案偵測不到命名慣例，以類別方法為主的 2 空格專案會誤判為 4 空格。需要固定風格時，請寫在 `CLAUDE.md` 或 `AGENTS.md`；預計 v0.11.0 修正（SA-252）
 - 指定子代理使用其他模型時沒有作用，仍使用主會話的模型（D-166）
 - 還沒有 `~/.ommd` 目錄時，`ommd import` 會寫入失敗；請先執行 `mkdir -p ~/.ommd`（SA-088）
@@ -192,6 +201,7 @@
 - **Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界**。`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。這不是本版才有的問題，預計 v0.11.0 修正（D-219）
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
+- **只要有組織管理層（managed）設定檔，使用者與專案的 `disallowedTools` 就整組失效**，已禁用的工具會恢復；managed 沒有寫這個鍵時也一樣。請把要禁用的工具全部寫進 managed 的 `disallowedTools`，或改用 `permissions.deny`，後者會合併各層。尚無修正版（D-239）
 - **`ommd -p "/code-review"`（與 `/review`）不會執行審查**，只把這串文字當成一般提示送給模型，結束碼仍為 0。CI 請改用 `ommd ultrareview --trust-workspace`；預計 v0.11.0 修正（D-138）
 - `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；預計 v0.11.0 修正（CC-ALLTOOLS）
 - `ommd auto-mode defaults --label <文字>` 會列出所有包含該文字的規則，不是只列以它開頭的規則，結果可能比 Claude Code 多；尚無修正版（D-099）
@@ -251,6 +261,8 @@
 這是 v0.6.0 之後的第一個正式版（v0.7.0 沒有推出正式版），程式與 v0.8.0-rc.20 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，尚無修正版（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0-rc.6 起已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。專案另有設定檔時，使用者設定不生效（見已知限制 D-096），請把規則寫在專案設定檔。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
@@ -324,8 +336,8 @@
 - SA-090: setup-token 子命令：從 stdin 或不回顯的終端讀取 moda 簽發的長效憑證，經端點驗證後才寫入；憑證失效時 -p 提示重新執行 setup-token
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -371,8 +383,13 @@
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
+- **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。尚無修正版（D-245）
+- **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
+- **設定檔的 `disallowedTools` 在本版沒有作用，也沒有警告**，列出的工具仍可使用；組織管理層（managed）的設定也一樣。需要禁用工具時，請改用 `permissions.deny`。v0.9.0 起支援（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）
 - `-p` 會接受 `--append-system-prompt`，但內容不會送給模型，也沒有提示；v0.9.0 起可用（SA-202）
 - `--forward-subagent-text` 不會轉發子代理內文；v0.9.0 起可用（SA-091）
@@ -446,6 +463,8 @@
 與 v0.10.0-rc.5 相比，本版只修正一個安全問題：工具核准提示顯示的命令可能被偽裝（D-180）。這項修正已驗收通過。
 
 ### 安全提醒
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，尚無修正版（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
 - **使用 v0.10.0-rc.5 以前（含）的版本，或 v0.8.0、v0.9.0 時，工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。用這些版本處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。本版已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
@@ -571,8 +590,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型；互動模式的限制見已知限制
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -605,8 +624,17 @@
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
+- **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。尚無修正版（D-245）
+- **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
+- **端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗**；`-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題。沒有設定可以避開，尚無修正版（D-244）
+- **狀態列的上下文用量不準確，通常低估**。數字只依對話文字估算，不含系統提示與工具定義，也不採用端點回報的用量。不要依狀態列的百分比判斷是否該壓縮。尚無修正版（D-243）
+- **`ommd --background` 不要與 `--worktree` 併用**。指定 worktree 名稱時，畫面顯示已啟動、結束碼 0，但背景工作會立即失敗，沒有執行；沒有指定名稱時，工作會在多建立的另一個 worktree 內執行，位置與 `ommd agents` 顯示的不同。請先用 `git worktree add` 建立 worktree，再到該目錄執行 `ommd --background`。尚無修正版（D-248）
 - **`disableAllHooks` 與 `allowManagedHooksOnly` 只影響 `/goal`，設定檔中的 hook 仍會執行**。要停用 hook 時，請從設定檔移除。也可以用 `--safe-mode` 啟動，但本版會連同權限的 `deny` 規則、組織管理層的 hook 與權限限制一起停用；需要這些限制時，不要使用這個旗標（D-174）。預計 v0.11.0 修正（D-177）
+- **組織管理層（managed）設定的 `sandbox` 會整段取代使用者與專案的設定**，須寫出完整設定，否則沙箱可能停用、`denyRead` 失效。v0.8.0、v0.9.0 實測沒有這個問題；尚無修正版（SA-317）
+- **組織管理層（managed）設定了 `disallowedTools` 時，使用者與專案的 `disallowedTools` 整組失效**，已禁用的工具會恢復。請把要禁用的工具全部寫進 managed 的 `disallowedTools`，或改用 `permissions.deny`，後者會合併各層。尚無修正版（D-239）
 - **Bash 工具以系統的 `sh` 執行命令，在 Debian、Ubuntu 上不支援 `[[ ]]`、陣列等 bash 專有語法**，這類命令會失敗。需要時，請在提示中要求寫成 `bash -c '…'`。針對個別命令設定的權限規則不適用 `bash -c` 內的命令，核准前請先看完整內容，也不要在權限設定允許 `Bash(bash *)`。這不是本版才有的問題，尚無修正版（D-225）
 - **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。預計 v0.11.0 修正；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
@@ -835,8 +863,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型；互動模式的限制見已知限制
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -1058,8 +1086,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型；互動模式的限制見已知限制
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -1273,8 +1301,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型；互動模式的限制見已知限制
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -1371,6 +1399,8 @@
 與 v0.8.0-rc.19 相比，本版只修正兩個問題：部分命令與寫檔不經詢問就執行（D-164），以及 `ommd purge` 會刪除使用者資料（D-165）。兩項都已驗收通過。
 
 ### 安全提醒
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，尚無修正版（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0-rc.6 起已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。專案另有設定檔時，使用者設定不生效（見已知限制 D-096），請把規則寫在專案設定檔。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
@@ -1444,8 +1474,8 @@
 - SA-090: setup-token 子命令：從 stdin 或不回顯的終端讀取 moda 簽發的長效憑證，經端點驗證後才寫入；憑證失效時 -p 提示重新執行 setup-token
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -1491,8 +1521,13 @@
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
+- **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。尚無修正版（D-245）
+- **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
+- **設定檔的 `disallowedTools` 在本版沒有作用，也沒有警告**，列出的工具仍可使用；組織管理層（managed）的設定也一樣。需要禁用工具時，請改用 `permissions.deny`。v0.9.0 起支援（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）
 - `-p` 會接受 `--append-system-prompt`，但內容不會送給模型，也沒有提示；v0.9.0 起可用（SA-202）
 - `--forward-subagent-text` 不會轉發子代理內文；v0.9.0 起可用（SA-091）
@@ -1632,8 +1667,8 @@
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
 - SA-096: Status line 與 /statusline，狀態列提供 context 使用量欄位
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -1822,8 +1857,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型；互動模式的限制見已知限制
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -2027,8 +2062,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型；互動模式的限制見已知限制
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -2211,8 +2246,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -2359,8 +2394,8 @@
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
 - SA-096: Status line 與 /statusline，狀態列提供 context 使用量欄位
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -2536,8 +2571,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -2723,8 +2758,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -2869,8 +2904,8 @@
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
 - SA-096: Status line 與 /statusline，狀態列提供 context 使用量欄位
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -3034,8 +3069,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -3211,8 +3246,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.ommd/.credentials.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -3350,8 +3385,8 @@
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
 - SA-096: Status line 與 /statusline，狀態列提供 context 使用量欄位
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -3448,8 +3483,8 @@
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
 - SA-096: Status line 與 /statusline，狀態列提供 context 使用量欄位
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -3583,8 +3618,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.moda/auth.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -3736,8 +3771,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.moda/auth.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -3891,8 +3926,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.moda/auth.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -4044,8 +4079,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.moda/auth.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -4143,8 +4178,8 @@
 - SA-084: auth 子命令族：`auth login`／`status`／`logout`，憑證存於 `~/.moda/auth.json`（權限 0600），輸出不含完整金鑰
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -4246,8 +4281,8 @@
 - SA-079: --config <path> 載入單一 JSON/YAML 設定檔（REQ-022；與 SA-011 設定層級不同；非 Claude Code 選項，下一版起標示 deprecated、改用 --settings）
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -4346,8 +4381,8 @@
 - SA-008: Memory：讀取 user／project／local 各層 AGENTS.md 並依序注入；某一層讀不到時印出警告、其他層照常載入
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -4445,8 +4480,8 @@
 - SA-008: Memory：讀取 user／project／local 各層 AGENTS.md 並依序注入；某一層讀不到時印出警告、其他層照常載入
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -4541,8 +4576,8 @@
 - SA-008: Memory：讀取 user／project／local 各層 AGENTS.md 並依序注入；某一層讀不到時印出警告、其他層照常載入
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -4636,8 +4671,8 @@
 - SA-008: Memory：讀取 user／project／local 各層 AGENTS.md 並依序注入；某一層讀不到時印出警告、其他層照常載入
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -4727,8 +4762,8 @@
 - SA-008: Memory：讀取 user／project／local 各層 AGENTS.md 並依序注入；某一層讀不到時印出警告、其他層照常載入
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
 - SA-103: Cloud 功能 --cloud：可用 https://claude.ai/code/<id> 網址附加既有會話；會話不存在、非 claude.ai 網址、空 ID 或格式錯誤時明確報錯並以非 0 結束碼結束
@@ -4816,8 +4851,8 @@
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
 - SA-096: Status line 設定與 /statusline 斜線指令（settings 正確讀取 statusLine 區段）
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-100: /usage /cost /stats 用量與花費斜線命令
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
@@ -4902,8 +4937,8 @@
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
 - SA-096: Status line 設定與 /statusline 斜線指令（settings 正確讀取 statusLine 區段）
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-100: /usage /cost /stats 用量與花費斜線命令
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
@@ -4986,8 +5021,8 @@
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；`ommd -p "/output-style <風格>"` 在本機切換並寫入 .claude/settings.local.json，不送模型
 - SA-096: Status line 設定與 /statusline 斜線指令（settings 正確讀取 statusLine 區段）
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化；終端寬度不足時自動改用列表顯示
 - SA-100: /usage /cost /stats 用量與花費斜線命令
 - SA-101: Insights 使用模式報告；每次產生帶時間戳的報告副本，逾保留期（cleanupPeriodDays，預設 30 天）的舊報告自動清理
@@ -5070,8 +5105,8 @@
 - SA-094: Checkpointing/rewind 子命令
 - SA-095: Output style 輸出風格切換；另含 /copy [N] 斜線命令，複製助手回應到剪貼簿
 - SA-096: Status line 設定與 /statusline 斜線指令（settings 正確讀取 statusLine 區段）
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化
 - SA-100: /usage /cost /stats 用量與花費斜線命令
 - SA-101: Insights 使用模式報告
@@ -5151,8 +5186,8 @@
 - D-028: worktree 隔離 cwd 偵測修復，避免誤封測試存取
 - SA-008: Memory，ommd 讀取 AGENTS.md 而非 CLAUDE.md
 - SA-096: Status line 設定與 /statusline 斜線指令
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化
 - SA-100: /usage /cost /stats 用量與花費斜線命令
 - SA-101: Insights 使用模式報告
@@ -5182,8 +5217,8 @@
 - D-028: worktree 隔離 cwd 偵測修復，避免誤封測試存取
 - SA-008: Memory，ommd 讀取 AGENTS.md 而非 CLAUDE.md
 - SA-096: Status line 設定與 /statusline 斜線指令
-- SA-097: Vim mode 編輯引擎
-- SA-098: Keybindings 子命令與設定
+- SA-097: Vim mode：尚未接上輸入列，設定後對輸入沒有作用（2026-12-24 更正）
+- SA-098: Keybindings 子命令：只能檢查設定檔，自訂快捷鍵對按鍵沒有作用（2026-12-24 更正）
 - SA-099: /context 視窗使用量視覺化
 - SA-100: /usage /cost /stats 用量與花費斜線命令
 - SA-101: Insights 使用模式報告
