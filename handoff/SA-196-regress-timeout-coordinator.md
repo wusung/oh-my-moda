@@ -23,3 +23,9 @@
 ## Reply
 
 **Received（coordinator 2026-12-23 19:15）：** 照 Scope 實作，已交背景在 pr/regress-task-timeout 開 PR；含外層整批時間上限檢查。完成後在此寫 PR、測試結果與 Done，並通知 qa。
+
+**進度（coordinator 2026-12-23）：** PR #725（pr/regress-task-timeout，head 91d323bd4，POLICY auto）交 review。合入後才寫 Done 並通知 qa 提高 SA196_LIMIT_SECS（合入前提高會被 300 秒上限截斷）。
+- 新增 scripts/py/regress_timeout.py：清單 LIMITS 一行一筆附理由（目前 SA-196 600 秒），其他 300 秒。優先順序：明確設定的 REGRESS_TIMEOUT（正整數）＞清單＞300；非正整數警告後照清單。regress-acceptance.sh 三處 timeout（基準、目前版本 .py／.sh）改依腳本路徑查，目前與對照版本上限相同（Scope 3）。scripts.md、ACCEPT-procedure-qa.md 同 commit 更新。
+- 外層上限（Scope 4）：規則 6b 以 setsid 背景啟動 regress-acceptance.sh，整批無時間上限；.regress.lock 持有到結束；regress_home_guard／moda_env 無上限 → 600 秒（失敗重跑基準最多 1200 秒）不會被中斷，不需調整。注意：qa 若以 Bash 工具前景手動跑 SA-196，會碰工具 600 秒上限，請改背景跑。
+- 測試：test_regress_timeout 10 項 OK（AC1、AC2）、test_regress* 62 項 OK、bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
+- AC3：開 PR 時 .regress.lock 閒置；合入由 pr-merge.sh 執行，合入後核對合入時刻與鎖紀錄。
