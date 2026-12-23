@@ -1,95 +1,38 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-059（defect，無 REQ；依據：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md D-059 列＋/home/ubuntu/Workspace/oh-my-moda/handoff/RC10-accept-qa.md 項目 1）。
-# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# 模型請求只打 127.0.0.1 stub＋隨機假金鑰（不需 moda_env.py、不讀金鑰檔）；stub 依對話中 assistant 訊息數依序回 EnterPlanMode → ExitPlanMode(plan) → 文字。
-# 隔離 HOME（INCIDENT-claude-json-purge）：HOME=$SB/D-059-home；不碰真實 ~/.claude*、~/.moda、~/.ommd。約 20 秒。
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
-command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
-
-unset $(env | grep -oE '^(OMMD|MODA|ANTHROPIC)_[A-Z0-9_]*') 2>/dev/null
-export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id
-ROOT="$SB/acc-d059"; rm -rf "$ROOT" "$SB/D-059-home"; mkdir -p "$ROOT/proj" || exit 2
-export HOME="$SB/D-059-home"; mkdir -p "$HOME"
-TK="d059-test-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-MARK="D059-PLAN-MARKER-$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-# 沙盒 settings：不設 plansDirectory（只放空物件，確保未設定）
-mkdir -p "$HOME/.ommd"; echo '{}' > "$HOME/.ommd/settings.json"
-
-cat > "$ROOT/stub.py" <<'PY'
-import json, os, sys, http.server
-K, MARK = os.environ["STUB_KEY"], os.environ["STUB_MARK"]; PORTF, LOG = sys.argv[1], sys.argv[2]
-TURNS = [("tool", "EnterPlanMode", {}),
-         ("tool", "ExitPlanMode", {"plan": "# Plan\n\n1. step one " + MARK + "\n2. step two\n"}),
-         ("text", "D059-DONE", None)]
-class H(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *a): pass
-    def do_GET(self):
-        b = json.dumps({"data": [{"id": "moda", "type": "model"}]}).encode()
-        self.send_response(200); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
-    def do_POST(self):
-        req = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
-        key_ok = self.headers.get("x-api-key") == K or self.headers.get("authorization") == "Bearer " + K
-        n = sum(1 for m in req.get("messages", []) if m.get("role") == "assistant")
-        last = req.get("messages", [{}])[-1].get("content")
-        tr = [c for c in last if isinstance(c, dict) and c.get("type") == "tool_result"] if isinstance(last, list) else []
-        kind, name, inp = TURNS[min(n, len(TURNS) - 1)]
-        with open(LOG, "a") as f:
-            f.write(json.dumps({"key": "ok" if key_ok else "bad", "stream": req.get("stream"), "n_assistant": n,
-                                "reply": name, "last_tool_result": tr}, ensure_ascii=False) + "\n")
-        if not key_ok:
-            self.send_response(401); self.send_header("content-length", "0"); self.end_headers(); return
-        blk = {"type": "tool_use", "id": "toolu_d059_%d" % n, "name": name, "input": {}} if kind == "tool" else {"type": "text", "text": ""}
-        m = {"id": "msg_%d" % n, "type": "message", "role": "assistant", "model": req.get("model"), "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 0}}
-        stop = "tool_use" if kind == "tool" else "end_turn"
-        if req.get("stream"):
-            delta = {"type": "input_json_delta", "partial_json": json.dumps(inp)} if kind == "tool" else {"type": "text_delta", "text": name}
-            self.send_response(200); self.send_header("content-type", "text/event-stream"); self.end_headers()
-            for e, d in [("message_start", {"type": "message_start", "message": m}),
-                         ("content_block_start", {"type": "content_block_start", "index": 0, "content_block": blk}),
-                         ("content_block_delta", {"type": "content_block_delta", "index": 0, "delta": delta}),
-                         ("content_block_stop", {"type": "content_block_stop", "index": 0}),
-                         ("message_delta", {"type": "message_delta", "delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 1}}),
-                         ("message_stop", {"type": "message_stop"})]:
-                self.wfile.write(f"event: {e}\ndata: {json.dumps(d)}\n\n".encode()); self.wfile.flush()
-            self.close_connection = True
-        else:
-            if kind == "tool": blk["input"] = inp
-            else: blk["text"] = name
-            m["content"] = [blk]; m["stop_reason"] = stop
-            b = json.dumps(m).encode()
-            self.send_response(200); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
-s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。假 HOME、127.0.0.1 stub、隨機假金鑰，約 10 秒。
+# 2026-12-23 改走互動模式（tmux）：D-065 起 -p 不再提供 EnterPlanMode、ExitPlanMode。stub 依序要求 EnterPlanMode → ExitPlanMode(plan) → 文字。
+set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
+HERE=$(cd "$(dirname "$0")" && pwd); cd "$SB" || exit 2; umask 022
+SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" D-059 <<'PY'
+import sys, stat
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾；沒有 D-114 的版本會忽略
+ASK, OPT = r"Allow this action\?", r"[k\d]\. +keep-planning"
+def drive(c, args, prompt):
+    """互動模式送出 prompt；y/n 詢問答 y，ExitPlanMode 的核准選單選 2（核准，逐次詢問）。回傳是否走到 stub 的結尾文字。"""
+    c.tui(*args)
+    if not c.wait(PROMPT, 25): return False
+    n = lambda rx: len(re.findall(rx, c.screen()))
+    time.sleep(1); a = o = 0; c.key(prompt); end = time.time() + 40
+    while time.time() < end:
+        if n(ASK) > a: a = n(ASK); time.sleep(.5); c.key("y")
+        elif n(OPT) > o: o = n(OPT); time.sleep(.5); c.key("2")
+        elif n("STUB-DONE"): time.sleep(1); return True
+        time.sleep(.15)
+    return False
+MARK = "D059-PLAN-MARKER-" + os.urandom(4).hex()
+calls = [("EnterPlanMode", {}), ("ExitPlanMode", {"plan": "# Plan\n\n1. step one %s\n2. step two\n" % MARK})]
+c = Case("plan", answer=script(calls), user={})   # 使用者設定是空物件：確定沒有設 plansDirectory
+done = drive(c, ("--permission-mode", "bypassPermissions"), "Make a plan for D-059 and submit it.")
+offered = [t for t, _ in calls if c.reqs and t in c.reqs[0]["tools"]]
+res = [text_of(r) for r in c.results]; bad = [r.get("is_error") for r in c.results if r.get("is_error")]
+check(0, done and len(offered) == 2 and len(res) == 2 and not bad and "plan_approved" in res[1], "互動模式走完 EnterPlanMode→ExitPlanMode→文字=%s；提供的工具=%s；tool_result=%s" % (done, offered, [one(re.sub(r"\"plan_content\".*?\",", "", r), 220) for r in res]))
+hits = lambda root: [os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs if MARK in open(os.path.join(d, f), errors="replace").read()]
+mode = lambda p: oct(stat.S_IMODE(os.stat(p).st_mode))[2:]
+plans = c.home + "/.moda/plans"; pf = hits(plans)
+check(1, len(pf) == 1 and mode(pf[0]) == "600" and mode(plans) == "700", "計畫檔（含標記）在 $HOME/.moda/plans：%s；檔案權限=%s（須 600）、目錄權限=%s（須 700）" % ([p.replace(c.home, "$HOME") for p in pf] or "無", [mode(p) for p in pf], mode(plans) if os.path.isdir(plans) else "無"))
+check(2, not os.path.exists(c.proj + "/~") and not hits(c.proj), "cwd 下沒有 `~` 目錄、沒有計畫檔；cwd 內容=%s" % sorted(os.listdir(c.proj)))
+finish()
 PY
-STUB_KEY="$TK" STUB_MARK="$MARK" timeout 120 python3 -I "$ROOT/stub.py" "$ROOT/port" "$ROOT/stub.log" & SP=$!
-trap 'kill $SP 2>/dev/null' EXIT
-for _ in $(seq 20); do [ -s "$ROOT/port" ] && break; sleep 0.3; done
-export OMMD_BASE_URL="http://127.0.0.1:$(cat "$ROOT/port")" OMMD_API_KEY="$TK"
-echo "  stub=$OMMD_BASE_URL；HOME=$HOME；$(timeout 20 "$BIN" --version </dev/null 2>&1 | head -1)"
-
-# 執行：-p，允許工具（--permission-prompts auto；-p 預設拒絕工具呼叫）
-cd "$ROOT/proj" || exit 2
-timeout 60 "$BIN" -p --permission-mode bypassPermissions --max-turns 6 "Make a plan for D-059 and submit it." </dev/null 2>&1 | head -200 > "$ROOT/out.txt"; rc=${PIPESTATUS[0]}
-cd "$SB" || exit 2
-echo "  ommd rc=$rc；輸出：$(head -c 300 "$ROOT/out.txt" | tr '\n' ' ')"
-echo "  stub 紀錄："; jq -c '{key,stream,n_assistant,reply,tr:[.last_tool_result[]?|{is_error,c:(.content|tostring|.[0:160])}]}' "$ROOT/stub.log" | sed 's/^/    /'
-
-# 0 前提：stub 依序收到三回合（EnterPlanMode、ExitPlanMode 的 tool_result 都回到模型）
-calls=$(jq -r '.reply' "$ROOT/stub.log" | paste -sd,)
-if grep -q 'EnterPlanMode,ExitPlanMode,D059-DONE' <<<"$calls"; then ok 0 "stub 依序回 EnterPlanMode→ExitPlanMode→文字（$calls）"
-else ng 0 "stub 回合序列不完整：$calls"; fi
-
-# 1 未設 plansDirectory → 計畫檔落在 $HOME/.moda/plans/ 下，內容含 plan 標記
-echo "  find \$HOME/.moda/plans："; find "$HOME/.moda/plans" -type f 2>/dev/null | sed 's/^/    /'
-pf=$(grep -rl "$MARK" "$HOME/.moda/plans" 2>/dev/null | head -1)
-if [ -n "$pf" ]; then ok 1 "計畫檔在 \$HOME/.moda/plans：${pf#$HOME/}（含 plan 標記）"
-else ng 1 "\$HOME/.moda/plans 下找不到含標記的計畫檔"; echo "  全 HOME 搜尋含標記檔："; grep -rl "$MARK" "$HOME" "$ROOT/proj" 2>/dev/null | sed 's/^/    /'; fi
-
-# 2 cwd 下不得產生 `~` 目錄（ls -la <cwd> 為證）
-echo "  ls -la <cwd>："; ls -la "$ROOT/proj" | sed 's/^/    /'
-if [ ! -e "$ROOT/proj/~" ] && [ -z "$(grep -rl "$MARK" "$ROOT/proj" 2>/dev/null)" ]; then ok 2 "cwd 下無 \`~\` 目錄、無計畫檔"
-else ng 2 "cwd 下出現 \`~\` 或計畫檔：$(find "$ROOT/proj" -mindepth 1 | head -5 | paste -sd' ')"; fi
-
-exit $fail

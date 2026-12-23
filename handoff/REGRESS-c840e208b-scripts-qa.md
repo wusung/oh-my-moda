@@ -40,3 +40,11 @@
 **Done when:** Reply 逐支列出修改前後的 PASS／FAIL／SKIP 數、兩個版本的結果、反向驗證的輸出、log 路徑與 commit。**D-020 提交後立即通知 rel-triage（wD:p2F0）單獨重跑，不必等其他腳本**；全部完成後再通知一次 rel-triage 與 lead（wD:pT）。
 
 ## Reply
+
+### lead 追加（2026-12-23）：把 D-189.sh 收進 tests/acceptance
+
+PM 已判定 D-189 在 v0.10.0-rc.6 PASS。上列八支腳本修完後，再把 `/home/ubuntu/Workspace/ommd-sandbox/d189/D-189.sh` 整理成驗收腳本並提交。
+- 用法與其他驗收腳本相同：`bash <本檔> <沙盒路徑> <執行檔>`，單支在 300 秒內完成。次數可以減少，但 Ctrl+U、Ctrl+C 與「直接 Enter」對照組都要保留。
+- 直接啟動 ommd，不要用 `timeout` 包住再由 tmux 執行，否則一次 Ctrl+C 會變成兩次；逾時改由腳本自己控制並清除行程。
+- **v0.9.0 必須判 SKIP，不是 FAIL**（PM 要求：v0.9.0 列為已知限制），並印出理由。只有 v0.9.0 與更早的版本可以 SKIP；讀不到版本時要判 FAIL。
+- 在 v0.10.0-rc.6（PASS）與 v0.9.0-rc.9（SKIP）各跑一次；另以強制不 SKIP 的方式在 v0.9.0-rc.9 跑一次，證明腳本驗得出這個缺陷。
