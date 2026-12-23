@@ -12,6 +12,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null && command -v git >/dev/null || { echo "需要 jq、git"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export HOME="$SB/SA-294-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-sa294-$(date +%H%M%S)-$$"; mkdir -p "$ROOT/tools" "$ROOT/bin" || exit 2
 
@@ -191,7 +192,7 @@ export PATH="$ROOT/bin:$PATH"
 info 0 "$(timeout 20 "$BIN" --version </dev/null 2>&1 | head -200 | head -1)；gh→$(command -v gh)"
 
 # STEPS 組裝：cmd <mark> <指令> <等待 regex>
-STEPS='[{"wait":"> ","t":25},{"sleep":2}'
+STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2}'
 cmd() { STEPS+=",$(jq -nc --arg m "$1" '{mark:$m}'),$(jq -nc --arg s "$2" '{send:$s}'),{\"sleep\":0.6},{\"send\":\"\\r\"},$(jq -nc --arg w "$3" '{wait:$w,t:40}'),{\"sleep\":1.5}"; }
 endsteps() { STEPS+=',{"mark":"END"},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":2}]'; }
 pty() { (cd "$R" && STEPS="$STEPS" timeout 200 python3 -I "$ROOT/tools/pty.py" 180 "$BIN" | head -c 1000000 > "$1"); }
@@ -287,13 +288,15 @@ elif grep -q 'ultrareview 尚未支援' <<<"$S"; then ok 11 "ultra → 「ultrar
 else ng 11 "ultra 輸出：$(grep -vE '^\s*$|<<' <<<"$S" | tail -3 | paste -sd'｜' | cut -c1-200)"; fi
 
 # ---- 會話 S2（新行程）：AC-276-04 PR 9999 讀取失敗 → 明確錯誤、不審查 checked-out 分支（stub 零審查請求）
-STEPS='[{"wait":"> ","t":25},{"sleep":2}'; cmd A04 "/code-review 9999" "$DONE"; endsteps
+STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2}'; cmd A04 "/code-review 9999" "$DONE"; endsteps
 S2F="$ROOT/s2.txt"; pty "$S2F"
 show() { echo "  ---- $1"; seg "$S2F" "$1" | grep -vE '^\s*$|<<(SEND|WAIT|MARK)' | grep -E 'Code review|QA_|rror|cannot|9999' | sed 's/^ *//' | head -6; }
-show A04; S=$(seg "$S2F" A04); D=$(( $(wc -l < "$LOG") - L1 ))
+show A04; S=$(seg "$S2F" A04); NEW=$(tail -n +$((L1 + 1)) "$LOG")
+# 只計審查相關請求（審查代理、驗證輪）；背景完成通知等一般對話（kind=other）不是審查，另外列出
+D=$(jq -s 'map(select(.kind == "review" or .kind == "verify")) | length' <<<"$NEW"); KINDS=$(jq -r .kind <<<"$NEW" | sort | uniq -c | tr -s ' ' | paste -sd,)
 if grep -q 'cannot read 9999' <<<"$S" && grep -q 'the checked-out branch was not reviewed' <<<"$S" && [ "$D" = 0 ] && ! grep -q 'QA_BUG' <<<"$S"; then
-  ok 4 "假 gh 回 exit 1 → 明確錯誤（cannot read 9999 … the checked-out branch was not reviewed），stub 新增審查請求 $D 筆、無 findings"
-else ng 4 "PR 9999：錯誤訊息=$(grep -c 'cannot read 9999' <<<"$S")、stub 新增請求=$D、QA_BUG=$(grep -c QA_BUG <<<"$S")"; fi
+  ok 4 "假 gh 回 exit 1 → 明確錯誤（cannot read 9999 … the checked-out branch was not reviewed），stub 新增審查請求 $D 筆（全部新增請求：${KINDS:-無}）、無 findings"
+else ng 4 "PR 9999：錯誤訊息=$(grep -c 'cannot read 9999' <<<"$S")、stub 新增審查請求=$D（全部新增請求：${KINDS:-無}）、QA_BUG=$(grep -c QA_BUG <<<"$S")"; fi
 
 info x "stub 請求端點：$(jq -r '.path+" stream="+(.stream|tostring)' "$LOG" | sort | uniq -c | tr -s ' ' | paste -sd,)"
 exit $fail

@@ -18,3 +18,34 @@
 **Done when:** 條文與 AC 已 commit，Reply 寫明實測結果與 commit，並通知 pm。
 
 ## Reply
+
+**Done：** 條文已提交 `dbee5b8bd`（sa，2026-12-23），待 PM 採用。
+
+**1. 條文（REQ-067）**
+- FR-067-07：`autoMode` 只採用使用者層、managed、`--settings`；專案層與 local 層（含 `./ommd.*`）一律不採用，與信任無關，適用所有讀取處。`OMMD_SETTINGS_FILE` 與 `--settings` 同一層，採用。
+- FR-067-08：專案檔有 `autoMode` 時只寫 debug log 一行，畫面與 stderr 不提示。
+- AC-067-06～10。開放問題「專案層級的 autoMode」已結案。
+- 從家目錄啟動時，`./.claude/settings.json` 就是使用者層檔案，照常採用（CC 實測相同）。判定同 FR-293-13，現有的 `project_mode_guard.rs` 已有這項判定。
+
+**2. CC 2.1.357 實測：專案檔的 `autoMode`**
+- `.claude/settings.json`（已信任、未信任）與 `.claude/settings.local.json`（已信任）的規則，都沒有出現在 `auto-mode config` 與送往模型端點的請求；使用者層與 `--settings` 的都有。
+- stderr 與互動畫面沒有提示，只有 debug log：`[WARN] settings autoMode in projectSettings ignored — only user/flag/managed settings may set classifier rules (projectSettings and localSettings are repo-controllable)`
+- `critique` 只有專案檔有規則時回 `No custom auto mode rules found.`，不送請求。
+- managed 未實測，以文件為準。
+
+**3. CC 2.1.357 實測：未信任的資料夾以 `-p` 執行，專案層放寬 sandbox**
+
+| 專案層或 local 層的設定 | 未信任 | 已信任（只測專案層） |
+|---|---|---|
+| 沒有放寬（對照） | 外部寫入、連線都擋下 | 相同 |
+| `enabled: false` | 寫入、連線都成功 | 相同 |
+| `excludedCommands: ["touch *"]` | 寫入成功 | 相同 |
+| `filesystem.allowWrite` | 寫入成功 | 相同 |
+| `network.allowedDomains` | 連線成功 | 相同 |
+
+- 都沒有警告。結果與 FR-073-09 一致，行為不改；REQ-073 註明依據，AC-073-09 補未信任一例。REQ-293 不需修訂。
+
+**4. 範圍外的發現（請 PM 決定是否登錄）**
+- **`$defaults`：** CC 的類別陣列可寫 `"$defaults"`，展開為內建規則再加上自訂的（實測 allow 由 16 變 17 條）。ommd 的 `crates` 沒有這個字串，也沒有 REQ 或 backlog 提到；照 CC 文件寫的設定會失去全部內建規則，包括 `soft_deny`。
+- **managed 與使用者層：** CC 文件寫明各層合併。ommd v0.10.0-rc.6 實測，managed 的 `allow` 會取代使用者層的，讀碼是整個 `autoMode` 區段取代（`layer_merge.rs` 的 `overlay_managed`）。
+- 兩者目前只影響 `config` 與 `critique`；D-119 完成後會影響分類器，建議在那之前處理。
