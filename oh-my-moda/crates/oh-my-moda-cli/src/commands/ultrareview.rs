@@ -11,6 +11,7 @@ use std::time::Duration;
 use oh_my_moda_agent::code_review::git::ReviewEnv;
 use oh_my_moda_agent::code_review::ultra;
 use oh_my_moda_agent::prompt_text::prompt_text;
+use oh_my_moda_agent::terminal_text::for_stdout;
 use oh_my_moda_config::trust;
 use oh_my_moda_model::Model;
 use oh_my_moda_ui::stdin_gate::ask_line;
@@ -53,10 +54,10 @@ fn ensure_trusted(home: &Path, dir: &Path) {
         return;
     }
     if !std::io::stdin().is_terminal() {
-        fail(format!(
-            "the folder {} is not trusted and stdin is not a terminal; re-run with --trust-workspace to trust it for this run",
-            dir.display()
-        ));
+        // 前綴放進標籤（不經 `fail`），折行才算得到它的寬度（D-181）。
+        let shown = prompt_text("ommd ultrareview: the folder ", &dir.display().to_string());
+        eprintln!("{shown} is not trusted and stdin is not a terminal; re-run with --trust-workspace to trust it for this run");
+        std::process::exit(1);
     }
     let shown = prompt_text("Do you trust the files in ", &dir.display().to_string());
     let show = || {
@@ -95,7 +96,7 @@ pub(crate) async fn run(ua: UltrareviewArgs, args: Args) {
     if ua.json {
         println!("{}", serde_json::to_string_pretty(&ultra::to_json(&report)).unwrap_or_default());
     } else {
-        println!("{}", ultra::render_text(&report));
+        println!("{}", for_stdout(&ultra::render_text(&report)));
     }
     if ua.post {
         match report.pr.as_ref() {

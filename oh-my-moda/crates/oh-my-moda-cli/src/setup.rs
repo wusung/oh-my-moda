@@ -109,6 +109,8 @@ pub(crate) fn check_restricted_dry_run(args: &Args) {
 /// --mcp-config, an empty allow-list is returned (no MCP servers may load).
 /// D-052: outside strict mode, servers from the local／project／user scopes are
 /// merged in (`commands::mcp::session_load`); --mcp-config entries win on name clashes.
+/// D-179: a broken settings file may hide deny rules, so the list is then empty
+/// and no `.mcp.json` approval is asked or recorded.
 pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
     check_restricted_dry_run(args);
     // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
@@ -119,8 +121,10 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             std::process::exit(1);
         }
     };
+    let blocked = crate::commands::mcp::broken_settings::blocks_session(args, &denied);
     let flag = match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
+            Ok(_) if blocked => McpConfig::empty(),
             Ok(cfg) => {
                 let cfg = denied.filter_mcp_config(cfg);
                 let names = cfg.server_names().join(", ");
@@ -147,7 +151,7 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             McpConfig::empty()
         }
     };
-    if args.strict_mcp_config {
+    if blocked || args.strict_mcp_config {
         return flag;
     }
     let scoped = crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);

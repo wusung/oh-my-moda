@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 use std::fs;
 use std::path::{Path, PathBuf};
-pub mod classifier_model;
+pub(crate) mod broken_files; pub mod classifier_model;
 mod context;
 mod hook_command;
 mod hook_on_failure;

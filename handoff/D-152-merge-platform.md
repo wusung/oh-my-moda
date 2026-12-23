@@ -2,9 +2,9 @@
 **PR:** #640 https://github.com/wusung/oh-my-moda/pull/640
 **分支：** D-152-swe-20262249
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-152-swe-20262249
-**Head：** 5cc84be68beff9ec51d0ab1113117a1ada62e738
+**Head：** 21315dd4b37737bfdbc51d0a72056a77a98f679c
 **標題：** D-152: EnterWorktree 預設設定可建立，baseRef 依規格生效
-**開立：** task_pr.py 2026-12-23 04:42:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 09:40:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-152
@@ -71,4 +71,8 @@
 
 另外，`CheckpointSettings.enabled` 的註解寫預設 true，實際預設是 false。
 
+**2026-12-23 更新：** 併入含 #679 的 main，取得測試編譯修正；沒有衝突，沒有改動本任務的程式碼。本機只跑 module_lint，編譯與測試由 CI 判定。
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+併 main 解衝突：`settings.rs`、`layer_merge.rs` 同時套用 D-142 的 sandbox 與 D-152 的 worktree 鍵名正規化。

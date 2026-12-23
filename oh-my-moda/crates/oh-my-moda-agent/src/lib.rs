@@ -32,6 +32,7 @@ pub mod tool;
 pub mod subagent;
 pub mod slash_commands;
 pub mod stream_status;
+pub mod terminal_text;
 pub mod todo;
 pub mod session;
 mod session_binding;
