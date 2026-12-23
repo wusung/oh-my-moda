@@ -157,6 +157,7 @@
 - `ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）
 - **組織管理層與使用者都設定 hooks 時，只有組織的 hooks 會執行**，使用者與專案的 hooks 不執行；預計 v0.11.0 修正（D-177）
 - 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
+- **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
 - **`--permission-prompt-tool` 指定的核准工具，收到的 Write、Edit 路徑欄位也是 `path`**。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）
 - 部分模型在 auto mode 判定時只輸出思考內容、沒有文字，這時動作不會自動放行：`-p` 會全部拒絕，互動模式會逐次詢問（D-105）
@@ -593,6 +594,7 @@
 - `ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）
 - **組織管理層與使用者都設定 hooks 時，只有使用者的 hooks 會執行**，組織的 hooks 不執行；預計 v0.11.0 修正（D-177）
 - 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
+- **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
 - **`--permission-prompt-tool` 指定的核准工具，收到的 Write、Edit 路徑欄位也是 `path`**。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）
 - 權限模式是 auto 時，即使明確指定 `--permission-prompts auto`，寫入類工具仍由分類器判定，可能被拒絕；啟動警告的「all tool calls are auto-approved」不正確。v0.10.0 起修正（D-070）
@@ -759,6 +761,7 @@
 - **settings 的 `autoMode` 自訂規則（包括 `soft_deny`、`hard_deny`）不影響 auto mode 的判定**，不要用來阻擋動作；需要阻擋時請用 `permissions.deny`。另外，本版會忽略字串格式的規則且不警告；v0.9.0 起可讀入並由 `ommd auto-mode config` 列出，但仍不影響判定（SA-087、D-044）
 - **組織管理層與使用者都設定 hooks 時，只有使用者的 hooks 會執行**，組織的 hooks 不執行；預計 v0.11.0 修正（D-177）
 - 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
+- **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）
