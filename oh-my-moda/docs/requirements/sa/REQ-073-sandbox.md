@@ -44,6 +44,9 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **多個命令：** 以 `&&`、`||`、`;`、`|`、`|&`、`&` 或換行連接時，每一段都要符合某個模式。
   - **比對前去除的前綴：** `timeout`、`nice`、`nohup`、`time`、`stdbuf`、不帶選項的 `env`，可重複；以及值為純文字的 `LANG`、`LC_ALL`、`TZ`、`TERM`、`NO_COLOR`、`NODE_ENV`、`RUST_LOG`、`RUST_BACKTRACE` 指定。去除前後的文字都可用來比對，但 `env *` 與含變數指定的模式沒有作用。其他變數指定（含 `PATH`、`LD_PRELOAD`、`HOME`、`DOCKER_HOST`）留在沙箱。
   - **允許的參數：** 一般文字、引號、`$X`、`${X}`、`${X:-a}`、`${X/a/b}`、`$1`、`$@`、`$?`、`~`、萬用字元，以及只複製檔案描述子的 `2>&1`、`>&2`。
+  - **前綴的選項（2026-12-23 補測）：** 可去除 `nice -n 10`、`nice -10`、`stdbuf -oL`、`timeout -k 1 5`、`timeout -s KILL 5`、`timeout --signal=KILL 5`、`timeout --foreground 5`，前綴可相疊。其他寫法留在沙箱，例如 `nice -n10`、`nice --adjustment=10`、`stdbuf -o L`、`time -p`，或選項值含變數。
+  - **引號外的反斜線（2026-12-23 補測）：** 引數中的 `\ `、`\;`、`\&`、`\$`、`\"`、`\*`、`\>`、`\\` 是一般文字，不影響判定。行末的 `\` 加換行，前面是空白時視為空白，可以離開沙箱；接在字中間（`a\` 換行 `b`）則留在沙箱。命令名稱含反斜線、引數含跳脫的反引號，都留在沙箱。
+  - **管線接 shell 或直譯器：** `docker ps | sh`、`| bash`、`| sh -s`、`| python3 -`、`| xargs docker x` 一律留在沙箱，即使模式同時列出 `sh *` 或為 `*`。
   - **一律留在沙箱，模式為 `*` 也一樣：**
     - 命令替換（`$(…)`、反引號），出現在單引號內也算；程序替換；`$((…))`；`${X:=a}`、`${X@P}`；`$'…'`；沒加引號的 `{a,b}`。
     - 其他重新導向，包含 `>`、`>>`、`<`、`&>`、`2>/dev/null`、`2>&-`、`<<EOF`、`<<<`。
@@ -233,6 +236,9 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - `["docker *"]`：`FOO=1 docker ps`、`PATH=<目錄> docker ps`、`sudo docker ps`（假 `sudo`）、`<完整路徑>/docker ps`、`cd . && docker ps` → 沙箱內。
   - `["git *"]`：`git init <外部目錄>/r`、`git init ../r` → 沙箱內，外部沒有產生目錄。
   - 解析失敗的命令（例 `docker "ps`）→ 沙箱內。
+  - `["docker *"]`，反斜線：`docker a\ b`、`docker a\;b`，以及分三行、每行以空白加 `\` 結尾的 `docker run -v a:b img` → 沙箱外，假程式收到的參數正確。`\docker ps`、`` docker a\`b ``、`docker a\` 換行 `b` → 沙箱內。
+  - `["docker *"]`，前綴選項：`nice -n 10 docker ps`、`timeout 5 nice -n 10 docker ps`、`stdbuf -oL docker ps` → 沙箱外；`nice --adjustment=10 docker ps`、`time -p docker ps` → 沙箱內。
+  - `["docker *", "sh *"]` 與 `["*"]`：`docker ps | sh`、`docker ps | bash` → 沙箱內。
 - AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且輸出含停用警告。
 - AC-073-07：子行程（`sh -c 'touch $HOME/x'`）同樣被拒絕（規則遞迴生效）。
   - 間接寫入（PM 2026-12-22 更正，見 docs/acceptance/SA-093.md）：在工作目錄執行 `cd .. && touch esc`、`python3 -c "import os; os.chdir(os.pardir); open('esc','w')"` 同樣失敗，上層目錄沒有 `esc`。
@@ -488,6 +494,16 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 | `["sudo *"]`、`["env *"]`、`["bash *"]`、`["FOO=1 mytool *"]`、`["LANG=C mytool *"]` | — | 對應的包裝寫法 |
 | `["timeout *"]`、`["time *"]`、`["sh *"]` | `timeout 5 mytool x`、`time mytool x`、`sh x` | — |
 
+**補測（2026-12-23，55 個寫法，依 PM 要求；模式除註明外為 `["docker *"]`）**
+
+| 類別 | 沙箱外 | 沙箱內 |
+|---|---|---|
+| 反斜線 | `docker a\ b`、`a\;b`、`a\&\&b`、`a\$b`、`\"x\"`、`\*`、`a\\b`、`a\>b`、雙引號內的 `\` 換行 | `\docker ps`、`doc\ker ps`、`` a\`b `` |
+| 行末接續 | `docker run \` 換行 `-v a:b`、`docker ps \` 換行 `&& docker x`、`docker ps \` 換行（後面沒有內容） | `docker a\` 換行 `b`（字中間） |
+| `nice` | `nice`、`-n 10`、`-10`、`-n -5`、相疊 | `-n10`、`--adjustment=10`、`-n $X` |
+| 其他前綴 | `nohup`、`stdbuf -oL`、`timeout` 的 `-k 1`、`-s KILL`、`--signal=KILL`、`--foreground` | `time -p`、`stdbuf -o L` |
+| 管線 | `docker ps \| docker x` | 接 `sh`、`bash`、`sh -s`、`bash -x`、`xargs docker x`；另列 `sh`、`sh *`、`bash *` 或模式為 `*` 時相同；模式為 `*` 時接 `python3`、`python3 -` 也相同 |
+
 - **未逐一量測：** CC 會去除的安全環境變數完整清單；其他直譯器的行內程式碼選項。ommd 遇到清單外的變數一律留在沙箱。
 - 文件另說明：Linux 與 WSL2 設定 `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` 時忽略整個清單。ommd 沒有這個變數。
 
@@ -534,6 +550,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 - 2026-12-23：新增 FR-073-20、AC-073-36～40 與實測表（SA-354）；FR-073-04 的重試規定改為引用。
 - 2026-12-23：新增 FR-073-19、AC-073-31～35 與 git 實測表（SA-353）。
 - 2026-12-23：NFR-073-01 由 20% 改為固定 20 ms，只計 ommd 額外增加的時間（依 PM 對 PR #716 的裁決）。
+- 2026-12-23：FR-073-04、AC-073-05 補引號外的反斜線、前綴選項與管線接 shell，附補測表（SA，PM 要求）。
 - 2026-12-23：改寫 FR-073-04 的比對規則與 AC-073-05，新增實測表（D-212，依 PM 對 PR #716 的裁決）。
 - 2026-12-23：FR-073-09 註明資料夾信任不影響放寬，AC-073-09 補未信任一例，附 CC 2.1.357 實測（D-191）；行為不變。
 - 2026-12-23：新增 FR-073-18、AC-073-27～30 與預設隱藏憑證位置的實測（SA-340）；新增 `filesystem.allowRead`。
