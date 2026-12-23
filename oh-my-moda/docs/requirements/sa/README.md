@@ -343,6 +343,8 @@
 |Bash 工具使用 bash 執行|選用 bash 的順序與退路、啟動方式與環境、適用位置、權限判定的解讀方式與 `[[ … ]]`、使用者的別名與函式【來源: https://code.claude.com/docs/en/tools-reference ；CC 2.1.357 實測】|未實作（使用 `sh`，Debian／Ubuntu 為 dash）|D-225（第一批，前置 D-219）；第二批 SA-362|REQ-320-bash-tool-shell.md|
 |多模型來源（第 1 期）|`provider/model` 選用自訂 OpenAI 相容端點（OpenAI API key、閘道、本機模型）；供應商只能由使用者層、`--settings`、managed 定義；金鑰不跨供應商【來源: 使用者 2026-12-24 指示；參考 https://opencode.ai/docs/providers/ ；CC 無對應功能】|未實作（只有 moda，Anthropic Messages 協定）|SA-365（1a、1b、2 批；ChatGPT 訂閱見 REQ-324）|REQ-323-multi-provider.md|
 |ChatGPT 訂閱登入|內建供應商 `chatgpt`：OpenAI 官方的動態註冊登入、token 更新與撤銷、模型清單、Responses 協定的差異與額度錯誤【來源: https://developers.openai.com/siwc/token-sharing-open-source ；CC 無對應功能】|未實作|SA-366（前置 REQ-323 第 2 批）|REQ-324-chatgpt-subscription.md|
+|內建供應商型錄|選擇供應商、輸入 API key 就能使用；型錄隨執行檔附帶、不連外；輸入金鑰前顯示主機，未查證者標示並排在最後；金鑰綁定登入時的主機【來源: 使用者 2026-12-24 指示；https://models.dev （MIT）；CC 無對應功能】|未實作|SA-369（前置 REQ-323 1b）|REQ-325-provider-catalog.md|
+|自訂供應商的 Anthropic Messages 協定|供應商層或模型層指定協定；認證標頭、thinking 形式、effort、快取與分頁清單【來源: https://platform.claude.com/docs/en/api/overview.md ；CC 無對應功能】|未實作|SA-370（前置 REQ-323 第 2 批）|REQ-326-anthropic-messages-providers.md|
 
 ## Changelog 比對紀錄
 

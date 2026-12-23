@@ -79,7 +79,7 @@
 
 | 鍵 | 必填 | 說明 |
 |---|---|---|
-| `baseURL` | 是 | 含版本路徑。請求送到 `{baseURL}/chat/completions` 與 `{baseURL}/models`，不自動補 `/v1` |
+| `baseURL` | 是（型錄供應商可省略，見 REQ-325） | 含版本路徑。請求送到 `{baseURL}/chat/completions` 與 `{baseURL}/models`，不自動補 `/v1` |
 | `name` | 否 | 顯示名稱，預設為 id |
 | `env` | 否 | 金鑰的環境變數名稱，依序取第一個非空值 |
 | `apiKey` | 否 | 直接寫金鑰（既有鍵） |
@@ -161,7 +161,7 @@
 - **FR-323-21 錯誤：** HTTP 錯誤、200 但內容為 `error`、串流中途的 `error` 都視為失敗，不當作空白回覆。重試與 fallback 沿用現行規則（REQ-168、REQ-174）。訊息包含供應商 id、主機、狀態碼與供應商的說明，不含金鑰。401 時另列出金鑰來源。
 - **FR-323-22 空回覆：** `length` 且沒有內容時，說明輸出上限已用完，不重試。
 - **FR-323-23 換供應商時的歷史：** 不送出其他供應商產生的 thinking 簽章。工具呼叫 id 含目標協定不接受的字元時換成合法 id，並維持呼叫與結果的配對。會話檔保留原值。
-- **FR-323-24 計價：** 自訂供應商不套用內建價格表，也不依名稱推測家族（現行 `normalize_model` 會去掉前綴後比對）。只使用 REQ-081 `modelPricing` 中以完整 `provider/model` 設定的價格；沒有時，`/usage` 顯示為未計價；`-p` 的 `total_cost_usd` 與 `--max-budget-usd` 依 REQ-034 使用預設價，`costBasis` 為 `unknown`。設有 `--max-budget-usd` 而使用預設價時，啟動時說明金額只是估計。
+- **FR-323-24 計價：** （型錄供應商依 REQ-325 FR-325-16。）自訂供應商不套用內建價格表，也不依名稱推測家族（現行 `normalize_model` 會去掉前綴後比對）。只使用 REQ-081 `modelPricing` 中以完整 `provider/model` 設定的價格；沒有時，`/usage` 顯示為未計價；`-p` 的 `total_cost_usd` 與 `--max-budget-usd` 依 REQ-034 使用預設價，`costBasis` 為 `unknown`。設有 `--max-budget-usd` 而使用預設價時，啟動時說明金額只是估計。
 - **FR-323-25 缺少能力時：** 使用者明確要求的功能（effort、圖片、thinking 預算等）不支援時，每個會話說明一次，不無聲略過。只有 moda 提供的功能（`setup-token`、檔案下載等）在自訂供應商下回明確錯誤。
 - **FR-323-40 額外標頭（1b 批，OQ-3 改判）：** `providers.<id>.headers` 為名稱對字串的物件，加到送往該供應商的所有請求，包括查詢模型清單。
   - 只送給該供應商；重新導向到其他來源時不帶（FR-323-05）。
@@ -344,7 +344,7 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 1a 單獨合入時，選用自訂供應商須回「尚未支援」，不能送到 moda。
 
 # 不在範圍
-訂閱登入與雲端供應商（第 2、3 期）、Anthropic 相容的自訂端點（現行 `model.endpoint` 已可使用）、自訂 body、語音與影像生成模型、內建型錄（models.dev，另立任務；第一版隨執行檔附帶、不連外）。
+訂閱登入與雲端供應商（第 2、3 期）、Anthropic 協定的供應商（REQ-326；在此之前可用現行的 `model.endpoint`）、自訂 body、語音與影像生成模型、內建型錄（REQ-325）。
 
 # 變更紀錄
 - 2026-12-24：新增 FR-323-41 User-Agent（1b）與 AC-44（SA-368 第二段，PM 裁決）。
