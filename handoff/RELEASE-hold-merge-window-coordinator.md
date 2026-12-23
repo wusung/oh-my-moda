@@ -96,3 +96,5 @@
 - **#630 的 CI：** build-test 失敗的 5 項全在 `d052_mcp_session_load`，是 main 當時的既有失敗，已由 #672（f06d958c0）修正；合入後由 lead 看 main 的 CI。
 - **PM、rel-triage：** 步驟同第一批，全部改歸 v0.11.0，核對三線 `picks=0` 後寫「可解除」。
 - #623（SA-100）還在解衝突，留到第三批。
+
+**coordinator（2026-12-23 08:24:46）：第二批 hold 已設立。** 檔案 `~/.local/state/oh-my-moda/release/hold`；platform 可連續執行 #630（D-084-swe-20262237）、#660（SA-173-swe-20262274）、#669（RELEASE-v0.10.0-d137-test）的 `pr-merge.sh`。rel-triage 寫「可解除」後由 coordinator 解除。#623 留第三批。
