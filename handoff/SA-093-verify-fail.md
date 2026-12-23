@@ -23,6 +23,14 @@
 **修法：**
 1. 在該 worktree `merge main`（不要 rebase）。
 2. `Brace`、`Coproc` 與 `Group`、`Open` 同列，回傳 `false`：命令留在沙箱內。`{` 在 D-193 之前屬於 `Open`，這樣行為不變。**不要改用 `_ =>`**，保留逐一列出，日後新增種類時才會編譯失敗，不會默默離開沙箱。
-3. 在 `excluded/tests.rs` 加案例，每一段都列入 `excludedCommands` 時仍須留在沙箱：`{ docker ps; }`、`coproc docker ps`、`docker ps && { docker ps; }`。
+3. 在 `excluded/tests.rs` 加案例，`excludedCommands` 為 `["docker *"]` 時仍須留在沙箱：`{ docker ps; }`、`coproc docker ps`、`docker ps && { docker ps; }`。
+3b. **一併完成 D-212（PM 2026-12-23 裁決：#716 退回時併入；取代原單做法 8 與 AC-073-05 舊文）。** `excludedCommands` 的比對改照 Claude Code 2.1.357：
+   - 沒有萬用字元的項目，須與整個命令完全相同：`["docker"]` 只放行 `docker`，`docker ps` 留在沙箱。
+   - `名稱 *` 符合帶或不帶參數：`["docker *"]` 放行 `docker` 與 `docker ps`。
+   - 含命令替換（`$(…)`、反引號）的命令一律留在沙箱，即使每一段都列入：`["mytool *", "echo *"]` 時 `mytool $(echo hi)` 留在沙箱。
+   - 以 `&&`、`;`、管線連接時，每一段都符合才離開：同上設定，`echo a && mytool x` 離開；`mytool x; touch 外部` 留在沙箱。
+   - `"*"` 代表全部，維持不變。程序替換、變數展開、前綴環境變數、`env`／`sudo` 包裝、重新導向，sa 尚在實測；條文未定前一律留在沙箱。開工時先查 REQ-073 是否已有新條文，有就照條文。
+   - 上述各例都寫成測試，先確認舊實作會失敗。`docs/usage.md` 的範例改為 `docker *`，並寫明目前 `allowUnsandboxedCommands` 沒有作用。
+   - PR 說明與 commit 訊息註明含 D-212。NFR-073-01、git worktree 提交（SA-353）、沙箱外重試（SA-354）不在本輪範圍。
 4. 併入後重新檢查 SA-093 其他用到 `bash_script` 的地方，確認 D-193 的解析變更沒有讓命令更容易離開沙箱。
 5. 跑完整 workspace 測試，含真實 bwrap 的 `sa093_sandbox_fs`，再重推。
