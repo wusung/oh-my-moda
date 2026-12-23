@@ -83,3 +83,5 @@ test result: FAILED. 0 passed; 10 failed
 - 合入後請通知 PM 以合併 sha 歸 v0.11.0（backlog SA-089 列的要求）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #699 7f1b8c6dbf87626b0eda714f794ab52ccea99329（pr_merge.py）
