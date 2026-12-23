@@ -9,13 +9,16 @@
 //! 憑證為每次隨機產生的假值。
 #![cfg(unix)]
 
-use std::ffi::CString;
+use std::fs::File;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::os::fd::AsRawFd;
 use std::process::{Command, Output};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tempfile::TempDir;
+#[path = "common/pty.rs"]
+mod pty;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const ID_A: &str = "d064-model-alpha";
@@ -215,47 +218,18 @@ fn d064_d_models_endpoint_failure_reports_reason() {
 
 /// PTY 子行程（D-018 同款 harness 的精簡版）。
 struct Pty {
-    master: i32,
-    pid: libc::pid_t,
+    master: File,
+    child: pty::PtyChild,
     out: Vec<u8>,
 }
 
 impl Pty {
     fn spawn(args: &[&str], envs: &[(String, String)]) -> Self {
-        unsafe {
-            let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
-            assert!(master >= 0, "posix_openpt failed");
-            assert_eq!(libc::grantpt(master), 0);
-            assert_eq!(libc::unlockpt(master), 0);
-            let slave_name = libc::ptsname(master);
-            assert!(!slave_name.is_null());
-            let slave = libc::open(slave_name, libc::O_RDWR | libc::O_NOCTTY);
-            assert!(slave >= 0, "open pty slave failed");
-            let mut argv: Vec<CString> = vec![CString::new(BIN).unwrap()];
-            argv.extend(args.iter().map(|a| CString::new(*a).unwrap()));
-            let mut argv_ptrs: Vec<*const libc::c_char> = argv.iter().map(|c| c.as_ptr()).collect();
-            argv_ptrs.push(std::ptr::null());
-            let env_c: Vec<CString> = envs.iter().map(|(k, v)| CString::new(format!("{k}={v}")).unwrap()).collect();
-            let mut env_ptrs: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
-            env_ptrs.push(std::ptr::null());
-            let pid = libc::fork();
-            assert!(pid >= 0, "fork failed");
-            if pid == 0 {
-                libc::setsid();
-                libc::dup2(slave, 0);
-                libc::dup2(slave, 1);
-                libc::dup2(slave, 2);
-                libc::ioctl(0, libc::TIOCSCTTY, 0);
-                libc::close(slave);
-                libc::close(master);
-                libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), env_ptrs.as_ptr());
-                libc::_exit(127);
-            }
-            libc::close(slave);
-            let flags = libc::fcntl(master, libc::F_GETFL);
-            libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
-            Pty { master, pid, out: Vec::new() }
-        }
+        let (master, slave) = pty::open(None);
+        pty::set_nonblocking(&master);
+        let mut cmd = Command::new(BIN);
+        cmd.args(args).env_clear().envs(envs.iter().cloned());
+        Pty { child: pty::spawn(cmd, &slave), master, out: Vec::new() }
     }
 
     fn text(&self) -> String {
@@ -267,7 +241,7 @@ impl Pty {
         let mut buf = [0u8; 4096];
         loop {
             loop {
-                let n = unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
+                let n = unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
                 if n <= 0 {
                     break;
                 }
@@ -285,24 +259,12 @@ impl Pty {
 
     fn send(&mut self, s: &str) {
         let bytes = s.as_bytes();
-        let n = unsafe { libc::write(self.master, bytes.as_ptr() as *const _, bytes.len()) };
+        let n = unsafe { libc::write(self.master.as_raw_fd(), bytes.as_ptr() as *const _, bytes.len()) };
         assert_eq!(n as usize, bytes.len(), "pty write");
     }
 
-    fn alive(&self) -> bool {
-        let mut status: libc::c_int = 0;
-        unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) == 0 }
-    }
-}
-
-impl Drop for Pty {
-    fn drop(&mut self) {
-        unsafe {
-            libc::kill(self.pid, libc::SIGKILL);
-            let mut status: libc::c_int = 0;
-            libc::waitpid(self.pid, &mut status, 0);
-            libc::close(self.master);
-        }
+    fn alive(&mut self) -> bool {
+        self.child.try_wait().expect("try_wait").is_none()
     }
 }
 

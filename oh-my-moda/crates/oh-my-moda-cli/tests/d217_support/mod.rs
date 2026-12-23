@@ -2,15 +2,16 @@
 //! HOME、cwd、暫存目錄都是測試自己的目錄。不依賴 tmux。
 #![allow(dead_code)]
 
+#[path = "../common/pty.rs"]
+mod pty;
 pub mod screen;
 pub mod stub;
 
 use std::fs::File;
 use std::io::{Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::process::CommandExt;
+use std::os::fd::AsRawFd;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -110,7 +111,7 @@ pub struct Modes(libc::tcflag_t, libc::tcflag_t, libc::tcflag_t, Vec<libc::cc_t>
 
 /// 在 PTY 上執行的互動 ommd。
 pub struct Tui {
-    pub child: Child,
+    pub child: pty::PtyChild,
     master: File,
     slave: File,
     size: Size,
@@ -118,23 +119,16 @@ pub struct Tui {
 }
 
 impl Tui {
-    pub fn spawn(mut cmd: Command, size: Size) -> Self {
-        let (mut master, mut slave) = (0, 0);
-        let winsize = size.map(|(ws_col, ws_row)| libc::winsize { ws_row, ws_col, ws_xpixel: 0, ws_ypixel: 0 });
-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
-        let (master, slave) = unsafe {
-            let null = std::ptr::null_mut::<libc::c_void>();
-            let size = winsize.as_ref().map_or(std::ptr::null(), |w| w as *const _);
-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), size), 0);
-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
-            // 一般終端已開啟 IUTF8；ommd 啟動時也會開（D-020），先開好才能比較前後設定。
+    pub fn spawn(cmd: Command, size: Size) -> Self {
+        let (master, slave) = pty::open(size);
+        // 一般終端已開啟 IUTF8；ommd 啟動時也會開（D-020），先開好才能比較前後設定。
+        // SAFETY: fd 在 `slave` 存活期間有效；tcgetattr 只寫入 termios。
+        unsafe {
             let mut t: libc::termios = std::mem::zeroed();
-            assert_eq!(libc::tcgetattr(slave, &mut t), 0);
+            assert_eq!(libc::tcgetattr(slave.as_raw_fd(), &mut t), 0);
             t.c_iflag |= libc::IUTF8;
-            assert_eq!(libc::tcsetattr(slave, libc::TCSANOW, &t), 0);
-            (File::from_raw_fd(master), File::from_raw_fd(slave))
-        };
+            assert_eq!(libc::tcsetattr(slave.as_raw_fd(), libc::TCSANOW, &t), 0);
+        }
         let out = Arc::new(Mutex::new(Vec::new()));
         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
         std::thread::spawn(move || {
@@ -143,18 +137,7 @@ impl Tui {
                 sink.lock().unwrap().extend_from_slice(&buf[..n]);
             }
         });
-        let io = || Stdio::from(slave.try_clone().unwrap());
-        cmd.stdin(io()).stdout(io()).stderr(io());
-        // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
-        unsafe {
-            cmd.pre_exec(|| {
-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        Self { child: cmd.spawn().unwrap(), master, slave, size, out }
+        Self { child: pty::spawn(cmd, &slave), master, slave, size, out }
     }
 
     /// 啟動互動模式並等到輸入列出現。
@@ -217,12 +200,5 @@ impl Tui {
             assert!(start.elapsed() < STEP, "ommd 沒有結束；畫面：\n{}", self.screen());
             std::thread::sleep(Duration::from_millis(10));
         }
-    }
-}
-
-impl Drop for Tui {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }

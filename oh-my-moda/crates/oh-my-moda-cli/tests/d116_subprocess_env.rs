@@ -5,12 +5,13 @@
 //! 不寫出任何變數的值。金鑰皆為假值，只設在 ommd 子程序的環境；模型是本機 stub。
 #![cfg(unix)]
 
+#[path = "common/pty.rs"]
+mod pty;
+
 use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::{FromRawFd, OwnedFd};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
@@ -351,28 +352,12 @@ fn plugin_install_command_does_not_inherit_keys() {
 // ---- pty ----
 
 /// 在 pty 執行 `cmd`，等到 `file` 出現（最多 20 秒）後終止。
-fn run_in_pty_until(mut cmd: Command, file: &Path) {
-    let (mut master, mut slave) = (0, 0);
-    let size = libc::winsize { ws_row: 30, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
-    // SAFETY: 兩個 fd 由 openpty 寫入，成功後各自只交給一個擁有者。
-    let (master, slave) = unsafe {
-        let rc = libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &size);
-        assert_eq!(rc, 0, "openpty 失敗");
-        (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave))
-    };
-    cmd.stdin(slave.try_clone().unwrap()).stdout(slave.try_clone().unwrap()).stderr(slave);
-    // SAFETY: fork 後只呼叫 async-signal-safe 的 setsid／ioctl。
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setsid();
-            libc::ioctl(0, libc::TIOCSCTTY, 0);
-            Ok(())
-        });
-    }
-    let mut child = cmd.spawn().unwrap();
-    drop(cmd);
+fn run_in_pty_until(cmd: Command, file: &Path) {
+    let (master, slave) = pty::open(Some((100, 30)));
+    let _child = pty::spawn(cmd, &slave); // 丟棄時終止並回收
+    drop(slave);
     // 持續讀走輸出，避免 pty 緩衝塞滿而卡住 ommd。
-    let mut reader = std::fs::File::from(master.try_clone().unwrap());
+    let mut reader = master.try_clone().unwrap();
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
         while reader.read(&mut buf).is_ok_and(|n| n > 0) {}
@@ -381,6 +366,4 @@ fn run_in_pty_until(mut cmd: Command, file: &Path) {
     while !file.exists() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
-    let _ = child.kill();
-    let _ = child.wait();
 }
