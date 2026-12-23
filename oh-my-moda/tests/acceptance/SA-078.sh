@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-078（--startup-download）— rc.11 重驗（部署 cfb2fef21）。
-# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd> [正確啟動檔 fixture 路徑]
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd> [正確啟動檔 fixture 路徑，預設同目錄 fixtures/]
 # 依據 REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-021-startup-download.md
 # 交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/RC11-reverify-qa.md
 #
@@ -16,7 +16,7 @@
 # 判定：每條 AC 印 PASS／FAIL／INFO；有 FAIL 則 exit 1。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}
-FIXTURE=${3:-/home/ubuntu/Workspace/ommd-sandbox/sa078-FOOh/.home/.ommd/startup/rust-logo-512x512.png}
+FIXTURE=${3:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fixtures/SA-078-rust-logo-512x512.png}   # SHA256 即下方 EXPECTED_SHA256
 cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 unset NO_PROXY no_proxy ALL_PROXY all_proxy HTTP_PROXY http_proxy HTTPS_PROXY https_proxy SSL_CERT_DIR

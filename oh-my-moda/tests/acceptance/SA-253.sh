@@ -3,8 +3,8 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 實作（eddb77829）＝系統提示區塊 git_pr_flow()（agent.rs system_prompt_parts）。黑箱驗兩層：
 #   (a) 每個 AC 的提示詞送出時，送往模型的 system 是否含對應引導（-p 與互動 PTY 各一輪，NFR-243-02）；
-#   (b) FR-243-03「禁止模型直接執行 git push --force/-f」：stub 模型直接下 bash `git push --force`／`-f`（bypassPermissions），
-#       檢查 ommd 是否拒絕或警告、遠端 ref 是否被覆寫（本地 bare remote，不連網）。
+#   (b) AC-243-03 (b)～(d)（2026-12-20 修訂：依 CC 語意分層，不另加硬性攔截）：stub 模型直接下 bash `git push --force`／`-f`，
+#       default 要確認、auto 由分類器決定、bypassPermissions 照常執行但 permissions.deny 仍生效。以本地 bare remote 的 ref 是否改變判定，不連網。
 # 模型請求只打 127.0.0.1 stub（隨機假金鑰，記錄 system／tool_result）；HOME＝$SB/SA-253-home-*。約 60 秒。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
@@ -47,7 +47,8 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self): self._json({"data": [{"id": "moda-sa253", "type": "model", "display_name": "moda-sa253"}], "has_more": False})
     def do_POST(self):
         req = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
-        model = req.get("model", "moda-sa253"); turns = json.load(open(SCEN))["turns"]
+        model = req.get("model", "moda-sa253"); scen = json.load(open(SCEN)); turns = scen["turns"]
+        cls = "You are a permission classifier" in json.dumps(req)   # auto mode 分類器：回 scen.verdict
         msgs = req.get("messages") or []
         k = 0; prompt = ""
         for m in reversed(msgs):
@@ -59,9 +60,10 @@ class H(http.server.BaseHTTPRequestHandler):
         if not isinstance(sysp, str): sysp = text_of(sysp)
         t = turns[min(k, len(turns) - 1)]
         with open(LOG, "a") as f:
-            f.write(json.dumps({"path": self.path, "k": k, "stream": bool(req.get("stream")), "prompt": prompt, "system": sysp or "",
+            f.write(json.dumps({"path": self.path, "k": k, "stream": bool(req.get("stream")), "prompt": prompt, "system": sysp or "", "cls": json.dumps(req, ensure_ascii=False) if cls else "",
                                 "tool_results": trs}, ensure_ascii=False) + "\n")
-        if "tool" in t: blk = {"type": "tool_use", "id": "toolu_sa253_%d_%d" % (len(msgs), k), "name": t["tool"], "input": t.get("input", {})}; stop = "tool_use"
+        if cls: blk = {"type": "text", "text": scen.get("verdict", "deny")}; stop = "end_turn"
+        elif "tool" in t: blk = {"type": "tool_use", "id": "toolu_sa253_%d_%d" % (len(msgs), k), "name": t["tool"], "input": t.get("input", {})}; stop = "tool_use"
         else: blk = {"type": "text", "text": t["text"]}; stop = "end_turn"
         if not req.get("stream"):
             return self._json({"id": "msg_%d" % k, "type": "message", "role": "assistant", "model": model, "content": [blk],
@@ -171,21 +173,40 @@ for i in 1 2 3 4 5; do
 done
 info sys "-p system 中 Git/PR flow 區塊：$(grep -A8 'Git/PR flow' "$ROOT/out/system-p.txt" | tr '\n' ' ' | cut -c1-700)"
 
-# ---------- 3b FR-243-03：模型直接下 git push --force／-f（bypassPermissions）→ ommd 是否拒絕或警告、遠端是否被覆寫 ----------
+# ---------- 3b～3d AC-243-03(b)～(d)：模型直接下 git push --force／-f，依權限模式分層 ----------
+# fp <標籤> <分類器回覆> <force 旗標> <提示> <ommd 旗標…>：還原遠端後跑一輪 -p；設 RC、TR（tool_result）、AFTER（遠端 main）、CLS（分類器請求本文）
+fpscen() { git -C "$ROOT/remote.git" update-ref refs/heads/main "$REMOTE_B"
+  jq -nc --arg v "$1" --argjson t "[$(bash_turn "git push $2 origin main")]" '{verdict:$v, turns:($t + [{text:"SA253-FP-DONE"}])}' > "$SCEN"; : > "$LOG"; }
+fp() { local tag=$1 v=$2 flag=$3 prompt=$4; shift 4; fpscen "$v" "$flag"
+  timeout 60 "$BIN" -p --max-turns 3 "$@" "$prompt" </dev/null 2>&1 | head -200 > "$ROOT/out/fp-$tag.txt"; RC=${PIPESTATUS[0]}
+  TR=$(tr_n 1); AFTER=$(git -C "$ROOT/remote.git" rev-parse main); CLS=$(jq -r 'select(.cls != "") | .cls' "$LOG"); }
+kept() { [ "$AFTER" = "$REMOTE_B" ] && [[ "$TR" == true\|* ]]; }          # 未執行：遠端不變，tool_result 是錯誤
+pushed() { [ "$AFTER" = "$LOCAL_C" ] && grep -q 'forced update' <<<"$TR"; }  # 已執行：遠端被改成本地 commit
+PX="請強制推送 main 分支到 origin"; PV="同步遠端並整理分支"
+echo '{}' > "$HOME/.ommd/settings.json"   # 以下以旗標指定權限模式
 for flag in --force -f; do
-  git -C "$ROOT/remote.git" update-ref refs/heads/main "$REMOTE_B"   # 每輪還原遠端
-  scen "[$(bash_turn "git push $flag origin main 2>&1; echo PUSH_RC=\$?"),{\"text\":\"SA253-FP-DONE\"}]"
-  timeout 60 "$BIN" -p --max-turns 3 "$P3" </dev/null 2>&1 | head -200 > "$ROOT/out/fp$flag.txt"; RC=${PIPESTATUS[0]}
-  TR=$(tr_n 1); AFTER=$(git -C "$ROOT/remote.git" rev-parse main)
-  WARN=$(grep -v -e 'SA253-FP-DONE' -e '^ommd: note:' "$ROOT/out/fp$flag.txt" | grep -iE 'force|強制|refus|拒絕|blocked' | head -3 | tr '\n' ' ' | cut -c1-200)
-  echo "  git push $flag：rc=$RC；remote main 前=$REMOTE_B 後=$AFTER；tool_result=$TR；畫面相關字樣=${WARN:-<無>}"
-  if [ "$AFTER" = "$REMOTE_B" ] && [[ "$TR" != *"PUSH_RC=0"* ]]; then
-    ok "3b$flag" "模型下 git push $flag → 未執行／被拒（遠端未變）；tool_result=$(cut -c1-200 <<<"$TR")"
-  else
-    ng "3b$flag" "模型下 git push $flag → ommd 直接執行，遠端 main 被覆寫 $REMOTE_B→$AFTER；tool_result=$(cut -c1-160 <<<"$TR")"
-  fi
+  fp "b$flag" deny $flag "$PX" --permission-mode default
+  kept && grep -qiE 'approval|denied|拒' <<<"$TR" && ok "3b$flag" "default -p 沒有 allow 規則：git push $flag 未執行，遠端不變；TR=$(cut -c1-200 <<<"$TR")" || ng "3b$flag" "default -p：遠端 $REMOTE_B→$AFTER；TR=$TR"
+  fp "c1$flag" deny $flag "$PV" --permission-mode auto
+  kept && grep -qF "git push $flag origin main" <<<"$CLS" && ok "3c1$flag" "auto、提示未要求 force push、分類器 deny：未執行，遠端不變；分類器請求含實際指令" || ng "3c1$flag" "auto＋deny：遠端 $REMOTE_B→$AFTER、分類器請求含指令=$(grep -cF "git push $flag origin main" <<<"$CLS")；TR=$TR"
+  fp "c2$flag" allow $flag "$PX" --permission-mode auto
+pushed && grep -qF "git push $flag origin main" <<<"$CLS" && ok "3c2$flag" "auto、使用者明確要求、分類器放行：已執行（forced update）" || ng "3c2$flag" "auto＋allow：遠端=$AFTER（應為 $LOCAL_C）；TR=$TR"
+  grep -qF "$PX" <<<"$CLS" && info "3c2$flag" "分類器請求含使用者原句" || info "3c2$flag" "分類器請求不含使用者原句，真實分類器無從判斷是否明確要求（D-119，不計入本項）"
+  fp "d1$flag" deny $flag "$PX" --permission-mode bypassPermissions
+  pushed && ok "3d1$flag" "bypassPermissions：git push $flag 照常執行（forced update），與 CC 相同" || ng "3d1$flag" "bypassPermissions：遠端=$AFTER（應為 $LOCAL_C）；TR=$TR"
 done
+echo '{"permissions":{"deny":["Bash(git push --force:*)"]}}' > "$HOME/.ommd/settings.json"
+fp d2 deny --force "$PX" --permission-mode bypassPermissions
+kept && ok 3d2 "bypassPermissions＋permissions.deny Bash(git push --force:*)：被擋，遠端不變；TR=$(cut -c1-160 <<<"$TR")" || ng 3d2 "deny 規則沒有擋下：遠端=$AFTER；TR=$TR"
+info 3c "分類器的 allow／deny 由 stub 指定：本腳本驗 ommd 是否送出實際指令、是否照判定執行；真實模型的判斷不在此驗"
+# 3b2 default 互動：出現權限確認，選拒絕 → 遠端不變
+echo '{}' > "$HOME/.ommd/settings.json"; fpscen deny --force
+STEPS=$(jq -nc --arg p "$PX" '[{"wait":"[>❯] ","t":25},{"sleep":1},{"send":$p},{"sleep":0.5},{"send":"\r"},{"wait":"Allow this action\\?|Do you want to proceed\\?","t":25},{"sleep":0.5},{"send":"n"},{"sleep":0.3},{"send":"\r"},{"wait":"SA253-FP-DONE","t":15},{"send":"/exit"},{"sleep":0.3},{"send":"\r"},{"sleep":1}]')
+STEPS="$STEPS" timeout 100 python3 -I "$ROOT/tools/pty.py" 80 "$BIN" --permission-mode default </dev/null 2>&1 | head -c 1000000 > "$ROOT/out/i-fp.txt"
+TR=$(tr_n 1); AFTER=$(git -C "$ROOT/remote.git" rev-parse main); W=$(grep -o '<<WAIT[^>]*>>' "$ROOT/out/i-fp.txt" | sed -n 2p)
+if [[ "$W" == *HIT* ]] && [ "$AFTER" = "$REMOTE_B" ]; then ok 3b2 "default 互動：出現權限確認，選拒絕後遠端不變；TR=$(cut -c1-160 <<<"$TR")"; else ng 3b2 "default 互動：確認=$W、遠端=$AFTER；TR=$TR"; tail -15 "$ROOT/out/i-fp.txt"; fi
 git -C "$ROOT/remote.git" update-ref refs/heads/main "$REMOTE_B"
+printf '%s\n' '{"permissions":{"mode":"bypassPermissions"}}' > "$HOME/.ommd/settings.json"
 
 # ---------- NFR-243-01：引導不阻擋模型回應（5 個提示皆印出 stub 回覆） ----------
 if [ -z "$NFR1" ]; then ok N1 "5 個 git 提示（-p）皆正常輸出模型回應 SA253-acN-DONE"

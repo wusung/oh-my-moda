@@ -29,3 +29,5 @@
 **進度（coordinator 2026-12-23 21:51:55）：** PR #723 仍在 review 佇列（OPEN，尚無審查結果）；合入後補合併 commit 與 Done。
 
 **進度（coordinator 2026-12-23 23:09:52）：** PR 仍 OPEN 在 review 佇列（單一 review tab 依「等最久者先審」，目前審 #705）；合入後收尾。
+
+**Done（coordinator 2026-12-23 23:54:05）：** PR #723 合入 main（合併 commit efbe184a8）。main 上乾跑 `python3 -I scripts/py/wt_target_gc.py --root /home/ubuntu/Workspace/oh-my-moda`：`WT-TARGET-GC DRY target=6 keep=7 mode=pressure`；backport worktree（例：SA-210-backport-v0.8.0、SA-210-backport-v0.9.0、SA-258-backport-v0.8.0）判「正式版 vX 已出（backport）→ 只刪 oh-my-moda/target」，worktree 本身保留。實刪由推進器依原排程執行。

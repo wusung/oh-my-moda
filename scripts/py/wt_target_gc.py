@@ -15,6 +15,10 @@ target/ 是可重建的建置產物：未合入、OPEN PR 的 worktree 被刪 ta
 判定（每個 worktree 一個；只列有 target/ 的）：
   不處理  不是 WT 的直接子目錄、名稱不符 ^[A-Za-z0-9._-]+$、未登記或 prunable、
           受保護（develop、release-v*／hotfix-v*、batch-*、*-backport-v*、*-swe-ommd、release/*・hotfix/* 分支）
+  已出版的 backport（2026-12-23 GC-backport-target：磁碟 95%，rel-triage 手動清 4 個 backport target 釋出 97.7 GiB，其中 3 個
+          屬已出版的 v0.8.0／v0.9.0）：`<名稱>-backport-vX.Y.Z` 且主 repo 有正式版 tag `vX.Y.Z`（`git show-ref --verify
+          refs/tags/vX.Y.Z` exit 0）→ 不再受名稱保護，改走下列一般規則（pane／行程、閒置門檻、路徑檢查照舊；normal 模式以
+          「正式版 vX.Y.Z 已出」取代合入條件，OPEN PR 仍 KEEP）。只有 rc tag、版號不是 X.Y.Z、tag 查詢失敗 → 維持保護（不列）。
   KEEP    herdr pane 的 cwd／foreground_cwd 或任何行程的 cwd 在其中（孤兒 ommd 例外，見下）；target 閒置 < 閒置門檻小時；
           target 路徑不合格（符號連結、realpath 不符）；
           normal 模式另加：分支有 OPEN PR；未完成（分支不是 main 的祖先、也沒有 MERGED／CLOSED 的 PR）
@@ -51,6 +55,7 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import wt_sweommd as S  # noqa: E402
 
 PROTECT_NAME = re.compile(r"^(develop|release-v.*|hotfix-v.*|batch-.*|.*-backport-v.*|.*-swe-ommd)$")
+BACKPORT_RE = re.compile(r"^.+-backport-v(\d+\.\d+\.\d+)$")
 PROTECT_BRANCH = re.compile(r"^(release/.*|hotfix/.*|develop|main)$")
 GB = 1024 ** 3
 
@@ -184,16 +189,37 @@ def target_mtime(target):
     return best
 
 
+def released_backport(root, name):
+    """`*-backport-vX.Y.Z` 且正式版 tag vX.Y.Z 存在 → "vX.Y.Z"；否則（含查詢失敗）→ ""，呼叫端維持保護。"""
+    m = BACKPORT_RE.match(name)
+    if not m:
+        return ""
+    tag = f"v{m.group(1)}"
+    return tag if S.git(root, "show-ref", "--verify", "--quiet", f"refs/tags/{tag}").returncode == 0 else ""
+
+
+def protected(root, name, branch):
+    """→ (是否受保護, 已出版 backport 的 tag 或 "")。"""
+    if PROTECT_BRANCH.match(branch or ""):
+        return True, ""
+    if not PROTECT_NAME.match(name):
+        return False, ""
+    tag = released_backport(root, name)
+    return not tag, tag
+
+
 def merged(root, path, branch):
     ref = f"refs/heads/{branch}" if branch else S.git(path, "rev-parse", "HEAD").stdout.strip()
     return bool(ref) and S.git(root, "merge-base", "--is-ancestor", ref, "main").returncode == 0
 
 
-def finished(root, path, branch, facts, prs):
-    """normal 模式：→ (是否可刪, 理由)。"""
+def finished(root, path, branch, facts, prs, tag=""):
+    """normal 模式：→ (是否可刪, 理由)；tag＝已出版 backport 的正式版 tag（取代合入條件）。"""
     states = prs.get(branch, []) if branch else []
     if branch and (branch in facts.open_prs or "OPEN" in states):
         return False, "分支有 OPEN PR"
+    if tag:
+        return True, f"正式版 {tag} 已出（backport）"
     closed = sorted({s for s in states if s in ("MERGED", "CLOSED")})
     done = "已合入 main" if merged(root, path, branch) else ("PR 已 " + "／".join(closed) if closed else "")
     return (True, done) if done else (False, "未合入且沒有已關閉的 PR（工作可能未完成）")
@@ -209,9 +235,12 @@ def busy_procs(path, facts):
 
 def judge(root, wtd, path, branch, facts, prs, now, pressure=False, idle=None):
     """→ (TARGET|KEEP, 理由, target) 或 None（不處理／沒有 target）。"""
-    if not S.NAME_RE.match(path.name) or path.parent != wtd or PROTECT_NAME.match(path.name) or PROTECT_BRANCH.match(branch or ""):
+    if not S.NAME_RE.match(path.name) or path.parent != wtd:
         return None
     if not (path / "oh-my-moda" / "target").exists() and not (path / "oh-my-moda" / "target").is_symlink():
+        return None
+    prot, tag = protected(root, path.name, branch)
+    if prot:
         return None
     t = safe_target(wtd, path)
     if t is None:
@@ -227,8 +256,9 @@ def judge(root, wtd, path, branch, facts, prs, now, pressure=False, idle=None):
     if age < idle:
         return "KEEP", f"target 最後修改 {age:.1f} 小時前（< {idle:g} 小時）{note}", t
     if pressure:
+        note = (f"、正式版 {tag} 已出（backport）" if tag else "") + note
         return "TARGET", f"磁碟壓力（不看合入／PR）、target 閒置 {age:.0f} 小時、沒人在用 → 只刪 oh-my-moda/target{note}", t
-    ok, why = finished(root, path, branch, facts, prs)
+    ok, why = finished(root, path, branch, facts, prs, tag)
     if not ok:
         return "KEEP", why + note, t
     return "TARGET", f"{why}、target 閒置 {age:.0f} 小時、沒人在用 → 只刪 oh-my-moda/target{note}", t

@@ -86,7 +86,7 @@ fn child() {
     };
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
     let hooks = Hooks::new(Settings::default());
-    let outcome = runtime.block_on(run_watched(turn, &hooks, &cfg, esc_watch::EscWatch::spawn));
+    let outcome = runtime.block_on(run_watched(turn, &hooks, &cfg, esc_watch::EscWatch::spawn, || {}));
     assert!(matches!(outcome, TurnOutcome::Interrupted(InterruptSource::Person { .. })), "{outcome:?}");
     assert!(!stdin_gate::prompt_waiting(), "提示應已放棄讀取");
 }
