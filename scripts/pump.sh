@@ -354,6 +354,7 @@ sa_rule5   # lib-roles.sh：cc-changelog.sh NEW → 900 秒；UPTODATE／FAIL �
 #   ③已判定 PASS／FAIL 但 backlog 仍是 Deployed → 推 PM 標 Done／Redo（SA-047、D-004 曾停在這裡）
 #   backlog 標 Deployed 的項目一律納入（舊流程的任務沒有 swe 交接單、程式 commit 也未必帶 ID，如 SA-048、SA-059），不再要求 is_deployed。
 #   但派 qa 前先核對部署內容（DEPLOYED-PRECHECK 2026-12-20：SA-251 合入 main 就標 Deployed，qa 測舊執行檔假 FAIL）：任務合併不在 deployed.json hash（祖先／合併清單／release 線 cherry-pick；scripts-only 免查）→ 不派 qa、推 lead 一次（6 小時冷卻），見 scripts/py/deploy_contains.py
+#   主執行檔不含時再查各並行槽 lines/*/deployed.json（--any-slot，DEPLOYED-PRECHECK-side-slot 2026-12-23：SA-100／SA-064 在並行槽被誤推改回 In Progress）：只在並行槽 → 不派 qa（會測主執行檔）、推 PM 開寫明該槽執行檔的 qa 單（6 小時冷卻）；已有未結案 qa 單涵蓋 → 不派不推
 dep_ids=$(rg -oP '^\|\s*\K[A-Za-z]+-[0-9A-Za-z-]+(?=\s*\|(?:[^|]*\|){2}\s*Deployed\s*\|)' "$BACKLOG" 2>/dev/null)
 qa_ids=(); pm_pushed=0
 for id in $(python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" order $dep_ids $(swe_task_ids)); do   # 去重＋正式版阻斷項排最前：PM 項目每輪只推一個，SA-248 不再排在 SEC-ommd-env 之後（2026-12-15 20:06～22:22 只推 pm-judge-SEC-ommd-env）
@@ -368,7 +369,7 @@ for id in $(python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" order $dep_i
     pm_pushed=1; continue
   fi
   [ "$st" = Deployed ] || is_deployed "$id" || continue
-  dm=$(python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" "$id") || { push "lead-undeployed-$id" 21600 "$LEAD" "推進器（事實核對）：${dm#DEPLOY-MISSING }。qa 驗收暫不派。請依 lifecycle.md §4.2 C.1 把 $id 改回 In Progress（PR 合入 main 不標 Deployed；rc 部署 PASS 後才標）或安排進下一個 rc。$NS"; continue; }
+  dm=$(python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --any-slot --handoff "$HANDOFF_DIR" "$id"); case $? in 0) ;; 4) continue ;; 3) push "pm-slot-qa-$id" 21600 "$RPM" "推進器（事實核對）：${dm#DEPLOY-SLOT }。$id 的 Deployed 正確、不要改回 In Progress；qa 驗收不自動派（ACCEPT-procedure-qa.md 會測主執行檔而假 FAIL）。請開 qa 驗收單 $HANDOFF_DIR/<名>-qa.md，寫明 Task ID 與該槽執行檔絕對路徑；該單未結案前推進器不再提醒。$NS"; continue ;; *) push "lead-undeployed-$id" 21600 "$LEAD" "推進器（事實核對）：${dm#DEPLOY-MISSING }（主執行檔與各並行槽都不含）。qa 驗收暫不派。請依 lifecycle.md §4.2 C.1 把 $id 改回 In Progress（PR 合入 main 不標 Deployed；rc 部署 PASS 後才標）或安排進下一個 rc。$NS"; continue ;; esac
   qa_ids+=("$id")
 done
 #   qa 執行：qa tab 不存在、距上次派工 ≥ 10 分鐘 → 開 qa tab 派這批（qa 正在跑其他交接單時等它關 tab）

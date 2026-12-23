@@ -5,6 +5,7 @@
 #   主代理第一回合回 Agent tool_use（id=toolu_sa039_main）；子代理請求（首則 user 訊息以 SA039-SUBTASK 開頭）
 #   回 thinking（SA039-SUB-THINK）＋text（SA039-SUB-TEXT）；主代理收到 tool_result 後回 SA039-MAIN-DONE；分類器回 allow。
 # HOME＝$SB/SA-039-home-*；settings 權限 bypassPermissions（讓 Agent 工具實際執行）。約 30 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

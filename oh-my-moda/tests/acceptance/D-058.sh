@@ -3,6 +3,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # settings 權限模式值接受 Claude Code 寫法（camelCase）＋舊 PascalCase；鍵 permissions.mode 與 permissions.defaultMode 各測一輪。
 # 模型請求只打 127.0.0.1 stub（回 Write tool_use）＋隨機假金鑰；HOME＝沙盒假 HOME（settings 寫 $HOME/.ommd/settings.json）。約 30 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

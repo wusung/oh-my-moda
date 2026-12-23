@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 mod bash_output; pub(crate) mod broken_files; pub mod classifier_model;
 mod context;
 mod hook_command;
-mod hook_args; pub mod hook_events; mod hook_on_failure; mod hook_types; mod http_hook;
+pub mod hook_events; mod hook_on_failure; mod hook_types; mod http_hook;
 pub mod layer_merge;
 mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub use model_access::{EndpointBlocked, ModelAccess};
@@ -24,7 +24,7 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use bash_output::BashOutputMaxChars; pub use context::ContextSettings;
-pub use hook_command::{HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
+pub use hook_command::{HookArgs, HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use skills::{listing_budget_from_env, SkillListingSettings, SkillOverride, SkillOverrides, SkillsSettings};
@@ -677,7 +677,7 @@ impl Settings {
             }
         }
         warnings.extend(policy_warnings);
-        warnings.extend(hook_command::timeout_warnings(&settings.hooks));
+        warnings.extend(hook_command::field_warnings(&settings.hooks));
 
         SettingsReport { settings, issues, warnings, sources }
     }

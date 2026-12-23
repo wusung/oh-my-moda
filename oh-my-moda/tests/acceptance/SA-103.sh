@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-103（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-103-cloud.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 需經 moda_env.py 執行（注入金鑰）；HOME 隔離到沙盒內 .qa-home-SA-103（ommd 會寫 ~/.moda/sessions），每次重跑先清空。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 export HOME="$SB/.qa-home-SA-103"; rm -rf "$HOME"; mkdir -p "$HOME"
 

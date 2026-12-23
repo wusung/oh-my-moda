@@ -6,6 +6,7 @@
 #       moda＝ModaModel（POST {endpoint}/chat/completions），CLI 由 `agent-prompt` 子命令走到。
 # 127.0.0.1 stub 記錄每個請求（method、path、body）；模擬端點的輸出上限：tool_use 輸入估計 token（字元數/4）
 #   超過請求 max_tokens 時截斷並回 stop_reason=max_tokens（重現原始缺陷）。金鑰隨機；HOME＝沙盒假 HOME。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done

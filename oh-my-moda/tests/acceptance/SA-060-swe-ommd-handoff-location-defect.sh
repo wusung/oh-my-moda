@@ -2,6 +2,7 @@
 # 驗收腳本 SA-060-swe-ommd-handoff-location-defect（REQ：無，Source=defect；條件來源 handoff/SA-060-swe-ommd-handoff-location-defect.md、
 #   handoff/SA-060-swe-ommd-handoff-location-defect-swe-20261853.md、handoff/SA-060-swe-ommd-handoff-location-defect-merge-platform.md）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>（需經 moda_env.py 執行以注入金鑰；本腳本不讀不印金鑰）
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

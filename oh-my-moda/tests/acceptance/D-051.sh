@@ -3,6 +3,7 @@
 # 依據：docs/requirements/backlog.md D-051 列；handoff/D-051-swe-20261919.md；handoff/RC8-accept-qa.md 第 4 項。
 # 127.0.0.1 stub 回指定的 bash tool_use；收到 tool_result 後回 STUB-DONE。逾時用 OMMD_BASH_TIMEOUT_SECS（bash 工具無 timeout 參數）。
 # 孫程序以獨特參數 sleep 705N 辨識，pgrep -f 驗存活；腳本結束前清掉殘留。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id

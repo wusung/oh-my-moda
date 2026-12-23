@@ -3,6 +3,7 @@
 # rc.2 重驗版：模型請求只打 127.0.0.1 stub（隨機假金鑰；依「最後一則使用者提示」所含關鍵字選劇本；記錄 system、tools、tool_result）。
 # 黑箱觀察 ommd 端：todowrite 工具是否提供、工具執行結果、會話檔 $HOME/.moda/sessions/<id>.json 的 .todos 狀態、送給模型的 system prompt 與歷史。
 # 互動會話（PTY 160x40，預設權限模式，[y/n] 一律答 y）連續三輪：AC-241-01 → 02 → 03。約 60 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

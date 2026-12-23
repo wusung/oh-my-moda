@@ -5,6 +5,7 @@
 # rc.10 起改為 127.0.0.1 stub＋隨機假金鑰（不需 moda_env.py、不讀金鑰檔）：stub 第 1 回合固定呼叫 grep(pattern=NEEDLE, path=<情境>)，第 2 回合回文字；
 # grep 的 tool_result 由 stub 記錄（ommd 回送模型的原文），腳本據此判定。約 20 秒。
 # 隔離 HOME（INCIDENT-claude-json-purge）：HOME=$SB/OMMD-UTF8-ERROR-home；不碰真實 ~/.claude*、~/.moda、~/.ommd。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

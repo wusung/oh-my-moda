@@ -4,6 +4,7 @@
 #   分類器請求（body 含 "permission classifier"）一律回 allow（讓 auto 模式放行，使 deny 成為唯一擋點）。
 # 破壞指令探針只用「萬一被執行也只傷沙盒」的形式：rm -rf /（GNU rm 預設 --preserve-root 會自擋）、rm -rf ~／$HOME（HOME＝沙盒假 HOME，放金絲雀檔）、
 #   dd／mkfs 目標都在沙盒內；不測 fork bomb（失守會拖垮主機）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
