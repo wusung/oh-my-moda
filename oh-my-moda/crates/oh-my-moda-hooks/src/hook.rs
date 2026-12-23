@@ -251,7 +251,7 @@ impl Hooks {
     }
 
     /// Collect the hooks of all groups matching `event`, without repeating identical
-    /// HTTP hooks; for `PreToolUse` the group's matcher is applied to `tool_name`.
+    /// hooks; for `PreToolUse` the group's matcher is applied to `tool_name`.
     pub(crate) fn matching_hooks(&self, event: &str, tool_name: &str) -> Vec<HookCommand> {
         let Some(groups) = self.settings.hooks.hooks.get(event) else {
             return Vec::new();
@@ -263,12 +263,24 @@ impl Hooks {
             }
             out.extend(group.hooks.iter().cloned());
         }
-        let out = crate::http::dedup(out);
+        let out = dedup(out);
         oh_my_moda_config::debug::log_with("hooks", || {
             format!("{event}: {} matching hook command(s) for {tool_name:?}", out.len())
         });
         out
     }
+}
+
+/// 同一事件中欄位完全相同的 hook 只留第一個，不論來自哪一層或哪個 matcher
+/// （同 Claude Code；REQ-305 FR-305-12、D-177）。
+fn dedup(hooks: Vec<HookCommand>) -> Vec<HookCommand> {
+    let mut out: Vec<HookCommand> = Vec::with_capacity(hooks.len());
+    for hook in hooks {
+        if !out.contains(&hook) {
+            out.push(hook);
+        }
+    }
+    out
 }
 
 fn matcher_matches(matcher: &str, tool_name: &str) -> bool {

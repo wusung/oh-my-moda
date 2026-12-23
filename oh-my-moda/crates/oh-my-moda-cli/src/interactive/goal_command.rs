@@ -10,7 +10,6 @@ use oh_my_moda_agent::goal::{
     GOAL_MAX_CONDITION_CHARS,
 };
 use oh_my_moda_agent::terminal_text::for_stdout;
-use oh_my_moda_config::hooks_gate::HooksGate;
 use oh_my_moda_cli::{bottom_bar, dialogue, input_queue, render, statusline};
 
 /// REQ-091: handle `/goal` (set / show / clear) on the live agent.
@@ -69,7 +68,7 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
         return None;
     }
     // FR-091-13 / AC-091-07：disableAllHooks／allowManagedHooksOnly 時不可用。
-    if let Some(reason) = HooksGate::load().session_hooks_blocked() {
+    if let Some(reason) = guard.settings.hook_policy.session_hooks_blocked() {
         println!("/goal is unavailable: {reason}.");
         return None;
     }
