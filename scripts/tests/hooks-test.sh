@@ -561,6 +561,8 @@ expect deny "放錯層 oh-my-moda/docs/coordination/" $PT "$(wj Write "$R/oh-my-
 expect deny "根目錄 docs/requirements/" $PT "$(wj Write "$R/docs/requirements/backlog.md")"
 expect deny "oh-my-moda/main.rs" $PT "$(wj Write "$R/oh-my-moda/main.rs")"
 expect deny "NotebookEdit notebook_path 放錯層" $PT "$(nbj "$R/oh-my-moda/handoff/n.ipynb")"
+expect deny "D-183 ommd Write 只送 path（放錯層）" $PT "$(jq -cn --arg p "$R/oh-my-moda/handoff/x.md" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Write",tool_input:{path:$p,content:"x"},cwd:"/tmp"}')"
+expect deny "D-183 ommd Edit 只送 path（放錯層）" $PT "$(jq -cn --arg p "$R/oh-my-moda/handoff/x.md" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Edit",tool_input:{path:$p,old_string:"a",new_string:"b"},cwd:"/tmp"}')"
 expect allow "正確位置 handoff/" $PT "$(wj Write "$R/handoff/ZT-903-lead.md")"
 expect allow "正確位置 oh-my-moda/docs/requirements/backlog.md（Edit 工具＝允許的改法）" $PT "$(wj Edit "$R/oh-my-moda/docs/requirements/backlog.md")"
 expect deny "Bash 重導向到放錯層" $PT "$(bj "echo x > $R/oh-my-moda/handoff/a.md")"
