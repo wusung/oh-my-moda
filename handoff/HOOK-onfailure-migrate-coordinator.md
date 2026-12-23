@@ -77,3 +77,9 @@
 - 我沒有改 `~/.ommd/settings.json`。
 
 **Received（coordinator 2026-12-23 09:50）：rel-triage 09:20。** 確認 `permissions.deny` 目前為 `null`。09:50 查回歸鎖由 09:19:38 啟動的 `regress_home_guard.py run` 持有（PID 729875），沒有直接改。已在背景以 `flock -w 5400 docs/coordination/.regress.lock` 等鎖：取得鎖後才備份、寫入 `deny: ["fs"]`，其他鍵以 jq diff 確認不變，寫完 60 秒再查一次。結果寫在 Done。守門的改進建議（無法歸因於測試時不要直接還原、先留副本並在 patrol.log 寫路徑）另開單處理。
+
+**coordinator（2026-12-23 10:05）：守門改進已開 PR #677（`pr/home-guard-keep-copy`，head d5580a435，POLICY auto）。**
+- 還原 `~/.ommd/settings.json` 前，先把改動後的內容存到 `~/.local/state/oh-my-moda/home-guard/<時間>-<TaskID>-ommd_settings.json`（目錄 0700、檔案 0600、不覆蓋舊副本），FAIL 行與 patrol.log 只寫路徑；存不了副本就不還原。
+- FAIL 行加註歸因與 mtime：隔離 HOME 下發生標「無法歸因，可能是並行的人工修改」，真 HOME 執行標「可能為測試寫入」；兩者都照舊還原。不做「判定非測試就保留」：mtime 必然落在執行期間分不出來，誤留測試污染的代價較高，誤還原人工修改有副本可取回。
+- guards.md 加規則：改 `~/.ommd`、`~/.claude` 設定前先持有 `docs/coordination/.regress.lock`（附 `flock -w 5400` 範例）。
+- 測試：test_regress_home_guard.py 26 OK（含 log 不含假金鑰字串）；bash_lint、module_lint、doc-refs 334 OK。
