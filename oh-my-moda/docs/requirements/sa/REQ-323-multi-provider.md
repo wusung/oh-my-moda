@@ -1,6 +1,6 @@
 # REQ-323：多模型來源（第 1 期：`provider/model` 與自訂 OpenAI 相容端點）
 
-**狀態：** PM 已採用（2026-12-24），含第 2 批（Responses，第八節）；OQ-1～OQ-8 全部裁決。**任務：** SA-365。
+**狀態：** PM 已採用（2026-12-24），含第 2 批（Responses，第八節）；OQ-1～OQ-8 全部裁決。設定格式依 SA-368 的 OpenCode 對照修訂（PM 採用）。**任務：** SA-365。
 **來源：** 使用者 2026-12-24 指示（以 Claude Code 的介面使用其他供應商的模型；參考 OpenCode 的模型來源）；OpenCode 文件 https://opencode.ai/docs/providers/ 、https://opencode.ai/docs/models/ （2026-12-24）。
 **相關：** REQ-221（登入與憑證）、REQ-292（endpoint 與金鑰的來源檢查）、REQ-013／206（`--model`、`--list-models`）、REQ-174（fallback）、REQ-175（模型允許清單）、REQ-179（effort）、REQ-081（計價）、REQ-287（工具名稱長度）、REQ-321（圖片）。
 
@@ -62,8 +62,13 @@
       "name": "OpenRouter",
       "baseURL": "https://openrouter.ai/api/v1",
       "env": ["OPENROUTER_API_KEY"],
+      "compatibility": { "maxTokensField": "max_tokens" },
       "models": {
-        "qwen/qwen3-coder": { "name": "Qwen3 Coder", "limit": { "context": 262144, "output": 65536 } }
+        "qwen/qwen3-coder": {
+          "name": "Qwen3 Coder",
+          "limit": { "context": 262144, "output": 65536 },
+          "capabilities": { "input": ["text"], "reasoning": { "supported": true, "effort": ["low", "high"] } }
+        }
       }
     },
     "ollama": { "baseURL": "http://127.0.0.1:11434/v1" }
@@ -79,34 +84,41 @@
 | `env` | 否 | 金鑰的環境變數名稱，依序取第一個非空值 |
 | `apiKey` | 否 | 直接寫金鑰（既有鍵） |
 | `api` | 否 | 協定，預設 `chat-completions`；`responses` 見第八節（第 2 批）。`api.openai.com` 沒寫時的預設見 FR-323-32 |
-| `maxTokensField` | 否 | `max_tokens` 或 `max_completion_tokens`。`api.openai.com` 預設後者，其他預設前者 |
-| `models.<model>` | 否 | 鍵為送給供應商的模型名稱。值可含 `name`、`limit.context`、`limit.output`、`input`（`["text","image"]`，預設只有文字）、`effort`（支援的等級清單） |
+| `compatibility.maxTokensField` | 否 | `max_tokens` 或 `max_completion_tokens`。`api.openai.com` 預設後者，其他預設前者。也可寫在 `models.<model>.compatibility`，模型層優先 |
+| `headers` | 否 | 額外的 HTTP 標頭（1b 批，FR-323-40） |
+| `models.<model>` | 否 | 鍵為送給供應商的模型名稱。值可含 `name`、`limit.context`、`limit.output`、`compatibility`、`capabilities.input`（`["text","image"]`，預設只有文字）、`capabilities.reasoning`（`supported` 與 `effort` 等級清單）。**只新增或補充模型資料，不是允許清單**；限制模型使用 `availableModels`（FR-323-26） |
 
-- **FR-323-02 id：** 只能使用小寫英數、`-`、`_`，以英數開頭，最長 64 字元。`moda` 保留：只接受既有的 `apiKey`，其他鍵忽略並警告（moda 的端點仍用 `model.endpoint`）。`chatgpt`、`github-copilot` 也保留給第 2 期，使用者定義時視為無效（FR-323-06）。
+`api` 的值不認得時，視為定義無效。`compatibility`、`capabilities` 的鍵名沿用 OpenCode，日後新增欄位時放在同一位置。
+
+- **FR-323-02 id：** 只能使用小寫英數、`-`、`_`、`.`，以英數開頭，最長 64 字元。`moda` 保留：只接受既有的 `apiKey`，其他鍵忽略並警告（moda 的端點仍用 `model.endpoint`）。`chatgpt`、`github-copilot` 也保留給第 2 期，使用者定義時視為無效（FR-323-06）。
 - **FR-323-03 可用的設定層：** 只接受使用者層、`--settings` 與 managed。
   - 專案層與 local 層的 `providers.<id>`（`moda` 以外）整筆忽略，包含只寫 `apiKey` 或 `models` 的情況，並警告一次，內容含檔案路徑與 id，不含值。已信任的資料夾也一樣。
   - 專案層的 `providers.moda.apiKey` 維持現行行為（REQ-292）。
 - **FR-323-04 不混合來源：** 同一個 id 出現在多層時，整筆採用優先順序最高的那一層，不逐欄合併。避免甲層的網址配上乙層的金鑰。
 - **FR-323-05 網址檢查：**
   - 必須是 `https`。`http` 只允許 `localhost`、`127.0.0.0/8`、`[::1]`；區域網路位址與其他主機名稱不允許。
-  - 不接受帶有帳號密碼、query 或 fragment 的網址。
+  - 不接受帶有帳號密碼、query 或 fragment 的網址，也不接受含 `${` 或 `{env:` 的網址（保留給日後的網址變數）。
   - 重新導向沿用現行規則（D-115），不把金鑰與內容送到其他主機。
 - **FR-323-06 定義無效：** 該供應商停用，其他供應商與 moda 不受影響。啟動時警告原因；使用者選用它時報錯，結束碼 1，不改用其他供應商。
+  - 逐一解析供應商：一筆型別錯誤只影響該筆，`providers.moda.apiKey` 與其他供應商照常可用。現行程式遇到一筆錯誤就丟棄整個 `providers`，須修改。
+  - 不認得的鍵（供應商層、模型層與 `compatibility`、`capabilities` 內）忽略並警告一次，供應商照常可用。警告含鍵名，不含值。
 
 ## 二、模型名稱
 - **FR-323-07 解析：** 以第一個 `/` 切開。前段與已定義的供應商 id **完全相同**時才視為供應商，後段整段是模型名稱（可再含 `/`）。其他情況整個字串照現行方式當作 moda 的模型名稱，包括目前含 `/` 的名稱。沒有定義任何供應商時，行為與現行完全相同。
+  - **已定義**指寫在 FR-323-03 可用的設定層。只有環境變數中存在某供應商的金鑰，或日後內建型錄列出該 id，都不算；以 `auth login` 連線型錄供應商的情況，由型錄的需求規定。
+  - 自訂供應商的模型名稱不得含 `#`，選用或寫在 `models` 時報錯（保留給日後使用）。moda 的模型名稱不受此限。
 - **FR-323-08 適用位置：** `--model`、`OMMD_MODEL`、settings `model`、`/model`、`fallbackModel`、`--fallback-model`、子代理與技能的 `model`。`OMMD_DEFAULT_*_MODEL` 的值也可以是 `provider/model`，因此 `opus` 等別名可指向其他供應商。
 - **FR-323-09 專案不能換供應商：** repo 內的設定（專案層與 local 層的 `model`、`fallbackModel`，以及專案或外掛提供的子代理、技能、命令的 `model`）若會使請求改送到「使用者目前選用的供應商」以外的供應商，忽略該值並警告，改用目前的模型。兩個方向都適用：從 moda 換到自訂供應商，以及從自訂供應商換到 moda。沒有定義任何供應商時不套用本條。
   - 判斷時先展開別名：專案寫 `opus`，而使用者把 `opus` 指向 `acme/m1` 時，以 `acme` 判斷。
   - 設定檔 `env` 區段的模型變數見 FR-323-29。
 - **FR-323-10 驗證（`--model`、`/model`）：**
-  - 有寫 `models`：只接受清單內的名稱，不發網路請求。
-  - 沒寫 `models`：查詢 `{baseURL}/models`。查詢失敗時報錯，並提示在 `models` 列出名稱。
+  - 名稱寫在 `models` 內：直接接受，不發網路請求。
+  - 沒寫在 `models` 內：查詢 `{baseURL}/models`。清單中沒有、回 404 或連線失敗時都報錯，並提示把名稱寫進 `models`；不得直接送出對話請求。沒有 `/models` 的端點因此仍可使用。
   - 名稱含 `/`、前段不是已定義的 id、moda 也沒有此模型時，錯誤訊息列出已定義的供應商 id。
 - **FR-323-11 列出與顯示：**
   - `--list-models` 每行一個：moda 的模型維持現行輸出，之後依 id 排序列出 `provider/model`。同名模型因此可以分辨。
   - 某個供應商查詢失敗時，在 stderr 寫一行原因，其餘照常列出；全部失敗才以 1 結束。沒有 moda 金鑰但有自訂供應商時，略過 moda 並在 stderr 說明。
-  - `/model`、狀態列、`/status`、用量與會話記錄一律使用完整的 `provider/model`。`/status` 與 `doctor` 另顯示供應商的主機與金鑰來源，不顯示金鑰。
+  - `/model`、狀態列、`/status`、用量與會話記錄一律使用完整的 `provider/model`。列出模型時，合併 `models` 與 `{baseURL}/models` 的結果，同名只列一次；查詢失敗仍列出 `models` 的項目。`/status` 與 `doctor` 另顯示供應商的主機與金鑰來源，不顯示金鑰。
 
 ## 三、金鑰與資料去向
 - **FR-323-12 金鑰順序：** 該供應商的 `apiKey` → 憑證庫中同 id 的憑證 → `env`。
@@ -136,9 +148,9 @@
 | 工具參數 | 空字串視為 `{}`。無效 JSON 時回該工具錯誤給模型，不中止回合，也不執行工具 |
 | 多個工具呼叫 | 支援。每個呼叫各回一則 `tool` 訊息，順序相同 |
 | `tool_result` 錯誤 | 內容開頭加上 `Error: `，已有時不重複 |
-| 圖片 | 模型的 `input` 含 `image` 時以 base64 data URL 送出；工具結果的圖片放在後續的 `user` 訊息。否則依 REQ-321 FR-321-09 說明不支援 |
+| 圖片 | 模型的 `capabilities.input` 含 `image` 時以 base64 data URL 送出；工具結果的圖片放在後續的 `user` 訊息。否則依 REQ-321 FR-321-09 說明不支援 |
 | thinking | 讀取 `reasoning_content` 或 `reasoning` 並照常顯示；不回送。不送 `thinking` 參數 |
-| effort | 模型列出 `effort` 且包含所選等級時送 `reasoning_effort`；否則不送並說明 |
+| effort | `capabilities.reasoning.effort` 包含所選等級時送 `reasoning_effort`；否則不送並說明 |
 | 快取 | 不送 `cache_control`；`cached_tokens` 記為快取讀取 |
 | 輸出上限 | 使用者明確設定（`--max-tokens` 等）→ `limit.output` → 不送，由供應商決定。不套用 32000 預設 |
 | context | `limit.context` → 模型清單回報值 → 現行假設值，並警告一次，說明可設定 `limit.context` |
@@ -151,6 +163,11 @@
 - **FR-323-23 換供應商時的歷史：** 不送出其他供應商產生的 thinking 簽章。工具呼叫 id 含目標協定不接受的字元時換成合法 id，並維持呼叫與結果的配對。會話檔保留原值。
 - **FR-323-24 計價：** 自訂供應商不套用內建價格表，也不依名稱推測家族（現行 `normalize_model` 會去掉前綴後比對）。只使用 REQ-081 `modelPricing` 中以完整 `provider/model` 設定的價格；沒有時，`/usage` 顯示為未計價；`-p` 的 `total_cost_usd` 與 `--max-budget-usd` 依 REQ-034 使用預設價，`costBasis` 為 `unknown`。設有 `--max-budget-usd` 而使用預設價時，啟動時說明金額只是估計。
 - **FR-323-25 缺少能力時：** 使用者明確要求的功能（effort、圖片、thinking 預算等）不支援時，每個會話說明一次，不無聲略過。只有 moda 提供的功能（`setup-token`、檔案下載等）在自訂供應商下回明確錯誤。
+- **FR-323-40 額外標頭（1b 批，OQ-3 改判）：** `providers.<id>.headers` 為名稱對字串的物件，加到送往該供應商的所有請求，包括查詢模型清單。
+  - 只送給該供應商；重新導向到其他來源時不帶（FR-323-05）。
+  - 不得設定 `Authorization`、`Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、`Content-Type`，比對不分大小寫。設定了這些名稱，或名稱、值含換行，視為定義無效（FR-323-06）。
+  - 值一律視為機密（NFR-323-01）。`doctor`、`/status` 與錯誤訊息只列名稱。
+  - 不支援 `body`。1a 單獨合入時，`headers` 屬於不認得的鍵，忽略並警告。
 
 ## 五、管控
 - **FR-323-26 `availableModels`：** 以完整 `provider/model` 比對。`opus` 等家族條目與沒有前綴的條目只允許 moda 的模型。組織已設定允許清單時，自訂供應商的模型須明確列入才能使用。
@@ -193,8 +210,8 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 | 工具結果 | `function_call_output`，以 `call_id` 配對（不是 `id`）；圖片可直接放入 |
 | 工具定義 | `type`、`name`、`parameters` 在同一層，並明確送 `strict: false`。省略時 OpenAI 會嘗試嚴格模式，改變選填參數的行為 |
 | effort | `reasoning.effort`，條件同 FR-323-20 |
-| 推理摘要 | 模型有列出 `effort` 且使用者開啟 thinking 時送 `reasoning.summary: "auto"` |
-| 輸出上限 | `max_output_tokens`，包含推理用量。`maxTokensField` 不適用 |
+| 推理摘要 | `capabilities.reasoning.supported` 為 `true` 且使用者開啟 thinking 時送 `reasoning.summary: "auto"` |
+| 輸出上限 | `max_output_tokens`，包含推理用量。`compatibility.maxTokensField` 不適用 |
 | 其他欄位 | 不送 `temperature`、`top_p`，也不使用供應商代管的工具 |
 
 - **FR-323-35 推理項目：**
@@ -248,12 +265,12 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 | 15 | 19、21 | 串流中途回 `error`、串流沒有 `finish_reason` 就關閉、200 但內容為 `error` → 都報錯，不顯示為成功 |
 | 16 | 22 | `finish_reason: "length"` 且內容為空 → 說明輸出上限已用完，只送出 1 個請求 |
 | 17 | 20 | `prompt_tokens` 100、`cached_tokens` 40 → 輸入 60、快取讀取 40。沒有 `usage` → 顯示未知 |
-| 18 | 01、20 | 未設定輸出上限 → 請求沒有上限欄位。`--max-tokens 100` 加 `maxTokensField: "max_completion_tokens"` → 只送 `max_completion_tokens: 100` |
-| 19 | 10、11 | 有 `models` 時選用未列的名稱 → 結束碼 1，acme 收到 0 個請求。`--list-models` 中 moda 與 acme 的同名模型各一行；關閉 acme → moda 仍列出，stderr 說明，結束碼 0 |
+| 18 | 01、20 | 未設定輸出上限 → 請求沒有上限欄位。`--max-tokens 100` 加 `compatibility.maxTokensField: "max_completion_tokens"` → 只送 `max_completion_tokens: 100`；模型層另設 `max_tokens` → 該模型只送 `max_tokens: 100` |
+| 19 | 10、11 | `models` 只列 `m1`，`/models` 回 `m1`、`m2`：選用 `m1` → 沒有查詢清單，直接對話；選用 `m2` → 查詢後可用；選用 `m3` → 結束碼 1，提示寫進 `models`，沒有對話請求。`/models` 回 404、連線失敗：選用 `m2` → 同樣報錯；選用 `m1` → 可用。`--list-models` 中 moda 與 acme 的同名模型各一行；關閉 acme → moda 仍列出，stderr 說明，結束碼 0 |
 | 20 | 24 | `acme/claude-opus-5` 沒有 `modelPricing` → `/usage` 為未計價；`-p` 以預設價計，`costBasis` 為 `unknown`。兩者都不套用 Opus 價格 |
 | 21 | 26、27 | `availableModels: ["opus"]` → `acme/m1` 被拒。`deniedModels: ["m1"]` → `acme/m1` 被拒 |
 | 22 | 16、23 | 在 moda 產生含 thinking 簽章與工具呼叫的歷史後，`/model acme/m1` → 顯示去向說明；請求不含簽章。工具 id 為 `functions.Read:0` 的歷史切回 moda → id 只含合法字元且配對正確 |
-| 23 | 20、25 | 模型沒有列出 `effort`，加 `--effort high` → 請求沒有 `reasoning_effort`，並說明一次 |
+| 23 | 20、25 | 模型沒有列出 `capabilities.reasoning.effort`，加 `--effort high` → 請求沒有 `reasoning_effort`，並說明一次 |
 | 24 | 28 | 恢復的會話使用已移除的供應商 → 報錯並提示 `--model`，沒有送出請求 |
 | 25 | 17 | 設定 `model` 為 `acme/m1`，執行 `agent-prompt` 與 `remote_control` 的一輪對話 → 請求送到 acme，moda 收到 0 個請求 |
 
@@ -266,6 +283,21 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 | 28 | 18 | 啟動環境設 `ACME_KEY`、`OMMD_API_KEY` 假值，Bash、hook、`statusLine`、stdio MCP 各以 `env -0` 輸出環境 → 兩個變數都不存在，`PATH`、`HOME` 照常。MCP 設定的 `env` 明確給 `ACME_KEY` → 該伺服器收到 |
 | 29 | 18、06 | `env: ["PATH"]` → 該供應商停用並說明原因 |
 | 30 | 31 | `docs/usage.md` 含 FR-323-31 的每一項；範例設定以 stub 實跑可用 |
+
+**設定格式（1a 批）：**
+
+| AC | 對應 | 步驟與預期 |
+|---|---|---|
+| 39 | 06 | 同一檔有 `moda.apiKey`、正確的 `acme`，以及 `bad`（`baseURL` 為數字）→ moda 與 `acme/m1` 都可用，moda 收到的金鑰正確；`bad` 停用並警告。`acme` 為正確設定但多一個不認得的鍵，供應商層、模型層、`compatibility` 各一次 → 可用，警告一次，含鍵名、不含值 |
+| 40 | 07、12 | 環境只有 `OPENAI_API_KEY=<假值>`，沒有定義 `openai`，`--model openai/x` → 送到 moda，`model` 為 `openai/x`，任何請求都不含該假值 |
+| 41 | 02、05、07 | id 為 `wafer.ai` → 可用；`.acme`、`Acme` → 停用並說明原因。`baseURL` 為 `https://example.com/${ID}/v1`、`https://example.com/{env:ID}/v1` → 停用。`--model acme/m1#high` → 報錯，acme 收到 0 個請求 |
+
+**額外標頭（1b 批）：**
+
+| AC | 對應 | 步驟與預期 |
+|---|---|---|
+| 42 | 40 | `acme` 設 `headers: {"X-Team": "<假值>"}` → 對話與模型清單請求都帶有；同一會話切到 moda 或另一個供應商後不帶。acme 重新導向到其他來源 → 該來源收不到此標頭。輸出、日誌、會話檔、`doctor` 中搜尋假值 → 0 筆 |
+| 43 | 40 | `headers` 含 `authorization`、`HOST`、`Content-Type`，或值含換行，各測一次 → 該供應商停用並說明原因，訊息不含值 |
 
 **Responses（第 2 批）：**
 
@@ -289,7 +321,7 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 |---|---|---|
 | OQ-1 | OpenAI Responses API | 只做 Chat Completions，OpenAI 的 GPT-6 Astra、GPT-6.1 Sol 不能使用工具，「OpenAI API key」只涵蓋較舊的模型。**建議：** 第 1 期分兩批，第 1 批 Chat Completions，第 2 批加 `api: "responses"`；第 2 批條文於裁決後補上。ChatGPT 訂閱的官方流程也只使用 Responses，可以共用。第 1 批選用已知不支援的模型時，顯示供應商的錯誤，不事先封鎖。 |
 | OQ-2 | 區域網路的 `http` 端點 | PM 已定 `http` 只允許本機。其他機器上的 Ollama 須使用 HTTPS 或 SSH 通道。**建議：** 維持，並在錯誤訊息寫明這兩種做法。 |
-| OQ-3 | 自訂標頭 | OpenCode 支援 `headers`，部分閘道需要。標頭可能含金鑰，會增加洩漏途徑。**建議：** 第 1 期不做，有需求再加。 |
+| OQ-3 | 自訂標頭 | OpenCode 支援 `headers`，部分閘道需要。標頭可能含金鑰，會增加洩漏途徑。**建議：** 第 1 期不做，有需求再加。**PM 2026-12-24 改判：加入 1b（FR-323-40），`body` 不做。** 理由：使用者指示完整參考 OpenCode，部分閘道需要。 |
 | OQ-4 | 自動偵測本機模型 | OpenCode 會自動探測 Ollama 等本機服務。**建議：** 不做，使用者明確定義才連線；沒寫 `models` 時已會查詢模型清單。 |
 | OQ-5 | FR-323-09 的嚴格程度 | 專案設定的 `model` 目前可以生效。本條只在使用者定義了供應商、且會跨供應商時才忽略。**建議：** 採用。 |
 | OQ-6 | moda 端點的兩種協定 | `agent-prompt`、`remote_control` 等命令對 moda 仍使用 `/chat/completions`，D-037 的修正沒有涵蓋。這是既有行為，不屬於多供應商功能。**PM 裁決（2026-12-24）：** 不另開任務。實測 main 的 `agent-prompt` 正常，由 AC-323-25 涵蓋。 |
@@ -300,15 +332,16 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 | 批 | 內容 | 前置 |
 |---|---|---|
 | 1a | 金鑰不跨供應商（FR-323-12 前半）、供應商定義與名稱解析（FR-323-01～18）、`env` 限制與說明文件（FR-323-29～31） | 無；AC-26、27 的驗收等 SA-320 |
-| 1b | Chat Completions 串流與對應（FR-323-19～25）、管控（FR-323-26～28） | 1a |
+| 1b | Chat Completions 串流與對應（FR-323-19～25）、額外標頭（FR-323-40）、管控（FR-323-26～28） | 1a |
 | 2 | Responses 協定（FR-323-32～39） | 1b |
 
 1a 單獨合入時，選用自訂供應商須回「尚未支援」，不能送到 moda。
 
 # 不在範圍
-訂閱登入與雲端供應商（第 2、3 期）、Anthropic 相容的自訂端點（現行 `model.endpoint` 已可使用）、自訂標頭與 body、語音與影像生成模型、模型目錄服務（models.dev）。
+訂閱登入與雲端供應商（第 2、3 期）、Anthropic 相容的自訂端點（現行 `model.endpoint` 已可使用）、自訂 body、語音與影像生成模型、內建型錄（models.dev，另立任務；第一版隨執行檔附帶、不連外）。
 
 # 變更紀錄
+- 2026-12-24：依 SA-368 的 OpenCode 對照與 PM 裁決修訂 1a 設定格式：`models` 改為補充資料、`compatibility`、`capabilities`、id 允許 `.`、保留 `#` 與網址變數、逐一解析與不認得的鍵、「已定義」的定義；新增 `headers`（FR-323-40，1b）與 AC-39～43。
 - 2026-12-24：初版，第 1 期條文（SA-365）。
 - 2026-12-24：OQ-6～OQ-8 寫入裁決；FR-323-24、AC-20 改為與 REQ-034 的預設價一致；FR-323-02 保留 `chatgpt`、`github-copilot`。
 - 2026-12-24：依 PM 裁決補專案層 `env` 限制（FR-323-29、30）、子程序的 AC、說明文件（FR-323-31），並新增第 2 批 Responses 條文（FR-323-32～39）。
