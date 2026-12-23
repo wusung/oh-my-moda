@@ -159,3 +159,5 @@
 - **時限：** v0.10.0 正式版之前。v0.8.0、v0.9.0 不受影響。
 
 **Received（coordinator 2026-12-23 10:16）：rel-triage 10:17 登錄類別。** 已交背景另開 `pr/regress-waive-kind`，不改 #666。依四點實作：`add` 加「已知產品退步」類別（必填 defect ID 並檢查 backlog 有該項；既有登錄視為非產品回歸）、`verdict` 分列兩類、正式版紀錄與 lead 通知列扣除項與類別、理由必填失敗條號並印在明細。#666 未合入前先以其分支為基底實作，#666 合入後 merge main 再開 PR，diff 只含本次改動。#666 照常合入。
+
+**coordinator（2026-12-23 10:46）：#676 於 10:46:16 開審（wD:p2VY），rc.6 回歸仍在跑。** 已請 platform：推進器推合併 #676／#677 時先查 `fuser docs/coordination/.regress.lock`，仍被持有就不合併、等鎖釋放再執行 pr-merge.sh；其他 PR 照常。#651（逐張暫緩合併）合入後改用該機制。
