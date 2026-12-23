@@ -139,6 +139,7 @@ impl Env {
             .env("OMMD_MEMORY_DIR", self.home.path().join("memory"))
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_TRUST_WORKSPACE", "1")
             .env("OMMD_MODEL", "moda")
             .current_dir(self.project.path())
             .stdin(Stdio::null())

@@ -587,7 +587,7 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
 
 `ommd mcp reset-project-choices` 清除目前專案的核准與拒絕紀錄。
 
-核准機制只涵蓋 `.mcp.json`。專案的 hooks 與 `statusLine` 命令不受此限制，請勿在不信任的專案目錄執行 ommd（D-114）。
+核准機制只涵蓋 `.mcp.json`。專案的 hooks、`statusLine` 與 `allow` 規則由資料夾信任控管，見「資料夾信任（D-114）」。互動模式先詢問資料夾信任，再詢問 `.mcp.json` 的伺服器；信任資料夾不等於核准其中的伺服器。
 
 （對應 D-137）
 
@@ -1145,7 +1145,7 @@ auto mode 的適用版本與安全限制，見「auto mode 分類器必須明確
 | `--post` | 把結果以一則一般留言發到 PR／MR（`gh pr comment`／`glab mr note`）；target 不是 PR 時先報錯 |
 | `--no-post` | 不發留言 |
 | `--timeout <minutes>` | 整體逾時，預設 45，最小 1；逾時以非零結束、不印結果 |
-| `--trust-workspace` | 只對本次執行信任目前資料夾，不詢問（全域旗標，見「未信任的專案不得取得 API 金鑰」） |
+| `--trust-workspace` | 只對本次執行信任目前資料夾，不詢問（全域旗標，見「資料夾信任（D-114）」） |
 
 - 工作區信任：未加 `--trust-workspace`（或 `OMMD_TRUST_WORKSPACE=1`）、且目前資料夾不受 `~/.config/ommd/trusted-folders` 涵蓋時，在終端機上會詢問並記住；非終端機（如 CI）直接報錯。
 - 信任上層目錄**不再涵蓋**其中的 git repo（D-113）：清單有 `~/work` 時，`~/work/repo` 會再詢問一次。資料夾路徑含換行時無法寫入清單，會報錯結束。
@@ -1286,11 +1286,14 @@ ommd logs <id>                  # 印出該會話最近 200 行輸出（stdout�
 ommd attach <id>                # 重播並跟隨輸出，結束後以 --resume 在前景接續對話
 ommd stop <id>                  # 或 kill：終止程序群組，印 Stopped session <id>
 ommd respawn <id>               # 終止舊程序並以原參數加 --resume 重啟，印 Respawned session <id> (pid N)
+ommd respawn --all              # 重啟所有執行中的會話（v0.11.0 起，尚未出版）
 ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <id>
 ```
 
 - `stop`／`kill` 先送 SIGTERM，3 秒後仍存活就送 SIGKILL。
 - `rm` 遇到仍在執行的會話會拒絕，請先 `stop`。
+- `respawn --all`（v0.11.0 起，尚未出版；更早的版本回報 `unexpected argument`）不能與 `<id>` 並用（結束碼 2）。沒有執行中的會話時印 `No running background sessions to respawn`，結束碼 0。個別會話失敗或未取得資料夾信任時略過並印出原因，其餘照常重啟，結束碼 1（D-127）。
+- `attach`、`respawn` 可能先詢問資料夾信任，見「資料夾信任（D-114）」。
 - 每個會話有自己的日誌檔，存在背景會話目錄中。
 - 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
 
@@ -1503,6 +1506,7 @@ v0.11.0 起（尚未出版），新 worktree 的分支基礎由設定檔的 `wor
 
 - 不會執行 `git fetch`；需要遠端最新內容時，請先自行 fetch。
 - 舊鍵名 `base_ref` 仍可使用；同一個檔案同時有兩者時，以 `baseRef` 為準。
+- 以 `-` 開頭的值不是 git 修訂版本，`EnterWorktree` 會拒絕並顯示 `worktree.baseRef must be a git revision, not an option`。
 - repo 沒有任何 commit 時無法建立 worktree，錯誤訊息會說明原因。
 - `ommd --worktree` 不使用這個設定。
 
@@ -1870,6 +1874,8 @@ ommd autocompact auto
 ### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
 
 > 已知限制：`PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續（D-202）。
+
+> 已知限制：hook 設定的 `args` 會被忽略，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`，不要用 `args`。v0.8.0～v0.10.0 都有這個問題，預計 v0.11.0 修正（D-209）。
 
 > 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
 
@@ -2738,7 +2744,7 @@ ommd -p --safe-mode "<訊息>"
 - **停用**：使用者、專案與 `--settings` 的 hooks、狀態列；外掛；技能；設定檔中的 `keybindings`；自訂輸出樣式。
 - **照常生效**：各層的 `permissions` 規則、`defaultMode`、`additionalDirectories` 與模式閘門；`model`、`sandbox`、內建輸出樣式等一般設定；權限相關的命令列旗標。
 - **managed 設定**：權限規則、模式閘門、模型與 MCP 限制、hooks、狀態列照常；技能與 `keybindings` 停用。
-- 專案設定檔（含 `.claude/settings.local.json`）的 `permissions.allow` 與 `allowedTools` 不採用，並印出警告；`deny`、`ask` 照常。
+- 專案設定檔（含 `.claude/settings.local.json`）的 `permissions.allow` 與 `allowedTools` 與一般模式相同：資料夾未信任時不採用，並印出警告；`deny`、`ask` 照常（D-114）。
 - 設定檔損毀時與一般模式相同：需要權限的呼叫一律拒絕，並指出損毀的檔案。
 - 不清理過期的工作階段（`cleanupPeriodDays`）。
 - `AGENTS.md`、MCP 伺服器與 `--agents` 目前仍會載入。
@@ -3050,9 +3056,54 @@ endpoint 寫在使用者設定、managed 設定、`--settings` 指定的檔或 `
 - git worktree 以主 checkout 的資料夾判定。
 - `/` 與家目錄本身不採用；`#` 開頭與空行略過。
 
-這項檢查只管 ommd 自己送出的金鑰。專案的 hooks 與 `statusLine` 命令仍會執行，請勿在不信任的 repo 執行 ommd。
+這項檢查只管 ommd 自己送出的金鑰。專案的 hooks、`statusLine` 與 `allow` 規則見下一節。
 
 （對應 D-113／REQ-292）
+
+### 資料夾信任（D-114）
+
+適用於 v0.11.0 起（尚未出版）。**v0.10.0 以前（含）啟動時不詢問資料夾信任**，專案的 hooks、`statusLine` 命令與 `allow` 規則會直接生效；使用這些版本時，請勿在不信任的 repo 執行 ommd。
+
+在還沒信任的資料夾啟動互動模式時，ommd 會先詢問。選 Yes 之前，不執行任何 hook、`statusLine`、git 命令或 MCP 伺服器，也不呼叫模型。
+
+```
+Trust this folder?
+/home/me/repo
+Files here can run code without asking. Learn more: ...
+❯ No, exit
+  Yes, I trust this folder
+enter to confirm · esc to cancel
+```
+
+- 選 Yes：資料夾寫入 `~/.config/ommd/trusted-folders`，之後不再詢問。git repo 以根目錄為準，子目錄與 worktree 都適用。
+- 選 No 或按 Esc、Ctrl+C：不啟動、不記錄。結束碼依序為 1、0、0。
+- 在家目錄選 Yes 只在本次有效，下次會再問。
+- `--safe-mode` 與 `--dangerously-skip-permissions` 也會詢問。`--worktree` 在建立 worktree 之前詢問。
+- 只信任過上層資料夾、而這個資料夾的設定檔有 `permissions.allow` 時，會另外詢問是否採用這些規則。選 No 仍會啟動，只是不採用。
+
+**升級後的行為變更：**
+
+1. 每個既有資料夾第一次啟動互動模式時，都會詢問一次。
+2. `-p`、CI 與子命令不詢問，但專案設定檔的 `permissions.allow` 要先信任才生效。被忽略時 stderr 會印：
+   ```
+   Ignoring 2 permissions.allow entries from .claude/settings.json: this folder is not trusted. Run ommd in a terminal here once and choose Yes, or add --trust-workspace.
+   ```
+   CI 請設 `OMMD_TRUST_WORKSPACE=1` 或加 `--trust-workspace`。`deny` 與 `ask` 規則一律生效；`--settings` 指定的檔不受影響。
+3. 以管線餵輸入、沒有加 `-p` 的腳本，在未信任的資料夾會以結束碼 1 結束。請加 `--trust-workspace` 或設 `OMMD_TRUST_WORKSPACE=1`。
+
+> **安全提醒：`-p` 不會詢問，仍會執行專案設定的 hooks。** 在不可信的 repo 執行 `-p` 時，請加 `--setting-sources user` 或 `--safe-mode`。
+
+`-p` 在未信任的資料夾執行 git 時，會停用 repo 設定中可執行程式的項目。repo 設有 `filter` 等程式或條件式 include（`includeIf`）時，會略過 `git status`，模型不會得知工作區是否有未提交的變更；`--worktree` 也會以結束碼 1 結束，不建立 worktree。使用者全域設定中的 `includeIf` 不受影響。
+
+同樣情況下，git 不會進入 submodule 檢查：`/code-review` 的 diff 仍列出 submodule 指向的 commit 變更，但不含 submodule 內尚未提交的修改。
+
+**背景工作階段與遠端控制：**
+
+- `--bg`（沒有 `-p`）與 `--remote-control` 在啟動前詢問；沒有終端機時報錯，結束碼 1。
+- 信任結果記在工作階段紀錄中。`attach`、`respawn` 依紀錄判定；紀錄未信任、資料夾已改變，或工作階段是升級前建立的，就會詢問。`respawn` 在終止舊行程之前詢問，選 No 時舊行程繼續執行。
+- `attach` 選 Yes 只影響之後的 `attach` 與 `respawn`，執行中的背景行程不會中途變成已信任。
+
+（對應 D-114／REQ-293）
 
 ### 專案層設定不得放寬權限模式（D-117）
 

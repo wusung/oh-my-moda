@@ -1,10 +1,10 @@
 use super::*;
 use serde_json::json;
 
-fn strip(layer: &str, v: Value) -> (Value, Option<String>) {
+fn strip(layer: &str, v: Value) -> Value {
     let Value::Object(mut obj) = v else { panic!("物件") };
-    let warning = strip_disabled(layer, Path::new("/x/settings.json"), &mut obj);
-    (Value::Object(obj), warning)
+    strip_disabled(layer, &mut obj);
+    Value::Object(obj)
 }
 
 fn customized() -> Value {
@@ -19,40 +19,35 @@ fn customized() -> Value {
 fn custom_items_removed_general_settings_kept() {
     let kept = json!({"model": "m", "sandbox": {"enabled": true}, "availableModels": ["m"], "disableAutoMode": "disable"});
     for layer in ["user", "project", "local", "custom"] {
-        assert_eq!(strip(layer, customized()), (kept.clone(), None), "{layer}");
+        assert_eq!(strip(layer, customized()), kept, "{layer}");
     }
 }
 
 #[test]
 fn managed_keeps_hooks_and_status_line() {
-    let (v, warning) = strip("managed", customized());
+    let v = strip("managed", customized());
     assert!(v.get("hooks").is_some() && v.get("statusLine").is_some());
     assert!(v.get("skills").is_none() && v.get("keybindings").is_none() && v.get("outputStyle").is_none());
-    assert_eq!(warning, None);
 }
 
 #[test]
 fn builtin_output_style_kept() {
     for name in BUILTIN_STYLES {
-        assert_eq!(strip("user", json!({"outputStyle": name})).0, json!({"outputStyle": name}));
+        assert_eq!(strip("user", json!({"outputStyle": name})), json!({"outputStyle": name}));
     }
 }
 
+/// 權限規則一律不在這裡處理；專案層的 allow 依資料夾信任判定（AC-051-05、D-114）。
 #[test]
-fn allow_rules_removed_from_project_layers_only() {
+fn permission_rules_are_kept_in_every_layer() {
     let v = json!({"permissions": {"allow": ["Read"], "deny": ["Bash"], "ask": ["Edit"]}, "allowedTools": ["Read"], "disallowedTools": ["Write"]});
-    for layer in ["project", "local"] {
-        let (got, warning) = strip(layer, v.clone());
-        assert_eq!(got, json!({"permissions": {"deny": ["Bash"], "ask": ["Edit"]}, "disallowedTools": ["Write"]}), "{layer}");
-        assert!(warning.unwrap().contains("/x/settings.json"));
-    }
-    for layer in ["user", "custom", "managed"] {
-        assert_eq!(strip(layer, v.clone()), (v.clone(), None), "{layer}");
+    for layer in ["project", "local", "user", "custom", "managed"] {
+        assert_eq!(strip(layer, v.clone()), v, "{layer}");
     }
 }
 
 /// 形狀錯誤的 permissions 保留給後續解析判 fail-closed。
 #[test]
 fn malformed_permissions_left_for_fail_closed() {
-    assert_eq!(strip("project", json!({"permissions": ["x"]})).0, json!({"permissions": ["x"]}));
+    assert_eq!(strip("project", json!({"permissions": ["x"]})), json!({"permissions": ["x"]}));
 }

@@ -403,7 +403,12 @@ pub(crate) enum Commands {
     /// Show a one-line summary of the session's progress (REQ-092).
     Recap,
     /// 重新生成指定的背景會話；未指定 id 則重新生成最後一個會話（REQ-104 FR-104-06；對標 `claude respawn`）。
-    Respawn { id: Option<String> },
+    Respawn {
+        /// Restart every running background session.
+        #[arg(long, conflicts_with = "id")]
+        all: bool,
+        id: Option<String>,
+    },
     /// 移除指定的背景會話（REQ-104 FR-104-05；對標 `claude rm`）。
     Rm { id: String },
     /// 自我更新：查詢並安裝較新版本（REQ-072）。`upgrade` 為別名。

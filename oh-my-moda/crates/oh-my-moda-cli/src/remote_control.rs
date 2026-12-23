@@ -1,3 +1,5 @@
+use oh_my_moda_config::path_rules::advice::startup_warnings;
+use oh_my_moda_config::settings::layer_merge::project_allow; // D-114
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::io::Write as IoWrite;
@@ -129,7 +131,7 @@ async fn handle_connection(
     // --- Authenticated: agent interaction loop ---
     // Load settings and create agent for this connection
     let report = oh_my_moda_config::settings::Settings::load_with_report(false);
-    for line in report.warning_lines_once().into_iter().chain(oh_my_moda_config::path_rules::advice::startup_warnings()) {
+    for line in [report.warning_lines_once(), project_allow::ignored_lines_once(), startup_warnings()].concat() {
         eprintln!("{line}");
     }
     let settings = Arc::new(report.settings);
