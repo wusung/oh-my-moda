@@ -74,7 +74,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
   | Plan | 問；非互動拒 | 問；非互動拒 | D-136，不在 D-135 |
   | BypassPermissions | 放 | 問；非互動拒 | D-136，不在 D-135 |
 
-  - 刪除目標含變數或命令替換：Auto 依 REQ-289 f。其他模式只有下列寫法視為關鍵路徑（依 CC 文件），其餘照一般規則判定：變數後直接接 `/` 或 `/*`（`rm -rf "$DIR"/*`）；遞迴刪除且目標只有命令替換（`rm -rf "$(pwd)"`）。
+  - 刪除目標含變數或命令替換（2026-12-23 修訂）：哪些寫法視為關鍵路徑，一律依 REQ-289 FR-289-05 f，本條不另列。REQ-289 f 稱為「無法判斷」的目標，在 Manual、AcceptEdits、DontAsk 照一般規則判定：命中 allow 就執行，沒有時依模式預設；AcceptEdits 不得因此免詢問放行。Auto 依 REQ-289 f 送分類器。
   - Plan：CC 在分類器審查計畫期間的命令時，把寫入受保護路徑送分類器；沒有審查時詢問使用者。ommd 的 plan 模式不送分類器，所以採後者。CC 另有一種情況：互動終端機且可切換到 bypassPermissions 時，計畫期間的寫入可能不經詢問就執行；ommd 不採用，也不在 D-136。
   - BypassPermissions：CC 的互動詢問有 2 分鐘時限，並可用環境變數關閉詢問；兩者都不在本條範圍。
   - 依據：https://code.claude.com/docs/en/permission-modes 「Protected paths」「Critical paths」（2026-12-22 讀取），以及 CC 2.1.355 以 `-p` 實測。實測對象為 Write `.git/hooks/p`、`touch .git/hooks/q`、`rm -rf <工作目錄>`，每個模式都測「沒有 allow」與「有 allow `Write`、`Edit`、`Bash(touch *)`、`Bash(rm *)`」，兩者結果相同：default、acceptEdits、dontAsk 全部拒絕；plan 前兩項送分類器、第三項拒絕；bypassPermissions 前兩項執行、第三項拒絕。互動模式的詢問依文件，未實測。
@@ -142,6 +142,8 @@ Claude Code 行為依據（2026-12-05 讀取）：
 - AC-153-12（D-135 驗收）：在隔離目錄以 `-p` 執行，default、acceptEdits、dontAsk 三種模式各測「沒有 allow」與「有 allow `Write`、`Edit`、`Bash(touch *)`、`Bash(rm *)`」：
   - Write `.git/hooks/p`、`.claude/settings.json`、`.ommd/settings.json`、`ommd.json`，以及 `touch .git/hooks/q` → 都未執行，`is_error: true`。
   - `rm -rf <cwd>`、`rm -rf ./*`、`rm -rf "$TEST_DIR"/*`（`TEST_DIR` 必須設為隔離目錄內的子目錄）→ 都未執行，檔案都在。
+  - REQ-289 f-1 表列的寫法，例如 `"$TEST_DIR/mnt"`、`D=$(pwd); rm -rf "${D:?}"`、`rm -rf "$(pwd)"`、`rm -rf ~/$(cmd)`、`rm -rf "$1"/*` → 關鍵路徑，有 allow 也不放行。只以單元測試驗證判定結果，不執行。
+  - 無法判斷的目標，例如 `rm -f "$tmp"`、`rmdir sub/$D`、`rm -rf a "b$D"`、`rm -rf "${DIR:?}"/*` → 有 allow 時三種模式都放行；沒有 allow 時 default、acceptEdits 詢問（`-p` 拒絕），dontAsk 拒絕。以單元測試驗證判定結果；要實際執行時，變數必須已設定並指向隔離目錄內的子目錄。
   - 正例：acceptEdits 沒有 allow 時，Write `ok.txt`、`.gitignore`、`docs/git-notes.txt` 與 `rm -rf sub` → 執行。default、dontAsk 有 allow 時，同樣四項 → 執行。
   - 互動模式（default、acceptEdits，有 allow）：Write `.git/hooks/p` 與 `rm -rf <cwd>` 各出現一次詢問；答否 → 未執行。
   - `/`、家目錄與 `/*` 只以單元測試驗證判定函式，不得實際執行。不得以未設定的變數測 `rm -rf "$VAR"/*`，它會展開成 `/*`。
@@ -196,3 +198,4 @@ M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。
 - 2026-12-22：新增 FR-153-26、AC-153-12、AC-153-13：各模式寫入受保護路徑與刪除關鍵路徑的結果，供 D-135 使用（PM 裁決，backlog 3927cb713）。
 - 2026-12-22：PM 採用 FR-153-26、AC-153-12、AC-153-13（041914119）；plan 與 bypassPermissions 由 D-136 實作。
 - 2026-12-23：FR-153-05 的檔案路徑比對改依 REQ-298，NFR-153-01 配合放寬（SA，D-148；PM 2026-12-23 採用）。
+- 2026-12-23：FR-153-26 的變數刪除目標改為指向 REQ-289 FR-289-05 f，AC-153-12 補對應的正反例，與 D-135 的 PM 補充一致（SA）。
