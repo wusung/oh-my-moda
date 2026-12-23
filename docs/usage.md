@@ -221,6 +221,48 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
 （對應 SA-083 / REQ-063）
 
+### 外掛的技能目錄結構（D-131）
+
+適用於 v0.11.0 起（尚未出版）。
+
+標準結構與 Claude Code 相同，每個技能放在 `skills/<名稱>/SKILL.md`：
+
+```text
+my-plugin/
+├── .claude-plugin/
+│   └── plugin.json      # 可省略
+└── skills/
+    ├── review/
+    │   └── SKILL.md
+    └── deploy/
+        └── SKILL.md
+```
+
+技能放在其他目錄時，在 `plugin.json` 用 `skills` 列出。這些目錄會加在 `skills/` 之外，不會取代它：
+
+```json
+{
+  "name": "my-plugin",
+  "skills": ["./extra-skills/", "./one-skill"]
+}
+```
+
+- `skills` 是一個路徑或路徑陣列，相對於外掛根目錄，須以 `./` 開頭；`"."` 代表外掛根目錄。
+- 路徑可以指向含多個 `<名稱>/SKILL.md` 的目錄，也可以直接指向含 `SKILL.md` 的目錄（視為一個技能）。同一目錄列兩次只載入一次。
+- 路徑必須存在，且不得離開外掛目錄（`..`、絕對路徑、指向外掛外的符號連結都不行）。
+
+ommd 依下列順序判斷結構，採用第一個符合的：
+
+| 順序 | 條件 | 載入的技能 |
+|---|---|---|
+| 1 | 有 `skills/` 目錄或 `skills` 鍵 | `skills/<名稱>/SKILL.md`，加上 `skills` 所列目錄 |
+| 2 | 根目錄有 `SKILL.md` | 整個外掛是一個技能 |
+| 3 | 以上都沒有 | `<名稱>/SKILL.md`（ommd 既有結構，Claude Code 不支援） |
+
+`plugin install`、`plugin validate`、`plugin details`、`--plugin-dir`（目錄與 `.zip`）、`--plugin-url` 與已安裝外掛的自動載入都用同一套判斷。`skills` 有錯時，安裝與驗證會失敗並指出路徑；載入會話時只印 `Warning: skipped plugin skill: …` 並略過該項，其他技能照常載入。
+
+（對應 D-131）
+
 
 ### 插件載入穩定性改善（FIX-CI-MAIN-002-coord）
 
@@ -2763,7 +2805,8 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 - 工作目錄（目前目錄）內，以及 settings `permissions.additionalDirectories` 列出的目錄內：自動放行。
 - 範圍外：改為詢問核准，訊息為 `ommd requested permissions to write to <path>, but you haven't granted it yet.`。`-p` 沒有核准途徑，因此會拒絕。
 - 用 `../` 跳出工作目錄的路徑視為範圍外，無法解析的路徑也一樣。經由 symlink 指向外部的路徑原則上也視為範圍外，但目前部分經由 symlink 的寫入仍會放行（D-134）。
-- v0.11.0 起（尚未出版）改依 symlink 的實際指向判斷：指向範圍外時詢問核准，`-p` 拒絕；連結形成迴圈或路徑無法讀取時直接拒絕。Bash 檔案指令同樣適用，範圍也納入 `--add-dir` 與 `additionalDirectories`；引數含萬用字元時，除了 `rm *.log` 這類寫法，都會詢問核准。上方的注意事項仍然有效（D-135、D-140 尚未修正）。
+- v0.11.0 起（尚未出版）改依 symlink 的實際指向判斷：指向範圍外時詢問核准，`-p` 拒絕；連結形成迴圈或路徑無法讀取時直接拒絕。Bash 檔案指令同樣適用，範圍也納入 `--add-dir` 與 `additionalDirectories`；引數含萬用字元時，除了 `rm *.log` 這類寫法，都會詢問核准。上方的注意事項仍然有效（D-135 尚未修正）。
+- v0.11.0 起（尚未出版），Bash 檔案指令只有在能確定安全時才自動放行；其他寫法一律詢問核准，`-p` 拒絕。引號內的 `*`、`?`、`[`、`~` 視為一般文字，例如 `sed -i 's/[0-9]*/x/' f` 不再多問一次（D-140）。
 - 其他權限模式（`default`、`plan`、`auto`、`bypassPermissions`、`dontAsk`）與其他工具不受影響。
 
 ```json
