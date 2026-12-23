@@ -2,7 +2,8 @@
 //!
 //! repo 的設定可以讓一般的 git 命令執行程式。資料夾未受信任時（`-p` 與子命令）：
 //! - 停用 pager、`core.fsmonitor`、hooks、submodule 遞迴與所有傳輸協定；
-//! - 會讀寫工作區內容的命令，在 repo 設定含 filter、textconv 等程式或條件式 include 時不執行。
+//! - 會讀寫工作區內容的命令，在 repo 設定含 filter、textconv 等程式或條件式 include 時不執行；
+//! - 這些命令也不進入 submodule：submodule 有自己的設定，不在上面的檢查範圍內。
 //!
 //! 模型透過 Bash 執行的 git 不經過這裡，由權限規則管制。
 
@@ -16,7 +17,10 @@ const METADATA_ONLY: &[&str] =
 
 /// 值是「要執行的程式」、又無法以 `-c` 逐一停用的設定鍵。
 /// `includeIf` 的條件可能到新 worktree 內才成立，檢查當下看不到引入的內容，因此一律視為不安全。
-const PROGRAM_KEYS: &str = r"^(includeif\.|filter\.|hook\.|merge\..*\.driver$|diff\.external$|diff\..*\.(command|textconv)$)";
+const PROGRAM_KEYS: &str = r"includeif\.|filter\.|hook\.|merge\..*\.driver$|diff\.external$|diff\..*\.(command|textconv)$";
+
+/// 不進入 submodule，但保留 submodule 指標變更。寫在命令列才能蓋過 `submodule.<name>.ignore`。
+const SUBMODULE_POINTERS_ONLY: &[&str] = &["--ignore-submodules=dirty", "--submodule=short"];
 
 const OVERRIDES: [(&str, &str); 3] =
     [("core.fsmonitor", "false"), ("core.hooksPath", "/dev/null"), ("submodule.recurse", "false")];
@@ -47,14 +51,27 @@ fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, R
     let subcommand = args.first().copied().unwrap_or_default();
     // `worktree list` 用於禁止寫入其他 worktree，略過會讓該限制失效。
     let metadata_only = METADATA_ONLY.contains(&subcommand) || args.starts_with(&["worktree", "list"]);
-    if !metadata_only && runs_programs(dir) {
+    let mut cmd = restricted(dir);
+    if metadata_only {
+        cmd.args(args);
+        return Ok(cmd);
+    }
+    // (緊接在子命令之後的參數, 只影響這個子命令的設定鍵)
+    let (flags, extra_keys): (&[&str], &str) = match args {
+        ["diff", ..] => (SUBMODULE_POINTERS_ONLY, ""),
+        // `<rev>:<path>` 可能是指向 commit 的 gitlink，顯示 commit 時會驗證簽章。
+        ["show", ..] => (SUBMODULE_POINTERS_ONLY, r"|gpg\.(.*\.)?program$"),
+        ["status", ..] => (&["--ignore-submodules=all"], ""),
+        // 在目標 worktree 內執行 status；只屬於該 worktree 的設定從 `dir` 查不到。
+        ["worktree", "remove", ..] => (&[], r"|extensions\.worktreeconfig$"),
+        ["worktree", "add", ..] | ["apply" | "cat-file", ..] => (&[], ""),
+        // 新的子命令要先確認不會進入 submodule，並加入測試 `d114_git_matrix`。
+        _ => return Err(RepoRunsPrograms),
+    };
+    if runs_programs(dir, extra_keys) {
         return Err(RepoRunsPrograms);
     }
-    let mut cmd = restricted(dir);
-    cmd.args(args);
-    if subcommand == "status" {
-        cmd.arg("--ignore-submodules=all"); // submodule 有自己的設定，上面沒有檢查
-    }
+    cmd.arg(subcommand).args(flags).args(&args[1..]);
     Ok(cmd)
 }
 
@@ -90,8 +107,9 @@ fn restrict_tool_at(level: TrustLevel, cmd: &mut Command) {
 }
 
 /// repo 自己的設定（含 include 的檔案）是否指定了程式。無法確認時視為是。
-fn runs_programs(dir: &Path) -> bool {
-    let query = ["config", "--includes", "--show-scope", "--name-only", "--get-regexp", PROGRAM_KEYS];
+fn runs_programs(dir: &Path, extra_keys: &str) -> bool {
+    let keys = format!("^({PROGRAM_KEYS}{extra_keys})");
+    let query = ["config", "--includes", "--show-scope", "--name-only", "--get-regexp", &keys];
     let Ok(out) = restricted(dir).args(query).output() else { return true };
     match out.status.code() {
         Some(1) => false, // 沒有符合的鍵

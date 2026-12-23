@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// 提示含此字串時，stub 要求執行一次 `mkdir`。
@@ -18,6 +18,7 @@ pub struct Stub {
     pub port: u16,
     hits: Arc<AtomicUsize>,
     released: Arc<AtomicBool>,
+    requests: Arc<Mutex<Vec<String>>>,
 }
 
 impl Stub {
@@ -25,18 +26,24 @@ impl Stub {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub");
         let port = listener.local_addr().unwrap().port();
         let (hits, released) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
-        let (h, r) = (Arc::clone(&hits), Arc::clone(&released));
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let (h, r, q) = (Arc::clone(&hits), Arc::clone(&released), Arc::clone(&requests));
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (h, r, made) = (Arc::clone(&h), Arc::clone(&r), made.clone());
-                std::thread::spawn(move || serve(stream, &h, &r, &made.display().to_string()));
+                let (h, r, q, made) = (Arc::clone(&h), Arc::clone(&r), Arc::clone(&q), made.clone());
+                std::thread::spawn(move || serve(stream, &h, &r, &q, &made.display().to_string()));
             }
         });
-        Self { port, hits, released }
+        Self { port, hits, released, requests }
     }
 
     pub fn hits(&self) -> usize {
         self.hits.load(Ordering::SeqCst)
+    }
+
+    /// 收到的請求全文。
+    pub fn requests(&self) -> Vec<String> {
+        self.requests.lock().unwrap().clone()
     }
 
     pub fn release(&self) {
@@ -44,11 +51,12 @@ impl Stub {
     }
 }
 
-fn serve(mut stream: TcpStream, hits: &AtomicUsize, released: &AtomicBool, made: &str) {
+fn serve(mut stream: TcpStream, hits: &AtomicUsize, released: &AtomicBool, requests: &Mutex<Vec<String>>, made: &str) {
     let request = read_request(&mut stream);
     if request.is_empty() {
         return;
     }
+    requests.lock().unwrap().push(request.clone());
     hits.fetch_add(1, Ordering::SeqCst);
     if request.starts_with("GET ") {
         let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");

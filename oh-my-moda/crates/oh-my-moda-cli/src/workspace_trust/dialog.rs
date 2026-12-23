@@ -50,7 +50,21 @@ type Size = Option<(usize, usize)>;
 
 /// `lines` 在寬度 `cols` 下佔用的列數。
 fn height(lines: &[String], cols: usize) -> usize {
-    lines.iter().map(|l| l.chars().count().max(1).div_ceil(cols.max(1))).sum()
+    lines.iter().map(|l| wrapped_rows(l, cols)).sum()
+}
+
+/// 一行依顯示寬度折成的列數；行尾放不下的全形字整個移到下一列。
+fn wrapped_rows(line: &str, cols: usize) -> usize {
+    let (mut rows, mut used) = (1, 0);
+    for c in line.chars() {
+        let width = console::measure_text_width(c.encode_utf8(&mut [0; 4]));
+        if used > 0 && used + width > cols {
+            rows += 1;
+            used = 0;
+        }
+        used += width;
+    }
+    rows
 }
 
 fn fits(lines: &[String], size: Size) -> bool {

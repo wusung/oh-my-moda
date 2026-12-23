@@ -4,6 +4,7 @@
 mod proc;
 pub mod pty;
 mod stub;
+pub mod submodule;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -166,6 +167,10 @@ impl Sandbox {
 
     pub fn hits(&self) -> usize {
         self.stub.hits()
+    }
+
+    pub fn requests(&self) -> Vec<String> {
+        self.stub.requests()
     }
 
     /// 放行所有等待中的 `SLOW` 回應。

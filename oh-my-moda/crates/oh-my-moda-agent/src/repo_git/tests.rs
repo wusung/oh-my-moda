@@ -73,5 +73,46 @@ fn external_tools_get_the_same_overrides() {
 #[test]
 fn outside_a_repo_is_not_unsafe() {
     let dir = tempfile::tempdir().unwrap();
-    assert!(!runs_programs(dir.path()));
+    assert!(!runs_programs(dir.path(), ""));
+}
+
+/// 參數緊接在子命令之後：呼叫端的參數可能含 `--`。
+#[test]
+fn untrusted_diff_stays_out_of_submodules() {
+    let dir = repo();
+    for (args, expected) in [
+        (&["diff", "a", "--", "p"][..], &["diff", "--ignore-submodules=dirty", "--submodule=short", "a", "--", "p"][..]),
+        (&["show", "a:p"], &["show", "--ignore-submodules=dirty", "--submodule=short", "a:p"]),
+        (&["status", "--porcelain"], &["status", "--ignore-submodules=all", "--porcelain"]),
+        (&["apply", "p"], &["apply", "p"]),
+    ] {
+        let cmd = command_at(TrustLevel::Untrusted, dir.path(), args).unwrap();
+        let all: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert!(all.ends_with(expected), "{all:?}");
+    }
+}
+
+/// 只影響單一子命令的設定，不連帶略過其他命令。
+#[test]
+fn keys_that_matter_to_one_command_only() {
+    for (key, value, blocked) in [
+        ("gpg.program", "cat", &["show", "HEAD:p"][..]),
+        ("gpg.ssh.program", "cat", &["show", "HEAD:p"]),
+        ("extensions.worktreeConfig", "true", &["worktree", "remove", "x"]),
+    ] {
+        let dir = repo();
+        git(dir.path(), &["config", key, value]);
+        assert!(command_at(TrustLevel::Untrusted, dir.path(), blocked).is_err(), "{key}");
+        for args in [&["diff"][..], &["status"], &["worktree", "add", "x"]] {
+            assert!(command_at(TrustLevel::Untrusted, dir.path(), args).is_ok(), "{key} {args:?}");
+        }
+    }
+}
+
+/// 沒有確認過的子命令不執行。
+#[test]
+fn unknown_subcommands_are_refused() {
+    let dir = repo();
+    assert!(command_at(TrustLevel::Untrusted, dir.path(), &["submodule", "update"]).is_err());
+    assert!(command_at(TrustLevel::Exact, dir.path(), &["submodule", "update"]).is_ok());
 }
