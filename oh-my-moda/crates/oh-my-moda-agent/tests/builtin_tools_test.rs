@@ -1,6 +1,6 @@
 // Merged test file for builtin tools
 use oh_my_moda_agent::agent::Agent;
-use oh_my_moda_agent::tool::{BashTool, FsTool, ReadTool, WriteTool, EditTool, GlobTool, GrepTool, WebFetchTool, Tool, validate_args};
+use oh_my_moda_agent::tool::{BashTool, ReadTool, WriteTool, EditTool, GlobTool, GrepTool, WebFetchTool, Tool, validate_args};
 use oh_my_moda_model::traits::{Model, Generation, GenerationChunk};
 use std::sync::Arc;
 use async_trait::async_trait;
@@ -95,7 +95,7 @@ async fn test_read_write_tools() {
     assert!(read_result.is_ok(), "Read tool failed: {:?}", read_result.err());
     let read_value = read_result.unwrap();
     let content = read_value.get("content").unwrap().as_str().unwrap();
-    assert_eq!(content, "Hello, World!", "File content mismatch");
+    assert_eq!(content, "1\tHello, World!", "File content mismatch"); // SA-313：每行帶行號
     println!("Read and write tools working correctly!");
 }
 

@@ -28,8 +28,6 @@ pub enum AccessKind {
     Read,
     /// 在檔案或目錄下搜尋（Grep、Glob）。
     Search,
-    /// 列出目錄。
-    List,
     /// 建立或修改檔案。
     Write,
 }
@@ -42,7 +40,7 @@ pub struct FileAccess<'a> {
     pub path: &'a Path,
 }
 
-/// 依 deny > ask > allow 判定一次檔案存取；`tool` 為 Claude Code 工具名（`fs` 除外）。
+/// 依 deny > ask > allow 判定一次檔案存取；`tool` 為 Claude Code 工具名。
 pub fn evaluate(permissions: &PermissionsSettings, tool: &str, access: &FileAccess, roots: &Roots) -> RuleDecision {
     let find = |rules: &[String], list| rules.iter().find(|r| rule_applies(r, list, tool, access, roots)).cloned();
     if let Some(r) = find(&permissions.deny, RuleList::Deny) {
@@ -97,13 +95,11 @@ fn bare_applies(name: &str, list: RuleList, tool: &str, kind: AccessKind) -> boo
     if list == RuleList::Allow {
         return false; // allow `Read`／`Edit`／`Write` 不放行其他工具
     }
-    let is_fs = tool.eq_ignore_ascii_case("fs");
-    match (name.to_ascii_lowercase().as_str(), kind) {
-        ("read", AccessKind::Read | AccessKind::List) => is_fs,
-        ("read", AccessKind::Write) => list == RuleList::Deny && !tool.eq_ignore_ascii_case("notebookedit"),
-        ("edit" | "write", AccessKind::Write) => is_fs,
-        _ => false,
-    }
+    // deny `Read` 也擋寫入，但不含 NotebookEdit。
+    name.eq_ignore_ascii_case("read")
+        && kind == AccessKind::Write
+        && list == RuleList::Deny
+        && !tool.eq_ignore_ascii_case("notebookedit")
 }
 
 /// 受保護路徑只有在改版前就會放行時才由 allow 放行，不因新比對變寬（NFR-298-02、AC-298-21）。

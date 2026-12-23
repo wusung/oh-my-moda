@@ -53,3 +53,5 @@ c17c39f13 D-140: acceptEdits 自動放行的檔案指令不得夾帶其他命令
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #684 e403e8adf560b208529024ad6b784eaa87c83003（pr_merge.py）

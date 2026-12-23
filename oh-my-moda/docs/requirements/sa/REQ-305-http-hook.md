@@ -91,7 +91,11 @@ hook 可以把事件以 HTTP POST 送到指定網址，由服務回傳決策，�
     ```
     warning: <設定檔路徑>: hooks.<事件>: "<類型>" hooks are not supported by ommd and will not run (<n> hook(s)).
     ```
-  - 其中有 hook 設了 `onFailure: "block"` 時，行尾加上 ` Matching actions are blocked because onFailure is "block".`。執行時維持 REQ-145：視為 hook 失敗，預設放行，`"block"` 時擋下。
+  - 該行所列的 hook 中，有設了 `onFailure: "block"` 且失敗時真的會擋下動作的，行尾才加上 ` Matching actions are blocked because onFailure is "block".`。會不會擋下依 REQ-145 判斷：
+    - 目前只有 `PreToolUse` 符合；`Stop`、`Interrupt` 的 `onFailure` 無效，不加。日後新增的事件同樣依 REQ-145。
+    - 因其他設定層或限制而不會執行的 hook 不算在內，不得因它加上這句（實作歸 D-177）。
+    - 不加這句時，警告的其餘內容照印。
+  - 執行時維持 REQ-145：視為 hook 失敗，預設放行，`"block"` 時擋下。
   - 來源涵蓋所有會載入 hook 的設定層（使用者、專案、local、`--settings`、managed）。hook 因設定而不載入時不警告（例 `--safe-mode`、`--setting-sources` 排除的層）。
   - 警告不印 hook 的內容（prompt、網址、標頭）。同檔的其他 hook 與 `permissions` 照常生效。
 - **FR-305-17 不明的類型（照 CC）：** 不屬於 CC 五種類型的值（例 `"foo"`、非字串）視為設定錯誤，依 REQ-145 FR-145-07 處理：該 hook 不載入，警告附設定檔、欄位路徑與 `Unknown hook type`；事件為 PreToolUse 時，同檔的 `permissions` 不套用。沒有寫 `type` 時維持視為 `command`。
@@ -118,6 +122,7 @@ hook 可以把事件以 HTTP POST 送到指定網址，由服務回傳決策，�
 - AC-305-11（FR-305-16）：使用者檔的 PreToolUse 有兩個 `prompt` hook，專案檔的 Stop 有一個 `mcp_tool` hook，各含假的標記字串：
   - `-p` → stderr 剛好兩行警告，分別含正確的設定檔、事件、類型與數量，不含標記字串；stdout 沒有警告；工具照常執行。互動模式畫面顯示同樣內容，多個回合後仍只有一次。
   - 其中一個 `prompt` hook 設 `onFailure: "block"` → 該行說明會擋下，符合的工具不執行。
+  - Stop 的 `mcp_tool` hook 設 `onFailure: "block"` → 該行警告照印，但沒有 `Matching actions are blocked`；回合照常結束。
   - 同檔另有 command hook 與 `permissions.deny` → 兩者都照常生效。
   - 只有 `command` 與 `http` hook → 沒有警告。`--setting-sources` 排除使用者層 → 沒有使用者檔的警告。
 - AC-305-12（FR-305-17）：PreToolUse 的 `type: "foo"` → stderr 含設定檔、`hooks.PreToolUse.0.hooks.0.type` 與 `Unknown hook type`；同檔 `permissions.allow` 不套用。省略 `type` 的 command hook 照常執行。
@@ -134,5 +139,6 @@ hook 可以把事件以 HTTP POST 送到指定網址，由服務回傳決策，�
 High，v0.11.0，M，前置 SA-311（`onFailure`）。須與 D-075 同版出貨：D-075 之後 HTTP hook 由擋下改為無聲放行。來不及時至少先完成 FR-305-16 的警告。
 
 # 變更紀錄
+- 2026-12-23：FR-305-16 句尾的擋下說明只在 hook 失敗真的會擋下時才加，AC-305-11 補 Stop 一例（PM 要求；PR #692 已照此實作）。
 - 2026-12-23：PM 採用（9bfe633a0），任務 SA-341。補 FR-305-15～17、AC-305-10～12 與 proxy 實測。
 - 2026-12-23：初版（SA，官方文件巡檢，cc-changelog UPTODATE v2.1.356）。

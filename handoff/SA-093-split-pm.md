@@ -76,3 +76,7 @@
 - **SA-337：** 條文已齊，前置不變。
 - **SA-339：** 前置加上 SA-340。
 - REQ-073 目前沒有待補條文；SA-339 等有 macOS 環境時再核對。
+
+**Done：** 2026-12-23 10:49 PM 結案。拆單已完成：SA-336～SA-340 都已登錄，REQ-073 條文已採用（7903ec564），沒有待 PM 裁決的事項。
+- 第 1 張（SA-093）由 lead 派工，交接單已備妥，尚未開工（worktree 還沒建立）：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-093-swe-20262300.md 。依 lead 排程等名額，PR 須在 hold 期間合入。
+- 合入後由 PM 將 SA-336、SA-340 改 Pending，之後在 backlog 追蹤，不再更新本單。

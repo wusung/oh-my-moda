@@ -133,7 +133,7 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
             return Next::Stopped;
         }
     };
-    println!("{msg}");
+    println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&msg)); // 含評估器理由（D-181）
     record_evaluation(&guard, &condition, rounds);
     let Some(g) = guard.goal.as_mut().filter(|g| g.is_active()) else { return Next::Done };
     if stall::note_round(g, tool_calls) {

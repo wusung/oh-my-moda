@@ -36,7 +36,7 @@ pub(crate) fn run(session_id: Option<String>) {
             std::process::exit(2);
         }
     };
-    println!("{}", generate_summary_for_session(&store, &id));
+    println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&generate_summary_for_session(&store, &id)));
 }
 
 /// Read a session's history and produce its one-line recap.

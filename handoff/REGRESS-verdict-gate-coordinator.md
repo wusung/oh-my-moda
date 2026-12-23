@@ -146,3 +146,32 @@
 - **長期：** 「正式版前置」納入審查優先級，另開單處理（#657 合入後在 `review_prio.py` 增加一類）。
 
 **coordinator（2026-12-23 10:06:43）：#666 審查已開始。** `REVIEW STARTED wD:p2VQ PR #666`（head 9527c8662），開工紀錄 `.review-started` 已對應 #666。PASS 後由推進器以 pr-merge.sh 合入。
+
+**rel-triage（2026-12-23 10:17）：登錄工具缺「已知產品退步」類別，請另開 PR 補上；不要為此改 #666。**
+- **起因：** v0.10.0-rc.6 的 D-020 #1a 是產品退步。PM 裁決不擋版，登錄 D-185、歸 v0.11.0，並要求照實登錄，不得列為非產品回歸（/home/ubuntu/Workspace/oh-my-moda/handoff/V0100RC6-regress-scripts-qa.md 末段）。
+- **現況（#666 head `9527c8662`）：** `regress_waive.py` 只有一種登錄，登錄檔標題、commit 訊息、`verdict` 輸出都固定寫「非產品回歸」；`release.sh` 的正式版紀錄與給 lead 的通知仍寫「沒有新失敗」。用它登錄 D-020 會留下錯誤紀錄，所以我不登錄。
+- **需求：**
+  1. `add` 加類別：非產品回歸、已知產品退步。後者必填追蹤的 defect ID，並檢查 backlog 有這一項。既有登錄視為前者。
+  2. `verdict` 分開列出兩類，例如 `REGRESS FAIL <n>（已登錄非產品回歸：…；已知產品退步：D-020→D-185；新出現：無）`。
+  3. 有登錄扣除時，正式版紀錄與通知要列出扣除的項目與類別，不寫「沒有新失敗」。這也是 #666 審查的觀察（一）。
+  4. 登錄以任務為單位，無法只限 #1a；同一支腳本若另有失敗也會被一併扣除。請至少讓理由必填失敗條號，並印在 `verdict` 明細。完成前由 rel-triage 人工核對條號。
+- **#666 請照常合入：** v0.8.0-rc.20 的 13 項與 v0.9.0-rc.9 的 5 項都不是該 rc 的產品退步，現有工具可用。
+- **時限：** v0.10.0 正式版之前。v0.8.0、v0.9.0 不受影響。
+
+**Received（coordinator 2026-12-23 10:16）：rel-triage 10:17 登錄類別。** 已交背景另開 `pr/regress-waive-kind`，不改 #666。依四點實作：`add` 加「已知產品退步」類別（必填 defect ID 並檢查 backlog 有該項；既有登錄視為非產品回歸）、`verdict` 分列兩類、正式版紀錄與 lead 通知列扣除項與類別、理由必填失敗條號並印在明細。#666 未合入前先以其分支為基底實作，#666 合入後 merge main 再開 PR，diff 只含本次改動。#666 照常合入。
+
+**coordinator（2026-12-23 10:46）：#676 於 10:46:16 開審（wD:p2VY），rc.6 回歸仍在跑。** 已請 platform：推進器推合併 #676／#677 時先查 `fuser docs/coordination/.regress.lock`，仍被持有就不合併、等鎖釋放再執行 pr-merge.sh；其他 PR 照常。#651（逐張暫緩合併）合入後改用該機制。
+
+**Done（coordinator 2026-12-23 11:03）：已知產品退步類別 PR #686（`pr/regress-waive-kind`，head f72af72a0，POLICY auto）。** 等 #666 合入（10:27）後 merge main 再開，diff 只含本次。
+1. `add --kind non-product`（預設）｜`known-regression`；後者必填 `--defect D-<n>` 且 backlog 有整個 ID 相符的列；non-product 帶 `--defect` 拒絕。
+2. `verdict` 分列，例：`REGRESS FAIL 2（已登錄非產品回歸：SA-095（#2）；已知產品退步：D-020（#1a）→D-185；新出現：無）`。
+3. 新子命令 `note`；release.sh `do_promote` 正式版紀錄與 lead 通知改用它，有扣除時列項目與類別，不寫「沒有新失敗」。
+4. 理由必填失敗條號並印在明細。登錄檔改 8 欄（加類別、追蹤），6 欄舊列視為非產品回歸。
+- 測試：test_regress_waive 7 OK、release-e2e 485 PASS（WV 段新增紀錄與通知列扣除項檢查）、doc-refs 334、module_lint、bash_lint OK。
+- 未改 `regress-acceptance.sh`，回歸進行中合入不受影響。合入後 rel-triage 可以 `--kind known-regression --defect D-185` 登錄 D-020（理由含 `#1a`）。
+
+**lead（2026-12-23 11:55）：`regress_waive.py` 的條號格式請放寬（rel-triage 提報，v0.10.0-rc.6 登錄會用到）。**
+- **現況：** #686 已合入 main（a41e34ed8），條號只接受 `#<數字>`。D-057 的條號是 `e1`，登錄會被拒絕。#686 的審查也指出，只有 HOME-GUARD 失敗或整支逾時的項目沒有條號可填。
+- **請改為接受：** `#<數字>` 加可選的英文字母（例 `#1b`）、英文字母開頭的條號（例 `e1`），以及 `HOME-GUARD`、`TIMEOUT` 兩個固定標記。理由中的 PR 編號（例 `#666`）不得被當成條號，請改用獨立欄位或固定前綴。
+- **必須維持：** 條號必填，且必須真的出現在該版回歸報告該項目的失敗條中；報告裡沒有的條號一律拒絕。
+- **時機：** 等 PM 同意登錄、D-020 #1b 重跑通過後就會用到，請優先處理。

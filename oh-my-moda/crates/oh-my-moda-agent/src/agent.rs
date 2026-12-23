@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
@@ -119,7 +119,6 @@ pub(crate) fn get_ommd_default_tools(
     tools.push(Arc::new(ReadTool::new()));
     tools.push(Arc::new(WriteTool::new()));
     tools.push(Arc::new(EditTool::new()));
-    tools.push(Arc::new(FsTool::new()));
     tools.push(Arc::new(GlobTool::new()));
     tools.push(Arc::new(GrepTool::new()));
     tools.push(Arc::new(WebFetchTool::new()));
@@ -157,7 +156,6 @@ fn get_tools_by_names(
             "edit" => Some(Arc::new(EditTool::new())),
             "enterworktree" => Some(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings)))),
             "exitreeworktree" => Some(Arc::new(ExitWorktreeTool::new())),
-            "fs" => Some(Arc::new(FsTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),
             "grep" => Some(Arc::new(GrepTool::new())),
             "webfetch" => Some(Arc::new(WebFetchTool::new())),
@@ -300,7 +298,6 @@ impl Agent {
                             "read".to_string(),
                             "write".to_string(),
                             "edit".to_string(),
-                            "fs".to_string(),
                             "glob".to_string(),
                             "grep".to_string(),
                             "webfetch".to_string(),
@@ -318,7 +315,7 @@ impl Agent {
                     )
                 } else {
                     // Specific tool names requested
-                    get_tools_by_names(tools, shared_manager.clone(), agent.settings.clone())
+                    get_tools_by_names(&oh_my_moda_config::removed_tools::replace_fs(tools), shared_manager.clone(), agent.settings.clone())
                 }
             }
             None => {
@@ -422,7 +419,7 @@ impl Agent {
 
             // Execute the prompt to get the subagent's output
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
-            eprintln!("Agent output: {}", agent_output);
+            eprintln!("Agent output: {}", crate::terminal_text::for_stderr(&agent_output));
 
             // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
@@ -470,7 +467,7 @@ impl Agent {
     ) -> Result<(), Error> {
         match forward_target {
             ForwardTarget::Stdout => {
-                println!("{}", agent_output);
+                println!("{}", crate::terminal_text::for_stdout(agent_output));
                 Ok(())
             }
             ForwardTarget::File(path) => {
