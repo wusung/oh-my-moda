@@ -1,6 +1,6 @@
 # REQ-323：多模型來源（第 1 期：`provider/model` 與自訂 OpenAI 相容端點）
 
-**狀態：** PM 已採用第 1a、1b 批（2026-12-24）；第 2 批（Responses，第八節）與 OQ-6～OQ-8 待裁決。**任務：** SA-365。
+**狀態：** PM 已採用第 1a、1b 批（2026-12-24）；第 2 批（Responses，第八節）與 OQ-7、OQ-8 待裁決。**任務：** SA-365。
 **來源：** 使用者 2026-12-24 指示（以 Claude Code 的介面使用其他供應商的模型；參考 OpenCode 的模型來源）；OpenCode 文件 https://opencode.ai/docs/providers/ 、https://opencode.ai/docs/models/ （2026-12-24）。
 **相關：** REQ-221（登入與憑證）、REQ-292（endpoint 與金鑰的來源檢查）、REQ-013／206（`--model`、`--list-models`）、REQ-174（fallback）、REQ-175（模型允許清單）、REQ-179（effort）、REQ-081（計價）、REQ-287（工具名稱長度）、REQ-321（圖片）。
 
@@ -38,7 +38,7 @@
 | 輸出上限 | 固定送 `max_tokens` | 須修改 |
 | 模型清單 | URL 只認結尾 `/v1`，其他路徑會誤加 `/v1` | 須修改 |
 
-子代理曾無法執行工具（D-037），原因是當時端點回的是 Anthropic 格式，而用戶端以 OpenAI 格式解析。協定與端點一致時不會發生，但仍須以 AC-323-10、AC-323-11 驗證。上列命令仍使用當時的路徑，是否有相同問題未實測，見 OQ-6。
+子代理曾無法執行工具（D-037），原因是當時端點回的是 Anthropic 格式，而用戶端以 OpenAI 格式解析。協定與端點一致時不會發生，但仍須以 AC-323-10、AC-323-11 驗證。PM 2026-12-24 以 stub 實測 main 的 `agent-prompt`，工具與結果配對正常；`remote_control` 未測，隨 AC-323-25 驗證。
 
 **既有的金鑰風險：** `credentials.rs` 的 `resolve_with` 對任何供應商都會退回 `model.api_key` 與 `OMMD_*` 環境變數，不符 FR-221-08「不跨 provider 套用」。目前只有 moda 所以沒有影響；加入第二個供應商後，會把 moda 金鑰送給它。必須先修正（FR-323-12）。
 
@@ -292,7 +292,7 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 | OQ-3 | 自訂標頭 | OpenCode 支援 `headers`，部分閘道需要。標頭可能含金鑰，會增加洩漏途徑。**建議：** 第 1 期不做，有需求再加。 |
 | OQ-4 | 自動偵測本機模型 | OpenCode 會自動探測 Ollama 等本機服務。**建議：** 不做，使用者明確定義才連線；沒寫 `models` 時已會查詢模型清單。 |
 | OQ-5 | FR-323-09 的嚴格程度 | 專案設定的 `model` 目前可以生效。本條只在使用者定義了供應商、且會跨供應商時才忽略。**建議：** 採用。 |
-| OQ-6 | moda 端點的兩種協定 | `agent-prompt`、`remote_control` 等命令對 moda 仍使用 `/chat/completions`，D-037 的修正沒有涵蓋。這是既有行為，不屬於多供應商功能。**建議：** 另開一項先實測；確認有問題就改用與主對話相同的協定。**（待 PM 裁決）** |
+| OQ-6 | moda 端點的兩種協定 | `agent-prompt`、`remote_control` 等命令對 moda 仍使用 `/chat/completions`，D-037 的修正沒有涵蓋。這是既有行為，不屬於多供應商功能。**PM 裁決（2026-12-24）：** 不另開任務。實測 main 的 `agent-prompt` 正常，由 AC-323-25 涵蓋。 |
 | OQ-7 | `api.openai.com` 預設 `responses` | 較新的模型只有 Responses 能使用工具，OpenAI 也建議新專案使用。但 1b 先合入時，沒寫 `api` 的使用者會用 Chat Completions，第 2 批合入後改變。**建議：** 採用，1b 與第 2 批在同一版出版，避免行為改變。**（待 PM 裁決）** |
 | OQ-8 | 快取寫入的單價欄位 | OpenAI 的快取時限是 30 分鐘與 12 小時，`modelPricing` 只有 5 分鐘與 1 小時兩欄。**建議：** 依 FR-323-38 對應，不新增欄位。**（待 PM 裁決）** |
 
