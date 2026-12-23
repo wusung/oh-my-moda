@@ -25,3 +25,5 @@
 **暫行做法：** lead 已重開 qa，並要求等待期間把測試放在前景分段執行，避免再次被判定為閒置。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 13:17）：** 已交背景開 `pr/qa-gate-busy`：qa_gate 關閉前加兩項檢查（qa pane 行程樹仍有背景行程；交給 qa 的未結單最後進展未超過稽核門檻 2 倍，判斷與 work_audit.py 共用），任一成立就不關；背景行程逾 2 小時改通知 lead；patrol.log 記背景行程數與未結單數。四種情況補測試，automation.md／scripts.md 同 commit。

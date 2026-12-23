@@ -16,3 +16,5 @@
 - D-114 合入後，以含它的執行檔在未信任的暫存資料夾實測，不出現對話框。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 13:17）：** 已交背景開 `pr/trust-workspace-env`：先讀 PR #693 確認變數語意，再以 `rg` 盤點 scripts/ 內所有互動或背景啟動 ommd 的位置，需改處在單次啟動命令前加 `OMMD_TRUST_WORKSPACE=1`（不 export、不寫真實 trusted-folders）。以現行部署版 v0.10.0-rc.6 在沙盒確認變數不影響啟動。盤點清單會附在 PR 說明與本單。D-114 合入後的未信任資料夾實測，待含 D-114 的執行檔部署後補做。
