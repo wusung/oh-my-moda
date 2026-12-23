@@ -5,6 +5,7 @@
 #   另以 tools／整份請求本文搜尋偵測結果，排除只放在其他欄位的可能。
 # AC-242-03：stub 驅動模型呼叫 edit 改一行、write 新增檔，比對既有檔案（含非標準格式）逐位元組未被重格式化。
 # HOME＝沙盒假 HOME。約 20 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
