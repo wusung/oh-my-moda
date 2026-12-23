@@ -1,0 +1,217 @@
+//! acceptEdits 自動放行的 Bash fs 指令判斷（FR-153-05；D-134 依符號連結實際指向判斷）。
+//!
+//! 所有路徑引數以 `resolve_path` 解析後都在工作目錄內才放行；無法確定實際寫到哪裡的
+//! 寫法（萬用字元、遞迴複製到既有項目…）走核准流程。
+
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use super::resolve::resolve_path;
+use super::{path_within, ToolClass};
+
+/// acceptEdits 自動放行的 fs 指令集（FR-153-05，PM 裁決 6）。
+const FS_COMMANDS: &[&str] = &["mkdir", "touch", "mv", "cp", "rm", "rmdir", "sed", "ln"];
+
+/// 判斷結果；依嚴格程度排序，多個引數取最嚴格者。
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Verdict {
+    Within,
+    NeedsApproval,
+    Unresolvable(PathBuf),
+}
+
+/// sed 腳本內若含 `w` 旗標指向外部檔案（如 `s/a/b/w /abs/path`、`s/a/b/w/abs/path`、
+/// `w ~/x`），視為不安全——即使 sed 本身的路徑參數都在工作目錄內，`w` 仍可能
+/// 把匹配內容寫到別處。命中則該命令不適用自動放行。
+fn sed_script_risky(script: &str) -> bool {
+    ["w /", "W /", "w ~", "W ~", "w/", "W/"].iter().any(|needle| script.contains(needle))
+}
+
+fn has_wildcard(s: &str) -> bool {
+    s.contains(['*', '?', '['])
+}
+
+/// 引數可能代表的路徑。`~`／`~/` 展開成家目錄，並保留字面路徑（加引號時 shell 不展開），
+/// 兩者都要在範圍內；`~user` 等其他寫法無法確定指向，回空清單。
+fn candidates(arg: &str, home: Option<&Path>) -> Vec<PathBuf> {
+    let literal = PathBuf::from(arg);
+    let Some(rest) = arg.strip_prefix('~') else { return vec![literal] };
+    match home {
+        Some(h) if rest.is_empty() => vec![h.to_path_buf(), literal],
+        Some(h) if rest.starts_with('/') => vec![h.join(rest.trim_start_matches('/')), literal],
+        _ => Vec::new(),
+    }
+}
+
+/// cp／mv／ln 的命令列（其他指令只用到 `operands`）。
+#[derive(Default)]
+struct Parsed<'a> {
+    operands: Vec<&'a str>,
+    /// `-t`／`--target-directory` 的值。
+    targets: Vec<&'a str>,
+    recursive: bool,
+    /// `-T`／`--no-target-directory`。
+    no_target_dir: bool,
+    /// cp `--parents`：目的地下會重建來源的整段路徑。
+    parents: bool,
+    wildcard_flag: bool,
+}
+
+/// GNU 長選項可縮寫：`name` 是否為 `full` 的前綴。
+fn abbreviates(name: &str, full: &str) -> bool {
+    !name.is_empty() && full.starts_with(name)
+}
+
+fn parse<'a>(base: &str, args: &'a [String]) -> Parsed<'a> {
+    let mut p = Parsed::default();
+    let copies = matches!(base, "cp" | "mv" | "ln");
+    let mut it = args.iter().map(String::as_str);
+    while let Some(a) = it.next() {
+        if a == "--" {
+            p.operands.extend(it);
+            break;
+        }
+        if !a.starts_with('-') || a == "-" {
+            p.operands.push(a);
+            continue;
+        }
+        p.wildcard_flag |= has_wildcard(a);
+        if !copies {
+            // 其他指令的旗標：分開寫的值會被當成一般參數檢查路徑
+            continue;
+        }
+        if let Some(long) = a.strip_prefix("--") {
+            let (name, value) = match long.split_once('=') {
+                Some((n, v)) => (n, Some(v)),
+                None => (long, None),
+            };
+            if abbreviates(name, "target-directory") {
+                p.targets.extend(value.or_else(|| it.next()));
+            } else if value.is_none() && ["suffix", "sparse", "no-preserve"].iter().any(|f| abbreviates(name, f)) {
+                // `--no` 開頭有歧義的縮寫 cp 會拒絕執行，不必區分
+                it.next();
+            }
+            p.recursive |= abbreviates(name, "recursive") || abbreviates(name, "archive");
+            p.no_target_dir |= abbreviates(name, "no-target-directory");
+            p.parents |= abbreviates(name, "parents");
+            continue;
+        }
+        for (i, c) in a.char_indices().skip(1) {
+            match c {
+                'r' | 'R' | 'a' => p.recursive = true,
+                'T' => p.no_target_dir = true,
+                't' | 'S' => {
+                    // 取值旗標：其餘字元或下一個引數是它的值
+                    let rest = &a[i + 1..];
+                    let value = if rest.is_empty() { it.next() } else { Some(rest) };
+                    if c == 't' {
+                        p.targets.extend(value);
+                    }
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+    p
+}
+
+struct Checker<'a> {
+    cwd: &'a Path,
+    home: Option<&'a Path>,
+    dirs: &'a [PathBuf],
+}
+
+impl Checker<'_> {
+    fn path(&self, path: &Path) -> Verdict {
+        match resolve_path(path, self.cwd) {
+            None => Verdict::Unresolvable(self.cwd.join(path)),
+            Some(r) if self.dirs.iter().any(|d| path_within(&r, d)) => Verdict::Within,
+            Some(_) => Verdict::NeedsApproval,
+        }
+    }
+
+    fn arg(&self, arg: &str) -> Verdict {
+        if has_wildcard(arg) {
+            return Verdict::NeedsApproval;
+        }
+        let paths = candidates(arg, self.home);
+        paths.iter().map(|p| self.path(p)).max().unwrap_or(Verdict::NeedsApproval)
+    }
+
+    /// `rm` 的引數：萬用字元只在最後一個元件時，刪的是上層目錄裡的項目，檢查上層目錄即可。
+    fn rm_arg(&self, arg: &str) -> Verdict {
+        let (parent, last) = match arg.rfind('/') {
+            Some(i) => arg.split_at(i + 1),
+            None => ("", arg),
+        };
+        if has_wildcard(last) { self.arg(parent) } else { self.arg(arg) }
+    }
+
+    /// cp 目的地是既存目錄時，實際寫入「目的地／來源名稱」。
+    fn cp_into(&self, dest: &str, sources: &[&str], p: &Parsed) -> Verdict {
+        let mut worst = Verdict::Within;
+        for dest in candidates(dest, self.home) {
+            let Some(dir) = resolve_path(&dest, self.cwd).filter(|d| d.is_dir()) else { continue };
+            if p.recursive && p.no_target_dir {
+                return Verdict::NeedsApproval; // 直接併入既存目錄
+            }
+            for source in sources.iter().flat_map(|s| candidates(s, self.home)) {
+                let source = source.to_string_lossy();
+                let name = source.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+                let target = dir.join(name);
+                let missing = matches!(std::fs::symlink_metadata(&target), Err(e) if e.kind() == ErrorKind::NotFound);
+                if p.recursive && !missing {
+                    worst = worst.max(Verdict::NeedsApproval);
+                }
+                worst = worst.max(self.path(&target));
+            }
+        }
+        worst
+    }
+}
+
+fn verdict(base: &str, args: &[String], ck: &Checker) -> Verdict {
+    let p = parse(base, args);
+    let mut worst = Verdict::Within;
+    let sed_risky = base == "sed" && p.operands.iter().any(|a| sed_script_risky(a));
+    if p.wildcard_flag || p.parents || sed_risky {
+        worst = Verdict::NeedsApproval;
+    }
+    for a in p.operands.iter().chain(&p.targets) {
+        worst = worst.max(if base == "rm" { ck.rm_arg(a) } else { ck.arg(a) });
+    }
+    if base == "cp" {
+        if p.targets.is_empty() {
+            if let Some((dest, sources)) = p.operands.split_last() {
+                worst = worst.max(ck.cp_into(dest, sources, &p));
+            }
+        }
+        for dest in &p.targets {
+            worst = worst.max(ck.cp_into(dest, &p.operands, &p));
+        }
+    }
+    worst
+}
+
+/// 分類一個已斷詞的 Bash 命令：所有路徑引數都在工作目錄（cwd、`--add-dir`、
+/// `additionalDirectories`）內 → `FsCommandInCwd`；有路徑無法解析 → `UnresolvablePath`；
+/// 其餘（含非 fs 指令）→ `Other`。
+pub fn classify_fs_command(tokens: &[String], cwd: &Path, home: Option<&Path>) -> ToolClass {
+    let Some((cmd, args)) = tokens.split_first() else { return ToolClass::Other };
+    let base = Path::new(cmd).file_name().and_then(|s| s.to_str()).unwrap_or(cmd);
+    if !FS_COMMANDS.contains(&base) {
+        return ToolClass::Other;
+    }
+    let dirs = crate::block::working_directories(cwd);
+    match verdict(base, args, &Checker { cwd, home, dirs: &dirs }) {
+        Verdict::Within => ToolClass::FsCommandInCwd,
+        Verdict::NeedsApproval => ToolClass::Other,
+        Verdict::Unresolvable(path) => ToolClass::UnresolvablePath(path),
+    }
+}
+
+/// 命令是否屬於「工作目錄內 fs 指令」。
+pub fn fs_command_in_cwd(tokens: &[String], cwd: &Path, home: Option<&Path>) -> bool {
+    classify_fs_command(tokens, cwd, home) == ToolClass::FsCommandInCwd
+}

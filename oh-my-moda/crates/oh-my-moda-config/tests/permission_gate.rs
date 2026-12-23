@@ -86,6 +86,25 @@ fn render_gate_lines_ac173_10() {
     assert_eq!(out, "閘門 disableBypassPermissionsMode：未啟用\n閘門 disableAutoMode：啟用（來源：/etc/m.json）\n");
 }
 
+fn gate_lines(r: &SettingsReport) -> Vec<&String> {
+    r.warnings.iter().filter(|w| w.starts_with("permission-mode-gate")).collect()
+}
+
+/// AC-173-13：設定檔 `prompts: auto` 被 bypass 閘門擋下時有一行警告；同時要求 BypassPermissions 仍只有一行。
+#[test]
+fn prompts_auto_warns_once_ac173_13() {
+    let r = load(r#"{"permissions":{"prompts":"auto","disableBypassPermissionsMode":"disable"}}"#, None);
+    let g = gate_lines(&r);
+    assert_eq!(g.len(), 1, "{:?}", r.warnings);
+    assert!(g[0].contains("requested=prompts:auto fallback=Manual"), "{g:?}");
+    let r = load(r#"{"permissions":{"mode":"BypassPermissions","prompts":"auto","disableBypassPermissionsMode":"disable"}}"#, None);
+    let g = gate_lines(&r);
+    assert_eq!(g.len(), 1, "{:?}", r.warnings);
+    assert!(g[0].contains("requested=BypassPermissions"), "{g:?}");
+    let r = load(r#"{"permissions":{"prompts":"auto","disableAutoMode":"disable"}}"#, None);
+    assert!(gate_lines(&r).is_empty(), "prompts: auto 只受 bypass 閘門約束：{:?}", r.warnings);
+}
+
 /// REQ-128 `permissions.denyInsteadOfPrompting`：設定載入層面。
 #[test]
 fn permissions_deny_instead_of_prompting_true_is_parsed() {

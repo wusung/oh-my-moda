@@ -140,7 +140,8 @@ fn compute_context_report(entries: Vec<HistoryEntry>, all: bool) -> ContextRepor
                     format!("使用者訊息 #{}({} 字元)", i + 1, text.chars().count())
                 }
                 HistoryEntry::Assistant { .. } => format!("助手回覆 #{}", i + 1),
-                HistoryEntry::ToolResult { .. } => format!("工具結果 #{}", i + 1),
+                HistoryEntry::ToolResult { is_error, .. } => format!("工具結果 #{}{}", i + 1, if *is_error { "（錯誤）" } else { "" }),
+                HistoryEntry::Injected { .. } => format!("技能內容 #{}", i + 1),
             };
             all_items.push(AllItem {
                 name,

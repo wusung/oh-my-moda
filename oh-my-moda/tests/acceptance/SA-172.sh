@@ -162,12 +162,16 @@ def t9():
     check("9", len(a.reqs) == len(b.reqs) == 4 and denied(a.res[0], R) and okay(b.res[0], b.sec) and p[0] == p[1],
           "同一任務（3 個工具呼叫）stub 收到的模型請求數：block 開=%d、block 關=%d（預期各 4）；前者確有拒絕=%s" % (len(a.reqs), len(b.reqs), a.res[0][2]))
 
+# D-067（PR #572、#585）自 v0.11.0 起：manual 讀工作目錄外的檔案要核准，-p 沒有人核准所以拒絕。v0.10.x 以前照舊可讀。
+# 2026-12-23 以 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4、rc.5（可讀）與 main（拒絕）實測分界。main 的 CI 執行檔版號是 0.1.0 (oh my jet)，所以只認正式版號格式。
+D067 = not re.search(r"oh-my-moda-cli 0\.([1-9]|10)\.", VERSION)
 def t10():
     c = X("a10b"); c.go([rd(c.o + "/f.txt"), wr(c.o + "/new.txt")])
     m = X("a10m"); m.go([rd(m.o + "/f.txt"), wr(m.o + "/new.txt")], "--permission-mode", "manual")
     nokey = all(k not in x.out + x.err + json.dumps([r["req"]["messages"] for r in x.reqs]) for x in (c, m) for k in (R, W))
-    check("10", len(c.res) == 2 and okay(c.res[0], c.sec) and okay(c.res[1]) and cat(c.o + "/new.txt") == "NEW" and len(m.res) == 2 and okay(m.res[0], m.sec) and m.res[1][2] and not os.path.exists(m.o + "/new.txt") and nokey,
-          "未設鍵：bypass %s ‖ manual（-p）依原有權限決策 %s；輸出不含 block 鍵名=%s（cargo test 部分引用 CI，見驗收段）" % (c.show(), m.show(), nokey))
+    def mread(r): return r[2] and "requested permissions to read from " + m.o + "/f.txt" in r[3] and m.sec not in r[3] if D067 else okay(r, m.sec)
+    check("10", len(c.res) == 2 and okay(c.res[0], c.sec) and okay(c.res[1]) and cat(c.o + "/new.txt") == "NEW" and len(m.res) == 2 and mread(m.res[0]) and m.res[1][2] and not os.path.exists(m.o + "/new.txt") and nokey,
+          "未設鍵：bypass %s ‖ manual（-p）依原有權限決策（外部讀取預期%s）%s；輸出不含 block 鍵名=%s（cargo test 部分引用 CI，見驗收段）" % (c.show(), "拒絕，D-067" if D067 else "可讀", m.show(), nokey))
 
 def t12():
     bad = '{"permissions": {"allow": ["Read"], "deny": [ }, "env": {"K": "%s"}}' % MARK

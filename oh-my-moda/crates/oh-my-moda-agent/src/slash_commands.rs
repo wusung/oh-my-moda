@@ -7,7 +7,6 @@ use oh_my_moda_config::permission_rules::writable_settings_path;
 use oh_my_moda_config::settings::{inspect_permission_rules, PermissionMode, Settings};
 use oh_my_moda_config::settings::statusline;
 use oh_my_moda_config::output_style::DEFAULT_STYLE;
-use oh_my_moda_config::model_pricing::load_managed;
 use oh_my_moda_config::permission_rules::{self, AddOutcome, RuleList};
 use std::collections::HashMap;
 use std::borrow::Borrow;
@@ -17,9 +16,6 @@ use uuid::Uuid;
 use anyhow::Result;
 use std::sync::{Arc, Mutex};
 use oh_my_moda_model::Model;
-
-use crate::cli_session_store::SessionStore;
-use crate::commands::usage::{build_usage_output, session_stats, usage_credits_output};
 
 pub mod login;
 pub mod logout;
@@ -180,15 +176,12 @@ impl SkillManager {
             "/clear" | "/new" | "/reset" => Ok(Some(CLEAR_SCREEN.to_string())),
             "/code-review" => self.background_reviews.start(&parts, agent.model.clone(), ReviewEnv::from_cwd()).map(Some),
             "/copy" => crate::copy_command::handle_copy_command(parts, agent).await,
-            "/cost" => self.handle_usage(parts, agent).await,
             "/debug" => Ok(Some(oh_my_moda_config::debug::status().trim_end().to_string())), // REQ-016 FR-016-06
             "/review" => self.background_reviews.start(&parts, agent.model.clone(), ReviewEnv::from_cwd()).map(Some),
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
             "/statusline" => self.handle_statusline(parts, agent).await,
-            "/stats" => self.handle_usage(parts, agent).await,
             "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
-            "/usage" => self.handle_usage(parts, agent).await,
             _ => Ok(Some(format!("Unknown command: {}", parts[0]))),
         }
     }
@@ -586,26 +579,6 @@ impl SkillManager {
         Ok(Some(response))
     }
 
-    /// `/usage`、`/cost`、`/stats` — 顯示 session 用量與預估花費（REQ-081）。
-    ///
-    /// 斜線指令在暫存副本上執行，不綁定特定 session；以設定的模型名稱輸出，
-    /// 無 session 歷史時顯示資料不足與 $0.0000。
-    async fn handle_usage(&self, _parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
-        let model = agent.settings.model_name();
-        let mut out = String::new();
-        writeln!(out, "ommd usage").unwrap();
-        writeln!(out, "============").unwrap();
-        writeln!(out).unwrap();
-        writeln!(out, "Session 區塊：資料不足（無可用 session 歷史。）").unwrap();
-        writeln!(out, "  Estimated cost（預估花費）：$0.0000（估算，非帳單依據）").unwrap();
-        writeln!(out, "  模型：{}", model).unwrap();
-        writeln!(out, "  總輸入 tokens：0").unwrap();
-        writeln!(out, "  總輸出 tokens：0").unwrap();
-        writeln!(out).unwrap();
-        writeln!(out, "Prompt cache：no prompt caching reported by the API").unwrap();
-        Ok(Some(out))
-    }
-
     /// `/mcp` — 顯示 MCP 伺服器狀態摘要（REQ-066 / REQ-122）。
     ///
     /// 詳細的伺服器頁面與「Server message」請透過 `ommd mcp get <名稱>` 查看。
@@ -656,11 +629,16 @@ pub struct SlashCommandHandler {
     agent: Arc<Mutex<Agent>>,
     /// 背景審查與完成通知；互動迴圈由此取出並注入主對話。
     pub background_reviews: BackgroundReviews,
-    /// Currently active interactive session (if any); `/usage`/`/cost` read that
-    /// session's local history to show usage.
+    /// Currently active interactive session (if any); the CLI reads it through
+    /// [`Self::session_id`] to show that session's usage.
     session_id: Option<Uuid>,
 }
 impl SlashCommandHandler {
+    /// 目前會話；CLI 的 `/usage`、`/cost`、`/stats` 讀這個會話的歷史（REQ-081）。
+    pub fn session_id(&self) -> Option<Uuid> {
+        self.session_id
+    }
+
     /// Create a new SlashCommandHandler.
     ///
     /// The `model`, `settings`, and `subagent_manager` are required by the CLI
@@ -708,19 +686,6 @@ impl SlashCommandHandler {
                 agent_lock.plan_mode.clone(),
             )
         }; // lock is dropped here
-
-        // REQ-081：互動斜線指令 /usage /cost /usage-credits，共用 ommd usage 的計算，
-        // 不另寫一套；讀取目前會話的本機歷史（self.session_id）。
-        if input == "/cost" || input == "/usage" {
-            let model = settings.model_name();
-            let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
-            let store = SessionStore::with_default_dir();
-            let stats = self.session_id.as_ref().and_then(|id| session_stats(&store, id, &model));
-            return Ok(build_usage_output(stats.as_ref(), &pricing));
-        }
-        if input == "/usage-credits" {
-            return Ok(usage_credits_output(false));
-        }
 
         // Create a temporary agent for handling the command
         let mut temp_agent = Agent::new(model, settings);

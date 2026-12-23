@@ -1,0 +1,32 @@
+//! D-113（REQ-292 FR-292-04）：在送出任何請求、寫出任何 stdout 之前，拒絕未信任專案指定的 endpoint。
+//!
+//! 這裡只負責及早報錯；真正的把關在 `Settings::model_access`，漏掉的入口在請求時仍會被拒絕。
+
+use crate::args::Args;
+use oh_my_moda_config::settings::Settings;
+
+/// 會被拒絕時印出原因並以結束碼 1 結束。
+pub(crate) fn exit_if_blocked(settings: &Settings) {
+    if let Err(blocked) = settings.model_access_or_setup_token() {
+        eprintln!("{blocked}");
+        std::process::exit(1);
+    }
+}
+
+/// 互動模式與 `-p` 啟動時的檢查；不使用模型的模式略過。
+pub(crate) fn check_session_start(args: &Args) {
+    let local_command = args.print && matches!(args.prompt.join(" ").trim(), "/usage" | "/cost" | "/usage-credits");
+    let no_model = args.startup_download || args.from_pr.is_some() || args.ide || args.vscode_insiders;
+    if no_model || local_command {
+        return;
+    }
+    // 警告由之後的正式載入印出，這裡不重複。
+    if let Ok(settings) = Settings::load_with_safe_mode(args.safe_mode) {
+        exit_if_blocked(&settings);
+    }
+}
+
+/// `--remote-control` 伺服器啟動時的檢查；各連線與 `load_with_report(false)` 使用同一份設定。
+pub(crate) fn check_remote_control() {
+    exit_if_blocked(&Settings::load_with_report(false).settings);
+}

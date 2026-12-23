@@ -139,3 +139,5 @@ test goal_rounds_count_as_one_turn ... ok
 - 與 `295991131` 只差 `sa210_turn_status.rs` 一個測試檔；單一 commit、父為 rc.3、工作樹乾淨、保留 cherry picked 行。新斷言涵蓋「評估後可再送出訊息、輸入列可再用、ECHO 恢復」。
 - 測試結果採用 rel-swe 的紀錄，rel-triage 沒有重跑。
 - 分支與 worktree 請保留、不要再 commit：PR 合入後要從這個 commit 套用正式 backport。
+
+**Done：** 本單沒有待辦，也不需要開 PR。`5595c6c62` 的內容已由正式 backport `97ddfaee0` 帶入 v0.10.0-rc.5（`372db8914`，2026-12-23 07:07 部署）；main 端由 PR #653（`365d70e4f`）合入。（rel-triage，2026-12-23 07:20）

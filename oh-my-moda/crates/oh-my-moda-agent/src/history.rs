@@ -56,7 +56,15 @@ pub enum HistoryEntry {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         thinking: Vec<ThinkingBlock>,
     },
-    ToolResult { tool_call_id: String, content: String },
+    ToolResult {
+        tool_call_id: String,
+        content: String,
+        /// FR-172-23：錯誤標記；舊 transcript 沒有此欄位，視為未標記。
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        is_error: bool,
+    },
+    /// 系統代為送出的 user 文字（例：`Skill` 工具載入的內文），不算使用者輸入，也不開新回合。
+    Injected { text: String },
 }
 
 /// Serializable mirror of `oh_my_moda_model::traits::ToolCall`.
@@ -71,7 +79,7 @@ impl HistoryEntry {
     /// Rebuild this entry as a `Generation` for injection into the prompt.
     pub fn to_generation(&self) -> Generation {
         match self {
-            HistoryEntry::User { text } => Generation {
+            HistoryEntry::User { text } | HistoryEntry::Injected { text } => Generation {
                 thinking: Vec::new(), usage: None,
                 text: text.clone(),
                 tool_calls: Vec::new(),
@@ -93,9 +101,9 @@ impl HistoryEntry {
                     })
                     .collect(),
             },
-            HistoryEntry::ToolResult { tool_call_id, content } => Generation {
+            HistoryEntry::ToolResult { tool_call_id, content, is_error } => Generation {
                 thinking: Vec::new(), usage: None,
-                text: format!("\u{0}TOOL_CALL_ID:{}\n{}", tool_call_id, content),
+                text: format!("\u{0}{}:{}\n{}", if *is_error { "TOOL_CALL_ERROR" } else { "TOOL_CALL_ID" }, tool_call_id, content),
                 tool_calls: Vec::new(),
             },
         }
@@ -121,7 +129,7 @@ pub fn thinking_tokens(blocks: &[ThinkingBlock]) -> u64 {
 /// Approximate token footprint of one history entry (content + overhead).
 pub fn entry_tokens(e: &HistoryEntry) -> u64 {
     match e {
-        HistoryEntry::User { text } => estimate_tokens(text) + 4,
+        HistoryEntry::User { text } | HistoryEntry::Injected { text } => estimate_tokens(text) + 4,
         HistoryEntry::Assistant { text, tool_calls, thinking, .. } => {
             let mut t = estimate_tokens(text) + 4 + thinking_tokens(thinking);
             for tc in tool_calls {
@@ -135,6 +143,7 @@ pub fn entry_tokens(e: &HistoryEntry) -> u64 {
         HistoryEntry::ToolResult {
             tool_call_id,
             content,
+            ..
         } => estimate_tokens(tool_call_id) + estimate_tokens(content) + 6,
     }
 }

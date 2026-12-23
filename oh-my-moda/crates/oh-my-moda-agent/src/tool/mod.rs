@@ -1,6 +1,7 @@
 pub mod fs;
 pub mod bash;
 pub mod read;
+pub mod read_fence;
 pub mod sandbox;
 pub mod write;
 pub mod edit;
@@ -10,6 +11,7 @@ pub mod webfetch;
 pub mod mcp;
 pub mod mcp_events;
 pub mod sendmessage;
+pub mod skill;
 pub mod subagent;
 pub mod todo;
 pub mod memory;
@@ -18,6 +20,7 @@ pub mod enter_plan_mode;
 pub mod enter_worktree_tool;
 pub mod exit_plan_mode;
 pub mod exit_worktree_tool;
+pub mod file_access;
 pub mod worktree_access;
 
 pub use fs::FsTool;
@@ -31,6 +34,7 @@ pub use grep::GrepTool;
 pub use webfetch::WebFetchTool;
 pub use mcp::McpSession;
 pub use sendmessage::SendMessageTool;
+pub use skill::SkillTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};
 pub use todo::{TodoContext, TodoWrite};
 pub use agent::AgentTool;
@@ -38,6 +42,8 @@ pub use enter_plan_mode::EnterPlanMode;
 pub use enter_worktree_tool::EnterWorktreeTool;
 pub use exit_plan_mode::ExitPlanMode;
 pub use exit_worktree_tool::ExitWorktreeTool;
+pub use file_access::FileUse;
+pub use oh_my_moda_config::path_rules::{AccessKind, HiddenPaths};
 
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -109,6 +115,14 @@ pub trait Tool: Send + Sync {
     ///
     /// The result of the tool execution, as a JSON value.
     async fn invoke(&self, args: Value) -> anyhow::Result<Value>;
+    /// 這次呼叫存取哪個路徑（D-148）。會碰檔案的工具必須覆寫，權限規則才比對得到。
+    fn file_use(&self, _args: &Value) -> FileUse {
+        FileUse::Undeclared
+    }
+    /// 同 `invoke`，但結果不得含 `hidden` 的檔案，也不得先讀取再過濾。搜尋與列出類工具必須覆寫。
+    async fn invoke_filtered(&self, args: Value, _hidden: &HiddenPaths) -> anyhow::Result<Value> {
+        self.invoke(args).await
+    }
     /// Downcast the tool to a concrete type.
     fn as_any(&self) -> &(dyn Any + 'static);
 

@@ -2,9 +2,9 @@
 **PR:** #643 https://github.com/wusung/oh-my-moda/pull/643
 **分支：** D-141-swe-20262253
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-141-swe-20262253
-**Head：** 734e724c9d01779c0bf0a5832223d69df849b327
+**Head：** 8cb0435bb8291fb3aa7b3a868dc47e0f34abad60
 **標題：** D-141、D-142: sandbox 內層區段須為物件，設定鍵改認 camelCase
-**開立：** task_pr.py 2026-12-23 04:34:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 08:58:19（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 修正兩個 sandbox 設定缺陷：專案設定可用陣列蓋掉使用者的限制（D-141），以及四個設定鍵沒有作用（D-142）。
@@ -13,15 +13,16 @@
 **分支：** D-141-swe-20262253
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-141-swe-20262253
 
-## 本次更新（734e724c9）
+## 本次更新（8cb0435bb）
 
-前一版（fe7c3baad）與 main 衝突，這次併入 main 解決，沒有改變本任務的行為。
+前一版（734e724c9）與 main 衝突，這次併入 main 解決，沒有改變本任務的行為。
 
-- **衝突：** SA-311（#627）與本任務改到 `Settings::from_obj` 開頭的同兩行。兩者都保留，順序是鍵名正規化、`hook_on_failure::drop_invalid`、分段解析，與 `merge_paths` 一致。
-- **測試呼叫：** SA-311 的 `hook_on_failure/tests.rs` 改用 `read_managed` 的新簽名（多一個 `warnings` 參數）。
-- **筆記：** 從 `oh-my-moda/docs/notes/swe/` 移到 `docs/notes/swe/D-141.md`，並補上本輪紀錄。
+- **衝突：** D-174（#668）與本任務都替 `read_managed` 加了一個參數，也都在 `merge_candidates` 讀檔後加前處理。兩者都保留：`read_managed(path, safe_mode, warnings)`，managed 路徑沿用 D-174 傳入的 `managed_file`。
+- **前處理順序：** `guard.strip`、safe mode 移除、棄用鍵警告、鍵名正規化。safe mode 不移除 `sandbox`，所以本任務的檢查在 safe mode 下同樣有效。
+- **測試：** `non_object_sections_fail_closed_in_every_layer` 保留 D-174 加的 safe mode 案例；`hook_on_failure/tests.rs` 改用新簽名。
 
 ```
+8cb0435bb D-141: 併入 main，解 read_managed 與各層前處理和 D-174 的衝突
 734e724c9 D-141: 併入 main，解 settings.rs 與 SA-311 的衝突
 fe7c3baad D-141: sandbox 內層區段須為物件，設定鍵改認 camelCase（含 D-142）
 ```
@@ -47,19 +48,21 @@ fe7c3baad D-141: sandbox 內層區段須為物件，設定鍵改認 camelCase（
 
 ## 驗收條件與測試
 
-以下測試都在 `d141_sandbox_settings.rs`（10 項端到端測試，由設定檔載入並經 `ommd` 執行檔）或 `settings/sandbox/tests.rs`：
+以下測試都在 `d141_sandbox_settings.rs`（端到端測試，由設定檔載入並經 `ommd` 執行檔）或 `settings/sandbox/tests.rs`：
 
 - 三個內層區段的 `[]` 與多元素陣列，在專案、local、使用者、`--settings`、managed 五種層都被擋下，且 stderr 有警告。
 - 四個鍵的兩種寫法都生效；跨層混用時照合併規則生效。
 - `--enable`／`--disable` 結束碼 1，不宣稱成功，檔案不變。
 
-併入 main 後的本機結果：
+併入 main（37a5cd5db）後的本機結果：
 
 - `cargo check --workspace --tests` 通過，module lint 通過。
-- 全 workspace 測試 2310 passed、0 failed、4 ignored。分成 `-p oh-my-moda-cli` 與 `--workspace --exclude oh-my-moda-cli` 兩組執行，都加 `--no-fail-fast`。
+- 全 workspace 測試 2611 passed、0 failed、4 ignored。分成 `-p oh-my-moda-cli` 與 `--workspace --exclude oh-my-moda-cli` 兩組執行，都加 `--no-fail-fast`。
 
 ## 合併注意
 
-與 #640（D-152）改到同一行鍵名正規化（`Settings::from_obj`、`merge_paths`）。後合入的一方解衝突時，兩個 `normalize_keys` 都要保留。
+#640（D-152）與本 PR 在 `settings.rs`、`layer_merge.rs` 仍有衝突；#644（D-113）也改到這兩個檔。後合入的一方解衝突時，兩邊的前處理都要保留。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #643 0c4d67d6ef69e60bac1a34bb7c09a287cd9e07dc（pr_merge.py）

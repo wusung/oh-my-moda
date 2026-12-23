@@ -7,7 +7,6 @@ use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_cli::bottom_bar;
 use oh_my_moda_cli::line_input::{NextLine, stdin_pre_typed};
 use std::io::{self, BufRead};
-
 use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
 mod auto_recap;
@@ -16,6 +15,7 @@ mod bar_input;
 mod goal_command;
 mod goal_loop;
 mod session_switch;
+mod usage_view;
 use auto_recap::{AutoRecap, WatchOutcome};
 use background_review::Wake;
 use session_switch::{Current, Switch};
@@ -103,7 +103,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     }
     agent.set_default_agent_type(args.agent.clone());
-    agent.system_prompt_append = args.append_system_prompt;
+    agent.system_prompt_append = args.append_system_prompt.clone();
     // FR-044-02/03/04: load plugins into the session before entering the loop.
     // REQ-051 / FR-051-02: plugins are disabled in safe mode.
     if !args.safe_mode {
@@ -124,7 +124,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         if let Some(zip) = plugin_zip {
         let path = zip.path().to_string_lossy().into_owned();
         let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
-        match agent.load_plugin_dir(&path) {
+        match agent.load_plugin_from(&path, source) {
             Ok(n) => eprintln!("Loaded {n} plugin(s) from {source}"),
             Err(e) => {
                 eprintln!("Error: --plugin-url {source}: {e}");
@@ -139,7 +139,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
     agent.render_tool_events = true;
-    attach_history(&mut agent, active_session, is_teleport);
+    attach_history(&mut agent, active_session, is_teleport); crate::tools::apply_skill_flags(&mut agent, &args); // REQ-291
     let agent = Arc::new(std::sync::Mutex::new(crate::tools::drop_denied_tools(agent))); // REQ-013：裸名 deny 的工具自模型移除
 
     // Initialize SlashCommandHandler
@@ -280,9 +280,10 @@ fn read_stdin_units(
             return Some(inputs);
         }
     }
-    // REQ-092 FR-092-01/02：失焦後回來且符合條件時顯示自動 recap（顯示後重印提示列）。
-    match auto_recap::watch_idle_focus(recap, active_session, reviews) {
+    // REQ-081：剛顯示 `/usage` 時監看 d／w／r。REQ-092 FR-092-01/02：失焦後回來且符合條件時顯示自動 recap（顯示後重印提示列）。
+    match usage_view::watch(reviews).unwrap_or_else(|| auto_recap::watch_idle_focus(recap, active_session, reviews)) {
         WatchOutcome::Proceed => {}
+        WatchOutcome::Wake => return Some(vec![]),
         WatchOutcome::Recap(line) => {
             println!("\r\x1b[2K{line}");
             return Some(vec![]);
@@ -387,6 +388,7 @@ async fn handle_input_line(
         return commands::autocompact::handle(input, agent);
     }
 
+    if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
     if input.starts_with('/') {
         match slash_handler.handle_command(input).await {
             Ok(output) => println!("{}", output),
@@ -697,11 +699,7 @@ async fn handle_model_command(
         }
         return;
     }
-    let probe = AnthropicModel::new(
-        settings.model_endpoint_or_default(),
-        settings.model_api_key(),
-        current_model.clone(),
-    );
+    let probe = model_access::anthropic(settings, current_model.clone());
     match probe.list_models().await {
         Ok(models) => {
             if requested.is_empty() {

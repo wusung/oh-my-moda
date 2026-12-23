@@ -16,6 +16,7 @@
 //! - D-086：`.mcp.json` 條目上的 `approved`／`rejected` 一律忽略（進版控的檔不得自帶核准）。
 
 use super::config::{load_scope, local_store, McpServerConfig, Scope};
+use oh_my_moda_agent::prompt_text::prompt_text;
 use oh_my_moda_config::denied_mcp::DeniedMcpServers;
 use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
 use oh_my_moda_config::mcpjson_choices::{McpjsonChoices, SettingsVerdict};
@@ -205,9 +206,10 @@ pub(crate) fn merge_flag(mut scoped: McpConfig, flag: McpConfig) -> McpConfig {
 /// 以 stderr 詢問、stdin 讀一行；EOF 或讀取失敗回 None。詢問顯示前輸入的內容不會成為答案（D-149）。
 fn ask_stdin(name: &str, cfg: &McpServerConfig) -> Option<Answer> {
     let target = cfg.command.as_deref().or(cfg.url.as_deref()).unwrap_or("");
+    let server = format!("'{}'（{} {}）", name, target, cfg.args.join(" "));
     let show = || {
         let mut err = std::io::stderr();
-        writeln!(err, "此專案的 .mcp.json 有新的 MCP 伺服器：'{}'（{} {}）", name, target, cfg.args.join(" "))?;
+        writeln!(err, "{}", prompt_text("此專案的 .mcp.json 有新的 MCP 伺服器：", &server))?;
         writeln!(err, "  [y] 使用此伺服器  [a] 使用本專案所有 .mcp.json 伺服器  [N] 不使用")?;
         write!(err, "選擇 [y/a/N]: ")?;
         err.flush()

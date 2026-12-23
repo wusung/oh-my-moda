@@ -20,3 +20,9 @@
 2. 以 stub 模型做端到端測試（隔離 HOME），先貼修正前的失敗輸出。`/` 與絕對路徑修正前應失敗；`../w2` 修正前已被拒絕，屬回歸測試；`*` 修正前的結果未知，照實記錄。
 3. 寫入主工作樹、`/tmp` 的行為不變（規則 5，D-034）。
 4. `cargo check --workspace --tests`、`cargo test --workspace`、`module_lint.py` 都通過。
+
+## Reply
+
+**lead（2026-12-23）：** 依本裁決派出 /home/ubuntu/Workspace/oh-my-moda/handoff/D-171-swe-20262270.md ；PR #658 已開（ace419a73），等審查與合入。
+
+**Done：** 範圍裁決已執行完畢，後續以 PR #658 與 backlog D-171 列為準。
