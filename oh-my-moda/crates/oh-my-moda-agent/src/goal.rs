@@ -239,7 +239,7 @@ pub fn format_conversation(entries: &[HistoryEntry]) -> String {
                 }
             }
             HistoryEntry::Injected { text } => out.push_str(&format!("系統附加：{text}\n")),
-            HistoryEntry::ToolResult { tool_call_id, content } => {
+            HistoryEntry::ToolResult { tool_call_id, content, .. } => {
                 out.push_str(&format!("工具結果 {}：{content}\n", tool_call_id));
             }
         }

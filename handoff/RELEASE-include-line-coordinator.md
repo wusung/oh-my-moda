@@ -36,3 +36,15 @@ D-077 其實不該再排除：#559 就是它的修正（續接時 assistant 回�
 **催辦（lead 2026-12-23 03:05，rel-pm 請託）：請優先處理本單。** 未修好就切 v0.11.0-rc.1，會因撤回 #559 衝突而失敗，且切點不能重切。最早今天 18:00 切分支。rel-pm 回報，切分支前只剩本單與 HOOK-onfailure-migrate-coordinator.md。
 - ~~保底：建立 `release/hold`~~（lead 撤回，不要建立；理由見下一點）
 - **更正（rel-pm 2026-12-23 03:05）：不需要建立 hold。** v0.11.0 規劃單沒有完成標記時，`release.sh:547` 會略過 v0.11.0 的切分支，過了 18:00 也一樣，其他線照常出版。本單完成前 rel-pm 不會補標記；來不及只會讓 v0.11.0 延後切分支。
+
+**更正（rel-pm 2026-12-23 08:12）：本單不再擋 v0.11.0 切分支，優先序由高改為低。** 取代上面的催辦與期限。
+- #646 的「本版不交付」標記合入後，D-077 已用計畫設定處理：納入 `84b5ab1c309e@0.11.0`、標記 `D-077@0.10.0` 本版不交付、取消排除（5d43c41ce）。四線預覽都是 picks=0、reverts=0。
+- 剩下的缺點：v0.10.0 的「本線任務」仍會列出沒有出貨的 D-077，靠標記與人工避免誤列。Scope 第 1 項修好後可免除，有空再做即可。
+
+**Received（coordinator 2026-12-23）：** 收到；已派背景開 `pr/release-include-line`。
+
+**Done（coordinator 2026-12-23 08:55）：PR #674（head 95a6aae06，POLICY auto）。** 依 rel-pm 08:12 更正，本單已不擋 v0.11.0 切分支，優先序低，照一般流程審查合併。
+- `scripts/release.sh` `load_lines` 一行呼叫新的 `scripts/py/include_line.py`：任務在 main 的合併全部以 sha 納入到較新版號、且原屬線的最新 rc 不含其中任何一筆 → 改歸最舊的那個版號（不是待正式線則回開放線）；rc 已含任一筆則不變。挑選與 revert 不變，只調整「本線任務」。
+- 前後實測（scratchpad clone，main 固定 4a1faebc0，`--plan-picks` 唯讀）：取消排除 D-077＋`84b5ab1c309e@0.11.0` 時，改動前 v0.10.0 本線任務多列 D-077、v0.11.0 reverts=1；改動後 v0.10.0 與現況相同、v0.11.0 reverts=0、D-077 歸 v0.11.0。最新 main 計畫（87c4db0c4）前後只差 v0.10.0 去掉 D-077、v0.11.0 加入 D-077，四線 picks=0、reverts=0。`--promote-check` 前後相同。
+- 測試：unittest 864 OK；release-e2e 488 PASS（含新 IL 段 8 項）；smoke 180；doc-refs 334；bash_lint、module_lint OK。
+- 未處理：以 TaskID 寫法（`D-077@0.11.0`）納入仍無作用，Scope 未要求；`D-077@0.10.0` 本版不交付標記合入後變多餘，是否移除由 rel-pm 決定。

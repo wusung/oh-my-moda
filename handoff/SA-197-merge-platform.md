@@ -43,3 +43,5 @@ dd6c4636d SA-197: Redo scratchpad 警告只印一次、拒用符號連結、隨�
 - 驗收腳本 `SA-197.sh` 未執行，由 QA 重驗。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #662 6e1348468ba61a5c133769161417e206fe55e394（pr_merge.py）
