@@ -245,3 +245,26 @@ Date:   Wed Dec 23 19:07:09 2026 +0800
 - 沒有跑 cargo（規則禁止：不跑 cargo、不執行 ommd）。測試未驗收。
 - 沒有執行 ommd。沒有進行端到端測試。
 - git 狀態：已 commit，未 push（試跑不 push）。
+
+## 退回修正 1（OMMD-WATCH，2026-12-23）
+程式碼正確。兩處要補：`docs/usage.md` 已改但沒有提交，Reply 也沒寫；`merge_hooks` 函式結尾多一行空行。
+
+1. Read `/home/ubuntu/Workspace/oh-my-moda-wt/D-177-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings/layer_merge.rs` 第 130～145 行，用 Edit 刪掉 `merge_hooks` 內 `for` 的右大括號與函式右大括號之間的空行。其他不動。
+2. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-177-swe-ommd add docs/usage.md oh-my-moda/crates`，再 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-177-swe-ommd commit -m 'D-177: usage 說明各層 hook 合併與限制（試跑）'`。不 amend、不 push、不跑 cargo、不執行 ommd。
+3. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-177-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-177-swe-ommd show --stat HEAD`（只有 2 個檔）。
+4. 用 Edit 把下一行換成 commit hash 與步驟 3 的原始輸出。
+
+COMMIT=f8c06a0848ef954279e2adc3b29f89e746855184
+
+git show --stat HEAD 原始輸出：
+commit f8c06a0848ef954279e2adc3b29f89e746855184
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 19:27:32 2026 +0800
+
+    D-177: usage 說明各層 hook 合併與限制（試跑）
+
+ docs/usage.md                                                   | 3 ++-
+ oh-my-moda/crates/oh-my-moda-config/src/settings/layer_merge.rs | 1 -
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+全部完成。`merge_hooks` 多餘空行已刪除；`docs/usage.md` 與 `layer_merge.rs` 已提交為 f8c06a084；工作區乾淨（status 無輸出）。測試未跑（試跑規則禁止 cargo/執行 ommd），未 push。
