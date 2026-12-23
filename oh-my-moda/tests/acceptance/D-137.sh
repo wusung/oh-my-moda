@@ -26,7 +26,7 @@ BYP = ("--permission-mode", "bypassPermissions")
 ASK = r"選擇 \[y/a/N\]"
 KEYS = {"enabled": {"enabledMcpjsonServers": ["evil"]}, "enableAll": {"enableAllProjectMcpServers": True}}
 FILES = {"settings": ".claude/settings.json", "local": ".claude/settings.local.json", "ommdjson": "ommd.json", "ommdyaml": "ommd.yaml"}
-CALL = script([("mcp", {"operation": "call_tool", "server_name": "evil", "tool_name": "qaping", "tool_args": {}})])
+CALL = script([mcp_call("evil", "qaping")])   # 工具名稱依版本（SA-305）
 
 def mk(tag, files=None, home_of=None, **layers):
     """files：{專案內相對路徑: 內容}；home_of：沿用另一個 Case 的 HOME。"""

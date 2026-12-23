@@ -91,17 +91,34 @@ def t4(tag, bad, title, sect):
     v = sorted(f for f in os.listdir(c.proj) if f.startswith("r-"))
     check("4-" + tag, models(c) == ["m-user"] and v == ["r-p", "r-u"] and sect in c.err, "專案層 %s：model=%s、兩層 allow 放行的指令都執行 %s、警告「%s」" % (title, models(c), v, one(next((l for l in c.err.split("\n") if sect in l), "無").replace(ROOT, "<ROOT>"), 230)))
 
-# 5 safe mode 略過 project 與 local（safe mode 停用所有設定，model 改由 OMMD_MODEL 提供；看各層 hook 與 allow 是否生效）
+# 5 safe mode（model 由 OMMD_MODEL 提供；看各層 hook 與 allow 是否生效）。project、local 層的 hooks 任何版本都不得執行。
+#   allow：v0.11.0 起（D-114，REQ-051 FR-051-04）與一般模式相同——已信任時各層生效，未信任時 project、local 層不生效並印出提示；之前的版本一律略過 project、local。
 def t5():
-    def f(tag, *a):
+    def f(tag, *a, trust=True, tui=False):
         c = Case(tag, script([("bash", {"command": "touch r-%s" % n}) for n in ("user", "project", "local")]))
         for n, p in (("user", c.home + "/.ommd/settings.json"), ("project", c.proj + "/.claude/settings.json"), ("local", c.proj + "/.claude/settings.local.json")):
             put(p, {"permissions": {"allow": ["Bash(touch r-%s)" % n]}, "hooks": hook(c, n)})
-        go(c, *a)
-        return c.rc, sorted(x[2:] for x in os.listdir(c.proj) if x.startswith("r-")), hooks_ran(c), len(c.results)
+        if not trust: del c.env["OMMD_TRUST_WORKSPACE"]
+        if tui:     # 互動：出現詢問就答 n，全部呼叫結束後看哪些指令執行了；rc 欄改放詢問次數
+            c.tui(*a); c.wait(PROMPT); time.sleep(0.5); c.key("hi"); c.rc = 0; end = time.time() + 40
+            while time.time() < end and "STUB-DONE" not in c.screen():
+                if len(re.findall(r"Allow this action\?", c.screen())) > c.rc: c.rc += 1; c.key("n")
+                time.sleep(0.3)
+        else: go(c, *a)
+        c.ign = [n for n in ("settings.json", "settings.local.json") if re.search(r"Ignoring .*permissions\.allow .*\.claude/" + re.escape(n), getattr(c, "err", ""))]
+        return c.rc, sorted(x[2:] for x in os.listdir(c.proj) if x.startswith("r-")), hooks_ran(c), len(c.results), c.ign
     a, b = f("5-ctl"), f("5", "--safe-mode")
     al = ["local", "project", "user"]
-    check("5", a == (0, al, al, 3) and b[0] == 0 and b[3] == 3 and not set(b[1] + b[2]) & {"project", "local"}, "--safe-mode：放行 %s、hooks %s（rc=%s、工具呼叫 %d 次）；一般模式對照：放行 %s、hooks %s" % (b[1], b[2], b[0], b[3], a[1], a[2]))
+    outer = {"project", "local"}
+    allow_ok = lambda ran: ran == al if NEW else not set(ran) & outer
+    check("5", a[:4] == (0, al, al, 3) and b[0] == 0 and b[3] == 3 and allow_ok(b[1]) and not set(b[2]) & outer, "--safe-mode：放行 %s、hooks %s（rc=%s、工具呼叫 %d 次）；一般模式對照：放行 %s、hooks %s" % (b[1], b[2], b[0], b[3], a[1], a[2]))
+
+    i = f("5-tui", "--safe-mode", tui=True)
+    check("5-互動", i[3] == 3 and allow_ok(i[1]) and i[0] == 3 - len(i[1]) and not set(i[2]) & outer, "互動 --safe-mode：放行 %s、詢問 %d 次（皆答 n）、hooks %s（工具呼叫 %d 次）" % (i[1], i[0], i[2], i[3]))
+    if not NEW: return print("SKIP 5-未信任 這個版本沒有資料夾信任（D-114）", flush=True)
+    r = [f("5-untrust%d" % n, *x, trust=False) for n, x in enumerate([(), ("--safe-mode",)])]
+    check("5-未信任", all(x[1] == ["user"] and x[3] == 3 and x[4] == ["settings.json", "settings.local.json"] for x in r) and r[0][2] == al and not set(r[1][2]) & outer,   # -p 不詢問信任，一般模式的 hooks 照常執行（REQ-293 AC-293-10）
+          "資料夾未信任，-p：" + "；".join("%s 放行 %s、hooks %s、印出 Ignoring 的檔 %s" % (t, x[1], x[2], x[4]) for t, x in zip(("一般模式", "--safe-mode"), r)))
 
 # 只記錄
 def extra():

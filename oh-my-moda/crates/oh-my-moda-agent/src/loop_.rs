@@ -16,6 +16,7 @@ mod mcp_refresh;
 mod merge_args;
 mod pre_tool_hook;
 mod prompt_answer;
+mod protected_paths;
 mod rule_decision;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 use max_turns::LimitSource;
@@ -402,22 +403,15 @@ impl AgenticLoop {
             &cwd,
             rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), &mapped, arg.as_deref(), target),
         );
-        // D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
-        let requires_permission = self.tools.get(tool_name).map(|t| t.requires_permission()).unwrap_or(true);
-        let class = oh_my_moda_config::permission::classify_tool(
-            tool_name,
-            tool_args,
-            &cwd,
-            home.as_deref(),
-            requires_permission,
-        );
+        let class = self.classify(tool_name, tool_args, &cwd, home.as_deref());
         let interactive = std::io::stdin().is_terminal();
         // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
         if let Some(reason) = self.block_denial(tool_name, tool_args) {
             return ToolPermission::Deny(reason);
         }
         // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）。
-        let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &cwd);
+        let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &cwd)
+            && !protected_paths::overrides_scratchpad(mode, &class);
         match oh_my_moda_config::permission::decide(
             mode,
             prompts,

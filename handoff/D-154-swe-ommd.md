@@ -73,3 +73,28 @@ Step 3 自查結果：
 - 新測試 d154_auto_mode_notice.rs：已 import Read、Write、TcpListener、Arc、Mutex、Duration、TempDir 等；無未使用變數（TcpStream 已刪除）；無 `&String` 與 `String` 直接比較；assert! 訊息內大括號均以 `{{}}` 跳脫或改用位置參數；四個測試已逐行推演（HOME/.ommd/settings.json 先建立目錄、子程序皆會結束：互動寫 `/exit\n`、print 端點不可達但不看結束碼、file 執行緒 take(8) 會結束、agent-prompt 不連線）。
 - 交接單沒要求但改的地方：無額外改動；僅改 3 個指定檔（interactive.rs、setup.rs、新增 d154_auto_mode_notice.rs）。
 - 未完成的步驟與原因：無。全部 6 步已完成（試跑，不 push、不開 PR、不改 backlog/changelog）。
+
+## 退回修正 1（OMMD-WATCH，2026-12-23）
+commit eb42ffeca：產品程式碼正確，`cargo check` 通過，不要再改。只改 `/home/ubuntu/Workspace/oh-my-moda-wt/D-154-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/tests/d154_auto_mode_notice.rs`，另開一個 commit，不 amend。
+
+`d154_file_downloads_once_no_notice` 執行時必定失敗，有三個原因：
+1. `env_clear_with` 把 `OMMD_BASE_URL` 固定成 `http://127.0.0.1:1`，假端點的 `port` 只被回傳，沒有傳給 ommd，所以下載失敗、結束碼不是 0。
+2. 請求行先經過 `to_ascii_lowercase()`，再和大寫的 `GET /files/fid/content` 比對，永遠是 0 筆。
+3. `Path::new("out.txt")` 是測試程序自己的目錄，不是 ommd 的工作目錄；而且 `run_file` 返回時 `cwd` 這個 `TempDir` 已被刪除。
+
+修正，順便去掉重複的程式：
+1. 只留一個執行函式 `fn run(default_mode: &str, args: &[&str], base_url: &str) -> (Output, TempDir)`，回傳的 `TempDir` 是工作目錄，讓呼叫端可以檢查檔案。內容：建 `home`、`cwd`、設定檔與環境變數，stdin 用 `Stdio::piped()` 寫入 `/exit\n`（寫入錯誤忽略，因為 `-p` 與 `agent-prompt` 可能不讀 stdin），最後 `wait_with_output()`。**`run` 不自動加 `--interactive`**，由各測試放進 `args`。
+2. `OMMD_BASE_URL` 用 `base_url` 參數。刪除 `OMMD_SETTINGS_FILE` 這個環境變數：設定檔已在 `$HOME/.ommd/settings.json`，再指定一次會被當成另一層設定。
+3. 假端點獨立成 `fn serve_file() -> (String, Arc<Mutex<Vec<String>>>)`，回傳 `http://127.0.0.1:<port>` 與請求紀錄；請求行保留原本的大小寫。
+4. 刪除 `run_interactive`、`run_print`、`run_file`、`assert_end`（沒有使用）與 `env_clear_with`；四個測試都改用 `run`。常數 `const UNREACHABLE: &str = "http://127.0.0.1:1";` 給不需要端點的測試用。
+5. `--file` 測試以 `cwd.path().join("out.txt")` 讀內容；`TempDir` 變數要有名字（例：`cwd`），不能寫成 `_`，否則會立即刪除。其他測試不需要時寫 `_cwd`。
+6. 四個測試的情境與斷言不變。
+
+步驟：改檔（本檔幾乎重寫，可以用 Write）→ 逐行推演 `--file` 測試，寫出：ommd 連到哪個位址、請求行的實際內容、`out.txt` 的完整路徑、讀檔時目錄是否還在 → 跑原 Step 4 的 lint，末行 OK 才 commit → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-154-swe-ommd add oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-154-swe-ommd commit -m "D-154: 修正 --file 測試並合併執行函式（試跑）"` → 用 Edit 把下一行換成推演結果、commit hash、lint 末行、`show --stat HEAD` 輸出。一樣不跑 cargo。
+
+--file 測試逐行推演：serve_file() 綁定 127.0.0.1:0，取實際 port（假設 12345），回傳 http://127.0.0.1:12345 與請求紀錄；run("auto", [..., "--file", "fid:out.txt"], "http://127.0.0.1:12345") 讓 ommd 連到該位址下載檔案；執行緒 accept 連線、讀到 \r\n\r\n、記錄請求行（保留原始大小寫，例如 "GET /files/fid/content HTTP/1.1"）、回 "HTTP/1.1 200 OK\r\n...content-length: 2\r\n...hi"；ommd 將 "hi" 寫入 cwd.path().join("out.txt")，TempDir 變數有名字 cwd 不會立即刪除；stdin 寫入 /exit\n 後子行程結束。請求行保留大小寫，starts_with("GET /files/fid/content") 計為 1 筆；次數 0；結束成功。
+commit: 8faf2df0f
+lint 末行: MODULE-LINT OK 703
+show --stat HEAD:
+ .../oh-my-moda-cli/tests/d154_auto_mode_notice.rs  | 208 ++++++++++-----------
+ 1 file changed, 94 insertions(+), 114 deletions(-)
