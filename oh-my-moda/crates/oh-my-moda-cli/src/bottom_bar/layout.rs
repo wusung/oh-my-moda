@@ -1,7 +1,9 @@
 //! 底部區各列的內容（純函式，不碰終端）。
 
 use super::{divider, queue};
+use crate::dialogue;
 use console::{measure_text_width, strip_ansi_codes, truncate_str};
+use oh_my_moda_ui::theme::{Color, ColorDepth};
 
 /// 對話區至少保留的列數。
 const MIN_CONTENT_ROWS: u16 = 4;
@@ -14,7 +16,7 @@ const QUEUE_WHILE_ASKING: usize = 4;
 #[derive(Debug, Default, Clone)]
 pub(super) struct Content {
     pub progress: String,
-    /// 輸入列提示符（可含 SGR），例如 `❯ `。
+    /// 輸入列提示符，例如 `❯ `；工作中以次要色顯示。
     pub label: String,
     /// 會話名稱（原文），顯示在上分隔線右端。
     pub name: Option<String>,
@@ -27,8 +29,9 @@ pub(super) struct Content {
     pub asking: bool,
     pub status: Vec<String>,
     pub mode: String,
-    /// 由底部區自己畫游標（turn 期間實際游標在對話區）。
+    /// 工作中：由底部區自己畫游標（實際游標在對話區）。
     pub draw_caret: bool,
+    pub depth: ColorDepth,
 }
 
 /// 排好的底部區：由上到下的列，與輸入游標位置（列索引、欄索引，0 起算）。
@@ -45,6 +48,8 @@ pub(super) fn fits((cols, rows): (u16, u16)) -> bool {
 
 pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
     let width = cols as usize;
+    let label = if c.draw_caret { dialogue::paint(Color::Muted, &c.label, c.depth) } else { c.label.clone() };
+    let divider = |name| dialogue::paint(Color::Divider, &divider::top(name, width), c.depth);
     let spare = rows.saturating_sub(BASE_ROWS + MIN_CONTENT_ROWS) as usize;
     let mut status: Vec<String> = c.status.iter().take(1 + spare / 3).map(|s| fit(s, width)).collect();
     if status.is_empty() {
@@ -53,26 +58,26 @@ pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
     let max_input = 1 + spare - (status.len() - 1);
     let (input, caret) = if c.input.is_empty() && !c.queue.is_empty() {
         let indent = measure_text_width(&c.label);
-        let hint = queue::hint(width.saturating_sub(indent + 1), c.draw_caret);
-        (vec![format!("{}{hint}", c.label)], (0, indent as u16))
+        let hint = queue::hint(width.saturating_sub(indent + 1), c.draw_caret, c.depth);
+        (vec![format!("{label}{hint}")], (0, indent as u16))
     } else {
-        input_rows(&c.label, &c.input, width, max_input, c.draw_caret)
+        input_rows(&label, &c.input, width, max_input, c.draw_caret)
     };
     // 排隊區用輸入列與狀態列以外的空間；佇列已滿的提示優先，沒有空間時暫代進度列。
     let mut room = max_input - input.len();
     let mut out = Vec::new();
-    let mut progress = c.progress.as_str();
+    let mut progress = dialogue::progress(&c.progress, c.depth);
     if c.queue_full && room > 0 {
         out.push(fit(queue::FULL, width));
         room -= 1;
     } else if c.queue_full {
-        progress = queue::FULL;
+        progress = queue::FULL.to_string();
     }
-    out.extend(queue::rows(&c.queue, width, if c.asking { room.min(QUEUE_WHILE_ASKING) } else { room }));
-    out.extend([fit(progress, width), divider::top(c.name.as_deref(), width)]);
+    out.extend(queue::rows(&c.queue, width, if c.asking { room.min(QUEUE_WHILE_ASKING) } else { room }, c.depth));
+    out.extend([fit(&progress, width), divider(c.name.as_deref())]);
     let caret = (out.len() as u16 + caret.0, caret.1);
     out.extend(input);
-    out.push(divider::top(None, width));
+    out.push(divider(None));
     out.extend(status);
     out.push(fit(&c.mode, width));
     Layout { rows: out, caret }

@@ -14,7 +14,7 @@ use oh_my_moda_agent::goal::transcript::{self, GoalEvent};
 use oh_my_moda_agent::goal::{self, checkin, errors, stall};
 use oh_my_moda_agent::subagent::SubAgentStatus;
 use oh_my_moda_agent::Agent;
-use oh_my_moda_cli::{bottom_bar, input_queue, render, turn_status};
+use oh_my_moda_cli::{bottom_bar, dialogue, input_queue, render, turn_status};
 use oh_my_moda_cli::turn_interrupt::{self, TurnInterrupted, TurnOutcome};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -125,7 +125,7 @@ async fn settle(agent: &Arc<Mutex<Agent>>, prompts: &[String], result: anyhow::R
         }
         // SA-118：中斷不是失敗：顯示中斷來源，交還控制，不重試也不續行 goal。
         Err(e) if e.is::<TurnInterrupted>() => {
-            println!("{e}");
+            println!("{}", dialogue::interrupted(&e.to_string(), dialogue::depth()));
             Next::Stopped
         }
         Err(e) => {
@@ -199,7 +199,7 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
         TurnOutcome::Completed(Some(msg)) => msg,
         TurnOutcome::Completed(None) => return Next::Done,
         TurnOutcome::Interrupted(source) => {
-            println!("{}", turn_interrupt::describe(&source));
+            println!("{}", dialogue::interrupted(&turn_interrupt::describe(&source), dialogue::depth()));
             return Next::Stopped;
         }
     };

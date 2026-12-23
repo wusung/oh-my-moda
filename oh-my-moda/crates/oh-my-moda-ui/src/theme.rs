@@ -32,10 +32,16 @@ pub enum Color {
     DiffAddedBackground,
     /// 刪除列的底色。
     DiffRemovedBackground,
+    /// 模式列：accept edits。
+    ModeAcceptEdits,
+    /// 模式列：auto。
+    ModeAuto,
+    /// 模式列：plan。
+    ModePlan,
 }
 
 impl Color {
-    pub const ALL: [Color; 12] = [
+    pub const ALL: [Color; 15] = [
         Color::Muted,
         Color::Divider,
         Color::MessageBackground,
@@ -48,6 +54,9 @@ impl Color {
         Color::DiffRemoved,
         Color::DiffAddedBackground,
         Color::DiffRemovedBackground,
+        Color::ModeAcceptEdits,
+        Color::ModeAuto,
+        Color::ModePlan,
     ];
 
     /// （24 位元, 256 色, 16 色的前景 SGR）。16 色沒有底色，訊息文字因此也用預設前景色。
@@ -66,14 +75,18 @@ impl Color {
             Color::DiffRemoved => ((225, 115, 115), 174, Some(31)),
             Color::DiffAddedBackground => ((2, 40, 0), 22, None),
             Color::DiffRemovedBackground => ((61, 1, 0), 52, None),
+            Color::ModeAcceptEdits => ((175, 135, 255), 141, Some(95)),
+            Color::ModeAuto => ((255, 193, 7), 214, Some(93)),
+            Color::ModePlan => ((72, 150, 140), 66, Some(36)),
         }
     }
 }
 
 /// 終端支援的顏色。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ColorDepth {
     /// 不輸出任何樣式。
+    #[default]
     None,
     Ansi16,
     Ansi256,
