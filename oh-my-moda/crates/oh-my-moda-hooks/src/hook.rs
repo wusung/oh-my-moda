@@ -14,17 +14,15 @@
 //! `{"hook_event_name":"PreToolUse","tool_name":...,"tool_input":{...},"session_id":"...","cwd":"..."}`
 //! (`tool_input` uses Claude Code's field names, see `hook/tool_input.rs`).
 //!
-//! Decision protocol (per hook command, in settings order):
-//! - exit 0, stdout without a JSON decision → allow (next hook runs);
-//! - exit 0, stdout containing
-//!   `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"..."}}`
-//!   → deny, the reason is used as the tool_result for the tool_use;
-//! - exit 2 → deny, stderr is the reason;
-//! - failure (any other non-zero exit, spawn failure, timeout, or a JSON
-//!   `permissionDecision` outside `allow|deny|ask|defer`) → non-blocking like
-//!   Claude Code (D-075, REQ-145 FR-145-02): the next hook runs and the failure
-//!   is returned in [`PreToolUseOutcome::failures`] for the caller to display.
-//!   It is never sent to the model, and nothing is printed here.
+//! Every matching hook runs with the model's original input; the decisions are then merged
+//! (D-196, REQ-004 FR-004-08～10). Parsing is in `hook/decision.rs`, merging in `hook/merge.rs`:
+//! - `hookSpecificOutput.permissionDecision` (`allow|deny|ask|defer`) or the top-level
+//!   `decision` (`approve|block`), optionally with `updatedInput`;
+//! - exit 2 → deny, stderr is the reason, stdout is ignored;
+//! - any other non-zero exit → a valid decision still counts, otherwise it is a failure;
+//! - failure (non-zero exit, spawn failure, timeout, or JSON outside the schema) → non-blocking
+//!   like Claude Code (D-075, REQ-145 FR-145-02): returned in [`PreToolUseOutcome::failures`]
+//!   for the caller to display. It is never sent to the model, and nothing is printed here.
 //!   With `"onFailure": "block"` on the hook the failure denies the call instead,
 //!   see `hook/failure.rs` (SA-311). `Stop` and `Interrupt` ignore `onFailure`.
 //!
@@ -46,13 +44,17 @@
 //! Each hook's `timeout` (seconds) overrides the event/type default, see `hook/timeout.rs`.
 //! A timed-out hook is killed with its child processes and its output is discarded.
 
+mod decision;
 mod failure;
+mod merge;
 mod process_tree;
 mod spawn;
 mod timeout;
 pub mod tool_input;
 
-use failure::HookFailure;
+use decision::parse_stdout_json;
+pub use decision::{HookSource, PreToolUseDecision};
+pub(crate) use decision::{invalid_permission_decision, parse_pre_tool_use_deny};
 pub(crate) use failure::timeout_detail;
 pub(crate) use timeout::effective_timeout;
 use oh_my_moda_config::settings::{HookCommand, Settings};
@@ -81,19 +83,16 @@ pub fn claude_tool_name(name: &str) -> String {
     }
 }
 
-/// Decision returned by a `PreToolUse` hook run.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PreToolUseDecision {
-    /// No hook denied the call.
-    Allow,
-    /// A hook denied the call; the string is the human-readable reason.
-    Deny(String),
-}
-
 /// Result of running all matching `PreToolUse` hooks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreToolUseOutcome {
+    /// Merged decision; its reason and `source` come from the same hook.
     pub decision: PreToolUseDecision,
+    pub source: HookSource,
+    /// Replacement for the whole tool input, in Claude Code's field names.
+    pub updated_input: Option<Value>,
+    /// Lines for stderr: denies that Claude Code would not accept, once per hook and session.
+    pub warnings: Vec<String>,
     /// One user-facing notice per failed (non-blocking) hook:
     /// `PreToolUse:<Tool> hook failed`, then the failure detail on the next line.
     pub failures: Vec<String>,
@@ -125,7 +124,9 @@ pub(crate) enum HookOutcome {
     Success { stdout: String },
     /// Exit code 2.
     Exit2 { stderr: String },
-    /// Any other exit code, or spawn failure.
+    /// Any other exit code; `None` when killed by a signal.
+    Exited { code: Option<i32>, stdout: String, stderr: String },
+    /// Spawn failure, or a failed HTTP hook.
     Failed { code: Option<i32>, stderr: String },
     /// Killed after reaching its time limit.
     TimedOut(Duration),
@@ -150,9 +151,8 @@ impl Hooks {
 }
 
     /// Run all `PreToolUse` hooks whose matcher matches `tool_name` (mapped
-    /// through [`claude_tool_name`]). Exit 2, a JSON deny, or a failure of a hook with
-    /// `"onFailure": "block"` blocks; any other hook failure is collected in the
-    /// outcome and the remaining hooks still run.
+    /// through [`claude_tool_name`]) and merge their decisions. No hook is skipped, not
+    /// even after a deny.
     pub async fn run_pre_tool_use(
         &self,
         tool_name: &str,
@@ -173,39 +173,20 @@ impl Hooks {
         if let Some(dir) = scratchpad_dir {
             context["scratchpad_dir"] = json!(dir.to_string_lossy());
         }
-        let mut failures = Vec::new();
+        let (mut verdicts, mut failures, mut warnings) = (Vec::new(), Vec::new(), Vec::new());
         for hook in self.matching_hooks("PreToolUse", &mapped) {
-            let failure = match self.run_handler("PreToolUse", &hook, &context, self.heartbeat_enabled).await {
-                HookOutcome::Success { stdout } => {
-                    if let Some(reason) = parse_pre_tool_use_deny(&stdout) {
-                        let decision = PreToolUseDecision::Deny(reason);
-                        return PreToolUseOutcome { decision, failures, denied_by_failure: false };
-                    }
-                    invalid_permission_decision(&stdout).map(HookFailure::InvalidOutput)
-                }
-                HookOutcome::Exit2 { stderr } => {
-                    let reason = non_empty(stderr)
-                        .unwrap_or_else(|| "denied by PreToolUse hook (exit 2)".to_string());
-                    let decision = PreToolUseDecision::Deny(reason);
-                    return PreToolUseOutcome { decision, failures, denied_by_failure: false };
-                }
-                HookOutcome::Failed { code, stderr } => Some(HookFailure::Failed { code, stderr }),
-                HookOutcome::TimedOut(limit) => Some(HookFailure::TimedOut(limit)),
-            };
-            if let Some(failure) = failure {
-                if let Some(reason) = failure.block_reason(&mapped, &hook) {
-                    oh_my_moda_config::debug::log_with("hooks", || reason.clone());
-                    let decision = PreToolUseDecision::Deny(reason);
-                    return PreToolUseOutcome { decision, failures, denied_by_failure: true };
-                }
-                let detail = failure.detail();
-                oh_my_moda_config::debug::log_with("hooks", || {
-                    format!("PreToolUse:{mapped} hook {:?} failed (non-blocking): {detail}", failure::display_name(&hook))
-                });
-                failures.push(format!("PreToolUse:{mapped} hook failed\n{detail}"));
-            }
+            let outcome = self.run_handler("PreToolUse", &hook, &context, self.heartbeat_enabled).await;
+            let verdict = decision::judge(&mapped, &hook, outcome);
+            oh_my_moda_config::debug::log_with("hooks", || {
+                let name = failure::display_name(&hook);
+                format!("PreToolUse:{mapped} hook {name:?}: {:?}, failure: {:?}", verdict.decision, verdict.failure)
+            });
+            failures.extend(verdict.failure.iter().map(|detail| format!("PreToolUse:{mapped} hook failed\n{detail}")));
+            warnings.extend(verdict.loose.iter().filter_map(|p| decision::loose_warning(session_id, &hook, p)));
+            verdicts.push(verdict);
         }
-        PreToolUseOutcome { decision: PreToolUseDecision::Allow, failures, denied_by_failure: false }
+        let merge::Merged { decision, updated_input, source, by_failure } = merge::merge(verdicts);
+        PreToolUseOutcome { decision, source, updated_input, warnings, failures, denied_by_failure: by_failure }
     }
 
     /// Run all `Stop` hooks. Matcher is not applied to Stop hooks.
@@ -236,7 +217,7 @@ impl Hooks {
                         .unwrap_or_else(|| "blocked by Stop hook (exit 2)".to_string());
                     return StopDecision::Block(reason);
                 }
-                HookOutcome::Failed { code, stderr } => {
+                HookOutcome::Failed { code, stderr } | HookOutcome::Exited { code, stderr, .. } => {
                     eprintln!(
                         "warning: Stop hook failed ({}): {}; ignoring",
                         format_hook_failure(code, &stderr),
@@ -319,55 +300,6 @@ pub(crate) fn format_hook_failure(code: Option<i32>, stderr: &str) -> String {
         Some(c) => format!("hook failed with exit code {c}: {detail}"),
         None => format!("hook failed: {detail}"),
     }
-}
-
-/// Extract the first JSON value from hook stdout: the whole trimmed output if
-/// it parses, otherwise the span from the first `{` to the last `}`.
-fn parse_stdout_json(stdout: &str) -> Option<Value> {
-    let trimmed = stdout.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
-        return Some(v);
-    }
-    let start = trimmed.find('{')?;
-    let end = trimmed.rfind('}')?;
-    if end > start {
-        serde_json::from_str::<Value>(&trimmed[start..=end]).ok()
-    } else {
-        None
-    }
-}
-
-/// `permissionDecision == "deny"` inside `hookSpecificOutput` → reason.
-pub(crate) fn parse_pre_tool_use_deny(stdout: &str) -> Option<String> {
-    let v = parse_stdout_json(stdout)?;
-    let specific = v.get("hookSpecificOutput")?;
-    let decision = specific.get("permissionDecision")?.as_str()?;
-    if !decision.eq_ignore_ascii_case("deny") {
-        return None;
-    }
-    let reason = specific
-        .get("permissionDecisionReason")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "denied by PreToolUse hook".to_string());
-    Some(reason)
-}
-
-/// A `permissionDecision` outside `allow|deny|ask|defer` → failure detail
-/// (FR-145-02: JSON that violates the event schema is a hook failure).
-pub(crate) fn invalid_permission_decision(stdout: &str) -> Option<String> {
-    let v = parse_stdout_json(stdout)?;
-    let decision = v.get("hookSpecificOutput")?.get("permissionDecision")?;
-    let valid = decision.as_str().is_some_and(|d| {
-        ["allow", "deny", "ask", "defer"].iter().any(|k| d.eq_ignore_ascii_case(k))
-    });
-    (!valid).then(|| {
-        format!("invalid hookSpecificOutput.permissionDecision {decision}: expected one of \"allow\"|\"deny\"|\"ask\"|\"defer\"")
-    })
 }
 
 /// Top-level `{"decision":"block","reason":"..."}` → reason.
@@ -458,7 +390,7 @@ pub(crate) async fn run_hook_command(
             match output.status.code() {
                 Some(0) => HookOutcome::Success { stdout },
                 Some(2) => HookOutcome::Exit2 { stderr },
-                code => HookOutcome::Failed { code, stderr },
+                code => HookOutcome::Exited { code, stdout, stderr },
             }
         }
         Ok(Err(e)) => HookOutcome::Failed {
