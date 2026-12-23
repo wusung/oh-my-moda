@@ -2,9 +2,9 @@
 **PR:** #693 https://github.com/wusung/oh-my-moda/pull/693
 **分支：** D-114-swe-20262298
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-114-swe-20262298
-**Head：** 105c9f438fe052dfcd23533d86ebc743a3095b7e
+**Head：** 36301a0d089aeead4da4c6c562d63e2865ef730e
 **標題：** D-114: 互動模式資料夾信任對話框（含 D-127 respawn --all）
-**開立：** task_pr.py 2026-12-23 14:51:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 15:16:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 在還沒信任的資料夾啟動互動模式時，ommd 會先詢問；選 Yes 之前不執行專案的 hook、`statusLine`、git 設定中的程式或 MCP 伺服器，也不呼叫模型。實作 REQ-293（FR-293-01～12、14、16～18）與 D-127（FR-062-06）。
