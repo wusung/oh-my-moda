@@ -3051,8 +3051,8 @@ ommd plugin update repo                               # 重新 clone 並換版�
 
 | 規則 | 適用 |
 |---|---|
-| `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit |
-| `Edit(路徑)` | Write、Edit |
+| `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit。`deny`、`ask` 也適用 Bash 讀取檔案的指令 |
+| `Edit(路徑)` | Write、Edit。`deny`、`ask` 也適用 Bash 寫入檔案的指令 |
 | `Read`、`Edit`、`Write`（只寫工具名） | 該工具。`deny` 的 `Read` 也擋寫入 |
 
 搜尋上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。
@@ -3100,6 +3100,29 @@ v0.11.0 起（尚未出版），規則同時比對要求的路徑，以及連結
 
 啟動目錄、附加目錄或家目錄本身經過連結時，用連結路徑或實際路徑存取，結果相同。
 
+#### Bash 指令（SA-323）
+
+v0.11.0 起（尚未出版），`Read(路徑)`、`Edit(路徑)` 的 `deny` 與 `ask` 也適用 Bash 命令，所有權限模式都一樣，包括 `bypassPermissions`；`allow` 的 `Bash(cat *)` 與 PreToolUse hook 的 `allow` 都不能蓋過；hook 改寫命令時，以改寫後的命令判定。**v0.10.0 以前的版本，Bash 的 `cat`、`>` 等仍可讀寫被 `deny` 的檔案**；使用那些版本時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
+
+| 會檢查 | 指令 |
+|---|---|
+| 讀取 | `awk`、`base64`、`cat`、`cut`、`diff`、`grep`、`head`、`less`、`ls`、`more`、`nl`、`od`、`rg`、`sed`、`sort`、`strings`、`tac`、`tail`、`uniq`、`wc`、`xxd`，`cp`、`ln`、`mv` 的來源，以及 `< 檔案`。`ln -s` 不檢查 |
+| 寫入 | `mkdir`、`rm`、`rmdir`、`sed -i`、`tee`、`touch`，`cp`、`ln`、`mv` 的目的地（`ln -s` 不檢查），`mv` 的來源，以及 `>`、`>>` |
+
+- 用 `&&`、`;`、`|`、子 shell、命令替換組成的命令會逐段檢查；`cd` 之後的相對路徑以新目錄計算；`timeout`、`env`、`sudo` 等包裝後的指令也會檢查。
+- `deny` 的 `Read(路徑)` 也擋寫入，與 Write、Edit 相同。
+- 只寫工具名的 `Read`、`Edit` 不影響 Bash。`allow` 的 `Read(路徑)`、`Edit(路徑)` 不會放行 Bash 命令。
+
+**下列寫法擋不住。** 規則只檢查命令中寫明的路徑，不是隔離機制。需要確實隔離時，請啟用 `sandbox`（見「ommd sandbox 子命令（SA-093 / REQ-073）」一節），或使用作業系統的檔案權限：
+
+- 程式自行開啟檔案，例如 `python3 -c …`、執行腳本、`sh -c "…"`、`eval`、`xargs`、`find -exec`，以及 `awk`、`sed` 腳本內的讀寫。
+- 含萬用字元的路徑，例如 `cat s*.txt`、`cat secrets/*`。
+- 執行前無法得知內容的變數或命令替換，例如 `cat "$FILE"`。
+- 對上層目錄的操作，例如 `grep -r … .`、`cp -r . /tmp/x`、`rm -r` 上層目錄。
+- 上表以外的指令，例如 `truncate`、`dd`、`tar`。
+- 建立符號連結：`ln -sf 其他檔 secret.txt` 會換掉原檔；同一個命令中先建立再存取，例如 `ln -s secret.txt x; cat x`，也擋不住。經由已存在的連結存取會擋下。
+- `cd` 到無法得知的目錄，或連續多個可能失敗的 `cd` 之後的相對路徑。
+
 #### 會出現啟動警告的寫法
 
 | 寫法 | 行為 | 請改用 |
@@ -3120,9 +3143,9 @@ v0.11.0 起（尚未出版），規則同時比對要求的路徑，以及連結
 - **硬連結**：無法得知檔案的其他名稱，因此不處理。
 - **判定後才改動的連結**：ommd 判定之後、開啟檔案之前，其他程式若改動連結，不在保護範圍。
 - **連結目錄的大小寫不同**：`//`、`~/` 規則寫的連結目錄，大小寫與實際不同時（例如目錄是 `dlnk`，規則寫 `Read(//p/DLNK/**)`），仍擋連結路徑，但不擋直接以實際位置存取。請依實際的大小寫撰寫。
-- **Bash 指令**：`cat`、`grep`、`sed`、`>` 等指令不受 `Read(路徑)`、`Edit(路徑)` 限制。請另外限制 Bash 工具，或使用作業系統的檔案權限。
+- **Bash 指令**：只檢查常用的檔案指令與重新導向，擋不住的寫法見「Bash 指令（SA-323）」。v0.10.0 以前的版本完全不檢查。
 
-（對應 D-148 / REQ-298）
+（對應 D-148、SA-321、SA-323 / REQ-298）
 
 ### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
 
