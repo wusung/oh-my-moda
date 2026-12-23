@@ -280,6 +280,7 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
     let mut parsed = Settings::from_obj(obj.clone(), path);
     strip_failed(&mut obj, &parsed.failures);
     parsed.settings.model_origins.record(&obj, &origin);
+    warnings.extend(super::hook_types::unsupported_warnings(path, &parsed.settings.hooks)); // SA-341
     Ok(parsed)
 }
 
@@ -361,6 +362,7 @@ fn merge_candidates(
                 f
             ));
         }
+        warnings.extend(super::hook_types::unsupported_warnings(&path, &parsed.settings.hooks)); // SA-341
         if parsed.fail_closed {
             fail_src = Some(path.display().to_string());
         }

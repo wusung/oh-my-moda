@@ -294,27 +294,6 @@ impl Tree {
     fn run(&self, tool: &str, args: serde_json::Value) -> Option<String> {
         self.with(|ctx| super::block_decision_with_config(cfg(true, true), tool, &args, ctx))
     }
-    fn fs(&self, op: &str, rel: &str) -> Option<String> {
-        self.run("fs", json!({ "operation": op, "path": self.at(rel) }))
-    }
-}
-
-/// FR-172-21：`fs` 與專用工具受同樣限制。
-#[cfg(unix)]
-#[test]
-fn fs_tool_is_fenced() {
-    let t = Tree::new();
-    t.link("out", "proj/link");
-    for (op, path) in [("read", "out/g.txt"), ("read", "proj/link/g.txt"), ("list", "out"), ("list", "proj/link")] {
-        assert!(t.fs(op, path).expect(path).contains("blockReadsOutsideWorkingDirectories"));
-    }
-    for path in ["out/n", "proj/link/n", "proj/.claude/settings.json"] {
-        assert!(t.fs("write", path).expect(path).contains("blockWritesOutsideWorkingDirectories"));
-    }
-    for (op, path) in [("read", "proj/a"), ("list", "proj"), ("write", "proj/a")] {
-        assert_eq!(t.fs(op, path), None, "{op} {path}");
-    }
-    assert_eq!(t.run("fs", json!({ "operation": "list" })), None);
 }
 
 /// FR-172-22：glob 以萬用字元之前的實際目錄判斷，列舉結果逐筆比對。

@@ -44,18 +44,18 @@ fn ac_298_17_relative_allow_stays_in_the_start_directory() {
 }
 
 #[test]
-fn ac_298_18_bare_edit_and_fs() {
+fn ac_298_18_bare_edit() {
     let env = Env::new();
     std::fs::create_dir_all(env.path("<P>/src")).unwrap();
-    let calls = [write("src/a.ts"), fs("write", "src/b.ts")];
+    let calls = [write("src/a.ts")];
     for rule in ["Edit", "Edit(*)"] {
         let run = env.run(json!({"allow": [rule]}), &[], &calls);
         assert!(run.results.iter().all(|(_, e)| *e), "{rule}: {:?}", run.results);
-        assert!(env.get("<P>/src/a.ts").is_none() && env.get("<P>/src/b.ts").is_none());
+        assert!(env.get("<P>/src/a.ts").is_none());
     }
     let run = env.run(json!({"allow": ["Edit(src/**)"]}), &[], &calls);
     assert!(run.results.iter().all(|(_, e)| !e), "{:?}", run.results);
-    assert_eq!(env.get("<P>/src/b.ts").unwrap(), "CHANGED");
+    assert_eq!(env.get("<P>/src/a.ts").unwrap(), "CHANGED");
 }
 
 #[test]

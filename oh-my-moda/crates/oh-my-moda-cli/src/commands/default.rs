@@ -6,6 +6,7 @@ use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
 use serde_json::Value;
 
+mod print_code_review;
 mod print_debug;
 mod print_output_style;
 mod print_permissions;
@@ -205,6 +206,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 },
             })
         };
+        let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, schema: schema.as_ref(), make_result: &make_result };
+        print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, prompt_text, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
@@ -221,9 +224,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                         };
                         println!("{}", make_result(true, subtype, &msg));
                     }
-                    _ => {
-                        eprintln!("ommd: {}", msg);
-                    }
+                    _ => eprintln!("ommd: {}", msg),
                 }
                 let _ = io::stdout().flush();
                 std::process::exit(1);

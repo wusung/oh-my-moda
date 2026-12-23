@@ -6,7 +6,7 @@ use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_agent::model_access;
-use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, EnterPlanMode, ExitPlanMode};
+use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, EnterPlanMode, ExitPlanMode};
 use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
 use oh_my_moda_cli::memory::MemoryCommand;

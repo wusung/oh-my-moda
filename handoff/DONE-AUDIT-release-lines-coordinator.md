@@ -14,3 +14,5 @@
 **Done when:** 1～4 有測試，重跑稽核後上述誤判不再列出；5 清理完或寫明保留原因。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 11:12）：** 已交背景開 `pr/done-audit-release-lines`：Scope 1～4 邏輯放 Python、done-audit.sh 只加呼叫行，每點補測試並實跑比對誤判是否消失。Scope 5 先只列清單（每分支附 `git cherry main` 的 + 數、worktree 未提交改動、是否有行程在用），由我依清單逐一清理或寫保留原因，不由背景直接刪除。

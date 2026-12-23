@@ -106,6 +106,7 @@
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
+- **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）
 - `-p` 會接受 `--append-system-prompt`，但內容不會送給模型，也沒有提示；v0.9.0 起可用（SA-202）
@@ -160,7 +161,7 @@
   - 可用：互動模式的 `/usage`、`/cost` 會顯示會話花費與模型分解，`/usage-credits` 會顯示說明；`ommd usage`、`ommd cost` 會顯示 token 數
   - 不可用：方案用量、MCP 伺服器歸因明細與互動模式的 `/stats`；`ommd usage` 的花費會顯示為 `$0.00`，請不要當成實際花費；`/clear` 後花費不會歸零
 - SA-104: 背景工作階段管理（`ommd stop`、`rm`、`logs`、`attach` 等）：`stop` 顯示已停止時，行程仍在執行並繼續呼叫模型。請不要使用 `--background`；v0.9.0 起可用
-- SA-118: 本版中斷時不會觸發 Interrupt hook，請不要用它做清理或通知；v0.9.0 起已納入，尚待重驗
+- SA-118: 本版中斷時不會觸發 Interrupt hook，請不要用它做清理或通知；v0.9.0 起部分可用，與 Claude Code 的差異見該版已知限制
 - SA-172: 限制存取工作目錄以外的檔案（`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories`）：
   - 可用：以 read、write、edit、grep 直接指定外部路徑時會拒絕，各種權限模式都有效
   - 不可用：經符號連結或 `fs` 工具仍可能存取外部檔案，不能當成隔離手段；預計 v0.11.0 修正
@@ -1188,6 +1189,7 @@
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
+- **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）
 - `-p` 會接受 `--append-system-prompt`，但內容不會送給模型，也沒有提示；v0.9.0 起可用（SA-202）
@@ -1242,7 +1244,7 @@
   - 可用：互動模式的 `/usage`、`/cost` 會顯示會話花費與模型分解，`/usage-credits` 會顯示說明；`ommd usage`、`ommd cost` 會顯示 token 數
   - 不可用：方案用量、MCP 伺服器歸因明細與互動模式的 `/stats`；`ommd usage` 的花費會顯示為 `$0.00`，請不要當成實際花費；`/clear` 後花費不會歸零
 - SA-104: 背景工作階段管理（`ommd stop`、`rm`、`logs`、`attach` 等）：`stop` 顯示已停止時，行程仍在執行並繼續呼叫模型。請不要使用 `--background`；v0.9.0 起可用
-- SA-118: 本版中斷時不會觸發 Interrupt hook，請不要用它做清理或通知；v0.9.0 起已納入，尚待重驗
+- SA-118: 本版中斷時不會觸發 Interrupt hook，請不要用它做清理或通知；v0.9.0 起部分可用，與 Claude Code 的差異見該版已知限制
 - SA-172: 限制存取工作目錄以外的檔案（`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories`）：
   - 可用：以 read、write、edit、grep 直接指定外部路徑時會拒絕，各種權限模式都有效
   - 不可用：經符號連結或 `fs` 工具仍可能存取外部檔案，不能當成隔離手段；預計 v0.11.0 修正
