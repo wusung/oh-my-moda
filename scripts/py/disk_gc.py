@@ -13,6 +13,9 @@ STALE（未合入、閒置 > 24 小時 → 只刪 target/）永遠不會自動�
 2026-12-20 19:xx（磁碟 94%，ommd-sandbox/ 約 51G、269 個一次性沙盒從未清）：target-gc 之後、wt-cleanup 之前加跑
 sandbox_gc.py --apply（閒置 ≥ SANDBOX_KEEP_H〔24；磁碟壓力下 SANDBOX_PRESSURE_KEEP_H 6〕小時、無 pane／行程 cwd、非符號連結、
 非長駐清單的頂層沙盒整個刪除），記 [gc] sandbox removed=<n> freed=<X>G 一行。
+2026-12-23（磁碟 ≥ 95%，約 70 個 ppid＝1 的孤兒 `ommd --interactive` 讓約 30 個 worktree 的 target/ 永遠 KEEP）：wt_target_gc.py 不再把
+「exe 是該 worktree 自己的 target/*/ommd、ppid＝1、無 pane」的行程算使用中（不殺行程）；磁碟 ≥ DISK_ALERT_PCT 時閒置門檻改
+TARGET_ALERT_IDLE_H（預設 0.75 小時）。門檻由 wt_target_gc.py 依當輪磁碟用量自行決定，本檔呼叫方式不變（環境變數原樣傳入）。
 
 觸發（任一成立就依序跑 wt_target_gc.py --apply、sandbox_gc.py --apply、wt-cleanup.sh --apply；分類與刪除範圍由這三支決定，本檔不刪任何東西）：
   (a) 本輪刪了遠端分支（原觸發）；
@@ -145,7 +148,7 @@ def write_alert(ctx, wt, before, after, why, result):
 **Acceptance Criteria:** 用量 < {env_num('DISK_ALERT_PCT', 95):g}%（`df -h {wt}`），處置與理由寫在 Reply 區。
 **Steps:**
 1. Bash：`bash {ctx.root}/scripts/wt-cleanup.sh`（dry-run，唯讀）看 ACTIVE／KEEP 中佔空間的 worktree 與理由。
-2. 依上表裁決：已無人做的任務交 lead 結案（之後 wt-cleanup 會判 MERGED／STALE）；仍有 pane／行程 cwd 或閒置 < TARGET_IDLE_H（2 小時）的大 target/ 與 lead 協調；其他大目錄（sccache、/tmp）自行判斷。
+2. 依上表裁決：已無人做的任務交 lead 結案（之後 wt-cleanup 會判 MERGED／STALE）；仍有 pane／行程 cwd（ppid＝1、無 pane 的孤兒 ommd 不算）或閒置 < 門檻（TARGET_IDLE_H 2 小時；磁碟 ≥ DISK_ALERT_PCT 時 TARGET_ALERT_IDLE_H 0.75 小時）的大 target/ 與 lead 協調；其他大目錄（sccache、/tmp）自行判斷。
 3. 處理後記錄 `df -h` 前後數字於 Reply。
 **Notes:** 本單由推進器自動覆寫；推送由規則 15（work_audit.py）處理。
 

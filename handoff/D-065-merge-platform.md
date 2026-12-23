@@ -30,3 +30,5 @@
 - 未跑 `tests/acceptance/D-065.sh`：本機不得 build 執行檔，待 rc 部署後由 qa 重驗 #2 與子代理訊息。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #631 cce76bffc98f464a9e008c48cb23f172c4bf0a81（pr_merge.py）

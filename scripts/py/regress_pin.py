@@ -19,6 +19,7 @@
     改寫報告首行 `# 驗收回歸 <hash>（<…>；…` 括號內第一段為 `<來源> <固定時版本行>（固定副本 sha256 <前 12 碼>）`。
     結束時再驗來源：sha256 或版本行與固定時不同（或來源不見）→ 首行後插入一行
       `**執行檔中途更換：** …；本輪全程使用開始時固定的副本。`，並在 --log 加 `<時間> [regress] 執行檔中途更換 …`。
+    報告讀寫一律 errors="surrogateescape"：失敗明細含無效 UTF-8 位元組（被切斷的中文字元）時原樣保留（2026-12-23 rc.18 報告曾因此 FAIL）。
     無輸出，exit 0；目錄或報告讀不到 → stderr `REGRESS-PIN FAIL <原因>`，exit 1。
   regress_pin.py clean <目錄>
     只刪名稱為 regress-pin-* 且含 .pin.json 的目錄（regress-acceptance.sh 以 trap EXIT 呼叫）；其餘不動。exit 0。
@@ -145,7 +146,7 @@ def finish(a):
     try:
         st = json.loads((Path(a.dir) / STATE).read_text())
         rep = Path(a.report)
-        lines = rep.read_text().split("\n")
+        lines = rep.read_text(encoding="utf-8", errors="surrogateescape").split("\n")   # 失敗明細可能含被切斷的多位元組字元（REGRESS-verdict-gate 第 3 點）
     except (OSError, ValueError) as e:
         print(f"REGRESS-PIN FAIL {e}", file=sys.stderr)
         return 1
@@ -169,7 +170,7 @@ def finish(a):
                     f.write(f"{time.strftime('%F %T')} [regress] 執行檔中途更換：{note}（報告 {rep.name}）\n")
             except OSError:
                 pass
-    rep.write_text("\n".join(lines))
+    rep.write_text("\n".join(lines), encoding="utf-8", errors="surrogateescape")   # 原始位元組照寫回
     return 0
 
 

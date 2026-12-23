@@ -2,27 +2,28 @@
 **PR:** #613 https://github.com/wusung/oh-my-moda/pull/613
 **分支：** D-124-swe-20262218
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-124-swe-20262218
-**Head：** cba15af59f77779f72d8339313bca4b9567c5e45
+**Head：** 3c822a3f4104479f5ef993fc7c8315d46be90a39
 **標題：** D-124: /clear 開始新對話並保留舊會話，新增 /reset、/new
-**開立：** task_pr.py 2026-12-23 01:37:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 09:40:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID：** D-124
 **分支：** D-124-swe-20262218
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-124-swe-20262218
-**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-124-swe-20262251.md（修正輪；原單 D-124-swe-20262218.md）
+**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-124-swe-20262271.md（第二次修正輪；原單 D-124-swe-20262218.md）
 **Commit（`git log --oneline main..HEAD`）：**
+- 90cd0d6e8 D-124: 併入 main 解衝突，會話切換與回合進度列並存
 - cba15af59 D-124: 併入 main 解衝突，會話切換接上固定底部區
 - 03729fc83 D-124: /clear 開始新對話並保留舊會話，新增 /reset、/new
 
 ## 本次修正與原因
 
-退回原因是與 main 衝突（SA-210 固定底部區先合入）。以 `git merge main` 解決：
+退回原因是再次與 main 衝突：SA-210 第二輪（進度列與完成列）合入後，`goal_loop.rs` 同一位置兩邊各有新增。以 `git merge main` 解決：
 
-- `interactive.rs`：採用 main 的 `repl_bottom_prompt`，會話 ID 與名稱改取目前會話（`current`），切換後提示框顯示新會話的名稱。
-- `statusline.rs`：git 沒有標示的衝突。main 新增的預設狀態列直接讀 `rt.info`，本分支已把它改為 `Mutex`，改為先取鎖。
-- `module-baseline.json`：`interactive_loop` 為 214 行（main 為 225）。
-- 新增測試 `fixed_bar_follows_the_new_conversation`：原有的 PTY 測試終端大小為 0×0，只涵蓋逐行輸出；這項涵蓋固定底部區啟用時的 `/clear` 與 `/resume`。
+- `goal_loop.rs`：本分支的 `set_session` 與 main 的 `Next` 全部保留，邏輯不變。
+- 已檢查 main 新增的狀態是否需要隨會話切換：`turn_status`、`stream_status` 每回合重設；`Agent.mcp` 是 MCP 連線，切換後保留。都不需加進 `Switch::activate`。
+
+前一輪（固定底部區合入後的衝突）：`interactive.rs` 改用 `repl_bottom_prompt` 並取目前會話的 ID 與名稱；`statusline.rs` 讀 `rt.info` 前先取鎖；新增測試 `fixed_bar_follows_the_new_conversation`。
 
 ## 問題
 
@@ -58,12 +59,16 @@
 
 ## 驗證
 
-- `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast`：2195 passed、0 failed、2 ignored。
-- 測試期間 main 又合入 D-117；`git merge-tree` 確認無衝突，合併後的組合未在本機重跑，由 CI 判定。
-- `module_lint.py` OK。clippy 未在本機執行，由 CI 判定。
+- `cargo check --workspace --tests` 通過；`module_lint.py` OK。clippy 未在本機執行，由 CI 判定。
+- `cargo test --workspace --no-fail-fast`（分兩組加 doc test，涵蓋全部測試檔）：2348 passed、1 failed、4 ignored。D-124 的測試全部通過。
+- 失敗的 1 項是 `commands::plugin::install::tests::install_command_exit_one_sets_command_failed`，間歇發生：整個 `ommd` 測試執行檔另外重跑 3 次，1 次同樣失敗、2 次 340 項全過。相關檔案與 main 相同，屬 D-129（mcp 測試切換行程 cwd，`sh` 印出 `getcwd() failed`），未在本單修改。
 
 ## 注意
 
 - 有 active goal 時，`/clear` 會在舊會話檔附加一筆 goal cleared 事件（FR-091-06 既有行為）。
 
+**2026-12-23 更新：** 併入含 #679 的 main，取得測試編譯修正；沒有衝突，沒有改動本任務的程式碼。本機只跑 module_lint，編譯與測試由 CI 判定。
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+併 main 解衝突：`interactive.rs` 兩個模組都保留；`docs/usage.md` 移除已不成立的 d／w／r 與 `/clear` 限制；`module-baseline.json` 取兩邊較小值。

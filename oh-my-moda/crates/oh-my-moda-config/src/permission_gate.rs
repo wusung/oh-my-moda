@@ -1,7 +1,7 @@
 //! REQ-173：權限模式閘門（`disableBypassPermissionsMode` / `disableAutoMode`）。
 //! 閘門鍵的原始值語意與跨層 any-true-wins 評估；閘門發生在 decide() 之前。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use crate::settings::{FallbackParse, PermissionMode, PermissionPrompts, Settings};
 
@@ -93,14 +93,14 @@ pub fn eval_gate(
             GateValue::On => {
                 enabled = true;
                 if source.is_none() {
-                    source = Some(path.display().to_string());
+                    source = Some(absolute_source(path));
                     key = k.map(|s| s.to_string());
                 }
             }
             GateValue::Ambiguous(raw) => {
                 enabled = true;
                 if source.is_none() {
-                    source = Some(path.display().to_string());
+                    source = Some(absolute_source(path));
                     key = k.map(|s| s.to_string());
                 }
                 if !ambiguous_warned {
@@ -163,31 +163,54 @@ pub fn eval_gates(
     (bypass_gate, auto_gate)
 }
 
-/// 將閘門評估結果寫入 settings，並將 FR-173-09 機讀警告加入 warnings。
+/// FR-173-09：來源檔絕對路徑（專案層候選路徑是相對於 cwd 的路徑）。只做字面轉換，不解析 symlink、不碰檔案。
+fn absolute_source(path: &Path) -> String {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()).display().to_string()
+}
+
+/// FR-173-09 機讀警告（不含 `warning: ` 前綴）：要求的 mode／prompts 被閘門擋下時，每個閘門至多一行。
+/// 傳入值須為套用 [`apply_gate`] 之前的要求值；設定檔與 CLI 旗標共用。
+/// `prompts: auto` 受 bypass 閘門約束（FR-173-05(b)），同時要求 BypassPermissions 時只報 mode。
+pub fn gate_warnings(
+    mode: PermissionMode,
+    prompts: PermissionPrompts,
+    bypass_gate: &GateState,
+    auto_gate: &GateState,
+) -> Vec<String> {
+    let line = |g: &GateState, default_key: &str, requested: &str| {
+        format!(
+            "permission-mode-gate key={} source={} requested={requested} fallback=Manual",
+            g.key.as_deref().unwrap_or(default_key),
+            g.source.as_deref().unwrap_or("unknown"),
+        )
+    };
+    let mut out = Vec::new();
+    if bypass_gate.enabled {
+        let requested = if mode == PermissionMode::BypassPermissions {
+            Some("BypassPermissions")
+        } else if prompts == PermissionPrompts::Auto {
+            Some("prompts:auto")
+        } else {
+            None
+        };
+        out.extend(requested.map(|r| line(bypass_gate, "permissions.disableBypassPermissionsMode", r)));
+    }
+    if auto_gate.enabled && mode == PermissionMode::Auto {
+        out.push(line(auto_gate, "disableAutoMode", "Auto"));
+    }
+    out
+}
+
+/// 將閘門評估結果寫入 settings，並將設定檔要求被擋下的 FR-173-09 警告加入 warnings
+/// （由 `warning_lines()` 於啟動 stderr 輸出）。CLI 旗標的要求由 CLI 以 [`gate_warnings`] 補上。
 pub fn apply_gates_to_settings(
     settings: &mut Settings,
     bypass_gate: GateState,
     auto_gate: GateState,
     warnings: &mut Vec<String>,
 ) {
-    // FR-173-09：閘門導致 mode 覆寫時，輸出機讀警告（由 warning_lines() 於啟動 stderr 輸出；單行、無 ANSI、無機密）。
-    if bypass_gate.enabled && settings.permissions.mode == PermissionMode::BypassPermissions {
-        if let Some(src) = &bypass_gate.source {
-            warnings.push(format!(
-                "permission-mode-gate key=permissions.disableBypassPermissionsMode source={} requested=BypassPermissions fallback=Manual",
-                src
-            ));
-        }
-    }
-    if auto_gate.enabled && settings.permissions.mode == PermissionMode::Auto {
-        if let Some(src) = &auto_gate.source {
-            let key = auto_gate.key.as_deref().unwrap_or("disableAutoMode");
-            warnings.push(format!(
-                "permission-mode-gate key={} source={} requested=Auto fallback=Manual",
-                key, src
-            ));
-        }
-    }
+    let p = &settings.permissions;
+    warnings.extend(gate_warnings(p.mode, p.prompts, &bypass_gate, &auto_gate));
     settings.disable_bypass_gate = bypass_gate;
     settings.disable_auto_gate = auto_gate;
 }

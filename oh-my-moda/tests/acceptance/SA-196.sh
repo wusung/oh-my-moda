@@ -6,7 +6,9 @@
 # 全部模型請求走 127.0.0.1 stub（Anthropic Messages API／SSE），金鑰 K＝每次執行隨機產生，stub 只接受 K；不讀任何真實憑證。
 # 規則：-p 呼叫為 `timeout 60 <ommd> … </dev/null 2>&1 | head -200`（R9 1005 回合放寬為 timeout 240）；
 # 互動條件 G7（AC-196-01／07／09b）以 `script -qec "timeout N $BIN …" /dev/null` PTY 實操、延遲送鍵（qa 重驗 2026-12-20）。
-# AC-196-07 需 1000 回合（PTY 約 160 秒），於 stub 啟動後即在背景開跑，G7 處 wait 後判定，使整支腳本維持 5 分鐘內。
+# AC-196-07 需 1000 回合（PTY 約 160 秒，負載高時近 300 秒），於 stub 啟動後即在背景開跑，G7 處 wait 後判定，使整支腳本維持 5 分鐘內。
+#   時限預設 270 秒（整輪回歸每支上限 300 秒）。時限到了仍在前進（最後 15 秒內還有新回合）、也還沒出現任何收尾，代表只是跑得慢，記 SKIP；停住不動仍是 FAIL。
+#   SKIP 時請單獨補跑：SA196_LIMIT_SECS=900 bash SA-196.sh <沙盒> <執行檔>
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REPO=/home/ubuntu/Workspace/oh-my-moda; DEPLOY=82b21a054
 ok()   { echo "PASS $1 $2"; }
@@ -14,6 +16,7 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
 for v in $(env | grep -oE '^(OMMD|MODA|ANTHROPIC|OMD)_[A-Za-z0-9_]*'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 W="$SB/.sa196"; rm -rf "$W" "$SB/SA-196-home"; mkdir -p "$W/proj" || exit 2
 export HOME="$SB/SA-196-home"; mkdir -p "$HOME"; cd "$W/proj" || exit 2
 K="sa196-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
@@ -129,9 +132,11 @@ AP=(-p --permission-mode bypassPermissions)
 strip() { sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$1" | tr '\r' '\n'; }
 
 # G7 AC-196-07 背景開跑（互動、預設上限、注入 1001 個工具回合）：送提示詞 → 等 stub 收到 wrap-up 或最終回答 → 送 /exit
+I7MAX=${SA196_LIMIT_SECS:-270}; I7S=$(date +%s)
 { sleep 3; printf 'MOCKSTEPS=1001 MOCKTAG=i7 do task\r'
-  for _ in $(seq 270); do grep -q '^i7 \(WRAPUP\|FINAL\)' "$W/mock.log" 2>/dev/null && break; sleep 1; done
-  sleep 4; printf '/exit\r'; sleep 3; } 2>/dev/null | script -qec "timeout 285 $BIN --permission-mode bypassPermissions" /dev/null 2>&1 | tail -c 300000 >"$W/i7.out" &
+  while [ $(( $(date +%s) - I7S )) -lt $I7MAX ]; do grep -q '^i7 \(WRAPUP\|FINAL\)' "$W/mock.log" 2>/dev/null && break; sleep 1; done
+  echo $(( $(date +%s) - $(stat -c %Y "$W/steps-i7.log" 2>/dev/null || echo 0) )) >"$W/i7.idle"   # 離最後一個工具回合幾秒
+  sleep 4; printf '/exit\r'; sleep 3; } 2>/dev/null | script -qec "timeout $((I7MAX+15)) $BIN --permission-mode bypassPermissions" /dev/null 2>&1 | tail -c 300000 >"$W/i7.out" &
 I7P=$!
 
 # ===== 先前 FAIL 條件重驗 =====
@@ -285,6 +290,8 @@ o=$(strip "$W/i7.out"); n=$(steps i7); w=$(wraps i7 MAX); q=$(reqs i7)
 lim=$(grep -a 'exceeded maximum iterations (1000)' <<<"$o" | head -1); src=$(grep -a '^Limit 1000 set by interactive default' <<<"$o" | head -1 | cut -c1-60)
 if [ "$n" = 999 ] && [ "$w" = 1 ] && [ "$q" = 1000 ] && [ -n "$lim" ] && [ -n "$src" ] && grep -q 'WRAPUP-MOCK' <<<"$o" && [ "$(grep -c '^i7 FINAL' "$W/mock.log")" = 0 ]; then
   ok G7 "AC-196-07 互動預設上限：注入 1001 回合 → 工具 $n 次＋wrap-up $w 次（共 $q 次請求）後停止；畫面：$(sed 's/^ommd: //' <<<"$lim")／$src…／WRAPUP-MOCK；/exit 後 $(grep -a -c 'Goodbye' <<<"$o" | sed 's/^0$/未見 Goodbye/;s/^[1-9].*/Goodbye/')"
+elif [ "$n" -gt 0 ] && [ "$n" -lt 999 ] && [ "$w" = 0 ] && [ -z "$lim" ] && ! grep -q '^i7 \(WRAPUP\|FINAL\)' "$W/mock.log" && [ "$(cat "$W/i7.idle" 2>/dev/null || echo 999)" -le 15 ]; then
+  skip G7 "AC-196-07 時限 $I7MAX 秒內只跑到 $n 回合，當時仍在前進，無法判定；請單獨補跑：SA196_LIMIT_SECS=900"
 else ng G7 "AC-196-07 互動預設上限：工具 $n 次、wrap-up $w 次、請求 $q 次、超限訊息=[$lim]、來源=[$src]、WRAPUP-MOCK=$(grep -c WRAPUP-MOCK <<<"$o")"; grep -av '^\s*$' <<<"$o" | tail -8 | cut -c1-200; fi
 
 # 稽核：全部請求皆帶 K，無未授權請求

@@ -111,10 +111,19 @@ fn unreadable_layer_fail_closed_others_still_merged() {
 }
 
 #[test]
-fn safe_mode_loads_no_layers() {
-    let r = Settings::load_with_report(true);
-    assert!(r.sources.is_empty(), "safe mode 不得載入 project／local 等任何層");
-    assert!(r.settings.model.name.is_empty());
+fn safe_mode_merges_every_layer_without_customizations() {
+    let (_dir, cands) = layers(&[
+        ("project", "p.json", json!({"permissions": {"allow": ["Read"], "deny": ["WebFetch"]}, "hooks": {"Stop": []}})),
+        ("user", "u.json", json!({"model": "u", "permissions": {"allow": ["Edit"], "deny": ["Bash"]}, "skills": {"paths": ["/s"]}})),
+    ]);
+    let (mut w, mut sources) = (Vec::new(), Vec::new());
+    let (layer, fail) = merge_candidates(cands, true, &mut w, &mut sources);
+    let s = layer.unwrap().2;
+    assert_eq!((sources.len(), fail), (2, None));
+    assert_eq!(s.model.name, "u");
+    assert_eq!((s.permissions.allow, s.permissions.deny), (vec!["Edit".to_string()], vec!["Bash".to_string(), "WebFetch".to_string()]));
+    assert!(s.hooks.hooks.is_empty() && s.skills.paths.is_empty());
+    assert!(w.iter().any(|x| x.contains("safe mode") && x.contains("p.json")), "{w:?}");
 }
 
 /// 合併使用者層 `low`（低）與專案層（高），斷言專案層觸發 fail-closed 並有對應區段的警告。
@@ -167,7 +176,8 @@ fn non_object_sections_fail_closed_in_every_layer() {
     let path = dir.path().join("s.json");
     for section in ["permissions", "sandbox"] {
         std::fs::write(&path, json!({ section: [] }).to_string()).unwrap();
-        for parsed in [read_managed(&path).unwrap(), Settings::from_file(&path).unwrap()] {
+        let managed = |safe_mode| read_managed(&path, safe_mode, &mut Vec::new()).unwrap();
+        for parsed in [managed(false), managed(true), Settings::from_file(&path).unwrap()] {
             assert!(parsed.fail_closed, "{section}");
             assert!(!parsed.settings.layer_keys.has(section), "{section}");
         }
