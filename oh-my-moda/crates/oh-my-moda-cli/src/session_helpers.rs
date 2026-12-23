@@ -86,6 +86,10 @@ pub(crate) fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
 /// 使裸 `/teleport` 能返回啟動時載入的會話（REQ-053 AC-053-01／AC-053-04）。
 pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>, is_teleport: bool) {
     oh_my_moda_agent::tool::output_limit::cleanup::install(); // SA-314：啟動時安裝一次
+    // REQ-189 FR-189-17：換成這個會話的 worktree 狀態；啟動與切換會話都經過這裡。
+    if let Some(warning) = oh_my_moda_agent::tool::worktree_access::state::bind(session) {
+        eprintln!("Warning: {warning}");
+    }
     let Some(id) = session else { return };
     let store = SessionStore::with_default_dir();
     let path = store.messages_path(&id);

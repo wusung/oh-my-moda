@@ -72,7 +72,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - **理由：** `.claude`／`.claude/worktrees` 連結由 repo 內容控制，屬不可信輸入（比照 `.worktreeinclude` FR-189-08 (e) 與資料夾信任）。CC 若較寬鬆（見驗收對照），ommd 仍採較嚴。
 - FR-189-17（worktree 狀態的位置，2026-12-24 新增，任務 D-235）：狀態由 ommd 自己保管，不採信 repo 內的任何檔案。
   - **位置：** `$HOME/.local/state/ommd/worktrees/<會話 id>.json`，與沙箱登記檔（FR-073-23）使用同一個上層目錄，只看 `HOME`，不看 `XDG_STATE_HOME`。目錄 0700、檔案 0600，以暫存檔改名寫入。沙箱內一律唯讀，`allowWrite` 涵蓋時也一樣。
-  - **每個會話一份：** 不同會話不讀取、不覆寫、不刪除彼此的狀態。fork 出的會話不繼承。執行中的會話以行程內的狀態為準，檔案只供 resume 使用；不保存會話時只留在行程內。
+  - **每個會話一份：** 不同會話不讀取、不覆寫、不刪除彼此的狀態；唯一例外是 `/clear`（FR-189-21）。fork 出的會話不繼承。執行中的會話以行程內的狀態為準，檔案只供 resume 使用；不保存會話時只留在行程內。
   - **內容：** 庫的 git common dir、worktree 與原目錄，都是解析後的絕對路徑；另記錄進入方式：ommd 建立（`name`、`--worktree`）或切換到既有的（`path`）。
   - **舊位置：** `.claude/worktrees/.enter_worktree_state.json` 不讀取、不寫入、不搬移、不刪除，存在時只寫 debug log。
   - **檔案不可信時視為沒有狀態：** 是符號連結、擁有者不是目前使用者、格式錯誤，或含相對路徑。
@@ -84,11 +84,17 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - **例外：** 狀態可信，但 worktree 目錄已被刪除，而且目前目錄因此不存在：回到原目錄並清除狀態，不執行移除。否則會話之後的命令都會失敗（實測）。
   - **移除的對象：** 只移除 ommd 為該會話建立的 worktree。以 `path` 進入的，離開時保留並說明路徑（照 CC）。
   - **移除的方式：** git 命令指定在主工作樹執行，不依賴原目錄。移除失敗時回到原本的 worktree 並保留狀態；現行會停在另一個目錄。原目錄已不存在時改回主工作樹，並告知使用者。
-  - **resume 與 `--worktree`（REQ-055）：** 以同一個會話 id 恢復時讀取該會話的狀態，仍可離開。全新的會話不接手先前會話的 worktree。
+  - **resume 與 `--worktree`（REQ-055）：** 以同一個會話 id 恢復時讀取該會話的狀態，仍可離開。全新的會話不接手先前會話的 worktree；`/clear` 產生的新會話除外（FR-189-21）。
 - FR-189-19（寫入隔離與懸空連結，D-235）：寫入目標是連結，或途中有連結時，以連結最終指向的位置判斷，該位置尚不存在也一樣。連結循環、沒有權限等無法解析的情況，一律拒絕。適用 Write、Edit，以及 Bash 命令中現行會檢查的路徑。與 `location.rs` 的解析共用，不得再退回連結本身的路徑。
 - FR-189-20（`path` 必須是登記的 worktree，D-235，照 CC）：`EnterWorktreeTool` 的 `path` 解析後，必須與目前庫的 `git worktree list` 中一筆 linked worktree 完全相同。先做這項檢查，再判斷是否需要核准。
   - 下列一律拒絕，錯誤說明「不是本庫登記的 worktree」：一般目錄、worktree 的子目錄、主工作樹、`.git`、bare 庫、放在 `.claude/worktrees/` 內的另一個 repo。
   - 不得只以 `git rev-parse --is-inside-work-tree` 判斷：它在 bare 庫輸出 `false`，但結束碼仍為 0。
+- FR-189-21（`/clear` 沿用 worktree，2026-12-24 新增，照 CC 2.1.357 實測）：在 worktree 內執行 `/clear`（含別名）後，新會話沿用目前的 worktree 狀態。
+  - **沿用的內容：** 目前目錄、寫入隔離、原目錄與進入方式都不變。適用 `name`、`path`、`--worktree` 三種進入方式。worktree 不因 `/clear` 移除。
+  - **離開：** 新會話可用 `ExitWorktree` 離開。以 `name` 或 `--worktree` 進入的可以移除，以 `path` 進入的仍只能保留（FR-189-18）。
+  - **狀態檔：** 來源是行程內的狀態，不是讀取舊會話的檔案。新會話以自己的 id 另寫一份，之後 `--resume <新會話 id>` 也能離開。舊會話的檔案不變，因此恢復舊會話後仍可離開。
+  - **一方已離開：** 新會話離開並保留 worktree 後，恢復舊會話仍可再離開或移除。新會話已移除 worktree 時，舊會話的狀態驗證不過，依 FR-189-18 處理。
+  - 只適用同一行程中的 `/clear`。另外啟動的新會話仍依 FR-189-18，不接手。
 
 # 非功能需求
 
@@ -139,6 +145,12 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - 在 worktree 內刪除該 worktree 目錄後離開 → `pwd` 為原目錄，沒有執行移除。
 - AC-189-22（FR-189-19）：w1 內放置指向 `w2/new.txt`（不存在）的連結，絕對與相對各一；另放兩層連結與互相指向的循環連結。從 w1 以 Write、Edit，以及 `echo x > <連結的絕對路徑>` 寫入 → 都被拒絕，`w2/new.txt` 不存在。對照：指向 `w1/ok.txt`（不存在）的連結 → 可以寫入。
 - AC-189-23（FR-189-20）：`.claude/worktrees/t` 依序為一般目錄、bare 庫、另一個 repo 的 clone；另測 `w1/sub`、`.git`、主工作樹 → 都拒絕，`pwd` 不變，沒有寫入狀態。對照：w1 → 進入。
+- AC-189-24（FR-189-21，互動模式 PTY）：以 `name` 進入 w1 後執行 `/clear`。
+  - `pwd` 仍是 w1，w1 還在；寫入主工作樹被拒絕。
+  - `ExitWorktreeTool` `keep` → 回到原目錄，w1 還在，之後可以寫入主工作樹。另一次改用 `remove` → 回到原目錄，w1 已移除。
+  - `--worktree` 啟動的會話 → `keep` 結果相同。以 `path` 進入的 → `remove` 不移除該 worktree，離開後它還在。
+  - `/clear` 後結束行程，以新會話的 id `--resume` → 可以離開並移除。
+- AC-189-25（FR-189-21，恢復舊會話，互動模式 PTY）：以 `name` 進入 w1，`/clear` 後 `/resume` 舊會話 → 可以離開並移除。新會話先以 `keep` 離開，再 `/resume` 舊會話 → 仍可移除。新會話先移除 w1，再 `/resume` 舊會話 → 離開時回傳錯誤，`pwd` 是存在的目錄，其他 worktree 不受影響。
 
 # worktree 狀態與驗證：實測（2026-12-24，D-235）
 ommd 為 D-228 分支建置（469f2c1d0），CC 為 2.1.357；都以 `-p`、bypassPermissions、隔離 HOME、本機 stub 執行。
@@ -163,6 +175,23 @@ ommd 為 D-228 分支建置（469f2c1d0），CC 為 2.1.357；都以 `-p`、bypa
 | `path` 為 w1 的子目錄 | **進入成功** | 拒絕，訊息相同 |
 | `path` 為 `.git` | 因在 `.claude/worktrees/` 外而拒絕 | `… is not a registered worktree of …` |
 
+**`/clear` 與 `/resume`（2026-12-24，CC 2.1.357，互動模式 PTY、bypassPermissions）。** 腳本與輸出在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/wt-clear/`（`c.py`、`c2.py`、`S0.txt`～`SB.txt`）。ommd 欄未實測，依 FR-189-17 與 PR #752 為「新會話不能離開」。
+
+| 編號 | 情境 | CC |
+|---|---|---|
+| S1 | `name` 進入 → `/clear` | 目錄仍是 w1，寫入隔離有效，worktree 保留；`keep` 離開成功並回到原目錄 |
+| S2 | 同上，以 `remove` 離開 | 成功，w1 已移除 |
+| S3 | `path` 進入 → `/clear` → `remove` | 拒絕：`This session is not the owner of the worktree…`，仍在該 worktree |
+| S6 | `--worktree` 啟動 → `/clear` → `keep` | 成功，回到啟動目錄 |
+| S8 | `name` 進入 → `/clear` → 再以 `name` 進入另一個 | 拒絕：`Already in a worktree session…` |
+| S9 | `name` 進入 → `/clear` → 結束行程 → `--resume` 新會話 | 自動回到 w1，可以移除 |
+| S4 | `name` 進入 → `/clear` → `/resume` 舊會話 | 目錄是 w1，可以移除 |
+| S5、SB | 新會話以 `keep` 離開 → `/resume` 舊會話 | 自動回到 w1；`keep`、`remove` 都成功 |
+| S7 | 新會話移除 w1 → `/resume` 舊會話 | 提示 worktree 已不存在、綁定已清除；目錄是主工作樹，離開回 `No-op…` |
+| SA | 會話甲沒有進入 worktree → `/clear` → 新會話進入 w1 → `/resume` 甲 | 回到主工作樹，沒有寫入隔離，離開回 `No-op…`；w1 保留 |
+
+S4、S5、SA 中隨 `/resume` 自動切換目錄的部分屬 SA-364。
+
 CC 的會話歸屬記錄在會話紀錄中〔文件：worktrees「Resume a worktree session」〕，不放在 repo。
 
 # 開放問題
@@ -173,6 +202,7 @@ CC 的會話歸屬記錄在會話紀錄中〔文件：worktrees「Resume a workt
 - OQ-4【已決，依 CC 文件】：`.worktreeinclude` 採 `.gitignore` 語法，因此支援註解與空白行。
 - OQ-5【已裁決，PM 2026-12-24，D-235】：採用。以 `path` 進入的 worktree，離開時保留，不再移除。照 CC；行為變更，寫入 changelog。
 - OQ-6【已裁決，PM 2026-12-24，D-235】：採用。全新的會話不能離開先前會話的 worktree，恢復同一會話才可以。照 CC；行為變更，寫入 changelog，並說明升級前進入而未離開的 worktree 要用 `git worktree remove` 自行移除。
+  - 2026-12-24 補充：`/clear` 產生的新會話不屬於「全新的會話」，見 FR-189-21。
 - OQ-7【已裁決，PM 2026-12-24，D-235】：採用例外。worktree 目錄已被刪除時，`ExitWorktree` 回到原目錄，不移除任何內容。
 - OQ-8【已裁決，PM 2026-12-24，D-235】：resume 自動回到 worktree 另立 SA-364。拒絕寫入任何連結不採用：FR-189-19 已處理逃出隔離的問題，全面拒絕會讓以連結管理設定檔的使用者無法編輯。
 
@@ -190,6 +220,7 @@ CC 的會話歸屬記錄在會話紀錄中〔文件：worktrees「Resume a workt
 
 # 變更紀錄
 
+- 2026-12-24：新增 FR-189-21、AC-189-24、25 與 `/clear`、`/resume` 實測表。CC 的 `/clear` 會沿用 worktree，與原 FR-189-17 不同。
 - 2026-12-24：PM 採用 D-235 條文（b3d4550b4）；OQ-5～8 標為已裁決，AC-189-19 補 `--continue` 一例。
 - 2026-12-24：新增 FR-189-17～20、AC-189-17～23、實測表與 OQ-5～8（D-235）。狀態檔移到使用者層，不採信 repo 內的檔案。修訂 FR-189-16 情況 D、狀態檔款與 AC-189-16 中與狀態檔位置有關的敘述。
 - 2026-12-07：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（EnterWorktree／ExitWorktree 工具節）與 worktrees 頁面（2026-12-05 讀取）。ommd 現況：無 EnterWorktree／ExitWorktree 工具實作、無相關 token、無 worktree 建立或清理功能、無 `.claude/worktrees/` 慣例、無 worktree.baseRef、.worktreeinclude、blockWritesOutsideWorkingDirectories 設定。
