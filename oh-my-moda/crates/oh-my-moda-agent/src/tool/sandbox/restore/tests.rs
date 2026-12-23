@@ -67,3 +67,25 @@ fn nothing_is_touched_through_a_moved_parent() {
     }
     assert_eq!(read_link(base.join("other/x")).unwrap(), Path::new("mine"));
 }
+
+/// 讀不到連結或上層時回錯誤，不當成沒有東西可還原；權限恢復後照常還原。
+#[test]
+fn unreadable_places_are_errors_until_they_can_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_temp, link, keep) = dirs();
+    let outer = link.with_file_name("outer");
+    std::fs::create_dir_all(outer.join("inner")).unwrap();
+    let mode = |mode| std::fs::set_permissions(&outer, std::fs::Permissions::from_mode(mode)).unwrap();
+    for link in [outer.join("x"), outer.join("inner/x")] {
+        for target in [None, Some(Path::new("t"))] {
+            symlink("evil", &link).unwrap();
+            mode(0o000);
+            let result = restore(&link, target, &keep);
+            mode(0o755);
+            assert_eq!(result.unwrap_err().kind(), ErrorKind::PermissionDenied, "{link:?} {target:?}");
+            assert!(restore(&link, target, &keep).unwrap().is_some());
+            assert_eq!(read_link(&link).ok().as_deref(), target);
+            let _ = remove_file(&link);
+        }
+    }
+}

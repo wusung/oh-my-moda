@@ -41,18 +41,44 @@ pub struct Walk {
     pub registered: bool,
 }
 
+/// [`walk`] 無法得出實際路徑的原因。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unresolved {
+    /// 連結超過上限（含迴圈）。
+    TooManyLinks,
+    /// 這個位置讀不到，不知道是不是連結。
+    Unreadable(PathBuf, ErrorKind),
+    /// 這個位置登記為不得是連結，現在卻是。
+    Forbidden(PathBuf),
+}
+
+impl std::fmt::Display for Unresolved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooManyLinks => write!(f, "符號連結迴圈，或連結層數過多"),
+            Self::Unreadable(path, kind) => write!(f, "無法讀取 {}：{kind}", path.display()),
+            Self::Forbidden(path) => write!(f, "{} 是沙箱命令換上的符號連結，該命令仍在執行或連結尚未還原", path.display()),
+        }
+    }
+}
+
+/// `error` 代表該位置確定沒有東西；其他錯誤（例如沒有權限）不能當成不存在。
+pub fn is_absent(error: &std::io::Error) -> bool {
+    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+}
+
 /// 解析 `path`（相對路徑接在 `cwd` 後）為不含連結與 `..` 的絕對路徑。
 /// 連結超過上限（含迴圈）或元件無法讀取時回 `None`；呼叫端必須視為不安全。
 pub fn resolve_path(path: &Path, cwd: &Path) -> Option<PathBuf> {
-    walk(path, cwd, &BTreeMap::new()).map(|walk| walk.path)
+    walk(path, cwd, &BTreeMap::new()).ok().map(|walk| walk.path)
 }
 
 /// 同 [`resolve_path`]，另回傳途中的連結。位於 `expected` 的連結用其中的目標，不看現在的內容；
-/// 目標為 `None` 的位置不得是連結，是的話回 `None`。
-pub fn walk(path: &Path, cwd: &Path, expected: &BTreeMap<PathBuf, Option<PathBuf>>) -> Option<Walk> {
+/// 目標為 `None` 的位置不得是連結，是的話回 [`Unresolved::Forbidden`]。
+pub fn walk(path: &Path, cwd: &Path, expected: &BTreeMap<PathBuf, Option<PathBuf>>) -> Result<Walk, Unresolved> {
     let mut abs = cwd.join(path);
     if !abs.is_absolute() {
-        abs = std::env::current_dir().ok()?.join(abs);
+        abs = std::env::current_dir().map_err(|e| Unresolved::Unreadable(PathBuf::from("."), e.kind()))?.join(abs);
     }
     let mut pending = Vec::new();
     push_steps(&mut pending, &abs);
@@ -75,22 +101,23 @@ pub fn walk(path: &Path, cwd: &Path, expected: &BTreeMap<PathBuf, Option<PathBuf
         out.push(name);
         let known = expected.get(&out);
         registered |= known.is_some();
+        let unreadable = |e: std::io::Error| Unresolved::Unreadable(out.clone(), e.kind());
         let target = match (known, std::fs::symlink_metadata(&out)) {
             (Some(Some(target)), _) => target.clone(),
-            (Some(None), Ok(meta)) if meta.file_type().is_symlink() => return None,
-            (_, Ok(meta)) if meta.file_type().is_symlink() => std::fs::read_link(&out).ok()?,
+            (Some(None), Ok(meta)) if meta.file_type().is_symlink() => return Err(Unresolved::Forbidden(out)),
+            (_, Ok(meta)) if meta.file_type().is_symlink() => std::fs::read_link(&out).map_err(unreadable)?,
             (_, Ok(_)) => continue,
-            (_, Err(e)) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) || too_long => continue,
-            (_, Err(_)) => return None,
+            (_, Err(e)) if is_absent(&e) || too_long => continue,
+            (_, Err(e)) => return Err(unreadable(e)),
         };
         if links.len() == MAX_LINKS {
-            return None;
+            return Err(Unresolved::TooManyLinks);
         }
         links.push((out.clone(), target.clone()));
         out.pop();
         push_steps(&mut pending, &target);
     }
-    Some(Walk { path: out, links, registered })
+    Ok(Walk { path: out, links, registered })
 }
 
 #[cfg(all(test, unix))]

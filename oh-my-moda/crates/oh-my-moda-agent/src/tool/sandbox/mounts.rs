@@ -5,6 +5,7 @@
 
 use super::placeholder::Placeholder;
 use super::policy::Policy;
+use oh_my_moda_config::permission::resolve::is_absent;
 use std::ffi::OsString;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -57,9 +58,10 @@ impl Mounts {
         for (link, target) in &policy.links {
             mounts.watch(link, Some(target));
         }
-        // 沒有掛載的位置（不存在，或是一般檔案）可以換成連結。
+        // 沒有掛載的位置（不存在，或是一般檔案）可以換成連結。其他命令登記的位置也要登記：
+        // 它們沒有掛載該處，刪除目錄後，本命令的掛載會失效而能換上連結。
         for path in policy.roots.iter().flat_map(|root| root.ancestors()) {
-            if !mounts.applied.iter().any(|(applied, _)| applied == path) {
+            if policy.shared.iter().any(|p| p == path) || !mounts.applied.iter().any(|(applied, _)| applied == path) {
                 mounts.watch(path, None);
             }
         }
@@ -102,7 +104,10 @@ impl Mounts {
             Kind::Visible => self.push(&["--ro-bind"], &[&path, &path]),
             Kind::ReadOnly if self.is_writable(&path) => return self.read_only(path),
             Kind::Hidden if self.covering(&path) != Some(Kind::Hidden) => {
-                let Ok(meta) = path.symlink_metadata() else { return Ok(()) }; // 沒有內容可遮
+                let meta = match path.symlink_metadata() {
+                    Err(e) if is_absent(&e) || e.kind() == ErrorKind::InvalidFilename => return Ok(()), // 沒有內容可遮
+                    other => other?,
+                };
                 if meta.is_dir() {
                     self.push(&["--tmpfs"], &[&path]);
                     self.hidden_dirs.push(path.clone());

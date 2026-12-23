@@ -10,7 +10,7 @@ use super::session::Session;
 use crate::tool::bash::Finished;
 use anyhow::Context as _;
 use oh_my_moda_config::link_registry::{self, Expected};
-use oh_my_moda_config::permission::resolve::{resolve_path, walk};
+use oh_my_moda_config::permission::resolve::walk;
 use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
 use std::io::{ErrorKind, PipeReader, PipeWriter, Read};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -115,6 +115,8 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
 struct Links {
     /// 登記目錄的實際位置。
     dir: Option<PathBuf>,
+    /// 通往登記目錄途中的連結。
+    dir_links: Vec<(PathBuf, PathBuf)>,
     expected: Expected,
     /// 持有鎖，從解析路徑到寫入登記都不能有別的會話插入。無法寫入時為原因：
     /// 沒有連結要登記的命令仍可執行。
@@ -126,7 +128,7 @@ impl Links {
     fn open() -> anyhow::Result<Self> {
         let Ok(dir) = registry::dir() else {
             let missing = std::io::Error::other("找不到家目錄");
-            return Ok(Self { dir: None, expected: Expected::default(), registry: Err(missing) });
+            return Ok(Self { dir: None, dir_links: Vec::new(), expected: Expected::default(), registry: Err(missing) });
         };
         let opened = Registry::open(&dir).and_then(|mut registry| {
             registry::report(&registry.recover(Duration::ZERO)?);
@@ -138,14 +140,15 @@ impl Links {
             Err(e) if unwritable(e) => Expected::new(&link_registry::load(&dir)?),
             Err(e) => anyhow::bail!("無法登記符號連結，命令未執行：{e}"),
         };
-        Ok(Self { dir: resolve_path(&dir, Path::new("/")), expected, registry: opened })
+        let real = walk(&dir, Path::new("/"), &Default::default());
+        let real = real.map_err(|e| anyhow::anyhow!("無法保護符號連結的登記，命令未執行：{e}"))?;
+        Ok(Self { dir: Some(real.path), dir_links: real.links, expected, registry: opened })
     }
 
     /// 登記命令能改寫的連結，回傳命令 id；沒有這種連結時不寫入。
     fn register(&mut self, mounts: &Mounts) -> anyhow::Result<Option<String>> {
         // 命令若能改寫通往登記目錄的連結，其他會話就讀不到登記。
-        let dir = registry::dir().ok().and_then(|dir| walk(&dir, Path::new("/"), &Default::default()));
-        if let Some((link, _)) = dir.iter().flat_map(|walk| &walk.links).find(|(link, _)| mounts.is_writable(link)) {
+        if let Some((link, _)) = self.dir_links.iter().find(|(link, _)| mounts.is_writable(link)) {
             anyhow::bail!("無法保護符號連結的登記，命令未執行：沙箱內可以改寫 {}", link.display());
         }
         if mounts.links.is_empty() {
@@ -237,9 +240,16 @@ fn is_write_denied(text: &str) -> bool {
 /// 沙箱的 1 號行程結束時，核心已終止並回收其中所有行程。逾時回 `false`。
 fn wait_for_exit(mut info: PipeReader) -> bool {
     let mut buf = [0u8; 1024];
-    let len = info.read(&mut buf).unwrap_or(0);
+    let len = loop {
+        match info.read(&mut buf) {
+            Ok(0) => return true, // bwrap 在建立沙箱前就失敗
+            Ok(len) => break len,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(_) => return false,
+        }
+    };
     let pid = serde_json::from_slice::<serde_json::Value>(&buf[..len]).ok().and_then(|v| v["child-pid"].as_i64());
-    let Some(pid) = pid else { return true }; // bwrap 在建立沙箱前就失敗
+    let Some(pid) = pid else { return false };
     // SAFETY: pidfd_open 只讀取 pid；成功時回傳新的 fd，由 OwnedFd 接手。
     let pidfd = unsafe {
         match libc::syscall(libc::SYS_pidfd_open, pid, 0) {

@@ -78,7 +78,7 @@ fn registered_targets_replace_whatever_is_there_now() {
 
     assert_eq!(expected.walk(Path::new("never/x"), &base).unwrap().path, base.join("never/x"));
     symlink("evil", base.join("never")).unwrap();
-    assert_eq!(expected.walk(Path::new("never/x"), &base), None);
+    assert_eq!(expected.walk(Path::new("never/x"), &base), Err(Unresolved::Forbidden(base.join("never"))));
     assert_eq!(Expected::default().walk(Path::new("never/x"), &base).unwrap().path, base.join("evil/x"));
 }
 

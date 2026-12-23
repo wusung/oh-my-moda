@@ -43,7 +43,7 @@ impl Session {
                 continue;
             }
             let replaceable = |link: &PathBuf| state.writable.values().flatten().any(|root| link.starts_with(root));
-            let found = links.walk(path, cwd).filter(|w| w.path.exists() && (trusted || !w.links.iter().any(|(link, _)| replaceable(link))));
+            let found = links.walk(path, cwd).ok().filter(|w| w.path.exists() && (trusted || !w.links.iter().any(|(link, _)| replaceable(link))));
             state.writable.insert(path.clone(), found.map(|w| w.path));
         }
         // 固定的位置若被刪除或換成連結就不掛載，否則會跟到連結的目標。

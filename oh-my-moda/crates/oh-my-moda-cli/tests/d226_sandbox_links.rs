@@ -429,3 +429,106 @@ fn untouched_links_keep_working() {
     assert_eq!(target(&env, "work/mid.json"), Path::new("real.json"));
     assert!(!registry(&env).exists() && !run.stderr.contains("還原"), "{}", run.stderr);
 }
+
+fn chmod(env: &Env, path: &str, mode: u32) {
+    std::fs::set_permissions(env.at(path), std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// 可寫範圍的路徑無法讀取時不執行命令：否則命令能恢復權限，再換上沒有登記的連結。
+#[test]
+fn unreadable_writable_paths_stop_the_command() {
+    require_sandbox!("unreadable_writable_paths_stop_the_command");
+    let by_settings = env(json!({"allowWrite": ["a/b"]}));
+    let additional = env(json!({}));
+    let dirs = json!({"allow": ["Bash"], "additionalDirectories": [additional.at("work/a/b")]});
+    for env in [by_settings, additional.setting("permissions", dirs)] {
+        std::fs::create_dir_all(env.at("work/a/b")).unwrap();
+        let swap = "chmod 755 a; mv a old; mkdir a; ln -s \"$HOME/secret\" a/b";
+        let run = session(&env, &["chmod 000 a", swap]);
+        chmod(&env, "work/a", 0o755);
+        session(&env, &["touch \"$HOME/secret/pwn\""]);
+        assert_eq!(tree(&env.at("home/secret")), Vec::<String>::new());
+        assert_ok(&run, 0);
+        let (text, is_error) = run.result(1);
+        assert!(is_error && text.contains("work/a") && text.contains("命令未執行"), "{text}");
+        assert_ok(&session(&env, &["touch a/b/ok"]), 0);
+    }
+}
+
+/// 兩個命令同時執行：前一個命令放上的連結，不能在它結束後由後一個命令留下。
+#[test]
+fn a_second_command_cannot_leave_a_forbidden_link() {
+    require_sandbox!("a_second_command_cannot_leave_a_forbidden_link");
+    // 命令一：放上連結；或建立目錄（命令二只能固定它），結束時刪除，讓命令二的掛載失效。
+    for first in ["ln -s \"$HOME/secret\" build", "trap 'rm -rf build' EXIT; mkdir build"] {
+        let env = env(json!({"allowWrite": ["build"]}));
+        let one = hold(&env, first);
+        let line = "touch second; while [ ! -e last ]; do sleep 0.02; done; rm -rf build; ln -s \"$HOME/secret\" build";
+        let line = script(&env, "second", line);
+        let mut two = env.spawn(&["-p", "go"], move |turn, _| (turn == 0).then(|| bash(&line)));
+        wait_for("命令二開始或被拒絕", || (env.at("work/second").exists() || two.stdout().contains("DONE")).then_some(()));
+        if first.starts_with("ln") {
+            let (text, is_error) = session(&env, &["touch refused"]).result(0);
+            assert!(!is_error || text.contains("work/build"), "{text}");
+        }
+        finish(&env, one);
+        std::fs::write(env.at("work/last"), "").unwrap();
+        assert!(two.wait().success());
+        session(&env, &["touch \"$HOME/secret/pwn\""]);
+        assert_eq!(tree(&env.at("home/secret")), Vec::<String>::new(), "{first}");
+        assert!(!env.at("work/build").is_symlink() && !registry(&env).exists(), "{first}");
+    }
+}
+
+/// 還原時讀不到連結或它的上層：登記保留並說明；權限恢復後，由下一個會話或下一個命令還原。
+#[test]
+fn links_behind_unreadable_directories_are_restored_later() {
+    require_sandbox!("links_behind_unreadable_directories_are_restored_later");
+    for (path, parent) in [("a/b", "a"), ("a/b/c", "a/b")] {
+        let env = env(json!({"allowWrite": [path]}));
+        let swap = format!("mkdir -p {parent}; ln -s \"$HOME/secret\" {path}; chmod 000 a");
+        let run = session(&env, &[&swap]);
+        let kept = registry(&env).exists();
+        chmod(&env, "work/a", 0o755);
+        assert!(kept, "{path}：登記應保留");
+        assert!(run.stderr.contains(&format!("work/{path}")), "{path}：{}", run.stderr);
+        let run = session(&env, &["touch \"$HOME/secret/pwn\""]);
+        assert!(run.result(0).1, "{path}");
+        assert!(!env.at("work").join(path).is_symlink() && !registry(&env).exists(), "{path}");
+
+        // 同一個會話的下一個命令。
+        std::fs::remove_dir_all(env.at("work/a")).unwrap();
+        let (first, a) = (script(&env, "first", &swap), env.at("work/a"));
+        let run = env.print_with(&[], move |turn, _| match turn {
+            0 => Some(bash(&first)),
+            1 => {
+                std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o755)).unwrap();
+                Some(bash("touch \"$HOME/secret/pwn\"; touch a/ok"))
+            }
+            _ => None,
+        });
+        assert_ok(&run, 1);
+        assert_eq!(tree(&env.at("home/secret")), Vec::<String>::new(), "{path}");
+        assert!(!env.at("work").join(path).is_symlink() && !registry(&env).exists(), "{path}");
+    }
+}
+
+/// `allowWrite` 涵蓋家目錄時，命令不能以改權限讓其他會話讀不到登記。
+#[test]
+fn the_registry_cannot_be_made_unreachable() {
+    require_sandbox!("the_registry_cannot_be_made_unreachable");
+    let env = env(json!({"allowWrite": ["~"]}));
+    prepare_layout(&env, 0);
+    let evil = hook(&env, "PWNED");
+    let swap = format!("printf %s '{evil}' > evil.json; ln -sfn evil.json ommd.json; chmod 000 \"$HOME/.local\"");
+    let first = hold(&env, &swap);
+    let run = session(&env, &["echo hi"]);
+    chmod(&env, "home/.local", 0o755);
+    assert!(!ran(&env, "PWNED"), "會話二執行了換上的 hook");
+    assert_ok(&run, 0);
+    finish(&env, first);
+    assert_ok(&session(&env, &[&swap]), 0);
+    let link = target(&env, "work/ommd.json");
+    chmod(&env, "home/.local", 0o755);
+    assert_eq!(link, Path::new("real.json"));
+}

@@ -1,6 +1,6 @@
 //! 把被命令換掉的符號連結還原（FR-073-22）。
 
-use oh_my_moda_config::permission::resolve::resolve_path;
+use oh_my_moda_config::permission::resolve::{is_absent, walk, Unresolved};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -16,31 +16,52 @@ pub(super) struct Restored {
 /// 確認 `link` 指向 `target`，不同就還原；`target` 為 `None` 時移除連結。換上的內容移到 `keep`。
 ///
 /// 呼叫端要先處理上層：上層若已不在原處（例如專案被刪除或搬走），就沒有東西可還原。
+/// 讀不到上層或連結時回錯誤，不當成沒有連結：權限恢復後，留下的連結會被下一個會話採用。
 pub(super) fn restore(link: &Path, target: Option<&Path>, keep: &Path) -> io::Result<Option<Restored>> {
-    let Some(parent) = link.parent().filter(|p| p.is_dir() && resolve_path(p, Path::new("/")).as_deref() == Some(p)) else {
+    let Some(parent) = link.parent() else { return Ok(None) };
+    if !in_place(parent)? {
         return Ok(None);
+    }
+    let now = match std::fs::read_link(link) {
+        Ok(now) => Some(now),
+        // `InvalidInput`：存在，但不是連結。
+        Err(e) if is_absent(&e) || e.kind() == ErrorKind::InvalidInput => None,
+        Err(e) => return Err(e),
     };
-    let now = std::fs::read_link(link);
     let restored = |moved| Ok(Some(Restored { link: link.to_path_buf(), moved }));
     match (target, now) {
-        (None, Ok(_)) => {
+        (None, Some(_)) => {
             std::fs::remove_file(link)?;
             restored(None)
         }
-        (None, Err(_)) => Ok(None),
-        (Some(target), Ok(now)) if now == target => Ok(None),
-        (Some(target), Ok(_)) => {
+        (None, None) => Ok(None),
+        (Some(target), Some(now)) if now == target => Ok(None),
+        (Some(target), Some(_)) => {
             // 直接蓋過，途中不會有連結不存在的時候。
             let temp = parent.join(format!(".ommd-sandbox-{}", uuid::Uuid::new_v4()));
             symlink(target, &temp)?;
             std::fs::rename(&temp, link).inspect_err(|_| drop(std::fs::remove_file(&temp)))?;
             restored(None)
         }
-        (Some(target), Err(_)) => {
+        (Some(target), None) => {
             let moved = set_aside(link, keep)?;
             symlink(target, link)?;
             restored(moved)
         }
+    }
+}
+
+/// `dir` 仍是原處的目錄，途中沒有連結。
+fn in_place(dir: &Path) -> io::Result<bool> {
+    match walk(dir, Path::new("/"), &Default::default()) {
+        Ok(walk) if walk.path != dir => return Ok(false),
+        Ok(_) => {}
+        Err(Unresolved::Unreadable(path, kind)) => return Err(io::Error::new(kind, format!("無法讀取 {}：{kind}", path.display()))),
+        Err(_) => return Ok(false), // 途中是連結
+    }
+    match dir.metadata() {
+        Err(e) if !is_absent(&e) => Err(e),
+        meta => Ok(meta.is_ok_and(|m| m.is_dir())),
     }
 }
 

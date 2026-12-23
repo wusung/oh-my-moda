@@ -156,7 +156,9 @@ pub(super) fn report(restored: &[Restored]) {
 
 /// 本使用者的登記目錄。
 pub(super) fn dir() -> io::Result<PathBuf> {
-    dirs::home_dir().map(|home| link_registry::dir(&home)).ok_or_else(|| io::Error::other("找不到家目錄"))
+    let home = dirs::home_dir().ok_or_else(|| io::Error::other("找不到家目錄"))?;
+    link_registry::make_reachable(&home);
+    Ok(link_registry::dir(&home))
 }
 
 /// ommd 啟動、載入設定之前呼叫：處理先前異常結束的 ommd 留下的登記。

@@ -1,6 +1,6 @@
 //! 由設定得出各路徑的存取限制（FR-073-02）。路徑都已解析符號連結。
 
-use oh_my_moda_config::permission::normalize_path;
+use oh_my_moda_config::permission::{normalize_path, resolve::is_absent};
 use super::session::Session;
 use oh_my_moda_config::block::FixedDir;
 use oh_my_moda_config::link_registry::Expected;
@@ -74,6 +74,8 @@ pub(super) struct Policy {
     pub links: Vec<(PathBuf, PathBuf)>,
     /// 可寫範圍解析後的位置，不存在或不開放的也列出：命令不得在途中放上連結（D-227）。
     pub roots: Vec<PathBuf>,
+    /// 可寫範圍途中，其他執行中的命令已登記的位置。
+    pub shared: Vec<PathBuf>,
 }
 
 impl Policy {
@@ -91,19 +93,15 @@ impl Policy {
         let candidates = ctx.session.writable(&configured, ctx.links, ctx.cwd, ctx.loading);
 
         let mut links = Vec::new();
-        let mut roots = Vec::new();
-        for walk in configured.iter().filter_map(|path| ctx.links.walk(path, ctx.cwd)) {
-            links.extend(walk.links);
-            roots.push(walk.path);
-        }
         let mut resolved = |path: &Path| {
-            let walk = ctx
-                .links
-                .walk(path, ctx.cwd)
-                .ok_or_else(|| anyhow::anyhow!("沙箱無法解析路徑 {}（符號連結迴圈或無法讀取），命令未執行", path.display()))?;
+            let walk = ctx.links.walk(path, ctx.cwd);
+            let walk = walk.map_err(|e| anyhow::anyhow!("沙箱無法解析路徑 {}（{e}），命令未執行", path.display()))?;
             links.extend(walk.links);
             anyhow::Ok(walk.path)
         };
+        // 略過無法解析的路徑等於不登記，命令就能在該處留下連結（D-227a）。
+        let roots = configured.iter().map(|path| resolved(path)).collect::<anyhow::Result<Vec<_>>>()?;
+        let shared = roots.iter().flat_map(|root| root.ancestors()).filter(|p| ctx.links.contains(p)).map(Path::to_path_buf).collect();
         let cwd = resolved(ctx.cwd)?;
         // 連同會話中曾經指向的位置：連結被換掉後，原本的位置仍受限制。
         let mut denied = |list: &[String]| -> anyhow::Result<Vec<PathBuf>> {
@@ -140,16 +138,21 @@ impl Policy {
             read_only.push(resolved(&path)?);
         }
         let hidden = hidden.into_iter().filter(|p| !needed(p)).collect();
-        Ok(Self { writable, visible, read_only, hidden, links, roots })
+        Ok(Self { writable, visible, read_only, hidden, links, roots, shared })
     }
+}
+
+/// 確定不是目錄；讀不到時當成目錄，其中的設定檔才會列入保護。
+fn is_file(path: &Path) -> bool {
+    path.metadata().map_or_else(|e| is_absent(&e), |meta| !meta.is_dir())
 }
 
 /// 沙箱內一律不可寫的檔案。
 fn protected(writable: &[PathBuf], ctx: &Context) -> Vec<PathBuf> {
     let mut out = ctx.other_settings.to_vec();
-    for root in writable.iter().filter(|r| r.is_dir() && Some(r.as_path()) != ctx.tmp) {
+    for root in writable.iter().filter(|r| !is_file(r) && Some(r.as_path()) != ctx.tmp) {
         out.extend(SETTINGS.iter().map(|f| root.join(f)));
-        out.extend(EXISTING.iter().map(|f| root.join(f)).filter(|p| p.symlink_metadata().is_ok()));
+        out.extend(EXISTING.iter().map(|f| root.join(f)).filter(|p| !p.symlink_metadata().is_err_and(|e| is_absent(&e))));
         if root.join(".git").is_dir() {
             out.extend(GIT.iter().map(|f| root.join(f)));
         }

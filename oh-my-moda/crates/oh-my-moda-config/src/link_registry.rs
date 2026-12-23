@@ -7,7 +7,7 @@
 //! 讀取一律「解析成不含連結的路徑 → 開啟 → 再解析一次」，兩次不同就重來：
 //! 登記一定早於連結被換掉，所以查完登記才被換掉的情況也會發現。
 
-use crate::permission::resolve::{walk, Walk};
+use crate::permission::resolve::{is_absent, walk, Unresolved, Walk};
 use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -40,8 +40,13 @@ impl Expected {
     }
 
     /// 解析 `path`，途中已登記的連結用登記的目標。
-    pub fn walk(&self, path: &Path, cwd: &Path) -> Option<Walk> {
+    pub fn walk(&self, path: &Path, cwd: &Path) -> Result<Walk, Unresolved> {
         walk(path, cwd, &self.0)
+    }
+
+    /// `path` 已登記（預期目標或不得是連結）。
+    pub fn contains(&self, path: &Path) -> bool {
+        self.0.contains_key(path)
     }
 }
 
@@ -49,7 +54,7 @@ impl Expected {
 pub fn load(dir: &Path) -> io::Result<Record> {
     let path = dir.join(FILE_NAME);
     let content = match read_private(&path) {
-        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return Ok(Record::default()),
+        Err(e) if is_absent(&e) => return Ok(Record::default()),
         other => other?,
     };
     Record::parse(&content).map_err(|e| damaged(&path, &e))
@@ -84,11 +89,49 @@ fn read_private(_: &Path) -> io::Result<Vec<u8>> {
     Err(ErrorKind::NotFound.into()) // 這些平台沒有沙箱，不會有登記
 }
 
+/// 讓 `home` 的登記目錄可以到達：沙箱命令改不了登記，但可寫範圍涵蓋家目錄時，能拿掉
+/// `~/.local` 等上層目錄的權限，使其他會話讀不到登記。只替自己擁有的目錄補回擁有者的權限。
+#[cfg(unix)]
+pub fn make_reachable(home: &Path) {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let dir = dir(home);
+    let blocked = || dir.join(FILE_NAME).symlink_metadata().is_err_and(|e| e.kind() == ErrorKind::PermissionDenied);
+    if !blocked() {
+        return;
+    }
+    let mut chain: Vec<&Path> = dir.ancestors().take_while(|p| p.starts_with(home)).collect();
+    chain.reverse();
+    for path in chain {
+        let Ok(meta) = path.metadata() else { return };
+        // SAFETY: geteuid 沒有前提條件，也不會失敗。
+        if meta.uid() == unsafe { libc::geteuid() } && meta.mode() & 0o700 != 0o700 {
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(meta.mode() & 0o7777 | 0o700));
+        }
+    }
+}
+
+#[cfg(not(unix))]
+pub fn make_reachable(_: &Path) {}
+
+/// 讀取登記；沒有權限時補回權限再讀，沙箱命令可能同時一再拿掉，所以重試。
+fn load_reachable(home: &Path) -> io::Result<Record> {
+    let dir = dir(home);
+    let mut result = load(&dir);
+    for _ in 0..ATTEMPTS {
+        if !matches!(&result, Err(e) if e.kind() == ErrorKind::PermissionDenied) {
+            break;
+        }
+        make_reachable(home);
+        result = load(&dir);
+    }
+    result
+}
+
 /// 目前的登記。讀不到時警告一次並視為沒有登記；沙箱命令則會拒絕執行。
 fn current() -> Expected {
     static WARNED: AtomicBool = AtomicBool::new(false);
     let Some(home) = dirs::home_dir() else { return Expected::default() };
-    match load(&dir(&home)) {
+    match load_reachable(&home) {
         Ok(record) => Expected::new(&record),
         Err(e) => {
             if !WARNED.swap(true, Ordering::SeqCst) {
@@ -120,9 +163,9 @@ fn place(path: &Path) -> Place {
     }
     let expected = current();
     match expected.walk(path, &cwd) {
-        Some(walk) => Place::Real { path: walk.path, registered: walk.registered },
-        None if expected.0.is_empty() => Place::Direct,
-        None => Place::Blocked,
+        Ok(walk) => Place::Real { path: walk.path, registered: walk.registered },
+        Err(_) if expected.0.is_empty() => Place::Direct,
+        Err(_) => Place::Blocked,
     }
 }
 

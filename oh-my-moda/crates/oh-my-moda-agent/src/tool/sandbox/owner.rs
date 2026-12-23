@@ -43,7 +43,8 @@ pub(super) fn is_running(run: &Run) -> bool {
 pub(super) fn has_sandbox(id: &str) -> bool {
     let contains = |cmdline: Vec<u8>| cmdline.split(|b| *b == 0).any(|arg| arg == id.as_bytes());
     let numeric = |name: &std::ffi::OsStr| name.as_encoded_bytes().iter().all(u8::is_ascii_digit);
-    let processes = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter(|e| numeric(&e.file_name()));
+    let Ok(entries) = std::fs::read_dir("/proc") else { return true }; // 無從得知時不得當成已結束
+    let processes = entries.flatten().filter(|e| numeric(&e.file_name()));
     processes.filter_map(|e| std::fs::read(e.path().join("cmdline")).ok()).any(contains)
 }
 
