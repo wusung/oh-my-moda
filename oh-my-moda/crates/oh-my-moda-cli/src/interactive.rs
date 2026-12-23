@@ -87,7 +87,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         agent.register_tool(WriteTool::new());
         agent.register_tool(EditTool::new());
         agent.register_tool(BashTool::new());
-        agent.register_tool(FsTool::new());
         agent.register_tool(GlobTool::new());
         agent.register_tool(GrepTool::new());
         agent.register_tool(WebFetchTool::new());

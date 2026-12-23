@@ -161,7 +161,7 @@ impl Env {
         let (port, requests) = start_stub(calls);
         let extra: Vec<String> = extra.iter().map(|a| self.fill(a)).collect();
         let out = Command::new(env!("CARGO_BIN_EXE_ommd"))
-            .args(["-p", "go", "--tools", "read,write,edit,grep,glob,fs,bash"])
+            .args(["-p", "go", "--tools", "read,write,edit,grep,glob,bash"])
             .args(extra)
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -222,10 +222,4 @@ pub fn grep(path: &str) -> (&'static str, Value) {
 }
 pub fn glob(pattern: &str) -> (&'static str, Value) {
     ("glob", json!({ "pattern": pattern }))
-}
-pub fn fs(op: &str, path: &str) -> (&'static str, Value) {
-    match op {
-        "write" => ("fs", json!({"operation": op, "path": path, "content": "CHANGED"})),
-        _ => ("fs", json!({"operation": op, "path": path})),
-    }
 }

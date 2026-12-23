@@ -1,6 +1,6 @@
 // Merged test file for builtin tools
 use oh_my_moda_agent::agent::Agent;
-use oh_my_moda_agent::tool::{BashTool, FsTool, ReadTool, WriteTool, EditTool, GlobTool, GrepTool, WebFetchTool, Tool, validate_args};
+use oh_my_moda_agent::tool::{BashTool, ReadTool, WriteTool, EditTool, GlobTool, GrepTool, WebFetchTool, Tool, validate_args};
 use oh_my_moda_model::traits::{Model, Generation, GenerationChunk};
 use std::sync::Arc;
 use async_trait::async_trait;

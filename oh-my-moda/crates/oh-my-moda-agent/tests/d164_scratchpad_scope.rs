@@ -7,7 +7,7 @@
 use async_trait::async_trait;
 use futures::Stream;
 use oh_my_moda_agent::plan_mode::PlanModeState;
-use oh_my_moda_agent::tool::{BashTool, EditTool, FsTool, ReadTool, Tool, WriteTool};
+use oh_my_moda_agent::tool::{BashTool, EditTool, ReadTool, Tool, WriteTool};
 use oh_my_moda_agent::AgenticLoop;
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model, ToolCall};
@@ -77,7 +77,6 @@ async fn call(env: &Env, settings: Settings, streaming: bool, tool: &str, args: 
         Arc::new(ReadTool::new()),
         Arc::new(WriteTool::new()),
         Arc::new(EditTool::new()),
-        Arc::new(FsTool::new()),
     ];
     let tools: HashMap<String, Arc<dyn Tool>> = tools.into_iter().map(|t| (t.name().to_string(), t)).collect();
     let mode = settings.permissions.mode;
@@ -233,20 +232,15 @@ fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|e| format!("<{e}>"))
 }
 
-/// `Write` 的 deny 規則優先；`fs` 不受該規則約束，因此不得藉由豁免靜默寫入。
+/// `Write` 的 deny 規則優先。
 #[tokio::test]
 async fn d164_5_deny_write_wins_inside_the_scratchpad() {
     for streaming in [false, true] {
-        for (tool, args) in [("write", json!({})), ("fs", json!({"operation": "write"}))] {
-            let env = Env::new();
-            let mut settings = settings(PermissionMode::Manual);
-            settings.permissions.deny = vec!["Write".to_string()];
-            let file = env.pad.join("draft.txt");
-            let mut args = args;
-            args["path"] = json!(file);
-            args["content"] = json!("x");
-            call(&env, settings, streaming, tool, args).await;
-            assert!(!file.exists(), "{tool} (streaming={streaming})");
-        }
+        let env = Env::new();
+        let mut settings = settings(PermissionMode::Manual);
+        settings.permissions.deny = vec!["Write".to_string()];
+        let file = env.pad.join("draft.txt");
+        call(&env, settings, streaming, "write", json!({"path": file, "content": "x"})).await;
+        assert!(!file.exists(), "streaming={streaming}");
     }
 }
