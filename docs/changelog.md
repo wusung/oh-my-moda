@@ -157,6 +157,7 @@
 - **組織管理層與使用者都設定 hooks 時，只有組織的 hooks 會執行**，使用者與專案的 hooks 不執行；預計 v0.11.0 修正（D-177）
 - 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響；預計 v0.11.0 修正（D-175）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
+- **`--permission-prompt-tool` 指定的核准工具，收到的 Write、Edit 路徑欄位也是 `path`**。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）
 - 部分模型在 auto mode 判定時只輸出思考內容、沒有文字，這時動作不會自動放行：`-p` 會全部拒絕，互動模式會逐次詢問（D-105）
 - 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-303）
 - `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；預計 v0.11.0 改善（SA-210、D-106）
@@ -591,6 +592,7 @@
 - **組織管理層與使用者都設定 hooks 時，只有使用者的 hooks 會執行**，組織的 hooks 不執行；預計 v0.11.0 修正（D-177）
 - 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響；預計 v0.11.0 修正（D-175）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
+- **`--permission-prompt-tool` 指定的核准工具，收到的 Write、Edit 路徑欄位也是 `path`**。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）
 - 權限模式是 auto 時，即使明確指定 `--permission-prompts auto`，寫入類工具仍由分類器判定，可能被拒絕；啟動警告的「all tool calls are auto-approved」不正確。v0.10.0 起修正（D-070）
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
