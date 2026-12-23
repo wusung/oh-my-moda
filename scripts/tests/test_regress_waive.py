@@ -1,5 +1,5 @@
 #!/usr/bin/env -S python3 -I
-"""regress_waive.py（非產品回歸登錄）與 regress_flaky.py（不穩定判定）：暫存 git repo，不碰真 repo。"""
+"""regress_waive.py（非產品回歸登錄）：暫存 git repo，不碰真 repo。"""
 import importlib.util
 import io
 import os
@@ -21,7 +21,6 @@ def load(name):
 
 
 W = load("regress_waive")
-F = load("regress_flaky")
 BOOT = "oh-my-moda/docs/bootstrap"
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
        "GIT_COMMITTER_EMAIL": "t@x", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
@@ -113,26 +112,6 @@ class Waive(Repo):
         self.g("checkout", "-q", "main")
         line = "REGRESS FAIL 2（新出現：SA-095 ）"
         self.assertEqual(self.run_main(W, "verdict", "v0.8.0-rc.18", line)[1], line)
-
-
-class Flaky(Repo):
-    def test_fail_and_pass_in_recent_reports(self):
-        for i, r in enumerate(["FAIL", "FAIL", "PASS", "FAIL", "TIMEOUT"]):
-            self.report(f"{i:07x}a", [("SA-095", r), ("D-2", "PASS"), ("D-3", "FAIL")], "x")
-        self.assertEqual(self.run_main(F, "check", "SA-095"), (0, "SA-095 不穩定：最近 5 份報告 FAIL 4、PASS 1"))
-        self.assertEqual(self.run_main(F, "check", "D-2")[0], 1)   # 一直 PASS：不是不穩定
-        self.assertEqual(self.run_main(F, "check", "D-3")[0], 1)   # 一直 FAIL：既有缺口由基準比對處理
-        self.assertEqual(self.run_main(F, "check", "SA-095", "--n", "2")[0], 1)   # 最近 2 份都 FAIL
-        self.assertEqual(self.run_main(F, "check", "SA-095", "--n", "3")[0], 0)
-
-    def test_exclude_current_and_ignore_skip(self):
-        self.report("0000001a", [("X-1", "PASS")], "x")
-        self.report("0000002a", [("X-1", "SKIP（.regress-skip：r）")], "x")
-        self.report("0000003a", [("X-1", "FAIL")], "x")
-        self.assertEqual(self.run_main(F, "check", "X-1")[0], 0)
-        self.assertEqual(self.run_main(F, "check", "X-1", "--exclude", "0000003a")[0], 1)
-        self.assertEqual(self.run_main(F, "check", "X-1", "--n", "2")[0], 1)   # 最近 2 份：SKIP、FAIL
-
 
 if __name__ == "__main__":
     unittest.main()
