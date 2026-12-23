@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 /// 比對步數的上限；超過時整段視為先刪除、後新增，結果仍然正確，只是較長。
-/// 400 萬步在 debug build 約 0.1 秒、最多用 16 MB，足以處理約 2,800 處增刪（NFR-307-01）。
-const MAX_STEPS: usize = 4_000_000;
+/// 足以處理約 2,000 行增刪，最多用 8 MB；增刪超過 1,000 行時，提示本來就會省略中間（NFR-307-01）。
+const MAX_STEPS: usize = 2_000_000;
 
 /// 一段改變：刪除舊內容的 `old` 行，換成新內容的 `new` 行（從 0 起算）。
 #[derive(Debug, Clone, PartialEq, Eq)]
