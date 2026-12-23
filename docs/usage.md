@@ -1013,7 +1013,7 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 - 命令結束時，留在背景的行程（`nohup … &`、`setsid`）會一併結束。
 - 看不到也不能終止沙箱外的行程。
 - 在 git worktree 中，主 repo 的 `.git` 位於工作目錄外，`git commit` 等寫入會失敗；需要時請把主 repo 的 `.git` 加入 `allowWrite`。
-- 每個命令要多花時間建立沙箱，通常是十幾毫秒，機器忙碌時可達數十毫秒以上。
+- 每個命令要多花時間建立沙箱，實測約 15～60 毫秒，機器忙碌時更久。
 
 以下不在沙箱內執行：hooks、`statusLine`、skill 內嵌的命令、MCP 伺服器、plugin 安裝、互動模式的 `/run`，以及 Read、Write、Edit 等工具。
 
