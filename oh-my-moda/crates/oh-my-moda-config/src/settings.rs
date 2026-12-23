@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 use std::fs;
 use std::path::{Path, PathBuf};
-pub(crate) mod broken_files; pub mod classifier_model;
+mod bash_output; pub(crate) mod broken_files; pub mod classifier_model;
 mod context;
 mod hook_command;
 mod hook_on_failure; mod hook_types;
@@ -23,7 +23,7 @@ mod worktree;
 pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
-pub use context::ContextSettings;
+pub use bash_output::BashOutputMaxChars; pub use context::ContextSettings;
 pub use hook_command::{HookCommand, HookOnFailure, HookTimeout};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
@@ -185,8 +185,8 @@ pub struct Settings {
     /// `.claude/settings.local.json` by `/output-style`.
     #[serde(default, rename = "outputStyle")]
     pub output_style: Option<String>,
-    #[serde(default, rename = "autoMode")]
-    pub auto_mode: AutoModeSettings,
+    #[serde(default, rename = "autoMode")] pub auto_mode: AutoModeSettings,
+    #[serde(default, rename = "bashOutputMaxChars")] pub bash_output_max_chars: Option<BashOutputMaxChars>, // SA-314
     #[serde(skip)] pub classifier_model: Option<String>, // REQ-180：settings `env` 區塊指定的分類器模型
     #[serde(skip)]
     pub disable_bypass_gate: permission_gate::GateState,
@@ -227,7 +227,7 @@ impl Default for Settings {
                 disallowed_tools: None,
                 auto_mode: AutoModeSettings::default(),
                 classifier_model: None,
-                output_style: None,
+                output_style: None, bash_output_max_chars: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
                 providers: Default::default(),
@@ -740,7 +740,7 @@ impl Settings {
             sandbox,
             checkpoint,
             auto_mode,
-            output_style,
+            output_style, bash_output_max_chars: section!("bashOutputMaxChars", Option<BashOutputMaxChars>),
             vim,
             statusline: section!("statusLine", statusline::StatusLineSettings), // REQ-076 / SA-096
             permissions_fail_closed: fail_closed,

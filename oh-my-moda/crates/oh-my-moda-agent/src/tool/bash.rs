@@ -5,6 +5,10 @@ use std::any::Any;
 use std::time::Duration;
 use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
 
+mod capture;
+mod exit_meaning;
+mod limits;
+mod output;
 mod proc_group;
 
 /// A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.
@@ -111,15 +115,7 @@ impl Tool for BashTool {
         }
         let output =
             proc_group::output_with_timeout(cmd, Duration::from_secs(bash_timeout_secs())).await?;
-
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-
-        Ok(json!({
-            "stdout": stdout,
-            "stderr": stderr,
-            "status": output.status.code()
-        }))
+        Ok(output.into_result(command)?)
     }
 
     fn as_any(&self) -> &dyn Any {
