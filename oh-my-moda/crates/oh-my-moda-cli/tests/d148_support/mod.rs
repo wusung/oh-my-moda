@@ -199,6 +199,7 @@ impl Env {
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("OMMD_MODEL", "moda")
+            .env("OMMD_TRUST_WORKSPACE", "1") // D-114：測試目錄都未受信任
             .env("PWD", self.path(start))
             .current_dir(self.path(start))
             .stdin(Stdio::null())
