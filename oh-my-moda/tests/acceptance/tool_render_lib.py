@@ -168,9 +168,9 @@ def c7auto(name, flags, tool="bash", **kw):
         hit = [w for w in BAD + ["auto-approved", ASK, "Permission required"] if w in turn]
         c.verdict("7-" + name, len(heads(L, "Bash" if tool == "bash" else "Write")) == 3 and c.errors() == [False] * 3 and not hit,
                   "%s：標頭 %d 行、工具結果 is_error=%s、送出後的畫面含權限行=%s" % (" ".join(flags), len(heads(L, "Bash" if tool == "bash" else "Write")), c.errors(), hit))
-        if "--permission-prompts" in flags:     # AC-200-07 字面是「輸出中不出現 auto-approved」，不限逐次權限行
-            warn = [x for x in L if "auto-approved" in x]
-            c.verdict("7-字面", not warn, "整個畫面（含啟動警告）不出現 auto-approved；實際 %d 行：%s" % (len(warn), [x[:150] for x in warn]))
+        if "--permission-prompts" in flags:     # AC-200-07「輸出中不出現 auto-approved」：只看送出訊息之後，啟動警告不算（PM 裁決 2026-12-23）
+            sent = any(re.match(r"^[>❯] go$", x) for x in L); bad = [x for x in turn.splitlines() if "auto-approved" in x]
+            c.verdict("7-字面", sent and not bad, "找到送出的訊息=%s；之後的畫面含 auto-approved 的行：%s；啟動警告 %d 行（不計）" % (sent, [x[:150] for x in bad], sum("auto-approved" in x for x in L) - len(bad)))
     return f
 
 
