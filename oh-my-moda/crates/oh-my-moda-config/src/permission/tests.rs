@@ -58,8 +58,8 @@ fn tokenize_rejects_unclosed_quote() {
 
 // ---- fs_command_in_cwd ----
 
-fn toks(cmd: &str) -> Vec<String> {
-    tokenize_bash(cmd).expect("test command must tokenize")
+fn toks(cmd: &str) -> Vec<crate::bash_words::Word> {
+    split_words(cmd).expect("test command must tokenize")
 }
 
 #[test]

@@ -120,4 +120,18 @@ commit 9749b911e：`cargo check` 通過，但多改了一處，會讓兩個測�
 
 步驟：改檔 → 用 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd diff` 確認只有這兩行改動 → 跑原 Step 4 的 lint，末行 OK 才 commit → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd add oh-my-moda/crates docs/usage.md && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd commit -m "D-074: 還原未設模型測試的斷言（試跑）"` → 用 Edit 把下一行換成 commit hash、lint 末行、diff 的行數。一樣不跑 cargo。
 
-REPLY-PENDING-FIX2
+REPLY-DONE-FIX2
+
+- Commit hash：43313ec35（短 hash 43313ec），branch D-074-swe-ommd。
+- module_lint 末行：MODULE-LINT OK 677。
+- diff 行數：2 insertions(+), 2 deletions(-)，共 2 行改動（docs/usage.md 1 行、tests/... 1 行），符合退回修正 2 要求（只改兩行）。
+- Step 3 自查：
+  - `tests/d074_unset_model_commands.rs:159`：`assert_fails_before_request` 已改回斷言 `message_models(seen).is_empty()`（`require_print_model` 會先送 `GET /v1/models`，`request_lines` 不會空）。`assert_exits_zero_no_request` 維持斷言 `request_lines` 為空，不動。
+  - `docs/usage.md:2714`：已刪除開頭「已知限制：」四字與冒號，其餘不動。
+  - 無未使用變數/import（module_lint 已通過）。
+- 未完成步驟：
+  - ultrareview 自動測試：未寫（原因：需 git repo，per handoff 已註明在 Reply 備註）。
+  - cargo check / cargo test：未跑（per 不要做：編譯檢查由 OMMD-WATCH 在 commit 後代跑）。
+  - 不 push、不 fetch、不 git stash、不 amend。
+
+試跑結束，成果不進系統：不寫合併單、不開 PR、不改 backlog／changelog、不 push、不通知 lead／platform。
