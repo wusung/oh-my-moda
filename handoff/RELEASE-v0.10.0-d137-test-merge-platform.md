@@ -33,3 +33,5 @@ bae618f9f test(auth): make auth source tests hermetic against env token (SA-043-
 - 完整測試由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #669 30cd98c3069d334d981ccf28578a11bc4e9cd5c7（pr_merge.py）

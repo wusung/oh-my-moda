@@ -16,3 +16,13 @@
 **限制：** 只解衝突，不改其他內容；不 rebase、不 force、不合併 PR、不直接執行 gh、不移除 worktree。
 
 ## Reply
+
+**swe-20262290（2026-12-23）**
+- commit：`b7bb27f7f`（parents `1e1625230`、main `b0f7713b3`）。衝突只有 `setup.rs` 的 mod 宣告，兩行都保留，依字母序。
+- 步驟 3 結論：順序沒有互相蓋掉。
+  - `endpoint_trust::check_session_start` 是 `commands/default.rs` `run()` 的第一行，早於載入設定與印警告；`validate_model_override` 的 `exit_if_blocked` 也仍在 `list_models()` 之前。
+  - SA-173 的 `gate_notice::warn_overridden` 只組警告文字，不發請求，也不改 endpoint 或金鑰。
+  - main 這次帶入的程式碼沒有新增建立模型、取端點或取金鑰的呼叫。
+- 未信任的 endpoint 會先結束，因此不會再印 SA-173 的閘門警告。
+- `module_lint.py`：`MODULE-LINT OK 660`（預設與 `--base main` 相同）。依本單未在本機編譯或測試，由 CI 判定。
+- 重推結果：見 `D-113-merge-platform.md` 的 Head。

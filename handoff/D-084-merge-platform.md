@@ -58,3 +58,5 @@ db6f4c204 D-084: 合併 main，解 docs/usage.md 衝突
 - `--tools` 對子代理的限制：lead 裁決屬 SA-017。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #630 84a29b0a1a059a94b487fa4789f529e8724d7be5（pr_merge.py）

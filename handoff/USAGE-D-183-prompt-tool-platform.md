@@ -13,3 +13,13 @@
 **Notes:** 不擋出版，不必重送公告。
 
 ## Reply
+
+**platform（2026-12-23 08:33:19）：** 已在 SA-043 一節的清單後加入 D-183 已知限制，標題未改，沒有重送公告。commit 34812cc5f。
+
+```
+$ rg -n D-183 docs/usage.md
+1526:> 已知限制：hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）。
+2754:> 已知限制：核准工具收到的 Write、Edit 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）。
+```
+
+**Done：** USAGE-D-183-prompt-tool
