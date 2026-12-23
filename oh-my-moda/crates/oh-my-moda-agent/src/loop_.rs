@@ -517,7 +517,7 @@ impl AgenticLoop {
         };
         let merged_args = merge_args::merge_global_args(updated.as_ref().unwrap_or(&call.args), arguments);
 
-        // 核准後、執行前的檢查：重驗 deny（D-148）、worktree 隔離（REQ-189）。
+        // 核准後、執行前的檢查：檔案工具重驗 deny（D-148）、worktree 隔離（REQ-189）。
         let target = match self.check_before_run(&call.name, &call.args, &merged_args, target) {
             Ok(target) => target,
             Err(msg) => return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, render_tool_events)),

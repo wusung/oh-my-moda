@@ -1,4 +1,4 @@
-//! D-219：串接命令經 hook 或核准工具改寫後，依改寫後的命令逐段判定。
+//! D-219：串接命令經 hook 改寫後，依改寫後的命令逐段判定；核准工具的改寫不重驗（D-222）。
 #![cfg(target_os = "linux")]
 
 mod d196_support;
@@ -43,11 +43,12 @@ fn allow_rules_see_the_rewritten_command() {
     assert!(!run.result.contains("\"is_error\":true") && run.result.contains("x fine"), "{}", run.result);
 }
 
-/// 核准工具以 `updatedInput` 改寫成 deny 規則禁止的命令時不執行。
+/// 核准工具以 `updatedInput` 改寫的命令照它的決定執行，不重驗 deny（照 CC，PM 裁決 D-222）；
+/// 模型送出的命令命中 deny 時仍直接拒絕，不詢問核准工具。
 #[test]
-fn approver_cannot_rewrite_into_a_denied_command() {
-    let run_with = |deny: Value| {
-        let case = Case::new("default").permissions(json!({"deny": deny})).approver().call("bash", command("echo x"));
+fn approver_rewrite_runs_as_approved() {
+    let run_with = |deny: Value, original: &str| {
+        let case = Case::new("default").permissions(json!({"deny": deny})).approver().call("bash", command(original));
         // `approver()` 寫入的設定原樣核准；這裡改成換掉命令
         let config = std::fs::read_to_string(case.path("mcp.json")).unwrap();
         let mut config: Value = serde_json::from_str(&config).unwrap();
@@ -55,7 +56,13 @@ fn approver_cannot_rewrite_into_a_denied_command() {
         case.put("mcp.json", &config.to_string());
         case
     };
-    let run = run_with(json!(["Bash(touch *)"])).expect("deny", &[]);
+    for deny in [json!([]), json!(["Bash(touch *)"])] {
+        let case = run_with(deny.clone(), "echo x");
+        case.expect(&format!("改寫 {deny}"), &["m1"]);
+        assert_eq!(case.approvals().len(), 1, "{deny}");
+    }
+    let case = run_with(json!(["Bash(touch *)"]), CHAINED);
+    let run = case.expect("原命令命中 deny", &[]);
     assert!(run.result.contains("Bash(touch *)"), "{}", run.result);
-    run_with(json!([])).expect("沒有 deny", &["m1"]);
+    assert!(case.approvals().is_empty(), "命中 deny 時不詢問");
 }

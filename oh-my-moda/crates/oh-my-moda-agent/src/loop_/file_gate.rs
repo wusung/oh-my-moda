@@ -42,20 +42,17 @@ impl AgenticLoop {
         if let Some(reason) = path_rules::unresolvable(target.access().path) {
             return Some(reason);
         }
-        self.denied_by_rule(tool_name, args, target.raw(), Some(target))
-    }
-
-    /// 命中 deny 規則時的拒絕訊息；deny 不受權限模式影響。
-    fn denied_by_rule(&self, tool_name: &str, args: &Value, arg: &str, target: Option<&FileTarget>) -> Option<String> {
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
-        let rule = rule_decision::evaluate(tool_name, args, &self.settings, None, PermissionMode::Manual, Some(arg), target);
+        // deny 不受權限模式影響，`mode` 只影響 Bash
+        let rule = rule_decision::evaluate(tool_name, args, &self.settings, None, PermissionMode::Manual, None, Some(target));
         let RuleDecision::Deny(text) = &rule else { return None };
-        let reason = format!("permission denied by settings: {mapped}({arg}) 命中 deny 規則 \"{text}\"");
-        Some(rule_decision::explained_call(reason, &self.settings, &rule, target, bash_command(tool_name, args)))
+        let reason = format!("permission denied by settings: {mapped}({}) 命中 deny 規則 \"{text}\"", target.raw());
+        Some(rule_decision::explained(reason, &rule, Some(target)))
     }
 
     /// 核准之後、執行之前的檢查。`target` 是判定過的檔案；參數在核准時被改過（prompt tool 的
-    /// `updatedInput`、全域參數）時重新解析。一律重驗 deny：等待核准期間檔案可能被換成連結。
+    /// `updatedInput`、全域參數）時重新解析。檔案工具一律重驗 deny：等待核准期間檔案可能被換成連結。
+    /// 核准工具改寫的 Bash 命令不重驗，照 CC（D-222）。
     /// PreToolUse hook 在判定之前已執行，這裡不重跑（D-196）。
     /// 回傳要執行的檔案，或給模型的拒絕訊息。
     pub(super) fn check_before_run(
@@ -68,11 +65,6 @@ impl AgenticLoop {
         let target = if args == judged_args { target } else { self.file_target(tool_name, args) };
         let args = target.as_ref().map_or_else(|| args.clone(), |t| t.gate_args(args));
         if let Some(msg) = target.as_ref().and_then(|t| self.denied_now(tool_name, &args, t)) {
-            return Err(msg);
-        }
-        // 核准時改寫過的 Bash 命令沒有判定過（D-219）
-        let rewritten = bash_command(tool_name, &args).filter(|_| args != *judged_args);
-        if let Some(msg) = rewritten.and_then(|command| self.denied_by_rule(tool_name, &args, &command, None)) {
             return Err(msg);
         }
         // REQ-189 FR-189-04/09：worktree 內部存取隔離（不得寫入同一 repo 的其他 linked worktree）。
