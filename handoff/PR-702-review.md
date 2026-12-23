@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-702-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 378f9bb7184db00e6e6b67988b69697c1b1a9b7f
+**Review：** PASS
+
+摘要：已讀完整 diff，並對照主樹的 qa_gate.py、work_audit.py、pr_lib.py 與需求單 QA-GATE-background-close-coordinator.md。改動符合 commit 宣稱與需求單三項 Scope：關 qa tab 前先查 pane 行程樹的背景行程，以及交給 qa 的未結單（沿用 work_audit 的範圍與結案判定，超過門檻 2 倍即不再擋）；背景行程逾 2 小時改推 lead 一次、不關 tab；patrol.log 寫明背景行程數與未結單數。/proc stat 欄位索引（state、ppid、starttime）正確，process-info 失敗時回 WAIT 不關，plan 模式不寫檔、不推送。原有寬限期、驗收批次、逾時通知邏輯未刪改，四種情況都有測試，automation.md、roles.md、scripts.md 同步更新。未見繞過防護、憑證外洩、無關改動或備份檔。
+
+審查限制：本輪只有讀取權限，未執行測試，也未實測 `herdr pane process-info` 的輸出格式；這兩點依據需求單 Reply 記載的作者實測（unittest 883 OK、qa pane 背景行程 0、lead pane 2），以 CI 結果為準。

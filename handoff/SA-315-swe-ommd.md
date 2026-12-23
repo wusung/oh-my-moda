@@ -305,4 +305,26 @@ perl -pi -e 'BEGIN{$n=chr(10)} s{^### MCP 伺服器的使用說明（SA-351 / RE
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-315-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+c504228f3e87db35061e1ae7e995ccdd7ec02774；第 4 項原始輸出：
+
+status --short：（無輸出）
+
+show --stat HEAD：
+```
+commit c504228f3e87db35061e1ae7e995ccdd7ec02774
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 07:32:05 2026 +0800
+
+    SA-315: MCP 工具結果的輸出上限（試跑）
+
+ docs/usage.md                                      | 11 +++
+ .../crates/oh-my-moda-agent/src/tool/mcp/mod.rs    |  2 +
+ .../oh-my-moda-agent/src/tool/mcp/result_limit.rs  | 98 ++++++++++++++++++++++
+ .../src/tool/mcp/result_limit/tests.rs             | 25 ++++++
+ .../oh-my-moda-agent/src/tool/mcp/server_tool.rs   | 7 +-
+ .../oh-my-moda-cli/tests/sa315_mcp_output_limit.rs | 46 ++++++++++
+ .../tests/fixtures/fake_mcp_server.py              |  8 +-
+ 7 files changed, 193 insertions(+), 4 deletions(-)
+```
+
+未跑測試。
