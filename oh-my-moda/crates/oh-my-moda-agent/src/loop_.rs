@@ -413,7 +413,7 @@ impl AgenticLoop {
         );
         let interactive = std::io::stdin().is_terminal();
         // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
-        if let Some(reason) = self.block_denial(tool_name, tool_args) {
+        if let Some(reason) = self.hard_denial(tool_name, tool_args, target) {
             return ToolPermission::Deny(reason);
         }
         // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）。

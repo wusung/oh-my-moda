@@ -1,6 +1,6 @@
 //! gitignore 語法的路徑比對（FR-298-02）。不分大小寫（CC C12）。
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use super::{AccessKind, Roots};
 use crate::permission_rules::RuleList;
@@ -70,6 +70,25 @@ impl PathPattern {
         })
     }
 
+    /// 開頭不含萬用字元的部分，接在各起點之後的絕對路徑。相對規則回空清單（CC C32）。
+    pub(super) fn fixed_dirs(&self, roots: &[Roots]) -> Vec<PathBuf> {
+        let fixed: PathBuf = self.segments.iter().map_while(literal).collect();
+        let bases = match self.anchor {
+            Anchor::Roots => Vec::new(),
+            Anchor::Filesystem => vec![Path::new("/")],
+            Anchor::Home => roots.iter().filter_map(|r| r.home.as_deref()).collect(),
+        };
+        bases.iter().map(|b| b.join(&fixed)).collect()
+    }
+
+    /// 把 `fixed_dirs` 的部分換成 `actual`（絕對路徑），其餘不變。
+    pub(super) fn moved_to(&self, actual: &Path) -> Self {
+        let name = |n: String| Segment::Name(n.chars().map(Token::Char).collect());
+        let rest = self.segments.iter().skip_while(|s| literal(s).is_some()).cloned();
+        let segments = names(actual).into_iter().map(name).chain(rest).collect();
+        Self { anchor: Anchor::Filesystem, segments, any_depth: false, single_dir: false, dir_only: self.dir_only }
+    }
+
     /// `path`（正規化的絕對路徑）或它的任一上層目錄符合規則。
     pub(super) fn matches(&self, path: &Path, roots: &Roots, list: RuleList, kind: AccessKind) -> bool {
         let strict = list != RuleList::Allow;
@@ -121,6 +140,12 @@ impl PathPattern {
         let dir_form = self.dir_only || self.segments.last() == Some(&Segment::AnyDirs);
         at[..n].contains(&true) || (at[n] && (include_dir || !dir_form))
     }
+}
+
+/// 不含萬用字元的一層名稱。
+fn literal(segment: &Segment) -> Option<String> {
+    let Segment::Name(tokens) = segment else { return None };
+    tokens.iter().map(|t| if let Token::Char(c) = t { Some(*c) } else { None }).collect()
 }
 
 /// 絕對路徑的各層名稱。
