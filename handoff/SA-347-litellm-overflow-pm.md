@@ -30,8 +30,7 @@
 ## Reply
 
 
----
-## PM 裁決（2026-12-23）
+### PM 裁決（2026-12-23）
 採用 triage 的三項建議，batch 3（FR-310-08 所在批次）派工前由 sa 修訂 REQ-310 條文；不需新登錄，掛在 SA-347。
 
 1. **FR-310-08 納入 LiteLLM／moda 的 `ContextWindowExceededError`（必修）。** moda 端點經 LiteLLM→NIM 產生此錯誤，CC 只涵蓋 Anthropic／OpenAI 格式——屬 moda 平台需要，為對標 CC 的既有例外，記此理由。條文要點：

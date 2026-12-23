@@ -2,7 +2,7 @@ mod base_ref;
 
 use crate::code_review::git::ReviewEnv;
 use crate::repo_git;
-use crate::tool::worktree_access;
+use crate::tool::worktree_access::{self, location::{self, NewWorktree}};
 use crate::tool::Tool;
 use async_trait::async_trait;
 use oh_my_moda_config::settings::Settings;
@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::any::Any;
 use std::env;
 use std::fs;
-use std::io::{self, IsTerminal, Write};
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::process::Command;
@@ -33,9 +33,6 @@ impl EnterWorktreeTool {
         Self { settings }
     }
 
-    const STATE_FILE: &'static str = ".enter_worktree_state.json";
-    const WORKTREES_DIR: &'static str = ".claude/worktrees";
-
     /// 解析路徑為絕對路徑（支援相對路徑）。
     fn resolve_path(&self, p: &str) -> anyhow::Result<PathBuf> {
         let path = Path::new(p);
@@ -44,30 +41,6 @@ impl EnterWorktreeTool {
         } else {
             Ok(env::current_dir()?.join(path))
         }
-    }
-
-    /// 判斷路徑是否位於 `.claude/worktrees/` 目錄內。
-    fn is_inside_worktrees_dir(&self, path: &Path) -> bool {
-        let worktrees_dir = match env::current_dir() {
-            Ok(cwd) => cwd.join(Self::WORKTREES_DIR),
-            Err(_) => return false,
-        };
-        let normalized = |p: &Path| {
-            let mut out = PathBuf::new();
-            for comp in p.components() {
-                match comp {
-                    std::path::Component::CurDir => {}
-                    std::path::Component::ParentDir => { out.pop(); }
-                    std::path::Component::Normal(s) => out.push(s),
-                    std::path::Component::RootDir => out.push(Path::new("/")),
-                    std::path::Component::Prefix(p) => out.push(p.as_os_str()),
-                }
-            }
-            out
-        };
-        let root = normalized(&worktrees_dir);
-        let target = normalized(path);
-        target.starts_with(&root)
     }
 
     /// 對位於 `.claude/worktrees/` 外部的有效 worktree 路徑，要求使用者顯式允許。
@@ -91,32 +64,6 @@ impl EnterWorktreeTool {
     fn is_valid_worktree(&self, path: &Path) -> bool {
         let Ok(mut command) = repo_git::command(path, &["rev-parse", "--is-inside-work-tree"]) else { return false };
         command.output().is_ok_and(|out| out.status.success())
-    }
-
-    /// 持久化 enter 狀態（原始目錄、目前 worktree、工作樹名稱）。
-    ///
-    /// 狀態檔寫入 `<git 庫根目錄>/.claude/worktrees/`（見 worktree_access::state_dir），
-    /// 而非處理序 cwd，因此進入 worktree 切換 cwd 後，ExitWorktreeTool 仍能定位同一檔案。
-    fn save_state(
-        &self,
-        original_dir: &Path,
-        current_worktree: &Path,
-        worktree_name: Option<&str>,
-    ) -> anyhow::Result<()> {
-        let worktrees_dir = worktree_access::state_dir().unwrap_or_else(|| {
-            env::current_dir()
-                .map(|cwd| cwd.join(Self::WORKTREES_DIR))
-                .unwrap_or_default()
-        });
-        fs::create_dir_all(&worktrees_dir)?;
-        let state_path = worktrees_dir.join(Self::STATE_FILE);
-        let state = json!({
-            "original_dir": original_dir.to_string_lossy(),
-            "current_worktree": current_worktree.to_string_lossy(),
-            "worktree_name": worktree_name
-        });
-        fs::write(&state_path, serde_json::to_string_pretty(&state)?)?;
-        Ok(())
     }
 }
 
@@ -167,45 +114,49 @@ impl Tool for EnterWorktreeTool {
 
         if let Some(p) = path {
             // FR-189-03：切換既有 worktree，驗證是有效的 git worktree
-            let abs_path = self.resolve_path(&p)?;
-            if !self.is_valid_worktree(&abs_path) {
-                return Err(anyhow::anyhow!(
-                    "Path '{}' is not a valid git worktree",
-                    p
-                ));
-            }
+            // FR-189-16：之後的檢查、紀錄、顯示與進入都用解析符號連結後的同一個路徑
+            let real_path = fs::canonicalize(self.resolve_path(&p)?).ok().filter(|real| self.is_valid_worktree(real));
+            let Some(real_path) = real_path else {
+                return Err(anyhow::anyhow!("Path {} is not a valid git worktree", location::quoted(Path::new(&p))));
+            };
             // FR-189-04：path 指向 .claude/worktrees/ 外部時，需顯式允許
-            if !self.is_inside_worktrees_dir(&abs_path) {
-                if !self.confirm_external_worktree(&abs_path)? {
+            if let Err(reason) = location::check_inside_worktrees_dir(&real_path) {
+                if !self.confirm_external_worktree(&real_path)? {
                     return Err(anyhow::anyhow!(
-                        "Entering worktree outside .claude/worktrees/ not allowed: {}",
-                        abs_path.display()
+                        "Entering worktree outside .claude/worktrees/ not allowed: {} ({reason:#})",
+                        location::quoted(&real_path)
                     ));
                 }
             }
-            self.save_state(&original_dir, &abs_path, None)?;
+            let mut message = format!("Switched to existing worktree: {}", real_path.display());
+            match location::state_file() {
+                Ok(state_file) => worktree_access::write_state(&state_file, &real_path, &original_dir, None)?,
+                // 狀態檔不得寫到專案外；沒有狀態檔時，寫入隔離由目前目錄判斷
+                Err(reason) => message.push_str(&format!(
+                    "\nThe worktree state was not saved ({reason:#}), so ExitWorktree can't return to {} automatically.",
+                    location::quoted(&original_dir)
+                )),
+            }
             // FR-189-03：切換處理序工作目錄至目標 worktree，後續工具在此目錄執行
-            std::env::set_current_dir(&abs_path)?;
+            std::env::set_current_dir(&real_path)?;
             Ok(json!({
                 "operation": "enter",
                 "success": true,
-                "path": abs_path.to_string_lossy(),
+                "path": real_path.to_string_lossy(),
                 "branch": "existing",
-                "message": format!("Switched to existing worktree: {}", abs_path.display())
+                "message": message
             }))
         } else {
             let n = name.unwrap();
             let worktree_name = format!("worktree-{}", n);
-            let worktrees_dir = env::current_dir()?.join(Self::WORKTREES_DIR);
-            let worktree_path = worktrees_dir.join(&worktree_name);
-
             let base_ref = base_ref::resolve(&ReviewEnv::new(&original_dir), &self.settings.worktree.base_ref)
                 .map_err(|e| anyhow::anyhow!("Failed to create worktree '{}': {}", n, e))?;
 
-            // FR-189-02：若 .claude/worktrees/ 不存在則先建立
-            fs::create_dir_all(&worktrees_dir)?;
+            // FR-189-16：建立任何內容之前確認實際位置在專案內；之後只用解析後的路徑
+            let NewWorktree { path: worktree_path, state_file } =
+                location::new_worktree(&original_dir, worktree_access::WORKTREES_DIR, &worktree_name)?;
 
-            // 執行 git worktree add -b worktree-<name> <base>
+            // 執行 git worktree add -b worktree-<name> <base>；缺少的上層目錄由 git 建立（FR-189-02）
             let output = Command::from(repo_git::command(Path::new("."), &["worktree", "add"])?)
                 .arg("-b")
                 .arg(&worktree_name)
@@ -222,7 +173,7 @@ impl Tool for EnterWorktreeTool {
                 ));
             }
 
-            self.save_state(&original_dir, &worktree_path, Some(&n))?;
+            worktree_access::write_state(&state_file, &worktree_path, &original_dir, Some(&n))?;
             // FR-189-03：切換處理序工作目錄至新 worktree，後續工具在此目錄執行
             std::env::set_current_dir(&worktree_path)?;
 

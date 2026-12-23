@@ -276,7 +276,7 @@ fn ac2_ac3_busy_layout_and_typing() {
     screen.keys(&["Enter"]);
     let rows = screen.wait("第二回合", |r| r.iter().any(|l| l.contains("● SECOND_ANSWER")) && r[18].is_empty());
     assert_bar(&as_manual(&rows), 80, "");
-    assert!(rows.iter().any(|l| l == "> abc"), "對話區應有使用者訊息：\n{}", rows.join("\n"));
+    assert!(rows.iter().any(|l| l == "❯ abc"), "對話區應有使用者訊息：\n{}", rows.join("\n"));
     assert!(s.bodies.lock().unwrap().last().unwrap().contains("abc"));
     let history = screen.tmux(&["capture-pane", "-p", "-S", "-"]);
     assert!(!history.lines().any(|l| l.trim() == "assistant"), "不得有獨立的 assistant 列");
@@ -496,7 +496,7 @@ fn paste_waits_for_enter_and_submits_once() {
     assert!(s.bodies.lock().unwrap().is_empty(), "Enter 之前不可送出");
     screen.keys(&["Enter"]);
     let rows = screen.wait("回答", |r| r.iter().any(|l| l.contains("PASTE_ANSWER")));
-    assert!(rows.iter().any(|l| l == "> see [Pasted text #1 +5 lines]"), "{}", rows.join("\n"));
+    assert!(rows.iter().any(|l| l == "❯ see [Pasted text #1 +5 lines]"), "{}", rows.join("\n"));
     screen.wait_bar("送出後", 120, "");
     let bodies = s.bodies.lock().unwrap();
     assert!(bodies.len() == 1 && bodies[0].contains("see p1\\np2\\np3\\np4\\np5"), "{bodies:?}");
@@ -571,7 +571,7 @@ fn burst_during_turn_is_queued_as_one_message() {
     screen.keys(&["go", "Enter"]);
     screen.wait("思考中", |r| is_waiting(&r[34]));
     screen.burst("t-same\nt-same\nt-other\n");
-    let queued = ["> t-same", "  t-same", "  t-other", "  ⎿  Queued"];
+    let queued = ["❯ t-same", "  t-same", "  t-other", "  ⎿  Queued"];
     screen.wait("排隊區", |r| r.windows(4).any(|w| w == queued));
     s.hold.store(false, Ordering::SeqCst);
     wait_prompts(&screen, &s, &["go", "t-same\nt-same\nt-other"]);

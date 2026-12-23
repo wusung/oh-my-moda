@@ -333,3 +333,11 @@ Date:   Wed Dec 23 23:25:25 2026 +0800
  .../crates/oh-my-moda-hooks/src/interrupt/tests.rs | 53 ++++++++++++++++++---
  7 files changed, 122 insertions(+), 53 deletions(-)
 未跑測試
+
+## 退回修正 1
+usage 有 2 行開頭多了一個 `-`。用 Bash 依序執行，每項貼原始輸出：
+1. `perl -pi -e 's/^-- (Interrupt：|新舊版本)/- $1/' /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd/docs/usage.md`
+2. `grep -cE '^-- ' /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd/docs/usage.md`（必須是 0）
+3. `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd diff --stat`（1 個檔、2 行）
+4. `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd commit -am 'D-188: 修正 usage 清單符號（試跑）'`
+5. `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd status --short`（必須沒有輸出）

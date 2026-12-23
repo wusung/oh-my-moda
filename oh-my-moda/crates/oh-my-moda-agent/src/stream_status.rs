@@ -150,19 +150,26 @@ pub fn snapshot() -> Snapshot {
     status().snapshot(Instant::now())
 }
 
-/// 呼叫模型一次；`record`（互動模式的主迴圈）為真時記錄串流狀態。結果與 `model.generate` 相同。
+/// 呼叫模型一次，每個串流事件交給 `observe`；`record`（互動模式的主迴圈）為真時另外記錄串流狀態。
+/// 結果與 `model.generate` 相同。
 pub(crate) async fn generate(
     model: &Arc<dyn Model>,
     prompt: &str,
     tools: Vec<Value>,
     record: bool,
+    observe: &(dyn Fn(&Value) + Send + Sync),
 ) -> anyhow::Result<Generation> {
-    if !record {
-        return model.generate(prompt, Some(tools)).await;
-    }
     let result = model
-        .generate_with_events(prompt, Some(tools), &mut |event| status().observe(&event, Instant::now()))
+        .generate_with_events(prompt, Some(tools), &mut |event| {
+            observe(&event);
+            if record {
+                status().observe(&event, Instant::now());
+            }
+        })
         .await;
+    if !record {
+        return result;
+    }
     let usage = result.as_ref().ok().and_then(|g| g.usage).map(|u| u.output_tokens);
     status().finish(result.is_ok(), usage, Instant::now());
     result

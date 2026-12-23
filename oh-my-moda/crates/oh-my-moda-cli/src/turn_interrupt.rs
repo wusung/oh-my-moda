@@ -98,19 +98,32 @@ pub fn describe(source: &InterruptSource) -> String {
 
 /// 執行 `fut`，期間監看中斷來源；中斷時先丟棄 `fut`（資源清理）再跑 `Interrupt` hook。
 pub async fn run<F: Future>(fut: F, hooks: &Hooks, cfg: &TurnInterruptConfig) -> TurnOutcome<F::Output> {
-    run_watched(fut, hooks, cfg, if cfg.watch_keyboard { esc_watch::EscWatch::start } else { || None }).await
+    run_then(fut, hooks, cfg, || {}).await
 }
 
-/// [`run`] 的本體；`watch` 啟動 Esc 監看（測試可換成不檢查 TTY 的版本）。
+/// 同 [`run`]；中斷時在丟棄 `fut` 之後、`Interrupt` hook 之前執行一次 `settle`，不論中斷來源（D-217）。
+async fn run_then<F: Future>(
+    fut: F,
+    hooks: &Hooks,
+    cfg: &TurnInterruptConfig,
+    settle: impl FnOnce(),
+) -> TurnOutcome<F::Output> {
+    let watch = if cfg.watch_keyboard { esc_watch::EscWatch::start } else { || None };
+    run_watched(fut, hooks, cfg, watch, settle).await
+}
+
+/// [`run_then`] 的本體；`watch` 啟動 Esc 監看（測試可換成不檢查 TTY 的版本）。
 async fn run_watched<F: Future>(
     fut: F,
     hooks: &Hooks,
     cfg: &TurnInterruptConfig,
     watch: fn() -> Option<esc_watch::EscWatch>,
+    settle: impl FnOnce(),
 ) -> TurnOutcome<F::Output> {
+    // 接管到 hook 結束為止，中間不還原：清理 turn 時到達的第二個訊號才不會遺失（D-156）。
+    let signals = signals::SignalTrap::install();
     let first = {
         let _registration = stop_request::Registration::new(&cfg.stop_dir, &cfg.session_id);
-        let _signals = signals::SignalTrap::install();
         let esc = watch();
         let first = {
             tokio::pin!(fut);
@@ -121,11 +134,14 @@ async fn run_watched<F: Future>(
             }
             // turn future 在此 drop（子程序終止）。
         };
-        if let (Err(_), Some(esc)) = (&first, esc) {
-            esc.stop_interrupted();
+        if first.is_err() {
+            settle(); // 仍接管訊號時寫完會話檔
+            if let Some(esc) = esc {
+                esc.stop_interrupted();
+            }
         }
         first
-        // 離開區塊：（正常完成時）停 Esc 監看，再還原訊號、移除登記。
+        // 離開區塊：（正常完成時）停 Esc 監看、移除登記。
     };
     match first {
         Ok(out) => TurnOutcome::Completed(out),
@@ -134,25 +150,29 @@ async fn run_watched<F: Future>(
             oh_my_moda_ui::stdin_gate::cancel_prompts();
             log_interrupt(cfg, &source);
             // FR-109-07：hook 失敗只記錄（run_interrupt 內），中斷照常成立。
-            run_interrupt_hooks(hooks, cfg, &source).await;
+            run_interrupt_hooks(hooks, cfg, &source, signals).await;
             TurnOutcome::Interrupted(source)
         }
     }
 }
 
 /// 執行 `Interrupt` hook。hook 在自己的 session 執行，終端機的 Ctrl+C 只送到 ommd（D-112）：
-/// 期間再收到 SIGINT／SIGTERM 就先終止 hook 子程序樹，再以原處置重送訊號，行程照舊結束。
-async fn run_interrupt_hooks(hooks: &Hooks, cfg: &TurnInterruptConfig, source: &InterruptSource) {
-    let signal = {
-        let _signals = signals::SignalTrap::install();
-        tokio::select! {
-            biased;
-            _ = hooks.run_interrupt(&cfg.session_id, &cfg.cwd, source.clone(), cfg.scratchpad_dir.as_deref()) => None,
-            sig = signals::wait() => Some(sig),
-        }
-        // 離開區塊：hook future 先 drop（子程序樹終止），再還原訊號處置。
+/// 取出第一個中斷來源之後再收到 SIGINT／SIGTERM，就先終止 hook 子程序樹，再重送訊號結束行程。
+async fn run_interrupt_hooks(
+    hooks: &Hooks,
+    cfg: &TurnInterruptConfig,
+    source: &InterruptSource,
+    trap: Option<signals::SignalTrap>,
+) {
+    let signal = tokio::select! {
+        biased;
+        _ = hooks.run_interrupt(&cfg.session_id, &cfg.cwd, source.clone(), cfg.scratchpad_dir.as_deref()) => None,
+        sig = signals::wait() => Some(sig),
     };
-    if let Some(sig) = signal {
+    // 此時 hook future 已 drop（子程序樹終止）。先還原處置再檢查旗標：
+    // 還原前到達的訊號（含 hook 剛完成時）留在旗標，還原後到達的由原處置處理。
+    drop(trap);
+    if let Some(sig) = signal.or_else(signals::take_signal) {
         signals::raise(sig);
     }
 }
@@ -167,7 +187,15 @@ pub async fn run_agent_turn(
     let (hooks, cfg) = agent_interrupt_config(agent, session_id, watch_keyboard);
     // SA-210：turn 期間的固定底部區；`run` 返回（監看執行緒已結束）後才恢復 ECHO。
     let _bar = if watch_keyboard { crate::bottom_bar::begin_turn() } else { None };
-    match run(agent.run_messages(prompts, None), &hooks, &cfg).await {
+    let recorder = agent.history_recorder.as_ref();
+    if let Some(recorder) = recorder {
+        recorder.begin_turn(&prompts);
+    }
+    let settle = || {
+        crate::live_reply::settle(); // 已收到的文字留在畫面（FR-315-07）
+        recorder.into_iter().for_each(|r| r.finish_interrupted());
+    };
+    match run_then(agent.run_messages(prompts, None), &hooks, &cfg, settle).await {
         TurnOutcome::Completed(result) => result,
         TurnOutcome::Interrupted(source) => Err(TurnInterrupted(source).into()),
     }
@@ -228,5 +256,7 @@ fn log_interrupt(cfg: &TurnInterruptConfig, source: &InterruptSource) {
 
 #[cfg(all(test, unix))]
 mod race_tests;
+#[cfg(all(test, unix))]
+mod second_signal_tests;
 #[cfg(test)]
 mod tests;

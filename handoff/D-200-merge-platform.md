@@ -2,9 +2,9 @@
 **PR:** #737 https://github.com/wusung/oh-my-moda/pull/737
 **分支：** D-200-swe-20262347
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-200-swe-20262347
-**Head：** ce5e3fdc8eae9d78346df2ccf4cff89c69df6380
+**Head：** c0b83cc779d9c5dbb3b9a5705a533b1556d7017e
 **標題：** D-200: 對話區與底部區的顏色、前綴與縮排照 Claude Code
-**開立：** task_pr.py 2026-12-23 23:25:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 23:51:45（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 互動模式的使用者訊息、排隊區、輸入列、分隔線、進度列、完成列、中斷列與模式列，樣式改為與 Claude Code 2.1.357 一致（REQ-315 FR-315-01～05）。
@@ -31,3 +31,5 @@
 與 CC 的差異清單在交接單 `handoff/D-200-swe-20262347.md` 的 Reply。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #737 e8fc02997eb3be06c9591d464967d5f2464839cb（pr_merge.py）

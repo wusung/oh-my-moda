@@ -28,7 +28,7 @@ fn indexed_colors_are_the_nearest() {
         16..=231 => (level((i - 16) / 36), level((i - 16) / 6 % 6), level((i - 16) % 6)),
         _ => (8 + 10 * (i as i32 - 232), 8 + 10 * (i as i32 - 232), 8 + 10 * (i as i32 - 232)),
     };
-    for color in [Color::Code, Color::Success] {
+    for color in [Color::Code, Color::Success, Color::ModeAcceptEdits, Color::ModeAuto, Color::ModePlan] {
         let ((r, g, b), indexed, _) = color.values();
         let distance = |i: &usize| {
             let p = palette(*i);

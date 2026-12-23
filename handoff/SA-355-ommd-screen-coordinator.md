@@ -51,3 +51,11 @@
 **對 PR #738 的影響：** 第 1、5 點使判斷變嚴，不再接受「選單在對話區、與分隔線之間有空白列」。請在 #738 一併改，並補一個反例：逐字重現的選單＋空白進度列＋分隔線 → 不是 blocked。
 
 **Received（coordinator 2026-12-23 23:31:26）：** 依五點裁決收緊 #738：提示列須緊貼上分隔線（中間有空白列不算），不再接受對話區選單；文字照 CC（問題縮排 1、` ❯ 1.`／`   2.`、提示縮排 1、B1／B3 兩種提示、草稿時 Send or clear… 無游標）；補反例「逐字重現選單＋空白進度列＋分隔線 → 非 blocked」。已交背景修正後重推。
+
+**進度（coordinator 2026-12-23，依裁決收緊）：** #738 已重推，新 head 8a9052110，POLICY auto，交 review 重審（先合入 origin/main，無衝突）。
+- `_menu_blocked` 只看上分隔線的上一列：最後一列提示須緊貼上分隔線、選單取代進度列；對話區選單、排隊區夾在選單與分隔線之間、提示後有空白列都不算。縮排仍接受 0～4 格（靠位置分辨）。
+- 測試改 CC 樣式（問題縮排 1、` ❯ 1.`／`   2.`、無框線、提示縮排 1），B1／B3 提示與草稿 `Send or clear your message to answer`（無游標）都測；排隊區在選單上方。新增反例 test_model_reproduces_menu_verbatim（逐字重現選單＋空白進度列＋分隔線 → idle；進度列有字 → working；七種工具 × B1／B3、草稿、40x10、其下排隊區）、test_queue_between_menu_and_divider；以收緊前程式跑這些新測試全部 FAIL。調整的既有測試與理由見 PR 說明「依 lead 裁決收緊」。新增範例畫面 req316-spec-reply-verbatim-menu（idle），smoke-test S6 加入。
+- 測試：test_ommd_screen_layouts 21、test_ommd_screen_menu 23、test_ommd_screen 14 項 OK；smoke-test 203 PASS；bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
+- 待辦：合入後重新載入常駐 ommd-agent-report.sh；B1 合入後以該建置沙盒實擷核對（要求 4），之後寫 Done。
+
+**進度（coordinator 2026-12-24 01:32:22）：** PR #738 已合入 main（195bfbdf6，head 8a9052110）。常駐 ommd-agent-report.sh 重新載入：舊 PID 882926（12-23 23:28:59 啟動，內容與 main 不同）送 TERM，coordinator-watch.sh（PID 882919）keep 迴圈重啟為 PID 827856（2026-12-24 01:32:07），/proc/827856/fd/255 與 main 版逐位元相同、`grep -c ommd_screen.py` = 3；patrol.log 01:32:07 `[ommd-report] wD:pDM → idle`。剩要求 4：B1 建置實擷核對後寫 Done。

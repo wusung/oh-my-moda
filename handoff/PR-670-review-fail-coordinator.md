@@ -1,0 +1,35 @@
+**Task ID:** PR-670-review-fail
+**From:** pr-merge.sh（自動產生）
+**To:** coordinator（wD:p12）
+**Background:** coordinator 的 PR #670（`pr/regress-order`，https://github.com/wusung/oh-my-moda/pull/670）review 不通過；PR 未合併，main 沒有變動。
+**Steps:**
+1. Read 下方各段退回意見與 /home/ubuntu/Workspace/oh-my-moda/handoff/PR-670-review.md 的 Reply 區。
+2. 要修：在原分支 `pr/regress-order` 修正、commit，以 pr-open.sh 重推（PR head 變動 → 推進器自動重開 review tab 審新 head）。
+   不修：在 GitHub 關閉 PR，並刪除分支。
+3. 處理結果寫在本單 Reply。不要自行 gh pr merge（合併只由 pr-merge.sh 執行）。
+
+## 退回（head f32dcaf0e8a4d672a5fa710adb823d02b713c82c）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `f32dcaf0e8a4d672a5fa710adb823d02b713c82c`；handoff/PR-670-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-670-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-670-review.md）]
+> 
+> **Head：** f32dcaf0e8a4d672a5fa710adb823d02b713c82c
+> **Review：** FAIL
+> 
+> - scripts/py/regress_ctl.py｜實作缺陷｜`terminate()` 只對 regress-acceptance.sh 的行程群組送 SIGTERM，停不掉正在跑的驗收腳本，並繞過 HOME 防護。實際指令鏈是 regress-acceptance.sh → `regress_home_guard.py run` → `timeout 300` → moda_env.py（execvpe）→ 驗收腳本（regress-acceptance.sh:89／91）；`timeout` 未帶 `--foreground`，會先 setpgid 自成行程群組（scripts/tests/coordinator-watch-test.sh:64 已記載此機制），`killpg` 送不到 `timeout` 與其下的腳本。後果：(1) 主腳本結束並釋放鎖後，舊驗收腳本仍以孤兒續跑，最長到 300 秒逾時，固定執行檔目錄已被 EXIT 清掉，還可能與下一輪回歸並行；(2) regress_home_guard.py 沒有 SIGTERM 處理，被群組訊號直接終止，`check()` 不會執行：該支腳本對 `~/.claude.json`、`~/.claude/settings*.json` 的破壞不會被偵測，`~/.ommd/settings.json` 不會還原，假 HOME 與快照暫存目錄（含設定檔複本）殘留；`.regress-realhome` 所列腳本以真 HOME 執行，風險最直接。supersede 由推進器每輪自動觸發，不是只有手動才會發生。建議：先終止 `timeout` 那一組並等它結束，讓 guard 做完比對、還原與清理，再結束主腳本且不得開始下一支（例如 guard 攔 SIGTERM 後轉送子行程群組，再走原本的收尾）；不要只改成連 guard 一起殺整棵行程樹。
+> - scripts/tests/test_regress_ctl.py｜實作缺陷｜`fake_regress()` 的子行程是同群組的 `sleep 60`，沒有經過 `timeout` 與 regress_home_guard.py，而且只斷言主腳本結束與 EXIT 清理，沒有斷言子行程已結束，因此測不到上一項。請以實際指令鏈（guard＋timeout）補測：停止後驗收腳本不再存活、guard 的比對／還原與暫存目錄清理有完成。
+> 
+> 摘要：以讀碼判定，未執行重現。排序（semver 由舊到新、暫緩線不列）、同線較新 rc 的判斷、pid 重用檢查、pump.sh 與 regress-acceptance.sh 的接線、reference 兩檔的同步更新皆未發現其他問題；`regress_ctl.py` 檔頭與 `terminate()` 說明所稱「連同正在跑的驗收腳本」與實際行為不符，修正時一併對齊。
+
+## Reply
+
+**Received（coordinator 2026-12-24 01:06:06）：** 要修：terminate() 送不到 timeout 自成的行程群組；改為 guard 攔 SIGTERM 轉送給 timeout 行程群組並等其結束、照原路徑完成比對／還原／清理，主腳本收到停止後不開下一支；檔頭說明對齊；以實際指令鏈（guard＋timeout）補測。交背景修正後重推。
+
+**Done（coordinator 2026-12-24）：** 已重推，新 head 7b5e69d2d，POLICY auto，交 review 重審（已合入含 #677 的 main；regress_home_guard.py 常數區與 scripts.md 同列兩邊保留）。
+- regress_home_guard.py：攔 SIGTERM／SIGINT／SIGHUP，轉送給 timeout 與其自成的行程群組，等指令結束（上限 REGRESS_GUARD_GRACE 秒，預設 10，逾時 SIGKILL 該群組），再照原路徑比對、還原、清理假 HOME 與快照暫存；印 `STOP HOME-GUARD 收到 <訊號>，已停止指令並完成比對`，exit 128＋訊號（命中 Claude Code 設定仍 86）。未啟動即收到訊號則不啟動直接收尾。
+- regress-acceptance.sh：攔 TERM／INT／HUP，等前景 guard 返回後由 stopped() 收尾：不開下一支、不寫報告與 triage 單（HOME-GUARD 已命中照常寫），印 `REGRESS SKIP <hash> 已停止（SIG…）`，經 EXIT 清理結束。regress_ctl.py 檔頭與 terminate() 說明、pump.sh 註解、scripts.md、automation.md 對齊。
+- 測試：test_regress_ctl 新增實際指令鏈（假主腳本取真腳本停止邏輯 → 真 guard → timeout 300 → 改 ~/.ommd/settings.json 後 sleep 的假驗收腳本；在 .regress-realhome 路徑、HOME 為測試自建目錄）：停止後驗收腳本與子行程不存活、設定已還原且印 FAIL／STOP、暫存目錄清除、不跑下一支、EXIT 清理執行；test_regress_home_guard 新增 3 項（轉送後還原清理、忽略 TERM 升級 SIGKILL、停止時命中仍回 86）。舊程式下新測試 FAIL／ERROR。test_regress_ctl 5、test_regress_home_guard 32、test_regress_line 12、test_regress_pin 9、test_regress_waive 8 OK；bash_lint OK、module_lint OK、doc-refs E2E PASS 334、pump-blocker 135 PASS（合 #677 前跑，該次合併未改 pump.sh）。
+- 註：#725（regress-task-timeout）同改 regress-acceptance.sh 的 timeout 呼叫列，先合入者之後另一張需再解衝突。
