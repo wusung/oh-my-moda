@@ -227,3 +227,11 @@ Date:   Thu Dec 24 02:18:59 2026 +0800
 (status --short 為空；show --stat HEAD 為 6 個檔。)
 
 步驟 8 第 6 項輸出如下：
+ .../crates/oh-my-moda-cli/src/commands/default.rs  |  3 +-
+ .../src/commands/default/print_unavailable.rs      | 18 ++++++
+ .../tests/sa318_print_unavailable.rs               | 69 ++++++++++++++++++++++
+ 6 files changed, 120 insertions(+), 18 deletions(-)
+```
+(status --short 為空；show --stat HEAD 為 6 個檔。)
+
+已確認：不再出現 `REPLY-PENDING`（第 5 項已執行）。
