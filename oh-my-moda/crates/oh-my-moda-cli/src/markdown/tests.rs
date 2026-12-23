@@ -276,3 +276,24 @@ fn large_and_hostile_input_is_fast() {
     }
     assert!(slow.is_empty(), "{slow:?}");
 }
+
+/// 暫時區：短的內容與實際結果相同；過長時只轉換最後一段，表格等收完才顯示。
+#[test]
+fn preview_is_bounded() {
+    let mut stream = MarkdownStream::new(40, ColorDepth::None);
+    assert!(stream.push("甲 **乙** 丙").is_empty());
+    assert_eq!(stream.preview(1024), ["甲 乙 丙"]);
+    for i in 0..2000 {
+        stream.push(&format!("字{i} "));
+    }
+    let (preview, full) = (stream.preview(1024), stream.clone().finish());
+    assert!(preview.len() < 60 && full.len() > 200, "{} {}", preview.len(), full.len());
+    let text = |rows: &[String]| rows.concat().replace(' ', "");
+    assert!(text(&full).ends_with(&text(&preview)), "{preview:?}");
+
+    let mut table = MarkdownStream::new(40, ColorDepth::None);
+    table.push("| a | b |\n|---|---|\n");
+    table.push(&"| 1 | 2 |\n".repeat(200));
+    assert!(table.preview(1024).is_empty());
+    assert!(table.finish().len() > 200);
+}

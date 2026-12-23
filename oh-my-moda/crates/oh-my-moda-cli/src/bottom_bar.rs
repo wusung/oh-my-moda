@@ -14,9 +14,11 @@ mod divider;
 pub mod edit;
 mod layout;
 mod legacy;
+mod live;
 mod queue;
 mod term;
 
+pub(crate) use live::{can_show_live, finish_live};
 pub use term::{emergency_restore, KeyMode};
 
 use crate::{dialogue, input_queue};
@@ -45,6 +47,8 @@ struct Bar {
     paused: bool,
     /// 逐行輸出模式：讀到輸入後要補印的狀態列。
     legacy_status: Option<String>,
+    /// 下一次重繪時接著寫進對話區的列（FR-315-07）。
+    dialogue: String,
 }
 
 impl Bar {
@@ -61,8 +65,9 @@ impl Bar {
             mode: String::new(),
             draw_caret: false,
             depth: ColorDepth::None,
+            preview: Vec::new(),
         };
-        Self { content, drawn: None, size: (0, 0), paused: false, legacy_status: None }
+        Self { content, drawn: None, size: (0, 0), paused: false, legacy_status: None, dialogue: String::new() }
     }
 
     /// 取得目前的草稿與排隊項目。
@@ -76,6 +81,7 @@ impl Bar {
         let Some(size) = term::size().filter(|s| layout::fits(*s)) else {
             self.release();
             ACTIVE.store(false, Ordering::SeqCst);
+            emit(&std::mem::take(&mut self.dialogue));
             if BUSY.load(Ordering::SeqCst) {
                 // 已鍵入的字改留在對話區；之後的字由終端回顯（`sync_echo`）。
                 emit(&self.content.input);
@@ -128,6 +134,7 @@ impl Bar {
             out.push_str(&format!("\x1b[{};{}H", bottom + 1 + new.caret.0, new.caret.1 + 1));
         } else {
             out.push_str("\x1b8");
+            out.push_str(&std::mem::take(&mut self.dialogue));
         }
         emit(&out);
         INSTALLED.store(true, Ordering::SeqCst);
@@ -214,6 +221,7 @@ pub fn session() -> Session {
     oh_my_moda_agent::set_assistant_renderer(crate::render::assistant_reply); // REQ-315 FR-315-06
     if supported() {
         term::arm();
+        oh_my_moda_agent::live_reply::set_live_reply(crate::live_reply::on_event);
         oh_my_moda_agent::set_marker_repaint(repaint_marker);
         stdin_gate::set_prompt_hook(on_prompt);
     }
@@ -418,6 +426,7 @@ impl Drop for Turn {
         b.content.asking = false;
         b.content.progress.clear();
         b.content.draw_caret = false;
+        b.content.preview.clear();
         if active() {
             b.load_input();
             b.paint();
@@ -433,8 +442,11 @@ pub fn tick() {
         return;
     }
     let mut b = bar();
-    if b.paused || !active() {
+    if b.paused {
         return;
+    }
+    if !active() {
+        return b.write_live(); // 回覆顯示到一半時終端變得太小
     }
     if term::take_resumed() {
         terminal_output::note(); // 停止期間 shell 印過字
@@ -443,6 +455,7 @@ pub fn tick() {
     }
     b.content.progress = crate::turn_status::progress_line();
     b.load_input();
+    b.load_live();
     b.paint();
 }
 
@@ -478,7 +491,8 @@ fn on_prompt(waiting: bool) {
         let stdin = io::stdin().lock();
         let mut b = bar();
         b.content.asking = true;
-        if active() && !b.content.queue.is_empty() {
+        let preview = !std::mem::take(&mut b.content.preview).is_empty(); // 暫時區不與詢問同時顯示
+        if active() && (preview || !b.content.queue.is_empty()) {
             b.paint();
         }
         b.paused = true;

@@ -1,0 +1,6 @@
+● Bash(touch x)
+Permission require
+d for: Execute bas
+h command: touch x
+Allow this action?
+ [y/n]:

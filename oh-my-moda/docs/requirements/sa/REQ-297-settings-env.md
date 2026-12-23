@@ -78,6 +78,7 @@
 - **FR-297-09 專案層不能設的變數**：略過並寫 debug log，格式含變數名與設定檔，不含值。（C7）
   - CC 清單：依文件「Project and local settings can't set…」全部項目，加上 env-vars 表中標示「Ignored in project and local settings」者。包括關閉遙測的例外值（`none`、`0`）。
   - ommd 自有（ommd 自訂），同一理由，即 repo 不應決定檔案位置、遠端存取與下載來源：`OMMD_*_DIR`、`OMMD_TMPDIR`、`OMMD_ACCEPT_PROGRAM_DATA_FILE`、`OMMD_REMOTE_*`、`OMMD_INSTALL_ENDPOINT`、`OMMD_UPDATE_*`、`OMMD_USAGE_ENDPOINT`、`OMMD_HERDR_CMD`，以及 `OMD_*` 舊名。
+  - 使用者定義的模型供應商在 `providers.<id>.env` 列出的變數，以及會換供應商的模型變數：依 REQ-323 FR-323-29、FR-323-30。
   - 日後新增 `OMMD_*` 變數時，須標明三種之一：任何檔可設、專案層不可設、任何檔都不可設。沒有標明時視為專案層不可設。
 - **FR-297-10 專案層的危險變數**（未信任時的限制為 ommd 自訂，PM 2026-12-23 核准）：
   - **端點與金鑰**：`OMMD_BASE_URL`、`MODA_ENDPOINT`、`OMMD_AUTH_TOKEN`、`OMMD_API_KEY`、`MODA_API_KEY` 與舊名，來源算專案層，適用 REQ-292 FR-292-01。

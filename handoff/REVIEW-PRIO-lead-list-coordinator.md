@@ -25,3 +25,6 @@
 **Done when：** 有測試涵蓋第 1、3 點並合入 main；Reply 寫明清單檔案位置與合併 commit。
 
 ## Reply
+
+### Received（coordinator 2026-12-24 04:59:37）
+收件。開 pr/review-prio-lead-list 實作；與 #714（review_prio 改用 blocker_ref）同檔，先合入的一方由另一方合入 main 後重推。

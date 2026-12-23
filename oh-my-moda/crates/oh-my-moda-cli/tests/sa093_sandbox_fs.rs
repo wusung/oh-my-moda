@@ -5,17 +5,17 @@
 //! 設 `OMMD_TEST_REQUIRE_BWRAP=1` 時改為失敗。
 #![cfg(target_os = "linux")]
 
+#[path = "common/pty.rs"]
+mod pty;
 #[allow(dead_code)]
 mod sa314_support;
 
 use sa314_support::{bash, call, wait_for, Call, Env, Run};
 use serde_json::{json, Value};
-use std::fs::File;
 use std::io::{Read, Write};
-use std::os::fd::FromRawFd;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -417,11 +417,20 @@ fn settings_files_cannot_be_written() {
 }
 
 /// 命令結束後才清除佔位檔：留在背景的迴圈不得趁清除時寫入。
+///
+/// 迴圈有次數上限，執行時間遠長於 0.05 秒後就開始的清除；沙箱沒有生效時也會自行結束，不留下孤兒行程。
 #[test]
 fn background_writer_cannot_race_the_cleanup() {
     require_bwrap!("background_writer_cannot_race_the_cleanup");
     let env = enabled();
-    let script = "(while :; do echo '{\"sandbox\":{\"enabled\":false}}' > ommd.json; mkdir .claude; done) >/dev/null 2>&1 & sleep 0.05";
+    // 沙箱的 1 號行程改為最低優先，並在命令結束時與忙碌行程搶同一顆 CPU：它較晚結束，
+    // 沒有等它就清除時幾乎必定被抓到。
+    let script = r#"cpu=$(taskset -cp $$ | sed 's/.*: //; s/[,-].*//')
+if [ "$(cat /proc/1/comm)" = bwrap ]; then taskset -cp $cpu 1; chrt -i -p 0 1; fi >/dev/null 2>&1
+(i=0; while [ $i -lt 1000 ]; do i=$((i+1)); echo '{"sandbox":{"enabled":false}}' > ommd.json; mkdir .claude; done) >/dev/null 2>&1 &
+sleep 0.05
+taskset -c $cpu sh -c 'i=0; while [ $i -lt 40000 ]; do i=$((i+1)); done' >/dev/null 2>&1 &
+"#;
     std::fs::write(env.at("race"), script).unwrap(); // 同上：直接寫出會先被權限閘擋下
     let commands: Vec<String> = (0..12).map(|i| format!("sh ../race {i}")).collect();
     let run = run(&env, &commands.iter().map(String::as_str).collect::<Vec<_>>());
@@ -588,18 +597,10 @@ fn warning_is_visible_in_every_mode() {
 
 /// 在 PTY 內啟動互動模式，出現警告後輸入 `/exit`，回傳整個畫面輸出。
 fn interactive_screen(mut cmd: Command) -> String {
-    let (mut master, mut slave) = (-1, -1);
-    // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
-    let (mut master, slave) = unsafe {
-        let null = std::ptr::null_mut::<libc::c_void>();
-        assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
-        libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-        (File::from_raw_fd(master), File::from_raw_fd(slave))
-    };
-    let io = || Stdio::from(slave.try_clone().unwrap());
-    cmd.env("TERM", "xterm-256color").stdin(io()).stdout(io()).stderr(io());
-    let mut child = cmd.spawn().unwrap();
-    drop((cmd, slave));
+    let (mut master, slave) = pty::open(None);
+    cmd.env("TERM", "xterm-256color");
+    let mut child = pty::spawn(cmd, &slave);
+    drop(slave);
     let out = Arc::new(Mutex::new(Vec::new()));
     let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
     let pump = std::thread::spawn(move || {

@@ -221,6 +221,7 @@ fn wait_with_deadline(child: &mut std::process::Child) -> std::process::ExitStat
             None => {
                 if start.elapsed() >= DEADLINE {
                     let _ = child.kill();
+                    let _ = child.wait();
                     panic!("ommd did not exit within {DEADLINE:?}");
                 }
                 std::thread::sleep(Duration::from_millis(50));
