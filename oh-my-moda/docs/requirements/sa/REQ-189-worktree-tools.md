@@ -129,6 +129,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - AC-189-19（多個會話與 resume）：
   - 會話甲進入 aa，會話乙進入 bb，甲先離開 → 只移除 aa；乙的目錄與檔案不受影響，之後乙可以正常離開。
   - `--session-id X` 進入後結束，`--resume X` 執行 `ExitWorktreeTool` → 移除並回到原目錄；`--worktree` 啟動的會話相同。
+  - 以 `name` 進入後結束，`--continue` 恢復同一個會話 id，執行 `ExitWorktreeTool` → 移除並回到原目錄，與 `--resume` 相同（現行即可，不得退步）。`--continue` 沒有載入先前的會話時，視為全新的會話。
   - 不帶 resume 的新會話、fork 的會話執行 `ExitWorktreeTool` → 錯誤，worktree 還在。
   - 從主工作樹 resume 進入過 w 的會話 → 寫入 w2 被拒絕。
 - AC-189-20（狀態檔不可信，單元或整合測試）：使用者層的狀態檔改成符號連結、損毀的 JSON、相對路徑，或指向主工作樹、已取消登記的 worktree、另一個庫 → 都不採用，隔離依目前目錄判斷，`ExitWorktreeTool` 不切換也不移除。沙箱啟用且 `allowWrite` 涵蓋 `~/.local` → 命令改寫狀態檔失敗。
@@ -153,6 +154,7 @@ ommd 為 D-228 分支建置（469f2c1d0），CC 為 2.1.357；都以 `-p`、bypa
 | 甲進入 aa、乙進入 bb，甲離開 | **移除乙的 bb**，乙的目錄消失、無法離開 | 各自移除自己的 |
 | 新會話執行離開 | 移除前一個會話的 worktree | 不動作 |
 | `--resume <id>` 後離開 | 成功 | 成功；resume 時自動回到 worktree〔文件〕 |
+| `--continue` 後離開 | 成功（同一個會話 id） | 不動作：該測試中沒有載入先前的會話 |
 | 以 `path` 進入 w1 後離開 | **移除 w1** | 拒絕移除：`This session is not the owner of the worktree…`；`keep` 可離開 |
 | w1 內的懸空連結指向 `w2/new.txt`，Write 與 Bash（絕對路徑） | **寫入成功** | Write 拒絕寫入任何連結；Bash 未測 |
 | 連結指向 w2 內已存在的檔案 | 拒絕 | 拒絕 |
@@ -169,10 +171,10 @@ CC 的會話歸屬記錄在會話紀錄中〔文件：worktrees「Resume a workt
 - OQ-2【PM】：工作樹建立成功後，是否應該自動切換至該 worktree（即自動執行工作目錄切換）？建議不自動切換，僅回傳資訊讓使用者自行決定是否使用 `cd` 或後續工具。
 - OQ-3【Lead】：是否應該支援 `EnterWorktreeTool` 的 `path` 參數接受相對路徑（相對於當前工作目錄）？建議支援，並透過 `fs::canonicalize` 解析為絕對路徑後再驗證。
 - OQ-4【已決，依 CC 文件】：`.worktreeinclude` 採 `.gitignore` 語法，因此支援註解與空白行。
-- OQ-5【PM，D-235】：以 `path` 進入的 worktree 離開時保留，不再移除。照 CC，建議採用；現行會移除，屬行為變更，須寫入 changelog。
-- OQ-6【PM，D-235】：全新的會話不能離開先前會話的 worktree，只有 resume 可以。照 CC，建議採用；升級前進入而尚未離開的 worktree，須以 `git worktree remove` 自行移除，寫入 changelog。
-- OQ-7【PM，D-235】：worktree 目錄已被刪除時，`ExitWorktree` 回到原目錄（交接單要求驗證不過就不切換）。建議保留這個例外：路徑來自使用者層的可信狀態，而且不移除任何內容。
-- OQ-8【PM，D-235】：CC 的 resume 會自動回到 worktree，也拒絕以 Write、Edit 寫入任何連結。兩項都不在 D-235 範圍；建議前者另立任務，後者不採用，FR-189-19 已處理安全問題。
+- OQ-5【已裁決，PM 2026-12-24，D-235】：採用。以 `path` 進入的 worktree，離開時保留，不再移除。照 CC；行為變更，寫入 changelog。
+- OQ-6【已裁決，PM 2026-12-24，D-235】：採用。全新的會話不能離開先前會話的 worktree，恢復同一會話才可以。照 CC；行為變更，寫入 changelog，並說明升級前進入而未離開的 worktree 要用 `git worktree remove` 自行移除。
+- OQ-7【已裁決，PM 2026-12-24，D-235】：採用例外。worktree 目錄已被刪除時，`ExitWorktree` 回到原目錄，不移除任何內容。
+- OQ-8【已裁決，PM 2026-12-24，D-235】：resume 自動回到 worktree 另立 SA-364。拒絕寫入任何連結不採用：FR-189-19 已處理逃出隔離的問題，全面拒絕會讓以連結管理設定檔的使用者無法編輯。
 
 # 相依
 
@@ -188,6 +190,7 @@ CC 的會話歸屬記錄在會話紀錄中〔文件：worktrees「Resume a workt
 
 # 變更紀錄
 
+- 2026-12-24：PM 採用 D-235 條文（b3d4550b4）；OQ-5～8 標為已裁決，AC-189-19 補 `--continue` 一例。
 - 2026-12-24：新增 FR-189-17～20、AC-189-17～23、實測表與 OQ-5～8（D-235）。狀態檔移到使用者層，不採信 repo 內的檔案。修訂 FR-189-16 情況 D、狀態檔款與 AC-189-16 中與狀態檔位置有關的敘述。
 - 2026-12-07：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（EnterWorktree／ExitWorktree 工具節）與 worktrees 頁面（2026-12-05 讀取）。ommd 現況：無 EnterWorktree／ExitWorktree 工具實作、無相關 token、無 worktree 建立或清理功能、無 `.claude/worktrees/` 慣例、無 worktree.baseRef、.worktreeinclude、blockWritesOutsideWorkingDirectories 設定。
 - 2026-12-23：新增 FR-189-16、AC-189-13（D-228；`.claude/worktrees/` 內符號連結可把工作目錄切到專案外，#716 建置實測重現）。
