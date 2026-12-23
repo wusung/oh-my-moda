@@ -1619,12 +1619,19 @@ v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `too
 |---|---|---|
 | 互動模式按 Esc | `person` | `channel: "keyboard"`；畫面顯示 `Interrupted · by user (keyboard)` 後回到提示列 |
 | Ctrl+C／SIGINT | `person` | `channel: "signal"` |
-| 另一個 session 執行 `ommd stop <id>` | `session` | `source_session` 取要求方的 `OMMD_SESSION_ID`，取不到時為 `"unknown"` |
+| 另一個 session 執行 `ommd stop <id>`（只適用於停止互動會話中執行的 turn） | `session` | `source_session` 取要求方的 `OMMD_SESSION_ID`，取不到時為 `"unknown"` |
+| 以 `ommd stop <id>` 停止 `--bg` 背景工作 | `system` | `reason: "shutdown"` |
 | 超過 `OMMD_TURN_TIMEOUT_SECS` 秒 | `system` | `reason: "timeout"` |
 | SIGTERM | `system` | `reason: "shutdown"` |
 
 - 執行中 turn 的 id 可在 `~/.moda/interrupts/*.running` 查到（`OMMD_INTERRUPT_DIR` 可改目錄）。對不存在、也沒有在執行的 id 執行 `ommd stop`，仍回 not found。
 - hook 以非 0 結束時，stderr 顯示 `Interrupt hook failed`，turn 仍保持中斷。
+
+與 Claude Code 的差異（D-188，v0.11.0 起改為一致）：
+
+- 停止 `--bg` 背景工作時，ommd 仍會執行 Interrupt hook；Claude Code 不執行。不要用 `system`／`shutdown` 判斷是否為系統關機。
+- ommd 的 `source` 是物件，使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。
+- v0.9.0、v0.10.0 不能用 `matcher` 篩選中斷來源。
 
 使用範例：
 ```bash
