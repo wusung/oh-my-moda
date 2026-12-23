@@ -1148,3 +1148,20 @@ rc.1 changelog 與驗收補充：
   - **v0.11.0-rc.1：** 切分支時 SA-017 仍未合入，就列已知限制：這些選項目前不能用來限制工具。替代做法 `permissions.deny` 須先實測有效才寫。
   - **v0.10.0 正式版：** rc.6 就有這個問題，現有 changelog 與 usage.md 都沒有寫。寫正式版段落時一併列入，v0.9.0、v0.8.0 先實測再決定是否補註。
   - 現有「`--tools` 為空值或含有未知名稱」的限制（CC-ALLTOOLS）保留。
+
+**更新（rel-pm，2026-12-24 04:13 核對，main@8e0ef6dce）：範圍與條件都沒有變，停擺未解除；維持暫停，不補標記。補上 SA-017 限制的三版實測。**
+
+- **預覽：** v0.11.0 為 91 項、picks=0、reverts=0，計畫排除 SA-303；v0.10.0 picks=0。`plan_done.py` rc=1。03:41 之後 main 只多了交接單。
+- **切分支還缺兩項：** hook 設定遷移（兩檔 0／4，等使用者核可）；D-214 判讀腳本（尚未合入）。停擺情況同上一則。
+- **SA-017 限制實測（隔離 HOME、本機 stub、假金鑰）：** v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.6 結果相同，不是新退步。
+
+| 限制方式 | `-p` | 互動模式 |
+|---|---|---|
+| `--tools Read` | 沒有限制 | 沒有限制 |
+| `--restricted` | 沒有限制 | 沒有限制 |
+| 設定檔 `tools: ["Read"]` | 只剩 `read` | 剩 9 個，含 `bash`、`write`、`edit` |
+| `permissions.deny` 寫 `Bash` 或 `Write`（bypassPermissions） | 呼叫被拒，檔案未建立 | 呼叫被拒，檔案未建立 |
+
+  - 對照組沒有 deny，檔案都有建立。deny 只測了 `Bash` 與 `Write` 兩種工具；其他工具沒有測，已知 `EnterWorktree`、`ExitWorktree` 的 deny 無效。
+  - 腳本與輸出：`/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/tools/`（`t.py` 取自 lead、`deny.py`；`v8`、`v9`、`v10` 的 `-tools.out` 與 `-deny.out`）。
+- [ ] **擬好的限制文字，等 PM 裁決後寫入三版 changelog 與 usage.md：** 「`--tools` 與 `--restricted` 目前不能限制工具；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱（SA-017）。」v0.10.0 tag 若先打出，正式版段落直接寫入，不等裁決。
