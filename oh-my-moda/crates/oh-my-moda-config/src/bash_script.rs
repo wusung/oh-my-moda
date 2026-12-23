@@ -33,15 +33,19 @@ pub struct Simple {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
     Command(Simple),
-    /// `( … )`：目錄變更不影響後面。
+    /// `( … )`，或 `coproc` 之後的簡單命令：目錄與變數的變更不影響後面。
     Group(Vec<Item>),
     Op(Op),
     /// `if`、`while`、`for`、`case` 開始：之後的命令不一定執行。
     Open,
+    /// `{` 開始：前面的 `&&`、`||` 與後面的 `|`、`&` 套用到整個群組。
+    Brace,
     /// 換到另一個分支（`else`、`elif`、`case` 的下一個樣式）。
     Branch,
-    /// `fi`、`done`、`esac`。
+    /// `fi`、`done`、`esac`、`}`；與 `Open`、`Brace` 成對。
     Close,
+    /// `coproc`：在子 shell 執行；shell 會設定並在結束後移除同名的變數。
+    Coproc,
     /// 函式定義：之後的內容何時執行無法確定。
     Function,
 }
@@ -98,11 +102,11 @@ impl Parser {
 
     /// 解析到結尾；`nested` 時到對應的 `)`。
     fn script(&mut self, out: &mut Vec<Item>, nested: bool) -> Result<(), Broken> {
-        let (mut cmd, mut cases) = (Simple::default(), 0usize);
+        let (mut cmd, mut open) = (Simple::default(), Vec::new());
         loop {
             self.skip_blanks();
             let Some(c) = self.at(0) else {
-                finish(out, &mut cmd, &mut cases);
+                finish(out, &mut cmd, &mut open);
                 return if nested || !self.heredocs.is_empty() { Err(Broken) } else { Ok(()) };
             };
             match c {
@@ -114,7 +118,7 @@ impl Parser {
                 '\n' => {
                     self.pos += 1;
                     let continues = cmd == Simple::default() && matches!(out.last(), Some(Item::Op(Op::And | Op::Or | Op::Pipe)));
-                    finish(out, &mut cmd, &mut cases);
+                    finish(out, &mut cmd, &mut open);
                     self.heredoc_bodies(out)?;
                     if !continues {
                         out.push(Item::Op(Op::Seq));
@@ -122,8 +126,8 @@ impl Parser {
                 }
                 ')' => {
                     self.pos += 1;
-                    finish(out, &mut cmd, &mut cases);
-                    if cases > 0 {
+                    finish(out, &mut cmd, &mut open);
+                    if open.contains(&"esac") {
                         out.push(Item::Branch);
                     } else if nested {
                         return Ok(());
@@ -131,16 +135,16 @@ impl Parser {
                         out.push(Item::Op(Op::Seq));
                     }
                 }
-                '(' => self.paren(out, &mut cmd, &mut cases)?,
-                ';' | '|' => self.operator(out, &mut cmd, &mut cases),
-                '&' if self.at(1) != Some('>') => self.operator(out, &mut cmd, &mut cases),
+                '(' => self.paren(out, &mut cmd, &mut open)?,
+                ';' | '|' => self.operator(out, &mut cmd, &mut open),
+                '&' if self.at(1) != Some('>') => self.operator(out, &mut cmd, &mut open),
                 '&' | '<' | '>' if self.at(1) != Some('(') => {
                     let done = self.redirect(&mut cmd);
-                    self.keep(out, &mut cmd, &mut cases, done)?;
+                    self.keep(out, &mut cmd, &mut open, done)?;
                 }
                 _ => {
                     let word = self.word(&mut cmd.subs);
-                    let word = self.keep(out, &mut cmd, &mut cases, word)?;
+                    let word = self.keep(out, &mut cmd, &mut open, word)?;
                     // `2>x`、`{fd}>x` 的開頭是檔案描述子，不是引數
                     if !(matches!(self.at(0), Some('<' | '>')) && word.is_fd()) {
                         cmd.words.push(word);
@@ -151,22 +155,22 @@ impl Parser {
     }
 
     /// 出錯時先把已解析的命令留下來。
-    fn keep<T>(&self, out: &mut Vec<Item>, cmd: &mut Simple, cases: &mut usize, r: Result<T, Broken>) -> Result<T, Broken> {
+    fn keep<T>(&self, out: &mut Vec<Item>, cmd: &mut Simple, open: &mut Vec<&'static str>, r: Result<T, Broken>) -> Result<T, Broken> {
         if r.is_err() {
-            finish(out, cmd, cases);
+            finish(out, cmd, open);
         }
         r
     }
 
-    fn operator(&mut self, out: &mut Vec<Item>, cmd: &mut Simple, cases: &mut usize) {
-        finish(out, cmd, cases);
+    fn operator(&mut self, out: &mut Vec<Item>, cmd: &mut Simple, open: &mut Vec<&'static str>) {
+        finish(out, cmd, open);
         let op = [("&&", Op::And), ("||", Op::Or), ("|&", Op::Pipe), ("|", Op::Pipe), (";;&", Op::Seq), (";&", Op::Seq), (";", Op::Seq), ("&", Op::Background)]
             .into_iter()
             .find(|(text, _)| self.eat(text));
         out.extend(op.map(|(_, op)| Item::Op(op)));
     }
 
-    fn paren(&mut self, out: &mut Vec<Item>, cmd: &mut Simple, cases: &mut usize) -> Result<(), Broken> {
+    fn paren(&mut self, out: &mut Vec<Item>, cmd: &mut Simple, open: &mut Vec<&'static str>) -> Result<(), Broken> {
         self.pos += 1;
         self.skip_blanks();
         if !cmd.words.is_empty() && self.eat(")") {
@@ -174,7 +178,7 @@ impl Parser {
             out.push(Item::Function);
             return Ok(());
         }
-        finish(out, cmd, cases);
+        finish(out, cmd, open);
         let mut inner = Vec::new();
         let done = self.nested(&mut inner);
         out.push(Item::Group(inner));
@@ -244,30 +248,84 @@ impl Parser {
     }
 }
 
-/// 結束目前的簡單命令：處理開頭的保留字後放進 `out`。
-fn finish(out: &mut Vec<Item>, cmd: &mut Simple, cases: &mut usize) {
+/// 沒有引號的文字；有引號時不是保留字，回傳空字串。
+fn keyword(word: &ShellWord) -> String {
+    if word.0.iter().all(|c| c.bare) { word.text() } else { String::new() }
+}
+
+/// 複合命令開頭的保留字，以及對應的結尾。
+fn closer(keyword: &str) -> Option<&'static str> {
+    Some(match keyword {
+        "if" => "fi",
+        "while" | "until" | "for" | "select" => "done",
+        "case" => "esac",
+        "{" => "}",
+        _ => return None,
+    })
+}
+
+/// `time` 之後若是保留字，回傳它的位置；此時 `time` 只是前綴，不是一般指令。
+fn timed_keyword(words: &[ShellWord]) -> Option<usize> {
+    let at = 1 + words.iter().skip(1).take_while(|w| matches!(keyword(w).as_str(), "-p" | "--")).count();
+    let next = keyword(words.get(at)?);
+    (closer(&next).is_some() || matches!(next.as_str(), "!" | "time" | "coproc")).then_some(at)
+}
+
+/// 結束目前的簡單命令：處理開頭的保留字後放進 `out`。`open` 是尚未出現的結尾保留字；
+/// 對不上的結尾（例如 `case` 的樣式 `fi)`）不算結束。
+fn finish(out: &mut Vec<Item>, cmd: &mut Simple, open: &mut Vec<&'static str>) {
     let mut cmd = std::mem::take(cmd);
     while let Some(first) = cmd.words.first() {
-        let keyword = if first.0.iter().all(|c| c.bare) { first.text() } else { String::new() };
+        let keyword = keyword(first);
+        open.extend(closer(&keyword));
         match keyword.as_str() {
             "if" | "while" | "until" => out.push(Item::Open),
             "for" | "select" | "case" => {
                 out.push(Item::Open);
-                *cases += usize::from(keyword == "case");
                 cmd.words.clear();
                 break;
             }
+            "{" => out.push(Item::Brace),
             "else" | "elif" => out.push(Item::Branch),
-            "fi" | "done" | "esac" => {
-                out.push(Item::Close);
-                *cases = cases.saturating_sub(usize::from(keyword == "esac"));
+            "fi" | "done" | "}" => {
+                if open.last().is_some_and(|end| *end == keyword) {
+                    open.pop();
+                    out.push(Item::Close);
+                }
+            }
+            "esac" => {
+                // 樣式可以是 `if)`、`{)`，一併結束
+                let from = open.iter().rposition(|end| *end == "esac").unwrap_or(open.len());
+                out.extend(open.drain(from..).map(|_| Item::Close));
+            }
+            "time" => match timed_keyword(&cmd.words) {
+                Some(at) => {
+                    cmd.words.drain(..at);
+                    continue;
+                }
+                None => break,
+            },
+            "coproc" => {
+                out.push(Item::Coproc);
+                cmd.words.remove(0);
+                let compound = |w: Option<&ShellWord>| w.is_some_and(|w| closer(&self::keyword(w)).is_some());
+                if !compound(cmd.words.first()) {
+                    if !compound(cmd.words.get(1)) {
+                        if cmd != Simple::default() {
+                            out.push(Item::Group(vec![Item::Command(cmd)]));
+                        }
+                        return;
+                    }
+                    cmd.words.remove(0); // `coproc NAME { …; }`
+                }
+                continue;
             }
             "function" => {
                 out.push(Item::Function);
                 cmd.words.drain(..2.min(cmd.words.len()));
                 continue;
             }
-            "then" | "do" | "!" | "{" | "}" | "coproc" => {}
+            "then" | "do" | "!" => {}
             _ => break,
         }
         cmd.words.remove(0);

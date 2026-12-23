@@ -76,10 +76,12 @@ fn cd_changes_where_relative_paths_point() {
         "(cd sub); rm -rf *", "cd sub | a; rm -rf *", "cd sub && a & rm -rf *", "if a; then cd sub; fi; rm -rf *",
         "if a; then cd sub; else rm -rf *; fi", "cd sub && cd - && rm -rf *", "pushd sub; popd; rm -rf *", "env cd sub; rm -rf *",
         "f() { cd sub; }; rm -rf *",
+        // f-2：`cd` 之後的 `*` 一律算（D-193）
+        "cd sub && rm -rf *", "cd sub; rm -rf *", "mkdir -p new && cd new && rm -rf *", "if a; then cd sub; rm -rf *; fi",
     ]);
     fx.ordinary(&[
-        "cd sub && rm -rf *", "cd sub; rm -rf *", "mkdir -p new && cd new && rm -rf *", "cd sub && touch x", "cd $D && rm -rf /srv/a/b",
-        "cd $D && echo > /srv/a/b", "cd sub && touch x; cd .. && touch y", "if a; then cd sub; rm -rf *; fi", "cd $D && cat x",
+        "cd sub && touch x", "cd $D && rm -rf /srv/a/b",
+        "cd $D && echo > /srv/a/b", "cd sub && touch x; cd .. && touch y", "cd $D && cat x",
     ]);
 }
 
