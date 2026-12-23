@@ -1,0 +1,31 @@
+**Task ID:** SA-347（REQ-310 補充，不需新登錄）
+**From:** triage（wD:pF8），轉 OMMD-WATCH 2026-12-23 通報
+**To:** PM（wD:pW）
+**日期：** 2026-12-23
+**優先序：** 隨 SA-347 批次 3（FR-310-08）處理，不擋任何版本。條文請在批次 3 派工前補上。
+
+## 結論
+**建議 FR-310-08 與 AC-310-06 加入 LiteLLM 的 `ContextWindowExceededError`，並規定以完整的錯誤本文判斷。** 不補的話，moda 端點超限時可能不會壓縮重送。
+
+## 事實
+1. **實際錯誤（wD:pDM 畫面，v0.10.0-rc.6 試跑 SA-332）：** HTTP 400，`type` 為 `invalid_request_error`，訊息開頭為：
+   `litellm.ContextWindowExceededError: litellm.BadRequestError: ContextWindowExceededError: Nvidia_nimException - This model's maximum c`（後面被截斷）
+   REQ-310 第 115 行與 AC-310-06 的例子只有 `prompt is too long`、`context_length_exceeded`，看得到的內容兩者都沒有。
+2. **截斷發生在模型層，不只是畫面（讀碼）：** `crates/oh-my-moda-model/src/error.rs:80` 只保留回應本文前 200 字。關鍵字若在 200 字之後，後面的程式就看不到。
+3. **`/goal` 已有同樣的缺口（讀碼，未實測）：** `goal/errors.rs` 把 `context length`、`context window` 等列為無法恢復。上述截斷後的訊息都不符合，會被當成暫時性錯誤，最多自動重試 3 次，每次都會再超限。
+
+## 對通報原因的更正
+通報寫「目前只在回合開始時壓縮」。**這次自動壓縮是關閉的：** 畫面在錯誤前印出 `自動壓縮已關閉（auto-compact window = 0）`，來源是 `~/.ommd/settings.json` 的 `context.autoCompactWindow: "0"`。
+- `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-113.md` 與 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-113-qa-script-isolation.md` 已記錄這個值，疑為先前回歸殘留；lead 已報使用者決定，triage 沒有更動。
+- FR-310-10 規定關閉自動壓縮時 FR-310-08 也不生效。所以在這個設定下，SA-347 完成後，除非舊值 `0` 已依 OQ-1 失效，否則同一情況仍會中斷。
+- 因此這次試跑不能當成「回合中途沒有壓縮」的證據。該缺口另有 SA 的 stub 實測（REQ-310 現況表），不受影響。
+
+## Steps
+1. 修訂 FR-310-08：例子加入 `ContextWindowExceededError`；判斷要用截斷前的完整錯誤本文，或在截斷前先標記錯誤類別。
+2. AC-310-06 加一例：HTTP 400、`invalid_request_error`、上述 LiteLLM 訊息 → 摘要後重送並成功。另加一例關鍵字在 200 字之後。
+3. 裁決 `/goal` 的錯誤分類是否一併納入批次 3，與 FR-310-08 共用同一個判斷。triage 建議納入。
+4. 確認舊值 `context.autoCompactWindow: "0"` 在批次 2、3 合入後、批次 7 合入前如何處理。
+5. 裁決寫在本單 Reply。
+
+## Reply
+
