@@ -63,7 +63,7 @@ struct Previous {
     kind: Kind,
     /// 所在的引用。
     quotes: Vec<usize>,
-    /// 在（最內層引用的）清單項目內。
+    /// 最內層是清單項目。
     listed: bool,
 }
 
@@ -413,12 +413,11 @@ impl Blocks {
     fn begin(&mut self, kind: Kind) {
         let quotes: Vec<usize> =
             self.containers.iter().filter_map(|c| if let Container::Quote(id) = c { Some(*id) } else { None }).collect();
-        let last_quote = self.containers.iter().rposition(|c| matches!(c, Container::Quote(_)));
-        let listed = self.containers.len() > last_quote.map_or(0, |i| i + 1);
+        let listed = matches!(self.containers.last(), Some(Container::Item(_)));
         if let Some(Previous { kind: before, quotes: old, listed }) = &self.previous {
             // 清單後緊接的引用不空列。
-            let follows = *listed && !self.blank && quotes.len() > old.len() && quotes.starts_with(old);
-            let forced = [*before, kind].contains(&Kind::Table) || *before == Kind::Heading || (*old != quotes && !follows);
+            let follows = quotes.len() > old.len() && *listed && !self.blank && quotes.starts_with(old);
+            let forced = *before == Kind::Heading || *before == Kind::Table || kind == Kind::Table || (*old != quotes && !follows);
             if forced || (self.blank && !self.sibling) {
                 let common = old.iter().zip(&quotes).take_while(|(a, b)| a == b).count();
                 let mut gap = vec![span(&"▎ ".repeat(common), quote_style())];
