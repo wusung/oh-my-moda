@@ -152,6 +152,7 @@ fn wait_exit(mut child: Child, limit: Duration) -> std::process::Output {
     while child.try_wait().unwrap().is_none() {
         if start.elapsed() > limit {
             let _ = child.kill();
+            let _ = child.wait();
             panic!("ommd did not finish within {limit:?}");
         }
         std::thread::sleep(Duration::from_millis(50));

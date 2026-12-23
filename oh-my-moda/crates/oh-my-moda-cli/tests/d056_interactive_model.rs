@@ -131,6 +131,7 @@ fn run_interactive(extra_args: &[&str], env_model: Option<&str>, settings_json: 
     while child.try_wait().expect("try_wait").is_none() {
         if start.elapsed() > DEADLINE {
             let _ = child.kill();
+            let _ = child.wait();
             panic!("ommd 未在 {DEADLINE:?} 內結束");
         }
         std::thread::sleep(Duration::from_millis(50));

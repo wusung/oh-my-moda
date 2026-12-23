@@ -2,12 +2,12 @@
 //!
 //! 模型第一次回覆呼叫 Bash 建立標記檔，之後第 n 個請求回覆 `reply-<n>`。
 
+#[path = "../common/pty.rs"]
+mod pty;
+
 use serde_json::{Value, json};
-use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::FromRawFd;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -97,20 +97,10 @@ impl Env {
 
     /// 在 pty 執行互動模式，依序送出訊息並等到對應的字串出現，回傳所有輸出。
     pub fn interactive(&self, args: &[&str], turns: &[(&str, &str)]) -> String {
-        let (mut master, slave) = open_pty();
-        let io = || Stdio::from(slave.try_clone().unwrap());
+        let (mut master, slave) = pty::open(None);
         let mut cmd = self.command();
-        cmd.args(args).env("OMMD_TRUST_WORKSPACE", "1").stdin(io()).stdout(io()).stderr(io());
-        // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
-        unsafe {
-            cmd.pre_exec(|| {
-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        let mut child = cmd.spawn().unwrap();
+        cmd.args(args).env("OMMD_TRUST_WORKSPACE", "1");
+        let child = pty::spawn(cmd, &slave);
         let out = Arc::new(Mutex::new(Vec::new()));
         let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
         std::thread::spawn(move || {
@@ -136,21 +126,9 @@ impl Env {
             master.write_all(format!("{input}\n").as_bytes()).unwrap();
             seen &= wait(from, needle);
         }
-        let _ = child.kill();
-        let _ = child.wait();
+        drop(child); // 終止並回收
         assert!(seen, "等不到預期的畫面：{}", screen());
         screen()
-    }
-}
-
-fn open_pty() -> (File, File) {
-    let (mut master, mut slave) = (0, 0);
-    let null = std::ptr::null_mut::<libc::c_void>();
-    // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
-    unsafe {
-        assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
-        libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-        (File::from_raw_fd(master), File::from_raw_fd(slave))
     }
 }
 
