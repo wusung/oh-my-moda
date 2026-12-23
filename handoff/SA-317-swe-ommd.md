@@ -240,4 +240,4 @@ perl -pi -e 's{被沙箱擋下的命令不會改在沙箱外重試。}{被沙箱
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-317-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit 42d3edb52e7519f5061822b315b2055883d63c1f；第 4 項輸出：status 無輸出；show --stat HEAD：4 個檔（docs/usage.md 2 +-，layer_merge.rs 4 ++，sandbox_lock.rs 74 ++，sandbox_lock/tests.rs 81 ++）。未跑測試。
