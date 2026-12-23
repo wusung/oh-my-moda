@@ -42,7 +42,7 @@ pub fn prompt_line(label: &str, untrusted: &str) -> String {
     one_line(label, untrusted, width())
 }
 
-fn width() -> usize {
+pub(crate) fn width() -> usize {
     let on_terminal = std::io::stdout().is_terminal() || std::io::stderr().is_terminal();
     if on_terminal { crate::tool_render::terminal_width() } else { usize::MAX }
 }
@@ -59,25 +59,47 @@ fn one_line(label: &str, untrusted: &str, width: usize) -> String {
 }
 
 fn fold(label: &str, untrusted: &str, width: usize) -> String {
-    let last_line = label.rsplit('\n').next().unwrap_or_default();
-    let mut col = last_line.chars().fold(0, advance);
-    let mut out = label.to_string();
+    let rows = fold_rows(label, untrusted, INDENT, width);
+    rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n")
+}
+
+/// 折行後的一列。
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Row {
+    pub text: String,
+    /// 這一列用掉的 `untrusted` 字元數，包含結束這一列的換行。
+    pub chars: usize,
+}
+
+/// 把可安全顯示的 `untrusted` 接在 `prefix` 之後並折行；第二列起以 `indent` 開頭。
+/// `prefix` 原樣放在第一列，必須是程式自己的文字或已轉換過的內容。
+pub(crate) fn fold_rows(prefix: &str, untrusted: &str, indent: &str, width: usize) -> Vec<Row> {
+    let mut col = columns(prefix.rsplit('\n').next().unwrap_or_default());
+    let mut rows = Vec::new();
+    let mut row = Row { text: prefix.to_string(), chars: 0 };
     for c in untrusted.chars() {
         let shown = visible(c);
         let mut end = shown.chars().fold(col, advance);
-        if c == '\n' || (end > width && col > INDENT.len()) {
-            out.push('\n');
-            out.push_str(INDENT);
-            col = INDENT.len();
+        if c == '\n' || (end > width && col > indent.len()) {
+            row.chars += usize::from(c == '\n');
+            rows.push(std::mem::replace(&mut row, Row { text: indent.to_string(), chars: 0 }));
+            col = indent.len();
             if c == '\n' {
                 continue;
             }
             end = shown.chars().fold(col, advance);
         }
-        out.push_str(&shown);
+        row.text.push_str(&shown);
+        row.chars += 1;
         col = end;
     }
-    out
+    rows.push(row);
+    rows
+}
+
+/// 單行文字在終端佔用的欄數。
+pub(crate) fn columns(line: &str) -> usize {
+    line.chars().fold(0, advance)
 }
 
 /// 工具標頭用：與提示相同的寫法，但不折行；換行顯示為 `\x0a`。

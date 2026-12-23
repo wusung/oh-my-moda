@@ -9,6 +9,7 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export HOME="$SB/SA-272-home"; rm -rf "$HOME"; mkdir -p "$HOME"
 
 W="$SB/.qa-SA-272"; rm -rf "$W"; mkdir -p "$W/.claude"; cd "$W" || exit 2
@@ -96,6 +97,7 @@ RAW="$W/ask.raw"; FIFO="$W/ask.fifo"; rm -f "$RAW" "$FIFO"; mkfifo "$FIFO"
 script -qec "timeout 60 $BIN --model moda --mcp-config mcp.json 'CALL-REPO:acme-web'" /dev/null <"$FIFO" >"$RAW" 2>&1 &
 SPID=$!; exec 3>"$FIFO"
 clean() { sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$RAW" | tr '\r' '\n'; }
+flat() { tr -d '[:space:]'; }   # D-180 起核准提示會折行並縮排：去掉所有空白後比對，規則全文一字都不能少
 asked=0; for _ in $(seq 1 80); do clean | grep -q 'Allow this action' && { asked=1; break; }; sleep 0.5; done
 early=$(cat calls.log)   # 回答前 server 不得收到呼叫
 press() { ( printf "$1" >&3 ) 2>/dev/null; }   # 子 shell：session 已結束時的 SIGPIPE 不中斷本腳本
@@ -103,7 +105,7 @@ press() { ( printf "$1" >&3 ) 2>/dev/null; }   # 子 shell：session 已結束�
 went=0; for _ in $(seq 1 40); do grep -qx 'CALL create_pull_request acme-web' calls.log && { went=1; break; }; sleep 0.5; done
 press '\x03'; sleep 1; press '\x03'; exec 3>&-; sleep 1; kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null
 txt=$(clean | grep -v '^\s*$')
-if [ $asked = 1 ] && [ -z "$early" ] && grep -qF "命中 ask 規則 \"$RULE\"" <<<"$txt" && [ $went = 1 ]; then ok 2 "ask 參數級規則：互動模式出現確認提示（含規則原文），回答 y 後才執行"
+if [ $asked = 1 ] && [ -z "$early" ] && grep -qF "$(flat <<<"命中 ask 規則 \"$RULE\"")" <<<"$(flat <<<"$txt")" && [ $went = 1 ]; then ok 2 "ask 參數級規則：互動模式出現確認提示（含規則原文），回答 y 後才執行"
 else ng 2 "ask 參數級規則：互動模式應提示確認（asked=$asked went=$went 回答前已呼叫=[$early]）"; grep -E 'Permission|Allow|ask|GH272|HTTP' <<<"$txt" | tail -10; fi
 rm -f "$FIFO"
 

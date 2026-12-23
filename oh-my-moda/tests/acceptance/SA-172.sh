@@ -11,6 +11,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-172 <<'PY'
 import glob, sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
 R, W = "blockReadsOutsideWorkingDirectories", "blockWritesOutsideWorkingDirectories"
 MARK = "SETTINGS-MARK-7Q"                      # 放進 settings，拒絕訊息不得帶出

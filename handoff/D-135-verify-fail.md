@@ -1,0 +1,10 @@
+**Task ID:** D-135
+**來源：** 任務分支 `D-135-swe-20262304` 的 PR #696 review agent FAIL（head 613abe19dd8f119d02af2628258424a160704f07），PR https://github.com/wusung/oh-my-moda/pull/696
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-135｜需求待釐清｜`rm`／`rmdir` 目標含變數或命令替換時的範圍，派工單與 REQ 正本互相矛盾，實作依派工單。REQ-153 FR-153-26（REQ-153-permission-model.md 第 77 行）規定 Auto 以外的模式「只有下列寫法視為關鍵路徑，其餘照一般規則判定」:變數後直接接 `/` 或 `/*`；遞迴刪除且目標只有命令替換。派工單第 6 點則寫「一律視為關鍵路徑（f 段）」，但 f 段的這一條在 FR-153-26 只給 Auto 用。實作 `permission/protected/check.rs` 的 `critical_word()` 對任何 `is_unknown()` 的目標都回 `CriticalRemoval`，測試 `unknown_targets` 與 docs/usage.md 也依此寫定。影響:default、acceptEdits、dontAsk 有 allow `Bash(rm *)` 時，`rm -f "$tmp"`、`rmdir sub/$D`、`rm -rf a "b$D"`、`for d in a; do
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-135` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 需求待釐清

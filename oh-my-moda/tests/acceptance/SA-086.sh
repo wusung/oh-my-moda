@@ -9,6 +9,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-086 <<'PY'
 import json, socket, sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 def servers(c):
     """目前專案看得到的伺服器設定：./.mcp.json、~/.ommd.json 專案區（D-053 起的 local）、~/.claude/mcp.json。"""
     out = {}
