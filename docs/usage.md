@@ -1791,7 +1791,7 @@ ommd 執行 `command` 與 `http` 兩種 hook；省略 `type` 時視為 `command`
 | `type` | 處理方式 |
 |---|---|
 | `command` | 執行 |
-| `http` | v0.11.0 起執行，見下節 |
+| `http` | v0.11.0 起（尚未出版）執行，見下節 |
 | `prompt`、`agent`、`mcp_tool` | Claude Code 有、ommd 尚未支援。hook 不會執行，啟動時印警告 |
 | 其他值（含非字串） | 設定錯誤。該 hook 不載入，啟動時印警告 |
 
@@ -1816,7 +1816,7 @@ warning: /home/me/.claude/settings.json: hooks.PreToolUse: "prompt" hooks are no
 
 ### HTTP hook（`type: "http"`，對應 SA-341 / REQ-305）
 
-v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務回傳決策。適用所有支援的事件：
+v0.11.0 起（尚未出版），hook 可以把事件以 HTTP POST 送到指定網址，由服務回傳決策。適用所有支援的事件：
 
 ```json
 {
@@ -1877,7 +1877,7 @@ v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務�
 > **經 proxy 時，ommd 無法檢查主機名稱的實際位址。** 名稱由 proxy 解析，可能指向內部或 metadata 位址。請以 `allowedHttpHookUrls` 限制主機，並在 proxy 設定存取規則。
 
 - HTTP hook 由 ommd 送出，不受 `sandbox.network` 限制。
-- 訊息與日誌中的網址不含帳號密碼與查詢字串，也不含標頭值；路徑會照樣顯示，請不要把權杖放在路徑。
+- 訊息與日誌中的網址不含帳號密碼與查詢字串。服務在回應中送回標頭值時會遮蔽，但短於 6 個字元的值不會，請使用夠長的權杖；路徑會照樣顯示，請不要把權杖放在路徑。
 - 專案設定檔的 HTTP hook 與 command hook 一樣會執行，請勿在不信任的專案目錄執行 ommd。
 
 （對應 SA-341）
