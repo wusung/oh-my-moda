@@ -1,32 +1,36 @@
 **Task ID:** SA-217
-**PR:** #200 https://github.com/wusung/oh-my-moda/pull/200
-**分支：** SA-217-swe-20261471
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-217-swe-20261471
-**Head：** 73505cb78a727230b2357e5ecc55212dc91bf0c6
-**標題：** SA-217 Redo 調查：確認程式碼無缺陷，QA 失敗因測試舊二進位檔
-**開立：** task_pr.py 2026-12-16 15:04:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #732 https://github.com/wusung/oh-my-moda/pull/732
+**分支：** SA-217-swe-20262344
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-217-swe-20262344
+**Head：** c126810460a64993b26ac5c8ff328539b5062082
+**標題：** SA-217: agent-prompt 以指定代理執行，名稱不明確時列出候選
+**開立：** task_pr.py 2026-12-23 21:12:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-217
-Branch: SA-217-swe-20261471
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-217-swe-20261471
-Handoff: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-217-swe-20261473.md
+**本 PR 只能在出版 hold 期間合入。**
 
-Commits (main..HEAD):
-73505cb7 SA-217: PR #200 merge-guard FAIL 補「純文件：是」並補寫 swe-20261473 筆記
-5fa6f0f8 SA-217: Redo 調查驗收失敗根因，確認程式碼無缺陷（QA 測試舊二進位檔 78bf1e5c，非 main）
+`ommd agent-prompt` 的名稱符合多個代理時，現在會列出所有符合的名稱並以結束碼 1 結束，不再顯示 `agent not found`。
 
-本次修正與原因：
-- PR #200 於 head 5fa6f0f8 被 merge-guard 擋下：crates/ 沒有程式碼變更，判定「程式碼任務沒有程式碼」。經調查，SA-217 的 agent-prompt 子命令（REQ-217：d9b8176d 實作、69f3bad8 修 commands/agent_prompt.rs 兩處編譯錯誤）已併入 main；`cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全綠（AC-217-05），程式碼本身無缺陷。本輪因此不改程式碼，僅補寫 docs/notes/swe/SA-217.md 2026-12-16 swe-20261473 筆記（結果、根因、教訓，見上述 commit）。
-- QA 失敗係測試二進位檔 78bf1e5c（oh-my-moda-cli 0.6.0-rc.3，非 main 祖先，不含 agent-prompt 子命令），非主樹程式缺陷；以已編譯 target/debug/ommd 實測 `ommd agent-prompt reviewer "..."` 正確解析位置參數，錯誤僅為「agent not found: 'reviewer'」（此環境未載入 reviewer，符合 AC-217-01「假設 reviewer 已載入」前提）。
+- **比對規則（FR-217-03）**：依序為名稱完全相同、不分大小寫相同、名稱包含該字串。後兩條符合多個時不送請求。
+- **空白參數**：代理或提示詞是空字串或只有空白時視為缺少參數，不送請求，結束碼 2。`--json` 用法不變。
+- **以指定代理執行（驗收 #1、#4a、#4b）**：main 已由 D-084（PR #630）修好，這裡只補測試，確認請求含該代理的 prompt 且只提供其 `tools` 清單內的工具。
 
-**純文件：** 是
+`docs/usage.md` 已更新比對規則，標明 v0.11.0 起、尚未出版。
 
-驗收條件（REQ-217）：
-- AC-217-01：程式碼支援位置參數 `<agent> <prompt>`（AgentPromptArgs），待部署 main 後以載入 reviewer 代理的沙盒重測。
-- AC-217-02：代理不存在時回 `agent not found: ...`、rc=1，同上待重測。
-- AC-217-03：forward_subagent 拋棄式 Agent，不寫 memory／主會話歷史。
-- AC-217-04：resolve_agent 支援名稱精確比對與標籤子字串比對。
-- AC-217-05：`cargo test --workspace --no-fail-fast` 全綠（exit 0，本機已驗證）。
+## 測試
 
-**已合入：** PR #200 0ef3fb569676c3a278ff4e45518da75bbea29041（pr_merge.py）
+- 新增 `tests/sa217_agent_prompt.rs` 10 項，以本機 stub 收到的請求內容與請求數判定，全部通過。修正前其中 3 項失敗：標籤不明確、只差大小寫的同名代理、空白參數。
+- 整個 workspace 的測試分組跑完。機器負載約 50 時有 4 項與本 PR 無關的測試失敗：`sa201_paste_collapse` 3 項重跑通過；`replacing_five_thousand_lines_takes_less_than_a_second`（門檻 1 秒）單獨重跑 3 次通過 2 次。
+- 本機測試的基底是 main `3c24de025`，不含之後合入的 D-213、D-219；與最新 main 合併沒有衝突。
+
+## 任務資料
+
+- Task ID：SA-217；分支 `SA-217-swe-20262344`
+- Worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-217-swe-20262344`
+- 派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-217-swe-20262344.md`
+- Commit：`c12681046`
+- 驗收條件：AC-217-01～04、FR-217-06，測試對應見派工單 Reply；AC-217-05 由 CI 判定
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #732 ed4abfea90674e115ac827ca81856d254ec3a719（pr_merge.py）

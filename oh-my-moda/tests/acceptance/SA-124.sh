@@ -3,6 +3,7 @@
 # 鍵格式依 lead 裁決（handoff/SA-124-swe-20261881.md）：deniedMcpServers 為 [{ "serverName": … } | { "serverUrl": … }]。
 # 所有設定（managed／user／project settings、.mcp.json）皆在沙盒內 sa124-acc/ 自行產生；HOME 指到沙盒內目錄。
 # server 全為未核准狀態（mcp list 不做健康檢查）、URL 皆 .invalid 網域，不發網路請求。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

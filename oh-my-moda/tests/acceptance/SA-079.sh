@@ -5,6 +5,7 @@
 #   AC-022-01：stub 記錄的請求 body 核對 config 內 model／max_tokens 真的被套用（對照組：不帶 --config）。
 #   AC-022-02：逐字比對 `Error: invalid config file`、exit≠0、未打 stub。
 #   每個 ommd 呼叫一律 `timeout <秒> <BIN> … </dev/null`，stdout 經 `head -200`、stderr 另存檔（AC-022-01「輸出 test」以 stdout 逐字比對）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

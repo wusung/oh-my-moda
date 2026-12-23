@@ -3,6 +3,7 @@
 # 補 /home/ubuntu/Workspace/oh-my-moda/handoff/D-027-merge-platform.md 的 module_lint 條件）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # D-027：session 復用時驗證 session.task 與 cwd 推導的 task，不符則拒絕跨任務復用（fail-closed）。
 # 須經 moda_env.py 執行（5a、5f 會呼叫模型）。session 一律寫在沙盒內 OMMD_SESSIONS_DIR，不碰 ~/.moda。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

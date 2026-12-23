@@ -5,6 +5,7 @@
 #   沙盒內 stdio MCP stub server（宣告 resources.subscribe；initialized 後推 notifications/message＋resources/updated；
 #   收到 resources/subscribe 後再推 resources/updated，2 秒後再推一則 notifications/message＝EVT267-LATE；記錄收到的 JSON-RPC）。
 #   每情境獨立假 HOME（$SB/SA-267-home/<情境>）；ommd 一律 timeout 包住、輸出上限；互動用 PTY（160x40、回 CPR）。約 1～2 分鐘。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

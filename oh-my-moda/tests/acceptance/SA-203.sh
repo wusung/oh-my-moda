@@ -3,6 +3,7 @@
 # rc.11 重驗：#2／#4／#6 改 stub＋PTY。v0.9.0-rc.2 重驗（handoff/RC2-v0.9.0-accept-qa.md 項目 1）：AC-203-01～09 全部黑箱化——
 #   127.0.0.1 stub（隨機假金鑰；依請求序號回 tool_use／text；記錄請求工具清單與 tool_result）＋PTY 驅動（160x40、回 CPR）；
 #   每情境獨立假 HOME（$ROOT/<情境>/home）、cwd 為 git repo；ommd 一律 timeout 包住、輸出上限 1MB。cargo 條件（#8／#9）以 CI 證據記在驗收檔。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; shift 2 2>/dev/null; WANT=" ${*:-1 2 3 4 5 6 7 8 9} "; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

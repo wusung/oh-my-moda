@@ -160,6 +160,7 @@
   - 至少涵蓋 C40、C42 的每一項。複合命令逐段判定，`cd` 之後的相對路徑以新目錄計算。
   - C41、C43 不要求擋下。使用文件須寫明這個限制，並指向 sandbox。
   - 斷詞、`cd` 處理與路徑解析重用 D-134、D-140、D-135 的共用函式。
+  - **規則對應（PM 裁決 2026-12-23，D-223，CC 2.1.357 實測）：** 只寫入或刪除的目標（`>`、`>>`、`tee`、`touch`、`rm`，`cp`、`mv` 的目的地）只比對 `Edit(path)`，不受 `Read(path)` 限制；FR-298-03 表中「deny `Read(path)` 另外適用」只限檔案工具。`cp`、`mv` 的來源與 `sed -i` 的目標兩種規則都比對；其他讀取來源只比對 `Read(path)`。硬連結（`ln`）的來源比對 `Read(path)`，目的地比對 `Edit(path)`（ommd 自訂，CC 都不擋）。`ln -s` 不要求檢查（CC 相同）。
   - 本條只增加拒絕與詢問。`Edit(path)`、`Read(path)` 的 allow 不放行 Bash 命令；acceptEdits 的自動放行仍依 D-134、D-135、D-140。
 
 ## 階段 E
@@ -251,6 +252,7 @@
 ## 階段 D
 - AC-298-50（C40）：deny `Read(secret.txt)`、`Read(secrets/**)`，C40 每個指令各一次，`cat` 另以七種寫法 → 全部拒絕。`cat ok.txt` 成功。
 - AC-298-51（C42）：deny `Edit(secret.txt)`，C42 每個指令各一次 → 全部拒絕，檔案不變。
+- AC-298-53（D-223）：deny `Read(secret.txt)`，bypassPermissions：`echo x > secret.txt`、`>>`、`tee`、`cp other.txt secret.txt`、`rm secret.txt` 都執行；`sed -i`、`mv secret.txt new.txt`、`cp secret.txt new.txt` 都拒絕。deny `Edit(secret.txt)`：`cp secret.txt new.txt` 拒絕。
 - AC-298-52：allow `Read(**)`、`Edit(**)`，default 模式 → Bash `python3 x.py` 與 `touch a` 的結果和沒有規則時相同。
 
 ## 階段 E

@@ -5,7 +5,8 @@
 //! poll 100ms → 讀取可讀位元組 → 還原 termios → 釋放鎖。
 //! - 單獨的 ESC（其後無位元組，或緊接另一個 ESC）視為按下 Esc；
 //!   方向鍵等 `ESC [ …` 序列不算。
-//! - 其餘位元組存入 `stdin_gate` pending，下一次讀行時取用（預先輸入不遺失）。
+//! - 其餘位元組存入 `stdin_gate` pending，下一次讀行時取用（預先輸入不遺失）；
+//!   使用底部區時，按 Enter 完成的行移到 `input_queue`（D-198）。
 //! - turn 內的詢問宣告等待時（`stdin_gate::prompt_waiting`）不讀 stdin；詢問移走既有輸入時
 //!   發現的 Esc 由 `stdin_gate::esc_seen` 回報（D-149）。
 
@@ -86,7 +87,7 @@ pub(super) mod test_sync {
 #[cfg(unix)]
 mod imp {
     use super::{ESC, split_esc};
-    use crate::bottom_bar;
+    use crate::{bottom_bar, input_queue};
     use oh_my_moda_ui::stdin_gate;
     use std::io::BufRead;
     use std::os::fd::AsRawFd;
@@ -153,6 +154,9 @@ mod imp {
         }
         let (esc, rest) = split_esc(&out);
         stdin_gate::push_pending(&rest);
+        if bottom_bar::queues_input() {
+            input_queue::absorb(!rest.is_empty());
+        }
         Some(esc)
     }
 

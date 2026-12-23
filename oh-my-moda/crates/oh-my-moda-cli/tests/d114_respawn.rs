@@ -41,11 +41,12 @@ fn ac24_trusted_respawn_does_not_ask() {
     let sb = Sandbox::new();
     let id = sb.background(&["--trust-workspace", SLOW]);
     let pid = sb.pid(&id);
+    // 基準在重啟前記下：重啟後才讀的話，新行程的請求可能已經算在裡面。
+    let before = sb.wait_slow_requests("舊行程送出請求", 0);
     let r = sb.run(&["respawn", &id]);
     assert_eq!(r.code, Some(0), "{}", r.stderr);
     assert!(!alive(pid) && sb.pid(&id) != pid);
-    let before = sb.hits();
-    wait_for("重啟後的行程送出請求", || sb.hits() > before || sb.hits() >= 4);
+    sb.wait_slow_requests("重啟後的行程送出請求", before);
 }
 
 #[test]

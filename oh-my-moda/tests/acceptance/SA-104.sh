@@ -3,6 +3,7 @@
 # 重驗版（Redo PR #481 背景會話改真實程序；v0.9.0-rc.2）：以 `--bg -p` 建立真實背景會話（不需真模型），模型請求只打 127.0.0.1 stub
 # （隨機假金鑰；OMMD_MODEL=qa-sa104；最後一則 user 訊息含 SA104-SLOW 時延遲 90 秒，讓背景程序維持執行中），stub 記錄每個請求的 messages。
 # attach 以 python PTY（160x40、回 CPR）實操。HOME＝沙盒隔離 HOME。約 60～90 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

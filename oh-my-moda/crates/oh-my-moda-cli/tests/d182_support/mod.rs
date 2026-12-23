@@ -147,6 +147,7 @@ impl Env {
             ("OMMD_SESSIONS_DIR", path("sessions")),
             ("OMMD_MEMORY_DIR", path("memory")),
             ("OMMD_TMPDIR", path("tmp")),
+            ("OMMD_TRUST_WORKSPACE", "1".to_string()),
             ("OMMD_BASE_URL", format!("http://127.0.0.1:{port}")),
             ("OMMD_AUTH_TOKEN", "test-fake-token".to_string()),
             ("OMMD_MODEL", "moda".to_string()),
@@ -203,8 +204,7 @@ impl Env {
     pub fn interactive(&self, args: &[&str], settings: Value, prompt: &str) -> (Vec<Value>, String) {
         self.write_settings(&settings);
         let (port, requests) = start_stub(vec![]);
-        let mut vars = self.vars(port);
-        vars.push(("OMMD_TRUST_WORKSPACE", "1".to_string()));
+        let vars = self.vars(port);
         let mut pty = Pty::spawn(args, &vars, &self.at("work"));
         pty.wait("❯ ", |screen| screen.contains("❯ "));
         pty.send(&format!("{prompt}\r"));

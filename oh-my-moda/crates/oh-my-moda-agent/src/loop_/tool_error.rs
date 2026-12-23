@@ -3,6 +3,7 @@
 //! 其他失敗（權限／hook 拒絕、找不到工具、invoke 回 Err）由 process_tool_call 直接標記（D-035）。
 use serde_json::Value;
 
+use super::pre_tool_hook::HookGate;
 use super::{AgenticLoop, ToolPermission};
 use crate::tool::file_access::FileTarget;
 
@@ -25,19 +26,17 @@ pub(super) fn missing_tool_message(name: &str) -> String {
 impl AgenticLoop {
     /// 權限閘門的入口：不在工具清單的工具沒有東西可執行，不判定權限（不詢問、不送分類器），
     /// 直接交給 process_tool_call 回 `missing_tool_message`。Claude Code 各權限模式
-    /// （含 dontAsk、auto）都回同一訊息（D-065）。
-    pub(super) async fn registered_tool_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
+    /// （含 dontAsk、auto）都回同一訊息（D-065）。`target` 是呼叫端已正規化、放行後會拿去執行的檔案（D-148）。
+    pub(super) async fn registered_target_gate(
+        &self,
+        tool_name: &str,
+        tool_args: &Value,
+        target: Option<&FileTarget>,
+        hook: &HookGate,
+    ) -> ToolPermission {
         if !self.tools.contains_key(tool_name) {
             return ToolPermission::Allow;
         }
-        self.permission_gate(tool_name, tool_args).await
-    }
-
-    /// 同上；`target` 是呼叫端已正規化、放行後會拿去執行的檔案（D-148）。
-    pub(super) async fn registered_target_gate(&self, tool_name: &str, tool_args: &Value, target: Option<&FileTarget>) -> ToolPermission {
-        if !self.tools.contains_key(tool_name) {
-            return ToolPermission::Allow;
-        }
-        self.gate_target(tool_name, tool_args, target).await
+        self.gate_target(tool_name, tool_args, target, hook).await
     }
 }
