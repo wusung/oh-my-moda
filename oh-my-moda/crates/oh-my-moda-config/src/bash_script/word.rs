@@ -1,0 +1,280 @@
+//! 單一字詞：引號、跳脫與展開。
+
+use super::{Broken, Item, Parser, MAX_NEST};
+
+/// 代表一段展開（變數、命令替換…）的字元；命令列引數不可能含 NUL。
+pub const UNKNOWN: char = '\0';
+
+/// 字詞中的一個字元；`bare` 表示未加引號也未跳脫，仍有特殊意義。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ch {
+    pub c: char,
+    pub bare: bool,
+}
+
+/// 去掉引號後的字詞；展開的部分是 [`UNKNOWN`]。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShellWord(pub Vec<Ch>);
+
+impl ShellWord {
+    pub fn text(&self) -> String {
+        self.0.iter().map(|c| c.c).collect()
+    }
+
+    /// 是否含執行前無法得知的內容。
+    pub fn is_unknown(&self) -> bool {
+        self.0.iter().any(|c| c.c == UNKNOWN)
+    }
+
+    /// 是否含未加引號的萬用字元。
+    pub fn is_wild(&self) -> bool {
+        self.0.iter().any(|c| c.bare && matches!(c.c, '*' | '?' | '['))
+    }
+
+    /// 從第 `i` 個字元開始的部分。
+    pub fn from(&self, i: usize) -> Self {
+        Self(self.0[i.min(self.0.len())..].to_vec())
+    }
+
+    /// 單一個 `/`。
+    pub fn slash() -> Self {
+        Self(vec![Ch { c: '/', bare: false }])
+    }
+
+    pub(super) fn is_fd(&self) -> bool {
+        let text = self.text();
+        let named = text.starts_with('{') && text.ends_with('}');
+        !text.is_empty() && self.0.iter().all(|c| c.bare) && (named || text.chars().all(|c| c.is_ascii_digit()))
+    }
+
+    fn push(&mut self, c: char, bare: bool) {
+        self.0.push(Ch { c, bare });
+    }
+}
+
+type Subs = Vec<Vec<Item>>;
+
+impl Parser {
+    /// 讀一個字詞，停在空白或運算子。
+    pub(super) fn word(&mut self, subs: &mut Subs) -> Result<ShellWord, Broken> {
+        let mut word = ShellWord::default();
+        while let Some(c) = self.at(0) {
+            match c {
+                ' ' | '\t' | '\n' | ';' | '&' | '|' | '(' | ')' => break,
+                '<' | '>' if self.at(1) != Some('(') => break,
+                '<' | '>' => {
+                    self.pos += 2;
+                    self.substitution(subs)?;
+                    word.push(UNKNOWN, false);
+                }
+                '\\' => {
+                    match self.at(1) {
+                        Some('\n') => {}
+                        Some(c) => word.push(c, false),
+                        None => word.push('\\', false),
+                    }
+                    self.pos += 2;
+                }
+                '\'' => {
+                    self.pos += 1;
+                    loop {
+                        let c = self.at(0).ok_or(Broken)?;
+                        self.pos += 1;
+                        if c == '\'' {
+                            break;
+                        }
+                        word.push(c, false);
+                    }
+                }
+                '"' => {
+                    self.pos += 1;
+                    self.double_quoted(&mut word, subs)?;
+                }
+                '$' => self.dollar(&mut word, subs, true)?,
+                '`' => self.backquote(&mut word, subs)?,
+                c => {
+                    self.pos += 1;
+                    word.push(c, true);
+                }
+            }
+        }
+        Ok(word)
+    }
+
+    fn double_quoted(&mut self, word: &mut ShellWord, subs: &mut Subs) -> Result<(), Broken> {
+        loop {
+            match self.at(0).ok_or(Broken)? {
+                '"' => {
+                    self.pos += 1;
+                    return Ok(());
+                }
+                '\\' => {
+                    match self.at(1).ok_or(Broken)? {
+                        '\n' => {}
+                        c @ ('$' | '`' | '"' | '\\') => word.push(c, false),
+                        c => {
+                            word.push('\\', false);
+                            word.push(c, false);
+                        }
+                    }
+                    self.pos += 2;
+                }
+                '$' => self.dollar(word, subs, false)?,
+                '`' => self.backquote(word, subs)?,
+                c => {
+                    self.pos += 1;
+                    word.push(c, false);
+                }
+            }
+        }
+    }
+
+    /// 只找出文字中的展開（heredoc 內文）。
+    pub(super) fn expansions(&mut self, subs: &mut Subs) -> Result<(), Broken> {
+        let mut ignored = ShellWord::default();
+        while let Some(c) = self.at(0) {
+            match c {
+                '\\' => self.pos += 2,
+                '$' => self.dollar(&mut ignored, subs, false)?,
+                '`' => self.backquote(&mut ignored, subs)?,
+                _ => self.pos += 1,
+            }
+        }
+        Ok(())
+    }
+
+    /// 開頭的括號已讀過；解析其中的命令。
+    fn substitution(&mut self, subs: &mut Subs) -> Result<(), Broken> {
+        let mut inner = Vec::new();
+        let done = self.nested(&mut inner);
+        subs.push(inner);
+        done
+    }
+
+    /// `$` 開頭的展開；`bare` 表示不在雙引號內。
+    fn dollar(&mut self, word: &mut ShellWord, subs: &mut Subs, bare: bool) -> Result<(), Broken> {
+        let next = self.at(1);
+        match next {
+            Some('(') if self.at(2) == Some('(') => self.double_paren(subs)?,
+            Some('(') => {
+                self.pos += 2;
+                self.substitution(subs)?;
+            }
+            Some('{') => {
+                self.pos += 2;
+                self.braced(subs)?;
+            }
+            Some('\'') if bare => {
+                self.pos += 2;
+                loop {
+                    let c = self.at(0).ok_or(Broken)?;
+                    self.pos += if c == '\\' { 2 } else { 1 };
+                    if c == '\'' {
+                        break;
+                    }
+                }
+            }
+            Some('"') if bare => {
+                self.pos += 1; // `$"…"` 等同雙引號
+                return Ok(());
+            }
+            Some(c) if c.is_ascii_alphabetic() || c == '_' => {
+                self.pos += 1;
+                while self.at(0).is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+                    self.pos += 1;
+                }
+            }
+            Some(c) if c.is_ascii_digit() || "@*#?-$!".contains(c) => self.pos += 2,
+            _ => {
+                self.pos += 1;
+                word.push('$', false);
+                return Ok(());
+            }
+        }
+        word.push(UNKNOWN, bare);
+        Ok(())
+    }
+
+    /// `$((…))` 是算術式或以子 shell 開頭的命令替換。先當成命令解析（只會多找出命令），
+    /// 解析不了或把 `<<` 當成 heredoc 時才當算術式。
+    fn double_paren(&mut self, subs: &mut Subs) -> Result<(), Broken> {
+        let (start, nest, known, docs) = (self.pos, self.nest, subs.len(), self.heredocs.len());
+        self.pos += 2;
+        if self.substitution(subs).is_ok() && self.heredocs.len() == docs {
+            return Ok(());
+        }
+        // 限制回溯的層數，避免巢狀時重複解析的次數成倍增加
+        if nest > 3 {
+            return Err(Broken);
+        }
+        (self.pos, self.nest) = (start + 3, nest);
+        self.heredocs.truncate(docs);
+        subs.truncate(known);
+        let mut depth = 2;
+        while depth > 0 {
+            match self.at(0).ok_or(Broken)? {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+            self.pos += 1;
+        }
+        let inner: String = self.chars[start + 3..self.pos - 1].iter().collect();
+        Parser::new(&inner, nest + 1).expansions(subs)
+    }
+
+    /// `${…}`，開頭已讀過。
+    fn braced(&mut self, subs: &mut Subs) -> Result<(), Broken> {
+        self.nest += 1;
+        if self.nest > MAX_NEST {
+            return Err(Broken);
+        }
+        let mut ignored = ShellWord::default();
+        loop {
+            match self.at(0).ok_or(Broken)? {
+                '}' => {
+                    self.pos += 1;
+                    self.nest -= 1;
+                    return Ok(());
+                }
+                '\\' => self.pos += 2,
+                '"' => {
+                    self.pos += 1;
+                    self.double_quoted(&mut ignored, subs)?;
+                }
+                '$' => self.dollar(&mut ignored, subs, false)?,
+                '`' => self.backquote(&mut ignored, subs)?,
+                _ => self.pos += 1,
+            }
+        }
+    }
+
+    fn backquote(&mut self, word: &mut ShellWord, subs: &mut Subs) -> Result<(), Broken> {
+        self.pos += 1;
+        let mut inner = String::new();
+        loop {
+            let c = self.at(0).ok_or(Broken)?;
+            self.pos += 1;
+            match c {
+                '`' => break,
+                '\\' => {
+                    let next = self.at(0).ok_or(Broken)?;
+                    self.pos += 1;
+                    if !matches!(next, '`' | '\\' | '$') {
+                        inner.push('\\');
+                    }
+                    inner.push(next);
+                }
+                c => inner.push(c),
+            }
+        }
+        if self.nest >= MAX_NEST {
+            return Err(Broken);
+        }
+        let mut items = Vec::new();
+        let done = Parser::new(&inner, self.nest + 1).script(&mut items, false);
+        subs.push(items);
+        word.push(UNKNOWN, false);
+        done
+    }
+}

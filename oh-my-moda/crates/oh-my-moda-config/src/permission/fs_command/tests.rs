@@ -31,10 +31,13 @@ impl Fx {
         std::fs::set_permissions(self.base.join(rel), std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     fn allowed_with(&self, cmd: &str, path: &str) -> bool {
+        self.allowed_in(cmd, path, false)
+    }
+    fn allowed_in(&self, cmd: &str, path: &str, posix: bool) -> bool {
         let path = path.replace('@', self.base.to_str().unwrap());
         let words = split_words(cmd).unwrap_or_else(|e| panic!("{cmd}: {e:?}"));
         let home = self.base.join("home");
-        classify_with_path(&words, &self.base.join("proj"), Some(&home), Some(path.as_ref())) == ToolClass::FsCommandInCwd
+        classify_with_env(&words, &self.base.join("proj"), Some(&home), Some(path.as_ref()), posix) == ToolClass::FsCommandInCwd
     }
     fn check(&self, expected: bool, cmds: &[&str]) {
         for c in cmds {
@@ -53,6 +56,16 @@ fn quoted_wildcards_and_tilde_are_literal() {
 #[test]
 fn dollar_and_backquote_in_double_quotes_need_approval() {
     Fx::new().check(false, &[r#"touch "\$x""#, r#"touch a "\`x\`""#, r#"sed -n "\$p" f"#]);
+}
+
+/// D-135：`POSIXLY_CORRECT` 會改變選項的解析方式，不得自動放行。
+#[test]
+fn posixly_correct_needs_approval() {
+    let fx = Fx::new();
+    for cmd in ["sed p -e p", "touch x", "rm -rf sub"] {
+        assert!(fx.allowed_in(cmd, "@/sys", false), "{cmd}");
+        assert!(!fx.allowed_in(cmd, "@/sys", true), "{cmd}");
+    }
 }
 
 #[test]
