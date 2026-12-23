@@ -2,9 +2,9 @@
 **PR:** #744 https://github.com/wusung/oh-my-moda/pull/744
 **分支：** D-214-swe-20262355
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-214-swe-20262355
-**Head：** 8fbf647e147606b3a725460b176c255af2b126c8
+**Head：** 34aa248be3f8460aa949b6b6e5475cbb4e664b2b
 **標題：** D-214: 互動模式即時顯示回覆，中斷後保留文字
-**開立：** task_pr.py 2026-12-24 01:00:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-24 01:14:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 問題
