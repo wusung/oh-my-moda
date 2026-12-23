@@ -1613,6 +1613,8 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 - 對 `Stop`、`Interrupt` hook 無效。
 - 其他值不合法：該 hook 不載入，啟動時印 `warning`，內容含檔案路徑、欄位路徑與允許值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用；該檔有 `permissions` 時，需要權限的呼叫一律拒絕（互動模式改為逐次詢問），直到修正為止。其他設定檔的規則仍會載入。
 
+> 已知限制：目前不支援 `type: "http"` 的 hook，不會送出請求。v0.10.0 以前（含），PreToolUse 設了這種 hook 時，符合的工具會全部被擋下；v0.11.0 起未設 `"onFailure": "block"` 時，工具會照常執行，等於沒有檢查。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）。
+
 （對應 SA-311）
 
 ### /copy [N] 剪貼簿斜線命令（對應 SA-114 / REQ-095）
