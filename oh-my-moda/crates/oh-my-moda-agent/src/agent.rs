@@ -97,7 +97,7 @@ fn is_non_interactive() -> bool {
 }
 
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
-fn get_ommd_default_tools(
+pub(crate) fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
     plan_mode: PlanModeState,

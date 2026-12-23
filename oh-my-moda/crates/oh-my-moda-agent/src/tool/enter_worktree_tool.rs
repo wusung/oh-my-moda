@@ -190,6 +190,11 @@ impl Tool for EnterWorktreeTool {
         })
     }
 
+    /// `path` 是要切換過去的 worktree，不讀寫其中的檔案（D-148）。
+    fn file_use(&self, _args: &Value) -> crate::tool::FileUse {
+        crate::tool::FileUse::None
+    }
+
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let name = args.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
         let path = args.get("path").and_then(|v| v.as_str()).map(|s| s.to_string());

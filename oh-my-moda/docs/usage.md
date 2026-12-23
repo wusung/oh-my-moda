@@ -65,3 +65,61 @@
 `ommd mcp reset-project-choices` 清除目前專案的核准與拒絕紀錄。
 
 核准機制只涵蓋 `.mcp.json`。專案的 hooks 與 statusLine 命令不受此限制，請勿在不信任的專案目錄執行 ommd。
+
+## 檔案路徑的權限規則
+
+`permissions.deny`、`ask`、`allow` 的 `Read(路徑)` 與 `Edit(路徑)` 比對的是實際檔案。`secret.txt`、`./secret.txt`、`sub/../secret.txt`、絕對路徑與 `~/…` 只要指向同一個檔，結果就相同。
+
+**要保護檔案，請寫 `Read(路徑)`：**
+
+```json
+{ "permissions": { "deny": ["Read(.env)", "Read(secrets/**)", "Read(~/.ssh/**)"] } }
+```
+
+這會擋下讀取、搜尋、列出，以及寫入。只寫工具名的 `Read` 不夠：它停用 Read 工具，但 Grep、Glob 仍會顯示檔案內容或名稱。
+
+### 規則適用哪些工具
+
+| 規則 | 適用 |
+|---|---|
+| `Read(路徑)` | Read、Grep、Glob、`fs` 的讀取與列出；在 `deny` 中另外擋 Write、Edit、`fs` 的寫入 |
+| `Edit(路徑)` | Write、Edit、`fs` 的寫入 |
+| `Read`、`Edit`、`Write`（只寫工具名） | 該工具；在 `deny`、`ask` 中另外包含 `fs` 的對應操作。`deny` 的 `Read` 也擋寫入 |
+
+搜尋或列出上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。
+
+### 路徑寫法
+
+| 寫法 | 涵蓋範圍 |
+|---|---|
+| `Read(secret.txt)`、`Read(*.pem)` | 啟動目錄下任何深度 |
+| `Read(config/prod.json)` | 啟動目錄下的這個路徑 |
+| `Read(secrets/**)` | 整個目錄。`deny`、`ask` 比對任何深度的 `secrets`；`allow` 只比對啟動目錄下的 |
+| `Read(~/.ssh/**)` | 家目錄下 |
+| `Read(//etc/hosts)` | 絕對路徑，以**兩個**斜線開頭 |
+| `Read(//**/secret.txt)` | 任何位置的這個檔名 |
+
+- `*` 不跨越 `/`，`**` 才會；`?`、`[…]` 是萬用字元，`{a,b}` 是一般文字。
+- **相對規則只涵蓋啟動目錄**，在 `deny`、`ask` 中另含附加目錄（`--add-dir`、`additionalDirectories`），不擋其他位置的檔案。要擋所有位置，請用 `Read(//**/檔名)`；要擋所有檔案，請用 `Read(//**)`、`Edit(//**)`。
+- **不分大小寫**，Linux 也是。`allow` 的 `Edit(X.txt)` 也會放行 `x.txt`。
+- `allow` 規則不會讓模型免核准寫入 `.git`、`.claude`、`.bashrc` 等受保護路徑。
+
+### 會出現啟動警告的寫法
+
+| 寫法 | 行為 | 請改用 |
+|---|---|---|
+| `Write(路徑)`、`NotebookEdit(路徑)` | `allow` 不生效；`deny`、`ask` 只比對文字 | `Edit(路徑)` |
+| `Grep(路徑)`、`Glob(路徑)` | 不生效（`deny`、`ask` 的 `**` 除外） | `Read(路徑)` |
+| `fs(路徑)` | 不生效（`deny`、`ask` 的 `**` 除外） | `Read(路徑)` 或 `Edit(路徑)` |
+| `Read(/絕對路徑)`（單一斜線） | `deny`、`ask` 照舊生效 | `Read(//絕對路徑)` |
+| 含 `..` 的路徑 | `allow` 不生效；`deny`、`ask` 只比對文字 | `//` 開頭的絕對路徑 |
+| `Read(!路徑)` | 尚不支援，不生效 | — |
+
+「只比對文字」表示模型換一種路徑寫法就可能擋不住，請依警告改寫。
+
+### 目前的限制
+
+`deny` 的檔案仍可能經由下列方式讀到或改到：
+
+- **符號連結**：連結的名稱不符合規則時，不會檢查它指向哪個檔案。
+- **Bash 指令**：`cat`、`grep`、`sed`、`>` 等指令不受 `Read(路徑)`、`Edit(路徑)` 限制。請另外限制 Bash 工具，或使用作業系統的檔案權限。
