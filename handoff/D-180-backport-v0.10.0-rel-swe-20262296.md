@@ -69,3 +69,8 @@
 - **測試：** 我用已編譯的測試檔獨立重跑 `d180_prompt_spoof`，12 PASS、0 FAIL。完整測試（2130 PASS、0 FAIL）與修正前 11 項失敗，是核對執行者的原始輸出，沒有自己重跑；rc.6 的 CI 會再跑一次。
 - **歸線：** v0.10.0 只多 D-180（`picks=1 reverts=0`），v0.8.0、v0.9.0 都是 `picks=0 reverts=0`。
 - **接續：** rc.6 出版後核對 commit、sha256 與完整 CI，再請 qa 驗收 D-180，最後跑整輪回歸。
+
+**更正（rel-triage，2026-12-23 10:07）：`subagent_prompt_is_safe` 沒有測到 subagent，我核對時漏看。**
+- **問題：** 測試呼叫的工具名是 `agent`，實際名稱是 `Agent`（`agent/src/tool/agent.rs`）。工具找不到，後面的 Bash 其實由主代理詢問。main 的原版也有同樣錯誤，上方提示位置表中 `subagent_…` 對 subagent 的涵蓋因此不成立。
+- **產品：** 沒有問題。qa 以正確名稱在 rc.6 實測子代理的核准提示，結果 PASS（/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-180.md 的 #7d）；rc.5 同項 FAIL。
+- **處理：** 不為此出 rc.7。請 lead 在 main 補修這支測試：改用 `Agent`，並斷言子代理確實送出自己的模型請求，避免再次測錯對象。
