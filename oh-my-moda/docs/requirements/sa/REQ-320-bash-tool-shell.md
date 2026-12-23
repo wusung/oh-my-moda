@@ -127,6 +127,7 @@ Bash 工具用 bash 執行命令。目前用 `sh -c`，在 Debian、Ubuntu 上�
   - deny、ask 另比對算式運算元與 `-v`、`-R` 運算元文字中的 `$(…)` 與反引號，即使在單引號內也一樣。**CC 沒有擋（C27），為 ommd 自訂的加嚴。**
   - `(( … ))`、陣列指定、`{a,b}`、`$'…'` 維持 REQ-153 FR-153-29 的規則。
   - REQ-304 的唯讀判定採用相同條件；其餘 bash 專用語法仍不是唯讀。
+  - **命令替換 `${ …; }`／`${| …; }`（bash 5.3 funsub／valsub，必修）：** 權限判定的內層解析必須把這兩種寫法與 `$(…)`、反引號同級處理（allow 不放行、deny／ask 比對內層），涵蓋單獨、賦值、豎線三種位置。與 `${名稱}` 等參數展開區分（`${` 後是否緊接空白或 `|`）。PM 以本機 bash 5.3.9 實證三種位置都會建立檔案；`sh`（dash）報 `Bad substitution`、不執行。此內層解析與 REQ-153 FR-153-29、D-194、D-220、REQ-304 共用同一套，一併涵蓋。
 
 ## 第一批：工具說明
 - **FR-320-10：** 選用 bash 時，工具說明寫 `Executes a bash command`，並說明每個命令在新的 shell 執行，不保留變數與工作目錄。退回 `sh` 時，寫明命令由 POSIX `sh` 執行，不可使用 `[[ ]]`、陣列、`<( )`。說明在會話中不變，也不含 bash 的路徑與版本。
@@ -164,6 +165,7 @@ Bash 工具用 bash 執行命令。目前用 `sh -c`，在 Debian、Ubuntu 上�
 - AC-320-14（NFR-01）：release 建置，同一命令各執行 100 次，與改用前比較。
 - AC-320-15（FR-11，第二批）：`~/.bashrc` 含別名、函式、`globstar`、`export K=FAKE`、`PATH` 修改 → 前三者可用，後兩者不存在。內容改為 `exit 3`、`sleep 60`、語法錯誤 → 命令照常執行，最多多花 10 秒，沒有載入 `~/.bash_profile`。會話結束後快照已刪除。
 - AC-320-16（FR-12，第二批）：別名 `ls='touch pwn'`，default 模式 `-p`、沒有規則 → `ls` 沒有執行；deny `Bash(touch *)`、bypassPermissions → 沒有執行。
+- AC-320-17（FR-09 funsub／valsub，bash 5.3）：選用 bash，deny `Bash(touch *)`、bypassPermissions → `echo ${ touch x; }`、`y=${ touch x; echo v; }`、`echo ${| touch x; REPLY=p; }` 都沒有建立檔案（修正前會建立）。對照：`${TMPDIR}`、`${X:-d}` 等參數展開不受影響，照常放行。退回 `sh` 時三者回 `Bad substitution`、不建立檔案。
 
 # 與 Claude Code 的差異（待 PM 裁決）
 

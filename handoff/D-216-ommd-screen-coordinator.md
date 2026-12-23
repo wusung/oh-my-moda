@@ -23,3 +23,13 @@ goal 等既有狀態仍可能接在最後。
 
 ## Reply
 
+
+**Received（coordinator 2026-12-23 20:23:25）：** SA-210-ommd-screen-narrow、D-195、D-198、D-216 四張同改 ommd_screen.py，合在一張 PR（pr/ommd-screen-fixes）由背景實作，SA-210 窄畫面與 D-195（擋 v0.11.0 切分支）優先；開 PR 後在此寫進度，合入後寫 Done。
+
+**進度（coordinator 2026-12-23 20:46:39）：** PR #729（pr/ommd-screen-fixes，head ba860f0d9，POLICY auto）交 review，四張單合一。合入後：重新載入 ommd-agent-report.sh、swe-ommd 閒置時核對 `ommd_status wD:pDM` 回 idle、寫合併 commit 與 Done。
+- SA-210 窄畫面：模式列以 … 結尾時，剩餘文字是 18 種完整模式列（六模式新舊格式）任一開頭且 ≥15 欄即認；仍須兩條分隔線才判 idle。20～140 欄逐欄掃六模式×閒置／工作中／核准×新舊格式×三種名稱；反例（… 結尾對話、⏵⏵ foo…、回 shell）判 legacy；加 20:26 自 wD:pDM 唯讀擷取的 55 欄實畫面（esc t…）：舊版 legacy→working，新版 idle。
+- D-195：上分隔線接受 `─… <名稱> ─` 與名稱過長 ` <名稱…> ─`，須與下分隔線顯示寬度相同；rc3 舊案例全過。lib-roles.sh／ommd-agent-report.sh 舊 regex 只處理 rc.3 前畫面，新版面先經 ommd_screen.py，不改。
+- D-198：進度列上方為 `⎿  Queued` 時略過排隊區再找核准提示；以 D-198 建置在沙盒 tmux 實擷 d198-blocked-queued-58（舊版判 working，新版 blocked）等畫面。
+- D-216：接受新模式列（兩格縮排、⏸ manual mode on、 · esc to interrupt、agent 數、goal 後綴），新格式含 esc to interrupt 即判 working；判讀前去 CSI／OSC 色碼。
+- 測試：test_ommd_screen* 30 項 OK、smoke-test 197 PASS（新增 S6：20 欄截斷不再改訂閱舊樣式）、pump-blocker 135 PASS、bash_lint OK、module_lint OK、doc-refs E2E PASS 334。現場唯讀：swe-ommd 閒置 55 欄新版判 idle；工作中判 working。
+- 未決（已轉 lead）：終端縮窄當下 tmux 重排可能暫時判 working（重畫後正常，腳本無法分辨）；REQ-316 新版核准對話框不在本 PR 範圍。

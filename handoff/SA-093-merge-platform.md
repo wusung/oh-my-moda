@@ -60,3 +60,5 @@ fc06225cd SA-093: Bash 沙箱以 bubblewrap 隔離檔案存取
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #716 897d00e70593cfd2c89eb05b90ff20152e9f776f（pr_merge.py）
