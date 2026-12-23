@@ -205,6 +205,25 @@ def task_record(ctx, branch):
     return first
 
 
+# 單一 task PR 暫緩合併（2026-12-23 PR-HOLD；規則正本 reference/lifecycle.md）：PR 紀錄有「**暫緩合併：** <理由與解除條件>」行
+#   → 照常 merge-guard／review／CI，但 pr_merge.py 回 PR WAIT … 暫緩合併（不合併、不推 platform）；寫入者（PM 裁決或 lead）移除該行後下一輪照常合併。
+HOLD_RE = re.compile(r"(?m)^\*\*暫緩合併(?:：|:)\*\*[ \t]*(\S[^\n]*)$")
+
+
+def hold_line(text):
+    """文字中最後一個「**暫緩合併：**」行的內容（理由與解除條件）；沒有 → ""。"""
+    ms = HOLD_RE.findall(text or "")
+    return ms[-1].strip() if ms else ""
+
+
+def merge_hold(ctx, branch):
+    """變更分支的 PR 紀錄（task_record）是否暫緩合併 → 理由；沒有紀錄或沒有該行 → ""。"""
+    try:
+        return hold_line(task_record(ctx, branch).read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return ""
+
+
 def record_rid(ctx, branch):
     """變更分支的紀錄 ID（退回檔、收尾報告用）：task → task_rid；fix → PR 紀錄檔名的 ID（task_record，可比分支短）。"""
     return task_record(ctx, branch).name[:-len("-merge-platform.md")] if is_fix_branch(branch) else task_rid(branch)
@@ -656,16 +675,20 @@ def ticket_verdict(ctx, n, head):
     rec = read_rec(ctx)
     if not rec or rec[0] != str(n) or rec[1] != head:
         return ""
+    h, v = ticket_head_verdict(ctx, n)
+    return v if h == head else ""
+
+
+def ticket_head_verdict(ctx, n):
+    """review 單內的 (Head 40 位, PASS|FAIL)；格式不成立 → ("", "")。不看開工紀錄（ticket_verdict、handoff_filter 共用）。"""
     lines = review_lines(ctx, n)
     hl = [i for i, x in enumerate(lines) if re.match(r"^\s*\*\*Head:\*\*", x)]
     rl = [i for i, x in enumerate(lines) if re.match(r"^\s*\*\*Review:\*\*", x)]
     if len(hl) != 1 or len(rl) != 1 or rl[0] <= hl[0] or any(x.strip() for x in lines[hl[0] + 1:rl[0]]):
-        return ""   # Review 須緊接 Head，中間只容許空行（2026-12-11 PR #60：審查者多空一行 → 判定不成立、review tab 卡住擋住後續審查）
+        return "", ""   # Review 須緊接 Head，中間只容許空行（2026-12-11 PR #60：審查者多空一行 → 判定不成立、review tab 卡住擋住後續審查）
     m = re.match(r"^\s*\*\*Head:\*\*\s*`?([0-9a-f]{40})`?\s*$", lines[hl[0]])
-    if not m or m.group(1) != head:
-        return ""
-    m = re.match(r"^\s*\*\*Review:\*\*\s*`?(PASS|FAIL)`?\s*$", lines[rl[0]])
-    return m.group(1) if m else ""
+    r = re.match(r"^\s*\*\*Review:\*\*\s*`?(PASS|FAIL)`?\s*$", lines[rl[0]])
+    return (m.group(1), r.group(1)) if m and r else ("", "")
 
 
 def has_review_line(ctx, n):
@@ -895,7 +918,9 @@ def premerge(ctx, n, head, apd, requ, use_review, mb, mode, ap):
 
 
 def handoff_filter(ctx, paths):
-    """推進器規則 11 自動 commit 的過濾：handoff/PR-<n>-review.md 只在開工紀錄是這個 PR、且單內含紀錄的 head 時保留；其他路徑原樣保留。"""
+    """推進器規則 11 自動 commit 的過濾：handoff/PR-<n>-review.md 只在開工紀錄是這個 PR、且單內含紀錄的 head 時保留，
+    或單內 Head 與判定都和已保存的判定（record_verdict 的 review-verdict-<n>-<head12>）相符時保留（審查收尾快速路徑關 tab 後
+    立即開下一張、開工紀錄已被覆寫，PR #657 review 2026-12-23）；其他路徑原樣保留。"""
     rec = read_rec(ctx)
     out = []
     for p in paths:
@@ -905,6 +930,12 @@ def handoff_filter(ctx, paths):
                 ok = bool(rec) and rec[0] == m.group(1) and len(rec[1]) == 40 and rec[1] in (ctx.root / p).read_text(encoding="utf-8", errors="replace")
             except OSError:
                 ok = False
+            if not ok:
+                h, v = ticket_head_verdict(ctx, m.group(1))
+                try:
+                    ok = bool(v) and verdict_file(ctx, m.group(1), h).read_text(encoding="utf-8").split() == [v, h]
+                except OSError:
+                    ok = False
             if not ok:
                 continue
         out.append(p)

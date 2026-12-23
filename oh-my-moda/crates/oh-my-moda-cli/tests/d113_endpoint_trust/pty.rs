@@ -141,17 +141,19 @@ fn ultrareview_yes_records_the_folder_with_private_permissions() {
     assert_eq!(mode("home/.config/ommd/trusted-folders"), 0o600);
 }
 
-/// 互動模式啟動即拒絕：不顯示歡迎畫面、不送請求。
+/// 未信任時先詢問資料夾信任（D-114）；選 No 就結束，不顯示歡迎畫面、不送請求。
 #[test]
 fn interactive_start_is_blocked() {
     let sb = Sandbox::new();
     sb.store_key();
     sb.write("proj/ommd.json", &model_json(ENDPOINT, ""));
     let mut pty = Pty::start(&sb, &[]);
+    pty.wait_until("信任對話框", |p| p.text().contains("esc to cancel"));
+    pty.master.write_all(b"\r").unwrap();
     let code = pty.exit_code();
     let text = pty.text();
     assert_eq!((code, sb.hits()), (Some(1), 0), "{text}");
-    assert!(text.contains("not sending your API key to endpoint.test"), "{text}");
+    assert!(text.contains("this folder isn't trusted"), "{text}");
     assert!(!text.contains("Type /help"), "{text}");
 }
 

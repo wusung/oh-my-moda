@@ -9,7 +9,7 @@
 
 use super::merge_args::merge_global_args;
 use super::AgenticLoop;
-use crate::approval_prompt::{self, Request, Screen};
+use crate::approval_prompt::{self, FileChange, Request, Screen};
 use oh_my_moda_config::permission_prompts::NONE_DENIED_MESSAGE;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
 use oh_my_moda_hooks::hook::tool_input::{from_claude_input, to_claude_input};
@@ -137,11 +137,16 @@ impl AgenticLoop {
         reason: &str,
     ) -> Result<bool, anyhow::Error> {
         let merged = merge_global_args(&call.args, arguments);
-        // `~/`、`..` 換成工具會開啟的絕對路徑；write、edit 的提示由第 2 張 PR 處理。
-        let target = self.file_target(&call.name, &merged).filter(|_| !matches!(call.name.as_str(), "write" | "edit"));
-        let args = target.map_or_else(|| merged.clone(), |t| t.gate_args(&merged));
+        // 路徑換成工具會開啟的絕對路徑：write、edit 一律換，其他工具只在寫法不同（`~/`、`..`）時換。
+        let args = match self.file_target(&call.name, &merged) {
+            Some(target) if matches!(call.name.as_str(), "write" | "edit") => target.opened_args(&merged),
+            Some(target) => target.gate_args(&merged),
+            None => merged,
+        };
+        // 只讀檔一次；答案無效而重新詢問時，顯示的仍是同一份內容。
+        let change = FileChange::read(&call.name, &args);
         let about = self.tools.get(&call.name).map(|t| t.description()).unwrap_or_default();
-        let request = Request { tool: &call.name, args: &args, about: &about, reason };
+        let request = Request { tool: &call.name, args: &args, about: &about, reason, change: change.as_ref() };
         terminal_prompt(|| approval_prompt::question(label, &request, Screen::current())).await
     }
 

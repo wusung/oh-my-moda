@@ -27,3 +27,9 @@
 ## Reply
 
 **Received（coordinator 2026-12-23 13:17）：** 已交背景開 `pr/qa-gate-busy`：qa_gate 關閉前加兩項檢查（qa pane 行程樹仍有背景行程；交給 qa 的未結單最後進展未超過稽核門檻 2 倍，判斷與 work_audit.py 共用），任一成立就不關；背景行程逾 2 小時改通知 lead；patrol.log 記背景行程數與未結單數。四種情況補測試，automation.md／scripts.md 同 commit。
+
+**Done：** PR #702（`pr/qa-gate-busy`，head 5c962588e，POLICY auto），coordinator 2026-12-23 13:41。
+- 新檔 `scripts/py/qa_busy.py`：qa 已過閒置寬限、無未完成驗收批次時再做兩項檢查，任一成立就不關。背景行程以 `herdr pane process-info` 取 shell pid 與前景 agent pid，讀 /proc 行程樹（agent 本身與殭屍不算，不比對畫面）；未結單呼叫 `work_audit.open_handoffs`（只新增此函式，重用稽核判定），最後進展未超過門檻 2 倍才擋。
+- 背景行程逾 `QA_BG_MAX_SEC`（預設 7200 秒）→ 不關、推 lead 一次（lead 忙碌下一輪再送）。
+- patrol.log 記背景行程數、未結單數；關 tab 那行也附「背景行程 0、未結單 0」。`herdr pane process-info` 失敗回 WAIT 不關，herdr 恢復後下一輪照常判斷。
+- 測試：test_qa_gate 四種情況（有背景行程、有未結單、兩者都沒有、背景行程逾時），全部 unittest 883 OK、doc-refs 334、module_lint OK；唯讀實測 qa pane 背景行程 0、lead pane 2。automation.md 規則 6、scripts.md、roles.md 同 commit。

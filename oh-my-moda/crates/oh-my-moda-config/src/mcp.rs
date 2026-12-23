@@ -1,18 +1,26 @@
+use crate::mcp_expand::{server_vars, ExpandedServer, RawServer, VarSource};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// A single MCP server entry from an `--mcp-config` JSON file.
+/// A single MCP server entry from an `--mcp-config` JSON file, as written:
+/// `${VAR}` references are not expanded here (see [`McpServer::expanded`]).
 ///
 /// Supported shape (Claude Code compatible):
 /// ```json
 /// { "mcpServers": { "my-server": { "command": "npx", "args": ["-y", "some-mcp-server"], "env": {}, "allowedCommands": ["tool1", "tool2"] } } }
 /// ```
-/// `url` is accepted for remote (HTTP/SSE) servers in place of `command`.
+/// `url` is accepted for remote (HTTP/SSE) servers in place of `command`; with
+/// both, `type` decides which one is used (see [`crate::mcp_transport`]).
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct McpServerEntry {
+    /// `type` as written; `transport` is the key older ommd versions wrote.
+    #[serde(default, rename = "type")]
+    pub kind: Option<String>,
+    #[serde(default, rename = "transport")]
+    pub legacy_kind: Option<String>,
     /// Command to spawn (stdio transport).
     #[serde(default)]
     pub command: Option<String>,
@@ -25,9 +33,50 @@ pub struct McpServerEntry {
     /// URL for a remote (HTTP/SSE) server.
     #[serde(default)]
     pub url: Option<String>,
+    /// HTTP headers for `url`.
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
     /// List of allowed commands in restricted mode.
     #[serde(default, rename = "allowedCommands")]
     pub allowed_commands: Vec<String>,
+}
+
+/// A configured server: the text of the configuration and, separately, the
+/// expanded values used to connect and to match policies (REQ-299).
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpServer {
+    entry: McpServerEntry,
+    expanded: ExpandedServer,
+    origin: String,
+}
+
+impl McpServer {
+    /// `origin` names the configuration file in warnings.
+    pub fn new(entry: McpServerEntry, vars: &dyn VarSource, origin: impl Into<String>) -> Self {
+        let raw = RawServer {
+            kind: entry.kind.as_deref().or(entry.legacy_kind.as_deref()).unwrap_or_default(),
+            command: entry.command.as_deref(),
+            args: &entry.args,
+            env: &entry.env,
+            url: entry.url.as_deref(),
+            headers: &entry.headers,
+        };
+        let expanded = raw.expand(vars);
+        Self { entry, expanded, origin: origin.into() }
+    }
+
+    /// The configuration as written; the only form that may be displayed.
+    pub fn entry(&self) -> &McpServerEntry {
+        &self.entry
+    }
+
+    pub fn expanded(&self) -> &ExpandedServer {
+        &self.expanded
+    }
+
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
 }
 
 /// Raw on-disk representation of an `--mcp-config` file.
@@ -41,7 +90,7 @@ struct RawMcpConfig {
 /// the user explicitly approved.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct McpConfig {
-    pub servers: BTreeMap<String, McpServerEntry>,
+    pub servers: BTreeMap<String, McpServer>,
 }
 
 impl McpConfig {
@@ -62,12 +111,16 @@ impl McpConfig {
         }
         let content = std::fs::read_to_string(path)
             .with_context(|| format!("failed to read --mcp-config file: {}", path.display()))?;
-        Self::from_str(&content)
+        Self::parse(&content, &path.display().to_string())
             .with_context(|| format!("invalid --mcp-config file: {}", path.display()))
     }
 
     /// Parse a configuration from a JSON string.
     pub fn from_str(content: &str) -> Result<Self> {
+        Self::parse(content, "--mcp-config")
+    }
+
+    fn parse(content: &str, origin: &str) -> Result<Self> {
         let raw: RawMcpConfig = serde_json::from_str(content)
             .context("expected a JSON object with an \"mcpServers\" object")?;
         for (name, entry) in &raw.mcp_servers {
@@ -78,9 +131,9 @@ impl McpConfig {
                 );
             }
         }
-        Ok(Self {
-            servers: raw.mcp_servers,
-        })
+        let vars = server_vars();
+        let servers = raw.mcp_servers.into_iter().map(|(name, entry)| (name, McpServer::new(entry, &vars, origin)));
+        Ok(Self { servers: servers.collect() })
     }
 
     pub fn is_empty(&self) -> bool {
@@ -96,8 +149,13 @@ impl McpConfig {
         self.servers.keys().map(|s| s.as_str()).collect()
     }
 
-    /// Look up a server by name.
+    /// Look up a server's configuration, as written, by name.
     pub fn get(&self, name: &str) -> Option<&McpServerEntry> {
+        self.server(name).map(McpServer::entry)
+    }
+
+    /// Look up a server by name.
+    pub fn server(&self, name: &str) -> Option<&McpServer> {
         self.servers.get(name)
     }
 }

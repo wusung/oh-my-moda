@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-527-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9476bd8a692218c4397c850caf255c04ca50f2f3
+**Review：** PASS
+
+本PR（D-096，head 9476bd8a）已修正先前FAIL的兩項：`OMMD_SETTINGS_FILE`（custom 層）現已於 `candidate_settings_paths` 推入並由 `load_file_layers`/`merge_paths` 低→高深合併，壓在檔案層頂端（managed 仍由 `merge_and_validate` 最高處理），不再僅發不存在警告；重複筆記檔 `oh-my-moda/docs/notes/swe/D-096.md` 已移除，僅保留 `docs/notes/swe/D-096.md`，補丁不會於第二次新增同一檔案時失敗。
+驗收條件均符合：非 managed 層逐鍵深合併（user→project→local→custom→managed）、managed 最高；各層分段解析並以 `strip_failed` 剔除壞欄位；整檔語法錯誤 fail-closed 僅略過該層；`fallbackModel` 整體取代；`settings.local.json` 為 `local` 層並受 `OMMD_SETTING_SOURCES` 的 `local` 控制；`/permissions` 逐層列出所有層（移除 `break`）；safe mode 不載入任何層；新增 `settings/layer_merge/tests.rs` 9 項單元測試；未動 `mcpjson_choices.rs`；無 scripts/hooks/憑證/巢狀重複目錄/備份暫存檔問題；`scripts/module-baseline.json` 已依合併後實測下修（settings.rs 1447→1371）。

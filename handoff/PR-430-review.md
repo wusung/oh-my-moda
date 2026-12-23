@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-430-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 89bc396868745717313f79d45125ef8317999bb1
+**Review：** PASS
+
+D-035 符合 backlog 缺陷描述與 AC-1～AC-3：`process_tool_call` 改回傳 `(String, bool)`，backlog 點名的所有拒絕路徑（ToolPermission::Deny、使用者／非互動 ask 拒絕、ClassifierFailed 拒絕、worktree 存取拒絕、PreToolUse hook deny）與找不到工具皆回 true；執行路徑沿用 invoke 的 is_error（Ok→false、Err→true）。兩個呼叫端（run :879、run_streaming :1164）皆改為 `flagged_error || 既有字串判斷`，只會多標錯誤、不會少標，`push_tool_result` 同一個 is_error 同時寫入送回模型的訊息與 stream-json 事件。拒絕訊息文字不變；no-progress 的 Err 路徑不變。新增測試 5 項，涵蓋 settings deny（內建 Bash／MCP）、hook deny、非互動 ask 預設拒絕（皆驗 is_error true 且工具未執行）與成功路徑 false。沒有無關改動，沒改 scripts／hooks，沒有備份檔、巢狀目錄或憑證。AC-1 已部署執行檔的實測依 PR 說明留給 rc 階段由 qa 執行。

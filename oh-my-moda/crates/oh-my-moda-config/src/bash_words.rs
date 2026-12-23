@@ -2,7 +2,8 @@
 //!
 //! ommd 以 `sh -c` 執行命令，`sh` 可能是 dash 或 bash；只接受兩者結果相同的語法，
 //! 其餘一律回 `Err(Unsupported)`，呼叫端必須視為無法分類、不得放行。
-//! 目前只認單一簡單命令；管線、重導向、展開等語法由 D-172 在此擴充。
+//! [`split_words`] 只認單一簡單命令；重導向、展開等語法由 D-172 在此擴充。
+//! [`last_command`] 另認管線與 `&&`、`||`、`;`、`&`、換行，只取最後一個命令，不可用於放行判斷。
 
 /// 一段文字的引號種類。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,10 +90,30 @@ fn double_quoted(chars: &mut Chars) -> Result<String, Unsupported> {
 
 /// 將單一簡單命令斷詞。字詞只以空格與 Tab 分隔（其他 Unicode 空白是一般字元）。
 pub fn split_words(command: &str) -> Result<Vec<Word>, Unsupported> {
+    scan(command, false)
+}
+
+/// 管線或複合命令中最後一個命令的字詞（SA-314）；結尾的分隔符號不算。
+pub fn last_command(command: &str) -> Result<Vec<Word>, Unsupported> {
+    scan(command, true)
+}
+
+/// `last_only`：遇到命令分隔符號時改為重新收集下一個命令，而不是回報不支援。
+fn scan(command: &str, last_only: bool) -> Result<Vec<Word>, Unsupported> {
     let mut words = Vec::new();
     let mut current: Option<Word> = None;
+    let mut separated = false;
     let mut chars = command.chars();
     while let Some(c) = chars.next() {
+        if last_only && matches!(c, '|' | '&' | ';' | '\n') {
+            words.extend(current.take());
+            separated = true;
+            continue;
+        }
+        if separated && !matches!(c, ' ' | '\t') {
+            words.clear();
+            separated = false;
+        }
         let quoted = match c {
             ' ' | '\t' => {
                 words.extend(current.take());

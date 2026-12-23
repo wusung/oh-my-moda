@@ -116,7 +116,7 @@ pub fn goal_status(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> Option<St
 }
 
 /// REQ-207 FR-207-04/14：顯示提示框（固定底部區，放不下時逐行輸出）；非 TTY 不印。
-/// 從 `interactive.rs` 拆出，同樣為了函式長度與單檔行數上限。
+/// `name` 是目前會話的名稱。從 `interactive.rs` 拆出，同樣為了函式長度與單檔行數上限。
 pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>) {
     if !render::interactive() {
         return;
@@ -133,5 +133,5 @@ pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name:
         Some(gs) => format!("{base}  {gs}"),
         None => base,
     };
-    bottom_bar::show_prompt(render::input_prompt(name), status);
+    bottom_bar::show_prompt(render::input_prompt(), name, status);
 }

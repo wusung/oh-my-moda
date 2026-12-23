@@ -42,12 +42,6 @@ fn test_lexical_normalize() {
 }
 
 #[test]
-fn test_path_within() {
-    assert!(path_within(Path::new("/a/b/c"), Path::new("/a/b")));
-    assert!(!path_within(Path::new("/a/b2/c"), Path::new("/a/b")));
-}
-
-#[test]
 fn test_is_write_tool() {
     assert!(is_write_tool("write", &serde_json::json!({})));
     assert!(is_write_tool("edit", &serde_json::json!({})));

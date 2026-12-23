@@ -75,3 +75,17 @@ fn matches_real_shells() {
         }
     }
 }
+
+/// SA-314：只取最後一個命令；引號內的分隔符號是一般文字，結尾的分隔符號不算。
+#[test]
+fn last_command_skips_earlier_commands() {
+    let last = |cmd: &str| -> Option<Vec<String>> { Some(last_command(cmd).ok()?.iter().map(Word::text).collect()) };
+    let words = |list: &[&str]| Some(list.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    for cmd in ["b 'x;y'", "a|b 'x;y'", "a && b 'x;y'", "a; b 'x;y' ; ", "a &\nb \"x;y\"\n", "a '|' ||b x\\;y"] {
+        assert_eq!(last(cmd), words(&["b", "x;y"]), "{cmd}");
+    }
+    assert_eq!(last(""), words(&[]));
+    for cmd in ["a $x; b", "(a); b", "a; b > f", "a; 'b"] {
+        assert_eq!(last(cmd), None, "{cmd}");
+    }
+}

@@ -160,7 +160,7 @@ impl Sandbox {
                 (text(&out.stdout), text(&out.stderr))
             }
             Ui::Tui => {
-                cmd.arg("--interactive");
+                cmd.arg("--interactive").env("OMMD_TRUST_WORKSPACE", "1");
                 (String::new(), Tui::spawn(cmd).one_turn(&bodies))
             }
         };

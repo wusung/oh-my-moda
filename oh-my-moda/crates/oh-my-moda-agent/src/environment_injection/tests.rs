@@ -1,6 +1,7 @@
 use super::*;
 
 use std::fs;
+use std::process::Command;
 
 /// Init a temp git repo with one commit on the default branch.
 fn git_repo_with_commit() -> tempfile::TempDir {
