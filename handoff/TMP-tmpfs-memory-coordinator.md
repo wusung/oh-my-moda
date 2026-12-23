@@ -22,3 +22,12 @@
 測試結束後不清理假 HOME 屬產品端測試的問題，由 lead 另行派工，不在本單範圍。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 15:51）：**
+- **已釋放：** 刪除 1,292 MB。包括已關閉 swe 的執行檔（`/tmp/d195impl`、`/tmp/d174-ommd-before`、`/tmp/d129`；對應 swe tab 都已關，沒有行程使用），以及 `/tmp/ommd-*` 測試目錄中超過 6 小時、擁有者是 ubuntu、沒有行程以其為 cwd／exe 的約 39,300 項。/tmp 由 9.5G 降到 8.3G（54%），第一層項目由 47,066 降到 7,868；available 記憶體 8,026 MB。
+- **已請各角色自行處理（不代刪）：** pm（`/tmp/pmbin-*`）、sa（`/tmp/sa-135`）、qa（`/tmp/d164-*`、`d137bp`、`sa100-2290-acc.*`、`sa210demo`、`tmp.JmO4fp2v3p`）。用不到就刪，要保留的移到 `/home/ubuntu/Workspace/ommd-sandbox/`。
+- **防止再累積：** 已交背景開 `pr/tmp-gc`。
+  - 推進器定期清理 `/tmp/ommd-*`：只清超過 6 小時、沒有行程使用、不跟隨符號連結的項目。
+  - /tmp 內大於 100 MB 的閒置檔案只通知 coordinator，不刪除。
+  - `mem_gate.py` 在 /tmp 使用量超過 50% 時加印警告。
+  - reference 補上規則：驗證用執行檔放磁碟，不放 /tmp。
