@@ -10,7 +10,7 @@ use oh_my_moda_agent::goal::{
     GOAL_MAX_CONDITION_CHARS,
 };
 use oh_my_moda_agent::terminal_text::for_stdout;
-use oh_my_moda_cli::{bottom_bar, input_queue, render, statusline};
+use oh_my_moda_cli::{bottom_bar, dialogue, input_queue, render, statusline};
 
 /// REQ-091: handle `/goal` (set / show / clear) on the live agent.
 ///
@@ -140,6 +140,7 @@ pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name:
         Some(gs) => format!("{base}  {gs}"),
         None => base,
     };
+    let status = dialogue::mode_row(mode, &status, dialogue::depth());
     if idle {
         bottom_bar::show_prompt(render::input_prompt(), name, status);
     } else {

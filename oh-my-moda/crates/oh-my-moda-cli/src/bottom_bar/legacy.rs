@@ -1,10 +1,12 @@
 //! 終端放不下固定底部區時的逐行輸出（SA-210 之前的樣式）。
 
+use crate::dialogue;
+use oh_my_moda_ui::theme::Color;
 use std::io::{self, Write};
 
 fn divider() -> String {
     let cols = crossterm::terminal::size().map(|(c, _)| c).ok().filter(|c| *c > 0).unwrap_or(80).max(20);
-    "─".repeat(cols as usize)
+    dialogue::paint(Color::Divider, &"─".repeat(cols as usize), dialogue::depth())
 }
 
 /// 空的進度列、上分隔線與輸入列；游標停在提示符後。
