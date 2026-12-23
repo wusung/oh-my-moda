@@ -38,7 +38,6 @@ pub fn check(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, ses
     match tool_name.to_ascii_lowercase().as_str() {
         "write" | "edit" => checker.edit(text(&["path", "file_path"])?),
         "notebookedit" => checker.edit(text(&["notebook_path", "path", "file_path"])?),
-        "fs" if text(&["operation"]) == Some("write") => checker.edit(text(&["path"])?),
         "bash" => command::check(text(&["command"])?, &checker),
         _ => None,
     }

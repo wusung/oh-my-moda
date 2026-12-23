@@ -49,6 +49,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **預設照 CC 允許放寬。** 專案層的 `enabled`、`failIfUnavailable` 覆寫使用者層；`excludedCommands`、`filesystem.allowWrite`、`network.allowedDomains` 與使用者層合併；`denyRead`、`denyWrite` 也是合併，專案層寫空陣列不能清掉使用者層的項目。
   - **鎖定條件：** 有效的 `sandbox.enabled` 在使用者層、`--settings` 或 managed 為 `true`，而且 managed 或 `--settings` 明確設定 `allowUnsandboxedCommands: false`。managed 設 `true` 時，`--settings` 的 `false` 無效。只寫在使用者設定檔的 `false` 不構成鎖定（CC 實測）。
   - **鎖定後忽略專案層的下列內容：** `enabled: false`、`failIfUnavailable: false`（該鍵在較高信任的層為 `true` 時）；`excludedCommands`、`network.allowedDomains`、`filesystem.allowWrite` 的項目；`network.proxy`；`network.allowAllUnixSockets: true`（FR-073-10）；`SandboxNetworkAccess(…)` 與 `WebFetch(domain:…)` allow 規則對沙箱網域清單的作用（FR-073-03）。專案層的 `denyRead`、`denyWrite` 照常生效。
+  - **資料夾信任不影響放寬**（照 CC 實測，2026-12-23，D-191）：`-p` 在未信任的資料夾，專案層與 local 層的放寬同樣有效，不印警告；要擋下須用上述鎖定。互動模式仍須先通過 REQ-293 的信任詢問。
   - 忽略時不必通知（CC 同）；ommd 可在 `ommd sandbox` 的狀態輸出列出。
   - CC 另可用 managed 的 `network.allowManagedDomainsOnly` 鎖定，並涵蓋 ommd 尚未支援的鍵（`allowRead`、`ignoreViolations` 等）；日後實作這些鍵時一併遵守。
 
@@ -171,6 +172,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - 沒有鎖定：專案層 `enabled: false`、`excludedCommands` 含 `touch`、`filesystem.allowWrite` 含 `<外部目錄>`，各測一次 → `touch <外部目錄>/f` 都成功。專案層沒有 sandbox 設定，或 `denyRead: []` → 失敗；後者讀 `<密檔>` 也失敗。
   - 以 `--settings` 或 managed 加上 `allowUnsandboxedCommands: false` 後，上述三種放寬都無效，`touch` 失敗；專案層新增的 `denyRead` 仍生效。
   - `allowUnsandboxedCommands: false` 只寫在使用者設定檔 → 不鎖定，結果同第一點。
+  - 未信任的資料夾以 `-p` 執行，放寬分別寫在 `.claude/settings.json` 與 `.claude/settings.local.json` → 結果同第一點；加上鎖定 → 結果同第二點。
 
 - AC-073-10（FR-073-10 預設擋下）：Linux，啟用沙箱，不設 `allowAllUnixSockets`。在沙箱外先啟動一個監聽 `<工作目錄>/s.sock` 的 HTTP stub；同一組命令先在沙箱外執行並成功，作為對照。沙箱內：
   - `curl --unix-socket ./s.sock http://x/`、`python3 -c "import socket; socket.socket(socket.AF_UNIX).connect('s.sock')"`、同一段 python 包在 `sh -c` 內，都失敗；python 的錯誤是 `EPERM`，stub 收到 0 次連線。
@@ -295,6 +297,7 @@ CC 2.1.356，互動模式。
 - **未信任的資料夾（實測）：** 使用者層啟用沙箱，default 模式，`true` 只放在專案層。`-p` 在未信任的資料夾，`settings.json` 與 `settings.local.json` 都有效，命令不詢問就執行，也沒有警告；互動模式只信任上層資料夾時同樣有效；完全未信任時，互動模式先顯示信任詢問。沒有這個鍵的對照組則被擋下。
   - 官方的信任段落（permissions 「What runs before you trust a folder」）列出 `permissions.allow` 等須先信任的項目，沒有列入這個鍵。
   - 同一個設定檔的 hooks 在 `-p` 未信任時照常執行，而且在沙箱外（CC 與 ommd 皆同，見 REQ-293）。所以只收緊這個鍵，擋不住惡意的 repo，只能減少誤用。
+  - **放寬邊界的鍵（CC 2.1.357 實測）：** 使用者層啟用沙箱並允許 Bash，`-p`。`enabled: false`、`excludedCommands: ["touch *"]`、`filesystem.allowWrite`、`network.allowedDomains` 分別只寫在 `settings.json` 或 `settings.local.json`，資料夾未信任時全部有效，與已信任時相同，stderr 沒有警告；沒有放寬的對照組則寫入與連線都被擋下。
 - CC 在 2.1.324 以前 `autoAllowBashIfSandboxed` 預設為 `true`，現為 `false`；ommd 用現行值。
 
 # Unix socket：來源與實測（2026-12-23）
@@ -378,6 +381,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
 # 變更紀錄
+- 2026-12-23：FR-073-09 註明資料夾信任不影響放寬，AC-073-09 補未信任一例，附 CC 2.1.357 實測（D-191）；行為不變。
 - 2026-12-23：新增 FR-073-18、AC-073-27～30 與預設隱藏憑證位置的實測（SA-340）；新增 `filesystem.allowRead`。
 - 2026-12-23：FR-073-13 刪除未信任資料夾的限制，AC-073-26 改驗照 CC 的行為（依 PM b63cd6e70）。
 - 2026-12-23：FR-073-13 補未信任的資料夾，新增 AC-073-26 與 CC 實測（SA-337，依 PM e97c33966）。

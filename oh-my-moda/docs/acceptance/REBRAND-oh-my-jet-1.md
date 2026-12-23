@@ -32,3 +32,11 @@ QA 實測：FAIL（待 PM 判定）
 - **分類：** 實作缺陷 —— 範圍明列的 --version、--help、usage.md 商標未改（PR #155 無程式改動），屬未實作，不是需求不清；#5 屬流程面實作缺口。
 
 ACCEPTANCE FAIL
+
+## PM 判定（2026-12-23，v0.9.0-rc.9，b192613bb）
+
+- 依據：rc.9 回歸報告 `oh-my-moda/docs/bootstrap/regress-b192613bb.md`（執行檔 sha256 開頭 0e633a9f2dca，與部署檔相同），4 PASS、4 FAIL。
+- FAIL：#3 `--version`、#4 `--help`、#6 使用指南仍沒有 oh my jet，與前次判定相同。重做 PR #573（234e97ddd）已合入 main，歸 v0.11.0，沒有帶入本版（原因見 /home/ubuntu/Workspace/oh-my-moda/handoff/REBRAND-oh-my-jet-1-defer-pm.md）。#5 在沙盒內因 `gh` 未登入無法驗證，不作為判定依據。
+- 只影響顯示名稱，不擋 v0.9.0。
+
+ACCEPTANCE FAIL

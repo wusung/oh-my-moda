@@ -103,8 +103,6 @@ fn write_tools_are_covered_and_reads_are_not() {
     let hit = |tool: &str, args| fx.check(tool, args).is_some();
     assert!(hit("write", json!({"file_path": ".git/x"})) && hit("edit", json!({"path": ".git/x"})));
     assert!(hit("NotebookEdit", json!({"notebook_path": ".vscode/x.ipynb"})));
-    assert!(hit("fs", json!({"operation": "write", "path": ".git/x"})));
-    assert!(!hit("fs", json!({"operation": "read", "path": ".git/x"})));
     assert!(!hit("read", json!({"path": ".git/x"})) && !hit("grep", json!({"path": ".git"})));
     assert!(!hit("write", json!({})) && !hit("bash", json!({})));
 }

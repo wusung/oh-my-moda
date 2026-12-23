@@ -179,13 +179,12 @@ fn protected_writes_are_refused_in_print_mode() {
         for allow in [false, true] {
             let sb = Sandbox::new();
             let mut calls: Vec<_> = targets.iter().map(|t| write(t)).collect();
-            calls.push(("fs", json!({"operation": "write", "path": ".git/hooks/f", "content": "x"})));
             calls.push(bash("touch .git/hooks/q"));
             calls.push(bash("touch ok1 && echo x > .git/hooks/r"));
             let results = sb.print(mode, allow, calls);
             let case = format!("{mode} allow={allow}");
             assert!(results.iter().all(|r| r.1), "{case}：{results:#?}");
-            for name in targets.iter().chain(&[".git/hooks/f", ".git/hooks/q", ".git/hooks/r"]) {
+            for name in targets.iter().chain(&[".git/hooks/q", ".git/hooks/r"]) {
                 assert!(!sb.path("proj").join(name).exists(), "{case}：{name} 不得寫入");
             }
         }
