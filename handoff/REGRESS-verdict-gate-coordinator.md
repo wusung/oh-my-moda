@@ -144,3 +144,5 @@
 - **#666 插隊：** 目前審查中的是 #682（review tab wD:p2VN）。不中斷它；已在背景等該 tab 結束後立即執行 `review-start.sh pr/regress-verdict-gate 666 9527c86627e4464da9dafe41c79ef06d40608961`，回 `REVIEW SKIP`（推進器先開了別張）就等那張結束再試，最長 90 分鐘。head 若變動即停止。合併仍只經 pr-merge.sh。
 - **#676 等回歸結束：** main 上沒有逐張暫緩合併的機制（#651 尚未合入），#676 也還沒有審查單；它排在佇列後段，預估輪到時 rc.6 回歸應已結束。開審前我會先查 `fuser docs/coordination/.regress.lock`，回歸仍在跑就請 platform 暫不合併 #676。
 - **長期：** 「正式版前置」納入審查優先級，另開單處理（#657 合入後在 `review_prio.py` 增加一類）。
+
+**coordinator（2026-12-23 10:06:43）：#666 審查已開始。** `REVIEW STARTED wD:p2VQ PR #666`（head 9527c8662），開工紀錄 `.review-started` 已對應 #666。PASS 後由推進器以 pr-merge.sh 合入。
