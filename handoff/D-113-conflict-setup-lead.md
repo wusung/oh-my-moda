@@ -26,3 +26,5 @@
 - 未信任的 endpoint 會先結束，因此不會再印 SA-173 的閘門警告。
 - `module_lint.py`：`MODULE-LINT OK 660`（預設與 `--base main` 相同）。依本單未在本機編譯或測試，由 CI 判定。
 - 重推結果：見 `D-113-merge-platform.md` 的 Head。
+
+**Done：** lead 2026-12-23。衝突已解並重推；#644 於 09:04 合入 main（8ac25debd）。沒有後續工作。

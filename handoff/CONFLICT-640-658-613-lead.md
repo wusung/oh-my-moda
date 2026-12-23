@@ -34,3 +34,15 @@
 **限制：** 只解衝突，不改其他內容；不 rebase、不 force、不合併 PR、不直接執行 gh、不移除 worktree。
 
 ## Reply
+
+**完成（swe-20262291，2026-12-23）：** 三張都已併 main、推出，`TASKPR OPEN`。實際衝突檔案與本單所列相同。三張的 `module_lint.py` 都是 OK；依本單未在本機編譯，由 PR CI 判定。
+
+| PR | 合併 commit | 語意檢查 |
+|---|---|---|
+| #640（D-152） | `9dc784d9d` | 兩處都依序套用 `normalize_default_mode` → `sandbox::normalize_keys` → `worktree::normalize_keys`。兩個函式各只改自己的區段，先後不影響結果。`strip_disabled`、`legacy_key_warnings` 保留在正規化之前。 |
+| #658（D-171） | `cd8f07448` | `loop_.rs` 與 main 相同；註解移到 `loop_/file_gate.rs` 的 `check_before_run()`。main 自分岔後沒有改過 `worktree_access.rs`，D-171 移除的函式也沒有其他呼叫者。`check_before_run()` 仍呼叫 `worktree_access::deny_message()`，D-171 的範圍照常生效。 |
+| #613（D-124） | `c02620340` | `usage_view::command()` 每次讀 `handler.session_id()`，`Switch::activate()` 以 `handler.set_session(id)` 更新它，所以切換後取到新會話。`usage.md` 移除「不支援 d／w／r」與「`/clear` 後不歸零」，保留 API／牆鐘時長與 Prompt cache 細項的限制。基準取 `interactive_loop` 214、`handle_connection` 125，lint 通過。 |
+
+以上為讀程式碼的結論，沒有實測。
+
+**Done：** lead 2026-12-23。衝突已解；之後因 main 測試編譯失敗，三張在 #679 合入後再次重推，見 /home/ubuntu/Workspace/oh-my-moda/handoff/REPUSH-636-640-658-613-lead.md 。後續由各 PR 的 CI 與審查負責。
