@@ -1,32 +1,32 @@
-use super::config::{scope_location, OLD_FILE_LABEL};
+use super::broken_settings::{print_not_checked, NOT_CHECKED};
 use super::health::check;
 use super::server_message::render_health;
 use anyhow::{bail, Result};
+use oh_my_moda_config::mcp_expand::without_defaults;
 
 pub(crate) async fn run(name: String) -> Result<()> {
     let cwd = std::env::current_dir()?;
-    let servers = super::config::list_all(&cwd)?;
+    let super::config::Listing { servers, broken_files } = super::config::list_all(&cwd)?;
+    print_not_checked(&broken_files);
     let found = servers.iter().find(|(_, n, _)| n == &name);
-    let Some((scope, _, cfg)) = found else {
+    let Some((scope, _, server)) = found else {
         bail!("找不到 MCP 伺服器 '{}'（請先用 'ommd mcp add' 新增，或確認名稱與 scope 是否正確）", name);
     };
+    let cfg = &server.cfg;
     println!("MCP 伺服器：{}", name);
-    if cfg.from_old_file {
-        println!("  檔案：{}", OLD_FILE_LABEL);
-    } else {
-        println!("  檔案：{}", scope_location(*scope, &cwd));
-    }
+    println!("  檔案：{}", server.origin(*scope, &cwd));
     println!("  範圍：{}", scope.as_str());
     println!("  傳輸：{}", cfg.transport);
     if cfg.transport == "stdio" {
         if let Some(cmd) = &cfg.command {
-            println!("  命令：{}", cmd);
+            println!("  命令：{}", without_defaults(cmd));
         }
         if !cfg.args.is_empty() {
-            println!("  參數：{}", cfg.args.join(" "));
+            let args: Vec<String> = cfg.args.iter().map(|arg| without_defaults(arg)).collect();
+            println!("  參數：{}", args.join(" "));
         }
     } else if let Some(url) = &cfg.url {
-        println!("  URL：{}", url);
+        println!("  URL：{}", without_defaults(url));
     }
     if let Some(client_id) = &cfg.client_id {
         println!("  OAuth client id：{}", client_id);
@@ -47,8 +47,10 @@ pub(crate) async fn run(name: String) -> Result<()> {
     }
     // FR-066-06：已核准伺服器執行健康檢查；NFR-066-03：逾時上限 5 秒，逾時顯示不可達而不阻塞命令。
     // REQ-122：JSON-RPC 錯誤時顯示「Server message」列，內容僅展示且不改變連線/核准狀態。
-    if cfg.approved {
-        let health = check(cfg).await;
+    if !broken_files.is_empty() {
+        println!("  健康檢查：{NOT_CHECKED}");
+    } else if cfg.approved {
+        let health = check(&cfg.transport, &server.expanded).await;
         let (mark, server_message) = render_health(&health);
         println!("  健康檢查：{mark}");
         if let Some(msg) = server_message {

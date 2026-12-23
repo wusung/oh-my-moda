@@ -2,6 +2,7 @@
 # 驗收腳本 SA-200（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-200-interactive-tool-rendering.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 重驗註記：既有腳本以 `script -q --flush` 建立 pty；本環境 D-002 安全攔截阻止 ommd 與 script 併用，改以 Python stdlib pty 子行程（前景執行、內部 60s 截止、輸出經 head 節流）驅動互動 session，驗收條件編號與內容不變（REQ-200 AC-200-01…09）。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
@@ -72,10 +73,10 @@ PYEOF
 out=$(drive_pty $'go\x1f/exit' | head -300)
 plain_out=$(plain "$out")
 n=$(printf '%s\n' "$plain_out" | grep -c '^● Bash(' || true); n=${n:-0}
-if [ "$n" -eq 1 ] && ! printf '%s\n' "$plain_out" | grep -q 'Manual 模式'; then
+if printf '%s\n' "$plain_out" | grep -qF 'Type /help for available commands.' && [ "$n" -eq 1 ] && ! printf '%s\n' "$plain_out" | grep -q 'Manual 模式'; then
   ok 1 "輸出中恰好一行 ● Bash( 標頭，無 Manual 模式"
 else
-  ng 1 "未出現恰好一行 ● Bash( 標頭（計數 n=$n）或含 Manual 模式；未觀察到工具呼叫標頭（本端點回 HTTP 400，未發生任何工具呼叫）"
+  ng 1 "未進入正常畫面（Type /help…），或未出現恰好一行 ● Bash( 標頭（計數 n=$n）或含 Manual 模式；未觀察到工具呼叫標頭（本端點回 HTTP 400，未發生任何工具呼叫）"
   printf '%s\n' "$plain_out" | head -20
 fi
 
@@ -110,6 +111,9 @@ skip 8 "cargo test --workspace 為 platform 編譯測試，不在 QA 黑箱驗�
 out=$(timeout 60 "$BIN" </dev/null 2>&1 | head -200)
 if printf '%s\n' "$out" | grep -qF '●' || printf '%s\n' "$out" | grep -qF '⎿' || printf '%s\n' "$out" | grep -q $'\x1b\[2K'; then
   ng 9 "非 TTY 輸出含 ●、⎿ 或 \\x1b\[2K"
+  printf '%s\n' "$out" | head -5
+elif ! printf '%s\n' "$out" | grep -qF 'no prompt given and stdin is not a terminal'; then   # D-114：停在信任檢查時也沒有這些字元，不能算通過
+  ng 9 "沒有走到「no prompt given」的正常結尾，無法判定"
   printf '%s\n' "$out" | head -5
 else
   ok 9 "非 TTY 輸出無 ●、⎿ 或 spinner 清除字元"

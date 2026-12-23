@@ -12,6 +12,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export HOME="$SB/SA-100-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-sa100-$(date +%H%M%S)-$$"; mkdir -p "$ROOT/out" "$ROOT/proj" || exit 2
 export OMMD_SESSIONS_DIR="$ROOT/sessions"; mkdir -p "$OMMD_SESSIONS_DIR"
@@ -159,7 +160,7 @@ C1=$(cost_of "$U1OUT")
 CLI1=0; if awk -v c="${C1:-0}" 'BEGIN{exit !(c>0)}' && grep -q 'claude-sonnet-4.5:' <<<"$U1OUT" \
    && grep -Eq 'input: [1-9][0-9]* tokens' <<<"$U1OUT" && grep -Eq 'output: [1-9][0-9]* tokens' <<<"$U1OUT"; then CLI1=1; fi
 # 互動：同一會話內 /usage → /clear → /usage
-STEPS='[{"wait":"> ","t":25},{"sleep":2},{"send":"SA100 interactive turn"},{"sleep":0.3},{"send":"\r"},{"wait":"SA100-REPLY","t":25},{"sleep":2},{"mark":"U1"},{"send":"/usage"},{"sleep":0.3},{"send":"\r"},{"sleep":3},{"mark":"C"},{"send":"/clear"},{"sleep":0.3},{"send":"\r"},{"sleep":2},{"mark":"U2"},{"send":"/usage"},{"sleep":0.3},{"send":"\r"},{"sleep":3},{"mark":"E"},{"send":"/exit"},{"sleep":0.3},{"send":"\r"},{"sleep":2}]'
+STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2},{"send":"SA100 interactive turn"},{"sleep":0.3},{"send":"\r"},{"wait":"SA100-REPLY","t":25},{"sleep":2},{"mark":"U1"},{"send":"/usage"},{"sleep":0.3},{"send":"\r"},{"sleep":3},{"mark":"C"},{"send":"/clear"},{"sleep":0.3},{"send":"\r"},{"sleep":2},{"mark":"U2"},{"send":"/usage"},{"sleep":0.3},{"send":"\r"},{"sleep":3},{"mark":"E"},{"send":"/exit"},{"sleep":0.3},{"send":"\r"},{"sleep":2}]'
 STEPS="$STEPS" timeout 100 python3 -I "$ROOT/pty.py" "$ROOT/out/inter" 80 "$BIN" --session-id "$U2"
 between() { sed -n "/<<MARK $1 /,/<<MARK $2 /p" "$ROOT/out/inter.txt"; }
 IU1=$(between U1 C); IU2=$(between U2 E)
@@ -253,7 +254,7 @@ export OMMD_USAGE_ENDPOINT="http://127.0.0.1:$PORT/usage" OMMD_MANAGED_SETTINGS_
 mk_steps() { python3 -I - "$@" <<'PY'
 import json, sys
 first, cmds = sys.argv[1], sys.argv[2:]
-st = [{"wait": "> ", "t": 25}, {"sleep": 2}]
+st = [{"wait": "[>❯] ", "t": 25}, {"sleep": 2}]
 if first: st += [{"send": first}, {"sleep": 0.3}, {"send": "\r"}, {"wait": "SA100-REPLY", "t": 25}, {"sleep": 2}]
 for c in cmds:
     mark, line = c.split("=", 1)

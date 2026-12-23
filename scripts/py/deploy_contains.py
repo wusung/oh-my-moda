@@ -6,8 +6,10 @@
 
 判定（部署＝deployed.json 的 hash；--stamp 可指定並行槽）：
   1. 任務在 main 上的合併＝main_merges.py 分類為 `task <ID>` 的合併（ID 精確相等）。
-     沒有任務合併 → 退回 main 上標題帶 ID（邊界精確）、改到 oh-my-moda/ 的非 merge commit（舊流程任務）。
-  2. 每個合併（或 commit）只改 scripts/、.claude/、docs/、handoff/、tasks/、oh-my-moda/docs/ → 免查（合入即生效，例 D-031）；
+     沒有任務合併 → 退回 main 上標題帶 ID（邊界精確）、改到 oh-my-moda/ 的非 merge commit（舊流程任務）；
+     標題開頭是別的任務 ID（task_ids.py 抽取，例「D-105: …確保 D-017…」）不算本任務（DEPLOY-CONTAINS-title-mismatch 2026-12-22）。
+  2. 每個合併（或 commit）只改 scripts/、.claude/、docs/、handoff/、tasks/、oh-my-moda/docs/、oh-my-moda/tests/acceptance/ → 免查
+     （合入即生效，例 D-031；qa 驗收腳本不進執行檔，例 D-017 5d8054802）；
      全部免查 → DEPLOY-EXEMPT。
   3. 其餘每一個都要在部署內（全部都在＝最新修正也在；判定共用 deploy_picks.py）：
      - 部署 hash 是 v<semver> tag 且有合併清單 <state>/release/manifest/<tag>.txt（release.sh 寫，已扣 revert／排除；
@@ -45,6 +47,7 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import deploy_picks  # noqa: E402
 import main_merges  # noqa: E402
 import pr_lib as L  # noqa: E402
+import task_ids  # noqa: E402
 
 EXEMPT = ("scripts/", ".claude/", "docs/", "handoff/", "tasks/", "oh-my-moda/docs/", "oh-my-moda/tests/acceptance/")
 SEMVER_RC = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$")
@@ -106,8 +109,17 @@ def task_units(ctx, i, merges):
         return out
     rc, o, _ = ctx.git("log", "main", "--no-merges", "--format=%H %s", "--", f"{ctx.rs}/")
     pat = re.compile(r"(?<![\w-])" + re.escape(i) + r"(?![\w-])")
+    lead = re.compile(task_ids.pattern(backlog_ids(ctx)))
     return [(ln.split(" ", 1)[0], False, []) for ln in (o.splitlines() if rc == 0 else [])
-            if pat.search(ln.partition(" ")[2])]
+            if pat.search(t := ln.partition(" ")[2]) and (pat.match(t) or not lead.match(t))]
+
+
+def backlog_ids(ctx):
+    """backlog 第一欄的 ID（task_ids.py；找不到 backlog → 空集合，只認舊格式）。"""
+    for p in (ctx.root / ctx.rs / "docs" / "requirements" / "backlog.md", ctx.root / "docs" / "requirements" / "backlog.md"):
+        if p.is_file():
+            return task_ids.backlog_ids(str(p))
+    return set()
 
 
 def check(ctx, i, dep, merges):

@@ -19,3 +19,18 @@
 **Notes:** 不擋出版，不必重送公告。
 
 ## Reply
+
+**platform（2026-12-23 09:29:38）：** 已依單改寫一句，其他文字與標題未改，沒有重送公告。commit 4c5693a61。
+
+```
+$ rg -n OMMD_MANAGED_SETTINGS_FILE docs/usage.md
+1438:- `modelPricing`（只讀 managed settings：`$OMMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）：數字＝所有模型 list price 倍率（例 `0.5`）；物件＝各模型倍率或每 1M tokens 費率（`{"<model>": {"input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75}, "*": 0.8}`）。
+
+$ git show --stat 4c5693a61
+4c5693a61 USAGE-D-174-varname: docs/usage.md managed 一節不寫環境變數名稱
+
+ docs/usage.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+```
+
+**Done：** USAGE-D-174-varname

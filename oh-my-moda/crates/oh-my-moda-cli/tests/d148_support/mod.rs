@@ -8,8 +8,9 @@ use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 pub const SECRET: &str = "TOPSECRET-VALUE";
@@ -67,6 +68,20 @@ fn start_stub(calls: Vec<(String, Value)>) -> (u16, Arc<Mutex<Vec<Value>>>) {
         }
     });
     (port, requests)
+}
+
+/// 等子行程結束；逾時就結束它並回 `None`，避免測試卡住時占用編譯名額。
+fn wait_or_kill(mut child: Child) -> Option<ExitStatus> {
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while Instant::now() < deadline {
+        if let Some(status) = child.try_wait().expect("wait ommd") {
+            return Some(status);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    None
 }
 
 pub struct Env {
@@ -138,8 +153,20 @@ impl Env {
         self.fill("<H>/.ommd/settings.json")
     }
 
+    /// 建立符號連結；`target` 照字面寫入（只代入 `<P>` 等）。
+    pub fn link(&self, target: &str, name: &str) {
+        let name = self.path(name);
+        std::fs::create_dir_all(name.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(self.fill(target), name).unwrap();
+    }
+
     /// 以使用者層設定 `permissions` 執行一次 `ommd -p`；規則內的 `<P>` 等會代入。
     pub fn run(&self, permissions: Value, extra: &[&str], calls: &[(&str, Value)]) -> Run {
+        self.run_from("<P>", permissions, extra, calls)
+    }
+
+    /// 同上，從 `start` 啟動；`PWD` 照 shell 的慣例設為 `start`（可能經過連結）。
+    pub fn run_from(&self, start: &str, permissions: Value, extra: &[&str], calls: &[(&str, Value)]) -> Run {
         let mut permissions = permissions;
         for list in ["allow", "ask", "deny"] {
             for r in permissions.get_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
@@ -160,8 +187,9 @@ impl Env {
         let n = calls.len();
         let (port, requests) = start_stub(calls);
         let extra: Vec<String> = extra.iter().map(|a| self.fill(a)).collect();
-        let out = Command::new(env!("CARGO_BIN_EXE_ommd"))
-            .args(["-p", "go", "--tools", "read,write,edit,grep,glob,fs,bash"])
+        let log = |name: &str| self.path(&format!("<B>/{name}.log"));
+        let child = Command::new(env!("CARGO_BIN_EXE_ommd"))
+            .args(["-p", "go", "--tools", "read,write,edit,grep,glob,bash"])
             .args(extra)
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -171,12 +199,17 @@ impl Env {
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("OMMD_MODEL", "moda")
-            .current_dir(self.path("<P>"))
+            .env("OMMD_TRUST_WORKSPACE", "1") // D-114：測試目錄都未受信任
+            .env("PWD", self.path(start))
+            .current_dir(self.path(start))
             .stdin(Stdio::null())
-            .output()
+            .stdout(std::fs::File::create(log("stdout")).unwrap())
+            .stderr(std::fs::File::create(log("stderr")).unwrap())
+            .spawn()
             .expect("spawn ommd");
-        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-        assert!(out.status.success(), "ommd failed: {stderr}");
+        let status = wait_or_kill(child);
+        let stderr = String::from_utf8_lossy(&std::fs::read(log("stderr")).unwrap()).into_owned();
+        assert!(status.is_some_and(|s| s.success()), "ommd failed ({status:?}; None = timeout): {stderr}");
         let requests = requests.lock().unwrap();
         let blocks: Vec<Value> = requests.last().unwrap()["messages"]
             .as_array()
@@ -222,10 +255,4 @@ pub fn grep(path: &str) -> (&'static str, Value) {
 }
 pub fn glob(pattern: &str) -> (&'static str, Value) {
     ("glob", json!({ "pattern": pattern }))
-}
-pub fn fs(op: &str, path: &str) -> (&'static str, Value) {
-    match op {
-        "write" => ("fs", json!({"operation": op, "path": path, "content": "CHANGED"})),
-        _ => ("fs", json!({"operation": op, "path": path})),
-    }
 }

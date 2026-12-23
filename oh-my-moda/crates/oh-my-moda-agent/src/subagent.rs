@@ -385,7 +385,7 @@ impl SubagentManager {
             if let Some(target) = targets.get(subagent_id) {
                 match target {
                     ForwardTarget::Stdout => {
-                        println!("[Subagent {}]: {}", subagent_id, text);
+                        println!("[Subagent {}]: {}", subagent_id, crate::terminal_text::for_stdout(text));
                         Ok(())
                     }
                     ForwardTarget::File(path) => {

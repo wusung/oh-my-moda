@@ -18,3 +18,5 @@
 **限制：** 只改這一行；不改產品碼、不合併、不直接執行 gh、不移除 worktree。
 
 ## Reply
+
+**完成（swe-20262291，2026-12-23）：** commit `7c357ac2d`，只改 `model_origins/tests.rs` 第 95 行。依本單未在本機編譯，由 PR CI 判定。

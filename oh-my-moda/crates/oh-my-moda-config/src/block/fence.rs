@@ -1,5 +1,5 @@
-//! 圍欄允許的路徑集合（REQ-172）：工作目錄、ommd 自用檔的讀取例外（FR-172-09）與
-//! 本會話 scratchpad（OQ-9）。所有路徑都以 `resolve_path` 解析後的實際位置比對。
+//! 圍欄允許的路徑集合（REQ-172）：工作目錄、ommd 自用檔的讀取例外（FR-172-09）、
+//! 本會話 scratchpad（OQ-9）與存檔的工具輸出（REQ-294 FR-294-07）。所有路徑都以 `resolve_path` 解析後的實際位置比對。
 
 use std::path::{Path, PathBuf};
 
@@ -17,6 +17,8 @@ pub struct BlockContext<'a> {
     pub memory_dir: Option<&'a Path>,
     /// 本會話的 scratchpad；停用時為 `None`（沒有豁免）。
     pub scratchpad: Option<&'a Path>,
+    /// 本會話的 `tool-results`（已解析）；只在本次呼叫可讀取時提供（SA-314）。
+    pub tool_results: Option<&'a Path>,
 }
 
 /// 允許存取的根目錄（已解析）。
@@ -34,9 +36,10 @@ impl Fence {
         Self { cwd: ctx.cwd.to_path_buf(), roots }
     }
 
-    /// 讀取：寫入的範圍＋ommd 自用檔。
+    /// 讀取：寫入的範圍＋ommd 自用檔＋存檔的工具輸出。
     pub(super) fn for_reads(ctx: &BlockContext) -> Self {
         let mut fence = Self::for_writes(ctx);
+        fence.roots.extend(ctx.tool_results.map(Path::to_path_buf));
         for base in ctx.home.iter().flat_map(|h| [h.join(".claude"), h.join(".ommd")]) {
             fence.roots.extend(READABLE.iter().filter_map(|name| resolve_path(&base.join(name), ctx.cwd)));
         }

@@ -10,6 +10,7 @@ const EVENT_DEFAULTS: &[(&str, u64)] = &[
 /// hook 類型預設（秒）。依字母序；新增類型只加一筆。
 const TYPE_DEFAULTS: &[(&str, u64)] = &[
     ("command", 600),
+    ("http", 600),
 ];
 
 /// 表中沒有的類型。
@@ -22,7 +23,7 @@ fn default_timeout(event: &str, kind: &str) -> Duration {
 }
 
 /// 此 hook 的有效逾時：合法的 `timeout` 欄位優先，否則查預設值。
-pub(super) fn effective_timeout(event: &str, hook: &HookCommand) -> Duration {
+pub(crate) fn effective_timeout(event: &str, hook: &HookCommand) -> Duration {
     match hook.timeout {
         HookTimeout::After(limit) => limit,
         HookTimeout::Unset | HookTimeout::Invalid(_) => default_timeout(event, &hook.kind),

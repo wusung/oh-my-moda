@@ -22,3 +22,10 @@ QA 實測：PASS（待 PM 判定）
 - #1～#3 ⏭ 都是 swe 過程性條件（cargo check、已 commit、已寫合併單），不是功能未實作：部署版能成功建置執行；qa 以 git 查證修正 commit 與合併單都存在，可以接受。
 - qa 疑點：PR #402 另加的「非 UTF-8 檔略過」邏輯沒有進入部署，而且設計與 Claude Code 不一致，已在 OMMD-UTF8-ERROR 判 FAIL → Redo（84a8cd3d1）一併處理，不在本單範圍。
 ACCEPTANCE PASS
+
+## PM 判定（2026-12-23，v0.9.0-rc.9，b192613bb）
+
+- 依據：rc.9 回歸報告 `oh-my-moda/docs/bootstrap/regress-b192613bb.md`（執行檔 sha256 開頭 0e633a9f2dca，與部署檔相同），核心條件 #4（字面 `Ultrareview {` 不再產生 regex 錯誤）PASS。
+- #1～#3 SKIP 是當初實作過程的條件（編譯、提交、合併單），不是產品行為，沿用前次認定，不影響判定。
+
+ACCEPTANCE PASS

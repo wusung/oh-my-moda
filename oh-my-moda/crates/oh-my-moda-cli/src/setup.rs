@@ -110,6 +110,8 @@ pub(crate) fn check_restricted_dry_run(args: &Args) {
 /// --mcp-config, an empty allow-list is returned (no MCP servers may load).
 /// D-052: outside strict mode, servers from the local／project／user scopes are
 /// merged in (`commands::mcp::session_load`); --mcp-config entries win on name clashes.
+/// D-179: a broken settings file may hide deny rules, so the list is then empty
+/// and no `.mcp.json` approval is asked or recorded.
 pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
     check_restricted_dry_run(args);
     // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
@@ -120,8 +122,10 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             std::process::exit(1);
         }
     };
+    let blocked = crate::commands::mcp::broken_settings::blocks_session(args, &denied);
     let flag = match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
+            Ok(_) if blocked => McpConfig::empty(),
             Ok(cfg) => {
                 let cfg = denied.filter_mcp_config(cfg);
                 let names = cfg.server_names().join(", ");
@@ -148,7 +152,7 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             McpConfig::empty()
         }
     };
-    if args.strict_mcp_config {
+    if blocked || args.strict_mcp_config {
         return flag;
     }
     let scoped = crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);
@@ -428,6 +432,21 @@ pub(crate) fn apply_config(args: &mut Args) {
     for warning in oh_my_moda_config::add_dir::register(&args.add_dir) {
         eprintln!("{warning}");
     }
+    register_protected_paths(args);
+}
+
+/// D-135：旗標指定的檔案與目錄也是受保護路徑；同樣須在切換 cwd 之前登記。
+/// `--settings` 直接給 JSON 時，登記的是實際載入的暫存檔（`OMMD_SETTINGS_FILE`）。
+fn register_protected_paths(args: &Args) {
+    let settings = args.settings.as_ref().and_then(|_| std::env::var_os("OMMD_SETTINGS_FILE"));
+    let paths = [
+        args.plugin_dir.as_deref().map(Path::new),
+        settings.as_deref().map(Path::new),
+        args.mcp_config.as_deref().map(Path::new),
+        args.agents.as_deref().map(Path::new),
+    ];
+    let paths: Vec<&Path> = paths.into_iter().flatten().collect();
+    oh_my_moda_config::permission::protected::register_startup(&paths);
 }
 
 /// REQ-016：依 `--debug [filter]`／`--debug-file <path>` 啟用偵錯模式（在 `--config` 覆寫之後）。

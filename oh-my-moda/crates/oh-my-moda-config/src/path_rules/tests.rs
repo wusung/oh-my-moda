@@ -1,8 +1,7 @@
 use super::*;
-use std::path::PathBuf;
 
 fn roots() -> Roots {
-    Roots { start: "/p".into(), extra: vec!["/add".into()], home: Some("/h".into()) }
+    Roots { start: "/p".into(), extra: vec!["/add".into()], home: Some("/h".into()), ..Default::default() }
 }
 
 fn perms(list: RuleList, rule: &str) -> PermissionsSettings {
@@ -30,31 +29,31 @@ fn allow_write(rule: &str, raw: &str) -> bool {
 #[test]
 fn rule_to_tool_mapping() {
     use AccessKind::*;
-    let tools = [("Read", Read), ("Grep", Search), ("Glob", Search), ("fs", Read), ("fs", List), ("Write", Write), ("Edit", Write), ("fs", Write), ("NotebookEdit", Write)];
+    let tools = [("Read", Read), ("Grep", Search), ("Glob", Search), ("Write", Write), ("Edit", Write), ("NotebookEdit", Write)];
     let expect = |list, rule: &str, want: &str| {
         let got: String = tools.iter().map(|(t, k)| if hit(list, rule, t, *k, "x") { '1' } else { '0' }).collect();
         assert_eq!(got, want, "{list} {rule}");
     };
-    expect(RuleList::Deny, "Read(x)", "111111110");
-    expect(RuleList::Ask, "Read(x)", "111110000");
-    expect(RuleList::Allow, "Read(x)", "111110000");
+    expect(RuleList::Deny, "Read(x)", "111110");
+    expect(RuleList::Ask, "Read(x)", "111000");
+    expect(RuleList::Allow, "Read(x)", "111000");
     for list in [RuleList::Deny, RuleList::Ask, RuleList::Allow] {
-        expect(list, "Edit(x)", "000001111");
-        expect(list, "fs", "000110010");
+        expect(list, "Edit(x)", "000111");
+        expect(list, "fs", "000000"); // 已移除的工具：不得影響其他工具（D-182）
     }
     for rule in ["Read", "Read(*)"] {
-        expect(RuleList::Deny, rule, "100111110");
-        expect(RuleList::Ask, rule, "100110000");
-        expect(RuleList::Allow, rule, "100000000");
+        expect(RuleList::Deny, rule, "100110");
+        expect(RuleList::Ask, rule, "100000");
+        expect(RuleList::Allow, rule, "100000");
     }
     for rule in ["Edit", "Edit(*)"] {
-        expect(RuleList::Deny, rule, "000000110");
-        expect(RuleList::Ask, rule, "000000110");
-        expect(RuleList::Allow, rule, "000000100");
+        expect(RuleList::Deny, rule, "000010");
+        expect(RuleList::Ask, rule, "000010");
+        expect(RuleList::Allow, rule, "000010");
     }
-    expect(RuleList::Deny, "Write", "000001010");
-    expect(RuleList::Allow, "Write", "000001000");
-    expect(RuleList::Deny, "Grep", "010000000");
+    expect(RuleList::Deny, "Write", "000100");
+    expect(RuleList::Allow, "Write", "000100");
+    expect(RuleList::Deny, "Grep", "010000");
 }
 
 /// allow 一律只走新比對：舊比對會命中的寫法不得放行。

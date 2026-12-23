@@ -1,18 +1,22 @@
-use super::config::{list_all, OLD_FILE_LABEL};
+use super::broken_settings::{print_not_checked, NOT_CHECKED};
+use super::config::{list_all, Listing, OLD_FILE_LABEL};
+use oh_my_moda_config::mcp_expand::without_defaults;
 use super::health::check;
 use super::server_message::render_health;
 use anyhow::Result;
 
 pub(crate) async fn run() -> Result<()> {
     let cwd = std::env::current_dir()?;
-    let servers = list_all(&cwd)?;
+    let Listing { servers, broken_files } = list_all(&cwd)?;
+    print_not_checked(&broken_files);
     if servers.is_empty() {
         println!("尚未配置任何 MCP 伺服器。");
         return Ok(());
     }
     println!("{:<28} {:<8} {:<10} {:<10} {}", "名稱", "範圍", "傳輸", "核准", "命令/URL");
     println!("{}", "-".repeat(80));
-    for (scope, name, cfg) in &servers {
+    for (scope, name, server) in &servers {
+        let cfg = &server.cfg;
         let approved_mark = if cfg.approved { "✓" } else { "⏸ Pending approval" };
         let target = if cfg.transport == "stdio" {
             cfg.command.as_deref().unwrap_or("-")
@@ -25,10 +29,14 @@ pub(crate) async fn run() -> Result<()> {
             scope.as_str(),
             cfg.transport,
             approved_mark,
-            target
+            without_defaults(target)
         );
         if cfg.from_old_file {
             println!("{:<28} 來源：{}", "", OLD_FILE_LABEL);
+        }
+        if !broken_files.is_empty() {
+            println!("{:<28} 健康檢查：{}", "", NOT_CHECKED);
+            continue;
         }
         if !cfg.approved {
             println!(
@@ -39,9 +47,14 @@ pub(crate) async fn run() -> Result<()> {
         }
         // FR-066-06：已核准伺服器必須執行健康檢查；NFR-066-03：逾時上限 5 秒，逾時顯示不可達而不阻塞整個命令。
         // REQ-122：JSON-RPC 錯誤時「Server message」列僅在單一伺服器頁面（get）顯示；list 僅標示健檢結果。
-        let health = check(cfg).await;
+        let health = check(&cfg.transport, &server.expanded).await;
         let (mark, _server_message) = render_health(&health);
         println!("{:<28} 健康檢查：{}", "", mark);
+    }
+    for (scope, name, server) in &servers {
+        if let Some(warning) = server.expanded.missing_warning(name, &server.origin(*scope, &cwd)) {
+            println!("警告：{warning}");
+        }
     }
     Ok(())
 }

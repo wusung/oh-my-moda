@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
@@ -62,6 +62,8 @@ pub struct Agent {
     pub event_model: Option<String>,
     /// SA-012: session id reported in emitted events; defaults to the loop's internal id.
     pub event_session_id: Option<String>,
+    /// D-124：目前會話 id（`bind_session` 設定），hook payload 與分類器用；未綁定時每次 `run` 隨機產生。
+    pub(crate) session_id: Option<Uuid>,
     /// REQ-200: render tool calls, tool results, and intermediate model text
     /// to the terminal (interactive sessions only). Defaults to `false`; the
     /// CLI enables it in the interactive loop. `--print`/`--output-format`
@@ -88,6 +90,8 @@ pub struct Agent {
     /// SA-053：目前傳送的目標會話。
     pub teleport_current: Option<Uuid>,
     pub goal: Option<crate::goal::GoalState>,
+    /// SA-314：過長工具輸出的存檔位置；`bind_session` 前為私有暫存目錄。
+    pub(crate) tool_results: Arc<crate::tool::output_limit::store::ToolResults>,
 }
 
 /// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供
@@ -119,7 +123,6 @@ pub(crate) fn get_ommd_default_tools(
     tools.push(Arc::new(ReadTool::new()));
     tools.push(Arc::new(WriteTool::new()));
     tools.push(Arc::new(EditTool::new()));
-    tools.push(Arc::new(FsTool::new()));
     tools.push(Arc::new(GlobTool::new()));
     tools.push(Arc::new(GrepTool::new()));
     tools.push(Arc::new(WebFetchTool::new()));
@@ -157,7 +160,6 @@ fn get_tools_by_names(
             "edit" => Some(Arc::new(EditTool::new())),
             "enterworktree" => Some(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings)))),
             "exitreeworktree" => Some(Arc::new(ExitWorktreeTool::new())),
-            "fs" => Some(Arc::new(FsTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),
             "grep" => Some(Arc::new(GrepTool::new())),
             "webfetch" => Some(Arc::new(WebFetchTool::new())),
@@ -270,6 +272,7 @@ impl Agent {
             event_include_partial_messages: false,
             event_model: None,
             event_session_id: None,
+            session_id: None,
             render_tool_events: false,
             bare: false,
             scratchpad_dir: None,
@@ -279,6 +282,7 @@ impl Agent {
             teleport_origin: None,
             teleport_current: None,
             goal: None,
+            tool_results: Arc::new(crate::tool::output_limit::store::ToolResults::private()),
         };
         // REQ-075 FR-075-05 / AC-075-02：從 settings.outputStyle 種子目前選中風格，
         // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
@@ -300,7 +304,6 @@ impl Agent {
                             "read".to_string(),
                             "write".to_string(),
                             "edit".to_string(),
-                            "fs".to_string(),
                             "glob".to_string(),
                             "grep".to_string(),
                             "webfetch".to_string(),
@@ -318,7 +321,7 @@ impl Agent {
                     )
                 } else {
                     // Specific tool names requested
-                    get_tools_by_names(tools, shared_manager.clone(), agent.settings.clone())
+                    get_tools_by_names(&oh_my_moda_config::removed_tools::replace_fs(tools), shared_manager.clone(), agent.settings.clone())
                 }
             }
             None => {
@@ -422,7 +425,7 @@ impl Agent {
 
             // Execute the prompt to get the subagent's output
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
-            eprintln!("Agent output: {}", agent_output);
+            eprintln!("Agent output: {}", crate::terminal_text::for_stderr(&agent_output));
 
             // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
@@ -470,7 +473,7 @@ impl Agent {
     ) -> Result<(), Error> {
         match forward_target {
             ForwardTarget::Stdout => {
-                println!("{}", agent_output);
+                println!("{}", crate::terminal_text::for_stdout(agent_output));
                 Ok(())
             }
             ForwardTarget::File(path) => {
@@ -599,7 +602,7 @@ impl Agent {
         // 若 session 啟動時已由呼叫方建立（self.scratchpad_dir 已設，session-id 與
         // ~/.moda/sessions/<id> 一致），直接沿用；否則（直接呼叫 Agent::run 的情境）
         // 以隨機 session-id 臨時建立，保持既有行為。
-        let session_id = Uuid::new_v4().to_string();
+        let session_id = self.session_id.unwrap_or_else(Uuid::new_v4).to_string();
         let scratchpad = self.scratchpad_for_run(&session_id);
         if scratchpad.enabled {
             // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR（供 BashTool 子行程讀取）。
@@ -678,7 +681,7 @@ impl Agent {
                 loop_.set_session_id(session_id.clone());
             }
         }
-        let result = loop_.run(prompt.clone(), arguments).await;
+        let result = self.with_output_context(loop_.run(prompt.clone(), arguments)).await;
         // SA-046: auto-capture key decisions from this run into the project memory.
         // Failures here must never fail the run itself.
         {
@@ -740,8 +743,9 @@ impl Agent {
                 let mut temp_agent = Agent::new(agent_model, agent_settings);
                 temp_agent.subagent_manager = agent_subagent_manager;
                 temp_agent.loaded_plugins = agent_loaded_plugins;
-                temp_agent.history_recorder = self.history_recorder.clone();
+                temp_agent.history_recorder = self.history_recorder.clone(); temp_agent.tool_results = self.tool_results.clone();
                 temp_agent.plan_mode = self.plan_mode.clone(); // FR-203-05：/plan 切換須寫回本 session 的模式
+                temp_agent.mcp = self.mcp.clone(); // REQ-299：/mcp 列出缺少的環境變數
 
                 // Now call the skill manager's handle_slash_command with our temporary agent
                 skill_manager.handle_slash_command(input, &mut temp_agent).await
