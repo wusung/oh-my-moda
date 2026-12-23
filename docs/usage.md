@@ -1280,6 +1280,19 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 - 已知限制：`ommd purge --all -i` 即使每一項都答 `n`，仍會清空 `~/.claude.json` 的全部專案條目。要逐項選擇時，請對個別專案執行 `ommd purge <路徑> -i`（D-170）。
 - 已知限制：不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）。
 
+`ommd purge`（含 `--all`）不會刪除下列資料。v0.11.0 起（尚未出版），計畫、`--dry-run` 與摘要都會列出這些位置，但不顯示檔案內容。需要清除時，請先結束執行中的 ommd，再手動處理：
+
+| 位置 | 內容 | 手動移除 |
+|---|---|---|
+| `~/.ommd.json` | 專案條目，可能含 MCP 伺服器設定與金鑰 | 編輯檔案，刪除 `projects` 之下該專案路徑的條目，保留其他內容 |
+| `~/.config/ommd/trusted-folders` | 信任的資料夾 | 刪除該專案路徑那一行；之後會重新詢問是否信任，除非上層資料夾仍在清單內 |
+| `~/.claude/usage-data/`，或 `OMMD_USAGE_DATA_DIR` 指定的目錄 | `ommd insights` 的報告與分析快取，不分專案 | 刪除目錄內的 `report.html`、`report-*.html` 與 `analyzed-sessions.json` |
+| `~/.moda/checkpoints/` | 檢查點，不分專案 | 刪除目錄；之後無法還原到這些檢查點 |
+| `~/.moda/paste-cache/` | 貼上的長文字，不分專案 | 刪除目錄 |
+| `~/.moda/background-sessions/` | 背景工作階段的紀錄與日誌 | 先執行 `ommd stop <id>`，再執行 `ommd rm <id>` |
+| `permissions.plansDirectory` 指定的目錄 | 計畫檔 | 自行刪除不需要的檔案 |
+| scratchpad | 會話的臨時檔案 | 超過 `cleanupPeriodDays` 後自動清理 |
+
 （對應 SA-089）
 
 ### goal 指令（對應 SA-110）
@@ -2712,7 +2725,7 @@ v0.11.0 起（尚未出版），ommd 專有的 `fs` 工具已移除，主會話�
 - `*` 不跨越 `/`，`**` 才會；`?`、`[…]` 是萬用字元，`{a,b}` 是一般文字。
 - **相對規則只涵蓋啟動目錄**，在 `deny`、`ask` 中另含附加目錄（`--add-dir`、`additionalDirectories`），不擋其他位置的檔案。要擋所有位置，請用 `Read(//**/檔名)`；要擋所有檔案，請用 `Read(//**)`、`Edit(//**)`。
 - **不分大小寫**，Linux 也是。`allow` 的 `Edit(X.txt)` 也會放行 `x.txt`。
-- `allow` 規則不會讓模型免核准寫入 `.git`、`.claude`、`.bashrc` 等受保護路徑。
+- `allow` 規則不會讓模型免核准寫入 `.git`、`.claude`、`.bashrc` 等受保護路徑。v0.10.0 以前仍可能放行，見「受保護路徑與關鍵路徑必須核准（D-135）」一節。
 
 #### 會出現啟動警告的寫法
 
@@ -2986,7 +2999,7 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 - 工作目錄（目前目錄）內，以及 settings `permissions.additionalDirectories` 列出的目錄內：自動放行。
 - 範圍外：改為詢問核准，訊息為 `ommd requested permissions to write to <path>, but you haven't granted it yet.`。`-p` 沒有核准途徑，因此會拒絕。
 - 用 `../` 跳出工作目錄的路徑視為範圍外，無法解析的路徑也一樣。經由 symlink 指向外部的路徑原則上也視為範圍外，但目前部分經由 symlink 的寫入仍會放行（D-134）。
-- v0.11.0 起（尚未出版）改依 symlink 的實際指向判斷：指向範圍外時詢問核准，`-p` 拒絕；連結形成迴圈或路徑無法讀取時直接拒絕。Bash 檔案指令同樣適用，範圍也納入 `--add-dir` 與 `additionalDirectories`；引數含萬用字元時，除了 `rm *.log` 這類寫法，都會詢問核准。上方的注意事項仍然有效（D-135 尚未修正）。
+- v0.11.0 起（尚未出版）改依 symlink 的實際指向判斷：指向範圍外時詢問核准，`-p` 拒絕；連結形成迴圈或路徑無法讀取時直接拒絕。Bash 檔案指令同樣適用，範圍也納入 `--add-dir` 與 `additionalDirectories`；引數含萬用字元時，除了 `rm *.log` 這類寫法，都會詢問核准。上方的注意事項仍然有效。
 - v0.11.0 起（尚未出版），Bash 檔案指令只有在能確定安全時才自動放行；其他寫法一律詢問核准，`-p` 拒絕。引號內的 `*`、`?`、`[`、`~` 視為一般文字，例如 `sed -i 's/[0-9]*/x/' f` 不再多問一次（D-140）。
 - 其他權限模式（`default`、`plan`、`auto`、`bypassPermissions`、`dontAsk`）與其他工具不受影響。
 
@@ -2999,6 +3012,61 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 已知限制：路徑中的 `~` 不會展開；`additionalDirectories` 只讀取 user、managed 與自訂設定檔，專案層 settings 不採用。只想在單次啟動開放目錄時，改用 `--add-dir`（見「--add-dir 開放額外工作目錄」）。
 
 （對應 D-066）
+
+### 受保護路徑與關鍵路徑必須核准（D-135）
+
+適用於 v0.11.0 起（尚未出版）。**v0.10.0 以前（含）沒有這項保護**：`acceptEdits` 會直接寫入 `.git/hooks`、`.claude/settings.json`，也會直接執行 `rm -rf <工作目錄>`；其他模式設定 `allow` 規則後也一樣。
+
+寫入受保護路徑、刪除關鍵路徑時，`allow` 規則與 `ommd accept-program` 都不能代替核准；`deny`、`ask` 規則仍優先判定。
+
+| 模式 | 結果 |
+|---|---|
+| `default`、`acceptEdits`（含 `accept`） | 詢問；`-p` 沒有核准途徑，因此拒絕 |
+| `dontAsk` | 拒絕 |
+| `plan`、`auto`、`bypassPermissions` | 尚未套用，結果與之前相同 |
+
+`-p` 可用 `--permission-prompt-tool` 指定由誰核准。已棄用的 `--permission-prompts auto` 會自動核准所有詢問，包括這裡的詢問。
+
+**受保護路徑**（不分大小寫；經由符號連結寫入也算）：
+
+- 目錄，出現在路徑的任一層：`.git`、`.config/git`、`.vscode`、`.idea`、`.husky`、`.cargo`、`.devcontainer`、`.yarn`、`.mvn`、`.claude`、`.ommd`、`.moda`。
+- 設定檔：`ommd.json`、`ommd.yaml`、`ommd.yml`、`.ommd.json`、`.mcp.json`、`.claude.json`。
+- shell 與 Git：`.bashrc`、`.bash_profile`、`.bash_login`、`.bash_aliases`、`.bash_logout`、`.zshrc`、`.zprofile`、`.zshenv`、`.zlogin`、`.zlogout`、`.profile`、`.envrc`、`.gitconfig`、`.gitmodules`。
+- 開發工具：`.npmrc`、`.yarnrc`、`.yarnrc.yml`、`.pnp.cjs`、`.pnp.loader.mjs`、`.pnpmfile.cjs`、`bunfig.toml`、`.bunfig.toml`、`.bazelrc`、`.bazelversion`、`.bazeliskrc`、`.pre-commit-config.yaml`、`lefthook.yml`、`lefthook.yaml`、`.lefthook.yml`、`.lefthook.yaml`、`gradle-wrapper.properties`、`maven-wrapper.properties`、`.devcontainer.json`、`.ripgreprc`、`pyrightconfig.json`。
+- 啟動時以 `--plugin-dir`、`--settings`、`--mcp-config`、`--agents` 指定的檔案或目錄。
+
+Write、Edit 寫入下列位置不受此限：`.claude/worktrees/<名稱>/` 內的檔案、本次 session 的計畫檔與 scratchpad、專案自動記憶目錄內的 Markdown 檔。
+
+Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i` 與輸出重新導向（例如 `echo x > .git/hooks/p`），包括 `;`、`&&`、管線、子 shell 中的每一段。只讀取受保護的檔案不受影響，例如 `cp .git/config x`。
+
+**關鍵路徑**，指 `rm`、`rmdir` 的下列目標：
+
+- `/`、`/` 下的第一層目錄、家目錄、目前目錄及其上層目錄。
+- 上述目錄的全部內容，例如 `rm -rf ./*`、`rm -rf ~/.*`。`rm *.log` 這類有固定文字的樣式不算。
+- 含變數或命令替換的下列寫法。`$HOME`、`$PWD` 沒有在命令內重新設定時，先換成實際路徑再判定。
+
+  | 寫法 | 例 |
+  |---|---|
+  | 變數後直接接 `/` 或 `/*` 而結束；位置參數（`$1`、`$@`）在命令內沒有給值時也算 | `rm -rf "$DIR"/*`、`rm -rf "$1"/*` |
+  | 變數後接根目錄第一層的常見名稱而結束，例如 `mnt`、`tmp`、`usr`、`Users` | `rm -rf "$TMPDIR/mnt"` |
+  | 變數由同一個命令以列印目錄的命令替換設定；加上 `:?` 也算 | `D=$(pwd); rm -rf "$D"` |
+  | 遞迴刪除，而且目標只有命令替換 | `rm -rf "$(pwd)"` |
+  | 關鍵路徑後面接命令替換 | `rm -rf ~/$(cmd)` |
+
+  前兩列在每個展開都有 `:?` 保護時不算，例如 `rm -rf "${DIR:?}"/*`：變數是空的時，shell 會停止執行。
+
+其他含變數或命令替換的刪除目標無法事先判斷，依一般規則處理：沒有 `allow` 規則時照樣詢問或拒絕，有 `allow` 規則就執行。**設定 `Bash(rm *)` 這類很寬的 `allow` 規則時，`rm -rf "$DIR"` 會直接執行，不論 `$DIR` 指向哪裡；建議不要這樣設定**，或讓模型改用明確的路徑。
+
+已知限制，下列寫法不會被認出來，仍可由 `allow` 規則或 `bypassPermissions` 放行：
+
+- `sh -c '…'`、`eval`、`xargs rm`、`find -delete`、`find -exec`，以及程式自行寫入或刪除的檔案（例如 `git commit`、`python3 x.py`、`tee`、`dd`）。
+- `mkdir`、`touch`、`cp` 等指令與重新導向的目標含變數時，只比對看得到的文字：`echo x > "$HOME/.bashrc"` 會詢問，`echo x > "$FILE"` 不會。
+- 同一個命令先用 `ln -s` 建立指向受保護路徑的連結，再經由該連結寫入。
+- `cp -r`、`mv` 搬移整個目錄時，不檢查目錄裡面的檔案。
+
+需要確實擋下時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
+
+（對應 D-135）
 
 ### system prompt 注入執行環境（SA-249）
 
