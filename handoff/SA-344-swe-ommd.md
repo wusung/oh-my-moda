@@ -383,5 +383,7 @@ perl -pi -e 's#~/config/ommd/trusted#~/.config/ommd/trusted#' /home/ubuntu/Works
 3. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-344-swe-ommd show --stat HEAD`（應為 3 個檔）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-344-swe-ommd status --short`（必須沒有輸出）。
 
 ### 退回修正 1 Reply
-REPLY-PENDING-1
+commit d819d3ea8abe5bc84e7e4b4a48634c2586d67f9c
+git show --stat HEAD：3 個檔（docs/usage.md、forget.rs、forget/tests.rs）
+git status --short：無輸出
 4. **呼叫 Edit tool** 把上面的 `REPLY-PENDING-1` 換成新的 commit hash。
