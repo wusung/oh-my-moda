@@ -49,3 +49,5 @@ cdf66d67d D-115: 帶金鑰的模型請求不跟隨跨主機重新導向
 **已知限制**：同主機 http:80 → https:443 會跟隨，但 reqwest 因埠不同會移除 `Authorization`。只帶 Bearer 的路徑（moda、`--file`）轉址後會認證失敗；不會外洩，把 endpoint 直接設成 https 即可。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #601 6dc205dd57370b0c6871dc4788134ddc8b045bd8（pr_merge.py）

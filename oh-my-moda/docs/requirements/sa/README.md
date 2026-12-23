@@ -18,7 +18,7 @@
 |memory/CLAUDE.md| `claude --help` 顯示 `--settings` 與 CLAUDE.md 自動發現【來源: claude --help】 | 部分實作（oh-my-moda 有 CLAUDE.md 但未實作自動記憶功能） | M1 |REQ-008-memory.md|
 |memory 子命令|memory 子命令提供管理專案記憶檔案的能力，允許使用者列出、讀取、寫入和刪除記憶檔案。這些記憶檔案用於儲存專案特定的 AI 記憶（例如，自動記憶功能使用的主題檔案）。|未實作|M2|REQ-220-memory-subcommand.md|
 |context compaction| `claude --help` 顯示 `--autocompact` 選項【來源: claude --help】 | 未實作 | M2 |REQ-009-context-compaction.md|
-|session resume| `claude --help` 顯示 `--continue`、`--resume`、`--bg` 等選項【來源: claude --help】 | 部分實作（透過 Herdr 能保持工作區，但非原生 session resume） | M1 |REQ-010-session-resume.md|
+|session resume| `claude --help` 顯示 `--continue`、`--resume`、`--bg` 等選項【來源: claude --help】 | 部分實作（`--resume`、`--continue`、`/resume` 會把歷史送給模型；畫面不重播歷史，SA-335） | M1；SA-335 為開放線 v0.11.0 |REQ-010-session-resume.md|
 | session 管理 | `ommd session` 為相容入口：`list`、`attach`、`logs`、`stop`／`kill`、`rm`、`respawn` 與頂層命令共用實作與儲存；`respawn-one`、`create` 移除。CC 沒有 `session` 群組【來源: 官方文件 cli-reference】 | 部分實作（現有子命令看不到 `--bg` 建立的工作階段） | M2 | REQ-219-session.md |
 |設定檔層級| `claude --help` 顯示的 `--settings`、`--setting-sources` 選項，官方文件有用戶/專案/本地設定層級【來源: claude --help】 | 未實作 | M1 |REQ-011-config-layers.md|
 |非互動模式 (-p / 輸出格式)| `claude --help` 顯得的 `-p/--print` 選項及各種 `--output-format`【來源: claude --help】 | 已實作（oh-my-moda 透過終端機互動，但支援非互動模式） | M0 |REQ-012-non-interactive.md|
@@ -133,7 +133,7 @@
 | `/tasks` 工作總覽 | Claude Code 2.1.329 changelog：`/tasks` 納入本 session 的 scheduled tasks、`/loop` wakeups、goal 與本對話 forks；以 `x` 確認後停止其中一項。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-112-session-tasks.md |
 | PreSkillShellCommand hook event | Claude Code 2.1.332 changelog：新增 `PreSkillShellCommand` hook 事件，可在 skill／指令的 inline shell 指令載入時拒絕執行；2.1.331 以前的版本若 settings 列出此事件，啟動時開啟 dialog。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-113-preskill-shell-command-hook.md |
 | Code Mode（REPL 工具） | Claude Code v2.1.323+：實驗性 Code Mode；Claude 以 JavaScript 寫一次性程式透過 `REPL` 工具執行多次工具呼叫；預設關閉，`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` 啟用；限 Opus 5.5／Sonnet 5.5／Haiku 5.5／Fable 5.2、互動式終端機、特定 provider。【來源: https://code.claude.com/docs/en/code-mode】 | 未實作 | M3 | REQ-114-code-mode.md |
-| deniedMcpServers 語義 | Claude Code 2.1.330 changelog：`deniedMcpServers` 的名稱型項目只隱藏該名稱的 claude.ai connector，不再波及同 URL 的其他 connector；欲封鎖整個 URL 須以該確切 URL 作為項目。【來源: https://code.claude.com/docs/en/changelog】 | 部分實作（D-094 Redo：URL 正規化、政策變數來源、錯誤訊息路徑） | 開放線（D-094，v0.11.0） | REQ-115-denied-mcp-servers.md |
+| deniedMcpServers 語義 | Claude Code 2.1.330 changelog：`deniedMcpServers` 的名稱型項目只隱藏該名稱的 claude.ai connector，不再波及同 URL 的其他 connector；欲封鎖整個 URL 須以該確切 URL 作為項目。【來源: https://code.claude.com/docs/en/changelog】 | 部分實作（D-094 Redo：URL 正規化、政策變數來源、錯誤訊息路徑；D-179：設定檔損毀時不啟動 MCP server） | 開放線（D-094、D-179，v0.11.0） | REQ-115-denied-mcp-servers.md |
 | `/permissions` 無效規則拒絕 | Claude Code 2.1.332 changelog：`/permissions` 拒絕下次啟動會被略過的規則（如缺少工具名的 `rm -rf`），並顯示原因。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-116-permissions-rule-validation.md |
 | 資料夾信任提示的設定來源列名 | Claude Code 2.1.329／2.1.330 changelog：信任對話框警告指出此資料夾的 hooks 宣告於何處；啟動與 `/cd` 的 folder trust 提示列出將載入的專案設定檔，啟動時另標示哪些檔案會執行命令，並在拒絕信任時說明結束原因。CC 已於 2026-12-18 移除啟動時的清單。【來源: https://code.claude.com/docs/en/changelog】 | 已由 REQ-293 取代 | — | REQ-117-trust-prompt-settings-provenance.md |
 | Managed hooks 載入失敗警告 | Claude Code 2.1.329 changelog：managed settings 中的 hooks 載入失敗時，於對話中（及 Claude Desktop 與其他非互動主機）顯示警告。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-118-managed-hooks-load-failure-warning.md |

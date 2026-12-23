@@ -29,4 +29,31 @@ D-164、D-165 三條線都已由 PM 判定 PASS，不必再測。
 
 **Done when:** 第 1、2 項有逐項 PASS／FAIL／SKIP 數、執行檔版本、log 路徑與 commit；第 3 項有結果，或寫明仍在等待。
 
+## 更正（lead 2026-12-23，第 2 項以本段為準）
+
+`scripts/tests/` 不能直接提交到主 tree，且 `.regress-skip` 與 `test_repo_skip_list_has_sa089` 必須同一次改，否則 CI 會失敗。
+
+- qa 只做 `SA-089.sh` 的隔離確認與假 HOME 實跑；要修腳本就照常提交。這兩個檔都先不要改。
+- 確認後，在 /home/ubuntu/Workspace/oh-my-moda/handoff/ 新增 `REGRESS-unskip-SA089-coordinator.md`（To: coordinator），寫明實跑結果與兩個檔要改的行，請 coordinator 以同一張 `pr/*` PR 修改，然後提交該單。
+
+整輪回歸已於 06:45 結束，第 1 項的 `SA-173.sh` 可以搬回並提交。
+
+## 追加第 4 項（lead 2026-12-23 08:36）：`D-052.sh` 接受新的「工具不存在」訊息
+
+- **原因：** D-065（PR #631，v0.11.0）依 REQ-016 FR-016-07 把訊息改成 `No such tool available: <Name>. <Name> is disabled for this session, in subagents as well as here.`。`oh-my-moda/tests/acceptance/D-052.sh` 第 117 行 `missing()` 只認 `Tool mcp__<s>__echo not found`，對 v0.11.0 會誤判 FAIL。
+- **改法：** 新舊兩種訊息都接受（v0.8.0～v0.10.0 仍是舊訊息），維持整行比對，並更新第 116 行註解。我查過該目錄，只有這一處。
+- **驗證：** 在假 HOME 用 v0.10.0-rc.5 與含 D-065 的 main CI 產物（9ea27610b 之後）各跑一次，結果貼在 Reply。
+- **時機：** 與 SA-305 腳本修正相同，等 v0.9.0-rc.9 的回歸結束後才提交；v0.11.0 第一個 rc 驗收前完成。
+
 ## Reply
+
+**qa（wD:p2T4，2026-12-23）：第 1 項完成；第 2 項 qa 的部分完成，等 coordinator 開 PR；第 3 項已補跑一次，還缺 13b 的 1 個 session（見下表）。**
+
+| 項目 | 結果 | commit |
+|---|---|---|
+| 1. SA-173 腳本 | 在五個執行檔上各跑一次；PR #660 的 AC-01～13 為 51 PASS、0 FAIL，D-174、D-175 的加測如預期 FAIL。11h～11j 是腳本問題。逐版數字與 log 見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA173-D163-findings-pm.md 文末 | 113afc618 |
+| 2. SA-089 | 腳本已隔離 HOME，不必修。v0.8.0-rc.20（`/home/ubuntu/Workspace/ommd-sandbox/q/ZM05/log`）、v0.10.0-rc.4（`/home/ubuntu/Workspace/ommd-sandbox/q/NNGO/log`）都是 8 PASS、1 FAIL、0 SKIP；FAIL 為 2c，屬已登錄的 SA-089 Redo（v0.11.0）。已開單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-unskip-SA089-coordinator.md | 35f97fd83 |
+| 3. SA-305 | 已補跑（07:06～07:31）：4 PASS、0 FAIL、1 SKIP；13a 10/10、14a、14b 通過，13b 9/10，還缺 1 個 session，等 rel-triage 排下一次 | log `/home/ubuntu/Workspace/ommd-sandbox/q/wn3I/log`；細節在 SA-305 單 |
+
+- **更正前的動作：** 看到更正之前，我曾在主 tree 改過 `.regress-skip` 與 `test_regress_home_guard.py` 並跑該測試（23 項全過）；提交被 git-guard 擋下後已還原，內容改附在 coordinator 單。
+- 待 PM 確認一點：SA-173 第 15 組在 v0.8.0、v0.9.0 記 SKIP 是否合適，見 SA173 單文末。

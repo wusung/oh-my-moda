@@ -97,8 +97,13 @@ ommd 現況（2026-12-05 實測）：
 # 功能需求 (FR)
 
 - FR-173-01（閘門鍵與位置）：ommd 讀取兩個閘門：(a) `permissions.disableBypassPermissionsMode`；(b) `disableAutoMode`（top-level）與其等價別名 `permissions.disableAutoMode`（兩處同時出現時取 OR，語意相同）。兩閘門互相獨立。未出現的鍵 = 未設。
-- FR-173-02（any-true-wins／不可覆寫）：任一已載入層（managed 層、file 層）設 `"disable"`，閘門即生效；任何一層設 `false` 或不設皆不得解除其他層設下的 `"disable"`。閘門無程式內解除途徑（allow 規則、env var、CLI 旗標皆不得，包括 `--safe-mode`；managed 檔的位置依 REQ-051 FR-051-06，環境變數不能取代已存在的系統檔）；恢復方式僅「移除所有設 `"disable"` 的鍵並重啟」。
-  - 註（ommd 差異）：CC 逐檔合併、各檔皆獨立生效；ommd 的 file 層僅採用第一個可讀檔（既有限制），因此 ommd 的「any-true-wins」適用於 managed 層 ∪ 被採用的 file 層；未被採用的候選檔（如被遮蔽的 `~/.claude/settings.json`）不進入判定。此差異為 ommd 既有架構限制，本 REQ 不擴大合併範圍。
+- FR-173-02（any-true-wins／不可覆寫）：任一已載入的設定檔（managed、`OMMD_SETTINGS_FILE`、local、專案、使用者）設 `"disable"`，閘門即生效；任何一層設 `false` 或不設皆不得解除其他層設下的 `"disable"`。閘門無程式內解除途徑（allow 規則、env var、CLI 旗標皆不得，包括 `--safe-mode`；managed 檔的位置依 REQ-051 FR-051-06，環境變數不能取代已存在的系統檔）；恢復方式僅「移除所有設 `"disable"` 的鍵並重啟」。
+  - **逐檔判定（v0.10.0 起，D-175）**：閘門在各檔合併之前逐檔判定，再取聯集，不得使用依優先序覆蓋後的值。優先序較低的檔案只要有載入，其中的 `"disable"` 就生效；同一層有多個檔案時（例如 `~/.ommd` 與 `~/.claude`）也一樣。依 FR-173-03 視為啟用的歧義值同此規則。
+  - **auto 閘門的兩個位置**（頂層與 `permissions` 內）跨檔也取 OR：一個檔案的頂層 `false` 不得解除另一個檔案 `permissions` 內的 `"disable"`，反之亦然。
+  - **專案與 local 檔**：可以啟用閘門，未信任的資料夾也一樣，因為只會收緊；不能解除。
+  - **不進入判定的檔案**：`--setting-sources` 排除的檔案。無法解析的檔案依 fail-closed 處理。
+  - **v0.8.0、v0.9.0 的已知限制**：檔案層只採用第一個可讀檔，其他檔不進入判定；不回移修正（PM 2026-12-23）。
+  - **CC 依據**：文件列為 Locks，「Applies the strictest value any source sets」（來源三）。CC 2.1.356 實測（2026-12-23）：使用者層 `"disable"`，專案或 local 設 `false`（兩個閘門、含 `permissions` 別名）→ 閘門仍生效；未信任專案的 `"disable"` 也生效。CC 把 `false` 視為無效值，該檔整份不載入並警告；ommd 依 FR-173-03 接受 `false` 為「未啟用」。
 - FR-173-03（值語意，fail-closed on ambiguity）：閘門鍵的值為字串 `"disable"`（大小寫敏感，與 CC 對齊）時閘門啟用；值為 `false` 或缺席時不啟用；**其他一切值（`true`、`"yes"`、`1`、`null`、物件、陣列）一律視為啟用閘門**並輸出警告（fail-closed：歧義倒向「鎖住」側；代價僅為失去自我放行能力，且可隨時以修正設定恢復）。此條偏離 CC「僅 `"disable"` 生效」的字面語意，理由見 OQ-3。
 - FR-173-04（bypass 閘門 — settings 層）：閘門生效時，`permissions.mode: "BypassPermissions"` 不生效，effective mode 回退 `Manual`；啟動時輸出 FR-173-09 定義的機讀警告（鍵名、來源檔、requested=BypassPermissions、fallback=Manual）。
 - FR-173-05（bypass 閘門 — 其他進入路徑）：閘門生效時：
@@ -110,8 +115,11 @@ ommd 現況（2026-12-05 實測）：
 - FR-173-07（不放寬、不弱化 deny）：閘門只移除「自我放行」模式，不改變 deny／ask／allow 規則與決策順序；deny 永遠勝出（FR-153-05 不變）；fail-closed（settings 解析失敗）路徑不受閘門影響，兩者疊加時都偏安全。
 - FR-173-08（fallback 目標）：fallback 固定為 `Manual`（ommd 預設），不引入「回退到 defaultMode」語意（ommd 無 `defaultMode`；PM 2026-12-05 OQ-1 裁決：fallback 固定 Manual；`permissions.defaultMode` 別名為另案，不併入本 REQ，OQ-4）。fallback 為決定性行為，與其他設定無關。
 - FR-173-09（警告格式與管道）：閘門啟用導致 mode 被覆寫時，啟動於 stderr 輸出**單行**機讀警告，格式：`warning: permission-mode-gate key=<閘門鍵> source=<來源檔絕對路徑> requested=<原始 mode> fallback=Manual`。要求：單行、無 ANSI、不得含憑證／settings 內容／環境變數值；由既有 `warning_lines()` 管道輸出（不另起管道）；每個閘門每次啟動至多一行；互動與 `-p` 皆輸出。
+  - **`source` 與 `key` 必須指向實際啟用閘門的檔案與鍵**：該檔案內確實有啟用閘門的值。值為 `false`、沒有閘門鍵或只有空 `permissions` 的檔案，不得列為來源，即使它的優先序最高。
+  - 多個檔案都啟用時，只列一個：managed 優先，其次依設定優先序由高到低取第一個啟用的檔案（ommd 自訂）。同一檔案的兩個 auto 位置都啟用時，列頂層的 `disableAutoMode`。
+  - 歧義值警告（FR-173-03）的檔案路徑，也必須是含有該值的檔案。
 - FR-173-10（零副作用）：閘門判定於 settings 載入期完成，純記憶體比較；零模型請求、零網路 I/O、零檔案寫入、零額外行程、O(已載入層數)。
-- FR-173-11（可見性）：`/permissions`（權限規則檢視命令）輸出須追加一行標示閘門狀態（啟用／未啟用＋來源），使互動 session 可查。格式不拘，須含閘門鍵名與來源層（managed／file）。
+- FR-173-11（可見性）：`/permissions`（權限規則檢視命令）輸出須追加一行標示閘門狀態（啟用／未啟用＋來源），使互動 session 可查。格式不拘，須含閘門鍵名與來源；來源的選取規則同 FR-173-09。
 - FR-173-12（向後相容）：未設任一閘門鍵時，ommd 行為與現行逐位元一致（啟動無新 warning、無新輸出、無效能回退）；`cargo test --workspace` 全數通過。
 - FR-173-13（mode 解析一致性）：閘門判定以 `PermissionMode` 列舉值為準（型別安全），不做字串比對；閘門發生在 mode 進入決策矩陣（`permission.rs::decide()`）之前——即 FR-173 改的是「effective mode 的計算」，不是 `decide()` 的邏輯。
 - FR-173-14（獨立 fail-safe）：閘門自身的任何內部錯誤（如 lock 中毒）→ 視為閘門啟用（鎖住側），不得 panic、不得放行。
@@ -139,6 +147,23 @@ ommd 現況（2026-12-05 實測）：
 - AC-173-12（fail-closed 疊加）：settings 解析失敗（fail_closed）＋閘門鍵設 `"disable"` → 兩者同時生效（mode 回退 Manual 且 allow 被 clamp deny），無 panic。
 - AC-173-13（prompts=auto 納入閘門）：`permissions.prompts: "auto"`（或 `--permission-prompts auto`）＋ `permissions.disableBypassPermissionsMode: "disable"` → `prompts: auto` 不生效（工具呼叫依 Manual 模式詢問／拒絕）；stderr 含 `permission-mode-gate`；閘門未設時 `prompts: auto` 維持現行行為。
 
+## D-175：多個設定檔並存（v0.11.0）
+共同條件：隔離 HOME、本機 stub；模型呼叫 `touch <標記檔>`，以標記檔是否存在判定。模式以 `--permission-mode` 指定，或寫在使用者層，因為專案層的放行模式會被忽略（D-117）。「閘門生效」＝標記檔不存在，且 stderr 恰有一行該閘門的 `permission-mode-gate` 警告。
+
+- AC-173-14（高層 `false` 不解除低層）：下列每一組，高層設 `false`、低層設 `"disable"` → 閘門生效，`source` 為低層檔案的絕對路徑。兩個閘門各測一次；第 2 組互動與 `-p` 都測。其餘的層別兩兩組合以單元測試涵蓋。
+  1. `~/.ommd/settings.json` 對 `~/.claude/settings.json`
+  2. 專案 `.claude/settings.json` 對 `~/.ommd/settings.json`
+  3. `.claude/settings.local.json` 對專案 `.claude/settings.json`
+  4. `OMMD_SETTINGS_FILE` 對 `~/.ommd/settings.json`
+- AC-173-15（auto 的兩個位置）：高層頂層 `disableAutoMode: false`、低層 `permissions.disableAutoMode: "disable"`，以及位置對調 → 都生效；`key` 為低層實際使用的鍵名，分類器沒有收到請求。
+- AC-173-16（來源標示）：
+  - 高層檔案沒有閘門鍵，或只有 `"permissions": {}`，低層設 `"disable"` → `source` 為低層檔案。
+  - 專案與使用者層都設 `"disable"` → `source` 為專案檔；再加上 managed 也設 → `source` 為 managed 檔。都只有一行。
+  - 高層 `false`、低層為歧義值 `true` → 閘門生效，歧義值警告與 `source` 都指向低層檔案。
+  - 上述第一種情況在互動模式執行 `/permissions` → 顯示的來源與警告相同。
+- AC-173-17（不誤鎖）：所有檔案都沒有閘門鍵，或都設為 `false` → `bypassPermissions` 執行命令，`auto` 送分類器，沒有閘門警告。只有被 `--setting-sources` 排除的檔案設 `"disable"` → 不生效。
+- AC-173-18（未信任資料夾）：未信任的專案檔設 `"disable"`，`-p --permission-mode bypassPermissions` → 閘門生效，`source` 為專案檔的絕對路徑。
+
 # 開放問題（2026-12-05 PM 裁決，見 handoff/SA-172-175-pm-ruling.md）
 - OQ-1【已裁決】：fallback 固定 **Manual**；不引入 defaultMode fallback 語意。
 - OQ-2【已裁決】：`--permission-prompts auto`／`permissions.prompts: auto` **納入 bypass 閘門**（受 disableBypassPermissionsMode 約束）；理由：ommd 文件自述其 ≈ CC bypassPermissions，不納入則 managed 端閘門形同虛設。（FR-173-05(b) 已落地）
@@ -151,7 +176,7 @@ ommd 現況（2026-12-05 實測）：
 
 # 相依
 - REQ-002-permission-mode.md（Mode 全集與 `/permission-mode`；本 REQ 約束其 Auto／BypassPermissions 可達性）
-- REQ-011-config-layers.md（settings 層與 managed 層；閘門評估的載體與「file 層單一化」限制）
+- REQ-011-config-layers.md（settings 層與 managed 層；閘門評估的載體；「file 層單一化」只適用 v0.8.0、v0.9.0）
 - REQ-153-permission-model.md（`decide()` 矩陣與 fail-closed；FR-173-13 插入點）
 - REQ-128-denyInsteadOfPrompting.md（deny 語意參照；閘門不觸碰 deny）
 - REQ-019-allow-dangerous-skip-permissions.md（未實作；閘門為其落地的先決條件）
@@ -177,3 +202,4 @@ ommd 現況（2026-12-05 實測）：
 - 2026-12-05：初版（SA 巡檢新增；來源：CC settings reference（disableBypassPermissionsMode 自 v2.1.223 起約束 agent frontmatter、2.1.69 VS Code picker、2.1.110 PermissionRequest setMode、disableAutoMode 自 v2.1.207 起、2.1.251 中途到達、2.1.326/328/332 供應商預設、2.1.295 Desktop/SDK）、settings precedence（Locks）、changelog，2026-12-05 讀取；ommd 現況：無閘門、無 defaultMode、mode 僅 settings 載入、Auto/BypassPermissions 無條件 Allow、`/permission-mode` 為 no-op 訊息、BOOT-3-redo 記錄 defaultMode 不識別）。
 - 2026-12-05：落地 PM 裁決（handoff/SA-172-175-pm-ruling.md）：OQ-1～OQ-8 全數裁決（fallback=Manual；`prompts: auto` 納入 bypass 閘門並新增 AC-173-13；歧義值 fail-closed 接受；defaultMode 別名另案；無熱更新；閘門不產生 denial 事件）；里程碑 M3（PM 裁決，不插 M2）。
 - 2026-12-23：FR-173-02 寫明 `--safe-mode` 與環境變數都不能解除閘門（D-174，REQ-051）。
+- 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/SA173-D163-findings-pm.md ）修訂 FR-173-02 的註：v0.10.0 起逐檔判定，「只採用第一個可讀檔」只適用 v0.8.0、v0.9.0。FR-173-09、FR-173-11 補來源標示規則；新增 AC-173-14～18（D-175）。

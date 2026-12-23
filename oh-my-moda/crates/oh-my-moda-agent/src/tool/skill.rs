@@ -11,6 +11,7 @@ mod messages;
 pub(crate) use messages::{already_loaded, needs_approval, BLOCKED_BY_RULES};
 
 use crate::skill_catalog::{SkillCatalog, SkillEntry};
+use crate::skill_listing::ListingCache;
 use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -46,6 +47,8 @@ pub(crate) struct SkillCall {
 #[derive(Default)]
 pub struct SkillTool {
     catalog: Mutex<Arc<SkillCatalog>>,
+    /// 由此目錄產生的技能清單。
+    pub(crate) listing: ListingCache,
 }
 
 impl SkillTool {
@@ -57,6 +60,10 @@ impl SkillTool {
         *self.catalog.lock().unwrap() = catalog;
     }
 
+    pub(crate) fn catalog(&self) -> Arc<SkillCatalog> {
+        self.catalog.lock().unwrap().clone()
+    }
+
     /// 解析呼叫；不可呼叫時回傳要給模型的錯誤文字。
     pub(crate) fn resolve_call(&self, args: &Value) -> Result<SkillCall, String> {
         let invoked = args.get("skill").and_then(Value::as_str).unwrap_or_default().trim();
@@ -64,7 +71,7 @@ impl SkillTool {
         if invoked.is_empty() {
             return Err("Missing or invalid 'skill' parameter".to_string());
         }
-        let catalog = self.catalog.lock().unwrap().clone();
+        let catalog = self.catalog();
         let Some(skill) = catalog.resolve(invoked) else {
             return Err(if cli_commands::is_builtin(invoked) {
                 messages::builtin_command(invoked)

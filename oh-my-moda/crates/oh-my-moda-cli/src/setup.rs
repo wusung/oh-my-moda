@@ -5,7 +5,9 @@ use serde_json::Value;
 use std::path::Path;
 
 pub(crate) mod auto_mode_notice;
+pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
+pub(crate) mod safe_mode_notice;
 
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
@@ -216,6 +218,8 @@ pub(crate) fn collect_startup_warnings(
     if let Some(prompts) = permission_prompts {
         settings.permissions.prompts = prompts;
     }
+    // FR-173-09：須在下方閘門改寫 mode／prompts 之前，以要求值產生警告。
+    gate_notice::warn_overridden(&settings, settings.permissions.mode, &mut warnings);
     // REQ-173：--permission-prompts auto 在 apply_gates_to_settings 之後才被套用，
     // 須重新套用閘門，否則 CLI 旗標可繞過 disableBypassPermissionsMode／disableAutoMode 閘門。
     let (gate_mode, gate_prompts) = oh_my_moda_config::permission_gate::apply_gate(
@@ -258,7 +262,7 @@ pub(crate) fn collect_startup_warnings(
     // REQ-094 FR-094-02：auto-compact 視窗優先序 --autocompact ＞ CLAUDE_CODE_AUTOCOMPACT_WINDOW
     // ＞ settings autoCompactWindow ＞ 舊鍵 context.autocompact ＞ 預設 50%；非法值警告並略過。
     let (window, window_warnings) = oh_my_moda_config::autocompact_window::resolve_startup(
-        autocompact, safe_mode, &settings.context.autocompact,
+        autocompact, &settings.context.autocompact,
     );
     settings.context.autocompact = window;
     warnings.extend(window_warnings);
@@ -273,7 +277,7 @@ pub(crate) fn collect_startup_warnings(
 }
 
 /// Load settings and apply CLI overrides (e.g. --permission-prompts).
-/// In safe mode, no custom configuration is read; factory defaults are used.
+/// Safe mode drops customizations only; policy, permissions and general settings still apply.
 /// Invalid permission rules are skipped and reported on stderr (SA-125 / REQ-116).
 pub(crate) fn load_settings(
     permission_prompts: Option<PermissionPrompts>,

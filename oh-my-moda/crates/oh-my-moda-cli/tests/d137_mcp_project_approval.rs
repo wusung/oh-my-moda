@@ -37,6 +37,8 @@ impl Sandbox {
         for dir in ["home", "memory", "proj/.claude"] {
             std::fs::create_dir_all(sb.root.path().join(dir)).unwrap();
         }
+        // 指定的 managed 檔不存在時所有工具呼叫都被拒絕，「不得執行」的斷言會失去意義。
+        write_json(&sb.root.path().join("managed.json"), &json!({}));
         sb.write_mcp_json(&sb.proj());
         sb
     }
