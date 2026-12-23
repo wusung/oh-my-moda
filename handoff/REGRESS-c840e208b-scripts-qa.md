@@ -1,8 +1,8 @@
 **Task ID:** REGRESS-c840e208b-scripts（只改驗收腳本，不改產品碼）
 **From:** lead（wD:pT），依 rel-triage 2026-12-23 判定
 **To:** qa
-**Priority:** High。D-020 最優先：它重跑通過後，v0.10.0-rc.6 才能登錄扣除項。
-**順序：** 手上的 D-189 重測做完 → 本單 D-020 → 提交已改好的腳本 → 本單其餘七支 → QA-FOLLOWUP2 第 4 項。
+**Priority:** High。**D-020、D-040、D-059、SA-202 四支擋 v0.10.0 正式版**（PM 2026-12-23 裁決）：改好的腳本要在 v0.10.0-rc.6 實跑通過，才能登錄扣除。
+**順序：** 手上的 D-189 重測做完 → D-020 → D-040、D-059、SA-202 → 提交已改好的腳本 → D-057、SA-272、SA-294、SA-121 → QA-FOLLOWUP2 第 4 項。前四支每完成一支就提交並通知 rel-triage，不必等齊。
 **先讀：** `/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-c840e208b-triage.md` 的 Reply（各項根因與依據）。
 **受測執行檔：** `/home/ubuntu/.cargo/bin/ommd`（v0.10.0-rc.6，sha256 開頭 `d955a9987ce8d8ff`）。
 
