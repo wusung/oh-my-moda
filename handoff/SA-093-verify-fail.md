@@ -16,3 +16,13 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-093` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## lead 指示（2026-12-23，PR #716 的 CI 編譯失敗）
+**分支／worktree：** `SA-093-swe-20262300`／`/home/ubuntu/Workspace/oh-my-moda-wt/SA-093-swe-20262300`（上面 #262、#291 兩段是舊分支，已失效）。
+**原因：** 語意衝突，git 不會報。main 併入 D-193（#710）後，`bash_script::Item` 多了 `Brace`、`Coproc`；`crates/oh-my-moda-config/src/settings/sandbox/excluded.rs` 的 `all_excluded` 沒處理，CI 以 E0004 編譯失敗（lint、build-test、windows-build 都是同一個錯）。
+**修法：**
+1. 在該 worktree `merge main`（不要 rebase）。
+2. `Brace`、`Coproc` 與 `Group`、`Open` 同列，回傳 `false`：命令留在沙箱內。`{` 在 D-193 之前屬於 `Open`，這樣行為不變。**不要改用 `_ =>`**，保留逐一列出，日後新增種類時才會編譯失敗，不會默默離開沙箱。
+3. 在 `excluded/tests.rs` 加案例，每一段都列入 `excludedCommands` 時仍須留在沙箱：`{ docker ps; }`、`coproc docker ps`、`docker ps && { docker ps; }`。
+4. 併入後重新檢查 SA-093 其他用到 `bash_script` 的地方，確認 D-193 的解析變更沒有讓命令更容易離開沙箱。
+5. 跑完整 workspace 測試，含真實 bwrap 的 `sa093_sandbox_fs`，再重推。
