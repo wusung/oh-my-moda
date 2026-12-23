@@ -1909,6 +1909,8 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
 
 ### keybindings 自訂快捷鍵（對應 SA-098 / REQ-078）
 
+**已知限制：自訂快捷鍵目前沒有作用（SA-098，尚無修正版）。** `ommd keybindings` 只能檢查設定檔；即使顯示綁定有效或不需重啟即生效，輸入列仍使用預設按鍵。以下說明設定檔格式，以及功能完成後的行為。
+
 `/keybindings` 指令建立或開啟 `~/.claude/keybindings.json`，以「context + key → action」的 JSON 結構覆寫或解除綁定任何可重綁動作，變更自動偵測並即時生效，不需重啟。
 
 - 檔案位置：`~/.claude/keybindings.json`（`/keybindings` 指令建立/開啟）。頂層為 `bindings` 陣列，每個元素含 `context`（套用情境）與 `bindings`（按鍵→動作映射，`"ctrl+s": null` 解除綁定）。`$schema`、`$docs` 為可選欄位。
@@ -2734,7 +2736,7 @@ ommd 讀取 AGENTS.md 而非 CLAUDE.md 作為專案指令依據，依使用者�
 
 ### Vim mode 編輯引擎（SA-097）
 
-依 REQ-077-vim-mode.md 實作 Vim mode 編輯引擎，支援一般編輯操作。domain 引擎層可獨立驗收；上層 CLI／設定層整合為獨立相依任務。
+**已知限制：Vim mode 目前沒有作用（SA-097，尚無修正版）。** 編輯引擎尚未接上輸入列。設定 `editorMode: "vim"` 或使用 `ommd vim` 後，輸入列的按鍵行為不變。
 
 （對應 SA-097）
 
