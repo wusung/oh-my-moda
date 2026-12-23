@@ -82,7 +82,7 @@ impl ToolResults {
     }
 
     /// `path` 解析 `..` 與連結後是否為存檔目錄內的一般檔案。
-    pub(super) fn contains_file(&self, path: &Path, cwd: &Path) -> bool {
+    pub(crate) fn contains_file(&self, path: &Path, cwd: &Path) -> bool {
         let (Some(dir), Some(target)) = (self.resolved_dir(cwd), resolve_path(path, cwd)) else { return false };
         target.starts_with(dir) && fs::symlink_metadata(&target).is_ok_and(|m| m.is_file())
     }

@@ -22,6 +22,7 @@ impl Agent {
         self.history_recorder = None;
         self.goal = None;
         self.scratchpad_dir = None;
+        self.tool_results = Arc::new(ToolResults::private());
         // SAFETY: 與 `init_scratchpad` 的 set_var 相同，只在互動迴圈的回合之間呼叫。
         unsafe { std::env::remove_var("OMMD_SCRATCHPAD_DIR") };
         if self.tools.contains_key("todowrite") {
@@ -56,3 +57,6 @@ impl Agent {
         self.tools.insert(tool.name().to_string(), tool);
     }
 }
+
+#[cfg(test)]
+mod tests;
