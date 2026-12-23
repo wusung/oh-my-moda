@@ -2751,6 +2751,8 @@ session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目
 - `deny`：`message` 原樣作為 tool_result 回給模型。
 - 伺服器不在 `--mcp-config` 中時以 exit 1 結束；`stdio`（SDK 控制協定）不支援，會明確報錯。
 
+> 已知限制：核准工具收到的 Write、Edit 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）。
+
 ```bash
 ommd -p --mcp-config approver.json --permission-prompt-tool mcp__approver__check "修改 README"
 ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直接拒絕
