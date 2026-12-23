@@ -75,6 +75,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
   | BypassPermissions | 放 | 問；非互動拒 | D-136，不在 D-135 |
 
   - 刪除目標含變數或命令替換（2026-12-23 修訂）：哪些寫法視為關鍵路徑，一律依 REQ-289 FR-289-05 f，本條不另列。REQ-289 f 稱為「無法判斷」的目標，在 Manual、AcceptEdits、DontAsk 照一般規則判定：命中 allow 就執行，沒有時依模式預設；AcceptEdits 不得因此免詢問放行。Auto 依 REQ-289 f 送分類器。
+  - 例外（moda 平台，PM 2026-12-23）：REQ-248 已會直接拒絕的刪除寫法（例如 `rm -rf /`、`rm -rf ~`）先於本條判定，任何模式都不詢問。範圍只限 REQ-248 現有的寫法，不再擴大；其餘依上表。
   - Plan：CC 在分類器審查計畫期間的命令時，把寫入受保護路徑送分類器；沒有審查時詢問使用者。ommd 的 plan 模式不送分類器，所以採後者。CC 另有一種情況：互動終端機且可切換到 bypassPermissions 時，計畫期間的寫入可能不經詢問就執行；ommd 不採用，也不在 D-136。
   - BypassPermissions：CC 的互動詢問有 2 分鐘時限，並可用環境變數關閉詢問；兩者都不在本條範圍。
   - 依據：https://code.claude.com/docs/en/permission-modes 「Protected paths」「Critical paths」（2026-12-22 讀取），以及 CC 2.1.355 以 `-p` 實測。實測對象為 Write `.git/hooks/p`、`touch .git/hooks/q`、`rm -rf <工作目錄>`，每個模式都測「沒有 allow」與「有 allow `Write`、`Edit`、`Bash(touch *)`、`Bash(rm *)`」，兩者結果相同：default、acceptEdits、dontAsk 全部拒絕；plan 前兩項送分類器、第三項拒絕；bypassPermissions 前兩項執行、第三項拒絕。互動模式的詢問依文件，未實測。
@@ -199,3 +200,4 @@ M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。
 - 2026-12-22：PM 採用 FR-153-26、AC-153-12、AC-153-13（041914119）；plan 與 bypassPermissions 由 D-136 實作。
 - 2026-12-23：FR-153-05 的檔案路徑比對改依 REQ-298，NFR-153-01 配合放寬（SA，D-148；PM 2026-12-23 採用）。
 - 2026-12-23：FR-153-26 的變數刪除目標改為指向 REQ-289 FR-289-05 f，AC-153-12 補對應的正反例，與 D-135 的 PM 補充一致（SA）。
+- 2026-12-23：FR-153-26 註明 REQ-248 直接拒絕的刪除寫法為 moda 平台例外（PM 裁決）。

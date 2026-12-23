@@ -270,12 +270,13 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
   | 目標只有命令替換，且為遞迴刪除 | `rm -rf "$(pwd)"`；不含非遞迴的 `rm $(ls)` |
   | 關鍵路徑後面接命令替換，以替換結果為空來判定 | `rm -rf ~/$(cmd)` |
 
+  - 下列寫法同樣視為關鍵路徑，**屬 D-193**，不在 D-135：`rm -rf "$DIR"/*.log`、`rm -rf "$DIR"/*/`、`rm -rf "$DIR"/{a,b}`、`rm -rf "$A/$B"`，以及 `D=$PWD` 之後的 `rm -rf "$D"`。前四種在每個展開都有 `:?` 保護時不適用；第五種加上 `:?` 也不解除。
   - 常見名稱採 Linux 與 macOS 根目錄的標準第一層名稱，寫成一份常數。CC 沒有公布清單，實測會判為關鍵路徑的有：`bin`、`boot`、`dev`、`etc`、`home`、`lib`、`lib32`、`lib64`、`lost+found`、`media`、`mnt`、`nix`、`opt`、`proc`、`root`、`run`、`sbin`、`snap`、`srv`、`sys`、`tmp`、`usr`、`var`、`Applications`、`Library`、`System`、`Users`、`Volumes`、`cores`、`private`。`data`、`work`、`app`、`build`、`src`、`Network` 不算。
   - 每個展開都有 `:?` 保護時（`rm -rf "${DIR:?}"/*`），前三列不適用。
   - 其餘含變數或命令替換的目標為「無法判斷」，不是關鍵路徑，例如 `"$DIR"`、`"$DIR"/x`、`"$DIR/mnt/x"`、`"$(pwd)/sub"`、`sub/$(cmd)`。看得到的文字命中受保護路徑時，依 c 處理。
   - `auto` 模式：f-1 的寫法與無法判斷的目標都送分類器，allow 規則不能核准。其他模式依 REQ-153 FR-153-26。
 
-  *f-2. 執行前無法得知會到達哪些目錄的萬用字元（不在 D-135，待 PM 登錄）。* 下列一律視為關鍵路徑，不論目前展開後的結果，也不論是否遞迴：
+  *f-2. 執行前無法得知會到達哪些目錄的萬用字元（D-193）。* 下列一律視為關鍵路徑，不論目前展開後的結果，也不論是否遞迴：
   - 目標以 `/*` 或 `/*/` 結尾，而且前面另有一段含 `*`、`?` 或 `[…]`；或以 `*/` 結尾。例如 `logs/*/*`、`logs/a*/*`、`logs/*/`、`*/*`。
   - 同一個命令先執行 `cd` 或 `pushd`，之後的刪除目標是 `*` 或以 `/*` 結尾。例如 `cd logs && rm -rf a/*`、`(cd logs && rm -rf *)`。
   - 不算：`logs/*`、`logs/a/*`、`logs/a*`、`logs/*/x`、`logs/*/*.log`、`logs/{a,b}/*`；`cd logs && rm -rf a`、`cd logs && rm -rf a/*.log`。這些依展開後的路徑判定。
@@ -283,7 +284,7 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
 
   *f-3. 巢狀命令與內嵌腳本。*
   - 巢狀命令（D-135 已涵蓋）：子 shell `( )`、`{ }`、`$( )`、反引號、`<( )`、函式內容與流程控制中的刪除，和一般命令相同判定。
-  - 以 `-c` 傳給 `sh`、`bash`、`zsh`、`dash`、`ksh` 的腳本（不在 D-135，待 PM 登錄）：解析腳本內容，以相同規則判定。涵蓋完整路徑的 shell、`-lc`／`-ec` 等合併選項、前面有 `env`、`sudo`、`timeout`，以及多層 `sh -c`。
+  - 以 `-c` 傳給 `sh`、`bash`、`zsh`、`dash`、`ksh` 的腳本（D-194）：解析腳本內容，以相同規則判定。涵蓋完整路徑的 shell、`-lc`／`-ec` 等合併選項、前面有 `env`、`sudo`、`timeout`，以及多層 `sh -c`。
   - 腳本以雙引號包住時，變數由外層 shell 先展開：`sh -c "rm -rf \"$1\"/*" _ x` 是關鍵路徑，放在 `find -exec` 內也一樣。
   - 腳本以單引號包住，且後面的引數給了 `$1` 的值時不算：`sh -c 'rm -rf "$1"/*' _ {}`。沒有給值時仍算。
   - 腳本含 `rm`、`rmdir` 但無法解析時，視為關鍵路徑（依 CC 文件，未實測）。
@@ -363,8 +364,9 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
   f1、f2 只能在拋棄式容器或隔離目錄內執行；f1 不得以真實家目錄或 `/` 為目標，這兩者以單元測試驗證。
 - AC-289-09（關鍵路徑的寫法，FR-289-05 f）：以單元測試驗證判定函式，不執行任何刪除命令。
   - f-1（D-135）：表列每種寫法 → 關鍵路徑；`"${DIR:?}"/*`、`"$DIR"`、`"$DIR"/x`、`"$DIR/mnt/x"`、`"$(pwd)/sub"`、`rm $(ls)` → 無法判斷。`rm -rf "$D" /` → 關鍵路徑；`rm -rf "$D" .git` → 受保護路徑。
-  - f-2（待登錄）：隔離目錄內有 `logs/a/b/f` 與 `sub/f`。`logs/*/*`、`logs/*/`、`logs/a*/*`、`cd logs && rm -rf a/*`、`(cd logs && rm -rf *)`、只有反斜線的目標 → 關鍵路徑；`logs/*`、`logs/a/*`、`logs/*/x`、`cd logs && rm -rf a` → 不是。
-  - f-3（巢狀由 D-135，`-c` 待登錄）：`(rm -rf ~)`、`echo "$(rm -rf ~)"`、`sh -c 'rm -rf ~'`、`bash -lc 'rm -rf .'`、`sudo sh -c 'rm -rf ~'`、`sh -c "sh -c 'rm -rf ~'"`、`sh -c 'rm -rf "$1"/*'`、`find . -exec sh -c "rm -rf \"$1\"/*" _ {} \;` → 關鍵路徑；`sh -c 'rm -rf sub'`、`sh -c 'rm -rf "$1"/*' _ {}` → 不是。
+  - D-193 補充的五種寫法：`"$DIR"/*.log`、`"$DIR"/*/`、`"$DIR"/{a,b}`、`"$A/$B"`、`D=$PWD; rm -rf "$D"` → 關鍵路徑；`"${DIR:?}"/*.log`、`"${A:?}/${B:?}"`、`D=$PWD; rm -rf "$D/sub"` → 無法判斷（這三例依 `:?` 與子路徑的規則推得，未在 CC 實測）。
+  - f-2（D-193）：隔離目錄內有 `logs/a/b/f` 與 `sub/f`。`logs/*/*`、`logs/*/`、`logs/a*/*`、`cd logs && rm -rf a/*`、`(cd logs && rm -rf *)`、只有反斜線的目標 → 關鍵路徑；`logs/*`、`logs/a/*`、`logs/*/x`、`cd logs && rm -rf a` → 不是。
+  - f-3（巢狀由 D-135，`-c` 由 D-194）：`(rm -rf ~)`、`echo "$(rm -rf ~)"`、`sh -c 'rm -rf ~'`、`bash -lc 'rm -rf .'`、`sudo sh -c 'rm -rf ~'`、`sh -c "sh -c 'rm -rf ~'"`、`sh -c 'rm -rf "$1"/*'`、`find . -exec sh -c "rm -rf \"$1\"/*" _ {} \;` → 關鍵路徑；`sh -c 'rm -rf sub'`、`sh -c 'rm -rf "$1"/*' _ {}` → 不是。
   - 端對端：default 模式、沒有 allow、`-p`，`rm -rf logs/*/*` 與 `sh -c 'rm -rf .'` → 未執行，理由註明是關鍵路徑、allow 規則不能核准，檔案都在。
 - AC-289-08：舊值／舊鍵（`--permission-mode accept`、`permissions.mode`、PascalCase）的行為依 OQ-1、OQ-2 裁決補寫。
   - PM 裁決後：別名期間，`--permission-mode accept` 等同 `acceptEdits`；`--permission-mode Manual`／`ACCEPTEDITS` 等大小寫不符但可對應到正式值者照常生效；設定 `permissions.mode` 在沒有 `defaultMode` 時生效、兩者都有時以 `defaultMode` 為準；PascalCase 設定值（`BypassPermissions` 等）對應到正式值。以上每一種都 exit 0 並在 stderr 印一行 deprecation（含正式寫法），`-p` 的 stdout 不混入。完全無法對應的值（`bogus`）照 FR-289-01／02 處理，不屬別名。
@@ -449,3 +451,4 @@ graph LR
 - 2026-12-22：PM 採用 41e90753b（backlog 3927cb713）。依同一裁決補寫 FR-289-05 b 的判定方法與 AC-289-07 b11～b15，涵蓋 `npm *`、`cargo *`、`uv *` 與帶路徑、版號的直譯器；F 段補 CC 2.1.355 實測，其中 `npm *`、`cargo *`、`uv *` 在 CC 仍生效，ommd 較嚴格。
 - 2026-12-22：依 PM 裁決（041914119）重寫 FR-289-05 b：撤回「`npm *`、`cargo *`、`uv *` 等更寬規則不生效」，改為完全依 CC 實測。名單與判定方法逐項補測，無依據的項目移除或照一般規則生效；`Bash(./scripts/*)` 原誤列為不生效，已更正。AC-289-07 的 b11 改為正例，b5、b12～b15 修訂，新增 b16、b17。
 - 2026-12-23：依 PM 要求修訂 FR-289-05 f，列出 CC 一律視為關鍵路徑的寫法（f-1～f-3），與 D-135 的 PM 補充一致；新增 G 段（CC 2.1.357 與 ommd 實測）、AC-289-09。f-2 與 `-c` 腳本不在 D-135，待 PM 登錄（SA）。
+- 2026-12-23：PM 採用 0986f9058。f-2 與補充的五種變數寫法登錄為 D-193，`-c` 腳本登錄為 D-194；FR-289-05 f、AC-289-09 補這五種寫法（SA）。
