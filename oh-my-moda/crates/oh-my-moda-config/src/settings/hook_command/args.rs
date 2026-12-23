@@ -1,5 +1,5 @@
 //! command hook 的 `args` 欄位（D-209；REQ-311 FR-311-08）。
-use crate::settings::HooksSettings;
+use crate::settings::{HooksSettings, hook_events};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
@@ -49,7 +49,8 @@ fn kind(value: &Value) -> &'static str {
 /// 每個 `args` 不合法的 command hook 一行警告（依事件名排序）。其他類型不使用這個欄位。
 pub(super) fn warnings(hooks: &HooksSettings) -> Vec<String> {
     let mut out = Vec::new();
-    for (event, groups) in &hooks.hooks {
+    // 不支援的事件已由 `hook_events` 警告整個不執行，這裡不重複。
+    for (event, groups) in hooks.hooks.iter().filter(|(event, _)| hook_events::is_supported(event)) {
         for hook in groups.iter().flat_map(|g| &g.hooks).filter(|h| h.kind == "command") {
             if let HookArgs::Invalid(got) = &hook.args {
                 out.push(format!("hooks.{event}：args 必須是字串陣列（得到 {got}），此 hook 不執行，依 hook 失敗處理"));

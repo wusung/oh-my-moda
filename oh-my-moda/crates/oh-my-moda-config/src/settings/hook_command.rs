@@ -97,14 +97,15 @@ pub(super) fn field_warnings(hooks: &HooksSettings) -> Vec<String> {
 }
 
 /// 每個不合法的 `timeout` 一行警告（依事件名排序）。
-fn timeout_warnings(hooks: &HooksSettings) -> Vec<String> {
+pub(super) fn timeout_warnings(hooks: &HooksSettings) -> Vec<String> {
     let mut out: Vec<String> = hooks
         .hooks
         .iter()
         .flat_map(|(event, groups)| groups.iter().flat_map(move |g| g.hooks.iter().map(move |h| (event, h))))
         .filter_map(|(event, hook)| match &hook.timeout {
             HookTimeout::Invalid(got) => Some(format!(
-                "hooks.{event}：timeout 必須是大於 0 的秒數（得到 {got}），已忽略並改用預設值"
+                "hooks.{}：timeout 必須是大於 0 的秒數（得到 {got}），已忽略並改用預設值",
+                super::hook_events::display_name(event)
             )),
             _ => None,
         })

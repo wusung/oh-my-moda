@@ -32,6 +32,7 @@ fn invalid_args_warn_without_dropping_settings() {
     let body = json!({
         "permissions": {"deny": ["Read"]},
         "hooks": {
+            "PostToolUse": [{"hooks": [{"command": "x", "args": "secret"}]}], // 不支援的事件由 hook_events 警告
             "Stop": [{"hooks": [{"command": "a", "args": ["ok"]}, {"command": "b", "args": ["secret", 1]}]}],
             "PreToolUse": [{"hooks": [
                 {"command": "c", "args": "secret"},

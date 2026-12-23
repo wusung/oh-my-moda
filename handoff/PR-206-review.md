@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-206-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** bacbc7adca216956451756161696762fcd6f30c3
+**Review：** PASS
+
+判定摘要：PR #206（SA-076-swe-20261481，8 檔 +168/-13）實作 REQ-019 `--json-schema <path>`：args.rs 新增旗標欄位；新增 json_schema.rs 負責讀取與編譯 schema，在 commands/default.rs `--print` 路徑中執行前驗證輸入、輸出前驗證輸出，失敗時 stderr 輸出 `{"error":"Error: input does not match JSON schema"}` 並 exit 1；未提供旗標時不驗證（FR-019-03）。lib.rs 註冊 `pub mod json_schema`，Cargo.toml 加 `jsonschema = "0.66"`，json_schema/tests.rs 補 4 個單元測試（字串接受、物件拒純文字、欄位缺失、型別不符）。AC-019-01（schema 正確時正常輸出、exit 0）與 AC-019-02（欄位缺失/型別錯誤回報 mismatch、非零退出）之實作皆符合；錯誤訊息為可機器解析 JSON（NFR-019-02）。自動檢查無例外：無巢狀重複目錄、無備份/暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無資源/策略路徑、無憑證；兩份 docs/notes/swe/SA-076.md 為任務筆記，屬預期範圍。依合併單聲稱：cargo check --workspace --tests 通過、cargo test --workspace --no-fail-fast 全綠（0 失敗）、module_lint OK 174（僅既有 SHRINK，不阻擋）；CI build/test/lint 由合併腳本另判。無實作缺陷，無需求待釐清，判定 PASS，可合入 main。

@@ -3,6 +3,7 @@ use super::health::check;
 use super::server_message::render_health;
 use anyhow::{bail, Result};
 use oh_my_moda_config::mcp_expand::without_defaults;
+use oh_my_moda_config::mcp_transport::McpTransport;
 
 pub(crate) async fn run(name: String) -> Result<()> {
     let cwd = std::env::current_dir()?;
@@ -16,8 +17,9 @@ pub(crate) async fn run(name: String) -> Result<()> {
     println!("MCP 伺服器：{}", name);
     println!("  檔案：{}", server.origin(*scope, &cwd));
     println!("  範圍：{}", scope.as_str());
-    println!("  傳輸：{}", cfg.transport);
-    if cfg.transport == "stdio" {
+    let transport = server.expanded.transport();
+    println!("  傳輸：{transport}");
+    if *transport == McpTransport::Stdio {
         if let Some(cmd) = &cfg.command {
             println!("  命令：{}", without_defaults(cmd));
         }
@@ -50,7 +52,7 @@ pub(crate) async fn run(name: String) -> Result<()> {
     if !broken_files.is_empty() {
         println!("  健康檢查：{NOT_CHECKED}");
     } else if cfg.approved {
-        let health = check(&cfg.transport, &server.expanded).await;
+        let health = check(&server.expanded).await;
         let (mark, server_message) = render_health(&health);
         println!("  健康檢查：{mark}");
         if let Some(msg) = server_message {

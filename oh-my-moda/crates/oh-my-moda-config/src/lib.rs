@@ -18,6 +18,7 @@ pub mod mcp;
 pub mod mcp_events;
 pub mod mcp_expand;
 pub mod mcp_names;
+pub mod mcp_transport;
 pub mod mcpjson_choices;
 pub mod model_policy;
 pub mod model_pricing;

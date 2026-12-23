@@ -166,5 +166,27 @@ class MergeRecord(unittest.TestCase):
         self.assertFalse(mr.handles_redo(self.root, "SA-999", missing, BL)[0])
 
 
+    # ── PR-HOLD 審查（2026-12-23 #651）：退回後才寫入／移除「**暫緩合併：**」行，紀錄比 verify-fail 新仍待修 ──
+    def test_refail_same_head_after_hold_edit(self):
+        head = self.task_branch(T0, "SA-201", merge=False)
+        vf = os.path.join(self.root, "handoff", "SA-201-verify-fail.md")
+        with open(vf, "w", encoding="utf-8") as f:
+            f.write(f"**Task ID:** SA-201\n**來源：** 任務分支 `SA-201-swe-1` 的 PR #1 CI FAIL（head {head}）\n> CI FAIL\n")
+        os.utime(vf, (T0 + 10, T0 + 10))
+        rec = self.record("SA-201", head, T0 + 20)   # 紀錄較新（PM 在退回後才加暫緩行）
+        with open(rec, "a", encoding="utf-8") as f:
+            f.write("**暫緩合併：** 等 v0.10.0 backport\n")
+        os.utime(rec, (T0 + 20, T0 + 20))
+        self.assertTrue(mr.refail(rec))
+        self.assertEqual(self.cli("refail", rec).returncode, 0)
+        self.assertFalse(mr.merged(self.root, rec)[0])
+        rec = self.record("SA-201", "1" * 40, T0 + 30)   # 修正後重推：Head 已換 → 不再補判 fail
+        self.assertFalse(mr.refail(rec))
+        self.assertEqual(self.cli("refail", rec).returncode, 1)
+
+    def test_refail_without_verify_fail(self):
+        rec = self.record("SA-202", "2" * 40, T0)
+        self.assertFalse(mr.refail(rec))
+
 if __name__ == "__main__":
     unittest.main()

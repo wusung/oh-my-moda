@@ -105,6 +105,33 @@ class PumpStepTest(unittest.TestCase):
         self.assertTrue(any(s.startswith("trap ") and "round-step" in s and s.rstrip().split("#")[0].strip().endswith("DEBUG")
                             for s in real))
 
+        self.assertTrue(any(s.startswith("trap ") and "round-trace" in s for s in real), "DEBUG trap 同時追加 round-trace（各規則耗時）")
+        self.assertTrue(any(s.startswith(': > "$CD/round-trace"') for s in real), "每輪開頭清空 round-trace")
+
+    def test_timings_per_rule(self):
+        """round-trace：相鄰兩筆的時間差算給前一筆所在的規則，同規則加總，由慢到快；最後一筆算到結束時間。"""
+        trace = self.d / "round-trace"
+        trace.write_text("6 1000\n8 1010\n10 1012\n12 1030\n6 1100\n16 1101\nbad\n", encoding="utf-8")
+        rows = P.timings(str(trace), str(self.pump), end=1105)
+        self.assertEqual(rows, [("10b-pr", 70, 12), ("2", 20, 8), ("0", 11, 6), ("11", 4, 16)])
+        self.assertEqual(P.timings(str(self.d / "none"), str(self.pump)), [])
+
+    def test_main_writes_timing_log_and_slow_top3(self):
+        trace = self.d / "round-trace"
+        now = int(__import__("time").time())
+        trace.write_text(f"6 {now - 400}\n12 {now - 100}\n", encoding="utf-8")
+        self.put(12, ts=now - 100)
+        log = self.d / "pump-timing.log"
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            P.main(["--rc", "0", "--secs", "400", "--max", "1200", "--step-file", str(self.step), "--pump", str(self.pump),
+                    "--trace", str(trace), "--timing-log", str(log)])
+        lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 2, "一行一規則")
+        self.assertRegex(lines[0], r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d rc=0 本輪 400s 規則 0 300s（pump.sh:6）$")
+        self.assertIn("規則 10b-pr", lines[1])
+        self.assertIn("；最慢：規則 0 300s、規則 10b-pr", buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

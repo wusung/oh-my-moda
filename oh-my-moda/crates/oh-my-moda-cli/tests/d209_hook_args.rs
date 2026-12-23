@@ -60,6 +60,7 @@ fn pre_tool_use_guard_denies_by_args() {
         env.user(&pre_tool(json!([{"type": "command", "command": guard, "args": args}])));
         let run = print(&env, AUTO);
         assert_eq!(run.ran, ran, "{args}: {}", run.stderr);
+        assert!(!run.stderr.contains("does not support \"args\""), "D-201 的暫時警告應已移除：{}", run.stderr);
         assert_eq!(argv(&env, "").unwrap(), format!("2\n[{}]\n[a b]\n", args[0].as_str().unwrap()));
     }
 }
