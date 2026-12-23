@@ -17,3 +17,22 @@
 **Done when:** 條文與 AC 已 commit，Reply 寫明實測結果與 commit，並通知 pm。
 
 ## Reply
+
+**Done：** REQ-069 已修訂，commit 6d95587fb。新增 FR-069-15～18、AC-069-14～18，FR-069-14 (c) 補 insights 使用資料。只改規格，沒有動產品碼與 backlog。
+
+**CC 2.1.357 實測**（隔離 HOME、獨立 PID 命名空間、本機 stub、假金鑰）：
+- 專案有執行中的 `--bg` 工作時，`claude purge <path> -y` 結束碼 0，逐字稿與 prompt 歷史照刪，工作繼續執行，`agents`、`logs`、`stop` 都還能用。
+- `~/.claude/jobs/<id>/state.json` 不論執行中或已停止都沒有刪除，仍含 prompt；輸出沒有提到背景工作。
+- 因此 CC 對「如何處理執行中的紀錄」沒有明確行為可依，採 PM 預設：保留、列出短 id，並提示 `ommd stop`。刪除已結束的紀錄比 CC 多，依 PM 裁決。
+- 執行中工作的對話檔仍依 FR-069-12 (d) 刪除，與 CC 相同。
+
+**第 3 點的核對結果：**
+| CC 刪除的資料 | ommd 對應 | 處理 |
+|---|---|---|
+| 專案條目中的 MCP 伺服器 | `~/.ommd.json` 的 `projects.<路徑>`，可能含金鑰 | **漏項**，新增 FR-069-16 (a) |
+| 專案條目中的信任 | `~/.config/ommd/trusted-folders` | **漏項**，新增 FR-069-16 (b) |
+| 會話的 `tool-results/` | REQ-294 的存檔（SA-314 實作中） | 新增 FR-069-17，須等 SA-314 合入 |
+| prompt 歷史、debug log | ommd 沒有這兩種預設檔案 | FR-069-18 註明 |
+| （CC 保留）`usage-data/` | 同一位置 | 照 CC 保留，輸出須說明 |
+
+**未驗證：** ommd 的 purge 沒有執行；現況依讀碼（main 與 PR #699 分支）。
