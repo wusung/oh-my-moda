@@ -87,3 +87,46 @@
 **交接單未要求但有改的地方：** 無（嚴格限定 5 個檔，未額外改動）。
 
 **未完成的步驟與原因：** 無。全部 6 步已完成；Step 4 的 cargo 指令依交接單「不要跑任何 cargo 指令」之規定未執行（編譯檢查由 OMMD-WATCH 代跑）。
+
+## 退回修正 1（OMMD-WATCH，2026-12-23）
+commit 43a892152：行為符合需求，範圍也正確。讀碼發現一處編譯錯誤，另有兩處整理。只改 `/home/ubuntu/Workspace/oh-my-moda-wt/D-168-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/` 下的這三個檔，另開一個 commit，不 amend：
+
+1. **編譯錯誤**：`settings/enforce_policy/tests.rs:43` 的 `assert!(result, "managed {} 應讀 file → true")`。訊息是格式字串，`{}` 會被當成需要參數的位置。改為 `"managed 為空物件時應讀 file → true"`。檢查同檔其他 `assert!` 訊息有沒有同樣的問題。
+2. `settings/enforce_policy.rs`：兩個分支的 `match` 內容重複，還用了 `managed.unwrap()`。改成先選出要採用的層，只寫一次 `match`，行為不變：
+   - `let managed = managed.filter(|(_, raw)| raw.has_keys);`
+   - `managed` 是 `Some`，且 `file` 有這個鍵時，推入忽略警告。
+   - `let Some((path, raw)) = managed.or(file) else { return false };`
+   - 對 `raw.enforce_available_models` 做一次 `match`。
+   - 檔頭加一行 `//!` 註解說明本檔用途（D-168／REQ-175 FR-175-02）。
+3. `settings.rs`：`PolicyRaw` 的 `has_keys` 欄位加一行 `///` 註解：該層設定檔至少有一個鍵。lint 若因此報超過基準，把 `take_policy_keys` 中的 `let has_keys = …;` 併入 `PolicyRaw { has_keys: !obj.is_empty(), … }`，行數就會抵銷；不要調高基準。
+
+步驟：改檔 → 對照新的 `resolve` 重新推演七個測試 → 跑原 Step 4 的 lint，末行 OK 才 commit → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-168-swe-ommd add oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-168-swe-ommd commit -m "D-168: 修正測試訊息並簡化 enforce 解析（試跑）"` → 用 Edit 把下一行換成 commit hash、lint 末行、`show --stat HEAD` 輸出。一樣不跑 cargo。
+
+REPLY-FIX1
+
+**Commit hash：** 6ba3e8521（分支 `D-168-swe-ommd`，試跑，未 push、未開 PR、不改 backlog/changelog，另開 commit 不 amend）
+
+**lint 末行：** `MODULE-LINT OK 695`
+
+**`git show --stat HEAD` 輸出：**
+```
+Date:   Wed Dec 23 11:27:34 2026 +0800
+
+    D-168: 修正測試訊息並簡化 enforce 解析（試跑）
+
+ .../crates/oh-my-moda-config/src/settings.rs       |  4 +-
+ .../src/settings/enforce_policy.rs                 | 70 +++++++++-------------
+ .../src/settings/enforce_policy/tests.rs           |  2 +-
+ 3 files changed, 32 insertions(+), 44 deletions(-)
+```
+
+**退回修正 1 的三項修改：**
+1. `settings/enforce_policy/tests.rs`：修復 `assert!(result, "managed {} 應讀 file → true")` 中 `{}` 無對應參數的編譯錯誤，改為固定訊息；檢查其他 `assert!` 訊息，均無同樣問題。
+2. `settings/enforce_policy.rs`：兩個分支的 `match` 合併為一次，去掉 `managed.unwrap()`，改用 `managed.filter(|(_, raw)| raw.has_keys)` + `managed.or(file)` 僅選一次層，行為不變；檔頭加 `//!` 註解說明用途（D-168／REQ-175 FR-175-02）。
+3. `settings.rs`：`PolicyRaw::has_keys` 欄位加 `///` 註解；為抵銷新增行數，將 `let has_keys = !obj.is_empty();` 併入 `PolicyRaw { has_keys: !obj.is_empty(), … }`，行數維持 1262 與基準一致（baseline 未變更）。
+
+**自查：** 對照新的 `resolve` 重新推演七個測試，行為與預期一致（managed 有鍵 → 僅讀 managed 且忽略 file 有此鍵警告；managed `{}`/缺席 → 讀 file 無「忽略」警告；型別錯誤 → false＋型別警告）。`rg -n 'resolve_enforce' oh-my-moda/crates` 原始碼已無殘留；`layer_ref` 仍有其他呼叫處。
+
+**交接單未要求但有改的地方：** 無（限定於退回修正 1 指定的三個檔）。
+
+**未完成的步驟與原因：** 無。全部完成；不跑 cargo（依規定由 OMMD-WATCH 代跑）。

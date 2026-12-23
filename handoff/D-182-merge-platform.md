@@ -47,3 +47,5 @@ fad5f57a5 D-182: 移除 fs 工具
 `--tools` 只加不減，且互動模式不讀 `--tools`，屬 SA-017，不在本 PR 範圍。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #690 a3c578ff89fcc32ff88b30fc98f9abadec92f7a1（pr_merge.py）
