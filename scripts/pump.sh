@@ -483,6 +483,9 @@ if [ $(( now - last )) -ge "${HANDOFF_COMMIT_EVERY:-300}" ] && [ ! -e "$ROOT/.gi
     fi
   fi
 fi
+# 11b 本機 main 領先 origin/main 且最舊未推 commit 超過 MAIN_PUSH_GRACE（120 秒）→ push-remote.sh 一般模式推（2026-12-23 changelog 未推、Release 頁落後 3 次）；
+#     只推 main、不 force、遠端領先不 pull；失敗／分岔持續 → 通知 coordinator。判定見 scripts/py/main_push.py 檔頭
+while IFS=$'\t' read -r mk mq mp mm; do push "$mk" "$mq" "$mp" "$mm"; done < <(python3 -I "$ROOT/scripts/py/main_push.py" --root "$ROOT" --every "${MAIN_PUSH_EVERY:-60}" 2>/dev/null)
 
 # 12 swe-ommd 換版備援（使用者 2026-12-05：release 新版時 swe-ommd 換上新版並還原 session，正在跑的等完工）
 #    即時觸發在 deploy-ommd.sh 部署 PASS；這裡補漏（例如部署當下腳本失敗）。reload 腳本自帶 flock 與「等完工」。
