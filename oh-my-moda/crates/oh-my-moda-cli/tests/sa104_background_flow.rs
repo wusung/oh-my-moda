@@ -48,18 +48,33 @@ impl Env {
             .env("OMMD_BACKGROUND_SESSIONS_DIR", self.bg_dir())
             .env("OMMD_BASE_URL", &self.base_url)
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_TRUST_WORKSPACE", "1")
             .env("OMMD_MODEL", "moda") // D-064: no implicit default model
             .current_dir(self.dir.path());
         cmd
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        self.cmd().args(args).stdin(Stdio::null()).output().unwrap()
+        let mut cmd = self.cmd();
+        cmd.args(args);
+        assert_cmd::Command::from_std(cmd).timeout(Duration::from_secs(60)).output().unwrap()
     }
 
     /// Start `ommd --bg -p <prompt>` detached (stdout not captured) and return the record.
     fn start_detached(&self, prompt: &str) -> serde_json::Value {
-        let status = self.cmd().args(["--bg", "-p", prompt]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
+        let mut child = self.cmd().args(["--bg", "-p", prompt]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        let start = Instant::now();
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            if start.elapsed() > Duration::from_secs(60) {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("timed out: --bg did not return");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
         assert!(status.success());
         wait_for(|| self.only_record().filter(|r| r["pid"].as_i64().is_some_and(alive)))
     }

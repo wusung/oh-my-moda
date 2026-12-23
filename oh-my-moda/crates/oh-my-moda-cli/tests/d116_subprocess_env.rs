@@ -277,7 +277,7 @@ fn status_line_does_not_inherit_keys() {
     let fx = Fixture::new();
     fx.settings(json!({"statusLine": {"type": "command", "command": fx.command_line()}}));
     let mut cmd = fx.ommd(9, &KEYS);
-    cmd.arg("--interactive");
+    cmd.arg("--interactive").env("OMMD_TRUST_WORKSPACE", "1");
     run_in_pty_until(cmd, &fx.result());
     fx.assert_scrubbed();
 }

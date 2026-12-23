@@ -406,7 +406,7 @@ impl AgenticLoop {
         let class = self.classify(tool_name, tool_args, &cwd, home.as_deref());
         let interactive = std::io::stdin().is_terminal();
         // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
-        if let Some(reason) = self.block_denial(tool_name, tool_args) {
+        if let Some(reason) = self.hard_denial(tool_name, tool_args, target) {
             return ToolPermission::Deny(reason);
         }
         // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）；SA-314：本會話存檔的工具輸出可讀。

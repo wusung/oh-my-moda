@@ -134,6 +134,7 @@ impl Sandbox {
             .env("OMMD_MANAGED_SETTINGS_FILE", self.path("managed.json"))
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_TRUST_WORKSPACE", "1")
             .env("OMMD_MODEL", "moda")
             .env("NO_PROXY", "127.0.0.1")
             .env("TERM", "xterm-256color")
@@ -322,6 +323,29 @@ fn interactive_modes_ask_once_and_no_means_not_run() {
             assert!(results[0].1, "{mode}：{results:?}");
             assert_eq!(tui.screen().matches(ASK).count(), 1, "{mode} removal={removal}");
             assert!(sb.all_kept() && !cwd.join(".git/hooks/p").exists(), "{mode} removal={removal}");
+        }
+    }
+}
+
+/// SA-321：allow 涵蓋連結、連結指向受保護路徑時，互動模式仍詢問；答否就不執行。
+#[test]
+fn interactive_modes_ask_for_links_into_protected_paths() {
+    for mode in ["default", "acceptEdits"] {
+        for target in [".git", ".claude"] {
+            let sb = Sandbox::new();
+            std::os::unix::fs::symlink(target, sb.path("proj/lnk")).unwrap();
+            let (port, requests) = start_stub(vec![write("lnk/p")]);
+            let mut cmd = sb.command(port, mode, true);
+            cmd.arg("--interactive");
+            let mut tui = Tui::spawn(cmd);
+            tui.wait("提示列", |s| s.contains("❯ "));
+            tui.send("go\r");
+            tui.wait("詢問", |s| s.contains(ASK));
+            tui.send("n\r");
+            tui.wait("回合結束", |s| s.contains("FINAL"));
+            assert!(tool_results(&requests)[0].1, "{mode} {target}");
+            assert_eq!(tui.screen().matches(ASK).count(), 1, "{mode} {target}");
+            assert!(!sb.path("proj").join(target).join("p").exists(), "{mode} {target}");
         }
     }
 }

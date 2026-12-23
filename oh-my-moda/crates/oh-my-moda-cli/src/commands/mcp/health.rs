@@ -1,5 +1,6 @@
 use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 use oh_my_moda_config::mcp_expand::ExpandedServer;
+use oh_my_moda_config::mcp_transport::McpTransport;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT};
 use serde_json::Value;
 use std::time::Duration;
@@ -33,11 +34,11 @@ pub(crate) enum HealthStatus {
 ///
 /// 每次檢查都有上限，逾時回傳 `Unreachable` 而不阻塞整個命令。
 /// 結果的文字不含展開後的值（REQ-299 FR-299-08）。
-pub(crate) async fn check(transport: &str, server: &ExpandedServer) -> HealthStatus {
-    match transport {
-        "http" | "sse" => check_http(server).await,
-        "stdio" => check_stdio(server).await,
-        t => HealthStatus::Unreachable(format!("不支援的傳輸方式 '{t}'")),
+pub(crate) async fn check(server: &ExpandedServer) -> HealthStatus {
+    match server.transport() {
+        McpTransport::Http | McpTransport::Sse => check_http(server).await,
+        McpTransport::Stdio => check_stdio(server).await,
+        kind @ McpTransport::Unsupported(_) => HealthStatus::Unreachable(format!("不支援的傳輸方式 '{kind}'")),
     }
 }
 

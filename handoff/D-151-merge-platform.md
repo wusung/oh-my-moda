@@ -58,3 +58,5 @@ ca5641f96 D-151: MCP 設定展開 ${VAR} 與預設值（REQ-299）
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #707 9a7ccff7f0a2ae2157e7265c6e59aa6a6cd8d4ec（pr_merge.py）

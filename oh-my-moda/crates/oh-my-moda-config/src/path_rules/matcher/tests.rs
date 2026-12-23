@@ -1,7 +1,7 @@
 use super::*;
 
 fn roots() -> Roots {
-    Roots { start: "/p".into(), extra: vec!["/add".into()], home: Some("/h".into()) }
+    Roots { start: "/p".into(), extra: vec!["/add".into()], home: Some("/h".into()), ..Default::default() }
 }
 
 fn check(anchor: Anchor, pattern: &str, list: RuleList, yes: &[&str], no: &[&str]) {

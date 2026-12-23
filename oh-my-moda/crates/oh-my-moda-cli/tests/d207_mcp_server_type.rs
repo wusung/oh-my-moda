@@ -1,0 +1,259 @@
+//! D-207：MCP 伺服器同時有 `command` 與 `url` 時，啟動、政策、核准畫面、健康檢查與顯示
+//! 用同一個判定：有 `type` 依 `type`，沒有時有 `command` 為 stdio，否則為遠端。
+#![cfg(unix)]
+
+mod d151_support;
+#[allow(dead_code)]
+mod d184_support;
+
+use d151_support::{http, stdio, Model, Remote, Run, Sandbox};
+use d184_support::Tui;
+use serde_json::{json, Value};
+
+/// (伺服器名稱兼標記檔名稱, `type`, 實際類型)
+const KINDS: [(&str, Option<&str>, &str); 3] =
+    [("untyped", None, "stdio"), ("typed", Some("stdio"), "stdio"), ("web", Some("http"), "http")];
+const ASK: &str = "選擇 [y/a/N]: ";
+const NO_HTTP: &str = "HTTP MCP transport not yet supported";
+
+fn sandbox() -> Sandbox {
+    Sandbox::new().var("OMMD_TRUST_WORKSPACE", "1")
+}
+
+/// 同時有 `command` 與 `url` 的伺服器；啟動時寫出標記檔 `rec/<label>.json`。
+fn both(label: &str, kind: Option<&str>, remote: &Remote) -> Value {
+    let mut server = stdio(label, &[], json!({}));
+    server["url"] = json!(format!("{}/{label}", remote.base()));
+    match kind {
+        Some(kind) => server["type"] = json!(kind),
+        None => drop(server.as_object_mut().unwrap().remove("type")),
+    }
+    server
+}
+
+/// 三種 `type` 各一個，加上只有 `command` 的對照組 `plain`。
+fn servers(remote: &Remote) -> Value {
+    let mut all = json!({"plain": stdio("plain", &[], json!({}))});
+    for (name, kind, _) in KINDS {
+        all[name] = both(name, kind, remote);
+    }
+    all
+}
+
+fn command_rule(server: &Value) -> Value {
+    let mut words = vec![server["command"].clone()];
+    words.extend(server["args"].as_array().unwrap().clone());
+    json!({ "serverCommand": words })
+}
+
+fn deny(sb: &Sandbox, rules: Vec<Value>) {
+    sb.write("managed.json", &json!({ "deniedMcpServers": rules }));
+}
+
+/// 對三個伺服器各設一條 `serverCommand` 規則。
+fn deny_commands(sb: &Sandbox, all: &Value) {
+    deny(sb, KINDS.iter().map(|(name, ..)| command_rule(&all[*name])).collect());
+}
+
+fn started(sb: &Sandbox) -> Vec<&'static str> {
+    ["untyped", "typed", "web", "plain"].into_iter().filter(|name| sb.started(name)).collect()
+}
+
+/// 啟動互動模式；模型 stub 要保留到測試結束。
+fn interactive(sb: &Sandbox) -> (Tui, Model) {
+    let model = Model::start(&[]);
+    let mut cmd = sb.command(&["--permission-prompts", "auto"]);
+    cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", model.port)).env("OMMD_AUTH_TOKEN", "test-model-token");
+    (Tui::spawn(cmd), model)
+}
+
+/// 執行一次會話，回傳啟動過的伺服器與畫面（或 stderr）。
+fn session(sb: &Sandbox, tui: bool, extra: &[&str]) -> (Vec<&'static str>, String) {
+    let text = if tui {
+        let (tui, _model) = interactive(sb);
+        tui.wait_for("❯ ");
+        tui.raw()
+    } else {
+        let (run, seen) = sb.print(extra, &[]);
+        for name in ["untyped", "typed", "web", "plain"] {
+            let offered = seen.contains(&format!("mcp__{name}__echo"));
+            assert_eq!(offered, sb.started(name), "模型看到的工具要與啟動的伺服器一致：{name}");
+        }
+        run.stderr
+    };
+    (started(sb), text)
+}
+
+/// `mcp list` 中伺服器 `name` 的傳輸欄。
+fn listed_type<'a>(run: &'a Run, name: &str) -> &'a str {
+    let row = run.stdout.lines().find(|l| l.split_whitespace().next() == Some(name));
+    row.unwrap_or_else(|| panic!("沒有列出 {name}：{}", run.stdout)).split_whitespace().nth(2).unwrap()
+}
+
+#[test]
+fn n1_command_rules_apply_when_a_url_is_also_set() {
+    let remote = Remote::start();
+    let all = servers(&remote);
+    for tui in [false, true] {
+        let sb = sandbox();
+        deny_commands(&sb, &all);
+        sb.user(all.clone());
+        let (ran, text) = session(&sb, tui, &[]);
+        assert_eq!(ran, ["plain"], "互動={tui}：{text}");
+        assert!(text.contains("'web'") && text.contains(NO_HTTP), "http 型沒有被規則擋下，照常回報未支援：{text}");
+        assert!(!text.contains("'untyped'") && !text.contains("'typed'"), "{text}");
+    }
+    let sb = sandbox();
+    deny_commands(&sb, &all);
+    sb.write("flag.json", &json!({ "mcpServers": all }));
+    let flag = sb.path("flag.json").display().to_string();
+    assert_eq!(session(&sb, false, &["--mcp-config", &flag]).0, ["plain"], "--mcp-config");
+    assert!(remote.take().is_empty(), "會話不得連線到 url");
+
+    sb.user(servers(&remote));
+    let run = sb.list();
+    assert!(!run.lists("untyped") && !run.lists("typed"), "{}", run.stdout);
+    assert_eq!(listed_type(&run, "web"), "http");
+    assert!(!sb.run(&["mcp", "get", "typed"]).ok, "被隱藏的伺服器視同不存在");
+}
+
+#[test]
+fn n2_url_rules_hide_every_type() {
+    let remote = Remote::start();
+    for tui in [false, true] {
+        let sb = sandbox();
+        deny(&sb, vec![json!({"serverUrl": format!("{}/*", remote.base())})]);
+        let mut all = servers(&remote);
+        all["odd"] = both("odd", Some("ws"), &remote);
+        sb.user(all);
+        let (ran, text) = session(&sb, tui, &[]);
+        assert_eq!(ran, ["plain"], "互動={tui}");
+        assert!(!text.contains("'web'") && !text.contains("'odd'"), "{text}");
+        let run = sb.list();
+        for name in ["untyped", "typed", "web", "odd"] {
+            assert!(!run.lists(name), "{name}：{}", run.stdout);
+        }
+    }
+    assert!(remote.take().is_empty());
+}
+
+#[test]
+fn n3_only_the_fields_of_the_type_are_used() {
+    let remote = Remote::start();
+    for tui in [false, true] {
+        let sb = sandbox();
+        sb.user(servers(&remote));
+        let (ran, text) = session(&sb, tui, &[]);
+        assert_eq!(ran, ["untyped", "typed", "plain"], "互動={tui}：{text}");
+        assert!(text.contains("'web'") && text.contains(NO_HTTP), "{text}");
+    }
+    assert!(remote.take().is_empty(), "stdio 伺服器不得連線到 url");
+}
+
+#[test]
+fn n4_approval_shows_what_will_run() {
+    let remote = Remote::start();
+    for (name, kind, actual) in KINDS {
+        let sb = sandbox();
+        let mut server = both(name, kind, &remote);
+        server["env"] = json!({"K": "${MODA_API_KEY}"});
+        server["headers"] = json!({"X": "${MY_TOKEN}"});
+        sb.project(json!({ "srv": server }));
+        let (mut tui, _model) = interactive(&sb);
+        tui.wait_for(ASK);
+        let shown = tui.raw();
+        assert!(started(&sb).is_empty(), "核准前不得啟動");
+        assert!(shown.contains(&format!("'srv'（{actual}）")), "{shown}");
+        let (used, unused) = if actual == "stdio" {
+            (["    command：python3", "    env：K="], ["    url（不會使用）：http://", "    headers（不會使用）：X"])
+        } else {
+            (["    url：http://", "    headers：X"], ["    command（不會使用）：python3", "    env（不會使用）：K="])
+        };
+        for part in used.iter().chain(&unused) {
+            assert!(shown.contains(part), "{name} 缺 {part}：{shown}");
+        }
+        let vars = if actual == "stdio" {
+            "MODA_API_KEY（金鑰）、MY_TOKEN（不會使用）"
+        } else {
+            "MODA_API_KEY（不會使用）、MY_TOKEN"
+        };
+        assert!(shown.contains(vars), "{name}：{shown}");
+        tui.send("y\n");
+        tui.wait_for("❯ ");
+        assert_eq!(sb.started(name), actual == "stdio", "{name}");
+    }
+    assert!(remote.take().is_empty());
+}
+
+#[test]
+fn n5_list_get_and_health_match_what_starts() {
+    let remote = Remote::start();
+    let sb = sandbox();
+    sb.user(servers(&remote));
+    let run = sb.list();
+    for (name, _, actual) in KINDS {
+        assert_eq!(listed_type(&run, name), actual, "{}", run.stdout);
+    }
+    assert_eq!(started(&sb), ["untyped", "typed", "plain"], "健康檢查只啟動 stdio 型");
+    let targets: Vec<String> = remote.take().into_iter().map(|r| r.target).collect();
+    assert_eq!(targets, ["/web"], "健康檢查只連線到 http 型");
+    for (name, _, actual) in KINDS {
+        let run = sb.run(&["mcp", "get", name]);
+        assert!(run.stdout.contains(&format!("  傳輸：{actual}\n")), "{}", run.stdout);
+        assert_eq!(run.stdout.contains("  命令：python3"), actual == "stdio", "{}", run.stdout);
+        assert_eq!(run.stdout.contains("  URL：http://"), actual == "http", "{}", run.stdout);
+        assert_eq!(remote.take().len(), usize::from(actual == "http"), "{name}");
+    }
+}
+
+/// 不認得的 `type`：不啟動、不連線，以既有的啟動失敗訊息回報。
+#[test]
+fn unknown_type_neither_starts_nor_connects() {
+    let remote = Remote::start();
+    let sb = sandbox();
+    sb.user(json!({"odd": both("odd", Some("ws"), &remote)}));
+    let (run, _) = sb.print(&[], &[]);
+    assert!(run.stderr.contains("'odd'") && run.stderr.contains("unsupported type 'ws'"), "{}", run.stderr);
+    let run = sb.list();
+    assert_eq!(listed_type(&run, "odd"), "ws");
+    assert!(run.stdout.contains("不支援的傳輸方式 'ws'"), "{}", run.stdout);
+    assert!(!sb.run(&["mcp", "login", "--no-browser", "odd"]).ok);
+    assert!(!sb.started("odd") && remote.take().is_empty());
+}
+
+#[test]
+fn login_uses_the_same_type() {
+    let remote = Remote::start();
+    let sb = sandbox();
+    sb.user(json!({"both": both("both", None, &remote), "url": {"url": remote.base()}}));
+    let run = sb.run(&["mcp", "login", "--no-browser", "both"]);
+    assert!(!run.ok && run.stderr.contains("'stdio'"), "{}", run.all());
+    assert!(remote.take().is_empty(), "stdio 型不得連線到 url");
+    let run = sb.run(&["mcp", "login", "--no-browser", "url"]);
+    assert!(run.stdout.contains("授權 URL"), "只有 url 時為遠端：{}", run.all());
+}
+
+/// 寫檔保留 `command` 與 `url` 兩者；沒有 `type` 時補上判定的類型。
+#[test]
+fn add_json_and_remove_keep_both_fields() {
+    let remote = Remote::start();
+    let sb = sandbox();
+    let untouched = both("typed", None, &remote);
+    sb.user(json!({"old": untouched, "gone": http(&remote.base(), json!({}))}));
+    let url = remote.base();
+    for (name, server, kind) in [
+        ("a", json!({"command": "true", "url": url}), "stdio"),
+        ("b", json!({"url": url}), "http"),
+        ("c", json!({"type": "HTTP", "command": "true", "url": url}), "http"),
+    ] {
+        assert!(sb.run(&["mcp", "add-json", "-s", "user", name, &server.to_string()]).ok, "{name}");
+        let mut want = server;
+        want["type"] = json!(kind);
+        let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
+        assert_eq!(file["mcpServers"][name], want);
+    }
+    assert!(sb.run(&["mcp", "remove", "-s", "user", "gone"]).ok);
+    let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
+    assert_eq!(file["mcpServers"]["old"], untouched);
+    assert!(file["mcpServers"].get("gone").is_none());
+}

@@ -29,7 +29,9 @@ impl Tui {
     fn start(sb: &Sandbox) -> Self {
         let model = Model::start(&[]);
         let mut cmd: Command = sb.command(&["--permission-prompts", "auto"]);
-        cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", model.port)).env("OMMD_AUTH_TOKEN", "test-model-token");
+        cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", model.port))
+            .env("OMMD_AUTH_TOKEN", "test-model-token")
+            .env("OMMD_TRUST_WORKSPACE", "1"); // D-114：測試目錄都未受信任
         let (mut master, mut slave) = (0, 0);
         let size = libc::winsize { ws_row: 50, ws_col: COLS, ws_xpixel: 0, ws_ypixel: 0 };
         // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
