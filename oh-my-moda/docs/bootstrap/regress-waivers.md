@@ -27,3 +27,4 @@
 | v0.10.0-rc.6 | D-088 | 2026-12-23 11:53:45 | rel-triage | handoff/REGRESS-c840e208b-triage.md | #4 既有產品缺口，屬 D-138，不是測試問題，v0.10.0-rc.1 起即如此，修正歸 v0.11.0（PM 2026-12-23 同意，只限本 rc） | 非產品回歸 | - |
 | v0.10.0-rc.6 | D-020 | 2026-12-23 11:59:35 | rel-triage | handoff/REGRESS-c840e208b-triage.md | #1a 已知產品退步，D-185，修正歸 v0.11.0；整輪回歸另有的 1b 失敗是腳本期望值過期，腳本 1862089ca 在 rc.6 單獨重跑 6 PASS／1 FAIL，只剩本條（PM 2026-12-23 裁決，只限 1a、只限本 rc） | 已知產品退步 | D-185 |
 | v0.10.0-rc.6 | D-040 | 2026-12-23 12:04:49 | rel-triage | handoff/REGRESS-c840e208b-triage.md | #4 腳本過期：D-065 起 -p 不提供 ExitPlanMode；改走互動模式的腳本 4ace237c8 在 rc.6 單獨重跑 4 PASS／0 FAIL／1 SKIP，計畫檔在 ~/.moda/plans，檔案 600、目錄 700（PM 2026-12-23 同意，只限本 rc） | 非產品回歸 | - |
+| v0.10.0-rc.6 | D-059 | 2026-12-23 12:04:58 | rel-triage | handoff/REGRESS-c840e208b-triage.md | #1 腳本過期：D-065 起 -p 不提供 plan 工具；改走互動模式的腳本 a21963c4e 在 rc.6 單獨重跑 3 PASS／0 FAIL，計畫檔在 ~/.moda/plans，檔案 600、目錄 700（PM 2026-12-23 同意，只限本 rc） | 非產品回歸 | - |
