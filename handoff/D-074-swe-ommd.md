@@ -69,3 +69,29 @@ REPLY-DONE-D074
   - 不 push、不 fetch、不 git stash、不 amend。
 
 試跑結束，成果不進系統：不寫合併單、不開 PR、不改 backlog／changelog、不 push、不通知 lead／platform。
+
+## 退回修正 1（OMMD-WATCH，2026-12-23）
+commit 6cbe55555：三個子命令的程式碼正確，不用再動。`cargo check -p oh-my-moda-cli --tests` 失敗（rc=101），編譯器原文：
+
+```
+error[E0599]: no method named `read` found for struct `TcpStream` in the current scope
+   --> crates/oh-my-moda-cli/tests/d074_unset_model_commands.rs:50:34
+help: trait `Read` which provides `read` is implemented but not in scope; perhaps you want to import it
+error[E0599]: no method named `write_all` found for struct `TcpStream` in the current scope
+   --> crates/oh-my-moda-cli/tests/d074_unset_model_commands.rs:89:32
+error[E0599]: no method named `flush` found for struct `TcpStream` in the current scope
+   --> crates/oh-my-moda-cli/tests/d074_unset_model_commands.rs:90:32
+help: trait `Write` which provides `flush` is implemented but not in scope; perhaps you want to import it
+```
+
+只改下列兩個檔，另開一個 commit，不 amend：
+1. `/home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/tests/d074_unset_model_commands.rs`：
+   - 加 `use std::io::{Read, Write};`。
+   - `assert_exits_zero_no_request` 只檢查了 messages，要求是「沒收到任何請求」：改為斷言 `request_lines` 為空。
+   - `critique_settings` 的 `format!` 沒有任何參數（clippy `useless_format`）：改成常數 `const CRITIQUE_SETTINGS: &str = r#"{"autoMode":{"allow":["Test: ok"]}}"#;`，三個呼叫處改用它。
+   - 註解中的 `critque` 改為 `critique`。
+2. `/home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd/docs/usage.md`：你上次看的是 `oh-my-moda/docs/usage.md`（125 行），那是另一個檔。要改的是 worktree **根目錄**下的這個檔，共 2914 行，第 2714 行是「已知限制：`ommd auto-mode critique` 等少數路徑…」。用 Read 的 offset 2700 讀取後，改寫為：`ommd auto-mode critique`（有自訂規則時）、`ommd forward-subagent`、`ommd ultrareview` 在未設模型時與 `-p` 相同，不送對話請求、列出可用模型並以非 0 結束。
+
+步驟：改檔 → 對測試檔中每個呼叫的方法，確認所屬 trait 已 import → 跑原 Step 4 的 lint，末行 OK 才 commit → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd add oh-my-moda/crates docs/usage.md && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd commit -m "D-074: 修正測試 import 並更新 usage（試跑）"` → 用 Edit 把下一行換成 commit hash、lint 末行、`show --stat HEAD` 結果。一樣不跑 cargo。
+
+REPLY-PENDING-FIX1
