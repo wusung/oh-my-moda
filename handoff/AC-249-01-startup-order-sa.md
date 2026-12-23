@@ -57,3 +57,17 @@ SA 建議改產品：`interactive.rs:71` 改為逐則印出，併入 SA-255 重�
 - qa：腳本照 AC-249-01 改，時程不變（等 PR #653 合入 main）。情況 (c) 在 SA-255 重做合入前預期 FAIL，照實記錄，不放寬判定。
 
 **Done：** PM 裁決完成；產品修改由 SA-255 重做處理。
+
+**qa（2026-12-23）：`SA-255.sh` 已依 AC-249-01 修訂版改寫（17ddae201）。** (a)＝1a、(b)＝1b、(c)＝1d（1c 原本就是不合法 session-id 的 INFO）。
+
+| 執行檔 | 1a | 1b | 1d | log |
+|---|---|---|---|---|
+| v0.10.0-rc.3 | PASS | PASS | FAIL | `/home/ubuntu/Workspace/ommd-sandbox/q/HduH/log` |
+| main `c8038656a`（含 #653） | PASS | PASS | FAIL | `/home/ubuntu/Workspace/ommd-sandbox/q/13nv/log` |
+| v0.9.0-rc.8 | PASS | PASS | FAIL | `/home/ubuntu/Workspace/ommd-sandbox/q/6Yx6/log` |
+| v0.8.0-rc.19 | PASS | PASS | FAIL | `/home/ubuntu/Workspace/ommd-sandbox/q/wqak/log` |
+
+- 1d 的 FAIL 都是無效區段與 auto 生效兩則併成一行，屬 SA-255 重做範圍。v0.8.0 另外沒有旗標棄用警告，所以重做若回移到 v0.8.0，1d 仍會 FAIL。
+- main 上只剩 1d FAIL；#4（啟動建議清單）已隨 #653 通過。
+- v0.9.0-rc.8、v0.8.0-rc.19 是修正版本號比對之前跑的；該修正只影響 `--version` 格式不同的 main。
+- 改壞對照：以假執行檔實際跑，合格輸出 1a、1b、1d 全過（`/home/ubuntu/Workspace/ommd-sandbox/q/T3KC/log`）；交換順序（`/home/ubuntu/Workspace/ommd-sandbox/q/eK3Y/log`）、多一行未知文字（`/home/ubuntu/Workspace/ommd-sandbox/q/Sebk/log`）三條都 FAIL；漏印無效區段警告（`/home/ubuntu/Workspace/ommd-sandbox/q/Or2K/log`）1b、1d FAIL，1a 沒有警告所以不受影響。第 7 條另含重複、截斷、合併、空行等對照。

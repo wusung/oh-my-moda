@@ -49,3 +49,7 @@ pm 會通知版本。v0.9.0 與 v0.10.0 **各自**跑 `D-137.sh`、`D-086.sh`、
 - v0.9.0-rc.6 的「使用者層核准」沒有失效：只有使用者層，或專案層另有不相關的 settings，都會載入。
 - D-086.sh 的 obs、obs2 改為正式條件 6a、6b。3b、5a 比原本嚴：加查專案內沒有變動、`~/.ommd.json` 其他鍵不變、新舊位置的紀錄都清除。
 - D-052.sh #7 另修一處過期前提：D-079 起使用者層 MCP 改存 `~/.claude.json`，原本寫死 `~/.claude/mcp.json`，在 v0.10.0 會誤報 FAIL。「三個都不啟動」的斷言沒有改。
+
+**Done（lead 2026-12-23，依驗收檔核對代寫）：第二段已完成，本單結案。**
+- v0.9.0-rc.8（a10d154f3）與 v0.10.0-rc.3（210630c58）各自跑過三支腳本，PM 判定 D-137、D-086、D-052 全部 PASS，見 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/ 的同名檔。
+- backlog 三項都是 Done。v0.10.0 的彙整見 /home/ubuntu/Workspace/oh-my-moda/handoff/V0100RC3-accept-qa.md 。

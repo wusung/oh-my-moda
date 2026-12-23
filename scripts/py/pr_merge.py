@@ -608,6 +608,8 @@ class Merge:
         last = L.safe_text(L.last_line(o or e), 300)
         if rc == 2:
             return ("wait", f"CI 未完成：{last}")
+        if rc == 3 and last.startswith("CI ERROR 無基準："):   # merge-base 太舊不是暫時性錯誤（2026-12-23 PR #622 每輪重試）：退回 swe
+            return self.task_reject(n, "CI 無基準", [last, "分支太舊，合入最新 main 後以 task_pr.py 重推"], "實作缺陷")
         if rc in (3, 124, 126, 127):
             return ("wait", f"CI 查詢暫時失敗：{last}")
         if rc:

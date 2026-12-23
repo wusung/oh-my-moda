@@ -1,4 +1,3 @@
-use serde_json::Value;
 use std::io::{IsTerminal, Write};
 
 /// 印出詢問；供 `stdin_gate::ask_line` 在移走先前輸入之後呼叫（D-149）。
@@ -27,15 +26,4 @@ pub(crate) fn stdin_echo_suspended() -> bool {
     {
         false
     }
-}
-
-/// Main argument of a tool used for deny-rule pattern matching
-/// (Bash→command, Write/Edit/Read→path). Other tools have no main argument.
-pub(crate) fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
-    let key = match tool_name {
-        "bash" => "command",
-        "write" | "edit" | "read" => "path",
-        _ => return None,
-    };
-    args.get(key).and_then(Value::as_str).map(str::to_string)
 }

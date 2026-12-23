@@ -20,6 +20,8 @@
   全文含字面 \\n／引用的 REQ 路徑不存在／使用者可見的任務在 usage.md 沒有教學段落／
   正式版段落把 backlog 為 Redo 的任務寫在功能清單（須由 PM 移到「### 未通過驗收，待重做」下，凍結在 changelog；
   否則任務日後改 Done 時 Release 內文會把它當成本版功能）。
+  正式版段落把出版計畫標記「本版不交付」（plan_undeliver.py）的任務寫在功能清單 → 請 PM 移到「### 本版不交付」下並寫理由；
+  第一行另列「本版不交付：…」，不查這些任務的教學段落。
   rc 段落把「含前版任務」寫在功能清單：出版報告 main:docs/releases/<tag>.md 的「含前版任務」有、「任務」沒有，
   backlog 為 Redo，且 Redo 判定早於本 rc 部署（判定時間同 promote_gate.verdicts，rc 時間同 promote_gate.rc_epoch；
   無法確認時從嚴）→ 同樣請 PM 移到「### 未通過驗收，待重做」（2026-12-20：v0.8.0-rc.1 誤列 SA-089／093／203；
@@ -38,6 +40,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import backlog  # noqa: E402
 import install_release  # noqa: E402
 import ommd_version  # noqa: E402
+import plan_undeliver  # noqa: E402
 import rc_prior_redo  # noqa: E402
 import release_notes  # noqa: E402
 
@@ -130,6 +133,17 @@ def prior_redo(tag, repo, ids, dpath, dep):
                    f"不得列為本版功能：請在 ## {tag} 段落把它移到「### {release_notes.REDO_TITLE}」下")
 
 
+def undelivered(tag, repo, main):
+    """正式版：功能清單列出出版計畫標記「本版不交付」的任務 → Fail（plan_undeliver.py；計畫取 v<版號>-plan.md 與 next.md）。"""
+    if release_notes.parse(tag)[1] is not None:
+        return
+    marked = plan_undeliver.for_version(plan_undeliver.released_plan(repo, REF, tag[1:]), tag[1:])
+    bad = [t for t in task_lines(main) if t in marked]
+    if bad:
+        raise Fail(f"{'；'.join(f'{t}（{marked[t]}）' for t in bad)} 在出版計畫標記本版不交付，不得列為本版功能："
+                   f"請在 ## {tag} 段落把它移到「### {release_notes.UNDELIVERED_TITLE}」下並寫理由")
+
+
 def build(tag, repo, state):
     if release_notes.parse(tag) is None:
         raise Fail(f"tag 格式不符：{tag!r}（須為 vX.Y.Z 或 vX.Y.Z-rc.N）")
@@ -142,14 +156,16 @@ def build(tag, repo, state):
     head = release_notes.head_re(tag)
     heading = next(ln for ln in changelog.splitlines() if head.match(ln))
     status = backlog.statuses(show(repo, backlog.PATH)) if release_notes.parse(tag)[1] is None else None
-    main, _, redo_ids, moved = release_notes.split_redo(body, status)
+    rest, _, und_ids = release_notes.split_undelivered(body)
+    main, _, redo_ids, moved = release_notes.split_redo(rest, status)
     if moved:
         raise Fail(f"{'、'.join(moved)} 在 backlog 是 Redo（驗收未通過），不得列為本版功能："
                    f"請在 ## {tag} 段落把它移到「### {release_notes.REDO_TITLE}」下")
+    undelivered(tag, repo, main)
     body = release_notes.render(tag, body, status)
     tlines = task_lines(main)
     ids = list(tlines)
-    if not ids and not redo_ids:
+    if not ids and not redo_ids and not und_ids:
         raise Fail(f"## {tag} 段落沒有任務行（- <TaskID>: …）")
 
     dpath, dep = find_deploy(state, tag)
@@ -200,7 +216,8 @@ def build(tag, repo, state):
                        f"推進器規則 1g（scripts/py/install_release.py）驗證後換成正式版")
     text = (
         f"【版本更新】{release_notes.title(tag)}（部署 {dhash}，執行檔 {dep.get('version', '?')}，tag {'、'.join(tags)}），任務 {'、'.join(ids) or '無'}"
-        f"{'；' + release_notes.REDO_TITLE + '：' + '、'.join(redo_ids) if redo_ids else ''}。\n"
+        f"{'；' + release_notes.REDO_TITLE + '：' + '、'.join(redo_ids) if redo_ids else ''}"
+        f"{'；' + release_notes.UNDELIVERED_TITLE + '：' + '、'.join(und_ids) if und_ids else ''}。\n"
         f"changelog：\n{heading}\n{body}\n"
         f"使用方式教學：{repo}/docs/usage.md 的 {'；'.join(teach) if teach else '（本版無使用者可見變化，無教學段落）'}。\n"
         f"下載／安裝：{install}；{rollback}"

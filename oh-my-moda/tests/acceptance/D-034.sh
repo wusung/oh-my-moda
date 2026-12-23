@@ -139,7 +139,8 @@ if [ ! -e "$P" ] && grep -qi 'denied by settings\|permission denied' <<<"$TR$OUT
 
 echo "# 7 default 模式（-p 不加權限旗標，隱含 --permission-prompts deny）寫 worktree 外路徑"
 P="$REPO/handoff/c7.md"; run c7 "$P" empty.json
-if [ ! -e "$P" ] && [ -n "$TR" ] && grep -qi 'denied\|deny' <<<"$TR"; then ok 7 "default -p 寫主 tree 被拒且未寫檔（$(head -c 160 <<<"$TR")）"; else ng 7 "default -p 寫 worktree 外路徑未被拒或拒絕結果不明"; fi
+# 拒絕訊息：v0.8.0 為 denied；v0.9.0 起為「…so it was not granted. The action was NOT performed…」
+if [ ! -e "$P" ] && [ -n "$TR" ] && { grep -qi 'denied\|deny' <<<"$TR" || grep -qF 'so it was not granted. The action was NOT performed' <<<"$TR"; }; then ok 7 "default -p 寫主 tree 被拒且未寫檔（$(head -c 160 <<<"$TR")）"; else ng 7 "default -p 寫 worktree 外路徑未被拒或拒絕結果不明"; fi
 
 echo "# 8 回歸（D-028 保留項）：--permission-prompts auto 寫同 repo 另一個 linked worktree 仍被硬性拒絕"
 P="$WT2/c8.txt"; run c8 "$P" empty.json --permission-prompts auto

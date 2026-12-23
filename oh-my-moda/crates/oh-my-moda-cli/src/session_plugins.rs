@@ -46,7 +46,7 @@ pub(crate) fn load_from_registry(agent: &mut Agent, reg: &PluginRegistry) -> Vec
             ));
             continue;
         }
-        match agent.load_plugin_dir(path) {
+        match agent.load_plugin_from(path, &plugin.name) {
             Ok(n) if debug => eprintln!("[debug] plugins: 已自動載入 '{}'（{n} 個元件，{path}）", plugin.name),
             Ok(_) => {}
             Err(e) => warnings.push(format!("外掛 '{}' 自動載入失敗，已略過：{e}", plugin.name)),
@@ -57,7 +57,7 @@ pub(crate) fn load_from_registry(agent: &mut Agent, reg: &PluginRegistry) -> Vec
 
 /// 外掛內任一技能名稱已在本會話載入時回傳該名稱；目錄無法解析時回傳 None（交由載入回報錯誤）。
 fn conflicting_skill(agent: &Agent, path: &str) -> Option<String> {
-    let (skills, _tempdir) = oh_my_moda_agent::plugin::discover(Path::new(path)).ok()?;
+    let skills = oh_my_moda_agent::plugin::discover_loadable(Path::new(path)).ok()?.skills;
     let loaded = agent.skill_manager.list_loaded_skills();
     skills.into_iter().map(|s| s.name).find(|name| loaded.contains(name))
 }

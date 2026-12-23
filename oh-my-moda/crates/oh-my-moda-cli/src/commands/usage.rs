@@ -36,7 +36,7 @@ fn stats_from_history(entries: &[HistoryEntry], model: &str) -> SessionStats {
     let mut stats = SessionStats::default();
     for entry in entries {
         match entry {
-            HistoryEntry::User { text } => {
+            HistoryEntry::User { text } | HistoryEntry::Injected { text } => {
                 stats.total_input_tokens += estimate_tokens(text);
             }
             HistoryEntry::Assistant { usage, text, tool_calls, .. } => {
@@ -100,28 +100,43 @@ fn now_unix() -> u64 {
 /// session 取自 `OMMD_SESSION_ID`，其次為全域 `--session-id`。
 pub(crate) async fn run(args: UsageArgs, session_flag: Option<String>) {
     let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
-    let model = settings.model_name();
+    let session_id = std::env::var("OMMD_SESSION_ID")
+        .ok()
+        .or(session_flag)
+        .and_then(|s| uuid::Uuid::parse_str(s.trim()).ok());
+    let window = args.window.or(args.detail.then(Window::default));
+    print!("{}", report(session_id, &settings.model_name(), window).await);
+}
+
+/// 組成完整輸出：Session、Plan usage，以及 `window` 有值時的 breakdown。
+/// CLI 子命令、互動斜線指令與 `-p "/usage"` 都用這一份。
+pub(crate) async fn report(session_id: Option<uuid::Uuid>, model: &str, window: Option<Window>) -> String {
     let (pricing, warnings) = oh_my_moda_config::model_pricing::load_managed();
     for w in &warnings {
         eprintln!("ommd usage：{w}");
     }
     let store = SessionStore::with_default_dir();
-    let session_id = std::env::var("OMMD_SESSION_ID")
-        .ok()
-        .or(session_flag)
-        .and_then(|s| uuid::Uuid::parse_str(s.trim()).ok());
-    let stats = session_id.as_ref().and_then(|id| session_stats(&store, id, &model));
+    let stats = session_id.as_ref().and_then(|id| session_stats(&store, id, model));
 
     let mut out = build_usage_output(stats.as_ref(), &pricing);
     out.push('\n');
     out.push_str(&plan::section(now_unix()).await);
-    if args.detail || args.window.is_some() {
-        let window = args.window.unwrap_or_default();
+    if let Some(window) = window {
         let att = breakdown::collect_window(&SessionStore::default_dir(), window, std::time::SystemTime::now());
         out.push('\n');
         out.push_str(&breakdown::render(&att, window));
     }
-    print!("{out}");
+    out
+}
+
+/// 解析斜線指令 `/usage`、`/cost`、`/stats`（可接 `d`／`w`）；不是這類指令時回傳 `None`。
+/// 沒有參數或參數無法辨識時用預設視窗（24h）。
+pub(crate) fn parse_slash(input: &str) -> Option<Window> {
+    let mut words = input.split_whitespace();
+    if !matches!(words.next(), Some("/usage" | "/cost" | "/stats")) {
+        return None;
+    }
+    Some(words.next().and_then(|w| breakdown::parse_window(w).ok()).unwrap_or_default())
 }
 
 /// 建構 Session 區塊與 Prompt cache 行（有 stats 時）。

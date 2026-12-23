@@ -106,6 +106,7 @@ pub const SENSITIVE_ENV_VARS: &[&str] = &[
     "OMMD_REMOTE_KEYS",
     "OMD_REMOTE_KEY",
     "OMD_REMOTE_KEYS",
+    crate::trust::TRUST_ENV, // D-113：單次信任只屬於本行程（不是憑證）
 ];
 
 /// 建立目錄並將權限設為 0o700（僅擁有者可存取），避免 session 檔案中

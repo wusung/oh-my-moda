@@ -122,7 +122,7 @@ fn analyze_session(id: &str, entries: &[HistoryEntry]) -> SessionAnalysis {
                     has_tool_calls = true;
                 }
             }
-            HistoryEntry::ToolResult { .. } => {}
+            HistoryEntry::ToolResult { .. } | HistoryEntry::Injected { .. } => {}
         }
     }
     let lower = user_text.to_lowercase();

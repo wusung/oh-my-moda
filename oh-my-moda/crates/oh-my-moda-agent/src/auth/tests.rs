@@ -18,6 +18,11 @@ fn with_envs(pairs: &[(&str, &str)], f: impl FnOnce() -> AuthSource) -> AuthSour
     for v in ENV_VARS {
         let _ = unsafe { std::env::remove_var(v) };
     }
+    // 亦移除舊名後備（ANTHROPIC_AUTH_TOKEN / ANTHROPIC_API_KEY），避免外部
+    // 環境（如本會話的 Claude CLI token）污染假設乾淨 env 的測試。
+    for v in &["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"] {
+        let _ = unsafe { std::env::remove_var(v) };
+    }
     for (k, val) in pairs {
         unsafe { std::env::set_var(k, val) };
     }

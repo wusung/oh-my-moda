@@ -2,11 +2,11 @@ use super::*;
 use crate::mcp::McpConfig;
 use serde_json::json;
 
-fn layer(name: &str, v: Value) -> (String, Value) {
-    (name.to_string(), v)
+fn layer(name: &str, value: Value) -> SettingsLayer {
+    SettingsLayer { layer: name.to_string(), path: format!("/cfg/{name}.json").into(), value }
 }
 
-fn policy(layers: &[(String, Value)]) -> DeniedMcpServers {
+fn policy(layers: &[SettingsLayer]) -> DeniedMcpServers {
     DeniedMcpServers::from_layers(layers).expect("valid deniedMcpServers")
 }
 
@@ -43,8 +43,6 @@ fn url_entry_hides_every_server_at_url() {
 
 #[test]
 fn url_normalization_lowercases_scheme_host_and_strips_trailing_slash() {
-    assert_eq!(normalize_url("HTTPS://Connectors.Example.INVALID/MCP/"), "https://connectors.example.invalid/MCP");
-    assert_eq!(normalize_url("https://User@Host.Example/x"), "https://User@host.example/x");
     let p = policy(&[layer("user", json!({"deniedMcpServers": [{"serverUrl": "HTTPS://CONNECTORS.example.invalid/mcp/"}]}))]);
     assert!(p.is_hidden("a", Some(URL), None));
     assert!(!p.is_hidden("a", Some("https://connectors.example.invalid/MCP"), None), "path 大小寫敏感");
@@ -100,6 +98,7 @@ fn malformed_shapes_are_rejected_with_location() {
         let err = DeniedMcpServers::from_layers(&[layer("project", v.clone())]).unwrap_err();
         let msg = format!("{err:#}");
         assert!(msg.contains("project settings") && msg.contains("deniedMcpServers"), "{v}: {msg}");
+        assert!(msg.contains("/cfg/project.json"), "訊息須含設定檔路徑：{msg}");
     }
     let err = DeniedMcpServers::from_layers(&[layer("managed", json!({"deniedMcpServers": [{"serverName": "ok"}, 1]}))])
         .unwrap_err();
@@ -138,6 +137,7 @@ fn ac115_06_string_elements_are_rejected() {
         let err = DeniedMcpServers::from_layers(&[layer("project", v.clone())]).unwrap_err();
         let msg = format!("{err:#}");
         assert!(msg.contains("project settings") && msg.contains("deniedMcpServers"), "{v}: {msg}");
+        assert!(msg.contains("/cfg/project.json"), "訊息須含設定檔路徑：{msg}");
     }
 }
 
@@ -269,4 +269,30 @@ fn ac115_09_server_url_expands_candidate() {
     assert!(p.is_hidden("a", Some("https://${D094_HOST}/mcp"), None));
     assert!(!p.is_hidden("a", Some("https://${D094_HOST}/other"), None));
     unsafe { std::env::remove_var("D094_HOST") };
+}
+
+/// AC-115-06：列舉可用鍵的訊息都含三個鍵。
+#[test]
+fn ac115_06_key_listing_names_all_three_keys() {
+    for entry in [json!("name:example"), json!({"foo": "x"}), json!({"serverName": "a", "serverUrl": URL}), json!({})] {
+        let err = DeniedMcpServers::from_layers(&[layer("user", json!({"deniedMcpServers": [entry]}))]).unwrap_err();
+        let msg = format!("{err:#}");
+        for key in ["serverName", "serverUrl", "serverCommand", "deniedMcpServers[0]", "/cfg/user.json"] {
+            assert!(msg.contains(key), "缺 {key}：{msg}");
+        }
+    }
+}
+
+/// AC-115-11：serverCommand 與 serverUrl 使用同一個變數來源；專案層不參與。
+#[test]
+fn ac115_11_rule_variables_come_from_managed_and_user_env() {
+    let rules = json!([{"serverCommand": ["${D094_UNSET_DIR}/server"]}, {"serverUrl": "https://${D094_UNSET_DIR}/*"}]);
+    for (name, hidden) in [("managed", true), ("user", true), ("project", false), ("local", false), ("custom", false)] {
+        let p = policy(&[
+            layer(name, json!({"env": {"D094_UNSET_DIR": "tools.test"}})),
+            layer("managed", json!({"deniedMcpServers": rules})),
+        ]);
+        assert_eq!(p.is_hidden("s", None, Some(&["tools.test/server"])), hidden, "command／{name}");
+        assert_eq!(p.is_hidden("u", Some("https://tools.test/api"), None), hidden, "url／{name}");
+    }
 }
