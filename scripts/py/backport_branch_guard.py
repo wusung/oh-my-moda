@@ -16,6 +16,12 @@ backport 分支只由 scripts/backport-register.sh 建立與登記（release.sh 
   合併短旗標（-fb、-qb、-qc、-bNAME）：逐字元解析，建立旗標之後的字元（或下一個字）是分支名。
   變數（2026-12-23 PR #610 review）：同一則指令內先前的 NAME=值（指令前綴、export／declare／typeset／local／readonly 參數）展開 $NAME／${NAME}；
     同名多次設定時每個值都檢查。展開後的建立參數仍含 $（未知變數、${X:-…}、命令替換 $()）且整段含 -backport-v → 視為建立（fail-closed）。
+  第 3 輪 review（2026-12-23）：設定前的 shell 保留字（then／do／else／elif／if／while／until／{／!／time／function 名）略過；
+    NAME+=值 以既有各值串接；無法追蹤的改寫（for／select NAME in、read、mapfile／readarray、printf -v、getopts、declare -n、
+    NAME[i]=、let／eval 等其他指令參數中的 NAME=）把該名稱記為無法展開。含迴圈或函式時重複推算到穩定（仍變動的名稱記為無法展開）；
+    每個 git 指令以整段累積的所有值檢查（先後順序不影響）。
+  xargs／parallel／find -exec 執行的 git（分支名無法靜態得知）：整段含 -backport-v 時，建立旗標後的任何名稱、空名稱、{} 都算建立；
+    另補一個 {} 代表由 stdin 附加的參數。
 輸出：建立 → 一行「BACKPORT-CREATE <子指令> <分支名>」、exit 1；沒有 → exit 0；輸入格式錯誤 → stderr、exit 2（hook fail-closed）。
 """
 import os
@@ -28,9 +34,16 @@ GIT_ARG_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config
 WT_ARG_OPTS = {"--reason"}
 CO_CREATE = {"-b", "-B", "-c", "-C", "--orphan", "--create", "--force-create"}
 CO_ARG_OPTS = {"--conflict", "--pathspec-from-file"}   # -t／--track 的值只能以 = 接（分開寫的下一個字不是它的值）
-ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
+ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(\[[^]]*\])?(\+?)=(.*)$", re.S)
 VAR_RE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 DECL = {"export", "declare", "typeset", "local", "readonly"}
+RESERVED = {"!", "if", "then", "do", "else", "elif", "while", "until", "{", "}", "time", "case", "in", "fi", "done", "esac"}
+REBIND = {"for", "select", "read", "mapfile", "readarray", "getopts"}   # 參數中的名稱被改寫成無法追蹤的值
+LOOPY = {"for", "select", "while", "until", "{", "function"}            # 有迴圈／函式 → 設定順序不可信，重複推算
+XARGS = {"xargs", "parallel", "find"}                                  # git 的參數由 stdin／檔名附加
+PH = "{}"
+MAX_PASSES = 4
 MAX_COMBOS = 64
 BR_SAFE = {"-d", "-D", "--delete", "-l", "--list", "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose",
            "--contains", "--no-contains", "--merged", "--no-merged", "--show-current", "--points-at", "--format", "--sort"}
@@ -111,17 +124,23 @@ def branch(args):
     return [w for w in args if not w.startswith("-")]
 
 
+def unknown(name, strict, via):
+    """strict（整段含 -backport-v）時無法靜態得知的名稱：含 $／`、空字串、{} 佔位，或經 xargs／parallel／find 執行。"""
+    return strict and (via or name == "" or "$" in name or "`" in name or PH in name)
+
+
 def git_creates(words, strict=False):
-    """一個簡單指令的字 → 建立的 backport 分支 (子指令, 名稱)；沒有 → None。strict：名稱含無法展開的 $ 也算。"""
+    """一個簡單指令的字 → 建立的 backport 分支 (子指令, 名稱)；沒有 → None。strict：名稱無法靜態得知也算（見 unknown）。"""
     for i, w in enumerate(words):
         if os.path.basename(w) != "git":
             continue
+        via = any(os.path.basename(x) in XARGS or x in ("-exec", "-execdir") for x in words[:i])
         j = i + 1
         while j < len(words) and words[j].startswith("-"):
             j += 2 if words[j] in GIT_ARG_OPTS else 1
         if j >= len(words):
             continue
-        sub, args = words[j], words[j + 1:]
+        sub, args = words[j], words[j + 1:] + ([PH] if via else [])
         if sub == "worktree":
             names = worktree_add(args[1:]) if args[:1] == ["add"] else []
         elif sub in ("checkout", "switch"):
@@ -132,7 +151,7 @@ def git_creates(words, strict=False):
             names = args
         else:
             names = []
-        hit = next((n for n in names if bp(n) or (strict and "$" in n)), None)
+        hit = next((n or "''" for n in names if bp(n) or unknown(n, strict, via)), None)
         if hit:
             return sub, hit
     return None
@@ -147,18 +166,68 @@ def expand(word, env):
     return [word[:m.start()] + v + t for v in vals for t in expand(word[m.end():], env)][:MAX_COMBOS + 1]
 
 
+def lose(name, env):
+    """名稱被無法追蹤的方式改寫 → 加一個無法展開的值（strict 時含 $ 即擋）。"""
+    env.setdefault(name, [])
+    if "$" + name not in env[name]:
+        env[name].append("$" + name)
+
+
+def set_var(word, env):
+    """NAME=值／NAME+=值／NAME[i]=值 → env（值先以目前 env 展開，每個名稱累積所有值）。"""
+    name, idx, plus, val = ASSIGN_RE.match(word).groups()
+    if idx:
+        return lose(name, env)
+    vals = expand(val, env)
+    if plus:
+        vals = [o + v for o in env.get(name, [""]) for v in vals]
+    env.setdefault(name, [])
+    env[name] += [v for v in vals if v not in env[name]]
+    if len(env[name]) > MAX_COMBOS:   # 值太多 → 當成無法展開（strict 時擋）
+        env[name] = ["$" + name]
+
+
 def assign(words, env):
-    """指令前綴的 NAME=值，與 export／declare… 的 NAME=值參數 → env（值先以目前 env 展開，每個名稱累積所有值）。"""
+    """一個簡單指令的變數設定 → env。略過開頭保留字；前綴 NAME=值、export／declare… 參數追蹤；無法追蹤的改寫記為無法展開。"""
     i = 0
+    while i < len(words) and (words[i] in RESERVED or words[i] == "function"):
+        i += 2 if words[i] == "function" else 1
     while i < len(words) and ASSIGN_RE.match(words[i]):
+        set_var(words[i], env)
         i += 1
-    decl = [w for w in words[i + 1:] if ASSIGN_RE.match(w)] if i < len(words) and words[i] in DECL else []
-    for w in words[:i] + decl:
-        name, val = ASSIGN_RE.match(w).groups()
-        env.setdefault(name, [])
-        env[name] += [v for v in expand(val, env) if v not in env[name]]
-        if len(env[name]) > MAX_COMBOS:   # 值太多 → 當成無法展開（strict 時擋）
-            env[name] = ["$" + name]
+    if i >= len(words):
+        return
+    head, rest = os.path.basename(words[i]), words[i + 1:]
+    nameref = head in DECL and any(w.startswith("-") and "n" in w for w in rest)
+    for k, w in enumerate(rest):
+        m = ASSIGN_RE.match(w)
+        if m and head in DECL and not nameref:
+            set_var(w, env)
+        elif m:
+            lose(m.group(1), env)
+        elif head in REBIND and IDENT_RE.match(w) or nameref and IDENT_RE.match(w):
+            lose(w, env)
+        elif head == "printf" and w.startswith("-v"):
+            target = w[2:] or (rest[k + 1] if k + 1 < len(rest) else "")
+            if IDENT_RE.match(target):
+                lose(target, env)
+
+
+def build_env(cmds):
+    """所有簡單指令的設定 → env。含迴圈／函式時重複推算到穩定；仍變動的名稱記為無法展開。"""
+    env = {}
+    loopy = any(c[:1] and c[0] in LOOPY for c in cmds)
+    for _ in range(MAX_PASSES if loopy else 1):
+        before = {k: list(v) for k, v in env.items()}
+        for c in cmds:
+            assign(c, env)
+        if env == before:
+            return env
+    if loopy:
+        for k in env:
+            if env[k] != before.get(k):
+                lose(k, env)
+    return env
 
 
 def combos(words, env):
@@ -174,7 +243,7 @@ def combos(words, env):
 def main():
     text = sys.stdin.read()
     strict = "-backport-v" in text
-    env = {}
+    cmds = []
     for line in text.split("\n"):
         if not line:
             continue
@@ -182,7 +251,9 @@ def main():
         if len(f) < 3:
             print(f"backport_branch_guard：無法解析 hook_lex 簡單指令（欄位 {len(f)}）", file=sys.stderr)
             return 2
-        words = [w for w in f[2].split("\x1f") if w != ""]
+        cmds.append([w for w in f[2].split("\x1f") if w != ""])
+    env = build_env(cmds)   # 每個 git 指令以整段累積的所有值檢查（迴圈、函式的先後順序不影響）
+    for words in cmds:
         cand = combos(words, env)
         if cand is None and strict:
             print("BACKPORT-CREATE ? 變數展開組合過多")
@@ -191,7 +262,6 @@ def main():
         if hit:
             print(f"BACKPORT-CREATE {hit[0]} {hit[1]}")
             return 1
-        assign(words, env)
     return 0
 
 

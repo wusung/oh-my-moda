@@ -72,5 +72,27 @@ class ReviewFix(unittest.TestCase):
             self.assertEqual(guard(cmd), 0, cmd)
 
 
+class ReviewFix3(unittest.TestCase):
+    """PR #610 第 3 輪 review：保留字後的設定、+=、無法追蹤的改寫、xargs／parallel 提供的分支名都不得漏擋。"""
+
+    def test_blocked(self):
+        for cmd in (f'BR=""; for t in ZT-1; do BR=$t-backport-v1.2.3; git worktree add -b "$BR" /w/x main; done',
+                    f'BR=ZT-1-swe-5; if true; then BR={BP}; fi; git checkout -b "$BR"', 'BR=ZT-1; BR+=-backport-v1.2.3; git checkout -b "$BR"',
+                    f"echo {BP} | xargs git checkout -b", f"echo {BP} | xargs -I{{}} git worktree add -b {{}} /w/x main",
+                    f"echo {BP} | xargs -I % git checkout -b %", f"echo {BP} | parallel git switch -c {{}}", f"echo {BP} | xargs git branch",
+                    f"echo {BP} | xargs git worktree add /w/x", f'BR=ZT-1-swe-5; read BR <<< {BP}; git checkout -b "$BR"',
+                    f'BR=ZT-1-swe-5; printf -v BR %s {BP}; git checkout -b "$BR"', f'BR=x; while read -r BR; do git checkout -b "$BR"; done <<< {BP}',
+                    f'BR=x; {{ BR={BP}; }}; git checkout -b "$BR"', f'for i in 1 2; do git checkout -b "$BR"; BR={BP}; done',
+                    f'f() {{ git checkout -b "$BR"; }}; BR={BP}; f', f'BR=x; eval BR={BP}; git checkout -b "$BR"',
+                    f'BR=x; BR[0]={BP}; git checkout -b "$BR"', f'BR=x; mapfile -t BR <<< {BP}; git checkout -b "$BR"'):
+            self.assertEqual(guard(cmd), 1, cmd)
+
+    def test_allowed(self):
+        for cmd in (f"git branch --list '*-backport-v1*' | xargs git branch -D", f"echo {BP} | xargs git merge --no-edit",
+                    f"echo {BP} | xargs git worktree add --detach /w/x", 'BR=ZT-1; BR+=-swe-5; git checkout -b "$BR"',
+                    "echo ZT-1-swe-5 | xargs git checkout -b", f'if true; then BR={BP}; fi; git merge --no-edit "$BR"'):
+            self.assertEqual(guard(cmd), 0, cmd)
+
+
 if __name__ == "__main__":
     unittest.main()
