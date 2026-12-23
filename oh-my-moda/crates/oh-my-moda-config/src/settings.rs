@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 mod bash_output; pub(crate) mod broken_files; pub mod classifier_model;
 mod context;
 mod hook_command;
-mod hook_on_failure; mod hook_types; mod http_hook;
+pub mod hook_events; mod hook_on_failure; pub mod hook_policy; mod hook_types; mod http_hook;
 pub mod layer_merge;
 mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub use model_access::{EndpointBlocked, ModelAccess};
@@ -24,7 +24,7 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use bash_output::BashOutputMaxChars; pub use context::ContextSettings;
-pub use hook_command::{HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
+pub use hook_command::{HookArgs, HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use skills::{listing_budget_from_env, SkillListingSettings, SkillOverride, SkillOverrides, SkillsSettings};
@@ -117,6 +117,7 @@ pub struct Settings {
     /// `skillOverrides`：個別技能對模型的可見與可呼叫程度（REQ-291）。
     #[serde(default, rename = "skillOverrides")]
     pub skill_overrides: SkillOverrides,
+    #[serde(skip)] pub hook_switches: hook_policy::HookSwitches, #[serde(skip)] pub hook_policy: hook_policy::HookPolicy, // D-177：單層的兩個鍵；合併後的結果
     #[serde(skip)] pub skill_listing: SkillListingSettings, #[serde(skip)] pub http_hooks: HttpHookLimits, // REQ-291：技能清單的長度上限；REQ-305：HTTP hook 白名單
     /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
     #[serde(default, rename = "pluginRedirects")]
@@ -203,7 +204,7 @@ impl Default for Settings {
             model: ModelSettings::default(),
             permissions: PermissionsSettings::default(),
             keybindings: KeybindingsSettings::default(),
-            hooks: HooksSettings::default(),
+            hooks: HooksSettings::default(), hook_switches: Default::default(), hook_policy: Default::default(),
             skills: SkillsSettings::default(),
             skill_overrides: SkillOverrides::new(),
             skill_listing: SkillListingSettings::default(), http_hooks: HttpHookLimits::default(),
@@ -614,7 +615,7 @@ impl Settings {
     /// 載入流程本體；managed 檔由參數傳入，測試可注入系統檔路徑。
     fn load_layers(managed_file: Option<(String, PathBuf)>, safe_mode: bool) -> SettingsReport {
         let mut warnings = Vec::new();
-        let mut sources: Vec<SettingsSource> = Vec::new();
+        let (mut sources, mut hook_layers) = (Vec::<SettingsSource>::new(), hook_policy::HookLayers::default());
         let mut fail_closed = false;
         let mut fail_closed_source: Option<String> = None;
         let note_failure = |label: &str, source: &str, warnings: &mut Vec<String>| {
@@ -622,7 +623,6 @@ impl Settings {
                 "{label}（fail-closed）：{source}；settings 權限規則可能包含未知的 deny，權限相關呼叫將被拒絕"
             ));
         };
-
         // 1. Managed settings (read-only layer, managed precedence for rules).
         let mut managed: Option<(String, PathBuf, Settings, FallbackParse)> = None;
         if let Some((layer, path)) = managed_file.clone() {
@@ -641,6 +641,7 @@ impl Settings {
                         fail_closed_source = Some(path.display().to_string());
                     }
                     sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
+                    hook_layers.add(&layer, &path, &parsed.settings);
                     managed = Some((layer, path, parsed.settings, parsed.fallback));
                 }
                 Err(e) => {
@@ -656,14 +657,15 @@ impl Settings {
         }
 
         // 2-5. 非 managed 層逐鍵深合併（D-096）。
-        let (file_layer, file_fail) = layer_merge::load_file_layers(safe_mode, &mut warnings, &mut sources);
+        let (mut file_layer, file_fail) = layer_merge::load_file_layers(safe_mode, &mut warnings, &mut sources, &mut hook_layers);
         if let Some(src) = file_fail {
             fail_closed = true;
             fail_closed_source.get_or_insert(src);
         }
         let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layer, &mut warnings); // REQ-173：merge 取走各層前評估
+        let hook_policy = hook_layers.apply(&mut managed, &mut file_layer, &mut warnings); // D-177：合併前套用
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
-        settings.permissions_fail_closed = fail_closed;
+        (settings.permissions_fail_closed, settings.hook_policy) = (fail_closed, hook_policy);
         settings.fail_closed_source = fail_closed_source;
         settings.classifier_model = classifier_model::load(managed_file);
         permission_gate::apply_gates_to_settings(&mut settings, bypass_gate, auto_gate, &mut warnings);
@@ -677,8 +679,7 @@ impl Settings {
             }
         }
         warnings.extend(policy_warnings);
-        warnings.extend(hook_command::timeout_warnings(&settings.hooks));
-
+        warnings.extend(hook_command::field_warnings(&settings.hooks));
         SettingsReport { settings, issues, warnings, sources }
     }
 
@@ -722,15 +723,14 @@ impl Settings {
         let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
-        let fail_closed = failures
-            .iter()
-            .any(|f| f.starts_with("permissions：") || f.starts_with("sandbox："));
+        let fail_closed_source = hook_policy::fail_closed_source(&failures, path);
+        let fail_closed = fail_closed_source.is_some();
 
         let settings = Settings {
             model,
             permissions,
             keybindings,
-            hooks,
+            hooks, hook_switches: hook_policy::HookSwitches::parse(&obj),
             skills,
             skill_overrides,
             skill_listing: SkillListingSettings::parse(&obj, &mut failures), http_hooks: HttpHookLimits::parse(&obj, &mut failures),
@@ -744,7 +744,7 @@ impl Settings {
             vim,
             statusline: section!("statusLine", statusline::StatusLineSettings), // REQ-076 / SA-096
             permissions_fail_closed: fail_closed,
-            fail_closed_source: fail_closed.then(|| path.display().to_string()),
+            fail_closed_source,
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
             disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,
@@ -759,7 +759,6 @@ impl Settings {
         };
         ParsedSettings { settings, failures, fail_closed, fallback }
     }
-
     /// Fallback chain: `model.name` in settings → `OMMD_MODEL` (env, then
     /// `~/.claude/settings.json` `env`; legacy `ANTHROPIC_MODEL` honored with a warning) → 未設定。
     /// D-064：未設定時 [`Settings::resolved_model`] 回傳 `None`，本函式回傳空字串（不寫死預設名）。

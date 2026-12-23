@@ -97,6 +97,8 @@ sa_rule5() {
 # 未命名 ommd 的 "❯ " 與它無法區分；swe-ommd 由 start／ensure／reload 一律以 --name 啟動，不會出現（2026-12-22 SA-210 追加）。
 # v0.10.0-rc.3 起固定底部區（模式列在最後一列，工作中也一直顯示 "[名稱] ❯"）：判讀交 scripts/py/ommd_screen.py（用未刪空白列的原始畫面），
 # 印 legacy（不是固定底部區）才走下方舊版判斷（2026-12-23 SA-210-ommd-status-fixedbar）。
+# 窄畫面截斷的模式列（SA-210-ommd-screen-narrow）、名稱在上分隔線而輸入列只剩 "❯"（D-195）、排隊區（D-198）、新模式列文字（D-216）
+# 都由 ommd_screen.py 判讀；下方舊版 re／case 只處理 v0.10.0-rc.3 之前的畫面，不需認這些新樣式（2026-12-23）。
 label_of_pane() { local t; t=$(command herdr pane list --workspace $WS 2>/dev/null | jq -r --arg p "$1" '.result.panes[]|select(.pane_id==$p)|.tab_id'); command herdr tab list --workspace $WS 2>/dev/null | jq -r --arg t "$t" '.result.tabs[]|select(.tab_id==$t)|.label'; }
 is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 tab 的 moda 監控 pane 照常走 agent 介面）
   local l; l=$(label_of_pane "$1"); [ -n "$l" ] && [ -f "$COORD/.ommd-tab-$l" ] || return 1
@@ -215,13 +217,14 @@ last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-m
 #   非出版部署（手動、無 rc tag）或 main 上沒有該任務的批次合併 → 退回「最新程式碼 commit 是部署 commit 的祖先」
 #   兩者不成立 → 再以 scripts/py/deploy_contains.py --strict 認 release 線 cherry-pick（短 sha、附註）與 backport 登記
 #   （2026-12-20 PUMP-deployed-check-backport：OMMD-UTF8-ERROR 由 D-062 backport 58304c259 帶入，done-audit ⑥ 誤判未部署）
+#   deploy_contains.py 帶 --any-slot：主執行檔不含時再查各並行槽 lines/*/deployed.json，任一槽含即算已部署（DEPLOYED-PRECHECK-side-slot 2026-12-23）
 is_deployed() { local d l sv r
   d=$(jq -r .hash "$STAMP" 2>/dev/null); sv=$(jq -r '.semver // ""' "$STAMP" 2>/dev/null)
   if [[ $sv =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$sv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$d^{commit}" 2>/dev/null)" ]; then
     ( declare -F task_in_tag >/dev/null || . "$ROOT/scripts/lib-release.sh"; task_in_tag "$1" "v$sv" all ); r=$?   # 子 shell：不把 lib-release 的變數帶進呼叫端
-    [ "$r" = 1 ] && { python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --strict "$1" >/dev/null; return; }; [ "$r" = 2 ] || return "$r"; fi
+    [ "$r" = 1 ] && { python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --any-slot --strict "$1" >/dev/null; return; }; [ "$r" = 2 ] || return "$r"; fi
   l=$(last_code_commit "$1")
-  [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null || python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --strict "$1" >/dev/null; }
+  [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null || python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --any-slot --strict "$1" >/dev/null; }
 # 驗收是否仍有效：main 上有驗收檔且未過期。過期＝驗收後有標題帶 ID 的 crates commit，或有該任務 swe 分支（<ID>-swe-…）的 PR 合併比最後一輪 qa 實測新（2026-12-18：rc.3 約 26 項以修正前的 FAIL 標 Redo），或實測部署不含、目前部署含該任務程式 commit（2026-12-20 SA-113）；規則見 scripts/py/acc_stale.py 檔頭
 acc_stale() { python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" "$1" >/dev/null; }   # bash-ok: 既有函式本體改為一行呼叫 scripts/py/acc_stale.py（函式定義行必觸發 function 類別）
 accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }
@@ -230,7 +233,7 @@ acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d
   | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
-  # 實作與階段（start／dev／decide／handoff／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
+  # 實作與階段（start／dev／decide／handoff／seal／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
   python3 -I "$ROOT/scripts/py/swe_facts.py" --root "$ROOT" "$@"   # swe_facts <label> [pane cwd…]：label 推不出任務時以 pane cwd 所在 worktree 退路（2026-12-12）
 }
 
@@ -255,7 +258,7 @@ merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 main �
   if [ -n "$wt" ]; then
     # 分支若已是 main 祖先（0 commits ahead），合併為 no-op：即使 worktree 因驗收保留也視為 done
     # 2026-12-06 起 test 在合入 main 後才跑：沒過的任務分支已在 main（0 commits ahead），先看 verify-fail
-    if [ -f "$vf" ] && [ "$(stat -c %Y "$vf")" -gt "$t" ]; then printf 'fail\t%s\t批次驗證 FAIL（%s）；推進器交 dev-N 在同一分支修（原 swe 還開著就由它修，否則 swe-fix-start.sh 開新 dev-N），修完在該 worktree 內以 task_pr.py open 重推\n' "$id" "$vf"
+    if [ -f "$vf" ] && { [ "$(stat -c %Y "$vf")" -gt "$t" ] || python3 -I "$ROOT/scripts/py/merge_record.py" --root "$ROOT" refail "$mr" >/dev/null; }; then printf 'fail\t%s\t批次驗證 FAIL（%s）；推進器交 dev-N 在同一分支修（原 swe 還開著就由它修，否則 swe-fix-start.sh 開新 dev-N），修完在該 worktree 內以 task_pr.py open 重推\n' "$id" "$vf"
     elif [ "$(git -C "$wt" rev-list --count main..HEAD 2>/dev/null || echo 1)" = "0" ]; then
       printf 'done\t%s\t分支已完全合入 main（worktree 保留中，等 main 上的 test／驗收或清理）\n' "$id"
     else printf 'pending\t%s\t待批次驗證（%s）\n' "$id" "$wt"; fi

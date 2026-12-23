@@ -55,3 +55,5 @@
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #648 931d31fcacb623908749c29895c1abc91734d459（pr_merge.py）

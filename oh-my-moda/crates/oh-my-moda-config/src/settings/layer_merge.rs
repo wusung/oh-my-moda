@@ -6,6 +6,7 @@
 //! 陣列串接去重（`fallbackModel` 例外：整體取代，REQ-174 FR-174-04）。
 //! managed 層不在此合併，由 `merge_and_validate` 依既有規則處理。
 use super::broken_files::{read_layer_file, LayerFile};
+use super::hook_policy::HookLayers;
 use super::{FallbackParse, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
 use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
@@ -106,7 +107,6 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         bash_output_max_chars: "bashOutputMaxChars",
         checkpoint: "checkpoint",
         context: "context",
-        hooks: "hooks",
         keybindings: "keybindings",
         output_style: "outputStyle",
         providers: "providers",
@@ -120,6 +120,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     if managed.layer_keys.has("providers") || managed.providers != def.providers {
         base.model_origins.provider_key = managed.model_origins.provider_key.clone();
     }
+    base.hooks = super::hook_policy::merge(&base.hooks, &managed.hooks); // D-177
     overlay_model(&mut base, managed);
     overlay_permissions(&mut base.permissions, managed);
     base.skill_overrides.extend(managed.skill_overrides.clone());
@@ -262,7 +263,7 @@ pub(super) fn read_obj(path: &Path) -> Result<Map<String, Value>> {
 }
 
 /// 讀取並分段解析 managed 設定檔；`model` 物件可省略欄位，缺的補空字串（＝未設）。
-/// 棄用鍵名的警告寫入 `warnings`。
+/// 棄用鍵名的警告寫入 `warnings`；hook 的警告由 `HookLayers::apply` 產生。
 /// 只放寬 managed：file 層若也可省略，專案檔只寫 endpoint 就會與使用者層的 api_key 深合併，造成金鑰外送。
 pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<String>) -> Result<ParsedSettings> {
     const FIELDS: [&str; 3] = ["name", "endpoint", "api_key"];
@@ -279,10 +280,9 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
         }
     }
     let origin = Origin { layer: "managed".to_string(), path: path.to_path_buf(), project: false };
-    let mut parsed = Settings::from_obj(obj.clone(), path);
+    let mut parsed = super::hook_policy::parse_managed(obj.clone(), path); // D-177
     strip_failed(&mut obj, &parsed.failures);
     parsed.settings.model_origins.record(&obj, &origin);
-    warnings.extend(super::hook_types::unsupported_warnings(path, &parsed.settings.hooks)); // SA-341
     Ok(parsed)
 }
 
@@ -295,19 +295,23 @@ pub(super) fn load_file_layers(
     safe_mode: bool,
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
+    hook_layers: &mut HookLayers,
 ) -> (Option<FileLayer>, Option<String>) {
     let project_allow = crate::trust::project_allow_applies();
-    merge_candidates(super::candidate_settings_paths(), safe_mode, project_allow, warnings, sources)
+    merge_candidates(super::candidate_settings_paths(), safe_mode, project_allow, warnings, sources, hook_layers)
 }
 
-/// 一般模式、資料夾確切受信任時的 [`merge_candidates`]。
+/// 一般模式、資料夾確切受信任、沒有 managed 時的 [`merge_candidates`]，並套用 hook 政策。
 #[cfg(test)]
 pub(super) fn merge_paths(
     candidates: Vec<(String, PathBuf)>,
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
 ) -> (Option<FileLayer>, Option<String>) {
-    merge_candidates(candidates, false, true, warnings, sources)
+    let mut hook_layers = HookLayers::default();
+    let (mut layer, fail) = merge_candidates(candidates, false, true, warnings, sources, &mut hook_layers);
+    hook_layers.apply(&mut None, &mut layer, warnings);
+    (layer, fail)
 }
 
 /// 依候選清單（高→低，同 `candidate_settings_paths`）載入並深合併；不存在的路徑略過。
@@ -318,6 +322,7 @@ fn merge_candidates(
     project_allow: bool,
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
+    hook_layers: &mut HookLayers,
 ) -> (Option<FileLayer>, Option<String>) {
     let mut merged = Map::new();
     let mut top: Option<(String, PathBuf)> = None;
@@ -365,13 +370,14 @@ fn merge_candidates(
                 f
             ));
         }
-        warnings.extend(super::hook_types::unsupported_warnings(&path, &parsed.settings.hooks)); // SA-341
+        hook_layers.add(&layer, &path, &parsed.settings); // D-177
         if parsed.fail_closed {
-            fail_src = Some(path.display().to_string());
+            fail_src = parsed.settings.fail_closed_source.clone();
         }
         let mut obj = obj;
         super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
+        super::http_hook::drop_null_limits(&mut obj); // D-203
         origins.record(&obj, &Origin {
             layer: layer.clone(),
             path: origins.workspace.join(&path),

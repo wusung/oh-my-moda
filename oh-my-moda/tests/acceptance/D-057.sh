@@ -4,6 +4,7 @@
 # 127.0.0.1 stub：主迴圈第一輪回 tool_use（bash `echo hello` 或 write <proj>/<檔>；工具名／參數名取自請求的 tools），
 #   收到 tool_result 後回 D057-DONE；分類器請求（提示含 "You are a permission classifier"；D-070 起拒絕訊息也有 "permission classifier"，不能只比對該詞）一律回 "deny" 並計數。
 # 金鑰隨機；HOME＝沙盒假 HOME；OMMD_MODEL＝stub 清單內的 id（D-064 起未設模型不送請求）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-207（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-205-remote-development.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 重驗註記：舊腳本以 --cloud / REQ-103-* 執行，與本 REQ（遠端開發：SSH／Docker／檔案同步／埠轉發）不符；此輪以 REQ-205 AC-205-01…05 為準。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

@@ -62,6 +62,7 @@ pub fn warn_legacy_env_once() {
             "warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；\
              請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）"
         );
+        crate::terminal_output::note();
     }
 }
 
@@ -72,6 +73,7 @@ pub fn warn_claude_settings_once() {
             "warning: 已從 ~/.claude/settings.json 讀取後備設定；\
              請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）"
         );
+        crate::terminal_output::note();
     }
 }
 

@@ -4,6 +4,7 @@ use crate::timeouts::McpTimeouts;
 use anyhow::{bail, Result};
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_expand::without_defaults;
+use oh_my_moda_config::mcp_transport::McpTransport;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -36,13 +37,15 @@ impl McpClient {
         timeouts: McpTimeouts,
         sink: Option<McpEventSink>,
     ) -> Result<Self> {
-        if server.entry().command.is_none() {
-            if let Some(url) = &server.entry().url {
-                bail!(
-                    "MCP server '{}' is configured with url '{}': HTTP MCP transport not yet supported (only stdio 'command' servers work in this build)",
-                    name,
-                    without_defaults(url)
-                );
+        match server.expanded().transport() {
+            McpTransport::Stdio => {}
+            McpTransport::Http | McpTransport::Sse => bail!(
+                "MCP server '{}' is configured with url '{}': HTTP MCP transport not yet supported (only stdio 'command' servers work in this build)",
+                name,
+                without_defaults(server.entry().url.as_deref().unwrap_or_default())
+            ),
+            kind @ McpTransport::Unsupported(_) => {
+                bail!("MCP server '{name}' has unsupported type '{kind}' (expected stdio, http or sse); it was not started")
             }
         }
         let events = sink.is_some();
@@ -67,6 +70,11 @@ impl McpClient {
     /// The server's `initialize` result (protocolVersion, capabilities, serverInfo).
     pub fn initialize_result(&self) -> &Value {
         &self.initialize_result
+    }
+
+    /// How to use the server, from its `initialize` result. Untrusted text.
+    pub fn instructions(&self) -> Option<&str> {
+        self.initialize_result["instructions"].as_str()
     }
 
     /// Whether the server process has exited.

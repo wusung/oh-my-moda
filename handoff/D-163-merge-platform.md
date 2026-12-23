@@ -2,23 +2,28 @@
 **PR:** #661 https://github.com/wusung/oh-my-moda/pull/661
 **分支：** D-163-swe-20262273
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-163-swe-20262273
-**Head：** 238c69f0ee48ba763976010768fd4dba6e65bb37
+**Head：** f61659965ab777b5dfc9c014c3813d0d9041a3eb
 **標題：** D-163: 工具等待使用者輸入時暫停轉圈動畫
-**開立：** task_pr.py 2026-12-23 06:14:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 20:08:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 問題
-工具執行期間的轉圈動畫每 100 ms 清掉游標所在行。工具等待使用者輸入時，提示行與輸入中的文字會被蓋掉，例如 ExitPlanMode 選 `keep-planning` 後看不到 `Tell the model what to change`。
+工具執行中等待使用者輸入時（例：ExitPlanMode 選 `keep-planning`），轉圈動畫每 100 ms 清掉游標所在行，提示與輸入中的文字都看不到。
 
-## 做法
-- 新增 `oh_my_moda_ui::progress_line`：動畫的「檢查提示＋輸出」與提示的「宣告等待＋清掉動畫」用同一個鎖，沒有競態。鎖不跨等待輸入，也不跨 `await`。
-- 動畫停止或被中斷時，只清掉自己畫出的那一行。
-- 提示結束 100 ms 後動畫恢復；秒數照舊包含等待時間。
-- 所有工具內的詢問都經過同一個 `Prompt`，個別工具不需修改。
+**做法**
+- 新模組 `oh-my-moda-ui/src/progress_line.rs`：動畫的「檢查提示＋輸出」與提示的「宣告等待＋清掉動畫」用同一個鎖，鎖不跨等待輸入、不跨 `await`。
+- 動畫停止或被中斷時同步清除，且只清自己畫出的那一行。回答後動畫恢復。
 
-## 測試
-- 新增 `d163_prompt_spinner`（tmux 還原畫面後判定，固定底部區與逐行輸出各跑一次）：修正前 5 項失敗，修正後 7 項通過。沒有 tmux 的環境會略過。
-- `cargo check --workspace --tests` 通過；`cargo test --workspace` 2341 passed、1 failed。失敗的是已知偶發 `second_sigint_ends_process_and_kills_interrupt_hook`，單獨重跑 3 次都通過。
-- `module_lint` 通過。
+**本輪更新**
+- 併入 main（含 #693、D-195），沒有衝突，產品程式碼未另外修改。
+- `d163_prompt_spinner` 啟動 `ommd` 時設定 `OMMD_TRUST_WORKSPACE=1`，`OMMD_TMPDIR` 指到測試的暫存目錄。
+
+**驗證（本機，有 tmux，沒有略過）**
+- `d163_prompt_spinner` 7 passed、`d195_name_on_divider` 10 passed、`sa210_fixed_bar` 16 passed。
+- `cargo check --workspace --tests` 通過；`module_lint.py` OK。
+- 併入 main 後的完整測試由 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+（lead 2026-12-23 20:10：補修完成，已移除暫緩行。）
+
+**已合入：** PR #661 1da6fadc7fdaa5c883b1f52ae6a2fa22194bdc6f（pr_merge.py）

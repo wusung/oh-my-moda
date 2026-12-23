@@ -20,6 +20,7 @@ pub(crate) use entry_edit::{add_entries, remove_entry, remove_old_user_entry};
 pub struct McpServerConfig {
     /// 傳輸方式：stdio|sse|http|websocket。寫入欄位名為 `type`（與 Claude Code 相同）；
     /// 讀取時 `type` 優先，沒有才讀舊版 `transport`（見 `config/compat.rs`，D-053）。
+    /// 這是設定原文，可能為空；實際類型用 `raw().transport()`（D-207）。
     #[serde(default, rename = "type")]
     pub transport: String,
     /// stdio 命令
@@ -62,6 +63,7 @@ impl McpServerConfig {
     /// 設定原文，供展開與核准畫面使用。
     pub(crate) fn raw(&self) -> RawServer<'_> {
         RawServer {
+            kind: &self.transport,
             command: self.command.as_deref(),
             args: &self.args,
             env: &self.env,

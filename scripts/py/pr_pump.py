@@ -71,6 +71,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 import main_broken  # noqa: E402  triage 單格式共用（MAIN-CI-fail-<sha>-triage.md）
+import review_prio  # noqa: E402  審查佇列優先級：擋出版先審（2026-12-23）
 import review_stuck  # noqa: E402  規則 10c：review tab blocked／逾時回收（2026-12-18）
 
 RE_WAIT = re.compile(r"^PR WAIT #([0-9]+) \S+ ([0-9a-f]{40})$")
@@ -249,7 +250,8 @@ def swe_pane(ctx, br, tabs, panes):
 
 
 def conflict_return(ctx, br, n, h, wt, rid):
-    """沒有 swe tab 負責 → 在 <ID>-verify-fail.md 追加衝突退回段（同一 head 一次）；推進器規則 10 依 verify-fail 以 swe-fix-start.sh 開 swe。"""
+    """沒有 swe tab 負責 → 在 <ID>-verify-fail.md 追加衝突退回段（同一 head 一次）；推進器規則 10 依 verify-fail 以 swe-fix-start.sh 開 swe。
+    寫單（含輪數上限的 lead 單）前以 pr_live 重查 GitHub：head 已變或已可合併 → 不寫（2026-12-22 #603）。"""
     vf = L.verify_fail_of(ctx, br)
     mark = f"PR #{n} 與 main 衝突（head {h}）"
     try:
@@ -258,6 +260,15 @@ def conflict_return(ctx, br, n, h, wt, rid):
         old = None
     if old is not None and mark in old:
         return
+    ok = ctx.pump_dir / f"conflict-live-{n}-{h[:12]}"   # 此 head 已重查確認過衝突（輪數上限停下時每輪仍會走到這裡，不重複查 gh）
+    live = (h, "CONFLICTING") if ok.exists() else pr_live(n)   # 結果檔可能是同一輪稍早、甚至上一輪的（2026-12-22 #603 重推 6367aa747 已可合併，仍對舊 head ae3fbfa95 寫退回單）
+    if live[0] != h or live[1] == "MERGEABLE":
+        seen = ctx.pump_dir / f"conflict-skip-{n}-{h[:12]}-{live[0][:12] or 'none'}-{live[1] or 'none'}"
+        if not seen.exists():   # 同一情況只記一次 log（scan 每輪都會走到，直到 worker 更新結果檔）
+            seen.touch()
+            ctx.log("pump", f"{br} PR #{n} 衝突退回單不寫：重查 GitHub head {(live[0] or '查不到')[:12]}、mergeable {live[1] or '查不到'}（結果檔 head {h[:12]}）")
+        return
+    ok.touch()
     if old is not None and L.round_limit(ctx, vf, n, h, "與 main 衝突", br):
         return
     block = "\n".join([
@@ -269,6 +280,16 @@ def conflict_return(ctx, br, n, h, wt, rid):
         with open(vf, "a", encoding="utf-8") as f:
             f.write(f"\n## 重驗：{mark}\n" + block)
     ctx.log("pump", f"{br} PR #{n} 與 main 衝突、沒有 swe tab → 衝突退回單 {vf}（規則 10 以 swe-fix-start.sh 開 swe）")
+
+
+def pr_live(n):
+    """寫衝突退回單前重查（lead 2026-12-22 23:44）：GitHub 上 PR #n 目前的 (headRefOid, mergeable)；查不到 → ("", "")。
+    head 已變、mergeable＝MERGEABLE 或查不到 → 本輪不寫（下一輪重查）；head 相同且 CONFLICTING／UNKNOWN → 照寫
+    （UNKNOWN 時 pr_merge.py 已以本機 merge-tree 判定衝突，2026-12-14 #129）。"""
+    j = L.run_json(["gh", "pr", "view", str(n), "--json", "headRefOid,mergeable"], timeout=60)
+    if not isinstance(j, dict):
+        return "", ""
+    return str(j.get("headRefOid") or ""), str(j.get("mergeable") or "")
 
 
 def worker(ctx, pending, now=None):
@@ -313,9 +334,10 @@ def worker(ctx, pending, now=None):
         if n not in old or old[n][3] != chk:
             ctx.log("pump", f"pr/* PR #{n}（{br}）狀態：{chk[:300]}")
         rows.append((n, br, h, chk.replace("\t", " "), act.replace("\t", " ")))
-    # 單一 review tab：等最久的先審（2026-12-14：原依 PR 編號，被退回重推的舊編號 task PR 每輪插隊，#112～#115 等 2 小時）
+    # 單一 review tab：擋出版的先審，同級等最久的先審（2026-12-14：原依 PR 編號，被退回重推的舊編號 task PR 每輪插隊，#112～#115 等 2 小時；
+    # 2026-12-23 #615 擋出版卻排在 10 張一般 PR 之後 → review_prio.order）
     if waiting and not (pending or L.review_running(ctx)):
-        for _, _, n, br, h in sorted(waiting):
+        for _, _, n, br, h in review_prio.order(ctx, waiting, now):
             rtry = ctx.pump_dir / f"review-try-{n}-{h[:12]}"
             if review_stuck.gated(ctx, n, h):   # 同一 head 卡住被回收 2 次 → 已交 coordinator，不佔 review 佇列
                 continue

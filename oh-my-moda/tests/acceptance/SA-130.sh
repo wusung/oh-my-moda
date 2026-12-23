@@ -4,6 +4,7 @@
 # 實作以 SA-121 的 Task ID 合入（PR #388，merge f104681ce）；依 REQ-121 AC-121-01～06 驗收。
 # install 命令宣告位置：外掛 SKILL.md frontmatter `install` 欄位（commit 53f557b49）；逾時固定 30 秒（install.rs INSTALL_COMMAND_TIMEOUT_SECS）。
 # stdout 與 stderr 分開收：jq 只解析 stdout（--json 消費者實際讀到的內容）。約 45 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

@@ -277,11 +277,16 @@ fn g_no_browser_only_prints_url() {
 
     ommd(&e, &["mcp", "login", "oa"]).env("PATH", &path).write_stdin("").assert().failure();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while !marker.exists() && std::time::Instant::now() < deadline {
+    // shell 的 `>` 先建立空檔才寫入，因此等到有內容，不能只等檔案出現。
+    let mut opened = std::fs::read_to_string(&marker);
+    while !opened.as_ref().is_ok_and(|url| !url.is_empty()) && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(50));
+        opened = std::fs::read_to_string(&marker);
     }
-    let opened = std::fs::read_to_string(&marker).expect("未帶 --no-browser 時應呼叫 xdg-open");
-    assert!(opened.contains("/mcp/oauth/authorize?"), "{opened}");
+    assert!(
+        opened.as_ref().is_ok_and(|url| url.contains("/mcp/oauth/authorize?")),
+        "未帶 --no-browser 時應以授權 URL 呼叫 xdg-open；實際內容：{opened:?}"
+    );
 }
 
 /// (h) `mcp add-json` 型別 `websocket` 必須拒絕（CC 同義訊息列出 stdio/sse/http/ws），exit≠0，不寫入設定。

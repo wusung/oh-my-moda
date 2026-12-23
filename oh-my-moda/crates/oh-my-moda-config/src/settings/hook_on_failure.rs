@@ -2,7 +2,7 @@
 //!
 //! 非法值要在逐檔解析時、各層合併之前處理：只有這時才知道 hook 來自哪個檔，
 //! 也才能只略過同一個檔的 `permissions`。matcher 群組層的同名欄位不看也不驗證。
-use super::{hook_types, http_hook};
+use super::{hook_events, hook_policy, hook_types, http_hook};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -24,9 +24,10 @@ const GUARD_EVENT: &str = "PreToolUse";
 ///
 /// 移除的 hook 屬於 PreToolUse 且該檔有 `permissions` 時，連同 `permissions` 移除並回報
 /// `permissions：…`，由既有流程標記 fail-closed：同檔的 deny／ask 也讀不到，不可視為放行。
-/// 對已清理過的物件呼叫不會再有失敗。
+/// 對已清理過的物件呼叫不會再有失敗（`disableAllHooks` 由 `strip_failed` 移除）。
 pub(super) fn drop_invalid(obj: &mut Map<String, Value>) -> Vec<String> {
-    let mut failures = Vec::new();
+    // D-177：只移除 hooks，`permissions` 照常採用；與下方欄位不合法的處理不同。
+    let mut failures = Vec::from_iter(hook_policy::drop_unusable(obj, GUARD_EVENT));
     let mut guard = None;
     if let Some(Value::Object(events)) = obj.get_mut("hooks") {
         for (event, groups) in events {
@@ -36,7 +37,7 @@ pub(super) fn drop_invalid(obj: &mut Map<String, Value>) -> Vec<String> {
                 hooks.retain(|hook| {
                     let h: usize = index.next().unwrap_or_default();
                     let mut reject = |field: &str, reason: String| {
-                        let path = format!("hooks.{event}.{g}.hooks.{h}.{field}");
+                        let path = format!("hooks.{}.{g}.hooks.{h}.{field}", hook_events::display_name(event));
                         failures.push(format!("{path}：{reason}，此 hook 不載入"));
                         if event == GUARD_EVENT {
                             guard.get_or_insert(path);

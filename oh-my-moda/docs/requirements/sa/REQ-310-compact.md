@@ -112,7 +112,10 @@
 - **FR-310-05 用量：** 以最近一次回應的 `usage`（輸入、快取讀取、快取寫入與輸出合計）加上之後新增內容的估算值。端點沒有回報用量時全部估算。
 - **FR-310-06 窗口：** 使用模型端點回報的上下文窗口（既有 `model_limits`）。查不到時用 128,000，並在 `/context` 註明是假設值。切換模型後用新模型的窗口。
 - **FR-310-07 門檻：** 有效視窗是 REQ-094 設定值與模型窗口中較小者；沒有設定時為模型窗口。用量達到 `max(有效視窗 − 33,000, 有效視窗 × 70%)` 時壓縮（公式為 ommd 自訂：減 33,000 對應 CC 在 1M 時的 967K；70% 供小窗口模型使用）。
-- **FR-310-08 上下文超限：** 主請求因上下文超限失敗時，壓縮後重送一次。可辨識 Anthropic 與 OpenAI 相容格式（例：`prompt is too long`、`context_length_exceeded`）。其他 400 錯誤不觸發。
+- **FR-310-08 上下文超限：** 主請求因上下文超限失敗時，壓縮後重送一次。其他 400 錯誤不觸發。
+  - **可辨識樣式：** Anthropic／OpenAI 相容格式（`prompt is too long`、`context_length_exceeded`），**加上 LiteLLM／moda 經 NIM 產生的 `ContextWindowExceededError`**，含變體 `litellm.ContextWindowExceededError`、`litellm.BadRequestError: ContextWindowExceededError`、`Nvidia_nimException … maximum context …`。比對不分大小寫。**（moda 平台需要：moda 端點經 LiteLLM→NIM 回此錯誤，CC 只涵蓋 Anthropic／OpenAI；此為對標 CC 既有例外的延伸，記此理由。）**
+  - **判斷用截斷前的完整錯誤本文：** 分類必須以完整回應本文比對，或在截斷前先標記錯誤類別再截斷。`crates/oh-my-moda-model/src/error.rs`（`from_response` 只保留前 200 字的 `snippet`）是本缺口的根因——關鍵字可能落在第 200 字之後，不得只在截斷後的 `snippet` 內比對。同一判斷由 `/goal`（`goal/errors.rs`）共用（FR-310-08a）。
+- **FR-310-08a `/goal` 共用判斷（SA-347；與 FR-310-08 同批次、可同 PR）：** `/goal`（`crates/oh-my-moda-agent/src/goal/errors.rs` 的 `classify_error`）判斷上下文超限時，使用與 FR-310-08 相同的完整本文與樣式（含上列 LiteLLM 變體），判為**無法恢復**（`Unrecoverable`），不進入 `GOAL_MAX_RETRIES`（3 次）重試。避免關鍵字被截斷後落入暫時性錯誤、每次重試又超限。
 - **FR-310-09 反覆壓縮：** 同一回合內連續三次在壓縮後 3 次主請求內又達門檻時，停止並顯示 CC 的 thrashing 訊息，`-p` 結束碼 1。
 - **FR-310-10 關閉：** `autoCompactEnabled: false` 與 `DISABLE_AUTO_COMPACT=1` 關閉自動壓縮與 FR-310-08。`DISABLE_COMPACT=1` 另外關閉 `/compact`。
 
@@ -173,7 +176,10 @@
 - **AC-310-03（自動，回合開始）：** 前一次回應用量 166,000 → 不壓縮；168,000 → 先摘要再送主請求，新訊息逐字保留。
 - **AC-310-04（自動，回合中途）：** 工具呼叫的回應用量 168,000 → 工具結果之後摘要，再繼續同一回合；所有請求的工具呼叫與結果成對。
 - **AC-310-05（窗口）：** 端點回報窗口 1,000,000、用量 168,000 → 不壓縮；用量 968,000 → 壓縮。端點沒有回報窗口 → 以 128,000 計，`/context` 註明假設值。
-- **AC-310-06（超限）：** 主請求回 400 `prompt is too long` → 摘要後重送並成功；`context_length_exceeded` 相同；其他 400 → 不摘要。
+- **AC-310-06（超限）：** 主請求回 400 `prompt is too long` → 摘要後重送並成功；`context_length_exceeded` 相同；其他 400 → 不摘要。以 stub 回各錯誤本文實測，另加兩例：
+  - (a) HTTP 400、`type: invalid_request_error`、本文為 LiteLLM 訊息（如 `litellm.ContextWindowExceededError: ... maximum context ...`）→ 判為超限、摘要後重送並成功。
+  - (b) 關鍵字在回應本文第 200 字之後（前面填入無關長字串）→ 仍正確分類為超限並壓縮重送（驗證用完整本文或截斷前標記，不受 `snippet` 200 字上限影響）。
+- **AC-310-25（FR-310-08a `/goal`，SA-347）：** `/goal` 執行中主請求回上述任一 LiteLLM 超限訊息（含關鍵字在第 200 字之後）→ 判為無法恢復，清除 goal、印 `Goal cleared after an unrecoverable error`，**不進入 3 次重試**。對照：暫時性錯誤（如 HTTP 503）仍依 `GOAL_MAX_RETRIES` 重試。
 - **AC-310-07（重送仍超限）：** 摘要後再回 400 → 顯示 `compacted as far as it can go`，結束碼 1，不再重試。
 - **AC-310-08（摘要失敗）：** 分別回 500、空內容、只有工具呼叫 → 顯示對應錯誤，工具沒有執行；下一次請求含完整原歷史。
 - **AC-310-09（摘要超限）：** 摘要請求一律回超限 → 共 3 次，每次對話較短，最後顯示 `could not be reduced`，原歷史不變。
@@ -225,5 +231,6 @@
 v0.12.0，依批次順序。
 
 # 變更紀錄
+- 2026-12-23：依 PM 裁決（SA-347）FR-310-08 加入 LiteLLM／moda `ContextWindowExceededError` 變體與「用截斷前完整本文判斷」（error.rs 只留 200 字為根因）；AC-310-06 加兩例；新增 FR-310-08a 與 AC-310-25（`/goal` 共用判斷、超限判為無法恢復、不進 3 次重試）。屬 moda 平台需要的對標例外。
 - 2026-12-23：初版（SA，SA-347）。
 - 2026-12-23：PM 採用，裁決 OQ-1～3。
