@@ -8,7 +8,7 @@ fn classify_error_http_404_is_model_not_found() {
     let err: anyhow::Error = HttpStatusError {
         host: "example.com".to_string(),
         status: 404,
-        snippet: "".to_string(), hints: Default::default(),
+        snippet: "".to_string(), hints: Default::default(), detail: Default::default(),
     }
     .into();
     assert_eq!(classify_error(&err), ClassifierError::ModelNotFound);
@@ -19,7 +19,7 @@ fn classify_error_http_5xx_is_service_unavailable() {
     let err: anyhow::Error = HttpStatusError {
         host: "example.com".to_string(),
         status: 503,
-        snippet: "".to_string(), hints: Default::default(),
+        snippet: "".to_string(), hints: Default::default(), detail: Default::default(),
     }
     .into();
     assert_eq!(classify_error(&err), ClassifierError::ServiceUnavailable);
@@ -30,7 +30,7 @@ fn classify_error_other_http_is_other() {
     let err: anyhow::Error = HttpStatusError {
         host: "example.com".to_string(),
         status: 403,
-        snippet: "".to_string(), hints: Default::default(),
+        snippet: "".to_string(), hints: Default::default(), detail: Default::default(),
     }
     .into();
     assert!(matches!(classify_error(&err), ClassifierError::Other(_)));

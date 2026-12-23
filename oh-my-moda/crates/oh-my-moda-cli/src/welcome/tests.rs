@@ -31,6 +31,6 @@ fn ascii_fallback_has_no_box_glyphs() {
 
 #[test]
 fn footer_is_on_its_own_row_below_prompt() {
-    let s = prompt_with_footer("> ", "esc to interrupt 0 agents");
-    assert_eq!(s, "\nesc to interrupt 0 agents\r\x1b[1A> ");
+    let s = prompt_with_footer("> ", "  ⏸ manual mode on (shift+tab to cycle)");
+    assert_eq!(s, "\n  ⏸ manual mode on (shift+tab to cycle)\r\x1b[1A> ");
 }

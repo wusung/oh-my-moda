@@ -426,15 +426,22 @@ fn path_prompts_are_safe() {
     git(&proj, &["init", "-q"]);
     git(&proj, &["commit", "-q", "--allow-empty", "-m", "init"]);
     git(&proj, &["worktree", "add", "-q", "-b", "side", outside.to_str().unwrap()]);
-    std::fs::write(outside.join("dirty"), "x").unwrap();
-    let replies = vec![tool("EnterWorktreeTool", json!({"path": outside})), tool("ExitWorktreeTool", json!({}))];
-    let (mut tui, _stub) = sb.turn(&["--permission-prompts", "auto"], replies);
+    // 移除的詢問只出現在 `name` 建立的 worktree（FR-189-18）；它建在 `outside` 之下，路徑同樣含控制字元。
+    let replies = vec![
+        tool("EnterWorktreeTool", json!({"path": outside})),
+        tool("EnterWorktreeTool", json!({"name": "made"})),
+        tool("bash", json!({"command": "touch dirty"})),
+        tool("ExitWorktreeTool", json!({})),
+    ];
+    let args = ["--permission-prompts", "auto", "--allowedTools", "Bash(touch dirty)"];
+    let (mut tui, _stub) = sb.turn(&args, replies);
     let shown = tui.between("工作樹 '", "[y/N]: ");
     assert_clean(&shown);
     tui.send("y\r");
     tui.wait_for("是否仍要移除？");
     let shown = tui.raw().rsplit("工作樹 '").next().unwrap().to_string();
     assert_clean(&shown);
+    assert!(shown.contains("worktree-made"), "{shown:?}");
 
     let (_stub, port) = Stub::start(vec![]);
     let tui = sb.run(&outside, port, &["ultrareview"]);

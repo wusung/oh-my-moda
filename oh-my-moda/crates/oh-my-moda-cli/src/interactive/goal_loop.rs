@@ -129,8 +129,8 @@ async fn settle(agent: &Arc<Mutex<Agent>>, prompts: &[String], result: anyhow::R
             Next::Stopped
         }
         Err(e) => {
-            eprintln!("ommd: {e}");
-            after_error(agent, &oh_my_moda_model::retry::original_message(&e))
+            let shown = super::turn_error::report(&e);
+            after_error(agent, &oh_my_moda_model::retry::original_message(&e), shown.as_deref())
         }
     }
 }
@@ -215,23 +215,25 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
     Next::Continue(continuation_prompt(&g.condition, &reason))
 }
 
-/// 失敗回合之後：依錯誤分類決定清除／暫停／重試。
-fn after_error(agent: &Arc<Mutex<Agent>>, message: &str) -> Next {
+/// 失敗回合之後：依錯誤原文 `message` 分類，決定清除／暫停／重試；說明中的原文換成 `shown`。
+fn after_error(agent: &Arc<Mutex<Agent>>, message: &str, shown: Option<&str>) -> Next {
     let mut guard = agent.lock().unwrap();
     let condition = guard.goal.as_ref().map(|g| g.condition.clone()).unwrap_or_default();
     let Some(action) = errors::handle_round_error(&mut guard.goal, message) else { return Next::Stopped };
+    let explain = |m: String| shown.map_or(m.clone(), |shown| m.replace(message, shown));
     match action {
         errors::GoalErrorAction::Cleared(m) => {
+            let m = explain(m);
             transcript::record(guard.history_recorder.as_ref(), GoalEvent::Cleared, &condition, Some(m.clone()), &None);
             println!("{m}");
             Next::Stopped
         }
         errors::GoalErrorAction::Paused(m) => {
-            println!("{m}");
+            println!("{}", explain(m));
             Next::Stopped
         }
         errors::GoalErrorAction::Retry(m) => {
-            println!("{m}");
+            println!("{}", explain(m));
             Next::Retry
         }
     }

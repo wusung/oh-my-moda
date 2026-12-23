@@ -30,3 +30,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #736 review agent FAIL（head 7a1af2533a8492ad7f922c02803fc5176219d034）
+**來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 7a1af2533a8492ad7f922c02803fc5176219d034），PR https://github.com/wusung/oh-my-moda/pull/736
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-225｜實作缺陷｜雙引號內 `${名稱:-…}` 的單引號，解析器當成一般文字，bash（非 POSIX 模式）則會成對讀取，兩邊對字詞結尾的判斷不同，deny、ask 會漏擋，危險刪除與受保護路徑也看不到。例:deny `Bash(touch *)`、bypassPermissions 下的 `echo "${HOME:-'"'}"; touch PWN; echo "'"'}" # '`。bash 的讀法:`'"'` 成對，`}"` 結束第一個字詞，接著執行 `touch PWN`。解析器的讀法:`bash_script/word.rs` 的 `double_quoted` 以 `bare=false` 呼叫 `dollar`，`enclosed('}', false, …)` 略過單引號，把其中的 `"` 當成新的雙引號開頭，一路讀到後面的 `}"`，得到單一個 `echo` 命令，其餘是註解。解析回傳 `Ok`，`unclear` 為 false；`computes` 不成立，也沒有執行點，所以 `search_later` 不會掃描，結果是 Unmatched。把 `to
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

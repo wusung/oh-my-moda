@@ -44,3 +44,6 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 04:41:30）：** 週額度中斷後接續：最新一輪退回意見交背景修正（先合 main），重推後在此寫 Done。
+
+### Done（coordinator 2026-12-24 05:33:07）
+已修正並重推 PR #714，新 head ada6de9f8（已合入 main，POLICY auto，無衝突標記）。(1) roles.md lead 節「不得搶佔」加入開放線正式版條件任務（blocker_ref.py slot＝2）；名額全不可搶佔時等名額釋出後立即派，lead 可裁決搶佔並於 Reply 寫理由；lib-roles.sh blocker_idle_msg 提示與 automation.md 規則 3e 同步。(2) review_prio.py 刪除 BLOCKER_REF_RE 複本，改用 blocker_ref.refs_blocker()；新增 test_blocker_negated_wording（舊程式 FAIL，blocker_ids 多出 D-193、D-194、D-196）；automation.md 10b-pr、scripts.md 同步。另修 pump-blocker-test B3 上報項：檢查前 touch 重設建立時間，消除分鐘邊界偶發 FAIL（重複的 #748 已關閉）。測試：test_blocker* OK、test_review_next 15 OK、pump-blocker-test 140 PASS、bash_lint、module_lint、doc-refs 334 OK。

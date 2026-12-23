@@ -18,6 +18,22 @@
 # 功能需求 (FR)
 - FR-081-01：系統必須實作 `/usage`：顯示 Session 區塊——預估花費（USD）、API/牆鐘時長、行數增刪、分模型用量（含 cache 讀寫）。
 - FR-081-02：系統必須在有可用 pricing 時以 list price 計價；若 managed settings 含 `modelPricing`，必須改用其費率並於輸出標註。
+- FR-081-08（D-240）：`modelPricing` 必須接受 Claude Code 的格式，只讀 managed 層。適用 `/usage`、狀態列、`-p` 的 `total_cost_usd` 與 `--max-budget-usd`。【來源: https://code.claude.com/docs/en/settings-reference 「modelPricing」，2026-12-23 存檔；未實測】
+
+  ```json
+  {"modelPricing": {"multiplier": 0.85, "overrides": {"claude-sonnet-4-6": {
+    "input": 2.4, "output": 12, "cacheRead": 0.24, "cacheWrite5m": 3, "cacheWrite1h": 4.8}}}}
+  ```
+
+  - **判斷格式：** 物件含 `multiplier` 或 `overrides` 時，整個物件以 CC 格式解析；否則以 ommd 既有格式解析（FR-081-09）。
+  - **`multiplier`：** 大於 0、不超過 10。套用在所有算出的費用，不論該模型有沒有 `overrides`，並在 `overrides` 之後套用。
+  - **`overrides`：** 鍵為模型 ID，值須有 `input`、`output`、`cacheRead`、`cacheWrite5m`、`cacheWrite1h` 五項，單位為每 1M tokens 美元，範圍 0～10000。舊鍵 `cacheWrite` 填入沒有寫的那一個快取寫入欄位。
+  - **`longPrompt`：** Haiku 5.5 的列可另含此物件，內容為 `abovePromptTokens: 100000` 與上述五項。以單次請求的提示 token 數判斷，不以會話累計判斷；分級規則與 D-238 相同。
+  - **列的適用範圍：** 鍵是內建模型的 ID 時，也適用該模型帶日期的 ID 與雲端供應商的 ID；其他鍵只適用完全相同的 ID。兩者都符合時以完全相同者為準。REQ-323 的 `provider/model` 只比對完全相同的鍵，不套用內建模型的列。
+  - **單價照寫的值使用，** 不加計 `/usage` 的 1.1 倍；沒有 `overrides` 的模型維持現行計算，再乘 `multiplier`。
+  - **無效內容：** 無效的列或 `multiplier` 單獨捨棄，其餘照用。
+- FR-081-09（D-240）：ommd 既有格式照舊可用：單一數字、`{"<模型>": 倍率或費率, "*": …}`，以及 `…PerMillion` 別名。費率物件同時接受 `cacheWrite5m`、`cacheWrite1h`；只寫 `cacheWrite` 時兩種寫入都用它。
+- FR-081-10（D-240）：下列情況必須警告一次，內容含鍵的路徑與原因：無效的值、無法辨識的鍵、CC 格式缺少必要費率（該列捨棄）、既有格式缺少費率（照舊以 0 計，但要說明）、CC 格式中混入既有格式的模型鍵（忽略該鍵）。警告寫到 stderr，`-p` 的 stdout 不受影響；狀態列不顯示警告。
 - FR-081-03：系統必須實作 Prompt cache 行：requests、命中率、misses（含最後 miss 時間與 recache tokens）、expected rebuilds、warm/cold 與 TTL；無 API cache 回報時顯示 `no prompt caching reported by the API`。
 - FR-081-04：訂閱方案下必須顯示 plan usage bars（5 小時/7 天視窗），rate limit 時顯示最後已知數據＋`Showing last-known usage`（限 60 分鐘內）並支援 `r` 重試。
 - FR-081-05：plan usage breakdown：按資源（skill/subagent/plugin/MCP server）歸因近期用量，列出 share ≥10% 者，並給出對應建議；`d`/`w` 切換 24h/7d；數字標明為本機近似。
@@ -32,6 +48,13 @@
 # 驗收條件（可測試）
 - AC-081-01：執行若干輪對話後 `/usage` 顯示非零花費、對應模型名稱與 token 分解；`/clear` 後再跑顯示歸零。
 - AC-081-02：`modelPricing` 設 0.5 折後，同一會話的 Estimated cost 顯示為 list-price 的 50% 且標註 `configured rates`。
+- AC-081-06（FR-08）：managed 設定為上例，`claude-sonnet-4-6` 用量為 input、output、快取讀取、5 分鐘寫入、1 小時寫入各 1M → 費用依序為 2.04、10.20、0.204、2.55、4.08；標註 `configured rates`。
+- AC-081-07（FR-08）：只有 `multiplier: 0.5` → 所有有單價的模型為原費用的一半。`multiplier` 為 0、-1、11、`"x"` → 警告並忽略，`overrides` 照常生效。
+- AC-081-08（FR-08）：只寫 `cacheWrite: 3` → 兩種寫入都是 3；另寫 `cacheWrite1h: 5` → 5 分鐘為 3、1 小時為 5。缺少 `output` → 該列捨棄並警告，其他列照用。
+- AC-081-09（FR-08）：以 `claude-sonnet-4-6` 為鍵 → 帶日期的 ID 也適用。以 `my-alias` 為鍵 → `my-alias-2` 不適用。
+- AC-081-10（FR-08）：Haiku 5.5 含 `longPrompt`，兩次請求的提示各為 60,000 tokens → 都用一般單價；一次請求 100,001 tokens → 用 `longPrompt` 單價。
+- AC-081-11（FR-09）：`0.5`、`{"m": 0.5, "*": 0.8}`、只有 `cacheWrite` 的費率物件、`inputPerMillion` 等別名 → 結果與修改前相同。
+- AC-081-12（FR-10）：`{"multiplier": 0.5, "m": 0.8, "overides": {}}` → `multiplier` 生效，`m` 與 `overides` 各警告一次。使用者層、專案層、`--settings` 的 `modelPricing` → 不生效。
 - AC-081-03：模擬 usage 端點 429 且本機有 30 分鐘內快照 → 顯示 Last-known 區塊與快照年齡；無快照 → 顯示明確錯誤而非空白。
 - AC-081-04：設定一個已知高用量 MCP server 後，breakdown 列含該 server 且 share ≥10% 的行被列出；按 `d`/`w` 可切換視窗。
 - AC-081-05：`/cost` 輸出與 `/usage` 相同內容；非互動 `ommd -p "/usage-credits"` 不送出任何網路請求（以 mock 驗證），輸出為 FR-081-06 的不可用訊息，結束碼 0（輸出文字於 SA-318 驗收）。
@@ -47,6 +70,7 @@ M2 — 與計費/用量相關的可見性功能；與 statusline、max-budget �
 
 # 開放問題
 - ommd 是否實作 rate-limit 端點查詢（依賴後端支援），或退化為僅本地計數？
+- （D-240，2026-12-24）`longPrompt` 只支援 Haiku 5.5，與 CC 文件相同；其他模型寫了就警告並忽略該物件，其餘費率照用。
 - `modelPricing` 的 managed-settings 傳遞方式（ommd 是否有組織管理平面）？
 - `f` 快捷鍵（auto-fix 建議）是否同步實作，或先僅顯示建議？
 - 本地歷史存放位置與保留期（預設 30 天？）是否對齊 `cleanupPeriodDays`？

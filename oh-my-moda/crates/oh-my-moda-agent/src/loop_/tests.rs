@@ -733,12 +733,12 @@ impl Model for ScriptedModel {
             MockOutcome::Http(status) => Err(anyhow::Error::new(oh_my_moda_model::error::HttpStatusError {
                 host: "mock.local".to_string(),
                 status,
-                snippet: "SECRET-BODY".to_string(), hints: Default::default(),
+                snippet: "SECRET-BODY".to_string(), hints: Default::default(), detail: Default::default(),
             })),
             MockOutcome::HttpCryptanalysis => Err(anyhow::Error::new(oh_my_moda_model::error::HttpStatusError {
                 host: "mock.local".to_string(),
                 status: 403,
-                snippet: "cryptanalysis flagged: message refused".to_string(), hints: Default::default(),
+                snippet: "cryptanalysis flagged: message refused".to_string(), hints: Default::default(), detail: Default::default(),
             })),
             MockOutcome::Transport => Err(anyhow::anyhow!("connection refused")),
         }

@@ -407,6 +407,7 @@ impl Agent {
         // Always process the queued prompt for the subagent and get its output
         if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
             let subagent_id = Uuid::parse_str(subagent_id)?;
+            let _running = self.subagent_manager.running(subagent_id); // 結束後不再計入模式列
 
             // Drain and process the messages for this subagent to get the prompt
             let messages = self.subagent_manager.drain_messages(&subagent_id);
