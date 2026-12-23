@@ -47,10 +47,10 @@ class Base(unittest.TestCase):
         t = time.time() - sec
         os.utime(p, (t, t))
 
-    def blocker(self, name, tid, extra="", done=False):
+    def blocker(self, name, tid, extra="", reply=""):
         f = self.ctx.handoff / name
-        f.write_text(f"**Task ID:** {tid}\n**To:** swe-3\n**Background:** {extra or '出版阻斷：v0.8.0-rc.17'}\n\n## Reply\n"
-                     + ("**Done：** 已修\n" if done else ""), encoding="utf-8")
+        f.write_text(f"**Task ID:** {tid}\n**To:** swe-3\n**Background:** {extra or '出版阻斷：v0.8.0-rc.17'}\n\n## Reply\n" + reply,
+                     encoding="utf-8")
         return f
 
     def rows(self, *rs):
@@ -71,7 +71,9 @@ class Prio(Base):
 
     def test_blocker_ticket_ids(self):
         self.blocker("D-117-swe-20262001.md", "D-117")
-        self.blocker("D-118-swe-20262002.md", "D-118", done=True)                         # Reply 已 Done → 不算
+        self.blocker("D-118-swe-20262002.md", "D-118", reply="**Done：** 已修，PR #630\n")  # swe Done＝已交 PR、等審 → 仍算
+        self.blocker("D-124-swe-20262006.md", "D-124", reply="**作廢：** lead 裁決排除\n")  # 撤銷 → 不算
+        self.blocker("D-125-swe-20262007.md", "D-125", reply="- **取消** 需求撤回\n")       # 撤銷 → 不算
         old = self.blocker("D-119-swe-20262003.md", "D-119")
         self.age(old, 8 * 86400)                                                           # 超過 7 天 → 不算
         self.blocker("D-120-swe-20262004.md", "D-120", extra="一般修正")                   # 沒有出版阻斷字樣 → 不算
@@ -79,9 +81,15 @@ class Prio(Base):
         self.blocker("D-122-swe-20262005.md", "D-122", extra="RELEASE-fail-v0.9.0-rc.6-triage.md 的阻擋項")
         (self.ctx.handoff / "D-123-lead.md").write_text("**Task ID:** D-123\n**To:** lead\n出版阻斷\n", encoding="utf-8")   # 不是派給 swe → 不算
         ids = R.blocker_ids(self.ctx)
-        self.assertEqual(ids, {"D-117", "D-122"})
+        self.assertEqual(ids, {"D-117", "D-118", "D-122"})
         self.assertEqual(R.priority(self.ctx, "D-117-swe-20262001", ids), (0, "D-117 為出版阻斷單的任務"))
-        self.assertEqual(R.priority(self.ctx, "D-118-swe-20262002", ids)[0], 1)
+        self.assertEqual(R.priority(self.ctx, "D-124-swe-20262006", ids)[0], 1)
+
+    def test_done_blocker_pr_waiting_review_first(self):
+        # swe 寫完 Done 才開 PR（D-084 PR #630 實例）：PR 仍等審 → 照樣先審
+        self.blocker("D-118-swe-20262002.md", "D-118", reply="**Done：** 已修，PR #630\n")
+        items = [(50, 3, "3", "pr/foo", H1), (100, 5, "5", "SA-1-swe-1", H2), (300, 8, "8", "D-118-swe-20262002", H3)]
+        self.assertEqual([x[2] for x in R.order(self.ctx, items)], ["8", "3", "5"])
 
     def test_order_blocker_first_then_oldest(self):
         self.blocker("D-117-swe-1.md", "D-117")
@@ -187,6 +195,30 @@ esac""")
         (self.ctx.handoff / "BATCH-20261223-0100-platform.md").write_text("x\n")
         self.assertEqual(N.run(self.ctx), "BATCH", "批次 PR 等 review → 批次優先，交推進器")
         self.assertEqual(self.spawned, [])
+
+    def test_two_runs_do_not_burn_next_review_try(self):
+        """背景 review-start.sh 尚未寫開工紀錄時再觸發 → RUNNING，不耗掉下一張的 review-try（PR #657 review）。"""
+        self.ctx.review_rec.write_text(f"4 {H4} wD:pGONE {int(time.time()) - 900} pr/x\n")
+        self.age(self.ctx.review_rec, 900)
+        self.rows(("5", "pr/a", H1, 900), ("6", "pr/b", H2, 800))
+        self.gh({"5": ("OPEN", H1), "6": ("OPEN", H2)})
+        self.assertEqual(N.run(self.ctx), "STARTED #5")
+        self.assertEqual(N.run(self.ctx), "RUNNING")
+        self.assertFalse((self.ctx.pump_dir / f"review-try-6-{H2[:12]}").exists())
+        self.assertEqual([c[3] for c in self.spawned if c[0] == "bash"], ["5"])
+        self.age(self.ctx.pump_dir / "review-next.spawned", N.START_GRACE + 10)   # 寬限過後（review-start 已 Skip 結束）→ 照常開下一張
+        self.assertEqual(N.run(self.ctx), "STARTED #6")
+
+    def test_review_start_lock_held_running(self):
+        import fcntl
+        self.ctx.review_rec.write_text(f"4 {H4} wD:pGONE {int(time.time()) - 900} pr/x\n")
+        self.rows(("5", "pr/a", H1, 900))
+        self.gh({"5": ("OPEN", H1)})
+        with open(self.ctx.coord / ".review-start.lock", "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(N.run(self.ctx), "RUNNING")
+        self.assertEqual(self.spawned, [])
+        self.assertEqual(N.run(self.ctx), "STARTED #5")
 
     def test_lock_busy(self):
         import fcntl

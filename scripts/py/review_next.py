@@ -19,7 +19,9 @@
   ③ 佇列＝上一輪 PR 掃描結果（.pump/prq-scan）中純 PR WAIT、目前 head 無判定、未被 review_stuck.gated 擋下的 PR，
      依 review_prio.order（擋出版先審，同級等最久者先審）；逐張：同一 head 600 秒內試過（review-try-<n>-<head12>，與推進器共用）→ 下一張；
      gh pr view 重查（結果檔可能過期）：不是 OPEN 或 head 已變 → 下一張；否則 touch review-try、背景 review-start.sh <分支> <n> <head>（pr_pump.spawn，
-     去掉 herdr pane 變數）、記 log、結束。開了 review 或關了 tab 時另啟動一次 PR 掃描 worker（prq-scan.started 30 秒節流，同 pr_pump.scan），
+     去掉 herdr pane 變數）、touch review-next.spawned、記 log、結束。
+     ③ 之前先查 starting（PR #657 review 2026-12-23：背景啟動後 review_start.py 要先 ensure_commit／build 才寫開工紀錄，期間再觸發會耗掉
+     下一張的 review-try）：.review-start.lock 被持有，或 review-next.spawned 未滿 START_GRACE（120）秒且開工紀錄未比它新 → RUNNING。開了 review 或關了 tab 時另啟動一次 PR 掃描 worker（prq-scan.started 30 秒節流，同 pr_pump.scan），
      讓 PASS 的 PR 盡快進合併流程。
   維持：單一 review tab（review-start.sh 的 flock＋review_running）、判定須對應目前 head、敏感路徑由使用者合併（合併仍只經 pr-merge.sh）。
 最後一行：REVIEW-NEXT <BUSY|RUNNING|WAIT-IDLE|BATCH|EMPTY|STARTED #<n>|NONE>（closed #<n> 前綴表示本次關了 tab）。exit 一律 0。
@@ -35,6 +37,9 @@ import pr_lib as L  # noqa: E402
 import pr_pump as P  # noqa: E402
 import review_prio  # noqa: E402
 import review_stuck  # noqa: E402
+
+
+START_GRACE = 120   # 背景 review-start.sh 啟動到拿鎖／寫開工紀錄的寬限（拿鎖後由 .review-start.lock 判定）
 
 
 def grace():
@@ -133,6 +138,25 @@ def kick_worker(ctx, now):
              "--batch-pending", "1" if batch_waiting(ctx) else "0"], ctx.pump_dir / "prq-worker.log")
 
 
+def starting(ctx, now):
+    """review-start.sh 執行中（.review-start.lock 被持有），或本檔剛啟動它（review-next.spawned 未滿 START_GRACE 秒）而開工紀錄尚未更新 → True。"""
+    try:
+        with open(ctx.coord / ".review-start.lock", "a") as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    m = ctx.pump_dir / "review-next.spawned"
+    try:
+        t = m.stat().st_mtime
+    except OSError:
+        return False
+    try:
+        rec_newer = ctx.review_rec.stat().st_mtime > t
+    except OSError:
+        rec_newer = False
+    return not rec_newer and now - t < START_GRACE
+
+
 def start_next(ctx, now):
     if batch_waiting(ctx):
         return "BATCH"
@@ -148,6 +172,7 @@ def start_next(ctx, now):
             continue   # 已關閉／合併或 head 已變：結果檔過期，等 PR 掃描 worker 更新
         rtry.touch()
         P.spawn(["bash", str(ctx.root / "scripts" / "review-start.sh"), br, n, h], ctx.coord / "review-start.log")
+        (ctx.pump_dir / "review-next.spawned").touch()
         why = review_prio.priority(ctx, br, review_prio.blocker_ids(ctx, now))[1]
         ctx.log("pump", f"PR #{n}（{br}）等 review → review-start.sh（快速路徑；{why or '等最久者先審'}）")
         return f"STARTED #{n}"
@@ -169,7 +194,7 @@ def step(ctx, now):
     st, closed = close_done(ctx, now)
     if st != "free":
         return {"running": "RUNNING", "wait-idle": "WAIT-IDLE"}[st]
-    res = start_next(ctx, now)
+    res = "RUNNING" if starting(ctx, now) else start_next(ctx, now)
     if closed or res.startswith("STARTED"):
         kick_worker(ctx, now)
     return f"closed #{closed} {res}" if closed else res
