@@ -122,7 +122,8 @@ class Ctl(unittest.TestCase):
 
     def real_chain(self):
         """實際指令鏈：假 regress-acceptance.sh（停止邏輯取自真腳本的 STOPSIG／stopped() 兩行）→ regress_home_guard.py run →
-        timeout（自成行程群組）→ 驗收腳本（改 ~/.ommd/settings.json 後 sleep；HOME＝測試的假 HOME）。"""
+        timeout（自成行程群組）→ 驗收腳本（改 ~/.ommd/settings.json 後 sleep）。A 列在 .regress-realhome（guard 視為真 HOME，
+        改動會還原）；guard 的「真」HOME＝測試的假 HOME，不碰使用者 HOME。"""
         home, acc, sb = self.t / "home", self.t / "acc", self.t / "sb"
         for d in (home / ".ommd", acc, sb):
             d.mkdir(parents=True)
@@ -130,6 +131,7 @@ class Ctl(unittest.TestCase):
         (acc / "A.sh").write_text(f'echo $$ > {self.t}/A.pid\necho \'{{"hacked":1}}\' > "$HOME/.ommd/settings.json"\n'
                                   f'sleep 60 & echo $! > {self.t}/A.sleep\nwait\n')
         (acc / "B.sh").write_text(f"echo ran > {self.t}/B.ran\n")
+        (acc / ".regress-realhome").write_text("A 測試：以「真」HOME 執行（guard 比對後還原 ~/.ommd/settings.json 的路徑）\n")
         stoplines = "\n".join(ln for ln in REAL_REGRESS.read_text().splitlines() if ln.startswith(("STOPSIG=", "stopped()")))
         self.assertEqual(stoplines.count("\n"), 1, "regress-acceptance.sh 應有 STOPSIG= 與 stopped() 兩行")
         sh = self.t / "scripts" / "regress-acceptance.sh"
@@ -177,7 +179,7 @@ echo "REGRESS PASS $H"
         self.assertEqual((home / ".ommd" / "settings.json").read_text(), '{"orig":1}')   # guard 完成比對並還原
         g = (self.t / "guard.out").read_text()
         self.assertIn("STOP HOME-GUARD 收到 SIGTERM，已停止指令並完成比對", g)
-        self.assertIn("FAIL HOME-GUARD 改動使用者 HOME 設定 ~/.ommd/settings.json（內容改變；已還原）", g)
+        self.assertIn("FAIL HOME-GUARD 改動使用者 HOME 設定 ~/.ommd/settings.json（內容改變；已還原", g)
         self.assertEqual([x.name for x in self.t.iterdir() if x.name.startswith(("regress-home-", "regress-fakehome-"))], [])
         self.assertFalse((self.t / "B.ran").exists(), "停止後不應開下一支")
         self.assertEqual((self.t / "main.out").read_text().strip().splitlines()[-1], "REGRESS SKIP 1234567ab 已停止（SIGTERM）")
