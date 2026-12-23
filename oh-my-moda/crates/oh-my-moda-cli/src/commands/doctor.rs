@@ -151,12 +151,17 @@ fn api_connectivity_line(settings: &Settings) -> String {
         return format!("- Not tested: {TRAFFIC_ENV} is set");
     }
     let endpoint = settings.model_endpoint_or_default();
+    // D-113：連線測試不帶金鑰，照常執行；另外標示模型請求會被拒絕。
+    let untrusted = match settings.untrusted_endpoint() {
+        Some(b) => format!(" (not trusted: set by {}; your API key will not be sent)", b.settings_file.display()),
+        None => String::new(),
+    };
     let Some(addr) = endpoint_socket_addr(&endpoint) else {
-        return format!("- {endpoint}: failed (invalid endpoint)");
+        return format!("- {endpoint}: failed (invalid endpoint){untrusted}");
     };
     match TcpStream::connect_timeout(&addr, Duration::from_secs(API_PROBE_TIMEOUT_SECS)) {
-        Ok(_) => format!("- {endpoint}: OK"),
-        Err(e) => format!("- {endpoint}: failed ({e})"),
+        Ok(_) => format!("- {endpoint}: OK{untrusted}"),
+        Err(e) => format!("- {endpoint}: failed ({e}){untrusted}"),
     }
 }
 

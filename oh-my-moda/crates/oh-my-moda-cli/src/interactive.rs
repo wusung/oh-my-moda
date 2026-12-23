@@ -726,11 +726,7 @@ async fn handle_model_command(
         }
         return;
     }
-    let probe = AnthropicModel::new(
-        settings.model_endpoint_or_default(),
-        settings.model_api_key(),
-        current_model.clone(),
-    );
+    let probe = model_access::anthropic(settings, current_model.clone());
     match probe.list_models().await {
         Ok(models) => {
             if requested.is_empty() {

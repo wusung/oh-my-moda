@@ -32,5 +32,6 @@ pub mod settings;
 pub mod show_turn_duration;
 pub mod skill_rules;
 pub mod tool_rules;
+pub mod trust;
 pub use settings::*;
 pub use output_style::*;

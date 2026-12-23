@@ -854,9 +854,10 @@ auto mode 的適用版本與安全限制，見「auto mode 分類器必須明確
 | `--post` | 把結果以一則一般留言發到 PR／MR（`gh pr comment`／`glab mr note`）；target 不是 PR 時先報錯 |
 | `--no-post` | 不發留言 |
 | `--timeout <minutes>` | 整體逾時，預設 45，最小 1；逾時以非零結束、不印結果 |
-| `--trust-workspace` | 略過工作區信任確認 |
+| `--trust-workspace` | 只對本次執行信任目前資料夾，不詢問（全域旗標，見「未信任的專案不得取得 API 金鑰」） |
 
-- 工作區信任：未加 `--trust-workspace`、且目前資料夾不在 `~/.config/ommd/trusted-folders` 時，在終端機上會詢問並記住；非終端機（如 CI）直接報錯。
+- 工作區信任：未加 `--trust-workspace`（或 `OMMD_TRUST_WORKSPACE=1`）、且目前資料夾不受 `~/.config/ommd/trusted-folders` 涵蓋時，在終端機上會詢問並記住；非終端機（如 CI）直接報錯。
+- 信任上層目錄**不再涵蓋**其中的 git repo（D-113）：清單有 `~/work` 時，`~/work/repo` 會再詢問一次。資料夾路徑含換行時無法寫入清單，會報錯結束。
 - 部分代理失敗：成功的審查代理 ≥ 2 時照常完成，並在輸出與 `--json` 的 `failed_agents` 註明；少於 2 時以非零結束、不印結果。
 - 不接雲端審查服務，全部在本機以目前設定的模型執行。
 
@@ -2443,6 +2444,42 @@ ommd --permission-mode bypassPermissions -p "..."
 - `bypassPermissions` 與 `auto` 寫在專案層設定檔不會生效，見下節（D-117）。
 
 （對應 D-058）
+
+### 未信任的專案不得取得 API 金鑰（D-113）
+
+repo 內的設定檔可以指定 `model.endpoint`。為避免在不可信的 repo 執行 ommd 時把你的金鑰送到對方指定的主機，下列四項同時成立時，ommd 會在送出任何請求前報錯，結束碼 1，互動模式與 `-p` 相同：
+
+1. endpoint 來自專案層：`ommd.json`／`.yaml`／`.yml`、`.claude/settings.json`／`.yaml`／`.yml`、`.claude/settings.local.json`。
+2. 金鑰不是寫在同一個檔裡，例如來自 `ommd auth login`、環境變數、使用者設定，或另一個專案檔。
+3. 資料夾尚未受信任。
+4. endpoint 主機不是本機（`localhost`、`127.0.0.0/8`、`::1`）。
+
+```
+Error: not sending your API key to llm.example.com.
+The model endpoint is set by /home/me/repo/ommd.json, and this folder is not trusted: /home/me/repo
+To trust it for this run, add --trust-workspace (or set OMMD_TRUST_WORKSPACE=1).
+To always trust it, add the folder path as a line in ~/.config/ommd/trusted-folders.
+```
+
+endpoint 寫在使用者設定、managed 設定、`--settings` 指定的檔或 `OMMD_BASE_URL` 時不受影響。`auth status`、`plugin list` 等不需要模型的命令照常執行；`ommd doctor` 會在 endpoint 後標示 `not trusted`。`ommd setup-token` 也會檢查，而且在讀取憑證之前就拒絕；專案檔自帶金鑰也一樣。
+
+信任資料夾的方式：
+
+| 方式 | 範圍 |
+|---|---|
+| `--trust-workspace` | 本次執行，不寫入清單；所有命令都可使用 |
+| `OMMD_TRUST_WORKSPACE=1` | 同上，適合 CI。只認 `1`，而且只讀啟動時的環境變數，寫在設定檔的 `env` 無效；不會傳給 Bash、hook、MCP 等子程序 |
+| `~/.config/ommd/trusted-folders` 加一行絕對路徑 | 長期 |
+
+清單的比對規則：
+
+- 信任一個資料夾會涵蓋其子目錄，但不涵蓋其中的其他 git repo，每個 repo 都要各自列入。
+- git worktree 以主 checkout 的資料夾判定。
+- `/` 與家目錄本身不採用；`#` 開頭與空行略過。
+
+這項檢查只管 ommd 自己送出的金鑰。專案的 hooks 與 `statusLine` 命令仍會執行，請勿在不信任的 repo 執行 ommd。
+
+（對應 D-113／REQ-292）
 
 ### 專案層設定不得放寬權限模式（D-117）
 
