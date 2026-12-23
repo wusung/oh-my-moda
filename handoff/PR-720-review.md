@@ -2,7 +2,7 @@
 **From:** 推進器（review-start.sh，自動）
 **To:** review（非常駐 tab）
 **Background:** coordinator 的基礎設施 PR #720（分支 `pr/pump-ommd-idle-timer`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回 coordinator 修正後重推。
-**PR head：** 1ff4c14a66a575262beaadb4e3e236c1853a6294
+**PR head：** 8df19da73d43920ed147bb71144482dd75783258
 **Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-720/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
 
 ## 本批任務
@@ -15,13 +15,14 @@
 2. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-720/files.txt 的 commit 清單，記下本 PR 宣稱要做的事；需要時 Read repo 內相關的 reference 檔（/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/）。
 3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
 4. 核對：改動是否達成 commit 宣稱的目的；有無明顯正確性 bug（邏輯錯、錯誤被吞掉、引號／跳脫錯誤）、刪掉既有行為、無關改動、繞過防護（hooks、git-guard、merge-guard、權限設定）、憑證或憑證路徑外洩、流程改動未同步更新 reference 檔、備份暫存檔。有疑義但不確定是缺陷 → 分類寫「需求待釐清」。
-5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個問題一行「- <檔案>｜實作缺陷｜<理由>」或「- <檔案>｜需求待釐清｜<理由>」（沒問題的不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `1ff4c14a66a575262beaadb4e3e236c1853a6294`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個問題一行「- <檔案>｜實作缺陷｜<理由>」或「- <檔案>｜需求待釐清｜<理由>」（沒問題的不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `8df19da73d43920ed147bb71144482dd75783258`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-720-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
-**Head：** 1ff4c14a66a575262beaadb4e3e236c1853a6294
+
+**Head：** 8df19da73d43920ed147bb71144482dd75783258
 **Review：** PASS
 
-摘要：依 diff 與 repo 原始碼靜態核對，未執行測試。閒置起點改取計時檔與 `.swe-ommd-session` mtime 較晚者，達成 commit 宣稱的換任務重置。swe-ommd-start.sh 派任務時重寫 session 檔，reload／ensure 只在實際重啟後以 `sed -i` 更新，已是部署版或 ommd 正常時不寫檔，不會讓計時每輪歸零。非 idle 刪計時檔、`OMMD_TRIAL_IDLE` 預設 600 與後續推送對象、冷卻皆維持原行為；腳本失敗時 `act` 為空，該輪不推送，不影響其他規則。roles.md、scripts.md 已同步，沒有無關改動、繞過防護或憑證外洩。
+摘要：改動達成 commit 目的。閒置起點改取計時檔與 `.swe-ommd-session` mtime 較晚者；已對照 swe-ommd-start.sh（每次派任務重寫 session 檔）、swe-ommd-reload.sh 與 swe-ommd-ensure.sh（只在實際重啟後改寫 bin=），不會每輪重置而讓推送永不觸發。非 idle 刪計時檔、`OMMD_TRIAL_IDLE` 預設 600、後續 task／監控 pane／lead 推送與冷卻均保留；`idle_s` 仍供通知文字使用。ommd_idle.py 執行失敗時 `act` 為空，該輪略過，不會誤推送也不中斷迴圈。三個驗收案都有對應測試，roles.md 與 scripts.md 已同步更新；diff 內未見繞過防護、憑證或無關改動。
 
-不擋合入的限制：同一 session 內追加訊息、且在兩次輪詢間做完時，session 檔不更新，計時仍會沿用舊起點；本 PR 宣稱範圍是換任務／換版／重啟，不含此情境。
+已知限制（不擋合併）：同一 session 內再送提示且在兩次輪詢間做完時仍不會重新計時；來源交接單 PUMP-ommd-idle-timer-coordinator.md 已載明此缺口，並允許 state_change_seq 不成立時只做第 1 項。本次為唯讀靜態審查，未執行測試。
