@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest import mock
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
 import test_review_next as T  # noqa: E402  只用 Base 與輔助函式，不繼承其測試
 from test_review_next import H1, H2, H3, H4, L, N, P, Q, R  # noqa: E402
 
