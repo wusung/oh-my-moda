@@ -109,3 +109,15 @@ REPLY-DONE-FIX1
   - 不 push、不 fetch、不 git stash、不 amend。
 
 試跑結束，成果不進系統：不寫合併單、不開 PR、不改 backlog／changelog、不 push、不通知 lead／platform。
+
+## 退回修正 2（OMMD-WATCH，2026-12-23）
+commit 9749b911e：`cargo check` 通過，但多改了一處，會讓兩個測試必定失敗，而且 Reply 沒有列出這處改動。只改下列兩個檔，另開一個 commit，不 amend：
+
+1. `/home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/tests/d074_unset_model_commands.rs:159`：`assert_fails_before_request` 被改成斷言 `request_lines` 為空。未設模型時，`require_print_model` 會先送 `GET /v1/models` 取得清單，所以 `request_lines` 一定不是空的。把這一行改回：
+   `assert!(message_models(seen).is_empty(), "不得送出 messages 請求：{:?}", message_models(seen));`
+   `assert_exits_zero_no_request` 的改法正確，不要動。
+2. `/home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd/docs/usage.md:2714`：內容已經不是限制，刪掉開頭的「已知限制：」四字與冒號，其餘不動。
+
+步驟：改檔 → 用 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd diff` 確認只有這兩行改動 → 跑原 Step 4 的 lint，末行 OK 才 commit → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd add oh-my-moda/crates docs/usage.md && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-074-swe-ommd commit -m "D-074: 還原未設模型測試的斷言（試跑）"` → 用 Edit 把下一行換成 commit hash、lint 末行、diff 的行數。一樣不跑 cargo。
+
+REPLY-PENDING-FIX2
