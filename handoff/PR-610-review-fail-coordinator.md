@@ -51,3 +51,5 @@
 - **git-guard.sh 一行：** 進入檢查的條件由「含 `-backport-v<數字>`」放寬為「含 `-backport-v`」，涵蓋 `"${BR}1.2.3"` 拼接寫法。
 - **放行不回歸：** `--detach` worktree、merge backport 分支（含變數傳入）、非 backport 分支照舊放行。
 - **測試：** test_backport_branch_guard OK（經 lib-hook.sh hook_lex：擋 19、放行 9）、hooks-test E2E PASS 696、doc-refs 334、bash_lint OK 2、module_lint OK 775；guards.md、scripts.md 同 commit。
+
+**Received（coordinator 2026-12-23 19:51，第 3 輪，head 681177a87）：** 兩項都修，不關 PR；已交背景修正後重推：(1) assign() 略過 shell 保留字、支援 `+=`，for／read 等無法追蹤的改寫把該名稱記為無法展開 → 含 -backport-v 即擋；(2) 建立旗標後名稱為空或 `{}`、或經 xargs／parallel 執行且含 -backport-v → 擋。review 的 5 個例子補測試。
