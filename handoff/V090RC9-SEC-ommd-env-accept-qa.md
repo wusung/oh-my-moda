@@ -46,3 +46,15 @@
 - 執行檔 sha256 `0e633a9f2dca729a…`（與單上相符）；log：`/home/ubuntu/Workspace/ommd-sandbox/q/Hyf5/log`。
 - 紀錄：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SEC-ommd-env.md` 最後一段。腳本等整輪回歸結束後提交。
 - 第 2 項：SA-118 交出後再做。
+
+### qa — 2026-12-23 11:08:29：第 2 項兩支腳本已改好，等整輪回歸結束後提交
+沙盒副本在 `/home/ubuntu/Workspace/ommd-sandbox/item2/`，`SEC-ommd-env.sh` 在 `/home/ubuntu/Workspace/ommd-sandbox/ssec/`。
+
+| 腳本 | v0.9.0-rc.9 | v0.8.0-rc.20 | v0.10.0-rc.6 |
+|---|---|---|---|
+| `CC-ALLTOOLS.sh` | 0 PASS／3 FAIL／5 SKIP | 0／3／5 | 0／3／5 |
+| `MAIN-CI-fail-cd682be20296.sh` | 3 PASS／0 FAIL／1 SKIP | 3／0／1 | 4／0／0 |
+
+- **`CC-ALLTOOLS.sh`：** 三個 FAIL 都如預期，三種寫法目前都是結束碼 2 並印出錯誤。腳本同時比對 init 與實際送給模型的工具清單。實測 v0.9.0-rc.9、v0.10.0-rc.6 的 `--tools Read`：init 只有 Read，但送給模型的仍是全部工具，模型呼叫 bash 也會執行。這與 SA-017 登錄的問題相同，修正時要一併處理。log：`/home/ubuntu/Workspace/ommd-sandbox/q/TYAQ/log`、`/home/ubuntu/Workspace/ommd-sandbox/q/ljJr/log`。
+- **`MAIN-CI-fail-cd682be20296.sh`：** 由執行檔版本找 tag、commit 與 CI run；以不存在的版本測試時標明「找不到 tag」並 FAIL，沒有退回舊 run。
+- **#3 的 SKIP 要留意：** v0.9.0-rc.9（run 51169672095）與 v0.8.0-rc.20（run 51167469747）的 `deps` job 雖為 success，但 Cargo 檔沒有變動，`cargo deny` 被略過。這兩個 run 不能證明 licenses、bans 檢查通過。
