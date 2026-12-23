@@ -298,27 +298,85 @@ fn background_writer_cannot_race_the_cleanup() {
     assert_eq!(names(&env.at("work")), Vec::<String>::new());
 }
 
-/// AC-073-05：只有每一段都列入才離開沙箱。
+/// 在 `excluded` 設定下執行 `commands`，回傳假 `docker` 在沙箱外、沙箱內各記錄到的參數。
+///
+/// 寫得到家目錄即為沙箱外；寫不到時改記在工作目錄，確認命令真的有執行，而不是被別的檢查擋下。
+fn docker_runs(excluded: &[&str], commands: &[&str]) -> (Env, Run, Vec<String>, Vec<String>) {
+    let env = env(json!({"enabled": true, "excludedCommands": excluded}));
+    let (out, inside) = (env.at("home/log"), env.at("work/log"));
+    let script = format!(
+        "#!/bin/sh\n{{ echo \"docker $*\" >> '{}'; }} 2>/dev/null || echo \"docker $*\" >> '{}'\n",
+        out.display(),
+        inside.display()
+    );
+    let env = with_program(env, "docker", &script);
+    let env = with_program(env, "sudo", "#!/bin/sh\nexec \"$@\"\n");
+    let commands: Vec<String> = commands.iter().map(|c| c.replace("BIN", env.at("bin").to_str().unwrap())).collect();
+    let run = run(&env, &commands.iter().map(String::as_str).collect::<Vec<_>>());
+    let lines = |p: &Path| std::fs::read_to_string(p).unwrap_or_default().lines().map(|l| l.trim_end().to_string()).collect();
+    let (out, inside) = (lines(&out), lines(&inside));
+    (env, run, out, inside)
+}
+
+/// AC-073-05：`名稱 *` 帶不帶參數都離開；沒有萬用字元時須完全相同。
 #[test]
 fn excluded_commands_leave_the_sandbox() {
     require_bwrap!("excluded_commands_leave_the_sandbox");
-    let env = env(json!({"enabled": true, "excludedCommands": ["docker", "podman run *"]}));
-    let env = with_program(env, "docker", "#!/bin/sh\ntouch \"$HOME/docker-$1\"\n");
-    let env = with_program(env, "podman", "#!/bin/sh\ntouch \"$HOME/podman-$1\"\n");
-    let leaves = ["docker ps", "docker a && docker b | docker c", "docker $(docker sub)d", "podman run x"];
-    let stays = [
-        "docker n1; touch $HOME/n1",
-        "touch $HOME/n2 || docker n2",
-        "docker n3 $(touch $HOME/n3)",
-        "docker n4 > $HOME/n4",
-        "podman build",
-        "touch $HOME/n5",
-        "PATH=$PATH docker n6",
+    let leaves = ["docker", "docker 1", "docker 2 2>&1", "docker \"$HOME\"", "timeout 5 docker 3", "LANG=C docker 4"];
+    let stays = ["FOO=1 docker a", "PATH=BIN:$PATH docker b", "sudo docker c", "BIN/docker d", "cd . && docker e"];
+    let broken = ["touch $HOME/f", "docker \"ps"];
+    let (env, run, out, inside) = docker_runs(&["docker *"], &[&leaves[..], &stays[..], &broken[..]].concat());
+    let home = format!("docker {}", env.at("home").display());
+    assert_eq!(out, ["docker", "docker 1", "docker 2", home.as_str(), "docker 3", "docker 4"]);
+    assert_eq!(inside, ["docker a", "docker b", "docker c", "docker d", "docker e"]);
+    assert_failed(&run, 11);
+    assert!(!env.at("home/f").exists());
+
+    let (_, _, out, inside) = docker_runs(&["docker"], &["docker", "docker ps"]);
+    assert_eq!((out, inside), (vec!["docker".to_string()], vec!["docker ps".to_string()]));
+
+    let commands = [
+        "echo a && docker 1",
+        "echo a | docker 2",
+        "docker a; ls",
+        "docker $(echo b)",
+        "docker `echo c`",
+        "docker '$(x)'",
+        "docker <(echo a)", // `sh` 不支援，不會執行
     ];
-    let run = run(&env, &[&leaves[..], &stays[..]].concat());
-    (0..leaves.len()).for_each(|i| assert_ok(&run, i));
-    let home: Vec<String> = names(&env.at("home")).into_iter().filter(|n| !n.starts_with('.')).collect();
-    assert_eq!(home, ["docker-a", "docker-b", "docker-c", "docker-d", "docker-ps", "docker-sub", "podman-run"]);
+    let (_, _, out, inside) = docker_runs(&["docker *", "echo *"], &commands);
+    assert_eq!(out, ["docker 1", "docker 2"]);
+    assert_eq!(inside, ["docker a", "docker b", "docker c", "docker $(x)"]);
+}
+
+/// AC-073-05：模式為 `*` 時，「一律留在沙箱」的各類仍在沙箱內；git 不得在外部建立 repo。
+#[test]
+fn a_star_does_not_release_everything() {
+    require_bwrap!("a_star_does_not_release_everything");
+    let stays = [
+        "docker $(echo 1)",
+        "docker 2 > f",
+        "docker 3 2>/dev/null",
+        "(docker 4)",
+        "{ docker 5; }",
+        "if true; then docker 6; fi",
+        "\"docker\" 7",
+        "X=docker; $X 8",
+        "cd . && docker 9",
+        "sudo docker 10",
+        "sh -c 'docker 11'",
+        "python3 -c \"import os; os.system('docker 12')\"",
+        "FOO=1 docker 13",
+        "echo docker 14 | xargs env",
+    ];
+    let git = ["git init $HOME/r", "git init ../r", "git -C .. init r"];
+    let (env, _, out, inside) = docker_runs(&["*"], &[&["docker ps", "BIN/docker full"][..], &stays[..], &git[..]].concat());
+    assert_eq!(out, ["docker ps", "docker full"]);
+    assert_eq!(inside, (1..=14).map(|i| format!("docker {i}")).collect::<Vec<_>>());
+    assert!(!env.at("home/r").exists() && !env.at("r").exists());
+
+    let (env, ..) = docker_runs(&["git *"], &["git init ../r", "git init $HOME/r"]);
+    assert!(!env.at("home/r").exists() && !env.at("r").exists());
 }
 
 /// AC-073-04、08：不可用時警告一次後照常執行；`failIfUnavailable` 時拒絕。

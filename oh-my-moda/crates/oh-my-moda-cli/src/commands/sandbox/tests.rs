@@ -48,15 +48,6 @@ fn sandbox_status_reflects_settings() {
 }
 
 #[test]
-fn is_command_excluded_matches_listed() {
-    let s = full_settings();
-    assert!(is_command_excluded("docker", &s.excluded_commands));
-    assert!(!is_command_excluded("touch", &s.excluded_commands));
-    // "*" 排除全部。
-    assert!(is_command_excluded("anything", &["*".to_string()]));
-}
-
-#[test]
 fn is_domain_allowed_matches_and_wildcard() {
     let s = full_settings();
     let allowed = &s.network.allowed_domains;

@@ -36,7 +36,7 @@ fn network_is_checked_by_text() {
 #[test]
 fn excluded_commands_skip_the_network_check_only_as_a_whole() {
     let mut s = settings(&[]);
-    s.excluded_commands = vec!["curl".to_string()];
+    s.excluded_commands = vec!["curl *".to_string()];
     assert_eq!(deny_reason("curl https://evil.com", &s, &full()), None);
     assert!(deny_reason("curl https://evil.com; touch x", &s, &full()).is_some());
 }

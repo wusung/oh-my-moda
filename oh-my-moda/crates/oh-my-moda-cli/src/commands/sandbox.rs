@@ -74,11 +74,6 @@ pub(crate) fn sandbox_status(settings: &SandboxSettings) -> SandboxStatus {
     }
 }
 
-/// 指令是否在 excludedCommands 清單中（不進沙箱）。
-pub(crate) fn is_command_excluded(cmd: &str, excluded: &[String]) -> bool {
-    excluded.iter().any(|e| e == cmd || e == "*")
-}
-
 /// 網域是否在 allowedDomains 放行清單中（支援 `*.example.com` 子網域比對）。
 pub(crate) fn is_domain_allowed(domain: &str, allowed: &[String]) -> bool {
     if allowed.is_empty() {

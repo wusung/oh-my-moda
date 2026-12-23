@@ -972,7 +972,7 @@ Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）�
     "enabled": true,
     "filesystem": { "allowWrite": ["/data/out"], "denyWrite": ["/data/out/keep"] },
     "network": { "allowedDomains": ["example.com"] },
-    "excludedCommands": ["docker"],
+    "excludedCommands": ["docker *"],
     "failIfUnavailable": true
   }
 }
@@ -994,7 +994,20 @@ Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）�
 **其他設定**
 
 - `network.allowedDomains`：允許連線的網域。命令中直接寫出未列入的網域時會被拒絕；只檢查命令文字。
-- `excludedCommands`：在沙箱外執行的命令。可寫程式名稱（`docker`，不論參數），或 `Bash(...)` 權限規則的寫法（`docker compose *`）；`"*"` 代表全部命令。以 `&&`、`;`、管線、`$(…)` 組成的命令，每一段都列入才會離開沙箱。含有寫入檔案的重新導向、子 shell 或 `if`、`for` 的命令一律留在沙箱。
+- `excludedCommands`：在沙箱外執行的命令，仍依一般權限規則判定。
+  - 沒有萬用字元時須與命令完全相同：`docker` 只符合不帶參數的 `docker`。通常應寫成 `docker *`，帶不帶參數都符合；`docker:*` 相同。`*` 可放在任何位置，區分大小寫。空字串與 `Bash(…)` 寫法不符合任何命令。
+  - 以 `&&`、`||`、`;`、`|`、`&` 或換行連接的命令，每一段都要符合某個模式。
+  - 比對時會略過前面的 `timeout`、`nice`、`nohup`、`time`、`stdbuf`、不帶選項的 `env`，以及 `LANG`、`LC_ALL`、`TZ`、`TERM`、`NO_COLOR`、`NODE_ENV`、`RUST_LOG`、`RUST_BACKTRACE` 的指定。
+  - 以完整路徑執行的命令（`/usr/bin/docker ps`）不符合 `docker *`，須在模式中寫出同樣的路徑。
+  - **以下一律留在沙箱，設為 `"*"` 也一樣**，看不懂的寫法也是：
+    - 命令替換（`$(…)`、反引號，單引號內也算）、程序替換、`$((…))`、沒加引號的 `{a,b}`、引號外的反斜線。
+    - `2>&1`、`>&2` 以外的重新導向，包含 `2>/dev/null` 與 heredoc。
+    - 子 shell、`{ …; }`、`if`、`for`、`while`、`[[ … ]]`、函式。
+    - 命令名稱加了引號或來自變數；上面沒列出的環境變數指定，例如 `PATH=… docker ps`。
+    - 含有 `cd`、`pushd`、`popd`、`export` 或單獨變數指定的命令。
+    - `sudo`、`eval`、`exec`、`command`、`xargs`、`unshare`、`setsid`、`ionice`、帶選項的 `env` 等會執行其他命令的程式。
+    - 直譯器執行行內程式碼或標準輸入，例如 `bash -c`、`python3 -c`、`node -e`。執行腳本檔（`python3 x.py`）可以離開。
+    - `git -C`、`git -c`、`git --git-dir`、`git config --file`；以及 `git clone`、`init`、`worktree add`、`worktree move`、`bundle create` 的參數是絕對路徑、以 `~` 開頭、含 `..` 或含變數時。
 - `failIfUnavailable`：設為 `true` 時，沙箱無法完整啟用就拒絕執行所有 Bash 命令。預設 `false`，警告後照常執行。
 
 **沙箱無法啟用時**
@@ -1028,7 +1041,7 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 **已知限制**
 
 - 專案設定檔也能設定 `excludedCommands`、`enabled: false` 等鍵來放寬沙箱。開啟不信任的專案前，請先檢查它的設定檔。
-- `allowUnsandboxedCommands` 會載入並顯示在 `ommd sandbox`，但目前不影響命令執行。
+- `allowUnsandboxedCommands` 目前沒有作用：會載入並顯示在 `ommd sandbox`，但不影響命令執行。被沙箱擋下的命令不會改在沙箱外重試。
 - 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
 
 （對應 SA-093 / REQ-073 / AC-073-01、04～08、14、D-141、D-142）

@@ -319,7 +319,7 @@ fn excluded_commands_skip_write_check() {
 
     for key in ["excludedCommands", "excluded_commands"] {
         let env = Env::new(true);
-        env.allow_bash().sandbox(USER, json!({"enabled": true, key: ["touch"]}));
+        env.allow_bash().sandbox(USER, json!({"enabled": true, key: ["touch *"]}));
         let (ran, o) = env.touch("outside");
         assert!(ran, "{key}: 應放行；{}", o.result);
         assert_deprecation(&o, key, "excludedCommands");
@@ -346,7 +346,7 @@ fn mixed_spellings_follow_layer_precedence() {
     {
         let env = Env::new(true);
         env.allow_bash()
-            .sandbox(USER, json!({"enabled": true, user_key: ["touch"]}))
+            .sandbox(USER, json!({"enabled": true, user_key: ["touch *"]}))
             .sandbox(PROJECT, json!({project_key: ["docker"]}));
         let (ran, o) = env.touch("outside");
         assert!(ran, "{user_key}→{project_key}；{}", o.result);
