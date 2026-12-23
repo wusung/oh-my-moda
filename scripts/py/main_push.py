@@ -16,10 +16,11 @@ GitHub Release 頁面（release-notes-sync workflow 讀 origin/main 的 docs/cha
   5. origin/main 不是本機 main 的祖先（遠端領先／分岔）→ 不 pull／merge（同步是規則 0 main_sync.py 的事，通常 180 秒內解掉）；
      同一個 origin/main sha 的分岔持續 ≥ MAIN_PUSH_DIVERGE（600 秒，約規則 0 三輪）仍未解 → 通知 coordinator（key 帶 origin/main sha，冷卻 1800 秒）。
   6. 最舊未推 commit（origin/main..main 最早一筆的 committer 時間）距今 < MAIN_PUSH_GRACE（120 秒）→ SKIP grace（讓 commit 的角色自己推、避免撞車）。
-  7. 上次推送失敗距今 < MAIN_PUSH_RETRY（1800 秒）→ SKIP，**不論本機 main sha 是否已變**（PR #708 review：規則 11 幾乎每輪自動 commit 交接單、
+  7. 上次推送失敗距今 < MAIN_PUSH_RETRY（1800 秒）→ SKIP，**不論本機 main sha 是否已變**；SKIP 仍以同一 key 重送失敗通知行
+     （pump.sh push 只推 idle pane、不排隊，靠冷卻去重；coordinator 忙碌時下一輪再送），SKIP 訊息不含經過秒數（note() 只記一行）（PR #708 review：規則 11 幾乎每輪自動 commit 交接單、
      sha 每輪換新，以 sha 相等節流等於每輪重跑 push-remote.sh，其 fail() 每次 prompt triage）。push-remote.sh 每 RETRY 秒最多跑一次，triage 也最多被推一次。
   8. bash <root>/scripts/push-remote.sh（一般模式：pr-land 持鎖 → PUSH SKIP；push_policy 敏感路徑閘、gitleaks；不 force）。
-     exit 0＋PUSH OK → OK；exit 0＋PUSH SKIP → SKIP（記原因）；其他 → FAIL：記失敗狀態（.pump/main-push-fail：`fail <epoch> <原因 key>`）、
+     exit 0＋PUSH OK → OK；exit 0＋PUSH SKIP → SKIP（記原因）；其他 → FAIL：記失敗狀態（.pump/main-push-fail，JSON：失敗時刻、原因 key、失敗行、commit 數、sha）、
      通知 coordinator（key `coord-mainpush-fail-<原因 key>`：失敗行去掉 sha 與數字後的 sha1 前 12 碼，不隨 commit 變動；冷卻 1800 秒）。
 
 stdout（pump 模式契約，同 pr_gc.py／work_audit.py）：每行 `<key>\\t<冷卻秒>\\t<pane>\\t<訊息>`，由 pump.sh 的 push 送出（只推 idle 的 pane）。
@@ -27,6 +28,7 @@ stderr 最後一行（狀態）：MAIN-PUSH OK <範圍>｜MAIN-PUSH SKIP <原因
 log：patrol.log [main-push]，記 OK、FAIL、通知；SKIP／ERROR 原因改變才記（.pump/main-push-note）。
 """
 import hashlib
+import json
 import os
 import re
 import sys
@@ -114,12 +116,34 @@ def cause_key(line):
     return hashlib.sha1(" ".join(norm.split()).encode("utf-8")).hexdigest()[:12]
 
 
+def fail_notice(ctx, st):
+    """失敗通知行（失敗當輪與 RETRY 內的 SKIP 都送同一個 key，由 pump.sh push 的冷卻去重；coordinator 忙碌時下一輪再送）。"""
+    when = time.strftime("%m-%d %H:%M", time.localtime(st["t"]))
+    return [(f"coord-mainpush-fail-{st['key']}", COOLDOWN, L.COORD_PANE,
+             f"【回覆 coordinator】推進器（事實核對，規則 11b）：{when} 本機 main 領先 origin/main {st['n']} 個 commit（{st['local']}），"
+             f"自動執行 push-remote.sh 失敗：{st['last']}。推進器不 force、不改寫歷史；失敗後 {RETRY // 60} 分鐘內不重試（期間有新 commit 也一樣），"
+             f"到期後下一輪自動重試。請查 {ctx.coord}/patrol.log 的 [push]／[main-push]（gitleaks 疑似憑證、敏感路徑須走 PR、遠端拒絕等）；"
+             f"處理後要立即推，手動執行 bash {ctx.root}/scripts/push-remote.sh。")]
+
+
+def read_fail(fst):
+    """.pump/main-push-fail（JSON：t 失敗時刻、key 原因 key、last 失敗行、n、local）→ dict；舊格式或壞檔 → None。"""
+    try:
+        st = json.loads(fst.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    ok = isinstance(st, dict) and isinstance(st.get("t"), int) and all(isinstance(st.get(k), str) for k in ("key", "last", "local"))
+    return st if ok and isinstance(st.get("n"), int) else None
+
+
 def push(ctx, local, n, now):
     """執行 push-remote.sh 一般模式。→ (狀態, 訊息, 通知清單)。"""
     fst = ctx.pump_dir / "main-push-fail"
-    s = read_state(fst)
-    if len(s) == 3 and s[0] == "fail" and s[1].isdigit() and now - int(s[1]) < RETRY:
-        return "SKIP", f"上次推送失敗（原因 {s[2]}，{now - int(s[1])} 秒前），{RETRY} 秒內不重試（不論本機 main 是否有新 commit）", []
+    st = read_fail(fst)
+    if st and now - st["t"] < RETRY:
+        # 訊息不含經過秒數：note() 以整個字串比對，失敗未解除期間 patrol.log 只記一行
+        when = time.strftime("%m-%d %H:%M:%S", time.localtime(st["t"]))
+        return "SKIP", f"上次推送失敗（原因 {st['key']}，{when}），{RETRY} 秒內不重試（不論本機 main 是否有新 commit）", fail_notice(ctx, st)
     rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "push-remote.sh")], timeout=PUSH_TIMEOUT, input="", cwd=str(ctx.root))
     last = L.last_line(o) or L.last_line(e) or f"（無輸出，exit {rc}）"
     if rc == 0 and last.startswith("PUSH OK"):
@@ -128,14 +152,14 @@ def push(ctx, local, n, now):
         return "OK", last[len("PUSH OK"):].strip(), []
     if rc == 0 and last.startswith("PUSH SKIP"):
         return "SKIP", last, []
-    key = cause_key(last)
-    write_state(fst, "fail", now, key)
-    msg = f"push-remote.sh exit {rc}：{last[:300]}"
-    ctx.log("main-push", f"FAIL {msg}（本機 main {local[:12]}，原因 {key}，{RETRY} 秒內不重試）")
-    return "FAIL", msg, [(f"coord-mainpush-fail-{key}", COOLDOWN, L.COORD_PANE,
-                          f"【回覆 coordinator】推進器（事實核對，規則 11b）：本機 main 領先 origin/main {n} 個 commit（{local[:12]}），"
-                          f"自動執行 push-remote.sh 失敗：{last[:300]}。推進器不 force、不改寫歷史，{RETRY // 60} 分鐘內不重試（之後有新 commit 也一樣）。"
-                          f"請查 {ctx.coord}/patrol.log 的 [push]／[main-push]（gitleaks 疑似憑證、敏感路徑須走 PR、遠端拒絕等），處理後下一輪自動推。")]
+    st = {"t": now, "key": cause_key(last), "last": " ".join(last.split())[:300], "n": n, "local": local[:12]}
+    try:
+        fst.write_text(json.dumps(st, ensure_ascii=False) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+    msg = f"push-remote.sh exit {rc}：{st['last']}"
+    ctx.log("main-push", f"FAIL {msg}（本機 main {local[:12]}，原因 {st['key']}，{RETRY} 秒內不重試）")
+    return "FAIL", msg, fail_notice(ctx, st)
 
 
 def check(ctx, now):

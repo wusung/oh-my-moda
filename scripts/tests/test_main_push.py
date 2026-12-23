@@ -116,21 +116,26 @@ class MainPush(unittest.TestCase):
         self.assertNotIn(c[:12], k)   # key 不帶 sha（PR #708 review）
         self.assertEqual((q, p), ("1800", "wD:p12"))
         self.assertIn("gitleaks", m)
-        rc, last, out = self.run_push(FAKE_PUSH="fail")   # 同一 sha：RETRY 內不再執行 push-remote.sh
-        self.assertEqual((rc, out, self.ncalls()), (0, [], 1))
+        rc, last, out2 = self.run_push(FAKE_PUSH="fail")   # 同一 sha：RETRY 內不再執行 push-remote.sh
+        self.assertEqual((rc, self.ncalls()), (0, 1))
         self.assertIn("上次推送失敗", last)
+        self.assertEqual(len(out2), 1)   # PR #708 第 3 輪：SKIP 仍以同一 key 重送（pump push 冷卻去重，coordinator 忙碌不遺失）
+        self.assertEqual(out2[0].split("\t")[:3], [k, q, p])
+        self.assertIn("gitleaks", out2[0].split("\t")[3])
 
     def test_push_fail_new_commit_no_retry(self):
         """PR #708 review：FAIL 後規則 11 再 commit（sha 改變），RETRY 內仍不重跑 push-remote.sh（不再推 triage）、不再通知。"""
         c1 = self.local_commit(age=300)
         rc, _, out = self.run_push(FAKE_PUSH="fail")
         self.assertEqual((rc, len(out), self.ncalls()), (1, 1, 1))
+        key = out[0].split("\t")[0]
         for i in range(3):
             self.write(self.root, f"handoff/X-{i}.md", f"{i}\n")
             c = self.commit(self.root, f"handoff {i}", age=300)
             self.assertNotEqual(c, c1)
             rc, last, out = self.run_push(FAKE_PUSH="fail")
-            self.assertEqual((rc, out, self.ncalls()), (0, [], 1), last)
+            self.assertEqual((rc, self.ncalls()), (0, 1), last)
+            self.assertEqual([x.split("\t")[0] for x in out], [key])   # 只重送同一 key，不產生新 key
             self.assertIn("上次推送失敗", last)
 
     def test_push_fail_key_stable_after_retry(self):
@@ -142,6 +147,17 @@ class MainPush(unittest.TestCase):
         rc, _, out = self.run_push(FAKE_PUSH="fail", MAIN_PUSH_RETRY="0")
         self.assertEqual((rc, self.ncalls()), (1, 2))
         self.assertEqual(out[0].split("\t")[0], k1)
+
+    def test_skip_after_fail_logged_once(self):
+        """PR #708 第 3 輪：失敗後間隔 ≥1 秒連跑兩次，patrol.log 的 [main-push] SKIP 只有一行（訊息不含經過秒數）。"""
+        self.local_commit(age=300)
+        self.run_push(FAKE_PUSH="fail")
+        for _ in range(2):
+            time.sleep(1.1)
+            self.assertEqual(self.run_push(FAKE_PUSH="fail")[0], 0)
+        log = (self.root / "docs/coordination/patrol.log").read_text(encoding="utf-8")
+        self.assertEqual(sum("[main-push] SKIP" in x for x in log.splitlines()), 1, log)
+        self.assertEqual(self.ncalls(), 1)
 
     def test_fail_state_cleared_when_synced(self):
         self.local_commit(age=300)
