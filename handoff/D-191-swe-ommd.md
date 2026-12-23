@@ -66,4 +66,23 @@
 
 ## Reply
 
-REPLY-PENDING
+commit hash：cf08083b8（分支 D-191-swe-ommd）
+lint 末行：MODULE-LINT OK 752
+--stat 完整輸出：
+ docs/usage.md                                      |   5 +-
+ .../oh-my-moda-cli/tests/d191_project_auto_mode.rs | 297 +++++++++++++++++++++
+ .../oh-my-moda-config/src/settings/layer_merge.rs  |   2 +
+ .../src/settings/layer_merge/project_auto_mode.rs  |  74 +++++
+ .../src/settings/layer_merge/tests.rs              |  70 +++++
+ 5 files changed, 446 insertions(+), 2 deletions(-)
+
+Step 3 輸出：
+- head -12 兩個新檔的 use：
+  project_auto_mode.rs：use super::project_mode_guard::ProjectModeGuard; use crate::debug; use serde_json::{Map, Value}; use std::collections::HashSet; use std::path::{Path, PathBuf}; use std::sync::Mutex;
+  d191_project_auto_mode.rs：use std::fs; use std::io::Stdio; use std::path::PathBuf; use std::process::Command; use serde_json::json;
+- git diff --cached --stat：同上（5 檔）。
+- merge() 順序：tests.rs 三個測試皆為高層在前，user 放最後（project→local→user；project→custom）。
+- 陣列元素長度未宣告為 &[&str]（tests.rs 使用 json! 宏與 vec![]）；無 &String 與 String 直接比較。
+- 寫檔前目錄已建立（ProjectSandbox::new 以 tempfile 建立 home/.ommd、proj/.claude，managed.json 預先寫入）。
+- 交接單未要求但有改的地方：無（嚴格限於 5 個檔；未執行 cargo test，未執行 ommd，未 push/fetch/stash/amend，未改真實 ~/.ommd/ ~/.claude/）。
+- 未完成的步驟與原因：無。Step 6 本文已填寫。
