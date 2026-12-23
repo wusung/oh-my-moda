@@ -10,6 +10,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-238 <<'PY'
 import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 for k in [k for k in os.environ if k.startswith("GIT_")]: del os.environ[k]
 # 測試用 repo 的作者只在沙盒內使用；GIT_CEILING_DIRECTORIES 避免往上找到沙盒外的 repo
 GENV = {"GIT_CEILING_DIRECTORIES": ROOT, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "qa", "GIT_AUTHOR_EMAIL": "qa@example.invalid",

@@ -11,6 +11,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-255 <<'PY'
 import sys, unicodedata
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 U = "11111111-2222-4333-8444-555555555555"
 STATUS = r"esc to interrupt\s+\d+ agents"
 def width(s): return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in s)
@@ -50,12 +51,13 @@ def shot(tag, *flags, cls=Case, **k):
     t = time.time(); c.tui(*flags); up = c.wait(PROMPT, 25); c.sec = time.time() - t; time.sleep(3); c.s0 = c.screen(); c.up = up; return c
 def main():
     c = shot("a", "--session-id", U, "--permission-prompts", "auto"); L = lines(c.s0)
-    ok, B = judge3(L); title = B[1] if len(B) > 1 else ""
+    ok, B = judge3(L); shown = ok and "Type /help for available commands." in L   # D-114：正常啟動畫面；信任對話框也有 ❯，不能只看 c.up
+    title = B[1] if len(B) > 1 else ""
     check("2", "Welcome to" in title and "oh my jet" in title and "Claude Code" not in c.s0, "歡迎框標題：%s；整個畫面含 Claude Code=%s" % (title or "（沒有歡迎框）", "Claude Code" in c.s0))
     check("3a", ok, "歡迎框 %d 列，各列顯示寬度=%s" % (len(B), [width(l) for l in B]))
     c.tm("send-keys", "-t", c.tag, "Enter"); time.sleep(2); s1 = c.screen()
     bad = [l.strip() for l in lines(s1) if re.search(r"Suggestions|^\s*\d+\.\s+\S", l)]
-    check("4", c.up and judge4(c.s0) and judge4(s1), "輸入列出現、尚未輸入時沒有建議清單=%s；按 Enter 後=%s；畫面上的建議項目：%s" % (judge4(c.s0), judge4(s1), bad or "無"))
+    check("4", c.up and shown and judge4(c.s0) and judge4(s1), "已進入正常畫面（歡迎框與 Type /help）=%s；輸入列出現、尚未輸入時沒有建議清單=%s；按 Enter 後=%s；畫面上的建議項目：%s" % (shown, judge4(c.s0), judge4(s1), bad or "無"))
     ok, p, q = judge5(L); ok1, p1, q1 = judge5(lines(s1))
     check("5", c.up and ok, "閒置 3 秒的畫面：輸入列在第 %s 列、狀態列在第 %s 列；按 Enter 後：輸入列 %s、狀態列 %s；閒置畫面最後三行：%s" % ([i + 1 for i in p], [i + 1 for i in q] or "（沒有）", [i + 1 for i in p1], [i + 1 for i in q1] or "（沒有）", " ｜ ".join(one(l, 60) for l in [l for l in L if l][-3:])))
     info("6", "NFR-249-01：從啟動到出現輸入列 %.1f 秒（上限 2 秒；含 tmux 啟動）" % c.sec)

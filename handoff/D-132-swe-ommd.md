@@ -85,15 +85,31 @@ Step 3 自查：
 未完成的步驟與原因：無。所有步驟（1-5）皆已完成；未跑 cargo 乃交接單明文禁止（編譯檢查由 OMMD-WATCH 代跑），非遺漏。
 
 ## 退回修正 1（OMMD-WATCH，2026-12-23）
-commit 2d115e69c：產品程式碼正確，`cargo check` 通過。但新測試執行時一定會失敗。只改 `/home/ubuntu/Workspace/oh-my-moda-wt/D-132-swe-ommd/oh-my-moda/crates/oh-my-moda-config/` 下的兩個檔，另開一個 commit，不 amend：
 
+commit: 821f6dc7b
+lint 末行：MODULE-LINT OK 700
+`show --stat HEAD` 輸出：
+
+commit 821f6dc7bd328ebcf1f94c193098f7d969cec8d7
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 12:09:12 2026 +0800
+
+    D-132: 修正測試的專案目錄與設定內容（試跑）
+
+ .../oh-my-moda-config/src/settings/layer_merge.rs   |  5 +++--
+ .../oh-my-moda-config/tests/d132_model_object.rs    | 21 +++++++++++----------
+ 2 files changed, 14 insertions(+), 12 deletions(-)
+
+修正項目：
 1. `tests/d132_model_object.rs` 的 `load`：
-   - **沒有建立 `proj` 目錄**：`std::fs::write(proj.join("ommd.json"), …)` 會因目錄不存在而 panic。在建立 `home/.ommd` 之後加 `std::fs::create_dir_all(&proj).unwrap();`。
-   - **專案檔內容錯誤**：案例 1、2 要的是整個檔為 `{}`，現在寫出的是 `{"model":{}}`。這個物件沒有 `name`，會解析失敗並產生含 `model` 的警告，案例 1 的斷言因此失敗。把 `project` 參數改為整個檔的內容，直接寫 `project.to_string()`；案例 3、4 的呼叫改傳 `json!({ "model": { … } })`，案例 1、2 維持 `json!({})`。
-   - 本檔只有一個測試，刪除 `ENV_LOCK`、`_guard` 與 `use std::sync::Mutex;`。
-   - `load` 的說明第二行是 `//`，改成 `///`，並寫明 `user` 是 `model` 的值、`project` 是整個檔的內容。
-2. `src/settings/layer_merge.rs` 的 `read_managed` 註解：現在先說 `name` 必填，又說三個欄位都可省略，互相矛盾。改成：managed 的 `model` 物件三個欄位都可省略，缺的補空字串（＝未設）；其他層只可省略 `endpoint`、`api_key`，`name` 必填。棄用鍵名與 D-113 兩句保留。
+   - 新增 `std::fs::create_dir_all(&proj).unwrap();`，避免寫入 `proj/ommd.json` 時因目錄不存在而 panic。
+   - `project` 參數改為專案檔整個內容：案例 1、2 傳 `json!({})`（整個檔為 `{}`）；案例 3、4 傳 `json!({ "model": { … } })`。
+   - 刪除 `ENV_LOCK`、`_guard` 與 `use std::sync::Mutex;`（本檔只有一個測試）。
+   - `load` 說明第二行 `//` 改為 `///`，並說明 `user` 為 `model` 值、`project` 為整個檔內容。
+2. `src/settings/layer_merge.rs` 的 `read_managed` 註解：改為「managed 的 `model` 物件三個欄位都可省略，缺的補空字串；其他層只可省略 `endpoint`、`api_key`，`name` 必填」，解決與 `name` 必填的矛盾；棄用鍵名與 D-113 兩句保留。
 
-步驟：改檔 → 從 `load` 第一行起逐行推演四個案例，確認每個要寫入的檔，上層目錄都已建立 → 跑原 Step 4 的 lint，末行 OK 才 commit → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-132-swe-ommd add oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-132-swe-ommd commit -m "D-132: 修正測試的專案目錄與設定內容（試跑）"` → 用 Edit 把下一行換成 commit hash、lint 末行、`show --stat HEAD` 輸出。一樣不跑 cargo。
+從 `load` 第一行起逐行推演四個案例：每個要寫入的檔（home/.ommd/settings.json、managed.json、proj/ommd.json）的上層目錄均已建立；案例 1、2 的專案檔為 `{}`，不含 `model` 鍵，不會產生含 `model` 的警告，符合案例 1 的斷言；案例 3 會觸發 D-113 阻擋，host 為 project.example；案例 4 專案缺 `name` 導致 model 欄位反序列化失敗，合併後以使用者層為準。
 
-REPLY-PENDING-FIX1
+未完成的步驟與原因：無。退回修正 1 的所有步驟皆完成；不跑 cargo 乃交接單明文禁止，非遺漏。
+
+REPLY-PENDING-FIX1-已填
