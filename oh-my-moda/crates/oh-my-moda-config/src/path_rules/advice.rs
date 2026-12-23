@@ -1,0 +1,121 @@
+//! 規則寫法的警告、建議寫法與來源（FR-298-05、06，NFR-298-05）。
+
+use std::path::Path;
+use std::sync::OnceLock;
+
+use super::normalize;
+use super::parse::{has_parent_dir, is_single_slash, parse, Form, TEXT_ONLY_TOOLS};
+use crate::permission_rules::{parse_rule_parts, RuleDecision, RuleList};
+
+/// CC 不會比對的寫法 → 建議的寫法；CC 有定義的寫法回 `None`。
+pub fn suggestion(rule: &str) -> Option<String> {
+    let (tool, pattern) = parse_rule_parts(rule)?;
+    let pattern = pattern.filter(|p| p != "*")?;
+    let path = comparable(&pattern);
+    match tool.to_ascii_lowercase().as_str() {
+        "write" | "notebookedit" => Some(format!("Edit({path})")),
+        "grep" | "glob" => Some(format!("Read({path})")),
+        "fs" => Some(format!("Read({path})（讀取、列出）或 Edit({path})（寫入）")),
+        "read" | "edit" if path != pattern => Some(format!("{tool}({path})")),
+        _ => None,
+    }
+}
+
+/// 單一斜線與含 `..` 的路徑改寫成 `//` 絕對路徑，其餘照原樣。
+fn comparable(pattern: &str) -> String {
+    if has_parent_dir(pattern) {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let home = dirs::home_dir();
+        let start = normalize::Roots::current(&cwd, home.as_deref()).start;
+        let pattern = pattern.strip_prefix('/').filter(|p| p.starts_with('/')).unwrap_or(pattern);
+        return format!("/{}", normalize::absolute(pattern, &start, home.as_deref()).display());
+    }
+    if is_single_slash(pattern) {
+        return format!("/{pattern}");
+    }
+    pattern.to_string()
+}
+
+/// 規則在 `list` 中永遠不會生效的原因（語法正確的前提下）；會生效時回 `None`。
+pub(crate) fn inert_reason(rule: &str, list: RuleList) -> Option<String> {
+    let (tool, pattern) = parse_rule_parts(rule)?;
+    let pattern = pattern.filter(|p| p != "*")?;
+    let tool = tool.to_ascii_lowercase();
+    let is_path_rule = matches!(tool.as_str(), "read" | "edit");
+    if is_path_rule && pattern.starts_with('!') {
+        return Some(format!("permissions.{list} 尚不支援 '!' 例外"));
+    }
+    let hint = suggestion(rule).map(|s| format!("；請改用 {s}")).unwrap_or_default();
+    if TEXT_ONLY_TOOLS.contains(&tool.as_str()) {
+        // Grep、Glob、fs 改版前只有 `**` 會生效；Write、NotebookEdit 的 deny、ask 保留字串比對。
+        let kept = list != RuleList::Allow && (pattern == "**" || matches!(tool.as_str(), "write" | "notebookedit"));
+        return (!kept).then(|| format!("permissions.{list} 的這種寫法不比對路徑{hint}"));
+    }
+    (is_path_rule && matches!(parse(rule, list), Form::Inert))
+        .then(|| format!("permissions.{list} 無法比對這個路徑（含 '..' 或寫法無法解析）{hint}"))
+}
+
+/// deny、ask 仍以改版前的字串比對生效時的提醒。
+pub fn text_only_note(rule: &str, list: RuleList) -> Option<String> {
+    if list == RuleList::Allow || inert_reason(rule, list).is_some() {
+        return None;
+    }
+    let tool = parse_rule_parts(rule)?.0.to_ascii_lowercase();
+    match parse(rule, list) {
+        Form::OwnText if TEXT_ONLY_TOOLS.contains(&tool.as_str()) => {}
+        Form::Path { text: Some(_), .. } => {}
+        _ => return None, // 含 Bash、Skill 等本來就比對文字的工具
+    }
+    let hint = suggestion(rule).map(|s| format!("；請改用 {s}")).unwrap_or_default();
+    Some(format!("只比對文字，換一種路徑寫法可能擋不住{hint}"))
+}
+
+/// 規則 → 設定檔；啟動時建立一次。
+static SOURCES: OnceLock<Vec<(RuleList, String, String)>> = OnceLock::new();
+
+/// 啟動時呼叫：記下每條規則的設定檔，並回傳沿用字串比對的規則警告（每條一行）。
+pub fn startup_warnings() -> Vec<String> {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let rules = crate::settings::inspect_permission_rules().rules;
+    let locate = |source: &str| cwd.join(Path::new(source)).display().to_string();
+    let mut lines: Vec<String> = Vec::new();
+    for r in rules.iter().filter(|r| r.error.is_none()) {
+        let Some(note) = text_only_note(&r.rule, r.list) else { continue };
+        let line = format!(
+            "warning: permission rule matches text only: '{}' (permissions.{}, layer: {}, source: {}): {note}",
+            r.rule, r.list, r.layer, locate(&r.source)
+        );
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    let sources = rules.iter().map(|r| (r.list, r.rule.clone(), locate(&r.source)));
+    if SOURCES.set(sources.collect()).is_err() {
+        return Vec::new(); // 同一行程只警告一次
+    }
+    lines
+}
+
+/// 附在拒絕訊息後：命中規則的設定檔，以及只靠字串比對時的建議寫法（NFR-298-05）。
+pub fn explain(decision: &RuleDecision) -> String {
+    let (list, rule) = match decision {
+        RuleDecision::Deny(r) => (RuleList::Deny, r),
+        RuleDecision::Ask(r) => (RuleList::Ask, r),
+        _ => return String::new(),
+    };
+    let mut parts = Vec::new();
+    if list == RuleList::Ask {
+        parts.push("此操作需要核准（needs approval）".to_string());
+    }
+    if let Some(sources) = SOURCES.get() {
+        let source = sources.iter().find(|(l, r, _)| *l == list && r == rule).map(|(_, _, s)| s.as_str());
+        parts.push(format!("來源：{}", source.unwrap_or("--disallowed-tools／disallowedTools")));
+    }
+    if text_only_note(rule, list).is_some() {
+        parts.extend(suggestion(rule).map(|s| format!("這條規則只比對文字，請改用 {s}")));
+    }
+    if parts.is_empty() { String::new() } else { format!("（{}）", parts.join("；")) }
+}
+
+#[cfg(test)]
+mod tests;

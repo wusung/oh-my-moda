@@ -5,11 +5,13 @@ use std::collections::{HashMap, HashSet};
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 use std::fs;
 use std::path::{Path, PathBuf};
-pub mod classifier_model;
+mod bash_output; pub(crate) mod broken_files; pub mod classifier_model;
 mod context;
 mod hook_command;
-mod hook_on_failure;
-mod layer_merge;
+mod hook_args; pub mod hook_events; mod hook_on_failure; mod hook_types; mod http_hook;
+pub mod layer_merge;
+mod model_access; // D-113：endpoint 與金鑰的單一取得函式
+pub use model_access::{EndpointBlocked, ModelAccess};
 #[cfg(test)] mod managed_file_tests;
 mod safe_mode;
 pub mod keybindings;
@@ -21,8 +23,8 @@ mod worktree;
 pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
-pub use context::ContextSettings;
-pub use hook_command::{HookCommand, HookOnFailure, HookTimeout};
+pub use bash_output::BashOutputMaxChars; pub use context::ContextSettings;
+pub use hook_command::{HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use skills::{listing_budget_from_env, SkillListingSettings, SkillOverride, SkillOverrides, SkillsSettings};
@@ -32,7 +34,7 @@ pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
 use crate::permission_rules::{
-    check_rule_in, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
+    partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
     PermissionRuleIssue, RuleList,
 };
 fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
@@ -115,7 +117,7 @@ pub struct Settings {
     /// `skillOverrides`：個別技能對模型的可見與可呼叫程度（REQ-291）。
     #[serde(default, rename = "skillOverrides")]
     pub skill_overrides: SkillOverrides,
-    #[serde(skip)] pub skill_listing: SkillListingSettings, // REQ-291：技能清單的長度上限
+    #[serde(skip)] pub skill_listing: SkillListingSettings, #[serde(skip)] pub http_hooks: HttpHookLimits, // REQ-291：技能清單的長度上限；REQ-305：HTTP hook 白名單
     /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
     #[serde(default, rename = "pluginRedirects")]
     pub plugin_redirects: PluginRedirectsSettings,
@@ -154,6 +156,9 @@ pub struct Settings {
     /// D-100：該層原始 JSON 有設定的鍵（由 `from_obj` 填入；managed 逐鍵優先的判斷依據）。
     #[serde(skip)]
     pub layer_keys: layer_merge::LayerKeys,
+    /// D-113：endpoint 與金鑰各自的來源（內部欄位，不參與序列化）。
+    #[serde(skip)]
+    pub model_origins: layer_merge::ModelOrigins,
     /// REQ-175：合併後的有效 policy（由 `merge_and_validate` 填入）。
     #[serde(skip)]
     pub model_policy: ModelPolicy,
@@ -180,8 +185,8 @@ pub struct Settings {
     /// `.claude/settings.local.json` by `/output-style`.
     #[serde(default, rename = "outputStyle")]
     pub output_style: Option<String>,
-    #[serde(default, rename = "autoMode")]
-    pub auto_mode: AutoModeSettings,
+    #[serde(default, rename = "autoMode")] pub auto_mode: AutoModeSettings,
+    #[serde(default, rename = "bashOutputMaxChars")] pub bash_output_max_chars: Option<BashOutputMaxChars>, // SA-314
     #[serde(skip)] pub classifier_model: Option<String>, // REQ-180：settings `env` 區塊指定的分類器模型
     #[serde(skip)]
     pub disable_bypass_gate: permission_gate::GateState,
@@ -201,7 +206,7 @@ impl Default for Settings {
             hooks: HooksSettings::default(),
             skills: SkillsSettings::default(),
             skill_overrides: SkillOverrides::new(),
-            skill_listing: SkillListingSettings::default(),
+            skill_listing: SkillListingSettings::default(), http_hooks: HttpHookLimits::default(),
             plugin_redirects: PluginRedirectsSettings::default(),
             context: ContextSettings::default(),
             worktree: WorktreeSettings::default(),
@@ -214,6 +219,7 @@ impl Default for Settings {
                 disable_auto_mode: permission_gate::GateValue::default(),
                 model_policy_raw: PolicyRaw::default(),
                 layer_keys: Default::default(),
+                model_origins: Default::default(),
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
                 tools: None,
@@ -221,7 +227,7 @@ impl Default for Settings {
                 disallowed_tools: None,
                 auto_mode: AutoModeSettings::default(),
                 classifier_model: None,
-                output_style: None,
+                output_style: None, bash_output_max_chars: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
                 providers: Default::default(),
@@ -620,7 +626,7 @@ impl Settings {
         // 1. Managed settings (read-only layer, managed precedence for rules).
         let mut managed: Option<(String, PathBuf, Settings, FallbackParse)> = None;
         if let Some((layer, path)) = managed_file.clone() {
-            match layer_merge::read_managed(&path, safe_mode) {
+            match layer_merge::read_managed(&path, safe_mode, &mut warnings) {
                 Ok(parsed) => {
                     for f in &parsed.failures {
                         warnings.push(format!(
@@ -684,7 +690,7 @@ impl Settings {
 
     /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
     fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
-        let mut obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
+        let mut obj = worktree::normalize_keys(sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))); // D-058：permissions.defaultMode；D-142：sandbox 鍵名；D-152：worktree.baseRef
         let mut failures = hook_on_failure::drop_invalid(&mut obj); // SA-311：須在解析各區段之前
         macro_rules! section {
             ($key:literal, $ty:ty) => {{
@@ -709,7 +715,7 @@ impl Settings {
         let plugin_redirects = section!("pluginRedirects", PluginRedirectsSettings);
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
-        let sandbox: SandboxSettings = layer_merge::object_section(&obj, "sandbox", &mut failures);
+        let sandbox = sandbox::parse(&obj, &mut failures);
         let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = crate::auto_mode::parse_section(obj.get("autoMode"), &mut failures);
         let output_style = section!("outputStyle", Option<String>);
@@ -727,14 +733,14 @@ impl Settings {
             hooks,
             skills,
             skill_overrides,
-            skill_listing: SkillListingSettings::parse(&obj, &mut failures),
+            skill_listing: SkillListingSettings::parse(&obj, &mut failures), http_hooks: HttpHookLimits::parse(&obj, &mut failures),
             plugin_redirects,
             context,
             worktree,
             sandbox,
             checkpoint,
             auto_mode,
-            output_style,
+            output_style, bash_output_max_chars: section!("bashOutputMaxChars", Option<BashOutputMaxChars>),
             vim,
             statusline: section!("statusLine", statusline::StatusLineSettings), // REQ-076 / SA-096
             permissions_fail_closed: fail_closed,
@@ -824,30 +830,6 @@ impl Settings {
             )),
             _ => None,
         }
-    }
-
-    /// Get the effective model endpoint.
-    ///
-    /// Fallback chain: `model.endpoint` in settings → `OMMD_BASE_URL` (env, legacy
-/// `ANTHROPIC_BASE_URL` honored with a warning; then `~/.claude/settings.json` `env`) →
-    /// `None` (callers apply [`DEFAULT_MODEL_ENDPOINT`]).
-    pub fn model_endpoint(&self) -> Option<String> {
-        if !self.model.endpoint.is_empty() {
-            return Some(self.model.endpoint.clone());
-        }
-        env_or_claude("OMMD_BASE_URL")
-    }
-
-    /// The effective endpoint, falling back to [`DEFAULT_MODEL_ENDPOINT`].
-    pub fn model_endpoint_or_default(&self) -> String {
-        self.model_endpoint()
-            .unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string())
-    }
-
-    /// Effective API key, FR-221-08 order (shared with `auth status`, see [`crate::credentials`]):
-    /// `providers.moda.apiKey`／`model.api_key` → credential store → `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`／`MODA_API_KEY`.
-    pub fn model_api_key(&self) -> Option<String> {
-        crate::credentials::resolve_model_key(self).map(|k| k.value)
     }
 }
 
@@ -1235,7 +1217,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
 
     // managed
     if let Some((layer, path)) = resolve_managed_settings() {
-        match layer_merge::read_managed(&path, false) {
+        match layer_merge::read_managed(&path, false, &mut Vec::new()) {
             Ok(parsed) => {
                 for f in &parsed.failures {
                     warnings.push(format!("managed settings 區段無法解析：{}：{}", path.display(), f));
@@ -1295,7 +1277,7 @@ fn push_inspected(
                 list,
                 layer: layer.to_string(),
                 source: source.clone(),
-                error: check_rule_in(rule, list).err(),
+                error: layer_merge::project_allow::inspect_error(rule, list, layer, path),
             });
         }
     }

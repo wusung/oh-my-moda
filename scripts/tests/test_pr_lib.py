@@ -273,6 +273,23 @@ class HandoffFilter(Base):
         self.ctx.review_rec.unlink()
         self.assertEqual(L.handoff_filter(self.ctx, paths), ["handoff/A-lead.md"])
 
+    def test_saved_verdict_kept_after_rec_overwritten(self):
+        # 快速路徑關 tab 後立即開下一張（開工紀錄已是 #8）：#7 的判定已保存且單內 Head／判定相符 → 仍交規則 11 commit
+        self.review(f"**Head：** {H1}\n**Review：** FAIL\n- a.py｜實作缺陷｜x\n", n=7)
+        self.rec(n=8, h=H2)
+        paths = ["handoff/PR-7-review.md"]
+        self.assertEqual(L.handoff_filter(self.ctx, paths), [])            # 未保存 → 不收
+        L.record_verdict(self.ctx, "7", H1, "PASS")
+        self.assertEqual(L.handoff_filter(self.ctx, paths), [])            # 保存的判定與單內不符 → 不收
+        L.verdict_file(self.ctx, "7", H1).unlink()
+        L.record_verdict(self.ctx, "7", H1, "FAIL")
+        self.assertEqual(L.handoff_filter(self.ctx, paths), paths)
+        L.record_verdict(self.ctx, "7", H2, "FAIL")
+        self.review(f"**Head：** {H2}\n\n**Review：** FAIL\n", n=7)        # Head 換成另一個已保存的 head 也須單內相符
+        self.assertEqual(L.handoff_filter(self.ctx, paths), paths)
+        self.review(f"**Head：** {H2}\n**Review：** PASS\n", n=7)
+        self.assertEqual(L.handoff_filter(self.ctx, paths), [])
+
 
 class OwnPr(Base):
     def test_own_pr_and_pick_batch_excludes_fork_and_others(self):

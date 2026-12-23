@@ -5,16 +5,12 @@
 
 use crate::*;
 use super::store::{BackgroundSessionRecord, BackgroundSessionStore};
-
-/// Set on the worker child: the background record id it belongs to.
-pub(crate) const WORKER_ENV: &str = "OMMD_BG_WORKER";
-/// Set by `ommd respawn`: reuse this record instead of creating a new one.
-pub(crate) const RESPAWN_ENV: &str = "OMMD_BG_RESPAWN";
+use super::trust::{link, LinkKind};
 
 /// Entry point from `main` when `--background` is given. Returns only in the
 /// worker child (which runs the actual session in its supervisor's foreground).
 pub(crate) fn start(args: &Args) {
-    if std::env::var_os(WORKER_ENV).is_some() {
+    if link(LinkKind::Worker).is_some() {
         return;
     }
     #[cfg(not(unix))]
@@ -27,14 +23,18 @@ pub(crate) fn start(args: &Args) {
     unix::start(args);
 }
 
-/// Record for this launch: the respawned one (RESPAWN_ENV) or a new one.
+/// Record for this launch: the respawned one or a new one.
 fn prepare_record(store: &BackgroundSessionStore, args: &Args) -> Result<BackgroundSessionRecord, String> {
-    if let Ok(id) = std::env::var(RESPAWN_ENV) {
-        return store.find_or_err(&id);
+    if let Some(id) = link(LinkKind::Respawn) {
+        return store.find_or_err(id);
     }
     let cwd = std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned());
-    let argv: Vec<String> = std::env::args().skip(1).collect();
-    store.create_record(args.name.clone(), cwd, args.agent.as_deref().unwrap_or("default"), argv)
+    let mut argv: Vec<String> = std::env::args().skip(1).collect();
+    super::trust::forget(&mut argv); // 信任記在紀錄的 trust 欄位（D-114）
+    let mut record = store.create_record(args.name.clone(), cwd, args.agent.as_deref().unwrap_or("default"), argv)?;
+    record.trust = super::trust::for_new_record();
+    store.save(&record)?; // worker 啟動時讀這份紀錄
+    Ok(record)
 }
 
 #[cfg(unix)]
@@ -97,7 +97,7 @@ mod unix {
         let exe = std::env::current_exe().unwrap_or_else(|_| "ommd".into());
         let spawned = Command::new(exe)
             .args(std::env::args().skip(1))
-            .env(WORKER_ENV, &record.id)
+            .env(super::super::trust::WORKER_ENV, &record.id)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

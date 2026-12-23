@@ -276,6 +276,11 @@ pub struct Args {
     #[arg(long, global = true)]
     pub(crate) project: Option<String>,
 
+    /// Trust the current folder for this run only, without asking (for scripts and CI; same as
+    /// OMMD_TRUST_WORKSPACE=1). Takes no value and is not saved.
+    #[arg(long, global = true, action = clap::ArgAction::SetTrue)]
+    pub(crate) trust_workspace: bool,
+
     /// Start a remote control server (optionally with a session name; default name: "default")
     #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "default")]
     pub(crate) remote_control: Option<String>,
@@ -398,7 +403,12 @@ pub(crate) enum Commands {
     /// Show a one-line summary of the session's progress (REQ-092).
     Recap,
     /// 重新生成指定的背景會話；未指定 id 則重新生成最後一個會話（REQ-104 FR-104-06；對標 `claude respawn`）。
-    Respawn { id: Option<String> },
+    Respawn {
+        /// Restart every running background session.
+        #[arg(long, conflicts_with = "id")]
+        all: bool,
+        id: Option<String>,
+    },
     /// 移除指定的背景會話（REQ-104 FR-104-05；對標 `claude rm`）。
     Rm { id: String },
     /// 自我更新：查詢並安裝較新版本（REQ-072）。`upgrade` 為別名。
@@ -420,7 +430,7 @@ pub(crate) enum Commands {
     /// 安裝 Claude Code 原生建置（REQ-102）：`[target]` 為 stable、latest 或版本號。
     Install(InstallArgs),
     Keybindings,
-    /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
+    /// 顯示目前的 sandbox 設定（REQ-073）。sandbox 只檢查命令文字，不是 OS 層隔離；啟用請設 settings 的 sandbox.enabled。
     Sandbox(SandboxArgs),
     /// 設定與查詢 statusLine（REQ-076 / FR-076-05）：`ommd statusline <描述>|delete`。
     #[command(name = "statusline")]

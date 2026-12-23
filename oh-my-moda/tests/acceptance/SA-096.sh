@@ -10,6 +10,7 @@ info() { echo "INFO $1 $2"; }
 want() { [[ "$WANT" == *" $1 "* ]]; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export HOME="$SB/SA-096-home"; mkdir -p "$HOME"
 export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub /v1/models 回 moda
 
@@ -103,7 +104,7 @@ newcase() { [ -n "$SP" ] && kill $SP 2>/dev/null; C="$ROOT/$1"; mkdir -p "$C/hom
 # pty <steps JSON>：cwd=$C/proj 跑互動 ommd，畫面存 $C/screen.{raw,txt}
 pty() { (cd "$C/proj" && STEPS="$1" timeout 100 python3 -I "$ROOT/tools/pty.py" "$C/screen" 80 "$BIN"); }
 between() { sed -n "/<<MARK $1 /,/<<MARK $2 /p" "$C/screen.txt"; }
-START='{"wait":"> ","t":25},{"sleep":2},'
+START='{"wait":"[>❯] ","t":25},{"sleep":2},'
 EXIT='{"send":"/exit"},{"sleep":0.3},{"send":"\r"},{"sleep":2}'
 echo "  ROOT=$ROOT；$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1)"
 

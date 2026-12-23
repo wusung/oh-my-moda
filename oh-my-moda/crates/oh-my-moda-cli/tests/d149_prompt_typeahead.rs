@@ -151,6 +151,7 @@ impl Sandbox {
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("OMMD_MODEL", "stub")
+            .env("OMMD_TRUST_WORKSPACE", "1")
             .env("NO_PROXY", "127.0.0.1")
             .env("TERM", "xterm-256color")
             .env("LC_ALL", "C.UTF-8")

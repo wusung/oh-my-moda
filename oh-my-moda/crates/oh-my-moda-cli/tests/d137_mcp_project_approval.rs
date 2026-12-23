@@ -77,6 +77,7 @@ impl Sandbox {
             .env("OMMD_MANAGED_SETTINGS_FILE", self.root.path().join("managed.json"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("OMMD_MODEL", "moda")
+            .env("OMMD_TRUST_WORKSPACE", "1") // 已受信任的資料夾，專案檔仍不能核准
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", self.port))
             .stdin(Stdio::null())
             .args(args);

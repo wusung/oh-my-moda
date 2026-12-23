@@ -42,6 +42,9 @@ pub struct BackgroundSessionRecord {
     /// Worker exit code once the session has exited.
     #[serde(default)]
     pub exit_code: Option<i32>,
+    /// 啟動或上次詢問時的資料夾信任結果；升級前建立的紀錄沒有此欄位，視為未信任（D-114）。
+    #[serde(default)]
+    pub trust: Option<super::trust::TrustRecord>,
 }
 
 impl BackgroundSessionRecord {
@@ -241,12 +244,12 @@ impl BackgroundSessionStore {
 /// so `attach` can resume it. No-op outside a background worker.
 pub(crate) fn note_worker_conversation(conversation: Option<Uuid>) {
     let (Some(record_id), Some(conversation)) =
-        (std::env::var(super::daemon::WORKER_ENV).ok(), conversation)
+        (super::trust::link(super::trust::LinkKind::Worker), conversation)
     else {
         return;
     };
     let store = BackgroundSessionStore::with_default_dir();
-    if let Some(mut record) = Uuid::parse_str(&record_id).ok().and_then(|id| store.get(&id)) {
+    if let Some(mut record) = Uuid::parse_str(record_id).ok().and_then(|id| store.get(&id)) {
         record.conversation_id = Some(conversation.to_string());
         let _ = store.save(&record);
     }

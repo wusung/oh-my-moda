@@ -33,6 +33,9 @@ impl McpClientPool {
         oh_my_moda_config::debug::log_with("mcp", || {
             format!("MCP pool created: {} configured server(s) [{}]", config.len(), config.server_names().join(", "))
         });
+        for (name, server) in &config.servers {
+            server.expanded().log_notes(name, server.origin());
+        }
         Self { config, timeouts, clients: Mutex::new(HashMap::new()), sink: None }
     }
 
@@ -67,9 +70,9 @@ impl McpClientPool {
 
     /// Return the connected client for `name`, starting it if needed.
     pub async fn client(&self, name: &str) -> Result<Arc<McpClient>> {
-        let entry = self
+        let server = self
             .config
-            .get(name)
+            .server(name)
             .ok_or_else(|| anyhow!("MCP server '{}' is not configured in --mcp-config", name))?;
         let slot = self.clients.lock().await.entry(name.to_string()).or_default().clone();
         let mut slot = slot.lock().await;
@@ -77,7 +80,7 @@ impl McpClientPool {
             return Ok(client.clone());
         }
         oh_my_moda_config::debug::log("mcp", format!("starting MCP server {name:?}"));
-        let client = match McpClient::connect(name, entry, self.timeouts, self.sink.clone()).await {
+        let client = match McpClient::connect(name, server, self.timeouts, self.sink.clone()).await {
             Ok(c) => Arc::new(c),
             Err(e) => {
                 oh_my_moda_config::debug::log("mcp", format!("MCP server {name:?} failed to start: {e:#}"));

@@ -17,10 +17,9 @@
 
 use oh_my_moda_config::settings::classifier_model::CLASSIFIER_MODEL_ENV;
 use oh_my_moda_config::settings::Settings;
-use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::traits::Model;
 use serde_json::Value;
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -92,7 +91,7 @@ fn global_debug_sink() -> Option<Arc<DebugSink>> {
 /// 權限分類器客戶端。與主對話使用相同端點與憑證，僅模型名稱不同。
 pub struct Classifier {
     /// 分類器所用的模型實例（與主模型同端點/憑證，不同 model 名）。
-    model: Arc<dyn Model>,
+    pub(crate) model: Arc<dyn Model>,
     /// 分類器模型名稱（供錯誤訊息與 debug log 顯示；不含憑證）。
     model_name: String,
     /// debug 輸出管道（None ＝ stderr）。
@@ -146,12 +145,8 @@ impl Classifier {
     /// 建立分類器；`model_name` 為 [`resolve_model`] 的結果，原樣送至端點（FR-180-04）。
     pub fn new(settings: &Settings, model_name: &str) -> Option<Self> {
         let model_name = model_name.to_string();
-        let model = AnthropicModel::new(
-            settings.model_endpoint_or_default(),
-            settings.model_api_key(),
-            model_name.clone(),
-        )
-        .without_thinking(); // FR-180-15：`MAX_THINKING_TOKENS` 只影響主對話。
+        // FR-180-15：`MAX_THINKING_TOKENS` 只影響主對話。
+        let model = crate::model_access::anthropic(settings, model_name.clone()).without_thinking();
         Some(Self {
             model: Arc::new(model),
             model_name,
@@ -301,49 +296,6 @@ fn classify_text(text: &str) -> Option<bool> {
     None
 }
 
-/// REQ-180 FR-180-05(a)：分類器失敗時的強制互動詢問。
-/// 不檢查 `permissions.prompts`（不會因 `prompts=auto` 自動核准，也不會因
-/// `prompts=deny` 自動拒絕），確保分類器失敗時 fail-closed、不靜默放行。
-/// 非 TTY 時拒絕。
-pub async fn prompt_permission_force(description: &str) -> Result<bool, anyhow::Error> {
-    if !std::io::stdin().is_terminal() {
-        eprintln!(
-            "classifier failed and stdin is not an interactive terminal; denying the tool call: {}",
-            description
-        );
-        return Ok(false);
-    }
-
-    loop {
-        let question = format!(
-            "\nClassifier could not determine safety. Permission required for: {description}\nAllow this action? [y/n]: "
-        );
-
-        let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
-            let mut input = String::new();
-            let n = oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input)?;
-            Ok((n, input))
-        }).await?;
-
-        let input = match read_result {
-            Ok((0, _)) => {
-                eprintln!("stdin closed; denying permission by default");
-                return Ok(false);
-            }
-            Ok((_, input)) => input.trim().to_lowercase(),
-            Err(_) => return Ok(false),
-        };
-
-        match input.as_str() {
-            "y" | "yes" => return Ok(true),
-            "n" | "no" => return Ok(false),
-            _ => {
-                println!("Please enter 'y' for yes or 'n' for no.");
-            }
-        }
-    }
-}
-
 /// 把工具呼叫組裝為人類可讀的描述（供分類器失敗訊息與權限提示使用；不含機密參數值）。
 pub fn tool_description(tool_name: &str, tool_args: &Value) -> String {
     match tool_name {
@@ -378,8 +330,6 @@ pub fn summarize_args(args: &Value) -> String {
         other => format!("{other}"),
     }
 }
-
-// AnthropicModel 已在檔頭匯入。
 
 #[cfg(test)]
 mod tests;

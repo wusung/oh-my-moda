@@ -24,7 +24,9 @@ fn purge_cmd(home: &Path) -> Command {
     let tmp = std::env::temp_dir().canonicalize().unwrap();
     assert!(home.starts_with(&tmp) && home != tmp, "HOME must be a temp dir: {}", home.display());
     let mut cmd = Command::cargo_bin("ommd").unwrap();
-    cmd.env("HOME", home).arg("purge");
+    // An inherited OMMD_SESSIONS_DIR would point purge at the developer's real sessions.
+    cmd.env("OMMD_SESSIONS_DIR", home.join(".moda/sessions"));
+    cmd.env("OMMD_TMPDIR", "/dev/null").env("HOME", home).arg("purge");
     cmd
 }
 

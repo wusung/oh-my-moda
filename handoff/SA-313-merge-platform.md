@@ -41,3 +41,5 @@ Read 新增 `offset`／`limit`、行號與輸出上限（REQ-250 FR-250-01-01～
 
 ## 已知限制
 `fs` 工具的 `operation=read` 仍沒有行號與上限，不在本單範圍，已登錄為 D-147。
+
+**已合入：** PR #632 c5b462713923bf6195f83c968dd538a7c695a2a3（pr_merge.py）

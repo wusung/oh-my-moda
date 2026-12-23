@@ -1,34 +1,42 @@
 //! REQ-172：working-directory 圍欄與工具執行的銜接。
 use super::AgenticLoop;
-use crate::tool::{memory, read_fence, Tool};
+use crate::tool::{memory, output_limit, read_fence};
 use oh_my_moda_config::block::{self, BlockContext};
 use serde_json::Value;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 
 impl AgenticLoop {
-    fn with_block_context<T>(&self, f: impl FnOnce(&BlockContext) -> T) -> T {
+    fn with_block_context<T>(&self, tool_name: &str, f: impl FnOnce(&BlockContext) -> T) -> T {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let memory_dir = memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(Path::new("")));
+        let tool_results = output_limit::readable_root(tool_name, &cwd);
         f(&BlockContext {
             cwd: &cwd,
             home: home.as_deref(),
             memory_dir: memory_dir.as_deref(),
             scratchpad: self.scratchpad_dir.as_deref(),
+            tool_results: tool_results.as_deref(),
         })
     }
 
     /// 圍欄拒絕時回傳訊息；與權限模式、allow 規則無關。
     pub(super) fn block_denial(&self, tool_name: &str, args: &Value) -> Option<String> {
-        self.with_block_context(|ctx| block::block_decision(tool_name, args, ctx))
+        self.with_block_context(tool_name, |ctx| block::block_decision(tool_name, args, ctx))
     }
 
-    /// 執行工具。參數可能已被權限提示工具或全域參數改寫，所以以最終參數再判斷一次。
-    pub(super) async fn invoke_fenced(&self, tool: &dyn Tool, tool_name: &str, args: Value) -> anyhow::Result<Value> {
-        if let Some(reason) = self.block_denial(tool_name, &args) {
+    /// 在圍欄內執行 `call`（工具的執行）。參數可能已被權限提示工具或全域參數改寫，所以以最終參數再判斷一次。
+    pub(super) async fn invoke_fenced(
+        &self,
+        tool_name: &str,
+        args: &Value,
+        call: impl Future<Output = anyhow::Result<Value>>,
+    ) -> anyhow::Result<Value> {
+        if let Some(reason) = self.block_denial(tool_name, args) {
             anyhow::bail!(reason);
         }
-        let fence = self.with_block_context(block::read_fence);
-        read_fence::scope(fence, tool.invoke(args)).await
+        let fence = self.with_block_context(tool_name, block::read_fence);
+        read_fence::scope(fence, call).await
     }
 }
