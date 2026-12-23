@@ -79,7 +79,7 @@ fn only_a_reserved_word_starts_a_test() {
     assert_eq!(run("echo [[ a && b ]]"), ["echo [[ a", "b ]]"]);
     assert_eq!(run("'[[' a && b ]]"), ["'[[' a", "b ]]"]);
     assert_eq!(run("case [[ in [[) b;; esac").last().unwrap(), "b");
-    let (items, _) = parse_as("[[ a && b ]]", Dialect::Dash);
+    let (items, _) = parse_as("[[ a && b ]]", Dialect::Dash.into());
     assert_eq!(list(&items), ["[[ a", "b ]]"]);
 }
 

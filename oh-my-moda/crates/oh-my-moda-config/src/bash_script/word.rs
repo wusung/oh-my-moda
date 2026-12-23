@@ -1,6 +1,6 @@
 //! 單一字詞：引號、跳脫與展開。
 
-use super::{ansi, is_brace_substitution, Broken, Dialect, End, Item, Parser, Source, Token, MAX_NEST};
+use super::{ansi, is_brace_substitution, Broken, Dialect, End, Item, Parser, Source, Syntax, Token, MAX_NEST};
 
 /// 代表一段展開（變數、命令替換…）的字元；命令列引數不可能含 NUL。
 pub const UNKNOWN: char = '\0';
@@ -87,8 +87,8 @@ fn is_balanced(text: &str) -> bool {
 
 /// 從 `text` 中每一個 `$(`、`${ ` 開始各解析一次，不理會它在哪一種引號、here-doc 或註解內。
 /// 解析的字元總數超過 `limit` 時回傳 `Err`，只包含已找到的部分。
-pub(super) fn every_start(text: &str, limit: usize, subs: &mut Subs) -> Result<(), Broken> {
-    let mut parser = Parser::new(text, 0, Dialect::Bash);
+pub(super) fn every_start(text: &str, limit: usize, syntax: Syntax, subs: &mut Subs) -> Result<(), Broken> {
+    let mut parser = Parser::new(text, 0, syntax);
     let mut work = 0;
     for start in 0..parser.chars.len() {
         parser.pos = start;
@@ -109,8 +109,8 @@ pub(super) fn every_start(text: &str, limit: usize, subs: &mut Subs) -> Result<(
 }
 
 /// 找出 bash 計算 `text` 時會執行的命令，不理會引號；另外去掉反斜線再找一次。
-pub(super) fn evaluated(text: &str, nest: usize, dialect: Dialect, subs: &mut Subs) -> Result<(), Broken> {
-    let mut done = Parser::new(text, nest, dialect).expansions(subs);
+pub(super) fn evaluated(text: &str, nest: usize, syntax: Syntax, subs: &mut Subs) -> Result<(), Broken> {
+    let mut done = Parser::new(text, nest, syntax).expansions(subs);
     if text.contains("\\$") || text.contains("\\`") {
         let mut chars = text.chars().peekable();
         let mut plain = String::with_capacity(text.len());
@@ -120,7 +120,7 @@ pub(super) fn evaluated(text: &str, nest: usize, dialect: Dialect, subs: &mut Su
                 plain.push(c);
             }
         }
-        done = done.and(Parser::new(&plain, nest, dialect).expansions(subs));
+        done = done.and(Parser::new(&plain, nest, syntax).expansions(subs));
     }
     done
 }
@@ -431,7 +431,7 @@ impl Parser {
             self.pos += 1;
         }
         let inner: String = self.chars[start + before + 2..self.pos - 1].iter().collect();
-        Parser::new(&inner, nest + 1, self.dialect).expansions(subs)?;
+        Parser::new(&inner, nest + 1, self.syntax()).expansions(subs)?;
         self.math(&inner, subs)
     }
 
@@ -445,7 +445,7 @@ impl Parser {
         if self.nest > 3 {
             return Err(Broken);
         }
-        evaluated(text, self.nest + 1, self.dialect, subs)
+        evaluated(text, self.nest + 1, self.syntax(), subs)
     }
 
     /// `${…}` 或 `$[…]`，開頭已讀過。`bare`：不在雙引號內，單引號有作用。
@@ -510,7 +510,7 @@ impl Parser {
             return Err(Broken);
         }
         let mut items = Vec::new();
-        let done = Parser::new(&inner, self.nest + 1, self.dialect).script(&mut items, End::Text);
+        let done = Parser::new(&inner, self.nest + 1, self.syntax()).script(&mut items, End::Text);
         self.mark(known, from);
         word.push_unknown(false, Some(Source::command(&items)));
         subs.push(items);

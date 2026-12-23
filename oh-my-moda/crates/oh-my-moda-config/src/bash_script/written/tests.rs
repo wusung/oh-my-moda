@@ -50,6 +50,6 @@ fn headings_are_not_commands() {
 fn dash_does_not_know_dollar_quotes() {
     let text = "a $'\\'; b #'";
     assert_eq!(commands(&parse(text).0).len(), 1);
-    let (items, parsed) = parse_as(text, Dialect::Dash);
+    let (items, parsed) = parse_as(text, Dialect::Dash.into());
     assert_eq!((commands(&items).len(), parsed), (2, Ok(())));
 }

@@ -63,6 +63,21 @@ fn wrappers_and_assignments_are_skipped() {
     fx.ordinary(&["command -v touch .git/x", "sudo cat .git/x", "timeout 5 grep touch .git/x", "env", "A=.git/x", "sudo -u touch cat .git/x"]);
 }
 
+/// D-225 修正輪 3：`名稱[…]` 是一個字詞或照常切開，兩種讀法都要判定。
+#[test]
+fn both_readings_of_an_index_are_checked() {
+    let fx = Fx::new();
+    fx.protected(&[
+        "true; -p a[1;touch .git/x;b]", "A=1 ! a[1;touch .git/x;b]", ">f if a[1;touch .git/x;b]", "x a[1;echo > .git/x;b]", "a[ # ]; touch .git/x",
+        "A=1 a[ # ]; touch .git/x", "a[1;touch .git/x;b]",
+    ]);
+    fx.critical(&[
+        "true; -p a[1;rm -rf /;b]", "-- a[1;rm -rf /;b]", "A=1 { a[1;rm -rf /;b]", "$x a[1;rm -rf /;b]", "'!' a[1;rm -rf /;b]", "a[ # ]; rm -rf /",
+        "coproc X a[ # ]; rm -rf /", "a[1;rm -rf /;b]",
+    ]);
+    fx.ordinary(&["a[1;touch x;b]", "a[0 + 1]=1", "x a[1;rm -rf /srv/a/b;b]", "echo 'a[1;rm -rf /;b]'"]);
+}
+
 #[test]
 fn cd_changes_where_relative_paths_point() {
     let fx = Fx::new();

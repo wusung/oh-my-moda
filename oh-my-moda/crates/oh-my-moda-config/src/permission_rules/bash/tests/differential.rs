@@ -342,6 +342,52 @@ fn compare(shell: ShellKind, seed: u64, rounds: usize, write: impl Fn(&mut Write
     (allowed, caught)
 }
 
+impl Writer {
+    /// 前綴 × `名稱[…]` × 分隔符號（修正輪 3）：索引是一個字詞還是照常切開，取決於前面的內容。
+    fn bracketed(&mut self) -> String {
+        // 不放替身程式：`$x aa` 在 `x` 未設定時會執行 `aa`，deny 不解析變數（既有限制，與索引無關）
+        const PREFIXES: [&str; 30] = [
+            "", "", "!", "if", "then", "do", "else", "while", "{", "time", "coproc", "coproc N", "-p", "--", "A=1", "B[2]=3", ">f", "2>&1", "$x", "'!'", "\\!",
+            "'time'", "x", "true", "declare", "export", "for x do", "function g", "echo", "\\\n",
+        ];
+        const ENDS: [&str; 7] = ["", "", "", "; }", "; fi", "; then :; fi", "; do break; done"];
+        let start = self.0.pick(&["", "", "true; ", "true && ", "if true; then ", "case x in x) "]);
+        let (first, second) = (self.0.pick(&PREFIXES), self.0.pick(&PREFIXES));
+        let name = self.0.pick(&["a", "a", "a", "a", "a_1", "a+", "1a", "\\a", "'a'", "a\\\n"]);
+        let program = self.0.pick(&PROGRAMS);
+        let separator = self.0.pick(&[";", "; ", "|", " & ", " && ", " || ", "\n"]);
+        let index = match self.0.roll(5) {
+            0 => format!("{name}[ # ]{}{separator}{program}", self.0.pick(&["", "=1"])),
+            1 => format!("{name}[0{}1]=1 {program}", self.0.pick(&[" + ", " << ", ";", " | ", "\t"])),
+            _ => format!("{name}[{}{separator}{program}{}b]{}", self.0.pick(&["1", "", "b[0]"]), self.0.pick(&[";", " ; ", "\n", " "]), self.0.pick(&["", "=1"])),
+        };
+        let end = match start {
+            "if true; then " => "\nfi",
+            "case x in x) " => "\nesac",
+            _ => "",
+        };
+        let command = format!("{start}{first} {second} {index}{}{end}", self.0.pick(&ENDS));
+        match self.0.roll(8) {
+            0 => format!("echo $({command}\n)"),
+            1 => format!("(( 'a[$({command}\n)]' ))"),
+            2 => format!("{command}\n{}", self.simple(0)),
+            _ => command,
+        }
+    }
+}
+
+#[test]
+fn bash_agrees_on_names_before_brackets() {
+    let (_, caught) = compare(ShellKind::Bash, 20_261_224, 1_200, Writer::bracketed);
+    assert!(caught > 200, "{caught}");
+}
+
+#[test]
+fn sh_agrees_on_names_before_brackets() {
+    let (_, caught) = compare(ShellKind::Sh, 1_224, 300, Writer::bracketed);
+    assert!(caught > 50, "{caught}");
+}
+
 /// 放行與執行的次數都要夠多，比對才有意義。
 #[test]
 fn bash_runs_only_what_was_allowed() {

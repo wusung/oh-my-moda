@@ -6,7 +6,7 @@ use super::evaluated::{computes, deferred, has_substitution, names_special, octa
 use super::prefix::restrict_positions;
 use super::segment::{base_name, is_complete, join, readings, rough, text_from, unquoted};
 use super::Pattern;
-use crate::bash_script::{every_substitution, substitutions, Heading, Item, Reading, ShellKind, ShellWord, Simple, Token, UNKNOWN};
+use crate::bash_script::{every_substitution, index_readings, substitutions, Heading, Item, Reading, ShellKind, ShellWord, Simple, Token, UNKNOWN};
 use crate::permission::protected::expand::braces;
 
 /// 一個命令要比對的所有文字；deny 與 ask 共用同一份。
@@ -15,6 +15,9 @@ pub(super) struct Texts {
     shell: ShellKind,
     /// 已經另外解析的引數長度。
     evaluated_chars: usize,
+    /// 已經另外解析的引數；同一個引數會出現在每一種讀法中，只需要解析一次。
+    evaluated: HashSet<String>,
+    deferred: HashSet<String>,
     /// 有會計算變數內容的寫法或內建命令。
     reevaluates: bool,
     /// 含命令替換寫法的字面文字；`seen` 用來避免重複。
@@ -141,7 +144,7 @@ impl Texts {
     /// 巢狀時同樣的內容會解析多次，限制總量；超過時視為看不懂。
     fn within_limit(&mut self, text: &str) -> bool {
         const MAX_CHARS: usize = 50_000;
-        self.evaluated_chars += text.len();
+        self.evaluated_chars += text.len() * index_readings(text);
         let within = self.evaluated_chars <= MAX_CHARS;
         self.unclear |= !within;
         within
@@ -149,7 +152,7 @@ impl Texts {
 
     /// bash 會再計算一次的引數，其中的命令替換即使在單引號內也會執行（FR-320-09）。
     fn evaluated(&mut self, text: &str) {
-        if !has_substitution(text) || !self.within_limit(text) {
+        if !has_substitution(text) || !self.evaluated.insert(text.to_string()) || !self.within_limit(text) {
             return;
         }
         let (subs, done) = substitutions(text);
@@ -160,7 +163,7 @@ impl Texts {
     /// 之後才執行的命令（`trap`、`mapfile -C`）；內容整個來自變數時無法得知。
     fn deferred(&mut self, code: &str) {
         self.unclear |= code.trim_start().starts_with('$');
-        if !self.within_limit(code) {
+        if !self.deferred.insert(code.to_string()) || !self.within_limit(code) {
             return;
         }
         for reading in readings(code, self.shell) {

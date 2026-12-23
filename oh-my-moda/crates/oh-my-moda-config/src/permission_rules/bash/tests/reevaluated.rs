@@ -118,8 +118,102 @@ const DEFERRED: [&str; 22] = [
     "shopt -s expand_aliases\nalias x='bb'\nx",
 ];
 
+/// `[` 照常切開，`;` 之後的 `bb` 會執行（bash 5.3.9 實測）。
+const SPLIT: [&str; 40] = [
+    "A=1 ! a[1;bb;b]",
+    "A=1 if a[1;bb;b]",
+    "A=1 { a[1;bb;b]",
+    "A=1 time a[1;bb;b]",
+    "A=1 time -p a[1;bb;b]",
+    "A=1 coproc a[1;bb;b]",
+    "A=1 then a[1;bb;b]",
+    "A=1 while a[1;bb;b]",
+    "A=1 >f a[1;bb;b]",
+    "A=1 B[2]=3 ! a[1;bb;b]",
+    "! A=1 ! a[1;bb;b]",
+    ">f ! a[1;bb;b]",
+    ">f if a[1;bb;b]",
+    "2>&1 -p a[1;bb;b]",
+    "true; -p a[1;bb;b]",
+    "true; -- a[1;bb;b]",
+    "true && -p a[1;bb;b]",
+    "! -p a[1;bb;b]",
+    "if -- a[1;bb;b]; then :; fi",
+    "{ -p a[1;bb;b]; }",
+    "time -p -p a[1;bb;b]",
+    "time -- -p a[1;bb;b]",
+    "time -p -- -- a[1;bb;b]",
+    "'!' a[1;bb;b]",
+    "\\! a[1;bb;b]",
+    "'time' -p a[1;bb;b]",
+    "$x a[1;bb;b]",
+    "$x ! a[1;bb;b]",
+    "x a[1;bb;b]",
+    "x A=1 a[1;bb;b]",
+    "declare A=1 a[1;bb;b]",
+    "a+[1;bb;b]",
+    "1a[1;bb;b]",
+    "\\a[1;bb;b]",
+    "'a'[1;bb;b]",
+    "x a[1|bb;b]",
+    "x a[1&bb;b]",
+    "true a[1 && bb;b]",
+    "x a[1 || bb;b]",
+    "x a[1\nbb\nb]",
+];
+
+/// 整段是一個字詞，其中的 `bb` 不會執行（bash 5.3.9 實測）。deny 仍會擋下，這是已知的較嚴行為。
+const JOINED: [&str; 23] = [
+    "a[1;bb;b]",
+    "a[1;bb;b]=1",
+    "a[1\nbb\nb]",
+    "A=1 a[1;bb;b]",
+    "A=1 B[2]=3 a[1;bb;b]",
+    ">f a[1;bb;b]",
+    ">f A=1 a[1;bb;b]",
+    "! a[1;bb;b]",
+    "! ! a[1;bb;b]",
+    "! >f a[1;bb;b]",
+    "if a[1;bb;b]; then :; fi",
+    "if :; then a[1;bb;b]; fi",
+    "while a[1;bb;b]; do break; done",
+    "{ a[1;bb;b]; }",
+    "time a[1;bb;b]",
+    "time -p a[1;bb;b]",
+    "time -- a[1;bb;b]",
+    "time -p -- a[1;bb;b]",
+    "coproc a[1;bb;b]",
+    "coproc X a[1;bb;b]",
+    "for x do a[1;bb;b]; done",
+    "function f { a[1;bb;b]; }; f",
+    "case x in x) a[1;bb;b];; esac",
+];
+
+/// 照常切開時，`#`、`<<` 會讓後面真正執行的 `bb` 看起來像註解或 here-doc。
+const HIDDEN_BY_SPLITTING: [&str; 7] = [
+    "A=1 a[ # ]; bb",
+    "! >f a[ # ]; bb",
+    "time -p -- a[ # ]; bb",
+    "coproc X a[ # ]; bb",
+    "for x in 1; do a[ # ]; bb; done",
+    "a[1 << 2]=1 bb",
+    "true; a[1;2;3]=1 bb",
+];
+
 fn all() -> impl Iterator<Item = &'static str> {
-    DIRECT.into_iter().chain(STORED).chain(DEFERRED)
+    DIRECT.into_iter().chain(STORED).chain(DEFERRED).chain(SPLIT).chain(JOINED).chain(HIDDEN_BY_SPLITTING)
+}
+
+/// 兩種讀法的依據：`SPLIT` 每一個都會執行 `bb`，`JOINED` 都不會。
+#[test]
+fn bash_reads_the_index_as_listed() {
+    let sandbox = Sandbox::new(ShellKind::Bash);
+    for command in SPLIT.into_iter().chain(HIDDEN_BY_SPLITTING) {
+        assert_eq!(sandbox.check(command, &["aa"]), Ok((false, 1)), "{command:?}");
+    }
+    for command in JOINED {
+        assert_eq!(sandbox.check(command, &["aa"]), Ok((false, 0)), "{command:?}");
+    }
 }
 
 #[test]
@@ -151,7 +245,7 @@ fn deny_and_ask_see_text_evaluated_later() {
 fn allow_refuses_text_evaluated_later() {
     let names = [
         "alias", "compgen", "declare", "echo", "exec", "export", "false", "let", "local", "mapfile", "printf", "read", "readarray", "readonly", "set",
-        "shopt", "trap", "true", "typeset", "unset", "wait",
+        "shopt", "trap", "true", "typeset", "unset", "wait", "-p", "--", "x", "if", "{", "a[1", "a[", "b]",
     ];
     let allow: Vec<String> = names.iter().map(|n| format!("Bash({n} *)")).collect();
     // 值由前一個命令設定，只看後面的命令也不能放行

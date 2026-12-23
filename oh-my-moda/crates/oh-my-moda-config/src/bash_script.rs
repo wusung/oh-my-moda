@@ -7,6 +7,7 @@
 mod ansi;
 mod condition;
 mod expansion;
+mod leading;
 mod reading;
 mod word;
 mod written;
@@ -16,6 +17,8 @@ pub use reading::{readings, Dialect, Reading, ShellKind};
 pub use word::{Ch, ShellWord, UNKNOWN};
 pub use written::{assignment, Heading, Redirect, Token, Written};
 
+use leading::{Indexes, Lead};
+use reading::Syntax;
 use word::Mode;
 
 /// 命令之間的連接方式。`;`、換行、`;;` 都是 `Seq`。
@@ -69,31 +72,53 @@ pub struct Broken;
 /// 巢狀上限；超過視為無法解析。
 const MAX_NEST: usize = 40;
 
-/// 解析整個命令。回傳已解析的部分；`Err` 時後面還有看不懂的內容。
+/// 以 bash 的文法解析整個命令。回傳已解析的部分；`Err` 時後面還有看不懂的內容。
+///
+/// 只有一種讀法，不能用來判定權限或沙箱；判定一律用 [`readings`]。
 pub fn parse(command: &str) -> (Vec<Item>, Result<(), Broken>) {
-    parse_as(command, Dialect::Bash)
+    parse_as(command, Dialect::Bash.into())
 }
 
-/// 同 [`parse`]，指定 shell。
-pub fn parse_as(command: &str, dialect: Dialect) -> (Vec<Item>, Result<(), Broken>) {
+/// 同 [`parse`]，指定語法。
+fn parse_as(command: &str, syntax: Syntax) -> (Vec<Item>, Result<(), Broken>) {
     let mut items = Vec::new();
-    let result = Parser::new(command, 0, dialect).script(&mut items, End::Text);
+    let result = Parser::new(command, 0, syntax).script(&mut items, End::Text);
     (items, result)
 }
 
 /// 只找出 `text` 中會執行的命令，不理會引號：bash 把文字當成算式計算時，單引號內的命令替換也會執行。
+/// 包含陣列索引的各種讀法。
 pub fn substitutions(text: &str) -> (Vec<Vec<Item>>, Result<(), Broken>) {
-    let mut subs = Vec::new();
-    let done = word::evaluated(text, 0, Dialect::Bash, &mut subs);
-    (subs, done)
+    in_every_reading(text, |syntax, subs| word::evaluated(text, 0, syntax, subs))
 }
 
 /// 同 [`substitutions`]，但從每一個 `$(`、`${ ` 各解析一次，包含另一個命令替換內的引號與 here-doc 內文。
 /// 解析的字元總數超過 `limit` 時回傳 `Err`。
 pub fn every_substitution(text: &str, limit: usize) -> (Vec<Vec<Item>>, Result<(), Broken>) {
-    let mut subs = Vec::new();
-    let done = word::every_start(text, limit, &mut subs);
-    (subs, done)
+    let limit = limit / index_readings(text);
+    in_every_reading(text, |syntax, subs| word::every_start(text, limit, syntax, subs))
+}
+
+/// `text` 中的陣列索引有幾種讀法；計算解析總量時使用。
+pub fn index_readings(text: &str) -> usize {
+    leading::indexes(text).len()
+}
+
+/// 以陣列索引的各種讀法各找一次，合併結果；與第一種相同的不重複列出。
+fn in_every_reading(text: &str, find: impl Fn(Syntax, &mut word::Subs) -> Result<(), Broken>) -> (Vec<Vec<Item>>, Result<(), Broken>) {
+    let (mut all, mut done) = (Vec::new(), Ok(()));
+    let mut first = 0;
+    for (i, indexes) in leading::indexes(text).iter().enumerate() {
+        let mut subs = Vec::new();
+        done = done.and(find(Syntax { dialect: Dialect::Bash, indexes: *indexes }, &mut subs));
+        if i == 0 {
+            first = subs.len();
+        }
+        if i == 0 || subs[..] != all[..first] {
+            all.append(&mut subs);
+        }
+    }
+    (all, done)
 }
 
 /// `text` 從頭開始是否為 bash 5.3 的命令替換：`${ 命令; }`、`${| 命令; }`。
@@ -123,6 +148,7 @@ struct Parser {
     nest: usize,
     heredocs: Vec<Heredoc>,
     dialect: Dialect,
+    indexes: Indexes,
     /// 目前這個字詞中各段展開的位置。
     marks: Vec<(usize, usize)>,
     /// 已讀過的 heredoc 內文長度；回溯時會重複讀取，以此限制總量。
@@ -130,8 +156,27 @@ struct Parser {
 }
 
 impl Parser {
-    fn new(text: &str, nest: usize, dialect: Dialect) -> Self {
-        Self { chars: text.chars().collect(), pos: 0, nest, heredocs: Vec::new(), dialect, marks: Vec::new(), heredoc_work: 0 }
+    fn new(text: &str, nest: usize, Syntax { dialect, indexes }: Syntax) -> Self {
+        Self { chars: text.chars().collect(), pos: 0, nest, heredocs: Vec::new(), dialect, indexes, marks: Vec::new(), heredoc_work: 0 }
+    }
+
+    /// 內層文字用相同的語法解析。
+    fn syntax(&self) -> Syntax {
+        Syntax { dialect: self.dialect, indexes: self.indexes }
+    }
+
+    /// 命令中下一個字詞的種類。
+    fn next_mode(&self, lead: Lead, in_case: bool) -> Mode {
+        let joins = match self.indexes {
+            Indexes::Grammar => lead.joins(),
+            Indexes::Split => false,
+            Indexes::Joined => true,
+        };
+        match joins {
+            true if in_case => Mode::LeadingInCase,
+            true => Mode::Leading,
+            false => Mode::Plain,
+        }
     }
 
     /// `from` 到目前位置的原文。
@@ -161,9 +206,12 @@ impl Parser {
     fn script(&mut self, out: &mut Vec<Item>, end: End) -> Result<(), Broken> {
         let (mut cmd, mut open) = (Simple::default(), Vec::new());
         let mut fd = String::new(); // 緊接在前的檔案描述子
-        let mut leading = true; // 目前的命令只有保留字與變數指定
+        let mut lead = Lead::Start;
         loop {
             self.skip_blanks();
+            if cmd == Simple::default() {
+                lead = Lead::Start;
+            }
             let Some(c) = self.at(0) else {
                 finish(out, &mut cmd, &mut open);
                 return if end != End::Text || !self.heredocs.is_empty() { Err(Broken) } else { Ok(()) };
@@ -200,6 +248,7 @@ impl Parser {
                 '&' | '<' | '>' if self.at(1) != Some('(') => {
                     let done = self.redirect(&mut cmd, std::mem::take(&mut fd));
                     self.keep(out, &mut cmd, &mut open, done)?;
+                    lead = lead.redirect();
                 }
                 '}' if end == End::Brace && closes_substitution(out, &mut cmd, &mut open) => {
                     self.pos += 1;
@@ -210,12 +259,7 @@ impl Parser {
                     self.keep(out, &mut cmd, &mut open, done)?;
                 }
                 _ => {
-                    leading |= cmd.words.is_empty();
-                    let mode = match leading {
-                        true if open.contains(&"esac") => Mode::LeadingInCase,
-                        true => Mode::Leading,
-                        false => Mode::Plain,
-                    };
+                    let mode = self.next_mode(lead, open.contains(&"esac"));
                     let word = self.word_as(&mut cmd.subs, mode);
                     let (word, token) = self.keep(out, &mut cmd, &mut open, word)?;
                     // `2>x`、`{fd}>x` 的開頭是檔案描述子，不是引數
@@ -224,8 +268,11 @@ impl Parser {
                     } else {
                         if cmd.written.heading == Some(Heading::Condition) {
                             finish(out, &mut cmd, &mut open); // `if [[ a ]] then b`：不必有分號
+                            lead = Lead::Start;
                         }
-                        leading = leading && (assignment(&token.raw).is_some() || LEADING.contains(&keyword(&word).as_str()));
+                        if lead != Lead::Closed {
+                            lead = lead.word(&keyword(&word), &token.raw);
+                        }
                         cmd.words.push(word);
                         cmd.written.words.push(token);
                     }
@@ -339,7 +386,7 @@ impl Parser {
             if !doc.quoted {
                 let mut cmd = Simple::default();
                 cmd.written.heading = Some(Heading::Heredoc);
-                let done = Parser::new(&body, self.nest, self.dialect).expansions(&mut cmd.subs);
+                let done = Parser::new(&body, self.nest, self.syntax()).expansions(&mut cmd.subs);
                 out.push(Item::Command(cmd));
                 done?;
             }
@@ -352,9 +399,6 @@ impl Parser {
 fn keyword(word: &ShellWord) -> String {
     if word.0.iter().all(|c| c.bare) { word.text() } else { String::new() }
 }
-
-/// 後面仍是命令開頭的保留字。
-const LEADING: [&str; 13] = ["!", "--", "-p", "coproc", "do", "elif", "else", "if", "then", "time", "until", "while", "{"];
 
 /// 複合命令開頭的保留字，以及對應的結尾。
 fn closer(keyword: &str) -> Option<&'static str> {

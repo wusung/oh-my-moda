@@ -154,6 +154,11 @@ fn judging_time() {
         ("quotes", format!("x {}", "'a'\\b ".repeat(1_666))),
         ("unparsable", format!("y '{}", "a;b ".repeat(2_499))),
         ("redirects", format!("y {}", "&>f a ".repeat(1_666))),
+        ("short", "x --all 'a b' && git status --all".to_string()),
+        ("short index", "a[0 + 1]=1 x a; x b[1;2]".to_string()),
+        ("indexes", "x a[1; 2]; ".repeat(909)),
+        ("open brackets", "a[".repeat(5_000)),
+        ("brackets", format!("{}{}", "a[".repeat(3_333), "]".repeat(3_333))),
     ];
     for (name, command) in shapes {
         // 其他行程會搶處理器，取最短的一次
@@ -232,6 +237,12 @@ fn nested_evaluation() {
             format!("{}touch b{}", "echo $(( \"a[\\$(".repeat(n), ")]\" ))".repeat(n)),
             format!("{}touch b{}", "echo $['a[$(".repeat(n), ")]']".repeat(n)),
             format!("{}touch b{}", "echo ${a['${ ".repeat(n), "; }']}".repeat(n)),
+            // 每一層的索引都有不同讀法
+            format!("{}touch b{}", "a[1; ".repeat(n), "; 2]".repeat(n)),
+            format!("{}touch b{}", "a[1; $(".repeat(n), ") 2]=1".repeat(n)),
+            format!("{}touch b{}", "x a[1; `".repeat(n), "` 2]".repeat(n)),
+            format!("{}touch b{}", "(( 'a[$(-p a[1; ".repeat(n), "; 2])]' ))".repeat(n)),
+            format!("{}touch b{}", "trap 'a[1; x ".repeat(n), "; 2]' EXIT".repeat(n)),
         ]);
     }
 }

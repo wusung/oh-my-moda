@@ -6,7 +6,7 @@
 mod allow;
 mod scan;
 
-use crate::bash_script::{parse, Item};
+use crate::bash_script::{readings, Item, Reading, ShellKind};
 use crate::permission_rules::pattern_matches;
 
 /// 整串命令是否在沙箱外執行：每一段都要符合某個模式。
@@ -24,13 +24,14 @@ pub fn is_command_excluded(command: &str, excluded: &[String]) -> bool {
 }
 
 /// 與權限判定用同一個解析器再確認一次結構。逐一列出各種 `Item`：新增種類時須在此決定，不會默默離開沙箱。
+/// 有不同讀法的陣列索引（`a[1; b]`）分段位置不確定，留在沙箱。
 fn only_simple_commands(command: &str) -> bool {
-    let (items, parsed) = parse(command);
-    parsed.is_ok()
-        && items.iter().all(|item| match item {
-            Item::Command(_) | Item::Op(_) => true,
-            Item::Group(_) | Item::Open | Item::Brace | Item::Coproc | Item::Branch | Item::Close | Item::Function => false,
-        })
+    let readings = readings(command, ShellKind::Bash);
+    let [Reading { items, parsed: Ok(()) }] = readings.as_slice() else { return false };
+    items.iter().all(|item| match item {
+        Item::Command(_) | Item::Op(_) => true,
+        Item::Group(_) | Item::Open | Item::Brace | Item::Coproc | Item::Branch | Item::Close | Item::Function => false,
+    })
 }
 
 #[cfg(test)]

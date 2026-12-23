@@ -1,5 +1,6 @@
 //! 執行命令的 shell，以及同一個命令的各種解讀（D-225，REQ-320 FR-320-08）。
 
+use super::leading::{indexes, Indexes};
 use super::{parse_as, Broken, Item};
 
 /// 執行命令的 shell。
@@ -29,21 +30,46 @@ impl ShellKind {
     }
 }
 
+/// 解析一次所用的語法：哪一種 shell，以及陣列索引的讀法。
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Syntax {
+    pub dialect: Dialect,
+    pub indexes: Indexes,
+}
+
+impl From<Dialect> for Syntax {
+    fn from(dialect: Dialect) -> Self {
+        Self { dialect, indexes: Indexes::Grammar }
+    }
+}
+
 /// 命令的一種解讀。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
     pub items: Vec<Item>,
     pub parsed: Result<(), Broken>,
 }
 
-/// `shell` 對 `command` 可能的解讀；第一個是 bash 的。
+/// `shell` 對 `command` 可能的解讀；第一個是 bash 的，結果相同的只列一次。
+///
+/// 所有解讀都要判定：任一種符合就限制，全部符合才放行。
 pub fn readings(command: &str, shell: ShellKind) -> Vec<Reading> {
-    let differs = ["$'", "$[", "[[", "(("].iter().any(|s| command.contains(s));
-    let dialects = shell.dialects().iter().filter(|d| **d == Dialect::Bash || differs);
-    dialects
-        .map(|dialect| {
-            let (items, parsed) = parse_as(command, *dialect);
-            Reading { items, parsed }
-        })
-        .collect()
+    let indexes = indexes(command);
+    let differs = indexes.len() > 1 || ["$'", "$[", "[[", "(("].iter().any(|s| command.contains(s));
+    let mut out: Vec<Reading> = Vec::new();
+    for dialect in shell.dialects() {
+        let syntaxes = match dialect {
+            Dialect::Bash => indexes,
+            Dialect::Dash if differs => &[Indexes::Grammar],
+            Dialect::Dash => &[],
+        };
+        for indexes in syntaxes {
+            let (items, parsed) = parse_as(command, Syntax { dialect: *dialect, indexes: *indexes });
+            let reading = Reading { items, parsed };
+            if !out.contains(&reading) {
+                out.push(reading);
+            }
+        }
+    }
+    out
 }
