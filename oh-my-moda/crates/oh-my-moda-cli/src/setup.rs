@@ -1,6 +1,8 @@
 use crate::*;
 use crate::args::Args;
+use oh_my_moda_agent::repo_git;
 use oh_my_moda_agent::tool::worktree_access;
+use oh_my_moda_config::settings::layer_merge::project_allow;
 use serde_json::Value;
 use std::path::Path;
 
@@ -40,8 +42,8 @@ pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src
 /// The worktree is placed at `<repo-root>/.ommd-worktrees/<name>` on a new branch
 /// named after `<name>`. On success the process cwd is switched into the worktree.
 pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::PathBuf, String> {
-    let out = std::process::Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
+    let out = repo_git::command(Path::new("."), &["rev-parse", "--show-toplevel"])
+        .map_err(|e| e.to_string())?
         .output()
         .map_err(|e| format!("--worktree requires git, but failed to execute it: {}", e))?;
     if !out.status.success() {
@@ -66,24 +68,23 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     };
 
     let wt_path = repo_root.join(".ommd-worktrees").join(&name);
-    let status = std::process::Command::new("git")
-        .arg("worktree")
-        .arg("add")
-        .arg("-b")
-        .arg(&name)
+    // 擷取輸出：git 接觸不到終端機，就不會啟動 pager（D-114）。
+    let added = repo_git::command(&repo_root, &["worktree", "add", "-b", &name])
+        .map_err(|e| format!("--worktree: {e}"))?
         .arg(&wt_path)
-        .current_dir(&repo_root)
-        .status()
+        .output()
         .map_err(|e| format!("failed to execute 'git worktree add': {}", e))?;
-    if !status.success() {
+    if !added.status.success() {
         return Err(format!(
-            "'git worktree add' failed for '{}' (branch '{}' or path may already exist)",
+            "'git worktree add' failed for '{}' (branch '{}' or path may already exist): {}",
             wt_path.display(),
-            name
+            name,
+            String::from_utf8_lossy(&added.stderr).trim()
         ));
     }
     std::env::set_current_dir(&wt_path)
         .map_err(|e| format!("failed to enter worktree {}: {}", wt_path.display(), e))?;
+    oh_my_moda_config::trust::rebind(); // 同一個 repo，沿用啟動時的信任判定（D-114）
     oh_my_moda_config::path_rules::set_session_root();
     // 寫入 worktree 狀態，使 worktree_access::current_worktree_root() 能綁定
     // 當前 worktree，進而讓 is_path_allowed 的 worktree 隔離正常施加，
@@ -110,6 +111,8 @@ pub(crate) fn check_restricted_dry_run(args: &Args) {
 /// --mcp-config, an empty allow-list is returned (no MCP servers may load).
 /// D-052: outside strict mode, servers from the local／project／user scopes are
 /// merged in (`commands::mcp::session_load`); --mcp-config entries win on name clashes.
+/// D-179: a broken settings file may hide deny rules, so the list is then empty
+/// and no `.mcp.json` approval is asked or recorded.
 pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
     check_restricted_dry_run(args);
     // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
@@ -120,8 +123,10 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             std::process::exit(1);
         }
     };
+    let blocked = crate::commands::mcp::broken_settings::blocks_session(args, &denied);
     let flag = match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
+            Ok(_) if blocked => McpConfig::empty(),
             Ok(cfg) => {
                 let cfg = denied.filter_mcp_config(cfg);
                 let names = cfg.server_names().join(", ");
@@ -148,7 +153,7 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             McpConfig::empty()
         }
     };
-    if args.strict_mcp_config {
+    if blocked || args.strict_mcp_config {
         return flag;
     }
     let scoped = crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);
@@ -201,6 +206,7 @@ pub(crate) fn collect_startup_warnings(
 ) -> (Settings, Vec<String>) {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
     let mut warnings: Vec<String> = report.warning_lines_once();
+    warnings.extend(project_allow::ignored_lines_once()); // D-114
     warnings.extend(oh_my_moda_config::path_rules::advice::startup_warnings()); // D-148；safe mode 也套用權限規則（D-174）
     let mut settings = report.settings;
     // REQ-176：cleanupPeriodDays 驗證（fail-closed）＋背景保留期 sweep（啟動不等待）。
@@ -428,6 +434,21 @@ pub(crate) fn apply_config(args: &mut Args) {
     for warning in oh_my_moda_config::add_dir::register(&args.add_dir) {
         eprintln!("{warning}");
     }
+    register_protected_paths(args);
+}
+
+/// D-135：旗標指定的檔案與目錄也是受保護路徑；同樣須在切換 cwd 之前登記。
+/// `--settings` 直接給 JSON 時，登記的是實際載入的暫存檔（`OMMD_SETTINGS_FILE`）。
+fn register_protected_paths(args: &Args) {
+    let settings = args.settings.as_ref().and_then(|_| std::env::var_os("OMMD_SETTINGS_FILE"));
+    let paths = [
+        args.plugin_dir.as_deref().map(Path::new),
+        settings.as_deref().map(Path::new),
+        args.mcp_config.as_deref().map(Path::new),
+        args.agents.as_deref().map(Path::new),
+    ];
+    let paths: Vec<&Path> = paths.into_iter().flatten().collect();
+    oh_my_moda_config::permission::protected::register_startup(&paths);
 }
 
 /// REQ-016：依 `--debug [filter]`／`--debug-file <path>` 啟用偵錯模式（在 `--config` 覆寫之後）。

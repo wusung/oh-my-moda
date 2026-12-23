@@ -64,10 +64,10 @@ async fn invalid_decision_and_unsupported_type_block() {
     let outcome = run(vec![hook(maybe, HookOnFailure::Block)]).await;
     assert!(reason(&outcome).contains("permissionDecision \"maybe\""));
 
-    let mut http = hook("", HookOnFailure::Block);
-    http.kind = "http".to_string();
-    let outcome = run(vec![http]).await;
-    assert!(reason(&outcome).contains("unsupported hook type \"http\""));
+    let mut prompt = hook("", HookOnFailure::Block);
+    prompt.kind = "prompt".to_string();
+    let outcome = run(vec![prompt]).await;
+    assert!(reason(&outcome).contains("unsupported hook type \"prompt\""));
 }
 
 #[tokio::test]

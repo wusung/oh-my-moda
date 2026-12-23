@@ -4,6 +4,7 @@
 # 黑箱：沙盒內 127.0.0.1 假 HTTP MCP 伺服器（依 mode 檔決定 initialize 回應：ok／deny／http401／ctl／long；記錄每個請求），
 #   以 `ommd mcp add --transport http` 新增後用 `ommd mcp get <name>`（單一伺服器頁面）觀察「Server message」列；
 #   另以 PTY（160x40、回 CPR）在互動模式送 `/mcp`，檢查畫面是否出現 Server message（條件 P）。HOME＝沙盒假 HOME；不讀不印金鑰。約 40 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -11,6 +12,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
 ROOT="$SB/acc-sa131-$$"; mkdir -p "$ROOT/proj" || exit 2
 export HOME="$SB/SA-131-home-$$"; mkdir -p "$HOME"

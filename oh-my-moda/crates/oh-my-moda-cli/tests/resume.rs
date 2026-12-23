@@ -132,6 +132,7 @@ fn base_command(fx: &Fixture, base_url: &str) -> Command {
         .env("OMMD_SESSIONS_DIR", &fx.sessions)
         .env("OMMD_BASE_URL", base_url)
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env("OMMD_MODEL", "moda") // D-064: no implicit default model
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")

@@ -9,6 +9,7 @@
 #   真實模型沒有輸出：HTTP 429 重試後仍 429 → SKIP，其他原因 → FAIL，沒有端點 → SKIP。
 #   HOME 一律指向沙盒內空目錄，排除使用者層 ~/.claude/CLAUDE.md、~/.ommd/settings.json、~/.claude/output-styles 干擾。
 # /output-style：1c 檢查非互動路徑（-p "/output-style …"）；互動路徑（1d）2026-12-23 移到 D-159.sh，不影響本檔結果。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -94,7 +95,7 @@ noout() {
 }
 setstyle() { mkdir -p "$SB/.claude"; if [ -z "${1:-}" ]; then rm -f "$SB/.claude/settings.local.json"; else printf '{"outputStyle":"%s"}\n' "$1" > "$SB/.claude/settings.local.json"; fi; }
 # 去除每次不同的 scratchpad 路徑後比較
-norm() { sed -E 's#/tmp/ommd-[^ ]*scratchpad#<SCRATCH>#' "$1"; }
+norm() { sed -E 's#/[^ ]*/ommd-[^ ]*scratchpad#<SCRATCH>#' "$1"; }
 sentences() { tr -d '\n' < "$1" | grep -o '[。！？!?]\|\.\( \|$\)' | wc -l; }
 
 mkdir -p "$SB/.claude/output-styles"

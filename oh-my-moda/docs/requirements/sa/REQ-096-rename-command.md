@@ -20,7 +20,7 @@
 - NFR-096-02：200 字元為硬上限；超出截斷策略與計數單位（UTF-8 字元 vs code unit）需一致——以 Unicode code point 計（依文件未明示，見開放問題）。
 
 # 驗收條件（可測試）
-- AC-096-01：`/rename my task` → prompt bar 顯示 `my task`；`claude --resume` 的 session 清單見同名。
+- AC-096-01：`/rename my task` → prompt bar 顯示 `my task`（位置為上分隔線右端，見 REQ-207 FR-207-15；2026-12-23，D-195）；`claude --resume` 的 session 清單見同名。
 - AC-096-02：`/rename`（無參數）→ 產生非空自動名稱且提示列顯示之。
 - AC-096-03：`/rename $'a​b'`（含零寬字元）→ 儲存為 `a b`（零寬替換為空格）或依實作文件行為，且不含不可見字元。
 - AC-096-04：`/rename` 僅含控制字元 → 拒絕並顯示官方錯誤訊息。

@@ -135,6 +135,9 @@ impl Sandbox {
             .env("TERM", "xterm-256color")
             .env("LC_ALL", "C.UTF-8")
             .args(args);
+        if args.contains(&"--interactive") {
+            cmd.env("OMMD_TRUST_WORKSPACE", "1"); // ultrareview 的信任詢問要照常出現
+        }
         Tui::spawn(cmd, self.1)
     }
 
@@ -297,7 +300,7 @@ fn control_and_invisible_characters_are_shown_as_escapes() {
         let shown = tui.between(START, ASK);
         assert_clean(&shown);
         assert!(shown.contains(&format!("true A{visible}Z")), "{name}：{shown:?}");
-        // 零寬字元只在提示中轉換，工具標頭照舊原樣顯示。
+        // 工具標頭的零寬字元由 d181_terminal_text.rs 檢查。
         if name != "零寬" {
             assert!(!tui.raw().contains(&format!("A{payload}Z")), "{name}：原始輸出含來自命令的序列");
         }
@@ -367,18 +370,17 @@ fn classifier_fallback_prompt_is_safe() {
 
 #[test]
 fn subagent_prompt_is_safe() {
-    let agent = tool("agent", json!({"description": "d", "prompt": "p", "subagent_type": "general-purpose"}));
+    const TASK: &str = "SUBAGENT-TASK";
+    let agent = tool("Agent", json!({"description": "d", "prompt": TASK, "subagent_type": "general-purpose"}));
     let command = format!("touch REALCMD #{ERASE}\n{FORGED}");
-    let (mut tui, _stub) = Sandbox::new().turn(&[], vec![agent, bash(&command)]);
-    // 啟動 subagent 本身若需要核准，先答應。
-    let start = Instant::now();
-    while !tui.raw().contains("Execute bash command: ") {
-        if tui.raw().contains("Execute tool: agent") && tui.raw().ends_with("[y/n]: ") {
-            tui.send("y\r");
-        }
-        assert!(start.elapsed() < STEP, "等不到 subagent 的核准：{:?}", tui.raw());
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    let (tui, stub) = Sandbox::new().turn(&[], vec![agent, bash(&command)]);
+    // 要求執行 Bash 的是第 2 個請求；它必須由 subagent 送出，提示才是 subagent 的。
+    let request = stub.request(2, &tui);
+    assert!(request["system"].to_string().contains("You are running as agent type 'general-purpose'"), "{}", request["system"]);
+    assert_eq!(request["messages"].as_array().unwrap().len(), 1, "{}", request["messages"]);
+    assert!(request["messages"][0].to_string().contains(TASK), "{}", request["messages"]);
+    tui.wait_for(ASK);
+    assert_eq!(stub.bodies.lock().unwrap().len(), 2, "提示出現前還有其他請求");
     let shown = tui.between(&format!("{START}Execute bash command: "), ASK);
     assert_clean(&shown);
     assert!(shown.starts_with("touch REALCMD #"), "{shown:?}");

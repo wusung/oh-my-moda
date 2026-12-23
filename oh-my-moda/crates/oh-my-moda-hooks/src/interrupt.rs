@@ -20,7 +20,7 @@
 use serde_json::{Value, json};
 use std::path::Path;
 
-use super::hook::{format_hook_failure, non_empty, run_hook_command, timeout_detail, HookOutcome};
+use super::hook::{format_hook_failure, non_empty, timeout_detail, HookOutcome};
 
 /// 中斷來源（FR-109-03：person / session / system 三者之一；欄位名穩定並寫入文件）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,7 +59,7 @@ pub enum InterruptDecision {
 
 /// Hooks manager 的 `Interrupt` 分支。
 impl super::Hooks {
-    /// 執行所有註冊的 `Interrupt` hook（FR-109-01：支援與其他事件相同的 command 類型）。
+    /// 執行所有註冊的 `Interrupt` hook（FR-109-01：支援與其他事件相同的類型）。
     ///
     /// 失敗僅記錄警告到 stderr，不阻斷也不改變中斷結果（FR-109-07）。
     pub async fn run_interrupt(
@@ -78,31 +78,21 @@ impl super::Hooks {
         if let Some(dir) = scratchpad_dir {
             context["scratchpad_dir"] = json!(dir.to_string_lossy());
         }
-        let Some(groups) = self.settings.hooks.hooks.get("Interrupt") else {
-            return InterruptDecision::Allow;
-        };
-        for group in groups {
-            for hook in &group.hooks {
-                match run_hook_command("Interrupt", hook, &context, false).await {
-                    HookOutcome::Success { .. } => {}
-                    HookOutcome::Exit2 { stderr } => {
-                        let detail = non_empty(stderr)
-                            .unwrap_or_else(|| "no stderr".to_string());
-                        eprintln!("warning: Interrupt hook exited 2: {detail}");
-                    }
-                    HookOutcome::Failed { code, stderr } => {
-                        let detail = non_empty(stderr)
-                            .unwrap_or_else(|| "no stderr".to_string());
-                        eprintln!(
-                            "warning: Interrupt hook failed: {}",
-                            format_hook_failure(code, &detail)
-                        );
-                    }
-                    HookOutcome::TimedOut(limit) => eprintln!(
-                        "warning: Interrupt hook failed: {}",
-                        format_hook_failure(None, &timeout_detail(limit))
-                    ),
+        for hook in self.matching_hooks("Interrupt", "") {
+            match self.run_handler("Interrupt", &hook, &context, false).await {
+                HookOutcome::Success { .. } => {}
+                HookOutcome::Exit2 { stderr } => {
+                    let detail = non_empty(stderr).unwrap_or_else(|| "no stderr".to_string());
+                    eprintln!("warning: Interrupt hook exited 2: {detail}");
                 }
+                HookOutcome::Failed { code, stderr } => {
+                    let detail = non_empty(stderr).unwrap_or_else(|| "no stderr".to_string());
+                    eprintln!("warning: Interrupt hook failed: {}", format_hook_failure(code, &detail));
+                }
+                HookOutcome::TimedOut(limit) => eprintln!(
+                    "warning: Interrupt hook failed: {}",
+                    format_hook_failure(None, &timeout_detail(limit))
+                ),
             }
         }
         InterruptDecision::Allow

@@ -19,7 +19,7 @@ use oh_my_moda_config::settings::classifier_model::CLASSIFIER_MODEL_ENV;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::Model;
 use serde_json::Value;
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -294,49 +294,6 @@ fn classify_text(text: &str) -> Option<bool> {
         return Some(false);
     }
     None
-}
-
-/// REQ-180 FR-180-05(a)：分類器失敗時的強制互動詢問。
-/// 不檢查 `permissions.prompts`（不會因 `prompts=auto` 自動核准，也不會因
-/// `prompts=deny` 自動拒絕），確保分類器失敗時 fail-closed、不靜默放行。
-/// 非 TTY 時拒絕。
-pub async fn prompt_permission_force(description: &str) -> Result<bool, anyhow::Error> {
-    if !std::io::stdin().is_terminal() {
-        eprintln!(
-            "classifier failed and stdin is not an interactive terminal; denying the tool call: {}",
-            description
-        );
-        return Ok(false);
-    }
-
-    loop {
-        let label = "Classifier could not determine safety. Permission required for: ";
-        let shown = crate::prompt_text::prompt_text(label, description);
-        let question = format!("\n{shown}\nAllow this action? [y/n]: ");
-
-        let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
-            let mut input = String::new();
-            let n = oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input)?;
-            Ok((n, input))
-        }).await?;
-
-        let input = match read_result {
-            Ok((0, _)) => {
-                eprintln!("stdin closed; denying permission by default");
-                return Ok(false);
-            }
-            Ok((_, input)) => input.trim().to_lowercase(),
-            Err(_) => return Ok(false),
-        };
-
-        match input.as_str() {
-            "y" | "yes" => return Ok(true),
-            "n" | "no" => return Ok(false),
-            _ => {
-                println!("Please enter 'y' for yes or 'n' for no.");
-            }
-        }
-    }
 }
 
 /// 把工具呼叫組裝為人類可讀的描述（供分類器失敗訊息與權限提示使用；不含機密參數值）。

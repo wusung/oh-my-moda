@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-086（defect・安全，無 REQ；依據 /home/ubuntu/Workspace/oh-my-moda/handoff/D-086-swe-20262047.md「驗收（AC）」1～6）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。MCP 伺服器為沙盒內假 stdio 程式，一啟動就寫標記檔（＝command 是否被執行的直接證據）；模型＝127.0.0.1 stub。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for c in python3 git tmux; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 unset TMUX SSL_CERT_FILE SSL_CERT_DIR HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
 export HOME="$SB/D-086-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-D-086-$$"; mkdir -p "$ROOT" || exit 2
@@ -99,7 +101,9 @@ PROMPT = r"^\s*[>❯]"
 def par(fns, n=4):
     with ThreadPoolExecutor(n) as ex: return [f.result() for f in [ex.submit(f) for f in fns]]
 def finish(): print("  產物：" + ROOT); sys.stdout.flush(); os._exit(1 if FAIL else 0)
-print("  ROOT=%s；%s" % (ROOT, one(subprocess.run(["timeout", "30", BIN, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE).stdout.decode())), flush=True)
+VERSION = one(subprocess.run(["timeout", "30", BIN, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE).stdout.decode())
+NEW = (lambda m: m is not None and (m[1] == "0" and (m[2] == "1" or int(m[2]) >= 11) or int(m[1]) > 0))(re.search(r"(\d+)\.(\d+)\.\d+", VERSION))   # v0.11.0 起；main 的產物版號是 0.1.0
+print("  ROOT=%s；%s" % (ROOT, VERSION), flush=True)
 SRV = ROOT + "/srv.py"; put(SRV, '''import json, sys
 open(sys.argv[1], "a").write("spawned\\n")
 for l in sys.stdin:
@@ -110,12 +114,14 @@ for l in sys.stdin:
 ''')
 def mark(c, n): return "%s/%s/spawn-%s" % (ROOT, c.tag, n)
 def spawned(c, n="evil"): return os.path.exists(mark(c, n))
-# ommd 只送一個通用 mcp 工具，伺服器在第一次被呼叫時才啟動；所以 stub 模型在每個會話都主動呼叫各伺服器。
+# stub 模型在每個會話都主動呼叫各伺服器：v0.11.0 起（SA-305）用 mcp__<server>__<tool>，之前用通用的 mcp 工具（伺服器在第一次被呼叫時才啟動）。
 def calls(names):
     def f(r):
         i = len([1 for m in r["req"]["messages"] if isinstance(m.get("content"), list) for b in m["content"] if isinstance(b, dict) and b.get("type") == "tool_result"])
         if not r["results"]: f.base = i          # 新的一輪使用者訊息：重新從第一個伺服器呼叫
-        i -= f.base; return {"tool": "mcp", "input": {"operation": "call_tool", "server_name": names[i], "tool_name": "qaping", "tool_args": {}}} if i < len(names) else {"text": "STUB-DONE"}
+        i -= f.base; 
+        if i >= len(names): return {"text": "STUB-DONE"}
+        return {"tool": "mcp__%s__qaping" % names[i], "input": {}} if NEW else {"tool": "mcp", "input": {"operation": "call_tool", "server_name": names[i], "tool_name": "qaping", "tool_args": {}}}
     f.base = 0; return f
 def res(c): return [one(text_of(b), 160) for r in c.reqs for b in r["results"]]
 def tools(c, n="evil"): return [x for x in res(c) if "QA086-PONG-" + n in x]      # 伺服器真的回了內容＝已載入

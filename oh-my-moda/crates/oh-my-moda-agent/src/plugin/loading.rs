@@ -1,7 +1,7 @@
 //! 把外掛載入會話。與 [`super::discover`]（安裝、驗證用，任一技能損壞即失敗）不同，
-//! 載入時只略過損壞的技能（REQ-291 FR-291-02）；全部損壞才算失敗。
+//! 載入時只略過損壞的技能與不合法的 `skills` 路徑（REQ-291 FR-291-02、D-131）；沒有任何技能可用才算失敗。
 
-use super::{find_plugin_dirs, resolve_root, LoadedPluginSet};
+use super::{hooks, layout, resolve_root, LoadedPluginSet};
 use crate::agent::Agent;
 use crate::skills::{self, SkillDefinition};
 use std::path::{Path, PathBuf};
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 /// 可載入的外掛內容。
 pub struct LoadablePlugin {
     pub skills: Vec<SkillDefinition>,
-    /// 被略過的技能與原因。
+    /// 被略過的技能或路徑與原因。
     pub skipped: Vec<String>,
     root: PathBuf,
     tempdir: Option<tempfile::TempDir>,
@@ -18,27 +18,22 @@ pub struct LoadablePlugin {
 /// 找出 `path`（目錄或 .zip）下可載入的技能。
 pub fn discover_loadable(path: &Path) -> anyhow::Result<LoadablePlugin> {
     let (root, tempdir) = resolve_root(path)?;
-    let dirs = find_plugin_dirs(&root)?;
-    if dirs.is_empty() {
-        anyhow::bail!(
-            "no plugins found under {} (expected SKILL.md in the root or in its direct subdirectories)",
-            path.display()
-        );
-    }
-    let (mut skills, mut skipped, mut first_error) = (Vec::new(), Vec::new(), None);
+    let layout::SkillDirs { dirs, problems: mut skipped } = layout::scan(&root)?;
+    let mut skills: Vec<SkillDefinition> = Vec::new();
     for dir in &dirs {
         match skills::load_skill_from_dir(dir) {
-            Ok(skill) => skills.push(skill),
-            Err(e) => {
-                skipped.push(e.to_string());
-                first_error.get_or_insert(e);
+            // 同一會話的技能名稱不可重複，先列出的優先。
+            Ok(skill) if skills.iter().any(|s| s.name == skill.name) => {
+                skipped.push(format!("duplicate skill name '{}' in {}", skill.name, skill.dir.display()));
             }
+            Ok(skill) => skills.push(skill),
+            Err(e) => skipped.push(e.to_string()),
         }
     }
-    match first_error {
-        Some(e) if skills.is_empty() => Err(e),
-        _ => Ok(LoadablePlugin { skills, skipped, root: root.canonicalize().unwrap_or(root), tempdir }),
+    if skills.is_empty() {
+        return Err(if skipped.is_empty() { layout::not_found(path) } else { anyhow::anyhow!(skipped.join("; ")) });
     }
+    Ok(LoadablePlugin { skills, skipped, root: root.canonicalize().unwrap_or(root), tempdir })
 }
 
 /// 啟動前檢查外掛路徑能否載入（不載入）。
@@ -48,9 +43,7 @@ pub fn check_loadable(path: &str) -> anyhow::Result<()> {
 
 /// 外掛名稱：manifest 的 `name`，否則取來源路徑或 URL 的最後一段（去除 `.zip`）。
 fn plugin_name(root: &Path, source: &str) -> String {
-    let manifest = [".claude-plugin/plugin.json", "plugin.json"].iter().find_map(|file| {
-        let text = std::fs::read_to_string(root.join(file)).ok()?;
-        let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let manifest = layout::manifests(root).find_map(|value| {
         value.get("name")?.as_str().map(str::trim).filter(|n| !n.is_empty()).map(str::to_string)
     });
     manifest.unwrap_or_else(|| {
@@ -77,25 +70,15 @@ impl Agent {
         for reason in skipped {
             eprintln!("Warning: skipped plugin skill: {reason}");
         }
-        // Make the skills resolvable through the normal search path so that
-        // `execute_skill_by_name` finds them.
-        let mut new_paths: Vec<String> = Vec::new();
+        // 只登記通過檢查的技能；不把上層目錄加入搜尋路徑，否則被略過的技能仍可用 `/skill` 執行。
         for skill in &skills {
-            if let Some(parent) = skill.dir.parent() {
-                let p = parent.to_string_lossy().into_owned();
-                if !self.skill_manager.config.paths.iter().any(|existing| existing == &p)
-                    && !new_paths.contains(&p)
-                {
-                    new_paths.push(p);
-                }
-            }
-        }
-        self.skill_manager.config.paths.extend(new_paths);
-        for skill in &skills {
-            self.skill_manager.register_loaded_skill(skill.clone())?;
+            self.skill_manager.register_plugin_skill(skill.clone())?;
         }
         let count = skills.len();
         let name = plugin_name(&root, source);
+        if let Some(warning) = hooks::warning(&root, &name) {
+            eprintln!("Warning: {warning}"); // D-201
+        }
         self.loaded_plugins.push(LoadedPluginSet { skills, name, root, _tempdir: tempdir });
         Ok(count)
     }

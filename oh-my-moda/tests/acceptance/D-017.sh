@@ -5,11 +5,13 @@
 # 3a／3b：同一 session 內每次執行前重寫 script，直接執行（0755）與改用 sh（0644）各 25 次。
 # 3c／3d：故障注入。驅動器握住 script 的寫入 fd，使 execve 必定回 ETXTBSY；以 strace 計次，確認重試真的發生。
 # 端點為本機 stub（只計數，預期 0 個 POST）＋假金鑰；HOME 在沙盒內。約 20 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 export HOME="$SB/D-017-home"; mkdir -p "$HOME/.ommd"

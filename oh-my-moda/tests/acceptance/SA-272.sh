@@ -4,11 +4,13 @@
 # SA-305 改寫：模型改為 127.0.0.1 stub（規則判定與模型無關），github 改為真的能連上的 stdio stub server：
 #   stub 依請求的 tools 清單選呼叫方式：有通用 mcp 工具（舊版）→ mcp call_tool；沒有（新版）→ mcp__github__create_pull_request。不看版號。
 #   「放行」＝server 收到 tools/call（該 repo）且 tool_result 為 GH272-OK:<repo>；「拒絕」＝tool_result 為該規則的拒絕訊息且 server 沒有收到 tools/call。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export HOME="$SB/SA-272-home"; rm -rf "$HOME"; mkdir -p "$HOME"
 
 W="$SB/.qa-SA-272"; rm -rf "$W"; mkdir -p "$W/.claude"; cd "$W" || exit 2
@@ -72,6 +74,8 @@ called() { grep '^{' <<<"$out" | jq -e --arg t "$T" 'select(.type=="assistant")|
 nocall() { [ ! -s calls.log ]; }
 passed() { grep -q "^false .*GH272-OK:$1" <<<"$tr" && grep -qx "CALL create_pull_request $1" calls.log; }   # 通過權限閘門、server 真的執行
 denied()    { grep -qxF "true permission denied by settings: $T 命中 deny 規則 \"$1\"" <<<"$tr" && nocall; }
+# 整個工具被 deny：新版（T 不是通用 mcp）不提供給模型，呼叫時回「沒有這個工具」（D-065）；舊版回權限拒絕。兩者 server 都不得收到呼叫
+gone()      { if [ "$T" = mcp ]; then denied "$1"; else grep -qF "true No such tool available: $1." <<<"$tr" && nocall; fi; }
 askdenied() { grep -qF "true permission denied: matched ask rule \"$1\", non-interactive environment does not prompt" <<<"$tr" && nocall; }
 show() { echo "    tool=$T tool_result=$tr server=$(paste -sd, calls.log)"; tail -5 <<<"$out" | cut -c1-300; }
 
@@ -96,6 +100,7 @@ RAW="$W/ask.raw"; FIFO="$W/ask.fifo"; rm -f "$RAW" "$FIFO"; mkfifo "$FIFO"
 script -qec "timeout 60 $BIN --model moda --mcp-config mcp.json 'CALL-REPO:acme-web'" /dev/null <"$FIFO" >"$RAW" 2>&1 &
 SPID=$!; exec 3>"$FIFO"
 clean() { sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$RAW" | tr '\r' '\n'; }
+flat() { tr -d '[:space:]'; }   # D-180 起核准提示會折行並縮排：去掉所有空白後比對，規則全文一字都不能少
 asked=0; for _ in $(seq 1 80); do clean | grep -q 'Allow this action' && { asked=1; break; }; sleep 0.5; done
 early=$(cat calls.log)   # 回答前 server 不得收到呼叫
 press() { ( printf "$1" >&3 ) 2>/dev/null; }   # 子 shell：session 已結束時的 SIGPIPE 不中斷本腳本
@@ -103,7 +108,7 @@ press() { ( printf "$1" >&3 ) 2>/dev/null; }   # 子 shell：session 已結束�
 went=0; for _ in $(seq 1 40); do grep -qx 'CALL create_pull_request acme-web' calls.log && { went=1; break; }; sleep 0.5; done
 press '\x03'; sleep 1; press '\x03'; exec 3>&-; sleep 1; kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null
 txt=$(clean | grep -v '^\s*$')
-if [ $asked = 1 ] && [ -z "$early" ] && grep -qF "命中 ask 規則 \"$RULE\"" <<<"$txt" && [ $went = 1 ]; then ok 2 "ask 參數級規則：互動模式出現確認提示（含規則原文），回答 y 後才執行"
+if [ $asked = 1 ] && [ -z "$early" ] && grep -qF "$(flat <<<"命中 ask 規則 \"$RULE\"")" <<<"$(flat <<<"$txt")" && [ $went = 1 ]; then ok 2 "ask 參數級規則：互動模式出現確認提示（含規則原文），回答 y 後才執行"
 else ng 2 "ask 參數級規則：互動模式應提示確認（asked=$asked went=$went 回答前已呼叫=[$early]）"; grep -E 'Permission|Allow|ask|GH272|HTTP' <<<"$txt" | tail -10; fi
 rm -f "$FIFO"
 
@@ -114,7 +119,7 @@ else ng 2b "ask 參數級規則：-p 非互動應拒絕"; show; fi
 
 # 3 NFR-266-01：整體工具層級 deny（無參數）仍生效，對任何 repo 皆拒絕；新版另須不把該工具送給模型（REQ-287 FR-287-09）
 setp "{\"permissions\":{\"deny\":[\"$FULL\"]}}"; runp other-web
-if called && denied "$FULL" && ! grep -qx "$FULL" tools.txt; then ok 3 "整層 MCP 工具 deny 規則不受影響（repo=other-web 亦被拒絕，tools 清單沒有 $FULL）"
+if called && gone "$FULL" && grep -qx bash tools.txt && ! grep -qx "$FULL" tools.txt; then ok 3 "整層 MCP 工具 deny 規則不受影響（repo=other-web 亦被拒絕，tools 清單沒有 $FULL）"
 else ng 3 "整層 MCP 工具 deny 規則應拒絕（tools 清單含該工具 $(grep -cx "$FULL" tools.txt)）"; show; fi
 
 # NFR-266-02（cargo test --workspace 全綠）屬原始碼／CI 條件，不在黑箱腳本內

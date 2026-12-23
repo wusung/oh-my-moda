@@ -54,16 +54,6 @@ pub fn interactive() -> bool {
     io::stdin().is_terminal()
 }
 
-/// Build the prompt string (`> ` or `[name] > `), SGR-tinted when colour is
-/// enabled. Callers print it with a `print!` and flush.
-pub fn prompt(name: Option<&str>) -> String {
-    let p = match name {
-        Some(n) => format!("[{n}] ❯ "),
-        None => "❯ ".to_string(),
-    };
-    tint("32", &p)
-}
-
 /// Print the assistant block opener: terminate the pending prompt line,
 /// one blank line, then the `● ` assistant prefix (REQ-207 FR-207-02; no
 /// standalone `assistant` label line, FR-207-07; `* ` without a UTF-8 locale,
@@ -133,13 +123,10 @@ pub fn fixed_bottom_status(permission_mode: PermissionMode, agent_count: usize) 
 /// SGR-tinted green on a TTY. `❯ ` only per REQ-207 2026-12-22 修訂版
 /// (FR-207-03/09/14 統一為 `❯ `，對話區使用者訊息前綴「> 」保持不變；
 /// 見 commit 0511075d9「sa: REQ-207 輸入區提示符統一為 ❯（SA-210 CLARIFY)」)。
-/// `name` optionally prefixes with `[name]`.
-pub fn input_prompt(name: Option<&str>) -> String {
-    let p = match name {
-        Some(n) => format!("[{n}] ❯ "),
-        None => "❯ ".to_string(),
-    };
-    tint("32", &p)
+/// The session name is not part of the prompt; it sits on the top divider
+/// (FR-207-15, `bottom_bar::show_prompt`).
+pub fn input_prompt() -> String {
+    tint("32", "❯ ")
 }
 
 /// REQ-207 FR-207-02 / FR-207-07: print the assistant block inside the dialogue
@@ -148,7 +135,9 @@ pub fn input_prompt(name: Option<&str>) -> String {
 /// structure emitted by [`assistant_begin`] + [`assistant_end`].
 /// Non-TTY stdin keeps the legacy pipe-friendly behaviour: just the answer
 /// (FR-154-12), no decoration.
+/// Terminal control sequences in `text` are removed when stdout is a terminal (D-181).
 pub fn assistant_block(text: &str) -> io::Result<()> {
+    let text = oh_my_moda_agent::terminal_text::for_stdout(text);
     if !interactive() {
         println!("{text}");
         return Ok(());
@@ -167,12 +156,12 @@ pub fn assistant_block(text: &str) -> io::Result<()> {
 /// and the cursor is left after the prompt; otherwise the footer is printed
 /// on its own row above the prompt (no cursor movement escapes).
 /// No-op when stdin is not a TTY (FR-154-12).
-pub fn prompt_and_footer(name: Option<&str>, permission_mode: PermissionMode, agent_count: usize) {
+pub fn prompt_and_footer(permission_mode: PermissionMode, agent_count: usize) {
     if !interactive() {
         return;
     }
     let footer = bottom_bar_text(permission_mode, agent_count);
-    let p = prompt(name);
+    let p = input_prompt();
     if io::stdout().is_terminal() {
         print!("{}", crate::welcome::prompt_with_footer(&p, &footer));
     } else {
@@ -236,10 +225,9 @@ mod tests {
     }
 
     #[test]
-    fn prompt_plain_and_named() {
+    fn prompt_is_only_the_symbol() {
         // Tests run with stdout not a TTY, so colour is off: exact strings.
-        assert_eq!(prompt(None), "❯ ");
-        assert_eq!(prompt(Some("sess")), "[sess] ❯ ");
+        assert_eq!(input_prompt(), "❯ ");
     }
 
     #[test]

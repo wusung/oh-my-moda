@@ -50,4 +50,17 @@ fn caret_distance_after_reflow() {
     let l = compose(&content("abc"), (120, 40));
     assert_eq!(rows_above_caret(&l, 120), 2);
     assert_eq!(rows_above_caret(&l, 80), 3, "120 欄分隔線在 80 欄佔兩列");
+    let named = Content { name: Some(format!("{}x", "字".repeat(44))), ..content("abc") };
+    let l = compose(&named, (100, 40));
+    assert_eq!(rows_above_caret(&l, 50), 4, "全形字跨第 50 欄，分隔線佔三列");
+}
+
+#[test]
+fn name_is_only_on_the_top_divider() {
+    let named = Content { name: Some("work".into()), ..content("line1\nline2") };
+    let l = compose(&named, (30, 24));
+    let top = format!("{} work ─", "─".repeat(23));
+    assert_eq!(l.rows, ["", top.as_str(), "❯ line1", "  line2", "─".repeat(30).as_str(), "status", "mode"]);
+    let plain = compose(&content("line1\nline2"), (30, 24));
+    assert_eq!(l.caret, plain.caret, "名稱不影響游標位置");
 }

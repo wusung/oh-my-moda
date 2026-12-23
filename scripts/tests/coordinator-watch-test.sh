@@ -72,7 +72,10 @@ PUMP_SLOW=1 PUMP_SLEEP=2 PUMP_SLEEP_PID=$T/sleep.pid once
 eq "記慢與最後步驟" "$(grep -cP '^\[watch\] pump 本輪 [0-9]+s（慢，最後步驟 規則 6（pump\.sh:' "$T/patrol.log")" 1
 eq "沒有逾時／失敗" "$(grep -c '逾時\|執行失敗' "$T/patrol.log")" 0
 eq "推進器 push 的 herdr agent prompt 有逾時（timeout 60）" "$(grep -c '^  timeout 60 herdr agent prompt "\$3"' "$SRC/scripts/pump.sh")" 1
-eq "pump.sh 頂層 DEBUG trap 寫 round-step" "$(grep -c "^trap 'printf \"%s %s\\\\n\" \"\$LINENO\" \"\$EPOCHSECONDS\" > \"\$CD/round-step\"' DEBUG" "$SRC/scripts/pump.sh")" 1
+eq "pump.sh 頂層 DEBUG trap 寫 round-step" "$(grep -c "^trap 'printf \"%s %s\\\\n\" \"\$LINENO\" \"\$EPOCHSECONDS\" > \"\$CD/round-step\"; " "$SRC/scripts/pump.sh")" 1
+eq "同一 trap 追加 round-trace（各規則耗時，2026-12-23）" "$(grep -c "^trap .*>> \"\$CD/round-trace\"' DEBUG" "$SRC/scripts/pump.sh")" 1
+eq "pump_once 傳 --trace／--timing-log 給 pump_step.py" "$(grep -c -- '--trace "$COORD/.pump/round-trace" --timing-log "$COORD/pump-timing.log"' "$SRC/scripts/coordinator-watch.sh")" 1
+eq "審查快速路徑 runner 呼叫 review_next.py run" "$(grep -c 'scripts/py/review_next.py" --root "$ROOT" run' "$SRC/scripts/coordinator-watch.sh")" 1
 
 echo "== 7 event-watch.sh herdr_events：socat 已結束（Broken pipe）→ 不報 SOC_PID unbound、不以 exit 1 中止（2026-12-12）"
 mkdir -p "$T/bin"; sed -n '/^herdr_events() {/,/^}/p' "$SRC/scripts/event-watch.sh" > "$T/hev.sh"

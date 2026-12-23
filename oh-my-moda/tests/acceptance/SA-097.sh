@@ -2,6 +2,7 @@
 # 驗收腳本 SA-097（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-077-vim-mode.md）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # Vim 編輯模式。editorMode 切換與狀態查詢為純 CLI，可直接驗證；NORMAL/VISUAL 按鍵編輯行為需上層 CLI/設定層整合（REQ-077 範圍釐清：domain 引擎回傳 Action::None，上層整合為獨立相依任務），此處標 SKIP。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 ok()   { echo "PASS $1 $2"; }

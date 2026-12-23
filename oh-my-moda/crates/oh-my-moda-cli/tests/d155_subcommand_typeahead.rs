@@ -63,10 +63,8 @@ const PURGE_EACH: Case = Case {
 };
 const PURGE_ALL_EACH: Case = Case {
     args: &["purge", "--all", "-i"],
-    asks: &["Delete transcripts for ", "Delete tasks for "],
-    accept: &["y\r", "y\r"],
-    refuse: &["n\r", "n\r"],
-    ..PURGE
+    asks: &["Delete transcripts for ", "Delete tasks for ", "Delete ~/.claude.json entry for "],
+    ..PURGE_EACH
 };
 const IMPORT: Case = Case {
     args: &["import", "codex"],
@@ -406,15 +404,6 @@ fn answer(term: &mut Term, asks: &[&str], answers: &[&str]) -> Option<i32> {
     term.wait_exit().code()
 }
 
-/// 拒絕後的狀態。`purge --all -i` 只逐項詢問資料目錄，登錄檔項目不詢問就移除（既有行為，不在本單範圍）。
-fn assert_refused(sb: &Sandbox, case: &Case, what: &str) {
-    if case.args == PURGE_ALL_EACH.args {
-        sb.assert_data_kept(what);
-    } else {
-        sb.assert_untouched(what);
-    }
-}
-
 /// 詢問出現前輸入 `typed`：停在第一個詢問、什麼都沒做；之後拒絕，仍然什麼都沒做。
 fn ignores_typed_ahead(case: &Case, typed: &[&str]) {
     for early in typed {
@@ -426,7 +415,7 @@ fn ignores_typed_ahead(case: &Case, typed: &[&str]) {
         sb.assert_untouched(&what);
         let code = answer(&mut term, case.asks, case.refuse);
         assert_eq!(code, Some(case.refuse_code), "{what}；畫面：\n{}", term.screen());
-        assert_refused(&sb, case, &what);
+        sb.assert_untouched(&what);
     }
 }
 
@@ -448,7 +437,7 @@ fn eof_refuses(case: &Case) {
     let mut term = Term::spawn(sb.command(case.args), "");
     let code = answer(&mut term, case.asks, &vec!["\x04"; case.refuse.len()]);
     assert_eq!(code, Some(case.refuse_code), "{what}；畫面：\n{}", term.screen());
-    assert_refused(&sb, case, &what);
+    sb.assert_untouched(&what);
 }
 
 /// Ctrl+C：由 SIGINT 結束、什麼都沒做，終端設定（含回顯）與啟動前相同。
@@ -506,7 +495,7 @@ prompt_tests! {
 /// 回答第一題時多打的字不得成為下一題的答案（裁決 3）。
 #[test]
 fn extra_lines_do_not_answer_the_next_prompt() {
-    for (case, first) in [(&PURGE_EACH, "y\ry\ry\r"), (&PURGE_ALL_EACH, "y\ry\r")] {
+    for (case, first) in [(&PURGE_EACH, "y\ry\ry\r"), (&PURGE_ALL_EACH, "y\ry\ry\r")] {
         let what = format!("{:?}", case.args);
         let sb = Sandbox::new(case);
         let mut term = Term::spawn(sb.command(case.args), "");
@@ -517,9 +506,7 @@ fn extra_lines_do_not_answer_the_next_prompt() {
         assert!(!sb.data("transcripts").exists(), "{what}：第一題已同意");
         assert_eq!(answer(&mut term, &case.asks[1..], &case.refuse[1..]), Some(0), "{what}");
         assert!(sb.data("tasks").exists(), "{what}：第二題不得自動同意");
-        if case.args == PURGE_EACH.args {
-            assert_eq!(sb.read(REGISTRY), sb.before.0, "{what}：第三題不得自動同意");
-        }
+        assert_eq!(sb.read(REGISTRY), sb.before.0, "{what}：第三題不得自動同意");
     }
 
     let sb = Sandbox::new(&IMPORT_PICK);
@@ -530,6 +517,22 @@ fn extra_lines_do_not_answer_the_next_prompt() {
     term.assert_waiting("import 選擇來源後");
     assert_eq!(answer(&mut term, &IMPORT_PICK.asks[1..], &["n\r"]), Some(0));
     sb.assert_untouched("import 選擇來源時多打 y");
+}
+
+/// SA-089（FR-069-14 (c)）：計畫在詢問之前列出不刪除的使用者檔案。
+#[test]
+fn purge_plan_names_remaining_user_files() {
+    for case in [&PURGE, &PURGE_ALL] {
+        let sb = Sandbox::new(case);
+        let mut term = Term::spawn(sb.command(case.args), "");
+        term.wait_for(case.asks[0]);
+        let screen = term.screen();
+        for place in ["~/.ommd.json", "~/.config/ommd/trusted-folders", "~/.claude/usage-data", "OMMD_USAGE_DATA_DIR"] {
+            assert!(screen.contains(place), "{:?} 計畫缺 {place}：{screen}", case.args);
+        }
+        assert_eq!(answer(&mut term, case.asks, case.refuse), Some(case.refuse_code));
+        sb.assert_untouched("拒絕計畫");
+    }
 }
 
 /// stdin 為管線時執行 `case`，輸入 `input`。

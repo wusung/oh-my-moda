@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-245（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-245-auto-model-switch-cryptanalysis.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 以 moda_env.py 啟動 ommd，經模型端點發出真實模型請求，驗證保險絲密碼分析標記觸發的自動模型切換。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
