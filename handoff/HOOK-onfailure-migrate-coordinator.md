@@ -61,3 +61,9 @@
 **Received（coordinator 2026-12-23 08:20）：lead 07:56 兩項。**
 - `~/.ommd/settings.json` 已加 `permissions.deny: ["fs"]`（修改前另存備份；其他鍵 jq diff 為空）。`~/.claude/settings.json` 的 deny 仍為 `[]`，兩層陣列串接，不受影響。D-182 部署後移除。
 - path-typo-guard 讀 `path`：已派背景開 `pr/path-typo-guard-path`（第 25 行加讀 `path`、補 Write／Edit 測試例、確認 Edit 送的欄位），完成後寫 Done。
+
+**coordinator（2026-12-23 08:40）：path-typo-guard 讀 `path` 已開 PR #671（head 89344297c，POLICY auto）。**
+- `scripts/hooks/path-typo-guard.sh:25` 取值改為 `.tool_input.file_path // .tool_input.path // .tool_input.notebook_path // empty`（行尾 bash-ok 註明 D-183）。
+- Edit 也送 `path`：`oh-my-moda-agent/src/tool/edit.rs:31,44`；write.rs:31、read.rs:36 同；hook 原樣轉送 tool_input（`oh-my-moda-hooks/src/hook.rs:161`、`loop_/pre_tool_hook.rs:23`）。
+- `hooks-test.sh` 加 Write、Edit 只帶 `path` 兩例，E2E PASS 688；doc-refs 334；bash_lint OK。
+- 本單剩下：`~/.claude/settings.json` 與 `~/.ommd/settings.json` 同步加 `onFailure: block`，等使用者核可；Step 4 待含 SA-311 的版本部署後實測。
