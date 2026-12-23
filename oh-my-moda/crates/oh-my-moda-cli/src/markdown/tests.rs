@@ -1,6 +1,8 @@
 use super::*;
 use std::time::Duration;
 
+mod hostile;
+
 const RUNALL: &str = include_str!("../../tests/fixtures/d213_runall.md");
 /// 條文沒寫的元素與容易切錯的位置；分段一致性也用這一份。
 const EXTRA: &str = include_str!("../../tests/fixtures/d213_extra.md");

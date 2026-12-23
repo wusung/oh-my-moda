@@ -139,7 +139,8 @@ impl<'a> Parser<'a> {
 
     fn code(&mut self, at: usize, rest: &'a str) -> usize {
         let len = run_len(rest, '`');
-        let runs = &self.ticks[&len];
+        // 第一個反引號被跳脫時，剩下的長度不一定登記過。
+        let runs = self.ticks.get(&len).map_or(&[][..], Vec::as_slice);
         let Some(&end) = runs.get(runs.partition_point(|p| *p <= at)) else {
             self.tokens.push(Token::Text(&rest[..len]));
             return len;
