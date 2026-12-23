@@ -29,3 +29,5 @@
 02b6abe5e Merge branch 'main' into REFAC-003-swe-20262363
 ceec3f7f6 REFAC-003: 拆分 settings.rs 到 settings/ 下的 11 個檔（純搬移）
 ```
+
+**已合入：** PR #753 eba9116a6226bedff4ec348d8d76594c25a77b9d（pr_merge.py）
