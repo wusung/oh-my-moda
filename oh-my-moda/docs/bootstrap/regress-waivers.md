@@ -23,3 +23,4 @@
 | v0.9.0-rc.9 | D-123 | 2026-12-23 10:26:16 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 測試期間外部改動使用者設定檔 ~/.ommd/settings.json，唯一 FAIL 是 HOME-GUARD；功能檢查全過（PM 2026-12-23 同意，只限本 rc） |
 | v0.9.0-rc.9 | SA-196 | 2026-12-23 10:26:20 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 機器負載高而逾時；單獨重跑 21 PASS、0 FAIL（PM 2026-12-23 同意，只限本 rc） |
 | v0.10.0-rc.6 | SA-272 | 2026-12-23 11:53:33 | rel-triage | handoff/REGRESS-c840e208b-triage.md | #2 腳本比對錯誤：D-180 讓核准提示折行，規則全文仍完整顯示；有詢問，答 y 後才執行（PM 2026-12-23 同意，只限本 rc） | 非產品回歸 | - |
+| v0.10.0-rc.6 | SA-294 | 2026-12-23 11:53:39 | rel-triage | handoff/REGRESS-c840e208b-triage.md | #4 腳本計數錯誤：多出的 1 筆請求是 D-088 的背景完成通知，不是審查請求；錯誤訊息正確（PM 2026-12-23 同意，只限本 rc） | 非產品回歸 | - |
