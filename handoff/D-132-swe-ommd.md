@@ -61,4 +61,55 @@
 
 ## Reply
 
-REPLY-PENDING
+commit: 2d115e69c
+lint 末行：MODULE-LINT OK 700
+--stat 輸出：
+ .../crates/oh-my-moda-cli/src/setup/model_unset.rs |  2 +-
+ .../oh-my-moda-cli/tests/d064_default_model.rs     | 10 +++
+ .../crates/oh-my-moda-config/src/settings.rs       | 15 ++--
+ .../oh-my-moda-config/src/settings/layer_merge.rs  |  6 +-
+ .../oh-my-moda-config/tests/d132_model_object.rs   | 89 ++++++++++++++++++++++
+ oh-my-moda/crates/oh-my-moda-model/src/moda.rs     |  2 +-
+ 6 files changed, 111 insertions(+), 13 deletions(-)
+create mode 100644 oh-my-moda/crates/oh-my-moda-config/tests/d132_model_object.rs
+
+Step 3 自查：
+- `rg -n 'settings model\.name, or' crates`：無結果（OK）
+- `name` 欄位未加 `#[serde(default)]`：確認僅 `endpoint`、`api_key` 加了（settings.rs 行 328-329）
+- 新測試 `d132_model_object.rs` import：`oh_my_moda_config::settings::Settings`、`serde_json::{json, Value}`、`std::sync::Mutex` 均已使用，無未引用名稱
+- `assert!` 訊息不含未跳脫的 `{`/`}`：全部已改用 `{warnings:?}`/`{err}` 等 Debug 格式，無大括號問題
+- 四個案例已對照程式碼推演：案例 4 的專案 `{"endpoint":...}` 缺 `name` 會導致 `ModelRepr::Object` 反序列化失敗（name 無 default），整個 model 欄位視為無效，合併後以使用者層為準（name=u、endpoint=https://user.example），符合斷言
+
+交接單沒要求但有改的地方：無。
+
+未完成的步驟與原因：無。所有步驟（1-5）皆已完成；未跑 cargo 乃交接單明文禁止（編譯檢查由 OMMD-WATCH 代跑），非遺漏。
+
+## 退回修正 1（OMMD-WATCH，2026-12-23）
+
+commit: 821f6dc7b
+lint 末行：MODULE-LINT OK 700
+`show --stat HEAD` 輸出：
+
+commit 821f6dc7bd328ebcf1f94c193098f7d969cec8d7
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 12:09:12 2026 +0800
+
+    D-132: 修正測試的專案目錄與設定內容（試跑）
+
+ .../oh-my-moda-config/src/settings/layer_merge.rs   |  5 +++--
+ .../oh-my-moda-config/tests/d132_model_object.rs    | 21 +++++++++++----------
+ 2 files changed, 14 insertions(+), 12 deletions(-)
+
+修正項目：
+1. `tests/d132_model_object.rs` 的 `load`：
+   - 新增 `std::fs::create_dir_all(&proj).unwrap();`，避免寫入 `proj/ommd.json` 時因目錄不存在而 panic。
+   - `project` 參數改為專案檔整個內容：案例 1、2 傳 `json!({})`（整個檔為 `{}`）；案例 3、4 傳 `json!({ "model": { … } })`。
+   - 刪除 `ENV_LOCK`、`_guard` 與 `use std::sync::Mutex;`（本檔只有一個測試）。
+   - `load` 說明第二行 `//` 改為 `///`，並說明 `user` 為 `model` 值、`project` 為整個檔內容。
+2. `src/settings/layer_merge.rs` 的 `read_managed` 註解：改為「managed 的 `model` 物件三個欄位都可省略，缺的補空字串；其他層只可省略 `endpoint`、`api_key`，`name` 必填」，解決與 `name` 必填的矛盾；棄用鍵名與 D-113 兩句保留。
+
+從 `load` 第一行起逐行推演四個案例：每個要寫入的檔（home/.ommd/settings.json、managed.json、proj/ommd.json）的上層目錄均已建立；案例 1、2 的專案檔為 `{}`，不含 `model` 鍵，不會產生含 `model` 的警告，符合案例 1 的斷言；案例 3 會觸發 D-113 阻擋，host 為 project.example；案例 4 專案缺 `name` 導致 model 欄位反序列化失敗，合併後以使用者層為準。
+
+未完成的步驟與原因：無。退回修正 1 的所有步驟皆完成；不跑 cargo 乃交接單明文禁止，非遺漏。
+
+REPLY-PENDING-FIX1-已填
