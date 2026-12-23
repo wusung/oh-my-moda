@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use super::check::Checker;
+use super::expand::braces;
 use crate::bash_script::{Ch, Form, ShellWord, Source, UNKNOWN};
 
 /// `/` 下第一層的常見名稱（f-1 所列，CC 實測會判為關鍵路徑者）；不分 ASCII 大小寫。
@@ -50,11 +51,32 @@ impl Checker<'_> {
     }
 }
 
-/// 變數後直接接 `/`、`/*` 而結束，或只有變數再接第一層名稱（`$D/usr`）。每個展開都有 `:?`
-/// 保護時不算。
-fn reaches_root_when_empty(word: &[Ch]) -> bool {
+/// 每個展開都有 `:?` 保護；變數是空的時 shell 會停止執行。
+fn is_guarded(word: &[Ch]) -> bool {
     let guarded = |c: &Ch| matches!(c.source, Some(Source::Variable { form: Form::Guarded, .. }));
-    if word.iter().filter(|c| c.c == UNKNOWN).all(guarded) {
+    word.iter().filter(|c| c.c == UNKNOWN).all(guarded)
+}
+
+/// 只有變數與 `/`，而且以變數開頭；變數都是空的時就是根目錄。
+fn is_only_variables(head: &[Ch]) -> bool {
+    head.first().is_some_and(is_variable) && head.iter().all(|c| is_variable(c) || c.c == '/')
+}
+
+/// `$D/{a,b}`：變數後直接接大括號而結束。`word` 尚未展開大括號。
+pub(super) fn lists_below_variable(word: &ShellWord) -> bool {
+    let Some(open) = word.0.iter().position(|c| *c == Ch::new('{', true)) else { return false };
+    let head = &word.0[..open];
+    if !head.last().is_some_and(|c| c.c == '/') || !is_only_variables(head) || is_guarded(&word.0) {
+        return false;
+    }
+    let words = braces(word);
+    words.len() > 1 && words.iter().any(|w| w.0.iter().skip(open).all(|c| c.c != '/'))
+}
+
+/// 變數後直接接 `/`、`/*` 而結束，或只有變數再接第一層名稱（`$D/usr`）、萬用字元開頭的樣式
+/// （`$D/*.log`）、另一個變數（`$A/$B`）。每個展開都有 `:?` 保護時不算。
+fn reaches_root_when_empty(word: &[Ch]) -> bool {
+    if is_guarded(word) {
         return false;
     }
     let slash = |c: &Ch| c.c == '/';
@@ -65,7 +87,8 @@ fn reaches_root_when_empty(word: &[Ch]) -> bool {
     }
     let path = trim_end(word, slash);
     let Some(at) = path.iter().rposition(slash) else { return false };
-    let name: String = path[at + 1..].iter().map(|c| c.c.to_ascii_lowercase()).collect();
-    let head = trim_end(&path[..at], slash);
-    TOP_LEVEL.contains(&name.as_str()) && !head.is_empty() && head.iter().all(is_variable)
+    let last = &path[at + 1..];
+    let name: String = last.iter().map(|c| c.c.to_ascii_lowercase()).collect();
+    let pattern = last.first().is_some_and(|c| c.bare && matches!(c.c, '*' | '?' | '['));
+    is_only_variables(&path[..at]) && (pattern || last.iter().all(is_variable) || TOP_LEVEL.contains(&name.as_str()))
 }

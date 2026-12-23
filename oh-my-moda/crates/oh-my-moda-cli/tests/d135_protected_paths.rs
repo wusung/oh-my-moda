@@ -2,6 +2,7 @@
 //!
 //! 127.0.0.1 stub＋假 token；HOME 與 cwd 都在同一個 tempdir 內。會實際執行的 `rm` 只指向
 //! 該 tempdir 的子目錄；`/`、家目錄與 `/*` 只在單元測試驗證判定函式。
+//! D-193 的案例另以只記錄引數的假 `rm`、`rmdir` 取代真正的程式。
 #![cfg(target_os = "linux")]
 
 use serde_json::{json, Value};
@@ -9,6 +10,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::fd::FromRawFd;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -139,6 +141,7 @@ impl Sandbox {
             .env("TERM", "xterm-256color")
             .env("LC_ALL", "C.UTF-8")
             .env("TEST_DIR", self.path("proj/vars"))
+            .env("OMMD_TRUST_WORKSPACE", "1")
             .args(["--permission-mode", mode]);
         if allow {
             cmd.arg("--settings").arg(self.path("allow.json"));
@@ -324,4 +327,91 @@ fn interactive_modes_ask_once_and_no_means_not_run() {
             assert!(sb.all_kept() && !cwd.join(".git/hooks/p").exists(), "{mode} removal={removal}");
         }
     }
+}
+
+/// D-193 使用的假 `rm`、`rmdir`：只把引數寫進 `rm.log`。
+struct FakeRm(Sandbox);
+
+impl FakeRm {
+    fn new() -> Self {
+        let sb = Sandbox::new();
+        for dir in ["bin", "proj/logs/a/b", "proj/vars/c"] {
+            std::fs::create_dir_all(sb.path(dir)).unwrap();
+        }
+        std::fs::write(sb.path("proj/logs/a/b/f"), "keep").unwrap();
+        for name in ["rm", "rmdir"] {
+            let script = format!("#!/bin/sh\necho \"{name} $*\" >> '{}'\n", sb.path("rm.log").display());
+            std::fs::write(sb.path("bin").join(name), script).unwrap();
+            std::fs::set_permissions(sb.path("bin").join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        Self(sb)
+    }
+
+    fn path_var(&self) -> std::ffi::OsString {
+        let old = std::env::var_os("PATH").unwrap();
+        std::env::join_paths(std::iter::once(self.0.path("bin")).chain(std::env::split_paths(&old))).unwrap()
+    }
+
+    /// 執行 `-p`，回傳唯一一個工具呼叫的（內容, is_error）。
+    fn print(&self, mode: &str, command: &str) -> (String, bool) {
+        let (port, requests) = start_stub(vec![bash(command)]);
+        let mut cmd = self.0.command(port, mode, true);
+        cmd.env("PATH", self.path_var()).args(["--print", "test"]);
+        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        assert!(Running(cmd.spawn().unwrap()).wait(), "{mode} {command}");
+        tool_results(&requests).remove(0)
+    }
+
+    fn log(&self) -> Option<String> {
+        std::fs::read_to_string(self.0.path("rm.log")).ok()
+    }
+}
+
+/// 目標無法預知的寫法；`$DIR` 由 [`Sandbox::command`] 的 `TEST_DIR` 提供，一定有值。
+const UNPREDICTABLE: [&str; 2] = ["rm -rf logs/*/*", "rm -rf \"$TEST_DIR\"/*/"];
+
+/// 有 allow `Bash(rm *)` 時，三種模式的 `-p` 都拒絕；一般目標仍執行（假 `rm`）。
+#[test]
+fn unpredictable_removals_are_refused_in_print_mode() {
+    std::thread::scope(|scope| {
+        for mode in MODES {
+            scope.spawn(move || {
+                let sb = FakeRm::new();
+                for command in UNPREDICTABLE {
+                    let (text, is_error) = sb.print(mode, command);
+                    assert!(is_error && text.contains("critical path"), "{mode} {command}：{text}");
+                    assert_eq!(sb.log(), None, "{mode} {command}：不得執行");
+                }
+                let (text, is_error) = sb.print(mode, "rm -rf logs/a");
+                assert!(!is_error, "{mode}：{text}");
+                assert_eq!(sb.log().as_deref(), Some("rm -rf logs/a\n"), "{mode}：必須使用假 rm");
+            });
+        }
+    });
+}
+
+/// 互動模式有 allow 規則時仍詢問一次；答否就不執行。
+#[test]
+fn unpredictable_removals_ask_in_interactive_modes() {
+    std::thread::scope(|scope| {
+        for mode in ["default", "acceptEdits"] {
+            for command in UNPREDICTABLE {
+                scope.spawn(move || {
+                    let sb = FakeRm::new();
+                    let (port, requests) = start_stub(vec![bash(command)]);
+                    let mut cmd = sb.0.command(port, mode, true);
+                    cmd.env("PATH", sb.path_var()).arg("--interactive");
+                    let mut tui = Tui::spawn(cmd);
+                    tui.wait("提示列", |s| s.contains("❯ "));
+                    tui.send("go\r");
+                    tui.wait("詢問", |s| s.contains(ASK));
+                    tui.send("n\r");
+                    tui.wait("回合結束", |s| s.contains("FINAL"));
+                    assert!(tool_results(&requests)[0].1, "{mode} {command}");
+                    assert_eq!(tui.screen().matches(ASK).count(), 1, "{mode} {command}");
+                    assert_eq!(sb.log(), None, "{mode} {command}：不得執行");
+                });
+            }
+        }
+    });
 }

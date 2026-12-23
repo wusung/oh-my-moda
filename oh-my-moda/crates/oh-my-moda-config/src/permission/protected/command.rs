@@ -24,11 +24,17 @@ struct Dir {
 /// `None` 表示無法得知。
 type Place = Option<Dir>;
 
+/// 同時追蹤的目錄上限。每個可能失敗的 `cd` 都會讓數量加倍，超過時改為無法得知（從嚴）。
+const MAX_PLACES: usize = 32;
+
 fn add(list: &mut Vec<Place>, more: &[Place]) {
     for place in more {
         if !list.contains(place) {
             list.push(place.clone());
         }
+    }
+    if list.len() > MAX_PLACES {
+        *list = vec![None];
     }
 }
 
@@ -43,6 +49,8 @@ struct State {
     list_start: Vec<Place>,
     /// 曾經所在的目錄（`cd -`、`popd`）。
     seen: Vec<Place>,
+    /// 已執行過 `cd`、`pushd`（f-2）。
+    moved: bool,
     depth: usize,
     in_function: bool,
     home: Option<PathBuf>,
@@ -68,6 +76,7 @@ pub(super) fn check(command: &str, checker: &Checker) -> Option<Hit> {
         if_skipped: Vec::new(),
         list_start: here,
         seen: Vec::new(),
+        moved: false,
         depth: 0,
         in_function: false,
         home: checker.home.map(Path::to_path_buf),
@@ -118,7 +127,10 @@ impl Walker<'_> {
                         state.list_start = state.dirs.clone();
                     }
                 }
-                Item::Open => state.depth += 1,
+                Item::Open => {
+                    state.depth += 1;
+                    state.vars.forget_values(); // `for D in …`、迴圈內稍後的設定
+                }
                 Item::Branch | Item::Close => {
                     before = Op::Seq;
                     let skipped = state.if_skipped.clone();
@@ -133,6 +145,7 @@ impl Walker<'_> {
                 Item::Function => {
                     state.in_function = true;
                     state.vars.clear_args(); // 函式有自己的位置參數
+                    state.vars.forget_values();
                 }
             }
         }
@@ -183,8 +196,12 @@ impl Walker<'_> {
     fn remove(&mut self, word: &ShellWord, state: &State, chdir: Option<&ShellWord>, recursive: bool) {
         let pwd: Vec<_> = state.dirs.iter().map(|d| d.as_ref().map(|d| d.logical.as_path())).collect();
         let words = state.vars.values(word, self.checker.home, &pwd);
+        if state.vars.has_known_value(word) {
+            // 換成固定文字後不是危險目標，仍與其他含變數的目標一樣照一般規則判定
+            self.unknown.get_or_insert(Hit::UnknownRemoval(shown(word)));
+        }
         for dir in self.places(state, chdir) {
-            for hit in words.iter().flat_map(|w| self.checker.removal(w, dir.as_deref(), state.home.as_deref(), recursive)) {
+            for hit in words.iter().flat_map(|w| self.checker.removal(w, dir.as_deref(), state.home.as_deref(), recursive, state.moved)) {
                 let slot = match hit {
                     Hit::CriticalRemoval(_) => &mut self.critical,
                     Hit::ProtectedWrite(_) => &mut self.write,
@@ -256,6 +273,7 @@ impl Walker<'_> {
     }
 
     fn change_dir(&mut self, name: &str, args: &[ShellWord], state: &mut State, before: Op, after: Op) {
+        state.moved = true;
         let old = state.dirs.clone();
         let args: Vec<_> = args.iter().skip_while(|a| a.text().starts_with('-') && a.text().len() > 1).collect();
         let to = args.first().map(|a| a.text());
