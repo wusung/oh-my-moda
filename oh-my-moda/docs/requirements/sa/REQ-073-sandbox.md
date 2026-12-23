@@ -111,7 +111,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 
 - FR-073-17（macOS，2026-12-23 新增，任務 SA-339）：
   - **隔離方式：** 以絕對路徑 `/usr/bin/sandbox-exec` 與動態產生的 Seatbelt 設定檔執行 Bash 命令，子行程一併受限。不需要安裝其他程式，`/sandbox` 沒有 Dependencies 分頁。
-  - **與 Linux 相同的規則：** FR-073-02～05、07～09、12、13，以及代換與 CA（FR-073-15、16）。寫入被擋時的系統錯誤為 `Operation not permitted`。
+  - **與 Linux 相同的規則：** FR-073-02～05、07～09、12、13、18，以及代換與 CA（FR-073-15、16）。寫入被擋時的系統錯誤為 `Operation not permitted`。
   - **網路：** 只能連到 ommd proxy 使用的本機連接埠，其他一律拒絕。沙箱與主機共用 localhost，所以預設不能連線到其他本機服務，也不能監聽。`network.allowLocalBinding: true` 開放監聽與所有本機連接埠；這個鍵在 Linux、WSL2 沒有作用。
   - **Unix socket：** 預設全部拒絕。`network.allowUnixSockets` 列出的路徑放行，`network.allowAllUnixSockets: true` 全部放行。
   - **XPC：** `network.allowMachLookup` 列出可查詢的服務名稱，結尾可用一個 `*`。
@@ -121,6 +121,27 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - `sandbox-exec` 無法執行時依 FR-073-08 警告降級，或依 `failIfUnavailable` 拒絕執行。
   - 第一版不含 `allowAppleEvents`、`allowNewRepositories`、`enableWeakerNetworkIsolation`。`gh`、`gcloud`、`terraform` 等 Go 程式在 macOS 沙箱內可能無法驗證 TLS，usage.md 須說明改用 `excludedCommands`。
   - **完成前：** macOS 依 FR-073-08 警告後以無沙箱執行。
+
+- FR-073-18（預設隱藏憑證位置，2026-12-23 新增，任務 SA-340）：沙箱啟用時，沙箱內的命令與其子行程預設讀不到下列位置，由作業系統層強制。
+
+  | 類別 | 位置 |
+  |---|---|
+  | SSH | `~/.ssh`，但 `known_hosts`、`allowed_signers` 與最多 100 個 `*.pub` 可讀 |
+  | AWS、Google Cloud、Azure、Okta | `~/.aws`、`~/.config/gcloud`、`~/.azure`、`~/.okta` |
+  | Vault、Terraform、GnuPG | `~/.vault-token`；`~/.terraform.d/credentials.tfrc.json`、`~/.terraformrc`；`~/.gnupg` |
+  | Claude Code | `~/.claude/.credentials.json`、`~/.claude/.device-keys.json` |
+  | ommd（自訂） | `~/.ommd/.credentials.json`、`~/.ommd/token.json`、`~/.moda/auth.json`、`~/.claude/mcp-credentials.json`、`~/.config/ommd/remote-authorized-keys` |
+
+  - **不在清單內：** npm、`gh`、`~/.git-credentials`、`~/.netrc`、Docker、Kubernetes 的憑證仍可讀（照 CC），使用者可自行加入 `denyRead` 或 `credentials.files`。環境變數也不受影響。
+  - **符號連結：** 以解析後的實際位置隱藏，從任何路徑都讀不到。
+  - **寫入：** 這些位置本來就不可寫。命令寫入失敗時，工具結果附註：看似不存在的檔案可能存在，在沙箱外寫入可能覆蓋，須先告知使用者並等待回答。
+  - **重新開放：** `filesystem.allowRead` 列出該位置或其內的檔案，只開放所列的部分。較寬的路徑（例 `~/`）不能重新開放。`filesystem.allowWrite` 或 `--add-dir` 指到該位置時，也變成可讀。
+  - **全部關閉：** `credentials.preset`，`"standard"`（預設）或 `"none"`。`none` 不影響使用者自己的 `denyRead` 與 `credentials.files`。無效的值視為 `standard` 並警告。
+  - **專案層限制：** 專案層（含 `.claude/settings.local.json`）的 `preset` 一律忽略；`allowRead`、`allowWrite` 指到這些位置、其內部或其上層的項目，都不能重新開放。只採用使用者層、managed、`--settings`，managed 優先。這項限制不需要 FR-073-09 的鎖定。
+  - **`filesystem.allowRead` 的一般用途（新增鍵）：** 在 `denyRead` 範圍內重新開放讀取，各層合併，專案層可用。較寬的 `allowRead` 不能打開其內另外明列的 `denyRead`。FR-073-09 鎖定時忽略專案層的項目（比 CC 簡化：CC 只忽略其中一部分）。
+  - **啟動提示：** 清單中有位置實際存在而被隱藏時，在 stderr 或互動畫面印一次，列出類別名稱與開放方法；都不存在時不印。文字比照 CC：`Sandboxed commands can't read your <類別> credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.`
+  - **範圍：** 只涵蓋沙箱內的命令。`excludedCommands`、沙箱外重試、Read 等工具、hooks 與 MCP 伺服器仍讀得到，usage.md 須說明。沙箱停用或不可用而降級時沒有這項保護。
+  - **行為變更：** changelog 須寫明，沙箱內經 SSH 的 `git push`、`aws`、GPG 簽章等命令可能失敗，並附重新開放的方法。沙箱內執行的 ommd 也讀不到已儲存的登入。
 
 # 非功能需求 (NFR)
 - NFR-073-01：沙箱引導開銷不得使單一命令延遲增加超過 20%（不含刻意等待）；proxy 連線建立應重用連線池。
@@ -208,8 +229,40 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - `python3 -c` 直接連線到本機 stub 的連接埠、監聽任一連接埠，都失敗；`allowLocalBinding: true` 後都成功。
   - 連線到 Unix socket stub 失敗；`allowUnixSockets` 列入該路徑後成功，另一個未列入的仍失敗；`allowAllUnixSockets: true` 後兩個都成功。
   - 專案層設上述三鍵並加上 FR-073-09 的鎖定 → 仍失敗。
-- AC-073-25（FR-073-17 切換與憑證）：AC-073-15、16、18 結果相同；AC-073-03 的環境變數部分相同；`credentials.files` 的 `mask` 項目讀取失敗。
+- AC-073-25（FR-073-17 切換與憑證）：AC-073-15、16、18、27～29 結果相同；AC-073-03 的環境變數部分相同；`credentials.files` 的 `mask` 項目讀取失敗。
 - **AC-073-23～25 只能以 macOS 的執行結果判定**，不得以 Linux 結果、讀碼或單元測試代替。沒有 macOS 環境時維持未驗收。
+
+- AC-073-27（FR-073-18 預設）：隔離 HOME，清單每個位置與 `~/.npmrc`、`~/.netrc`、`~/.ssh/id_x.pub`、`~/.ssh/known_hosts` 各放一個假檔案，使用者層只設 `enabled: true`：
+  - 沙箱內逐一 `cat` → 清單內的位置全部失敗，包含 `~/.ssh/id_x`、`~/.ssh/config` 與 ommd 的五個檔案；其餘四個成功。`sh -c` 與 python 讀取結果相同。
+  - `~/.aws` 是指向他處的符號連結，或另有連結指向 `~/.aws` → 經連結與實際路徑讀取都失敗。
+  - `echo x > ~/.aws/new` 失敗，主機上沒有該檔，工具結果含附註。
+  - 啟動提示出現一次並列出類別；HOME 中沒有任何清單位置時不出現。
+- AC-073-28（FR-073-18 重新開放）：使用者層各測一次：
+  - `allowRead: ["~/.aws"]` 或 `["~/.aws/credentials"]` → 該檔可讀，其他位置仍失敗。`allowRead: ["~/"]` → 全部仍失敗。
+  - `allowWrite: ["~/.aws"]`、`--add-dir ~/.aws` → 可讀可寫。
+  - `credentials.preset: "none"`（使用者檔與 `--settings` 各一次）→ 全部可讀，沒有啟動提示；再加 `denyRead: ["~/.aws"]` → 只有 `~/.aws` 失敗。`preset: "x"` → 全部仍失敗並警告。
+- AC-073-29（FR-073-18 專案層）：`.claude/settings.json` 與 `.claude/settings.local.json` 各設一次 `allowRead: ["~/.aws"]`、`["~/.aws/credentials"]`、`["~/"]`，`allowWrite: ["~/.aws"]`，`credentials.preset: "none"` → 全部仍讀不到。資料夾已受信任，沒有 FR-073-09 的鎖定。
+- AC-073-30（FR-073-18 範圍與 `allowRead`）：
+  - `excludedCommands: ["cat *"]` 時 `cat ~/.aws/credentials` 成功；`enabled: false` 時成功。
+  - 使用者層 `denyRead: ["<目錄>"]`，專案層 `allowRead: ["<目錄>/a"]` → `a` 可讀，`b` 不可讀；加上 FR-073-09 鎖定 → `a` 不可讀。`denyRead` 另列 `<目錄>/a`、`allowRead: ["<目錄>"]` → `a` 不可讀。
+
+# 預設隱藏的憑證位置：來源與實測（2026-12-23）
+CC 2.1.356，Linux，`-p` 與 bypassPermissions，隔離 HOME 與假檔案；為避開本機限制另設 `allowAllUnixSockets: true`。
+
+| 設定 | 結果 |
+|---|---|
+| 預設 | 上表 CC 的位置都讀不到，目錄內的檔案顯示為不存在，單一檔案為 `Permission denied`；`~/.ssh` 的 `known_hosts`、`allowed_signers`、`*.pub` 與未列入的憑證可讀 |
+| 使用者層 `allowRead` 為該目錄或其中一個檔案 | 只有所列部分可讀 |
+| 使用者層 `allowRead: ["~/"]` | 沒有作用 |
+| 使用者層 `allowWrite`，或 `--add-dir` | 該位置可讀可寫 |
+| 使用者層或 `--settings` 的 `preset: "none"` | 全部可讀；另設的 `denyRead` 仍有效 |
+| 專案層的 `allowRead`（目錄、檔案、`~/`、經符號連結）、`allowWrite`、`preset: "none"`；`settings.local.json` 的 `allowRead`（目錄） | 沒有作用 |
+| `~/.aws` 為符號連結 | 連結與實際路徑都讀不到 |
+| `excludedCommands` 或 `enabled: false` | 可讀 |
+
+- 清單、100 個 `*.pub` 的上限、managed 優先序與 `allowRead` 的一般規則依官方 sandbox-reference、settings-reference。`.device-keys.json` 不在官方表格的明列檔名中，由 `/sandbox` 的 Config 分頁與實測確認。
+- CC 另有 managed 鍵 `filesystem.allowManagedReadPathsOnly`，第一版不含。
+- ommd 五個檔案的位置由原始碼確認。`token.json` 與 `remote-authorized-keys` 是 SA 補列：前者存放 `setup-token` 的權杖，後者逐行存放遠端控制的金鑰原文。
 
 # macOS：來源（2026-12-23，未實測）
 - 沒有 macOS 測試機，全部依文件與原始碼：各鍵的作用、範圍與預設值依官方 settings-reference；不需安裝、錯誤訊息依 sandbox-setup、sandboxing；鎖定範圍依 sandbox-admin-config；`/usr/bin/sandbox-exec`、只開放 proxy 連接埠依 CC 開源的 sandbox-runtime 0.0.84。符號連結的處理是 ommd 自訂的驗收要求。
@@ -303,7 +356,6 @@ CC 2.1.356，沙箱啟用，`autoAllowBashIfSandboxed: true`，為避開本機�
 M2 — 安全邊界屬核心強化項；與權限模式、hooks 同里程碑交付。Linux/macOS/WSL2 先行，原生 Windows 標為不支援。
 
 # 開放問題
-- **預設隱藏的憑證位置（請 PM 登錄）：** CC 2.1.341 起，沙箱預設不讓命令讀取 `~/.ssh`（公鑰與 `known_hosts` 除外）、`~/.aws`、`~/.config/gcloud`、`~/.azure`、`~/.okta`、`~/.vault-token`、Terraform 憑證、`~/.gnupg` 與 CC 的登入憑證，可用 `filesystem.allowRead` 重新開放，或以 `credentials.preset: "none"` 關閉。ommd 沒有這項保護，FR-073-02 也未涵蓋。屬於檔案隔離，須另補條文。
 - MCP 伺服器與 hooks 明確於沙箱外執行；是否需要第二階段「MCP 進沙箱」方案？
 - 與 `--dangerously-skip-permissions` 併用時的優先序如何定義？
 
@@ -326,6 +378,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
 # 變更紀錄
+- 2026-12-23：新增 FR-073-18、AC-073-27～30 與預設隱藏憑證位置的實測（SA-340）；新增 `filesystem.allowRead`。
 - 2026-12-23：FR-073-13 刪除未信任資料夾的限制，AC-073-26 改驗照 CC 的行為（依 PM b63cd6e70）。
 - 2026-12-23：FR-073-13 補未信任的資料夾，新增 AC-073-26 與 CC 實測（SA-337，依 PM e97c33966）。
 - 2026-12-23：新增 FR-073-17、AC-073-23～25 與 macOS 來源（SA-339，未實測）。
