@@ -13,6 +13,7 @@
 # 分次累計（lead 2026-12-23：13a、13b 各須湊滿 10 個有結果的 session，同一個執行檔）：
 #   SA305_PREV=<上次的 acc-SA-305 目錄> 會沿用上次「有結果」的 session（成功與失敗都保留），只補跑沒有結果的；執行檔 sha256 不同就拒絕。
 #   請直接傳執行檔本身，不要傳包裝腳本（sha256 才有意義）。本腳本列在 .regress-skip，由 qa 在正式版前單獨執行。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

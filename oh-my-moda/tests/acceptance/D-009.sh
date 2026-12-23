@@ -7,6 +7,7 @@
 #     判定依「工具回傳原文」：stub 收到的 tool_result（送回模型的原文）＋ stream-json type=user 事件的 tool_result content；
 #     模型 assistant 文字不作判定依據（PM 要求）。
 #   - #3 module_lint 對部署版原始碼（git archive <部署 hash>）執行。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

@@ -11,6 +11,7 @@ pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，�
 pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
 pub(crate) mod safe_mode_notice;
+pub(crate) mod sandbox_notice;
 
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
@@ -186,7 +187,7 @@ pub(crate) fn auto_permission_prompts_warning() -> Option<String> {
     }
     Some(
         "ommd: warning: auto permission prompts are in effect (--permission-prompts auto): \
-         all tool calls are auto-approved; ommd has NO sandbox. Path isolation only blocks writes \
+         all tool calls are auto-approved; Bash has NO sandbox unless sandbox.enabled is true. Path isolation only blocks writes \
          into other linked worktrees of the same repository, and only when the cwd is a linked git \
          worktree or an EnterWorktree session is active; reads are never isolated — readable paths outside the cwd \
          (including ~/.config/ credential paths) are NOT protected."
@@ -219,6 +220,7 @@ pub(crate) fn collect_startup_warnings(
         eprintln!("ommd: {msg}");
         std::process::exit(1);
     }
+    endpoint_trust::exit_if_hook_policy_invalid(&settings); // D-177
     // REQ-175 FR-175-05(d)／FR-175-07／FR-175-08(a)：啟動守門（fail-closed）。
     if let Some(msg) = settings.startup_model_error() {
         eprintln!("ommd: {msg}");
@@ -275,13 +277,8 @@ pub(crate) fn collect_startup_warnings(
     );
     settings.context.autocompact = window;
     warnings.extend(window_warnings);
-    // REQ-073 FR-073-08：偵測 OS 層沙箱（bubblewrap/socat）。不可用時於啟動輸出降級警告
-    // 並以無沙箱運行；failIfUnavailable=true 時由權限閘門拒絕所有 shell 命令（AC-073-04）。
-    let sandbox_available = oh_my_moda_agent::tool::sandbox::probe_sandbox_availability();
-    if !sandbox_available {
-        warnings.push(oh_my_moda_agent::tool::sandbox::SANDBOX_UNAVAILABLE_NOTICE.to_string());
-    }
-    settings.sandbox.os_sandbox_available = sandbox_available;
+    warnings.extend(sandbox_notice::once(settings.sandbox.enabled)); // REQ-073
+    oh_my_moda_agent::tool::sandbox::fix_paths(&settings.sandbox);
     (settings, warnings)
 }
 

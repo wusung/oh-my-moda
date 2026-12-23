@@ -5,6 +5,7 @@
 #   套件管理器是沙盒 PATH 內的假程式（只記錄呼叫），PATH 不含真的 brew／npm／cargo／apt。
 # 2026-12-22 改版（v0.8.0-rc.17 重驗，依 PM 裁決與修訂後的 REQ-105）：AC-105-03 作廢，不驗（條文改為終端機子命令）；
 #   AC-105-04 依 REQ-072 FR-072-03 判定：只印出套件管理器指令、結束碼 0、不執行該指令、不改檔。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; SRC=$(command -v "$BIN") || exit 2; SRC=$(readlink -f "$SRC"); cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

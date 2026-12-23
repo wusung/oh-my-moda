@@ -27,9 +27,9 @@ pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
     user  -> use `host` (or omit the flag)
     deny  -> use `none`
     auto  -> use `--permission-mode bypassPermissions` (auto-approves ALL
-             prompted calls except deny rules; ommd has NO sandbox: readable
-             paths outside the cwd, including ~/.config/ credential paths,
-             are NOT protected). Not related to `--permission-mode auto`.
+             prompted calls except deny rules; readable paths outside the cwd,
+             including ~/.config/ credential paths, are NOT protected, even
+             with sandbox.enabled). Not related to `--permission-mode auto`.
 
   Read/Glob/Grep (ReadOnly) working-directory boundary (D-067):
     - default (manual) / acceptEdits: automatically allowed only when the target
@@ -50,9 +50,10 @@ pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
   split. A rule like `Bash(git stash)` can be bypassed with `cd x && git stash`.
   Do NOT treat ommd deny rules as a hard boundary for composite commands.
 
-  Bash has NO OS-level sandbox: a permitted Bash call runs with your full
-  user privileges. See docs/sandbox-settings-draft.md for the (draft only,
-  not enforced) `sandbox.filesystem.denyRead` soft check and its limits.
+  By default a permitted Bash call runs with your full user privileges. Set
+  sandbox.enabled to true (Linux/WSL2, needs bubblewrap and socat) to have the
+  OS limit file writes. Network access is NOT isolated yet: only the command
+  text is checked. See `ommd sandbox`.
 
 SESSION SCRATCHPAD (REQ-197)
 

@@ -1,6 +1,6 @@
 //! 單一字詞：引號、跳脫與展開。
 
-use super::{Broken, Item, Parser, Source, MAX_NEST};
+use super::{Broken, Dialect, Item, Parser, Source, Token, MAX_NEST};
 
 /// 代表一段展開（變數、命令替換…）的字元；命令列引數不可能含 NUL。
 pub const UNKNOWN: char = '\0';
@@ -67,16 +67,35 @@ impl ShellWord {
 type Subs = Vec<Vec<Item>>;
 
 impl Parser {
-    /// 讀一個字詞，停在空白或運算子。
-    pub(super) fn word(&mut self, subs: &mut Subs) -> Result<ShellWord, Broken> {
+    /// 讀一個字詞與它的寫法，停在空白或運算子。
+    pub(super) fn word(&mut self, subs: &mut Subs) -> Result<(ShellWord, Token), Broken> {
+        let start = self.pos;
+        let outer = std::mem::take(&mut self.marks);
+        let word = self.word_parts(subs);
+        let marks = std::mem::replace(&mut self.marks, outer);
+        let word = word?;
+        let expansions = marks.iter().map(|(from, to)| self.chars[*from..(*to).min(self.chars.len())].iter().collect()).collect();
+        let token = Token::new(self.text_since(start), &word, expansions);
+        Ok((word, token))
+    }
+
+    /// 記下從 `from` 到目前位置的展開；巢狀在其中的不另外記。
+    fn mark(&mut self, known: usize, from: usize) {
+        self.marks.truncate(known);
+        self.marks.push((from, self.pos));
+    }
+
+    fn word_parts(&mut self, subs: &mut Subs) -> Result<ShellWord, Broken> {
         let mut word = ShellWord::default();
         while let Some(c) = self.at(0) {
             match c {
                 ' ' | '\t' | '\n' | ';' | '&' | '|' | '(' | ')' => break,
                 '<' | '>' if self.at(1) != Some('(') => break,
                 '<' | '>' => {
+                    let (known, from) = (self.marks.len(), self.pos);
                     self.pos += 2;
                     self.substitution(subs)?;
+                    self.mark(known, from);
                     word.push_unknown(false, Some(Source::Command { prints_dir: false }));
                 }
                 '\\' => {
@@ -165,6 +184,7 @@ impl Parser {
 
     /// `$` 開頭的展開；`bare` 表示不在雙引號內。
     fn dollar(&mut self, word: &mut ShellWord, subs: &mut Subs, bare: bool) -> Result<(), Broken> {
+        let (known, from) = (self.marks.len(), self.pos);
         let next = self.at(1);
         let source = match next {
             Some('(') if self.at(2) == Some('(') => {
@@ -183,7 +203,7 @@ impl Parser {
                 let inner: String = self.chars[start..self.pos - 1].iter().collect();
                 Some(Source::braced(&inner))
             }
-            Some('\'') if bare => {
+            Some('\'') if bare && self.dialect == Dialect::Bash => {
                 self.pos += 2;
                 loop {
                     let c = self.at(0).ok_or(Broken)?;
@@ -216,6 +236,7 @@ impl Parser {
                 return Ok(());
             }
         };
+        self.mark(known, from);
         word.push_unknown(bare, source);
         Ok(())
     }
@@ -245,7 +266,7 @@ impl Parser {
             self.pos += 1;
         }
         let inner: String = self.chars[start + 3..self.pos - 1].iter().collect();
-        Parser::new(&inner, nest + 1).expansions(subs)
+        Parser::new(&inner, nest + 1, self.dialect).expansions(subs)
     }
 
     /// `${…}`，開頭已讀過。
@@ -275,6 +296,7 @@ impl Parser {
     }
 
     fn backquote(&mut self, word: &mut ShellWord, subs: &mut Subs) -> Result<(), Broken> {
+        let (known, from) = (self.marks.len(), self.pos);
         self.pos += 1;
         let mut inner = String::new();
         loop {
@@ -297,7 +319,8 @@ impl Parser {
             return Err(Broken);
         }
         let mut items = Vec::new();
-        let done = Parser::new(&inner, self.nest + 1).script(&mut items, false);
+        let done = Parser::new(&inner, self.nest + 1, self.dialect).script(&mut items, false);
+        self.mark(known, from);
         word.push_unknown(false, Some(Source::command(&items)));
         subs.push(items);
         done

@@ -6,6 +6,7 @@
 # 「無關程序」以 setsid sleep 模擬（自成程序群組，pgid＝pid），紀錄檔由腳本改寫 pid／pgid／pid_start／status。
 # 有 strace 時另以 `strace -e trace=kill,tgkill`（只追主程序，不跟 respawn 起的 daemon） 記錄 ommd 送出的訊號（只印 INFO，判定以程序存活為準）。
 # HOME＝沙盒隔離 HOME。約 40～80 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
