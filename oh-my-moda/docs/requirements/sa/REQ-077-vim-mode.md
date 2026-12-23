@@ -1,5 +1,5 @@
 # 功能說明
-**狀態：** SA-097 已改判 FAIL（PM 2026-12-24），等 SA-303 合入。2026-12-24 增列現況、FR-077-09～11、AC-077-07～10 與驗收方式，待 PM 採用。
+**狀態：** SA-097 已改判 FAIL（PM 2026-12-24），等 SA-303 合入。2026-12-24 增列現況、FR-077-09～11、AC-077-07～10 與驗收方式，PM 已採用（27f9242e6）。
 
 Vim 編輯模式讓提示輸入框支援 vi 風格編輯：NORMAL/INSERT/VISUAL 模式、動作鍵（hjkl、w/e/b、f/t、%、gg/G 等）、編輯命令（d/c/y/s/x…）、文字物件（iw/aw、引號、括號）、以及 visual 選取。以 `/config` → Editor mode 或設定檔 `editorMode: "vim"` 啟用，並可用 `vimInsertModeRemaps` 將雙鍵序列對應到 Esc。
 
@@ -42,7 +42,7 @@ Vim 編輯模式讓提示輸入框支援 vi 風格編輯：NORMAL/INSERT/VISUAL 
 - FR-077-07：雙鍵序列判定窗口為 1 秒；逾時或後接其他鍵時兩字元按原意輸入。
 - FR-077-08：NORMAL 模式游標在輸入端點時，`j/k`/`↑/↓` 必須改為瀏覽歷史而非移動游標。
 
-- **FR-077-09 接上輸入：** 互動模式的主要輸入列與詢問的自訂答案欄位都使用同一個 Vim 引擎。引擎自行處理多鍵命令（運算子加移動、文字物件、`f{char}`、`gg` 等），不留給呼叫端緩衝。啟動、送出訊息後與文字欄位取得焦點時的模式：啟動為 INSERT（實測），詢問的自訂答案欄位每次取得焦點為 INSERT（文件）。非互動模式不套用。
+- **FR-077-09 接上輸入：** 互動模式的主要輸入列與詢問的自訂答案欄位都使用同一個 Vim 引擎。引擎自行處理多鍵命令（運算子加移動、文字物件、`f{char}`、`gg` 等），不留給呼叫端緩衝。啟動時為 INSERT；送出訊息後維持送出前的模式，從 NORMAL 送出後仍是 NORMAL，從 INSERT 送出後仍是 INSERT（實測，`vim-cc-user.txt`）。詢問的自訂答案欄位每次取得焦點時為 INSERT（文件）。非互動模式不套用。
 - **FR-077-10 設定名稱：** 讀取頂層的 `editorMode` 與 `vimInsertModeRemaps`。既有的 `vim.editorMode`、`vim.vimInsertModeRemaps` 保留為後備，同一層兩者都有時以頂層為準；FR-077-06 的來源限制對兩種寫法都適用。
 - **FR-077-11 顯示：** INSERT 模式在提示框下方顯示 `-- INSERT --`，`statusLine.hideVimModeIndicator` 為 `true` 時不顯示。`ommd vim --enable`、`--disable` 不得宣稱已改變會話；改為說明設定方式。（ommd 自訂：CC 沒有這個子命令）
 
@@ -59,7 +59,7 @@ Vim 編輯模式讓提示輸入框支援 vi 風格編輯：NORMAL/INSERT/VISUAL 
 - AC-077-05：VISUAL 模式 `V` 選行後 `d` 刪除整行；`~` 切換大小寫。
 - AC-077-06：NORMAL 且游標在行尾時按 `j` 瀏覽歷史而非停住；啟用 vim 時 Ctrl+C 仍中斷執行中操作。
 
-- AC-077-07（FR-09）：執行上方「現況」的三組按鍵 → 端點依序收到 `world`、`a`；對應只寫在專案層時收到 `abjjx`。
+- AC-077-07（FR-09）：執行上方「現況」的三組按鍵 → 端點依序收到 `world`、`a`；對應只寫在專案層時收到 `abjjx`。送出後的模式：從 NORMAL 送出 `world` 後，底部沒有 `-- INSERT --`，接著按 `i` 只進入 INSERT，輸入列沒有 `i`；從 INSERT 送出後，底部仍有 `-- INSERT --`，直接按 `i` 會輸入 `i`。
 - AC-077-08（FR-03～05）：文件的導航、編輯、文字物件與 VISUAL 表格逐列為固定測試資料，以引擎單元測試比對文字、游標與模式。另以 PTY 各抽測一項：`f` 加 `;`、`d%`、`ci"`、`yy` 加 `p`、`V` 加 `d`、`.`、`u`、中文字的 `x`。
 - AC-077-09（FR-10）：頂層與 `vim.` 兩種寫法各自生效；同一檔案頂層為 `vim`、巢狀為 `default` → 啟用。專案層以任一種寫法設定 `vimInsertModeRemaps` → 都不生效。
 - AC-077-10（FR-11）：底部顯示 `-- INSERT --`，按 Esc 後消失；`hideVimModeIndicator: true` → 不顯示。未啟用 Vim 時，Esc、`0`、`dw` 的行為與修改前相同。
