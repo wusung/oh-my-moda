@@ -1240,6 +1240,19 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 - 已知限制：`ommd purge --all -i` 即使每一項都答 `n`，仍會清空 `~/.claude.json` 的全部專案條目。要逐項選擇時，請對個別專案執行 `ommd purge <路徑> -i`（D-170）。
 - 已知限制：不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）。
 
+`ommd purge`（含 `--all`）不會刪除下列資料。v0.11.0 起（尚未出版），計畫、`--dry-run` 與摘要都會列出這些位置，但不顯示檔案內容。需要清除時，請先結束執行中的 ommd，再手動處理：
+
+| 位置 | 內容 | 手動移除 |
+|---|---|---|
+| `~/.ommd.json` | 專案條目，可能含 MCP 伺服器設定與金鑰 | 編輯檔案，刪除 `projects` 之下該專案路徑的條目，保留其他內容 |
+| `~/.config/ommd/trusted-folders` | 信任的資料夾 | 刪除該專案路徑那一行；之後會重新詢問是否信任，除非上層資料夾仍在清單內 |
+| `~/.claude/usage-data/`，或 `OMMD_USAGE_DATA_DIR` 指定的目錄 | `ommd insights` 的報告與分析快取，不分專案 | 刪除目錄內的 `report.html`、`report-*.html` 與 `analyzed-sessions.json` |
+| `~/.moda/checkpoints/` | 檢查點，不分專案 | 刪除目錄；之後無法還原到這些檢查點 |
+| `~/.moda/paste-cache/` | 貼上的長文字，不分專案 | 刪除目錄 |
+| `~/.moda/background-sessions/` | 背景工作階段的紀錄與日誌 | 先執行 `ommd stop <id>`，再執行 `ommd rm <id>` |
+| `permissions.plansDirectory` 指定的目錄 | 計畫檔 | 自行刪除不需要的檔案 |
+| scratchpad | 會話的臨時檔案 | 超過 `cleanupPeriodDays` 後自動清理 |
+
 （對應 SA-089）
 
 ### goal 指令（對應 SA-110）
