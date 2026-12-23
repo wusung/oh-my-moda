@@ -29,3 +29,5 @@
 - 外層上限（Scope 4）：規則 6b 以 setsid 背景啟動 regress-acceptance.sh，整批無時間上限；.regress.lock 持有到結束；regress_home_guard／moda_env 無上限 → 600 秒（失敗重跑基準最多 1200 秒）不會被中斷，不需調整。注意：qa 若以 Bash 工具前景手動跑 SA-196，會碰工具 600 秒上限，請改背景跑。
 - 測試：test_regress_timeout 10 項 OK（AC1、AC2）、test_regress* 62 項 OK、bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
 - AC3：開 PR 時 .regress.lock 閒置；合入由 pr-merge.sh 執行，合入後核對合入時刻與鎖紀錄。
+
+**進度（coordinator 2026-12-23 20:23:25）：** PR #725 等 review（head 91d323bd4，OPEN）；合入後寫 Done 並通知 qa。
