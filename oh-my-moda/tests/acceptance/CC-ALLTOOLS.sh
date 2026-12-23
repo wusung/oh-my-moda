@@ -1,34 +1,35 @@
 #!/usr/bin/env bash
-# 驗收腳本 CC-ALLTOOLS（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-250-cc-all-tools.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
+# 驗收腳本 CC-ALLTOOLS（REQ-250 AC-250-R04，2026-12-20 修訂）。用法：bash <本檔> <沙盒路徑> <執行檔>
+# 以 127.0.0.1 stub 實跑 -p --output-format stream-json，比對 init 的 tools、送給模型的工具清單、結束碼與錯誤輸出。
+set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; HERE=$(cd "$(dirname "$0")" && pwd); cd "$SB" || exit 2
+python3 -I - "$SB" "$BIN" "$HERE" CC-ALLTOOLS <<'PY'
+import sys
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
 
-run_tools() { timeout 60 "$BIN" --tools "$1" </dev/null 2>&1; }
 
-# 1 AC-250-R04：--tools "" ＝無內建工具，空值拒絕 exit 2
-out=$(run_tools ""); rc=$?
-if [ "$rc" = "2" ] && printf '%s' "$out" | grep -q "invalid value" && printf '%s' "$out" | grep -q "requires at least one tool name"; then
-  ok 1 "--tools '' exit 2，stderr：invalid value '' for '--tools <TOOLS>': --tools requires at least one tool name"
-else
-  ng 1 "--tools '' 行為不符（rc=$rc）"; echo "$out" | head -20
-fi
+def case(i, value, want):
+    c = Case("t" + i, env={"OMMD_TRUST_WORKSPACE": "1"})
+    c.run("--tools", value, "-p", "--output-format", "stream-json", "--verbose", "hello")
+    init = None
+    for l in c.out.splitlines():
+        try:
+            j = json.loads(l)
+        except ValueError:
+            continue
+        if isinstance(j, dict) and j.get("subtype") == "init":
+            init = j.get("tools")
+    sent = c.reqs[0]["tools"] if c.reqs else None
+    low = lambda x: None if x is None else sorted(str(t).lower() for t in x)
+    # 錯誤輸出：點名 --tools 或未知名稱、或 error 開頭的行（與本項無關的 scratchpad 等警告不算）
+    err = [l for l in c.err.splitlines() if re.search(r"--tools|bogus|unknown tool|未知工具|^error", l, re.I)]
+    check(i, c.rc == 0 and low(init) == want and low(sent) == want and not err,
+          "--tools %r：結束碼=%s、init tools=%s、送模型的工具=%s、錯誤輸出=%s（應為 0、%s、%s、沒有）" % (value, c.rc, init, sent, err or "沒有", want, want))
 
-# 2 AC-250-R04：--tools "bogus" ＝stderr 列有效名稱、exit 2
-out=$(run_tools "bogus"); rc=$?
-if [ "$rc" = "2" ] && printf '%s' "$out" | grep -qiE '\b(Read|Write|Edit|Bash|Glob|Grep|WebFetch|TodoWrite|NotebookEdit)\b'; then
-  ok 2 "--tools bogus exit 2，stderr 列有效工具名"
-else
-  ng 2 "--tools bogus exit 2 但 stderr 未列有效工具名（現狀：ommd: no prompt given and stdin is not a terminal...；不符合 AC-250-R04）"
-  echo "$out" | head -20
-fi
 
-# 3-7：文件／REQ 層檢查（詳見 docs/acceptance/CC-ALLTOOLS.md），此處以 skip 保留，不以黑箱斷言
-skip 3 "AC-250-R01 總表列齊 9 種 Claude Code 內建工具（讀 REQ-250 §2，詳驗收檔）"
-skip 4 "AC-250-R02 每缺口皆有對應 FR 與 AC（讀 REQ-250 §5，詳驗收檔）"
-skip 5 "AC-250-R03 工具非預設啟用；stream-json init tools 反映實際註冊清單（需模型，詳驗收檔）"
-skip 6 "AC-250-R05 互動模式與 -p 行為一致；停用工具被呼叫回報明確錯誤（需模型，詳驗收檔）"
-skip 7 "AC-250-R06 swe 日常必需六件套行為對齊（需模型與 REQ-202，詳驗收檔）"
-
-exit $fail
+par([lambda: case("1", "", []), lambda: case("2", "Bogus", []), lambda: case("3", "Read,Bogus", ["read"])], 3)
+for i, m in (("4", "AC-250-R01 總表列齊 9 種內建工具（讀 REQ-250，見驗收檔）"), ("5", "AC-250-R02 每個缺口都有 FR 與 AC（讀 REQ-250，見驗收檔）"), ("6", "AC-250-R03 預設註冊的工具（見驗收檔）"),
+             ("7", "AC-250-R05 互動模式與 -p 一致（見驗收檔）"), ("8", "AC-250-R06 六件套行為對齊（見驗收檔）")):
+    print("SKIP %s %s" % (i, m))
+finish()
+PY

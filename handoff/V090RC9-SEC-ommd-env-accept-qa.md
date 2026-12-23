@@ -58,3 +58,5 @@
 - **`CC-ALLTOOLS.sh`：** 三個 FAIL 都如預期，三種寫法目前都是結束碼 2 並印出錯誤。腳本同時比對 init 與實際送給模型的工具清單。實測 v0.9.0-rc.9、v0.10.0-rc.6 的 `--tools Read`：init 只有 Read，但送給模型的仍是全部工具，模型呼叫 bash 也會執行。這與 SA-017 登錄的問題相同，修正時要一併處理。log：`/home/ubuntu/Workspace/ommd-sandbox/q/TYAQ/log`、`/home/ubuntu/Workspace/ommd-sandbox/q/ljJr/log`。
 - **`MAIN-CI-fail-cd682be20296.sh`：** 由執行檔版本找 tag、commit 與 CI run；以不存在的版本測試時標明「找不到 tag」並 FAIL，沒有退回舊 run。
 - **#3 的 SKIP 要留意：** v0.9.0-rc.9（run 51169672095）與 v0.8.0-rc.20（run 51167469747）的 `deps` job 雖為 success，但 Cargo 檔沒有變動，`cargo deny` 被略過。這兩個 run 不能證明 licenses、bans 檢查通過。
+
+**Done：**（lead，2026-12-23）SEC-ommd-env 經 PM 判定 PASS，已為 Done。`/proc/$PPID/environ` 的發現由 D-187 處理，`--tools` 的問題由 SA-017 處理。三支腳本已提交（023e3f5e3）。

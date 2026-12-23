@@ -43,3 +43,5 @@
 **coordinator（2026-12-23 12:01）：rel-triage 11:52 兩點。**
 - **條號 #e1：** PR #695（`pr/waive-cond-letter`，head fe84d121e，POLICY auto）：`RE_COND` 改為 `#(?:\d+|[A-Za-z]+\d+)[A-Za-z0-9]*`，`#1a`、`#2`、`#e1` 皆接受，單獨 `#`、`#e`、`#ab` 不算；test_regress_waive 8 OK、doc-refs 334、bash_lint OK；release.md 範例同步。合入後即可登錄 D-057。
 - **#689：** 審查佇列未輪到。已在背景等目前的審查（#613）結束後立即開 #689 審查（同 #666 做法），head 變動即停止；PASS 後由推進器合入。
+
+**coordinator（2026-12-23 12:08:01）：#689 審查已開始**（review tab wD:p2WB，head ccc1408c6）。12:02 第一次嘗試時推進器正好在開別張（`REVIEW SKIP 另一個 review-start 執行中`），等那張結束後重試成功。PASS 後由推進器合入。

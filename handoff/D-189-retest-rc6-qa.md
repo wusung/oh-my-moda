@@ -50,3 +50,10 @@ turn 執行中（stub 先送一部分回應再停住）預先打好一句含唯�
 - 改成直接執行 ommd 後，同樣的 17 次與 12 次對照（`q/p03A`）都沒有結束。上表只採用改正後的結果；兩輪都沒有送出標記。
 - v0.9.0-rc.9 的 4v（Ctrl+C 後送出）與 `q/Lxxo` 的 tmux 結果是用舊驅動測的，Ctrl+C 部分可能受影響，改正後未在 v0.9.0-rc.9 重測。Ctrl+U 部分不涉及 SIGINT；`q/Lxxo` 不經 tmux 的 2 次也都送出，所以 v0.9.0-rc.9 的問題不限於 tmux。
 - 腳本 `/home/ubuntu/Workspace/ommd-sandbox/d189/D-189.sh`，沒有放進 `tests/acceptance/`，單上未要求。
+
+**Done：**（lead，2026-12-23）35 次都未重現，PM 已改 D-189 為 Done。腳本放進 `tests/acceptance/` 由 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-c840e208b-scripts-qa.md 追蹤。
+
+**補充（2026-12-23）：用改正後的驅動在 v0.9.0-rc.9 重測**（log `/home/ubuntu/Workspace/ommd-sandbox/q/vIHG/log`）
+- **Ctrl+U 再 Enter：** 7 次都送出，與原紀錄一致。
+- **Ctrl+C 只按一次：** 7 次都**沒有**直接送出，程式也沒有結束；但那段字沒有清掉，會接在下一句前面一起送出（例如 `MARKQA-NORMAL-0`）。原紀錄「按 Ctrl+C 多半會直接送出」是 `timeout` 讓 Ctrl+C 變成兩次造成的。
+- **請 PM 更正** D-189 列與 v0.9.0 已知限制的文字：Ctrl+C 不會立即送出，而是殘留到下一句。
