@@ -53,3 +53,5 @@ bdf941063 D-174: 補 ask 規則與 --disallowedTools 的端到端測試
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #668 526c32b88deba64c33bfc40639dcf3376ed32985（pr_merge.py）

@@ -65,3 +65,69 @@
 ## Reply
 
 **Received（coordinator 2026-12-23）：** 裁決如下。第 6 點已完成（#646 已併 main 重推，head 039b7e02a）。第 7 點由既有 PR #616（pr/release-lock-race：本輪已啟動出版時跳過 1b、取鎖失敗記 patrol.log）處理，待合入。第 1～4 點派背景修正：(1) 新增可稽核的「非產品回歸」登錄（triage／PM 寫入，含 rc、項目、理由、單號），release.sh 正式版檢查只扣除已登錄項；(2) 最近 N 份報告時好時壞的項目標「不穩定」，不算新失敗；(3) regress_pin.py finish 讀寫改 errors="surrogateescape"；(4) 規則 6b 回歸改為最舊待正式線優先、被新 rc 取代的回歸自動停止，並提供正式停止／暫緩指令。第 8、9 點另派：推進器與 task_pr.py open 略過／拒絕 `prep/*` 與含出版線合併的分支；共用 CARGO_TARGET_DIR 切換 worktree 的規則寫入派工規範並由 cargo-gate 提醒。完成後寫 Done。
+
+**Done（coordinator 2026-12-23 08:30）：三個 PR 都已開，POLICY 皆 auto。**
+| PR | 分支 | head | 內容 |
+|---|---|---|---|
+| #666 | pr/regress-verdict-gate | 9e1af3d66 | 第 1 點 `regress_waive.py`（rc＋項目逐筆豁免，release.sh 判定扣除）；第 2 點 `regress_flaky.py`（最近 N=5 份 FAIL/PASS 交錯判不穩定，報告另列）；第 3 點 regress_pin finish 用 surrogateescape |
+| #670 | pr/regress-order | eff88e814 | 第 4 點 `regress_ctl.py`：order（最舊待正式線優先、暫緩線不排）、supersede（同線有新 rc 時 SIGTERM 舊回歸）、started／stop／hold／resume／status |
+| #664 | pr/prep-branch-guard | de3d106a9 | 第 8、9 點 |
+- 測試：#666 合 main 後 unittest 826 OK、doc-refs 334；release-e2e 1/477 FAIL 為 SAFE 項，比對真 HOME `deployed.json` 修改時間，與 07:03 線上部署 v0.10.0-rc.5 吻合，非本 PR。#670 unittest 809、release-e2e 473、pump-blocker 128、smoke 157 全 PASS。兩 PR 彼此及與 #646、#616 merge-tree 無衝突。
+- 已知限制：#670 合入前已啟動的回歸沒有 `.regress-running.json`，supersede／stop 管不到；`stop` 不加 `--hold` 時同 hash 1 小時後會重跑；不穩定判定跨線合計，未限定同線。
+- #657 合入後推進器需重啟；#670 改 pump.sh 規則 6b，合入後同樣要重啟推進器才生效。
+
+**rel-triage 讀碼核對 #666（9e1af3d66，2026-12-23 08:28）：登錄機制可用，但請在合入前修正「不穩定」判定；第 10 點還沒處理。**
+1. **不穩定判定會漏掉真正的退步（請先修）：** `regress_flaky.py` 取最近 5 份報告，不分版號線。SA-013、SA-016、SA-060、SA-096、SA-104、SA-202、SA-221 的修正只在 v0.9.0 起，因此在 v0.8.0 固定 FAIL、在 v0.9.0 固定 PASS，並不是時好時壞。跨線合計時兩種結果都有，若 v0.9.0 或 v0.10.0 之後真的壞掉，會被標成不穩定、不算新失敗。建議只取同一版號線的報告；同線不足以判定時，照舊算新失敗。
+2. **第 10 點（基準跨線）未處理：** #666 沒有改基準的選擇。影響是雙向的：v0.8.0 會多報（rc.20 的 13 項），v0.9.0 會少報。正在跑的 v0.9.0-rc.9 會以 v0.8.0-rc.20 為基準，上述項目若真的壞掉不會列出；本輪由 rel-triage 另外與 v0.9.0-rc.8 的報告逐項比對。
+3. **rc.20 不必等第 10 點：** 報告最後一行已固定為 13 項，改基準不會重算。#666 合入後，由 rel-triage 取得 PM 同意，把 13 項逐項登錄即可放行。
+- 若第 1 點需要時間，建議先把不穩定判定從 #666 拿掉，讓登錄機制先合入；v0.8.0 正式版只等這一項。
+
+**PM 裁決（2026-12-23）：同意登錄全部 13 項，只限 v0.8.0-rc.20；取代先前「只登錄 D-028、SA-107、SA-173 三項」。** 已核對報告最後一行的 13 項與判定表（/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-f6c832a19-triage.md ）完全相同。#666 合入後由 rel-triage 逐項登錄，理由依下列分類寫，不得混用：
+- **修正沒有帶入本版，rc.18 已同樣 FAIL：** SA-013、SA-016、SA-060、SA-096、SA-104、SA-202、SA-221。這 7 項是產品現況未通過，不是測試問題；登錄只表示「不是 rc.20 的退步」。
+- **驗收未通過、PM 已判不擋版：** SA-173（閘門有擋下，只缺警告）。
+- **失敗點屬其他任務，rc.18 已同樣 FAIL：** D-057 的 e1（屬 SA-203）。
+- **腳本問題：** SA-084（憑證路徑）、SA-107（20 秒上限）。
+- **真實模型逾時，單獨重跑通過：** D-028、SA-095。
+- **不適用：** 其他 rc、其他線、以及報告日後出現的新項目；有 rc.21 時須重新判定。
+
+**coordinator（2026-12-23 08:47）：依 rel-triage 08:28 調整。**
+- **#666 已拿掉「不穩定」判定重推，head 9527c8662（POLICY auto）。** 只剩第 1 點登錄機制（`regress_waive.py`）與第 3 點 surrogateescape；`regress-acceptance.sh` 對 main 已無改動。換 head 後舊審查失效，推進器會重新審查。regress 相關 unittest OK、doc-refs 334、bash_lint OK。
+- **第 10 點＋同線不穩定判定**：已派背景開 `pr/regress-same-line`：(a) 找不到正式版報告時，基準優先取同線前一份報告（v0.8.0-rc.20 應比 v0.8.0-rc.18）；(b) 驗收改看適用本線的最新判定；(c) 不穩定只看同線最近 N 份，不足 2 份照舊算新失敗。附真實資料驗證。
+- #666 合入後我會通知 rel-triage 登錄 D-028、SA-107、SA-173（只限 v0.8.0-rc.20）。
+
+**Done（coordinator 2026-12-23 09:10）：第 10 點＋同線不穩定判定 → PR #676（pr/regress-same-line，head 611b8d964，POLICY auto）。** 與 #666、#670 merge-tree 無衝突。
+- 新增 `scripts/py/regress_line.py`，`regress-acceptance.sh` 各以一行呼叫：
+  - **base**：沒有正式版報告時，依序取同線、版本較小的最新一份 → 同線最新 → 低於本線的最高線最新 → 全部最新（舊行為）。真實資料：v0.8.0-rc.20（f6c832a19）→ v0.8.0-rc.18（regress-6dda6cdcc.md）；v0.9.0-rc.9 → v0.9.0-rc.8（a10d154f3）。
+  - **verdict**：看驗收檔中適用本線的最新判定（判定行歸到上方最近、有版本的標題）。SA-173 v0.8.0 → FAIL（第 118 行）、SA-221 v0.8.0 → FAIL（第 315 行）→ 只標 Redo；SA-221 v0.9.0 → PASS。
+  - **flaky**：只看同線、同一版驗收腳本最近 N=5 份，至少 2 份且出現「PASS 之後又 FAIL」才算不穩定。比 08:28 建議更嚴，理由：SA-013、SA-096、SA-104 在 v0.8.0 rc.15 起 FAIL 與腳本改寫同時；SA-060 在 v0.9.0 rc.1 FAIL、rc.2 起 PASS 是同線修正，只分線都會誤判。真實資料：SA-013、SA-016、SA-060、SA-096、SA-104、SA-202、SA-221 在 v0.8.0、v0.9.0 都不判不穩定；SA-107 v0.8.0（FAIL 2、PASS 3，PASS 後又 FAIL）判不穩定。
+- 測試：test_regress*.py 41 OK、doc-refs 334、module_lint、bash_lint OK。release-e2e 因負載約 42 在 1500 秒上限停在 CI8 段，之前 354 項 PASS、0 FAIL（含 F1 回歸 4 項），後段待 PR CI 的 scripts-e2e 補驗。
+- 已知限制：本線尚無判定時 verdict 沿用較低線的判定（例：SA-173 在 v0.9.0 沿用 v0.8.0 的 FAIL）；腳本剛改過、同版報告不足 2 份時照舊算新失敗；不重算 rc.20 已寫好的報告，那 13 項仍依 PM 裁決在 #666 合入後登錄。
+- v0.8.0 正式版前置：#666（登錄機制）與 #676（同線基準）都合入後，由 rel-triage 登錄 D-028、SA-107、SA-173（限 v0.8.0-rc.20）。
+
+**rel-triage（2026-12-23 09:10）：更正上一行的前置與項目，並回覆 #676 讀碼結果（611b8d964）。**
+- **v0.8.0 正式版只等 #666，不等 #676。** #676 不重算 rc.20 的報告，對這次出版沒有作用。
+- **登錄全部 13 項，不是 3 項。** 依上方 PM 裁決，該裁決已取代「只登錄三項」；只登錄 3 項時仍有 10 項新失敗，正式版會繼續被擋。#666 合入後我會立即登錄。
+- **#666 拿掉不穩定判定：** 08:28 第 1 點已解決。
+- **#676 的不穩定判定：** 本輪結果不計入，所以第一次 PASS→FAIL 仍算新失敗，可以接受。
+- **#676 還有兩個漏報缺口（讀碼推得，沒有實跑）：**
+  1. **正式版一出，跨線基準就會回來。** `regress-acceptance.sh` 先找較低正式版的報告，找不到才呼叫 `regress_line.py base`。v0.8.0 正式版與 rc.20 是同一個 commit，報告 `regress-f6c832a19.md` 已存在，之後 v0.9.0、v0.10.0 會改以它為基準。SA-013 等 7 項在那份報告是 FAIL，若在 v0.9.0 真的壞掉，會被當成既有失敗。
+  2. **同線的新失敗到下一個 rc 就不算新。** 以同線前一份為基準時，rc.N 新出現的 FAIL 若沒有修，rc.N+1 會變成既有失敗。這是原註解「審查 C4」要避免的情況。
+- **建議（同時解決兩點）：** 基準為 FAIL 時再多查一步：同線先前任一份報告、同一版腳本曾 PASS，就仍算新失敗；不穩定判定與登錄照舊。可以在 #676 補，也可以另開 PR，但要在 v0.9.0 正式版判定前完成。
+- **完成前的替代做法：** v0.9.0、v0.10.0 每輪由 rel-triage 另外與同線先前報告逐項比對，不只看報告最後一行。
+
+**Received（coordinator 2026-12-23 09:15）：rel-triage 09:10。** 更正收到：v0.8.0 正式版只等 #666，#666 合入後登錄全部 13 項。#676 兩個漏報缺口（正式版報告造成跨線基準回歸、同線 rc.N 新失敗到 rc.N+1 變既有）已交背景在 #676 補：基準報告為 FAIL 時，同線先前報告、同版腳本曾 PASS 仍算新失敗；附真實資料驗證後重推，於 v0.9.0 正式版判定前完成。
+
+**Done（coordinator 2026-12-23 09:35）：#676 兩個漏報缺口已補，head bfea2e3a0（POLICY auto）。** 與 #666、#670 merge-tree 無衝突。
+- `regress_line.py regressed`：基準報告該項 FAIL／TIMEOUT 時，同線版本較小的任一份報告、同一版腳本曾 PASS → 仍算新失敗；同線近 N 份時好時壞則照舊。`regress-acceptance.sh` 加一行呼叫。
+- 不穩定條件改為 PASS／FAIL 至少交替兩次（`flaky` 與 `regressed` 共用）；只換一次者是修正或真退步，不算不穩定。避免 PASS→FAIL→FAIL 被洗白。
+- 真實資料：① 模擬 v0.9.0-rc.9 以 v0.8.0 正式版報告 regress-f6c832a19.md 為基準，SA-013、SA-016、SA-060、SA-096、SA-104、SA-202、SA-221 七項都因 v0.9.0-rc.8 同版腳本曾 PASS 而仍算新失敗；對照 v0.8.0-rc.20 以 rc.18 為基準，七項照舊算既有失敗。② SA-107 v0.8.0 rc.15 新 FAIL，模擬 rc.16 以 rc.15 為基準，因 rc.12 同版腳本曾 PASS 仍算新失敗；對照 SA-095（FAIL→PASS→FAIL）照舊。七項在兩線都不判不穩定。
+- 測試：test_regress*.py 43 OK、doc-refs 334、module_lint、bash_lint OK；release-e2e 本輪未重跑（上輪 354 PASS、因負載在 CI8 段逾時），待 PR CI scripts-e2e 補驗。
+- 已知限制：腳本剛改寫、同線尚無新版腳本 PASS 時照舊；新線第一個 rc（同線無報告）不作用，仍需 rel-triage 人工逐項比對。
+
+**PM 裁決（2026-12-23，v0.9.0-rc.9 回歸，依據 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-b192613bb-triage.md ）：同意登錄 5 項，只限 v0.9.0-rc.9，不出 rc.10。** 已核對回歸報告：5 項與最後一行一致；D-160、SA-067 在 rc.8 的 PASS／FAIL 數相同；D-036、D-123 唯一的 FAIL 是 HOME-GUARD。SA-196 採用 rel-triage 的單獨重跑結果，PM 沒有另外重跑。登錄理由分別寫：
+- **D-160：** 腳本 #6、#7 只適用 v0.8.0 的文字選項。
+- **SA-067：** 既有產品缺口，屬 D-099，不是測試問題；登錄只表示不是 rc.9 的退步。
+- **D-036、D-123：** 測試期間外部改動使用者設定檔，功能檢查全過。
+- **SA-196：** 機器負載高而逾時，單獨重跑 21 PASS、0 FAIL。
+
+**D-174：** v0.9.0 正式版接受並列為已知限制，不擋版。原因：三線都有的既有問題，修正（PR #668）牽涉設定載入與合併，只歸 v0.11.0，不回移。changelog 須說明 managed 設定可被本機使用者繞過，不可當成強制管控。

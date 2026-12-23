@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 use super::{AgenticLoop, ToolPermission};
+use crate::tool::file_access::FileTarget;
 
 /// 工具 invoke 回 Ok 時，結果是否代表執行失敗。
 /// 只認 exec 形狀（bash 工具：`status` 欄位＋字串 `stdout`/`stderr`），與 tool_render 的判定一致。
@@ -30,5 +31,13 @@ impl AgenticLoop {
             return ToolPermission::Allow;
         }
         self.permission_gate(tool_name, tool_args).await
+    }
+
+    /// 同上；`target` 是呼叫端已正規化、放行後會拿去執行的檔案（D-148）。
+    pub(super) async fn registered_target_gate(&self, tool_name: &str, tool_args: &Value, target: Option<&FileTarget>) -> ToolPermission {
+        if !self.tools.contains_key(tool_name) {
+            return ToolPermission::Allow;
+        }
+        self.gate_target(tool_name, tool_args, target).await
     }
 }

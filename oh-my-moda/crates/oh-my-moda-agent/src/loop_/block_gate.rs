@@ -1,8 +1,9 @@
 //! REQ-172：working-directory 圍欄與工具執行的銜接。
 use super::AgenticLoop;
-use crate::tool::{memory, read_fence, Tool};
+use crate::tool::{memory, read_fence};
 use oh_my_moda_config::block::{self, BlockContext};
 use serde_json::Value;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 
 impl AgenticLoop {
@@ -23,12 +24,17 @@ impl AgenticLoop {
         self.with_block_context(|ctx| block::block_decision(tool_name, args, ctx))
     }
 
-    /// 執行工具。參數可能已被權限提示工具或全域參數改寫，所以以最終參數再判斷一次。
-    pub(super) async fn invoke_fenced(&self, tool: &dyn Tool, tool_name: &str, args: Value) -> anyhow::Result<Value> {
-        if let Some(reason) = self.block_denial(tool_name, &args) {
+    /// 在圍欄內執行 `call`（工具的執行）。參數可能已被權限提示工具或全域參數改寫，所以以最終參數再判斷一次。
+    pub(super) async fn invoke_fenced(
+        &self,
+        tool_name: &str,
+        args: &Value,
+        call: impl Future<Output = anyhow::Result<Value>>,
+    ) -> anyhow::Result<Value> {
+        if let Some(reason) = self.block_denial(tool_name, args) {
             anyhow::bail!(reason);
         }
         let fence = self.with_block_context(block::read_fence);
-        read_fence::scope(fence, tool.invoke(args)).await
+        read_fence::scope(fence, call).await
     }
 }

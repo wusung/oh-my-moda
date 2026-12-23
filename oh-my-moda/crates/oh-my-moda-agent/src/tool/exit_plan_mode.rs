@@ -10,6 +10,7 @@ use std::io::{self, Write};
 use std::io::IsTerminal;
 use std::path::Path;
 use crate::plan_mode::{PlanModeState, PlanSeq};
+use crate::prompt_text::{prompt_text, INDENT};
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 
@@ -83,8 +84,9 @@ impl ExitPlanMode {
         if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
             return Ok((None, String::new()));
         }
+        let shown = prompt_text(INDENT, plan); // 第一行也縮排，不能冒充分隔線或提示（D-180）
         let intro = format!(
-            "\nPlan submitted for approval:\n============================\n{plan}\n============================\n\n\
+            "\nPlan submitted for approval:\n============================\n{shown}\n============================\n\n\
              Would you like to proceed? (↑/↓ to move, Enter to select)\n"
         );
         let options = self.approval_options();

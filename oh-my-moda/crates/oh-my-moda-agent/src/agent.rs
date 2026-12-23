@@ -97,7 +97,7 @@ fn is_non_interactive() -> bool {
 }
 
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
-fn get_ommd_default_tools(
+pub(crate) fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
     plan_mode: PlanModeState,
@@ -498,9 +498,11 @@ impl Agent {
         let settings = self.settings.as_ref().clone();
         let model = self.model.clone();
         let mut exec_agent = Agent::new(model, Arc::new(settings));
+        exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
         exec_agent.inherit_skills(self.tools.contains_key("Skill").then(|| self.loaded_plugins.clone()));
+        crate::subagent::tool_filter::apply(&mut exec_agent);
         exec_agent
     }
 

@@ -9,6 +9,7 @@
 - **使用上一項所列的舊版時，不要執行 `ommd purge`**。它會清掉 `~/.claude.json` 內 Claude Code 的其他設定（包括 MCP 伺服器）；`ommd purge <路徑>` 還會刪掉專案目錄下你自己的 `tasks/`、`transcripts/`、`file-history/`。已執行過的話，請先檢查備份 `~/.claude.json.purge.bak`，不要用舊版再執行一次，否則備份會被蓋掉。本版已修正（D-165）
 - **執行 `ommd purge` 或 `ommd ultrareview` 時，詢問出現前不要先輸入 `y`**。先前的輸入會被當成答案：`purge` 會直接刪除資料，`ultrareview` 會直接信任資料夾並把變更送到模型。這不是本版才有的問題，尚無修正版（D-155）
 - **使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效**。需要這些限制時，不要使用這個旗標。這不是本版才有的問題，尚無修正版（D-174）
+- **組織管理層（managed）的限制也可能被本機使用者以環境變數繞過**。v0.11.0 修正前，不要把這些限制當成強制管控（D-174）
 - **使用下列舊版時，不要執行 `ommd update` 或 `ommd upgrade`**，請改到 GitHub Releases 下載新版：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。更新主機不存在，若被他人取得可能散布惡意檔案。本版已移除該主機（D-123）
 - **使用 v0.9.0-rc.5～7 或 v0.10.0-rc.1～2 時，`ommd auth login` 按 Ctrl-C 不會取消**，之後送出的任何文字都會被存成憑證。要取消時，先按 Ctrl-U 清空已輸入的內容，再按 Enter；若已誤存，執行 `ommd auth logout`。本版已修正（SA-064）
 - **不要在不信任的專案目錄執行 ommd**。專案設定檔的 hooks 與 `statusLine` 命令會直接執行，不會先詢問你是否信任該資料夾。這不是本版才有的問題，尚無修正版（D-114）
@@ -155,8 +156,9 @@
 - **`ommd purge --all -i` 即使每一項都答 `n`，仍會清空 `~/.claude.json` 的全部專案條目**。要逐項選擇時，請對個別專案執行 `ommd purge <路徑> -i`（D-170）
 - `ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）
 - **組織管理層與使用者都設定 hooks 時，只有組織的 hooks 會執行**，使用者與專案的 hooks 不執行；預計 v0.11.0 修正（D-177）
-- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響；預計 v0.11.0 修正（D-175）
+- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
+- **`--permission-prompt-tool` 指定的核准工具，收到的 Write、Edit 路徑欄位也是 `path`**。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）
 - 部分模型在 auto mode 判定時只輸出思考內容、沒有文字，這時動作不會自動放行：`-p` 會全部拒絕，互動模式會逐次詢問（D-105）
 - 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-303）
 - `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；預計 v0.11.0 改善（SA-210、D-106）
@@ -456,6 +458,7 @@
 - **使用上一項所列的舊版時，不要執行 `ommd purge`**。它會清掉 `~/.claude.json` 內 Claude Code 的其他設定（包括 MCP 伺服器）；`ommd purge <路徑>` 還會刪掉專案目錄下你自己的 `tasks/`、`transcripts/`、`file-history/`。已執行過的話，請先檢查備份 `~/.claude.json.purge.bak`，不要用舊版再執行一次，否則備份會被蓋掉。本版已修正（D-165）
 - **執行 `ommd purge` 或 `ommd ultrareview` 時，詢問出現前不要先輸入 `y`**。先前的輸入會被當成答案：`purge` 會直接刪除資料，`ultrareview` 會直接信任資料夾並把變更送到模型。這不是本版才有的問題，尚無修正版（D-155）
 - **使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效**。需要這些限制時，不要使用這個旗標。這不是本版才有的問題，尚無修正版（D-174）
+- **組織管理層（managed）的限制也可能被本機使用者以環境變數繞過**。v0.11.0 修正前，不要把這些限制當成強制管控（D-174）
 - **使用下列舊版時，不要執行 `ommd update` 或 `ommd upgrade`**，請改到 GitHub Releases 下載新版：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。更新主機不存在，若被他人取得可能散布惡意檔案。本版已移除該主機（D-123）
 - 使用 v0.8.0-rc.1～15 或 v0.9.0-rc.1～4 時，也不要執行 `ommd install`，原因同上；本版的 `install` 不使用該主機（D-123）
 - **使用上述更新主機一項所列的舊版時，不要用 auto mode 處理重要檔案**，分類器可能把不應允許的動作放行。請換到本版，或改用 default 模式逐次核准，不要改用 acceptEdits。本版已修正（D-128）
@@ -589,8 +592,9 @@
 - **`ommd purge --all -i` 即使每一項都答 `n`，仍會清空 `~/.claude.json` 的全部專案條目**。要逐項選擇時，請對個別專案執行 `ommd purge <路徑> -i`（D-170）
 - `ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）
 - **組織管理層與使用者都設定 hooks 時，只有使用者的 hooks 會執行**，組織的 hooks 不執行；預計 v0.11.0 修正（D-177）
-- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響；預計 v0.11.0 修正（D-175）
+- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
+- **`--permission-prompt-tool` 指定的核准工具，收到的 Write、Edit 路徑欄位也是 `path`**。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）
 - 權限模式是 auto 時，即使明確指定 `--permission-prompts auto`，寫入類工具仍由分類器判定，可能被拒絕；啟動警告的「all tool calls are auto-approved」不正確。v0.10.0 起修正（D-070）
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
@@ -661,6 +665,7 @@
 - **使用上一項所列的舊版時，不要執行 `ommd purge`**。它會清掉 `~/.claude.json` 內 Claude Code 的其他設定（包括 MCP 伺服器）；`ommd purge <路徑>` 還會刪掉專案目錄下你自己的 `tasks/`、`transcripts/`、`file-history/`。已執行過的話，請先檢查備份 `~/.claude.json.purge.bak`，不要用舊版再執行一次，否則備份會被蓋掉。本版已修正（D-165）
 - **執行 `ommd purge` 時，詢問出現前不要先輸入 `y`**。先前的輸入會被當成答案，直接刪除資料。這不是本版才有的問題，尚無修正版（D-155）
 - **使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效**。需要這些限制時，不要使用這個旗標。這不是本版才有的問題，尚無修正版（D-174）
+- **組織管理層（managed）的限制也可能被本機使用者以環境變數繞過**。v0.11.0 修正前，不要把這些限制當成強制管控（D-174）
 - **使用下列舊版時，不要執行 `ommd update` 或 `ommd upgrade`**，請改到 GitHub Releases 下載新版：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。更新主機不存在，若被他人取得可能散布惡意檔案。本版已移除該主機（D-123）
 - 使用 v0.8.0-rc.1～15 或 v0.9.0-rc.1～4 時，也不要執行 `ommd install`，原因同上；本版的 `install` 不使用該主機（D-123）
 - **使用上述更新主機一項所列的舊版時，不要用 auto mode 處理重要檔案**，分類器可能把不應允許的動作放行。請換到本版，或改用 default 模式逐次核准，不要改用 acceptEdits。本版已修正（D-128）
@@ -753,7 +758,7 @@
 - **`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories` 不能完全阻擋工作目錄外的存取**，經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機；預計 v0.11.0 修正（SA-172）
 - **settings 的 `autoMode` 自訂規則（包括 `soft_deny`、`hard_deny`）不影響 auto mode 的判定**，不要用來阻擋動作；需要阻擋時請用 `permissions.deny`。另外，本版會忽略字串格式的規則且不警告；v0.9.0 起可讀入並由 `ommd auto-mode config` 列出，但仍不影響判定（SA-087、D-044）
 - **組織管理層與使用者都設定 hooks 時，只有使用者的 hooks 會執行**，組織的 hooks 不執行；預計 v0.11.0 修正（D-177）
-- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響；預計 v0.11.0 修正（D-175）
+- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）
@@ -814,7 +819,7 @@
   - 可用：以 read、write、edit、grep 直接指定外部路徑時會拒絕，各種權限模式都有效
   - 不可用：經符號連結或 `fs` 工具仍可能存取外部檔案，不能當成隔離手段；預計 v0.11.0 修正
 - SA-173: 停用 bypass 與 auto 模式（`disableBypassPermissionsMode`、`disableAutoMode`）：
-  - 可用：組織管理層設的限制有效，`--safe-mode` 除外（見安全提醒）
+  - 可用：組織管理層設的限制在一般情況下有效，例外見安全提醒
   - 不可用：以命令列旗標指定被停用的模式，或使用 `prompts: auto` 時，不會顯示已改用其他模式的警告；使用者自己設的限制可能失效（見已知限制）
 - SA-180: auto mode 分類器使用其他模型：
   - 可用：以環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定分類器模型，或以 `OMMD_MODEL` 指定主模型
