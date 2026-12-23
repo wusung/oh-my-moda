@@ -1,4 +1,7 @@
 //! 單一 hook 設定（`{"type": "command", "command": "...", "timeout": 30}`）；HTTP 專用欄位見 `http_hook`。
+mod args;
+
+pub use args::HookArgs;
 use super::HooksSettings;
 use super::http_hook::HttpHookFields;
 pub use super::hook_on_failure::HookOnFailure;
@@ -17,9 +20,13 @@ pub struct HookCommand {
     /// Hook type; `command` (the default) and `http` are executed, see `hook_types`.
     #[serde(rename = "type", default = "default_hook_type")]
     pub kind: String,
-    /// Shell command executed via `sh -c`. Empty commands are skipped.
+    /// Shell command executed via `sh -c`; with `args`, the program to execute directly.
+    /// Empty commands without `args` are skipped.
     #[serde(default)]
     pub command: String,
+    /// 直接執行 `command` 的參數；未設時經 shell 執行（D-209）。
+    #[serde(default)]
+    pub args: HookArgs,
     /// 逾時秒數；未設或不合法時用事件／類型的預設值（REQ-004 FR-004-06）。
     #[serde(default)]
     pub timeout: HookTimeout,
@@ -36,6 +43,7 @@ impl Default for HookCommand {
         Self {
             kind: default_hook_type(),
             command: String::new(),
+            args: HookArgs::Unset,
             timeout: HookTimeout::Unset,
             on_failure: HookOnFailure::Continue,
             http: HttpHookFields::default(),
@@ -81,8 +89,15 @@ impl<'de> Deserialize<'de> for HookTimeout {
     }
 }
 
+/// 載入時的欄位警告：`timeout` 與 `args`。
+pub(super) fn field_warnings(hooks: &HooksSettings) -> Vec<String> {
+    let mut out = timeout_warnings(hooks);
+    out.extend(args::warnings(hooks));
+    out
+}
+
 /// 每個不合法的 `timeout` 一行警告（依事件名排序）。
-pub(super) fn timeout_warnings(hooks: &HooksSettings) -> Vec<String> {
+fn timeout_warnings(hooks: &HooksSettings) -> Vec<String> {
     let mut out: Vec<String> = hooks
         .hooks
         .iter()

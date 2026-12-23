@@ -24,7 +24,7 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use bash_output::BashOutputMaxChars; pub use context::ContextSettings;
-pub use hook_command::{HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
+pub use hook_command::{HookArgs, HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use skills::{listing_budget_from_env, SkillListingSettings, SkillOverride, SkillOverrides, SkillsSettings};
@@ -677,7 +677,7 @@ impl Settings {
             }
         }
         warnings.extend(policy_warnings);
-        warnings.extend(hook_command::timeout_warnings(&settings.hooks));
+        warnings.extend(hook_command::field_warnings(&settings.hooks));
 
         SettingsReport { settings, issues, warnings, sources }
     }

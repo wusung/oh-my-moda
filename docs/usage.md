@@ -1854,7 +1854,7 @@ ommd autocompact auto
 
 > 已知限制：`PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續（D-202）。
 
-> 已知限制：hook 設定的 `args` 會被忽略，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`，不要用 `args`。v0.8.0～v0.10.0 都有這個問題，預計 v0.11.0 修正（D-209）。
+> 已知限制：v0.10.0 與更早的版本會忽略 hook 設定的 `args`，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。使用這些版本時，請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`。v0.11.0 起修正，尚未出版，見「Hook 參數」（D-209）。
 
 > 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
 
@@ -1900,6 +1900,34 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 ```
 
 （對應 SA-118 / REQ-109）
+
+### Hook 參數（`args` 欄位，對應 D-209 / REQ-311 FR-311-08）
+
+適用於 v0.11.0 起（尚未出版）。**v0.10.0 與更早的版本會忽略 `args`**，參數請直接寫在 `command`。
+
+command hook 有兩種寫法，差別在是否經過 shell：
+
+```json
+{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+  {"type": "command", "command": "./guard.sh --deny \"$HOME/a b\""},
+  {"type": "command", "command": "${CLAUDE_PROJECT_DIR}/guard.sh", "args": ["--deny", "a b"]}
+]}]}}
+```
+
+| | 只有 `command` | 有 `args`（包括 `[]`） |
+|---|---|---|
+| 執行方式 | `sh -c` 執行整個字串 | 直接執行 `command`，不經 shell |
+| 參數 | 由 shell 拆分，含空白時要加引號 | 每個元素是一個參數，空白、`;`、`$HOME`、空字串都原樣傳入 |
+| 管線、重新導向、環境變數 | 可用 | 不可用 |
+| `${CLAUDE_PROJECT_DIR}` | ommd 不提供這個變數 | 在 `command` 與每個元素中換成會話的起始目錄；沒有大括號的 `$CLAUDE_PROJECT_DIR` 不會代換 |
+
+- 有 `args` 時，`command` 只能是執行檔的名稱（從 `PATH` 尋找）或路徑。`"command": "./guard.sh --deny", "args": []` 會因找不到檔案而失敗。
+- `args` 必須是字串陣列。字串、物件、`null` 或含數字的陣列都不合法：該 hook 不執行，啟動時印一行 `warning`（不含填寫的內容），依 hook 失敗處理。同檔的其他 hook 與 `permissions` 照常生效。
+- 執行檔不存在或沒有執行權限也是 hook 失敗。**PreToolUse hook 失敗時預設放行**，用來把關的 hook 請設 `"onFailure": "block"`（見「Hook 失敗時阻擋」）。
+- stdin、`timeout` 與移除金鑰變數的行為，兩種寫法相同。
+- 訊息與除錯紀錄只顯示 `command`，不顯示 `args` 的內容。
+
+（對應 D-209）
 
 ### Hook 逾時（`timeout` 欄位，對應 D-112 / REQ-004 FR-004-06）
 
