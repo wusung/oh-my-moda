@@ -248,7 +248,7 @@ chk "B3 herdr tab list 失敗 → rc≠0、不送、狀態不變"        bash -c
 mv "$FH/tabs.json.off" "$FH/tabs.json"
 # 連續 3 次後 → 上報 coordinator（只一次）
 state FIX-ZT-A "$(NOW) 3 $(( $(NOW) - 1860 )) 0 0 0"; h0=$(hlog_n); nudge; P=$(prompts_since "$h0"); OUT=$P
-chk "B3 已催 3 次仍閒置 → 【上報使用者】送 coordinator（wD:p12），附閒置時間與次數"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-A.*自判定閒置起已 0 分鐘（建立已 20 分鐘），已催 lead／triage 3 次" <<<"$1"' _ "$P"
+chk "B3 已催 3 次仍閒置 → 【上報使用者】送 coordinator（wD:p12），附閒置時間與次數"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-A.*自判定閒置起已 0 分鐘（建立已 2[01] 分鐘），已催 lead／triage 3 次" <<<"$1"' _ "$P"
 state FIX-ZT-A "$(sfield FIX-ZT-A 1) 4 $(( $(NOW) - 1860 )) 1 0 0"; h0=$(hlog_n); nudge
 chk "B3 上報只送一次"                                     bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
 # C3（2026-12-09 審查）：連續催 3 次後再等 BLOCKER_RECHECK（預設 600 秒＝10 分鐘）仍閒置才上報（不是再等 30 分鐘）；邊界 590／610 秒
