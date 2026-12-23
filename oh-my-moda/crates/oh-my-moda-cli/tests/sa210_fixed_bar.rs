@@ -561,9 +561,9 @@ fn pretyped_ctrl_d_still_exits() {
     assert_eq!(prompts(&s), ["only-q"]);
 }
 
-/// turn 期間一次到達的多行：結束後逐行、同序提交（含兩行相同）。
+/// turn 期間一次到達的多行：視為一則（與閒置時相同），排隊到結束後送出一次（D-198）。
 #[test]
-fn lines_typed_during_turn_submit_one_by_one() {
+fn burst_during_turn_is_queued_as_one_message() {
     let Some(tmux) = tmux_bin() else { return };
     let s = stub(vec![text("ok")], 0);
     let screen = Screen::start(tmux, s.port, serde_json::json!({}), "");
@@ -571,7 +571,8 @@ fn lines_typed_during_turn_submit_one_by_one() {
     screen.keys(&["go", "Enter"]);
     screen.wait("思考中", |r| is_waiting(&r[34]));
     screen.burst("t-same\nt-same\nt-other\n");
-    screen.wait("排隊中的行可見", |r| r.iter().any(|l| l.contains("t-other")));
+    let queued = ["> t-same", "  t-same", "  t-other", "  ⎿  Queued"];
+    screen.wait("排隊區", |r| r.windows(4).any(|w| w == queued));
     s.hold.store(false, Ordering::SeqCst);
-    wait_prompts(&screen, &s, &["go", "t-same", "t-same", "t-other"]);
+    wait_prompts(&screen, &s, &["go", "t-same\nt-same\nt-other"]);
 }

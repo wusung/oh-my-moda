@@ -28,6 +28,10 @@ use oh_my_moda_config::settings::PermissionMode;
 /// Literal, greppable assistant marker line (OQ-1).
 pub const ASSISTANT_MARKER: &str = "assistant";
 
+/// Prefix of a submitted user message in the dialogue area (FR-207-02) and of
+/// a queued one above the progress row (FR-308-02).
+pub const USER_PREFIX: &str = "> ";
+
 /// NFR-154-04: cap on the size of a single buffered input line, in bytes.
 /// Input is consumed line-by-line and never accumulated, so this bounds the
 /// memory any one (pre-typed or not) line can occupy.

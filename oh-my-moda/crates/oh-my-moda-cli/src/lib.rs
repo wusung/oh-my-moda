@@ -1,10 +1,12 @@
 pub mod bottom_bar;
 pub mod cloud_session;
 pub mod filter;
+pub mod input_queue;
 pub mod instance;
 pub mod json_schema;
 pub mod line_input;
 pub mod memory;
+pub mod paste;
 pub mod pricing;
 pub mod remote_client_addr;
 pub mod render;

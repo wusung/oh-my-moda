@@ -34,7 +34,7 @@ mod max_tokens;
 mod commands;
 mod editor;
 mod interactive;
-mod paste;
+use oh_my_moda_cli::paste;
 mod prompt_sigint;
 mod retry_setup;
 mod session_helpers;
