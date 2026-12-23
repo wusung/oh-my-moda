@@ -129,7 +129,7 @@ impl Drop for Term {
 }
 
 /// 進度列是空的：上分隔線的上一列沒有字。
-fn idle(screen: &Screen) -> bool {
+pub fn idle(screen: &Screen) -> bool {
     let lines = screen.lines();
     lines.iter().position(|l| is_divider(l)).is_some_and(|i| i > 0 && lines[i - 1].is_empty())
 }

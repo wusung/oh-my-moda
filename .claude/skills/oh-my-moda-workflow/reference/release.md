@@ -161,7 +161,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - **tag 推上 GitHub 就自動建立 Release**：`.github/workflows/release.yml`（`push` `v*` tag 觸發）在代管 runner 以該 tag 原始碼建置 `ommd`（`OMMD_VERSION`＝tag 版號，所以 Release 附的執行檔 `--version` 是正式版號；建置後驗 `--version` 完全等於 `oh-my-moda-cli <版號>` 或 `<版號> (oh my jet)`（PR #573 起，REBRAND-version-check 2026-12-22），否則 `RELEASE FAIL`；正式版的 asset 由推進器規則 1g 驗證後裝成本機主執行檔，見「正式版」節）、附 build provenance、上傳 `ommd-<tag>-x86_64-unknown-linux-gnu.tar.gz`＋`.sha256`。
 - 標題＝`oh my jet <tag>`（`release_notes.py title`；2026-12-20 前為 `ommd <tag>`）；既有 Release 重跑 workflow 時一併改標題。
 - rc → `--prerelease`；正式版 → 只有最大的正式版標 latest（補建舊版不搶）。
-- 內文＝main 上 `docs/changelog.md` 的 `## [oh my jet ]<tag>` 段落（`scripts/py/release_notes.py notes`）；changelog 晚於 tag 時先放預設說明，PM 寫入 main 後 `.github/workflows/release-notes-sync.yml` 自動更新所有 Release 內文。**改 Release 內文＝改 changelog**，不得在 GitHub 上手改。
+- 內文＝main 上 `docs/changelog.md` 的 `## [oh my jet ]<tag>` 段落（`scripts/py/release_notes.py notes`）；changelog 晚於 tag 時先放預設說明，PM 寫入 main 後 `.github/workflows/release-notes-sync.yml` 自動更新所有 Release 內文。`release.yml` 建立頁面後另有 `notes` job 重新 checkout main、以當下最新段落校正本版內文（與 release-notes-sync 同一 concurrency group 依序執行），所以 changelog 在 tag 之後、頁面建立之前合入（此時 release-notes-sync 找不到頁面）也會補上（v0.8.0 事件，handoff/RELEASE-notes-sync-race-coordinator.md）。**改 Release 內文＝改 changelog**，不得在 GitHub 上手改。
 - 補建或重建：`gh workflow run release.yml -f tag=<tag>`（既有 Release 會覆蓋附件並更新內文）。
 - agent 不得 `gh release create／edit／delete`（git-guard 擋）；Release 只由上述 workflow 建立與更新。
 - 過去（2026-12-09 前）本節寫「由 release.sh 以 gh release create 建立」，但 release.sh 從未實作，v0.1.x～v0.3.0 都沒有 Release 頁；v0.2.0、v0.3.0 已由 workflow 補建。

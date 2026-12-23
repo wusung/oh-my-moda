@@ -230,6 +230,31 @@ u 'blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")"'
 chk "B2 名額 1/2（未達 CAP 2）→ 「名額有空，請立即派工」、不給建議對象"  bash -c 'grep -qF "swe 名額 1/2" <<<"$1" && grep -qF "名額有空，請立即派工" <<<"$1" && ! grep -qF "建議對象" <<<"$1"' _ "$OUT"
 
 ########################################################################
+echo "== B2n 否定寫法不算出版阻斷、開放線正式版條件不被搶佔（2026-12-23 PUMP-3e-negated-blocker：D-193「不擋出版」被當成阻斷單、建議搶佔 D-151）"
+base b2n
+nt() { printf '**Task ID:** %s\n**From:** lead\n**To:** swe-N\n**Background:** %s\n' "$1" "$2" > "$R/handoff/$1.md"; touch -d "-20 minutes" "$R/handoff/$1.md"; }
+nt FIX-NEG-A "D-193 修輸入列（不擋出版）"; nt FIX-NEG-B "非出版阻斷；不阻擋出版、不卡出版、不阻斷出版、非擋出版"; nt FIX-NEG-C "This is not blocking; non-blocking. It does not block the release."
+nt FIX-POS-A "修測試，擋出版"; nt FIX-POS-B "本單不擋出版，但 rc.2 仍擋出版"; nt FIX-POS-C "Publication is blocked by this."
+scan
+chk "B2n 「不擋出版」等否定寫法不觸發 3e；「擋出版」、肯定否定並存、英文肯定仍觸發"  eq "$OUT" "$(printf 'FIX-POS-A\t0 FIX-POS-B\t0 FIX-POS-C\t0')"
+rm -f "$R"/handoff/FIX-NEG-*.md "$R"/handoff/FIX-POS-*.md
+{ echo '| ZT-906 | defect | t906 | In Progress | Low | lead | 已合入 main，v0.11.0 正式版條件，等 rc.1 部署後驗收 |'
+  echo '| ZT-907 | defect | t907 | In Progress | Low | lead | 不列入 v0.11.0 正式版條件 |'
+  echo '| ZT-908 | defect | t908 | In Progress | Low | lead | v0.9.0 正式版條件（已出版） |'; } >> "$R/oh-my-moda/docs/requirements/backlog.md"
+g tag v0.9.0 main
+swe swe-21 ZT-906 0; swe swe-22 ZT-907 2; swe swe-23 ZT-908 3; tabs swe-21 swe-22 swe-23
+u 'swe_slots "" | cut -f1,7 | paste -sd" "'
+chk "B2n swe_slots 第 7 欄：正式版條件 2、否定寫法 0、已出正式版的條件 0"  eq "$OUT" "$(printf 'swe-21\t2 swe-22\t0 swe-23\t0')"
+u 'swe_slots "" | preempt_pick | cut -f1'
+chk "B2n commit 最少的 swe-21 是開放線正式版條件 → 不選，改選 swe-22"  eq "$OUT" swe-22
+ticket FIX-ZT-A 20
+u 'blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")"'
+chk "B2n 訊息在 swe 清單附註記、建議對象不是 swe-21"  bash -c 'grep -qF "swe-21 ZT-906（dev，優先序 Low，0 commits，開放線正式版條件（backlog 註記，不搶佔））" <<<"$1" && grep -qF "：swe-22（ZT-907" <<<"$1"' _ "$OUT"
+printf '**Task ID:** ZT-907\n**To:** swe-22\n不擋出版\n' > "$R/handoff/ZT-907-swe-22.md"
+u 'swe_slots "" | preempt_pick | cut -f1'
+chk "B2n 派工單寫「不擋出版」不算出版阻斷 → 仍可選 swe-22"  eq "$OUT" swe-22
+
+########################################################################
 echo "== B3 節流、忙碌、herdr 失敗、上報、計時、清除"
 base b3
 ticket FIX-ZT-A 20
@@ -249,7 +274,8 @@ chk "B3 參數列出的 pane（同輪已推）略過"                  eq "$(pro
 S0=$(cat "$(STF FIX-ZT-A)"); mv "$FH/tabs.json" "$FH/tabs.json.off"; h0=$(hlog_n); u 'blocker_idle_nudge; echo "rc=$?"'
 chk "B3 herdr tab list 失敗 → rc≠0、不送、狀態不變"        bash -c '[ "$1" = "rc=1" ] && [ -z "$2" ] && [ "$3" = "$4" ]' _ "$OUT" "$(prompts_since "$h0")" "$S0" "$(cat "$(STF FIX-ZT-A)")"
 mv "$FH/tabs.json.off" "$FH/tabs.json"
-# 連續 3 次後 → 上報 coordinator（只一次）
+# 連續 3 次後 → 上報 coordinator（只一次）；重設建立時間為 20 分鐘前（機器負載高時 B3 前段可能已跑超過 1 分鐘，訊息會變「建立已 21 分鐘」）
+touch -d '-20 minutes' "$R/handoff/FIX-ZT-A.md"
 state FIX-ZT-A "$(NOW) 3 $(( $(NOW) - 1860 )) 0 0 0"; h0=$(hlog_n); nudge; P=$(prompts_since "$h0"); OUT=$P
 chk "B3 已催 3 次仍閒置 → 【上報使用者】送 coordinator（wD:p12），附閒置時間與次數"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-A.*自判定閒置起已 0 分鐘（建立已 20 分鐘），已催 lead／triage 3 次" <<<"$1"' _ "$P"
 state FIX-ZT-A "$(sfield FIX-ZT-A 1) 4 $(( $(NOW) - 1860 )) 1 0 0"; h0=$(hlog_n); nudge

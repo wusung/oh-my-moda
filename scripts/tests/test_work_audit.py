@@ -31,8 +31,8 @@ esac
 FAKE_GH = """#!/bin/sh
 echo "gh $*" >> "$FAKE_LOG"
 case "$1 $2" in
-  "pr list") cat "$FAKE_GH_PRS" ;;
-  "api user") echo "${FAKE_GH_LOGIN:-me}" ;;
+  "pr list") [ -n "$FAKE_GH_PRS_FAIL" ] && exit 1; cat "$FAKE_GH_PRS" ;;
+  "api user") [ -n "$FAKE_GH_LOGIN_FAIL" ] && exit 1; echo "${FAKE_GH_LOGIN:-me}" ;;
   *) exit 1 ;;
 esac
 """
@@ -477,6 +477,53 @@ class Merge(Base):
         self.assertIn("task PR #21 已在 GitHub 合併、本機未收尾", out)
         (self.pump / "task-landed-21").write_text("x\n")
         self.assertEqual(self.status("SA-9-merge-platform.md")[0], "EXPIRED")
+
+    def test_empty_login_skips_pr_audit(self):
+        """AUDIT-empty-login：PR 清單有資料但 gh 帳號查不到 → 本輪不稽核 PR（不誤報「沒有 OPEN PR」）、不寫空帳號快取；帳號正常照舊。"""
+        self.branch("SA-9-swe-9")
+        rec = "**Task ID:** SA-9\n**PR:** #21 u\n**分支：** SA-9-swe-9\n<!-- task_pr.py：以下為 PR 說明 -->\nbody"
+        self.ticket("SA-9-merge-platform.md", body=rec, age_min=5)
+        self.set_prs([pr(21, "SA-9-swe-9", now=self.now)])
+        out = self.run_wa(FAKE_GH_LOGIN_FAIL="1")
+        self.assertNotIn("沒有 OPEN PR", out)
+        self.assertIn("gh 帳號（gh api user）查不到：本輪不稽核 PR", out)
+        self.run_wa("pump", FAKE_GH_LOGIN_FAIL="1")
+        self.assertFalse((self.pump / "workaudit-gh.json").exists(), "空帳號不寫快取")
+        (self.pump / "workaudit-gh.json").write_text(json.dumps({"login": "", "prs": [pr(21, "SA-9-swe-9", now=self.now)]}))
+        out = self.run_wa("jsonl")
+        self.assertNotIn("沒有 OPEN PR", out, "快取 login 為空 → 視同無資料")
+        out = self.run_wa()
+        self.assertNotIn("沒有 OPEN PR", out)
+        self.assertEqual(self.status("SA-9", out), ("QUEUED", "merge", "推進器（開 review tab）（task PR #21）"))
+
+    def assert_record_not_judged(self, out, ctx):
+        self.assertNotIn("migrate_merge_tickets.py", out, ctx)
+        self.assertNotIn("沒有 OPEN PR", out, ctx)
+        for ln in out.splitlines():
+            if "SA-9" in ln:
+                self.assertNotIn("ORPHAN", ln, ctx)
+                self.assertNotIn("STALE", ln, ctx)
+
+    def test_no_pr_data_record_skips_hold_branch(self):
+        """PR-706 review：沒有 gh PR 資料（帳號查不到／gh pr list 失敗且無快取）時，task PR 紀錄不得落入 hold-batch 分支判 ORPHAN（migrate_merge_tickets.py）。"""
+        self.branch("SA-9-swe-9")
+        rec = "**Task ID:** SA-9\n**PR:** #21 u\n**分支：** SA-9-swe-9\n<!-- task_pr.py：以下為 PR 說明 -->\nbody"
+        self.ticket("SA-9-merge-platform.md", body=rec, age_min=300)
+        self.age_branch_tip("SA-9-swe-9", 300)
+        self.set_prs([pr(21, "SA-9-swe-9", now=self.now)])
+        (self.pump / "hold-batch").write_text("")
+        for env in ({"FAKE_GH_LOGIN_FAIL": "1"}, {"FAKE_GH_PRS_FAIL": "1"}):
+            for p in self.pump.iterdir():   # 每組情境從乾淨狀態開始（pump 推送有去重），保留 hold-batch
+                if p.name != "hold-batch" and p.is_file():
+                    p.unlink()
+            for cmd in ("report", "pump", "jsonl"):
+                with self.subTest(env=env, cmd=cmd):
+                    out = self.run_wa(cmd, **env)
+                    self.assert_record_not_judged(out, f"{env} {cmd}")
+                    if cmd == "report":
+                        self.assertEqual(self.status("SA-9", out)[:2], ("QUEUED", "merge"))
+                        self.assertIn("本輪不稽核 PR", out)
+            self.assertFalse((self.pump / "workaudit-gh.json").exists(), "沒有可用資料不寫快取")
 
     def test_worktree_field(self):
         self.branch("SA-7-swe-7")

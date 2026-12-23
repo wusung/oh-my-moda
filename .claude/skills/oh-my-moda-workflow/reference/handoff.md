@@ -28,7 +28,7 @@
 ```
 - **產出物位置**：設計／架構 `docs/architecture/`；提案／需求 `docs/requirements/`；SA 需求 `oh-my-moda/docs/requirements/sa/`；程式碼 各 crate 的 `src/`；測試 `tests/` 與 `docs/test-reports/`；平台／CI `ci/`、`infra/`；QA／稽核 `docs/qa/`；coordinator 紀錄 `docs/coordination/`；交接單 `handoff/`。
 - **確認收到**：接收方以同樣的 herdr 機制回一則短訊，含 Task ID 與狀態（`Received`／`Needs Clarification`／`Accepted`）。
-- **Done 稽核**：coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實：main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、已經合入（task PR 紀錄 `handoff/<ID>-merge-platform*.md`／archive 已合入或 release tag 含該任務；舊流程看 `docs/integration/`）、已實際部署、驗收判定 PASS（qa 實測、PM 判定）；並隨機抽 1 項交 lead 獨立抽審（§4.2 D）。結果寫 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
+- **Done 稽核**：coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實：main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、已經合入（task PR 紀錄 `handoff/<ID>-merge-platform*.md`／archive 已合入或 release tag 含該任務；舊流程看 `docs/integration/`）、已實際部署、驗收判定 PASS（qa 實測、PM 判定）；並隨機抽 1 項交 lead 獨立抽審（§4.2 D）。結果寫 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持（裁決寫 `docs/coordination/done-audit-decisions-<日期>.md`，表格含「ID」欄、檔內寫「對象：…done-audit.md（<報告時間>…）」；之後同一 ID 的 ❌ 沒有新增欄位就不再計入、不再通知，2026-12-23）。swe 宣稱完工不等於完工。
 
 ## 派工與 Tool 使用寫法（原 §4.1）
 所有角色互相派工皆適用。

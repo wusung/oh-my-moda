@@ -48,3 +48,5 @@ SA-085、SA-204、SA-207、SA-214、SA-240、SA-060-swe-ommd-handoff-location-de
 
 - 輔助檔被當腳本執行（含 `tool_render_lib.py`）由 coordinator 處理。這次新增的共用檔副檔名是 `.bash`，不會被收進去。
 - `SA-063 #5a`（uninstall 後目錄殘留）未查，不在本單範圍。
+
+**Done：**（lead 督導結案，2026-12-24）腳本修正 d09364d19 已在 main，6 個略過項目都在 `.regress-skip`。第 1 點由 D-053 Redo 處理（見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-066-redo-lead.md），第 3 點為 D-119。`SA-063 #5a` 未查，留待下一次整輪回歸判讀。
