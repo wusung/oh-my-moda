@@ -25,7 +25,24 @@ fn lossy(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
+fn ends(stream: &Stream) -> String {
+    match stream.complete() {
+        Some(all) => lossy(all),
+        None => lossy(&[stream.head(), &stream.tail()].concat()),
+    }
+}
+
 impl Finished {
+    /// stdout 開頭與結尾保留在記憶體的部分；供判斷失敗原因，不是完整輸出。
+    pub fn stdout_text(&self) -> String {
+        ends(&self.stdout)
+    }
+
+    /// 同上，stderr。
+    pub fn stderr_text(&self) -> String {
+        ends(&self.stderr)
+    }
+
     /// 送給模型的結果。沒有 agent 環境（例如 `/run`）時不截斷。
     pub fn into_result(mut self, command: &str) -> io::Result<Value> {
         let Some(context) = output_limit::current() else { return self.untruncated() };
