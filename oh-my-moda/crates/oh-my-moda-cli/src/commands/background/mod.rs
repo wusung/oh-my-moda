@@ -12,6 +12,7 @@ mod respawn;
 mod rm;
 mod stop;
 mod store;
+mod trust;
 #[cfg(test)]
 mod tests;
 

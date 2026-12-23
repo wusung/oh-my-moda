@@ -6,11 +6,14 @@
 //! （`rustls-native-certs`，含 `SSL_CERT_FILE`／`SSL_CERT_DIR`），並套用
 //! [`verifier`] 的 CA 憑證政策。新增 HTTP client 時一律用 [`client_builder`]／[`client`]，
 //! 不直接呼叫 `reqwest::Client::builder()`／`Client::new()`。
+//! 帶模型金鑰的請求改用 [`model_client_builder`]／[`model_client`]（D-115：不跟隨跨主機重新導向）。
 
 mod policy;
+mod redirect;
 mod verifier;
 
 pub use policy::{CertPolicyError, CertRole, Violation};
+pub use redirect::{RedirectRefused, model_client, model_client_builder, redirect_refused};
 
 use std::sync::{Arc, OnceLock};
 

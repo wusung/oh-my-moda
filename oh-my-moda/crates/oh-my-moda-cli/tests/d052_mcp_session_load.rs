@@ -121,7 +121,7 @@ impl Session {
     }
 
     fn refused(&self, server: &str) -> bool {
-        self.requests.contains(&format!("Tool mcp__{server}__echo not found"))
+        self.requests.contains(&format!("No such tool available: mcp__{server}__echo."))
     }
 
     fn assert_ok(&self) {

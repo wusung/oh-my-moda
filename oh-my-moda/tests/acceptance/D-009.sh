@@ -14,8 +14,11 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
-# 部署 hash：先讀真 HOME 的 deployed.json（切 HOME 前），讀不到則用沙盒 HEAD
-DEP=$(jq -r '.hash // empty' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null); DEP=${DEP:-$(git -C "$SB" rev-parse --short HEAD 2>/dev/null)}
+# 受測版本的 commit：取自受測執行檔 --version 對應的 tag（回歸用隔離 HOME，讀不到 deployed.json；且它只記主執行檔，不是各線的執行檔）
+VER=$(timeout 20 "$BINP" --version </dev/null 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?' | head -1)
+# 0.1.0 是未出版建置的預設版號（repo 裡剛好有同名的舊 tag），不能當成受測版本
+if [ "$VER" != 0.1.0 ] && DEP=$(git -C "$SB" rev-parse -q --verify "refs/tags/v$VER^{commit}" 2>/dev/null); then DEP=${DEP:0:9}; DEPN="$DEP（v$VER）"
+else DEP=$(git -C "$SB" rev-parse --short=9 HEAD 2>/dev/null); DEPN="$DEP（沙盒 HEAD；執行檔版本 ${VER:-不明} 沒有對應的 tag）"; fi
 REAL_HOME=$HOME
 rsha() { for f in "$REAL_HOME/.ommd/settings.json" "$REAL_HOME/.moda/auth.json"; do
            [ -e "$f" ] && sha256sum "$f" | cut -c1-16 || echo 不存在; done | paste -sd' ' -; }
@@ -28,7 +31,7 @@ SETTINGS="$ROOT/settings.json"; printf '{}\n' > "$SETTINGS"
 export OMMD_API_KEY="d009-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 export OMMD_MODEL="qa-d009-model"
 
-echo "=== D-009 deny/auto 權限訊息不殘留 Manual 模式（bin=$BINP $(timeout 20 "$BINP" --version </dev/null 2>&1 | head -1)；部署 hash=$DEP；沙盒=$SB；HOME=$HOME）==="
+echo "=== D-009 deny/auto 權限訊息不殘留 Manual 模式（bin=$BINP $(timeout 20 "$BINP" --version </dev/null 2>&1 | head -1)；受測原始碼=$DEPN；沙盒=$SB；HOME=$HOME）==="
 
 # 1／2 cargo：沙盒不放行本地編譯（cargo-gate），CI 為最終判定。
 skip 1 "cargo check --workspace --tests：沙盒不放行本地編譯（cargo-gate），CI 最終判定（見驗收檔 CI 證據）"
@@ -38,9 +41,9 @@ skip 2 "cargo test --workspace --no-fail-fast：同上，CI 最終判定（見�
 SRC="$ROOT/src"; mkdir -p "$SRC"
 if git -C "$SB" archive "$DEP" oh-my-moda/crates scripts 2>/dev/null | tar -x -C "$SRC" 2>/dev/null && [ -f "$SRC/scripts/module-baseline.json" ]; then
   out3=$(cd "$SRC" && timeout 60 python3 -I "$SRC/scripts/py/module_lint.py" --repo "$SRC" 2>&1 | tail -3)
-  grep -q 'MODULE-LINT OK' <<<"$out3" && ok 3 "module_lint（部署版 $DEP 原始碼）：$(tail -1 <<<"$out3")" || { ng 3 "module_lint 未顯示 MODULE-LINT OK：$out3"; }
+  grep -q 'MODULE-LINT OK' <<<"$out3" && ok 3 "module_lint（受測版 $DEPN 原始碼）：$(tail -1 <<<"$out3")" || { ng 3 "module_lint（$DEPN）未顯示 MODULE-LINT OK：$out3"; }
 else
-  ng 3 "無法 git archive 部署版 $DEP（沙盒 git 缺此 commit）"
+  ng 3 "無法 git archive 受測版 $DEPN（沙盒 git 缺此 commit）"
 fi
 
 # stub

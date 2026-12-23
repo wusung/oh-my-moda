@@ -10,8 +10,13 @@ mod context;
 mod hook_command;
 mod hook_on_failure;
 mod layer_merge;
+mod model_access; // D-113：endpoint 與金鑰的單一取得函式
+pub use model_access::{EndpointBlocked, ModelAccess};
+#[cfg(test)] mod managed_file_tests;
+mod safe_mode;
 pub mod keybindings;
 pub mod sandbox;
+mod skills;
 pub mod plugin_redirects;
 pub mod checkpoint;
 mod worktree;
@@ -22,6 +27,7 @@ pub use context::ContextSettings;
 pub use hook_command::{HookCommand, HookOnFailure, HookTimeout};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
+pub use skills::{listing_budget_from_env, SkillListingSettings, SkillOverride, SkillOverrides, SkillsSettings};
 pub use crate::settings::vim::{EditorMode, VimSettings};
 pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
@@ -108,6 +114,10 @@ pub struct Settings {
     /// Skills configuration
     #[serde(default)]
     pub skills: SkillsSettings,
+    /// `skillOverrides`：個別技能對模型的可見與可呼叫程度（REQ-291）。
+    #[serde(default, rename = "skillOverrides")]
+    pub skill_overrides: SkillOverrides,
+    #[serde(skip)] pub skill_listing: SkillListingSettings, // REQ-291：技能清單的長度上限
     /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
     #[serde(default, rename = "pluginRedirects")]
     pub plugin_redirects: PluginRedirectsSettings,
@@ -146,6 +156,9 @@ pub struct Settings {
     /// D-100：該層原始 JSON 有設定的鍵（由 `from_obj` 填入；managed 逐鍵優先的判斷依據）。
     #[serde(skip)]
     pub layer_keys: layer_merge::LayerKeys,
+    /// D-113：endpoint 與金鑰各自的來源（內部欄位，不參與序列化）。
+    #[serde(skip)]
+    pub model_origins: layer_merge::ModelOrigins,
     /// REQ-175：合併後的有效 policy（由 `merge_and_validate` 填入）。
     #[serde(skip)]
     pub model_policy: ModelPolicy,
@@ -156,20 +169,17 @@ pub struct Settings {
     /// Built-in tools to make available (from `--tools` CLI or settings.tools).
     /// None means use the built-in default (which is bash-only for ommd, per REQ-204).
     /// Some(Vec) means exactly those tools (after validation).
-    #[serde(default)]
-    #[serde(deserialize_with = "deserialize_tools")]
+    #[serde(default, deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
-    #[serde(default, alias = "allowedTools")]
-    #[serde(deserialize_with = "deserialize_tools")]
+    #[serde(default, alias = "allowedTools", deserialize_with = "deserialize_tools")]
     pub allowed_tools: Option<Vec<String>>,
     /// Disallowed tools list (from `--disallowed-tools` CLI).
     /// None means no denylist restriction.
     /// Some(Vec) means these tools are disallowed.
-    #[serde(default, alias = "disallowedTools")]
-    #[serde(deserialize_with = "deserialize_tools")]
+    #[serde(default, alias = "disallowedTools", deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
     /// Selected output style (REQ-075). `None` means Default. Written to
     /// `.claude/settings.local.json` by `/output-style`.
@@ -195,6 +205,8 @@ impl Default for Settings {
             keybindings: KeybindingsSettings::default(),
             hooks: HooksSettings::default(),
             skills: SkillsSettings::default(),
+            skill_overrides: SkillOverrides::new(),
+            skill_listing: SkillListingSettings::default(),
             plugin_redirects: PluginRedirectsSettings::default(),
             context: ContextSettings::default(),
             worktree: WorktreeSettings::default(),
@@ -207,6 +219,7 @@ impl Default for Settings {
                 disable_auto_mode: permission_gate::GateValue::default(),
                 model_policy_raw: PolicyRaw::default(),
                 layer_keys: Default::default(),
+                model_origins: Default::default(),
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
                 tools: None,
@@ -416,21 +429,6 @@ impl Default for HookMatcher {
 pub use crate::permission_mode::PermissionMode;
 pub use crate::permission_prompts::PermissionPrompts;
 
-/// Skills configuration
-#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
-pub struct SkillsSettings {
-    /// List of directories to search for skills. Empty means use built-in skills only.
-    #[serde(default)]
-    pub paths: Vec<String>,
-    /// Whether to automatically load skills from the configured paths on startup.
-    #[serde(default = "SkillsSettings::default_auto_load")]
-    pub auto_load: bool,
-}
-impl SkillsSettings {
-    fn default_auto_load() -> bool {
-        true
-    }
-}
 /// settings 檔案的分段解析結果：每個 section 獨立解析（FR-153-13）。
 /// `failures` 記錄各 section 的失敗原因（已去除可能夾帶的檔案內容）；
 /// `fail_closed` 為 true 代表 permissions 或 sandbox section 解析失敗。
@@ -589,11 +587,8 @@ fn sanitize_parse_error(msg: &str) -> String {
 
 impl Settings {
     /// Load settings, honoring safe mode.
-    /// In safe mode, **no** custom configuration is read from disk:
-    /// no settings files (`ommd.json`/`.claude/settings.json`/`~/.ommd/settings.json`/`~/.claude/settings.json`,
-    /// `OMMD_SETTINGS_FILE`), no keybindings, no hooks, no skills paths, no custom model.
-    /// Factory defaults are returned, equivalent to a fresh, uncustomized installation.
-    ///
+    /// Safe mode reads the same layers and only drops customizations (see [`safe_mode`]);
+    /// managed policy, permission rules and general settings still apply (REQ-051, D-174).
     /// Outside safe mode this is identical to [`Settings::load`].
     pub fn load_with_safe_mode(safe_mode: bool) -> Result<Self> {
         Ok(Self::load_with_report(safe_mode).settings)
@@ -613,15 +608,11 @@ impl Settings {
     /// → ./.claude/settings.local.json → $OMMD_SETTINGS_FILE（見 [`layer_merge`]）；managed 最高。
     /// Invalid rules are dropped from `permissions.allow`/`deny` and reported via [`SettingsReport::issues`] (FR-116-04/05/06).
     pub fn load_with_report(safe_mode: bool) -> SettingsReport {
-        if safe_mode {
-            return SettingsReport {
-                settings: Self::default(),
-                issues: Vec::new(),
-                warnings: Vec::new(),
-                sources: Vec::new(),
-            };
-        }
+        Self::load_layers(resolve_managed_settings(), safe_mode)
+    }
 
+    /// 載入流程本體；managed 檔由參數傳入，測試可注入系統檔路徑。
+    fn load_layers(managed_file: Option<(String, PathBuf)>, safe_mode: bool) -> SettingsReport {
         let mut warnings = Vec::new();
         let mut sources: Vec<SettingsSource> = Vec::new();
         let mut fail_closed = false;
@@ -634,8 +625,8 @@ impl Settings {
 
         // 1. Managed settings (read-only layer, managed precedence for rules).
         let mut managed: Option<(String, PathBuf, Settings, FallbackParse)> = None;
-        if let Some((layer, path)) = resolve_managed_settings() {
-            match layer_merge::read_managed(&path) {
+        if let Some((layer, path)) = managed_file.clone() {
+            match layer_merge::read_managed(&path, safe_mode, &mut warnings) {
                 Ok(parsed) => {
                     for f in &parsed.failures {
                         warnings.push(format!(
@@ -665,7 +656,7 @@ impl Settings {
         }
 
         // 2-5. 非 managed 層逐鍵深合併（D-096）。
-        let (file_layer, file_fail) = layer_merge::load_file_layers(&mut warnings, &mut sources);
+        let (file_layer, file_fail) = layer_merge::load_file_layers(safe_mode, &mut warnings, &mut sources);
         if let Some(src) = file_fail {
             fail_closed = true;
             fail_closed_source.get_or_insert(src);
@@ -674,7 +665,7 @@ impl Settings {
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
         settings.permissions_fail_closed = fail_closed;
         settings.fail_closed_source = fail_closed_source;
-        settings.classifier_model = classifier_model::load();
+        settings.classifier_model = classifier_model::load(managed_file);
         permission_gate::apply_gates_to_settings(&mut settings, bypass_gate, auto_gate, &mut warnings);
         // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
         if settings.model.name.is_empty() {
@@ -699,7 +690,7 @@ impl Settings {
 
     /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
     fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
-        let mut obj = worktree::normalize_keys(crate::permission_mode::normalize_default_mode(obj)); // D-058：permissions.defaultMode；D-152：worktree.baseRef
+        let mut obj = worktree::normalize_keys(sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))); // D-058：permissions.defaultMode；D-142：sandbox 鍵名；D-152：worktree.baseRef
         let mut failures = hook_on_failure::drop_invalid(&mut obj); // SA-311：須在解析各區段之前
         macro_rules! section {
             ($key:literal, $ty:ty) => {{
@@ -720,10 +711,11 @@ impl Settings {
         let keybindings = section!("keybindings", KeybindingsSettings);
         let hooks = section!("hooks", HooksSettings);
         let skills = section!("skills", SkillsSettings);
+        let skill_overrides = skills::parse_overrides(obj.get("skillOverrides"), &mut failures);
         let plugin_redirects = section!("pluginRedirects", PluginRedirectsSettings);
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
-        let sandbox: SandboxSettings = layer_merge::object_section(&obj, "sandbox", &mut failures);
+        let sandbox = sandbox::parse(&obj, &mut failures);
         let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = crate::auto_mode::parse_section(obj.get("autoMode"), &mut failures);
         let output_style = section!("outputStyle", Option<String>);
@@ -740,6 +732,8 @@ impl Settings {
             keybindings,
             hooks,
             skills,
+            skill_overrides,
+            skill_listing: SkillListingSettings::parse(&obj, &mut failures),
             plugin_redirects,
             context,
             worktree,
@@ -836,30 +830,6 @@ impl Settings {
             )),
             _ => None,
         }
-    }
-
-    /// Get the effective model endpoint.
-    ///
-    /// Fallback chain: `model.endpoint` in settings → `OMMD_BASE_URL` (env, legacy
-/// `ANTHROPIC_BASE_URL` honored with a warning; then `~/.claude/settings.json` `env`) →
-    /// `None` (callers apply [`DEFAULT_MODEL_ENDPOINT`]).
-    pub fn model_endpoint(&self) -> Option<String> {
-        if !self.model.endpoint.is_empty() {
-            return Some(self.model.endpoint.clone());
-        }
-        env_or_claude("OMMD_BASE_URL")
-    }
-
-    /// The effective endpoint, falling back to [`DEFAULT_MODEL_ENDPOINT`].
-    pub fn model_endpoint_or_default(&self) -> String {
-        self.model_endpoint()
-            .unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string())
-    }
-
-    /// Effective API key, FR-221-08 order (shared with `auth status`, see [`crate::credentials`]):
-    /// `providers.moda.apiKey`／`model.api_key` → credential store → `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`／`MODA_API_KEY`.
-    pub fn model_api_key(&self) -> Option<String> {
-        crate::credentials::resolve_model_key(self).map(|k| k.value)
     }
 }
 
@@ -1180,19 +1150,7 @@ impl SettingsReport {
     }
 }
 
-/// managed settings 的路徑：`$OMMD_MANAGED_SETTINGS_FILE` 優先
-/// （舊名 `OMD_MANAGED_SETTINGS_FILE` 後備，命中時警告一次），
-/// 否則 `/etc/oh-my-moda/managed-settings.json`（存在時才採用）。
-pub(crate) fn resolve_managed_settings() -> Option<(String, PathBuf)> {
-    if let Some(f) = crate::env::lookup_env("OMMD_MANAGED_SETTINGS_FILE") {
-        return Some(("managed".to_string(), PathBuf::from(f)));
-    }
-    let default = PathBuf::from("/etc/oh-my-moda/managed-settings.json");
-    if default.exists() {
-        return Some(("managed".to_string(), default));
-    }
-    None
-}
+pub(crate) use crate::managed_path::resolve_managed_settings;
 
 /// `~/.claude/settings.json|yaml|yml` 是否為「使用者層後備」（相對於專案層 `./.claude/...`）。
 fn is_user_claude_settings(path: &Path) -> bool {
@@ -1259,7 +1217,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
 
     // managed
     if let Some((layer, path)) = resolve_managed_settings() {
-        match layer_merge::read_managed(&path) {
+        match layer_merge::read_managed(&path, false, &mut Vec::new()) {
             Ok(parsed) => {
                 for f in &parsed.failures {
                     warnings.push(format!("managed settings 區段無法解析：{}：{}", path.display(), f));

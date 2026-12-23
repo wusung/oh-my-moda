@@ -10,6 +10,8 @@
 #   --timeout <秒>    等 run 出現並可判定的上限（預設 CI_TIMEOUT 或 5400；0＝只看現況）；每 CI_POLL（預設 60）秒查一次
 #   --baseline <c>    基準＝main 的 push run 中，headSha 是 <c>（批次傳 `git merge-base main batch-<id>`）祖先或本身、最新的一個；
 #                     它還沒跑完就等（同一個 --timeout），cancelled／沒有 build-test 結果才往更舊找。`main`＝本機 main。
+#                     搜尋由 scripts/py/ci_baseline.py 做：往回最多 CI_BASE_PAGES（預設 10）頁×100 個 run，只改文件的 run 不查 jobs；
+#                     仍找不到 → CI ERROR 無基準：…（exit 3；merge-base 太舊，要 PR 分支合入最新 main，pr-land.sh 據此判 FAIL 不重試）。
 #   --require <jobs>  另外必須不是 failure 的 job（預設 scripts-e2e,lint；skipped 不算失敗；空字串＝不要求）
 #   --download-bin <dir>  判定後下載該 run 的 artifact（CI_BIN_ARTIFACT，預設 ommd-bin）到 <dir>，印 BIN OK <路徑>｜BIN FAIL <原因>
 # 判定：
@@ -211,11 +213,11 @@ if [ -z "$BASE" ]; then
   echo "CI FAIL $RUN tests=$(cnt "$FT") $(csv "$FT")"; exit 1
 fi
 
-# 6. 基準：main push run 中 headSha 為 <BASE> 祖先（或本身）的最新一個
+# 6. 基準：main push run 中 headSha 為 <BASE> 祖先（或本身）、有 build／test 結果的最新一個（scripts/py/ci_baseline.py 往回分頁搜尋）
 bs=$(resolve "$BASE") || { echo "CI ERROR 無法解析基準 commit $BASE"; exit 3; }
 while :; do f0=$GHFAIL
   BRUN=""; bnote=""
-  if ghq bl api "repos/$REPO/actions/workflows/$WF/runs?branch=main&event=push&per_page=100"; then
+  if bl=$(python3 -I scripts/py/ci_baseline.py "$REPO" "$WF" "$bs" "$JOB" "$SB" "$ST"); then   # 往回分頁、跳過只改文件的 run（見該檔）
     while read -r id hs st; do
       [ -n "$id" ] || continue
       git merge-base --is-ancestor "$hs" "$bs" 2>/dev/null || continue
@@ -226,9 +228,9 @@ while :; do f0=$GHFAIL
       esac   # cancelled／build 失敗／沒有 build-test：往更舊找
     done < <(jq -r --arg repo "$REPO" '.workflow_runs|sort_by(.created_at)|reverse|.[]|select(.head_repository.full_name==$repo)|"\(.id) \(.head_sha) \(.status)"' <<<"$bl")
     [ -n "$BRUN" ] && break
-    [ -n "$bnote" ] || { echo "CI ERROR main 最近 100 個 push run 中沒有 ${bs:0:12} 祖先且有 build／test 結果的 run，無基準"; exit 3; }
+    [ -n "$bnote" ] || { echo "CI ERROR 無基準：main 往回 ${CI_BASE_PAGES:-10} 頁的 push run 中沒有 ${bs:0:12} 祖先且有 build／test 結果的 run（merge-base 太舊，不是暫時性錯誤）：請在 PR 分支合入最新 main 後重推"; exit 3; }
     wait_or "等基準：$bnote"
-  else wait_or "gh 查詢失敗（基準）"; fi
+  else GHFAIL=$((GHFAIL+1)); [ "$GHFAIL" -ge 3 ] && { echo "CI ERROR gh 連續 $GHFAIL 次失敗（基準查詢 ci_baseline.py）"; exit 3; }; wait_or "gh 查詢失敗（基準）"; fi   # 計入連續失敗（同 ghq）
 done
 BT=""; bab=""
 if [ "$(jq -r .test <<<"$BS")" = failure ]; then

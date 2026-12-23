@@ -77,7 +77,8 @@ impl EnterWorktreeTool {
             // 非互動環境：不自動允許外部 worktree
             return Ok(false);
         }
-        let question = format!("工作樹 '{}' 位於 .claude/worktrees/ 外部，是否允許進入？[y/N]: ", path.display());
+        let shown = crate::prompt_text::prompt_text("工作樹 '", &path.display().to_string());
+        let question = format!("{shown}' 位於 .claude/worktrees/ 外部，是否允許進入？[y/N]: ");
         let mut input = String::new();
         match oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input) {
             Ok(0) => Ok(false), // EOF
@@ -151,6 +152,11 @@ impl Tool for EnterWorktreeTool {
             },
             "additionalProperties": false
         })
+    }
+
+    /// `path` 是要切換過去的 worktree，不讀寫其中的檔案（D-148）。
+    fn file_use(&self, _args: &Value) -> crate::tool::FileUse {
+        crate::tool::FileUse::None
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {

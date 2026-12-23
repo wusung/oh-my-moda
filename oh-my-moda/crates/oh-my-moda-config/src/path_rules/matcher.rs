@@ -1,0 +1,223 @@
+//! gitignore 語法的路徑比對（FR-298-02）。不分大小寫（CC C12）。
+
+use std::path::{Component, Path};
+
+use super::{AccessKind, Roots};
+use crate::permission_rules::RuleList;
+
+/// 規則從哪裡算起。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Anchor {
+    /// 會話起始目錄；deny、ask 另含附加目錄。
+    Roots,
+    /// `//路徑`。
+    Filesystem,
+    /// `~/路徑`。
+    Home,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Token {
+    Char(char),
+    /// `?`
+    One,
+    /// `*`（不跨越 `/`）
+    Star,
+    /// `[…]`：（是否反向, 範圍）
+    Class(bool, Vec<(char, char)>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Segment {
+    /// `**`：零或多層目錄。
+    AnyDirs,
+    Name(Vec<Token>),
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct PathPattern {
+    anchor: Anchor,
+    segments: Vec<Segment>,
+    /// 沒有中間斜線：比對任何深度。
+    any_depth: bool,
+    /// 單層目錄 `src/**`：deny、ask 比對任何深度，allow 只比對起點下（CC C8）。
+    single_dir: bool,
+    /// 結尾是 `/`：只指目錄。
+    dir_only: bool,
+}
+
+impl PathPattern {
+    /// `pattern` 不含起點記號，也不含 `..`。無法解析時回 `None`。
+    pub(super) fn new(anchor: Anchor, pattern: &str) -> Option<Self> {
+        let names: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty() && *s != ".").collect();
+        let mut segments = Vec::new();
+        for name in &names {
+            let segment = if *name == "**" { Segment::AnyDirs } else { Segment::Name(tokens(name)?) };
+            if segment != Segment::AnyDirs || segments.last() != Some(&Segment::AnyDirs) {
+                segments.push(segment);
+            }
+        }
+        let relative = anchor == Anchor::Roots;
+        if segments.is_empty() && relative {
+            return None; // `.`、`./`：CC 沒有定義
+        }
+        Some(Self {
+            anchor,
+            any_depth: relative && names.len() == 1,
+            single_dir: relative && names.len() == 2 && names[1] == "**",
+            dir_only: pattern.ends_with('/'),
+            segments,
+        })
+    }
+
+    /// `path`（正規化的絕對路徑）或它的任一上層目錄符合規則。
+    pub(super) fn matches(&self, path: &Path, roots: &Roots, list: RuleList, kind: AccessKind) -> bool {
+        let strict = list != RuleList::Allow;
+        if self.segments.is_empty() && !strict {
+            return false; // allow `Edit(/)`、`Edit(~)`：沒有指明任何東西
+        }
+        let names = names(path);
+        // 目錄本身：搜尋與列出的目標算在內；allow 的寫入、讀取則不把 `src/**` 當成可動 `src` 這個檔。
+        let include_dir = strict || matches!(kind, AccessKind::Search | AccessKind::List);
+        let floating = self.any_depth || (self.single_dir && strict);
+        let under = |root: &Path| {
+            let root = self::names(root);
+            let inside = names.len() >= root.len()
+                && root.iter().zip(&names).all(|(a, b)| a == b || (strict && fold(a) == fold(b)));
+            inside && self.matches_names(&names[root.len()..], floating, include_dir)
+        };
+        match self.anchor {
+            Anchor::Filesystem => self.matches_names(&names, false, include_dir),
+            Anchor::Home => roots.home.as_deref().is_some_and(under),
+            Anchor::Roots => under(&roots.start) || (strict && roots.extra.iter().any(|r| under(r))),
+        }
+    }
+
+    /// 逐段推進：`at[j]` 表示目前的段落可停在第 j 層。
+    fn matches_names(&self, names: &[String], floating: bool, include_dir: bool) -> bool {
+        let n = names.len();
+        let mut at = vec![floating; n + 1];
+        at[0] = true;
+        for segment in &self.segments {
+            let mut next = vec![false; n + 1];
+            match segment {
+                Segment::AnyDirs => {
+                    let first = at.iter().position(|a| *a).unwrap_or(n + 1);
+                    next.iter_mut().skip(first).for_each(|a| *a = true);
+                }
+                Segment::Name(tokens) => {
+                    for j in 0..n {
+                        next[j + 1] = at[j] && name_matches(tokens, &names[j]);
+                    }
+                }
+            }
+            if !next.contains(&true) {
+                return false;
+            }
+            at = next;
+        }
+        // 停在最後一層＝就是該路徑；停在更早＝路徑在符合的目錄之下。
+        // 結尾 `**` 時，最後一層也要扣掉「零層」的情況，改看更早的位置。
+        let dir_form = self.dir_only || self.segments.last() == Some(&Segment::AnyDirs);
+        at[..n].contains(&true) || (at[n] && (include_dir || !dir_form))
+    }
+}
+
+/// 絕對路徑的各層名稱。
+fn names(path: &Path) -> Vec<String> {
+    let normal = path.components().filter_map(|c| match c {
+        Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
+        _ => None,
+    });
+    normal.collect()
+}
+
+fn fold(s: &str) -> String {
+    s.to_lowercase()
+}
+
+fn tokens(name: &str) -> Option<Vec<Token>> {
+    let mut out = Vec::new();
+    let mut chars = name.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(match c {
+            '\\' => Token::Char(chars.next()?),
+            '?' => Token::One,
+            '*' => {
+                while chars.next_if_eq(&'*').is_some() {}
+                Token::Star
+            }
+            '[' => {
+                let negated = chars.next_if(|c| matches!(c, '!' | '^')).is_some();
+                let mut ranges = Vec::new();
+                loop {
+                    let mut low = chars.next()?;
+                    if low == ']' && !ranges.is_empty() {
+                        break;
+                    }
+                    if low == '\\' {
+                        low = chars.next()?;
+                    }
+                    let mut high = low;
+                    let mut ahead = chars.clone();
+                    if ahead.next() == Some('-') && ahead.peek().is_some_and(|c| *c != ']') {
+                        chars.next();
+                        high = chars.next()?;
+                        if high == '\\' {
+                            high = chars.next()?;
+                        }
+                    }
+                    if low > high {
+                        return None;
+                    }
+                    ranges.push((low, high));
+                }
+                Token::Class(negated, ranges)
+            }
+            c => Token::Char(c),
+        });
+    }
+    Some(out)
+}
+
+fn same_char(a: char, b: char) -> bool {
+    a == b || a.to_lowercase().eq(b.to_lowercase())
+}
+
+fn token_matches(token: &Token, c: char) -> bool {
+    match token {
+        Token::Char(p) => same_char(*p, c),
+        Token::One => true,
+        Token::Star => false,
+        Token::Class(negated, ranges) => {
+            let has = |c: char| ranges.iter().any(|(low, high)| (*low..=*high).contains(&c));
+            (has(c) || c.to_lowercase().any(has) || c.to_uppercase().any(has)) != *negated
+        }
+    }
+}
+
+/// 單一名稱的萬用字元比對。
+fn name_matches(tokens: &[Token], name: &str) -> bool {
+    let name: Vec<char> = name.chars().collect();
+    let (mut t, mut i) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while i < name.len() {
+        if tokens.get(t) == Some(&Token::Star) {
+            star = Some((t, i));
+            t += 1;
+        } else if tokens.get(t).is_some_and(|k| token_matches(k, name[i])) {
+            t += 1;
+            i += 1;
+        } else if let Some((st, si)) = star {
+            star = Some((st, si + 1));
+            t = st + 1;
+            i = si + 1;
+        } else {
+            return false;
+        }
+    }
+    tokens[t..].iter().all(|k| *k == Token::Star)
+}
+
+#[cfg(test)]
+mod tests;

@@ -14,6 +14,7 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 for v in $(compgen -e | grep -E '^(OMMD_|MODA_|ANTHROPIC_|OMD_)'); do unset "$v"; done
+export OMMD_TMPDIR="$SB/SA-176-tmp"; mkdir -p "$OMMD_TMPDIR"   # SA-197：保留期清理也會刪 scratchpad，不得碰到真實的 /tmp/ommd-<uid>
 export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub /v1/models 回 moda
 
 ROOT="$SB/acc-sa176"; rm -rf "$ROOT"; mkdir -p "$ROOT/out" || exit 2
