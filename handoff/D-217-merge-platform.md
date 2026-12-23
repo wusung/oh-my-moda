@@ -47,5 +47,3 @@
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-
-**暫緩合併：** head 23dccd96b 與最新 main（含 #737）合在一起時，d217_queued_messages 3 項失敗（測試仍比對舊的排隊前綴）；解除條件：swe-20262355 併入 main、修正並重推，由 lead 移除本行
