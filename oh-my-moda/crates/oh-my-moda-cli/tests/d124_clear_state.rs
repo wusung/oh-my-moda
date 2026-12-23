@@ -155,7 +155,8 @@ fn background_review_does_not_leak_into_the_new_conversation() {
     pty.clear("/clear");
     env.release_reviews();
     pty.wait_for("not added to this one");
-    pty.wait_for("D124-FINDING");
+    pty.wait_for("D124-FINDING"); // 其中的 OSC 序列已移除（D-181）
+    assert!(!pty.text().contains("D124-TITLE"), "{}", pty.text());
     pty.turn("second-msg");
     assert_eq!(env.request_count(), 1, "審查結果不得觸發主模型回合");
     let request = env.last_request();

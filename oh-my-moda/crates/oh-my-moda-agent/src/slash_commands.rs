@@ -33,6 +33,9 @@ struct LoadedSkill {
 pub struct SkillManager {
     /// The set of loaded skills, keyed by skill name.
     loaded_skills: HashMap<String, LoadedSkill>,
+    /// 外掛中已通過檢查的技能（D-131）。只以這份登記查找，不搜尋外掛目錄，
+    /// 否則載入時略過的技能（例：符號連結離開外掛）仍會被找到。
+    plugin_skills: Vec<SkillDefinition>,
     /// Configuration for skill loading.
     pub config: oh_my_moda_config::settings::SkillsSettings,
     /// 背景執行中的 `/code-review`／`/review` 與完成通知。
@@ -44,6 +47,7 @@ impl SkillManager {
     pub fn new(config: oh_my_moda_config::settings::SkillsSettings) -> Self {
         Self {
             loaded_skills: HashMap::new(),
+            plugin_skills: Vec::new(),
             config,
             background_reviews: BackgroundReviews::default(),
         }
@@ -51,6 +55,15 @@ impl SkillManager {
 
     fn search_paths(&self) -> Vec<PathBuf> {
         self.config.paths.iter().map(PathBuf::from).collect()
+    }
+
+    /// 依名稱找技能：先找設定的搜尋路徑，再找外掛登記的技能（技能名稱優先，其次目錄名稱）。
+    fn find_skill(&self, name: &str) -> anyhow::Result<SkillDefinition> {
+        skills::find_skill(&self.search_paths(), name).or_else(|e| {
+            let by_name = self.plugin_skills.iter().find(|s| s.name == name);
+            let by_dir = || self.plugin_skills.iter().find(|s| s.dir.file_name().is_some_and(|d| d == name));
+            by_name.or_else(by_dir).cloned().ok_or(e)
+        })
     }
 
     /// Load a skill from a directory.
@@ -76,6 +89,13 @@ impl SkillManager {
         Ok(())
     }
 
+    /// 登記外掛中已通過檢查的技能：本會話可用，`/skill remove` 後也能再載入。
+    pub fn register_plugin_skill(&mut self, definition: SkillDefinition) -> anyhow::Result<()> {
+        self.register_loaded_skill(definition.clone())?;
+        self.plugin_skills.push(definition);
+        Ok(())
+    }
+
     /// Unload a skill by name.
     pub async fn unload_skill(&mut self, skill_name: &str, _agent: &mut Agent) -> anyhow::Result<()> {
         self.loaded_skills
@@ -91,16 +111,10 @@ impl SkillManager {
         names
     }
 
-    /// Attempt to load a skill by name from the configured skill paths.
-    pub async fn load_skill_by_name(&mut self, skill_name: &str, agent: &mut Agent) -> anyhow::Result<()> {
-        let paths = self.search_paths();
-        let skill = skills::find_skill(&paths, skill_name)?;
-        if self.loaded_skills.contains_key(&skill.name) {
-            anyhow::bail!("Skill '{}' is already loaded", skill.name);
-        }
-        // Validate (again) and store; `load_skill` does the bookkeeping.
-        let dir = skill.dir.clone();
-        self.load_skill(&dir, agent).await
+    /// Attempt to load a skill by name from the configured skill paths or the loaded plugins.
+    pub async fn load_skill_by_name(&mut self, skill_name: &str, _agent: &mut Agent) -> anyhow::Result<()> {
+        let skill = self.find_skill(skill_name)?;
+        self.register_loaded_skill(skill)
     }
 
     /// Execute a skill by name with the given arguments (FR-007-01/03, AC-007-01/02/03).
@@ -111,8 +125,7 @@ impl SkillManager {
         let skill = if let Some(loaded) = self.loaded_skills.get(skill_name) {
             loaded.definition.clone()
         } else {
-            let paths = self.search_paths();
-            match skills::find_skill(&paths, skill_name) {
+            match self.find_skill(skill_name) {
                 Ok(s) => s,
                 Err(e) => return format!("Failed to load skill '{skill_name}': {e}"),
             }
@@ -123,9 +136,16 @@ impl SkillManager {
         }
     }
 
-    /// List all installed (on-disk) skills across the configured paths (AC-007-04).
+    /// List all installed (on-disk) skills across the configured paths and loaded plugins (AC-007-04).
     pub fn list_installed_skills(&self) -> (Vec<SkillDefinition>, Vec<String>) {
-        skills::list_installed_skills(&self.search_paths())
+        let (mut installed, warnings) = skills::list_installed_skills(&self.search_paths());
+        for skill in &self.plugin_skills {
+            if !installed.iter().any(|s| s.name == skill.name) {
+                installed.push(skill.clone());
+            }
+        }
+        installed.sort_by(|a, b| a.name.cmp(&b.name));
+        (installed, warnings)
     }
 
     /// Automatically load skills from configured paths if auto_load is enabled.
@@ -696,12 +716,13 @@ impl SlashCommandHandler {
         // 暫存 agent 用完即丟；背景審查要登記在本 handler 的佇列。
         temp_agent.skill_manager.background_reviews = self.background_reviews.clone();
 
-        // D-102：同步主會話的 skill_manager（loaded_skills + config.paths）到 temp agent，
+        // D-102：同步主會話的 skill_manager（loaded_skills、plugin_skills、config.paths）到 temp agent，
         // 讓斜線命令能找到經 --plugin-dir / --plugin-url / registry 載入的外掛技能。
         // SlashCommandHandler 與 SkillManager 同模組，可存取私有欄位 loaded_skills。
         {
             let live_agent = agent_clone.lock().expect("Failed to lock agent");
             temp_agent.skill_manager.config.paths = live_agent.skill_manager.config.paths.clone();
+            temp_agent.skill_manager.plugin_skills = live_agent.skill_manager.plugin_skills.clone();
             for (name, loaded_skill) in &live_agent.skill_manager.loaded_skills {
                 temp_agent.skill_manager.loaded_skills.insert(
                     name.clone(),

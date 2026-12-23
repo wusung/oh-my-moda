@@ -148,7 +148,9 @@ pub fn input_prompt(name: Option<&str>) -> String {
 /// structure emitted by [`assistant_begin`] + [`assistant_end`].
 /// Non-TTY stdin keeps the legacy pipe-friendly behaviour: just the answer
 /// (FR-154-12), no decoration.
+/// Terminal control sequences in `text` are removed when stdout is a terminal (D-181).
 pub fn assistant_block(text: &str) -> io::Result<()> {
+    let text = oh_my_moda_agent::terminal_text::for_stdout(text);
     if !interactive() {
         println!("{text}");
         return Ok(());

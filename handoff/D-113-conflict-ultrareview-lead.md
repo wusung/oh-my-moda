@@ -21,3 +21,5 @@
 - 語意（讀碼）：61 行信任詢問仍用 `prompt_text(...)` 轉換資料夾路徑；52 行 `trust::is_trusted(dir)` 判定、72 行 `trust::remember(home, dir)` 寫入。檔內 `use` 都還有被使用。
 - `MODULE-LINT OK 662`。`rustfmt --check`：`use` 區塊沒有差異；該檔其他位置有差異（原有的長行寫法，不是這次造成），未改。
 - 沒有在本機編譯或測試，由 PR 的 CI 判定。
+
+**Done：** lead 2026-12-23。#644 於 09:04 合入 main（8ac25debd）。沒有後續工作。

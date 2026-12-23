@@ -2,9 +2,9 @@
 **PR:** #636 https://github.com/wusung/oh-my-moda/pull/636
 **分支：** D-116-swe-20262242
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-116-swe-20262242
-**Head：** 0a48b2da2e3b7f967261c3b91fb4966fffa72aab
+**Head：** b26a2b0a43e56d1fe97a5ba204ee5aed44fc0ee4
 **標題：** D-116: 子程序不再繼承使用者的金鑰環境變數
-**開立：** task_pr.py 2026-12-23 05:26:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 09:39:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ommd 啟動的第三方子程序不再繼承使用者的金鑰環境變數。
@@ -64,5 +64,7 @@ ommd 啟動的第三方子程序不再繼承使用者的金鑰環境變數。
 - 六種第三方子程序（Bash、hook、`statusLine`、stdio MCP、MCP 健康檢查、外掛安裝命令）都看不到清單內的金鑰變數，一般變數照常傳入。
 - MCP 伺服器 `env` 明確給的金鑰仍會傳入。
 - 主行程仍能用環境變數的金鑰送出模型請求。
+
+**2026-12-23 更新：** 併入含 #679 的 main；D-113 在產品清單加了 `OMMD_TRUST_WORKSPACE`，測試的預期清單同步補上，沒有改動產品碼。本機只跑 module_lint，編譯與測試由 CI 判定。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

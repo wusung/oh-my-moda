@@ -48,7 +48,7 @@ fn reply(stub: &Stub, body: String) -> serde_json::Value {
         let gate = stub.released.0.lock().unwrap();
         drop(stub.released.1.wait_while(gate, |open| !*open).unwrap());
         return serde_json::json!([{"type": "text", "text":
-            r#"[{"file":"a.rs","line":1,"summary":"D124-FINDING","suggestion":"fix","tags":[]}]"#}]);
+            r#"[{"file":"a.rs","line":1,"summary":"D124-\u001b]0;D124-TITLE\u0007FINDING","suggestion":"fix","tags":[]}]"#}]);
     }
     let parsed: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
     let last = parsed["messages"].as_array().and_then(|m| m.last()).map(|m| m.to_string()).unwrap_or_default();
