@@ -29,8 +29,11 @@ pub(crate) fn auto_mode_classifier_notice(settings: &Settings) -> Option<String>
 }
 
 /// 先以 D-057 `apply_permission_mode` 套用 `--permission-mode`（含 REQ-173 閘門），
-/// 再依最終模式補上說明（啟動警告列印前呼叫）。
+/// 旗標被閘門擋下時補 FR-173-09 警告，再依最終模式補上說明（啟動警告列印前呼叫）。
 pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<PermissionMode>, warnings: &mut Vec<String>) {
+    if let Some(requested) = mode {
+        super::gate_notice::warn_overridden(settings, requested, warnings);
+    }
     super::apply_permission_mode(settings, mode);
     warnings.extend(auto_mode_classifier_notice(settings));
 }
