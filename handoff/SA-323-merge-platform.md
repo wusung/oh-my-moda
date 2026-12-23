@@ -29,3 +29,5 @@
 - main 之後合入的 SA-351 沒有文字衝突，未在本機合併測試。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #721 2c4fec9e65fdbdade01b293836c887b2e9bc537c（pr_merge.py）

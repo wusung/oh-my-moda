@@ -225,4 +225,23 @@ fn blocking_warning_only_for_hooks_that_apply() {
 
 ## Reply
 
-REPLY-PENDING
+COMMIT=79f1e8aa6434d5729e7103f270827c51d86bbe38
+
+git show --stat HEAD 原始輸出：
+commit 79f1e8aa6434d5729e7103f270827c51d86bbe38
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 19:07:09 2026 +0800
+
+    D-177: managed 與其他層的 hook 合併執行，並套用 allowManagedHooksOnly 與 disableAllHooks（試跑）
+
+ .../tests/d177_managed_hooks_merge.rs              | 100 +++++++++++++++++++++
+ .../crates/oh-my-moda-config/src/hooks_gate.rs     |  21 +++--
+ .../crates/oh-my-moda-config/src/settings.rs       |   2 +-
+ .../oh-my-moda-config/src/settings/layer_merge.rs  |  25 +++++-
+ .../src/settings/layer_merge/tests.rs              |   4 +-
+ 5 files changed, 141 insertions(+), 11 deletions(-)
+
+未完成事項：
+- 沒有跑 cargo（規則禁止：不跑 cargo、不執行 ommd）。測試未驗收。
+- 沒有執行 ommd。沒有進行端到端測試。
+- git 狀態：已 commit，未 push（試跑不 push）。
