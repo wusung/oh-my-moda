@@ -5,6 +5,7 @@
 #   GET /usage 依 mode 檔回 200（five_hour/seven_day）或 429；fake stdio MCP server bigdata（工具回大段文字）。
 # v0.8.0-rc.16 重驗：編號 Ni＝互動斜線指令 /usage，N＝CLI 子命令 `ommd usage`（#1 兩者都看），分開判定。
 #   互動部分以 python PTY（160x40、回 CPR）驅動。HOME＝$SB/SA-100-home；sessions 目錄、managed settings 皆在沙盒內。約 90 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -269,8 +270,8 @@ echo '{"calls":[]}' > "$SCEN"; echo 429 > "$MODEF"
 unset OMMD_MANAGED_SETTINGS_FILE   # 同一會話不打折的花費，作為 list price 基準
 STEPS=$(mk_steps "" A=/usage E=/exit) timeout 60 python3 -I "$ROOT/pty.py" "$ROOT/out/i3" 40 "$BIN" --resume "$U6"
 unset OMMD_USAGE_ENDPOINT
-# seg <檔> <起> <迄>：兩標記間的指令輸出（去掉送出回顯、狀態列、提示列）
-seg() { sed -n "/<<MARK $2 /,/<<MARK $3 /p" "$ROOT/out/$1.txt" | tr -d '\r' | grep -vE '^<<|^\s*$|^─|esc to interrupt|^> |^/|^❯ (> )?/' ; }
+# seg <檔> <起> <迄>：兩標記間的指令輸出（去掉送出回顯、狀態列、提示列）；送出回顯的前綴 v0.11.0 起為「❯ 」（D-200），之前為「> 」
+seg() { sed -n "/<<MARK $2 /,/<<MARK $3 /p" "$ROOT/out/$1.txt" | tr -d '\r' | grep -vE '^<<|^\s*$|^─|esc to interrupt|shift\+tab to cycle|^> |^/|^❯ ([>❯] )?/' ; }
 IA=$(seg i2 A B); IB=$(seg i2 B C); IC=$(seg i2 C D); ID=$(seg i2 D E); I429=$(seg i3 A E); G1=$(grep -c 'GET /usage' "$LOG")
 echo "  互動 /usage（managed 0.5、端點 200）："; sed 's/^/    i| /' <<<"$IA" | head -24
 echo "  互動 /usage（端點 429）：$(grep -E 'Plan usage|last-known|錯誤|視窗' <<<"$I429" | head -3 | tr '\n' '|')；GET /usage 請求數 $((G1-G0))"

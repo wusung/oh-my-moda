@@ -4,10 +4,11 @@
 //! （對標 Claude Code）。先暫存、在組下一個請求前一次送出：多個平行工具呼叫時，文字若夾在
 //! 兩個 `tool_result` 之間，anthropic 端點會因 tool_use 沒有緊接的結果而拒絕請求。
 
+use super::pre_tool_hook::HookGate;
 use super::{auto_gate, d009_manual_reason, prompt_answer, AgenticLoop, ToolPermission};
 use crate::history::HistoryEntry;
 use crate::tool::skill::{self, SkillLaunch, SkillTool, SKILL_TOOL_NAME};
-use oh_my_moda_config::permission::{decide, Decision, ToolClass};
+use oh_my_moda_config::permission::{decide_with_hook, Decision, ToolClass};
 use oh_my_moda_config::permission_rules::RuleDecision;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts};
 use oh_my_moda_config::skill_rules::{evaluate, SkillRuleTarget};
@@ -16,8 +17,8 @@ use serde_json::Value;
 use std::io::IsTerminal;
 
 impl AgenticLoop {
-    /// `Skill` 呼叫的權限。無法解析的呼叫放行，由工具本身回報錯誤。
-    pub(super) async fn skill_permission(&self, tool_args: &Value) -> ToolPermission {
+    /// `Skill` 呼叫的權限；`tool_args` 是生效參數。無法解析的呼叫放行，由工具本身回報錯誤。
+    pub(super) async fn skill_permission(&self, tool_args: &Value, hook: &HookGate) -> ToolPermission {
         let tool = self.tools.get(SKILL_TOOL_NAME).and_then(|t| t.as_any().downcast_ref::<SkillTool>());
         let Some(call) = tool.and_then(|t| t.resolve_call(tool_args).ok()) else {
             return ToolPermission::Allow;
@@ -40,22 +41,25 @@ impl AgenticLoop {
             &settings.disable_auto_gate,
         );
         let interactive = std::io::stdin().is_terminal();
-        let decision = decide(
+        let answerable = prompt_answer::decide_interactive(settings, interactive);
+        let decision = decide_with_hook(
             mode,
             prompts,
-            prompt_answer::decide_interactive(settings, interactive),
+            answerable,
             ToolClass::Other,
             &rule,
+            hook.vote,
             settings.permissions_fail_closed,
             settings.fail_closed_source.as_deref(),
             &format!("{SKILL_TOOL_NAME}({name})"),
         );
         match decision {
             Decision::Deny { reason } => ToolPermission::Deny(reason),
+            Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
             Decision::Allow if mode == PermissionMode::Auto && rule == RuleDecision::Unmatched => {
                 self.classifier_permission(prompts, interactive, SKILL_TOOL_NAME, tool_args).await
             }
-            Decision::Allow => ToolPermission::Allow,
+            Decision::Allow | Decision::HookAllow => ToolPermission::Allow,
             // `-p` 沒有人能回答時直接回報如何允許。
             Decision::Prompt { .. }
                 if permissions.headless && permissions.prompt_tool.is_none() && prompts == PermissionPrompts::User =>
@@ -100,6 +104,9 @@ impl AgenticLoop {
         }
         if let Some(launch) = skill::launch_from_result(&result) {
             let text = skill::launch_text(&launch.name);
+            if let Some(recorder) = &self.history_recorder {
+                recorder.skill_loaded(launch.clone()); // 送出前被中斷時由收尾寫入（D-217）
+            }
             self.skill_launches.push(launch);
             return text;
         }
@@ -112,6 +119,9 @@ impl AgenticLoop {
             let text = follow_up(&launch, messages);
             self.record_history(HistoryEntry::Injected { text: text.clone() });
             messages.push(Generation { thinking: Vec::new(), usage: None, text, tool_calls: Vec::new() });
+        }
+        if let Some(recorder) = &self.history_recorder {
+            recorder.skills_sent();
         }
         self.format_messages_for_openai(messages)
     }

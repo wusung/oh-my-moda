@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
-const MODE_LINE: &str = "⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents";
+const MODE_LINE: &str = "  ⏸ manual mode on (shift+tab to cycle)";
 const WAIT: Duration = Duration::from_secs(20);
 
 fn tmux_bin() -> Option<PathBuf> {
@@ -168,6 +168,7 @@ impl Drop for Screen {
 }
 
 /// 最後 6 列必須是：進度列、分隔線、輸入列、分隔線、狀態列、模式列；其上不得有模式列。
+/// 模式列只在工作中（進度列有字）帶 `esc to interrupt`（FR-315-10）。
 fn bar_error(rows: &[String], cols: usize, input: &str) -> Option<String> {
     let Some(at) = rows.len().checked_sub(6) else { return Some("畫面不足 6 列".into()) };
     let (above, bar) = rows.split_at(at);
@@ -178,7 +179,8 @@ fn bar_error(rows: &[String], cols: usize, input: &str) -> Option<String> {
     if bar[2] != format!("❯ {input}").trim_end() {
         return Some(format!("輸入列不符：{:?}", bar[2]));
     }
-    if bar[4].is_empty() || bar[5] != MODE_LINE {
+    let hint = if bar[0].is_empty() { "" } else { " · esc to interrupt" };
+    if bar[4].is_empty() || bar[5] != format!("{MODE_LINE}{hint}") {
         return Some("狀態列或模式列不符".into());
     }
     above.iter().any(|l| l.contains(MODE_LINE) || l.contains(&divider)).then(|| "底部區殘留在對話區".into())
@@ -246,7 +248,7 @@ fn ac2_ac3_busy_layout_and_typing() {
     let Some(tmux) = tmux_bin() else { return };
     let s = stub(vec![long_reply_with_tool(), text("FINAL_ANSWER"), text("SECOND_ANSWER")], 1);
     let screen = Screen::start(tmux, s.port, serde_json::json!({}), "--permission-mode acceptEdits --allowed-tools Bash");
-    let mode = "⏵⏵ accept edits on · (shift+tab to cycle) esc to interrupt 0 agents";
+    let mode = "  ⏵⏵ accept edits on (shift+tab to cycle)";
     let as_manual = |rows: &[String]| rows.iter().map(|l| l.replace(mode, MODE_LINE)).collect::<Vec<_>>();
     screen.wait("閒置", |r| bar_error(&as_manual(r), 120, "").is_none());
     screen.keys(&["go", "Enter"]);
@@ -276,7 +278,7 @@ fn ac2_ac3_busy_layout_and_typing() {
     screen.keys(&["Enter"]);
     let rows = screen.wait("第二回合", |r| r.iter().any(|l| l.contains("● SECOND_ANSWER")) && r[18].is_empty());
     assert_bar(&as_manual(&rows), 80, "");
-    assert!(rows.iter().any(|l| l == "> abc"), "對話區應有使用者訊息：\n{}", rows.join("\n"));
+    assert!(rows.iter().any(|l| l == "❯ abc"), "對話區應有使用者訊息：\n{}", rows.join("\n"));
     assert!(s.bodies.lock().unwrap().last().unwrap().contains("abc"));
     let history = screen.tmux(&["capture-pane", "-p", "-S", "-"]);
     assert!(!history.lines().any(|l| l.trim() == "assistant"), "不得有獨立的 assistant 列");
@@ -496,7 +498,7 @@ fn paste_waits_for_enter_and_submits_once() {
     assert!(s.bodies.lock().unwrap().is_empty(), "Enter 之前不可送出");
     screen.keys(&["Enter"]);
     let rows = screen.wait("回答", |r| r.iter().any(|l| l.contains("PASTE_ANSWER")));
-    assert!(rows.iter().any(|l| l == "> see [Pasted text #1 +5 lines]"), "{}", rows.join("\n"));
+    assert!(rows.iter().any(|l| l == "❯ see [Pasted text #1 +5 lines]"), "{}", rows.join("\n"));
     screen.wait_bar("送出後", 120, "");
     let bodies = s.bodies.lock().unwrap();
     assert!(bodies.len() == 1 && bodies[0].contains("see p1\\np2\\np3\\np4\\np5"), "{bodies:?}");
@@ -561,9 +563,9 @@ fn pretyped_ctrl_d_still_exits() {
     assert_eq!(prompts(&s), ["only-q"]);
 }
 
-/// turn 期間一次到達的多行：結束後逐行、同序提交（含兩行相同）。
+/// turn 期間一次到達的多行：視為一則（與閒置時相同），排隊到結束後送出一次（D-198）。
 #[test]
-fn lines_typed_during_turn_submit_one_by_one() {
+fn burst_during_turn_is_queued_as_one_message() {
     let Some(tmux) = tmux_bin() else { return };
     let s = stub(vec![text("ok")], 0);
     let screen = Screen::start(tmux, s.port, serde_json::json!({}), "");
@@ -571,7 +573,8 @@ fn lines_typed_during_turn_submit_one_by_one() {
     screen.keys(&["go", "Enter"]);
     screen.wait("思考中", |r| is_waiting(&r[34]));
     screen.burst("t-same\nt-same\nt-other\n");
-    screen.wait("排隊中的行可見", |r| r.iter().any(|l| l.contains("t-other")));
+    let queued = ["❯ t-same", "  t-same", "  t-other", "  ⎿  Queued"];
+    screen.wait("排隊區", |r| r.windows(4).any(|w| w == queued));
     s.hold.store(false, Ordering::SeqCst);
-    wait_prompts(&screen, &s, &["go", "t-same", "t-same", "t-other"]);
+    wait_prompts(&screen, &s, &["go", "t-same\nt-same\nt-other"]);
 }

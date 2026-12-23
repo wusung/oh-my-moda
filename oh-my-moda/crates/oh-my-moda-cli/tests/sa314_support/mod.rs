@@ -222,7 +222,7 @@ impl Env {
         assert_eq!(self.temp_files(), Vec::<PathBuf>::new());
     }
 
-    fn command(&self, args: &[&str], port: u16) -> Command {
+    pub fn command(&self, args: &[&str], port: u16) -> Command {
         std::fs::write(self.at("home/.ommd/settings.json"), self.settings.to_string()).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
         cmd.args(args)
@@ -249,6 +249,19 @@ impl Env {
         let file = |p: &Path| std::fs::File::create(p).unwrap();
         let mut cmd = self.command(args, port);
         cmd.stdin(Stdio::piped()).stdout(file(&stdout)).stderr(file(&self.at("log/stderr")));
+        // 測試行程被 SIGKILL 時一起結束；否則 stub 消失後，`-p` 會一直重試到次數用完。
+        #[cfg(target_os = "linux")]
+        unsafe {
+            use std::os::unix::process::CommandExt;
+            let parent = std::process::id() as libc::pid_t;
+            // SAFETY: prctl／getppid 皆為 async-signal-safe。
+            cmd.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) < 0 || libc::getppid() != parent {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
         Running { child: cmd.spawn().expect("spawn ommd"), stdout }
     }
 

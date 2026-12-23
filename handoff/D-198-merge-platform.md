@@ -2,9 +2,9 @@
 **PR:** #715 https://github.com/wusung/oh-my-moda/pull/715
 **分支：** D-198-swe-20262320
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-198-swe-20262320
-**Head：** ccfb02962b837e3c37afac8034176bd24065b650
+**Head：** 20e9aad5afff926570cf5717ee52e7bf58677981
 **標題：** D-198: 工作中按 Enter 改為排隊訊息
-**開立：** task_pr.py 2026-12-23 16:40:14（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 19:44:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 模型工作中按 Enter，輸入列立即清空，訊息列在進度列上方並標示 `Queued`；回合結束後送出。對應 REQ-308 FR-308-01～09。
@@ -51,3 +51,6 @@
 不含：同一回合內送達（D-199）、`ctrl+x ctrl+s`（SA-345）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+
+**已合入：** PR #715 d850fff578a20ac199cc08d5d9a6f77fa94e3e9d（pr_merge.py）

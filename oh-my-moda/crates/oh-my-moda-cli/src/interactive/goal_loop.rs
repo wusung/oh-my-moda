@@ -7,13 +7,14 @@
 //!    （FR-091-08）；Met／Impossible → 結束（FR-091-03）。
 //!
 //! 回合失敗依 `goal::errors` 分類：清除／暫停／自動重試（FR-091-09）。
+//! 有排隊訊息時（D-198）先把控制交還主迴圈處理，之後由 [`resume`] 決定是否接續。
 //! 判斷邏輯都在 `oh_my_moda_agent::goal`，本檔只負責驅動與輸出。
 
 use oh_my_moda_agent::goal::transcript::{self, GoalEvent};
 use oh_my_moda_agent::goal::{self, checkin, errors, stall};
 use oh_my_moda_agent::subagent::SubAgentStatus;
 use oh_my_moda_agent::Agent;
-use oh_my_moda_cli::{bottom_bar, render, turn_status};
+use oh_my_moda_cli::{bottom_bar, dialogue, input_queue, render, turn_status};
 use oh_my_moda_cli::turn_interrupt::{self, TurnInterrupted, TurnOutcome};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -26,10 +27,35 @@ pub fn set_session(id: Option<Uuid>) {
     *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = id;
 }
 
+/// 為了先處理排隊訊息而延後的工作；期間有新的回合時作廢，由該回合重新評估。
+static DEFERRED: Mutex<Option<Deferred>> = Mutex::new(None);
+
+enum Deferred {
+    /// 回合已完成，還沒評估目標。
+    Evaluate { said: String, answer: String },
+    /// 已決定開下一回合。
+    Run(Vec<String>),
+}
+
+fn take_deferred() -> Option<Deferred> {
+    DEFERRED.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+fn defer(work: Deferred) {
+    *DEFERRED.lock().unwrap_or_else(|e| e.into_inner()) = Some(work);
+}
+
+/// 切換會話時放棄延後的工作。
+pub fn forget_deferred() {
+    take_deferred();
+}
+
 /// 一次模型回合之後的動作。
 enum Next {
-    /// 自動開下一回合（`/goal` 續行、check-in 或重試）。
+    /// 自動開下一回合（`/goal` 續行或 check-in）。
     Continue(String),
+    /// 以同一組訊息重試。
+    Retry,
     /// 使用者這次送出的工作正常完成。
     Done,
     /// 中斷或失敗：交還控制，不印完成列。
@@ -37,17 +63,17 @@ enum Next {
 }
 
 /// 開始使用者送出的一個回合，以可中斷方式執行（Esc／Ctrl+C／`ommd stop`／逾時，REQ-109）。
-pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompt: String, active: Option<Uuid>) -> anyhow::Result<String> {
+pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, active: Option<Uuid>) -> anyhow::Result<String> {
     if active.is_some() {
         *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = active;
     }
     turn_status::begin();
-    turn(agent, prompt).await
+    turn(agent, prompts).await
 }
 
-async fn turn(agent: &Arc<Mutex<Agent>>, prompt: String) -> anyhow::Result<String> {
+async fn turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>) -> anyhow::Result<String> {
     let guard = agent.lock().unwrap();
-    turn_interrupt::run_agent_turn(&guard, prompt, session_key(), render::interactive()).await
+    turn_interrupt::run_agent_turn(&guard, prompts, session_key(), render::interactive()).await
 }
 
 fn session_key() -> String {
@@ -58,8 +84,8 @@ fn session_key() -> String {
 pub async fn command(input: &str, agent: &Arc<Mutex<Agent>>) -> bool {
     if let Some(prompt) = super::goal_command::handle_goal_command(input, agent) {
         turn_status::begin();
-        let result = turn(agent, prompt.clone()).await;
-        drive(agent, prompt, result).await;
+        let result = turn(agent, vec![prompt.clone()]).await;
+        drive(agent, vec![prompt], result).await;
     }
     true
 }
@@ -67,32 +93,67 @@ pub async fn command(input: &str, agent: &Arc<Mutex<Agent>>) -> bool {
 /// 處理一個回合的結果，並在 goal active 時持續自動開回合，直到達成、
 /// 不可能、卡死、暫停或背景等待。無 active goal 時只輸出結果。
 /// 自動接續的回合都屬於使用者的同一次送出：正常完成時只印一列完成列（FR-207-06）。
-pub async fn drive(agent: &Arc<Mutex<Agent>>, mut prompt: String, mut result: anyhow::Result<String>) {
+pub async fn drive(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, result: anyhow::Result<String>) {
+    forget_deferred();
+    let next = settle(agent, &prompts, result).await;
+    advance(agent, prompts, next).await;
+}
+
+/// 排隊訊息都處理完後，接續先前延後的 goal（D-198）；沒有延後的工作時不做任何事。
+pub async fn resume(agent: &Arc<Mutex<Agent>>) {
+    if !input_queue::is_empty() {
+        return;
+    }
+    let Some(work) = take_deferred().filter(|_| goal::is_active(&agent.lock().unwrap().goal)) else { return };
+    turn_status::begin();
+    let (prompts, next) = match work {
+        Deferred::Evaluate { said, answer } => (Vec::new(), after_success(agent, &said, &answer).await),
+        Deferred::Run(prompts) => (prompts, Next::Retry),
+    };
+    // 該回合的完成列已印過；評估後不再接續時沒有新的回合可以摘要。
+    if !matches!(next, Next::Done) {
+        advance(agent, prompts, next).await;
+    }
+}
+
+/// 印出一個回合的結果，決定下一步。
+async fn settle(agent: &Arc<Mutex<Agent>>, prompts: &[String], result: anyhow::Result<String>) -> Next {
+    match result {
+        Ok(answer) => {
+            let _ = render::assistant_block(&answer);
+            after_success(agent, &prompts.join("\n\n"), &answer).await
+        }
+        // SA-118：中斷不是失敗：顯示中斷來源，交還控制，不重試也不續行 goal。
+        Err(e) if e.is::<TurnInterrupted>() => {
+            println!("{}", dialogue::interrupted(&e.to_string(), dialogue::depth()));
+            Next::Stopped
+        }
+        Err(e) => {
+            let shown = super::turn_error::report(&e);
+            after_error(agent, &oh_my_moda_model::retry::original_message(&e), shown.as_deref())
+        }
+    }
+}
+
+/// 依 `next` 自動開回合，直到不再接續；有排隊訊息時先延後。
+async fn advance(agent: &Arc<Mutex<Agent>>, mut prompts: Vec<String>, mut next: Next) {
     loop {
-        let next = match result {
-            Ok(answer) => {
-                let _ = render::assistant_block(&answer);
-                after_success(agent, &prompt, &answer).await
-            }
-            // SA-118：中斷不是失敗：顯示中斷來源，交還控制，不重試也不續行 goal。
-            Err(e) if e.is::<TurnInterrupted>() => {
-                println!("{e}");
-                return;
-            }
-            Err(e) => {
-                eprintln!("ommd: {e}");
-                match after_error(agent, &prompt, &oh_my_moda_model::retry::original_message(&e)) {
-                    Some(p) => Next::Continue(p),
-                    None => Next::Stopped,
-                }
-            }
-        };
-        prompt = match next {
-            Next::Continue(p) => p,
+        let retry = matches!(next, Next::Retry);
+        match next {
+            Next::Continue(p) => prompts = vec![p],
+            Next::Retry => {}
             Next::Done => return turn_status::complete(),
             Next::Stopped => return,
-        };
-        result = turn(agent, prompt.clone()).await;
+        }
+        if !input_queue::is_empty() {
+            defer(Deferred::Run(prompts));
+            if !retry {
+                turn_status::complete();
+            }
+            return;
+        }
+        let result = turn(agent, prompts.clone()).await;
+        next = settle(agent, &prompts, result).await;
     }
 }
 
@@ -103,7 +164,11 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
         return Next::Done;
     }
     errors::reset_retries(&mut guard.goal);
-    if let Some(reason) = oh_my_moda_config::hooks_gate::HooksGate::load().session_hooks_blocked() {
+    if !input_queue::is_empty() {
+        defer(Deferred::Evaluate { said: input.to_string(), answer: answer.to_string() });
+        return Next::Done;
+    }
+    if let Some(reason) = guard.settings.hook_policy.session_hooks_blocked() {
         // AC-091-07：閘關閉時不送任何評估請求。
         println!("/goal is unavailable ({reason}); evaluation skipped.");
         return Next::Done;
@@ -134,7 +199,7 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
         TurnOutcome::Completed(Some(msg)) => msg,
         TurnOutcome::Completed(None) => return Next::Done,
         TurnOutcome::Interrupted(source) => {
-            println!("{}", turn_interrupt::describe(&source));
+            println!("{}", dialogue::interrupted(&turn_interrupt::describe(&source), dialogue::depth()));
             return Next::Stopped;
         }
     };
@@ -150,23 +215,26 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
     Next::Continue(continuation_prompt(&g.condition, &reason))
 }
 
-/// 失敗回合之後：依錯誤分類決定清除／暫停／重試。
-fn after_error(agent: &Arc<Mutex<Agent>>, prompt: &str, message: &str) -> Option<String> {
+/// 失敗回合之後：依錯誤原文 `message` 分類，決定清除／暫停／重試；說明中的原文換成 `shown`。
+fn after_error(agent: &Arc<Mutex<Agent>>, message: &str, shown: Option<&str>) -> Next {
     let mut guard = agent.lock().unwrap();
     let condition = guard.goal.as_ref().map(|g| g.condition.clone()).unwrap_or_default();
-    match errors::handle_round_error(&mut guard.goal, message)? {
+    let Some(action) = errors::handle_round_error(&mut guard.goal, message) else { return Next::Stopped };
+    let explain = |m: String| shown.map_or(m.clone(), |shown| m.replace(message, shown));
+    match action {
         errors::GoalErrorAction::Cleared(m) => {
+            let m = explain(m);
             transcript::record(guard.history_recorder.as_ref(), GoalEvent::Cleared, &condition, Some(m.clone()), &None);
             println!("{m}");
-            None
+            Next::Stopped
         }
         errors::GoalErrorAction::Paused(m) => {
-            println!("{m}");
-            None
+            println!("{}", explain(m));
+            Next::Stopped
         }
         errors::GoalErrorAction::Retry(m) => {
-            println!("{m}");
-            Some(prompt.to_string())
+            println!("{}", explain(m));
+            Next::Retry
         }
     }
 }

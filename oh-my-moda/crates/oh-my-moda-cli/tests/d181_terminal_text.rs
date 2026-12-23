@@ -4,11 +4,13 @@
 //! 模型是 127.0.0.1 stub，HOME、cwd 皆隔離，金鑰是假的；OSC 52 的內容是無害字串。
 #![cfg(target_os = "linux")]
 
+#[path = "common/pty.rs"]
+mod pty;
+
 use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::FromRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -42,6 +44,11 @@ fn attack_text() -> String {
 fn shown_text() -> String {
     let text = ATTACKS.iter().map(|(name, _, left)| format!("{name} A{left}Z\n")).collect::<String>() + ORDINARY;
     text.replace('\n', "\r\n")
+}
+
+/// 互動模式的回覆每列縮排兩格（D-213，FR-315-06）。
+fn indented(shown: &str) -> String {
+    format!("  {}", shown.replace("\r\n", "\r\n  "))
 }
 
 /// 依序回覆 `replies`（各為一則訊息的 content），用完後一律回文字 `END`。
@@ -163,16 +170,7 @@ struct Tui {
 
 impl Tui {
     fn spawn(mut cmd: Command) -> Self {
-        let size = libc::winsize { ws_row: 40, ws_col: COLS, ws_xpixel: 0, ws_ypixel: 0 };
-        let (mut master, mut slave) = (0, 0);
-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
-        let (master, slave) = unsafe {
-            let null = std::ptr::null_mut::<libc::c_void>();
-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0);
-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
-            (File::from_raw_fd(master), File::from_raw_fd(slave))
-        };
+        let (master, slave) = pty::open(Some((COLS, 40)));
         let out = Arc::new(Mutex::new(Vec::new()));
         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
         std::thread::spawn(move || {
@@ -252,7 +250,7 @@ fn interactive_answer_has_no_terminal_controls() {
     tui.send("go\r");
     let shown = message(&tui);
     assert_clean(&shown);
-    assert_eq!(shown, shown_text());
+    assert_eq!(shown, indented(&shown_text()));
     // 會話紀錄與送回模型的內容維持原文。
     tui.send("again\r");
     tui.wait_for("END");
@@ -274,7 +272,7 @@ fn interactive_text_before_a_tool_call_has_no_terminal_controls() {
     tui.send("go\r");
     let shown = message(&tui);
     assert_clean(&shown);
-    assert_eq!(shown, shown_text());
+    assert_eq!(shown, indented(&shown_text()));
 }
 
 /// 工具標頭的隱形與雙向字元寫法與核准提示相同；中文與 emoji 不變。
@@ -289,7 +287,7 @@ fn tool_header_shows_invisible_characters() {
     tui.send("go\r");
     tui.wait_for("Allow this action? [y/n]: ");
     let raw = tui.raw();
-    assert!(raw.contains("Bash(echo 中文 ✅ ❤\u{fe0f} A\\u{200b}B\\u{202e}C)\r\n"), "{raw:?}");
+    assert!(raw.contains("Bash\x1b[0m(echo 中文 ✅ ❤\u{fe0f} A\\u{200b}B\\u{202e}C)\r\n"), "{raw:?}");
     assert!(!raw.contains(['\u{200b}', '\u{202e}']), "{raw:?}");
 }
 
@@ -309,7 +307,9 @@ fn a_sequence_split_in_two_is_removed() {
     for args in [&["--interactive", "go"][..], &["-p", "go"]] {
         let (_bodies, port) = start_stub(vec![split.clone()]);
         let sb = Sandbox::new();
-        assert_eq!(message(&sb.tui(port, args)), format!("AZY{ORDINARY}"), "{args:?}");
+        let want = format!("AZY{ORDINARY}");
+        let want = if args[0] == "-p" { want } else { indented(&want) };
+        assert_eq!(message(&sb.tui(port, args)), want, "{args:?}");
     }
 }
 

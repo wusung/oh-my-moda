@@ -8,7 +8,7 @@ use futures::Stream;
 use std::pin::Pin;
 use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
-struct MockModel {
+pub(super) struct MockModel {
     responses: Vec<Generation>,
     call_count: AtomicUsize,
 }
@@ -306,7 +306,7 @@ pub(super) fn counting_tool_setup() -> (HashMap<String, Arc<dyn Tool>>, std::syn
     (tools, calls)
 }
 
-fn tool_call_model(tool_name: &str, args: Value) -> MockModel {
+pub(super) fn tool_call_model(tool_name: &str, args: Value) -> MockModel {
     MockModel {
         responses: vec![
             Generation {
@@ -733,12 +733,12 @@ impl Model for ScriptedModel {
             MockOutcome::Http(status) => Err(anyhow::Error::new(oh_my_moda_model::error::HttpStatusError {
                 host: "mock.local".to_string(),
                 status,
-                snippet: "SECRET-BODY".to_string(), hints: Default::default(),
+                snippet: "SECRET-BODY".to_string(), hints: Default::default(), detail: Default::default(),
             })),
             MockOutcome::HttpCryptanalysis => Err(anyhow::Error::new(oh_my_moda_model::error::HttpStatusError {
                 host: "mock.local".to_string(),
                 status: 403,
-                snippet: "cryptanalysis flagged: message refused".to_string(), hints: Default::default(),
+                snippet: "cryptanalysis flagged: message refused".to_string(), hints: Default::default(), detail: Default::default(),
             })),
             MockOutcome::Transport => Err(anyhow::anyhow!("connection refused")),
         }

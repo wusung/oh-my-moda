@@ -1,0 +1,43 @@
+**Task ID:** D-225
+**來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 39c3f0472ec912ed8ef73c7bbc990e11ac2226f4），PR https://github.com/wusung/oh-my-moda/pull/736
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-225｜實作缺陷｜陣列元素指定的索引在單引號內含 `$(…)` 時，deny、ask 會漏擋，例如 deny `Bash(touch *)`、bypassPermissions 下的 `a['b[$(touch PWN)]']=1` 與 `a['$(touch PWN)']=1`。bash 會計算索引並執行其中的命令（與本 PR 已擋的 `${a['$(touch PWN)']}`、`declare 'a[$(touch PWN)]=1'` 同一機制）；改用 bash 前 dash 只把它當成找不到的命令，所以這是本 PR 在 dash 系統上新出現的繞過，不符 FR-320-08（判定須與實際執行的 shell 相同）與 FR-153-29。原因:`bash_script/word.rs` 的 `word_parts` 把單引號內容當成純文字，不產生 `subs`；`permission_rules/bash/restrict.rs` 的 `Texts::words` 只對 `evaluated::operands` 的結果再解析，而 `operands` 只列測試式與 `let
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #736 review agent FAIL（head 489e957314c52b9fe3f587b65454b6d7785d8975）
+**來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 489e957314c52b9fe3f587b65454b6d7785d8975），PR https://github.com/wusung/oh-my-moda/pull/736
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-225｜實作缺陷｜本次新增的「命令開頭 `名稱[…]` 視為一個字詞」套用到不是命令開頭的位置，會把後面真正執行的命令當成索引吞掉，deny、ask 漏擋。例:deny `Bash(touch *)`、bypassPermissions 下的 `-p a[1;touch PWN;b]`、`-- a[1;touch PWN;b]`、`A=1 ! a[1;touch PWN;b]`。原因:`bash_script.rs` 的 `script()` 以 `leading = leading && (assignment(…) || LEADING.contains(…))` 判斷，不看保留字是否在有效位置；`LEADING` 又含 `-p`、`--`。bash 只在 `time` 之後把 `-p`、`--` 當選項，變數指定之後的 `!`、`if`、`{` 等也只是一般命令名稱，所以後面的 `a[1` 是普通引數，`;` 照常分隔，`touch PWN` 會執行。解析器卻得到單一命令且回傳 `Ok`:`unclear` 為 false、`computes` 也不成立（沒有 `]=`），`
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #736 review agent FAIL（head 1677aa83095bb6b623b4852c81dfa27497113edf）
+**來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 1677aa83095bb6b623b4852c81dfa27497113edf），PR https://github.com/wusung/oh-my-moda/pull/736
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-225｜實作缺陷｜`$(…)` 或 `${ …; }` 裡的引號 here-doc 內文若以反引號寫命令，之後再送到計算點，deny、ask 會漏擋。例（`⏎` 為換行）:deny `Bash(touch *)`、bypassPermissions 下的 ``x=$(cat <<'E'⏎a[`touch PWN`]⏎E⏎); ((x))``。bash 取出 `x` 的內容當算式計算，執行索引中的反引號命令；同一命令改寫成 `a[$(touch PWN)]` 則擋得到。原因:`bash_script/word.rs` 的 `every_start` 只從 `$(`、`${ ` 開始各解析一次，沒有反引號；`substitutions` 走 `expansions`，遇到外層 `$(` 就整段交給 `script`，引號 here-doc 的內文在 `heredoc_bodies` 直接略過；`restrict.rs` 的 `remember` 也只記字詞與重新導向目標，不含 here-doc 內文。三條路都看不到 `touch`，解析又回傳 `Ok`，所以 `unclear` 為 f
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #736 review agent FAIL（head 7a1af2533a8492ad7f922c02803fc5176219d034）
+**來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 7a1af2533a8492ad7f922c02803fc5176219d034），PR https://github.com/wusung/oh-my-moda/pull/736
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-225｜實作缺陷｜雙引號內 `${名稱:-…}` 的單引號，解析器當成一般文字，bash（非 POSIX 模式）則會成對讀取，兩邊對字詞結尾的判斷不同，deny、ask 會漏擋，危險刪除與受保護路徑也看不到。例:deny `Bash(touch *)`、bypassPermissions 下的 `echo "${HOME:-'"'}"; touch PWN; echo "'"'}" # '`。bash 的讀法:`'"'` 成對，`}"` 結束第一個字詞，接著執行 `touch PWN`。解析器的讀法:`bash_script/word.rs` 的 `double_quoted` 以 `bare=false` 呼叫 `dollar`，`enclosed('}', false, …)` 略過單引號，把其中的 `"` 當成新的雙引號開頭，一路讀到後面的 `}"`，得到單一個 `echo` 命令，其餘是註解。解析回傳 `Ok`，`unclear` 為 false；`computes` 不成立，也沒有執行點，所以 `search_later` 不會掃描，結果是 Unmatched。把 `to
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

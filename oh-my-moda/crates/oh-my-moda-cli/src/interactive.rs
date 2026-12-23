@@ -1,7 +1,6 @@
 use crate::*;
 use crate::paste::{
-    BRACKETED_PASTE_END, BRACKETED_PASTE_START, expand_placeholders, fold_paste, is_oversized,
-    strip_zero_width, default_cache_dir, PasteState,
+    BRACKETED_PASTE_END, BRACKETED_PASTE_START, fold_paste, is_oversized, default_cache_dir, PasteState,
 };
 use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_cli::bottom_bar;
@@ -14,10 +13,13 @@ mod background_review;
 mod bar_input;
 mod goal_command;
 mod goal_loop;
+mod queued;
 mod session_switch;
+mod turn_error;
 mod usage_view;
 use auto_recap::{AutoRecap, WatchOutcome};
 use background_review::Wake;
+use queued::Unit;
 use session_switch::{Current, Switch};
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 
@@ -181,38 +183,37 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut skip_next_prompt = false;
     'repl: loop {
         background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088
+        goal_loop::resume(&agent).await; // D-198：排隊訊息處理完後才決定是否接續 goal
         // 貼上後模型錯誤時省略逐行提示符（AC-201-05）；固定底部區（REQ-207 FR-207-14）一律顯示。
         if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() {
-            goal_command::repl_bottom_prompt(&agent, current.shown_name());
+            goal_command::repl_bottom_prompt(&agent, current.shown_name(), pending_prompt.is_some());
         }
+        // D-198：先處理排隊的訊息，處理完才顯示提示框等待輸入；命令列的初始 prompt 最先送出。
+        let queued = if pending_prompt.is_none() { queued::take(&mut paste_state, &mut pretype_gate) } else { None };
 
         // REQ-201：收集本次讀取產生的輸入單元（FR-201-02）。
-        let inputs = match read_stdin_units(
+        let read = || read_stdin_units(
             &mut pending_prompt,
             render::interactive(),
             stdin_pre_typed,
             &mut paste_session,
             &mut paste_state,
             (&mut recap, current.id, &slash_handler.background_reviews), // REQ-092：監看終端焦點；D-088：背景審查完成
-        ) {
-            None => {
-                restore_bracketed();
-                println!("Goodbye!");
-                break 'repl;
-            }
-            Some(inputs) => inputs,
+        ).map(|raws| raws.into_iter().map(Unit::typed).collect());
+        let Some(inputs) = queued.or_else(read) else {
+            restore_bracketed();
+            println!("Goodbye!");
+            break 'repl;
         };
 
         bottom_bar::after_input();
 
         // 將每個輸入單元交給 agent（REQ-201 FR-201-03/04/06/07、NFR-154-04）。
         let mut should_continue = true;
-        for raw in inputs {
-            bottom_bar::echo_user(&raw);
-            let mut input = expand_placeholders(&paste_state, &raw);
-            input = strip_zero_width(&input).trim().to_string();
-            pretype_gate.admit(&mut input);
-            let input = input.trim();
+        for unit in inputs {
+            unit.echo();
+            let input = queued::resolve(&unit.raw, &paste_state, &mut pretype_gate);
+            let input = input.as_str();
             // The TTY already echoed the line (D-018); replay needs its own copy on non-TTY stdin.
             if args.replay_user_messages && !render::interactive() {
                 println!("{}", input);
@@ -232,11 +233,12 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             if session_switch::command(input, &mut switch) {
                 continue;
             }
-            let is_paste_input = raw.starts_with("[Pasted text");
+            let is_paste_input = unit.raw.starts_with("[Pasted text");
             let mut quiet = false;
-            if !handle_input_line(input, &slash_handler, &agent, current.id, &mut recap, &mut quiet).await
+            if !handle_input_line(input, unit.earlier, &slash_handler, &agent, current.id, &mut recap, &mut quiet).await
             {
                 restore_bracketed();
+                queued::report_unsent();
                 should_continue = false;
                 break;
             }
@@ -340,7 +342,7 @@ fn current_dir_display() -> String {
         .unwrap_or_else(|_| ".".to_string())
 }
 
-/// 處理一個輸入單元（REQ-016）。
+/// 處理一個輸入單元（REQ-016）。`earlier`：同一回合中排在 `input` 之前的訊息（D-198），只用於一般訊息。
 /// `/` 開頭交給 slash handler，其餘交給 agent 執行；`exit`/`quit`/`/exit`/`/quit`
 /// 視為結束訊號（FR-016-03），回傳 `false` 表示主迴圈應優雅結束並回傳 exit code 0。
 /// 回傳 `(should_continue, model_error)`：`should_continue=false` 表示主迴圈應結束；
@@ -348,6 +350,7 @@ fn current_dir_display() -> String {
 /// 貼上單一提交後模型錯誤時額外印出 `> `，保持 AC-201-05 的「僅提交一次」觀感）。
 async fn handle_input_line(
     input: &str,
+    earlier: Vec<String>,
     slash_handler: &SlashCommandHandler,
     agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
     active_session: Option<Uuid>,
@@ -400,14 +403,15 @@ async fn handle_input_line(
         return false;
     }
     if crate::setup::model_unset::block_unset_turn(agent).await { return true; } // D-064：未設模型不送請求
-    let result = goal_loop::run_turn(agent, input.to_string(), active_session).await; // SA-118：可中斷
+    let prompts: Vec<String> = earlier.into_iter().chain([input.to_string()]).collect();
+    let result = goal_loop::run_turn(agent, prompts.clone(), active_session).await; // SA-118：可中斷
     if result.is_err() {
         *model_err = true;
     } else {
         recap.note_turn();
     }
     // REQ-091：輸出結果；有 active goal 時評估並自動續行（goal_loop.rs）。
-    goal_loop::drive(&agent, input.to_string(), result).await;
+    goal_loop::drive(&agent, prompts, result).await;
     !is_exit
 }
 

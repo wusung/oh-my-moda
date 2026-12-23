@@ -1,6 +1,6 @@
 //! 固定底部區（SA-210／REQ-207 FR-207-11、FR-207-14）。
 //!
-//! 由上到下：進度列、分隔線、輸入列、分隔線、狀態列、模式列。以捲動區域（DECSTBM）
+//! 由上到下：排隊中的訊息（有才顯示，D-198）、進度列、分隔線、輸入列、分隔線、狀態列、模式列。以捲動區域（DECSTBM）
 //! 把這幾列留在畫面底部，對話與工具輸出照常 `println!`，只在上方捲動；不使用
 //! alternate screen，捲出的內容留在終端的捲動歷史。
 //!
@@ -14,12 +14,19 @@ mod divider;
 pub mod edit;
 mod layout;
 mod legacy;
+mod live;
+pub mod mode_line;
+mod queue;
 mod term;
 
+pub(crate) use live::{can_show_live, finish_live};
 pub use term::{emergency_restore, KeyMode};
 
+use crate::{dialogue, input_queue};
 use layout::{Content, Layout};
-use oh_my_moda_ui::stdin_gate;
+use oh_my_moda_agent::terminal_text::strip_terminal_controls;
+use oh_my_moda_config::terminal_output;
+use oh_my_moda_ui::{stdin_gate, theme::ColorDepth};
 use std::io::{self, IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -41,6 +48,8 @@ struct Bar {
     paused: bool,
     /// 逐行輸出模式：讀到輸入後要補印的狀態列。
     legacy_status: Option<String>,
+    /// 下一次重繪時接著寫進對話區的列（FR-315-07）。
+    dialogue: String,
 }
 
 impl Bar {
@@ -50,11 +59,30 @@ impl Bar {
             label: String::new(),
             name: None,
             input: String::new(),
+            queue: Vec::new(),
+            queue_full: false,
+            asking: false,
             status: Vec::new(),
             mode: String::new(),
             draw_caret: false,
+            depth: ColorDepth::None,
+            preview: Vec::new(),
         };
-        Self { content, drawn: None, size: (0, 0), paused: false, legacy_status: None }
+        Self { content, drawn: None, size: (0, 0), paused: false, legacy_status: None, dialogue: String::new() }
+    }
+
+    /// 取得目前的草稿與排隊項目。
+    fn load_input(&mut self) {
+        self.content.input = edit::Editor::replay(&stdin_gate::peek_pending());
+        (self.content.queue, self.content.queue_full) = input_queue::display();
+    }
+
+    /// 更新模式列（REQ-315 FR-315-10），回傳是否有變。詢問核准時按 Esc 不會中斷，不顯示提示。
+    fn refresh_mode(&mut self) -> bool {
+        let working = BUSY.load(Ordering::SeqCst) && !self.content.asking;
+        let Some(mode) = mode_line::current(working).filter(|mode| *mode != self.content.mode) else { return false };
+        self.content.mode = mode;
+        true
     }
 
     /// 依目前內容更新畫面：必要時（首次、縮放、Ctrl+Z 後）重設捲動區域，否則只重畫有變的列。
@@ -62,12 +90,15 @@ impl Bar {
         let Some(size) = term::size().filter(|s| layout::fits(*s)) else {
             self.release();
             ACTIVE.store(false, Ordering::SeqCst);
+            emit(&std::mem::take(&mut self.dialogue));
             if BUSY.load(Ordering::SeqCst) {
                 // 已鍵入的字改留在對話區；之後的字由終端回顯（`sync_echo`）。
                 emit(&self.content.input);
             }
             return;
         };
+        self.content.depth = dialogue::depth();
+        self.refresh_mode();
         let new = layout::compose(&self.content, size);
         let at_input = AT_INPUT.load(Ordering::SeqCst);
         let mut out = String::new();
@@ -113,6 +144,7 @@ impl Bar {
             out.push_str(&format!("\x1b[{};{}H", bottom + 1 + new.caret.0, new.caret.1 + 1));
         } else {
             out.push_str("\x1b8");
+            out.push_str(&std::mem::take(&mut self.dialogue));
         }
         emit(&out);
         INSTALLED.store(true, Ordering::SeqCst);
@@ -122,6 +154,7 @@ impl Bar {
 
     /// 終端大小變了：取消捲動區域、清掉舊底部區，游標停在對話內容之後。
     fn detach(&self, size: (u16, u16), at_input: bool) -> String {
+        terminal_output::note(); // 對話內容可能已重新折行
         let mut out = String::from("\x1b7\x1b[r\x1b8");
         if at_input {
             // 縮放後 DECSC 的位置不可靠；游標仍跟著輸入列，由此往上找底部區第一列。
@@ -143,6 +176,7 @@ impl Bar {
 
     /// 移除底部區並還原捲動區域。
     fn release(&mut self) {
+        terminal_output::note();
         let at_input = AT_INPUT.swap(false, Ordering::SeqCst);
         if INSTALLED.swap(false, Ordering::SeqCst) {
             let resized = term::size().is_some_and(|s| s != self.size);
@@ -194,8 +228,11 @@ pub struct Session(());
 
 /// 互動會話開始時呼叫一次；非 TTY 不做任何事。
 pub fn session() -> Session {
+    oh_my_moda_agent::set_assistant_renderer(crate::render::assistant_reply); // REQ-315 FR-315-06
     if supported() {
         term::arm();
+        oh_my_moda_agent::live_reply::set_live_reply(crate::live_reply::on_event);
+        oh_my_moda_agent::set_marker_repaint(repaint_marker);
         stdin_gate::set_prompt_hook(on_prompt);
     }
     Session(())
@@ -242,7 +279,7 @@ pub fn show_prompt(label: String, name: Option<&str>, mode: String) {
         b.fall_back();
         return;
     }
-    b.content.input = edit::Editor::replay(&stdin_gate::peek_pending());
+    b.load_input();
     // 指令輸出可能清過畫面：整個重畫一次。
     if let Some(old) = b.drawn.as_mut() {
         old.rows.iter_mut().for_each(|r| *r = "\0".to_string());
@@ -266,7 +303,7 @@ pub fn update_input(text: &str, keys: &KeyMode) -> bool {
         b.paint();
         b.enter_input();
     }
-    if resumed || b.content.input != text || term::size() != Some(b.size) {
+    if b.refresh_mode() || resumed || b.content.input != text || term::size() != Some(b.size) {
         b.content.input = text.to_string();
         b.paint();
     }
@@ -305,14 +342,60 @@ pub fn after_input() {
     }
 }
 
-/// 在對話區印出送出的使用者訊息（`> `，FR-207-02）；逐行模式已由終端回顯，不重印。
-pub fn echo_user(text: &str) {
-    if !active() {
-        return;
+/// 接著處理排隊項目時代替 [`show_prompt`]：更新底部區，不顯示閒置提示框。
+pub fn show_between_turns(label: String, name: Option<&str>, mode: String) {
+    let mut b = bar();
+    b.content.label = label;
+    b.content.name = name.map(str::to_string);
+    b.content.mode = mode;
+    if active() {
+        b.load_input();
+        b.paint();
     }
-    let clean: String = text.trim().chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect();
-    if !clean.is_empty() {
-        println!("> {}", clean.replace('\n', "\n  "));
+}
+
+/// 佇列在回合之間被取走後重畫排隊區。
+pub fn refresh_queue() {
+    let mut b = bar();
+    b.load_input();
+    if INSTALLED.load(Ordering::SeqCst) {
+        b.paint();
+    }
+}
+
+/// 工作中完成的行是否放進 `input_queue`（否則逐行處理，FR-308-09）。
+pub(crate) fn queues_input() -> bool {
+    BUSY.load(Ordering::SeqCst) && active()
+}
+
+/// 輸入列目前可用的欄數。
+pub(crate) fn input_width() -> usize {
+    let b = bar();
+    layout::input_width(&b.content.label, b.size.0)
+}
+
+pub(crate) fn fits_one_row(text: &str, width: usize) -> bool {
+    layout::wrap(text, width).0.len() == 1
+}
+
+/// 在對話區印出送出的使用者訊息（REQ-315 FR-315-02）；逐行模式已由終端回顯，不重印。
+pub fn echo_user(text: &str) {
+    if active() {
+        echo_queued(&[text]);
+    }
+}
+
+/// 在對話區印出由佇列送出的訊息，各則之間空一列；排入時終端沒有回顯，逐行模式也要印。
+pub fn echo_queued<S: AsRef<str>>(texts: &[S]) {
+    let cols = term::size().map_or(80, |(cols, _)| cols as usize);
+    let shown = |text: &S| {
+        let text = strip_terminal_controls(text.as_ref());
+        (!text.trim().is_empty()).then(|| dialogue::user_message(text.trim(), cols, dialogue::depth()))
+    };
+    let shown: Vec<String> = texts.iter().filter_map(shown).collect();
+    if !shown.is_empty() {
+        println!("{}", shown.join("\n\n"));
+        oh_my_moda_agent::user_message_shown();
     }
 }
 
@@ -350,9 +433,12 @@ impl Drop for Turn {
         oh_my_moda_agent::set_model_progress_in_ui(false);
         let mut b = bar();
         b.paused = false; // 提示可能仍未歸還
+        b.content.asking = false;
         b.content.progress.clear();
         b.content.draw_caret = false;
+        b.content.preview.clear();
         if active() {
+            b.load_input();
             b.paint();
         }
         term::set_echo(true);
@@ -366,16 +452,32 @@ pub fn tick() {
         return;
     }
     let mut b = bar();
-    if b.paused || !active() {
+    if b.paused {
         return;
     }
+    if !active() {
+        return b.write_live(); // 回覆顯示到一半時終端變得太小
+    }
     if term::take_resumed() {
+        terminal_output::note(); // 停止期間 shell 印過字
         b.drawn = None;
         emit("\x1b[?25l");
     }
     b.content.progress = crate::turn_status::progress_line();
-    b.content.input = edit::Editor::replay(&stdin_gate::peek_pending());
+    b.load_input();
+    b.load_live();
     b.paint();
+}
+
+/// 重畫游標上方那一列的第一格（工具標記，REQ-315 FR-315-08）。`printed` 是該列印出時的輸出次數；
+/// 之後有其他輸出、提示、縮放或 Ctrl+Z，或底部區沒有在使用時都不重畫。
+fn repaint_marker(marker: &str, printed: u64) {
+    let b = bar(); // 持有期間底部區不會重畫
+    let shown = active() && BUSY.load(Ordering::SeqCst) && INSTALLED.load(Ordering::SeqCst) && b.drawn.is_some();
+    let moved = b.paused || AT_INPUT.load(Ordering::SeqCst) || term::resumed() || term::size() != Some(b.size);
+    if shown && !moved && terminal_output::count() == printed {
+        emit(&format!("\r\x1b[A{marker}\r\x1b[B"));
+    }
 }
 
 /// Esc 監看器讀鍵前呼叫（持有 stdin 鎖）：提示結束或 Ctrl+Z 恢復後重新關閉 ECHO；
@@ -390,6 +492,7 @@ pub fn sync_echo() {
 /// 打到一半的字由 `stdin_gate` 移到保留區，不會被當成答案，結束後照常顯示。turn 中縮到放不下時同樣適用。
 fn on_prompt(waiting: bool) {
     let busy = BUSY.load(Ordering::SeqCst);
+    terminal_output::note();
     if waiting {
         if !busy {
             return;
@@ -397,6 +500,11 @@ fn on_prompt(waiting: bool) {
         // 等監看器讀完這一週期；之後它看到提示等待中就不再讀 stdin、不再改 termios。
         let stdin = io::stdin().lock();
         let mut b = bar();
+        b.content.asking = true;
+        b.content.preview.clear(); // 暫時區不與詢問同時顯示
+        if active() {
+            b.paint(); // 模式列也要拿掉 `esc to interrupt`
+        }
         b.paused = true;
         term::set_echo(true);
         emit("\x1b[?25h");
@@ -404,6 +512,7 @@ fn on_prompt(waiting: bool) {
     } else {
         let mut b = bar();
         b.paused = false;
+        b.content.asking = false;
         if busy && active() {
             emit("\x1b[?25l");
         }

@@ -33,5 +33,15 @@ pub(crate) fn check_session_start(args: &Args) {
 
 /// `--remote-control` 伺服器啟動時的檢查；各連線與 `load_with_report(false)` 使用同一份設定。
 pub(crate) fn check_remote_control() {
-    exit_if_blocked(&Settings::load_with_report(false).settings);
+    let settings = Settings::load_with_report(false).settings;
+    exit_if_hook_policy_invalid(&settings);
+    exit_if_blocked(&settings);
+}
+
+/// managed 的 hook 政策鍵不合法時印出原因並以結束碼 1 結束（REQ-167 AC-167-07）。
+pub(crate) fn exit_if_hook_policy_invalid(settings: &Settings) {
+    if let Some(error) = settings.hook_policy.startup_error() {
+        eprintln!("ommd: {error}");
+        std::process::exit(1);
+    }
 }

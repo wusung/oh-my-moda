@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-210（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-207-interactive-layout.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -110,6 +111,10 @@ wt()  { local i; for i in $(seq 1 $(( $3 * 5 ))); do hist "$1" | grep -E -- "$2"
 VER=$(timeout 30 "$BIN" --version </dev/null 2>&1 | head -1); echo "  ROOT=$ROOT；stub=$URL；$VER"
 # D-195（FR-207-15）自 v0.11.0 起：會話名稱在上分隔線右端，輸入列只有「❯ 」；v0.10.x 以前是「[名稱] ❯ 」。未出版的建置（0.1.0）視為新版。
 grep -qE '(^|[^0-9.])0\.([2-9]|10)\.[0-9]' <<<"$VER" && NAME_AT=prompt || NAME_AT=divider
+# D-198（FR-308-01／02）自 v0.11.0 起：工作中按 Enter 後清空輸入列並列入排隊區；v0.10.x 以前文字留在輸入列。
+[ $NAME_AT = prompt ] && QUEUE=no || QUEUE=yes
+# D-200（REQ-315 FR-315-02）自 v0.11.0 起：使用者訊息與排隊項目以「❯ 」開頭；v0.10.x 以前是「> 」。
+[ $NAME_AT = prompt ] && UP='>' || UP='❯'
 
 # 2026-12-22 重驗改寫：全部以 tmux 120x40 真 TTY 擷取「目前畫面」判定（REQ AC-207-14／15），模型用 stub（可控制回應速度與工具呼叫），不依賴外部模型。
 # 欄位：L=畫面 40 列；底部區六列（FR-207-14）＝進度列／分隔線／輸入列 ❯／分隔線／狀態列／模式列（閒置時進度列可空白，只驗後五列）。
@@ -134,7 +139,10 @@ prompt = "[%s] ❯" % name if name and not on_divider else "❯"
 if not (b[2] == prompt or b[2].startswith(prompt + " ")): bad.append("倒數第4列為「%s」，預期以「%s 」開頭" % (b[2][:40], prompt))
 if not div(b[3]): bad.append("倒數第3列非全寬分隔線")
 if not ("moda" in b[4] and "proj" in b[4]): bad.append("倒數第2列非狀態列（cwd／模型）")
-if not re.search(r"shift\+tab to cycle.*esc to interrupt", b[5]): bad.append("末列非模式列")
+esc = " · esc to interrupt" if sys.argv[2] == "working" else ""   # 新格式（D-216，FR-315-10）只在工作中顯示
+OLD_MODE = r"^(⏵⏵|⏸)( .+ on ·)? \(shift\+tab to cycle\) esc to interrupt \d+ agents(  .*)?$"
+NEW_MODE = r"^  (⏵⏵|⏸) .+ on \(shift\+tab to cycle\)" + esc + r"( · (1 agent|[1-9]\d* agents))?(  .*)?$"
+if not (re.search(OLD_MODE, b[5]) or re.search(NEW_MODE, b[5])): bad.append("末列「%s」不是%s的模式列" % (b[5], "工作中" if esc else "閒置"))
 print("；".join(bad)); sys.exit(1 if bad else 0)
 PY
 }
@@ -156,22 +164,29 @@ N1=$(cap name); X1=$(bottom "$N1" idle 120 acc-name); a=$?; tm resize-window -t 
 N0=$(hist fast | grep -c .); ent fast; sleep 1; N1=$(hist fast | grep -c .); D7=$(hist fast | grep . | tail -n +$N0 | cut -c1-50 | paste -sd/)
 # 2／6／7 快速回應
 key fast "ask-fast"; ent fast; wt fast 'FAST-REPLY' 20; sleep 1.5; C=$(hist fast); show "快速回應後畫面末 16 列" "$(cap fast | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" 16
-U=$(grep -nE '^> ask-fast' <<<"$C" | head -1 | cut -d: -f1); As=$(grep -nE '^● ?FAST-REPLY' <<<"$C" | head -1 | cut -d: -f1); B=""; [ -n "$U" ] && [ -n "$As" ] && B=$(sed -n "$((As-1))p" <<<"$C")
-[ -n "$U" ] && [ -n "$As" ] && [ "$As" -gt "$U" ] && [ -z "$B" ] && ok 2 "「> 」使用者訊息、空行、「● 」助手回應" || ng 2 "對話區：使用者訊息「> ask-fast」$([ -n "$U" ] && echo 有 || echo "無（實際「$(grep -m1 'ask-fast' <<<"$C")」）")、助手「● 」$([ -n "$As" ] && echo 有 || echo 無)、前一列空行=$([ -n "$As" ] && [ -z "$(sed -n "$((As-1))p" <<<"$C")" ] && echo 是 || echo 否)"
+U=$(grep -nE "^$UP ask-fast" <<<"$C" | head -1 | cut -d: -f1); As=$(grep -nE '^● ?FAST-REPLY' <<<"$C" | head -1 | cut -d: -f1); B=""; [ -n "$U" ] && [ -n "$As" ] && B=$(sed -n "$((As-1))p" <<<"$C")
+[ -n "$U" ] && [ -n "$As" ] && [ "$As" -gt "$U" ] && [ -z "$B" ] && ok 2 "「$UP 」使用者訊息、空行、「● 」助手回應" || ng 2 "對話區：使用者訊息「$UP ask-fast」$([ -n "$U" ] && echo 有 || echo "無（實際「$(grep -m1 'ask-fast' <<<"$C")」）")、助手「● 」$([ -n "$As" ] && echo 有 || echo 無)、前一列空行=$([ -n "$As" ] && [ -z "$(sed -n "$((As-1))p" <<<"$C")" ] && echo 是 || echo 否)"
 DN='^✻ [^ ]+ for ([0-9]+m )?[0-9]+s · done [0-9]{1,2}:[0-9]{2} (AM|PM)$'; DC=$(grep -cE "$DN" <<<"$C")
 [ "$DC" = 1 ] && ! grep -q 'Completed in' <<<"$C" && ok 6 "$(grep -E "$DN" <<<"$C")" || ng 6 "回應完成後「✻ <動詞過去式> for <時間> · done <時刻>」列數=$DC（預期 1）、舊字串 Completed in=$(grep -c 'Completed in' <<<"$C")（預期 0）"
 AFTER=$(sed -n "${As:-1},\$p" <<<"$C"); SUG=$(grep -cE '^ *[0-9]+[.)] ' <<<"$AFTER"); LAB=$(grep -cE '^ *assistant *$' <<<"$C")
 SUP=$(sed '/ask-fast/,$d' <<<"$C" | grep -cE 'Suggestions|^ *[0-9]+[.)] |^ *(/help|/exit|/clear|/config) *$')
 [ "$N0" = "$N1" ] && [ "$SUP" = 0 ] && [ "$SUG" = 0 ] && [ "$LAB" = 0 ] && ok 7 "啟動時無建議清單、空 Enter 無任何輸出、回應後無編號建議清單、無獨立 assistant 標籤" || ng 7 "啟動與空 Enter 後建議 $SUP 列（預期 0）、空 Enter 非空白列 $N0→$N1（預期不變；尾端：$D7）、回應後編號建議 $SUG 列、assistant 標籤 $LAB 列"
 # 4 AC-207-04：等待輸入時輸入框下方就要有模式列；送出後的字串另外印出供對照
-M=$(cap auto | grep -m1 'shift+tab'); key auto ask-fast; ent auto; wt auto FAST-REPLY 20; echo "  [auto 模式列] 等待輸入時「$M」；送出後「$(hist auto | grep -m1 'shift+tab')」"; grep -qE '^ *⏵⏵ \(shift\+tab to cycle\) esc to interrupt [0-9]+ agents *$' <<<"$M" && ok 4 "$M" || ng 4 "等待輸入時模式列「$M」；預期「⏵⏵ (shift+tab to cycle) esc to interrupt [數字] agents」"
+M=$(cap auto | grep -m1 'shift+tab'); key auto ask-fast; ent auto; wt auto FAST-REPLY 20; echo "  [auto 模式列] 等待輸入時「$M」；送出後「$(hist auto | grep -m1 'shift+tab')」"; grep -qE '^ *⏵⏵ \(shift\+tab to cycle\) esc to interrupt [0-9]+ agents *$|^  ⏸ manual mode on \(shift\+tab to cycle\) *$' <<<"$M" && ok 4 "$M" || ng 4 "等待輸入時模式列「$M」；預期「⏵⏵ (shift+tab to cycle) esc to interrupt [數字] agents」，D-216 之後「  ⏸ manual mode on (shift+tab to cycle)」"
 # 5／11／14b／12 模型工作中（stub 約 9 秒逐段輸出）
-key slow "ask-slow"; ent slow; key esc "ask-slow"; ent esc; for i in $(seq 1 75); do [ -s "$ROOT/log/slow.jsonl" ] && [ -s "$ROOT/log/esc.jsonl" ] && break; sleep 0.2; done; sleep 2; key slow "typed-while-busy"; key esc "discard-me"; sleep 1; C=$(cap slow); ent slow; tm send-keys -t esc Escape; show "工作中（已輸入 typed-while-busy）末 14 列" "$(sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' <<<"$C")" 14
+key slow "ask-slow"; ent slow; key esc "ask-slow"; ent esc; for i in $(seq 1 75); do [ -s "$ROOT/log/slow.jsonl" ] && [ -s "$ROOT/log/esc.jsonl" ] && break; sleep 0.2; done; sleep 2; key slow "typed-while-busy"; key esc "discard-me"; sleep 1; C=$(cap slow); ent slow; tm send-keys -t esc Escape; sleep 0.6; CQ=$(cap slow); show "工作中（已輸入 typed-while-busy）末 14 列" "$(sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' <<<"$C")" 14
 grep -q 'SLOW-END' <<<"$C" && echo "  注意：擷取時回應已結束"
 PR='^(·|✢|\*|✶|✻|✽) [^ ]+… \(([0-9]+m )?[0-9]+s · ↓ ([0-9]{1,3}|[1-9][0-9]*\.[0-9]k) tokens( · (thinking|still thinking|thinking more|thinking some more|thought for [0-9]+s))?\)$'; P=$(grep -cE "$PR" <<<"$C"); wt slow 'SLOW-END' 20; sleep 2; Q=$(cap slow | grep -cE '^(·|✢|\*|✶|✻|✽) [^ ]+…')
 [ "$P" = 1 ] && [ "$Q" = 0 ] && ok 5 "工作中：$(grep -E "$PR" <<<"$C")；完成後消失" || ng 5 "工作中「<符號> <動詞>… (<時間> · ↓ <n> tokens)」列數=$P（預期 1）、完成後=$Q（預期 0）"
 grep -qE '^❯ .*typed-while-busy' <<<"$C" && [ "$P" -ge 1 ] && ok 11 "工作中輸入列可編輯且進度列同時顯示" || ng 11 "工作中輸入列 ❯ 含所輸入文字=$(grep -qE '^❯ .*typed-while-busy' <<<"$C" && echo 是 || echo "否（實際「$(grep -m1 'typed-while-busy' <<<"$C" | cut -c1-90)」）")、進度列=$P"
 X=$(bottom "$C" working) && ok 14b "工作中：畫面最後六列結構符合" || ng 14b "工作中：$X"
+# 11b 工作中按 Enter：依版本只接受一種畫面
+n=$(grep -n '^❯' <<<"$CQ" | tail -1 | cut -d: -f1); IQ=$(sed -n "${n:-1}p" <<<"$CQ" | grep -cE '^❯ .*typed-while-busy'); LQ=$(sed "${n:-1}d" <<<"$CQ" | grep -cE "^$UP typed-while-busy\$");   # 最後一個 ❯ 列是輸入列
+MQ=$(grep -cE '^  ⎿  Queued$' <<<"$CQ"); show "工作中按 Enter 後末 10 列" "$CQ" 10
+if [ $QUEUE = yes ]; then WANT=0/1/1; else WANT=1/0/0; fi
+if grep -q 'SLOW-END' <<<"$CQ"; then skip 11b "擷取時回應已結束，無法判定"
+elif [ "$IQ/$LQ/$MQ" = $WANT ]; then ok 11b "工作中按 Enter 後的畫面符合版本（有排隊區=$QUEUE）"
+else ng 11b "輸入列含該文字／排隊項目／Queued 列數=$IQ/$LQ/$MQ，預期 $WANT（有排隊區=$QUEUE）"; fi
 # 12 Enter 送出工作中輸入的文字；Esc 取消且不提交；左右鍵移動游標
 wt slow 'OTHER-REPLY' 12; E1=$(req slow 'select(.kind=="main")|.user' | grep -c 'typed-while-busy')
 E2=$(hist esc | grep -c 'SLOW-END'); E3=$(req esc 'select(.kind=="main")|.user' | grep -c 'discard-me'); show "Esc 後末 8 列" "$(cap esc | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" 8

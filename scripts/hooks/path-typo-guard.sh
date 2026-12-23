@@ -22,7 +22,7 @@ deny_inner() { hook_deny path-typo inner-dir "$1" "已攔截：放錯層的路�
 inner() { local x=$1; [[ "$x" == /* ]] || x="$cwd/$x"; [[ "$x" == "$R/oh-my-moda/handoff/"* || "$x" == "$R/oh-my-moda/docs/coordination/"* || "$x" == "$R/docs/requirements/"* || "$x" == "$R/oh-my-moda/main.rs" ]]; }
 case "$tool" in
   Write|Edit|MultiEdit|NotebookEdit)
-    p=$(jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' <<<"$in")
+    p=$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.notebook_path // empty' <<<"$in")   # bash-ok: D-183 ommd 的 Write/Read/Edit 送 path，CC 送 file_path，兩者都讀
     inner "$p" && deny_inner "$p"
     grep -qE "$BAD" <<<"$p" && deny "$p" ;;
   Bash)

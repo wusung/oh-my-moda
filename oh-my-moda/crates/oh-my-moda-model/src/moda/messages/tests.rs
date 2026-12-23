@@ -72,3 +72,22 @@ fn assistant_thinking_blocks_are_not_sent() {
     .to_string();
     assert_eq!(prompt_messages(&prompt), vec![json!({"role": "assistant", "content": "a"})]);
 }
+
+/// D-198：同一回合的多則使用者訊息是一則 user 訊息的獨立區塊；單則維持字串。
+#[test]
+fn adjacent_user_messages_become_separate_blocks() {
+    let prompt = json!([
+        {"role": "user", "content": "q"},
+        {"role": "assistant", "content": "a"},
+        {"role": "user", "content": "m1"},
+        {"role": "user", "content": "m2"},
+        {"role": "user", "content": "m3"}
+    ])
+    .to_string();
+    let block = |t: &str| json!({"type": "text", "text": t});
+    assert_eq!(prompt_messages(&prompt), vec![
+        json!({"role": "user", "content": "q"}),
+        json!({"role": "assistant", "content": "a"}),
+        json!({"role": "user", "content": [block("m1"), block("m2"), block("m3")]}),
+    ]);
+}

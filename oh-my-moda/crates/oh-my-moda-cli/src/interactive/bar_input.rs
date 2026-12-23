@@ -171,7 +171,7 @@ impl Waiter<'_> {
     /// `burst`：同一次讀到多行（沒有 bracketed paste 的貼上）時整批視為一個單元（AC-201-05）。
     fn feed(&mut self, bytes: &[u8], burst: bool) -> Option<Read> {
         match self.editor.feed(bytes) {
-            Fed::Pending => None,
+            Fed::Pending | Fed::Up(_) => None, // 閒置時佇列是空的，這個 editor 不回報 ↑
             Fed::Eof => Some(Read::Eof),
             Fed::Line(line) if burst && line.rest.contains(&b'\n') && !line.rest.contains(&0x1b) => {
                 Some(Read::Raw(line.text + &String::from_utf8_lossy(&line.rest)))

@@ -45,7 +45,7 @@
 |努力程度 (--effort)| `claude --help` 顯示 `--effort <level>` 選項，說明「Effort level for the current session (low, medium, high, xhigh, max)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作努力程度選項） | M1 |REQ-028-effort.md|
 |模型選擇 (--model, --fallback-model)| `claude --help` 顯示 `--model <model>` 和 `--fallback-model <model>` 選項，說明分別為「Model for the current session」和「Models to fall back to when the main model is busy or unavailable」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作模型選擇選項） | M1 |REQ-029-model.md|
 |模型列表 (--list-models)| `ommd --help` 顯示 `--list-models` 選項：List model ids offered by the configured endpoint, one per line, then exit【來源: ommd --help】 | 未實作 | M1 |REQ-206-list-models.md|
-|花費上限 (--max-budget-usd)| 只在 `-p` 生效，模型回應後檢查，超出時 `error_max_budget_usd`、exit 1，互動模式忽略；moda 模型計價來源待 PM（OQ-1）【來源: cli-reference；CC 2.1.353 黑箱實測】 | 未實作（`-p` 的 total_cost_usd 固定 0）；PM 已採用（計價：端點單價→modelPricing→預設價） | 開放線 |REQ-034-max-budget.md|
+|花費上限 (--max-budget-usd)| 只在 `-p` 生效，模型回應後檢查，超出時 `error_max_budget_usd`、exit 1，互動模式忽略；查無單價的模型以預設價計（input 4、output 20）【來源: cli-reference；CC 2.1.353、2.1.357 黑箱實測】 | 未實作（`-p` 花費不含快取 token、未知模型為 0）；PM 已採用（計價：端點單價→modelPricing→內建表→預設價） | 開放線 |REQ-034-max-budget.md|
 |System prompt 旗標（`--system-prompt[-file]`、`--append-system-prompt[-file]`）| 取代或附加 system prompt；檔案形式在前、重複取最後一個、檔案不存在 exit 1；互動與 `-p` 都生效；hooks 部分歸 REQ-004【來源: cli-reference；CC 2.1.353 黑箱實測】 | 部分實作（只有 `--append-system-prompt`）；PM 已採用 | 開放線 |REQ-030-system-prompt-flags.md|
 |Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-214-include-partial-messages.md|
 |`-p` 輸入格式（`--input-format text／stream-json`）| text：位置參數與 stdin 合併；stream-json：JSONL 多輪、每則一個 result，須配 `--output-format stream-json`；`--output-format` 只有 text／json／stream-json（yaml 等非 CC 值建議移除）【來源: claude --help、cli-reference；CC 2.1.353 黑箱實測】 | 未實作（`--output-format` 已有）；PM 已採用（stdin 合併為不相容變更） | 開放線 |REQ-031-io-format.md|
@@ -61,7 +61,7 @@
 |--remote-control [name]| Start an interactive session with Remote【來源: claude --help】 | 未實作 | M2 |REQ-047-remote-control.md|
 |--remote-control-session-name-prefix <prefix>| Related to remote control【來源: claude --help】 | 未實作 | M2 |REQ-048-remote-control-prefix.md|
 |--replay-user-messages| Re-emit user messages from stdin back on stdout【來源: claude --help】 | 未實作 | M2 |REQ-049-replay-user-messages.md|
-|--restricted| Restricted mode: removes the built-in【來源: claude --help】 | 未實作 | M2 |REQ-050-restricted.md|
+|受限模式 (--restricted)| 移除能執行命令的內建工具與 WebFetch（`--tools` 指名才恢復）、不讀使用者與專案設定、檔案工具限制在工作目錄、拒絕 bypassPermissions【來源: claude --help、cli-reference；CC 2.1.357 黑箱實測】 | 未實作（旗標沒有移除工具）；PM 已採用 | 開放線（第 1 批併入 SA-017） |REQ-050-restricted.md|
 |--safe-mode| 停用自訂項目（指示檔、技能、外掛、hooks、MCP 等），組織政策與權限規則照常生效；`CLAUDE_CODE_SAFE_MODE`【來源: https://code.claude.com/docs/en/debug-your-config.md 、cli-reference、env-vars；CC 2.1.356 實測】 | 部分實作（政策與權限規則失效，D-174；AGENTS.md、MCP 未停用） | 開放線 v0.11.0（D-174、SA-334） |REQ-051-safe-mode.md|
 |--strict-mcp-config| Only use MCP servers from --mcp-config, disallowing custom MCP servers【來源: claude --help】 | 未實作 | M2 |REQ-052-strict-mcp-config.md|
 |--teleport [session]| Resume a teleport session, optionally specifying which session to teleport to【來源: claude --help】 | 未實作 | M2 |REQ-053-teleport.md|
@@ -135,6 +135,7 @@
 | Code Mode（REPL 工具） | Claude Code v2.1.323+：實驗性 Code Mode；Claude 以 JavaScript 寫一次性程式透過 `REPL` 工具執行多次工具呼叫；預設關閉，`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` 啟用；限 Opus 5.5／Sonnet 5.5／Haiku 5.5／Fable 5.2、互動式終端機、特定 provider。【來源: https://code.claude.com/docs/en/code-mode】 | 未實作 | M3 | REQ-114-code-mode.md |
 | deniedMcpServers 語義 | Claude Code 2.1.330 changelog：`deniedMcpServers` 的名稱型項目只隱藏該名稱的 claude.ai connector，不再波及同 URL 的其他 connector；欲封鎖整個 URL 須以該確切 URL 作為項目。【來源: https://code.claude.com/docs/en/changelog】 | 部分實作（D-094 Redo：URL 正規化、政策變數來源、錯誤訊息路徑；D-179：設定檔損毀時不啟動 MCP server） | 開放線（D-094、D-179，v0.11.0） | REQ-115-denied-mcp-servers.md |
 | `/permissions` 無效規則拒絕 | Claude Code 2.1.332 changelog：`/permissions` 拒絕下次啟動會被略過的規則（如缺少工具名的 `rm -rf`），並顯示原因。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-116-permissions-rule-validation.md |
+| `/permissions add`／不再詢問 寫入位置 | 規則寫專案本機 gitignore 層 `.claude/settings.local.json`，不寫版控的 `ommd.json`／`.claude/settings.json`；無專案時使用者層；補 `.gitignore`【來源: https://code.claude.com/docs/en/permissions ；D-230 #716 實測】 | 未實作（寫進版控 `ommd.json`，或無專案時寫 `~/.ommd/settings.json`） | 開放線（REQ-322，D-230，獨立 PR） | REQ-322-permissions-write-location.md |
 | 資料夾信任提示的設定來源列名 | Claude Code 2.1.329／2.1.330 changelog：信任對話框警告指出此資料夾的 hooks 宣告於何處；啟動與 `/cd` 的 folder trust 提示列出將載入的專案設定檔，啟動時另標示哪些檔案會執行命令，並在拒絕信任時說明結束原因。CC 已於 2026-12-18 移除啟動時的清單。【來源: https://code.claude.com/docs/en/changelog】 | 已由 REQ-293 取代 | — | REQ-117-trust-prompt-settings-provenance.md |
 | Managed hooks 載入失敗警告 | Claude Code 2.1.329 changelog：managed settings 中的 hooks 載入失敗時，於對話中（及 Claude Desktop 與其他非互動主機）顯示警告。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-118-managed-hooks-load-failure-warning.md |
 | prompt hook 模型別名 | Claude Code 2.1.330 changelog：prompt hooks 的 `model` 欄位接受模型別名（如 `haiku`、`sonnet`）。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-119-prompt-hook-model-alias.md |
@@ -320,6 +321,7 @@
 |MCP 設定的變數展開|`command`、`args`、`env`、`url`、`headers` 展開 `${VAR}`、`${VAR:-default}`；遠端欄位的憑證類變數為空；列表、錯誤與設定檔保留原文；政策比對與連線使用同一份結果【來源: https://code.claude.com/docs/en/mcp 「Environment variable expansion」；CC 2.1.355 實測】|未實作（只有政策比對會展開）|開放線 v0.11.0（D-151）|REQ-299-mcp-env-expansion.md|
 |唯讀工具呼叫並行執行|同一回覆中連續的唯讀呼叫（Read、Grep、唯讀 Bash、`readOnlyHint` 的 MCP 工具、Agent）同時執行，寫入類依序；`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` 設上限【來源: https://code.claude.com/docs/en/agent-sdk/agent-loop 、env-vars；CC 2.1.356 實測】|未實作（全部逐一執行）|開放線（SA-326～328）|REQ-300-parallel-tool-calls.md|
 |訊息中的 `@路徑` 引用|`@檔案`、`@檔案#L2-3`、`@目錄` 隨訊息附上內容或清單，互動模式有檔案選單；deny 規則與工作目錄限制適用；`respectGitignore` 控制選單【來源: https://code.claude.com/docs/en/common-workflows 、interactive-mode、settings-reference；CC 2.1.356 實測】|未實作（以純文字送出）|開放線（SA-329、SA-330）|REQ-301-at-file-mentions.md|
+|圖片與 PDF 輸入|Read 讀 PNG／JPEG／GIF／WebP 以視覺內容送出、PDF 以 `pages` 分段（`pdftoppm`）；互動模式剪貼簿貼上圖片（`[Image #N]`）、貼上／拖入圖片路徑、`@圖片`／`@檔.pdf`；deny 規則適用於貼上路徑；需模型端點接受圖片【來源: https://code.claude.com/docs/en/tools-reference 、interactive-mode、permissions、keybindings；CC 2.1.357 官方文件】|未實作（crates 無任何圖片／PDF 處理）|開放線（REQ-321；moda 端點圖片能力待查證 OQ-1）|REQ-321-image-pdf-input.md|
 |技能的內嵌 shell 與變數|`` !`命令` `` 與 ` ```! ` 區塊在送出前執行並換成輸出，未獲准或失敗時中止技能；`${CLAUDE_SKILL_DIR}` 等變數、具名參數；`disableSkillShellExecution` 停用【來源: https://code.claude.com/docs/en/skills 、settings-reference；CC 2.1.356 實測】|未實作（送出原文）|開放線（SA-331；前置 D-103、D-114）|REQ-302-skill-inline-shell.md|
 |模型請求的自訂標頭與逾時|`ANTHROPIC_CUSTOM_HEADERS` 替模型請求加標頭，無效內容不送出且訊息不含值；`API_TIMEOUT_MS` 為每次嘗試等待回應標頭的時限【來源: https://code.claude.com/docs/en/env-vars 、errors；CC 2.1.356 實測】|未實作（只有 ommd 自有的逾時變數）|開放線（SA-332；前置 D-115）|REQ-303-model-request-headers-timeout.md|
 |唯讀 Bash 命令免詢問|`ls`、`cat`、`grep`、`find`、唯讀的 `git` 等在工作目錄內不詢問就執行，`-p` 也一樣；以命令、旗標、語法、路徑白名單判定，無法判定時詢問；deny、ask 規則優先【來源: https://code.claude.com/docs/en/permissions 「Read-only commands」；CC 2.1.356 實測】|未實作（逐次詢問，`-p` 拒絕）|開放線 v0.11.0（D-172；git 為 SA-333）|REQ-304-readonly-bash-commands.md|
@@ -333,6 +335,17 @@
 |指示檔的 `@路徑` 匯入|`AGENTS.md` 等指示檔與規則檔以 `@路徑` 帶入其他檔案；相對路徑、最多四層、不重複載入、外部檔案須核准【來源: https://code.claude.com/docs/en/memory ；CC 2.1.357 實測】|未實作（只送出 `@路徑` 原文）|開放線 v0.12.0（SA-349）|REQ-312-instruction-file-imports.md|
 |互動模式的 `!` shell 模式|輸入列開頭打 `!` 直接執行命令，命令與輸出加入對話並觸發回應；停止、背景、排隊、`respondToBashCommands`【來源: https://code.claude.com/docs/en/interactive-mode 、settings-reference；CC 2.1.357 實測】|未實作（當成一般訊息送給模型）|開放線 v0.12.0（SA-350；前置 SA-303、D-198）|REQ-313-shell-mode.md|
 |MCP 使用說明與 prompt 命令|伺服器的 `instructions` 送給模型；`/mcp__伺服器__prompt` 執行伺服器提供的 prompt【來源: https://code.claude.com/docs/en/mcp ；CC 2.1.357 實測】|未實作（只接上工具與資源）|開放線（SA-351 使用說明；SA-352 prompt 命令，v0.12.0，前置 SA-318）|REQ-314-mcp-instructions-and-prompts.md|
+|互動模式的樣式與 markdown 呈現|訊息底色、提示與模式列顏色、回覆的 markdown、即時顯示、工具標頭與結果、API 錯誤【來源: 使用者截圖 2026-12-23；CC 2.1.357 實測】|部分（版面已對齊，樣式未對齊）|v0.11.0（D-200、D-213～D-216）|REQ-315-interactive-style.md|
+|核准詢問畫面|A 階段：詢問時按 Esc 拒絕並中斷回合；B 階段：選單、「不再詢問」規則、附加說明【來源: https://code.claude.com/docs/en/permissions ；CC 2.1.357 實測】|未實作（`[y/n]` 文字）|A：D-218；B：SA-355（v0.12.0）|REQ-316-approval-dialog.md|
+|輸入 `/` 的命令清單|在輸入列上方列出命令並過濾，↑↓、Tab、Enter、Esc【來源: CC 2.1.357 實測】|未實作|SA-356（前置 SA-303、SA-304）|REQ-317-slash-command-menu.md|
+|多行輸入|Ctrl+J、Shift+Enter、Alt+Enter、`\` 後 Enter 換行【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.357 實測】|未實作（Ctrl+J 會送出）|SA-357（前置 SA-303）|REQ-318-multiline-input.md|
+|會話支援遠端 MCP 伺服器|`type` 為 `http`、`sse` 的伺服器：連線、session、標頭與 OAuth token、重新導向、逾時、重試與重連、背景啟動【來源: https://code.claude.com/docs/en/mcp ；MCP 規格 2025-11-25；CC 2.1.357 實測】|未實作（可加入設定，會話不連線）|SA-359（v0.12.0，分四批）|REQ-319-mcp-http-transport.md|
+|Bash 工具使用 bash 執行|選用 bash 的順序與退路、啟動方式與環境、適用位置、權限判定的解讀方式與 `[[ … ]]`、使用者的別名與函式【來源: https://code.claude.com/docs/en/tools-reference ；CC 2.1.357 實測】|未實作（使用 `sh`，Debian／Ubuntu 為 dash）|D-225（第一批，前置 D-219）；第二批 SA-362|REQ-320-bash-tool-shell.md|
+|多模型來源（第 1 期）|`provider/model` 選用自訂 OpenAI 相容端點（OpenAI API key、閘道、本機模型）；供應商只能由使用者層、`--settings`、managed 定義；金鑰不跨供應商【來源: 使用者 2026-12-24 指示；參考 https://opencode.ai/docs/providers/ ；CC 無對應功能】|未實作（只有 moda，Anthropic Messages 協定）|SA-365（1a、1b、2 批；ChatGPT 訂閱見 REQ-324）|REQ-323-multi-provider.md|
+|ChatGPT 訂閱登入|內建供應商 `chatgpt`：OpenAI 官方的動態註冊登入、token 更新與撤銷、模型清單、Responses 協定的差異與額度錯誤【來源: https://developers.openai.com/siwc/token-sharing-open-source ；CC 無對應功能】|未實作|SA-366（前置 REQ-323 第 2 批）|REQ-324-chatgpt-subscription.md|
+|內建供應商型錄|選擇供應商、輸入 API key 就能使用；型錄隨執行檔附帶、不連外；輸入金鑰前顯示主機，未查證者標示並排在最後；金鑰綁定登入時的主機【來源: 使用者 2026-12-24 指示；https://models.dev （MIT）；CC 無對應功能】|未實作|SA-369（前置 REQ-323 1b）|REQ-325-provider-catalog.md|
+|自訂供應商的 Anthropic Messages 協定|供應商層或模型層指定協定；認證標頭、thinking 形式、effort、快取與分頁清單【來源: https://platform.claude.com/docs/en/api/overview.md ；CC 無對應功能】|未實作|SA-370（前置 REQ-323 第 2 批）|REQ-326-anthropic-messages-providers.md|
+|企業網路設定（代理、自訂 CA、mTLS）|`NODE_EXTRA_CA_CERTS`、`CLAUDE_CODE_CERT_STORE`、`CLAUDE_CODE_CLIENT_CERT`／`KEY`、代理變數的優先順序與格式錯誤、`/status` 診斷【來源: https://code.claude.com/docs/en/network-config ；CC 2.1.357 實測】|部分（系統憑證庫、`HTTPS_PROXY`）；不讀 `NODE_EXTRA_CA_CERTS`、不支援 mTLS、代理網址錯誤時改為直接連線|待 PM 登錄|REQ-327-network-config.md|
 
 ## Changelog 比對紀錄
 
@@ -605,5 +618,12 @@
 - 官方文件巡檢 2026-12-23 `worktree.bgIsolation`：不適用（已涵蓋）：REQ-084 FR-084-08
 - 官方文件巡檢 2026-12-23 第二輪（commands、cli-reference、interactive-mode、memory、mcp、sub-agents、skills、checkpointing、headless、sessions 的命令、旗標、欄位或章節標題比對 REQ 全文；未逐句比對；cc-changelog UPTODATE v2.1.357）：指示檔 `@路徑` 匯入、`!` shell 模式、MCP `instructions` 與 prompt 命令：已建 REQ-312～REQ-314
 - 官方文件巡檢 2026-12-23 子代理 `memory` 等定義欄位：不適用（已涵蓋）：REQ-035
-- 官方文件巡檢 2026-12-23 圖片與 PDF 輸入（貼上、`@` 引用、Read 圖片）：確認為缺口，尚未建 REQ；須先確認 moda 模型端點是否接受圖片，留待下一輪
-- 官方文件巡檢 2026-12-23 `keybindings` 動作、`statusline` 輸入欄位：REQ-078、REQ-076 沒有逐項列出，留待下一輪判定
+- 官方文件巡檢 2026-12-23 圖片與 PDF 輸入（貼上、`@` 引用、Read 圖片）：已建 REQ-321（moda 端點圖片能力列 OQ-1 待 PM 裁決判定方式與預設）
+- 官方文件巡檢 2026-12-23 `keybindings` 動作、`statusline` 輸入欄位：REQ-078、REQ-076 沒有逐項列出，留待下一輪判定（2026-12-24 已判定，見下）
+- 官方文件巡檢 2026-12-24（cc-changelog UPTODATE v2.1.357）`keybindings`：150 個動作逐項比對，並以 PTY 實測；綁定沒有接上輸入，已修訂 REQ-078（FR-078-09～13）
+- 官方文件巡檢 2026-12-24 `statusline`：欄位逐項比對並實測；`context_window` 累加與欄位缺漏，已修訂 REQ-076（FR-076-08～10）
+- 官方文件巡檢 2026-12-24 `network-config`：已建 REQ-327
+- 官方文件巡檢 2026-12-24 `server-managed-settings`：不適用：由 claude.ai 組織後台下發
+- 官方文件巡檢 2026-12-24 `plugins/cli-hints`：不適用：只適用 Anthropic 官方 marketplace 的外掛
+- 官方文件巡檢 2026-12-24 `corporate-launcher`（`CLAUDE_CODE_PROCESS_WRAPPER`）、`plugins/relevance`、`plugin-evals`：只讀了開頭，尚未判定，留待下一輪
+- 官方文件巡檢 2026-12-24 其餘未對到 REQ 的頁面：只以頁名比對，未逐頁閱讀；清單見 `sa-tmp/patrol-1224/pages-unreferenced.txt`

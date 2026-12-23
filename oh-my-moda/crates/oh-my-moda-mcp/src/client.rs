@@ -72,6 +72,11 @@ impl McpClient {
         &self.initialize_result
     }
 
+    /// How to use the server, from its `initialize` result. Untrusted text.
+    pub fn instructions(&self) -> Option<&str> {
+        self.initialize_result["instructions"].as_str()
+    }
+
     /// Whether the server process has exited.
     pub fn is_closed(&self) -> bool {
         self.conn.is_closed()

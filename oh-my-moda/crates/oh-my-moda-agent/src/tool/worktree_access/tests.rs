@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 use std::process::Command as StdCommand;
 use tempfile;
 
@@ -19,26 +20,6 @@ impl Drop for DirGuard {
     fn drop(&mut self) {
         let _ = env::set_current_dir(&self.prev);
     }
-}
-
-fn init_git_repo(repo: &tempfile::TempDir) {
-    let run = |args: &[&str]| {
-        StdCommand::new("git")
-            .arg("-C")
-            .arg(repo.path())
-            .args(args)
-            .status()
-            .unwrap()
-    };
-    assert!(run(&["init", "-b", "main"]).success());
-    let _ = run(&["config", "user.email", "t@t"]);
-    let _ = run(&["config", "user.name", "t"]);
-}
-
-#[test]
-fn test_lexical_normalize() {
-    let p = Path::new("/a/b/../c");
-    assert_eq!(lexical_normalize(p), Path::new("/a/c"));
 }
 
 #[test]
@@ -179,18 +160,25 @@ fn test_read_outside_not_denied() {
     }
 }
 
-/// 寫入 state 檔後，current_worktree_root 應優先回傳 state 記錄的 worktree 根。
+/// D-235：會話進入的 worktree 只在目前目錄不屬於 linked worktree 時採用，而且必須是登記的 worktree。
+/// 沒有綁定會話，因此只存在行程內，不寫檔。
 #[test]
-fn test_write_state_then_current_worktree_root() {
+fn test_session_state_applies_only_outside_linked_worktrees() {
     let _lock = crate::tool::test_cwd::lock();
-    let repo = tempfile::tempdir().unwrap();
-    init_git_repo(&repo);
-
-    let _guard = DirGuard::enter(repo.path());
-    let wt = repo.path().join("worktree-a");
-    let original = repo.path().join("original");
-    fs::create_dir_all(&original).unwrap();
-
-    write_state(&wt, &original).unwrap();
-    assert_eq!(current_worktree_root(), Some(wt.clone()));
+    let (_tmp, repo, wt_a, wt_b, outside) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&repo);
+    assert_eq!(state::enter(&wt_a, &repo, state::Entry::Created), None);
+    assert_eq!(current_worktree_root(), Some(wt_a.clone()));
+    assert!(!is_path_allowed(&wt_b.join("x"), &Settings::default(), true));
+    {
+        let _guard = DirGuard::enter(&wt_b);
+        assert_eq!(current_worktree_root(), Some(wt_b.clone()));
+    }
+    {
+        let _guard = DirGuard::enter(outside.parent().unwrap());
+        assert_eq!(current_worktree_root(), None, "不同的庫");
+    }
+    fs::remove_dir_all(&wt_a).unwrap();
+    assert_eq!(current_worktree_root(), None, "worktree 已不存在");
+    state::clear();
 }

@@ -9,6 +9,7 @@
 #   a `--max-tokens 50 -p`：exit 0、body.max_tokens=50；b `--max-tokens -5 -p`（空白分隔）：逐字 invalid、非 0、不得為 clap `unexpected argument`；
 #   c `--max-tokens=-5`／`0`／`abc`：逐字 invalid、非 0、stub 收到 0 個請求。
 # 輸出：每條 AC 印 PASS／FAIL／INFO；exit＝有 FAIL 則 1。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/blocker_backport.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/backport_branch_guard.py py/blocker_backport.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -152,6 +152,16 @@ expect deny "自建 backport 分支（worktree add -b）" $GH "$(bj "git worktre
 expect deny "自建 backport 分支（checkout -b）" $GH "$(bj 'git checkout -b ZT-1-backport-v1.2.3' "$W")"
 expect allow "backport-register.sh 建 backport 分支（腳本例外）" $GH "$(bj "bash $R/scripts/backport-register.sh ZT-1 1.2.3" "$W")"
 expect allow "列出 backport 分支（branch --list）" $GH "$(bj "git branch --list '*-backport-v1*'" "$W")"
+expect deny "自建 backport 分支（-C 加 worktree add -B、同段另有 --detach）" $GH "$(bj "git worktree add --detach $R-wt/y main && git -C $R worktree add -B ZT-1-backport-v1.2.3 $R-wt/x main" "$W")"
+expect deny "自建 backport 分支（worktree add 只給路徑，以目錄名建分支）" $GH "$(bj "git worktree add $R-wt/ZT-1-backport-v1.2.3" "$W")"
+expect deny "自建 backport 分支（switch -c、branch 建立）" $GH "$(bj 'git switch -c ZT-1-backport-v1.2.3 || git branch ZT-2-backport-v1.2.3 main' "$W")"
+expect allow "誤擋（BACKPORT-pump-task-pr）：--detach worktree＋merge backport 分支" $GH "$(bj "git -C $R worktree add --detach $R-wt/stack ZT-0 && git -C $R-wt/stack merge --no-edit ZT-1-backport-v1.2.3" "$W")"
+expect allow "--detach worktree 指向 backport 分支、刪 backport 分支" $GH "$(bj "git worktree add --detach $R-wt/v ZT-1-backport-v1.2.3; git branch -D ZT-1-backport-v1.2.3" "$W")"
+expect deny "自建 backport 分支（分支名經變數，PR #610 review）" $GH "$(bj 'BR=ZT-1-backport-v1.2.3; git worktree add -b "$BR" /w/x main' "$W")"
+why "分支名經變數" "backport 分支只由"
+expect deny "自建 backport 分支（合併短旗標 -fb／-qc）" $GH "$(bj 'git worktree add -fb ZT-1-backport-v1.2.3 /w/x main || git switch -qc ZT-2-backport-v1.2.3' "$W")"
+why "合併短旗標" "backport 分支只由"
+expect allow "變數指向 backport 分支：--detach worktree＋merge" $GH "$(bj "BR=ZT-1-backport-v1.2.3; git worktree add --detach $R-wt/v main && git -C $R-wt/v merge \"\$BR\"" "$W")"
 expect deny "設定 OMMD_PUSH_OK（含 git）" $GH "$(bj 'OMMD_PUSH_OK=1 git -C /tmp status' "$W")"
 expect deny "設定 OMMD_PUSH_OK 後執行腳本（指令不含 git 字樣）" $GH "$(bj 'OMMD_PUSH_OK=1 bash scripts/x.sh' "$W")"
 expect deny "export OMMD_RELEASE_TAG（不含 git 字樣）" $GH "$(bj 'export OMMD_RELEASE_TAG=1' "$W")"
@@ -456,6 +466,22 @@ expect allow "wait 階段（已開 task PR，無備份）→ 放行關 tab（同
 rm -rf "$R/handoff/backup" "$R/handoff/ZT-903-"*.md; g worktree remove --force "$W6"; set_tabs "${DEFTABS[@]}"
 W7=$R-wt/ZT-904-swe-7; g worktree add -q -b ZT-904-swe-7 "$W7" main; printf '# 派工\n**Task ID:** ZT-904\n\n## Reply\n結論：功能已在 main，無變更，請 Lead 裁決。\n' > "$R/handoff/ZT-904-swe-7.md"; set_tabs "${DEFTABS[@]}" wD:t7=swe-7
 expect allow "decide 階段（swe 回報無變更、0 commit、無改動）→ 放行關 tab 釋放名額（2026-12-14）" $HP "$(bj 'herdr tab close wD:t7')" $ME; rm -f "$R/handoff/ZT-904-"*.md; g worktree remove --force "$W7"; set_tabs "${DEFTABS[@]}"
+W10=$R-wt/ZT-905-backport-v0.9.0; g worktree add -q -b ZT-905-backport-v0.9.0 "$W10" main; echo b > "$W10/b.txt"; git -C "$W10" add b.txt; git -C "$W10" commit -qm "ZT-905: bp"; printf '# 派工\n**Task ID:** ZT-905-backport-v0.9.0\n\n## Reply\n' > "$R/handoff/ZT-905-backport-v0.9.0-swe-10.md"; touch -d '-2 hours' "$R/handoff/ZT-905-backport-v0.9.0-swe-10.md"; set_tabs "${DEFTABS[@]}" wD:t10=swe-10
+expect deny "seal 階段（backport 有 commit、未封存）、沒有備份 → 擋（2026-12-22 PR-606）" $HP "$(bj 'herdr tab close wD:t10')" $ME; why "seal 理由引 \$fact（--seal）" "--seal ZT-905-backport-v0.9.0"; if reason | grep -qF merge-platform; then fail "seal 理由不得要求交合併單"; else pass "seal 理由不提合併單"; fi
+mkdir -p "$R/handoff/backup/ZT-905-backport-v0.9.0"; git -C "$W10" diff main > "$R/handoff/backup/ZT-905-backport-v0.9.0/bp.diff"; touch -d '+1 minute' "$R/handoff/backup/ZT-905-backport-v0.9.0/bp.diff"
+expect allow "seal 階段：備份比工作樹新 → 放行關 tab" $HP "$(bj 'herdr tab close wD:t10')" $ME; rm -rf "$R/handoff/backup" "$R/handoff/ZT-905-"*.md; g worktree remove --force "$W10"; set_tabs "${DEFTABS[@]}"
+# PR-664 review：出版準備分支 prep/*（task_pr.py 拒絕）→ swe_facts prep；備份比照 seal 放行；完工出口＝無未提交改動且派工單 Reply 晚於最後 commit → wait 放行
+W11=$R-wt/ZT-906-v0.9.0-prep; g worktree add -q -b prep/ZT-906-v0.9.0 "$W11" main; echo p > "$W11/p.txt"; git -C "$W11" add p.txt; git -C "$W11" commit -qm "ZT-906: prep"; printf '# 派工\n**Task ID:** ZT-906\n**分支：** prep/ZT-906-v0.9.0\n\n## Reply\n' > "$R/handoff/ZT-906-swe-11.md"; touch -d '-2 hours' "$R/handoff/ZT-906-swe-11.md"; set_tabs "${DEFTABS[@]}" wD:t11=swe-11
+expect deny "prep 階段（出版準備分支有 commit、Reply 未寫）、沒有備份 → 擋" $HP "$(bj 'herdr tab close wD:t11')" $ME; why "prep 理由為出版準備分支專用訊息" "出版準備分支尚未完工（階段 prep）"; if reason | grep -qF merge-platform; then fail "prep 理由不得要求交合併單"; else pass "prep 理由不提合併單"; fi
+mkdir -p "$R/handoff/backup/ZT-906"; git -C "$W11" diff main > "$R/handoff/backup/ZT-906/prep.diff"; touch -d '+1 minute' "$R/handoff/backup/ZT-906/prep.diff"
+expect allow "prep 階段：備份比工作樹新 → 放行關 tab（同 seal）" $HP "$(bj 'herdr tab close wD:t11')" $ME; rm -rf "$R/handoff/backup"
+printf '完成：commit p，驗收 ok\n' >> "$R/handoff/ZT-906-swe-11.md"; touch -d '-2 hours' "$R/handoff/ZT-906-swe-11.md"
+expect deny "prep 階段：Reply 早於最後 commit → 仍擋" $HP "$(bj 'herdr tab close wD:t11')" $ME
+touch -d '+1 minute' "$R/handoff/ZT-906-swe-11.md"
+expect allow "prep 完工出口：無未提交改動、Reply 晚於最後 commit → wait 放行關 tab" $HP "$(bj 'herdr tab close wD:t11')" $ME; rm -f "$R/handoff/ZT-906-"*.md; g worktree remove --force "$W11"; g branch -D -q prep/ZT-906-v0.9.0; set_tabs "${DEFTABS[@]}"
+# PR-664 review 第 2 輪：prep/* 0 個自有 commit、工作樹乾淨、Reply 已寫（收單／請裁決）→ 仍 prep 擋（不得當完工關 tab）
+W12=$R-wt/ZT-907-v0.9.0-prep; g worktree add -q -b prep/ZT-907-v0.9.0 "$W12" main; printf '# 派工\n**Task ID:** ZT-907\n**分支：** prep/ZT-907-v0.9.0\n\n## Reply\n收單；請派工者裁決\n' > "$R/handoff/ZT-907-swe-12.md"; touch -d '+1 minute' "$R/handoff/ZT-907-swe-12.md"; set_tabs "${DEFTABS[@]}" wD:t12=swe-12
+expect deny "prep 0 個自有 commit、Reply 已寫 → 仍擋（不判完工）" $HP "$(bj 'herdr tab close wD:t12')" $ME; why "prep 0 commit 理由寫尚無自有 commit" "尚無自有 commit"; rm -f "$R/handoff/ZT-907-"*.md; g worktree remove --force "$W12"; g branch -D -q prep/ZT-907-v0.9.0; set_tabs "${DEFTABS[@]}"
 expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
 set_tabs "${DEFTABS[@]}" wD:t8=swe-8
 expect allow "關閉 swe tab：unknown（swe-8 無交接單）" $HP "$(bj 'herdr tab close "wD:t8"')" $ME
@@ -561,6 +587,8 @@ expect deny "放錯層 oh-my-moda/docs/coordination/" $PT "$(wj Write "$R/oh-my-
 expect deny "根目錄 docs/requirements/" $PT "$(wj Write "$R/docs/requirements/backlog.md")"
 expect deny "oh-my-moda/main.rs" $PT "$(wj Write "$R/oh-my-moda/main.rs")"
 expect deny "NotebookEdit notebook_path 放錯層" $PT "$(nbj "$R/oh-my-moda/handoff/n.ipynb")"
+expect deny "D-183 ommd Write 只送 path（放錯層）" $PT "$(jq -cn --arg p "$R/oh-my-moda/handoff/x.md" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Write",tool_input:{path:$p,content:"x"},cwd:"/tmp"}')"
+expect deny "D-183 ommd Edit 只送 path（放錯層）" $PT "$(jq -cn --arg p "$R/oh-my-moda/handoff/x.md" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Edit",tool_input:{path:$p,old_string:"a",new_string:"b"},cwd:"/tmp"}')"
 expect allow "正確位置 handoff/" $PT "$(wj Write "$R/handoff/ZT-903-lead.md")"
 expect allow "正確位置 oh-my-moda/docs/requirements/backlog.md（Edit 工具＝允許的改法）" $PT "$(wj Edit "$R/oh-my-moda/docs/requirements/backlog.md")"
 expect deny "Bash 重導向到放錯層" $PT "$(bj "echo x > $R/oh-my-moda/handoff/a.md")"
@@ -881,7 +909,7 @@ chk "Q8 path-typo 紀錄經 hook_log（類別 path-typo/typo-path、KEY 值遮�
 # git pre-commit：暫存的 oh-my-moda/tests/acceptance/*.sh 跑 shellcheck -S error（2026-12-17：qa 主 tree 直接 commit 的 SA-083.sh 讓 main 的 CI lint 紅了約 1.5 小時）
 sec "git pre-commit 驗收腳本"
 PC=$T/pc; GHK=$T/gh/scripts; mkdir -p "$GHK/git-hooks" "$GHK/py" "$PC/oh-my-moda/tests/acceptance" "$PC/scripts"
-cp "$SRC/scripts/git-hooks/pre-commit" "$GHK/git-hooks/"; cp "$SRC/scripts/py/staged_shellcheck.py" "$GHK/py/"
+cp "$SRC/scripts/git-hooks/pre-commit" "$GHK/git-hooks/"; cp "$SRC/scripts/py/staged_shellcheck.py" "$SRC/scripts/py/push_policy.py" "$SRC/scripts/py/pr_policy.py" "$GHK/py/"
 git -C "$PC" init -q -b main; ln -s "$GHK/git-hooks/pre-commit" "$PC/.git/hooks/pre-commit"   # 與 install.sh 相同：符號連結（hook 以 readlink -f 找 py/）
 BADSH='#!/usr/bin/env bash
 echo "用法 `init <name>` 退碼 2"'
@@ -901,6 +929,13 @@ if command -v shellcheck >/dev/null; then
 else
   echo "  SKIP 找不到 shellcheck（PC1～PC4 未執行）"
 fi
+# 推 main 的敏感路徑（2026-12-23 PUSH-POLICY-acceptance-name）：main 上 commit 先跑 push_policy --staged
+git -C "$PC" reset -q; git -C "$PC" checkout -q -- . 2>/dev/null; git -C "$PC" clean -qfd
+git -C "$PC" commit -q --allow-empty -m base5 && git -C "$PC" update-ref refs/remotes/origin/main HEAD
+echo x > "$PC/scripts/SA-5-tokens.txt"
+chk "PC5 main 上 commit 憑證相關檔名（scripts/）→ 拒絕並列 PUSHPOLICY DENY" eval '! pc deny5 && grep -q "PUSHPOLICY DENY" "$T/pc.out"'
+git -C "$PC" reset -q; rm "$PC/scripts/SA-5-tokens.txt"; printf '#!/usr/bin/env bash\necho "ok $1"\n' > "$PC/oh-my-moda/tests/acceptance/SA-5-tokens.sh"
+chk "PC6 驗收腳本檔名含 tokens → 允許" pc ok6
 
 # ════════════════════════════════════════════════════════════════════════
 sec 安全與工具

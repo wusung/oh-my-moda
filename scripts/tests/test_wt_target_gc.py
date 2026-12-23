@@ -236,6 +236,44 @@ class WtTargetGc(unittest.TestCase):
             for k, v in old.items():
                 os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
 
+    def git_tag_fail(self):
+        """PATH 前置的 git 包裝：show-ref 查 refs/tags/* 一律 exit 128（模擬 tag 查詢失敗），其餘轉給真 git。"""
+        real = subprocess.run(["sh", "-c", "command -v git"], capture_output=True, text=True, check=True).stdout.strip()
+        (self.bin / "git").write_text(f'#!/bin/sh\ncase "$*" in *show-ref*refs/tags/*) exit 128 ;; esac\nexec {real} "$@"\n')
+        (self.bin / "git").chmod(0o755)
+
+    def test_released_backport(self):
+        """GC-backport-target（2026-12-23）：*-backport-vX.Y.Z 在正式版 tag vX.Y.Z 存在時走一般規則；只有 rc tag、tag 查詢失敗 → 維持保護。"""
+        rel, busy, rc_only, plain = (self.wt(n) for n in ("SA-1-backport-v1.0.0", "SA-2-backport-v1.0.0", "SA-3-backport-v2.0.0",
+                                                         "SA-4-backport-v3.0.0"))
+        self.g("tag", "v1.0.0")
+        self.g("tag", "v2.0.0-rc.1")
+        self.panes([str(busy / "oh-my-moda")])
+        for pct, mode in (("101", "normal"), ("0", "pressure")):
+            rc, out = self.run_gc(pct=pct)
+            self.assertEqual(rc, 0, out)
+            self.assertEqual(self.classes(out), {"SA-1-backport-v1.0.0": "TARGET", "SA-2-backport-v1.0.0": "KEEP"}, (mode, out))
+            self.assertIn("正式版 v1.0.0 已出", next(x for x in out if "SA-1-backport" in x), mode)
+        rc, out = self.run_gc(ahead=1 * H)
+        self.assertEqual(self.classes(out)["SA-1-backport-v1.0.0"], "KEEP", "閒置門檻照舊")
+        self.prs([("SA-1-backport-v1.0.0", "OPEN")])
+        rc, out = self.run_gc()
+        self.assertEqual(self.classes(out)["SA-1-backport-v1.0.0"], "KEEP", "normal 模式 OPEN PR 照舊 KEEP")
+        self.prs([])
+        self.git_tag_fail()
+        rc, out = self.run_gc("--apply", pct="0")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.classes(out), {}, "tag 查詢失敗 → 維持保護（不列）")
+        self.assertTrue(all(self.has_target(w) for w in (rel, busy, rc_only, plain)), "tag 查詢失敗不刪")
+        (self.bin / "git").unlink()
+        rc, out = self.run_gc("--apply", pct="0")
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(out[-1].startswith("WT-TARGET-GC DONE removed=1 skipped=0 "), out)
+        self.assertFalse(self.has_target(rel))
+        self.assertTrue((rel / "f").exists() and (rel / "SA-1-backport-v1.0.0").exists(), "原始碼保留")
+        self.assertEqual(self.g("rev-parse", "--abbrev-ref", "HEAD", cwd=rel), "SA-1-backport-v1.0.0", "worktree／分支保留")
+        self.assertTrue(all(self.has_target(w) for w in (busy, rc_only, plain)), "使用中／只有 rc tag／無 tag 不刪")
+
     def test_target_mtime_depth2(self):
         sys.path.append(str(SCRIPT.parent))
         import wt_target_gc as T

@@ -9,12 +9,13 @@
 use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpListener;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::process::CommandExt;
+use std::os::fd::AsRawFd;
 use std::path::PathBuf;
-use std::process::{Child, Command, ExitStatus};
+use std::process::{Command, ExitStatus};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
+#[path = "common/pty.rs"]
+mod pty;
 
 const FAKE_KEY: &str = "sk-fake-sa064-0123456789";
 const PROMPT_END: &str = "Ctrl-C 取消）：";
@@ -27,8 +28,8 @@ const EXIT_LIMIT: Duration = Duration::from_secs(2);
 struct LoginPty {
     master: File,
     /// 父行程保留 slave，子行程結束後仍可檢查 termios。
-    slave: OwnedFd,
-    child: Child,
+    slave: File,
+    child: pty::PtyChild,
     home: TempDir,
     stub: TcpListener,
     out: Vec<u8>,
@@ -45,27 +46,16 @@ impl LoginPty {
         stub.set_nonblocking(true).expect("nonblocking stub");
         let port = stub.local_addr().expect("stub addr").port();
 
-        let (master, slave) = open_pty();
+        let (master, slave) = pty::open(None);
+        pty::set_nonblocking(&master);
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
         cmd.args(["auth", "login", "--provider", "moda"])
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", home.path())
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
-            .current_dir(home.path())
-            .stdin(slave.try_clone().expect("dup slave"))
-            .stdout(slave.try_clone().expect("dup slave"))
-            .stderr(slave.try_clone().expect("dup slave"));
-        // SAFETY: setsid／ioctl 皆為 async-signal-safe；讓 PTY 成為子行程的控制終端。
-        unsafe {
-            cmd.pre_exec(|| {
-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        let child = cmd.spawn().expect("spawn ommd auth login");
+            .current_dir(home.path());
+        let child = pty::spawn(cmd, &slave);
         let mut pty = LoginPty {
             master,
             slave,
@@ -148,37 +138,6 @@ impl LoginPty {
         assert!(self.echo_on(), "取消後回顯未還原");
         assert!(!self.credential_file().exists(), "取消後不得有憑證檔");
         self.assert_no_request();
-    }
-}
-
-impl Drop for LoginPty {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-fn open_pty() -> (File, OwnedFd) {
-    // SAFETY: 標準 POSIX PTY 開啟流程；fd 立即交由 File／OwnedFd 擁有。
-    // O_CLOEXEC：並行測試的子行程不得繼承別人的 PTY。
-    unsafe {
-        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
-        assert!(master >= 0, "posix_openpt failed");
-        libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-        let master = File::from_raw_fd(master);
-        let fd = master.as_raw_fd();
-        assert_eq!(libc::grantpt(fd), 0, "grantpt failed");
-        assert_eq!(libc::unlockpt(fd), 0, "unlockpt failed");
-        let mut name = [0 as libc::c_char; 128];
-        assert_eq!(libc::ptsname_r(fd, name.as_mut_ptr(), name.len()), 0);
-        let slave = libc::open(
-            name.as_ptr(),
-            libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC,
-        );
-        assert!(slave >= 0, "open pty slave failed");
-        let flags = libc::fcntl(fd, libc::F_GETFL);
-        libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
-        (master, OwnedFd::from_raw_fd(slave))
     }
 }
 

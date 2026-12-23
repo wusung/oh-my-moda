@@ -3,6 +3,7 @@
 # rc.11 重驗：#2／#4／#6 改 stub＋PTY。v0.9.0-rc.2 重驗（handoff/RC2-v0.9.0-accept-qa.md 項目 1）：AC-203-01～09 全部黑箱化——
 #   127.0.0.1 stub（隨機假金鑰；依請求序號回 tool_use／text；記錄請求工具清單與 tool_result）＋PTY 驅動（160x40、回 CPR）；
 #   每情境獨立假 HOME（$ROOT/<情境>/home）、cwd 為 git repo；ommd 一律 timeout 包住、輸出上限 1MB。cargo 條件（#8／#9）以 CI 證據記在驗收檔。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; shift 2 2>/dev/null; WANT=" ${*:-1 2 3 4 5 6 7 8 9} "; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -139,6 +140,8 @@ newcase() { [ -n "$SP" ] && kill $SP 2>/dev/null; C="$ROOT/$1"; mkdir -p "$C/hom
   timeout 400 python3 -I "$ROOT/tools/stub.py" "$C/port" "$C/scen.json" "$C/stub.log" & SP=$!
   for _ in $(seq 1 20); do [ -s "$C/port" ] && break; sleep 0.2; done
   export HOME="$C/home" OMMD_BASE_URL="http://127.0.0.1:$(cat "$C/port")" OMMD_API_KEY="$KEY"; }
+# 模式列：D-216（FR-315-10）之前以「esc to interrupt N agents」結尾，之後閒置時只到「(shift+tab to cycle)」
+MODE_ROW='[⏸⏵]+[^<⏸⏵]*(\(shift\+tab to cycle\)( esc to interrupt [0-9]+ agents)?|esc to interrupt[^)]*\)?)'
 # pty <steps JSON> [ommd 參數…]：cwd=$C/proj 跑互動 ommd（timeout 45），畫面存 $C/screen.txt
 pty() { local st=$1; shift; (cd "$C/proj" && STEPS="$st" timeout 60 python3 -I "$ROOT/tools/pty.py" 45 "$BIN" "$@" | head -c 1000000 > "$C/screen.txt"); }
 # trn <n>：第 n 次請求（n＝assistant 數）帶回的 tool_result 文字
@@ -189,7 +192,7 @@ pty "[$START,{\"mark\":\"P1\"},{\"send\":\"/plan\"},{\"sleep\":0.4},{\"send\":\"
  {\"sleep\":1},{\"mark\":\"P2\"},{\"send\":\"/plan\"},{\"sleep\":0.4},{\"send\":\"\r\"},{\"sleep\":2.5},{\"send\":\"probe two\"},{\"sleep\":0.4},{\"send\":\"\r\"},{\"yn\":\"n\",\"until\":\"STUB-DONE-2\",\"t\":20},$QUIT]"
 R1=$(sed -n '/<<MARK P1>>/,/<<MARK P2>>/p' "$C/screen.txt"); R2=$(sed -n '/<<MARK P2>>/,/<<MARK END>>/p' "$C/screen.txt")
 M1=$(grep -m1 -io '[A-Za-z]* plan mode[^.]*\.' <<<"$R1"); M2=$(grep -m1 -io '[A-Za-z]* plan mode[^.]*\.[^.]*\.' <<<"$R2")
-S1=$(grep -o '[⏸⏵][^<]*esc to interrupt[^)]*)\?' <<<"$R1" | tail -1); S2=$(grep -o '[⏸⏵][^<]*esc to interrupt[^)]*)\?' <<<"$R2" | tail -1)
+S1=$(grep -oE "$MODE_ROW" <<<"$R1" | tail -1); S2=$(grep -oE "$MODE_ROW" <<<"$R2" | tail -1)
 T1=$(grep -m1 -o 'Permission required for: .*' <<<"$R1" | cut -c1-150); T2=$(grep -m1 -o 'Permission required for: .*' <<<"$R2" | cut -c1-150)
 echo "  第1次 /plan：回應「$M1」；狀態行「$S1」；寫入提示「$T1」"; echo "  第2次 /plan：回應「$M2」；狀態行「$S2」；寫入提示「$T2」"
 if grep -qi 'enabled plan mode' <<<"$M1" && grep -q 'plan mode on' <<<"$S1"; then ok 2b "/plan 進入 plan mode、狀態行「$S1」"; else ng 2b "/plan 進入後回應／狀態行不符"; fi
@@ -215,7 +218,7 @@ pty "[$START,$SEND_MSG,$MENU,$DOWN,{\"send\":\"\r\"},{\"sleep\":1},{\"mark\":\"A
 PRE=$(sed -n '1,/<<MARK MENU>>/p' "$C/screen.txt"); POST=$(sed -n '/<<MARK MENU>>/,$p' "$C/screen.txt")
 SHOW=$(grep -c "$MARK" <<<"$PRE"); OPTS=$(grep -o '[0-9]\. \(accept-auto\|accept-manual\|keep-planning\)' <<<"$PRE" | sort -u | paste -sd,)
 YN0=$(grep -c '\[y/n\]' <<<"$PRE"); AP=$(grep -m1 -o 'Plan approved.*mode\.' <<<"$POST"); T=$(grep -m1 -o 'Permission required for: .*' <<<"$POST" | cut -c1-150)
-TR0=$(trn 1); SL=$(grep -o '[⏸⏵][^<]*esc to interrupt[^)]*)\?' <<<"$POST" | tail -1)
+TR0=$(trn 1); SL=$(grep -oE "$MODE_ROW" <<<"$POST" | tail -1)
 echo "  選單前 plan 全文標記出現 $SHOW 次；選項：$OPTS；選單前 y/n 提示 $YN0 次；選後：「$AP」；狀態行「$SL」；後續寫入提示「$T」"
 echo "  ExitPlanMode tool_result：$(jq -c '{status,permission_mode,plan_file}' <<<"$TR0" 2>/dev/null)"
 [ "$SHOW" -ge 1 ] && [ "$OPTS" = "1. accept-auto,2. accept-manual,3. keep-planning" ] && [ "$YN0" = 0 ] && ok 3a "審批畫面：plan 全文＋accept-auto／accept-manual／keep-planning（方向鍵＋Enter），ExitPlanMode 前無 y/n" || ng 3a "審批畫面不符（全文 $SHOW、選項 $OPTS、y/n $YN0）"
@@ -238,7 +241,7 @@ STEPS_OK="[$START,$SEND_MSG,$MENU,{\"send\":\"\r\"},{\"wait\":\"STUB-DONE\",\"t\
 plancheck() { PF=$(grep -rl "$MARK" "$1" 2>/dev/null | head -1); PMODE=$( [ -n "$PF" ] && stat -c %a "$PF"); DMODE=$(stat -c %a "$1" 2>/dev/null)
   PRESULT=$(trn 1 | jq -r '.status // .error // empty' 2>/dev/null | head -1); }
 newcase p4-default '{"permissions":{"mode":"plan"}}' "$(exit_scen)"; pty "$STEPS_OK"
-plancheck "$HOME/.moda/plans"; echo "  預設：status=$PRESULT；plan 檔=${PF:-無}（檔 $PMODE、目錄 $DMODE）；啟動狀態行「$(grep -m1 -o '[⏸⏵][^<]*esc to interrupt[^)]*)\?' "$C/screen.txt")」"
+plancheck "$HOME/.moda/plans"; echo "  預設：status=$PRESULT；plan 檔=${PF:-無}（檔 $PMODE、目錄 $DMODE）；啟動狀態行「$(grep -m1 -oE "$MODE_ROW" "$C/screen.txt")」"
 if [ "$PRESULT" = plan_approved ] && [ -n "$PF" ] && [ "$PMODE" = 600 ] && [ "$DMODE" = 700 ] && cmp -s "$PF" <(printf %s "$PLAN_TXT"); then
   ok 4b "Enter 核准（accept-auto）→ ~/.moda/plans/$(basename "$PF")、0600（目錄 0700）、內容＝plan 原文"
 else ng 4b "未設 plansDirectory：status=$PRESULT、檔=${PF:-無}、權限=$PMODE"; fi
@@ -290,7 +293,7 @@ if [ "$RC" = 0 ] && [ "$UA" = 0 ] && [ -z "$GS" ] && grep -q 'PLAN-TEXT-SA203' "
 else ng 6b "settings mode=plan -p：rc=$RC、git=[$GS]"; fi
 # 6c 互動 --permission-mode plan 被接受且生效（狀態行＋寫入判 Plan mode）
 newcase p6-tty '{}' "$WRITE_SCEN"; pty "[$START,$SEND_MSG,{\"yn\":\"n\",\"until\":\"STUB-DONE\",\"t\":20},$QUIT]" --permission-mode plan
-T=$(perm 1); SL=$(grep -m1 -o '[⏸⏵][^<]*esc to interrupt[^)]*)\?' "$C/screen.txt")
+T=$(perm 1); SL=$(grep -m1 -oE "$MODE_ROW" "$C/screen.txt")
 if grep -q 'Plan mode' <<<"$T" && grep -q 'plan mode on' <<<"$SL"; then ok 6c "互動 --permission-mode plan：狀態行「$SL」、寫入判 Plan mode"; else ng 6c "互動 --permission-mode plan：狀態行「$SL」、提示「$T」"; fi
 }
 

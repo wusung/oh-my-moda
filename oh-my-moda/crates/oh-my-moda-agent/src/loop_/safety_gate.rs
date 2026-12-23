@@ -10,7 +10,7 @@ use oh_my_moda_config::settings::Settings;
 use serde_json::Value;
 use std::path::Path;
 
-/// 對 Bash 呼叫做三段前置拒絕：denyRead 軟檢查、sandbox 寫入／網路／excludedCommands、
+/// 對 Bash 呼叫做三段前置拒絕：denyRead 軟檢查、sandbox 可用性與網路、
 /// 系統破壞指令。命中任一段回傳 `Some(ToolPermission::Deny)`，否則 `None`。
 /// 訊息不含完整命令，避免洩漏金鑰、token、憑證。（SA-305：從 permission_gate 拆出，降低該函式行數）
 pub(super) fn bash_pre_deny_checks(
@@ -34,8 +34,8 @@ pub(super) fn bash_pre_deny_checks(
             )));
         }
     }
-    // REQ-073：sandbox.enabled 時對 Bash 套用寫入／網路／excludedCommands 限制。
-    if let Some(reason) = bash_deny_reason(cmd, &settings.sandbox, cwd, home) {
+    // REQ-073：沙箱不可用而須拒絕，或命令文字含未允許的網域。檔案存取由作業系統限制。
+    if let Some(reason) = bash_deny_reason(cmd, &settings.sandbox) {
         return Some(ToolPermission::Deny(format!("permission denied by settings: {reason}")));
     }
     // REQ-248 / SA-254：系統破壞指令預設拒絕（hard boundary，FR-248-03）。

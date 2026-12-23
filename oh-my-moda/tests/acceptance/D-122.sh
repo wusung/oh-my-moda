@@ -4,6 +4,7 @@
 # 方法沿用 v0.8.0-rc.16 的重現（ommd-sandbox/20261222-205633-rc16-lostline 的 v.py）：python pty 160x40，連送 6 行，
 #   四種輸入方式 split（文字與 Enter 分開）／chunk（一次寫出）／chars（逐字）／slow（第 4 行起先等 4 秒）。
 # 判定以 stub 實際收到的使用者訊息為準（全部送達、順序不變、各只送一次），不只看畫面。約 50 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for c in python3 git tmux; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
