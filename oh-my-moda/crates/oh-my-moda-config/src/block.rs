@@ -11,8 +11,11 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
+use crate::managed_path::{is_absent, managed_settings_path};
 use crate::permission::resolve::resolve_path;
-use crate::permission::{normalize_path, path_within};
+
+mod fence;
+pub use fence::{glob_root, BlockContext, Fence};
 
 /// 兩個 block 鍵的有效狀態（any-true-wins：任一層 true 即生效，FR-172-02）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -27,18 +30,6 @@ fn load_env(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|v| !v.is_empty())
 }
 
-/// managed settings 路徑：`$OMMD_MANAGED_SETTINGS_FILE`（舊名 `OMD_MANAGED_SETTINGS_FILE`
-/// 後備），否則 `/etc/oh-my-moda/managed-settings.json`（存在時）。
-fn managed_settings_path() -> Option<PathBuf> {
-    for key in ["OMMD_MANAGED_SETTINGS_FILE", "OMD_MANAGED_SETTINGS_FILE"] {
-        if let Some(p) = load_env(key) {
-            return Some(PathBuf::from(p));
-        }
-    }
-    let p = PathBuf::from("/etc/oh-my-moda/managed-settings.json");
-    p.exists().then_some(p)
-}
-
 /// 使用者／專案層設定檔候選（layer 標籤，與 `settings::candidate_settings_paths` 對齊）。
 /// `"project"`（repo 層）的 additionalDirectories 不匯入 working directories（FR-172-05 / OQ-2）。
 fn settings_layer_paths() -> Vec<(String, PathBuf)> {
@@ -50,7 +41,7 @@ fn settings_layer_paths() -> Vec<(String, PathBuf)> {
         // 當使用者限定來源時，此模組仍以預設全部來源掃描 block 鍵（any-true-wins），
         // 不因設定來源過濾而漏掸任一層的 block 啟用。
     }
-    for f in ["ommd.json", "ommd.yaml", "ommd.yml", ".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
+    for f in ["ommd.json", "ommd.yaml", "ommd.yml", ".claude/settings.json", ".claude/settings.local.json", ".claude/settings.yaml", ".claude/settings.yml"] {
         out.push(("project".to_string(), PathBuf::from(f)));
     }
     if let Some(home) = dirs::home_dir() {
@@ -105,7 +96,8 @@ fn load_block_config() -> BlockConfig {
     let mut stopped = false;
 
     for (layer, path) in all_setting_layers() {
-        if !path.exists() {
+        // managed 檔存在但讀不到（權限不足、斷掉的連結）不得略過，交給下方 fail-closed。
+        if !path.exists() && (layer != "managed" || is_absent(&path)) {
             continue;
         }
         match permissions_block_bools(&path) {
@@ -247,20 +239,40 @@ fn settings_files(cwd: &Path, home: Option<&Path>) -> Vec<PathBuf> {
     out
 }
 
-/// 解析目標路徑為正規化的絕對路徑（展開 symlink〔含懸空連結，D-134〕與 `..`）。
-/// 無法解析，或目標與其上層目錄都不存在時回傳 `None`（caller 應 fail-closed 拒絕，FR-172-14）。
-fn resolve_target(path: &Path, cwd: &Path) -> Option<PathBuf> {
-    let present = |p: &Path| p.exists() || p.parent().is_some_and(Path::exists);
-    let resolved = resolve_path(path, cwd)?;
-    (present(&cwd.join(path)) && present(&resolved)).then_some(resolved)
+/// 呼叫要存取的目標；`None` 表示不受兩個鍵限制（或缺少參數，由工具自行回報）。
+enum Access {
+    Read(PathBuf),
+    Write(PathBuf),
 }
 
-/// 路徑是否位於任一 working directory 內（元件邊界，`/work/proj2` 不屬於 `/work/proj`）。
-fn within_working_dirs(resolved: &Path, dirs: &[PathBuf]) -> bool {
-    dirs.iter().any(|d| path_within(resolved, d))
+fn access_of(tool_name: &str, args: &Value, ctx: &BlockContext) -> Option<Access> {
+    let text = |key: &str| args.get(key).and_then(Value::as_str);
+    let path = || text("path").map(PathBuf::from);
+    match tool_name {
+        "read" | "grep" => path().map(Access::Read),
+        "glob" => text("pattern").map(|p| Access::Read(PathBuf::from(p))),
+        "memory" => ctx.memory_dir.map(|d| Access::Read(d.to_path_buf())),
+        "write" | "edit" => path().map(Access::Write),
+        // FR-172-21：`fs` 依操作歸類；`list` 省略 `path` 時為 cwd。
+        "fs" => match text("operation")? {
+            "read" => path().map(Access::Read),
+            "list" => Some(Access::Read(path().unwrap_or_else(|| PathBuf::from(".")))),
+            "write" => path().map(Access::Write),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
-/// fail-closed 拒絕訊息（無法正規化目標路徑，FR-172-14）。
+/// 拒絕訊息（FR-172-07）：單行，含設定鍵名、被拒路徑與解除方式，不含憑證。
+fn outside_deny(key: &str, verb: &str, target: &Path) -> String {
+    format!(
+        "permission denied by settings: {key} blocks {verb} of '{}' outside the working directories; add the directory to working directories (cwd or additionalDirectories) to allow",
+        target.display()
+    )
+}
+
+/// fail-closed 拒絕訊息（無法解析目標路徑，FR-172-14）。
 fn fail_closed_deny(key: &str, target: &Path) -> String {
     format!(
         "permission denied by settings: {key} cannot resolve path '{}' (fail-closed: unable to canonicalize); refusing access",
@@ -268,16 +280,19 @@ fn fail_closed_deny(key: &str, target: &Path) -> String {
     )
 }
 
+/// `blockReadsOutsideWorkingDirectories` 是否生效。
+pub fn reads_blocked() -> bool {
+    block_config().block_reads
+}
+
+/// blockReads 生效時，讀取工具列舉結果用的圍欄（FR-172-22）；未生效時為 `None`。
+pub fn read_fence(ctx: &BlockContext) -> Option<Fence> {
+    reads_blocked().then(|| Fence::for_reads(ctx))
+}
+
 /// 回傳 `Some(拒絕訊息)` 表示該檔案工具呼叫被 block 拒絕；`None` 表示不由 block 拒絕。
-/// 訊息單行，含設定鍵名、被拒路徑與解除方式（FR-172-07），不含憑證。
-pub fn block_decision(
-    tool_name: &str,
-    tool_args: &Value,
-    cwd: &Path,
-    home: Option<&Path>,
-    memory_dir: Option<&Path>,
-) -> Option<String> {
-    block_decision_with_config(block_config(), tool_name, tool_args, cwd, home, memory_dir)
+pub fn block_decision(tool_name: &str, tool_args: &Value, ctx: &BlockContext) -> Option<String> {
+    block_decision_with_config(block_config(), tool_name, tool_args, ctx)
 }
 
 /// 同上，但採用呼叫者提供的 `BlockConfig`（供測試直接控制兩個 block 鍵）。
@@ -285,69 +300,29 @@ fn block_decision_with_config(
     config: BlockConfig,
     tool_name: &str,
     tool_args: &Value,
-    cwd: &Path,
-    home: Option<&Path>,
-    memory_dir: Option<&Path>,
+    ctx: &BlockContext,
 ) -> Option<String> {
-    let dirs = working_directories(cwd);
-
-    // blockReads：read / grep / glob / memory（FR-172-03；OQ-8 納入 memory 讀取）。
-    // glob 的 pattern 可能含萬用字元無法 canonicalize，改用 lexical normalize；
-    // read/grep/memory 為具體路徑，使用 canonicalize（fail-closed，FR-172-14）。
-    if config.block_reads && matches!(tool_name, "read" | "grep" | "glob" | "memory") {
-        let target: Option<PathBuf> = match tool_name {
-            "memory" => memory_dir.map(|d| d.to_path_buf()),
-            "glob" => tool_args
-                .get("pattern")
-                .and_then(Value::as_str)
-                .map(|s| normalize_path(s, cwd, home)),
-            _ => tool_args
-                .get("path")
-                .and_then(Value::as_str)
-                .map(|s| PathBuf::from(s)),
-        };
-        let Some(target) = target else { return None };
-        let resolved = if tool_name == "glob" {
-            // glob pattern 已 lexical normalize；不存在也視為可比對（不 fail-closed）。
-            target.clone()
-        } else {
-            match resolve_target(&target, cwd) {
-                Some(resolved) => resolved,
-                None => return Some(fail_closed_deny("permissions.blockReadsOutsideWorkingDirectories", &target)),
+    match access_of(tool_name, tool_args, ctx)? {
+        Access::Read(target) if config.block_reads => {
+            let key = "permissions.blockReadsOutsideWorkingDirectories";
+            let root = if tool_name == "glob" { glob_root(&target.to_string_lossy()) } else { target.clone() };
+            let Some(resolved) = resolve_path(&root, ctx.cwd) else { return Some(fail_closed_deny(key, &target)) };
+            (!Fence::for_reads(ctx).contains(&resolved)).then(|| outside_deny(key, "read", &target))
+        }
+        Access::Write(target) if config.block_writes => {
+            let key = "permissions.blockWritesOutsideWorkingDirectories";
+            let Some(resolved) = resolve_path(&target, ctx.cwd) else { return Some(fail_closed_deny(key, &target)) };
+            // settings 檔自我保護優先（FR-172-06）。
+            if settings_files(ctx.cwd, ctx.home).iter().any(|f| resolve_path(f, ctx.cwd).as_ref() == Some(&resolved)) {
+                return Some(format!(
+                    "permission denied by settings: {key} blocks write to settings file '{}'; settings files always protected when blockWrites is on",
+                    target.display()
+                ));
             }
-        };
-        if !within_working_dirs(&resolved, &dirs) {
-            return Some(format!(
-                "permission denied by settings: permissions.blockReadsOutsideWorkingDirectories blocks read of '{}' outside the working directories; add the directory to working directories (cwd or additionalDirectories) to allow",
-                target.display()
-            ));
+            (!Fence::for_writes(ctx).contains(&resolved)).then(|| outside_deny(key, "write", &target))
         }
+        _ => None,
     }
-
-    // blockWrites：write / edit（FR-172-04；settings 檔自我保護 FR-172-06 優先）。
-    if config.block_writes && matches!(tool_name, "write" | "edit") {
-        let path = tool_args.get("path").and_then(Value::as_str)?;
-        let target = PathBuf::from(path);
-        let resolved = match resolve_target(&target, cwd) {
-            Some(resolved) => resolved,
-            None => return Some(fail_closed_deny("permissions.blockWritesOutsideWorkingDirectories", &target)),
-        };
-        if settings_files(cwd, home).iter().any(|sf| {
-            *sf == resolved || sf.canonicalize().map_or(false, |c| c == resolved)
-        }) {
-            return Some(format!(
-                "permission denied by settings: permissions.blockWritesOutsideWorkingDirectories blocks write to settings file '{}'; settings files always protected when blockWrites is on",
-                target.display()
-            ));
-        }
-        if !within_working_dirs(&resolved, &dirs) {
-            return Some(format!(
-                "permission denied by settings: permissions.blockWritesOutsideWorkingDirectories blocks write of '{}' outside the working directories; add the directory to working directories (cwd or additionalDirectories) to allow",
-                target.display()
-            ));
-        }
-    }
-    None
 }
 
 #[cfg(test)]

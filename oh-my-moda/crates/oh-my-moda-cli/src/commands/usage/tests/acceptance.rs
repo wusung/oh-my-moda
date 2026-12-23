@@ -186,11 +186,13 @@ fn ac04_mcp_server_attributed_with_share() {
         HistoryEntry::ToolResult {
             tool_call_id: "c1".into(),
             content: "r".repeat(4000),
+            is_error: false,
         },
         mcp_call("c2", "mcp__tiny__ping"),
         HistoryEntry::ToolResult {
             tool_call_id: "c2".into(),
             content: "p".repeat(40),
+            is_error: false,
         },
     ];
     let mut att = Attribution::default();

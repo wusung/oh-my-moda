@@ -68,15 +68,22 @@ SESSION SCRATCHPAD (REQ-197)
   - ommd-<uid> is created with mode 0700 owned by the current user.
   - Reads/writes inside the scratchpad do not trigger permission prompts
     (user deny rules still take precedence; plan mode allows scratchpad writes).
-  - Lifecycle: scratchpad lives for the session; it is cleared together with
-    session data by purge/retention sweep (REQ-069/REQ-176), not by this REQ.
+  - Lifecycle: kept when the session exits, and cleared together with
+    session data by the retention sweep (`cleanupPeriodDays`, default 30).
+    A scratchpad with no session data is cleared once nothing in it has been
+    modified for that long. `ommd purge` does not delete scratchpads.
     OS /tmp cleanup may remove it earlier (documented limitation, not a defect).
-  - OMMD_TMPDIR overrides the root; an unwritable root degrades gracefully
-    (one stderr warning, no panic, session continues).
+  - Do not keep deliverables here: have the model write them to the project.
+  - OMMD_TMPDIR overrides the root. If the root is not writable, or a directory
+    in the path is a symlink or owned by another user, ommd prints one warning
+    and the session continues without a scratchpad.
   - Hooks: PreToolUse/Stop stdin JSON includes "scratchpad_dir"; Bash tool
     subprocesses get OMMD_SCRATCHPAD_DIR=<path>.
   - `--bare`: omits the scratchpad notice from the system prompt only; the
     mechanism (directory, env, hook field, permission exemption) still runs.
+    The model does not know the path in this mode: give it in your own prompt,
+    or have commands read OMMD_SCRATCHPAD_DIR.
+
 PLAN MODE (REQ-203)
 
   Plan mode lets the model research and propose a plan before editing.
