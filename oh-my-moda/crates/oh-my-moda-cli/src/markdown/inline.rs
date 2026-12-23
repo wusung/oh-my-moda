@@ -1,7 +1,8 @@
 //! 行內樣式：粗體、斜體、行內程式碼、連結與圖片。
 //!
 //! 依 CommonMark 的 delimiter stack，差別照 Claude Code 2.1.357：`~~`、HTML 標籤與實體、
-//! 參照式連結原樣顯示；`**` 緊鄰中文或中文標點時也能配對。沒有配對的符號一律原樣保留。
+//! 參照式連結原樣顯示（`&nbsp;` 除外）；`www.` 開頭的網址補上 `http://`；
+//! `**` 緊鄰中文或中文標點時也能配對。沒有配對的符號一律原樣保留。
 //! 不遞迴，時間與長度成正比。
 
 use super::wrap::{push, span, Row};
@@ -19,7 +20,10 @@ pub(super) fn code_style(base: Style) -> Style {
 }
 
 /// 可能開始行內語法的字元；沒有角括號的網址另外判定。
-const MARKERS: [char; 8] = ['\\', '`', '*', '_', '[', ']', '!', '<'];
+const MARKERS: [char; 9] = ['\\', '`', '*', '_', '[', ']', '!', '<', '&'];
+
+/// 沒有寫通訊協定的網址。
+const WWW: &str = "www.";
 
 enum Token<'a> {
     Text(&'a str),
@@ -53,7 +57,7 @@ struct Bracket {
 
 /// 把一段文字（可含換行）轉成帶樣式的片段。
 pub(super) fn parse(text: &str, base: Style) -> Row {
-    if !text.contains(MARKERS) && !text.contains("http") {
+    if !text.contains(MARKERS) && !text.contains("http") && !text.contains(WWW) {
         return if text.is_empty() { Row::new() } else { vec![span(text, base)] };
     }
     let mut parser = Parser {
@@ -62,6 +66,8 @@ pub(super) fn parse(text: &str, base: Style) -> Row {
         delims: Vec::new(),
         brackets: Vec::new(),
         ticks: backtick_runs(text),
+        replaced: Vec::new(),
+        address_end: 0,
     };
     parser.scan();
     parser.pair(0);
@@ -92,13 +98,17 @@ struct Parser<'a> {
     delims: Vec<usize>,
     brackets: Vec<Bracket>,
     ticks: HashMap<usize, Vec<usize>>,
+    /// 顯示的文字與原文不同的 token，以及原文；連結文字內要改回原文。
+    replaced: Vec<(usize, &'a str)>,
+    /// 最後一個網址所在的連續文字到哪裡為止；其中的 `www.` 是網址的一部分。
+    address_end: usize,
 }
 
 impl<'a> Parser<'a> {
     fn scan(&mut self) {
         let text = self.text;
         let (mut at, mut plain) = (0, 0);
-        while let Some(found) = text.as_bytes()[at..].iter().position(|b| b"\\`*_[]!<h".contains(b)) {
+        while let Some(found) = text.as_bytes()[at..].iter().position(|b| b"\\`*_[]!<&hw".contains(b)) {
             at += found;
             let rest = &text[at..];
             let before = self.tokens.len();
@@ -112,7 +122,9 @@ impl<'a> Parser<'a> {
                 b'!' if rest.starts_with("![") => self.open_bracket("![", true),
                 b']' => self.close_bracket(at),
                 b'<' => self.angle(rest),
+                b'&' => self.space(rest),
                 b'h' => self.bare_url(at, rest),
+                b'w' => self.www(at, rest),
                 _ => 0,
             };
             if used == 0 {
@@ -185,6 +197,10 @@ impl<'a> Parser<'a> {
             return 0;
         }
         self.tokens[open.token] = Token::Text("");
+        let kept = self.replaced.partition_point(|(token, _)| *token < open.token);
+        for (token, source) in self.replaced.drain(kept..) {
+            self.tokens[token] = Token::Text(source);
+        }
         if open.image {
             // 替代文字原樣顯示，不套用樣式。
             self.delims.truncate(open.delims);
@@ -227,6 +243,9 @@ impl<'a> Parser<'a> {
             return 0;
         };
         let inner = &rest[1..end];
+        if inner.starts_with(WWW) {
+            return 0;
+        }
         let scheme = inner.split_once(':').is_some_and(|(s, _)| s.len() > 1 && s.bytes().all(|b| b.is_ascii_alphanumeric()));
         if (scheme || inner.contains('@')) && !inner.contains(char::is_whitespace) {
             self.tokens.push(Token::Text(inner));
@@ -243,13 +262,44 @@ impl<'a> Parser<'a> {
         let scheme = ["https://", "http://"].into_iter().find(|s| rest.starts_with(s));
         let boundary = !self.text[..at].ends_with(|c: char| c.is_ascii_alphanumeric());
         let Some(scheme) = scheme.filter(|_| boundary) else { return 0 };
-        let end = rest.find(|c: char| !c.is_ascii_graphic() || "<>`\"|\\[]()".contains(c)).unwrap_or(rest.len());
-        let url = rest[..end].trim_end_matches(['?', '!', '.', ',', ':', ';', '*', '_', '~', '\'']);
+        self.enter_address(at, rest);
+        let url = address(rest);
         if url.len() <= scheme.len() {
             return 0;
         }
         self.tokens.push(Token::Text(url));
         url.len()
+    }
+
+    /// `www.` 開頭的網址補上 `http://`。
+    fn www(&mut self, at: usize, rest: &'a str) -> usize {
+        let host = rest.strip_prefix(WWW).is_some_and(|h| h.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-'));
+        let before = &self.text[..at];
+        let inside = before.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '@') || before.ends_with("://");
+        if !host || inside || at < self.address_end {
+            return 0;
+        }
+        let url = address(rest);
+        self.enter_address(at, rest);
+        self.replaced.push((self.tokens.len(), ""));
+        self.tokens.push(Token::Text("http://"));
+        self.tokens.push(Token::Text(url));
+        url.len()
+    }
+
+    fn enter_address(&mut self, at: usize, rest: &str) {
+        // 同一串文字只找一次結尾，處理時間才會與長度成正比。
+        if at >= self.address_end {
+            self.address_end = at + rest.find(|c: char| c.is_whitespace() || c == '<').unwrap_or(rest.len());
+        }
+    }
+
+    /// `&nbsp;` 與它的數字寫法顯示為空白；其他 HTML 實體原樣顯示。
+    fn space(&mut self, rest: &'a str) -> usize {
+        let Some(len) = non_breaking_space(rest) else { return 0 };
+        self.replaced.push((self.tokens.len(), &rest[..len]));
+        self.tokens.push(Token::Text(" "));
+        len
     }
 
     /// 配對 `delims[bottom..]`，完成後移除。
@@ -319,6 +369,36 @@ impl<'a> Parser<'a> {
         }
         row
     }
+}
+
+/// `rest` 開頭的網址；不含結尾的標點與 HTML 實體。
+fn address(rest: &str) -> &str {
+    let end = rest.find(|c: char| !c.is_ascii_graphic() || "<>`\"|\\[]()".contains(c)).unwrap_or(rest.len());
+    let mut url = &rest[..end];
+    loop {
+        let trimmed = url.trim_end_matches(['?', '!', '.', ',', ':', ';', '*', '_', '~', '\'']);
+        let entity = url[trimmed.len()..].starts_with(';').then(|| trimmed.trim_end_matches(|c: char| c.is_ascii_alphanumeric()));
+        match entity.and_then(|e| e.strip_suffix('&')).filter(|e| e.len() + 1 < trimmed.len()) {
+            Some(before) => url = before,
+            None => return trimmed,
+        }
+    }
+}
+
+/// 開頭是不換行空白的 HTML 實體時，回傳它的長度。
+fn non_breaking_space(text: &str) -> Option<usize> {
+    /// 數字寫法可以補 0；限制長度讓每次嘗試的時間固定。
+    const MAX_LEN: usize = 12;
+    if text.starts_with("&nbsp;") {
+        return Some("&nbsp;".len());
+    }
+    let end = text.bytes().take(MAX_LEN).position(|b| b == b';')?;
+    let digits = text[..end].strip_prefix("&#")?;
+    let code = match digits.strip_prefix(['x', 'X']) {
+        Some(hex) => u32::from_str_radix(hex, 16),
+        None => digits.parse(),
+    };
+    (code == Ok(0xa0)).then_some(end + 1)
 }
 
 /// `inner` 側是文字、可以在這一側開始（或結束）樣式。中文與中文標點視為詞的邊界，
