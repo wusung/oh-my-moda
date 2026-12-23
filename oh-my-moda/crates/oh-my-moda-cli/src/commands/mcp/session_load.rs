@@ -194,6 +194,8 @@ fn to_entry(cfg: &McpServerConfig) -> Option<McpServerEntry> {
         return None;
     }
     Some(McpServerEntry {
+        kind: Some(cfg.transport.clone()),
+        legacy_kind: None,
         command: cfg.command.clone(),
         args: cfg.args.clone(),
         env: cfg.env.clone(),
