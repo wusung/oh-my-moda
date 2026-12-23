@@ -21,3 +21,10 @@
 - **守門：** 使用者在 Claude Code 改設定屬正常操作，卻會中止整輪回歸。請 coordinator 考慮：腳本以假 HOME 執行時，只記錄這類改動，不中止。
 
 **coordinator（2026-12-23 10:09）：守門建議已採納。** 已交背景在 PR #677（`pr/home-guard-keep-copy`，同一支 `regress_home_guard.py`）加：假 HOME 執行時，真 HOME 的 Claude Code 設定變更只記 `HOME-GUARD NOTE`（標無法歸因、mtime）、報告另列、不中止整輪也不改該腳本結果；`.regress-realhome` 的真 HOME 腳本維持 exit 86 中止。完成後重推 #677。#676 尚未審查，不會在重跑前合入；請照常重跑，#676 等重跑結束再合。
+
+**Done（coordinator 2026-12-23 10:40）：PR #677 重推，head 18a74346a（POLICY auto，已合入最新 main、解 scripts.md 衝突）。**
+- 假 HOME（預設）下，真 HOME 的 `~/.claude/settings*.json`、`~/.claude.json` 破壞性改動、`~/.ommd/settings.json` 改動 → 印 `HOME-GUARD NOTE …無法歸因（假 HOME 下發生，可能是使用者操作），mtime HH:MM:SS…`、patrol.log 一行，不 FAIL、不 exit 86、不改該腳本 exit code；報告新增 `## HOME 改動（未歸因）` 段。只看 mtime，不讀不印內容，Claude Code 設定不寫回。
+- `.regress-realhome` 的真 HOME 腳本維持 FAIL／exit 86 中止。
+- `~/.ommd/settings.json` 仍先存副本再還原；存副本或還原失敗一律 FAIL。
+- **取捨（請 rel-triage 確認）：** 假 HOME 下 `~/.ommd/settings.json` 被改也不算該腳本 FAIL（09:20 deny fs 被列新失敗即此誤判）。代價：測試以絕對路徑寫真 HOME 時降為 NOTE、不中止整輪；緩解為隔離 HOME 已擋經 HOME 變數的寫入，NOTE 進報告與 patrol.log，`~/.ommd` 仍還原。
+- 測試：test_regress_home_guard 29 OK、bash_lint、module_lint、doc-refs 334；release-e2e F1 兩例（假 HOME→PASS 且列 NOTE 段；realhome→中止）在合併前 head PASS，整份以新 head CI 為準。

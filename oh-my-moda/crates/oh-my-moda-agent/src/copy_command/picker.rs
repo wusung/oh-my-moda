@@ -10,6 +10,7 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use super::blocks::CopyItem;
+use crate::prompt_text::prompt_text;
 
 /// 選擇器的結果。
 #[derive(Debug, PartialEq, Eq)]
@@ -91,7 +92,7 @@ pub(super) fn parse_choice(line: &str, items: &[CopyItem]) -> PickerAction {
 pub(super) fn pick<R: BufRead, W: Write>(items: &[CopyItem], input: &mut R, out: &mut W) -> io::Result<PickerAction> {
     writeln!(out, "此回應含 {} 個程式碼／引用區塊，請選擇要複製的內容：", items.len())?;
     for (idx, item) in items.iter().enumerate() {
-        writeln!(out, "  [{}] {}", idx + 1, item.label())?;
+        writeln!(out, "{}", prompt_text(&format!("  [{}] ", idx + 1), &item.label()))?; // 語言標記來自模型（D-181）
     }
     writeln!(out, "  [{}] {}", items.len() + 1, CopyItem::Full.label())?;
     write!(out, "輸入編號後 Enter 複製；w [編號] 改寫入檔案（預設整則，適用 SSH）；Enter／Esc 取消： ")?;
