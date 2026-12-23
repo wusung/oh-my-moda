@@ -11,7 +11,7 @@
 //! UTF-8 locale is found, the decorative glyphs degrade: `●`→`*`, `⎿`→`|`,
 //! `…`→`...`, braille spinner→`-\\|/` (OQ-1).
 
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal};
 use std::sync::Arc;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -356,10 +356,24 @@ pub(crate) fn render_assistant_text(text: &str) {
     if !interactive_tty() {
         return;
     }
+    if let Some(render) = ASSISTANT_RENDERER.get() {
+        println!("\n{}\n", render(text));
+        return;
+    }
     let text = crate::terminal_text::for_stdout(text); // D-181
     println!();
     println!("{}{text}", tint("36", &format!("{} ", bullet_glyph())));
     println!();
+}
+
+/// How the UI renders model text, prefix included (REQ-315: markdown). It must
+/// remove terminal control sequences itself (D-181).
+static ASSISTANT_RENDERER: OnceLock<fn(&str) -> String> = OnceLock::new();
+
+/// Use the UI's renderer for intermediate model text as well, so both exits
+/// look the same. Only the first call has an effect.
+pub fn set_assistant_renderer(render: fn(&str) -> String) {
+    let _ = ASSISTANT_RENDERER.set(render);
 }
 
 /// Format elapsed seconds: `<60s` → `3s`; `>=60` → `1m05s` (OQ-4).
@@ -385,7 +399,8 @@ pub fn set_model_progress_in_ui(on: bool) {
 
 /// Spinner with elapsed seconds (FR-200-04, OQ-4: hand-rolled ANSI, ≤10 Hz,
 /// 100 ms tick; UTF-8 braille frames, `-\|/` fallback). Clears its line on
-/// drop/stop. Not printed off a TTY or when disabled.
+/// drop/stop. Not printed off a TTY or when disabled. Silent while a prompt
+/// waits for input (D-163, `oh_my_moda_ui::progress_line`).
 pub(crate) struct Spinner {
     stop: Arc<AtomicBool>,
     handle: Option<tokio::task::JoinHandle<()>>,
@@ -423,13 +438,11 @@ impl Spinner {
                 }
                 let elapsed = format_elapsed(start.elapsed().as_secs());
                 let frame = frames[i % frames.len()];
-                print!("\r\x1b[2K{frame} {label} ({elapsed}){}", crate::retry_notice::progress_suffix());
-                let _ = io::stdout().flush();
+                let text = format!("{frame} {label} ({elapsed}){}", crate::retry_notice::progress_suffix());
+                oh_my_moda_ui::progress_line::draw(&stop_task, &text);
                 i = i.wrapping_add(1);
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            print!("\r\x1b[2K");
-            let _ = io::stdout().flush();
         });
         Some(Spinner {
             stop,
@@ -438,11 +451,13 @@ impl Spinner {
         })
     }
 
-    /// Stop the spinner and wait until its line has been cleared.
-/// This method is idempotent and safe to call multiple times.
+    /// Stop the spinner; its line has been cleared when this returns. Waiting
+    /// for the task also lets a pending interrupt end the turn before the tool
+    /// result is printed (`ExitPlanMode` blocks the turn while it asks).
     pub(crate) async fn stop(mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        if let Some(handle) = self.handle.take() {
+        let handle = self.handle.take();
+        drop(self);
+        if let Some(handle) = handle {
             let _ = handle.await;
         }
     }
@@ -450,8 +465,9 @@ impl Spinner {
 
 impl Drop for Spinner {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        // The spawned task notices within one 100ms tick and clears the line.
+        // Set before erasing: the task never draws again once `erase` returns.
+        self.stop.store(true, Ordering::SeqCst);
+        oh_my_moda_ui::progress_line::erase();
     }
 }
 

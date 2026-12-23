@@ -29,7 +29,7 @@ enum State {
 }
 
 /// 有狀態的過濾器：逐段輸出時沿用同一個，序列切在任何位置結果都相同。
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct TerminalFilter {
     state: State,
     /// [`Self::push_bytes`] 上一段結尾不完整的 UTF-8 字元。

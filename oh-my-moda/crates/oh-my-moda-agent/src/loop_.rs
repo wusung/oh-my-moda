@@ -25,6 +25,7 @@ mod safety_gate;
 mod skill_call;
 mod tool_error;
 mod updated_input;
+mod user_messages;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
 use std::collections::HashMap;
@@ -204,6 +205,8 @@ pub struct AgenticLoop {
     /// Optional recorder that appends each new message to the session's
     /// `<session-id>.messages.jsonl` file (REQ-010).
     pub history_recorder: Option<crate::history::HistoryRecorder>,
+    /// 同一回合中排在 `prompt` 之前的使用者訊息（D-198）；回合開始時取走。
+    pub earlier_prompts: Vec<String>,
     /// SA-012: optional sink for stream-json events. When set, the loop emits
     /// `assistant` / `user` events (and `stream_event` wrappers when
     /// `include_partial_messages` is set) as it progresses.
@@ -256,6 +259,7 @@ impl AgenticLoop {
             session_id: uuid::Uuid::new_v4().to_string(),
             history: Vec::new(),
             history_recorder: None,
+            earlier_prompts: Vec::new(),
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
@@ -681,13 +685,7 @@ impl AgenticLoop {
             messages.extend(std::mem::take(&mut self.history));
         }
 
-        // Add user prompt
-        messages.push(Generation {
-        thinking: Vec::new(), usage: None,
-            text: prompt.clone(),
-            tool_calls: Vec::new(),
-        });
-        self.record_history(crate::history::HistoryEntry::User { text: prompt });
+        self.start_user_turn(&mut messages, prompt);
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
@@ -812,13 +810,7 @@ impl AgenticLoop {
             messages.extend(std::mem::take(&mut self.history));
         }
 
-        // Add user prompt
-        messages.push(Generation {
-        thinking: Vec::new(), usage: None,
-            text: prompt.clone(),
-            tool_calls: Vec::new(),
-        });
-        self.record_history(crate::history::HistoryEntry::User { text: prompt.clone() });
+        self.start_user_turn(&mut messages, prompt.clone());
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.

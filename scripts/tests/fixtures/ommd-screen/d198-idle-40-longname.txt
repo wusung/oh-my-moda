@@ -1,0 +1,40 @@
+0.1.0
+Type /help for available commands.
+warning: scratchpad: refusing to use "/d
+ev/null/ommd-1000" (a symlink, not a dir
+ectory, or owned by another user); scrat
+chpad disabled for this session
+╭───────────────────────────────────────
+─────────────────────╮
+│ Welcome to oh my jet!
+                     │
+│
+                     │
+│ Current directory: ~/work
+                     │
+│ Model: moda
+                     │
+╰───────────────────────────────────────
+─────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ 中文會話名稱-SA-210-ommd-screen-narr… ─
+❯
+────────────────────────────────────────
+~/work  moda  ctx 0%
+⏵⏵ (shift+tab to cycle) esc to interru…

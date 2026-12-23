@@ -151,7 +151,8 @@ pub fn entry_tokens(e: &HistoryEntry) -> u64 {
     }
 }
 
-/// Split entries into turns: a new turn starts at each `User` entry.
+/// Split entries into turns: a new turn starts at each `User` entry that does
+/// not directly follow another one (D-198: one turn may hold several messages).
 /// Returns (start, end) index pairs covering the whole slice.
 fn turn_boundaries(entries: &[HistoryEntry]) -> Vec<(usize, usize)> {
     let mut turns = Vec::new();
@@ -160,7 +161,7 @@ fn turn_boundaries(entries: &[HistoryEntry]) -> Vec<(usize, usize)> {
     }
     let mut start = 0;
     for (i, e) in entries.iter().enumerate().skip(1) {
-        if matches!(e, HistoryEntry::User { .. }) {
+        if matches!(e, HistoryEntry::User { .. }) && !matches!(entries[i - 1], HistoryEntry::User { .. }) {
             turns.push((start, i));
             start = i;
         }

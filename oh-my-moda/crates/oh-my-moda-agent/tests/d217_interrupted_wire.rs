@@ -89,7 +89,7 @@ async fn interrupted(model: Arc<dyn Model>, bodies: &Mutex<Vec<Value>>) -> Vec<V
     agent.tools.insert("step".into(), Arc::new(Step(running.clone())));
     let recorder = HistoryRecorder::open(dir.path().join("s.messages.jsonl"), Vec::new());
     agent.history_recorder = Some(recorder.clone());
-    recorder.begin_turn("go");
+    recorder.begin_turn(&["go".into()]);
     tokio::select! {
         out = agent.run("go".into(), None) => panic!("不應結束：{out:?}"),
         _ = running.notified() => {}

@@ -5,7 +5,7 @@ use serde_json::json;
 fn recorder() -> (tempfile::TempDir, HistoryRecorder) {
     let dir = tempfile::tempdir().unwrap();
     let recorder = HistoryRecorder::open(dir.path().join("s.messages.jsonl"), Vec::new());
-    recorder.begin_turn("go");
+    recorder.begin_turn(&["go".into()]);
     recorder.record(HistoryEntry::User { text: "go".into() });
     (dir, recorder)
 }
@@ -113,14 +113,18 @@ fn only_signed_and_closed_thinking_is_kept() {
     assert_eq!(*thinking, [ThinkingBlock::Thinking { thinking: "t0".into(), signature: "sig".into() }]);
 }
 
-/// 使用者訊息寫入歷史之前就中斷：補上訊息。
+/// 使用者訊息寫入歷史之前就中斷：補上還沒寫入的訊息；一個回合可有多則（D-198）。
 #[test]
-fn prompt_is_kept_when_interrupted_before_it_was_recorded() {
-    let dir = tempfile::tempdir().unwrap();
-    let recorder = HistoryRecorder::open(dir.path().join("s.messages.jsonl"), Vec::new());
-    recorder.begin_turn("go");
-    recorder.finish_interrupted();
-    assert_eq!(recorder.snapshot(), [HistoryEntry::User { text: "go".into() }, injected(INTERRUPTED)]);
+fn prompts_are_kept_when_interrupted_before_they_were_recorded() {
+    let user = |text: &str| HistoryEntry::User { text: text.into() };
+    for recorded in 0..=2 {
+        let dir = tempfile::tempdir().unwrap();
+        let recorder = HistoryRecorder::open(dir.path().join("s.messages.jsonl"), vec![user("earlier")]);
+        recorder.begin_turn(&["m1".into(), "m2".into()]);
+        ["m1", "m2"].iter().take(recorded).for_each(|text| recorder.record(user(text)));
+        recorder.finish_interrupted();
+        assert_eq!(recorder.snapshot(), [user("earlier"), user("m1"), user("m2"), injected(INTERRUPTED)], "{recorded}");
+    }
 }
 
 /// 技能已載入但內容還沒送出：內容在工具結果之後、說明之前。

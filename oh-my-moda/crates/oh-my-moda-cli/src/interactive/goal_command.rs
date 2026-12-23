@@ -11,7 +11,7 @@ use oh_my_moda_agent::goal::{
 };
 use oh_my_moda_agent::terminal_text::for_stdout;
 use oh_my_moda_config::hooks_gate::HooksGate;
-use oh_my_moda_cli::{bottom_bar, render, statusline};
+use oh_my_moda_cli::{bottom_bar, input_queue, render, statusline};
 
 /// REQ-091: handle `/goal` (set / show / clear) on the live agent.
 ///
@@ -116,22 +116,34 @@ pub fn goal_status(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> Option<St
 }
 
 /// REQ-207 FR-207-04/14：顯示提示框（固定底部區，放不下時逐行輸出）；非 TTY 不印。
-/// `name` 是目前會話的名稱。從 `interactive.rs` 拆出，同樣為了函式長度與單檔行數上限。
-pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>) {
+/// `name` 是目前會話的名稱。有排隊訊息要先處理時（D-198）只更新底部區，不顯示閒置提示框；
+/// `initial`：命令列的初始 prompt 還沒送出，照常顯示。從 `interactive.rs` 拆出，同樣為了函式長度與單檔行數上限。
+pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>, initial: bool) {
     if !render::interactive() {
         return;
     }
     if bottom_bar::prepare() {
         super::bar_input::keep_typed_ahead();
     }
+    input_queue::absorb_typed_ahead();
+    let idle = initial || input_queue::is_empty();
+    if !idle && !bottom_bar::active() {
+        return;
+    }
     let (agents, mode) = { let g = agent.lock().unwrap(); (g.subagent_manager.list_subagents().len(), g.plan_mode.get()) };
     // REQ-076（SA-096）：觸發 statusLine 命令執行，並更新狀態列。
     statusline::before_prompt(&agent.lock().unwrap());
-    statusline::enter_prompt();
+    if idle {
+        statusline::enter_prompt();
+    }
     let base = render::fixed_bottom_status(mode, agents);
     let status = match goal_status(agent) {
         Some(gs) => format!("{base}  {gs}"),
         None => base,
     };
-    bottom_bar::show_prompt(render::input_prompt(), name, status);
+    if idle {
+        bottom_bar::show_prompt(render::input_prompt(), name, status);
+    } else {
+        bottom_bar::show_between_turns(render::input_prompt(), name, status);
+    }
 }

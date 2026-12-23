@@ -24,7 +24,7 @@ const SKIPPED: &str = "This tool call was not executed: the turn was interrupted
 #[derive(Debug, Default)]
 pub(super) struct LiveTurn {
     /// 回合開始時的歷史筆數與使用者訊息；沒有進行中的回合時為 `None`。
-    turn: Option<(usize, String)>,
+    turn: Option<(usize, Vec<String>)>,
     /// 目前這次模型回覆已收到、尚未寫入歷史的內容。
     text: String,
     /// 依 content block 編號；`true` 為已收完。
@@ -93,10 +93,10 @@ impl HistoryRecorder {
         self.live.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// 可中斷的回合開始之前呼叫。
-    pub fn begin_turn(&self, prompt: &str) {
+    /// 可中斷的回合開始之前呼叫；`prompts` 為這個回合的全部使用者訊息（D-198 可有多則）。
+    pub fn begin_turn(&self, prompts: &[String]) {
         let start = self.snapshot().len();
-        *self.live() = LiveTurn { turn: Some((start, prompt.to_string())), ..Default::default() };
+        *self.live() = LiveTurn { turn: Some((start, prompts.to_vec())), ..Default::default() };
     }
 
     /// 模型呼叫期間的一個串流事件。
@@ -132,11 +132,13 @@ impl HistoryRecorder {
     /// 沒有進行中的回合時不做任何事，因此重複呼叫只有一則說明。
     pub fn finish_interrupted(&self) {
         let mut live = std::mem::take(&mut *self.live());
-        let Some((start, prompt)) = live.turn.take() else { return };
+        let Some((start, prompts)) = live.turn.take() else { return };
         let entries = self.snapshot();
         let turn = entries.get(start..).unwrap_or_default();
-        if !turn.iter().any(|e| matches!(e, HistoryEntry::User { .. })) {
-            self.record(HistoryEntry::User { text: prompt });
+        // 使用者訊息依序寫入，已寫入的必為前幾則。
+        let recorded = turn.iter().filter(|e| matches!(e, HistoryEntry::User { .. })).count();
+        for text in prompts.into_iter().skip(recorded) {
+            self.record(HistoryEntry::User { text });
         }
         let missing = super::repair::missing_in_last_group(turn);
         let note = if missing.is_empty() { INTERRUPTED } else { INTERRUPTED_TOOL_USE };
