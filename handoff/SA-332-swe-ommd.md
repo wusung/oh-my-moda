@@ -496,4 +496,30 @@ REPLY-PENDING
 6. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-332-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-332-swe-ommd show --stat HEAD`（15 個檔）。
 7. 用 Edit 把本檔最後一行換成 commit hash、步驟 6 的原始輸出與未完成事項。只印在對話裡不算完成。
 
-REPLY-PENDING-CONT1
+commit 79dd50ca2517d23d39a624776c3258062b04c23f (SA-332-swe-ommd)
+
+git show --stat HEAD 原始輸出：
+commit 79dd50ca2517d23d39a624776c3258062b04c23f
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 21:07:38 2026 +0800
+
+    SA-332: 支援 API_TIMEOUT_MS（REQ-303 B 節；試跑）
+
+ docs/usage.md                                      |   5 +-
+ .../crates/oh-my-moda-model/src/anthropic.rs       |   7 +-
+ .../oh-my-moda-model/src/anthropic/response.rs     |   8 +-
+ .../crates/oh-my-moda-model/src/anthropic/sse.rs   |   7 +-
+ .../crates/oh-my-moda-model/src/client_timeouts.rs |  26 ++--
+ .../src/client_timeouts/api_timeout.rs             | 128 ++++++++++++++++++++
+ .../src/client_timeouts/api_timeout/tests.rs       |  25 ++++
+ .../oh-my-moda-model/src/client_timeouts/tests.rs  |   1 +
+ oh-my-moda/crates/oh-my-moda-model/src/error.rs    |   5 +-
+ oh-my-moda/crates/oh-my-moda-model/src/moda.rs     |  21 ++--
+ .../oh-my-moda-model/tests/d033_client_timeouts.rs |   2 +
+ .../oh-my-moda-model/tests/d048_stream_errors.rs   |   1 +
+ .../tests/d049_long_generation_streaming.rs        |   1 +
+ .../oh-my-moda-model/tests/d106_default_retry.rs   |   2 +-
+ .../oh-my-moda-model/tests/sa332_api_timeout.rs    | 133 +++++++++++++++++++++
+ 15 files changed, 339 insertions(+), 33 deletions(-)
+
+未完成事項：步驟 8 第 1 小項的 git diff 與 grep from_response 自查沒有做（接續 1 節未要求）。
