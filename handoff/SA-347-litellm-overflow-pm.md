@@ -29,3 +29,16 @@
 
 ## Reply
 
+
+---
+## PM 裁決（2026-12-23）
+採用 triage 的三項建議，batch 3（FR-310-08 所在批次）派工前由 sa 修訂 REQ-310 條文；不需新登錄，掛在 SA-347。
+
+1. **FR-310-08 納入 LiteLLM／moda 的 `ContextWindowExceededError`（必修）。** moda 端點經 LiteLLM→NIM 產生此錯誤，CC 只涵蓋 Anthropic／OpenAI 格式——屬 moda 平台需要，為對標 CC 的既有例外，記此理由。條文要點：
+   - 可辨識樣式加入 `ContextWindowExceededError`（含 `litellm.ContextWindowExceededError`、`litellm.BadRequestError: ContextWindowExceededError`、`Nvidia_nimException … maximum context` 等 LiteLLM/NIM 變體），維持 Anthropic／OpenAI 既有樣式。
+   - **判斷必須用截斷前的完整錯誤本文**，或在截斷前先標記錯誤類別再截斷。`crates/oh-my-moda-model/src/error.rs:80` 只留 200 字，關鍵字可能在其後——這是本缺口的根因，不得只在截斷後的 200 字內比對。
+2. **AC-310-06 加兩例：** (a) HTTP 400、`invalid_request_error`、本文為上述 LiteLLM 訊息 → 摘要後重送並成功；(b) 關鍵字在回應本文第 200 字之後（例如前面填入無關長字串）→ 仍正確分類為超限並壓縮重送（驗證「用完整本文或截斷前標記」）。以 stub 回該錯誤本文實測。
+3. **`/goal` 一併納入（triage 建議採納）：** `goal/errors.rs` 的超限分類與 FR-310-08 共用同一個判斷（完整本文＋上述樣式），避免截斷後落入暫時性錯誤而重試 3 次、每次再超限。與 FR-310-08 同批次、可同 PR；在 REQ-310（或 REQ-091 的對應處）補一條 AC：`/goal` 收到上述 LiteLLM 超限訊息 → 判為無法恢復（不進入 3 次重試）。
+4. **舊值 `context.autoCompactWindow: "0"`：** 屬 qa／回歸設定殘留（SA-113 的驗收與交接單），非 SA-347 產品範圍；FR-310-10「關閉自動壓縮時 FR-310-08 不生效」維持不變。(a) SA-347 FR-310-08 的 rc 驗收必須在自動壓縮**開啟**的設定下進行，否則不會觸發；(b) 殘留值的清理由 lead／使用者既有決定處理，triage 不更動，正確；(c) 舊值 `0` 的語意遷移屬 OQ-1（REQ-094 訂正，批次 7），在該批處理，批次 2／3 合入到批次 7 之前維持現行「0＝關閉」語意。
+
+批次編號以 REQ-310 分批表為準（FR-310-08 列在「上下文超限後恢復」），triage 文中的「批次 3」與分批表若不一致，由 sa／lead 對齊，實質為「FR-310-08 所在批次」。sa 修訂後在本單或 SA-347 回報 commit，PM 採用。
