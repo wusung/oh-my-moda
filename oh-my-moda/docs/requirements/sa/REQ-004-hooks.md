@@ -74,7 +74,20 @@ hooks 系統允許用戶在 Claude Code 執行週期的特定點註冊自定義�
 - Stop 的輸入含 `stop_hook_active`（因 Stop hook 而繼續時為 `true`）與 `last_assistant_message`，ommd 都沒有。
 - 模型收到的文字：`Stop hook additional context: <內容>`、`PreToolUse:Bash hook additional context: <內容>`。內容中的 `<system-reminder>` 與結束標記會轉義。10,000 字元原樣送達；10,001 字元改存檔，送出路徑與開頭預覽。`block` 的 `reason` 沒有這個上限。
 - 互動畫面：`Stop hook says: <內容>`、`Stop hook reported a problem`＋理由、`Stop hook stopped Claude`＋`stopReason`。`-p` 都不顯示。
-- `-p` 的 stdout：因 `additionalContext` 繼續時，各次回答接在一起；`block`＋`continue: false` 時為空，JSON 的 `result` 也是空字串，`is_error` 為 `false`。
+- `-p` 的 stdout（另測 25 例，每次請求給不同的回答；下表 A1、A2、A3 為依序的回答）：
+
+  | 依序的 Stop 輸出 | stdout |
+  |---|---|
+  | `additionalContext` → 結束 | `A1A2`，中間沒有任何分隔字元 |
+  | `additionalContext` → `additionalContext` → 結束 | `A1A2A3` |
+  | `block` 或 exit 2 → 結束（同時有 `additionalContext` 也一樣） | `A2` |
+  | `block` → `additionalContext` → 結束 | `A2A3` |
+  | `additionalContext` → `block` 或 exit 2 → 結束 | `A3` |
+  | `continue: false`，單獨或搭配 `additionalContext` | `A1` |
+  | `additionalContext` → `continue: false` | `A1A2` |
+  | `continue: false` 搭配 `block` 或 exit 2 | 空 |
+
+  回答本身的換行原樣保留，結尾沒有換行時才補一個。`--output-format json` 的 `result` 內容相同，但不補換行，`is_error` 為 `false`。
 
 **PreToolUse 的 `additionalContext`：** 不論 hook 決策（無、`allow`、`ask`、`deny`、`block`、exit 1、exit 2）、權限規則是否拒絕、工具成功或失敗，都接在工具結果之後送給模型。多個 hook 的內容都送達，順序不固定。沒有 `hookEventName`、放在頂層或純文字輸出時無效。ommd 全部沒有送達。
 
@@ -152,6 +165,12 @@ FR-004-13（D-202）**`additionalContext` 的傳遞，所有支援此欄位的�
   - 內容寫入會話紀錄；恢復會話時重放，不重新執行 hook。
   - 只提供資訊，不改變權限判定。
 FR-004-14（D-202）**PreToolUse 的 `additionalContext`：** 接在該次工具結果之後送出，不修改工具結果本身。所有決策、規則拒絕、工具失敗與 exit 2 都要送達。並行呼叫時，每段內容對應自己的工具結果。
+FR-004-15（2026-12-23 新增，D-202，OQ-3；照 CC）**`-p` 的輸出內容：** 適用 `text` 的 stdout 與 `json`、`stream-json` 的 `result`。
+  - 只因 `additionalContext` 而繼續：保留先前的回答，下一次回答直接接在後面，不加換行、空白或其他分隔。
+  - 因 `block` 或 exit 2 而繼續：捨棄到目前為止的回答，從下一次回答重新累積；同時有 `additionalContext` 也一樣。
+  - `continue: false` 而沒有 `block` 或 exit 2：輸出到目前為止累積的回答。
+  - `continue: false` 搭配 `block` 或 exit 2（可來自不同 hook）：輸出為空，`result` 為空字串，`is_error` 為 `false`，結束碼 0。另在 stderr 說明回合由 Stop hook 結束、沒有輸出回答，並附 `stopReason`（ommd 自訂）。
+  - 被捨棄的回答仍寫入會話紀錄。
 
 # 非功能需求
 NFR-004-01: hooks 執行不應該顯著增加回應時間
@@ -220,6 +239,17 @@ AC-004-09（D-202）: Stop，`-p`。除非註明，hook 只在第一次執行時
 
 AC-004-10（D-202）: PreToolUse 回 `additionalContext: CTXA`，`-p`，呼叫 `python3 s.py m1`：bypassPermissions 與 default 各搭配無決策、`allow`、`ask`、`deny`；另測 exit 1、exit 2、deny 規則拒絕、命令失敗 → 下一次請求在該工具結果之後都有 `CTXA`，執行與否和沒有 `additionalContext` 時相同。沒有 `hookEventName`、放在頂層 → 沒有 `CTXA`。兩個 hook 各回一段 → 都送達。
 AC-004-11（D-202）: 互動模式，Stop 回 `additionalContext`、`block`、`continue: false`＋`stopReason` → 畫面分別顯示內容、理由、`stopReason`；內容含控制字元時不影響畫面。會話結束後以 `--resume` 繼續 → 請求含先前的 `additionalContext`，該次 hook 沒有重新執行。HTTP hook 重做 AC-004-09 的 a1（exit 0）、a4（搭配 `block`）與 AC-004-10 的無決策一例，結果相同。
+AC-004-12（D-202，OQ-3）: `-p`，stub 依序回答 `A1`、`A2`、`A3`，各以 `text` 與 `json` 執行。`text` 比對完整 stdout，`json` 比對 `result`：
+
+  | 編號 | 依序的 Stop 輸出 | 預期 |
+  |---|---|---|
+  | a1 | `additionalContext` | `A1A2` |
+  | a2 | `block`；exit 2；`block`＋`additionalContext` | 都是 `A2` |
+  | a3 | `block` → `additionalContext` | `A2A3` |
+  | a4 | `additionalContext` → `block` | `A3` |
+  | a5 | `continue: false` | `A1`，stderr 沒有說明 |
+  | a6 | `continue: false`＋`block`；`continue: false`＋exit 2 | 空，`is_error: false`，結束碼 0，stderr 有說明與 `stopReason` |
+  | a7 | `additionalContext`，回答改為 `A1\n`、`A2\n` | `text` 的 stdout 為 `A1\nA2\n`，結尾只有一個換行 |
 
 # 相依
 - D-202 相關：D-196（輸出解析與合併，須先合入）、REQ-145、REQ-288（prompt 型 Stop hook 使用同一套判定）、REQ-305
@@ -239,7 +269,7 @@ M2 - 這是一個擴充功能，建議在核心功能穩定後添加
   - 寬鬆解析會把提到這段 JSON 的一般輸出誤認為決策，讓對話多跑幾輪。
   - 代價：依賴寬鬆解析的既有 Stop 檢查會失效，所以需要警告。exit 2 不受影響。
   - 驗收：前面有文字、後面有文字、分兩行各一次 → 1 次請求且各有一次警告；前後只有空白 → 2 次請求。
-- **OQ-3（已裁決，PM 2026-12-23，D-202）：`-p` 的 stdout 照 CC，不採用「只輸出最後一次回答」的自訂做法。** 因 `additionalContext` 繼續時，把各次回答接在一起；`block`＋`continue: false` 時 stdout 為空、JSON 的 `result` 為空字串、`is_error` 為 `false`。理由：這不是 moda 平台的需要，且從 CC 搬來的腳本應得到相同輸出。`block`＋`continue: false` 沒有輸出回答時，在 stderr 說明是 Stop hook 結束的（ommd 自訂），避免使用者誤以為沒有結果；回答仍存在會話紀錄。實作前由 sa 補：回答之間的分隔字元，以及只有 `block` 或 exit 2 而繼續時 stdout 的內容，並各加一例 AC（`text` 與 `json` 輸出）。
+- **OQ-3（已裁決，PM 2026-12-23，D-202）：`-p` 的 stdout 照 CC，不採用「只輸出最後一次回答」的自訂做法。** 因 `additionalContext` 繼續時，把各次回答接在一起；`block`＋`continue: false` 時 stdout 為空、JSON 的 `result` 為空字串、`is_error` 為 `false`。理由：這不是 moda 平台的需要，且從 CC 搬來的腳本應得到相同輸出。`block`＋`continue: false` 沒有輸出回答時，在 stderr 說明是 Stop hook 結束的（ommd 自訂），避免使用者誤以為沒有結果；回答仍存在會話紀錄。回答之間的分隔與 `block`、exit 2 的輸出已補為 FR-004-15、AC-004-12。
 - 官方文件中描述的具體 hook 類型和觸發時機是什麼？
 - 應該提供什麼樣的介面來註冊和管理 hooks？
 - hooks 應該能夠訪問哪些類型的上下文資訊？
@@ -250,3 +280,4 @@ M2 - 這是一個擴充功能，建議在核心功能穩定後添加
 - 2026-12-22：新增 FR-004-06、AC-004-05（hook 逾時，D-112；PM 指示）。
 - 2026-12-23：新增 FR-004-07～10、AC-004-06～08、OQ-1 與 CC 2.1.357 實測：PreToolUse 的決策輸出、判定順序與 `updatedInput`（SA，D-196）。同日 PM 採用：OQ-1 保留 `deny` 的寬鬆解析並加警告；FR-004-10 多個 `updatedInput` 取設定順序的最後一個，核准為 ommd 自訂。
 - 2026-12-23：新增 FR-004-11～14、AC-004-09～11、OQ-2、OQ-3 與 CC 2.1.357 實測：Stop 的輸出與 `additionalContext`（SA，D-202）。同日 PM 採用：OQ-2 照 CC 並加警告；OQ-3 照 CC。
+- 2026-12-23：新增 FR-004-15、AC-004-12 與 `-p` 輸出內容的 CC 實測（SA，D-202 OQ-3）。
