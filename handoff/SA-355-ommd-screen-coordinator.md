@@ -27,3 +27,11 @@
 **Received（coordinator 2026-12-23 21:51:55）：** 依單上排序在 PR #729 合入後才做（避免同時改 ommd_screen.py）；#729 目前 review 修正已重推（head 2b799719a）等重審。lead 對 #729 兩個未決項的裁決已知悉。
 
 **進度（coordinator 2026-12-23 23:09:52）：** 前置 PR #729 已合入（53288e6ee），開始實作。
+
+**進度（coordinator 2026-12-23）：** PR #738（pr/ommd-screen-approval-menu，head 82114f691，POLICY auto）交 review；合入後重新載入常駐 ommd-agent-report.sh 並寫 Done。
+- ommd_screen.py：固定底部區時在舊 `[y/n]` 判斷後加新選單判斷；無底部區時 <20 欄退回的 `[y/n]` 折行也判 blocked（FR-316-27）；新增 classify()，fixedbar 只看是否為固定底部區。選單文法另開 scripts/py/ommd_screen_menu.py。lib-roles.sh、ommd-agent-report.sh 只改註解。
+- 規則依據：進度列有字不算詢問（FR-316-08）；問題／選項列行首或縮排 0～4 格，`● ` 回覆、`⎿`／5 格縮排工具結果不算（FR-316-09）；選項編號連續（FR-316-10）；提示含 `esc to cancel`（部署前置表）；草稿時以 `Send or clear your message to answer` 結尾也算（FR-316-20）；附加說明（FR-316-21）；首個可見選項非 1 時須有 `↑/↓ N more lines`（FR-316-26、K13）；排隊區略過（REQ-308、D-198）。
+- 測試：test_ommd_screen* 56 項 OK（原 35 項照過；新增 test_ommd_screen_menu 21 項，5 張依規格合成的範例畫面 req316-spec-*，非實擷）、smoke-test 202 PASS、bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
+- 已知限制：pane <20 欄時 ommd-agent-report.sh 最長要等訂閱逾時（900 秒）才判 blocked（加訂閱需改 jq 行，bash_lint 不允許）；swe-ommd pane 不會這麼窄，已寫進註解與 scripts.md。
+- 規格不明確（已轉 lead／SA）：(1) 選單畫在對話區或底部區緊貼上分隔線都支援，若畫在兩條分隔線之間的輸入列位置則認不出；(2) 按鍵提示全文、游標字元、選項縮排、框線未定，現依 select_menu.rs 的 `❯ N. 文字`；(3) 草稿時是否仍顯示 `esc to cancel` 未定，兩者都接受；(4) 極矮畫面若把問題列藏起來會判不到；(5) 模型回覆在行首逐字重現整個選單且回合已結束時無法與真詢問區分，除非產品詢問時加標記。
+- 要求 4：B1 PR 完成後以該建置在沙盒擷取實畫面再核對。
