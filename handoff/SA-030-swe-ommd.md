@@ -175,4 +175,21 @@ perl -pi -e 'BEGIN{$n=chr(10)} s{^- `OMMD_DEBUG=1`：每個回合}{- `--append-s
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-030-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+ea98b355bedc66d49f47a106cc465ab3243f163e
+
+status --short: （無輸出）
+show --stat HEAD：
+commit ea98b355bedc66d49f47a106cc465ab3243f163e
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 03:42:29 2026 +0800
+
+    SA-030: 新增 --append-system-prompt-file（試跑）
+
+ docs/usage.md                                      |  2 +
+ oh-my-moda/crates/oh-my-moda-cli/src/args.rs       | 6 +-
+ .../oh-my-moda-cli/src/args/append_prompt.rs       | 20 +++++
+ oh-my-moda/crates/oh-my-moda-cli/src/setup.rs      | 1 +
+ .../tests/sa030_append_prompt_file.rs              | 71 ++++
+ 5 files changed, 99 insertions(+), 1 deletion(-)
+
+未跑測試。
