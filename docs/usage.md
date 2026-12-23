@@ -1348,7 +1348,7 @@ v0.11.0 起（尚未出版）：
 
 `EnterWorktree`/`ExitWorktree` 提供 worktree 存取隔離，在 git worktree 之間切換時保持環境隔離與狀態分離。
 
-新 worktree 的分支基礎由設定檔的 `worktree.baseRef` 決定（D-152）：
+v0.11.0 起（尚未出版），新 worktree 的分支基礎由設定檔的 `worktree.baseRef` 決定（D-152）：
 
 ```json
 { "worktree": { "baseRef": "fresh" } }
@@ -1364,6 +1364,8 @@ v0.11.0 起（尚未出版）：
 - 舊鍵名 `base_ref` 仍可使用；同一個檔案同時有兩者時，以 `baseRef` 為準。
 - repo 沒有任何 commit 時無法建立 worktree，錯誤訊息會說明原因。
 - `ommd --worktree` 不使用這個設定。
+
+已知限制（v0.10.0 以前（含））：設定檔沒有 `worktree` 區段時，`EnterWorktree` 無法建立 worktree，錯誤為 `fatal: invalid reference: `。請在設定檔加上 `"worktree": {}`。這些版本不認得 `baseRef`，只認 `base_ref`；`fresh` 也以目前分支為基礎，而不是預設分支。
 
 （對應 SA-213）
 
