@@ -66,6 +66,9 @@ ommd 的互動模式現在提供了更友好的版面配置，以提升使用體
 
 ### --verbose 旗標
 提供詳細的診斷資訊。當使用此旗標時，ommd 會輸出追蹤級別的日誌，包括工具呼叫、模型互動等內部操作。預設不啟用，僅在需要除錯時使用。
+
+v0.11.0 起（尚未出版），日誌寫到 stderr，`-p` 的 stdout 只有輸出內容，可搭配 `--output-format json` 或 `stream-json`。更早的版本把日誌寫到 stdout，搭配這兩種格式時輸出無法解析，請不要加 `--verbose`（D-130）。
+
 （對應 SA-018）
 
 ### --cloud <SESSION>
@@ -575,6 +578,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
 - deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
 - deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
+- 部分工具的核准提示不會顯示完整內容，v0.8.0、v0.9.0 也有這個問題。WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）。
 
 （對應 D-095、D-144）
 
@@ -1537,8 +1541,12 @@ ommd autocompact auto
 ### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
 
 > 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
->
-> 已知限制：hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）。
+
+> 已知限制：v0.10.0 以前（含），hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。在這些版本沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。v0.11.0 起修正，尚未出版（D-183）。
+
+v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `tool_input.file_path`，與 Claude Code 相同，一律是絕對路徑：相對路徑以工作目錄為基準，`~/` 換成家目錄，並去掉 `.` 與 `..`；不解析符號連結。沿用 Claude Code 的檢查腳本即可，例如 `jq -r '.tool_input.file_path'`；讀不到路徑時應拒絕，不要放行。
+
+> 舊欄位 `tool_input.path`（可能是相對路徑）只保留一版，請改讀 `file_path`（D-183）。
 >
 > 用 hook 檢查讀寫時，另外要在 `permissions.deny` 加入 `"fs"`，見「權限提示與自動允許清單」（D-182）。
 
@@ -1612,6 +1620,8 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 - 欄位要寫在每個 hook 上；寫在 `matcher` 那一層無效，也沒有全域預設值。
 - 對 `Stop`、`Interrupt` hook 無效。
 - 其他值不合法：該 hook 不載入，啟動時印 `warning`，內容含檔案路徑、欄位路徑與允許值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用；該檔有 `permissions` 時，需要權限的呼叫一律拒絕（互動模式改為逐次詢問），直到修正為止。其他設定檔的規則仍會載入。
+
+> 已知限制：目前不支援 `type: "http"` 的 hook，不會送出請求。v0.10.0 以前（含），PreToolUse 設了這種 hook 時，符合的工具會全部被擋下；v0.11.0 起未設 `"onFailure": "block"` 時，工具會照常執行，等於沒有檢查。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）。
 
 （對應 SA-311）
 
@@ -2864,11 +2874,19 @@ session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目
 {"behavior":"deny","message":"原因"}
 ```
 
-- `allow`：以 `updatedInput` 取代原參數後執行（仍經過 worktree 隔離檢查）。
+- `allow`：以 `updatedInput` 取代原參數後執行。
 - `deny`：`message` 原樣作為 tool_result 回給模型。
 - 伺服器不在 `--mcp-config` 中時以 exit 1 結束；`stdio`（SDK 控制協定）不支援，會明確報錯。
 
-> 已知限制：核准工具收到的 Write、Edit 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）。
+> 已知限制：v0.10.0 以前（含），核准工具收到的 Write、Edit 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。v0.11.0 起修正，尚未出版（D-183）。
+
+v0.11.0 起，Read、Write、Edit 的 `input` 帶絕對路徑的 `file_path`，與 Claude Code 相同；舊欄位 `path` 只保留一版（D-183）。用 `updatedInput` 改寫路徑時：
+
+- 只改 `file_path` 或只改 `path`：以有改動的欄位為準。
+- 兩個都改且指向不同檔案：拒絕，不執行工具。
+- 都沒改：寫到原路徑。
+
+改寫後的路徑仍須通過 `permissions.deny` 規則、worktree 隔離、工作目錄圍欄與 PreToolUse hook。
 
 ```bash
 ommd -p --mcp-config approver.json --permission-prompt-tool mcp__approver__check "修改 README"

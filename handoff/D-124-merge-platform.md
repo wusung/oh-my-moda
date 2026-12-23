@@ -2,9 +2,9 @@
 **PR:** #613 https://github.com/wusung/oh-my-moda/pull/613
 **分支：** D-124-swe-20262218
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-124-swe-20262218
-**Head：** 90cd0d6e82299f7e22c12d13604048f77282cc26
+**Head：** 3c822a3f4104479f5ef993fc7c8315d46be90a39
 **標題：** D-124: /clear 開始新對話並保留舊會話，新增 /reset、/new
-**開立：** task_pr.py 2026-12-23 05:42:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 09:40:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID：** D-124
@@ -67,4 +67,8 @@
 
 - 有 active goal 時，`/clear` 會在舊會話檔附加一筆 goal cleared 事件（FR-091-06 既有行為）。
 
+**2026-12-23 更新：** 併入含 #679 的 main，取得測試編譯修正；沒有衝突，沒有改動本任務的程式碼。本機只跑 module_lint，編譯與測試由 CI 判定。
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+併 main 解衝突：`interactive.rs` 兩個模組都保留；`docs/usage.md` 移除已不成立的 d／w／r 與 `/clear` 限制；`module-baseline.json` 取兩邊較小值。
