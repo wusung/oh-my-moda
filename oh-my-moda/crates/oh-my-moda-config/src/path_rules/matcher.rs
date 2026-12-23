@@ -97,22 +97,30 @@ impl PathPattern {
 
     /// `path`（正規化的絕對路徑）或它的任一上層目錄符合規則。
     pub(super) fn matches(&self, path: &Path, roots: &Roots, list: RuleList, kind: AccessKind) -> bool {
+        self.matches_split(&names(path), roots, list, kind)
+    }
+
+    /// 同上；`names` 是該路徑的各層名稱，同一個檔案比對多條規則時只切一次。
+    pub(super) fn matches_split(&self, names: &[Cow<str>], roots: &Roots, list: RuleList, kind: AccessKind) -> bool {
         let strict = list != RuleList::Allow;
         if self.segments.is_empty() && !strict {
             return false; // allow `Edit(/)`、`Edit(~)`：沒有指明任何東西
         }
-        let names = names(path);
         // 目錄本身：搜尋的目標算在內；allow 的寫入、讀取則不把 `src/**` 當成可動 `src` 這個檔。
         let include_dir = strict || kind == AccessKind::Search;
         let floating = self.any_depth || (self.single_dir && strict);
         let under = |root: &Path| {
-            let root = self::names(root);
-            let inside = names.len() >= root.len()
-                && root.iter().zip(&names).all(|(a, b)| a == b || (strict && fold(a) == fold(b)));
-            inside && self.matches_names(&names[root.len()..], floating, include_dir)
+            let mut rest = names;
+            for name in normal(root) {
+                match rest.split_first() {
+                    Some((first, tail)) if name == *first || (strict && fold(&name) == fold(first)) => rest = tail,
+                    _ => return false,
+                }
+            }
+            self.matches_names(rest, floating, include_dir)
         };
         match self.anchor {
-            Anchor::Filesystem => self.matches_names(&names, false, include_dir),
+            Anchor::Filesystem => self.matches_names(names, false, include_dir),
             Anchor::Home => roots.home.as_deref().is_some_and(under),
             Anchor::Roots => under(&roots.start) || (strict && roots.extra.iter().any(|r| under(r))),
         }
@@ -121,6 +129,12 @@ impl PathPattern {
     /// 逐段推進：`at[j]` 表示目前的段落可停在第 j 層。
     fn matches_names(&self, names: &[Cow<str>], floating: bool, include_dir: bool) -> bool {
         let n = names.len();
+        // 固定起點的規則多半在第一層就不符合，不必配置
+        if let (false, Some(Segment::Name(first))) = (floating, self.segments.first()) {
+            if !names.first().is_some_and(|n| name_matches(first, n)) {
+                return false;
+            }
+        }
         let mut at = vec![floating; n + 1];
         at[0] = true;
         for segment in &self.segments {
@@ -155,12 +169,15 @@ fn literal(segment: &Segment) -> Option<String> {
 }
 
 /// 絕對路徑的各層名稱。
-fn names(path: &Path) -> Vec<Cow<'_, str>> {
-    let normal = path.components().filter_map(|c| match c {
+pub(super) fn names(path: &Path) -> Vec<Cow<'_, str>> {
+    normal(path).collect()
+}
+
+fn normal(path: &Path) -> impl Iterator<Item = Cow<'_, str>> {
+    path.components().filter_map(|c| match c {
         Component::Normal(s) => Some(s.to_string_lossy()),
         _ => None,
-    });
-    normal.collect()
+    })
 }
 
 /// `path` 是 `dir` 或在其下；大小寫的處理與規則中的固定名稱相同。

@@ -954,7 +954,15 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 ### ommd sandbox 子命令（SA-093 / REQ-073）
 
-> **安全警告：目前的 sandbox 不是作業系統層的隔離，不要當成安全邊界，也不要用它執行不信任的程式或命令。** ommd 只檢查 Bash 命令的文字，間接執行的寫入與連線不一定會被擋下。需要隔離時，請在容器或虛擬機內執行 ommd。
+> **安全警告：檔案存取由作業系統隔離，網路尚未隔離，不要把 sandbox 當成完整的安全邊界。**
+>
+> - **網路**：只檢查命令文字，間接連線（例如用 python 連線）可以繞過。
+> - **Unix socket**：能連到 `docker.sock` 等 socket 的命令，仍可透過該服務繞過檔案限制。
+> - **憑證**：沙箱內仍讀得到 `~/.ssh`、`~/.aws` 與 ommd 自己的憑證檔，除非自行加入 `denyRead`。
+>
+> 要執行不信任的程式或命令，請在容器或虛擬機內執行 ommd。v0.11.0 之前的版本只檢查命令文字，沒有任何作業系統隔離。
+
+Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）會在 [bubblewrap](https://github.com/containers/bubblewrap) 內執行。請先安裝 `bubblewrap`（0.8.0 以上）與 `socat`，例如 `sudo apt-get install bubblewrap socat`。macOS 與 Windows 尚未支援。
 
 `ommd sandbox` 只顯示目前的沙箱設定；設定檔有問題時，警告會印在 stderr。要啟用沙箱，請在 `settings.json` 設定：
 
@@ -964,7 +972,7 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
     "enabled": true,
     "filesystem": { "allowWrite": ["/data/out"], "denyWrite": ["/data/out/keep"] },
     "network": { "allowedDomains": ["example.com"] },
-    "excludedCommands": ["docker"],
+    "excludedCommands": ["docker *"],
     "failIfUnavailable": true
   }
 }
@@ -972,12 +980,60 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 > **注意：以上鍵名自 v0.11.0 起適用（尚未出版）。** 更早的版本只認 `excluded_commands`、`fail_if_unavailable`、`allow_unsandboxed_commands`、`certificate_masking`，寫成 `failIfUnavailable` 等新鍵名不會生效，也沒有警告。那些版本的 `ommd sandbox --enable`、`--disable` 會顯示成功，但實際沒有作用；專案設定檔把內層區段寫成陣列時，也可能蓋掉使用者的限制（D-141、D-142）。
 
-以下設定只用來檢查命令文字，無法保證擋下所有寫入與連線：
+**檔案存取**
 
-- `filesystem`：預設只允許寫入工作目錄與暫存目錄；`allowWrite` 增加可寫路徑，`denyWrite` 優先於 `allowWrite`。
-- `network.allowedDomains`：允許連線的網域。命令中直接寫出未列入的網域時會被拒絕。
-- `excludedCommands`：命令的第一個字（或整段命令）與清單相符時，整段命令都不檢查寫入與網路限制，包括後面以 `&&`、`;` 串接的部分；`"*"` 代表全部命令。`filesystem.denyRead` 仍會檢查。
-- `failIfUnavailable`：`enabled` 為 `true` 且本鍵設為 `true` 時，系統缺少 `bwrap` 或 `socat` 就拒絕執行所有 Bash 命令。預設 `false`，照常執行。
+- 可寫入：工作目錄、`$TMPDIR`、`--add-dir` 與 `permissions.additionalDirectories` 的目錄，以及 `filesystem.allowWrite` 列出的路徑。其餘唯讀，寫入會得到 `Read-only file system`。
+- **`/tmp` 不能直接寫**，請改用 `$TMPDIR`。沙箱內的 `$TMPDIR` 是 ommd 的每使用者暫存目錄，`mktemp` 會自動使用它。
+- `filesystem.allowWrite`：路徑在 ommd 啟動時必須已存在，否則沒有作用；啟動後才在工作目錄外建立的，要重新啟動 ommd 才可寫。
+- **可寫範圍在啟動時解析一次並固定。** 命令之後把 `allowWrite` 或附加目錄改成指向別處的符號連結，不會多出可寫的位置。這些目錄若位於工作目錄內，它們與其上層目錄都不能改名或刪除（`Device or resource busy`）。
+- `filesystem.denyWrite`：優先於所有可寫範圍。路徑還不存在時，命令也不能建立它。
+- `denyWrite` 與 `denyRead` 途中的符號連結被命令換掉時，命令結束後會還原；本次啟動期間曾經指向的位置都持續受限。
+- `filesystem.denyRead`：命令看到的是空目錄，或無法讀取的檔案；優先於 `allowWrite`。工作目錄與 `$TMPDIR` 本身例外，即使上層列入 `denyRead` 仍可使用。命令文字直接寫出該路徑時，執行前就會拒絕，`enabled` 為 `false` 時也一樣。
+- 路徑可用絕對路徑、`~/` 或相對於工作目錄的寫法，不支援萬用字元。
+- **設定檔一律不可寫**，以免命令自行解除沙箱：各層的 ommd 設定檔、`.mcp.json`、`~/.ommd.json` 與資料夾信任清單；以及可寫目錄內已存在的 `.git/config`、`.git/hooks`、`.claude/commands`、`.claude/agents`、`.claude/skills`、`.vscode`、`.idea`、`.bashrc` 等。因此沙箱內的 `git config`（寫入 repo 設定）會失敗。
+- 命令執行期間，工作目錄可能短暫出現空的 `ommd.json`、`.mcp.json`、`.claude` 等佔位檔，命令結束後會刪除。
+
+**其他設定**
+
+- `network.allowedDomains`：允許連線的網域。命令中直接寫出未列入的網域時會被拒絕；只檢查命令文字。
+- `excludedCommands`：在沙箱外執行的命令，仍依一般權限規則判定。
+  - 沒有萬用字元時須與命令完全相同：`docker` 只符合不帶參數的 `docker`。通常應寫成 `docker *`，帶不帶參數都符合；`docker:*` 相同。`*` 可放在任何位置，區分大小寫。空字串與 `Bash(…)` 寫法不符合任何命令。
+  - 以 `&&`、`||`、`;`、`|`、`&` 或換行連接的命令，每一段都要符合某個模式。
+  - 比對時會略過前面的 `timeout`、`nice`、`nohup`、`time`、`stdbuf`、不帶選項的 `env`，以及 `LANG`、`LC_ALL`、`TZ`、`TERM`、`NO_COLOR`、`NODE_ENV`、`RUST_LOG`、`RUST_BACKTRACE` 的指定。
+  - 以完整路徑執行的命令（`/usr/bin/docker ps`）不符合 `docker *`，須在模式中寫出同樣的路徑。
+  - **以下一律留在沙箱，設為 `"*"` 也一樣**，看不懂的寫法也是：
+    - 命令替換（`$(…)`、反引號，單引號內也算）、程序替換、`$((…))`、沒加引號的 `{a,b}`、引號外的反斜線。
+    - `2>&1`、`>&2` 以外的重新導向，包含 `2>/dev/null` 與 heredoc。
+    - 子 shell、`{ …; }`、`if`、`for`、`while`、`[[ … ]]`、函式。
+    - 命令名稱加了引號或來自變數；上面沒列出的環境變數指定，例如 `PATH=… docker ps`。
+    - 含有 `cd`、`pushd`、`popd`、`export` 或單獨變數指定的命令。
+    - `sudo`、`eval`、`exec`、`command`、`xargs`、`unshare`、`setsid`、`ionice`、帶選項的 `env` 等會執行其他命令的程式。
+    - 直譯器執行行內程式碼或標準輸入，例如 `bash -c`、`python3 -c`、`node -e`。執行腳本檔（`python3 x.py`）可以離開，但管線右側的 shell 與直譯器一律留下，例如 `docker ps | sh x.sh`。
+    - `git -C`、`git -c`、`git --git-dir`、`git config --file`；以及 `git clone`、`init`、`worktree add`、`worktree move`、`bundle create` 的參數是絕對路徑、以 `~` 開頭、含 `..` 或含變數時。
+- `failIfUnavailable`：設為 `true` 時，沙箱無法完整啟用就拒絕執行所有 Bash 命令。預設 `false`，警告後照常執行。
+
+**沙箱無法啟用時**
+
+ommd 啟動時會實際試跑一次 `bwrap`：
+
+| 情況 | `failIfUnavailable: false` | `true` |
+|---|---|---|
+| 缺少 `bwrap` 或 `socat`，或系統不允許建立沙箱 | 警告 `NO sandbox and NO path isolation`，在沒有沙箱的情況下執行 | 拒絕執行 |
+| `bwrap` 太舊，不支援 `--disable-userns` | 警告後仍隔離檔案 | 拒絕執行 |
+
+試跑成功、之後個別命令才無法建立沙箱時，該命令會失敗，不會改在沙箱外執行。
+
+**與未啟用沙箱時的差異**
+
+- 命令結束時，留在背景的行程（`nohup … &`、`setsid`）會一併結束。
+- 看不到也不能終止沙箱外的行程。
+- 在 git worktree 中，主 repo 的 `.git` 位於工作目錄外，`git commit` 等寫入會失敗；需要時請把主 repo 的 `.git` 加入 `allowWrite`。
+- 每個命令要多花時間建立沙箱，實測約 15～60 毫秒，機器忙碌時更久。
+
+以下不在沙箱內執行：hooks、`statusLine`、skill 內嵌的命令、MCP 伺服器、plugin 安裝、互動模式的 `/run`，以及 Read、Write、Edit 等工具。
+
+**指令**
+
 - `ommd sandbox --enable`、`--disable` 無法切換任何工作階段的沙箱，會顯示錯誤並以結束碼 1 結束，不寫入任何檔案。請改設 `settings.json` 的 `sandbox.enabled`。
 
 `filesystem`、`network`、`certificateMasking` 必須是 JSON 物件。任何一層（含 `--settings` 與 managed）寫成陣列等其他型別時，會印出警告、忽略該層的整個 `sandbox`（較低優先層的限制仍保留），權限相關呼叫一律拒絕，直到設定檔修正為止。
@@ -986,12 +1042,11 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 **已知限制**
 
-- 系統的 PATH 內必須同時有 `bwrap` 與 `socat`，上述檢查才會執行。缺少任一個時，ommd 只在啟動時顯示警告，所有命令照常執行（除非設了 `failIfUnavailable: true`）。ommd 目前只確認這兩個程式存在，不會用它們隔離命令。
 - 專案設定檔也能設定 `excludedCommands`、`enabled: false` 等鍵來放寬沙箱。開啟不信任的專案前，請先檢查它的設定檔。
-- `allowUnsandboxedCommands` 會載入並顯示在 `ommd sandbox`，但目前不影響命令執行。
+- `allowUnsandboxedCommands` 目前沒有作用：會載入並顯示在 `ommd sandbox`，但不影響命令執行。被沙箱擋下的命令不會改在沙箱外重試。
 - 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
 
-（對應 SA-093 / REQ-073 / AC-073-01～07、D-141、D-142）
+（對應 SA-093 / REQ-073 / AC-073-01、04～08、14、D-141、D-142）
 
 ### ommd import 子命令（SA-088 / REQ-068）
 
@@ -1879,6 +1934,8 @@ ommd autocompact auto
 
 > 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
 
+> 已知限制（v0.10.0）：`disableAllHooks` 與 `allowManagedHooksOnly` 只影響 `/goal`，設定檔中的 hook 仍會執行。要停用 hook 時，請從設定檔移除。也可以用 `--safe-mode` 啟動，但 v0.10.0 會連同權限的 `deny` 規則、組織管理層的 hook 與權限限制一起停用。預計 v0.11.0 修正（D-177）。
+
 > 已知限制：v0.10.0 以前（含），hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。在這些版本沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。v0.11.0 起修正，尚未出版（D-183）。
 
 v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `tool_input.file_path`，與 Claude Code 相同，一律是絕對路徑：相對路徑以工作目錄為基準，`~/` 換成家目錄，並去掉 `.` 與 `..`；不解析符號連結。沿用 Claude Code 的檢查腳本即可，例如 `jq -r '.tool_input.file_path'`；讀不到路徑時應拒絕，不要放行。
@@ -1986,6 +2043,54 @@ Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not 
 
 （對應 D-201）
 
+### PreToolUse hook 的決策（對應 D-196 / REQ-004 FR-004-07～10）
+
+v0.11.0 起（尚未出版），PreToolUse hook 在權限判定**之前**執行，可以擋下、要求確認、核准或改寫工具呼叫。command 與 HTTP hook 相同，也適用 MCP 工具、技能與 subagent 內的呼叫。v0.10.0 以前（含）只有 `permissionDecision: "deny"` 與 exit 2 有作用，其他決策與 `updatedInput` 會被忽略；用來把關的 hook 請用這兩種寫法。
+
+```json
+{"hookSpecificOutput": {
+  "hookEventName": "PreToolUse",
+  "permissionDecision": "ask",
+  "permissionDecisionReason": "會寫入正式環境",
+  "updatedInput": {"command": "deploy --dry-run"}
+}}
+```
+
+| `permissionDecision` | 頂層 `decision` | 結果 |
+|---|---|---|
+| `"deny"` | `"block"` | 不執行，理由送給模型。exit 2 也是擋下，理由取 stderr |
+| `"ask"` | 無 | 每個模式都詢問使用者，包含 `bypassPermissions`、有 allow 規則與平常免核准的呼叫。畫面顯示理由與來源（`[settings]`），沒有「不再詢問」 |
+| `"allow"` | `"approve"` | 不詢問、不送分類器，但不能略過下列限制 |
+| 不設 | 不設 | 照一般權限流程 |
+
+使用頂層 `decision` 時，理由寫在 `reason`。兩種寫法並存時取較嚴格者。`"defer"` 尚未支援，照沒有決策處理。
+
+**`allow` 不能略過：** deny 與 ask 規則、危險命令的直接拒絕、工作目錄與 worktree 的限制、sandbox、受保護路徑、plan 模式；設定檔解析失敗時也不能放行。
+
+**沒有人能回答 `ask` 時會拒絕**，並把 hook 的理由送給模型：`-p` 沒有設 `--permission-prompt-tool`、`denyInsteadOfPrompting`，或 `--permission-prompts` 不是由使用者回答（`auto` 也不會自動核准）。
+
+`updatedInput` 改寫參數：
+
+- 取代**整個**參數物件，不合併，沒有要改的欄位也要寫。欄位名稱同 hook 收到的 `tool_input`。
+- 可搭配 `allow`、`ask`，或不設決策；只改寫不等於核准。
+- 規則、詢問畫面與執行都使用改寫後的參數。
+- 缺少必要欄位或型別錯誤時，工具不執行，也不會改用原參數。
+
+設定多個 hook 時，每個都以模型的原始參數執行，全部結束後才合併：
+
+- 決策取最嚴格者：`deny`、`ask`、`allow`、沒有決策。同級時理由取設定順序的第一個。
+- `updatedInput` 優先取決策與最後結果相同的 hook；有多個時取設定順序的最後一個。
+
+輸出格式：stdout 必須整個是一個 JSON 物件，大小寫相符，`hookSpecificOutput` 內要有 `"hookEventName": "PreToolUse"`，否則 `allow`、`ask`、`updatedInput` 不採用。`permissionDecision: "deny"` 較寬鬆，大小寫不同、缺少 `hookEventName` 或前後夾雜文字時仍會擋下，並在 stderr 警告；Claude Code 不採用這些寫法，請改成標準格式。結束碼不是 0 或 2 時，合法的決策仍然有效，但 `"onFailure": "block"` 會一律擋下。
+
+升級時注意：
+
+- hook 也會對之後被規則或使用者拒絕的呼叫執行；用 hook 記錄時，收到事件不代表工具已執行。工具不存在或已被停用時不執行 hook。
+- 以前輸出 `ask` 沒有作用，現在會詢問或擋下。
+- `--permission-prompt-tool` 再改寫參數時，不會重新執行 hook。檔案工具會以改寫後的路徑重驗 deny 規則；Bash 命令與其他參數不會重驗，請只使用你信任的核准工具，並由它自行檢查改寫後的內容。
+
+（對應 D-196）
+
 ### Hook 逾時（`timeout` 欄位，對應 D-112 / REQ-004 FR-004-06）
 
 每個 hook 可設選用欄位 `timeout`（秒），優先於預設值：
@@ -2087,12 +2192,12 @@ v0.11.0 起（尚未出版），hook 可以把事件以 HTTP POST 送到指定�
 | 回應 | 結果 |
 |---|---|
 | 2xx，沒有內容 | 成功，沒有決策 |
-| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 用 `hookSpecificOutput.permissionDecision: "deny"` 與 `permissionDecisionReason` 阻擋；Stop 用 `decision: "block"` 與 `reason` 讓模型繼續 |
+| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 見「PreToolUse hook 的決策」；Stop 用 `decision: "block"` 與 `reason` 讓模型繼續 |
 | 2xx，其他內容或不合格式的 JSON | hook 失敗 |
 | 其他狀態碼（含轉址，不會跟隨） | hook 失敗，不採用內容 |
 | 連線失敗、逾時、內容超過 1 MiB | hook 失敗 |
 
-> 決策欄位的支援範圍與 command hook 相同。以下寫法在 Claude Code 有效，ommd 目前不處理：PreToolUse 頂層的 `decision: "block"`（工具會照常執行，請改用 `permissionDecision: "deny"`）、以 `allow` 略過權限詢問、`updatedInput`。
+決策欄位的支援範圍與 command hook 相同。
 
 欄位：
 
@@ -2550,6 +2655,22 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 
 （對應 SA-305）
 
+### MCP 伺服器的使用說明（SA-351 / REQ-314）
+
+v0.11.0 起（尚未出版）。v0.10.0 以前（含）不會把伺服器的使用說明送給模型；需要時請自行寫進 `CLAUDE.md` 或 `--append-system-prompt`。
+
+MCP 伺服器可以在連線時提供一段使用說明（`instructions`），告訴模型何時、如何使用它的工具。ommd 會把已連線伺服器的說明加入系統提示，不需要設定。
+
+- **長度上限**：每個伺服器 4,096 字元，超過的部分截斷並加上 `… [truncated]`。要調整時，設定環境變數 `OMMD_MAX_MCP_DESCRIPTION_LENGTH`（正整數）；也接受 Claude Code 的 `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`，兩者都設時以前者為準。
+- **更新時機**：說明在會話開始時決定，之後不變。伺服器改了說明，要重新啟動 ommd 才會生效。
+- **不送出的情況**：伺服器沒有連上、`.mcp.json` 的伺服器還沒核准、被 `deniedMcpServers` 排除，或使用 `--bare`。
+- **`deny` 不影響說明**：以權限規則 `deny` 伺服器的所有工具時，說明仍會送出。要完全排除，請移除該伺服器或加入 `deniedMcpServers`。
+- 子代理沒有 MCP 工具，也不會收到說明。
+
+**注意：** 說明是伺服器提供的文字，內容不受信任。ommd 會移除控制字元並跳脫標記（`<` 變成 `&lt;`，行首的 `#`、`##` 前加 `\`），避免它冒充系統訊息，但無法判斷內容是否想誤導模型。請只連接你信任的伺服器。
+
+（對應 SA-351）
+
 ### MCP 工具參數級 deny/ask 規則（SA-272）
 
 支援設定檔中對單一 MCP 工具參數的 deny 與 ask 規則（例如 `mcp__github__create_pull_request(repo:acme*)`），允許更細緻的 MCP 工具呼叫權限控管。依賴 REQ-005（MCP）、REQ-153（權限規則）。
@@ -2623,6 +2744,18 @@ Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序�
 - 注意：指令在獨立的行程群組執行，會讀取終端機（`/dev/tty`）的互動式指令會被暫停，直到逾時。請改用非互動參數（例：`-y`、`--no-input`）。
 
 （對應 D-051）
+
+### Bash 工具以 sh 執行（D-225，已知限制）
+
+Bash 工具以系統的 `sh` 執行命令。Debian、Ubuntu 的 `sh` 是 dash，不支援 `[[ ]]`、陣列等 bash 專有語法，命令會失敗。需要這些語法時，請在提示中要求寫成 `bash -c '…'`，例如：
+
+```bash
+bash -c 'files=(a.txt b.txt); [[ ${#files[@]} -eq 2 ]] && echo "${files[1]}"'
+```
+
+針對個別命令設定的權限規則，不適用 `bash -c` 內的命令。核准前請先看完整內容，也不要在權限設定允許 `Bash(bash *)`。
+
+（對應 D-225）
 
 ### 模型串流錯誤與空回應不再靜默結束（D-048）
 
@@ -2766,6 +2899,8 @@ ommd --model other-model          # --model 優先
 
 > v0.8.0 候選版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束。v0.9.0 起提供（SA-013）。
 
+> **已知限制（v0.10.0 以前（含），也適用於 `settings.json` 的 `permissions`）：Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界。** `allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。預計 v0.11.0 修正（D-219）。
+
 用工具規則放行或拒絕工具呼叫，對齊 Claude Code。別名為 `--allowedTools`／`--disallowedTools`；可重複指定；清單項目可用逗號或空白分隔，括號內的空白不會被切開。
 
 ```bash
@@ -2774,7 +2909,7 @@ ommd -p "..." --disallowed-tools Bash          # 模型完全看不到 Bash 工�
 ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Write
 ```
 
-- 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 只放行以 `git` 開頭的命令。
+- 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 用來放行以 `git` 開頭的命令，但目前可能放行其他命令，見上方已知限制。
 - 同時指定 `--allowed-tools "Bash(git *)"` 與 `--disallowed-tools Bash` 時，deny 優先，整個 Bash 都會被拒絕。只想放行 git，請單獨使用 `--allowed-tools "Bash(git *)"`。
 - 只寫工具名稱的 deny（例：`Bash`）會把該工具從送給模型的工具清單中移除；`-p` 與互動模式都一樣。
 - 沒有用 `--tools` 或 settings `tools` 明確指定工具時，allow 清單點名的內建工具會一併開放（例：`--allowed-tools Edit` 會開放 Edit）。
@@ -2983,8 +3118,8 @@ ommd plugin update repo                               # 重新 clone 並換版�
 
 | 規則 | 適用 |
 |---|---|
-| `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit |
-| `Edit(路徑)` | Write、Edit |
+| `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit。`deny`、`ask` 也適用 Bash 讀取檔案的指令 |
+| `Edit(路徑)` | Write、Edit。`deny`、`ask` 也適用 Bash 寫入檔案的指令 |
 | `Read`、`Edit`、`Write`（只寫工具名） | 該工具。`deny` 的 `Read` 也擋寫入 |
 
 搜尋上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。
@@ -3032,6 +3167,30 @@ v0.11.0 起（尚未出版），規則同時比對要求的路徑，以及連結
 
 啟動目錄、附加目錄或家目錄本身經過連結時，用連結路徑或實際路徑存取，結果相同。
 
+#### Bash 指令（SA-323）
+
+v0.11.0 起（尚未出版），`Read(路徑)`、`Edit(路徑)` 的 `deny` 與 `ask` 也適用 Bash 命令，所有權限模式都一樣，包括 `bypassPermissions`；`allow` 的 `Bash(cat *)` 與 PreToolUse hook 的 `allow` 都不能蓋過；hook 改寫命令時，以改寫後的命令判定。**v0.10.0 以前的版本，Bash 的 `cat`、`>` 等仍可讀寫被 `deny` 的檔案**；使用那些版本時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
+
+| 會檢查 | 指令 |
+|---|---|
+| 讀取 | `awk`、`base64`、`cat`、`cut`、`diff`、`grep`、`head`、`less`、`ls`、`more`、`nl`、`od`、`rg`、`sed`、`sort`、`strings`、`tac`、`tail`、`uniq`、`wc`、`xxd`，`cp`、`ln`、`mv` 的來源，以及 `< 檔案`。`ln -s` 不檢查 |
+| 寫入 | `mkdir`、`rm`、`rmdir`、`sed -i`、`tee`、`touch`，`cp`、`ln`、`mv` 的目的地（`ln -s` 不檢查），`mv` 的來源，以及 `>`、`>>` |
+
+- 用 `&&`、`;`、`|`、子 shell、命令替換組成的命令會逐段檢查；`cd` 之後的相對路徑以新目錄計算；`timeout`、`env`、`sudo` 等包裝後的指令也會檢查。
+- `deny` 的 `Read(路徑)` 也擋寫入，與 Write、Edit 相同。
+- 只寫工具名的 `Read`、`Edit` 不影響 Bash。`allow` 的 `Read(路徑)`、`Edit(路徑)` 不會放行 Bash 命令。
+
+**不在檢查範圍內的情況。** 規則只檢查命令中寫明的路徑，不是隔離機制。需要確實隔離時，請在容器或虛擬機內執行 ommd，或使用作業系統的檔案權限；`sandbox` 不是安全邊界，不能取代這些做法：
+
+- 由程式、腳本或另一個 shell 自行開啟的檔案。
+- 含萬用字元的路徑，以及執行前無法得知內容的變數或命令替換。
+- 對上層目錄的遞迴操作：不會逐一檢查其中被 `deny` 的檔案。
+- 上表以外的指令。
+- 建立符號連結，以及同一個命令中才建立的連結。經由已存在的連結存取會擋下。
+- `cd` 到無法得知的目錄，或連續多個可能失敗的 `cd` 之後的相對路徑。
+
+不需要 Bash 時，建議以 `deny` 停用 Bash 工具；需要時，只放行必要的指令。
+
 #### 會出現啟動警告的寫法
 
 | 寫法 | 行為 | 請改用 |
@@ -3052,9 +3211,9 @@ v0.11.0 起（尚未出版），規則同時比對要求的路徑，以及連結
 - **硬連結**：無法得知檔案的其他名稱，因此不處理。
 - **判定後才改動的連結**：ommd 判定之後、開啟檔案之前，其他程式若改動連結，不在保護範圍。
 - **連結目錄的大小寫不同**：`//`、`~/` 規則寫的連結目錄，大小寫與實際不同時（例如目錄是 `dlnk`，規則寫 `Read(//p/DLNK/**)`），仍擋連結路徑，但不擋直接以實際位置存取。請依實際的大小寫撰寫。
-- **Bash 指令**：`cat`、`grep`、`sed`、`>` 等指令不受 `Read(路徑)`、`Edit(路徑)` 限制。請另外限制 Bash 工具，或使用作業系統的檔案權限。
+- **Bash 指令**：只檢查常用的檔案指令與重新導向，不檢查的情況見「Bash 指令（SA-323）」。v0.10.0 以前的版本完全不檢查。
 
-（對應 D-148 / REQ-298）
+（對應 D-148、SA-321、SA-323 / REQ-298）
 
 ### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
 

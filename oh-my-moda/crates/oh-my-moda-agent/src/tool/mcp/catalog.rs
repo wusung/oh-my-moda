@@ -15,6 +15,8 @@ pub(super) struct Catalog {
     /// Connected servers and their last successful `tools/list`.
     servers: BTreeMap<String, Vec<Value>>,
     tools: Vec<NamedTool>,
+    /// What the servers connected by `discover` sent as `instructions`.
+    pub(super) instructions: BTreeMap<String, String>,
     /// Naming problems already reported in this session.
     reported: HashSet<String>,
 }
@@ -40,11 +42,18 @@ impl McpSession {
         let names = self.config.server_names();
         let started = futures::future::join_all(names.iter().map(|name| async move {
             let client = self.pool.client(name).await.map_err(|e| format!("failed to start: {e:#}"))?;
-            Ok::<_, String>(client.list_tools().await)
+            let tools = client.list_tools().await;
+            let instructions = client.instructions().filter(|_| !client.is_closed()).map(str::to_string);
+            Ok::<_, String>((tools, instructions))
         }))
         .await;
         let mut servers = BTreeMap::new();
+        let mut instructions = BTreeMap::new();
         for (name, outcome) in names.into_iter().zip(started) {
+            let outcome = outcome.map(|(tools, text)| {
+                instructions.extend(text.map(|text| (name.to_string(), text)));
+                tools
+            });
             let tools = match outcome {
                 Ok(Ok(tools)) => tools,
                 Ok(Err(e)) => {
@@ -58,6 +67,7 @@ impl McpSession {
             };
             servers.insert(name.to_string(), tools);
         }
+        self.catalog.lock().unwrap().instructions = instructions;
         self.apply(servers);
     }
 

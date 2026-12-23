@@ -472,6 +472,25 @@ chk "F4 rc.2 不含 B"                                       not_in_tree v0.2.0-
 rel --promote-check
 chk "F4 rc.2 後不再因 B 等待"                              out_lacks "main 已 revert"
 
+echo "== F4b 任務合併已在切點內＋封存的 backport → 不採用但不靜默（BPSKIP：--seal 預警、--plan-picks、出版輸出）"
+fresh f4b
+task ZT-901 swe-1 a.rs "A v1"; rel
+chk "F4b 前置 rc.1 PASS（ZT-901 在切點內）"                 out_has "RELEASE PASS v0.2.0-rc.1"
+OUT=$(cd "$R" && bash scripts/backport-register.sh ZT-901 0.2.0 2>&1)
+chk "F4b backport-register 建分支"                          last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 v0\.2\.0-rc\.1$'
+BW=$R-wt/ZT-901-backport-v0.2.0
+printf 'A v1 fix\n' > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/a.rs"; git -C "$BW" commit -q -am "ZT-901: 本線修正"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
+chk "F4b --seal 仍 OK（最後一行契約不變）"                  last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 [0-9a-f]{12}$'
+chk "F4b --seal 預警 BPSKIP（任務合併已在本線基底）"        out_has "⚠ BPSKIP ZT-901-backport-v0.2.0 不採用：任務合併已在本線基底"
+s0=$(snap); rel --plan-picks 0.2.0; s1=$(snap)
+chk "F4b --plan-picks 唯讀"                                 eq "$s0" "$s1"
+chk "F4b --plan-picks 列 BPSKIP"                            out_has "  BPSKIP ZT-901-backport-v0.2.0 不採用：任務合併已在本線基底（$(mergeof ZT-901 swe-1 | cut -c1-7)"
+chk "F4b --plan-picks 不列 MERGE"                           out_lacks "MERGE  ZT-901-backport-v0.2.0@"
+rel
+chk "F4b 出版 log（release-last.log）列 BPSKIP（不靜默）"   grepf "$R/docs/coordination/release-last.log" "BPSKIP v0.2.0 ZT-901-backport-v0.2.0 不採用：任務合併已在本線基底"
+chk "F4b 不擋出版：照常 SKIP 沒有新的相關變動"              out_has "RELEASE SKIP v0.2.0 沒有新的相關變動"
+
 echo "== F5 每條線的指紋只看自己：改另一條線的納入不會讓失敗的線重跑"
 fresh f5
 task ZT-901 swe-1 a.rs "A v1"; rel

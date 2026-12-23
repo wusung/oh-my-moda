@@ -4,6 +4,7 @@
 //! - `parse`：規則文字 → 規則形式；`normalize`：路徑與起點；`matcher`：gitignore 比對。
 //! - `links`：符號連結——要求的路徑與實際路徑都要比對（FR-298-07）。
 //! - `legacy`：改版前的字串比對，只給 deny、ask 使用（FR-298-06）。
+//! - `restrictions`：一次判定多個檔案（Bash 命令，FR-298-10）。
 //! - `advice`：啟動警告、建議寫法與規則來源。
 
 use std::path::{Path, PathBuf};
@@ -18,12 +19,14 @@ mod links;
 mod matcher;
 pub mod normalize;
 mod parse;
+mod restrictions;
 
 pub use links::unresolvable;
 use links::Places;
 use matcher::PathPattern;
 pub use normalize::{set_session_root, Roots};
 use parse::{Form, Subject};
+pub use restrictions::Restrictions;
 
 /// 工具對路徑做的事。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,14 +73,17 @@ pub fn evaluate_without_path(permissions: &PermissionsSettings, tool: &str, arg:
 fn restricts(rule: &str, list: RuleList, tool: &str, access: &FileAccess, places: &Places) -> bool {
     match &*parse::parsed(rule, list) {
         Form::Bare(name) => bare_applies(name, list, tool, access.kind),
-        Form::Path { subject, pattern, text } => {
-            subject_applies(*subject, list, tool, access.kind)
-                && (pattern.as_ref().is_some_and(|p| places.any_hit(p, list, access.kind))
-                    || text.as_ref().is_some_and(|t| legacy::text_matches(t, access)))
-        }
+        form @ Form::Path { .. } => path_rule_hits(form, list, tool, access, |p| places.any_hit(p, list, access.kind)),
         Form::OwnText => legacy::rule_matches_as_before(rule, tool, access),
         Form::Inert => false,
     }
+}
+
+/// 帶路徑的 deny、ask 規則是否生效；`hit` 判斷路徑是否符合。
+fn path_rule_hits(form: &Form, list: RuleList, tool: &str, access: &FileAccess, hit: impl Fn(&PathPattern) -> bool) -> bool {
+    let Form::Path { subject, pattern, text } = form else { return false };
+    subject_applies(*subject, list, tool, access.kind)
+        && (pattern.as_ref().is_some_and(hit) || text.as_ref().is_some_and(|t| legacy::text_matches(t, access)))
 }
 
 /// 每個位置都有 allow 規則涵蓋時放行，不必是同一條（CC C31）；回傳涵蓋要求路徑的那一條。

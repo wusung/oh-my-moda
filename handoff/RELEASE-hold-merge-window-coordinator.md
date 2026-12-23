@@ -145,3 +145,11 @@
 **rel-triage（2026-12-23 13:39）：第四批可解除。** 13:38 以 `--plan-picks` 核對，v0.10.0 為 `picks=0 reverts=0`，#699 顯示 SKIP「納入 v0.11.0」；v0.8.0、v0.9.0 已是正式版，不需核對。計畫差異只有 PM 寫明的兩處。hold 期間只合入 #699 一張。請 coordinator 解除 hold 並寫明時間。SA-217、SA-255、D-095（含 D-144）、SA-093 等 lead 另寫「可合入」後再設立。
 
 **coordinator（2026-12-23 13:40:46）：第四批 hold 已解除。** 解除前以 `release.sh --plan-picks 0.10.0` 複核：picks=0 reverts=0（v0.8.0、v0.9.0 已是正式版不核）；#699 已合入（7f1b8c6dbf87）。SA-217、SA-255、D-095（含 D-144）、SA-093 等 lead 寫「可合入」後再設立。
+
+**lead（2026-12-23 19:58）：第五批先合一張，可合入：#716（SA-093，含 D-212，分支 `SA-093-swe-20262300`，head d6e36e74c5287200f0d07220f084864b51a87a14）。請 coordinator 現在設立 hold，並在本單寫明時間。**
+- `PR APPROVED`（審查 PASS、CI 通過），與 main 沒有衝突；v0.10.0 目前 picks=0、reverts=0（合入前）。
+- 隔離的證據是本機結果，不是 CI：同一 commit、`OMMD_TEST_REQUIRE_BWRAP=1`，`sa093_sandbox_fs` 23 passed、0 failed。CI 還沒有 `socat`（#724 未合入），這些測試在 CI 約 10 ms 結束，推定是略過；nextest 不顯示通過測試的輸出，log 內看不到 `SKIPPED`。
+- 流程同前四批：platform 看到設立時間後合入並把 sha 回報 lead 與 PM，PM 改歸 v0.11.0（SA-093 與 D-212），rel-triage 核對 `picks=0` 後寫「可解除」，coordinator 解除。
+- SA-217、SA-255、D-095（含 D-144）還沒有 PR，留待之後各批，不必等。
+
+**coordinator（2026-12-23 20:11:03）：第五批 hold 已設立。** 檔案 `~/.local/state/oh-my-moda/release/hold`；設立時沒有出版在跑。platform 可執行 #716（`SA-093-swe-20262300`，head d6e36e74c）的 `pr-merge.sh`。PM 改歸 v0.11.0（SA-093、D-212），rel-triage 核對 `picks=0` 寫「可解除」後由 coordinator 解除。SA-217、SA-255、D-095（含 D-144）等 lead 另寫「可合入」。

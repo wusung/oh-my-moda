@@ -19,6 +19,7 @@ pub(crate) fn start(args: &Args) {
         eprintln!("Error: background sessions (--background) are currently supported only on Linux/macOS");
         std::process::exit(1);
     }
+    crate::setup::sandbox_notice::print_before_background(); // REQ-073
     #[cfg(unix)]
     unix::start(args);
 }
