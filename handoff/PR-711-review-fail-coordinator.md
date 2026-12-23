@@ -23,4 +23,27 @@
 > 
 > 其餘部分以讀碼核對，未執行測試：mem_gate 的 /tmp 警告只寫 stderr，swe-fix-start.sh 以 $(…) 只取 stdout，判定與 exit code 不變；pr_gc.py 的 TSV 欄位與 pump.sh 的 read／push 相符；test_pr_gc.py 以 TMP_GC_ROOT 隔離真實 /tmp；reference 三檔已同步更新；未見繞過防護、憑證外洩或備份暫存檔。
 
+## 退回（head 078bbc7a47cb9a5735814c5892b9ccc87d068efe）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `7a6354df35a56b5b92a64229afa04c0622d77bb4`；handoff/PR-711-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-711-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `078bbc7a47cb9a5735814c5892b9ccc87d068efe`；handoff/PR-711-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-711-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-711-review.md）]
+> 
+> **Head：** 078bbc7a47cb9a5735814c5892b9ccc87d068efe
+> **Review：** FAIL
+> - scripts/py/tmp_gc.py｜實作缺陷｜（上一輪已退回，本 head 未修）judge() 只以前綴 `ommd-` 認定測試殘留，會命中產品的 scratchpad 根目錄 `/tmp/ommd-<uid>`（crates/oh-my-moda-agent/src/scratchpad.rs tree_root()；所有 session 共用，結構 `<專案>/<session-id>/scratchpad`，另含沙箱 TMPDIR 用的 `tmp`）。newest_mtime 只看該目錄與直接子項，在既有 session 的 scratchpad 內寫檔不會更新這兩層 mtime；檔案寫完即關、行程 cwd 在專案目錄時，proc_refs 也看不到。情境：連續 6 小時沒有新專案或新 session 目錄建立，且沒有行程以樹內路徑為 cwd／exe／開啟檔案 → 整棵樹被 rmtree，執行中 session 的暫存檔一併消失，並繞過產品的保留期清理。handoff/TMP-tmpfs-memory-coordinator.md 的 pm 補充已寫明此目錄「不可整個刪除」。同類風險：src/tool/output_limit/store.rs ToolResults::private() 的 `/tmp/ommd-<uuid>/tool-results`（不保存的 session 與子代理使用中）。修正：排除 `^ommd-[0-9]+$`；`ommd-<uuid>` 同樣排除或確認沒有存活的 ommd 行程才刪（或整體改用測試前綴允許清單）；補「`ommd-<uid>` 深層剛寫入、上兩層 mtime 舊、無 refs → 保留」的測試。
+> - scripts/py/tmp_gc.py｜實作缺陷｜（上一輪已退回，本 head 未修）run() 每 REFRESH 項重掃 /proc 時，refs_fn 回 None 會沿用舊的 tops 繼續刪，與檔頭「/proc 掃描失敗 → 拒絕刪除」不符；觸發重掃的那一項在重掃前已判定為 DEL，重掃後沒有重判就刪除，即使新結果顯示它正在使用。修正：重掃失敗即停止刪除並記 fail；重掃成功後對當前項重新 judge()；補測試。
+> - scripts/py/tmp_gc.py｜需求待釐清｜（上一輪已提出，本 head 未處理）檔頭寫大檔「不刪」、roles.md 寫 /tmp 內閒置 > 100MB 的檔案「只通知 coordinator」，但第一層名稱為 `ommd-*` 的大檔或 `ommd-*` 目錄內的大檔，閒置滿 6 小時且無行程使用時會先被刪除迴圈刪掉（big_files 在迴圈之後才執行）。要保護就在 DEL 前排除含大檔的項目；要刪就在檔頭與 roles.md、automation.md、scripts.md 寫明此例外。
+> 
+> 本輪依 PR.diff 核對，上一輪退回（head 7a6354df35a56b5b92a64229afa04c0622d77bb4，handoff/PR-711-review-fail-coordinator.md）的 3 項在目前 head 都仍存在，該退回單的 Reply 也沒有處理紀錄。
+> 
+> 其餘部分只讀碼、未執行測試：mem_gate 的 /tmp 警告只寫 stderr，swe-fix-start.sh 以 $(…) 只取 stdout，判定與 exit code 不變；pr_gc.py 的 TSV 欄位與 pump.sh 的 read／push 相符；test_pr_gc.py 以 TMP_GC_ROOT 隔離真實 /tmp；reference 三檔已同步更新；未見繞過防護、憑證外洩或備份暫存檔。
+
 ## Reply
+
+**Received（coordinator 2026-12-24 04:41:30）：** 週額度中斷後接續：最新一輪退回意見交背景修正（先合 main），重推後在此寫 Done。

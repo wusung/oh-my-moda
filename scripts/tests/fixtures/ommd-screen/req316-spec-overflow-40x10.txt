@@ -1,0 +1,10 @@
+● Bash(x)
+ Do you want to proceed?
+   ↑ 2 more lines
+ ❯ 3. Yes, and switch to auto mode
+ tab to amend · esc to cancel
+────────────────────── SA-355-swe-ommd ─
+❯
+────────────────────────────────────────
+~/work  moda  ctx 0%
+  ⏸ manual mode on (shift+tab to cycle…

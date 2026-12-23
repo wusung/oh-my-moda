@@ -150,5 +150,28 @@ fn critique_is_filtered_only_on_a_terminal() {
 5. **呼叫 Edit tool** 把本檔最後一行 `REPLY-PENDING` 換成 commit hash、第 4 項的原始輸出與「未跑測試」。
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-186-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
-## Reply
-REPLY-PENDING
+commit 4e90071305fc844ccd0f981c220fa7ee7fe46845
+
+第 4 項原始輸出：
+git status --short：(無輸出，工作樹乾淨)
+git show --stat HEAD：
+ oh-my-moda/crates/oh-my-moda-cli/src/app.rs        |  2 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/commands/auto_mode/critique.rs |  2 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs |  2 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/commands/session/logs.rs |  2 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs |  2 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/interactive/goal_loop.rs |  2 +-
+ oh-my-moda/crates/oh-my-moda-cli/tests/d181_terminal_text.rs | 37 +++++++++++++++++++-
+
+結果：7 個檔（未跑測試）。
+
+未跑測試。
+
+註：step 7 的 docs/usage.md 未改動。該檔在本 worktree 中不存在步驟 7 所寫的舊文字（grep 已確認「v0.11.0 起，互動模式與 `-p`...尚未出版（D-181）」及「過濾」「terminal_text」「D-181」皆不存在），故無法按原文 Edit，也沒有納入 commit。此為交接單與實際檔案的衝突，供後續確認。
+
+## 退回修正 1：完成步驟 7
+步驟 7 的檔案存在且有舊文字；先前搜尋的是 `oh-my-moda/docs/usage.md`，那是另一個檔。用 Bash 依序執行，每項貼原始輸出：
+1. `perl -pi -e 's/尚未出版（D-181）。$/尚未出版（D-181）；端點的錯誤訊息與 `ommd auto-mode critique` 的輸出也會過濾（D-186）。/ if /輸出到終端的模型回覆會過濾/' /home/ubuntu/Workspace/oh-my-moda-wt/D-186-swe-ommd/docs/usage.md`
+2. `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-186-swe-ommd diff --stat`（1 個檔、1 行）
+3. `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-186-swe-ommd commit -am 'D-186: usage 補充過濾範圍（試跑）'`
+4. `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-186-swe-ommd status --short`（必須沒有輸出）

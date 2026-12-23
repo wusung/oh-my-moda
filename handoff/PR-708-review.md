@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-708-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** cb27537bf493b05fbbc31ffc1cce240096afd1c0
+**Review：** FAIL
+- scripts/py/main_push.py｜實作缺陷｜失敗後「1800 秒內不重試、通知冷卻 1800 秒」在實際環境幾乎不會生效，與檔頭宣稱的「不每輪重試轟炸」不符。`push()` 以本機 main sha 完全相等判斷 RETRY，通知 key 也帶 `local[:12]`；但規則 11 緊接在 11b 之前自動 commit 交接單，幾乎每輪都換 sha（patrol.log 2026-12-23：01:33、01:42、01:54、02:03、02:14、02:25 各一次）。失敗原因未解除時（例：同日 01:42～01:43 SA-210-tokens.sh 被 push_policy 擋住 3 次；gitleaks 命中同理），每輪都會再跑 push-remote.sh；其 `fail()` 每次直接 prompt triage、沒有冷卻，coordinator 也因 key 換新而繞過冷卻再收一次。建議：通知 key 改用不隨 commit 變動的值（例如失敗原因去掉 sha 與 commit 數後的摘要）；重試節流也不要只靠 sha 相等，例如同類失敗在 RETRY 內即使 sha 已變也不重跑，或先以 push_policy.py 確認阻擋已解除才重推。並補測試：FAIL → 新增一個 commit → 再執行，斷言 push-remote.sh 呼叫次數與通知 key 不增加（現有 test_push_fail_notifies_once 只測 sha 不變）。
+
+摘要：以靜態閱讀核對，未執行測試。其餘部分沒有發現缺陷：只在主 tree 位於 main 且無進行中 merge 時推送；推送走 push-remote.sh 一般模式，保留 pr-land 鎖、push_policy、gitleaks，不 force；遠端領先時不 pull／merge，交由規則 0；PUSH OK／SKIP／FAIL 的判讀與 push-remote.sh 實際輸出相符；pump.sh 的通知行格式與既有規則一致；automation.md、scripts.md 已同步更新；沒有無關改動、憑證或備份檔。修正上列問題時，automation.md 規則 11b 的重試與 key 說明須一併更新。

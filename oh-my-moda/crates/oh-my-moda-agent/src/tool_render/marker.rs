@@ -19,7 +19,7 @@ static STATE: Mutex<State> = Mutex::new(State { running: None, after_tool: false
 struct State {
     /// 可以更新的標頭：印出當時的輸出次數。
     running: Option<u64>,
-    /// 前一段輸出是工具呼叫，下一個標頭之前要空一列。
+    /// 前一段輸出是工具呼叫或使用者訊息，下一個標頭之前要空一列。
     after_tool: bool,
 }
 
@@ -59,6 +59,12 @@ pub(super) fn settle(failed: bool) {
 /// 印出工具呼叫以外的對話內容之後呼叫。
 pub(super) fn other_block() {
     *state() = State { running: None, after_tool: false };
+    terminal_output::note();
+}
+
+/// 印出使用者訊息之後呼叫：接著的第一個標頭之前要空一列（REQ-315 FR-315-02）。
+pub fn user_message_shown() {
+    *state() = State { running: None, after_tool: true };
     terminal_output::note();
 }
 

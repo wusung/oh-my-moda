@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 pub(crate) use file_preview::FilePreview;
 pub(crate) use header::{display_name, render_tool_call};
-pub use marker::set_marker_repaint;
+pub use marker::{set_marker_repaint, user_message_shown};
 pub(crate) use marker::turn;
 pub(crate) use result::{render_notice, render_refusal, render_tool_result};
 
@@ -99,6 +99,10 @@ pub fn bullet_glyph() -> &'static str {
 /// line (REQ-207 FR-207-07／14). Same shape as render.rs.
 pub(crate) fn render_assistant_text(text: &str) {
     if !interactive_tty() {
+        return;
+    }
+    if crate::live_reply::take_shown(text) {
+        marker::other_block();
         return;
     }
     if let Some(render) = ASSISTANT_RENDERER.get() {

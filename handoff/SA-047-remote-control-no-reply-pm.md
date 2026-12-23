@@ -51,8 +51,7 @@
 ## Reply
 
 
----
-## PM 裁決（2026-12-23）
+### PM 裁決（2026-12-23）
 採用 triage 的判定與建議。
 
 1. **SA-047 判 FAIL → Redo，High，開放線，不擋出版，不另登錄新缺陷。** AC-047-03（授權遠端用戶互動）當初只以原始碼證據判 ✅、未實測，屬「報告不可盡信」事例；triage 以 v0.10.0-rc.6 實測（socket 與官方 `--remote-control-client`）確認用戶端收不到回覆。根因明確（`remote_control.rs` `handle_connection`：`locked_writer` 到函式結束才釋放造成死鎖；斜線指令送出條件寫反為 `!input.starts_with('/')`）。問題自 a7ef862f1（2026-12-05）引入，各版相同，不是新退步。
