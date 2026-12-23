@@ -20,6 +20,7 @@ use oh_my_moda_model::Model;
 pub mod login;
 pub mod logout;
 pub mod output_style;
+pub mod registry;
 
 /// A skill that has been loaded (validated) in this session.
 struct LoadedSkill {
@@ -168,7 +169,8 @@ impl SkillManager {
             return Ok(None);
         }
 
-        match parts[0] {
+        // 名稱以判定表為準（REQ-296 NFR-296-02）：不在表內的落入 `Unknown command`。
+        match registry::find(parts[0]).map_or("", |c| c.name) {
             "/skill" => self.handle_skill_subcommand(parts, agent).await,
             "/agent" => self.handle_agent_subcommand(parts, agent).await,
             "/help" => Ok(Some(self.get_help())),

@@ -341,6 +341,7 @@
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
+- **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）
 - `-p` 會接受 `--append-system-prompt`，但內容不會送給模型，也沒有提示；v0.9.0 起可用（SA-202）
@@ -434,6 +435,7 @@
 
 ### 功能
 - D-180: 工具核准與其他詢問會把控制字元、雙向與隱形字元改成看得見的寫法（例如 `\x1b`），多行或過長的內容會換行並縮排，不能再冒充另一則提示。適用工具與子代理的核准、MCP 伺服器核准、計畫內容、worktree、`ommd purge` 與 `ommd ultrareview`。只改顯示，實際執行的命令與權限規則不變；家庭等組合 emoji 會拆開顯示（本版驗收通過）
+- D-189: 互動模式執行中預先打好的字，結束後可用 Ctrl+U 或 Ctrl+C 取消，不會送給模型（本版驗收通過）
 - SA-210: 互動佈局對齊 Claude Code：輸入區固定在畫面底部，模型工作中也能輸入；左右鍵除外，見已知限制（v0.10.0-rc.5 驗收通過）。以下為 v0.10.0-rc.5 起新增：
   - 進度列改為 Claude Code 格式，顯示動詞、經過時間與輸出 token 數，例如 `✻ Cruising… (12s · ↓ 635 tokens)`。回應途中的 token 數是估算值
   - 模型思考時，進度列會依思考時間顯示 `thinking`、`still thinking` 等提示，結束後短暫顯示 `thought for 35s` 這類總時間
@@ -573,6 +575,10 @@
 - 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。預計 v0.11.0 修正；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）
+- **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
+- **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
+- **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。預計 v0.11.0 修正（D-188）
+- 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。v0.11.0 起改為與 Claude Code 一致（D-188）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
 - **`--permission-prompt-tool` 指定的核准工具，收到的 Write、Edit 路徑欄位也是 `path`**。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）
@@ -1424,6 +1430,7 @@
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
+- **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）
 - `-p` 會接受 `--append-system-prompt`，但內容不會送給模型，也沒有提示；v0.9.0 起可用（SA-202）

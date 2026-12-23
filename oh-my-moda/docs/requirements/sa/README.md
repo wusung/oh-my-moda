@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.356
+**已比對到 Claude Code：** v2.1.357
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -127,7 +127,7 @@
 |讀取/寫取控制| `/access` 管理 Claude Code 存取資源的權限，例如檔案、目錄或服務的存取控制。 | 未實作 | M3 |REQ-100-access-command.md|
 |網關 (gateway)| `gateway` 啟動企業驗證/遙測網關，用於在企業環境中管理 Claude Code 的連線與資料上傳。 | 不採用（PM 2026-12-20，見 backlog SA-302） | — |REQ-101-gateway-command.md|
 | accept-program 子命令 | `claude accept-program [path]`：讓 Claude Code 執行剛移動或新安裝的程式（如 git 或 bwrap）。未提供 path 則列出最近變更的程式。【來源: claude --help】 | 未實作 | M1 | REQ-108-accept-program.md |
-| Interrupt hook event | Claude Code 2.1.335 changelog：turn 被中斷時觸發 `Interrupt` hook，payload 標明由人、另一個 session 或系統停止。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-109-interrupt-hook.md |
+| Interrupt hook event | turn 被中斷時觸發 `Interrupt` hook，payload 以 `source`（`user`／`session`／`system`）、`reason`、`via` 標明誰停止與原因，`matcher` 可篩選 `source`。【來源: https://code.claude.com/docs/en/hooks ；CC 2.1.356 實測】 | 初版已實作（SA-118）；payload 對齊未實作（D-188） | v0.11.0 | REQ-109-interrupt-hook.md |
 | /code-review REVIEW.md | `/code-review` 支援根目錄預設分支 `REVIEW.md` 與已提交變更路徑上層資料夾的 `REVIEW.md`；大檔／括號路徑／大型 repo 不得靜默略過。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-110-code-review-review-md.md |
 | MCP-provided skills | Claude Code 2.1.332 changelog：MCP server 可提供 skills（beta），`/` 選單以 `server:skill` 顯示；本機 skills 維持原名。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-111-mcp-skills.md |
 | `/tasks` 工作總覽 | Claude Code 2.1.329 changelog：`/tasks` 納入本 session 的 scheduled tasks、`/loop` wakeups、goal 與本對話 forks；以 `x` 確認後停止其中一項。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-112-session-tasks.md |
@@ -429,6 +429,7 @@
 - v2.1.354 [Code Review] 項目 164：不適用：Code Review 管理後台，不在 ommd 實作範圍
 - v2.1.355 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
 - v2.1.356 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
+- v2.1.357 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
 - 官方文件巡檢 2026-12-20（commands 頁，cc-changelog UPTODATE v2.1.353）：`/export`、`/branch`、`/subtask`、`/security-review`、`/reload-plugins`＋`/reload-skills`、`/team-onboarding`：已建 REQ-277～REQ-282
 - 官方文件巡檢 2026-12-20 `/list-agents`：不適用：與 REQ-148 ListAgents 同一資料來源，建議 PM 吸收時併入 REQ-148 為斜線命令入口
 - 官方文件巡檢 2026-12-20 bundled skills（`/batch`、`/verify`、`/run-skill-generator`、`/update-config`、`/fewer-permission-prompts`、`/dataviz`、`/plugin-authoring`、`/artifact-capabilities`、`/artifact-diagramming`、`/motion`、`/slides`、`/whiteboard`、`/claude-approvals`、`/claude-in-chrome`）：不適用：skill 機制已由 REQ-006／REQ-007 涵蓋；個別內建 skill 內容屬 CC 產品內容（多數綁 claude.ai artifact／Chrome／Approvals），不在 ommd 指令範圍

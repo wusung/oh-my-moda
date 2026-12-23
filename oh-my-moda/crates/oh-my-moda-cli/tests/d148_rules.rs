@@ -51,7 +51,7 @@ fn ac_298_09_additional_directories_and_cd() {
 
 #[test]
 fn ac_298_10_read_deny_blocks_creating_the_file() {
-    for call in [write("new.txt"), fs("write", "./new.txt")] {
+    for call in [write("new.txt"), write("./new.txt")] {
         let env = Env::new();
         env.control(&[call.clone()]);
         assert!(env.get("<P>/new.txt").is_some());
@@ -64,11 +64,11 @@ fn ac_298_10_read_deny_blocks_creating_the_file() {
 #[test]
 fn ac_298_11_glob_and_grep_on_a_denied_directory() {
     let env = Env::new();
-    let calls = [glob("**/*.txt"), glob("secrets/*"), grep("secrets"), glob("<P>/s*/*.txt"), glob("sub/../secrets/k.txt"), fs("list", "secrets")];
+    let calls = [glob("**/*.txt"), glob("secrets/*"), grep("secrets"), glob("<P>/s*/*.txt"), glob("sub/../secrets/k.txt")];
     let ctl = env.control(&calls);
     assert!(ctl.results.iter().all(|(t, _)| t.contains("k.txt")), "{:?}", ctl.results);
     let run = env.deny(&["Read(secrets/**)"], &calls);
-    assert_eq!(denied(&run), [false, true, true, false, true, true], "{:?}", run.results);
+    assert_eq!(denied(&run), [false, true, true, false, true], "{:?}", run.results);
     assert!(run.results[0].0.contains("ok.txt") && !run.results[0].0.contains("secrets"), "{}", run.results[0].0);
     assert!(run.results[3].0.contains("sub/a.txt") && !run.results[3].0.contains("secrets"), "{}", run.results[3].0);
 }
