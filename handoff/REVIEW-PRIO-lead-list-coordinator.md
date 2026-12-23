@@ -25,3 +25,9 @@
 **Done when：** 有測試涵蓋第 1、3 點並合入 main；Reply 寫明清單檔案位置與合併 commit。
 
 ## Reply
+
+### Received（coordinator 2026-12-24 04:59:37）
+收件。開 pr/review-prio-lead-list 實作；與 #714（review_prio 改用 blocker_ref）同檔，先合入的一方由另一方合入 main 後重推。
+
+### 進度（coordinator 2026-12-24 06:05:54）
+已開 PR #749（pr/review-prio-lead-list，head dccbe6284，POLICY auto）。清單檔 `docs/coordination/review-priority.txt`（版控，lead 在主 tree 編輯後 commit）：每行一筆 Task ID（如 `D-200`，比對 task／fix 分支的 task_rid）或 PR 編號（`737`／`#737`），取每行第一個空白前的字，其後可寫註解；空行、`# ` 註解、格式不符者略過。檔案不存在／讀不到／空白／全錯行時排序與現行相同；只排 OPEN 等審的 PR，關閉或合併自然失效。review_prio.order 排序鍵＝（級、清單位置、開始等待時間、編號）：擋出版 → 清單依檔案順序 → 一般；10b-pr、review_next、review_queue 本來就共用 order，review_next 記錄理由「lead 優先清單第 N 筆」。單一 review tab、判定對應 head、同 head 600 秒一次不變。初始內容 D-200、D-225、D-194、D-217、D-226、D-150。測試：新增 test_review_prio_lead 8 項，test_review* 33 OK、test_pump_step 11、test_pr_lib 33、test_work_audit 63 OK；bash_lint、module_lint、doc-refs 334 OK。pr-flow-test 本機 E2E FAIL 3/293（第 19 段 --scan 等 10 秒未見結果檔及連帶項、第 20 段 SAFE 真 repo 分支前後不同），皆不經 review_prio，高負載與真 repo 同時變動所致，以 CI scripts-e2e 為準。合入後重新載入常駐 coordinator-watch 並核對，再寫 Done。

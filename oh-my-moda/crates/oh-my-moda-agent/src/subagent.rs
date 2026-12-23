@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use rand::Rng;
 use uuid::Uuid;
@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::fs::OpenOptions;
 use std::io::Write;
 
+mod active;
 pub(crate) mod builtin;
 pub(crate) mod tool_filter;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
@@ -110,6 +111,8 @@ pub struct SubagentManager {
     received_messages: Arc<Mutex<HashMap<Uuid, Vec<String>>>>,
     /// Messages processed by each subagent.
     processed_messages: Arc<Mutex<HashMap<Uuid, Vec<String>>>>,
+    /// Agents whose run has ended (see `active.rs`).
+    finished: Arc<Mutex<HashSet<Uuid>>>,
     /// Forwarding targets for subagent output.
     forward_targets: Arc<Mutex<HashMap<Uuid, ForwardTarget>>>,
     /// Application settings (kept for parity with construction call sites).
@@ -126,6 +129,7 @@ impl SubagentManager {
             message_queues: Arc::new(Mutex::new(HashMap::new())),
             received_messages: Arc::new(Mutex::new(HashMap::new())),
             processed_messages: Arc::new(Mutex::new(HashMap::new())),
+            finished: Arc::default(),
             forward_targets: Arc::new(Mutex::new(HashMap::new())),
             settings,
         };
