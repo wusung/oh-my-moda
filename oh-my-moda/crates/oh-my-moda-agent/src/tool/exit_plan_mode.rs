@@ -9,6 +9,7 @@ use std::io::{self, Write};
 use std::io::IsTerminal;
 use std::path::Path;
 use crate::plan_mode::{PlanModeState, PlanSeq};
+use crate::prompt_text::{prompt_text, INDENT};
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 
@@ -85,7 +86,7 @@ impl ExitPlanMode {
         println!();
         println!("Plan submitted for approval:");
         println!("============================");
-        println!("{}", plan);
+        println!("{}", prompt_text(INDENT, plan)); // 第一行也縮排，不能冒充分隔線或提示（D-180）
         println!("============================");
         println!();
         println!("Would you like to proceed? (↑/↓ to move, Enter to select)");

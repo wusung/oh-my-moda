@@ -85,7 +85,8 @@ impl ExitWorktreeTool {
         if !std::io::stdin().is_terminal() {
             return Ok(false);
         }
-        print!("工作樹 '{}' 內有未提交的變更，是否仍要移除？[y/N]: ", path.display());
+        let shown = crate::prompt_text::prompt_text("工作樹 '", &path.display().to_string());
+        print!("{shown}' 內有未提交的變更，是否仍要移除？[y/N]: ");
         let _ = std::io::stdout().flush();
         let mut input = String::new();
         match oh_my_moda_ui::stdin_gate::read_line(&mut input) {

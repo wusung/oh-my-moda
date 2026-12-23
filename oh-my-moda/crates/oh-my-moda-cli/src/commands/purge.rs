@@ -6,6 +6,7 @@
 mod claude_json;
 
 use claude_json::ClaudeJson;
+use oh_my_moda_agent::prompt_text::prompt_text;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -158,9 +159,9 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
 
 /// Confirm a summary listing for a single project purge. Returns true on "y".
 fn confirm_single_project(items: &[PurgeItem], project_path: &Path) -> bool {
-    println!("The following items will be deleted for {}:", project_path.display());
+    show_item("The following items will be deleted for ", format!("{}:", project_path.display()));
     for item in items {
-        println!("  - {} ({})", item.path.display(), item.category);
+        show_item("  - ", format!("{} ({})", item.path.display(), item.category));
     }
     print!("Proceed? [y/N] ");
     let _ = io::stdout().flush();
@@ -198,7 +199,7 @@ fn delete_single_items(
             item.path.display(),
             item.category
         )) {
-            println!("Skipped: {} ({})", item.path.display(), item.category);
+            show_item("Skipped: ", format!("{} ({})", item.path.display(), item.category));
             results.push(PurgeResult {
                 category: item.category,
                 path: item.path.clone(),
@@ -426,7 +427,7 @@ fn delete_all_data_items(
                 true
             };
             if !should_delete {
-                println!("Skipped: {} for {}", item.path.display(), label);
+                show_item("Skipped: ", format!("{} for {}", item.path.display(), label));
                 results.push(PurgeResult {
                     category: item.category,
                     path: item.path.clone(),
@@ -456,7 +457,7 @@ fn delete_all_data_items(
                 true
             };
             if !should_delete {
-                println!("Skipped: {} for {}", item.path.display(), label);
+                show_item("Skipped: ", format!("{} for {}", item.path.display(), label));
                 results.push(PurgeResult {
                     category: item.category,
                     path: item.path.clone(),
@@ -485,15 +486,15 @@ fn confirm_all_purge(
 ) -> bool {
     println!("The following items will be deleted for all projects:");
     for (label, items) in project_data_items {
-        println!("  {}:", label);
+        show_item("  ", format!("{label}:"));
         for item in items {
-            println!("    - {} ({})", item.path.display(), item.category);
+            show_item("    - ", format!("{} ({})", item.path.display(), item.category));
         }
     }
     for (label, items) in orphaned_data_items {
-        println!("  {}:", label);
+        show_item("  ", format!("{label}:"));
         for item in items {
-            println!("    - {} ({})", item.path.display(), item.category);
+            show_item("    - ", format!("{} ({})", item.path.display(), item.category));
         }
     }
     if claude_entry_count > 0 {
@@ -536,9 +537,14 @@ fn delete_path(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Print a line the user reads before answering; paths may come from config files (D-180).
+fn show_item(label: &str, text: String) {
+    println!("{}", prompt_text(label, &text));
+}
+
 /// Prompt the user with a y/N question. Returns true only on "y" or "Y".
 fn prompt_yes_no(prompt: &str) -> bool {
-    print!("{prompt}");
+    print!("{}", prompt_text("", prompt));
     let _ = io::stdout().flush();
     let mut line = String::new();
     match io::stdin().read_line(&mut line) {

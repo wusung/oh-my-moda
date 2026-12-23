@@ -113,7 +113,8 @@ impl EnterWorktreeTool {
             // 非互動環境：不自動允許外部 worktree
             return Ok(false);
         }
-        print!("工作樹 '{}' 位於 .claude/worktrees/ 外部，是否允許進入？[y/N]: ", path.display());
+        let shown = crate::prompt_text::prompt_text("工作樹 '", &path.display().to_string());
+        print!("{shown}' 位於 .claude/worktrees/ 外部，是否允許進入？[y/N]: ");
         let _ = std::io::stdout().flush();
         let mut input = String::new();
         match oh_my_moda_ui::stdin_gate::read_line(&mut input) {

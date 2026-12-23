@@ -454,7 +454,8 @@ pub async fn prompt_permission_force(description: &str) -> Result<bool, anyhow::
     }
 
     loop {
-        println!("\nClassifier could not determine safety. Permission required for: {}", description);
+        let label = "Classifier could not determine safety. Permission required for: ";
+        println!("\n{}", crate::prompt_text::prompt_text(label, description));
         print!("Allow this action? [y/n]: ");
         let _ = std::io::stdout().flush();
 
