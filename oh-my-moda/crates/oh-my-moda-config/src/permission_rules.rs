@@ -75,7 +75,7 @@ pub struct PermissionInspection {
 }
 
 /// 已知工具名稱（小寫比較；D-007 對齊 Claude Code 工具集）。
-/// 保留 ommd 內建工具（fs、memory 等）；另接受 `mcp__<server>__<tool>`
+/// 保留 ommd 內建工具（memory 等）；另接受 `mcp__<server>__<tool>`
 /// 形式的 MCP 工具規則；tool-name 位置支援 `*`
 /// （如 `mcp__server__*`、`mcp__*__tool`），見 FR-153-25 / OQ-9；比對語意見 [`mcp`]。
 pub const KNOWN_TOOLS: &[&str] = &[
@@ -84,7 +84,7 @@ pub const KNOWN_TOOLS: &[&str] = &[
     "read",
     "write",
     "edit",
-    "fs",
+    "fs", // 已移除的工具（D-182）；舊規則仍可寫，不警告也不換算成其他工具
     "glob",
     "grep",
     "webfetch",

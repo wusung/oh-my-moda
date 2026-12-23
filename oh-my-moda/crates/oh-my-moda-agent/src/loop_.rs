@@ -40,17 +40,10 @@ fn should_show_permission_notification(mode: &PermissionMode, prompts: &Permissi
     matches!(mode, PermissionMode::BypassPermissions) ||
     (matches!(prompts, PermissionPrompts::User) && !matches!(mode, PermissionMode::DontAsk))
 }
-fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
+fn is_readonly_tool(tool_name: &str) -> bool {
     match tool_name {
         "read" => true,
         "webfetch" => true,
-        "fs" => {
-            // For fs tool, check the operation
-            args.get("operation")
-                .and_then(|v| v.as_str())
-                .map(|op| op == "read" || op == "list")
-                .unwrap_or(false)
-        }
         "glob" => true,
         "grep" | "Skill" => true,
         _ => oh_my_moda_config::permission::is_plan_mode_tool(tool_name), // FR-203-03：plan 控制工具不受 plan 短路
@@ -924,7 +917,7 @@ impl AgenticLoop {
                     }
 
                     if self.plan_mode.get() == PermissionMode::Plan && self.tools.contains_key(&tool_call.name) {
-                        if is_readonly_tool(&tool_call.name, &tool_call.args) {
+                        if is_readonly_tool(&tool_call.name) {
                         } else {
                             let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
                             guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
