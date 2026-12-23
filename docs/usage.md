@@ -1636,9 +1636,36 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 - 對 `Stop`、`Interrupt` hook 無效。
 - 其他值不合法：該 hook 不載入，啟動時印 `warning`，內容含檔案路徑、欄位路徑與允許值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用；該檔有 `permissions` 時，需要權限的呼叫一律拒絕（互動模式改為逐次詢問），直到修正為止。其他設定檔的規則仍會載入。
 
-> 已知限制：目前不支援 `type: "http"` 的 hook，不會送出請求。v0.10.0 以前（含），PreToolUse 設了這種 hook 時，符合的工具會全部被擋下；v0.11.0 起未設 `"onFailure": "block"` 時，工具會照常執行，等於沒有檢查。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）。
-
 （對應 SA-311）
+
+### Hook 類型（`type` 欄位，對應 SA-341 / REQ-305）
+
+ommd 只執行 `type: "command"` 的 hook；省略 `type` 時視為 `command`。
+
+| `type` | 處理方式 |
+|---|---|
+| `command` | 執行 |
+| `http`、`prompt`、`agent`、`mcp_tool` | Claude Code 有、ommd 尚未支援。hook 不會執行，啟動時印警告 |
+| 其他值（含非字串） | 設定錯誤。該 hook 不載入，啟動時印警告 |
+
+**不支援的類型等於沒有檢查：** PreToolUse 設了這類 hook 時，工具預設照常執行。設 `"onFailure": "block"` 時，符合的工具一律不執行。請改用 `type: "command"`，在腳本內呼叫服務。
+
+啟動時，每個設定檔、事件、類型的組合印一次警告，並附數量：
+
+```
+warning: /home/me/.claude/settings.json: hooks.PreToolUse: "http" hooks are not supported by ommd and will not run (2 hook(s)).
+```
+
+- PreToolUse hook 設了 `"onFailure": "block"` 時，行尾會加上 `Matching actions are blocked because onFailure is "block".`。
+- `-p` 印在 stderr，不影響 stdout 與 stream-json；互動模式顯示在啟動畫面，多則警告併成一行。
+- 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔不警告。
+- 同檔的其他 hook 與 `permissions` 照常生效。
+
+**不明的類型**（例如拼錯）的警告含設定檔、欄位路徑（例：`hooks.PreToolUse.0.hooks.0.type`）與 `Unknown hook type`，不顯示填寫的值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用，處理方式與 `onFailure` 填錯時相同（見上節）。同檔的其他 hook 仍會載入。
+
+> v0.10.0 以前（含）沒有這些警告，PreToolUse 設了不支援的類型時，符合的工具會全部被擋下。`http` 的執行功能預計 v0.11.0 支援（SA-341）。
+
+（對應 SA-341）
 
 ### /copy [N] 剪貼簿斜線命令（對應 SA-114 / REQ-095）
 
