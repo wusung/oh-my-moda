@@ -1999,9 +1999,9 @@ ommd autocompact auto
 
 > 已知限制：v0.10.0 與更早的版本會忽略 hook 設定的 `args`，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。使用這些版本時，請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`。v0.11.0 起修正，尚未出版，見「Hook 參數」（D-209）。
 
-> 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
+> 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。v0.11.0 起修正，尚未出版，見「各層 hook 的合併與停用」（D-177）。
 
-> 已知限制（v0.10.0）：`disableAllHooks` 與 `allowManagedHooksOnly` 只影響 `/goal`，設定檔中的 hook 仍會執行。要停用 hook 時，請從設定檔移除。也可以用 `--safe-mode` 啟動，但 v0.10.0 會連同權限的 `deny` 規則、組織管理層的 hook 與權限限制一起停用。預計 v0.11.0 修正（D-177）。
+> 已知限制（v0.10.0）：`disableAllHooks` 與 `allowManagedHooksOnly` 只影響 `/goal`，設定檔中的 hook 仍會執行。要停用 hook 時，請從設定檔移除。也可以用 `--safe-mode` 啟動，但 v0.10.0 會連同權限的 `deny` 規則、組織管理層的 hook 與權限限制一起停用。v0.11.0 起修正，尚未出版，見「各層 hook 的合併與停用」（D-177）。
 
 > 已知限制：v0.10.0 以前（含），hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。在這些版本沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。v0.11.0 起修正，尚未出版（D-183）。
 
@@ -2045,6 +2045,38 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 ```
 
 （對應 SA-118 / REQ-109）
+
+### 各層 hook 的合併與停用（對應 D-177 / REQ-167）
+
+適用於 v0.11.0 起（尚未出版）。
+
+組織管理層（managed）、使用者、專案、local 與 `--settings` 的 hooks 會合併，全部執行，不互相取代。內容完全相同的 hook 只執行一次。
+
+| 鍵 | 寫在哪裡 | 效果 |
+|---|---|---|
+| `disableAllHooks: true` | managed | 所有 hook 都不執行 |
+| `allowManagedHooksOnly: true` | managed；寫在其他檔沒有作用 | 只執行 managed 的 hook |
+| `disableAllHooks: true` | 其他設定檔 | 只執行 managed 的 hook |
+
+- 三種情況依表格由上而下判斷，先符合的生效。`--settings` 與命令列旗標不能解除 managed 的限制。
+- 其他設定檔的 `disableAllHooks` 依 `--settings`、local、專案、使用者的順序，取第一個有設定的值。專案設定檔的 `false` 視為未設定，不能重新開啟使用者關掉的 hook。
+- 表中任一種情況生效時，`/goal` 都不能使用，畫面會說明是哪一個鍵造成的。
+- 被停用的 hook 不會執行，也不會有警告。
+- 變更設定後要重新啟動 ommd 才生效，`/goal` 也是。
+
+**升級注意：**
+
+- **先前設了 `disableAllHooks: true` 的使用者，升級後 hook 會真的停止執行，包括用來把關的 PreToolUse hook。** 仍需要把關時，請先移除這個鍵。
+- **專案設定檔也能用 `disableAllHooks: true` 停用你自己的 hook**，與 Claude Code 相同。在不可信的 repo 執行 `-p` 時，請加 `--setting-sources user`。
+
+值不是 `true` 或 `false` 時：
+
+| 鍵 | 結果 |
+|---|---|
+| managed 的 `allowManagedHooksOnly` 或 `disableAllHooks` | 啟動失敗，訊息指出檔案與鍵名。`ommd doctor` 等不檢查 hooks 的指令只警告 |
+| 其他設定檔的 `disableAllHooks` | 警告，同檔的 hooks 不載入，其他設定（如 `permissions`）照常採用。其中有 PreToolUse hook 時，修正前工具呼叫不放行：`-p` 直接拒絕，互動模式逐次詢問，回答 `y` 才執行 |
+
+（對應 D-177）
 
 ### Hook 參數（`args` 欄位，對應 D-209 / REQ-311 FR-311-08）
 
@@ -2095,7 +2127,7 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 
 - 第一種是 Claude Code 有、ommd 尚未支援的事件；第二種是兩者都沒有的名稱，通常是拼錯。
 - `-p` 印在 stderr，不影響 stdout 與結束碼；互動模式顯示在啟動畫面。
-- 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔不警告。
+- 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
 **外掛附的 hook 一律不執行**，包含 `PreToolUse`。載入這類外掛時會警告一次，外掛的技能仍可使用：
@@ -2224,7 +2256,7 @@ warning: /home/me/.claude/settings.json: hooks.PreToolUse: "prompt" hooks are no
 
 - PreToolUse hook 設了 `"onFailure": "block"` 時，行尾會加上 `Matching actions are blocked because onFailure is "block".`。
 - `-p` 印在 stderr，不影響 stdout 與 stream-json；互動模式顯示在啟動畫面，多則警告併成一行。
-- 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔不警告。
+- 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
 **不明的類型**（例如拼錯）的警告含設定檔、欄位路徑（例：`hooks.PreToolUse.0.hooks.0.type`）與 `Unknown hook type`，不顯示填寫的值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用，處理方式與 `onFailure` 填錯時相同（見上節）。同檔的其他 hook 仍會載入。
@@ -3050,7 +3082,8 @@ ommd -p --safe-mode "<訊息>"
 - `model`：寫成字串時只覆蓋模型名稱。寫成物件時可只寫部分欄位，省略或空字串的欄位取其他設定檔的值。
 - managed 給了金鑰（`model.api_key` 或 `providers.moda.apiKey`）時，端點只看 managed，不沿用其他設定檔的 `endpoint`，避免專案設定把組織金鑰送往別處。managed 沒寫端點就用內建預設，所以使用自訂端點時，請把金鑰與 `endpoint` 一起寫在 managed。
 - `disableBypassPermissionsMode`、`disableAutoMode`：managed 設為啟用就生效，其他層無法解除；managed 寫 `false` 不會解除其他層的限制。使用者與專案各層之間的已知限制見 SA-173 一節（D-175）。
-- `hooks`、`sandbox`、`providers` 等其他區段不逐鍵合併：managed 有寫就整段取代。
+- `hooks`：v0.11.0 起（尚未出版）合併各層並全部執行，見「各層 hook 的合併與停用」（D-177）；v0.10.0 是 managed 有寫就整段取代。
+- `sandbox`、`providers` 等其他區段不逐鍵合併：managed 有寫就整段取代。
 - `null`、空物件與無法解析的值不算有寫。
 
 已知限制：managed 只寫 `model.api_key`，而其他設定檔有 `providers.moda.apiKey` 時，實際使用的是後者；要強制組織金鑰，請寫在 managed 的 `providers.moda.apiKey`。

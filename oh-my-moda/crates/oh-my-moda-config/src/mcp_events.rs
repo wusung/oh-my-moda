@@ -4,7 +4,7 @@
 //! 有設定時以 managed 為準；否則依 `candidate_settings_paths` 順序（自訂檔 →
 //! 專案 → 使用者）取第一個有設定的層。非布林值視為未設定。
 //!
-//! 直接讀磁碟上的設定層（同 `hooks_gate`），不改動 `Settings`。
+//! 直接讀磁碟上的設定層，不改動 `Settings`。
 
 use std::path::Path;
 
