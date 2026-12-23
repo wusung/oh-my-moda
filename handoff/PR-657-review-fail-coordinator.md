@@ -27,3 +27,12 @@
 > 其餘核對：衝突退回單寫入前重查 head／mergeable、各規則耗時計算、單一 review tab、判定須對應目前 head、合併仍只經 pr-merge.sh，讀碼未見問題；reference 三檔已同步更新。checks.md 列出的疑似憑證（scripts/tests/test_pr_per_task.py:116）不在本 PR 的改動行內。本次只讀碼，未執行測試。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 09:45）：** 要修。四項（review_prio 不因 swe Done 排除出版阻斷單、handoff_filter 認已保存的 review-verdict、start_next 開工紀錄寫入前回 RUNNING、pump-timing.log 入 .gitignore）已派背景在 `pr/review-queue-throughput` 修正、合入最新 main 後以 pr-open.sh 重推；完成後寫 Done。
+
+**Done（coordinator 2026-12-23 09:34）：四項已修，#657 重推 head e7e440ca0（POLICY auto），先合入最新 main（8098bd909，無衝突）。**
+1. `review_prio.py`：改以 `VOID_RE`（Reply 有 `**作廢`／`**取消`／`**不需修`）排除，swe 的 Done 不再排除出版阻斷單；修正 `test_blocker_ticket_ids` 預期，新增 `test_done_blocker_pr_waiting_review_first`（D-084／#630 例）。
+2. `pr_lib.py`：抽出 `ticket_head_verdict`；`handoff_filter` 在開工紀錄對不上時，單內 Head 與判定和已保存的 `review-verdict-<n>-<head12>` 相同仍保留，規則 11 不再漏提交；新增 `test_saved_verdict_kept_after_rec_overwritten`（四情境）。
+3. `review_next.py`：新增 `starting()`、`START_GRACE=120`；`.review-start.lock` 被持有，或 `.pump/review-next.spawned` 未滿 120 秒且開工紀錄未更新 → 回 RUNNING；新增連續兩次 run 不耗下一張 review-try、鎖被持有回 RUNNING 兩項測試。
+4. `.gitignore` 加 `docs/coordination/pump-timing.log`。
+- reference（automation.md 規則 10b-pr／10c／11、lifecycle.md、scripts.md）同 commit 更新。測試：unittest 874 OK、pump-blocker 128、coordinator-watch 33、doc-refs 334、module_lint、bash_lint OK。合入後需重啟推進器。
