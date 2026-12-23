@@ -23,7 +23,7 @@ const CUSTOM: &str = "d116 custom value";
 const EXPLICIT: &str = "explicit-from-mcp-config";
 
 /// 預期清單；與產品清單分開寫，清單少了任何一個都會失敗。
-const KEYS: [&str; 9] = [
+const KEYS: [&str; 10] = [
     "OMMD_AUTH_TOKEN",
     "ANTHROPIC_AUTH_TOKEN",
     "OMMD_API_KEY",
@@ -33,6 +33,7 @@ const KEYS: [&str; 9] = [
     "OMMD_REMOTE_KEYS",
     "OMD_REMOTE_KEY",
     "OMD_REMOTE_KEYS",
+    "OMMD_TRUST_WORKSPACE", // D-113：單次信任，不是金鑰，但同樣不得傳入子程序
 ];
 
 struct Fixture {
