@@ -1,3 +1,4 @@
+use super::broken_settings::{print_not_checked, NOT_CHECKED};
 use super::config::{scope_location, OLD_FILE_LABEL};
 use super::health::check;
 use super::server_message::render_health;
@@ -5,7 +6,8 @@ use anyhow::{bail, Result};
 
 pub(crate) async fn run(name: String) -> Result<()> {
     let cwd = std::env::current_dir()?;
-    let servers = super::config::list_all(&cwd)?;
+    let super::config::Listing { servers, broken_files } = super::config::list_all(&cwd)?;
+    print_not_checked(&broken_files);
     let found = servers.iter().find(|(_, n, _)| n == &name);
     let Some((scope, _, cfg)) = found else {
         bail!("找不到 MCP 伺服器 '{}'（請先用 'ommd mcp add' 新增，或確認名稱與 scope 是否正確）", name);
@@ -47,7 +49,9 @@ pub(crate) async fn run(name: String) -> Result<()> {
     }
     // FR-066-06：已核准伺服器執行健康檢查；NFR-066-03：逾時上限 5 秒，逾時顯示不可達而不阻塞命令。
     // REQ-122：JSON-RPC 錯誤時顯示「Server message」列，內容僅展示且不改變連線/核准狀態。
-    if cfg.approved {
+    if !broken_files.is_empty() {
+        println!("  健康檢查：{NOT_CHECKED}");
+    } else if cfg.approved {
         let health = check(cfg).await;
         let (mark, server_message) = render_health(&health);
         println!("  健康檢查：{mark}");
