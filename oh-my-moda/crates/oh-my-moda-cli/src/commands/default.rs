@@ -144,7 +144,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         register_effective_tools(&mut print_agent, &effective_tools, &print_settings, print_plan_mode, &mcp_config, strict_mcp_config, false);
         crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, false).await;
         configure_agent_forwarding(&mut print_agent, args.forward_subagent_text); crate::tools::remove_denied_tools(&mut print_agent); crate::tools::apply_skill_flags(&mut print_agent, &args); // REQ-013；REQ-291
-        attach_history(&mut print_agent, active_session, false);
+        attach_history(&mut print_agent, active_session, false, oh_my_moda_agent::tool::worktree_access::state::bind);
         if output_format != "text" {
             let stats_sink = std::sync::Arc::clone(&stats);
             let stream_json = output_format == "stream-json";

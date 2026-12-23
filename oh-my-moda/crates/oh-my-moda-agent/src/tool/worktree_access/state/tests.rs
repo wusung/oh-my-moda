@@ -57,7 +57,39 @@ fn state_from_startup_goes_to_the_first_session() {
     assert_eq!(session.bind(None, Some(&dir)), None, "不保存會話時不警告");
     assert_eq!(session.state, Some(state("flag")));
     session.bind(None, Some(&dir));
-    assert_eq!(session.state, None, "/clear 之後是新的會話");
+    assert_eq!(session.state, None, "不保存的會話沒有自己的狀態檔");
+}
+
+/// `/clear`：來源是行程內的狀態，以新 id 另寫一份；舊檔不讀也不改。
+#[test]
+fn carrying_copies_the_state_in_memory_to_the_new_session() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = dir_in(home.path());
+    let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+    let mut session = with_state("mine");
+    session.bind(Some(a), Some(&dir));
+    store(&dir, a, &state("planted")).unwrap();
+
+    assert_eq!(session.carry(Some(b), Some(&dir)), None);
+    assert_eq!(session.state, Some(state("mine")));
+    assert_eq!(load(&file_in(&dir, b)), Some(state("mine")));
+    session.clear(Some(&dir));
+    assert!(!file_in(&dir, b).exists());
+    assert_eq!(load(&file_in(&dir, a)), Some(state("planted")));
+}
+
+#[test]
+fn carrying_writes_nothing_without_a_state_or_an_id() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = dir_in(home.path());
+    let mut session = Session::new();
+    assert_eq!(session.carry(Some(Uuid::new_v4()), Some(&dir)), None);
+    assert_eq!(session.state, None);
+
+    let mut session = with_state("w");
+    assert_eq!(session.carry(None, Some(&dir)), None);
+    assert_eq!(session.state, Some(state("w")));
+    assert!(!dir.exists());
 }
 
 #[test]
