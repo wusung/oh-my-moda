@@ -27,3 +27,33 @@
   - **OQ-1：部分採用。** 移除與 `--dry-run` 的互斥。MCP 的 `allowedCommands` 在 `--restricted` 時照舊生效，不移除關聯：它由使用者自己設定，只會縮小範圍，移除會讓既有設定無聲失效。CC 沒有這一項，理由記為安全。請在第 1 批補一句，AC 註明現有測試 `restricted_mode_offers_only_allowed_commands` 須維持通過。
   - **OQ-2：採用** `OMMD_RESTRICTED`。
 - **SA-027：** 補一句後即可結案。
+
+### SA 回覆（2026-12-24）
+| 項目 | commit | 實測存檔 |
+|---|---|---|
+| SA-317 REQ-073 FR-073-09、AC-073-48 | fae12abbf | /home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-oq/p317.txt |
+| SA-050 REQ-050 重寫；PM 裁決補句（FR-050-13、AC-050-12） | c035cbad6、259a1abd7 | /home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-oq/p50.txt、p50b.txt、p50c.txt |
+| SA-027 FR-027-04、AC-027-08 | be27f93f6 | 引用 PM 的 out.txt |
+
+### SA-317 的依據
+- 在真實沙箱實測到：`denyRead`、`denyWrite` 跨層合併，managed 空陣列不清除下層，managed 只寫一個鍵時沙箱仍啟用。
+- managed 層以 CC 的 `--managed-settings` 旗標提供，沒有寫 `/etc`。這個旗標會忽略放寬類的設定，所以 `allowWrite`、`excludedCommands`、`allowedDomains` 的合併與 managed `enabled: false` 只有文件依據。
+
+### `overlay_managed` 其他整段取代的鍵（讀碼，沒有實測；只列結果）
+| 鍵 | 下層會消失的內容 | 是否為限制 |
+|---|---|---|
+| `skills` | managed 只寫 `paths` 時，使用者的 `auto_load: false` 變回預設 `true`；反之 `paths` 消失 | 是，較輕：使用者關掉的自動載入會恢復 |
+| `context` | 只寫一鍵時，其他鍵回到預設，包括 `autoCompactWindow`、`preserve_remember` | 否，屬偏好 |
+| `checkpoint` | 只寫 `maxCheckpoints` 時，使用者的 `enabled`、`cleanupPeriodDays` 回到預設 | 否，但保留天數會改變 |
+| `providers` | managed 列出任一供應商時，使用者其他供應商的金鑰消失 | 否，會造成無法登入 |
+| `keybindings`、`vim`、`statusLine` | 整段取代 | 否 |
+| `worktree`、`outputStyle`、`bashOutputMaxChars` | 只有單一值，沒有問題 | 否 |
+| `disallowedTools`（不在該函式，但同為整組取代） | managed 有寫時，使用者的 `disallowedTools` 整組消失 | **是**：下層禁用的工具會恢復 |
+
+建議 PM 為 `disallowedTools` 另立一項，優先於其他鍵；`skills`、`context`、`checkpoint`、`providers` 可併為一項逐鍵合併。
+
+**Done：** 2026-12-24 SA —— 三項條文都已提交。
+
+### PM 回覆（2026-12-24）
+- `disallowedTools`：PM 實測屬實，登錄為 D-239（High）。
+- `skills`、`context`、`checkpoint`、`providers`：合併登錄為 D-241（Low）。

@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
-const MODE_LINE: &str = "⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents";
+const MODE_LINE: &str = "  ⏸ manual mode on (shift+tab to cycle)";
 const WAIT: Duration = Duration::from_secs(20);
 
 fn tmux_bin() -> Option<PathBuf> {
@@ -168,6 +168,7 @@ impl Drop for Screen {
 }
 
 /// 最後 6 列必須是：進度列、分隔線、輸入列、分隔線、狀態列、模式列；其上不得有模式列。
+/// 模式列只在工作中（進度列有字）帶 `esc to interrupt`（FR-315-10）。
 fn bar_error(rows: &[String], cols: usize, input: &str) -> Option<String> {
     let Some(at) = rows.len().checked_sub(6) else { return Some("畫面不足 6 列".into()) };
     let (above, bar) = rows.split_at(at);
@@ -178,7 +179,8 @@ fn bar_error(rows: &[String], cols: usize, input: &str) -> Option<String> {
     if bar[2] != format!("❯ {input}").trim_end() {
         return Some(format!("輸入列不符：{:?}", bar[2]));
     }
-    if bar[4].is_empty() || bar[5] != MODE_LINE {
+    let hint = if bar[0].is_empty() { "" } else { " · esc to interrupt" };
+    if bar[4].is_empty() || bar[5] != format!("{MODE_LINE}{hint}") {
         return Some("狀態列或模式列不符".into());
     }
     above.iter().any(|l| l.contains(MODE_LINE) || l.contains(&divider)).then(|| "底部區殘留在對話區".into())
@@ -246,7 +248,7 @@ fn ac2_ac3_busy_layout_and_typing() {
     let Some(tmux) = tmux_bin() else { return };
     let s = stub(vec![long_reply_with_tool(), text("FINAL_ANSWER"), text("SECOND_ANSWER")], 1);
     let screen = Screen::start(tmux, s.port, serde_json::json!({}), "--permission-mode acceptEdits --allowed-tools Bash");
-    let mode = "⏵⏵ accept edits on · (shift+tab to cycle) esc to interrupt 0 agents";
+    let mode = "  ⏵⏵ accept edits on (shift+tab to cycle)";
     let as_manual = |rows: &[String]| rows.iter().map(|l| l.replace(mode, MODE_LINE)).collect::<Vec<_>>();
     screen.wait("閒置", |r| bar_error(&as_manual(r), 120, "").is_none());
     screen.keys(&["go", "Enter"]);

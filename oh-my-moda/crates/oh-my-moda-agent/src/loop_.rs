@@ -9,6 +9,8 @@ mod block_gate;
 mod d009_manual_reason;
 mod debug_tools;
 mod empty_response;
+mod fallback_exhausted;
+pub(crate) use fallback_exhausted::FallbackExhausted;
 mod file_gate;
 mod interrupted;
 mod max_turns;
@@ -1026,6 +1028,7 @@ impl AgenticLoop {
         }
 
         let mut last_status: Option<u16> = None;
+        let mut last_error = None;
         // FR-168-24：後面還有可用候選時，同一模型的 5xx 只重試 2 次就切換。
         let last_usable = candidates.iter().rposition(|(_, model, _)| model.is_some());
         for (i, (name, model, chain_index)) in candidates.into_iter().enumerate() {
@@ -1070,7 +1073,7 @@ impl AgenticLoop {
                                 // 未設定鏈：原樣返回錯誤（零行為變更路徑）。
                                 return Err(err);
                             }
-                            // 否則試下一個候選。
+                            last_error = Some(err); // 試下一個候選
                         }
                         // 非 5xx（含 4xx／transport／parse）：原樣返回。
                         _ => return Err(err),
@@ -1080,13 +1083,7 @@ impl AgenticLoop {
         }
 
         // 鏈耗盡（或所有候選皆無法具現化）：列出 primary 與所有已試模型。
-        let summary = turn
-            .failures
-            .iter()
-            .map(|(n, c)| format!("{n}: {c}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        Err(anyhow::anyhow!("all fallback models exhausted ({summary})"))
+        Err(FallbackExhausted::new(&turn.failures, last_error).into())
     }
 }
 /// 告知重試模組此模型之後是否還有 fallback 候選（FR-168-24）。

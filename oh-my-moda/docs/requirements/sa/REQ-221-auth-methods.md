@@ -3,6 +3,17 @@
 **狀態：** 改寫版（2026-12-10，SA）。取代 2026-12-08／94069884 版本；舊版把 opencode 誤寫為 Claude Code，且沒有完成交集查證，作廢。
 **取代：** REQ-064（命令外形保留，Anthropic 帳號選項作廢）、REQ-079（作廢）、REQ-101（作廢，裝置碼併入本 REQ）。詳見〈與現有 REQ 的關係〉。
 
+**2026-12-24 修訂（PM 裁決，SA-365 可行性結論）：** 第二階段只採用供應商條款允許的方式。「opencode 與 omp 都支援」不再是採用的依據，下方對照表保留為歷史紀錄。
+
+| 方式 | 狀態 |
+|---|---|
+| M3 GitHub Copilot | 等 SA-367 技術評估。GitHub 只允許經 Copilot SDK 使用；client ID 須自行註冊 |
+| M4 ChatGPT 訂閱 | 改用 OpenAI 官方流程，條文在 REQ-324（SA-366）。本檔關於 M4 的 provider id、client ID、scope、回呼位址不再適用 |
+| M5 GitLab Duo | 暫緩：沒有供外部 CLI 使用的公開模型 API |
+| M6 SuperGrok | 暫緩：找不到官方允許第三方使用訂閱的文件 |
+
+依據與網址見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-multi-provider-sa.md 。GitLab、xAI 公布允許的方式後再議。
+
 # 使用者原話（來源）
 - 2026-12-08：「是登入哪個 系統？」→「登入則參考 opencode, omp 的交集，都列支援。」
 - 2026-12-08：「moda api key 的方式也是預設支援」
@@ -51,9 +62,9 @@
 | M1 | 任何已設定的 `providers.<id>` | 貼上 API key | #1 |
 | M2 | 同上 | 環境變數 | #2 |
 | M3 | `github-copilot` | 裝置碼，可輸入 GitHub Enterprise 網域 | #3 |
-| M4 | `openai`（ChatGPT Plus/Pro） | 瀏覽器 OAuth PKCE＋貼回呼 URL 備援 | #4 |
-| M5 | `gitlab` | OAuth PKCE loopback，可設 self-hosted instance URL | #5 |
-| M6 | `xai`（SuperGrok） | 裝置碼 | #6 |
+| M4 | `chatgpt`（ChatGPT Plus/Pro） | OpenAI 官方的動態註冊流程，見 REQ-324 | #4（client ID 與端點不採用） |
+| M5（暫緩） | `gitlab` | OAuth PKCE loopback，可設 self-hosted instance URL | #5 |
+| M6（暫緩） | `xai`（SuperGrok） | 裝置碼 | #6 |
 
 - **FR-221-01 預設：** 完全沒有登入、也沒有憑證庫時，ommd 依現行金鑰鏈使用 moda API key（M0）。只設 `OMMD_API_KEY`（或現行鏈中任一來源）的使用者，行為逐位元不變。
 - **FR-221-02 `ommd auth login [--provider <id>] [--method <api-key|oauth|device>]`：**
@@ -69,7 +80,7 @@
   - 未給 `--provider`：刪除憑證庫中全部憑證，與 Claude Code「登出」語意一致。給了只刪該 provider。
   - 冪等：沒有憑證時印「已是登出狀態」，exit 0。
   - 不改動環境變數與設定檔中的金鑰；之後 `auth status` 會如實顯示仍生效的來源。
-  - 向 provider 撤銷 token 不在交集內，可選做，不列入驗收。
+  - 向 provider 撤銷 token：M4 必做（REQ-324 FR-324-16）；其他供應商可選做，不列入驗收。
 - **FR-221-06 `ommd auth status [--json|--text]`：** 預設輸出 JSON，至少包含下列欄位：
   - `loggedIn`（bool）；
   - `activeProvider`（目前模型所屬 provider）；
@@ -82,7 +93,7 @@
   1. 設定檔明確指定的金鑰：`providers.<id>` 的 apiKey（含 `{env:VAR}`），moda 另含相容鍵 `model.api_key`；SA-181 的 `apiKeyHelper` 也屬這一層，排在靜態金鑰之後。
   2. 憑證庫中的 OAuth／裝置碼憑證。
   3. 憑證庫中以 `auth login` 存入的 API key。
-  4. 環境變數。moda 依現行順序 `OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `MODA_API_KEY`；其他 provider 用 `OMMD_` 前綴變數，名稱由 Lead 定並寫入 docs。
+  4. 環境變數。moda 依現行順序 `OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `MODA_API_KEY`；其他 provider 用 `providers.<id>.env` 列出的變數（REQ-323 FR-323-12），不得退回 moda 的變數。
   - 依據：omp `pi-ai/src/auth/cascade.ts` L90-104 的順序是「設定檔 > 已存 OAuth > 已存 key > env」；opencode v1 是設定檔 apiKey 優先、auth.json 覆蓋 env，v2 文件寫「已存帳號優先於環境連線」。兩者在「明確設定 > 登入存檔 > 環境變數」一致。
   - 相容性：現有使用者沒有憑證庫，所以第 2、3 層是空的，結果與現行鏈相同（FR-221-01）。
 - **FR-221-09 憑證庫：**
@@ -111,14 +122,14 @@
 - **AC-221-08（取消不殘留）：** TTY 下執行 `ommd auth login --provider moda`，在提示時送 Ctrl-C → exit ≠ 0，且憑證檔不存在或內容不變。
 - **AC-221-09（斜線命令）：** 互動模式 `/login` 選 moda、貼上金鑰，同一 session 立即可送出；`/logout` 後送出失敗並提示登入。
 
-**第二階段（M3 至 M6；需要對應 provider 轉接與真實帳號）**
+**第二階段（需要對應 provider 轉接與真實帳號；M4 改用 REQ-324 的驗收，M5、M6 暫緩）**
 - **AC-221-10：** 對每個 provider：`ommd auth login --provider <id>` 完成真實登入（裝置碼：在瀏覽器輸入 user code；OAuth：無 DISPLAY 時以貼回呼 URL 完成）→ `auth status` 列出該憑證與 `expiresAt` → 選該 provider 的模型，`ommd -p` 取得回應 → `auth logout --provider <id>` 後送出失敗。
 - **AC-221-11：** OAuth 回呼送錯誤的 `state` → 拒絕，且不寫入憑證（swe 以本機假 OAuth 伺服器在測試中驗證，qa 抽驗測試存在且 `cargo test` 通過）。
 - **AC-221-12：** 裝置碼輪詢收到 `slow_down` 時加大間隔，收到 `expired_token` 時明確報錯（同上，以假伺服器測試）。
 
 # 相依
 - REQ-011 config-layers（設定層）、REQ-184 ommd-naming（`OMMD_*` 變數名）、provider 與 model 分離的 REQ（handoff/OMMD-PROVIDER-moda-lead.md 補充 4 至 8）。
-- 第二階段的前提：ommd 已有對應 provider 的請求轉接，包括 ChatGPT（Codex 後端）、GitHub Copilot、GitLab Duo、xAI。目前 ommd 只有 moda provider，所以 M3 至 M6 的「登入」在轉接完成前沒有可用的模型。轉接要另立 REQ，由 PM 決定是否立案與排序。
+- 第二階段的前提：ommd 已有對應 provider 的請求轉接，ChatGPT 使用 REQ-323 的 Responses 協定（不使用 Codex 後端），GitHub Copilot 待 SA-367 評估。目前 ommd 只有 moda provider，所以 M3 至 M6 的「登入」在轉接完成前沒有可用的模型。轉接要另立 REQ，由 PM 決定是否立案與排序。
 - SA-181 apiKeyHelper：優先順序位置依 FR-221-08 第 1 層。
 
 # 與現有 REQ 的關係（交 PM 裁決）
@@ -135,7 +146,7 @@
 
 # 建議里程碑
 - M1：第一階段（M0 至 M2、命令、憑證庫、優先順序）。不依賴新 provider，可以立刻實作與實測。
-- M2：第二階段（M3 至 M6），排在各 provider 轉接 REQ 之後。
+- M2：第二階段。M4 為 SA-366，排在 REQ-323 第 2 批之後；M3 等 SA-367；M5、M6 暫緩。
 
 # 開放問題
 - 無。原 OQ-1 至 OQ-4 已由對照表與 FR-221-06、FR-221-08 定案。第二階段真實帳號驗收需要 ChatGPT Plus/Pro、GitHub Copilot、GitLab Duo、SuperGrok 付費帳號，屬資源與合約成本，由 PM 經 coordinator 上報使用者，不影響第一階段。
