@@ -3,6 +3,7 @@
 # D-025：Edit 工具缺 new_string 時回報 "Missing or invalid 'new_string'" 且檔案未被異動。
 # #3 以沙盒內自建 fake Anthropic Messages 端點（127.0.0.1 隨機埠）腳本化 tool_use，不碰真實模型端點、不需金鑰；
 # HOME 指到沙盒內工作目錄，不讀寫 ~/.ommd、~/.claude。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
