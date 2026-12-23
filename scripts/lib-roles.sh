@@ -215,13 +215,14 @@ last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-m
 #   非出版部署（手動、無 rc tag）或 main 上沒有該任務的批次合併 → 退回「最新程式碼 commit 是部署 commit 的祖先」
 #   兩者不成立 → 再以 scripts/py/deploy_contains.py --strict 認 release 線 cherry-pick（短 sha、附註）與 backport 登記
 #   （2026-12-20 PUMP-deployed-check-backport：OMMD-UTF8-ERROR 由 D-062 backport 58304c259 帶入，done-audit ⑥ 誤判未部署）
+#   deploy_contains.py 帶 --any-slot：主執行檔不含時再查各並行槽 lines/*/deployed.json，任一槽含即算已部署（DEPLOYED-PRECHECK-side-slot 2026-12-23）
 is_deployed() { local d l sv r
   d=$(jq -r .hash "$STAMP" 2>/dev/null); sv=$(jq -r '.semver // ""' "$STAMP" 2>/dev/null)
   if [[ $sv =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$sv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$d^{commit}" 2>/dev/null)" ]; then
     ( declare -F task_in_tag >/dev/null || . "$ROOT/scripts/lib-release.sh"; task_in_tag "$1" "v$sv" all ); r=$?   # 子 shell：不把 lib-release 的變數帶進呼叫端
-    [ "$r" = 1 ] && { python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --strict "$1" >/dev/null; return; }; [ "$r" = 2 ] || return "$r"; fi
+    [ "$r" = 1 ] && { python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --any-slot --strict "$1" >/dev/null; return; }; [ "$r" = 2 ] || return "$r"; fi
   l=$(last_code_commit "$1")
-  [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null || python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --strict "$1" >/dev/null; }
+  [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null || python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --any-slot --strict "$1" >/dev/null; }
 # 驗收是否仍有效：main 上有驗收檔且未過期。過期＝驗收後有標題帶 ID 的 crates commit，或有該任務 swe 分支（<ID>-swe-…）的 PR 合併比最後一輪 qa 實測新（2026-12-18：rc.3 約 26 項以修正前的 FAIL 標 Redo），或實測部署不含、目前部署含該任務程式 commit（2026-12-20 SA-113）；規則見 scripts/py/acc_stale.py 檔頭
 acc_stale() { python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" "$1" >/dev/null; }   # bash-ok: 既有函式本體改為一行呼叫 scripts/py/acc_stale.py（函式定義行必觸發 function 類別）
 accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }

@@ -4,6 +4,7 @@
 # 2026-12-22：local scope 自 D-053 起存 ~/.ommd.json 的專案區（與 CC 一致），改讀實際設定檔；#4 改依 2026-12-20 改寫後的 AC-066-04 (a)～(d)；
 #   #6 補「實際回答過核准／拒絕 → 重啟不再問 → reset → 重啟再問」。模型端點固定為無人監聽的 127.0.0.1:9 與假金鑰，不需 moda_env.py。
 # 本腳本把 HOME 指到沙盒假 HOME，所有寫入設定的指令只動沙盒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 # 隔離 HOME（INCIDENT-claude-json-purge 2026-12-20：會寫入使用者設定的指令一律在沙盒假 HOME 下跑）
 ROOT="$SB/acc-sa066"; rm -rf "$ROOT"; mkdir -p "$ROOT" || exit 2

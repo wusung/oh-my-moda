@@ -2,6 +2,7 @@
 # 驗收腳本 D-030（REQ：/home/ubuntu/Workspace/oh-my-moda/handoff/D-030-swe-20261861.md；Source=defect，無 REQ）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 缺陷：swe-ommd session 記錄的 task 與實際派工 task 不符。修正（PR #404）：ommd 新增 --task <TASK_ID>，
 # --session-id 新建／載入時以 --task 綁定 session task，並 fail-closed 驗證與 cwd 推導的 task 一致（不一致 exit 2）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

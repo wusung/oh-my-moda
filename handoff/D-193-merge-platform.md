@@ -54,3 +54,5 @@ Task ID D-193，分支 `D-193-swe-20262322`，worktree `/home/ubuntu/Workspace/o
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #710 45908bdc6b37ebde0cafd7793e9efafee425c28a（pr_merge.py）

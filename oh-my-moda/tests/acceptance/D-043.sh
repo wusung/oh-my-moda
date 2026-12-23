@@ -4,6 +4,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 隔離：HOME＝沙盒假 HOME；會話庫 $HOME/.moda/sessions、報告目錄 $HOME/.claude/usage-data 皆在沙盒內。
 # insights 不需模型；仍啟動 127.0.0.1 stub（隨機假金鑰）並把 base URL 指向它，記錄請求以驗證不連線。約 20 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

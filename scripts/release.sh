@@ -51,9 +51,11 @@
 #   等 run 出現與每段等待 RELEASE_CI_APPEAR（600）；RELEASE_CI_TIMEOUT=0＝不等 CI（＝沒有 CI 結果）。hold 在推送前、部署／打 tag 前重查。
 # 部署：最新一條主線的 rc＝主執行檔（qa 驗收在此）；較舊主線與 hotfix 裝到 ~/.local/state/oh-my-moda/lines/v<版號>/（回歸用）。
 # 狀態（repo 外 ~/.local/state/oh-my-moda/release/）：hold（暫停出版與正式版）、hotfix-lines（hotfix 版號帳本）、manifest/、cut/（切點紀錄）、backports（登記）。
-# 用法：release.sh | --dry-check | --lines（唯讀）| --plan-picks [X.Y.Z]（唯讀）| --promote-check（唯讀）| --promote [--now]
+# 用法：release.sh | --dry-check | --lines（唯讀）| --plan-picks [X.Y.Z]（唯讀）| --promote-check（唯讀）| --promote [--now] | --help／-h（其他參數 exit 2，不做任何動作）
 # 最後一行：RELEASE PASS <rc…> | RELEASE FAIL <rc…> | RELEASE SKIP <原因> | RELEASE WOULD-RUN <rc…> main <hash>
 set -uo pipefail
+python3 -I "$(dirname "$0")/py/release_args.py" "$@"; _RA=$?   # 參數檢查在取鎖、讀計畫、任何 git 動作之前：--help／-h 印用法，不認得的參數 exit 2（scripts/py/release_args.py）
+[ "$_RA" -eq 0 ] || exit $(( _RA == 10 ? 0 : _RA ))
 _PLAN_ENV=${PLAN:-}
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"

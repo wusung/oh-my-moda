@@ -333,6 +333,10 @@
 |指示檔的 `@路徑` 匯入|`AGENTS.md` 等指示檔與規則檔以 `@路徑` 帶入其他檔案；相對路徑、最多四層、不重複載入、外部檔案須核准【來源: https://code.claude.com/docs/en/memory ；CC 2.1.357 實測】|未實作（只送出 `@路徑` 原文）|開放線 v0.12.0（SA-349）|REQ-312-instruction-file-imports.md|
 |互動模式的 `!` shell 模式|輸入列開頭打 `!` 直接執行命令，命令與輸出加入對話並觸發回應；停止、背景、排隊、`respondToBashCommands`【來源: https://code.claude.com/docs/en/interactive-mode 、settings-reference；CC 2.1.357 實測】|未實作（當成一般訊息送給模型）|開放線 v0.12.0（SA-350；前置 SA-303、D-198）|REQ-313-shell-mode.md|
 |MCP 使用說明與 prompt 命令|伺服器的 `instructions` 送給模型；`/mcp__伺服器__prompt` 執行伺服器提供的 prompt【來源: https://code.claude.com/docs/en/mcp ；CC 2.1.357 實測】|未實作（只接上工具與資源）|開放線（SA-351 使用說明；SA-352 prompt 命令，v0.12.0，前置 SA-318）|REQ-314-mcp-instructions-and-prompts.md|
+|互動模式的樣式與 markdown 呈現|訊息底色、提示與模式列顏色、回覆的 markdown、即時顯示、工具標頭與結果、API 錯誤【來源: 使用者截圖 2026-12-23；CC 2.1.357 實測】|部分（版面已對齊，樣式未對齊）|v0.11.0（D-200、D-213～D-216）|REQ-315-interactive-style.md|
+|核准詢問畫面|A 階段：詢問時按 Esc 拒絕並中斷回合；B 階段：選單、「不再詢問」規則、附加說明【來源: https://code.claude.com/docs/en/permissions ；CC 2.1.357 實測】|未實作（`[y/n]` 文字）|A：D-218；B：SA-355（v0.12.0）|REQ-316-approval-dialog.md|
+|輸入 `/` 的命令清單|在輸入列上方列出命令並過濾，↑↓、Tab、Enter、Esc【來源: CC 2.1.357 實測】|未實作|SA-356（前置 SA-303、SA-304）|REQ-317-slash-command-menu.md|
+|多行輸入|Ctrl+J、Shift+Enter、Alt+Enter、`\` 後 Enter 換行【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.357 實測】|未實作（Ctrl+J 會送出）|SA-357（前置 SA-303）|REQ-318-multiline-input.md|
 
 ## Changelog 比對紀錄
 

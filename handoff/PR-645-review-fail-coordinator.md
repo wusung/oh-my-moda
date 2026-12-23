@@ -25,3 +25,12 @@
 > 其餘核對沒有發現問題：tree 比對失敗或出錯時照常出 rc；凍結線 rc.1 重試不適用；release_hot.py 的結案標記、歸線與時間判斷和文件一致；每條線開跑前重讀計畫後重新推導版號線，dry-check 不受影響；reference 兩檔已同步更新；未見繞過防護、憑證外洩或備份暫存檔。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 16:42）：** 兩項都修，不關 PR；已交背景在 `pr/release-empty-rc` 修正後重推。
+- **實作缺陷：** 承載改記為基底歷史中真正帶入該內容的 commit；找不到時寫明確標記，line_state／apply_items 遇到這個標記又需要 revert 時 FAIL 交 triage（改用 backport），不拿基底 rc commit 去 revert。補 e2e：記入後 main revert 該合併、計畫排除該任務兩種情境，斷言其他修正仍在。
+- **需求釐清（coordinator 裁決：補記任務）：** 內容相同、只改寫基底 rc 合併清單時，同步把這次記為已含、屬本線的任務 ID 補進 docs/releases/v<rc>.md 的「- 任務：」欄，讓 promote_check 的正式版判定涵蓋這些任務。理由：它們是本線任務，歸本線正確；不必另開一條 promote_check 的輸入路徑。與 #705 的「- 回移任務：」列格式相容。
+
+**Done（coordinator 2026-12-23）：** 已重推，新 head 7ecbd43a6，POLICY auto，交 review 重審。
+- 實作缺陷：rc_same_tree.py absorb 改在「切點..基底 rc」第一父鏈找 patch-id 與該 main 合併相同、未被 revert、唯一的 commit 當承載；找不到或不唯一記 `same-tree:<基底>`。新增 `rc_same_tree.py norevert`，release.sh line_state 對需要 revert 的 same-tree 項目列 BPERR、出版 FAIL 交 triage（指示改用 backport-register.sh），不拿基底 commit revert。
+- 補記任務：absorb 把記入且屬本線的任務 ID 補進 docs/releases/<基底rc>.md 的「- 任務：」並加說明行，由 release.sh 一併 commit；與 #705「- 回移任務：」相容。release.md、scripts.md 同 commit 更新。
+- 測試：test_rc_same_tree 10 項 OK、test_release_hot／test_backport_cover OK、bash_lint OK 4、module_lint OK、doc-refs E2E PASS 334、release-e2e ER 段 E2E PASS 42（新增 main revert、計畫排除、承載不明三情境斷言）。release-e2e 全套最後一次在修正措辭前跑，FAIL 2/526（F3 措辭已改回；SAFE porcelain 為執行中改工作樹所致），修正後未重跑全套，交 CI 判定。

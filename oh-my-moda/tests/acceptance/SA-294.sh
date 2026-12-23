@@ -5,6 +5,7 @@
 #   findings 全在 src/a/ 時另加一筆 src/b/decoy.rs 的 QA_DECOY（測路徑過濾）；驗證輪回全部編號。
 #   因此輸出中出現哪些 QA_* 標記＝ommd 實際把哪些變更送審（AC-276-02／03／05）。
 #   假 gh 放 PATH 前面，記錄每次呼叫參數（AC-276-04／08）。互動以 python PTY（160x40、回 CPR）驅動，ommd 一律包 timeout。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
