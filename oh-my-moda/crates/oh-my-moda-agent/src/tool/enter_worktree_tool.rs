@@ -1,3 +1,6 @@
+mod base_ref;
+
+use crate::code_review::git::ReviewEnv;
 use crate::tool::worktree_access;
 use crate::tool::Tool;
 use async_trait::async_trait;
@@ -32,45 +35,6 @@ impl EnterWorktreeTool {
 
     const STATE_FILE: &'static str = ".enter_worktree_state.json";
     const WORKTREES_DIR: &'static str = ".claude/worktrees";
-
-    /// 解析 worktree.baseRef 設定為 git 修訂本（FR-189-07）。
-    /// - "fresh"（預設）：目前分支最新（git branch --show-current，失敗則退回 "main"）
-    /// - "head"：目前 HEAD（git rev-parse HEAD，失敗則退回 "HEAD"）
-    /// - 其他字串：原樣當作修訂本傳遞給 git
-    fn resolve_base_ref(&self) -> anyhow::Result<String> {
-        // 從 Settings 讀取 worktree.baseRef
-        let base_ref = self.settings.worktree.base_ref.clone();
-        match base_ref.as_str() {
-            "fresh" => {
-                // 以目前主分支最新為基礎
-                let output = SyncCommand::new("git")
-                    .arg("branch")
-                    .arg("--show-current")
-                    .output()?;
-                if output.status.success() {
-                    let branch = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !branch.is_empty() {
-                        return Ok(branch);
-                    }
-                }
-                Ok("main".to_string())
-            }
-            "head" => {
-                let output = SyncCommand::new("git")
-                    .arg("rev-parse")
-                    .arg("HEAD")
-                    .output()?;
-                if output.status.success() {
-                    let head = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !head.is_empty() {
-                        return Ok(head);
-                    }
-                }
-                Ok("HEAD".to_string())
-            }
-            other => Ok(other.to_string()),
-        }
-    }
 
     /// 解析路徑為絕對路徑（支援相對路徑）。
     fn resolve_path(&self, p: &str) -> anyhow::Result<PathBuf> {
@@ -113,7 +77,8 @@ impl EnterWorktreeTool {
             // 非互動環境：不自動允許外部 worktree
             return Ok(false);
         }
-        let question = format!("工作樹 '{}' 位於 .claude/worktrees/ 外部，是否允許進入？[y/N]: ", path.display());
+        let shown = crate::prompt_text::prompt_text("工作樹 '", &path.display().to_string());
+        let question = format!("{shown}' 位於 .claude/worktrees/ 外部，是否允許進入？[y/N]: ");
         let mut input = String::new();
         match oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input) {
             Ok(0) => Ok(false), // EOF
@@ -189,6 +154,11 @@ impl Tool for EnterWorktreeTool {
         })
     }
 
+    /// `path` 是要切換過去的 worktree，不讀寫其中的檔案（D-148）。
+    fn file_use(&self, _args: &Value) -> crate::tool::FileUse {
+        crate::tool::FileUse::None
+    }
+
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let name = args.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
         let path = args.get("path").and_then(|v| v.as_str()).map(|s| s.to_string());
@@ -236,10 +206,11 @@ impl Tool for EnterWorktreeTool {
             let worktrees_dir = env::current_dir()?.join(Self::WORKTREES_DIR);
             let worktree_path = worktrees_dir.join(&worktree_name);
 
+            let base_ref = base_ref::resolve(&ReviewEnv::new(&original_dir), &self.settings.worktree.base_ref)
+                .map_err(|e| anyhow::anyhow!("Failed to create worktree '{}': {}", n, e))?;
+
             // FR-189-02：若 .claude/worktrees/ 不存在則先建立
             fs::create_dir_all(&worktrees_dir)?;
-
-            let base_ref = self.resolve_base_ref()?;
 
             // 執行 git worktree add -b worktree-<name> <base>
             let output = Command::new("git")

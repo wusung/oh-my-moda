@@ -42,3 +42,7 @@
 - 換版時，閒置的 swe-ommd 不再被當成工作中而先收到 Ctrl+C。
 
 ## Reply
+
+**Received（coordinator 2026-12-23）：** 照修正範圍 1～3 併入 #625（pr/ommd-status-prompt）再合入：ommd_status 依原始畫面（不刪空白列）判斷新版模式列＋分隔線上一列；權限詢問以 v0.10.0-rc.3 擷取確認；IDLE_RE 改跨行樣式，不支援時每 5 秒重讀，不無間隔重試。測試含五列表格＋plan 模式列、多行輸入、權限詢問、回到 shell，並以實際擷取為資料。已派背景修正，#625 重推後寫 Done。範圍 4（多行貼上）另開。
+
+**Done（coordinator 2026-12-23）：** 併入 PR #625（pr/ommd-status-prompt，head 43b856fec，POLICY auto），尚未合入。新增 `scripts/py/ommd_screen.py`：原始畫面最後非空白列為模式列（`⏵⏵`／`⏸` … `(shift+tab to cycle) esc to interrupt <N> agents`）時，由下往上第二條 `─` 分隔線的上一列空白＝idle、有字＝working；對話區最後非空白列以 `Allow this action? [y/n]:` 結尾＝blocked；不是模式列＝走 #625 舊版判斷。`ommd_status` 一行呼叫。herdr 0.9.0 實測比對逐行、不支援跨行，所以 ommd-agent-report.sh 對新版畫面改為每 5 秒重讀、不訂閱；舊版樣式保留，事件返回後至少隔 5 秒。實際擷取（v0.10.0-rc.3，wD:pDM 唯讀＋沙盒 tmux，OMMD_TMPDIR=/dev/null、暫存 HOME、本機 stub）11 張：表格五列＋plan、多行輸入、權限詢問、回到 shell 全部判對。工作中 60 秒模擬：socat 0 次、pane read 約每 5 秒一次。unittest 817、smoke 180、doc-refs 334、module_lint OK、bash_lint OK。合入後 coordinator 重新載入 ommd-agent-report.sh，並確認 wD:pDM 閒置時為 idle。範圍 4（多行貼上另按 Enter）另開。

@@ -185,8 +185,9 @@ fn project_env_block_is_ignored() {
     assert_eq!(classifier_model(Setup { project: Some("cls-project"), ..NONE }), MAIN);
 }
 
-/// `--safe-mode` 不讀設定檔，使用者層的指定不生效。
+/// `--safe-mode` 只停用自訂項目，分類器模型與一般模式相同（REQ-051 FR-051-07，D-174）。
 #[test]
-fn safe_mode_ignores_settings_env_block() {
-    assert_eq!(classifier_model(Setup { user: Some("cls-user"), args: &["--safe-mode"], ..NONE }), MAIN);
+fn safe_mode_keeps_settings_env_block() {
+    assert_eq!(classifier_model(Setup { user: Some("cls-user"), args: &["--safe-mode"], ..NONE }), "cls-user");
+    assert_eq!(classifier_model(Setup { project: Some("cls-project"), args: &["--safe-mode"], ..NONE }), MAIN);
 }

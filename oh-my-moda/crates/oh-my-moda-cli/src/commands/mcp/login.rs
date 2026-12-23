@@ -1,4 +1,5 @@
-use super::config::{list_all, set_token};
+use super::broken_settings::ensure_can_connect;
+use super::config::{list_all, set_token, Listing};
 use super::oauth_discovery::{discover, OAuthEndpoints};
 use anyhow::{bail, Context, Result};
 use std::io::{IsTerminal, Write};
@@ -8,7 +9,8 @@ use std::io::{IsTerminal, Write};
 /// --no-browser 只印授權 URL，未帶時嘗試開瀏覽器（失敗退回印 URL）。
 pub(crate) async fn run(name: String, no_browser: bool) -> Result<()> {
     let cwd = std::env::current_dir()?;
-    let servers = list_all(&cwd)?;
+    let Listing { servers, broken_files } = list_all(&cwd)?;
+    ensure_can_connect(&broken_files)?;
     let Some((_, _, cfg)) = servers.iter().find(|(_, n, _)| n == &name) else {
         bail!("找不到 MCP 伺服器 '{}'（請先用 'ommd mcp add' 新增）", name);
     };

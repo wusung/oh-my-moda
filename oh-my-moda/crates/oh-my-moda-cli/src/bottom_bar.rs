@@ -10,16 +10,15 @@
 //!
 //! 終端大小未知、太小，或 `TERM` 未設／`dumb` 時不啟用，改用 [`legacy`] 的逐行輸出。
 
+mod divider;
 pub mod edit;
 mod layout;
 mod legacy;
-mod progress;
 mod term;
 
 pub use term::{emergency_restore, KeyMode};
 
 use layout::{Content, Layout};
-use oh_my_moda_agent::history::HistoryRecorder;
 use oh_my_moda_ui::stdin_gate;
 use std::io::{self, IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,7 +37,6 @@ struct Bar {
     drawn: Option<Layout>,
     /// `drawn` 對應的終端大小。
     size: (u16, u16),
-    progress: Option<progress::Progress>,
     /// 提示期間（y/n、選單）暫停重繪。
     paused: bool,
     /// 逐行輸出模式：讀到輸入後要補印的狀態列。
@@ -50,12 +48,13 @@ impl Bar {
         let content = Content {
             progress: String::new(),
             label: String::new(),
+            name: None,
             input: String::new(),
             status: Vec::new(),
             mode: String::new(),
             draw_caret: false,
         };
-        Self { content, drawn: None, size: (0, 0), progress: None, paused: false, legacy_status: None }
+        Self { content, drawn: None, size: (0, 0), paused: false, legacy_status: None }
     }
 
     /// 依目前內容更新畫面：必要時（首次、縮放、Ctrl+Z 後）重設捲動區域，否則只重畫有變的列。
@@ -232,18 +231,17 @@ pub fn prepare() -> bool {
     on
 }
 
-/// 顯示提示框並等待輸入。`label` 是輸入列提示符，`mode` 是模式列。
-pub fn show_prompt(label: String, mode: String) {
+/// 顯示提示框並等待輸入。`label` 是輸入列提示符，`name` 是會話名稱（上分隔線），`mode` 是模式列。
+pub fn show_prompt(label: String, name: Option<&str>, mode: String) {
     let mut b = bar();
+    b.content.label = label;
+    b.content.name = name.map(str::to_string);
+    b.content.mode = mode;
     if !active() {
-        b.content.label = label;
-        b.content.mode = mode;
         b.content.input.clear();
         b.fall_back();
         return;
     }
-    b.content.label = label;
-    b.content.mode = mode;
     b.content.input = edit::Editor::replay(&stdin_gate::peek_pending());
     // 指令輸出可能清過畫面：整個重畫一次。
     if let Some(old) = b.drawn.as_mut() {
@@ -331,7 +329,7 @@ pub fn set_status(lines: Vec<String>) {
 pub struct Turn(());
 
 /// turn 開始：顯示進度列、關閉 ECHO，由底部區畫出已鍵入的文字。未啟用時回傳 `None`。
-pub fn begin_turn(recorder: Option<HistoryRecorder>) -> Option<Turn> {
+pub fn begin_turn() -> Option<Turn> {
     if !active() {
         return None;
     }
@@ -339,7 +337,6 @@ pub fn begin_turn(recorder: Option<HistoryRecorder>) -> Option<Turn> {
     term::set_echo(false);
     oh_my_moda_agent::set_model_progress_in_ui(true);
     let mut b = bar();
-    b.progress = Some(progress::Progress::new(recorder));
     b.content.draw_caret = true;
     emit("\x1b[?25l");
     drop(b);
@@ -353,7 +350,6 @@ impl Drop for Turn {
         oh_my_moda_agent::set_model_progress_in_ui(false);
         let mut b = bar();
         b.paused = false; // 提示可能仍未歸還
-        b.progress = None;
         b.content.progress.clear();
         b.content.draw_caret = false;
         if active() {
@@ -377,9 +373,7 @@ pub fn tick() {
         b.drawn = None;
         emit("\x1b[?25l");
     }
-    if let Some(p) = b.progress.as_mut() {
-        b.content.progress = p.line();
-    }
+    b.content.progress = crate::turn_status::progress_line();
     b.content.input = edit::Editor::replay(&stdin_gate::peek_pending());
     b.paint();
 }

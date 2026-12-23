@@ -307,7 +307,7 @@ pub fn is_path_allowed(
 /// 使 `blockWritesOutsideWorkingDirectories` 對 Bash 寫入生效（FR-189-04/09）。
 pub fn tool_main_path(tool_name: &str, args: &Value) -> Option<PathBuf> {
     match tool_name {
-        "read" | "write" | "edit" | "fs" => {
+        "read" | "write" | "edit" => {
             args.get("path").and_then(Value::as_str).map(PathBuf::from)
         }
         "bash" => {
@@ -357,11 +357,6 @@ pub fn is_write_tool(tool_name: &str, args: &Value) -> bool {
             .get("command")
             .and_then(|v| v.as_str())
             .map(is_write_command)
-            .unwrap_or(false),
-        "fs" => args
-            .get("operation")
-            .and_then(|v| v.as_str())
-            .map(|op| op == "write" || op == "edit" || op == "delete" || op == "remove")
             .unwrap_or(false),
         _ => false,
     }

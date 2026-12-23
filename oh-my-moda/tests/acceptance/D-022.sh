@@ -10,6 +10,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" D-022 <<'PY'
 import glob, sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 HOLD = "00000000-0000-0000-0000-000000000001"
 def recs(c):
     return {r["id"]: r for r in (json.load(open(f)) for f in glob.glob(c.home + "/.moda/sessions/*.json"))}
@@ -36,7 +37,10 @@ def names():
 
 def tui():
     c = Case("t").tui("--name", "gamma")
-    if not c.wait(r"^\s*(\[gamma\] )?[>❯]"): return      # 具名會話的提示列是「[gamma] >」 check("1c", False, "互動模式未出現輸入提示：" + c.screen()[-300:])
+    # D-195 自 v0.11.0 起：名稱在上分隔線右端、輸入列只有「❯ 」；v0.10.x 以前是「[gamma] ❯ 」。未出版的建置（0.1.0）視為新版。
+    old = re.search(r"\b0\.([2-9]|10)\.\d", VERSION)
+    if not c.wait(r"^\[gamma\] [>❯]" if old else r"^─+ gamma ─\n❯"):
+        return check("1c", False, "互動模式未出現具名會話的輸入提示（預期名稱在%s）：%s" % ("提示符前" if old else "上分隔線", c.screen()[-300:]))
     c.key("QA-GAMMA"); got = c.wait("STUB-DONE"); time.sleep(1); g = named(c, "gamma")
     check("1c", got and len(g) == 1 and g[0] != HOLD and HOLD not in recs(c) and "QA-GAMMA" in hist(c, g[0]),
           "互動 --name gamma：收到回應=%s、記錄 id=%s、全部記錄=%s、對話寫入該檔=%s" % (got, g, list(recs(c)), bool(g) and "QA-GAMMA" in hist(c, g[0])))

@@ -332,7 +332,7 @@ fi
 # ── 正式版 ──────────────────────────────────────────────────────────────
 #   主線：只打最舊的待正式線（依序）；條件：①最新 rc 已部署（通過驗證）
 #        ②最新 rc 的合併清單不含計畫排除的任務合併（上一個主線正式版已出貨的除外，與 revert 規則相同），也不含 main 已 revert 的合併
-#          ——兩者都由下一個 rc 在分支上 revert；③回歸沒有新失敗 ④任務皆 Done／Redo，且判定晚於本 rc 部署（scripts/py/promote_gate.py）
+#          ——兩者都由下一個 rc 在分支上 revert；③回歸沒有新失敗（已登錄「非產品回歸」「已知產品退步」的扣除：scripts/py/regress_waive.py） ④任務皆 Done／Redo，且判定晚於本 rc 部署（scripts/py/promote_gate.py）
 #        ⑤已過 PROMOTE_AFTER 點、今天主線正式版數未達上限（0＝不限）。hotfix：①③＋任務皆 Done（同樣須晚於 rc 部署）＋時間窗（不受每日上限）。
 promote_check() { # <版號> <mainline|hotfix> → 「OK <rc> <hash>」或「WAIT／SKIP 原因」
   local v=$1 SV s H rt
@@ -346,8 +346,9 @@ promote_check() { # <版號> <mainline|hotfix> → 「OK <rc> <hash>」或「WAI
       else echo "WAIT v$SV 含 main 已 revert 的合併（$mr），等 revert 後的候選版"; fi; return; fi; fi
   rt=$(g show "main:$RS/docs/bootstrap/regress-$H.md" 2>/dev/null | tail -1)
   [ -n "$rt" ] || { echo "WAIT v$SV（$H）的回歸還沒跑完"; return; }
+  rt=$(python3 -I "$ROOT/scripts/py/regress_waive.py" --root "$ROOT" verdict "v$SV" "$rt")   # 扣除已登錄「非產品回歸」「已知產品退步」（rc＋項目都相符；REGRESS-verdict-gate 第 1 點）；其餘照擋
   [[ $rt == "REGRESS PASS" || $rt == *"新出現：無）" ]] || { echo "WAIT v$SV 回歸有新失敗（$rt），等 triage 修正後的候選版"; return; }
-  python3 -I "$ROOT/scripts/py/promote_gate.py" --repo "$ROOT" --backlog "$RS/docs/requirements/backlog.md" --line "$v" --rc "v$SV" --hash "$H" --stamp "${s##* }" --kind "$2" --ids "$(rc_field "v$SV" 任務)"; }   # ④判定須晚於 rc 部署
+  python3 -I "$ROOT/scripts/py/promote_gate.py" --repo "$ROOT" --backlog "$RS/docs/requirements/backlog.md" --line "$v" --rc "v$SV" --hash "$H" --stamp "${s##* }" --kind "$2" --ids "$(rc_field "v$SV" 任務)" --plan "$PLANSRC"; }   # ④判定須晚於 rc 部署
 promote_window() { # 主線時間窗與每日上限 → 空字串＝可打，否則印 WAIT 原因
   [ "$(date +%-H)" -ge "$PROMOTE_AFTER" ] || { echo "WAIT 每天 $PROMOTE_AFTER:00 後才打正式版"; return; }
   [ "$PROMOTE_MAX" -gt 0 ] || return 0
@@ -357,9 +358,11 @@ do_promote() { # <版號> <rc> <hash> <mainline|hotfix>
   local FV=$1 SV=$2 kind=$4 REL=$RS/docs/bootstrap/regress-$3.md ids PF=() pv hf="" note=""
   [ "$kind" = hotfix ] && hf="（hotfix）"; [ "$kind" = mainline ] && note="其餘待正式版號線不需重切（release 分支切一次，修正經 main 以 cherry-pick 進入各線）。"
   ids=$(rc_field "v$SV" 任務)
+  local rs; rs=$(python3 -I "$ROOT/scripts/py/regress_waive.py" --root "$ROOT" note "v$SV" "$(g show "main:$REL" 2>/dev/null | tail -1)")   # 沒有新失敗｜登錄扣除的項目與類別（#666 審查觀察（一））
   OMMD_RELEASE_TAG=1 g tag -a "v$FV" -m "oh my jet v$FV 正式版$hf（ommd；候選版 v$SV；回歸 $REL）" "v$SV^{commit}" || { echo "PROMOTE FAIL 打 tag v$FV 失敗"; return 1; }
   log release "正式版 v$FV ← v$SV（$3，$kind）"
-  printf '\n- 正式版 v%s（%s）：回歸 %s 沒有新失敗，任務皆已判定（%s）\n' "$FV" "$(date '+%F %T')" "$REL" "$ids" >> "$ROOT/docs/releases/v$SV.md"
+  printf '\n- 正式版 v%s（%s）：回歸 %s %s，任務皆已判定（%s）\n' "$FV" "$(date '+%F %T')" "$REL" "$rs" "$ids" >> "$ROOT/docs/releases/v$SV.md"
+  [ "$kind" = mainline ] && python3 -I "$ROOT/scripts/py/plan_undeliver.py" report "$FV" <<<"$PLAN_TEXT" >> "$ROOT/docs/releases/v$SV.md"   # 本版不交付另列＋理由
   PF=("docs/releases/v$SV.md")
   mkdir -p "$MANI"; tag_manifest "v$SV" > "$MANI/v$FV.txt"   # 正式版＝同一個 commit，合併清單照抄
   if [ "$kind" = mainline ] && [ -n "$PLAN_TEXT" ]; then   # 計畫以 main 上的版本為準
@@ -369,7 +372,7 @@ do_promote() { # <版號> <rc> <hash> <mainline|hotfix>
   fi
   g commit -q -m "release: 正式版 v$FV（候選版 v$SV）" -- "${PF[@]}" >/dev/null 2>&1 || true
   setsid bash $ROOT/scripts/push-remote.sh >"$COORD/push-last.log" 2>&1 </dev/null 9>&- &
-  command herdr agent prompt "${RESIDENT[lead]}" "正式版 v$FV$hf：候選版 v$SV 回歸沒有新失敗、任務皆已判定，已打 tag v$FV。$note$NS" >/dev/null 2>&1 9>&-
+  command herdr agent prompt "${RESIDENT[lead]}" "正式版 v$FV$hf：候選版 v$SV 回歸${rs}、任務皆已判定，已打 tag v$FV。$note$NS" >/dev/null 2>&1 9>&-
   setsid python3 -I "$ROOT/scripts/py/rel_start.py" --root "$ROOT" push rel-pm --msg "正式版 v$FV$hf 已打（候選版 v$SV）。請照 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-NOTES-procedure-pm.md 在 changelog 補正式版標記。$NS" </dev/null >/dev/null 2>&1 9>&- &
   echo "PROMOTE PASS v$FV $3"; }
 
@@ -396,7 +399,7 @@ fi
 # ── 出版 ─────────────────────────────────────────────────────────────────
 DRY=""; [ "${1:-}" = --dry-check ] && DRY=1
 [ -f "$RFLAGS/hold" ] && { echo "RELEASE SKIP 出版暫停中（$RFLAGS/hold：$(head -1 "$RFLAGS/hold")）"; exit 0; }
-[ -n "$DRY" ] || { exec 9>"$COORD/.release.lock"; flock -n 9 || { echo "RELEASE SKIP 已有出版在跑"; exit 0; }; }
+[ -n "$DRY" ] || { exec 9>"$COORD/.release.lock"; flock -n 9 || { echo "RELEASE SKIP 已有出版在跑"; log release "SKIP 出版鎖被占用，本次出版未執行（已有出版或 --promote 在跑）"; exit 0; }; }   # 記 patrol.log：不再只有 release 啟動而無下文（PUMP-release-lock-race）
 FWD=""   # 同一輪較舊的線出了新 rc → 較新的待正式線不等間隔（讓主執行檔儘快帶上修正，qa 驗收才準）
 
 # 指紋（每條線只看自己的輸入）：待正式線／hotfix＝基底 commit＋本線要套用的 cherry-pick／revert＋本線被計畫略過的合併＋不合規的 backport；

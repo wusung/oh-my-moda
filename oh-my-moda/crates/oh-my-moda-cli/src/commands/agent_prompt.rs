@@ -19,9 +19,7 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     // Set permission mode to DontAsk to avoid prompts for agent-prompt
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
-    let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
-    let api_key = settings.model_api_key();
-    let model = Arc::new(ModaModel::new(endpoint, api_key).with_default_model(settings.resolved_model()));
+    let model = Arc::new(model_access::moda(&settings));
     let mut agent = Agent::new(model, settings.clone());
     // Register tools based on effective tools configuration
     let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
@@ -35,8 +33,6 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
             agent.register_tool(WriteTool::new());
         } else if tool_name == "edit" {
             agent.register_tool(EditTool::new());
-        } else if tool_name == "fs" {
-            agent.register_tool(FsTool::new());
         } else if tool_name == "glob" {
             agent.register_tool(GlobTool::new());
         } else if tool_name == "grep" {
@@ -59,6 +55,7 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     }
 
     if agent_prompt_args.json { run_agent_prompt_json(&agent); return; }
+    endpoint_trust::exit_if_blocked(&settings);
 
     let target = agent_prompt_args.agent.as_deref().unwrap_or("");
     let prompt = agent_prompt_args.prompt.as_deref().unwrap_or("");
@@ -96,7 +93,7 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     {
         Ok(result) => {
             if let Some(output) = result.get("output").and_then(|v| v.as_str()) {
-                println!("{}", output);
+                println!("{}", oh_my_moda_agent::terminal_text::for_stdout(output));
             } else {
                 println!("{}", serde_json::to_string_pretty(&result).unwrap());
             }

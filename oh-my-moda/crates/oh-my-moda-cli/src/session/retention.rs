@@ -7,9 +7,14 @@
 //! - plans 目錄：`<session-id>-<seq>.md`，mtime 超期即刪（FR-176-12）。預設 `~/.moda/plans`
 //!   為 ommd 專屬，session-id 不限形式；自訂 plansDirectory 只認 UUID（ommd 建立的檔名），
 //!   避免誤刪使用者自己的 `notes-1.md`。
+//! - 存檔的工具輸出 `<id>/tool-results`（REQ-294 FR-294-07）：隨 session 一起刪除，見 [`tool_results`]。
+//! - scratchpad（REQ-197 FR-197-04）：隨 session 一起刪除，見 [`scratchpad`]。
 //! - 短命子命令（如 `session list`）結束前以 [`finish_startup_sweep`] 限時等待 sweep 完成。
 //!
 //! 全程 best-effort：單檔失敗只計數、不中止；不寫 stdout；僅 debug 時 stderr 一行統計（FR-176-06）。
+mod scratchpad;
+mod tool_results;
+
 use serde::Deserialize;
 use std::fs;
 use std::io;
@@ -26,7 +31,7 @@ const SECS_PER_DAY: u64 = 86_400;
 pub struct SweepStats {
     /// 檔名符合 session／plan 格式而被檢查的檔案數。
     pub candidates: u64,
-    /// 實際刪除的檔案數。
+    /// 實際刪除的檔案數（scratchpad 與 tool-results 以目錄計，一個 session 各算 1）。
     pub deleted: u64,
     /// 無法判定年齡而保守保留的檔案數。
     pub skipped: u64,
@@ -101,8 +106,9 @@ fn file_names(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// session 目錄 sweep（FR-176-04／05）。
-pub fn sweep_sessions(dir: &Path, period_secs: u64, now: u64, stats: &mut SweepStats) {
+/// session 目錄 sweep（FR-176-04／05）。回傳判定為超期而刪除的 session id。
+pub fn sweep_sessions(dir: &Path, period_secs: u64, now: u64, stats: &mut SweepStats) -> Vec<String> {
+    let mut expired = Vec::new();
     for name in file_names(dir) {
         if let Some(id) = name.strip_suffix(".messages.jsonl") {
             if !is_session_stem(id) || dir.join(format!("{id}.json")).exists() {
@@ -110,7 +116,10 @@ pub fn sweep_sessions(dir: &Path, period_secs: u64, now: u64, stats: &mut SweepS
             }
             stats.candidates += 1;
             match mtime_unix(&dir.join(&name)) {
-                Some(m) if now.saturating_sub(m) > period_secs => remove(&dir.join(&name), stats),
+                Some(m) if now.saturating_sub(m) > period_secs => {
+                    remove(&dir.join(&name), stats);
+                    expired.push(id.to_string());
+                }
                 Some(_) => {}
                 None => stats.skipped += 1,
             }
@@ -128,12 +137,15 @@ pub fn sweep_sessions(dir: &Path, period_secs: u64, now: u64, stats: &mut SweepS
                         remove(&messages, stats);
                     }
                     remove(&record, stats);
+                    expired.push(id.to_string());
                 }
                 Some(_) => {}
                 None => stats.skipped += 1,
             }
         }
     }
+    tool_results::sweep(dir, &expired, period_secs, now, stats);
+    expired
 }
 
 /// plan 檔名 `<session-id>-<seq>.md`（seq 為數字）；`uuid_only` 時 session-id 須為 UUID。
@@ -164,14 +176,17 @@ pub fn sweep_plans(dir: &Path, period_secs: u64, now: u64, stats: &mut SweepStat
     }
 }
 
-/// 同步執行一次完整 sweep（session＋plans）。`now` 由呼叫端提供以利測試。
-pub fn sweep(sessions_dir: &Path, plans_dir: Option<&Path>, days: u64, now: SystemTime) -> SweepStats {
+/// 同步執行一次完整 sweep（session＋plans＋scratchpad）。`now` 由呼叫端提供以利測試。
+pub fn sweep(sessions_dir: &Path, plans_dir: Option<&Path>, scratchpads: Option<&Path>, days: u64, now: SystemTime) -> SweepStats {
     let period = days.max(1).saturating_mul(SECS_PER_DAY);
     let now = unix_secs(now);
     let mut stats = SweepStats::default();
-    sweep_sessions(sessions_dir, period, now, &mut stats);
+    let expired = sweep_sessions(sessions_dir, period, now, &mut stats);
     if let Some(p) = plans_dir {
         sweep_plans(p, period, now, &mut stats);
+    }
+    if let Some(tree) = scratchpads {
+        scratchpad::sweep(tree, sessions_dir, &expired, period, now, &mut stats);
     }
     stats
 }
@@ -186,7 +201,7 @@ pub fn plans_dir(setting: &str) -> Option<PathBuf> {
 static SWEEP_HANDLE: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 
 /// 啟動背景 sweep（每進程一次；啟動不等待，FR-176-03）。
-pub fn spawn_startup_sweep(sessions_dir: PathBuf, plans_dir: Option<PathBuf>, days: u64, debug: bool) {
+pub fn spawn_startup_sweep(sessions_dir: PathBuf, plans_dir: Option<PathBuf>, scratchpads: PathBuf, days: u64, debug: bool) {
     use std::sync::atomic::{AtomicBool, Ordering};
     static STARTED: AtomicBool = AtomicBool::new(false);
     if STARTED.swap(true, Ordering::SeqCst) {
@@ -195,7 +210,7 @@ pub fn spawn_startup_sweep(sessions_dir: PathBuf, plans_dir: Option<PathBuf>, da
     let handle = std::thread::Builder::new()
         .name("ommd-session-sweep".into())
         .spawn(move || {
-            let stats = sweep(&sessions_dir, plans_dir.as_deref(), days, SystemTime::now());
+            let stats = sweep(&sessions_dir, plans_dir.as_deref(), Some(&scratchpads), days, SystemTime::now());
             if debug {
                 eprintln!("{}", stats.debug_line());
             }
@@ -220,7 +235,8 @@ pub fn finish_startup_sweep(max_wait: Duration) {
 
 /// 啟動接線（`setup::load_settings` 呼叫）：驗證 `cleanupPeriodDays`（`Err`＝fail-closed，
 /// 呼叫端印出後以非 0 退出）；可安全判定保留期時啟動背景 sweep。
-/// safe mode 或 settings fail-closed（有檔案無法解析）時無法確知使用者設定 → 不 sweep。
+/// settings fail-closed（有檔案無法解析）時無法確知使用者設定 → 不 sweep。
+/// safe mode 不清理（刪除無法復原，REQ-051 FR-051-07），也就不驗證該鍵。
 pub fn startup(
     sources: &[oh_my_moda_config::settings::SettingsSource],
     settings_unreliable: bool,
@@ -228,14 +244,17 @@ pub fn startup(
     safe_mode: bool,
 ) -> Result<(), String> {
     use oh_my_moda_config::retention::{resolve, Retention};
+    if safe_mode {
+        return Ok(());
+    }
     let retention = resolve(sources)?;
-    if safe_mode || settings_unreliable {
+    if settings_unreliable {
         return Ok(());
     }
     if let Retention::Days(days) = retention {
         let debug = oh_my_moda_config::env::lookup_env("OMMD_DEBUG").is_some_and(|v| !v.is_empty());
         let sessions = crate::session::SessionStore::default_dir();
-        spawn_startup_sweep(sessions, plans_dir(plans_setting), days, debug);
+        spawn_startup_sweep(sessions, plans_dir(plans_setting), oh_my_moda_agent::scratchpad::tree_root(), days, debug);
     }
     Ok(())
 }

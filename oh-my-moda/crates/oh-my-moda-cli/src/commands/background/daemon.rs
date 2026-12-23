@@ -33,7 +33,7 @@ fn prepare_record(store: &BackgroundSessionStore, args: &Args) -> Result<Backgro
         return store.find_or_err(&id);
     }
     let cwd = std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned());
-    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let argv: Vec<String> = super::trust::inherited(args).chain(std::env::args().skip(1)).collect();
     store.create_record(args.name.clone(), cwd, args.agent.as_deref().unwrap_or("default"), argv)
 }
 
@@ -74,7 +74,7 @@ mod unix {
             eprintln!("Failed to daemonize: {}", e);
             std::process::exit(1);
         }
-        supervise(&store, record, log);
+        supervise(&store, args, record, log);
     }
 
     fn open_log(path: &str) -> Option<File> {
@@ -84,7 +84,7 @@ mod unix {
 
     /// Runs in the daemonized grandchild: spawn the worker, record pid/pgid,
     /// tee its output into the session log, then record the exit status.
-    fn supervise(store: &BackgroundSessionStore, mut record: BackgroundSessionRecord, log: Option<File>) -> ! {
+    fn supervise(store: &BackgroundSessionStore, args: &Args, mut record: BackgroundSessionRecord, log: Option<File>) -> ! {
         let pid = std::process::id() as i32;
         record.pid = Some(pid);
         record.pid_start = super::super::identity::start_ticks(pid);
@@ -96,6 +96,7 @@ mod unix {
         let log = Arc::new(Mutex::new(log));
         let exe = std::env::current_exe().unwrap_or_else(|_| "ommd".into());
         let spawned = Command::new(exe)
+            .args(super::super::trust::inherited(args))
             .args(std::env::args().skip(1))
             .env(WORKER_ENV, &record.id)
             .stdin(Stdio::null())

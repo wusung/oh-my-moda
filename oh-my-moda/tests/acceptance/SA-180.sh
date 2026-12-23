@@ -15,6 +15,7 @@ REQ="$HERE/../../docs/requirements/sa/REQ-180-auto-mode-classifier-model.md"
 MAIN_MODEL="nim/nemotron-3.5-super-120b"; PROMPT="please run the bash tool to echo hello"
 CLS_MODEL="cls-model-B"
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ROOT=$(mktemp -d "$SB/acc-sa180-XXXXXX") || exit 2
 mkdir -p "$ROOT/home" "$ROOT/proj"; export HOME="$ROOT/home"; cd "$ROOT/proj" || exit 2
 LOG="$ROOT/requests.jsonl"; PORT_FILE="$ROOT/port"; FAKE_PID=""

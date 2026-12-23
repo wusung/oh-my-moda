@@ -11,6 +11,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-250 <<'PY'
 import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 _json = Handler._json
 def reply(self, obj):                      # agent-prompt 走 /chat/completions，回應改成該格式
     if self.path.endswith("/chat/completions") and "content" in obj:
@@ -36,7 +37,11 @@ def once(kind):                            # 主代理第一輪呼叫 Agent，�
     f = script([agent("QA-SUB list the files", kind)])
     return lambda r: {"text": "SUB-OK"} if is_sub(r) else f(r)
 BY = ("--permission-mode", "bypassPermissions")
-KINDS = [None, "general-purpose", "explore", "plan", "claude-code-guide", "claude", "fork", "statusline-setup"]
+# 類型取自產品實際送出的 Agent 工具 schema（各版不同：v0.9.0 修好 D-050 後不再宣告沒登記的類型）；宣告的每一種都要測
+P0 = Case("kinds", lambda r: {"text": "OK"}); P0.run(*BY, "-p", "list kinds")
+ENUM = next((((t.get("input_schema") or {}).get("properties") or {}).get("subagent_type", {}).get("enum") for r in P0.reqs for t in r["req"].get("tools") or [] if t.get("name") == "Agent"), None) or []
+info("0", "Agent 工具宣告的 subagent_type：%s" % (ENUM or "沒有 enum"))
+KINDS = [None] + (ENUM or ["general-purpose", "plan", "claude-code-guide"])
 K = {k: Case("k%d" % i, once(k)) for i, k in enumerate(KINDS)}
 AP = {k: Case("p%d" % i, lambda r: {"text": "SUB-OK"}) for i, k in enumerate(["default", "code-review", "explorer", "plan", "claude-code-guide", "qa-custom"])}
 CUSTOM = json.dumps({"name": "qa-custom", "description": "qa", "prompt": "You are QA-CUSTOM-ROLE."})   # 使用者以 --agents 自訂的類型

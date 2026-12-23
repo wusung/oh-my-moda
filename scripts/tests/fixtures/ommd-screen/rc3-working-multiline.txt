@@ -1,0 +1,40 @@
+warning: scratchpad: cannot create "/dev/null/ommd-1000": Not a directory (os error 20); scratchpad disabled for this se
+ssion
+╭────────────────────────────────────────────────────────────╮
+│ Welcome to oh my jet!                                      │
+│                                                            │
+│ Current directory: ~/work                                  │
+│ Model: moda                                                │
+╰────────────────────────────────────────────────────────────╯
+Suggestions:
+  1. /help
+  2. /exit
+  3. /clear
+  4. /config
+  5. What is the status of my task?
+  6. Show me the recent changes
+> go
+warning: scratchpad: cannot create "/dev/null/ommd-1000": Not a directory (os error 20); scratchpad disabled for this se
+ssion
+● Bash(touch made_by_tool)
+
+Permission required for: Execute bash command: touch made_by_tool: Manual mode: per-call approval required
+Allow this action? [y/n]: y
+⎿ (no output)
+
+● STUB_ANSWER
+
+> 字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字
+字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字
+字字字字字字字字字字字
+warning: scratchpad: cannot create "/dev/null/ommd-1000": Not a directory (os error 20); scratchpad disabled for this se
+ssion
+
+✻ Thinking… (3s · ↓ 0.0k tokens)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[D-119-swe-ommd] ❯ 稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿
+                   稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿
+                   稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿稿
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work  moda  ctx 0%
+⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents
