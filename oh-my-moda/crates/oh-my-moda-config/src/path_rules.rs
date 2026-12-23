@@ -4,11 +4,11 @@
 //! - `parse`：規則文字 → 規則形式；`normalize`：路徑與起點；`matcher`：gitignore 比對。
 //! - `links`：符號連結——要求的路徑與實際路徑都要比對（FR-298-07）。
 //! - `legacy`：改版前的字串比對，只給 deny、ask 使用（FR-298-06）。
-//! - `protected`：allow 不得因新比對而多放行的路徑（NFR-298-02）。
 //! - `advice`：啟動警告、建議寫法與規則來源。
 
 use std::path::{Path, PathBuf};
 
+use crate::permission::protected::names::{is_protected, Worktrees};
 use crate::permission_rules::{evaluate_rules, RuleDecision, RuleList};
 use crate::settings::PermissionsSettings;
 
@@ -18,7 +18,6 @@ mod links;
 mod matcher;
 pub mod normalize;
 mod parse;
-mod protected;
 
 pub use links::unresolvable;
 use links::Places;
@@ -131,15 +130,17 @@ fn bare_applies(name: &str, list: RuleList, tool: &str, kind: AccessKind) -> boo
 }
 
 /// 受保護路徑只有在改版前就會放行時才由 allow 放行，不因新比對變寬（NFR-298-02、AC-298-21）。
+/// 只由 `covers`（allow 清單）呼叫；deny、ask 走 `restricts`，不受影響。`path` 是要求的路徑或實際路徑。
 fn newly_allows_protected(rule: &str, tool: &str, access: &FileAccess, path: &Path) -> bool {
     access.kind == AccessKind::Write
-        && protected::is_protected(path)
+        && is_protected(path, Worktrees::Exempt)
         && (leads_to_protected(access, path) || !legacy::rule_matches_as_before(rule, tool, access))
 }
 
 /// 要求的路徑看不出是受保護路徑，實際卻經連結指向它：任何 allow 都不放行。
 fn leads_to_protected(access: &FileAccess, path: &Path) -> bool {
-    access.kind == AccessKind::Write && protected::is_protected(path) && !protected::is_protected(access.path)
+    let protected = |p: &Path| is_protected(p, Worktrees::Exempt);
+    access.kind == AccessKind::Write && protected(path) && !protected(access.path)
 }
 
 /// 搜尋與列出時要略過的檔案：命中 deny `Read(路徑)` 者。規則與起點只準備一次，逐檔比對。

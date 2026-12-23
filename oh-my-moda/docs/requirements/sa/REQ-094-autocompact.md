@@ -1,3 +1,11 @@
+> **訂正（2026-12-23，SA-347，PM 已採用，REQ-310 OQ-1；REQ-310 批次 7 合入前，以下原條文仍是現行行為）。** 依 Claude Code 現行文件（model-config、env-vars、settings-reference）：
+> - 視窗是「上下文多滿時壓縮」，不是「壓縮後保留多少」。
+> - 值為 100K 以上的 token 數（`200000`、`500k`、`1M`；指令與旗標的 100～1000 視為千）或 `auto`。沒有百分比，也不以 `0` 關閉；關閉用 `autoCompactEnabled: false` 或 `DISABLE_AUTO_COMPACT=1`。
+> - 沒有設定時，一般在模型的上下文上限附近壓縮，不是 50%。
+> - 環境變數是 `CLAUDE_CODE_AUTO_COMPACT_WINDOW`，優先於指令、旗標與設定檔；設定後 `/autocompact` 只回報覆寫，不儲存。旗標優先於所有設定檔。
+> - `/autocompact <值>` 依模型儲存在使用者設定的 `modelSettings`。
+> - 受影響的條文：FR-094-01～03、FR-094-05、FR-094-06，AC-094-02～05。
+
 # 功能說明
 `/autocompact` 設定自動壓縮視窗（auto-compact window）：對話接近上下文上限時，Claude Code 自動摘要壓縮較早的對話以釋放空間。本設定決定「保留多少 token」，不是「何時觸發」的佔比；預設保留 50%。
 

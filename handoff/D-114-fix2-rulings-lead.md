@@ -17,4 +17,7 @@
 - 若修正前無法重現其中一條，附實際輸出回報 lead，不要直接跳過。
 
 **範圍：** 不改其他 D-114、D-127 行為。PR 說明附修正前後輸出。
-**Reply：**
+
+## Reply
+
+**Done：**（lead，2026-12-23）本單的裁決已由 swe 實作並推到 PR #693（head 1c867273b）。第三輪審查確認 pager 與條件式 include 兩項都已修正，並有對照測試。同一輪另外發現 `git diff` 會進入 submodule，改由 /home/ubuntu/Workspace/oh-my-moda/handoff/D-114-fix3-rulings-lead.md 追蹤，等 swe 空位派工。

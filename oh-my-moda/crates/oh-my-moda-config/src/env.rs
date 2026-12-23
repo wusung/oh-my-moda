@@ -9,6 +9,8 @@
 use std::env;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+pub mod subprocess;
+
 static LEGACY_ENV_WARNED: AtomicBool = AtomicBool::new(false);
 static CLAUDE_SETTINGS_WARNED: AtomicBool = AtomicBool::new(false);
 
@@ -94,7 +96,8 @@ pub fn lookup_env(new_name: &str) -> Option<String> {
     None
 }
 
-/// 需從 bash 工具與 hook 子行程環境中移除的敏感憑證變數。
+/// 第三方子程序不得繼承的敏感憑證變數；移除一律經由
+/// [`subprocess::remove_inherited_credentials`]。
 /// 主程序仍可透過環境變數取得 API 金鑰（anthropic.rs 每次模型請求會讀取），
 /// 僅子行程不得繼承，避免模型或任務程式碼經由 SHELL=/bin/bash 將憑證外洩。
 pub const SENSITIVE_ENV_VARS: &[&str] = &[
@@ -102,6 +105,7 @@ pub const SENSITIVE_ENV_VARS: &[&str] = &[
     "ANTHROPIC_AUTH_TOKEN",
     "OMMD_API_KEY",
     "ANTHROPIC_API_KEY",
+    "MODA_API_KEY",
     "OMMD_REMOTE_KEY",
     "OMMD_REMOTE_KEYS",
     "OMD_REMOTE_KEY",

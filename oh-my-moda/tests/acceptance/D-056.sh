@@ -9,6 +9,7 @@ skip() { echo "SKIP $1 $2"; }
 
 ROOT="$SB/acc-d056"; rm -rf "$ROOT"; mkdir -p "$ROOT" || exit 2
 unset $(env | grep -oE '^(OMMD|MODA|ANTHROPIC)_[A-Z0-9_]*') 2>/dev/null
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 TK="d056-test-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n')"   # stub 專用假金鑰
 
 cat > "$ROOT/stub.py" <<'PY'

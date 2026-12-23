@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 pub(crate) mod broken_files; pub mod classifier_model;
 mod context;
 mod hook_command;
-mod hook_on_failure; mod hook_types;
+mod hook_on_failure; mod hook_types; mod http_hook;
 mod layer_merge;
 mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub use model_access::{EndpointBlocked, ModelAccess};
@@ -24,7 +24,7 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
-pub use hook_command::{HookCommand, HookOnFailure, HookTimeout};
+pub use hook_command::{HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use skills::{listing_budget_from_env, SkillListingSettings, SkillOverride, SkillOverrides, SkillsSettings};
@@ -117,7 +117,7 @@ pub struct Settings {
     /// `skillOverrides`：個別技能對模型的可見與可呼叫程度（REQ-291）。
     #[serde(default, rename = "skillOverrides")]
     pub skill_overrides: SkillOverrides,
-    #[serde(skip)] pub skill_listing: SkillListingSettings, // REQ-291：技能清單的長度上限
+    #[serde(skip)] pub skill_listing: SkillListingSettings, #[serde(skip)] pub http_hooks: HttpHookLimits, // REQ-291：技能清單的長度上限；REQ-305：HTTP hook 白名單
     /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
     #[serde(default, rename = "pluginRedirects")]
     pub plugin_redirects: PluginRedirectsSettings,
@@ -206,7 +206,7 @@ impl Default for Settings {
             hooks: HooksSettings::default(),
             skills: SkillsSettings::default(),
             skill_overrides: SkillOverrides::new(),
-            skill_listing: SkillListingSettings::default(),
+            skill_listing: SkillListingSettings::default(), http_hooks: HttpHookLimits::default(),
             plugin_redirects: PluginRedirectsSettings::default(),
             context: ContextSettings::default(),
             worktree: WorktreeSettings::default(),
@@ -733,7 +733,7 @@ impl Settings {
             hooks,
             skills,
             skill_overrides,
-            skill_listing: SkillListingSettings::parse(&obj, &mut failures),
+            skill_listing: SkillListingSettings::parse(&obj, &mut failures), http_hooks: HttpHookLimits::parse(&obj, &mut failures),
             plugin_redirects,
             context,
             worktree,

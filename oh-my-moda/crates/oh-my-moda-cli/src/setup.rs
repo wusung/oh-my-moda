@@ -432,6 +432,21 @@ pub(crate) fn apply_config(args: &mut Args) {
     for warning in oh_my_moda_config::add_dir::register(&args.add_dir) {
         eprintln!("{warning}");
     }
+    register_protected_paths(args);
+}
+
+/// D-135：旗標指定的檔案與目錄也是受保護路徑；同樣須在切換 cwd 之前登記。
+/// `--settings` 直接給 JSON 時，登記的是實際載入的暫存檔（`OMMD_SETTINGS_FILE`）。
+fn register_protected_paths(args: &Args) {
+    let settings = args.settings.as_ref().and_then(|_| std::env::var_os("OMMD_SETTINGS_FILE"));
+    let paths = [
+        args.plugin_dir.as_deref().map(Path::new),
+        settings.as_deref().map(Path::new),
+        args.mcp_config.as_deref().map(Path::new),
+        args.agents.as_deref().map(Path::new),
+    ];
+    let paths: Vec<&Path> = paths.into_iter().flatten().collect();
+    oh_my_moda_config::permission::protected::register_startup(&paths);
 }
 
 /// REQ-016：依 `--debug [filter]`／`--debug-file <path>` 啟用偵錯模式（在 `--config` 覆寫之後）。

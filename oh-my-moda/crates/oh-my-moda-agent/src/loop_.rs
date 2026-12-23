@@ -16,6 +16,7 @@ mod mcp_refresh;
 mod merge_args;
 mod pre_tool_hook;
 mod prompt_answer;
+mod protected_paths;
 mod rule_decision;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 use max_turns::LimitSource;
@@ -402,22 +403,15 @@ impl AgenticLoop {
             &cwd,
             rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), &mapped, arg.as_deref(), target),
         );
-        // D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
-        let requires_permission = self.tools.get(tool_name).map(|t| t.requires_permission()).unwrap_or(true);
-        let class = oh_my_moda_config::permission::classify_tool(
-            tool_name,
-            tool_args,
-            &cwd,
-            home.as_deref(),
-            requires_permission,
-        );
+        let class = self.classify(tool_name, tool_args, &cwd, home.as_deref());
         let interactive = std::io::stdin().is_terminal();
         // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
         if let Some(reason) = self.hard_denial(tool_name, tool_args, target) {
             return ToolPermission::Deny(reason);
         }
         // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）。
-        let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &cwd);
+        let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &cwd)
+            && !protected_paths::overrides_scratchpad(mode, &class);
         match oh_my_moda_config::permission::decide(
             mode,
             prompts,
@@ -479,8 +473,7 @@ impl AgenticLoop {
                     return Ok((msg, true));
                 }
                 ToolPermission::NeedsPrompt(reason) => {
-                    let description = format!("{}: {}", crate::classifier::tool_description(&tool_call.name, &tool_call.args), reason);
-                    match self.answer_prompt(&tool_call.name, &tool_call.args, &tool_call.id, &description).await? {
+                    match self.answer_prompt(tool_call, arguments, &reason).await? {
                         prompt_answer::PromptAnswer::Allow(updated) => updated_input = updated,
                         prompt_answer::PromptAnswer::Deny(denied_msg) => {
                             guard.record(&tool_call.name, &tool_call.args, &denied_msg);
@@ -495,7 +488,7 @@ impl AgenticLoop {
                 ToolPermission::Allow => {}
                 ToolPermission::ClassifierFailed(msg) => {
                     if let Some(denied_msg) = self.classifier_failed_denied(
-                        &tool_call.name, &tool_call.args, &msg, guard, tool_results, render_tool_events,
+                        tool_call, arguments, &msg, guard, tool_results, render_tool_events,
                     ).await? {
                         return Ok((denied_msg, true));
                     }
@@ -554,19 +547,16 @@ impl AgenticLoop {
     /// 作為 tool_result 回傳給模型；使用者核准時回傳 None，呼叫端繼續執行該工具。
     async fn classifier_failed_denied(
         &self,
-        tool_name: &str,
-        tool_args: &Value,
+        tool_call: &ToolCall,
+        arguments: Option<&Value>,
         msg: &str,
         guard: &mut LoopGuard,
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<Option<String>, anyhow::Error> {
-        let description = format!(
-            "{}: {}",
-            crate::classifier::tool_description(tool_name, tool_args),
-            msg
-        );
-        if crate::classifier::prompt_permission_force(&description).await? {
+        let ToolCall { name: tool_name, args: tool_args, .. } = tool_call;
+        let description = format!("{}: {msg}", crate::classifier::tool_description(tool_name, tool_args));
+        if self.ask_after_classifier_failure(tool_call, arguments, msg, &description).await? {
             return Ok(None);
         }
         let denied_msg = format!("Permission denied (deny) for tool {tool_name}: {}", auto_gate::classifier_unavailable_msg(&description));
@@ -909,7 +899,7 @@ impl AgenticLoop {
                         ToolPermission::Allow => {}
                         ToolPermission::ClassifierFailed(msg) => {
                             if let Some(denied_msg) = self.classifier_failed_denied(
-                                &tool_call.name, &tool_call.args, &msg, &mut guard, &mut tool_results, self.render_tool_events,
+                                &tool_call, arguments.as_ref(), &msg, &mut guard, &mut tool_results, self.render_tool_events,
                             ).await? {
                                 messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
                                 self.record_tool_result(&tool_call_id, &denied_msg, true);

@@ -9,6 +9,7 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 unset GIT_CONFIG_COUNT GIT_CONFIG_GLOBAL GIT_DIR GIT_WORK_TREE https_proxy HTTPS_PROXY http_proxy HTTP_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY
 export HOME="$SB/SA-134-home"; mkdir -p "$HOME"
 export GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
@@ -133,7 +134,7 @@ PY
 timeout 300 python3 -I "$ROOT/tools/stub.py" "$ROOT/port" "$ROOT/stub.log" & SP=$!; trap 'kill $SP 2>/dev/null' EXIT
 for _ in $(seq 1 25); do [ -s "$ROOT/port" ] && break; sleep 0.2; done
 export OMMD_MODEL=moda OMMD_BASE_URL="http://127.0.0.1:$(cat "$ROOT/port")" OMMD_API_KEY="$KEY"
-STEPS='[{"wait":"> ","t":20},{"sleep":1.5},{"mark":"INSTALL"},{"send":"/plugin install qaowner/qafix"},{"sleep":0.5},{"send":"\r"},{"sleep":8},
+STEPS='[{"wait":"[>❯] ","t":20},{"sleep":1.5},{"mark":"INSTALL"},{"send":"/plugin install qaowner/qafix"},{"sleep":0.5},{"send":"\r"},{"sleep":8},
  {"mark":"INVOKE"},{"send":"/qafix"},{"sleep":0.5},{"send":"\r"},{"sleep":6},{"mark":"END"},{"send":"/exit"},{"sleep":0.4},{"send":"\r"},{"sleep":1.5}]'
 (cd "$P" && HOME="$H" GITLOG="$GITLOG" STEPS="$STEPS" timeout 60 python3 -I "$ROOT/tools/pty.py" 45 "$BIN" | head -c 1000000 > "$ROOT/c1p.screen")
 SEG_I=$(sed -n '/<<MARK INSTALL>>/,/<<MARK INVOKE>>/p' "$ROOT/c1p.screen" | grep -v '^\s*$' | tail -8 | cut -c1-160)

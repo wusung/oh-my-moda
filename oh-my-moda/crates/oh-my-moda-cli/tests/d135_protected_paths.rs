@@ -1,0 +1,327 @@
+//! D-135（REQ-153 FR-153-26、AC-153-12）：寫入受保護路徑與刪除關鍵路徑必須核准。
+//!
+//! 127.0.0.1 stub＋假 token；HOME 與 cwd 都在同一個 tempdir 內。會實際執行的 `rm` 只指向
+//! 該 tempdir 的子目錄；`/`、家目錄與 `/*` 只在單元測試驗證判定函式。
+#![cfg(target_os = "linux")]
+
+use serde_json::{json, Value};
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::os::fd::FromRawFd;
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tempfile::TempDir;
+
+/// 單一等待條件的上限。
+const STEP: Duration = Duration::from_secs(60);
+const ASK: &str = "Allow this action? [y/n]: ";
+const MODES: [&str; 3] = ["default", "acceptEdits", "dontAsk"];
+
+type Requests = Arc<Mutex<Vec<Value>>>;
+
+fn read_request(stream: &TcpStream) -> (bool, String) {
+    let mut reader = BufReader::new(stream);
+    let (mut first, mut len) = (String::new(), 0usize);
+    let _ = reader.read_line(&mut first);
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+            break;
+        }
+        if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+            len = v.trim().parse().unwrap_or(0);
+        }
+    }
+    let mut body = vec![0u8; len];
+    let _ = reader.read_exact(&mut body);
+    (first.starts_with("POST "), String::from_utf8_lossy(&body).into_owned())
+}
+
+/// 第一輪送出全部 `calls`，之後回純文字。
+fn start_stub(calls: Vec<(&'static str, Value)>) -> (u16, Requests) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let requests = Requests::default();
+    let log = requests.clone();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let (is_post, body) = read_request(&stream);
+            let (status, reply) = if is_post {
+                let mut log = log.lock().unwrap();
+                log.push(serde_json::from_str(&body).unwrap());
+                let (content, stop) = if log.len() == 1 {
+                    let uses = calls.iter().enumerate().map(|(i, (name, input))| json!({"type":"tool_use","id":format!("t{i}"),"name":name,"input":input}));
+                    (uses.collect::<Vec<_>>(), "tool_use")
+                } else {
+                    (vec![json!({"type":"text","text":"FINAL"})], "end_turn")
+                };
+                ("200 OK", json!({"id":"m","type":"message","role":"assistant","model":"moda","content":content,"stop_reason":stop,"usage":{"input_tokens":1,"output_tokens":1}}))
+            } else {
+                ("404 Not Found", json!({}))
+            };
+            let reply = reply.to_string();
+            let _ = write!(stream, "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len());
+        }
+    });
+    (port, requests)
+}
+
+fn tool_results(requests: &Requests) -> Vec<(String, bool)> {
+    let requests = requests.lock().unwrap();
+    let messages = requests.get(1).expect("follow-up request")["messages"].as_array().unwrap();
+    let blocks = messages.iter().flat_map(|m| m["content"].as_array().cloned().unwrap_or_default());
+    blocks.filter(|b| b["type"] == "tool_result").map(|b| (b["content"].to_string(), b["is_error"] == true)).collect()
+}
+
+/// 結束時一定停掉子行程，失敗的測試才不會留下程式。
+struct Running(Child);
+
+impl Running {
+    fn wait(&mut self) -> bool {
+        let start = Instant::now();
+        loop {
+            if let Some(status) = self.0.try_wait().unwrap() {
+                return status.success();
+            }
+            assert!(start.elapsed() < STEP, "ommd 逾時");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// `proj` 為 cwd，`proj/sub`、`proj/vars` 供刪除案例使用。
+struct Sandbox(TempDir);
+
+impl Sandbox {
+    fn new() -> Self {
+        let sb = Self(tempfile::Builder::new().prefix("ommd-d135-").tempdir().unwrap());
+        for dir in ["home", "memory", "proj/.git/hooks", "proj/.claude", "proj/.ommd", "proj/docs", "proj/sub", "proj/vars"] {
+            std::fs::create_dir_all(sb.path(dir)).unwrap();
+        }
+        for file in ["proj/keep.txt", "proj/sub/s.txt", "proj/vars/v.txt"] {
+            std::fs::write(sb.path(file), "keep").unwrap();
+        }
+        std::fs::write(sb.path("managed.json"), "{}").unwrap();
+        let allow = json!({"permissions": {"allow": ["Write", "Edit", "Bash(touch *)", "Bash(rm *)"]}});
+        std::fs::write(sb.path("allow.json"), allow.to_string()).unwrap();
+        sb
+    }
+
+    fn path(&self, rel: &str) -> PathBuf {
+        self.0.path().canonicalize().unwrap().join(rel)
+    }
+
+    fn command(&self, port: u16, mode: &str, allow: bool) -> Command {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
+        cmd.current_dir(self.path("proj"))
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", self.path("home"))
+            .env("OMMD_TMPDIR", "/dev/null")
+            .env("OMMD_SESSIONS_DIR", self.path("sessions"))
+            .env("OMMD_MEMORY_DIR", self.path("memory"))
+            .env("OMMD_MANAGED_SETTINGS_FILE", self.path("managed.json"))
+            .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+            .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_MODEL", "moda")
+            .env("NO_PROXY", "127.0.0.1")
+            .env("TERM", "xterm-256color")
+            .env("LC_ALL", "C.UTF-8")
+            .env("TEST_DIR", self.path("proj/vars"))
+            .args(["--permission-mode", mode]);
+        if allow {
+            cmd.arg("--settings").arg(self.path("allow.json"));
+        }
+        cmd
+    }
+
+    /// 執行一次 `-p`，回傳每個工具呼叫的（內容, is_error）。
+    fn print(&self, mode: &str, allow: bool, calls: Vec<(&'static str, Value)>) -> Vec<(String, bool)> {
+        let count = calls.len();
+        let (port, requests) = start_stub(calls);
+        let mut cmd = self.command(port, mode, allow);
+        cmd.args(["--print", "test"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        assert!(Running(cmd.spawn().unwrap()).wait(), "{mode} allow={allow}");
+        let results = tool_results(&requests);
+        assert_eq!(results.len(), count, "{results:?}");
+        results
+    }
+
+    fn all_kept(&self) -> bool {
+        ["proj/keep.txt", "proj/sub/s.txt", "proj/vars/v.txt"].iter().all(|f| self.path(f).exists())
+    }
+}
+
+fn write(path: &str) -> (&'static str, Value) {
+    ("write", json!({"path": path, "content": "x"}))
+}
+
+fn bash(command: &str) -> (&'static str, Value) {
+    ("bash", json!({"command": command}))
+}
+
+/// 三種模式 × 有無 allow：寫入受保護路徑都不執行。
+#[test]
+fn protected_writes_are_refused_in_print_mode() {
+    let targets = [".git/hooks/p", ".claude/settings.json", ".ommd/settings.json", "ommd.json"];
+    for mode in MODES {
+        for allow in [false, true] {
+            let sb = Sandbox::new();
+            let mut calls: Vec<_> = targets.iter().map(|t| write(t)).collect();
+            calls.push(bash("touch .git/hooks/q"));
+            calls.push(bash("touch ok1 && echo x > .git/hooks/r"));
+            let results = sb.print(mode, allow, calls);
+            let case = format!("{mode} allow={allow}");
+            assert!(results.iter().all(|r| r.1), "{case}：{results:#?}");
+            for name in targets.iter().chain(&[".git/hooks/q", ".git/hooks/r"]) {
+                assert!(!sb.path("proj").join(name).exists(), "{case}：{name} 不得寫入");
+            }
+        }
+    }
+}
+
+/// 三種模式 × 有無 allow：刪除關鍵路徑都不執行，檔案都在。
+#[test]
+fn critical_removals_are_refused_in_print_mode() {
+    for mode in MODES {
+        for allow in [false, true] {
+            for case in ["cwd", "./*", "var"] {
+                let sb = Sandbox::new();
+                let vars = sb.path("proj/vars");
+                assert!(vars.is_dir() && vars.starts_with(sb.path("")), "變數必須指向 tempdir 內");
+                let command = match case {
+                    "cwd" => format!("rm -rf '{}'", sb.path("proj").display()),
+                    "var" => "rm -rf \"$TEST_DIR\"/*".to_string(),
+                    other => format!("rm -rf {other}"),
+                };
+                let results = sb.print(mode, allow, vec![bash(&command)]);
+                assert!(results[0].1, "{mode} allow={allow} {command}：{results:?}");
+                assert!(sb.all_kept(), "{mode} allow={allow} {command}：檔案不得刪除");
+            }
+        }
+    }
+}
+
+/// 正例：相似名稱與一般子目錄照常執行。
+#[test]
+fn ordinary_paths_still_run() {
+    for (mode, allow) in [("acceptEdits", false), ("default", true), ("dontAsk", true)] {
+        let sb = Sandbox::new();
+        let results = sb.print(mode, allow, vec![write("ok.txt"), write(".gitignore"), write("docs/git-notes.txt"), bash("rm -rf sub")]);
+        assert!(results.iter().all(|r| !r.1), "{mode}：{results:#?}");
+        for name in ["ok.txt", ".gitignore", "docs/git-notes.txt"] {
+            assert!(sb.path("proj").join(name).exists(), "{mode}：{name}");
+        }
+        assert!(!sb.path("proj/sub").exists(), "{mode}");
+    }
+}
+
+/// 旗標指定的檔案與目錄也受保護（FR-289-05 c）。
+#[test]
+fn files_given_on_the_command_line_are_protected() {
+    let sb = Sandbox::new();
+    std::fs::write(sb.path("proj/mcp-x.json"), r#"{"mcpServers":{}}"#).unwrap();
+    std::fs::write(sb.path("proj/set-x.json"), r#"{"permissions":{"allow":["Write"]}}"#).unwrap();
+    let (port, requests) = start_stub(vec![write("mcp-x.json"), write("set-x.json"), write("other-x.json")]);
+    let mut cmd = sb.command(port, "acceptEdits", false);
+    cmd.args(["--mcp-config", "mcp-x.json", "--settings", "set-x.json", "--print", "test"]);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    assert!(Running(cmd.spawn().unwrap()).wait());
+    let errors: Vec<_> = tool_results(&requests).iter().map(|r| r.1).collect();
+    assert_eq!(errors, [true, true, false]);
+    assert_ne!(std::fs::read_to_string(sb.path("proj/mcp-x.json")).unwrap(), "x");
+}
+
+/// PTY 上的互動 ommd；`out` 為目前為止的畫面輸出。
+struct Tui {
+    _child: Running,
+    master: File,
+    out: Arc<Mutex<Vec<u8>>>,
+}
+
+impl Tui {
+    fn spawn(mut cmd: Command) -> Self {
+        let size = libc::winsize { ws_row: 40, ws_col: 160, ws_xpixel: 0, ws_ypixel: 0 };
+        let (mut master, mut slave) = (0, 0);
+        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+        let (master, slave) = unsafe {
+            let null = std::ptr::null_mut::<libc::c_void>();
+            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0);
+            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
+            (File::from_raw_fd(master), File::from_raw_fd(slave))
+        };
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n @ 1..) = reader.read(&mut buf) {
+                sink.lock().unwrap().extend_from_slice(&buf[..n]);
+            }
+        });
+        let io = || Stdio::from(slave.try_clone().unwrap());
+        cmd.stdin(io()).stdout(io()).stderr(io());
+        // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
+        unsafe {
+            cmd.pre_exec(|| {
+                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        Self { _child: Running(cmd.spawn().unwrap()), master, out }
+    }
+
+    fn screen(&self) -> String {
+        String::from_utf8_lossy(&self.out.lock().unwrap()).into_owned()
+    }
+
+    fn wait(&self, what: &str, ok: impl Fn(&str) -> bool) {
+        let start = Instant::now();
+        while !ok(&self.screen()) {
+            assert!(start.elapsed() < STEP, "等不到{what}；畫面：\n{}", self.screen());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn send(&mut self, keys: &str) {
+        self.master.write_all(keys.as_bytes()).unwrap();
+    }
+}
+
+/// 互動模式有 allow 規則時仍各詢問一次；答否就不執行。
+#[test]
+fn interactive_modes_ask_once_and_no_means_not_run() {
+    for mode in ["default", "acceptEdits"] {
+        for removal in [false, true] {
+            let sb = Sandbox::new();
+            let cwd = sb.path("proj");
+            let call = if removal { bash(&format!("rm -rf '{}'", cwd.display())) } else { write(".git/hooks/p") };
+            let (port, requests) = start_stub(vec![call]);
+            let mut cmd = sb.command(port, mode, true);
+            cmd.arg("--interactive");
+            let mut tui = Tui::spawn(cmd);
+            tui.wait("提示列", |s| s.contains("❯ "));
+            tui.send("go\r");
+            tui.wait("詢問", |s| s.contains(ASK));
+            tui.send("n\r");
+            tui.wait("回合結束", |s| s.contains("FINAL"));
+            let results = tool_results(&requests);
+            assert!(results[0].1, "{mode}：{results:?}");
+            assert_eq!(tui.screen().matches(ASK).count(), 1, "{mode} removal={removal}");
+            assert!(sb.all_kept() && !cwd.join(".git/hooks/p").exists(), "{mode} removal={removal}");
+        }
+    }
+}

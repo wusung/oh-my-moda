@@ -26,6 +26,7 @@ AC-056-04: 在雲端模式下，使用 `--name` 應該會將雲端會話命名�
 
 # 修訂紀錄
 - 2026-12-05（PM，依 lead handoff SA-056-redo-pm 與 docs/acceptance/SA-056.md ACCEPTANCE FAIL）：AC-056-01 改為互動模式驗證；AC-056-02 由 `claude agents` 列表改為 session store `name` 欄位檢查（無 `agents` 子命令）；FR-056-03 標註 /resume 選擇器依賴 REQ-010-session-resume。AC-056-04 與 NFR-056-02 之修復由 swe-1058 實作，PM 不介入。
+- 2026-12-23（PM，D-195）：FR-056-03、AC-056-01 的「提示框」指輸入框上分隔線右端，不是輸入列的提示符前面；格式見 REQ-207 FR-207-15，驗收見 AC-207-16。
 
 # 相依
 - 會話管理系統（必須能夠存儲和關聯會話的顯示名稱）

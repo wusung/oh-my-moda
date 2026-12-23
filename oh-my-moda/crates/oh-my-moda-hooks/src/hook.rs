@@ -36,6 +36,9 @@
 //! - any other non-zero exit → a warning is printed to stderr and the stop is allowed.
 //! - exit 0 without a block decision → allow.
 //!
+//! # HTTP hooks
+//! `"type": "http"` hooks POST the same JSON and answer with the same JSON decisions, see `http.rs`.
+//!
 //! # Timeout
 //! Each hook's `timeout` (seconds) overrides the event/type default, see `hook/timeout.rs`.
 //! A timed-out hook is killed with its child processes and its output is discarded.
@@ -47,7 +50,8 @@ pub mod tool_input;
 
 use failure::HookFailure;
 pub(crate) use failure::timeout_detail;
-use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
+pub(crate) use timeout::effective_timeout;
+use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 use oh_my_moda_config::settings::{HookCommand, Settings};
 use serde_json::{Value, json};
 use std::process::Stdio;
@@ -170,7 +174,7 @@ impl Hooks {
         }
         let mut failures = Vec::new();
         for hook in self.matching_hooks("PreToolUse", &mapped) {
-            let failure = match run_hook_command("PreToolUse", &hook, &context, self.heartbeat_enabled).await {
+            let failure = match self.run_handler("PreToolUse", &hook, &context, self.heartbeat_enabled).await {
                 HookOutcome::Success { stdout } => {
                     if let Some(reason) = parse_pre_tool_use_deny(&stdout) {
                         let decision = PreToolUseDecision::Deny(reason);
@@ -195,7 +199,7 @@ impl Hooks {
                 }
                 let detail = failure.detail();
                 oh_my_moda_config::debug::log_with("hooks", || {
-                    format!("PreToolUse:{mapped} hook {:?} failed (non-blocking): {detail}", hook.command)
+                    format!("PreToolUse:{mapped} hook {:?} failed (non-blocking): {detail}", failure::display_name(&hook))
                 });
                 failures.push(format!("PreToolUse:{mapped} hook failed\n{detail}"));
             }
@@ -220,7 +224,7 @@ impl Hooks {
             context["scratchpad_dir"] = json!(dir.to_string_lossy());
         }
         for hook in self.matching_hooks("Stop", "") {
-            match run_hook_command("Stop", &hook, &context, self.heartbeat_enabled).await {
+            match self.run_handler("Stop", &hook, &context, self.heartbeat_enabled).await {
                 HookOutcome::Success { stdout } => {
                     if let Some(reason) = parse_stop_block(&stdout) {
                         return StopDecision::Block(reason);
@@ -250,9 +254,23 @@ impl Hooks {
         StopDecision::Allow
     }
 
-    /// Collect the hook commands of all groups matching `event`; for
-    /// `PreToolUse` the group's matcher is applied to `tool_name`.
-    fn matching_hooks(&self, event: &str, tool_name: &str) -> Vec<HookCommand> {
+    /// Run one hook with the executor for its type.
+    pub(crate) async fn run_handler(
+        &self,
+        event: &str,
+        hook: &HookCommand,
+        context: &Value,
+        heartbeat_enabled: bool,
+    ) -> HookOutcome {
+        match hook.kind.as_str() {
+            "http" => crate::http::run(event, hook, &self.settings.http_hooks, context, heartbeat_enabled).await,
+            _ => run_hook_command(event, hook, context, heartbeat_enabled).await,
+        }
+    }
+
+    /// Collect the hooks of all groups matching `event`, without repeating identical
+    /// HTTP hooks; for `PreToolUse` the group's matcher is applied to `tool_name`.
+    pub(crate) fn matching_hooks(&self, event: &str, tool_name: &str) -> Vec<HookCommand> {
         let Some(groups) = self.settings.hooks.hooks.get(event) else {
             return Vec::new();
         };
@@ -263,6 +281,7 @@ impl Hooks {
             }
             out.extend(group.hooks.iter().cloned());
         }
+        let out = crate::http::dedup(out);
         oh_my_moda_config::debug::log_with("hooks", || {
             format!("{event}: {} matching hook command(s) for {tool_name:?}", out.len())
         });
@@ -321,7 +340,7 @@ fn parse_stdout_json(stdout: &str) -> Option<Value> {
 }
 
 /// `permissionDecision == "deny"` inside `hookSpecificOutput` → reason.
-fn parse_pre_tool_use_deny(stdout: &str) -> Option<String> {
+pub(crate) fn parse_pre_tool_use_deny(stdout: &str) -> Option<String> {
     let v = parse_stdout_json(stdout)?;
     let specific = v.get("hookSpecificOutput")?;
     let decision = specific.get("permissionDecision")?.as_str()?;
@@ -339,7 +358,7 @@ fn parse_pre_tool_use_deny(stdout: &str) -> Option<String> {
 
 /// A `permissionDecision` outside `allow|deny|ask|defer` → failure detail
 /// (FR-145-02: JSON that violates the event schema is a hook failure).
-fn invalid_permission_decision(stdout: &str) -> Option<String> {
+pub(crate) fn invalid_permission_decision(stdout: &str) -> Option<String> {
     let v = parse_stdout_json(stdout)?;
     let decision = v.get("hookSpecificOutput")?.get("permissionDecision")?;
     let valid = decision.as_str().is_some_and(|d| {
@@ -375,7 +394,7 @@ pub(crate) async fn run_hook_command(
         return HookOutcome::Failed {
             code: None,
             stderr: format!(
-                "unsupported hook type {:?} (only \"command\" is supported)",
+                "unsupported hook type {:?} (supported: \"command\", \"http\")",
                 hook.kind
             ),
         };
@@ -397,9 +416,7 @@ pub(crate) async fn run_hook_command(
     process_tree::isolate(&mut cmd);
     // 移除敏感憑證變數，避免 hook 子行程繼承完整環境並將
     // API 金鑰外洩給模型或任務程式碼。
-    for var in SENSITIVE_ENV_VARS {
-        cmd.env_remove(var);
-    }
+    remove_inherited_credentials(cmd.as_std_mut());
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
@@ -464,7 +481,7 @@ pub(crate) async fn run_hook_command(
 
 /// REQ-129：發出一次進度心跳（僅含「仍在進行」與 hook 識別，不含
 /// hook stdout/stderr）。除錯輸出未啟用或寫入失敗時靜默不做（best-effort）。
-fn send_heartbeat(command: &str) {
+pub(crate) fn send_heartbeat(command: &str) {
     oh_my_moda_config::debug::log_with("hooks", || {
         format!("hook progress: still running {command:?}")
     });
