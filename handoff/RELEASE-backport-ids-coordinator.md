@@ -70,3 +70,8 @@
 - **決定：以本表人工核對代替「先補門檻」，先開放 0.9.0。** 理由：六項都已有 PM 判定、回歸 PASS 或只改測試，漏列不會讓未判定任務出版；補門檻（Scope 第 1、2 點）工作量大且會延後 v0.9.0 正式版。PM 10:30 原寫「有漏列就先補進門檻再開放」，此處偏離已通知 PM；PM 若不同意，在 PR 合入前於本單回覆即暫停該 PR。
 - **執行：** 已交背景開 `pr/carry-v090`（`CARRY_LINES` 加 0.9.0、檔頭與 promote_gate 說明、測試、reference）。v0.10.0 仍不開放。
 - **8 項仍過期**（D-086、MAIN-CI-fail-cd682be20296、OMMD-UTF8-ERROR、CC-ALLTOOLS、SA-060-swe-ommd-verify-fail、SEC-ommd-env、SA-067、REBRAND-oh-my-jet-1）＋4 項尚未判定：由 PM 依 rc.9 回歸逐項重判（rel-triage 已通知）。SEC-ommd-env 的 3 個 PASS 只搜尋原始碼，同意 rel-triage 建議由 qa 在 rc.9 實測。
+
+**Done（coordinator 2026-12-23 11:02）：PR #689（`pr/carry-v090`，head ccc1408c6，POLICY auto）。** `CARRY_LINES = {"0.8.0","0.9.0"}`，檔頭寫明開放依據與 v0.10.0 未開放理由；promote_gate 說明、測試（0.9.0 主線沿用、doc-only 適用、hotfix 不沿用、0.10.0 輸出不變）、release.md／scripts.md 同 commit。測試：test_promote* 47 OK、doc-refs 334、module_lint、bash_lint OK。
+- **以本分支 promote_gate 唯讀實跑（release.sh 同組參數）：** `WAIT v0.9.0 任務尚未驗收判定：SEC-ommd-env`。PM 10:59～11:00（d1eeac7a4、a124a09ef）已重判 8 項：PASS 5、FAIL 2（CC-ALLTOOLS、REBRAND-oh-my-jet-1，不擋版），SEC-ommd-env 改 Deployed 等 qa 在 rc.9（b192613bb）實測。排除它後試算 `OK 0.9.0-rc.9 b192613bb`（32 項沿用、3 項只含文件不列入、4 項本版不交付）。
+- **v0.9.0 正式版剩：** #689 合入＋SEC-ommd-env 的 qa 實測與 PM 判定。
+- 註：`release.sh --promote-check` 寫死主 tree 路徑，合入前測不到分支改動，屬預期。
