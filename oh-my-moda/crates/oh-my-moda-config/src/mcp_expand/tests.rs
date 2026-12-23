@@ -51,7 +51,7 @@ fn server() -> ExpandedServer {
     let env = BTreeMap::from([("K".to_string(), "${LONG}/${LONGER}/${LINES}".to_string())]);
     let headers = BTreeMap::from([("H".to_string(), "${MODA_API_KEY}".to_string())]);
     let args = ["${NONE}".to_string(), "${V1}".to_string(), "${EMPTY:-zz}".to_string()];
-    RawServer { command: Some("${NONE:-sh}"), args: &args, env: &env, url: Some("${GONE}"), headers: &headers }.expand(&VARS)
+    RawServer { kind: "", command: Some("${NONE:-sh}"), args: &args, env: &env, url: Some("${GONE}"), headers: &headers }.expand(&VARS)
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn notes_list_missing_variables_only_by_name() {
     assert!(warning.ends_with("Missing environment variables: GONE, NONE"), "{warning}");
     let debug = format!("{s:?}");
     assert!(debug.contains("MODA_API_KEY") && !debug.contains("FAKE") && !debug.contains("one"), "{debug}");
-    let raw = RawServer { command: Some("true"), args: &[], env: &BTreeMap::new(), url: None, headers: &BTreeMap::new() };
+    let raw = RawServer { kind: "", command: Some("true"), args: &[], env: &BTreeMap::new(), url: None, headers: &BTreeMap::new() };
     assert_eq!(raw.expand(&VARS).missing_warning("t", "/cfg"), None);
 }
 
@@ -85,7 +85,7 @@ fn references_are_unique_and_classified() {
     let env = BTreeMap::from([("K".to_string(), "${MODA_API_KEY}".to_string())]);
     let headers = BTreeMap::from([("H".to_string(), "${MODA_API_KEY}${X}".to_string())]);
     let args = ["${X}".to_string(), "${X:-d}".to_string()];
-    let raw = RawServer { command: None, args: &args, env: &env, url: None, headers: &headers };
+    let raw = RawServer { kind: "", command: None, args: &args, env: &env, url: None, headers: &headers };
     let uses: Vec<_> = raw.references().into_iter().map(|u| (u.name, u.credential, u.in_stdio, u.in_remote)).collect();
     assert_eq!(uses, [("X".to_string(), false, true, true), ("MODA_API_KEY".to_string(), true, true, true)]);
 }

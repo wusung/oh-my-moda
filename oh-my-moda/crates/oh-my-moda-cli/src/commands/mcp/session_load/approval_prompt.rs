@@ -7,6 +7,7 @@ use super::{parse_answer, Answer};
 use crate::commands::mcp::config::McpServerConfig;
 use oh_my_moda_agent::prompt_text::prompt_field;
 use oh_my_moda_config::mcp_expand::VarUse;
+use oh_my_moda_config::mcp_transport::McpTransport;
 use std::io::Write;
 
 /// 有兩個以上待核准的伺服器時，先顯示全部：`[a]` 會一次核准所有伺服器。
@@ -34,43 +35,48 @@ pub(super) fn ask(name: &str, cfg: &McpServerConfig) -> Option<Answer> {
     }
 }
 
-/// 一個伺服器的全部內容，一個欄位一列。
+/// 一個伺服器的全部內容，一個欄位一列。類型以外的欄位標明不會使用（D-207）；標示寫在欄位名稱，
+/// 設定的內容無法冒充。
 fn describe(name: &str, cfg: &McpServerConfig) -> String {
-    let kind = match cfg.transport.as_str() {
-        "" if cfg.command.is_some() => "stdio",
-        "" => "http",
-        kind => kind,
+    let transport = cfg.raw().transport();
+    let unused = |used: bool| if used { "" } else { "（不會使用）" };
+    let (stdio, remote) = (unused(transport == McpTransport::Stdio), unused(transport.is_remote()));
+    let title = match &transport {
+        McpTransport::Unsupported(_) => format!("'{name}'（不支援的類型 '{transport}'，不會啟動也不會連線）"),
+        _ => format!("'{name}'（{transport}）"),
     };
-    let mut rows = vec![prompt_field("此專案的 .mcp.json 有新的 MCP 伺服器：", &format!("'{name}'（{kind}）"))];
+    let mut rows = vec![prompt_field("此專案的 .mcp.json 有新的 MCP 伺服器：", &title)];
     let mut field = |label: &str, text: &str| rows.push(prompt_field(&format!("    {label}："), text));
     if let Some(command) = &cfg.command {
-        field("command", command);
+        field(&format!("command{stdio}"), command);
     }
     for (i, arg) in cfg.args.iter().enumerate() {
-        field(&format!("args[{i}]"), arg);
+        field(&format!("args[{i}]{stdio}"), arg);
     }
     for (key, value) in &cfg.env {
-        field("env", &format!("{key}={value}"));
+        field(&format!("env{stdio}"), &format!("{key}={value}"));
     }
     if let Some(url) = &cfg.url {
-        field("url", url);
+        field(&format!("url{remote}"), url);
     }
     for (key, value) in &cfg.headers {
-        field("headers", &format!("{key}: {value}"));
+        field(&format!("headers{remote}"), &format!("{key}: {value}"));
     }
-    let uses: Vec<String> = cfg.raw().references().iter().map(variable).collect();
+    let uses: Vec<String> = cfg.raw().references().iter().map(|var| variable(var, &transport)).collect();
     if !uses.is_empty() {
         field("引用的環境變數", &uses.join("、"));
     }
     rows.join("\n")
 }
 
-fn variable(var: &VarUse) -> String {
-    let note = match (var.credential, var.in_remote, var.in_stdio) {
+fn variable(var: &VarUse, transport: &McpTransport) -> String {
+    let in_stdio = var.in_stdio && *transport == McpTransport::Stdio;
+    let in_remote = var.in_remote && transport.is_remote();
+    let note = match (var.credential, in_remote, in_stdio) {
+        (_, false, false) => "（不會使用）",
         (false, ..) => "",
-        (true, false, _) => "（金鑰）",
+        (true, _, true) => "（金鑰）",
         (true, true, false) => "（金鑰，不會送出）",
-        (true, true, true) => "（金鑰，用在 url、headers 的部分不會送出）",
     };
     format!("{}{note}", var.name)
 }

@@ -1,6 +1,7 @@
 use super::broken_settings::{print_not_checked, NOT_CHECKED};
 use super::config::{list_all, Listing, OLD_FILE_LABEL};
 use oh_my_moda_config::mcp_expand::without_defaults;
+use oh_my_moda_config::mcp_transport::McpTransport;
 use super::health::check;
 use super::server_message::render_health;
 use anyhow::Result;
@@ -18,7 +19,8 @@ pub(crate) async fn run() -> Result<()> {
     for (scope, name, server) in &servers {
         let cfg = &server.cfg;
         let approved_mark = if cfg.approved { "✓" } else { "⏸ Pending approval" };
-        let target = if cfg.transport == "stdio" {
+        let transport = server.expanded.transport();
+        let target = if *transport == McpTransport::Stdio {
             cfg.command.as_deref().unwrap_or("-")
         } else {
             cfg.url.as_deref().unwrap_or("-")
@@ -27,7 +29,7 @@ pub(crate) async fn run() -> Result<()> {
             "{:<28} {:<8} {:<10} {:<18} {}",
             name,
             scope.as_str(),
-            cfg.transport,
+            transport,
             approved_mark,
             without_defaults(target)
         );
@@ -47,7 +49,7 @@ pub(crate) async fn run() -> Result<()> {
         }
         // FR-066-06：已核准伺服器必須執行健康檢查；NFR-066-03：逾時上限 5 秒，逾時顯示不可達而不阻塞整個命令。
         // REQ-122：JSON-RPC 錯誤時「Server message」列僅在單一伺服器頁面（get）顯示；list 僅標示健檢結果。
-        let health = check(&cfg.transport, &server.expanded).await;
+        let health = check(&server.expanded).await;
         let (mark, _server_message) = render_health(&health);
         println!("{:<28} 健康檢查：{}", "", mark);
     }

@@ -9,7 +9,7 @@
 //! ] }
 //! ```
 //! - 名稱型（`serverName`）：只隱藏名稱完全相符的 server（FR-115-01），同 URL 的其他 server 不受影響。
-//! - URL 型（`serverUrl`）：隱藏正規化後與 URL 相符的所有 server，不論名稱（FR-115-02）；
+//! - URL 型（`serverUrl`）：隱藏正規化後與 URL 相符的所有 server，不論名稱（FR-115-02）與類型（D-207）；
 //!   所有規則共用一套比對，可含 `*`（FR-115-09、FR-115-10，見 `url_match`）。
 //! - 命令型（`serverCommand`）：以完整命令陣列精確比對 stdio server（FR-115-11），不比 env。
 //! - 層級：managed、custom、user、project 各層的清單取聯集；任何層只能「加拒絕」不能放寬，
@@ -178,12 +178,11 @@ impl DeniedMcpServers {
         self.rules.iter().find(|r| match &r.rule {
             DeniedMcpRule::Name(n) => n == name,
             DeniedMcpRule::Url(pat) => {
-                server.url().is_some_and(|u| self.env.expand_url_rule(pat).iter().any(|rule| url_matches(rule, u)))
+                server.configured_url().is_some_and(|u| self.env.expand_url_rule(pat).iter().any(|rule| url_matches(rule, u)))
             }
-            // 命令型僅對 stdio server（無 url）生效，完整陣列逐一相同才命中
+            // 命令型對所有會啟動命令的 server 生效（D-207：有沒有 url 都一樣），完整陣列逐一相同才命中
             DeniedMcpRule::Command(pat) => {
-                server.url().is_none()
-                    && pat.len() == command.len()
+                pat.len() == command.len()
                     && pat.iter().zip(&command).all(|(p, c)| self.env.expand_rule(p) == *c)
             }
         })
