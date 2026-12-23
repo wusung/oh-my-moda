@@ -1541,7 +1541,9 @@ ommd autocompact auto
 
 > 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
 
-PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `tool_input.file_path`，與 Claude Code 相同，一律是絕對路徑：相對路徑以工作目錄為基準，`~/` 換成家目錄，並去掉 `.` 與 `..`；不解析符號連結。沿用 Claude Code 的檢查腳本即可，例如 `jq -r '.tool_input.file_path'`；讀不到路徑時應拒絕，不要放行。
+> 已知限制：v0.10.0 以前（含），hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。在這些版本沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。v0.11.0 起修正，尚未出版（D-183）。
+
+v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `tool_input.file_path`，與 Claude Code 相同，一律是絕對路徑：相對路徑以工作目錄為基準，`~/` 換成家目錄，並去掉 `.` 與 `..`；不解析符號連結。沿用 Claude Code 的檢查腳本即可，例如 `jq -r '.tool_input.file_path'`；讀不到路徑時應拒絕，不要放行。
 
 > 舊欄位 `tool_input.path`（可能是相對路徑）只保留一版，請改讀 `file_path`（D-183）。
 >
@@ -2875,7 +2877,9 @@ session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目
 - `deny`：`message` 原樣作為 tool_result 回給模型。
 - 伺服器不在 `--mcp-config` 中時以 exit 1 結束；`stdio`（SDK 控制協定）不支援，會明確報錯。
 
-Read、Write、Edit 的 `input` 帶絕對路徑的 `file_path`，與 Claude Code 相同；舊欄位 `path` 只保留一版（D-183）。用 `updatedInput` 改寫路徑時：
+> 已知限制：v0.10.0 以前（含），核准工具收到的 Write、Edit 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。v0.11.0 起修正，尚未出版（D-183）。
+
+v0.11.0 起，Read、Write、Edit 的 `input` 帶絕對路徑的 `file_path`，與 Claude Code 相同；舊欄位 `path` 只保留一版（D-183）。用 `updatedInput` 改寫路徑時：
 
 - 只改 `file_path` 或只改 `path`：以有改動的欄位為準。
 - 兩個都改且指向不同檔案：拒絕，不執行工具。
