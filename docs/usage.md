@@ -1217,6 +1217,11 @@ ommd auth logout                                    # 清除
 - v0.9.0 起，已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時，不受第一種情況影響；第二種情況仍受影響。在 v0.8.0，這兩種做法擋不住第一種情況。
 - 金鑰若已送到不信任的端點，請撤銷並重新產生。
 
+**連線到模型端點的已知限制：**
+
+- **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線（D-245，尚無修正版）。** `HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`，例如 `HTTPS_PROXY=http://proxy.example.com:8080`。設定後先確認代理端有收到請求，再開始使用。
+- **v0.9.0、v0.10.0：端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗（D-244，尚無修正版）。** `-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題，沒有設定可以避開。
+
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
 
 - `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰；TTY 下輸入不回顯，金鑰不出現在輸入列、歷史或輸出。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。
@@ -1900,7 +1905,7 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
 ```
 
 限制：
-- token 用量依對話紀錄估算（與 `/context` 同源）。
+- **上下文用量不準確，不要依百分比判斷是否該壓縮（D-243，尚無修正版）。** v0.9.0、v0.10.0 只依對話文字估算（與 `/context` 同源），不含系統提示與工具定義，也不採用端點回報的用量，通常低估。
 - `cost.*` 目前固定為 0；`rate_limits.*`、`prompt_cache.*`、`vim`、`pr`、`worktree` 欄位尚未提供。
 - 腳本若把背景子行程留著（例：`sleep 30 & echo x`），會等到逾時，輸出為空。
 - 輸入超過一行時，就地更新可能偏移一行，下一個提示框會恢復正常。
