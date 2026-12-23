@@ -168,8 +168,11 @@ fn resizing_keeps_the_draft_and_leaves_no_residue() {
             assert_eq!(lines.iter().filter(|l| is_mode_row(l)).count(), 1, "{case}\n{shown}");
             assert!(!lines.iter().any(|l| l.contains('↓')), "進度列殘影 {case}\n{shown}");
             assert_eq!(count(&term, "dr草稿"), 1, "{case}\n{shown}");
+            // AC-315-17 的例外：縮窄時，沒有換行的長段落可以在捲動紀錄重複幾列，但不得遺失。
+            let may_repeat = !newline && sizes.windows(2).any(|w| w[1].0 < w[0].0);
             for i in 0..pieces.len() {
-                assert_eq!(count(&term, &format!("第{i:02}段")), 1, "{case} 第{i:02}段\n{shown}");
+                let n = count(&term, &format!("第{i:02}段"));
+                assert!(n == 1 || (may_repeat && n > 1), "{case} 第{i:02}段 出現 {n} 次\n{shown}");
             }
         }
     }

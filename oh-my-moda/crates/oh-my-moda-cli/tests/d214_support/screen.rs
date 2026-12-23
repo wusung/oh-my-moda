@@ -220,6 +220,11 @@ impl Screen {
         self.cols = cols;
     }
 
+    /// 游標（列, 欄），0 起算。
+    pub fn cursor(&self) -> (usize, usize) {
+        self.at
+    }
+
     /// 目前畫面的各列文字。
     pub fn lines(&self) -> Vec<String> {
         self.rows.iter().map(text).collect()
