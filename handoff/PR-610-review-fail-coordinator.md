@@ -23,3 +23,5 @@
 > 摘要：原誤擋情境（--detach worktree 加 merge backport 分支）的修正方向正確；HCL 欄位索引與 lib-hook.sh 輸出相符，格式錯誤或腳本缺少時 fail-closed，guards.md／scripts.md 已同步。checks.md 的疑似憑證都是路徑字樣，沒有憑證值。以上為靜態追蹤程式碼的結論，本 tab 沒有 Bash，未實際執行測試。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 14:43）：** 兩項都修，不關 PR。已交背景在 `pr/git-guard-backport-scope` 修正後以 pr-open.sh 重推：(1) 同一則指令內 `NAME=值`／`export` 展開建立參數；仍含無法展開的 `$` 或命令替換、且整段含 `-backport-v<數字>` → 擋（fail-closed）；(2) 解析合併短旗標（`-fb`、`-qb`、`-qc`、`-bNAME`）。各案例補測試，並確認 `--detach`、merge backport 分支仍放行。
