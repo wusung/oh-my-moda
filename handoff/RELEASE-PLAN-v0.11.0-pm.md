@@ -849,3 +849,14 @@
 - **rc.1 驗收（SA-323 在 rc 內時）：** NFR-298-03 以 release 執行檔在低負載重測，中位數須在 1 ms 內（PM 裁決，記於 backlog）。
 - **切分支前再查：** 加查 SA-323、D-223 是否合入。
 - **切分支延後的影響：** SA-359 要等 v0.11.0 切分支後才能派工，所以會連帶延後 v0.12.0。
+
+**更新（rel-pm，2026-12-23，依 PM 通知）：`disableAllHooks`、`allowManagedHooksOnly` 的已知限制（D-177）；不擋任何版本，切分支條件不變，不補標記。**
+
+- **v0.10.0-rc.6 實測（`-p`、隔離 HOME、本機 stub；`/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/safemode.py`、`safemode-rc6.out`）：**
+  - `disableAllHooks` 設在使用者層或專案層、`allowManagedHooksOnly` 設在 managed 層時，使用者或專案的 PreToolUse hook 都照樣執行。後者原本只有讀碼結論，現已實測。
+  - `--safe-mode` 時，使用者層與專案層的 PreToolUse hook、使用者層的 Stop hook 都不執行，做法有效。互動模式沒有測。
+  - 代價：`--safe-mode` 同時停用了使用者的 `deny` 規則與 managed 的 hook，所以限制文字寫明這點（D-174）。
+- **v0.10.0：** 已寫入 rc.6 段落與 usage.md；正式版段落以 rc.6 為底，須保留。
+- **rc.1 changelog，D-177 未合入時（已知限制）：** 文字同 v0.10.0，但 D-174 已在 v0.11.0 修正，`--safe-mode` 的代價不能照抄；寫入前以 main 建置重測 `deny` 規則與 managed hook。
+- **rc.1 changelog，D-177 已合入時（行為變更）：** 已設 `disableAllHooks` 的使用者，把關用的 hook 會停止執行，升級前請檢查設定。
+- **切分支前再查：** 加查 D-177 是否合入。
