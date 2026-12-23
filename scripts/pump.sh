@@ -4,7 +4,7 @@
 #       每輪從 git／檔案／交棒紀錄算出「下一步卡在誰」，只推那個角色，並附具體動作。
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
 #   0 main   ：本機 main 同步 origin/main（main_sync.py：落後 ff、分岔建同步 commit；衝突寫 MAIN-SYNC-FAIL-coordinator.md；不推送）
-#   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix）；wait（已開 task PR）／done → 關 tab；label 推不出任務 → 以 pane cwd／foreground_cwd 所在 worktree 判定；仍 unknown → 【上報使用者】coordinator（資源問題）
+#   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix；backport 分支 seal：寫 Reply、通知派工者 --seal，不推 task_pr.py）；wait（已開 task PR）／done → 關 tab；label 推不出任務 → 以 pane cwd／foreground_cwd 所在 worktree 判定；仍 unknown → 【上報使用者】coordinator（資源問題）
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
 #            coordinator 的 pr/* PR 同樣開 review tab（單一實例、批次優先）→ PASS（PR APPROVED）推 platform 執行 pr-merge.sh 合併（使用者 2026-12-12）；碰資源類／策略面（pr_policy.py）只審不合、等使用者按 Merge；FAIL → 推 coordinator
@@ -88,6 +88,7 @@ while IFS=$'\t' read -r tab label; do
     unknown) u=$CD/swe-unk-$label; [ -f "$u" ] || touch "$u"; [ $(( $(date +%s) - $(stat -c %Y "$u") )) -ge "${SWE_UNKNOWN_GRACE:-900}" ] && push "swe-$label-unknown" 1800 "$COORD_PANE" "【上報使用者】推進器（事實核對）：$label（tab $tab，pane $pane）閒置佔 swe 名額且狀態無法判定（資源問題，派工單／worktree／合併單／pane cwd 都對不上任務）：$fact 請查明處理（關 tab 前先備份未提交改動）。$NS" ;;   # 2026-12-12：原推 triage，triage 無從處理
     decide) d=$CD/swe-dec-$label; [ -f "$d" ] || touch "$d"; push "lead-swedecide-$label" "${SWE_DECIDE_EVERY:-1800}" "$LEAD" "$(python3 -I "$ROOT/scripts/py/lead_nudge.py" --root "$ROOT" decide "$label" "$id" "$(pending_count)")"
       [ $(( $(date +%s) - $(stat -c %Y "$d") )) -ge "${SWE_DECIDE_ESC:-7200}" ] && herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$d"; TABS_CHANGED=1; log pump "$label $id decide 逾 ${SWE_DECIDE_ESC:-7200}s lead 未處理 → tab close 釋放名額（分支 0 commit、無改動，worktree 保留）"; push "swe-$label-decide-esc" 3600 "$COORD_PANE" "【回覆 coordinator】推進器（事實核對）：$label（$id）無變更待 lead 裁決逾 $(( ${SWE_DECIDE_ESC:-7200} / 60 )) 分鐘，已自動關 tab 釋放 swe 名額（分支 0 commit、無改動，worktree 保留）；派工單交 lead 結案或重派。$NS"; } ;;   # 2026-12-16：只升級不釋放 → 名額被佔 16 小時
+    seal)    push "swe-$label-seal" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 是 backport 分支，目前在「seal」。$fact 只做這一步，做完貼真實輸出（不開 task PR、不 push、不合併）。$NS" ;;   # 2026-12-22 BACKPORT-pump-task-pr
     *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到以 task_pr.py 開出 task PR（commit 前本機 cargo check 與 cargo test 都通過；不合併、不直接執行 gh）。$NS" ;;
   esac
 done < <(jq -r '.result.tabs[]|select(.label|test("^(rel-)?swe-.+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")   # bash-ok: 既有行只放寬 label regex（rel-swe 同 swe：TASKPR OPEN 後關 tab）

@@ -30,3 +30,5 @@ PreToolUse hook 改在權限判定之前執行，`allow`、`ask`、頂層 `appro
 - 既有斷言的變更與對應條文列在交接單 `handoff/D-196-swe-20262326.md` 的 Reply。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #718 854ef126c4379c75da261a694e8d2c2f968ae9b6（pr_merge.py）

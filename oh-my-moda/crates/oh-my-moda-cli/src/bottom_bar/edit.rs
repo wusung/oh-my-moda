@@ -3,12 +3,14 @@
 //! 閒置與 turn 期間共用：turn 期間位元組仍存在 `stdin_gate` pending，底部區每次以
 //! [`Editor::replay`] 重播出要顯示的文字；閒置時由互動迴圈逐批 [`Editor::feed`]。
 
+use crate::paste::is_oversized;
+
 const ESC: u8 = 0x1b;
 const PASTE_START: &str = "\x1b[200~";
 const PASTE_END: &str = "\x1b[201~";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Item {
+pub enum Item {
     Char(char),
     /// 一次 bracketed paste 的內容；Backspace 整段刪除。
     Paste(String),
@@ -17,10 +19,12 @@ enum Item {
 /// 按下 Enter 完成的一行。
 #[derive(Debug, PartialEq, Eq)]
 pub struct Line {
-    /// 送出的內容（含結尾 `\n`；第一段貼上保留 bracketed paste 標記）。
+    /// 送出的內容（含結尾 `\n`；一段貼上保留 bracketed paste 標記）。
     pub text: String,
     /// 顯示用文字（長貼上已折疊）。
     pub shown: String,
+    /// 這一行的內容，逐字與逐段貼上。
+    pub items: Vec<Item>,
     /// 這一行之後尚未處理的位元組。
     pub rest: Vec<u8>,
 }
@@ -32,6 +36,8 @@ pub enum Fed {
     Pending,
     /// 完成一行。
     Line(Line),
+    /// 按下 ↑，附其後尚未處理的位元組；只有 [`Editor::reporting_up`] 會回報。
+    Up(Vec<u8>),
     /// 空行按 Ctrl+D。
     Eof,
 }
@@ -45,15 +51,51 @@ pub struct Editor {
     esc: Vec<u8>,
     /// 進行中的貼上內容。
     paste: Option<Vec<u8>>,
+    report_up: bool,
+}
+
+/// 完整內容（貼上展開，不含標記）。
+pub fn plain_text(items: &[Item]) -> String {
+    let mut out = String::new();
+    for item in items {
+        match item {
+            Item::Char(c) => out.push(*c),
+            Item::Paste(p) => out.push_str(p),
+        }
+    }
+    out
+}
+
+/// 顯示用文字：長貼上折疊為 `[Pasted text +M lines]`（門檻同 FR-201-01）。
+pub fn shown_text(items: &[Item]) -> String {
+    let mut out = String::new();
+    for item in items {
+        match item {
+            Item::Char(c) => out.push(*c),
+            Item::Paste(p) if is_oversized(p) => out.push_str(&format!("[Pasted text +{} lines]", p.lines().count())),
+            Item::Paste(p) => out.push_str(p),
+        }
+    }
+    out
 }
 
 impl Editor {
+    /// 按下 ↑ 時由 [`Editor::feed`] 回報 [`Fed::Up`]（工作中取回排隊訊息）。
+    pub fn reporting_up() -> Self {
+        Self { report_up: true, ..Self::default() }
+    }
+
+    /// 把內容插到目前輸入之前。
+    pub fn prepend(&mut self, items: Vec<Item>) {
+        self.items.splice(..0, items);
+    }
+
     pub fn is_empty(&self) -> bool {
         self.items.is_empty() && self.partial.is_empty() && self.paste.is_none()
     }
 
     pub fn clear(&mut self) {
-        *self = Self::default();
+        *self = Self { report_up: self.report_up, ..Self::default() };
     }
 
     pub fn feed(&mut self, bytes: &[u8]) -> Fed {
@@ -63,13 +105,16 @@ impl Editor {
                 continue;
             }
             if !self.esc.is_empty() {
-                self.feed_escape(b);
+                if self.feed_escape(b) && self.report_up {
+                    return Fed::Up(bytes[i + 1..].to_vec());
+                }
                 continue;
             }
             match b {
                 ESC => self.esc.push(b),
                 b'\n' | b'\r' => {
-                    let line = Line { text: self.submit_text(), shown: self.display(), rest: bytes[i + 1..].to_vec() };
+                    let (text, shown) = (self.submit_text(), self.display());
+                    let line = Line { text, shown, items: std::mem::take(&mut self.items), rest: bytes[i + 1..].to_vec() };
                     self.clear();
                     return Fed::Line(line);
                 }
@@ -101,7 +146,8 @@ impl Editor {
         }
     }
 
-    fn feed_escape(&mut self, b: u8) {
+    /// 回傳是否剛讀完一個 ↑。
+    fn feed_escape(&mut self, b: u8) -> bool {
         self.esc.push(b);
         let done = match self.esc.get(1) {
             Some(b'[') => self.esc.len() > 2 && (0x40..=0x7e).contains(&b),
@@ -112,8 +158,11 @@ impl Editor {
             if self.esc == PASTE_START.as_bytes() {
                 self.paste = Some(Vec::new());
             }
+            let up = matches!(self.esc.as_slice(), b"\x1b[A" | b"\x1bOA");
             self.esc.clear();
+            return up;
         }
+        false
     }
 
     fn feed_paste(&mut self, b: u8) {
@@ -140,18 +189,16 @@ impl Editor {
         }
     }
 
-    /// 送出的一行。貼上處理一行只認一組標記，第二段起以純文字併入。
+    /// 送出的一行。貼上處理一行只認一組標記：給第一段要折疊的貼上，其餘以純文字併入。
     fn submit_text(&self) -> String {
-        let mut marked = false;
+        let paste = |long: bool| self.items.iter().position(|i| matches!(i, Item::Paste(p) if !long || is_oversized(p)));
+        let marked = paste(true).or_else(|| paste(false));
         let mut out = String::new();
-        for item in &self.items {
+        for (i, item) in self.items.iter().enumerate() {
             match item {
                 Item::Char(c) => out.push(*c),
-                Item::Paste(p) if marked => out.push_str(p),
-                Item::Paste(p) => {
-                    marked = true;
-                    out.push_str(&format!("{PASTE_START}{p}{PASTE_END}"));
-                }
+                Item::Paste(p) if marked == Some(i) => out.push_str(&format!("{PASTE_START}{p}{PASTE_END}")),
+                Item::Paste(p) => out.push_str(p),
             }
         }
         out.push('\n');
@@ -176,19 +223,9 @@ impl Editor {
         out
     }
 
-    /// 顯示用文字：長貼上折疊為 `[Pasted text +M lines]`（門檻同 FR-201-01）。
+    /// 顯示用文字，見 [`shown_text`]。
     pub fn display(&self) -> String {
-        let mut out = String::new();
-        for item in &self.items {
-            match item {
-                Item::Char(c) => out.push(*c),
-                Item::Paste(p) if p.lines().count() > 3 || p.chars().count() > 800 => {
-                    out.push_str(&format!("[Pasted text +{} lines]", p.lines().count()));
-                }
-                Item::Paste(p) => out.push_str(p),
-            }
-        }
-        out
+        shown_text(&self.items)
     }
 
     /// 重播 pending：已按 Enter 的行（排隊中）與打到一半的行，各佔一行。

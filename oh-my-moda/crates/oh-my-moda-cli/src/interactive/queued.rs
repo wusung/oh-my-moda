@@ -1,0 +1,69 @@
+//! 主迴圈處理的輸入單元，與排隊項目的送出（D-198／REQ-308 FR-308-04）。
+
+use crate::paste::{expand_placeholders, fold_paste, strip_zero_width, PasteState};
+use oh_my_moda_cli::bottom_bar::{self, edit::Item as Key};
+use oh_my_moda_cli::input_queue::{self, Item};
+use oh_my_moda_cli::render::PretypeGate;
+
+/// 一次交給 `handle_input_line` 的輸入。
+pub(super) struct Unit {
+    /// 送出的一則；長貼上為 `[Pasted text #N +M lines]`。
+    pub(super) raw: String,
+    /// 同一回合中排在 `raw` 之前的訊息，已可直接送出。
+    pub(super) earlier: Vec<String>,
+    queued: bool,
+}
+
+impl Unit {
+    /// 閒置時輸入的一則。
+    pub(super) fn typed(raw: String) -> Self {
+        Self { raw, earlier: Vec::new(), queued: false }
+    }
+
+    /// 印到對話區；佇列的項目在 [`take`] 已印過。
+    pub(super) fn echo(&self) {
+        if !self.queued {
+            bottom_bar::echo_user(&self.raw);
+        }
+    }
+}
+
+/// 還原貼上內容並整理成要送出的文字。
+pub(super) fn resolve(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> String {
+    let mut input = strip_zero_width(&expand_placeholders(paste, raw)).trim().to_string();
+    gate.admit(&mut input);
+    input.trim().to_string()
+}
+
+/// 取出佇列的下一批並印到對話區；佇列為空時回傳 `None`。
+pub(super) fn take(paste: &mut PasteState, gate: &mut PretypeGate) -> Option<Vec<Unit>> {
+    let mut raws: Vec<String> = input_queue::next_batch().into_iter().map(|item| fold(item, paste)).collect();
+    if raws.is_empty() {
+        return None;
+    }
+    bottom_bar::refresh_queue();
+    raws.iter().for_each(|raw| bottom_bar::echo_queued(raw));
+    let raw = raws.pop()?;
+    let earlier = raws.iter().map(|raw| resolve(raw, paste, gate)).collect();
+    Some(vec![Unit { raw, earlier, queued: true }])
+}
+
+fn fold(item: Item, paste: &mut PasteState) -> String {
+    let mut raw = String::new();
+    for key in item.keys {
+        match key {
+            Key::Char(c) => raw.push(c),
+            Key::Paste(text) => raw.push_str(&fold_paste(paste, &text)),
+        }
+    }
+    raw
+}
+
+/// 離開會話時說明還有幾則沒有送出。
+pub(super) fn report_unsent() {
+    match input_queue::len() {
+        0 => {}
+        1 => println!("1 queued message was not sent."),
+        n => println!("{n} queued messages were not sent."),
+    }
+}

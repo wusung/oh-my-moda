@@ -1,10 +1,11 @@
 //! REQ-172：working-directory 圍欄與工具執行的銜接。
 use super::AgenticLoop;
-use crate::tool::{memory, output_limit, read_fence};
+use crate::tool::{memory, output_limit, read_fence, sandbox};
 use oh_my_moda_config::block::{self, BlockContext};
 use serde_json::Value;
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 impl AgenticLoop {
     fn with_block_context<T>(&self, tool_name: &str, f: impl FnOnce(&BlockContext) -> T) -> T {
@@ -37,6 +38,7 @@ impl AgenticLoop {
             anyhow::bail!(reason);
         }
         let fence = self.with_block_context(tool_name, block::read_fence);
-        read_fence::scope(fence, call).await
+        // REQ-073：所有 loop 的工具都由此執行，沙箱設定在這裡帶入。
+        sandbox::scope(Arc::clone(&self.settings), read_fence::scope(fence, call)).await
     }
 }

@@ -1,6 +1,13 @@
 use oh_my_moda_agent::subagent::AgentType;
 use oh_my_moda_cli::filter::filter_by_label;
-use super::resolve_agent;
+use super::{resolve_agent, ResolveError};
+
+fn ambiguous(target: &str, candidates: &[&str]) -> Result<String, ResolveError> {
+    Err(ResolveError::Ambiguous {
+        target: target.to_string(),
+        candidates: candidates.iter().map(|c| c.to_string()).collect(),
+    })
+}
 
 fn mock_agent_types() -> Vec<AgentType> {
     vec![
@@ -31,35 +38,46 @@ fn mock_agent_types() -> Vec<AgentType> {
 #[test]
 fn test_resolve_agent_exact_name() {
     let types = mock_agent_types();
-    assert_eq!(resolve_agent(&types, "reviewer"), Some("reviewer".to_string()));
+    assert_eq!(resolve_agent(&types, "reviewer"), Ok("reviewer".to_string()));
 }
 
 #[test]
 fn test_resolve_agent_case_insensitive_exact() {
     let types = mock_agent_types();
-    assert_eq!(resolve_agent(&types, "LEAD"), Some("lead".to_string()));
+    assert_eq!(resolve_agent(&types, "LEAD"), Ok("lead".to_string()));
 }
 
 #[test]
 fn test_resolve_agent_label_substring() {
     let types = mock_agent_types();
-    // "rev" matches "reviewer" and "security-reviewer" -> ambiguous -> None
-    assert_eq!(resolve_agent(&types, "rev"), None);
+    // "rev" matches "reviewer" and "security-reviewer"
+    assert_eq!(resolve_agent(&types, "rev"), ambiguous("rev", &["reviewer", "security-reviewer"]));
     // "sec" matches only "security-reviewer"
-    assert_eq!(resolve_agent(&types, "sec"), Some("security-reviewer".to_string()));
+    assert_eq!(resolve_agent(&types, "sec"), Ok("security-reviewer".to_string()));
 }
 
 #[test]
 fn test_resolve_agent_not_found() {
     let types = mock_agent_types();
-    assert_eq!(resolve_agent(&types, "nonexistent"), None);
+    let err = resolve_agent(&types, "nonexistent").unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "agent not found: 'nonexistent'. Registered agent types: lead, reviewer, security-reviewer"
+    );
 }
 
+/// 規則 2 有多個符合時只列這些，不混入規則 3 的部分比對。
 #[test]
-fn test_resolve_agent_empty_target() {
-    let types = mock_agent_types();
-    // Empty string is a substring of every name -> ambiguous -> None
-    assert_eq!(resolve_agent(&types, ""), None);
+fn test_resolve_agent_case_variants() {
+    let mut types = mock_agent_types();
+    types.push(AgentType { name: "Reviewer".to_string(), ..types[0].clone() });
+    assert_eq!(resolve_agent(&types, "Reviewer"), Ok("Reviewer".to_string()));
+    let result = resolve_agent(&types, "REVIEWER");
+    assert_eq!(result, ambiguous("REVIEWER", &["Reviewer", "reviewer"]));
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        "agent name 'REVIEWER' is ambiguous. Matching agent types: Reviewer, reviewer"
+    );
 }
 
 #[test]

@@ -77,6 +77,7 @@ impl Switch<'_> {
         self.handler.background_reviews.detach();
         *self.recap = AutoRecap::new();
         goal_loop::set_session(id);
+        goal_loop::forget_deferred();
         oh_my_moda_cli::statusline::switch_session(id, name.clone());
         if name != self.current.name && oh_my_moda_cli::render::interactive() {
             print!("\x1b]0;{}\x1b\\", name.as_deref().unwrap_or("ommd"));
