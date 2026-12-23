@@ -30,3 +30,7 @@
 **順序：** 不提前，照原佇列（Medium）。
 
 ## Reply
+### lead（2026-12-24 04:48）
+裁決已完成。條文與 CC 實測還沒做，改由 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-030-021-clauses-sa.md 追蹤。
+
+**Done：** 2026-12-24 lead —— Lead 裁決部分結案，其餘見上列交接單。
