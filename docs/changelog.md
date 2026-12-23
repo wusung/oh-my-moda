@@ -157,6 +157,7 @@
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
 - **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - JS、Python 專案偵測不到命名慣例，以類別方法為主的 2 空格專案會誤判為 4 空格。需要固定風格時，請寫在 `CLAUDE.md` 或 `AGENTS.md`；預計 v0.11.0 修正（SA-252）
 - 指定子代理使用其他模型時沒有作用，仍使用主會話的模型（D-166）
@@ -374,6 +375,7 @@
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
 - **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - **設定檔的 `disallowedTools` 在本版沒有作用，也沒有警告**，列出的工具仍可使用；組織管理層（managed）的設定也一樣。需要禁用工具時，請改用 `permissions.deny`。v0.9.0 起支援（SA-013）
@@ -610,6 +612,7 @@
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
 - **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - **`disableAllHooks` 與 `allowManagedHooksOnly` 只影響 `/goal`，設定檔中的 hook 仍會執行**。要停用 hook 時，請從設定檔移除。也可以用 `--safe-mode` 啟動，但本版會連同權限的 `deny` 規則、組織管理層的 hook 與權限限制一起停用；需要這些限制時，不要使用這個旗標（D-174）。預計 v0.11.0 修正（D-177）
 - **組織管理層（managed）設定的 `sandbox` 會整段取代使用者與專案的設定**，須寫出完整設定，否則沙箱可能停用、`denyRead` 失效。v0.8.0、v0.9.0 實測沒有這個問題；尚無修正版（SA-317）
@@ -1499,6 +1502,7 @@
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
 - **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - **設定檔的 `disallowedTools` 在本版沒有作用，也沒有警告**，列出的工具仍可使用；組織管理層（managed）的設定也一樣。需要禁用工具時，請改用 `permissions.deny`。v0.9.0 起支援（SA-013）
