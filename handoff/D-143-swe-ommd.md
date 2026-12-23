@@ -158,5 +158,20 @@ commit 6fba19047：整合測試已修好。只剩下面兩行，路徑都在 `/h
 
 步驟：改檔 → 跑原 Step 4 的 lint，末行 OK 才 commit → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-143-swe-ommd add oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-143-swe-ommd commit -m "D-143: 修正單元測試的型別錯誤（試跑）"` → 用 Edit 把下一行換成 commit hash、lint 末行、`show --stat HEAD` 輸出。一樣不跑 cargo。
 
-REPLY-PENDING-FIX2
+REPLY-DONE-FIX2
+
+- commit hash: 0d2c79977（分支 D-143-swe-ommd，另開 commit，未 amend，未 push）。
+- lint 末行：`MODULE-LINT OK 700`（未調高基準）。
+- `show --stat HEAD`：
+  ```
+   oh-my-moda/crates/oh-my-moda-cli/src/commands/update/replace/tests.rs | 2 +-
+   oh-my-moda/crates/oh-my-moda-cli/tests/d123_update.rs                  | 2 +-
+   2 files changed, 2 insertions(+), 2 deletions(-)
+  ```
+- 修正項目：
+  1. `replace/tests.rs:147`：`|n| n == format!(` 改為 `|n| *n == format!(`，解決 `can't compare &String with String` 編譯錯誤。
+  2. `tests/d123_update.rs` `sigint_during_download_exits_130_and_untouched`：`let (mut guard, temp_path)` 改為 `let (mut guard, _)`，消除未使用變數警告。
+- 產品程式碼與整合測試未動，僅改上述兩個測試檔（各一行）。
+- 未跑 cargo，編譯檢查留給 OMMD-WATCH 代跑。
+- 未完成的步驟與原因：無。兩項修正皆已完成、lint 通過、已 commit。
 
