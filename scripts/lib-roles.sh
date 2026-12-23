@@ -481,7 +481,7 @@ blocker_idle_msg() {   # <ID> <交接單> <建立後秒數> <swe_slots 輸出> �
       printf '名額已滿。依 skill reference/roles.md lead 一節「出版阻斷單搶佔 swe 名額」，建立 15 分鐘內搶佔；建議對象（腳本依「非出版阻斷、非開放線正式版條件、優先序最低、同優先序 commit 數最少」算出）：%s（%s，優先序 %s，%s commits）。步驟：1. 半成品 diff 存到 %s/backup/%s/ 2. 關 %s tab 3. backlog 的 %s 退回 Pending，Notes 記「被出版阻斷 %s 搶佔」 4. 以 next_n swe 開新 swe 派 %s 5. Reply 寫被搶佔的 swe／任務與理由。推進器不自動搶佔。' \
         "$pl" "$pid" "$pp" "$pn" "$HANDOFF_DIR" "$pid" "$pl" "$pid" "$id" "$f"
     else
-      printf '名額已滿，但沒有可搶佔的一般任務 swe（皆為出版阻斷、開放線正式版條件或已交合併單；後者閒置時由規則 2 關 tab）。名額一釋出立即派 %s。' "$f"
+      printf '名額已滿，但沒有可搶佔的一般任務 swe（皆為出版阻斷、開放線正式版條件或已交合併單；後者閒置時由規則 2 關 tab）。名額一釋出立即派 %s；此單比正式版條件任務更急時，lead 可依 roles.md lead 一節「出版阻斷單搶佔 swe 名額」裁決搶佔其中一個正式版條件任務。' "$f"
     fi
   fi
   printf '%s' "$NS"; }
