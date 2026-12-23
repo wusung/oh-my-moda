@@ -44,6 +44,11 @@ fn shown_text() -> String {
     text.replace('\n', "\r\n")
 }
 
+/// 互動模式的回覆每列縮排兩格（D-213，FR-315-06）。
+fn indented(shown: &str) -> String {
+    format!("  {}", shown.replace("\r\n", "\r\n  "))
+}
+
 /// 依序回覆 `replies`（各為一則訊息的 content），用完後一律回文字 `END`。
 fn start_stub(replies: Vec<Value>) -> (Arc<Mutex<Vec<Value>>>, u16) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -252,7 +257,7 @@ fn interactive_answer_has_no_terminal_controls() {
     tui.send("go\r");
     let shown = message(&tui);
     assert_clean(&shown);
-    assert_eq!(shown, shown_text());
+    assert_eq!(shown, indented(&shown_text()));
     // 會話紀錄與送回模型的內容維持原文。
     tui.send("again\r");
     tui.wait_for("END");
@@ -274,7 +279,7 @@ fn interactive_text_before_a_tool_call_has_no_terminal_controls() {
     tui.send("go\r");
     let shown = message(&tui);
     assert_clean(&shown);
-    assert_eq!(shown, shown_text());
+    assert_eq!(shown, indented(&shown_text()));
 }
 
 /// 工具標頭的隱形與雙向字元寫法與核准提示相同；中文與 emoji 不變。
@@ -309,7 +314,9 @@ fn a_sequence_split_in_two_is_removed() {
     for args in [&["--interactive", "go"][..], &["-p", "go"]] {
         let (_bodies, port) = start_stub(vec![split.clone()]);
         let sb = Sandbox::new();
-        assert_eq!(message(&sb.tui(port, args)), format!("AZY{ORDINARY}"), "{args:?}");
+        let want = format!("AZY{ORDINARY}");
+        let want = if args[0] == "-p" { want } else { indented(&want) };
+        assert_eq!(message(&sb.tui(port, args)), want, "{args:?}");
     }
 }
 

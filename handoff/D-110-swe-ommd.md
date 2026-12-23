@@ -525,4 +525,24 @@ fn ac46_other_formats_unchanged() {
 
 ## Reply
 
-REPLY-PENDING
+commit 62961f338c87565e58b66c0639e00ebb23bad2b0 (62961f338)
+
+`git show --stat HEAD` 原始輸出：
+```
+commit 62961f338c87565e58b66c0639e00ebb23bad2b0
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 20:12:18 2026 +0800
+
+    D-110: 修正 retry_notice 可見性與等待時間起點（試跑）
+
+ oh-my-moda/crates/oh-my-moda-agent/src/lib.rs                  | 2 +-
+ oh-my-moda/crates/oh-my-moda-model/src/retry.rs                | 2 +-
+ oh-my-moda/crates/oh-my-moda-model/src/retry/classify/tests.rs | 1 -
+ 3 files changed, 2 insertions(+), 3 deletions(-)
+```
+
+`git status --short`：無輸出（已乾淨）。
+
+修正 1 已完成：`retry_notice` 改回 `pub`、`sent_at` 移至送出請求前、`classify/tests.rs` 檔尾多餘空行已刪除；再次 commit 為 `62961f338`（試跑，不 push、不開 PR、不改 backlog/changelog、不通知 lead/platform）。
+
+REPLY-DONE

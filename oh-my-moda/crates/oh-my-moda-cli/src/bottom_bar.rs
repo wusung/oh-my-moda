@@ -194,6 +194,7 @@ pub struct Session(());
 
 /// 互動會話開始時呼叫一次；非 TTY 不做任何事。
 pub fn session() -> Session {
+    oh_my_moda_agent::set_assistant_renderer(crate::render::assistant_reply); // REQ-315 FR-315-06
     if supported() {
         term::arm();
         stdin_gate::set_prompt_hook(on_prompt);
