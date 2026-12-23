@@ -1177,3 +1177,19 @@ rc.1 changelog 與驗收補充：
 - **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/managed-sb/`（`sb.py`、`v8.out`、`v9.out`、`v10.out`）。managed 檔以環境變數指定，沒有寫入 `/etc`。
 - [ ] **v0.11.0-rc.1：** 切分支前分別查 SA-017、SA-050、SA-317 是否合入。未合入就沿用兩項限制，但 deny 清單拿掉 `fs`（v0.11.0 已移除該工具）；已合入就列為修正，並把 changelog 與 usage.md 的「尚無修正版」改為「v0.11.0 起修正」。
 - [ ] **v0.10.0 正式版段落：** 以 rc.6 段落為底，兩項限制都保留。
+
+**D-239 與 SA-031（rel-pm，2026-12-24，依 PM 通知）：都不是 v0.11.0 條件。**
+
+- **D-239 三版實測結果不同**（`-p` 與互動模式相同；managed 檔以環境變數指定，沒有寫入 `/etc`）：
+
+| 版本 | 使用者與專案的 `disallowedTools` | 處理 |
+|---|---|---|
+| v0.10.0-rc.6 | managed 有寫 `disallowedTools` 時失效 | 已列入 changelog、usage.md |
+| v0.9.0 | 只要有 managed 檔就失效，沒有寫這個鍵也一樣（比 v0.10.0 嚴重） | 已列入 |
+| v0.8.0 | 設定檔的 `disallowedTools` 完全沒有作用，managed 的也一樣 | 該版還沒有 SA-013；另列一則限制 |
+
+- **替代做法已實測有效：** 全部寫進 managed 的 `disallowedTools`（v0.9.0、v0.10.0）；改用 `permissions.deny`（三版）。
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/managed-dt/`（`dt.py`、`dt2.py`、`v8`、`v9`、`v10` 的 `.out` 與 `-2.out`）。
+- [ ] **v0.11.0-rc.1：** 切分支前查 D-239 是否合入。未合入就沿用 v0.10.0 的限制；已合入就列為修正，並更新 changelog 與 usage.md 的「尚無修正版」。
+- [ ] **v0.10.0 正式版段落：** 保留 D-239 限制。
+- [ ] **SA-031 合入的版本（不限 v0.11.0）：** changelog 列「不相容變更」：`ommd -p` 從管線讀輸入時，3 秒沒有資料就不再等待；把慢命令的輸出以管線接給 `ommd -p`，會從成功變成結束碼 1。附替代寫法：先存檔，再以 `ommd -p … < 檔案` 傳入。寫入前以該版 rc 實測；usage.md 中以管線傳入的範例一併核對。
