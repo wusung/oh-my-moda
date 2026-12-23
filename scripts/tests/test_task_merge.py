@@ -346,6 +346,23 @@ class TaskMerge(Repo):
         self.assertIn(("pr", "edit", "60", "--add-label", "review-fail"), self.calls)
         self.assertFalse(self.merged())
 
+    def test_ci_no_baseline_rejects_to_swe(self):
+        """2026-12-23 PR #622：CI ERROR 無基準（merge-base 太舊）不是暫時性錯誤 → 退回 swe（verify-fail：合入最新 main 後 task_pr.py 重推），不每輪 WAIT；其他 CI ERROR 照舊 WAIT。"""
+        self.ci(3, "CI ERROR gh 連續 3 次失敗（基準查詢 ci_baseline.py）\n")
+        self.assertEqual(self.run_merge("check"), f"PR WAIT #60 https://github.com/me/repo/pull/60 {self.h}")
+        self.assertFalse(self.vf().exists())
+        self.ci(3, "CI ERROR 無基準：main 往回 10 頁的 push run 中沒有 abc 祖先且有 build／test 結果的 run（merge-base 太舊，不是暫時性錯誤）：請在 PR 分支合入最新 main 後重推\n")
+        for mode in ("check", "check"):   # 同一 head 重跑：不重複寫
+            last = self.run_merge(mode)
+            self.assertTrue(last.startswith("PR REJECTED #60 CI 無基準（退回："), last)
+        text = self.vf().read_text()
+        self.assertEqual(text.count(f"PR #60 CI 無基準（head {self.h}）"), 1, text)
+        self.assertIn("分支太舊，合入最新 main 後以 task_pr.py 重推", text)
+        self.assertIn(("pr", "edit", "60", "--add-label", "review-fail"), self.calls)
+        self.verdict("PASS")
+        self.assertTrue(self.run_merge().startswith("PR REJECTED #60 CI 無基準"), "review PASS 後也不合併")
+        self.assertFalse(self.merged())
+
     def test_no_verdict_ci_pending_mismatch_or_main_broken_waits(self):
         """無判定：CI 未完成、失敗的 run 不是此 head、失敗與 main 相同 → 照舊純 PR WAIT（推進器開 review tab），不寫 verify-fail。"""
         wait = f"PR WAIT #60 https://github.com/me/repo/pull/60 {self.h}"

@@ -10,6 +10,7 @@
 use super::AgenticLoop;
 use oh_my_moda_config::permission_prompts::NONE_DENIED_MESSAGE;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
+use oh_my_moda_hooks::hook::tool_input::{from_claude_input, to_claude_input};
 use serde_json::{json, Value};
 use std::io::{IsTerminal, Write};
 
@@ -110,13 +111,19 @@ impl AgenticLoop {
         let Some(mcp) = &self.mcp else {
             return fail("MCP is not available in this session".to_string());
         };
+        // D-183：與 PreToolUse hook 共用同一份欄位轉換。
+        let cwd = std::env::current_dir().unwrap_or_default();
         let args = json!({
             "tool_name": oh_my_moda_hooks::claude_tool_name(tool_name),
-            "input": tool_args,
+            "input": to_claude_input(tool_name, tool_args, &cwd),
             "tool_use_id": tool_use_id,
         });
         match mcp.call_by_full_name(prompt_tool, args).await {
-            Ok(result) => parse_prompt_tool_result(prompt_tool, &result),
+            Ok(result) => match parse_prompt_tool_result(prompt_tool, &result) {
+                PromptAnswer::Allow(Some(updated)) => from_claude_input(tool_name, tool_args, updated, &cwd)
+                    .map_or_else(fail, |args| PromptAnswer::Allow(Some(args))),
+                answer => answer,
+            },
             Err(e) => fail(format!("{e:#}")),
         }
     }
@@ -125,7 +132,8 @@ impl AgenticLoop {
 /// 終端 y/n 詢問；EOF 或讀取錯誤視為拒絕。
 async fn terminal_prompt(description: &str) -> Result<bool, anyhow::Error> {
     loop {
-        let question = format!("\nPermission required for: {description}\nAllow this action? [y/n]: ");
+        let shown = crate::prompt_text::prompt_text("Permission required for: ", description);
+        let question = format!("\n{shown}\nAllow this action? [y/n]: ");
         let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
             let mut input = String::new();
             let n = oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input)?;

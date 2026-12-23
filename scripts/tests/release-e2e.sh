@@ -1026,6 +1026,28 @@ rel --promote --now
 chk "PV rc 之後才判定 → PROMOTE PASS v0.2.0"                last_re '^PROMOTE PASS v0\.2\.0 '
 chk "WV 正式版紀錄與 lead 通知列登錄扣除項與類別，不寫「沒有新失敗」"  bash -c 'grep -q "^- 正式版 v0.2.0（.*新失敗 1 項皆已登錄扣除（非產品回歸：ZT-905（#2））" "$1" && ! grep -q "^- 正式版 v0.2.0（.*沒有新失敗" "$1" && grep -q "候選版 v0.2.0-rc.1 回歸新失敗 1 項皆已登錄扣除（非產品回歸：ZT-905（#2））、" "$2"' _ "$R/docs/releases/v0.2.0-rc.1.md" "$E_LOG/herdr.log"
 
+echo "== PN 本版不交付（release-plan.sh --not-deliver；2026-12-23 PROMOTE-GATE-not-delivered）：Deployed 拒絕；標記後門檻視同已判定；正式版報告另列理由"
+fresh pn
+task ZT-901 swe-1 zt901.rs "A v1"
+task ZT-902 swe-1 zt902.rs "B v1"
+rel
+chk "PN 前置 RELEASE PASS v0.2.0-rc.1"                     last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+regress_ok "$(ST)/deployed.json"
+setst ZT-901 Done
+plan --not-deliver ZT-902@0.2.0 驗收 FAIL 等重做
+chk "PN Deployed（等驗收）→ PLAN FAIL、計畫不變"           bash -c 'tail -1 <<<"$1" | grep -q "^PLAN FAIL ZT-902 狀態為 Deployed" && ! grep -q "本版不交付" "$2" 2>/dev/null' _ "$OUT" "$R/docs/releases/next.md"
+setst ZT-902 'In Progress'
+PROMOTE_AFTER=0 rel --promote-check
+chk "PN 未標記 → WAIT 尚未驗收判定 ZT-902"                 out_has "PCHECK 0.2.0 mainline WAIT v0.2.0 任務尚未驗收判定：ZT-902"
+plan --not-deliver ZT-902@0.2.0 驗收 FAIL 等重做
+chk "PN 標記 → PLAN OK＋計畫檔一行"                        bash -c 'tail -1 <<<"$1" | grep -q "^PLAN OK " && grep -qF "**本版不交付：** ZT-902@0.2.0 驗收 FAIL 等重做" "$2"' _ "$OUT" "$R/docs/releases/next.md"
+plan --not-deliver ZT-902@0.3.0 他線
+PROMOTE_AFTER=0 rel --promote-check
+chk "PN 標記後 → promote-check OK（他線標記不影響）"       out_has "PCHECK 0.2.0 mainline OK 0.2.0-rc.1 "
+rel --promote --now
+chk "PN PROMOTE PASS v0.2.0"                               last_re '^PROMOTE PASS v0\.2\.0 '
+chk "PN 正式版報告另列本版不交付與理由（只列本版號）"      bash -c 'grep -qxF -- "- 本版不交付：ZT-902（驗收 FAIL 等重做）" "$1" && ! grep -q "他線" "$1"' _ "$R/docs/releases/v0.2.0-rc.1.md"
+
 echo "== OA 整合開始時間（cadence **整合開始時間（每天幾點後）：**，使用者 2026-12-10「改為 18:00 開始整合」）：新版號每天 N 點後、每天一次；RELEASE_NOW 略過；待正式線 rc.N 不受影響"
 fresh oa
 task ZT-901 swe-1 zt901.rs "A v1"

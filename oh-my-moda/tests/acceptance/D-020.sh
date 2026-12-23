@@ -10,6 +10,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" D-020 <<'PY'
 import fcntl, pty, select, shutil, struct, sys, termios
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 IUTF8 = 0o40000
 class Pty:
     """有控制終端的 PTY；啟動前先關閉 IUTF8。"""
@@ -35,7 +36,10 @@ class Pty:
             self.pump(0.1)
             if f(): return True
         return False
-    def ready(self): return self.until(lambda: re.search(r"^[>❯] ", self.text(), re.M), 25)
+    def ready(self):
+        """輸入提示在畫面某列的行首。SA-210 的版面用游標定位（CSI 列;1H）畫輸入列，先換成換行再找；只影響這裡，text() 不變。"""
+        line = lambda: re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", re.sub(r"\x1b\[\d+;1H", "\n", self.buf.decode("utf-8", "replace"))).replace("\r", "")
+        return self.until(lambda: re.search(r"^[>❯] ", line(), re.M), 25)
     def send(self, b): os.write(self.m, b)
     def said(self, mark):
         """送出一行正常文字，回傳 stub 收到的該則輸入；沒收到為 None。"""

@@ -3,7 +3,6 @@ use crate::plugin::LoadedPluginSet;
 use crate::subagent::{ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
 use crate::tool::Tool;
 use async_trait::async_trait;
-use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::traits::Model;
 use oh_my_moda_config::settings::Settings;
 use serde_json::{json, Value};
@@ -38,12 +37,8 @@ pub struct AgentTool {
 /// D-037：subagent 預設 model——與 CLI `build_model` 相同的端點／憑證／模型名
 /// 來源，走 Anthropic Messages 協定（原 `ModaModel` 打 `/chat/completions`，
 /// 解析不到 Anthropic 回應，tool_use 被吞成空 output）。
-fn default_model(settings: &Settings) -> Arc<dyn Model> {
-    Arc::new(AnthropicModel::new(
-        settings.model_endpoint_or_default(),
-        settings.model_api_key(),
-        settings.model_name(),
-    ))
+pub(crate) fn default_model(settings: &Settings) -> Arc<dyn Model> {
+    Arc::new(crate::model_access::anthropic(settings, settings.model_name()))
 }
 
 impl AgentTool {
@@ -275,6 +270,7 @@ impl Tool for AgentTool {
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
             exec_agent.is_subagent = true;
             exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone());
+            crate::subagent::tool_filter::apply(&mut exec_agent);
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,
