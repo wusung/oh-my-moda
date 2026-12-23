@@ -359,7 +359,7 @@
   - 補標記前最後一步才查這一項。標記補上後、切分支前若 D-195 才合入，rc.1 仍會包含它，須重新核對。
   - 切分支後才納入 D-195 時，含 D-195 的 rc 部署前同樣要先符合本項。
 - [ ] 若 D-198 已在 main，排隊畫面的判讀腳本必須先完成（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-198-ommd-screen-coordinator.md 的 Done（測試通過並合入、Reply 有合併 commit），並確認 Reply 有以 D-198 PR 的真實擷取畫面核對過。否則部署後，有排隊訊息時，等待核准的 swe-ommd 會被判為工作中。核對時機與切分支後才納入的處理，同 D-195。
-- [ ] PR #700（swe-ommd 啟動腳本加 `OMMD_TRUST_WORKSPACE=1`）合入 main（PM，2026-12-23）。D-114（#693，ecc5a227d）已在 main，互動模式在未信任的資料夾會先詢問；少了這項，部署後 swe-ommd 啟動時會停在信任詢問。
+- [x] PR #700（swe-ommd 啟動腳本加 `OMMD_TRUST_WORKSPACE=1`）合入 main（PM，2026-12-23）。→ 2026-12-23 已合入（f8edbc278），PM 核對過 swe-ommd-start、ensure、reload 與 ui_capture 都已帶入。D-114（#693，ecc5a227d）已在 main，互動模式在未信任的資料夾會先詢問；少了這項，部署後 swe-ommd 啟動時會停在信任詢問。
 
 正式版條件，rc.1 之後由 rel-pm 人工核對：
 - [ ] D-198（工作中按 Enter 改為排隊，使用者回報）在 rc 內並驗收通過（PM，2026-12-23）。等 D-195 合入後才派工；切分支後才合入時，以 `<sha>@0.11.0` 納入。沒合入時閘門不會自動擋，須人工確認。
@@ -666,3 +666,8 @@
   - 安全提醒：`-p` 不詢問，仍會執行專案設定的 hooks。在不可信的 repo 請加 `--setting-sources user` 或 `--safe-mode`。
 - **rc.1 changelog 必寫（D-127）：** `ommd respawn --all` 只重啟執行中的背景工作階段。
 - **舊版：** v0.8.0～v0.10.0 的安全提醒「不要在不信任的專案目錄執行 ommd」仍然成立，保留；其中「尚無修正版（D-114）」在寫 rc.1 changelog 時改為 v0.11.0 起修正。
+
+**更新（rel-pm，2026-12-23，依 PM 通知）：PR #700 已合入（f8edbc278），該項成立；維持暫停，不補標記。切分支條件剩兩項未成立：**
+
+1. 防護 hook 設定遷移：兩個設定檔都是 0／4，等使用者核可。
+2. D-195 的畫面判讀腳本：腳本單 Reply 空白，main 沒有新 commit。
