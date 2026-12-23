@@ -1,4 +1,5 @@
 pub mod agent;
+mod approval_prompt;
 pub mod auth;
 pub mod autocompact;
 pub mod cli_session_store;
