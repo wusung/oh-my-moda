@@ -1,6 +1,6 @@
 # REQ-109：Interrupt hook
 
-**狀態：** 2026-12-23 修訂，待 PM 採用（D-188）。初版任務 SA-118。
+**狀態：** 已採用（PM，2026-12-23，D-188），OQ-1、OQ-3 已核准；同日依 PM 裁決改兩處，見變更紀錄。初版任務 SA-118。
 **相關：** REQ-004（hooks、逾時）、REQ-036／REQ-062（背景工作階段）、REQ-293（資料夾信任）。
 
 # 功能描述
@@ -64,7 +64,9 @@ qa 實測 v0.9.0-rc.9（`docs/acceptance/SA-118.md`）與讀碼：
 |---|---|---|---|---|
 | 互動模式按 Esc 或 Ctrl+C（SIGINT） | `user` | `stop` | `terminal` | — |
 | 權限提示中按 Ctrl+C 而結束 turn | `user` | `permission_denied` | `terminal` | — |
-| `ommd stop <id>`，含停止 `--bg` 工作 | `session` | `stop` | — | `ommd_source_session` |
+| `ommd stop <id>` 停止互動 session 的 turn，要求方有 `OMMD_SESSION_ID` | `session` | `stop` | — | `ommd_source_session` |
+| 同上，要求方沒有 `OMMD_SESSION_ID`（或為空） | `user` | `stop` | — | — |
+| `ommd stop`、`ommd respawn` 停止 `--bg` 工作 | 不觸發 | | | |
 | 超過 `OMMD_TURN_TIMEOUT_SECS`（含 `-p`） | `system` | `other` | — | `ommd_reason: "timeout"` |
 | 日後的權限 hook 以 `interrupt` 結束 turn | `system` | `permission_denied` | — | — |
 
@@ -72,7 +74,7 @@ qa 實測 v0.9.0-rc.9（`docs/acceptance/SA-118.md`）與讀碼：
   - `rewind`、`client` 目前沒有對應的操作，不得輸出；保留值域供日後使用。
 
 **ommd 自訂值**
-- FR-109-05：`ommd_source_session`（ommd 自訂）是要求方的 session id，取自 `OMMD_SESSION_ID`；取不到時為 `"unknown"`，不得偽造。只在 `source` 為 `session` 時輸出。
+- FR-109-05：`ommd_source_session`（ommd 自訂）是要求方的 session id，取自 `OMMD_SESSION_ID`。只在 `source` 為 `session` 時輸出，不得偽造；取不到時 `source` 為 `user`，不輸出本欄位，也不再使用 `"unknown"`。
 - FR-109-06：`ommd_reason`（ommd 自訂）是系統原因，目前只有 `"timeout"`，只在 `source` 為 `system` 時輸出。自訂欄位一律以 `ommd_` 開頭，避免與 CC 日後的欄位相撞。舊值的處置：
 
 | 舊格式 | 新格式 |
@@ -80,6 +82,7 @@ qa 實測 v0.9.0-rc.9（`docs/acceptance/SA-118.md`）與讀碼：
 | `source.type: "person"` | `source: "user"` |
 | `source.channel`（`keyboard`、`signal`） | 移除，改看 `via: "terminal"` |
 | `source.type: "session"`、`source.source_session` | `source: "session"`、`ommd_source_session` |
+| `source.type: "session"`、`source.source_session: "unknown"` | `source: "user"`，沒有 `ommd_source_session` |
 | `source.type: "system"`、`source.reason: "timeout"` | `source: "system"`、`reason: "other"`、`ommd_reason: "timeout"` |
 | `source.type: "system"`、`source.reason: "shutdown"` | 不再觸發（FR-109-10） |
 
@@ -89,16 +92,10 @@ qa 實測 v0.9.0-rc.9（`docs/acceptance/SA-118.md`）與讀碼：
 - FR-109-09：`matcher` 比對 `source`，規則同 CC（見上）。無效的正規表示式不執行該組，並警告一次。
 - FR-109-10：ommd 結束中不執行：
   - 收到 SIGTERM 或 SIGHUP；
-  - `-p` 收到 SIGINT。
-  - 執行 hook 期間收到這些訊號時，終止 hook 子程序樹並照常結束。唯一例外是 FR-109-11。
-- FR-109-11（ommd 自訂）：`ommd stop <id>` 停止 turn 進行中的 `--bg` 工作：
-  - `<id>` 是背景工作 id、其前綴或 session id 時，結果相同。
-  - 先送停止要求，讓 turn 以 `session` 中斷並執行 hook，之後才送 SIGTERM。SIGTERM 不得蓋掉已送出的停止要求。
-  - 從送出要求起最多等 5 秒，hook 跑完就提前繼續；時間到仍未結束就終止整個行程群組，包括 hook。
-  - 沒有進行中的 turn，或沒有符合的 Interrupt hook 時，不等待 hook。
-  - `ommd respawn` 重啟執行中的工作時，規則相同。
-  - 工作狀態仍為 `stopped`，輸出與結束碼不變。
-- FR-109-12：預設逾時 30 秒，hook 的 `timeout` 可覆寫（D-112，已實作）。FR-109-11 的 5 秒上限優先。`async`、`asyncRewake` 對本事件無效。
+  - `-p` 收到 SIGINT；
+  - `ommd stop` 或 `ommd respawn` 停止 `--bg` 工作（對標 I6），不論 `<id>` 是背景工作 id、其前綴或 turn 的 session id。不得先送停止要求而觸發 hook。
+  - 執行 hook 期間收到這些訊號時，終止 hook 子程序樹並照常結束。
+- FR-109-12：預設逾時 30 秒，hook 的 `timeout` 可覆寫（D-112，已實作）。`async`、`asyncRewake` 對本事件無效。
 - FR-109-13：互動模式中，hook 執行期間可以送出下一句，不等 hook 結束（對標 I10）。
 
 **相容**
@@ -117,12 +114,12 @@ qa 實測 v0.9.0-rc.9（`docs/acceptance/SA-118.md`）與讀碼：
 共同條件：隔離 HOME、本機 stub、假金鑰；hook 把 stdin 寫入檔案；確認 stub 已收到請求才中斷。「值為」指 JSON 欄位完全相等，未列出的 `via`、`ommd_*` 欄位不得存在。
 
 - AC-109-01：互動模式，在回應中與 Bash 執行中各按 Esc、Ctrl+C，共 4 例：hook 各執行 1 次，`source: "user"`、`reason: "stop"`、`via: "terminal"`；Stop hook 執行 0 次。
-- AC-109-02：由 `ommd stop` 停止，每例 hook 執行 1 次，`source: "session"`、`reason: "stop"`：
-  - (a) 另一個 ommd session 停止互動 session 的 turn：`ommd_source_session` 等於要求方的 session id；
-  - (b) 另一個 ommd session 以 `--bg` 印出的 id 停止背景工作：同 (a)；
-  - (c) 同 (b)，由沒有 `OMMD_SESSION_ID` 的 shell 停止：`ommd_source_session: "unknown"`；
-  - (d) 同 (b)，改用背景工作 id 的前綴與 turn 的 session id。
-  - (b)～(d) 各重複 10 次，沒有一次是 `system`；工作狀態為 `stopped`，沒有殘留子程序。
+- AC-109-02：由 `ommd stop` 停止：
+  - (a) 另一個 ommd session 停止互動 session 的 turn：hook 執行 1 次，`source: "session"`、`reason: "stop"`，`ommd_source_session` 等於要求方的 session id；
+  - (b) 由沒有 `OMMD_SESSION_ID` 的 shell 停止互動 session 的 turn：hook 執行 1 次，`source: "user"`、`reason: "stop"`；
+  - (c) turn 進行中的 `--bg` 工作，分別由另一個 ommd session 與 shell，以印出的 id、其前綴、turn 的 session id 停止：hook 執行 0 次，工作狀態為 `stopped`，沒有殘留子程序；每例重複 10 次；
+  - (d) 沒有進行中 turn 的 `--bg` 工作：同 (c)；
+  - (e) 對 turn 進行中的 `--bg` 工作執行 `ommd respawn`：hook 執行 0 次，舊的子程序沒有殘留，工作重新啟動。
 - AC-109-03：`OMMD_TURN_TIMEOUT_SECS=4`，互動模式與 `-p` 各一例：`source: "system"`、`reason: "other"`、`ommd_reason: "timeout"`。
 - AC-109-04：正常完成的 turn、停在提示列時的 `ommd stop`、在權限提示回答 `n`：hook 都執行 0 次。
 - AC-109-05：hook 分別以 1、2 結束，並寫 stdout 與 stderr：turn 維持中斷，子程序已清理，下一句可用，畫面沒有 hook 的輸出或警告；開啟 debug log 時有失敗紀錄。
@@ -130,16 +127,13 @@ qa 實測 v0.9.0-rc.9（`docs/acceptance/SA-118.md`）與讀碼：
 - AC-109-07：按 Esc，matcher 為 `user`、`user|system`、`user, system`、`^us`、`*`、空字串、省略時執行；為 `us`、`User`、`session` 時不執行；為 `[` 時不執行並有一次警告。
 - AC-109-08：matcher 為 `person`：載入時警告，內容含 `person` 與 `user`；按 Esc 時不執行。`person|user`：有警告，按 Esc 時執行。
 - AC-109-09：turn 進行中送 SIGTERM（互動、`-p`）、SIGHUP（互動）、SIGINT（`-p`）：hook 都執行 0 次，行程結束，沒有殘留子程序。
-- AC-109-10：停止背景工作時 hook 執行 `sleep 60`：`ommd stop` 在 10 秒內返回，工作與 hook 都已結束。沒有設定 Interrupt hook 時，2 秒內返回。
-- AC-109-11：沒有進行中 turn 的背景工作執行 `ommd stop`：hook 執行 0 次，狀態為 `stopped`。
 - AC-109-12：hook 執行 `sleep 7`，按 Esc 後 1 秒送出下一句：stub 在 hook 結束前收到該句，hook 仍跑完。
 - AC-109-13：權限提示出現時按 Ctrl+C：`source: "user"`、`reason: "permission_denied"`、`via: "terminal"`，工具沒有執行。
 - AC-109-14：FR-109-14 的 `jq` 指令，對舊格式的三種來源與新格式的三種來源都輸出 `user`、`session`、`system`。
 - AC-109-15：從 CC 文件複製的範例設定（matcher `user`，`jq -c '{source, reason}'`）不經修改，按 Esc 後輸出 `{"source":"user","reason":"stop"}`。
 
 # 與 Claude Code 的差異
-- `ommd stop` 停止 `--bg` 工作：CC 的 `claude stop` 直接結束，不執行 hook（I6）。ommd 依 PM 要求執行，來源為 `session`。
-- 要求沒有說明是誰送的：CC 文件歸為 `user`；ommd 的 `ommd stop` 一律為 `session`，以 `ommd_source_session: "unknown"` 區分。
+- `ommd_source_session`、`ommd_reason` 是 ommd 自訂欄位，CC 沒有。
 - turn 逾時是 ommd 自有功能。
 
 # 不在範圍
@@ -154,19 +148,20 @@ qa 實測 v0.9.0-rc.9（`docs/acceptance/SA-118.md`）與讀碼：
 - 背景／遠端 session 停止語義：REQ-062-background-session-commands、REQ-084-agent-view（如已實作）
 
 # 建議里程碑
-開放線 v0.11.0，Medium，M（D-188）。可分兩個 PR：第一個做 payload、matcher、結束中不執行與相容（FR-109-03～10、14）；第二個做背景工作的停止與不阻塞下一句（FR-109-11、13）。
+開放線 v0.11.0，Medium，M（D-188）。可分兩個 PR：第一個做 payload、matcher、結束中不執行（含停止背景工作）與相容（FR-109-03～10、14）；第二個做 hook 執行期間可送出下一句（FR-109-13）。
 
-# 待 PM 核准（ommd 自訂）
-- OQ-1：FR-109-05、06 的 `ommd_source_session`、`ommd_reason` 欄位。建議採用。
-- OQ-2：FR-109-11 執行 hook 最多等 5 秒。CC 不執行，沒有可對標的值；等滿 30 秒會讓 `ommd stop` 太慢。建議採用。
-- OQ-3：FR-109-14 直接改用新格式，不提供開關。建議採用。
+# 已裁決（PM，2026-12-23）
+- OQ-1：核准 `ommd_source_session`、`ommd_reason`。
+- OQ-2：取消。停止 `--bg` 工作不執行 hook，不需要等待上限。
+- OQ-3：核准直接改用新格式，不提供開關。
 
 # 已解決的開放問題
 - 欄位名稱：CC 已公布，見上表。
 - 與 Stop 的順序：被中斷的 turn 不執行 Stop（I1）。
 - `system` 的原因分類：CC 只有 `permission_denied` 與 `other`，細節放 `ommd_reason`。
-- 背景工作的停止歸為 `session`（PM，2026-12-23）。
+- 停止背景工作：不執行 hook，照 CC 實測 I6（PM，2026-12-23）。
 
 # 變更紀錄
+- 2026-12-23：PM 採用（7b6ee35ee）並裁決兩處改照 CC：停止 `--bg` 工作不執行 hook；要求方不明時 `source` 為 `user`。刪除 FR-109-11、AC-109-10，AC-109-11 併入 AC-109-02；編號不重用。
 - 2026-12-23：依 CC 現行文件與 2.1.356 實測修訂（SA，D-188）：payload 對齊、matcher、結束中不執行、`ommd stop` 停止背景工作、舊格式對應；FR-109-03～08 改寫，新增 FR-109-09～14、AC-109-07～15。
 - 2026-12-05：初版（SA-118）。
