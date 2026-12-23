@@ -1,5 +1,4 @@
 # regress-acceptance.sh 略過清單（scripts/py/regress_home_guard.py skip 讀取）：每行「<TaskID> <原因>」，# 起頭與空行忽略。
 # 列在這裡的腳本回歸時記 SKIP、不算失敗。腳本修好（例：HOME 已隔離）後由 qa 在同一個 commit 刪掉該行。
-SA-089 未隔離 HOME，第 42 行 purge --all -y 清掉使用者 ~/.claude.json（handoff/INCIDENT-claude-json-purge-lead.md；修正單 handoff/INCIDENT-purge-home-isolation-qa.md）
 # 長期略過（不是等修好就刪）：SA-305。v0.11.0 起每條線最後一個 rc 部署後、promote 前由 qa 單獨執行，結果寫 docs/acceptance/SA-305.md（lead 2026-12-23，handoff/SA-305-acceptance-scripts-qa.md）。
 SA-305 真實模型測試，正常也要十幾分鐘，超過單支 300 秒上限；由 qa 在正式版前單獨執行（長期略過）

@@ -235,11 +235,12 @@ class Skip(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty:
             self.assertEqual(self.skip(empty, "SA-089").returncode, 1)
 
-    def test_repo_skip_list_has_sa089(self):
+    def test_repo_skip_list_without_sa089(self):
+        """SA-089.sh 已隔離 HOME（2026-12-23），不再略過；清單本身仍讀得到（SA-305 長期略過）。"""
         d = Path(__file__).resolve().parents[2] / "oh-my-moda" / "tests" / "acceptance"
         p = self.skip(str(d), "SA-089")
-        self.assertEqual(p.returncode, 0)
-        self.assertIn("INCIDENT-claude-json-purge", p.stdout)
+        self.assertEqual((p.returncode, p.stdout), (1, ""))
+        self.assertEqual(self.skip(str(d), "SA-305").returncode, 0)
 
     def test_usage_error(self):
         p = subprocess.run([sys.executable, "-I", str(ME), "run"], capture_output=True, text=True, timeout=30, check=False)
