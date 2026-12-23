@@ -1,7 +1,6 @@
 //! managed settings `modelPricing`（REQ-081 FR-081-02）：組織自訂的模型費率。
 //!
-//! 只讀 managed settings 層（`$OMMD_MANAGED_SETTINGS_FILE` 或
-//! `/etc/oh-my-moda/managed-settings.json`）；使用者／專案層的 `modelPricing` 不生效。
+//! 只讀 managed settings 層（位置見 [`crate::managed_path`]）；使用者／專案層的 `modelPricing` 不生效。
 //!
 //! 接受的格式：
 //! - `"modelPricing": 0.5` —— 所有模型套用 list price × 0.5。

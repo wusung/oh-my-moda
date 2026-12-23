@@ -1,24 +1,19 @@
 use super::*;
-use std::env;
-use std::sync::Mutex;
 
 /// AC-066-04：`add-json` JSON 未帶 `type` 時應預設 stdio（命令式伺服器），
 /// 讓 `{"command":"true"}` 這類 stdio 風格定義成功註冊（與 claude mcp add-json 一致）。
 #[test]
 fn add_json_missing_type_defaults_to_stdio() {
     let tmp = tempfile::TempDir::new().expect("建立臨時目錄失敗");
-    let prev = env::current_dir().expect("讀取目前目錄失敗");
     // 與 commands::mcp::tests 共用 TEST_CWD_MUTEX，序列化行程全域 env::current_dir() 的變更。
-    let _guard: std::sync::MutexGuard<'_, ()> = super::super::TEST_CWD_MUTEX.lock().unwrap();
-    let _ = env::set_current_dir(tmp.path());
+    let cwd = super::super::tests::CwdGuard::enter(tmp.path());
     let result = run(
         "piped".to_string(),
         r#"{"command":"true"}"#.to_string(),
         "project".to_string(),
         None,
     );
-    let _ = env::set_current_dir(&prev);
-    drop(_guard);
+    drop(cwd);
     assert!(
         result.is_ok(),
         "缺 type 的 add-json 應預設 stdio 並成功註冊：{result:?}"

@@ -56,7 +56,13 @@ pub enum HistoryEntry {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         thinking: Vec<ThinkingBlock>,
     },
-    ToolResult { tool_call_id: String, content: String },
+    ToolResult {
+        tool_call_id: String,
+        content: String,
+        /// FR-172-23：錯誤標記；舊 transcript 沒有此欄位，視為未標記。
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        is_error: bool,
+    },
     /// 系統代為送出的 user 文字（例：`Skill` 工具載入的內文），不算使用者輸入，也不開新回合。
     Injected { text: String },
 }
@@ -95,9 +101,9 @@ impl HistoryEntry {
                     })
                     .collect(),
             },
-            HistoryEntry::ToolResult { tool_call_id, content } => Generation {
+            HistoryEntry::ToolResult { tool_call_id, content, is_error } => Generation {
                 thinking: Vec::new(), usage: None,
-                text: format!("\u{0}TOOL_CALL_ID:{}\n{}", tool_call_id, content),
+                text: format!("\u{0}{}:{}\n{}", if *is_error { "TOOL_CALL_ERROR" } else { "TOOL_CALL_ID" }, tool_call_id, content),
                 tool_calls: Vec::new(),
             },
         }
@@ -107,12 +113,12 @@ impl HistoryEntry {
 /// Rough token estimate: ~4 chars per token (same order of magnitude as the
 /// rest of the codebase's heuristics). Always at least 1 for non-empty input.
 pub fn estimate_tokens(s: &str) -> u64 {
-    let chars = s.chars().count() as u64;
-    if chars == 0 {
-        0
-    } else {
-        chars.div_ceil(4)
-    }
+    tokens_for_chars(s.chars().count() as u64)
+}
+
+/// `estimate_tokens` 的換算式，供逐行累計字元數的呼叫端使用（SA-313）。
+pub fn tokens_for_chars(chars: u64) -> u64 {
+    chars.div_ceil(4)
 }
 
 /// D-089：thinking 本體的 token 估算（簽章不計）。
@@ -137,6 +143,7 @@ pub fn entry_tokens(e: &HistoryEntry) -> u64 {
         HistoryEntry::ToolResult {
             tool_call_id,
             content,
+            ..
         } => estimate_tokens(tool_call_id) + estimate_tokens(content) + 6,
     }
 }

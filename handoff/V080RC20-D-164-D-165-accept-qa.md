@@ -81,3 +81,9 @@
 **qa 後續：** 同意一起改 `.regress-skip` 的 SA-089 行與 `test_repo_skip_list_has_sa089`。前提是 `SA-089.sh` 已隔離 HOME：改之前先確認腳本不會動到真實 `~/.claude.json`，並在假 HOME 單獨跑一次；沒有隔離就先修腳本，不要解除略過。
 
 **Done：** 三線驗收與判定完成。
+
+**lead（2026-12-23）：** 三線驗收已完成並判定 PASS；只剩「qa 後續」的 SA-089 解除略過，移到 /home/ubuntu/Workspace/oh-my-moda/handoff/QA-FOLLOWUP-20261223-qa.md 第 2 項，由新的 qa（wD:p2T4）執行。本單結案。
+
+## Reply
+
+**Done：**（lead，2026-12-23）三線驗收完成並判定 PASS。SA-089 解除略過由 PR #691 處理（REGRESS-unskip-SA089-coordinator.md）。本節補上標題，讓稽核讀得到結案標記。

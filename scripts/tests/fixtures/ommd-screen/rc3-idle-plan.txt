@@ -1,0 +1,40 @@
+0.10.0-rc.3
+Type /help for available commands.
+warning: scratchpad: cannot create "/dev/null/ommd-1000": Not a directory (os error 20); scratchpad disabled for this se
+ssion
+╭────────────────────────────────────────────────────────────╮
+│ Welcome to oh my jet!                                      │
+│                                                            │
+│ Current directory: ~/work                                  │
+│ Model: moda                                                │
+╰────────────────────────────────────────────────────────────╯
+Suggestions:
+  1. /help
+  2. /exit
+  3. /clear
+  4. /config
+  5. What is the status of my task?
+  6. Show me the recent changes
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[D-119-swe-ommd] ❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work  moda  ctx 0%
+⏸ plan mode on · (shift+tab to cycle) esc to interrupt 0 agents

@@ -4,6 +4,7 @@
 //! 每次執行注入。逾時（預設 5 秒）或被新事件取消時，整個 process group
 //! 一併終止；stdout 超過上限的部分丟棄；stderr 不顯示，只寫 debug log。
 
+use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
@@ -47,6 +48,7 @@ pub fn run_command(
     cancel: &mut dyn FnMut() -> bool,
 ) -> ExecOutcome {
     let mut cmd = Command::new("sh");
+    remove_inherited_credentials(&mut cmd);
     cmd.arg("-c")
         .arg(command)
         .env("COLUMNS", size.0.to_string())

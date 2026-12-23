@@ -31,3 +31,5 @@ acceptEdits 原本可經符號連結，免核准寫入或刪除工作目錄外�
 **不含：** 另發現兩個不經符號連結的 acceptEdits 繞過，已寫在交接單 Reply，待另開單。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #622 f489aeeb8c1d2e9bd871152af3d8889e9db41873（pr_merge.py）

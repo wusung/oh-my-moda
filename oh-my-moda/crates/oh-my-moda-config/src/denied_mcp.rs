@@ -24,7 +24,7 @@
 
 use anyhow::{bail, Result};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 mod policy_env;
 mod url_match;
@@ -70,6 +70,8 @@ impl std::fmt::Display for DenyReason {
 pub struct DeniedMcpServers {
     rules: Vec<DenyReason>,
     env: PolicyEnv,
+    /// 損毀的設定檔（絕對路徑）；其禁止規則未知。
+    broken: Vec<PathBuf>,
 }
 
 /// 一個已讀入的設定檔。
@@ -148,26 +150,20 @@ impl DeniedMcpServers {
                 rules.push(DenyReason { layer: source.layer.clone(), rule });
             }
         }
-        Ok(Self { rules, env })
+        Ok(Self { rules, env, broken: Vec::new() })
     }
 
     /// 讀取 managed 與使用者／專案設定層（與 `HooksGate::load` 同一組候選路徑）。
-    /// 設定檔不存在或無法解析時略過該層；`deniedMcpServers` 形狀錯誤時回錯誤。
+    /// 設定檔不存在時略過該層；損毀時記入 [`Self::broken_files`]，呼叫端不得啟動或連線任何
+    /// server（FR-115-13）。`deniedMcpServers` 形狀錯誤時回錯誤。
     pub fn load() -> Result<Self> {
-        let mut paths = crate::settings::candidate_settings_paths();
-        if let Some(managed) = crate::settings::resolve_managed_settings() {
-            paths.push(managed);
-        }
-        let layers: Vec<SettingsLayer> = paths
-            .into_iter()
-            .filter_map(|(layer, path)| {
-                let value = read_value(&path)?;
-                // 專案層候選路徑是相對路徑；錯誤訊息要顯示完整路徑
-                let path = std::path::absolute(&path).unwrap_or(path);
-                Some(SettingsLayer { layer, path, value })
-            })
-            .collect();
-        Self::from_layers(&layers)
+        let files = crate::settings::broken_files::read_policy_files();
+        Ok(Self { broken: files.broken, ..Self::from_layers(&files.layers)? })
+    }
+
+    /// 損毀的設定檔（絕對路徑）；非空時禁止規則不完整。
+    pub fn broken_files(&self) -> &[PathBuf] {
+        &self.broken
     }
 
     pub fn is_empty(&self) -> bool {
@@ -242,12 +238,6 @@ impl DeniedMcpServers {
 
 fn debug_enabled() -> bool {
     crate::env::lookup_env("OMMD_DEBUG").is_some_and(|v| !v.is_empty())
-}
-
-/// 讀取 JSON／YAML 設定檔；不存在或無法解析時回 None。
-fn read_value(path: &Path) -> Option<Value> {
-    let content = std::fs::read_to_string(path).ok()?;
-    serde_yaml::from_str::<Value>(&content).ok()
 }
 
 #[cfg(test)]

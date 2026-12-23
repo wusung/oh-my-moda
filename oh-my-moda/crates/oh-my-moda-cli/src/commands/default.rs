@@ -6,6 +6,7 @@ use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
 use serde_json::Value;
 
+mod print_code_review;
 mod print_debug;
 mod print_output_style;
 mod print_permissions;
@@ -32,7 +33,7 @@ struct PrintStats {
 }
 
 pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
-    resume_without_prompt(&mut args, resolved_session); // D-008: 無 prompt 的非互動續接
+    resume_without_prompt(&mut args, resolved_session); endpoint_trust::check_session_start(&args); // D-113； D-008: 無 prompt 的非互動續接
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence); // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
     note_worker_conversation(active_session); // REQ-104: attach resumes this conversation
     // REQ-037: process --file specs before any other work
@@ -130,7 +131,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
-        let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
+        let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare); if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
         print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
@@ -205,6 +206,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 },
             })
         };
+        let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, schema: schema.as_ref(), make_result: &make_result };
+        print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, prompt_text, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
@@ -221,9 +224,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                         };
                         println!("{}", make_result(true, subtype, &msg));
                     }
-                    _ => {
-                        eprintln!("ommd: {}", msg);
-                    }
+                    _ => eprintln!("ommd: {}", msg),
                 }
                 let _ = io::stdout().flush();
                 std::process::exit(1);
@@ -337,8 +338,8 @@ fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> St
     String::new()
 }
 
-/// 非互動 `-p` 下的 `/usage` / `/cost` / `/usage-credits` 在本機攔截，
-/// 不發任何網路請求，與互動斜線指令行為一致（AC-081-05）。
+/// 非互動 `-p` 下的 `/usage`／`/cost`／`/stats`／`/usage-credits` 在本機攔截，
+/// 不送模型請求，輸出與互動斜線指令相同（AC-081-05）。
 /// 命中則執行並回傳 `true`，否則回傳 `false`。
 async fn intercept_print_usage(
     prompt_text: &str,
@@ -348,21 +349,15 @@ async fn intercept_print_usage(
     if output_format != "text" {
         return false;
     }
-    match prompt_text.trim() {
-        "/usage" | "/cost" => {
-            commands::usage::run(
-                commands::usage::UsageArgs { detail: false, window: None },
-                active_session.map(|u| u.to_string()),
-            )
-            .await;
-            true
-        }
-        "/usage-credits" => {
-            commands::usage::run_usage_credits(true);
-            true
-        }
-        _ => false,
+    let input = prompt_text.trim();
+    if input == "/usage-credits" {
+        commands::usage::run_usage_credits(true);
+        return true;
     }
+    let Some(window) = commands::usage::parse_slash(input) else { return false };
+    let args = commands::usage::UsageArgs { detail: true, window: Some(window) };
+    commands::usage::run(args, active_session.map(|u| u.to_string())).await;
+    true
 }
 
 /// REQ-037: process `--file` specs before any other work.

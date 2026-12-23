@@ -10,6 +10,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" D-020 <<'PY'
 import fcntl, pty, select, shutil, struct, sys, termios
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 IUTF8 = 0o40000
 class Pty:
     """有控制終端的 PTY；啟動前先關閉 IUTF8。"""
@@ -35,7 +36,10 @@ class Pty:
             self.pump(0.1)
             if f(): return True
         return False
-    def ready(self): return self.until(lambda: re.search(r"^[>❯] ", self.text(), re.M), 25)
+    def ready(self):
+        """輸入提示在畫面某列的行首。SA-210 的版面用游標定位（CSI 列;1H）畫輸入列，先換成換行再找；只影響這裡，text() 不變。"""
+        line = lambda: re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", re.sub(r"\x1b\[\d+;1H", "\n", self.buf.decode("utf-8", "replace"))).replace("\r", "")
+        return self.until(lambda: re.search(r"^[>❯] ", line(), re.M), 25)
     def send(self, b): os.write(self.m, b)
     def said(self, mark):
         """送出一行正常文字，回傳 stub 收到的該則輸入；沒收到為 None。"""
@@ -49,15 +53,16 @@ class Pty:
         if rc is None: self.p.kill()
         put(self.c.d + "/pty.txt", self.text()); return rc
 WARN = "not valid UTF-8"
-def bad_line(i, tag, data, off):
+def bad_line(i, tag, data, off, warn=True):
+    """warn=False：有沒有警告都可以。#1b 依 PM 裁決（2026-12-23，d2a67b9df）：v0.9.0 以前該行含壞位元組會警告；v0.10.0 起輸入列刪掉整個字，該行是空的。"""
     x = Pty(tag)
     if not x.ready(): return check(i, False, "沒有出現輸入提示：" + x.text()[-300:])
     if off: x.flag(False)
     pre = x.iutf8(); n = len(x.buf); r0 = len(x.c.reqs); x.send(data); x.pump(2)
     got = x.text(n); alive = x.p.poll() is None; sent = len(x.c.reqs) - r0
     after = x.said("QA-AFTER-" + tag) if alive else None; rc = x.quit()
-    check(i, alive and WARN in got and "Error reading input" not in got and sent == 0 and after == "QA-AFTER-" + tag and rc == 0,
-          "輸入 %s（當下 IUTF8=%s）→ 工作階段存活=%s、該行送出請求 %d 則、之後輸入 stub 收到=%r、/exit rc=%s；輸出：%s" % (data.hex(), pre, alive, sent, after, rc, one(got, 260)))
+    check(i, alive and (WARN in got or not warn) and "Error reading input" not in got and sent == 0 and after == "QA-AFTER-" + tag and rc == 0,
+          "輸入 %s（當下 IUTF8=%s）→ 工作階段存活=%s、有警告=%s（%s）、該行送出請求 %d 則、之後輸入 stub 收到=%r、/exit rc=%s；輸出：%s" % (data.hex(), pre, alive, WARN in got, "必須有" if warn else "不計分", sent, after, rc, one(got, 260)))
 def flags():
     x = Pty("flag"); ok = x.ready(); now = x.iutf8()
     check("2a", ok and not x.before and now, "啟動前 IUTF8=%s，出現提示後 IUTF8=%s" % (x.before, now))
@@ -86,7 +91,7 @@ def nontty():
         f(i, ok, "非 TTY %s、stdin=%s → rc=%s、送出請求 %d 則；stderr：%s" % (" ".join(repr(x)[2:-1] for x in args), data.hex() or "空", rc, len(c.reqs), one(err, 220)))
     c, rc, out, err = go("ok", [b"-p"], "QA 中文\n".encode())
     check("3d", rc == 0 and len(c.reqs) == 1 and "QA 中文" in c.reqs[0]["last"], "對照：同一路徑輸入合法 UTF-8 → rc=%s、stub 收到=%r" % (rc, c.reqs[0]["last"][-40:] if c.reqs else None))
-par([lambda: bad_line("1a", "raw", b"\xe4\xb8\n", False), lambda: bad_line("1b", "bs", "中\x7f\n".encode(), True), flags, nontty], 4)
+par([lambda: bad_line("1a", "raw", b"\xe4\xb8\n", False), lambda: bad_line("1b", "bs", "中\x7f\n".encode(), True, warn=False), flags, nontty], 4)
 inject()
 finish()
 PY

@@ -95,6 +95,9 @@ pub fn bash_deny_reason(
     cwd: &Path,
     home: Option<&Path>,
 ) -> Option<String> {
+    if !settings.enabled {
+        return None; // FR-073-08：未啟用時等同沒有 sandbox，failIfUnavailable 也不適用
+    }
     if !settings.os_sandbox_available {
         if settings.fail_if_unavailable {
             return Some(format!(
