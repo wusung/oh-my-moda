@@ -6,11 +6,14 @@
 //! （`rustls-native-certs`，含 `SSL_CERT_FILE`／`SSL_CERT_DIR`），並套用
 //! [`verifier`] 的 CA 憑證政策。新增 HTTP client 時一律用 [`client_builder`]／[`client`]，
 //! 不直接呼叫 `reqwest::Client::builder()`／`Client::new()`。
+//! 帶模型金鑰的請求改用 [`model_client_builder`]／[`model_client`]（D-115：不跟隨跨主機重新導向）。
 
 mod policy;
+mod redirect;
 mod verifier;
 
 pub use policy::{CertPolicyError, CertRole, Violation};
+pub use redirect::{RedirectRefused, model_client, model_client_builder, redirect_refused};
 
 use std::sync::{Arc, OnceLock};
 
@@ -19,11 +22,19 @@ use rustls::pki_types::CertificateDer;
 
 /// 套用 CA 憑證政策、信任系統憑證庫的 `reqwest::ClientBuilder`。
 pub fn client_builder() -> reqwest::ClientBuilder {
-    static SYSTEM: OnceLock<ClientConfig> = OnceLock::new();
-    let config = SYSTEM
-        .get_or_init(|| config_with_roots(system_roots()))
-        .clone();
-    reqwest::Client::builder().use_preconfigured_tls(config)
+    reqwest::Client::builder().use_preconfigured_tls(client_config().as_ref().clone())
+}
+
+/// 同一份 TLS 設定，給不經 `reqwest` 自行建立連線的 HTTP client（HTTP hook，SA-341）。
+pub fn client_config() -> Arc<ClientConfig> {
+    static SYSTEM: OnceLock<Arc<ClientConfig>> = OnceLock::new();
+    SYSTEM.get_or_init(|| Arc::new(config_with_roots(system_roots()))).clone()
+}
+
+/// 以指定 root 取代系統憑證庫的 [`client_config`]（測試與內部用）。
+#[doc(hidden)]
+pub fn client_config_with_roots(roots: Vec<CertificateDer<'static>>) -> Arc<ClientConfig> {
+    Arc::new(config_with_roots(roots))
 }
 
 /// `client_builder().build()`；取代 `reqwest::Client::new()`。

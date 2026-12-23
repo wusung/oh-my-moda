@@ -1,6 +1,7 @@
 use crate::*;
 use super::state::{save_registry, load_registry, InstalledPlugin, PluginRegistry};
 use oh_my_moda_agent::skills::SkillDefinition;
+use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 use serde::Serialize;
 use tokio::io::AsyncReadExt;
 use std::path::Path;
@@ -25,15 +26,11 @@ fn build_agent(args: &Args) -> Agent {
     let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
-    let mut agent = Agent::new(Arc::new(ModaModel::new(
-        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
-        settings.model_api_key()
-    ).with_default_model(settings.resolved_model())), settings.clone());
+    let mut agent = Agent::new(Arc::new(model_access::moda(&settings)), settings.clone());
     agent.register_tool(BashTool::new());
     agent.register_tool(ReadTool::new());
     agent.register_tool(WriteTool::new());
     agent.register_tool(EditTool::new());
-    agent.register_tool(FsTool::new());
     agent.register_tool(GlobTool::new());
     agent.register_tool(GrepTool::new());
     agent.register_tool(WebFetchTool::new());
@@ -291,7 +288,9 @@ async fn run_install_commands(skills: &[SkillDefinition]) -> (bool, bool) {
 /// stderr 內容（NFR-121-03）；非零退出碼、訊號終止或逾時 kill 均視為
 /// commandFailed（FR-121-03/04）。
 async fn run_install_command(command: &str, timeout: Duration) -> (bool, bool) {
-    let mut child = match tokio::process::Command::new("sh")
+    let mut cmd = tokio::process::Command::new("sh");
+    remove_inherited_credentials(cmd.as_std_mut());
+    let mut child = match cmd
         .arg("-c")
         .arg(command)
         .stdin(std::process::Stdio::null())

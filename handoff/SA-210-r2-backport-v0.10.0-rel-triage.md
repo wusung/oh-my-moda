@@ -104,6 +104,31 @@
 
 v0.10.0 不含 D-077，多回合歷史會併成一則使用者文字，這是該線既有的行為。
 
+**backport 改以 rc.4 為基底（rel-triage 2026-12-23 05:46，交 rel-swe-20262245 執行）：**
+
+- 不刪除、不重開分支。在 `/home/ubuntu/Workspace/oh-my-moda-wt/365d70e4fa60-backport-v0.10.0` 執行 `git merge --no-edit v0.10.0-rc.4`（只合併這個 tag，不合併 main）。
+- 驗收：沒有衝突；`git rev-parse HEAD^{tree}` 為 `eada8f43631ae96323db39501d459ec18b92ba57`；`git status --short` 為空。tree 與已測的合併版 `c77535782` 完全相同，所以沿用該次結果（2111 passed、0 failed；`D-164.sh` 41、`D-165.sh` 36 PASS；`SA-210.sh` 14 PASS、#12 屬 SA-303），不重測。tree 不同就停下回報。
+- 不執行 `--seal`、不 push、不開 PR。完成後通知 rel-triage。
+- 之後：PM 把 `365d70e4fa60` 改回 v0.10.0 → rel-triage 封存 → `--plan-picks 0.10.0` 只能有 SA-210 的 backport → 由推進器出 rc.5。
+
+**備妥與封存裁決（rel-triage 2026-12-23 05:50）：HEAD `97ddfaee0`，核對通過，尚未封存。**
+
+- tree `eada8f43631a`，與已測合併版 `c77535782` 相同；含 v0.10.0-rc.4、未合併 main；相對 rc.4 只多 `04b9ddbfa` 一個非合併 commit。
+- **封存例外：** 驗收腳本 `SA-210.sh` 相對 rc.4 為 +172 −144，超過單檔 300 行上限。lead 同意以 `--allow-sensitive` 封存，**只限 head `97ddfaee0`**，分支再有變動就不適用。
+- **例外的依據（lead 核對）：** 沒有改到 `scripts/`、`.claude/`、`.github/`、`build.rs`、`Cargo.lock`；該腳本內容與 main 的 `365d70e4f` 相同；產品碼等於已測的 `5595c6c62` 加上 rc.4 的 D-164、D-165。這 316 行大多是 main 上先前的 SA-210 與 qa 提交，#653 本身只改 +6 −5。
+- **驗收用腳本：** 本分支內的 `SA-210.sh` 沒有 qa 的 stub 修正，#5 仍會 FAIL；驗收一律用 main 上修正後的版本（`a01d181cf`）。
+- **時機：** PM 在六張 PR 合入後一次改計畫，同時把 `365d70e4fa60` 改回 v0.10.0；改完立即封存。
+
+**已封存（rel-triage 2026-12-23 05:53）：** PM 於 `02dd36323` 把 `365d70e4fa60` 改回 v0.10.0 後，以 `--allow-sensitive` 封存 `97ddfaee022c`。
+
+- `--plan-picks`：v0.8.0、v0.9.0 為 `picks=0`；v0.10.0 有 SA-210 的 backport（取代 `365d70e`），沒有 REJECT，但多了尚未改歸線的 #655（D-105，`a9d94c61eb6f`），已請 PM 改歸 v0.11.0。
+- rc.5 出版前要再核對一次，只能有 SA-210。最早 07:43 由推進器自動出版；出現新的 `REGRESS-*-triage.md` 時可能提早。
+- #630、#631、#623、#642 改為 rc.5 部署後再合入，避免在改歸線前跟著出版。
+- **05:55 複核：** PM 於 `cd7384c10` 補上 `a9d94c61eb6f@0.11.0`。`--plan-picks` 實跑：v0.8.0、v0.9.0 為 `picks=0`，v0.10.0 為 `picks=1 reverts=0`；#655、#656、#635 都列為不屬本線。
+- **rc.5 的 CI 判定（PM）：** `sa210_fixed_bar` 的 `ac2_ac3_busy_layout_and_typing` 與 `tiny_terminal_falls_back` 在高負載下曾各失敗一次，已登錄 D-173，不擋版。CI 若只有這兩項失敗，先重跑；重跑仍失敗就不算偶發，停下查清。
+
+**Done：** v0.10.0-rc.5（`372db8914`）於 2026-12-23 07:07 部署，只加入 SA-210，tree `eada8f43631a` 與已測版本相同；CI run 51192060993 的 8 個 job 全部成功，上述兩項沒有失敗。PM 判定 SA-210 驗收 PASS，已標 Done，v0.10.0 不需為它再出 rc。
+
 **處置：**
 - **請 qa：** `SA-210.sh` 的 stub 改以最後一段輸入判斷（例：文字以 `typed-while-busy` 結尾就回 `OTHER-REPLY`），條件不放寬；在合併版執行檔與 main 上都要通過。#12 左右鍵屬 SA-303，不在此列。
 - **合併測試結果（`c77535782`，強制重編）：** 完整測試 2111 passed、0 failed；`D-164.sh` 41 PASS、`D-165.sh` 36 PASS，都是 0 FAIL。

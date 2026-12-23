@@ -1,0 +1,62 @@
+//! 工具輸出過長時的共用處理（SA-314；REQ-294）：[`store`] 存檔、[`excerpt`] 摘錄。
+//!
+//! 不含個別工具的規則：上限與成功、失敗的判定由各工具自己決定。
+//! [`Agent::run`](crate::Agent::run) 以 [`scope`] 帶入本次執行的設定與存檔位置，工具以 [`current`] 取得；
+//! 不經 agent 直接呼叫的工具沒有這個環境，輸出不截斷。
+
+pub mod cleanup;
+pub mod excerpt;
+pub mod store;
+
+use oh_my_moda_config::permission_rules::RuleDecision;
+use oh_my_moda_config::settings::Settings;
+use serde_json::Value;
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use store::ToolResults;
+
+/// 一次 agent 執行的設定與存檔位置。
+#[derive(Clone)]
+pub struct OutputContext {
+    pub settings: Arc<Settings>,
+    pub results: Arc<ToolResults>,
+}
+
+tokio::task_local! {
+    static CONTEXT: OutputContext;
+}
+
+/// 在 `context` 生效的範圍內執行 `run`；子代理以自己的環境覆蓋。
+pub async fn scope<F: Future>(context: OutputContext, run: F) -> F::Output {
+    CONTEXT.scope(context, run).await
+}
+
+pub fn current() -> Option<OutputContext> {
+    CONTEXT.try_with(Clone::clone).ok()
+}
+
+/// 可免核准讀取存檔的工具（FR-294-07）。
+fn can_read_results(tool_name: &str) -> bool {
+    matches!(tool_name, "read" | "grep")
+}
+
+/// `tool_name` 可讀取的存檔目錄（已解析），供工作目錄圍欄使用。
+pub fn readable_root(tool_name: &str, cwd: &Path) -> Option<PathBuf> {
+    current().filter(|_| can_read_results(tool_name))?.results.resolved_dir(cwd)
+}
+
+/// 讀取本工作階段的存檔不需核准。deny 與 ask 規則優先；設定無法解析時不豁免，因為可能漏掉 deny。
+///
+/// 只認解析後仍在自己目錄內的一般檔案：搜尋整個目錄會跟著其中的連結讀到外面。
+pub fn exempts_permission(rule: &RuleDecision, tool_name: &str, args: &Value, cwd: &Path) -> bool {
+    if matches!(rule, RuleDecision::Deny(_) | RuleDecision::Ask(_)) || !can_read_results(tool_name) {
+        return false;
+    }
+    let Some(context) = current().filter(|c| !c.settings.permissions_fail_closed) else { return false };
+    let path = args.get("path").and_then(Value::as_str).filter(|p| !p.is_empty());
+    path.is_some_and(|p| context.results.contains_file(Path::new(p), cwd))
+}
+
+#[cfg(test)]
+mod tests;

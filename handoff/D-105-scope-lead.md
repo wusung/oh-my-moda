@@ -23,3 +23,9 @@
 **PR 說明必須寫：** 「行為變更」一節，包含最多多等 30 秒，以及兩種新的失敗訊息。
 **合入時：** lead 立即通知 PM 改歸線，否則會被自動挑入 v0.10.0。
 **檔案重疊：** `classifier.rs` 也由 D-149（PR #639）與 D-113（PR #644）修改，開 PR 前先 `git merge main`。
+
+## Reply
+
+**lead（2026-12-23）：** 依本裁決派出 /home/ubuntu/Workspace/oh-my-moda/handoff/D-105-swe-20262260.md ；PR #655 已於 05:49 合入 main（a9d94c61e），已通知 PM 改歸 v0.11.0（cd7384c10）。真實模型量測由 qa 在 v0.11.0 候選版部署後執行，backlog D-105 列維持 In Progress。
+
+**Done：** 範圍裁決已執行完畢，後續以 backlog D-105 列為準。

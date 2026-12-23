@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, TodoWrite};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
@@ -62,6 +62,8 @@ pub struct Agent {
     pub event_model: Option<String>,
     /// SA-012: session id reported in emitted events; defaults to the loop's internal id.
     pub event_session_id: Option<String>,
+    /// D-124：目前會話 id（`bind_session` 設定），hook payload 與分類器用；未綁定時每次 `run` 隨機產生。
+    pub(crate) session_id: Option<Uuid>,
     /// REQ-200: render tool calls, tool results, and intermediate model text
     /// to the terminal (interactive sessions only). Defaults to `false`; the
     /// CLI enables it in the interactive loop. `--print`/`--output-format`
@@ -74,6 +76,8 @@ pub struct Agent {
     /// REQ-197-06：session scratchpad 絕對路徑（啟用時），供 hooks 與
     /// 子程序 env 注入使用。
     pub scratchpad_dir: Option<PathBuf>,
+    /// REQ-197-08：啟動時建立失敗，本 session 停用 scratchpad，之後不再嘗試。
+    scratchpad_disabled: bool,
     /// REQ-071: forward subagent text/thinking blocks as assistant/user
     /// messages with `parent_tool_use_id` in stream-json output.
     pub forward_subagent_text: bool,
@@ -86,6 +90,8 @@ pub struct Agent {
     /// SA-053：目前傳送的目標會話。
     pub teleport_current: Option<Uuid>,
     pub goal: Option<crate::goal::GoalState>,
+    /// SA-314：過長工具輸出的存檔位置；`bind_session` 前為私有暫存目錄。
+    pub(crate) tool_results: Arc<crate::tool::output_limit::store::ToolResults>,
 }
 
 /// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供
@@ -95,7 +101,7 @@ fn is_non_interactive() -> bool {
 }
 
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
-fn get_ommd_default_tools(
+pub(crate) fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
     plan_mode: PlanModeState,
@@ -117,11 +123,11 @@ fn get_ommd_default_tools(
     tools.push(Arc::new(ReadTool::new()));
     tools.push(Arc::new(WriteTool::new()));
     tools.push(Arc::new(EditTool::new()));
-    tools.push(Arc::new(FsTool::new()));
     tools.push(Arc::new(GlobTool::new()));
     tools.push(Arc::new(GrepTool::new()));
     tools.push(Arc::new(WebFetchTool::new()));
     tools.push(Arc::new(TodoWrite::new()));
+    tools.push(Arc::new(SkillTool::new()));
     // Worktree tools (REQ-189)
     tools.push(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))));
     tools.push(Arc::new(ExitWorktreeTool::new()));
@@ -154,7 +160,6 @@ fn get_tools_by_names(
             "edit" => Some(Arc::new(EditTool::new())),
             "enterworktree" => Some(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings)))),
             "exitreeworktree" => Some(Arc::new(ExitWorktreeTool::new())),
-            "fs" => Some(Arc::new(FsTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),
             "grep" => Some(Arc::new(GrepTool::new())),
             "webfetch" => Some(Arc::new(WebFetchTool::new())),
@@ -168,6 +173,7 @@ fn get_tools_by_names(
             "list_subagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
             "terminate_subagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
             "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
+            "skill" => Some(Arc::new(SkillTool::new())),
             "todowrite" => Some(Arc::new(TodoWrite::new())),
             _ => None,
         };
@@ -203,7 +209,7 @@ impl Agent {
     /// REQ-197-01：在 session 啟動時建立 scratchpad 目錄（session-id 與
     /// `~/.moda/sessions/<id>` 一致），並將 `OMMD_SCRATCHPAD_DIR` 注入本行程
     /// 環境。僅於每個 session 啟動呼叫一次；`Agent::run` 之後會直接沿用
-    /// `self.scratchpad_dir`，不再重複建立。
+    /// `self.scratchpad_dir`，不再重複建立；失敗則本 session 停用（REQ-197-08）。
     pub fn init_scratchpad(&mut self, session_id: &Uuid) {
         let scratchpad = Scratchpad::new(&session_id.to_string());
         if scratchpad.enabled {
@@ -215,6 +221,10 @@ impl Agent {
             if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
                 eprintln!("ommd: scratchpad: {} (session {})", dir.display(), session_id);
             }
+        } else {
+            self.scratchpad_disabled = true;
+            // 由另一個 ommd 的 Bash 工具啟動時，不沿用外層 session 的路徑。
+            unsafe { env::remove_var("OMMD_SCRATCHPAD_DIR"); }
         }
     }
 
@@ -228,6 +238,8 @@ impl Agent {
                 enabled: true,
                 session_id: String::new(),
             }
+        } else if self.scratchpad_disabled {
+            Scratchpad::default()
         } else {
             Scratchpad::new(session_id)
         }
@@ -260,14 +272,17 @@ impl Agent {
             event_include_partial_messages: false,
             event_model: None,
             event_session_id: None,
+            session_id: None,
             render_tool_events: false,
             bare: false,
             scratchpad_dir: None,
+            scratchpad_disabled: false,
             forward_subagent_text: false,
             teleport_mode: false,
             teleport_origin: None,
             teleport_current: None,
             goal: None,
+            tool_results: Arc::new(crate::tool::output_limit::store::ToolResults::private()),
         };
         // REQ-075 FR-075-05 / AC-075-02：從 settings.outputStyle 種子目前選中風格，
         // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
@@ -289,7 +304,6 @@ impl Agent {
                             "read".to_string(),
                             "write".to_string(),
                             "edit".to_string(),
-                            "fs".to_string(),
                             "glob".to_string(),
                             "grep".to_string(),
                             "webfetch".to_string(),
@@ -300,13 +314,14 @@ impl Agent {
                             "list_subagents".to_string(),
                             "terminate_subagent".to_string(),
                             "sendmessage".to_string(),
+                            "skill".to_string(),
                         ],
                         shared_manager.clone(),
                         agent.settings.clone(),
                     )
                 } else {
                     // Specific tool names requested
-                    get_tools_by_names(tools, shared_manager.clone(), agent.settings.clone())
+                    get_tools_by_names(&oh_my_moda_config::removed_tools::replace_fs(tools), shared_manager.clone(), agent.settings.clone())
                 }
             }
             None => {
@@ -410,7 +425,7 @@ impl Agent {
 
             // Execute the prompt to get the subagent's output
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
-            eprintln!("Agent output: {}", agent_output);
+            eprintln!("Agent output: {}", crate::terminal_text::for_stderr(&agent_output));
 
             // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
@@ -458,7 +473,7 @@ impl Agent {
     ) -> Result<(), Error> {
         match forward_target {
             ForwardTarget::Stdout => {
-                println!("{}", agent_output);
+                println!("{}", crate::terminal_text::for_stdout(agent_output));
                 Ok(())
             }
             ForwardTarget::File(path) => {
@@ -486,8 +501,11 @@ impl Agent {
         let settings = self.settings.as_ref().clone();
         let model = self.model.clone();
         let mut exec_agent = Agent::new(model, Arc::new(settings));
+        exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
+        exec_agent.inherit_skills(self.tools.contains_key("Skill").then(|| self.loaded_plugins.clone()));
+        crate::subagent::tool_filter::apply(&mut exec_agent);
         exec_agent
     }
 
@@ -514,7 +532,7 @@ impl Agent {
     /// REQ-075: 組裝每個 session 的系統提示片段（不含使用者輸入）。
     /// 包含核心提示、工具使用政策、代理類型區塊、AGENTS.md、環境內容、
     /// scratchpad 說明段與選中的輸出風格。
-    fn system_prompt_parts(&self, scratchpad: &Scratchpad) -> Option<String> {
+    fn system_prompt_parts(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> Option<String> {
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
         let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
             // REQ-239：子代理身份執行時才附加 SUBAGENT_SUFFIX，主代理不加。
@@ -547,6 +565,7 @@ impl Agent {
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
         }
+        system_parts.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
         let env_block = crate::environment_injection::render(
             &crate::environment_injection::capture_environment(),
         );
@@ -583,7 +602,7 @@ impl Agent {
         // 若 session 啟動時已由呼叫方建立（self.scratchpad_dir 已設，session-id 與
         // ~/.moda/sessions/<id> 一致），直接沿用；否則（直接呼叫 Agent::run 的情境）
         // 以隨機 session-id 臨時建立，保持既有行為。
-        let session_id = Uuid::new_v4().to_string();
+        let session_id = self.session_id.unwrap_or_else(Uuid::new_v4).to_string();
         let scratchpad = self.scratchpad_for_run(&session_id);
         if scratchpad.enabled {
             // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR（供 BashTool 子行程讀取）。
@@ -592,13 +611,10 @@ impl Agent {
                 eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
             }
         }
-        let system_prompt = self.system_prompt_parts(&scratchpad);
-        let mut loop_ = AgenticLoop::with_system_prompt(
-            self.model_shared_with_subagents(),
-            self.tools.clone(),
-            self.settings.clone(),
-            system_prompt
-        );
+        let tools = self.tools_for_run();
+        let system_prompt = self.system_prompt_parts(&scratchpad, self.skill_listing(&tools).await);
+        let model = self.model_shared_with_subagents();
+        let mut loop_ = AgenticLoop::with_system_prompt(model, tools, self.settings.clone(), system_prompt);
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
         loop_.plan_mode = self.plan_mode.clone(); loop_.mcp = self.mcp.clone();
@@ -665,7 +681,7 @@ impl Agent {
                 loop_.set_session_id(session_id.clone());
             }
         }
-        let result = loop_.run(prompt.clone(), arguments).await;
+        let result = self.with_output_context(loop_.run(prompt.clone(), arguments)).await;
         // SA-046: auto-capture key decisions from this run into the project memory.
         // Failures here must never fail the run itself.
         {
@@ -727,8 +743,9 @@ impl Agent {
                 let mut temp_agent = Agent::new(agent_model, agent_settings);
                 temp_agent.subagent_manager = agent_subagent_manager;
                 temp_agent.loaded_plugins = agent_loaded_plugins;
-                temp_agent.history_recorder = self.history_recorder.clone();
+                temp_agent.history_recorder = self.history_recorder.clone(); temp_agent.tool_results = self.tool_results.clone();
                 temp_agent.plan_mode = self.plan_mode.clone(); // FR-203-05：/plan 切換須寫回本 session 的模式
+                temp_agent.mcp = self.mcp.clone(); // REQ-299：/mcp 列出缺少的環境變數
 
                 // Now call the skill manager's handle_slash_command with our temporary agent
                 skill_manager.handle_slash_command(input, &mut temp_agent).await

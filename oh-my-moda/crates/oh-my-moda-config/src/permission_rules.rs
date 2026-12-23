@@ -75,7 +75,7 @@ pub struct PermissionInspection {
 }
 
 /// 已知工具名稱（小寫比較；D-007 對齊 Claude Code 工具集）。
-/// 保留 ommd 內建工具（fs、memory 等）；另接受 `mcp__<server>__<tool>`
+/// 保留 ommd 內建工具（memory 等）；另接受 `mcp__<server>__<tool>`
 /// 形式的 MCP 工具規則；tool-name 位置支援 `*`
 /// （如 `mcp__server__*`、`mcp__*__tool`），見 FR-153-25 / OQ-9；比對語意見 [`mcp`]。
 pub const KNOWN_TOOLS: &[&str] = &[
@@ -84,7 +84,7 @@ pub const KNOWN_TOOLS: &[&str] = &[
     "read",
     "write",
     "edit",
-    "fs",
+    "fs", // 已移除的工具（D-182）；舊規則仍可寫，不警告也不換算成其他工具
     "glob",
     "grep",
     "webfetch",
@@ -321,13 +321,11 @@ pub fn check_rule(rule: &str) -> Result<(), String> {
     }
 }
 
-/// 驗證規則在所屬清單中是否會生效；allow 另有 MCP 規則的限制（FR-287-09）。
+/// 驗證規則在所屬清單中是否會生效；另查 MCP allow（FR-287-09）與路徑規則寫法（REQ-298）。
 pub fn check_rule_in(rule: &str, list: RuleList) -> Result<(), String> {
     check_rule(rule)?;
-    match list {
-        RuleList::Allow => mcp_allow_rule_problem(rule).map_or(Ok(()), Err),
-        RuleList::Ask | RuleList::Deny => Ok(()),
-    }
+    let mcp = if list == RuleList::Allow { mcp_allow_rule_problem(rule) } else { None };
+    mcp.or_else(|| crate::path_rules::advice::inert_reason(rule, list)).map_or(Ok(()), Err)
 }
 
 /// 檢查一串規則，回傳 (有效規則, 問題清單)。
@@ -547,7 +545,7 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
 
 /// 解析規則為（工具名, pattern）。裸工具名（無括號）回傳 `None` pattern（視為 `Tool(**)`）。
 /// 解析規則與 [`check_rule`] 相同（平衡括號、引號內括號不計深度）。
-fn parse_rule_parts(rule: &str) -> Option<(String, Option<String>)> {
+pub(crate) fn parse_rule_parts(rule: &str) -> Option<(String, Option<String>)> {
     parse_rule(rule)
         .ok()
         .map(|p| (p.tool, p.pattern.map(|p| p.trim().to_string())))
@@ -557,7 +555,7 @@ fn parse_rule_parts(rule: &str) -> Option<(String, Option<String>)> {
 /// - 結尾 `:*` 視為 ` *`（`Bash(git:*)` ≡ `Bash(git *)`）。
 /// - 結尾 ` *` 且該 `*` 為 pattern 中唯一萬用字元時，同時比對去掉 ` *` 後的裸前綴
 ///   （`Bash(git *)` 也命中 `git`）。
-fn pattern_matches(pattern: &str, value: &str) -> bool {
+pub(crate) fn pattern_matches(pattern: &str, value: &str) -> bool {
     let owned;
     let p = match pattern.strip_suffix(":*") {
         Some(base) => {
@@ -579,7 +577,7 @@ fn pattern_matches(pattern: &str, value: &str) -> bool {
 
 /// glob 比對：`*` 匹配任意（含空）字元序列；`**` 行為相同。無 `*` 時為精確比對。
 /// pattern 區分大小寫（命令與路徑本身區分大小寫）。
-fn glob_match(pattern: &str, value: &str) -> bool {
+pub(crate) fn glob_match(pattern: &str, value: &str) -> bool {
     let p: Vec<char> = pattern.chars().collect();
     let v: Vec<char> = value.chars().collect();
     let (mut pi, mut vi) = (0usize, 0usize);

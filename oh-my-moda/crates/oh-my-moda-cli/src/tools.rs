@@ -43,22 +43,33 @@ pub(crate) fn remove_denied_tools(agent: &mut Agent) {
     agent.tools_mut().retain(|name, _| !oh_my_moda_config::tool_rules::builtin_fully_denied(&settings, name));
 }
 
+/// REQ-291：`--tools` 未列出 `Skill`、`--disable-slash-commands`（REQ-027）或 safe mode
+/// （REQ-051：不載入自訂內容）時，模型不得有 `Skill` 工具。
+pub(crate) fn apply_skill_flags(agent: &mut Agent, args: &Args) {
+    let listed = args.tools.as_ref().is_none_or(|tools| {
+        tools.iter().any(|t| t.eq_ignore_ascii_case("skill") || t.eq_ignore_ascii_case("default"))
+    });
+    if !listed || args.disable_slash_commands || args.safe_mode {
+        agent.tools_mut().remove(oh_my_moda_agent::tool::skill::SKILL_TOOL_NAME);
+    }
+}
+
 fn base_effective_tools(cli_tools: Option<&Vec<String>>, settings: &Settings) -> Vec<String> {
     if let Some(tools) = cli_tools {
         // Claude Code parity：`--tools default` 代表全部內建工具（REL-v0.1.4：SA-204 把預設改成 bash-only 後，boot2 測試以 --tools default 取得 read/edit，但這個值沒有展開）
         let mut out = Vec::new();
         for t in tools {
             if t.eq_ignore_ascii_case("default") {
-                for b in ["bash", "read", "write", "edit", "glob", "grep", "webfetch", "create_subagent", "get_subagent", "list_subagents", "terminate_subagent", "agent", "memory"] {
+                for b in ["bash", "read", "write", "edit", "glob", "grep", "webfetch", "create_subagent", "get_subagent", "list_subagents", "terminate_subagent", "agent", "memory", "skill"] {
                     if !out.iter().any(|x: &String| x == b) { out.push(b.to_string()); }
                 }
             } else if !out.iter().any(|x: &String| x.eq_ignore_ascii_case(t)) {
                 out.push(t.clone());
             }
         }
-        out
+        oh_my_moda_config::removed_tools::replace_fs(&out)
     } else if let Some(tools) = &settings.tools {
-        tools.clone()
+        oh_my_moda_config::removed_tools::replace_fs(tools)
     } else {
         // Default for ommd: bash-only plus non-overlapping built-ins
         // Non-overlapping built-ins: agent (AgentTool), memory (MemoryTool),
@@ -106,11 +117,6 @@ pub(crate) fn register_effective_tools(
                     agent.register_tool(EditTool::new());
                 }
             }
-            "fs" => {
-                if !restricted {
-                    agent.register_tool(FsTool::new());
-                }
-            }
             "glob" => {
                 if !restricted {
                     agent.register_tool(GlobTool::new());
@@ -149,6 +155,7 @@ pub(crate) fn register_effective_tools(
             // Accepted for compatibility: the generic `mcp` tool is gone and
             // register_mcp_tools() offers the servers' tools regardless of --tools.
             "mcp" => {}
+            "skill" | "Skill" if !restricted => { agent.register_tool(oh_my_moda_agent::tool::SkillTool::new()); }
             "create_subagent" => {
                 if !restricted {
                     agent.register_tool(oh_my_moda_agent::tool::CreateSubagentTool::new(agent.subagent_manager.clone()));
@@ -199,9 +206,9 @@ pub(crate) fn init_tool_names(effective_tools: &[String], agent: &Agent) -> Vec<
 /// 與 `register_effective_tools` 的 match 分支保持一致。
 pub(crate) fn valid_builtin_tool_names() -> Vec<&'static str> {
     vec![
-        "bash", "read", "write", "edit", "fs", "glob", "grep", "webfetch",
+        "bash", "read", "write", "edit", "glob", "grep", "webfetch",
         "enter_plan_mode", "exit_plan_mode", "agent", "memory", "mcp",
-        "create_subagent", "get_subagent", "list_subagents", "terminate_subagent",
+        "create_subagent", "get_subagent", "list_subagents", "terminate_subagent", "skill",
     ]
 }
 
@@ -220,7 +227,8 @@ pub(crate) fn parse_tools(s: &str) -> Result<Vec<String>, String> {
     }
     let valid = valid_builtin_tool_names();
     for t in &tools {
-        if t.eq_ignore_ascii_case("default") {
+        // `fs` 已移除，由 `base_effective_tools` 換成 read、write、glob（D-182）。
+        if t.eq_ignore_ascii_case("default") || oh_my_moda_config::removed_tools::is_fs(t) {
             continue;
         }
         if !valid.iter().any(|v| t.eq_ignore_ascii_case(v)) {
