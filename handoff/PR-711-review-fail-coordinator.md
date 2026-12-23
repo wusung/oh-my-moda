@@ -44,6 +44,34 @@
 > 
 > 其餘部分只讀碼、未執行測試：mem_gate 的 /tmp 警告只寫 stderr，swe-fix-start.sh 以 $(…) 只取 stdout，判定與 exit code 不變；pr_gc.py 的 TSV 欄位與 pump.sh 的 read／push 相符；test_pr_gc.py 以 TMP_GC_ROOT 隔離真實 /tmp；reference 三檔已同步更新；未見繞過防護、憑證外洩或備份暫存檔。
 
+## 退回（head 1ca6ed10176977b005e6b87a302d7ef2233caa1d）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `7a6354df35a56b5b92a64229afa04c0622d77bb4`；handoff/PR-711-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-711-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `078bbc7a47cb9a5735814c5892b9ccc87d068efe`；handoff/PR-711-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-711-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `1ca6ed10176977b005e6b87a302d7ef2233caa1d`；handoff/PR-711-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-711-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-711-review.md）]
+> 
+> **Head：** 1ca6ed10176977b005e6b87a302d7ef2233caa1d
+> **Review：** FAIL
+> - scripts/py/tmp_gc.py｜實作缺陷｜`SHARED` 漏了產品執行中會重讀的 `/tmp/ommd-settings-override.json`，會被當成測試殘留刪除。`ommd --settings '<JSON>'` 把設定寫到這個固定路徑（crates/oh-my-moda-cli/src/args/apply.rs:33），並以 `OMMD_SETTINGS_FILE` 指向它。該檔只在啟動時寫入，之後不保持開啟，所以 6 小時後 mtime 閒置與 /proc 檢查都擋不住，`judge` 回 DEL。後果：(1) 仍在執行的互動 session 每次顯示提示框都重讀設定（statusline.rs:93-104），`sessionRecap` 也是每次讀檔（session_recap.rs:27），刪檔後 `--settings` 的這些值失效；(2) `blockReads／blockWritesOutsideWorkingDirectories` 在第一次用到時才載入（block.rs:94-132，不存在的檔直接略過），session 啟動後閒置超過 6 小時才首次呼叫工具時，由 `--settings` 開啟的讀寫限制不生效，也沒有警告。修法：把此檔名列入一律 KEEP，補一個閒置超過門檻仍保留的測試，並同步 tmp_gc.py 檔頭與 automation.md、scripts.md、roles.md 的保留清單。
+> 
+> 範圍與依據：以上由讀碼得出，沒有執行測試或重現。scripts/ 內沒有以 `--settings` 啟動 ommd 的呼叫，影響對象是手動以 JSON 字串啟動且執行超過 6 小時的 session。
+> 
+> 其餘核對沒有發現問題：共用根目錄 `ommd-<uid>`／`ommd-<uuid>` 保留、中途重掃失敗即停並重判當前項、含大檔的項目不刪，三項修正都已在程式與測試中；符號連結不跟隨；mem_gate 的警告只走 stderr，swe-fix-start.sh 與 pump.sh 的呼叫不受影響；TSV 格式與 pump.sh `push` 相符；test_pr_gc 以 `TMP_GC_ROOT` 隔離真的 /tmp；reference 檔已同步。
+
 ## Reply
 
 **Received（coordinator 2026-12-24 04:41:30）：** 週額度中斷後接續：最新一輪退回意見交背景修正（先合 main），重推後在此寫 Done。
+
+### Done（coordinator 2026-12-24 05:15:16）
+已修正並重推 PR #711，新 head 1ca6ed101（已合入 main，POLICY auto，無衝突標記）。tmp_gc.py：產品共用根 `ommd-<uid>`／`ommd-<uuid>` 一律保留不走訪；其他 `ommd-*` 以整棵樹最新 mtime 判閒置（不跟隨連結，超過 TMP_GC_WALK 保留）；刪除途中每 500 項重掃 /proc，重掃失敗即停並記 fail，成功後重判當前項；`ommd-*` 內有大檔即保留並通知。reference automation.md、roles.md、scripts.md 同步。新增 5 項測試（舊程式全 FAIL）：test_tmp_gc 16、test_pr_gc 9、test_mem_gate 8 OK；bash_lint、module_lint、doc-refs 334 OK。已知缺口：深度超過 4 的大檔使項目保留但不列入通知。pump-blocker-test 的 B3「建立已 20 分鐘」為分鐘邊界時序問題，與本 PR 無關，另開 pr/blocker-test-minute 修測試。
+
+### Received（coordinator 2026-12-24 07:16:36，head 1ca6ed101）
+要修：`/tmp/ommd-settings-override.json`（`ommd --settings '<JSON>'` 固定寫入、執行中重讀）列入一律保留；補閒置超過門檻仍保留的測試；檔頭與 automation.md、scripts.md、roles.md 保留清單同步。交背景修正後重推。

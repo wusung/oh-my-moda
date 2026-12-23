@@ -20,7 +20,9 @@
        （DEPLOYED-PRECHECK-side-slot 2026-12-23：SA-153 ba965fcf9／3128a4394 是 v0.9.0-rc.5、v0.10.0-rc.1 的祖先卻報 MISSING）；
      - 都可（清單沒有時仍查，2026-12-20 PUMP-deployed-check-backport）：main..部署 上有「cherry picked from commit X」
        （7～40 位，後面可接附註，例「(cherry picked from commit b95407b98, notes excluded)」；被 revert 的 pick 不算）、
-       X＝該合併或該合併帶入的任一 commit（release 線 cherry-pick，例 SA-113 72e486c29 → b4cfeded2）；
+       X＝該合併或該合併帶入的任一 commit（release 線 cherry-pick，例 SA-113 72e486c29 → b4cfeded2），或＝它們自己的 pick 來源
+       （同源 pick，例 D-164 4dc48710c／94675562c 都 pick 3057141f9）；只改 oh-my-moda/tests/acceptance/ 的 commit 同第 2 條免查
+       （DEPLOYED-PRECHECK-acceptance-script 2026-12-23）；
        或 backport 登記檔 <state>/release/backports 有已封存、head 在部署內的分支，鍵（sha12）＝該 commit、分支 commit
        cherry-pick 該 commit（或反向：該 commit pick 分支 commit），或鍵＝ID／分支自己的 commit 標題帶 ID（例 D-062-backport-v0.8.0
        58304c259 帶 OMMD-UTF8-ERROR）——以 ID 對應只認登記時 main 已含的 commit，之後才合入 main 的同 ID 修正仍須在部署內

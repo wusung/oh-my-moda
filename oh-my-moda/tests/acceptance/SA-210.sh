@@ -139,7 +139,10 @@ prompt = "[%s] ❯" % name if name and not on_divider else "❯"
 if not (b[2] == prompt or b[2].startswith(prompt + " ")): bad.append("倒數第4列為「%s」，預期以「%s 」開頭" % (b[2][:40], prompt))
 if not div(b[3]): bad.append("倒數第3列非全寬分隔線")
 if not ("moda" in b[4] and "proj" in b[4]): bad.append("倒數第2列非狀態列（cwd／模型）")
-if not re.search(r"shift\+tab to cycle.*esc to interrupt", b[5]): bad.append("末列非模式列")
+esc = " · esc to interrupt" if sys.argv[2] == "working" else ""   # 新格式（D-216，FR-315-10）只在工作中顯示
+OLD_MODE = r"^(⏵⏵|⏸)( .+ on ·)? \(shift\+tab to cycle\) esc to interrupt \d+ agents(  .*)?$"
+NEW_MODE = r"^  (⏵⏵|⏸) .+ on \(shift\+tab to cycle\)" + esc + r"( · (1 agent|[1-9]\d* agents))?(  .*)?$"
+if not (re.search(OLD_MODE, b[5]) or re.search(NEW_MODE, b[5])): bad.append("末列「%s」不是%s的模式列" % (b[5], "工作中" if esc else "閒置"))
 print("；".join(bad)); sys.exit(1 if bad else 0)
 PY
 }
@@ -169,7 +172,7 @@ AFTER=$(sed -n "${As:-1},\$p" <<<"$C"); SUG=$(grep -cE '^ *[0-9]+[.)] ' <<<"$AFT
 SUP=$(sed '/ask-fast/,$d' <<<"$C" | grep -cE 'Suggestions|^ *[0-9]+[.)] |^ *(/help|/exit|/clear|/config) *$')
 [ "$N0" = "$N1" ] && [ "$SUP" = 0 ] && [ "$SUG" = 0 ] && [ "$LAB" = 0 ] && ok 7 "啟動時無建議清單、空 Enter 無任何輸出、回應後無編號建議清單、無獨立 assistant 標籤" || ng 7 "啟動與空 Enter 後建議 $SUP 列（預期 0）、空 Enter 非空白列 $N0→$N1（預期不變；尾端：$D7）、回應後編號建議 $SUG 列、assistant 標籤 $LAB 列"
 # 4 AC-207-04：等待輸入時輸入框下方就要有模式列；送出後的字串另外印出供對照
-M=$(cap auto | grep -m1 'shift+tab'); key auto ask-fast; ent auto; wt auto FAST-REPLY 20; echo "  [auto 模式列] 等待輸入時「$M」；送出後「$(hist auto | grep -m1 'shift+tab')」"; grep -qE '^ *⏵⏵ \(shift\+tab to cycle\) esc to interrupt [0-9]+ agents *$' <<<"$M" && ok 4 "$M" || ng 4 "等待輸入時模式列「$M」；預期「⏵⏵ (shift+tab to cycle) esc to interrupt [數字] agents」"
+M=$(cap auto | grep -m1 'shift+tab'); key auto ask-fast; ent auto; wt auto FAST-REPLY 20; echo "  [auto 模式列] 等待輸入時「$M」；送出後「$(hist auto | grep -m1 'shift+tab')」"; grep -qE '^ *⏵⏵ \(shift\+tab to cycle\) esc to interrupt [0-9]+ agents *$|^  ⏸ manual mode on \(shift\+tab to cycle\) *$' <<<"$M" && ok 4 "$M" || ng 4 "等待輸入時模式列「$M」；預期「⏵⏵ (shift+tab to cycle) esc to interrupt [數字] agents」，D-216 之後「  ⏸ manual mode on (shift+tab to cycle)」"
 # 5／11／14b／12 模型工作中（stub 約 9 秒逐段輸出）
 key slow "ask-slow"; ent slow; key esc "ask-slow"; ent esc; for i in $(seq 1 75); do [ -s "$ROOT/log/slow.jsonl" ] && [ -s "$ROOT/log/esc.jsonl" ] && break; sleep 0.2; done; sleep 2; key slow "typed-while-busy"; key esc "discard-me"; sleep 1; C=$(cap slow); ent slow; tm send-keys -t esc Escape; sleep 0.6; CQ=$(cap slow); show "工作中（已輸入 typed-while-busy）末 14 列" "$(sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' <<<"$C")" 14
 grep -q 'SLOW-END' <<<"$C" && echo "  注意：擷取時回應已結束"

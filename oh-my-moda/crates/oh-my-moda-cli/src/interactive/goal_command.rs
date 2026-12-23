@@ -10,7 +10,7 @@ use oh_my_moda_agent::goal::{
     GOAL_MAX_CONDITION_CHARS,
 };
 use oh_my_moda_agent::terminal_text::for_stdout;
-use oh_my_moda_cli::{bottom_bar, dialogue, input_queue, render, statusline};
+use oh_my_moda_cli::{bottom_bar, input_queue, render, statusline};
 
 /// REQ-091: handle `/goal` (set / show / clear) on the live agent.
 ///
@@ -129,18 +129,13 @@ pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name:
     if !idle && !bottom_bar::active() {
         return;
     }
-    let (agents, mode) = { let g = agent.lock().unwrap(); (g.subagent_manager.list_subagents().len(), g.plan_mode.get()) };
+    let (agents, mode) = { let g = agent.lock().unwrap(); (g.subagent_manager.clone(), g.plan_mode.clone()) };
     // REQ-076（SA-096）：觸發 statusLine 命令執行，並更新狀態列。
     statusline::before_prompt(&agent.lock().unwrap());
     if idle {
         statusline::enter_prompt();
     }
-    let base = render::fixed_bottom_status(mode, agents);
-    let status = match goal_status(agent) {
-        Some(gs) => format!("{base}  {gs}"),
-        None => base,
-    };
-    let status = dialogue::mode_row(mode, &status, dialogue::depth());
+    let status = bottom_bar::mode_line::track(mode, agents, goal_status(agent));
     if idle {
         bottom_bar::show_prompt(render::input_prompt(), name, status);
     } else {
