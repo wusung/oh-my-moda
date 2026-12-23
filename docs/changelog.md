@@ -66,7 +66,7 @@
 - D-050: Agent 工具只宣告實際可用的 subagent_type
 - D-052: session 啟動時載入 `.mcp.json` 與 `ommd mcp add` 加入的 MCP 伺服器
 - D-063: TodoWrite 與 `ommd usage`／`cost`／`stats` 能取得目前 session id，不再因缺少 `OMMD_SESSION_ID` 失敗
-- SEC-ommd-env: Bash 工具與 hook 子程序不再繼承 API 憑證等敏感環境變數，git hook 除外（見已知限制）；session 目錄權限改為 700
+- SEC-ommd-env: Bash 工具與 hook 的子程序環境會移除 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN` 等憑證變數；這不代表命令無法取得金鑰，例外見已知限制（D-116、D-153、D-187）。session 目錄權限改為 700（v0.9.0-rc.9 驗收通過）
 - OMMD-UTF8-ERROR: Grep 工具遇到非 UTF-8 檔案不再整次搜尋失敗（同 D-062）
 - D-030: swe-ommd 啟動時 session 檔記錄的任務與工作目錄一致（無使用者可見變化）
 - D-031: swe-ommd 啟動腳本與 ommd 的 `--task` 參數相容（無使用者可見變化）
@@ -173,6 +173,8 @@
 - 部分 `permissions.deny` 規則不生效（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
+- **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
+- **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；預計 v0.11.0 修正（CC-ALLTOOLS）
 - `ommd auto-mode defaults --label <文字>` 會列出所有包含該文字的規則，不是只列以它開頭的規則，結果可能比 Claude Code 多；尚無修正版（D-099）
 - `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
