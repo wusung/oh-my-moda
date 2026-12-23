@@ -66,7 +66,7 @@ async fn pre_tool_use_allows_when_hook_exits_zero_silently() {
         .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
         .await
         .decision;
-    assert_eq!(decision, PreToolUseDecision::Allow);
+    assert_eq!(decision, PreToolUseDecision::Unset);
 }
 
 #[tokio::test]
@@ -93,7 +93,7 @@ async fn pre_tool_use_failure_is_non_blocking_and_reported() {
     ] {
         let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", command));
         let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
-        assert_eq!(outcome.decision, PreToolUseDecision::Allow, "{command}");
+        assert_eq!(outcome.decision, PreToolUseDecision::Unset, "{command}");
         assert_eq!(outcome.failures.len(), 1, "{command}");
         let notice = &outcome.failures[0];
         assert!(notice.starts_with("PreToolUse:Bash hook failed\n"), "{notice}");
@@ -116,7 +116,7 @@ async fn pre_tool_use_timeout_is_non_blocking() {
         }
     }
     let outcome = handle.await.unwrap();
-    assert_eq!(outcome.decision, PreToolUseDecision::Allow);
+    assert_eq!(outcome.decision, PreToolUseDecision::Unset);
     assert_eq!(outcome.failures.len(), 1);
     assert!(
         outcome.failures[0].contains("timed out after 600s"),
@@ -164,7 +164,7 @@ async fn pre_tool_use_matcher_selects_tools() {
         .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
         .await
         .decision;
-    assert_eq!(decision, PreToolUseDecision::Allow);
+    assert_eq!(decision, PreToolUseDecision::Unset);
     assert!(!marker.exists(), "hook must not run for non-matching tool");
 
     // ... and must run for a matching tool.
@@ -194,7 +194,7 @@ async fn pre_tool_use_receives_context_json_on_stdin() {
         )
         .await
         .decision;
-    assert_eq!(decision, PreToolUseDecision::Allow);
+    assert_eq!(decision, PreToolUseDecision::Unset);
     let payload: Value =
         serde_json::from_str(&std::fs::read_to_string(&captured).unwrap()).unwrap();
     assert_eq!(payload["hook_event_name"], "PreToolUse");
@@ -260,7 +260,7 @@ async fn unsupported_hook_type_is_non_blocking_for_pre_tool_use() {
         .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
         .await
         .decision;
-    assert_eq!(decision, PreToolUseDecision::Allow);
+    assert_eq!(decision, PreToolUseDecision::Unset);
 }
 
 /// REQ-129 heartbeat debug sink for the single test that asserts observable

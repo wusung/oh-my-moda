@@ -2041,6 +2041,54 @@ Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not 
 
 （對應 D-201）
 
+### PreToolUse hook 的決策（對應 D-196 / REQ-004 FR-004-07～10）
+
+v0.11.0 起（尚未出版），PreToolUse hook 在權限判定**之前**執行，可以擋下、要求確認、核准或改寫工具呼叫。command 與 HTTP hook 相同，也適用 MCP 工具、技能與 subagent 內的呼叫。v0.10.0 以前（含）只有 `permissionDecision: "deny"` 與 exit 2 有作用，其他決策與 `updatedInput` 會被忽略；用來把關的 hook 請用這兩種寫法。
+
+```json
+{"hookSpecificOutput": {
+  "hookEventName": "PreToolUse",
+  "permissionDecision": "ask",
+  "permissionDecisionReason": "會寫入正式環境",
+  "updatedInput": {"command": "deploy --dry-run"}
+}}
+```
+
+| `permissionDecision` | 頂層 `decision` | 結果 |
+|---|---|---|
+| `"deny"` | `"block"` | 不執行，理由送給模型。exit 2 也是擋下，理由取 stderr |
+| `"ask"` | 無 | 每個模式都詢問使用者，包含 `bypassPermissions`、有 allow 規則與平常免核准的呼叫。畫面顯示理由與來源（`[settings]`），沒有「不再詢問」 |
+| `"allow"` | `"approve"` | 不詢問、不送分類器，但不能略過下列限制 |
+| 不設 | 不設 | 照一般權限流程 |
+
+使用頂層 `decision` 時，理由寫在 `reason`。兩種寫法並存時取較嚴格者。`"defer"` 尚未支援，照沒有決策處理。
+
+**`allow` 不能略過：** deny 與 ask 規則、危險命令的直接拒絕、工作目錄與 worktree 的限制、sandbox、受保護路徑、plan 模式；設定檔解析失敗時也不能放行。
+
+**沒有人能回答 `ask` 時會拒絕**，並把 hook 的理由送給模型：`-p` 沒有設 `--permission-prompt-tool`、`denyInsteadOfPrompting`，或 `--permission-prompts` 不是由使用者回答（`auto` 也不會自動核准）。
+
+`updatedInput` 改寫參數：
+
+- 取代**整個**參數物件，不合併，沒有要改的欄位也要寫。欄位名稱同 hook 收到的 `tool_input`。
+- 可搭配 `allow`、`ask`，或不設決策；只改寫不等於核准。
+- 規則、詢問畫面與執行都使用改寫後的參數。
+- 缺少必要欄位或型別錯誤時，工具不執行，也不會改用原參數。
+
+設定多個 hook 時，每個都以模型的原始參數執行，全部結束後才合併：
+
+- 決策取最嚴格者：`deny`、`ask`、`allow`、沒有決策。同級時理由取設定順序的第一個。
+- `updatedInput` 優先取決策與最後結果相同的 hook；有多個時取設定順序的最後一個。
+
+輸出格式：stdout 必須整個是一個 JSON 物件，大小寫相符，`hookSpecificOutput` 內要有 `"hookEventName": "PreToolUse"`，否則 `allow`、`ask`、`updatedInput` 不採用。`permissionDecision: "deny"` 較寬鬆，大小寫不同、缺少 `hookEventName` 或前後夾雜文字時仍會擋下，並在 stderr 警告；Claude Code 不採用這些寫法，請改成標準格式。結束碼不是 0 或 2 時，合法的決策仍然有效，但 `"onFailure": "block"` 會一律擋下。
+
+升級時注意：
+
+- hook 也會對之後被規則或使用者拒絕的呼叫執行；用 hook 記錄時，收到事件不代表工具已執行。工具不存在或已被停用時不執行 hook。
+- 以前輸出 `ask` 沒有作用，現在會詢問或擋下。
+- `--permission-prompt-tool` 再改寫參數時，不會重新執行 hook。檔案工具會以改寫後的路徑重驗 deny 規則；Bash 命令與其他參數不會重驗，請只使用你信任的核准工具，並由它自行檢查改寫後的內容。
+
+（對應 D-196）
+
 ### Hook 逾時（`timeout` 欄位，對應 D-112 / REQ-004 FR-004-06）
 
 每個 hook 可設選用欄位 `timeout`（秒），優先於預設值：
@@ -2142,12 +2190,12 @@ v0.11.0 起（尚未出版），hook 可以把事件以 HTTP POST 送到指定�
 | 回應 | 結果 |
 |---|---|
 | 2xx，沒有內容 | 成功，沒有決策 |
-| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 用 `hookSpecificOutput.permissionDecision: "deny"` 與 `permissionDecisionReason` 阻擋；Stop 用 `decision: "block"` 與 `reason` 讓模型繼續 |
+| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 見「PreToolUse hook 的決策」；Stop 用 `decision: "block"` 與 `reason` 讓模型繼續 |
 | 2xx，其他內容或不合格式的 JSON | hook 失敗 |
 | 其他狀態碼（含轉址，不會跟隨） | hook 失敗，不採用內容 |
 | 連線失敗、逾時、內容超過 1 MiB | hook 失敗 |
 
-> 決策欄位的支援範圍與 command hook 相同。以下寫法在 Claude Code 有效，ommd 目前不處理：PreToolUse 頂層的 `decision: "block"`（工具會照常執行，請改用 `permissionDecision: "deny"`）、以 `allow` 略過權限詢問、`updatedInput`。
+決策欄位的支援範圍與 command hook 相同。
 
 欄位：
 
@@ -2604,6 +2652,22 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 **行為變更：** 原本的通用 `mcp` 工具已移除，`--tools mcp` 仍可輸入但沒有作用。`/mcp` 與 `ommd mcp` 不變。
 
 （對應 SA-305）
+
+### MCP 伺服器的使用說明（SA-351 / REQ-314）
+
+v0.11.0 起（尚未出版）。v0.10.0 以前（含）不會把伺服器的使用說明送給模型；需要時請自行寫進 `CLAUDE.md` 或 `--append-system-prompt`。
+
+MCP 伺服器可以在連線時提供一段使用說明（`instructions`），告訴模型何時、如何使用它的工具。ommd 會把已連線伺服器的說明加入系統提示，不需要設定。
+
+- **長度上限**：每個伺服器 4,096 字元，超過的部分截斷並加上 `… [truncated]`。要調整時，設定環境變數 `OMMD_MAX_MCP_DESCRIPTION_LENGTH`（正整數）；也接受 Claude Code 的 `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`，兩者都設時以前者為準。
+- **更新時機**：說明在會話開始時決定，之後不變。伺服器改了說明，要重新啟動 ommd 才會生效。
+- **不送出的情況**：伺服器沒有連上、`.mcp.json` 的伺服器還沒核准、被 `deniedMcpServers` 排除，或使用 `--bare`。
+- **`deny` 不影響說明**：以權限規則 `deny` 伺服器的所有工具時，說明仍會送出。要完全排除，請移除該伺服器或加入 `deniedMcpServers`。
+- 子代理沒有 MCP 工具，也不會收到說明。
+
+**注意：** 說明是伺服器提供的文字，內容不受信任。ommd 會移除控制字元並跳脫標記（`<` 變成 `&lt;`，行首的 `#`、`##` 前加 `\`），避免它冒充系統訊息，但無法判斷內容是否想誤導模型。請只連接你信任的伺服器。
+
+（對應 SA-351）
 
 ### MCP 工具參數級 deny/ask 規則（SA-272）
 

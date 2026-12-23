@@ -633,8 +633,8 @@ fn a5_stop_hook_blocks_twice_then_forced_stop() {
 
 /// A7(1): settings with `permissions.deny: ["Bash(git stash)"]` (plus the
 /// PreToolUse fixture) blocks the tool before it executes; the model receives
-/// the deny message. A PreToolUse hook is present but must NOT be what fires
-/// (the settings deny fires first, at the dispatch gate).
+/// the deny message. The hook runs first but makes no decision (REQ-004 FR-004-07);
+/// a hook deny would be reported instead, see `c3_hook_deny_comes_before_deny_rules`.
 #[test]
 fn a7_deny_rule_blocks_exact_command() {
     let (_root, home, work) = setup("a7-exact");
@@ -648,7 +648,7 @@ fn a7_deny_rule_blocks_exact_command() {
                 "PreToolUse": [
                     {
                         "matcher": "Bash",
-                        "hooks": [{"type": "command", "command": "echo 已攔截 >&2; exit 2"}]
+                        "hooks": [{"type": "command", "command": "echo 沒有決策 >&2; exit 0"}]
                     }
                 ]
             }

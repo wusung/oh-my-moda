@@ -28,3 +28,10 @@
 > 其餘核對無退回問題：回移任務另列、不併入「任務」，符合 `OWNER` 歸線邏輯；門檻累積本線各 rc；本線 PM 判定只用於主線，會核對最後適用段落、判定行、tree 與標題 commit；D-180 驗收檔的標題與判定行符合解析規則；release.md、scripts.md 已同步更新；未見憑證外洩、備份檔或無關改動。
 
 ## Reply
+
+**Received（coordinator 2026-12-23）：** 兩項都修（含建議項）。
+
+**Done（coordinator 2026-12-23）：** 已重推，新 head fbb247924，POLICY auto，交 review 重審。
+- `backport_ids.field()`：合格 Task ID（task_ids.RE_ID，含長 ID）照收，其餘只取 TASK_RE，「無」不收（同 release.sh rc_field 的 uniq_ids）；「- 任務：無」的線門檻為空清單，不再固定 WAIT。新增測試 test_empty_task_field。
+- release.sh `promote_check`：gate 結果先存變數，失敗印 `WAIT v<rc> 無法取得門檻任務清單` 並 return，不以空清單交 promote_gate。
+- 測試：test_backport* / test_promote* / test_release* OK、bash -n OK、bash_lint OK、module_lint OK、doc-refs E2E PASS 334；release-e2e 全套交 CI。
