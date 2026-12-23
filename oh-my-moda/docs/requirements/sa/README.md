@@ -329,6 +329,7 @@
 |工作中排隊訊息|工作中按 Enter 後訊息離開輸入列、列為排隊；工具結束後或回合結束時送出；↑ 取回、Esc 立即送【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.357 實測】|部分（工作中按 Enter 只斷行，回合結束後逐行送出）|v0.11.0（D-198、D-199）、SA-345|REQ-308-queued-messages.md|
 |hook 事件第一批|`UserPromptSubmit`、`PostToolUse`、`PostToolUseFailure`、`SessionStart`、`SessionEnd`、`PermissionRequest`、`SubagentStop`、`PreCompact` 的觸發時機、輸入、決策與 matcher 規則【來源: https://code.claude.com/docs/en/hooks ；CC 2.1.357 實測】|未實作（只有 `PreToolUse`、`Stop`、`Interrupt`）|開放線 v0.11.0，可延後到 v0.12.0（SA-346；前置 D-196、D-202）|REQ-309-hook-events.md|
 |對話壓縮（`/compact`、自動、上下文超限）|`/compact [指示]`、以模型摘要取代較舊的對話、壓縮後重新載入的內容、失敗與取消、會話紀錄與恢復【來源: https://code.claude.com/docs/en/context-window 、model-config、errors；CC 2.1.357 實測】|未實作（現行自動壓縮沒有摘要）|開放線 v0.12.0（SA-347）|REQ-310-compact.md|
+|外掛附的 hook|`hooks/hooks.json` 與 manifest `hooks` 的載入、變數與執行、生效時機、信任與政策、失敗處理【來源: https://code.claude.com/docs/en/plugins/components 、manifest-reference、loading、troubleshooting；CC 2.1.357 實測】|未實作（外掛載入但 hook 不執行）|開放線 v0.12.0（SA-348；前置 D-196、D-201）|REQ-311-plugin-hooks.md|
 
 ## Changelog 比對紀錄
 
