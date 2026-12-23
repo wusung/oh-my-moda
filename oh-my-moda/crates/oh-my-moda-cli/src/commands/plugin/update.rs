@@ -14,7 +14,6 @@ pub(crate) async fn run(plugin: Option<String>, force: bool, args: &Args, _mcp_c
     agent.register_tool(ReadTool::new());
     agent.register_tool(WriteTool::new());
     agent.register_tool(EditTool::new());
-    agent.register_tool(FsTool::new());
     agent.register_tool(GlobTool::new());
     agent.register_tool(GrepTool::new());
     agent.register_tool(WebFetchTool::new());
