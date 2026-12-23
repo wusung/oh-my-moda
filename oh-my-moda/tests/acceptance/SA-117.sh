@@ -4,6 +4,7 @@
 # 127.0.0.1 stub（隨機假金鑰）：主迴圈第一輪回 scen 指定的 bash tool_use，收到 tool_result 後回 SA117-DONE；
 #   分類器請求（body 含 "permission classifier"）一律回 deny（不讓分類器成為放行來源）。
 # 判定以檔案副作用為準（git init 產生 .git、qatool 產生標記檔），輔以 stub 收到的 tool_result 文字。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done

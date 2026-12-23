@@ -253,3 +253,62 @@ MODULE-LINT OK 806
 - docs/usage.md 1448 行已依退回修正 1 第 10 項修改：開頭 `> > ` 刪掉，直接以 `v0.11.0 起` 開頭，`/permissions` 加上反引號。
 
 未完成的步驟與原因：無（退回修正 1 全部 10 項均已完成，已 commit，未 push / 不開 PR，符合試跑要求）。
+
+## 退回修正 2（OMMD-WATCH，2026-12-23）
+其餘項目都已改對，不要再改。代跑 `cargo check` 剩 2 個錯誤：
+```
+error: unknown start of token: \
+   --> crates/oh-my-moda-config/src/permission_gate.rs:190:37
+error[E0382]: borrow of moved value: `high`
+   --> crates/oh-my-moda-config/src/settings/layer_merge/gate_tests.rs:166:39
+```
+路徑都在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/` 之下。
+
+1. `permission_gate.rs` 190 行：改用 raw string，**整行不得有任何反斜線**。用 Edit 時若 old_string 對不上，就用 `sed -n '190p'` 看原文，再用 Bash 執行 `sed -i '190d'` 刪掉該行，然後用 Edit 在 `fn ambiguous_warning(raw: &str, path: &Path) -> String {` 的下一行加入。新的內容（前面 4 個空白）：
+   ```rust
+       format!(r#"閘門鍵值 {raw} 非 "disable" 亦非 false，視為啟用（fail-closed）：{}"#, path.display())
+   ```
+2. `settings/layer_merge/gate_tests.rs` 的 `all_false_or_absent_stays_off`：`("custom", "high.json", high),` 改成 `("custom", "high.json", high.clone()),`；下一行 `("user", "low.json", json!({})),` 改成 `("user", "low.json", high.clone()),`（兩層內容相同，才是「兩層都 `false`、兩層都 `{}`」）。
+3. `/home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd/docs/usage.md` 1448 行：開頭仍有 `> `，刪掉，讓該行直接以 `v0.11.0 起` 開頭。
+
+步驟：
+1. 依上面三項修改。
+2. Bash 執行下列指令，**把原始輸出貼進 Reply**：
+   - `sed -n '188,192p' /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/permission_gate.rs`
+   - `grep -n 'high.clone()' /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings/layer_merge/gate_tests.rs`（剛好 2 行）
+   - `grep -c '^> v0.11.0 起（尚未出版），任何一個設定檔' /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd/docs/usage.md`（必須是 0）
+3. `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd add oh-my-moda/crates docs/usage.md`，再 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd commit -m "D-175: 修正警告字串與測試的編譯錯誤（試跑）"`。不 amend、不 push、不跑 cargo、不執行 ommd。
+4. 用 Edit 把下一行換成 commit hash 與步驟 2 的原始輸出。
+
+commit e02a1937d；步驟 2 原始輸出：
+sed -n '188,192p' permission_gate.rs:
+/// FR-173-03 歧義值警告。
+fn ambiguous_warning(raw: &str, path: &Path) -> String {
+    format!(r#"閘門鍵值 {raw} 非 \"disable\" 亦非 false，視為啟用（fail-closed）：{}"#, path.display())
+}
+
+grep -n 'high.clone()' gate_tests.rs:
+160:                ("custom", "high.json", high.clone()),
+161:                ("user", "low.json", high.clone()),
+
+grep -c '^> v0.11.0 起...' usage.md:
+0
+
+## 退回修正 3（OMMD-WATCH，2026-12-23）
+第 2、3 項已改對。第 1 項仍不對：`permission_gate.rs` 190 行的 `disable` 兩側還有反斜線，raw string 會把它們原樣印給使用者。這次**不要用 Edit 改這一行**，照下列指令執行。
+
+1. Bash（只刪除第 190 行的反斜線）：
+   `perl -i -pe 'if($.==190){$_=join("",split(quotemeta(chr(92)),$_))}' /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/permission_gate.rs`
+2. Bash（第一個數字必須是 0，第二個必須是 1）：
+   `sed -n '190p' /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/permission_gate.rs | perl -ne 'print index($_,chr(92))>=0 ? 1 : 0, " ", index($_,"disable")>=0 ? 1 : 0, chr(10)'`
+3. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd diff --stat`（只能有 `permission_gate.rs`，1 行增、1 行刪）。
+4. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd add oh-my-moda/crates`，再 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd commit -m "D-175: 移除警告字串多餘的反斜線（試跑）"`。不 amend、不 push、不跑 cargo、不執行 ommd。
+5. 用 Edit 把下一行換成 commit hash 與步驟 2、3 的原始輸出。
+
+commit b8705adef；步驟 2、3 原始輸出：
+sed -n '190p' .../permission_gate.rs | perl -ne '...':
+0 1
+
+git diff --stat:
+ oh-my-moda/crates/oh-my-moda-config/src/permission_gate.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)

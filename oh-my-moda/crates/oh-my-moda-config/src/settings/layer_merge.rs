@@ -284,7 +284,6 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
     parsed.settings.model_origins.record(&obj, &origin);
     warnings.extend(super::hook_events::unsupported_warnings(path, &parsed.settings.hooks)); // D-201
     warnings.extend(super::hook_types::unsupported_warnings(path, &parsed.settings.hooks)); // SA-341
-    warnings.extend(super::hook_args::warnings(path, &obj)); // D-209 支援 args 後移除
     Ok(parsed)
 }
 
@@ -375,7 +374,6 @@ fn merge_candidates(
         let mut obj = obj;
         super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
-        warnings.extend(super::hook_args::warnings(&path, &obj)); // D-209 支援 args 後移除
         super::http_hook::drop_null_limits(&mut obj); // D-203
         origins.record(&obj, &Origin {
             layer: layer.clone(),

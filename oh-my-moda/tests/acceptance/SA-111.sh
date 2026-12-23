@@ -4,6 +4,7 @@
 #   互動部分以 PTY 驅動，扮演支援焦點回報的終端機：程式開啟 DECSET 1004 後，才送失焦（ESC [ O）與聚焦（ESC [ I）事件。
 #   閒置門檻固定 3 分鐘、不能調整，所以實際等待；六個情境各用自己的 HOME 同時跑，全程約 3.5 分鐘。
 #   模型端是 127.0.0.1 stub（固定回覆），假金鑰，不需真實憑證。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok() { echo "PASS $1 $2"; }
 ng() { echo "FAIL $1 $2"; fail=1; }

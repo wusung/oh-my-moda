@@ -5,6 +5,7 @@
 #   不再用啟動提示「tool calls denied by default」當作拒絕的證據（該提示與個別呼叫是否被拒無關）。
 # 每個情境有自己的 HOME、專案目錄與 stub 路徑 /<tag>，最多 4 個同時跑；互動情境用 PTY。約 30 秒。11c：README 已依使用者要求移除權限章節，沒有該章節時列 SKIP。
 # 後續規格：REQ-043（--permission-prompts 值改為 host／none，舊值為別名）、REQ-180／D-070（auto 模式走分類器）；受影響的條件在輸出註明。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 # 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER 時版本不符即停止
@@ -81,7 +82,7 @@ def case(tag, settings, steps, args=(), verdict="allow", inter=None, model="sa15
     sf = home + "/.ommd/settings.json"; open(sf, "w").write(settings if isinstance(settings, str) else json.dumps(settings))
     SCEN[tag] = {"steps": steps, "verdict": verdict}; REQS[tag] = []
     env = {"PATH": os.environ["PATH"], "HOME": home, "LANG": "C.UTF-8", "TERM": "xterm-256color", "NO_COLOR": "1", "GIT_AUTHOR_NAME": "qa", "GIT_AUTHOR_EMAIL": "qa@example.invalid",
-           "GIT_COMMITTER_NAME": "qa", "GIT_COMMITTER_EMAIL": "qa@example.invalid", "OMMD_API_KEY": KEY, "OMMD_BASE_URL": BASE + "/" + tag}
+           "GIT_COMMITTER_NAME": "qa", "GIT_COMMITTER_EMAIL": "qa@example.invalid", "OMMD_API_KEY": KEY, "OMMD_BASE_URL": BASE + "/" + tag, "OMMD_TMPDIR": os.environ["OMMD_TMPDIR"]}
     if model: env["OMMD_MODEL"] = model
     env["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
     r = {"tag": tag, "sf": sf, "prompts": None}; t = time.time()

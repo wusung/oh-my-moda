@@ -4,6 +4,7 @@
 #   假發行端的路徑與 manifest 版面同官方（/stable、/latest、/<版本>/manifest.json、/<版本>/<平台>/claude），內容是印版本號的小程式。
 #   HOME 與 XDG_* 都在沙盒內；前後比對真實 claude 的路徑與雜湊。AC-102-03 的 1.2.3 是示意版號，改用假發行端有的 2.0.7。
 #   AC-102-04 以 PTY 實測（turn_queue_probe.py）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; BIN=$(command -v "$BIN") || exit 2; cd "$SB" || exit 2; fail=0
 ok() { echo "PASS $1 $2"; }
 ng() { echo "FAIL $1 $2"; fail=1; }

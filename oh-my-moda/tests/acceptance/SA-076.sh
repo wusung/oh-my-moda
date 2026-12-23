@@ -6,6 +6,7 @@
 # 判法（取代舊版只看旗標是否被接受）：127.0.0.1 stub（Anthropic Messages API，JSON／SSE 皆支援、存每個請求 body）＋隨機假金鑰，
 #   HOME＝沙盒假 HOME（settings 位置 $HOME/.ommd/settings.json）。stub 回應文字由情境檔指定，用來測「輸入驗證」與「模型輸出驗證」兩條路徑。
 #   每條 AC 印 PASS/FAIL；REQ 未列為 AC 的行為（FR-019-03、NFR-019-02、schema 檔非法）印 INFO。exit＝有 FAIL 則 1。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id
