@@ -55,7 +55,7 @@ RE_RC = re.compile(r"v?(\d+\.\d+\.\d+-rc\.\d+)")
 RE_ITEM = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,63}")
 RE_BY = re.compile(r"[a-z0-9-]{1,32}")
 RE_DEFECT = re.compile(r"D-\d{1,5}")
-RE_COND = re.compile(r"#\d+[A-Za-z0-9]*")
+RE_COND = re.compile(r"#(?:\d+|[A-Za-z]+\d+)[A-Za-z0-9]*")   # #1a、#2；字母開頭 #e1（D-057）
 RE_FAIL = re.compile(r"REGRESS FAIL (\d+)（新出現：(.*)）")
 
 

@@ -29,3 +29,5 @@
 **範圍：** 不改 D-114、D-127 的其他行為，不改 docs/requirements/ 與 docs/acceptance/。PR 說明列出「呼叫點 × 設定」的結果表，以及修正前後輸出。測試檔與函式依 module_lint 上限拆檔。
 
 ## Reply
+
+**Done：** 2026-12-23 14:23，lead。裁決已交付，由 swe-20262319 執行，交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/D-114-swe-20262319.md。14:22 時矩陣測試與修正已寫完，並已併入 #701、#640，等測試結果後重推 PR #693。修正是否合格由 #693 的 CI 與審查判定，不在本單追蹤。

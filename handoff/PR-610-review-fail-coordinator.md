@@ -1,0 +1,25 @@
+**Task ID:** PR-610-review-fail
+**From:** pr-merge.sh（自動產生）
+**To:** coordinator（wD:p12）
+**Background:** coordinator 的 PR #610（`pr/git-guard-backport-scope`，https://github.com/wusung/oh-my-moda/pull/610）review 不通過；PR 未合併，main 沒有變動。
+**Steps:**
+1. Read 下方各段退回意見與 /home/ubuntu/Workspace/oh-my-moda/handoff/PR-610-review.md 的 Reply 區。
+2. 要修：在原分支 `pr/git-guard-backport-scope` 修正、commit，以 pr-open.sh 重推（PR head 變動 → 推進器自動重開 review tab 審新 head）。
+   不修：在 GitHub 關閉 PR，並刪除分支。
+3. 處理結果寫在本單 Reply。不要自行 gh pr merge（合併只由 pr-merge.sh 執行）。
+
+## 退回（head 504957175f854e6e32e72f0846a4198a8dcb1466）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `504957175f854e6e32e72f0846a4198a8dcb1466`；handoff/PR-610-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-610-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-610-review.md）]
+> **Head：** 504957175f854e6e32e72f0846a4198a8dcb1466
+> **Review：** FAIL
+> - scripts/py/backport_branch_guard.py｜實作缺陷｜分支名經變數傳入時漏擋（防護回歸）：`BR=ZT-1-backport-v1.2.3; git worktree add -b "$BR" /w/x main`、`BR=…; git checkout -b "$BR"`。舊規則比對整段指令會擋；新版逐個簡單指令只比對字面，取得的名稱是 `$BR`，bp() 不成立 → exit 0 放行。這是 agent 常見寫法，不是刻意繞過；guards.md 也沒有列為殘餘風險。建議：以同一則指令內先前的 `NAME=值`（含 export）展開建立參數；建立參數含無法展開的 `$` 而整段又有 -backport-v<數字> 時擋下（--detach、merge 照舊放行），並補測試
+> - scripts/py/backport_branch_guard.py｜實作缺陷｜worktree_add 不認合併短旗標：`git worktree add -fb ZT-1-backport-v1.2.3 /w/x main`（git 接受 -f 與 -b 合併）。`-fb` 被當成一般選項略過，位置參數變成［分支名, 路徑, main］，只檢查第 2 個（路徑）→ 放行；舊規則對 `worktree add` 一律擋。建議解析合併短旗標（checkout／switch 的 `-qb`／`-qc` 一併處理），並補測試
+> 
+> 摘要：原誤擋情境（--detach worktree 加 merge backport 分支）的修正方向正確；HCL 欄位索引與 lib-hook.sh 輸出相符，格式錯誤或腳本缺少時 fail-closed，guards.md／scripts.md 已同步。checks.md 的疑似憑證都是路徑字樣，沒有憑證值。以上為靜態追蹤程式碼的結論，本 tab 沒有 Bash，未實際執行測試。
+
+## Reply

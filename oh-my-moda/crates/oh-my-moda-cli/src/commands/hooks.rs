@@ -31,10 +31,20 @@ pub(crate) fn run() {
     println!("Setting example:");
     println!("  {{\"hooks\": {{\"Interrupt\": [{{\"matcher\": \"*\", \"hooks\": [{{\"type\": \"command\", \"command\": \"...\"}}]}}]}}}}");
     println!();
-    for line in INTERRUPT_SOURCES {
+    for line in HTTP_HOOKS.iter().chain(INTERRUPT_SOURCES) {
         println!("{line}");
     }
 }
+
+/// `type: "http"` 的範例與失敗行為（REQ-305 FR-305-14）。
+const HTTP_HOOKS: &[&str] = &[
+    "HTTP hooks (POST the same JSON to a URL):",
+    "  {\"type\": \"http\", \"url\": \"https://hooks.example.com/check\", \"headers\": {\"Authorization\": \"Bearer $HOOK_TOKEN\"}, \"allowedEnvVars\": [\"HOOK_TOKEN\"], \"onFailure\": \"block\"}",
+    "  A failed request (connection error, timeout, non-2xx, invalid JSON) does not block by default;",
+    "  set \"onFailure\": \"block\" on PreToolUse hooks that must not be skipped.",
+    "  Restrict them with \"allowedHttpHookUrls\" and \"httpHookAllowedEnvVars\". Credentials such as OMMD_AUTH_TOKEN are never sent.",
+    "",
+];
 
 /// `Interrupt` payload 範例與各來源的觸發方式（AC-109-06；SA-118 接上中斷路徑）。
 const INTERRUPT_SOURCES: &[&str] = &[

@@ -13,7 +13,7 @@ use std::path::Path;
 /// Claude Code 的 hook 類型。
 const KNOWN: &[&str] = &["command", "http", "prompt", "agent", "mcp_tool"];
 /// ommd 會執行的類型；支援新類型時加在這裡，警告就會消失。
-const SUPPORTED: &[&str] = &["command"];
+const SUPPORTED: &[&str] = &["command", "http"];
 /// `onFailure: "block"` 唯一有作用的事件（REQ-145）。
 const BLOCKING_EVENT: &str = "PreToolUse";
 
