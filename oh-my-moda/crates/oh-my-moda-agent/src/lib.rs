@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod api_error;
 mod approval_prompt;
 pub mod auth;
 pub mod autocompact;

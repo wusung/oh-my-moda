@@ -119,7 +119,12 @@ impl Sandbox {
 
     /// 以權限模式 `mode` 啟動互動模式，等到輸入列出現。
     pub fn start(&self, port: u16, cols: u16, envs: &[(&str, &str)], mode: &str) -> Tui {
-        let tui = Tui::spawn(self.cmd(port, envs, &["--interactive", "--permission-mode", mode]), cols);
+        self.start_with(port, cols, envs, &["--permission-mode", mode])
+    }
+
+    /// 以參數 `args` 啟動互動模式，等到輸入列出現。
+    pub fn start_with(&self, port: u16, cols: u16, envs: &[(&str, &str)], args: &[&str]) -> Tui {
+        let tui = Tui::spawn(self.cmd(port, envs, &[&["--interactive"], args].concat()), cols);
         tui.wait_for("❯");
         tui
     }

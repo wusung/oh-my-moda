@@ -9,6 +9,10 @@
 //! - `reqwest::Error`: produced by `error_for_status()`; the status is read
 //!   via [`reqwest::Error::status`].
 
+mod detail;
+
+pub use detail::ErrorDetail;
+
 use crate::anthropic::sse_error::StreamApiError;
 use reqwest::header::HeaderMap;
 use serde_json::Value;
@@ -26,6 +30,8 @@ pub struct HttpStatusError {
     pub snippet: String,
     /// D-106：重試判斷所需的標頭與錯誤欄位（截斷摘要之前由完整本文解析）。
     pub hints: RetryHints,
+    /// 給使用者看的內容，由完整本文取出（REQ-315 FR-315-11）；`Display` 不使用。
+    pub detail: ErrorDetail,
 }
 
 /// 錯誤回應中與重試有關的欄位；只存判斷所需，不存本文。
@@ -69,7 +75,7 @@ impl RetryHints {
 }
 
 impl HttpStatusError {
-    /// 由非 2xx 回應建立：先從完整本文取出 [`RetryHints`]，再截斷成摘要。
+    /// 由非 2xx 回應建立：先從完整本文取出 [`RetryHints`] 與 [`ErrorDetail`]，再截斷成摘要。
     pub(crate) async fn from_response(host: String, response: reqwest::Response) -> Self {
         let status = response.status().as_u16();
         let headers = response.headers().clone();
@@ -79,6 +85,7 @@ impl HttpStatusError {
             status,
             snippet: body.chars().take(200).collect(),
             hints: RetryHints::parse(&headers, &body),
+            detail: ErrorDetail::parse(&body),
         }
     }
 }
