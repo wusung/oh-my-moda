@@ -47,6 +47,20 @@ fn label_wider_than_the_terminal_starts_a_new_line() {
     assert_eq!(fold("a long label: ", "xy", 10), "a long label: \n    xy");
 }
 
+#[test]
+fn inline_text_uses_the_same_escapes() {
+    assert_eq!(visible_inline("a\u{200b}b\u{202e}c\x1b[2J\nd"), r"a\u{200b}b\u{202e}c\x1b[2J\x0ad");
+    assert_eq!(visible_inline("echo '中文' ✅ ❤\u{fe0f} é\t|"), "echo '中文' ✅ ❤\u{fe0f} é\t|");
+}
+
+#[test]
+fn menu_items_stay_on_one_line() {
+    assert_eq!(one_line("[1] ", "abcdef", 10), "[1] abcdef", "剛好放得下");
+    assert_eq!(one_line("[1] ", "abcdefg", 10), "[1] abc...");
+    assert_eq!(one_line("[1] ", "中文中文", 10), "[1] 中...");
+    assert_eq!(one_line("[1] ", "a\r\nb\x1b", 80), r"[1] a\x0d\x0ab\x1b");
+}
+
 /// 終端可能把 `❤️` 畫成兩格；以兩格計才不會被自動換行。
 #[test]
 fn emoji_variants_never_overflow() {

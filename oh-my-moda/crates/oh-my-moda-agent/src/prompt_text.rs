@@ -34,8 +34,28 @@ fn is_invisible(c: char) -> bool {
 /// 回傳 `label` 接上可安全顯示的 `untrusted`。`label` 是程式自己的文字，原樣輸出。
 /// stdout、stderr 都不是終端時不折行（例如 `purge` 的輸出導向檔案）。
 pub fn prompt_text(label: &str, untrusted: &str) -> String {
+    fold(label, untrusted, width())
+}
+
+/// 同 [`prompt_text`]，但固定只有一行（選單項目）：換行顯示為 `\x0a`，放不下的部分以 `...` 代替。
+pub fn prompt_line(label: &str, untrusted: &str) -> String {
+    one_line(label, untrusted, width())
+}
+
+fn width() -> usize {
     let on_terminal = std::io::stdout().is_terminal() || std::io::stderr().is_terminal();
-    fold(label, untrusted, if on_terminal { crate::tool_render::terminal_width() } else { usize::MAX })
+    if on_terminal { crate::tool_render::terminal_width() } else { usize::MAX }
+}
+
+fn one_line(label: &str, untrusted: &str, width: usize) -> String {
+    const MORE: &str = "...";
+    let text = untrusted.replace('\n', r"\x0a");
+    let shown = fold(label, &text, width);
+    if !shown.contains('\n') {
+        return shown;
+    }
+    let shown = fold(label, &text, width.saturating_sub(MORE.len()));
+    shown.split('\n').next().unwrap_or_default().to_string() + MORE
 }
 
 fn fold(label: &str, untrusted: &str, width: usize) -> String {
@@ -58,6 +78,11 @@ fn fold(label: &str, untrusted: &str, width: usize) -> String {
         col = end;
     }
     out
+}
+
+/// 工具標頭用：與提示相同的寫法，但不折行；換行顯示為 `\x0a`。
+pub(crate) fn visible_inline(untrusted: &str) -> String {
+    untrusted.replace('\n', r"\x0a").chars().map(visible).collect()
 }
 
 fn visible(c: char) -> String {

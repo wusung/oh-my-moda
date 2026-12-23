@@ -56,10 +56,7 @@ impl FileTarget {
             FileUse::Path { kind, key } => (kind, key, false),
             FileUse::Glob { key } => (AccessKind::Search, key, true),
         };
-        let raw = match args.get(key).and_then(Value::as_str) {
-            Some(raw) => raw.to_string(),
-            None => ".".to_string(), // fs list 省略 path
-        };
+        let raw = args.get(key).and_then(Value::as_str)?.to_string();
         let (shown, tail) = if glob { split_glob(&raw) } else { (raw.clone(), None) };
         let path = absolute(&shown, cwd, home);
         Some(Self { kind, key, raw, shown, path, tail, is_glob: glob })

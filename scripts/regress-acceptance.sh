@@ -37,6 +37,7 @@ SB=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SAN
 [ -d "$SB" ] || { echo "REGRESS SKIP 建沙盒失敗"; exit 1; }
 log regress "開始 $H（${#S[@]} 支腳本，沙盒 $SB）"
 # 基準：上一個正式版那個 commit 的回歸報告（審查 C4：以「上一份報告」為基準時，rc.1 的新失敗到 rc.2 就不算新而被洗白）；沒有時退回上一份報告
+#   退回時只取同一版號線（REGRESS-verdict-gate 第 10 點，2026-12-23：v0.8.0-rc.20 比到 v0.9.0-rc.8 多報 13 項）：regress_line.py base＝同線版本小於本次的最新一份，同線沒有取較低的最高線，再沒有才是全部最新一份
 # 多版號線（2026-12-07）：基準＝H 歷史裡最新的正式版（hotfix 線＝其基底），否則版號小於本線的最新主線正式版
 SVL=$(jq -r '.semver // ""' "$DJ" 2>/dev/null); SVL=${SVL%-rc.*}
 lf=$(git -C $ROOT tag -l 'v*' | grep -xP 'v\d+\.\d+\.\d+' | sort -rV | while read -r f; do
@@ -45,8 +46,7 @@ lf=$(git -C $ROOT tag -l 'v*' | grep -xP 'v\d+\.\d+\.\d+' | sort -rV | while rea
        { [ -z "$SVL" ] || [ "$(printf '%s\n%s\n' "${f#v}" "$SVL" | sort -V | head -1)" = "${f#v}" ] && [ "${f#v}" != "$SVL" ]; } && { echo "$f"; break; }; done)
 base=$( [ -n "$lf" ] && git -C $ROOT rev-parse --short=${#H} "$lf^{commit}" 2>/dev/null )
 if [ -n "$base" ] && git -C $ROOT cat-file -e "main:$RS/docs/bootstrap/regress-$base.md" 2>/dev/null; then prev=$RS/docs/bootstrap/regress-$base.md; else
-prev=$(git -C $ROOT ls-tree --name-only main "$RS/docs/bootstrap/" | grep -P 'regress-[0-9a-f]+\.md$' | grep -v "regress-$H.md" \
-       | while read -r f; do printf '%s %s\n' "$(git -C $ROOT log -1 --format=%ct main -- "$f")" "$f"; done | sort -n | tail -1 | cut -d' ' -f2); fi
+prev=$(python3 -I "$ROOT/scripts/py/regress_line.py" --root "$ROOT" base --exclude "$H" --line "$SVL" --stamp "$DJ"); fi
 prevtxt=$( [ -n "$prev" ] && git -C $ROOT show "main:$prev" 2>/dev/null )
 # 基準執行檔（2026-12-09 REGRESS-63125722 誤判：新納管的腳本在基準報告「未列」就被當成新失敗）：
 #   上一個正式版 $lf 的執行檔＝<BIN>.prev（BIN 為相對名稱時在 ~/.cargo/bin）且其 --version（ommd_version.py 解析，「oh-my-moda-cli <版號>」或「<版號> (oh my jet)」）的版號 tag 與 $lf 指向同一 commit（REGRESS_BASEBIN 可覆寫，測試用）。
@@ -69,7 +69,7 @@ base_fails() { # <腳本> → 0＝基準執行檔也 FAIL（既有缺口）
   out=$(cd "$bsb" && PATH="$BPD:$PATH" "${HG[@]}" "base:$(basename "$1")" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
   [ $? = 86 ] && { HGSTOP="$HGSTOP 基準:$(basename "$1")"; return 1; }   # 基準重跑也改了 Claude Code 設定：算新失敗、中止本輪
   grep -q '^FAIL' <<<"$out"; }
-rows=""; detail=""; nfail=0; newfail=""; HGSTOP=""; hgnote=""
+rows=""; detail=""; nfail=0; newfail=""; HGSTOP=""; flaky=""; hgnote=""
 # 本版不含的任務 → 跳過，不算失敗。rc 部署以該 tag 的合併清單判斷（release 分支上 revert 掉的、計畫排除的都算不含）；
 #   main 上沒有該任務的批次合併 → 照跑；非出版部署（無 rc tag）退回歷史判斷（合併在 H 的歷史且未在 H 裡 revert，或有 cherry-pick 紀錄）
 RTAG=""; [ -n "${SVL:-}" ] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$(jq -r '.semver // ""' "$DJ" 2>/dev/null)^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$H^{commit}" 2>/dev/null)" ] && RTAG=v$(jq -r .semver "$DJ")
@@ -97,9 +97,13 @@ for s in "${S[@]}"; do
   if [ "$r" != PASS ]; then
     nfail=$((nfail+1))
     detail+="### $id（$r，exit $rc）"$'\n''```'$'\n'"$(tail -20 <<<"$out")"$'\n''```'$'\n'
-    # 單一任務驗收沒通過（驗收檔沒有 ACCEPTANCE PASS）→ 只標 Redo、不算整版新失敗（skill reference/release.md「正式版」，原 Git Worktree §6；審查 P0-2）
-    if ! git -C $ROOT show "main:$RS/docs/acceptance/$id.md" 2>/dev/null | grep -q 'ACCEPTANCE PASS'; then detail+="（$id 尚未驗收通過，不擋正式版）"$'\n'
+    # 單一任務驗收沒通過 → 只標 Redo、不算整版新失敗（skill reference/release.md「正式版」，原 Git Worktree §6；審查 P0-2）。看適用本線的最新判定（regress_line.py verdict；第 10 點：SA-173、SA-221 早先 PASS、PM 對 v0.8.0 最新判 FAIL）
+    if ! av=$(python3 -I "$ROOT/scripts/py/regress_line.py" --root "$ROOT" verdict "$id" --line "$SVL"); then detail+="（$av，不擋正式版）"$'\n'
+    # 基準 FAIL 但同線先前同一版腳本曾 PASS → 仍算新失敗（rel-triage 09:10：較低正式版報告當基準、同線 rc.N 的新失敗到 rc.N+1 被洗白）
+    elif rf=$(python3 -I "$ROOT/scripts/py/regress_line.py" --root "$ROOT" regressed "$id" --base "$prev" --exclude "$H" --line "$SVL" --stamp "$DJ" --script "$s"); then newfail+="$id "; detail+="（$rf）"$'\n'
     elif grep -qP "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt"; then :
+    # 不穩定（rel-triage 2026-12-23 08:28 第 1 點）：只看同線、同一版腳本最近 REGRESS_FLAKY_N（預設 5）份報告，PASS／FAIL 至少交替兩次 → 不算新失敗、報告另列「## 不穩定」；不足 2 份照舊
+    elif fk=$(python3 -I "$ROOT/scripts/py/regress_line.py" --root "$ROOT" flaky "$id" --exclude "$H" --line "$SVL" --script "$s"); then flaky+="$id "; detail+="（$fk，不算新失敗）"$'\n'
     elif ! grep -qP "^\| $id \| " <<<"$prevtxt" && base_fails "$s"; then detail+="（$id 基準報告未列；上一個正式版 $lf 的執行檔同樣 FAIL → 既有缺口，不算新失敗）"$'\n'
     else newfail+="$id "; fi
   fi
@@ -109,6 +113,7 @@ done
   echo "上一份：${prev:-（無）}。腳本：$TD（${#S[@]} 支）。"
   echo; echo "| Task | 結果 | PASS | FAIL | SKIP | 耗時 | 腳本 commit |"; echo "|---|---|---|---|---|---|---|"; printf '%s' "$rows"
   [ -n "$detail" ] && { echo; echo "## 失敗明細"; printf '%s' "$detail"; }
+  [ -n "$flaky" ] && { echo; echo "## 不穩定（同線同一版腳本最近 ${REGRESS_FLAKY_N:-5} 份報告時好時壞，不算新失敗）"; echo "${flaky% }"; }
   [ -n "$hgnote" ] && { echo; echo "## HOME 改動（未歸因）"; printf '%s' "$hgnote"; }
   echo; [ $nfail -eq 0 ] && echo "REGRESS PASS" || echo "REGRESS FAIL $nfail（新出現：${newfail:-無}）${HGSTOP:+ HOME-GUARD 中止於${HGSTOP}，其餘腳本未跑}"; } > "$REP"
 python3 -I "$ROOT/scripts/py/regress_pin.py" finish "$PD" "$REP" --log "$LOG"   # 首行改記固定副本的版本；來源中途被換 → 報告註明
