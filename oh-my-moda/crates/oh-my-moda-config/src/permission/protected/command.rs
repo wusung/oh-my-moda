@@ -114,7 +114,7 @@ impl Walker<'_> {
 
     /// cp、ln 的目的地；mv 另含來源。目的地是目錄時，實際寫入「目的地／來源名稱」。
     fn copy(&mut self, name: &str, args: &[ShellWord], state: &State, chdir: Option<&ShellWord>) {
-        let Some(Copy { sources, dest, into }) = copy_operands(name, args) else { return };
+        let Some(Copy { sources, dest, into, .. }) = copy_operands(name, args) else { return };
         if name == "mv" {
             sources.iter().for_each(|w| self.write(w, state, chdir));
         }
@@ -143,6 +143,8 @@ pub(in crate::permission) struct Copy {
     pub dest: ShellWord,
     /// 目的地一定是目錄（`-t`、多個來源、以 `/` 結尾）。
     pub into: bool,
+    /// `ln -s`：只建立符號連結。
+    pub symbolic: bool,
 }
 
 pub(in crate::permission) fn copy_operands(name: &str, args: &[ShellWord]) -> Option<Copy> {
@@ -155,7 +157,8 @@ pub(in crate::permission) fn copy_operands(name: &str, args: &[ShellWord]) -> Op
         None => p.operands.pop()?,
     };
     let into = into || p.operands.len() > 1 || dest.0.last().is_some_and(|c| c.c == '/');
-    Some(Copy { sources: p.operands, dest, into })
+    let symbolic = name == "ln" && p.flags.iter().any(|f| !f.is_empty() && "symbolic".starts_with(f.as_str()));
+    Some(Copy { sources: p.operands, dest, into, symbolic })
 }
 
 /// `sed` 的選項與檔案引數（已去掉腳本），以及是否直接改寫檔案。

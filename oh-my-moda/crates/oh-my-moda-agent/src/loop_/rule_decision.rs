@@ -5,6 +5,7 @@ use super::{file_gate, mcp_permission};
 use crate::tool::file_access::FileTarget;
 use crate::tool::Tool;
 use oh_my_moda_config::path_rules;
+use oh_my_moda_config::permission::bash_files::{self, Restriction};
 use oh_my_moda_config::permission_rules::RuleDecision;
 use oh_my_moda_config::settings::Settings;
 use serde_json::Value;
@@ -26,7 +27,44 @@ pub(super) fn evaluate(
     } else if let Some(target) = target {
         path_rules::evaluate(&settings.permissions, mapped, &target.access(), &file_gate::roots())
     } else {
-        path_rules::evaluate_without_path(&settings.permissions, mapped, arg)
+        let by_text = path_rules::evaluate_without_path(&settings.permissions, mapped, arg);
+        match arg.filter(|_| tool_name == "bash") {
+            Some(command) => with_files(by_text, settings, command),
+            None => by_text,
+        }
+    }
+}
+
+/// Bash 命令中命中 `Read(路徑)`、`Edit(路徑)` 的檔案（SA-323）。
+fn restricted_file(settings: &Settings, command: &str) -> Option<Restriction> {
+    let (cwd, home) = file_gate::cwd_and_home();
+    bash_files::restriction(&settings.permissions, command, &cwd, home.as_deref(), file_gate::roots)
+}
+
+/// 合併 Bash 規則與檔案規則：deny ＞ ask ＞ allow；檔案規則只會加嚴。
+fn with_files(by_text: RuleDecision, settings: &Settings, command: &str) -> RuleDecision {
+    if matches!(by_text, RuleDecision::Deny(_)) {
+        return by_text;
+    }
+    match restricted_file(settings, command).map(|r| r.decision) {
+        Some(deny @ RuleDecision::Deny(_)) => deny,
+        Some(ask) if !matches!(by_text, RuleDecision::Ask(_)) => ask,
+        _ => by_text,
+    }
+}
+
+/// Bash 命令因檔案規則被拒絕時，附上規則來源與第一個命中的檔案（NFR-298-05）；其他情況同 [`explained`]。
+pub(super) fn explained_call(
+    reason: String,
+    settings: &Settings,
+    rule: &RuleDecision,
+    target: Option<&FileTarget>,
+    command: Option<String>,
+) -> String {
+    let hit = command.and_then(|c| restricted_file(settings, &c)).filter(|r| r.decision == *rule);
+    match hit {
+        Some(r) => format!("{reason}{}（檔案：{}）", path_rules::advice::explain(rule), r.path.display()),
+        None => explained(reason, rule, target),
     }
 }
 
@@ -35,3 +73,6 @@ pub(super) fn explained(reason: String, rule: &RuleDecision, target: Option<&Fil
     let extra = target.map(|_| path_rules::advice::explain(rule)).unwrap_or_default();
     format!("{reason}{extra}")
 }
+
+#[cfg(test)]
+mod tests;

@@ -3,6 +3,7 @@
 //! 每次存取比對兩個位置：要求的路徑，以及連結展開後的實際路徑。deny、ask 任一符合就生效；
 //! allow 兩者都要有規則涵蓋。一律在判定當下解析，因為連結可能在會話中才建立。
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -37,11 +38,17 @@ pub(super) struct Places {
 
 impl Places {
     pub(super) fn new(path: &Path, roots: &Roots) -> Self {
+        let (paths, resolved) = Self::locate(path);
+        Self { paths, resolved, roots: roots.views(), dirs: DirCache::default() }
+    }
+
+    /// 要比對的路徑，以及能否解析。
+    pub(super) fn locate(path: &Path) -> (Vec<PathBuf>, bool) {
         let actual = real(path);
         let resolved = actual.is_some();
         let mut paths = vec![path.to_path_buf()];
         paths.extend(actual.filter(|p| p != path));
-        Self { paths, resolved, roots: roots.views(), dirs: DirCache::default() }
+        (paths, resolved)
     }
 
     /// deny、ask：任一位置符合規則，或符合規則經過連結後的實際位置。
@@ -55,8 +62,16 @@ impl Places {
 
 /// 以任一種起點比對。`//` 規則與起點無關，只比對一次。
 pub(super) fn matches(pattern: &PathPattern, path: &Path, roots: &[Roots], list: RuleList, kind: AccessKind) -> bool {
-    let roots = if pattern.ignores_roots() { &roots[..roots.len().min(1)] } else { roots };
-    roots.iter().any(|r| pattern.matches(path, r, list, kind))
+    relevant(pattern, roots).iter().any(|r| pattern.matches(path, r, list, kind))
+}
+
+/// 同上；`names` 是該路徑的各層名稱。
+pub(super) fn matches_split(pattern: &PathPattern, names: &[Cow<str>], roots: &[Roots], list: RuleList, kind: AccessKind) -> bool {
+    relevant(pattern, roots).iter().any(|r| pattern.matches_split(names, r, list, kind))
+}
+
+fn relevant<'a>(pattern: &PathPattern, roots: &'a [Roots]) -> &'a [Roots] {
+    if pattern.ignores_roots() { &roots[..roots.len().min(1)] } else { roots }
 }
 
 /// 規則開頭的固定部分經過連結時，改以實際位置為起點的規則（CC C32）。相對規則沒有。

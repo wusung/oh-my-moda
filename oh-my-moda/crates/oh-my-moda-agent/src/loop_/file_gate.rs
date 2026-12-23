@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-fn cwd_and_home() -> (PathBuf, Option<PathBuf>) {
+pub(super) fn cwd_and_home() -> (PathBuf, Option<PathBuf>) {
     (std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), std::env::var_os("HOME").map(PathBuf::from))
 }
 
