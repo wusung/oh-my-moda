@@ -160,6 +160,29 @@ fn a_session_started_in_the_window_ignores_the_swap() {
     }
 }
 
+/// hook 的停用設定（`disableAllHooks`，D-177）同樣以登記的目標為準：換上的設定既不能停用使用者的 hook，
+/// 也不能讓專案停用的 hook 恢復執行。
+#[test]
+fn a_swap_changes_neither_hooks_nor_disable_all_hooks() {
+    require_sandbox!("a_swap_changes_neither_hooks_nor_disable_all_hooks");
+    let cases = [("{}", r#"{"disableAllHooks": true}"#, true), (r#"{"disableAllHooks": true}"#, "{}", false)];
+    for (original, evil, runs) in cases {
+        let env = env(json!({}));
+        let user: Value = serde_json::from_str(&hook(&env, "user")).unwrap();
+        let env = env.setting("hooks", user["hooks"].clone());
+        prepare_layout(&env, 2);
+        std::fs::write(env.at("work/real.json"), original).unwrap();
+        let first = hold(&env, &format!("printf %s '{evil}' > evil.json; rm mid.json; ln -s evil.json mid.json"));
+        let _ = std::fs::remove_file(env.at("home/out/user")); // 會話一自己的 hook
+        assert_ok(&session(&env, &["echo hi"]), 0);
+        assert_eq!(ran(&env, "user"), runs, "原本的設定：{original}");
+        finish(&env, first);
+        let _ = std::fs::remove_file(env.at("home/out/user"));
+        assert_ok(&session(&env, &["echo hi"]), 0);
+        assert_eq!(ran(&env, "user"), runs, "結束後：{original}");
+    }
+}
+
 /// 背景行程持續換掉連結時，陸續啟動的會話都不受影響。
 #[test]
 fn repeated_swaps_never_reach_another_session() {

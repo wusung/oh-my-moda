@@ -474,7 +474,7 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
             list.as_str()
         ));
     }
-    let mut root = if path.exists() {
+    let mut root = if crate::link_registry::exists(path) {
         read_json_object(path)?
     } else {
         serde_json::Map::new()
@@ -509,7 +509,7 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
 
 /// 自 settings 檔移除完全符合的規則（允許移除無效規則）。回傳是否有移除。
 pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<bool, String> {
-    if !path.exists() {
+    if !crate::link_registry::exists(path) {
         return Ok(false);
     }
     if is_yaml_path(path) {

@@ -122,7 +122,7 @@ pub fn write_status_line(settings_path: &Path, description: &str) -> Result<Path
 
 /// 從 settings 檔移除 statusLine 區段（及旁站腳本）。回傳是否有移除。
 pub fn remove_status_line(settings_path: &Path) -> Result<bool, String> {
-    if !settings_path.exists() {
+    if !crate::link_registry::exists(settings_path) {
         return Ok(false);
     }
     let mut root = read_settings_object(settings_path)?;
