@@ -32,3 +32,5 @@
 - 驗收條件：AC-217-01～04、FR-217-06，測試對應見派工單 Reply；AC-217-05 由 CI 判定
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #732 ed4abfea90674e115ac827ca81856d254ec3a719（pr_merge.py）
