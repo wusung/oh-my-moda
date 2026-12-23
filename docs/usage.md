@@ -166,6 +166,15 @@ ommd --remote-control-client '[::1]:15001'               # IPv6，互動模式
 
 ### 預設工具集
 ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、WebFetch、Bash（v0.11.0 起移除 Fs，尚未出版，見 D-182）。因此在未自行指定工具集時，這些工具可直接使用。
+
+> **已知限制（v0.8.0 起，尚無修正版）：`--tools` 與 `--restricted` 目前不能限制工具。** 設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用（SA-017、SA-050）。
+
+需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱。要禁止寫入檔案時，四個都要列出；v0.11.0 起沒有 `fs`，不必列（尚未出版，D-182）：
+
+```json
+{ "permissions": { "deny": ["Write", "Edit", "fs", "Bash"] } }
+```
+
 （對應 SA-001）
 
 ### Read 分頁、行號與輸出上限（SA-313）
@@ -3134,6 +3143,7 @@ ommd -p --safe-mode "<訊息>"
 - `disableBypassPermissionsMode`、`disableAutoMode`：managed 設為啟用就生效，其他層無法解除；managed 寫 `false` 不會解除其他層的限制。使用者與專案各層之間的已知限制見 SA-173 一節（D-175）。
 - `hooks`：v0.11.0 起（尚未出版）合併各層並全部執行，見「各層 hook 的合併與停用」（D-177）；v0.10.0 是 managed 有寫就整段取代。
 - `sandbox`、`providers` 等其他區段不逐鍵合併：managed 有寫就整段取代。
+- **已知限制（v0.10.0 起，尚無修正版）：managed 的 `sandbox` 須寫出完整設定。** 只寫其中一個鍵，也會取代使用者與專案的整段 `sandbox`；沙箱可能因此停用，`denyRead` 也會失效（SA-317）。
 - `null`、空物件與無法解析的值不算有寫。
 
 已知限制：managed 只寫 `model.api_key`，而其他設定檔有 `providers.moda.apiKey` 時，實際使用的是後者；要強制組織金鑰，請寫在 managed 的 `providers.moda.apiKey`。

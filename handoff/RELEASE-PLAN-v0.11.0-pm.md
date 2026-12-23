@@ -1169,3 +1169,11 @@ rc.1 changelog 與驗收補充：
 **PM 補充（2026-12-24）：**
 - [ ] **rc.1 驗收：** qa 在 `oh-my-moda/tests/acceptance/SA-210-turn.sh` 補一項：`--resume` 恢復會話後，新回合的 token 數從這一回合算起，不沿用先前的數字。依據：/home/ubuntu/Workspace/oh-my-moda/handoff/PUSH-POLICY-acceptance-name-coordinator.md 。
 - **SA-017、SA-050 的工具移除、SA-317、D-237：** 都不是 v0.11.0 條件，盡量趕上；未合入時列已知限制。
+
+**已依 PM 裁決（a013fe6e1）寫入已知限制（rel-pm，2026-12-24）：**
+
+- **SA-017、SA-050：** 已寫入 v0.8.0（含 rc.20）、v0.9.0、v0.10.0-rc.6 的 changelog 與 usage.md「預設工具集」。另補一句：要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列在 deny。原因是 v0.10.0 以前有 `fs` 工具，只 deny `Write` 擋不住它（D-182）。
+- **SA-317：** v0.10.0-rc.6 實測有相同問題，已寫入該版 changelog 與 usage.md 的 managed 一節。managed 只寫 `denyWrite` 或 `allowUnsandboxedCommands: false` 時，使用者的 `denyRead` 失效，密檔讀得到。v0.8.0、v0.9.0 以同樣案例實測都仍擋下，不列。
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/managed-sb/`（`sb.py`、`v8.out`、`v9.out`、`v10.out`）。managed 檔以環境變數指定，沒有寫入 `/etc`。
+- [ ] **v0.11.0-rc.1：** 切分支前分別查 SA-017、SA-050、SA-317 是否合入。未合入就沿用兩項限制，但 deny 清單拿掉 `fs`（v0.11.0 已移除該工具）；已合入就列為修正，並把 changelog 與 usage.md 的「尚無修正版」改為「v0.11.0 起修正」。
+- [ ] **v0.10.0 正式版段落：** 以 rc.6 段落為底，兩項限制都保留。
