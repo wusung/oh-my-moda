@@ -1,6 +1,6 @@
 # REQ-306：worktree 的 hook 與設定（`WorktreeCreate`、`WorktreeRemove`、`symlinkDirectories`、`sparsePaths`）
 
-**狀態：** 草案（SA，2026-12-23），待 PM 採用。
+**狀態：** 已採用（PM，2026-12-23），OQ-1 已核准，OQ-2 由 lead 決定。**任務：** SA-342（A 階段，設定）、SA-343（B 階段，hook）。
 **相關：** REQ-055（`--worktree`）、REQ-189（EnterWorktree／ExitWorktree、`baseRef`、`.worktreeinclude`、隔離）、REQ-084（agent view、`worktree.bgIsolation`）、REQ-283（背景會話刪除）、REQ-004（hooks）、REQ-305（HTTP hook）。
 
 # 功能描述
@@ -105,15 +105,16 @@
 `worktree.location`（只用於 Desktop SSH）、`--tmux`、`/batch`、`remote-control` 的 worktree 模式。
 
 # 相依與分階段
-- **A 階段（設定）：** FR-306-11～17。前置 SA-189 的共用建立流程、D-171。
-- **B 階段（hook）：** FR-306-01～10。前置 SA-189；HTTP 部分等 REQ-305，背景會話部分等 REQ-084 與 REQ-283。
+- **A 階段（設定，SA-342）：** FR-306-11～17。前置 SA-189 的共用建立流程、D-171。
+- **B 階段（hook，SA-343）：** FR-306-01～10。前置 SA-189；HTTP 部分等 REQ-305，背景會話部分等 REQ-084 與 REQ-283。
 
 # 開放問題
-- OQ-1【PM】：FR-306-12 略過時警告，CC 沒有訊息，請核准。
+- OQ-1【已決，PM 2026-12-23】：核准 FR-306-12，略過時印警告。
 - OQ-2【lead】：`--worktree` 目前建在 `.ommd-worktrees/`，REQ-189 用 `.claude/worktrees/`。兩者共用建立流程時是否一併統一位置，請在派工前決定；CC 為 `.claude/worktrees/<name>`，分支 `worktree-<name>`。
 
 # 建議里程碑
 開放線，P3。A 階段 S，B 階段 M。
 
 # 變更紀錄
+- 2026-12-23：PM 採用（9bfe633a0），拆為 SA-342、SA-343。
 - 2026-12-23：初版（SA，官方文件巡檢，cc-changelog UPTODATE v2.1.356）。

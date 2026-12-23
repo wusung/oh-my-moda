@@ -323,8 +323,8 @@
 |技能的內嵌 shell 與變數|`` !`命令` `` 與 ` ```! ` 區塊在送出前執行並換成輸出，未獲准或失敗時中止技能；`${CLAUDE_SKILL_DIR}` 等變數、具名參數；`disableSkillShellExecution` 停用【來源: https://code.claude.com/docs/en/skills 、settings-reference；CC 2.1.356 實測】|未實作（送出原文）|開放線（SA-331；前置 D-103、D-114）|REQ-302-skill-inline-shell.md|
 |模型請求的自訂標頭與逾時|`ANTHROPIC_CUSTOM_HEADERS` 替模型請求加標頭，無效內容不送出且訊息不含值；`API_TIMEOUT_MS` 為每次嘗試等待回應標頭的時限【來源: https://code.claude.com/docs/en/env-vars 、errors；CC 2.1.356 實測】|未實作（只有 ommd 自有的逾時變數）|開放線（SA-332；前置 D-115）|REQ-303-model-request-headers-timeout.md|
 |唯讀 Bash 命令免詢問|`ls`、`cat`、`grep`、`find`、唯讀的 `git` 等在工作目錄內不詢問就執行，`-p` 也一樣；以命令、旗標、語法、路徑白名單判定，無法判定時詢問；deny、ask 規則優先【來源: https://code.claude.com/docs/en/permissions 「Read-only commands」；CC 2.1.356 實測】|未實作（逐次詢問，`-p` 拒絕）|開放線 v0.11.0（D-172；git 為 SA-333）|REQ-304-readonly-bash-commands.md|
-|HTTP hook|`type: "http"` 把事件以 POST 送到網址並採用回傳的 JSON 決策；標頭只展開列出的環境變數；`allowedHttpHookUrls`、`httpHookAllowedEnvVars` 限制網址與變數【來源: https://code.claude.com/docs/en/hooks 、settings-reference；CC 2.1.356 實測】|未實作（回報 unsupported hook type，視為 hook 失敗）|待 PM 裁決|REQ-305-http-hook.md|
-|worktree 的 hook 與設定|`WorktreeCreate`／`WorktreeRemove` 取代 git 建立與清理 worktree；`worktree.symlinkDirectories` 以連結共用大型目錄；`worktree.sparsePaths` 只簽出部分目錄【來源: https://code.claude.com/docs/en/hooks 、worktrees、settings-reference；CC 2.1.356 實測】|未實作（只有 `baseRef`）|待 PM 裁決|REQ-306-worktree-hooks-and-settings.md|
+|HTTP hook|`type: "http"` 把事件以 POST 送到網址並採用回傳的 JSON 決策；標頭只展開列出的環境變數；`allowedHttpHookUrls`、`httpHookAllowedEnvVars` 限制網址與變數【來源: https://code.claude.com/docs/en/hooks 、settings-reference；CC 2.1.356 實測】|未實作（回報 unsupported hook type，視為 hook 失敗）|v0.11.0（SA-341，前置 SA-311）|REQ-305-http-hook.md|
+|worktree 的 hook 與設定|`WorktreeCreate`／`WorktreeRemove` 取代 git 建立與清理 worktree；`worktree.symlinkDirectories` 以連結共用大型目錄；`worktree.sparsePaths` 只簽出部分目錄【來源: https://code.claude.com/docs/en/hooks 、worktrees、settings-reference；CC 2.1.356 實測】|未實作（只有 `baseRef`）|開放線（SA-342 設定、SA-343 hook；前置 SA-189）|REQ-306-worktree-hooks-and-settings.md|
 
 ## Changelog 比對紀錄
 
