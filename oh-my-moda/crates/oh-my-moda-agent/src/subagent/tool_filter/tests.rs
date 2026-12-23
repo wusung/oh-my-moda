@@ -1,0 +1,102 @@
+use super::*;
+use crate::subagent::AgentType;
+use oh_my_moda_config::settings::Settings;
+use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
+use serde_json::Value;
+use std::pin::Pin;
+use std::sync::Arc;
+
+/// 記錄每次請求的工具名稱。
+#[derive(Default)]
+struct RecordingModel(Mutex<Vec<Vec<String>>>);
+
+#[async_trait::async_trait]
+impl Model for RecordingModel {
+    async fn generate(&self, _prompt: &str, tools: Option<Vec<Value>>) -> anyhow::Result<Generation> {
+        let mut names: Vec<String> = tools
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|t| t.pointer("/function/name").and_then(Value::as_str).map(str::to_string))
+            .collect();
+        names.sort();
+        self.0.lock().unwrap().push(names);
+        Ok(Generation { thinking: Vec::new(), usage: None, text: "ok".into(), tool_calls: Vec::new() })
+    }
+
+    async fn stream(
+        &self,
+        _prompt: &str,
+        _tools: Option<Vec<Value>>,
+    ) -> anyhow::Result<Pin<Box<dyn futures::Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
+        anyhow::bail!("unused")
+    }
+}
+
+fn agent_with_type(tools: &[&str], settings: Settings) -> (Agent, Arc<RecordingModel>) {
+    let model = Arc::new(RecordingModel::default());
+    let mut agent = Agent::new(model.clone(), Arc::new(settings));
+    agent.subagent_manager.register_agent_type(AgentType {
+        name: "custom".into(),
+        description: "d".into(),
+        prompt: "p".into(),
+        tools: tools.iter().map(|t| t.to_string()).collect(),
+        default_isolation: None,
+    });
+    agent.set_default_agent_type(Some("custom".into()));
+    (agent, model)
+}
+
+fn filtered(tools: &[&str], settings: Settings) -> Vec<String> {
+    let (mut agent, _) = agent_with_type(tools, settings);
+    apply(&mut agent);
+    let mut names: Vec<String> = agent.tools.into_keys().collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn accepts_ommd_and_claude_code_names() {
+    for tools in [["read", "bash"], ["Read", "Bash"], ["READ", " bash "]] {
+        assert_eq!(filtered(&tools, Settings::default()), ["bash", "read"]);
+    }
+    assert_eq!(
+        filtered(&["EnterWorktree", "ExitWorktree", "TodoWrite", "WebFetch"], Settings::default()),
+        ["EnterWorktreeTool", "ExitWorktreeTool", "todowrite", "webfetch"]
+    );
+    assert_eq!(filtered(&["skill", "read"], Settings::default()), ["Skill", "read"]);
+}
+
+#[test]
+fn empty_list_keeps_all_and_unmatched_list_keeps_none() {
+    let (agent, _) = agent_with_type(&[], Settings::default());
+    assert_eq!(filtered(&[], Settings::default()).len(), agent.tools.len());
+    assert!(filtered(&["NoSuchTool"], Settings::default()).is_empty());
+}
+
+#[test]
+fn never_adds_tools_the_parent_excluded() {
+    let only_read = Settings { tools: Some(vec!["read".into()]), ..Settings::default() };
+    assert_eq!(filtered(&["read", "bash"], only_read), ["read"]);
+    let mut denied = Settings::default();
+    denied.permissions.deny = vec!["Bash".into()];
+    assert_eq!(filtered(&["read", "bash"], denied), ["read"]);
+}
+
+#[test]
+fn every_builtin_tool_is_known() {
+    let (agent, _) = agent_with_type(&[], Settings::default());
+    let names: Vec<String> = agent.tools.keys().cloned().collect();
+    assert!(unknown_names(&names, &HashSet::new()).is_empty());
+    let listed = ["Read".to_string(), "Nope".to_string()];
+    assert_eq!(unknown_names(&listed, &HashSet::new()), ["Nope"]);
+}
+
+/// `forward_subagent` 路徑也要認得自訂類型並套用清單，且不影響父 agent。
+#[tokio::test]
+async fn forward_subagent_applies_custom_type_tools() {
+    let (agent, model) = agent_with_type(&["Grep", "Read"], Settings::default());
+    let before = agent.tools.len();
+    agent.forward_subagent("custom", "go", None, None, None).await.unwrap();
+    assert_eq!(*model.0.lock().unwrap(), [["grep", "read"]]);
+    assert_eq!(agent.tools.len(), before);
+}

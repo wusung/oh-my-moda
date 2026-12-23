@@ -30,6 +30,21 @@
 - 使用者層與專案層的規則同樣生效（各測 `https://H/*`）。
 - 規則 `https://${MH}/*` 的變數來源，實測優先序為：managed `env`、啟動環境、`:-default`、使用者層 `env`。專案層 `env` 不參與，包括其他來源都沒有值的時候。
 
+## 設定檔損毀實測（CC 2.1.356、ommd v0.10.0-rc.5，2026-12-23）
+**方法：** 隔離 HOME、斷網、假金鑰、本機 stub。使用者層有一個 stdio server `bad`，啟動時寫入標記檔；設定檔的規則為 `[{ "serverName": "bad" }]`。
+
+| 設定檔狀態 | CC 會話（互動、`-p`） | CC `mcp list`、`get` | ommd 會話 | ommd `mcp list`、`get` |
+|---|---|---|---|---|
+| 正常 | 不啟動 | 不啟動 | 不啟動 | 不啟動 |
+| 不存在或 `{}` | 啟動 | 啟動 | 未啟動（註 1） | 啟動 |
+| managed 損毀：缺右括號、純文字、中段語法錯誤、頂層為陣列 | 結束碼 1，不啟動 | 結束碼 1，不啟動；`add`、`remove` 也是 | 未啟動（註 1） | **啟動** |
+| managed 為 0 位元組 | 視為沒有設定，啟動 | — | 未啟動（註 1） | **啟動** |
+| 使用者、專案或 local 檔損毀 | `-p` 印警告後**啟動**；互動先顯示「Settings Error」對話框，顯示期間不啟動 | **啟動** | 未啟動（註 1） | **啟動** |
+
+- 註 1：v0.10.0-rc.5 沒有規則時，會話開始也不啟動 server，所以不能證明有擋。PM 實測 main 與 D-174 分支會在會話開始時啟動，並把工具列給模型。
+- CC managed 損毀的訊息：`Managed settings document could not be parsed as a JSON object; none of its settings are in effect. Fix or remove it.`
+- ommd 的原因（讀碼）：`denied_mcp.rs` 讀取或解析失敗時略過該檔，規則因此消失。
+
 # 使用者故事
 作為組織管理員，我想以 managed settings 精準封鎖某個 claude.ai connector（例如某個外部服務），而不誤傷掛在同一個 URL 端點上的其他 connector；若我要整個端點封鎖，我希望寫一條 URL 規則就能做到，而不是逐一列舉名稱。
 
@@ -81,6 +96,14 @@
   - 語法、未設與空字串的處理兩邊都依 REQ-299 FR-299-02：未設且沒有預設值時保留原文，不換成空字串；空字串算已設定，不用預設值。（CC 2.1.355 實測，REQ-299 C50、C51）
   - 政策項目的 `serverUrl` 引用 REQ-299 FR-299-05 的憑證類變數時，以實際值與空值各比對一次，任一符合就命中（REQ-299 C53）。`serverCommand` 只用實際值。
   - `serverName` 不展開。
+- FR-115-13（PM 裁決 2026-12-23，D-179）：設定檔損毀時不啟動 MCP server。
+  - **條件：** 任一會提供 `deniedMcpServers` 的設定檔（managed、使用者、專案、local、`OMMD_SETTINGS_FILE` 等本次會載入的檔）存在，但無法讀取或解析。判定與權限的 fail-closed 共用同一套，所以 0 位元組與頂層不是物件也算損毀。因設定來源選取而不載入的檔不算；managed 檔一律算。
+  - **會話：** 本次不啟動也不連線任何 MCP server，不論來源（使用者層、`.mcp.json`、`--mcp-config`、外掛、代理），MCP 工具不列給模型。一般與 safe mode、互動與 `-p` 相同。會話中的重新連線也不得啟動；修好檔案後重新啟動 ommd 才恢復。
+  - **警告：** 每次執行只警告一次，寫明每個損毀檔的絕對路徑與「MCP 伺服器未啟動」。`-p` 印到 stderr，stdout 不變。其餘功能照既有 fail-closed。
+  - **`ommd mcp list`、`get`：** 照常列出設定，但不啟動程式、不連線；狀態顯示「未檢查」，並說明原因與檔案路徑，結束碼 0。規則無法讀取時，清單可能含被禁止的 server。
+  - **其他子命令：** `add`、`remove` 等只改設定的子命令不受影響。會連線的子命令（例 `mcp login`）不連線，報錯並指出檔案，結束碼 1。
+  - **不適用：** 檔案不存在或內容為 `{}` 時行為不變。JSON 有效但 `deniedMcpServers` 形狀錯誤時依 FR-115-08。
+  - **與 CC 的已知差異：** managed 檔損毀時 CC 整個拒絕啟動，ommd 可啟動但沒有 MCP；managed 檔為 0 位元組，或使用者、專案、local 檔損毀時，CC 仍啟動 server，ommd 不啟動。理由：ommd 的權限已採 fail-closed，略過損毀的檔會使其中的禁止規則消失。
 
 # 非功能需求
 - NFR-115-01：隱藏動作不得發起對 connector 端點的額外網路請求（純本地過濾）。
@@ -153,6 +176,18 @@
 
   - 表中的 a、b 代表 `a.example.com`、`b.example.com`。第 1、3、7 列另以 `ommd -p` 由模型列出 MCP server，結果相同。
   - `serverCommand` 使用同一個變數來源：規則 `["${TOOL_DIR}/server"]`，值只在 managed `env`、只在使用者層 `env` 各測一次 → 指令為展開後路徑的 stdio server 不出現；只在專案層 `env` → 仍然出現。
+- AC-115-12（FR-115-13，D-179）：會話。
+  - server `bad`、`ok` 啟動時各寫入標記檔；規則為 `[{ "serverName": "bad" }]`。
+  - 對照：設定檔正常 → 只有 `ok` 啟動，工具列給模型；檔案不存在或為 `{}` → 兩者都啟動。
+  - managed 檔依序為缺右括號、`not json at all`、中段語法錯誤、0 位元組、`[]`、權限 000（非 root 執行）→ 兩者都沒有啟動，送給模型的工具清單沒有 MCP 工具。
+  - 每種內容以 `-p` 執行；缺右括號另以互動、safe mode `-p`、safe mode 互動各執行一次，結果相同。
+- AC-115-13（各層）：缺右括號的內容分別放在使用者層、專案層、local、`OMMD_SETTINGS_FILE`，managed 檔正常 → 結果同 AC-115-12。
+- AC-115-14（server 來源）：managed 檔缺右括號，server 分別來自使用者層、已核准的 `.mcp.json`、`--mcp-config`、外掛 → 都沒有啟動。
+- AC-115-15（警告）：managed 與專案檔同時損毀，執行 `-p --output-format json` → stderr 的 MCP 警告只出現一次，含兩個檔的絕對路徑與「MCP 伺服器未啟動」；stdout 是有效 JSON。
+- AC-115-16（子命令）：managed 與使用者檔各損毀一次。
+  - `mcp list`、`mcp get bad` → 標記檔不存在，遠端 server 的 stub 沒有收到請求；輸出含「未檢查」與檔案路徑，結束碼 0。
+  - `mcp add`、`mcp remove` → 成功，設定已改變，沒有啟動 server。`mcp login <遠端 server>` → 結束碼 1，stub 沒有收到請求。
+- AC-115-17（修復）：修好 AC-115-12 的檔案後重新執行 → `ok` 啟動，`bad` 沒有啟動，沒有警告。
 - AC-115-04：移除名稱型項目後，對應 connector 重新出現（熱重載或重啟後）。
 - AC-115-05：project settings 的 `deniedMcpServers` 不得覆寫 managed settings 的同名設定。
 
@@ -209,3 +244,4 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
   - 新增 CC 2.1.355 實測表；依實測補查詢字串、片段、`..` 與 `https://host/` 的規則；新增 OQ-6。
 - 2026-12-22：PM 採用 87118757a 並裁決 OQ-6（3ea00733b）：host 含 `*` 且明寫預設 port 時比對所有 port；FR-115-09、FR-115-10、AC-115-10 同步。
 - 2026-12-23：FR-115-12 的展開語法與伺服器端的值改依 REQ-299（D-151）：未設的變數保留原文、空字串算已設定、憑證類變數的比對；驗收見 AC-299-15（PM 2026-12-23 採用）。
+- 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/SA-335-D-179-spec-sa.md ）新增 FR-115-13、AC-115-12～17（D-179：設定檔損毀時不啟動 MCP server）與 CC、ommd 實測表。

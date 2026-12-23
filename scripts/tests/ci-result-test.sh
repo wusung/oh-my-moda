@@ -8,7 +8,7 @@ T=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ommd-ci-result-test.XXXXXX") || e
 trap 'rm -rf "$T"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 R=$T/repo; FX=$T/fx; FB=$T/bin; mkdir -p "$R/scripts" "$FX" "$FB"
-cp "$SRC/scripts/ci-result.sh" "$R/scripts/"; mkdir -p "$R/scripts/py"; cp "$SRC/scripts/py/ci_log_parse.py" "$R/scripts/py/"
+cp "$SRC/scripts/ci-result.sh" "$R/scripts/"; mkdir -p "$R/scripts/py"; cp "$SRC/scripts/py/ci_log_parse.py" "$SRC/scripts/py/ci_baseline.py" "$R/scripts/py/"
 g() { git -C "$R" -c user.name=t -c user.email=t@example.invalid "$@"; }
 g init -q -b main; for i in 1 2 3 4; do g commit -q --allow-empty -m "c$i"; done
 C2=$(g rev-parse HEAD~2); C3=$(g rev-parse HEAD~1); C4=$(g rev-parse HEAD)
@@ -29,7 +29,9 @@ case "$1 $2" in
     if [ -s "$FX/fail" ]; then n=$(cat "$FX/fail"); if [ "$n" -gt 0 ]; then echo $((n-1)) > "$FX/fail"; exit 1; fi; fi
     case "$p" in
       *head_sha=*) s=${p#*head_sha=}; s=${s%%&*}; cat "$FX/runs_$s.json" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
-      *branch=main*) cat "$FX/runs_main.json" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
+      *branch=main*) pg=${p##*page=}; pg=${pg%%&*}; f=$FX/runs_main.json; [ "${pg:-1}" -gt 1 ] 2>/dev/null && f=$FX/runs_main_p$pg.json   # 分頁：第 N 頁＝runs_main_pN.json
+        if [ -s "$FX/failmain" ]; then n=$(cat "$FX/failmain"); if [ "$n" -gt 0 ]; then echo $((n-1)) > "$FX/failmain"; exit 1; fi; fi   # 基準查詢專用失敗次數
+        echo "$pg" >> "$FX/pages.log"; cat "$f" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
       */actions/jobs/*/logs) [ "$2" = --allow-escape-sequences ] || exit 1; id=${p#*jobs/}; id=${id%%/*}; cat "$FX/apilog_$id.txt" 2>/dev/null || exit 1 ;;
       */jobs*) id=${p#*runs/}; id=${id%%/*}
         if [ -s "$FX/failjobs_$id" ]; then n=$(cat "$FX/failjobs_$id"); if [ "$n" -gt 0 ]; then echo $((n-1)) > "$FX/failjobs_$id"; exit 1; fi; fi
@@ -268,6 +270,25 @@ ci --sha "$C4" --branch release/v9.9.9 --timeout 0 --require 'lint'; chk "--requ
 has "job= 之前仍列 FAILED" '^FAILED sa039_forward_subagent_text::sa039_forward_subagent_command_stdout$'
 rm -f "$FX/apilog_157.txt"; ci --sha "$C4" --branch release/v9.9.9 --timeout 0 --require ''
 chk "兩種方式都取不到 → CI ERROR 附 gh 原因" '^CI ERROR 讀不到 run 150 的 cargo test log（run view：run 150 is still in progress' 3
+
+echo "== 16 基準往回分頁（2026-12-23 PR #616／#602：最近一頁都是只改文件或非祖先的 run → 舊版 CI ERROR 無基準、每輪重試）"
+reset; runs "runs_$C4.json" "$(run 160 "$C4" completed push batch-x)"; jobs 160 success success
+runs runs_main.json "$(run 203 "$C4" completed push main)" "$(run 202 "$C3" completed push main "$M1")"; jobs_skip 202
+runs runs_main_p2.json "$(run 201 "$C3" completed push main "$M2")" "$(run 200 "$C2" completed push main "$OLD")"; jobs_skip 201; jobs 200 success success
+CI_BASE_PER_PAGE=2 ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "第 1 頁沒有可用基準 → 往第 2 頁找到 200" '^CI NOREGRESS run=160 base=200 known=0$' 0
+has "讀了第 2 頁" '^BASE 200 failed=0$'
+grep -qx 2 "$FX/pages.log" && { NP=$((NP+1)); echo "  PASS 有查第 2 頁"; } || { NF=$((NF+1)); FAILS+=("查第 2 頁"); echo "  FAIL 沒有查第 2 頁"; }
+CI_BASE_PER_PAGE=2 CI_BASE_PAGES=1 ci --sha "$C4" --timeout 0 --baseline "$C3"
+chk "頁數用完仍無基準 → CI ERROR 無基準（附合入最新 main 的指示）" '^CI ERROR 無基準：main 往回 1 頁的 push run 中沒有 [0-9a-f]{12} 祖先.*請在 PR 分支合入最新 main 後重推$' 3
+jobs_skip 200; CI_BASE_PER_PAGE=2 ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "所有頁都只改文件 → CI ERROR 無基準" '^CI ERROR 無基準：main 往回 10 頁' 3
+runs runs_main_p2.json "$(run 201 "$C3" in_progress push main "$M2")" "$(run 200 "$C2" completed push main "$OLD")"; jobs 200 success success
+CI_BASE_PER_PAGE=2 ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "第 2 頁的祖先 run 未完成 → 等它（不越過往更舊）" '^CI PENDING 等基準：基準 run 201' 2
+rm -f "$FX/pages.log"; runs runs_main.json "$(run 202 "$C3" completed push main "$M1")"; jobs 202 success success
+ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "第 1 頁就有基準 → 照舊、不查第 2 頁" '^CI NOREGRESS run=160 base=202 known=0$' 0
+grep -qx 2 "$FX/pages.log" && { NF=$((NF+1)); FAILS+=("不查第 2 頁"); echo "  FAIL 查了第 2 頁"; } || { NP=$((NP+1)); echo "  PASS 沒有查第 2 頁"; }
+echo "== 16b 基準查詢（ci_baseline.py）gh 失敗計入連續失敗：失敗 2 次後恢復照常判定；連續 3 次 → CI ERROR（不是「無基準：」、不等到逾時）"
+echo 2 > "$FX/failmain"; POLL=1 ci --sha "$C4" --timeout 20 --baseline "$C3"; chk "基準查詢失敗 2 次後恢復 → NOREGRESS" '^CI NOREGRESS run=160 base=202 known=0$' 0
+echo 9 > "$FX/failmain"; POLL=1 ci --sha "$C4" --timeout 30 --baseline "$C3"; chk "基準查詢連續 3 次失敗 → CI ERROR" '^CI ERROR gh 連續 3 次失敗（基準查詢' 3; rm -f "$FX/failmain"
 
 echo "== 15 ci-changes.sh（changes job）：只改文件 → code=false；scripts／deps 依路徑；出版分支、無基準、pr/ PR 的規則"
 CR=$T/chg; mkdir -p "$CR/scripts"; cp "$SRC/scripts/ci-changes.sh" "$SRC/scripts/ci-diff-base.sh" "$CR/scripts/"

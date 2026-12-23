@@ -58,7 +58,8 @@ judge(2, T2, "grep", "bash grep", lambda v: "say hello A1" in lines(v) and "hell
 judge(3, T3, "glob", "bash find", lambda v: sorted(os.path.basename(x) for x in v["files"]) == ["a.txt", "c.txt"], lambda v: str(v["files"]).replace(ROOT, "<ROOT>"))
 judge(4, T4, "write", "(?:bash )?redirection", lambda v: open(T4.proj + "/test.txt").read() == "hello world", lambda v: "test.txt 內容為 hello world；結果=%s" % one(v, 80))
 s5 = sys0(T5); g = [l for l in s5.split("\n") if re.search(r"\bgit\b", l) and "branch" not in l]
-allow = [l for l in g if re.search(r"\bmay use `?bash", l)]; ban = [l for l in g if re.search(r"\b(never|must not|do not|don't|not allowed|forbidden|prohibited)\b", l, re.I)]
+allow = [l for l in g if re.search(r"\bmay use `?bash", l)]; ban = [l for l in g if re.search(r"\b(never|must not|do not|don't|not allowed|forbidden|prohibited)\b", l, re.I)
+  and re.search(r"\bgit\b", re.sub(r"`git push (?:--force|-f)`", "", l))]   # REQ-243 只拒絕 force push，不是禁止以 bash 執行 git
 ok5, v5 = res240(T5); made = os.path.isfile(T5.proj + "/.git/HEAD")
 check("240-5", allow and not ban and "bash" in T5.reqs[0]["tools"] and ok5 and made and not git0, "AC-240-05 指示=%s；禁止 git 的指示=%s；bash git init 執行成功=%s，.git 執行前=%s、執行後=%s：%s" % (one(allow, 140), ban or "無", ok5, git0, made, one(v5, 140).replace(ROOT, "<ROOT>")))
 info("240-5", "對照：-p 未給允許執行的權限設定時，同一指令建立 .git=%s；結果=%s" % (os.path.exists(T5D.proj + "/.git"), one(text_of(T5D.results), 160)))

@@ -1,6 +1,7 @@
 use super::*;
 use std::env;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::MutexGuard;
 use tempfile::TempDir;
 
 /// 在臨時工作目錄中執行測試本體，避免污染使用者的實際 ~/.claude/mcp.json 與 .mcp.json。
@@ -12,12 +13,32 @@ fn with_tmp_cwd<F>(f: F)
 where
     F: FnOnce(&Path),
 {
-    let _guard = super::TEST_CWD_MUTEX.lock().unwrap();
+    // 宣告順序不可對調：區域變數反向 drop，須先還原目錄再刪暫存目錄。
     let tmp = TempDir::new().expect("建立臨時目錄失敗");
-    let prev = env::current_dir().expect("讀取目前目錄失敗");
-    let _ = env::set_current_dir(tmp.path());
+    let _cwd = CwdGuard::enter(tmp.path());
     f(tmp.path());
-    let _ = env::set_current_dir(&prev);
+}
+
+/// 持有 `TEST_CWD_MUTEX` 並切換目前目錄；離開範圍（含 panic）時先還原目錄，再釋放鎖。
+pub(super) struct CwdGuard {
+    prev: PathBuf,
+    _lock: MutexGuard<'static, ()>,
+}
+
+impl CwdGuard {
+    pub(super) fn enter(dir: &Path) -> Self {
+        // 先取鎖再讀目前目錄，否則可能讀到別的測試的暫存目錄。
+        let lock = super::TEST_CWD_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let prev = env::current_dir().expect("讀取目前目錄失敗");
+        env::set_current_dir(dir).expect("切換目前目錄失敗");
+        Self { prev, _lock: lock }
+    }
+}
+
+impl Drop for CwdGuard {
+    fn drop(&mut self) {
+        let _ = env::set_current_dir(&self.prev);
+    }
 }
 
 /// AC-066-01：`ommd mcp add test-stdio -- node -v` 註冊 stdio 伺服器後，
@@ -42,7 +63,7 @@ fn add_then_list_shows_server() {
             )
             .await
             .expect("mcp add 應成功註冊 stdio 伺服器");
-            let servers = super::config::list_all(cwd).expect("讀取設定檔");
+            let servers = super::config::list_all(cwd).expect("讀取設定檔").servers;
             assert!(
                 servers.iter().any(|(_, name, _)| name == "test-stdio"),
                 "mcp list 應顯示 test-stdio：{servers:?}"
@@ -95,7 +116,7 @@ fn unapproved_server_shows_pending_approval() {
             r#"{"mcpServers":{"pending-test":{"command":"http://example.invalid/mcp"}}}"#,
         )
         .expect("寫入 .mcp.json");
-        let servers = super::config::list_all(cwd).expect("讀取設定檔");
+        let servers = super::config::list_all(cwd).expect("讀取設定檔").servers;
         let entry = servers
             .iter()
             .find(|(_, name, _)| name == "pending-test")

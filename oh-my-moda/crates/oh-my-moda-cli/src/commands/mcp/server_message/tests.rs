@@ -17,6 +17,12 @@ fn sanitize_terminal_removes_control_characters() {
     assert!(s.contains("forbidden: bad token"));
 }
 
+/// D-091：C1 控制字元（U+009B 是 8-bit CSI）與 Tab 也要去除。
+#[test]
+fn sanitize_terminal_removes_c1_controls() {
+    assert_eq!(sanitize_terminal("a\u{9b}2Jb\u{9d}0;t\u{9c}\u{80}\u{9f}\tc"), "a2Jb0;tc");
+}
+
 /// NFR-122-01：超過長度上限截斷並提示。
 #[test]
 fn truncate_message_over_limit_is_marked() {

@@ -209,16 +209,11 @@ pub fn persist_window(path: &Path, window: AutocompactWindow) -> anyhow::Result<
 }
 
 /// 啟動時解析（供 CLI `load_settings` 呼叫）：回傳要寫入 `settings.context.autocompact`
-/// 的標準字串與警告。`safe_mode` 不讀環境變數與設定檔。
-pub fn resolve_startup(flag: Option<&str>, safe_mode: bool, legacy: &str) -> (String, Vec<String>) {
-    let (env, from_settings) = if safe_mode {
-        (None, None)
-    } else {
-        let env = std::env::var(ENV_VAR).ok();
-        (env, read_settings_value(&settings_candidates()).map(|(v, _)| v))
-    };
-    let legacy = (!safe_mode).then_some(legacy);
-    let (window, warnings) = resolve(flag, env.as_deref(), from_settings.as_deref(), legacy);
+/// 的標準字串與警告。屬一般設定，safe mode 照常套用（REQ-051 FR-051-07）。
+pub fn resolve_startup(flag: Option<&str>, legacy: &str) -> (String, Vec<String>) {
+    let env = std::env::var(ENV_VAR).ok();
+    let from_settings = read_settings_value(&settings_candidates()).map(|(v, _)| v);
+    let (window, warnings) = resolve(flag, env.as_deref(), from_settings.as_deref(), Some(legacy));
     (window.canonical(), warnings)
 }
 
