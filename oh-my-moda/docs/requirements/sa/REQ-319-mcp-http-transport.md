@@ -1,6 +1,6 @@
 # REQ-319：會話支援遠端 MCP 伺服器（HTTP、SSE）
 
-**狀態：** 待 PM 裁決（2026-12-23）。**任務：** SA-359（High，目標 v0.12.0）。
+**狀態：** PM 已採用，OQ-1～10 全部照建議裁決（2026-12-23）。**任務：** SA-359（High，目標 v0.12.0）；OQ-2 另立 SA-360，OQ-8 另立 SA-361；D-208 併入第 3 批。
 **來源：** https://code.claude.com/docs/en/mcp 、MCP 規格 2025-11-25（ https://modelcontextprotocol.io/specification/2025-11-25/basic/transports ）；CC 2.1.357 實測。
 **相關：** REQ-287（工具接線）、REQ-299（`${VAR}` 展開）、REQ-293（`.mcp.json` 核准）、REQ-115、REQ-295（禁止與允許的伺服器）、REQ-066（`ommd mcp` 子命令）、REQ-263（登入提示）、REQ-122（Server message）、REQ-314（`instructions`、prompt）、REQ-261（事件訂閱）、REQ-255（TLS）。
 
