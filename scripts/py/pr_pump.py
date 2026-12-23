@@ -180,7 +180,7 @@ def scan(ctx, batch_state, now=None):
             out.append((f"platform-taskfail-{n}-{h[:12]}-{k}", 3600, L.PLAT_PANE,
                         f"通知（只記錄、不動作）：分支 {br} 的 PR #{n}（head {h[:12]}）{'退回' if last.startswith('PR REJECTED') else '合併失敗'}："
                         f"{L.safe_text(last.split(' ', 2)[-1], 200)}。推進器已交負責方（swe-fix／PM／triage）。platform 不修、不合併、不 gh；"
-                        f"之後收尾時在 docs/qa/{L.task_rid(br)}.md 一併記下這次退回。"))
+                        f"之後收尾時在 {ctx.root}/docs/qa/{L.task_rid(br)}.md 一併記下這次退回。"))
         if chk == f"PR APPROVED #{n}" and not act:
             out.append(merge_push(ctx, n, br, h))
     for f in sorted(ctx.handoff.glob("PR-*-done-platform.md")):

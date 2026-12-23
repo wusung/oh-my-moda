@@ -154,7 +154,7 @@ flowchart LR
 - 無法歸因 → `handoff/BATCH-<id>-test-fail-triage.md` 交 triage，本批不合入。
 
 ### 3.6 通過 → 開 PR、review、合入 main
-1. 寫 `docs/test-reports/<TaskID>.md` 與 `docs/qa/<TaskID>.md`，commit 到批次分支。
+1. 寫 `/home/ubuntu/Workspace/oh-my-moda-wt/batch-<id>/docs/test-reports/<TaskID>.md` 與 `…/batch-<id>/docs/qa/<TaskID>.md`（批次 worktree 根目錄的外層 docs/；內層 `oh-my-moda/docs/` 禁止新增），commit 到批次分支。
 2. `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <id>`：
    - 檢查批次切出後 main 的程式碼沒變（變了 → FAIL、重建批次）；
    - 把 main 的新文件 commit 合入批次分支；
