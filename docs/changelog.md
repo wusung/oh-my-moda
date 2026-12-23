@@ -24,6 +24,8 @@
 ### 功能
 - D-164: 會話暫存目錄的免詢問範圍縮小：只有 read、write、edit 存取該目錄內的檔案時免詢問，並以解析連結後的實際位置判斷；Bash 命令一律照一般權限流程處理（v0.9.0-rc.9 驗收通過）
 - D-165: `ommd purge` 只移除專案條目，保留 `~/.claude.json` 的其他設定，也不再刪除專案目錄內的檔案；`~/.claude.json` 格式錯誤時不刪除任何資料並回報錯誤。完成後顯示備份位置，備份不會互相覆蓋（v0.9.0-rc.9 驗收通過）
+- SA-060: 新增 `ommd ultrareview [PR 編號或基礎分支]`：由多個審查代理在本機以你設定的模型並行審查程式碼，列出問題與修正建議。預設審查目前分支與預設分支的差異，不含未提交的變更；`--json` 輸出 JSON，`--post` 把結果留言到 PR。在腳本或 CI 中使用時須加 `--trust-workspace`（v0.9.0-rc.9 驗收通過；真實模型的審查品質與 GitLab 未實測）
+- SA-118: Interrupt hook event，中斷時觸發 hook（待重驗）
 - D-137: 專案內的設定檔不能再自行核准 `.mcp.json` 的 MCP 伺服器，只能拒絕。互動模式的核准改記在 `~/.ommd.json`，只對該目錄有效。**行為變更**：先前記在 `.claude/settings.local.json` 的核准不再採用，會重新詢問一次；`-p` 與 CI 須先在互動模式核准，或在使用者設定中核准（v0.9.0-rc.8 驗收通過）
 - SA-064: 終端機登入可用 Ctrl-C 取消，不會留下憑證，已有的憑證也不變；5 分鐘沒有輸入會自動取消（v0.9.0-rc.8 驗收通過）
 - D-020: 互動模式輸入非法 UTF-8 時，會話不再結束（v0.8.0-rc.18 驗收通過）
@@ -75,11 +77,9 @@
 - SA-206-swe-ommd-task-mismatch-defect: swe-ommd session 任務對應修正（無使用者可見變化）
 - SA-221: auth login／logout／status 重做：重寫憑證來源優先序，`/login`／`/logout` 同會話立即生效
 - SA-016: --debug／--debug-file 除錯輸出
-- SA-060: ultrareview 子命令，本機 moda 多代理程式碼審查（待重驗）
 - SA-096: Status line 與 /statusline，狀態列提供 context 使用量欄位
 - SA-104: 背景會話管理子命令 agents/attach/logs/stop/rm/respawn
 - SA-117: accept-program 子命令，核准結果供其他路徑讀取
-- SA-118: Interrupt hook event，中斷時觸發 hook（待重驗）
 - SA-202: agent loop 對齊
 - D-057: `-p` 也套用 `--permission-mode`（plan、acceptEdits、auto 等），旗標優先於 settings 的 `permissions.defaultMode`
 - D-064: 未設定模型時不再自動使用 `moda`：`-p` 列出端點 `/v1/models` 的可用模型與設定方式後以非 0 結束；互動模式顯示 `Model: (not set)`，用 `/model <id>` 設定後即可對話
