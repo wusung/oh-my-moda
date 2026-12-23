@@ -175,7 +175,7 @@
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。預計 v0.11.0 修正（D-188）
-- 以 `ommd stop <id>` 停止 `--bg` 背景工作時，`Interrupt` hook 收到的來源是 `system`（原因 `shutdown`），不是 `session`，請不要用來源判斷是否為系統關機；工作仍會正常中斷。預計 v0.11.0 修正（D-188）
+- 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。v0.11.0 起改為與 Claude Code 一致（D-188）
 - **互動模式執行中預先打好的字，結束後無法取消**：按 Ctrl+U 刪不掉，按 Ctrl+C 可能直接送給模型。執行中請先不要輸入，尤其不要輸入密鑰；尚無修正版（D-189）
 - `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；預計 v0.11.0 修正（CC-ALLTOOLS）
 - `ommd auto-mode defaults --label <文字>` 會列出所有包含該文字的規則，不是只列以它開頭的規則，結果可能比 Claude Code 多；尚無修正版（D-099）
@@ -184,7 +184,7 @@
 ### 未通過驗收，待重做
 - CC-ALLTOOLS: Claude Code 全部內建工具對齊：`--tools` 的空值與未知名稱處理不同（見已知限制），其餘範圍尚未驗證
 - REBRAND-oh-my-jet-1: 產品顯示名稱改為 oh my jet：`--version` 與 `--help` 尚未改（見已知限制）
-- SA-118: `Interrupt` hook，執行中斷時觸發：部分可用。按 Esc 或 Ctrl+C、由其他會話停止互動會話、逾時或系統關閉時都會觸發一次，hook 失敗不影響中斷；未通過的是停止背景工作時的來源標示，輸入格式也與 Claude Code 不同（見已知限制）
+- SA-118: `Interrupt` hook，執行中斷時觸發：部分可用。按 Esc 或 Ctrl+C、由其他會話停止互動會話、逾時或系統關閉時都會觸發一次，hook 失敗不影響中斷；停止背景工作時的行為與輸入格式和 Claude Code 不同（見已知限制）
 - D-044: settings 的 `autoMode` 規則改用字串陣列（auto mode 分類器執行時尚未套用這些規則）
 - SA-039: forward subagent text（thinking 區塊未轉送，待 D-089 修正後重驗）
 - SA-049: replay user messages
