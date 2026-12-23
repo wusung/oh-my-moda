@@ -15,6 +15,7 @@ mod goal_command;
 mod goal_loop;
 mod queued;
 mod session_switch;
+mod turn_error;
 mod usage_view;
 use auto_recap::{AutoRecap, WatchOutcome};
 use background_review::Wake;

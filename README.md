@@ -16,10 +16,16 @@ oh-my-moda（ommd）是一個終端機 coding agent CLI。目標是**對齊 Clau
 | 模型來源 | 狀態 | 說明 |
 |---|---|---|
 | moda AI 算力平台 | ✅ 可用 | 預設來源；`ommd --list-models` 列出可用模型 |
-| OpenAI（Codex） | ⏳ 規劃中 | 尚不能登入或呼叫 |
-| GitHub Copilot | ⏳ 規劃中 | 尚不能登入或呼叫 |
-| 自訂 OpenAI 相容端點 | ⏳ 規劃中 | 閘道（OpenRouter、LiteLLM 等）與本機模型（Ollama、LM Studio、vLLM 等）；優先進行 |
-| 其他（Google、GitLab、xAI、雲端平台等） | ⏳ 規劃中 | 尚不能登入或呼叫 |
+| OpenAI 相容端點（API key） | ⏳ 規劃中 | 優先進行。OpenAI、Google Gemini、xAI、Groq、Mistral、DeepSeek，以及 OpenRouter、LiteLLM 等閘道 |
+| 本機模型 | ⏳ 規劃中 | Ollama、LM Studio、vLLM；不需要 API key |
+| OpenAI（ChatGPT 訂閱） | ⏳ 規劃中 | 以 ChatGPT 帳號登入；尚不能登入或呼叫 |
+| Anthropic（API key） | ⏳ 規劃中 | 不支援 Claude 訂閱登入 |
+| Azure、Amazon Bedrock | ⏳ 規劃中 | 先支援 API key，雲端身分登入另行規劃 |
+| Google Vertex | ⏳ 規劃中 | 須以雲端身分登入 |
+| GitHub Copilot | ⏳ 評估中 | 尚未確定能否支援 |
+| Google AI Ultra、SuperGrok、GitLab Duo、Claude 訂閱 | ➖ 不支援 | 條款不允許，或供應商沒有提供第三方 CLI 可用的方式 |
+
+部分供應商的寫程式方案限制可用的工具或禁止自動化，使用前請先確認其條款。
 
 `ommd auth login` 目前只提供 `moda`。可用 `OMMD_BASE_URL` 指向其他 Anthropic 相容端點，但本專案未逐一驗證。各供應商的接入一律採用其條款允許的認證方式；例如 Claude 模型須使用 Anthropic API key，不支援把 Claude 訂閱的 OAuth 憑證用在 ommd。
 

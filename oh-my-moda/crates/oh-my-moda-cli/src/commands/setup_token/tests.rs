@@ -46,13 +46,13 @@ fn is_unauthorized_matches_http_401_only() {
     let e401: anyhow::Error = oh_my_moda_model::HttpStatusError {
         host: "mock.local".into(),
         status: 401,
-        snippet: String::new(), hints: Default::default(),
+        snippet: String::new(), hints: Default::default(), detail: Default::default(),
     }
     .into();
     let e500: anyhow::Error = oh_my_moda_model::HttpStatusError {
         host: "mock.local".into(),
         status: 500,
-        snippet: String::new(), hints: Default::default(),
+        snippet: String::new(), hints: Default::default(), detail: Default::default(),
     }
     .into();
     assert!(is_unauthorized(&e401));
