@@ -3,6 +3,7 @@
 //!
 //! - `naming`: names, collisions and the length limit
 //! - `server_tool`: one tool of one server
+//! - `result_limit`: size limits for tool results (REQ-294)
 //! - `resources`: `ListMcpResourcesTool`／`ReadMcpResourceTool`
 //! - `catalog`: discovering the servers' tools and following `list_changed`
 //! - `instructions`: the servers' usage instructions in the system prompt (REQ-314)
@@ -15,6 +16,7 @@ mod catalog;
 mod instructions;
 mod naming;
 mod resources;
+mod result_limit;
 mod server_tool;
 
 pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
