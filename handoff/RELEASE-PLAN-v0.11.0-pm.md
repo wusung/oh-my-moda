@@ -355,7 +355,7 @@
 - [ ] 防護 hook 設定遷移：`~/.ommd/settings.json`、`~/.claude/settings.json` 的 PreToolUse 防護 hook 都是 4／4 設 `onFailure: "block"`，隔 1 分鐘以上複查仍在。（2026-12-23 依 PM 更正：範圍是各 4 筆 PreToolUse，不是各 8 筆；其餘 Notification、SessionStart、Stop 共 4 筆不需設定。上面與下面舊紀錄的「8／8」「8 筆」以本條為準。）
 - [x] SA-341 第 1 張 PR（載入警告，FR-305-16、17）合入 main。→ 2026-12-23 PR #692 已合入（741dc1c1d），已讀 PR 內容確認是第 1 張。
 - [ ] 補標記前重跑兩線預覽（v0.10.0、v0.11.0；v0.9.0 已於 2026-12-23 打正式版），都是 reverts=0，v0.10.0 picks=0。
-- [ ] **（2026-12-23 14:24 起生效，目前擋切分支）** D-195 已在 main（#703，4456d9e4d），畫面判讀腳本必須先合入 main（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-195-ommd-screen-coordinator.md 的 Done（測試通過並合入、常駐的 `ommd-agent-report.sh` 已重新載入、Reply 有合併 commit）。否則部署後，閒置的具名 swe-ommd 會被判為工作中。
+- [x] （2026-12-23 23:20 成立：#729 合入 53288e6ee，常駐腳本已重新載入為 PID 361788，Done 見 be5d91c30；rel-pm 已核對）D-195 已在 main（#703，4456d9e4d），畫面判讀腳本必須先合入 main（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-195-ommd-screen-coordinator.md 的 Done（測試通過並合入、常駐的 `ommd-agent-report.sh` 已重新載入、Reply 有合併 commit）。否則部署後，閒置的具名 swe-ommd 會被判為工作中。
   - 補標記前最後一步才查這一項。標記補上後、切分支前若 D-195 才合入，rc.1 仍會包含它，須重新核對。
   - 切分支後才納入 D-195 時，含 D-195 的 rc 部署前同樣要先符合本項。
 - [x] （2026-12-23 23:10 成立：PR #729 已合入 53288e6ee，Reply 有合併 commit 與 D-198 建置的實際畫面核對；lead 轉知確認）若 D-198 已在 main，排隊畫面的判讀腳本必須先完成（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-198-ommd-screen-coordinator.md 的 Done（測試通過並合入、Reply 有合併 commit），並確認 Reply 有以 D-198 PR 的真實擷取畫面核對過。否則部署後，有排隊訊息時，等待核准的 swe-ommd 會被判為工作中。核對時機與切分支後才納入的處理，同 D-195。
@@ -984,3 +984,10 @@
 - **切分支條件，還差：** hook 設定遷移（兩檔 4 個 hook、0 個 block，等使用者核可）；上述重新載入。
 - **正式版條件（lead 清單）：** D-225 → D-194、D-200，以及使用者核准防護 hook 設定。其他已合入的項目仍要在 rc 部署後驗收，見上面清單。
 - **D-216：** 腳本已支援，產品改動還沒做；合入時由 lead 再以實際畫面核對，目前不擋。
+
+**更新（rel-pm，2026-12-23 23:20，依 lead 轉知）：D-195 判讀腳本條件成立。切分支只剩 hook 設定遷移，等使用者核可；維持暫停，不補標記。**
+
+- **已核對 D-195：** 舊行程 74179 已結束；新行程 361788（23:11:56 啟動）使用的內容與目前版本相同，`ommd_screen.py` 有 2 行；patrol.log 有 23:16:48 `wD:pDM → idle`、23:17:39 `→ working`，閒置與工作中都判對。D-195、D-198、D-216、SA-210 窄畫面四張單都有 Done。
+- **唯一剩下的切分支條件：** `~/.ommd/settings.json`、`~/.claude/settings.json` 的 PreToolUse 防護 hook 設 `onFailure: "block"`，目前兩檔都是 0／4。使用者核可後由 coordinator 修改，rel-pm 隔 1 分鐘以上複查，再重跑兩線預覽並補標記。
+- **預覽（23:20）：** v0.11.0 共 77 項、picks=0、reverts=0；v0.10.0 picks=0。
+- **正式版仍缺：** D-225 → D-194、D-200；其餘條件見上面清單。
