@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/blocker_backport.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/backport_branch_guard.py py/blocker_backport.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -152,6 +152,16 @@ expect deny "自建 backport 分支（worktree add -b）" $GH "$(bj "git worktre
 expect deny "自建 backport 分支（checkout -b）" $GH "$(bj 'git checkout -b ZT-1-backport-v1.2.3' "$W")"
 expect allow "backport-register.sh 建 backport 分支（腳本例外）" $GH "$(bj "bash $R/scripts/backport-register.sh ZT-1 1.2.3" "$W")"
 expect allow "列出 backport 分支（branch --list）" $GH "$(bj "git branch --list '*-backport-v1*'" "$W")"
+expect deny "自建 backport 分支（-C 加 worktree add -B、同段另有 --detach）" $GH "$(bj "git worktree add --detach $R-wt/y main && git -C $R worktree add -B ZT-1-backport-v1.2.3 $R-wt/x main" "$W")"
+expect deny "自建 backport 分支（worktree add 只給路徑，以目錄名建分支）" $GH "$(bj "git worktree add $R-wt/ZT-1-backport-v1.2.3" "$W")"
+expect deny "自建 backport 分支（switch -c、branch 建立）" $GH "$(bj 'git switch -c ZT-1-backport-v1.2.3 || git branch ZT-2-backport-v1.2.3 main' "$W")"
+expect allow "誤擋（BACKPORT-pump-task-pr）：--detach worktree＋merge backport 分支" $GH "$(bj "git -C $R worktree add --detach $R-wt/stack ZT-0 && git -C $R-wt/stack merge --no-edit ZT-1-backport-v1.2.3" "$W")"
+expect allow "--detach worktree 指向 backport 分支、刪 backport 分支" $GH "$(bj "git worktree add --detach $R-wt/v ZT-1-backport-v1.2.3; git branch -D ZT-1-backport-v1.2.3" "$W")"
+expect deny "自建 backport 分支（分支名經變數，PR #610 review）" $GH "$(bj 'BR=ZT-1-backport-v1.2.3; git worktree add -b "$BR" /w/x main' "$W")"
+why "分支名經變數" "backport 分支只由"
+expect deny "自建 backport 分支（合併短旗標 -fb／-qc）" $GH "$(bj 'git worktree add -fb ZT-1-backport-v1.2.3 /w/x main || git switch -qc ZT-2-backport-v1.2.3' "$W")"
+why "合併短旗標" "backport 分支只由"
+expect allow "變數指向 backport 分支：--detach worktree＋merge" $GH "$(bj "BR=ZT-1-backport-v1.2.3; git worktree add --detach $R-wt/v main && git -C $R-wt/v merge \"\$BR\"" "$W")"
 expect deny "設定 OMMD_PUSH_OK（含 git）" $GH "$(bj 'OMMD_PUSH_OK=1 git -C /tmp status' "$W")"
 expect deny "設定 OMMD_PUSH_OK 後執行腳本（指令不含 git 字樣）" $GH "$(bj 'OMMD_PUSH_OK=1 bash scripts/x.sh' "$W")"
 expect deny "export OMMD_RELEASE_TAG（不含 git 字樣）" $GH "$(bj 'export OMMD_RELEASE_TAG=1' "$W")"
