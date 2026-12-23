@@ -27,3 +27,9 @@
 ## Reply
 
 **Received（coordinator 2026-12-23 21:09:23）：** 三項都修，不關 PR；已交背景修正後重推：(1) 上分隔線寬度 <25 欄時把折行的詢問尾端接回再比對 ASK_RE（已回答 `y/n]: y` 不算）；(2) 合成畫面依顯示寬度折行，補 20 欄等待核准實擷；(3) 截斷的新格式模式列在 `(shift+tab to cycle) · e` 之後仍有文字 → esc=True，補窄畫面、進度列空白測試。
+
+**Done（coordinator 2026-12-23）：** 已重推，新 head 2b799719a，POLICY auto，交 review 重審。先合入 origin/main（無衝突）。
+- 折行核准：新增 ASK_W=25 與 `_is_ask()`，上分隔線寬 <25 且上一列滿欄時把上一列接回再比對 ASK_RE；已回答 `y/n]: y` 不算；上一列未滿欄不接回。
+- 合成畫面：新增 `wrap()` 依顯示寬度（中文 2 欄）折行；新增 test_narrow_ask_is_really_wrapped、已回答折行詢問（20～40 欄）、未滿欄不接回等測試；補兩張 20 欄沙盒實擷 d198-blocked-20（舊版 working、新版 blocked）與 d198-answered-20（idle）。
+- 截斷 esc：截斷模式列含 `(shift+tab to cycle) · e` 即 esc=True；新增 test_truncated_esc_blank_progress 與 test_truncated_esc_sweep（20～140 欄 × 6 模式 × agent 0／1／2，新舊格式）。舊版跑新測試失敗 9 項，新版全過。scripts.md 同步。
+- 測試：test_ommd_screen* 35 項 OK、smoke-test 197 PASS、bash_lint OK、module_lint OK、doc-refs E2E PASS 334；pump-blocker 134 PASS／1 FAIL，失敗的是 SAFE 檢查（真 HOME 的 release/ 目錄檔名清單於測試期間變動）——同一時段 coordinator 設立並解除第六批出版 hold 檔，與本 PR 無關。
