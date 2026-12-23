@@ -295,7 +295,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
   * `accept-manual`：核准並切到 Manual 模式，之後每次編輯逐次審批。
   * `accept-bypass`：只在 session 原本就是 bypassPermissions 時出現。
   * `keep-planning`：不核准、留在計畫模式；接著可輸入要模型修改的內容（Enter 略過），這段回饋會回傳給模型。
-- 已知限制：計畫核准畫面等待輸入時，提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，結果不受影響。v0.8.0 發生在 `Select option:` 選項提示；v0.9.0、v0.10.0 發生在選 `keep-planning` 後的意見輸入（D-163）。
+- 已知限制（v0.10.0 以前（含））：計畫核准畫面等待輸入時，提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，結果不受影響。v0.8.0 發生在 `Select option:` 選項提示；v0.9.0、v0.10.0 發生在選 `keep-planning` 後的意見輸入。v0.11.0 起（尚未出版）修正：工具等待輸入時暫停動畫，回答後恢復（D-163）。
 - 計畫檔目錄用 `permissions.plansDirectory` 設定（相容舊寫法 `permissions.plans_directory`）。目錄不存在時以 0700 建立，已存在的目錄不改權限；目錄無法寫入時 ExitPlanMode 失敗，模式維持不變。
 
 使用範例：
