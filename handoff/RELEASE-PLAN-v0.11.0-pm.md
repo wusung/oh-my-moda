@@ -860,3 +860,5 @@
 - **rc.1 changelog，D-177 未合入時（已知限制）：** 文字同 v0.10.0，但 D-174 已在 v0.11.0 修正，`--safe-mode` 的代價不能照抄；寫入前以 main 建置重測 `deny` 規則與 managed hook。
 - **rc.1 changelog，D-177 已合入時（行為變更）：** 已設 `disableAllHooks` 的使用者，把關用的 hook 會停止執行，升級前請檢查設定。
 - **切分支前再查：** 加查 D-177 是否合入。
+- **v0.10.0-rc.6 changelog：** 已合入 main（94fb8ea4b）並重送公告（ANNOUNCE OK）。v0.8.0、v0.9.0 沒有實測，沒有補。
+- **SA-323（PR #721）已合入 main（2c4fec9e6），v0.11.0 預覽已含此項：** D-223 的正式版條件因此適用，須同版出貨；rc.1 changelog 用「已合入」的寫法，並做 NFR-298-03 驗收。兩線預覽都是 picks=0、v0.11.0 reverts=0。
