@@ -289,3 +289,47 @@ async fn run_interrupt_applies_the_matcher() {
 ## Reply
 REPLY-PENDING
 END
+
+## 追加 1：完成步驟 7、8
+步驟 1～6 已核對正確，不要再改。先前打開的是另一個檔；正確的檔案是（注意 `D-188-swe-ommd` 後面直接接 `docs`）：
+`/home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd/docs/usage.md`
+
+1. Read 上面這個檔，帶 `offset` 2005、`limit` 32。
+2. 照本檔「步驟 7」的 3 處，用 Edit 改上面這個檔。
+3. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd diff docs/usage.md`
+4. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd add oh-my-moda/crates docs/usage.md`
+5. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd commit -m 'D-188: Interrupt hook 的 payload 與 matcher 對齊 Claude Code（試跑，第一部分）'`
+6. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd show --stat HEAD`（應為 7 個檔）。
+7. **呼叫 Edit tool** 把本檔最後一行 `REPLY-PENDING-FIX1` 換成 commit hash、第 6 項的原始輸出與「未跑測試」。
+8. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-188-swe-ommd.md`
+
+REPLY-PENDING-FIX1
+
+## 追加 2：完成 usage 與提交（取代追加 1）
+步驟 1～6 已完成（6 個檔未提交，屬正常），不要再改。**不要用 Read tool 讀 `docs/usage.md`**：目前版本的 Read 會忽略 `offset`、`limit`，一律回傳整份。
+
+1. Bash，看要改的段落：`sed -n '2009p;2015,2022p;2028,2031p' /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd/docs/usage.md`
+2. Bash，看新內容：`grep -n -A 26 '^## 步驟 7' /home/ubuntu/Workspace/oh-my-moda/handoff/D-188-swe-ommd.md`
+3. 用 Edit 改 `/home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd/docs/usage.md` 的 3 處：第 2009 行、第 2015～2022 行的表格、第 2030～2031 行（2 行改成 1 行）。old_string 從第 1 項的輸出逐字複製，new_string 從第 2 項的輸出逐字複製。
+4. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd diff docs/usage.md`
+5. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd add oh-my-moda/crates docs/usage.md`
+6. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd commit -m 'D-188: Interrupt hook 的 payload 與 matcher 對齊 Claude Code（試跑，第一部分）'`
+7. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-ommd show --stat HEAD`（應為 7 個檔）。
+8. **呼叫 Edit tool** 把本檔最後一行 `REPLY-PENDING-FIX2` 換成 commit hash、第 7 項的原始輸出與「未跑測試」。
+9. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-188-swe-ommd.md`
+
+commit 6a0774aaf37de6e226afbedd795fe82d1cdba5e1
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 23:25:25 2026 +0800
+
+    D-188: Interrupt hook 的 payload 與 matcher 對齊 Claude Code（試跑，第一部分）
+
+ docs/usage.md                                      | 18 ++++---
+ .../crates/oh-my-moda-cli/src/commands/hooks.rs    | 9 ++--
+ .../crates/oh-my-moda-cli/tests/sa118_interrupt.rs | 23 ++++-----
+ .../oh-my-moda-config/src/settings/hook_events.rs  | 2 +-
+ oh-my-moda/crates/oh-my-moda-hooks/src/hook.rs     | 15 ++++--
+ .../crates/oh-my-moda-hooks/src/interrupt.rs       | 55 +++++++++++++++-------
+ .../crates/oh-my-moda-hooks/src/interrupt/tests.rs | 53 ++++++++++++++++++---
+ 7 files changed, 122 insertions(+), 53 deletions(-)
+未跑測試

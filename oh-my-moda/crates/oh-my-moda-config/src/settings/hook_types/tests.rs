@@ -1,5 +1,6 @@
 use super::*;
 use crate::settings::hook_on_failure::drop_invalid;
+use crate::settings::hook_policy::HookLayers;
 use crate::settings::layer_merge::{merge_paths, read_managed};
 use serde_json::json;
 
@@ -105,6 +106,9 @@ fn managed_file_counts_only_loaded_hooks() {
     let mut warnings = Vec::new();
     let parsed = read_managed(&path, false, &mut warnings).unwrap();
     assert_eq!(parsed.failures.len(), 1, "{:?}", parsed.failures);
+    let mut layers = HookLayers::default();
+    layers.add("managed", &path, &parsed.settings);
+    layers.apply(&mut None, &mut None, &mut warnings);
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].contains("managed.json: hooks.Stop: \"agent\"") && warnings[0].contains("(1 hook(s))"), "{warnings:?}");
 }
