@@ -293,7 +293,7 @@ fn compare(shell: ShellKind, seed: u64, rounds: usize, write: impl Fn(&mut Write
 /// 放行與執行的次數都要夠多，比對才有意義。
 #[test]
 fn bash_runs_only_what_was_allowed() {
-    let (allowed, _) = compare(ShellKind::Bash, 225, 500, |w| w.mild(3));
+    let (allowed, _) = compare(ShellKind::Bash, 225, 750, |w| w.mild(3));
     assert!(allowed > 100, "{allowed}");
 }
 
