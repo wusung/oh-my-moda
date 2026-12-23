@@ -51,7 +51,7 @@ RUN_RE = re.compile(
     r"|background\s+tasks?\b(?!\s+(?:completed|finished|done|stopped|failed|killed)\b))", re.I)
 BAR_RE = re.compile(rf"·\s*([1-9][0-9]*)\s+(?:{_UNIT}|background\s+tasks?)\s*(?=·|$)", re.I)
 HANDOFF_REF_RE = re.compile(r"handoff/([A-Za-z0-9][A-Za-z0-9._-]*\.md)")
-SWE_TICKET_RE = re.compile(r"^(.+)-((?:rel-)?swe-[A-Za-z0-9]+)\.md$")
+SWE_TICKET_RE = re.compile(r"^(.+?)-((?:rel-)?swe-[A-Za-z0-9]+)\.md$")
 TASK_REC_RE = re.compile(rf"^({L.TASK_RE})-(?:verify-fail|merge-platform)\.md$")
 DONE_STAGES = ("wait", "done", "unknown")
 

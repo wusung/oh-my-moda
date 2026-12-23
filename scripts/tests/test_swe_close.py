@@ -176,6 +176,19 @@ class SweClose(unittest.TestCase):
         self.assertEqual(self.h.closed(), [])
         self.assertIn("最近 prompt", self.log())
 
+    def test_owner_of_rel_swe(self):
+        """rel-swe 派工單檔名（Task ID 含 -backport-v…）→ label 為 rel-swe-N，不是 swe-N（PR-743 review 第 3 輪）。"""
+        self.assertEqual(S.owner_of(self.ctx, "D-180-backport-v0.10.0-rel-swe-20262296.md"), "rel-swe-20262296")
+        self.assertEqual(S.owner_of(self.ctx, f"{OTID}-{OTHER}.md"), OTHER)
+
+    def test_reassigned_to_rel_swe_defers(self):
+        """最近 prompt 指向未完成的 rel-swe 派工單（無 Reply）→ 不關。"""
+        rt = "D-180-backport-v0.10.0-rel-swe-77.md"
+        self.ticket(rt, "**Task ID:** D-180-backport-v0.10.0\n**To:** rel-swe-77\n", age=60)
+        self.transcript(f"請 Read /r/handoff/{TID}-{LBL}.md 開工", f"請接手 /r/handoff/{rt}")
+        self.assertEqual(self.run_main(), 1)
+        self.assertEqual(self.h.closed(), [])
+
     def test_reassigned_task_done_closes(self):
         """改派的任務也已開 PR（wait）→ 照常關。"""
         self.other_task(opened=True)
