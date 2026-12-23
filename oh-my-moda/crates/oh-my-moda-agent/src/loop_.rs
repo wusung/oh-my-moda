@@ -12,6 +12,7 @@ mod empty_response;
 mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
 mod file_gate;
+mod interrupted;
 mod max_turns;
 mod mcp_alias;
 mod mcp_refresh;
@@ -982,28 +983,6 @@ impl AgenticLoop {
         self.model
             .model_name()
             .unwrap_or_else(|| self.settings.model_name())
-    }
-
-    /// 呼叫單一模型一次；SA-012 事件 sink 註冊時走 `generate_with_events`，否則 `generate`。
-    async fn generate_once(
-        &mut self,
-        model: &Arc<dyn Model>,
-        formatted_prompt: &str,
-        tool_definitions: &[Value],
-    ) -> Result<Generation, anyhow::Error> {
-        if self.event_sink.is_some() {
-            let include_partial = self.include_partial_messages;
-            let sink = self.event_sink.as_mut().expect("checked is_some");
-            model
-                .generate_with_events(formatted_prompt, Some(tool_definitions.to_vec()), &mut |raw| {
-                    if include_partial {
-                        sink(json!({"type": "stream_event", "event": raw}));
-                    }
-                })
-                .await
-        } else {
-            crate::stream_status::generate(model, formatted_prompt, tool_definitions.to_vec(), self.render_tool_events).await
-        }
     }
 
     /// REQ-174：以 fallback 鏈呼叫模型。

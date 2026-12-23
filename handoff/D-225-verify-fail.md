@@ -19,3 +19,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #736 review agent FAIL（head 1677aa83095bb6b623b4852c81dfa27497113edf）
+**來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 1677aa83095bb6b623b4852c81dfa27497113edf），PR https://github.com/wusung/oh-my-moda/pull/736
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-225｜實作缺陷｜`$(…)` 或 `${ …; }` 裡的引號 here-doc 內文若以反引號寫命令，之後再送到計算點，deny、ask 會漏擋。例（`⏎` 為換行）:deny `Bash(touch *)`、bypassPermissions 下的 ``x=$(cat <<'E'⏎a[`touch PWN`]⏎E⏎); ((x))``。bash 取出 `x` 的內容當算式計算，執行索引中的反引號命令；同一命令改寫成 `a[$(touch PWN)]` 則擋得到。原因:`bash_script/word.rs` 的 `every_start` 只從 `$(`、`${ ` 開始各解析一次，沒有反引號；`substitutions` 走 `expansions`，遇到外層 `$(` 就整段交給 `script`，引號 here-doc 的內文在 `heredoc_bodies` 直接略過；`restrict.rs` 的 `remember` 也只記字詞與重新導向目標，不含 here-doc 內文。三條路都看不到 `touch`，解析又回傳 `Ok`，所以 `unclear` 為 f
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

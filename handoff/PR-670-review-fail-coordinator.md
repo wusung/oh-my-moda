@@ -25,3 +25,5 @@
 > 摘要：以讀碼判定，未執行重現。排序（semver 由舊到新、暫緩線不列）、同線較新 rc 的判斷、pid 重用檢查、pump.sh 與 regress-acceptance.sh 的接線、reference 兩檔的同步更新皆未發現其他問題；`regress_ctl.py` 檔頭與 `terminate()` 說明所稱「連同正在跑的驗收腳本」與實際行為不符，修正時一併對齊。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 01:06:06）：** 要修：terminate() 送不到 timeout 自成的行程群組；改為 guard 攔 SIGTERM 轉送給 timeout 行程群組並等其結束、照原路徑完成比對／還原／清理，主腳本收到停止後不開下一支；檔頭說明對齊；以實際指令鏈（guard＋timeout）補測。交背景修正後重推。
