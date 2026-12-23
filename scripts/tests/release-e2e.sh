@@ -946,6 +946,7 @@ rel --plan-picks 0.2.0
 chk "RF --plan-picks 採用先修本線的 backport"              out_has "MERGE  ZT-905-backport-v0.2.0@"
 rel
 chk "RF rc.2 PASS 且含修正（main 尚無該修正）"             bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.2$" <<<"$1" && git -C "$2" show v0.2.0-rc.2:oh-my-moda/crates/oh-my-moda-cli/src/zt905.rs | grep -qx line=fix && ! git -C "$2" cat-file -e main:oh-my-moda/crates/oh-my-moda-cli/src/zt905.rs' _ "$OUT" "$R"
+chk "RF rc.2 報告：只由回移帶入的 ZT-905 列「回移任務」、不進「任務」（歸線用）"  bash -c 'grep -q -- "^- 回移任務：ZT-905（" "$1" && ! grep -q -- "^- 任務：.*ZT-905" "$1"' _ "$R/docs/releases/v0.2.0-rc.2.md"
 rel
 chk "RF 重跑：backport 已在本線，不重複合併"               out_has "RELEASE SKIP v0.2.0 沒有新的相關變動"
 # forward-merge：從 main 開 RELEASE-v0.2.0-zt905，cherry-pick -x backport commit，一般批次合入 main
