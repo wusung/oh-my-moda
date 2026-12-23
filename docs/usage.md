@@ -954,13 +954,13 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 ### ommd sandbox 子命令（SA-093 / REQ-073）
 
-> **安全警告：檔案存取由作業系統隔離，網路尚未隔離，不要把 sandbox 當成完整的安全邊界。**
+> **安全警告：不要把 sandbox 當成安全邊界，也不要用它執行不信任的程式或命令。** v0.11.0 起（尚未出版），Linux 與 WSL2 上的檔案存取由作業系統限制，但仍有已知限制：
 >
-> - **網路**：只檢查命令文字，間接連線（例如用 python 連線）可以繞過。
-> - **Unix socket**：能連到 `docker.sock` 等 socket 的命令，仍可透過該服務繞過檔案限制。
-> - **憑證**：沙箱內仍讀得到 `~/.ssh`、`~/.aws` 與 ommd 自己的憑證檔，除非自行加入 `denyRead`。
+> - **網路**：尚未隔離，只檢查命令文字。
+> - **Unix socket**：尚未隔離。請不要讓執行 ommd 的帳號能存取 Docker 等高權限服務的 socket。
+> - **憑證**：沙箱內預設仍讀得到家目錄下的 SSH、雲端與 ommd 憑證檔，請自行加入 `denyRead`。
 >
-> 要執行不信任的程式或命令，請在容器或虛擬機內執行 ommd。v0.11.0 之前的版本只檢查命令文字，沒有任何作業系統隔離。
+> 需要隔離時，請在容器或虛擬機內執行 ommd。v0.10.0 以前（含）只檢查命令文字，沒有任何作業系統隔離。
 
 Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）會在 [bubblewrap](https://github.com/containers/bubblewrap) 內執行。請先安裝 `bubblewrap`（0.8.0 以上）與 `socat`，例如 `sudo apt-get install bubblewrap socat`。macOS 與 Windows 尚未支援。
 
