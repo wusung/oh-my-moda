@@ -1,20 +1,15 @@
 ● earlier answer
 
 ● Bash(mytool x --flag v)
-Bash command
+ Bash command
     command: mytool x --flag v
     Manual mode: per-call approval required
-
-Do you want to proceed?
-❯ 1. Yes
-  2. Yes, and don't ask again for: mytool x *
-  3. Yes, and switch to auto mode
-  4. No
-
-esc to cancel · tab to amend
-
-
-
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for: mytool x *
+   3. Yes, and switch to auto mode
+   4. No
+ tab to amend · esc to cancel
 ────────────────────────────────────────────────────────────────────────────────── SA-355-swe-ommd ─
 ❯
 ────────────────────────────────────────────────────────────────────────────────────────────────────

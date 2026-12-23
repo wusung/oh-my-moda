@@ -1,8 +1,8 @@
-Do you want to proceed?
-↑ 2 more lines
-❯ 3. Yes, and switch to auto mode
-esc to cancel · tab to amend
-
+● Bash(x)
+ Do you want to proceed?
+   ↑ 2 more lines
+ ❯ 3. Yes, and switch to auto mode
+ tab to amend · esc to cancel
 ────────────────────── SA-355-swe-ommd ─
 ❯
 ────────────────────────────────────────

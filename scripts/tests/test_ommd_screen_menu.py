@@ -4,12 +4,14 @@
 目前沒有實際的新畫面可擷取（B1 尚未實作），畫面依規格合成：
   標題、問題、選項  REQ-316「B 階段 實測」畫面表與 FR-316-08、10（`Claude` 改 `the model`）、FR-316-11（只有 Yes／No）；
   內容、原因        REQ-307 縮排（approval_prompt.rs：4 格 `鍵: 值`、6 格值）；
-  游標              select_menu.rs option_line（`❯ N. 文字`，其餘兩格空白）；
-  按鍵提示          部署前置表 `esc to cancel`、FR-316-21 `tab to amend`；有草稿時 `Send or clear your message to answer`（FR-316-20）；
+  文字與縮排        lead 裁決「五點規格」第 2 點照 CC 2.1.357（sa-tmp/sa-355/r3.txt）：問題縮排 1、` ❯ 1. 文字`／`   2. 文字`、
+                    沒有框線、提示縮排 1（B1 `esc to cancel`，B3 起 `tab to amend · esc to cancel`）；
+  草稿              第 3 點：提示改 `Send or clear your message to answer`、沒有 `esc to cancel`、沒有游標（也測兩者並列）；
   高度不足          K13／FR-316-26：看得到問題、游標所在選項與按鍵提示，其餘以 `↑ N more lines`（另測 `↓`）表示；
   小於 20 欄        FR-316-27：沒有底部區，退回 `Allow this action? [y/n]:`。
 對話區由終端依欄寬折行（中文 2 欄），底部區由產品截斷（test_ommd_screen_layouts.py 的 wrap／fit／top_divider）。
-選單畫在哪裡規格未定：兩種都測——對話區（進度列空白）與底部區內緊貼上分隔線（沒有進度列）。
+位置（第 1、5 點）：選單畫在底部區、取代進度列，提示緊貼上分隔線；排隊區在選單上方。
+選單與分隔線之間有空白列（＝空白進度列）不算詢問：模型逐字重現選單、回合已結束時不判 blocked。
 fixtures/ommd-screen/req316-spec-*.txt 由本檔 `write_fixtures()` 產生（規格範例，不是實際擷取），供 smoke-test S6。
 B1 合入後以該建置在沙盒擷取實際畫面再核對（SA-355 交接單要求 4）。
 """
@@ -34,7 +36,8 @@ def _load(name, path):
 S = _load("ommd_screen", ME)
 L = _load("test_ommd_screen_layouts", HERE / "test_ommd_screen_layouts.py")
 ASK = L.ASK
-HINT = "esc to cancel · tab to amend"
+HINT = "tab to amend · esc to cancel"   # B3 起；B1 為 HINT_B1
+HINT_B1 = "esc to cancel"
 NOTICE = "Send or clear your message to answer"
 NAME = "SA-355-swe-ommd"
 
@@ -59,11 +62,12 @@ MENUS = {
 
 
 def options(labels, cursor=1, draft=False):
-    return [f"{'❯' if i == cursor and not draft else ' '} {i}. {lb}" for i, lb in enumerate(labels, 1)]
+    return [f" {'❯' if i == cursor and not draft else ' '} {i}. {lb}" for i, lb in enumerate(labels, 1)]
 
 
 def menu_rows(tool="bash", cursor=1, draft=False, hint=HINT, amend=None):
-    """完整選單（由標題到按鍵提示）。draft：有草稿（沒有游標＋草稿提示）；amend：(位置, 文字) 附加說明。"""
+    """完整選單（由標題到按鍵提示，照 CC 縮排、沒有框線）。draft：有草稿（沒有游標、提示為草稿提示；
+    hint 不為 None 時另接一列 `esc to cancel` 提示，腳本兩者都接受）；amend：(位置, 文字) 附加說明。"""
     title, body, question, labels = MENUS[tool]
     opts = options(labels, cursor, draft)
     if amend:
@@ -71,23 +75,24 @@ def menu_rows(tool="bash", cursor=1, draft=False, hint=HINT, amend=None):
         if where == "inline":
             opts[cursor - 1] += f" › {text}"
         else:
-            opts.insert(cursor, f"     › {text}")
+            opts.insert(cursor, f"      › {text}")
         hint = "enter to submit · esc to cancel"
     tail = ([NOTICE] if draft else []) + ([hint] if hint else [])
-    return [title, *body, "", question, *opts, "", *tail]
+    return [f" {title}", *body, f" {question}", *opts, *(f" {t}" for t in tail)]
 
 
-def screen(cols, menu, placement="talk", queue=(), progress="", mode_line=None, height=None, talk=None, draft="", gap=2):
-    """固定底部區畫面。placement＝talk：選單在對話區、進度列空白（FR-316-08）；bar：選單緊貼上分隔線、沒有進度列。"""
+def screen(cols, menu, queue=(), progress="", mode_line=None, height=None, talk=None, draft="", gap=2):
+    """固定底部區畫面（layout.rs compose）。有 menu：排隊區、選單取代進度列，提示緊貼上分隔線（裁決 1）；
+    沒有 menu：對話區、gap 列空白、排隊區、進度列（progress 空＝閒置的空白進度列）。"""
     mode_line = mode_line or L.new_mode("manual", True)
     pre = talk if talk is not None else ["● earlier answer", "", "● Bash(mytool x --flag v)"]
     rows = [p for r in pre for p in L.wrap(r, cols)]
     menu_w = [p for r in menu for p in L.wrap(r, cols)]
     q = [f"> {m}" for m in queue] + (["  ⎿  Queued"] if queue else [])
-    if placement == "talk":
-        rows += menu_w + [""] * gap + q + [L.fit(progress, cols) if progress else ""]
-    else:
+    if menu:
         rows += q + menu_w
+    else:
+        rows += [""] * gap + q + [L.fit(progress, cols) if progress else ""]
     rows += [L.top_divider(NAME, cols), "❯" + (f" {draft}" if draft else ""), "─" * cols,
              L.fit("~/work  moda  ctx 0%", cols), L.fit(mode_line, cols)]
     if height:
@@ -98,11 +103,11 @@ def screen(cols, menu, placement="talk", queue=(), progress="", mode_line=None, 
 def small_menu(cols, cursor=3, tool="bash", cut=False):
     """40x10 等高度不足：問題、`↑ N more lines`、游標所在選項、按鍵提示（FR-316-26、K13）。cut：選項截到欄寬（`…`）。"""
     _, _, question, labels = MENUS[tool]
-    opt = f"❯ {cursor}. {labels[cursor - 1]}"
-    opt = L.fit(opt, cols) if cut else opt
+    opt = f" ❯ {cursor}. {labels[cursor - 1]}"
+    opt, hint = (L.fit(opt, cols), L.fit(f" {HINT}", cols)) if cut else (opt, f" {HINT}")
     if cursor == 1:
-        return [question, opt, f"↓ {len(labels) - 1} more lines", HINT]
-    return [question, f"↑ {cursor - 1} more lines", opt, HINT]
+        return [f" {question}", opt, f"   ↓ {len(labels) - 1} more lines", hint]
+    return [f" {question}", f"   ↑ {cursor - 1} more lines", opt, hint]
 
 
 def legacy_narrow(cols, height=8, ask=ASK):
@@ -128,23 +133,24 @@ class Blocked(unittest.TestCase):
         self.assertEqual(bad[:5], [], f"判錯 {len(bad)} 筆")
 
     def test_full_menu_every_tool(self):
-        """完整選單：七種工具 × 兩種位置 × 新舊模式列，20～140 欄逐欄。"""
-        self._sweep(lambda c: [((t, p, m[:12]), screen(c, menu_rows(t), p, mode_line=m))
-                               for t in MENUS for p in ("talk", "bar") for m in MODES])
+        """完整選單：七種工具 × B1／B3 兩種提示 × 新舊模式列，20～140 欄逐欄（選單緊貼上分隔線）。"""
+        self._sweep(lambda c: [((t, h, m[:12]), screen(c, menu_rows(t, hint=h), mode_line=m))
+                               for t in MENUS for h in (HINT_B1, HINT) for m in MODES])
 
     def test_cursor_anywhere(self):
         self._sweep(lambda c: [((cur,), screen(c, menu_rows("bash", cursor=cur))) for cur in (1, 2, 3, 4)],
                     range(20, 141, 3))
 
     def test_queued_messages(self):
-        """D-198 排隊訊息：在選單與進度列之間（talk）、在選單上方（bar）；排隊訊息本身含選單文字也不影響。"""
+        """D-198 排隊訊息畫在選單上方（裁決 1）；排隊訊息本身含選單文字也不影響。"""
         qs = ("hello world", "Do you want to proceed?", "❯ 1. Yes", HINT)
-        self._sweep(lambda c: [((p,), screen(c, menu_rows("write"), p, queue=qs)) for p in ("talk", "bar")])
+        self._sweep(lambda c: [(("queue",), screen(c, menu_rows("write"), queue=qs))])
 
     def test_draft(self):
-        """FR-316-20：有草稿時沒有游標、顯示 `Send or clear your message to answer`（有無 esc to cancel 都算）。"""
-        self._sweep(lambda c: [((p, h), screen(c, menu_rows("bash", draft=True, hint=h), p, draft="abc"))
-                               for p in ("talk", "bar") for h in (HINT, None)])
+        """FR-316-20／裁決 3：有草稿時沒有游標、提示為 `Send or clear your message to answer`（CC 不顯示
+        esc to cancel；另接 `esc to cancel` 列也接受）。"""
+        self._sweep(lambda c: [((h,), screen(c, menu_rows("bash", draft=True, hint=h), draft="abc"))
+                               for h in (None, HINT_B1, HINT)])
 
     def test_amend(self):
         """FR-316-21：Yes／No 附加說明（同一列或下一列，長文字由終端折行）。"""
@@ -156,13 +162,12 @@ class Blocked(unittest.TestCase):
         """K13／FR-316-26：40x10 只看得到問題、`↑ N more lines`（或 `↓`）、游標所在選項與按鍵提示。"""
         for tool in ("bash", "write"):
             for cur in (1, 2, 3):
-                for p in ("talk", "bar"):
-                    scr = screen(40, small_menu(40, cur, tool, cut=True), p, height=10, talk=["● Bash(x)"] * 9, gap=0)
-                    with self.subTest(tool=tool, cur=cur, p=p):
-                        self.assertEqual(len(scr.rstrip("\n").split("\n")), 10)
-                        self.assertIn(MENUS[tool][2], scr)
-                        self.assertEqual(S.status(scr), "blocked")
-        self._sweep(lambda c: [((cur,), screen(c, small_menu(c, cur), talk=[], gap=0)) for cur in (1, 3)])
+                scr = screen(40, small_menu(40, cur, tool, cut=True), height=10, talk=["● Bash(x)"] * 9)
+                with self.subTest(tool=tool, cur=cur):
+                    self.assertEqual(len(scr.rstrip("\n").split("\n")), 10)
+                    self.assertIn(MENUS[tool][2], scr)
+                    self.assertEqual(S.status(scr), "blocked")
+        self._sweep(lambda c: [((cur,), screen(c, small_menu(c, cur), talk=[])) for cur in (1, 3)])
 
     def test_overflow_with_scrollback(self):
         """`herdr pane read --lines 40` 讀到捲動紀錄：選單上方還有先前的內容（含舊的完整選單文字）。"""
@@ -230,7 +235,7 @@ class Negative(unittest.TestCase):
     def test_model_reply_starting_with_question(self):
         """回覆第一列 `● Do you want to proceed?`：問題列不在行首或固定縮排（FR-316-09）。"""
         _, _, q, labels = MENUS["bash"]
-        talk = [f"● {q}", *options(labels), "", HINT]
+        talk = [f"● {q}", *options(labels), f" {HINT}"]
         self._all(lambda c: [("idle", screen(c, [], talk=talk, mode_line=L.new_mode("manual", False)))], "idle")
 
     def test_model_reply_streaming(self):
@@ -239,9 +244,27 @@ class Negative(unittest.TestCase):
         self._all(lambda c: [(m[:10], screen(c, [], talk=talk, progress=L.PROGRESS, mode_line=m)) for m in MODES],
                   "working")
 
+    def test_model_reproduces_menu_verbatim(self):
+        """裁決 5：模型逐字重現整個選單（行首、與真詢問相同縮排）、回合已結束：提示列與上分隔線之間有
+        空白進度列 → 不是 blocked。也含重現草稿樣式、40x10 樣式、其下還有排隊區。"""
+        idle = L.new_mode("manual", False)
+        menus = [menu_rows(t, hint=h) for t in MENUS for h in (HINT_B1, HINT)]
+        menus += [menu_rows("bash", draft=True, hint=None), small_menu(40, 3)]
+        for m in MODES[1:2] + (idle,):
+            self._all(lambda c: [(i, screen(c, [], talk=rows, gap=0, mode_line=m)) for i, rows in enumerate(menus)],
+                      "idle")
+        self._all(lambda c: [("queue", screen(c, [], talk=menus[0], gap=0, queue=("hi",), mode_line=idle))], "idle")
+        self._all(lambda c: [("work", screen(c, [], talk=menus[0], gap=0, progress=L.PROGRESS))], "working",
+                  range(20, 141, 5))
+
+    def test_queue_between_menu_and_divider(self):
+        """裁決 1：排隊區不會插在選單與分隔線之間；出現時提示列沒有緊貼分隔線 → 不是 blocked。"""
+        scr = screen(80, menu_rows("bash") + ["> later", "  ⎿  Queued"], mode_line=L.new_mode("manual", False))
+        self.assertNotEqual(S.status(scr), "blocked")
+
     def test_tool_output(self):
         """工具結果 `  ⎿  ` 與 5 格縮排（REQ-315 FR-315-09）含選單文字。"""
-        res = ["  ⎿  " + menu_rows("bash")[4]] + ["     " + r for r in menu_rows("bash")[5:] if r]
+        res = ["  ⎿  " + menu_rows("bash")[3]] + ["     " + r for r in menu_rows("bash")[4:] if r]
         talk = ["● Bash(cat menu.txt)", *res]
         self._all(lambda c: [("idle", screen(c, [], talk=talk, mode_line=L.new_mode("manual", False)))], "idle")
         self._all(lambda c: [("work", screen(c, [], talk=talk, progress=L.PROGRESS))], "working")
@@ -264,25 +287,25 @@ class Negative(unittest.TestCase):
     def test_malformed_menus(self):
         """缺任一要素都不算：沒有游標也沒有草稿提示、兩個游標、編號跳號、從 2 起但沒有 `↑`、沒有問題、沒有選項、
         問題不是 `?` 結尾、選項縮排 5 格、提示後還有文字。"""
-        q, h = "Do you want to proceed?", HINT
+        q, h = " Do you want to proceed?", f" {HINT}"
         cases = {
-            "沒有游標": [q, "  1. Yes", "  2. No", h],
-            "兩個游標": [q, "❯ 1. Yes", "❯ 2. No", h],
-            "跳號": [q, "❯ 1. Yes", "  3. No", h],
-            "從 2 起沒有 ↑": [q, "❯ 2. Yes", "  3. No", h],
-            "沒有問題": ["Pick one:", "❯ 1. Yes", "  2. No", h],
+            "沒有游標": [q, "   1. Yes", "   2. No", h],
+            "兩個游標": [q, " ❯ 1. Yes", " ❯ 2. No", h],
+            "跳號": [q, " ❯ 1. Yes", "   3. No", h],
+            "從 2 起沒有 ↑": [q, " ❯ 2. Yes", "   3. No", h],
+            "沒有問題": [" Pick one:", " ❯ 1. Yes", "   2. No", h],
             "沒有選項": [q, "", h],
-            "問題不是 ? 結尾": ["Do you want to proceed", "❯ 1. Yes", "  2. No", h],
+            "問題不是 ? 結尾": [" Do you want to proceed", " ❯ 1. Yes", "   2. No", h],
             "選項縮排 5 格": [q, "     ❯ 1. Yes", "       2. No", h],
-            "提示不是一整段": [q, "❯ 1. Yes", "  2. No", "press esc to cancel"],
-            "提示後還有文字": [q, "❯ 1. Yes", "  2. No", h, "done."],
-            "空白列過多": [q, "❯ 1. Yes", "", "", "", "  2. No", h],
+            "提示不是一整段": [q, " ❯ 1. Yes", "   2. No", " press esc to cancel"],
+            "提示後還有文字": [q, " ❯ 1. Yes", "   2. No", h, " done."],
+            "提示後有空白列": [q, " ❯ 1. Yes", "   2. No", h, ""],
+            "空白列過多": [q, " ❯ 1. Yes", "", "", "", "   2. No", h],
         }
         idle = L.new_mode("manual", False)
         for name, rows in cases.items():
-            for p in ("talk", "bar"):
-                with self.subTest(name=name, p=p):
-                    self.assertNotEqual(S.status(screen(60, rows, p, mode_line=idle, talk=["● x"])), "blocked")
+            with self.subTest(name=name):
+                self.assertNotEqual(S.status(screen(60, rows, mode_line=idle, talk=["● x"])), "blocked")
 
 
 def write_fixtures():
@@ -291,10 +314,12 @@ def write_fixtures():
     talk = ["● The dialog will look like this:", *menu_rows("bash"), "", "Pick option 1 when you see it."]
     out = {
         "req316-spec-bash-100.txt": screen(100, menu_rows("bash")),
-        "req316-spec-overflow-40x10.txt": screen(40, small_menu(40, 3), height=10, talk=["● Bash(x)"] * 9, gap=0),
-        "req316-spec-draft-queued-58.txt": screen(58, menu_rows("write", draft=True), queue=("queued note",), draft="abc"),
+        "req316-spec-overflow-40x10.txt": screen(40, small_menu(40, 3), height=10, talk=["● Bash(x)"] * 9),
+        "req316-spec-draft-queued-58.txt": screen(58, menu_rows("write", draft=True, hint=None), queue=("queued note",),
+                                                  draft="abc"),
         "req316-spec-narrow-18x8.txt": legacy_narrow(18),
         "req316-spec-reply-quotes-menu.txt": screen(100, [], talk=talk, mode_line=idle),
+        "req316-spec-reply-verbatim-menu.txt": screen(100, [], talk=["● x", *menu_rows("bash")], gap=0, mode_line=idle),
     }
     for name, text in out.items():
         (FIX / name).write_text(text, encoding="utf-8")
@@ -303,7 +328,7 @@ def write_fixtures():
 class Fixtures(unittest.TestCase):
     WANT = {"req316-spec-bash-100.txt": "blocked", "req316-spec-overflow-40x10.txt": "blocked",
             "req316-spec-draft-queued-58.txt": "blocked", "req316-spec-narrow-18x8.txt": "blocked",
-            "req316-spec-reply-quotes-menu.txt": "idle"}
+            "req316-spec-reply-quotes-menu.txt": "idle", "req316-spec-reply-verbatim-menu.txt": "idle"}
 
     def test_fixtures(self):
         for name, want in self.WANT.items():

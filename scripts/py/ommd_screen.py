@@ -32,10 +32,12 @@
      （權限詢問印在對話區，進度列仍停在 `✻ Thinking…`；已回答 `[y/n]: y` 不算）。詢問列 25 欄，
      approval_prompt.rs 不替它折行；欄寬（＝上分隔線寬度）小於 25 時終端折成兩列（20 欄：`Allow this action? [`＋
      `y/n]:`），上一列滿欄時接回再比對。
-  3b. REQ-316 B 階段新選單（ommd_screen_menu.py 的文法）：進度列空白（FR-316-08 詢問期間不顯示進度列；
-     排隊區先略過）時取其上最後一個非空白列，或進度列那一列本身（選單畫在底部區、緊貼上分隔線）；該列是按鍵提示
-     （`esc to cancel`，有草稿時 `Send or clear your message to answer`），往上是編號選項（游標 `❯`）、
-     `↑ N more lines`、續列，再往上是 `Do you want to …?` → blocked。新舊詢問並存（新版 ommd 退回文字詢問時仍是舊樣式）。
+  3b. REQ-316 B 階段新選單（ommd_screen_menu.py 的文法；SA-355 lead 裁決「五點規格」）：選單畫在底部區、取代進度列
+     （FR-316-08），最後一列按鍵提示緊貼上分隔線 → 上分隔線上一列本身須是按鍵提示（`esc to cancel`／
+     `tab to amend · esc to cancel`，有草稿時 `Send or clear your message to answer`），往上是編號選項
+     （` ❯ 1. 文字`／`   2. 文字`）、`↑ N more lines`、續列，再往上是 `Do you want to …?` → blocked。
+     提示與上分隔線之間有空白列（＝空白進度列，閒置時一定有）就不算：模型逐字重現選單、回合已結束時不會誤判。
+     排隊區畫在選單上方，不會在選單與分隔線之間。新舊詢問並存（新版 ommd 退回文字詢問時仍是舊樣式）。
   4. 進度列有字，或新格式模式列含 `esc to interrupt` → working；否則 idle。
 輸入列的內容（草稿、D-198 灰色提示 `Press up to edit queued messages`、D-195 起只有 `❯ `）不影響判斷。
 herdr 的 pane.output_matched／wait-output 逐列比對（herdr 0.9.0 實測跨列 regex 不符合），所以工作中
@@ -150,16 +152,9 @@ def _legacy_ask(lines):
 
 
 def _menu_blocked(lines, top, cols):
-    """REQ-316 新版核准選單（ommd_screen_menu.py）。進度列有字＝不是詢問中（FR-316-08 詢問期間不顯示進度列），
-    除非那一列本身就是選單的最後一列（選單畫在底部區內、緊貼上分隔線）；排隊區（D-198）在選單與進度列之間時略過。"""
-    i = top - 1
-    if i < 0:
-        return False
-    if lines[i] and not QUEUED_RE.match(lines[i]):
-        return menu.ends_at(lines, i, cols, width)
-    j = _last_nonblank(lines, i + 1)
-    j = _last_nonblank(lines, _skip_queue(lines, j) + 1) if j >= 0 else j
-    return menu.ends_at(lines, j, cols, width)
+    """REQ-316 新版核准選單（ommd_screen_menu.py）：選單取代進度列、按鍵提示緊貼上分隔線（SA-355 裁決 1、5）。
+    中間有空白列（空白進度列）就不是詢問中；排隊區（D-198）畫在選單上方，由選單文法自然止於問題列。"""
+    return top > 0 and menu.ends_at(lines, top - 1, cols, width)
 
 
 def classify(text):
