@@ -67,4 +67,90 @@
 
 ## Reply
 
-REPLY-PENDING
+commit: 6d58de856 (branch D-190-swe-ommd, from main 1287e6ec1)
+
+--stat:
+ oh-my-moda/crates/oh-my-moda-agent/src/auth/mod.rs |  6 ++++++
+ .../oh-my-moda-agent/src/device_code_flow.rs       | 23 +++++++++++++++++-----
+ .../oh-my-moda-agent/src/device_code_flow/tests.rs | 17 +++++++++-------
+ 3 files changed, 34 insertions(+), 12 deletions(-)
+
+Step 3 raw output:
+
+1) `git diff | grep '^[-+]'`:
+
+--- a/oh-my-moda/crates/oh-my-moda-agent/src/auth/mod.rs
++++ b/oh-my-moda/crates/oh-my-moda-agent/src/auth/mod.rs
++    /// 開啟指定路徑的憑證庫，不遷移舊檔；供測試注入路徑，不必改 `HOME`（D-190）。
++    #[cfg(test)]
++    pub(crate) fn open_at(path: &Path) -> anyhow::Result<Self> {
++        Ok(Self { store: JsonCredentialStore::open(path)? })
++    }
++
+--- a/oh-my-moda/crates/oh-my-moda-agent/src/device_code_flow.rs
++++ b/oh-my-moda/crates/oh-my-moda-agent/src/device_code_flow.rs
++    /// 測試注入的憑證庫路徑；正式流程一律用 `~/.ommd/.credentials.json`（D-190）。
++    #[cfg(test)]
++    store_path: Option<std::path::PathBuf>,
+-        Self { settings, http: Client::new() }
++        Self { settings, http: Client::new(), #[cfg(test)] store_path: None }
+-    /// 供測試注入 `http` client。
+-    pub(crate) fn with_client(settings: Arc<Settings>, http: Client) -> Self {
+-        Self { settings, http }
++    /// 供測試注入 `http` client 與憑證庫路徑（D-190）。
++    #[cfg(test)]
++    pub(crate) fn with_client(settings: Arc<Settings>, http: Client, store_path: std::path::PathBuf) -> Self {
++        Self { settings, http, store_path: Some(store_path) }
++    /// 開啟要寫入的憑證庫。
++    fn open_store(&self) -> anyhow::Result<AuthManager> {
++        #[cfg(test)]
++        if let Some(path) = &self.store_path {
++            return AuthManager::open_at(path);
++        }
++        AuthManager::new()
++    }
++
+-        let mut mgr = AuthManager::new()
++        let mut mgr = self.open_store()
+--- a/oh-my-moda/crates/oh-my-moda-agent/src/device_code_flow/tests.rs
++++ b/oh-my-moda/crates/oh-my-moda-agent/src/device_code_flow/tests.rs
+-use oh_my_moda_config::credentials::{store_key_from_json, store_path};
++use oh_my_moda_config::credentials::store_key_from_json;
+-    unsafe { std::env::set_var("HOME", tmp.path()) };
++    let store_file = tmp.path().join(".ommd").join(".credentials.json");
+-    let handler = DeviceCodeFlowHandler::with_client(Arc::new(settings), reqwest::Client::new());
++    let handler = DeviceCodeFlowHandler::with_client(Arc::new(settings), reqwest::Client::new(), store_file.clone());
+-    let store = std::fs::read_to_string(store_path().unwrap()).unwrap();
++    let store = std::fs::read_to_string(&store_file).unwrap();
+-    unsafe { std::env::set_var("HOME", tmp.path()) };
++    let store_file = tmp.path().join(".ommd").join(".credentials.json");
+-    let handler = DeviceCodeFlowHandler::with_client(Arc::new(settings), reqwest::Client::new());
++    let handler = DeviceCodeFlowHandler::with_client(Arc::new(settings), reqwest::Client::new(), store_file.clone());
++    assert!(!store_file.exists(), "裝置碼過期時不得寫入憑證庫");
++    let tmp = tempfile::tempdir().unwrap();
++    let store_file = tmp.path().join(".ommd").join(".credentials.json");
+-    let handler = DeviceCodeFlowHandler::with_client(Arc::new(settings), reqwest::Client::new());
++    let handler = DeviceCodeFlowHandler::with_client(Arc::new(settings), reqwest::Client::new(), store_file.clone());
+
+2) `grep -rnE 'set_var|store_path|with_client|open_at|open_store'` on the two files:
+
+/home/ubuntu/.../device_code_flow.rs:89:    store_path: Option<std::path::PathBuf>,
+/home/ubuntu/.../device_code_flow.rs:94:        Self { settings, http: Client::new(), #[cfg(test)] store_path: None }
+/home/ubuntu/.../device_code_flow.rs:99:    pub(crate) fn with_client(settings: Arc<Settings>, http: Client, store_path: std::path::PathBuf) -> Self {
+/home/ubuntu/.../device_code_flow.rs:100:        Self { settings, http, store_path: Some(store_path) }
+/home/ubuntu/.../device_code_flow.rs:221:    fn open_store(&self) -> anyhow::Result<AuthManager> {
+/home/ubuntu/.../device_code_flow.rs:223:        if let Some(path) = &self.store_path {
+/home/ubuntu/.../device_code_flow.rs:224:            return AuthManager::open_at(path);
+/home/ubuntu/.../device_code_flow.rs:234:        let mut mgr = self.open_store()
+/home/ubuntu/.../device_code_flow/tests.rs:148:    let handler = DeviceCodeFlowHandler::with_client(Arc::new(settings), reqwest::Client::new(), store_file.clone());
+/home/ubuntu/.../device_code_flow/tests.rs:181:    let handler = DeviceCodeFlowHandler::with_client(Arc::new(settings), reqwest::Client::new(), store_file.clone());
+/home/ubuntu/.../device_code_flow/tests.rs:195:    let handler = DeviceCodeFlowHandler::with_client(Arc::new(settings), reqwest::Client::new(), store_file.clone());
+
+無 `set_var`；tests.rs 中 `with_client` 有 3 處，每處 3 個參數。
+
+3) `python3 -I .../module_lint.py --repo .../D-190-swe-ommd 2>&1 | tail -5`:
+
+MODULE-LINT OK 784
+
+交接單沒要求但有改的地方：無。
+未完成的步驟與原因：無，全部 5 個步驟均已完成。未 push、未 fetch、未 stash、未 amend，依「不要做」區塊保留；編譯檢查留給 OMMD-WATCH 代跑。
