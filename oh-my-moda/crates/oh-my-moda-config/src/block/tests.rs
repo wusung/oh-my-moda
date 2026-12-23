@@ -31,7 +31,7 @@ fn block_decision_with_config(
     home: Option<&Path>,
     memory_dir: Option<&Path>,
 ) -> Option<String> {
-    let ctx = BlockContext { cwd, home, memory_dir, scratchpad: None };
+    let ctx = BlockContext { cwd, home, memory_dir, scratchpad: None, tool_results: None };
     super::block_decision_with_config(config, tool, args, &ctx)
 }
 
@@ -289,7 +289,7 @@ impl Tree {
     }
     fn with<T>(&self, f: impl FnOnce(&BlockContext) -> T) -> T {
         let (cwd, home, pad) = (self.at("proj"), self.at("home"), self.at("s1/scratchpad"));
-        f(&BlockContext { cwd: &cwd, home: Some(&home), memory_dir: None, scratchpad: Some(&pad) })
+        f(&BlockContext { cwd: &cwd, home: Some(&home), memory_dir: None, scratchpad: Some(&pad), tool_results: None })
     }
     fn run(&self, tool: &str, args: serde_json::Value) -> Option<String> {
         self.with(|ctx| super::block_decision_with_config(cfg(true, true), tool, &args, ctx))

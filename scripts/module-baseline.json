@@ -25,7 +25,7 @@
   "oh-my-moda/crates/oh-my-moda-agent/src/session.rs": 76,
   "oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs": 55,
   "oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs": 124,
-  "oh-my-moda/crates/oh-my-moda-cli/src/render.rs": 57,
+  "oh-my-moda/crates/oh-my-moda-cli/src/render.rs": 56,
   "oh-my-moda/crates/oh-my-moda-cli/src/session.rs": 112,
   "oh-my-moda/crates/oh-my-moda-cli/src/startup.rs": 148,
   "oh-my-moda/crates/oh-my-moda-config/src/mcp.rs": 64,

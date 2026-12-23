@@ -173,6 +173,46 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 ```
 （對應 REQ-250、REQ-294）
 
+### Bash 輸出上限與存檔（SA-314）
+
+適用於 v0.11.0 起（尚未出版）。更早的版本把 Bash 的全部輸出送給模型。
+
+字元數為 stdout 與 stderr 合計。沒有超過上限時，結果與先前相同。
+
+| 命令結果 | 上限（預設） | 超過時模型收到的內容 |
+|---|---|---|
+| 有效 | 30,000 字元 | 輸出大小、存檔路徑、開頭 2,000 字元 |
+| 失敗 | 11,000 字元 | 輸出開頭 30,000 字元這個範圍的頭尾各 5,000 字元，中間標示移除字數；不存檔 |
+
+- 結束碼 0 為有效。結束碼 1 只有在最後一個命令是 `grep`、`rg`、`egrep`、`fgrep`、`find`、`diff`、`test`、`[`、`git diff`、`git grep` 時算有效。其他情況都算失敗，包含命令中有 `$變數`、重導向或括號而無法判斷時。
+- **命令失敗且輸出超過 30,000 字元時，模型看不到最後面的內容**，錯誤訊息常在那裡。可調高 `BASH_MAX_OUTPUT_LENGTH`（上限 150,000），或把輸出導向檔案後再讀取，例如 `cargo test > /tmp/test.log 2>&1`。
+- 輸出超過 5 GB 時終止命令並報錯。
+
+調整上限：
+
+| 設定 | 範圍 | 作用 |
+|---|---|---|
+| 設定檔 `bashOutputMaxChars` | 4,000～128,000，超出時取最近的值 | 同時決定有效結果的上限與失敗結果的取材範圍 |
+| 環境變數 `BASH_MAX_OUTPUT_LENGTH` | 最多 150,000 | 失敗結果的取材範圍；低於 30,000 時，有效結果的上限也跟著降低，調高則不影響 |
+
+有 `bashOutputMaxChars` 時忽略 `BASH_MAX_OUTPUT_LENGTH`。`bashOutputMaxChars` 不是正整數時會警告並忽略。
+
+```json
+{ "bashOutputMaxChars": 60000 }
+```
+
+**存檔**
+
+- 位置是 `~/.moda/sessions/<session-id>/tool-results/`；有設定 `OMMD_SESSIONS_DIR` 時改在該目錄下。目錄權限 0700，檔案 0600。
+- **存檔可能含有命令印出的機密**，例如金鑰或環境變數。不需要時請自行刪除。
+- 每份存檔保留前 64 MiB，超過時訊息會註明。stderr 不是空的時候，接在 stdout 之後，以 `--- stderr ---` 分隔。
+- 模型以 `read`、`grep` 讀取自己工作階段的存檔不需核准，也不受工作目錄限制；deny 與 ask 規則仍優先。讀取其他工作階段的存檔、搜尋整個目錄、寫入與 Bash 都依一般規則處理。
+- 超過 `cleanupPeriodDays`（預設 30 天）時與會話紀錄一起刪除。你自己放在該目錄的檔案會保留。
+- 使用 `--no-session-persistence` 時，以及子代理的輸出，改存在暫存目錄，結束時刪除。
+- 無法存檔時（例如磁碟已滿），模型收到輸出的頭尾摘錄與原因，命令的結束碼不變。
+
+（對應 REQ-294）
+
 ### --device-code-flow 啟用 device code flow 認證模式
 啟用 device code flow 認證模式，適用於需要瀏覽器輔助驗證的環境。
 （對應 SA-205）
@@ -727,6 +767,13 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - 新具名 session 建檔時即寫入當前 cwd，`-c`（`most_recent_for_cwd`）可精確比對定位至該目錄下的具名 session；舊佔位記錄不刪不改，仍可 `--resume <name>`／picker 讀取。
 - `--resume <非 UUID>`：名稱零命中時 exit 2，訊息 `invalid session id format (expected UUID or an existing session name)`；未知 UUID exit 1 `session not found`；名稱唯一命中照常載入；多重命中 exit 2。
 - 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。
+- 顯示位置（v0.11.0 起，尚未出版；D-195）：互動模式的會話名稱顯示在輸入列上方分隔線的右端，輸入列只有 `❯ `。名稱過長時截斷並以 `…` 結尾，只影響顯示；沒有名稱，或終端太小而不使用固定底部區時不顯示。v0.10.x 以前顯示為 `[名稱] ❯ `。
+
+  ```
+  ─────────────────────────────────── my-session ─
+  ❯ 
+  ────────────────────────────────────────────────
+  ```
 
 （對應 D-022 / REQ-010）
 
@@ -1365,6 +1412,7 @@ v0.11.0 起（尚未出版），新 worktree 的分支基礎由設定檔的 `wor
 
 - 不會執行 `git fetch`；需要遠端最新內容時，請先自行 fetch。
 - 舊鍵名 `base_ref` 仍可使用；同一個檔案同時有兩者時，以 `baseRef` 為準。
+- 以 `-` 開頭的值不是 git 修訂版本，`EnterWorktree` 會拒絕並顯示 `worktree.baseRef must be a git revision, not an option`。
 - repo 沒有任何 commit 時無法建立 worktree，錯誤訊息會說明原因。
 - `ommd --worktree` 不使用這個設定。
 
@@ -2929,6 +2977,8 @@ enter to confirm · esc to cancel
 > **安全提醒：`-p` 不會詢問，仍會執行專案設定的 hooks。** 在不可信的 repo 執行 `-p` 時，請加 `--setting-sources user` 或 `--safe-mode`。
 
 `-p` 在未信任的資料夾執行 git 時，會停用 repo 設定中可執行程式的項目。repo 設有 `filter` 等程式或條件式 include（`includeIf`）時，會略過 `git status`，模型不會得知工作區是否有未提交的變更；`--worktree` 也會以結束碼 1 結束，不建立 worktree。使用者全域設定中的 `includeIf` 不受影響。
+
+同樣情況下，git 不會進入 submodule 檢查：`/code-review` 的 diff 仍列出 submodule 指向的 commit 變更，但不含 submodule 內尚未提交的修改。
 
 **背景工作階段與遠端控制：**
 

@@ -44,17 +44,17 @@ fn is_session_dir(dir: &Path) -> bool {
 }
 
 /// 會話紀錄或逐字稿任一還在（含無法解析的紀錄）；無法確認時視為還在。
-fn has_session_data(sessions_dir: &Path, id: &str) -> bool {
+pub(super) fn has_session_data(sessions_dir: &Path, id: &str) -> bool {
     ["json", "messages.jsonl"].iter().any(|ext| sessions_dir.join(format!("{id}.{ext}")).try_exists().unwrap_or(true))
 }
 
-fn own_subdirs(dir: &Path) -> Vec<PathBuf> {
+pub(super) fn own_subdirs(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
     entries.flatten().map(|e| e.path()).filter(|p| is_own_dir(p)).collect()
 }
 
 /// `path` 或其下任何項目的 mtime 是否不早於 `cutoff`；有項目無法讀取 → `None`。
-fn modified_since(path: &Path, cutoff: u64) -> Option<bool> {
+pub(super) fn modified_since(path: &Path, cutoff: u64) -> Option<bool> {
     if mtime_unix(path)? >= cutoff {
         return Some(true);
     }

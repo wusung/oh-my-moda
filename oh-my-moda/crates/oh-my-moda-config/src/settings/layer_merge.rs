@@ -103,6 +103,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     }
     overlay! {
         auto_mode: "autoMode",
+        bash_output_max_chars: "bashOutputMaxChars",
         checkpoint: "checkpoint",
         context: "context",
         hooks: "hooks",

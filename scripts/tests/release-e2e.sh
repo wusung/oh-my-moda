@@ -820,6 +820,11 @@ mkdir -p "$(ST)/release"; echo "e2e hold" > "$(ST)/release/hold"
 rel;                 chk "CI7 hold → RELEASE SKIP 出版暫停中" out_has "RELEASE SKIP 出版暫停中"
 rel --dry-check; rel --lines; rel --plan-picks; rel --promote-check
 rm -f "$(ST)/release/hold"
+# PUMP-release-lock-race（2026-12-22）：出版鎖被別人（--promote／另一個出版）占用 → RELEASE SKIP，且 patrol.log 留下 SKIP 紀錄（不再只有 pump 的「release 啟動」而無下文）
+exec 8>"$R/docs/coordination/.release.lock"; flock -n 8; rel; exec 8>&-
+chk "LK 出版鎖被占用 → RELEASE SKIP 已有出版在跑"            out_has "RELEASE SKIP 已有出版在跑"
+chk "LK 出版鎖被占用 → patrol.log 記 [release] SKIP（不靜默）"  grepf "$(PLOG)" "[release] SKIP 出版鎖被占用，本次出版未執行"
+chk "LK 出版鎖被占用 → 沒有打 rc tag"                        bash -c '! git -C "$1" rev-parse -q --verify refs/tags/v0.2.0-rc.1 >/dev/null' _ "$R"
 rel --dry-check;     chk "CI7 解除 hold 後 --dry-check → WOULD-RUN" last_re '^RELEASE WOULD-RUN '
 rel --lines; rel --plan-picks 0.2.0; rel --promote-check
 chk "CI7 以上全部：沒有推送、沒有呼叫 ci-result"          bash -c '[ ! -e "$1" ] && [ ! -e "$2" ]' _ "$G/push.log" "$G/ci.log"
