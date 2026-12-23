@@ -7,7 +7,6 @@ use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_cli::bottom_bar;
 use oh_my_moda_cli::line_input::{NextLine, stdin_pre_typed};
 use std::io::{self, BufRead};
-
 use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
 mod auto_recap;
@@ -15,6 +14,7 @@ mod background_review;
 mod bar_input;
 mod goal_command;
 mod goal_loop;
+mod usage_view;
 use auto_recap::{AutoRecap, WatchOutcome};
 use background_review::Wake;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
@@ -289,9 +289,10 @@ fn read_stdin_units(
             return Some(inputs);
         }
     }
-    // REQ-092 FR-092-01/02：失焦後回來且符合條件時顯示自動 recap（顯示後重印提示列）。
-    match auto_recap::watch_idle_focus(recap, active_session, reviews) {
+    // REQ-081：剛顯示 `/usage` 時監看 d／w／r。REQ-092 FR-092-01/02：失焦後回來且符合條件時顯示自動 recap（顯示後重印提示列）。
+    match usage_view::watch(reviews).unwrap_or_else(|| auto_recap::watch_idle_focus(recap, active_session, reviews)) {
         WatchOutcome::Proceed => {}
+        WatchOutcome::Wake => return Some(vec![]),
         WatchOutcome::Recap(line) => {
             println!("\r\x1b[2K{line}");
             return Some(vec![]);
@@ -412,6 +413,7 @@ async fn handle_input_line(
         return commands::autocompact::handle(input, agent);
     }
 
+    if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
     if input.starts_with('/') {
         match slash_handler.handle_command(input).await {
             Ok(output) => println!("{}", output),

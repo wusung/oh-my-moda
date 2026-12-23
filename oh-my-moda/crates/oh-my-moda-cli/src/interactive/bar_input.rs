@@ -1,9 +1,11 @@
 //! 固定底部區的閒置輸入（SA-210）：cbreak 讀鍵，輸入列由 `bottom_bar` 重繪。
 //!
 //! 每 100ms 檢查一次終端大小、背景審查（D-088）與第一次 Ctrl+C 的提示；
-//! 自動 recap 的焦點監看（REQ-092）在具資格時一併進行。
+//! 自動 recap 的焦點監看（REQ-092）在具資格時一併進行；剛顯示 `/usage` 時接受 d／w／r（REQ-081）。
 
 use super::auto_recap::{self, AutoRecap, FocusEvent};
+use super::usage_view;
+use crate::commands::usage::Window;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 use oh_my_moda_cli::bottom_bar::{self, edit::{Editor, Fed}};
 use oh_my_moda_ui::stdin_gate;
@@ -49,6 +51,9 @@ pub(super) fn read(_: &mut AutoRecap, _: Option<Uuid>, _: &BackgroundReviews) ->
 pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &BackgroundReviews) -> Read {
     let enabled = oh_my_moda_config::session_recap::enabled();
     if !bottom_bar::active() {
+        if usage_view::watching() {
+            return Read::Unused; // 由 `usage_view::watch` 等按鍵
+        }
         if session.is_none_or(|_| !recap.armed(enabled)) && !reviews.is_running() {
             return wait_for_space();
         }
@@ -59,14 +64,18 @@ pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &Backg
     if watch.is_some() {
         auto_recap::set_focus_reporting(true);
     }
-    let mut waiter = Waiter { recap, watch, reviews, enabled, away: false, editor: Editor::default() };
+    let usage = usage_view::set_shown(None);
+    let mut waiter = Waiter { recap, watch, reviews, enabled, away: false, editor: Editor::default(), usage };
     let out = waiter.run(&keys);
+    if matches!(out, Read::Wake | Read::Unused) {
+        usage_view::set_shown(waiter.usage); // 還沒有輸入：重顯提示列後繼續監看
+    }
     if watch.is_some() {
         auto_recap::set_focus_reporting(false);
     }
     drop(keys);
     match out {
-        Read::Unused => wait_for_space(), // 等待輸入中終端縮到放不下
+        Read::Unused if !usage_view::watching() => wait_for_space(), // 等待輸入中終端縮到放不下
         out => out,
     }
 }
@@ -95,13 +104,19 @@ struct Waiter<'a> {
     enabled: bool,
     away: bool,
     editor: Editor,
+    /// 剛顯示的用量視窗；開始輸入後為 `None`。
+    usage: Option<Window>,
 }
 
 #[cfg(unix)]
 impl Waiter<'_> {
     fn run(&mut self, keys: &bottom_bar::KeyMode) -> Read {
         // 提示框出現前打的字：完整的行依序各自提交，打到一半的留在輸入列。
-        if let Some(done) = self.feed(&stdin_gate::take_pending_bytes(), false) {
+        let typed = stdin_gate::take_pending_bytes();
+        if !typed.is_empty() {
+            self.usage = None;
+        }
+        if let Some(done) = self.feed(&typed, false) {
             return done;
         }
         loop {
@@ -127,6 +142,12 @@ impl Waiter<'_> {
             };
             if self.focus_returned(&events) {
                 return Read::Wake;
+            }
+            // 第一個輸入不是快捷鍵就結束監看（只有焦點事件時 `bytes` 是空的）。
+            if let Some(shown) = self.usage.take_if(|_| !bytes.is_empty()) {
+                if let Some(line) = usage_view::shortcut(&bytes, shown) {
+                    return Read::Raw(line.to_string());
+                }
             }
             if let Some(done) = self.feed(&bytes, true) {
                 return done;
