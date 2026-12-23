@@ -202,4 +202,12 @@ def finish():
 
 
 VERSION = one(subprocess.run(["timeout", "30", BIN, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=dict(os.environ, HOME=ROOT)).stdout.decode())
+NEW = (lambda m: m is not None and (m[1] == "0" and (m[2] == "1" or int(m[2]) >= 11) or int(m[1]) > 0))(re.search(r"(\d+)\.(\d+)\.\d+", VERSION))   # v0.11.0 起的行為；main 的產物版號是 0.1.0，也算新版
 print("  ROOT=%s；%s" % (ROOT, VERSION), flush=True)
+
+
+def mcp_call(server, tool, args=None):
+    """(工具名, 參數)：呼叫 MCP 工具。v0.11.0 起（SA-305）用 mcp__<server>__<tool>；之前用通用的 mcp 工具。"""
+    if NEW:
+        return "mcp__%s__%s" % (server, tool), args or {}
+    return "mcp", {"operation": "call_tool", "server_name": server, "tool_name": tool, "tool_args": args or {}}

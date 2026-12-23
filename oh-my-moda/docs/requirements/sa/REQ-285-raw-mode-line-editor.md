@@ -32,7 +32,7 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：
     - 理由：這是極小終端的後備方式，不影響一般使用；另做一套沒有底部區的逐鍵輸入，成本不成比例。
 - FR-285-02（逐鍵回顯）：每個可列印字元輸入後立即由 ommd 回顯在提示後方，不等 Enter；Enter 送出整行並換行。
 - FR-285-03（backspace 與 UTF-8）：輸入緩衝以 Unicode 字元（grapheme 粗略即可，至少 code point）為單位；Backspace（`0x7f` 與 `0x08`）刪除游標前一個完整字元，螢幕同步抹除該字元的顯示寬度（CJK 全形寬 2）。不得留下半個多位元組序列；D-020 的「無效 UTF-8 整行丟棄」在 raw 路徑不再發生（不完整序列等待後續位元組，逾時或遇控制鍵時丟棄該不完整序列）。
-- FR-285-04（type-ahead）：模型輸出或工具執行期間使用者輸入的按鍵不得遺失、不得在輸出中重複回顯、不得與模型輸出交錯破壞畫面；下一個提示出現時，已輸入內容原樣出現在輸入緩衝（含尚未按 Enter 的部分）。已按 Enter 的整行依序成為後續輸入（保留 FR-154-04 語義與 `ac154_multi_line_pretype_in_order`）。預先輸入上限沿用 `PRETYPE_BUFFER_MAX`（NFR-154-04）。
+- FR-285-04（type-ahead）：模型輸出或工具執行期間使用者輸入的按鍵不得遺失、不得在輸出中重複回顯、不得與模型輸出交錯破壞畫面；下一個提示出現時，已輸入內容原樣出現在輸入緩衝（含尚未按 Enter 的部分）。已按 Enter 的內容依 REQ-308 排隊與送出（2026-12-23，D-198；取代「各自成為後續輸入」）；放不下底部區時仍依序成為後續輸入。預先輸入上限沿用 `PRETYPE_BUFFER_MAX`（NFR-154-04）。
 - FR-285-05（bracketed paste）：進入 raw 時啟用 DECSET 2004，離開時關閉；`ESC[200~ … ESC[201~` 之間的內容視為一次貼上，交給 REQ-201 處理（折疊、不拆成多次提交）；貼上內容中的換行不觸發送出。
 - FR-285-06（Ctrl-C）：模型執行中 → 中斷當前操作（現行中斷語意不變）；閒置且輸入有內容 → 清空輸入；閒置且輸入為空 → 第一次顯示提示，再按一次結束 session（對標 CC）。
 - FR-285-07（Ctrl-D）：輸入有內容時的「刪除游標後一個字元」依賴游標移動，延到日後游標 REQ（PM 2026-12-20，OQ-3）；本 REQ 只規定輸入為空 → 第一次顯示確認提示，800 ms 內再按一次結束 session（對標 CC）。
@@ -54,7 +54,7 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：
 - AC-285-01（逐鍵回顯，重定 `d018_per_key_echo_visible_before_enter`）：PTY 中逐字輸入 `2+3=?`，**未按 Enter 前**輸出已含 `2+3=?`；按 Enter 後假端點收到含 `2+3=?` 的請求。
 - AC-285-02（backspace，重定 `d018_backspace_edits_line`）：輸入 `2+3=?`、Backspace、`!`、Enter → 假端點收到 `2+3=!`。**不再斷言輸出含核心回顯的 `\x08`**；改斷言螢幕（以 vt100 解析器重建最終畫面）上提示行顯示 `2+3=!`。
 - AC-285-03（UTF-8）：輸入 `你好a`、Backspace×2、`嗎`、Enter → 假端點收到 `你嗎`；過程無 `not valid UTF-8` 警告；最終畫面提示行顯示 `你嗎`，無殘留半形空白錯位。
-- AC-285-04（type-ahead，重定 `d018_pretyped_input_not_double_echoed`）：假端點延遲 2 秒回應期間輸入 `2+3=?`（不按 Enter）；下一提示出現後按 Enter → 假端點第二次請求含 `2+3=?`；整段輸出中 `2+3=?` 字串在回應期間與提示後合計只顯示一次（vt100 最終畫面亦只一次）。另輸入兩行（各自 Enter）→ 依序成為第 2、3 次請求（沿用 `ac154_multi_line_pretype_in_order`）。
+- AC-285-04（type-ahead，重定 `d018_pretyped_input_not_double_echoed`）：假端點延遲 2 秒回應期間輸入 `2+3=?`（不按 Enter）；下一提示出現後按 Enter → 假端點第二次請求含 `2+3=?`；整段輸出中 `2+3=?` 字串在回應期間與提示後合計只顯示一次（vt100 最終畫面亦只一次）。另輸入兩行（各自 Enter）→ 依 REQ-308 AC-308-02 合成第 2 次請求；`ac154_multi_line_pretype_in_order` 隨 D-198 改寫，放不下底部區時仍為第 2、3 次請求。
 - AC-285-05（bracketed paste）：送 `ESC[200~a\nb\nc\nd\nESC[201~` 再 Enter → 假端點只收到 **1** 次請求，內容含 `a\nb\nc\nd`；進入提示時輸出含 `ESC[?2004h`。
 - AC-285-06（Ctrl-C）：閒置輸入 `abc` 後 Ctrl-C → 輸入被清空（再按 Enter 不送出任何請求）；空輸入連按兩次 Ctrl-C → session 結束、exit 0。模型回應中 Ctrl-C → 該回合中斷、回到提示。
 - AC-285-07（Ctrl-D）：空輸入按一次 Ctrl-D 顯示確認提示且不結束；800 ms 內再按一次 → session 結束、exit 0；超過 800 ms 再按只再次顯示提示。（有內容時 Ctrl-D 不在本 AC 驗收範圍，PM 2026-12-20 OQ-3。）
@@ -106,6 +106,7 @@ graph LR
 - 連帶要求：raw 下 ISIG 關閉，Ctrl-C 由按鍵事件對應到既有的中斷處理（行為與現行 SIGINT 相同）；以 RAII guard＋panic hook 在正常結束、錯誤結束與 panic 時還原終端；非 TTY stdin 維持現行整行讀取，不進 raw。
 
 ## 變更紀錄
+- 2026-12-23：FR-285-04、AC-285-04 的已送出內容改依 REQ-308（D-198，PM）。
 - 2026-12-20：初版（依 PM backlog 1bed54ae0、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-135-prereq-pm.md）。
 - 2026-12-20：PM 採用（backlog 51d2b8046，SA-303）；OQ-3 已裁決，FR-285-07／AC-285-07 移除有內容時的 Ctrl-D 行為。
 - 2026-12-23：FR-285-01 增列例外：放不下固定底部區的終端維持整行輸入（PM 核准，/home/ubuntu/Workspace/oh-my-moda/handoff/SA-303-gap-after-598-pm.md Reply 第 1 點）。新增 AC-285-12～15；Lead 裁決 OQ-2 的「整個 session 保持 raw」不適用於此例外。狀態改為已採用。

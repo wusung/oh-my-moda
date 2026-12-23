@@ -3,11 +3,11 @@
 //! deny、ask、allow 與所有檔案工具共用這一份：
 //! - `parse`：規則文字 → 規則形式；`normalize`：路徑與起點；`matcher`：gitignore 比對。
 //! - `legacy`：改版前的字串比對，只給 deny、ask 使用（FR-298-06）。
-//! - `protected`：allow 不得因新比對而多放行的路徑（NFR-298-02）。
 //! - `advice`：啟動警告、建議寫法與規則來源。
 
 use std::path::Path;
 
+use crate::permission::protected::names::{is_protected, Worktrees};
 use crate::permission_rules::{evaluate_rules, RuleDecision, RuleList};
 use crate::settings::PermissionsSettings;
 
@@ -16,7 +16,6 @@ mod legacy;
 mod matcher;
 pub mod normalize;
 mod parse;
-mod protected;
 
 pub use normalize::{set_session_root, Roots};
 use parse::{Form, Subject};
@@ -106,7 +105,7 @@ fn bare_applies(name: &str, list: RuleList, tool: &str, kind: AccessKind) -> boo
 fn newly_allows_protected(rule: &str, list: RuleList, tool: &str, access: &FileAccess) -> bool {
     list == RuleList::Allow
         && access.kind == AccessKind::Write
-        && protected::is_protected(access.path)
+        && is_protected(access.path, Worktrees::Exempt)
         && !legacy::rule_matches_as_before(rule, tool, access)
 }
 

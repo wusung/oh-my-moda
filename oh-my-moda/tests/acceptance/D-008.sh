@@ -8,6 +8,7 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export HOME="$SB/D-008-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-d008-$$"; mkdir -p "$ROOT/proj" || exit 2
 export OMMD_API_KEY="d008-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
