@@ -21,3 +21,4 @@
 | v0.9.0-rc.9 | SA-067 | 2026-12-23 10:26:07 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 既有產品缺口，屬 D-099，不是測試問題；rc.8 已同樣 FAIL，登錄只表示不是 rc.9 的退步（PM 2026-12-23 同意，只限本 rc） |
 | v0.9.0-rc.9 | D-036 | 2026-12-23 10:26:12 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 測試期間外部改動使用者設定檔 ~/.ommd/settings.json，唯一 FAIL 是 HOME-GUARD；功能檢查全過（PM 2026-12-23 同意，只限本 rc） |
 | v0.9.0-rc.9 | D-123 | 2026-12-23 10:26:16 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 測試期間外部改動使用者設定檔 ~/.ommd/settings.json，唯一 FAIL 是 HOME-GUARD；功能檢查全過（PM 2026-12-23 同意，只限本 rc） |
+| v0.9.0-rc.9 | SA-196 | 2026-12-23 10:26:20 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 機器負載高而逾時；單獨重跑 21 PASS、0 FAIL（PM 2026-12-23 同意，只限本 rc） |
