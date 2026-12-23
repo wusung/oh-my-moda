@@ -13,6 +13,9 @@ backport 分支只由 scripts/backport-register.sh 建立與登記（release.sh 
     git branch：非列出／刪除時的任何 backport 名稱參數（建立、-m／-c 改名或複製成 backport 名稱）
     git update-ref：任何 backport 參數
   不算：--detach 的 worktree、merge／log／diff／cherry-pick 等引用既有分支、backport-register.sh 本身（不是 git 指令）。
+  合併短旗標（-fb、-qb、-qc、-bNAME）：逐字元解析，建立旗標之後的字元（或下一個字）是分支名。
+  變數（2026-12-23 PR #610 review）：同一則指令內先前的 NAME=值（指令前綴、export／declare／typeset／local／readonly 參數）展開 $NAME／${NAME}；
+    同名多次設定時每個值都檢查。展開後的建立參數仍含 $（未知變數、${X:-…}、命令替換 $()）且整段含 -backport-v → 視為建立（fail-closed）。
 輸出：建立 → 一行「BACKPORT-CREATE <子指令> <分支名>」、exit 1；沒有 → exit 0；輸入格式錯誤 → stderr、exit 2（hook fail-closed）。
 """
 import os
@@ -24,7 +27,11 @@ BP_RE = re.compile(r"-backport-v\d")
 GIT_ARG_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path", "--super-prefix", "--list-cmds"}
 WT_ARG_OPTS = {"--reason"}
 CO_CREATE = {"-b", "-B", "-c", "-C", "--orphan", "--create", "--force-create"}
-CO_ARG_OPTS = {"--conflict", "--pathspec-from-file", "-t", "--track"}   # 其餘帶值選項多為 --x=y 形式
+CO_ARG_OPTS = {"--conflict", "--pathspec-from-file"}   # -t／--track 的值只能以 = 接（分開寫的下一個字不是它的值）
+ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
+VAR_RE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+DECL = {"export", "declare", "typeset", "local", "readonly"}
+MAX_COMBOS = 64
 BR_SAFE = {"-d", "-D", "--delete", "-l", "--list", "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose",
            "--contains", "--no-contains", "--merged", "--no-merged", "--show-current", "--points-at", "--format", "--sort"}
 
@@ -33,12 +40,20 @@ def bp(name):
     return bool(name) and bool(BP_RE.search(name))
 
 
-def short_opt(w, opts):
-    """-bNAME 形式（短選項後直接接值）→ (選項, 值)；否則 None。"""
-    for o in opts:
-        if len(o) == 2 and w.startswith(o) and len(w) > 2:
-            return o, w[2:]
-    return None
+def short_flags(args, i, create, other=""):
+    """args[i] 是 -xyz 合併短旗標 → (建立的分支名或 None, 是否含 other 中的旗標, 下一個索引)；不是 → None。"""
+    w = args[i]
+    if not w.startswith("-") or w.startswith("--") or len(w) < 2:
+        return None
+    hit = False
+    for k, ch in enumerate(w[1:], 1):
+        if ch in create:
+            rest = w[k + 1:]
+            if rest:
+                return rest, hit, i + 1
+            return (args[i + 1] if i + 1 < len(args) else ""), hit, i + 2
+        hit = hit or ch in other
+    return None, hit, i + 1
 
 
 def worktree_add(args):
@@ -48,14 +63,13 @@ def worktree_add(args):
         if w == "--":
             pos += args[i + 1:]
             break
-        if w in ("-b", "-B"):
-            names.append(args[i + 1] if i + 1 < len(args) else "")
-            i += 2
+        sf = short_flags(args, i, "bB", "d")
+        if sf:
+            names += [sf[0]] if sf[0] is not None else []
+            detach = detach or sf[1]
+            i = sf[2]
             continue
-        so = short_opt(w, ("-b", "-B"))
-        if so:
-            names.append(so[1])
-        elif w in ("-d", "--detach"):
+        if w == "--detach":
             detach = True
         elif w in WT_ARG_OPTS:
             i += 1
@@ -78,14 +92,15 @@ def checkout(args):
             names.append(args[i + 1] if i + 1 < len(args) else "")
             i += 2
             continue
+        sf = short_flags(args, i, "bBcC")
+        if sf and sf[0] is not None:
+            names.append(sf[0])
+            i = sf[2]
+            continue
         if w.startswith(("--create=", "--force-create=", "--orphan=")):
             names.append(w.split("=", 1)[1])
-        else:
-            so = short_opt(w, ("-b", "-B", "-c", "-C"))
-            if so:
-                names.append(so[1])
-            elif w in CO_ARG_OPTS:
-                i += 1
+        elif w in CO_ARG_OPTS:
+            i += 1
         i += 1
     return names
 
@@ -96,8 +111,8 @@ def branch(args):
     return [w for w in args if not w.startswith("-")]
 
 
-def git_creates(words):
-    """一個簡單指令的字 → 建立的 backport 分支 (子指令, 名稱)；沒有 → None。"""
+def git_creates(words, strict=False):
+    """一個簡單指令的字 → 建立的 backport 分支 (子指令, 名稱)；沒有 → None。strict：名稱含無法展開的 $ 也算。"""
     for i, w in enumerate(words):
         if os.path.basename(w) != "git":
             continue
@@ -117,24 +132,66 @@ def git_creates(words):
             names = args
         else:
             names = []
-        hit = next((n for n in names if bp(n)), None)
+        hit = next((n for n in names if bp(n) or (strict and "$" in n)), None)
         if hit:
             return sub, hit
     return None
 
 
+def expand(word, env):
+    """$NAME／${NAME} 以 env 中每個值展開 → 候選字串清單；未知變數保留原字（仍含 $）。"""
+    m = VAR_RE.search(word)
+    if not m:
+        return [word]
+    vals = env.get(m.group(1) or m.group(2), [m.group(0)])
+    return [word[:m.start()] + v + t for v in vals for t in expand(word[m.end():], env)][:MAX_COMBOS + 1]
+
+
+def assign(words, env):
+    """指令前綴的 NAME=值，與 export／declare… 的 NAME=值參數 → env（值先以目前 env 展開，每個名稱累積所有值）。"""
+    i = 0
+    while i < len(words) and ASSIGN_RE.match(words[i]):
+        i += 1
+    decl = [w for w in words[i + 1:] if ASSIGN_RE.match(w)] if i < len(words) and words[i] in DECL else []
+    for w in words[:i] + decl:
+        name, val = ASSIGN_RE.match(w).groups()
+        env.setdefault(name, [])
+        env[name] += [v for v in expand(val, env) if v not in env[name]]
+        if len(env[name]) > MAX_COMBOS:   # 值太多 → 當成無法展開（strict 時擋）
+            env[name] = ["$" + name]
+
+
+def combos(words, env):
+    """各字展開後的所有組合（超過 MAX_COMBOS → None，呼叫端 fail-closed）。"""
+    out = [[]]
+    for w in words:
+        out = [o + [v] for o in out for v in expand(w, env)]
+        if len(out) > MAX_COMBOS:
+            return None
+    return out
+
+
 def main():
-    for line in sys.stdin.read().split("\n"):
+    text = sys.stdin.read()
+    strict = "-backport-v" in text
+    env = {}
+    for line in text.split("\n"):
         if not line:
             continue
         f = line.split("\x1e")
         if len(f) < 3:
             print(f"backport_branch_guard：無法解析 hook_lex 簡單指令（欄位 {len(f)}）", file=sys.stderr)
             return 2
-        hit = git_creates([w for w in f[2].split("\x1f") if w != ""])
+        words = [w for w in f[2].split("\x1f") if w != ""]
+        cand = combos(words, env)
+        if cand is None and strict:
+            print("BACKPORT-CREATE ? 變數展開組合過多")
+            return 1
+        hit = next((h for h in (git_creates(c, strict) for c in cand or [words]) if h), None)
         if hit:
             print(f"BACKPORT-CREATE {hit[0]} {hit[1]}")
             return 1
+        assign(words, env)
     return 0
 
 

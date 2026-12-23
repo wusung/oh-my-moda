@@ -45,5 +45,32 @@ class Creates(unittest.TestCase):
         self.assertEqual(run("no-fields\n").returncode, 2, "格式錯誤 → fail-closed")
 
 
+def guard(cmd):
+    """真的經 lib-hook.sh hook_lex 切簡單指令（引號、export）再交給 backport_branch_guard.py → exit code。"""
+    lex = subprocess.run(["bash", "-c", '. "$0"; hook_lex "$1"; printf "%s\\n" "${HCL[@]:1:HCN}"', str(SCRIPTS / "hooks" / "lib-hook.sh"), cmd],
+                         capture_output=True, text=True, env={"HOOK_LIB_FULL": "1", "PATH": "/usr/bin:/bin"}, check=True)
+    return subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "backport_branch_guard.py")], input=lex.stdout, capture_output=True, text=True).returncode
+
+
+class ReviewFix(unittest.TestCase):
+    """PR #610 review：分支名經變數傳入、合併短旗標不得漏擋（防護不得比舊規則寬）。"""
+
+    def test_blocked(self):
+        for cmd in (f'BR={BP}; git worktree add -b "$BR" /w/x main', f'BR={BP}; git checkout -b "$BR"', f'export BR="{BP}"; git switch -c "${{BR}}"',
+                    f"export BR='{BP}' && git -C /r worktree add -B $BR /w/x", f'A=ZT-1 B="$A-backport-v1.2.3"; git branch "$B" main',
+                    'BR=ZT-1-backport-v; git checkout -b "${BR}1.2.3"', f'git checkout -b "$UNSET"; echo {BP}', f'git checkout -b "$(echo {BP})"',
+                    f'BR=x; BR={BP}; git checkout -b "$BR"', f'for b in {BP}; do git checkout -b "$b"; done', f'BR={BP}; git update-ref "refs/heads/$BR" HEAD',
+                    f"git worktree add -fb {BP} /w/x main", f"git worktree add -fB{BP} /w/x", f"git checkout -qb {BP}", f"git checkout -qc {BP}",
+                    f"git switch -qc {BP} main", f"git switch -fC {BP}", f"git checkout -b{BP}", f"git checkout -t -b {BP} origin/x"):
+            self.assertEqual(guard(cmd), 1, cmd)
+
+    def test_allowed(self):
+        for cmd in (f"git -C /r worktree add --detach /w/stack ZT-0 && git -C /w/stack merge --no-edit {BP}", f"git worktree add -fd /w/x {BP}",
+                    f'BR={BP}; git worktree add --detach /w/x "$BR"', f'BR={BP}; git merge --no-edit "$BR"', f'BR={BP}; git branch -D "$BR"',
+                    'BR=ZT-1-swe-5; git worktree add -b "$BR" /w/x main', 'git checkout -qb "$BR"', "git switch -qc ZT-1-swe-5 main",
+                    f"git worktree add -fb ZT-1-swe-5 /w/{BP} main"):
+            self.assertEqual(guard(cmd), 0, cmd)
+
+
 if __name__ == "__main__":
     unittest.main()
