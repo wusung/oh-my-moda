@@ -1165,3 +1165,7 @@ rc.1 changelog 與驗收補充：
   - 對照組沒有 deny，檔案都有建立。deny 只測了 `Bash` 與 `Write` 兩種工具；其他工具沒有測，已知 `EnterWorktree`、`ExitWorktree` 的 deny 無效。
   - 腳本與輸出：`/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/tools/`（`t.py` 取自 lead、`deny.py`；`v8`、`v9`、`v10` 的 `-tools.out` 與 `-deny.out`）。
 - [ ] **擬好的限制文字，等 PM 裁決後寫入三版 changelog 與 usage.md：** 「`--tools` 與 `--restricted` 目前不能限制工具；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱（SA-017）。」v0.10.0 tag 若先打出，正式版段落直接寫入，不等裁決。
+
+**PM 補充（2026-12-24）：**
+- [ ] **rc.1 驗收：** qa 在 `oh-my-moda/tests/acceptance/SA-210-turn.sh` 補一項：`--resume` 恢復會話後，新回合的 token 數從這一回合算起，不沿用先前的數字。依據：/home/ubuntu/Workspace/oh-my-moda/handoff/PUSH-POLICY-acceptance-name-coordinator.md 。
+- **SA-017、SA-050 的工具移除、SA-317、D-237：** 都不是 v0.11.0 條件，盡量趕上；未合入時列已知限制。
