@@ -370,6 +370,7 @@ fn merge_candidates(
         super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
         warnings.extend(super::hook_args::warnings(&path, &obj)); // D-209 支援 args 後移除
+        super::http_hook::drop_null_limits(&mut obj); // D-203
         origins.record(&obj, &Origin {
             layer: layer.clone(),
             path: origins.workspace.join(&path),

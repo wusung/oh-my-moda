@@ -2036,6 +2036,7 @@ v0.11.0 起（尚未出版），hook 可以把事件以 HTTP POST 送到指定�
 
 - `allowedHttpHookUrls`：未設時不限制，`[]` 表示全部擋下。不符合時不送出請求，視為 hook 失敗。
 - `httpHookAllowedEnvVars`：設定後，變數必須同時列在這裡與 hook 的 `allowedEnvVars` 才會展開。
+- 寫成 `null` 等同該檔沒有設定，不會取消其他設定檔的清單（D-203）。
 
 | `allowedHttpHookUrls` 的樣式 | 符合 |
 |---|---|
@@ -2053,7 +2054,8 @@ v0.11.0 起（尚未出版），hook 可以把事件以 HTTP POST 送到指定�
 > **經 proxy 時，ommd 無法檢查主機名稱的實際位址。** 名稱由 proxy 解析，可能指向內部或 metadata 位址。請以 `allowedHttpHookUrls` 限制主機，並在 proxy 設定存取規則。
 
 - HTTP hook 由 ommd 送出，不受 `sandbox.network` 限制。
-- 訊息與日誌中的網址不含帳號密碼與查詢字串。服務在回應中送回標頭值時會遮蔽，但短於 6 個字元的值不會，請使用夠長的權杖；路徑會照樣顯示，請不要把權杖放在路徑。
+- 訊息與日誌中的網址不含帳號密碼與查詢字串；路徑會照樣顯示，請不要把權杖放在路徑。
+- 服務在回應中送回 hook 的標頭值時，ommd 會在訊息與日誌中遮蔽。**短於 6 個字元的標頭值不會遮蔽**，請使用夠長的權杖（D-203）。
 - 專案設定檔的 HTTP hook 與 command hook 一樣會執行，請勿在不信任的專案目錄執行 ommd。
 
 （對應 SA-341）
