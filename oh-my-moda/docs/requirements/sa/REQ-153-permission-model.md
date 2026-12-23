@@ -63,6 +63,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
 | BypassPermissions | 拒 | 問 | 放 | 放 | **現況：連 deny 都不擋 — 修正為 deny 仍生效（CC 明文 "Deny rules block in every mode, including bypassPermissions"），須 PM 核准** |
 
 - FR-153-26：寫入受保護路徑與刪除關鍵路徑（2026-12-22 新增）。受保護路徑的清單、判定範圍與例外依 REQ-289 FR-289-05 c，關鍵路徑依 f，符號連結依 d；各模式共用同一套判定函式。
+  - PreToolUse hook 決策的位置依 REQ-004 FR-004-07；hook 的 `allow` 與 allow 規則一樣，不能核准本條。
   - 判定順序：deny → ask → 本條 → allow → 模式預設。本條優先於上方矩陣的「allow 命中」與「其餘需權限呼叫」兩欄。設定檔的 allow 規則不能核准，例外只有 bypassPermissions 寫入受保護路徑，該模式本來就放行。
 
   | 模式 | 寫入受保護路徑 | 刪除關鍵路徑 | 實作 |
@@ -201,3 +202,4 @@ M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。
 - 2026-12-23：FR-153-05 的檔案路徑比對改依 REQ-298，NFR-153-01 配合放寬（SA，D-148；PM 2026-12-23 採用）。
 - 2026-12-23：FR-153-26 的變數刪除目標改為指向 REQ-289 FR-289-05 f，AC-153-12 補對應的正反例，與 D-135 的 PM 補充一致（SA）。
 - 2026-12-23：FR-153-26 註明 REQ-248 直接拒絕的刪除寫法為 moda 平台例外（PM 裁決）。
+- 2026-12-23：FR-153-26 註明 PreToolUse hook 決策的位置（SA，D-196）。
