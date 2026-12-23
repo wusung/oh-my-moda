@@ -5,7 +5,7 @@
 //! 每層先各自分段解析（壞欄位只丟該欄並警告），再深合併：物件遞迴、純量高層覆蓋、
 //! 陣列串接去重（`fallbackModel` 例外：整體取代，REQ-174 FR-174-04）。
 //! managed 層不在此合併，由 `merge_and_validate` 依既有規則處理。
-use super::{FallbackParse, ModelSettings, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
+use super::{FallbackParse, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
 use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
 use anyhow::{Context, Result};
@@ -14,7 +14,10 @@ use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+mod model_origins;
 mod project_mode_guard;
+pub use model_origins::ModelOrigins;
+pub(super) use model_origins::Origin;
 
 /// 合併後的非 managed 層：(最高已載入層的 layer 標籤, 路徑, settings, fallback)。
 pub(super) type FileLayer = (String, PathBuf, Settings, FallbackParse);
@@ -111,7 +114,10 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         worktree: "worktree",
     }
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
-    overlay_model(&mut base.model, managed);
+    if managed.layer_keys.has("providers") || managed.providers != def.providers {
+        base.model_origins.provider_key = managed.model_origins.provider_key.clone();
+    }
+    overlay_model(&mut base, managed);
     overlay_permissions(&mut base.permissions, managed);
     base.skill_overrides.extend(managed.skill_overrides.clone());
     base.skill_listing.overlay(&managed.skill_listing);
@@ -122,7 +128,8 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
 /// 例外：managed 給了金鑰（`model.api_key` 或 `providers.moda.apiKey`，同 `config_key` 的兩個來源）時，
 /// endpoint 只看 managed（未給＝空字串，走既有預設）。
 /// 專案設定檔可由 repo 內容控制，沿用其 endpoint 會把組織金鑰送往任意端點。
-fn overlay_model(base: &mut ModelSettings, settings: &Settings) {
+fn overlay_model(settings_base: &mut Settings, settings: &Settings) {
+    let (base, origins) = (&mut settings_base.model, &mut settings_base.model_origins);
     let managed = &settings.model;
     if managed.from_bare_string || !managed.name.is_empty() {
         base.name = managed.name.clone();
@@ -130,9 +137,11 @@ fn overlay_model(base: &mut ModelSettings, settings: &Settings) {
     }
     if !managed.endpoint.is_empty() || config_key(settings, DEFAULT_PROVIDER).is_some() {
         base.endpoint = managed.endpoint.clone();
+        origins.endpoint = settings.model_origins.endpoint.clone();
     }
     if !managed.api_key.is_empty() {
         base.api_key = managed.api_key.clone();
+        origins.api_key = settings.model_origins.api_key.clone();
     }
 }
 
@@ -263,7 +272,11 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool) -> Result<ParsedSetting
             model.entry(k).or_insert_with(|| Value::String(String::new()));
         }
     }
-    Ok(Settings::from_obj(obj, path))
+    let origin = Origin { layer: "managed".to_string(), path: path.to_path_buf(), project: false };
+    let mut parsed = Settings::from_obj(obj.clone(), path);
+    strip_failed(&mut obj, &parsed.failures);
+    parsed.settings.model_origins.record(&obj, &origin);
+    Ok(parsed)
 }
 
 /// 載入並深合併所有非 managed 層。回傳 (合併層, fail-closed 來源)。
@@ -300,6 +313,7 @@ fn merge_candidates(
     let mut merged = Map::new();
     let mut top: Option<(String, PathBuf)> = None;
     let mut fail_src: Option<String> = None;
+    let mut origins = ModelOrigins::for_current_dir();
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
@@ -341,12 +355,19 @@ fn merge_candidates(
         let mut obj = obj;
         super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
+        origins.record(&obj, &Origin {
+            layer: layer.clone(),
+            path: origins.workspace.join(&path),
+            project: guard.is_project_file(&layer, &path),
+        });
         merge_layer(&mut merged, obj);
+        origins.retain_present(&merged);
         sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
         top = Some((layer, path));
     }
     let layer = top.map(|(layer, path)| {
-        let parsed = Settings::from_obj(merged, &path);
+        let mut parsed = Settings::from_obj(merged, &path);
+        parsed.settings.model_origins = origins;
         (layer, path, parsed.settings, parsed.fallback)
     });
     (layer, fail_src)

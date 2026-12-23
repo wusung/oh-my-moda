@@ -1,7 +1,6 @@
 use crate::args::Args;
 use crate::commands::auto_mode::effective;
 use oh_my_moda_config::settings::{default_auto_mode_settings, AutoModeSettings, Settings};
-use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::Model;
 
 /// `ommd auto-mode critique` 引數。
@@ -39,13 +38,12 @@ pub(crate) async fn run(args: CritiqueArgs, cli_args: &Args) -> anyhow::Result<(
         .model
         .clone()
         .unwrap_or_else(|| settings.model_name());
-    let endpoint = settings.model_endpoint_or_default();
-    let api_key = settings.model_api_key();
+    crate::setup::endpoint_trust::exit_if_blocked(&settings);
 
     // D-048：critique 回覆較長、推理模型的 thinking 也佔預算，預設上限提高為
     // CRITIQUE_MAX_TOKENS（--max-tokens／OMMD_MAX_TOKENS 仍優先）；截斷或空回覆回錯誤（非 0 結束）。
     // D-060 Redo：固定預設，不讀 CLAUDE_CODE_MAX_OUTPUT_TOKENS、不套用模型清單（rc.11 行為）。
-    let model = AnthropicModel::new(endpoint, api_key, model_name.clone())
+    let model = oh_my_moda_agent::model_access::anthropic(&settings, model_name.clone())
         .with_default_max_tokens(CRITIQUE_MAX_TOKENS);
 
     // 建構評估提示詞。

@@ -8,9 +8,7 @@ mod send;
 
 pub(crate) async fn run(subagent_cmd: SubagentCommands, args: Args, _mcp_config: McpConfig) {
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()));
-    let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
-    let api_key = settings.model_api_key();
-    let model = Arc::new(ModaModel::new(endpoint, api_key).with_default_model(settings.resolved_model()));
+    let model = Arc::new(model_access::moda(&settings));
     let mut agent = Agent::new(model, settings.clone());
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;

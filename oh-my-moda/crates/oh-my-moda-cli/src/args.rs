@@ -276,6 +276,11 @@ pub struct Args {
     #[arg(long, global = true)]
     pub(crate) project: Option<String>,
 
+    /// Trust the current folder for this run only, without asking (for scripts and CI; same as
+    /// OMMD_TRUST_WORKSPACE=1). Takes no value and is not saved.
+    #[arg(long, global = true, action = clap::ArgAction::SetTrue)]
+    pub(crate) trust_workspace: bool,
+
     /// Start a remote control server (optionally with a session name; default name: "default")
     #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "default")]
     pub(crate) remote_control: Option<String>,

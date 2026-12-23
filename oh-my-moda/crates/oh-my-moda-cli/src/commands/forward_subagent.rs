@@ -12,6 +12,7 @@ pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<S
     // Set permission mode to DontAsk to avoid prompts for forward-subagent
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
+    endpoint_trust::exit_if_blocked(&settings);
     // SA-039：與 `-p` 主路徑相同走 build_model（Anthropic Messages，D-037），
     // 原 ModaModel 打 /chat/completions，子代理在 Anthropic 端點上無法執行。
     let model = Arc::new(build_model(&settings, args.model.as_deref()));

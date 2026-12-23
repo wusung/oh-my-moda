@@ -14,13 +14,7 @@ const HINT: &str = "Set a model with OMMD_MODEL, settings model.name, or --model
 /// 組出「未設定模型」訊息：列出端點 `/v1/models` 回報的模型（註明不保證每個都可用）（套用 availableModels／deniedModels 過濾），
 /// 或在 `/v1/models` 失敗／逾時時說明無法取得清單與原因。訊息不含憑證。
 pub(crate) async fn unset_model_message(settings: &Settings) -> String {
-    let probe = AnthropicModel::new(
-        settings.model_endpoint_or_default(),
-        settings
-            .model_api_key()
-            .or_else(crate::commands::setup_token::load_setup_token),
-        String::new(),
-    );
+    let probe = model_access::anthropic_or_setup_token(settings, String::new());
     match probe.list_models().await {
         Ok(models) => {
             let visible: Vec<&String> = models.iter().filter(|m| settings.model_allowed(m)).collect();
