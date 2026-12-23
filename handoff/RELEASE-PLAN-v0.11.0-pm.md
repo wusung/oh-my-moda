@@ -364,7 +364,7 @@
   - [x] PR #738（SA-355 判讀腳本，新版核准選單）已合入 main。→ 2026-12-24 01:31 已合入（195bfbdf6）。
   - [ ] D-214 判讀腳本的 PR（分支 pr/ommd-screen-reply-ask，以 #738 為基底）已合入 main，Reply 有合併 commit 與測試結果。
   - [ ] 常駐的 `ommd-agent-report.sh` 在上述合入之後重新載入，並核對行程啟動時間與版本。
-- [ ] D-216 已在 main（#746，fb94b0ab6），lead 以含本項的建置核對實際畫面，結果正確（PM，2026-12-24）。閒置、工作中、等待核准三種狀態，判讀腳本都要判對。腳本本身已於 #729 支援新模式列並重新載入（/home/ubuntu/Workspace/oh-my-moda/handoff/D-216-ommd-screen-coordinator.md 的 Done），但當時沒有實際的新畫面可核對。判定依據：lead 的核對結果與所用 commit。D-214 的判讀腳本（PR #745）合入後，須以合入後的腳本核對。
+- [x] （2026-12-24 05:25 成立：lead 完成核對，rel-pm 已讀輸出檔。詳見檔末同日一則）D-216 已在 main（#746，fb94b0ab6），lead 以含本項的建置核對實際畫面，結果正確（PM，2026-12-24）。閒置、工作中、等待核准三種狀態，判讀腳本都要判對。腳本本身已於 #729 支援新模式列並重新載入（/home/ubuntu/Workspace/oh-my-moda/handoff/D-216-ommd-screen-coordinator.md 的 Done），但當時沒有實際的新畫面可核對。判定依據：lead 的核對結果與所用 commit。D-214 的判讀腳本（PR #745）合入後，須以合入後的腳本核對。
 
 正式版條件，rc.1 之後由 rel-pm 人工核對：
 - [ ] D-198（工作中按 Enter 改為排隊，使用者回報）在 rc 內並驗收通過（PM，2026-12-23）。等 D-195 合入後才派工；切分支後才合入時，以 `<sha>@0.11.0` 納入。沒合入時閘門不會自動擋，須人工確認。
@@ -1208,3 +1208,11 @@ rc.1 changelog 與驗收補充：
 - **不擋版本，盡量趕上：** PR #740（D-226、D-227）→ D-237；D-235、D-236；SA-317（含 D-239，同一張 PR）；SA-017（含 SA-050 第 1 批）；SA-031。合入時照上方各則的核對項更新 changelog 與 usage.md。
 - **v0.10.0：** PR #747（`pr/carry-v0100`，head f900a179b）等審查，合入後由出版流程自動打 tag。
 - [ ] **D-216 的 rc.1 changelog：** 列為畫面行為變更：只有工作中才顯示 `esc to interrupt`，有執行中的 agent 時才顯示數量；互動模式的模型 API 錯誤改為 `API Error: <狀態碼> <訊息>`，不再印出整段 JSON，`-p` 的輸出不變。提醒以 `esc to interrupt` 判斷閒置的腳本必須修改。驗收 AC-315-14、15。usage.md 已隨 PR 更新，已核對。
+
+**更新（rel-pm，2026-12-24 05:25）：D-216 畫面核對成立，切分支還缺兩項；維持暫停，不補標記。**
+
+- **lead 的核對：** 以 D-216 分支 474605203 的 debug 執行檔、實際 tmux 畫面測試，涵蓋 100 欄與 40 欄。manual 測閒置、工作中、等待核准、核准後工作中、錯誤後閒置；bypassPermissions、plan、acceptEdits 測閒置、工作中、錯誤後閒置。
+- **rel-pm 複查輸出檔：** main 版與 PR #745 版的 `ommd_screen.py` 各 28 次判讀，全部正確。測試用的 #745 腳本與該分支 e468a7ea8 內容相同；474605203 已在 main。輸出在 `/home/ubuntu/Workspace/ommd-sandbox/lead-d216/`。
+- **切分支還缺：** hook 設定遷移（兩檔 0／4，等使用者核可）；D-214 判讀腳本（PR #745 審查 PASS，尚未合入；合入後重新載入常駐腳本）。
+- [ ] **#745 合入時：** 比對 main 的 `ommd_screen.py` 與 e468a7ea8。相同就不必重測 D-216；不同才請 lead 以合入後的版本重跑。
+- [ ] **rc.1 部署後補測：** dontAsk、auto 模式與 release 執行檔，這次沒有測。不擋切分支。
