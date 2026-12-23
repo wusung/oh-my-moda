@@ -2,12 +2,13 @@
 #![cfg(unix)]
 
 mod d151_support;
+#[path = "common/pty.rs"]
+mod pty;
 
 use d151_support::{http, stdio, Model, Sandbox};
 use serde_json::json;
 use std::fs::File;
 use std::io::{Read, Write};
-use std::os::fd::FromRawFd;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -32,14 +33,7 @@ impl Tui {
         cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", model.port))
             .env("OMMD_AUTH_TOKEN", "test-model-token")
             .env("OMMD_TRUST_WORKSPACE", "1"); // D-114：測試目錄都未受信任
-        let (mut master, mut slave) = (0, 0);
-        let size = libc::winsize { ws_row: 50, ws_col: COLS, ws_xpixel: 0, ws_ypixel: 0 };
-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
-        let (master, slave) = unsafe {
-            assert_eq!(libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &size), 0);
-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-            (File::from_raw_fd(master), File::from_raw_fd(slave))
-        };
+        let (master, slave) = pty::open(Some((COLS, 50)));
         let io = || Stdio::from(slave.try_clone().unwrap());
         cmd.stdin(io()).stdout(io()).stderr(io());
         // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。

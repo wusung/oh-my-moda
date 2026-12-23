@@ -8,3 +8,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-226` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #740 review agent FAIL（head 46e9d6cc264241997073d1bc8dad36710ba28994）
+**來源：** 任務分支 `D-226-swe-20262345` 的 PR #740 review agent FAIL（head 46e9d6cc264241997073d1bc8dad36710ba28994），PR https://github.com/wusung/oh-my-moda/pull/740
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-226｜實作缺陷｜`tool/sandbox/policy.rs:155-156` 的 `protected()` 以現況連結判斷 `.git`、`.claude/skills` 等是否存在，沒有用登記目標。另一個沙箱命令正在移除連結時，後來的命令會漏掉這些位置的保護與登記，因此能改寫 git hooks／config 或技能檔並在結束後留存（違反 FR-073-22、FR-073-23「並行」）。情境與修正方向見下文。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-226` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
