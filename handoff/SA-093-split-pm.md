@@ -57,3 +57,10 @@
 - **SA-336：** 條文已齊，只等 SA-093 合入。FR-073-09 鎖定時忽略專案層網域 allow 規則的部分歸本項。
 - **SA-337：** 等 SA-093、SA-336、SA-317、D-114。auto-allow 不得早於網路隔離；`/sandbox exclude` 的鎖定需要 SA-317；專案層的 auto-allow 需要 D-114 的信任判定。
 - **請 sa 補一點（SA-337 派工前）：** FR-073-13 加上「未信任的資料夾，專案層的 `autoAllowBashIfSandboxed: true` 不生效，並維持詢問」與對應 AC；FR-073-12 寫入的 `.claude/settings.local.json` 也算專案層。CC 的實際行為若不同，附依據回報。
+
+**PM 追加二（2026-12-23）：採用 REQ-073 的 fea8ed1af、f41e02022，並登錄 SA-340。**
+- **SA-338：** 條文已齊，只等 SA-336。三項 ommd 自訂都核准。
+- **SA-339：** 等 SA-093、SA-317、SA-336～338，以及 macOS 測試環境。條文沒有實測，有環境後先由 sa 核對。
+- **SA-340（High，新）：** sandbox 預設隱藏常見憑證位置，等 SA-093 與 sa 補條文。它也是 SA-337 的前置。
+- **順序：** SA-093 → SA-336、SA-340（可並行）→ SA-337、SA-338。
+- **請 sa 補 SA-340 的條文與 AC：** 清單照 CC，並加上 `~/.ommd/.credentials.json`、`~/.moda/auth.json`、MCP 的 `mcp-credentials.json` 與 `~/.claude` 的登入憑證；含 `credentials.preset`、`filesystem.allowRead` 與專案層限制。優先於 FR-073-13 的補充。
