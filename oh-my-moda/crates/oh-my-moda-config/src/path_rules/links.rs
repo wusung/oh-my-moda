@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use super::matcher::PathPattern;
+use super::matcher::{is_under, PathPattern};
 use super::{AccessKind, Roots};
 use crate::permission::resolve::resolve_path;
 use crate::permission_rules::RuleList;
@@ -31,6 +31,8 @@ pub(super) struct Places {
     /// 路徑可以解析。否則 allow 不得生效。
     pub resolved: bool,
     pub roots: Vec<Roots>,
+    /// 各規則的固定部分常在同一個目錄下；同一次判定只解析一次（NFR-298-03）。
+    dirs: DirCache,
 }
 
 impl Places {
@@ -39,34 +41,38 @@ impl Places {
         let resolved = actual.is_some();
         let mut paths = vec![path.to_path_buf()];
         paths.extend(actual.filter(|p| p != path));
-        Self { paths, resolved, roots: roots.views() }
+        Self { paths, resolved, roots: roots.views(), dirs: DirCache::default() }
     }
 
     /// deny、ask：任一位置符合規則，或符合規則經過連結後的實際位置。
     pub(super) fn any_hit(&self, pattern: &PathPattern, list: RuleList, kind: AccessKind) -> bool {
         let hit = |pattern: &PathPattern| self.paths.iter().any(|p| matches(pattern, p, &self.roots, list, kind));
-        hit(pattern) || through_links(pattern, &self.roots).iter().any(hit)
+        // 實際位置之外的路徑不可能符合，不必產生規則
+        let near = |actual: &Path| self.paths.iter().any(|p| is_under(p, actual));
+        hit(pattern) || through_links(pattern, &self.roots, &self.dirs, near).iter().any(hit)
     }
 }
 
-/// 以任一種起點比對。
+/// 以任一種起點比對。`//` 規則與起點無關，只比對一次。
 pub(super) fn matches(pattern: &PathPattern, path: &Path, roots: &[Roots], list: RuleList, kind: AccessKind) -> bool {
+    let roots = if pattern.ignores_roots() { &roots[..roots.len().min(1)] } else { roots };
     roots.iter().any(|r| pattern.matches(path, r, list, kind))
 }
 
 /// 規則開頭的固定部分經過連結時，改以實際位置為起點的規則（CC C32）。相對規則沒有。
 /// 固定部分無法解析時不產生，由原規則照常比對。
-pub(super) fn through_links(pattern: &PathPattern, roots: &[Roots]) -> Vec<PathPattern> {
+/// `wanted` 判斷某個實際位置的規則是否需要。
+pub(super) fn through_links(pattern: &PathPattern, roots: &[Roots], dirs: &DirCache, wanted: impl Fn(&Path) -> bool) -> Vec<PathPattern> {
     let mut found = Vec::new();
     for fixed in pattern.fixed_dirs(roots) {
-        if let Some(actual) = real(&fixed).filter(|p| *p != fixed) {
+        if let Some(actual) = dirs.real(&fixed).filter(|p| *p != fixed && wanted(p)) {
             found.push(pattern.moved_to(&actual));
         }
     }
     found
 }
 
-/// 單次搜尋內逐檔解析；同一目錄只解析一次。
+/// 單次判定或單次搜尋內的解析；同一目錄只解析一次。不得跨判定保留，連結可能改變。
 #[derive(Debug, Default)]
 pub(super) struct DirCache(Mutex<HashMap<PathBuf, Option<PathBuf>>>);
 

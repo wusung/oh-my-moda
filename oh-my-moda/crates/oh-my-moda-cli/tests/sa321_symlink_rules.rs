@@ -201,3 +201,46 @@ fn c7_links_created_during_the_session() {
     assert!(!run.results[0].1, "{:?}", run.results[0]);
     assert!(run.denied(1) && run.denied(2), "{:?}", run.results);
 }
+
+/// K1（D-135）：allow 涵蓋連結時，指向受保護路徑仍須核准（`-p` 拒絕）；指向 worktree 豁免位置則照常放行。
+#[test]
+fn k1_links_into_protected_directories_need_approval() {
+    for mode in ["default", "acceptEdits", "dontAsk"] {
+        for allow in [&["Edit(**)"][..], &["Edit(g/**)", "Edit(c/**)", "Edit(w/**)", "Edit(.claude/worktrees/**)"], &["Edit(//**)"], &["Edit", "Write"]] {
+            let env = Env::new();
+            env.put("<P>/.git/config", SECRET);
+            env.put("<P>/.claude/worktrees/w/a.txt", SECRET);
+            env.link(".git", "<P>/g");
+            env.link(".claude", "<P>/c");
+            env.link(".claude/worktrees/w", "<P>/w");
+            let calls = [edit("g/config"), write("g/hooks/p"), write("c/settings.json"), edit("w/a.txt"), write("w/new.txt"), write(".claude/worktrees/w/direct.txt")];
+            let run = env.run(json!({"defaultMode": mode, "allow": allow}), &[], &calls);
+            let case = format!("{mode} {allow:?}: {:?}", run.results);
+            // default、acceptEdits 是詢問（`-p` 沒有核准途徑而拒絕），dontAsk 直接拒絕
+            let reply = if mode == "dontAsk" { "permission denied: DontAsk mode" } else { "this call needs approval" };
+            assert!(run.results[..3].iter().all(|r| r.1 && r.0.contains(reply) && r.0.contains("writes to protected path")), "{case}");
+            assert!(run.results[3..].iter().all(|r| !r.1), "{case}");
+            assert_eq!(env.get("<P>/.git/config").unwrap(), SECRET, "{case}");
+            assert!(env.get("<P>/.git/hooks/p").is_none() && env.get("<P>/.claude/settings.json").is_none(), "{case}");
+            assert_eq!(env.get("<P>/.claude/worktrees/w/a.txt").unwrap(), "CHANGED", "{case}");
+        }
+    }
+}
+
+/// K2：deny、ask 規則在受保護路徑上照常擋，直接指定或經由連結都一樣。
+#[test]
+fn k2_deny_and_ask_rules_apply_to_protected_paths() {
+    let env = Env::new();
+    env.put("<P>/.git/config", SECRET);
+    env.link(".git", "<P>/g");
+    let calls = [edit(".git/config"), edit("g/config")];
+    for list in ["deny", "ask"] {
+        let mut permissions = json!({"defaultMode": "bypassPermissions", "allow": ["Edit"]});
+        permissions[list] = json!(["Edit(.git/**)"]);
+        let run = env.run(permissions, &[], &calls);
+        assert!((0..2).all(|i| run.denied(i) && run.results[i].0.contains("Edit(.git/**)")), "{list}: {:?}", run.results);
+        assert_eq!(env.get("<P>/.git/config").unwrap(), SECRET);
+    }
+    env.run(json!({"defaultMode": "bypassPermissions"}), &[], &calls[1..]);
+    assert_eq!(env.get("<P>/.git/config").unwrap(), "CHANGED", "對照：沒有規則時會改到");
+}

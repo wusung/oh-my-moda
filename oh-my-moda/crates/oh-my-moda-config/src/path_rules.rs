@@ -68,12 +68,12 @@ pub fn evaluate_without_path(permissions: &PermissionsSettings, tool: &str, arg:
 
 /// deny、ask 規則是否生效：任一位置符合即可。
 fn restricts(rule: &str, list: RuleList, tool: &str, access: &FileAccess, places: &Places) -> bool {
-    match parse::parse(rule, list) {
-        Form::Bare(name) => bare_applies(&name, list, tool, access.kind),
+    match &*parse::parsed(rule, list) {
+        Form::Bare(name) => bare_applies(name, list, tool, access.kind),
         Form::Path { subject, pattern, text } => {
-            subject_applies(subject, list, tool, access.kind)
-                && (pattern.is_some_and(|p| places.any_hit(&p, list, access.kind))
-                    || text.is_some_and(|t| legacy::text_matches(&t, access)))
+            subject_applies(*subject, list, tool, access.kind)
+                && (pattern.as_ref().is_some_and(|p| places.any_hit(p, list, access.kind))
+                    || text.as_ref().is_some_and(|t| legacy::text_matches(t, access)))
         }
         Form::OwnText => legacy::rule_matches_as_before(rule, tool, access),
         Form::Inert => false,
@@ -92,11 +92,11 @@ fn allowing_rule(rules: &[String], tool: &str, access: &FileAccess, places: &Pla
 
 /// allow 規則是否涵蓋 `path`（`places` 中的一個位置）。
 fn covers(rule: &str, tool: &str, access: &FileAccess, path: &Path, places: &Places) -> bool {
-    let applies = match parse::parse(rule, RuleList::Allow) {
-        Form::Bare(name) => return bare_applies(&name, RuleList::Allow, tool, access.kind) && !leads_to_protected(access, path),
+    let applies = match &*parse::parsed(rule, RuleList::Allow) {
+        Form::Bare(name) => return bare_applies(name, RuleList::Allow, tool, access.kind) && !leads_to_protected(access, path),
         Form::Path { subject, pattern: Some(pattern), .. } => {
-            subject_applies(subject, RuleList::Allow, tool, access.kind)
-                && links::matches(&pattern, path, &places.roots, RuleList::Allow, access.kind)
+            subject_applies(*subject, RuleList::Allow, tool, access.kind)
+                && links::matches(pattern, path, &places.roots, RuleList::Allow, access.kind)
         }
         _ => false,
     };
@@ -164,11 +164,12 @@ impl HiddenPaths {
             return Self::default(); // 沒有規則時不解析任何路徑
         }
         let views = roots.views();
+        let dirs = links::DirCache::default();
         for (patterns, _) in &mut rules {
-            let moved: Vec<_> = patterns.iter().flat_map(|p| links::through_links(p, &views)).collect();
+            let moved: Vec<_> = patterns.iter().flat_map(|p| links::through_links(p, &views, &dirs, |_| true)).collect();
             patterns.extend(moved);
         }
-        Self { rules, start: roots.start.clone(), roots: views, dirs: links::DirCache::default() }
+        Self { rules, start: roots.start.clone(), roots: views, dirs }
     }
 
     /// `path`（絕對路徑）不得出現在結果中。呼叫端必須在開啟檔案之前檢查。

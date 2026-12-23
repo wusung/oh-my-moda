@@ -1,5 +1,6 @@
 //! gitignore 語法的路徑比對（FR-298-02）。不分大小寫（CC C12）。
 
+use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf};
 
 use super::{AccessKind, Roots};
@@ -70,6 +71,11 @@ impl PathPattern {
         })
     }
 
+    /// 比對結果與起點無關（`//` 規則）。
+    pub(super) fn ignores_roots(&self) -> bool {
+        self.anchor == Anchor::Filesystem
+    }
+
     /// 開頭不含萬用字元的部分，接在各起點之後的絕對路徑。相對規則回空清單（CC C32）。
     pub(super) fn fixed_dirs(&self, roots: &[Roots]) -> Vec<PathBuf> {
         let fixed: PathBuf = self.segments.iter().map_while(literal).collect();
@@ -83,7 +89,7 @@ impl PathPattern {
 
     /// 把 `fixed_dirs` 的部分換成 `actual`（絕對路徑），其餘不變。
     pub(super) fn moved_to(&self, actual: &Path) -> Self {
-        let name = |n: String| Segment::Name(n.chars().map(Token::Char).collect());
+        let name = |n: Cow<str>| Segment::Name(n.chars().map(Token::Char).collect());
         let rest = self.segments.iter().skip_while(|s| literal(s).is_some()).cloned();
         let segments = names(actual).into_iter().map(name).chain(rest).collect();
         Self { anchor: Anchor::Filesystem, segments, any_depth: false, single_dir: false, dir_only: self.dir_only }
@@ -113,7 +119,7 @@ impl PathPattern {
     }
 
     /// 逐段推進：`at[j]` 表示目前的段落可停在第 j 層。
-    fn matches_names(&self, names: &[String], floating: bool, include_dir: bool) -> bool {
+    fn matches_names(&self, names: &[Cow<str>], floating: bool, include_dir: bool) -> bool {
         let n = names.len();
         let mut at = vec![floating; n + 1];
         at[0] = true;
@@ -149,12 +155,28 @@ fn literal(segment: &Segment) -> Option<String> {
 }
 
 /// 絕對路徑的各層名稱。
-fn names(path: &Path) -> Vec<String> {
+fn names(path: &Path) -> Vec<Cow<'_, str>> {
     let normal = path.components().filter_map(|c| match c {
-        Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
+        Component::Normal(s) => Some(s.to_string_lossy()),
         _ => None,
     });
     normal.collect()
+}
+
+/// `path` 是 `dir` 或在其下；大小寫的處理與規則中的固定名稱相同。
+pub(super) fn is_under(path: &Path, dir: &Path) -> bool {
+    let same = |a: &str, b: &str| {
+        let (mut a, mut b) = (a.chars(), b.chars());
+        loop {
+            match (a.next(), b.next()) {
+                (None, None) => return true,
+                (Some(a), Some(b)) if same_char(a, b) => {}
+                _ => return false,
+            }
+        }
+    };
+    let (path, dir) = (names(path), names(dir));
+    path.len() >= dir.len() && dir.iter().zip(&path).all(|(a, b)| same(a, b))
 }
 
 fn fold(s: &str) -> String {
@@ -206,7 +228,10 @@ fn tokens(name: &str) -> Option<Vec<Token>> {
 }
 
 fn same_char(a: char, b: char) -> bool {
-    a == b || a.to_lowercase().eq(b.to_lowercase())
+    if a.is_ascii() && b.is_ascii() {
+        return a.eq_ignore_ascii_case(&b);
+    }
+    a.to_lowercase().eq(b.to_lowercase())
 }
 
 fn token_matches(token: &Token, c: char) -> bool {
@@ -223,7 +248,17 @@ fn token_matches(token: &Token, c: char) -> bool {
 
 /// 單一名稱的萬用字元比對。
 fn name_matches(tokens: &[Token], name: &str) -> bool {
-    let name: Vec<char> = name.chars().collect();
+    // `*` 之前逐字對應，不需要配置
+    let fixed = tokens.iter().position(|t| *t == Token::Star).unwrap_or(tokens.len());
+    let mut chars = name.chars();
+    if !tokens[..fixed].iter().all(|t| chars.next().is_some_and(|c| token_matches(t, c))) {
+        return false;
+    }
+    let tokens = &tokens[fixed..];
+    if tokens.is_empty() {
+        return chars.next().is_none();
+    }
+    let name: Vec<char> = chars.collect();
     let (mut t, mut i) = (0, 0);
     let mut star: Option<(usize, usize)> = None;
     while i < name.len() {
