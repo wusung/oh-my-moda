@@ -24,6 +24,10 @@ pub(in crate::permission) trait Visitor {
     fn opaque(&mut self, cmd: &Simple);
     /// 內嵌腳本 `script` 無法解析或內容太多，沒有全部走訪；`removes` 表示看得出可能執行 `rm`。
     fn unread(&mut self, _script: &str, _removes: bool) {}
+    /// 結果已經確定，不必再走訪其他腳本。
+    fn finished(&self) -> bool {
+        false
+    }
 }
 
 /// 命令執行時的目錄：`logical` 是 shell 記錄的路徑，`real` 是實際位置。

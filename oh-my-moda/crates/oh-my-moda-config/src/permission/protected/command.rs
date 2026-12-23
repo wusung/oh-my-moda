@@ -83,6 +83,10 @@ impl Visitor for Walker<'_> {
             self.critical.get_or_insert_with(|| Hit::CriticalRemoval(PathBuf::from(script.trim())));
         }
     }
+
+    fn finished(&self) -> bool {
+        self.critical.is_some() // 優先於其他結果
+    }
 }
 
 /// 命令可能的實際執行目錄。
@@ -100,6 +104,9 @@ impl Walker<'_> {
     }
 
     fn remove(&mut self, word: &ShellWord, state: &State, chdir: Option<&ShellWord>, recursive: bool) {
+        if self.finished() {
+            return;
+        }
         let pwd: Vec<_> = state.dirs.iter().map(|d| d.as_ref().map(|d| d.logical.as_path())).collect();
         let words = state.vars.values(word, self.checker.home, &pwd);
         if state.vars.has_known_value(word) {

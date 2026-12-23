@@ -48,7 +48,7 @@ struct Text {
 /// 走訪 `cmd` 中的每一個內嵌腳本；`state` 是執行前的狀態，不會改變。
 pub(super) fn run(visitor: &mut dyn Visitor, cmd: &Simple, state: &State) {
     let possible = |w: &ShellWord| is_shell(&base_name(&w.text())) || w.0.iter().any(|c| c.c == UNKNOWN || c.c == '{');
-    if !cmd.words.iter().any(possible) {
+    if visitor.finished() || !cmd.words.iter().any(possible) {
         return;
     }
     let mut found = Vec::new();

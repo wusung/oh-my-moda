@@ -44,7 +44,7 @@ pub enum Hit {
 /// 工具呼叫是否寫入受保護路徑、刪除關鍵路徑，或刪除無法判斷的目標；都不是時回 `None`。
 /// 命中多項時依序取關鍵路徑、受保護路徑、無法判斷。
 pub fn check(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, session: &Session) -> Option<Hit> {
-    let checker = check::Checker { cwd, home, session };
+    let checker = check::Checker::new(cwd, home, session);
     let text = |keys: &[&str]| keys.iter().find_map(|k| args.get(*k).and_then(Value::as_str));
     match tool_name.to_ascii_lowercase().as_str() {
         "write" | "edit" => checker.edit(text(&["path", "file_path"])?),
