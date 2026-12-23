@@ -2902,15 +2902,19 @@ ommd -p --fallback-model fail-a,fail-b "hi"   # 本次沒有 fallback，不會�
 
 ### 子程序不繼承憑證環境變數；session 目錄權限 700（SEC-ommd-env）
 
-ommd 主程序仍可從環境變數讀取 API 金鑰，但 Bash 工具執行的命令與 hook 子程序不會繼承以下變數，避免模型或任務程式碼讀到憑證：
+> **安全提醒：移除環境變數不代表命令無法取得金鑰。** Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內執行，並使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）。
+
+ommd 主程序仍可從環境變數讀取 API 金鑰。啟動 Bash 工具的命令與 hook 時，會從子程序的環境移除以下變數：
 
 `OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS`
 
 ```bash
-ommd -p "執行 env | grep OMMD_AUTH_TOKEN"   # Bash 工具看不到該變數
+ommd -p "執行 env | grep OMMD_AUTH_TOKEN"   # 子程序的環境中沒有這個變數
 ```
 
 Hook 腳本若需要呼叫模型端點，請自行從憑證檔或其他來源取得金鑰，不要依賴繼承的環境變數。
+
+已知限制：stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰，請只設定你信任的伺服器與命令。`MODA_API_KEY` 不在移除範圍，請改用 `OMMD_API_KEY`。預計 v0.11.0 修正（D-116）。
 
 session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目錄，在 Unix 上權限設為 `700`（僅擁有者可存取）；目錄已存在時也會改成 `700`。
 
