@@ -36,3 +36,27 @@
 - README 中英文模型來源表已依建議更新。
 
 **Done：** 2026-12-24 三項範圍完成：對照表見 SA-368 交接單，缺口登錄為 SA-369～374，README 已更新。
+
+### PM 裁決：REQ-325 型錄、REQ-326 Anthropic 協定（2026-12-24）
+兩份都採用（0a8aeba0d），REQ-323 的配合修改一併採用。
+**REQ-325**
+- **OQ-1：採用** 18 項名單。xAI 使用 `api.grok.com`：PM 核對官方文件，`docs.x.ai` 已轉址到 `docs.grok.com`，範例都用此主機。
+- **OQ-2：列出，但預設收合。** 選單最後放一列「其他供應商（未經 ommd 查證）」，選取後才展開；輸入文字篩選時可直接找到，並照樣標示。請修改 FR-325-08 與 AC-06。
+- **OQ-3、OQ-5：採用。**
+- **OQ-4：採用 FR-325-20，另立 D-242 處理現行問題。**
+- **FR-325-15（金鑰綁定主機）：採用。** 比主機名稱、協定與連接埠；只改路徑不必重新登入。
+
+**REQ-326**
+- **OQ-1、OQ-2：採用。**
+- **OQ-3：** 另立 SA-375，以已部署的 ommd 查證。
+
+**D-242 條文（REQ-184，請優先寫）：** `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 只在端點也來自 `ANTHROPIC_BASE_URL`，或主機為 `api.anthropic.com` 時使用；其他情況忽略、提示一次且不含值，後面的來源（`MODA_API_KEY`）照常使用。須涵蓋 `settings.rs`、`env.rs`、`anthropic.rs` 三處讀取，以及 `~/.claude/settings.json` 的 `env`。
+
+### PM 裁決：D-242 條文與 OQ-7（2026-12-24）
+採用 fba1ab6f4。
+**OQ-7：同意併入 D-242，但改為報錯，不改用預設端點。**
+- 金鑰來自 moda 專用來源（`MODA_API_KEY`、`providers.moda.apiKey`、憑證庫的 moda 憑證、`setup-token`），而實際採用的端點來自 `ANTHROPIC_BASE_URL` 時：結束碼 1，送出 0 個請求。
+- 訊息說明兩者來源不同，並提示以 `OMMD_BASE_URL` 或設定檔的 `model.endpoint` 明確指定端點；不含金鑰。
+- 理由：內建預設是 `http://127.0.0.1:4000`，自動改送等於把金鑰與對話送往使用者沒有指定的位置。把 `ANTHROPIC_BASE_URL` 設成 moda 的使用者會看到明確的改法。
+- 兩個端點值相同（`OMMD_BASE_URL` 已設）時，以 `OMMD_BASE_URL` 為來源，不報錯。
+- 行為變更，寫入 changelog 與 `docs/usage.md`。
