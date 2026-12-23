@@ -25,7 +25,6 @@
 - D-164: 會話暫存目錄的免詢問範圍縮小：只有 read、write、edit 存取該目錄內的檔案時免詢問，並以解析連結後的實際位置判斷；Bash 命令一律照一般權限流程處理（v0.9.0-rc.9 驗收通過）
 - D-165: `ommd purge` 只移除專案條目，保留 `~/.claude.json` 的其他設定，也不再刪除專案目錄內的檔案；`~/.claude.json` 格式錯誤時不刪除任何資料並回報錯誤。完成後顯示備份位置，備份不會互相覆蓋（v0.9.0-rc.9 驗收通過）
 - SA-060: 新增 `ommd ultrareview [PR 編號或基礎分支]`：由多個審查代理在本機以你設定的模型並行審查程式碼，列出問題與修正建議。預設審查目前分支與預設分支的差異，不含未提交的變更；`--json` 輸出 JSON，`--post` 把結果留言到 PR。在腳本或 CI 中使用時須加 `--trust-workspace`（v0.9.0-rc.9 驗收通過；真實模型的審查品質與 GitLab 未實測）
-- SA-118: Interrupt hook event，中斷時觸發 hook（待重驗）
 - D-137: 專案內的設定檔不能再自行核准 `.mcp.json` 的 MCP 伺服器，只能拒絕。互動模式的核准改記在 `~/.ommd.json`，只對該目錄有效。**行為變更**：先前記在 `.claude/settings.local.json` 的核准不再採用，會重新詢問一次；`-p` 與 CI 須先在互動模式核准，或在使用者設定中核准（v0.9.0-rc.8 驗收通過）
 - SA-064: 終端機登入可用 Ctrl-C 取消，不會留下憑證，已有的憑證也不變；5 分鐘沒有輸入會自動取消（v0.9.0-rc.8 驗收通過）
 - D-020: 互動模式輸入非法 UTF-8 時，會話不再結束（v0.8.0-rc.18 驗收通過）
@@ -175,6 +174,9 @@
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
+- **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。預計 v0.11.0 修正（D-188）
+- 以 `ommd stop <id>` 停止 `--bg` 背景工作時，`Interrupt` hook 收到的來源是 `system`（原因 `shutdown`），不是 `session`，請不要用來源判斷是否為系統關機；工作仍會正常中斷。預計 v0.11.0 修正（D-188）
+- **互動模式執行中預先打好的字，結束後無法取消**：按 Ctrl+U 刪不掉，按 Ctrl+C 可能直接送給模型。執行中請先不要輸入，尤其不要輸入密鑰；尚無修正版（D-189）
 - `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；預計 v0.11.0 修正（CC-ALLTOOLS）
 - `ommd auto-mode defaults --label <文字>` 會列出所有包含該文字的規則，不是只列以它開頭的規則，結果可能比 Claude Code 多；尚無修正版（D-099）
 - `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
@@ -182,6 +184,7 @@
 ### 未通過驗收，待重做
 - CC-ALLTOOLS: Claude Code 全部內建工具對齊：`--tools` 的空值與未知名稱處理不同（見已知限制），其餘範圍尚未驗證
 - REBRAND-oh-my-jet-1: 產品顯示名稱改為 oh my jet：`--version` 與 `--help` 尚未改（見已知限制）
+- SA-118: `Interrupt` hook，執行中斷時觸發：部分可用。按 Esc 或 Ctrl+C、由其他會話停止互動會話、逾時或系統關閉時都會觸發一次，hook 失敗不影響中斷；未通過的是停止背景工作時的來源標示，輸入格式也與 Claude Code 不同（見已知限制）
 - D-044: settings 的 `autoMode` 規則改用字串陣列（auto mode 分類器執行時尚未套用這些規則）
 - SA-039: forward subagent text（thinking 區塊未轉送，待 D-089 修正後重驗）
 - SA-049: replay user messages
