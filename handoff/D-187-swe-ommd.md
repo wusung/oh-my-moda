@@ -160,4 +160,23 @@ v0.11.0 起，Linux 上的 ommd 程序會隱藏自己的環境與記憶體（D-1
 
 ## Reply
 
-REPLY-PENDING
+commit f79269e1393710df66bd59151b76ed0a267e6ef0
+
+git show --stat HEAD 原始輸出：
+commit f79269e1393710df66bd59151b76ed0a267e6ef0
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 18:14:19 2026 +0800
+
+    D-187: Linux 上隱藏 ommd 程序的環境與記憶體（試跑）
+
+ .../src/commands/background/identity.rs            | 15 ++++++-
+ .../src/commands/background/identity/tests.rs      |  9 +++++
+ oh-my-moda/crates/oh-my-moda-cli/src/main.rs       |  2 +-
+ oh-my-moda/crates/oh-my-moda-cli/tests/d187_proc_environ.rs      | 47 ++++++++++++++++++++++
+ oh-my-moda/crates/oh-my-moda-config/src/env.rs     |  1 +
+ .../oh-my-moda-config/src/env/process_guard.rs     | 15 +++++++
+ 6 files changed, 87 insertions(+), 2 deletions(-)
+
+未完成事項：
+- 步驟 7 `docs/usage.md` 的兩處編輯未執行：目標行「預計 v0.11.0 修正（D-187）。」與「Bash 工具與 hook 的子程序環境移除憑證變數」一節，在本分支的 `usage.md` 中皆不存在（grep 無相符），故沒有做。
+- 手冊規定不跑 cargo、不執行 ommd，故未進行編譯與端到端驗證（試跑成果不進系統，不 push、不通知 lead／platform）。
