@@ -42,7 +42,7 @@ fn add_then_list_shows_server() {
             )
             .await
             .expect("mcp add 應成功註冊 stdio 伺服器");
-            let servers = super::config::list_all(cwd).expect("讀取設定檔");
+            let servers = super::config::list_all(cwd).expect("讀取設定檔").servers;
             assert!(
                 servers.iter().any(|(_, name, _)| name == "test-stdio"),
                 "mcp list 應顯示 test-stdio：{servers:?}"
@@ -95,7 +95,7 @@ fn unapproved_server_shows_pending_approval() {
             r#"{"mcpServers":{"pending-test":{"command":"http://example.invalid/mcp"}}}"#,
         )
         .expect("寫入 .mcp.json");
-        let servers = super::config::list_all(cwd).expect("讀取設定檔");
+        let servers = super::config::list_all(cwd).expect("讀取設定檔").servers;
         let entry = servers
             .iter()
             .find(|(_, name, _)| name == "pending-test")
