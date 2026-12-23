@@ -356,8 +356,13 @@ class Facts:
         if mode == "live" or (mode == "cache-refresh" and not fresh):
             prs = L.run_json(["gh", "pr", "list", "--state", "open", "--limit", "100", "--json",
                               "number,title,headRefName,headRefOid,author,isCrossRepository,baseRefName,updatedAt,statusCheckRollup"], timeout=60, cwd=str(self.root))
-            if isinstance(prs, list):
-                data = {"login": L.gh_login(), "prs": prs}
+            login = L.gh_login() if isinstance(prs, list) else ""
+            if isinstance(prs, list) and not login:
+                # AUDIT-empty-login：帳號查不到 → own_pr 全 False、task PR 全空，會把開著的 PR 誤判已關閉；不寫快取
+                self.notes.append("gh 帳號（gh api user）查不到：本輪不稽核 PR")
+                data = None
+            elif isinstance(prs, list):
+                data = {"login": login, "prs": prs}
                 if mode == "cache-refresh":
                     try:
                         cache.parent.mkdir(parents=True, exist_ok=True)
@@ -368,7 +373,7 @@ class Facts:
                         pass
             elif data is not None:
                 self.notes.append("gh pr list 失敗：沿用上一輪快取")
-        if not isinstance(data, dict) or not isinstance(data.get("prs"), list):
+        if not isinstance(data, dict) or not isinstance(data.get("prs"), list) or not data.get("login"):
             self.prs, self.login = None, ""
             self.notes.append("沒有 gh PR 資料：本輪不稽核 PR")
         else:
