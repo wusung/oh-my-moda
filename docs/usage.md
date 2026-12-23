@@ -1660,7 +1660,10 @@ v0.11.0 起（尚未出版）：
 
 ### worktree 存取隔離工具（對應 SA-213）
 
-`EnterWorktree` 建立或進入 git worktree，`ExitWorktree` 離開並回到原目錄。在 worktree 中工作時，ommd 會拒絕以 Write、Edit 寫入同一 repo 的其他 linked worktree；Bash 命令不一定會被擋。Write、Edit 與 Bash 都可以寫入主工作樹，不會被擋（D-250，尚無修正版）。這項隔離用來避免誤寫，不是安全邊界。
+`EnterWorktree` 建立或進入 git worktree，`ExitWorktree` 離開並回到原目錄。在 worktree 中工作時，ommd 會拒絕以 Write、Edit 寫入同一 repo 的其他 linked worktree。這項隔離用來避免誤寫，不是安全邊界。
+
+- **已知限制（D-250，尚無修正版）：** 以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋。Bash 命令寫入其他 linked worktree，也不一定會被擋。
+- Bash 命令可以寫入主工作樹，與 Claude Code 相同。核准命令前，請自行確認目標路徑。
 
 v0.11.0 起（尚未出版），進出狀態存在 `~/.local/state/ommd/worktrees/`，每個會話一份，使用前都會驗證（D-235）：
 
@@ -2624,7 +2627,10 @@ worktree 隔離的範圍已收斂，對標 Claude Code：
 | `/tmp` 或 repo 外的路徑 | 允許 |
 | 同一 repo 的其他 linked worktree（例如 wtB） | 拒絕，訊息開頭為 `worktree isolation blocks access` |
 
-- **主工作樹不受保護（D-250，尚無修正版）：** Write、Edit 與 Bash 都可以寫入主工作樹，不會被擋。核准寫入前，請確認目標路徑位於目前的 worktree。
+- 寫入主工作樹：
+  - Bash 命令可以寫入，與 Claude Code 相同。核准命令前，請自行確認目標路徑。
+  - 直接在 worktree 目錄啟動 ommd 時，Write、Edit 也可以寫入。
+  - **已知限制（D-250，尚無修正版）：** 以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 應該被擋，目前仍可寫入。
 - Write、Edit 的目標路徑先解析成實體路徑再判斷，`wtA/../wtB/x`、相對路徑 `../wtB/...`、wtA 內指向 wtB 的符號連結都會被擋；尚不存在的檔案以最深的既存上層目錄判斷。讀取不受影響。
 - `--permission-prompts auto` 的說明已改為「Path isolation only blocks writes into other linked worktrees of the same repository」。
 - v0.11.0 起（尚未出版），寫入目標是連結或途中有連結時，以最終指向的位置判斷，該位置尚不存在也一樣；連結循環或沒有權限而無法解析時拒絕寫入（D-235）。
