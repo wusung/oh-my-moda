@@ -1,11 +1,13 @@
-use super::config::{list_all, OLD_FILE_LABEL};
+use super::broken_settings::{print_not_checked, NOT_CHECKED};
+use super::config::{list_all, Listing, OLD_FILE_LABEL};
 use super::health::check;
 use super::server_message::render_health;
 use anyhow::Result;
 
 pub(crate) async fn run() -> Result<()> {
     let cwd = std::env::current_dir()?;
-    let servers = list_all(&cwd)?;
+    let Listing { servers, broken_files } = list_all(&cwd)?;
+    print_not_checked(&broken_files);
     if servers.is_empty() {
         println!("尚未配置任何 MCP 伺服器。");
         return Ok(());
@@ -29,6 +31,10 @@ pub(crate) async fn run() -> Result<()> {
         );
         if cfg.from_old_file {
             println!("{:<28} 來源：{}", "", OLD_FILE_LABEL);
+        }
+        if !broken_files.is_empty() {
+            println!("{:<28} 健康檢查：{}", "", NOT_CHECKED);
+            continue;
         }
         if !cfg.approved {
             println!(
