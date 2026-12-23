@@ -1600,7 +1600,7 @@ ommd -p "說明這個專案" --output-format stream-json --include-partial-messa
 
 ### agent-prompt 子命令（對應 SA-217）
 
-> 已知限制（v0.10.x 以前）：指定自訂代理時，會改用預設代理執行。v0.11.0 起修正，尚未出版。
+> 已知限制（v0.10.0 以前（含））：指定自訂代理時，會改用預設代理執行，該代理的 prompt 與 `tools` 限制都不會套用。v0.11.0 起（尚未出版）修正。
 
 `ommd agent-prompt <代理> <提示詞>` 向特定代理發送提示詞，支援 `--json` 旗標列出所有已註冊代理類型及其 system prompt。
 
