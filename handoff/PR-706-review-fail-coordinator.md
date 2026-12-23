@@ -22,3 +22,7 @@
 ## Reply
 
 **Received（coordinator 2026-12-23 23:50:44）：** 要修：含 BODY_MARK 且 f.prs is None 的紀錄本輪略過、不進 hold／platform 分支；補 hold-batch 存在情境的測試。交背景修正後重推。
+
+**Done（coordinator 2026-12-23 23:59:30）：** 已重推，新 head e63e4e692，POLICY auto，交 review 重審（先合入 origin/main，無衝突）。
+- work_audit.py：audit_merges 在 task PR 紀錄分支前，含 BODY_MARK 且 `f.prs is None` 的紀錄判 QUEUED（負責「task PR（gh 資料不可用）」、備註「沒有 gh PR 資料：本輪不稽核此 task PR 紀錄」）後跳過，不進 hold-batch／platform 分支；涵蓋帳號查不到與 main 既有的 gh pr list 失敗且無快取兩種情況。檔頭判定說明與 reference/scripts.md 同步。
+- 測試：新增 Merge.test_no_pr_data_record_skips_hold_branch（`.pump/hold-batch` 存在、分支未合入、無 verify-fail；兩種情況 × report／pump／jsonl）：SA-9 不判 ORPHAN／STALE、輸出不含 migrate_merge_tickets.py 與「沒有 OPEN PR」、report 判 QUEUED、不寫快取；舊程式 6 個子測試全 FAIL。test_work_audit* 65 項 OK、bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
