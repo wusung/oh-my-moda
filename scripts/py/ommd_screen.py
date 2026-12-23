@@ -28,7 +28,7 @@
      避免把多列輸入的內容誤認為分隔線。輸入列可多列，不用固定列數；找不到 → working（截斷的模式列也一樣）。
   3. 上分隔線上一列＝進度列。進度列正上方若是排隊區（D-198，REQ-308：最後一列 `  ⎿  Queued`，可接 ` · …`；
      其上為 `> `／`❯ ` 開頭的排隊訊息、兩格縮排的續列、`  … +N more queued`、佇列已滿提示）先整段略過；
-     再往上最後一個非空白列以 `Allow this action? [y/n]:` 結尾 → blocked
+     再往上最後一個非空白列是 `Allow this action? [y/n]:`（第 0 欄起，見 3c）→ blocked
      （權限詢問印在對話區，進度列仍停在 `✻ Thinking…`；已回答 `[y/n]: y` 不算）。詢問列 25 欄，
      approval_prompt.rs 不替它折行；欄寬（＝上分隔線寬度）小於 25 時終端折成兩列（20 欄：`Allow this action? [`＋
      `y/n]:`），上一列滿欄時接回再比對。
@@ -38,6 +38,9 @@
      （` ❯ 1. 文字`／`   2. 文字`）、`↑ N more lines`、續列，再往上是 `Do you want to …?` → blocked。
      提示與上分隔線之間有空白列（＝空白進度列，閒置時一定有）就不算：模型逐字重現選單、回合已結束時不會誤判。
      排隊區畫在選單上方，不會在選單與分隔線之間。新舊詢問並存（新版 ommd 退回文字詢問時仍是舊樣式）。
+  3c. 詢問列（含折行接回後）須從第 0 欄開始、整列就是詢問（approval_prompt.rs 的問題行在行首，D-180／D-181）。
+     模型回覆第一列以 `● ` 開頭、後續列縮排 2 格，回覆中出現同一句（D-214 即時顯示，串流中停在底部區上方）
+     不算詢問。進度列不能當反證：真正的詢問中進度列也停在 `✻ Thinking…`。
   4. 進度列有字，或新格式模式列含 `esc to interrupt` → working；否則 idle。
 輸入列的內容（草稿、D-198 灰色提示 `Press up to edit queued messages`、D-195 起只有 `❯ `）不影響判斷。
 herdr 的 pane.output_matched／wait-output 逐列比對（herdr 0.9.0 實測跨列 regex 不符合），所以工作中
@@ -56,7 +59,7 @@ ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)
 _PRE = r"^ {0,2}(?:⏵⏵|⏸)(?: [^()]*)? \(shift\+tab to cycle\)"
 OLD_MODE_RE = re.compile(_PRE + r" esc to interrupt \d+ agents(?:\s|$)")
 NEW_MODE_RE = re.compile(_PRE + r"(?P<esc> · esc to interrupt)?(?: · \d+ agents?)?(?:\s\s.*)?$")
-ASK_RE = re.compile(r"Allow this action\? \[y/n\]:$")
+ASK_RE = re.compile(r"^Allow this action\? \[y/n\]:$")   # 第 0 欄起、整列（D-214：回覆中的同一句不算）
 ASK_W = len("Allow this action? [y/n]:")   # 25 欄；欄寬更窄時終端把詢問列折成兩列
 ASK_SQUASHED = "Allowthisaction?[y/n]:"
 ESC_CUT = "(shift+tab to cycle) · e"      # 新格式 `cycle) · ` 之後是 `e` 只可能是 `esc to interrupt`
@@ -119,7 +122,7 @@ def _is_ask(lines, i, cols):
     row = lines[i]
     if cols < ASK_W and i > 0 and width(lines[i - 1]) == cols:
         row = lines[i - 1] + row
-    return bool(ASK_RE.search(row))
+    return bool(ASK_RE.match(row))
 
 
 def _skip_queue(lines, i):
@@ -138,7 +141,7 @@ def _legacy_ask(lines):
     end = _last_nonblank(lines)
     if end < 0:
         return False
-    if ASK_RE.search(lines[end]):
+    if ASK_RE.match(lines[end]):
         return True
     for k in range(2, 6):
         rows = lines[end - k + 1:end + 1]
