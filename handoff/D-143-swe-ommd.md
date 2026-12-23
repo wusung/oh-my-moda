@@ -53,6 +53,23 @@ crate 目錄是 `/home/ubuntu/Workspace/oh-my-moda-wt/D-143-swe-ommd/oh-my-moda/
 - 不 push、不 fetch、不 git stash、不 amend。
 - 不讀印 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`；不改真實 `~/.ommd/`、`~/.claude/`。
 
+## 續做說明（OMMD-WATCH，2026-12-23 12:25）
+上一個 session 因模型端點中斷而停下。worktree 內有未 commit 的改動，**不要還原，接著做**：
+- 修正範圍 1（`background/mod.rs`）完成。
+- 修正範圍 2、3 已寫，但要先改正下列問題。
+- 修正範圍 4、5、6（兩個測試檔、`docs/usage.md`）還沒做。
+
+要改正的問題：
+1. `replace.rs` 的 `remove_stale_temps`，**編譯錯誤**：`exe.parent()` 回傳 `Option`，`let Ok(dir) = …` 要改成 `let Some(dir) = …`。
+2. 同一函式，**編譯錯誤**：`entry.file_name().to_str()` 借用了立即被釋放的暫時值。先寫 `let name = entry.file_name();`，再寫 `let Some(pid) = name.to_str().and_then(temp_owner) else { continue };`。
+3. 同一函式：變數 `metadata` 實際是檔案類型，改名 `file_type`。註解「`exe` 必須是一個一般檔案」不正確，改成「只處理一般檔案，略過目錄與 symlink」。
+4. `temp_owner`：加 `#[cfg(unix)]`（只有 unix 版本使用）。註解寫「回傳 PID 與 kind」，實際只回傳 PID，請改正。
+5. `update.rs` 的 `run()`：取不到執行檔路徑時，原本會印出錯誤原因，現在沒有了。改用 `match std::env::current_exe()`，在 `Err(e)` 分支印 `ommd update: 更新失敗：{e}；現行安裝未變更。` 並以結束碼 1 結束（`{e}` 用 `UpdateError::from(e)`，文字才與原本相同）。
+
+讀檔方式：`docs/usage.md` 有 3000 多行，只讀 720-740 行（帶 offset 與 limit），不要整份讀，否則對話額度會用完。不需要用待辦清單工具。
+
+完成後照原 Steps 3～6 自查、lint、commit、填 Reply。
+
 ## Reply
 
 REPLY-PENDING
