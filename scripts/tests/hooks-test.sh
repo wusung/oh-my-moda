@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/backport_branch_guard.py py/blocker_backport.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/backport_branch_guard.py py/blocker_backport.py py/inner_docs_guard.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -617,6 +617,20 @@ expect deny "cp 到拼錯目錄" $PT "$(bj "cp a.txt $T/oh-my-odda/")"
 expect allow "git mv 移出拼錯目錄（整併例外）" $PT "$(bj "git mv $T/oh-my-odda/x $R/x")"
 expect allow "ls 拼錯目錄（讀取）" $PT "$(bj "ls $T/oh-my-odda")"
 expect allow "Read 工具" $PT "$(wj Read "$T/oh-my-odda/x")"
+# REFAC-docs 批 0（2026-12-24）：內層 oh-my-moda/docs/{notes,qa,test-reports,releases,batches}/ 不得新增（含 worktree），理由寫外層路徑
+for d in "$R" "$WT"; do mkdir -p "$d/oh-my-moda/docs/notes/swe" "$d/oh-my-moda/docs/qa" "$d/docs/notes/swe"; done
+echo x > "$R/oh-my-moda/docs/notes/swe/OLD.md"
+expect deny "ID1 Write 新檔到內層 notes" $PT "$(wj Write "$R/oh-my-moda/docs/notes/swe/ZT-1.md")"
+why "ID1 理由寫出外層路徑" "$R/docs/notes/swe/ZT-1.md"
+expect deny "ID2 worktree 內層 notes（相對路徑，cwd＝worktree 的 oh-my-moda/）" $PT "$(wj Write docs/notes/swe/ZT-1.md "$WT/oh-my-moda")"
+why "ID2 理由寫出 worktree 外層路徑" "$WT/docs/notes/swe/ZT-1.md"
+expect deny "ID3 Bash 重導向新檔到 worktree 內層 qa" $PT "$(bj "echo x > $WT/oh-my-moda/docs/qa/ZT-1.md" "$WT")"
+expect deny "ID4 cp 到內層 test-reports（目錄不存在＝新建）" $PT "$(bj "cp /tmp/a.md $R/oh-my-moda/docs/test-reports/ZT-1.md")"
+expect allow "ID5 Edit 既有內層檔" $PT "$(wj Edit "$R/oh-my-moda/docs/notes/swe/OLD.md")"
+expect allow "ID6 外層 docs/notes 新檔" $PT "$(wj Write "$R/docs/notes/swe/ZT-1.md")"
+expect allow "ID7 內層 requirements／acceptance／bootstrap 新檔" $PT "$(wj Write "$R/oh-my-moda/docs/acceptance/ZT-1.md")"
+expect allow "ID7b 內層 bootstrap（worktree）" $PT "$(wj Write "$WT/oh-my-moda/docs/bootstrap/regress-x.md")"
+expect allow "ID8 git mv 移到外層、rm 內層檔" $PT "$(bj "git -C $R mv oh-my-moda/docs/notes/swe/OLD.md docs/notes/swe/OLD.md && rm -f $R/oh-my-moda/docs/qa/x.md")"
 chk "path-typo 擋下紀錄寫到假 repo" [ "$(lines)" -gt "$n0" ]
 gate $PT "$(wj Write "$R/oh-my-moda/handoff/x.md")"
 
@@ -897,7 +911,7 @@ chk "Q8 path-typo 紀錄經 hook_log（類別 path-typo/typo-path、KEY 值遮�
 # git pre-commit：暫存的 oh-my-moda/tests/acceptance/*.sh 跑 shellcheck -S error（2026-12-17：qa 主 tree 直接 commit 的 SA-083.sh 讓 main 的 CI lint 紅了約 1.5 小時）
 sec "git pre-commit 驗收腳本"
 PC=$T/pc; GHK=$T/gh/scripts; mkdir -p "$GHK/git-hooks" "$GHK/py" "$PC/oh-my-moda/tests/acceptance" "$PC/scripts"
-cp "$SRC/scripts/git-hooks/pre-commit" "$GHK/git-hooks/"; cp "$SRC/scripts/py/staged_shellcheck.py" "$SRC/scripts/py/push_policy.py" "$SRC/scripts/py/pr_policy.py" "$GHK/py/"
+cp "$SRC/scripts/git-hooks/pre-commit" "$GHK/git-hooks/"; cp "$SRC/scripts/py/inner_docs_guard.py" "$SRC/scripts/py/staged_shellcheck.py" "$SRC/scripts/py/push_policy.py" "$SRC/scripts/py/pr_policy.py" "$GHK/py/"
 git -C "$PC" init -q -b main; ln -s "$GHK/git-hooks/pre-commit" "$PC/.git/hooks/pre-commit"   # 與 install.sh 相同：符號連結（hook 以 readlink -f 找 py/）
 BADSH='#!/usr/bin/env bash
 echo "用法 `init <name>` 退碼 2"'
@@ -924,6 +938,13 @@ echo x > "$PC/scripts/SA-5-tokens.txt"
 chk "PC5 main 上 commit 憑證相關檔名（scripts/）→ 拒絕並列 PUSHPOLICY DENY" eval '! pc deny5 && grep -q "PUSHPOLICY DENY" "$T/pc.out"'
 git -C "$PC" reset -q; rm "$PC/scripts/SA-5-tokens.txt"; printf '#!/usr/bin/env bash\necho "ok $1"\n' > "$PC/oh-my-moda/tests/acceptance/SA-5-tokens.sh"
 chk "PC6 驗收腳本檔名含 tokens → 允許" pc ok6
+# REFAC-docs 批 0（2026-12-24）：暫存新增內層 oh-my-moda/docs/notes 等 → 拒絕並寫外層路徑；改既有內層檔、外層新檔放行
+mkdir -p "$PC/oh-my-moda/docs/notes/swe" "$PC/docs/notes/swe"; echo x > "$PC/oh-my-moda/docs/notes/swe/OLD.md"
+git -C "$PC" add -A && git -C "$PC" -c core.hooksPath=/dev/null commit -q -m base7   # 既有內層檔（批 0 之前已在 repo）：基準 commit 不經 hook
+echo y > "$PC/oh-my-moda/docs/notes/swe/NEW.md"
+chk "PC7 新增內層 notes → 拒絕並列外層路徑" eval '! pc deny7 && grep -q "docs/notes/swe/NEW.md → 請改放 docs/notes/swe/NEW.md" "$T/pc.out"'
+git -C "$PC" reset -q; rm "$PC/oh-my-moda/docs/notes/swe/NEW.md"; echo z >> "$PC/oh-my-moda/docs/notes/swe/OLD.md"; echo y > "$PC/docs/notes/swe/NEW.md"
+chk "PC8 改既有內層檔＋外層新檔 → 允許" pc ok8
 
 # ════════════════════════════════════════════════════════════════════════
 sec 安全與工具
