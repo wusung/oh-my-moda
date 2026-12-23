@@ -17,3 +17,4 @@
 | v0.8.0-rc.20 | SA-107 | 2026-12-23 10:25:47 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 腳本問題：真實模型碰到 20 秒上限；放寬後 2 項全過，腳本已改用假模型（27c6540ef）（PM 2026-12-23 同意，只限本 rc） |
 | v0.8.0-rc.20 | D-028 | 2026-12-23 10:25:52 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 真實模型逾時；單獨重跑 1a～1c、4a 全部通過（PM 2026-12-23 同意，只限本 rc） |
 | v0.8.0-rc.20 | SA-095 | 2026-12-23 10:25:59 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 真實模型 4 秒內沒有輸出；單獨重跑 6 項全過（PM 2026-12-23 同意，只限本 rc） |
+| v0.9.0-rc.9 | D-160 | 2026-12-23 10:26:04 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 腳本 #6、#7 只適用 v0.8.0 的文字選項，v0.9.0 起改用選單；rc.8 已同樣 FAIL（PM 2026-12-23 同意，只限本 rc） |
