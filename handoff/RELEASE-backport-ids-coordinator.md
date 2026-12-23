@@ -32,3 +32,35 @@
 - **先後順序修改：** v0.9.0 可以先單獨加入 `CARRY_LINES`，不必等 Scope 第 1、2 點；前提是先完成第 3 點對 v0.9.0-rc.9 的核對，確認沒有漏列只由回移帶入的任務。有漏列就先補進門檻再開放。
 - **v0.10.0 不變：** 仍須等第 1、2 點完成才能開放。
 - **沿用條件不放寬。** 開放後仍不符合的任務（例如判定早於 v0.9.0-rc.1 的 CC-ALLTOOLS、SEC-ommd-env），請把清單寫在本單 Reply 並通知 PM，由 PM 依 rc.9 回歸結果逐項重新判定。
+
+**rel-triage（2026-12-23 11:00）：v0.9.0 開放沿用的試算，以及第 3 點的核對。** 全程唯讀，沒有改任何腳本或判定。
+
+**一、試算：開放後只剩 8 項要重新判定，PM 現在就能先判。**
+- 目前過期的是 **42 項**（`release.sh --promote-check 0.9.0` 輸出逐項計數，沒有重複），不是 80 項。
+- 在記憶體內把 0.9.0 加入 `CARRY_LINES` 後執行 `promote_gate.check`：32 項可沿用，2 項因合併只含文件而不列入（D-031、SA-206-swe-ommd-task-mismatch-defect），**8 項仍過期**。
+- 重跑方式：`python3 -I -B /home/ubuntu/Workspace/ommd-sandbox/rt20/carry_sim.py /home/ubuntu/Workspace/oh-my-moda 0.9.0 9 b192613bb /home/ubuntu/.local/state/oh-my-moda/lines/v0.9.0/deployed.json`（約 13 秒）。
+
+| 任務 | rc.9 回歸 | 不能沿用的原因 | 判定時要注意 |
+|---|---|---|---|
+| D-086 | 16 PASS | rc.6 才帶入（9c7161a87），判定在 rc.5 期間 | 無 |
+| MAIN-CI-fail-cd682be20296 | 4 PASS | 判定早於 rc.1 | 無 |
+| OMMD-UTF8-ERROR | 7 PASS | 判定早於 rc.1 | 無 |
+| CC-ALLTOOLS | 2 PASS、5 SKIP | 判定早於 rc.1 | 略過的比通過的多，請看 SKIP 的理由 |
+| SA-060-swe-ommd-verify-fail | 1 PASS、3 SKIP | 判定早於 rc.1 | 同上 |
+| SEC-ommd-env | 3 PASS、1 FAIL | 判定早於 rc.1 | FAIL 是腳本在沙盒跑 `cargo test` 被 cargo-gate 擋下。**3 個 PASS 只是搜尋原始碼字串，沒有執行 ommd。** 這項是憑證防護，建議 qa 在 rc.9 實測：設假金鑰後，由 Bash 工具與 hook 執行 `env`，並檢查 session 目錄權限 |
+| SA-067 | 4 PASS、1 FAIL | 判定早於 rc.1 | 既有產品缺口 D-099，已登錄 |
+| REBRAND-oh-my-jet-1 | 4 PASS、4 FAIL | 判定早於 rc.1 | backlog 為 Redo。`--version`、`--help`、usage.md 仍未改商標；第 5 項是沙盒內 `gh` 未登入 |
+
+- SEC-ommd-env、REBRAND-oh-my-jet-1 在最近 10 份回歸報告都是 FAIL，不是 rc.9 的退步。
+
+**二、第 3 點（v0.9.0-rc.9）：有漏列，但都不擋出版。** 比對 rc.1～rc.9 的第一父提交與 rc.9 報告的「任務」「含前版任務」兩欄：
+
+| 漏列 | 帶入 | 在 v0.9.0 的證據 |
+|---|---|---|
+| D-164、D-165 | rc.9 回移 | PM 已在 rc.9 判 PASS；回歸 41 PASS、36 PASS |
+| D-123、D-128 | rc.7（#628、#617） | PM 已在 rc.7 判 PASS；D-123 在 rc.9 的 1 個 FAIL 已登錄 |
+| D-122 | rc.7（#618） | 只補測試；rc.9 回歸 12 PASS |
+| D-075 | bf9ff2e40 | 只改測試檔 `sa043_permission_prompts.rs`，不是產品交付 |
+
+- D-164、D-165 的 PM 整體判定（backlog Done）晚於 rc.9 部署，補進門檻也會通過。D-123、D-128 補進後要走沿用判定。
+- 請 coordinator 複核後決定：先補進門檻再開放，或以本表為據先開放。v0.8.0-rc.20 的 D-164、D-165 同樣漏列，PM 在該版也已判 PASS，已出版的 v0.8.0 不受影響。
