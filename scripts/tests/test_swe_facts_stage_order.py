@@ -252,7 +252,7 @@ class BackportSealed(Repo):
         self.reg.write_text(f"{self.BR} SA-7 0.8.0 - {'b' * 40} -\n{self.BR} SA-7 0.8.0 {head} {'b' * 40} -\n")
 
     def test_backport_sealed_is_done(self):
-        self.assertEqual(self.stage()[0], "handoff", "未封存 → 照常 handoff")
+        self.assertEqual(self.stage()[0], "seal", "未封存 → seal（不開 task PR）")
         self.seal(self.btip)
         st, tid, msg = self.stage()
         self.assertEqual((st, tid), ("done", "SA-7"), msg)
@@ -263,11 +263,11 @@ class BackportSealed(Repo):
         (self.bwt / "b.txt").write_text("c\n")
         self.assertNotEqual(self.stage()[0], "done", "有未提交改動 → 不算完工")
         self.git("commit", "-qam", "SA-7: more", cwd=self.bwt)
-        self.assertEqual(self.stage()[0], "handoff", "封存後又 commit（tip≠登記 head）→ 不算完工")
+        self.assertEqual(self.stage()[0], "seal", "封存後又 commit（tip≠登記 head）→ 不算完工")
 
     def test_backport_registered_unsealed_not_done(self):
         self.reg.write_text(f"{self.BR} SA-7 0.8.0 - {'b' * 40} -\n")
-        self.assertEqual(self.stage()[0], "handoff")
+        self.assertEqual(self.stage()[0], "seal")
 
 
 if __name__ == "__main__":

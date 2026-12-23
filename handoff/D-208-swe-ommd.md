@@ -200,4 +200,31 @@ fn rejected_exchange_hides_code_and_token() {
 
 ## Reply
 
-REPLY-PENDING
+commit 0d9a250dc
+Date:   2026-12-23
+
+    D-208: mcp login 不送 Referer、授權碼不轉送其他來源，並保留連線失敗原因（試跑）
+
+ oh-my-moda/crates/oh-my-moda-cli/src/commands/mcp/login.rs       | 25 +++++--
+ oh-my-moda/crates/oh-my-moda-cli/src/commands/mcp/oauth_discovery.rs | 2 +
+ oh-my-moda/crates/oh-my-moda-cli/tests/d151_support/mod.rs       | 25 +++++--
+ oh-my-moda/crates/oh-my-moda-cli/tests/d208_mcp_login_redirect.rs | 77 +++++++++
+ 4 files changed, 118 insertions(+), 11 deletions(+)
+ create mode 100644 .../d208_mcp_login_redirect.rs
+
+## D-208 執行結果（試跑）
+
+**已完成**：
+- 步驟 1：`oauth_discovery.rs` `discover` client 加入 `.referer(false)`（探索跨主機重新導向仍照常跟隨）。
+- 步驟 2：`login.rs` 5 處全做：
+  1. import `redirect_refused, RedirectRefused`；
+  2. `run` 內 `map_err` 改為保留底層原因（`{e:#}`、redactor、將授權碼替換為 `[授權碼]`）；
+  3. `exchange_token` client 改用 `model_client_builder().referer(false)`（只跟隨同一來源重新導向，不送 `Referer`）；
+  4. `.context("OAuth token 端點連線失敗")` 改為 `.map_err(send_error)?`；`error_desc` 回退改為「伺服器沒有提供錯誤說明」（不印出本體，避免 token 外洩）；
+  5. 檔尾新增 `send_error` 函式（CrossOrigin / TooMany / 一般連線錯誤三種分支）。
+- 步驟 3：`d151_support/mod.rs` 新增 `run_with_input`；`Remote::start`/`redirecting`/`replying`/`serve` 四函式重構（`base`、`take` 不動）。
+- 步驟 4：新檔 `tests/d208_mcp_login_redirect.rs`（4 個測試：探索重新導向不送 Referer、授權碼不轉送其他來源、連線拒絕顯示原因不外洩 URL/代碼、錯誤回應隱藏 code/token）。
+- 步驟 5.1：`git status --short` 3 M + 1 ??；`grep -c referer(false)` 各檔 1；diff 已檢視。
+- 步驟 5.2：`git add oh-my-moda/crates`，commit `0d9a250dc`（不 amend、不 push）。
+
+**未完成事項**：無。所有自查檢查均已執行；試跑成果不進系統，未寫合併單、未開 PR、未改 backlog/changelog、未 push、未通知 lead/platform。沒有跑 `cargo check` 與 `cargo test`（依 handoff 規則不執行）。

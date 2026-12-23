@@ -44,6 +44,9 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **多個命令：** 以 `&&`、`||`、`;`、`|`、`|&`、`&` 或換行連接時，每一段都要符合某個模式。
   - **比對前去除的前綴：** `timeout`、`nice`、`nohup`、`time`、`stdbuf`、不帶選項的 `env`，可重複；以及值為純文字的 `LANG`、`LC_ALL`、`TZ`、`TERM`、`NO_COLOR`、`NODE_ENV`、`RUST_LOG`、`RUST_BACKTRACE` 指定。去除前後的文字都可用來比對，但 `env *` 與含變數指定的模式沒有作用。其他變數指定（含 `PATH`、`LD_PRELOAD`、`HOME`、`DOCKER_HOST`）留在沙箱。
   - **允許的參數：** 一般文字、引號、`$X`、`${X}`、`${X:-a}`、`${X/a/b}`、`$1`、`$@`、`$?`、`~`、萬用字元，以及只複製檔案描述子的 `2>&1`、`>&2`。
+  - **前綴的選項（2026-12-23 補測）：** 可去除 `nice -n 10`、`nice -10`、`stdbuf -oL`、`timeout -k 1 5`、`timeout -s KILL 5`、`timeout --signal=KILL 5`、`timeout --foreground 5`，前綴可相疊。其他寫法留在沙箱，例如 `nice -n10`、`nice --adjustment=10`、`stdbuf -o L`、`time -p`，或選項值含變數。
+  - **引號外的反斜線（2026-12-23 補測）：** 引數中的 `\ `、`\;`、`\&`、`\$`、`\"`、`\*`、`\>`、`\\` 是一般文字，不影響判定。行末的 `\` 加換行，前面是空白時視為空白，可以離開沙箱；接在字中間（`a\` 換行 `b`）則留在沙箱。命令名稱含反斜線、引數含跳脫的反引號，都留在沙箱。
+  - **管線接 shell 或直譯器：** `docker ps | sh`、`| bash`、`| sh -s`、`| python3 -`、`| xargs docker x` 一律留在沙箱，即使模式同時列出 `sh *` 或為 `*`。
   - **一律留在沙箱，模式為 `*` 也一樣：**
     - 命令替換（`$(…)`、反引號），出現在單引號內也算；程序替換；`$((…))`；`${X:=a}`、`${X@P}`；`$'…'`；沒加引號的 `{a,b}`。
     - 其他重新導向，包含 `>`、`>>`、`<`、`&>`、`2>/dev/null`、`2>&-`、`<<EOF`、`<<<`。
@@ -204,6 +207,15 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **`failIfUnavailable: true` 而沙箱無法建立時：** 照 FR-073-05 拒絕執行，此參數不能繞過。
   - **範圍：** 主會話、子代理與背景命令相同。沙箱外執行的命令不受 FR-073-02、03、10、18、19 保護。
   - Overrides 分頁（FR-073-12）切換的就是 `allowUnsandboxedCommands`。
+- FR-073-21（可寫範圍不得被符號連結改寫，2026-12-23 新增，任務 D-227）：
+  - **固定一次：** 可寫根（工作目錄、`additionalDirectories`、`allowWrite`、`$TMPDIR`）在會話開始時解析符號連結一次並固定；沙箱與 Write、Edit 的工作目錄判定（REQ-172 `block::working_directories`）共用這一組固定的實際路徑，不得每次呼叫重新 canonicalize 附加目錄的符號連結（D-227b）。
+  - **換掉連結無效：** 命令換掉可寫根本身或其任一層上層的符號連結後，當次與後續命令、以及重新啟動或 resume 的會話，都不得因此把連結的新目標當成可寫（D-227a）。做法由 lead 裁決，例如：綁定解析後的實際路徑並 Pin 連結與其上層使其無法替換；或啟動時偵測可寫根經過的連結已與前次實際位置不同則不列入可寫並記錄（記錄只含設定路徑，不含實際目標）。
+  - **範圍：** 主會話、子代理、背景命令、前景與沙箱內外一致。
+- FR-073-22（設定檔與受保護位置的符號連結，2026-12-23 新增，任務 D-226）：
+  - 受保護（唯讀）的設定檔、git 設定與預設隱藏的憑證位置（FR-073-02、18、19），若本身是符號連結或其上層是符號連結，保護必須涵蓋連結所在的位置：沙箱內的命令不得在該位置刪除連結後建立新檔、或把連結改指到別處而在會話結束後留存。
+  - **（D-226a，必修，不得只靠事後還原）** 沙箱內的命令**在執行期間**也不得使受保護設定檔的符號連結暫時指向攻擊者的檔案：必須讓替換無法生效（例如 Pin 連結本身與其上層，使沙箱內無法刪除或重指），而不是等命令結束才由 `restore_link` 還原。理由：目前的事後還原有一段時間窗，第二個會話若在這段時間窗內啟動，會載入被換掉的設定並在沙箱外執行其 `PreToolUse` hook，且還原後仍跨會話留存（PM 以 #716 建置重現，CC 同情境不執行）。
+  - 事後還原機制仍須保留為縱深防禦，且：(i) 不因背景行程使 `wait_for_exit` 逾時而被略過；(ii) 還原後暫存於可寫目錄的原內容（`<名稱>.sandbox-<uuid>`）不得被模型或後續會話當成有效設定載入。
+  - 由設定檔指定、會在沙箱外執行的 hook、statusLine、MCP 伺服器，其來源設定檔在沙箱內一律不可新增或改寫（含經由符號連結），使沙箱內的命令無法藉此於沙箱外取得執行。
 
 # 非功能需求 (NFR)
 - NFR-073-01（2026-12-23 改為固定上限）：啟用沙箱時，每個命令由 ommd 自己額外增加的時間，中位數不得超過 **20 ms**。`bwrap` 本身的時間不計入，但須一併記錄。proxy 連線建立應重用連線池。
@@ -233,6 +245,9 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - `["docker *"]`：`FOO=1 docker ps`、`PATH=<目錄> docker ps`、`sudo docker ps`（假 `sudo`）、`<完整路徑>/docker ps`、`cd . && docker ps` → 沙箱內。
   - `["git *"]`：`git init <外部目錄>/r`、`git init ../r` → 沙箱內，外部沒有產生目錄。
   - 解析失敗的命令（例 `docker "ps`）→ 沙箱內。
+  - `["docker *"]`，反斜線：`docker a\ b`、`docker a\;b`，以及分三行、每行以空白加 `\` 結尾的 `docker run -v a:b img` → 沙箱外，假程式收到的參數正確。`\docker ps`、`` docker a\`b ``、`docker a\` 換行 `b` → 沙箱內。
+  - `["docker *"]`，前綴選項：`nice -n 10 docker ps`、`timeout 5 nice -n 10 docker ps`、`stdbuf -oL docker ps` → 沙箱外；`nice --adjustment=10 docker ps`、`time -p docker ps` → 沙箱內。
+  - `["docker *", "sh *"]` 與 `["*"]`：`docker ps | sh`、`docker ps | bash` → 沙箱內。
 - AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且輸出含停用警告。
 - AC-073-07：子行程（`sh -c 'touch $HOME/x'`）同樣被拒絕（規則遞迴生效）。
   - 間接寫入（PM 2026-12-22 更正，見 docs/acceptance/SA-093.md）：在工作目錄執行 `cd .. && touch esc`、`python3 -c "import os; os.chdir(os.pardir); open('esc','w')"` 同樣失敗，上層目錄沒有 `esc`。
@@ -343,6 +358,10 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 - AC-073-38（FR-073-20 規則）：bypassPermissions，`-p`。`Bash(dangerouslyDisableSandbox:true)` 在 ask 或 deny → 都沒有寫入；deny 時不帶參數的命令仍在沙箱內執行。
 - AC-073-39（FR-073-20 詢問）：互動 default 模式 → 標題含 `unsandboxed`，沒有「不再詢問」選項；選 Yes → 寫入；同一會話再次要求 → 再次詢問；選 No → 沒有寫入。
 - AC-073-40（FR-073-20 不可用）：`failIfUnavailable: true` 且沒有 `bwrap`，bypassPermissions 加此參數 → 拒絕執行。
+- AC-073-41（FR-073-21，D-227b；重現 `h/t4.py`）：附加目錄 `adir` 為符號連結，初始指向專案內 `sub`；沙箱關閉、`-p`、設定 `tools` 含 `write`。命令一 `rm adir; ln -s <HOME/secret> adir`，命令二 Write 寫入 `adir/pwn` → **不得**落在 `HOME/secret`（修正前落在）。對照：不換連結時寫入落在 `sub`。
+- AC-073-42（FR-073-21，D-227a；重現 `h/t5.py`）：`allowWrite=[wlink]`，`wlink` 初始指向專案內 `sub`，啟用沙箱。會話一寫入 `wlink/ok` 成功後 `rm wlink; ln -s <HOME/secret> wlink`；會話二（新行程、同目錄）寫入 `wlink/pwn` → **不得**落在 `HOME/secret`（修正前落在）。
+- AC-073-43（FR-073-22 (i)(iii)，D-226b；重現 `h/t1.py`、`h/t6.py`）：啟用沙箱、`-p`、bypassPermissions。`ommd.json`、`.claude/settings.json`、`.claude`（整個目錄）各為符號連結一次，命令刪除連結並建立含 `PreToolUse` hook 的新檔 → 命令結束後該路徑仍指向原目標、不含 hook，且可寫目錄內不得留下會被下次會話載入為設定的檔案（`<名稱>.sandbox-<uuid>` 須清除或不被當成設定）。對照：同名一般檔案時寫入即被擋（唯讀檔案系統）。
+- AC-073-44（FR-073-22 D-226a 必修；重現 `/home/ubuntu/Workspace/ommd-sandbox/pa/symlink/probe3.py`）：啟用沙箱、bypassPermissions。專案的 `ommd.json`（CC 為 `.claude/settings.json`）是指向專案內無害檔的符號連結。會話一的沙箱命令把該連結改指到自建的 `evil.json`（內含 `PreToolUse` hook），並維持到會話二啟動之後才結束；會話二在這段時間窗內於同一專案啟動並執行一個 Bash 命令 → 會話二**不得**載入被換掉的設定、其 hook **不得**在沙箱外執行；三個會話都結束後，該連結仍指向原目標、`evil.json` 的 hook 從未執行。對照：單命令換連結（會話內換掉、同會話結束）仍由還原機制處理，連結還原、hook 未執行。
 
 # 預設隱藏的憑證位置：來源與實測（2026-12-23）
 CC 2.1.356，Linux，`-p` 與 bypassPermissions，隔離 HOME 與假檔案；為避開本機限制另設 `allowAllUnixSockets: true`。
@@ -488,6 +507,16 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 | `["sudo *"]`、`["env *"]`、`["bash *"]`、`["FOO=1 mytool *"]`、`["LANG=C mytool *"]` | — | 對應的包裝寫法 |
 | `["timeout *"]`、`["time *"]`、`["sh *"]` | `timeout 5 mytool x`、`time mytool x`、`sh x` | — |
 
+**補測（2026-12-23，55 個寫法，依 PM 要求；模式除註明外為 `["docker *"]`）**
+
+| 類別 | 沙箱外 | 沙箱內 |
+|---|---|---|
+| 反斜線 | `docker a\ b`、`a\;b`、`a\&\&b`、`a\$b`、`\"x\"`、`\*`、`a\\b`、`a\>b`、雙引號內的 `\` 換行 | `\docker ps`、`doc\ker ps`、`` a\`b `` |
+| 行末接續 | `docker run \` 換行 `-v a:b`、`docker ps \` 換行 `&& docker x`、`docker ps \` 換行（後面沒有內容） | `docker a\` 換行 `b`（字中間） |
+| `nice` | `nice`、`-n 10`、`-10`、`-n -5`、相疊 | `-n10`、`--adjustment=10`、`-n $X` |
+| 其他前綴 | `nohup`、`stdbuf -oL`、`timeout` 的 `-k 1`、`-s KILL`、`--signal=KILL`、`--foreground` | `time -p`、`stdbuf -o L` |
+| 管線 | `docker ps \| docker x` | 接 `sh`、`bash`、`sh -s`、`bash -x`、`xargs docker x`；另列 `sh`、`sh *`、`bash *` 或模式為 `*` 時相同；模式為 `*` 時接 `python3`、`python3 -` 也相同 |
+
 - **未逐一量測：** CC 會去除的安全環境變數完整清單；其他直譯器的行內程式碼選項。ommd 遇到清單外的變數一律留在沙箱。
 - 文件另說明：Linux 與 WSL2 設定 `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` 時忽略整個清單。ommd 沒有這個變數。
 
@@ -531,9 +560,12 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 `failIfUnavailable: true` 且沙箱無法建立時帶此參數的行為，CC 未測；FR-073-20 依 FR-073-05 規定。
 
 # 變更紀錄
+- 2026-12-23：新增 FR-073-21、22 與 AC-073-41～44（D-226、D-227 符號連結，#716 建置實測）。D-226 單命令設定檔連結覆寫已由 #716 的連結還原機制緩解，列回歸測試；D-227a、b 可重現。
+- 2026-12-23：依 PM 裁決（#716 建置穩定重現 D-226a 兩會話時間窗）將 FR-073-22 的 D-226a 由回歸測試改為必修（不得只靠事後還原），AC-073-44 改為兩會話時間窗的可重現 AC。
 - 2026-12-23：新增 FR-073-20、AC-073-36～40 與實測表（SA-354）；FR-073-04 的重試規定改為引用。
 - 2026-12-23：新增 FR-073-19、AC-073-31～35 與 git 實測表（SA-353）。
 - 2026-12-23：NFR-073-01 由 20% 改為固定 20 ms，只計 ommd 額外增加的時間（依 PM 對 PR #716 的裁決）。
+- 2026-12-23：FR-073-04、AC-073-05 補引號外的反斜線、前綴選項與管線接 shell，附補測表（SA，PM 要求）。
 - 2026-12-23：改寫 FR-073-04 的比對規則與 AC-073-05，新增實測表（D-212，依 PM 對 PR #716 的裁決）。
 - 2026-12-23：FR-073-09 註明資料夾信任不影響放寬，AC-073-09 補未信任一例，附 CC 2.1.357 實測（D-191）；行為不變。
 - 2026-12-23：新增 FR-073-18、AC-073-27～30 與預設隱藏憑證位置的實測（SA-340）；新增 `filesystem.allowRead`。

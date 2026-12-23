@@ -5,12 +5,14 @@
 //! - `server_tool`: one tool of one server
 //! - `resources`: `ListMcpResourcesTool`／`ReadMcpResourceTool`
 //! - `catalog`: discovering the servers' tools and following `list_changed`
+//! - `instructions`: the servers' usage instructions in the system prompt (REQ-314)
 //!
 //! [`McpSession`] is also the enforcement point for `--strict-mcp-config`
 //! (REQ-052): only servers present in the resolved `--mcp-config` are ever
 //! reachable; strict mode differs in the wording of the refusal.
 
 mod catalog;
+mod instructions;
 mod naming;
 mod resources;
 mod server_tool;
@@ -26,7 +28,7 @@ use oh_my_moda_config::mcp_names::{normalize, split_configured};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
 use serde_json::Value;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// The MCP servers of one session and the tools they currently offer.
 pub struct McpSession {
@@ -41,6 +43,8 @@ pub struct McpSession {
     name_limit: usize,
     pool: McpClientPool,
     catalog: Mutex<Catalog>,
+    /// The instructions section of the system prompt, fixed once per session.
+    instructions: OnceLock<Option<String>>,
 }
 
 impl McpSession {
@@ -58,7 +62,8 @@ impl McpSession {
         timeouts: McpTimeouts,
     ) -> Self {
         let pool = McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink());
-        Self { settings, config, strict, restricted, name_limit, pool, catalog: Mutex::default() }
+        let (catalog, instructions) = Default::default();
+        Self { settings, config, strict, restricted, name_limit, pool, catalog, instructions }
     }
 
     /// The configured entry of `name`, or why the server is refused.
@@ -118,6 +123,9 @@ impl Agent {
     pub async fn attach_mcp(&mut self, session: McpSession) {
         let session = Arc::new(session);
         session.discover().await;
+        if !self.bare {
+            session.publish_instructions();
+        }
         session.offer_in(&mut self.tools);
         self.mcp = Some(session);
     }

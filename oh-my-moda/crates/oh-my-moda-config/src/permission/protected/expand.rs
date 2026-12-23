@@ -9,7 +9,7 @@ const MAX_PATHS: usize = 20_000;
 const MAX_WORDS: usize = 256;
 
 /// 大括號展開（`sh` 為 bash 時有效）。`{a..z}` 或數量過多時整個字詞視為未知。
-pub(super) fn braces(word: &ShellWord) -> Vec<ShellWord> {
+pub(in crate::permission) fn braces(word: &ShellWord) -> Vec<ShellWord> {
     let unknown = || vec![ShellWord(vec![Ch::new(UNKNOWN, true)])];
     let (mut todo, mut out) = (vec![word.clone()], Vec::new());
     while let Some(word) = todo.pop() {
@@ -63,7 +63,7 @@ fn first_brace(chars: &[Ch]) -> Option<(usize, usize, Vec<usize>)> {
 }
 
 /// 展開開頭的 `~`、`~/`；家目錄未知或 `~user` 等寫法變成未知內容。
-pub(super) fn tilde(word: &ShellWord, home: Option<&Path>) -> ShellWord {
+pub(in crate::permission) fn tilde(word: &ShellWord, home: Option<&Path>) -> ShellWord {
     if word.0.first() != Some(&Ch::new('~', true)) {
         return word.clone();
     }
