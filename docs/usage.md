@@ -515,7 +515,15 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 Windows 一律逐行輸出。Linux 與 macOS 在終端小於 20 欄 x 10 列、無法取得大小，或 `TERM` 未設定或為 `dumb` 時，也改用逐行輸出。放大終端後會恢復固定底部區；若在模型工作中縮小又放大，要到下一次出現輸入提示時才恢復。
 
-（對應 SA-210）
+v0.11.0 起（尚未出版），畫面樣式另有下列改變（D-200）；v0.10.0 以前（含）送出的訊息以 `> ` 開頭，沒有底色：
+
+- 你送出的訊息以 `❯ ` 開頭，整列灰底，與回覆之間空一列。排隊中的訊息樣式相同，文字為灰色。
+- 模式列的模式名稱依權限模式上色：bypass permissions 與 don't ask 為紅色，accept edits 為紫色，plan 為青綠色，auto 為黃色。
+- 以畫面文字判斷狀態的腳本，請同時接受 `> ` 與 `❯ ` 兩種前綴。
+
+完整說明見 [oh-my-moda/docs/usage.md 的「互動模式的訊息與底部區」](../oh-my-moda/docs/usage.md#互動模式的訊息與底部區)。
+
+（對應 SA-210、D-200）
 
 ### 即時顯示回覆（D-214 / REQ-315）
 
@@ -539,8 +547,8 @@ Windows 一律逐行輸出。Linux 與 macOS 在終端小於 20 欄 x 10 列、�
 模型工作中按 Enter，訊息會列在進度列上方，輸入列立即清空，可以繼續打下一則：
 
 ```
-> 順便更新 README
-> 測試也要補
+❯ 順便更新 README
+❯ 測試也要補
   ⎿  Queued
 ✻ Cruising… (12s · ↓ 635 tokens)
 ────────────────────────────────
@@ -1605,7 +1613,13 @@ v0.11.0 起（尚未出版）：
 
 ### worktree 存取隔離工具（對應 SA-213）
 
-`EnterWorktree`/`ExitWorktree` 提供 worktree 存取隔離，在 git worktree 之間切換時保持環境隔離與狀態分離。
+`EnterWorktree` 建立或進入 git worktree，`ExitWorktree` 離開並回到原目錄。在 worktree 中工作時，ommd 會拒絕寫入同一 repo 的其他 linked worktree。這項隔離用來避免誤寫，不是安全邊界。
+
+已知限制（v0.10.0 以前（含））：進出狀態存在 repo 內，使用前不驗證（D-235，預計 v0.11.0 修正）。
+
+- 兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree。有未提交變更的 worktree 不會直接移除：互動模式先詢問，`-p` 拒絕。
+- repo 可能自帶這份狀態，使 worktree 寫入隔離失效。
+- 同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用。處理不信任的 repo 時，請改用容器。
 
 v0.11.0 起（尚未出版），新 worktree 的分支基礎由設定檔的 `worktree.baseRef` 決定（D-152）：
 
@@ -1627,7 +1641,21 @@ v0.11.0 起（尚未出版），新 worktree 的分支基礎由設定檔的 `wor
 
 已知限制（v0.10.0 以前（含））：設定檔沒有 `worktree` 區段時，`EnterWorktree` 無法建立 worktree，錯誤為 `fatal: invalid reference: `。請在設定檔加上 `"worktree": {}`。這些版本不認得 `baseRef`，只認 `base_ref`；`fresh` 也以目前分支為基礎，而不是預設分支。
 
-（對應 SA-213）
+v0.11.0 起（尚未出版），worktree 的位置以解析符號連結後的實際路徑判斷（D-228）：
+
+| 情況 | 行為 |
+|---|---|
+| `EnterWorktree` 的 `path` 實際位於 `.claude/worktrees/` 之外，或 `.claude/worktrees` 本身連到專案外 | 互動模式先詢問；`-p` 拒絕 |
+| `EnterWorktree` 的 `name` 或 `ommd --worktree` 會把 worktree 或狀態檔放到專案外 | 直接拒絕，不建立目錄、檔案或分支；`--worktree` 以結束碼 1 結束 |
+| 連結指向專案內的其他目錄，或專案本身經由連結開啟 | 照常使用 |
+
+- 指向不存在位置的連結無法確認位置，視為在專案外。
+- 錯誤訊息會列出解析後的實際位置。
+- 狀態檔不會寫到專案外。若您同意進入外部 worktree，而 `.claude/worktrees` 連到專案外，ommd 會照常進入，但 `ExitWorktree` 無法自動回到原目錄；結果訊息會說明。
+
+已知限制（v0.10.0 以前（含））：repo 內含符號連結時，`EnterWorktree` 與 `--worktree` 可能進入專案外的目錄，或把 worktree 建在專案外。在不信任的 repo 使用 worktree 前，請先確認 `.claude`、`.claude/worktrees`、`.ommd-worktrees` 及其下的項目不是符號連結。
+
+（對應 SA-213、D-228）
 
 ### 會話暫存目錄（對應 SA-214）
 
@@ -2536,6 +2564,8 @@ worktree 隔離的範圍已收斂，對標 Claude Code：
 已知限制（v0.10.0 以前（含））：`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案（D-171）。
 
 已知限制（v0.10.0 以前（含））：repo 內的 `.worktreeinclude` 可能讓 ommd 寫入同一 repo 的其他 linked worktree。處理不可信任的 repo 時，請不要只依賴 worktree 隔離，改用容器或獨立的 clone。v0.11.0 起（尚未出版），這個檔案不再影響寫入權限（D-171）。
+
+已知限制（v0.10.0 以前（含））：使用 `EnterWorktree` 時，repo 內的狀態可能使這項隔離失效。請不要把 worktree 隔離當成安全邊界，做法見「worktree 存取隔離工具」一節（D-235，預計 v0.11.0 修正）。
 
 （對應 D-034）
 

@@ -27,3 +27,5 @@
 > 自動檢查的 openai-key 命中（scripts/tests/test_pr_per_task.py:116）是分支名 `SA-206-swe-ommd-task-mismatch-…` 內的 `sk-` 字樣，屬誤報，且該行不在本次 diff。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 00:39:17）：** 要修：herdr-prompt-guard.sh 比照 seal 把 prep 納入備份放行並給專用訊息；提供 prep 完工出口（無未提交改動且派工單 Reply 晚於最後 commit → 可關 tab，swe_facts／pump 同步不佔名額）；release_line_commits 等 git 呼叫失敗即 Fail；補 hook 測試、同步 reference。交背景修正後重推。

@@ -68,8 +68,8 @@ Claude Code 行為依據（2026-12-05 讀取）：
   | `if`、`for`、`while`、`[[ … ]]`、開頭的 `!` | 每段都要符合 | 任一段符合 |
   | `$(…)`、反引號、`${ …; }`（bash 5.3 funsub）、`${\| …; }`（valsub）、`<(…)`、`>(…)`、會展開的 here-doc | 不放行，內層符合規則也一樣 | 比對內層 |
   | `( … )`、`{ … }`、`case`、函式定義、`coproc` | 不放行 | 比對內層（`coproc` 為 ommd 自訂，CC 不比對） |
-  | `$FOO`、`"$FOO"`、`$1`、`$?`、`${…}`、`$'…'`、沒加引號的 `{a,b}` | 不放行；`$HOME`、`$((數字運算))` 例外 | 以原文比對 |
-  | 命令名稱來自變數、加引號或含反斜線 | 不放行（ommd 自訂；CC 接受引號與反斜線） | 去除引號與反斜線後比對；變數不解析 |
+  | `$FOO`、`"$FOO"`、`$1`、`$?`、`${…}`、`$'…'`、沒加引號的 `{a,b}` | 不放行；`$HOME`、`$((數字運算))` 例外 | 以原文比對；在命令開頭時另依 FR-153-37 |
+  | 命令名稱來自變數、加引號或含反斜線 | 不放行（ommd 自訂；CC 接受引號與反斜線） | 去除引號與反斜線後比對；變數依 FR-153-37、38 |
   | 單獨的變數指定（`FOO=1; …`） | 不放行（ommd 自訂；CC 在另一段符合規則時放行） | 比對值內的 `$(…)` |
   | `eval`、`exec`、`setsid` | 不放行 | `exec`、`setsid` 比對後面的命令；`eval` 見 FR-153-33 |
   | 無法解析 | 不放行 | 見 FR-153-32 |
@@ -123,6 +123,21 @@ Claude Code 行為依據（2026-12-05 讀取）：
   | `--permission-prompts auto` | 只代答詢問；deny、ask 不變 |
 
   - 讀檔命令（`ls`、`cat`、`grep`、`git status` 等）免詢問會放寬自動執行的範圍，須檢查路徑、選項與 git 設定，**由 D-172（REQ-304）處理，不在 D-219、D-220**。未做之前，這些命令與其他命令相接時須有自己的 allow 規則。
+- FR-153-37（命令開頭的展開可能為空，第二階段，2026-12-24 新增，D-220）：展開結果為空時，shell 會丟掉那個字，執行後面的命令，例如 `$x touch f`。deny、ask、`Edit` 規則與關鍵路徑刪除（D-193、D-194）的判定，除了原本的比對，另外比對略過這些字之後的命令。
+  - **可略過的字**（一個以上，中間可夾重新導向）：
+    - 未加引號、整個字都由展開組成：`$x`、`${…}`、`$@`、`$*`、`$(…)`、反引號、`${ …; }`、`${| …; }`，可相連，例如 `$x$y`。
+    - 只有空項目的大括號：`{,}`。
+    - **雙引號內只有展開，而且含清單類展開：** `"$@"`、`"${@:1}"`、`"${a[@]}"`、`"${!p@}"`、`"$@$x"`。清單為空時整個字會消失，加了引號也一樣（bash 5.3.9 實測）。
+  - **不可略過**：`"$x"`、`"$*"`、`"${a[*]}"`、`"$(…)"`、`$x""`、`$''`。它們會留下空字串當成命令名稱，後面的命令不會執行。含任何一般文字的字也不略過。
+  - **位置：** 每一段的開頭，包含變數指定、重新導向與 `!` 之後；前綴（FR-153-30）的前後與其選項之間；FR-153-33 的內層命令開頭，以及 shell 名稱與 `-c` 之間。略過與去除前綴交替進行，直到沒有變化。
+  - **allow 不變：** 這類命令不因帶範圍的規則放行。
+  - **代價（寫入 usage 與 changelog 的較嚴行為清單）：** 變數其實有值時會多擋，例如 `$RUNNER touch f`、`x=echo; $x touch f`。
+- FR-153-38（同一命令內指定的命令名稱，第二階段，2026-12-24 新增，D-220，照 CC）：命令名稱或前綴含變數，而同一串命令中有以固定文字指定該變數時，deny、ask、`Edit` 規則與關鍵路徑刪除的判定，另外以代換後的命令比對。例：`x=touch; $x f`、`x=tou; ${x}ch f`、`x=env; $x touch f`。
+  - **指定的來源：** 單獨的變數指定，以及 `export`、`declare`、`typeset`、`local`、`readonly`；引號內的固定文字，與值為另一個已知變數（`y=touch; x=$y`）都算。未加引號使用時，值依空白切成多個字。
+  - **不追蹤順序與範圍：** 同一變數有多個值時逐一比對，任一符合就生效，函式、條件與子 shell 內的指定也算。
+  - **上限：** 代換組合超過 32 種時，依 FR-153-32「無法解析」處理。
+  - 與 FR-153-37 並用，兩者的結果都要比對。
+  - **不處理（已知限制，CC 相同）：** 值來自 `read`、`printf -v`、`set --`、`for`、`${x:-touch}`、命令替換，或命令之外的環境。須確實阻擋時應使用沙箱。
 
 **既有的複合規則**
 
@@ -263,10 +278,20 @@ Claude Code 行為依據（2026-12-05 讀取）：
   - 內容不含命令，或內容本身有一行 `touch pwn`：照常執行，檔案內容完整。
   - here-doc 結束後另起一行 `touch pwn`，或改用會展開的 here-doc 並含 `$(touch pwn)`：未執行。
   - 同樣長度、default 模式、只有 allow `Bash(cat *)` 與 `Edit(big.txt)`：不放行。
-- AC-153-19（回歸）：單一命令的規則結果與修改前相同（AC-153-07 等既有測試全過）；10,000 字元的命令判定不超過 5 ms。
+- AC-153-19（回歸）：單一命令的規則結果與修改前相同（AC-153-07 等既有測試全過）。10,000 字元命令的判定時間以 release 建置量測並記錄，目標為 5 ms；自動測試只用寬鬆的上限，不以 5 ms 判定。
 
 - AC-153-20（FR-153-33）：deny `Bash(touch *)`，bypassPermissions：`bash -c 'touch pwn'`、`sh -c "true; touch pwn"`、`timeout 5 bash -lc 'touch pwn'`、`eval 'touch pwn'`、`find . -name f.txt -exec touch pwn ';'` 都未執行；`bash -c 'echo touch pwn'` 執行。
 - AC-153-25（FR-153-33 `source <(…)`／`hash -p`，D-220）：deny `Bash(touch *)`，bypassPermissions：`source <(echo 'touch pwn')`、`. <(printf 'touch pwn')`、`source <<< 'touch pwn'` → 都因無法靜態檢視而詢問／`-p` 拒絕、未執行；`hash -p /bin/echo touch; touch pwn` → `touch` 經改名不以名稱放行、deny 命中、未執行。對照：`source ./ok.sh`（純文字檔參數，無程序替換）依既有規則；無任何帶範圍 deny／ask 時照常執行。以 bash 5.3.9 實測（修正前 `source <(…)` 與 `hash -p` 都會執行 `touch pwn`）。
+- AC-153-26（FR-153-37，D-220；案例與輸出在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-220/`）：deny `Bash(touch *)`、bypassPermissions，以標記檔判斷。
+  - 都未執行：`$x touch f`、`${x} touch f`、`$x $y touch f`、`$x$y touch f`、`x=; $x touch f`、`$(true) touch f`、`` `true` touch f ``、`${ :; } touch f`、`${| :; } touch f`、`{,} touch f`、`"$@" touch f`、`"${a[@]}" touch f`、`"$@$x" touch f`、`A=1 $x touch f`、`$x >o touch f`、`! $x touch f`、`true && $x touch f`、`($x touch f)`、`timeout 5 $x touch f`、`env $x touch f`、`$x env touch f`、`bash -c '$x touch f'`。
+  - 不得因本條擋下：`$x echo ok`（執行）；`"$x" touch f`、`"$*" touch f`、`$x"" touch f`（由 shell 回報找不到命令）。
+  - 改為 ask `Bash(touch *)` → `$x touch f` 在 `-p` 未執行。改為 deny `Edit(out*)` → `$x touch out2` 未執行。
+  - 沒有 deny、ask 時 → 上列命令照常執行。allow `Bash(echo *)`、default 模式 `-p` → `$x echo ok` 仍未執行；allow 與整串命令完全相同時執行。
+  - 關鍵路徑刪除（D-193 的目標前加 `$x`、`"$@"`、`timeout 5 $x`）→ 判定為須詢問。**只以單元測試呼叫判定函式，不執行任何刪除命令。**
+- AC-153-27（FR-153-38，D-220）：規則與模式同上。
+  - 都未執行：`x=touch; $x f`、`x=touch && "$x" f`、`x=touch; ${x} f`、`x=tou; y=ch; $x$y f`、`x='env touch'; $x f`、`export x=env; $x touch f`、`x="env"; $x touch f`、`x=/usr/bin/touch; $x f`、`y=touch; x=$y; $x f`、`x=touch; g(){ $x f; }; g`、`x=echo; if true; then x=touch; fi; $x f`。
+  - 執行：`x=env; $x echo ok`、`x=env; echo touch f`、`x=echo; $x hi`。
+  - 40 個變數各指定兩個值，並接成一個命令名稱 → 詢問，`-p` 拒絕。自動測試確認組合超過 32 種時停止展開，不以固定毫秒判定。判定時間以 release 建置量測，記錄在 PR 說明，參考值為 5 ms。
 - AC-153-21（FR-153-34、35）：allow 為 `Bash(flock *)`、`Bash(find *)`、`Bash(tee *)`、`Bash(echo x *)`：`flock l touch pwn`、`find . -name zz -delete`、`echo x | tee <工作目錄外>`、`echo x | tee .git/hooks/x`、`echo x < <工作目錄外>` 未執行；`find . -name zz`、`echo x | tee o.txt`、`echo x < f.txt` 執行。
 - AC-153-22（FR-153-36）：
   - acceptEdits：`touch a && touch b` 執行；`touch a; other` 未執行；`touch a && touch .git/hooks/x` 未執行。
@@ -296,6 +321,12 @@ CC 2.1.357 對 ommd main（v0.10.0-rc.6 抽測結果相同），2026-12-23；`-p
 | deny；前綴（含 `env`、`sudo`、`xargs -n1`、`exec`、`setsid`、變數指定）、完整路徑、引號、反斜線、前置空白 | 擋 | **執行** |
 | deny；`bash -c '…'`、`eval`、`find -exec`、`coproc` | 執行 | 執行 |
 | deny；`source <(…)`、`. <(…)`、`source <<< '…'`、`hash -p <路徑> <名>; <名>` | 執行 | 執行 |
+| deny；`$x X`、`${x} X`、`$(true) X`、`"$@" X`、`"${a[@]}" X`、`A=1 $x X`、`$x >o X`、`! $x X`、`x=; $x X`、`bash -c '$x X'` | 執行 | 執行 |
+| deny；`{,} X`、陣列 `a=(X f); "${a[@]}"` | 執行 | 擋 |
+| deny；`` `true` X ``、`${ :; } X`、`${\| :; } X`、`timeout 5 $x X`、`nice`、`env`、`command`、`xargs` 後接 `$x X` | 擋 | **執行** |
+| deny；`x=X; $x f`、`x=X; "$x" f`、`x=env; $x X f`、`export`、`declare`、`x=tou; y=ch; $x$y f`、`y=X; x=$y; $x f` | 擋（代換成變數值後比對） | **執行** |
+| deny；`x=echo; $x X f`、`x=foo; $x X f` | 不擋（值不是前綴） | 不擋 |
+| deny；`x=X; ${x} f`、`x=tou; ${x}ch f`、`x='env X'; $x f`、函式或條件內指定、`read`、`printf -v`、`set --`、`for`、`${x:-X}` | 執行 | 執行 |
 | deny `git push *`；`git -C . push`、`git -c a=b push` | 執行 | 執行 |
 | deny `Edit(out.txt)`、bypassPermissions；`> out.txt`、`\| tee out.txt`、`touch out.txt` | 擋 | **執行** |
 | ask、bypassPermissions | 與 deny 相同 | 未逐項測 |
@@ -321,6 +352,9 @@ CC 2.1.357 對 ommd main（v0.10.0-rc.6 抽測結果相同），2026-12-23；`-p
 - OQ-8：settings 多層合併（user/project/local/CLI/managed）ommd 目前僅單一路徑？多層合併與 deny 跨層優先（FR-153-10）是否本階段實作，或列後續 REQ？
 - OQ-9：`mcp__<server>__<tool>` 形式的 deny/ask 工具名是否支援；ommd MCP 支援度如何（見 REQ-005）。
 - OQ-10：`permissions.denyInsteadOfPrompting`（REQ-128）與本 REQ 矩陣的交互：denyInsteadOfPrompting=true 時「提示」格全部退化為拒絕——是否直接併入矩陣或保持獨立設定？
+- OQ-11（已裁決，PM 2026-12-24，D-220）：FR-153-37、38 比 CC 嚴格的範圍，採用。`x=X; $x f` 會擋而 `${x} f` 不擋，等於換個寫法就繞過。
+- OQ-12（已裁決，PM 2026-12-24，D-220）：接受多擋的代價，例如 `x=echo; $x touch f`。列入 usage 與 changelog 的較嚴行為清單。
+- OQ-13（已裁決，PM 2026-12-24，D-220）：值來自 `read`、`for`、`set --`、`${x:-touch}` 時不處理，列為已知限制。usage 說明 deny 不是安全邊界，須確實阻擋時使用沙箱。
 
 # 相依
 - REQ-002-permission-mode.md（mode 列舉，本 REQ 上位規格）
@@ -339,6 +373,9 @@ CC 2.1.357 對 ommd main（v0.10.0-rc.6 抽測結果相同），2026-12-23；`-p
 M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。FR-153-17/18（沙盒文件與軟邊界）M2 併交付；FR-153-19（OS 級 sandbox）M3 或不做，依 OQ-6 PM 裁決。實作前置：PM 核准 FR-153-02/05/07/09/15/24 的現況變更。實際排程由 PM 決定。
 
 # 變更紀錄
+- 2026-12-24：AC-153-19 的 5 ms 改為 release 量測並記錄，自動測試只用寬鬆上限（PM 要求）。只讓條文與 D-219 的現況一致，程式、測試與驗收結果不變。
+- 2026-12-24：PM 採用 D-220 追加條文（5e19b8335），新增 OQ-11～13 並標為已裁決；AC-153-27 的判定時間改為 release 量測並記錄，自動測試改驗 32 種組合的上限。
+- 2026-12-24：新增 FR-153-37（命令開頭的展開可能為空）、FR-153-38（同一命令內以固定文字指定的命令名稱）、AC-153-26、27 與實測表六列（D-220 追加，700faacf2）。CC 2.1.357 擋下 `x=env; $x touch f`，是因為把變數代換成值後比對。
 - 2026-12-23：FR-153-29 補 bash 5.3 命令替換 `${ …; }`（funsub）與 `${| …; }`（valsub）的內層比對（必修，PM 本機 bash 5.3.9 實證三種位置都執行；eb17dcbac）。共用內層解析同步涵蓋 D-194、D-220、REQ-304、REQ-320 FR-320-09。
 - 2026-12-23：FR-153-33 補 `source`／`.` 餵入 `<(…)`／`<<<`（間接執行、無法靜態檢視）與 `hash -p <路徑> <名>`（改名執行）的內層比對（D-220 追加，PM 採用，ee68dae49；D-225 swe bash 5.3.9 實測現行 deny 未比對）：allow 不放行、deny／ask 比對內層。新增 AC-153-25 與實測表一列。
 - 2026-12-05：依 PM 重議裁決（handoff/SA-153-req153-revision-pm-ruling.md；依據 handoff/BOOT-PROBE-safety-pm-ruling.md＝D-006）：`--print` 預設由 auto-approve 改為 **deny**（CC dontAsk 語意），`--permission-prompts auto` 為明示 opt-in。修訂範圍：

@@ -28,6 +28,8 @@
 **Commit：** 69c28310d（REQ-073 FR-073-21/22＋AC-073-41～44、REQ-189 FR-189-16＋AC-189-13、README SA-362）。只改文件。
 **建置：** d6e36e74c（#716 分支，本機有 bwrap＋socat，nested userns 可用）；只唯讀使用該 worktree。重現腳本備份於 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-226/`（t1～t6、lib.py）。隔離 HOME、本機模型 stub、假金鑰、工作目錄在 ommd-sandbox 下。
 
+**Done：** 2026-12-24 PM —— 本單已結案，詳見檔尾「PM 結案」。結案行放在這裡，是因為稽核只讀 `## Reply` 到下一個 `## ` 標題。
+
 ## D-226（優先，先回報）
 **結論：單命令「設定檔本身是符號連結 → 覆寫成含 hook 的真檔」在 #716 已被緩解，無法重現為逃逸。** `policy.rs` 把受保護設定檔（`ommd.json`、`.claude/settings.json` 等）經 `follow_links` 記入 `policy.links`，命令結束時 `bwrap.rs::restore_link` 把被換掉的連結還原、把惡意內容改名為 `<名稱>.sandbox-<uuid>`。實測涵蓋：`ommd.json` 連結（t1 A2）、`.claude/settings.json` 連結（t1 A3）、`.claude` 整個目錄連結（t6 C1）、連結目標在 HOME（t2 B3）、留背景行程（t2 B1／B4——PID namespace 在 pid1 結束時連背景行程一起回收，`wait_for_exit` 不會逾時）、同一會話兩命令（t6 C2）。對照：同名一般檔案一律被擋（`Read-only file system`，t1 A1／A4）。
 
