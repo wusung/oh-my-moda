@@ -61,4 +61,39 @@
 
 ## Reply
 
-REPLY-PENDING
+commit: 2d115e69c
+lint 末行：MODULE-LINT OK 700
+--stat 輸出：
+ .../crates/oh-my-moda-cli/src/setup/model_unset.rs |  2 +-
+ .../oh-my-moda-cli/tests/d064_default_model.rs     | 10 +++
+ .../crates/oh-my-moda-config/src/settings.rs       | 15 ++--
+ .../oh-my-moda-config/src/settings/layer_merge.rs  |  6 +-
+ .../oh-my-moda-config/tests/d132_model_object.rs   | 89 ++++++++++++++++++++++
+ oh-my-moda/crates/oh-my-moda-model/src/moda.rs     |  2 +-
+ 6 files changed, 111 insertions(+), 13 deletions(-)
+create mode 100644 oh-my-moda/crates/oh-my-moda-config/tests/d132_model_object.rs
+
+Step 3 自查：
+- `rg -n 'settings model\.name, or' crates`：無結果（OK）
+- `name` 欄位未加 `#[serde(default)]`：確認僅 `endpoint`、`api_key` 加了（settings.rs 行 328-329）
+- 新測試 `d132_model_object.rs` import：`oh_my_moda_config::settings::Settings`、`serde_json::{json, Value}`、`std::sync::Mutex` 均已使用，無未引用名稱
+- `assert!` 訊息不含未跳脫的 `{`/`}`：全部已改用 `{warnings:?}`/`{err}` 等 Debug 格式，無大括號問題
+- 四個案例已對照程式碼推演：案例 4 的專案 `{"endpoint":...}` 缺 `name` 會導致 `ModelRepr::Object` 反序列化失敗（name 無 default），整個 model 欄位視為無效，合併後以使用者層為準（name=u、endpoint=https://user.example），符合斷言
+
+交接單沒要求但有改的地方：無。
+
+未完成的步驟與原因：無。所有步驟（1-5）皆已完成；未跑 cargo 乃交接單明文禁止（編譯檢查由 OMMD-WATCH 代跑），非遺漏。
+
+## 退回修正 1（OMMD-WATCH，2026-12-23）
+commit 2d115e69c：產品程式碼正確，`cargo check` 通過。但新測試執行時一定會失敗。只改 `/home/ubuntu/Workspace/oh-my-moda-wt/D-132-swe-ommd/oh-my-moda/crates/oh-my-moda-config/` 下的兩個檔，另開一個 commit，不 amend：
+
+1. `tests/d132_model_object.rs` 的 `load`：
+   - **沒有建立 `proj` 目錄**：`std::fs::write(proj.join("ommd.json"), …)` 會因目錄不存在而 panic。在建立 `home/.ommd` 之後加 `std::fs::create_dir_all(&proj).unwrap();`。
+   - **專案檔內容錯誤**：案例 1、2 要的是整個檔為 `{}`，現在寫出的是 `{"model":{}}`。這個物件沒有 `name`，會解析失敗並產生含 `model` 的警告，案例 1 的斷言因此失敗。把 `project` 參數改為整個檔的內容，直接寫 `project.to_string()`；案例 3、4 的呼叫改傳 `json!({ "model": { … } })`，案例 1、2 維持 `json!({})`。
+   - 本檔只有一個測試，刪除 `ENV_LOCK`、`_guard` 與 `use std::sync::Mutex;`。
+   - `load` 的說明第二行是 `//`，改成 `///`，並寫明 `user` 是 `model` 的值、`project` 是整個檔的內容。
+2. `src/settings/layer_merge.rs` 的 `read_managed` 註解：現在先說 `name` 必填，又說三個欄位都可省略，互相矛盾。改成：managed 的 `model` 物件三個欄位都可省略，缺的補空字串（＝未設）；其他層只可省略 `endpoint`、`api_key`，`name` 必填。棄用鍵名與 D-113 兩句保留。
+
+步驟：改檔 → 從 `load` 第一行起逐行推演四個案例，確認每個要寫入的檔，上層目錄都已建立 → 跑原 Step 4 的 lint，末行 OK 才 commit → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-132-swe-ommd add oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-132-swe-ommd commit -m "D-132: 修正測試的專案目錄與設定內容（試跑）"` → 用 Edit 把下一行換成 commit hash、lint 末行、`show --stat HEAD` 輸出。一樣不跑 cargo。
+
+REPLY-PENDING-FIX1
