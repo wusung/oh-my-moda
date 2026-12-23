@@ -325,6 +325,7 @@
 |唯讀 Bash 命令免詢問|`ls`、`cat`、`grep`、`find`、唯讀的 `git` 等在工作目錄內不詢問就執行，`-p` 也一樣；以命令、旗標、語法、路徑白名單判定，無法判定時詢問；deny、ask 規則優先【來源: https://code.claude.com/docs/en/permissions 「Read-only commands」；CC 2.1.356 實測】|未實作（逐次詢問，`-p` 拒絕）|開放線 v0.11.0（D-172；git 為 SA-333）|REQ-304-readonly-bash-commands.md|
 |HTTP hook|`type: "http"` 把事件以 POST 送到網址並採用回傳的 JSON 決策；標頭只展開列出的環境變數；`allowedHttpHookUrls`、`httpHookAllowedEnvVars` 限制網址與變數【來源: https://code.claude.com/docs/en/hooks 、settings-reference；CC 2.1.356 實測】|未實作（回報 unsupported hook type，視為 hook 失敗）|v0.11.0（SA-341，前置 SA-311）|REQ-305-http-hook.md|
 |worktree 的 hook 與設定|`WorktreeCreate`／`WorktreeRemove` 取代 git 建立與清理 worktree；`worktree.symlinkDirectories` 以連結共用大型目錄；`worktree.sparsePaths` 只簽出部分目錄【來源: https://code.claude.com/docs/en/hooks 、worktrees、settings-reference；CC 2.1.356 實測】|未實作（只有 `baseRef`）|開放線（SA-342 設定、SA-343 hook；前置 SA-189）|REQ-306-worktree-hooks-and-settings.md|
+|核准提示的內容|核准提示顯示完整網址、MCP 工具全部參數、Write 內容與 Edit 差異；過長時說明省略多少【來源: CC 2.1.356 實測】|未實作（`write`、`edit` 只顯示路徑，MCP 與其他工具只顯示名稱）|v0.11.0（D-184）|REQ-307-approval-prompt-content.md|
 
 ## Changelog 比對紀錄
 

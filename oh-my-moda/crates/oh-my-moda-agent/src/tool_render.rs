@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use crate::prompt_text::visible_inline;
+
 const ELLIPSIS_UTF8: &str = "…";
 const ELLIPSIS_ASCII: &str = "...";
 const SPINNER_UTF8: &[char] = &['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
@@ -201,7 +203,8 @@ pub(crate) fn render_tool_call(tool_name: &str, args: &Value) {
     }
     let bullet = if cached_utf8_locale() { "●" } else { "*" };
     let name = display_name(tool_name);
-    let sanitized_name = sanitize_for_terminal(&name);
+    // 名稱與參數來自模型：控制與隱形字元的顯示與核准提示一致（D-181）。
+    let sanitized_name = visible_inline(&name);
     // Cap tool name length to 64 chars (security I-2)
     let name_display = if sanitized_name.chars().count() > 64 {
         let mut chars = sanitized_name.chars();
@@ -213,9 +216,7 @@ pub(crate) fn render_tool_call(tool_name: &str, args: &Value) {
     match tool_summary(tool_name, args) {
         Some(s) => {
             let limit = summary_limit();
-            let mut summary = s.clone();
-            summary = sanitize_for_terminal(&summary);
-            println!("{bullet} {name_display}({})", truncate_chars(&summary, limit));
+            println!("{bullet} {name_display}({})", truncate_chars(&visible_inline(&s), limit));
         }
         None => println!("{bullet} {name_display}"),
     }
@@ -354,6 +355,7 @@ pub(crate) fn render_assistant_text(text: &str) {
     if !interactive_tty() {
         return;
     }
+    let text = crate::terminal_text::for_stdout(text); // D-181
     println!();
     println!("{}{text}", tint("36", &format!("{} ", bullet_glyph())));
     println!();

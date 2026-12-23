@@ -373,7 +373,8 @@ async fn handle_input_line(
         let store = SessionStore::with_default_dir();
         match active_session {
             Some(id) => {
-                println!("{}", commands::recap::generate_summary_for_session(&store, &id));
+                let summary = commands::recap::generate_summary_for_session(&store, &id);
+                println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&summary));
             }
             None => {
                 println!("尚無可摘要的會話。");

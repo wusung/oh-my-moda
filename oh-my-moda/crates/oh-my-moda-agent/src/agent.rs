@@ -419,7 +419,7 @@ impl Agent {
 
             // Execute the prompt to get the subagent's output
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
-            eprintln!("Agent output: {}", agent_output);
+            eprintln!("Agent output: {}", crate::terminal_text::for_stderr(&agent_output));
 
             // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
@@ -467,7 +467,7 @@ impl Agent {
     ) -> Result<(), Error> {
         match forward_target {
             ForwardTarget::Stdout => {
-                println!("{}", agent_output);
+                println!("{}", crate::terminal_text::for_stdout(agent_output));
                 Ok(())
             }
             ForwardTarget::File(path) => {

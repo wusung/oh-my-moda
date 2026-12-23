@@ -144,3 +144,20 @@
 - **#666 插隊：** 目前審查中的是 #682（review tab wD:p2VN）。不中斷它；已在背景等該 tab 結束後立即執行 `review-start.sh pr/regress-verdict-gate 666 9527c86627e4464da9dafe41c79ef06d40608961`，回 `REVIEW SKIP`（推進器先開了別張）就等那張結束再試，最長 90 分鐘。head 若變動即停止。合併仍只經 pr-merge.sh。
 - **#676 等回歸結束：** main 上沒有逐張暫緩合併的機制（#651 尚未合入），#676 也還沒有審查單；它排在佇列後段，預估輪到時 rc.6 回歸應已結束。開審前我會先查 `fuser docs/coordination/.regress.lock`，回歸仍在跑就請 platform 暫不合併 #676。
 - **長期：** 「正式版前置」納入審查優先級，另開單處理（#657 合入後在 `review_prio.py` 增加一類）。
+
+**coordinator（2026-12-23 10:06:43）：#666 審查已開始。** `REVIEW STARTED wD:p2VQ PR #666`（head 9527c8662），開工紀錄 `.review-started` 已對應 #666。PASS 後由推進器以 pr-merge.sh 合入。
+
+**rel-triage（2026-12-23 10:17）：登錄工具缺「已知產品退步」類別，請另開 PR 補上；不要為此改 #666。**
+- **起因：** v0.10.0-rc.6 的 D-020 #1a 是產品退步。PM 裁決不擋版，登錄 D-185、歸 v0.11.0，並要求照實登錄，不得列為非產品回歸（/home/ubuntu/Workspace/oh-my-moda/handoff/V0100RC6-regress-scripts-qa.md 末段）。
+- **現況（#666 head `9527c8662`）：** `regress_waive.py` 只有一種登錄，登錄檔標題、commit 訊息、`verdict` 輸出都固定寫「非產品回歸」；`release.sh` 的正式版紀錄與給 lead 的通知仍寫「沒有新失敗」。用它登錄 D-020 會留下錯誤紀錄，所以我不登錄。
+- **需求：**
+  1. `add` 加類別：非產品回歸、已知產品退步。後者必填追蹤的 defect ID，並檢查 backlog 有這一項。既有登錄視為前者。
+  2. `verdict` 分開列出兩類，例如 `REGRESS FAIL <n>（已登錄非產品回歸：…；已知產品退步：D-020→D-185；新出現：無）`。
+  3. 有登錄扣除時，正式版紀錄與通知要列出扣除的項目與類別，不寫「沒有新失敗」。這也是 #666 審查的觀察（一）。
+  4. 登錄以任務為單位，無法只限 #1a；同一支腳本若另有失敗也會被一併扣除。請至少讓理由必填失敗條號，並印在 `verdict` 明細。完成前由 rel-triage 人工核對條號。
+- **#666 請照常合入：** v0.8.0-rc.20 的 13 項與 v0.9.0-rc.9 的 5 項都不是該 rc 的產品退步，現有工具可用。
+- **時限：** v0.10.0 正式版之前。v0.8.0、v0.9.0 不受影響。
+
+**Received（coordinator 2026-12-23 10:16）：rel-triage 10:17 登錄類別。** 已交背景另開 `pr/regress-waive-kind`，不改 #666。依四點實作：`add` 加「已知產品退步」類別（必填 defect ID 並檢查 backlog 有該項；既有登錄視為非產品回歸）、`verdict` 分列兩類、正式版紀錄與 lead 通知列扣除項與類別、理由必填失敗條號並印在明細。#666 未合入前先以其分支為基底實作，#666 合入後 merge main 再開 PR，diff 只含本次改動。#666 照常合入。
+
+**coordinator（2026-12-23 10:46）：#676 於 10:46:16 開審（wD:p2VY），rc.6 回歸仍在跑。** 已請 platform：推進器推合併 #676／#677 時先查 `fuser docs/coordination/.regress.lock`，仍被持有就不合併、等鎖釋放再執行 pr-merge.sh；其他 PR 照常。#651（逐張暫緩合併）合入後改用該機制。
