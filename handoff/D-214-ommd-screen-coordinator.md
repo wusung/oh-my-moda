@@ -16,3 +16,5 @@
 **時程（2026-12-24 更新，rel-pm e0f86f702）：這是 v0.11.0 切分支的條件，請優先處理。** #744 已合入 main（de00f60bd），會隨 rc.1 自動部署。合入與重新載入都要在 rel-pm 補「規劃完成」標記之前完成。規劃單：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-PLAN-v0.11.0-pm.md 。lead 於 01:35 查 #738：`PR APPROVED`，尚未合入；本項接在它之後。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 01:28:50）：** 不併入 #738（已 review PASS，併入會重審延後合入）；另開 pr/ommd-screen-reply-ask，以 #738 head 8a9052110 為基底，#738 合入後再合 main。區分：真詢問列在第 0 欄；回覆第一列以 `● ` 開頭、後續列縮排 2 格；進度列／esc to interrupt 輔助。合入後重新載入常駐 ommd-agent-report.sh 並核對 /proc 行程版本，再寫 Done。
