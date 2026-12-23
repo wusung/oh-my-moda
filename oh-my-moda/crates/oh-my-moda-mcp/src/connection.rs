@@ -3,6 +3,7 @@ use crate::events::McpEventSink;
 use crate::reader::{self, Pending, Reply};
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
+use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 use oh_my_moda_config::mcp::McpServerEntry;
 use serde_json::{json, Value};
 use std::process::Stdio;
@@ -60,7 +61,10 @@ impl StdioConnection {
             .command
             .as_deref()
             .ok_or_else(|| anyhow!("MCP server '{}' has no 'command' to spawn", server))?;
-        let mut child = Command::new(command)
+        let mut cmd = Command::new(command);
+        // D-116: before `.envs`, so a key set explicitly in the server's `env` still reaches it.
+        remove_inherited_credentials(cmd.as_std_mut());
+        let mut child = cmd
             .args(&entry.args)
             .envs(&entry.env)
             .stdin(Stdio::piped())

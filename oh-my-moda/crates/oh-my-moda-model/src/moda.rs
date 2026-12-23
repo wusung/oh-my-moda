@@ -1,3 +1,4 @@
+use crate::anthropic::KeyResolver;
 use crate::client_timeouts::ClientTimeouts;
 use crate::error::{HttpStatusError, endpoint_host};
 use crate::max_tokens::resolve_max_tokens;
@@ -57,6 +58,8 @@ pub struct ModaModel {
     client: Client,
     endpoint: String,
     api_key: Option<String>,
+    /// D-113：每次請求重新解析並檢查金鑰；設定後不再自行讀環境變數。
+    key_resolver: Option<KeyResolver>,
     /// D-064：未設定時為 `None`（不再寫死 `"moda"`）；送請求前回錯。
     model: Option<String>,
     timeouts: ClientTimeouts,
@@ -82,10 +85,17 @@ impl ModaModel {
             client: timeouts.build_client(),
             endpoint,
             api_key,
+            key_resolver: None,
             model: None,
             timeouts,
             retry: Retrier::from_env(),
         }
+    }
+
+    /// 以解析器取代固定金鑰（`api_key` 為 `None` 時使用），同 `AnthropicModel::with_key_resolver`。
+    pub fn with_key_resolver(mut self, resolver: KeyResolver) -> Self {
+        self.key_resolver = Some(resolver);
+        self
     }
 
     /// 指定重試策略（D-106；測試以 0 延遲注入）。
@@ -107,10 +117,13 @@ impl ModaModel {
     }
 
     /// Helper function to get the API key from the instance or environment.
-    fn get_api_key(&self) -> Option<String> {
-        self.api_key
-            .clone()
-            .or_else(|| std::env::var("MODA_API_KEY").ok())
+    fn get_api_key(&self) -> Result<String, anyhow::Error> {
+        let key = match (&self.api_key, &self.key_resolver) {
+            (Some(key), _) => Some(key.clone()),
+            (None, Some(resolve)) => resolve()?,
+            (None, None) => std::env::var("MODA_API_KEY").ok(),
+        };
+        key.ok_or_else(|| anyhow::anyhow!("MODA_API_KEY not set"))
     }
 }
 
@@ -150,9 +163,7 @@ impl Model for ModaModel {
         prompt: &str,
         tools: Option<Vec<Value>>,
     ) -> Result<Generation, anyhow::Error> {
-        let api_key = self
-            .get_api_key()
-            .ok_or_else(|| anyhow::anyhow!("MODA_API_KEY not set"))?;
+        let api_key = self.get_api_key()?;
         let model = self.model.as_deref().ok_or_else(|| {
             anyhow::anyhow!("no model configured: set OMMD_MODEL, settings model.name, or --model")
         })?;
@@ -231,7 +242,7 @@ impl Model for ModaModel {
     }
 
     async fn context_window(&self) -> Option<u32> {
-        let key = self.get_api_key()?;
+        let key = self.get_api_key().ok()?; // endpoint 未受信任時不送請求（D-113），由主請求回報
         crate::model_limits::limits_for(&self.client, &self.endpoint, Some(&key), self.model.as_deref()?).await.context_window
     }
 }

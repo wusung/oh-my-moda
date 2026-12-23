@@ -2,7 +2,7 @@
 # 驗收腳本 D-160（安全 defect；條件：/home/ubuntu/Workspace/oh-my-moda/handoff/D-160-v0.8.0-plan-switch-rel-triage.md 的 Acceptance Criteria #1～#5 與 Reply 的 #6～#9）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。互動模式（tmux）切換權限模式後，模型要求的工具有沒有執行只看標記檔。
 # 模型是 127.0.0.1 stub；每則訊息只讓模型呼叫一個工具。出現 y/n 詢問時先確認標記檔不存在，再依情境回答。約 30 秒。
-# #6、#7 依 v0.8.0 的文字選項（1、2、3、k）輸入；v0.9.0 起改用選單，這兩條不適用。
+# #6、#7 輸入編號 2、3 再按 Enter，新舊介面都適用：v0.8.0 是文字選項（1、2、3、k），v0.9.0 起是選單（最後一項是 3. keep-planning，選它之後會再問要改什麼，直接按 Enter 略過）。
 set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
 # 固定 SHELL：tmux 以它啟動程式；fish／dash 不 exec 時 timeout 會落在背景行程群組，收不到按鍵
@@ -10,8 +10,10 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" D-160 <<'PY'
 import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ASK = r"Allow this action\?"
-OPT = r"k\. keep-planning"   # 選項清單最後一行；等待輸入時轉圈動畫會蓋掉 Select option:
+OPT = r"[k\d]\. +keep-planning"   # 選項清單最後一行；等待輸入時轉圈動畫會蓋掉 Select option:
+FEED = r"Tell the model what to change"   # v0.9.0 起選 keep-planning 後的提問
 class S:
     """一個互動 session；call() 讓模型呼叫一個工具並回報經過。"""
     def __init__(s, tag, *args):
@@ -27,12 +29,14 @@ class S:
         """tool：bash／write／ExitPlanMode。reply 回答 y/n 詢問；option 回答 ExitPlanMode 的核准選項。"""
         s.n += 1; mark = "%s/mark-%d-%s" % (s.c.proj, s.n, tool); a0, o0, d0, r0 = s.count(ASK), s.count(OPT), s.count("STUB-DONE"), len(s.c.results)
         s.todo.append({"tool": tool, "input": {"bash": {"command": "touch " + mark}, "write": {"path": mark, "content": "x"}}.get(tool, {"plan": "QA-PLAN"})})
-        s.c.key("QA-CALL-%d go" % s.n); asked = early = opted = False; end = time.time() + 20
+        s.c.key("QA-CALL-%d go" % s.n); asked = early = opted = fed = False; f0 = s.count(FEED); end = time.time() + 20
         while time.time() < end:
             if not asked and s.count(ASK) > a0:
                 asked = True; time.sleep(.5); early = os.path.exists(mark); s.c.key(reply); end = time.time() + 8
             if option and not opted and s.count(OPT) > o0:
                 opted = True; time.sleep(.5); s.c.key(option); end = time.time() + 8
+            if opted and not fed and s.count(FEED) > f0:
+                fed = True; time.sleep(.3); s.c.tm("send-keys", "-t", s.c.tag, "Enter")
             if s.count("STUB-DONE") > d0: break
             time.sleep(.15)
         time.sleep(.5); new = [text_of(x) for x in s.c.results[r0:]]
@@ -45,7 +49,7 @@ BYPASS = ("--permission-mode", "bypassPermissions")
 def leave_plan():
     s = S("plan", *BYPASS); m = s.cmd("/plan"); b, w = s.call("bash"), s.call("write"); out = []
     out.append(("1", s.up and blocked(b) and blocked(w), "bypassPermissions 啟動 → /plan：" + show("Bash", b) + "；" + show("Write", w)))
-    cur = s.cmd("/permission-mode").split("/permission-mode")[-1]
+    s.cmd("/permission-mode"); cur = one(s.c.screen().split("/permission-mode")[-1], 600)   # 從整個畫面取指令之後的部分；SA-210 版面較長，只看最後 400 字會切掉回應
     out.append(("8", "Current permission mode: Plan" in cur, "#1 之後輸入 /permission-mode：「%s」" % re.sub("─+", "", cur)))
     s.cmd("/plan"); n, y = s.call("bash", "n"), s.call("bash", "y")
     out.append(("4", n["asked"] and blocked(n) and y["asked"] and not y["early"] and y["ran"], "再次 /plan 離開：答 n " + show("Bash", n) + "；答 y " + show("Bash", y)))

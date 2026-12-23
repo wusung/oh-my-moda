@@ -113,12 +113,12 @@ impl HistoryEntry {
 /// Rough token estimate: ~4 chars per token (same order of magnitude as the
 /// rest of the codebase's heuristics). Always at least 1 for non-empty input.
 pub fn estimate_tokens(s: &str) -> u64 {
-    let chars = s.chars().count() as u64;
-    if chars == 0 {
-        0
-    } else {
-        chars.div_ceil(4)
-    }
+    tokens_for_chars(s.chars().count() as u64)
+}
+
+/// `estimate_tokens` 的換算式，供逐行累計字元數的呼叫端使用（SA-313）。
+pub fn tokens_for_chars(chars: u64) -> u64 {
+    chars.div_ceil(4)
 }
 
 /// D-089：thinking 本體的 token 估算（簽章不計）。

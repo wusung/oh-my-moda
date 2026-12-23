@@ -13,3 +13,21 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+```
+RUN 51189325888 commit=dd6c4636dae005a020055f701089107801beca9c branch=SA-197-swe-20262278
+JOB changes success
+JOB lint success
+JOB build-test success
+JOB deps success
+JOB fmt success
+JOB scripts-e2e success
+JOB windows-build success
+JOB release-bin skipped
+BASE 51178804116 failed=0
+CI NOREGRESS run=51189325888 base=51178804116 known=0
+```
+報告 commit d8f93911d（docs/test-reports/SA-197.md、docs/qa/SA-197.md）；使用教學 c488adaf2。worktree 與分支已移除。
+
+**Done：** PR #662 收尾
+**收尾完成：** 2026-12-23 08:32:35

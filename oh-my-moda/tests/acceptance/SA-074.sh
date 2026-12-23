@@ -8,6 +8,7 @@
 # 注意：`-r` 已屬 `--resume`，REQ 中的 `-r` 記為疑點不判（只 INFO）。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub /v1/models 回 moda
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -145,20 +146,20 @@ tailtxt() { grep -v '^\s*$' "$OUT/$1.txt" | grep -v '^<<' | tail -"$2" | cut -c1
 # 「回傳 test」判法：以 stub 驗行為——初始 prompt「test」須被執行（stub 收到 user 文字 test，畫面出現 STUB-ECHO[test]），
 # 或輸入 exit 後的輸出段含 test。畫面上僅「> test」這行輸入回顯不算回傳。
 # 對照組 1c：同一 stub 下不帶 --run 的互動 `ommd "test"`，證明互動路徑會把初始 prompt 送模型。
-STEPS1='[{"wait":"> ","t":30},{"sleep":8},{"mark":"A"},{"send":"exit"},{"sleep":0.5},{"send":"\r"},{"mark":"B"},{"waitexit":20},{"mark":"C"}]'
+STEPS1='[{"wait":"[>❯] ","t":30},{"sleep":8},{"mark":"A"},{"send":"exit"},{"sleep":0.5},{"send":"\r"},{"mark":"B"},{"waitexit":20},{"mark":"C"}]'
 pty ac1 "$STEPS1" --run --print "test"; RC1=$PRC; NREQ1=$NREQ; FU1=$FIRST_USER
-WAIT1=$(grep -o "<<WAIT '> ' [A-Z]* t=[0-9.]*s>>" "$OUT/ac1.txt" | head -1)
+WAIT1=$(grep -o "<<WAIT '[^']*> *[^']*' [A-Z]* t=[0-9.]*s>>" "$OUT/ac1.txt" | head -1)
 EXITED1=$(grep -o '<<EXITED [A-Za-z]* t=[0-9.]*s>>' "$OUT/ac1.txt" | head -1)
 echo "    [ac1] 提示符：$WAIT1；exit 後：$EXITED1"
 echo "    [ac1] 畫面末 10 行（已去框線）："; grep -v '^\s*$' "$OUT/ac1.txt" | grep -v '^<<' | grep -v '[─│╭╰]' | tail -10 | cut -c1-160 | sed 's/^/      | /'
-PROMPT_OK=0; grep -q "<<WAIT '> ' HIT" "$OUT/ac1.txt" && PROMPT_OK=1
+PROMPT_OK=0; grep -q "<<WAIT '[^']*>[^']*' HIT" "$OUT/ac1.txt" && PROMPT_OK=1
 ALIVE_AT_A=0; grep -q '<<MARK A alive=True>>' "$OUT/ac1.txt" && ALIVE_AT_A=1
 AFTER_EXIT=$(seg ac1 '<<MARK B' '<<MARK C' | grep -v '^\s*$' | grep -v '^<<' | head -20)
 TEST_AFTER=0; grep -q 'test' <<<"$AFTER_EXIT" && TEST_AFTER=1
 ECHO1=0; grep -q 'STUB-ECHO\[test\]' "$OUT/ac1.txt" && ECHO1=1
 info 1a "互動模式：提示符出現=$([ $PROMPT_OK = 1 ] && echo 是 || echo 否)（$WAIT1）；送 exit 前（等 8 秒）程序仍存活=$([ $ALIVE_AT_A = 1 ] && echo 是 || echo 否)；輸入 exit 後 $EXITED1 退出碼=$RC1"
 info 1b "回傳 test：stub 收到請求數=$NREQ1（首則 user 文字「$FU1」）；畫面含 STUB-ECHO[test]=$([ $ECHO1 = 1 ] && echo 是 || echo 否)；exit 後輸出段含 test=$([ $TEST_AFTER = 1 ] && echo 是 || echo 否)；exit 後輸出段原文：「$(tr '\n' ' ' <<<"$AFTER_EXIT" | cut -c1-160)」"
-pty ac1c '[{"wait":"> ","t":30},{"sleep":8},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"waitexit":20}]' "test"
+pty ac1c '[{"wait":"[>❯] ","t":30},{"sleep":8},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"waitexit":20}]' "test"
 info 1c "對照（非 AC）：互動 \`ommd \"test\"\`（無 --run）stub 請求數=$NREQ 首則 user「$FIRST_USER」畫面含 STUB-ECHO[test]=$(grep -q 'STUB-ECHO\[test\]' "$OUT/ac1c.txt" && echo 是 || echo 否) RC=$PRC"
 if [ $PROMPT_OK = 1 ] && [ $ALIVE_AT_A = 1 ] && [ "$RC1" = 0 ] && { [ $ECHO1 = 1 ] || [ $TEST_AFTER = 1 ]; }; then
   ok 1 "AC-016-01：--run --print test 進入互動模式並顯示提示符，輸入 exit 後回傳 test（STUB-ECHO[test]=$ECHO1／exit 後含 test=$TEST_AFTER），退出碼 $RC1"
@@ -188,7 +189,7 @@ timeout 30 "$BIN" -r --print "test" </dev/null 2>&1 | head -200 > "$OUT/i1.txt";
 info 3 "疑點：\`ommd -r --print test\`（-r=--resume）rc=$RCI1 輸出：$(head -2 "$OUT/i1.txt" | cut -c1-160 | tr '\n' ' ')"
 # ---------- 4 FR-016-03（PM rc.11 裁決併入 Redo）----------
 # 互動中 Ctrl+C 不退出、回到提示列（第一次提示；之後輸入仍送模型）；第二次 Ctrl+C 正常結束 rc 0。
-pty fr3 '[{"wait":"> ","t":30},{"sleep":2},{"send":"\u0003"},{"sleep":3},{"mark":"A"},{"send":"afterctrlc"},{"sleep":0.5},{"send":"\r"},{"wait":"STUB-ECHO\\[afterctrlc\\]","t":20},{"sleep":2},{"mark":"B"},{"send":"\u0003"},{"wait":"again","t":5},{"send":"\u0003"},{"waitexit":15}]' --run
+pty fr3 '[{"wait":"[>❯] ","t":30},{"sleep":2},{"send":"\u0003"},{"sleep":3},{"mark":"A"},{"send":"afterctrlc"},{"sleep":0.5},{"send":"\r"},{"wait":"STUB-ECHO\\[afterctrlc\\]","t":20},{"sleep":2},{"mark":"B"},{"send":"\u0003"},{"wait":"again","t":5},{"send":"\u0003"},{"waitexit":15}]' --run
 FIRST=$(awk 'index($0,"<<MARK A"){exit} f; index($0,"<<SEND"){f=1}' "$OUT/fr3.txt" | grep -v '^<<' | grep -v '^\s*$' | grep -v '[─│╭╰]' | tail -3 | cut -c1-120 | tr '\n' '|')
 ALIVE_A=0; grep -q '<<MARK A alive=True>>' "$OUT/fr3.txt" && ALIVE_A=1
 ECHO4=0; grep -q 'STUB-ECHO\[afterctrlc\]' "$OUT/fr3.txt" && ECHO4=1

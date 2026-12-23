@@ -11,6 +11,8 @@ dirs = { workspace = true }
 anyhow = { workspace = true }
 chrono = { workspace = true }
 sha2 = "0.10"
+libc = { workspace = true }
+url = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
@@ -62,6 +62,8 @@ pub struct Agent {
     pub event_model: Option<String>,
     /// SA-012: session id reported in emitted events; defaults to the loop's internal id.
     pub event_session_id: Option<String>,
+    /// D-124：目前會話 id（`bind_session` 設定），hook payload 與分類器用；未綁定時每次 `run` 隨機產生。
+    pub(crate) session_id: Option<Uuid>,
     /// REQ-200: render tool calls, tool results, and intermediate model text
     /// to the terminal (interactive sessions only). Defaults to `false`; the
     /// CLI enables it in the interactive loop. `--print`/`--output-format`
@@ -97,7 +99,7 @@ fn is_non_interactive() -> bool {
 }
 
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
-fn get_ommd_default_tools(
+pub(crate) fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
     plan_mode: PlanModeState,
@@ -119,7 +121,6 @@ fn get_ommd_default_tools(
     tools.push(Arc::new(ReadTool::new()));
     tools.push(Arc::new(WriteTool::new()));
     tools.push(Arc::new(EditTool::new()));
-    tools.push(Arc::new(FsTool::new()));
     tools.push(Arc::new(GlobTool::new()));
     tools.push(Arc::new(GrepTool::new()));
     tools.push(Arc::new(WebFetchTool::new()));
@@ -157,7 +158,6 @@ fn get_tools_by_names(
             "edit" => Some(Arc::new(EditTool::new())),
             "enterworktree" => Some(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings)))),
             "exitreeworktree" => Some(Arc::new(ExitWorktreeTool::new())),
-            "fs" => Some(Arc::new(FsTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),
             "grep" => Some(Arc::new(GrepTool::new())),
             "webfetch" => Some(Arc::new(WebFetchTool::new())),
@@ -270,6 +270,7 @@ impl Agent {
             event_include_partial_messages: false,
             event_model: None,
             event_session_id: None,
+            session_id: None,
             render_tool_events: false,
             bare: false,
             scratchpad_dir: None,
@@ -300,7 +301,6 @@ impl Agent {
                             "read".to_string(),
                             "write".to_string(),
                             "edit".to_string(),
-                            "fs".to_string(),
                             "glob".to_string(),
                             "grep".to_string(),
                             "webfetch".to_string(),
@@ -318,7 +318,7 @@ impl Agent {
                     )
                 } else {
                     // Specific tool names requested
-                    get_tools_by_names(tools, shared_manager.clone(), agent.settings.clone())
+                    get_tools_by_names(&oh_my_moda_config::removed_tools::replace_fs(tools), shared_manager.clone(), agent.settings.clone())
                 }
             }
             None => {
@@ -422,7 +422,7 @@ impl Agent {
 
             // Execute the prompt to get the subagent's output
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
-            eprintln!("Agent output: {}", agent_output);
+            eprintln!("Agent output: {}", crate::terminal_text::for_stderr(&agent_output));
 
             // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
@@ -470,7 +470,7 @@ impl Agent {
     ) -> Result<(), Error> {
         match forward_target {
             ForwardTarget::Stdout => {
-                println!("{}", agent_output);
+                println!("{}", crate::terminal_text::for_stdout(agent_output));
                 Ok(())
             }
             ForwardTarget::File(path) => {
@@ -599,7 +599,7 @@ impl Agent {
         // 若 session 啟動時已由呼叫方建立（self.scratchpad_dir 已設，session-id 與
         // ~/.moda/sessions/<id> 一致），直接沿用；否則（直接呼叫 Agent::run 的情境）
         // 以隨機 session-id 臨時建立，保持既有行為。
-        let session_id = Uuid::new_v4().to_string();
+        let session_id = self.session_id.unwrap_or_else(Uuid::new_v4).to_string();
         let scratchpad = self.scratchpad_for_run(&session_id);
         if scratchpad.enabled {
             // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR（供 BashTool 子行程讀取）。

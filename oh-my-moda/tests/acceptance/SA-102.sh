@@ -11,6 +11,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 2
 real() { local c; c=$(command -v claude) || { echo 無; return; }; echo "$c $(sha256sum "$(readlink -f "$c")" | cut -c1-64)"; }
 REAL0=$(real)
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\|XDG\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ROOT=$(mktemp -d "$SB/acc-sa102-XXXXXX") || exit 2
 export HOME="$ROOT/home" XDG_DATA_HOME="$ROOT/home/.local/share" XDG_CONFIG_HOME="$ROOT/home/.config" XDG_CACHE_HOME="$ROOT/home/.cache"
 mkdir -p "$HOME" "$ROOT/proj"; cd "$ROOT/proj" || exit 2
