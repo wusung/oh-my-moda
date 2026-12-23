@@ -44,5 +44,5 @@
 
 - 紀錄：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-180.md （逐項輸出、執行檔 sha256、log 路徑）。
 - 對照：rc.5 執行檔（`372db8914`）跑同一支腳本為 PASS 20、FAIL 27。PM 的 `spoof.py`、`ask.py` 原檔也在兩版各跑一次，rc.6 看得到真正的命令。
-- 腳本：`D-180.sh` 還沒提交，因為 rc.6 整輪回歸在 10:01 開始執行。目前在 `/home/ubuntu/Workspace/ommd-sandbox/d180/D-180.sh`，回歸結束後提交，並把 commit 補進紀錄。
+- 腳本：`oh-my-moda/tests/acceptance/D-180.sh`，commit 424ccc752（10:07 回歸結束後提交，與實測所用的沙盒副本逐位元組相同）。
 - 另有四點需要 PM 知道，不影響結果，見紀錄末段；其中自動測試 `subagent_prompt_is_safe` 用錯工具名稱，沒有真的測到 subagent。
