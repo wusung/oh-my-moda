@@ -920,6 +920,15 @@ def collect(root, now, gh_mode):
     return f, items, expired
 
 
+def open_handoffs(root, now, role):
+    """交給 role 的未結交接單 → [Item]（同 audit_handoffs 的範圍與結案判定；gh 只讀快取、不寫檔）。
+    qa_busy.py import：qa 有未結單、最後進展未超過門檻×ESCALATE_X → qa_gate.py 不關 qa tab（2026-12-23 QA-GATE-background-close）。"""
+    f = Facts(root, now, "cache")
+    items = []
+    audit_handoffs(f, items, [], blocker_set(f))
+    return [i for i in items if role_of(Path(i.path).name) == role]
+
+
 def summary(items, expired):
     k = sum(1 for i in items if i.status == "STALE")
     j = sum(1 for i in items if i.status == "ORPHAN")

@@ -153,7 +153,7 @@
 - 做：同 swe-N（改 code → commit → `task_pr.py open` 開 fix PR；backport 分支只 commit＋`--seal`）；開出 PR 後推進器規則 2 關 tab。逾時由 rel-triage 督導（work_audit）。
 
 ## qa（臨時 tab `qa`，單一）
-- 關 tab：規則 9（報告或指派的驗收檔 commit 後）；其餘情況閒置超過寬限期且無未完成驗收批次，由 `scripts/py/qa_gate.py`（規則 6 之後）關閉，規則 6 下一輪重開（2026-12-14）。手動以 qa-start.sh 跑 ACCEPT 時不寫 `.qa-accept-ids`，跑完不會被規則 9 關，靠此閘門回收。
+- 關 tab：規則 9（報告或指派的驗收檔 commit 後）；其餘情況閒置超過寬限期、無未完成驗收批次、pane 下無背景行程且無未結的 qa 單（最後進展未超過稽核門檻 2 倍），由 `scripts/py/qa_gate.py`（規則 6 之後）關閉，規則 6 下一輪重開（2026-12-14）。手動以 qa-start.sh 跑 ACCEPT 時不寫 `.qa-accept-ids`，跑完不會被規則 9 關，靠此閘門回收。
 - 改 repo 內檔案用 Claude Code 原生 Edit／Write 工具（使用者 2026-12-10：「移除 codemod……回到 claude code 原本的作法」）：先 Read 再 Edit，`old_string` 從 Read 輸出逐字複製；程式碼一律用自己 worktree 的絕對路徑。機械性、由資料決定的內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「改檔工具：Edit／Write 與 Python 產生器」。
 - 驗收：`ACCEPT-procedure-qa.md`——用**已部署的 ommd** 在 `boot-sandbox.sh` 沙盒逐條實測，寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（最後一行 `QA 實測：PASS|FAIL（待 PM 判定）`）與可重跑的 `oh-my-moda/tests/acceptance/<TaskID>.sh`。不判定、不改 backlog。由推進器規則 6 以 `qa-start.sh ACCEPT-procedure-qa.md` 自動開。
 - 自舉：lead 收到 release（部署完成）通知後執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/qa-start.sh` 開 tab，交接單 `handoff/BOOT-PROBE-qa.md`，在沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<部署hash>.md` 交 lead；報告 commit 後推進器規則 9 自動關 tab；同一部署 hash 不重測；失敗由 lead 判斷（技術異常）。
