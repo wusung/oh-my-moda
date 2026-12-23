@@ -335,6 +335,45 @@ class DeployContains(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertTrue(out[0].startswith("DEPLOY-MISSING SA-100 "))
 
+    def test_fallback_skips_other_id_prefix(self):
+        """標題開頭是別的 ID、文中提到本 ID（D-105 38b8ab022「…確保 D-017…」）→ 不算本任務；開頭是本 ID → 仍 MISSING。"""
+        d = self.git("rev-parse", "HEAD")
+        self.deploy(d)
+        self.write("oh-my-moda/crates/b.rs", "b\n")
+        self.commit("D-105: 修正權限分類器，確保 D-017 試跑可 commit")
+        self.assertEqual(self.cli("D-017"), (0, ["DEPLOY-NOCODE D-017"]))
+        self.write("oh-my-moda/crates/c.rs", "c\n")
+        c = self.commit("D-017: 修 ETXTBSY")
+        self.assertEqual(self.cli("D-017"), (1, [f"DEPLOY-MISSING D-017 標 Deployed 但不在部署 {d[:9]}（未含 {c[:9]}）"]))
+
+    def test_fallback_no_id_prefix_still_counts(self):
+        """標題開頭沒有任務 ID、文中帶本 ID → 維持現行判定（計入）。"""
+        d = self.git("rev-parse", "HEAD")
+        self.deploy(d)
+        self.write("oh-my-moda/crates/b.rs", "b\n")
+        c = self.commit("修 ETXTBSY（D-017）")
+        self.assertEqual(self.cli("D-017"), (1, [f"DEPLOY-MISSING D-017 標 Deployed 但不在部署 {d[:9]}（未含 {c[:9]}）"]))
+
+    def test_fallback_backlog_long_id_prefix(self):
+        """開頭 ID 依 backlog 取最長前綴（task_ids.py）：OMMD-UTF8-ERROR 開頭、文中提到 D-062 → 不算 D-062；本 ID 本身計入。"""
+        self.write("oh-my-moda/docs/requirements/backlog.md", "| ID | x |\n|---|---|\n| OMMD-UTF8-ERROR | a |\n| D-062 | b |\n")
+        self.commit("backlog")
+        d = self.git("rev-parse", "HEAD")
+        self.deploy(d)
+        self.write("oh-my-moda/crates/b.rs", "b\n")
+        c = self.commit("OMMD-UTF8-ERROR: 修，D-062 相關")
+        self.assertEqual(self.cli("D-062"), (0, ["DEPLOY-NOCODE D-062"]))
+        rc, out = self.cli("OMMD-UTF8-ERROR")
+        self.assertEqual((rc, out), (1, [f"DEPLOY-MISSING OMMD-UTF8-ERROR 標 Deployed 但不在部署 {d[:9]}（未含 {c[:9]}）"]))
+
+    def test_acceptance_script_exempt(self):
+        """qa 驗收 commit 只加 oh-my-moda/tests/acceptance/（D-017 5d8054802）→ 不進執行檔，免查。"""
+        self.deploy(self.git("rev-parse", "HEAD"))
+        self.write("oh-my-moda/docs/acceptance/D-017.md", "x\n")
+        self.write("oh-my-moda/tests/acceptance/D-017.sh", "x\n")
+        self.commit("驗收實測 D-017: PASS（qa）")
+        self.assertEqual(self.cli("D-017"), (0, ["DEPLOY-EXEMPT D-017 scripts-only"]))
+
     def test_no_stamp_unknown(self):
         self.pr_merge(1, "SA-11-swe-1")
         self.assertEqual(self.cli("SA-11"), (0, ["DEPLOY-UNKNOWN SA-11 沒有部署紀錄"]))

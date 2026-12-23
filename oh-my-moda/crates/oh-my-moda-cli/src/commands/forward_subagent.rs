@@ -29,8 +29,6 @@ pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<S
             agent.register_tool(WriteTool::new());
         } else if tool_name == "edit" {
             agent.register_tool(EditTool::new());
-        } else if tool_name == "fs" {
-            agent.register_tool(FsTool::new());
         } else if tool_name == "glob" {
             agent.register_tool(GlobTool::new());
         } else if tool_name == "grep" {

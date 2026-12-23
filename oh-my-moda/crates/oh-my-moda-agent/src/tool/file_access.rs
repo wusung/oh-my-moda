@@ -56,10 +56,7 @@ impl FileTarget {
             FileUse::Path { kind, key } => (kind, key, false),
             FileUse::Glob { key } => (AccessKind::Search, key, true),
         };
-        let raw = match args.get(key).and_then(Value::as_str) {
-            Some(raw) => raw.to_string(),
-            None => ".".to_string(), // fs list 省略 path
-        };
+        let raw = args.get(key).and_then(Value::as_str)?.to_string();
         let (shown, tail) = if glob { split_glob(&raw) } else { (raw.clone(), None) };
         let path = absolute(&shown, cwd, home);
         Some(Self { kind, key, raw, shown, path, tail, is_glob: glob })
@@ -85,6 +82,11 @@ impl FileTarget {
     /// 工具要開啟的絕對路徑；工作目錄不是 UTF-8 時無法寫進參數，回 `None`（沿用原參數，指向同一個檔）。
     fn opened(&self) -> Option<&str> {
         self.path.to_str()
+    }
+
+    /// 路徑一律換成 [`Self::opened`] 的參數。
+    pub fn opened_args(&self, args: &Value) -> Value {
+        self.opened().map_or_else(|| args.clone(), |path| self.with_path(args, path.to_string()))
     }
 
     /// 給其他閘門（工作目錄圍欄、worktree、hook）的參數：字面與實際開啟的檔案可能不同時

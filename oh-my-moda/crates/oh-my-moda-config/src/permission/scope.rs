@@ -73,7 +73,8 @@ pub fn accept_edits_decision(class: ToolClass) -> Decision {
                 path.display()
             ),
         },
-        ToolClass::Other => Decision::Prompt {
+        // Guarded 已由 `protected::decision` 處理，不會走到這裡
+        ToolClass::Other | ToolClass::Guarded { .. } => Decision::Prompt {
             reason: "AcceptEdits mode only automatically allows read-only tools, file editing, and fs commands within working directory".to_string(),
         },
     }

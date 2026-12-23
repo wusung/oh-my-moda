@@ -170,6 +170,12 @@ impl MemoryTool {
         Self { memory_dir: None }
     }
 
+    /// 專案自動記憶的目錄（D-135：其中的 Markdown 檔不算受保護路徑）；不印警告、不建立目錄。
+    pub(crate) fn dir_from_env(cwd: &Path, home: Option<&Path>) -> Option<PathBuf> {
+        let set = std::env::var_os(MEMORY_DIR_ENV).filter(|d| !d.is_empty());
+        set.map(|d| cwd.join(d)).or_else(|| memory_dir_for(cwd, home?))
+    }
+
     /// `$OMMD_MEMORY_DIR` (legacy `OMD_MEMORY_DIR` honored with a warning; non-empty) wins; otherwise derives the project
     /// memory directory from cwd + home. Unresolvable home disables
     /// auto-capture with a one-line warning — never a fixed path.

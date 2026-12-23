@@ -214,10 +214,10 @@ fn remote_control_suffix(args: &Args, session_name: &str) -> String {
 pub(crate) async fn async_main(mut args: Args) {
     // Initialize tracing based on verbose flag
     if args.verbose {
-        tracing_subscriber::fmt().with_max_level(tracing::Level::TRACE).init();
+        tracing_subscriber::fmt().with_writer(std::io::stderr).with_max_level(tracing::Level::TRACE).init();
         tracing::trace!("Verbose mode enabled");
     } else {
-        tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).init();
+        tracing_subscriber::fmt().with_writer(std::io::stderr).with_max_level(tracing::Level::INFO).init();
         tracing::trace!("Verbose mode disabled");
     }
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
@@ -249,13 +249,7 @@ pub(crate) async fn async_main(mut args: Args) {
         }
         validate_model_override(&settings, requested).await;
     }
-    // NFR-056-02: validate --name before any session-store read/write.
-    if let Some(name) = args.name.as_deref() {
-        if let Err(e) = validate_session_name(name) {
-            eprintln!("Error: {}", e);
-            std::process::exit(2);
-        }
-    }
+    crate::workspace_trust::arg_errors::check_session_options(&args);
 
     // Handle device code flow authentication (SA-205)
     if args.device_code_flow {
@@ -337,11 +331,6 @@ pub(crate) async fn async_main(mut args: Args) {
     // Fatal on an unreadable/invalid --mcp-config (explicit error, non-zero exit).
     let mcp_config = resolve_mcp_config(&args);
 
-    if args.pr.is_some() && args.session_id.is_none() {
-        eprintln!("Error: --pr requires --session-id <uuid>");
-        std::process::exit(2);
-    }
-
     // Validate --fork-session usage (FR-061-01, FR-061-04)
     if args.fork_session && !args.resume.is_some() && !args.continue_session {
         eprintln!("Warning: --fork-session has no effect without --resume or --continue");
@@ -411,18 +400,11 @@ pub(crate) async fn async_main(mut args: Args) {
                     }
                 }
             }
-            Err(SessionError::InvalidUuid(_)) => {
-                eprintln!("Error: --session-id must be a UUID (e.g. 123e4567-e89b-12d3-a456-426655440000), got '{}'", raw);
-                std::process::exit(2);
-            }
             Err(e) => {
                 eprintln!("Error: {}", e);
                 std::process::exit(1);
             }
         }
-    } else if args.continue_session && args.resume.is_some() {
-        eprintln!("Error: --continue and --resume cannot be used together");
-        std::process::exit(2);
     } else if args.continue_session {
         // FR-010-10: most recently used session created in the current directory.
         let cwd = std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
@@ -571,34 +553,12 @@ pub(crate) async fn async_main(mut args: Args) {
 
     // Handle cloud argument (SA-207)
     if let Some(cloud_arg) = &args.cloud {
-        // Check if cloud mode conflicts with other session options
-        if args.no_session_persistence {
-            eprintln!("Error: --cloud requires session persistence (--no-session-persistence is set)");
-            std::process::exit(2);
-        }
-        if args.session_id.is_some() {
-            eprintln!("Error: --cloud and --session-id cannot be used together");
-            std::process::exit(2);
-        }
-        if args.continue_session {
-            eprintln!("Error: --cloud and --continue cannot be used together");
-            std::process::exit(2);
-        }
-        if args.resume.is_some() {
-            eprintln!("Error: --cloud and --resume cannot be used together");
-            std::process::exit(2);
-        }
-
         // SA-103: 解析與會話處理在 oh_my_moda_cli::cloud_session；附加只載入既有會話。
         resolved_session = Some(resolve_cloud_or_exit(cloud_arg));
     }
 
     // Handle teleport argument (SA-053 / REQ-053)：恢復會話並進入傳送模式，
     // 不自行建立佔位 session：目標會話必須已存在。
-    if args.teleport.is_some() && args.no_session_persistence {
-        eprintln!("Error: --teleport 需要會話持久化（未設 --no-session-persistence）");
-        std::process::exit(2);
-    }
     match args.teleport.as_ref() {
         Some(Some(target)) => {
             let store = SessionStore::with_default_dir();

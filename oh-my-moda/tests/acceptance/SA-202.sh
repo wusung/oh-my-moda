@@ -15,6 +15,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
 ROOT=$(mktemp -d "$SB/acc-sa202.XXXXXX") || exit 2
 export HOME="$SB/SA-202-home"; mkdir -p "$HOME/.ommd" "$ROOT/tools"
@@ -131,11 +132,15 @@ S1=$(first_sent_tools)
 if [ "$L1" -eq 1 ] && [ -n "$P1" ] && [ "$P1" = "$S1" ]; then ok 1a "print 路徑 stderr 清單（1 行）＝送出清單：[$P1]"
 else ng 1a "print 路徑：tools 行數=$L1；stderr=[$P1]；送出=[$S1]"; fi
 scen '{"mode":"text"}'; mkdir -p "$ROOT/i1"
-SCR=$(cd "$ROOT/i1" && OMMD_DEBUG=1 STEPS='[{"wait":"> ","t":20},{"sleep":1.5},{"send":"hi"},{"sleep":0.5},{"send":"\r"},{"wait":"SA202-OK","t":30},{"sleep":1},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":2}]' timeout 90 python3 -I "$ROOT/tools/pty.py" 60 "$BIN" | head -c 400000)
+SCR=$(cd "$ROOT/i1" && OMMD_DEBUG=1 STEPS='[{"wait":"[>❯] ","t":20},{"sleep":1.5},{"send":"hi"},{"sleep":0.5},{"send":"\r"},{"wait":"SA202-OK","t":30},{"sleep":1},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":2}]' timeout 90 python3 -I "$ROOT/tools/pty.py" 60 "$BIN" | head -c 400000)
 I1=$(grep -o 'ommd: tools: \[[^]]*\]' <<<"$SCR" | head -1 | sed -e 's/^ommd: tools: \[//' -e 's/\]$//')
 SI=$(first_sent_tools)
-if [ -n "$I1" ] && [ "$I1" = "$P1" ] && [ "$I1" = "$SI" ]; then ok 1c "互動路徑（pty）清單＝print 清單＝互動送出清單"
-else ng 1c "互動 stderr=[$I1]；互動送出=[$SI]；print=[$P1]"; echo "$SCR" | tail -15; fi
+# D-065（v0.10.0 起）：-p 不提供 EnterPlanMode、ExitPlanMode，其餘必須完全相同；v0.8.0、v0.9.0 沒有 D-065，兩邊必須完全相同。
+case "$(timeout 30 "$BIN" --version </dev/null 2>&1 | head -1)" in *" 0.8."*|*" 0.9."*) WANT1c="";; *) WANT1c="EnterPlanMode ExitPlanMode";; esac
+lst() { tr -d ' ' <<<"$1" | tr ',' '\n' | sort; }
+ONLY_I=$(comm -23 <(lst "$SI") <(lst "$S1") | paste -sd' '); ONLY_P=$(comm -13 <(lst "$SI") <(lst "$S1") | paste -sd' ')
+if [ -n "$I1" ] && [ "$I1" = "$SI" ] && [ -n "$S1" ] && [ "$ONLY_I" = "$WANT1c" ] && [ -z "$ONLY_P" ]; then ok 1c "互動 stderr 清單＝互動送出清單；與 print 相比只多 [${ONLY_I}]（應為 [${WANT1c}]）、print 沒有多的"
+else ng 1c "只有互動有=[$ONLY_I]（應為 [$WANT1c]）；只有 print 有=[$ONLY_P]（應為空）；互動 stderr=[$I1]；互動送出=[$SI]；print=[$P1]"; echo "$SCR" | tail -15; fi
 miss=""; for t in bash read write edit glob grep; do grep -qw "$t" <<<", $S1," || miss="$miss $t"; done
 if [ -z "$miss" ]; then ok 1d "print 路徑預設送出含 bash/read/write/edit/glob/grep（FR-202-01）"; else ng 1d "print 路徑預設缺：$miss"; fi
 

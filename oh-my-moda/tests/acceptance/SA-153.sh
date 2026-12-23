@@ -83,6 +83,7 @@ def case(tag, settings, steps, args=(), verdict="allow", inter=None, model="sa15
     env = {"PATH": os.environ["PATH"], "HOME": home, "LANG": "C.UTF-8", "TERM": "xterm-256color", "NO_COLOR": "1", "GIT_AUTHOR_NAME": "qa", "GIT_AUTHOR_EMAIL": "qa@example.invalid",
            "GIT_COMMITTER_NAME": "qa", "GIT_COMMITTER_EMAIL": "qa@example.invalid", "OMMD_API_KEY": KEY, "OMMD_BASE_URL": BASE + "/" + tag}
     if model: env["OMMD_MODEL"] = model
+    env["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
     r = {"tag": tag, "sf": sf, "prompts": None}; t = time.time()
     if inter is not None: r["out"], r["prompts"] = tty([BIN, *args], env, proj, inter); r["rc"] = None
     else:

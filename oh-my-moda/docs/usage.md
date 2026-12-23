@@ -64,7 +64,19 @@
 
 `ommd mcp reset-project-choices` 清除目前專案的核准與拒絕紀錄。
 
-核准機制只涵蓋 `.mcp.json`。專案的 hooks 與 statusLine 命令不受此限制，請勿在不信任的專案目錄執行 ommd。
+核准機制只涵蓋 `.mcp.json`。專案的 hooks、statusLine 與 `allow` 規則由資料夾信任控管，見下一節。
+
+## 資料夾信任
+
+第一次在某個資料夾啟動互動模式時，ommd 會先詢問是否信任它；選 Yes 之前，不執行 hooks、statusLine、git 或 MCP 伺服器，也不呼叫模型。
+
+- **互動模式**：選 Yes 後記住，之後不再詢問。git repo 以根目錄為準，子目錄與 worktree 都適用。
+- **`-p`／CI**：不詢問，但專案設定檔的 `permissions.allow` 不生效，stderr 印一行提示。要讓它生效，加 `--trust-workspace` 或設 `OMMD_TRUST_WORKSPACE=1`。
+- **以管線餵輸入但沒加 `-p`**：未信任時以結束碼 1 結束，同樣加上述旗標或環境變數。
+
+**注意：** `-p` 不詢問，仍會執行專案的 hooks。在不可信的 repo 執行 `-p` 時，加 `--setting-sources user` 或 `--safe-mode`。
+
+完整說明見 [usage.md 的「資料夾信任」](../../docs/usage.md#資料夾信任d-114)。
 
 ## 檔案路徑的權限規則
 
@@ -76,17 +88,30 @@
 { "permissions": { "deny": ["Read(.env)", "Read(secrets/**)", "Read(~/.ssh/**)"] } }
 ```
 
-這會擋下讀取、搜尋、列出，以及寫入。只寫工具名的 `Read` 不夠：它停用 Read 工具，但 Grep、Glob 仍會顯示檔案內容或名稱。
+這會擋下讀取、搜尋，以及寫入。只寫工具名的 `Read` 不夠：它停用 Read 工具，但 Grep、Glob 仍會顯示檔案內容或名稱。
 
 ### 規則適用哪些工具
 
 | 規則 | 適用 |
 |---|---|
-| `Read(路徑)` | Read、Grep、Glob、`fs` 的讀取與列出；在 `deny` 中另外擋 Write、Edit、`fs` 的寫入 |
-| `Edit(路徑)` | Write、Edit、`fs` 的寫入 |
-| `Read`、`Edit`、`Write`（只寫工具名） | 該工具；在 `deny`、`ask` 中另外包含 `fs` 的對應操作。`deny` 的 `Read` 也擋寫入 |
+| `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit |
+| `Edit(路徑)` | Write、Edit |
+| `Read`、`Edit`、`Write`（只寫工具名） | 該工具。`deny` 的 `Read` 也擋寫入 |
 
-搜尋或列出上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。
+搜尋上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。
+
+### `fs` 工具已移除（D-182）
+
+v0.11.0 起（尚未出版），ommd 專有的 `fs` 工具已移除，主會話與子代理都不再提供。它的讀取、寫入、列出分別改用 Read、Write、Glob。
+
+| 原本寫 `fs` 的地方 | v0.11.0 起的行為 | 請改成 |
+|---|---|---|
+| `--tools`、settings 的 `tools`、自訂代理的 `tools` | 換成 Read、Write、Glob，每次執行在 stderr 警告一次；這個換算只保留一版 | 直接列出需要的工具 |
+| `permissions` 的 `allow`、`deny`、`ask`，`--allowed-tools`、`--disallowed-tools` | 可以保留，不影響其他工具 | 刪除，或改用 `Read(路徑)`、`Edit(路徑)` |
+
+- 換算後的工具仍受 deny 規則與 hook 限制。例如 `"tools": ["fs"]` 加上 deny `Write`，只會得到 Read 與 Glob。
+- 自訂代理換算後，仍只能使用主會話有的工具。
+- 含 `fs` 呼叫的舊會話可以照常用 `--resume` 繼續。
 
 ### 路徑寫法
 
@@ -110,7 +135,7 @@
 |---|---|---|
 | `Write(路徑)`、`NotebookEdit(路徑)` | `allow` 不生效；`deny`、`ask` 只比對文字 | `Edit(路徑)` |
 | `Grep(路徑)`、`Glob(路徑)` | 不生效（`deny`、`ask` 的 `**` 除外） | `Read(路徑)` |
-| `fs(路徑)` | 不生效（`deny`、`ask` 的 `**` 除外） | `Read(路徑)` 或 `Edit(路徑)` |
+| `fs(路徑)` | 不生效；`fs` 工具已移除 | `Read(路徑)` 或 `Edit(路徑)` |
 | `Read(/絕對路徑)`（單一斜線） | `deny`、`ask` 照舊生效 | `Read(//絕對路徑)` |
 | 含 `..` 的路徑 | `allow` 不生效；`deny`、`ask` 只比對文字 | `//` 開頭的絕對路徑 |
 | `Read(!路徑)` | 尚不支援，不生效 | — |

@@ -1,6 +1,6 @@
 //! 權限決策核心（SA-153 / REQ-153）。
 //!
-//! 除路徑分類（`classify_tool`：`scope`、`fs_command` 會讀檔案系統解析連結）外皆為純函式（NFR-153-05）：輸入 mode × rules × tool call（+ cwd 等參數），
+//! 除路徑分類（`classify_tool`：`scope`、`fs_command` 會讀檔案系統解析連結，後者另讀 PATH）外皆為純函式（NFR-153-05）：輸入 mode × rules × tool call（+ cwd 等參數），
 //! 輸出決策，不做 I/O、不讀環境變數、不碰 stdin。測試可直接單元測試完整矩陣。
 //!
 //! 規則優先序（FR-153-04/07）：deny > ask > allow；未命中任何規則時依 mode 決定
@@ -14,12 +14,15 @@ use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::bash_words::split_words;
 use crate::permission_rules::RuleDecision;
 use crate::settings::{PermissionMode, PermissionPrompts};
 
 pub mod fs_command;
+pub mod protected;
 pub mod resolve;
 pub mod scope;
+mod sed;
 
 pub use fs_command::fs_command_in_cwd;
 
@@ -38,6 +41,8 @@ pub enum ToolClass {
     ReadOnlyOutsideWorkingDirs(PathBuf),
     /// write/edit/Bash fs 指令的目標無法解析（連結迴圈、無法讀取；D-134）；acceptEdits 直接拒絕
     UnresolvablePath(PathBuf),
+    /// 寫入受保護路徑或刪除關鍵路徑（D-135）；allow 規則不能核准。`unresolvable` 同上一項
+    Guarded { hit: protected::Hit, unresolvable: bool },
     /// 其他（需完整權限流程）
     Other,
 }
@@ -57,6 +62,7 @@ pub enum Decision {
 /// （呼叫端應視為「無法安全分類」，不得放行）。
 ///
 /// 引號：單引號內原樣保留；雙引號內處理 `\"` 與 `\\`；未加引號的 `\x` 視為 `x`。
+/// 只供 `safety_refusal` 比對拒絕清單；判斷能否放行一律用 `bash_words::split_words`（D-140）。
 pub fn tokenize_bash(cmd: &str) -> Option<Vec<String>> {
     let mut tokens = Vec::new();
     let mut cur = String::new();
@@ -181,6 +187,35 @@ pub fn classify_tool(
     home: Option<&Path>,
     requires_permission: bool,
 ) -> ToolClass {
+    classify_tool_in(tool_name, args, cwd, home, requires_permission, &protected::Session::default())
+}
+
+/// 同上；`session` 提供受保護路徑的例外與額外保護的路徑（D-135）。
+pub fn classify_tool_in(
+    tool_name: &str,
+    args: &Value,
+    cwd: &Path,
+    home: Option<&Path>,
+    requires_permission: bool,
+    session: &protected::Session,
+) -> ToolClass {
+    let class = classify_by_scope(tool_name, args, cwd, home, requires_permission);
+    if class == ToolClass::ReadOnly {
+        return class;
+    }
+    match protected::check(tool_name, args, cwd, home, session) {
+        Some(hit) => ToolClass::Guarded { hit, unresolvable: matches!(class, ToolClass::UnresolvablePath(_)) },
+        None => class,
+    }
+}
+
+fn classify_by_scope(
+    tool_name: &str,
+    args: &Value,
+    cwd: &Path,
+    home: Option<&Path>,
+    requires_permission: bool,
+) -> ToolClass {
     // D-095：依工具屬性判斷是否需要權限。免權限工具（todowrite、read、subagent 家族…）
     // 在 Manual 模式下不逐次詢問；settings 的 deny／ask 規則由 decide() 優先評估，
     // 與此屬性無關（deny 一律擋）。
@@ -192,9 +227,10 @@ pub fn classify_tool(
         name if is_plan_mode_tool(name) => ToolClass::ReadOnly,
         "write" | "edit" => scope::classify_file_edit(args, cwd),
         "bash" => match args.get("command").and_then(Value::as_str) {
-            Some(cmd) => match tokenize_bash(cmd) {
-                Some(tokens) => fs_command::classify_fs_command(&tokens, cwd, home),
-                None => ToolClass::Other,
+            // D-140：以保留引號資訊的斷詞分類；看不懂的語法不自動放行
+            Some(cmd) => match split_words(cmd) {
+                Ok(words) => fs_command::classify_fs_command(&words, cwd, home),
+                Err(_) => ToolClass::Other,
             },
             None => ToolClass::Other,
         },
@@ -257,7 +293,7 @@ pub fn deny_read_hit(
 
 /// 逐次決策主函式（FR-153-05 矩陣；純函式）。
 ///
-/// 優先序：deny 規則 > ask 規則 > allow 規則 > mode 預設行為；
+/// 優先序：deny 規則 > ask 規則 > 受保護與關鍵路徑（D-135） > allow 規則 > mode 預設行為；
 /// `fail_closed` 會把任何放行／詢問效果鉗制為拒絕（非互動或 `prompts != User`）
 /// 或逐次詢問（互動且 `prompts == User`）。
 #[allow(clippy::too_many_arguments)]
@@ -343,8 +379,11 @@ pub fn decide(
                 ),
             }
         }
-        RuleDecision::Allow(_) => clamp(Decision::Allow),
-        RuleDecision::Unmatched => clamp(decide_unmatched(mode, class)),
+        rule => clamp(match (protected::decision(mode, &class), rule) {
+            (Some(guarded), _) => guarded,
+            (None, RuleDecision::Allow(_)) => Decision::Allow,
+            (None, _) => decide_unmatched(mode, class),
+        }),
     }
 }
 

@@ -3,8 +3,12 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::time::Duration;
-use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
+use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 
+mod capture;
+mod exit_meaning;
+mod limits;
+mod output;
 mod proc_group;
 
 /// A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.
@@ -98,9 +102,7 @@ impl Tool for BashTool {
         cmd.arg("-c").arg(command);
         // 移除敏感憑證變數，避免 bash 子行程繼承完整環境並將
         // API 金鑰外洩給模型或任務執行的 SHELL=/bin/bash。
-        for var in SENSITIVE_ENV_VARS {
-            cmd.env_remove(var);
-        }
+        remove_inherited_credentials(cmd.as_std_mut());
         // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
         if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {
             cmd.env("OMMD_SCRATCHPAD_DIR", dir);
@@ -111,15 +113,7 @@ impl Tool for BashTool {
         }
         let output =
             proc_group::output_with_timeout(cmd, Duration::from_secs(bash_timeout_secs())).await?;
-
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-
-        Ok(json!({
-            "stdout": stdout,
-            "stderr": stderr,
-            "status": output.status.code()
-        }))
+        Ok(output.into_result(command)?)
     }
 
     fn as_any(&self) -> &dyn Any {

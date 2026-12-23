@@ -5,6 +5,7 @@
 //! 每層先各自分段解析（壞欄位只丟該欄並警告），再深合併：物件遞迴、純量高層覆蓋、
 //! 陣列串接去重（`fallbackModel` 例外：整體取代，REQ-174 FR-174-04）。
 //! managed 層不在此合併，由 `merge_and_validate` 依既有規則處理。
+use super::broken_files::{read_layer_file, LayerFile};
 use super::{FallbackParse, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
 use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
@@ -15,6 +16,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 mod model_origins;
+pub mod project_allow;
 mod project_mode_guard;
 pub use model_origins::ModelOrigins;
 pub(super) use model_origins::Origin;
@@ -101,6 +103,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     }
     overlay! {
         auto_mode: "autoMode",
+        bash_output_max_chars: "bashOutputMaxChars",
         checkpoint: "checkpoint",
         context: "context",
         hooks: "hooks",
@@ -121,6 +124,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     overlay_permissions(&mut base.permissions, managed);
     base.skill_overrides.extend(managed.skill_overrides.clone());
     base.skill_listing.overlay(&managed.skill_listing);
+    base.http_hooks.overlay(&managed.http_hooks);
     base
 }
 
@@ -264,7 +268,7 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
     const FIELDS: [&str; 3] = ["name", "endpoint", "api_key"];
     let mut obj = read_obj(path)?;
     if safe_mode {
-        super::safe_mode::strip_disabled("managed", path, &mut obj);
+        super::safe_mode::strip_disabled("managed", &mut obj);
     }
     warnings.extend(super::sandbox::legacy_key_warnings(path, &obj));
     if let Some(Value::Object(model)) = obj.get_mut("model")
@@ -278,6 +282,9 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
     let mut parsed = Settings::from_obj(obj.clone(), path);
     strip_failed(&mut obj, &parsed.failures);
     parsed.settings.model_origins.record(&obj, &origin);
+    warnings.extend(super::hook_events::unsupported_warnings(path, &parsed.settings.hooks)); // D-201
+    warnings.extend(super::hook_types::unsupported_warnings(path, &parsed.settings.hooks)); // SA-341
+    warnings.extend(super::hook_args::warnings(path, &obj)); // D-209 支援 args 後移除
     Ok(parsed)
 }
 
@@ -291,24 +298,26 @@ pub(super) fn load_file_layers(
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
 ) -> (Option<FileLayer>, Option<String>) {
-    merge_candidates(super::candidate_settings_paths(), safe_mode, warnings, sources)
+    let project_allow = crate::trust::project_allow_applies();
+    merge_candidates(super::candidate_settings_paths(), safe_mode, project_allow, warnings, sources)
 }
 
-/// 一般模式的 [`merge_candidates`]。
+/// 一般模式、資料夾確切受信任時的 [`merge_candidates`]。
 #[cfg(test)]
 pub(super) fn merge_paths(
     candidates: Vec<(String, PathBuf)>,
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
 ) -> (Option<FileLayer>, Option<String>) {
-    merge_candidates(candidates, false, warnings, sources)
+    merge_candidates(candidates, false, true, warnings, sources)
 }
 
 /// 依候選清單（高→低，同 `candidate_settings_paths`）載入並深合併；不存在的路徑略過。
-/// `safe_mode` 時先移除各層的自訂項目，其餘流程相同。
+/// `safe_mode` 時先移除各層的自訂項目，其餘流程相同；`project_allow` 為 false 時不採用專案層的 allow。
 fn merge_candidates(
     candidates: Vec<(String, PathBuf)>,
     safe_mode: bool,
+    project_allow: bool,
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
 ) -> (Option<FileLayer>, Option<String>) {
@@ -319,22 +328,28 @@ fn merge_candidates(
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
-        if !path.exists() {
+        let file = read_layer_file(&layer, &path);
+        if matches!(file, LayerFile::Absent) {
             continue;
         }
         if super::is_user_claude_settings(&path) {
             crate::env::warn_claude_settings_once();
         }
-        let obj = match read_obj(&path) {
-            Ok(mut obj) => {
+        let obj = match file {
+            LayerFile::Absent => continue,
+            LayerFile::Object(mut obj) => {
                 warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
                 if safe_mode {
-                    warnings.extend(super::safe_mode::strip_disabled(&layer, &path, &mut obj)); // D-174
+                    super::safe_mode::strip_disabled(&layer, &mut obj); // D-174
+                }
+                if !project_allow && guard.is_project_file(&layer, &path) {
+                    project_allow::strip(&mut obj); // D-114；說明由 CLI 啟動時印一次
                 }
                 warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
-                super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))
+                let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
+                super::worktree::normalize_keys(obj) // D-152
             }
-            Err(e) => {
+            LayerFile::Broken(e) => {
                 fail_src = Some(path.display().to_string());
                 warnings.push(format!(
                     "settings 檔無法解析（fail-closed）：{}：{e:#}；settings 權限規則可能包含未知的 deny，權限相關呼叫將被拒絕",
@@ -352,12 +367,16 @@ fn merge_candidates(
                 f
             ));
         }
+        warnings.extend(super::hook_events::unsupported_warnings(&path, &parsed.settings.hooks)); // D-201
+        warnings.extend(super::hook_types::unsupported_warnings(&path, &parsed.settings.hooks)); // SA-341
         if parsed.fail_closed {
             fail_src = Some(path.display().to_string());
         }
         let mut obj = obj;
         super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
+        warnings.extend(super::hook_args::warnings(&path, &obj)); // D-209 支援 args 後移除
+        super::http_hook::drop_null_limits(&mut obj); // D-203
         origins.record(&obj, &Origin {
             layer: layer.clone(),
             path: origins.workspace.join(&path),

@@ -9,6 +9,7 @@ use oh_my_moda_agent::goal::{
     drop_goal, elapsed_seconds, goal_state, is_active, set_goal, GoalSetResult,
     GOAL_MAX_CONDITION_CHARS,
 };
+use oh_my_moda_agent::terminal_text::for_stdout;
 use oh_my_moda_config::hooks_gate::HooksGate;
 use oh_my_moda_cli::{bottom_bar, render, statusline};
 
@@ -36,7 +37,7 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
                 println!("Rounds: {}", g.rounds);
                 println!("Tokens: {}", g.tokens);
                 if let Some(r) = &g.last_reason {
-                    println!("Last reason: {r}");
+                    println!("Last reason: {}", for_stdout(r));
                 }
                 if let Some(o) = &g.outcome {
                     println!(
@@ -46,7 +47,7 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
                         o.elapsed_seconds,
                         o.reason
                             .as_deref()
-                            .map(|r| format!(" — {r}"))
+                            .map(|r| format!(" — {}", for_stdout(r)))
                             .unwrap_or_default()
                     );
                 }
@@ -115,7 +116,7 @@ pub fn goal_status(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> Option<St
 }
 
 /// REQ-207 FR-207-04/14：顯示提示框（固定底部區，放不下時逐行輸出）；非 TTY 不印。
-/// 從 `interactive.rs` 拆出，同樣為了函式長度與單檔行數上限。
+/// `name` 是目前會話的名稱。從 `interactive.rs` 拆出，同樣為了函式長度與單檔行數上限。
 pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>) {
     if !render::interactive() {
         return;
@@ -132,5 +133,5 @@ pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name:
         Some(gs) => format!("{base}  {gs}"),
         None => base,
     };
-    bottom_bar::show_prompt(render::input_prompt(name), status);
+    bottom_bar::show_prompt(render::input_prompt(), name, status);
 }

@@ -62,3 +62,7 @@ index 5595d2686..878e8ab37 100644
 2. `regress_home_guard.py skip <acceptance 目錄> SA-089` 回 exit 1；SA-305 仍回 exit 0。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 11:12）：** 已交背景以 qa 的 patch 開 `pr/unskip-sa089`（同一張 PR 改 `.regress-skip` 與 `test_regress_home_guard.py`）。rc.6 回歸進行中，`.regress-skip` 於回歸期間變動會影響本輪，PR 開出後我會請 platform 等回歸鎖釋放再合入（目前已對 #676／#677 提出同樣要求）。#677 也改同一個測試檔，若後合入者有衝突由我 merge main 處理。
+
+**Done（coordinator 2026-12-23 11:14）：PR #691（`pr/unskip-sa089`，head 83244a0e3，POLICY auto）。** 一個 commit：刪 `.regress-skip` 的 SA-089 行、測試改為 `test_repo_skip_list_without_sa089`（SA-089 exit 1、SA-305 exit 0），與 qa patch 相同。test_regress_home_guard 23 OK、doc-refs 334、bash_lint OK；reference 無 SA-089 略過項，未改。已請 platform 等回歸鎖釋放再合入（同 #676／#677）。

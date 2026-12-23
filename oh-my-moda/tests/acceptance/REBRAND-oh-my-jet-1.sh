@@ -16,6 +16,7 @@ REAL_HOME=$HOME; PRE=$(real_hash)
 
 # 隔離 HOME（INCIDENT-claude-json-purge 2026-12-20），清除會影響行為的環境變數
 for v in $(env | grep -oE '^(OMMD|MODA|ANTHROPIC)_[A-Z0-9_]*'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export HOME="$SB/REBRAND-oh-my-jet-1-home"; mkdir -p "$HOME"
 JET='oh[ -]my[ -]jet'
 
