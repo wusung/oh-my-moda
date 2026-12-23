@@ -1,11 +1,13 @@
 //! D-184 測試用：在 PTY（120x40）上執行真正的 ommd。模型是 127.0.0.1 stub，MCP server 是
 //! `fixtures/sa305_mcp_server.py`，HOME、cwd 都是暫存目錄，金鑰是假的。
 
+#[path = "../common/pty.rs"]
+mod pty;
+
 use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::FromRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -199,16 +201,7 @@ pub struct Tui {
 
 impl Tui {
     pub fn spawn(mut cmd: Command) -> Self {
-        let size = libc::winsize { ws_row: ROWS as u16, ws_col: COLS as u16, ws_xpixel: 0, ws_ypixel: 0 };
-        let (mut master, mut slave) = (0, 0);
-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
-        let (master, slave) = unsafe {
-            let null = std::ptr::null_mut::<libc::c_void>();
-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0);
-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
-            (File::from_raw_fd(master), File::from_raw_fd(slave))
-        };
+        let (master, slave) = pty::open(Some((COLS as u16, ROWS as u16)));
         let out = Arc::new(Mutex::new(Vec::new()));
         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
         std::thread::spawn(move || {

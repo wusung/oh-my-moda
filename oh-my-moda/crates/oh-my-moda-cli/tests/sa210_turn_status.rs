@@ -233,8 +233,7 @@ impl Session {
 
     /// 去掉控制序列後的輸出。
     fn text(&self, from: usize) -> String {
-        let csi = Regex::new(r"\x1b(?:\[[0-9;?]*[A-Za-z]|[78DM])").unwrap();
-        csi.replace_all(&self.raw(from), "").replace('\r', "")
+        plain(&self.raw(from))
     }
 
     fn wait(&mut self, what: &str, mut done: impl FnMut(&Self) -> bool) {
@@ -288,7 +287,8 @@ impl Session {
 
     /// `from` 之後的完成列，回傳各列的秒數。
     fn done_secs(&self, from: usize) -> Vec<u64> {
-        let text = self.text(from);
+        // 重繪底部區之後以 `ESC 8` 回到對話區，接著的文字不在底部區的那一列上。
+        let text = plain(&self.raw(from).replace("\x1b8", "\n"));
         let secs = |t: &str| t.split(' ').fold(0, |acc, p| match p.strip_suffix('m') {
             Some(m) => acc + m.parse::<u64>().unwrap() * 60,
             None => acc + p.trim_end_matches('s').parse::<u64>().unwrap(),
@@ -310,6 +310,11 @@ impl Drop for Session {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// 去掉控制序列。
+fn plain(raw: &str) -> String {
+    Regex::new(r"\x1b(?:\[[0-9;?]*[A-Za-z]|[78DM])").unwrap().replace_all(raw, "").replace('\r', "")
 }
 
 /// 進度列的 token 數（`3.2k` → 3200）。

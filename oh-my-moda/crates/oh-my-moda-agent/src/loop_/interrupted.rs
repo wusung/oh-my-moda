@@ -1,6 +1,7 @@
 //! D-217：讓回合被中斷後仍能補齊歷史的紀錄點。收尾本身在 `history::live_turn`。
 
 use super::AgenticLoop;
+use crate::live_reply;
 use oh_my_moda_model::traits::{Generation, Model};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -15,7 +16,10 @@ impl AgenticLoop {
         tool_definitions: &[Value],
     ) -> Result<Generation, anyhow::Error> {
         let recorder = self.history_recorder.clone();
+        let live = self.render_tool_events;
+        live_reply::begin(live);
         let observe = |event: &Value| {
+            live_reply::observe(live, event);
             if let Some(recorder) = &recorder {
                 recorder.observe_reply(event);
             }
@@ -37,6 +41,7 @@ impl AgenticLoop {
         if let Some(recorder) = &recorder {
             recorder.reply_finished(result.as_ref().ok());
         }
+        live_reply::end(live, result.as_ref().ok().map(|reply| reply.text.as_str()));
         result
     }
 
