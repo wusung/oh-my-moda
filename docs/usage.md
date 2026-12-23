@@ -109,7 +109,9 @@ ommd 的互動模式現在提供了更友好的版面配置，以提升使用體
 
 這些改進使得 ommd 的互動介面更符合現代終端應用的預期，提升了可讀性和使用便利性。
 
-> 已知限制：v0.10.0 以前（含），模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）。
+> 已知限制：
+> - v0.10.0 以前（含），模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊（D-198）。v0.11.0（尚未出版）起會顯示，見「工作中排隊訊息」。
+> - 工作中送出的訊息要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-199）。
 
 ## 新增功能（v0.2.0）
 
@@ -140,6 +142,8 @@ ommd --cloud https://claude.ai/code/3f2b...-uuid -p "繼續"   # 以 URL 附加
 
 ### --remote-control-client <ADDR>
 連接至遠端控制伺服器。身分驗證金鑰讀自環境變數 `OMMD_REMOTE_KEY`。
+
+> **已知限制（v0.6.0～v0.10.0）：遠端互動不能使用。** 可以連線並通過授權，但用戶端收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。預計 v0.11.0 修正（SA-047）。
 
 - `ADDR` 格式為 `host[:port]`，省略 port 時預設 `15001`；IPv6 寫成 `[::1]` 或 `[::1]:15001`。host 空白或 port 非法時直接報錯並以 exit 2 結束。
 - 連線逾時 10 秒。連不上時顯示 `Failed to connect to <addr>`；金鑰被拒時顯示 `authentication failed: server rejected the key (...)`，未設 `OMMD_REMOTE_KEY` 會另附設定提示。
@@ -295,7 +299,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
   * `accept-manual`：核准並切到 Manual 模式，之後每次編輯逐次審批。
   * `accept-bypass`：只在 session 原本就是 bypassPermissions 時出現。
   * `keep-planning`：不核准、留在計畫模式；接著可輸入要模型修改的內容（Enter 略過），這段回饋會回傳給模型。
-- 已知限制：計畫核准畫面等待輸入時，提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，結果不受影響。v0.8.0 發生在 `Select option:` 選項提示；v0.9.0、v0.10.0 發生在選 `keep-planning` 後的意見輸入（D-163）。
+- 已知限制（v0.10.0 以前（含））：計畫核准畫面等待輸入時，提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，結果不受影響。v0.8.0 發生在 `Select option:` 選項提示；v0.9.0、v0.10.0 發生在選 `keep-planning` 後的意見輸入。v0.11.0 起（尚未出版）修正：工具等待輸入時暫停動畫，回答後恢復（D-163）。
 - 計畫檔目錄用 `permissions.plansDirectory` 設定（相容舊寫法 `permissions.plans_directory`）。目錄不存在時以 0700 建立，已存在的目錄不改權限；目錄無法寫入時 ExitPlanMode 失敗，模式維持不變。
 
 使用範例：
@@ -493,7 +497,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 ⏵⏵ accept edits on · (shift+tab to cycle) esc to interrupt 0 agents
 ```
 
-- **工作中輸入**：模型工作時可以直接打字。按 Enter 的每一行會在這一輪結束後依序送出，沒按 Enter 的字留在輸入列。
+- **工作中輸入**：模型工作時可以直接打字，沒按 Enter 的字留在輸入列。按 Enter 的訊息在這一輪結束後送出：v0.10.x 每一行各成一個回合；v0.11.0 起見「工作中排隊訊息」。
 - **貼上多行**：內容留在輸入列，按 Enter 才一次送出，輸入列會往上長高。終端須支援 bracketed paste。
 - **權限詢問**：出現 y/n 詢問時，打到一半的字會先收起，詢問結束後放回。詢問中按 Ctrl+C 會直接中斷這一輪，不必再按 Enter。
 - **進度列**：顯示這一輪經過的時間與輸出 token 數，結束後清空。格式見「進度列與完成列」。
@@ -501,6 +505,36 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 Windows 一律逐行輸出。Linux 與 macOS 在終端小於 20 欄 x 10 列、無法取得大小，或 `TERM` 未設定或為 `dumb` 時，也改用逐行輸出。放大終端後會恢復固定底部區；若在模型工作中縮小又放大，要到下一次出現輸入提示時才恢復。
 
 （對應 SA-210）
+
+### 工作中排隊訊息（D-198 / REQ-308）
+
+自 v0.11.0 起提供，尚未出版。只適用固定底部輸入區；逐行輸出時，工作中輸入的每一行仍在回合結束後各自送出。
+
+模型工作中按 Enter，訊息會列在進度列上方，輸入列立即清空，可以繼續打下一則：
+
+```
+> 順便更新 README
+> 測試也要補
+  ⎿  Queued
+✻ Cruising… (12s · ↓ 635 tokens)
+────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────
+```
+
+- **送出**：回合結束後，連續的訊息合成一個回合送出，每則仍是獨立的文字區塊。`/` 命令依順序單獨執行，前後的訊息分成不同回合。沒按 Enter 的草稿留在輸入列。
+- **取回**：游標在輸入列第一列時按 ↑，排隊的訊息與 `/` 命令會全部回到輸入列，每則一行，排在草稿前面。修改後按 Enter 成為一則訊息。
+- **中斷**：按 Esc 或 Ctrl+C 中斷目前回合後，立即送出排隊的訊息；草稿保留。
+- **權限詢問**：排隊的訊息不會被當成 y/n 的答案，詢問結束後仍在佇列。
+- **貼上**：按 Enter 才排入。長內容在排隊區顯示為 `[Pasted text +5 lines]`，送出時為完整內容。終端不支援 bracketed paste 時，一次貼上的多行會立即合成一則排入，最後一行沒按 Enter 的字也會併入。
+- **上限**：排隊內容合計 64 KB。超過時不排入，顯示 `Message queue is full; your message is still in the input box.`，內容留在輸入列。
+- **空間不足**：放不下的較早訊息以 `… +N more queued` 表示，仍會送出。
+- **離開**：執行 `/exit` 時若後面還有排隊的訊息，會顯示還有幾則沒有送出。
+- **`/goal`**：先處理排隊的訊息，再決定是否自動接續。
+
+行為變更：v0.10.x 工作中輸入的每一行各成一個回合，v0.11.0 起連續的訊息合成一個回合。啟動前預先輸入的多行不變，仍逐行送出。
+
+（對應 D-198）
 
 ### ommd session 子命令（SA-220 / REQ-219）
 
@@ -1472,7 +1506,7 @@ v0.11.0 起（尚未出版）：
 
 ### goal 寫入 session transcript 與 --resume 還原（對應 SA-110）
 
-目標條件的變動會寫入 session transcript（.messages.jsonl），只寫入檔案，不進入對話緩衝。`--resume` / `--continue` 會從 transcript 還原 active goal，並將計時归零；goal 循環中的使用者輸入會排隊不遺失，不會與下一行黏合。
+目標條件的變動會寫入 session transcript（.messages.jsonl），只寫入檔案，不進入對話緩衝。`--resume` / `--continue` 會從 transcript 還原 active goal，並將計時归零；goal 循環中的使用者輸入會排隊不遺失，不會與下一行黏合。使用固定底部輸入區時，v0.11.0（尚未出版）起目前回合結束就先處理排隊的輸入，再決定是否接續 goal；v0.10.x 要等整個 goal 循環結束。
 
 （對應 SA-110）
 
@@ -1600,9 +1634,26 @@ ommd -p "說明這個專案" --output-format stream-json --include-partial-messa
 
 ### agent-prompt 子命令（對應 SA-217）
 
-> 已知限制：指定自訂代理時，會改用預設代理執行（SA-217）。
+> 已知限制（v0.10.0 以前（含））：指定自訂代理時，會改用預設代理執行，該代理的 prompt 與 `tools` 限制都不會套用。v0.11.0 起（尚未出版）修正。
 
-`ommd agent-prompt` 向特定代理發送提示詞，支援 `--json` 旗標列出所有已註冊代理類型及其 system prompt。
+`ommd agent-prompt <代理> <提示詞>` 向特定代理發送提示詞，支援 `--json` 旗標列出所有已註冊代理類型及其 system prompt。
+
+```bash
+ommd --agents '[{"name":"sec-auditor","description":"安全審查","prompt":"You audit security."}]' \
+  agent-prompt audit "檢查這段程式碼是否有漏洞"
+```
+
+代理的比對規則（v0.11.0 起，尚未出版），依序採用第一個有符合的規則：
+
+1. 名稱完全相同（區分大小寫）。
+2. 名稱相同，不分大小寫。
+3. 名稱包含該字串，不分大小寫。
+
+| 情況 | 行為 |
+|---|---|
+| 規則 2 或 3 符合多個 | 不送出請求，結束碼 1，stderr 列出所有符合的名稱 |
+| 沒有符合的代理（含 `--agents` 載入失敗） | 不送出請求，結束碼 1，stderr 為 `agent not found` 並列出已註冊的代理 |
+| 代理或提示詞是空字串或只有空白 | 視為缺少參數，不送出請求，結束碼 2 |
 
 （對應 SA-217）
 
@@ -3218,14 +3269,14 @@ Bash 規則不核准寫入的檔案。`make > build.log` 除了 `Bash(make *)`�
 { "permissions": { "deny": ["Read(.env)", "Read(secrets/**)", "Read(~/.ssh/**)"] } }
 ```
 
-這會擋下讀取、搜尋，以及寫入。只寫工具名的 `Read` 不夠：它停用 Read 工具，但 Grep、Glob 仍會顯示檔案內容或名稱。
+這會擋下讀取、搜尋，以及 Write、Edit 工具的寫入。**Bash 命令仍可覆寫或刪除這些檔案**；要防止修改，請同時 `deny` `Edit(路徑)`。只寫工具名的 `Read` 不夠：它停用 Read 工具，但 Grep、Glob 仍會顯示檔案內容或名稱。
 
 #### 規則適用哪些工具
 
 | 規則 | 適用 |
 |---|---|
-| `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit。`deny`、`ask` 也適用 Bash 讀取檔案的指令 |
-| `Edit(路徑)` | Write、Edit。`deny`、`ask` 也適用 Bash 寫入檔案的指令 |
+| `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit。`deny`、`ask` 也適用 Bash 讀取檔案的指令，但不擋只寫入的指令 |
+| `Edit(路徑)` | Write、Edit。`deny`、`ask` 也適用 Bash 寫入檔案的指令，以及 `cp`、`mv` 的來源 |
 | `Read`、`Edit`、`Write`（只寫工具名） | 該工具。`deny` 的 `Read` 也擋寫入 |
 
 搜尋上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。
@@ -3273,17 +3324,19 @@ v0.11.0 起（尚未出版），規則同時比對要求的路徑，以及連結
 
 啟動目錄、附加目錄或家目錄本身經過連結時，用連結路徑或實際路徑存取，結果相同。
 
-#### Bash 指令（SA-323）
+#### Bash 指令（SA-323、D-223）
 
 v0.11.0 起（尚未出版），`Read(路徑)`、`Edit(路徑)` 的 `deny` 與 `ask` 也適用 Bash 命令，所有權限模式都一樣，包括 `bypassPermissions`；`allow` 的 `Bash(cat *)` 與 PreToolUse hook 的 `allow` 都不能蓋過；hook 改寫命令時，以改寫後的命令判定。**v0.10.0 以前的版本，Bash 的 `cat`、`>` 等仍可讀寫被 `deny` 的檔案**；使用那些版本時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
-| 會檢查 | 指令 |
+| 檔案在命令中的用途 | 適用規則 |
 |---|---|
-| 讀取 | `awk`、`base64`、`cat`、`cut`、`diff`、`grep`、`head`、`less`、`ls`、`more`、`nl`、`od`、`rg`、`sed`、`sort`、`strings`、`tac`、`tail`、`uniq`、`wc`、`xxd`，`cp`、`ln`、`mv` 的來源，以及 `< 檔案`。`ln -s` 不檢查 |
-| 寫入 | `mkdir`、`rm`、`rmdir`、`sed -i`、`tee`、`touch`，`cp`、`ln`、`mv` 的目的地（`ln -s` 不檢查），`mv` 的來源，以及 `>`、`>>` |
+| 讀取：`awk`、`base64`、`cat`、`cut`、`diff`、`grep`、`head`、`less`、`ls`、`more`、`nl`、`od`、`rg`、`sed`、`sort`、`strings`、`tac`、`tail`、`uniq`、`wc`、`xxd` 讀取的檔案，`< 檔案`，以及 `ln` 的來源 | `Read(路徑)` |
+| 只寫入或刪除：`mkdir`、`rm`、`rmdir`、`tee`、`touch`，`cp`、`ln`、`mv` 的目的地，`sort -o`、`uniq`、`xxd` 的輸出檔，以及 `>`、`>>` | `Edit(路徑)` |
+| `cp`、`mv` 的來源，`sed -i` 的目標 | `Read(路徑)` 與 `Edit(路徑)`，任一符合就生效 |
+| `ln -s` | 不檢查 |
 
 - 用 `&&`、`;`、`|`、子 shell、命令替換組成的命令會逐段檢查；`cd` 之後的相對路徑以新目錄計算；`timeout`、`env`、`sudo` 等包裝後的指令也會檢查。
-- `deny` 的 `Read(路徑)` 也擋寫入，與 Write、Edit 相同。
+- **只 `deny` `Read(路徑)` 時，命令仍可覆寫或刪除該檔**，例如 `cp .env.example .env`、`rm .env`；這與 Write、Edit 工具不同。要防止修改，請同時 `deny` `Edit(路徑)`：`"deny": ["Read(.env)", "Edit(.env)"]`。
 - 只寫工具名的 `Read`、`Edit` 不影響 Bash。`allow` 的 `Read(路徑)`、`Edit(路徑)` 本身不會放行 Bash 命令；命令已由 Bash 規則放行時，`Edit(路徑)` 可核准其中 `>`、`>>` 寫入的檔案（D-219）。
 
 **不在檢查範圍內的情況。** 規則只檢查命令中寫明的路徑，不是隔離機制。需要確實隔離時，請在容器或虛擬機內執行 ommd，或使用作業系統的檔案權限；`sandbox` 不是安全邊界，不能取代這些做法：
@@ -3317,9 +3370,9 @@ v0.11.0 起（尚未出版），`Read(路徑)`、`Edit(路徑)` 的 `deny` 與 `
 - **硬連結**：無法得知檔案的其他名稱，因此不處理。
 - **判定後才改動的連結**：ommd 判定之後、開啟檔案之前，其他程式若改動連結，不在保護範圍。
 - **連結目錄的大小寫不同**：`//`、`~/` 規則寫的連結目錄，大小寫與實際不同時（例如目錄是 `dlnk`，規則寫 `Read(//p/DLNK/**)`），仍擋連結路徑，但不擋直接以實際位置存取。請依實際的大小寫撰寫。
-- **Bash 指令**：只檢查常用的檔案指令與重新導向，不檢查的情況見「Bash 指令（SA-323）」。v0.10.0 以前的版本完全不檢查。
+- **Bash 指令**：只檢查常用的檔案指令與重新導向，不檢查的情況見「Bash 指令（SA-323、D-223）」。v0.10.0 以前的版本完全不檢查。
 
-（對應 D-148、SA-321、SA-323 / REQ-298）
+（對應 D-148、D-223、SA-321、SA-323 / REQ-298）
 
 ### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
 

@@ -25,3 +25,5 @@
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 （lead 2026-12-23 20:10：補修完成，已移除暫緩行。）
+
+**已合入：** PR #661 1da6fadc7fdaa5c883b1f52ae6a2fa22194bdc6f（pr_merge.py）

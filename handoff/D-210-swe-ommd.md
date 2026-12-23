@@ -117,4 +117,32 @@ Read 時帶 `offset` 598、`limit` 20。把 `- `ommd mcp add-json` 的 JSON 只�
 
 ## Reply
 
-REPLY-PENDING
+commit a6ce96935b8efbdbaffe3bf1ba0b701c99fcba68（步驟 5.2 git add/commit，4 files changed, 69 insertions(+), 4 deletions(-)）。
+步驟 3：Write 新檔 d210_add_json_requires_type.rs，無 Bash 原始輸出（Write 操作已完成）。
+步驟 5.1：git status --short → 3 M、1 ??（docs/usage.md、add_json.rs、d207_mcp_server_type.rs 為 M；d210_add_json_requires_type.rs 為 ??）；git diff 已貼出（見上方）。
+步驟 5.3：git status --short → 無輸出；git show --stat HEAD → commit a6ce96935...，4 個檔案 69 insertions、4 deletions，與預期相符。
+未完成事項：無（step 1～5 均已完成；因交接單規則「不跑 cargo」，未執行 cargo check / cargo test，此為規則限制而非遺漏）。
+
+## 退回修正 1（OMMD-WATCH，2026-12-23）
+錯誤訊息的引號前多了反斜線。原始字串 `r#"…"#` 裡的反斜線會原樣印出，與需求不符；實作與測試寫了同樣的錯，所以編譯與測試都看不出來。**不要用 Edit 改引號**，照抄下列指令執行：
+
+1. Bash（刪除引號前的反斜線）：
+```bash
+perl -pi -e 's/\x5c(?=\x22)//g' /home/ubuntu/Workspace/oh-my-moda-wt/D-210-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/src/commands/mcp/add_json.rs /home/ubuntu/Workspace/oh-my-moda-wt/D-210-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/tests/d210_add_json_requires_type.rs
+```
+2. Bash（只處理 usage.md 的 D-210 那一行）：
+```bash
+perl -pi -e 's/\x5c(?=\x22)//g if /D-210/' /home/ubuntu/Workspace/oh-my-moda-wt/D-210-swe-ommd/docs/usage.md
+```
+3. Bash（刪除 `require_type_for_url` 結尾多出的空行）：
+```bash
+perl -0pi -e 's/Ok\(\(\)\)\n\n\}/Ok(())\n}/' /home/ubuntu/Workspace/oh-my-moda-wt/D-210-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/src/commands/mcp/add_json.rs
+```
+4. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-210-swe-ommd diff`。應只有 3 個檔：3 行刪掉反斜線、1 行空行被刪。
+5. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-210-swe-ommd add oh-my-moda/crates docs/usage.md`，再 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-210-swe-ommd commit -m 'D-210: 移除錯誤訊息與說明中多餘的反斜線（試跑）'`。不 amend、不 push、不跑 cargo、不執行 ommd。
+6. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-210-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-210-swe-ommd show --stat HEAD`。
+7. 用 Edit 把本檔最後一行換成 commit hash 與步驟 6 的原始輸出。
+
+commit 6581a650a5fdca3d6a179f6fd498dca0ddf33fb9（步驟 5.2 追加 commit，3 files changed, 3 insertions(+), 4 deletions(-)）。
+步驟 6：git status --short → 無輸出（已乾淨）；git show --stat HEAD → commit 6581a650a5fdca3d6a179f6fd498dca0ddf33fb9，3 個檔案 3 insertions、4 deletions，與預期相符。
+未完成事項：無（退回修正 1 已完成；因交接單規則「不跑 cargo、不執行 ommd」，未執行 cargo check / cargo test，為規則限制而非遺漏）。
