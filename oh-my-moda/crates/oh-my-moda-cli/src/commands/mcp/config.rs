@@ -186,12 +186,19 @@ fn print_user_mcp_deprecation_once(old_path: &Path) {
     });
 }
 
+/// [`list_all`] 的結果。
+pub struct Listing {
+    pub servers: Vec<(Scope, String, McpServerConfig)>,
+    /// 損毀的設定檔；非空時不得啟動或連線任何伺服器（D-179）。
+    pub broken_files: Vec<PathBuf>,
+}
+
 /// 列出所有範圍的伺服器（local → project → user），每項附帶所在 scope，依名稱排序
 /// （穩定排序：同名時 local 優先，與 Claude Code 的範圍優先序相同）。
 /// 被 `deniedMcpServers` 隱藏者不列出（REQ-115 FR-115-03；原因寫 debug log）。
 /// D-086：project 伺服器的 `approved` 依設定層 `enabledMcpjsonServers` 等判定，不信任 `.mcp.json`；
 /// D-079：user、local 由使用者自行加入，一律視為已核准（忽略條目上殘留的 `approved:false`）。
-pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
+pub fn list_all(cwd: &Path) -> Result<Listing> {
     use super::session_load::user_choices;
     use oh_my_moda_config::mcpjson_choices::SettingsVerdict;
     let denied = oh_my_moda_config::denied_mcp::DeniedMcpServers::load()?;
@@ -216,7 +223,7 @@ pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
     out.sort_by(|a, b| a.1.cmp(&b.1));
     let project = out.iter().filter(|(scope, ..)| *scope == Scope::Project).map(|(_, name, _)| name);
     user_choices::print_ignored_notice(&choices, project);
-    Ok(out)
+    Ok(Listing { servers: out, broken_files: denied.broken_files().to_vec() })
 }
 
 /// 解析傳輸方式字串。
