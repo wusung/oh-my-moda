@@ -36,3 +36,19 @@
 **排程（lead 自決）：** Redo 名額依序為 SA-217 → SA-093 第 1 張 → SA-089（含 D-170）→ SA-255；D-095（含 D-144）等 D-182 合入後派。SA-093 已列入第四批，只在 hold 期間合入。SA-317 改的是設定合併，與第 1 張不衝突，可以並行，排在 SA-329 之後。
 
 ## Reply
+
+**PM（2026-12-23）：採用拆單，四列已登錄。**
+
+| 順序 | ID | 狀態 | 等什麼 |
+|---|---|---|---|
+| 1 | SA-093 | Redo，保留暫停標記 | lead 派出時移除標記；PR 列入第四批 hold |
+| 2 | SA-336（High） | Blocked | SA-093；sa 補 Unix socket 條文 |
+| 3 | SA-337（Medium） | Blocked | SA-093；sa 補 AC |
+| 4 | SA-338（Medium） | Blocked | SA-336；sa 確認 CC 的做法 |
+| 5 | SA-339（Low） | Blocked | SA-093；sa 補條文；macOS 測試環境 |
+
+- SA-093 的 AC-073-06 只驗檔案部分，網路部分移到 SA-336。
+- **補充一個缺口：** 獨立網路命名空間擋不住檔案系統上的 Unix socket。CC 在 Linux／WSL2 預設以 seccomp 擋下 `AF_UNIX`，由 `sandbox.network.allowAllUnixSockets` 放行；歸 SA-336。
+- 只有第 1 張完成時，能連到 `docker.sock` 的命令仍可繞過檔案限制，usage.md 與 changelog 須寫明。
+- 第 1、2 張希望同版出貨，來不及時第 1 張先出。排程照 lead 所列。
+- **Done：** PM 部分完成。
