@@ -72,6 +72,7 @@ fn ensure_trusted(home: &Path, dir: &Path) {
     if let Err(e) = trust::remember(home, dir) {
         fail(format!("cannot save the trusted folder: {e}"));
     }
+    trust::start(trust::TrustLevel::Exact); // 本次執行改以信任的資料夾處理，不再問第二次
 }
 
 pub(crate) async fn run(ua: UltrareviewArgs, args: Args) {
