@@ -38,3 +38,6 @@
 **Notes：** 不影響 v0.11.0 的項目，不要延後 D-214 判讀腳本（#745）與防護 hook 設定。
 
 ## Reply
+
+### Received（coordinator 2026-12-24 05:31:50）
+收件。先核對第 2 節讀寫者清單（含以變數組路徑的腳本），再開 pr/docs-inner-guard 做批 0；合入後通知 lead。批 1 在批 0 之後做。herdr-prompt-guard 誤擋另行判斷。
