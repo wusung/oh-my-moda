@@ -291,7 +291,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
 - AC-153-27（FR-153-38，D-220）：規則與模式同上。
   - 都未執行：`x=touch; $x f`、`x=touch && "$x" f`、`x=touch; ${x} f`、`x=tou; y=ch; $x$y f`、`x='env touch'; $x f`、`export x=env; $x touch f`、`x="env"; $x touch f`、`x=/usr/bin/touch; $x f`、`y=touch; x=$y; $x f`、`x=touch; g(){ $x f; }; g`、`x=echo; if true; then x=touch; fi; $x f`。
   - 執行：`x=env; $x echo ok`、`x=env; echo touch f`、`x=echo; $x hi`。
-  - 40 個變數各指定兩個值，並接成一個命令名稱 → 詢問，`-p` 拒絕；判定時間不超過 5 ms。
+  - 40 個變數各指定兩個值，並接成一個命令名稱 → 詢問，`-p` 拒絕。自動測試確認組合超過 32 種時停止展開，不以固定毫秒判定。判定時間以 release 建置量測，記錄在 PR 說明，參考值為 5 ms。
 - AC-153-21（FR-153-34、35）：allow 為 `Bash(flock *)`、`Bash(find *)`、`Bash(tee *)`、`Bash(echo x *)`：`flock l touch pwn`、`find . -name zz -delete`、`echo x | tee <工作目錄外>`、`echo x | tee .git/hooks/x`、`echo x < <工作目錄外>` 未執行；`find . -name zz`、`echo x | tee o.txt`、`echo x < f.txt` 執行。
 - AC-153-22（FR-153-36）：
   - acceptEdits：`touch a && touch b` 執行；`touch a; other` 未執行；`touch a && touch .git/hooks/x` 未執行。
@@ -352,6 +352,9 @@ CC 2.1.357 對 ommd main（v0.10.0-rc.6 抽測結果相同），2026-12-23；`-p
 - OQ-8：settings 多層合併（user/project/local/CLI/managed）ommd 目前僅單一路徑？多層合併與 deny 跨層優先（FR-153-10）是否本階段實作，或列後續 REQ？
 - OQ-9：`mcp__<server>__<tool>` 形式的 deny/ask 工具名是否支援；ommd MCP 支援度如何（見 REQ-005）。
 - OQ-10：`permissions.denyInsteadOfPrompting`（REQ-128）與本 REQ 矩陣的交互：denyInsteadOfPrompting=true 時「提示」格全部退化為拒絕——是否直接併入矩陣或保持獨立設定？
+- OQ-11（已裁決，PM 2026-12-24，D-220）：FR-153-37、38 比 CC 嚴格的範圍，採用。`x=X; $x f` 會擋而 `${x} f` 不擋，等於換個寫法就繞過。
+- OQ-12（已裁決，PM 2026-12-24，D-220）：接受多擋的代價，例如 `x=echo; $x touch f`。列入 usage 與 changelog 的較嚴行為清單。
+- OQ-13（已裁決，PM 2026-12-24，D-220）：值來自 `read`、`for`、`set --`、`${x:-touch}` 時不處理，列為已知限制。usage 說明 deny 不是安全邊界，須確實阻擋時使用沙箱。
 
 # 相依
 - REQ-002-permission-mode.md（mode 列舉，本 REQ 上位規格）
@@ -370,6 +373,7 @@ CC 2.1.357 對 ommd main（v0.10.0-rc.6 抽測結果相同），2026-12-23；`-p
 M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。FR-153-17/18（沙盒文件與軟邊界）M2 併交付；FR-153-19（OS 級 sandbox）M3 或不做，依 OQ-6 PM 裁決。實作前置：PM 核准 FR-153-02/05/07/09/15/24 的現況變更。實際排程由 PM 決定。
 
 # 變更紀錄
+- 2026-12-24：PM 採用 D-220 追加條文（5e19b8335），新增 OQ-11～13 並標為已裁決；AC-153-27 的判定時間改為 release 量測並記錄，自動測試改驗 32 種組合的上限。
 - 2026-12-24：新增 FR-153-37（命令開頭的展開可能為空）、FR-153-38（同一命令內以固定文字指定的命令名稱）、AC-153-26、27 與實測表六列（D-220 追加，700faacf2）。CC 2.1.357 擋下 `x=env; $x touch f`，是因為把變數代換成值後比對。
 - 2026-12-23：FR-153-29 補 bash 5.3 命令替換 `${ …; }`（funsub）與 `${| …; }`（valsub）的內層比對（必修，PM 本機 bash 5.3.9 實證三種位置都執行；eb17dcbac）。共用內層解析同步涵蓋 D-194、D-220、REQ-304、REQ-320 FR-320-09。
 - 2026-12-23：FR-153-33 補 `source`／`.` 餵入 `<(…)`／`<<<`（間接執行、無法靜態檢視）與 `hash -p <路徑> <名>`（改名執行）的內層比對（D-220 追加，PM 採用，ee68dae49；D-225 swe bash 5.3.9 實測現行 deny 未比對）：allow 不放行、deny／ask 比對內層。新增 AC-153-25 與實測表一列。
