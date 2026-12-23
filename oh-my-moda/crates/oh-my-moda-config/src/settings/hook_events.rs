@@ -1,0 +1,114 @@
+//! hook 事件清單與不支援事件的警告（D-201）。
+//!
+//! 事件不支援或名稱不明時，底下的 hook 都不會執行；沒有警告的話，使用者會以為檢查有效。
+//! 要逐檔檢查：各層合併後就不知道 hook 來自哪個檔。只警告，不影響同檔其他設定。
+use super::HooksSettings;
+use std::path::Path;
+
+/// ommd 會觸發的事件與說明（`ommd hooks` 也用這份）；一行一筆、依字母序。
+/// 支援新事件時，把名稱從 [`UNSUPPORTED`] 移到這裡。
+#[rustfmt::skip]
+pub const SUPPORTED: &[(&str, &str)] = &[
+    ("Interrupt", "進行中的 turn 被中斷時觸發；payload source 為 person/session/system（僅 Allow，hook 失敗不阻斷也不恢復中斷；FR-109-07）。"),
+    ("PreToolUse", "工具執行前觸發；matcher 可限定工具名稱（PreToolUseDecision：Allow/Deny，exit 2 或 JSON deny 會阻擋；hook 失敗預設不阻擋，設 \"onFailure\": \"block\" 時阻擋）。"),
+    ("Stop", "回合結束時觸發；不適用 matcher（StopDecision：Allow/Block，失敗只印警告並允許）。"),
+];
+
+/// Claude Code 有、ommd 不會觸發的事件；一行一筆、依字母序。
+/// 來源：<https://code.claude.com/docs/en/hooks>（2026-12-23，共 35 個事件）。
+const UNSUPPORTED: &[&str] = &[
+    "ConfigChange",
+    "CwdChanged",
+    "DirectoryAdded",
+    "Elicitation",
+    "ElicitationResult",
+    "FileChanged",
+    "InstructionsLoaded",
+    "MessageDisplay",
+    "Notification",
+    "PermissionDenied",
+    "PermissionRequest",
+    "PostCompact",
+    "PostModelSwitch",
+    "PostToolBatch",
+    "PostToolUse",
+    "PostToolUseFailure",
+    "PreCompact",
+    "PreModelSwitch",
+    "PreSkillShellCommand",
+    "SessionEnd",
+    "SessionStart",
+    "Setup",
+    "StopFailure",
+    "SubagentStart",
+    "SubagentStop",
+    "TaskCompleted",
+    "TaskCreated",
+    "TeammateIdle",
+    "UserPromptExpansion",
+    "UserPromptSubmit",
+    "WorktreeCreate",
+    "WorktreeRemove",
+];
+
+/// 顯示名稱的字元上限；最長的事件名稱是 20 個字元。
+const MAX_NAME: usize = 64;
+
+/// ommd 是否會觸發這個事件；名稱須完全相同（區分大小寫）。
+pub(super) fn is_supported(event: &str) -> bool {
+    SUPPORTED.iter().any(|(name, _)| *name == event)
+}
+
+/// 單一設定檔中不會執行的事件，每個事件一行，依名稱排序。底下沒有 hook 的事件不警告。
+///
+/// `hooks` 須為該檔實際載入的內容，未載入的 hook 不計入數量。
+pub(super) fn unsupported_warnings(path: &Path, hooks: &HooksSettings) -> Vec<String> {
+    // 專案層的候選路徑是相對路徑；訊息要顯示完整路徑。
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut events: Vec<(&String, usize)> = hooks
+        .hooks
+        .iter()
+        .map(|(event, groups)| (event, groups.iter().map(|g| g.hooks.len()).sum()))
+        .filter(|(event, count)| *count > 0 && !is_supported(event))
+        .collect();
+    events.sort();
+    events
+        .into_iter()
+        .map(|(event, count)| {
+            let (reason, hint) = if UNSUPPORTED.contains(&event.as_str()) {
+                ("ommd does not support this event", String::new())
+            } else {
+                let hint = similar(event).map(|name| format!(" Did you mean \"{name}\"?")).unwrap_or_default();
+                ("unknown hook event (possible typo)", hint)
+            };
+            let name = display_name(event);
+            format!("{}: hooks.{name}: {reason}; its hooks will not run ({count} hook(s)).{hint}", path.display())
+        })
+        .collect()
+}
+
+/// 只有大小寫、前後空白或看不見的字元不同的正確名稱。
+fn similar(event: &str) -> Option<&'static str> {
+    let shown = display_name(event);
+    let known = SUPPORTED.iter().map(|(name, _)| *name).chain(UNSUPPORTED.iter().copied());
+    known.into_iter().find(|name| name.eq_ignore_ascii_case(shown.trim()))
+}
+
+/// 可安全顯示的事件名稱：移除控制、雙向與看不見的字元，並限制長度。
+/// 名稱來自設定檔（可能是不受信任的專案），不得改寫終端機畫面。
+pub(super) fn display_name(event: &str) -> String {
+    let hidden = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
+    };
+    let mut chars = event.chars().filter(|c| !hidden(*c));
+    let mut name: String = chars.by_ref().take(MAX_NAME).collect();
+    if chars.next().is_some() {
+        name.push_str("...");
+    }
+    name
+}
+
+#[cfg(test)]
+mod tests;

@@ -591,6 +591,27 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
 
 （對應 D-137）
 
+### MCP 伺服器的類型：`type`、`command` 與 `url`（D-207）
+
+> v0.11.0 起適用，尚未出版。
+
+ommd 依下表決定伺服器的類型，`type` 不分大小寫：
+
+| `type` | 類型 | 使用的欄位 |
+|---|---|---|
+| `stdio` | stdio | `command`、`args`、`env` |
+| `http`（別名 `streamable-http`）、`sse` | 遠端 | `url`、`headers` |
+| 沒有寫或空字串，有 `command` | stdio | `command`、`args`、`env` |
+| 沒有寫或空字串，沒有 `command` | 遠端（`http`） | `url`、`headers` |
+| 其他值，例如 `ws` | 不支援 | 不啟動也不連線，會話啟動時在 stderr 回報 |
+
+- 同時寫了 `command` 與 `url` 時，只使用該類型的欄位：遠端伺服器不會啟動 `command`，stdio 伺服器不會連線到 `url`。設定檔中沒有使用的欄位會保留。
+- 會話、`ommd mcp list`、`get`、`login`、健康檢查、`add-json`、Claude Desktop 匯入與 `deniedMcpServers` 的判定都相同。
+- `.mcp.json` 的核准畫面顯示類型，並在不會使用的欄位名稱後標示「（不會使用）」。
+- `ommd mcp add-json` 的 JSON 只有 `url`、沒有 `type` 時，註冊為 `http`；先前會註冊成無法使用的 `stdio`。
+
+（對應 D-207）
+
 ### MCP 設定引用環境變數：`${VAR}`、`${VAR:-default}`（D-151 / REQ-299）
 
 > v0.11.0 起適用，尚未出版。v0.10.0 與更早的版本不展開，伺服器會收到 `${VAR}` 這串文字。
@@ -661,14 +682,14 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
 ```
 
 - `{"serverName": "..."}`：只隱藏名稱完全相同的伺服器。
-- `{"serverUrl": "..."}`：隱藏指向該 URL 的所有伺服器。不含 `*` 時，比對前只把 scheme／host 轉小寫、去掉結尾 `/`，其餘逐字比對，不推斷子網域。
+- `{"serverUrl": "..."}`：隱藏設定中 `url` 符合的所有伺服器，包括不會連線到該 `url` 的 stdio 伺服器。不含 `*` 時，比對前只把 scheme／host 轉小寫、去掉結尾 `/`，其餘逐字比對，不推斷子網域。
 - `serverUrl` 可用 `*` 萬用字元（v0.10.0-rc.1 起，D-094）：`*` 代表任意字元，包含 `/`。scheme 與 host 不分大小寫，path 分大小寫；沒寫 path 時比對所有 path；host 含 `*` 時不比對 port。
 - **v0.11.0 起（尚未出版）`serverUrl` 的比對規則**，不論有沒有 `*` 都相同：
   - 預設 port（https 的 443、http 的 80）視同沒寫；忽略 host 結尾的點、帳號密碼與 `#` 片段；先化簡路徑中的 `..`。
   - 沒寫路徑時比對該 host 的所有路徑；寫成 `https://host/` 時只比對根路徑。
   - host 含 `*` 且沒寫 port 時比對所有 port；有寫 port 時只比對該 port。
   - 更早的版本中，同一伺服器換一種網址寫法可能不會被隱藏。需要確實阻擋時，請另加 `serverName` 或 `serverCommand` 規則。
-- `{"serverCommand": [...]}`（v0.10.0-rc.1 起，D-094）：隱藏以該命令啟動的 stdio 伺服器。陣列是完整的命令加參數，每個元素與順序都要完全相同才算符合；不比對環境變數。
+- `{"serverCommand": [...]}`（v0.10.0-rc.1 起，D-094）：隱藏以該命令啟動的 stdio 伺服器。陣列是完整的命令加參數，每個元素與順序都要完全相同才算符合；不比對環境變數。v0.11.0 起（尚未出版），規則適用於所有會啟動該命令的伺服器。v0.10.0 以前（含），部分 stdio 伺服器可能不會被隱藏；需要確實阻擋時，請另加 `serverName` 規則（D-207）。
 - `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。v0.11.0 起依序採用 managed 設定的 `env`、啟動時的環境變數、預設值、使用者設定的 `env`；專案設定的 `env` 不參與。變數都沒有值時保留 `${VAR}` 原文，不當成空字串；空字串算已設定。
 - 伺服器端的值與實際連線相同，所以遠端 `url` 中的憑證類變數以空值比對。`serverUrl` 規則引用憑證類變數時，實際值與空值都比對。
 - 三種寫法可並存，都生效；每個元素只能寫其中一種。
@@ -709,7 +730,7 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
 - 支援 `tools/list`、`tools/call`、`resources/read`。工具回 `isError: true` 時，該 tool_result 標為錯誤。
 - 伺服器的 stderr 會被擷取，不混入 ommd 的輸出。
 - 伺服器程序中途結束後，之後的呼叫回 `not running`，不會自動重啟（對齊 Claude Code）。
-- 只設 `url`、沒有 `command` 的伺服器（HTTP transport）尚未支援，呼叫時回 `HTTP MCP transport not yet supported`。
+- 遠端伺服器（`type` 為 `http`、`sse`，或只設 `url`）尚未支援，會話啟動時回報 `HTTP MCP transport not yet supported`。
 
 逾時可用環境變數調整（毫秒）：
 
@@ -1854,7 +1875,7 @@ ommd autocompact auto
 
 > 已知限制：`PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續（D-202）。
 
-> 已知限制：hook 設定的 `args` 會被忽略，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`，不要用 `args`。v0.8.0～v0.10.0 都有這個問題，預計 v0.11.0 修正（D-209）。
+> 已知限制：hook 設定的 `args` 會被忽略，只執行 `command`，參數全部遺失，v0.10.0 以前（含）也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`，不要用 `args`。v0.8.0～v0.10.0 都有這個問題，預計 v0.11.0 修正（D-209）。
 
 > 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
 
@@ -1866,7 +1887,7 @@ v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `too
 >
 > v0.10.0 與更早的版本用 hook 檢查讀寫時，另外要在 `permissions.deny` 加入 `"fs"`，見「權限提示與自動允許清單」（D-182）。
 
-`ommd hooks` 列出可用的 hook 事件與其語義，目前支援 Interrupt 事件。
+`ommd hooks` 列出支援的 hook 事件與其語義：`Interrupt`、`PreToolUse`、`Stop`。其他事件的 hook 不會執行，見「支援的 hook 事件」。
 
 - Interrupt：表示會話被中斷的 hook 事件。payload 欄位 source.type 為 person/session/system，並依情境帶入 channel、source_session、reason；缺欠時以「unknown」填補，不偽造資料。
 - Fail-open 語義：hook 失敗時只記錄警告、一律回傳 Allow，不恢復已中斷的 turn（FR-109-07）。
@@ -1900,6 +1921,44 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 ```
 
 （對應 SA-118 / REQ-109）
+
+### 支援的 hook 事件（對應 D-201）
+
+ommd 只執行下列事件的 hook，名稱區分大小寫：
+
+| 事件 | 觸發時機 |
+|---|---|
+| `PreToolUse` | 執行工具之前，可擋下工具 |
+| `Stop` | 回合結束時，可要求模型繼續 |
+| `Interrupt` | 執行中的回合被中斷時 |
+
+**設在其他事件的 hook 不會執行，等於沒有檢查。** 例如用 `UserPromptSubmit` 過濾輸入、用 `PostToolUse` 檢查結果，在 ommd 都沒有作用。需要擋下工具時，請改用 `PreToolUse`。
+
+v0.11.0 起（尚未出版），啟動時會列出不會執行的事件。每個設定檔的每個事件印一次，並附 hook 數量：
+
+```
+warning: /home/me/.claude/settings.json: hooks.UserPromptSubmit: ommd does not support this event; its hooks will not run (1 hook(s)).
+warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (possible typo); its hooks will not run (1 hook(s)). Did you mean "PreToolUse"?
+```
+
+- 第一種是 Claude Code 有、ommd 尚未支援的事件；第二種是兩者都沒有的名稱，通常是拼錯。
+- `-p` 印在 stderr，不影響 stdout 與結束碼；互動模式顯示在啟動畫面。
+- 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔不警告。
+- 同檔的其他 hook 與 `permissions` 照常生效。
+
+**command hook 的 `args` 尚未支援：** ommd 只執行 `command`，`args` 的參數不會傳入，用來把關的 hook 可能因此放行。請把參數寫進 `command`（以 `sh -c` 執行，含空白或特殊字元時要加引號）。v0.11.0 起（尚未出版），啟動時每個設定檔的每個事件會警告一次，不顯示 `args` 內容；v0.10.0 以前（含）沒有警告。
+
+**外掛附的 hook 一律不執行**，包含 `PreToolUse`。載入這類外掛時會警告一次，外掛的技能仍可使用：
+
+```
+Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not run (2 hook(s)).
+```
+
+需要其中 `PreToolUse`、`Stop`、`Interrupt` 的 hook 時，請把內容複製到設定檔，並將 `${CLAUDE_PLUGIN_ROOT}` 改成實際路徑。
+
+> v0.10.0 以前（含）沒有這些警告，不支援的事件與外掛的 hook 會無聲略過。
+
+（對應 D-201）
 
 ### Hook 逾時（`timeout` 欄位，對應 D-112 / REQ-004 FR-004-06）
 
@@ -2022,6 +2081,7 @@ v0.11.0 起（尚未出版），hook 可以把事件以 HTTP POST 送到指定�
 
 - `allowedHttpHookUrls`：未設時不限制，`[]` 表示全部擋下。不符合時不送出請求，視為 hook 失敗。
 - `httpHookAllowedEnvVars`：設定後，變數必須同時列在這裡與 hook 的 `allowedEnvVars` 才會展開。
+- 寫成 `null` 等同該檔沒有設定，不會取消其他設定檔的清單（D-203）。
 
 | `allowedHttpHookUrls` 的樣式 | 符合 |
 |---|---|
@@ -2039,7 +2099,8 @@ v0.11.0 起（尚未出版），hook 可以把事件以 HTTP POST 送到指定�
 > **經 proxy 時，ommd 無法檢查主機名稱的實際位址。** 名稱由 proxy 解析，可能指向內部或 metadata 位址。請以 `allowedHttpHookUrls` 限制主機，並在 proxy 設定存取規則。
 
 - HTTP hook 由 ommd 送出，不受 `sandbox.network` 限制。
-- 訊息與日誌中的網址不含帳號密碼與查詢字串。服務在回應中送回標頭值時會遮蔽，但短於 6 個字元的值不會，請使用夠長的權杖；路徑會照樣顯示，請不要把權杖放在路徑。
+- 訊息與日誌中的網址不含帳號密碼與查詢字串；路徑會照樣顯示，請不要把權杖放在路徑。
+- 服務在回應中送回 hook 的標頭值時，ommd 會在訊息與日誌中遮蔽。**短於 6 個字元的標頭值不會遮蔽**，請使用夠長的權杖（D-203）。
 - 專案設定檔的 HTTP hook 與 command hook 一樣會執行，請勿在不信任的專案目錄執行 ommd。
 
 （對應 SA-341）
@@ -3356,7 +3417,7 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 ### 不自動重新格式化既有程式碼（SA-252）
 
-ommd 在建議或套用程式碼變更時，不會順手重新格式化既有檔案；格式化交由 hook（例如 PostToolUse 執行 `cargo fmt`、`prettier`）或使用者自己下指令處理。需要特定風格時，請寫在 `CLAUDE.md`／`AGENTS.md`，模型會依專案說明遵循。
+ommd 在建議或套用程式碼變更時，不會順手重新格式化既有檔案；格式化交由 hook（例如 `Stop` 執行 `cargo fmt`、`prettier`；ommd 尚未支援 `PostToolUse`）或使用者自己下指令處理。需要特定風格時，請寫在 `CLAUDE.md`／`AGENTS.md`，模型會依專案說明遵循。
 
 v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最多 20 個），偵測縮排型別與寬度、Rust 函式的命名慣例（snake_case／camelCase／PascalCase），並把結果寫進 system prompt，讓模型沿用專案既有風格。不需要任何設定；使用 `--bare` 或目前目錄不是 git 專案時不會偵測。
 

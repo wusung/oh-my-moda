@@ -255,7 +255,7 @@ merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 main �
   if [ -n "$wt" ]; then
     # 分支若已是 main 祖先（0 commits ahead），合併為 no-op：即使 worktree 因驗收保留也視為 done
     # 2026-12-06 起 test 在合入 main 後才跑：沒過的任務分支已在 main（0 commits ahead），先看 verify-fail
-    if [ -f "$vf" ] && [ "$(stat -c %Y "$vf")" -gt "$t" ]; then printf 'fail\t%s\t批次驗證 FAIL（%s）；推進器交 dev-N 在同一分支修（原 swe 還開著就由它修，否則 swe-fix-start.sh 開新 dev-N），修完在該 worktree 內以 task_pr.py open 重推\n' "$id" "$vf"
+    if [ -f "$vf" ] && { [ "$(stat -c %Y "$vf")" -gt "$t" ] || python3 -I "$ROOT/scripts/py/merge_record.py" --root "$ROOT" refail "$mr" >/dev/null; }; then printf 'fail\t%s\t批次驗證 FAIL（%s）；推進器交 dev-N 在同一分支修（原 swe 還開著就由它修，否則 swe-fix-start.sh 開新 dev-N），修完在該 worktree 內以 task_pr.py open 重推\n' "$id" "$vf"
     elif [ "$(git -C "$wt" rev-list --count main..HEAD 2>/dev/null || echo 1)" = "0" ]; then
       printf 'done\t%s\t分支已完全合入 main（worktree 保留中，等 main 上的 test／驗收或清理）\n' "$id"
     else printf 'pending\t%s\t待批次驗證（%s）\n' "$id" "$wt"; fi

@@ -16,11 +16,12 @@ pub(crate) async fn run(name: String, no_browser: bool) -> Result<()> {
         bail!("找不到 MCP 伺服器 '{}'（請先用 'ommd mcp add' 新增）", name);
     };
     let cfg = &server.cfg;
-    if cfg.transport != "http" && cfg.transport != "sse" {
+    let transport = server.expanded.transport();
+    if !transport.is_remote() {
         bail!(
             "MCP 伺服器 '{}' 的傳輸方式為 '{}'，login 僅支援 http/sse 伺服器（FR-066-09）",
             name,
-            cfg.transport
+            transport
         );
     }
     // 連線與授權 URL 用展開後的值；訊息只顯示設定的寫法（REQ-299 FR-299-08）。

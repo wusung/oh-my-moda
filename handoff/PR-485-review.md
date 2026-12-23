@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-485-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 193c06299658033234b00acdec4170603f1bedcc
+**Review：** PASS
+
+改動達成 commit 宣稱目的：⑤ 先以 done_facts.py merged 判 task PR 紀錄已合入（沿用 merge_record.merged：「已合入」行或 Head 為 main 祖先）或 release tag v* 含任務 commit／紀錄 Head，再退回舊流程 integration／release 已送達，舊行為保留；① 在標題 grep 失敗時才以 done_facts.py code 補判（已合入 PR 紀錄的合併 commit 對第一親代改到 crates／Cargo.*，或 deployed.json tasks／deploy commit 列有 ID）。相依函式已核對存在且簽章相符：acc_stale.task_commits／commit_of／touches_code、merge_record.read／merged／HEAD_RE、pr_lib.Ctx（root、handoff、rs、git）；deployed.json 的 tasks 依 install_release.py 為字串，isinstance 判斷正確。glob `<ID>-*merge-platform*.md` 加 Task ID 欄比對可排除 D-025-x、SA-073 這類前綴撞號，測試涵蓋。done-audit.sh 移除重複的 pathspec 屬無害清理，python3 -I 加 sys.path.append 處理腳本目錄，引號正確、錯誤不會被吞成 PASS（失敗一律 exit 1 走舊流程判定）。reference/handoff.md、scripts.md 已同步。無繞過防護、無憑證、無備份檔、無資源類路徑。備註（非缺陷）：MERGED_SHA_RE 可能先抓到「已合入」行內 7 位以上的純數字（如日期），commit_of 解析失敗後會退回 Head 比對，不影響結論。
+

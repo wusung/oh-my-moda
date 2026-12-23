@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-663-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 656466b34988e559d9429532e9655dc2c94797d4
+**Review：** PASS
+
+摘要：diff 全部讀完，並對照任務單、來源單與 worktree 原始碼。本次只讀，未執行測試；殘留與測試數據引自 swe 的 Reply。
+
+AC 對應：AC1、AC2、AC5 依 swe 實測（修正後中斷與完整執行殘留皆 0；第 2 次 cargo test 為 2367 passed、0 failed；第 1 次有 `d053_mcp_scope` 一項失敗，該檔不在本 PR 改動內）。AC3 已用 Grep 核對：指定的 14 檔都引用 `common/pty.rs`，不再直接呼叫 `openpty`／`posix_openpt`。AC4 由 diff 核對：沒有刪除 `#[test]`，移除的 assert 都是開 PTY 與 fork 的檢查，沒有改到 `src/`。
+
+正確性：兩端在開啟當下即帶 `O_CLOEXEC`，複製從端的 `try_clone` 也保留此旗標；`Drop` 只在子行程尚未回收時對其行程群組送 SIGKILL 並 `wait`。原本 fork＋execve 的檔案改用 `Command` 後，參數、環境變數、cwd 與結束碼轉換一致。`d018` 的 `finish` 改為借用，從端 fd 在後續 `tcgetattr` 時仍有效。
+
+自動檢查項目：`docs/notes/swe/D-150.md` 是任務單要求的筆記；`sa064_login_cancel.rs:20` 是既有的測試假值，非憑證。大量刪除為重複程式碼搬移，PR 說明已註明理由。`d088` 現在多了控制終端，是收到掛斷通知的必要條件，swe 已揭露，不影響其斷言。

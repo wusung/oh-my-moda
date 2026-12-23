@@ -99,6 +99,22 @@ fn file_layers_merge() {
     assert_eq!(merge(json!({}), urls(json!("bad"))), list(&[]));
     assert_eq!(merge(urls(json!("bad")), json!({})), list(&[]));
     assert_eq!(merge(json!({}), json!({})), None);
+    // D-203：`null` 等同沒有設定
+    assert_eq!(merge(urls(json!(null)), urls(json!(["a"]))), list(&["a"]));
+    assert_eq!(merge(urls(json!(null)), urls(json!([]))), list(&[]));
+    assert_eq!(merge(urls(json!(null)), urls(json!("bad"))), list(&[]));
+    assert_eq!(merge(urls(json!(null)), urls(json!(null))), None);
+}
+
+/// D-203：只處理兩個白名單鍵的 `null`。
+#[test]
+fn only_null_limits_are_dropped() {
+    let mut v = json!({"allowedHttpHookUrls": null, "httpHookAllowedEnvVars": null, "model": null});
+    drop_null_limits(v.as_object_mut().unwrap());
+    assert_eq!(v, json!({"model": null}));
+    let mut v = json!({"allowedHttpHookUrls": [], "httpHookAllowedEnvVars": "bad"});
+    drop_null_limits(v.as_object_mut().unwrap());
+    assert_eq!(v, json!({"allowedHttpHookUrls": [], "httpHookAllowedEnvVars": "bad"}));
 }
 
 #[test]

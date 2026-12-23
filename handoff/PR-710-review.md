@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-710-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 5f56fbf63d0a0ac90f38c6d4f7c84c7d752fb510
+**Review：** FAIL
+
+- D-193｜實作缺陷｜大括號群組內「不一定執行」的設定被當成確定的固定文字，使原本的關鍵路徑變成可由 allow 規則放行（本 PR 造成的退步）。例：`a && { b; D=sub; }; rm -rf "$D"/*`。`bash_script.rs:270` 的 `finish()` 直接丟掉 `{`、`}`，不產生任何 Item；`b` 後面的 `;` 又把 `before` 設為 `Seq`，所以 `command.rs:178` 對 `D=sub` 算出 `certain = true`，`vars.rs:74-75` 記入 `known`，目標代入成 `sub/*`，結果是 `UnknownRemoval`。實際執行時若 `a` 失敗，`D` 未設定，命令等於 `rm -rf /*`。main 沒有 `known`，同一命令依 f-1 第一列判為關鍵路徑；現有測試 `a && D=sub; rm -rf $D/*` 也要求這種情況為關鍵路徑，只是沒測大括號。同一原因的寫法：`a || { b; D=sub; }; rm -rf "$D"/*`、`{ D=sub; } | cat; rm -rf "$D"/*`、`{ D=sub; } & rm -rf "$D"/*`（後兩者在子 shell 設定，外層的 `D` 仍是空的）。修正方向：大括號群組內的設定不記入 `known`，群組開始時的既有值也要能正確失效（例如 `D=sub; a && { b; D=; }; rm -rf "$D"/*` 須維持關鍵路徑），並把以上寫法加進 `variables_with_a_known_value` 的關鍵路徑清單。
+
+其餘核對結果：f-2 全部例子、f-1 補充的五種變數寫法、`:?` 例外、只有反斜線的目標與 32 個候選目錄上限，讀碼判斷都符合 REQ-289 FR-289-05 與 AC-289-09。`tests/commands.rs` 有 4 個例子改為關鍵路徑，與 f-2 一致，沒有刪除例子。沒有無關改動、scripts／hooks 改動或備份檔；`docs/usage.md` 該節已標明 v0.11.0 起、尚未出版。以上依讀碼判定，審查端不能執行測試，缺陷例子未實際跑過。
