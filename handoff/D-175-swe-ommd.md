@@ -199,4 +199,57 @@ MODULE-LINT OK 806
 3. `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd add -A oh-my-moda/crates docs/usage.md`，再 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd commit -m "D-175: 還原檔名，修正警告文字與閘門測試（試跑）"`。不 amend、不 push、不跑 cargo、不執行 ommd。
 4. 用 Edit 把下一行換成：commit hash、步驟 2 的原始輸出、未完成的項目與原因。
 
-REPLY-PENDING-FIX1
+commit 4ec647aed；--stat 輸出：
+ docs/usage.md                                      |  2 +-
+ .../{permission_gate/mod.rs => permission_gate.rs} |  2 +-
+ .../src/permission_gate/file_gates.rs              |  2 +-
+ .../src/settings/layer_merge/gate_tests.rs         | 47 +++++++++++++---------
+ 4 files changed, 32 insertions(+), 21 deletions(-)
+
+步驟 2 原始輸出：
+ls permission_gate.rs permission_gate/:
+/home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/permission_gate.rs
+
+/home/ubuntu/Workspace/oh-my-moda-wt/D-175-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/permission_gate/:
+file_gates.rs
+
+grep -n -A3 'fn ambiguous_warning' permission_gate.rs:
+189:fn ambiguous_warning(raw: &str, path: &Path) -> String {
+190-    format!("閘門鍵值 {raw} 非 \\"disable\\" 亦非 false，視為啟用（fail-closed）：{}", path.display())
+191-}
+192-
+
+sed -n '6,30p' gate_tests.rs:
+fn eval(
+    files: &[(&str, &str, serde_json::Value)],
+    managed: Option<serde_json::Value>,
+) -> (tempfile::TempDir, GateState, GateState, Vec<String>) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cands = Vec::new();
+    for (layer, name, v) in files {
+        let p = dir.path().join(name);
+        std::fs::write(&p, v.to_string()).unwrap();
+        cands.push((layer.to_string(), p));
+    }
+    let (mut w, mut s) = (Vec::new(), Vec::new());
+    let (file_layer, _) = merge_paths(cands, &mut w, &mut s);
+    let managed = managed.map(|v| {
+        let p = dir.path().join("managed.json");
+        std::fs::write(&p, v.to_string()).unwrap();
+        let parsed = Settings::from_obj(v.as_object().unwrap().clone(), &p);
+        ("managed".to_string(), p, parsed.settings, FallbackParse::default())
+    });
+    let (bypass_gate, auto_gate) = eval_gates(&managed, &file_layer, &mut w);
+    (dir, bypass_gate, auto_gate, w)
+
+#[test]
+fn lower_disable_survives_higher_false() {
+
+python3 -I ... module_lint.py | tail -5:
+MODULE-LINT OK 806
+
+交接單沒要求但有改的地方：
+- permission_gate.rs 已從 permission_gate/mod.rs 還原回檔案（git mv），permission_gate/file_gates.rs 留在原處；僅因退回修正 1 的要求還原檔名，行為邏輯不變。
+- docs/usage.md 1448 行已依退回修正 1 第 10 項修改：開頭 `> > ` 刪掉，直接以 `v0.11.0 起` 開頭，`/permissions` 加上反引號。
+
+未完成的步驟與原因：無（退回修正 1 全部 10 項均已完成，已 commit，未 push / 不開 PR，符合試跑要求）。
