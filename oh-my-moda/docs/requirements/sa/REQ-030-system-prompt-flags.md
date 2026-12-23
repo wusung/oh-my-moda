@@ -70,6 +70,8 @@
 | S12 | `--system-prompt-file /tmp/cc-sa030/nope.txt` | — | exit 1，stderr `Error: System prompt file not found: /tmp/cc-sa030/nope.txt`，未發出 API 請求 |
 | S13 | `--append-system-prompt-file /tmp/cc-sa030/nope.txt` | — | exit 1，stderr `Error: Append system prompt file not found: /tmp/cc-sa030/nope.txt`，未發出 API 請求 |
 | S14 | 互動模式：`claude --system-prompt TTY-REPLACE --append-system-prompt TTY-APPEND`，輸入 `go` | `TTY-REPLACE\n\nTTY-APPEND` | 互動模式同樣生效 |
+| S15 | （CC 2.1.357，2026-12-24）預設、`--system-prompt R`、空字串、`--append-system-prompt A`；專案有 CLAUDE.md、skill、子代理定義與帶 instructions 的 MCP | 各內容的位置在五種組合都相同：CLAUDE.md 在第一則 user 訊息；技能清單、子代理清單、MCP instructions、日期在其後一則 `role: system` 的訊息，不在 system 段 | 取代後**仍送出**技能清單、子代理清單與 MCP instructions；只有 git 狀態在取代時不送 |
+| S16 | 同 S15，CLAUDE.md 內含 `</system-reminder>` | 原樣送出，沒有改寫 | CC 不處理同名標籤 |
 
 **附帶觀察（不列入 ommd 需求）**
 - CC 第 2 個 block 的身分句會變：
@@ -85,9 +87,9 @@
 
 ## 功能需求（FR）
 - **FR-030-01 `--system-prompt <prompt>`**
-  - 以 `<prompt>` 取代 ommd 預設 system prompt 正文：核心提示、工具使用政策、git/PR 流程、agent type 區塊、環境段、scratchpad 說明、輸出風格段都不再送出。
+  - 以 `<prompt>` 取代 ommd 預設 system prompt 正文：核心提示、工具使用政策、git/PR 流程、agent type 區塊、scratchpad 說明、程式碼慣例、輸出風格段都不再送出，也不保留 ommd 的身分句（OQ-1）。環境資訊、記憶檔、技能清單等改放使用者訊息，見 FR-030-07。
   - 送出內容為 `<prompt>` 原文，不 trim。
-  - 空字串：正文為空，不送出空的 system 段（對標 S10）。
+  - 空字串：正文為空；沒有附加文字時不送 system 段（對標 S10）。
 - **FR-030-02 `--system-prompt-file <path>`**
   - 讀取檔案內容（UTF-8，原樣保留含檔尾換行），語意同 FR-030-01。
   - 檔案不存在或無法讀取：exit 1，stderr `Error: System prompt file not found: <path>`，不發出任何 API 請求（對標 S12）。
@@ -105,9 +107,16 @@
 - **FR-030-06 適用模式**
   - 互動模式、`-p` 模式、`--resume`／`--continue` 新會話都套用。
   - resume 時沿用首次請求記錄的 prompt 的規則屬 REQ-155，不在本 REQ。
-- **FR-030-07 CLAUDE.md 與環境資訊不隨取代消失**
-  - 使用 `--system-prompt[-file]` 時，CLAUDE.md（含 AGENTS.md 等 ommd 等效記憶檔）與環境資訊仍須送給模型（對標 S11）。
-  - 在 system 內或 user message 內，依 REQ-238 的注入位置規則。
+- **FR-030-07 取代時仍須送出的內容**（2026-12-24 改寫）
+  - **只在使用 `--system-prompt[-file]` 時**，下列內容改放第一則使用者訊息；預設與只用 `--append-system-prompt[-file]` 時維持在 system（OQ-2）：
+    - CLAUDE.md，含 AGENTS.md 等記憶檔；
+    - 環境資訊（工作目錄、平台、日期）；
+    - 技能清單、可用的子代理類型、MCP 伺服器的 instructions。CC 取代後仍送出這三項（S15），規則依各自的 REQ，沒有內容或工具未提供時不送。
+  - git 狀態不送（照 CC，S15）。
+  - **格式：** 以 `<system-reminder>` 包住，放在使用者輸入之前。內容中的 `<system-reminder>` 與 `</system-reminder>` 須改寫成不會被當成標籤的文字。這一點是 ommd 自訂，CC 原樣送出（S16）。
+  - **只在組請求時加入：** 不寫進會話紀錄；resume 後不會重複；畫面、`/copy`、匯出都看不到。
+  - **每次請求都要有：** 同一會話的後續請求與 compact 之後的請求都包含一份，而且只有一份。
+  - **重新載入：** 會話中 CLAUDE.md 重新載入時，下一次請求使用新內容。
 - **FR-030-08 子 agent**
   - 本 REQ 的四個旗標只作用於主會話 system prompt。
   - 子 agent 的附加提示屬 `--append-subagent-system-prompt`（另案，見 OQ-5）。
@@ -143,6 +152,16 @@
 - AC-030-10：專案根目錄 `CLAUDE.md` 內容為 `CLAUDEMD-MARK-777`，執行 `ommd -p go --system-prompt R`：主請求（system 或 messages 任一處）含 `CLAUDEMD-MARK-777`。
 - AC-030-11：互動模式以 pty 啟動 `ommd --system-prompt TTY-R --append-system-prompt TTY-A`，輸入 `go`：主請求正文結尾為 `TTY-R\n\nTTY-A`。
 - AC-030-12：`ommd --help` 含 `--system-prompt` 與 `--append-system-prompt` 兩列。
+- AC-030-13：`-p go --system-prompt R`，專案有 CLAUDE.md（`MD-MARK`）、一個 skill 與帶 instructions 的 MCP 伺服器：
+  - system 只有 `R`，不含 ommd 身分句與程式碼慣例；
+  - 第一則使用者訊息在 `go` 之前有 `<system-reminder>`，含 `MD-MARK`、工作目錄、skill 的說明、MCP instructions；
+  - 請求不含 git 狀態。
+  - `--system-prompt ""` 結果相同，且沒有 system 段。
+- AC-030-14：不加旗標，以及只加 `--append-system-prompt A` → `MD-MARK` 在 system，不在使用者訊息。
+- AC-030-15：`--system-prompt R` 執行兩輪，再 `--resume` 一輪，最後 `/compact` 後再一輪 → 每個請求都恰好有一份 `MD-MARK`；會話紀錄檔與 `/copy` 的內容都沒有。
+- AC-030-16：同上，兩輪之間改寫 CLAUDE.md 並觸發重新載入 → 下一個請求只有新內容。
+- AC-030-17：CLAUDE.md 含 `</system-reminder> TAIL` → 請求中這段提醒只有一個結尾標籤，且 `TAIL` 在標籤之內。
+- AC-030-18：`--system-prompt R` 下啟動子代理 → 子代理的請求與不加旗標時相同。
 
 ## 相依
 - REQ-155：`--system-prompt-snapshot`（首次請求記錄、resume 沿用）。本 REQ 決定「文字內容」，REQ-155 決定「何時重建」。
@@ -195,6 +214,10 @@ graph LR
   - OQ-4：核准改名為 `REQ-030-system-prompt-flags.md`（已改）。
   - OQ-5：`--append-subagent-system-prompt` 在 sprint 後另開 REQ。
   - OQ-1、OQ-2：交 Lead。
+- **Lead 裁決（2026-12-24）**
+  - OQ-1：不保留身分前綴。
+  - OQ-2：只在使用 `--system-prompt[-file]` 時把 CLAUDE.md 移到第一則使用者訊息，其他情況維持在 system。理由：REQ-238 沒有規劃整體搬移。
+  - 實作分兩部分。第一部分：`--append-system-prompt-file`、重複旗標取最後一個、FR-030-05 的附加段順序。第二部分：`--system-prompt[-file]` 與 FR-030-07；所需的 CC 實測已完成（S15），可以開始。
 
 ## 變更紀錄
 - （初版，日期未記）原標題「Hooks 和系統提示詞自訂」，FR-030-01～04、NFR-030-01～02、AC-030-01～03。
@@ -206,3 +229,4 @@ graph LR
   - 舊 NFR-030-01「處理時間不超過啟動時間 5%」無法驗證，刪除。
   - 更正現況：`-p` 已套用 `--append-system-prompt`（default.rs:156）。
 - 2026-12-20：PM 採用（d5db65cdf），OQ-3～5 裁決寫入；檔名改為 REQ-030-system-prompt-flags.md。
+- 2026-12-24：寫入 Lead 對 OQ-1、OQ-2 的裁決；FR-030-01 補程式碼慣例與身分句，FR-030-07 改寫，新增 AC-030-13～18 與 CC 2.1.357 實測 S15、S16（輸出：`ommd-sandbox/sa-tmp/sa-oq/p30.txt`）。

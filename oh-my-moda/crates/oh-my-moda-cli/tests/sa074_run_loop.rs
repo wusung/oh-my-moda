@@ -5,12 +5,17 @@
 //! 以 POSIX pty 啟動（同 sa202_interactive_tools.rs 的做法）。
 #![cfg(unix)]
 
-use std::ffi::CString;
+use std::fs::File;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::os::fd::AsRawFd;
+use std::os::unix::process::ExitStatusExt;
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+#[path = "common/pty.rs"]
+mod pty;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
@@ -68,8 +73,8 @@ fn start_mock() -> (u16, Arc<AtomicUsize>) {
 }
 
 struct Pty {
-    master: i32,
-    pid: libc::pid_t,
+    master: File,
+    child: pty::PtyChild,
     out: Vec<u8>,
     _home: tempfile::TempDir,
 }
@@ -77,53 +82,27 @@ struct Pty {
 impl Pty {
     fn spawn(args: &[&str], port: u16) -> Pty {
         let home = tempfile::tempdir().unwrap();
-        let mut envs = vec![
-            format!("HOME={}", home.path().display()),
-            format!("OMMD_BASE_URL=http://127.0.0.1:{port}"),
-            "OMMD_AUTH_TOKEN=test-fake-token".to_string(),
-            "OMMD_MODEL=mock".to_string(),
-            "OMMD_TRUST_WORKSPACE=1".to_string(),
-            "NO_COLOR=1".to_string(),
-        ];
+        let mut cmd = Command::new(BIN);
+        cmd.args(args)
+            .env_clear()
+            .env("HOME", home.path())
+            .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+            .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_MODEL", "mock")
+            .env("OMMD_TRUST_WORKSPACE", "1")
+            .env("NO_COLOR", "1");
         if let Ok(p) = std::env::var("PATH") {
-            envs.push(format!("PATH={p}"));
+            cmd.env("PATH", p);
         }
-        let mut argv_c = vec![CString::new(BIN).unwrap()];
-        argv_c.extend(args.iter().map(|a| CString::new(*a).unwrap()));
-        let env_c: Vec<CString> = envs.iter().map(|e| CString::new(e.as_str()).unwrap()).collect();
-        let mut argv: Vec<*const libc::c_char> = argv_c.iter().map(|c| c.as_ptr()).collect();
-        argv.push(std::ptr::null());
-        let mut envp: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
-        envp.push(std::ptr::null());
-        unsafe {
-            let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
-            assert!(master >= 0 && libc::grantpt(master) == 0 && libc::unlockpt(master) == 0);
-            let slave = libc::open(libc::ptsname(master), libc::O_RDWR | libc::O_NOCTTY);
-            assert!(slave >= 0);
-            let pid = libc::fork();
-            assert!(pid >= 0);
-            if pid == 0 {
-                libc::setsid();
-                for fd in 0..3 {
-                    libc::dup2(slave, fd);
-                }
-                libc::ioctl(0, libc::TIOCSCTTY, 0);
-                libc::close(slave);
-                libc::close(master);
-                libc::execve(argv[0], argv.as_ptr(), envp.as_ptr());
-                libc::_exit(127);
-            }
-            libc::close(slave);
-            let flags = libc::fcntl(master, libc::F_GETFL);
-            libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
-            Pty { master, pid, out: Vec::new(), _home: home }
-        }
+        let (master, slave) = pty::open(None);
+        pty::set_nonblocking(&master);
+        Pty { child: pty::spawn(cmd, &slave), master, out: Vec::new(), _home: home }
     }
 
     fn pump(&mut self) {
         let mut buf = [0u8; 4096];
         loop {
-            let n = unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
+            let n = unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
             if n <= 0 {
                 return;
             }
@@ -148,7 +127,7 @@ impl Pty {
     }
 
     fn send(&self, s: &[u8]) {
-        unsafe { libc::write(self.master, s.as_ptr() as *const _, s.len()) };
+        unsafe { libc::write(self.master.as_raw_fd(), s.as_ptr() as *const _, s.len()) };
     }
 
     /// 等程序自行結束；回傳 exit code（被訊號殺掉＝`Some(128+sig)`，逾時＝`None`）。
@@ -156,26 +135,12 @@ impl Pty {
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(20) {
             self.pump();
-            let mut status = 0;
-            if unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) } == self.pid {
-                self.pid = 0;
-                return Some(if libc::WIFEXITED(status) { libc::WEXITSTATUS(status) } else { 128 + libc::WTERMSIG(status) });
+            if let Some(status) = self.child.try_wait().expect("try_wait") {
+                return status.code().or_else(|| status.signal().map(|sig| 128 + sig));
             }
             std::thread::sleep(Duration::from_millis(20));
         }
         None
-    }
-}
-
-impl Drop for Pty {
-    fn drop(&mut self) {
-        unsafe {
-            if self.pid > 0 {
-                libc::kill(self.pid, libc::SIGKILL);
-                libc::waitpid(self.pid, std::ptr::null_mut(), 0);
-            }
-            libc::close(self.master);
-        }
     }
 }
 

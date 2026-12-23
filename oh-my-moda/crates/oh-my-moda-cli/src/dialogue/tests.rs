@@ -55,8 +55,19 @@ fn progress_and_mode_rows_keep_their_text() {
     assert_eq!(progress("✶ Cruising…", depth), "\x1b[33m✶ Cruising…\x1b[0m");
     assert_eq!(progress("", depth), "");
     for mode in [PermissionMode::Manual, PermissionMode::Plan, PermissionMode::DontAsk] {
-        let row = render::fixed_bottom_status(mode, 2);
+        let row = render::fixed_bottom_status(mode, 2, true);
         assert_eq!(mode_row(mode, &row, ColorDepth::None), row);
         assert_eq!(console::strip_ansi_codes(&mode_row(mode, &row, depth)), row);
     }
+    let row = render::fixed_bottom_status(PermissionMode::Plan, 0, false);
+    let want = "  \x1b[36m⏸ plan mode on\x1b[0m\x1b[90m (shift+tab to cycle)\x1b[0m";
+    assert_eq!(mode_row(PermissionMode::Plan, &row, depth), want);
+}
+
+#[test]
+fn error_message_wraps_with_an_indent() {
+    let depth = ColorDepth::Ansi16;
+    assert_eq!(error_message("API Error: x", 80, depth), "\x1b[3;91mAPI Error: x\x1b[0m");
+    assert_eq!(error_message("API Error: 400 bad", 16, depth), "\x1b[3;91mAPI Error:\x1b[0m\n  \x1b[3;91m400 bad\x1b[0m");
+    assert_eq!(error_message("中文字中文", 9, ColorDepth::None), "中文字\n  中文");
 }

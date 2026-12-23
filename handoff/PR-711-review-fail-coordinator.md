@@ -45,3 +45,8 @@
 > 其餘部分只讀碼、未執行測試：mem_gate 的 /tmp 警告只寫 stderr，swe-fix-start.sh 以 $(…) 只取 stdout，判定與 exit code 不變；pr_gc.py 的 TSV 欄位與 pump.sh 的 read／push 相符；test_pr_gc.py 以 TMP_GC_ROOT 隔離真實 /tmp；reference 三檔已同步更新；未見繞過防護、憑證外洩或備份暫存檔。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 04:41:30）：** 週額度中斷後接續：最新一輪退回意見交背景修正（先合 main），重推後在此寫 Done。
+
+### Done（coordinator 2026-12-24 05:15:16）
+已修正並重推 PR #711，新 head 1ca6ed101（已合入 main，POLICY auto，無衝突標記）。tmp_gc.py：產品共用根 `ommd-<uid>`／`ommd-<uuid>` 一律保留不走訪；其他 `ommd-*` 以整棵樹最新 mtime 判閒置（不跟隨連結，超過 TMP_GC_WALK 保留）；刪除途中每 500 項重掃 /proc，重掃失敗即停並記 fail，成功後重判當前項；`ommd-*` 內有大檔即保留並通知。reference automation.md、roles.md、scripts.md 同步。新增 5 項測試（舊程式全 FAIL）：test_tmp_gc 16、test_pr_gc 9、test_mem_gate 8 OK；bash_lint、module_lint、doc-refs 334 OK。已知缺口：深度超過 4 的大檔使項目保留但不列入通知。pump-blocker-test 的 B3「建立已 20 分鐘」為分鐘邊界時序問題，與本 PR 無關，另開 pr/blocker-test-minute 修測試。

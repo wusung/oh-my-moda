@@ -366,4 +366,24 @@ perl -pi -e 's/^(- .ommd purge --all -i. 會對 .*D-170）。)$/$1\n- 移除該�
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-344-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit bfbe72b271b23c8b75b0363aa3e18c62eae24d38
+git status --short：無輸出（已乾淨）
+git show --stat HEAD：11 個檔（docs/usage.md、purge.rs、claude_json.rs、notes.rs、sessions.rs、trusted.rs、d155_subcommand_typeahead.rs、sa089_purge_sessions.rs、trust.rs、forget.rs、forget/tests.rs）
+未跑測試
+
+## 退回修正 1
+原因：`forget.rs` 與 `forget/tests.rs` 的換行跳脫多寫了一個反斜線，無法編譯；usage 的路徑少了一個點。規則同上，所有指令用 Bash tool 實際執行。
+1. 用 Bash 依序執行下列三個指令（逐字照抄，指令中沒有反斜線）：
+```
+perl -pi -e '$b=chr(92); $d=$b.$b."n"; while(($i=index($_,$d))>=0){substr($_,$i,1)=""}' /home/ubuntu/Workspace/oh-my-moda-wt/SA-344-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/trust/forget.rs
+perl -pi -e '$b=chr(92); $d=$b.$b."n"; while(($i=index($_,$d))>=0){substr($_,$i,1)=""}' /home/ubuntu/Workspace/oh-my-moda-wt/SA-344-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/trust/forget/tests.rs
+perl -pi -e 's#~/config/ommd/trusted#~/.config/ommd/trusted#' /home/ubuntu/Workspace/oh-my-moda-wt/SA-344-swe-ommd/docs/usage.md
+```
+2. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-344-swe-ommd commit -am 'SA-344: 修正換行跳脫與 usage 路徑（試跑）'`
+3. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-344-swe-ommd show --stat HEAD`（應為 3 個檔）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-344-swe-ommd status --short`（必須沒有輸出）。
+
+### 退回修正 1 Reply
+commit d819d3ea8abe5bc84e7e4b4a48634c2586d67f9c
+git show --stat HEAD：3 個檔（docs/usage.md、forget.rs、forget/tests.rs）
+git status --short：無輸出
+4. **呼叫 Edit tool** 把上面的 `REPLY-PENDING-1` 換成新的 commit hash。
