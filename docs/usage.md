@@ -39,6 +39,35 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 
 適用於工具權限、auto mode 分類器、進入或移除 worktree、plan mode 選單，以及啟動時的專案 MCP 伺服器核准。
 
+**核准提示會顯示實際要執行的內容（D-184，v0.11.0 起，尚未出版）。** 主代理、子代理與分類器失敗後的詢問都相同：
+
+| 工具 | 提示顯示的內容 |
+|---|---|
+| Bash | 完整指令 |
+| WebFetch | 主機名稱、完整網址與 `prompt`。主機取自實際連線的網址，`https://trusted.example@evil.example/` 顯示 `evil.example` |
+| MCP 工具 | 完整工具名稱、全部參數，以及伺服器提供的工具說明（`About:`） |
+| Write、Edit | 目前只顯示路徑，不顯示要寫入的內容 |
+| 其他工具 | 工具名稱與全部參數 |
+
+```
+Permission required for: MCP tool: mcp__chat__send: Manual mode: per-call approval required
+    channel: ops
+    text: 第一行
+      第二行
+    About: Send a message to a channel
+Allow this action? [y/n]:
+```
+
+參數值的第二行起縮排較深，因此 `鍵: 值` 那一欄的文字一定是真正的參數。`About:` 是伺服器自己寫的，不代表 ommd 驗證過。
+
+提示過長時，問題前會多出以下說明，可能同時出現：
+
+- `↑ N lines above — scroll up to review …`：提示比終端畫面長，請往上捲再決定。
+- `The start of this prompt may have scrolled out of reach — deny if you cannot see it.`：提示超過 1,500 行，開頭可能已超出終端的捲動紀錄。捲不到開頭就拒絕。
+- `Not all content is shown — deny unless expected.`：有單一值超過 1,000 行，只顯示前後各 500 行，省略處標示 `… N lines (M characters) not shown …`。網址、參數名稱與 Bash 指令不會省略。
+
+> **注意：提示不遮蔽金鑰、token 與密碼**，讓你看得出哪些憑證會被送出。分享畫面或錄影時請留意。拒絕後回給模型的訊息不含參數值，但 Bash 的指令除外。
+
 > **安全提醒：不含 D-149 修正的版本，回合進行中不要先輸入 `y` 或 `yes`。** 之後出現的核准詢問會把它當成答案，直接執行。
 
 以下兩個旗標 v0.9.0 起提供（SA-013）：
@@ -702,7 +731,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
 - deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
 - deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
-- 部分工具的核准提示不會顯示完整內容，v0.8.0、v0.9.0 也有這個問題。WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）。
+- 部分工具的核准提示不會顯示完整內容，v0.8.0、v0.9.0 也有這個問題。WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，v0.11.0 起已修正（尚未出版）。Write、Edit 只顯示路徑、不顯示要寫入的內容，尚未修正。核准前若看不到完整內容，請拒絕該請求（D-184）。
 
 （對應 D-095、D-144）
 
@@ -738,6 +767,24 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。
 
 （對應 D-022 / REQ-010）
+
+### /clear [name] 開始新對話（D-124）
+
+適用於 v0.11.0 起（尚未出版）。
+
+> 已知限制：v0.10.0 以前（含），`/clear` 只清除畫面，之後的請求仍會把先前的對話送給模型。這些版本要開始新對話時，請結束 ommd 後重新啟動。
+
+互動模式輸入 `/clear`（別名 `/reset`、`/new`）會以空的上下文開始新會話並清除畫面。前一段對話保留在原會話檔，可用 `/resume` 或 `ommd --resume <id|name>` 續接。
+
+- `/clear <name>`：為**前一段**對話命名，新對話沒有名稱。不帶參數時，新對話沿用以 `--name` 設定的名稱；此時兩段對話同名，`--resume <name>` 會要求改用 ID。
+- 歸零或清除：對話內容、`/usage`、`/context`、狀態列的 `session_id`／`cost`／時長、`/goal`、待辦清單、scratchpad 目錄、自動 recap 的回合數。工具子程序的 `OMMD_SESSION_ID` 與 hook 的 `session_id` 改為新會話。
+- 保留：`/model`、權限模式、已載入的 plugin 與 skill、MCP 連線、執行中的 subagent。
+- 切換前開始的背景 `/code-review` 照常執行，結果只顯示在畫面上，不送進新對話。
+- 新會話建立失敗時顯示 `could not start a new conversation`，並留在原對話。
+- `--no-session-persistence` 時同樣清空，不寫任何會話檔（`<name>` 沒有作用）。
+- `/resume` 與 `/teleport` 使用同一條切換路徑，切換後上述項目都改用目標會話。
+
+（對應 D-124）
 
 ### session list 列出前台／非互動 session（D-008）
 
@@ -1558,7 +1605,7 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
 - Plan usage breakdown：按 skill/subagent/plugin/MCP server 歸因近期用量（各 ≥10% 才列出，含 share）；`d`/`w` 切換 24h/7d 視窗；數字為本機近似，不含其他裝置/claude.ai。
 - 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
 - 用量端點失敗（rate limit）時顯示最近 60 分鐘內的最後已知數據並標註 `Showing last-known usage`，按 `r` 重試；無歷史快照則明確報錯。
-- `/clear` 後 Session 區塊歸零重算；statusline 的 `cost.*` 欄位與本指令一致。
+- `/clear` 後 Session 區塊歸零重算（v0.11.0 起，尚未出版）；statusline 的 `cost.*` 欄位與本指令一致。
 - 花費數字以 list price 本地估算，均明確標註「（估算，非帳單依據）」（NFR-081-02），非帳單依據；managed settings 含 `modelPricing` 時改用其費率並標註 `configured rates`。
 - `/usage` 不發送新的計費 API 請求（僅讀本機統計與 rate-limit 端點），開啟時間 < 300ms（快取命中時）。
 - `/usage-credits` 在非互動模式（`-p`）不送出請求，僅印出提示。
@@ -1575,7 +1622,7 @@ CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
 - `-p "/usage"`、`-p "/cost"`、`-p "/stats"`（文字輸出）在本機處理，不送模型請求。
 
 目前尚未支援（上方部分項目為 REQ-081 目標）：
-- `/clear` 後 Session 區塊歸零、API／牆鐘時長、Prompt cache 細項：會話歷史檔沒有這些資料，目前不顯示。
+- API／牆鐘時長、Prompt cache 細項：會話歷史檔沒有這些資料，目前不顯示。
 - moda／LiteLLM 沒有 plan usage 端點：未設定 `OMMD_USAGE_ENDPOINT` 時不顯示方案用量。
 - `modelPricing` 的單一模型鍵以模型原名精確比對；帶 `anthropic/` 前綴或寫成 `-4-5` 的模型名對不到單一模型鍵，只會套用 `*`。
 
@@ -3038,17 +3085,44 @@ ommd -p --fallback-model fail-a,fail-b "hi"   # 本次沒有 fallback，不會�
 
 > **安全提醒：移除環境變數不代表命令無法取得金鑰。** Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內執行，並使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）。
 
-ommd 主程序仍可從環境變數讀取 API 金鑰。啟動 Bash 工具的命令與 hook 時，會從子程序的環境移除以下變數：
+ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會繼承金鑰變數（適用於 v0.11.0 起，該版尚未出版；較早的版本見本節的已知限制）：
 
-`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS`
+- Bash 工具執行的命令
+- hook 命令
+- `statusLine` 命令
+- stdio MCP 伺服器，以及 `ommd mcp list`、`ommd mcp get` 的健康檢查
+- 外掛的安裝命令（SKILL.md 的 `install`）
+
+不會繼承的變數：
+
+`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS`
+
+其他變數（`PATH`、`HOME`、`HTTPS_PROXY`、自訂變數等）照常傳入。
 
 ```bash
 ommd -p "執行 env | grep OMMD_AUTH_TOKEN"   # 子程序的環境中沒有這個變數
 ```
 
-Hook 腳本若需要呼叫模型端點，請自行從憑證檔或其他來源取得金鑰，不要依賴繼承的環境變數。
+Hook、`statusLine` 與外掛安裝命令若需要金鑰，請自行從憑證檔或其他來源取得，不要依賴繼承的環境變數。
 
-已知限制：stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰，請只設定你信任的伺服器與命令。`MODA_API_KEY` 不在移除範圍，請改用 `OMMD_API_KEY`。預計 v0.11.0 修正（D-116）。
+stdio MCP 伺服器需要金鑰時，在該伺服器的 `env` 明寫，實際連線與健康檢查都會傳入：
+
+```json
+{
+  "mcpServers": {
+    "my-server": {
+      "command": "my-mcp-server",
+      "env": { "ANTHROPIC_API_KEY": "<金鑰>" }
+    }
+  }
+}
+```
+
+`env` 的值會原樣傳入，目前不展開 `${VAR}`，因此寫 `"${ANTHROPIC_API_KEY}"` 拿不到金鑰。含金鑰的設定請放在 user 或 local scope，不要寫進會提交到版本控制的 `.mcp.json`。
+
+（子程序範圍、`MODA_API_KEY` 與 MCP `env`：對應 D-116）
+
+已知限制（v0.10.0 以前（含））：只有 Bash 工具與 hook 會移除金鑰變數；stdio MCP 伺服器（含健康檢查）、`statusLine` 命令與外掛安裝命令仍會收到環境變數中的 API 金鑰，請只使用你信任的伺服器、命令與外掛。`MODA_API_KEY` 不在移除範圍，請改用 `OMMD_API_KEY`。v0.11.0 起修正，該版尚未出版（D-116）。
 
 session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目錄，在 Unix 上權限設為 `700`（僅擁有者可存取）；目錄已存在時也會改成 `700`。
 

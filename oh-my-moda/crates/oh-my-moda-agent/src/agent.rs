@@ -62,6 +62,8 @@ pub struct Agent {
     pub event_model: Option<String>,
     /// SA-012: session id reported in emitted events; defaults to the loop's internal id.
     pub event_session_id: Option<String>,
+    /// D-124：目前會話 id（`bind_session` 設定），hook payload 與分類器用；未綁定時每次 `run` 隨機產生。
+    pub(crate) session_id: Option<Uuid>,
     /// REQ-200: render tool calls, tool results, and intermediate model text
     /// to the terminal (interactive sessions only). Defaults to `false`; the
     /// CLI enables it in the interactive loop. `--print`/`--output-format`
@@ -270,6 +272,7 @@ impl Agent {
             event_include_partial_messages: false,
             event_model: None,
             event_session_id: None,
+            session_id: None,
             render_tool_events: false,
             bare: false,
             scratchpad_dir: None,
@@ -599,7 +602,7 @@ impl Agent {
         // 若 session 啟動時已由呼叫方建立（self.scratchpad_dir 已設，session-id 與
         // ~/.moda/sessions/<id> 一致），直接沿用；否則（直接呼叫 Agent::run 的情境）
         // 以隨機 session-id 臨時建立，保持既有行為。
-        let session_id = Uuid::new_v4().to_string();
+        let session_id = self.session_id.unwrap_or_else(Uuid::new_v4).to_string();
         let scratchpad = self.scratchpad_for_run(&session_id);
         if scratchpad.enabled {
             // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR（供 BashTool 子行程讀取）。

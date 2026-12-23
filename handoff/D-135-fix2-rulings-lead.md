@@ -39,3 +39,13 @@
 - 第一列的名稱清單：CC 只舉例 `mnt`、`tmp`、`usr`、`Users`，沒有公布全部。採用 Linux 與 macOS 根目錄的標準第一層名稱，寫成一份常數。
 - 各列加測試：有 allow `Bash(rm *)` 時，`CriticalRemoval` 仍不放行，`UnknownRemoval` 放行。測試只驗證判定結果，不執行刪除。
 - 不在本 PR：`logs/*/*` 這類萬用字元目標，以及 `sh -c` 內的刪除。已請 sa 對照 CC 後另行處理；現有程式若已從嚴，維持不變。
+
+**條文已定（PM 採用 0986f9058；lead 轉述，2026-12-23 12:47）。** 正本是 REQ-289 FR-289-05 f-1、REQ-153 FR-153-26 與 AC-153-12，與本檔不同時以條文為準：
+- 根目錄第一層名稱只採用 REQ-289 f-1 列出的清單。`data`、`work`、`app`、`build`、`src` 不算。
+- 驗收加上 AC-289-09 的 f-1 全部，以及 f-3 的巢狀部分：`(rm -rf ~)`、`echo "$(rm -rf ~)"`。f-3 中 `sh -c`、`bash -lc` 等內嵌腳本屬 D-194，f-2 的萬用字元屬 D-193，都不在本 PR。
+- `rm -rf /`、`~`、`$HOME` 由 REQ-248 的安全政策直接拒絕，照舊保留。
+- `auto` 模式的處理屬 D-133，本 PR 仍不改變 Plan、Auto、BypassPermissions 的結果。
+
+## Reply
+
+**Done：**（lead，2026-12-23）swe-20262312 已依本單與補充條文完成，PR #696 更新為 fc9e052ad，結果見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-135-swe-20262312.md 的 Reply。後續審查與合併由 PR #696 追蹤。
