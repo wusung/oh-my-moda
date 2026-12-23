@@ -377,7 +377,7 @@ ommd --debug-file /tmp/ommd-debug.log -p "test"
 ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: only hooks, mcp／Output: stderr
 ```
 
-注意：hook 的指令字串會原樣寫入除錯紀錄；若 hook command 內嵌 token，請避免開啟 `hooks` 類別，或妥善保管日誌檔。尚未提供 `api` 類別（模型請求）。
+注意：command hook 的指令字串會原樣寫入除錯紀錄（HTTP hook 只寫去除帳號密碼與查詢字串的網址）；若 hook command 內嵌 token，請避免開啟 `hooks` 類別，或妥善保管日誌檔。尚未提供 `api` 類別（模型請求）。
 
 （對應 SA-016）
 
@@ -1774,7 +1774,7 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 | 值 | PreToolUse hook 失敗時 |
 |---|---|
 | `"continue"`（或不設） | 工具照常執行。互動模式顯示 `PreToolUse:<工具> hook failed` 與原因；`-p` 不提示；內容不送給模型 |
-| `"block"` | 不執行工具，並回覆模型 `PreToolUse:<工具> hook error: [<command>]: failed; blocking because onFailure is "block"`，下一行起是原因。逾時顯示 `timed out`。`-p` 的結束碼仍為 0 |
+| `"block"` | 不執行工具，並回覆模型 `PreToolUse:<工具> hook error: [<command>]: failed; blocking because onFailure is "block"`，下一行起是原因。HTTP hook 的 `<command>` 換成網址。逾時顯示 `timed out`。`-p` 的結束碼仍為 0 |
 
 - 失敗包括：無法啟動、腳本不存在、逾時、exit code 不是 0 或 2、`permissionDecision` 不是 `allow`／`deny`／`ask`／`defer`、不支援的 `type`。
 - exit 2 是阻擋決定，不是失敗，設 `"continue"` 也照樣阻擋。exit 0 搭配純文字輸出不算失敗。
@@ -1786,20 +1786,21 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 ### Hook 類型（`type` 欄位，對應 SA-341 / REQ-305）
 
-ommd 只執行 `type: "command"` 的 hook；省略 `type` 時視為 `command`。
+ommd 執行 `command` 與 `http` 兩種 hook；省略 `type` 時視為 `command`。
 
 | `type` | 處理方式 |
 |---|---|
 | `command` | 執行 |
-| `http`、`prompt`、`agent`、`mcp_tool` | Claude Code 有、ommd 尚未支援。hook 不會執行，啟動時印警告 |
+| `http` | v0.11.0 起執行，見下節 |
+| `prompt`、`agent`、`mcp_tool` | Claude Code 有、ommd 尚未支援。hook 不會執行，啟動時印警告 |
 | 其他值（含非字串） | 設定錯誤。該 hook 不載入，啟動時印警告 |
 
-**不支援的類型等於沒有檢查：** PreToolUse 設了這類 hook 時，工具預設照常執行。設 `"onFailure": "block"` 時，符合的工具一律不執行。請改用 `type: "command"`，在腳本內呼叫服務。
+**不支援的類型等於沒有檢查：** PreToolUse 設了這類 hook 時，工具預設照常執行。設 `"onFailure": "block"` 時，符合的工具一律不執行。請改用 `command` 或 `http`。
 
 啟動時，每個設定檔、事件、類型的組合印一次警告，並附數量：
 
 ```
-warning: /home/me/.claude/settings.json: hooks.PreToolUse: "http" hooks are not supported by ommd and will not run (2 hook(s)).
+warning: /home/me/.claude/settings.json: hooks.PreToolUse: "prompt" hooks are not supported by ommd and will not run (2 hook(s)).
 ```
 
 - PreToolUse hook 設了 `"onFailure": "block"` 時，行尾會加上 `Matching actions are blocked because onFailure is "block".`。
@@ -1809,7 +1810,75 @@ warning: /home/me/.claude/settings.json: hooks.PreToolUse: "http" hooks are not 
 
 **不明的類型**（例如拼錯）的警告含設定檔、欄位路徑（例：`hooks.PreToolUse.0.hooks.0.type`）與 `Unknown hook type`，不顯示填寫的值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用，處理方式與 `onFailure` 填錯時相同（見上節）。同檔的其他 hook 仍會載入。
 
-> v0.10.0 以前（含）沒有這些警告，PreToolUse 設了不支援的類型時，符合的工具會全部被擋下。`http` 的執行功能預計 v0.11.0 支援（SA-341）。
+> v0.10.0 以前（含）只執行 `command`，不支援 `http`，也沒有這些警告；PreToolUse 設了不支援的類型時，符合的工具會全部被擋下。
+
+（對應 SA-341）
+
+### HTTP hook（`type: "http"`，對應 SA-341 / REQ-305）
+
+v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務回傳決策。適用所有支援的事件：
+
+```json
+{
+  "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{
+    "type": "http",
+    "url": "https://hooks.example.com/pre-tool-use",
+    "headers": {"Authorization": "Bearer $HOOK_TOKEN"},
+    "allowedEnvVars": ["HOOK_TOKEN"],
+    "timeout": 30,
+    "onFailure": "block"
+  }]}]},
+  "allowedHttpHookUrls": ["https://hooks.example.com/*"],
+  "httpHookAllowedEnvVars": ["HOOK_TOKEN"]
+}
+```
+
+**失敗時預設放行。** 服務連不上、逾時或回傳錯誤時，工具照常執行。用來把關的 hook 請設 `"onFailure": "block"`（見「Hook 失敗時阻擋」）。
+
+請求內容是 JSON，與 command hook 的 stdin 相同。回應的處理方式：
+
+| 回應 | 結果 |
+|---|---|
+| 2xx，沒有內容 | 成功，沒有決策 |
+| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 用 `hookSpecificOutput.permissionDecision: "deny"` 與 `permissionDecisionReason` 阻擋；Stop 用 `decision: "block"` 與 `reason` 讓模型繼續 |
+| 2xx，其他內容或不合格式的 JSON | hook 失敗 |
+| 其他狀態碼（含轉址，不會跟隨） | hook 失敗，不採用內容 |
+| 連線失敗、逾時、內容超過 1 MiB | hook 失敗 |
+
+> 決策欄位的支援範圍與 command hook 相同。以下寫法在 Claude Code 有效，ommd 目前不處理：PreToolUse 頂層的 `decision: "block"`（工具會照常執行，請改用 `permissionDecision: "deny"`）、以 `allow` 略過權限詢問、`updatedInput`。
+
+欄位：
+
+- `url`（必填）：完整網址，只支援 `http`、`https`。不是有效網址時，該 hook 不載入並印警告；若是 PreToolUse hook，同檔的 `permissions` 也不套用。`headers`、`allowedEnvVars` 型別不符時相同。
+- `headers`：值可用 `$VAR` 或 `${VAR}`。只展開 `allowedEnvVars` 列出的變數，其他換成空字串。`Host`、`Content-Length`、`Transfer-Encoding`、`Connection` 等連線用的標頭不能覆寫，會忽略並警告。
+- `timeout`：秒，涵蓋名稱解析到讀完回應的總時間；預設值同 command hook。
+- 同一事件中，所有欄位都相同的 HTTP hook 只送一次。command hook 重複時仍會各執行一次。
+
+憑證變數**一律不展開**，即使列在 `allowedEnvVars`，並警告變數名稱：`OMMD_AUTH_TOKEN`、`OMMD_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS` 與它們的舊名（`ANTHROPIC_*`、`OMD_*`）。服務需要驗證時，請使用專用的權杖。
+
+**限制可以連線的網址。** 兩個設定可放在任何設定檔，各檔的清單會合併：
+
+- `allowedHttpHookUrls`：未設時不限制，`[]` 表示全部擋下。不符合時不送出請求，視為 hook 失敗。
+- `httpHookAllowedEnvVars`：設定後，變數必須同時列在這裡與 hook 的 `allowedEnvVars` 才會展開。
+
+| `allowedHttpHookUrls` 的樣式 | 符合 |
+|---|---|
+| `https://hooks.example.com/*` | 該主機預設 port 的所有路徑 |
+| `https://*.example.com/*` | 所有子網域，不含 `example.com` 本身 |
+| `http://localhost:*` | 該主機的所有 port 與路徑 |
+| `https://hooks.example.com/check` | 只有這個路徑，不含查詢字串 |
+
+`*` 只在通訊協定、主機、port、路徑各自的範圍內比對。主機不分大小寫。網址中的帳號密碼不參與比對。
+
+**不能連線的位址：** 連結本機（`169.254.0.0/16`、`fe80::/10`）、雲端 metadata 與保留位址一律擋下，包含由主機名稱解析出來的位址。本機（`127.0.0.1`、`::1`）與私有網段可以連線。
+
+**使用 proxy 時：** 依 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` 決定，`https` 網址沒有 `HTTPS_PROXY` 時使用 `HTTP_PROXY`。`localhost` 與本機位址一律直接連線。proxy 拒絕或連不上時視為 hook 失敗，不會改為直接連線。
+
+> **經 proxy 時，ommd 無法檢查主機名稱的實際位址。** 名稱由 proxy 解析，可能指向內部或 metadata 位址。請以 `allowedHttpHookUrls` 限制主機，並在 proxy 設定存取規則。
+
+- HTTP hook 由 ommd 送出，不受 `sandbox.network` 限制。
+- 訊息與日誌中的網址不含帳號密碼與查詢字串，也不含標頭值；路徑會照樣顯示，請不要把權杖放在路徑。
+- 專案設定檔的 HTTP hook 與 command hook 一樣會執行，請勿在不信任的專案目錄執行 ommd。
 
 （對應 SA-341）
 
