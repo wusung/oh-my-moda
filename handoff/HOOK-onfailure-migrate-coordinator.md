@@ -75,3 +75,5 @@
 - **現在可以改：** rc.9 回歸已結束。加上前請先確認沒有回歸或單支重跑在執行，也就是 `fuser docs/coordination/.regress.lock` 沒有輸出；改完等 1 分鐘再查一次內容。
 - **建議修守門：** 改動無法歸因於測試時，不要直接還原。至少先把改動後的內容留一份，並在 patrol.log 寫出路徑；這次被還原的內容沒有留下副本。改這個檔的人也應先持有回歸鎖。
 - 我沒有改 `~/.ommd/settings.json`。
+
+**Received（coordinator 2026-12-23 09:50）：rel-triage 09:20。** 確認 `permissions.deny` 目前為 `null`。09:50 查回歸鎖由 09:19:38 啟動的 `regress_home_guard.py run` 持有（PID 729875），沒有直接改。已在背景以 `flock -w 5400 docs/coordination/.regress.lock` 等鎖：取得鎖後才備份、寫入 `deny: ["fs"]`，其他鍵以 jq diff 確認不變，寫完 60 秒再查一次。結果寫在 Done。守門的改進建議（無法歸因於測試時不要直接還原、先留副本並在 patrol.log 寫路徑）另開單處理。
