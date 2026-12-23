@@ -348,7 +348,7 @@ promote_check() { # <版號> <mainline|hotfix> → 「OK <rc> <hash>」或「WAI
   [ -n "$rt" ] || { echo "WAIT v$SV（$H）的回歸還沒跑完"; return; }
   rt=$(python3 -I "$ROOT/scripts/py/regress_waive.py" --root "$ROOT" verdict "v$SV" "$rt")   # 扣除已登錄「非產品回歸」「已知產品退步」（rc＋項目都相符；REGRESS-verdict-gate 第 1 點）；其餘照擋
   [[ $rt == "REGRESS PASS" || $rt == *"新出現：無）" ]] || { echo "WAIT v$SV 回歸有新失敗（$rt），等 triage 修正後的候選版"; return; }
-  python3 -I "$ROOT/scripts/py/promote_gate.py" --repo "$ROOT" --backlog "$RS/docs/requirements/backlog.md" --line "$v" --rc "v$SV" --hash "$H" --stamp "${s##* }" --kind "$2" --ids "$(rc_field "v$SV" 任務)" --plan "$PLANSRC"; }   # ④判定須晚於 rc 部署
+  python3 -I "$ROOT/scripts/py/promote_gate.py" --repo "$ROOT" --backlog "$RS/docs/requirements/backlog.md" --line "$v" --rc "v$SV" --hash "$H" --stamp "${s##* }" --kind "$2" --ids "$(python3 -I "$ROOT/scripts/py/backport_ids.py" --root "$ROOT" --backlog "$BACKLOG" gate "v$SV")" --plan "$PLANSRC"; }   # ④判定須晚於 rc 部署；--ids＝任務＋只由回移帶入的任務
 promote_window() { # 主線時間窗與每日上限 → 空字串＝可打，否則印 WAIT 原因
   [ "$(date +%-H)" -ge "$PROMOTE_AFTER" ] || { echo "WAIT 每天 $PROMOTE_AFTER:00 後才打正式版"; return; }
   [ "$PROMOTE_MAX" -gt 0 ] || return 0
@@ -683,6 +683,7 @@ release_line() {
                [ -n "$SKIPSHORT" ] && echo "- 計畫略過（不 cherry-pick）：$SKIPSHORT" ;;
     esac
     echo "- 任務：${listed:-無}"
+    bp=$(printf '%s\n' "${PICKS[@]}" | python3 -I "$ROOT/scripts/py/backport_ids.py" --backlog "$BACKLOG" picks --minus "$listed $PRIOR"); [ -n "$bp" ] && echo "- 回移任務：$bp（只由回移分支帶入，不歸本線；正式版門檻一併檢查）"   # 不併入「任務」：own／OWNER 以它歸線（backport_ids.py）
     [ -n "$PRIOR" ] && echo "- 含前版任務：$PRIOR"
     echo "- 排除：${excl:-無}"
     bt=$([ -n "$CIRUN" ] && timeout 90 python3 -I "$ROOT/scripts/py/ci_summary.py" --run "$CIRUN" --url "$CIURL" --ref "$B @ $R" --repo "$CIREPO" 2>/dev/null 9>&- </dev/null); echo "${bt:-$BT}"   # 判定 job＋run 整體結論（ci_summary.py）
