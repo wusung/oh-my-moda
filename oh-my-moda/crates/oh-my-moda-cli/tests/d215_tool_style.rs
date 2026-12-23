@@ -6,7 +6,7 @@
 mod d213_support;
 
 use d213_support::screen::{Attr, Screen};
-use d213_support::{stub, Sandbox, Tui};
+use d213_support::{stub, text, Sandbox, Tui};
 use serde_json::{json, Value};
 
 const TRUECOLOR: (&str, &str) = ("COLORTERM", "truecolor");
@@ -193,4 +193,56 @@ fn results_sent_to_the_model_are_unchanged() {
     assert_eq!(results.len(), 5);
     assert_eq!((results[2].as_str(), results[4].as_str()), (r#"{"success":true}"#, r#"{"success":true}"#));
     assert!(results[0].contains(r#""stdout":"1\n2\n3\n4\n5\n6\n""#), "{}", results[0]);
+}
+
+/// 使用者訊息 `sent` 與其後第一個標頭之間的空白列數。
+fn blanks_before_header(screen: &Screen, sent: &str) -> usize {
+    let rows = screen.rows();
+    let row = rows.iter().position(|r| r == &format!("> {sent}")).unwrap_or_else(|| panic!("{sent}：{}", rows.join("\n")));
+    rows[row + 1..].iter().position(|r| r.starts_with("● Bash(")).unwrap_or_else(|| panic!("{sent}：{}", rows.join("\n")))
+}
+
+/// 每個回合的第一個標頭之前空白列數相同：前一回合用過工具、正常結束或被中斷都不影響。
+#[test]
+fn first_header_of_each_turn_has_no_extra_blank() {
+    let sandbox = Sandbox::new();
+    let bash = |command: &str| call("bash", json!({"command": command}));
+    let (_, port) = stub(vec![bash("echo a"), text("DONE-1"), bash("echo b"), text("DONE-2"), bash("sleep 30"), bash("echo c"), text("DONE-4")]);
+    let mut tui = sandbox.ask(port, 100, &[], "● DONE-1");
+    for (sent, end) in [("two", "● DONE-2"), ("three", "● Bash(sleep 30)")] {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        tui.send(&format!("{sent}\r"));
+        tui.wait_for(end);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    tui.send("\x1b");
+    tui.wait_for("Interrupted");
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    tui.send("four\r");
+    tui.wait_for("● DONE-4");
+    let screen = tui.screen();
+    let blanks = ["go", "two", "three", "four"].map(|sent| blanks_before_header(&screen, sent));
+    assert_eq!(blanks, [0; 4], "{}", screen.rows().join("\n"));
+}
+
+/// 工具在執行中詢問：詢問期間與結束後標記都不重畫，畫面沒有殘留的動畫（D-163）。
+#[test]
+fn marker_is_left_alone_while_a_prompt_waits() {
+    let sandbox = Sandbox::new();
+    let (_, port) = stub(vec![call("ExitPlanMode", json!({"plan": "PLAN-BODY"}))]);
+    let mut tui = sandbox.ask(port, 100, &[TRUECOLOR], ". keep-planning");
+    let frames = |s: &Screen| s.rows().iter().any(|r| r.contains(|c| ('\u{2800}'..='\u{28ff}').contains(&c)));
+    let before = tui.screen().rows();
+    let asked = tui.raw().len();
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    assert_eq!(tui.screen().rows(), before);
+    assert_eq!(tui.raw().len(), asked, "詢問期間不得輸出");
+    let header = |s: &Screen| s.at(s.find("● ExitPlanMode"), 0).fg;
+    assert_eq!(header(&tui.screen()), fg(MUTED));
+    tui.send("1");
+    tui.wait_for("● END");
+    let screen = tui.screen();
+    assert!(!frames(&screen), "{}", screen.rows().join("\n"));
+    assert_eq!(header(&screen), fg(MUTED));
+    assert!(screen.rows().iter().any(|r| r.contains("PLAN-BODY")));
 }

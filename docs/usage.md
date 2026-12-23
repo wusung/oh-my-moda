@@ -1600,9 +1600,26 @@ ommd -p "說明這個專案" --output-format stream-json --include-partial-messa
 
 ### agent-prompt 子命令（對應 SA-217）
 
-> 已知限制：指定自訂代理時，會改用預設代理執行（SA-217）。
+> 已知限制（v0.10.0 以前（含））：指定自訂代理時，會改用預設代理執行，該代理的 prompt 與 `tools` 限制都不會套用。v0.11.0 起（尚未出版）修正。
 
-`ommd agent-prompt` 向特定代理發送提示詞，支援 `--json` 旗標列出所有已註冊代理類型及其 system prompt。
+`ommd agent-prompt <代理> <提示詞>` 向特定代理發送提示詞，支援 `--json` 旗標列出所有已註冊代理類型及其 system prompt。
+
+```bash
+ommd --agents '[{"name":"sec-auditor","description":"安全審查","prompt":"You audit security."}]' \
+  agent-prompt audit "檢查這段程式碼是否有漏洞"
+```
+
+代理的比對規則（v0.11.0 起，尚未出版），依序採用第一個有符合的規則：
+
+1. 名稱完全相同（區分大小寫）。
+2. 名稱相同，不分大小寫。
+3. 名稱包含該字串，不分大小寫。
+
+| 情況 | 行為 |
+|---|---|
+| 規則 2 或 3 符合多個 | 不送出請求，結束碼 1，stderr 列出所有符合的名稱 |
+| 沒有符合的代理（含 `--agents` 載入失敗） | 不送出請求，結束碼 1，stderr 為 `agent not found` 並列出已註冊的代理 |
+| 代理或提示詞是空字串或只有空白 | 視為缺少參數，不送出請求，結束碼 2 |
 
 （對應 SA-217）
 
@@ -2757,6 +2774,17 @@ bash -c 'files=(a.txt b.txt); [[ ${#files[@]} -eq 2 ]] && echo "${files[1]}"'
 
 （對應 D-225）
 
+### 互動模式的 markdown 顯示（D-213 / REQ-315）
+
+v0.11.0 起（尚未出版），互動模式會把助手回覆的 markdown 轉成終端樣式：標題、粗體、斜體、程式碼、連結、清單、引用與表格。v0.10.0 以前（含）會原樣顯示 `**`、`#`、`|---|` 等符號。
+
+- 顏色依 `COLORTERM` 與 `TERM` 決定；設定 `NO_COLOR`（非空）時，回覆不使用顏色、粗體、斜體與底線。
+- 要取得原始 markdown，請用 `/copy`，或改用 `-p`；`-p` 與 `--output-format` 的輸出不轉換。
+
+各元素的顯示方式見 [oh-my-moda/docs/usage.md 的「互動模式的 markdown 顯示」](../oh-my-moda/docs/usage.md#互動模式的-markdown-顯示)。
+
+（對應 D-213）
+
 ### 模型串流錯誤與空回應不再靜默結束（D-048）
 
 修正前，模型回應中途出錯或被截斷時，ommd 可能直接結束、不顯示任何訊息。修正後一律回報錯誤（`-p` 以非 0 結束）：
@@ -3174,14 +3202,14 @@ Bash 規則不核准寫入的檔案。`make > build.log` 除了 `Bash(make *)`�
 { "permissions": { "deny": ["Read(.env)", "Read(secrets/**)", "Read(~/.ssh/**)"] } }
 ```
 
-這會擋下讀取、搜尋，以及寫入。只寫工具名的 `Read` 不夠：它停用 Read 工具，但 Grep、Glob 仍會顯示檔案內容或名稱。
+這會擋下讀取、搜尋，以及 Write、Edit 工具的寫入。**Bash 命令仍可覆寫或刪除這些檔案**；要防止修改，請同時 `deny` `Edit(路徑)`。只寫工具名的 `Read` 不夠：它停用 Read 工具，但 Grep、Glob 仍會顯示檔案內容或名稱。
 
 #### 規則適用哪些工具
 
 | 規則 | 適用 |
 |---|---|
-| `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit。`deny`、`ask` 也適用 Bash 讀取檔案的指令 |
-| `Edit(路徑)` | Write、Edit。`deny`、`ask` 也適用 Bash 寫入檔案的指令 |
+| `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit。`deny`、`ask` 也適用 Bash 讀取檔案的指令，但不擋只寫入的指令 |
+| `Edit(路徑)` | Write、Edit。`deny`、`ask` 也適用 Bash 寫入檔案的指令，以及 `cp`、`mv` 的來源 |
 | `Read`、`Edit`、`Write`（只寫工具名） | 該工具。`deny` 的 `Read` 也擋寫入 |
 
 搜尋上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。
@@ -3229,17 +3257,19 @@ v0.11.0 起（尚未出版），規則同時比對要求的路徑，以及連結
 
 啟動目錄、附加目錄或家目錄本身經過連結時，用連結路徑或實際路徑存取，結果相同。
 
-#### Bash 指令（SA-323）
+#### Bash 指令（SA-323、D-223）
 
 v0.11.0 起（尚未出版），`Read(路徑)`、`Edit(路徑)` 的 `deny` 與 `ask` 也適用 Bash 命令，所有權限模式都一樣，包括 `bypassPermissions`；`allow` 的 `Bash(cat *)` 與 PreToolUse hook 的 `allow` 都不能蓋過；hook 改寫命令時，以改寫後的命令判定。**v0.10.0 以前的版本，Bash 的 `cat`、`>` 等仍可讀寫被 `deny` 的檔案**；使用那些版本時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
-| 會檢查 | 指令 |
+| 檔案在命令中的用途 | 適用規則 |
 |---|---|
-| 讀取 | `awk`、`base64`、`cat`、`cut`、`diff`、`grep`、`head`、`less`、`ls`、`more`、`nl`、`od`、`rg`、`sed`、`sort`、`strings`、`tac`、`tail`、`uniq`、`wc`、`xxd`，`cp`、`ln`、`mv` 的來源，以及 `< 檔案`。`ln -s` 不檢查 |
-| 寫入 | `mkdir`、`rm`、`rmdir`、`sed -i`、`tee`、`touch`，`cp`、`ln`、`mv` 的目的地（`ln -s` 不檢查），`mv` 的來源，以及 `>`、`>>` |
+| 讀取：`awk`、`base64`、`cat`、`cut`、`diff`、`grep`、`head`、`less`、`ls`、`more`、`nl`、`od`、`rg`、`sed`、`sort`、`strings`、`tac`、`tail`、`uniq`、`wc`、`xxd` 讀取的檔案，`< 檔案`，以及 `ln` 的來源 | `Read(路徑)` |
+| 只寫入或刪除：`mkdir`、`rm`、`rmdir`、`tee`、`touch`，`cp`、`ln`、`mv` 的目的地，`sort -o`、`uniq`、`xxd` 的輸出檔，以及 `>`、`>>` | `Edit(路徑)` |
+| `cp`、`mv` 的來源，`sed -i` 的目標 | `Read(路徑)` 與 `Edit(路徑)`，任一符合就生效 |
+| `ln -s` | 不檢查 |
 
 - 用 `&&`、`;`、`|`、子 shell、命令替換組成的命令會逐段檢查；`cd` 之後的相對路徑以新目錄計算；`timeout`、`env`、`sudo` 等包裝後的指令也會檢查。
-- `deny` 的 `Read(路徑)` 也擋寫入，與 Write、Edit 相同。
+- **只 `deny` `Read(路徑)` 時，命令仍可覆寫或刪除該檔**，例如 `cp .env.example .env`、`rm .env`；這與 Write、Edit 工具不同。要防止修改，請同時 `deny` `Edit(路徑)`：`"deny": ["Read(.env)", "Edit(.env)"]`。
 - 只寫工具名的 `Read`、`Edit` 不影響 Bash。`allow` 的 `Read(路徑)`、`Edit(路徑)` 本身不會放行 Bash 命令；命令已由 Bash 規則放行時，`Edit(路徑)` 可核准其中 `>`、`>>` 寫入的檔案（D-219）。
 
 **不在檢查範圍內的情況。** 規則只檢查命令中寫明的路徑，不是隔離機制。需要確實隔離時，請在容器或虛擬機內執行 ommd，或使用作業系統的檔案權限；`sandbox` 不是安全邊界，不能取代這些做法：
@@ -3273,9 +3303,9 @@ v0.11.0 起（尚未出版），`Read(路徑)`、`Edit(路徑)` 的 `deny` 與 `
 - **硬連結**：無法得知檔案的其他名稱，因此不處理。
 - **判定後才改動的連結**：ommd 判定之後、開啟檔案之前，其他程式若改動連結，不在保護範圍。
 - **連結目錄的大小寫不同**：`//`、`~/` 規則寫的連結目錄，大小寫與實際不同時（例如目錄是 `dlnk`，規則寫 `Read(//p/DLNK/**)`），仍擋連結路徑，但不擋直接以實際位置存取。請依實際的大小寫撰寫。
-- **Bash 指令**：只檢查常用的檔案指令與重新導向，不檢查的情況見「Bash 指令（SA-323）」。v0.10.0 以前的版本完全不檢查。
+- **Bash 指令**：只檢查常用的檔案指令與重新導向，不檢查的情況見「Bash 指令（SA-323、D-223）」。v0.10.0 以前的版本完全不檢查。
 
-（對應 D-148、SA-321、SA-323 / REQ-298）
+（對應 D-148、D-223、SA-321、SA-323 / REQ-298）
 
 ### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
 

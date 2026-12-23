@@ -37,3 +37,5 @@ managed 設定檔有 `hooks` 時，使用者、專案、local 與 `--settings` �
 不含：外掛強制啟用、frontmatter hooks、host 內嵌 hook、`--debug` 列舉（留在 SA-167）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**暫緩合併：** head 3c007d2f0 不符 REQ-167 AC-167-14（非 managed `disableAllHooks` 非布林）；解除條件：交接單「修正輪（AC-167-14）」完成並重推，由 lead 移除本行

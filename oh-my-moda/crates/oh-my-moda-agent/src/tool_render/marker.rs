@@ -50,7 +50,9 @@ pub(super) fn settle(failed: bool) {
     let depth = ColorDepth::for_stdout();
     let running = state().running.take().filter(|_| depth != ColorDepth::None);
     if let (Some(printed), Some(repaint)) = (running, REPAINT.get()) {
-        repaint(&painted(if failed { Color::Error } else { Color::Success }, depth), printed);
+        let marker = painted(if failed { Color::Error } else { Color::Success }, depth);
+        // 與動畫、詢問共用同一個鎖：詢問期間不寫入（D-163）。
+        oh_my_moda_ui::progress_line::unless_prompting(|| repaint(&marker, printed));
     }
 }
 
@@ -58,4 +60,19 @@ pub(super) fn settle(failed: bool) {
 pub(super) fn other_block() {
     *state() = State { running: None, after_tool: false };
     terminal_output::note();
+}
+
+/// 執行一個回合。結束、失敗或中斷（future 被丟棄）時都重設：之後印出的是最終回覆或使用者訊息，
+/// 下一回合的第一個標頭之前不空列。`shown` 為否（子代理、`-p`）時不影響畫面狀態。
+pub(crate) async fn turn<F: Future>(shown: bool, run: F) -> F::Output {
+    let _reset = shown.then(|| Reset); // 不用 `then_some`：條件為否時它會丟棄 `Reset` 而觸發重設
+    run.await
+}
+
+struct Reset;
+
+impl Drop for Reset {
+    fn drop(&mut self) {
+        other_block();
+    }
 }
