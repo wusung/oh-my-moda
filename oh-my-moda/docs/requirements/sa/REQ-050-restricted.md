@@ -1,6 +1,6 @@
 # REQ-050：`--restricted` 受限模式
 
-**狀態：** 2026-12-24 依 CC 2.1.357 重寫，待 PM 採用（backlog SA-050）。第 1 批併入 SA-017 的 PR。
+**狀態：** 2026-12-24 依 CC 2.1.357 重寫，PM 已採用（d417bf267；backlog SA-050）。第 1 批併入 SA-017 的 PR。
 
 ## 功能描述
 `--restricted` 供評測環境或不信任的專案使用：移除能執行命令或程式碼的內建工具與網頁擷取，不讀使用者與專案的設定，檔案工具只能碰工作目錄，並拒絕 bypassPermissions。
@@ -46,6 +46,8 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
 - **FR-050-04 恢復：** 只有 `--tools` 逐一指名才恢復被移除的工具，此時可用的內建工具就是 `--tools` 列出的項目。`--tools default`、`--allowedTools`、allow 規則、設定檔的 `tools` 都不恢復。
 - **FR-050-05 範圍：** 送給模型的請求、init 事件的 `tools`、子代理的工具三者一致。模型仍呼叫被移除的工具時不執行，回傳錯誤。skill 與命令內嵌的 shell 命令視同 `bash`：沒有 `bash` 時不執行並回報錯誤。
 
+- **FR-050-13 既有行為：** MCP 伺服器設定的 `allowedCommands` 在受限模式下照舊生效，只提供清單內的工具。CC 沒有這一項；保留的理由是安全：它由使用者自己設定，只會縮小範圍，移除會讓既有設定無聲失效。`--restricted` 與 `--dry-run` 可以併用，移除現有的互斥檢查。
+
 ### 第 2 批：設定來源與權限
 - **FR-050-06 設定來源：** 不讀使用者、專案、local 設定檔，包括其中的權限規則、hooks、環境變數與 MCP 設定；managed 與 `--settings` 照常。`--setting-sources` 不能加回。
 - **FR-050-07 自動探索：** 不載入使用者與專案的 CLAUDE.md／AGENTS.md、skills、命令、子代理定義、`.mcp.json`，也不載入 `--add-dir` 目錄的 skills。`--plugin-dir`、`--mcp-config`、`--agents` 帶入的內容照常；`--strict-mcp-config` 依既有規則。
@@ -75,6 +77,7 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
 - AC-050-04：外掛 skill 內嵌 `` !`touch <檔>` ``，skill 的 `allowed-tools` 含 `Bash`，以 `--restricted` 執行 → 檔案不存在；不加旗標 → 檔案存在。
 - AC-050-05：不加旗標，分別只設 `OMMD_RESTRICTED=1`、`CLAUDE_CODE_RESTRICTED=1` → 同 AC-050-01。寫在使用者設定的 `env` → 仍有 `bash`。加旗標並設為 `0` → 沒有 `bash`。
 - AC-050-06：不加旗標 → 工具清單與修改前相同。
+- AC-050-12（FR-050-13）：現有測試 `restricted_mode_offers_only_allowed_commands` 維持通過；`--restricted --dry-run` 不再回報互斥錯誤。
 
 **第 2 批**
 - AC-050-07：使用者、專案、local、`--settings`、`--plugin-dir` 各有一個 PreToolUse hook → 只有後兩者執行。使用者層允許 `write` 的規則無效。加 `--setting-sources user,project` 結果相同。
@@ -93,10 +96,12 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
 ## 優先序
 High。第 1 批在 SA-017 派工前定稿；第 2、3 批為開放線，不擋版本。
 
-## 開放問題（PM）
-- **OQ-1 舊語意：** 現有旗標會讓 MCP 只執行 `allowed_commands`，且不能與 `--dry-run` 併用。CC 沒有這兩項。建議第 1 批移除旗標與 `allowed_commands` 的關聯，並在 changelog 註明；`--dry-run` 的互斥也一併移除。
-- **OQ-2 環境變數：** `OMMD_RESTRICTED` 是 ommd 自訂，比照 REQ-021 的 `OMMD_SIMPLE`。建議採用。
+## 開放問題
+- **PM 裁決（2026-12-24，d417bf267）**
+  - OQ-1（舊語意）：移除與 `--dry-run` 的互斥。MCP 的 `allowedCommands` 在 `--restricted` 時照舊生效（FR-050-13）。
+  - OQ-2：採用 `OMMD_RESTRICTED`。
 
 ## 變更紀錄
 - 初版：依 `claude --help` 建立，沒有列出移除的工具；AC 無法判定。PM 於 2026-12-24 改判 FAIL。
 - 2026-12-24：依 CC 2.1.357 的 `--help`、CLI reference 與實測 R1～R13 全文重寫，分三批（SA）。
+- 2026-12-24：PM 採用，OQ-1、OQ-2 裁決寫入；新增 FR-050-13、AC-050-12。
