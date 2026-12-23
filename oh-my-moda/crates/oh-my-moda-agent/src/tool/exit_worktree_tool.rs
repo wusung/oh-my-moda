@@ -1,66 +1,25 @@
 use crate::repo_git;
-use crate::tool::worktree_access;
+use crate::tool::worktree_access::location::quoted;
+use crate::tool::worktree_access::repo::{Repo, Worktrees};
+use crate::tool::worktree_access::state::{self, Entry, WorktreeState};
 use crate::tool::Tool;
+use anyhow::{anyhow, bail};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::env;
-use std::fs;
-use std::io::{self, IsTerminal, Write};
-use std::path::{Path, PathBuf};
+use std::io::IsTerminal;
+use std::path::Path;
 
-/// ExitWorktreeTool: 回到調用 `EnterWorktreeTool` 之前的原始工作目錄，
-/// 並移除對應的 worktree。無輸入參數。
+/// ExitWorktreeTool: 回到調用 `EnterWorktreeTool` 之前的原始工作目錄。無輸入參數。
 ///
-/// 讀取 `.claude/worktrees/.enter_worktree_state.json` 取得原始目錄與
-/// worktree 路徑，執行 `git worktree remove` 後刪除狀態文件。
+/// 只能離開這個會話進入的 worktree（[`state`]），使用前先驗證；驗證不過時不切換目錄，也不移除任何內容。
+/// ommd 為這個會話建立的 worktree 以 `git worktree remove` 移除；以 `path` 進入的保留（FR-189-18）。
 pub struct ExitWorktreeTool;
 
 impl ExitWorktreeTool {
     pub fn new() -> Self {
         Self
-    }
-
-    const STATE_FILE: &'static str = ".enter_worktree_state.json";
-    const WORKTREES_DIR: &'static str = ".claude/worktrees";
-
-    /// 讀取 enter 狀態文件。
-    ///
-    /// 狀態檔位於 `<git 庫根目錄>/.claude/worktrees/`（見 worktree_access::state_dir），
-    /// 與 EnterWorktreeTool 儲存位置一致；進入 worktree 後 cwd 已改變，因此不能
-    /// 以處理序 cwd 定位。
-    fn load_state() -> Option<serde_json::Value> {
-        let state_path = worktree_access::state_dir()
-            .map(|dir| dir.join(Self::STATE_FILE))
-            .or_else(|| {
-                env::current_dir()
-                    .ok()
-                    .map(|cwd| cwd.join(Self::WORKTREES_DIR).join(Self::STATE_FILE))
-            });
-        let state_path = match state_path {
-            Some(p) => p,
-            None => return None,
-        };
-        let content = fs::read_to_string(&state_path).ok()?;
-        serde_json::from_str(&content).ok()
-    }
-
-    /// 刪除狀態文件。
-    fn remove_state() -> anyhow::Result<()> {
-        let state_path = worktree_access::state_dir()
-            .map(|dir| dir.join(Self::STATE_FILE))
-            .or_else(|| {
-                env::current_dir()
-                    .ok()
-                    .map(|cwd| cwd.join(Self::WORKTREES_DIR).join(Self::STATE_FILE))
-            });
-        let Some(state_path) = state_path else {
-            return Ok(());
-        };
-        if state_path.exists() {
-            fs::remove_file(&state_path)?;
-        }
-        Ok(())
     }
 
     /// 檢查 worktree 內是否有未提交的變更（git status --porcelain 非空）。
@@ -93,15 +52,52 @@ impl ExitWorktreeTool {
         }
     }
 
-    /// 執行 git worktree remove <path>。
-    fn remove_worktree(path: &Path) -> anyhow::Result<()> {
-        let output = repo_git::command(Path::new("."), &["worktree", "remove"])?.arg(path).output()?;
+    /// 在主工作樹執行 `git worktree remove`，不依賴原目錄；失敗時目前目錄不變。
+    fn remove_worktree(main: &Path, path: &Path) -> anyhow::Result<()> {
+        let output = repo_git::command(main, &["worktree", "remove"])?.arg(path).output()?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            anyhow::bail!("Failed to remove worktree '{}': {}", path.display(), stderr);
+            bail!("Failed to remove worktree '{}': {}", path.display(), stderr);
         }
         Ok(())
     }
+
+    /// 回到原目錄；已不存在時改回主工作樹。回傳給使用者的說明。
+    fn go_back(state: &WorktreeState, main: &Path) -> anyhow::Result<String> {
+        let original = &state.original_dir;
+        if env::set_current_dir(original).is_ok() {
+            return Ok(format!("Returned to original directory: {}", original.display()));
+        }
+        env::set_current_dir(main).map_err(|e| anyhow!("Cannot return to {} or {}: {e}", quoted(original), quoted(main)))?;
+        Ok(format!(
+            "The original directory {} no longer exists; returned to the main working tree instead: {}",
+            quoted(original),
+            main.display()
+        ))
+    }
+
+    /// worktree 目錄已被刪除，目前目錄也因此不存在：只回到原目錄，不執行移除。
+    /// 否則會話之後的命令都會失敗。
+    fn leave_deleted(state: &WorktreeState) -> anyhow::Result<Value> {
+        if state.worktree.symlink_metadata().is_ok() {
+            bail!("Cannot exit worktree: the current directory no longer exists. Nothing was removed.");
+        }
+        let main = Worktrees::list(&state.common_dir).map_or_else(|_| state.common_dir.clone(), |list| list.main);
+        let returned = Self::go_back(state, &main)?;
+        state::clear();
+        let note = format!("the worktree {} had already been deleted, so nothing was removed", quoted(&state.worktree));
+        Ok(result(state, None, format!("{returned}; {note}")))
+    }
+}
+
+fn result(state: &WorktreeState, removed: Option<&Path>, message: String) -> Value {
+    json!({
+        "operation": "exit",
+        "success": true,
+        "original_dir": state.original_dir.to_string_lossy(),
+        "removed_worktree": removed.map(|path| path.to_string_lossy()),
+        "message": message
+    })
 }
 
 #[async_trait]
@@ -111,7 +107,7 @@ impl Tool for ExitWorktreeTool {
     }
 
     fn description(&self) -> String {
-        "Exit the current git worktree: return to the original working directory and remove the worktree.".to_string()
+        "Exit the git worktree this session entered and return to the original working directory. A worktree created for this session is removed; one entered with `path` is kept.".to_string()
     }
 
     fn input_schema(&self) -> Value {
@@ -123,59 +119,56 @@ impl Tool for ExitWorktreeTool {
     }
 
     async fn invoke(&self, _args: Value) -> anyhow::Result<Value> {
-        let state = Self::load_state().ok_or_else(|| {
-            anyhow::anyhow!("No active worktree session. Call EnterWorktreeTool first.")
-        })?;
-
-        let original_dir = state
-            .get("original_dir")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow::anyhow!("Invalid worktree state: missing original_dir"))?;
-        let current_worktree = state
-            .get("current_worktree")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow::anyhow!("Invalid worktree state: missing current_worktree"))?;
+        let cwd = env::current_dir();
+        let repo = cwd.as_ref().ok().and_then(|cwd| Repo::at(cwd));
+        if let Some(repo) = &repo {
+            state::log_old_file(repo);
+        }
+        let Some(state) = state::current() else {
+            bail!(
+                "No active worktree session: ExitWorktreeTool can only leave a worktree that this session entered. \
+                 The working directory was not changed and nothing was removed."
+            );
+        };
+        if cwd.is_err() {
+            return Self::leave_deleted(&state);
+        }
+        let verified = match &repo {
+            Some(repo) => state::verify(&state, repo),
+            None => Err("the current directory is not in a git repository".into()),
+        };
+        let worktree = &state.worktree;
+        let main = match verified {
+            Ok(worktrees) => worktrees.main,
+            Err(reason) => bail!(
+                "Cannot exit worktree {}: {reason}. The working directory was not changed and nothing was removed.",
+                quoted(worktree)
+            ),
+        };
+        if state.entry == Entry::Existing {
+            let returned = Self::go_back(&state, &main)?;
+            state::clear();
+            let note = format!("kept worktree: {} (this session did not create it)", worktree.display());
+            return Ok(result(&state, None, format!("{returned}; {note}")));
+        }
 
         // FR-189-05：移除前檢查未提交的變更，有變更則詢問使用者確認
-        let worktree_path = PathBuf::from(current_worktree);
-        if Self::has_uncommitted_changes(&worktree_path)? {
-            if !Self::confirm_remove_dirty_worktree(&worktree_path)? {
-                return Ok(json!({
-                    "operation": "exit",
-                    "success": false,
-                    "original_dir": original_dir,
-                    "removed_worktree": current_worktree,
-                    "message": format!(
-                        "Worktree '{}' has uncommitted changes; removal cancelled by user",
-                        worktree_path.display()
-                    )
-                }));
-            }
+        if Self::has_uncommitted_changes(worktree)? && !Self::confirm_remove_dirty_worktree(worktree)? {
+            return Ok(json!({
+                "operation": "exit",
+                "success": false,
+                "original_dir": state.original_dir.to_string_lossy(),
+                "removed_worktree": worktree.to_string_lossy(),
+                "message": format!(
+                    "Worktree '{}' has uncommitted changes; removal cancelled by user",
+                    worktree.display()
+                )
+            }));
         }
-        // FR-189-02：先回到原始目錄，否則無法移除處理序當前所在的 worktree
-        let original_path = PathBuf::from(original_dir);
-        if std::env::set_current_dir(&original_path).is_err() {
-            // 原始目錄已不存在，嘗試退回 worktree 根的上一層以避免 remove 失敗
-            if let Some(parent) = worktree_path.parent() {
-                let _ = std::env::set_current_dir(parent);
-            }
-        }
-        Self::remove_worktree(&worktree_path)?;
-
-        // 刪除狀態文件
-        Self::remove_state()?;
-
-        Ok(json!({
-            "operation": "exit",
-            "success": true,
-            "original_dir": original_dir,
-            "removed_worktree": current_worktree,
-            "message": format!(
-                "Returned to original directory: {}; removed worktree: {}",
-                original_dir,
-                worktree_path.display()
-            )
-        }))
+        Self::remove_worktree(&main, worktree)?;
+        state::clear();
+        let returned = Self::go_back(&state, &main)?;
+        Ok(result(&state, Some(worktree), format!("{returned}; removed worktree: {}", worktree.display())))
     }
 
     fn as_any(&self) -> &(dyn Any + 'static) {

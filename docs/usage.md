@@ -1205,6 +1205,23 @@ ommd auth logout                                    # 清除
 
 認證來源優先順序（請求路徑與 `auth status` 共用同一個解析器）：設定檔 `providers.<id>.apiKey`／`model.api_key` > 憑證庫 OAuth/device > 憑證庫 api-key > 環境變數 `OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `MODA_API_KEY`（舊名相容）> none。`auth status` 回報的 `source` 就是實際送出請求的金鑰來源；`activeProvider` 為 provider id（`moda`）。
 
+**注意：金鑰可能被送往不對應的端點（D-242，尚無修正版）。** ommd 找不到 `OMMD_*` 變數時，會改用對應的 `ANTHROPIC_*` 變數，但不檢查金鑰與端點是否屬於同一個服務。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也一樣。
+
+| 情況 | 影響 | 做法 |
+|---|---|---|
+| 有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN`，端點不是 Anthropic | 這把金鑰會送往目前設定的端點，而且優先於 `MODA_API_KEY` | 執行 ommd 時移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd` |
+| 有 `ANTHROPIC_BASE_URL`，沒有 `OMMD_BASE_URL` | moda 金鑰會送往 `ANTHROPIC_BASE_URL` 的端點 | 以 `OMMD_BASE_URL` 明確指定端點 |
+
+- `env -u` 移不掉寫在設定檔 `env` 的變數，請從設定檔移除。Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。
+- 只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。
+- v0.9.0 起，已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時，不受第一種情況影響；第二種情況仍受影響。在 v0.8.0，這兩種做法擋不住第一種情況。
+- 金鑰若已送到不信任的端點，請撤銷並重新產生。
+
+**連線到模型端點的已知限制：**
+
+- **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線（D-245，尚無修正版）。** `HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`，例如 `HTTPS_PROXY=http://proxy.example.com:8080`。設定後先確認代理端有收到請求，再開始使用。
+- **v0.9.0、v0.10.0：端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗（D-244，尚無修正版）。** `-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題，沒有設定可以避開。
+
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
 
 - `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰；TTY 下輸入不回顯，金鑰不出現在輸入列、歷史或輸出。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。
@@ -1442,6 +1459,14 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 - 每個會話有自己的日誌檔，存在背景會話目錄中。
 - 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
 
+**已知限制：`--background`（`--bg`）不要與 `--worktree` 併用（D-248，v0.9.0 起，尚無修正版）。** 指定 worktree 名稱時，畫面顯示已啟動、結束碼 0，但背景工作會立即失敗，沒有執行；`ommd logs <id>` 會顯示 `a branch named '…' already exists`。沒有指定名稱時，工作會在多建立的另一個 worktree 內執行，位置與 `ommd agents` 顯示的不同。請先自行建立 worktree，再到該目錄啟動：
+
+```bash
+git worktree add -b my-task ../my-task
+cd ../my-task
+ommd --background -p "整理 CHANGELOG"
+```
+
 （對應 SA-104）
 
 ### stop／respawn 送訊號前核對程序身分（D-071）
@@ -1635,9 +1660,29 @@ v0.11.0 起（尚未出版）：
 
 ### worktree 存取隔離工具（對應 SA-213）
 
-`EnterWorktree` 建立或進入 git worktree，`ExitWorktree` 離開並回到原目錄。在 worktree 中工作時，ommd 會拒絕寫入同一 repo 的其他 linked worktree。這項隔離用來避免誤寫，不是安全邊界。
+`EnterWorktree` 建立或進入 git worktree，`ExitWorktree` 離開並回到原目錄。在 worktree 中工作時，ommd 會拒絕以 Write、Edit 寫入同一 repo 的其他 linked worktree。這項隔離用來避免誤寫，不是安全邊界。
 
-已知限制（v0.10.0 以前（含））：進出狀態存在 repo 內，使用前不驗證（D-235，預計 v0.11.0 修正）。
+- **已知限制（D-250，尚無修正版）：** 以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋。Bash 命令寫入其他 linked worktree，也不一定會被擋。
+- Bash 命令可以寫入主工作樹，與 Claude Code 相同。核准命令前，請自行確認目標路徑。
+
+v0.11.0 起（尚未出版），進出狀態存在 `~/.local/state/ommd/worktrees/`，每個會話一份，使用前都會驗證（D-235）：
+
+| 情況 | `ExitWorktree` 的行為 |
+|---|---|
+| 以 `name` 或 `ommd --worktree` 建立的 worktree | 回到原目錄並移除 worktree；分支保留。有未提交變更時，互動模式先詢問，`-p` 拒絕 |
+| 以 `path` 進入的 worktree | 回到原目錄，保留 worktree |
+| 這個會話沒有進入 worktree | 回報錯誤，不切換目錄，也不移除任何內容 |
+| worktree 目錄已被刪除 | 回到原目錄，不移除任何內容 |
+| 原目錄已不存在 | 回到主工作樹，結果訊息會說明 |
+| 無法取得 worktree 清單，或 worktree 已不屬於目前的 repo | 回報錯誤，不切換目錄，也不移除任何內容 |
+
+- `EnterWorktree` 的 `path` 必須是 `git worktree list` 列出的 linked worktree。一般目錄、worktree 的子目錄、主工作樹與其他 repo 都會拒絕。
+- 以 `--resume`、`--continue` 或 `/resume` 恢復會話後，仍可離開該會話先前進入的 worktree。恢復時不會自動回到 worktree。
+- 新會話（包括 `/clear` 之後與 `--fork-session`）不能離開其他會話的 worktree。不再需要時，請執行 `git worktree remove <路徑>`。升級前進入、尚未離開的 worktree 也一樣。
+- repo 內舊的 `.claude/worktrees/.enter_worktree_state.json` 不再使用，可以刪除。
+- 狀態無法寫入時，仍會進入 worktree 並顯示警告；同一個會話內可以離開，恢復會話後不行。
+
+已知限制（v0.10.0 以前（含））：進出狀態存在 repo 內，使用前不驗證（D-235，v0.11.0 起修正，尚未出版）。
 
 - 兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree。有未提交變更的 worktree 不會直接移除：互動模式先詢問，`-p` 拒絕。
 - repo 可能自帶這份狀態，使 worktree 寫入隔離失效。
@@ -1668,16 +1713,16 @@ v0.11.0 起（尚未出版），worktree 的位置以解析符號連結後的實
 | 情況 | 行為 |
 |---|---|
 | `EnterWorktree` 的 `path` 實際位於 `.claude/worktrees/` 之外，或 `.claude/worktrees` 本身連到專案外 | 互動模式先詢問；`-p` 拒絕 |
-| `EnterWorktree` 的 `name` 或 `ommd --worktree` 會把 worktree 或狀態檔放到專案外 | 直接拒絕，不建立目錄、檔案或分支；`--worktree` 以結束碼 1 結束 |
+| `EnterWorktree` 的 `name` 或 `ommd --worktree` 會把 worktree 放到專案外 | 直接拒絕，不建立目錄、檔案或分支；`--worktree` 以結束碼 1 結束 |
 | 連結指向專案內的其他目錄，或專案本身經由連結開啟 | 照常使用 |
 
 - 指向不存在位置的連結無法確認位置，視為在專案外。
 - 錯誤訊息會列出解析後的實際位置。
-- 狀態檔不會寫到專案外。若您同意進入外部 worktree，而 `.claude/worktrees` 連到專案外，ommd 會照常進入，但 `ExitWorktree` 無法自動回到原目錄；結果訊息會說明。
+- 您同意進入外部 worktree 後，`ExitWorktree` 仍可回到原目錄，並保留該 worktree（D-235）。
 
 已知限制（v0.10.0 以前（含））：repo 內含符號連結時，`EnterWorktree` 與 `--worktree` 可能進入專案外的目錄，或把 worktree 建在專案外。在不信任的 repo 使用 worktree 前，請先確認 `.claude`、`.claude/worktrees`、`.ommd-worktrees` 及其下的項目不是符號連結。
 
-（對應 SA-213、D-228）
+（對應 SA-213、D-228、D-235）
 
 ### 會話暫存目錄（對應 SA-214）
 
@@ -1888,7 +1933,7 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
 ```
 
 限制：
-- token 用量依對話紀錄估算（與 `/context` 同源）。
+- **上下文用量不準確，不要依百分比判斷是否該壓縮（D-243，尚無修正版）。** v0.9.0、v0.10.0 只依對話文字估算（與 `/context` 同源），不含系統提示與工具定義，也不採用端點回報的用量，通常低估。
 - `cost.*` 目前固定為 0；`rate_limits.*`、`prompt_cache.*`、`vim`、`pr`、`worktree` 欄位尚未提供。
 - 腳本若把背景子行程留著（例：`sleep 30 & echo x`），會等到逾時，輸出為空。
 - 輸入超過一行時，就地更新可能偏移一行，下一個提示框會恢復正常。
@@ -1896,6 +1941,8 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
 （對應 SA-096 / REQ-076 / FR-076-01）
 
 ### keybindings 自訂快捷鍵（對應 SA-098 / REQ-078）
+
+**已知限制：自訂快捷鍵目前沒有作用（SA-098，尚無修正版）。** `ommd keybindings` 只能檢查設定檔；即使顯示綁定有效或不需重啟即生效，輸入列仍使用預設按鍵。以下說明設定檔格式，以及功能完成後的行為。
 
 `/keybindings` 指令建立或開啟 `~/.claude/keybindings.json`，以「context + key → action」的 JSON 結構覆寫或解除綁定任何可重綁動作，變更自動偵測並即時生效，不需重啟。
 
@@ -2580,17 +2627,22 @@ worktree 隔離的範圍已收斂，對標 Claude Code：
 | `/tmp` 或 repo 外的路徑 | 允許 |
 | 同一 repo 的其他 linked worktree（例如 wtB） | 拒絕，訊息開頭為 `worktree isolation blocks access` |
 
-- 目標路徑先解析成實體路徑再判斷，`wtA/../wtB/x`、相對路徑 `../wtB/...`、wtA 內指向 wtB 的符號連結都會被擋；尚不存在的檔案以最深的既存上層目錄判斷。
-- Write、Edit 與 Bash 寫入都套用同一規則；讀取不受影響。
+- 寫入主工作樹：
+  - Bash 命令可以寫入，與 Claude Code 相同。核准命令前，請自行確認目標路徑。
+  - 直接在 worktree 目錄啟動 ommd 時，Write、Edit 也可以寫入。
+  - **已知限制（D-250，尚無修正版）：** 以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 應該被擋，目前仍可寫入。
+- Write、Edit 的目標路徑先解析成實體路徑再判斷，`wtA/../wtB/x`、相對路徑 `../wtB/...`、wtA 內指向 wtB 的符號連結都會被擋；尚不存在的檔案以最深的既存上層目錄判斷。讀取不受影響。
 - `--permission-prompts auto` 的說明已改為「Path isolation only blocks writes into other linked worktrees of the same repository」。
-- worktree 清單取自 `git worktree list --porcelain`；git 執行失敗時不擋寫入。
+- v0.11.0 起（尚未出版），寫入目標是連結或途中有連結時，以最終指向的位置判斷，該位置尚不存在也一樣；連結循環或沒有權限而無法解析時拒絕寫入（D-235）。
+- worktree 清單取自 `git worktree list --porcelain`。v0.11.0 起（尚未出版），取不到清單時，拒絕寫入目前 worktree 以外的位置（D-235）；v0.10.0 以前（含）不擋寫入。
+- Bash 命令的路徑檢查不完整，寫入其他 worktree 不一定會被擋（D-250，尚無修正版）。請不要把這項隔離當成安全邊界；需要隔離時，請改用容器或獨立的 clone。
 - v0.11.0 起（尚未出版），`.worktreeinclude` 不影響這項隔離（D-171）。
 
 已知限制（v0.10.0 以前（含））：`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案（D-171）。
 
 已知限制（v0.10.0 以前（含））：repo 內的 `.worktreeinclude` 可能讓 ommd 寫入同一 repo 的其他 linked worktree。處理不可信任的 repo 時，請不要只依賴 worktree 隔離，改用容器或獨立的 clone。v0.11.0 起（尚未出版），這個檔案不再影響寫入權限（D-171）。
 
-已知限制（v0.10.0 以前（含））：使用 `EnterWorktree` 時，repo 內的狀態可能使這項隔離失效。請不要把 worktree 隔離當成安全邊界，做法見「worktree 存取隔離工具」一節（D-235，預計 v0.11.0 修正）。
+已知限制（v0.10.0 以前（含））：使用 `EnterWorktree` 時，repo 內的狀態可能使這項隔離失效。請不要把 worktree 隔離當成安全邊界，做法見「worktree 存取隔離工具」一節（D-235，v0.11.0 起修正，尚未出版）。
 
 （對應 D-034）
 
@@ -2722,7 +2774,7 @@ ommd 讀取 AGENTS.md 而非 CLAUDE.md 作為專案指令依據，依使用者�
 
 ### Vim mode 編輯引擎（SA-097）
 
-依 REQ-077-vim-mode.md 實作 Vim mode 編輯引擎，支援一般編輯操作。domain 引擎層可獨立驗收；上層 CLI／設定層整合為獨立相依任務。
+**已知限制：Vim mode 目前沒有作用（SA-097，尚無修正版）。** 編輯引擎尚未接上輸入列。設定 `editorMode: "vim"` 或使用 `ommd vim` 後，輸入列的按鍵行為不變。
 
 （對應 SA-097）
 
