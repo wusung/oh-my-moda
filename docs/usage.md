@@ -110,10 +110,13 @@ ommd --remote-control-client '[::1]:15001'               # IPv6，互動模式
 （對應 SA-053）
 
 ### 預設工具集
-ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、WebFetch、Bash。因此在未自行指定工具集時，這些工具可直接使用。
+ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、WebFetch、Bash（v0.11.0 起移除 Fs，尚未出版，見 D-182）。因此在未自行指定工具集時，這些工具可直接使用。
 （對應 SA-001）
 
 ### Read 分頁、行號與輸出上限（SA-313）
+
+適用於 v0.11.0 起（尚未出版）。更早的版本只接受 `path`，一律讀取整個檔案，輸出沒有行號。
+
 Read 的每行輸出為「行號＋Tab＋內容」。行號不屬於檔案內容，Edit 的 `old_string` 不得包含行號。
 
 | 參數 | 說明 |
