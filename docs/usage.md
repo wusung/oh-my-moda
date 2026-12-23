@@ -1205,6 +1205,18 @@ ommd auth logout                                    # 清除
 
 認證來源優先順序（請求路徑與 `auth status` 共用同一個解析器）：設定檔 `providers.<id>.apiKey`／`model.api_key` > 憑證庫 OAuth/device > 憑證庫 api-key > 環境變數 `OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `MODA_API_KEY`（舊名相容）> none。`auth status` 回報的 `source` 就是實際送出請求的金鑰來源；`activeProvider` 為 provider id（`moda`）。
 
+**注意：金鑰可能被送往不對應的端點（D-242，尚無修正版）。** ommd 找不到 `OMMD_*` 變數時，會改用對應的 `ANTHROPIC_*` 變數，但不檢查金鑰與端點是否屬於同一個服務。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也一樣。
+
+| 情況 | 影響 | 做法 |
+|---|---|---|
+| 有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN`，端點不是 Anthropic | 這把金鑰會送往目前設定的端點，而且優先於 `MODA_API_KEY` | 執行 ommd 時移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd` |
+| 有 `ANTHROPIC_BASE_URL`，沒有 `OMMD_BASE_URL` | moda 金鑰會送往 `ANTHROPIC_BASE_URL` 的端點 | 以 `OMMD_BASE_URL` 明確指定端點 |
+
+- `env -u` 移不掉寫在設定檔 `env` 的變數，請從設定檔移除。Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。
+- 只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。
+- v0.9.0 起，已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時，不受第一種情況影響；第二種情況仍受影響。在 v0.8.0，這兩種做法擋不住第一種情況。
+- 金鑰若已送到不信任的端點，請撤銷並重新產生。
+
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
 
 - `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰；TTY 下輸入不回顯，金鑰不出現在輸入列、歷史或輸出。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。

@@ -1216,3 +1216,21 @@ rc.1 changelog 與驗收補充：
 - **切分支還缺：** hook 設定遷移（兩檔 0／4，等使用者核可）；D-214 判讀腳本（PR #745 審查 PASS，尚未合入；合入後重新載入常駐腳本）。
 - [ ] **#745 合入時：** 比對 main 的 `ommd_screen.py` 與 e468a7ea8。相同就不必重測 D-216；不同才請 lead 以合入後的版本重跑。
 - [ ] **rc.1 部署後補測：** dontAsk、auto 模式與 release 執行檔，這次沒有測。不擋切分支。
+
+**D-242 金鑰與端點不對應（安全，rel-pm，2026-12-24，依 PM 通知與更正）：不是 v0.11.0 條件，盡量趕上。** 已寫入 v0.8.0（含 rc.20）、v0.9.0、v0.10.0-rc.6 的安全提醒與 usage.md 認證一節。
+
+- **三版實測（斷外網、本機 stub、假金鑰、隔離 HOME）：**
+
+| 案例 | v0.8.0 | v0.9.0、v0.10.0-rc.6 |
+|---|---|---|
+| `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN`，另有 `MODA_API_KEY` | 送出 ANTHROPIC 金鑰 | 同左 |
+| 另有 `OMMD_API_KEY` | 擋得住 `ANTHROPIC_API_KEY`，擋不住 `ANTHROPIC_AUTH_TOKEN` | 同左 |
+| 另有 shell 的 `OMMD_AUTH_TOKEN` | 兩個都擋得住 | 同左 |
+| 另有登入憑證或 `providers.moda.apiKey` | 擋不住 | 擋得住 |
+| 變數寫在 `~/.claude/settings.json` 的 `env` | 同樣會送出 | 同左 |
+| 端點來自 `ANTHROPIC_BASE_URL` | `MODA_API_KEY`、`OMMD_API_KEY` 送往該端點 | 同左，另含登入憑證與 `providers.moda.apiKey` |
+| 再加 `OMMD_BASE_URL` | 改送往 `OMMD_BASE_URL` | 同左 |
+
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/anthkey/`（`k.py`～`k4.py`；`v8`、`v9`、`v10` 的 `.out`、`-2.out`、`-3.out`、`-4.out`）。
+- [ ] **v0.11.0-rc.1：** 切分支前查 D-242 是否合入。未合入就沿用這兩項安全提醒；已合入就列為安全修正與行為變更，以 rc.1 重跑 `k.py`、`k4.py`，並更新 changelog 與 usage.md 的「尚無修正版」。
+- [ ] **v0.10.0 正式版段落：** 保留這兩項安全提醒。
