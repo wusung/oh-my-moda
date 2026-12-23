@@ -6,9 +6,11 @@
 
 mod expansion;
 mod word;
+mod written;
 
 pub use expansion::{Form, Source};
 pub use word::{Ch, ShellWord, UNKNOWN};
+pub use written::{Heading, Redirect, Token, Written};
 
 /// 命令之間的連接方式。`;`、換行、`;;` 都是 `Seq`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +30,8 @@ pub struct Simple {
     pub writes: Vec<ShellWord>,
     /// 命令替換、行程替換與 heredoc 內的命令；在本命令之前執行。
     pub subs: Vec<Vec<Item>>,
+    /// 命令中的寫法（D-219）；依文字比對時使用。
+    pub written: Written,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,8 +63,21 @@ const MAX_NEST: usize = 40;
 
 /// 解析整個命令。回傳已解析的部分；`Err` 時後面還有看不懂的內容。
 pub fn parse(command: &str) -> (Vec<Item>, Result<(), Broken>) {
+    parse_as(command, Dialect::Bash)
+}
+
+/// `sh` 依系統而定；兩者對同一個命令的解讀可能不同。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialect {
+    Bash,
+    /// `$'…'` 不是特殊寫法，等同 `$` 後面接單引號字串。
+    Dash,
+}
+
+/// 同 [`parse`]，指定 shell。
+pub fn parse_as(command: &str, dialect: Dialect) -> (Vec<Item>, Result<(), Broken>) {
     let mut items = Vec::new();
-    let result = Parser::new(command, 0).script(&mut items, false);
+    let result = Parser::new(command, 0, dialect).script(&mut items, false);
     (items, result)
 }
 
@@ -75,11 +92,21 @@ struct Parser {
     pos: usize,
     nest: usize,
     heredocs: Vec<Heredoc>,
+    dialect: Dialect,
+    /// 目前這個字詞中各段展開的位置。
+    marks: Vec<(usize, usize)>,
+    /// 已讀過的 heredoc 內文長度；回溯時會重複讀取，以此限制總量。
+    heredoc_work: usize,
 }
 
 impl Parser {
-    fn new(text: &str, nest: usize) -> Self {
-        Self { chars: text.chars().collect(), pos: 0, nest, heredocs: Vec::new() }
+    fn new(text: &str, nest: usize, dialect: Dialect) -> Self {
+        Self { chars: text.chars().collect(), pos: 0, nest, heredocs: Vec::new(), dialect, marks: Vec::new(), heredoc_work: 0 }
+    }
+
+    /// `from` 到目前位置的原文。
+    fn text_since(&self, from: usize) -> String {
+        self.chars[from.min(self.pos)..self.pos.min(self.chars.len())].iter().collect()
     }
 
     fn at(&self, offset: usize) -> Option<char> {
@@ -103,6 +130,7 @@ impl Parser {
     /// 解析到結尾；`nested` 時到對應的 `)`。
     fn script(&mut self, out: &mut Vec<Item>, nested: bool) -> Result<(), Broken> {
         let (mut cmd, mut open) = (Simple::default(), Vec::new());
+        let mut fd = String::new(); // 緊接在前的檔案描述子
         loop {
             self.skip_blanks();
             let Some(c) = self.at(0) else {
@@ -139,15 +167,18 @@ impl Parser {
                 ';' | '|' => self.operator(out, &mut cmd, &mut open),
                 '&' if self.at(1) != Some('>') => self.operator(out, &mut cmd, &mut open),
                 '&' | '<' | '>' if self.at(1) != Some('(') => {
-                    let done = self.redirect(&mut cmd);
+                    let done = self.redirect(&mut cmd, std::mem::take(&mut fd));
                     self.keep(out, &mut cmd, &mut open, done)?;
                 }
                 _ => {
                     let word = self.word(&mut cmd.subs);
-                    let word = self.keep(out, &mut cmd, &mut open, word)?;
+                    let (word, token) = self.keep(out, &mut cmd, &mut open, word)?;
                     // `2>x`、`{fd}>x` 的開頭是檔案描述子，不是引數
-                    if !(matches!(self.at(0), Some('<' | '>')) && word.is_fd()) {
+                    if matches!(self.at(0), Some('<' | '>')) && self.at(1) != Some('(') && word.is_fd() {
+                        fd = token.raw;
+                    } else {
                         cmd.words.push(word);
+                        cmd.written.words.push(token);
                     }
                 }
             }
@@ -196,15 +227,18 @@ impl Parser {
         Ok(())
     }
 
-    fn redirect(&mut self, cmd: &mut Simple) -> Result<(), Broken> {
+    fn redirect(&mut self, cmd: &mut Simple, fd: String) -> Result<(), Broken> {
         const OPERATORS: [&str; 12] = ["&>>", "&>", "<<<", "<<-", "<<", "<>", "<&", "<", ">>", ">|", ">&", ">"];
+        let from = self.pos;
         let op = OPERATORS.into_iter().find(|op| self.eat(op)).ok_or(Broken)?;
         self.skip_blanks();
         let start = self.pos;
-        let target = self.word(&mut cmd.subs)?;
+        let (target, token) = self.word(&mut cmd.subs)?;
         if self.pos == start {
             return Err(Broken);
         }
+        let raw = format!("{fd}{}", self.text_since(from));
+        cmd.written.redirects.push(Redirect { at: cmd.words.len(), op, fd, raw, target: token });
         match op {
             "<<" | "<<-" => {
                 let quoted = target.0.iter().any(|c| !c.bare);
@@ -229,6 +263,10 @@ impl Parser {
                 let rest = &self.chars[self.pos..];
                 let len = rest.iter().position(|c| *c == '\n').unwrap_or(rest.len());
                 let line: String = rest[..len].iter().collect();
+                self.heredoc_work += len + 1;
+                if self.heredoc_work > 8 * self.chars.len() {
+                    return Err(Broken);
+                }
                 self.pos += (len + 1).min(rest.len());
                 let shown = if doc.strip_tabs { line.trim_start_matches('\t') } else { &line };
                 if shown == doc.end {
@@ -239,7 +277,8 @@ impl Parser {
             }
             if !doc.quoted {
                 let mut cmd = Simple::default();
-                let done = Parser::new(&body, self.nest).expansions(&mut cmd.subs);
+                cmd.written.heading = Some(Heading::Heredoc);
+                let done = Parser::new(&body, self.nest, self.dialect).expansions(&mut cmd.subs);
                 out.push(Item::Command(cmd));
                 done?;
             }
@@ -275,14 +314,25 @@ fn timed_keyword(words: &[ShellWord]) -> Option<usize> {
 /// 對不上的結尾（例如 `case` 的樣式 `fi)`）不算結束。
 fn finish(out: &mut Vec<Item>, cmd: &mut Simple, open: &mut Vec<&'static str>) {
     let mut cmd = std::mem::take(cmd);
-    while let Some(first) = cmd.words.first() {
+    let mut at = 0; // 已處理的保留字；最後一次去除，字詞很多時才不會重複搬移
+    while let Some(first) = cmd.words.get(at) {
         let keyword = keyword(first);
         open.extend(closer(&keyword));
         match keyword.as_str() {
             "if" | "while" | "until" => out.push(Item::Open),
             "for" | "select" | "case" => {
                 out.push(Item::Open);
-                cmd.words.clear();
+                // `for x do …`：省略 `in` 時，命令可以接在同一段
+                let body = keyword != "case" && cmd.words.get(at + 2).is_some_and(|w| self::keyword(w) == "do");
+                let end = if body { at + 2 } else { cmd.words.len() };
+                let heading = Some(Heading::named(&keyword, &cmd.written.words[at + 1..end]));
+                if body {
+                    out.push(Item::Command(Simple { written: Written { heading, ..Written::default() }, ..Simple::default() }));
+                    at = end;
+                    continue;
+                }
+                cmd.written.heading = heading;
+                at = end;
                 break;
             }
             "{" => out.push(Item::Brace),
@@ -298,38 +348,40 @@ fn finish(out: &mut Vec<Item>, cmd: &mut Simple, open: &mut Vec<&'static str>) {
                 let from = open.iter().rposition(|end| *end == "esac").unwrap_or(open.len());
                 out.extend(open.drain(from..).map(|_| Item::Close));
             }
-            "time" => match timed_keyword(&cmd.words) {
-                Some(at) => {
-                    cmd.words.drain(..at);
+            "time" => match timed_keyword(&cmd.words[at..]) {
+                Some(skip) => {
+                    at += skip;
                     continue;
                 }
                 None => break,
             },
             "coproc" => {
                 out.push(Item::Coproc);
-                cmd.words.remove(0);
+                at += 1;
                 let compound = |w: Option<&ShellWord>| w.is_some_and(|w| closer(&self::keyword(w)).is_some());
-                if !compound(cmd.words.first()) {
-                    if !compound(cmd.words.get(1)) {
+                if !compound(cmd.words.get(at)) {
+                    if !compound(cmd.words.get(at + 1)) {
+                        cmd.drop_words(at);
                         if cmd != Simple::default() {
                             out.push(Item::Group(vec![Item::Command(cmd)]));
                         }
                         return;
                     }
-                    cmd.words.remove(0); // `coproc NAME { …; }`
+                    at += 1; // `coproc NAME { …; }`
                 }
                 continue;
             }
             "function" => {
                 out.push(Item::Function);
-                cmd.words.drain(..2.min(cmd.words.len()));
+                at = (at + 2).min(cmd.words.len());
                 continue;
             }
             "then" | "do" | "!" => {}
             _ => break,
         }
-        cmd.words.remove(0);
+        at += 1;
     }
+    cmd.drop_words(at);
     if cmd != Simple::default() {
         out.push(Item::Command(cmd));
     }

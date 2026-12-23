@@ -2814,7 +2814,7 @@ ommd --model other-model          # --model 優先
 
 > v0.8.0 候選版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束。v0.9.0 起提供（SA-013）。
 
-> **已知限制（v0.10.0 以前（含），也適用於 `settings.json` 的 `permissions`）：Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界。** `allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。預計 v0.11.0 修正（D-219）。
+> **已知限制（v0.8.0～v0.10.0，也適用於 `settings.json` 的 `permissions`）：Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界。** 使用這些版本時，`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。v0.11.0 起（尚未出版）改為逐段比對，見 [Bash 的權限規則](#bash-的權限規則d-219)。
 
 用工具規則放行或拒絕工具呼叫，對齊 Claude Code。別名為 `--allowedTools`／`--disallowedTools`；可重複指定；清單項目可用逗號或空白分隔，括號內的空白不會被切開。
 
@@ -2824,7 +2824,7 @@ ommd -p "..." --disallowed-tools Bash          # 模型完全看不到 Bash 工�
 ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Write
 ```
 
-- 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 用來放行以 `git` 開頭的命令，但目前可能放行其他命令，見上方已知限制。
+- 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 用來放行以 `git` 開頭的命令；v0.10.0 以前（含）可能放行其他命令，見上方已知限制。
 - 同時指定 `--allowed-tools "Bash(git *)"` 與 `--disallowed-tools Bash` 時，deny 優先，整個 Bash 都會被拒絕。只想放行 git，請單獨使用 `--allowed-tools "Bash(git *)"`。
 - 只寫工具名稱的 deny（例：`Bash`）會把該工具從送給模型的工具清單中移除；`-p` 與互動模式都一樣。
 - 沒有用 `--tools` 或 settings `tools` 明確指定工具時，allow 清單點名的內建工具會一併開放（例：`--allowed-tools Edit` 會開放 Edit）。
@@ -3014,6 +3014,68 @@ ommd plugin update repo                               # 重新 clone 並換版�
 - 無效值會忽略並改用預設值，stderr 印出警告。
 
 （對應 D-103）
+
+### Bash 的權限規則（D-219）
+
+適用於 v0.11.0 起（尚未出版）。v0.8.0～v0.10.0 只看整串命令的開頭：`Bash(npm *)` 會放行 `npm test && <任何命令>`，deny 也只擋得住寫在最前面的命令。使用那些版本時，`allow` 不要用萬用字元，`deny` 不能當成安全邊界。
+
+ommd 會把命令拆成一段一段，分別比對規則。設定檔、`--allowed-tools`、`--disallowed-tools`、子代理與各種權限模式都用同一套判定。
+
+- **`allow`：每一段都要符合規則才放行**，各段可以由不同規則放行。
+- **`deny`、`ask`：任何一段符合就生效**，包含 `$(…)`、子 shell、迴圈與函式裡的命令；`bypassPermissions` 模式也一樣。
+
+> **升級後的行為變更：** 以前 `allow` 規則只看命令開頭，後面接什麼都會執行。現在有任何一段沒有規則就會詢問；`-p` 沒有人可以回答，會直接拒絕。在 CI 使用 `-p` 時，請先依下表補齊規則。
+
+| 原本的規則與命令 | 請改成 |
+|---|---|
+| `Bash(npm run *)` 執行 `npm run build && git add -A` | 另加 `Bash(git add *)` |
+| `Bash(cd app && npm test *)` | `Bash(npm test *)`；`cd app` 不需要規則 |
+| `Bash(make *)` 執行 `make > build.log` | 另加 `Edit(build.log)` |
+| `Bash(npm *)` 執行 `sudo npm install` | 另加 `Bash(sudo npm install *)` |
+| `Bash(git log *)` 執行 `git log $BRANCH` | 請模型寫出實際名稱，或加上不含 `*` 的完整規則 |
+
+`allow` 規則同時含 `*` 與 `&&`、`;`、`|` 等分隔符號時，不會放行任何命令。啟動時 stderr 會警告一次並列出建議寫法。這種寫法用在 `deny`、`ask` 仍然有效。
+
+#### 哪些寫法可以放行
+
+以下只適用於帶範圍的規則，例如 `Bash(npm *)`。`Bash`、`Bash(*)` 仍放行全部命令，受保護路徑除外；沒有 `*` 且與命令完全相同的規則也會放行，但寫入檔案仍需核准。
+
+| 寫法 | `allow` | `deny`、`ask` |
+|---|---|---|
+| `&&`、`\|\|`、`;`、`\|`、`&`、換行 | 每段都要符合 | 任一段符合 |
+| `if`、`for`、`while`、`[[ … ]]`、開頭的 `!` | 每段都要符合 | 任一段符合 |
+| `$(…)`、反引號、`<(…)`、`>(…)`、會展開的 here-doc（`<<EOF`） | 不放行 | 比對裡面的命令 |
+| `( … )`、`{ … }`、`case`、函式定義、`coproc` | 不放行 | 比對裡面的命令 |
+| `$FOO`、`${…}`、`$'…'`、沒加引號的 `{a,b}` | 不放行；`$HOME`、`$((1+2))` 可以 | 比對原文 |
+| 命令名稱是變數、加引號或含反斜線 | 不放行 | 去掉引號與反斜線再比對；變數不解析 |
+| 單獨設定變數（`FOO=1; …`）、`eval`、`exec`、`setsid` | 不放行 | `exec`、`setsid` 比對後面的命令 |
+| 引號或括號不成對等無法解析的命令 | 不放行 | 比對看得出來的部分；都不符合時仍會詢問，`-p` 拒絕 |
+| 超過 10,000 個字元 | 不放行 | 照常比對 |
+
+- 不需要規則的命令：`cd <工作目錄內的路徑>`、`pwd`、`true`、`false`、`:`、`echo`、`printf`（不含 `-v`）、`test`、`[ … ]`、`[[ … ]]`。它們可以和符合規則的命令相接；單獨執行時依權限模式處理。
+- here-doc 的分隔字加上引號（`<<'EOF'`）就不會展開，可以放行。
+- `for` 的變數名稱請用小寫；`PATH` 這類名稱會影響後面的命令，不放行。
+- 拒絕與詢問的訊息會寫出是哪一段沒有規則，或命中哪一條規則。
+
+#### 命令前面的 `timeout`、`env`、`sudo`
+
+| 前綴 | `allow` | `deny`、`ask` |
+|---|---|---|
+| `timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`、沒有選項的 `xargs` | 略過前綴，比對後面的命令 | 略過 |
+| `TZ`、`TERM`、`NO_COLOR`、`FORCE_COLOR`、`CI`、`NODE_ENV`、`RUST_LOG`、`RUST_BACKTRACE`、`GOOS`、`PYTHONUNBUFFERED`、`LANG`、`LC_ALL` 設為簡單的值 | 略過 | 略過 |
+| `env`、`sudo`、`exec`、`setsid`、有選項的 `xargs`、其他變數 | 不略過 | 略過 |
+| 完整路徑，例如 `/usr/bin/git` | 不當成 `git` | 當成 `git` |
+
+#### 重新導向寫入檔案
+
+Bash 規則不核准寫入的檔案。`make > build.log` 除了 `Bash(make *)`，還需要 `Edit(build.log)`；`acceptEdits` 模式可以直接寫入工作目錄內的檔案。`/dev/null` 與 `2>&1` 不需要規則。
+
+檔名含變數、萬用字元或 `~`，或同一個命令先執行過 `cd` 時，不會由規則放行。
+
+#### 目前的限制
+
+- `bash -c '…'`、`eval '…'`、`find -exec` 裡面的命令還不會比對（D-220）。
+- 腳本與程式自己執行的命令看不到，例如 `npm test`、`python3 x.py`。需要硬性限制時，請使用容器或獨立帳號。
 
 ### 檔案路徑的權限規則（D-148 / REQ-298）
 
@@ -3472,7 +3534,7 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 同一個命令連續多次 `cd` 到可能不存在的目錄時，可能的目前目錄超過 32 個就視為無法得知，之後的相對目標一律視為關鍵路徑或受保護路徑（D-193）。
 
-其他含變數或命令替換的刪除目標無法事先判斷，依一般規則處理：沒有 `allow` 規則時照樣詢問或拒絕，有 `allow` 規則就執行。**設定 `Bash(rm *)` 這類很寬的 `allow` 規則時，`rm -rf "$DIR"` 會直接執行，不論 `$DIR` 指向哪裡；建議不要這樣設定**，或讓模型改用明確的路徑。
+其他含變數或命令替換的刪除目標無法事先判斷，依一般規則處理：沒有 `allow` 規則時照樣詢問或拒絕，有 `allow` 規則就執行。**設定 `Bash`、`Bash(*)` 這類放行全部命令的規則時，`rm -rf "$DIR"` 會直接執行，不論 `$DIR` 指向哪裡；建議不要這樣設定**，或讓模型改用明確的路徑。`Bash(rm *)` 在 v0.10.0 以前（含）也一樣；v0.11.0 起（尚未出版）不放行含變數的命令（D-219）。
 
 已知限制，下列寫法不會被認出來，仍可由 `allow` 規則或 `bypassPermissions` 放行：
 

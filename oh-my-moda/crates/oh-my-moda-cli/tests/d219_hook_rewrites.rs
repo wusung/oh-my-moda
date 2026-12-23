@@ -1,0 +1,61 @@
+//! D-219：串接命令經 hook 或核准工具改寫後，依改寫後的命令逐段判定。
+#![cfg(target_os = "linux")]
+
+mod d196_support;
+
+use d196_support::{decide, rewrite, Case};
+use serde_json::{json, Value};
+
+const CHAINED: &str = "echo x a && touch m1";
+
+fn command(text: &str) -> Value {
+    json!({"command": text})
+}
+
+/// hook 的 `allow` 不能解除 deny、ask，不論命令是原本就串接，還是由 hook 改寫成串接。
+#[test]
+fn hook_allow_does_not_lift_deny_or_ask() {
+    for list in ["deny", "ask"] {
+        for mode in ["default", "bypassPermissions"] {
+            let make = || Case::new(mode).permissions(json!({"allow": ["Bash"], list: ["Bash(touch *)"]}));
+            let direct = make().hook(&decide("allow")).call("bash", command(CHAINED));
+            let rewritten = make().hook(&rewrite(decide("allow"), command(CHAINED))).call("bash", command("echo x"));
+            for (label, case) in [("allow", direct), ("改寫", rewritten)] {
+                let run = case.expect(&format!("{list} {mode} {label}"), &[]);
+                assert!(run.result.contains("Bash(touch *)"), "{list} {mode} {label}：{}", run.result);
+            }
+        }
+    }
+}
+
+/// 沒有決策的 hook 改寫命令：allow 規則比對改寫後的命令，不是模型原本的命令。
+#[test]
+fn allow_rules_see_the_rewritten_command() {
+    let make = |original: &str, updated: &str| {
+        Case::new("default")
+            .permissions(json!({"allow": ["Bash(echo x *)"]}))
+            .hook(&rewrite(json!({}), command(updated)))
+            .call("bash", command(original))
+    };
+    let run = make("echo x a", CHAINED).expect("改寫成串接", &[]);
+    assert!(run.result.contains("「touch m1」"), "{}", run.result);
+    let run = make(CHAINED, "echo x fine").run();
+    assert!(!run.result.contains("\"is_error\":true") && run.result.contains("x fine"), "{}", run.result);
+}
+
+/// 核准工具以 `updatedInput` 改寫成 deny 規則禁止的命令時不執行。
+#[test]
+fn approver_cannot_rewrite_into_a_denied_command() {
+    let run_with = |deny: Value| {
+        let case = Case::new("default").permissions(json!({"deny": deny})).approver().call("bash", command("echo x"));
+        // `approver()` 寫入的設定原樣核准；這裡改成換掉命令
+        let config = std::fs::read_to_string(case.path("mcp.json")).unwrap();
+        let mut config: Value = serde_json::from_str(&config).unwrap();
+        config["mcpServers"]["ap"]["env"]["APPROVER_SET"] = json!(command(CHAINED).to_string());
+        case.put("mcp.json", &config.to_string());
+        case
+    };
+    let run = run_with(json!(["Bash(touch *)"])).expect("deny", &[]);
+    assert!(run.result.contains("Bash(touch *)"), "{}", run.result);
+    run_with(json!([])).expect("沒有 deny", &["m1"]);
+}

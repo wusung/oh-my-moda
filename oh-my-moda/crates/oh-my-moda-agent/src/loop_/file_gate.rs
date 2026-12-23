@@ -5,6 +5,7 @@ use crate::tool::file_access::FileTarget;
 use crate::tool::{worktree_access, HiddenPaths, Tool};
 use oh_my_moda_config::path_rules::{self, Roots};
 use oh_my_moda_config::permission_rules::RuleDecision;
+use oh_my_moda_config::settings::PermissionMode;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -41,11 +42,16 @@ impl AgenticLoop {
         if let Some(reason) = path_rules::unresolvable(target.access().path) {
             return Some(reason);
         }
+        self.denied_by_rule(tool_name, args, target.raw(), Some(target))
+    }
+
+    /// 命中 deny 規則時的拒絕訊息；deny 不受權限模式影響。
+    fn denied_by_rule(&self, tool_name: &str, args: &Value, arg: &str, target: Option<&FileTarget>) -> Option<String> {
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
-        let rule = rule_decision::evaluate(tool_name, args, &self.settings, None, &mapped, None, Some(target));
+        let rule = rule_decision::evaluate(tool_name, args, &self.settings, None, PermissionMode::Manual, Some(arg), target);
         let RuleDecision::Deny(text) = &rule else { return None };
-        let reason = format!("permission denied by settings: {mapped}({}) 命中 deny 規則 \"{text}\"", target.raw());
-        Some(rule_decision::explained(reason, &rule, Some(target)))
+        let reason = format!("permission denied by settings: {mapped}({arg}) 命中 deny 規則 \"{text}\"");
+        Some(rule_decision::explained(reason, &rule, target))
     }
 
     /// 核准之後、執行之前的檢查。`target` 是判定過的檔案；參數在核准時被改過（prompt tool 的
@@ -62,6 +68,11 @@ impl AgenticLoop {
         let target = if args == judged_args { target } else { self.file_target(tool_name, args) };
         let args = target.as_ref().map_or_else(|| args.clone(), |t| t.gate_args(args));
         if let Some(msg) = target.as_ref().and_then(|t| self.denied_now(tool_name, &args, t)) {
+            return Err(msg);
+        }
+        // 核准時改寫過的 Bash 命令沒有判定過（D-219）
+        let rewritten = bash_command(tool_name, &args).filter(|_| args != *judged_args);
+        if let Some(msg) = rewritten.and_then(|command| self.denied_by_rule(tool_name, &args, &command, None)) {
             return Err(msg);
         }
         // REQ-189 FR-189-04/09：worktree 內部存取隔離（不得寫入同一 repo 的其他 linked worktree）。
