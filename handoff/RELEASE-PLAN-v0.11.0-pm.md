@@ -518,6 +518,6 @@
 - **SA-341：** 兩張 PR（#692、#701）都已合入，與 13:43 的核對一致；正式版條件只剩 rc.1 部署後驗收。
 - **新增任務，都不擋 v0.11.0，也不是切分支或正式版條件：** D-203（Pending，HTTP hook 限制的 `null` 處理）、D-204（Pending，`/compact` 提示）、SA-347（Blocked，歸 v0.12.0）。
 - **rc.1 changelog 新增必寫：**
-  - **D-204 已知限制（修正前）：** ommd 沒有 `/compact` 指令，輸入會顯示 `Unknown command: /compact`。畫面提示執行 `/compact` 時，請改用 `/autocompact` 設定自動壓縮，或用 `/clear` 開始新對話。須一併說明：`/autocompact` 只設定何時自動壓縮，不會立即壓縮；`/clear` 之後的對話不含先前內容。D-204 合入後移除「提示」部分，「沒有 `/compact` 指令」保留到 SA-347 完成。
+  - **D-204 已知限制（修正前）：** ommd 沒有 `/compact` 指令，輸入會顯示 `Unknown command: /compact`。畫面提示執行 `/compact` 時，請改用 `/autocompact` 設定自動壓縮，或用 `/clear` 開始新對話。須一併說明：`/autocompact` 只設定何時自動壓縮，不會立即壓縮，而且壓縮時會移除較舊的訊息，只留一行則數與 token 數，沒有內容摘要（讀碼 `agent/src/autocompact.rs` 的 `compress_history`，未實測；SA-347），重要資訊請先存檔；`/clear` 之後的對話不含先前內容。D-204 合入後移除「提示」部分，「沒有 `/compact` 指令」保留到 SA-347 完成。
   - **D-203（修正前）：** 較高層設定把 `allowedHttpHookUrls` 或 `httpHookAllowedEnvVars` 寫成 `null` 時，較低層的限制會失效。只寫影響與建議：不要在不信任的專案目錄執行 ommd。切分支前合入時不寫。PM 未實測，寫入前須先實測。
 - **下次核對：** 同上一則；另查 D-203、D-204 是否合入。
