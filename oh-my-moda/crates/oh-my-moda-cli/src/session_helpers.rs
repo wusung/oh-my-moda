@@ -209,7 +209,9 @@ pub(crate) fn pick_session_interactive() -> Option<Uuid> {
                 Err(_) => "(unknown session)".to_string(),
             },
         };
-        println!("  [{}] {}  {}  {}", i + 1, short, when, truncate_chars(&summary, 60));
+        // 名稱與首則訊息可能含控制字元或換行；一個 session 固定一行（D-181）。
+        let item = format!("{short}  {when}  {}", truncate_chars(&summary, 60));
+        println!("{}", oh_my_moda_agent::prompt_text::prompt_line(&format!("  [{}] ", i + 1), &item));
     }
     if sessions.len() > LIMIT {
         println!("  ... and {} more (not shown)", sessions.len() - LIMIT);
