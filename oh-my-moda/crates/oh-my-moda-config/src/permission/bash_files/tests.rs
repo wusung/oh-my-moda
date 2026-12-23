@@ -58,6 +58,22 @@ impl Fx {
     }
 }
 
+/// D-225 修正輪 4：先存放、之後才執行的命令也受檔案規則限制。
+#[test]
+fn commands_run_later() {
+    let fx = Fx::new();
+    for command in [
+        "eval 'cat secret.txt'", "x='a[`cat secret.txt`]'; ((x))", "x=$(cat <<'E'\ncat secret.txt\nE\n); eval \"$x\"", "bash <<'E'\ncat secret.txt\nE",
+        "cd sub; trap 'cat ../secret.txt' EXIT",
+    ] {
+        let found = fx.judge(&["Read(secret.txt)"], &[], command);
+        assert!(matches!(found, Some(Restriction { decision: RuleDecision::Deny(_), .. })), "{command:?} {found:?}");
+    }
+    for command in ["echo 'cat secret.txt'", "x='cat secret.txt'; echo \"$x\"", "eval 'cat ok.txt'"] {
+        assert_eq!(fx.judge(&["Read(secret.txt)"], &[], command), None, "{command:?}");
+    }
+}
+
 #[test]
 fn reading_commands() {
     Fx::new().expect(&[
