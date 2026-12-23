@@ -6,6 +6,7 @@ use std::time::Instant;
 use tempfile::TempDir;
 
 use super::*;
+use crate::path_rules::{AccessKind, FileAccess};
 
 /// `home/p`（cwd）內有 `secret.txt`、`ok.txt`、`sub/`、`secrets/k.txt`，以及連結 `dlnk → ../o`。
 struct Fx {
@@ -27,13 +28,17 @@ impl Fx {
         Fx { _tmp: tmp, base }
     }
 
-    /// 存取清單：`R:`／`W:` 加上相對 cwd 的路徑；cwd 以外為絕對路徑（`@` 為測試目錄）。
+    /// 存取清單：`R:`／`W:`／`RW:`（適用 `Read`、`Edit`、兩者）加上相對 cwd 的路徑；cwd 以外為絕對路徑（`@` 為測試目錄）。
     fn list(&self, command: &str) -> Vec<String> {
         let (cwd, home) = (self.base.join("home/p"), self.base.join("home"));
         let show = |f: CommandFile| {
-            let kind = if f.kind == AccessKind::Write { "W" } else { "R" };
+            let usage = match f.usage {
+                CommandUse::Read => "R",
+                CommandUse::Write => "W",
+                CommandUse::Both => "RW",
+            };
             let path = f.path.strip_prefix(&cwd).map_or_else(|_| f.path.display().to_string(), |p| p.display().to_string());
-            format!("{kind}:{}", path.replace(self.base.to_str().unwrap(), "@"))
+            format!("{usage}:{}", path.replace(self.base.to_str().unwrap(), "@"))
         };
         files(Default::default(), &command.replace('@', self.base.to_str().unwrap()), &cwd, Some(&home)).into_iter().map(show).collect()
     }
@@ -93,16 +98,22 @@ fn writing_commands() {
         ("cmd &> a", &["W:a"]),
         ("cmd <> a", &["R:a", "W:a"]),
         ("tee -a a b", &["W:a", "W:b"]),
-        ("sed -i.bak s/a/b/ a", &["W:a"]),
-        ("cp a b", &["R:a", "W:b"]),
-        ("cp a sub", &["R:a", "W:sub", "W:sub/a"]),
-        ("cp -t sub a x/b", &["R:a", "R:x/b", "W:sub", "W:sub/a", "W:sub/b"]),
-        ("mv a b", &["R:a", "W:a", "W:b"]),
+        ("sed -i.bak s/a/b/ a", &["RW:a"]),
+        ("sed -i -f prog a", &["R:prog", "RW:a"]),
+        ("cp a b", &["RW:a", "W:b"]),
+        ("cp a sub", &["RW:a", "W:sub", "W:sub/a"]),
+        ("cp -t sub a x/b", &["RW:a", "RW:x/b", "W:sub", "W:sub/a", "W:sub/b"]),
+        ("mv a b", &["RW:a", "W:b"]),
         ("ln a b", &["R:a", "W:b"]),
         ("ln -sf a b", &[]),
         ("ln --symbolic a b", &[]),
         ("touch -d now a", &["W:a"]),
         ("rm -rf -- a -b", &["W:a", "W:-b"]),
+        ("mkdir -p a", &["W:a"]),
+        ("rmdir a", &["W:a"]),
+        ("xxd a b", &["R:a", "W:b"]),
+        ("sort -o a a", &["W:a", "R:a"]),
+        ("cat a > a", &["W:a", "R:a"]),
         ("sort -k 2 -o out a", &["W:out", "R:a"]),
         ("uniq a b", &["R:a", "W:b"]),
         ("cmd > /dev/null 2> /dev/stderr < /dev/stdin", &[]),
@@ -155,6 +166,38 @@ fn deny_wins_over_ask_and_the_first_file_is_reported() {
     // 只寫工具名、CC 不比對路徑的寫法與 Bash 規則都不適用檔案
     for rule in ["Read", "Edit", "Read(*)", "Write(secret.txt)", "Bash(secret.txt)", "Grep(secret.txt)"] {
         assert!(fx.judge(&[rule], &[rule], "cat secret.txt; rm secret.txt").is_none(), "{rule}");
+    }
+}
+
+/// D-223：每種用途只受對應的規則限制，deny 與 ask 相同；檔案工具的 deny `Read` 仍擋寫入。
+#[test]
+fn each_use_obeys_only_its_rules() {
+    let fx = Fx::new();
+    let table = [
+        ("echo x > secret.txt", false, true),
+        ("cp secret.txt b", true, true),
+        ("cat secret.txt", true, false),
+        ("ln secret.txt b", true, false),
+        ("ln ok.txt secret.txt", false, true),
+        ("ln -s secret.txt b; ln -s ok.txt secret.txt", false, false),
+        // 分別讀與寫同一個檔案：兩種規則都適用
+        ("sort -o secret.txt secret.txt", true, true),
+        ("cmd <> secret.txt", true, true),
+    ];
+    for (command, read, edit) in table {
+        for (rule, hit) in [("Read(secret.txt)", read), ("Edit(secret.txt)", edit)] {
+            let deny = hit.then(|| RuleDecision::Deny(rule.into()));
+            assert_eq!(fx.judge(&[rule], &[], command).map(|r| r.decision), deny, "deny {rule} {command}");
+            let ask = hit.then(|| RuleDecision::Ask(rule.into()));
+            assert_eq!(fx.judge(&[], &[rule], command).map(|r| r.decision), ask, "ask {rule} {command}");
+        }
+    }
+    let permissions = PermissionsSettings { deny: vec!["Read(secret.txt)".into()], ..Default::default() };
+    let path = fx.base.join("home/p/secret.txt");
+    let roots = Roots { start: fx.base.join("home/p"), ..Default::default() };
+    let access = FileAccess { kind: AccessKind::Write, raw: "secret.txt", path: &path };
+    for tool in ["Write", "Edit"] {
+        assert_eq!(crate::path_rules::evaluate(&permissions, tool, &access, &roots), RuleDecision::Deny("Read(secret.txt)".into()));
     }
 }
 

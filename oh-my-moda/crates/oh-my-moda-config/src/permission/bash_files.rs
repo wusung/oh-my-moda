@@ -1,7 +1,7 @@
 //! SA-323／REQ-298 階段 D（FR-298-10）：`Read(路徑)`、`Edit(路徑)` 的 deny、ask 適用 Bash 檔案指令。
 //!
 //! [`files`] 列出命令會讀寫的檔案（`commands` 為指令清單），[`restriction`] 逐一交給
-//! `path_rules::Restrictions` 判定。只增加拒絕與詢問：
+//! `path_rules::Restrictions` 判定。每個檔案適用哪一種規則見 `CommandUse`（D-223）。只增加拒絕與詢問：
 //! - 無法得知的路徑（變數、萬用字元、`cd` 到未知目錄之後的相對路徑）略過，其餘照常判定（CC C41）。
 //! - `cd` 可能失敗時，每個可能的目錄都判定。
 
@@ -13,7 +13,7 @@ use super::protected::options::parse;
 use super::protected::walk::{self, Dir, State, Visitor};
 use super::{lexical_normalize, resolve::resolve_path};
 use crate::bash_script::{self, Ch, ShellKind, ShellWord, Simple};
-use crate::path_rules::{AccessKind, FileAccess, Restrictions, Roots};
+use crate::path_rules::{CommandUse, Restrictions, Roots};
 use crate::permission_rules::RuleDecision;
 use crate::settings::PermissionsSettings;
 
@@ -24,7 +24,7 @@ use commands::{Operands, Row};
 /// 命令存取的一個檔案：`raw` 是命令中的寫法，`path` 是絕對路徑。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandFile {
-    pub kind: AccessKind,
+    pub usage: CommandUse,
     pub raw: String,
     pub path: PathBuf,
 }
@@ -49,9 +49,7 @@ pub fn restriction(
     let rules = Restrictions::new(permissions, roots)?;
     let mut ask = None;
     for file in files(shell, command, cwd, home) {
-        let tool = if file.kind == AccessKind::Write { "Edit" } else { "Read" };
-        let access = FileAccess { kind: file.kind, raw: &file.raw, path: &file.path };
-        let decision = rules.evaluate(tool, &access);
+        let decision = rules.for_command(file.usage, &file.raw, &file.path);
         match decision {
             RuleDecision::Deny(_) => return Some(Restriction { decision, path: file.path }),
             RuleDecision::Ask(_) if ask.is_none() => ask = Some(Restriction { decision, path: file.path }),
@@ -86,8 +84,8 @@ struct Place<'a> {
 impl Visitor for Collector<'_> {
     fn redirects(&mut self, cmd: &Simple, state: &State) {
         let at = Place { state, chdir: None };
-        cmd.reads.iter().for_each(|w| self.add(AccessKind::Read, w, at));
-        cmd.writes.iter().for_each(|w| self.add(AccessKind::Write, w, at));
+        cmd.reads.iter().for_each(|w| self.add(CommandUse::Read, w, at));
+        cmd.writes.iter().for_each(|w| self.add(CommandUse::Write, w, at));
     }
 
     fn command(&mut self, name: &str, args: &[ShellWord], state: &State, chdir: Option<&ShellWord>) {
@@ -96,9 +94,9 @@ impl Visitor for Collector<'_> {
             "cp" | "ln" | "mv" => self.copy(name, args, at),
             "sed" => {
                 let (p, in_place) = sed_files(args);
-                let kind = if in_place { AccessKind::Write } else { AccessKind::Read };
-                p.values_of(&["f", "file"]).for_each(|w| self.add(AccessKind::Read, w, at));
-                p.operands.iter().for_each(|w| self.add(kind, w, at));
+                let usage = if in_place { CommandUse::Both } else { CommandUse::Read };
+                p.values_of(&["f", "file"]).for_each(|w| self.add(CommandUse::Read, w, at));
+                p.operands.iter().for_each(|w| self.add(usage, w, at));
             }
             _ => {
                 if let Some(row) = commands::find(name) {
@@ -115,8 +113,8 @@ impl Collector<'_> {
     /// 清單中的指令。
     fn listed(&mut self, row: &Row, args: &[ShellWord], at: Place) {
         let mut p = parse(args, &row.spec, false);
-        p.values_of(row.reads).for_each(|w| self.add(AccessKind::Read, w, at));
-        p.values_of(row.writes).for_each(|w| self.add(AccessKind::Write, w, at));
+        p.values_of(row.reads).for_each(|w| self.add(CommandUse::Read, w, at));
+        p.values_of(row.writes).for_each(|w| self.add(CommandUse::Write, w, at));
         let here = || ShellWord(vec![Ch::new('.', false)]);
         match row.operands {
             Operands::Script { given_by } if p.value(given_by).is_none() && !p.operands.is_empty() => {
@@ -131,44 +129,40 @@ impl Collector<'_> {
             p.operands.push(here());
         }
         for (i, word) in p.operands.iter().enumerate() {
-            let kind = match row.operands {
-                Operands::Write => AccessKind::Write,
-                Operands::Filter if i == 1 => AccessKind::Write,
-                _ => AccessKind::Read,
+            let usage = match row.operands {
+                Operands::Write => CommandUse::Write,
+                Operands::Filter if i == 1 => CommandUse::Write,
+                _ => CommandUse::Read,
             };
-            self.add(kind, word, at);
+            self.add(usage, word, at);
         }
     }
 
-    /// 來源視為讀取，因為內容會出現在新的位置；`mv` 的來源同時會消失。目的地是目錄時，實際寫入
-    /// 「目的地／來源名稱」。
+    /// `cp`、`mv` 的來源適用兩種規則，`ln` 的來源只適用 `Read`（FR-298-10）。目的地是目錄時，
+    /// 實際寫入「目的地／來源名稱」。
     fn copy(&mut self, name: &str, args: &[ShellWord], at: Place) {
         let Some(Copy { sources, dest, into, symbolic }) = copy_operands(name, args) else { return };
         // 經符號連結存取時會再判定實際檔案；硬連結之後無法辨識，建立時就要判定
         if symbolic {
             return;
         }
-        for source in &sources {
-            self.add(AccessKind::Read, source, at);
-            if name == "mv" {
-                self.add(AccessKind::Write, source, at);
-            }
-        }
-        self.add(AccessKind::Write, &dest, at);
+        let usage = if name == "ln" { CommandUse::Read } else { CommandUse::Both };
+        sources.iter().for_each(|w| self.add(usage, w, at));
+        self.add(CommandUse::Write, &dest, at);
         let names: Vec<_> = sources.iter().flat_map(|s| self.texts(s, at.state)).collect();
         for dir in self.paths(&dest, at).into_iter().map(|(_, path)| path).filter(|path| into || path.is_dir()) {
             for name in names.iter().filter_map(|n| Path::new(n).file_name()) {
                 let path = dir.join(name);
-                self.push(CommandFile { kind: AccessKind::Write, raw: path.display().to_string(), path });
+                self.push(CommandFile { usage: CommandUse::Write, raw: path.display().to_string(), path });
             }
         }
     }
 
-    fn add(&mut self, kind: AccessKind, word: &ShellWord, at: Place) {
+    fn add(&mut self, usage: CommandUse, word: &ShellWord, at: Place) {
         for (raw, path) in self.paths(word, at) {
-            let stdin = raw == "-" && kind == AccessKind::Read;
+            let stdin = raw == "-" && usage == CommandUse::Read;
             if !stdin && !is_stream(&path) {
-                self.push(CommandFile { kind, raw, path });
+                self.push(CommandFile { usage, raw, path });
             }
         }
     }

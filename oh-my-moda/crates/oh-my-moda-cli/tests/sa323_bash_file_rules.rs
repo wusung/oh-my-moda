@@ -102,12 +102,6 @@ fn ac_298_51_every_writing_command_is_denied() {
     );
 }
 
-/// FR-298-03：deny `Read(路徑)` 也擋寫入。
-#[test]
-fn read_deny_also_blocks_writing() {
-    blocked_writes("Read(secret.txt)", &["echo x > secret.txt", "cp ok.txt secret.txt"]);
-}
-
 /// AC-298-52：allow 規則不放行 Bash；allow `Bash(…)` 不能蓋過 deny。
 #[test]
 fn ac_298_52_allow_rules_do_not_widen_bash() {

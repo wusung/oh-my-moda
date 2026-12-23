@@ -50,7 +50,8 @@ struct PromptGuard(());
 
 impl PromptGuard {
     fn new() -> Self {
-        if PROMPT_WAITING.fetch_add(1, Ordering::SeqCst) == 0 {
+        // 宣告等待的同時清掉轉圈動畫；之後動畫不再輸出（D-163）。
+        if crate::progress_line::prompt_begins(|| PROMPT_WAITING.fetch_add(1, Ordering::SeqCst)) == 0 {
             if let Some(hook) = PROMPT_HOOK.get() {
                 hook(true);
             }
@@ -66,7 +67,7 @@ impl Drop for PromptGuard {
                 hook(false);
             }
         }
-        PROMPT_WAITING.fetch_sub(1, Ordering::SeqCst);
+        crate::progress_line::prompt_ends(|| PROMPT_WAITING.fetch_sub(1, Ordering::SeqCst));
     }
 }
 

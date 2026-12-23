@@ -157,17 +157,17 @@ async fn run_interrupt_hooks(hooks: &Hooks, cfg: &TurnInterruptConfig, source: &
     }
 }
 
-/// 以可中斷方式執行一次 agent turn；中斷時回傳 `TurnInterrupted` 錯誤。
+/// 以可中斷方式執行一次 agent turn（`prompts` 為這個回合的使用者訊息）；中斷時回傳 `TurnInterrupted` 錯誤。
 pub async fn run_agent_turn(
     agent: &Agent,
-    prompt: String,
+    prompts: Vec<String>,
     session_id: String,
     watch_keyboard: bool,
 ) -> anyhow::Result<String> {
     let (hooks, cfg) = agent_interrupt_config(agent, session_id, watch_keyboard);
     // SA-210：turn 期間的固定底部區；`run` 返回（監看執行緒已結束）後才恢復 ECHO。
     let _bar = if watch_keyboard { crate::bottom_bar::begin_turn() } else { None };
-    match run(agent.run(prompt, None), &hooks, &cfg).await {
+    match run(agent.run_messages(prompts, None), &hooks, &cfg).await {
         TurnOutcome::Completed(result) => result,
         TurnOutcome::Interrupted(source) => Err(TurnInterrupted(source).into()),
     }

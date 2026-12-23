@@ -64,3 +64,15 @@ fn harmless_rewrite_is_not_blocked_by_the_original_command() {
     assert!(result.contains("REWRITTEN") && !result.contains("\"is_error\":true"), "{result}");
     assert_eq!(content, SECRET);
 }
+
+/// D-223：以改寫後的命令決定適用 `Read` 或 `Edit`。deny `Read` 時改寫成覆寫會執行，改寫成複製則拒絕。
+#[test]
+fn rule_mapping_follows_the_rewritten_command() {
+    let deny = json!({"deny": ["Read(secret.txt)"]});
+    let copy = json!({"command": "cp secret.txt new.txt"});
+    let (result, content) = run(deny.clone(), &rewrite(decide("allow"), overwrite()), copy.clone());
+    assert_eq!(content, "x\n", "{result}");
+    let (result, content) = run(deny, &rewrite(decide("allow"), copy), overwrite());
+    assert!(result.contains("\"is_error\":true") && result.contains("Read(secret.txt)"), "{result}");
+    assert_eq!(content, SECRET);
+}
