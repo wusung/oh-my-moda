@@ -135,6 +135,9 @@ impl Sandbox {
             .env("TERM", "xterm-256color")
             .env("LC_ALL", "C.UTF-8")
             .args(args);
+        if args.contains(&"--interactive") {
+            cmd.env("OMMD_TRUST_WORKSPACE", "1"); // ultrareview 的信任詢問要照常出現
+        }
         Tui::spawn(cmd, self.1)
     }
 

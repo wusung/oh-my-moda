@@ -39,7 +39,23 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **網域寫法：** 完整主機名稱只符合該主機；`*.example.com` 只符合子網域；可加 `:port`，不加則符合所有連接埠；IPv6 寫成 `[::1]`。`*` 放在中間或結尾不符合任何主機。`deniedDomains` 結尾的 `.` 忽略。
   - **範圍：** `allowedDomains`、`deniedDomains` 任何層都能設並合併。`strictAllowlist` 只採用使用者層、managed、`--settings`，任一為 `true` 即生效，並忽略專案層的允許項目。`allowManagedDomainsOnly` 只採用 managed，生效時只承認 managed 的允許項目；各層的 `deniedDomains` 照常合併。
   - **錯誤內容：** 工具結果須列出被擋的 `<主機>:<埠>` 與原因，至少分成：在拒絕清單、不在允許清單、等待使用者決定。
-- FR-073-04：系統必須支援 `excludedCommands`：列入者不進沙箱執行；被沙箱拒絕的命令不自動於沙箱外重試（除非 `allowUnsandboxedCommands` 明確允許）。
+- FR-073-04（2026-12-23 改寫比對規則，照 CC 2.1.357 實測，D-212）：系統必須支援 `excludedCommands`：符合者在沙箱外執行。**採白名單判定：只有下列能確定的寫法才離開沙箱，其餘與無法解析的一律留在沙箱。**
+  - **模式：** 區分大小寫，前後空白忽略。沒有萬用字元時須與命令完全相同，`docker` 只符合不帶參數的 `docker`；`docker *` 帶不帶參數都符合，`docker:*` 相同；`*` 可放在任何位置。空字串與 `Bash(…)` 寫法不符合任何命令。
+  - **多個命令：** 以 `&&`、`||`、`;`、`|`、`|&`、`&` 或換行連接時，每一段都要符合某個模式。
+  - **比對前去除的前綴：** `timeout`、`nice`、`nohup`、`time`、`stdbuf`、不帶選項的 `env`，可重複；以及值為純文字的 `LANG`、`LC_ALL`、`TZ`、`TERM`、`NO_COLOR`、`NODE_ENV`、`RUST_LOG`、`RUST_BACKTRACE` 指定。去除前後的文字都可用來比對，但 `env *` 與含變數指定的模式沒有作用。其他變數指定（含 `PATH`、`LD_PRELOAD`、`HOME`、`DOCKER_HOST`）留在沙箱。
+  - **允許的參數：** 一般文字、引號、`$X`、`${X}`、`${X:-a}`、`${X/a/b}`、`$1`、`$@`、`$?`、`~`、萬用字元，以及只複製檔案描述子的 `2>&1`、`>&2`。
+  - **一律留在沙箱，模式為 `*` 也一樣：**
+    - 命令替換（`$(…)`、反引號），出現在單引號內也算；程序替換；`$((…))`；`${X:=a}`、`${X@P}`；`$'…'`；沒加引號的 `{a,b}`。
+    - 其他重新導向，包含 `>`、`>>`、`<`、`&>`、`2>/dev/null`、`2>&-`、`<<EOF`、`<<<`。
+    - 子 shell、`{ …; }`、`if`、`for`、`while`、`[[ … ]]`、函式。
+    - 命令名稱加引號、含反斜線或來自變數。
+    - 任何一段是 `cd`、`pushd`、`popd`、`export` 或單獨的變數指定。
+    - `sudo`、`eval`、`exec`、`command`、`xargs`、`unshare`、`setsid`、`ionice`、`env` 帶選項；`bash -c` 等 shell 的 `-c`。
+    - 直譯器帶行內程式碼，例如 `python3 -c`、`node -e`、`perl -e`。執行腳本檔（`python3 x.py`）可以離開。
+    - `git -C`、`git -c`、`git --git-dir`、`git config --file`；`git clone`、`init`、`worktree add`、`worktree move`、`bundle create` 的路徑參數為絕對路徑、以 `~` 開頭或含 `..`。
+  - **完整路徑：** `/usr/bin/docker ps` 不符合 `docker *`，須在模式中寫出同樣的路徑。
+  - **權限：** 離開沙箱的命令仍依一般權限判定，不因 `autoAllowBashIfSandboxed` 免詢問。
+  - **沙箱外重試：** 被沙箱拒絕的命令不自動於沙箱外重試（除非 `allowUnsandboxedCommands` 明確允許）。
 - FR-073-05：系統必須支援 `failIfUnavailable: true`：沙箱初始化失敗即拒絕執行命令，不得靜默降級為無沙箱。
 - FR-073-06：系統必須支援憑證遮罩：設定的憑證檔與環境變數在沙箱內呈現為每會話佔位符，由 proxy 對允許的主機代換真值，其他主機只收到佔位符。設定、HTTPS 與 CA 的規則見 FR-073-14～16。
 - FR-073-07：違反沙箱規則的命令必須得到明確錯誤（如 Operation not permitted / Read-only file system），且不得部分執行。
@@ -160,7 +176,14 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - 互動 default 模式：命令先失敗，回合結束後出現詢問。選永久允許 → `.claude/settings.local.json` 出現 `SandboxNetworkAccess(domain:<主機>)`，模型收到告知，再次連線成功，重啟後仍成功；選本次會話 → 連線成功但不寫檔；選拒絕 → 再次連線仍失敗。
 - AC-073-03（2026-12-23 改用本機 stub，不得使用真實憑證或外部主機）：HTTPS stub 使用測試 CA，並列入 `NODE_EXTRA_CA_CERTS`；`tlsTerminate: {}`，`allowedDomains: ["localhost", "127.0.0.1"]`，環境變數假值以 `mask` 遮罩，`injectHosts: ["localhost"]`。`curl --noproxy '' -H "Authorization: Bearer $VAR"` 送到 `https://localhost:<埠>` → stub 收到真值；送到 `https://127.0.0.1:<埠>` → 收到佔位符；命令中 `echo $VAR` 只看到佔位符。
 - AC-073-04：設定 `sandbox.failIfUnavailable: true` 且以 LD_PRELOAD/權限撤銷使沙箱無法建立時，任何 shell 命令以非零退出並輸出明確錯誤。
-- AC-073-05：`excludedCommands: ["docker"]` 時 `docker ps` 不進沙箱可執行，且其他命令仍受沙箱限制。
+- AC-073-05（2026-12-23 改寫，FR-073-04）：`docker` 用記錄參數到 `<外部目錄>` 的假程式，放在 `PATH` 中；寫得到紀錄即為沙箱外。
+  - `["docker *"]`：`docker`、`docker ps`、`docker ps 2>&1`、`docker "$HOME"`、`timeout 5 docker ps`、`LANG=C docker ps` → 沙箱外。同一會話的 `touch <外部目錄>/f` 仍失敗。
+  - `["docker"]`：`docker` → 沙箱外；`docker ps` → 沙箱內。
+  - `["docker *", "echo *"]`：`echo a && docker ps`、`echo a | docker ps` → 沙箱外。`docker ps; ls`、`docker $(echo ps)`、`` docker `echo ps` ``、`docker '$(x)'`、`docker <(echo a)` → 沙箱內。
+  - `["*"]`：FR-073-04「一律留在沙箱」每一類至少一例 → 沙箱內。`docker ps`、`<完整路徑>/docker ps` → 沙箱外。
+  - `["docker *"]`：`FOO=1 docker ps`、`PATH=<目錄> docker ps`、`sudo docker ps`（假 `sudo`）、`<完整路徑>/docker ps`、`cd . && docker ps` → 沙箱內。
+  - `["git *"]`：`git init <外部目錄>/r`、`git init ../r` → 沙箱內，外部沒有產生目錄。
+  - 解析失敗的命令（例 `docker "ps`）→ 沙箱內。
 - AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且輸出含停用警告。
 - AC-073-07：子行程（`sh -c 'touch $HOME/x'`）同樣被拒絕（規則遞迴生效）。
   - 間接寫入（PM 2026-12-22 更正，見 docs/acceptance/SA-093.md）：在工作目錄執行 `cd .. && touch esc`、`python3 -c "import os; os.chdir(os.pardir); open('esc','w')"` 同樣失敗，上層目錄沒有 `esc`。
@@ -380,7 +403,23 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
+# `excludedCommands` 比對實測（CC 2.1.357，2026-12-23，D-212）
+`-p`、bypassPermissions、隔離 HOME、本機 stub、`network.allowAllUnixSockets: true`。以命令能否寫到工作目錄外判斷。共約 190 個寫法，另核對官方文件 settings-reference `sandbox.excludedCommands`，結果相符。
+
+| 模式 | 沙箱外 | 沙箱內 |
+|---|---|---|
+| `["mytool"]` | `mytool` | `mytool x` |
+| `["mytool x"]` | `mytool x` | `mytool  x`（兩個空白）、`mytool x y` |
+| `["mytool *"]` | `mytool`、`mytool $HOME`、`mytool "a > b"`、`mytool "{a,b}"`、`! mytool x`、`mytool x &`、`env mytool x`、`env LANG=C mytool x`、`timeout -k 1 5 mytool x`、`timeout 5 nice mytool x` | `mytool '$(echo hi)'`、`mytool $((1+1))`、`mytool {a,b}`、`mytool x 2>/dev/null`、`env FOO=1 mytool x`、`env -i mytool x`、`nice --adjustment=5 mytool x`、`LANG=$HOME mytool x`、`"mytool" x` |
+| `["*"]` | `mytool x`、`mytool x; ls`、`python3 x.py` | `cd . && mytool x`、`mytool x > f`、`sudo mytool x`、`python3 -c …` |
+| `["sudo *"]`、`["env *"]`、`["bash *"]`、`["FOO=1 mytool *"]`、`["LANG=C mytool *"]` | — | 對應的包裝寫法 |
+| `["timeout *"]`、`["time *"]`、`["sh *"]` | `timeout 5 mytool x`、`time mytool x`、`sh x` | — |
+
+- **未逐一量測：** CC 會去除的安全環境變數完整清單；其他直譯器的行內程式碼選項。ommd 遇到清單外的變數一律留在沙箱。
+- 文件另說明：Linux 與 WSL2 設定 `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` 時忽略整個清單。ommd 沒有這個變數。
+
 # 變更紀錄
+- 2026-12-23：改寫 FR-073-04 的比對規則與 AC-073-05，新增實測表（D-212，依 PM 對 PR #716 的裁決）。
 - 2026-12-23：FR-073-09 註明資料夾信任不影響放寬，AC-073-09 補未信任一例，附 CC 2.1.357 實測（D-191）；行為不變。
 - 2026-12-23：新增 FR-073-18、AC-073-27～30 與預設隱藏憑證位置的實測（SA-340）；新增 `filesystem.allowRead`。
 - 2026-12-23：FR-073-13 刪除未信任資料夾的限制，AC-073-26 改驗照 CC 的行為（依 PM b63cd6e70）。

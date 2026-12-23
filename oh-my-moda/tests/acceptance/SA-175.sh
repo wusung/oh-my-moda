@@ -114,7 +114,8 @@ def fall(tag, okm, *a, **k):
     def f(r):
         if r["model"] != okm: raise Http(529)
         return {"text": "STUB-DONE"}
-    c = go(case(tag, answer=f, **k), *a); c.uniq = list(dict.fromkeys(c.wire)); return c
+    # 529 在 v0.11.0 起預設重試 10 次（D-106）；用 docs/usage.md 記載的 CLAUDE_CODE_MAX_RETRIES 降為 1 次，之前的版本會忽略它
+    c = go(case(tag, answer=f, env={"CLAUDE_CODE_MAX_RETRIES": "1"}, **k), *a); c.uniq = list(dict.fromkeys(c.wire)); return c
 def ac10():
     fb = {"fallbackModel": ["a", "b"]}; rx = "模型政策移除"
     c = fall("k1", None, project=dict(fb, availableModels=["a"])); w = lines(c, rx); add("10", c.rc not in (0, 124) and c.uniq == ["moda", "a"] and len(w) == 1, "全部回 529：依序送出 %s，警告 %d 行「%s」，rc=%s" % (c.uniq, len(w), one(" / ".join(w)), c.rc))

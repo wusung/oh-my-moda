@@ -103,7 +103,9 @@ PROMPT = r"^\s*[>❯]"
 def par(fns, n=4):
     with ThreadPoolExecutor(n) as ex: return [f.result() for f in [ex.submit(f) for f in fns]]
 def finish(): print("  產物：" + ROOT); sys.stdout.flush(); os._exit(1 if FAIL else 0)
-print("  ROOT=%s；%s" % (ROOT, one(subprocess.run(["timeout", "30", BIN, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE).stdout.decode())), flush=True)
+VERSION = one(subprocess.run(["timeout", "30", BIN, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE).stdout.decode())
+NEW = (lambda m: m is not None and (m[1] == "0" and (m[2] == "1" or int(m[2]) >= 11) or int(m[1]) > 0))(re.search(r"(\d+)\.(\d+)\.\d+", VERSION))   # v0.11.0 起；main 的產物版號是 0.1.0
+print("  ROOT=%s；%s" % (ROOT, VERSION), flush=True)
 import fcntl, pty, select, struct, termios
 def drive(c, mode, lines):
     """送出 lines；每行等到回覆（一般文字）或 2.5 秒（斜線指令）。回傳 [(行, 有回覆, 該行之後的畫面)]"""
@@ -128,16 +130,20 @@ def drive(c, mode, lines):
     for i, t in enumerate(lines, 1):
         if mode == "slow" and i > 3: pump(4)
         a = len(raw); send(t); hit = pump(2.5) if t.startswith("/") else pump(6, b"STUB-DONE"); pump(.8)
-        res.append((t, hit, re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", bytes(raw[a:]).decode("utf-8", "replace")).replace("\r", "")))
+        res.append((t, hit, re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[78]", "", bytes(raw[a:]).decode("utf-8", "replace")).replace("\r", "")))
     send("/exit"); e = time.time() + 8
     while p.poll() is None and time.time() < e: pump(.2)
     exited = p.returncode == 0
     if not exited: p.terminate()
     put("%s/%s.screen" % (ROOT, c.tag), re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", bytes(raw).decode("utf-8", "replace")))
     return res, exited
-def users(c):   # ommd 把先前對話併在同一則 user 訊息；每個請求新增的最後一行就是這次輸入，前面的內容須與已送出的一致
+def users(c):   # 每個請求新增的最後一則（行）是這次輸入；前面的歷史須與已送出的內容、順序完全一致
     out = []
     for r in c.reqs:
+        if NEW:     # D-077：歷史分則送出，user／assistant 交替，助理的回覆也要在原位
+            ms = [[m.get("role"), text_of(m.get("content")).strip()] for m in r["req"]["messages"]]; want = [x for u in out for x in (["user", u], ["assistant", "STUB-DONE"])]
+            out.append(ms[-1][1] if ms[:-1] == want and ms[-1][0] == "user" else "歷史不符：%s" % ms); continue
+        # 舊版把先前對話併在同一則 user 訊息
         ls = r["last"].strip().split("\n"); prev = [x for x in ls[:-1] if x != "STUB-DONE"]
         out.append(ls[-1] if prev == out else "歷史不符：%s" % ls)
     return out

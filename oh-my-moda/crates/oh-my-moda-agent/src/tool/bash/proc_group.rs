@@ -6,12 +6,15 @@
 //!   [`GRACE`]（輪詢 `try_wait` 回收 `sh`、`killpg(pgid, 0)` 查群組是否仍在）
 //!   → 仍在則 `killpg(SIGKILL)` → `wait` 回收。
 //! - drop 路徑：[`TreeGuard`] 的 `Drop` 只送 `SIGKILL`，不 sleep、不阻塞 runtime。
+//! - 輸出邊讀邊存，見 [`super::capture`]；總量超過上限視同 I/O 錯誤（SA-314）。
 //! - Windows：`taskkill /T /F /PID <pid>` 終止整棵樹。
 
+use super::capture::{read_all, Limits};
+use super::output::Finished;
 use std::io;
-use std::process::{Output, Stdio};
+use std::process::Stdio;
+use std::sync::atomic::AtomicU64;
 use std::time::Duration;
-use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::{Child, Command};
 
 /// SIGTERM 之後等待行程群組自行結束的寬限時間。
@@ -22,7 +25,12 @@ const POLL: Duration = Duration::from_millis(50);
 
 /// 執行 `cmd`（擷取 stdout／stderr、stdin 為 null），超過 `limit` 即終止整個
 /// 行程樹並回傳逾時錯誤（訊息與先前 `tokio::time::timeout` 相同）。
-pub(crate) async fn output_with_timeout(mut cmd: Command, limit: Duration) -> anyhow::Result<Output> {
+pub(crate) async fn output_with_timeout(cmd: Command, limit: Duration) -> anyhow::Result<Finished> {
+    run_limited(cmd, limit, Limits::default()).await
+}
+
+/// 同上；輸出的門檻由呼叫端提供（測試用）。
+pub(super) async fn run_limited(mut cmd: Command, limit: Duration, limits: Limits) -> anyhow::Result<Finished> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -33,10 +41,11 @@ pub(crate) async fn output_with_timeout(mut cmd: Command, limit: Duration) -> an
     let guard = TreeGuard { pid: child.id() };
     let mut stdout = child.stdout.take();
     let mut stderr = child.stderr.take();
+    let total = AtomicU64::new(0);
     let run = async {
         let (out, err, status) =
-            tokio::try_join!(read_all(&mut stdout), read_all(&mut stderr), child.wait())?;
-        Ok::<_, io::Error>(Output { status, stdout: out, stderr: err })
+            tokio::try_join!(read_all(&mut stdout, &total, &limits), read_all(&mut stderr, &total, &limits), child.wait())?;
+        Ok::<_, io::Error>(Finished { status: status.code(), stdout: out, stderr: err, stored: limits.stored })
     };
     let res = tokio::time::timeout(limit, run).await;
     // 逾時後不再等待讀取管線：脫離群組的程序可能仍持有管線。
@@ -55,14 +64,6 @@ pub(crate) async fn output_with_timeout(mut cmd: Command, limit: Duration) -> an
             Err(elapsed.into())
         }
     }
-}
-
-async fn read_all<R: AsyncRead + Unpin>(r: &mut Option<R>) -> io::Result<Vec<u8>> {
-    let mut buf = Vec::new();
-    if let Some(r) = r {
-        r.read_to_end(&mut buf).await?;
-    }
-    Ok(buf)
 }
 
 /// 持有行程群組 ID（＝`sh` 的 pid）；未解除前被 drop 就終止整個行程樹。

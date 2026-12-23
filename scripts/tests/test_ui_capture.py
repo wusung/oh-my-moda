@@ -90,7 +90,7 @@ class Redact(unittest.TestCase):
 class Launch(unittest.TestCase):
     def test_launch_line_sets_size_and_quotes(self):
         line = U.launch_line(80, 40, "claude --foo 'a b'")
-        self.assertTrue(line.startswith("sh -c "))
+        self.assertTrue(line.startswith("env OMMD_TRUST_WORKSPACE=1 sh -c "))   # D-114：只加在這次啟動
         self.assertIn("stty cols 80 rows 40 && exec claude --foo", line)
 
 

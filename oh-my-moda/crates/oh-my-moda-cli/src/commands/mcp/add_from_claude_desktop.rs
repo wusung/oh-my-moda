@@ -1,5 +1,6 @@
 use super::config::{add_entries, load_scope, scope_location, McpServerConfig, Scope};
 use anyhow::{bail, Context, Result};
+use oh_my_moda_config::mcp_transport::McpTransport;
 use std::collections::BTreeMap;
 use std::env::consts::OS;
 use std::path::{Path, PathBuf};
@@ -87,7 +88,8 @@ fn import(scope: Scope, cwd: &Path, config_path: &Path) -> Result<usize> {
         }
         let command = entry.get("command").and_then(|v| v.as_str()).map(|s| s.to_string());
         let url = entry.get("url").and_then(|v| v.as_str()).map(|s| s.to_string());
-        let transport = if url.is_some() { "http" } else { "stdio" }.to_string();
+        let kind = entry.get("type").and_then(|v| v.as_str()).unwrap_or_default();
+        let transport = McpTransport::resolve(kind, command.is_some()).as_str().to_string();
         let args = entry
             .get("args")
             .and_then(|v| v.as_array())
@@ -97,20 +99,18 @@ fn import(scope: Scope, cwd: &Path, config_path: &Path) -> Result<usize> {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        let env = entry
-            .get("env")
-            .and_then(|v| v.as_object())
-            .map(|obj| {
-                obj.iter()
-                    .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
-                    .collect::<BTreeMap<_, _>>()
-            })
-            .unwrap_or_default();
-        let server = McpServerConfig { transport, command, args, url, env, ..Default::default() };
+        let (env, headers) = (string_map(entry, "env"), string_map(entry, "headers"));
+        let server = McpServerConfig { transport, command, args, url, env, headers, ..Default::default() };
         new.insert(name.clone(), server);
     }
     add_entries(scope, cwd, &new)?;
     Ok(new.len())
+}
+
+/// `entry[key]` 物件中值為字串的項目。
+fn string_map(entry: &serde_json::Value, key: &str) -> BTreeMap<String, String> {
+    let items = entry.get(key).and_then(|v| v.as_object()).into_iter().flatten();
+    items.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect()
 }
 
 #[cfg(test)]

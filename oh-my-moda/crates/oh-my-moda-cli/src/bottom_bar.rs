@@ -10,6 +10,7 @@
 //!
 //! 終端大小未知、太小，或 `TERM` 未設／`dumb` 時不啟用，改用 [`legacy`] 的逐行輸出。
 
+mod divider;
 pub mod edit;
 mod layout;
 mod legacy;
@@ -47,6 +48,7 @@ impl Bar {
         let content = Content {
             progress: String::new(),
             label: String::new(),
+            name: None,
             input: String::new(),
             status: Vec::new(),
             mode: String::new(),
@@ -229,18 +231,17 @@ pub fn prepare() -> bool {
     on
 }
 
-/// 顯示提示框並等待輸入。`label` 是輸入列提示符，`mode` 是模式列。
-pub fn show_prompt(label: String, mode: String) {
+/// 顯示提示框並等待輸入。`label` 是輸入列提示符，`name` 是會話名稱（上分隔線），`mode` 是模式列。
+pub fn show_prompt(label: String, name: Option<&str>, mode: String) {
     let mut b = bar();
+    b.content.label = label;
+    b.content.name = name.map(str::to_string);
+    b.content.mode = mode;
     if !active() {
-        b.content.label = label;
-        b.content.mode = mode;
         b.content.input.clear();
         b.fall_back();
         return;
     }
-    b.content.label = label;
-    b.content.mode = mode;
     b.content.input = edit::Editor::replay(&stdin_gate::peek_pending());
     // 指令輸出可能清過畫面：整個重畫一次。
     if let Some(old) = b.drawn.as_mut() {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-079（defect，無 REQ；依據 /home/ubuntu/Workspace/oh-my-moda/handoff/D-079-swe-20262095.md Acceptance Criteria＋/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md D-079 列）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -148,7 +149,9 @@ m c add -s user -- fresh python3 x; [ "$(jq -c '.mcpServers|keys' "$JC")" = '["c
 # 5 remove -s user：兩檔同名一併移除，舊檔其餘保留
 m c remove -s user cc; [ "$RC" = 0 ] && ! jq -e '.mcpServers.cc' "$JC" >/dev/null && [ "$(jq -c '[.keep,(.mcpServers|keys)]' "$ROOT/c/home/.claude/mcp.json")" = '[1,["oldonly"]]' ] && ok 5 "新舊檔的 cc 都移除，舊檔其餘條目與鍵保留" || ng 5 "rc=$RC 舊檔=$(jq -c . "$ROOT/c/home/.claude/mcp.json")"
 # 6 session 載入：讀新位置、同名以新位置為準、舊檔仍可讀、deprecation 只印一次
-call() { jq -nc --arg s "$1" '{tool:"mcp",input:{operation:"call_tool",server_name:$s,tool_name:"echo",tool_args:{}}}'; }
+# v0.11.0 起（SA-305；main 的產物版號是 0.1.0）工具名稱是 mcp__<server>__<tool>，之前是通用的 mcp 工具
+if timeout 30 "$BIN" --version </dev/null 2>&1 | grep -qE '(^|[^0-9.])(0\.(1|1[1-9]|[2-9][0-9])|[1-9][0-9]*\.[0-9]+)\.[0-9]'; then call() { jq -nc --arg s "$1" '{tool:("mcp__"+$s+"__echo"),input:{}}'; }
+else call() { jq -nc --arg s "$1" '{tool:"mcp",input:{operation:"call_tool",server_name:$s,tool_name:"echo",tool_args:{}}}'; }; fi
 base s "$(jq -nc --argjson a "$(call cc)" --argjson b "$(call oldonly)" '{turns:[$a,$b,{text:"STUB-DONE"}]}')"; old s "$(jq -nc --argjson w "$(srv WRONG)" --argjson o "$(srv oldonly)" '{mcpServers:{cc:$w,oldonly:$o}}')"
 run s --permission-mode bypassPermissions -p hi; R=$(tr1 s); N=$(grep -cE "$DEP" "$ROOT/out/s.err"); echo "  [session] rc=$(rc s) deprecation=$N tool_result=「$R」"
 grep -q 'D079-ECHO-cc' <<<"$R" && ! grep -q WRONG <<<"$R" && ok 6a "-p session 載入 ~/.claude.json 的 cc，同名以新位置為準" || ng 6a "tool_result=$R"

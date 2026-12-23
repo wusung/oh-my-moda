@@ -5,20 +5,20 @@
 //! 或 cwd 位於 linked worktree（一般 repo 的主 working tree 不算）。
 //! 提供：
 //! - 讀取 `.claude/worktrees/.enter_worktree_state.json` 取得當前 worktree 路徑
-//! - 讀取 worktree 根目錄下的 `.worktreeinclude` 安全名單
 //! - 檢查 `permissions.blockWritesOutsideWorkingDirectories` 設定
 //! - 判斷給定路徑是否允許在當前 worktree 內存取
+//!
+//! `.worktreeinclude` 的用途只有建立 worktree 時複製檔案，不影響此處判斷（FR-189-08 (e)，D-171）。
 
+use crate::repo_git;
 use oh_my_moda_config::settings::Settings;
 use serde_json::Value;
 use std::env;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 const STATE_FILE: &str = ".enter_worktree_state.json";
 const WORKTREES_DIR: &str = ".claude/worktrees";
-const WORKTREE_INCLUDE: &str = ".worktreeinclude";
 
 /// 詞法正規化路徑（不碰檔案系統）。
 fn lexical_normalize(path: &Path) -> PathBuf {
@@ -37,12 +37,6 @@ fn lexical_normalize(path: &Path) -> PathBuf {
     out
 }
 
-/// 路徑是否位於 root 之內（含 root 本身）；以元件為界。
-fn path_within(path: &Path, root: &Path) -> bool {
-    let root = lexical_normalize(root);
-    path.starts_with(&root)
-}
-
 /// 狀態檔所在目錄：`<git 庫根目錄>/.claude/worktrees/`。
 ///
 /// 優先以 `git rev-parse --git-common-dir` 定位庫根；在 linked worktree
@@ -50,20 +44,7 @@ fn path_within(path: &Path, root: &Path) -> bool {
 /// 與 ExitWorktreeTool／worktree_access 讀取的位置一致。非 git 目錄則
 /// 退回處理序目前工作目錄（保留舊行為）。
 pub fn state_dir() -> Option<PathBuf> {
-    let output = Command::new("git")
-        .arg("rev-parse")
-        .arg("--git-common-dir")
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let git_dir = String::from_utf8_lossy(&output.stdout);
-    let git_dir = git_dir.trim();
-    if git_dir.is_empty() {
-        return None;
-    }
-    PathBuf::from(git_dir)
+    PathBuf::from(git_rev_parse(Path::new("."), "--git-common-dir")?)
         .parent()
         .map(|root| root.join(".claude").join("worktrees"))
 }
@@ -100,12 +81,7 @@ fn state_worktree_root() -> Option<PathBuf> {
 
 /// 在 `cwd` 執行 `git rev-parse <arg>`，回傳去除空白的輸出（失敗或空輸出 → None）。
 fn git_rev_parse(cwd: &Path, arg: &str) -> Option<String> {
-    let output = Command::new("git")
-        .arg("rev-parse")
-        .arg(arg)
-        .current_dir(cwd)
-        .output()
-        .ok()?;
+    let output = repo_git::command(cwd, &["rev-parse", arg]).ok()?.output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -154,29 +130,6 @@ pub fn write_state(current_worktree: &Path, original_dir: &Path) -> anyhow::Resu
     Ok(())
 }
 
-/// 讀取 worktree 根目錄下的 `.worktreeinclude` 安全名單。
-/// 回傳相對於 worktree 根的允許路徑清單（已正規化，排除註解與空行）。
-pub fn read_worktree_include(worktree_root: &Path) -> Vec<PathBuf> {
-    let include_path = worktree_root.join(WORKTREE_INCLUDE);
-    let content = match fs::read_to_string(&include_path) {
-        Ok(c) => c,
-        Err(_) => return Vec::new(),
-    };
-    let mut out = Vec::new();
-    for line in content.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let p = PathBuf::from(line);
-        let normalized = lexical_normalize(&p);
-        if !normalized.as_os_str().is_empty() {
-            out.push(normalized);
-        }
-    }
-    out
-}
-
 /// 將寫入目標解析為實體路徑：存在則 canonicalize；不存在則 canonicalize
 /// 最深的既存祖先目錄，再接回其餘元件（防 `..`／symlink 繞過，D-034）。
 fn canonicalize_target(path: &Path) -> PathBuf {
@@ -204,13 +157,8 @@ fn canonicalize_target(path: &Path) -> PathBuf {
 /// 以 `git worktree list --porcelain` 列出 `dir` 所屬 repo 的所有 worktree 根
 /// （第一筆為主 working tree），路徑皆已 canonicalize。git 失敗回傳空清單。
 fn list_worktree_roots(dir: &Path) -> Vec<PathBuf> {
-    let Ok(output) = Command::new("git")
-        .args(["worktree", "list", "--porcelain"])
-        .current_dir(dir)
-        .output()
-    else {
-        return Vec::new();
-    };
+    let listed = repo_git::command(dir, &["worktree", "list", "--porcelain"]).ok().and_then(|mut c| c.output().ok());
+    let Some(output) = listed else { return Vec::new() };
     if !output.status.success() {
         return Vec::new();
     }
@@ -251,9 +199,8 @@ fn in_other_linked_worktree(target: &Path, current_root: &Path) -> bool {
 /// 0. 讀取（`is_write` 為 false）不受 worktree 隔離限制，回到一般權限流程（D-032，對標 Claude Code）。
 /// 1. 若當前不在 worktree 內（無 state，且 cwd 不在 linked worktree），一律允許。
 /// 2. 路徑位於 worktree 根內 → 允許。
-/// 3. 路徑符合 `.worktreeinclude` 中任一條目 → 允許。
-/// 4. 路徑（canonicalize 後）落在同一 repo 的其他 linked worktree → 拒絕（D-028）。
-/// 5. 其他寫入（主 working tree、/tmp 等）→ 允許，回到一般權限流程（D-034）。
+/// 3. 路徑（canonicalize 後）落在同一 repo 的其他 linked worktree → 拒絕（D-028）。
+/// 4. 其他寫入（主 working tree、/tmp 等）→ 允許，回到一般權限流程（D-034）。
 ///
 /// `is_write` 表示該呼叫是否為寫入操作（write/edit/fs write/rm 等）。
 pub fn is_path_allowed(
@@ -286,17 +233,7 @@ pub fn is_path_allowed(
         return true;
     }
 
-    // 規則 3：符合 .worktreeinclude 安全名單
-    let includes = read_worktree_include(&worktree_root);
-    for inc in &includes {
-        let inc_path = worktree_root.join(inc);
-        let inc_path = lexical_normalize(&inc_path);
-        if path_within(&abs_path, &inc_path) {
-            return true;
-        }
-    }
-
-    // 規則 4／5：只拒絕寫入其他 linked worktree（D-028／D-034）
+    // 規則 3／4：只拒絕寫入其他 linked worktree（D-028／D-034）
     !in_other_linked_worktree(&target, &current_root)
 }
 

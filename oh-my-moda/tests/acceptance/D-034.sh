@@ -5,6 +5,7 @@
 #        與 Claude Code 一致（bypass／auto 除 deny 規則外允許；default 模式詢問，-p 非互動下拒絕）。
 # 模型端：127.0.0.1 stub（Anthropic Messages API，SSE／非串流皆可），隨機金鑰 K；依首則 user 訊息的 CASE／PATH 標記
 #        先回 write tool_use，收到 tool_result 後回純文字 end_turn；auto 模式分類器請求回 "allow"。不碰真實模型與金鑰。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

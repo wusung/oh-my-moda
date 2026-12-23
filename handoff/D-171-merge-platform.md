@@ -32,3 +32,5 @@ repo 內的 `.worktreeinclude` 原本被當成額外允許寫入的路徑清單�
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 併 main 解衝突：`loop_.rs` 採用 main 的 `check_before_run()`（D-148），本分支的註解改動移到 `loop_/file_gate.rs`。
+
+**已合入：** PR #658 46e55f44af3ad3272fbe94ce44fac4ca0b257d32（pr_merge.py）

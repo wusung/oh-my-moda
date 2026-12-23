@@ -10,6 +10,7 @@ fn ommd() -> Command {
     common::with_mock_env(&mut cmd);
     // D-064: no implicit default model any more; pin one explicitly.
     cmd.env("OMMD_MODEL", "moda");
+    cmd.timeout(std::time::Duration::from_secs(60));
     cmd
 }
 

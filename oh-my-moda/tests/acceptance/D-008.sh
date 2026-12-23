@@ -2,6 +2,7 @@
 # 驗收腳本 D-008（REQ：缺陷，無 REQ；依 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md D-008 列「驗收」＋handoff /home/ubuntu/Workspace/oh-my-moda/handoff/D-008-swe-20261864.md Acceptance Criteria）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 重驗版（rc.13 D-064 起未設模型不送請求）：模型請求只打 127.0.0.1 stub（OMMD_MODEL=qa-d008，/v1/models 回該 id），stub 記錄每個請求的 messages，
 # 用以驗證 --resume 續接後的請求確實帶有前一輪歷史。HOME＝沙盒隔離 HOME（INCIDENT-claude-json-purge）。約 20 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

@@ -1,7 +1,7 @@
 //! 把外掛載入會話。與 [`super::discover`]（安裝、驗證用，任一技能損壞即失敗）不同，
 //! 載入時只略過損壞的技能與不合法的 `skills` 路徑（REQ-291 FR-291-02、D-131）；沒有任何技能可用才算失敗。
 
-use super::{layout, resolve_root, LoadedPluginSet};
+use super::{hooks, layout, resolve_root, LoadedPluginSet};
 use crate::agent::Agent;
 use crate::skills::{self, SkillDefinition};
 use std::path::{Path, PathBuf};
@@ -76,6 +76,9 @@ impl Agent {
         }
         let count = skills.len();
         let name = plugin_name(&root, source);
+        if let Some(warning) = hooks::warning(&root, &name) {
+            eprintln!("Warning: {warning}"); // D-201
+        }
         self.loaded_plugins.push(LoadedPluginSet { skills, name, root, _tempdir: tempdir });
         Ok(count)
     }
