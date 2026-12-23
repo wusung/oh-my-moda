@@ -21,7 +21,7 @@
 - 我開啟別人的 repo 時，不希望它的設定檔把我的金鑰或程式碼送到其他地方。
 
 # 現況（讀碼，2026-12-24，main `b8fb99d19`）
-主對話、子代理與所有子命令都使用 Anthropic Messages 協定。`oh-my-moda-model/src/moda.rs` 另有 `/chat/completions` 用戶端，但正式路徑沒有使用它。
+主對話（互動與 `-p`）與 `Agent` 工具的子代理使用 Anthropic Messages 協定。`oh-my-moda-model/src/moda.rs` 另有 `/chat/completions` 用戶端，`remote_control`、`agent-prompt`、`subagent`、`session`、`plugin` 等命令以 `model_access::moda` 建立它。所以目前同一個 moda 端點依命令使用兩種協定。
 
 **該用戶端能否沿用：只能沿用一部分。**
 
@@ -38,7 +38,7 @@
 | 輸出上限 | 固定送 `max_tokens` | 須修改 |
 | 模型清單 | URL 只認結尾 `/v1`，其他路徑會誤加 `/v1` | 須修改 |
 
-子代理曾無法執行工具（D-037），原因是當時端點回的是 Anthropic 格式，而用戶端以 OpenAI 格式解析。協定與端點一致時不會發生，但仍須以 AC-323-10、AC-323-11 驗證。
+子代理曾無法執行工具（D-037），原因是當時端點回的是 Anthropic 格式，而用戶端以 OpenAI 格式解析。協定與端點一致時不會發生，但仍須以 AC-323-10、AC-323-11 驗證。上列命令仍使用當時的路徑，是否有相同問題未實測，見 OQ-6。
 
 **既有的金鑰風險：** `credentials.rs` 的 `resolve_with` 對任何供應商都會退回 `model.api_key` 與 `OMMD_*` 環境變數，不符 FR-221-08「不跨 provider 套用」。目前只有 moda 所以沒有影響；加入第二個供應商後，會把 moda 金鑰送給它。必須先修正（FR-323-12）。
 
@@ -116,7 +116,7 @@
 - **FR-323-14 不依賴 moda：** 選用自訂供應商時，啟動與對話都不需要 moda 金鑰，也不向 moda 端點送任何請求。
 - **FR-323-15 輔助請求：** 壓縮、標題、auto 模式分類器、critique 等請求使用與主模型相同的供應商。使用者自己另外指定模型時照指定。不得無聲改送 moda。
 - **FR-323-16 跨供應商切換：** `/model` 或 fallback 換到不同供應商時，顯示一行說明，指出對話內容接下來送往哪個供應商。
-- **FR-323-17 單一取得點：** 端點、金鑰與協定由同一個函式依模型名稱一起取得（延伸 REQ-292 FR-292-03），呼叫端不得自行組合。
+- **FR-323-17 單一取得點：** 端點、金鑰與協定由同一個函式依模型名稱一起取得（延伸 REQ-292 FR-292-03），呼叫端不得自行組合。現有直接呼叫 `model_access::anthropic*`、`model_access::moda` 的命令都改經此函式，選用自訂供應商時不得仍送到 moda。
 - **FR-323-18 子程序：** `env` 列出的變數與 `OMMD_API_KEY` 適用相同的子程序環境處理（D-116）。
 
 ## 四、Chat Completions 協定對應
@@ -187,6 +187,7 @@
 | 22 | 16、23 | 在 moda 產生含 thinking 簽章與工具呼叫的歷史後，`/model acme/m1` → 顯示去向說明；請求不含簽章。工具 id 為 `functions.Read:0` 的歷史切回 moda → id 只含合法字元且配對正確 |
 | 23 | 20、25 | 模型沒有列出 `effort`，加 `--effort high` → 請求沒有 `reasoning_effort`，並說明一次 |
 | 24 | 28 | 恢復的會話使用已移除的供應商 → 報錯並提示 `--model`，沒有送出請求 |
+| 25 | 17 | 設定 `model` 為 `acme/m1`，執行 `agent-prompt` 與 `remote_control` 的一輪對話 → 請求送到 acme，moda 收到 0 個請求 |
 
 **實機驗收：** Ollama 可在本機免費驗證對話與工具。OpenAI 與 OpenRouter 需要付費額度，由 PM 決定是否上報使用者；沒有額度時，以 stub 驗收並標明未實測。
 
@@ -198,6 +199,7 @@
 | OQ-3 | 自訂標頭 | OpenCode 支援 `headers`，部分閘道需要。標頭可能含金鑰，會增加洩漏途徑。**建議：** 第 1 期不做，有需求再加。 |
 | OQ-4 | 自動偵測本機模型 | OpenCode 會自動探測 Ollama 等本機服務。**建議：** 不做，使用者明確定義才連線；沒寫 `models` 時已會查詢模型清單。 |
 | OQ-5 | FR-323-09 的嚴格程度 | 專案設定的 `model` 目前可以生效。本條只在使用者定義了供應商、且會跨供應商時才忽略。**建議：** 採用。 |
+| OQ-6 | moda 端點的兩種協定 | `agent-prompt`、`remote_control` 等命令對 moda 仍使用 `/chat/completions`，D-037 的修正沒有涵蓋。這是既有行為，不屬於多供應商功能。**建議：** 另開一項先實測；確認有問題就改用與主對話相同的協定。 |
 
 # 分批建議
 | 批 | 內容 | 前置 |
