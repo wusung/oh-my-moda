@@ -76,3 +76,9 @@ QA 實測：PASS（待 PM 判定）
 - 出版載具 D-062 隨本項同步 Done。
 
 ACCEPTANCE PASS
+
+## PM 判定（2026-12-23，v0.9.0-rc.9，b192613bb）
+
+- 依據：rc.9 回歸報告 `oh-my-moda/docs/bootstrap/regress-b192613bb.md`（執行檔 sha256 開頭 0e633a9f2dca，與部署檔相同），本項 7 PASS、0 FAIL、0 SKIP。
+
+ACCEPTANCE PASS

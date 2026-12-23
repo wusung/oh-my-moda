@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-084（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-064-auth-command.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 # 隔離 HOME（INCIDENT-claude-json-purge 2026-12-20：會寫入使用者設定的指令一律在沙盒假 HOME 下跑）
 export HOME="$SB/acc-auth-home"; mkdir -p "$HOME" || exit 2
 # 清掉會影響認證判斷的環境變數（OMMD_*／MODA_*／ANTHROPIC_*）
 for v in $(env | cut -d= -f1 | grep -E '^(OMMD_|MODA_|ANTHROPIC_)'); do unset "$v"; done
+# 憑證檔位置依版本：v0.8.x 以前寫 ~/.moda/auth.json，v0.9.0 起寫 ~/.ommd/.credentials.json（REGRESS-f6c832a19 triage，2026-12-23）。
+# 以版號選擇，不看哪個檔存在：否則新版寫回舊位置也會 PASS。
+VER=$(timeout 20 "$BIN" --version </dev/null 2>&1 | head -1)
+case "$VER" in "oh-my-moda-cli 0."[1-8].*) AF="$HOME/.moda/auth.json" ;; *) AF="$HOME/.ommd/.credentials.json" ;; esac
+echo "INFO 0 版本「$VER」，預期憑證檔 ${AF/#$HOME/\~}"
 # 從乾淨狀態開始：移除可能殘留的舊憑證檔，避免干擾步驟 1 的未登入判斷與步驟 4 的 0600 檔判斷。
-rm -f ~/.ommd/.credentials.json
+rm -f "$AF"
 
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -23,10 +29,10 @@ fi
 
 # 2 AC-064-02：login→status→logout 鏈。非終端下 login 從 stdin 讀 API 金鑰並持久化；
 # status 顯示 loggedIn:true 與帳號；logout 後再次 status 顯示未登入（冪等）。
-rm -f ~/.ommd/.credentials.json
+rm -f "$AF"
 # 每次執行產生隨機假金鑰（不讀真實金鑰檔）
 KEY="sk-fake-sa084-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-AF=~/.ommd/.credentials.json; perm_login="n/a"; ncred_login=0; leak=""
+perm_login="n/a"; ncred_login=0; leak=""
 out=$(printf '%s\n' "$KEY" | timeout 20 "$BIN" auth login --provider moda --email user@example.com 2>&1); code=$?
 echo "$out" | head -20
 if [ "$code" -ne 0 ]; then
@@ -68,9 +74,9 @@ fi
 
 # 4 AC-064-04：login 寫入的憑證檔權限為 0600（於步驟 2 login 後立即取證）；日誌不得完整出現金鑰。
 if [ "$perm_login" = "600" ] && [ "$ncred_login" -ge 1 ] && [ -z "$leak" ]; then
-  ok 4 "login 後 ~/.ommd/.credentials.json 存在、權限 0600、含 $ncred_login 筆憑證；login/status/logout 輸出不含完整金鑰"
+  ok 4 "login 後 ${AF/#$HOME/\~} 存在、權限 0600、含 $ncred_login 筆憑證；login/status/logout 輸出不含完整金鑰"
 else
-  ng 4 "login 後憑證檔不符（權限 $perm_login、憑證筆數 $ncred_login）${leak:+；$leak}"
+  ng 4 "login 後憑證檔 ${AF/#$HOME/\~} 不符（權限 $perm_login、憑證筆數 $ncred_login）${leak:+；$leak}"
 fi
 
 # 5 AC-064-05：auth login 逾時/使用者取消時，輸出明確錯誤且不殘留半完成憑證檔。

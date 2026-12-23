@@ -23,3 +23,5 @@
 - `cargo test --workspace --no-fail-fast`：2094 passed、2 failed，失敗都在 `d018_input_echo`。單獨重跑 3 次有 1 次失敗，屬偶發；任務單列為不處理，本 PR 也沒有改到它執行的程式碼。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #633 8ff2ba27d24ed8ff88cb6ebc54ef6a9020c0733b（pr_merge.py）

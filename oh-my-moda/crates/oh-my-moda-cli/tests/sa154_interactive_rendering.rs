@@ -137,6 +137,7 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
         ),
         ("OMMD_AUTH_TOKEN".into(), "test-fake-token".into()),
         ("OMMD_MODEL".into(), "moda".into()),
+        ("OMMD_TRUST_WORKSPACE".into(), "1".into()),
     ];
     if let Ok(path) = std::env::var("PATH") {
         envs.push(("PATH".into(), path));

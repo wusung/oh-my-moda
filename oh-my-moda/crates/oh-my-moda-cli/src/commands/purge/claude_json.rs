@@ -5,6 +5,7 @@
 //! removed, and a file we cannot fully understand is an error, never "empty".
 
 use serde_json::{Map, Value};
+use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -64,6 +65,11 @@ impl ClaudeJson {
 /// Returns the backup file, or `None` if there was nothing to remove.
 pub(super) fn remove_project(path: &Path, abs: &Path) -> Result<Option<PathBuf>, String> {
     update(path, |key| is_project(key, abs))
+}
+
+/// Remove exactly the entries stored under `keys`. Returns the backup file, if one was needed.
+pub(super) fn remove_keys(path: &Path, keys: &BTreeSet<&str>) -> Result<Option<PathBuf>, String> {
+    update(path, |key| keys.contains(key))
 }
 
 /// Remove every project entry. Returns the backup file, if one was needed.

@@ -22,9 +22,7 @@ pub(crate) async fn run(session_cmd: SessionCommands, args: Args, _mcp_config: M
     // Set permission mode to DontAsk to avoid prompts for session
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
-    let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
-    let api_key = settings.model_api_key();
-    let model = Arc::new(ModaModel::new(endpoint, api_key).with_default_model(settings.resolved_model()));
+    let model = Arc::new(model_access::moda(&settings));
     let mut agent = Agent::new(model, settings.clone());
     // Register tools based on effective tools configuration
     let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
@@ -38,8 +36,6 @@ pub(crate) async fn run(session_cmd: SessionCommands, args: Args, _mcp_config: M
             agent.register_tool(WriteTool::new());
         } else if tool_name == "edit" {
             agent.register_tool(EditTool::new());
-        } else if tool_name == "fs" {
-            agent.register_tool(FsTool::new());
         } else if tool_name == "glob" {
             agent.register_tool(GlobTool::new());
         } else if tool_name == "grep" {

@@ -2,6 +2,7 @@
 # 驗收腳本 D-056（依據：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md D-056 列＋handoff/RC9-accept-qa.md 項目 3）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 互動模式以 PTY（script -qec "timeout 60 …"）驅動；模型請求只打 127.0.0.1 stub＋隨機假金鑰，stub 記錄請求 body 的 model 欄位。
 # 隔離 HOME（INCIDENT-claude-json-purge）：每個情境各自一個假 HOME。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -9,6 +10,7 @@ skip() { echo "SKIP $1 $2"; }
 
 ROOT="$SB/acc-d056"; rm -rf "$ROOT"; mkdir -p "$ROOT" || exit 2
 unset $(env | grep -oE '^(OMMD|MODA|ANTHROPIC)_[A-Z0-9_]*') 2>/dev/null
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 TK="d056-test-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n')"   # stub 專用假金鑰
 
 cat > "$ROOT/stub.py" <<'PY'

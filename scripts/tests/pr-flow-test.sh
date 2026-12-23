@@ -7,7 +7,7 @@
 #       CI（PENDING、ERROR、NEWFAIL＋快取＋通知一次、job skipped／不存在、run commit≠head）；head 在 CI 判定或合併當下變動；fork／batch-*／非 pr/／base≠main／
 #       CLOSED／不存在；mergeable；含空白路徑的重疊；本機 main 與 PR 衝突（合併前擋下）；合併（先推本機 main、merge commit、ff、刪遠端分支、保留他人暫存檔、清通知）；
 #       冪等；SYNC-FAIL（squash、index.lock、主 tree 擋住、寫標記失敗、衝突）；分岔自動同步 commit（S11b、S27）；合併前 index.lock → WAIT（S06）；pr-open 先推 main（S26）；同步期間 main 再前進 → 重算（S28）；--scan（FAIL 通知、暫時性錯誤連續 3 輪才通知、SYNC 列表）；
-#       第 23 段 task PR（task_pr.py 開立 → review PASS → gh pr merge → 本機 main 同步與收尾單；衝突推 swe tab／lead；敏感路徑 user-merge；大量刪除無理由 merge-guard FAIL）；
+#       第 23 段 task PR（task_pr.py 開立 → review PASS → gh pr merge → 本機 main 同步與收尾單；衝突推 swe tab／lead；敏感路徑 user-merge；暫緩合併（PR 紀錄「**暫緩合併：**」）；大量刪除無理由 merge-guard FAIL）；
 #       推進器規則 10d 接線（節流、只推已核准、SYNC-FAIL 3 次上報）；e2e S11（合併後寫標記前被 kill → --scan 仍列 SYNC、MERGED 兜底）；SAFE：真 repo 與真 HOME 的相關狀態前後相同。
 # 用法：bash scripts/tests/pr-flow-test.sh     相依：bash、git（≥2.38）、jq、coreutils、flock、GNU grep -P
 # 最後一行：E2E PASS <n> | E2E FAIL <失敗數>/<總數>；exit 0／1；前置中止 exit 2
@@ -747,6 +747,16 @@ mktask SA-953-swe-23 oh-my-moda/crates/x/src/k3.rs 'pub fn k3() {}'; mktask SA-9
 tpr SA-953 "$W/SA-953-swe-23" --title "k3" --body-file - < "$W/k1-body.md"; NK3=$(tprn); HK3=$(g rev-parse SA-953-swe-23); verdict "$NK3" "$HK3" PASS; ci_ok "$HK3"
 pm --check SA-953-swe-23; ok "K3 動 .github/：--check → PR WAIT … user-merge（敏感路徑：.github/workflows/k3.yml）" last "^PR WAIT #$NK3 \S+ $HK3 user-merge（敏感路徑：.github/workflows/k3.yml）$"
 pm SA-953-swe-23; ok "K3 一般模式同樣 WAIT user-merge、不呼叫 gh pr merge、留言一次" bash -c '[[ $(tail -1 <<<"$1") == *" user-merge（敏感路徑：.github/workflows/k3.yml）" ]] && [ "$2" = 0 ] && [ "$3" = 1 ]' _ "$OUT" "$(merges "$NK3")" "$(ncom "$NK3")"
+# K5：PR 紀錄有「**暫緩合併：**」（2026-12-23 PR-HOLD）→ review／CI 照常，通過也 WAIT 暫緩合併、不合併；移除該行後照常合併
+mktask SA-955-swe-25 oh-my-moda/crates/x/src/k5.rs 'pub fn k5() {}'
+tpr SA-955 "$W/SA-955-swe-25" --title "k5" --body-file - < "$W/k1-body.md"; NK5=$(tprn); HK5=$(g rev-parse SA-955-swe-25); REC5=$R/handoff/SA-955-merge-platform.md
+printf '\n**暫緩合併：** 等 v0.10.0 backport 備妥（PM 裁決）\n' >> "$REC5"
+pm --check SA-955-swe-25; ok "K5 暫緩合併＋無判定 → 純 PR WAIT（照常排 review）" last "^PR WAIT #$NK5 \S+ $HK5$"
+verdict "$NK5" "$HK5" PASS; ci_ok "$HK5"
+pm --check SA-955-swe-25; ok "K5 暫緩合併＋PASS＋CI → --check PR WAIT … 暫緩合併（理由），不回 APPROVED" last "^PR WAIT #$NK5 \S+ $HK5 暫緩合併（等 v0.10.0 backport 備妥（PM 裁決）；"
+pm SA-955-swe-25; ok "K5 一般模式同樣 WAIT 暫緩合併、不呼叫 gh pr merge" bash -c '[[ $(tail -1 <<<"$1") == *" 暫緩合併（"* ]] && [ "$2" = 0 ]' _ "$OUT" "$(merges "$NK5")"
+grep -v '^\*\*暫緩合併：\*\*' "$REC5" > "$REC5.tmp" && mv "$REC5.tmp" "$REC5"
+pm SA-955-swe-25; ok "K5 移除「**暫緩合併：**」行 → 下一輪照常合併（PR MERGED）" bash -c '[[ $(tail -1 <<<"$1") == "PR MERGED #'"$NK5"' "* ]] && [ "$2" = 1 ]' _ "$OUT" "$(merges "$NK5")"
 # K4：crates 淨刪除 >150 行、PR 說明沒有「**大量刪除：**」→ merge-guard FAIL；補理由後通過
 seq -f '// %g' 1 200 > "$R/oh-my-moda/crates/x/src/big.rs"; g add -A; g commit -qm "base: big.rs"; g push -q origin main
 mktask SA-954-swe-24 oh-my-moda/crates/x/src/big.rs -
@@ -786,6 +796,16 @@ printf '{"status":"fail","sha":"%s","run":"900","jobs":["scripts-e2e"],"tests":[
 land --check "$NM"; ok "main 失敗的是別的 job → 照舊 PR FAIL" last "^PR FAIL #$NM CI FAIL 99 job=lint$"
 rm -rf "$R/docs/coordination/.pr-land-cache"; printf '{"status":"pass","sha":"%s","run":"901"}' "$(printf 'b%.0s' {1..40})" > "$MS"
 land "$NM"; ok "main 修好 → PR FAIL，通知 coordinator 附「併最新 main 重推」提示" bash -c '[[ $(tail -1 <<<"$1") == "PR FAIL #$3 CI FAIL 99 job=lint" ]] && grep -q "main 已修好" "$2"' _ "$OUT" "$L/herdr.log" "$NM"
+
+echo "== 25 CI ERROR 無基準（2026-12-23 PR #616／#602）：merge-base 太舊 → PR FAIL（快取、通知一次），不是 PR ERROR 暫時性錯誤"
+mkpr pr/no-base scripts/nb.sh n1; open_ pr/no-base "nb" "$BODY"; NB=$(grep -oP '^PR OPEN #\K[0-9]+' <<<"$OUT"); HB=$(g rev-parse pr/no-base); approve "$NB" "ok" >/dev/null
+cires "$HB" 3 "CI ERROR 無基準：main 往回 10 頁的 push run 中沒有 abc 祖先且有 build／test 結果的 run（merge-base 太舊，不是暫時性錯誤）：請在 PR 分支合入最新 main 後重推"
+rm -rf "$R/docs/coordination/.pr-land-cache"; : > "$L/herdr.log"; land --scan
+ok "--scan：無基準 → PR FAIL（不是 PR ERROR）" bash -c 'grep -q "^PR FAIL #$2 CI ERROR 無基準：" <<<"$1" && ! grep -q "^PR ERROR #$2 " <<<"$1"' _ "$OUT" "$NB"
+ok "通知 coordinator 一次、附合入最新 main 的指示" bash -c '[ "$(grep -c "PR #$2（head" "$1")" = 1 ] && grep -q "請在 PR 分支合入最新 main" "$1"' _ "$L/herdr.log" "$NB"
+n0=$(cicalls "$NB"); land --scan
+ok "下一輪：走快取（不再呼叫 ci-result）、不重複通知" bash -c '[ "$1" = "$2" ] && [ "$(grep -c "PR #$4（head" "$3")" = 1 ]' _ "$n0" "$(cicalls "$NB")" "$L/herdr.log" "$NB"
+ok "沒有寫暫時性錯誤計數" [ ! -e "$R/docs/coordination/.pr-land-err-$NB" ]
 
 echo "== 20 SAFE：真 repo 與真 HOME 的相關狀態沒有被動到"
 ok "真 repo 的 pr/ 分支、登記目錄、同步標記、快取、通知紀錄前後相同" [ "$(safe_snap)" = "$SAFE0" ]

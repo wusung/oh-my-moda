@@ -31,7 +31,8 @@ fn run_interactive(port: u16) -> String {
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env("OMMD_DEBUG", "1")
         .env("OMMD_MODEL", "moda") // D-064: no implicit default model
-        .env("NO_COLOR", "1");
+        .env("NO_COLOR", "1")
+        .env("OMMD_TRUST_WORKSPACE", "1");
     if let Ok(p) = std::env::var("PATH") {
         cmd.env("PATH", p);
     }

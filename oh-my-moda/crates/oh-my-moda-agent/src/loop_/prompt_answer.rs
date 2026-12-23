@@ -7,9 +7,13 @@
 //!   - 互動模式：終端 y/n 詢問（非 TTY 時 fail-fast 拒絕，FR-153-02）。
 //! - 舊值 `auto`：自動核准。
 
+use super::merge_args::merge_global_args;
 use super::AgenticLoop;
+use crate::approval_prompt::{self, FileChange, Request, Screen};
 use oh_my_moda_config::permission_prompts::NONE_DENIED_MESSAGE;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
+use oh_my_moda_hooks::hook::tool_input::{from_claude_input, to_claude_input};
+use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
 use std::io::{IsTerminal, Write};
 
@@ -72,14 +76,16 @@ pub(super) fn parse_prompt_tool_result(tool: &str, result: &Value) -> PromptAnsw
 }
 
 impl AgenticLoop {
-    /// 回答一次權限提示（REQ-043）。
+    /// 回答一次權限提示（REQ-043）。`arguments` 是執行時會併入的全域參數。
     pub(super) async fn answer_prompt(
         &self,
-        tool_name: &str,
-        tool_args: &Value,
-        tool_use_id: &str,
-        description: &str,
+        call: &ToolCall,
+        arguments: Option<&Value>,
+        reason: &str,
     ) -> Result<PromptAnswer, anyhow::Error> {
+        let tool_name = &call.name;
+        // 拒絕訊息與 stderr 只用這段簡短摘要，不含參數值（FR-307-12）。
+        let description = format!("{}: {reason}", crate::classifier::tool_description(tool_name, &call.args));
         let perms = &self.settings.permissions;
         match perms.prompts {
             // FR-200-05: prompts=auto must not print a per-call approval line.
@@ -89,8 +95,8 @@ impl AgenticLoop {
         }
         if perms.headless {
             return Ok(match perms.prompt_tool.as_deref() {
-                Some(pt) => self.ask_prompt_tool(pt, tool_name, tool_args, tool_use_id).await,
-                None => PromptAnswer::Deny(host_unanswered_message(description)),
+                Some(pt) => self.ask_prompt_tool(pt, tool_name, &call.args, &call.id).await,
+                None => PromptAnswer::Deny(host_unanswered_message(&description)),
             });
         }
         let denied = || PromptAnswer::Deny(format!("Permission denied (deny) for tool {tool_name}: {description}"));
@@ -101,31 +107,77 @@ impl AgenticLoop {
             );
             return Ok(denied());
         }
-        Ok(if terminal_prompt(description).await? { PromptAnswer::Allow(None) } else { denied() })
+        let allowed = self.ask_in_terminal("Permission required for: ", call, arguments, reason).await?;
+        Ok(if allowed { PromptAnswer::Allow(None) } else { denied() })
+    }
+
+    /// REQ-180 FR-180-05(a)：分類器失敗時的強制詢問。不看 `permissions.prompts`（不會因 `auto` 自動
+    /// 核准，也不會因 `deny` 自動拒絕）；stdin 不是終端時拒絕。
+    pub(super) async fn ask_after_classifier_failure(
+        &self,
+        call: &ToolCall,
+        arguments: Option<&Value>,
+        reason: &str,
+        description: &str,
+    ) -> Result<bool, anyhow::Error> {
+        if !std::io::stdin().is_terminal() {
+            eprintln!("classifier failed and stdin is not an interactive terminal; denying the tool call: {description}");
+            return Ok(false);
+        }
+        let label = "Classifier could not determine safety. Permission required for: ";
+        self.ask_in_terminal(label, call, arguments, reason).await
+    }
+
+    /// 顯示實際會執行的內容並詢問（REQ-307）。
+    pub(super) async fn ask_in_terminal(
+        &self,
+        label: &str,
+        call: &ToolCall,
+        arguments: Option<&Value>,
+        reason: &str,
+    ) -> Result<bool, anyhow::Error> {
+        let merged = merge_global_args(&call.args, arguments);
+        // 路徑換成工具會開啟的絕對路徑：write、edit 一律換，其他工具只在寫法不同（`~/`、`..`）時換。
+        let args = match self.file_target(&call.name, &merged) {
+            Some(target) if matches!(call.name.as_str(), "write" | "edit") => target.opened_args(&merged),
+            Some(target) => target.gate_args(&merged),
+            None => merged,
+        };
+        // 只讀檔一次；答案無效而重新詢問時，顯示的仍是同一份內容。
+        let change = FileChange::read(&call.name, &args);
+        let about = self.tools.get(&call.name).map(|t| t.description()).unwrap_or_default();
+        let request = Request { tool: &call.name, args: &args, about: &about, reason, change: change.as_ref() };
+        terminal_prompt(|| approval_prompt::question(label, &request, Screen::current())).await
     }
 
     /// 呼叫 `--permission-prompt-tool`（經本 session 的 MCP 連線，沿用 `--mcp-config` allow-list）。
-    async fn ask_prompt_tool(&self, prompt_tool: &str, tool_name: &str, tool_args: &Value, tool_use_id: &str) -> PromptAnswer {
+    pub(super) async fn ask_prompt_tool(&self, prompt_tool: &str, tool_name: &str, tool_args: &Value, tool_use_id: &str) -> PromptAnswer {
         let fail = |why: String| PromptAnswer::Deny(format!("Permission denied: permission prompt tool {prompt_tool} failed: {why}"));
         let Some(mcp) = &self.mcp else {
             return fail("MCP is not available in this session".to_string());
         };
+        // D-183：與 PreToolUse hook 共用同一份欄位轉換。
+        let cwd = std::env::current_dir().unwrap_or_default();
         let args = json!({
             "tool_name": oh_my_moda_hooks::claude_tool_name(tool_name),
-            "input": tool_args,
+            "input": to_claude_input(tool_name, tool_args, &cwd),
             "tool_use_id": tool_use_id,
         });
         match mcp.call_by_full_name(prompt_tool, args).await {
-            Ok(result) => parse_prompt_tool_result(prompt_tool, &result),
+            Ok(result) => match parse_prompt_tool_result(prompt_tool, &result) {
+                PromptAnswer::Allow(Some(updated)) => from_claude_input(tool_name, tool_args, updated, &cwd)
+                    .map_or_else(fail, |args| PromptAnswer::Allow(Some(args))),
+                answer => answer,
+            },
             Err(e) => fail(format!("{e:#}")),
         }
     }
 }
 
 /// 終端 y/n 詢問；EOF 或讀取錯誤視為拒絕。
-async fn terminal_prompt(description: &str) -> Result<bool, anyhow::Error> {
+async fn terminal_prompt(question: impl Fn() -> String) -> Result<bool, anyhow::Error> {
     loop {
-        let question = format!("\nPermission required for: {description}\nAllow this action? [y/n]: ");
+        let question = question();
         let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
             let mut input = String::new();
             let n = oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input)?;

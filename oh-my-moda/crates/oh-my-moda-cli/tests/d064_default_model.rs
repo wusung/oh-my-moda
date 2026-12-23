@@ -116,6 +116,7 @@ fn base_env(home: &TempDir, port: u16) -> Vec<(String, String)> {
         ("OMMD_BASE_URL".to_string(), format!("http://127.0.0.1:{port}")),
         ("OMMD_AUTH_TOKEN".to_string(), random_key()),
         ("NO_COLOR".to_string(), "1".to_string()),
+        ("OMMD_TRUST_WORKSPACE".to_string(), "1".to_string()),
     ];
     if let Ok(path) = std::env::var("PATH") {
         envs.push(("PATH".to_string(), path));

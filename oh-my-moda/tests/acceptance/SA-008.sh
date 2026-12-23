@@ -3,6 +3,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 須經 moda_env.py 執行（注入模型端點金鑰）：python3 -I .../moda_env.py bash <本檔> <沙盒> ommd
 # SA-008 Memory / AGENTS.md 分層注入。在沙盒內自行產生隔離 fixture（HOME + AGENTS.md 分層），不改 ~/.claude/，不依賴沙盒外檔案。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 # HOME 隔離：每次重建沙盒內 HOME，任何 ommd 呼叫都不得讀寫真實 ~/.ommd、~/.claude（外層 moda_env 已注入 OMMD_AUTH_TOKEN）
 export HOME="$SB/.home"; rm -rf "$HOME"; mkdir -p "$HOME"

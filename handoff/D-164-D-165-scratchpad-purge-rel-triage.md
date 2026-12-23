@@ -243,7 +243,7 @@ qa 在三線各自實測，每項都要有失敗對照（現行 rc 應為 FAIL�
 |---|---|---|---|---|
 | v0.8.0-rc.20 | `f6c832a19` | `336dcfc8413159e9a8c7c106064a6a7b90cddf2de0f7e318b993b80fa554c909` | 51167469747，全部 success | D-164 41 PASS、D-165 36 PASS；PM 判定 PASS |
 | v0.9.0-rc.9 | `b192613bb` | `0e633a9f2dca729a4c2e3ce5d1ed2fe4be4726409fc07fb1c2ab4e3237018ca9` | 51169672095，只有 `scripts-e2e` failure，其餘 success | D-164 41 PASS、D-165 36 PASS；PM 判定 PASS |
-| v0.10.0-rc.4（05:43 部署） | `4620c13a1` | `a11e12128f74f1b989050da210e378257d7b1c1de64c37500e10ccf575f1168b` | 51176034739，7 個 job success；`scripts-e2e` 05:46 時仍在執行 | 待驗收 |
+| v0.10.0-rc.4（05:43 部署） | `4620c13a1` | `a11e12128f74f1b989050da210e378257d7b1c1de64c37500e10ccf575f1168b` | 51176034739，全部 success | 待驗收 |
 
 - 兩版都核對過：相對前一個 rc 只多 D-164、D-165，檔案內容與封存的 backport 一致。
 - **v0.9.0-rc.9 的 `scripts-e2e`：** 失敗的是 `test_swe_facts_multi_wt` 的 `test_bash_swe_wt`，rc.8（run 51131890509）同一項也失敗。該線的測試少複製 `task_ids.py`，main 已於 `9059969fb` 修正。只影響流程腳本的測試，不為此再出 rc。

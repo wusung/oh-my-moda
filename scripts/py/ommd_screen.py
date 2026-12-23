@@ -1,0 +1,153 @@
+#!/usr/bin/env -S python3 -I
+"""ommd 畫面判讀：固定底部區（v0.10.0-rc.3 起，SA-210／REQ-207 FR-207-11、14、15；REQ-308；REQ-315 FR-315-10）。
+
+用法（stdin＝`herdr pane read <pane> --source recent --lines 40` 的原始輸出，不要先刪空白列）：
+  ommd_screen.py status    印 idle｜working｜blocked｜legacy（legacy＝不是固定底部區，呼叫端走舊版判斷）
+  ommd_screen.py fixedbar  固定底部區 exit 0，否則 exit 1（不印）
+
+固定底部區由上到下（oh-my-moda-cli/src/bottom_bar/layout.rs compose）：
+  [排隊區（D-198）]、進度列、上分隔線、輸入列（可多列）、下分隔線、狀態列（可多列）、模式列。
+  layout.rs `fit()` 把進度列、狀態列、模式列截到「欄寬－1」，超出時以 `…` 結尾；分隔線＝整個欄寬（最窄 20 欄）。
+判斷（呼叫端 lib-roles.sh ommd_status、ommd-agent-report.sh）：
+  0. 先去除顏色碼（CSI／OSC）。
+  1. 最後一個非空白列是模式列 → 固定底部區；否則 legacy。模式列（新舊格式並存，各版本執行檔同時在用）：
+     舊（render.rs fixed_bottom_status，D-216 之前）：`⏵⏵ (shift+tab to cycle) esc to interrupt <N> agents`，
+       有模式時 `<標籤> · (shift+tab to cycle) esc to interrupt <N> agents`（標籤 `⏵⏵ … on`／`⏸ plan mode on`）；
+     新（D-216，REQ-315 FR-315-10）：開頭兩格縮排，`⏵⏵ <模式> on (shift+tab to cycle)`（plan／manual 用 `⏸`），
+       工作中加 ` · esc to interrupt`，agent 大於 0 加 ` · N agents`（1 個為 `1 agent`）；
+     兩者其後都可接 goal 狀態（兩格空白後接，可被截斷）。
+     窄畫面（SA-210-ommd-screen-narrow）：模式列以 `…` 結尾時，去掉 `…`、數字視為 N，剩下的文字是任一完整模式列
+     （MODE_LINES）的開頭、且至少 MIN_TRUNC 欄（底部區最窄 20 欄時剩 18 欄）也算模式列；截斷位置隨欄寬與模式改變，
+     不只認某一種截法。截斷的新格式模式列含 `(shift+tab to cycle) · e`（其後只可能是 `esc to interrupt`）時
+     視為含 `esc to interrupt`。
+  2. 由下往上找下分隔線（整列 `─`，至少 20 欄），再往上找上分隔線：整列 `─`，或 D-195（FR-207-15）的
+     `─…─ <名稱> ─`（名稱過長時左側沒有 `─`：` <截斷的名稱>… ─`）；兩者都須與下分隔線顯示寬度相同（中文字 2 欄），
+     避免把多列輸入的內容誤認為分隔線。輸入列可多列，不用固定列數；找不到 → working（截斷的模式列也一樣）。
+  3. 上分隔線上一列＝進度列。進度列正上方若是排隊區（D-198，REQ-308：最後一列 `  ⎿  Queued`，可接 ` · …`；
+     其上為 `> `／`❯ ` 開頭的排隊訊息、兩格縮排的續列、`  … +N more queued`、佇列已滿提示）先整段略過；
+     再往上最後一個非空白列以 `Allow this action? [y/n]:` 結尾 → blocked
+     （權限詢問印在對話區，進度列仍停在 `✻ Thinking…`；已回答 `[y/n]: y` 不算）。詢問列 25 欄，
+     approval_prompt.rs 不替它折行；欄寬（＝上分隔線寬度）小於 25 時終端折成兩列（20 欄：`Allow this action? [`＋
+     `y/n]:`），上一列滿欄時接回再比對。
+  4. 進度列有字，或新格式模式列含 `esc to interrupt` → working；否則 idle。
+輸入列的內容（草稿、D-198 灰色提示 `Press up to edit queued messages`、D-195 起只有 `❯ `）不影響判斷。
+herdr 的 pane.output_matched／wait-output 逐列比對（herdr 0.9.0 實測跨列 regex 不符合），所以工作中
+改由 ommd-agent-report.sh 每 5 秒重讀畫面，不訂閱（固定底部區工作中也一直顯示輸入列 `❯`）。
+"""
+import functools
+import re
+import sys
+import unicodedata
+
+ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
+_PRE = r"^ {0,2}(?:⏵⏵|⏸)(?: [^()]*)? \(shift\+tab to cycle\)"
+OLD_MODE_RE = re.compile(_PRE + r" esc to interrupt \d+ agents(?:\s|$)")
+NEW_MODE_RE = re.compile(_PRE + r"(?P<esc> · esc to interrupt)?(?: · \d+ agents?)?(?:\s\s.*)?$")
+ASK_RE = re.compile(r"Allow this action\? \[y/n\]:$")
+ASK_W = len("Allow this action? [y/n]:")   # 25 欄；欄寬更窄時終端把詢問列折成兩列
+ESC_CUT = "(shift+tab to cycle) · e"      # 新格式 `cycle) · ` 之後是 `e` 只可能是 `esc to interrupt`
+QUEUED_RE = re.compile(r"^\s*⎿\s+Queued(?:\s.*|…)?$")
+QUEUE_ROW_RE = re.compile(r"^(?:$|(?:>|❯) |  |Message queue is full)")
+NAMED_DIV_RE = re.compile(r"^(?:─+ | )\S.* ─$")
+DIVIDER_MIN = 20   # layout.rs MIN_COLS：底部區最窄 20 欄
+MIN_TRUNC = 15     # 截斷模式列去掉 `…` 與前後空白後至少幾欄（20 欄時為 16～18）；擋 `⏵⏵ …` 這類短列
+
+_LABELS_OLD = ("⏵⏵ bypass permissions on", "⏵⏵ accept edits on", "⏵⏵ auto mode on", "⏵⏵ don't ask on",
+               "⏸ plan mode on")
+_LABELS_NEW = _LABELS_OLD + ("⏸ manual mode on",)
+# 完整模式列（數字以 N 表示；render.rs mode_indicator 的六種模式 × 新舊格式），截斷的模式列須是其中之一的開頭
+MODE_LINES = (
+    ["⏵⏵ (shift+tab to cycle) esc to interrupt N agents"]
+    + [f"{lb} · (shift+tab to cycle) esc to interrupt N agents" for lb in _LABELS_OLD]
+    + [f"  {lb} (shift+tab to cycle){esc} · N agents" for lb in _LABELS_NEW for esc in ("", " · esc to interrupt")]
+)
+
+
+@functools.lru_cache(maxsize=4096)
+def _char_width(c):
+    return 0 if unicodedata.combining(c) else 2 if unicodedata.east_asian_width(c) in "WF" else 1
+
+
+def width(s):
+    """終端顯示寬度：全形（W／F）2 欄、組合字元 0 欄，其餘（含 `─`、`…`）1 欄，與 console crate 相同。"""
+    return len(s) if s.isascii() else sum(map(_char_width, s))
+
+
+def mode_line(line):
+    """模式列判讀 → (是否為模式列, 新格式且含 `esc to interrupt`)。"""
+    m = NEW_MODE_RE.match(line)
+    if m:
+        return True, bool(m.group("esc"))
+    if OLD_MODE_RE.match(line):
+        return True, False
+    if line.endswith("…"):
+        head = re.sub(r"\d+", "N", line[:-1]).rstrip()   # 截在空白處時 `…` 前面是空白
+        if width(head.strip()) >= MIN_TRUNC and any(full.startswith(head) for full in MODE_LINES):
+            return True, ESC_CUT in head
+    return False, False
+
+
+def _is_full_divider(line):
+    return len(line) >= DIVIDER_MIN and set(line) == {"─"}
+
+
+def _is_top_divider(line, cols):
+    return (set(line) == {"─"} or bool(NAMED_DIV_RE.match(line))) and width(line) == cols
+
+
+def _last_nonblank(lines, end=None):
+    end = len(lines) if end is None else end
+    return next((i for i in range(end - 1, -1, -1) if lines[i]), -1)
+
+
+def _is_ask(lines, i, cols):
+    """`i` 列（含上一列折行接回）以詢問結尾；已回答（`[y/n]: y`）不算。"""
+    row = lines[i]
+    if cols < ASK_W and i > 0 and width(lines[i - 1]) == cols:
+        row = lines[i - 1] + row
+    return bool(ASK_RE.search(row))
+
+
+def _skip_queue(lines, i):
+    """`i`＝進度列上一列；是排隊區（最後一列 `⎿  Queued`）時回傳排隊區上一列的索引，否則原樣回傳。"""
+    if i < 0 or not QUEUED_RE.match(lines[i]):
+        return i
+    i -= 1
+    while i >= 0 and QUEUE_ROW_RE.match(lines[i]):
+        i -= 1
+    return i
+
+
+def status(text):
+    lines = [ANSI_RE.sub("", ln).rstrip() for ln in text.split("\n")]
+    end = _last_nonblank(lines)
+    is_mode, esc = mode_line(lines[end]) if end >= 0 else (False, False)
+    if not is_mode:
+        return "legacy"
+    bottom = next((i for i in range(end - 1, -1, -1) if _is_full_divider(lines[i])), -1)
+    if bottom < 0:
+        return "working"
+    cols = width(lines[bottom])
+    top = next((i for i in range(bottom - 1, -1, -1) if _is_top_divider(lines[i], cols)), -1)
+    if top < 0:
+        return "working"
+    progress = lines[top - 1] if top > 0 else ""
+    ask = _last_nonblank(lines, _skip_queue(lines, top - 2) + 1)
+    if ask >= 0 and _is_ask(lines, ask, cols):
+        return "blocked"
+    return "working" if progress.strip() or esc else "idle"
+
+
+def main(argv):
+    if len(argv) != 2 or argv[1] not in ("status", "fixedbar"):
+        print("用法：ommd_screen.py status|fixedbar < 畫面", file=sys.stderr)
+        return 2
+    st = status(sys.stdin.read())
+    if argv[1] == "fixedbar":
+        return 0 if st != "legacy" else 1
+    print(st)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -109,6 +109,7 @@ impl PtySession {
             ("OMD_SESSIONS_DIR".into(), sessions.path().to_string_lossy().into_owned()),
             ("ANTHROPIC_AUTH_TOKEN".into(), "test-fake-token".into()),
             ("OMMD_MODEL".into(), "moda".into()),
+            ("OMMD_TRUST_WORKSPACE".into(), "1".into()),
             ("NO_COLOR".into(), "1".into()),
         ];
         if let Ok(path) = env::var("PATH") {

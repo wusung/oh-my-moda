@@ -100,10 +100,105 @@ class PushPolicy(unittest.TestCase):
         rc, out = self.go()
         self.assertEqual((rc, out[-1]), (0, "PUSHPOLICY OK 1"))
 
+    def test_acceptance_script_name_exempt(self):
+        # 2026-12-23 PUSH-POLICY-acceptance-name：驗收腳本樹的 .sh／.py 不套「憑證相關檔名」
+        self.commit({"oh-my-moda/tests/acceptance/SA-210-tokens.sh": "x\n", "oh-my-moda/tests/acceptance/sub/api_key_check.py": "x\n"}, "qa")
+        rc, out = self.go()
+        self.assertEqual((rc, out[-1]), (0, "PUSHPOLICY OK 2"))
+
+    def test_acceptance_exempt_scope(self):
+        for p in ("scripts/SA-210-tokens.sh", "SA-210-tokens.sh", "oh-my-moda/tests/SA-210-tokens.sh",
+                  "oh-my-moda/tests/acceptance/tokens.txt", "oh-my-moda/tests/acceptance/tokens.json",
+                  "x/oh-my-moda/tests/acceptance/tokens.sh", "oh-my-moda/tests/acceptance/AGENTS.md"):
+            self.g("reset", "-q", "--hard", "origin-main")
+            self.commit({p: "x\n"}, p)
+            self.assertEqual(self.go()[0], 1, p)
+
+    def test_acceptance_symlink_still_denied(self):
+        os.makedirs(os.path.join(self.r, "oh-my-moda/tests/acceptance"))
+        os.symlink("../../../README.md", os.path.join(self.r, "oh-my-moda/tests/acceptance/SA-1-tokens.sh"))
+        self.g("add", "-A")
+        self.g("commit", "-qm", "link")
+        rc, out = self.go()
+        self.assertEqual(rc, 1)
+        self.assertIn("SENSITIVE oh-my-moda/tests/acceptance/SA-1-tokens.sh\t符號連結（mode 120000）", out)
+
     def test_git_error_is_error_not_empty(self):
         rc, out = self.go(base="no-such-ref")
         self.assertEqual(rc, 2)
         self.assertTrue(out[-1].startswith("PUSHPOLICY ERROR"), out[-1])
+
+
+HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "git-hooks", "pre-commit")
+
+
+class StagedPreCommit(unittest.TestCase):
+    """pre-commit（--staged）：主 tree 在 main 上 commit 時先跑推送檢查（2026-12-23）。"""
+
+    def setUp(self):
+        self.r = tempfile.mkdtemp()
+        self.g("init", "-q", "-b", "main")
+        self.write({"README.md": "r\n", "scripts/pump.sh": "a\n"})
+        self.g("add", "-A")
+        self.g("commit", "-qm", "base")
+        self.g("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def g(self, *a, check=True):
+        return subprocess.run(["git", "-C", self.r, *a], env=GENV, check=check, capture_output=True, text=True)
+
+    def write(self, files):
+        for p, s in files.items():
+            os.makedirs(os.path.dirname(os.path.join(self.r, p)) or self.r, exist_ok=True)
+            with open(os.path.join(self.r, p), "w") as f:
+                f.write(s)
+
+    def staged(self, files):
+        self.write(files)
+        self.g("add", "-A")
+        o = io.StringIO()
+        rc = push_policy.main(["--repo", self.r, "--staged"], out=o)
+        return rc, o.getvalue().strip().splitlines()
+
+    def test_acceptance_token_name_ok_silent(self):
+        self.assertEqual(self.staged({"oh-my-moda/tests/acceptance/SA-210-tokens.sh": "x\n", "handoff/a.md": "x\n"}), (0, []))
+
+    def test_sensitive_denied(self):
+        rc, out = self.staged({"scripts/SA-210-tokens.sh": "x\n", "handoff/a.md": "x\n"})
+        self.assertEqual(rc, 1)
+        self.assertIn("SENSITIVE scripts/SA-210-tokens.sh\t憑證相關檔名", out)
+        self.assertTrue(out[-1].startswith("PUSHPOLICY DENY 敏感路徑須走 PR"), out[-1])
+        self.assertTrue(any(x.startswith("pre-commit:") for x in out))
+
+    def test_not_main_branch_skipped(self):
+        self.g("checkout", "-q", "-b", "pr/x")
+        self.assertEqual(self.staged({"scripts/py/a.py": "x\n"}), (0, []))
+
+    def test_no_origin_ref_skipped(self):
+        self.g("update-ref", "-d", "refs/remotes/origin/main")
+        self.assertEqual(self.staged({"scripts/py/a.py": "x\n"}), (0, []))
+
+    def test_content_equal_to_origin_not_counted(self):
+        # 同步 origin 解衝突時，帶進來的檔案與 origin/main 相同 → 不擋；只算這次 commit 的改動
+        self.g("checkout", "-q", "-b", "gh")
+        self.write({"scripts/pump.sh": "b\n"})
+        self.g("commit", "-qam", "PR merged on GitHub")
+        self.g("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.g("checkout", "-q", "main")
+        self.assertEqual(self.staged({"scripts/pump.sh": "b\n", "handoff/c.md": "x\n"}), (0, []))
+
+    def test_hook_blocks_commit(self):
+        os.symlink(os.path.abspath(HOOK), os.path.join(self.r, ".git", "hooks", "pre-commit"))
+        self.write({"scripts/SA-1-tokens.sh": "x\n"})
+        self.g("add", "-A")
+        p = self.g("commit", "-qm", "bad", check=False)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("PUSHPOLICY DENY", p.stderr)
+        self.g("reset", "-q", "--hard", "HEAD")
+        self.g("clean", "-qfd")
+        self.write({"oh-my-moda/tests/acceptance/SA-1-tokens.py": "x = 1\n"})
+        self.g("add", "-A")
+        p = self.g("commit", "-qm", "ok", check=False)
+        self.assertEqual(p.returncode, 0, p.stderr)
 
 
 if __name__ == "__main__":

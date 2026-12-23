@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-289-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** de1f80f61029406bd0e1733e49779860519f0f71
+**Review：** PASS
+
+PR #289（SA-008-swe-20261649）僅新增 docs/notes/swe/SA-008.md（+17 行，純文件），記錄 SA-008 Redo 結果：AC-008-01／02／03／05／06／07 均 PASS；AC-008-04 因 REQ-010（`--resume`／`--continue` 旗標，SA-010）尚未部署而阻塞，非 SA-008 程式缺陷，符合 acceptance 裁定（無需重新實作 SA-008，待 SA-010 部署後補驗）。自動檢查無 crates/ 外非相關檔、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證；PR 說明已標「純文件：是」，merge-guard 退回原因已補齊。REQ-008 與 REQ-010 相依說明與 PR 內容一致，無明顯正確性 bug、無刪除既有行為、無任務無關改動。判定 PASS，可合入 main。

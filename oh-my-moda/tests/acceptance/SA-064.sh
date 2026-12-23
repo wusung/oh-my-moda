@@ -8,6 +8,7 @@
 #       每個 ommd 呼叫：timeout 60 "$BIN" … </dev/null 2>&1 | head -200（login 以 printf 餵 stdin 取代 </dev/null）。
 # 憑證檔路徑：2026-12-20 v0.9.0-rc.2 重驗起依 SA-221 Redo 改 $HOME/.ommd/.credentials.json（舊 $HOME/.moda/auth.json 只檢查不得產生）。
 # 隔離 HOME：$SB/SA-064-home（INCIDENT-claude-json-purge）；unset 擴及 CLAUDE_CODE_*。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; fail=0; ONLY=${SA064_ONLY:-}
 case "$ONLY" in ""|5b-6) ;; *) echo "SA064_ONLY 只接受 5b-6"; exit 2;; esac
 ok()   { echo "PASS $1 $2"; }
@@ -17,7 +18,7 @@ mkdir -p "$SB" || exit 2; SB=$(cd "$SB" && pwd -P)
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 # 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER（例 0.9.0-rc.5）時版本不符即停止
 VER=$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1); echo "受測執行檔：$(command -v "$BIN")；$VER"
-[ -z "${QA_EXPECT_VER:-}" ] || [ "${VER##* }" = "$QA_EXPECT_VER" ] || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
+[ -z "${QA_EXPECT_VER:-}" ] || python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/ommd_version.py check "$QA_EXPECT_VER" <<<"$VER" || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
 ROOT="$SB/acc-sa064-$$"; mkdir -p "$ROOT/proj" "$ROOT/out" || exit 2
 export HOME="$SB/SA-064-home"; [ -e "$HOME" ] && HOME="$SB/SA-064-home-$$"; mkdir -p "$HOME" || exit 2; cd "$ROOT/proj" || exit 2
 case "$HOME" in /home/ubuntu/Workspace/ommd-sandbox/*) ;; *) echo "HOME 不在沙盒：$HOME"; exit 2;; esac

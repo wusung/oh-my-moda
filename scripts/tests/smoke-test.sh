@@ -166,7 +166,12 @@ chk "S5 redo_ids＝ZT-904"                                 u '[ "$(redo_ids)" = 
 chk "S5 redo_next：已派（.redo 開工紀錄）→ 不重派；之後 PR 紀錄歸檔（lead 作廢 task PR，2026-12-17 SA-180）→ 重派 ZT-904"  u 'm=$COORD/.redo-ZT-904; a=$HANDOFF_DIR/archive/ZT-904-merge-platform-pr9.md; mkdir -p "${a%/*}"; [ "$(redo_next)" = ZT-904 ] || exit 1; echo $(( $(date +%s) - 100 )) > "$m"; r1=$(redo_next); echo x > "$a"; r2=$(redo_next); touch -d @$(( $(date +%s) - 200 )) "$a"; r3=$(redo_next); rm -f "$m" "$a"; [ -z "$r1" ] && [ "$r2" = ZT-904 ] && [ -z "$r3" ]'
 chk "S5 redo_next：PR 紀錄未合入且晚於改 Redo → 不重派；有「已合入」行（2026-12-20 SA-096）或早於改 Redo → 重派（merge_record.py）"  u 'w=$ROOT-wt/ZT-904-swe-9 mr=$HANDOFF_DIR/ZT-904-merge-platform.md; git -C $ROOT worktree add -q -b ZT-904-swe-9 "$w" main && git -C "$w" commit -q --allow-empty -m wip || exit 1; printf "**Worktree:** %s\n**Head：** %040d\n" "$w" 0 > "$mr"; r1=$(redo_next); s1=$(merge_facts "$mr" | cut -f1)
   printf "**已合入：** PR #9 abc（pr_merge.py）\n" >> "$mr"; r2=$(redo_next); s2=$(merge_facts "$mr" | cut -f1); sed -i "/已合入/d" "$mr"; touch -d @1 "$mr"; r3=$(redo_next); rm -f "$mr"; git -C $ROOT worktree remove --force "$w"; echo "$s1/$r1 $s2/$r2 $r3"; [ "$s1" = pending ] && [ -z "$r1" ] && [ "$s2" = done ] && [ "$r2" = ZT-904 ] && [ "$r3" = ZT-904 ]'
+chk "S5 merge_facts：退回後才寫入／移除「**暫緩合併：**」行（紀錄比 verify-fail 新）、退回 head＝紀錄 Head → 仍 fail（派修）；Head 已換 → pending（merge_record.py refail，2026-12-23 PR-HOLD 審查）"  u 'w=$ROOT-wt/ZT-905-swe-9 mr=$HANDOFF_DIR/ZT-905-merge-platform.md vf=$HANDOFF_DIR/ZT-905-verify-fail.md; git -C $ROOT worktree add -q -b ZT-905-swe-9 "$w" main && git -C "$w" commit -q --allow-empty -m wip || exit 1; h=$(git -C "$w" rev-parse HEAD); printf "**Worktree:** %s\n**Head：** %s\n" "$w" "$h" > "$mr"; printf "**來源：** PR #9 CI FAIL（head %s）\n" "$h" > "$vf"; touch -d @$(( $(date +%s) - 100 )) "$vf"
+  s1=$(merge_facts "$mr" | cut -f1); printf "**暫緩合併：** 等 backport\n" >> "$mr"; s2=$(merge_facts "$mr" | cut -f1); printf "**Worktree:** %s\n**Head：** %040d\n" "$w" 1 > "$mr"; s3=$(merge_facts "$mr" | cut -f1); rm -f "$mr" "$vf"; git -C $ROOT worktree remove --force "$w"; git -C $ROOT branch -qD ZT-905-swe-9; echo "$s1 $s2 $s3"; [ "$s1" = fail ] && [ "$s2" = fail ] && [ "$s3" = pending ]'
 chk "S5 redo_next：backlog 列含 [no-redo-dispatch] → 維持 Redo 但不派、規則 3 的 PM 推播也略過；移除標記 → 派 ZT-904（redo_hold.py，2026-12-20 REDO-hold-SA-058）"  u 'b=$BACKLOG; cp "$b" "$b.bak"; sed -i "s/^| ZT-904 | task 904 /| ZT-904 | task 904 [no-redo-dispatch] /" "$b"; i1=$(redo_ids); r1=$(redo_next); h=$(python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$b" filter ZT-903 ZT-904); mv "$b.bak" "$b"; r2=$(redo_next); echo "$i1/$r1/$h/$r2"; [ "$i1" = "ZT-904 " ] && [ -z "$r1" ] && [ "$h" = ZT-903 ] && [ "$r2" = ZT-904 ]'
+chk "S5 lead_msg：swe=3/CAP=4＋待派 Redo → 不出現「有空位」、寫明保留 1／可派 0（lead_slots.py，2026-12-22 LEAD-MSG-redo-reserve）"  u 'CAP=4; role_count() { echo 3; }; redo_active() { :; }; redo_next() { echo ZT-904; }; m=$(lead_msg); echo "${m:0:80}"; [[ "$m" != *有空位* ]] && [[ "$m" == *"swe=3/4（保留 Redo 1，Pending 可派 0）"* ]]'
+chk "S5 lead_msg：swe=3/CAP=4、沒有待派 Redo → 照常「有空位」、可派 1"  u 'CAP=4; role_count() { echo 3; }; redo_active() { :; }; redo_next() { return 1; }; m=$(lead_msg); echo "${m:0:80}"; [[ "$m" == *"swe=3/4（保留 Redo 0，Pending 可派 1）"*"swe 有空位"* ]]'
+chk "S5 lead_msg：swe=2/CAP=4＋Redo（含已在做的 redo_active）→ 照常「有空位」、可派 1"  u 'CAP=4; role_count() { echo 2; }; redo_next() { echo ZT-904; }; redo_active() { :; }; m1=$(lead_msg); redo_next() { return 1; }; redo_active() { echo swe-9:ZT-904; }; m2=$(lead_msg); [[ "$m1" == *"swe=2/4（保留 Redo 1，Pending 可派 1）"*"swe 有空位"* ]] && [[ "$m2" == *"Pending 可派 1）"*"swe 有空位"* ]]'
 chk "S5 backlog_status ZT-901＝Deployed、ZT-903＝Pending"  u '[ "$(backlog_status ZT-901)" = Deployed ] && [ "$(backlog_status ZT-903)" = Pending ]'
 
 echo "== S6 lib-roles.sh：herdr 狀態判讀（假 herdr）"
@@ -186,6 +191,36 @@ scr wD:p7 'xx\n[swe-ommd] > '
 chk "S6 ommd_status「[名稱] > 」→ idle"                   u '[ "$(ommd_status wD:p7)" = idle ]'
 scr wD:p7 'Suggestions:\n  2. /exit\n[SA-206-swe-ommd] > ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents'; chk "S6 ommd 0.6.0 提示同行底部列 → idle（2026-12-14 reload 迴圈）"  u '[ "$(ommd_status wD:p7)" = idle ]'
 scr wD:p7 '[x] > ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents 修 bug'; chk "S6 底部列後還有字 → working"  u '[ "$(ommd_status wD:p7)" = working ]'
+# v0.10.0-rc.1（PR #590）提示改「❯」（SA-210 追加，2026-12-22 OMMD-WATCH：swe-ommd 停在提示列 17 分鐘仍判 working）
+scr wD:p7 'xx\n[D-119-swe-ommd] > '; chk "S6 SA-210 表 1「[名稱] > 」→ idle"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'xx\n[D-119-swe-ommd] ❯ '; chk "S6 SA-210 表 2「[名稱] ❯ 」→ idle"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'xx\n[D-119-swe-ommd] ❯ ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents'; chk "S6 SA-210 表 3「[名稱] ❯ 」＋底部列 → idle"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'xx\n[x] ❯ ⏵⏵ bypass permissions on · (shift+tab to cycle) esc to interrupt 2 agents'; chk "S6 SA-210 底部列帶模式標籤 → idle"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'xx\n❯ ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents'; chk "S6 SA-210 表 4 未命名「❯ 」＋底部列 → idle"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'xx\n❯ '; chk "S6 SA-210 表 4 單獨「❯ 」→ none（與 fish tide 提示無法區分；swe-ommd 一律 --name 啟動）"  u '[ "$(ommd_status wD:p7)" = none ]'
+scr wD:p7 'xx\n⠧ Thinking (7s)'; chk "S6 SA-210 表 5「⠧ Thinking (7s)」→ working"  u '[ "$(ommd_status wD:p7)" = working ]'
+scr wD:p7 '[x] ❯ ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents 修 bug'; chk "S6 SA-210「[名稱] ❯ 」底部列後還有字 → working"  u '[ "$(ommd_status wD:p7)" = working ]'
+scr wD:p7 '[x] ❯ 修 bug\nEdit foo?\nAllow this action? [y/n]'; chk "S6 SA-210 ❯ 版權限詢問 → blocked"  u '[ "$(ommd_status wD:p7)" = blocked ]'
+IRE=$(sed -n "s/^IDLE_RE='\(.*\)'   #.*$/\1/p" "$SRC/scripts/ommd-agent-report.sh")
+chk "S6 SA-210 ommd-agent-report.sh IDLE_RE 同時符合「>」與「❯」提示（含底部列），不符合工作中與提示後有字"  bash -c 'm() { printf "out\n%s\n" "$2" | grep -qP -- "$1"; }; [ -n "$1" ] && m "$1" "[x] > " && m "$1" "[x] ❯ " && m "$1" "> " && m "$1" "❯" && m "$1" "[x] ❯ ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents" && ! m "$1" "⠧ Thinking (7s)" && ! m "$1" "[x] ❯ 修 bug"' _ "$IRE"
+# 固定底部區（v0.10.0-rc.3 實際擷取，fixtures/ommd-screen；SA-210-ommd-status-fixedbar）：經 ommd_status 一行呼叫 scripts/py/ommd_screen.py
+OS=$SRC/scripts/tests/fixtures/ommd-screen
+for c in swe-ommd-idle:idle idle:idle idle-draft:idle idle-plan:idle idle-multiline:idle working:working working-draft:working working-plan:working working-multiline:working blocked:blocked shell:none; do
+  cp "$OS/rc3-${c%%:*}.txt" "$FH/screen/$(fk wD:p7)"; chk "S6 fixedbar rc3-${c%%:*} → ${c#*:}"  u "[ \"\$(ommd_status wD:p7)\" = ${c#*:} ]"; done
+# 2026-12-23 SA-210-ommd-screen-narrow（窄畫面模式列以 … 截斷；rc6＝wD:pDM 55 欄實際畫面）、D-195（名稱在上分隔線）、D-198（排隊區）：實際擷取
+for c in rc6-swe-ommd-idle-55col:idle d198-idle:idle d198-working-queued:working d198-blocked-queued-58:blocked d198-idle-58:idle d198-idle-20:idle d198-working-20:working d198-idle-40-longname:idle d198-working-40-longname:working; do
+  cp "$OS/${c%%:*}.txt" "$FH/screen/$(fk wD:p7)"; chk "S6 fixedbar ${c%%:*} → ${c#*:}"  u "[ \"\$(ommd_status wD:p7)\" = ${c#*:} ]"; done
+# D-216（REQ-315 FR-315-10）新模式列：閒置沒有 esc to interrupt、工作中有；截斷的對話文字不是模式列（走舊版判斷，不判 idle）
+D40=$(printf '─%.0s' $(seq 40))
+scr wD:p7 "out\n\n$D40\n❯\n$D40\n~/w\n  ⏸ manual mode on (shift+tab to cycle)"; chk "S6 D-216 新格式閒置 → idle"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 "out\n\n$D40\n❯\n$D40\n~/w\n  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · 1 agent"; chk "S6 D-216 新格式工作中（進度列暫時空白）→ working"  u '[ "$(ommd_status wD:p7)" = working ]'
+scr wD:p7 "out\n\n$D40\n❯\n$D40\n~/w\n我們接下來要看的是這段很長的對話…"; chk "S6 SA-210 以 … 結尾的對話文字 → 不判 idle"  u '[ "$(ommd_status wD:p7)" != idle ]'
+# ommd-agent-report.sh 工作中不連續重開 socat：假 socat 一啟動就回事件（最壞情況）；固定底部區工作中 11 秒 0 次、舊版畫面工作中 11 秒 ≤3 次（返回後至少隔 5 秒）
+sed "s#/home/ubuntu/Workspace/oh-my-moda#$R#g" "$SRC/scripts/ommd-agent-report.sh" > "$R/scripts/oar.sh"; mkdir -p "$R.sb"; printf '#!/bin/sh\necho "$$" >> "%s/socat.log"\nread -r _\necho "{\\"event\\":{}}"\n' "$R.sb" > "$R.sb/socat"; chmod +x "$R.sb/socat"
+oar() { : > "$R.sb/socat.log"; : > "$R/docs/coordination/.ommd-tab-swe-ommd"; (cd "$R" && PATH=$R.sb:$PATH timeout -k 2 11 bash scripts/oar.sh >/dev/null 2>&1); wc -l < "$R.sb/socat.log"; }
+cp "$OS/rc3-working.txt" "$FH/screen/$(fk wD:p7)"; n=$(oar); chk "S6 report 固定底部區工作中 11 秒：socat 0 次（每 5 秒重讀，不訂閱；實際 $n）"  test "$n" -eq 0
+cp "$OS/d198-working-20.txt" "$FH/screen/$(fk wD:p7)"; n=$(oar); chk "S6 report 20 欄截斷模式列工作中 11 秒：socat 0 次（SA-210-ommd-screen-narrow：不再退回訂閱舊版樣式；實際 $n）"  test "$n" -eq 0
+scr wD:p7 'xx\n⠧ Thinking (7s)'; n=$(oar); chk "S6 report 舊版工作中、事件立即返回 11 秒：socat ≤3 次（實際 $n）"  bash -c '[ "$1" -ge 1 ] && [ "$1" -le 3 ]' _ "$n"; rm -rf "$R.sb" "$R/scripts/oar.sh" "$R/docs/coordination/.ommd-tab-swe-ommd"
 RH=$R.rh; mkdir -p "$RH/.local/state/oh-my-moda"; echo '{"hash":"bbb"}' > "$RH/.local/state/oh-my-moda/deployed.json"; printf 'session=s\nbin=aaa\n' > "$R/docs/coordination/.swe-ommd-session"; echo "bbb 3" > "$R/docs/coordination/.swe-ommd-reload-fail"; sed "s#/home/ubuntu/Workspace/oh-my-moda#$R#g" "$SRC/scripts/swe-ommd-reload.sh" > "$R/scripts/rl.sh"
 chk "S6 swe-ommd-reload 同一目標連續失敗 3 次 → SKIP（不再重啟，2026-12-14 迴圈 1645 次）"  bash -c '[[ $(HOME=$2 bash "$1/scripts/rl.sh" | tail -1) == "SWE-OMMD-RELOAD SKIP bbb 已連續失敗 3 次"* ]]' _ "$R" "$RH"; rm -f "$R/docs/coordination/.swe-ommd-reload-fail"
 chk "S6 swe-ommd-reload 沒有失敗紀錄檔（set -u 不報 unbound）→ 照常往下（假 herdr 無 swe-ommd tab → SKIP）"  bash -c 'mkdir -p "$2/bin"; printf "#!/bin/sh\necho {}\n" > "$2/bin/herdr"; chmod +x "$2/bin/herdr"; o=$(PATH=$2/bin:$PATH HOME=$2 bash "$1/scripts/rl.sh" 2>&1); [[ $o != *unbound* && $(tail -1 <<<"$o") == "SWE-OMMD-RELOAD SKIP 沒有 swe-ommd tab" ]]' _ "$R" "$RH"; rm -f "$R/scripts/rl.sh" "$R/docs/coordination/.swe-ommd-session"

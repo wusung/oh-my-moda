@@ -26,7 +26,6 @@ pub mod ultra;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
-use std::process::Command;
 
 /// 審查發現的嚴重程度。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -146,9 +145,8 @@ impl std::error::Error for StackError {}
 
 /// 執行 git 指令並捕捉標準輸出文字（工作目錄為 `repo`）。
 fn git_stdout(repo: &Path, args: &[&str]) -> Result<String, StackError> {
-    let output = Command::new("git")
-        .current_dir(repo)
-        .args(args)
+    let output = crate::repo_git::command(repo, args)
+        .map_err(|e| StackError::Git(e.to_string()))?
         .output()
         .map_err(|e| StackError::Git(e.to_string()))?;
     if !output.status.success() {

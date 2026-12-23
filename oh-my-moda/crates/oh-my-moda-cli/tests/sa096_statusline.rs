@@ -52,6 +52,7 @@ fn run_pty(home: &Path, work: &Path, steps: &[(u64, &[u8])], deadline: Duration)
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env("OMMD_BASE_URL", "http://127.0.0.1:9")
         .env("NO_COLOR", "1")
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env("LC_ALL", "C.UTF-8")
         .env("PATH", std::env::var("PATH").unwrap_or_default());
     let (pty_master, slave) = pty::open(Some((100, 30)));

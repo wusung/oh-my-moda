@@ -1,5 +1,7 @@
 # `sandbox` settings 鍵規格草案（FR-153-18 Phase 1）
 
+> **已由 REQ-073 取代（SA-093）**：`sandbox.enabled: true` 時，檔案存取由 bubblewrap 隔離，`denyRead` 也由作業系統強制。現行行為見 repo 根目錄 `docs/usage.md` 的「ommd sandbox」一節。本文件只說明 `denyRead` 的文字檢查。
+
 > 狀態：**草案**。僅定義 `sandbox.filesystem.denyRead` 一個子鍵；其餘子鍵（如 `denyWrite`、`network`、`allowWrite`）保留未定義，實作時另案提出。
 > 本文件對應 REQ-153 FR-153-17/18（Phase 1）。OS 級沙盒（FR-153-19，bubblewrap/socat 等）**不在本規格範圍**，未實作、未承諾。
 

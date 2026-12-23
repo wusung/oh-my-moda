@@ -92,7 +92,13 @@ sa_rule5() {
 }
 # ommd 執行的 tab（使用者 2026-12-05：「第1個 swe 用 ommd 跑，後面的還是用原本的跑」）：herdr 認不得 ommd，
 # agent get 拿不到狀態、agent prompt 送不進去。以標記檔 $COORD/.ommd-tab-<label> 識別，狀態改看畫面：
-# 最後一行是 ommd 的輸入提示（"> " 或 "[名稱] > "）＝idle；"Allow this action? [y/n]"＝blocked；回到 shell 提示＝none；其他＝working。
+# 最後一行是 ommd 的輸入提示（"> "、"[名稱] > "；v0.10.0-rc.1 起 PR #590 改 "[名稱] ❯ "）＝idle；"Allow this action? [y/n]"＝blocked；回到 shell 提示＝none；其他＝working。
+# 單獨的 "❯ " 一律判 none：swe-ommd pane 的 shell 是 fish＋tide，tide 提示最後一行就是 "❯ "（tide_character_icon）。
+# 未命名 ommd 的 "❯ " 與它無法區分；swe-ommd 由 start／ensure／reload 一律以 --name 啟動，不會出現（2026-12-22 SA-210 追加）。
+# v0.10.0-rc.3 起固定底部區（模式列在最後一列，工作中也一直顯示 "[名稱] ❯"）：判讀交 scripts/py/ommd_screen.py（用未刪空白列的原始畫面），
+# 印 legacy（不是固定底部區）才走下方舊版判斷（2026-12-23 SA-210-ommd-status-fixedbar）。
+# 窄畫面截斷的模式列（SA-210-ommd-screen-narrow）、名稱在上分隔線而輸入列只剩 "❯"（D-195）、排隊區（D-198）、新模式列文字（D-216）
+# 都由 ommd_screen.py 判讀；下方舊版 re／case 只處理 v0.10.0-rc.3 之前的畫面，不需認這些新樣式（2026-12-23）。
 label_of_pane() { local t; t=$(command herdr pane list --workspace $WS 2>/dev/null | jq -r --arg p "$1" '.result.panes[]|select(.pane_id==$p)|.tab_id'); command herdr tab list --workspace $WS 2>/dev/null | jq -r --arg t "$t" '.result.tabs[]|select(.tab_id==$t)|.label'; }
 is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 tab 的 moda 監控 pane 照常走 agent 介面）
   local l; l=$(label_of_pane "$1"); [ -n "$l" ] && [ -f "$COORD/.ommd-tab-$l" ] || return 1
@@ -100,14 +106,15 @@ is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 t
   local a; a=$(command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent // empty')
   case "$a" in ""|null|ommd) return 0 ;; *) return 1 ;; esac; }
 ommd_status() {
-  local scr last re='^(\[[^]]*\] )?> ?(⏵⏵ \(shift\+tab to cycle\) esc to interrupt [0-9]+ agents)?$'; scr=$(command herdr pane read "$1" --source recent --lines 40 2>/dev/null) || { echo none; return; }   # 讀 recent（底部）不讀 visible：visible 隨 pane 捲動位置而變，捲上去就看不到提示列（2026-12-14 wD:pDM）
+  local scr last re='^(\[[^]]*\] )?(>|❯) ?(⏵⏵ [^(]*\(shift\+tab to cycle\) esc to interrupt [0-9]+ agents)?$'; scr=$(command herdr pane read "$1" --source recent --lines 40 2>/dev/null) || { echo none; return; }   # 讀 recent（底部）不讀 visible：visible 隨 pane 捲動位置而變，捲上去就看不到提示列（2026-12-14 wD:pDM）
+  local st; st=$(python3 -I "$ROOT/scripts/py/ommd_screen.py" status <<<"$scr"); case $st in idle|working|blocked) echo "$st"; return ;; esac   # 固定底部區；legacy 或 python 失敗 → 舊版判斷
   last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)
   case "$last" in
     *"Allow this action? [y/n]"*) echo blocked ;;
-    ">"|"> "*|"["*"] >"|"["*"] > "*) [[ "$last" =~ $re ]] && echo idle || echo working ;;   # 末尾 * 在引號外＝「[名稱] > 」後接任意字（含底部列），精判交 $re；ommd 0.6.0 起提示後同行印底部列（interactive.rs bottom_bar，只在等輸入時印）＝idle；2026-12-14 舊 regex 判 working → reload 迴圈、閒置規則永不觸發
+    ">"|"> "*|"["*"] >"|"["*"] > "*|"["*"] ❯"|"["*"] ❯ "*|"❯ ⏵⏵"*) [[ "$last" =~ $re ]] && echo idle || echo working ;;   # 末尾 * 在引號外＝「[名稱] > 」後接任意字（含底部列），精判交 $re；ommd 0.6.0 起提示後同行印底部列（interactive.rs bottom_bar，只在等輸入時印）＝idle；2026-12-14 舊 regex 判 working → reload 迴圈、閒置規則永不觸發
     "❯"*) echo none ;;
     *) # shell 提示（last 已去尾端空白）：只認明確樣式——「$」、bash 預設「user@host:路徑$」（現場 PS1，2026-12-08 確認）、「…~/路徑$」、root「…#」；
-       # fish 在本機 prompt 為空，認不出（判 working）。輸出剛好以 $ 結尾（cost is 3$、v12）不算提示
+       # fish（tide）提示 "❯" 由上一個 case 判 none。輸出剛好以 $ 結尾（cost is 3$、v12）不算提示
        if [[ $last == '$' || $last =~ ^[^\ ]+@[^\ ]+:.*[\$#]$ || $last =~ ^[^\ ]*[~/][^\ ]*\$$ ]]; then echo none; else echo working; fi ;;
   esac
 }
@@ -175,12 +182,13 @@ redo_active() {   # 目前在做 Redo 的 swe tab（其最新交接單的 Task I
     id=$(basename "$h" .md); id=${id%-"$l"}; [[ "$r" == *" $id "* ]] && echo "$l:$id"
   done; }
 lead_msg() {
-  local s p
+  local s p r n
   s=$(role_count swe); p=$(pending_count)
-  if [ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ]; then
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的 **Pending** 項目（Redo 由推進器自動開 Redo 專用 dev 處理，你不用派；backlog 有 Redo 時保留一個名額，Pending 最多派到 $((CAP-1)) 個 swe），依 skill reference/roles.md 建新實例：先以 python3 -I $ROOT/scripts/py/swe_seq.py alloc --note <TaskID> 取號（只執行一次；印出的 swe-<n> 即 <label>，號碼當場保留、不會再發給別人；不要自己數 tab 或沿用舊訊息裡的號碼）（先 git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main，再 herdr tab create --workspace wD --label <label> --cwd $ROOT-wt/<TaskID>-<label>/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 工具寫交接單 $ROOT/handoff/<TaskID>-<label>.md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：Steps 第一步 Read <worktree>/docs/notes/swe/<TaskID>.md（有就讀：之前被退回時 swe 自己寫的筆記，不要重犯）；worktree 從 main 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main）；swe 改程式碼→在 worktree 的 $RS 跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過（使用者 2026-12-14；CI 仍為最終判定）→commit→python3 -I $ROOT/scripts/py/task_pr.py open <TaskID> --title \"<摘要>\" --body-file -（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 $ROOT/handoff/<TaskID>-merge-platform.md；不直接執行 gh、不 prompt platform）；swe 不寫測試報告／QA、不合併、不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main，release.sh 再出版；衝突或退回時推進器通知 swe 在原分支處理）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 skill reference/handoff.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
+  read -r r n < <(python3 -I "$ROOT/scripts/py/lead_slots.py" "$s" "$CAP" "$(redo_active)" "$(redo_next || true)")   # Redo 保留名額與 Pending 可派數（與 pump.sh 規則 3 同一判定；2026-12-22 LEAD-MSG-redo-reserve）
+  if [ "${n:-0}" -gt 0 ] && [ "$p" -gt 0 ]; then
+    echo "巡檢（實測）：swe=$s/$CAP（保留 Redo ${r:-0}，Pending 可派 ${n:-0}），backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的 **Pending** 項目（Redo 由推進器自動開 Redo 專用 dev 處理，你不用派；backlog 有 Redo 時保留一個名額，Pending 最多派到 $((CAP-1)) 個 swe），依 skill reference/roles.md 建新實例：先以 python3 -I $ROOT/scripts/py/swe_seq.py alloc --note <TaskID> 取號（只執行一次；印出的 swe-<n> 即 <label>，號碼當場保留、不會再發給別人；不要自己數 tab 或沿用舊訊息裡的號碼）（先 git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main，再 herdr tab create --workspace wD --label <label> --cwd $ROOT-wt/<TaskID>-<label>/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 工具寫交接單 $ROOT/handoff/<TaskID>-<label>.md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：Steps 第一步 Read <worktree>/docs/notes/swe/<TaskID>.md（有就讀：之前被退回時 swe 自己寫的筆記，不要重犯）；worktree 從 main 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main）；swe 改程式碼→在 worktree 的 $RS 跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過（使用者 2026-12-14；CI 仍為最終判定）→commit→python3 -I $ROOT/scripts/py/task_pr.py open <TaskID> --title \"<摘要>\" --body-file -（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 $ROOT/handoff/<TaskID>-merge-platform.md；不直接執行 gh、不 prompt platform）；swe 不寫測試報告／QA、不合併、不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main，release.sh 再出版；衝突或退回時推進器通知 swe 在原分支處理）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 skill reference/handoff.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
   else
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab（回報無變更／請 lead 裁決的 swe：結案或重派並關 tab 釋放名額，再依 backlog 優先序自行派工；派工排序 lead 自決，不請示）；swe 完工＝已 commit 且已以 task_pr.py 開 task PR（PR 紀錄 handoff/<TaskID>-merge-platform.md；推進器會關 tab）；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 改 code→commit→task_pr.py 開 PR（本機不編譯，build／test 由 GitHub Actions 判定）；PR 檢查（merge-guard／CI／review）FAIL 的 handoff/*-verify-fail.md 由推進器開 swe 接續同一分支，PR 與 main 衝突而原 swe tab 已關時推進器會推你派 swe 在原 worktree 併 main 解衝突。不要 prompt 自己。$NS"
+    echo "巡檢（實測）：swe=$s/$CAP（保留 Redo ${r:-0}，Pending 可派 ${n:-0}），backlog Pending=$p。swe 已滿（含 Redo 保留名額）或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab（回報無變更／請 lead 裁決的 swe：結案或重派並關 tab 釋放名額，再依 backlog 優先序自行派工；派工排序 lead 自決，不請示）；swe 完工＝已 commit 且已以 task_pr.py 開 task PR（PR 紀錄 handoff/<TaskID>-merge-platform.md；推進器會關 tab）；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 改 code→commit→task_pr.py 開 PR（本機不編譯，build／test 由 GitHub Actions 判定）；PR 檢查（merge-guard／CI／review）FAIL 的 handoff/*-verify-fail.md 由推進器開 swe 接續同一分支，PR 與 main 衝突而原 swe tab 已關時推進器會推你派 swe 在原 worktree 併 main 解衝突。不要 prompt 自己。$NS"
   fi
 }
 
@@ -209,13 +217,14 @@ last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-m
 #   非出版部署（手動、無 rc tag）或 main 上沒有該任務的批次合併 → 退回「最新程式碼 commit 是部署 commit 的祖先」
 #   兩者不成立 → 再以 scripts/py/deploy_contains.py --strict 認 release 線 cherry-pick（短 sha、附註）與 backport 登記
 #   （2026-12-20 PUMP-deployed-check-backport：OMMD-UTF8-ERROR 由 D-062 backport 58304c259 帶入，done-audit ⑥ 誤判未部署）
+#   deploy_contains.py 帶 --any-slot：主執行檔不含時再查各並行槽 lines/*/deployed.json，任一槽含即算已部署（DEPLOYED-PRECHECK-side-slot 2026-12-23）
 is_deployed() { local d l sv r
   d=$(jq -r .hash "$STAMP" 2>/dev/null); sv=$(jq -r '.semver // ""' "$STAMP" 2>/dev/null)
   if [[ $sv =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$sv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$d^{commit}" 2>/dev/null)" ]; then
     ( declare -F task_in_tag >/dev/null || . "$ROOT/scripts/lib-release.sh"; task_in_tag "$1" "v$sv" all ); r=$?   # 子 shell：不把 lib-release 的變數帶進呼叫端
-    [ "$r" = 1 ] && { python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --strict "$1" >/dev/null; return; }; [ "$r" = 2 ] || return "$r"; fi
+    [ "$r" = 1 ] && { python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --any-slot --strict "$1" >/dev/null; return; }; [ "$r" = 2 ] || return "$r"; fi
   l=$(last_code_commit "$1")
-  [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null || python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --strict "$1" >/dev/null; }
+  [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null || python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --stamp "$STAMP" --any-slot --strict "$1" >/dev/null; }
 # 驗收是否仍有效：main 上有驗收檔且未過期。過期＝驗收後有標題帶 ID 的 crates commit，或有該任務 swe 分支（<ID>-swe-…）的 PR 合併比最後一輪 qa 實測新（2026-12-18：rc.3 約 26 項以修正前的 FAIL 標 Redo），或實測部署不含、目前部署含該任務程式 commit（2026-12-20 SA-113）；規則見 scripts/py/acc_stale.py 檔頭
 acc_stale() { python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" "$1" >/dev/null; }   # bash-ok: 既有函式本體改為一行呼叫 scripts/py/acc_stale.py（函式定義行必觸發 function 類別）
 accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }
@@ -224,7 +233,7 @@ acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d
   | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
-  # 實作與階段（start／dev／decide／handoff／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
+  # 實作與階段（start／dev／decide／handoff／seal／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
   python3 -I "$ROOT/scripts/py/swe_facts.py" --root "$ROOT" "$@"   # swe_facts <label> [pane cwd…]：label 推不出任務時以 pane cwd 所在 worktree 退路（2026-12-12）
 }
 
@@ -249,7 +258,7 @@ merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 main �
   if [ -n "$wt" ]; then
     # 分支若已是 main 祖先（0 commits ahead），合併為 no-op：即使 worktree 因驗收保留也視為 done
     # 2026-12-06 起 test 在合入 main 後才跑：沒過的任務分支已在 main（0 commits ahead），先看 verify-fail
-    if [ -f "$vf" ] && [ "$(stat -c %Y "$vf")" -gt "$t" ]; then printf 'fail\t%s\t批次驗證 FAIL（%s）；推進器交 dev-N 在同一分支修（原 swe 還開著就由它修，否則 swe-fix-start.sh 開新 dev-N），修完在該 worktree 內以 task_pr.py open 重推\n' "$id" "$vf"
+    if [ -f "$vf" ] && { [ "$(stat -c %Y "$vf")" -gt "$t" ] || python3 -I "$ROOT/scripts/py/merge_record.py" --root "$ROOT" refail "$mr" >/dev/null; }; then printf 'fail\t%s\t批次驗證 FAIL（%s）；推進器交 dev-N 在同一分支修（原 swe 還開著就由它修，否則 swe-fix-start.sh 開新 dev-N），修完在該 worktree 內以 task_pr.py open 重推\n' "$id" "$vf"
     elif [ "$(git -C "$wt" rev-list --count main..HEAD 2>/dev/null || echo 1)" = "0" ]; then
       printf 'done\t%s\t分支已完全合入 main（worktree 保留中，等 main 上的 test／驗收或清理）\n' "$id"
     else printf 'pending\t%s\t待批次驗證（%s）\n' "$id" "$wt"; fi

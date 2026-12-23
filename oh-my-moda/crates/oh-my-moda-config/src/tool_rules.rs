@@ -6,7 +6,7 @@
 //! （deny > ask > allow）。裸工具名的 deny（如 `Bash`）另將該工具自模型可用工具移除。
 //! 無效項目（未知工具、語法錯誤）不套用，回傳警告字串，程式繼續執行（FR-013-06）。
 
-use crate::permission_rules::{check_rule_in, mcp_fully_denied, RuleList};
+use crate::permission_rules::{bash::compound_allow_note, check_rule_in, mcp_fully_denied, RuleList};
 use crate::settings::Settings;
 
 /// 依逗號或空白切分工具清單；括號內的空白與逗號不切（`"Bash(git *) Edit"` → 兩項）。
@@ -67,6 +67,10 @@ fn merge_list(flag: &str, list: RuleList, items: &[String], target: &mut Vec<Str
     for raw in items.iter().flat_map(|s| split_tool_list(s)) {
         match check_rule_in(&raw, list) {
             Ok(()) => {
+                let note = crate::path_rules::advice::text_only_note(&raw, list);
+                if let Some(note) = note.or_else(|| compound_allow_note(&raw, list)) {
+                    warnings.push(format!("ommd: warning: {flag}: '{raw}' {note}"));
+                }
                 if !target.iter().any(|r| r == &raw) {
                     target.push(raw.clone());
                 }

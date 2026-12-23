@@ -89,6 +89,7 @@ impl Pty {
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("OMMD_MODEL", "mock")
+            .env("OMMD_TRUST_WORKSPACE", "1")
             .env("NO_COLOR", "1");
         if let Ok(p) = std::env::var("PATH") {
             cmd.env("PATH", p);

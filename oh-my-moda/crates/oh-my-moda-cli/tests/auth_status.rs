@@ -19,6 +19,13 @@ fn auth_status(home: &std::path::Path, envs: &[(&str, &str)]) -> Value {
     // 清理可能干擾 activeProvider 的模型相關變數，使預設模型為 "moda"。
     cmd.env_remove("OMMD_MODEL");
     cmd.env_remove("ANTHROPIC_MODEL");
+    // 清理會被當作認證來源的 auth token 舊／新名，使測試 hermetic（不受
+    // 執行環境中殘留的 ANTHROPIC_AUTH_TOKEN 等污染）。
+    cmd.env_remove("OMMD_AUTH_TOKEN");
+    cmd.env_remove("ANTHROPIC_AUTH_TOKEN");
+    cmd.env_remove("ANTHROPIC_API_KEY");
+    cmd.env_remove("OMMD_API_KEY");
+    cmd.env_remove("MODA_API_KEY");
     for (k, v) in envs {
         cmd.env(k, v);
     }

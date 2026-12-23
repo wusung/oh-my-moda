@@ -70,6 +70,18 @@ class Pin(unittest.TestCase):
         self.assertIn("[regress] 執行檔中途更換", log.read_text())
         self.assertEqual(lines[-2:], ["REGRESS PASS", ""])   # 結尾換行保留
 
+    def test_finish_keeps_invalid_utf8_bytes(self):
+        """REGRESS-verdict-gate 第 3 點：失敗明細含被切斷的中文字元（無效 UTF-8）時 finish 不得失敗，原始位元組保留。"""
+        rc, out = self.pin("--stamp", str(self.stamp), "--into", str(self.into), str(self.src))
+        d = out.split(" ", 1)[0]
+        rep = self.t / "bad.md"
+        broken = "中文".encode()[:-1]   # 切斷最後一個字元
+        rep.write_bytes("# 驗收回歸 ecabb7cb9（ommd 0.8.0-rc.13；t；沙盒 /sb）\n### SA-095\n".encode() + broken + b"\nREGRESS FAIL 1\n")
+        self.assertEqual(P.main(["finish", d, str(rep)]), 0)
+        raw = rep.read_bytes()
+        self.assertIn(b"\n" + broken + b"\nREGRESS FAIL 1\n", raw)
+        self.assertIn("固定副本 sha256".encode(), raw.split(b"\n")[0])
+
     def test_finish_no_swap_no_note(self):
         rc, out = self.pin("--stamp", str(self.stamp), "--into", str(self.into), str(self.src))
         d = out.split(" ", 1)[0]

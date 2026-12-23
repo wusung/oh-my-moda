@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-526-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 0ee95d72ad6367579b0e961ac6b228c75e66325c
+**Review：** PASS
+
+本 PR 依規則 16 (c) 新增 scripts/py/sandbox_gc.py，並把它串進 disk_gc.py 的每小時區塊（wt_target_gc.py → sandbox_gc.py → wt-cleanup.sh），同時同步更新 automation.md、scripts.md 與兩支測試。逐項核對如下：
+- 與規則正本一致：sandbox_gc.py 只處理 ommd-sandbox/ 直接子目錄；符號連結、realpath 逃逸、SANDBOX_GC_KEEP_RE（預設 ^qa-brief$）、有 herdr pane／行程 cwd、閒置未達保留時數（normal 24 小時／pressure 6 小時）一律 KEEP；其餘 DEL，--apply 前重掃行程 cwd 並重判，herdr／行程掃描失敗拒絕 --apply；輸出與結案碼（DRY／DONE／PARTIAL／SKIP／FAIL）符合 scripts.md 規定。
+- disk_gc.py execute() 在 target-gc 與 wt-cleanup 之間呼叫 sandbox_gc.py，並以 mid2 盤點分離 wt-cleanup 的釋出量；[gc] 日誌每次評估都寫，plan 乾跑的 DISK 行不變。
+- 測試與實作自洽：test_sandbox_gc.py 覆蓋分類、應用、mtime 向下一層、壓縮保留、環境變更、herdr 拒絕、不存在的 base；test_disk_gc.py 的 fake_run 與 pump 順序（wt_target_gc → sandbox_gc → bash）與磁碟用量序列 [95,85,85,84]，以及 run_sandbox_gc 的正規解析（DONE／PARTIAL／FAIL／逾時）相符。
+- 無憑證外洩、無備份／暫存檔、無衝突標記、無對 git-guard／merge-guard／hooks／權限設定的繞過；pr_policy.py 未動，非資源／策略面，PASS 後由 platform 以 merge commit 合入 main。

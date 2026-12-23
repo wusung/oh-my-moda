@@ -6,6 +6,7 @@
 use super::auto_recap::AutoRecap;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
+use oh_my_moda_agent::terminal_text::for_stdout;
 use oh_my_moda_agent::Agent;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -30,9 +31,14 @@ pub(crate) async fn deliver(
         if oh_my_moda_cli::render::interactive() {
             print!("\r\x1b[2K"); // 蓋掉等待中的提示列
         }
-        println!("{}\n{}", note.headline(), note.body());
+        // D-124：前一段對話開始的審查只顯示給使用者，不送進目前對話。
+        let origin = if note.detached { " (from a previous conversation; not added to this one)" } else { "" };
+        println!("{}{origin}\n{}", for_stdout(&note.headline()), for_stdout(note.body()));
+        if note.detached {
+            continue;
+        }
         let mut model_error = false;
-        super::handle_input_line(&note.to_prompt(), handler, agent, active_session, recap, &mut model_error).await;
+        super::handle_input_line(&note.to_prompt(), Vec::new(), handler, agent, active_session, recap, &mut model_error).await;
     }
 }
 

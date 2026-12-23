@@ -1,0 +1,40 @@
+   │
+│ Current directory: ~/work
+   │
+│ Model: moda
+   │
+╰─────────────────────────────────────────────────────────
+───╯
+> TOOL run it
+● Bash(touch made_by_tool)
+
+Permission required for: Execute bash command: touch made_
+by_tool: Manual mode: per-call approval re
+    quired
+Allow this action? [y/n]: n
+⎿ Permission denied (deny) for tool bash: Execute bash com
+mand: touch made_by_tool: Manual mode: per-call approval r
+equired
+
+● STUB-ANSWER
+
+✻ Piloted for 18s · done 8:30 PM
+
+> queued while thinking
+> second queued
+
+● STUB-ANSWER
+
+✻ Plotted for 0s · done 8:30 PM
+
+
+
+
+
+
+
+───────────────────────────────────────── D-198-swe-ommd ─
+❯
+──────────────────────────────────────────────────────────
+~/work  moda  ctx 0%
+⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents

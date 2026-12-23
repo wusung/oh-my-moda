@@ -1,6 +1,6 @@
 //! 權限決策核心（SA-153 / REQ-153）。
 //!
-//! 全部函式為純函式（NFR-153-05）：輸入 mode × rules × tool call（+ cwd 等參數），
+//! 除路徑分類（`classify_tool`：`scope`、`fs_command` 會讀檔案系統解析連結，後者另讀 PATH）外皆為純函式（NFR-153-05）：輸入 mode × rules × tool call（+ cwd 等參數），
 //! 輸出決策，不做 I/O、不讀環境變數、不碰 stdin。測試可直接單元測試完整矩陣。
 //!
 //! 規則優先序（FR-153-04/07）：deny > ask > allow；未命中任何規則時依 mode 決定
@@ -14,10 +14,20 @@ use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::bash_words::split_words;
 use crate::permission_rules::RuleDecision;
 use crate::settings::{PermissionMode, PermissionPrompts};
 
+pub mod bash_files;
+pub mod fs_command;
+mod hook_vote;
+pub mod protected;
+pub mod resolve;
 pub mod scope;
+mod sed;
+
+pub use fs_command::fs_command_in_cwd;
+pub use hook_vote::HookVote;
 
 /// 工具呼叫的分類（供 acceptEdits 矩陣判斷）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +42,10 @@ pub enum ToolClass {
     FsCommandInCwd,
     /// Read/glob/grep 目標在工作目錄外（D-067）；內含正規化後的顯示路徑
     ReadOnlyOutsideWorkingDirs(PathBuf),
+    /// write/edit/Bash fs 指令的目標無法解析（連結迴圈、無法讀取；D-134）；acceptEdits 直接拒絕
+    UnresolvablePath(PathBuf),
+    /// 寫入受保護路徑或刪除關鍵路徑（D-135）；allow 規則不能核准。`unresolvable` 同上一項
+    Guarded { hit: protected::Hit, unresolvable: bool },
     /// 其他（需完整權限流程）
     Other,
 }
@@ -41,6 +55,10 @@ pub enum ToolClass {
 pub enum Decision {
     /// 直接放行。
     Allow,
+    /// PreToolUse hook 的 `allow` 放行：不詢問，auto 模式也不送分類器（D-196）。
+    HookAllow,
+    /// PreToolUse hook 的 `ask`：每個模式都要有人回答，沒有人能回答時由呼叫端拒絕（D-196）。
+    HookAsk,
     /// 需要使用者互動確認；字串為提示內容（含命中原因）。
     Prompt { reason: String },
     /// 拒絕；字串為完整錯誤訊息（含原因，供 tool_result 回饋模型）。
@@ -51,6 +69,7 @@ pub enum Decision {
 /// （呼叫端應視為「無法安全分類」，不得放行）。
 ///
 /// 引號：單引號內原樣保留；雙引號內處理 `\"` 與 `\\`；未加引號的 `\x` 視為 `x`。
+/// 只供 `safety_refusal` 比對拒絕清單；判斷能否放行一律用 `bash_words::split_words`（D-140）。
 pub fn tokenize_bash(cmd: &str) -> Option<Vec<String>> {
     let mut tokens = Vec::new();
     let mut cur = String::new();
@@ -155,89 +174,6 @@ pub fn path_within(path: &Path, root: &Path) -> bool {
     path.starts_with(&root)
 }
 
-/// acceptEdits 自動放行的 fs 指令集（FR-153-05，PM 裁決 6）。
-const FS_COMMANDS: &[&str] = &["mkdir", "touch", "mv", "cp", "rm", "rmdir", "sed", "ln"];
-
-/// 消耗下一個參數作為路徑的旗標。
-const PATH_TAKING_FLAGS: &[&str] = &["-t", "--target-directory"];
-
-fn arg_within_cwd(arg: &str, cwd: &Path, home: Option<&Path>) -> bool {
-    let p = normalize_path(arg, cwd, home);
-    path_within(&p, cwd)
-}
-
-/// sed 腳本內若含 `w` 旗標指向外部檔案（如 `s/a/b/w /abs/path`、`s/a/b/w/abs/path`、
-/// `w ~/x`），視為不安全——即使 sed 本身的路徑參數都在工作目錄內，`w` 仍可能
-/// 把匹配內容寫到別處。命中則該命令不適用自動放行。
-fn sed_script_risky(script: &str) -> bool {
-    for needle in ["w /", "W /", "w ~", "W ~", "w/", "W/"] {
-        if script.contains(needle) {
-            return true;
-        }
-    }
-    false
-}
-
-/// 判斷一個已斷詞的 Bash 命令是否屬於「工作目錄內 fs 指令」。
-/// 所有路徑引數（含旗標跟隨的路徑）正規化後必須位於 cwd 之內，否則不算。
-pub fn fs_command_in_cwd(tokens: &[String], cwd: &Path, home: Option<&Path>) -> bool {
-    let Some((cmd, args)) = tokens.split_first() else {
-        return false;
-    };
-    let base = Path::new(cmd)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or(cmd);
-    if !FS_COMMANDS.contains(&base) {
-        return false;
-    }
-    let is_sed = base == "sed";
-    let mut i = 0;
-    while i < args.len() {
-        let a = &args[i];
-        if PATH_TAKING_FLAGS.contains(&a.as_str()) {
-            i += 1;
-            let Some(p) = args.get(i) else { return false };
-            if !arg_within_cwd(p, cwd, home) {
-                return false;
-            }
-            i += 1;
-            continue;
-        }
-        if let Some(p) = a.strip_prefix("--target-directory=") {
-            if !arg_within_cwd(p, cwd, home) {
-                return false;
-            }
-            i += 1;
-            continue;
-        }
-        if let Some(p) = a.strip_prefix("-t") {
-            // -t<dir> 無空白形式
-            if !p.is_empty() {
-                if !arg_within_cwd(p, cwd, home) {
-                    return false;
-                }
-                i += 1;
-                continue;
-            }
-        }
-        if a.starts_with('-') {
-            // 其他旗標（如 -p、-r、-i、-f 皆不取下一個參數；-f 的腳本檔案若有，
-            // 會被當成一般參數檢查其路徑）
-            i += 1;
-            continue;
-        }
-        if is_sed && sed_script_risky(a) {
-            return false;
-        }
-        if !arg_within_cwd(a, cwd, home) {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
 /// EnterPlanMode／ExitPlanMode（含 snake_case 登記名）：只切換 session 模式、不改檔案。
 pub fn is_plan_mode_tool(tool_name: &str) -> bool {
     matches!(
@@ -250,8 +186,37 @@ pub fn is_plan_mode_tool(tool_name: &str) -> bool {
 /// 工具註冊實作的 `Tool::requires_permission`（預設 `true`，fail-safe）。
 /// read/glob/grep 不論此屬性一律檢查目標路徑（D-067）；其他免權限工具歸為 ReadOnly
 /// （Manual 模式不逐次詢問）；其餘依既有名稱／引數邏輯分類。
-/// write/edit 會以檔案系統 canonicalize 目標路徑判斷是否在工作目錄內（D-066，`scope`）。
+/// write/edit 與 Bash fs 指令依檔案系統解析符號連結後判斷是否在工作目錄內（D-066、D-134）。
 pub fn classify_tool(
+    tool_name: &str,
+    args: &Value,
+    cwd: &Path,
+    home: Option<&Path>,
+    requires_permission: bool,
+) -> ToolClass {
+    classify_tool_in(tool_name, args, cwd, home, requires_permission, &protected::Session::default())
+}
+
+/// 同上；`session` 提供受保護路徑的例外與額外保護的路徑（D-135）。
+pub fn classify_tool_in(
+    tool_name: &str,
+    args: &Value,
+    cwd: &Path,
+    home: Option<&Path>,
+    requires_permission: bool,
+    session: &protected::Session,
+) -> ToolClass {
+    let class = classify_by_scope(tool_name, args, cwd, home, requires_permission);
+    if class == ToolClass::ReadOnly {
+        return class;
+    }
+    match protected::check(tool_name, args, cwd, home, session) {
+        Some(hit) => ToolClass::Guarded { hit, unresolvable: matches!(class, ToolClass::UnresolvablePath(_)) },
+        None => class,
+    }
+}
+
+fn classify_by_scope(
     tool_name: &str,
     args: &Value,
     cwd: &Path,
@@ -269,9 +234,10 @@ pub fn classify_tool(
         name if is_plan_mode_tool(name) => ToolClass::ReadOnly,
         "write" | "edit" => scope::classify_file_edit(args, cwd),
         "bash" => match args.get("command").and_then(Value::as_str) {
-            Some(cmd) => match tokenize_bash(cmd) {
-                Some(tokens) if fs_command_in_cwd(&tokens, cwd, home) => ToolClass::FsCommandInCwd,
-                _ => ToolClass::Other,
+            // D-140：以保留引號資訊的斷詞分類；看不懂的語法不自動放行
+            Some(cmd) => match split_words(cmd) {
+                Ok(words) => fs_command::classify_fs_command(&words, cwd, home),
+                Err(_) => ToolClass::Other,
             },
             None => ToolClass::Other,
         },
@@ -334,7 +300,7 @@ pub fn deny_read_hit(
 
 /// 逐次決策主函式（FR-153-05 矩陣；純函式）。
 ///
-/// 優先序：deny 規則 > ask 規則 > allow 規則 > mode 預設行為；
+/// 優先序：deny 規則 > ask 規則 > 受保護與關鍵路徑（D-135） > allow 規則 > mode 預設行為；
 /// `fail_closed` 會把任何放行／詢問效果鉗制為拒絕（非互動或 `prompts != User`）
 /// 或逐次詢問（互動且 `prompts == User`）。
 #[allow(clippy::too_many_arguments)]
@@ -344,6 +310,24 @@ pub fn decide(
     interactive: bool,
     class: ToolClass,
     rules: &RuleDecision,
+    fail_closed: bool,
+    fail_closed_source: Option<&str>,
+    display: &str,
+) -> Decision {
+    decide_with_hook(mode, prompts, interactive, class, rules, HookVote::None, fail_closed, fail_closed_source, display)
+}
+
+/// 同 [`decide`]，另計入 PreToolUse hook 的決策（D-196；REQ-004 FR-004-07）。
+///
+/// 優先序：deny 規則 > ask 規則 > hook `ask` > 受保護與關鍵路徑 > hook `allow` > allow 規則 > mode 預設行為。
+#[allow(clippy::too_many_arguments)]
+pub fn decide_with_hook(
+    mode: PermissionMode,
+    prompts: PermissionPrompts,
+    interactive: bool,
+    class: ToolClass,
+    rules: &RuleDecision,
+    hook: HookVote,
     fail_closed: bool,
     fail_closed_source: Option<&str>,
     display: &str,
@@ -374,7 +358,7 @@ pub fn decide(
     };
     let clamp = |d: Decision| -> Decision {
         match d {
-            Decision::Allow | Decision::Prompt { .. } => {
+            Decision::Allow | Decision::HookAllow | Decision::HookAsk | Decision::Prompt { .. } => {
                 if fail_closed {
                     if prompts == PermissionPrompts::User && interactive {
                         prompt_fail_closed()
@@ -420,8 +404,17 @@ pub fn decide(
                 ),
             }
         }
-        RuleDecision::Allow(_) => clamp(Decision::Allow),
-        RuleDecision::Unmatched => clamp(decide_unmatched(mode, class)),
+        _ if hook == HookVote::Ask => match clamp(Decision::HookAsk) {
+            // fail-closed 也要詢問：同一次詢問，保留 hook 的理由
+            Decision::Prompt { .. } => Decision::HookAsk,
+            decision => decision,
+        },
+        rule => clamp(match (protected::decision(mode, &class), rule) {
+            (Some(guarded), _) => guarded,
+            _ if hook.approves(mode, &class) => Decision::HookAllow,
+            (None, RuleDecision::Allow(_)) => Decision::Allow,
+            (None, _) => decide_unmatched(mode, class),
+        }),
     }
 }
 
@@ -462,5 +455,7 @@ fn decide_unmatched(mode: PermissionMode, class: ToolClass) -> Decision {
     }
 }
 
+#[cfg(all(test, unix))]
+mod symlink_tests;
 #[cfg(test)]
 mod tests;

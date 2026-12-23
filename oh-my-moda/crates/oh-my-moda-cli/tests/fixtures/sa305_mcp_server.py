@@ -10,6 +10,9 @@ STUB_CHANGE_FAILS=1 tools/list fails after that notification
 STUB_BARRIER=<n>    answer initialize only once <n> servers logging to the same
                     directory have received theirs (needs parallel start)
 STUB_DELAY=<secs>   delay before answering initialize
+STUB_ABOUT=<text>   description of every tool (default: "desc of <name>")
+STUB_INSTRUCTIONS=<json>  `instructions` of the initialize result
+STUB_EXIT_ON_CALL=1 the server exits instead of answering tools/call
 """
 import json
 import os
@@ -27,7 +30,7 @@ def send(obj):
 
 
 def tool(name):
-    return {"name": name, "description": "desc of " + name,
+    return {"name": name, "description": ENV.get("STUB_ABOUT", "desc of " + name),
             "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}}
 
 
@@ -47,6 +50,8 @@ def list_tools(mid, params):
 
 
 def call_tool(mid, params):
+    if ENV.get("STUB_EXIT_ON_CALL"):
+        sys.exit(3)
     extra = ENV.get("STUB_CHANGE")
     if extra and not state["changed"]:
         state["changed"] = True
@@ -74,10 +79,13 @@ def handle(msg):
     if method == "initialize":
         wait_for_others(int(ENV.get("STUB_BARRIER", "0")))
         time.sleep(float(ENV.get("STUB_DELAY", "0")))
-        send({"id": mid, "result": {
+        result = {
             "protocolVersion": params.get("protocolVersion"),
             "capabilities": {"tools": {"listChanged": True}, "resources": {}},
-            "serverInfo": {"name": "stub", "version": "0"}}})
+            "serverInfo": {"name": "stub", "version": "0"}}
+        if ENV.get("STUB_INSTRUCTIONS"):
+            result["instructions"] = json.loads(ENV["STUB_INSTRUCTIONS"])
+        send({"id": mid, "result": result})
     elif method == "tools/list":
         list_tools(mid, params)
     elif method == "tools/call":
