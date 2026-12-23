@@ -1,5 +1,8 @@
 //! 規則文字 → 規則形式（FR-298-02、04～06）。
 
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, RwLock};
+
 use super::matcher::{Anchor, PathPattern};
 use crate::permission_rules::{check_rule, parse_rule_parts, RuleList};
 
@@ -33,6 +36,30 @@ pub(super) fn has_parent_dir(pattern: &str) -> bool {
 /// 單一斜線開頭的絕對路徑（CC C5）。
 pub(super) fn is_single_slash(pattern: &str) -> bool {
     pattern.starts_with('/') && !pattern.starts_with("//")
+}
+
+type Parsed = RwLock<HashMap<String, Arc<Form>>>;
+
+/// 同 `parse`，保留解析過的規則（NFR-298-03）。結果只取決於規則文字與清單，不含檔案系統狀態。
+pub(super) fn parsed(rule: &str, list: RuleList) -> Arc<Form> {
+    /// 規則來自設定檔，數量有限；超過時清空，避免長時間執行時持續增加。
+    const LIMIT: usize = 4096;
+    static KNOWN: LazyLock<[Parsed; 3]> = LazyLock::new(Default::default);
+    let known = &KNOWN[match list {
+        RuleList::Deny => 0,
+        RuleList::Ask => 1,
+        RuleList::Allow => 2,
+    }];
+    if let Some(form) = known.read().unwrap_or_else(|e| e.into_inner()).get(rule) {
+        return form.clone();
+    }
+    let form = Arc::new(parse(rule, list));
+    let mut known = known.write().unwrap_or_else(|e| e.into_inner());
+    if known.len() >= LIMIT {
+        known.clear();
+    }
+    known.insert(rule.to_string(), form.clone());
+    form
 }
 
 pub(super) fn parse(rule: &str, list: RuleList) -> Form {

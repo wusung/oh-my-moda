@@ -7,8 +7,7 @@
 use std::fs;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::thread;
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use super::indentation::indentation_votes;
@@ -31,9 +30,8 @@ const SOURCE_EXTENSIONS: &[&str] = &[
 /// 採用 `git ls-files`；讀到 `limit` 個或超過 `GIT_WAIT_SECS` 時停止。
 /// 非 git 目錄或 `git` 不可用時回傳空向量。
 pub fn sampled_source_files(cwd: &Path, limit: usize) -> Vec<PathBuf> {
-    let mut child = match Command::new("git")
-        .arg("ls-files")
-        .current_dir(cwd)
+    let Ok(mut command) = crate::repo_git::command(cwd, &["ls-files"]) else { return Vec::new() };
+    let mut child = match command
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()

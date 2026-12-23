@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-196-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 535d2f3d167ba8fcf34c0809d0ca9d72a8627b17
+**Review：** PASS
+
+兩個 commit 分別落實 2026-12-16 的使用者決定：commit 535d2f3d 讓 task/fix 的需求／驗收 .md（oh-my-moda/docs/requirements\|acceptance/\*）不套憑證檔名規則；commit d0b8e66b 讓 coordinator pr/* 改 .github/\*、scripts/hooks/\*、scripts/git-hooks/\*、pr_policy.py 由 review PASS＋CI 流程自動合併，task/fix 碰到仍 user-merge。程式碼中 path_class（僅 pr-open/pr-land 呼叫的 pr/* 路徑）與 sensitive_reason（僅 kind=="pr"）對「防護／CI」與「合併策略（pr_policy.py）」豁免 USER，push_policy 的 KIND="push" 不豁免，推 main 的 push_policy 清單未動；測試（test_each_policy_entry、test_path_class、test_secret_like_names）與 lifecycle.md 已同步更新。未發現邏輯錯誤、憑證外洩、備份暫存檔、衝突標記或防護繞過。

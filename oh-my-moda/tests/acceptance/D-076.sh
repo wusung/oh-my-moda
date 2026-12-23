@@ -4,6 +4,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>（本項不執行 ommd；BIN 只記錄）
 # 依賴：git（唯讀讀 /home/ubuntu/Workspace/oh-my-moda 物件）、gh（已登入，讀 CI run／PR #513 diff）、jq。約 10～30 秒。
 # 可覆寫：D076_HASH（預設 eddb77829＝v0.9.0-rc.1 部署 commit）、D076_RUN（預設 50612565003）、D076_COMMIT（預設 5aecc7f85）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

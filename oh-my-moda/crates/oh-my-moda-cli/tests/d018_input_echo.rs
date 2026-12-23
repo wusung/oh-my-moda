@@ -140,6 +140,7 @@ impl PtySession {
             ("ANTHROPIC_AUTH_TOKEN".into(), "test-fake-token".into()),
             // D-064: no implicit default model any more; pin one explicitly.
             ("OMMD_MODEL".into(), "moda".into()),
+            ("OMMD_TRUST_WORKSPACE".into(), "1".into()),
             ("NO_COLOR".into(), "1".into()),
         ];
         if let Ok(path) = std::env::var("PATH") {

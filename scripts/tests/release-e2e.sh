@@ -40,6 +40,38 @@ direct()    { printf '%s\n' "$2" > "$R/oh-my-moda/crates/oh-my-moda-cli/src/$1";
 
 
 ########################################################################
+echo "== ARG 參數檢查（RELEASE-unknown-arg：--help／未知參數不取鎖、不合併、不推送）"
+fresh arg
+task ZT-901 swe-1 zt901.rs "A v1"   # 有可出版的任務：未檢查參數時會真的出 rc.1
+argrun() { local e="$G/arg.err"; OUT=$(cd "$R" && RELEASE_MIN_INTERVAL=0 bash "$R/scripts/release.sh" "$@" 2>"$e"); ARC=$?; ERR=$(cat "$e"); echo "    \$ release.sh $* → exit $ARC"; }
+nolock()  { [ ! -e "$R/docs/coordination/.release.lock" ]; }
+nopush()  { [ ! -s "$G/push.log" ] && [ ! -s "$G/ci.log" ] && [ ! -s "$G/deploy-ci.log" ]; }
+for a in --help -h; do
+  s0=$(snap); argrun "$a"; s1=$(snap)
+  chk "ARG $a exit 0"                                       eq "$ARC" 0
+  chk "ARG $a 印用法"                                       out_has "用法：release.sh"
+  chk "ARG $a 不取出版鎖"                                   nolock
+  chk "ARG $a 不合併／不打 tag／不寫檔（snap 不變）"        eq "$s0" "$s1"
+  chk "ARG $a 不推送、不跑 CI、不部署"                      nopush
+  chk "ARG $a 沒有 rc tag"                                  no_tag v0.2.0-rc.1
+done
+for a in --xyz "--plan-picks foo" "--promote --xyz" "--lines extra"; do
+  s0=$(snap); argrun $a; s1=$(snap)
+  chk "ARG $a exit 2（非 0）"                               eq "$ARC" 2
+  chk "ARG $a stderr 報錯"                                  grep -qF "RELEASE ERROR 不認得的參數：$a" <<<"$ERR"
+  chk "ARG $a stdout 無輸出"                                eq "$OUT" ""
+  chk "ARG $a 不取出版鎖"                                   nolock
+  chk "ARG $a 不合併／不打 tag／不寫檔（snap 不變）"        eq "$s0" "$s1"
+  chk "ARG $a 不推送、不跑 CI、不部署"                      nopush
+  chk "ARG $a 沒有 rc tag"                                  no_tag v0.2.0-rc.1
+done
+s0=$(snap); argrun --plan-picks 0.2.0; s1=$(snap)
+chk "ARG --plan-picks 0.2.0 照常（exit 0、唯讀、不取鎖）" bash -c '[ "$1" = 0 ] && [ "$2" = "$3" ] && [ ! -e "$4" ]' _ "$ARC" "$s0" "$s1" "$R/docs/coordination/.release.lock"
+chk "ARG --plan-picks 0.2.0 有 PLAN-PICKS 輸出"           out_has "PLAN-PICKS"
+argrun
+chk "ARG 無參數照常出版 rc.1"                             last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+
+########################################################################
 echo "== C1 開放線 rc.1＝切 release 分支（計畫排除 → 切分支時 revert）"
 fresh c1
 task ZT-901 swe-1 zt901.rs "A v1"; task ZT-902 swe-1 zt902.rs "B v1"
@@ -820,6 +852,11 @@ mkdir -p "$(ST)/release"; echo "e2e hold" > "$(ST)/release/hold"
 rel;                 chk "CI7 hold → RELEASE SKIP 出版暫停中" out_has "RELEASE SKIP 出版暫停中"
 rel --dry-check; rel --lines; rel --plan-picks; rel --promote-check
 rm -f "$(ST)/release/hold"
+# PUMP-release-lock-race（2026-12-22）：出版鎖被別人（--promote／另一個出版）占用 → RELEASE SKIP，且 patrol.log 留下 SKIP 紀錄（不再只有 pump 的「release 啟動」而無下文）
+exec 8>"$R/docs/coordination/.release.lock"; flock -n 8; rel; exec 8>&-
+chk "LK 出版鎖被占用 → RELEASE SKIP 已有出版在跑"            out_has "RELEASE SKIP 已有出版在跑"
+chk "LK 出版鎖被占用 → patrol.log 記 [release] SKIP（不靜默）"  grepf "$(PLOG)" "[release] SKIP 出版鎖被占用，本次出版未執行"
+chk "LK 出版鎖被占用 → 沒有打 rc tag"                        bash -c '! git -C "$1" rev-parse -q --verify refs/tags/v0.2.0-rc.1 >/dev/null' _ "$R"
 rel --dry-check;     chk "CI7 解除 hold 後 --dry-check → WOULD-RUN" last_re '^RELEASE WOULD-RUN '
 rel --lines; rel --plan-picks 0.2.0; rel --promote-check
 chk "CI7 以上全部：沒有推送、沒有呼叫 ci-result"          bash -c '[ ! -e "$1" ] && [ ! -e "$2" ]' _ "$G/push.log" "$G/ci.log"

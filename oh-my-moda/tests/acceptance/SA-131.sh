@@ -4,6 +4,7 @@
 # 黑箱：沙盒內 127.0.0.1 假 HTTP MCP 伺服器（依 mode 檔決定 initialize 回應：ok／deny／http401／ctl／long；記錄每個請求），
 #   以 `ommd mcp add --transport http` 新增後用 `ommd mcp get <name>`（單一伺服器頁面）觀察「Server message」列；
 #   另以 PTY（160x40、回 CPR）在互動模式送 `/mcp`，檢查畫面是否出現 Server message（條件 P）。HOME＝沙盒假 HOME；不讀不印金鑰。約 40 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

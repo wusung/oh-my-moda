@@ -12,9 +12,10 @@
 //! (NFR-238-02: local file reads plus two short-lived git processes).
 
 use std::path::Path;
-use std::process::Command;
 
 use chrono::Local;
+
+use crate::repo_git;
 
 /// Captured snapshot of the current execution environment.
 #[derive(Debug, Clone, Default)]
@@ -34,9 +35,8 @@ pub struct EnvironmentInfo {
 
 /// Run `git <args>` in `cwd`; return trimmed stdout on success, else `None`.
 fn git_output(cwd: &Path, args: &[&str]) -> Option<String> {
-    Command::new("git")
-        .current_dir(cwd)
-        .args(args)
+    repo_git::command(cwd, args)
+        .ok()?
         .output()
         .ok()
         .filter(|output| output.status.success())
@@ -51,11 +51,11 @@ pub fn git_branch(cwd: &Path) -> Option<String> {
 
 /// Whether the git working tree has uncommitted changes; `None` outside a git
 /// repository. `git status --porcelain` 輸出為空表示乾淨，即 `Some(false)`
-///；只有 git 執行失敗（非倉庫或 git 不可用）才回傳 `None`。
+///；git 執行失敗（非倉庫或 git 不可用），或未受信任的 repo 設定了要執行的程式
+/// 而略過（D-114）時回傳 `None`。
 pub fn git_dirty(cwd: &Path) -> Option<bool> {
-    Command::new("git")
-        .current_dir(cwd)
-        .args(["status", "--porcelain"])
+    repo_git::command(cwd, &["status", "--porcelain"])
+        .ok()?
         .output()
         .ok()
         .filter(|output| output.status.success())
