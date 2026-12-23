@@ -20,3 +20,10 @@
 **Done when：** 每項各自提交，在 `## Reply` 下寫 commit 與待裁決項目；全部完成後，最後一行寫 `**Done：**`。Reply 內的標題用 `###`。
 
 ## Reply
+
+### PM 裁決（2026-12-24）
+- **SA-317：** 採用 fae12abbf，不需修改。
+- **SA-050：** 採用 c035cbad6。
+  - **OQ-1：部分採用。** 移除與 `--dry-run` 的互斥。MCP 的 `allowedCommands` 在 `--restricted` 時照舊生效，不移除關聯：它由使用者自己設定，只會縮小範圍，移除會讓既有設定無聲失效。CC 沒有這一項，理由記為安全。請在第 1 批補一句，AC 註明現有測試 `restricted_mode_offers_only_allowed_commands` 須維持通過。
+  - **OQ-2：採用** `OMMD_RESTRICTED`。
+- **SA-027：** 補一句後即可結案。
