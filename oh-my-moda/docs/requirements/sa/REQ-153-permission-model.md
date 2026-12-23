@@ -51,7 +51,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
 - FR-153-08：bare 工具名字 deny（如 `Bash`）= 該工具所有呼叫被拒；ask 同理；工具名不支援 glob（MCP 工具 `mcp__server__*` 形式列為開放問題）。
 
 ## B-1. Bash 規則的比對（D-219）
-分兩階段：FR-153-27～32 為第一階段，可先實作；FR-153-33～36 為第二階段。實測對照見「Bash 規則比對實測」。
+分兩階段：FR-153-27～32 為第一階段（D-219）；FR-153-33～36 為第二階段（D-220）。實測對照見「Bash 規則比對實測」。
 
 - FR-153-27（分段）：以 shell 語法解析命令，不以字串切割。
   - 分隔：`&&`、`||`、`;`、`|`、`|&`、`&`、換行。引號、註解、不展開的 here-doc 內的符號不算分隔。
@@ -98,7 +98,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
   - allow：帶範圍的規則不放行（引號不成對時 CC 會放行，ommd 較嚴）。
   - deny、ask：比對已解析的各段，另把原文依分隔符號粗略切開（不理會引號）逐段比對，任一符合即生效。
   - 都不符合，但設定中有帶範圍的 Bash deny 或 ask 規則時，**任何模式都詢問，`-p` 拒絕**（ommd 自訂，比 CC 嚴格；CC 在 bypassPermissions 會執行）。理由：無法確認有沒有命中 deny，而這類命令 shell 通常也會報語法錯誤。
-- FR-153-33（內層命令，第二階段，待裁決）：deny、ask 也比對下列寫法內的命令，內容為純文字時才比對：`sh`、`bash`、`zsh`、`dash`、`ksh` 的 `-c`（含 `-lc` 等合併選項與前面有前綴時），`eval`，`find` 的 `-exec`、`-execdir`、`-ok`、`-okdir`。CC 不比對，屬 ommd 自訂的加嚴。內容含變數或無法解析時依 FR-153-32。
+- FR-153-33（內層命令，第二階段）：deny、ask 也比對下列寫法內的命令，內容為純文字時才比對：`sh`、`bash`、`zsh`、`dash`、`ksh` 的 `-c`（含 `-lc` 等合併選項與前面有前綴時），`eval`，`find` 的 `-exec`、`-execdir`、`-ok`、`-okdir`。CC 不比對，屬 ommd 自訂的加嚴（PM 核准，2026-12-23）。內容含變數或無法解析時依 FR-153-32。
 - FR-153-34（帶 `*` 的規則不能放行的程式，第二階段，照 CC）：
   - `setsid`、`flock`、`watch`、`ionice`：`Bash(flock *)` 不放行。
   - `find` 帶 `-exec`、`-execdir`、`-ok`、`-okdir`、`-delete`、`-fprint*`、`-fls`、`-files0-from`：`Bash(find *)` 不放行。
@@ -118,7 +118,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
   | `excludedCommands`（FR-073-04） | 只決定是否離開沙箱，不影響本節 |
   | `--permission-prompts auto` | 只代答詢問；deny、ask 不變 |
 
-  - 讀檔命令（`ls`、`cat`、`grep`、`git status` 等）免詢問會放寬自動執行的範圍，須檢查路徑、選項與 git 設定，**另立任務，不在 D-219**。未做之前，這些命令與其他命令相接時須有自己的 allow 規則。
+  - 讀檔命令（`ls`、`cat`、`grep`、`git status` 等）免詢問會放寬自動執行的範圍，須檢查路徑、選項與 git 設定，**由 D-172（REQ-304）處理，不在 D-219、D-220**。未做之前，這些命令與其他命令相接時須有自己的 allow 規則。
 
 **既有的複合規則**
 
@@ -261,7 +261,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
   - 同樣長度、default 模式、只有 allow `Bash(cat *)` 與 `Edit(big.txt)`：不放行。
 - AC-153-19（回歸）：單一命令的規則結果與修改前相同（AC-153-07 等既有測試全過）；10,000 字元的命令判定不超過 5 ms。
 
-- AC-153-20（FR-153-33，待裁決）：deny `Bash(touch *)`，bypassPermissions：`bash -c 'touch pwn'`、`sh -c "true; touch pwn"`、`timeout 5 bash -lc 'touch pwn'`、`eval 'touch pwn'`、`find . -name f.txt -exec touch pwn ';'` 都未執行；`bash -c 'echo touch pwn'` 執行。
+- AC-153-20（FR-153-33）：deny `Bash(touch *)`，bypassPermissions：`bash -c 'touch pwn'`、`sh -c "true; touch pwn"`、`timeout 5 bash -lc 'touch pwn'`、`eval 'touch pwn'`、`find . -name f.txt -exec touch pwn ';'` 都未執行；`bash -c 'echo touch pwn'` 執行。
 - AC-153-21（FR-153-34、35）：allow 為 `Bash(flock *)`、`Bash(find *)`、`Bash(tee *)`、`Bash(echo x *)`：`flock l touch pwn`、`find . -name zz -delete`、`echo x | tee <工作目錄外>`、`echo x | tee .git/hooks/x`、`echo x < <工作目錄外>` 未執行；`find . -name zz`、`echo x | tee o.txt`、`echo x < f.txt` 執行。
 - AC-153-22（FR-153-36）：
   - acceptEdits：`touch a && touch b` 執行；`touch a; other` 未執行；`touch a && touch .git/hooks/x` 未執行。
@@ -354,4 +354,4 @@ M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。
 - 2026-12-23：FR-153-26 的變數刪除目標改為指向 REQ-289 FR-289-05 f，AC-153-12 補對應的正反例，與 D-135 的 PM 補充一致（SA）。
 - 2026-12-23：FR-153-26 註明 REQ-248 直接拒絕的刪除寫法為 moda 平台例外（PM 裁決）。
 - 2026-12-23：FR-153-26 註明 PreToolUse hook 決策的位置（SA，D-196）。
-- 2026-12-23：D-219 改寫 FR-153-06，新增 FR-153-27～32、AC-153-14～19 與實測表，OQ-5 關閉（第一階段）；新增 FR-153-33～36、AC-153-20～23（第二階段）（SA）。PM 採用第一階段並核准三項自訂（117264332）；依 PM 要求，10,000 字元上限只適用 allow，新增 AC-153-24。
+- 2026-12-23：D-219 改寫 FR-153-06，新增 FR-153-27～32、AC-153-14～19 與實測表，OQ-5 關閉（第一階段）；新增 FR-153-33～36、AC-153-20～23（第二階段）（SA）。PM 採用第一階段並核准三項自訂（117264332）；依 PM 要求，10,000 字元上限只適用 allow，新增 AC-153-24。第二階段由 PM 採用（c37e873af），任務 D-220；讀檔命令免詢問改指 D-172。
