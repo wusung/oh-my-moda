@@ -727,6 +727,13 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - 新具名 session 建檔時即寫入當前 cwd，`-c`（`most_recent_for_cwd`）可精確比對定位至該目錄下的具名 session；舊佔位記錄不刪不改，仍可 `--resume <name>`／picker 讀取。
 - `--resume <非 UUID>`：名稱零命中時 exit 2，訊息 `invalid session id format (expected UUID or an existing session name)`；未知 UUID exit 1 `session not found`；名稱唯一命中照常載入；多重命中 exit 2。
 - 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。
+- 顯示位置（v0.11.0 起，尚未出版；D-195）：互動模式的會話名稱顯示在輸入列上方分隔線的右端，輸入列只有 `❯ `。名稱過長時截斷並以 `…` 結尾，只影響顯示；沒有名稱，或終端太小而不使用固定底部區時不顯示。v0.10.x 以前顯示為 `[名稱] ❯ `。
+
+  ```
+  ─────────────────────────────────── my-session ─
+  ❯ 
+  ────────────────────────────────────────────────
+  ```
 
 （對應 D-022 / REQ-010）
 
