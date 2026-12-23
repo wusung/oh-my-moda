@@ -73,6 +73,38 @@ fn ac_298_11_glob_and_grep_on_a_denied_directory() {
     assert!(run.results[3].0.contains("sub/a.txt") && !run.results[3].0.contains("secrets"), "{}", run.results[3].0);
 }
 
+/// deny 規則與工作目錄圍欄（SA-172）的過濾同時生效，互不取代。
+#[test]
+fn deny_rules_and_working_directory_fence_filter_together() {
+    let env = Env::new();
+    env.put("<O>/out.txt", "TOP-OUT");
+    std::os::unix::fs::symlink(env.path("<O>/out.txt"), env.path("<P>/leak.txt")).unwrap();
+    let calls = [glob("*.txt"), grep("."), grep("<O>"), glob("sub/../../../o/*.txt")];
+    for (deny, fence) in [(false, false), (true, false), (false, true), (true, true)] {
+        let rules = if deny { vec!["Read(secret.txt)"] } else { vec![] };
+        let settings = json!({"defaultMode": "bypassPermissions", "deny": rules, "blockReadsOutsideWorkingDirectories": fence});
+        let run = env.run(settings, &[], &calls);
+        for (text, is_error) in &run.results[..2] {
+            assert!(!is_error && text.contains("ok.txt"), "{text}");
+            assert_eq!(text.contains("secret.txt"), !deny, "deny={deny} fence={fence}: {text}");
+            assert_eq!(text.contains("leak.txt"), !fence, "deny={deny} fence={fence}: {text}");
+        }
+        for (text, is_error) in &run.results[2..] {
+            assert_eq!(*is_error, fence, "deny={deny} fence={fence}: {text}");
+        }
+    }
+}
+
+/// safe mode 照常套用權限規則（D-174），路徑比對與啟動警告也要相同。
+#[test]
+fn safe_mode_applies_path_rules_and_warnings() {
+    let env = Env::new();
+    let rules = json!({"defaultMode": "bypassPermissions", "deny": ["Read(secret.txt)", "Write(ok.txt)"]});
+    let run = env.run(rules, &["--safe-mode"], &[read("./secret.txt"), write("ok.txt"), read("ok.txt")]);
+    assert_eq!(denied(&run), [true, true, false], "{:?}", run.results);
+    assert_eq!(run.warnings("Write(ok.txt)"), 1, "{}", run.stderr);
+}
+
 #[test]
 fn ac_298_12_case_insensitive() {
     let env = Env::new();

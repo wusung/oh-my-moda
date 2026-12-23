@@ -148,7 +148,7 @@ impl Tool for GrepTool {
                     }
                 };
                 let entry_path = entry.path();
-                if !entry_path.is_file() {
+                if !entry_path.is_file() || (entry.path_is_symlink() && !crate::tool::read_fence::allows(entry_path)) {
                     continue;
                 }
                 let path_label = entry_path.to_string_lossy();

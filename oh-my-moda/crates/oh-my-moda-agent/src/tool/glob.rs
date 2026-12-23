@@ -56,8 +56,7 @@ impl Tool for GlobTool {
 
         let mut files = Vec::new();
         for entry in glob(pattern)? {
-            if let Ok(path) = entry {
-                if hidden.hides(&path) { continue; }
+            if let Some(path) = entry.ok().filter(|p| !hidden.hides(p) && crate::tool::read_fence::allows(p)) {
                 if let Some(path_str) = path.to_str() {
                     files.push(path_str.to_string());
                 }

@@ -6,6 +6,7 @@ use std::path::Path;
 
 pub(crate) mod auto_mode_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
+pub(crate) mod safe_mode_notice;
 
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
@@ -198,9 +199,7 @@ pub(crate) fn collect_startup_warnings(
 ) -> (Settings, Vec<String>) {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
     let mut warnings: Vec<String> = report.warning_lines_once();
-    if !safe_mode {
-        warnings.extend(oh_my_moda_config::path_rules::advice::startup_warnings()); // D-148
-    }
+    warnings.extend(oh_my_moda_config::path_rules::advice::startup_warnings()); // D-148；safe mode 也套用權限規則（D-174）
     let mut settings = report.settings;
     // REQ-176：cleanupPeriodDays 驗證（fail-closed）＋背景保留期 sweep（啟動不等待）。
     if let Err(msg) = oh_my_moda_cli::session::retention::startup(
@@ -262,7 +261,7 @@ pub(crate) fn collect_startup_warnings(
     // REQ-094 FR-094-02：auto-compact 視窗優先序 --autocompact ＞ CLAUDE_CODE_AUTOCOMPACT_WINDOW
     // ＞ settings autoCompactWindow ＞ 舊鍵 context.autocompact ＞ 預設 50%；非法值警告並略過。
     let (window, window_warnings) = oh_my_moda_config::autocompact_window::resolve_startup(
-        autocompact, safe_mode, &settings.context.autocompact,
+        autocompact, &settings.context.autocompact,
     );
     settings.context.autocompact = window;
     warnings.extend(window_warnings);
@@ -277,7 +276,7 @@ pub(crate) fn collect_startup_warnings(
 }
 
 /// Load settings and apply CLI overrides (e.g. --permission-prompts).
-/// In safe mode, no custom configuration is read; factory defaults are used.
+/// Safe mode drops customizations only; policy, permissions and general settings still apply.
 /// Invalid permission rules are skipped and reported on stderr (SA-125 / REQ-116).
 pub(crate) fn load_settings(
     permission_prompts: Option<PermissionPrompts>,

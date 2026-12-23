@@ -1,0 +1,29 @@
+**Task ID:** PR-660-review
+**From:** 推進器（review-start.sh，自動）
+**To:** review（非常駐 tab）
+**Background:** 任務 SA-173 的 PR #660（swe 分支 `SA-173-swe-20262274`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
+**PR head：** aa7f1ec85df4d8558605a2a4a7d6e4dcc0db5c61
+**Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-660/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
+
+## 本批任務
+| Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
+|---|---|---|---|
+| SA-173 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-173-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-660/PR.diff | 254／23 |
+
+**Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
+1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-660/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-660/files.txt：記下自動檢查列出的項目與改了哪些檔。
+2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
+3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
+4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。有疑義但不確定是缺陷 → 分類寫「需求待釐清」。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `aa7f1ec85df4d8558605a2a4a7d6e4dcc0db5c61`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-660-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
+
+## Reply（review 判定寫在此行之後）
+**Head：** aa7f1ec85df4d8558605a2a4a7d6e4dcc0db5c61
+**Review：** PASS
+
+摘要（靜態審查，未執行測試）：三個退回項目與 PM 計入項目都有對應修正。1d：`eval_gate` 的 On 與 Ambiguous 兩個分支都改用 `std::path::absolute`，`source` 為絕對路徑。13b、13d：`gate_warnings` 依套用閘門前的要求值產生警告，設定檔的 `prompts: auto` 在 `apply_gates_to_settings` 涵蓋，`--permission-prompts auto` 在 `collect_startup_warnings` 改寫 mode／prompts 之前涵蓋。`--permission-mode` 旗標在 `apply_mode_with_notice` 套用閘門前補警告，`-p` 與互動都走這條路徑。
+
+每個閘門至多一行：設定檔警告由 `warning_lines_once` 去重，並先登記到 `gate_notice` 的行程級集合，再判斷是否補旗標警告；同一行程重複載入（互動模式）不會重印。`apply_gate`、`decide()` 未改，閘門判斷與放行行為不變；未設閘門時不產生新輸出。新測試涵蓋旗標、設定檔、`-p`、互動、stdout 不含警告與無閘門對照。改動範圍只有警告、測試與本任務筆記，無 scripts／hooks、暫存檔或憑證。
+
+不擋合入的觀察：歧義值警告（FR-173-03）仍以 `path.display()` 印相對路徑，條文只要求 `source` 為絕對路徑。設定檔要求 `prompts: auto` 但旗標改為 `user`／`deny` 時，仍會依設定檔的要求印警告；mode 在本 PR 之前就是如此。多檔並存時的 `source` 標示屬 D-175（v0.11.0），不在本 PR 範圍。PR 說明指出 `SA-173.sh` 把 mode／prompts 寫在專案層，會被 D-117 忽略；重驗前需由 qa 改寫腳本。
