@@ -1,6 +1,6 @@
 # REQ-323：多模型來源（第 1 期：`provider/model` 與自訂 OpenAI 相容端點）
 
-**狀態：** PM 已採用第 1a、1b 批（2026-12-24）；第 2 批（Responses，第八節）與 OQ-7、OQ-8 待裁決。**任務：** SA-365。
+**狀態：** PM 已採用（2026-12-24），含第 2 批（Responses，第八節）；OQ-1～OQ-8 全部裁決。**任務：** SA-365。
 **來源：** 使用者 2026-12-24 指示（以 Claude Code 的介面使用其他供應商的模型；參考 OpenCode 的模型來源）；OpenCode 文件 https://opencode.ai/docs/providers/ 、https://opencode.ai/docs/models/ （2026-12-24）。
 **相關：** REQ-221（登入與憑證）、REQ-292（endpoint 與金鑰的來源檢查）、REQ-013／206（`--model`、`--list-models`）、REQ-174（fallback）、REQ-175（模型允許清單）、REQ-179（effort）、REQ-081（計價）、REQ-287（工具名稱長度）、REQ-321（圖片）。
 
@@ -11,9 +11,9 @@
 
 | 期 | 內容 | 狀態 |
 |---|---|---|
-| 1 | 本文件（1a、1b、2 三批） | 1a、1b 已採用；第 2 批待裁決 |
-| 2 | ChatGPT 訂閱、GitHub Copilot 登入 | 等可行性裁決 |
-| 3 | 雲端、Google、GitLab、xAI、Claude | 等可行性裁決 |
+| 1 | 本文件（1a、1b、2 三批） | 已採用 |
+| 2 | ChatGPT 訂閱（REQ-324，SA-366）、GitHub Copilot（SA-367，先做技術評估） | ChatGPT 採用；Copilot 待評估 |
+| 3 | Azure Entra ID、Bedrock SigV4、Vertex ADC | 之後另立。Google、xAI、Azure、Bedrock 的 API key 由第 1 期涵蓋；Claude 訂閱、SuperGrok、GitLab Duo、Google AI Ultra 不採用 |
 
 # 使用者故事
 - 我有 OpenAI 或 OpenRouter 的 API key，想在 ommd 內直接使用這些模型。
@@ -82,7 +82,7 @@
 | `maxTokensField` | 否 | `max_tokens` 或 `max_completion_tokens`。`api.openai.com` 預設後者，其他預設前者 |
 | `models.<model>` | 否 | 鍵為送給供應商的模型名稱。值可含 `name`、`limit.context`、`limit.output`、`input`（`["text","image"]`，預設只有文字）、`effort`（支援的等級清單） |
 
-- **FR-323-02 id：** 只能使用小寫英數、`-`、`_`，以英數開頭，最長 64 字元。`moda` 保留：只接受既有的 `apiKey`，其他鍵忽略並警告（moda 的端點仍用 `model.endpoint`）。
+- **FR-323-02 id：** 只能使用小寫英數、`-`、`_`，以英數開頭，最長 64 字元。`moda` 保留：只接受既有的 `apiKey`，其他鍵忽略並警告（moda 的端點仍用 `model.endpoint`）。`chatgpt`、`github-copilot` 也保留給第 2 期，使用者定義時視為無效（FR-323-06）。
 - **FR-323-03 可用的設定層：** 只接受使用者層、`--settings` 與 managed。
   - 專案層與 local 層的 `providers.<id>`（`moda` 以外）整筆忽略，包含只寫 `apiKey` 或 `models` 的情況，並警告一次，內容含檔案路徑與 id，不含值。已信任的資料夾也一樣。
   - 專案層的 `providers.moda.apiKey` 維持現行行為（REQ-292）。
@@ -149,7 +149,7 @@
 - **FR-323-21 錯誤：** HTTP 錯誤、200 但內容為 `error`、串流中途的 `error` 都視為失敗，不當作空白回覆。重試與 fallback 沿用現行規則（REQ-168、REQ-174）。訊息包含供應商 id、主機、狀態碼與供應商的說明，不含金鑰。401 時另列出金鑰來源。
 - **FR-323-22 空回覆：** `length` 且沒有內容時，說明輸出上限已用完，不重試。
 - **FR-323-23 換供應商時的歷史：** 不送出其他供應商產生的 thinking 簽章。工具呼叫 id 含目標協定不接受的字元時換成合法 id，並維持呼叫與結果的配對。會話檔保留原值。
-- **FR-323-24 計價：** 自訂供應商不套用內建價格表，也不依名稱推測家族（現行 `normalize_model` 會去掉前綴後比對）。只使用 REQ-081 `modelPricing` 中以完整 `provider/model` 設定的價格；沒有時費用標為未知。設有 `--max-budget-usd` 而價格未知時，啟動時說明無法計算費用。
+- **FR-323-24 計價：** 自訂供應商不套用內建價格表，也不依名稱推測家族（現行 `normalize_model` 會去掉前綴後比對）。只使用 REQ-081 `modelPricing` 中以完整 `provider/model` 設定的價格；沒有時，`/usage` 顯示為未計價；`-p` 的 `total_cost_usd` 與 `--max-budget-usd` 依 REQ-034 使用預設價，`costBasis` 為 `unknown`。設有 `--max-budget-usd` 而使用預設價時，啟動時說明金額只是估計。
 - **FR-323-25 缺少能力時：** 使用者明確要求的功能（effort、圖片、thinking 預算等）不支援時，每個會話說明一次，不無聲略過。只有 moda 提供的功能（`setup-token`、檔案下載等）在自訂供應商下回明確錯誤。
 
 ## 五、管控
@@ -250,7 +250,7 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 | 17 | 20 | `prompt_tokens` 100、`cached_tokens` 40 → 輸入 60、快取讀取 40。沒有 `usage` → 顯示未知 |
 | 18 | 01、20 | 未設定輸出上限 → 請求沒有上限欄位。`--max-tokens 100` 加 `maxTokensField: "max_completion_tokens"` → 只送 `max_completion_tokens: 100` |
 | 19 | 10、11 | 有 `models` 時選用未列的名稱 → 結束碼 1，acme 收到 0 個請求。`--list-models` 中 moda 與 acme 的同名模型各一行；關閉 acme → moda 仍列出，stderr 說明，結束碼 0 |
-| 20 | 24 | `acme/claude-opus-5` 沒有 `modelPricing` → 費用為未知，不套用 Opus 價格 |
+| 20 | 24 | `acme/claude-opus-5` 沒有 `modelPricing` → `/usage` 為未計價；`-p` 以預設價計，`costBasis` 為 `unknown`。兩者都不套用 Opus 價格 |
 | 21 | 26、27 | `availableModels: ["opus"]` → `acme/m1` 被拒。`deniedModels: ["m1"]` → `acme/m1` 被拒 |
 | 22 | 16、23 | 在 moda 產生含 thinking 簽章與工具呼叫的歷史後，`/model acme/m1` → 顯示去向說明；請求不含簽章。工具 id 為 `functions.Read:0` 的歷史切回 moda → id 只含合法字元且配對正確 |
 | 23 | 20、25 | 模型沒有列出 `effort`，加 `--effort high` → 請求沒有 `reasoning_effort`，並說明一次 |
@@ -284,7 +284,7 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 
 **OQ-1～OQ-5：** PM 2026-12-24 全部照建議採用。OQ-1 的第 2 批緊接 1b，不延到第 2 期。
 
-# 裁決與待決事項
+# 裁決紀錄
 | OQ | 項目 | 說明與建議 |
 |---|---|---|
 | OQ-1 | OpenAI Responses API | 只做 Chat Completions，OpenAI 的 GPT-6 Astra、GPT-6.1 Sol 不能使用工具，「OpenAI API key」只涵蓋較舊的模型。**建議：** 第 1 期分兩批，第 1 批 Chat Completions，第 2 批加 `api: "responses"`；第 2 批條文於裁決後補上。ChatGPT 訂閱的官方流程也只使用 Responses，可以共用。第 1 批選用已知不支援的模型時，顯示供應商的錯誤，不事先封鎖。 |
@@ -293,8 +293,8 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 | OQ-4 | 自動偵測本機模型 | OpenCode 會自動探測 Ollama 等本機服務。**建議：** 不做，使用者明確定義才連線；沒寫 `models` 時已會查詢模型清單。 |
 | OQ-5 | FR-323-09 的嚴格程度 | 專案設定的 `model` 目前可以生效。本條只在使用者定義了供應商、且會跨供應商時才忽略。**建議：** 採用。 |
 | OQ-6 | moda 端點的兩種協定 | `agent-prompt`、`remote_control` 等命令對 moda 仍使用 `/chat/completions`，D-037 的修正沒有涵蓋。這是既有行為，不屬於多供應商功能。**PM 裁決（2026-12-24）：** 不另開任務。實測 main 的 `agent-prompt` 正常，由 AC-323-25 涵蓋。 |
-| OQ-7 | `api.openai.com` 預設 `responses` | 較新的模型只有 Responses 能使用工具，OpenAI 也建議新專案使用。但 1b 先合入時，沒寫 `api` 的使用者會用 Chat Completions，第 2 批合入後改變。**建議：** 採用，1b 與第 2 批在同一版出版，避免行為改變。**（待 PM 裁決）** |
-| OQ-8 | 快取寫入的單價欄位 | OpenAI 的快取時限是 30 分鐘與 12 小時，`modelPricing` 只有 5 分鐘與 1 小時兩欄。**建議：** 依 FR-323-38 對應，不新增欄位。**（待 PM 裁決）** |
+| OQ-7 | `api.openai.com` 預設 `responses` | 較新的模型只有 Responses 能使用工具，OpenAI 也建議新專案使用。但 1b 先合入時，沒寫 `api` 的使用者會用 Chat Completions，第 2 批合入後改變。**建議：** 採用，1b 與第 2 批在同一版出版，避免行為改變。**PM 2026-12-24 採用。** |
+| OQ-8 | 快取寫入的單價欄位 | OpenAI 的快取時限是 30 分鐘與 12 小時，`modelPricing` 只有 5 分鐘與 1 小時兩欄。**建議：** 依 FR-323-38 對應，不新增欄位。**PM 2026-12-24 採用。** |
 
 # 分批建議
 | 批 | 內容 | 前置 |
@@ -310,4 +310,5 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 
 # 變更紀錄
 - 2026-12-24：初版，第 1 期條文（SA-365）。
+- 2026-12-24：OQ-6～OQ-8 寫入裁決；FR-323-24、AC-20 改為與 REQ-034 的預設價一致；FR-323-02 保留 `chatgpt`、`github-copilot`。
 - 2026-12-24：依 PM 裁決補專案層 `env` 限制（FR-323-29、30）、子程序的 AC、說明文件（FR-323-31），並新增第 2 批 Responses 條文（FR-323-32～39）。

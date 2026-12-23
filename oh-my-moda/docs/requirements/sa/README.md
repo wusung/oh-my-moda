@@ -341,7 +341,8 @@
 |多行輸入|Ctrl+J、Shift+Enter、Alt+Enter、`\` 後 Enter 換行【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.357 實測】|未實作（Ctrl+J 會送出）|SA-357（前置 SA-303）|REQ-318-multiline-input.md|
 |會話支援遠端 MCP 伺服器|`type` 為 `http`、`sse` 的伺服器：連線、session、標頭與 OAuth token、重新導向、逾時、重試與重連、背景啟動【來源: https://code.claude.com/docs/en/mcp ；MCP 規格 2025-11-25；CC 2.1.357 實測】|未實作（可加入設定，會話不連線）|SA-359（v0.12.0，分四批）|REQ-319-mcp-http-transport.md|
 |Bash 工具使用 bash 執行|選用 bash 的順序與退路、啟動方式與環境、適用位置、權限判定的解讀方式與 `[[ … ]]`、使用者的別名與函式【來源: https://code.claude.com/docs/en/tools-reference ；CC 2.1.357 實測】|未實作（使用 `sh`，Debian／Ubuntu 為 dash）|D-225（第一批，前置 D-219）；第二批 SA-362|REQ-320-bash-tool-shell.md|
-|多模型來源（第 1 期）|`provider/model` 選用自訂 OpenAI 相容端點（OpenAI API key、閘道、本機模型）；供應商只能由使用者層、`--settings`、managed 定義；金鑰不跨供應商【來源: 使用者 2026-12-24 指示；參考 https://opencode.ai/docs/providers/ ；CC 無對應功能】|未實作（只有 moda，Anthropic Messages 協定）|SA-365（1a、1b、2 批；第 2、3 期待可行性裁決）|REQ-323-multi-provider.md|
+|多模型來源（第 1 期）|`provider/model` 選用自訂 OpenAI 相容端點（OpenAI API key、閘道、本機模型）；供應商只能由使用者層、`--settings`、managed 定義；金鑰不跨供應商【來源: 使用者 2026-12-24 指示；參考 https://opencode.ai/docs/providers/ ；CC 無對應功能】|未實作（只有 moda，Anthropic Messages 協定）|SA-365（1a、1b、2 批；ChatGPT 訂閱見 REQ-324）|REQ-323-multi-provider.md|
+|ChatGPT 訂閱登入|內建供應商 `chatgpt`：OpenAI 官方的動態註冊登入、token 更新與撤銷、模型清單、Responses 協定的差異與額度錯誤【來源: https://developers.openai.com/siwc/token-sharing-open-source ；CC 無對應功能】|未實作|SA-366（前置 REQ-323 第 2 批）|REQ-324-chatgpt-subscription.md|
 
 ## Changelog 比對紀錄
 
