@@ -62,7 +62,7 @@ pub struct Run {
 impl Case {
     pub fn new(mode: &str) -> Self {
         let root = tempfile::Builder::new().prefix("ommd-d196-").tempdir().unwrap();
-        for dir in ["home/.claude", "work/.claude", "hooks", "bin"] {
+        for dir in ["home/.claude", "work/.claude", "hooks", "bin", "tmp"] {
             std::fs::create_dir_all(root.path().join(dir)).unwrap();
         }
         std::fs::write(root.path().join("work/s.py"), "import sys\nopen(sys.argv[1], 'w').close()\n").unwrap();
@@ -192,6 +192,7 @@ impl Case {
             .env("HOME", self.path("home"))
             .env("OMMD_SESSIONS_DIR", self.path("sessions"))
             .env("OMMD_MEMORY_DIR", self.path("memory"))
+            .env("OMMD_TMPDIR", self.path("tmp"))
             .env("OMMD_MANAGED_SETTINGS_FILE", self.path("managed.json"))
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")

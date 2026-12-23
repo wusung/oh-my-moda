@@ -4,6 +4,7 @@ pub mod filter;
 pub mod instance;
 pub mod json_schema;
 pub mod line_input;
+pub mod markdown;
 pub mod memory;
 pub mod pricing;
 pub mod remote_client_addr;

@@ -149,6 +149,22 @@ pub fn tree_root() -> PathBuf {
     scratchpad_root().join(name)
 }
 
+/// 沙箱內可寫的每使用者暫存目錄（REQ-073）：（整棵樹, 其中給 `TMPDIR` 用的 `tmp`）。
+/// 專案層的名稱由絕對路徑轉成，必以 `-` 開頭，不會與 `tmp` 相同。無法使用時回 `None`。
+pub fn user_tmp() -> Option<(PathBuf, PathBuf)> {
+    let tree = tree_root();
+    let tmp = tree.join("tmp");
+    for dir in [&tree, &tmp] {
+        if !dir.exists() {
+            ensure_dir_700(dir).ok()?;
+        }
+        if !is_own_dir(dir) {
+            return None;
+        }
+    }
+    Some((tree.canonicalize().ok()?, tmp.canonicalize().ok()?))
+}
+
 /// REQ-197-09：`path` 本身是目錄（不是符號連結）且屬於目前使用者。
 pub fn is_own_dir(path: &Path) -> bool {
     let Ok(meta) = std::fs::symlink_metadata(path) else {

@@ -5,6 +5,7 @@ use crate::tool::file_access::FileTarget;
 use crate::tool::{worktree_access, HiddenPaths, Tool};
 use oh_my_moda_config::path_rules::{self, Roots};
 use oh_my_moda_config::permission_rules::RuleDecision;
+use oh_my_moda_config::settings::PermissionMode;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -42,14 +43,16 @@ impl AgenticLoop {
             return Some(reason);
         }
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
-        let rule = rule_decision::evaluate(tool_name, args, &self.settings, None, &mapped, None, Some(target));
+        // deny 不受權限模式影響，`mode` 只影響 Bash
+        let rule = rule_decision::evaluate(tool_name, args, &self.settings, None, PermissionMode::Manual, None, Some(target));
         let RuleDecision::Deny(text) = &rule else { return None };
         let reason = format!("permission denied by settings: {mapped}({}) 命中 deny 規則 \"{text}\"", target.raw());
         Some(rule_decision::explained(reason, &rule, Some(target)))
     }
 
     /// 核准之後、執行之前的檢查。`target` 是判定過的檔案；參數在核准時被改過（prompt tool 的
-    /// `updatedInput`、全域參數）時重新解析。一律重驗 deny：等待核准期間檔案可能被換成連結。
+    /// `updatedInput`、全域參數）時重新解析。檔案工具一律重驗 deny：等待核准期間檔案可能被換成連結。
+    /// 核准工具改寫的 Bash 命令不重驗，照 CC（D-222）。
     /// PreToolUse hook 在判定之前已執行，這裡不重跑（D-196）。
     /// 回傳要執行的檔案，或給模型的拒絕訊息。
     pub(super) fn check_before_run(
