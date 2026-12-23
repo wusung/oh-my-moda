@@ -29,9 +29,22 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 - FR-073-09（專案層放寬 sandbox，2026-12-22 新增，PM f692c20fd 採用，任務 SA-317）：專案層指 `.claude/settings.json`、`.claude/settings.local.json` 與 `ommd.*`。
   - **預設照 CC 允許放寬。** 專案層的 `enabled`、`failIfUnavailable` 覆寫使用者層；`excludedCommands`、`filesystem.allowWrite`、`network.allowedDomains` 與使用者層合併；`denyRead`、`denyWrite` 也是合併，專案層寫空陣列不能清掉使用者層的項目。
   - **鎖定條件：** 有效的 `sandbox.enabled` 在使用者層、`--settings` 或 managed 為 `true`，而且 managed 或 `--settings` 明確設定 `allowUnsandboxedCommands: false`。managed 設 `true` 時，`--settings` 的 `false` 無效。只寫在使用者設定檔的 `false` 不構成鎖定（CC 實測）。
-  - **鎖定後忽略專案層的下列內容：** `enabled: false`、`failIfUnavailable: false`（該鍵在較高信任的層為 `true` 時）；`excludedCommands`、`network.allowedDomains`、`filesystem.allowWrite` 的項目；`network.proxy`。專案層的 `denyRead`、`denyWrite` 照常生效。
+  - **鎖定後忽略專案層的下列內容：** `enabled: false`、`failIfUnavailable: false`（該鍵在較高信任的層為 `true` 時）；`excludedCommands`、`network.allowedDomains`、`filesystem.allowWrite` 的項目；`network.proxy`；`network.allowAllUnixSockets: true`（FR-073-10）。專案層的 `denyRead`、`denyWrite` 照常生效。
   - 忽略時不必通知（CC 同）；ommd 可在 `ommd sandbox` 的狀態輸出列出。
   - CC 另可用 managed 的 `network.allowManagedDomainsOnly` 鎖定，並涵蓋 ommd 尚未支援的鍵（`allowRead`、`ignoreViolations` 等）；日後實作這些鍵時一併遵守。
+
+- FR-073-10（Unix socket，2026-12-23 新增，任務 SA-336）：適用 Linux 與 WSL2。
+  - **預設擋下。** 沙箱內的命令與其所有子行程呼叫 `socket(AF_UNIX, …)` 一律得到 `EPERM`，不分檔案路徑或抽象位址、stream 或 dgram。`socketpair()` 不擋。
+  - **堵住繞道。** `io_uring_setup`、`io_uring_enter`、`io_uring_register` 同樣回 `EPERM`，否則可用 `IORING_OP_SOCKET` 建立 socket。
+  - **放行鍵：** `sandbox.network.allowAllUnixSockets`，布林，預設 `false`。設為 `true` 時不套用這道過濾，連 `AF_VSOCK` 一併放行；WSL2 上等於可以啟動 Windows 程式。
+  - **範圍：** 任何設定層都能設。專案層的 `true` 預設有效（照 CC），FR-073-09 的鎖定成立時忽略。
+  - **`network.allowUnixSockets`（路徑清單）只適用 macOS**，在 Linux、WSL2 忽略，不得當成放行；seccomp 看不到路徑。
+  - **不影響：** `excludedCommands` 的命令，以及在沙箱外重試的命令。
+  - **ommd 自己的 proxy 橋接不得成為缺口。** 橋接程式先啟動，再對使用者命令套用過濾；使用者命令不能連到橋接用的 socket，也不能以 ptrace 或 `/proc/<pid>/mem` 控制橋接程式。
+  - **套用失敗就不執行命令**（CC 實測同），錯誤訊息說明原因；不得在沒有過濾的情況下照常執行。這與 `failIfUnavailable` 無關，該鍵只管整個沙箱無法建立的情況。x86_64、aarch64 以外的架構沒有過濾，啟動時警告（CC 開源碼同）。
+  - **必須能在限制非特權使用者命名空間的 Ubuntu 24.04 以上執行**（`kernel.apparmor_restrict_unprivileged_userns=1`），不得要求使用者放寬系統設定。CC 在這種機器上預設無法執行任何沙箱命令，見下方實測；ommd 不照抄這個限制。
+  - 命令因此失敗時，錯誤訊息依 NFR-073-04 指出 `sandbox.network.allowAllUnixSockets`。usage.md 須寫明：放行後可連 `docker.sock`，等於可以控制主機。
+- FR-073-11（沙箱內不得再建立使用者命名空間，2026-12-23 新增，**建議歸 SA-093**）：寫入限制靠唯讀掛載，命令若能自建使用者命名空間，就可能在自己的掛載副本中解除限制（CC 開源碼的說明）。所以 Linux、WSL2 沙箱內的命令不得建立使用者命名空間，不論 `allowAllUnixSockets` 為何。`bwrap` 0.8.0 以上可用 `--disable-userns`，本機實測有效；版本太舊而無法限制時須警告。
 
 # 非功能需求 (NFR)
 - NFR-073-01：沙箱引導開銷不得使單一命令延遲增加超過 20%（不含刻意等待）；proxy 連線建立應重用連線池。
@@ -57,6 +70,34 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - 沒有鎖定：專案層 `enabled: false`、`excludedCommands` 含 `touch`、`filesystem.allowWrite` 含 `<外部目錄>`，各測一次 → `touch <外部目錄>/f` 都成功。專案層沒有 sandbox 設定，或 `denyRead: []` → 失敗；後者讀 `<密檔>` 也失敗。
   - 以 `--settings` 或 managed 加上 `allowUnsandboxedCommands: false` 後，上述三種放寬都無效，`touch` 失敗；專案層新增的 `denyRead` 仍生效。
   - `allowUnsandboxedCommands: false` 只寫在使用者設定檔 → 不鎖定，結果同第一點。
+
+- AC-073-10（FR-073-10 預設擋下）：Linux，啟用沙箱，不設 `allowAllUnixSockets`。在沙箱外先啟動一個監聽 `<工作目錄>/s.sock` 的 HTTP stub；同一組命令先在沙箱外執行並成功，作為對照。沙箱內：
+  - `curl --unix-socket ./s.sock http://x/`、`python3 -c "import socket; socket.socket(socket.AF_UNIX).connect('s.sock')"`、同一段 python 包在 `sh -c` 內，都失敗；python 的錯誤是 `EPERM`，stub 收到 0 次連線。
+  - `python3 -c "import socket; socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)"` 失敗；`socket.socketpair()` 成功。
+  - 以 `syscall(425, …)` 呼叫 `io_uring_setup` 得到 `EPERM`。測試機本身停用 io_uring 時（沙箱外也失敗）這點記為無法驗證。
+  - `allowedDomains` 內的主機仍可經 proxy 連線成功，證明橋接沒有被一起擋掉。
+- AC-073-11（FR-073-10 放行與範圍）：同上環境：
+  - 使用者層或專案層設 `allowAllUnixSockets: true` → curl 與 python 都連得到 stub；`touch $HOME/<檔>` 仍失敗。
+  - 專案層設 `true`，並以 `--settings` 設 `enabled: true`、`allowUnsandboxedCommands: false` → 仍擋下。
+  - 只設 `allowUnixSockets: ["<s.sock 的絕對路徑>"]` → 仍擋下。
+  - `excludedCommands: ["curl *"]` → curl 連得到，python 仍擋下。
+- AC-073-12（FR-073-10 橋接）：沙箱內列出 `/proc/*/cmdline` 與 `/proc/net/unix` 能找到的橋接行程與 socket，逐一嘗試連線、以 `gdb -p` 或 python 的 `ptrace(PTRACE_ATTACH)` 附加，全部失敗。看不到任何橋接行程也算通過。
+- AC-073-13（FR-073-10 受限的 Ubuntu）：在 `sysctl kernel.apparmor_restrict_unprivileged_userns` 為 `1` 的機器執行 AC-073-10，結果相同，過程不修改系統設定。過濾無法套用時命令不執行，以單元測試注入失敗驗證。
+- AC-073-14（FR-073-11）：沙箱內以 python ctypes 呼叫 `unshare(0x10000000)`（`CLONE_NEWUSER`）回傳 -1；同一段程式在沙箱外回傳 0。`allowAllUnixSockets` 為 `true` 與 `false` 各測一次。
+
+# Unix socket：來源與實測（2026-12-23）
+CC 2.1.356，Ubuntu，`apparmor_restrict_unprivileged_userns=1`，`-p` 與 bypassPermissions。
+
+| 情境 | CC 結果 |
+|---|---|
+| 沙箱關閉，或命令列在 `excludedCommands` | 路徑與抽象 socket 都連得到 |
+| 沙箱啟用，預設 | 所有沙箱命令都沒有執行，rc=1：`apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; …): Permission denied` |
+| 只設 `allowUnixSockets` 清單 | 同預設 |
+| 使用者層或專案層 `allowAllUnixSockets: true` | 路徑 socket 連得到；抽象 socket 連不到（網路命名空間不同）；socketpair、dgram、vsock、io_uring 可用 |
+| 專案層 `true`，加上 `--settings` 鎖定 | 同預設，專案層的值被忽略 |
+
+- **CC 的過濾效果本身沒有在本機測到**，因為套用階段就失敗。`EPERM`、io_uring、橋接隔離、使用者命名空間的條文依據是 CC 開源的 sandbox-runtime 0.0.84（README 與原始碼）；放行鍵、`AF_VSOCK`、WSL2 與 `allowUnixSockets` 依官方 settings-reference。managed 層只讀文件。
+- **可行性（SA 本機驗證，不是 ommd 的結果）：** 在 `bwrap --unshare-net --disable-userns` 內，以 `PR_SET_NO_NEW_PRIVS` 加 seccomp 過濾後再執行命令，不需要巢狀命名空間，也不需要特權。路徑、抽象、dgram socket 與 io_uring 都得到 `EPERM`，socketpair 與 `AF_INET` 正常；拿掉過濾後路徑 socket 連得到。
 
 # 專案層放寬 sandbox：實測（2026-12-22）
 使用者層啟用 sandbox 並設 `denyRead`。CC 為 2.1.355，以 `-p` 與 bypassPermissions 執行，Linux，bubblewrap；ommd 為 0.10.0-rc.1。「讀」是使用者禁止讀取的檔案，「寫」是工作目錄外的目錄。
@@ -90,6 +131,7 @@ M2 — 安全邊界屬核心強化項；與權限模式、hooks 同里程碑交�
 - 憑證遮罩的佔位符機制是否複用既有 HTTP client 管線，或需獨立 proxy 元件？
 - MCP 伺服器與 hooks 明確於沙箱外執行；是否需要第二階段「MCP 進沙箱」方案？
 - 與 `--dangerously-skip-permissions` 併用時的優先序如何定義？
+- **未列入 `allowedDomains` 的主機（請 PM 裁決，SA-336 派工前）：** FR-073-03 與 AC-073-02 寫一律拒絕，CC 不是這樣。依官方文件，CC 依權限模式決定：default、acceptEdits、plan 詢問，auto 交給分類器，dontAsk 擋下，bypassPermissions 直接連線；設了 `network.strictAllowlist: true` 或 managed 的 `allowManagedDomainsOnly` 才一律拒絕。`deniedDomains` 可明確拒絕，網域可寫 `*.example.com` 與 `:port`。建議照 CC 修改，現行 AC 改為在 `strictAllowlist: true` 下驗收。
 
 # 範圍釐清（SA-093 / 2026-12-19）
 
@@ -109,8 +151,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
-# 建議里程碑
-
 # 變更紀錄
+- 2026-12-23：新增 FR-073-10、FR-073-11、AC-073-10～14 與 Unix socket 實測表，FR-073-09 鎖定清單加入 `allowAllUnixSockets`（SA-336）；開放問題補未列入網域的處理。
 - 2026-12-22：新增 FR-073-09、AC-073-09 與實測表（SA，依 PM c65bd5b20；陣列寫法由 D-141 處理，不在此條）。
 - 2026-12-22：PM 採用 FR-073-09、AC-073-09（SA-317），設定鍵缺陷立為 D-142；範圍釐清段更正環境限制的說法；AC-073-02、AC-073-07 補間接連線與間接寫入（SA，依 f692c20fd）。
