@@ -1,0 +1,26 @@
+**Task ID:** D-135（PR #696 退回後的裁決）
+**From:** lead
+**To:** swe-20262312
+**結論：採退回檔的 (b)，照 REQ-153 FR-153-26 收窄。** 錯在原派工單第 6 點：把 Auto 專用的規定套到其他模式。該點的「`rm`、`rmdir` 的目標含變數或命令替換 → 一律視為關鍵路徑」作廢，以本檔為準。REQ 不修改，不需再等 PM。
+
+**做法：**
+1. `Hit` 增加第三種結果（建議 `UnknownRemoval(PathBuf)`），表示刪除目標含展開、無法判斷。`check()` 仍不含模式邏輯；D-133 會對它送分類器，所以 `CriticalRemoval` 與它必須分得出來。
+2. **以下仍是 `CriticalRemoval`：**
+   - 變數後直接接 `/` 或 `/*` 而結束，例如 `rm -rf "$DIR"/*`、`rm -rf $DIR/`。
+   - 遞迴刪除，而且目標只有命令替換，例如 ``rm -rf "$(pwd)"`` 與反引號寫法。非遞迴的 `rm $(ls)` 不算。
+   - 看得到的固定文字已足以確定是關鍵路徑的目標。同一個命令有多個目標時，任一個是關鍵路徑就算，且優先於 `UnknownRemoval`。
+3. **其餘含變數或命令替換的目標回 `UnknownRemoval`**，在 Manual、AcceptEdits、DontAsk 照一般規則判定：有 allow `Bash(rm *)` 就放行，沒有時與本 PR 之前的結果相同。AcceptEdits 不得因此免詢問放行無法判斷的目標。
+4. 受保護路徑的判定優先於 `UnknownRemoval`：看得到的文字命中受保護路徑時（例如 `rm -rf .git/$D`），仍是 `ProtectedWrite`。
+5. **不變，維持從嚴：** 命令解析失敗而出現 `rm`、`rmdir`；`cd` 目的地無法判斷時，後段以相對路徑刪除。REQ 沒有規定這兩種，PR 說明須列出。
+6. Plan、Auto、BypassPermissions 的結果必須與 main 完全相同，包括新的 `UnknownRemoval`。
+7. 更新 `docs/usage.md` 關鍵路徑一段：只列做法 2 的寫法。另外提醒：allow `Bash(rm *)` 時，`rm -rf "$DIR"` 這類命令會直接執行，建議不要設這麼寬的規則。
+8. 在 D-135 原單的 Reply 不必改寫；本次結果寫在你自己的交接單。
+
+**測試（先改測試，確認修正前失敗）：**
+- 退回檔列的四例（`rm -f "$tmp"`、`rmdir sub/$D`、`rm -rf a "b$D"`、`for d in a; do rm -rf $d; done`）：三種模式有 allow 時放行；沒有 allow 時 default、acceptEdits 詢問（`-p` 拒絕），dontAsk 拒絕。先以 main 的執行檔核對沒有 allow 時的結果；若不同，以 main 為準並回報。
+- 做法 2 的每種寫法，有 allow 時仍不放行。
+- 混合目標：`rm -rf "$D" /` 是 `CriticalRemoval`；`rm -rf "$D" .git` 是 `ProtectedWrite`。
+- 測試只驗證判定結果，或在隔離目錄內以已設定的變數執行。**不得實際執行目標為 `/`、家目錄，或含未設定變數的刪除命令。**
+- 原有的 AC-153-12 測試全部通過。
+
+**Reply：**
