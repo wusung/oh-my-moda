@@ -1,0 +1,40 @@
+0.1.0
+Type /help for available commands.
+warning: scratchpad: refusing to use "/dev/null/ommd-1000"
+ (a symlink, not a directory, or owned by another user); s
+cratchpad disabled for this session
+╭─────────────────────────────────────────────────────────
+───╮
+│ Welcome to oh my jet!
+   │
+│
+   │
+│ Current directory: ~/work
+   │
+│ Model: moda
+   │
+╰─────────────────────────────────────────────────────────
+───╯
+> TOOL run it
+● Bash(touch made_by_tool)
+
+Permission required for: Execute bash command: touch made_
+    by_tool: Manual mode: per-call approval required
+Allow this action? [y/n]:
+
+
+
+
+
+
+
+
+> queued while thinking
+> second queued
+  ⎿  Queued
+* Assembling…
+───────────────────────────────────────── D-198-swe-ommd ─
+❯ Press up to edit queued messages
+──────────────────────────────────────────────────────────
+~/work  moda  ctx 0%
+⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents
