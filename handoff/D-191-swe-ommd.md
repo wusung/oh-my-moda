@@ -135,3 +135,29 @@ commit hash：517f9c4e0（分支 D-191-swe-ommd）
   MODULE-LINT OK 752
 
 未完成的項目與原因：無。Step 3 的自查項目（head -12 新檔 use、git diff、merge() 順序、陣列元素長度、&String/String 比較、寫檔前目錄）皆已在修正後滿足；未跑 cargo test、未執行 ommd、未 push/fetch/stash/amend，均依交接單「不要做」區段保留。Step 4 已填寫。
+
+## 退回修正 2（OMMD-WATCH，2026-12-23）
+退回修正 1 的 7 項都已改對。代跑 `cargo check` 只剩 1 個編譯錯誤：
+```
+error[E0432]: unresolved import `std::io::Stdio`
+ --> crates/oh-my-moda-cli/tests/d191_project_auto_mode.rs:5:5
+```
+編譯器建議的 `std::io::stdio` 是錯的，不要採用。`Stdio` 在 `std::process`。
+
+步驟：
+1. 只改 `/home/ubuntu/Workspace/oh-my-moda-wt/D-191-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/tests/d191_project_auto_mode.rs`：用 Edit 刪掉 `use std::io::Stdio;` 這一行，並把 `use std::process::Command;` 改成 `use std::process::{Command, Stdio};`。其他內容不動。
+2. Bash：`grep -n '^use' /home/ubuntu/Workspace/oh-my-moda-wt/D-191-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/tests/d191_project_auto_mode.rs`，應剛好 4 行，且沒有 `std::io`。
+3. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-191-swe-ommd add oh-my-moda/crates`，再 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-191-swe-ommd commit -m "D-191: 修正 Stdio 匯入路徑（試跑）"`。不 amend、不 push、不跑 cargo、不執行 ommd。
+4. 用 Edit 把下一行換成 commit hash 與步驟 2 的原始輸出。
+
+commit hash：dc14be8a6（分支 D-191-swe-ommd）
+
+步驟 2 原始輸出：
+4:use std::fs;
+5:use std::path::PathBuf;
+6:use std::process::{Command, Stdio};
+8:use serde_json::json;
+
+（剛好 4 行，沒有 std::io）
+
+未完成的項目與原因：無。Step 4 已填寫。

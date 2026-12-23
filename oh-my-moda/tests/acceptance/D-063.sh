@@ -4,6 +4,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 模型請求只打 127.0.0.1 stub（隨機假金鑰，記錄請求與 tool_result）；HOME＝$SB/D-063-home；settings 權限 bypassPermissions（讓 bash／todowrite 實際執行）。
 # 約 60 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

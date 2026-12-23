@@ -5,17 +5,16 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
 
 mod git_root;
+mod session;
+pub use session::{project_allow_applies, rebind, session_level, start, TrustLevel};
 
 /// 單次信任的環境變數；只認 `1`，只讀啟動時的行程環境（任何設定檔的 `env` 都無效）。
 pub const TRUST_ENV: &str = "OMMD_TRUST_WORKSPACE";
 
 /// 本次執行以旗標或環境變數表示信任。
 static RUN_REQUESTED: AtomicBool = AtomicBool::new(false);
-/// 單次信任涵蓋的資料夾：啟動時的工作目錄（實際路徑）。
-static RUN_FOLDER: OnceLock<PathBuf> = OnceLock::new();
 
 /// 讀取並移除 [`TRUST_ENV`]，之後啟動的子程序都不會繼承它。
 ///
@@ -26,18 +25,13 @@ pub unsafe fn take_env_request() {
     // SAFETY: 由呼叫端保證此時只有單一執行緒。
     unsafe { std::env::remove_var(TRUST_ENV) };
     if requested {
-        RUN_REQUESTED.store(true, Ordering::SeqCst);
+        request_run_trust();
     }
 }
 
-/// 併入 `--trust-workspace` 旗標，並把單次信任綁定到目前的工作目錄（`--worktree` 切換後呼叫）。
-pub fn bind_run_folder(flag: bool) {
-    if flag {
-        RUN_REQUESTED.store(true, Ordering::SeqCst);
-    }
-    if let Some(dir) = std::env::current_dir().ok().and_then(|d| d.canonicalize().ok()) {
-        let _ = RUN_FOLDER.set(dir);
-    }
+/// 本次執行帶有 `--trust-workspace` 旗標。
+pub fn request_run_trust() {
+    RUN_REQUESTED.store(true, Ordering::SeqCst);
 }
 
 /// 本次執行是否以旗標或環境變數表示信任。
@@ -45,11 +39,29 @@ pub fn run_requested() -> bool {
     RUN_REQUESTED.load(Ordering::SeqCst)
 }
 
-/// `dir` 是否受信任：單次信任，或在使用者的信任清單內。
+/// 重新判定 `dir`：單次信任優先，其次為使用者的信任清單。只讀檔案。
+/// 啟動後要查目前的結果，用 [`session_level`] 或 [`is_trusted`]。
+pub fn evaluate(dir: &Path) -> TrustLevel {
+    if run_requested() {
+        return TrustLevel::Exact;
+    }
+    dirs::home_dir().map_or(TrustLevel::Untrusted, |home| listed_level(&home, dir))
+}
+
+/// `dir` 是否受信任：本次執行的資料夾用啟動時的判定，其他資料夾查信任清單。
 pub fn is_trusted(dir: &Path) -> bool {
-    let run = run_requested()
-        && RUN_FOLDER.get().is_some_and(|folder| dir.canonicalize().is_ok_and(|d| d == *folder));
-    run || dirs::home_dir().is_some_and(|home| is_listed(&home, dir))
+    match session::level_for(dir) {
+        Some(level) => level != TrustLevel::Untrusted,
+        None => dirs::home_dir().is_some_and(|home| is_listed(&home, dir)),
+    }
+}
+
+/// 信任單位：worktree 為主 checkout 的根目錄，repo 內為 repo 根目錄，其他為 `dir` 本身。
+pub fn trust_unit(dir: &Path) -> PathBuf {
+    let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    git_root::main_checkout(&dir)
+        .or_else(|| dir.ancestors().find(|folder| git_root::is_root(folder)).map(Path::to_path_buf))
+        .unwrap_or(dir)
 }
 
 /// 信任清單：`~/.config/ommd/trusted-folders`，一行一個絕對路徑。
@@ -59,11 +71,23 @@ pub fn list_path(home: &Path) -> PathBuf {
 
 /// `dir` 是否被信任清單涵蓋。git worktree 另以主 checkout 的根目錄判定。
 pub fn is_listed(home: &Path, dir: &Path) -> bool {
-    let Ok(dir) = dir.canonicalize() else { return false };
-    let Ok(text) = std::fs::read(list_path(home)) else { return false };
+    listed_level(home, dir) != TrustLevel::Untrusted
+}
+
+/// 信任清單對 `dir` 的判定。
+fn listed_level(home: &Path, dir: &Path) -> TrustLevel {
+    let Ok(dir) = dir.canonicalize() else { return TrustLevel::Untrusted };
+    let Ok(text) = std::fs::read(list_path(home)) else { return TrustLevel::Untrusted };
     let entries = parse_entries(home, &text);
-    covered(&entries, &dir)
-        || git_root::main_checkout(&dir).is_some_and(|main| covered(&entries, &main))
+    if covered(&entries, &dir) {
+        // repo 內：`covered` 不會越過 repo 根目錄，該項目必在信任單位之內。
+        let exact = entries.contains(&dir) || dir.ancestors().any(git_root::is_root);
+        return if exact { TrustLevel::Exact } else { TrustLevel::Parent };
+    }
+    match git_root::main_checkout(&dir) {
+        Some(main) if covered(&entries, &main) => TrustLevel::Exact,
+        _ => TrustLevel::Untrusted,
+    }
 }
 
 /// 有效項目的實際路徑。只去除行尾換行；空行、`#` 開頭、相對路徑、不存在的路徑略過；

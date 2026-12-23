@@ -466,6 +466,10 @@ expect allow "wait 階段（已開 task PR，無備份）→ 放行關 tab（同
 rm -rf "$R/handoff/backup" "$R/handoff/ZT-903-"*.md; g worktree remove --force "$W6"; set_tabs "${DEFTABS[@]}"
 W7=$R-wt/ZT-904-swe-7; g worktree add -q -b ZT-904-swe-7 "$W7" main; printf '# 派工\n**Task ID:** ZT-904\n\n## Reply\n結論：功能已在 main，無變更，請 Lead 裁決。\n' > "$R/handoff/ZT-904-swe-7.md"; set_tabs "${DEFTABS[@]}" wD:t7=swe-7
 expect allow "decide 階段（swe 回報無變更、0 commit、無改動）→ 放行關 tab 釋放名額（2026-12-14）" $HP "$(bj 'herdr tab close wD:t7')" $ME; rm -f "$R/handoff/ZT-904-"*.md; g worktree remove --force "$W7"; set_tabs "${DEFTABS[@]}"
+W10=$R-wt/ZT-905-backport-v0.9.0; g worktree add -q -b ZT-905-backport-v0.9.0 "$W10" main; echo b > "$W10/b.txt"; git -C "$W10" add b.txt; git -C "$W10" commit -qm "ZT-905: bp"; printf '# 派工\n**Task ID:** ZT-905-backport-v0.9.0\n\n## Reply\n' > "$R/handoff/ZT-905-backport-v0.9.0-swe-10.md"; touch -d '-2 hours' "$R/handoff/ZT-905-backport-v0.9.0-swe-10.md"; set_tabs "${DEFTABS[@]}" wD:t10=swe-10
+expect deny "seal 階段（backport 有 commit、未封存）、沒有備份 → 擋（2026-12-22 PR-606）" $HP "$(bj 'herdr tab close wD:t10')" $ME; why "seal 理由引 \$fact（--seal）" "--seal ZT-905-backport-v0.9.0"; if reason | grep -qF merge-platform; then fail "seal 理由不得要求交合併單"; else pass "seal 理由不提合併單"; fi
+mkdir -p "$R/handoff/backup/ZT-905-backport-v0.9.0"; git -C "$W10" diff main > "$R/handoff/backup/ZT-905-backport-v0.9.0/bp.diff"; touch -d '+1 minute' "$R/handoff/backup/ZT-905-backport-v0.9.0/bp.diff"
+expect allow "seal 階段：備份比工作樹新 → 放行關 tab" $HP "$(bj 'herdr tab close wD:t10')" $ME; rm -rf "$R/handoff/backup" "$R/handoff/ZT-905-"*.md; g worktree remove --force "$W10"; set_tabs "${DEFTABS[@]}"
 expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
 set_tabs "${DEFTABS[@]}" wD:t8=swe-8
 expect allow "關閉 swe tab：unknown（swe-8 無交接單）" $HP "$(bj 'herdr tab close "wD:t8"')" $ME
@@ -891,7 +895,7 @@ chk "Q8 path-typo 紀錄經 hook_log（類別 path-typo/typo-path、KEY 值遮�
 # git pre-commit：暫存的 oh-my-moda/tests/acceptance/*.sh 跑 shellcheck -S error（2026-12-17：qa 主 tree 直接 commit 的 SA-083.sh 讓 main 的 CI lint 紅了約 1.5 小時）
 sec "git pre-commit 驗收腳本"
 PC=$T/pc; GHK=$T/gh/scripts; mkdir -p "$GHK/git-hooks" "$GHK/py" "$PC/oh-my-moda/tests/acceptance" "$PC/scripts"
-cp "$SRC/scripts/git-hooks/pre-commit" "$GHK/git-hooks/"; cp "$SRC/scripts/py/staged_shellcheck.py" "$GHK/py/"
+cp "$SRC/scripts/git-hooks/pre-commit" "$GHK/git-hooks/"; cp "$SRC/scripts/py/staged_shellcheck.py" "$SRC/scripts/py/push_policy.py" "$SRC/scripts/py/pr_policy.py" "$GHK/py/"
 git -C "$PC" init -q -b main; ln -s "$GHK/git-hooks/pre-commit" "$PC/.git/hooks/pre-commit"   # 與 install.sh 相同：符號連結（hook 以 readlink -f 找 py/）
 BADSH='#!/usr/bin/env bash
 echo "用法 `init <name>` 退碼 2"'
@@ -911,6 +915,13 @@ if command -v shellcheck >/dev/null; then
 else
   echo "  SKIP 找不到 shellcheck（PC1～PC4 未執行）"
 fi
+# 推 main 的敏感路徑（2026-12-23 PUSH-POLICY-acceptance-name）：main 上 commit 先跑 push_policy --staged
+git -C "$PC" reset -q; git -C "$PC" checkout -q -- . 2>/dev/null; git -C "$PC" clean -qfd
+git -C "$PC" commit -q --allow-empty -m base5 && git -C "$PC" update-ref refs/remotes/origin/main HEAD
+echo x > "$PC/scripts/SA-5-tokens.txt"
+chk "PC5 main 上 commit 憑證相關檔名（scripts/）→ 拒絕並列 PUSHPOLICY DENY" eval '! pc deny5 && grep -q "PUSHPOLICY DENY" "$T/pc.out"'
+git -C "$PC" reset -q; rm "$PC/scripts/SA-5-tokens.txt"; printf '#!/usr/bin/env bash\necho "ok $1"\n' > "$PC/oh-my-moda/tests/acceptance/SA-5-tokens.sh"
+chk "PC6 驗收腳本檔名含 tokens → 允許" pc ok6
 
 # ════════════════════════════════════════════════════════════════════════
 sec 安全與工具

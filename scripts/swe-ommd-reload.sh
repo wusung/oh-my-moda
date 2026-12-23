@@ -40,7 +40,7 @@ if [ -z "$TASK" ]; then
     TASK=$(basename "${C%/oh-my-moda}")
 fi
 case "$(timeout 10 ommd-moda --help </dev/null 2>&1 | head -200)" in *' --task '*) TA=" --task '$TASK'" ;; *) TA= ;; esac   # D-031：與 start.sh 同；部署中的 ommd 支援 --task 才傳
-command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $S $(ommd_perm_flags "$M") --name '$TASK'$TA" >/dev/null
+command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} OMMD_TRUST_WORKSPACE=1 ommd-moda --session-id $S $(ommd_perm_flags "$M") --name '$TASK'$TA" >/dev/null
 rm -f "$FF"
 for _ in $(seq 1 30); do [ "$(ommd_status "$P")" = idle ] && break; sleep 2; done
 [ "$(ommd_status "$P")" = idle ] || log swe-ommd "reload：$P 重啟後未就緒（$(ommd_status "$P")），已以新版啟動仍記 bin（2026-12-14：原本 exit 不記 bin → 每輪重啟、閒置計時永遠歸零）"

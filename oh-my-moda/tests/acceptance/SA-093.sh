@@ -3,6 +3,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 說明：每條條件以已部署 ommd（經 moda_env.py 注入 auth 與本地 proxy）在沙盒內駕動模型端點執行 Bash 工具呼叫，驗證沙箱隔離。
 # 若模型端點不可用（HTTP 402），標記 SKIP 並附上錯誤摘要，不視為 REQ-073 功能缺陷。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 
 MODEL="${OMMD_MODEL:-nim/nemotron-3.5-super-120b}"

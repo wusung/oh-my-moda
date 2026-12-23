@@ -11,6 +11,8 @@ use crate::permission_rules::RuleDecision;
 use crate::settings::PermissionPrompts;
 
 mod commands;
+mod groups;
+mod patterns;
 mod removals;
 
 /// `home`、`home/proj`（cwd）；`proj` 內有 `.git`、`sub`（一般檔案）、`conf`（含受保護的 `ommd.json`）。

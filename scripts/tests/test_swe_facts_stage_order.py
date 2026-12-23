@@ -164,6 +164,33 @@ class StageOrder(Repo):
         os.utime(self.ticket, None)
         self.assertEqual(self.stage()[0], "handoff")
 
+    def test_hold_record_is_wait_with_reason(self):
+        """2026-12-23 PR-HOLD：已開 PR 且紀錄有「**暫緩合併：**」→ wait（附理由，tab 可關）；退回仍判 fix。"""
+        p = self.record(body="## D-31\n", ago=600)
+        with p.open("a", encoding="utf-8") as f:
+            f.write("**暫緩合併：** 等 v0.10.0 backport\n")
+        age(p, 600)
+        with self.ticket.open("a", encoding="utf-8") as f:
+            f.write("**Done：** PR 已開\n")
+        st, tid, msg = self.stage()
+        self.assertEqual((st, tid), ("wait", TID), msg)
+        self.assertIn("暫緩合併", msg)
+        self.reject(reason="> CI FAIL\n", kind="CI", ago=10)
+        self.assertEqual(self.stage()[0], "fix")
+
+    def test_hold_written_after_reject_still_fix_or_conflict(self):
+        """2026-12-23 PR-HOLD 審查（#651）：退回後 PM 才寫入「**暫緩合併：**」（紀錄比退回檔新）、HEAD＝退回 head → 仍 fix；衝突退回 → conflict。"""
+        self.reject(reason="> CI FAIL\n", kind="CI", ago=1200)
+        p = self.record(body="## D-31\n", ago=600)
+        with p.open("a", encoding="utf-8") as f:
+            f.write("**暫緩合併：** 等 v0.10.0 backport\n")
+        age(p, 600)
+        self.assertEqual(self.stage()[0], "fix")
+        with self.vf.open("a", encoding="utf-8") as f:
+            f.write(f"\n## 重驗：PR #420 與 main 衝突（head {self.head}）\n**來源：** 衝突\n**退回原因：** 衝突\n")
+        age(self.vf, 1200)
+        self.assertEqual(self.stage()[0], "conflict")
+
     def test_dirty_with_record_is_dev(self):
         self.record(body="## D-31\n")
         (self.wt / "s.sh").write_text("echo 3\n")
@@ -225,7 +252,7 @@ class BackportSealed(Repo):
         self.reg.write_text(f"{self.BR} SA-7 0.8.0 - {'b' * 40} -\n{self.BR} SA-7 0.8.0 {head} {'b' * 40} -\n")
 
     def test_backport_sealed_is_done(self):
-        self.assertEqual(self.stage()[0], "handoff", "未封存 → 照常 handoff")
+        self.assertEqual(self.stage()[0], "seal", "未封存 → seal（不開 task PR）")
         self.seal(self.btip)
         st, tid, msg = self.stage()
         self.assertEqual((st, tid), ("done", "SA-7"), msg)
@@ -236,11 +263,11 @@ class BackportSealed(Repo):
         (self.bwt / "b.txt").write_text("c\n")
         self.assertNotEqual(self.stage()[0], "done", "有未提交改動 → 不算完工")
         self.git("commit", "-qam", "SA-7: more", cwd=self.bwt)
-        self.assertEqual(self.stage()[0], "handoff", "封存後又 commit（tip≠登記 head）→ 不算完工")
+        self.assertEqual(self.stage()[0], "seal", "封存後又 commit（tip≠登記 head）→ 不算完工")
 
     def test_backport_registered_unsealed_not_done(self):
         self.reg.write_text(f"{self.BR} SA-7 0.8.0 - {'b' * 40} -\n")
-        self.assertEqual(self.stage()[0], "handoff")
+        self.assertEqual(self.stage()[0], "seal")
 
 
 if __name__ == "__main__":

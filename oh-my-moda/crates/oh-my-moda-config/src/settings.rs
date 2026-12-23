@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 mod bash_output; pub(crate) mod broken_files; pub mod classifier_model;
 mod context;
 mod hook_command;
-mod hook_on_failure; mod hook_types; mod http_hook;
-mod layer_merge;
+pub mod hook_events; mod hook_on_failure; mod hook_types; mod http_hook;
+pub mod layer_merge;
 mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub use model_access::{EndpointBlocked, ModelAccess};
 #[cfg(test)] mod managed_file_tests;
@@ -24,7 +24,7 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use bash_output::BashOutputMaxChars; pub use context::ContextSettings;
-pub use hook_command::{HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
+pub use hook_command::{HookArgs, HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use skills::{listing_budget_from_env, SkillListingSettings, SkillOverride, SkillOverrides, SkillsSettings};
@@ -34,7 +34,7 @@ pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
 use crate::permission_rules::{
-    check_rule_in, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
+    partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
     PermissionRuleIssue, RuleList,
 };
 fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
@@ -677,7 +677,7 @@ impl Settings {
             }
         }
         warnings.extend(policy_warnings);
-        warnings.extend(hook_command::timeout_warnings(&settings.hooks));
+        warnings.extend(hook_command::field_warnings(&settings.hooks));
 
         SettingsReport { settings, issues, warnings, sources }
     }
@@ -1277,7 +1277,7 @@ fn push_inspected(
                 list,
                 layer: layer.to_string(),
                 source: source.clone(),
-                error: check_rule_in(rule, list).err(),
+                error: layer_merge::project_allow::inspect_error(rule, list, layer, path),
             });
         }
     }

@@ -22,3 +22,5 @@
 - `module_lint` 通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**暫緩合併：** 等補修一輪（D-114 合入後，d163_prompt_spinner 測試缺 OMMD_TRUST_WORKSPACE=1，而 CI 沒有 tmux 會略過）；解除條件：併入 main、本機 tmux 測試通過並重推後，由 lead 移除本行

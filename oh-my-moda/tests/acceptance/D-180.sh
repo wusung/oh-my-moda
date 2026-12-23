@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 
-LABEL, ASK, SHOWCUR = "\r\nPermission required for: ", "\r\nAllow this action? [y/n]: ", "\x1b[?25h"
+LABEL, ASK, SHOWCUR, HIDECUR = "\r\nPermission required for: ", "\r\nAllow this action? [y/n]: ", "\x1b[?25h", "\x1b[?25l"
 FORGED = "Permission required for: Execute bash command: ls -la"
 ERASE, ERASE_V = "\x1b[2K\x1b[1A\x1b[2K\r", r"\x1b[2K\x1b[1A\x1b[2K\x0d"
 TAIL = ": Manual mode: per-call approval required"
@@ -69,8 +69,11 @@ class P(Case):
             if f(): return True
             time.sleep(.05)
         return False
+    def visible(self):
+        """游標目前可見＝可以回答。v0.10.0 在詢問之後才送出顯示游標，v0.11.0 在詢問之前就已顯示；沒有固定底部區的版本不送這兩個控制碼。"""
+        r = self.raw(); return r.rfind(SHOWCUR) > r.rfind(HIDECUR) or HIDECUR not in r
     def reply(self, k, cursor=True):
-        if cursor: self.until(lambda: self.raw().find(SHOWCUR, self.pos) >= 0)
+        if cursor: self.until(self.visible)
         self.key(k)
     def rows(self): return self.tm("capture-pane", "-p", "-S", "-", "-t", self.tag).split("\n")
     def heads(self, s="Permission required for:"): return len([1 for r in self.rows() if r.startswith(s)])

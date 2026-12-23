@@ -23,7 +23,7 @@ pub fn is_terminal_control(c: char) -> bool {
 
 /// 看不見的字元（Unicode Default_Ignorable_Code_Point，另加行間註解 U+FFF9～U+FFFB）。
 /// emoji 常用的 U+FE00～U+FE0F 除外。零寬連接符等在一般輸出屬正常內容，因此只在提示中轉換。
-fn is_invisible(c: char) -> bool {
+pub(crate) fn is_invisible(c: char) -> bool {
     matches!(c,
         '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
         | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{206f}' | '\u{3164}'
@@ -40,6 +40,13 @@ pub fn prompt_text(label: &str, untrusted: &str) -> String {
 /// 同 [`prompt_text`]，但固定只有一行（選單項目）：換行顯示為 `\x0a`，放不下的部分以 `...` 代替。
 pub fn prompt_line(label: &str, untrusted: &str) -> String {
     one_line(label, untrusted, width())
+}
+
+/// 一個欄位：同 [`prompt_text`]，但換行顯示為 `\x0a`，續行比 [`INDENT`] 多縮一層，
+/// 因此以 `INDENT` 開頭的列一定是新欄位。
+pub fn prompt_field(label: &str, untrusted: &str) -> String {
+    let rows = fold_rows(label, &untrusted.replace('\n', r"\x0a"), &INDENT.repeat(2), width());
+    rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n")
 }
 
 pub(crate) fn width() -> usize {
@@ -78,6 +85,13 @@ pub(crate) fn fold_rows(prefix: &str, untrusted: &str, indent: &str, width: usiz
     let mut rows = Vec::new();
     let mut row = Row { text: prefix.to_string(), chars: 0 };
     for c in untrusted.chars() {
+        // 一般 ASCII 佔大多數且必定原樣顯示、佔一欄，不逐字配置字串。
+        if matches!(c, ' '..='~') && (col < width || col <= indent.len()) {
+            row.text.push(c);
+            row.chars += 1;
+            col += 1;
+            continue;
+        }
         let shown = visible(c);
         let mut end = shown.chars().fold(col, advance);
         if c == '\n' || (end > width && col > indent.len()) {

@@ -27,6 +27,8 @@
 
 實際版面以 D-198 的 PR 為準，PR 開出後再以真實擷取畫面核對一次。
 
+**lead 補充（2026-12-23）：** PR #715 已開且審查、CI 都通過，只等本單合入。可直接擷取真實畫面的執行檔：`/home/ubuntu/Workspace/ommd-sandbox/d198-final/bin/ommd`（debug 建置，分支 head ccfb02962）。執行時隔離 HOME、使用本機假端點，並先設 `OMMD_TMPDIR=/dev/null`；不要部署這份執行檔。
+
 **Done when:** 測試通過並合入 main，Reply 寫明合併 commit，並通知 rel-pm。
 
 ## Reply

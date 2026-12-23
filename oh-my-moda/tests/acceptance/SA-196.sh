@@ -9,6 +9,7 @@
 # AC-196-07 需 1000 回合（PTY 約 160 秒，負載高時近 300 秒），於 stub 啟動後即在背景開跑，G7 處 wait 後判定，使整支腳本維持 5 分鐘內。
 #   時限預設 270 秒（整輪回歸每支上限 300 秒）。時限到了仍在前進（最後 15 秒內還有新回合）、也還沒出現任何收尾，代表只是跑得慢，記 SKIP；停住不動仍是 FAIL。
 #   SKIP 時請單獨補跑：SA196_LIMIT_SECS=900 bash SA-196.sh <沙盒> <執行檔>
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REPO=/home/ubuntu/Workspace/oh-my-moda; DEPLOY=82b21a054
 ok()   { echo "PASS $1 $2"; }

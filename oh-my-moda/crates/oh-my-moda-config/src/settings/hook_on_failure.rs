@@ -2,7 +2,7 @@
 //!
 //! 非法值要在逐檔解析時、各層合併之前處理：只有這時才知道 hook 來自哪個檔，
 //! 也才能只略過同一個檔的 `permissions`。matcher 群組層的同名欄位不看也不驗證。
-use super::{hook_types, http_hook};
+use super::{hook_events, hook_types, http_hook};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -36,7 +36,7 @@ pub(super) fn drop_invalid(obj: &mut Map<String, Value>) -> Vec<String> {
                 hooks.retain(|hook| {
                     let h: usize = index.next().unwrap_or_default();
                     let mut reject = |field: &str, reason: String| {
-                        let path = format!("hooks.{event}.{g}.hooks.{h}.{field}");
+                        let path = format!("hooks.{}.{g}.hooks.{h}.{field}", hook_events::display_name(event));
                         failures.push(format!("{path}：{reason}，此 hook 不載入"));
                         if event == GUARD_EVENT {
                             guard.get_or_insert(path);

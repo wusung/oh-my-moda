@@ -4,11 +4,13 @@
 匯入時就清掉 OMMD_／OMD_／MODA_／ANTHROPIC_／CLAUDE_CODE_ 環境變數並建立沙盒目錄；每個情境（Case）有自己的假 HOME 與專案目錄。
 stub 以 base URL 的第一段路徑分情境：http://127.0.0.1:<port>/<tag>/v1/messages。
 """
+import atexit
 import http.server
 import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import threading
@@ -21,6 +23,11 @@ for _k in list(os.environ):
         del os.environ[_k]
 ROOT = "%s/acc-%s-%d" % (os.path.abspath(SB), ID, os.getpid())
 os.makedirs(ROOT)
+OMMD_TMP = ROOT + "/.ommd-tmp"
+if ID not in ("SA-197", "D-164"):      # 這兩支驗證預設位置，自行設定；其餘的 scratchpad 放在本次沙盒，結束時刪除，不留在 /tmp/ommd-<uid>
+    os.makedirs(OMMD_TMP)
+    os.environ["OMMD_TMPDIR"] = OMMD_TMP
+atexit.register(shutil.rmtree, OMMD_TMP, True)
 FAIL, REQS, ANSWER, LOCK = [], {}, {}, threading.Lock()
 
 
@@ -74,11 +81,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             REQS.setdefault(tag, []).append(rec)
         t = ANSWER.get(tag, lambda r: {"text": "STUB-DONE"})(rec)
         blk = {"type": "tool_use", "id": "toolu_%d" % time.time_ns(), "name": t["tool"], "input": t["input"]} if "tool" in t else {"type": "text", "text": t["text"]}
+        pre = [{"type": "text", "text": t["text"]}] if "tool" in t and t.get("text") else []   # 同一則回應先說明文字、再工具呼叫
         stop = "tool_use" if "tool" in t else "end_turn"
         base = {"id": "msg_%d" % time.time_ns(), "type": "message", "role": "assistant", "model": req.get("model") or "", "stop_sequence": None}
         try:
             if not req.get("stream"):
-                return self._json(dict(base, content=[blk], stop_reason=stop, usage={"input_tokens": 1, "output_tokens": 1}))
+                return self._json(dict(base, content=pre + [blk], stop_reason=stop, usage={"input_tokens": 1, "output_tokens": 1}))
             if "tool" in t:
                 start, delta = dict(blk, input={}), {"type": "input_json_delta", "partial_json": json.dumps(blk["input"])}
             else:
@@ -88,8 +96,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.close_connection = True
             for e, d in [("message_start", {"message": dict(base, content=[], stop_reason=None, usage={"input_tokens": 1, "output_tokens": 0})}),
-                         ("content_block_start", {"index": 0, "content_block": start}), ("content_block_delta", {"index": 0, "delta": delta}),
-                         ("content_block_stop", {"index": 0}), ("message_delta", {"delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 1}}),
+                         *[x for i, b in enumerate(pre) for x in (("content_block_start", {"index": i, "content_block": {"type": "text", "text": ""}}),
+                                                                  ("content_block_delta", {"index": i, "delta": {"type": "text_delta", "text": b["text"]}}), ("content_block_stop", {"index": i}))],
+                         ("content_block_start", {"index": len(pre), "content_block": start}), ("content_block_delta", {"index": len(pre), "delta": delta}),
+                         ("content_block_stop", {"index": len(pre)}), ("message_delta", {"delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 1}}),
                          ("message_stop", {})]:
                 self.wfile.write(("event: %s\ndata: %s\n\n" % (e, json.dumps(dict(d, type=e)))).encode())
         except (BrokenPipeError, ConnectionResetError):
@@ -196,6 +206,7 @@ def par(fns, n=6):
 
 def finish():
     subprocess.run(["tmux", "-S", ROOT + "/t.sock", "kill-server"], stderr=subprocess.DEVNULL)
+    shutil.rmtree(OMMD_TMP, True)      # os._exit 不會執行 atexit
     print("  產物：" + ROOT)
     sys.stdout.flush()
     os._exit(1 if FAIL else 0)

@@ -4,7 +4,8 @@ use crate::reader::{self, Pending, Reply};
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
 use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
-use oh_my_moda_config::mcp::McpServerEntry;
+use oh_my_moda_config::mcp::McpServer;
+use oh_my_moda_config::mcp_expand::{without_defaults, Redactor};
 use serde_json::{json, Value};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -37,6 +38,8 @@ pub(crate) struct StdioConnection {
     /// Set by the reader on `notifications/tools/list_changed`.
     tools_changed: Arc<AtomicBool>,
     stderr: StderrTail,
+    /// Replaces expanded `${VAR}` values in text the server sent (REQ-299).
+    redactor: Redactor,
     reader: JoinHandle<()>,
 }
 
@@ -56,24 +59,26 @@ impl StdioConnection {
     /// `child_registry`, so it is also shut down when ommd leaves through
     /// `std::process::exit` or a terminating signal. Its stderr is captured,
     /// never inherited.
-    pub(crate) fn spawn(server: &str, entry: &McpServerEntry, sink: Option<McpEventSink>) -> Result<Self> {
-        let command = entry
-            .command
-            .as_deref()
+    pub(crate) fn spawn(server: &str, config: &McpServer, sink: Option<McpEventSink>) -> Result<Self> {
+        let expanded = config.expanded();
+        let command = expanded
+            .command()
             .ok_or_else(|| anyhow!("MCP server '{}' has no 'command' to spawn", server))?;
         let mut cmd = Command::new(command);
         // D-116: before `.envs`, so a key set explicitly in the server's `env` still reaches it.
         remove_inherited_credentials(cmd.as_std_mut());
         let mut child = cmd
-            .args(&entry.args)
-            .envs(&entry.env)
+            .args(expanded.args())
+            .envs(expanded.env())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| {
-                anyhow!("failed to start MCP server '{}' (command '{}'): {}", server, command, e)
+                // The command as written: the expanded one may hold a secret.
+                let written = without_defaults(config.entry().command.as_deref().unwrap_or_default());
+                anyhow!("failed to start MCP server '{}' (command '{}'): {}", server, written, e)
             })?;
         let stdin = child.stdin.take().ok_or_else(|| anyhow!("MCP server '{}': no stdin", server))?;
         let stdout = child.stdout.take().ok_or_else(|| anyhow!("MCP server '{}': no stdout", server))?;
@@ -100,8 +105,19 @@ impl StdioConnection {
             closed: AtomicBool::new(false),
             tools_changed,
             stderr,
+            redactor: expanded.redactor().clone(),
             reader,
         })
+    }
+
+    /// Redact every string in `value`.
+    pub(crate) fn redact_value(&self, value: &mut Value) {
+        match value {
+            Value::String(s) => *s = self.redactor.redact(s),
+            Value::Array(items) => items.iter_mut().for_each(|v| self.redact_value(v)),
+            Value::Object(map) => map.values_mut().for_each(|v| self.redact_value(v)),
+            _ => {}
+        }
     }
 
     pub(crate) fn is_closed(&self) -> bool {
@@ -188,6 +204,7 @@ impl StdioConnection {
 
     fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
+        let message = self.redactor.redact(message);
         let code = err.get("code").map(Value::to_string).unwrap_or_else(|| "?".into());
         anyhow!("MCP server '{}' returned an error for '{}': {} (code {})", self.server, method, message, code)
     }
@@ -210,7 +227,7 @@ impl StdioConnection {
             status,
             method,
             cause,
-            self.stderr.suffix()
+            self.redactor.redact(&self.stderr.suffix())
         )
     }
 }

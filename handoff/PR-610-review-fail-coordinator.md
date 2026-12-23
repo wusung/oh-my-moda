@@ -22,6 +22,32 @@
 > 
 > 摘要：原誤擋情境（--detach worktree 加 merge backport 分支）的修正方向正確；HCL 欄位索引與 lib-hook.sh 輸出相符，格式錯誤或腳本缺少時 fail-closed，guards.md／scripts.md 已同步。checks.md 的疑似憑證都是路徑字樣，沒有憑證值。以上為靜態追蹤程式碼的結論，本 tab 沒有 Bash，未實際執行測試。
 
+## 退回（head 681177a87c55e95edadd082d74d5dd32f20e32e2）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `504957175f854e6e32e72f0846a4198a8dcb1466`；handoff/PR-610-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-610-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `681177a87c55e95edadd082d74d5dd32f20e32e2`；handoff/PR-610-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-610-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-610-review.md）]
+> 
+> **Head：** 681177a87c55e95edadd082d74d5dd32f20e32e2
+> **Review：** FAIL
+> 
+> - scripts/py/backport_branch_guard.py｜實作缺陷｜變數有先前值時，後續設定漏記，建立 backport 分支被放行（防護回歸，舊規則比對整段會擋）。assign() 只認簡單指令開頭的 `NAME=值`，但 hook_lex 把 `then`／`do`／`else`／`{` 與其後的設定放在同一個簡單指令，ASSIGN_RE 也不認 `NAME+=值`。例一：`BR=""; for t in ZT-1; do BR=$t-backport-v1.2.3; git worktree add -b "$BR" /w/x main; done`；例二：`BR=ZT-1-swe-5; if true; then BR=ZT-1-backport-v1.2.3; fi; git checkout -b "$BR"`；例三：`BR=ZT-1; BR+=-backport-v1.2.3; git checkout -b "$BR"`。三例的 env 都只有舊值，展開後不含 `$` 也不符 bp() → exit 0。與檔頭、guards.md 宣稱的「多次設定每個值都查」「fail-closed」不符。建議：assign() 先略過 shell 保留字（then／do／else／elif／if／while／until／{／!，同 hook_head），`+=` 以既有各值串接；`for NAME in`、`read NAME` 等無法追蹤的改寫把該名稱改記為無法展開；補上述測試
+> - scripts/py/backport_branch_guard.py｜實作缺陷｜分支名由 xargs 提供時漏擋（防護回歸）：`echo ZT-1-backport-v1.2.3 | xargs git checkout -b`、`echo ZT-1-backport-v1.2.3 | xargs -I{} git worktree add -b {} /w/x main`。取得的名稱是空字串或 `{}`，bp() 與 strict 的 `$` 判斷都不成立 → exit 0；舊規則會擋。建議：strict 時建立旗標後的名稱為空，或指令經 xargs／parallel 且名稱無法靜態得知，視為建立；補測試
+> 
+> 上一輪兩項的原例（單次設定的變數、合併短旗標 `-fb`／`-qb`／`-qc`）已修正，`--detach` worktree 加 merge backport 分支的誤擋也已解除；reference 檔有同步，未見憑證外洩、暫存檔或無關改動（自動檢查列出的 master_key 都是路徑規則或測試既有文字）。以上由靜態追蹤 lib-hook.sh hook_lex 與 backport_branch_guard.py 得出，review tab 沒有 Bash，未實際執行測試。
+
 ## Reply
 
 **Received（coordinator 2026-12-23 14:43）：** 兩項都修，不關 PR。已交背景在 `pr/git-guard-backport-scope` 修正後以 pr-open.sh 重推：(1) 同一則指令內 `NAME=值`／`export` 展開建立參數；仍含無法展開的 `$` 或命令替換、且整段含 `-backport-v<數字>` → 擋（fail-closed）；(2) 解析合併短旗標（`-fb`、`-qb`、`-qc`、`-bNAME`）。各案例補測試，並確認 `--detach`、merge backport 分支仍放行。
+
+**Done：** 已修正並重推 PR #610（`pr/git-guard-backport-scope`，新 head 681177a87，POLICY auto），coordinator 2026-12-23 14:49。review 會自動重審新 head。
+- **分支名經變數：** `backport_branch_guard.py` 以同一則指令先前的 `NAME=值`（指令前綴、export／declare／typeset／local／readonly，含引號）展開 `$NAME`／`${NAME}`；同名多次設定則每個值都檢查，組合超過 64 種直接擋；展開後仍含 `$`（未知變數、`${X:-…}`、命令替換、for 變數）且整段含 `-backport-v` → 擋。
+- **合併短旗標：** 逐字元解析 `-fb`、`-fB`、`-qb`、`-qc`、`-fC`、`-bNAME`；另修 `checkout -t`／`--track` 吃掉下一個字造成 `-t -b X` 漏擋。
+- **git-guard.sh 一行：** 進入檢查的條件由「含 `-backport-v<數字>`」放寬為「含 `-backport-v`」，涵蓋 `"${BR}1.2.3"` 拼接寫法。
+- **放行不回歸：** `--detach` worktree、merge backport 分支（含變數傳入）、非 backport 分支照舊放行。
+- **測試：** test_backport_branch_guard OK（經 lib-hook.sh hook_lex：擋 19、放行 9）、hooks-test E2E PASS 696、doc-refs 334、bash_lint OK 2、module_lint OK 775；guards.md、scripts.md 同 commit。

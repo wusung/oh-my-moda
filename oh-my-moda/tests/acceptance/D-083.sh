@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-083（defect，無 REQ；依據 /home/ubuntu/Workspace/oh-my-moda/handoff/D-083-swe-20262109.md Acceptance Criteria；憑證情境沿用 SA-261.sh）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。openssl 在沙盒產生 root→中繼→leaf 鏈，127.0.0.1 HTTPS stub；SSL_CERT_FILE 只放該情境的 root。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for c in python3 git tmux openssl; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done

@@ -189,6 +189,7 @@ fn run_under_pty_replying(
         ("OMMD_AUTH_TOKEN".into(), "test-fake-token".into()),
         // D-064: no implicit default model any more; pin one explicitly.
         ("OMMD_MODEL".into(), "moda".into()),
+        ("OMMD_TRUST_WORKSPACE".into(), "1".into()),
         // Default to a UTF-8 locale so glyph assertions are deterministic;
         // the ASCII-fallback test overrides this with LC_ALL=C.
         ("LC_ALL".into(), "C.UTF-8".into()),
@@ -337,6 +338,7 @@ fn base_piped_command(tag: &str, base_url: &str) -> Command {
         .env("OMMD_BASE_URL", base_url)
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env("OMMD_MODEL", "moda") // D-064: no implicit default model
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env_remove("OMMD_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")
         .env_remove("OMD_SETTINGS_FILE")

@@ -88,8 +88,9 @@ def redact(text, home=None, tmpdir=None, host=None, user=None):
 
 def launch_line(width, height, cmd):
     """背景 workspace 的 pane 不會隨版面調整 pty 大小（2026-12-10 實測：未聚焦時 stty size 恆為畫面全寬），
-    所以在子 shell 內以 stty 設定欄列後 exec 被測指令；與 pane 所在 shell（fish 等）無關。"""
-    return "sh -c " + shlex.quote(f"stty cols {int(width)} rows {int(height)} && exec {cmd}")
+    所以在子 shell 內以 stty 設定欄列後 exec 被測指令；與 pane 所在 shell（fish 等）無關。
+    OMMD_TRUST_WORKSPACE=1 只加在這一次啟動（D-114：cwd 是本腳本建立的空白暫存目錄，免信任對話框；其他程式忽略此變數）。"""
+    return "env OMMD_TRUST_WORKSPACE=1 sh -c " + shlex.quote(f"stty cols {int(width)} rows {int(height)} && exec {cmd}")
 
 
 def _herdr(*args, json_out=True, check=True):

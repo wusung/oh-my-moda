@@ -566,6 +566,7 @@ impl Agent {
             system_parts.push(claude_md.clone());
         }
         system_parts.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
+        system_parts.extend(self.mcp_instructions()); // REQ-314
         let env_block = crate::environment_injection::render(
             &crate::environment_injection::capture_environment(),
         );
@@ -745,6 +746,7 @@ impl Agent {
                 temp_agent.loaded_plugins = agent_loaded_plugins;
                 temp_agent.history_recorder = self.history_recorder.clone(); temp_agent.tool_results = self.tool_results.clone();
                 temp_agent.plan_mode = self.plan_mode.clone(); // FR-203-05：/plan 切換須寫回本 session 的模式
+                temp_agent.mcp = self.mcp.clone(); // REQ-299：/mcp 列出缺少的環境變數
 
                 // Now call the skill manager's handle_slash_command with our temporary agent
                 skill_manager.handle_slash_command(input, &mut temp_agent).await
