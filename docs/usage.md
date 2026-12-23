@@ -1988,7 +1988,7 @@ Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not 
 
 ### PreToolUse hook 的決策（對應 D-196 / REQ-004 FR-004-07～10）
 
-v0.11.0 起（尚未出版），PreToolUse hook 在權限判定**之前**執行，可以擋下、要求確認、核准或改寫工具呼叫。command 與 HTTP hook 相同，也適用 MCP 工具、技能與 subagent 內的呼叫。v0.10.0 以前（含）只有 `permissionDecision: "deny"` 與 exit 2 有作用。
+v0.11.0 起（尚未出版），PreToolUse hook 在權限判定**之前**執行，可以擋下、要求確認、核准或改寫工具呼叫。command 與 HTTP hook 相同，也適用 MCP 工具、技能與 subagent 內的呼叫。v0.10.0 以前（含）只有 `permissionDecision: "deny"` 與 exit 2 有作用，其他決策與 `updatedInput` 會被忽略；用來把關的 hook 請用這兩種寫法。
 
 ```json
 {"hookSpecificOutput": {
@@ -2030,7 +2030,9 @@ v0.11.0 起（尚未出版），PreToolUse hook 在權限判定**之前**執行�
 
 - hook 也會對之後被規則或使用者拒絕的呼叫執行；用 hook 記錄時，收到事件不代表工具已執行。工具不存在或已被停用時不執行 hook。
 - 以前輸出 `ask` 沒有作用，現在會詢問或擋下。
-- `--permission-prompt-tool` 再改寫參數時，不會重新執行 hook，但仍會重驗 deny 規則。
+- `--permission-prompt-tool` 再改寫參數時，不會重新執行 hook。檔案工具會以改寫後的路徑重驗 deny 規則；Bash 命令與其他參數不會重驗，請只使用你信任的核准工具，並由它自行檢查改寫後的內容。
+
+（對應 D-196）
 
 ### Hook 逾時（`timeout` 欄位，對應 D-112 / REQ-004 FR-004-06）
 
