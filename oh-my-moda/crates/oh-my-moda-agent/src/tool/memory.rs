@@ -342,6 +342,11 @@ impl Tool for MemoryTool {
         })
     }
 
+    /// 只存取記憶目錄，不是使用者指定的檔案（D-148）。
+    fn file_use(&self, _args: &Value) -> crate::tool::FileUse {
+        crate::tool::FileUse::None
+    }
+
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let Some(dir) = self.memory_dir.as_ref() else {
             return Ok(json!({

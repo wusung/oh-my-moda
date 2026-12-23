@@ -2,9 +2,9 @@
 **PR:** #644 https://github.com/wusung/oh-my-moda/pull/644
 **分支：** D-113-swe-20262235
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-113-swe-20262235
-**Head：** b7bb27f7fd1bb619dc05874a9a6feb10df27217f
+**Head：** 8ff4e18c7a111b92a852567623a3dc6009bc0139
 **標題：** D-113: 未信任的專案設定不得把使用者金鑰送到其指定的 endpoint
-**開立：** task_pr.py 2026-12-23 08:32:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-23 08:50:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 問題
@@ -16,7 +16,11 @@
 - 信任方式：互動模式的信任提示、`--trust-workspace` 或 `OMMD_TRUST_WORKSPACE=1`（只限本次執行）、既有的信任清單。子程序不繼承該變數。
 - git worktree 以主 checkout 判定信任，並核對反向指標；判定過程只讀檔，不執行 git。
 
-## 本次更新（head b7bb27f7f）
+## 本次更新（head 8ff4e18c7）
+- 併 main，解 ultrareview.rs 的 use 衝突：`trust`（本 PR）與 `prompt_text`（D-180，#675）都保留，沒有其他改動。
+- 這個 head 沒有在本機編譯或測試（lead 指定由 CI 判定）；`MODULE-LINT OK 662`。
+
+## 前一次更新（head b7bb27f7f）
 - 併 main，解 setup.rs 的 mod 宣告衝突：`endpoint_trust`（本 PR）與 `gate_notice`（SA-173，#660）都保留，沒有其他改動。
 - 已讀碼核對：端點信任檢查仍在載入設定、印警告與任何請求之前；`gate_notice` 只產生警告文字。
 - 這個 head 沒有在本機編譯或測試（lead 指定由 CI 判定）；`MODULE-LINT OK 660`。
@@ -49,6 +53,7 @@ AC-292-01～17、AC-292-19、AC-292-20。
 
 ## Commits
 Task ID D-113；分支 `D-113-swe-20262235`；worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-113-swe-20262235`
+- 8ff4e18c7 D-113: 併入 main，解 ultrareview.rs 的 use 衝突（trust、prompt_text 都保留）
 - b7bb27f7f D-113: 併入 main，解 setup.rs 的 mod 宣告衝突（endpoint_trust、gate_notice 都保留）
 - 1e1625230 D-113: 配合 main 的 context_window 與 read_managed 新簽名，endpoint 未受信任時不查模型清單
 - 991706610 D-113: 併入最新 main
@@ -60,3 +65,5 @@ Task ID D-113；分支 `D-113-swe-20262235`；worktree `/home/ubuntu/Workspace/o
 - 590ea3c36 D-113: 未信任的專案設定不得把使用者金鑰送到其指定的 endpoint
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #644 8ac25debde99a431652a5eb1858e725766f710e2（pr_merge.py）

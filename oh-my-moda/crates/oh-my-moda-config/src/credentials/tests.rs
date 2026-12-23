@@ -54,3 +54,13 @@ fn resolved_key_debug_hides_value() {
     let r = ResolvedKey { value: "secret-value".into(), source: KeySource::Config };
     assert!(!format!("{r:?}").contains("secret-value"));
 }
+
+/// REQ-079：讀回 `setup-token` 儲存檔；空值與壞檔視為沒有。
+#[test]
+fn setup_token_is_read_from_its_file_format() {
+    let token = |s: &str| setup_token_from_json(s);
+    assert_eq!(token(r#"{"version":1,"token":"fake","created_at":"2026-12-17T00:00:00+00:00"}"#).as_deref(), Some("fake"));
+    for bad in [r#"{"version":1,"token":""}"#, r#"{"version":1}"#, "not json"] {
+        assert_eq!(token(bad), None, "{bad}");
+    }
+}
