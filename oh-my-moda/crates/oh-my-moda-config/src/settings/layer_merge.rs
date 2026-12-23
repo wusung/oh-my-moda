@@ -5,6 +5,7 @@
 //! 每層先各自分段解析（壞欄位只丟該欄並警告），再深合併：物件遞迴、純量高層覆蓋、
 //! 陣列串接去重（`fallbackModel` 例外：整體取代，REQ-174 FR-174-04）。
 //! managed 層不在此合併，由 `merge_and_validate` 依既有規則處理。
+use super::broken_files::{read_layer_file, LayerFile};
 use super::{FallbackParse, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
 use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
@@ -278,6 +279,7 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
     let mut parsed = Settings::from_obj(obj.clone(), path);
     strip_failed(&mut obj, &parsed.failures);
     parsed.settings.model_origins.record(&obj, &origin);
+    warnings.extend(super::hook_types::unsupported_warnings(path, &parsed.settings.hooks)); // SA-341
     Ok(parsed)
 }
 
@@ -319,14 +321,16 @@ fn merge_candidates(
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
-        if !path.exists() {
+        let file = read_layer_file(&layer, &path);
+        if matches!(file, LayerFile::Absent) {
             continue;
         }
         if super::is_user_claude_settings(&path) {
             crate::env::warn_claude_settings_once();
         }
-        let obj = match read_obj(&path) {
-            Ok(mut obj) => {
+        let obj = match file {
+            LayerFile::Absent => continue,
+            LayerFile::Object(mut obj) => {
                 warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
                 if safe_mode {
                     warnings.extend(super::safe_mode::strip_disabled(&layer, &path, &mut obj)); // D-174
@@ -334,7 +338,7 @@ fn merge_candidates(
                 warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
                 super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))
             }
-            Err(e) => {
+            LayerFile::Broken(e) => {
                 fail_src = Some(path.display().to_string());
                 warnings.push(format!(
                     "settings 檔無法解析（fail-closed）：{}：{e:#}；settings 權限規則可能包含未知的 deny，權限相關呼叫將被拒絕",
@@ -352,6 +356,7 @@ fn merge_candidates(
                 f
             ));
         }
+        warnings.extend(super::hook_types::unsupported_warnings(&path, &parsed.settings.hooks)); // SA-341
         if parsed.fail_closed {
             fail_src = Some(path.display().to_string());
         }

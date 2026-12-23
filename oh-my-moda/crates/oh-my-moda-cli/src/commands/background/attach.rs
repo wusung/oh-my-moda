@@ -1,6 +1,7 @@
 use crate::*;
 use crate::commands::background::BackgroundSessionStore;
-use std::io::{Read, Write};
+use oh_my_moda_agent::terminal_text::TerminalFilter;
+use std::io::{IsTerminal, Read, Write};
 use std::time::Duration;
 
 /// `ommd attach <id|name>` — open a background session in this terminal
@@ -45,11 +46,16 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
 fn follow_log(path: &str, alive: impl Fn() -> bool, short_id: &str) {
     let Ok(mut file) = std::fs::File::open(path) else { return };
     let mut stdout = std::io::stdout();
+    // log 存的是原文；顯示到終端時過濾，序列可能切在兩次讀取之間（D-181）。
+    let mut filter = stdout.is_terminal().then(TerminalFilter::default);
     let mut announced = false;
     loop {
         let running = alive();
         let mut chunk = Vec::new();
         let _ = file.read_to_end(&mut chunk);
+        if let Some(filter) = &mut filter {
+            chunk = filter.push_bytes(&chunk).into_bytes();
+        }
         let _ = stdout.write_all(&chunk);
         let _ = stdout.flush();
         if !running {

@@ -33,8 +33,6 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
             agent.register_tool(WriteTool::new());
         } else if tool_name == "edit" {
             agent.register_tool(EditTool::new());
-        } else if tool_name == "fs" {
-            agent.register_tool(FsTool::new());
         } else if tool_name == "glob" {
             agent.register_tool(GlobTool::new());
         } else if tool_name == "grep" {
@@ -95,7 +93,7 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     {
         Ok(result) => {
             if let Some(output) = result.get("output").and_then(|v| v.as_str()) {
-                println!("{}", output);
+                println!("{}", oh_my_moda_agent::terminal_text::for_stdout(output));
             } else {
                 println!("{}", serde_json::to_string_pretty(&result).unwrap());
             }

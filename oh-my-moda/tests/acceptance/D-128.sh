@@ -6,6 +6,7 @@
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for c in python3 git tmux; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 unset TMUX SSL_CERT_FILE SSL_CERT_DIR HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
 export HOME="$SB/D-128-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-D-128-$$"; mkdir -p "$ROOT" || exit 2

@@ -17,3 +17,13 @@ QA 實測：FAIL（待 PM 判定）
 - 核對結果：qa 證據充分。條件 #1 ✅（--tools "" 空值拒絕 exit 2）；條件 #2 ❌（--tools "bogus" 回 exit 2 但 stderr 未列有效工具名，僅提示互動模式用法）；條件 #3–7 ⏭（依賴 REQ-016 --tools 旗標，未測試）。REQ-250 §6 AC-250-R04 要求未知工具名 fail-closed（exit 2，stderr 列出有效名稱），程式未做到（main.rs 無 --tools 旗標，REQ-016 未完成）。
 **分類：** 實作缺陷 —— REQ 與驗收條件清楚，只是程式未實作 --tools 旗標，導致未知工具名未 fail-closed 列出有效名稱。
 ACCEPTANCE FAIL
+
+## PM 判定（2026-12-23，v0.9.0-rc.9，b192613bb）
+
+- 回歸的 2 PASS 不採計：腳本 #1、#2 仍以結束碼 2 為通過，但 AC-250-R04 已於 2026-12-20 改為對齊 Claude Code（結束碼 0，未知名稱靜默忽略）。
+- PM 實測 rc.9（sha256 開頭 0e633a9f2dca，隔離 HOME、假金鑰）：`--tools ""`、`--tools "Bogus"`、`--tools "Read,Bogus"` 都是結束碼 2 並報錯，不符 AC-250-R04。
+- #3～#7 為 SKIP，本版沒有驗證，不宣稱通過。
+- 修正由 SA-017（REQ-016 AC-016-01、05）處理，本項不重複派工。使用者看到的是明確錯誤，不會誤執行，不擋 v0.9.0。
+- 請 qa 在 SA-017 合入後依新條文改寫腳本，並補 #5、#6 的實測。
+
+ACCEPTANCE FAIL

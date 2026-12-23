@@ -197,7 +197,7 @@ fn scratchpad_exempts_only_file_tools() {
         assert!(!pad.exempts("bash", json!({"command": command})), "{command}");
     }
     assert!(!pad.exempts("bash", json!({"command": format!("{dir}/draft.txt")})));
-    for tool in ["bash", "grep", "glob", "fs", "mcp", "Write", "unknown"] {
+    for tool in ["bash", "grep", "glob", "mcp", "Write", "unknown"] {
         let args = json!({"operation": "write", "path": pad.dir.join("draft.txt")});
         assert!(!pad.exempts(tool, args), "{tool}");
     }

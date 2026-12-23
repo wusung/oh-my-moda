@@ -1,5 +1,5 @@
 use super::*;
-use crate::tool::{EditTool, FsTool, GlobTool, GrepTool, ReadTool, WriteTool};
+use crate::tool::{EditTool, GlobTool, GrepTool, ReadTool, WriteTool};
 use oh_my_moda_config::path_rules::Roots;
 use oh_my_moda_config::settings::{PermissionMode, PermissionsSettings, Settings};
 use std::sync::Arc;
@@ -19,7 +19,7 @@ fn every_builtin_tool_with_a_path_argument_declares_its_file_use() {
     for tool in &tools {
         let schema = tool.input_schema();
         let has = |key: &str| schema["properties"].get(key).is_some();
-        let sample = json!({"path": "a", "file_path": "a", "notebook_path": "a", "pattern": "a", "operation": "read"});
+        let sample = json!({"path": "a", "file_path": "a", "notebook_path": "a", "pattern": "a"});
         let used = tool.file_use(&sample);
         if ["path", "file_path", "notebook_path", "directory", "dir", "file"].iter().any(|k| has(k)) || has("pattern") {
             assert_ne!(used, FileUse::Undeclared, "{} 有路徑參數但沒有覆寫 Tool::file_use", tool.name());
@@ -29,7 +29,7 @@ fn every_builtin_tool_with_a_path_argument_declares_its_file_use() {
         }
     }
     declared.sort();
-    assert_eq!(declared, ["edit", "fs", "glob", "grep", "read", "write"]);
+    assert_eq!(declared, ["edit", "glob", "grep", "read", "write"]);
 }
 
 #[test]
@@ -40,8 +40,6 @@ fn declares_kind_per_operation() {
     assert_eq!(kind(&WriteTool, json!({"path": "a"})), Some((AccessKind::Write, at("/p/a"))));
     assert_eq!(kind(&EditTool, json!({"path": "/x/"})), Some((AccessKind::Write, at("/x"))));
     assert_eq!(kind(&GrepTool, json!({"path": "."})), Some((AccessKind::Search, at("/p"))));
-    assert_eq!(kind(&FsTool, json!({"operation": "list"})), Some((AccessKind::List, at("/p"))));
-    assert_eq!(kind(&FsTool, json!({"operation": "write", "path": "a"})), Some((AccessKind::Write, at("/p/a"))));
     assert_eq!(kind(&GlobTool, json!({"pattern": "s/../t/*.rs"})), Some((AccessKind::Search, at("/p/t"))));
     assert_eq!(kind(&ReadTool, json!({"path": ""})), None);
     assert_eq!(kind(&ReadTool, json!({})), None);
@@ -60,7 +58,9 @@ fn gate_args_are_rewritten_only_when_the_text_is_ambiguous() {
 
 /// 沒有規則時，經由正規化路徑執行的輸出必須與直接以原參數執行相同。
 #[tokio::test]
+#[allow(clippy::await_holding_lock)] // 每個 tokio::test 有自己的單執行緒 runtime，不會互等
 async fn output_is_unchanged_without_rules() {
+    let _cwd = crate::tool::test_cwd::lock();
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     for f in ["a.txt", "s/b.txt", "s/d/c.txt", "o[1]/e.txt"] {
@@ -79,7 +79,6 @@ async fn output_is_unchanged_without_rules() {
         }
         for tail in ["", "/", "/s", "/s/", "/a.txt", "/none", "/o[1]"] {
             cases.push((Arc::new(GrepTool), json!({"pattern": "hit", "path": format!("{base}{tail}")})));
-            cases.push((Arc::new(FsTool), json!({"operation": "list", "path": format!("{base}{tail}")})));
             cases.push((Arc::new(ReadTool), json!({"path": format!("{base}{tail}")})));
         }
     }
@@ -95,10 +94,8 @@ async fn output_is_unchanged_without_rules() {
         let target = FileTarget::resolve(tool.as_ref(), &args, &cwd, None).unwrap();
         let mut after = show(target.invoke(tool.as_ref(), &args, &HiddenPaths::default()).await);
         for out in [&mut before, &mut after] {
-            for key in ["matches", "entries"] {
-                if let Some(list) = out.as_mut().ok().and_then(|v| v.get_mut(key)).and_then(Value::as_array_mut) {
-                    list.sort_by_key(|v| v.to_string());
-                }
+            if let Some(list) = out.as_mut().ok().and_then(|v| v.get_mut("matches")).and_then(Value::as_array_mut) {
+                list.sort_by_key(|v| v.to_string());
             }
         }
         assert_eq!(before, after, "{} {args}", tool.name());
@@ -139,17 +136,16 @@ async fn hidden_files_are_never_opened() {
 }
 
 #[tokio::test]
-async fn search_and_list_tools_skip_hidden_files() {
+async fn search_tools_skip_hidden_files() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     for f in ["ok.txt", "secret.txt"] {
         std::fs::write(root.join(f), "TOP").unwrap();
     }
     let hidden = hidden("Read(secret.txt)", &root);
-    let tools: [(Arc<dyn Tool>, Value); 3] = [
+    let tools: [(Arc<dyn Tool>, Value); 2] = [
         (Arc::new(GrepTool), json!({"pattern": "TOP", "path": "."})),
         (Arc::new(GlobTool), json!({"pattern": "*"})),
-        (Arc::new(FsTool), json!({"operation": "list"})),
     ];
     for (tool, args) in tools {
         let target = FileTarget::resolve(tool.as_ref(), &args, &root, None).unwrap();

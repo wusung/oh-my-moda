@@ -1,6 +1,6 @@
 //! 權限決策核心（SA-153 / REQ-153）。
 //!
-//! 除路徑分類（`classify_tool`：`scope`、`fs_command` 會讀檔案系統解析連結）外皆為純函式（NFR-153-05）：輸入 mode × rules × tool call（+ cwd 等參數），
+//! 除路徑分類（`classify_tool`：`scope`、`fs_command` 會讀檔案系統解析連結，後者另讀 PATH）外皆為純函式（NFR-153-05）：輸入 mode × rules × tool call（+ cwd 等參數），
 //! 輸出決策，不做 I/O、不讀環境變數、不碰 stdin。測試可直接單元測試完整矩陣。
 //!
 //! 規則優先序（FR-153-04/07）：deny > ask > allow；未命中任何規則時依 mode 決定
@@ -14,12 +14,14 @@ use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::bash_words::split_words;
 use crate::permission_rules::RuleDecision;
 use crate::settings::{PermissionMode, PermissionPrompts};
 
 pub mod fs_command;
 pub mod resolve;
 pub mod scope;
+mod sed;
 
 pub use fs_command::fs_command_in_cwd;
 
@@ -57,6 +59,7 @@ pub enum Decision {
 /// （呼叫端應視為「無法安全分類」，不得放行）。
 ///
 /// 引號：單引號內原樣保留；雙引號內處理 `\"` 與 `\\`；未加引號的 `\x` 視為 `x`。
+/// 只供 `safety_refusal` 比對拒絕清單；判斷能否放行一律用 `bash_words::split_words`（D-140）。
 pub fn tokenize_bash(cmd: &str) -> Option<Vec<String>> {
     let mut tokens = Vec::new();
     let mut cur = String::new();
@@ -192,9 +195,10 @@ pub fn classify_tool(
         name if is_plan_mode_tool(name) => ToolClass::ReadOnly,
         "write" | "edit" => scope::classify_file_edit(args, cwd),
         "bash" => match args.get("command").and_then(Value::as_str) {
-            Some(cmd) => match tokenize_bash(cmd) {
-                Some(tokens) => fs_command::classify_fs_command(&tokens, cwd, home),
-                None => ToolClass::Other,
+            // D-140：以保留引號資訊的斷詞分類；看不懂的語法不自動放行
+            Some(cmd) => match split_words(cmd) {
+                Ok(words) => fs_command::classify_fs_command(&words, cwd, home),
+                Err(_) => ToolClass::Other,
             },
             None => ToolClass::Other,
         },

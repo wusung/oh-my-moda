@@ -1011,8 +1011,20 @@ chk "PV rc 之後只改備註、狀態仍是舊 Redo → 仍 WAIT"         bash 
 setst ZT-901 Deployed; setst ZT-901 Redo        # rc 部署後 lead 標 Deployed、PM 對這個 rc 判定 Redo
 PROMOTE_AFTER=0 rel --promote-check              # 不受執行當下時刻影響（預設 18:00 前會被時間窗改成 WAIT）
 chk "PV rc 之後才判定 → promote-check OK"                   out_has "PCHECK 0.2.0 mainline OK 0.2.0-rc.1 "
+# WV 非產品回歸登錄（REGRESS-verdict-gate 第 1 點）：回歸新失敗 ZT-905 → WAIT；登錄別的 rc 不算；登錄本 rc＋ZT-905 → OK
+h=$(jq -r .hash "$(ST)/deployed.json"); printf '# 驗收回歸 %s\n\n| ZT-905 | FAIL |\n\nREGRESS FAIL 1（新出現：ZT-905 ）\n' "$h" > "$R/oh-my-moda/docs/bootstrap/regress-$h.md"
+g commit -q -m "驗收回歸 $h: FAIL 1" -- "oh-my-moda/docs/bootstrap/regress-$h.md"; echo x > "$R/handoff/REGRESS-$h-triage.md"; g add handoff; g commit -q -m triage -- handoff
+PROMOTE_AFTER=0 rel --promote-check
+chk "WV 回歸新失敗 ZT-905、未登錄 → promote-check WAIT"         out_has "WAIT v0.2.0-rc.1 回歸有新失敗（REGRESS FAIL 1（新出現：ZT-905 ））"
+WOUT=$(python3 -I "$R/scripts/py/regress_waive.py" --root "$R" add v0.2.0-rc.1 ZT-904 "e2e #1" "handoff/REGRESS-$h-triage.md" --by rel-triage)
+chk "WV 不是該 rc 新失敗的項目 → WAIVE FAIL"                    bash -c 'grep -q "^WAIVE FAIL ZT-904 不在" <<<"$1"' _ "$WOUT"
+WOUT=$(python3 -I "$R/scripts/py/regress_waive.py" --root "$R" add v0.2.0-rc.1 ZT-905 "e2e：#2 依賴真實模型" "handoff/REGRESS-$h-triage.md" --by rel-triage)
+chk "WV 登錄 → WAIVE OK 並 commit 到 main"                      bash -c '[ "$1" = "WAIVE OK v0.2.0-rc.1 ZT-905 非產品回歸" ] && git -C "$2" show main:oh-my-moda/docs/bootstrap/regress-waivers.md | grep -q "^| v0.2.0-rc.1 | ZT-905 |"' _ "$WOUT" "$R"
+PROMOTE_AFTER=0 rel --promote-check
+chk "WV 已登錄 → promote-check OK"                              out_has "PCHECK 0.2.0 mainline OK 0.2.0-rc.1 "
 rel --promote --now
 chk "PV rc 之後才判定 → PROMOTE PASS v0.2.0"                last_re '^PROMOTE PASS v0\.2\.0 '
+chk "WV 正式版紀錄與 lead 通知列登錄扣除項與類別，不寫「沒有新失敗」"  bash -c 'grep -q "^- 正式版 v0.2.0（.*新失敗 1 項皆已登錄扣除（非產品回歸：ZT-905（#2））" "$1" && ! grep -q "^- 正式版 v0.2.0（.*沒有新失敗" "$1" && grep -q "候選版 v0.2.0-rc.1 回歸新失敗 1 項皆已登錄扣除（非產品回歸：ZT-905（#2））、" "$2"' _ "$R/docs/releases/v0.2.0-rc.1.md" "$E_LOG/herdr.log"
 
 echo "== PN 本版不交付（release-plan.sh --not-deliver；2026-12-23 PROMOTE-GATE-not-delivered）：Deployed 拒絕；標記後門檻視同已判定；正式版報告另列理由"
 fresh pn

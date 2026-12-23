@@ -5,6 +5,7 @@
 # 2) Linux 部署版回歸：D-040 改動的 unix 路徑（auth 憑證庫、setup-token、ExitPlanMode 計畫檔）權限仍為 0600／目錄 0700。
 # 安全：沙盒假 HOME；unset OMMD_*/MODA_*/ANTHROPIC_*；K＝隨機測試金鑰；127.0.0.1 stub；每個 ommd 呼叫 timeout 60 … 2>&1 | head -200。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; fail=0
+HERE=$(cd "$(dirname "$0")" && pwd); BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 RUN=${D040_RUN:-50567364237}; RUN_RC6=${D040_RUN_RC6:-50553073598}; WANT=${D040_COMMIT:-82b21a054}
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -124,27 +125,38 @@ if [ $T3 -eq 0 ] && [ "$F3" = 600 ] && [ "$D3" = 700 ] && [ $T3B -ne 0 ] && [ "$
 else ng 3 "有效 rc=$T3 檔=$F3 目錄=$D3；無效 rc=$T3B 檔=$F3B"; fi
 
 # ===== 4 plan 模式 ExitPlanMode（exit_plan_mode.rs）=====
-echo "# 4 plan 模式 ExitPlanMode（-p 預設拒絕工具；以 --permission-prompts auto 明確允許，才走得到計畫檔寫入路徑）"
-: > "$ROOT/stub.log"
-OMMD_API_KEY="$K" timeout 60 "$BIN" -p "make a plan" --permission-mode plan --permission-prompts auto --output-format stream-json --verbose </dev/null 2>&1 | head -200 >"$OUT/plan.jsonl"; P4=${PIPESTATUS[0]}
-PFR=$(rg '^\{' "$OUT/plan.jsonl" | jq -r 'select(.type=="user")|.message.content[]?|select(.type=="tool_result")|.content|tostring|fromjson?|.plan_file // empty' 2>/dev/null | head -1)
-# plan_file 若是字面 "~/…"，實際檔案落點依 cwd 解析（見觀察 4b）
-case "$PFR" in "~/"*) PF="$ROOT/proj/$PFR";; "") PF="";; *) PF="$PFR";; esac
-[ -n "$PF" ] && [ ! -e "$PF" ] && PF=""
-PD=$( [ -n "$PF" ] && dirname "$PF" )
-F4=$( [ -n "$PF" ] && stat -c %a "$PF" || echo 無); D4=$( [ -n "$PD" ] && stat -c %a "$PD" || echo 無)
-HASPLAN=$( [ -n "$PF" ] && grep -c 'D040-PLAN' "$PF" || echo 0)
-TR=$(rg '^\{' "$OUT/plan.jsonl" | jq -c 'select(.type=="user")|.message.content[]?|select(.type=="tool_result")|{is_error,status:(.content|tostring|fromjson?|.status)}' 2>/dev/null | head -2)
-RES=$(rg '^\{' "$OUT/plan.jsonl" | jq -r 'select(.type=="result")|"\(.subtype) is_error=\(.is_error)"' 2>/dev/null | tail -1)
-echo "    rc=$P4；stub：$(tr '\n' ';' <"$ROOT/stub.log")"
-echo "    tool_result：${TR:-無}；result：${RES:-無}；plan_file=$PFR"
-echo "    計畫檔實際位置=${PF#$ROOT/} 權限=$F4（含 D040-PLAN 行數=$HASPLAN）；所在目錄權限=$D4"
-if [ $P4 -eq 0 ] && [ "$F4" = 600 ] && [ "$D4" = 700 ] && [ "$HASPLAN" -ge 1 ] && grep -q '"is_error":false' <<<"$TR"; then
-  ok 4 "plan 模式 ExitPlanMode：計畫檔 600、目錄 700（unix 權限碼仍生效）"
-else ng 4 "rc=$P4 計畫檔=$F4 目錄=$D4 內容=$HASPLAN tool_result=${TR:-無}"; fi
-# 4b 觀察（非 D-040 範圍，exit_plan_mode.rs 在 rc.6→rc.7 無改動）：計畫檔是否落在 HOME 而非專案目錄
-INPROJ=$(find "$ROOT/proj" -path '*plans*' -name '*.md' 2>/dev/null | sed "s|$ROOT/||" | tr '\n' ' ')
-INHOME=$(find "$HOME/.moda/plans" -name '*.md' 2>/dev/null | wc -l)
-echo "OBS 4b 計畫檔落點：專案目錄內=${INPROJ:-無}；\$HOME/.moda/plans 內=$INHOME 檔"
+# 2026-12-23 改走互動模式（tmux＋qa_lib 的 stub）：D-065 起 -p 不再提供 ExitPlanMode，原本的 -p 走法到不了寫檔路徑。
+echo "# 4 互動模式 plan → ExitPlanMode → 核准"
+umask 022   # 固定 umask：權限要由程式自己收緊，不能靠執行環境
+SHELL=/bin/bash python3 -I - "$ROOT" "$BINP" "$HERE" D-040-plan <<'PY' || fail=1
+import sys, stat
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾；沒有 D-114 的版本會忽略
+ASK, OPT = r"Allow this action\?", r"[k\d]\. +keep-planning"
+def drive(c, args, prompt):
+    """互動模式送出 prompt；y/n 詢問答 y，ExitPlanMode 的核准選單選 2（核准，逐次詢問）。回傳是否走到 stub 的結尾文字。"""
+    c.tui(*args)
+    if not c.wait(PROMPT, 25): return False
+    n = lambda rx: len(re.findall(rx, c.screen()))
+    time.sleep(1); a = o = 0; c.key(prompt); end = time.time() + 40
+    while time.time() < end:
+        if n(ASK) > a: a = n(ASK); time.sleep(.5); c.key("y")
+        elif n(OPT) > o: o = n(OPT); time.sleep(.5); c.key("2")
+        elif n("STUB-DONE"): time.sleep(1); return True
+        time.sleep(.15)
+    return False
+c = Case("plan", answer=script([("ExitPlanMode", {"plan": "D040-PLAN step 1"})]))
+done = drive(c, ("--permission-mode", "plan"), "make a plan")
+offered = bool(c.reqs) and "ExitPlanMode" in c.reqs[0]["tools"]
+res = "".join(text_of(r) for r in c.results); m = re.search(r'"plan_file"\s*:\s*"([^"]+)"', res)
+said = m.group(1) if m else ""; pf = said.replace("~", c.home, 1) if said.startswith("~/") else said
+mode = lambda p: oct(stat.S_IMODE(os.stat(p).st_mode))[2:] if p and os.path.exists(p) else "無"
+body = open(pf).read() if pf and os.path.isfile(pf) else ""
+plans = c.home + "/.moda/plans"; stray = [os.path.join(d, f) for d, _, fs in os.walk(c.proj) for f in fs]
+check(4, done and offered and "plan_approved" in res and os.path.dirname(pf) == plans and mode(pf) == "600" and mode(plans) == "700" and "D040-PLAN" in body and not stray,
+      "互動 ExitPlanMode：有提供工具=%s、走完=%s、計畫檔=%s（權限 %s，須 600；含計畫內容=%s）、所在目錄權限=%s（須 700）、專案目錄內多出的檔=%s；tool_result：%s" % (offered, done, pf.replace(c.home, "$HOME") or "無", mode(pf), "D040-PLAN" in body, mode(plans), stray, one(res, 300)))
+finish()
+PY
 skip 5 "paste cache（paste.rs）需 TTY 互動貼上；環境禁止 ommd 搭配 PTY 包裝，未測"
 exit $fail

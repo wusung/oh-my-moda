@@ -12,6 +12,7 @@
 //! # PreToolUse
 //! The hook receives this JSON on stdin:
 //! `{"hook_event_name":"PreToolUse","tool_name":...,"tool_input":{...},"session_id":"...","cwd":"..."}`
+//! (`tool_input` uses Claude Code's field names, see `hook/tool_input.rs`).
 //!
 //! Decision protocol (per hook command, in settings order):
 //! - exit 0, stdout without a JSON decision → allow (next hook runs);
@@ -42,6 +43,7 @@
 mod failure;
 mod process_tree;
 mod timeout;
+pub mod tool_input;
 
 use failure::HookFailure;
 pub(crate) use failure::timeout_detail;
@@ -158,7 +160,7 @@ impl Hooks {
         let mut context = json!({
             "hook_event_name": "PreToolUse",
             "tool_name": mapped,
-            "tool_input": tool_input,
+            "tool_input": tool_input::to_claude_input(tool_name, tool_input, std::path::Path::new(cwd)),
             "session_id": session_id,
             "cwd": cwd,
         });

@@ -77,8 +77,8 @@ impl PathPattern {
             return false; // allow `Edit(/)`、`Edit(~)`：沒有指明任何東西
         }
         let names = names(path);
-        // 目錄本身：搜尋與列出的目標算在內；allow 的寫入、讀取則不把 `src/**` 當成可動 `src` 這個檔。
-        let include_dir = strict || matches!(kind, AccessKind::Search | AccessKind::List);
+        // 目錄本身：搜尋的目標算在內；allow 的寫入、讀取則不把 `src/**` 當成可動 `src` 這個檔。
+        let include_dir = strict || kind == AccessKind::Search;
         let floating = self.any_depth || (self.single_dir && strict);
         let under = |root: &Path| {
             let root = self::names(root);
