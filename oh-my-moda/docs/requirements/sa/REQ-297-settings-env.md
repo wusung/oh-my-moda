@@ -79,6 +79,7 @@
   - CC 清單：依文件「Project and local settings can't set…」全部項目，加上 env-vars 表中標示「Ignored in project and local settings」者。包括關閉遙測的例外值（`none`、`0`）。
   - ommd 自有（ommd 自訂），同一理由，即 repo 不應決定檔案位置、遠端存取與下載來源：`OMMD_*_DIR`、`OMMD_TMPDIR`、`OMMD_ACCEPT_PROGRAM_DATA_FILE`、`OMMD_REMOTE_*`、`OMMD_INSTALL_ENDPOINT`、`OMMD_UPDATE_*`、`OMMD_USAGE_ENDPOINT`、`OMMD_HERDR_CMD`，以及 `OMD_*` 舊名。
   - 使用者定義的模型供應商在 `providers.<id>.env` 列出的變數，以及會換供應商的模型變數：依 REQ-323 FR-323-29、FR-323-30。
+  - 會改變 Bash 工具的 shell 或其解析方式的變數（ommd 自訂，REQ-320 FR-320-05）：`CLAUDE_CODE_SHELL`、`BASH_ENV`、`ENV`、`SHELLOPTS`、`BASHOPTS`、`POSIXLY_CORRECT`、`BASH_COMPAT`，以及名稱以 `BASH_FUNC_` 開頭者。
   - 日後新增 `OMMD_*` 變數時，須標明三種之一：任何檔可設、專案層不可設、任何檔都不可設。沒有標明時視為專案層不可設。
 - **FR-297-10 專案層的危險變數**（未信任時的限制為 ommd 自訂，PM 2026-12-23 核准）：
   - **端點與金鑰**：`OMMD_BASE_URL`、`MODA_ENDPOINT`、`OMMD_AUTH_TOKEN`、`OMMD_API_KEY`、`MODA_API_KEY` 與舊名，來源算專案層，適用 REQ-292 FR-292-01。
@@ -163,6 +164,7 @@ safe mode：照 CC 套用 `env`（C14；PM 2026-12-23 裁決，見 REQ-051 OQ-1�
 開放線 v0.11.0。階段 A 為 P2／M，B 為 P3／M，C 為 P2／M，建議分成三張單。
 
 # 變更紀錄
+- 2026-12-24：FR-297-09 加入 REQ-320 FR-320-05 的 shell 相關變數。
 - 2026-12-23：初版（SA，依 handoff/D-145-settings-env-sa.md）。
 - 2026-12-23：PM 採用。FR-297-10、AC-297-24、AC-297-25 分成未信任與已信任兩種預期；OQ-1～3 標記已裁決；補上任務編號；同步修訂 REQ-180、181、184、292。
 - 2026-12-23：C14 補測 local 層。依 PM 對 REQ-051 OQ-1 的裁決，safe mode 照常提供 `env`（FR-297-01、「safe mode」段）。
