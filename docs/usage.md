@@ -1739,15 +1739,31 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 
 ### /code-review 程式碼審查（/review 別名，對應 SA-294 / REQ-276）
 
-`/code-review [<level>] [<target>] [flags]` 在互動模式中審查程式碼變更，找出正確性缺陷與違反 CLAUDE.md 規則之處。`/review` 是同一指令的別名。審查由獨立的 subagent 執行，中間過程不寫進主對話；結果回來後才顯示。
+`/code-review [<level>] [<target>] [flags]` 審查程式碼變更（互動模式與 `-p` 都可用），找出正確性缺陷與違反 CLAUDE.md 規則之處。`/review` 是同一指令的別名。審查由獨立的 subagent 執行，中間過程不寫進主對話；結果回來後才顯示。
 
-**背景執行**（v0.10.0-rc.1 起，D-088）：
+**互動模式：背景執行**（v0.10.0-rc.1 起，D-088）：
 
 - 送出後立即回到提示列，顯示 `Running in the background as @code-review`，審查期間可以繼續對話。`/code-review ultra` 也一樣。
 - 完成時自動顯示 `Agent "/code-review" finished · 40s` 與審查結果（失敗時為 `failed`），並通知主對話，由模型接著回應，不需要再輸入任何內容。輸入到一半的文字會保留。
 - 未知旗標會立即報錯，不會進入背景。
 - 非 Unix 平台要到下一次輸入後才會顯示結果。
-- `-p` 不執行這個指令：`ommd -p "/code-review"` 只會把這串文字當成一般提示送給模型。非互動環境請改用 `ommd ultrareview`，它會在前景等到審查完成。
+
+**`-p`：前景執行**（D-138）：`ommd -p "/code-review"` 等審查完成才輸出結果並結束，不呼叫主模型，可直接用在 CI。`/review`、`ultra`、level、target 與 flags 的用法和互動模式相同，prompt 也可以從 stdin 傳入。
+
+| 結束碼 | 意義 |
+|---|---|
+| 0 | 審查完成。**有發現問題也是 0**，要依結果擋 CI 請檢查輸出內容 |
+| 1 | 審查失敗或參數錯誤（例如未知旗標、模型端點錯誤、讀不到 PR）；原因寫到 stderr |
+
+- `--output-format json`：結果文字在 `result`；失敗時 `is_error: true`，`result` 為原因。
+- `--output-format stream-json`：`init` 之後依序輸出 `task_started`、`task_notification`（`status` 為 `completed` 或 `failed`）與 `result`。參數錯誤時審查沒有開始，只有 `init` 與 `result`。
+- `usage` 與 `total_cost_usd` 目前不含審查用掉的 token，固定為 0。
+- 指令必須在 prompt 開頭、大小寫相符；`please run /code-review` 這類文字仍會送給模型。加上 `--disable-slash-commands` 時不執行審查，整段文字送給模型。
+
+```bash
+ommd -p "/code-review high"
+echo "/code-review main...HEAD" | ommd -p --output-format json
+```
 
 **level**（省略時沿用本 session 上次的 level，首次為 `medium`）：
 
