@@ -152,7 +152,10 @@
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
 - 計畫核准畫面選 `keep-planning` 後，輸入修改意見的提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，意見會送給模型（D-163）
-- **`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories` 不能完全阻擋工作目錄外的存取**，經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機；預計 v0.11.0 修正。這是 v0.8.0-rc.18 的實測結果，本版尚未實測（SA-172）
+- **`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories` 不能完全阻擋工作目錄外的存取**，經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機；預計 v0.11.0 修正（SA-172）
+- 使用 auto mode 並以 `--model` 指定模型時，須同時設定 `OMMD_MODEL`，否則分類器會失敗並拒絕動作；預計 v0.11.0 修正（SA-180）
+- 會話暫存目錄不會隨過期的會話紀錄一併刪除，需自行清理；預計 v0.11.0 修正（SA-197）
+- JS、Python 專案偵測不到命名慣例，以類別方法為主的 2 空格專案會誤判為 4 空格。需要固定風格時，請寫在 `CLAUDE.md` 或 `AGENTS.md`；預計 v0.11.0 修正（SA-252）
 - 指定子代理使用其他模型時沒有作用，仍使用主會話的模型（D-166）
 - 還沒有 `~/.ommd` 目錄時，`ommd import` 會寫入失敗；請先執行 `mkdir -p ~/.ommd`（SA-088）
 - 無法由 marketplace 安裝外掛：`ommd plugin install <名稱>@<marketplace>` 會顯示已安裝，實際沒有取得外掛；請改由本機路徑安裝（SA-083）
@@ -180,20 +183,14 @@
 - SA-053: teleport 功能
 - D-053: `ommd mcp` 的 scope 儲存位置與設定欄位已對齊 Claude Code，`mcp add-json` 也不再註冊不支援的 `websocket`／`ws` 類型；未通過的只有這兩種情況的錯誤訊息，內容沒有指出伺服器名稱
 - SA-066: mcp 子命令群組（未通過的是 `mcp add-json` 的錯誤訊息，同 D-053）
-- SA-070: Allowed tools（未完成）
 - SA-082: 背景會話 REQ-062 其餘行為（--bg 啟動、名稱前綴 attach、stop 後可 --resume、respawn --all）
 - SA-083: plugin 子命令群組（見已知限制）
 - SA-086: mcp add/add-json 子命令
 - SA-087: auto-mode 子命令群組
-- SA-088: import 子命令（見已知限制）
 - SA-089: purge 子命令：資料遺失已由 D-165 修正；仍不會刪除對話紀錄（見已知限制）
 - SA-093: Sandbox 子命令與讀取限制規則：沒有作業系統層的隔離（見安全提醒）
 - SA-100: 用量與花費：互動 `/usage`、`/cost`、`/usage-credits` 可用，`-p` 使用時在本機處理；互動 `/usage` 沒有方案用量與歸因明細（可改用 `ommd usage --detail`），`-p "/stats"` 仍會送給模型
 - SA-134: `/plugin install <git 位址>`（`ommd plugin install` 可用；互動 `/plugin`、安裝後於會話載入外掛未完成，單段名稱應報錯）
-- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄：不能完全阻擋工作目錄外的存取（見已知限制）
-- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門：組織管理層設的限制有效，例外見安全提醒；未通過的是部分情況沒有顯示警告。使用者自己設的限制可能失效（見已知限制）
-- SA-180: auto mode 權限分類器不限 Claude 模型：可用 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定模型；只用 `--model` 指定主模型時，分類器會失敗並拒絕動作，需另設 `OMMD_MODEL` 或 `CLAUDE_CODE_AUTO_MODE_MODEL`
-- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄：權限問題已由 D-164 修正，其餘範圍預計 v0.11.0 完成
 - SA-201: 大段貼上折疊（paste collapsing）：貼上後不等 Enter 就送出（見已知限制）
 - SA-203: plan mode 完整語意（plan 檔未豁免）
 - SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）：預設設定下 `EnterWorktree` 無法建立 worktree（見已知限制）
@@ -206,8 +203,22 @@
 
 ### 本版不交付
 - D-025-swe-ommd-handoff-execution-defect: 內部開發流程的問題紀錄，已結案；本版沒有對應的程式變更，不影響使用
+- SA-070: 工具允許清單：這個項目沒有帶入本版；`--allowed-tools`、`--disallowed-tools` 可以使用，由 SA-013 提供
+- SA-088: `ommd import` 匯入其他工具的設定：可以預覽與匯入，已有的設定值會保留。還沒有 `~/.ommd` 目錄時會寫入失敗，請先執行 `mkdir -p ~/.ommd`；預計 v0.11.0 修正
 - SA-121: `/tasks` 列出會話內的排程、喚醒、目標與分叉會話：本版沒有這個指令，尚待實作
 - SA-122: `PreSkillShellCommand` hook：本版沒有這個事件，設定後不會觸發，請不要用它把關技能內的命令；尚待實作
+- SA-172: 限制存取工作目錄以外的檔案（`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories`）：
+  - 可用：以 read、write、edit、grep 直接指定外部路徑時會拒絕，各種權限模式都有效
+  - 不可用：經符號連結或 `fs` 工具仍可能存取外部檔案，不能當成隔離手段；預計 v0.11.0 修正
+- SA-173: 停用 bypass 與 auto 模式（`disableBypassPermissionsMode`、`disableAutoMode`）：
+  - 可用：組織管理層設的限制在一般情況下有效，例外見安全提醒
+  - 不可用：以命令列旗標指定被停用的模式，或使用 `prompts: auto` 時，不會顯示已改用其他模式的警告；使用者自己設的限制可能失效（見已知限制）。預計 v0.11.0 修正
+- SA-180: auto mode 分類器使用其他模型：
+  - 可用：以環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定分類器模型，或以 `OMMD_MODEL` 指定主模型
+  - 不可用：只用 `--model` 指定主模型時，分類器會失敗並拒絕動作；寫在使用者設定檔 `env` 的分類器模型不生效。預計 v0.11.0 修正
+- SA-197: 會話暫存目錄：
+  - 可用：每個會話有專屬目錄，可用 `OMMD_TMPDIR` 指定位置；免詢問範圍過大的問題已由 D-164 修正
+  - 不可用：會話紀錄過期清除時，暫存目錄不會一併刪除，需自行清理；目錄無法建立時，互動模式會重複顯示警告；暫存根目錄是符號連結時不會拒絕；預計 v0.11.0 修正
 - SA-252: 依專案既有慣例建議程式碼變更：
   - 可用：會依專案的縮排建議變更，不會自動改寫既有檔案的格式；不確定時會先詢問
   - 不可用：JS、Python 專案偵測不到命名慣例；以類別方法為主的 2 空格專案會誤判為 4 空格。需要固定風格時，請寫在 `CLAUDE.md` 或 `AGENTS.md`；預計 v0.11.0 修正
