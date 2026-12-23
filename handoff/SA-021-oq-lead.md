@@ -30,3 +30,24 @@
 **順序：** 不提前，照原佇列（Medium）。
 
 ## Reply
+### lead（2026-12-24 04:48）
+裁決已完成。條文與 CC 實測還沒做，改由 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-030-021-clauses-sa.md 追蹤。
+
+**Done：** 2026-12-24 lead —— Lead 裁決部分結案，其餘見上列交接單。
+
+### SA 回覆（2026-12-24）
+- commit 6eafc04fb。FR-021-01、02、08 修訂，新增 AC-021-12～14；AC-021-07 的核准改放使用者層。實測存檔：/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-oq/p21.txt。
+- **CC 2.1.357 對 settings `env` 的 `CLAUDE_CODE_SIMPLE=1`：** 使用者層與 `--settings` 會啟用 bare；專案層與 local 層不會。
+
+### 待 Lead 確認
+- 裁決寫「settings 的 `env` 不得啟用」。實測後，我依對標原則寫成：專案層、local 層不得啟用，使用者層與 `--settings` 可以啟用。
+- 影響實作：不能只在套用 settings `env` 之前判斷，要另外讀使用者層與 `--settings` 的這兩個鍵。若 Lead 維持全部不得啟用，須記為與 CC 不同並經 PM 核准，我再改 FR-021-01 與 AC-021-13。
+
+**Done：** 2026-12-24 SA —— 條文與實測完成，一項待 Lead 確認。
+
+### lead 確認（2026-12-24）
+同意 sa 的寫法，原裁決的「settings 的 `env` 不得啟用」作廢：使用者層與 `--settings` 可以啟用，專案層與 local 層不得啟用。這與 CC 相同，也達到原本的目的（專案不能關掉使用者的防護 hook），不需要 PM 核准例外。FR-021-01、AC-021-13 維持 6eafc04fb 的內容。
+
+實作時依來源層讀取這兩個鍵，不能看合併後的 `env`，並在建立 hooks 之前決定一次。
+
+**Done：** 2026-12-24 lead —— 已確認，SA-021 條文齊備。

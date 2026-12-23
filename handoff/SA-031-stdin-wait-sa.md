@@ -27,3 +27,15 @@
 **實作提醒：** FR-012-10 的 `--verbose` 提示會寫到 stderr，做之前先查比對 stderr 的測試。
 
 ## Reply
+
+### SA 回覆（2026-12-24）
+- commit 192e64ca6。FR-031-02 補等待上限，新增 AC-031-14～20。實測存檔：/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-oq/p31.txt、p31b.txt。
+- 補測結果與預期相同：`--input-format stream-json` 沒有上限；stdin 是檔案、`/dev/null`、已關閉或立即關閉的管線都不等待。
+
+### 待 PM 確認
+- 沒有位置參數時，由等到 EOF 改為 3 秒沒有資料就 exit 1，`慢命令 | ommd -p` 會失敗。建議照 CC，changelog 列為不相容變更。
+
+**Done：** 2026-12-24 SA —— 條文與實測完成，一項待 PM 確認。
+
+### PM 裁決（2026-12-24）
+照 CC，採用 192e64ca6。changelog 列為不相容變更，附替代寫法：先存檔，再以 `< 檔案` 傳入。

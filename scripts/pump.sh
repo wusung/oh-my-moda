@@ -337,8 +337,9 @@ if [ -n "$overdue" ] && [ "$(status_of "$TRIAGE")" = working ] && [ $(( $(date +
 fi
 for f in $BLOCKERS $( { find "$HANDOFF_DIR" -maxdepth 1 -name '*-triage.md' ! -name 'DEVELOP-TEST-fail-*' ! -name 'RELEASE-fail-*' -newermt "$(date -d '-72 hours' +%FT%T)"; rg -l '^## 轉交 triage' "$HANDOFF_DIR"/*.md 2>/dev/null; } | sort -u | grep -vxF -f <(printf '%s\n' $BLOCKERS)); do
   is_reply_done "$f" && continue
-  case "${f##*/}" in RELEASE-fail-*|REGRESS-*) t=$RTRIAGE ;; *) t=$TRIAGE ;; esac
-  push "triage-$(basename "$f" .md)" 1800 "$t" "推進器：請依 $HANDOFF_DIR/TRIAGE-procedure.md 處理 $f，裁決寫在該檔 Reply。$NS"
+  case "${f##*/}" in RELEASE-fail-*|REGRESS-*|*-rel-triage.md) t=$RTRIAGE ;; *) t=$TRIAGE ;; esac   # *-rel-triage.md 也符合 *-triage.md，收件人是 rel-triage（2026-12-23 PUMP-rel-triage-misroute）
+  m="請依 $HANDOFF_DIR/TRIAGE-procedure.md 處理 $f，裁決寫在該檔 Reply"; [[ $f == *-rel-triage.md ]] && m="請依 $f 的 Steps 執行（派給 rel-triage 的工作單，不是 TRIAGE-procedure 裁決單），進度與派出的交接單絕對路徑寫在該檔 Reply"
+  push "triage-$(basename "$f" .md)" 1800 "$t" "推進器：$m。$NS"
 done
 
 # 4 pm：REQ 檔中尚未出現在 backlog 的

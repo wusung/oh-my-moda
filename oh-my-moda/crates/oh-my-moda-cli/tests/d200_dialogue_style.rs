@@ -173,13 +173,13 @@ fn ac_315_03_mode_colors() {
         ("plan", "⏸ plan mode on", "38;2;72;150;140"),
         ("auto", "⏵⏵ auto mode on", "38;2;255;193;7"),
         ("dontAsk", "⏵⏵ don't ask on", "38;2;255;107;128"),
-        ("default", "⏵⏵", MUTED),
+        ("default", "⏸ manual mode on", MUTED),
     ] {
         let tui = Sandbox::new().start(port, 100, &[TRUECOLOR], mode);
         tui.wait_for(MODE_ROW);
         let screen = tui.screen();
         assert_eq!(screen.attr(name), fg(color), "{mode}");
-        assert_eq!(screen.attr("(shift+tab to cycle) esc to interrupt 0 agents"), fg(MUTED), "{mode}");
+        assert_eq!(screen.attr(MODE_ROW), fg(MUTED), "{mode}");
     }
 }
 
