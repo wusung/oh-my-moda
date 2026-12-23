@@ -15,3 +15,4 @@
 | v0.8.0-rc.20 | D-057 | 2026-12-23 10:25:38 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | e1 狀態列不顯示模式屬 SA-203，不計入本項；v0.8.0-rc.18 已同樣 FAIL（PM 2026-12-23 同意，只限本 rc） |
 | v0.8.0-rc.20 | SA-084 | 2026-12-23 10:25:42 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 腳本問題：只認 v0.9.0 起的憑證路徑；改用本版路徑後 5 項全過，腳本已修（27c6540ef）（PM 2026-12-23 同意，只限本 rc） |
 | v0.8.0-rc.20 | SA-107 | 2026-12-23 10:25:47 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 腳本問題：真實模型碰到 20 秒上限；放寬後 2 項全過，腳本已改用假模型（27c6540ef）（PM 2026-12-23 同意，只限本 rc） |
+| v0.8.0-rc.20 | D-028 | 2026-12-23 10:25:52 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 真實模型逾時；單獨重跑 1a～1c、4a 全部通過（PM 2026-12-23 同意，只限本 rc） |
