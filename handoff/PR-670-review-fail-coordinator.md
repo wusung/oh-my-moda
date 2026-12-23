@@ -56,3 +56,10 @@
 
 ### Received（coordinator 2026-12-24 06:15:42，head a2ee30d87 第 2 輪）
 要修兩項：① 停止後失敗歸因仍會呼叫 base_fails 以基準執行檔重跑 → HGSTOP 設定後、r≠PASS 歸因前先檢查 stopped，base_fails 開頭與建沙盒後檢查 STOPSIG；② 命令替換子 shell 被群組 SIGTERM 直接結束，rc 取到 143 而遺失 guard 的 86 → 子 shell 內以 exec 執行 guard，並以 $out 的 HOME-GUARD 行雙重判定。補真迴圈路徑與「群組 SIGTERM＋Claude 設定命中 → rc=86、寫報告」測試。交背景修正後重推。
+
+### Done（coordinator 2026-12-24 06:25:26，第 2 輪）
+已重推，新 head ed691efbf（已合入 main，無衝突；POLICY auto，無衝突標記），交 review 重審。
+- regress-acceptance.sh：`[ -z "$HGSTOP" ] && stopped` 移到 `case $rc` 之後、失敗歸因之前；base_fails 開頭與建沙盒後檢查 STOPSIG，已停止即 return 1，不建沙盒、不重跑、不占鎖。
+- 三處命令替換（迴圈 .py、.sh、base_fails）改 `cd … && exec "${HG[@]}" …`；另以輸出含 `^FAIL HOME-GUARD .*中止本輪回歸` 行判定為 86（base_fails 同）。主腳本結束碼不變；.sh 淨增 0 行。
+- scripts.md、automation.md、regress_ctl.py 檔頭、主腳本檔頭同步。
+- 新增 test_regress_stop_loop.py（跑真迴圈；真 regress_home_guard／regress_ctl，其餘替身；HOME 為測試自建目錄，停止用 regress_ctl.terminate() 對群組送 SIGTERM）：(a) 停止後不跑基準執行檔、不跑 B、最後一行 `REGRESS SKIP … 已停止（SIGTERM）`；(b) 改 Claude 設定後群組停止 → `REGRESS FAIL … HOME-GUARD 中止於 A`、報告 `A（FAIL，exit 86）`、triage 單寫出。舊 head 跑新測試 FAILED (failures=2)；只修第 1 項時 (b) 仍 FAIL（實測證實子 shell 取到 143）。test_regress* 69 OK；bash_lint、module_lint、doc-refs 334 OK。
