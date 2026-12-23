@@ -1348,6 +1348,23 @@ v0.11.0 起（尚未出版）：
 
 `EnterWorktree`/`ExitWorktree` 提供 worktree 存取隔離，在 git worktree 之間切換時保持環境隔離與狀態分離。
 
+新 worktree 的分支基礎由設定檔的 `worktree.baseRef` 決定（D-152）：
+
+```json
+{ "worktree": { "baseRef": "fresh" } }
+```
+
+| 值 | 分支基礎 |
+|---|---|
+| `fresh`（預設；未設定、空字串或只有空白也相同） | 預設分支的 commit，依序取 `origin/HEAD` 所指、`origin/main`、`origin/master`、`main`、`master`；都沒有時用目前 HEAD |
+| `head` | 目前 HEAD |
+| 其他字串 | 原樣當作 git 修訂版本（分支、tag、commit） |
+
+- 不會執行 `git fetch`；需要遠端最新內容時，請先自行 fetch。
+- 舊鍵名 `base_ref` 仍可使用；同一個檔案同時有兩者時，以 `baseRef` 為準。
+- repo 沒有任何 commit 時無法建立 worktree，錯誤訊息會說明原因。
+- `ommd --worktree` 不使用這個設定。
+
 （對應 SA-213）
 
 ### 會話暫存目錄（對應 SA-214）
