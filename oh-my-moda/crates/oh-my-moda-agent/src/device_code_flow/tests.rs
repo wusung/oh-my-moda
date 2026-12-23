@@ -1,6 +1,6 @@
 //! `DeviceCodeFlowHandler` 單元測試：以本機 mock IdP 驗證真實設備碼流程（REQ-252）。
 use super::*;
-use oh_my_moda_config::credentials::store_key;
+use oh_my_moda_config::credentials::{store_key_from_json, store_path};
 use oh_my_moda_config::settings::Settings;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -147,7 +147,8 @@ async fn device_code_flow_end_to_end() {
     settings.inference_idp_oidc = Some(format!("http://127.0.0.1:{port}"));
     let handler = DeviceCodeFlowHandler::with_client(Arc::new(settings), reqwest::Client::new());
     assert!(handler.run().await.is_ok(), "設備碼流程應完成");
-    let (value, method) = store_key("moda").expect("憑證庫應寫入裝置碼憑證");
+    let store = std::fs::read_to_string(store_path().unwrap()).unwrap();
+    let (value, method) = store_key_from_json(&store, "moda").expect("憑證庫應寫入裝置碼憑證");
     assert_eq!(value, "mock-access-token");
     assert_eq!(method, "Device");
 

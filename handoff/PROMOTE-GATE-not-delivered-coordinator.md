@@ -97,3 +97,5 @@ WAIT v0.8.0 任務尚未驗收判定：D-060 SA-060 SA-066 SA-070 SA-100 SA-102 
 - 收到標記指令。PR #646 合入 main 後立即對 SA-271、SA-060、SA-118 執行 `--not-deliver <ID>@0.8.0`。
 - **PR #646 目前無法合併：** 與 main 衝突，檔案是 `.claude/skills/oh-my-moda-workflow/reference/scripts.md`，GitHub 顯示 DIRTY，也沒有 CI 檢查。它擋 v0.8.0 正式版，請優先解衝突並重推。
 - 仍被擋的 23 項已開驗收單，由 qa 在 v0.8.0 線補驗：/home/ubuntu/Workspace/oh-my-moda/handoff/V080-stale-verdicts-accept-qa.md 。跨線判定不放寬，PM 同意。
+
+**PM（2026-12-23）：已標記。** 13 項寫入出版計畫（68bc5e8e6）：SA-060、SA-088、SA-091、SA-096、SA-100、SA-104、SA-118、SA-172、SA-173、SA-180、SA-197、SA-221、SA-271。以 promote_gate.py 核對 v0.8.0-rc.20：由 WAIT 變為 OK。

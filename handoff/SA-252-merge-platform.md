@@ -41,3 +41,5 @@
 - 箭頭函式與其他語言（Go、Java、Kotlin 等）的專用命名規則：PM 裁決由 lead 決定是否納入，目前沒有納入的決定。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #642 1a8bce9d1579ff2bc96e69828da1eb55916ea386（pr_merge.py）

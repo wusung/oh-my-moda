@@ -1,4 +1,4 @@
-use crate::tool::Tool;
+use crate::tool::{AccessKind, FileUse, HiddenPaths, Tool};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
@@ -49,7 +49,20 @@ impl Tool for FsTool {
         })
     }
 
+    fn file_use(&self, args: &Value) -> FileUse {
+        match args.get("operation").and_then(|v| v.as_str()) {
+            Some("read") => FileUse::path(AccessKind::Read, "path", args),
+            Some("write") => FileUse::path(AccessKind::Write, "path", args),
+            Some("list") if args.get("path").and_then(|v| v.as_str()) != Some("") => FileUse::Path { kind: AccessKind::List, key: "path" },
+            _ => FileUse::None,
+        }
+    }
+
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
+        self.invoke_filtered(args, &HiddenPaths::default()).await
+    }
+
+    async fn invoke_filtered(&self, args: Value, hidden: &HiddenPaths) -> anyhow::Result<Value> {
         // We expect the args to be an object with an "operation" field.
         let operation = args.get("operation")
             .and_then(|v| v.as_str())
@@ -81,6 +94,7 @@ impl Tool for FsTool {
                 for entry in fs::read_dir(path)? {
                     let entry = entry?;
                     let path = entry.path();
+                    if hidden.hides(&path) { continue; }
                     if let Some(file_name) = path.file_name().and_then(|s| s.to_str()) {
                         entries.push(file_name.to_string());
                     }

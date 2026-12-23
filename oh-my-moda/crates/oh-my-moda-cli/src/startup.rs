@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use dirs::home_dir;
-use oh_my_moda_config::settings::{DEFAULT_MODEL_ENDPOINT, Settings};
+use oh_my_moda_config::settings::Settings;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Write;
@@ -42,22 +42,23 @@ pub async fn download_file(
     relative_path: &Path,
     settings: &Settings,
 ) -> Result<(), String> {
-    let endpoint = settings
-        .model_endpoint()
-        .unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
-    let base = endpoint.trim_end_matches('/');
+    let access = settings.model_access().map_err(|e| e.to_string())?;
+    let base = access.endpoint.trim_end_matches('/');
     let url = format!("{}/files/{}/content", base, file_id);
 
-    let client = oh_my_moda_model::tls::client();
+    let client = oh_my_moda_model::tls::model_client(); // D-115：帶金鑰，不跟隨跨主機重新導向
     let response = client
         .get(&url)
         .header(
             "Authorization",
-            format!("Bearer {}", settings.model_api_key().unwrap_or_default()),
+            format!("Bearer {}", access.api_key.unwrap_or_default()),
         )
         .send()
         .await
-        .map_err(|e| format!("{}: request failed: {}", file_id, e))?;
+        .map_err(|e| match oh_my_moda_model::tls::redirect_refused(&e) {
+            Some(refused) => format!("{}: request failed: {}", file_id, refused),
+            None => format!("{}: request failed: {}", file_id, e),
+        })?;
 
     if !response.status().is_success() {
         return Err(format!("{}: HTTP {}", file_id, response.status().as_u16()));
@@ -89,6 +90,7 @@ pub async fn process_file_specs(
     file_specs: Vec<String>,
     settings: &Settings,
 ) -> Result<(), String> {
+    settings.model_access().map_err(|e| e.to_string())?; // D-113：訊息原樣輸出，不加檔案前綴
     for spec in file_specs {
         match parse_file_spec(&spec) {
             Ok((file_id, relative_path)) => {
