@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-367-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** e7862ace2bcfd6d0ce430c49e430a6adc6bf5028
+**Review：** PASS
+
+本 PR（FIX-instance-test-real-herdr-swe-20261790）判定 PASS。將 instance 模組全部 9 處 `Command::new("herdr")` 統一改經 `herdr_cmd()`：`OMMD_HERDR_CMD` 設定且非空時使用該執行檔路徑，否則回退 `Command::new("herdr")`，消除環境變數未設定時 `_ => herdr_cmd()` 無限遞迴導致的 stack overflow；lib 與 integration 測試皆改為透過該環境變數指定唯一假 herdr 絕對路徑，不再前置 PATH，避免跨 process 路徑競態與誤呼叫真實 herdr。未碰 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證；本 PR 無 REQ 編號，無需對照需求文件。假 herdr 腳本回應與測試斷言一致，無明顯正確性缺陷。

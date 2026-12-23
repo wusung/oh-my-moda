@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-532-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 9a2cbf23d3caf2d6b4bb8d24edae70690d798358
+**Review：** PASS
+
+ci-result.sh：在解析 cargo test log 前，將 gh 回傳整個 job log、步驟欄一律「UNKNOWN STEP」的情況，先經 scripts/py/ci_log_parse.py 正規化；把 ommd-ci: nextest～ommd-ci: end 間的標記段改回「cargo test」，其餘（cargo build 輸出、doctest 段、之後 grep 步驟重印的 FAIL 行）保持 UNKNOWN STEP 不被 parse_log 撈取，避免誤判「測試編譯失敗？」或重複計算。python3 -I 僅用標準庫、非 UTF-8 位元組以 surrogateescape 原樣保留；腳本失敗時 lg 不覆寫，退化為舊行為，不會誤判為 PASS。
+ci_log_parse.py：已逐條推敲 normalize 的 BOM/時間戳剝離、已有 cargo test 步驟則原樣輸出、無標記時全部 UNKNOWN STEP 重標、有標記時僅標記段（含 end 行）重標，與 parse_log 的 ommd-ci: nextest／(doctest|end) 分段邏輯相容。
+測試：ci-result-test.sh 新增 14c 三組情境（真 log 節錄 50623227639 → tests=5 且無 ABORT；基準 50623906373 → NOREGRESS known=5；PR log 多一個失敗 → 僅 NEWFAIL 新增的 d061_new::brand_new），並把 ci_log_parse.py 一併複製進測試 repo；test_ci_log_parse.py 加 4 個 unit test 覆蓋已知步驟不動、標記段限定、無標記全重標、真 fixture 行數與 5 個失敗；兩個 fixture 皆為 2026-12-20 真 run 節錄，內容與 commit 訊息所指 PR #505/PR #522 基準一致。
+未見正確性 bug、既有行為刪除、無關改動、防護繞過、憑證外洩、backup/暫存檔或衝突標記；scripts/py/pr_policy.py 未動，無資源類／策略面變更；lifecycle.md 僅泛指 ci-result.sh，無需同步 reference。

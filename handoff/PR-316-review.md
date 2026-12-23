@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-316-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 29934dab971a8b4ee9b7473750e7d2a0a441e685
+**Review：** PASS
+
+本審查已讀完 checks.md、files.txt、PR.diff（全檔）、SA-099-merge-platform.md 與 REQ-080-context-command.md，並比對新增模組與既有 crates/oh-my-moda-cli/src/commands/context.rs。改動僅限本任務：新增 crates/oh-my-moda-agent/src/context_command.rs（391 行 ≤ FILE_MAX 800）、slash_commands.rs 僅保留 /context 分派與說明欄（634 行 ≤ 800）、lib.rs 依字母序註冊 pub mod context_command、Cargo.toml 補 console（workspace 已宣告 console = "0.15"）、docs/notes/swe/SA-099.md 撰寫 swe 筆記。未觸碰 scripts／hooks／.claude/.github/AGENTS.md，無巢狀重複目錄、備份暫存檔、衝突標記或憑證；crates/ 外唯一改動為 docs/notes/swe/SA-099.md。REQ-080 驗收條件比對：AC-080-01 網格與各類別百分比及已用/上限總計；AC-080-02 top 佔用項目並附含 /compact 的可執行建議；AC-080-03 超限時顯示超出量與釋放空間指令；AC-080-04 all 模式逐項明細已於渲染層支援，ommd context all 由既有 CLI 入口提供，slash 命令預設為壓縮網格；AC-080-05 終端寬度小於 60 欄降級為列表。未發現邏輯錯誤、使用者輸入 unwrap/panic、錯誤被吞沒、刪除既有行為或與任務無關的改動；handle_context_command 回傳型別與 slash_commands.rs match 臂一致。判定 PASS，可合入 main。
