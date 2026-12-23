@@ -85,6 +85,13 @@ pub(crate) fn fold_rows(prefix: &str, untrusted: &str, indent: &str, width: usiz
     let mut rows = Vec::new();
     let mut row = Row { text: prefix.to_string(), chars: 0 };
     for c in untrusted.chars() {
+        // 一般 ASCII 佔大多數且必定原樣顯示、佔一欄，不逐字配置字串。
+        if matches!(c, ' '..='~') && (col < width || col <= indent.len()) {
+            row.text.push(c);
+            row.chars += 1;
+            col += 1;
+            continue;
+        }
         let shown = visible(c);
         let mut end = shown.chars().fold(col, advance);
         if c == '\n' || (end > width && col > indent.len()) {

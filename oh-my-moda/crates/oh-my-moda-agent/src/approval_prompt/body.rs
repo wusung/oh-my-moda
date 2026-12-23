@@ -13,7 +13,7 @@ pub(super) struct Body {
     pub lines: Vec<String>,
     /// 有內容被省略。
     pub omitted: bool,
-    width: usize,
+    pub width: usize,
 }
 
 impl Body {
@@ -41,11 +41,16 @@ impl Body {
         self.omitted = true;
     }
 
+    /// 程式自己的一行說明。
+    pub fn note(&mut self, text: &str) {
+        self.lines.push(format!("{INDENT}{text}"));
+    }
+
     /// 所有參數，一個一行。
     pub fn parameters(&mut self, tool: &str, args: &Value) {
         match args {
-            Value::Null => self.lines.push(format!("{INDENT}(no parameters)")),
-            Value::Object(map) if map.is_empty() => self.lines.push(format!("{INDENT}(no parameters)")),
+            Value::Null => self.note("(no parameters)"),
+            Value::Object(map) if map.is_empty() => self.note("(no parameters)"),
             Value::Object(map) => {
                 let mut fields: Vec<_> = map.iter().collect();
                 if tool == "webfetch" {
@@ -54,12 +59,17 @@ impl Body {
                 for (key, value) in fields {
                     match requested_url(tool, key, value) {
                         Some(url) => self.push(fold_rows(&format!("{INDENT}url: "), &url, CONTINUATION, self.width)),
-                        None => self.field(&shown_key(key), &shown_value(value)),
+                        None => self.parameter(key, value),
                     }
                 }
             }
             other => self.field("(arguments)", &shown_value(other)),
         }
+    }
+
+    /// 一個參數。
+    pub fn parameter(&mut self, key: &str, value: &Value) {
+        self.field(&shown_key(key), &shown_value(value));
     }
 
     /// MCP server 提供的工具說明。
