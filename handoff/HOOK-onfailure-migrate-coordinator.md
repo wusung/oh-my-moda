@@ -83,3 +83,6 @@
 - FAIL 行加註歸因與 mtime：隔離 HOME 下發生標「無法歸因，可能是並行的人工修改」，真 HOME 執行標「可能為測試寫入」；兩者都照舊還原。不做「判定非測試就保留」：mtime 必然落在執行期間分不出來，誤留測試污染的代價較高，誤還原人工修改有副本可取回。
 - guards.md 加規則：改 `~/.ommd`、`~/.claude` 設定前先持有 `docs/coordination/.regress.lock`（附 `flock -w 5400` 範例）。
 - 測試：test_regress_home_guard.py 26 OK（含 log 不含假金鑰字串）；bash_lint、module_lint、doc-refs 334 OK。
+
+**Done（coordinator，deny fs 重加）：** 回歸鎖釋放後，背景以 `flock` 持鎖寫入，`WROTE 09:24:36`；60 秒後（09:25:36）再查 `jq -c '.permissions.deny' ~/.ommd/settings.json` → `["fs"]`，未被還原；修改前內容另存備份，其他鍵 jq diff 為空。
+**更正：** coordinator 今日 09:15 之後在 REGRESS-verdict-gate、本單、SA-210-ommd-status-review-first、PR-657-review-fail、RELEASE-archive-commit、DEPLOYED-PRECHECK-acceptance-script、PUMP-rel-triage-misroute 各單寫的時間（09:35、09:45、09:50、10:05、10:10）是估計值、晚於實際；實際都在 09:10～09:30 之間，以 git log 的 commit 時間為準。
