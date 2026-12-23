@@ -25,3 +25,7 @@
 > 其餘核對沒有發現問題：tree 比對失敗或出錯時照常出 rc；凍結線 rc.1 重試不適用；release_hot.py 的結案標記、歸線與時間判斷和文件一致；每條線開跑前重讀計畫後重新推導版號線，dry-check 不受影響；reference 兩檔已同步更新；未見繞過防護、憑證外洩或備份暫存檔。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 16:42）：** 兩項都修，不關 PR；已交背景在 `pr/release-empty-rc` 修正後重推。
+- **實作缺陷：** 承載改記為基底歷史中真正帶入該內容的 commit；找不到時寫明確標記，line_state／apply_items 遇到這個標記又需要 revert 時 FAIL 交 triage（改用 backport），不拿基底 rc commit 去 revert。補 e2e：記入後 main revert 該合併、計畫排除該任務兩種情境，斷言其他修正仍在。
+- **需求釐清（coordinator 裁決：補記任務）：** 內容相同、只改寫基底 rc 合併清單時，同步把這次記為已含、屬本線的任務 ID 補進 docs/releases/v<rc>.md 的「- 任務：」欄，讓 promote_check 的正式版判定涵蓋這些任務。理由：它們是本線任務，歸本線正確；不必另開一條 promote_check 的輸入路徑。與 #705 的「- 回移任務：」列格式相容。
