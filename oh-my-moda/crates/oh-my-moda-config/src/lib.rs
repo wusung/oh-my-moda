@@ -37,6 +37,7 @@ pub mod session_recap;
 pub mod settings;
 pub mod show_turn_duration;
 pub mod skill_rules;
+pub mod terminal_output;
 pub mod tool_rules;
 pub mod trust;
 pub use settings::*;

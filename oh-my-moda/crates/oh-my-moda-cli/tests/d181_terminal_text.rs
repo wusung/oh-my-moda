@@ -294,7 +294,7 @@ fn tool_header_shows_invisible_characters() {
     tui.send("go\r");
     tui.wait_for("Allow this action? [y/n]: ");
     let raw = tui.raw();
-    assert!(raw.contains("Bash(echo 中文 ✅ ❤\u{fe0f} A\\u{200b}B\\u{202e}C)\r\n"), "{raw:?}");
+    assert!(raw.contains("Bash\x1b[0m(echo 中文 ✅ ❤\u{fe0f} A\\u{200b}B\\u{202e}C)\r\n"), "{raw:?}");
     assert!(!raw.contains(['\u{200b}', '\u{202e}']), "{raw:?}");
 }
 
