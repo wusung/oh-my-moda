@@ -1,6 +1,6 @@
 # REQ-327：企業網路設定（代理、自訂 CA、用戶端憑證）
 
-**狀態：** PM 已採用（2026-12-24，fd41b3b76），OQ-1、OQ-2 已裁決。FR-327-10、AC-327-09 依 PM 實測修訂。
+**狀態：** PM 已採用（2026-12-24，fd41b3b76），OQ-1～OQ-3 全部裁決。
 **來源：** https://code.claude.com/docs/en/network-config （2026-12-24 擷取）。實測：CC 2.1.357、ommd 0.10.0-rc.6，斷網命名空間、假金鑰、測試 CA、本機 stub。
 **相關：** REQ-255（CA 憑證政策）、REQ-297 FR-297-10（專案層代理與憑證變數）、REQ-292（端點與金鑰）、REQ-305 FR-305-15（HTTP hook 的代理）、REQ-319 FR-319-14（MCP）、REQ-097／127（`/status`）。
 
@@ -13,7 +13,7 @@
 - 我把代理網址打錯時，ommd 應該直接告訴我，而不是繞過代理連線。
 
 # 現況與 Claude Code 行為
-輸出存於 `sa-tmp/patrol-1224/net-cc.txt`、`net-om.txt`、`net2-cc.txt`、`net3-cc.txt`、`net3-om.txt`，測試程式為同目錄的 `net.py`、`net2.py`、`net3.py`。K1～K11 為 `net4-cc.txt`、`net4-om.txt`、`net4.py`；PM 的探針在 `/home/ubuntu/Workspace/ommd-sandbox/pa/socks/`。
+輸出存於 `sa-tmp/patrol-1224/net-cc.txt`、`net-om.txt`、`net2-cc.txt`、`net3-cc.txt`、`net3-om.txt`，測試程式為同目錄的 `net.py`、`net2.py`、`net3.py`。K1～K11 為 `net4-cc.txt`、`net4-om.txt`、`net4.py`，K5b、K5c 為 `net5-cc.txt`、`net5.py`；PM 的探針在 `/home/ubuntu/Workspace/ommd-sandbox/pa/socks/`。
 
 | 編號 | 情境 | CC | ommd |
 |---|---|---|---|
@@ -51,6 +51,8 @@
 | K10 | 同上，loopback 端點 | 同上 | 失敗 |
 | K4 | `ALL_PROXY=socks5://`，另設 `HTTP_PROXY` | 使用 `HTTP_PROXY` | 失敗 |
 | K5 | `ALL_PROXY` 無法解析 | 啟動時不結束；請求失敗（`ENOTFOUND`），沒有改為直接連線 | 直接連線 |
+| K5b | K5 加上 `NO_PROXY` 涵蓋端點 | 直接連線，成功 | 未測 |
+| K5c | K5 另設可用的 `HTTP_PROXY` | 使用 `HTTP_PROXY`，成功 | 未測 |
 | K6、K11 | `HTTPS_PROXY` 或 `HTTP_PROXY` 為 `socks5://`，`https` 端點 | 第一次請求失敗 | K6 失敗；K11 直接連線 |
 | K7 | K6 加上 `NO_PROXY` 涵蓋端點 | 直接連線 | 相同 |
 | K8 | `HTTPS_PROXY=socks5://`，另設可用的 `ALL_PROXY` | 失敗，不改用 `ALL_PROXY` | 失敗 |
@@ -88,7 +90,9 @@
 ## 代理
 - **FR-327-07 選擇：** 依 `https_proxy`、`HTTPS_PROXY`、`http_proxy`、`HTTP_PROXY` 的順序，使用第一個非空的值，不分端點是 `http` 或 `https`。四者都沒有時使用 `all_proxy`、`ALL_PROXY`。兩者都設時使用小寫。（文件；P1～P3、P8、P9、L3、K9）
 - **FR-327-08 `NO_PROXY`：** 以逗號或空白分隔，`*` 表示全部。項目涵蓋該網域與子網域。loopback 端點沒有例外，要直接連線須列入 `NO_PROXY`（L1）。
-- **FR-327-09 格式錯誤：** 代理網址無法解析時，在送出任何請求前以 exit 1 結束，訊息含變數名稱與正確格式，不含變數的值。不得改為直接連線。沒有協定的 `主機:連接埠` 視為 `http://`。
+- **FR-327-09 格式錯誤：** 代理網址無法解析時，不得改為直接連線。錯誤訊息含變數名稱與正確格式，不含變數的值。沒有協定的 `主機:連接埠` 視為 `http://`。
+  - `https_proxy`、`HTTPS_PROXY`、`http_proxy`、`HTTP_PROXY`：啟動時以 exit 1 結束，不送出任何請求，`NO_PROXY` 涵蓋端點時也一樣。
+  - `all_proxy`、`ALL_PROXY`：啟動時不結束，只有請求要經過它時才失敗（K5）。`NO_PROXY` 涵蓋端點，或前四個變數已有值時不受影響（K5b、K5c）。
 - **FR-327-10 不支援的協定：** 只支援 `http`、`https` 代理。網址可解析但為其他協定（例如 `socks5`）時，不在啟動時結束：
   - `all_proxy`、`ALL_PROXY`：略過該值，視同沒有設定，端點是否為本機都相同（K1～K4、K10）。stderr 警告一次，說明變數名稱與支援的協定（ommd 自訂：CC 沒有警告）。
   - 其餘四個變數：只有請求要經過該代理時才失敗，不改用其他變數，也不改為直接連線。錯誤訊息含變數名稱與支援的協定。`NO_PROXY` 涵蓋端點時正常連線。（K6～K8、K11）
@@ -119,6 +123,7 @@
 - AC-327-08（FR-08）：P4、P4b、P4c 與 `NO_PROXY=*` → 代理收到 0 個請求。端點為 `localhost` 且設有代理 → 代理收到請求；加上 `NO_PROXY=localhost` → 0 個。
 - AC-327-09（FR-09、10）：`-p` 執行，代理網址都含假帳號密碼；所有輸出都不得出現帳號密碼。
   - P6，以及 P6 加上 `NO_PROXY` 涵蓋端點 → exit 1，端點與代理都收到 0 個請求，stderr 有變數名稱。P5 → 經代理。
+  - K5（`http`、`https` 端點各一次）→ exit 1，端點與代理都收到 0 個請求，訊息含 `ALL_PROXY` 與正確格式。K5b → 成功，直接連線。K5c → 成功，只有 `HTTP_PROXY` 的代理收到。`ALL_PROXY` 無法解析時，互動模式仍能啟動到提示框。
   - K1、K2、K10 → 成功，端點直接收到請求，stderr 恰有一次警告，含 `ALL_PROXY`。K4 → 只有 `HTTP_PROXY` 的代理收到。
   - K6、K8、K11 → exit 1，端點與兩個代理都收到 0 個請求，訊息含對應的變數名稱。K7 → 成功，直接連線。
   - `HTTPS_PROXY=socks5://` 下執行不發出請求的命令（`ommd --version`、互動模式啟動到提示框）→ 正常，不報錯。
@@ -128,13 +133,13 @@
 - AC-327-13（FR-14）：TLS stub 送完 `message_stop` 後直接關閉 TCP → `-p` exit 0 且有回覆，只有 1 次模型請求。stub 送完 `message_stop` 後保持連線 10 秒 → 2 秒內完成。在 `message_stop` 前關閉 → 仍為錯誤。
 
 # 開放問題
-OQ-1、OQ-2：PM 2026-12-24 依建議採用。OQ-3 待裁決。
+PM 2026-12-24 都依建議採用。
 
 | 編號 | 問題 | 裁決 |
 |---|---|---|
 | OQ-1 | `NODE_TLS_REJECT_UNAUTHORIZED=0`（T8）是否支援 | **不支援**。它讓任何中間人取得金鑰，而 `NODE_EXTRA_CA_CERTS` 已能處理私有 CA。設定時在 stderr 說明一次。屬 ommd 自訂的較嚴格行為，PM 已核准。 |
 | OQ-2 | 環境變數是否另提供 `OMMD_*` 名稱 | 不提供。`NODE_EXTRA_CA_CERTS` 是通用名稱；`CLAUDE_CODE_*` 沿用 REQ-184 對 CC 相容變數的處理。 |
-| OQ-3 | `ALL_PROXY` 無法解析時，是否也適用 FR-327-09（啟動時結束） | CC 啟動時不結束，而是在請求時失敗，也不改為直接連線（K5）。**建議：** 照 CC，`ALL_PROXY` 只在請求要經過它時報錯；`HTTPS_PROXY` 等四個變數維持 FR-327-09。裁決前以 FR-327-09 現有條文為準。 |
+| OQ-3 | `ALL_PROXY` 無法解析時，是否也適用 FR-327-09（啟動時結束） | CC 啟動時不結束，而是在請求時失敗，也不改為直接連線（K5）。**建議：** 照 CC，`ALL_PROXY` 只在請求要經過它時報錯；`HTTPS_PROXY` 等四個變數維持啟動時結束。已寫入 FR-327-09。 |
 
 # 分批建議
 | 批 | 內容 | 理由 |
@@ -147,5 +152,6 @@ OQ-1、OQ-2：PM 2026-12-24 依建議採用。OQ-3 待裁決。
 OpenTelemetry 匯出的憑證（REQ-162）、`CLAUDE_CODE_PROCESS_WRAPPER`、NTLM／Kerberos 代理、WebSocket 的代理（REQ-190 OQ-7）、`CLAUDE_CODE_GZIP_REQUEST_BODIES`（ommd 不壓縮請求）。
 
 # 變更紀錄
+- 2026-12-24：依 OQ-3 裁決修訂 FR-327-09，AC-327-09 補 K5、K5b、K5c。
 - 2026-12-24：修訂 FR-327-10 與 AC-327-09，不支援的協定不在啟動時結束；補測 K1～K11；記錄裁決。
 - 2026-12-24：初版。
