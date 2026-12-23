@@ -28,6 +28,9 @@ use oh_my_moda_config::settings::PermissionMode;
 /// Literal, greppable assistant marker line (OQ-1).
 pub const ASSISTANT_MARKER: &str = "assistant";
 
+/// Left indent of the mode line (REQ-315 FR-315-10).
+pub(crate) const MODE_INDENT: &str = "  ";
+
 /// NFR-154-04: cap on the size of a single buffered input line, in bytes.
 /// Input is consumed line-by-line and never accumulated, so this bounds the
 /// memory any one (pre-typed or not) line can occupy.
@@ -89,34 +92,35 @@ pub fn assistant_end() {
     println!();
 }
 
-/// Status-line (footer) text: permission mode, interrupt hint, agent count.
+/// Status-line (footer) text while waiting for input.
 pub fn bottom_bar_text(permission_mode: PermissionMode, agent_count: usize) -> String {
-    fixed_bottom_status(permission_mode, agent_count)
+    fixed_bottom_status(permission_mode, agent_count, false)
 }
 
 /// Current-mode label for the status line (FR-203-05; wording follows Claude Code).
-/// Manual (CC `default`) shows no label.
-pub fn mode_indicator(mode: PermissionMode) -> Option<&'static str> {
+pub fn mode_indicator(mode: PermissionMode) -> &'static str {
     match mode {
-        PermissionMode::Manual => None,
-        PermissionMode::Plan => Some("⏸ plan mode on"),
-        PermissionMode::Accept | PermissionMode::AcceptEdits => Some("⏵⏵ accept edits on"),
-        PermissionMode::Auto => Some("⏵⏵ auto mode on"),
-        PermissionMode::BypassPermissions => Some("⏵⏵ bypass permissions on"),
-        PermissionMode::DontAsk => Some("⏵⏵ don't ask on"),
+        PermissionMode::Manual => "⏸ manual mode on",
+        PermissionMode::Plan => "⏸ plan mode on",
+        PermissionMode::Accept | PermissionMode::AcceptEdits => "⏵⏵ accept edits on",
+        PermissionMode::Auto => "⏵⏵ auto mode on",
+        PermissionMode::BypassPermissions => "⏵⏵ bypass permissions on",
+        PermissionMode::DontAsk => "⏵⏵ don't ask on",
     }
 }
 
-/// REQ-207 FR-207-04 / FR-207-12: the fixed bottom bar's single status line.
-/// Kept as one line so it can sit at the very bottom of the screen.
-/// Format: `{label or ⏵⏵} (shift+tab to cycle) esc to interrupt {N} agents`
-/// (REQ-207 FR-207-04; matches the idle-detection regex in scripts/lib-roles.sh).
-pub fn fixed_bottom_status(permission_mode: PermissionMode, agent_count: usize) -> String {
-    let base = format!("(shift+tab to cycle) esc to interrupt {agent_count} agents");
-    match mode_indicator(permission_mode) {
-        Some(label) => format!("{label} · {base}"),
-        None => format!("⏵⏵ {base}"),
-    }
+/// REQ-315 FR-315-10: the fixed bottom bar's mode line, always one line.
+/// Format: `  {label} (shift+tab to cycle)[ · esc to interrupt][ · {N} agents]`;
+/// the interrupt hint only while `working`, the count only above zero.
+/// `scripts/py/ommd_screen.py` recognises the bar by this text.
+pub fn fixed_bottom_status(permission_mode: PermissionMode, agent_count: usize, working: bool) -> String {
+    let hint = if working { " · esc to interrupt" } else { "" };
+    let agents = match agent_count {
+        0 => String::new(),
+        1 => " · 1 agent".to_string(),
+        n => format!(" · {n} agents"),
+    };
+    format!("{MODE_INDENT}{} (shift+tab to cycle){hint}{agents}", mode_indicator(permission_mode))
 }
 
 /// REQ-207 FR-207-03: the input prompt shown inside the input box, in the
@@ -138,6 +142,9 @@ pub fn assistant_block(text: &str) -> io::Result<()> {
     if !interactive() {
         println!("{}", oh_my_moda_agent::terminal_text::for_stdout(text));
         return Ok(());
+    }
+    if oh_my_moda_agent::live_reply::take_shown(text) {
+        return Ok(()); // FR-315-07: already on screen
     }
     end_prompt_line();
     println!("\n{}\n", assistant_reply(text)); // blank line before and after

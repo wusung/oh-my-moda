@@ -1,7 +1,7 @@
 use crate::*;
 use crate::args::Args;
 use oh_my_moda_agent::repo_git;
-use oh_my_moda_agent::tool::worktree_access::{self, location::{self, NewWorktree}};
+use oh_my_moda_agent::tool::worktree_access::{location, state};
 use oh_my_moda_config::settings::layer_merge::project_allow;
 use serde_json::Value;
 use std::path::Path;
@@ -69,7 +69,7 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     };
 
     // 建立前確認解析符號連結後的位置（REQ-189 FR-189-16，D-228）；之後只用解析後的路徑。
-    let NewWorktree { path: wt_path, state_file } =
+    let wt_path =
         location::new_worktree(&repo_root, ".ommd-worktrees", &name).map_err(|e| e.to_string())?;
     // 擷取輸出：git 接觸不到終端機，就不會啟動 pager（D-114）。
     let added = repo_git::command(&repo_root, &["worktree", "add", "-b", &name])
@@ -89,11 +89,9 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
         .map_err(|e| format!("failed to enter worktree {}: {}", wt_path.display(), e))?;
     oh_my_moda_config::trust::rebind(); // 同一個 repo，沿用啟動時的信任判定（D-114）
     oh_my_moda_config::path_rules::set_session_root();
-    // 寫入 worktree 狀態，使 worktree_access::current_worktree_root() 能綁定
-    // 當前 worktree，進而讓 is_path_allowed 的 worktree 隔離正常施加，
-    // 禁止跨工作樹存取（REQ-189 FR-189-04/09）。
-    if let Err(e) = worktree_access::write_state(&state_file, &wt_path, &original_dir, None) {
-        return Err(format!("failed to write worktree state: {}", e));
+    // 此時還沒有會話；`attach_history` 綁定會話時才寫入狀態檔（REQ-189 FR-189-17）。
+    if let Some(warning) = state::enter(&wt_path, &original_dir, state::Entry::Created) {
+        eprintln!("Warning: {warning}");
     }
     eprintln!("Created worktree '{}' at {}", name, wt_path.display());
     Ok(wt_path)

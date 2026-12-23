@@ -64,3 +64,20 @@ fn name_is_only_on_the_top_divider() {
     let plain = compose(&content("line1\nline2"), (30, 24));
     assert_eq!(l.caret, plain.caret, "名稱不影響游標位置");
 }
+
+/// 暫時區（FR-315-07）：開頭的空白列保留，文字只留最後幾列，對話區放得下全部與下方的空白列。
+#[test]
+fn preview_is_bounded_and_keeps_the_gap() {
+    let all: Vec<String> = std::iter::once(String::new()).chain((0..90).map(|i| format!("列{i}"))).collect();
+    for rows in 10..60 {
+        for bar in 6..=rows - MIN_CONTENT_ROWS {
+            let shown = preview(&all, (40, rows), bar as usize);
+            assert_eq!((shown[0].as_str(), shown.last().unwrap().as_str()), ("", "列89"), "{rows} {bar}");
+            assert!(shown.len() + 1 < (rows - bar) as usize, "{rows} {bar}: {}", shown.len());
+            assert_eq!(preview(&all[1..], (40, rows), bar as usize), shown[1..], "{rows} {bar}");
+        }
+    }
+    assert_eq!(preview(&all, (40, 30), 6).len(), 10, "不超過一半");
+    assert_eq!(preview(&all, (40, 16), 6).len(), 3, "較矮的終端不超過一半");
+    assert!(preview(&[], (40, 30), 6).is_empty());
+}

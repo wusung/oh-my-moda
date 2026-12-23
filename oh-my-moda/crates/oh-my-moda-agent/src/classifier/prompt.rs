@@ -18,7 +18,7 @@ pub const MAX_ARGS_CHARS: usize = 4000;
 pub const REDACTED: &str = "***";
 
 /// 機密鍵名（正規化後：小寫、去掉 `_`、`-`）的結尾；鍵名以其中之一結尾即視為機密。
-const SECRET_KEY_SUFFIXES: &[&str] = &[
+pub(crate) const SECRET_KEY_SUFFIXES: &[&str] = &[
     "accesskey",
     "apikey",
     "authorization",

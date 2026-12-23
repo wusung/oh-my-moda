@@ -4,7 +4,7 @@
 #       每輪從 git／檔案／交棒紀錄算出「下一步卡在誰」，只推那個角色，並附具體動作。
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
 #   0 main   ：本機 main 同步 origin/main（main_sync.py：落後 ff、分岔建同步 commit；衝突寫 MAIN-SYNC-FAIL-coordinator.md；不推送）
-#   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix；backport 分支 seal：寫 Reply、通知派工者 --seal，不推 task_pr.py）；wait（已開 task PR）／done → 關 tab；label 推不出任務 → 以 pane cwd／foreground_cwd 所在 worktree 判定；仍 unknown → 【上報使用者】coordinator（資源問題）
+#   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix；backport 分支 seal：寫 Reply、通知派工者 --seal，不推 task_pr.py；出版準備分支 prep 同理）；wait（已開 task PR）／done → 關 tab；label 推不出任務 → 以 pane cwd／foreground_cwd 所在 worktree 判定；仍 unknown → 【上報使用者】coordinator（資源問題）
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
 #            coordinator 的 pr/* PR 同樣開 review tab（單一實例、批次優先）→ PASS（PR APPROVED）推 platform 執行 pr-merge.sh 合併（使用者 2026-12-12）；碰資源類／策略面（pr_policy.py）只審不合、等使用者按 Merge；FAIL → 推 coordinator
@@ -83,6 +83,7 @@ while IFS=$'\t' read -r tab label; do
   case "$stage" in
     # 使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」
     #   wait（已開 task PR，PR 紀錄沿用合併單檔名）／done → 立即關 tab（worktree／分支保留）；PR 檢查沒過由規則 10 以 swe-fix-start.sh 開新 dev-N
+    prep)    push "swe-$label-prep" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 在出版準備分支，目前在「prep」。$fact 只做這一步，做完貼真實輸出（不開 task PR、不 push、不合併）。$NS" ;;   # 2026-12-23 REGRESS-verdict-gate 第 9 點；完工（Reply 已寫）→ swe_facts wait → 關 tab（PR-664 review）
     wait|done)
       herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$CD/done-$label"; TABS_CHANGED=1; log pump "$label $id 已開 task PR（wait）或 PR 已合入（done）：$stage → tab close（不等 review／合併結果）"; } ;;
     # unknown 先觀察 SWE_UNKNOWN_GRACE 秒（預設 15 分）：lead 先建 tab 再寫派工單，swe-20261285／20261289 建 tab 後 1～2 分鐘即被上報（2026-12-13）
@@ -337,8 +338,9 @@ if [ -n "$overdue" ] && [ "$(status_of "$TRIAGE")" = working ] && [ $(( $(date +
 fi
 for f in $BLOCKERS $( { find "$HANDOFF_DIR" -maxdepth 1 -name '*-triage.md' ! -name 'DEVELOP-TEST-fail-*' ! -name 'RELEASE-fail-*' -newermt "$(date -d '-72 hours' +%FT%T)"; rg -l '^## 轉交 triage' "$HANDOFF_DIR"/*.md 2>/dev/null; } | sort -u | grep -vxF -f <(printf '%s\n' $BLOCKERS)); do
   is_reply_done "$f" && continue
-  case "${f##*/}" in RELEASE-fail-*|REGRESS-*) t=$RTRIAGE ;; *) t=$TRIAGE ;; esac
-  push "triage-$(basename "$f" .md)" 1800 "$t" "推進器：請依 $HANDOFF_DIR/TRIAGE-procedure.md 處理 $f，裁決寫在該檔 Reply。$NS"
+  case "${f##*/}" in RELEASE-fail-*|REGRESS-*|*-rel-triage.md) t=$RTRIAGE ;; *) t=$TRIAGE ;; esac   # *-rel-triage.md 也符合 *-triage.md，收件人是 rel-triage（2026-12-23 PUMP-rel-triage-misroute）
+  m="請依 $HANDOFF_DIR/TRIAGE-procedure.md 處理 $f，裁決寫在該檔 Reply"; [[ $f == *-rel-triage.md ]] && m="請依 $f 的 Steps 執行（派給 rel-triage 的工作單，不是 TRIAGE-procedure 裁決單），進度與派出的交接單絕對路徑寫在該檔 Reply"
+  push "triage-$(basename "$f" .md)" 1800 "$t" "推進器：$m。$NS"
 done
 
 # 4 pm：REQ 檔中尚未出現在 backlog 的
@@ -385,7 +387,9 @@ fi
 python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" pump "${qa_ids[@]}" >/dev/null 2>&1   # 殘留 qa tab 不得永久擋規則 6：閒置且無未完成批次 → 關 tab；久無進展 → coordinator（2026-12-14 v0.6.0 卡 D-019／SA-248）
 # 6b 驗收回歸（使用者 2026-12-06）：已部署 hash 還沒有回歸報告、且有 qa 納管的驗收腳本 → 背景跑 regress-acceptance.sh（自帶 lock，同一 hash 只跑一次）
 #    多版號線（2026-12-07）：主執行檔之外，並行槽 ~/.local/state/oh-my-moda/lines/v*/deployed.json（較舊主線、hotfix）也要回歸；一輪只啟動一個
-for dj in "$MAIN_STAMP" "$LINES"/v*/deployed.json; do
+#    排序與停止（REGRESS-verdict-gate 第 4 點，2026-12-23：rc.3 部署後 rc.2 的回歸仍占鎖；正式版要從最舊的線依序發）：scripts/py/regress_ctl.py
+python3 -I "$ROOT/scripts/py/regress_ctl.py" --root "$ROOT" supersede "$MAIN_STAMP" "$LINES"/v*/deployed.json >/dev/null   # 正在跑的回歸已被同線新 rc 取代 → SIGTERM（guard 轉送給 timeout 群組並完成比對／還原後主腳本不開下一支、EXIT 清理；不刪鎖檔）
+for dj in $(python3 -I "$ROOT/scripts/py/regress_ctl.py" --root "$ROOT" order "$MAIN_STAMP" "$LINES"/v*/deployed.json); do   # 最舊的待正式線優先、暫緩（regress_ctl.py hold）的線不列
   [ -f "$dj" ] || continue
   if [ "$dj" = "$MAIN_STAMP" ]; then rh=$(jq -r '.hash // empty' "$dj" 2>/dev/null); sv=$(jq -r '.semver // ""' "$dj" 2>/dev/null); [[ $rh =~ ^[0-9a-f]{7,40}$ ]] || continue
   else ok=$(stamp_ok "$dj") || continue; read -r sv rh _ <<<"$ok"              # 並行槽：須通過驗證，且只回歸尚未正式的 rc

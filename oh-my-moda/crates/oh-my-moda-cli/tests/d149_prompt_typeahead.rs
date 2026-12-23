@@ -10,11 +10,12 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
+#[path = "common/pty.rs"]
+mod pty;
 
 const FAKE_MCP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/fake_mcp_server.py");
 /// 單一等待條件的上限（到時即失敗，不作為同步手段）。
@@ -163,25 +164,15 @@ impl Sandbox {
 
 /// 在 PTY 上執行的互動 ommd。
 struct Tui {
-    child: Child,
+    _child: pty::PtyChild,
     master: File,
     out: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Tui {
     /// `early`：啟動前就已在終端裡的輸入。
-    fn spawn(mut cmd: Command, view: View, early: &str) -> Self {
-        let size = libc::winsize { ws_row: 40, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0 };
-        let (mut master, mut slave) = (0, 0);
-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
-        let (mut master, slave) = unsafe {
-            let null = std::ptr::null_mut::<libc::c_void>();
-            let size = if view == View::Bar { &size as *const _ } else { std::ptr::null() };
-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), size), 0);
-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
-            (File::from_raw_fd(master), File::from_raw_fd(slave))
-        };
+    fn spawn(cmd: Command, view: View, early: &str) -> Self {
+        let (mut master, slave) = pty::open((view == View::Bar).then_some((120, 40)));
         let out = Arc::new(Mutex::new(Vec::new()));
         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
         std::thread::spawn(move || {
@@ -195,18 +186,7 @@ impl Tui {
             // 回顯出現＝已進入終端的輸入緩衝。
             wait_until("先輸入的字回顯", || !out.lock().unwrap().is_empty(), String::new);
         }
-        let io = || Stdio::from(slave.try_clone().unwrap());
-        cmd.stdin(io()).stdout(io()).stderr(io());
-        // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
-        unsafe {
-            cmd.pre_exec(|| {
-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        Self { child: cmd.spawn().unwrap(), master, out }
+        Self { _child: pty::spawn(cmd, &slave), master, out }
     }
 
     fn screen(&self) -> String {
@@ -249,13 +229,6 @@ impl Tui {
             assert_eq!(libc::ioctl(slave.as_raw_fd(), libc::FIONREAD, &mut n), 0);
         }
         n
-    }
-}
-
-impl Drop for Tui {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }
 
@@ -398,9 +371,10 @@ fn typed_ahead_yes_never_answers_worktree_prompts() {
         git(&proj, &["init", "-q"]);
         git(&proj, &["commit", "-q", "--allow-empty", "-m", "init"]);
         git(&proj, &["worktree", "add", "-q", outside.to_str().unwrap()]);
-        std::fs::write(outside.join("dirty"), "x").unwrap();
         let enter = |id| tool(id, "EnterWorktreeTool", json!({"path": outside}));
-        let replies = vec![enter("t1"), enter("t2"), tool("t3", "ExitWorktreeTool", json!({}))];
+        // 以 `path` 進入的 worktree 離開時保留（FR-189-18），移除的詢問要用 `name` 建立的。
+        let create = tool("t3", "EnterWorktreeTool", json!({"name": "made"}));
+        let replies = vec![enter("t1"), enter("t2"), create, tool("t4", "ExitWorktreeTool", json!({}))];
         let (mut tui, stub) = start_turn(&sb, view, &["--permission-prompts", "auto"], replies);
 
         tui.type_ahead("y\r");
@@ -416,13 +390,19 @@ fn typed_ahead_yes_never_answers_worktree_prompts() {
         let result = last_user(&stub.request(3, &tui));
         assert!(result.contains("Switched to existing worktree"), "{view:?}：{result}");
 
-        tui.type_ahead("y\r");
         stub.release(3);
+        let result = last_user(&stub.request(4, &tui));
+        assert!(result.contains("Created worktree"), "{view:?}：{result}");
+        let dirty = outside.join(".claude/worktrees/worktree-made/dirty");
+        std::fs::write(&dirty, "x").unwrap();
+
+        tui.type_ahead("y\r");
+        stub.release(4);
         tui.wait_count(REMOVE, 1);
         tui.send("n\r");
-        let result = last_user(&stub.request(4, &tui));
+        let result = last_user(&stub.request(5, &tui));
         assert!(result.contains("cancelled by user"), "{view:?}：應取消移除：{result}");
-        assert!(outside.join("dirty").exists(), "{view:?}：worktree 不得移除");
+        assert!(dirty.exists(), "{view:?}：worktree 不得移除");
     }
 }
 

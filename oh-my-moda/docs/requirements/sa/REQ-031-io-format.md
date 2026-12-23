@@ -73,6 +73,20 @@
 | O5 | 互動模式（pty）`claude --output-format json`，輸入 `go` | — | 照常進入互動並回覆，未報錯（旗標被忽略） |
 | O6 | 互動模式（pty）`claude --input-format stream-json` | — | 啟動即 `Error: --input-format=stream-json requires output-format=stream-json.` 並結束 |
 
+**stdin 等待（CC 2.1.357，2026-12-24）**：W1～W5 為 lead 實測（`ommd-sandbox/lead-stdin/t.py`），W6 起為 SA 實測（`ommd-sandbox/sa-tmp/sa-oq/p31.txt`、`p31b.txt`）。
+
+| # | 情境 | 結果 |
+|---|---|---|
+| W1 | `-p go`，管線開著沒有資料 | 3 秒後只送 `go`，exit 0，印警告 |
+| W2 | `-p go`，1 秒後有資料並關閉 | 合併送出，沒有警告 |
+| W3 | `-p go`，5 秒後才有資料 | 3 秒後只送 `go`，晚到的資料不採用，印警告 |
+| W4 | `-p go`，1 秒後有資料但不關閉 | 一直等到關閉 |
+| W5 | `-p` 沒有參數，管線開著沒有資料，或 5 秒後才有 | 3 秒後 exit 1，0 個請求，印警告與錯誤 |
+| W6 | 1 秒一筆、6 秒再一筆後關閉，有參數與無參數 | 兩筆都收到，沒有警告 |
+| W7 | stdin 是檔案、`/dev/null`、已關閉、立即關閉的管線 | 不等待，沒有警告；沒有參數又沒有內容時 exit 1，只印錯誤 |
+| W8 | `--output-format json`，管線開著沒有資料 | 警告在 stderr，stdout 不受影響 |
+| W9 | `--input-format stream-json`，12 秒沒有資料；或 6 秒後才有訊息 | 一直等待，沒有警告；6 秒後的訊息照常處理，沒有資料而關閉時 exit 0 |
+
 ## 使用者故事
 - 作為 SDK host 開發者，我以 `ommd -p --input-format stream-json --output-format stream-json --verbose` 啟動一個長連線程序，逐行寫入 user 訊息，每則讀到一個 `result`，不必每輪重啟程序。
 - 作為 shell 腳本作者，我用 `git diff | ommd -p "review this"`，期待 ommd 把指示與 diff 一起送給模型（與 CC 相同），而不是丟掉 stdin。
@@ -86,6 +100,13 @@
   - 有位置參數時，送出的 user 內容為 `<位置參數>\n<stdin 原文>`；無位置參數時為 stdin 原文（對標 I1、I2）。
   - stdin 為空時只用位置參數。
   - 兩者皆空：沿用 REQ-012 的錯誤。
+  - **等待上限（2026-12-24，照 CC）：** 開始讀取後 3 秒內沒有收到任何資料，也沒有遇到 EOF，就不再等待，之後到達的資料不採用。stderr 印一行：`Warning: no stdin data received in 3s, proceeding without it. If piping from a slow command, redirect stdin explicitly: < /dev/null to skip, or wait longer.`
+    - 有位置參數：只用位置參數送出，結束碼依結果而定。
+    - 沒有位置參數：不發請求，exit 1，警告之後再印 `Error: Input must be provided either through stdin or as a prompt argument when using --print`。
+  - 3 秒內收到第一筆資料後，改為一直讀到 EOF，沒有時間上限。
+  - stdin 是檔案、`/dev/null`、已關閉，或管線立即關閉時，會馬上得到資料或 EOF，不等待也不印警告。
+  - 警告在所有 `--output-format` 都只寫到 stderr。
+  - `--input-format stream-json` 沒有這個上限，一直等到 EOF。
 - **FR-031-03 stream-json 前置檢查**（在任何 API 請求前）
   - output-format 不是 `stream-json`：exit 1，stderr `Error: --input-format=stream-json requires output-format=stream-json.`（對標 I5）。
   - 此檢查不論是否 `-p` 都做（對標 O6）。
@@ -131,6 +152,13 @@
 - AC-031-11：`ommd -p go --output-format yaml`：stderr 含 `Allowed choices are text, json, stream-json`，0 個請求；exit code 依 OQ-3 裁決（建議 1）。
 - AC-031-12：pty 啟動 `ommd --output-format json`，輸入 `go`：正常進入互動並發出 1 個請求，不報錯。
 - AC-031-13：NFR-031-01：host 程式寫入第一則 user 訊息後**不關閉 stdin**，10 秒內 stdout 出現第一個 `result`。
+- AC-031-14（W1）：`ommd -p go`，管線開著沒有資料 → 3～5 秒內發出請求，內容只有 `go`；exit 0；stderr 有上述警告。`--output-format json` 再測一次，stdout 是合法 JSON。
+- AC-031-15（W2、W6）：`ommd -p go`，1 秒後寫入 `AA`、6 秒後寫入 `BB` 再關閉 → 請求為 `go\nAA\nBB\n`，沒有警告。
+- AC-031-16（W3）：`ommd -p go`，5 秒後才寫入 `LATE` → 請求只有 `go`，不含 `LATE`，有警告。
+- AC-031-17（W4）：`ommd -p go`，1 秒後寫入資料但不關閉 → 10 秒內沒有請求；關閉後送出合併內容。
+- AC-031-18（W5）：`ommd -p`，管線開著沒有資料，與 5 秒後才寫入，各一次 → 3～5 秒內 exit 1，0 個請求，stderr 依序為警告與錯誤。
+- AC-031-19（W7）：stdin 是檔案、`/dev/null`、已關閉，各配 `-p go` → 沒有警告，也沒有 3 秒延遲（與 `/dev/null` 相比不多於 1 秒）。
+- AC-031-20（W9）：`--input-format stream-json --output-format stream-json --verbose`，6 秒後才寫入一則 user 訊息 → 照常處理，沒有警告。
 
 ## 相依
 - REQ-012：`-p` 與 `--output-format` 輸出規格。FR-012-07「result 最終行且唯一」須改為「每輪一個 result」，見 OQ-2。
@@ -187,6 +215,10 @@ graph LR
   - `json_schema::validate_input` 已在 REQ-019 核對（2026-12-20 核對一節）。
   - OQ-4：交 Lead。
 
+- **待 PM 確認（2026-12-24）：等待上限屬行為變更**
+  - 沒有位置參數時，現在會等到 EOF；改後 3 秒沒有資料就失敗，因此 `慢命令 | ommd -p` 會從成功變成 exit 1。
+  - SA 建議照 CC，並在 changelog 列為不相容變更，附替代寫法：先存檔再以 `< 檔案` 傳入。
+
 ## 變更紀錄
 - （初版，日期未記）FR-031-01～04、NFR-031-01～02、AC-031-01～04；含 yaml 等非 CC 值。
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）。
@@ -194,3 +226,4 @@ graph LR
   - 刪除 yaml 等非 CC 值，列於「非 CC 項目」。
   - 新增 text 合併、stream-json 多輪、錯誤訊息等規格（黑箱實測 I1～I13、O1～O6）。
 - 2026-12-20：PM 採用（d5db65cdf），OQ-1～3 裁決寫入；REQ-012 與 REQ-019 同步修訂／核對。
+- 2026-12-24：FR-031-02 補 stdin 3 秒等待上限，新增 AC-031-14～20 與實測 W1～W9（SA-031）；行為變更待 PM 確認。

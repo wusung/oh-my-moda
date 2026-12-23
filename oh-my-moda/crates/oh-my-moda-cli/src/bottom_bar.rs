@@ -14,9 +14,12 @@ mod divider;
 pub mod edit;
 mod layout;
 mod legacy;
+mod live;
+pub mod mode_line;
 mod queue;
 mod term;
 
+pub(crate) use live::{can_show_live, finish_live};
 pub use term::{emergency_restore, KeyMode};
 
 use crate::{dialogue, input_queue};
@@ -45,6 +48,12 @@ struct Bar {
     paused: bool,
     /// 逐行輸出模式：讀到輸入後要補印的狀態列。
     legacy_status: Option<String>,
+    /// 下一次重繪時接著寫進對話區的列（FR-315-07）。
+    dialogue: String,
+    /// 回覆尚未確定的部分，畫在對話區游標的位置（`live`）。
+    preview: Vec<String>,
+    /// 目前畫面上的暫時區。
+    shown: Vec<String>,
 }
 
 impl Bar {
@@ -62,7 +71,16 @@ impl Bar {
             draw_caret: false,
             depth: ColorDepth::None,
         };
-        Self { content, drawn: None, size: (0, 0), paused: false, legacy_status: None }
+        Self {
+            content,
+            drawn: None,
+            size: (0, 0),
+            paused: false,
+            legacy_status: None,
+            dialogue: String::new(),
+            preview: Vec::new(),
+            shown: Vec::new(),
+        }
     }
 
     /// 取得目前的草稿與排隊項目。
@@ -71,11 +89,20 @@ impl Bar {
         (self.content.queue, self.content.queue_full) = input_queue::display();
     }
 
+    /// 更新模式列（REQ-315 FR-315-10），回傳是否有變。詢問核准時按 Esc 不會中斷，不顯示提示。
+    fn refresh_mode(&mut self) -> bool {
+        let working = BUSY.load(Ordering::SeqCst) && !self.content.asking;
+        let Some(mode) = mode_line::current(working).filter(|mode| *mode != self.content.mode) else { return false };
+        self.content.mode = mode;
+        true
+    }
+
     /// 依目前內容更新畫面：必要時（首次、縮放、Ctrl+Z 後）重設捲動區域，否則只重畫有變的列。
     fn paint(&mut self) {
         let Some(size) = term::size().filter(|s| layout::fits(*s)) else {
             self.release();
             ACTIVE.store(false, Ordering::SeqCst);
+            emit(&std::mem::take(&mut self.dialogue));
             if BUSY.load(Ordering::SeqCst) {
                 // 已鍵入的字改留在對話區；之後的字由終端回顯（`sync_echo`）。
                 emit(&self.content.input);
@@ -83,6 +110,7 @@ impl Bar {
             return;
         };
         self.content.depth = dialogue::depth();
+        self.refresh_mode();
         let new = layout::compose(&self.content, size);
         let at_input = AT_INPUT.load(Ordering::SeqCst);
         let mut out = String::new();
@@ -96,6 +124,14 @@ impl Bar {
             Some(old) if installed && size == self.size => old.rows.clone(),
             _ => Vec::new(),
         };
+        if old_rows.is_empty() {
+            self.shown.clear(); // `detach`、`release` 與下面的 ED 都會清到畫面底部
+        }
+        let preview = if at_input { Vec::new() } else { layout::preview(&self.preview, size, new.rows.len()) };
+        let redraw = preview != self.shown || old_rows.len() != new.rows.len() || !self.dialogue.is_empty();
+        if redraw {
+            out.push_str(&self.erase_preview());
+        }
         if old_rows.len() == new.rows.len() {
             if !at_input {
                 out.push_str("\x1b7");
@@ -128,6 +164,10 @@ impl Bar {
             out.push_str(&format!("\x1b[{};{}H", bottom + 1 + new.caret.0, new.caret.1 + 1));
         } else {
             out.push_str("\x1b8");
+            out.push_str(&std::mem::take(&mut self.dialogue));
+            if redraw {
+                out.push_str(&self.draw_preview(preview));
+            }
         }
         emit(&out);
         INSTALLED.store(true, Ordering::SeqCst);
@@ -147,7 +187,8 @@ impl Bar {
                 out.push_str(&format!("\x1b[{up}A"));
             }
         }
-        out.push_str("\x1b[0m\x1b[J");
+        // 分成兩段清除：游標在左上角時，tmux 會把 ED 清掉的整個畫面存進捲動紀錄（scroll-on-clear）。
+        out.push_str("\x1b[0m\x1b7\x1b[K\x1b[B\x1b[J\x1b8");
         out
     }
 
@@ -172,6 +213,7 @@ impl Bar {
             }
         }
         self.drawn = None;
+        self.shown.clear();
     }
 
     /// 游標移到輸入列（對話區游標存入 DECSC）。
@@ -214,7 +256,9 @@ pub fn session() -> Session {
     oh_my_moda_agent::set_assistant_renderer(crate::render::assistant_reply); // REQ-315 FR-315-06
     if supported() {
         term::arm();
+        oh_my_moda_agent::live_reply::set_live_reply(crate::live_reply::on_event);
         oh_my_moda_agent::set_marker_repaint(repaint_marker);
+        terminal_output::set_printer(live::print_above);
         stdin_gate::set_prompt_hook(on_prompt);
     }
     Session(())
@@ -285,7 +329,7 @@ pub fn update_input(text: &str, keys: &KeyMode) -> bool {
         b.paint();
         b.enter_input();
     }
-    if resumed || b.content.input != text || term::size() != Some(b.size) {
+    if b.refresh_mode() || resumed || b.content.input != text || term::size() != Some(b.size) {
         b.content.input = text.to_string();
         b.paint();
     }
@@ -418,6 +462,7 @@ impl Drop for Turn {
         b.content.asking = false;
         b.content.progress.clear();
         b.content.draw_caret = false;
+        b.preview.clear();
         if active() {
             b.load_input();
             b.paint();
@@ -433,8 +478,11 @@ pub fn tick() {
         return;
     }
     let mut b = bar();
-    if b.paused || !active() {
+    if b.paused {
         return;
+    }
+    if !active() {
+        return b.write_live(); // 回覆顯示到一半時終端變得太小
     }
     if term::take_resumed() {
         terminal_output::note(); // 停止期間 shell 印過字
@@ -443,6 +491,7 @@ pub fn tick() {
     }
     b.content.progress = crate::turn_status::progress_line();
     b.load_input();
+    b.load_live();
     b.paint();
 }
 
@@ -478,8 +527,9 @@ fn on_prompt(waiting: bool) {
         let stdin = io::stdin().lock();
         let mut b = bar();
         b.content.asking = true;
-        if active() && !b.content.queue.is_empty() {
-            b.paint();
+        b.preview.clear(); // 暫時區不與詢問同時顯示
+        if active() {
+            b.paint(); // 模式列也要拿掉 `esc to interrupt`
         }
         b.paused = true;
         term::set_echo(true);

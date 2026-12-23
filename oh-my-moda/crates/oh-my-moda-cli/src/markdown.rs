@@ -69,6 +69,26 @@ impl MarkdownStream {
         format!("{}{}", self.blocks.held(), self.partial)
     }
 
+    /// 終端寬度改變；之後確定的列依新的寬度折行。
+    pub fn set_width(&mut self, width: usize) {
+        self.blocks.set_width(width);
+    }
+
+    /// 尚未確定的部分目前的樣子。還沒確定的原文超過 `limit` 位元組時只轉換最後一段，
+    /// 表格則回傳空的（等收完再顯示），因此成本不隨回覆長度增加。
+    pub fn preview(&self, limit: usize) -> Vec<String> {
+        let length = self.blocks.held().len() + self.partial.len();
+        if length <= limit {
+            return self.clone().finish();
+        }
+        // 起點以固定間隔前進，才不會每收到一個字就重新折行。
+        let step = (limit / 4).max(1);
+        let from = (length - limit).div_ceil(step) * step;
+        let held = tail(self.blocks.held(), from);
+        let partial = tail(&self.partial, from.saturating_sub(self.blocks.held().len()));
+        self.blocks.paragraph_tail(format!("{held}{partial}"))
+    }
+
     /// 回覆結束，回傳剩下的列。
     pub fn finish(mut self) -> Vec<String> {
         if !self.partial.is_empty() {
@@ -77,6 +97,11 @@ impl MarkdownStream {
         self.blocks.finish();
         self.blocks.take()
     }
+}
+
+/// 從 `from` 位元組起、不切開字元的後段。
+fn tail(text: &str, from: usize) -> &str {
+    (from..=text.len()).find_map(|at| text.get(at..)).unwrap_or_default()
 }
 
 /// 一次轉換整份回覆。

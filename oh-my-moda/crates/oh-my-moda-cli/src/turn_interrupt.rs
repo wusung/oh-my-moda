@@ -191,7 +191,10 @@ pub async fn run_agent_turn(
     if let Some(recorder) = recorder {
         recorder.begin_turn(&prompts);
     }
-    let settle = || recorder.into_iter().for_each(|r| r.finish_interrupted());
+    let settle = || {
+        crate::live_reply::settle(); // 已收到的文字留在畫面（FR-315-07）
+        recorder.into_iter().for_each(|r| r.finish_interrupted());
+    };
     match run_then(agent.run_messages(prompts, None), &hooks, &cfg, settle).await {
         TurnOutcome::Completed(result) => result,
         TurnOutcome::Interrupted(source) => Err(TurnInterrupted(source).into()),

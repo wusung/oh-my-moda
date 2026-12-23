@@ -4,11 +4,13 @@
 //! 皆隔離，金鑰是假的；OSC 52 的內容是無害字串。
 #![cfg(target_os = "linux")]
 
+#[path = "common/pty.rs"]
+mod pty;
+
 use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::FromRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -160,16 +162,7 @@ struct Tui {
 
 impl Tui {
     fn spawn(mut cmd: Command, cols: usize) -> Self {
-        let size = libc::winsize { ws_row: 40, ws_col: cols as u16, ws_xpixel: 0, ws_ypixel: 0 };
-        let (mut master, mut slave) = (0, 0);
-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
-        let (master, slave) = unsafe {
-            let null = std::ptr::null_mut::<libc::c_void>();
-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0);
-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
-            (File::from_raw_fd(master), File::from_raw_fd(slave))
-        };
+        let (master, slave) = pty::open(Some((cols as u16, 40)));
         let out = Arc::new(Mutex::new(Vec::new()));
         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
         std::thread::spawn(move || {
@@ -433,15 +426,22 @@ fn path_prompts_are_safe() {
     git(&proj, &["init", "-q"]);
     git(&proj, &["commit", "-q", "--allow-empty", "-m", "init"]);
     git(&proj, &["worktree", "add", "-q", "-b", "side", outside.to_str().unwrap()]);
-    std::fs::write(outside.join("dirty"), "x").unwrap();
-    let replies = vec![tool("EnterWorktreeTool", json!({"path": outside})), tool("ExitWorktreeTool", json!({}))];
-    let (mut tui, _stub) = sb.turn(&["--permission-prompts", "auto"], replies);
+    // 移除的詢問只出現在 `name` 建立的 worktree（FR-189-18）；它建在 `outside` 之下，路徑同樣含控制字元。
+    let replies = vec![
+        tool("EnterWorktreeTool", json!({"path": outside})),
+        tool("EnterWorktreeTool", json!({"name": "made"})),
+        tool("bash", json!({"command": "touch dirty"})),
+        tool("ExitWorktreeTool", json!({})),
+    ];
+    let args = ["--permission-prompts", "auto", "--allowedTools", "Bash(touch dirty)"];
+    let (mut tui, _stub) = sb.turn(&args, replies);
     let shown = tui.between("工作樹 '", "[y/N]: ");
     assert_clean(&shown);
     tui.send("y\r");
     tui.wait_for("是否仍要移除？");
     let shown = tui.raw().rsplit("工作樹 '").next().unwrap().to_string();
     assert_clean(&shown);
+    assert!(shown.contains("worktree-made"), "{shown:?}");
 
     let (_stub, port) = Stub::start(vec![]);
     let tui = sb.run(&outside, port, &["ultrareview"]);

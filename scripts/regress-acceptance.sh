@@ -22,20 +22,27 @@ elif [ "$DJ" = "$MAIN_STAMP" ]; then   # 主執行檔的手動部署（非 rc）
   [[ $H =~ ^[0-9a-f]{7,40}$ && $BIN =~ ^[a-z0-9-]+$ ]] || { echo "REGRESS SKIP 部署紀錄格式不符"; exit 0; }
 else echo "REGRESS SKIP $DJ 驗證不過（semver／hash 與 rc tag 不符）"; exit 0; fi
 TD=${REGRESS_DIR:-$RSDIR/tests/acceptance}; REL=$RS/docs/bootstrap/regress-$H.md; REP=$ROOT/$REL
-# HOME 防護（INCIDENT-claude-json-purge）：每支腳本經 regress_home_guard.py run 執行，以隔離 HOME 執行（$TD/.regress-realhome 例外），前後比對真 HOME 設定檔與新增路徑；命中 → exit 86、不還原、中止本輪（HGSTOP）；$TD/.regress-skip 列的腳本 SKIP
+# HOME 防護（INCIDENT-claude-json-purge）：每支腳本經 regress_home_guard.py run 執行，以隔離 HOME 執行（$TD/.regress-realhome 例外），前後比對真 HOME 設定檔與新增路徑；命中 → exit 86、不還原、中止本輪（HGSTOP）；假 HOME 下的設定改動無法歸因 → 只印 HOME-GUARD NOTE（報告「## HOME 改動（未歸因）」），不算失敗；$TD/.regress-skip 列的腳本 SKIP
 HG=(python3 -I "$ROOT/scripts/py/regress_home_guard.py" run --log "$LOG" --accdir "$TD" --tag)
 mkdir -p "$(dirname "$REP")"   # 2026-12-07：目錄不存在時報告寫不出、同一 hash 每輪重跑
 [ -n "${REGRESS_DRY:-}" ] && REP=$REGRESS_DRY   # 測試用：報告寫到指定檔，不 commit、不寫 triage 單
 [ "${1:-}" = --force ] || ! git -C $ROOT cat-file -e "main:$REL" 2>/dev/null || { echo "REGRESS SKIP $H 已有回歸報告"; exit 0; }
-mapfile -t S < <(find "$TD" -maxdepth 1 -type f \( -name "*.sh" -o -name "*.py" \) 2>/dev/null | sort)
+mapfile -t S < <(find "$TD" -maxdepth 1 -type f \( -name "*.sh" -o -name "*.py" \) ! -name "*_*" 2>/dev/null | sort)   # bash-ok: Task ID 不含底線，含底線者是輔助檔（qa_lib.py、sa210_pty.py 等），不當驗收腳本執行
 [ ${#S[@]} -gt 0 ] || { echo "REGRESS SKIP 沒有驗收腳本（$TD）"; exit 0; }
 # 固定執行檔（REGRESS-ecabb7cb9，2026-12-20：回歸途中部署換掉執行檔，後半段腳本測到別版）：開始時複製到私有暫存目錄、驗 --version（＝部署紀錄 semver）與 sha256，
 #   整輪只用副本 $PBIN；副本目錄放 PATH 最前面（腳本以名稱呼叫 ommd／ommd-moda 也拿到副本）。結束時 finish 把固定版本寫進報告首行，來源中途被換則註明。
 PIN=$(python3 -I "$ROOT/scripts/py/regress_pin.py" pin --stamp "$DJ" "$BIN") && read -r PD PBIN _ <<<"$PIN" || { echo "REGRESS SKIP ${PIN:-固定執行檔失敗}"; exit 1; }
 trap 'python3 -I "$ROOT/scripts/py/regress_pin.py" clean "$PD"' EXIT
+# 停止（regress_ctl.py stop／supersede 對本行程群組送 SIGTERM；PR-670 review）：bash 等前景指令結束才跑 trap → 正在跑的驗收腳本由 regress_home_guard.py
+#   轉送訊號給 timeout 群組並完成比對／還原／清理後才回來；之後 stopped 不開下一支、不做失敗歸因（不以基準執行檔重跑）、不寫報告與 triage 單，經 EXIT 清理結束（鎖隨行程釋放）
+#   guard 以 exec 取代命令替換子 shell（子 shell 會把 TERM trap 重設為預設、被群組 SIGTERM 結束而只回 143；PR-670 review 第 2 輪），並以輸出的
+#   `FAIL HOME-GUARD …中止本輪回歸` 行再判一次命中（rc=86）：停止時命中 Claude Code 設定仍照常寫報告與 triage 單
+STOPSIG=""; trap 'STOPSIG=TERM' TERM; trap 'STOPSIG=INT' INT; trap 'STOPSIG=HUP' HUP
+stopped() { [ -n "$STOPSIG" ] || return 1; log regress "停止 $H（收到 SIG$STOPSIG；${id:+停在 $id，}不開下一支、不寫報告）"; echo "REGRESS SKIP $H 已停止（SIG$STOPSIG）"; exit 0; }   # bash-ok: 停止檢查在 4 處呼叫（沙盒、每支腳本前、腳本結束後失敗歸因前、迴圈後），只讀變數與既有 log，無新文字處理
+python3 -I "$ROOT/scripts/py/regress_ctl.py" --root "$ROOT" started $$ "$H" "$DJ"   # 記錄本輪（pid／hash／semver），供 regress_ctl.py supersede／stop 停止
 export PATH="$PD:$PATH"
 SB=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
-[ -d "$SB" ] || { echo "REGRESS SKIP 建沙盒失敗"; exit 1; }
+[ -d "$SB" ] || { stopped; echo "REGRESS SKIP 建沙盒失敗"; exit 1; }
 log regress "開始 $H（${#S[@]} 支腳本，沙盒 $SB）"
 # 基準：上一個正式版那個 commit 的回歸報告（審查 C4：以「上一份報告」為基準時，rc.1 的新失敗到 rc.2 就不算新而被洗白）；沒有時退回上一份報告
 #   退回時只取同一版號線（REGRESS-verdict-gate 第 10 點，2026-12-23：v0.8.0-rc.20 比到 v0.9.0-rc.8 多報 13 項）：regress_line.py base＝同線版本小於本次的最新一份，同線沒有取較低的最高線，再沒有才是全部最新一份
@@ -63,14 +70,14 @@ fi
 # 基準執行檔同樣固定（副本名＝受測執行檔名稱，base_fails 以 PATH 最前面的 $BPD 讓腳本以名稱呼叫也拿到基準版）；固定失敗 → 視同找不到基準執行檔
 [ -z "$BASEBIN" ] || { BPIN=$(python3 -I "$ROOT/scripts/py/regress_pin.py" pin --into "$PD" --name "$(basename "$BIN")" --expect "${bv:-}" "$BASEBIN") && read -r BPD BASEBIN _ <<<"$BPIN" || BASEBIN=""; }
 base_fails() { # <腳本> → 0＝基準執行檔也 FAIL（既有缺口）
-  [ -n "$BASEBIN" ] || return 1
+  [ -n "$BASEBIN" ] && [ -z "$STOPSIG" ] || return 1   # 已收到停止訊號：不建沙盒、不重跑
   [ "${rc:-}" = 86 ] && return 1   # HOME-GUARD 已命中（rc=86）：不以基準執行檔重跑同一支腳本（避免二次破壞真 HOME；review PR-452）
   local bsb out; bsb=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
-  [ -d "$bsb" ] || return 1
-  out=$(cd "$bsb" && PATH="$BPD:$PATH" "${HG[@]}" "base:$(basename "$1")" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
-  [ $? = 86 ] && { HGSTOP="$HGSTOP 基準:$(basename "$1")"; return 1; }   # 基準重跑也改了 Claude Code 設定：算新失敗、中止本輪
+  [ -d "$bsb" ] && [ -z "$STOPSIG" ] || return 1   # 建沙盒期間收到停止：不重跑
+  out=$(cd "$bsb" && PATH="$BPD:$PATH" exec "${HG[@]}" "base:$(basename "$1")" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
+  { [ $? = 86 ] || grep -q '^FAIL HOME-GUARD .*中止本輪回歸' <<<"$out"; } && { HGSTOP="$HGSTOP 基準:$(basename "$1")"; return 1; }   # 基準重跑也改了 Claude Code 設定（exit 86 或命中行）：算新失敗、中止本輪
   grep -q '^FAIL' <<<"$out"; }
-rows=""; detail=""; nfail=0; newfail=""; HGSTOP=""; flaky=""
+rows=""; detail=""; nfail=0; newfail=""; HGSTOP=""; flaky=""; hgnote=""
 # 本版不含的任務 → 跳過，不算失敗。rc 部署以該 tag 的合併清單判斷（release 分支上 revert 掉的、計畫排除的都算不含）；
 #   main 上沒有該任務的批次合併 → 照跑；非出版部署（無 rc tag）退回歷史判斷（合併在 H 的歷史且未在 H 裡 revert，或有 cherry-pick 紀錄）
 RTAG=""; [ -n "${SVL:-}" ] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$(jq -r '.semver // ""' "$DJ" 2>/dev/null)^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$H^{commit}" 2>/dev/null)" ] && RTAG=v$(jq -r .semver "$DJ")
@@ -82,17 +89,20 @@ contained() { local c ms r
     git -C $ROOT merge-base --is-ancestor "$c" "$H" 2>/dev/null && ! git -C $ROOT log --format=%H --grep "This reverts commit $c" "$H" 2>/dev/null | grep -q . && return 0
   done; return 1; }
 for s in "${S[@]}"; do
+  stopped
   id=$(basename "$s"); id=${id%.sh}; id=${id%.py}; t0=$(date +%s)
   sk=$(python3 -I "$ROOT/scripts/py/regress_home_guard.py" skip "$TD" "$id") && { rows+="| $id | SKIP（.regress-skip：$sk） | - | - | - | - | - |"$'\n'; echo "SKIP $id $sk"; log regress "SKIP $id：$sk"; continue; }
   contained "$id" || { rows+="| $id | 不在此版 | - | - | - | - | - |"$'\n'; continue; }
   if [[ "$s" == *.py ]]; then
-    out=$(cd "$SB" && "${HG[@]}" "$id" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" python3 -I "$s" "$SB" "$PBIN" </dev/null 2>&1)
+    out=$(cd "$SB" && exec "${HG[@]}" "$id" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" python3 -I "$s" "$SB" "$PBIN" </dev/null 2>&1)
   else
-    out=$(cd "$SB" && "${HG[@]}" "$id" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$s" "$SB" "$PBIN" </dev/null 2>&1)
+    out=$(cd "$SB" && exec "${HG[@]}" "$id" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$s" "$SB" "$PBIN" </dev/null 2>&1)
   fi
-  rc=$?
+  rc=$?; [ "$rc" = 86 ] || ! grep -q '^FAIL HOME-GUARD .*中止本輪回歸' <<<"$out" || rc=86   # guard 的命中行＝86（保險：rc 不是 guard 的時）
+  while IFS= read -r l; do hgnote+="- $id：${l#HOME-GUARD NOTE }"$'\n'; done < <(grep '^HOME-GUARD NOTE ' <<<"$out")   # 假 HOME 下真 HOME 設定改動（無法歸因，不算失敗）→ 報告另列
   p=$(grep -c '^PASS' <<<"$out"); f=$(grep -c '^FAIL' <<<"$out"); k=$(grep -c '^SKIP' <<<"$out")
   case $rc in 0) r=PASS ;; 124) r=TIMEOUT ;; 86) r=FAIL; HGSTOP="$HGSTOP $id" ;; *) r=FAIL ;; esac
+  [ -z "$HGSTOP" ] && stopped   # 停止：在失敗歸因前結束（不以基準執行檔重跑，PR-670 review 第 2 輪）；HOME-GUARD 命中時照常寫報告與 triage 單（不吞掉命中）
   rows+="| $id | $r | $p | $f | $k | $(( $(date +%s) - t0 ))s | $(git -C $ROOT log -1 --format=%h main -- "${s#$ROOT/}" 2>/dev/null) |"$'\n'
   if [ "$r" != PASS ]; then
     nfail=$((nfail+1))
@@ -109,11 +119,13 @@ for s in "${S[@]}"; do
   fi
   [ -n "$HGSTOP" ] && { [[ " $newfail" == *" $id "* ]] || newfail+="$id "; log regress "HOME-GUARD 中止本輪（${HGSTOP# } 改動 Claude Code 設定）"; break; }   # 一定寫 triage 單（腳本未隔離 HOME → 交 qa）
 done
+[ -z "$HGSTOP" ] && stopped
 { echo "# 驗收回歸 $H（$BIN $(jq -r '.semver // ""' "$DJ")；$(date '+%F %T')；沙盒 $SB）"
   echo "上一份：${prev:-（無）}。腳本：$TD（${#S[@]} 支）。"
   echo; echo "| Task | 結果 | PASS | FAIL | SKIP | 耗時 | 腳本 commit |"; echo "|---|---|---|---|---|---|---|"; printf '%s' "$rows"
   [ -n "$detail" ] && { echo; echo "## 失敗明細"; printf '%s' "$detail"; }
   [ -n "$flaky" ] && { echo; echo "## 不穩定（同線同一版腳本最近 ${REGRESS_FLAKY_N:-5} 份報告時好時壞，不算新失敗）"; echo "${flaky% }"; }
+  [ -n "$hgnote" ] && { echo; echo "## HOME 改動（未歸因）"; printf '%s' "$hgnote"; }
   echo; [ $nfail -eq 0 ] && echo "REGRESS PASS" || echo "REGRESS FAIL $nfail（新出現：${newfail:-無}）${HGSTOP:+ HOME-GUARD 中止於${HGSTOP}，其餘腳本未跑}"; } > "$REP"
 python3 -I "$ROOT/scripts/py/regress_pin.py" finish "$PD" "$REP" --log "$LOG"   # 首行改記固定副本的版本；來源中途被換 → 報告註明
 # 正式版由 release.sh --promote 打（依序；回歸沒有新失敗＋任務皆已判定），本腳本只產報告（2026-12-07 審查 P0-1）

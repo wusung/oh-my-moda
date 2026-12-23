@@ -64,6 +64,7 @@ fn settings_are_protected_in_every_writable_root() {
     }
     assert!(has("home/.claude/settings.json") && has("home/.claude/settings.local.json") && has("home/.ommd/settings.json"));
     assert!(has("home/.config/ommd/trusted-folders") && has("home/.ommd.json"), "信任清單與 MCP 核准紀錄");
+    assert!(has("home/.local/state/ommd/worktrees"), "worktree 狀態（D-235）");
     assert!(!has("home/w/.idea"), "不存在的不擺佔位檔");
 }
 

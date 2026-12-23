@@ -233,8 +233,7 @@ impl Session {
 
     /// 去掉控制序列後的輸出。
     fn text(&self, from: usize) -> String {
-        let csi = Regex::new(r"\x1b(?:\[[0-9;?]*[A-Za-z]|[78DM])").unwrap();
-        csi.replace_all(&self.raw(from), "").replace('\r', "")
+        plain(&self.raw(from))
     }
 
     fn wait(&mut self, what: &str, mut done: impl FnMut(&Self) -> bool) {
@@ -288,7 +287,8 @@ impl Session {
 
     /// `from` 之後的完成列，回傳各列的秒數。
     fn done_secs(&self, from: usize) -> Vec<u64> {
-        let text = self.text(from);
+        // 重繪底部區之後以 `ESC 8` 回到對話區，接著的文字不在底部區的那一列上。
+        let text = plain(&self.raw(from).replace("\x1b8", "\n"));
         let secs = |t: &str| t.split(' ').fold(0, |acc, p| match p.strip_suffix('m') {
             Some(m) => acc + m.parse::<u64>().unwrap() * 60,
             None => acc + p.trim_end_matches('s').parse::<u64>().unwrap(),
@@ -310,6 +310,11 @@ impl Drop for Session {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// 去掉控制序列。
+fn plain(raw: &str) -> String {
+    Regex::new(r"\x1b(?:\[[0-9;?]*[A-Za-z]|[78DM])").unwrap().replace_all(raw, "").replace('\r', "")
 }
 
 /// 進度列的 token 數（`3.2k` → 3200）。
@@ -437,7 +442,8 @@ fn interrupted_and_failed_turns_print_no_done_line() {
     assert_eq!(s.done_secs(mark), [0u64; 0], "{:?}", s.text(mark));
     assert_eq!(s.progress(mark).last().map(String::as_str), Some(""), "中斷後進度列消失");
     let (mark, _) = s.turn("two");
-    assert!(s.text(mark).contains("stub-failure"), "{:?}", s.text(mark));
+    s.wait("錯誤列", |s| s.text(mark).contains("stub-failure")); // 機器忙碌時比進度列清掉晚
+    s.settle(400);
     assert_eq!(s.done_secs(mark), [0u64; 0], "{:?}", s.text(mark));
     let (mark, took) = s.turn("three");
     s.assert_done(mark, took);

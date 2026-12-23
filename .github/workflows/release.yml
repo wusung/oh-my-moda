@@ -4,6 +4,8 @@ name: release
 # 以該 tag 的原始碼建置 ommd（OMMD_VERSION＝tag 版號，--version 顯示正式版號）、附 build provenance，建立 GitHub Release。
 # rc → prerelease；正式版 → 只有「最大的正式版」才標 latest（補建舊版不搶 latest）。內文取 main 的 docs/changelog.md 該版段落；
 # changelog 晚於 tag 寫入時先放預設說明，之後由 release-notes-sync.yml 更新。補建既有 tag：workflow_dispatch 輸入 tag。
+# 頁面建立後 notes job 再以 main 最新的 changelog 校正內文：changelog 在 tag 之後、頁面建立之前合入時，release-notes-sync
+# 跑在頁面不存在的時候，之後沒有事件再觸發（v0.8.0，handoff/RELEASE-notes-sync-race-coordinator.md）。
 on:
   push:
     tags: ['v*']
@@ -95,3 +97,34 @@ jobs:
             gh release create "$TAG" dist/* --verify-tag --title "$title" --notes-file notes.md "${kind[@]}"
           fi
           echo "RELEASE OK $TAG ${kind[*]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # 頁面建立後重新取 main（不是 release job 開始時的 checkout）的 changelog 段落更新內文。與 release-notes-sync.yml 同一
+  # concurrency group：兩邊依序執行，各自在執行當下取 main 最新內容，不會以舊段落蓋掉新段落。只改內文，不動附件、標題與 latest。
+  notes:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write        # gh release edit
+    concurrency:
+      group: release-notes-sync
+      cancel-in-progress: false
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+      - name: 以 main 最新 changelog 校正內文
+        run: |
+          python3 -I scripts/py/release_notes.py notes "$TAG" docs/changelog.md > want.md
+          gh release view "$TAG" --json body --jq .body > have.md
+          if [ "$(cat want.md)" != "$(cat have.md)" ]; then
+            gh release edit "$TAG" --notes-file want.md
+            echo "NOTES-SYNC OK $TAG 已更新（main $(git rev-parse --short HEAD)）" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "NOTES-SYNC OK $TAG 已是最新（main $(git rev-parse --short HEAD)）" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

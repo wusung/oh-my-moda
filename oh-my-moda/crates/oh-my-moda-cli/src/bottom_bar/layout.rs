@@ -73,7 +73,8 @@ pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
     } else if c.queue_full {
         progress = queue::FULL.to_string();
     }
-    out.extend(queue::rows(&c.queue, width, if c.asking { room.min(QUEUE_WHILE_ASKING) } else { room }, c.depth));
+    let queue = queue::rows(&c.queue, width, if c.asking { room.min(QUEUE_WHILE_ASKING) } else { room }, c.depth);
+    out.extend(queue);
     out.extend([fit(&progress, width), divider(c.name.as_deref())]);
     let caret = (out.len() as u16 + caret.0, caret.1);
     out.extend(input);
@@ -81,6 +82,24 @@ pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
     out.extend(status);
     out.push(fit(&c.mode, width));
     Layout { rows: out, caret }
+}
+
+/// 暫時區的文字列數上限；`bar` 是底部區的列數。
+///
+/// 暫時區加上底部區不超過終端高度的一半：終端縮窄時每一列可能折成兩列，超出畫面的列會進入捲動紀錄，
+/// 之後清不掉。
+/// 對話區至少留下開頭的空白列、與進度列之間的空白列，以及一列已確定的內容。
+fn preview_rows(rows: u16, bar: usize) -> usize {
+    let rows = rows as usize;
+    let limit = (rows / 2).saturating_sub(bar);
+    limit.clamp(1, rows.saturating_sub(bar + 3).max(1))
+}
+
+/// 暫時區要顯示的列：開頭的空白列保留，文字超過上限時只留最後幾列。
+pub(super) fn preview(all: &[String], (cols, rows): (u16, u16), bar: usize) -> Vec<String> {
+    let (gap, text) = all.split_at(usize::from(all.first().is_some_and(String::is_empty)));
+    let skip = text.len().saturating_sub(preview_rows(rows, bar));
+    gap.iter().chain(&text[skip..]).map(|row| truncate_str(row, cols as usize, "").into_owned()).collect()
 }
 
 fn fit(s: &str, width: usize) -> String {
