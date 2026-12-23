@@ -110,8 +110,37 @@ ommd --remote-control-client '[::1]:15001'               # IPv6，互動模式
 （對應 SA-053）
 
 ### 預設工具集
-ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、WebFetch、Bash。因此在未自行指定工具集時，這些工具可直接使用。
+ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、WebFetch、Bash（v0.11.0 起移除 Fs，尚未出版，見 D-182）。因此在未自行指定工具集時，這些工具可直接使用。
 （對應 SA-001）
+
+### Read 分頁、行號與輸出上限（SA-313）
+
+適用於 v0.11.0 起（尚未出版）。更早的版本只接受 `path`，一律讀取整個檔案，輸出沒有行號。
+
+Read 的每行輸出為「行號＋Tab＋內容」。行號不屬於檔案內容，Edit 的 `old_string` 不得包含行號。
+
+| 參數 | 說明 |
+|---|---|
+| `path` | 檔案路徑（必填） |
+| `offset` | 起始行號，從 1 起算，預設 1；給 0 視為 1 |
+| `limit` | 行數，須為正整數；未給則讀到檔尾 |
+
+例：`offset=5, limit=10` 回傳第 5～14 行。
+
+| 情況 | 結果 |
+|---|---|
+| 未指定範圍，檔案超過 256 KB | 報錯，提示改用 `offset`／`limit` 或 grep |
+| 未指定範圍，輸出超過 token 上限 | 回傳第一頁，另附 `PARTIAL view` 提示：已回傳行數、總行數、下一頁的 `offset` 與 `limit` |
+| 指定範圍，輸出超過 token 上限 | 報錯，並附放得下的 `limit` |
+| 單行就超過 token 上限 | 報錯，不截斷 |
+| 檔案是空的，或 `offset` 超過檔尾 | 不算失敗，回覆總行數 |
+
+token 上限預設 25,000，可用環境變數調整；不是正整數的值會被忽略：
+
+```bash
+CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
+```
+（對應 REQ-250、REQ-294）
 
 ### --device-code-flow 啟用 device code flow 認證模式
 啟用 device code flow 認證模式，適用於需要瀏覽器輔助驗證的環境。

@@ -52,3 +52,8 @@ turn 執行中（stub 先送一部分回應再停住）預先打好一句含唯�
 - 腳本 `/home/ubuntu/Workspace/ommd-sandbox/d189/D-189.sh`，沒有放進 `tests/acceptance/`，單上未要求。
 
 **Done：**（lead，2026-12-23）35 次都未重現，PM 已改 D-189 為 Done。腳本放進 `tests/acceptance/` 由 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-c840e208b-scripts-qa.md 追蹤。
+
+**補充（2026-12-23）：用改正後的驅動在 v0.9.0-rc.9 重測**（log `/home/ubuntu/Workspace/ommd-sandbox/q/vIHG/log`）
+- **Ctrl+U 再 Enter：** 7 次都送出，與原紀錄一致。
+- **Ctrl+C 只按一次：** 7 次都**沒有**直接送出，程式也沒有結束；但那段字沒有清掉，會接在下一句前面一起送出（例如 `MARKQA-NORMAL-0`）。原紀錄「按 Ctrl+C 多半會直接送出」是 `timeout` 讓 Ctrl+C 變成兩次造成的。
+- **請 PM 更正** D-189 列與 v0.9.0 已知限制的文字：Ctrl+C 不會立即送出，而是殘留到下一句。
