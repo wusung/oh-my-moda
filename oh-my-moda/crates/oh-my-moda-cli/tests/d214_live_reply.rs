@@ -104,6 +104,13 @@ fn random_steps(whole: &str, seed: u64) -> Vec<Step> {
     steps
 }
 
+/// 使用者訊息 `❯ go` 之後、第一個以 `row` 開頭的列之前的各列。
+/// 只看 `❯ go` 之後：沒有 bwrap 的環境（例如 CI）啟動時就會印 `ommd: warning: …`。
+fn rows_until<'a>(lines: &'a [String], row: &str) -> Option<&'a [String]> {
+    let after = &lines[lines.iter().position(|l| l == "❯ go")? + 1..];
+    Some(&after[..after.iter().position(|l| l.starts_with(row))?])
+}
+
 /// L3：中斷或斷線時，已收到的文字留在畫面一次，下方是中斷列或錯誤列。
 #[test]
 fn received_text_survives_interrupts_and_errors() {
@@ -119,12 +126,11 @@ fn received_text_survives_interrupts_and_errors() {
             term.wait("已收到的文字", |s| s.lines().iter().any(|l| l.trim().ends_with(tail)));
             stub.release();
             term.send(key);
-            term.wait(row, |s| s.lines().iter().any(|l| l.starts_with(row)));
+            term.wait(row, |s| rows_until(&s.all(), row).is_some());
             term.wait("回到閒置", |s| !s.lines().iter().any(|l| l.contains('…')));
             let lines = term.screen().all();
-            let user = lines.iter().position(|l| l == "❯ go").unwrap();
-            let end = lines.iter().position(|l| l.starts_with(row)).unwrap();
-            assert_eq!(lines[user + 1..end].join("|"), format!("|{expected}|"), "{key:?}：\n{}", lines.join("\n"));
+            let between = rows_until(&lines, row).unwrap();
+            assert_eq!(between.join("|"), format!("|{expected}|"), "{key:?}：\n{}", lines.join("\n"));
             assert_eq!(count(&term, tail.split(' ').next().unwrap()), 1, "{key:?}");
         }
     }
