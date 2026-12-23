@@ -95,6 +95,7 @@ class C(Case):
             os.chmod(self.d + "/bin/" + name, 0o755)
         put(self.d + "/pr.diff", PRDIFF)
         self.env["PATH"] = self.d + "/bin:" + self.env["PATH"]
+        self.env["CLAUDE_CODE_MAX_RETRIES"] = "1"   # v0.11.0 起 5xx 預設重試 10 次（D-106），會超過等待時限；用 docs/usage.md 記載的設定降為 1 次，之前的版本會忽略它
         put(self.home + "/.gitconfig", "[user]\n\tname = qa\n\temail = qa@example.invalid\n[init]\n\tdefaultBranch = main\n")
         self.git("init", "-q", "-b", "main")
         put(self.proj + "/calc.py", "def total(xs):\n    return sum(xs)\n")

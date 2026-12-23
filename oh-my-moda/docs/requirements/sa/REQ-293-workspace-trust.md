@@ -136,13 +136,15 @@ enter to confirm · esc to cancel
 | 專案 `env` 區段（目前不支援） | 等待信任 | 生效 | 生效，但 endpoint 與金鑰變數依 REQ-292 |
 | 專案 `apiKeyHelper` | 一律不執行（REQ-181 FR-181-07） | 同左 | 同左 |
 | 專案 endpoint 搭配使用者金鑰 | 等待信任 | 生效 | 拒絕（REQ-292） |
-| 專案設定檔對 `.mcp.json` 的核准 | 等待信任 | 確切受信任才採用，否則逐一詢問 | 不採用，伺服器略過並印通知（D-052） |
+| 專案設定檔對 `.mcp.json` 的核准 | 一律不採用；信任後逐一詢問 | 一律不採用，逐一詢問；確切受信任也相同 | 一律不採用，伺服器略過並印通知（D-052）；已受信任也相同 |
 | 專案設定檔的 `disabledMcpjsonServers` | 立即生效 | 生效 | 生效 |
 | 專案 subagent 的 hooks 與內嵌 `mcpServers`、`extraKnownMarketplaces`、`headersHelper` | 等待信任 | 確切受信任才生效 | 不生效 |
 | 在資料夾內執行 git | 等待信任 | 可執行 | 只能以 FR-293-11 的方式執行 |
 
 - 表中 ommd 尚未支援的項目，在日後實作時必須遵守，本 REQ 不要求先實作。
-- **`.mcp.json` 核准的過渡規則（D-137，PM 2026-12-22 裁決）：** D-114 完成前，專案層（`ommd.*`、`.claude/settings.*`，含 `settings.local.json`）一律不能核准 `.mcp.json` 伺服器，只能拒絕，不論資料夾是否受信任。互動時的核准改存使用者的 `~/.ommd.json`，位置為 `projects.<cwd>`。D-114 完成後，確切受信任的資料夾才依上表恢復採用專案層核准；`~/.ommd.json` 的核准繼續有效。
+- **`.mcp.json` 的核准規則（D-137；PM 2026-12-23 裁決為永久規則）：** 先信任資料夾，再逐一核准伺服器。信任資料夾不等於核准其中的伺服器。
+  - 專案層（`ommd.*`、`.claude/settings.json`、`.claude/settings.local.json`）只能拒絕、不能核准，不論資料夾是否受信任。其中的 `enableAllProjectMcpServers` 與 `enabledMcpjsonServers` 一律忽略，並在 stderr 印一行說明。
+  - 核准只來自使用者或管理者：互動時的回答（存在 `~/.ommd.json` 的 `projects.<cwd>`）、使用者層設定、`--settings` 與 managed 設定。
 
 - **FR-293-10 `-p`**：不顯示對話框，也不因未信任而失敗（REQ-292 的 endpoint 規則除外）。被忽略的 `allow` 規則，每個設定檔在 stderr 印一行：
   ```
@@ -224,6 +226,8 @@ enter to confirm · esc to cancel
 - AC-293-15：`ommd --background` 於未信任資料夾且沒有終端機 → 結束碼 1，沒有新的背景工作階段與行程。
 - AC-293-16：`--worktree` 於未信任 repo 選 No → 沒有建立 worktree 與分支。
 - AC-293-17：專案設定含 `enableAllProjectMcpServers: true`，`.mcp.json` 伺服器命令寫標記檔 → 未信任的互動模式停在對話框時不存在；`-p` 未信任時也不存在。
+  - 資料夾已受信任，`enableAllProjectMcpServers: true` 分別寫在 `.claude/settings.json`、`.claude/settings.local.json`、`ommd.json` → 互動模式仍逐一詢問，回答前標記檔不存在；`-p` 略過該伺服器並在 stderr 印通知，標記檔不存在。
+  - 同一設定改寫在使用者層 → 不詢問，標記檔存在。
 - AC-293-18：顯示對話框前先送出 `↓` 與 Enter → 不得視為同意。在 No 按 ↑ 再按 Enter → 視為 No。
 - AC-293-19：資料夾名稱含 ESC 控制序列 → 對話框顯示跳脫後的文字。
 - AC-293-20：未信任資料夾，pty 內執行沒有 `-p` 的 `ommd --max-turns 1 hi` 與 `ommd --output-format stream-json hi` → 結束碼 2、現有訊息，不出現對話框。
@@ -248,7 +252,7 @@ enter to confirm · esc to cancel
 - 以管線餵輸入而未加 `-p` 的腳本與測試，須加 `--trust-workspace` 或設環境變數。
 - 以上三項與 FR-293-13 都須寫入 changelog。
 
-# ommd 自訂值（PM 2026-12-22 全部核准）
+# ommd 自訂值（第 1～7 項 PM 2026-12-22 核准，第 8 項 2026-12-23 裁決）
 
 1. 沒有終端機且不是 `-p` 時，報錯並以結束碼 1 結束。
 2. `--safe-mode` 也詢問。
@@ -257,6 +261,10 @@ enter to confirm · esc to cancel
 5. `.claude/settings.local.json` 的 `allow` 一律需要信任。
 6. `-p` 在未信任資料夾執行 git 時，停用 repo 可指定的程式。
 7. 專案層的 `permissions.prompts: auto` 比照 `bypassPermissions` 忽略。
+8. 專案層永久不能核准 `.mcp.json` 伺服器，已受信任的資料夾也一樣（PM 2026-12-23 裁決）。CC 在信任後會採用專案檔的核准。不採用的理由是安全：
+   - 信任對話框不會列出將啟動的伺服器命令，使用者選 Yes 時不知道會執行什麼。
+   - CC 以「未被 git 追蹤」判斷 `settings.local.json` 是否為使用者自己的檔案。以壓縮檔散布的專案沒有追蹤資訊，可以繞過這項判斷。
+   - 代價是每個伺服器要由使用者核准一次。
 
 # 補充值（PM 2026-12-22 全部核准）
 
@@ -283,3 +291,4 @@ v0.11.0，在 D-113 之後。FR-293-13（D-117）不等 D-113，可先做。
 - 2026-12-22 依 PM 對補充值的裁決，補 FR-293-16、FR-293-17 與 AC-293-22、AC-293-23、AC-293-25；補充值改為已核准。
 - 2026-12-22 FR-293-03 註明 `--bg` 加子命令依 FR-293-14 判定（配合 REQ-036 FR-036-10）。
 - 2026-12-22 C 節註明 D-114 完成前 `.mcp.json` 核准的過渡規則（D-137，PM c65bd5b20）。
+- 2026-12-23 依 PM 裁決，D-137 的規則改為永久規則：C 節表格與說明、AC-293-17、自訂值第 8 項。實作不變。

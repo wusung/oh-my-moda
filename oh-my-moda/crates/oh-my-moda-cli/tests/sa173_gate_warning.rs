@@ -34,6 +34,7 @@ fn run(layer: Layer, settings: &str, args: &[&str]) -> (String, String, Vec<Stri
         .env("OMMD_MANAGED_SETTINGS_FILE", home.path().join("absent.json"))
         .env("ANTHROPIC_BASE_URL", "http://127.0.0.1:9")
         .env("ANTHROPIC_AUTH_TOKEN", "fake")
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .stdin(Stdio::null())
         .output()
         .unwrap();

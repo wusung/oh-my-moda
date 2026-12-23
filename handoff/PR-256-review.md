@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-256-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 74590e998717d35437a1d201e58029f3c041f021
+**Review：** PASS
+
+已完整讀 PR.diff（381＋／52－、11 檔）、commit 訊息、checks 與 files，並對照 reference 四檔。改動與單一 commit 口徑一致：主 tree 紅時「已修單不重派」（archive/PR 紀錄、分支已合併、或之後 main 已綠即視為已修）、無單時寫 `MAIN-CI-fail-<sha12>-triage.md` 交 triage（同一失敗 commit 一次）、驗收腳本 commit 前以 `shellcheck -S error` 檢查暫存的 `oh-my-moda/tests/acceptance/*.sh`（找不到 shellcheck 時僅提示並放行，CI lint 仍會查）。未發現明顯正確性缺陷、未刪除既有行為、未見無關改動、未見繞過 hooks／git-guard／merge-guard／權限設定，亦未見新增憑證或憑證路徑外洩（guards.md / hooks-test.sh 的 `moda-master-key` 命中為預先存在的文件內容，本 PR 未新增）。`fix_dispatch` 與 `red_triage` 已重構，與 `pr_pump` 共用 `triage_ticket` 格式；測試（`Resolved` 五案、`PC1-PC4`）已同步擴增。判定 PASS，platform 得以 merge commit 合入 main；無需修正，本單無需再回覆其他人。

@@ -41,7 +41,7 @@
 | K5 | `disableBypassPermissionsMode`（使用者層、managed）、managed 的 `disableAutoMode`、`allowManagedPermissionRulesOnly` | 照常（實測） | **缺口：兩個 managed 閘門失效（PM 實測）** |
 | K6 | managed 的 `availableModels` | 照常（實測） | **缺口：`deniedModels` 失效，被封鎖的模型照樣送出請求** |
 | K7 | MCP 限制 | MCP 全部停用，不需要限制 | `deniedMcpServers` 仍有效：被拒絕的伺服器沒有載入 |
-| K8 | managed hooks；強制啟用外掛的 hooks | 照常（前者實測，後者文件） | **缺口：managed hooks 不執行** |
+| K8 | managed hooks；強制啟用外掛的 hooks | 照常（實測；後者於 2026-12-23 補測，見 REQ-311） | **缺口：managed hooks 不執行** |
 | K9 | managed 的狀態列 | 照常（實測） | 缺口：狀態列一律停用（讀碼） |
 | K10 | managed 檔無法解析 | 結束碼 1，不啟動；一般模式相同（實測） | **缺口：一般模式拒絕呼叫，safe mode 直接執行** |
 | K11 | 資料夾信任對話框 | 照常顯示（實測） | 由 REQ-293 規定 |

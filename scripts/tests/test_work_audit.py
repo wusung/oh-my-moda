@@ -534,6 +534,14 @@ class Pr(Base):
         self.assertEqual(self.status("PR #8")[0], "STALE")
         self.assertEqual(self.pump_acts()["workaudit-lead"][2], "wD:pT", "逾時推 lead，不直接報 coordinator")
 
+    def test_task_pr_hold_queued_not_stale(self):
+        """2026-12-23 PR-HOLD：`PR WAIT … 暫緩合併（` → QUEUED（不催），逾時也不判 STALE。"""
+        self.set_prs([pr(9, "SA-9-swe-9", upd_min=600, now=self.now)])
+        (self.pump / "prq-scan").write_text(f"9\tSA-9-swe-9\t{'a' * 40}\tPR WAIT #9 u {'a' * 40} 暫緩合併（等 backport；…）\t\n")
+        st, kind, who = self.status("PR #9")
+        self.assertEqual((st, kind), ("QUEUED", "pr"))
+        self.assertIn("暫緩合併", who)
+
     def test_rejected_goes_to_coordinator(self):
         self.set_prs([pr(7, "pr/e", upd_min=90, now=self.now)])
         (self.pump / "prq-scan").write_text(f"7\tpr/e\t{'a' * 40}\tPR REJECTED #7 {self.h}/PR-7-review-fail-coordinator.md\t\n")

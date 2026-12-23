@@ -89,7 +89,8 @@ pub(super) fn timeout_warnings(hooks: &HooksSettings) -> Vec<String> {
         .flat_map(|(event, groups)| groups.iter().flat_map(move |g| g.hooks.iter().map(move |h| (event, h))))
         .filter_map(|(event, hook)| match &hook.timeout {
             HookTimeout::Invalid(got) => Some(format!(
-                "hooks.{event}：timeout 必須是大於 0 的秒數（得到 {got}），已忽略並改用預設值"
+                "hooks.{}：timeout 必須是大於 0 的秒數（得到 {got}），已忽略並改用預設值",
+                super::hook_events::display_name(event)
             )),
             _ => None,
         })

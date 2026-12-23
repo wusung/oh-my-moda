@@ -13,9 +13,14 @@ pub(crate) fn exit_if_blocked(settings: &Settings) {
     }
 }
 
+/// `-p` 的用量指令（`/usage`、`/cost`、`/stats` 與其期間參數、`/usage-credits`）：在本機處理，不送模型請求。
+pub(crate) fn is_local_print(input: &str, output_format: &str) -> bool {
+    output_format == "text" && (input == "/usage-credits" || crate::commands::usage::parse_slash(input).is_some())
+}
+
 /// 互動模式與 `-p` 啟動時的檢查；不使用模型的模式略過。
 pub(crate) fn check_session_start(args: &Args) {
-    let local_command = args.print && matches!(args.prompt.join(" ").trim(), "/usage" | "/cost" | "/usage-credits");
+    let local_command = args.print && is_local_print(args.prompt.join(" ").trim(), &args.output_format);
     let no_model = args.startup_download || args.from_pr.is_some() || args.ide || args.vscode_insiders;
     if no_model || local_command {
         return;

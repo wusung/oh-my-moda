@@ -7,13 +7,17 @@ use crate::code_review::target::default_base;
 ///
 /// - `fresh`、空白：預設分支（順序同 `/code-review`），找不到時退回目前 HEAD。
 /// - `head`：目前 HEAD。
-/// - 其他：原樣交給 git。
+/// - 其他：原樣交給 git；以 `-` 開頭的值會被當成選項，一律拒絕。
 ///
 /// `fresh`／`head` 回傳 commit hash 而非分支名，避免 git 讓新分支追蹤 `origin/<預設分支>`。
 pub(super) fn resolve(env: &ReviewEnv, configured: &str) -> anyhow::Result<String> {
     let rev = match configured.trim() {
         "" | "fresh" => default_base(env).unwrap_or_else(|_| "HEAD".to_string()),
         "head" => "HEAD".to_string(),
+        // 設定檔的值會放進 git 的參數；git 的修訂版本不會以 `-` 開頭。
+        other if other.starts_with('-') => {
+            anyhow::bail!("worktree.baseRef must be a git revision, not an option: {other:?}")
+        }
         other => {
             if !env.rev_exists(other) {
                 ensure_has_commit(env)?;
