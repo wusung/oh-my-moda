@@ -4,6 +4,7 @@
 # SA-305 改寫：模型改為 127.0.0.1 stub（規則判定與模型無關），github 改為真的能連上的 stdio stub server：
 #   stub 依請求的 tools 清單選呼叫方式：有通用 mcp 工具（舊版）→ mcp call_tool；沒有（新版）→ mcp__github__create_pull_request。不看版號。
 #   「放行」＝server 收到 tools/call（該 repo）且 tool_result 為 GH272-OK:<repo>；「拒絕」＝tool_result 為該規則的拒絕訊息且 server 沒有收到 tools/call。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
