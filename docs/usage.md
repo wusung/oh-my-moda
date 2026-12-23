@@ -1107,9 +1107,21 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 
 ### blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄（對應 SA-172）
 
-> **安全提醒：這兩個設定不能完全阻擋工作目錄外的存取。** 經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機。v0.8.0-rc.18 實測，v0.9.0、v0.10.0 尚未實測；預計 v0.11.0 修正（SA-172）。
+> **安全提醒：v0.11.0 之前的版本，這兩個設定不能完全阻擋工作目錄外的存取。** 經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機。v0.8.0-rc.18 實測，v0.9.0、v0.10.0 尚未實測；v0.11.0 起修正，尚未出版（SA-172）。
 
 `blockReads` 與 `blockWritesOutsideWorkingDirectories` 設定工作目錄圍欄，限制沙箱內的檔案讀寫範圍，降低存取工作目錄外資源的風險。
+
+v0.11.0 起（尚未出版）：
+
+```json
+{ "permissions": { "blockReadsOutsideWorkingDirectories": true, "blockWritesOutsideWorkingDirectories": true } }
+```
+
+- 限制 `Read`、`Grep`、`Glob`、`Write`、`Edit` 與 `fs`，所有權限模式都適用，依符號連結的實際指向判斷。`Glob` 與 `Grep` 的結果也不會列出範圍外的檔案。
+- 任一設定檔設為 `true` 就生效，包含 `.claude/settings.local.json`，其他設定檔無法關閉。
+- 要開放特定目錄，使用 `--add-dir`，或寫在使用者設定檔的 `permissions.additionalDirectories`；寫在專案設定檔不會放寬範圍。
+- `~/.claude` 與 `~/.ommd` 下的 `skills`、`plugins`、`rules`、`agents`、`commands`、`CLAUDE.md`、`AGENTS.md` 可讀不可寫。本會話的 scratchpad 可讀寫，deny 規則仍優先。
+- 這兩個設定只限制檔案工具，不能當成 `Bash` 指令的隔離；需要隔離時請用容器或虛擬機。
 
 （對應 SA-172）
 
@@ -1118,6 +1130,12 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 `disableBypassPermissionsMode` 與 `disableAutoMode` 作為 managed 政策閘門，控制是否允許繞過權限提示與自動模式行為。
 
 > 已知限制：優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響。預計 v0.11.0 修正（D-175）。
+
+v0.11.0 起（尚未出版），要求的模式被擋下時，會在 stderr 印一行警告，每個閘門每次啟動最多一行。`--permission-mode` 旗標與 `prompts: auto` 被擋下時也會警告，`source` 是設定檔的絕對路徑：
+
+```text
+warning: permission-mode-gate key=permissions.disableBypassPermissionsMode source=/etc/oh-my-moda/managed-settings.json requested=prompts:auto fallback=Manual
+```
 
 （對應 SA-173）
 
@@ -1132,6 +1150,13 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 > **安全提醒：使用 v0.8.0-rc.19、v0.9.0-rc.8、v0.10.0-rc.3 以前（含）的候選版時，啟動前請設定環境變數 `OMMD_TMPDIR=/dev/null`。** 這些版本在預設權限下，部分命令與寫檔可能不經詢問就執行，包括寫到工作目錄以外。設定後會停用會話暫存目錄，並恢復正常詢問。v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 已修正，不需要再設定（D-164）。
 
 每個 session 都有專屬的 scratchpad 目錄，用於儲存臨時檔案與中間產出，session 結束後可依設定清理。
+
+v0.11.0 起（尚未出版）：
+
+- session 結束後保留，超過 `cleanupPeriodDays`（預設 30 天）時與會話紀錄一起刪除。沒有會話紀錄的目錄，內容超過同樣天數未修改也會刪除。`ommd purge` 不刪 scratchpad。
+- 要保留的成果請讓模型寫回專案，不要留在 scratchpad。
+- 根目錄無法寫入，或路徑中有符號連結、屬於其他使用者的目錄時，ommd 印一次警告並停用 scratchpad，會話照常進行。
+- 以不同 HOME 或 `OMMD_SESSIONS_DIR` 執行、又共用同一個暫存根目錄時，請各自設定 `OMMD_TMPDIR`，避免過期的 scratchpad 被另一邊清除。
 
 （對應 SA-197）
 
@@ -2638,8 +2663,8 @@ v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最�
 
 已知限制：
 
-- JS／Python 專案偵測不到函式命名慣例。
-- 以類別方法為主的 2 空格縮排專案，會誤判為 4 空格。
+- v0.11.0 之前的版本，JS／Python 專案偵測不到函式命名慣例；以類別方法為主的 2 空格縮排專案，會誤判為 4 空格。v0.11.0 起（尚未出版）支援 Rust、JavaScript／TypeScript 與 Python，縮排寬度改依每層增加量推算。
+- 專案內寫法分歧或證據不足時，結果顯示為 `unclear`。箭頭函式與其他語言沒有專用的命名規則。
 - 遇到以上情況，或需要固定風格時，請把縮排與命名規則寫在 `CLAUDE.md`／`AGENTS.md`。
 - v0.9.0-rc.4 以前只有偵測模組，尚未接入 system prompt，模型不會自動得知偵測結果。
 
