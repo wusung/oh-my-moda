@@ -44,3 +44,5 @@
 合入後請通知 PM 以合併 sha 歸 v0.11.0。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #667 9ea27610b46171265c4021abd8770f1f6a9bfeb9（pr_merge.py）
