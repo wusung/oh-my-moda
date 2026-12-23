@@ -97,7 +97,10 @@ pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>, is_telepo
     };
     // REQ-091 AC-091-06：以 transcript 最後一筆 goal 事件還原 goal（active 者計時歸零）。
     agent.goal = oh_my_moda_agent::goal::transcript::restore(&path);
-    agent.history_recorder = Some(oh_my_moda_agent::history::HistoryRecorder::open(path, entries));
+    // FR-069-12 (e)：執行中被 `ommd purge` 刪除紀錄檔時，再次寫入會重建。
+    let keeper = oh_my_moda_agent::history::session_record::RecordKeeper::new(&store, &id);
+    let recorder = oh_my_moda_agent::history::HistoryRecorder::open(path, entries).with_record_keeper(keeper);
+    agent.history_recorder = Some(recorder);
     // D-063：todowrite 注入會話 context、bash 子程序匯出 OMMD_SESSION_ID。
     agent.bind_session(SessionStore::default_dir(), &id);
     if is_teleport {
@@ -209,7 +212,9 @@ pub(crate) fn pick_session_interactive() -> Option<Uuid> {
                 Err(_) => "(unknown session)".to_string(),
             },
         };
-        println!("  [{}] {}  {}  {}", i + 1, short, when, truncate_chars(&summary, 60));
+        // 名稱與首則訊息可能含控制字元或換行；一個 session 固定一行（D-181）。
+        let item = format!("{short}  {when}  {}", truncate_chars(&summary, 60));
+        println!("{}", oh_my_moda_agent::prompt_text::prompt_line(&format!("  [{}] ", i + 1), &item));
     }
     if sessions.len() > LIMIT {
         println!("  ... and {} more (not shown)", sessions.len() - LIMIT);

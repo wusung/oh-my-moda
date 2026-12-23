@@ -6,7 +6,11 @@
 用法：swe_facts.py --root R <label> [<pane cwd>…]   輸出一行「<階段>\\t<Task ID>\\t<事實與下一步>」
 階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜decide（尚無 commit、無未提交改動，且派工單 ## Reply 寫「請 lead 裁決／無變更」：交 lead 結案或重派，2026-12-14）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
       fix（退回檔比 PR 紀錄新）｜conflict（退回檔最新一段是衝突退回：「**退回原因：** 衝突」，pr_pump.py 寫；2026-12-10 B2）｜
-      done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜unknown（推不出 Task ID）｜
+      done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜
+      done「待拆除」（沒有派工單、由 worktree 推得任務，分支相對 main 0 個 commit、工作樹乾淨〔含未追蹤檔〕，且該任務已有合入 main 的 PR：
+        PR 紀錄〔含 handoff/archive/〕有「**已合入：**」或 main 有「Merge pull request #N from …/<TaskID>-…」合併 commit → 推進器規則 2 關 tab、wt-cleanup 回收 worktree，
+        worktree 建立〔<wt>/.git mtime〕滿 SWE_TEARDOWN_GRACE 秒〔預設 900；lead 先建 tab 再寫派工單的空窗〕、git rev-list／status 成功才算，
+        不再催「尚無 commit」；2026-12-22 SWE-SLOT-D-067：swe-20262175 佔名額。有派工單〔含 Redo 任務有舊的已合入 PR〕仍照常 dev）｜unknown（推不出 Task ID）｜
       seal（backport 分支 <TaskID|sha12>-backport-v<X.Y.Z> 有自有 commit〔從基底 rc／正式版 tag 算，backport_own〕、未封存、派工單 ## Reply 尚未在最後一個 commit 之後寫：寫 Reply、通知派工者
         〔rel-triage／triage〕核對並 backport-register.sh --seal；backport 不開 task PR。Reply 已寫 → wait；分支已封存〔登記 head＝tip〕且乾淨 → done。
         2026-12-22 BACKPORT-pump-task-pr：rel-swe-20262212 在 D-100-backport-v0.10.0 被推「還沒開 task PR，執行 task_pr.py open」）
@@ -83,6 +87,18 @@ def label_fixed(vf, rec):
 def asks_lead(h):
     """派工單 h 的 ## Reply 區有「請 lead 裁決／無變更」結論 → True。"""
     return bool(h) and bool(DECIDE_RE.search(L.reply_section(h) or ""))
+
+
+def task_merged(ctx, tid, mr):
+    """任務已有合入 main 的 PR（只查本機，不呼叫 gh）→ 證據字串；沒有 → ""。
+    PR 紀錄（handoff/ 或 handoff/archive/）有「**已合入：**」，或 main 有 GitHub 合併 commit「Merge pull request #N from <owner>/<tid>-…」。"""
+    for rec in (mr, ctx.handoff / "archive" / f"{tid}-merge-platform.md"):
+        line = merged_line(rec)
+        if line:
+            return f"{rec}：**已合入：** {line}"
+    pat = rf"^Merge pull request #[0-9]+ from [^ /]+/{re.escape(tid)}-"
+    o = ctx.git("log", "-1", "main", "--merges", "-E", "--grep", pat, "--format=%h %s")[1].strip()
+    return f"main 合併 commit {o}" if o else ""
 
 
 def mtime(p):
@@ -307,6 +323,19 @@ def facts(ctx, lbl, cwds=()):
         merged = merged_line(mr) if own else ""
         if merged and (n == 0 or record_head(mr) == head):
             return ("wait", tid, f"PR 已合入（{mr}：**已合入：** {merged}），等收尾與出版；這段時間不要改分支、不要再 commit。")
+        # 待拆除（2026-12-22 SWE-SLOT-D-067）：沒有派工單、分支 0 commit、工作樹全乾淨、任務已有合入 main 的 PR → done（規則 2 關 tab），不再催 commit。
+        #   有派工單（剛開工、或 Redo 任務有舊的已合入 PR）不走這條，仍照常 dev。
+        #   寬限（PR #602 review）：lead 先建 worktree／tab 再寫派工單，空窗期也是無派工單、0 commit、乾淨 → worktree 建立
+        #   （<wt>/.git 的 mtime，不用 HEAD commit 時間）未滿 SWE_TEARDOWN_GRACE（預設 900 秒，比照 SWE_UNKNOWN_GRACE）仍判 dev。
+        #   git rev-list／status 失敗或逾時 → 不判 done（失敗會被當成 0 commit／乾淨）。
+        tg = int(os.environ.get("SWE_TEARDOWN_GRACE") or 900)
+        wct = mtime(Path(wt) / ".git")
+        if h is None and rc == 0 and n == 0 and dirty == 0 and wct is not None and time.time() - wct >= tg:
+            src, so, _ = L.run(["git", "-C", wt, "status", "--porcelain"], timeout=60)
+            ev = task_merged(ctx, tid, mr) if src == 0 and not so.strip() else ""
+            if ev:
+                return ("done", tid, f"待拆除：{hs}，分支 {br} 相對 main 0 個 commit、工作樹乾淨，任務已有合入 main 的 PR（{ev}）；"
+                        "沒有工作，關 tab 釋放 swe 名額（worktree 由 wt-cleanup 回收）；不要再 commit、不要開 task PR。")
         opened = own and dirty == 0 and bool(head) and record_head(mr) == head   # 派工單之後被追加 Reply 也不退回 handoff
         if opened and not newer(vf, mr) and not (rejected_head(vf) == head and not label_fixed(vf, mr)):
             return ("wait", tid, f"已開 task PR（紀錄 {mr}，head {head[:12]} 與分支一致），等 review／CI／合併；這段時間不要改分支（衝突或退回時推進器另行通知）。")

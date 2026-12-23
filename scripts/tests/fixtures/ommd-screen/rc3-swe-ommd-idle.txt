@@ -1,0 +1,40 @@
+╰────────────────────────────────────────────────────────────╯
+Suggestions:
+  1. /help
+  2. /exit
+  3. /clear
+  4. /config
+  5. What is the status of my task?
+  6. Show me the recent changes
+Warning: 外掛 'plug' 未記錄安裝路徑，未自動載入（重新執行 `ommd plugin insta
+ll` 即可記錄）
+ommd: note: auto permission mode: tool calls that need approval (writes, she
+ll commands) are decided by the permission classifier; denied or unverifiabl
+e calls are refused with the reason. Override: --permission-mode bypassPermi
+ssions or acceptEdits, or --permission-prompts auto to approve all without t
+he classifier.
+> 已換上新版 ommd（部署 210630c58），session 已還原；換版時你正在工作，被中
+斷的最後一個工具呼叫可能沒有完成，請先用 git status 等確認。請從中斷前的步驟
+繼續原任務 D-119（交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/D-119-swe
+-ommd.md）。
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用
+OMMD_* 新名（見 README「相容策略／棄用說明」）
+
+● 確認過，D-119 已全部完成，無需再續行。
+
+- worktree：clean
+- HEAD = `1af2f6d39`（試跑 commit）
+- 僅改兩檔：`classifier.rs`、`classifier/tests.rs`
+- module-lint：`MODULE-LINT OK 533`
+- 交接單回覆已填寫完畢
+
+已遵守「不要做」清單：未跑 cargo（由 OMMD-WATCH 代跑）、未 push/fetch/stash/
+amend、未搬移檔案、未讀印憑證、未改真實 `~/.ommd/`/`~/.claude/`。
+
+
+
+────────────────────────────────────────────────────────────────────────────
+[D-119-swe-ommd] ❯
+────────────────────────────────────────────────────────────────────────────
+...-my-moda-wt/D-119-swe-ommd/oh-my-moda  ⎇ D-119-swe-ommd  nim/nemotron-3…
+⏵⏵ bypass permissions on · (shift+tab to cycle) esc to interrupt 0 agents

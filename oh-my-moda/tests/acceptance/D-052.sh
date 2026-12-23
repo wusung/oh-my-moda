@@ -3,8 +3,9 @@
 #   ＋/home/ubuntu/Workspace/oh-my-moda/handoff/D-052-swe-20261948.md 修法 1–4）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 黑箱：沙盒內自建 fake stdio MCP 伺服器（每次啟動寫 spawn log，echo 工具回 D052-ECHO-<name>）＋127.0.0.1 stub 模型
-#   （依序讓模型呼叫 mcp call_tool <server>.echo；分類器請求回 allow；記錄每個請求）。
-# 「已載入」＝spawn log 存在且 tool_result 含 D052-ECHO-<name>；「未載入」＝spawn log 不存在且無該 echo。
+#   （依序讓模型呼叫 <server>.echo；分類器請求回 allow；記錄每個請求）。
+# SA-305：請求的 tools 清單有通用 mcp 工具（舊版）→ mcp call_tool；沒有（新版）→ mcp__<server>__echo。不看版號。
+# 「已載入」＝spawn log 存在且 tool_result 含 D052-ECHO-<name>；「未載入」＝spawn log 不存在、無該 echo，且 tool_result 是該版的「沒有這個 server」訊息（見 notloaded）。
 # HOME＝沙盒假 HOME；不讀不印金鑰。約 60 秒。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
@@ -12,6 +13,7 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
 ROOT="$SB/acc-d052-$$"; mkdir -p "$ROOT/out" || exit 2
 export HOME="$SB/D-052-home-$$"; mkdir -p "$HOME"
@@ -66,7 +68,9 @@ class H(http.server.BaseHTTPRequestHandler):
             k = n_tr(req); calls = sc["calls"]
             if k < len(calls):
                 s = calls[k]
-                blk = {"type": "tool_use", "id": "toolu_d052_%d" % k, "name": "mcp", "input": {"operation": "call_tool", "server_name": s, "tool_name": "echo", "tool_args": {"text": s}}}; stop = "tool_use"
+                generic = any(t.get("name") == "mcp" for t in req.get("tools") or [])
+                name, inp = ("mcp", {"operation": "call_tool", "server_name": s, "tool_name": "echo", "tool_args": {"text": s}}) if generic else ("mcp__%s__echo" % s, {"text": s})
+                blk = {"type": "tool_use", "id": "toolu_d052_%d" % k, "name": name, "input": inp}; stop = "tool_use"
             else: blk = {"type": "text", "text": "D052-DONE"}; stop = "end_turn"
         if not req.get("stream"):
             return self._json({"id": "msg_stub", "type": "message", "role": "assistant", "model": model, "content": [blk],
@@ -102,13 +106,17 @@ madd() { # madd <scope> <name> <tag>
   timeout 30 "$BIN" mcp add --scope "$1" -- "$2" python3 -I "$ROOT/fake_mcp.py" "$P/spawn-$3.log" "$3" </dev/null 2>&1 | head -200; }
 # runp <tag> <servers to call (comma)> [flags…] → OUT, ERRF, TRS
 runp() { local tag=$1 calls=$2; shift 2
+  OLDMISS="is not configured; pass --mcp-config"; [[ " $* " == *" --strict-mcp-config "* ]] && OLDMISS="is not allowed: it is not listed in --mcp-config"
   jq -nc --arg c "$calls" --arg log "$ROOT/out/$tag.req" '{calls:($c|split(",")|map(select(.!=""))),log:$log}' > "$SCEN"
   timeout 60 "$BIN" -p --output-format stream-json --verbose --max-turns 8 --permission-mode bypassPermissions "$@" "D-052 call MCP tools" </dev/null 2>"$ROOT/out/$tag.err" | head -200 > "$ROOT/out/$tag.out"
   RC=${PIPESTATUS[0]}
   TRS=$(grep '^{' "$ROOT/out/$tag.out" | jq -r 'select(.type=="user") | .message.content[]? | select(.type=="tool_result") | .content|if type=="string" then . else tostring end' 2>/dev/null | cut -c1-160)
+  GENERIC=$(sed 's/^[^ ]* //' "$ROOT/out/$tag.req" | jq -rs 'any(.[].tools[]?; .name=="mcp")' 2>/dev/null)   # true＝舊版（通用 mcp 工具）
 }
 loaded()    { [ -f "$P/spawn-$2.log" ] && grep -q "D052-ECHO-$2:$1" <<<"$TRS"; }   # loaded <name> <tag>
-notloaded() { [ ! -f "$P/spawn-$2.log" ] && ! grep -q "D052-ECHO-$2:$1" <<<"$TRS"; }
+# 沒有這個 server 的訊息：舊版 MCP server '<s>' is not configured（strict 時為 is not allowed: it is not listed in --mcp-config）；新版（SA-305）Tool mcp__<s>__echo not found；v0.11.0 起（D-065，REQ-016 FR-016-07）為 No such tool available: <Name>. <Name> is disabled for this session, in subagents as well as here.
+missing()   { if [ "$GENERIC" = true ]; then grep -qF "MCP server '$1' $OLDMISS" <<<"$TRS"; else grep -qxF -e "Tool mcp__$1__echo not found" -e "No such tool available: mcp__$1__echo. mcp__$1__echo is disabled for this session, in subagents as well as here." <<<"$TRS"; fi; }
+notloaded() { [ ! -f "$P/spawn-$2.log" ] && ! grep -q "D052-ECHO-$2:$1" <<<"$TRS" && missing "$1"; }
 tr1() { grep -m1 -- "$1" <<<"$TRS" | cut -c1-110; }
 st() { for t in "$@"; do printf '%s=%s ' "$t" "$([ -f "$P/spawn-$t.log" ] && echo spawned || echo none)"; done; }
 

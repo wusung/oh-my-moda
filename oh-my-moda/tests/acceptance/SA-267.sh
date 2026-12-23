@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-267（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-261-mcp-event-subscription.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # v0.9.0-rc.2 重驗（PR #450，設定鍵 mcpEventSubscriptions，預設 false）：
-#   127.0.0.1 Anthropic stub（隨機假金鑰；第 1 輪回 mcp read_resource ev267，第 2 輪回 STUB-DONE；記錄 tool_result）＋
+#   127.0.0.1 Anthropic stub（隨機假金鑰；第 1 輪讀 ev267 的資源，第 2 輪回 STUB-DONE；記錄 tool_result）＋
 #   沙盒內 stdio MCP stub server（宣告 resources.subscribe；initialized 後推 notifications/message＋resources/updated；
 #   收到 resources/subscribe 後再推 resources/updated，2 秒後再推一則 notifications/message＝EVT267-LATE；記錄收到的 JSON-RPC）。
 #   每情境獨立假 HOME（$SB/SA-267-home/<情境>）；ommd 一律 timeout 包住、輸出上限；互動用 PTY（160x40、回 CPR）。約 1～2 分鐘。
@@ -12,6 +12,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub /v1/models 回 moda
 export HOME="$SB/SA-267-home"; mkdir -p "$HOME" || exit 2
 ROOT="$SB/acc-sa267-$(date +%H%M%S)-$$"; mkdir -p "$ROOT/tools" || exit 2
@@ -21,7 +22,9 @@ cat > "$ROOT/tools/stub.py" <<'PY'
 import json, sys, http.server
 PORTF, LOG = sys.argv[1], sys.argv[2]
 CNT = [0]
-TURNS = [{"tool": "mcp", "input": {"operation": "read_resource", "server_name": "ev267", "resource_uri": "ev://EVT267-RES"}}, {"text": "STUB-DONE"}]
+# SA-305：tools 清單有通用 mcp 工具（舊版）→ read_resource；沒有（新版）→ ReadMcpResourceTool。不看版號
+OLD = {"tool": "mcp", "input": {"operation": "read_resource", "server_name": "ev267", "resource_uri": "ev://EVT267-RES"}}
+NEW = {"tool": "ReadMcpResourceTool", "input": {"server": "ev267", "uri": "ev://EVT267-RES"}}
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _json(self, obj):
@@ -33,7 +36,7 @@ class H(http.server.BaseHTTPRequestHandler):
         req = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
         model = req.get("model", "moda"); msgs = req.get("messages") or []
         if "permission classifier" in json.dumps(req): t = {"text": "allow"}; n = -1
-        else: n = CNT[0]; CNT[0] += 1; t = TURNS[min(n, len(TURNS) - 1)]
+        else: n = CNT[0]; CNT[0] += 1; t = {"text": "STUB-DONE"} if n else OLD if any(x.get("name") == "mcp" for x in req.get("tools") or []) else NEW
         last = msgs[-1].get("content") if msgs else None
         tr = [c for c in last if isinstance(c, dict) and c.get("type") == "tool_result"] if isinstance(last, list) else []
         with open(LOG, "a") as f:
@@ -198,7 +201,7 @@ if [ "$E1" -ge 1 ] && [ "$E2" -ge 1 ] && [ "$E3" -ge 1 ] && [ "$(OUTEV)" = 0 ] &
 else ng 2a "-p：message=$E1 updated=$E2 subscribed=$E3 stdout 事件=$(OUTEV) stdout=$(head -2 "$C/stdout" | paste -sd'|') tool_result=$(TR)"; fi
 grep -q 'EVT267-LATE' "$C/stderr" && info 2a "-p 也收到訂閱後 2 秒的延遲事件" || info 2a "-p 未見 EVT267-LATE（-p 回覆後即結束，延遲事件可能在結束後才送，不計）"
 
-START='{"wait":"> ","t":20},{"sleep":1.5}'
+START='{"wait":"[>❯] ","t":20},{"sleep":1.5}'
 MSG='{"send":"read the ev267 resource"},{"sleep":0.4},{"send":"\r"}'
 QUIT='{"sleep":0.5},{"mark":"END"},{"send":"/exit"},{"sleep":0.4},{"send":"\r"},{"sleep":1.5}'
 STEPS="[$START,$MSG,{\"yn\":\"y\",\"until\":\"STUB-DONE\",\"t\":25},{\"mark\":\"IDLE\"},{\"wait\":\"EVT267-LATE\",\"t\":8},$QUIT]"

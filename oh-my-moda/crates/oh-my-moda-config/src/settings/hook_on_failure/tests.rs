@@ -121,7 +121,7 @@ fn managed_file_is_validated_too() {
     let path = dir.path().join("managed.json");
     let body = json!({"permissions": {"deny": ["Read"]}, "hooks": {"PreToolUse": [{"hooks": [hook(json!("fail"))]}]}});
     std::fs::write(&path, body.to_string()).unwrap();
-    let parsed = read_managed(&path).unwrap();
+    let parsed = read_managed(&path, false, &mut Vec::new()).unwrap();
     assert!(parsed.fail_closed);
     assert_eq!(parsed.failures.len(), 2, "{:?}", parsed.failures);
     assert!(parsed.settings.hooks.hooks["PreToolUse"][0].hooks.is_empty());

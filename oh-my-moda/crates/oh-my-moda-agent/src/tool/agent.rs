@@ -1,8 +1,8 @@
 use crate::agent::Agent;
+use crate::plugin::LoadedPluginSet;
 use crate::subagent::{ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
 use crate::tool::Tool;
 use async_trait::async_trait;
-use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::traits::Model;
 use oh_my_moda_config::settings::Settings;
 use serde_json::{json, Value};
@@ -30,17 +30,15 @@ pub struct AgentTool {
     event_forwarder: Option<Arc<dyn Fn(Value) + Send + Sync>>,
     /// REQ-071: id of the tool_use that triggered this subagent, set before invoke.
     parent_tool_use_id: Arc<Mutex<Option<String>>>,
+    /// 父 agent 的外掛（subagent 沿用其技能）；`None`＝父 agent 沒有 `Skill` 工具。
+    parent_plugins: Mutex<Option<Vec<LoadedPluginSet>>>,
 }
 
 /// D-037：subagent 預設 model——與 CLI `build_model` 相同的端點／憑證／模型名
 /// 來源，走 Anthropic Messages 協定（原 `ModaModel` 打 `/chat/completions`，
 /// 解析不到 Anthropic 回應，tool_use 被吞成空 output）。
-fn default_model(settings: &Settings) -> Arc<dyn Model> {
-    Arc::new(AnthropicModel::new(
-        settings.model_endpoint_or_default(),
-        settings.model_api_key(),
-        settings.model_name(),
-    ))
+pub(crate) fn default_model(settings: &Settings) -> Arc<dyn Model> {
+    Arc::new(crate::model_access::anthropic(settings, settings.model_name()))
 }
 
 impl AgentTool {
@@ -53,6 +51,7 @@ impl AgentTool {
             forward_subagent_text: false,
             event_forwarder: None,
             parent_tool_use_id: Arc::new(Mutex::new(None)),
+            parent_plugins: Mutex::new(Some(Vec::new())),
         }
     }
 
@@ -69,6 +68,7 @@ impl AgentTool {
             forward_subagent_text: false,
             event_forwarder: None,
             parent_tool_use_id: Arc::new(Mutex::new(None)),
+            parent_plugins: Mutex::new(Some(Vec::new())),
         }
     }
 
@@ -80,6 +80,11 @@ impl AgentTool {
     /// D-037：設定 subagent 使用的 model（父 agent `run()` 時同步）。
     pub fn set_model(&self, model: Arc<dyn Model>) {
         *self.model.lock().unwrap() = model;
+    }
+
+    /// REQ-291：父 agent 每次執行前同步，見 `Agent::tools_for_run`。
+    pub(crate) fn set_parent_plugins(&self, plugins: Option<Vec<LoadedPluginSet>>) {
+        *self.parent_plugins.lock().unwrap() = plugins;
     }
 
     /// REQ-071: set the parent_tool_use_id before invoke.
@@ -264,6 +269,8 @@ impl Tool for AgentTool {
             exec_agent.subagent_manager = self.subagent_manager.clone();
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
             exec_agent.is_subagent = true;
+            exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone());
+            crate::subagent::tool_filter::apply(&mut exec_agent);
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,

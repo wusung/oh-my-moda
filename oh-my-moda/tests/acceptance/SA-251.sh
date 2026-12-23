@@ -10,6 +10,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 ROOT="$SB/acc-sa251-$(date +%H%M%S)-$$"; mkdir -p "$ROOT/tools" "$ROOT/proj" "$ROOT/out" || exit 2
 export HOME="$SB/SA-251-home-$(date +%H%M%S)-$$"; mkdir -p "$HOME" || exit 2
@@ -144,7 +145,7 @@ cd "$ROOT/proj" || exit 2
 echo "  stub=$OMMD_BASE_URL；HOME=$HOME；$(timeout 30 "$BIN" --version </dev/null 2>&1 | head -200 | head -1)"
 
 # 互動會話：三輪提示（同一會話）
-STEPS='[{"wait":"> ","t":25},{"sleep":2},
+STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2},
  {"mark":"T1"},{"send":"SA251-K1 我需要先建立一個檔案，之後再寫入內容。"},{"sleep":0.5},{"send":"\r"},{"yn":"y","until":"SA251-T1-DONE","t":40},{"sleep":1.5},{"snap":"after1"},
  {"mark":"T2"},{"send":"SA251-K2 我已完成建立檔案。"},{"sleep":0.5},{"send":"\r"},{"yn":"y","until":"SA251-T2-DONE","t":40},{"sleep":1.5},{"snap":"after2"},
  {"mark":"T3"},{"send":"SA251-K3 我把 hello 寫入 notes.txt 了。"},{"sleep":0.5},{"send":"\r"},{"yn":"y","until":"SA251-T3-DONE","t":40},{"sleep":1.5},

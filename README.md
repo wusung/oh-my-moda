@@ -53,7 +53,7 @@ ommd --model <模型名稱> --print "你好"
 
 設定檔採單一檔案語意：依下列順序，第一個可讀的檔案生效；權限規則由 managed 層優先合併。
 
-1. **managed settings**：`$OMMD_MANAGED_SETTINGS_FILE`；未設則用 `/etc/oh-my-moda/managed-settings.json`（若存在）
+1. **managed settings**：`/etc/oh-my-moda/managed-settings.json`；不存在時才用 `$OMMD_MANAGED_SETTINGS_FILE`
 2. **`$OMMD_SETTINGS_FILE`**：明確指定路徑時最高優先
 3. `./ommd.json`／`./ommd.yaml`／`./ommd.yml`
 4. `./.claude/settings.json`（或 yaml／yml）

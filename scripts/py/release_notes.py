@@ -17,6 +17,8 @@ Redo 的任務不寫成本版功能（2026-12-09，handoff/PROMOTE-STALE-VERDICT
   正式版另把 backlog 狀態為 Redo、卻寫在功能清單裡的項目也移過去。rc 不依 backlog 移（rc 尚未驗收，backlog 的 Redo 是前一版的判定）；
   例外是 rc 出版報告「含前版任務」帶入、判定早於部署的 Redo：announce.py 以 rc_prior_redo.py 要求 PM 先移進小節。
   backlog 是「現在」的狀態：任務日後改為 Done 時，只有 PM 已寫進待重做小節的才會留在那裡，所以 announce.py 對正式版要求 PM 先移好（凍結在 changelog）。
+本版不交付（2026-12-23 PROMOTE-GATE-not-delivered）：段落內「### 本版不交付」標題下的任務項目（PM 寫理由）同樣不是本版功能，
+  集中到段落最後的同名小節（在待重做小節之後）；正式版的功能清單不得列出計畫標記本版不交付的任務（announce.py 檢查，plan_undeliver.py）。
 """
 import os
 import re
@@ -27,6 +29,8 @@ import backlog  # noqa: E402
 
 REDO_TITLE = "未通過驗收，待重做"
 REDO_HEAD_RE = re.compile(r"^#{2,6}\s*" + REDO_TITLE)
+UNDELIVERED_TITLE = "本版不交付"
+UNDELIVERED_HEAD_RE = re.compile(r"^#{2,6}\s*" + UNDELIVERED_TITLE)
 ITEM_RE = re.compile(r"^-\s+([A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)+)\s*[:：]")
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$")
 PRODUCT = "oh my jet"
@@ -98,14 +102,44 @@ def split_redo(body, status=None):
     return "\n".join(keep).strip(), "\n".join(redo), placed, moved
 
 
+def split_undelivered(body):
+    """→ (其餘部分, 「### 本版不交付」小節的項目文字, 小節內的 ID)。小節內的非項目行（說明）不保留，由 render 重寫。"""
+    keep, und, ids = [], [], []
+    inside, cur = False, None
+    for ln in body.split("\n"):
+        if ln.startswith("#"):
+            inside, cur = bool(UNDELIVERED_HEAD_RE.match(ln)), None
+            if not inside:
+                keep.append(ln)
+            continue
+        m = ITEM_RE.match(ln)
+        if inside and m:
+            cur = und
+            ids.append(m.group(1))
+            und.append(ln)
+            continue
+        if inside and cur is not None and ln[:1] in (" ", "\t") and ln.strip():
+            und.append(ln)
+            continue
+        cur = None
+        if not inside:
+            keep.append(ln)
+    return "\n".join(keep).strip(), "\n".join(und), ids
+
+
 def render(tag, body, status=None):
-    """Release／【版本更新】用的段落：待重做項目集中到最後的「### 未通過驗收，待重做」；rc 不依 backlog 狀態移動。"""
+    """Release／【版本更新】用的段落：待重做項目集中到最後的「### 未通過驗收，待重做」，其後是「### 本版不交付」；
+    rc 不依 backlog 狀態移動。"""
     if parse(tag) is None or parse(tag)[1] is not None:
         status = None
-    main, redo, _, _ = split_redo(body, status)
-    if not redo:
-        return main
-    return (f"{main}\n\n### {REDO_TITLE}\n以下任務本版驗收未通過（backlog：Redo），不是本版功能，下一版重做。\n{redo}").strip()
+    rest, und, _ = split_undelivered(body)
+    main, redo, _, _ = split_redo(rest, status)
+    out = main
+    if redo:
+        out = f"{out}\n\n### {REDO_TITLE}\n以下任務本版驗收未通過（backlog：Redo），不是本版功能，下一版重做。\n{redo}"
+    if und:
+        out = f"{out}\n\n### {UNDELIVERED_TITLE}\n以下任務經 PM 標記本版不交付（出版計畫），不是本版功能；理由見各項。\n{und}"
+    return out.strip()
 
 
 def is_latest(tag, tags):

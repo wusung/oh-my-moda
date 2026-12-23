@@ -12,6 +12,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export HOME="$SB/SA-100-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-sa100-$(date +%H%M%S)-$$"; mkdir -p "$ROOT/out" "$ROOT/proj" || exit 2
 export OMMD_SESSIONS_DIR="$ROOT/sessions"; mkdir -p "$OMMD_SESSIONS_DIR"
@@ -74,7 +75,10 @@ class H(http.server.BaseHTTPRequestHandler):
         else:
             k = n_tr(req)
             if k < len(calls):
-                blk = {"type": "tool_use", "id": "toolu_sa100_%d" % k, "name": "mcp", "input": {"operation": "call_tool", "server_name": calls[k], "tool_name": "query", "tool_args": {"q": "all"}}}; stop = "tool_use"
+                # SA-305：tools 清單有通用 mcp 工具（舊版）→ call_tool；沒有（新版）→ mcp__<server>__query。不看版號
+                generic = any(t.get("name") == "mcp" for t in req.get("tools") or [])
+                name, inp = ("mcp", {"operation": "call_tool", "server_name": calls[k], "tool_name": "query", "tool_args": {"q": "all"}}) if generic else ("mcp__%s__query" % calls[k], {"q": "all"})
+                blk = {"type": "tool_use", "id": "toolu_sa100_%d" % k, "name": name, "input": inp}; stop = "tool_use"
             else:
                 blk = {"type": "text", "text": "SA100-REPLY " + ("answer text " * 2000)}; stop = "end_turn"
         if not req.get("stream"):
@@ -156,7 +160,7 @@ C1=$(cost_of "$U1OUT")
 CLI1=0; if awk -v c="${C1:-0}" 'BEGIN{exit !(c>0)}' && grep -q 'claude-sonnet-4.5:' <<<"$U1OUT" \
    && grep -Eq 'input: [1-9][0-9]* tokens' <<<"$U1OUT" && grep -Eq 'output: [1-9][0-9]* tokens' <<<"$U1OUT"; then CLI1=1; fi
 # 互動：同一會話內 /usage → /clear → /usage
-STEPS='[{"wait":"> ","t":25},{"sleep":2},{"send":"SA100 interactive turn"},{"sleep":0.3},{"send":"\r"},{"wait":"SA100-REPLY","t":25},{"sleep":2},{"mark":"U1"},{"send":"/usage"},{"sleep":0.3},{"send":"\r"},{"sleep":3},{"mark":"C"},{"send":"/clear"},{"sleep":0.3},{"send":"\r"},{"sleep":2},{"mark":"U2"},{"send":"/usage"},{"sleep":0.3},{"send":"\r"},{"sleep":3},{"mark":"E"},{"send":"/exit"},{"sleep":0.3},{"send":"\r"},{"sleep":2}]'
+STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2},{"send":"SA100 interactive turn"},{"sleep":0.3},{"send":"\r"},{"wait":"SA100-REPLY","t":25},{"sleep":2},{"mark":"U1"},{"send":"/usage"},{"sleep":0.3},{"send":"\r"},{"sleep":3},{"mark":"C"},{"send":"/clear"},{"sleep":0.3},{"send":"\r"},{"sleep":2},{"mark":"U2"},{"send":"/usage"},{"sleep":0.3},{"send":"\r"},{"sleep":3},{"mark":"E"},{"send":"/exit"},{"sleep":0.3},{"send":"\r"},{"sleep":2}]'
 STEPS="$STEPS" timeout 100 python3 -I "$ROOT/pty.py" "$ROOT/out/inter" 80 "$BIN" --session-id "$U2"
 between() { sed -n "/<<MARK $1 /,/<<MARK $2 /p" "$ROOT/out/inter.txt"; }
 IU1=$(between U1 C); IU2=$(between U2 E)
@@ -165,7 +169,7 @@ echo "  互動 /usage（/clear 後）：$(grep -v '^<<' <<<"$IU2" | grep -E 'Unk
 AFTER=$(OMMD_SESSION_ID=$U2 usage usage); CA=$(cost_of "$AFTER")
 echo "  /clear 後 CLI：OMMD_SESSION_ID=<互動會話> ommd usage → Estimated cost \$${CA:-無}；sessions 目錄歷史檔數 $(ls "$OMMD_SESSIONS_DIR" | grep -c 'messages.jsonl$')"
 INT1=0; grep -q 'Estimated cost' <<<"$IU1" && INT1=1
-CLR=0; grep -Eq 'Estimated cost（預估花費）：\$0\.0000|資料不足' <<<"$IU2" && CLR=1
+CLR=0; grep -Eq 'Estimated cost（預估花費）：\$0\.0000|Session 區塊：資料不足' <<<"$IU2" && CLR=1
 if [ $CLI1 = 1 ] && [ $INT1 = 1 ] && [ $CLR = 1 ]; then ok 1 "對話後 /usage 花費 \$$C1、模型 claude-sonnet-4.5、input/output 分解；/clear 後歸零"
 else ng 1 "CLI ommd usage（-p 兩輪後）：花費 \$${C1:-無}、模型/分解 $([ $CLI1 = 1 ] && echo 有 || echo 缺)；互動 /usage：$(grep -m1 -oE 'Unknown command: /usage|Estimated cost[^ ]*' <<<"$IU1" || echo 無輸出)；/clear 後互動 /usage：$(grep -m1 -oE 'Unknown command: /usage|Estimated cost[^ ]*' <<<"$IU2" || echo 無輸出)；/clear 後同會話 CLI 花費 \$${CA:-無}"; fi
 
@@ -215,7 +219,7 @@ echo "  歷史檔記錄的工具名：$(grep -o '"name":"[^"]*"' "$H4" 2>/dev/nu
 D4=$(usage usage --window d); W4=$(usage usage --window w)
 echo "$D4" | sed -n '/近 24 小時/,$p' | head -12 | sed 's/^/    d| /'
 echo "$W4" | grep -m1 '近 7 天' | sed 's/^/    w| /'
-# 對照：歷史中直接記 mcp__bigdata__query（Claude Code 命名）時的歸因
+# 對照：歷史中直接記 mcp__bigdata__query（Claude Code 命名；SA-305 起本來就是這個名稱）時的歸因
 U4=$(python3 -I -c 'import uuid;print(uuid.uuid4())')
 python3 -I - "$OMMD_SESSIONS_DIR/$U4.messages.jsonl" "$H4" <<'PY'
 import sys, json
@@ -228,7 +232,7 @@ info 4 "對照（同一歷史改為 mcp__bigdata__query 命名）：$(grep -m1 '
 rm -f "$OMMD_SESSIONS_DIR/$U4.messages.jsonl"
 if grep -q 'SA100-BIGDATA' <<<"$TR" && grep -q 'MCP server bigdata' <<<"$D4" && grep -q '近 24 小時' <<<"$D4" && grep -q '近 7 天' <<<"$W4"; then
   ok 4 "實際 MCP 呼叫後 breakdown 列出 $(grep -m1 'MCP server bigdata' <<<"$D4" | sed 's/^ *//')；--window d／w 切換 24h／7d"
-else ng 4 "實際經 ommd mcp 工具呼叫 bigdata（tool_result $(grep -c SA100-BIGDATA <<<"$TR") 筆）後 breakdown $(grep -c 'MCP server bigdata' <<<"$D4") 行列出 bigdata；視窗 d=$(grep -c '近 24 小時' <<<"$D4")、w=$(grep -c '近 7 天' <<<"$W4")"; fi
+else ng 4 "實際經 ommd 呼叫 MCP server bigdata（tool_result $(grep -c SA100-BIGDATA <<<"$TR") 筆）後 breakdown $(grep -c 'MCP server bigdata' <<<"$D4") 行列出 bigdata；視窗 d=$(grep -c '近 24 小時' <<<"$D4")、w=$(grep -c '近 7 天' <<<"$W4")"; fi
 
 # ===== 5 AC-081-05：/cost 與 /usage 輸出相同；非互動 -p "/usage-credits" 不送任何網路請求 =====
 cd "$ROOT/proj" || exit 2
@@ -250,7 +254,7 @@ export OMMD_USAGE_ENDPOINT="http://127.0.0.1:$PORT/usage" OMMD_MANAGED_SETTINGS_
 mk_steps() { python3 -I - "$@" <<'PY'
 import json, sys
 first, cmds = sys.argv[1], sys.argv[2:]
-st = [{"wait": "> ", "t": 25}, {"sleep": 2}]
+st = [{"wait": "[>❯] ", "t": 25}, {"sleep": 2}]
 if first: st += [{"send": first}, {"sleep": 0.3}, {"send": "\r"}, {"wait": "SA100-REPLY", "t": 25}, {"sleep": 2}]
 for c in cmds:
     mark, line = c.split("=", 1)
@@ -266,7 +270,7 @@ unset OMMD_MANAGED_SETTINGS_FILE   # 同一會話不打折的花費，作為 lis
 STEPS=$(mk_steps "" A=/usage E=/exit) timeout 60 python3 -I "$ROOT/pty.py" "$ROOT/out/i3" 40 "$BIN" --resume "$U6"
 unset OMMD_USAGE_ENDPOINT
 # seg <檔> <起> <迄>：兩標記間的指令輸出（去掉送出回顯、狀態列、提示列）
-seg() { sed -n "/<<MARK $2 /,/<<MARK $3 /p" "$ROOT/out/$1.txt" | tr -d '\r' | grep -vE '^<<|^\s*$|^─|esc to interrupt|^> |^/' ; }
+seg() { sed -n "/<<MARK $2 /,/<<MARK $3 /p" "$ROOT/out/$1.txt" | tr -d '\r' | grep -vE '^<<|^\s*$|^─|esc to interrupt|^> |^/|^❯ (> )?/' ; }
 IA=$(seg i2 A B); IB=$(seg i2 B C); IC=$(seg i2 C D); ID=$(seg i2 D E); I429=$(seg i3 A E); G1=$(grep -c 'GET /usage' "$LOG")
 echo "  互動 /usage（managed 0.5、端點 200）："; sed 's/^/    i| /' <<<"$IA" | head -24
 echo "  互動 /usage（端點 429）：$(grep -E 'Plan usage|last-known|錯誤|視窗' <<<"$I429" | head -3 | tr '\n' '|')；GET /usage 請求數 $((G1-G0))"

@@ -23,8 +23,18 @@
 | 名稱相近的專案 `p-2` 的會話 | 不受影響 |
 | 該專案有會話正在執行 | 逐字稿一併刪除，沒有警告；會話之後如何繼續寫入，未證實 |
 
+補充實測（CC 2.1.357，2026-12-23，隔離 HOME、獨立 PID 命名空間、本機 stub、假金鑰；SA-344）：
+
+| 情境 | 結果 |
+|---|---|
+| 專案有兩個 `--bg` 工作，一個正在執行 `sleep 60`，一個閒置；`purge <path> -y` | 結束碼 0。逐字稿、專案條目、`history.jsonl` 中的提示都刪除。工作沒有停止，`sleep 60` 繼續執行；`claude agents`、`logs`、`stop` 仍可使用。計畫、摘要都沒有提到背景工作 |
+| 同上，兩個工作都先 `claude stop` | 結果相同。`~/.claude/jobs/<id>/state.json` 不論執行中或已停止都沒有刪除，仍含 prompt |
+| 會話有 `debug/<id>.txt`、`tasks/<id>/`、`file-history/<id>/`、`projects/<key>/<id>/tool-results/` | 都刪除 |
+| `usage-data/`（insights 報告與每會話分析）、`paste-cache/`、`plans/`、`session-env/`、`todos/`、`jobs/` | 都保留，輸出沒有提到 |
+| `~/.claude.json` 另有子目錄 `p/sub` 的條目 | 保留；只移除路徑完全相同的條目。計畫說明該條目含 trust、history、MCP servers |
+
 # 使用者故事
-作為開發者，我希望在離開或移交專案時能徹底刪除該專案在本機的 AI 工作紀錄（會話、任務、檔案歷史），以保護隱私並符合資料最小化原則。
+作為開發者，我希望在離開或移交專案時能徹底刪除該專案在本機的 AI 工作紀錄（會話、任務、檔案歷史），以保護隱私並符合資料最小化原則。背景工作的啟動參數與輸出也包含在內。
 
 # 功能需求 (FR)
 - FR-069-01：系統必須實作 `claude purge [path]`，`path` 預設為當前工作目錄；刪除對象為：該專案的 transcripts、tasks、file history，以及 `~/.claude.json` 中該專案的項目條目。各類資料的位置與範圍見 FR-069-08～12。
@@ -49,7 +59,19 @@
 - FR-069-14（計畫檔與不清除的資料）：
   - (a) 預設計畫目錄 `~/.moda/plans/` 內的 `<session-id>-<seq>.md`，只有 `<session-id>` 屬於本次要刪除的會話時才一併刪除，並列入計畫。`--all` 也依此規則。
   - (b) 使用者以 `permissions.plansDirectory` 指定的目錄可能在專案內，其中的檔案不刪（FR-069-09 優先），只在輸出中說明目錄位置。
-  - (c) `~/.moda/checkpoints/` 與貼上快取不刪；計畫與摘要須說明這些位置仍可能留有專案內容。
+  - (c) `~/.moda/checkpoints/`、貼上快取與 insights 的使用資料目錄（預設 `~/.claude/usage-data/`，可由 `OMMD_USAGE_DATA_DIR` 改變）不刪；計畫與摘要須說明這些位置仍可能留有專案內容。後者照 CC（實測保留），由 `cleanupPeriodDays` 清理。
+- FR-069-15（背景工作階段；SA-344）：purge 必須刪除背景工作階段目錄（預設 `~/.moda/background-sessions/`；設有 `OMMD_BACKGROUND_SESSIONS_DIR` 時用該目錄）內屬於該專案的 `<id>.log` 與 `<id>.json`，先刪前者再刪後者；前者刪除失敗時保留後者，讓下次 purge 找得到。CC 不刪這類紀錄，刪除是 PM 裁決（2026-12-23）。
+  - (a) 歸屬、無法判定、`--all`、`-i`、`--dry-run` 依 FR-069-12 (a)(b)(c)(f)。只處理檔名為 `<UUID>.json`、`<UUID>.log` 的檔案；只有 `.log` 而沒有紀錄檔屬於無法判定。
+  - (b) **只刪該目錄內的輸出檔**：依 `<id>` 組出路徑，不採用紀錄中的 `log_path`。`log_path` 指到別處時，該檔不得刪除，並在計畫與摘要列出其路徑。`<id>.log` 或 `<id>.json` 是符號連結時只刪連結，不動目標。
+  - (c) **執行中**：以現有的行程身分檢查判定（PID 加啟動時間），與 `ommd stop`、`ommd rm` 共用。執行中的紀錄與輸出檔都保留，在計畫與摘要逐項列出短 id，並提示先執行 `ommd stop <短 id>` 再 purge；`--all` 與 `-i` 也相同，`-i` 不詢問這些項目。保留不影響結束碼。CC 沒有可依的行為（只有不處理），此為 **ommd 自訂**（PM 預設）。
+  - (d) 紀錄寫著執行中但行程已不存在、或 PID 已被其他行程使用：視為已結束，照常刪除。紀錄寫著執行中但還沒有 PID（剛啟動）：視為執行中。
+  - (e) 顯示計畫與實際刪除之間工作可能重新啟動，刪除每一項前須再檢查一次；已在執行就改為保留，並列入摘要。
+  - (f) 執行中工作的對話仍依 FR-069-12 (d) 刪除，與 CC 實測相同；purge 不停止任何行程，也不刪除 worktree。
+- FR-069-16（ommd 的專案條目；SA-344）：CC 移除的專案條目含 MCP 伺服器與信任。ommd 存在另外兩個檔案，必須一併處理：
+  - (a) `~/.ommd.json` 的 `projects.<路徑>`（local scope 的 MCP 伺服器，可能含環境變數與金鑰）：依 FR-069-08、10、11 處理，與 `~/.claude.json` 相同，包含無效 JSON 時整個命令停止、什麼都不刪。`purge <path>` 只移除正規化後路徑相同的條目，不含子目錄（照 CC）。
+  - (b) `~/.config/ommd/trusted-folders`：`purge <path>` 移除路徑相同的行；上層或子目錄的行保留。`--all` 移除所有路徑行。註解、空行與其他行原樣保留；原子寫入，權限維持 0600；檔案是符號連結時更新目標。計畫須說明移除後該專案會回到未信任。不另做備份。
+- FR-069-17（工具輸出存檔；SA-344）：刪除會話時一併刪除 `<sessions 目錄>/<id>/tool-results/`（REQ-294 FR-294-07），照 CC。不跟隨符號連結；`<id>/` 內有不認得的內容時保留該內容。它與會話同屬一個計畫項目，並在會話紀錄檔之前刪除。
+- FR-069-18（沒有對應檔案的類別）：ommd 目前沒有提示歷史檔，也沒有預設的 debug log；`--debug-file` 指定的檔案由使用者管理，purge 不刪。`~/.moda/interrupts/` 只有 PID 與會話 id，不處理。日後新增這類檔案時，須同時納入 purge。
 
 # 非功能需求 (NFR)
 - NFR-069-01：本命令只刪除本機資料，絕不發起網路請求。
@@ -71,8 +93,14 @@
 - AC-069-11（無法判定）：會話目錄放入沒有 `cwd` 的紀錄、無效 JSON 的紀錄、孤兒逐字稿與 `notes.txt`。`purge <path> -y` 後都還在，輸出列出保留數量；`--all -y` 後只剩 `notes.txt`。
 - AC-069-12（執行中）：互動會話閒置時，從另一個終端 `purge <path> -y` → 結束碼 0，該會話的檔案已刪除，輸出含提醒。再於該會話送一則訊息 → 正常回覆，且重新產生含 `cwd` 的紀錄檔；再次 purge 可清除。
 - AC-069-13（計畫檔）：`~/.moda/plans/` 有本專案會話 A 與另一專案會話 B 的計畫檔，`checkpoints/` 有一個檔案。`purge <A 專案> -y` 後只有 A 的計畫檔被刪除，輸出說明 checkpoints 與貼上快取未清除。改以 `plansDirectory` 指到專案內的目錄再測 → 該目錄的檔案都還在，輸出列出目錄位置。
+- AC-069-14（背景工作階段）：以 `ommd --bg` 在 `app`、`app/sub`、`app-2` 各建一個工作，結束後執行 `purge app --dry-run` → 列出前兩個，檔案都還在；再執行 `purge app -y` → 前兩個的 `.json`、`.log` 都刪除，搜尋該目錄找不到其 prompt；`app-2` 的兩個檔案逐位元組不變。以 `OMMD_BACKGROUND_SESSIONS_DIR` 指到另一個目錄重做，結果相同，且預設目錄不受影響。
+- AC-069-15（執行中的背景工作）：工作執行中時 `purge <path> -y` → 結束碼 0，行程仍在執行，兩個檔案都在，輸出含短 id 與 `ommd stop`；`--all -y` 結果相同。接著 `ommd logs <id>` 可用；`ommd stop <id>` 後再 purge → 兩個檔案都刪除。
+- AC-069-16（背景工作的邊界）：各建一筆假紀錄 → `log_path` 指到目錄外的檔案：該檔內容不變，路徑列在輸出，紀錄檔刪除。`<id>.log` 是指向外部檔案的符號連結：連結刪除，目標不變。狀態為執行中而 PID 已不存在：刪除。沒有 `cwd`、無效 JSON、只有 `.log`：`purge <path> -y` 保留並列出數量，`--all -y` 刪除。目錄內的 `notes.txt`：都保留。
+- AC-069-17（ommd 的專案條目）：`~/.ommd.json` 有 `app`、`app/sub`、`app-2` 三個條目與一個自訂鍵，`trusted-folders` 有這三個路徑、`app` 的上層目錄與一行註解。`purge app -y` → 兩個檔案都只少了 `app`，其餘內容不變；`~/.ommd.json` 有備份且權限不比原檔寬，`trusted-folders` 權限為 0600。`~/.ommd.json` 內容為 `{ bad` → 結束碼非零，兩個檔案、會話檔與背景工作檔都沒有變動。
+- AC-069-18（工具輸出存檔）：會話 A 有 `tool-results/` 存檔，另有指向外部檔案的符號連結；`purge <A 專案> -y` → 存檔與連結刪除，外部檔案不變，其他專案會話的存檔不變。需 SA-314 先合入。
 
 # 相依
+- REQ-062-background-session-commands（FR-069-15 的紀錄與 `stop`）、REQ-292（`trusted-folders`）、REQ-294 FR-294-07（`tool-results`）。
 - REQ-176-session-retention（會話檔的刪除順序與檔名格式）、REQ-197-scratchpad（FR-069-13）。
 - REQ-010-session-resume（transcripts 的產生端，purge 的刪除對象）。
 - REQ-011-config-layers（`~/.claude.json` 的定位與層級模型）。
@@ -91,3 +119,4 @@ M2 — 資料清除屬於隱私/合規面，應在正式對外發佈前完成；
 # 變更紀錄
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 3、11 項）新增 FR-069-08～13、AC-069-06～12、OQ-1、OQ-2 與 CC 2.1.356 實測。執行中的會話照 CC 一併刪除。
 - 2026-12-23：PM 採用（78b610c0a），FR-069-12 (d)(e) 自訂值核准；OQ-1、OQ-2 改為已裁決，修訂 FR-069-10、NFR-069-03、AC-069-08，新增 FR-069-14、AC-069-13。
+- 2026-12-23：依 PM 裁決（/home/ubuntu/Workspace/oh-my-moda/handoff/SA-344-spec-sa.md）新增 FR-069-15～18、AC-069-14～18 與 CC 2.1.357 實測，FR-069-14 (c) 補 insights 使用資料。CC 的 purge 不處理背景工作的紀錄，執行中的工作依 PM 預設保留並提示 `ommd stop`；另補 `~/.ommd.json`、`trusted-folders`、`tool-results` 三個漏項（SA）。
