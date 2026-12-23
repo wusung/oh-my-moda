@@ -18,7 +18,8 @@ oh-my-moda (ommd) is a terminal coding-agent CLI. Its goal is to **match Claude 
 | moda AI compute platform | ✅ Available | Default source; `ommd --list-models` lists the models |
 | OpenAI (Codex) | ⏳ Planned | Cannot log in or call it yet |
 | GitHub Copilot | ⏳ Planned | Cannot log in or call it yet |
-| Others (GitLab, xAI, ...) | ⏳ Planned | Cannot log in or call them yet |
+| Custom OpenAI-compatible endpoints | ⏳ Planned | Gateways (OpenRouter, LiteLLM, ...) and local models (Ollama, LM Studio, vLLM, ...); coming first |
+| Others (Google, GitLab, xAI, cloud platforms, ...) | ⏳ Planned | Cannot log in or call them yet |
 
 `ommd auth login` currently offers `moda` only. `OMMD_BASE_URL` can point to another Anthropic-compatible endpoint, but this project has not verified them one by one. Each provider is integrated only through authentication its terms allow; for example, Claude models require an Anthropic API key, and using Claude subscription OAuth credentials with ommd is not supported.
 

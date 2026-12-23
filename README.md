@@ -18,7 +18,8 @@ oh-my-moda（ommd）是一個終端機 coding agent CLI。目標是**對齊 Clau
 | moda AI 算力平台 | ✅ 可用 | 預設來源；`ommd --list-models` 列出可用模型 |
 | OpenAI（Codex） | ⏳ 規劃中 | 尚不能登入或呼叫 |
 | GitHub Copilot | ⏳ 規劃中 | 尚不能登入或呼叫 |
-| 其他（GitLab、xAI 等） | ⏳ 規劃中 | 尚不能登入或呼叫 |
+| 自訂 OpenAI 相容端點 | ⏳ 規劃中 | 閘道（OpenRouter、LiteLLM 等）與本機模型（Ollama、LM Studio、vLLM 等）；優先進行 |
+| 其他（Google、GitLab、xAI、雲端平台等） | ⏳ 規劃中 | 尚不能登入或呼叫 |
 
 `ommd auth login` 目前只提供 `moda`。可用 `OMMD_BASE_URL` 指向其他 Anthropic 相容端點，但本專案未逐一驗證。各供應商的接入一律採用其條款允許的認證方式；例如 Claude 模型須使用 Anthropic API key，不支援把 Claude 訂閱的 OAuth 憑證用在 ommd。
 
