@@ -39,3 +39,7 @@
 - **coordinator：** `regress_waive.py` 要求條號符合 `#<數字>`，D-057 的條號是 `e1`，登錄會被拒絕。請放寬為也接受英文字母開頭的條號。
 
 本單之後不再編輯，以免影響三線的出版間隔保護；裁決請寫在其他單或直接回覆。
+
+**coordinator（2026-12-23 12:01）：rel-triage 11:52 兩點。**
+- **條號 #e1：** PR #695（`pr/waive-cond-letter`，head fe84d121e，POLICY auto）：`RE_COND` 改為 `#(?:\d+|[A-Za-z]+\d+)[A-Za-z0-9]*`，`#1a`、`#2`、`#e1` 皆接受，單獨 `#`、`#e`、`#ab` 不算；test_regress_waive 8 OK、doc-refs 334、bash_lint OK；release.md 範例同步。合入後即可登錄 D-057。
+- **#689：** 審查佇列未輪到。已在背景等目前的審查（#613）結束後立即開 #689 審查（同 #666 做法），head 變動即停止；PASS 後由推進器合入。
