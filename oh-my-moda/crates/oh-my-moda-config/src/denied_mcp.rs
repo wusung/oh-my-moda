@@ -29,7 +29,8 @@ use std::path::PathBuf;
 mod policy_env;
 mod url_match;
 
-use policy_env::{expand_server, PolicyEnv};
+use crate::mcp_expand::ExpandedServer;
+use policy_env::PolicyEnv;
 use url_match::url_matches;
 
 const KEY: &str = "deniedMcpServers";
@@ -171,60 +172,32 @@ impl DeniedMcpServers {
     }
 
     /// server 被隱藏時回傳第一條命中的規則；未命中回 None。
-    /// `command` 為 stdio server 的完整命令陣列（command + args），無 url 時為 None。
-    /// 政策項目與 server 設定值兩邊都先展開 `${VAR}` 再比對（FR-115-12）。
-    pub fn hidden_reason(
-        &self,
-        name: &str,
-        url: Option<&str>,
-        command: Option<&[&str]>,
-    ) -> Option<&DenyReason> {
+    /// server 端直接用實際連線的展開結果（REQ-299 FR-299-06），政策項目在此展開（FR-115-12）。
+    pub fn hidden_reason(&self, name: &str, server: &ExpandedServer) -> Option<&DenyReason> {
+        let command = server.command_line();
         self.rules.iter().find(|r| match &r.rule {
             DeniedMcpRule::Name(n) => n == name,
             DeniedMcpRule::Url(pat) => {
-                url.is_some_and(|u| url_matches(&self.env.expand_rule(pat), &expand_server(u)))
+                server.url().is_some_and(|u| self.env.expand_url_rule(pat).iter().any(|rule| url_matches(rule, u)))
             }
             // 命令型僅對 stdio server（無 url）生效，完整陣列逐一相同才命中
             DeniedMcpRule::Command(pat) => {
-                url.is_none()
-                    && command.is_some_and(|cmd| {
-                        pat.len() == cmd.len()
-                            && pat.iter().zip(cmd).all(|(p, c)| self.env.expand_rule(p) == expand_server(c))
-                    })
+                server.url().is_none()
+                    && pat.len() == command.len()
+                    && pat.iter().zip(&command).all(|(p, c)| self.env.expand_rule(p) == *c)
             }
         })
     }
 
-    pub fn is_hidden(&self, name: &str, url: Option<&str>, command: Option<&[&str]>) -> bool {
-        self.hidden_reason(name, url, command).is_some()
-    }
-
     /// 從 `--mcp-config` 允許清單移除被隱藏的 server，並對每個被隱藏者寫 debug log。
-    pub fn filter_mcp_config(&self, cfg: crate::mcp::McpConfig) -> crate::mcp::McpConfig {
-        let servers = cfg
-            .servers
-            .into_iter()
-            .filter(|(name, entry)| {
-                let command: Vec<&str> = entry
-                    .command
-                    .as_deref()
-                    .into_iter()
-                    .chain(entry.args.iter().map(String::as_str))
-                    .collect();
-                !self.hide_and_log(name, entry.url.as_deref(), Some(command.as_slice()))
-            })
-            .collect();
-        crate::mcp::McpConfig { servers }
+    pub fn filter_mcp_config(&self, mut cfg: crate::mcp::McpConfig) -> crate::mcp::McpConfig {
+        cfg.servers.retain(|name, server| !self.hide_and_log(name, server.expanded()));
+        cfg
     }
 
     /// 判定是否隱藏；隱藏時在 `OMMD_DEBUG` 開啟下於 stderr 記錄原因（FR-115-07）。
-    pub fn hide_and_log(
-        &self,
-        name: &str,
-        url: Option<&str>,
-        command: Option<&[&str]>,
-    ) -> bool {
-        match self.hidden_reason(name, url, command) {
+    pub fn hide_and_log(&self, name: &str, server: &ExpandedServer) -> bool {
+        match self.hidden_reason(name, server) {
             Some(reason) => {
                 if debug_enabled() {
                     eprintln!("[mcp] server '{}' hidden by policy: {}", name, reason);

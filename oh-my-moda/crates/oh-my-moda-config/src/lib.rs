@@ -15,6 +15,7 @@ pub mod idp;
 pub mod managed_path;
 pub mod mcp;
 pub mod mcp_events;
+pub mod mcp_expand;
 pub mod mcp_names;
 pub mod mcpjson_choices;
 pub mod model_policy;
