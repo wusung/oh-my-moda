@@ -15,6 +15,7 @@ pub mod edit;
 mod layout;
 mod legacy;
 mod live;
+pub mod mode_line;
 mod queue;
 mod term;
 
@@ -76,6 +77,14 @@ impl Bar {
         (self.content.queue, self.content.queue_full) = input_queue::display();
     }
 
+    /// 更新模式列（REQ-315 FR-315-10），回傳是否有變。詢問核准時按 Esc 不會中斷，不顯示提示。
+    fn refresh_mode(&mut self) -> bool {
+        let working = BUSY.load(Ordering::SeqCst) && !self.content.asking;
+        let Some(mode) = mode_line::current(working).filter(|mode| *mode != self.content.mode) else { return false };
+        self.content.mode = mode;
+        true
+    }
+
     /// 依目前內容更新畫面：必要時（首次、縮放、Ctrl+Z 後）重設捲動區域，否則只重畫有變的列。
     fn paint(&mut self) {
         let Some(size) = term::size().filter(|s| layout::fits(*s)) else {
@@ -89,6 +98,7 @@ impl Bar {
             return;
         };
         self.content.depth = dialogue::depth();
+        self.refresh_mode();
         let new = layout::compose(&self.content, size);
         let at_input = AT_INPUT.load(Ordering::SeqCst);
         let mut out = String::new();
@@ -293,7 +303,7 @@ pub fn update_input(text: &str, keys: &KeyMode) -> bool {
         b.paint();
         b.enter_input();
     }
-    if resumed || b.content.input != text || term::size() != Some(b.size) {
+    if b.refresh_mode() || resumed || b.content.input != text || term::size() != Some(b.size) {
         b.content.input = text.to_string();
         b.paint();
     }
@@ -491,9 +501,9 @@ fn on_prompt(waiting: bool) {
         let stdin = io::stdin().lock();
         let mut b = bar();
         b.content.asking = true;
-        let preview = !std::mem::take(&mut b.content.preview).is_empty(); // 暫時區不與詢問同時顯示
-        if active() && (preview || !b.content.queue.is_empty()) {
-            b.paint();
+        b.content.preview.clear(); // 暫時區不與詢問同時顯示
+        if active() {
+            b.paint(); // 模式列也要拿掉 `esc to interrupt`
         }
         b.paused = true;
         term::set_echo(true);

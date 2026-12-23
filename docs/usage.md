@@ -107,7 +107,7 @@ ommd 的互動模式現在提供了更友好的版面配置，以提升使用體
 
 - **啟動歡迎畫面**：啟動 ommd 互動模式時，會顯示歡迎訊息框架，包含當前工作目錄和模型資訊。
 - **對話區佈局**：使用固定底部區時，助手的文字以 `● ` 開頭；其他情況使用「assistant」標記，前後各有一個空行。
-- **底部列佈局**：互動畫面底部會顯示狀態列，包含權限模式指示器（⏵⏵）、操作說明（shift+tab to cycle、esc to interrupt）以及當前 agent 數量。固定底部區的用法見「固定底部輸入區（SA-210）」。
+- **底部列佈局**：互動畫面底部會顯示狀態列，包含權限模式、操作說明以及當前 agent 數量。固定底部區的用法見「固定底部輸入區（SA-210）」。
 
 這些改進使得 ommd 的互動介面更符合現代終端應用的預期，提升了可讀性和使用便利性。
 
@@ -313,7 +313,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 - 設定檔可用 `permissions.mode`（或 `permissions.defaultMode`，見 D-058）設為 `plan`。
 - 不支援 Shift+Tab 循環切換模式，請改用 `/plan` 或 `--permission-mode`。
 - `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
-- 互動模式中 `/plan` 會切換整個 session 的模式，寫入類工具立即依新模式判定；`/permission-mode` 查詢顯示目前模式。計畫模式開啟時底部狀態行顯示 `⏸ plan mode on · esc to interrupt …`。
+- 互動模式中 `/plan` 會切換整個 session 的模式，寫入類工具立即依新模式判定；`/permission-mode` 查詢顯示目前模式。計畫模式開啟時，底部的模式列以 `⏸ plan mode on` 開頭。
 - 模型呼叫 ExitPlanMode 時不再先跳 y/n 權限詢問，直接顯示計畫內容與核准選單，用 ↑/↓（或數字鍵）移動、Enter 選擇：
   * `accept-auto`：核准並切到 AcceptEdits 模式。不建議選用，請改選 `accept-manual`；原因見「acceptEdits 只自動放行工作目錄內的編輯（D-066）」一節。
   * `accept-manual`：核准並切到 Manual 模式，之後每次編輯逐次審批。
@@ -530,9 +530,22 @@ v0.11.0 起（尚未出版），畫面樣式另有下列改變（D-200）；v0.1
 - 模式列的模式名稱依權限模式上色：bypass permissions 與 don't ask 為紅色，accept edits 為紫色，plan 為青綠色，auto 為黃色。
 - 以畫面文字判斷狀態的腳本，請同時接受 `> ` 與 `❯ ` 兩種前綴。
 
+v0.11.0 起（尚未出版），模式列與 API 錯誤的文字也有改變（D-216）：
+
+| 情況 | v0.10.0 以前（含） | v0.11.0 起 |
+|---|---|---|
+| 閒置 | `⏵⏵ accept edits on · (shift+tab to cycle) esc to interrupt 0 agents` | `  ⏵⏵ accept edits on (shift+tab to cycle)` |
+| 工作中 | 同上 | `  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt` |
+| 有執行中的 agent | `… 2 agents` | 最後加上 ` · 1 agent` 或 ` · 2 agents` |
+| 模型 API 回錯誤 | `ommd: model endpoint … returned HTTP 400: {整段 JSON}` | `API Error: 400 <訊息>` |
+
+- 只有工作中才顯示 `esc to interrupt`。以這段文字判斷「閒置」的腳本必須修改。
+- `-p`、`--output-format` 的輸出與結束碼不變。
+- ommd 仍不支援用 Shift+Tab 切換模式，請用 `/plan` 或 `--permission-mode`。
+
 完整說明見 [oh-my-moda/docs/usage.md 的「互動模式的訊息與底部區」](../oh-my-moda/docs/usage.md#互動模式的訊息與底部區)。
 
-（對應 SA-210、D-200）
+（對應 SA-210、D-200、D-216）
 
 ### 即時顯示回覆（D-214 / REQ-315）
 
@@ -2933,7 +2946,7 @@ v0.11.0 起（尚未出版），互動模式會把助手回覆的 markdown 轉�
 
 修正前，模型回應中途出錯或被截斷時，ommd 可能直接結束、不顯示任何訊息。修正後一律回報錯誤（`-p` 以非 0 結束）：
 
-- 串流中收到 API `error` 事件 → `API error (<type>): <message>`。非串流請求收到 HTTP 200 但本體為 error，也一樣回報。
+- 串流中收到 API `error` 事件 → `API error (<type>): <message>`。非串流請求收到 HTTP 200 但本體為 error，也一樣回報。v0.11.0 起（尚未出版），互動模式改為顯示 `API Error: <message>`（D-216），`-p` 不變。
 - 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。
 - `stop_reason` 為 `max_tokens`（輸出達上限被截斷）→ 回報錯誤。需要較長的輸出時，以 `--max-tokens` 或 `OMMD_MAX_TOKENS` 調高上限。
 - 模型回傳空回應（沒有文字、也沒有工具呼叫）→ `model returned an empty response (...)`，括號內附 stop_reason 與 usage。
