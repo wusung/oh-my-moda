@@ -128,6 +128,30 @@ class CwdFallback(unittest.TestCase):
         self.assertIn("出版準備分支 prep/D-165-v0.8.0", msg)
         self.assertNotIn("task_pr.py open", msg)
 
+    def test_prep_branch_done_exit(self):
+        """PR-664 review：prep/* 無未提交改動且派工單 ## Reply 在最後一個 commit 之後寫過 → wait（hook／規則 2 可關 tab 釋放名額）；
+        Reply 早於 commit 或有未提交改動 → 仍 prep。"""
+        wt = pathlib.Path(f"{self.root}-wt") / "D-166-v0.8.0-prep"
+        self.git("worktree", "add", "-q", "-b", "prep/D-166-v0.8.0", str(wt), "main")
+        (wt / "p").write_text("p\n")
+        self.git("add", "p", cwd=wt)
+        self.git("commit", "-qm", "D-166: p", cwd=wt)
+        h = self.ctx.handoff / "D-166-swe-9.md"
+        h.write_text("**Task ID:** D-166\n**分支：** prep/D-166-v0.8.0\n\n## Reply\n")
+        st, _, msg = swe_facts.facts(self.ctx, "swe-9")
+        self.assertEqual(st, "prep", "Reply 空白 → prep")
+        self.assertIn("## Reply", msg)
+        h.write_text(h.read_text() + "完成：commit abc，驗收輸出 ok\n")
+        old = time.time() - 7200
+        os.utime(h, (old, old))
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "prep", "Reply 早於最後 commit → prep")
+        os.utime(h, None)
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-9")
+        self.assertEqual((st, tid), ("wait", "D-166"))
+        self.assertNotIn("task_pr.py open", msg)
+        (wt / "p").write_text("dirty\n")
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "prep", "有未提交改動 → prep")
+
     def test_no_cwd_still_unknown(self):
         st, tid, msg = swe_facts.facts(self.ctx, "swe-1352")
         self.assertEqual((st, tid), ("unknown", "?"))

@@ -4,7 +4,7 @@
 #       每輪從 git／檔案／交棒紀錄算出「下一步卡在誰」，只推那個角色，並附具體動作。
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
 #   0 main   ：本機 main 同步 origin/main（main_sync.py：落後 ff、分岔建同步 commit；衝突寫 MAIN-SYNC-FAIL-coordinator.md；不推送）
-#   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix；backport 分支 seal：寫 Reply、通知派工者 --seal，不推 task_pr.py）；wait（已開 task PR）／done → 關 tab；label 推不出任務 → 以 pane cwd／foreground_cwd 所在 worktree 判定；仍 unknown → 【上報使用者】coordinator（資源問題）
+#   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix；backport 分支 seal：寫 Reply、通知派工者 --seal，不推 task_pr.py；出版準備分支 prep 同理）；wait（已開 task PR）／done → 關 tab；label 推不出任務 → 以 pane cwd／foreground_cwd 所在 worktree 判定；仍 unknown → 【上報使用者】coordinator（資源問題）
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
 #            coordinator 的 pr/* PR 同樣開 review tab（單一實例、批次優先）→ PASS（PR APPROVED）推 platform 執行 pr-merge.sh 合併（使用者 2026-12-12）；碰資源類／策略面（pr_policy.py）只審不合、等使用者按 Merge；FAIL → 推 coordinator
@@ -83,7 +83,7 @@ while IFS=$'\t' read -r tab label; do
   case "$stage" in
     # 使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」
     #   wait（已開 task PR，PR 紀錄沿用合併單檔名）／done → 立即關 tab（worktree／分支保留）；PR 檢查沒過由規則 10 以 swe-fix-start.sh 開新 dev-N
-    prep) ;;   # 出版準備分支 prep/*：不催開 task PR、不關 tab（task_pr.py 拒絕；2026-12-23 REGRESS-verdict-gate 第 9 點）
+    prep)    push "swe-$label-prep" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 在出版準備分支，目前在「prep」。$fact 只做這一步，做完貼真實輸出（不開 task PR、不 push、不合併）。$NS" ;;   # 2026-12-23 REGRESS-verdict-gate 第 9 點；完工（Reply 已寫）→ swe_facts wait → 關 tab（PR-664 review）
     wait|done)
       herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$CD/done-$label"; TABS_CHANGED=1; log pump "$label $id 已開 task PR（wait）或 PR 已合入（done）：$stage → tab close（不等 review／合併結果）"; } ;;
     # unknown 先觀察 SWE_UNKNOWN_GRACE 秒（預設 15 分）：lead 先建 tab 再寫派工單，swe-20261285／20261289 建 tab 後 1～2 分鐘即被上報（2026-12-13）

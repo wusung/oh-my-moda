@@ -668,6 +668,21 @@ esac''')
         self.git("merge", "-q", "--no-edit", "v0.2.0-rc.1", cwd=w)
         self.assertTrue(self.open_("RELEASE-v0.2.0-y", None, "修 rc", "b", cwd=w).startswith("TASKPR OPEN #41 "), "fix 分支 forward-merge 出版線照常")
 
+    def test_release_line_git_failure_fails_closed(self):
+        """PR-664 review 觀察：release_line_commits 的 for-each-ref／rev-list／rev-list --stdin 失敗或逾時 → Fail，不當成空集合放行。"""
+        self.git("branch", "release/v0.2.0", "main")
+        head = self.git("rev-parse", "SA-30-swe-5")
+        real = self.ctx.git
+        for bad in ("for-each-ref", "rev-list", "--stdin"):
+            def fake(*a, bad=bad, **kw):
+                hit = ("--stdin" in a) if bad == "--stdin" else (a[0] == bad and "--stdin" not in a)
+                return (124, "", "逾時 120s") if hit else real(*a, **kw)
+            with mock.patch.object(self.ctx, "git", side_effect=fake):
+                with self.assertRaises(task_pr.Fail, msg=bad) as cm:
+                    task_pr.release_line_commits(self.ctx, head)
+            self.assertIn("無法核對出版線 commit", str(cm.exception))
+        self.assertEqual(task_pr.release_line_commits(self.ctx, head), [], "git 正常、無出版線 commit → []")
+
     def test_repush_keeps_hold_line(self):
         """2026-12-23 PR-HOLD：PM／lead 在紀錄寫的「**暫緩合併：**」行，swe 重推（換新說明）時保留，只有寫入者能解除。"""
         self.open_("SA-30", None, "加 t", "b1\n", cwd=self.wt)

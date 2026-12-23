@@ -62,15 +62,20 @@ class Fail(Exception):
 
 def release_line_commits(ctx, head):
     """head 上不在 main、但出版線（release/* 分支、v*-rc* tag）可達的 commit → list（新到舊）；沒有出版線 ref → []。
-    task 分支從 main 開，main..HEAD 只該有本任務的 commit；含出版線 commit＝基底是出版線或併過出版線（REGRESS-verdict-gate 第 9 點）。"""
-    refs = ctx.git("for-each-ref", "--format=%(refname)", *RELEASE_REFS)[1].split()
+    task 分支從 main 開，main..HEAD 只該有本任務的 commit；含出版線 commit＝基底是出版線或併過出版線（REGRESS-verdict-gate 第 9 點）。
+    git 失敗或逾時 → Fail（不當成空集合放行；PR-664 review 觀察）。"""
+    def out(*args, **kw):
+        rc, o, e = ctx.git(*args, **kw)
+        if rc != 0:
+            raise Fail(f"git {args[0]} 失敗（rc={rc}：{L.safe_text((e or '').strip(), 200) or '無訊息'}），無法核對出版線 commit；為安全起見不開 task PR，稍後重跑")
+        return o.split()
+    refs = out("for-each-ref", "--format=%(refname)", *RELEASE_REFS)
     if not refs:
         return []
-    mine = ctx.git("rev-list", head, "^main")[1].split()
+    mine = out("rev-list", head, "^main")
     if not mine:
         return []
-    rc, o, _ = ctx.git("rev-list", "--stdin", input="\n".join([*refs, "^main"]) + "\n")
-    line = set(o.split()) if rc == 0 else set()
+    line = set(out("rev-list", "--stdin", input="\n".join([*refs, "^main"]) + "\n"))
     return [c for c in mine if c in line]
 
 
