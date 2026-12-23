@@ -83,6 +83,9 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **寫檔失敗：** 顯示 `Sandbox settings not changed` 與原因，現有狀態不變，不得顯示已切換。
   - **`/sandbox exclude "<pattern>"`：** 把 pattern 加入同一個檔案的 `excludedCommands`，顯示 `Added "<pattern>" to excluded commands in .claude/settings.local.json`，立即生效。沒給 pattern 時顯示 `Nothing excluded.` 與用法。FR-073-09 鎖定時不寫檔，說明是哪一層的設定使專案的排除項目無效。
 - FR-073-13（`sandbox.autoAllowBashIfSandboxed`，2026-12-23 新增，任務 SA-337）：布林，預設 `false`，任何層都能設。`true` 時，實際在沙箱內執行的 Bash 命令不詢問；`false` 時照一般權限流程。下列情況即使為 `true` 仍照一般流程：在沙箱外執行的命令、符合 deny 規則或 `Bash(git push *)` 這類有內容的 ask 規則、plan 與 auto 模式、對重要路徑的 `rm`／`rmdir`。沙箱不可用而降級時不得自動允許。
+  - **未信任的資料夾（PM 2026-12-23 要求，比 CC 嚴，待 PM 依下方實測確認）：** 資料夾未受信任時（REQ-293，D-114），專案層的 `autoAllowBashIfSandboxed: true` 不生效，命令照一般流程詢問；`-p` 無法詢問，所以拒絕。stderr 印一行警告，指出檔案與鍵名。`.claude/settings.local.json` 也算專案層（同 FR-293-12）。
+  - 只看是否受信任，不要求「確切受信任」：已信任上層資料夾時照常生效，否則在該處用 `/sandbox` 選 auto-allow 會沒有作用。互動模式必須先信任才能啟動，所以這條實際上只影響 `-p`。
+  - 專案層的 `false`，以及使用者層、managed、`--settings` 的 `true`，不受信任狀態影響。
 
 - FR-073-14（憑證設定，2026-12-23 新增，任務 SA-338）：設定鍵照 CC，為 `sandbox.credentials`。
   - `files[]`（`path`、`mode`）與 `envVars[]`（`name`、`mode`），`mode` 為 `deny` 或 `mask`；各層陣列合併。
@@ -180,6 +183,10 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - PATH 中沒有 `bwrap` → 只有 Dependencies 分頁。
   - `.claude` 目錄唯讀 → 顯示 `Sandbox settings not changed`，沙箱狀態不變。
 - AC-073-18（FR-073-13）：default 模式，沙箱啟用。`true` → 工作目錄內的 `touch a` 不詢問就執行；`false` 或未設 → 詢問。`true` 時，符合 `Bash(touch *)` ask 規則的命令仍詢問，符合 deny 規則的命令被拒絕，`excludedCommands` 的命令仍詢問；沒有 `bwrap` 的環境中 `touch a` 仍詢問。
+- AC-073-26（FR-073-13 未信任）：使用者層 `enabled: true`，default 模式，`-p`，模型 stub 要求執行 `touch a`：
+  - 資料夾未受信任，`autoAllowBashIfSandboxed: true` 只在 `.claude/settings.json` 或只在 `.claude/settings.local.json`，各測一次 → `a` 不存在，stderr 有一行警告。
+  - 同樣設定，資料夾已受信任，或只信任其上層 → `a` 存在，沒有警告。
+  - 資料夾未受信任，`true` 在使用者層 → `a` 存在；專案層另設 `false` → `a` 不存在。
 
 - AC-073-19（FR-073-14 設定）：環境同 AC-073-03，憑證檔內容為 `user: bob` 與 `tok: <假值>` 兩行：
   - `extract: "tok: (\\S+)"` → 沙箱內第一行不變，第二行為佔位符；用該佔位符當標頭送到 `localhost`，stub 收到真值。
@@ -234,6 +241,9 @@ CC 2.1.356，互動模式。
 - **實測：** 三個 Mode 選項與 Strict sandbox mode 的顯示文字和寫入內容；切換後下一個命令立即生效；使用者檔不變；三鍵各自單獨出現在 `--settings` 都會鎖住（包括值為 `false` 或與現況相同），只設 `failIfUnavailable` 不會；使用者檔的 `allowUnsandboxedCommands: false` 不會鎖住；`/sandbox exclude` 的加入、缺少 pattern 與鎖定三種結果。
 - **依官方文件，未實測：** managed 鎖定、Dependencies 分頁、寫檔失敗、auto-allow 的例外（sandbox-setup、sandbox-troubleshooting、sandbox-reference）。
 - 官方另提到：managed 設 `allowManagedDomainsOnly` 且使用者層已啟用時，No sandbox 選項可能不出現。ommd 照做，歸 SA-337。
+- **未信任的資料夾，CC 的行為不同（實測）：** 使用者層啟用沙箱，default 模式，`true` 只放在專案層。`-p` 在未信任的資料夾，`settings.json` 與 `settings.local.json` 都有效，命令不詢問就執行，也沒有警告；互動模式只信任上層資料夾時同樣有效；完全未信任時，互動模式先顯示信任詢問。沒有這個鍵的對照組則被擋下。
+  - 官方的信任段落（permissions 「What runs before you trust a folder」）列出 `permissions.allow` 等須先信任的項目，沒有列入這個鍵。
+  - 同一個設定檔的 hooks 在 `-p` 未信任時照常執行，而且在沙箱外（CC 與 ommd 皆同，見 REQ-293）。所以只收緊這個鍵，擋不住惡意的 repo，只能減少誤用。
 - CC 在 2.1.324 以前 `autoAllowBashIfSandboxed` 預設為 `true`，現為 `false`；ommd 用現行值。
 
 # Unix socket：來源與實測（2026-12-23）
@@ -318,6 +328,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
 # 變更紀錄
+- 2026-12-23：FR-073-13 補未信任的資料夾，新增 AC-073-26 與 CC 實測（SA-337，依 PM e97c33966）。
 - 2026-12-23：新增 FR-073-17、AC-073-23～25 與 macOS 來源（SA-339，未實測）。
 - 2026-12-23：FR-073-06 改寫，新增 FR-073-14～16、AC-073-19～22 與憑證遮罩實測，AC-073-03 改用本機 stub（SA-338）；開放問題補預設隱藏的憑證位置。
 - 2026-12-23：新增 FR-073-12、FR-073-13、AC-073-15～18 與 `/sandbox` 實測（SA-337）；FR-073-09 鎖定清單補網域 allow 規則。
