@@ -132,7 +132,7 @@ fn visible(c: char) -> String {
 
 /// 在第 `col` 欄印出 `c` 之後的欄位。非 ASCII 至少算兩格：emoji 變體與 ambiguous 字元的寬度
 /// 因終端而異，低估會讓終端自動換行，高估只是提早折行。
-fn advance(col: usize, c: char) -> usize {
+pub(crate) fn advance(col: usize, c: char) -> usize {
     match c {
         '\t' => (col / 8 + 1) * 8,
         c if c.is_ascii() => col + 1,

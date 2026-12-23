@@ -452,8 +452,8 @@ impl AgenticLoop {
     /// 拒絕一次呼叫：記入進度摘要、顯示、回傳 (tool_result, is_error)。
     fn refuse(&self, call: &ToolCall, outcome: &str, msg: String, guard: &mut LoopGuard, tool_results: &mut Vec<String>, show: bool) -> (String, bool) {
         guard.record(&call.name, &call.args, outcome);
-        if show {
-            crate::tool_render::render_tool_result(&msg, true);
+        if self.render_tool_events {
+            crate::tool_render::render_refusal(&msg, show);
         }
         tool_results.push(msg.clone());
         (msg, true)
@@ -528,24 +528,23 @@ impl AgenticLoop {
         };
         if let Some(tool) = self.tools.get(&tool_call.name) {
             self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
-            // Execute the tool
+            // 執行前讀取原內容，供成功後顯示差異（REQ-315 FR-315-09）
+            let file = crate::tool_render::FilePreview::read(render_tool_events, &tool_call.name, &merged_args, target.as_ref());
             let tool_spinner = crate::tool_render::Spinner::start(
                 render_tool_events,
                 &crate::tool_render::display_name(&tool_call.name),
             );
-            let invoke_result = match self.run_tool(tool, &tool_call.name, merged_args, target.as_ref()).await {
+            let (result, is_error) = match self.run_tool(tool, &tool_call.name, merged_args, target.as_ref()).await {
                 Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
                 Err(e) => (json!({"error": format!("{:#}", e)}), true),
             };
             if let Some(spinner) = tool_spinner {
                 spinner.stop().await;
             }
-            let (result, is_error) = invoke_result;
-
             // Add tool result as a tool message
             let result_string = self.tool_result_text(&tool_call.name, result);
             if render_tool_events {
-                crate::tool_render::render_tool_result(&result_string, is_error);
+                crate::tool_render::render_tool_result(&result_string, is_error, file);
             }
             guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
             tool_results.push(format!("Tool {} executed", tool_call.name));
@@ -555,7 +554,7 @@ impl AgenticLoop {
             let error_msg = tool_error::missing_tool_message(&tool_call.name);
             guard.record(&tool_call.name, &tool_call.args, "tool not found");
             if render_tool_events {
-                crate::tool_render::render_tool_result(&error_msg, true);
+                crate::tool_render::render_refusal(&error_msg, true);
             }
             tool_results.push(error_msg.clone());
             Ok((error_msg, true))
@@ -582,7 +581,7 @@ impl AgenticLoop {
         let denied_msg = format!("Permission denied (deny) for tool {tool_name}: {}", auto_gate::classifier_unavailable_msg(&description));
         guard.record(tool_name, tool_args, &denied_msg);
         if render_tool_events {
-            crate::tool_render::render_tool_result(&denied_msg, true);
+            crate::tool_render::render_refusal(&denied_msg, true);
         }
         tool_results.push(denied_msg.clone());
         Ok(Some(denied_msg))

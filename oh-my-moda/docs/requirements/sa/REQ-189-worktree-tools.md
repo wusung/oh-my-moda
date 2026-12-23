@@ -63,6 +63,9 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - FR-189-14（subagent）：subagent 內觸發 EnterWorktree／ExitWorktree 工具時，結果冒泡至主 session TUI 上呈現（與 permission prompt 同通道）。
 - FR-189-15（hooks）：`PreToolUse` matcher 可匹配 `EnterWorktreeTool`、`ExitWorktreeTool`（沿用現有 hook 機制）。
 - FR-189-16（worktree 路徑的符號連結，2026-12-23 新增，任務 D-228）：`is_inside_worktrees_dir` 判定 `path` 是否位於 `.claude/worktrees/` 內時，必須以解析符號連結後的實際路徑比對（`path` 與 `.claude/worktrees/` 都 canonicalize 後再判斷前綴），不得只做文字正規化。`.claude/worktrees/` 內指向該目錄外部的符號連結，視為位於外部，須依 FR-189-04 取得顯式允許（非互動 `-p` 一律拒絕）。與沙箱是否啟用無關。
+  - **`.claude` 或 `.claude/worktrees` 本身是符號連結（lead 追加，PM 2026-12-23 採用，從嚴）：** 只比對 `path` 與 `.claude/worktrees` 兩邊解析後的前綴不夠——repo 可提交一條把 `.claude` 或 `.claude/worktrees` 指到專案外的符號連結，兩邊解析後仍落在同一個專案外位置、前綴相符，於是繞過本條、`-p` 直接進入專案外。因此**解析後的 `.claude/worktrees` 必須仍在解析後的 git 庫根目錄（`git rev-parse --show-toplevel`）之內**；不在其內時，其下的所有 worktree 一律視為外部，依 FR-189-04 取得顯式允許、`-p` 拒絕。
+  - **建立新 worktree（FR-189-02）套用同一判斷：** 以 `name` 建立時，解析後的 `.claude/worktrees/worktree-<name>` 的父鏈若已不在 toplevel 內，拒絕建立（避免經連結寫到專案外），不建立目錄。
+  - **理由：** `.claude`／`.claude/worktrees` 連結由 repo 內容控制，屬不可信輸入（比照 `.worktreeinclude` FR-189-08 (e) 與資料夾信任）。CC 若較寬鬆（見驗收對照），ommd 仍採較嚴。
 
 # 非功能需求
 
@@ -93,6 +96,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - AC-189-10：`Permission.deny` 加入 EnterWorktreeTool／ExitWorktreeTool → 呼叫被拒（沿用 deny 路徑）；未 deny → 無 permission prompt（依據具體權限需求而定）。
 - AC-189-11：subagent 內觸發 EnterWorktreeTool → 結果出現在主 session TUI；主 session 完成後 subagent 收到結果並繼續。
 - AC-189-13（FR-189-16，D-228；重現 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-226/t3.py`）：專案 repo 內 `.claude/worktrees/evil` 為符號連結，指向專案外的有效 git worktree。`-p`：`EnterWorktreeTool` `path=.claude/worktrees/evil` → **拒絕**（等同外部 worktree），工作目錄不變（修正前切換到專案外，`pwd` 落在該外部 worktree）。對照：同一外部目標以絕對路徑傳入 → 一樣拒絕；`.claude/worktrees/` 內的真實 worktree → 照常進入。
+- AC-189-14（FR-189-16 父層連結，D-228 lead 追加；重現 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-228/t228.py`）：repo 內 (a) `.claude` 整個是指向專案外的符號連結、(b) `.claude/worktrees` 是指向專案外的符號連結，各含一個有效 worktree。`-p`：`EnterWorktreeTool path=.claude/worktrees/evil` → 兩種都**拒絕**（解析後的 `.claude/worktrees` 不在 git toplevel 內，視為外部），工作目錄不變（修正前兩種都進入專案外，`pwd` 落在 `outside/...`）。建立新 worktree：`.claude`／`.claude/worktrees` 解析後在專案外時 → 拒絕建立、不在專案外產生目錄。對照：`.claude`、`.claude/worktrees` 都在 toplevel 內的真實目錄 → 照常進入與建立。
 
 # 開放問題
 
@@ -117,4 +121,5 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 
 - 2026-12-07：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（EnterWorktree／ExitWorktree 工具節）與 worktrees 頁面（2026-12-05 讀取）。ommd 現況：無 EnterWorktree／ExitWorktree 工具實作、無相關 token、無 worktree 建立或清理功能、無 `.claude/worktrees/` 慣例、無 worktree.baseRef、.worktreeinclude、blockWritesOutsideWorkingDirectories 設定。
 - 2026-12-23：新增 FR-189-16、AC-189-13（D-228；`.claude/worktrees/` 內符號連結可把工作目錄切到專案外，#716 建置實測重現）。
+- 2026-12-23：FR-189-16 補父層連結（lead 追加，PM 採用，從嚴）：`.claude`／`.claude/worktrees` 本身為連結時，解析後的 `.claude/worktrees` 須在 git toplevel 內，否則視為外部、`-p` 拒絕；建立新 worktree 同判。新增 AC-189-14。#716 建置實測兩種父層連結都繞過現行判定。
 - 2026-12-23：依 PM 審查更正 `.worktreeinclude`（D-171）。初版誤寫為「允許存取的額外路徑清單」，CC 的用途是把被忽略的檔案複製到新 worktree。修訂 CC 行為要點、FR-189-08、AC-189-07、OQ-4，新增 AC-189-12；FR-189-08 (a)、AC-189-07 涵蓋 `--worktree` 與子代理的 worktree。PM 實測三版：內容為 `/` 或絕對路徑時，現行程式會關閉 worktree 寫入隔離。

@@ -65,6 +65,7 @@ impl DebugSink {
         match self {
             DebugSink::Stderr => {
                 let _ = eprint!("{line}");
+                oh_my_moda_config::terminal_output::note();
             }
             DebugSink::File(f) => {
                 let mut g = f.lock().expect("debug file lock poisoned");
@@ -124,7 +125,10 @@ pub fn resolve_model(settings: &Settings, main_model: &str) -> String {
     if let Some(reason) = ignored {
         match global_debug_sink() {
             Some(sink) => sink.log(&reason),
-            None => eprintln!("{reason}"),
+            None => {
+                eprintln!("{reason}");
+                oh_my_moda_config::terminal_output::note();
+            }
         }
     }
     model
@@ -197,6 +201,7 @@ impl Classifier {
             sink.log(&line);
         } else {
             let _ = eprint!("{line}");
+            oh_my_moda_config::terminal_output::note();
         }
     }
 }

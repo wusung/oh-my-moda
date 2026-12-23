@@ -649,7 +649,7 @@ impl Agent {
         let mut prompts = prompts;
         let last = prompts.pop().unwrap_or_default();
         loop_.earlier_prompts = prompts;
-        let result = self.with_output_context(loop_.run(last, arguments)).await;
+        let result = self.with_output_context(crate::tool_render::turn(self.render_tool_events, loop_.run(last, arguments))).await;
         // SA-046: auto-capture key decisions from this run into the project memory.
         // Failures here must never fail the run itself.
         {
