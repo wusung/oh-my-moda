@@ -5,6 +5,7 @@
 #       預設模式需核准）；有 tool_result → 記錄該 tool_result（content／is_error）並回最終文字 SA043-FINAL。JSON 與 SSE 皆支援。
 #       自寫 stdio MCP server `perm`（工具 approve），依 PERM_BEHAVIOR 回 allow（updatedInput＝原 input）或 deny（message＝PERM_MESSAGE），每次 tools/call 記一行。
 #       每個情境用獨立 cwd；HOME＝沙盒假 HOME。約 30～60 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

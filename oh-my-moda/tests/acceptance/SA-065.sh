@@ -5,6 +5,7 @@
 # API 連線改指向 127.0.0.1 stub（OMMD_BASE_URL＋隨機 OMMD_API_KEY=K），stub 記錄 TCP 連線次數（doctor 只做 TCP 探測），
 # 用來證明「有測／沒測」API 連線。不讀、不印任何真實金鑰；真實 ~/.ommd/settings.json、~/.moda/auth.json 只比 sha256。
 # 每個 ommd 呼叫：timeout 60 <bin> … </dev/null 2>&1 | head -200。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; SB=$(pwd -P); fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

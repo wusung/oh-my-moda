@@ -5,6 +5,7 @@
 #   GET /usage 依 mode 檔回 200（five_hour/seven_day）或 429；fake stdio MCP server bigdata（工具回大段文字）。
 # v0.8.0-rc.16 重驗：編號 Ni＝互動斜線指令 /usage，N＝CLI 子命令 `ommd usage`（#1 兩者都看），分開判定。
 #   互動部分以 python PTY（160x40、回 CPR）驅動。HOME＝$SB/SA-100-home；sessions 目錄、managed settings 皆在沙盒內。約 90 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

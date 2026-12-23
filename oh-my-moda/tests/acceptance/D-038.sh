@@ -3,6 +3,7 @@
 # 依據：docs/requirements/backlog.md D-038 列；handoff/D-038-swe-20261905.md lead 指引 (a)～(d)；handoff/RC8-accept-qa.md 第 2 項。
 # 127.0.0.1 stub（Anthropic Messages API，JSON／SSE 皆支援）：最後一則 user 訊息無 tool_result → 回情境指定的 tool_use；有 → 回純文字 end_turn。
 # stub 存每個請求 body，用來核對送回模型的 tool_result is_error。金鑰隨機；HOME＝沙盒假 HOME。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id

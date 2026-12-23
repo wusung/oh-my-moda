@@ -7,6 +7,7 @@
 # 目前版本不是受測版的情境：把沙盒副本內嵌的版號字串改成等長的另一個版號，其餘位元組不動；另以未修改的副本測同一規則。
 #   正式版 X.Y.Z 沒有等長寫法，用 X.Y.Z+rc.N（build metadata 不影響比較）；rc 序號位數較少時主版號前補 1，例如 0.8.0-rc.17 用 10.8.0-rc.9 對 10.8.0-rc.10。
 # 各情境有自己的副本，同時跑；最慢的是「停止送資料 30 秒」，全程約 40 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; SRC=$(command -v "$BIN") || exit 2; SRC=$(readlink -f "$SRC"); cd "$SB" || exit 2
 for c in python3 strace; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\|XDG\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
@@ -73,7 +74,7 @@ class Copy:
         with open(s.exe, "wb") as f: f.write(data)
         os.chmod(s.exe, mode); s.h0 = sha(s.exe); s.st0 = os.stat(s.exe); s.cur = cur or CUR; PLAN[tag] = plan; HITS[tag] = []
         s.env = {"HOME": s.d + "/home", "XDG_CONFIG_HOME": s.d + "/home/.config", "XDG_DATA_HOME": s.d + "/home/.local/share", "XDG_CACHE_HOME": s.d + "/home/.cache",
-                 "PATH": ROOT + "/tools", "LANG": "C.UTF-8", "OMMD_MODEL": "stub-model", "PMLOG": s.d + "/pm.log", "BREWROOT": s.d + "/brewroot", "OMMD_UPDATE_ENDPOINT": "%s/%s/latest" % (BASE, tag)}
+                 "PATH": ROOT + "/tools", "LANG": "C.UTF-8", "OMMD_MODEL": "stub-model", "OMMD_TMPDIR": os.environ["OMMD_TMPDIR"], "PMLOG": s.d + "/pm.log", "BREWROOT": s.d + "/brewroot", "OMMD_UPDATE_ENDPOINT": "%s/%s/latest" % (BASE, tag)}
     def run(s, sub="update", trace=None, t=60):
         a = ["/usr/bin/timeout", str(t), s.exe, sub]
         if trace: a = ["/usr/bin/strace", "-f", "-qq", "-s", "300", "-e", "trace=" + trace, "-o", s.d + "/strace"] + a

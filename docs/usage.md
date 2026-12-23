@@ -1875,7 +1875,7 @@ ommd autocompact auto
 
 > 已知限制：`PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續（D-202）。
 
-> 已知限制：hook 設定的 `args` 會被忽略，只執行 `command`，參數全部遺失，v0.10.0 以前（含）也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`，不要用 `args`。v0.8.0～v0.10.0 都有這個問題，預計 v0.11.0 修正（D-209）。
+> 已知限制：v0.10.0 與更早的版本會忽略 hook 設定的 `args`，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。使用這些版本時，請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`。v0.11.0 起修正，尚未出版，見「Hook 參數」（D-209）。
 
 > 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
 
@@ -1922,6 +1922,34 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 （對應 SA-118 / REQ-109）
 
+### Hook 參數（`args` 欄位，對應 D-209 / REQ-311 FR-311-08）
+
+適用於 v0.11.0 起（尚未出版）。**v0.10.0 與更早的版本會忽略 `args`**，參數請直接寫在 `command`。
+
+command hook 有兩種寫法，差別在是否經過 shell：
+
+```json
+{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+  {"type": "command", "command": "./guard.sh --deny \"$HOME/a b\""},
+  {"type": "command", "command": "${CLAUDE_PROJECT_DIR}/guard.sh", "args": ["--deny", "a b"]}
+]}]}}
+```
+
+| | 只有 `command` | 有 `args`（包括 `[]`） |
+|---|---|---|
+| 執行方式 | `sh -c` 執行整個字串 | 直接執行 `command`，不經 shell |
+| 參數 | 由 shell 拆分，含空白時要加引號 | 每個元素是一個參數，空白、`;`、`$HOME`、空字串都原樣傳入 |
+| 管線、重新導向、環境變數 | 可用 | 不可用 |
+| `${CLAUDE_PROJECT_DIR}` | ommd 不提供這個變數 | 在 `command` 與每個元素中換成會話的起始目錄；沒有大括號的 `$CLAUDE_PROJECT_DIR` 不會代換 |
+
+- 有 `args` 時，`command` 只能是執行檔的名稱（從 `PATH` 尋找）或路徑。`"command": "./guard.sh --deny", "args": []` 會因找不到檔案而失敗。
+- `args` 必須是字串陣列。字串、物件、`null` 或含數字的陣列都不合法：該 hook 不執行，啟動時印一行 `warning`（不含填寫的內容），依 hook 失敗處理。同檔的其他 hook 與 `permissions` 照常生效。
+- 執行檔不存在或沒有執行權限也是 hook 失敗。**PreToolUse hook 失敗時預設放行**，用來把關的 hook 請設 `"onFailure": "block"`（見「Hook 失敗時阻擋」）。
+- stdin、`timeout` 與移除金鑰變數的行為，兩種寫法相同。
+- 訊息與除錯紀錄只顯示 `command`，不顯示 `args` 的內容。
+
+（對應 D-209）
+
 ### 支援的 hook 事件（對應 D-201）
 
 ommd 只執行下列事件的 hook，名稱區分大小寫：
@@ -1945,8 +1973,6 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 - `-p` 印在 stderr，不影響 stdout 與結束碼；互動模式顯示在啟動畫面。
 - 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
-
-**command hook 的 `args` 尚未支援：** ommd 只執行 `command`，`args` 的參數不會傳入，用來把關的 hook 可能因此放行。請把參數寫進 `command`（以 `sh -c` 執行，含空白或特殊字元時要加引號）。v0.11.0 起（尚未出版），啟動時每個設定檔的每個事件會警告一次，不顯示 `args` 內容；v0.10.0 以前（含）沒有警告。
 
 **外掛附的 hook 一律不執行**，包含 `PreToolUse`。載入這類外掛時會警告一次，外掛的技能仍可使用：
 
@@ -3424,21 +3450,36 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
   | 變數由同一個命令以列印目錄的命令替換設定；加上 `:?` 也算 | `D=$(pwd); rm -rf "$D"` |
   | 遞迴刪除，而且目標只有命令替換 | `rm -rf "$(pwd)"` |
   | 關鍵路徑後面接命令替換 | `rm -rf ~/$(cmd)` |
+  | 變數後接萬用字元開頭的樣式或大括號而結束（D-193） | `rm -rf "$DIR"/*.log`、`rm -rf "$DIR"/*/`、`rm -rf "$DIR"/{a,b}` |
+  | 只有變數，中間以 `/` 分隔（D-193） | `rm -rf "$A/$B"` |
+  | 變數由同一個命令設為 `$PWD`；加上 `:?` 也算（D-193） | `D=$PWD; rm -rf "$D"` |
 
-  前兩列在每個展開都有 `:?` 保護時不算，例如 `rm -rf "${DIR:?}"/*`：變數是空的時，shell 會停止執行。
+  第一、二、六、七列在每個展開都有 `:?` 保護時不算，例如 `rm -rf "${DIR:?}"/*`：變數是空的時，shell 會停止執行。`"${DIR:?}"/*/` 例外，仍依下面的萬用字元規則視為關鍵路徑。
+
+  變數在同一個命令內先設為固定文字時，以該文字判定，例如 `D=sub; rm -rf "$D"/*` 不算，`D=/; rm -rf "$D"/*` 算（D-193）。設定不一定執行，或在子 shell 中執行時，不採用該文字，例如 `a && { b; D=sub; }; rm -rf "$D"/*`、`D=sub && a & rm -rf "$D"/*`、`coproc D=sub; rm -rf "$D"/*` 都算；大括號群組 `{ …; }` 內的設定一律視為不一定執行。
+- 執行前無法得知會到達哪些目錄的萬用字元（D-193）。只看寫法，不論目前有哪些檔案，也不論是否有 `-r`。加上引號或反斜線也算，例如 `rm -rf "logs/*/*"`、`rm -rf 'app/[id]'/*`；名稱本身就含這些字元時，請改寫成不以 `/*` 結尾的明確路徑，或逐次核准。
+
+  | 寫法 | 算 | 不算 |
+  |---|---|---|
+  | 以 `/*` 結尾，而且前面另有一層含 `*`、`?` 或 `[…]`；或以 `*/` 結尾 | `rm -rf logs/*/*`、`rm -rf logs/a*/*`、`rm -rf logs/*/` | `rm -rf logs/*`、`rm -rf logs/*/x`、`rm -rf logs/*/*.log`、`rm -rf logs/{a,b}/*` |
+  | 同一個命令先執行 `cd` 或 `pushd`，之後的相對目標是 `*` 或以 `/*` 結尾 | `cd logs && rm -rf *`、`cd logs && rm -rf a/*` | `cd logs && rm -rf a`、`cd logs && rm -rf a/*.log` |
+
+- 只有反斜線的目標，例如 `rm -rf "\\"`（D-193）。
+
+同一個命令連續多次 `cd` 到可能不存在的目錄時，可能的目前目錄超過 32 個就視為無法得知，之後的相對目標一律視為關鍵路徑或受保護路徑（D-193）。
 
 其他含變數或命令替換的刪除目標無法事先判斷，依一般規則處理：沒有 `allow` 規則時照樣詢問或拒絕，有 `allow` 規則就執行。**設定 `Bash(rm *)` 這類很寬的 `allow` 規則時，`rm -rf "$DIR"` 會直接執行，不論 `$DIR` 指向哪裡；建議不要這樣設定**，或讓模型改用明確的路徑。
 
 已知限制，下列寫法不會被認出來，仍可由 `allow` 規則或 `bypassPermissions` 放行：
 
-- `sh -c '…'`、`eval`、`xargs rm`、`find -delete`、`find -exec`，以及程式自行寫入或刪除的檔案（例如 `git commit`、`python3 x.py`、`tee`、`dd`）。
+- `sh -c '…'`、`bash -c '…'` 等內嵌腳本、`eval`、`xargs rm`、`find -delete`、`find -exec`，以及程式自行寫入或刪除的檔案（例如 `git commit`、`python3 x.py`、`tee`、`dd`）。
 - `mkdir`、`touch`、`cp` 等指令與重新導向的目標含變數時，只比對看得到的文字：`echo x > "$HOME/.bashrc"` 會詢問，`echo x > "$FILE"` 不會。
 - 同一個命令先用 `ln -s` 建立指向受保護路徑的連結，再經由該連結寫入。
 - `cp -r`、`mv` 搬移整個目錄時，不檢查目錄裡面的檔案。
 
 需要確實擋下時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
-（對應 D-135）
+（對應 D-135、D-193）
 
 ### system prompt 注入執行環境（SA-249）
 
