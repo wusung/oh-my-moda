@@ -1,0 +1,238 @@
+# REQ-309：hook 事件第一批（輸入、工具結果、會話、核准、子代理、壓縮）
+
+**狀態：** 待 PM 採用（SA，2026-12-23）。**任務：** SA-346。
+**相關：** REQ-004（決策輸出、`additionalContext`、逾時）、REQ-145（`onFailure`）、REQ-305（HTTP hook）、REQ-288（prompt hook）、REQ-167（managed 限制）、REQ-293（資料夾信任）、REQ-051（safe mode）、REQ-021（`--bare`）、REQ-308（排隊訊息）、REQ-300（並行工具）、REQ-129（心跳）。
+
+# 功能描述
+讓從 Claude Code 搬來的 hook 在 ommd 也會執行：檢查使用者輸入、檢查或改寫工具結果、代為核准、在會話開始時補充資訊、在會話結束時清理，以及控制子代理結束與對話壓縮。
+
+# 現況（ommd）
+- 只有 `PreToolUse`、`Stop`、`Interrupt` 有觸發點。本 REQ 的 8 個事件設定後不執行（實跑，D-196 盤點）。警告由 D-201 處理。
+- matcher 一律當成正規表示式，不限整個名稱（`hook.rs` 的 `matcher_matches`）。`Edit` 也會符合 `NotebookEdit`，`Edit, Write` 兩者都不符合。
+- 同一事件的 hook 依序執行。
+- 自動壓縮不呼叫模型：`autocompact.rs` 以一行說明取代較舊的訊息。畫面與說明多處提到 `/compact`，但讀碼找不到這個指令的處理程式。
+- hook 輸入只有 `session_id`、`cwd`、`scratchpad_dir`、`hook_event_name` 與工具欄位。
+
+# Claude Code 行為（2.1.357，2026-12-23）
+**文件：** https://code.claude.com/docs/en/hooks 。**實測：** 隔離 HOME、本機 stub、假金鑰、command hook；`-p` 約 200 例，互動 19 例。標「文件」者沒有實測。
+
+## 觸發時機與輸入
+共通欄位：`session_id`、`transcript_path`、`cwd`、`hook_event_name`，加上「其他共通欄位」欄所列。
+
+| 事件 | 觸發 | matcher 對象 | 其他共通欄位 | 事件欄位 |
+|---|---|---|---|---|
+| `SessionStart` | 啟動、恢復、`/clear`、壓縮後、分支 | `source`：`startup`、`resume`、`clear`、`compact`、`fork` | 無（壓縮後有 `prompt_id`） | `source`；`model`（`-p` 啟動時沒有，互動啟動與壓縮後有）；`session_title`（有命名時）；`resume`、`fork` 另有四個成本欄位 |
+| `UserPromptSubmit` | 使用者訊息送出後、模型請求前；背景子代理回報時也觸發 | 不支援，設了也忽略 | `prompt_id`、`permission_mode` | `prompt`（技能與自訂命令為輸入的原文 `/foo bar`）、`session_title`、`attachments`（文件） |
+| `PermissionRequest` | 即將詢問，或 `-p` 因無人回答而即將拒絕 | 工具名稱 | `prompt_id`、`permission_mode`、`effort`、`model`、`context_window` | `tool_name`、`tool_input`、`permission_suggestions`；沒有 `tool_use_id` |
+| `PostToolUse` | 工具成功後 | 工具名稱 | 同上 | `tool_name`、`tool_input`、`tool_response`、`tool_use_id`、`duration_ms` |
+| `PostToolUseFailure` | 工具開始執行後失敗 | 工具名稱 | 同上 | `tool_name`、`tool_input`、`tool_use_id`、`error`、`is_interrupt`、`duration_ms` |
+| `SubagentStop` | 子代理完成回答；壓縮等內部代理也觸發，`agent_type` 為空字串 | `agent_type` | 同上，加 `agent_id`、`agent_type` | `stop_hook_active`、`agent_transcript_path`、`last_assistant_message`、`background_tasks`、`session_crons` |
+| `PreCompact` | 壓縮前 | `trigger`：`manual`、`auto` | `prompt_id` | `trigger`、`custom_instructions`（沒有時為 `null`） |
+| `SessionEnd` | 會話結束 | `reason`：`clear`、`resume`、`logout`、`prompt_input_exit`、`other` | `prompt_id`（有送過訊息時） | `reason` |
+
+- `-p` 一輪的順序：`SessionStart` → `UserPromptSubmit` → `PreToolUse` → `PostToolUse` 或 `PostToolUseFailure` → `Stop` → `SessionEnd`（`other`）。`/clear`：`SessionEnd`（`clear`，舊會話 ID）→ `SessionStart`（`clear`，新 ID）。`/compact`：`PreCompact` → `SessionStart`（`compact`）。
+- 互動以 `/exit`、連按兩次 Ctrl+C 或 Ctrl+D 結束時，`reason` 都是 `prompt_input_exit`。`-p` 遇到 API 錯誤時也觸發 `SessionEnd`。
+- `/compact` 不觸發 `UserPromptSubmit`。
+- 工具名稱不存在、參數不合 schema：沒有任何工具事件。權限拒絕：沒有 `PostToolUse` 與 `PostToolUseFailure`。Read 不存在的檔案屬於 `PostToolUseFailure`。
+- `tool_response` 為結構化物件。Bash：`stdout`、`stderr`、`interrupted`、`isImage`、`noOutputExpected`。Write：`type`、`filePath`、`content`、`structuredPatch`、`originalFile`、`userModified`。Read：`type`、`file{filePath,content,numLines,startLine,totalLines}`。
+- `error` 與模型看到的失敗內容相同，Bash 的第一行為 `Exit code N`。
+
+**matcher：** 空白、`*` 或省略時全部符合。只含英數、`_`、`-`、空白、`,`、`|` 時為完整名稱，以 `|` 或 `,` 分隔（`Ba` 不符合 Bash，`Edit, Bash` 符合）。含其他字元時為不限位置的正規表示式（`^Ba` 符合）。
+
+## 輸出
+「✗」表示輸出沒有作用。exit 0、2 以外的結束碼而 stdout 為合法 JSON 時，除 `onFailure: "block"` 外照樣採用。
+
+| 事件 | 純文字 stdout | `additionalContext` | `decision: "block"` | exit 2 | `continue: false` | `onFailure: "block"` 且失敗 |
+|---|---|---|---|---|---|---|
+| `SessionStart` | 送給模型 | 送給模型 | ✗ | 只通知使用者 | ✗ | 不擋 |
+| `UserPromptSubmit` | 送給模型 | 送給模型 | 不送出 | 不送出 | 不送出，`Operation stopped by hook: <stopReason>` | 不送出 |
+| `PermissionRequest` | ✗ | ✗ | ✗ | 不算決策 | ✗ | 拒絕 |
+| `PostToolUse` | ✗ | 接在工具結果後 | 理由接在工具結果後 | stderr 接在工具結果後 | 結束回合，優先於 exit 2 | 失敗說明接在工具結果後 |
+| `PostToolUseFailure` | ✗ | 同上 | 同上 | 同上 | ✗，回合繼續 | 同上 |
+| `SubagentStop` | ✗ | 子代理繼續 | 子代理繼續 | 子代理繼續 | 子代理結束，優先於 `block`；主對話繼續 | 不擋 |
+| `PreCompact` | 加入摘要指示 | ✗ | 不壓縮 | 不壓縮 | ✗ | 不壓縮 |
+| `SessionEnd` | ✗ | ✗ | ✗ | 只通知使用者 | ✗ | 不擋 |
+
+- **`UserPromptSubmit`：** 擋下時沒有模型請求，訊息為 `UserPromptSubmit operation blocked by hook:`＋理由＋`Original prompt: <原文>`，`-p` 印在 stdout，結束碼 0，`is_error` 為 `false`。`suppressOriginalPrompt: true` 時不顯示原文；因 `onFailure` 擋下時也沒有原文。被擋下的內容不會出現在後續請求。技能被擋下時，內嵌命令不執行。多個 hook 中任一個 `block` 就擋下，該次的 `additionalContext` 不送出。JSON 前有其他文字的 `block` 不生效，整段會當成純文字送給模型。逾時時放行並捨棄輸出。檢查期間按 Esc：不送出，文字回到輸入列。
+- **`SessionStart`：** 互動模式先顯示畫面，訊息等 hook 完成才送出。`initialUserMessage` 在 `-p` 先成為第一則訊息，使用者的訊息成為下一回合。寫入 `$CLAUDE_ENV_FILE` 的 `export` 對之後的 Bash 生效。
+- **`PostToolUse` 的 `updatedToolOutput`：** 結構符合該工具時取代模型看到的結果，可與 `block`、`additionalContext` 並用。字串、缺少欄位、`null` 時沒有任何提示，**模型仍看到原始結果**。`updatedMCPToolOutput` 對內建工具無效。兩個 hook 都改寫時，後完成者生效。`PostToolUseFailure` 不支援改寫。
+- **`SubagentStop`：** 判定與上限（8 次）同 `Stop`。前景與背景子代理都適用。
+- **`PreCompact`：** 擋下時顯示 `Compaction blocked by PreCompact hook: [<命令>]: <理由>`。純文字超過 10,000 字元時截斷並註明。自動壓縮被擋下時，對話不壓縮而繼續；若是為了處理 API 的上下文超限錯誤，該請求失敗（文件）。
+- **`SessionEnd`：** 逾時的 hook 在 1.5 秒後終止。個別 `timeout` 或 `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` 可延長。兩個各 1.2 秒的 hook 並行，都能完成。
+
+**`PermissionRequest` 的決策：** `hookSpecificOutput.decision`。
+
+| 情境 | 結果 |
+|---|---|
+| `behavior: "allow"`；同上加 exit 1 或 exit 2 | 執行，包含命中 ask 規則與寫入受保護路徑（`.git/hooks`） |
+| `behavior: "deny"`，有或沒有 `message` | 拒絕，工具結果為 `message` 或 `Permission denied by hook` |
+| `deny`＋`interrupt: true` | 結束回合；`-p` 結束碼 1 |
+| `allow`＋`updatedInput` | 以改寫後的參數執行；改寫後命中 deny 規則時拒絕，命中 ask 規則時 `-p` 拒絕；不合 schema 時拒絕並說明 |
+| `allow`＋`updatedPermissions` 的 `addRules` | 立即生效；`session` 不寫檔，`localSettings` 寫入 `.claude/settings.local.json` |
+| `allow`＋`setMode: bypassPermissions`，啟動時沒有開放該模式 | 模式不變 |
+| `"ALLOW"`、頂層 `decision`、`permissionDecision`、沒有 `hookEventName`、JSON 前有文字 | 沒有決策 |
+| 命中 deny 規則；`dontAsk`；`-p` 中由 PreToolUse 的 `ask` 造成的拒絕 | 不執行這個 hook |
+| 兩個 hook，一個 `allow`、一個 `deny` | **先完成者生效**，結果隨執行時間改變 |
+| 互動模式 | 詢問畫面與 hook 同時進行，先決定者生效；hook 決定後畫面關閉，並標示 `Allowed by PermissionRequest hook` 或 `Denied by …`；使用者先答是，之後的 `deny` 無效 |
+
+未證實：`auto`、`plan` 模式（stub 環境無法使用分類器）、關鍵路徑刪除（不以 `allow` 實測，避免執行刪除）。
+
+# 功能需求（FR）
+## 共通
+- **FR-309-01 事件登記：** 每個事件一個檔案，登記在顯式清單，清單記錄事件名稱、matcher 對象、可用的輸出欄位、預設逾時與 `onFailure` 的效果。支援後同步從 D-201 的警告清單移除，並更新 `docs/usage.md`。
+- **FR-309-02 matcher：** 依上節的 CC 規則，所有事件共用，包含既有的 `PreToolUse`。不支援 matcher 的事件忽略該欄位。
+  - 改變 `PreToolUse` 會讓原本靠部分比對而觸發的 hook 不再觸發。這類 matcher 在啟動時若不符合任何已知工具名稱，警告一次並說明須寫完整名稱或正規表示式（ommd 自訂）。須寫入 changelog。
+- **FR-309-03 執行：** 同一事件符合的 hook 並行執行，全部完成才合併；`PermissionRequest` 見 FR-309-13。結果依設定順序合併，不受完成順序影響（ommd 自訂，與 FR-004-10 一致）。每個事件的 hook 彼此獨立，一個失敗不影響其他。
+- **FR-309-04 輸入：** 欄位名稱與型別照 CC。工具名稱與 `tool_input` 沿用 PreToolUse 的轉換（D-183）。尚無法提供的選用欄位省略，不填假值。實作時至少提供上表的事件欄位與 `session_id`、`transcript_path`、`cwd`、`permission_mode`、`prompt_id`；子代理內的事件加 `agent_id`、`agent_type`。輸入不得含金鑰與請求標頭。
+- **FR-309-05 輸出：** JSON 的判定依 REQ-004 FR-004-11、13：整個 stdout 為一個 JSON 物件，前後只能有空白。`additionalContext` 與純文字的轉義、10,000 字元上限、保存與重放依 FR-004-13。`PreToolUse` 的 `deny` 寬鬆解析（REQ-004 OQ-1）不擴及新事件。`block`（`PermissionRequest` 為 `decision`）因前後有文字而未採用時，每個 hook 每個會話警告一次（ommd 自訂，同 REQ-004 OQ-2）。
+- **FR-309-06 `systemMessage`、`continue`、`stopReason`：** 效果依上表。`systemMessage` 顯示給使用者，`PreCompact`、`SessionEnd` 捨棄。`PreToolUse` 回 `continue: false` 時照 CC：該次工具仍依決策處理，之後結束回合。
+- **FR-309-07 類型：** command 與 HTTP hook 都適用；`SessionStart` 只接受 command，其他類型不執行並說明（MCP 類型支援後加入）。prompt hook 依 REQ-288 的事件清單，隨 SA-306 處理。
+- **FR-309-08 逾時：** 依 FR-004-06 的表：`UserPromptSubmit` 30 秒；`SessionEnd` 1.5 秒；其餘 600 秒。逾時即終止 hook 及其子程序，並捨棄輸出。
+
+## 使用者輸入：`UserPromptSubmit`
+- **FR-309-09 觸發：** 每則送給模型的使用者訊息觸發一次，在展開技能、執行內嵌命令與送出請求之前。
+  - 工作中排隊的訊息在排入時觸發（REQ-308 Q11），送出時不再觸發；從排隊取回修改後再送，視為新的一則。
+  - 本機處理的內建指令（`/clear`、`/exit` 等）、會話重播與 `--resume` 的歷史訊息不觸發。
+  - 背景子代理回報、排程觸發等由系統送入主對話的訊息，在 ommd 有對應功能時同樣觸發。
+- **FR-309-10 結果：** 照上節。擋下時不送請求，原文不得出現在後續請求，但仍可能留在本機紀錄。互動模式顯示理由，等待期間可按 Esc 取消並取回文字。`-p` 的輸出與結束碼照 CC。`sessionTitle` 設定會話名稱。
+  - `stream-json` 依 REQ-129 FR-129-09，先輸出 `init` 再執行這個 hook。
+
+## 工具結果：`PostToolUse`、`PostToolUseFailure`
+- **FR-309-11 觸發與結果：** 照上節的時機與輸出。所有工具都適用，含 MCP、技能與子代理內的呼叫。並行呼叫各自觸發，內容對應自己的工具結果。`tool_response` 使用 CC 的結構；ommd 自有、CC 沒有的工具，以實際結果物件提供。
+  - 使用者中斷工具時不觸發。
+- **FR-309-12 `updatedToolOutput`：** 結構符合時取代模型看到的結果，並套用 REQ-294 的長度上限。內建工具依 CC 的結構驗證；MCP 工具接受字串或內容區塊陣列，`updatedMCPToolOutput` 只適用 MCP 工具。
+  - 結構不符時的處理見 OQ-1。
+  - 多個 hook 都改寫時，採用設定順序的最後一個。
+  - 改寫只影響模型看到的內容，不改變已發生的動作。文件須註明不能用它阻止工具執行。
+
+## 核准：`PermissionRequest`
+- **FR-309-13 觸發與合併：** 權限判定結果為「詢問」時觸發，包含 `-p` 因無人回答而即將拒絕的情況。
+  - 不觸發：已被 deny 規則、REQ-248、工作目錄圍欄或沙箱拒絕；`dontAsk`；`-p` 中由 PreToolUse 的 `ask` 造成的詢問。
+  - 與詢問畫面、`--permission-prompt-tool` 同時進行，先決定者生效。使用者已回答時，之後的 hook 結果無效。
+  - 多個 hook 時等全部完成，`deny` 優先於 `allow`（**ommd 自訂**，見 OQ-2）；某個 hook 已回 `deny` 時可立即拒絕。
+- **FR-309-14 `allow` 的界線：** `allow` 等同使用者對這一次呼叫答「是」，可核准 ask 規則與受保護路徑（照 CC）。以下不得由 hook 核准：
+  - 關鍵路徑刪除（REQ-289 f）。依 PreToolUse 的規定處理，仍須由使用者回答；`-p` 拒絕。
+  - 設定檔解析失敗時的 fail-closed（REQ-153 FR-153-12）。
+  - `updatedInput` 改寫後的參數須重新判定 deny 規則、各種直接拒絕、ask 規則、受保護路徑與關鍵路徑。命中 ask 規則或關鍵路徑時仍須由使用者回答，`-p` 拒絕。不合 schema 時拒絕。
+- **FR-309-15 `updatedPermissions`：** 只在 `allow` 時採用。支援 `addRules`、`replaceRules`、`removeRules`、`setMode`、`addDirectories`、`removeDirectories`，`destination` 為 `session`、`localSettings`、`projectSettings`、`userSettings`。
+  - 不得修改 managed 設定。`allowManagedPermissionRulesOnly` 等 managed 限制開啟時，不受該限制允許的規則不生效也不寫檔。
+  - `setMode` 為 `bypassPermissions` 時，只有啟動時已開放該模式才生效，且不得寫成預設模式；REQ-173 的閘門照常適用。
+  - 任一項目格式錯誤時，整組 `updatedPermissions` 不套用，並警告；該次 `allow` 仍有效。
+- **FR-309-16 顯示與記錄：** 由 hook 決定時，畫面標示核准或拒絕來自 hook，權限變更寫入 debug log。`message` 依 REQ-307 的規則顯示，不得偽造畫面。`interrupt: true` 結束回合，`-p` 結束碼為 1。
+
+## 會話：`SessionStart`、`SessionEnd`
+- **FR-309-17 `SessionStart`：** 觸發與 `source` 照上節。ommd 的 `/reset`、`/new` 視為 `clear`；`/teleport` 切換會話視為 `resume`。
+  - 純文字與 `additionalContext` 放在第一則訊息之前。恢復會話時重新執行，不重放舊內容。
+  - 支援 `sessionTitle`、`initialUserMessage`（只限 `-p`）與 `$CLAUDE_ENV_FILE`。環境檔位於會話目錄、權限 0600，每次 Bash 執行前載入，只影響該會話。變數名稱沿用 CC，以相容既有腳本。
+  - `watchPaths`、`reloadSkills` 這一批不支援；hook 回傳時警告一次。
+  - 互動模式不阻擋畫面，訊息等 hook 完成後才送出，可按 Esc 取回。
+- **FR-309-18 `SessionEnd`：** 每次會話結束恰好觸發一次，包含 `/clear`、`/resume` 切換、`/exit`、Ctrl+C 或 Ctrl+D 結束、`-p` 完成與失敗。`reason` 照上表。
+  - 不得延後結束超過總額：預設 1.5 秒，設定檔中的個別 `timeout` 可提高到最多 60 秒，外掛的不能提高；環境變數可覆寫。
+  - SIGKILL 時不觸發。SIGTERM 與 SIGHUP 時盡力執行，總額相同（ommd 自訂，CC 沒有說明）。
+  - 失敗訊息寫到 stderr，不改變結束碼。
+
+## 子代理與壓縮：`SubagentStop`、`PreCompact`
+- **FR-309-19 `SubagentStop`：** 判定與 `Stop` 共用（REQ-004 FR-004-11～13），只影響該子代理。內部代理沒有類型時 `agent_type` 為空字串。子代理因錯誤或中斷結束時不觸發。
+- **FR-309-20 `PreCompact`：** `block`、exit 2 時不壓縮。
+  - 自動壓縮被擋下時，保留完整歷史繼續，同一會話每次達到門檻都重新詢問 hook。
+  - 純文字加入摘要指示。JSON 物件不加入（CC 會把沒有決策的 JSON 原文加入，屬 ommd 自訂的差異）。
+  - 目前的自動壓縮沒有摘要模型，第一版只支援擋下；加入指示、`manual` 與壓縮後的 `SessionStart`（`compact`）隨 `/compact` 與模型摘要一起實作。
+
+## 與既有限制的關係
+- **FR-309-21：** 下列規則適用於所有事件，新事件不得自行判斷：
+
+| 項目 | 規則 |
+|---|---|
+| REQ-167 `allowManagedHooksOnly`、`disableAllHooks` | 只執行 managed 與強制啟用外掛的 hook，被擋下的只寫 debug log |
+| REQ-293 資料夾信任 | 互動模式在信任前不執行任何 hook，`SessionStart` 等信任後才觸發；使用者拒絕信任時不觸發 `SessionEnd`。`-p` 照常執行 |
+| REQ-051 safe mode、REQ-021 `--bare` | 使用者、專案與外掛的 hook 不執行，managed 的照常 |
+| REQ-145 `onFailure` | 效果照上節的表。`SubagentStop` 與 `Stop` 相同，無效。`SessionStart`、`SessionEnd` 無法擋下，設了 `"block"` 只改變錯誤訊息 |
+| REQ-129 心跳 | `SessionStart`、`SessionEnd` 與子代理內的事件不送 |
+
+# 非功能需求（NFR）
+- NFR-309-01：事件沒有設定 hook 時，不得建立子程序，也不得為組成輸入而額外讀檔。
+- NFR-309-02：本文列出的警告與錯誤不得印出使用者訊息、工具結果或 hook 的輸入內容。
+
+# 驗收條件（AC）
+除非註明，以 stub 模型、`-p`、command hook 執行，並以標記檔與 stub 收到的請求判定。
+
+- **AC-309-01（FR-309-02，`PreToolUse` 與 `PostToolUse` 各一次）：** 呼叫 Bash，matcher 為 `Ba`、`Edit|Write` → 不觸發；`Bash`、`^Ba`、`Edit, Bash`、`*`、空字串 → 觸發。
+- **AC-309-02（FR-309-04）：** 8 個事件各記錄輸入 → 含上表的事件欄位，型別相同；`Stop` 之後的事件，`transcript_path` 指向存在的檔案；內容不含金鑰。
+- **AC-309-03（順序）：** 一輪含一個成功與一個失敗的 Bash → 事件順序與「觸發時機與輸入」一節相同，每個事件次數正確。
+- **AC-309-04（`UserPromptSubmit`）：**
+
+  | 輸出 | 預期 |
+  |---|---|
+  | 純文字；`additionalContext` | 請求含該文字 |
+  | `block`（exit 0、exit 1）；exit 2；`continue: false` | 0 個請求，stdout 有理由，結束碼 0 |
+  | `block`＋`suppressOriginalPrompt` | stdout 沒有原文 |
+  | 兩個 hook，一個 `additionalContext`、一個 `block` | 0 個請求 |
+  | JSON 前有文字的 `block`；非法 JSON；exit 1；`timeout: 1` 而 `sleep 4` | 1 個請求；第一項有警告 |
+  | 後三項加 `onFailure: "block"` | 0 個請求 |
+
+  被擋下後以 `-c` 繼續 → 請求不含被擋下的原文。技能含內嵌命令而被擋下 → 內嵌命令沒有執行。
+- **AC-309-05（`UserPromptSubmit`，互動）：** 擋下 → 顯示理由，之後可繼續輸入。hook 執行 4 秒，期間按 Esc → 沒有請求，文字回到輸入列。工作中排入兩則 → 各觸發一次，且在排入時。
+- **AC-309-06（`PostToolUse`）：** `echo ORIG`：`additionalContext`、`block`、exit 2、`onFailure: "block"` 加 exit 1 → 下一次請求在工具結果後有對應內容，且保留 `ORIG`；`continue: false`、同上加 exit 2 → 沒有下一次請求；純文字 → 沒有送出。命令被權限拒絕、工具不存在 → 不觸發。
+- **AC-309-07（`updatedToolOutput`）：** Bash 完整結構、Read 完整結構、MCP 字串 → 模型只看到新內容。字串、缺少欄位、`null` 用於 Bash → 依 OQ-1 的裁決。兩個 hook 改寫，先設定者延遲 1 秒 → 採用後設定者。
+- **AC-309-08（`PostToolUseFailure`）：** `exit 3` → `error` 第一行為 `Exit code 3`；`additionalContext`、`block`、exit 2 都送達；`continue: false` → 回合繼續。Read 不存在的檔案 → 觸發。
+- **AC-309-09（`PermissionRequest`，default 模式，`python3 s.py m1`）：**
+
+  | 情境 | 預期 |
+  |---|---|
+  | `allow`；同上加 ask 規則；寫入 `.git/hooks/p` | 執行 |
+  | `deny` | 未執行，結果為 `message` |
+  | `deny`＋`interrupt` | 沒有下一次請求，結束碼 1 |
+  | `allow`＋deny 規則；`dontAsk`；PreToolUse 回 `ask` | hook 沒有執行，命令未執行 |
+  | `allow`＋改寫為 `m2` | 只執行 `m2` |
+  | 同上，deny 或 ask 規則只命中 `m2`；`command` 為數字 | 未執行 |
+  | exit 2；`"ALLOW"`；頂層 `approve`；JSON 前有文字的 `allow` | 未執行 |
+  | exit 1＋`allow`＋`onFailure: "block"`；逾時＋`onFailure: "block"` | 未執行 |
+  | `allow` 與 `deny` 各一個，兩種設定順序，各讓其中一個延遲 1 秒 | 都未執行 |
+  | 設定檔損毀（fail-closed），hook 在有效檔案 | 未執行 |
+
+  關鍵路徑只以單元測試驗證：hook 回 `allow` 後判定仍為「須由使用者回答」，不執行刪除命令。
+- **AC-309-10（`updatedPermissions`）：** `addRules` 至 `session` → 同會話第二個相符命令不再觸發，沒有寫檔；至 `localSettings` → 寫入 `.claude/settings.local.json`，既有內容保留。`setMode: bypassPermissions` 而啟動時沒有開放 → 第二個命令仍觸發。managed 設 `allowManagedPermissionRulesOnly` → 規則不生效也不寫檔。
+- **AC-309-11（`PermissionRequest`，互動）：** hook 延遲 3 秒回 `allow` → 先出現詢問畫面，之後關閉並標示由 hook 核准，命令執行。hook 延遲 4 秒回 `deny`，使用者先答是 → 執行一次。
+- **AC-309-12（`SessionStart`）：** 純文字、`additionalContext`（exit 0、exit 1）→ 第一次請求含內容；exit 2、`block`、`continue: false`、逾時 → 會話照常。matcher `resume` → 啟動時不觸發，`-c` 時觸發。`$CLAUDE_ENV_FILE` 寫入 `export ZZV=hello` → Bash `echo $ZZV` 得到 `hello`，另一個會話得不到。`initialUserMessage` → 第一次請求為該訊息，第二次為使用者訊息。
+- **AC-309-13（`SessionEnd`）：** `-p` 成功與 API 錯誤 → 各觸發一次，`other`。互動 `/clear` → `clear`，接著以新會話 ID 觸發 `SessionStart`（`clear`）；`/exit`、兩次 Ctrl+C → `prompt_input_exit`。`sleep 3` → 約 1.5 秒後終止，stderr 有訊息，結束碼不變；加 `timeout: 5` 或環境變數 5000 → 完成。
+- **AC-309-14（`SubagentStop`）：** 第一次回 `block`、`additionalContext`、exit 2 → 子代理多一次請求；`continue: false`＋`block` → 沒有多的請求，主對話繼續；每次都 `block` → 子代理 9 次請求後結束。matcher 為其他類型 → 不觸發。
+- **AC-309-15（`PreCompact`）：** 自動壓縮門檻設低，`block`、exit 2、`onFailure: "block"` 加 exit 1 → 請求保留完整歷史並顯示理由；沒有決策 → 照常壓縮；matcher `manual` → 不觸發。`/compact` 支援後補 `manual` 與加入指示的案例。
+- **AC-309-16（FR-309-21，每個已支援的事件）：** `allowManagedHooksOnly`、`--safe-mode`、`--bare` → 使用者 hook 不執行，managed 的執行。互動模式未信任資料夾，停在對話框 5 秒 → 沒有任何 hook 執行。
+- **AC-309-17（HTTP）：** `UserPromptSubmit` 的 `block`、`PostToolUse` 的 `additionalContext`、`PermissionRequest` 的 `allow` 與 `deny` 以 HTTP hook 重做，結果相同。`SessionStart` 設 HTTP hook → 沒有送出請求，有說明。
+
+# 分批建議
+每批都能單獨合入。事件在該批合入時才從 D-201 的警告清單移除，所以未完成的事件仍有警告。
+
+| 批次 | 內容 | 前置 | 理由 |
+|---|---|---|---|
+| 1 | 共通部分（FR-309-01～08）＋`PostToolUse`、`PostToolUseFailure` | D-196、D-202 | 與 `PreToolUse` 同一條執行路徑，用來建立共通部分 |
+| 2 | `UserPromptSubmit` | 批次 1；與 D-198、D-199 同改輸入流程，建議排在其後 | 常用於把關 |
+| 3 | `PermissionRequest` | 批次 1 | 涉及權限，單獨審查；`updatedPermissions` 可再拆一張 |
+| 4 | `SessionStart`、`SessionEnd` | 批次 1 | 都接在會話切換的唯一路徑（`session_switch.rs`） |
+| 5 | `SubagentStop` | 批次 1、D-202 | 沿用 `Stop` 的判定 |
+| 6 | `PreCompact`（只含自動壓縮的擋下） | 批次 1 | 其餘等 `/compact` 與模型摘要 |
+
+批次 2～6 彼此沒有相依，可並行。若 v0.11.0 只能放一部分，建議先做批次 1、2，再做批次 3；都不擋版本。
+
+# 其他事件
+| 優先序 | 事件 | 說明 |
+|---|---|---|
+| 已有任務 | `Notification`（SA-185）、`PreModelSwitch`、`PostModelSwitch`（SA-150）、`PreSkillShellCommand`（SA-122）、`WorktreeCreate`、`WorktreeRemove`（REQ-306） | 不在此重複 |
+| 下一批，中 | `SubagentStart`、`StopFailure`、`PostToolBatch`、`PermissionDenied`、`UserPromptExpansion` | 觸發點與第一批相鄰，成本低 |
+| 低 | `InstructionsLoaded`、`ConfigChange`、`CwdChanged`、`FileChanged`、`PostCompact`、`Setup`、`MessageDisplay` | 用途較窄；`FileChanged` 需要監看檔案，`PostCompact` 等模型摘要 |
+| 等對應功能 | `TaskCreated`、`TaskCompleted`、`TeammateIdle`、`DirectoryAdded`、`Elicitation`、`ElicitationResult` | ommd 目前沒有對應功能或不支援 |
+
+# 不做
+- `async`、`asyncRewake`、`once`、`if`、`terminalSequence`（屬 SA-185）與 `classifierContext`：不在本 REQ。
+- 技能與子代理 frontmatter 的 hook：另行處理。
+- `watchPaths`、`reloadSkills`：等 `FileChanged` 與技能重新載入。
+
+# 開放問題（待 PM 裁決）
+- **OQ-1：`updatedToolOutput` 結構不符時怎麼辦？** CC 不提示，直接把原始結果交給模型。這個欄位常用於遮蔽敏感內容，靜默改用原始結果會洩漏。建議：仍照 CC 交出原始結果，但每次都警告使用者，指出 hook 與不符的欄位（警告為 ommd 自訂）。另一個做法是改以錯誤訊息取代結果，較安全但與 CC 不同，會讓 CC 上可用的 hook 在 ommd 失去工具結果。
+- **OQ-2：多個 `PermissionRequest` hook 的結果衝突時怎麼辦？** CC 由先完成者決定，同一組設定有時執行、有時拒絕。建議 `deny` 優先（FR-309-13），結果固定，且不比 CC 寬。代價是須等所有 hook 完成才能核准；詢問畫面同時存在，使用者仍可先回答。
+
+# 建議里程碑
+批次 1～3：開放線 v0.11.0，趕不上時延到 v0.12.0。批次 4～6：v0.12.0。
+
+# 變更紀錄
+- 2026-12-23：初版（SA，SA-346）。

@@ -327,6 +327,7 @@
 |worktree 的 hook 與設定|`WorktreeCreate`／`WorktreeRemove` 取代 git 建立與清理 worktree；`worktree.symlinkDirectories` 以連結共用大型目錄；`worktree.sparsePaths` 只簽出部分目錄【來源: https://code.claude.com/docs/en/hooks 、worktrees、settings-reference；CC 2.1.356 實測】|未實作（只有 `baseRef`）|開放線（SA-342 設定、SA-343 hook；前置 SA-189）|REQ-306-worktree-hooks-and-settings.md|
 |核准提示的內容|核准提示顯示完整網址、MCP 工具全部參數、Write 內容與 Edit 差異；過長時說明省略多少【來源: CC 2.1.356 實測】|未實作（`write`、`edit` 只顯示路徑，MCP 與其他工具只顯示名稱）|v0.11.0（D-184）|REQ-307-approval-prompt-content.md|
 |工作中排隊訊息|工作中按 Enter 後訊息離開輸入列、列為排隊；工具結束後或回合結束時送出；↑ 取回、Esc 立即送【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.357 實測】|部分（工作中按 Enter 只斷行，回合結束後逐行送出）|v0.11.0（D-198、D-199）、SA-345|REQ-308-queued-messages.md|
+|hook 事件第一批|`UserPromptSubmit`、`PostToolUse`、`PostToolUseFailure`、`SessionStart`、`SessionEnd`、`PermissionRequest`、`SubagentStop`、`PreCompact` 的觸發時機、輸入、決策與 matcher 規則【來源: https://code.claude.com/docs/en/hooks ；CC 2.1.357 實測】|未實作（只有 `PreToolUse`、`Stop`、`Interrupt`）|開放線 v0.11.0，可延後到 v0.12.0（SA-346；前置 D-196、D-202）|REQ-309-hook-events.md|
 
 ## Changelog 比對紀錄
 
