@@ -130,7 +130,7 @@ def drive(c, mode, lines):
     for i, t in enumerate(lines, 1):
         if mode == "slow" and i > 3: pump(4)
         a = len(raw); send(t); hit = pump(2.5) if t.startswith("/") else pump(6, b"STUB-DONE"); pump(.8)
-        res.append((t, hit, re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", bytes(raw[a:]).decode("utf-8", "replace")).replace("\r", "")))
+        res.append((t, hit, re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[78]", "", bytes(raw[a:]).decode("utf-8", "replace")).replace("\r", "")))
     send("/exit"); e = time.time() + 8
     while p.poll() is None and time.time() < e: pump(.2)
     exited = p.returncode == 0
