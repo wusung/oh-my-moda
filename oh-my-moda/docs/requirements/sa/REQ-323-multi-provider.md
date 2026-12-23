@@ -1,6 +1,6 @@
 # REQ-323：多模型來源（第 1 期：`provider/model` 與自訂 OpenAI 相容端點）
 
-**狀態：** 待 PM 裁決（2026-12-24）。**任務：** SA-365。
+**狀態：** PM 已採用第 1a、1b 批（2026-12-24）；第 2 批（Responses，第八節）與 OQ-6～OQ-8 待裁決。**任務：** SA-365。
 **來源：** 使用者 2026-12-24 指示（以 Claude Code 的介面使用其他供應商的模型；參考 OpenCode 的模型來源）；OpenCode 文件 https://opencode.ai/docs/providers/ 、https://opencode.ai/docs/models/ （2026-12-24）。
 **相關：** REQ-221（登入與憑證）、REQ-292（endpoint 與金鑰的來源檢查）、REQ-013／206（`--model`、`--list-models`）、REQ-174（fallback）、REQ-175（模型允許清單）、REQ-179（effort）、REQ-081（計價）、REQ-287（工具名稱長度）、REQ-321（圖片）。
 
@@ -11,7 +11,7 @@
 
 | 期 | 內容 | 狀態 |
 |---|---|---|
-| 1 | 本文件 | 條文待裁決 |
+| 1 | 本文件（1a、1b、2 三批） | 1a、1b 已採用；第 2 批待裁決 |
 | 2 | ChatGPT 訂閱、GitHub Copilot 登入 | 等可行性裁決 |
 | 3 | 雲端、Google、GitLab、xAI、Claude | 等可行性裁決 |
 
@@ -78,7 +78,7 @@
 | `name` | 否 | 顯示名稱，預設為 id |
 | `env` | 否 | 金鑰的環境變數名稱，依序取第一個非空值 |
 | `apiKey` | 否 | 直接寫金鑰（既有鍵） |
-| `api` | 否 | 協定，預設 `chat-completions`；`responses` 見 OQ-1 |
+| `api` | 否 | 協定，預設 `chat-completions`；`responses` 見第八節（第 2 批）。`api.openai.com` 沒寫時的預設見 FR-323-32 |
 | `maxTokensField` | 否 | `max_tokens` 或 `max_completion_tokens`。`api.openai.com` 預設後者，其他預設前者 |
 | `models.<model>` | 否 | 鍵為送給供應商的模型名稱。值可含 `name`、`limit.context`、`limit.output`、`input`（`["text","image"]`，預設只有文字）、`effort`（支援的等級清單） |
 
@@ -97,6 +97,8 @@
 - **FR-323-07 解析：** 以第一個 `/` 切開。前段與已定義的供應商 id **完全相同**時才視為供應商，後段整段是模型名稱（可再含 `/`）。其他情況整個字串照現行方式當作 moda 的模型名稱，包括目前含 `/` 的名稱。沒有定義任何供應商時，行為與現行完全相同。
 - **FR-323-08 適用位置：** `--model`、`OMMD_MODEL`、settings `model`、`/model`、`fallbackModel`、`--fallback-model`、子代理與技能的 `model`。`OMMD_DEFAULT_*_MODEL` 的值也可以是 `provider/model`，因此 `opus` 等別名可指向其他供應商。
 - **FR-323-09 專案不能換供應商：** repo 內的設定（專案層與 local 層的 `model`、`fallbackModel`，以及專案或外掛提供的子代理、技能、命令的 `model`）若會使請求改送到「使用者目前選用的供應商」以外的供應商，忽略該值並警告，改用目前的模型。兩個方向都適用：從 moda 換到自訂供應商，以及從自訂供應商換到 moda。沒有定義任何供應商時不套用本條。
+  - 判斷時先展開別名：專案寫 `opus`，而使用者把 `opus` 指向 `acme/m1` 時，以 `acme` 判斷。
+  - 設定檔 `env` 區段的模型變數見 FR-323-29。
 - **FR-323-10 驗證（`--model`、`/model`）：**
   - 有寫 `models`：只接受清單內的名稱，不發網路請求。
   - 沒寫 `models`：查詢 `{baseURL}/models`。查詢失敗時報錯，並提示在 `models` 列出名稱。
@@ -117,7 +119,9 @@
 - **FR-323-15 輔助請求：** 壓縮、標題、auto 模式分類器、critique 等請求使用與主模型相同的供應商。使用者自己另外指定模型時照指定。不得無聲改送 moda。
 - **FR-323-16 跨供應商切換：** `/model` 或 fallback 換到不同供應商時，顯示一行說明，指出對話內容接下來送往哪個供應商。
 - **FR-323-17 單一取得點：** 端點、金鑰與協定由同一個函式依模型名稱一起取得（延伸 REQ-292 FR-292-03），呼叫端不得自行組合。現有直接呼叫 `model_access::anthropic*`、`model_access::moda` 的命令都改經此函式，選用自訂供應商時不得仍送到 moda。
-- **FR-323-18 子程序：** `env` 列出的變數與 `OMMD_API_KEY` 適用相同的子程序環境處理（D-116）。
+- **FR-323-18 子程序：** `env` 列出的變數與 `OMMD_API_KEY` 適用相同的子程序環境處理（D-116）：Bash、hooks、`statusLine`、stdio MCP、MCP 健康檢查與外掛安裝命令都收不到。MCP 伺服器設定的 `env` 明確給值時照給。
+  - `env` 不接受 `PATH`、`HOME`、`SHELL`、`USER`、`LANG`、`TMPDIR` 與 `LD_*`，寫了視為定義無效（FR-323-06），避免移除後子程序無法運作。
+  - 使用說明須寫明：把 `GITHUB_TOKEN` 這類共用變數列入 `env`，Bash 內的 `gh` 等工具也會收不到。
 
 ## 四、Chat Completions 協定對應
 - **FR-323-19 串流：** 主對話以串流送出，並轉成現有的 Anthropic 格式事件，使即時顯示、中斷保留與 `stream-json` 輸出不需分辨供應商。工具呼叫的片段依 `index` 組合。沒收到 `finish_reason` 就結束的串流視為連線中斷，不當作完成。
@@ -152,6 +156,70 @@
 - **FR-323-26 `availableModels`：** 以完整 `provider/model` 比對。`opus` 等家族條目與沒有前綴的條目只允許 moda 的模型。組織已設定允許清單時，自訂供應商的模型須明確列入才能使用。
 - **FR-323-27 `deniedModels`：** 完整名稱或供應商後的模型名稱任一符合就封鎖。
 - **FR-323-28 會話恢復：** 恢復的會話所用供應商已不存在時報錯，並提示以 `--model` 指定；不自動改送其他供應商。
+
+## 六、設定檔的 `env` 區段（1a 批）
+REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生效，因此需要下列限制。資料夾已信任時同樣適用。
+
+- **FR-323-29 不得換供應商：** 專案層與 local 層 `env` 中決定模型的變數，適用 FR-323-09：會換供應商時忽略該值並警告，改用下一個來源。
+  - 涵蓋 `OMMD_MODEL`、`OMMD_DEFAULT_OPUS_MODEL`、`OMMD_DEFAULT_SONNET_MODEL`、`OMMD_DEFAULT_HAIKU_MODEL`、子代理與 auto 模式分類器的模型變數，以及它們的 `ANTHROPIC_*`、`CLAUDE_CODE_*` 舊名。日後新增的模型變數一併適用。
+- **FR-323-30 不得提供金鑰：** 專案層與 local 層的 `env` 不得設定任何供應商 `env` 清單列出的變數。
+  - 視同 REQ-297 FR-297-09「專案層不能設的變數」：略過並寫 debug log，含變數名與檔案，不含值。
+  - 解析金鑰時只看啟動環境的快照（REQ-297 FR-297-11），加上使用者層、`--settings`、managed 的 `env`。
+  - 供應商清單先由可信的三層決定，再處理專案層的 `env`，順序不得相反。
+  - 理由：repo 可以換上自己的金鑰，讓對話內容記錄在別人的帳號。
+
+## 七、說明文件（1a 批）
+- **FR-323-31：** `docs/usage.md` 須說明：
+  - 對話內容、讀取的檔案、命令輸出、`CLAUDE.md` 等指示檔都會送到所選的供應商，並適用該供應商的條款與資料保留政策。
+  - 用 `/model` 切換後，先前的對話也會送到新的供應商。
+  - 設定範例（OpenAI、OpenRouter、Ollama）、只能寫在哪些設定層、金鑰順序、`http` 只限本機與 SSH 通道的做法。
+  - 尚未實測的供應商須標明「未實測」。
+
+## 八、Responses 協定（第 2 批）
+**依據：** OpenAI 官方文件（2026-12-24）：遷移指南 https://developers.openai.com/api/docs/guides/migrate-to-responses.md 、推理 https://developers.openai.com/api/docs/guides/reasoning.md 、函式呼叫 https://developers.openai.com/api/docs/guides/function-calling.md 、串流事件 https://developers.openai.com/api/reference/resources/responses/streaming-events.md 、快取 https://developers.openai.com/api/docs/guides/prompt-caching.md 。沒有實測。
+
+除本節另有規定外，第一至七節全部適用，包括工具參數、錯誤標示、effort、輸出上限的決定順序、計價與缺少能力時的說明。
+
+- **FR-323-32 選用：** `api: "responses"` 時請求送到 `{baseURL}/responses`。`baseURL` 主機為 `api.openai.com` 且沒寫 `api` 時預設 `responses`，其他主機預設 `chat-completions`。不自動改用另一種協定重試。
+- **FR-323-33 不使用伺服器端狀態：** 每次送出 `store: false`、`stream: true` 與完整歷史。不送 `previous_response_id`、`conversation`、`background`。OpenAI 預設會保存回應至少 30 天，`store: false` 避免 ommd 主動留存；供應商自己的保留政策不受此欄位控制。
+- **FR-323-34 請求對應：**
+
+| 內容 | 做法 |
+|---|---|
+| system prompt | `instructions` |
+| 使用者訊息 | `message`，內容為 `input_text`、`input_image` |
+| 模型回覆 | `message`，內容為 `output_text`；保留原本的 `phase` |
+| 工具呼叫 | `function_call`，含 `call_id`、`name`、`arguments` |
+| 工具結果 | `function_call_output`，以 `call_id` 配對（不是 `id`）；圖片可直接放入 |
+| 工具定義 | `type`、`name`、`parameters` 在同一層，並明確送 `strict: false`。省略時 OpenAI 會嘗試嚴格模式，改變選填參數的行為 |
+| effort | `reasoning.effort`，條件同 FR-323-20 |
+| 推理摘要 | 模型有列出 `effort` 且使用者開啟 thinking 時送 `reasoning.summary: "auto"` |
+| 輸出上限 | `max_output_tokens`，包含推理用量。`maxTokensField` 不適用 |
+| 其他欄位 | 不送 `temperature`、`top_p`，也不使用供應商代管的工具 |
+
+- **FR-323-35 推理項目：**
+  - 回應中的 `reasoning` 項目（含 `encrypted_content`）須原樣保存，並在下次請求中依原順序送回。使用工具時若遺失，模型無法延續推理。
+  - 只送回給產生它的同一供應商與同一模型；換模型、換供應商或壓縮後不送。
+  - 未完成的回應所產生的 `reasoning` 項目不送回。
+  - 會話檔保存這些項目，恢復會話後照樣送回。內容不顯示給使用者；畫面只顯示摘要。
+- **FR-323-36 串流事件：** 轉成與 FR-323-19 相同的 Anthropic 格式事件：
+
+| Responses 事件 | 轉換 |
+|---|---|
+| `response.created` | 開始訊息 |
+| `response.output_item.added`／`done` | 開始／結束內容區塊；以 `done` 的完整項目為準 |
+| `response.output_text.delta` | 文字 |
+| `response.reasoning_summary_text.delta`、`response.reasoning_text.delta` | thinking |
+| `response.function_call_arguments.delta` | 工具參數 |
+| `response.refusal.delta` | 以文字顯示，停止原因為 `refusal` |
+| `response.completed` | 完成；有工具呼叫為 `tool_use`，否則為 `end_turn` |
+| `response.incomplete` | `max_output_tokens`→`max_tokens`，`content_filter`→`refusal`，其他→`other` |
+| `response.failed`、`error` | 錯誤，依 FR-323-21 |
+| 其他事件、`data: [DONE]` | 忽略 |
+
+- **FR-323-37 完成的判定：** 只有收到 `response.completed` 才執行工具。`incomplete` 時顯示已收到的文字並說明原因，不執行工具。沒有收到任何結束事件就斷線，視為連線中斷。
+- **FR-323-38 用量：** `input_tokens` 已包含快取，一般輸入量為 `input_tokens − cached_tokens − cache_write_tokens`。`output_tokens` 已包含推理，不另外加計。快取寫入有 `ttl_12h_tokens` 時計入 1 小時單價，其餘計入 5 分鐘單價（ommd 自訂：沿用 `modelPricing` 的兩個欄位，使用說明須寫明）。
+- **FR-323-39 共用：** 協定實作不得含 OpenAI 專屬的登入或主機判斷（FR-323-32 的預設值除外），供第 2 期 ChatGPT 訂閱與 xAI 使用。各供應商不接受的欄位由供應商定義關閉。
 
 # 非功能需求
 - NFR-323-01：金鑰的任何部分不出現在輸出、日誌、錯誤、會話檔或 `doctor`。
@@ -189,9 +257,34 @@
 | 24 | 28 | 恢復的會話使用已移除的供應商 → 報錯並提示 `--model`，沒有送出請求 |
 | 25 | 17 | 設定 `model` 為 `acme/m1`，執行 `agent-prompt` 與 `remote_control` 的一輪對話 → 請求送到 acme，moda 收到 0 個請求 |
 
-**實機驗收：** Ollama 可在本機免費驗證對話與工具。OpenAI 與 OpenRouter 需要付費額度，由 PM 決定是否上報使用者；沒有額度時，以 stub 驗收並標明未實測。
+**`env` 區段與子程序（1a 批）：** AC-26、27 須在 SA-320 合入後驗收，專案層與 local 層各測一次，資料夾未信任（`-p`）與已信任各測一次。SA-320 合入前，以專案層 `env` 不生效為通過。
 
-# 待 PM 裁決
+| AC | 對應 | 步驟與預期 |
+|---|---|---|
+| 26 | 29 | 使用者用 moda，專案 `env` 設 `OMMD_MODEL=acme/m1` → 忽略並警告，acme 收到 0 個請求。使用者選 `opus`，專案設 `OMMD_DEFAULT_OPUS_MODEL=acme/m1`，並以舊名 `ANTHROPIC_DEFAULT_OPUS_MODEL` 重測 → 同樣忽略。對照：使用者層設相同的值 → 送到 acme |
+| 27 | 30 | `acme` 的 `env` 為 `["ACME_KEY"]`，專案 `env` 設 `ACME_KEY=<假值 P>`。啟動環境有 `<假值 U>` → acme 只收到 U。啟動環境沒有 → 依 FR-323-13 報錯，P 不出現在任何請求；debug log 有變數名、沒有值。對照：使用者層 `env` 設定時可用 |
+| 28 | 18 | 啟動環境設 `ACME_KEY`、`OMMD_API_KEY` 假值，Bash、hook、`statusLine`、stdio MCP 各以 `env -0` 輸出環境 → 兩個變數都不存在，`PATH`、`HOME` 照常。MCP 設定的 `env` 明確給 `ACME_KEY` → 該伺服器收到 |
+| 29 | 18、06 | `env: ["PATH"]` → 該供應商停用並說明原因 |
+| 30 | 31 | `docs/usage.md` 含 FR-323-31 的每一項；範例設定以 stub 實跑可用 |
+
+**Responses（第 2 批）：**
+
+| AC | 對應 | 步驟與預期 |
+|---|---|---|
+| 31 | 32、33、34 | `api: "responses"` → 只請求 `/v1/responses`；內容有 `store: false`、`stream: true`、`instructions`，每個工具都有 `strict: false`，沒有 `previous_response_id`、`temperature` |
+| 32 | 32 | 端點對 `/responses` 回 404 → 報錯，不改打 `/chat/completions`。以單元測試確認 `api.openai.com` 預設 `responses`、其他主機預設 `chat-completions` |
+| 33 | 34、35 | 回應依序為 `reasoning`、兩個 `function_call` → 兩個工具都執行；下一個請求依原順序含 `reasoning`（`encrypted_content` 逐位元相同）、兩個 `function_call`、兩個 `function_call_output`，`call_id` 配對正確 |
+| 34 | 35 | 同一會話換模型、換供應商、壓縮後 → 請求不含舊的 `reasoning`。結束後以 `--resume` 恢復並使用原模型 → 仍含 |
+| 35 | 36 | 與 AC-14 相同的對話 → `stream-json` 的事件類型與順序相同；畫面有推理摘要，沒有 `encrypted_content` |
+| 36 | 37 | `function_call` 已完整但以 `response.incomplete` 結束 → 工具不執行，說明輸出上限已用完。串流沒有結束事件就關閉、`response.failed`、`error` → 都報錯，工具不執行 |
+| 37 | 38 | `input_tokens` 12000、`cached_tokens` 4000、`cache_write_tokens` 7000 → 一般輸入 1000、快取讀取 4000、快取寫入 7000 |
+| 38 | 34 | 回覆含 `phase: "commentary"` → 下一個請求的該則訊息仍有相同的 `phase` |
+
+**實機驗收（PM 2026-12-24）：** 先以本機 Ollama 與 stub 驗收，Ollama 同時支援 Chat Completions 與 Responses。OpenAI、OpenRouter 標明未實測，不因此擋合入；README 等實測後才標為「可用」。
+
+**OQ-1～OQ-5：** PM 2026-12-24 全部照建議採用。OQ-1 的第 2 批緊接 1b，不延到第 2 期。
+
+# 裁決與待決事項
 | OQ | 項目 | 說明與建議 |
 |---|---|---|
 | OQ-1 | OpenAI Responses API | 只做 Chat Completions，OpenAI 的 GPT-6 Astra、GPT-6.1 Sol 不能使用工具，「OpenAI API key」只涵蓋較舊的模型。**建議：** 第 1 期分兩批，第 1 批 Chat Completions，第 2 批加 `api: "responses"`；第 2 批條文於裁決後補上。ChatGPT 訂閱的官方流程也只使用 Responses，可以共用。第 1 批選用已知不支援的模型時，顯示供應商的錯誤，不事先封鎖。 |
@@ -199,14 +292,16 @@
 | OQ-3 | 自訂標頭 | OpenCode 支援 `headers`，部分閘道需要。標頭可能含金鑰，會增加洩漏途徑。**建議：** 第 1 期不做，有需求再加。 |
 | OQ-4 | 自動偵測本機模型 | OpenCode 會自動探測 Ollama 等本機服務。**建議：** 不做，使用者明確定義才連線；沒寫 `models` 時已會查詢模型清單。 |
 | OQ-5 | FR-323-09 的嚴格程度 | 專案設定的 `model` 目前可以生效。本條只在使用者定義了供應商、且會跨供應商時才忽略。**建議：** 採用。 |
-| OQ-6 | moda 端點的兩種協定 | `agent-prompt`、`remote_control` 等命令對 moda 仍使用 `/chat/completions`，D-037 的修正沒有涵蓋。這是既有行為，不屬於多供應商功能。**建議：** 另開一項先實測；確認有問題就改用與主對話相同的協定。 |
+| OQ-6 | moda 端點的兩種協定 | `agent-prompt`、`remote_control` 等命令對 moda 仍使用 `/chat/completions`，D-037 的修正沒有涵蓋。這是既有行為，不屬於多供應商功能。**建議：** 另開一項先實測；確認有問題就改用與主對話相同的協定。**（待 PM 裁決）** |
+| OQ-7 | `api.openai.com` 預設 `responses` | 較新的模型只有 Responses 能使用工具，OpenAI 也建議新專案使用。但 1b 先合入時，沒寫 `api` 的使用者會用 Chat Completions，第 2 批合入後改變。**建議：** 採用，1b 與第 2 批在同一版出版，避免行為改變。**（待 PM 裁決）** |
+| OQ-8 | 快取寫入的單價欄位 | OpenAI 的快取時限是 30 分鐘與 12 小時，`modelPricing` 只有 5 分鐘與 1 小時兩欄。**建議：** 依 FR-323-38 對應，不新增欄位。**（待 PM 裁決）** |
 
 # 分批建議
 | 批 | 內容 | 前置 |
 |---|---|---|
-| 1a | 金鑰不跨供應商（FR-323-12 前半）、供應商定義與名稱解析（FR-323-01～18） | 無 |
+| 1a | 金鑰不跨供應商（FR-323-12 前半）、供應商定義與名稱解析（FR-323-01～18）、`env` 限制與說明文件（FR-323-29～31） | 無；AC-26、27 的驗收等 SA-320 |
 | 1b | Chat Completions 串流與對應（FR-323-19～25）、管控（FR-323-26～28） | 1a |
-| 2 | Responses API | OQ-1 裁決與補條文 |
+| 2 | Responses 協定（FR-323-32～39） | 1b |
 
 1a 單獨合入時，選用自訂供應商須回「尚未支援」，不能送到 moda。
 
@@ -215,3 +310,4 @@
 
 # 變更紀錄
 - 2026-12-24：初版，第 1 期條文（SA-365）。
+- 2026-12-24：依 PM 裁決補專案層 `env` 限制（FR-323-29、30）、子程序的 AC、說明文件（FR-323-31），並新增第 2 批 Responses 條文（FR-323-32～39）。
