@@ -65,3 +65,13 @@
 ## Reply
 
 **Received（coordinator 2026-12-23）：** 裁決如下。第 6 點已完成（#646 已併 main 重推，head 039b7e02a）。第 7 點由既有 PR #616（pr/release-lock-race：本輪已啟動出版時跳過 1b、取鎖失敗記 patrol.log）處理，待合入。第 1～4 點派背景修正：(1) 新增可稽核的「非產品回歸」登錄（triage／PM 寫入，含 rc、項目、理由、單號），release.sh 正式版檢查只扣除已登錄項；(2) 最近 N 份報告時好時壞的項目標「不穩定」，不算新失敗；(3) regress_pin.py finish 讀寫改 errors="surrogateescape"；(4) 規則 6b 回歸改為最舊待正式線優先、被新 rc 取代的回歸自動停止，並提供正式停止／暫緩指令。第 8、9 點另派：推進器與 task_pr.py open 略過／拒絕 `prep/*` 與含出版線合併的分支；共用 CARGO_TARGET_DIR 切換 worktree 的規則寫入派工規範並由 cargo-gate 提醒。完成後寫 Done。
+
+**Done（coordinator 2026-12-23 08:30）：三個 PR 都已開，POLICY 皆 auto。**
+| PR | 分支 | head | 內容 |
+|---|---|---|---|
+| #666 | pr/regress-verdict-gate | 9e1af3d66 | 第 1 點 `regress_waive.py`（rc＋項目逐筆豁免，release.sh 判定扣除）；第 2 點 `regress_flaky.py`（最近 N=5 份 FAIL/PASS 交錯判不穩定，報告另列）；第 3 點 regress_pin finish 用 surrogateescape |
+| #670 | pr/regress-order | eff88e814 | 第 4 點 `regress_ctl.py`：order（最舊待正式線優先、暫緩線不排）、supersede（同線有新 rc 時 SIGTERM 舊回歸）、started／stop／hold／resume／status |
+| #664 | pr/prep-branch-guard | de3d106a9 | 第 8、9 點 |
+- 測試：#666 合 main 後 unittest 826 OK、doc-refs 334；release-e2e 1/477 FAIL 為 SAFE 項，比對真 HOME `deployed.json` 修改時間，與 07:03 線上部署 v0.10.0-rc.5 吻合，非本 PR。#670 unittest 809、release-e2e 473、pump-blocker 128、smoke 157 全 PASS。兩 PR 彼此及與 #646、#616 merge-tree 無衝突。
+- 已知限制：#670 合入前已啟動的回歸沒有 `.regress-running.json`，supersede／stop 管不到；`stop` 不加 `--hold` 時同 hash 1 小時後會重跑；不穩定判定跨線合計，未限定同線。
+- #657 合入後推進器需重啟；#670 改 pump.sh 規則 6b，合入後同樣要重啟推進器才生效。
