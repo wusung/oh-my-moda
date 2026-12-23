@@ -2,7 +2,7 @@ use super::*;
 
 /// Serializes tests that mutate process env (HOME / ANTHROPIC_*) so they
 /// cannot race each other within the shared test process.
-static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(super) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]
 fn parses_claude_code_hooks_and_missing_permissions_deny() {
@@ -311,7 +311,7 @@ fn test_default_settings() {
     assert_eq!((settings.resolved_model(), settings.model_name()), (None, String::new())); // D-064：不再寫死 "moda"
     assert!(settings.model_endpoint().is_none());
     assert_eq!(settings.model_endpoint_or_default(), DEFAULT_MODEL_ENDPOINT);
-    assert!(settings.model_api_key().is_none());
+    assert!(settings.model_access().unwrap().api_key.is_none());
     assert_eq!(settings.permissions.prompts, PermissionPrompts::User);
 
     unsafe {
@@ -342,9 +342,9 @@ fn test_permission_prompts_deserialize() {
 }
 
 #[test]
-fn test_safe_mode_ignores_custom_settings_file() {
+fn test_safe_mode_drops_only_customizations() {
     let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    // AC-051-02: a custom settings file on disk must not be applied in safe mode.
+    // REQ-051 FR-051-02/07: only customizations in a settings file are dropped in safe mode.
     // Isolate from the developer's shell env and real ~/.claude/settings.json,
     // which may define ANTHROPIC_* variables (legacy names honored as fallback).
     let iso_keys = [
@@ -378,7 +378,7 @@ fn test_safe_mode_ignores_custom_settings_file() {
     let custom = dir.join("custom-settings.json");
     std::fs::write(
         &custom,
-        r#"{"permissions":{"prompts":"deny","allow":[],"deny":["rm"]},"model":{"name":"custom-model","endpoint":"https://example.invalid/v1","api_key":"sk-custom"}}"#,
+        r#"{"permissions":{"prompts":"deny","allow":[],"deny":["rm"]},"model":{"name":"custom-model","endpoint":"https://example.invalid/v1","api_key":"sk-custom"},"hooks":{"Stop":[{"hooks":[]}]},"skills":{"paths":["/s"]},"keybindings":{"bindings":{"a":"b"}}}"#,
     )
     .unwrap();
 
@@ -389,12 +389,12 @@ fn test_safe_mode_ignores_custom_settings_file() {
     assert_eq!(normal.permissions.prompts, PermissionPrompts::Deny);
     assert_eq!(normal.model.name, "custom-model");
 
-    // In safe mode the same environment must yield factory defaults.
+    assert!(!normal.hooks.hooks.is_empty() && !normal.skills.paths.is_empty() && !normal.keybindings.bindings.is_empty());
+
+    // D-174：safe mode 只停用自訂項目，權限與一般設定和一般模式相同。
     let safe = Settings::load_with_safe_mode(true).unwrap();
-    assert_eq!(safe.permissions.prompts, PermissionPrompts::User);
-    assert_eq!(safe.model.name, "");
-    assert_eq!((safe.resolved_model(), safe.model_name()), (None, String::new())); // D-064：未設模型＝None
-    assert!(safe.permissions.deny.is_empty());
+    assert_eq!(safe.permissions, normal.permissions);
+    assert_eq!(safe.model, normal.model);
     assert!(safe.keybindings.bindings.is_empty());
     assert!(safe.hooks.hooks.is_empty());
     assert!(safe.skills.paths.is_empty());

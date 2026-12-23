@@ -35,3 +35,29 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+**rel-swe-20262262（2026-12-23）：檢查全部通過，可開 PR。合入時機由 rel-triage 通知。**
+
+分支 `RELEASE-v0.8.0-d164-d165`，從 main `b516818ea` 建立（含 `31c96b9da`），只有兩個 commit，都有 cherry picked 行：
+
+| 任務 | commit | 來源 |
+|---|---|---|
+| D-164 | `4dc48710c` | `3057141f9`，另補測試檔 3 處欄位 |
+| D-165 | `476c962ca` | `01fe7f4b4`，內容相同 |
+
+**與來源的差異：** main 的 D-089 讓 `Generation`、`GenerationChunk` 多了 `thinking` 欄位，`tests/d164_scratchpad_scope.rs` 因此編譯失敗。已補 3 處欄位並併入 D-164 commit，產品碼與斷言不變（rel-triage 已同意）。
+
+log 目錄：`/home/ubuntu/Workspace/ommd-sandbox/d164-d165-main/`
+
+| 項目 | 結果 | log |
+|---|---|---|
+| `cargo check --workspace --tests` | 通過；8 個 crate 都重編，路徑都是該 worktree | `check.log` |
+| D-164 測試 | scratchpad 單元 14 passed、d164 整合 13 passed、0 failed | `d164.log` |
+| purge 測試 | 單元 10 passed、整合 14 passed、0 failed | `purge.log` |
+| `D-164.sh` | 41 PASS、0 FAIL | `D-164.log` |
+| `D-165.sh` | 36 PASS、0 FAIL | `D-165.log` |
+| `module_lint.py` | `MODULE-LINT OK 582`，沒有調高基準 | — |
+
+- 驗收腳本用的執行檔 Commit＝`476c962cab81`，與分支 HEAD 相符。
+- 只改到 8 個檔，都在 `oh-my-moda/crates/` 的 agent 與 cli；沒有改到禁止的路徑。
+- 完整測試沒有在本機跑，由 PR 的 CI 執行。

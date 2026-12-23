@@ -177,7 +177,7 @@ fn custom_style_keep_coding_instructions_false_omits_builtin_swe_instructions() 
     });
     agent.output_styles.set_selected(Some("Custom".to_string()));
 
-    let parts = agent.system_prompt_parts(&Scratchpad::default()).unwrap();
+    let parts = agent.system_prompt_parts(&Scratchpad::default(), None).unwrap();
     assert!(!parts.contains("You are ommd"), "keep-coding-instructions=false 時移除內建 SWE 指令");
     assert!(parts.contains("Output style (Custom):"), "自訂風格內容仍注入系統提示");
 
@@ -190,7 +190,7 @@ fn custom_style_keep_coding_instructions_false_omits_builtin_swe_instructions() 
         force_for_plugin: false,
         source: OutputStyleSource::Project,
     });
-    let parts = agent.system_prompt_parts(&Scratchpad::default()).unwrap();
+    let parts = agent.system_prompt_parts(&Scratchpad::default(), None).unwrap();
     assert!(parts.contains("You are ommd"), "keep-coding-instructions=true 時保留內建 SWE 指令");
     assert!(parts.contains("Output style (Custom):"), "自訂風格內容仍注入系統提示");
 }
@@ -269,7 +269,7 @@ fn main_agent_system_prompt_without_subagent_suffix() {
         Arc::new(Settings::default()),
     );
     let parts = agent
-        .system_prompt_parts(&Scratchpad::default())
+        .system_prompt_parts(&Scratchpad::default(), None)
         .expect("主代理 system prompt 不得為空");
     assert!(
         !parts.contains("你是子代理"),
@@ -293,7 +293,7 @@ fn subagent_system_prompt_contains_subagent_suffix() {
     agent.is_subagent = true;
     agent.set_default_agent_type(Some("code-review".to_string()));
     let parts = agent
-        .system_prompt_parts(&Scratchpad::default())
+        .system_prompt_parts(&Scratchpad::default(), None)
         .expect("子代理 system prompt 不得為空");
     assert!(
         parts.contains("你是子代理"),

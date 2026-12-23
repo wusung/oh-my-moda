@@ -1,4 +1,4 @@
-use crate::tool::Tool;
+use crate::tool::{AccessKind, FileUse, Tool};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
@@ -43,6 +43,10 @@ impl Tool for EditTool {
             },
             "required": ["path", "old_string", "new_string"]
         })
+    }
+
+    fn file_use(&self, args: &Value) -> FileUse {
+        FileUse::path(AccessKind::Write, "path", args)
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {

@@ -44,3 +44,5 @@
 - 退回檔沒有註明屬於其他任務的條件，因此沒有略過的項目。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #635 c8038656a67163219fcc7bb013d85040c391e755（pr_merge.py）

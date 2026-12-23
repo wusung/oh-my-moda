@@ -67,6 +67,9 @@ fn merge_list(flag: &str, list: RuleList, items: &[String], target: &mut Vec<Str
     for raw in items.iter().flat_map(|s| split_tool_list(s)) {
         match check_rule_in(&raw, list) {
             Ok(()) => {
+                if let Some(note) = crate::path_rules::advice::text_only_note(&raw, list) {
+                    warnings.push(format!("ommd: warning: {flag}: '{raw}' {note}"));
+                }
                 if !target.iter().any(|r| r == &raw) {
                     target.push(raw.clone());
                 }

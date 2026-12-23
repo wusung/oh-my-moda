@@ -223,10 +223,13 @@ pub struct AnthropicModel {
     fixed_max_tokens: Option<u32>,
     /// D-089：未設 `MAX_THINKING_TOKENS` 時的 thinking 預算；`None` 表示不送 `thinking`。
     default_thinking_budget: Option<u32>,
+    /// D-105：一律不送 `thinking`，也不看 `MAX_THINKING_TOKENS`（權限分類器）。
+    omit_thinking: bool,
 }
 
 /// 每次請求呼叫的金鑰解析器（回傳機密值，呼叫端不得記錄）。
-pub type KeyResolver = std::sync::Arc<dyn Fn() -> Option<String> + Send + Sync>;
+/// `Ok(None)`＝沒有金鑰；`Err`＝不得送出（D-113：未信任專案指定的 endpoint）。
+pub type KeyResolver = std::sync::Arc<dyn Fn() -> anyhow::Result<Option<String>> + Send + Sync>;
 
 impl AnthropicModel {
     /// Create a new AnthropicModel.
@@ -258,10 +261,12 @@ impl AnthropicModel {
             retry: Retrier::from_env(),
             fixed_max_tokens: None,
             default_thinking_budget: None,
+            omit_thinking: false,
         }
     }
 
     /// REQ-221：以解析器取代固定金鑰（`api_key` 為 `None` 時使用；每次請求重新呼叫）。
+    /// 設定解析器後不再自行讀環境變數，否則會繞過解析器的拒絕（D-113）。
     pub fn with_key_resolver(mut self, resolver: KeyResolver) -> Self {
         self.key_resolver = Some(resolver);
         self
@@ -285,6 +290,12 @@ impl AnthropicModel {
     /// D-089：未設 `MAX_THINKING_TOKENS` 時的 thinking 預算（settings `alwaysThinkingEnabled`）。
     pub fn with_default_thinking_budget(mut self, budget: Option<u32>) -> Self {
         self.default_thinking_budget = budget;
+        self
+    }
+
+    /// D-105（FR-180-15）：請求一律不帶 `thinking`，不受 `MAX_THINKING_TOKENS` 影響。
+    pub fn without_thinking(mut self) -> Self {
+        self.omit_thinking = true;
         self
     }
 
@@ -324,7 +335,7 @@ impl AnthropicModel {
     /// Same base URL and credentials as the chat endpoint. Error messages
     /// carry the host only, never credentials.
     pub async fn list_models(&self) -> Result<Vec<String>, anyhow::Error> {
-        let api_key = self.get_api_key().ok_or_else(|| self.missing_key_error())?;
+        let api_key = self.get_api_key()?;
         let url = self.models_url();
         let host = self.host();
         let response = timeout(
@@ -337,7 +348,10 @@ impl AnthropicModel {
         )
         .await
         .map_err(|_| anyhow::anyhow!("timed out fetching model list from {} after 10s", host))?
-        .map_err(|e| anyhow::anyhow!("failed to fetch model list from {}: {}", host, e))?;
+        .map_err(|e| match crate::tls::redirect_refused(&e) {
+            Some(refused) => anyhow::Error::new(refused),
+            None => anyhow::anyhow!("failed to fetch model list from {}: {}", host, e),
+        })?;
 
         let status = response.status();
         if !status.is_success() {
@@ -367,15 +381,19 @@ impl AnthropicModel {
         }
     }
 
-    fn get_api_key(&self) -> Option<String> {
-        self.api_key
-            .clone()
-            .or_else(|| self.key_resolver.as_ref().and_then(|f| f()))
-            .or_else(|| {
-                std::env::var("OMMD_AUTH_TOKEN")
-                    .ok()
-                    .filter(|v| !v.is_empty())
-            })
+    fn get_api_key(&self) -> Result<String, anyhow::Error> {
+        let key = match (&self.api_key, &self.key_resolver) {
+            (Some(key), _) => Some(key.clone()),
+            (None, Some(resolve)) => resolve()?,
+            (None, None) => Self::env_api_key(),
+        };
+        key.ok_or_else(|| self.missing_key_error())
+    }
+
+    fn env_api_key() -> Option<String> {
+        std::env::var("OMMD_AUTH_TOKEN")
+            .ok()
+            .filter(|v| !v.is_empty())
             .or_else(|| std::env::var("OMMD_API_KEY").ok().filter(|v| !v.is_empty()))
             .or_else(|| legacy_env("ANTHROPIC_AUTH_TOKEN"))
             .or_else(|| legacy_env("ANTHROPIC_API_KEY"))
@@ -420,7 +438,7 @@ impl Model for AnthropicModel {
         tools: Option<Vec<Value>>,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<Generation, anyhow::Error> {
-        let api_key = self.get_api_key().ok_or_else(|| self.missing_key_error())?;
+        let api_key = self.get_api_key()?;
 
         let max_tokens = match self.fixed_max_tokens {
             Some(default) => fixed_default_max_tokens(default),
@@ -441,7 +459,9 @@ impl Model for AnthropicModel {
             payload["tools"] = serde_json::to_value(translate_tools(tools))?;
         }
 
-        crate::thinking::apply_to_request(&mut payload, max_tokens, self.default_thinking_budget);
+        if !self.omit_thinking {
+            crate::thinking::apply_to_request(&mut payload, max_tokens, self.default_thinking_budget);
+        }
 
         // D-106：暫時性錯誤在尚未輸出文字／tool_use 前重試（兩條路徑共用 `crate::retry`）。
         self.retry.run(sse::StreamAttempt { model: self, api_key: &api_key, payload: &payload, sink }).await
@@ -477,6 +497,11 @@ impl Model for AnthropicModel {
 
     fn endpoint(&self) -> Option<&str> {
         Some(&self.endpoint)
+    }
+
+    async fn context_window(&self) -> Option<u32> {
+        let key = self.get_api_key().ok()?; // endpoint 未受信任時不送請求（D-113），由主請求回報
+        crate::model_limits::limits_for(&self.client, &self.endpoint, Some(&key), &self.model).await.context_window
     }
 }
 

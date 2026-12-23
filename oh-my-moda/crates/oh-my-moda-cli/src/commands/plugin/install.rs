@@ -26,10 +26,7 @@ fn build_agent(args: &Args) -> Agent {
     let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
-    let mut agent = Agent::new(Arc::new(ModaModel::new(
-        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
-        settings.model_api_key()
-    ).with_default_model(settings.resolved_model())), settings.clone());
+    let mut agent = Agent::new(Arc::new(model_access::moda(&settings)), settings.clone());
     agent.register_tool(BashTool::new());
     agent.register_tool(ReadTool::new());
     agent.register_tool(WriteTool::new());
