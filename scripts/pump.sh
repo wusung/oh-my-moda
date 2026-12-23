@@ -388,7 +388,9 @@ fi
 python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" pump "${qa_ids[@]}" >/dev/null 2>&1   # 殘留 qa tab 不得永久擋規則 6：閒置且無未完成批次 → 關 tab；久無進展 → coordinator（2026-12-14 v0.6.0 卡 D-019／SA-248）
 # 6b 驗收回歸（使用者 2026-12-06）：已部署 hash 還沒有回歸報告、且有 qa 納管的驗收腳本 → 背景跑 regress-acceptance.sh（自帶 lock，同一 hash 只跑一次）
 #    多版號線（2026-12-07）：主執行檔之外，並行槽 ~/.local/state/oh-my-moda/lines/v*/deployed.json（較舊主線、hotfix）也要回歸；一輪只啟動一個
-for dj in "$MAIN_STAMP" "$LINES"/v*/deployed.json; do
+#    排序與停止（REGRESS-verdict-gate 第 4 點，2026-12-23：rc.3 部署後 rc.2 的回歸仍占鎖；正式版要從最舊的線依序發）：scripts/py/regress_ctl.py
+python3 -I "$ROOT/scripts/py/regress_ctl.py" --root "$ROOT" supersede "$MAIN_STAMP" "$LINES"/v*/deployed.json >/dev/null   # 正在跑的回歸已被同線新 rc 取代 → SIGTERM（guard 轉送給 timeout 群組並完成比對／還原後主腳本不開下一支、EXIT 清理；不刪鎖檔）
+for dj in $(python3 -I "$ROOT/scripts/py/regress_ctl.py" --root "$ROOT" order "$MAIN_STAMP" "$LINES"/v*/deployed.json); do   # 最舊的待正式線優先、暫緩（regress_ctl.py hold）的線不列
   [ -f "$dj" ] || continue
   if [ "$dj" = "$MAIN_STAMP" ]; then rh=$(jq -r '.hash // empty' "$dj" 2>/dev/null); sv=$(jq -r '.semver // ""' "$dj" 2>/dev/null); [[ $rh =~ ^[0-9a-f]{7,40}$ ]] || continue
   else ok=$(stamp_ok "$dj") || continue; read -r sv rh _ <<<"$ok"              # 並行槽：須通過驗證，且只回歸尚未正式的 rc

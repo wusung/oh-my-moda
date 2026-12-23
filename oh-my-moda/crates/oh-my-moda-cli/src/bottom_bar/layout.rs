@@ -11,8 +11,6 @@ const MIN_CONTENT_ROWS: u16 = 4;
 const BASE_ROWS: u16 = 6;
 const MIN_COLS: u16 = 20;
 const QUEUE_WHILE_ASKING: usize = 4;
-/// 沒有多餘空間時，暫時區仍可用的列數（取自對話區）。
-const MIN_PREVIEW_ROWS: usize = 1;
 
 /// 底部區要顯示的內容。
 #[derive(Debug, Default, Clone)]
@@ -34,8 +32,6 @@ pub(super) struct Content {
     /// 工作中：由底部區自己畫游標（實際游標在對話區）。
     pub draw_caret: bool,
     pub depth: ColorDepth,
-    /// 回覆尚未確定的部分（FR-315-07），顯示在最上方；只顯示最後幾列。
-    pub preview: Vec<String>,
 }
 
 /// 排好的底部區：由上到下的列，與輸入游標位置（列索引、欄索引，0 起算）。
@@ -78,9 +74,6 @@ pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
         progress = queue::FULL.to_string();
     }
     let queue = queue::rows(&c.queue, width, if c.asking { room.min(QUEUE_WHILE_ASKING) } else { room }, c.depth);
-    let preview = preview_rows(rows).min(room.saturating_sub(queue.len())).max(MIN_PREVIEW_ROWS);
-    let preview = c.preview.iter().skip(c.preview.len().saturating_sub(preview));
-    out.splice(0..0, preview.map(|row| truncate_str(row, width, "").into_owned()));
     out.extend(queue);
     out.extend([fit(&progress, width), divider(c.name.as_deref())]);
     let caret = (out.len() as u16 + caret.0, caret.1);
@@ -91,10 +84,22 @@ pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
     Layout { rows: out, caret }
 }
 
-/// 暫時區的列數上限。終端縮到一半寬時，底部區的每一列可能折成兩列；超出畫面的列會進入捲動紀錄，
-/// 之後清不掉，所以整個底部區不超過終端高度的一半。
-pub(super) fn preview_rows(rows: u16) -> usize {
-    (rows / 2).saturating_sub(BASE_ROWS) as usize
+/// 暫時區的文字列數上限；`bar` 是底部區的列數。
+///
+/// 暫時區加上底部區不超過終端高度的一半：終端縮窄時每一列可能折成兩列，超出畫面的列會進入捲動紀錄，
+/// 之後清不掉。
+/// 對話區至少留下開頭的空白列、與進度列之間的空白列，以及一列已確定的內容。
+fn preview_rows(rows: u16, bar: usize) -> usize {
+    let rows = rows as usize;
+    let limit = (rows / 2).saturating_sub(bar);
+    limit.clamp(1, rows.saturating_sub(bar + 3).max(1))
+}
+
+/// 暫時區要顯示的列：開頭的空白列保留，文字超過上限時只留最後幾列。
+pub(super) fn preview(all: &[String], (cols, rows): (u16, u16), bar: usize) -> Vec<String> {
+    let (gap, text) = all.split_at(usize::from(all.first().is_some_and(String::is_empty)));
+    let skip = text.len().saturating_sub(preview_rows(rows, bar));
+    gap.iter().chain(&text[skip..]).map(|row| truncate_str(row, cols as usize, "").into_owned()).collect()
 }
 
 fn fit(s: &str, width: usize) -> String {
