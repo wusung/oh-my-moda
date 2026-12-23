@@ -45,7 +45,7 @@
 |努力程度 (--effort)| `claude --help` 顯示 `--effort <level>` 選項，說明「Effort level for the current session (low, medium, high, xhigh, max)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作努力程度選項） | M1 |REQ-028-effort.md|
 |模型選擇 (--model, --fallback-model)| `claude --help` 顯示 `--model <model>` 和 `--fallback-model <model>` 選項，說明分別為「Model for the current session」和「Models to fall back to when the main model is busy or unavailable」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作模型選擇選項） | M1 |REQ-029-model.md|
 |模型列表 (--list-models)| `ommd --help` 顯示 `--list-models` 選項：List model ids offered by the configured endpoint, one per line, then exit【來源: ommd --help】 | 未實作 | M1 |REQ-206-list-models.md|
-|花費上限 (--max-budget-usd)| 只在 `-p` 生效，模型回應後檢查，超出時 `error_max_budget_usd`、exit 1，互動模式忽略；moda 模型計價來源待 PM（OQ-1）【來源: cli-reference；CC 2.1.353 黑箱實測】 | 未實作（`-p` 的 total_cost_usd 固定 0）；PM 已採用（計價：端點單價→modelPricing→預設價） | 開放線 |REQ-034-max-budget.md|
+|花費上限 (--max-budget-usd)| 只在 `-p` 生效，模型回應後檢查，超出時 `error_max_budget_usd`、exit 1，互動模式忽略；查無單價的模型以預設價計（input 4、output 20）【來源: cli-reference；CC 2.1.353、2.1.357 黑箱實測】 | 未實作（`-p` 花費不含快取 token、未知模型為 0）；PM 已採用（計價：端點單價→modelPricing→內建表→預設價） | 開放線 |REQ-034-max-budget.md|
 |System prompt 旗標（`--system-prompt[-file]`、`--append-system-prompt[-file]`）| 取代或附加 system prompt；檔案形式在前、重複取最後一個、檔案不存在 exit 1；互動與 `-p` 都生效；hooks 部分歸 REQ-004【來源: cli-reference；CC 2.1.353 黑箱實測】 | 部分實作（只有 `--append-system-prompt`）；PM 已採用 | 開放線 |REQ-030-system-prompt-flags.md|
 |Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-214-include-partial-messages.md|
 |`-p` 輸入格式（`--input-format text／stream-json`）| text：位置參數與 stdin 合併；stream-json：JSONL 多輪、每則一個 result，須配 `--output-format stream-json`；`--output-format` 只有 text／json／stream-json（yaml 等非 CC 值建議移除）【來源: claude --help、cli-reference；CC 2.1.353 黑箱實測】 | 未實作（`--output-format` 已有）；PM 已採用（stdin 合併為不相容變更） | 開放線 |REQ-031-io-format.md|
@@ -61,7 +61,7 @@
 |--remote-control [name]| Start an interactive session with Remote【來源: claude --help】 | 未實作 | M2 |REQ-047-remote-control.md|
 |--remote-control-session-name-prefix <prefix>| Related to remote control【來源: claude --help】 | 未實作 | M2 |REQ-048-remote-control-prefix.md|
 |--replay-user-messages| Re-emit user messages from stdin back on stdout【來源: claude --help】 | 未實作 | M2 |REQ-049-replay-user-messages.md|
-|受限模式 (--restricted)| 移除能執行命令的內建工具與 WebFetch（`--tools` 指名才恢復）、不讀使用者與專案設定、檔案工具限制在工作目錄、拒絕 bypassPermissions【來源: claude --help、cli-reference；CC 2.1.357 黑箱實測】 | 未實作（旗標沒有移除工具）；2026-12-24 重寫，待 PM 採用 | 開放線（第 1 批併入 SA-017） |REQ-050-restricted.md|
+|受限模式 (--restricted)| 移除能執行命令的內建工具與 WebFetch（`--tools` 指名才恢復）、不讀使用者與專案設定、檔案工具限制在工作目錄、拒絕 bypassPermissions【來源: claude --help、cli-reference；CC 2.1.357 黑箱實測】 | 未實作（旗標沒有移除工具）；PM 已採用 | 開放線（第 1 批併入 SA-017） |REQ-050-restricted.md|
 |--safe-mode| 停用自訂項目（指示檔、技能、外掛、hooks、MCP 等），組織政策與權限規則照常生效；`CLAUDE_CODE_SAFE_MODE`【來源: https://code.claude.com/docs/en/debug-your-config.md 、cli-reference、env-vars；CC 2.1.356 實測】 | 部分實作（政策與權限規則失效，D-174；AGENTS.md、MCP 未停用） | 開放線 v0.11.0（D-174、SA-334） |REQ-051-safe-mode.md|
 |--strict-mcp-config| Only use MCP servers from --mcp-config, disallowing custom MCP servers【來源: claude --help】 | 未實作 | M2 |REQ-052-strict-mcp-config.md|
 |--teleport [session]| Resume a teleport session, optionally specifying which session to teleport to【來源: claude --help】 | 未實作 | M2 |REQ-053-teleport.md|
