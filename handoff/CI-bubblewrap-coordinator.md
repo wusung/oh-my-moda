@@ -23,3 +23,14 @@
 **Done when：** 在下方寫 PR 編號、AC1～AC3 的 CI run 連結，最後一行寫 `**Done：**`。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 19:15）：** 照 Scope 實作，已交背景在 pr/ci-bubblewrap 開 PR（ci.yml 安裝 bubblewrap、socat、tmux、bwrap 自我檢查後設 OMMD_TEST_REQUIRE_BWRAP=1、列出略過的測試）；PR 的 CI 跑完後在此補 AC1、AC3 連結。AC2 待 #716 合入後的第一次 main CI。
+
+**結果（coordinator 2026-12-23）：** PR #724（pr/ci-bubblewrap，head 6c8d6becc，POLICY auto）交 review。
+- ci.yml build-test：新增「sandbox tools」步驟（缺才 apt 安裝；這次只裝 socat，bwrap、tmux 映像已有），印版本、`bwrap --ro-bind / / --unshare-all true` 自我檢查，成功才寫 `OMMD_TEST_REQUIRE_BWRAP=1` 到 GITHUB_ENV；失敗且 AppArmor 限制 userns 時只在該 runner 以 sysctl 放寬重試，仍失敗只發 warning。nextest 產 JUnit（主控台輸出不變），新增「skipped tests」步驟（scripts/py/ci_test_skips.py，不擋 CI）列出印 SKIP／略過／SKIPPED 的測試與總數。scripts.md 同 commit 更新。
+- AC1：https://github.com/wusung/oh-my-moda/actions/runs/51319305501 （attempt 2，build-test job 158547515180）：`bwrap: bubblewrap 0.11.1`、`socat 1.8.1.1`、`tmux 3.6`、`bwrap self-check: PASS (ok)`；後續步驟 env 有 OMMD_TEST_REQUIRE_BWRAP=1。測試 `3531 passed, 7 skipped`（ignored），`TEST SKIPS 0`。
+- AC3：build-test 286／304 秒，對 base main run 51315342714 的 242 秒多 44～62 秒（近期 PR run 254～323 秒）；sandbox tools 步驟 9～16 秒。在 2 分鐘內。
+- attempt 1 敗在 d114_respawn::ac24_trusted_respawn_does_not_ask 60 秒逾時（D-221 第 3 例），只重跑失敗 job 後全綠。可能關聯：產品碼要 PATH 同時有 bwrap 與 socat 才啟用 OS 沙箱，本 PR 讓 CI 首次有 socat；已告知 lead。
+- AC2：待 #716 合入後第一次 main CI 確認 sa093_sandbox_fs 18 項實際執行，屆時補記。
+
+**Done：** PR #724；AC1、AC3 見 run 51319305501；AC2 待 #716 合入後補記。
