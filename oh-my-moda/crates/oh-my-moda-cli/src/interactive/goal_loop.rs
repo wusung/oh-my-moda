@@ -21,6 +21,11 @@ use uuid::Uuid;
 /// SA-118：本互動 session 的識別（`ommd stop <id>` 與 Interrupt payload 用）。
 static SESSION: Mutex<Option<Uuid>> = Mutex::new(None);
 
+/// D-124：會話切換後，後續回合（含 `/goal` 直接開始的）改用新的識別。
+pub fn set_session(id: Option<Uuid>) {
+    *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = id;
+}
+
 /// 一次模型回合之後的動作。
 enum Next {
     /// 自動開下一回合（`/goal` 續行、check-in 或重試）。
@@ -133,7 +138,7 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
             return Next::Stopped;
         }
     };
-    println!("{msg}");
+    println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&msg)); // 含評估器理由（D-181）
     record_evaluation(&guard, &condition, rounds);
     let Some(g) = guard.goal.as_mut().filter(|g| g.is_active()) else { return Next::Done };
     if stall::note_round(g, tool_calls) {

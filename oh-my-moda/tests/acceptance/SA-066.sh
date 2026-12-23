@@ -12,6 +12,7 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export OMMD_MODEL=stub-model OMMD_AUTH_TOKEN=sa066-fake-key OMMD_BASE_URL=http://127.0.0.1:9
 echo "=== SA-066（$(timeout 30 "$BIN" --version </dev/null 2>&1 | head -1)；$ROOT）==="
 # srv <名稱> <jq 路徑>：從目前目錄的設定（./.mcp.json 或 ~/.ommd.json 專案區）取該伺服器的欄位；沒有這個伺服器時印 MISSING

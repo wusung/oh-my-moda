@@ -19,7 +19,12 @@ use oh_my_moda_model::Model;
 
 pub mod login;
 pub mod logout;
+mod mcp;
 pub mod output_style;
+pub mod registry;
+
+/// 清除畫面並把游標移到左上角（`/clear`）。
+pub const CLEAR_SCREEN: &str = "\x1b[2J\x1b[1;1H";
 
 /// A skill that has been loaded (validated) in this session.
 struct LoadedSkill {
@@ -30,6 +35,9 @@ struct LoadedSkill {
 pub struct SkillManager {
     /// The set of loaded skills, keyed by skill name.
     loaded_skills: HashMap<String, LoadedSkill>,
+    /// 外掛中已通過檢查的技能（D-131）。只以這份登記查找，不搜尋外掛目錄，
+    /// 否則載入時略過的技能（例：符號連結離開外掛）仍會被找到。
+    plugin_skills: Vec<SkillDefinition>,
     /// Configuration for skill loading.
     pub config: oh_my_moda_config::settings::SkillsSettings,
     /// 背景執行中的 `/code-review`／`/review` 與完成通知。
@@ -41,6 +49,7 @@ impl SkillManager {
     pub fn new(config: oh_my_moda_config::settings::SkillsSettings) -> Self {
         Self {
             loaded_skills: HashMap::new(),
+            plugin_skills: Vec::new(),
             config,
             background_reviews: BackgroundReviews::default(),
         }
@@ -48,6 +57,15 @@ impl SkillManager {
 
     fn search_paths(&self) -> Vec<PathBuf> {
         self.config.paths.iter().map(PathBuf::from).collect()
+    }
+
+    /// 依名稱找技能：先找設定的搜尋路徑，再找外掛登記的技能（技能名稱優先，其次目錄名稱）。
+    fn find_skill(&self, name: &str) -> anyhow::Result<SkillDefinition> {
+        skills::find_skill(&self.search_paths(), name).or_else(|e| {
+            let by_name = self.plugin_skills.iter().find(|s| s.name == name);
+            let by_dir = || self.plugin_skills.iter().find(|s| s.dir.file_name().is_some_and(|d| d == name));
+            by_name.or_else(by_dir).cloned().ok_or(e)
+        })
     }
 
     /// Load a skill from a directory.
@@ -73,6 +91,13 @@ impl SkillManager {
         Ok(())
     }
 
+    /// 登記外掛中已通過檢查的技能：本會話可用，`/skill remove` 後也能再載入。
+    pub fn register_plugin_skill(&mut self, definition: SkillDefinition) -> anyhow::Result<()> {
+        self.register_loaded_skill(definition.clone())?;
+        self.plugin_skills.push(definition);
+        Ok(())
+    }
+
     /// Unload a skill by name.
     pub async fn unload_skill(&mut self, skill_name: &str, _agent: &mut Agent) -> anyhow::Result<()> {
         self.loaded_skills
@@ -88,16 +113,10 @@ impl SkillManager {
         names
     }
 
-    /// Attempt to load a skill by name from the configured skill paths.
-    pub async fn load_skill_by_name(&mut self, skill_name: &str, agent: &mut Agent) -> anyhow::Result<()> {
-        let paths = self.search_paths();
-        let skill = skills::find_skill(&paths, skill_name)?;
-        if self.loaded_skills.contains_key(&skill.name) {
-            anyhow::bail!("Skill '{}' is already loaded", skill.name);
-        }
-        // Validate (again) and store; `load_skill` does the bookkeeping.
-        let dir = skill.dir.clone();
-        self.load_skill(&dir, agent).await
+    /// Attempt to load a skill by name from the configured skill paths or the loaded plugins.
+    pub async fn load_skill_by_name(&mut self, skill_name: &str, _agent: &mut Agent) -> anyhow::Result<()> {
+        let skill = self.find_skill(skill_name)?;
+        self.register_loaded_skill(skill)
     }
 
     /// Execute a skill by name with the given arguments (FR-007-01/03, AC-007-01/02/03).
@@ -108,8 +127,7 @@ impl SkillManager {
         let skill = if let Some(loaded) = self.loaded_skills.get(skill_name) {
             loaded.definition.clone()
         } else {
-            let paths = self.search_paths();
-            match skills::find_skill(&paths, skill_name) {
+            match self.find_skill(skill_name) {
                 Ok(s) => s,
                 Err(e) => return format!("Failed to load skill '{skill_name}': {e}"),
             }
@@ -120,9 +138,16 @@ impl SkillManager {
         }
     }
 
-    /// List all installed (on-disk) skills across the configured paths (AC-007-04).
+    /// List all installed (on-disk) skills across the configured paths and loaded plugins (AC-007-04).
     pub fn list_installed_skills(&self) -> (Vec<SkillDefinition>, Vec<String>) {
-        skills::list_installed_skills(&self.search_paths())
+        let (mut installed, warnings) = skills::list_installed_skills(&self.search_paths());
+        for skill in &self.plugin_skills {
+            if !installed.iter().any(|s| s.name == skill.name) {
+                installed.push(skill.clone());
+            }
+        }
+        installed.sort_by(|a, b| a.name.cmp(&b.name));
+        (installed, warnings)
     }
 
     /// Automatically load skills from configured paths if auto_load is enabled.
@@ -148,7 +173,8 @@ impl SkillManager {
             return Ok(None);
         }
 
-        match parts[0] {
+        // 名稱以判定表為準（REQ-296 NFR-296-02）：不在表內的落入 `Unknown command`。
+        match registry::find(parts[0]).map_or("", |c| c.name) {
             "/skill" => self.handle_skill_subcommand(parts, agent).await,
             "/agent" => self.handle_agent_subcommand(parts, agent).await,
             "/help" => Ok(Some(self.get_help())),
@@ -157,16 +183,20 @@ impl SkillManager {
                 // Just show the config
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
-            "/context" => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
+            "/context" => match &agent.history_recorder {
+                Some(rec) => Ok(Some(crate::context_command::context_output(rec.snapshot(), parts.get(1) == Some(&"all")))),
+                None => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
+            },
             "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),
             "/login" => Ok(Some(login::handle(&parts))),
-            "/mcp" => self.handle_mcp(parts, agent).await,
+            "/mcp" => Ok(Some(mcp::handle(agent))),
             "/logout" => Ok(Some(logout::handle(&parts))),
             "/output-style" => self.handle_output_style(parts, agent).await,
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
             "/permissions" => self.handle_permissions(parts, agent).await,
-            "/clear" => Ok(Some(self.handle_clear())),
+            // 互動模式由 CLI 的 session_switch 先處理（切換會話）；這裡只有清畫面。
+            "/clear" | "/new" | "/reset" => Ok(Some(CLEAR_SCREEN.to_string())),
             "/code-review" => self.background_reviews.start(&parts, agent.model.clone(), ReviewEnv::from_cwd()).map(Some),
             "/copy" => crate::copy_command::handle_copy_command(parts, agent).await,
             "/debug" => Ok(Some(oh_my_moda_config::debug::status().trim_end().to_string())), // REQ-016 FR-016-06
@@ -496,12 +526,6 @@ impl SkillManager {
         Ok(Some(format!("Teleport command invoked with args: {:?}", &parts[1..])))
     }
 
-    /// Handle the /clear command.
-    /// Returns the ANSI escape code to clear the screen.
-    fn handle_clear(&self) -> String {
-        "\x1b[2J\x1b[1;1H".to_string()
-    }
-
     /// Handle the /run command.
     /// Executes the given command using the BashTool.
     async fn handle_run(&mut self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
@@ -578,25 +602,13 @@ impl SkillManager {
         Ok(Some(response))
     }
 
-    /// `/mcp` — 顯示 MCP 伺服器狀態摘要（REQ-066 / REQ-122）。
-    ///
-    /// 詳細的伺服器頁面與「Server message」請透過 `ommd mcp get <名稱>` 查看。
-    async fn handle_mcp(&self, _parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
-        Ok(Some(
-            "MCP 伺服器：\n\
-              透過 `ommd mcp get <名稱>` 檢視單一伺服器的連線狀態與 Server message；\n\
-              透過 `ommd mcp list` 列出已設定的 MCP 伺服器。\n"
-                .to_string(),
-        ))
-    }
-
     /// Get help text for slash commands.
     fn get_help(&self) -> String {
         let mut help = String::from("Available slash commands:\n");
         help.push_str("  /help - Show this help message\n");
         help.push_str("  /exit, /quit - Exit the agent\n");
         help.push_str("  /autocompact [<tokens>|<N>%|0|auto] - Show/set the auto-compact window (REQ-094)\n");
-        help.push_str("  /clear - Clear the terminal screen\n");
+        help.push_str("  /clear [name] - Start a new conversation with empty context; name labels the previous one (use /resume to return); aliases /reset, /new\n");
         help.push_str("  /code-review [low|medium|high|xhigh|max] [target] [flags] - Review changes for bugs; alias /review (REQ-276)\n");
         help.push_str("  /copy [N] - Copy the last (or Nth-latest) assistant response to clipboard (REQ-095)\n");
         help.push_str("  /cost - 顯示 session 預估花費（與 /usage 相同，REQ-081）\n");
@@ -658,6 +670,11 @@ impl SlashCommandHandler {
         }
     }
 
+    /// D-124：切換目前會話；之後 `/usage`、`/cost` 讀新會話的歷史。
+    pub fn set_session(&mut self, session_id: Option<Uuid>) {
+        self.session_id = session_id;
+    }
+
     /// Handle a slash command input.
     ///
     /// Returns the output string if the command was recognized, or an error
@@ -690,12 +707,14 @@ impl SlashCommandHandler {
         // 暫存 agent 用完即丟；背景審查要登記在本 handler 的佇列。
         temp_agent.skill_manager.background_reviews = self.background_reviews.clone();
 
-        // D-102：同步主會話的 skill_manager（loaded_skills + config.paths）到 temp agent，
+        // D-102：同步主會話的 skill_manager（loaded_skills、plugin_skills、config.paths）到 temp agent，
         // 讓斜線命令能找到經 --plugin-dir / --plugin-url / registry 載入的外掛技能。
         // SlashCommandHandler 與 SkillManager 同模組，可存取私有欄位 loaded_skills。
         {
             let live_agent = agent_clone.lock().expect("Failed to lock agent");
+            temp_agent.mcp = live_agent.mcp.clone(); // `/mcp` 列出本次會話缺少的環境變數（REQ-299）
             temp_agent.skill_manager.config.paths = live_agent.skill_manager.config.paths.clone();
+            temp_agent.skill_manager.plugin_skills = live_agent.skill_manager.plugin_skills.clone();
             for (name, loaded_skill) in &live_agent.skill_manager.loaded_skills {
                 temp_agent.skill_manager.loaded_skills.insert(
                     name.clone(),

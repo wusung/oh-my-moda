@@ -34,30 +34,91 @@ fn is_invisible(c: char) -> bool {
 /// 回傳 `label` 接上可安全顯示的 `untrusted`。`label` 是程式自己的文字，原樣輸出。
 /// stdout、stderr 都不是終端時不折行（例如 `purge` 的輸出導向檔案）。
 pub fn prompt_text(label: &str, untrusted: &str) -> String {
+    fold(label, untrusted, width())
+}
+
+/// 同 [`prompt_text`]，但固定只有一行（選單項目）：換行顯示為 `\x0a`，放不下的部分以 `...` 代替。
+pub fn prompt_line(label: &str, untrusted: &str) -> String {
+    one_line(label, untrusted, width())
+}
+
+/// 一個欄位：同 [`prompt_text`]，但換行顯示為 `\x0a`，續行比 [`INDENT`] 多縮一層，
+/// 因此以 `INDENT` 開頭的列一定是新欄位。
+pub fn prompt_field(label: &str, untrusted: &str) -> String {
+    let rows = fold_rows(label, &untrusted.replace('\n', r"\x0a"), &INDENT.repeat(2), width());
+    rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n")
+}
+
+pub(crate) fn width() -> usize {
     let on_terminal = std::io::stdout().is_terminal() || std::io::stderr().is_terminal();
-    fold(label, untrusted, if on_terminal { crate::tool_render::terminal_width() } else { usize::MAX })
+    if on_terminal { crate::tool_render::terminal_width() } else { usize::MAX }
+}
+
+fn one_line(label: &str, untrusted: &str, width: usize) -> String {
+    const MORE: &str = "...";
+    let text = untrusted.replace('\n', r"\x0a");
+    let shown = fold(label, &text, width);
+    if !shown.contains('\n') {
+        return shown;
+    }
+    let shown = fold(label, &text, width.saturating_sub(MORE.len()));
+    shown.split('\n').next().unwrap_or_default().to_string() + MORE
 }
 
 fn fold(label: &str, untrusted: &str, width: usize) -> String {
-    let last_line = label.rsplit('\n').next().unwrap_or_default();
-    let mut col = last_line.chars().fold(0, advance);
-    let mut out = label.to_string();
+    let rows = fold_rows(label, untrusted, INDENT, width);
+    rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n")
+}
+
+/// 折行後的一列。
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Row {
+    pub text: String,
+    /// 這一列用掉的 `untrusted` 字元數，包含結束這一列的換行。
+    pub chars: usize,
+}
+
+/// 把可安全顯示的 `untrusted` 接在 `prefix` 之後並折行；第二列起以 `indent` 開頭。
+/// `prefix` 原樣放在第一列，必須是程式自己的文字或已轉換過的內容。
+pub(crate) fn fold_rows(prefix: &str, untrusted: &str, indent: &str, width: usize) -> Vec<Row> {
+    let mut col = columns(prefix.rsplit('\n').next().unwrap_or_default());
+    let mut rows = Vec::new();
+    let mut row = Row { text: prefix.to_string(), chars: 0 };
     for c in untrusted.chars() {
+        // 一般 ASCII 佔大多數且必定原樣顯示、佔一欄，不逐字配置字串。
+        if matches!(c, ' '..='~') && (col < width || col <= indent.len()) {
+            row.text.push(c);
+            row.chars += 1;
+            col += 1;
+            continue;
+        }
         let shown = visible(c);
         let mut end = shown.chars().fold(col, advance);
-        if c == '\n' || (end > width && col > INDENT.len()) {
-            out.push('\n');
-            out.push_str(INDENT);
-            col = INDENT.len();
+        if c == '\n' || (end > width && col > indent.len()) {
+            row.chars += usize::from(c == '\n');
+            rows.push(std::mem::replace(&mut row, Row { text: indent.to_string(), chars: 0 }));
+            col = indent.len();
             if c == '\n' {
                 continue;
             }
             end = shown.chars().fold(col, advance);
         }
-        out.push_str(&shown);
+        row.text.push_str(&shown);
+        row.chars += 1;
         col = end;
     }
-    out
+    rows.push(row);
+    rows
+}
+
+/// 單行文字在終端佔用的欄數。
+pub(crate) fn columns(line: &str) -> usize {
+    line.chars().fold(0, advance)
+}
+
+/// 工具標頭用：與提示相同的寫法，但不折行；換行顯示為 `\x0a`。
+pub(crate) fn visible_inline(untrusted: &str) -> String {
+    untrusted.replace('\n', r"\x0a").chars().map(visible).collect()
 }
 
 fn visible(c: char) -> String {

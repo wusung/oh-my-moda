@@ -4,6 +4,7 @@
 //! 工具」與「類型清單」的交集。被移除的工具若仍被呼叫，由 loop 的未知工具分支回錯。
 
 use crate::agent::Agent;
+use oh_my_moda_config::removed_tools::replace_fs;
 use oh_my_moda_config::tool_rules::builtin_fully_denied;
 use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex};
@@ -18,7 +19,6 @@ const KNOWN: &[&str] = &[
     "enterworktree",
     "exitplanmode",
     "exitworktree",
-    "fs",
     "getsubagent",
     "glob",
     "grep",
@@ -71,14 +71,15 @@ pub(crate) fn apply(agent: &mut Agent) {
     if agent_type.tools.is_empty() {
         return;
     }
+    let listed = replace_fs(&agent_type.tools);
     let registered: HashSet<String> = agent.tools.keys().map(|n| canonical(n)).collect();
-    for name in unknown_names(&agent_type.tools, &registered) {
+    for name in unknown_names(&listed, &registered) {
         let first = WARNED.lock().map_or(true, |mut w| w.insert((agent_type.name.clone(), name.to_string())));
         if first {
             eprintln!("Warning: agent type '{}': unknown tool '{name}' in tools, ignored", agent_type.name);
         }
     }
-    let allowed: HashSet<String> = agent_type.tools.iter().map(|n| canonical(n)).collect();
+    let allowed: HashSet<String> = listed.iter().map(|n| canonical(n)).collect();
     // 裸名 deny 的工具主會話看不到（REQ-013），類型清單列了也不提供。
     let settings = agent.settings.clone();
     agent.tools.retain(|name, _| allowed.contains(&canonical(name)) && !builtin_fully_denied(&settings, name));

@@ -52,4 +52,4 @@
 
 ## Reply
 
-REPLY-PENDING-D097
+REPLY-DONE-D097：commit 325c9245203ce5e3464f755441e7927c15e010a3；lint 末行 "MODULE-LINT OK 664"；Step 3 自查：各檔名稱皆已 import、EnabledSource 三分支（Off/Env/LegacyKey）皆有對應分支、&str/String/Option 轉換正確（env.as_deref() 傳入 enabled_source、ENABLE_ENV const 與 String 層比對）、無未使用函式或 import；手算結果：8 個新測試皆符合預期（env 1→Env；0/true→Off；空白→落入 layers；project/local env 忽略；managed env 0 優先 user env 1→Off；project 0 與 user legacy true→LegacyKey；only legacy true→LegacyKey；全部未設→Off）。未完成步驟：無（試跑，故不 push、不開 PR、不改 backlog/changelog、不通知 lead/platform）。
