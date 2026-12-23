@@ -5,6 +5,7 @@
 //!
 //! - `names`：清單與名稱比對；`session`：例外與額外保護的路徑。
 //! - `check`：單一路徑；`expand`：大括號、`~`、萬用字元。
+//! - `unknown`：刪除目標含變數或命令替換；`vars`：命令內的變數設定。
 //! - `command`：Bash 各段命令與目前目錄；`wrapper`、`options`：包裝指令與選項。
 
 use std::path::{Path, PathBuf};
@@ -20,6 +21,8 @@ mod expand;
 pub(crate) mod names;
 mod options;
 mod session;
+mod unknown;
+mod vars;
 mod wrapper;
 
 pub use session::{register_startup, startup, startup_paths, Session};
@@ -29,9 +32,12 @@ pub use session::{register_startup, startup, startup_paths, Session};
 pub enum Hit {
     ProtectedWrite(PathBuf),
     CriticalRemoval(PathBuf),
+    /// 刪除目標含變數或命令替換，執行前無法判斷；allow 規則可以核准（FR-153-26）。
+    UnknownRemoval(PathBuf),
 }
 
-/// 工具呼叫是否寫入受保護路徑或刪除關鍵路徑；都不是時回 `None`。
+/// 工具呼叫是否寫入受保護路徑、刪除關鍵路徑，或刪除無法判斷的目標；都不是時回 `None`。
+/// 命中多項時依序取關鍵路徑、受保護路徑、無法判斷。
 pub fn check(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, session: &Session) -> Option<Hit> {
     let checker = check::Checker { cwd, home, session };
     let text = |keys: &[&str]| keys.iter().find_map(|k| args.get(*k).and_then(Value::as_str));
@@ -50,6 +56,8 @@ pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
     let reason = match hit {
         Hit::ProtectedWrite(p) => format!("writes to protected path {}; allow rules cannot approve this", p.display()),
         Hit::CriticalRemoval(p) => format!("removes critical path {}; allow rules cannot approve this", p.display()),
+        // 照一般規則判定，與沒有命中時相同
+        Hit::UnknownRemoval(_) => return None,
     };
     match mode {
         PermissionMode::DontAsk => Some(Decision::Deny { reason: format!("permission denied: DontAsk mode: {reason}") }),

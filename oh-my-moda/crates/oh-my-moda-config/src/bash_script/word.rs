@@ -1,15 +1,23 @@
 //! 單一字詞：引號、跳脫與展開。
 
-use super::{Broken, Item, Parser, MAX_NEST};
+use super::{Broken, Item, Parser, Source, MAX_NEST};
 
 /// 代表一段展開（變數、命令替換…）的字元；命令列引數不可能含 NUL。
 pub const UNKNOWN: char = '\0';
 
 /// 字詞中的一個字元；`bare` 表示未加引號也未跳脫，仍有特殊意義。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ch {
     pub c: char,
     pub bare: bool,
+    /// [`UNKNOWN`] 的來源；`None` 表示不是變數或命令替換，但看不出內容（例如 `$'…'`）。
+    pub source: Option<Source>,
+}
+
+impl Ch {
+    pub const fn new(c: char, bare: bool) -> Self {
+        Self { c, bare, source: None }
+    }
 }
 
 /// 去掉引號後的字詞；展開的部分是 [`UNKNOWN`]。
@@ -38,7 +46,7 @@ impl ShellWord {
 
     /// 單一個 `/`。
     pub fn slash() -> Self {
-        Self(vec![Ch { c: '/', bare: false }])
+        Self(vec![Ch::new('/', false)])
     }
 
     pub(super) fn is_fd(&self) -> bool {
@@ -48,7 +56,11 @@ impl ShellWord {
     }
 
     fn push(&mut self, c: char, bare: bool) {
-        self.0.push(Ch { c, bare });
+        self.0.push(Ch::new(c, bare));
+    }
+
+    fn push_unknown(&mut self, bare: bool, source: Option<Source>) {
+        self.0.push(Ch { c: UNKNOWN, bare, source });
     }
 }
 
@@ -65,7 +77,7 @@ impl Parser {
                 '<' | '>' => {
                     self.pos += 2;
                     self.substitution(subs)?;
-                    word.push(UNKNOWN, false);
+                    word.push_unknown(false, Some(Source::Command { prints_dir: false }));
                 }
                 '\\' => {
                     match self.at(1) {
@@ -154,15 +166,22 @@ impl Parser {
     /// `$` 開頭的展開；`bare` 表示不在雙引號內。
     fn dollar(&mut self, word: &mut ShellWord, subs: &mut Subs, bare: bool) -> Result<(), Broken> {
         let next = self.at(1);
-        match next {
-            Some('(') if self.at(2) == Some('(') => self.double_paren(subs)?,
+        let source = match next {
+            Some('(') if self.at(2) == Some('(') => {
+                self.double_paren(subs)?;
+                Some(Source::Command { prints_dir: false })
+            }
             Some('(') => {
                 self.pos += 2;
                 self.substitution(subs)?;
+                subs.last().map(|items| Source::command(items))
             }
             Some('{') => {
                 self.pos += 2;
+                let start = self.pos;
                 self.braced(subs)?;
+                let inner: String = self.chars[start..self.pos - 1].iter().collect();
+                Some(Source::braced(&inner))
             }
             Some('\'') if bare => {
                 self.pos += 2;
@@ -173,6 +192,7 @@ impl Parser {
                         break;
                     }
                 }
+                None
             }
             Some('"') if bare => {
                 self.pos += 1; // `$"…"` 等同雙引號
@@ -180,18 +200,23 @@ impl Parser {
             }
             Some(c) if c.is_ascii_alphabetic() || c == '_' => {
                 self.pos += 1;
+                let start = self.pos;
                 while self.at(0).is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
                     self.pos += 1;
                 }
+                Some(Source::plain(self.chars[start..self.pos].iter().collect::<String>()))
             }
-            Some(c) if c.is_ascii_digit() || "@*#?-$!".contains(c) => self.pos += 2,
+            Some(c) if c.is_ascii_digit() || "@*#?-$!".contains(c) => {
+                self.pos += 2;
+                Some(Source::plain(c))
+            }
             _ => {
                 self.pos += 1;
                 word.push('$', false);
                 return Ok(());
             }
-        }
-        word.push(UNKNOWN, bare);
+        };
+        word.push_unknown(bare, source);
         Ok(())
     }
 
@@ -273,8 +298,8 @@ impl Parser {
         }
         let mut items = Vec::new();
         let done = Parser::new(&inner, self.nest + 1).script(&mut items, false);
+        word.push_unknown(false, Some(Source::command(&items)));
         subs.push(items);
-        word.push(UNKNOWN, false);
         done
     }
 }

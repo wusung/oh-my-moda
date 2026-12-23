@@ -7,9 +7,10 @@ use std::path::{Path, PathBuf};
 use super::check::{shown, Checker};
 use super::expand::{components, globs, tilde};
 use super::options::{parse, Parsed, Spec};
+use super::vars::Vars;
 use super::wrapper::{is_assignment, unwrap, Unwrapped};
 use super::Hit;
-use crate::bash_script::{self, Item, Op, ShellWord, Simple};
+use crate::bash_script::{self, Ch, Item, Op, ShellWord, Simple};
 use crate::permission::lexical_normalize;
 use crate::permission::resolve::resolve_path;
 
@@ -46,13 +47,15 @@ struct State {
     in_function: bool,
     home: Option<PathBuf>,
     cdpath: bool,
+    vars: Vars,
 }
 
+/// 每種結果各記第一個；關鍵路徑優先回報，因此找到其他結果時不立即停止。
 struct Walker<'a> {
     checker: &'a Checker<'a>,
-    /// 第一個受保護路徑；關鍵路徑優先回報，因此找到時不立即停止。
     write: Option<Hit>,
     critical: Option<Hit>,
+    unknown: Option<Hit>,
 }
 
 /// 判定整個 Bash 命令。
@@ -69,13 +72,14 @@ pub(super) fn check(command: &str, checker: &Checker) -> Option<Hit> {
         in_function: false,
         home: checker.home.map(Path::to_path_buf),
         cdpath: false,
+        vars: Vars::default(),
     };
-    let mut walker = Walker { checker, write: None, critical: None };
+    let mut walker = Walker { checker, write: None, critical: None, unknown: None };
     walker.run(&items, &mut state);
     if parsed.is_err() && walker.critical.is_none() && mentions_removal(command) {
         walker.critical = Some(Hit::CriticalRemoval(PathBuf::from(command.trim())));
     }
-    walker.critical.or(walker.write)
+    walker.critical.or(walker.write).or(walker.unknown)
 }
 
 /// 命令文字中是否有單獨的 `rm`、`rmdir`（含完整路徑）；只用於無法解析的命令。
@@ -126,7 +130,10 @@ impl Walker<'_> {
                         }
                     }
                 }
-                Item::Function => state.in_function = true,
+                Item::Function => {
+                    state.in_function = true;
+                    state.vars.clear_args(); // 函式有自己的位置參數
+                }
             }
         }
     }
@@ -155,6 +162,8 @@ impl Walker<'_> {
             }
             _ => {}
         }
+        let certain = before == Op::Seq && !matches!(after, Op::Pipe | Op::Background) && state.depth == 0 && !state.in_function;
+        state.vars.observe(&cmd.words, certain);
     }
 
     /// 命令可能的執行目錄；`chdir` 是 `env -C`、`sudo -D` 指定的目錄。
@@ -171,16 +180,17 @@ impl Walker<'_> {
         }
     }
 
-    fn remove(&mut self, word: &ShellWord, state: &State, chdir: Option<&ShellWord>) {
+    fn remove(&mut self, word: &ShellWord, state: &State, chdir: Option<&ShellWord>, recursive: bool) {
+        let pwd: Vec<_> = state.dirs.iter().map(|d| d.as_ref().map(|d| d.logical.as_path())).collect();
+        let words = state.vars.values(word, self.checker.home, &pwd);
         for dir in self.places(state, chdir) {
-            match self.checker.removal(word, dir.as_deref(), state.home.as_deref()) {
-                Some(hit @ Hit::CriticalRemoval(_)) => {
-                    self.critical.get_or_insert(hit);
-                }
-                Some(hit) => {
-                    self.write.get_or_insert(hit);
-                }
-                None => {}
+            for hit in words.iter().flat_map(|w| self.checker.removal(w, dir.as_deref(), state.home.as_deref(), recursive)) {
+                let slot = match hit {
+                    Hit::CriticalRemoval(_) => &mut self.critical,
+                    Hit::ProtectedWrite(_) => &mut self.write,
+                    Hit::UnknownRemoval(_) => &mut self.unknown,
+                };
+                slot.get_or_insert(hit);
             }
         }
     }
@@ -189,7 +199,10 @@ impl Walker<'_> {
         let spec = |short, long| Spec { short, attached: "", long };
         match name {
             "rm" | "rmdir" => {
-                parse(args, &spec("", &[]), false).operands.iter().for_each(|w| self.remove(w, state, chdir));
+                let p = parse(args, &spec("", &[]), false);
+                // 長選項可縮寫；單獨的 `r` 也可能是 `-r`
+                let recursive = name == "rm" && p.flags.iter().any(|f| f == "R" || (!f.is_empty() && "recursive".starts_with(f.as_str())));
+                p.operands.iter().for_each(|w| self.remove(w, state, chdir, recursive));
             }
             "mkdir" => parse(args, &spec("m", &["mode"]), false).operands.iter().for_each(|w| self.write(w, state, chdir)),
             "touch" => {
@@ -213,7 +226,7 @@ impl Walker<'_> {
     /// cp、ln 的目的地；mv 另含來源。目的地是目錄時，實際寫入「目的地／來源名稱」。
     fn copy(&mut self, name: &str, p: &Parsed, state: &State, chdir: Option<&ShellWord>) {
         let given = p.value(&["t", "target-directory"]);
-        let here = ShellWord(vec![bash_script::Ch { c: '.', bare: false }]);
+        let here = ShellWord(vec![Ch::new('.', false)]);
         let (dest, sources) = match (given, p.operands.split_last()) {
             (Some(dest), _) => (dest, &p.operands[..]),
             (None, Some((only, []))) if name == "ln" => (&here, std::slice::from_ref(only)),
@@ -234,7 +247,7 @@ impl Walker<'_> {
             for name in sources.iter().flat_map(|s| names_of(&tilde(s, state.home.as_deref()), &base)) {
                 let mut full = dest.clone();
                 full.0.extend(ShellWord::slash().0);
-                full.0.extend(name.chars().map(|c| bash_script::Ch { c, bare: false }));
+                full.0.extend(name.chars().map(|c| Ch::new(c, false)));
                 if self.write.is_none() {
                     self.write = self.checker.write(&full, dir.as_deref(), state.home.as_deref());
                 }
@@ -250,7 +263,7 @@ impl Walker<'_> {
         let new = if back {
             if state.seen.is_empty() { vec![None] } else { state.seen.clone() }
         } else {
-            let home = || state.home.as_ref().and_then(|h| h.to_str()).map(|h| ShellWord(h.chars().map(|c| bash_script::Ch { c, bare: false }).collect()));
+            let home = || state.home.as_ref().and_then(|h| h.to_str()).map(|h| ShellWord(h.chars().map(|c| Ch::new(c, false)).collect()));
             match args.first().map(|a| (*a).clone()).or_else(home) {
                 Some(to) => old.iter().flat_map(|from| go(from, &to, state)).collect(),
                 None => vec![None],

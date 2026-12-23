@@ -100,14 +100,10 @@ fn critical_paths_are_recognised() {
     ]);
 }
 
-/// 目標含展開而無法事先判斷時一律視為關鍵路徑；其他寫入以看得到的文字比對。
+/// 目標含展開時以看得到的文字比對；`rm`、`rmdir` 另見 `removals`。
 #[test]
 fn unknown_targets() {
     let fx = Fx::new();
-    fx.critical(&[
-        "rm -rf \"$D\"/*", "rm -rf $D", "rm -rf ${D:-x}", "rm $(ls)", "rm `ls`", "rmdir sub/$D", "rm -rf a \"b$D\"", "rm -rf ~root",
-        "rm $'x'", "rm {a..c}", "HOME=/x; rm -rf ~/a", "for d in a; do rm -rf $d; done",
-    ]);
     fx.protected(&["touch $D/.git/x", "echo > \"$HOME/.bashrc\"", "touch .git/$D", "cd .git && touch \"$D\"", "cp a $D/.npmrc", "touch ~root/.bashrc"]);
     fx.ordinary(&["touch $D", "echo > $D/x", "echo > \"$D\"", "cp $D/.git/config x", "echo '$D'", "rm -rf '$D'"]);
 }

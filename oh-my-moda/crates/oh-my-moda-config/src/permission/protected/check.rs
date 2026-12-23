@@ -69,24 +69,29 @@ impl Checker<'_> {
         (visible || self.protected(&base, worktrees).is_some()).then(|| Hit::ProtectedWrite(shown(word)))
     }
 
-    /// `rm`、`rmdir` 的目標。
-    pub fn removal(&self, word: &ShellWord, dir: Option<&Path>, home: Option<&Path>) -> Option<Hit> {
-        braces(word).iter().filter(|w| !w.0.is_empty()).find_map(|w| {
-            let w = tilde(w, home);
-            self.critical_word(&w, dir).or_else(|| self.write_one(&w, dir))
-        })
+    /// `rm`、`rmdir` 的一個目標；大括號展開後每一項各自判定。`recursive` 表示有 `-r`。
+    pub fn removal(&self, word: &ShellWord, dir: Option<&Path>, home: Option<&Path>, recursive: bool) -> Vec<Hit> {
+        let words = braces(word).into_iter().filter(|w| !w.0.is_empty()).map(|w| tilde(&w, home));
+        words
+            .filter_map(|w| {
+                let unknown = || w.is_unknown().then(|| Hit::UnknownRemoval(shown(&w)));
+                self.critical_word(&w, dir, recursive).or_else(|| self.write_one(&w, dir)).or_else(unknown)
+            })
+            .collect()
     }
 
-    fn critical_word(&self, word: &ShellWord, dir: Option<&Path>) -> Option<Hit> {
+    pub(super) fn critical_word(&self, word: &ShellWord, dir: Option<&Path>, recursive: bool) -> Option<Hit> {
         let hit = || Some(Hit::CriticalRemoval(shown(word)));
         let absolute = word.0[0].c == '/';
-        let dir = dir.or(absolute.then_some(Path::new("/")));
-        let Some(dir) = dir.filter(|_| !word.is_unknown()) else { return hit() };
+        let Some(dir) = dir.or(absolute.then_some(Path::new("/"))) else { return hit() };
+        if word.is_unknown() {
+            return if self.is_critical_unknown(word, dir, recursive) { hit() } else { None };
+        }
         let parts = components(word);
         if let Some((last, parents)) = parts.split_last().filter(|(last, _)| last.is_wild()) {
-            let mut parent = if absolute { ShellWord(vec![word.0[0]]) } else { ShellWord::default() };
+            let mut parent = if absolute { ShellWord::slash() } else { ShellWord::default() };
             for part in parents {
-                parent.0.extend(&part.0);
+                parent.0.extend_from_slice(&part.0);
                 parent.0.extend(ShellWord::slash().0);
             }
             let Some(parents) = globs(&parent, dir) else { return hit() };

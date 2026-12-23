@@ -4,8 +4,10 @@
 //! 從嚴處理。單一簡單命令能否自動放行仍以 `bash_words::split_words` 判斷。
 //! `accepted_programs::command_programs` 不理會引號、子 shell 與 heredoc，不能用在這裡。
 
+mod expansion;
 mod word;
 
+pub use expansion::{Form, Source};
 pub use word::{Ch, ShellWord, UNKNOWN};
 
 /// 命令之間的連接方式。`;`、換行、`;;` 都是 `Seq`。

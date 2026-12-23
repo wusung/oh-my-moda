@@ -10,7 +10,7 @@ const MAX_WORDS: usize = 256;
 
 /// 大括號展開（`sh` 為 bash 時有效）。`{a..z}` 或數量過多時整個字詞視為未知。
 pub(super) fn braces(word: &ShellWord) -> Vec<ShellWord> {
-    let unknown = || vec![ShellWord(vec![Ch { c: UNKNOWN, bare: true }])];
+    let unknown = || vec![ShellWord(vec![Ch::new(UNKNOWN, true)])];
     let (mut todo, mut out) = (vec![word.clone()], Vec::new());
     while let Some(word) = todo.pop() {
         if todo.len() + out.len() > MAX_WORDS {
@@ -39,7 +39,7 @@ pub(super) fn braces(word: &ShellWord) -> Vec<ShellWord> {
 
 /// 第一組會展開的大括號：（`{` 位置, `}` 位置, 最外層逗號位置）；都不展開時回第一組序列寫法。
 fn first_brace(chars: &[Ch]) -> Option<(usize, usize, Vec<usize>)> {
-    for open in (0..chars.len()).filter(|i| chars[*i] == Ch { c: '{', bare: true }) {
+    for open in (0..chars.len()).filter(|i| chars[*i] == Ch::new('{', true)) {
         let (mut depth, mut commas) = (0, Vec::new());
         for (i, ch) in chars.iter().enumerate().skip(open).filter(|(_, ch)| ch.bare) {
             match ch.c {
@@ -64,16 +64,16 @@ fn first_brace(chars: &[Ch]) -> Option<(usize, usize, Vec<usize>)> {
 
 /// 展開開頭的 `~`、`~/`；家目錄未知或 `~user` 等寫法變成未知內容。
 pub(super) fn tilde(word: &ShellWord, home: Option<&Path>) -> ShellWord {
-    if word.0.first() != Some(&(Ch { c: '~', bare: true })) {
+    if word.0.first() != Some(&Ch::new('~', true)) {
         return word.clone();
     }
     let end = word.0.iter().position(|c| c.c == '/').unwrap_or(word.0.len());
     let home = home.filter(|_| end == 1).and_then(Path::to_str);
     let prefix = home.map_or(vec![UNKNOWN], |h| h.trim_end_matches('/').chars().collect());
-    let mut out: Vec<Ch> = prefix.into_iter().map(|c| Ch { c, bare: false }).collect();
-    out.extend(&word.0[end..]);
+    let mut out: Vec<Ch> = prefix.into_iter().map(|c| Ch::new(c, false)).collect();
+    out.extend_from_slice(&word.0[end..]);
     if out.is_empty() {
-        out.push(Ch { c: '/', bare: false }); // HOME=/
+        out.push(Ch::new('/', false)); // HOME=/
     }
     ShellWord(out)
 }
