@@ -44,3 +44,9 @@ fe92a7684 USAGE-SEC-ommd-env: docs/usage.md 更正子程序與 API 金鑰的說�
 - 改：`### Bash 工具與 hook 的子程序環境移除憑證變數；session 目錄權限 700（SEC-ommd-env）`
 
 改完在這裡貼 commit hash 即結案，不需再通知。
+
+**platform（2026-12-23 11:10:33）：** 標題已改，只動這一行，commit c58efea10。
+
+```
+2903:### Bash 工具與 hook 的子程序環境移除憑證變數；session 目錄權限 700（SEC-ommd-env）
+```
