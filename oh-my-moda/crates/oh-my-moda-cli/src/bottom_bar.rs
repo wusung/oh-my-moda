@@ -19,6 +19,7 @@ mod term;
 pub use term::{emergency_restore, KeyMode};
 
 use layout::{Content, Layout};
+use oh_my_moda_config::terminal_output;
 use oh_my_moda_ui::stdin_gate;
 use std::io::{self, IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -122,6 +123,7 @@ impl Bar {
 
     /// 終端大小變了：取消捲動區域、清掉舊底部區，游標停在對話內容之後。
     fn detach(&self, size: (u16, u16), at_input: bool) -> String {
+        terminal_output::note(); // 對話內容可能已重新折行
         let mut out = String::from("\x1b7\x1b[r\x1b8");
         if at_input {
             // 縮放後 DECSC 的位置不可靠；游標仍跟著輸入列，由此往上找底部區第一列。
@@ -143,6 +145,7 @@ impl Bar {
 
     /// 移除底部區並還原捲動區域。
     fn release(&mut self) {
+        terminal_output::note();
         let at_input = AT_INPUT.swap(false, Ordering::SeqCst);
         if INSTALLED.swap(false, Ordering::SeqCst) {
             let resized = term::size().is_some_and(|s| s != self.size);
@@ -197,6 +200,7 @@ pub fn session() -> Session {
     oh_my_moda_agent::set_assistant_renderer(crate::render::assistant_reply); // REQ-315 FR-315-06
     if supported() {
         term::arm();
+        oh_my_moda_agent::set_marker_repaint(repaint_marker);
         stdin_gate::set_prompt_hook(on_prompt);
     }
     Session(())
@@ -371,12 +375,24 @@ pub fn tick() {
         return;
     }
     if term::take_resumed() {
+        terminal_output::note(); // 停止期間 shell 印過字
         b.drawn = None;
         emit("\x1b[?25l");
     }
     b.content.progress = crate::turn_status::progress_line();
     b.content.input = edit::Editor::replay(&stdin_gate::peek_pending());
     b.paint();
+}
+
+/// 重畫游標上方那一列的第一格（工具標記，REQ-315 FR-315-08）。`printed` 是該列印出時的輸出次數；
+/// 之後有其他輸出、提示、縮放或 Ctrl+Z，或底部區沒有在使用時都不重畫。
+fn repaint_marker(marker: &str, printed: u64) {
+    let b = bar(); // 持有期間底部區不會重畫
+    let shown = active() && BUSY.load(Ordering::SeqCst) && INSTALLED.load(Ordering::SeqCst) && b.drawn.is_some();
+    let moved = b.paused || AT_INPUT.load(Ordering::SeqCst) || term::resumed() || term::size() != Some(b.size);
+    if shown && !moved && terminal_output::count() == printed {
+        emit(&format!("\r\x1b[A{marker}\r\x1b[B"));
+    }
 }
 
 /// Esc 監看器讀鍵前呼叫（持有 stdin 鎖）：提示結束或 Ctrl+Z 恢復後重新關閉 ECHO；
@@ -391,6 +407,7 @@ pub fn sync_echo() {
 /// 打到一半的字由 `stdin_gate` 移到保留區，不會被當成答案，結束後照常顯示。turn 中縮到放不下時同樣適用。
 fn on_prompt(waiting: bool) {
     let busy = BUSY.load(Ordering::SeqCst);
+    terminal_output::note();
     if waiting {
         if !busy {
             return;

@@ -20,6 +20,11 @@ pub(super) fn release_seq(at_input: bool) -> &'static str {
     if at_input { RELEASE_AT_INPUT } else { RELEASE }
 }
 
+/// 剛從 Ctrl+Z 恢復，還沒重設畫面。
+pub(super) fn resumed() -> bool {
+    RESUMED.load(Ordering::SeqCst)
+}
+
 /// 取出並清除「剛從 Ctrl+Z 恢復」旗標。
 pub(super) fn take_resumed() -> bool {
     RESUMED.swap(false, Ordering::SeqCst)

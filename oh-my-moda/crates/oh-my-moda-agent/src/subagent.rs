@@ -386,6 +386,7 @@ impl SubagentManager {
                 match target {
                     ForwardTarget::Stdout => {
                         println!("[Subagent {}]: {}", subagent_id, crate::terminal_text::for_stdout(text));
+                        oh_my_moda_config::terminal_output::note();
                         Ok(())
                     }
                     ForwardTarget::File(path) => {

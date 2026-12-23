@@ -41,7 +41,7 @@ impl Prepared {
     /// 互動模式顯示 hook 失敗；`-p` 不提示，一律不送給模型。
     pub(super) fn show_notices(&self, render_tool_events: bool) {
         for notice in self.notices.iter().filter(|_| render_tool_events) {
-            crate::tool_render::render_tool_result(notice, true);
+            crate::tool_render::render_notice(notice);
         }
     }
 }
