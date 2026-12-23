@@ -38,3 +38,11 @@
 **Done when:** 第 1 項的結果以新的一段寫入 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SEC-ommd-env.md`（標題註明 v0.9.0-rc.9），逐項寫 PASS／FAIL、真實輸出、執行檔 sha256 與 log 路徑，提交後立即通知 pm（wD:pW）判定，並通知 rel-triage（wD:p2F0）。第 2 項完成後在本單 Reply 註明即可。
 
 ## Reply
+
+### qa — 2026-12-23 11:05:15：第 1 項 SEC-ommd-env 完成
+- 結果：#1、#2 的 PreToolUse、#3、#4 PASS，沒有 FAIL。#2 的 SessionStart 無法觸發：v0.9.0-rc.9 沒有這個事件，另以 Stop hook 補測 PASS，請 PM 判定。
+- #4：`build-test` success、headSha 相符；同一個 run 的 `scripts-e2e` 失敗（Python 腳本測試）。
+- 參考項有一個未登錄的發現：Bash 工具可由 `/proc/$PPID/environ` 讀到主程序的四個假值。MCP、statusLine、`MODA_API_KEY` 的外洩已在 D-116。
+- 執行檔 sha256 `0e633a9f2dca729a…`（與單上相符）；log：`/home/ubuntu/Workspace/ommd-sandbox/q/Hyf5/log`。
+- 紀錄：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SEC-ommd-env.md` 最後一段。腳本等整輪回歸結束後提交。
+- 第 2 項：SA-118 交出後再做。
