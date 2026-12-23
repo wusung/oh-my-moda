@@ -32,3 +32,5 @@
 - 使用 fallback 模型的 stderr 通知改在回覆之後出現。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #744 de00f60bd6ea04ac70ac350625147431a71e1376（pr_merge.py）
