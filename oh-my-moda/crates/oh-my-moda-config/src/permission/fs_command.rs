@@ -2,12 +2,18 @@
 //!
 //! 所有路徑引數以 `resolve_path` 解析後都在工作目錄內才放行；無法確定實際寫到哪裡的
 //! 寫法（萬用字元、遞迴複製到既有項目…）走核准流程。
+//!
+//! D-140：指令不得夾帶其他命令，所以雙引號內有展開、指令不是來自工作目錄外的 PATH、
+//! sed 選項或腳本看不懂時也走核准流程。
 
+use std::ffi::OsStr;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use super::resolve::resolve_path;
-use super::{path_within, ToolClass};
+use super::{path_within, sed, ToolClass};
+use crate::bash_words::{Quote, Word};
+use crate::command_path::runs_outside_dirs;
 
 /// acceptEdits 自動放行的 fs 指令集（FR-153-05，PM 裁決 6）。
 const FS_COMMANDS: &[&str] = &["mkdir", "touch", "mv", "cp", "rm", "rmdir", "sed", "ln"];
@@ -20,22 +26,60 @@ enum Verdict {
     Unresolvable(PathBuf),
 }
 
-/// sed 腳本內若含 `w` 旗標指向外部檔案（如 `s/a/b/w /abs/path`、`s/a/b/w/abs/path`、
-/// `w ~/x`），視為不安全——即使 sed 本身的路徑參數都在工作目錄內，`w` 仍可能
-/// 把匹配內容寫到別處。命中則該命令不適用自動放行。
-fn sed_script_risky(script: &str) -> bool {
-    ["w /", "W /", "w ~", "W ~", "w/", "W/"].iter().any(|needle| script.contains(needle))
+/// 一個引數的內容；`bare[i]` 表示第 i 個位元組未加引號。
+pub(super) struct Arg {
+    text: String,
+    bare: Vec<bool>,
 }
 
-fn has_wildcard(s: &str) -> bool {
-    s.contains(['*', '?', '['])
+impl Arg {
+    pub(super) fn new(word: &Word) -> Self {
+        let bare = word.segments.iter().flat_map(|s| std::iter::repeat_n(s.quote == Quote::None, s.text.len()));
+        Arg { text: word.text(), bare: bare.collect() }
+    }
+
+    pub(super) fn piece(&self) -> Piece<'_> {
+        Piece { text: &self.text, bare: &self.bare }
+    }
 }
 
-/// 引數可能代表的路徑。`~`／`~/` 展開成家目錄，並保留字面路徑（加引號時 shell 不展開），
-/// 兩者都要在範圍內；`~user` 等其他寫法無法確定指向，回空清單。
-fn candidates(arg: &str, home: Option<&Path>) -> Vec<PathBuf> {
-    let literal = PathBuf::from(arg);
-    let Some(rest) = arg.strip_prefix('~') else { return vec![literal] };
+/// 引數的一部分（例如 `-tDIR` 的 `DIR`），保留引號資訊。
+#[derive(Clone, Copy)]
+pub(super) struct Piece<'a> {
+    pub(super) text: &'a str,
+    bare: &'a [bool],
+}
+
+impl<'a> Piece<'a> {
+    fn split_at(self, i: usize) -> (Self, Self) {
+        let (text, bare) = (self.text.split_at(i), self.bare.split_at(i));
+        (Piece { text: text.0, bare: bare.0 }, Piece { text: text.1, bare: bare.1 })
+    }
+
+    /// 從第 `i` 個位元組開始的部分。
+    pub(super) fn from(self, i: usize) -> Self {
+        self.split_at(i).1
+    }
+
+    /// 是否含未加引號的萬用字元。
+    fn wild(self) -> bool {
+        self.text.bytes().zip(self.bare).any(|(b, bare)| *bare && matches!(b, b'*' | b'?' | b'['))
+    }
+
+    /// 開頭是否為未加引號的 `~`。
+    pub(super) fn tilde(self) -> bool {
+        self.text.starts_with('~') && self.bare[0]
+    }
+}
+
+/// 引數可能代表的路徑。未加引號的 `~`／`~/` 展開成家目錄，並保留字面路徑（例如 `-t~/x`
+/// 的 `~` 不展開），兩者都要在範圍內；`~user` 等其他寫法無法確定指向，回空清單。
+fn candidates(arg: Piece, home: Option<&Path>) -> Vec<PathBuf> {
+    let literal = PathBuf::from(arg.text);
+    if !arg.tilde() {
+        return vec![literal];
+    }
+    let rest = &arg.text[1..];
     match home {
         Some(h) if rest.is_empty() => vec![h.to_path_buf(), literal],
         Some(h) if rest.starts_with('/') => vec![h.join(rest.trim_start_matches('/')), literal],
@@ -46,9 +90,9 @@ fn candidates(arg: &str, home: Option<&Path>) -> Vec<PathBuf> {
 /// cp／mv／ln 的命令列（其他指令只用到 `operands`）。
 #[derive(Default)]
 struct Parsed<'a> {
-    operands: Vec<&'a str>,
+    operands: Vec<Piece<'a>>,
     /// `-t`／`--target-directory` 的值。
-    targets: Vec<&'a str>,
+    targets: Vec<Piece<'a>>,
     recursive: bool,
     /// `-T`／`--no-target-directory`。
     no_target_dir: bool,
@@ -62,27 +106,28 @@ fn abbreviates(name: &str, full: &str) -> bool {
     !name.is_empty() && full.starts_with(name)
 }
 
-fn parse<'a>(base: &str, args: &'a [String]) -> Parsed<'a> {
+fn parse<'a>(base: &str, args: &[Piece<'a>]) -> Parsed<'a> {
     let mut p = Parsed::default();
     let copies = matches!(base, "cp" | "mv" | "ln");
-    let mut it = args.iter().map(String::as_str);
-    while let Some(a) = it.next() {
+    let mut it = args.iter().copied();
+    while let Some(arg) = it.next() {
+        let a = arg.text;
         if a == "--" {
             p.operands.extend(it);
             break;
         }
         if !a.starts_with('-') || a == "-" {
-            p.operands.push(a);
+            p.operands.push(arg);
             continue;
         }
-        p.wildcard_flag |= has_wildcard(a);
+        p.wildcard_flag |= arg.wild();
         if !copies {
             // 其他指令的旗標：分開寫的值會被當成一般參數檢查路徑
             continue;
         }
         if let Some(long) = a.strip_prefix("--") {
-            let (name, value) = match long.split_once('=') {
-                Some((n, v)) => (n, Some(v)),
+            let (name, value) = match long.find('=') {
+                Some(i) => (&long[..i], Some(arg.from(2 + i + 1))),
                 None => (long, None),
             };
             if abbreviates(name, "target-directory") {
@@ -102,8 +147,8 @@ fn parse<'a>(base: &str, args: &'a [String]) -> Parsed<'a> {
                 'T' => p.no_target_dir = true,
                 't' | 'S' => {
                     // 取值旗標：其餘字元或下一個引數是它的值
-                    let rest = &a[i + 1..];
-                    let value = if rest.is_empty() { it.next() } else { Some(rest) };
+                    let rest = arg.from(i + 1);
+                    let value = if rest.text.is_empty() { it.next() } else { Some(rest) };
                     if c == 't' {
                         p.targets.extend(value);
                     }
@@ -131,8 +176,8 @@ impl Checker<'_> {
         }
     }
 
-    fn arg(&self, arg: &str) -> Verdict {
-        if has_wildcard(arg) {
+    fn arg(&self, arg: Piece) -> Verdict {
+        if arg.wild() {
             return Verdict::NeedsApproval;
         }
         let paths = candidates(arg, self.home);
@@ -140,23 +185,20 @@ impl Checker<'_> {
     }
 
     /// `rm` 的引數：萬用字元只在最後一個元件時，刪的是上層目錄裡的項目，檢查上層目錄即可。
-    fn rm_arg(&self, arg: &str) -> Verdict {
-        let (parent, last) = match arg.rfind('/') {
-            Some(i) => arg.split_at(i + 1),
-            None => ("", arg),
-        };
-        if has_wildcard(last) { self.arg(parent) } else { self.arg(arg) }
+    fn rm_arg(&self, arg: Piece) -> Verdict {
+        let (parent, last) = arg.split_at(arg.text.rfind('/').map_or(0, |i| i + 1));
+        if last.wild() { self.arg(parent) } else { self.arg(arg) }
     }
 
     /// cp 目的地是既存目錄時，實際寫入「目的地／來源名稱」。
-    fn cp_into(&self, dest: &str, sources: &[&str], p: &Parsed) -> Verdict {
+    fn cp_into(&self, dest: Piece, sources: &[Piece], p: &Parsed) -> Verdict {
         let mut worst = Verdict::Within;
         for dest in candidates(dest, self.home) {
             let Some(dir) = resolve_path(&dest, self.cwd).filter(|d| d.is_dir()) else { continue };
             if p.recursive && p.no_target_dir {
                 return Verdict::NeedsApproval; // 直接併入既存目錄
             }
-            for source in sources.iter().flat_map(|s| candidates(s, self.home)) {
+            for source in sources.iter().flat_map(|s| candidates(*s, self.home)) {
                 let source = source.to_string_lossy();
                 let name = source.trim_end_matches('/').rsplit('/').next().unwrap_or("");
                 let target = dir.join(name);
@@ -171,40 +213,55 @@ impl Checker<'_> {
     }
 }
 
-fn verdict(base: &str, args: &[String], ck: &Checker) -> Verdict {
+fn verdict(base: &str, args: &[Piece], ck: &Checker) -> Verdict {
     let p = parse(base, args);
     let mut worst = Verdict::Within;
-    let sed_risky = base == "sed" && p.operands.iter().any(|a| sed_script_risky(a));
+    let sed_risky = base == "sed" && !sed::is_safe(args);
     if p.wildcard_flag || p.parents || sed_risky {
         worst = Verdict::NeedsApproval;
     }
     for a in p.operands.iter().chain(&p.targets) {
-        worst = worst.max(if base == "rm" { ck.rm_arg(a) } else { ck.arg(a) });
+        worst = worst.max(if base == "rm" { ck.rm_arg(*a) } else { ck.arg(*a) });
     }
     if base == "cp" {
         if p.targets.is_empty() {
             if let Some((dest, sources)) = p.operands.split_last() {
-                worst = worst.max(ck.cp_into(dest, sources, &p));
+                worst = worst.max(ck.cp_into(*dest, sources, &p));
             }
         }
         for dest in &p.targets {
-            worst = worst.max(ck.cp_into(dest, &p.operands, &p));
+            worst = worst.max(ck.cp_into(*dest, &p.operands, &p));
         }
     }
     worst
 }
 
-/// 分類一個已斷詞的 Bash 命令：所有路徑引數都在工作目錄（cwd、`--add-dir`、
-/// `additionalDirectories`）內 → `FsCommandInCwd`；有路徑無法解析 → `UnresolvablePath`；
-/// 其餘（含非 fs 指令）→ `Other`。
-pub fn classify_fs_command(tokens: &[String], cwd: &Path, home: Option<&Path>) -> ToolClass {
-    let Some((cmd, args)) = tokens.split_first() else { return ToolClass::Other };
-    let base = Path::new(cmd).file_name().and_then(|s| s.to_str()).unwrap_or(cmd);
-    if !FS_COMMANDS.contains(&base) {
+/// 分類一個已斷詞的 Bash 命令：指令依 PATH 找到的執行檔在工作目錄外，且所有路徑引數都在
+/// 工作目錄（cwd、`--add-dir`、`additionalDirectories`）內 → `FsCommandInCwd`；有路徑無法
+/// 解析 → `UnresolvablePath`；其餘（含非 fs 指令）→ `Other`。
+pub fn classify_fs_command(words: &[Word], cwd: &Path, home: Option<&Path>) -> ToolClass {
+    classify_with_path(words, cwd, home, std::env::var_os("PATH").as_deref())
+}
+
+fn classify_with_path(words: &[Word], cwd: &Path, home: Option<&Path>, path: Option<&OsStr>) -> ToolClass {
+    let Some((cmd, args)) = words.split_first() else { return ToolClass::Other };
+    let name = cmd.text();
+    if !FS_COMMANDS.contains(&name.as_str()) {
+        return ToolClass::Other;
+    }
+    // 雙引號內的 `$`、反引號即使已跳脫也走核准流程（D-140 驗收）
+    let mut segments = words.iter().flat_map(|w| &w.segments);
+    if segments.any(|s| s.quote == Quote::Double && s.text.contains(['$', '`'])) {
         return ToolClass::Other;
     }
     let dirs = crate::block::working_directories(cwd);
-    match verdict(base, args, &Checker { cwd, home, dirs: &dirs }) {
+    // 命令由 `sh -c` 執行，`sh` 本身也依 PATH 尋找
+    if ["sh", name.as_str()].iter().any(|n| !runs_outside_dirs(n, path, cwd, &dirs)) {
+        return ToolClass::Other;
+    }
+    let args: Vec<Arg> = args.iter().map(Arg::new).collect();
+    let args: Vec<Piece> = args.iter().map(Arg::piece).collect();
+    match verdict(&name, &args, &Checker { cwd, home, dirs: &dirs }) {
         Verdict::Within => ToolClass::FsCommandInCwd,
         Verdict::NeedsApproval => ToolClass::Other,
         Verdict::Unresolvable(path) => ToolClass::UnresolvablePath(path),
@@ -212,6 +269,9 @@ pub fn classify_fs_command(tokens: &[String], cwd: &Path, home: Option<&Path>) -
 }
 
 /// 命令是否屬於「工作目錄內 fs 指令」。
-pub fn fs_command_in_cwd(tokens: &[String], cwd: &Path, home: Option<&Path>) -> bool {
-    classify_fs_command(tokens, cwd, home) == ToolClass::FsCommandInCwd
+pub fn fs_command_in_cwd(words: &[Word], cwd: &Path, home: Option<&Path>) -> bool {
+    classify_fs_command(words, cwd, home) == ToolClass::FsCommandInCwd
 }
+
+#[cfg(all(test, unix))]
+mod tests;
