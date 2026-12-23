@@ -398,9 +398,10 @@ fn typed_ahead_yes_never_answers_worktree_prompts() {
         git(&proj, &["init", "-q"]);
         git(&proj, &["commit", "-q", "--allow-empty", "-m", "init"]);
         git(&proj, &["worktree", "add", "-q", outside.to_str().unwrap()]);
-        std::fs::write(outside.join("dirty"), "x").unwrap();
         let enter = |id| tool(id, "EnterWorktreeTool", json!({"path": outside}));
-        let replies = vec![enter("t1"), enter("t2"), tool("t3", "ExitWorktreeTool", json!({}))];
+        // 以 `path` 進入的 worktree 離開時保留（FR-189-18），移除的詢問要用 `name` 建立的。
+        let create = tool("t3", "EnterWorktreeTool", json!({"name": "made"}));
+        let replies = vec![enter("t1"), enter("t2"), create, tool("t4", "ExitWorktreeTool", json!({}))];
         let (mut tui, stub) = start_turn(&sb, view, &["--permission-prompts", "auto"], replies);
 
         tui.type_ahead("y\r");
@@ -416,13 +417,19 @@ fn typed_ahead_yes_never_answers_worktree_prompts() {
         let result = last_user(&stub.request(3, &tui));
         assert!(result.contains("Switched to existing worktree"), "{view:?}：{result}");
 
-        tui.type_ahead("y\r");
         stub.release(3);
+        let result = last_user(&stub.request(4, &tui));
+        assert!(result.contains("Created worktree"), "{view:?}：{result}");
+        let dirty = outside.join(".claude/worktrees/worktree-made/dirty");
+        std::fs::write(&dirty, "x").unwrap();
+
+        tui.type_ahead("y\r");
+        stub.release(4);
         tui.wait_count(REMOVE, 1);
         tui.send("n\r");
-        let result = last_user(&stub.request(4, &tui));
+        let result = last_user(&stub.request(5, &tui));
         assert!(result.contains("cancelled by user"), "{view:?}：應取消移除：{result}");
-        assert!(outside.join("dirty").exists(), "{view:?}：worktree 不得移除");
+        assert!(dirty.exists(), "{view:?}：worktree 不得移除");
     }
 }
 
