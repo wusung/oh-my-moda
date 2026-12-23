@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use oh_my_moda_agent::code_review::git::ReviewEnv;
 use oh_my_moda_agent::code_review::ultra;
+use oh_my_moda_agent::prompt_text::prompt_text;
 use oh_my_moda_config::trust;
 use oh_my_moda_model::Model;
 use oh_my_moda_ui::stdin_gate::ask_line;
@@ -57,8 +58,9 @@ fn ensure_trusted(home: &Path, dir: &Path) {
             dir.display()
         ));
     }
+    let shown = prompt_text("Do you trust the files in ", &dir.display().to_string());
     let show = || {
-        eprint!("Do you trust the files in {}? ultrareview sends its changes to the moda model. [y/N] ", dir.display());
+        eprint!("{shown}? ultrareview sends its changes to the moda model. [y/N] ");
         std::io::stderr().flush()
     };
     // 詢問出現前輸入的內容不算回答（D-155）；EOF 或讀取失敗時 answer 為空，視為不信任。

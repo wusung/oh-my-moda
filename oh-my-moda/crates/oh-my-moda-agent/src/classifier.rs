@@ -310,9 +310,9 @@ pub async fn prompt_permission_force(description: &str) -> Result<bool, anyhow::
     }
 
     loop {
-        let question = format!(
-            "\nClassifier could not determine safety. Permission required for: {description}\nAllow this action? [y/n]: "
-        );
+        let label = "Classifier could not determine safety. Permission required for: ";
+        let shown = crate::prompt_text::prompt_text(label, description);
+        let question = format!("\n{shown}\nAllow this action? [y/n]: ");
 
         let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
             let mut input = String::new();

@@ -21,6 +21,7 @@ pub mod copy_command;
 mod loop_forward;
 mod loop_helpers;
 pub mod plugin;
+pub mod prompt_text;
 pub mod retry_notice;
 pub mod scratchpad;
 pub mod session_task;

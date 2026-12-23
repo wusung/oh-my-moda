@@ -44,3 +44,5 @@ aa7f1ec85 SA-173: Redo 閘門警告涵蓋 prompts=auto 與 CLI 旗標，source �
 AC-173-01、AC-173-11、AC-173-13，以及 FR-173-09（單行、絕對路徑、`-p` 與互動皆輸出、每閘門至多一行、只在 stderr）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #660 33f299926bf5eb37e5102f1d7e0a3652d938718d（pr_merge.py）
