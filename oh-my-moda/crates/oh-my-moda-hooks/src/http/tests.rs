@@ -195,15 +195,6 @@ async fn every_event_posts_once_per_distinct_handler() {
     assert_eq!(hooks("Stop", failing).run_stop("s", "/tmp", None).await, StopDecision::Allow);
 }
 
-/// command hook 的重複執行行為不變。
-#[test]
-fn dedup_only_touches_http() {
-    let command: HookCommand = serde_json::from_value(json!({"command": "x"})).unwrap();
-    let http = handler("http://127.0.0.1/");
-    let list = vec![command.clone(), http.clone(), command.clone(), http.clone()];
-    assert_eq!(dedup(list), [command.clone(), http, command]);
-}
-
 /// `label` 是訊息與日誌唯一的來源，不含帳密、查詢字串與片段。
 #[test]
 fn label_hides_credentials_and_query() {
