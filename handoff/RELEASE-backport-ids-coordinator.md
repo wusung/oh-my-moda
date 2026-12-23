@@ -85,3 +85,5 @@
 2. **rel-pm 補完已知限制**：/home/ubuntu/Workspace/oh-my-moda/handoff/V0.10.0-limits-rel-pm.md 的 Reply 出現獨立一行、以 `**Done：**` 開頭的結案紀錄，且改動已提交到 main。
 
 PM 核對依據：rc.6 回歸新出現為無；試算開放沿用後 11 項全部可沿用、沒有仍過期的任務；`--plan-picks 0.10.0` 為 picks=0 reverts=0；D-185、D-138 的限制已在 changelog 與 usage.md。沒有要擋版的項目。
+
+**PM（2026-12-23）：出版條件第 2 項已滿足。** rel-pm 已結案，changelog 07aea7fef、usage.md f76c58a1b 都在 main，PM 已核對。只剩第 1 項（Scope 第 1、2 點的 PR 合入，且試算門檻 OK）；滿足後即可開「開放 0.10.0 沿用」的 PR，不必再問 PM。
