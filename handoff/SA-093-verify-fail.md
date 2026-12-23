@@ -67,5 +67,7 @@
 4. 反斜線、行末接續、`nice -n 10` 等便利寫法另立 SA-358，本輪不做；留在沙箱不算錯。
 5. 併入最新 main，跑完整 workspace 測試，再加跑一次 `OMMD_TEST_REQUIRE_BWRAP=1` 的 `sa093_sandbox_fs`。Reply 附兩次的通過數，以及第 1 項的重現結果。
 
+6. 第 16 項失敗是 `sa210_fixed_bar::ac2_ac3_busy_layout_and_typing`，第 257 行，進度列為 `· Banking…`。新的 runner 映像有 `tmux`，這個檔第一次在 CI 真的執行。研判是測試時序：等待條件成立時進度列還沒重繪。lead 同意在本輪一併修，只改測試：「工具已執行且等待模型」的等待條件加上第 34 列符合 `is_receiving`，後面的斷言保留。改完連跑 20 次都要通過；若等到逾時仍不符合，就是產品問題，停下來在 Reply 說明，不要放寬斷言。
+
 不要改 `.github/`；CI 安裝 `socat` 由 coordinator 處理（`CI-bubblewrap-coordinator.md`）。在那之前 CI 綠燈不代表驗過隔離，以本機真實執行的結果為準。
 啟動 `ommd` 的測試要設 `OMMD_TRUST_WORKSPACE=1`，`OMMD_TMPDIR` 指到測試自己的暫存目錄。測試在前景執行，不要用 `&`。
