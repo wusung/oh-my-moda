@@ -1679,7 +1679,7 @@ v0.11.0 起（尚未出版），進出狀態存在 `~/.local/state/ommd/worktree
 - repo 內舊的 `.claude/worktrees/.enter_worktree_state.json` 不再使用，可以刪除。
 - 狀態無法寫入時，仍會進入 worktree 並顯示警告；同一個會話內可以離開，恢復會話後不行。
 
-已知限制（v0.10.0 以前（含））：進出狀態存在 repo 內，使用前不驗證（D-235，v0.11.0 修正）。
+已知限制（v0.10.0 以前（含））：進出狀態存在 repo 內，使用前不驗證（D-235，v0.11.0 起修正，尚未出版）。
 
 - 兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree。有未提交變更的 worktree 不會直接移除：互動模式先詢問，`-p` 拒絕。
 - repo 可能自帶這份狀態，使 worktree 寫入隔離失效。
@@ -2629,14 +2629,14 @@ worktree 隔離的範圍已收斂，對標 Claude Code：
 - `--permission-prompts auto` 的說明已改為「Path isolation only blocks writes into other linked worktrees of the same repository」。
 - v0.11.0 起（尚未出版），寫入目標是連結或途中有連結時，以最終指向的位置判斷，該位置尚不存在也一樣；連結循環或沒有權限而無法解析時拒絕寫入（D-235）。
 - worktree 清單取自 `git worktree list --porcelain`。v0.11.0 起（尚未出版），取不到清單時，拒絕寫入目前 worktree 以外的位置（D-235）；v0.10.0 以前（含）不擋寫入。
-- Bash 只檢查命令中第一個絕對路徑或以 `~` 開頭的路徑。以相對路徑或 `cd` 寫入其他 worktree 不會被擋。
+- Bash 命令的路徑檢查不完整，寫入其他 worktree 不一定會被擋。請不要把這項隔離當成安全邊界；需要隔離時，請改用容器或獨立的 clone。
 - v0.11.0 起（尚未出版），`.worktreeinclude` 不影響這項隔離（D-171）。
 
 已知限制（v0.10.0 以前（含））：`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案（D-171）。
 
 已知限制（v0.10.0 以前（含））：repo 內的 `.worktreeinclude` 可能讓 ommd 寫入同一 repo 的其他 linked worktree。處理不可信任的 repo 時，請不要只依賴 worktree 隔離，改用容器或獨立的 clone。v0.11.0 起（尚未出版），這個檔案不再影響寫入權限（D-171）。
 
-已知限制（v0.10.0 以前（含））：使用 `EnterWorktree` 時，repo 內的狀態可能使這項隔離失效。請不要把 worktree 隔離當成安全邊界，做法見「worktree 存取隔離工具」一節（D-235，v0.11.0 修正）。
+已知限制（v0.10.0 以前（含））：使用 `EnterWorktree` 時，repo 內的狀態可能使這項隔離失效。請不要把 worktree 隔離當成安全邊界，做法見「worktree 存取隔離工具」一節（D-235，v0.11.0 起修正，尚未出版）。
 
 （對應 D-034）
 
