@@ -158,7 +158,8 @@
 - 會話暫存目錄不會隨過期的會話紀錄一併刪除，需自行清理；預計 v0.11.0 修正（SA-197）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
-- **在 worktree 中工作時，Write、Edit 與 Bash 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。核准寫入前，請確認目標路徑位於目前的 worktree；需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- Bash 命令可以寫入主工作樹，與 Claude Code 相同。在 worktree 中核准命令前，請自行確認目標路徑
 - **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
 - **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
 - **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。尚無修正版（D-245）
@@ -384,7 +385,8 @@
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
-- **在 worktree 中工作時，Write、Edit 與 Bash 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。核准寫入前，請確認目標路徑位於目前的 worktree；需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- Bash 命令可以寫入主工作樹，與 Claude Code 相同。在 worktree 中核准命令前，請自行確認目標路徑
 - **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
 - **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
 - **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。尚無修正版（D-245）
@@ -626,7 +628,8 @@
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
-- **在 worktree 中工作時，Write、Edit 與 Bash 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。核准寫入前，請確認目標路徑位於目前的 worktree；需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- Bash 命令可以寫入主工作樹，與 Claude Code 相同。在 worktree 中核准命令前，請自行確認目標路徑
 - **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
 - **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
 - **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。尚無修正版（D-245）
@@ -1524,7 +1527,8 @@
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
-- **在 worktree 中工作時，Write、Edit 與 Bash 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。核准寫入前，請確認目標路徑位於目前的 worktree；需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- Bash 命令可以寫入主工作樹，與 Claude Code 相同。在 worktree 中核准命令前，請自行確認目標路徑
 - **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
 - **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
 - **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。尚無修正版（D-245）
