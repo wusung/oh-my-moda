@@ -26,9 +26,16 @@ semver；沒有時看指向該 hash 的 v* tag。報告新舊：main 上該檔�
       只看同線、且該列「腳本 commit」與 --script 目前在 main 的最後 commit 相同的最近 N 份報告（預設 REGRESS_FLAKY_N，
       再預設 5；本輪 hash 不算；結果 FAIL／TIMEOUT 算 FAIL、PASS 算 PASS，SKIP／不在此版／未列不採計）。只比同一版腳本：
       v0.8.0 的 SA-013 等在 rc.12 前 PASS、rc.15 起 FAIL，是腳本改寫（2f4f76d48 → bbf8c4cbb）造成，不是時好時壞。
-      採計 ≥ 2 份、FAIL 與 PASS 都有，且有 PASS 之後又 FAIL（舊→新；只有「先 FAIL 後一路 PASS」是同線 rc 帶入修正，
-      不算不穩定，例 v0.9.0 的 SA-060 rc.1 FAIL、rc.2 起 PASS）→ 印「<TaskID> 不穩定：同線 vX.Y.Z、腳本 <commit> 最近 <k> 份報告 FAIL <a>、PASS <b>」
+      採計 ≥ 2 份、PASS／FAIL 至少交替兩次（例 PASS→FAIL→PASS；只換一次是同線 rc 帶入修正或真的退步，不算不穩定，
+      例 v0.9.0 的 SA-060 rc.1 FAIL、rc.2 起 PASS）→ 印「<TaskID> 不穩定：同線 vX.Y.Z、腳本 <commit> 最近 <k> 份報告 FAIL <a>、PASS <b>」
       exit 0；否則（含 --line 空、不足 2 份）exit 1 無輸出，照舊算新失敗。--script 不在 repo 內 → 不比對腳本 commit。
+  regress_line.py regressed <TaskID> --base <基準報告路徑> --exclude <hash> [--line X.Y.Z] [--stamp <deployed.json>|--semver <v>]
+                  [--script <驗收腳本路徑>]
+      基準報告該列為 FAIL／TIMEOUT 時再查一步（rel-triage 2026-12-23 09:10）：同線版本小於本次的任一份報告、同一版腳本
+      曾 PASS → 印「<TaskID> 基準報告為 FAIL，但同線 vX.Y.Z 先前的 <版本>（<報告>）同一版腳本 <commit> 曾 PASS，仍算新失敗」
+      exit 0（sh 算新失敗）；同線最近 N 份時好時壞、沒有 PASS、基準不是 FAIL、本線不明 → exit 1 無輸出（走原本判斷）。
+      補兩個漏報：①較低正式版的報告當基準（v0.8.0 正式版＝f6c832a19 的報告 FAIL 的項目，v0.9.0 真壞會被當既有）；
+      ②同線 rc.N 新出現的 FAIL 沒修，rc.N+1 以 rc.N 為基準就不算新（審查 C4）。
 regress-acceptance.sh 一行呼叫各子命令；本檔不寫任何檔案。
 """
 import argparse
@@ -229,23 +236,52 @@ def script_commit(root, script):
     return git(root, "log", "-1", "--format=%H", "main", "--", str(rel)).strip()
 
 
-def flaky(root, tid, exclude, line, n, commit=""):
-    """→ (FAIL 數, PASS 數, 採計份數, 是否有 PASS 之後又 FAIL)：同線最近 n 份報告；commit 非空時只採計腳本 commit 相同的列。"""
-    tags, seq = Tags(root), []
+def same_line_rows(root, tid, exclude, line, commit="", cur=None):
+    """同線報告中 tid 的列，新→舊 [(路徑, 版本鍵, 結果)]；只取 PASS／FAIL／TIMEOUT，commit 非空時只取腳本 commit 相同的列，
+    cur 非 None 時只取版本小於 cur 的報告；本輪 hash（exclude）不算。"""
+    tags, out = Tags(root), []
     for p, h in reports(root):
-        if same_hash(h, exclude) or line_of(report_version(root, p, h, tags)) != line:
+        if same_hash(h, exclude):
+            continue
+        v = report_version(root, p, h, tags)
+        if line_of(v) != line or (cur is not None and not v < cur):
             continue
         r, c = row_of(git(root, "show", f"main:{p}"), tid)
-        if r is None or (commit and not same_hash(c, commit)):
-            continue
-        if r not in ("FAIL", "TIMEOUT", "PASS"):
-            continue
-        seq.append(r == "PASS")
-        if len(seq) >= n:
-            break
-    old_to_new = seq[::-1]
-    relapse = any(not x for i, x in enumerate(old_to_new) if any(old_to_new[:i]))
-    return seq.count(False), seq.count(True), len(seq), relapse
+        if r in ("FAIL", "TIMEOUT", "PASS") and not (commit and not same_hash(c, commit)):
+            out.append((p, v, r))
+    return out
+
+
+def oscillates(results):
+    """新→舊的結果序列，PASS／FAIL 交替至少兩次（例 PASS→FAIL→PASS、FAIL→PASS→FAIL）才算時好時壞。
+    只換一次的是修正（FAIL→PASS）或退步（PASS→FAIL），不是不穩定。"""
+    seq = [r == "PASS" for r in results]
+    return sum(1 for a, b in zip(seq, seq[1:]) if a != b) >= 2
+
+
+def flaky(root, tid, exclude, line, n, commit=""):
+    """→ (FAIL 數, PASS 數, 採計份數, 是否時好時壞)：同線最近 n 份報告；commit 非空時只採計腳本 commit 相同的列。"""
+    res = [r for _, _, r in same_line_rows(root, tid, exclude, line, commit)[:n]]
+    return sum(r != "PASS" for r in res), res.count("PASS"), len(res), oscillates(res)
+
+
+def regressed(root, tid, base, exclude, line, commit, cur, n):
+    """基準報告該列為 FAIL／TIMEOUT，但同線先前（版本小於本次）同一版腳本曾 PASS → 原因句；否則 None。
+    同線最近 n 份時好時壞 → None（照舊算既有失敗）。"""
+    if not base or not line:
+        return None
+    r, _ = row_of(git(root, "show", f"main:{base}"), tid)
+    if r not in ("FAIL", "TIMEOUT"):
+        return None
+    rows = same_line_rows(root, tid, exclude, line, commit, cur)
+    if oscillates([x for _, _, x in rows[:n]]):
+        return None
+    hit = next(((p, v) for p, v, x in rows if x == "PASS"), None)
+    if hit is None:
+        return None
+    same = f"同一版腳本 {commit[:9]} " if commit else ""
+    return (f"{tid} 基準報告為 {r}，但同線 v{line} 先前的 {fmt(hit[1])}（{hit[0].rsplit('/', 1)[-1]}）{same}曾 PASS"
+            "，仍算新失敗")
 
 
 def stamp_semver(path):
@@ -274,6 +310,10 @@ def main(argv=None):
     f.add_argument("--line", default="")
     f.add_argument("--n", type=int, default=0)
     f.add_argument("--script", default="")
+    g = sub.add_parser("regressed")
+    g.add_argument("tid")
+    for o in ("--base", "--exclude", "--line", "--stamp", "--semver", "--script"):
+        g.add_argument(o, default="")
     a = ap.parse_args(argv)
     root = Path(a.root)
     if a.cmd == "base":
@@ -290,14 +330,20 @@ def main(argv=None):
             print(why)
         return 0 if ok else 1
     try:
-        n = a.n or int(os.environ.get("REGRESS_FLAKY_N") or 5)
+        n = getattr(a, "n", 0) or int(os.environ.get("REGRESS_FLAKY_N") or 5)
     except ValueError:
         n = 5
+    commit = script_commit(root, a.script)
+    if a.cmd == "regressed":
+        cur = parse_semver(a.semver or (stamp_semver(a.stamp) if a.stamp else ""))
+        why = regressed(root, a.tid, a.base, a.exclude, a.line or line_of(cur), commit, cur, max(n, 1))
+        if why:
+            print(why)
+        return 0 if why else 1
     if n <= 0 or not a.line:
         return 1
-    commit = script_commit(root, a.script)
-    fl, ps, k, relapse = flaky(root, a.tid, a.exclude, a.line, n, commit)
-    if k >= 2 and fl and ps and relapse:
+    fl, ps, k, osc = flaky(root, a.tid, a.exclude, a.line, n, commit)
+    if k >= 2 and fl and ps and osc:
         same = f"、腳本 {commit[:9]} " if commit else " "
         print(f"{a.tid} 不穩定：同線 v{a.line}{same}最近 {k} 份報告 FAIL {fl}、PASS {ps}")
         return 0

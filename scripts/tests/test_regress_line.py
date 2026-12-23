@@ -176,5 +176,40 @@ class Flaky(Repo):
         self.assertEqual((rc, out), (0, f"T-1 不穩定：同線 v0.8.0、腳本 {s2[:9]} 最近 4 份報告 FAIL 2、PASS 2"))
 
 
+class Regressed(Repo):
+    def setUp(self):
+        super().setUp()
+        self.s = self.commit("oh-my-moda/tests/acceptance/T-1.sh", "echo v1\n")[:9]
+        self.sc = str(self.r / "oh-my-moda/tests/acceptance/T-1.sh")
+
+    def reg(self, base, exclude, semver):
+        return self.run_main("regressed", "T-1", "--base", f"{BOOT}/regress-{base}.md", "--exclude", exclude,
+                             "--semver", semver, "--script", self.sc)
+
+    def test_lower_line_release_base_and_same_line_carryover(self):
+        self.report("aaaaaa001", "0.8.0-rc.20", {"T-1": "FAIL"}, script=self.s)   # 較低線正式版的報告
+        self.report("bbbbbb001", "0.9.0-rc.8", {"T-1": "PASS"}, script=self.s)
+        rc, out = self.reg("aaaaaa001", "ccc", "0.9.0-rc.9")
+        self.assertEqual(rc, 0)
+        self.assertEqual(out, f"T-1 基準報告為 FAIL，但同線 v0.9.0 先前的 0.9.0-rc.8（regress-bbbbbb001.md）同一版腳本 {self.s} 曾 PASS，仍算新失敗")
+        # 同線 rc.9 新 FAIL 沒修，rc.10 以 rc.9 為基準仍算新失敗（審查 C4）
+        self.report("bbbbbb002", "0.9.0-rc.9", {"T-1": "FAIL"}, script=self.s)
+        self.assertEqual(self.reg("bbbbbb002", "ddd", "0.9.0-rc.10")[0], 0)
+        # 基準不是 FAIL → 不處理（走原本判斷）
+        self.assertEqual(self.reg("bbbbbb001", "ddd", "0.9.0-rc.10"), (1, ""))
+        # 版本不小於本次的 PASS 不算（rc.8 重跑時 rc.8 自己與更新的不算）
+        self.assertEqual(self.reg("aaaaaa001", "bbbbbb001", "0.9.0-rc.8")[0], 1)
+
+    def test_never_passed_other_script_or_flaky(self):
+        self.report("aaaaaa001", "0.9.0-rc.1", {"T-1": "PASS"}, script="0000000ff")   # 舊腳本的 PASS 不算
+        self.report("aaaaaa002", "0.9.0-rc.2", {"T-1": "FAIL"}, script=self.s)
+        self.assertEqual(self.reg("aaaaaa002", "eee", "0.9.0-rc.3"), (1, ""))
+        # 同一版腳本 FAIL→PASS→FAIL：時好時壞 → 照舊算既有失敗
+        self.report("aaaaaa003", "0.9.0-rc.3", {"T-1": "PASS"}, script=self.s)
+        self.report("aaaaaa004", "0.9.0-rc.4", {"T-1": "FAIL"}, script=self.s)
+        self.assertEqual(self.reg("aaaaaa004", "eee", "0.9.0-rc.5"), (1, ""))
+        self.assertEqual(self.run_main("regressed", "T-1", "--base", f"{BOOT}/regress-aaaaaa004.md", "--exclude", "eee")[0], 1)   # 本線不明
+
+
 if __name__ == "__main__":
     unittest.main()
