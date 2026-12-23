@@ -718,6 +718,7 @@ release_line() {
   command herdr agent prompt "${RESIDENT[lead]}" "出版 PASS：v$rc（$kind；$B @ $R）已部署到$([ "$slot" = primary ] && echo "主執行檔" || echo "並行槽")。任務：${listed:-無}。請把尚未標的任務在 backlog 標 Deployed（§4.2 C.1），報告 $ROOT/$rep。$NS" >/dev/null 2>&1 9>&-
   echo "$CT" >> "$COORD/.release-done"
   mkdir -p "$HANDOFF_DIR/archive"; for f in "$HANDOFF_DIR"/RELEASE-fail-v"$ver"-rc.*-triage.md; do [ -f "$f" ] && { printf '\n（release.sh %s：v%s 出版 PASS，本單結案歸檔）\n' "$(date '+%F %T')" "$rc" >> "$f"; mv "$f" "$HANDOFF_DIR/archive/"; }; done
+  ar=$(python3 -I "$ROOT/scripts/py/archive_commit.py" --root "$ROOT" --ver "$ver" --rc "$rc" 2>&1 9>&- </dev/null); [ -n "$ar" ] && say "$ar"   # 只提交這批歸檔的新舊路徑（不帶入他人改動；失敗只記 log）
   log release "PASS v$rc $R，$dl"
   echo "RELEASE PASS v$rc $R"
 }
