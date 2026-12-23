@@ -9,3 +9,5 @@
 **Notes:** 不急；在修好前，lead 不再請完工的 swe 以閒置方式接手其他任務，並在交接單要求測試跑完才結束回合。不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 00:14:07）：** 確認：patrol.log 2026-12-23 22:48:08 `[pump] swe-20262346 D-224 已開 task PR（wait）或 PR 已合入（done）：wait → tab close`（PR #735 22:42:04 已合入）。交背景實作：關 tab 前檢查背景工作（`N shells still running`／子行程）有就延後並設上限；任務對應以較新的交接單（執行者 swe-<n>／最近 prompt 引用）為準。開 PR 後在此寫進度。
