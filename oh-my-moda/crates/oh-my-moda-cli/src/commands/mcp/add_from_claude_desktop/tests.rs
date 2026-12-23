@@ -46,3 +46,21 @@ fn import_refuses_malformed_target() {
     assert!(import(Scope::Project, tmp.path(), &desktop).is_err());
     assert_eq!(fs::read_to_string(&target).unwrap(), "[1]");
 }
+
+/// D-207：依 `type` 決定類型，沒有時有 `command` 為 stdio；`command` 與 `url` 都保留。
+#[test]
+fn import_resolves_type_and_keeps_both_fields() {
+    let tmp = tempfile::tempdir().unwrap();
+    let desktop = tmp.path().join("desktop.json");
+    let url = "http://127.0.0.1:1/mcp";
+    let mut servers = json!({
+        "both": {"command": "node", "url": url},
+        "sse": {"type": "SSE", "command": "node", "url": url, "headers": {"X": "1"}},
+        "odd": {"type": "ws", "url": url}
+    });
+    fs::write(&desktop, json!({ "mcpServers": servers }).to_string()).unwrap();
+    assert_eq!(import(Scope::Project, tmp.path(), &desktop).unwrap(), 3);
+    servers["both"]["type"] = json!("stdio");
+    servers["sse"]["type"] = json!("sse");
+    assert_eq!(read(&tmp.path().join(".mcp.json")), json!({ "mcpServers": servers }));
+}

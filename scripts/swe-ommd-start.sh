@@ -39,7 +39,7 @@ touch "$COORD/.ommd-tab-$L"
 SID=$(cat /proc/sys/kernel/random/uuid)
 printf 'session=%s\ncwd=%s\nperm=%s\nbin=%s\ntask=%s\n' "$SID" "$cwd" "$PERM" "$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json")" "$task" > "$COORD/.swe-ommd-session"   # bash-ok: 讀取 deployed.json 部署 hash 寫入 session bin 欄（swe-ommd 常駐腳本既有慣例；與 scripts/release-status.sh 第 12 行同樣模式）
 case "$(timeout 10 ommd-moda --help </dev/null 2>&1 | head -200)" in *' --task '*) TA=" --task \"$task\"" ;; *) TA= ;; esac   # D-031：部署中的 ommd 支援 --task（D-030，v0.9.0 起）才傳，否則 ommd 啟動即報 unexpected argument
-command herdr pane run "$pane" "cd $cwd && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $SID $(ommd_perm_flags "$PERM") --name \"$task\"$TA" >/dev/null
+command herdr pane run "$pane" "cd $cwd && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} OMMD_TRUST_WORKSPACE=1 ommd-moda --session-id $SID $(ommd_perm_flags "$PERM") --name \"$task\"$TA" >/dev/null
 for _ in $(seq 1 20); do [ "$(ommd_status "$pane")" = idle ] && break; sleep 2; done
 log swe-ommd "start $L $pane cwd=$cwd perm=$PERM（$(ommd_status "$pane")）"
 echo "SWE-OMMD STARTED $pane（$L，cwd $cwd，session $SID，$(ommd_perm_flags "$PERM")，狀態 $(ommd_status "$pane")）"

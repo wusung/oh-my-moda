@@ -46,7 +46,7 @@ echo "$now" >> "$H"
 S=$(get session); C=$(get cwd); M=$(get perm); TASK=$(get task)
 [ -z "$TASK" ] && TASK=$(basename "${C%/oh-my-moda}")   # cwd 可能是 <worktree>/oh-my-moda：去掉子目錄再取 Task ID，確保重啟後的 session task 與 cwd/worktree 一致（swe-ommd task-mismatch 缺陷）
 case "$(timeout 10 ommd-moda --help </dev/null 2>&1 | head -200)" in *' --task '*) TA=" --task '$TASK'" ;; *) TA= ;; esac   # D-031：與 start.sh 同；部署中的 ommd 支援 --task 才傳
-command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $S $(ommd_perm_flags "$M") --name '$TASK'$TA" >/dev/null   # bash-ok: 與 start.sh/reload.sh 同樣從 cwd 派發 task；--task 依部署 ommd 支援與否附加（D-031）
+command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} OMMD_TRUST_WORKSPACE=1 ommd-moda --session-id $S $(ommd_perm_flags "$M") --name '$TASK'$TA" >/dev/null   # bash-ok: 與 start.sh/reload.sh 同樣從 cwd 派發 task；--task 依部署 ommd 支援與否附加（D-031）
 for _ in $(seq 1 30); do [ "$(ommd_status "$P")" = idle ] && break; sleep 2; done
 sed -i "s/^bin=.*/bin=$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json")/" "$ST"
 log swe-ommd "$P 已以 session $S 重啟 ommd（$(ommd_status "$P")）"

@@ -42,6 +42,13 @@ pub fn prompt_line(label: &str, untrusted: &str) -> String {
     one_line(label, untrusted, width())
 }
 
+/// 一個欄位：同 [`prompt_text`]，但換行顯示為 `\x0a`，續行比 [`INDENT`] 多縮一層，
+/// 因此以 `INDENT` 開頭的列一定是新欄位。
+pub fn prompt_field(label: &str, untrusted: &str) -> String {
+    let rows = fold_rows(label, &untrusted.replace('\n', r"\x0a"), &INDENT.repeat(2), width());
+    rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n")
+}
+
 pub(crate) fn width() -> usize {
     let on_terminal = std::io::stdout().is_terminal() || std::io::stderr().is_terminal();
     if on_terminal { crate::tool_render::terminal_width() } else { usize::MAX }
@@ -78,6 +85,13 @@ pub(crate) fn fold_rows(prefix: &str, untrusted: &str, indent: &str, width: usiz
     let mut rows = Vec::new();
     let mut row = Row { text: prefix.to_string(), chars: 0 };
     for c in untrusted.chars() {
+        // 一般 ASCII 佔大多數且必定原樣顯示、佔一欄，不逐字配置字串。
+        if matches!(c, ' '..='~') && (col < width || col <= indent.len()) {
+            row.text.push(c);
+            row.chars += 1;
+            col += 1;
+            continue;
+        }
         let shown = visible(c);
         let mut end = shown.chars().fold(col, advance);
         if c == '\n' || (end > width && col > indent.len()) {

@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-310-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 6f867df810aee9bfb90830866f7a45a734afbf2d
+**Review：** PASS
+
+SA-084：PR #310 完成對 AC-064-02/04 退回原因的重做。`build_status_report` 的 `logged_in` 改為 `source.logged_in() || !credentials.is_empty()`，單一 provider 階段以憑證庫是否持有任何憑證為準，不再因 active_provider 與憑證檔 provider 名稱不等（`nim/nemotron-3.5-super-120b` vs `moda`）而顯示 `loggedIn:false`；`method`/`source` 仍由 `resolve_auth_source` 決定，與 FR-221-08 權威順序不衝突。單元測試改為斷言任一憑證存在即 logged_in:true，驗收腳本步驟 2 改以真實 stdin 金鑰走 login→status→logout 鏈並驗證 loggedIn:true 與 account 識別，步驟 4 的 0600 檔判斷在登出後仍成立（remove_all 清空後以 0600 重寫空檔）。逐條核對 REQ-064 AC-064-01～05：未登入 loggedIn:false 且 exit 0 未退化；登入後 status --json 含 loggedIn:true 與 account；logout 後 loggedIn:false；未登入 logout 冪等 exit 0；憑證檔 0600；login stdin 取消/逾時輸出明確錯誤、exit 1、不寫檔。檢查覆蓋：無 crates/ 外 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、未改 scripts／hooks／.claude／.github／AGENTS.md、無資源／策略路徑、無實際憑證進檔（SA-084.sh:23 的 sk- 字串為測試用假金鑰）。PASS → 可由 platform 以 merge commit 合併入 main。

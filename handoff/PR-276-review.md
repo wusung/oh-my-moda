@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-276-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f1b5d33b897f0dbd9c1b07b868f8f6904178bc30
+**Review：** PASS
+
+SA-097：diff 與合併單驗收條件一致（cargo check / cargo test / module_lint 由合併腳本另行判定；程式碼層面已逐行核對）。新增 `vim` 設定區段（editorMode / vimInsertModeRemaps、兩字元→"<Esc>" 過濾、VIM_REMAP_WINDOW_MS=1000）與 `ommd vim` 子命令（--enable/--disable），並配套 settings::vim 4 測試、commands::vim 4 測試，對應 REQ-077 的資料層與純函式行為；settings.rs 的模組宣告、pub use、欄位、Default、load 區段四處同步登記，commands/mod.rs 與 app.rs 亦已註冊；clap 用法與 args.rs 基準一致。未碰 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證；與 main 的 settings.rs 衝突已兩邊保留（vim 與 checkpoint 並存）。commit 訊息含 SA-097 與 REQ-077，筆記與修正同一個 commit。無實作缺陷，無需求待釐清。

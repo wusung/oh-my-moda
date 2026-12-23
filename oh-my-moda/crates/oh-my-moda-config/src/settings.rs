@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 mod bash_output; pub(crate) mod broken_files; pub mod classifier_model;
 mod context;
 mod hook_command;
-mod hook_on_failure; mod hook_types; mod http_hook;
-mod layer_merge;
+mod hook_args; pub mod hook_events; mod hook_on_failure; mod hook_types; mod http_hook;
+pub mod layer_merge;
 mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub use model_access::{EndpointBlocked, ModelAccess};
 #[cfg(test)] mod managed_file_tests;
@@ -34,7 +34,7 @@ pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
 use crate::permission_rules::{
-    check_rule_in, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
+    partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
     PermissionRuleIssue, RuleList,
 };
 fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
@@ -1277,7 +1277,7 @@ fn push_inspected(
                 list,
                 layer: layer.to_string(),
                 source: source.clone(),
-                error: check_rule_in(rule, list).err(),
+                error: layer_merge::project_allow::inspect_error(rule, list, layer, path),
             });
         }
     }

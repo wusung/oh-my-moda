@@ -5,7 +5,7 @@
 //!
 //! 兩者都要逐檔處理：各層合併後就不知道 hook 來自哪個檔。
 use super::hook_on_failure::HookOnFailure;
-use super::HooksSettings;
+use super::{HooksSettings, hook_events};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -41,9 +41,10 @@ pub(super) fn describe(value: &Value) -> &'static str {
 /// 單一設定檔中不支援的 hook，每個（事件、類型）一行，依事件與類型排序。
 ///
 /// `hooks` 須為該檔實際載入的內容（已移除不合法的 hook），未載入的 hook 不警告。
+/// 事件本身不支援時由 `hook_events` 警告，這裡不重複。
 pub(super) fn unsupported_warnings(path: &Path, hooks: &HooksSettings) -> Vec<String> {
     let mut found: BTreeMap<(&str, &str), (usize, bool)> = BTreeMap::new();
-    for (event, groups) in &hooks.hooks {
+    for (event, groups) in hooks.hooks.iter().filter(|(event, _)| hook_events::is_supported(event)) {
         for hook in groups.iter().flat_map(|g| &g.hooks) {
             if SUPPORTED.contains(&hook.kind.as_str()) {
                 continue;

@@ -112,7 +112,7 @@ impl Screen {
         let socket = format!("sa210-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::SeqCst));
         let shell = format!(
             "timeout --foreground 120 env -i PATH=\"$PATH\" HOME='{h}' TERM=screen LC_ALL=C.UTF-8 PS1='SH> ' OMMD_SESSIONS_DIR='{h}/sessions' \
-             OMMD_BASE_URL=http://127.0.0.1:{port} OMMD_AUTH_TOKEN=test-fake-token OMMD_MODEL=moda sh",
+             OMMD_BASE_URL=http://127.0.0.1:{port} OMMD_AUTH_TOKEN=test-fake-token OMMD_MODEL=moda OMMD_TRUST_WORKSPACE=1 sh",
             h = home.path().display()
         );
         let screen = Screen { tmux, socket, _home: home };

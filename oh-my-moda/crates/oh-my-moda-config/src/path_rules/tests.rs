@@ -1,8 +1,7 @@
 use super::*;
-use std::path::PathBuf;
 
 fn roots() -> Roots {
-    Roots { start: "/p".into(), extra: vec!["/add".into()], home: Some("/h".into()) }
+    Roots { start: "/p".into(), extra: vec!["/add".into()], home: Some("/h".into()), ..Default::default() }
 }
 
 fn perms(list: RuleList, rule: &str) -> PermissionsSettings {
