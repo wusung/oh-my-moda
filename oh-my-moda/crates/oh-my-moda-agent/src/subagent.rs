@@ -385,8 +385,7 @@ impl SubagentManager {
             if let Some(target) = targets.get(subagent_id) {
                 match target {
                     ForwardTarget::Stdout => {
-                        println!("[Subagent {}]: {}", subagent_id, crate::terminal_text::for_stdout(text));
-                        oh_my_moda_config::terminal_output::note();
+                        oh_my_moda_config::terminal_output::print(|| println!("[Subagent {}]: {}", subagent_id, crate::terminal_text::for_stdout(text)));
                         Ok(())
                     }
                     ForwardTarget::File(path) => {

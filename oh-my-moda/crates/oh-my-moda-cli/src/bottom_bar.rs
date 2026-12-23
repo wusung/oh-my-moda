@@ -49,6 +49,10 @@ struct Bar {
     legacy_status: Option<String>,
     /// 下一次重繪時接著寫進對話區的列（FR-315-07）。
     dialogue: String,
+    /// 回覆尚未確定的部分，畫在對話區游標的位置（`live`）。
+    preview: Vec<String>,
+    /// 目前畫面上的暫時區。
+    shown: Vec<String>,
 }
 
 impl Bar {
@@ -65,9 +69,17 @@ impl Bar {
             mode: String::new(),
             draw_caret: false,
             depth: ColorDepth::None,
-            preview: Vec::new(),
         };
-        Self { content, drawn: None, size: (0, 0), paused: false, legacy_status: None, dialogue: String::new() }
+        Self {
+            content,
+            drawn: None,
+            size: (0, 0),
+            paused: false,
+            legacy_status: None,
+            dialogue: String::new(),
+            preview: Vec::new(),
+            shown: Vec::new(),
+        }
     }
 
     /// 取得目前的草稿與排隊項目。
@@ -102,6 +114,14 @@ impl Bar {
             Some(old) if installed && size == self.size => old.rows.clone(),
             _ => Vec::new(),
         };
+        if old_rows.is_empty() {
+            self.shown.clear(); // `detach`、`release` 與下面的 ED 都會清到畫面底部
+        }
+        let preview = if at_input { Vec::new() } else { layout::preview(&self.preview, size, new.rows.len()) };
+        let redraw = preview != self.shown || old_rows.len() != new.rows.len() || !self.dialogue.is_empty();
+        if redraw {
+            out.push_str(&self.erase_preview());
+        }
         if old_rows.len() == new.rows.len() {
             if !at_input {
                 out.push_str("\x1b7");
@@ -135,6 +155,9 @@ impl Bar {
         } else {
             out.push_str("\x1b8");
             out.push_str(&std::mem::take(&mut self.dialogue));
+            if redraw {
+                out.push_str(&self.draw_preview(preview));
+            }
         }
         emit(&out);
         INSTALLED.store(true, Ordering::SeqCst);
@@ -154,7 +177,8 @@ impl Bar {
                 out.push_str(&format!("\x1b[{up}A"));
             }
         }
-        out.push_str("\x1b[0m\x1b[J");
+        // 分成兩段清除：游標在左上角時，tmux 會把 ED 清掉的整個畫面存進捲動紀錄（scroll-on-clear）。
+        out.push_str("\x1b[0m\x1b7\x1b[K\x1b[B\x1b[J\x1b8");
         out
     }
 
@@ -179,6 +203,7 @@ impl Bar {
             }
         }
         self.drawn = None;
+        self.shown.clear();
     }
 
     /// 游標移到輸入列（對話區游標存入 DECSC）。
@@ -223,6 +248,7 @@ pub fn session() -> Session {
         term::arm();
         oh_my_moda_agent::live_reply::set_live_reply(crate::live_reply::on_event);
         oh_my_moda_agent::set_marker_repaint(repaint_marker);
+        terminal_output::set_printer(live::print_above);
         stdin_gate::set_prompt_hook(on_prompt);
     }
     Session(())
@@ -426,7 +452,7 @@ impl Drop for Turn {
         b.content.asking = false;
         b.content.progress.clear();
         b.content.draw_caret = false;
-        b.content.preview.clear();
+        b.preview.clear();
         if active() {
             b.load_input();
             b.paint();
@@ -491,8 +517,8 @@ fn on_prompt(waiting: bool) {
         let stdin = io::stdin().lock();
         let mut b = bar();
         b.content.asking = true;
-        let preview = !std::mem::take(&mut b.content.preview).is_empty(); // 暫時區不與詢問同時顯示
-        if active() && (preview || !b.content.queue.is_empty()) {
+        b.preview.clear(); // 暫時區不與詢問同時顯示
+        if active() && (!b.shown.is_empty() || !b.content.queue.is_empty()) {
             b.paint();
         }
         b.paused = true;
