@@ -557,7 +557,7 @@ fn parse_rule_parts(rule: &str) -> Option<(String, Option<String>)> {
 /// - 結尾 `:*` 視為 ` *`（`Bash(git:*)` ≡ `Bash(git *)`）。
 /// - 結尾 ` *` 且該 `*` 為 pattern 中唯一萬用字元時，同時比對去掉 ` *` 後的裸前綴
 ///   （`Bash(git *)` 也命中 `git`）。
-fn pattern_matches(pattern: &str, value: &str) -> bool {
+pub(crate) fn pattern_matches(pattern: &str, value: &str) -> bool {
     let owned;
     let p = match pattern.strip_suffix(":*") {
         Some(base) => {
@@ -579,7 +579,7 @@ fn pattern_matches(pattern: &str, value: &str) -> bool {
 
 /// glob 比對：`*` 匹配任意（含空）字元序列；`**` 行為相同。無 `*` 時為精確比對。
 /// pattern 區分大小寫（命令與路徑本身區分大小寫）。
-fn glob_match(pattern: &str, value: &str) -> bool {
+pub(crate) fn glob_match(pattern: &str, value: &str) -> bool {
     let p: Vec<char> = pattern.chars().collect();
     let v: Vec<char> = value.chars().collect();
     let (mut pi, mut vi) = (0usize, 0usize);

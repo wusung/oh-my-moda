@@ -278,24 +278,24 @@ async fn classify_fixed(text: &'static str, thinking: Vec<oh_my_moda_model::thin
 }
 
 #[tokio::test]
-async fn d125_blank_text_is_parse_error() {
+async fn d125_blank_text_is_refused() {
     for text in ["", " \n"] {
         let outcome = classify_fixed(text, Vec::new()).await;
         assert_eq!(outcome.verdict, None, "text={text:?}");
-        assert_eq!(outcome.error, Some(ClassifierError::ParseError), "text={text:?}");
+        assert_eq!(outcome.error, Some(ClassifierError::EmptyResponse), "text={text:?}");
     }
 }
 
 /// thinking 內容含 "allow" 也不算 verdict。
 #[tokio::test]
-async fn d125_thinking_only_is_parse_error() {
+async fn d125_thinking_only_is_refused() {
     let block = oh_my_moda_model::thinking::ThinkingBlock::Thinking {
         thinking: "I should allow this".to_string(),
         signature: String::new(),
     };
     let outcome = classify_fixed("", vec![block]).await;
     assert_eq!(outcome.verdict, None);
-    assert_eq!(outcome.error, Some(ClassifierError::ParseError));
+    assert_eq!(outcome.error, Some(ClassifierError::EmptyResponse));
 }
 
 #[tokio::test]
@@ -358,7 +358,7 @@ async fn d125_interactive_blank_responses_are_failed() {
         settings.model.api_key = "test-fake-token".to_string();
         let args = json!({"command": "echo x"});
         match classifier_gate_inner(&settings, "mock", "bash", &args, "s1", true).await {
-            ClassifierDecision::Failed(msg) => assert!(msg.contains("回應無法解析"), "{content}: {msg}"),
+            ClassifierDecision::Failed(msg) => assert!(msg.contains("沒有判定結果（已重問 1 次）"), "{content}: {msg}"),
             other => panic!("{content}: expected Failed, got {other:?}"),
         }
     }

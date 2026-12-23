@@ -56,6 +56,7 @@ impl Sandbox {
         let out = Command::new(BIN)
             .current_dir(&self.root)
             .env("HOME", &self.home)
+            .env("OMMD_TMPDIR", self.root.join("tmp")) // sweep 不得碰到真實的 /tmp/ommd-<uid>
             .env_remove("OMMD_SESSIONS_DIR")
             .env_remove("OMMD_SETTINGS_FILE")
             .env_remove("OMMD_MANAGED_SETTINGS_FILE")

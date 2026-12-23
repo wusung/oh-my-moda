@@ -68,7 +68,7 @@ fn assistant_texts_counts_only_assistant_messages() {
     let entries = vec![
         HistoryEntry::User { text: "u1".into() },
         HistoryEntry::Assistant { thinking: Vec::new(), text: "a1".into(), usage: None, tool_calls: vec![] },
-        HistoryEntry::ToolResult { tool_call_id: "t".into(), content: "r".into() },
+        HistoryEntry::ToolResult { tool_call_id: "t".into(), content: "r".into(), is_error: false },
         HistoryEntry::Assistant { thinking: Vec::new(), text: "".into(), usage: None, tool_calls: vec![] },
         HistoryEntry::Assistant { thinking: Vec::new(), text: "a2".into(), usage: None, tool_calls: vec![] },
     ];

@@ -113,6 +113,8 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
     overlay_model(&mut base.model, managed);
     overlay_permissions(&mut base.permissions, managed);
+    base.skill_overrides.extend(managed.skill_overrides.clone());
+    base.skill_listing.overlay(&managed.skill_listing);
     base
 }
 
@@ -249,9 +251,12 @@ pub(super) fn read_obj(path: &Path) -> Result<Map<String, Value>> {
 /// 讀取並分段解析 managed 設定檔；`model` 物件可省略欄位，缺的補空字串（＝未設）。
 /// 棄用鍵名的警告寫入 `warnings`。
 /// 只放寬 managed：file 層若也可省略，專案檔只寫 endpoint 就會與使用者層的 api_key 深合併，造成金鑰外送。
-pub(super) fn read_managed(path: &Path, warnings: &mut Vec<String>) -> Result<ParsedSettings> {
+pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<String>) -> Result<ParsedSettings> {
     const FIELDS: [&str; 3] = ["name", "endpoint", "api_key"];
     let mut obj = read_obj(path)?;
+    if safe_mode {
+        super::safe_mode::strip_disabled("managed", path, &mut obj);
+    }
     warnings.extend(super::sandbox::legacy_key_warnings(path, &obj));
     if let Some(Value::Object(model)) = obj.get_mut("model")
         && FIELDS.iter().any(|k| model.contains_key(*k))
@@ -269,15 +274,28 @@ pub(super) fn read_managed(path: &Path, warnings: &mut Vec<String>) -> Result<Pa
 /// 故壓在檔案層頂端（managed 層不在此合併，由 `merge_and_validate` 依現行規則處理）。
 /// 整檔無法解析的層：標記 fail-closed、略過該層，其餘層照常合併（權限呼叫因 fail-closed 一律拒絕）。
 pub(super) fn load_file_layers(
+    safe_mode: bool,
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
 ) -> (Option<FileLayer>, Option<String>) {
-    merge_paths(super::candidate_settings_paths(), warnings, sources)
+    merge_candidates(super::candidate_settings_paths(), safe_mode, warnings, sources)
+}
+
+/// 一般模式的 [`merge_candidates`]。
+#[cfg(test)]
+pub(super) fn merge_paths(
+    candidates: Vec<(String, PathBuf)>,
+    warnings: &mut Vec<String>,
+    sources: &mut Vec<SettingsSource>,
+) -> (Option<FileLayer>, Option<String>) {
+    merge_candidates(candidates, false, warnings, sources)
 }
 
 /// 依候選清單（高→低，同 `candidate_settings_paths`）載入並深合併；不存在的路徑略過。
-pub(super) fn merge_paths(
+/// `safe_mode` 時先移除各層的自訂項目，其餘流程相同。
+fn merge_candidates(
     candidates: Vec<(String, PathBuf)>,
+    safe_mode: bool,
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
 ) -> (Option<FileLayer>, Option<String>) {
@@ -296,6 +314,9 @@ pub(super) fn merge_paths(
         let obj = match read_obj(&path) {
             Ok(mut obj) => {
                 warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
+                if safe_mode {
+                    warnings.extend(super::safe_mode::strip_disabled(&layer, &path, &mut obj)); // D-174
+                }
                 warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
                 super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))
             }

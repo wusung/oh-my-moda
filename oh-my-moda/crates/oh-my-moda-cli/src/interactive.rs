@@ -19,15 +19,10 @@ use auto_recap::{AutoRecap, WatchOutcome};
 use background_review::Wake;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 
-/// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
-/// when prompt suggestions are enabled (FR-249-04, numbered).
-pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, suggestions: Option<Vec<String>>) {
+/// REQ-249: welcome box (FR-249-02/03); no suggestion list (FR-249-04).
+pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
     let ascii = oh_my_moda_agent::bullet_glyph() != "●";
     println!("{}", welcome::welcome_box(current_dir, model_name, ascii));
-    let block = welcome::suggestions_block(&suggestions.unwrap_or_default(), true);
-    if !block.is_empty() {
-        println!("{block}");
-    }
     let _ = io::stdout().flush();
 }
 
@@ -97,7 +92,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
     agent.prompt_suggestions = args.prompt_suggestions;
-    display_welcome_screen(&current_dir, &model_name, agent.generate_suggestions(""));
+    display_welcome_screen(&current_dir, &model_name);
     // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
     // before `set_default_agent_type` validates --agent against registered types.
     if let Some(agents_input) = &args.agents {
@@ -106,7 +101,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     }
     agent.set_default_agent_type(args.agent.clone());
-    agent.system_prompt_append = args.append_system_prompt;
+    agent.system_prompt_append = args.append_system_prompt.clone();
     // FR-044-02/03/04: load plugins into the session before entering the loop.
     // REQ-051 / FR-051-02: plugins are disabled in safe mode.
     if !args.safe_mode {
@@ -127,7 +122,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         if let Some(zip) = plugin_zip {
         let path = zip.path().to_string_lossy().into_owned();
         let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
-        match agent.load_plugin_dir(&path) {
+        match agent.load_plugin_from(&path, source) {
             Ok(n) => eprintln!("Loaded {n} plugin(s) from {source}"),
             Err(e) => {
                 eprintln!("Error: --plugin-url {source}: {e}");
@@ -142,7 +137,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
     agent.render_tool_events = true;
-    attach_history(&mut agent, active_session, is_teleport);
+    attach_history(&mut agent, active_session, is_teleport); crate::tools::apply_skill_flags(&mut agent, &args); // REQ-291
     let agent = Arc::new(std::sync::Mutex::new(crate::tools::drop_denied_tools(agent))); // REQ-013：裸名 deny 的工具自模型移除
 
     // Initialize SlashCommandHandler
