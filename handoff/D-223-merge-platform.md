@@ -24,3 +24,5 @@ Bash 檔案命令改照 Claude Code 對應到 `Read(路徑)`、`Edit(路徑)` �
 - 移除 `read_deny_also_blocks_writing`：它的斷言與新條文相反，兩個命令改由 `d223_bash_rule_mapping` 以新結果驗證。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #728 a82234f4a9a1ca86fb9ca84a31e66a85e77b22f9（pr_merge.py）

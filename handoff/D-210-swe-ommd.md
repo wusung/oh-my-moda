@@ -143,4 +143,6 @@ perl -0pi -e 's/Ok\(\(\)\)\n\n\}/Ok(())\n}/' /home/ubuntu/Workspace/oh-my-moda-w
 6. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-210-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-210-swe-ommd show --stat HEAD`。
 7. 用 Edit 把本檔最後一行換成 commit hash 與步驟 6 的原始輸出。
 
-REPLY-PENDING-FIX1
+commit 6581a650a5fdca3d6a179f6fd498dca0ddf33fb9（步驟 5.2 追加 commit，3 files changed, 3 insertions(+), 4 deletions(-)）。
+步驟 6：git status --short → 無輸出（已乾淨）；git show --stat HEAD → commit 6581a650a5fdca3d6a179f6fd498dca0ddf33fb9，3 個檔案 3 insertions、4 deletions，與預期相符。
+未完成事項：無（退回修正 1 已完成；因交接單規則「不跑 cargo、不執行 ommd」，未執行 cargo check / cargo test，為規則限制而非遺漏）。
