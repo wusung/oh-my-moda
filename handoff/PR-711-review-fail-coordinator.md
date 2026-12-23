@@ -75,3 +75,6 @@
 
 ### Received（coordinator 2026-12-24 07:16:36，head 1ca6ed101）
 要修：`/tmp/ommd-settings-override.json`（`ommd --settings '<JSON>'` 固定寫入、執行中重讀）列入一律保留；補閒置超過門檻仍保留的測試；檔頭與 automation.md、scripts.md、roles.md 保留清單同步。交背景修正後重推。
+
+### Done（coordinator 2026-12-24 07:23:09，settings override）
+已重推，新 head 1698ab93a（已合入 main，解 scripts.md 衝突：保留本 PR mem_gate 列並加 main 新增 regress_ctl 列；POLICY auto，無衝突標記）。tmp_gc.py SHARED 加入 `settings-override\.json`，只有完整檔名 `ommd-settings-override.json` 一律保留（同前綴其他名稱照舊可刪）；保留理由改為「產品共用項目」。新增 test_settings_override_kept（閒置 30 小時、無行程使用仍保留，`.bak` 被刪；舊程式 FAIL）。檔頭與 automation.md、scripts.md、roles.md 保留清單同步。test_tmp_gc 17、test_pr_gc 9、test_mem_gate 8、test_pr_policy 19 OK；bash_lint、module_lint、doc-refs 334 OK。
