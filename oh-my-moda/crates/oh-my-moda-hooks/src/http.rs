@@ -109,16 +109,5 @@ pub(crate) fn label(hook: &HookCommand) -> String {
     Url::parse(&hook.http.url).map_or_else(|_| hook.kind.clone(), |url| text::display_url(&url))
 }
 
-/// 同一事件中欄位完全相同的 HTTP handler 只留第一個（FR-305-12）；其他類型不變。
-pub(crate) fn dedup(hooks: Vec<HookCommand>) -> Vec<HookCommand> {
-    let mut out: Vec<HookCommand> = Vec::with_capacity(hooks.len());
-    for hook in hooks {
-        if hook.kind != "http" || !out.contains(&hook) {
-            out.push(hook);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests;

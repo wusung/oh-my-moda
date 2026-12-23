@@ -322,7 +322,7 @@ impl Bar {
         let mut queue = Vec::new();
         if above.last().is_some_and(|l| l == QUEUED) {
             above.pop();
-            while above.last().is_some_and(|l| l.starts_with("> ") || l.starts_with("  ")) {
+            while above.last().is_some_and(|l| l.starts_with("❯ ") || l.starts_with("  ")) {
                 queue.insert(0, above.pop().unwrap());
                 if is_omission(&queue[0]) {
                     break;

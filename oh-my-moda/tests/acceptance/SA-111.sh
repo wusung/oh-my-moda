@@ -101,7 +101,7 @@ L3=$(HOME="$H/home" timeout 60 "$BIN" --session-id "$SID" recap </dev/null 2>/de
 chars() { python3 -I -c 'import sys; print(len(sys.argv[1]))' "$1"; }
 I3=$(HOME="$H/home" timeout 60 python3 -I "$ROOT/pty.py" '[["turn","互動一句"],["cmd","/recap"]]' "$BIN" | jq -r '.[] | select(.k=="cmd") | .out')
 echo "  recap 子命令（rc=$R3，$(chars "$S3") 字元）：$S3"; echo "  長輸入後：$(chars "$L3") 字元、$(wc -l <<<"$L3") 行"
-echo "  互動 /recap：$(grep -vE '^\s*$|^─|esc to|^/recap|^> ' <<<"$I3" | head -3 | tr '\n' '|')"
+echo "  互動 /recap：$(grep -vE '^\s*$|^─|esc to|^/recap|^[>❯] ' <<<"$I3" | head -3 | tr '\n' '|')"
 if [ "$R3" = 0 ] && [ -n "$S3" ] && [ "$(chars "$S3")" -le 400 ] && [ "$(chars "$L3")" -le 400 ] && [ "$(wc -l <<<"$L3")" = 1 ]; then ok 3 "recap 子命令立即輸出單行摘要；800 字元輸入後摘要 $(chars "$L3") 字元 ≤400"
 else ng 3 "recap 子命令 rc=$R3、$(chars "$S3") 字元；長輸入後 $(chars "$L3") 字元、$(wc -l <<<"$L3") 行"; fi
 if grep -q '本會話共' <<<"$I3"; then ok 3i "互動 /recap 立即輸出摘要"; else ng 3i "互動 /recap 沒有輸出摘要"; fi

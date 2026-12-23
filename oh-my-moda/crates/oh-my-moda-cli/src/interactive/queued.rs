@@ -42,7 +42,7 @@ pub(super) fn take(paste: &mut PasteState, gate: &mut PretypeGate) -> Option<Vec
         return None;
     }
     bottom_bar::refresh_queue();
-    raws.iter().for_each(|raw| bottom_bar::echo_queued(raw));
+    bottom_bar::echo_queued(&raws);
     let raw = raws.pop()?;
     let earlier = raws.iter().map(|raw| resolve(raw, paste, gate)).collect();
     Some(vec![Unit { raw, earlier, queued: true }])

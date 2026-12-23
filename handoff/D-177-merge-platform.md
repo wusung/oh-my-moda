@@ -69,3 +69,5 @@ c1a28bd7e D-177: 合併各層 hooks，disableAllHooks 與 allowManagedHooksOnly 
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
+
+**已合入：** PR #730 06c3dc655987c2872e67e637681062c17e6609e2（pr_merge.py）

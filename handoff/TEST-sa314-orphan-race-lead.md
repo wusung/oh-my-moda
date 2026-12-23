@@ -21,3 +21,8 @@
 - 修法：開 PTY 時就設 CLOEXEC（不可事後補，會有空窗）；測試的 guard 在 drop 時終止並回收子行程。其中 7 檔與 D-197 相同，併入 PR #663 那一輪。
 
 **請 coordinator 處理：** 現有 72 個孤兒 lead 沒有動。它們不是 lead 啟動的，使用者先前同意停掉的只有那 12 個；要清除請另外取得同意。用 PPID=1 且路徑為 `oh-my-moda-wt/*/target/*/ommd` 篩選，避免動到使用中的會話。
+
+**Done：**（lead，2026-12-23 23:47）本單範圍已完成：原因已查明，缺陷已登記為 D-233，由 swe-20262351 併入 PR #663 修正（目前測試中，尚未重推）。
+- 派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-150-swe-20262351.md；做法與驗收：/home/ubuntu/Workspace/oh-my-moda/handoff/D-197-swe-20262328.md 的「追加範圍」。
+- 修正是否有效，以 D-233 與 #663 的驗收為準，不在本單追蹤。
+- 現有的 72 個孤兒行程沒有清除，要另外取得使用者同意，由 coordinator 處理。

@@ -22,7 +22,7 @@ fn queue_and_draft(tui: &mut Tui) {
 
 fn queued(tui: &Tui) -> bool {
     let screen = tui.screen();
-    screen.contains("> queued") && screen.contains("⎿  Queued")
+    screen.contains("❯ queued") && screen.contains("⎿  Queued")
 }
 
 fn drafted(tui: &Tui) -> bool {

@@ -33,12 +33,12 @@ fn settled(stub: &Stub, screen: &Screen, n: usize, input: &str) -> Vec<String> {
 fn ac01_ac02_queue_then_one_request_with_two_blocks() {
     let stub = Stub::start(vec![text("FIRST"), text("SECOND")]);
     let screen = busy!(stub, SIZE, "");
-    screen.enqueue("hell world", &["> hell world"]);
-    screen.enqueue("second msg", &["> hell world", "> second msg"]);
+    screen.enqueue("hell world", &["❯ hell world"]);
+    screen.enqueue("second msg", &["❯ hell world", "❯ second msg"]);
     screen.typed("draft");
     let rows = screen.wait_input("draft");
     let bar = Bar::parse(&rows).unwrap();
-    assert_eq!(bar.queue, ["> hell world", "> second msg"]);
+    assert_eq!(bar.queue, ["❯ hell world", "❯ second msg"]);
     assert!(bar.busy() && rows[rows.len() - 7] == QUEUED, "Queued 緊鄰進度列：\n{}", rows.join("\n"));
     println!("--- 工作中有排隊 ---\n{}", rows.join("\n"));
 
@@ -48,7 +48,7 @@ fn ac01_ac02_queue_then_one_request_with_two_blocks() {
     stub.release(2);
     settled(&stub, &screen, 2, "draft");
     let all = screen.history();
-    for line in ["> go", "> hell world", "> second msg"] {
+    for line in ["❯ go", "❯ hell world", "❯ second msg"] {
         assert_lines(&all, line, 1);
     }
     assert_lines(&all, QUEUED, 0);
@@ -67,7 +67,7 @@ fn enter_updates_the_screen_quickly() {
         let start = Instant::now();
         screen.key("Enter");
         screen.wait("排入", |r| {
-            Bar::parse(r).is_some_and(|b| b.queue.last() == Some(&format!("> {message}")) && b.input == [HINT])
+            Bar::parse(r).is_some_and(|b| b.queue.last() == Some(&format!("❯ {message}")) && b.input == [HINT])
         });
         best = best.min(start.elapsed());
     }
@@ -83,12 +83,12 @@ fn ac03_hint_is_not_input() {
     screen.key("Enter"); // 空白輸入不排入
     screen.typed("   ");
     screen.key("Enter");
-    screen.enqueue("m1", &["> m1"]);
+    screen.enqueue("m1", &["❯ m1"]);
     screen.wait_input(HINT);
     screen.key("Enter");
     screen.typed("a");
     let rows = screen.wait_input("a");
-    assert_eq!(Bar::parse(&rows).unwrap().queue, ["> m1"], "空的 Enter 不得新增項目");
+    assert_eq!(Bar::parse(&rows).unwrap().queue, ["❯ m1"], "空的 Enter 不得新增項目");
     screen.key("BSpace");
     screen.wait_input(HINT);
     stub.release(2);
@@ -106,8 +106,8 @@ fn ac04_up_recalls_everything() {
         screen.typed("go");
         screen.key("Enter");
         stub.request(base + 1, &screen);
-        screen.enqueue("m1", &["> m1"]);
-        screen.enqueue("m2", &["> m1", "> m2"]);
+        screen.enqueue("m1", &["❯ m1"]);
+        screen.enqueue("m2", &["❯ m1", "❯ m2"]);
         screen.typed("dr");
         screen.wait_input("dr");
         screen.typed(up);
@@ -129,11 +129,11 @@ fn ac04_up_recalls_everything() {
 fn recalled_text_is_editable_and_requeued_as_one() {
     let stub = Stub::start(vec![]);
     let screen = busy!(stub, SIZE, "");
-    screen.enqueue("/status", &["> /status"]);
+    screen.enqueue("/status", &["❯ /status"]);
     screen.paste("p1\np2\np3\np4\np5");
     screen.wait_input("[Pasted text +5 lines]");
     screen.key("Enter");
-    screen.wait_queue(&["> /status", "> [Pasted text +5 lines]"]);
+    screen.wait_queue(&["❯ /status", "❯ [Pasted text +5 lines]"]);
     screen.key("Up");
     screen.wait("取回", |r| Bar::parse(r).is_some_and(|b| b.input == ["/status", "[Pasted text +5 lines]"]));
     screen.key("BSpace");
@@ -142,12 +142,12 @@ fn recalled_text_is_editable_and_requeued_as_one() {
     screen.wait_input("/status");
     screen.key("C-u");
     screen.wait_input("");
-    screen.enqueue("x1", &["> x1"]);
-    screen.enqueue("x2", &["> x1", "> x2"]);
+    screen.enqueue("x1", &["❯ x1"]);
+    screen.enqueue("x2", &["❯ x1", "❯ x2"]);
     screen.key("Up");
     screen.wait("再取回", |r| Bar::parse(r).is_some_and(|b| b.input == ["x1", "x2"]));
     screen.key("Enter");
-    screen.wait_queue(&["> x1", "  x2"]);
+    screen.wait_queue(&["❯ x1", "  x2"]);
     stub.release(2);
     assert_eq!(last_user(&stub.request(2, &screen)), ["x1\nx2"]);
     settled(&stub, &screen, 2, "");
@@ -158,15 +158,15 @@ fn recalled_text_is_editable_and_requeued_as_one() {
 fn bang_command_recall_exception() {
     let stub = Stub::start(vec![]);
     let screen = busy!(stub, SIZE, "");
-    screen.enqueue("m1", &["> m1"]);
-    screen.enqueue("!echo hi", &["> m1", "> !echo hi"]);
+    screen.enqueue("m1", &["❯ m1"]);
+    screen.enqueue("!echo hi", &["❯ m1", "❯ !echo hi"]);
     screen.key("Up");
     screen.wait_input("m1");
-    screen.wait_queue(&["> !echo hi"]);
+    screen.wait_queue(&["❯ !echo hi"]);
     screen.key("Up"); // 輸入列有字：留在佇列
     screen.typed("x");
     screen.wait_input("m1x");
-    screen.wait_queue(&["> !echo hi"]);
+    screen.wait_queue(&["❯ !echo hi"]);
     screen.key("C-u");
     screen.wait_input(HINT);
     screen.key("Up");
@@ -179,8 +179,8 @@ fn ac05_interrupt_sends_the_queue() {
     for key in ["Escape", "C-c"] {
         let stub = Stub::start(vec![]);
         let screen = busy!(stub, SIZE, "");
-        screen.enqueue("m1", &["> m1"]);
-        screen.enqueue("m2", &["> m1", "> m2"]);
+        screen.enqueue("m1", &["❯ m1"]);
+        screen.enqueue("m2", &["❯ m1", "❯ m2"]);
         screen.typed("draft");
         screen.wait_input("draft");
         screen.key(key);
@@ -201,9 +201,9 @@ fn ac05_interrupt_sends_the_queue() {
 fn ac06_bang_splits_the_batch() {
     let stub = Stub::start(vec![]);
     let screen = busy!(stub, SIZE, "");
-    screen.enqueue("m1", &["> m1"]);
-    screen.enqueue("!echo hi", &["> m1", "> !echo hi"]);
-    screen.enqueue("m3", &["> m1", "> !echo hi", "> m3"]);
+    screen.enqueue("m1", &["❯ m1"]);
+    screen.enqueue("!echo hi", &["❯ m1", "❯ !echo hi"]);
+    screen.enqueue("m3", &["❯ m1", "❯ !echo hi", "❯ m3"]);
     stub.release(4);
     assert_eq!(last_user(&stub.request(2, &screen)), ["m1"]);
     assert_eq!(last_user(&stub.request(3, &screen)), ["!echo hi"]);
@@ -216,8 +216,8 @@ fn ac06_bang_splits_the_batch() {
 fn ac06_clear_then_message_starts_fresh() {
     let stub = Stub::start(vec![]);
     let screen = busy!(stub, SIZE, "");
-    screen.enqueue("/clear", &["> /clear"]);
-    screen.enqueue("after", &["> /clear", "> after"]);
+    screen.enqueue("/clear", &["❯ /clear"]);
+    screen.enqueue("after", &["❯ /clear", "❯ after"]);
     stub.release(2);
     assert_eq!(all_user(&stub.request(2, &screen)), ["after"]);
     settled(&stub, &screen, 2, "");
@@ -228,9 +228,9 @@ fn ac06_clear_then_message_starts_fresh() {
 fn exit_reports_unsent_items() {
     let stub = Stub::start(vec![]);
     let screen = busy!(stub, SIZE, "");
-    screen.enqueue("/exit", &["> /exit"]);
-    screen.enqueue("late one", &["> /exit", "> late one"]);
-    screen.enqueue("late two", &["> /exit", "> late one", "> late two"]);
+    screen.enqueue("/exit", &["❯ /exit"]);
+    screen.enqueue("late one", &["❯ /exit", "❯ late one"]);
+    screen.enqueue("late two", &["❯ /exit", "❯ late one", "❯ late two"]);
     stub.release(9);
     let rows = screen.wait("離開", |r| r.iter().any(|l| l == "EXITED"));
     assert_lines(&rows, "2 queued messages were not sent.", 1);
@@ -245,11 +245,11 @@ fn goal_waits_for_the_queue() {
     screen.typed("/goal reach it");
     screen.key("Enter");
     stub.request(1, &screen);
-    screen.enqueue("note", &["> note"]);
+    screen.enqueue("note", &["❯ note"]);
     stub.release(1);
     assert_eq!(last_user(&stub.request(2, &screen)), ["note"], "先送使用者的訊息");
     assert_eq!(stub.evaluations(), 0, "處理佇列之前不評估");
-    screen.enqueue("/status", &["> /status"]);
+    screen.enqueue("/status", &["❯ /status"]);
     stub.release(2);
     let next = last_user(&stub.request(3, &screen));
     assert!(next[0].contains("目標尚未達成"), "命令處理完後接續 goal：{next:?}");

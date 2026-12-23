@@ -355,10 +355,10 @@
 - [ ] 防護 hook 設定遷移：`~/.ommd/settings.json`、`~/.claude/settings.json` 的 PreToolUse 防護 hook 都是 4／4 設 `onFailure: "block"`，隔 1 分鐘以上複查仍在。（2026-12-23 依 PM 更正：範圍是各 4 筆 PreToolUse，不是各 8 筆；其餘 Notification、SessionStart、Stop 共 4 筆不需設定。上面與下面舊紀錄的「8／8」「8 筆」以本條為準。）
 - [x] SA-341 第 1 張 PR（載入警告，FR-305-16、17）合入 main。→ 2026-12-23 PR #692 已合入（741dc1c1d），已讀 PR 內容確認是第 1 張。
 - [ ] 補標記前重跑兩線預覽（v0.10.0、v0.11.0；v0.9.0 已於 2026-12-23 打正式版），都是 reverts=0，v0.10.0 picks=0。
-- [ ] **（2026-12-23 14:24 起生效，目前擋切分支）** D-195 已在 main（#703，4456d9e4d），畫面判讀腳本必須先合入 main（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-195-ommd-screen-coordinator.md 的 Done（測試通過並合入、常駐的 `ommd-agent-report.sh` 已重新載入、Reply 有合併 commit）。否則部署後，閒置的具名 swe-ommd 會被判為工作中。
+- [x] （2026-12-23 23:20 成立：#729 合入 53288e6ee，常駐腳本已重新載入為 PID 361788，Done 見 be5d91c30；rel-pm 已核對）D-195 已在 main（#703，4456d9e4d），畫面判讀腳本必須先合入 main（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-195-ommd-screen-coordinator.md 的 Done（測試通過並合入、常駐的 `ommd-agent-report.sh` 已重新載入、Reply 有合併 commit）。否則部署後，閒置的具名 swe-ommd 會被判為工作中。
   - 補標記前最後一步才查這一項。標記補上後、切分支前若 D-195 才合入，rc.1 仍會包含它，須重新核對。
   - 切分支後才納入 D-195 時，含 D-195 的 rc 部署前同樣要先符合本項。
-- [ ] 若 D-198 已在 main，排隊畫面的判讀腳本必須先完成（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-198-ommd-screen-coordinator.md 的 Done（測試通過並合入、Reply 有合併 commit），並確認 Reply 有以 D-198 PR 的真實擷取畫面核對過。否則部署後，有排隊訊息時，等待核准的 swe-ommd 會被判為工作中。核對時機與切分支後才納入的處理，同 D-195。
+- [x] （2026-12-23 23:10 成立：PR #729 已合入 53288e6ee，Reply 有合併 commit 與 D-198 建置的實際畫面核對；lead 轉知確認）若 D-198 已在 main，排隊畫面的判讀腳本必須先完成（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-198-ommd-screen-coordinator.md 的 Done（測試通過並合入、Reply 有合併 commit），並確認 Reply 有以 D-198 PR 的真實擷取畫面核對過。否則部署後，有排隊訊息時，等待核准的 swe-ommd 會被判為工作中。核對時機與切分支後才納入的處理，同 D-195。
 - [x] PR #700（swe-ommd 啟動腳本加 `OMMD_TRUST_WORKSPACE=1`）合入 main（PM，2026-12-23）。→ 2026-12-23 已合入（f8edbc278），PM 核對過 swe-ommd-start、ensure、reload 與 ui_capture 都已帶入。D-114（#693，ecc5a227d）已在 main，互動模式在未信任的資料夾會先詢問；少了這項，部署後 swe-ommd 啟動時會停在信任詢問。
 
 正式版條件，rc.1 之後由 rel-pm 人工核對：
@@ -965,3 +965,53 @@
 - **hook 設定遷移：** 仍是 4 個 hook、0 個 block，等使用者核可。
 - **正式版條件：** D-200 已派 swe-20262347，以 D-215（PR #733）的分支為基底，所以要等 #733 先合入。D-194 仍等 D-225。D-226、D-227 是否列為條件待 PM 裁決。
 - **v0.10.0** 的 tag 還沒打，仍是同樣 11 項。
+
+**更新（rel-pm，2026-12-23 23:05 核對，main@d635d40ee）：D-215（PR #733，04809cefd）、D-224（PR #735，724d8740d）已合入；切分支仍差兩項，維持暫停，不補標記。**
+
+- **範圍：** 預覽列 77 項，新增 D-215、D-224，計畫排除 SA-303。兩線都是 picks=0、reverts=0。
+- **切分支條件，仍差兩項：** hook 設定遷移（兩檔 4 個 hook、0 個 block，等使用者核可）；重新載入常駐的 `ommd-agent-report.sh`（PID 74179 仍是舊版內容），並在 D-195、D-198 判讀腳本單寫 Done。
+- **正式版條件：** D-200 的基底 #733 已合入，實作完成後可以開 PR。D-225 修正輪中，D-194 仍等它。D-226、D-227 已派 swe-20262345，是否列為條件待 PM 裁決。
+- **rc.1 changelog 必寫：**
+  - **D-215（畫面變更）：** 工具呼叫的標頭、結果與檔案差異改照 Claude Code 呈現，Write、Edit 會顯示行數與差異，不再印出 `{"success": true}`。連續的 Bash、Read 仍逐一列出。送給模型的內容不變。
+  - **D-213、D-224：** 合寫一則，互動模式的回覆會顯示 markdown 樣式與表格。usage.md 已有「互動模式的 markdown 顯示（D-213 / REQ-315）」一節，取代 21:27 紀錄的「由 rel-pm 補上」。剩餘的細節差異歸 D-232（Low），不列限制。
+- **不擋版本、只改測試：** D-233（測試孤兒行程），changelog 不列。
+- **v0.10.0** 的 tag 還沒打，仍是同樣 11 項。
+
+**更新（rel-pm，2026-12-23 23:10，依 lead 轉知）：判讀腳本已合入，D-198 的條件成立；D-195 的條件只差重新載入常駐行程。維持暫停，不補標記。**
+
+- **已核對：** PR #729（53288e6ee）是 main 的祖先；`test_ommd_screen*` 在 main 重跑 35 項通過；PM 已解除 D-195、D-198 的部署限制（159cdf7b4）。
+- **D-195 還差一步：** 條件明列「常駐的 `ommd-agent-report.sh` 已重新載入」。行程 74179 仍執行 2026-12-20 的版本，沒有呼叫 `ommd_screen.py`。證據與確認方法已寫入 D-195 判讀腳本單，等 coordinator 處理。
+- **切分支條件，還差：** hook 設定遷移（兩檔 4 個 hook、0 個 block，等使用者核可）；上述重新載入。
+- **正式版條件（lead 清單）：** D-225 → D-194、D-200，以及使用者核准防護 hook 設定。其他已合入的項目仍要在 rc 部署後驗收，見上面清單。
+- **D-216：** 腳本已支援，產品改動還沒做；合入時由 lead 再以實際畫面核對，目前不擋。
+
+**更新（rel-pm，2026-12-23 23:20，依 lead 轉知）：D-195 判讀腳本條件成立。切分支只剩 hook 設定遷移，等使用者核可；維持暫停，不補標記。**
+
+- **已核對 D-195：** 舊行程 74179 已結束；新行程 361788（23:11:56 啟動）使用的內容與目前版本相同，`ommd_screen.py` 有 2 行；patrol.log 有 23:16:48 `wD:pDM → idle`、23:17:39 `→ working`，閒置與工作中都判對。D-195、D-198、D-216、SA-210 窄畫面四張單都有 Done。
+- **唯一剩下的切分支條件：** `~/.ommd/settings.json`、`~/.claude/settings.json` 的 PreToolUse 防護 hook 設 `onFailure: "block"`，目前兩檔都是 0／4。使用者核可後由 coordinator 修改，rel-pm 隔 1 分鐘以上複查，再重跑兩線預覽並補標記。
+- **預覽（23:20）：** v0.11.0 共 77 項、picks=0、reverts=0；v0.10.0 picks=0。
+- **正式版仍缺：** D-225 → D-194、D-200；其餘條件見上面清單。
+
+**更新（rel-pm，2026-12-23 23:39 核對，main@931d31fca）：D-177（PR #730，06c3dc655）、D-156（PR #648，931d31fca）已合入；切分支仍只剩 hook 設定遷移，維持暫停，不補標記。**
+
+- **範圍：** 預覽列 79 項，新增 D-177、D-156，計畫排除 SA-303。兩線都是 picks=0、reverts=0。
+- **切分支條件：** 只剩 hook 設定遷移，兩檔仍是 0／4，等使用者核可。D-177 會把內容相同的 hook 去重，所以兩檔必須改成相同內容，否則同一個防護 hook 會執行兩次。
+- **rc.1 changelog 必寫（D-177，行為變更），取代先前依合入狀態的兩種寫法，不再列已知限制：**
+  - 已設 `disableAllHooks: true` 的使用者，升級後 hook 會真的停止執行，包括把關用的 PreToolUse hook。仍需要把關時，請先移除這個鍵。
+  - managed、使用者、專案、local 與 `--settings` 的 hooks 改為合併，全部執行；v0.10.0 只執行 managed 的。managed 的 `allowManagedHooksOnly` 生效。
+  - 專案設定檔也能停用使用者自己的 hook。在不可信的 repo 執行 `-p` 時，請加 `--setting-sources user`。
+  - 值不是布林時：managed 的這兩個鍵會讓啟動失敗；其他設定檔的 `disableAllHooks` 會警告，且該檔的 hooks 不載入，細節指向 usage.md「各層 hook 的合併與停用」。
+- **rc.1 changelog（D-156）：** 修正 `ommd -p` 連按兩次 Ctrl+C 時，偶爾不以 SIGINT 結束。
+- **正式版仍缺：** D-225（修正輪）→ D-194；D-200（解衝突中）。
+- **v0.10.0：** tag 還沒打。`--promote-check` 由 11 項增為 13 項：PR #705 讓回移任務也進門檻，新增 D-164、D-165，判定都早於 rc.6 部署，須在 rc.6 上重新判定。
+
+**更新（rel-pm，2026-12-23，依 PM 通知）：D-225（PR #736，尚未合入）的 usage／changelog 核對清單。隨 D-225 出 v0.11.0 時寫入；切分支與正式版條件不變，不補標記。**
+
+- [ ] **已知較嚴行為（usage.md 必寫，changelog 列已知限制）。** 建議文字：「同一個命令含有算式、陣列索引等 bash 會再計算的寫法時，`deny`、`ask` 也會比對引號內的 `$(…)`，所以只是印出文字的命令也可能被擋下。例如設了 `deny` `Bash(touch *)` 時，`((i++)); echo '$(touch x)'` 會被拒絕。遇到時，請把兩部分拆成兩個命令執行。」
+  - PM 裁決：這是靜態判定從嚴的副作用，不是缺陷；驗收不算 FAIL。
+  - PR #736（489e95731）的 usage.md 只在表格寫比對規則，沒有說明會多擋，也沒有做法。合入後由 rel-pm 補在「Bash 的權限規則（D-219）」一節的「目前的限制」。
+  - 「拆成兩個命令」依實測表推得（沒有計算點時不比對引號內的文字），寫入前以 rc.1 實測。
+- [ ] **限制的寫法：** 執行時才組出的內容無法事先判定，`deny` 不一定擋得下，`allow` 不會放行；需要硬性限制時，請使用容器或獨立帳號。只寫影響與做法，不列具體寫法。交接單「changelog 建議文字」含具體寫法，不要照抄。
+- [ ] **行為變更（changelog 必寫）：** Bash 工具改以 bash 執行，`[[ ]]`、陣列可直接使用；找不到 bash 時改用 `sh` 並警告。不載入 `~/.bashrc`。hook、`statusLine` 與外掛安裝命令仍用 `sh`。
+- [ ] **usage.md：** 「Bash 工具以 sh 執行（D-225，已知限制）」一節已由 PR #736 改寫；合入後核對舊版（v0.10.0 以前）的權限提醒「不要允許 `Bash(bash *)`」有沒有保留，缺了就補回。
+- 實測表：/home/ubuntu/Workspace/oh-my-moda/handoff/D-225-swe-20262352.md 的 Reply。
