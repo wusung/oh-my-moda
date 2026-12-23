@@ -984,8 +984,10 @@ Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）�
 
 - 可寫入：工作目錄、`$TMPDIR`、`--add-dir` 與 `permissions.additionalDirectories` 的目錄，以及 `filesystem.allowWrite` 列出的路徑。其餘唯讀，寫入會得到 `Read-only file system`。
 - **`/tmp` 不能直接寫**，請改用 `$TMPDIR`。沙箱內的 `$TMPDIR` 是 ommd 的每使用者暫存目錄，`mktemp` 會自動使用它。
-- `filesystem.allowWrite`：路徑必須已存在，否則沒有作用。
+- `filesystem.allowWrite`：路徑在 ommd 啟動時必須已存在，否則沒有作用；啟動後才在工作目錄外建立的，要重新啟動 ommd 才可寫。
+- **可寫範圍在啟動時解析一次並固定。** 命令之後把 `allowWrite` 或附加目錄改成指向別處的符號連結，不會多出可寫的位置。這些目錄若位於工作目錄內，它們與其上層目錄都不能改名或刪除（`Device or resource busy`）。
 - `filesystem.denyWrite`：優先於所有可寫範圍。路徑還不存在時，命令也不能建立它。
+- `denyWrite` 與 `denyRead` 途中的符號連結被命令換掉時，命令結束後會還原；本次啟動期間曾經指向的位置都持續受限。
 - `filesystem.denyRead`：命令看到的是空目錄，或無法讀取的檔案；優先於 `allowWrite`。工作目錄與 `$TMPDIR` 本身例外，即使上層列入 `denyRead` 仍可使用。命令文字直接寫出該路徑時，執行前就會拒絕，`enabled` 為 `false` 時也一樣。
 - 路徑可用絕對路徑、`~/` 或相對於工作目錄的寫法，不支援萬用字元。
 - **設定檔一律不可寫**，以免命令自行解除沙箱：各層的 ommd 設定檔、`.mcp.json`、`~/.ommd.json` 與資料夾信任清單；以及可寫目錄內已存在的 `.git/config`、`.git/hooks`、`.claude/commands`、`.claude/agents`、`.claude/skills`、`.vscode`、`.idea`、`.bashrc` 等。因此沙箱內的 `git config`（寫入 repo 設定）會失敗。
@@ -1006,7 +1008,7 @@ Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）�
     - 命令名稱加了引號或來自變數；上面沒列出的環境變數指定，例如 `PATH=… docker ps`。
     - 含有 `cd`、`pushd`、`popd`、`export` 或單獨變數指定的命令。
     - `sudo`、`eval`、`exec`、`command`、`xargs`、`unshare`、`setsid`、`ionice`、帶選項的 `env` 等會執行其他命令的程式。
-    - 直譯器執行行內程式碼或標準輸入，例如 `bash -c`、`python3 -c`、`node -e`。執行腳本檔（`python3 x.py`）可以離開。
+    - 直譯器執行行內程式碼或標準輸入，例如 `bash -c`、`python3 -c`、`node -e`。執行腳本檔（`python3 x.py`）可以離開，但管線右側的 shell 與直譯器一律留下，例如 `docker ps | sh x.sh`。
     - `git -C`、`git -c`、`git --git-dir`、`git config --file`；以及 `git clone`、`init`、`worktree add`、`worktree move`、`bundle create` 的參數是絕對路徑、以 `~` 開頭、含 `..` 或含變數時。
 - `failIfUnavailable`：設為 `true` 時，沙箱無法完整啟用就拒絕執行所有 Bash 命令。預設 `false`，警告後照常執行。
 

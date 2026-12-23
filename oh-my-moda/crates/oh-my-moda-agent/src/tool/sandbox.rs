@@ -1,7 +1,8 @@
 //! 沙箱（REQ-073）：Bash 命令的檔案存取由作業系統限制。
 //!
 //! - [`availability`]：實際執行一次 `bwrap`，整個行程共用結果。
-//! - [`bwrap`]：把命令包成 `bwrap … sh -c`，並在結束後收尾；[`mounts`] 決定各路徑可寫、唯讀或隱藏。
+//! - [`bwrap`]：把命令包成 `bwrap … sh -c`，並在結束後收尾；[`mounts`] 決定各路徑可寫、唯讀或隱藏，
+//!   [`session`] 記住會話中已固定的路徑。
 //! - [`shell_command`] 是 `BashTool` 啟動命令的唯一入口。沙箱設定由 agent loop 以 [`scope`] 帶入，
 //!   主會話、子代理與遠端控制都經過同一處；不經 loop 的呼叫（使用者輸入的 `/run`）沒有沙箱。
 //! - 網路在 SA-336 完成前只檢查命令文字（[`bash_deny_reason`]），可以繞過。
@@ -21,6 +22,8 @@ mod mounts;
 mod placeholder;
 #[cfg(target_os = "linux")]
 mod policy;
+#[cfg(target_os = "linux")]
+mod session;
 #[cfg(not(target_os = "linux"))]
 #[path = "sandbox/unsupported.rs"]
 mod bwrap;
@@ -35,6 +38,13 @@ tokio::task_local! {
 /// 在 `settings` 的沙箱設定下執行工具。
 pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, run: F) -> F::Output {
     SETTINGS.scope(settings, run).await
+}
+
+/// 載入設定後呼叫：可寫與受限的路徑在這時解析並固定，之後命令換掉符號連結也不會改變。
+pub fn fix_paths(settings: &SandboxSettings) {
+    if settings.enabled {
+        bwrap::fix_paths(&settings.filesystem);
+    }
 }
 
 /// 執行 `command` 的行程；進沙箱時另回傳 [`SandboxRun`]，命令結束後以它收尾。

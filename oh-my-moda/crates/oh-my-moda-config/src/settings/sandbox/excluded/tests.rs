@@ -125,6 +125,23 @@ fn never_leaves_even_with_a_star() {
     check(&["*"], &[], &stays);
 }
 
+/// 管線右側是 shell 或直譯器時留在沙箱，即使模式列出它或讀的是一般腳本檔；不接管線的不受影響。
+#[test]
+fn piped_interpreters_stay() {
+    let right = [
+        "sh", "bash", "sh -s", "bash -x", "python3", "python3 -", "xargs docker x", "sh /dev/stdin", "bash /dev/fd/0",
+        "python3 /proc/self/fd/0", "sh x.sh", "python3 --version", "/bin/sh", "/bin/sh x.sh", "env sh", "env sh x.sh", "nohup sh",
+        "nohup sh x.sh", "timeout 5 sh /dev/stdin", "nice bash x.sh", "LANG=C sh x.sh", "tcsh x.sh", "node x.js", "perl x.pl",
+        "\n sh x.sh", "docker x | sh x.sh", "sh x.sh | docker x",
+    ];
+    let stays: Vec<String> = right.iter().flat_map(|r| [format!("docker ps | {r}"), format!("docker ps |& {r}")]).collect();
+    let stays: Vec<&str> = stays.iter().map(String::as_str).collect();
+    let leaves = ["docker ps | docker x", "docker ps; sh x.sh", "docker ps | docker x && sh x.sh", "sh x.sh | docker x"];
+    check(&["*"], &leaves, &stays);
+    check(&["docker *", "sh *"], &leaves, &stays);
+    check(&["docker *", "sh *", "bash *", "/bin/sh *", "python3 *", "env *", "nohup *", "timeout *", "xargs *"], &leaves, &stays);
+}
+
 #[test]
 fn allowed_arguments_and_prefixes() {
     let leaves = [

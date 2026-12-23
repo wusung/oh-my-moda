@@ -1,6 +1,6 @@
 //! 把 [`Policy`] 轉成 `bwrap` 的掛載參數。
 //!
-//! 底層整個唯讀，再由淺到深逐一掛載，較深的蓋過較淺的。唯讀或隱藏的路徑若位於可寫目錄內，
+//! 底層整個唯讀，再由淺到深逐一掛載，較深的蓋過較淺的。各路徑若位於另一個可寫目錄內，
 //! 途中每一層目錄也要各自掛載：掛載點不能改名，命令才無法搬走上層目錄再建一個新的。
 
 use super::placeholder::Placeholder;
@@ -43,8 +43,8 @@ impl Mounts {
         add(&policy.visible, Kind::Visible);
         add(&policy.read_only, Kind::ReadOnly);
         add(&policy.hidden, Kind::Hidden);
-        let links: Vec<PathBuf> = policy.read_only_raw.iter().flat_map(|p| p.ancestors()).filter(|p| p.is_symlink()).map(Path::to_path_buf).collect();
-        let fixed = policy.read_only.iter().chain(&policy.hidden).chain(&links);
+        // 可寫目錄的上層也不能搬走，否則命令可以在原處換上指向別處的連結。
+        let fixed = policy.writable.iter().chain(&policy.read_only).chain(&policy.hidden).chain(&policy.links);
         let pins: Vec<PathBuf> = fixed.flat_map(|p| p.ancestors().skip(1)).map(Path::to_path_buf).collect();
         add(&pins, Kind::Pin);
         entries.sort_by_cached_key(|(path, kind)| (path.components().count(), path.clone(), *kind));
@@ -52,10 +52,10 @@ impl Mounts {
         for (path, kind) in entries {
             mounts.apply(path, kind)?;
         }
-        for link in links {
-            if mounts.is_writable(&link) && !mounts.links.iter().any(|(l, _)| *l == link) {
-                let target = std::fs::read_link(&link)?;
-                mounts.links.push((link, target));
+        for link in &policy.links {
+            if mounts.is_writable(link) && !mounts.links.iter().any(|(l, _)| l == link) {
+                let target = std::fs::read_link(link)?;
+                mounts.links.push((link.clone(), target));
             }
         }
         // 內層都掛載後才能把遮蓋用的空目錄改成唯讀。

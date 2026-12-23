@@ -12,6 +12,8 @@ impl SandboxRun {
     }
 }
 
+pub(super) fn fix_paths(_: &SandboxFilesystem) {}
+
 pub(super) fn prepare(_: &Availability, _: &str, _: &SandboxFilesystem) -> anyhow::Result<(std::process::Command, SandboxRun)> {
     anyhow::bail!("這個平台尚未支援沙箱")
 }

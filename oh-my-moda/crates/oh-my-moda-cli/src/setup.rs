@@ -277,6 +277,7 @@ pub(crate) fn collect_startup_warnings(
     settings.context.autocompact = window;
     warnings.extend(window_warnings);
     warnings.extend(sandbox_notice::once(settings.sandbox.enabled)); // REQ-073
+    oh_my_moda_agent::tool::sandbox::fix_paths(&settings.sandbox);
     (settings, warnings)
 }
 

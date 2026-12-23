@@ -15,14 +15,16 @@ const NEVER: [&str; 32] = [
 ];
 
 /// 直譯器與其行內程式碼的短選項字母。
-const INTERPRETERS: [(&str, &str); 17] = [
+const INTERPRETERS: [(&str, &str); 20] = [
     ("ash", "cs"),
     ("bash", "cs"),
     ("bun", "ep"),
+    ("csh", "cs"),
     ("dash", "cs"),
     ("fish", "cC"),
     ("ksh", "cs"),
     ("lua", "e"),
+    ("mksh", "cs"),
     ("node", "ep"),
     ("nodejs", "ep"),
     ("perl", "eE"),
@@ -32,6 +34,7 @@ const INTERPRETERS: [(&str, &str); 17] = [
     ("rbash", "cs"),
     ("ruby", "e"),
     ("sh", "cs"),
+    ("tcsh", "cs"),
     ("zsh", "cs"),
 ];
 
@@ -57,7 +60,7 @@ pub(super) fn candidates<'a>(segment: &Segment<'a>) -> Option<Vec<&'a str>> {
             texts.push(segment.text_from(at));
         }
         if !PREFIXES.contains(&word.value.as_str()) {
-            return runs_only_itself(&word.value, &words[at + 1..]).then_some(texts);
+            return runs_only_itself(&word.value, &words[at + 1..], segment.piped).then_some(texts);
         }
         at += 1 + prefix_arguments(&word.value, &words[at + 1..])?;
     }
@@ -88,7 +91,7 @@ fn buffer_mode(text: &str) -> bool {
     mode.is_some_and(|m| m == "L" || (!m.is_empty() && m.chars().all(|c| c.is_ascii_digit())))
 }
 
-fn runs_only_itself(name: &str, args: &[Word]) -> bool {
+fn runs_only_itself(name: &str, args: &[Word], piped: bool) -> bool {
     let base = name.rsplit('/').next().unwrap_or(name);
     // 前綴寫成完整路徑時不會去除，看不到裡面的命令
     if name.starts_with('-') || NEVER.contains(&base) || PREFIXES.contains(&base) {
@@ -96,7 +99,8 @@ fn runs_only_itself(name: &str, args: &[Word]) -> bool {
     }
     let family = base.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
     if let Some((_, letters)) = INTERPRETERS.iter().find(|(name, _)| *name == family) {
-        return runs_a_file(letters, args);
+        // 管線右側即使指定檔案也可能是 `/dev/stdin`，一律留在沙箱
+        return !piped && runs_a_file(letters, args);
     }
     base != "git" || git_stays_in_place(args)
 }

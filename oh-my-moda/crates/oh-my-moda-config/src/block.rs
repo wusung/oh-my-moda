@@ -174,6 +174,12 @@ pub(crate) fn block_extra_dirs() -> Vec<PathBuf> {
     BLOCK_EXTRA_DIRS.get_or_init(extra_working_dirs).clone()
 }
 
+/// 同 [`working_directories`]，但不解析 `additionalDirectories` 的符號連結：沙箱只在會話開始時解析一次（REQ-073）。
+pub fn unresolved_working_directories(cwd: &Path) -> Vec<PathBuf> {
+    let extra = block_extra_dirs().into_iter().map(|d| cwd.join(d));
+    std::iter::once(cwd.to_path_buf()).chain(extra).chain(crate::add_dir::cli_dirs().iter().cloned()).collect()
+}
+
 /// working directories = canonicalize(cwd) ∪ user/managed/custom `permissions.additionalDirectories` ∪ `--add-dir`。
 pub fn working_directories(cwd: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();

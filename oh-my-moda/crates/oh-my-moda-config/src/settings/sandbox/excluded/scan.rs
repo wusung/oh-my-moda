@@ -19,6 +19,8 @@ pub(super) struct Segment<'a> {
     /// 從命令開頭到本段結尾。
     text: &'a str,
     pub words: Vec<Word>,
+    /// 標準輸入來自管線。
+    pub piped: bool,
 }
 
 impl<'a> Segment<'a> {
@@ -38,6 +40,7 @@ pub(super) fn segments(command: &str) -> Option<Vec<Segment<'_>>> {
     let mut scanner = Scanner { text: command, pos: 0 };
     let (mut out, mut words) = (Vec::new(), Vec::new());
     let mut unfinished = false; // 前面是 `&&`、`||`、`|`，後面必須還有命令
+    let mut piped = false;
     loop {
         scanner.skip_blanks();
         let end = scanner.pos;
@@ -47,13 +50,16 @@ pub(super) fn segments(command: &str) -> Option<Vec<Segment<'_>>> {
             continue;
         }
         if !words.is_empty() {
-            out.push(Segment { text: command[..end].trim_end_matches(BLANKS), words: std::mem::take(&mut words) });
-            unfinished = false;
+            out.push(Segment { text: command[..end].trim_end_matches(BLANKS), words: std::mem::take(&mut words), piped });
+            (unfinished, piped) = (false, false);
         } else if operator.is_some_and(|op| op != "\n") {
             return None;
         }
         match operator {
-            Some(op) => unfinished |= matches!(op, "&&" | "||" | "|" | "|&"),
+            Some(op) => {
+                piped |= matches!(op, "|" | "|&"); // 之後可以換行
+                unfinished |= piped || matches!(op, "&&" | "||");
+            }
             None => return (!unfinished && !out.is_empty()).then_some(out),
         }
     }

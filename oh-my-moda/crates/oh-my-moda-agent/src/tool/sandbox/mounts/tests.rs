@@ -66,6 +66,14 @@ fn read_only_never_reveals_hidden_paths() {
     assert_eq!(lines(&mounts, &base)[3..], ["--tmpfs h", "--bind h/w h/w", "--remount-ro h"]);
 }
 
+/// 可寫目錄位於另一個可寫目錄內時，中間的目錄不能搬走。
+#[test]
+fn parents_of_nested_writable_paths_are_pinned() {
+    let (_temp, base) = dirs(&["w/a/b"]);
+    let policy = Policy { writable: vec![base.join("w"), base.join("w/a/b")], ..Default::default() };
+    assert_eq!(lines(&Mounts::build(&policy).unwrap(), &base)[3..], ["--bind w w", "--bind w/a w/a", "--bind w/a/b w/a/b"]);
+}
+
 #[test]
 fn missing_paths_get_placeholders_until_dropped() {
     let (_temp, base) = dirs(&["w"]);
@@ -88,7 +96,7 @@ fn symlinks_inside_writable_directories_are_recorded() {
     let policy = Policy {
         writable: vec![base.join("w")],
         read_only: vec![base.join("real/f")],
-        read_only_raw: vec![base.join("w/link/f")],
+        links: vec![base.join("w/link"), base.join("elsewhere")],
         ..Default::default()
     };
     assert_eq!(Mounts::build(&policy).unwrap().links, [(base.join("w/link"), PathBuf::from("../real"))]);

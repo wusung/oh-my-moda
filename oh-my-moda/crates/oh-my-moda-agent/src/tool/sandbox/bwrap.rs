@@ -3,6 +3,7 @@
 use super::availability::{Availability, DISABLE_USERNS, NAMESPACES};
 use super::mounts::Mounts;
 use super::policy::{Context, Policy};
+use super::session::Session;
 use crate::tool::bash::Finished;
 use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
 use std::io::{ErrorKind, PipeReader, PipeWriter, Read};
@@ -16,11 +17,30 @@ const ATTEMPTS: usize = 50;
 /// 等沙箱內所有行程結束的上限（毫秒）；行程已收到 SIGKILL。
 const EXIT_WAIT_MS: libc::c_int = 5_000;
 
+/// 整個行程共用一份：主會話與子代理都在同一個行程內。
+static SESSION: Session = Session::new();
+
 /// 執行中的沙箱；結束或取消時收尾，佔位檔隨 `mounts` 刪除。
 pub struct SandboxRun {
     /// `bwrap --info-fd` 的兩端；讀取端可得知沙箱 1 號行程的 pid。
     info: Option<(PipeReader, PipeWriter)>,
     mounts: Mounts,
+}
+
+/// 載入設定時解析並固定各路徑。無法解析的路徑在執行命令時才回報。
+pub(super) fn fix_paths(fs: &SandboxFilesystem) {
+    let Ok(cwd) = std::env::current_dir() else { return };
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let context = Context {
+        cwd: &cwd,
+        home: home.as_deref(),
+        tmp: None,
+        working_dirs: &oh_my_moda_config::block::unresolved_working_directories(&cwd),
+        other_settings: &[],
+        session: &SESSION,
+        loading: true,
+    };
+    let _ = Policy::new(fs, &context);
 }
 
 pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFilesystem) -> anyhow::Result<(Command, SandboxRun)> {
@@ -42,8 +62,10 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
         cwd: &cwd,
         home: home.as_deref(),
         tmp: tmp.as_ref().map(|(tree, _)| tree.as_path()),
-        working_dirs: &oh_my_moda_config::block::working_directories(&cwd),
+        working_dirs: &oh_my_moda_config::block::unresolved_working_directories(&cwd),
         other_settings: &other_settings,
+        session: &SESSION,
+        loading: false,
     };
     let mounts = build_mounts(fs, &context)?;
     let (reader, writer) = std::io::pipe()?;
