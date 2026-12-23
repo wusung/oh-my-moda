@@ -20,3 +20,5 @@
 > 摘要：以靜態閱讀判定，未執行測試（本 tab 只讀）。不寫入、不採用空帳號快取的部分正確，reference/scripts.md 已同步；未見無關改動、繞過防護或憑證外洩。`f.prs is None` 落入 hold 分支的路徑在 main 已存在（gh pr list 失敗且無快取時），本 PR 讓帳號查不到的情況也走進去，請一併修正。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 23:50:44）：** 要修：含 BODY_MARK 且 f.prs is None 的紀錄本輪略過、不進 hold／platform 分支；補 hold-batch 存在情境的測試。交背景修正後重推。
