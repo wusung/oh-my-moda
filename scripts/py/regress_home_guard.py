@@ -31,6 +31,11 @@
     無改動 → exit＝指令的 exit code，本程式不印任何東西。
     --log：每個改動在 patrol.log 加一行 `<時間> [regress] HOME-GUARD <TaskID> …`。
     正常結束後刪掉暫存目錄；還原失敗時保留並在輸出寫明路徑（內容只有使用者自己的設定檔複本）。
+    **停止（REGRESS-verdict-gate 第 4 點；PR-670 review）**：收到 SIGTERM／SIGINT／SIGHUP（regress_ctl.py stop／supersede 對
+      regress-acceptance.sh 的行程群組送 SIGTERM，本程式同群組）不直接結束：把訊號轉送給指令（呼叫端的 `timeout` 未帶
+      --foreground、自成行程群組，群組訊號送不到它與其下的驗收腳本）及其行程群組，等指令結束（REGRESS_GUARD_GRACE 秒、預設 10，
+      逾時改送 SIGKILL 給該群組），再照上述比對／還原／清理收尾；印 `STOP HOME-GUARD 收到 <訊號>，已停止指令並完成比對`，
+      exit＝128＋訊號編號（命中 Claude Code 設定時仍為 86）。指令尚未啟動時收到 → 不啟動，直接收尾。
   regress_home_guard.py skip <驗收腳本目錄> <TaskID>
     讀 <目錄>/.regress-skip（每行 `<TaskID> <原因>`；# 起頭與空行忽略）：列在其中 → 印原因、exit 0；沒列 → exit 1（不印）。
 輸出：用法錯 → stderr `HOME-GUARD ERROR <原因>`，exit 2。
@@ -40,6 +45,7 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -58,6 +64,7 @@ REALHOME_FILE = ".regress-realhome"
 WATCH_TOP = ".claude/projects"          # 只看第一層
 WATCH_TREES = (".moda", ".ommd")        # 整棵
 MAX_SHOWN = 5
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 
 
 def is_forbidden(rel):
@@ -236,6 +243,46 @@ def log_line(logf, msg):
         pass
 
 
+def send(pid, sig):
+    """訊號送給指令本身，再送它的行程群組（`timeout` 自成群組，pgid＝pid）；行程已不在就略過。"""
+    for f in (os.kill, os.killpg):
+        try:
+            f(pid, sig)
+        except OSError:
+            pass
+
+
+class Stopper:
+    """攔停止訊號：記下訊號並轉送給正在跑的指令；run() 等指令結束（逾時 SIGKILL 該群組）後交回 exit code。"""
+
+    def __init__(self):
+        self.sig = None
+        self.proc = None
+        self.t0 = 0.0
+        for s in STOP_SIGNALS:
+            signal.signal(s, self.handle)
+
+    def handle(self, sig, _frame):
+        if self.sig is None:
+            self.sig, self.t0 = sig, time.monotonic()
+        if self.proc is not None and self.proc.poll() is None:
+            send(self.proc.pid, sig)
+
+    def run(self, cmd, env):
+        if self.sig is not None:
+            return 128 + self.sig   # 啟動前就收到：不啟動
+        self.proc = subprocess.Popen(cmd, env=env)
+        if self.sig is not None:    # 啟動與登記之間收到
+            send(self.proc.pid, self.sig)
+        grace = float(os.environ.get("REGRESS_GUARD_GRACE") or 10)
+        while True:
+            try:
+                return self.proc.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                if self.sig is not None and time.monotonic() - self.t0 > grace:
+                    send(self.proc.pid, signal.SIGKILL)
+
+
 def cmd_run(a):
     if not a.cmd:
         print("HOME-GUARD ERROR 缺少指令", file=sys.stderr)
@@ -243,6 +290,7 @@ def cmd_run(a):
     home = Path.home()
     sandbox = os.getcwd()
     tid = task_id(a.tag)
+    stopper = Stopper()   # 快照前就攔：停止訊號不會讓本程式跳過比對／清理
     tmp = Path(tempfile.mkdtemp(prefix="regress-home-"))   # mkdtemp 建立 0700
     try:
         snap = snapshot(home, tmp)
@@ -258,7 +306,7 @@ def cmd_run(a):
         fake = Path(tempfile.mkdtemp(prefix=f"regress-fakehome-{tid[:40]}-"))   # 空目錄，不放任何複本
         env["MODA_ENV_CHILD_HOME"] = str(fake)
     try:
-        rc = subprocess.run(a.cmd, check=False, env=env).returncode
+        rc = stopper.run(a.cmd, env)
     except OSError as e:
         print(f"HOME-GUARD ERROR 無法執行指令：{type(e).__name__}", file=sys.stderr)
         rc = 127
@@ -277,6 +325,11 @@ def cmd_run(a):
     if len(hit) > MAX_SHOWN:
         fails.append(f"FAIL HOME-GUARD 測試寫入使用者 HOME 另 {len(hit) - MAX_SHOWN} 筆（中止本輪回歸）")
     stop = stop or bool(hit)
+    if stopper.sig is not None:
+        name = signal.Signals(stopper.sig).name
+        print(f"STOP HOME-GUARD 收到 {name}，已停止指令並完成比對")
+        log_line(a.log, f"{a.tag} 收到 {name}，已停止指令並完成比對")
+        rc = 128 + stopper.sig
     for line in fails:
         print(line)
         log_line(a.log, f"{a.tag} " + line.removeprefix("FAIL HOME-GUARD "))

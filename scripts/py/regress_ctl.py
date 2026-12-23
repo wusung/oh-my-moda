@@ -17,7 +17,7 @@
     regress-acceptance.sh 一行呼叫（取得鎖、固定執行檔之後），記錄本輪；無輸出。
   regress_ctl.py [--root R] supersede <deployed.json>…
     pump.sh 規則 6b 每輪一行呼叫：正在跑的回歸（.regress-running.json 的 pid 仍是 regress-acceptance.sh）若同線已有
-    更新的 rc 部署在任一部署紀錄 → 對其行程群組送 SIGTERM（腳本 EXIT 清理收尾、鎖隨行程結束釋放，不刪鎖檔），
+    更新的 rc 部署在任一部署紀錄 → 對其行程群組送 SIGTERM（不刪鎖檔；收尾見下方「停止的過程」），
     patrol.log 記 `[regress] 停止 <semver>（<hash>）：已被 <新 semver> 取代`，印 `REGRESS-CTL STOP …`；否則無輸出。
   regress_ctl.py [--root R] stop <線> [--hold [理由]]
     停止該線正在跑的回歸（同上送 SIGTERM）；--hold 同時暫緩該線（否則推進器會在冷卻後重跑同一個 hash）。
@@ -25,6 +25,10 @@
     暫緩／恢復該線的自動回歸（order 不印該線）。<線>：`0.10.0`、`v0.10.0` 或 `v0.10.0-rc.3`（取 X.Y.Z）。
   regress_ctl.py [--root R] status
     印 `RUNNING <semver> <hash> pid=<pid> since=<時間>`（或 `RUNNING -`）與每個 `HOLD <線> <內容>`。
+停止的過程（PR-670 review）：SIGTERM 只送到 regress-acceptance.sh 的行程群組（主腳本與 regress_home_guard.py）；驗收腳本在
+  `timeout` 自成的行程群組裡，群組訊號送不到。由 guard 攔 SIGTERM 轉送給 timeout 群組、等它結束（逾時 SIGKILL），照常比對／還原
+  HOME 設定並清掉暫存目錄；主腳本攔 SIGTERM，等 guard 回來後不開下一支、不寫報告，印 `REGRESS SKIP <hash> 已停止（SIGTERM）`，
+  經 EXIT 清理（固定執行檔副本）結束，鎖隨行程釋放。本工具送完訊號即返回，不等待。
 輸出（stop／hold／resume）：`REGRESS-CTL OK <動作> <線> …`（exit 0）｜`REGRESS-CTL NONE <線> 沒有正在跑的回歸`（exit 0）｜
   `REGRESS-CTL FAIL <原因>`（exit 1）。
 """
@@ -110,7 +114,8 @@ def running(root):
 
 
 def terminate(pid):
-    """SIGTERM：pid 是行程群組 leader（pump 以 setsid 啟動）→ 送整個群組（連同正在跑的驗收腳本）；否則只送 pid。"""
+    """SIGTERM：pid 是行程群組 leader（pump 以 setsid 啟動）→ 送整個群組，否則只送 pid。群組＝主腳本＋regress_home_guard.py；
+    正在跑的驗收腳本（timeout 自成群組）由 guard 轉送、等結束並完成比對／還原後，主腳本才結束（見檔頭「停止的過程」）。"""
     try:
         if os.getpgid(pid) == pid:
             os.killpg(pid, signal.SIGTERM)

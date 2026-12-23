@@ -33,10 +33,14 @@ mapfile -t S < <(find "$TD" -maxdepth 1 -type f \( -name "*.sh" -o -name "*.py" 
 #   整輪只用副本 $PBIN；副本目錄放 PATH 最前面（腳本以名稱呼叫 ommd／ommd-moda 也拿到副本）。結束時 finish 把固定版本寫進報告首行，來源中途被換則註明。
 PIN=$(python3 -I "$ROOT/scripts/py/regress_pin.py" pin --stamp "$DJ" "$BIN") && read -r PD PBIN _ <<<"$PIN" || { echo "REGRESS SKIP ${PIN:-固定執行檔失敗}"; exit 1; }
 trap 'python3 -I "$ROOT/scripts/py/regress_pin.py" clean "$PD"' EXIT
+# 停止（regress_ctl.py stop／supersede 對本行程群組送 SIGTERM；PR-670 review）：bash 等前景指令結束才跑 trap → 正在跑的驗收腳本由 regress_home_guard.py
+#   轉送訊號給 timeout 群組並完成比對／還原／清理後才回來；之後 stopped 不開下一支、不寫報告與 triage 單，經 EXIT 清理結束（鎖隨行程釋放）
+STOPSIG=""; trap 'STOPSIG=TERM' TERM; trap 'STOPSIG=INT' INT; trap 'STOPSIG=HUP' HUP
+stopped() { [ -n "$STOPSIG" ] || return 1; log regress "停止 $H（收到 SIG$STOPSIG；${id:+停在 $id，}不開下一支、不寫報告）"; echo "REGRESS SKIP $H 已停止（SIG$STOPSIG）"; exit 0; }   # bash-ok: 停止檢查在 3 處呼叫（沙盒、每支腳本前後），只讀變數與既有 log，無新文字處理
 python3 -I "$ROOT/scripts/py/regress_ctl.py" --root "$ROOT" started $$ "$H" "$DJ"   # 記錄本輪（pid／hash／semver），供 regress_ctl.py supersede／stop 停止
 export PATH="$PD:$PATH"
 SB=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
-[ -d "$SB" ] || { echo "REGRESS SKIP 建沙盒失敗"; exit 1; }
+[ -d "$SB" ] || { stopped; echo "REGRESS SKIP 建沙盒失敗"; exit 1; }
 log regress "開始 $H（${#S[@]} 支腳本，沙盒 $SB）"
 # 基準：上一個正式版那個 commit 的回歸報告（審查 C4：以「上一份報告」為基準時，rc.1 的新失敗到 rc.2 就不算新而被洗白）；沒有時退回上一份報告
 #   退回時只取同一版號線（REGRESS-verdict-gate 第 10 點，2026-12-23：v0.8.0-rc.20 比到 v0.9.0-rc.8 多報 13 項）：regress_line.py base＝同線版本小於本次的最新一份，同線沒有取較低的最高線，再沒有才是全部最新一份
@@ -83,6 +87,7 @@ contained() { local c ms r
     git -C $ROOT merge-base --is-ancestor "$c" "$H" 2>/dev/null && ! git -C $ROOT log --format=%H --grep "This reverts commit $c" "$H" 2>/dev/null | grep -q . && return 0
   done; return 1; }
 for s in "${S[@]}"; do
+  stopped
   id=$(basename "$s"); id=${id%.sh}; id=${id%.py}; t0=$(date +%s)
   sk=$(python3 -I "$ROOT/scripts/py/regress_home_guard.py" skip "$TD" "$id") && { rows+="| $id | SKIP（.regress-skip：$sk） | - | - | - | - | - |"$'\n'; echo "SKIP $id $sk"; log regress "SKIP $id：$sk"; continue; }
   contained "$id" || { rows+="| $id | 不在此版 | - | - | - | - | - |"$'\n'; continue; }
@@ -108,8 +113,10 @@ for s in "${S[@]}"; do
     elif ! grep -qP "^\| $id \| " <<<"$prevtxt" && base_fails "$s"; then detail+="（$id 基準報告未列；上一個正式版 $lf 的執行檔同樣 FAIL → 既有缺口，不算新失敗）"$'\n'
     else newfail+="$id "; fi
   fi
+  [ -z "$HGSTOP" ] && stopped   # HOME-GUARD 命中時照常寫報告與 triage 單（不吞掉命中）
   [ -n "$HGSTOP" ] && { [[ " $newfail" == *" $id "* ]] || newfail+="$id "; log regress "HOME-GUARD 中止本輪（${HGSTOP# } 改動 Claude Code 設定）"; break; }   # 一定寫 triage 單（腳本未隔離 HOME → 交 qa）
 done
+[ -z "$HGSTOP" ] && stopped
 { echo "# 驗收回歸 $H（$BIN $(jq -r '.semver // ""' "$DJ")；$(date '+%F %T')；沙盒 $SB）"
   echo "上一份：${prev:-（無）}。腳本：$TD（${#S[@]} 支）。"
   echo; echo "| Task | 結果 | PASS | FAIL | SKIP | 耗時 | 腳本 commit |"; echo "|---|---|---|---|---|---|---|"; printf '%s' "$rows"
