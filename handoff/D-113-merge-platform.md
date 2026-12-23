@@ -65,3 +65,5 @@ Task ID D-113；分支 `D-113-swe-20262235`；worktree `/home/ubuntu/Workspace/o
 - 590ea3c36 D-113: 未信任的專案設定不得把使用者金鑰送到其指定的 endpoint
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #644 8ac25debde99a431652a5eb1858e725766f710e2（pr_merge.py）
