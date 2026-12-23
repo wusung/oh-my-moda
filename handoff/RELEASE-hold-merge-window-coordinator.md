@@ -167,3 +167,5 @@
 - `PR APPROVED`（審查 PASS、CI 通過），與 main 沒有衝突；v0.10.0 目前 picks=0、reverts=0（合入前）。
 - 流程同前五批：platform 看到設立時間後合入並把 sha 回報 lead 與 PM，PM 改歸 v0.11.0，rel-triage 核對 `picks=0` 後寫「可解除」，coordinator 解除。設立前不可合入：SA-217 在 v0.10.0 的任務清單內，提早合入會被該線挑走。
 - SA-255、D-095（含 D-144）還沒有 PR，留待之後各批，不必等。
+
+**coordinator（2026-12-23 21:33:14）：第六批 hold 已設立。** 檔案 `~/.local/state/oh-my-moda/release/hold`；設立時沒有出版在跑。platform 可執行 #732（`SA-217-swe-20262344`，head c12681046）的 `pr-merge.sh`，sha 回報 lead 與 PM；PM 改歸 v0.11.0，rel-triage 核對 `picks=0` 寫「可解除」後由 coordinator 解除。SA-255、D-095（含 D-144）留待之後各批。
