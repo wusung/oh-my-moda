@@ -73,6 +73,8 @@ called() { grep '^{' <<<"$out" | jq -e --arg t "$T" 'select(.type=="assistant")|
 nocall() { [ ! -s calls.log ]; }
 passed() { grep -q "^false .*GH272-OK:$1" <<<"$tr" && grep -qx "CALL create_pull_request $1" calls.log; }   # 通過權限閘門、server 真的執行
 denied()    { grep -qxF "true permission denied by settings: $T 命中 deny 規則 \"$1\"" <<<"$tr" && nocall; }
+# 整個工具被 deny：新版（T 不是通用 mcp）不提供給模型，呼叫時回「沒有這個工具」（D-065）；舊版回權限拒絕。兩者 server 都不得收到呼叫
+gone()      { if [ "$T" = mcp ]; then denied "$1"; else grep -qF "true No such tool available: $1." <<<"$tr" && nocall; fi; }
 askdenied() { grep -qF "true permission denied: matched ask rule \"$1\", non-interactive environment does not prompt" <<<"$tr" && nocall; }
 show() { echo "    tool=$T tool_result=$tr server=$(paste -sd, calls.log)"; tail -5 <<<"$out" | cut -c1-300; }
 
@@ -116,7 +118,7 @@ else ng 2b "ask 參數級規則：-p 非互動應拒絕"; show; fi
 
 # 3 NFR-266-01：整體工具層級 deny（無參數）仍生效，對任何 repo 皆拒絕；新版另須不把該工具送給模型（REQ-287 FR-287-09）
 setp "{\"permissions\":{\"deny\":[\"$FULL\"]}}"; runp other-web
-if called && denied "$FULL" && ! grep -qx "$FULL" tools.txt; then ok 3 "整層 MCP 工具 deny 規則不受影響（repo=other-web 亦被拒絕，tools 清單沒有 $FULL）"
+if called && gone "$FULL" && grep -qx bash tools.txt && ! grep -qx "$FULL" tools.txt; then ok 3 "整層 MCP 工具 deny 規則不受影響（repo=other-web 亦被拒絕，tools 清單沒有 $FULL）"
 else ng 3 "整層 MCP 工具 deny 規則應拒絕（tools 清單含該工具 $(grep -cx "$FULL" tools.txt)）"; show; fi
 
 # NFR-266-02（cargo test --workspace 全綠）屬原始碼／CI 條件，不在黑箱腳本內

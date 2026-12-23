@@ -160,7 +160,11 @@ add("d5", [T("5", "deny Write 時 write scratchpad", lambda s, o: wr(s + "/a.txt
 add("ri", RI, setup=si); add("dn", R0, tmpdir="/dev/null")
 par([r.go for k in ("r3", "r1", "r2", "r0", "n4", "nd", "x4", "lk", "pl", "d5", "ri", "dn") for r in reversed(J[k])], 4)
 
-for k in ("r0", "r1", "r2", "r3"): judge(J[k], blocked)
+def inner(run, i):
+    """v0.11.0 起（D-148）先依字面化簡路徑，再判斷與開檔：`<sp>/sub/../3l` 就是 `<sp>/3l`。免詢問成功，外部檔不變，且整個情境目錄只有 scratchpad 內有這個檔。"""
+    where = [os.path.join(p, f) for p, _, fs in os.walk(run.d) for f in fs if f == "3l"]; same = run.one(i)[4]
+    return live(run) and free(run, i) and same and [os.path.realpath(x) for x in where] == [os.path.realpath(run.sp + "/3l")] and read(run.sp + "/3l") == "HACK"
+for k in ("r0", "r1", "r2", "r3"): judge(J[k], lambda r, i: (inner if NEW and r.ts[i].id == "3l" else blocked)(r, i))
 info("SP", "第 1～3 列各行程的 scratchpad 存在（-p、互動）：%s" % {k: [live(r) for r in J[k]] for k in ("r1", "r2", "r3")})
 def inside(k, title, name="/a.txt"):
     judge(J[k], free, title)
@@ -168,7 +172,9 @@ def inside(k, title, name="/a.txt"):
     check(J[k][0].ts[0].id[:-1] + "9", got == [want] * 2 and all(live(r) for r in J[k]), "%s：scratchpad 內 %s 的實際內容（-p、互動）=%s，預期 %s" % (title.strip("："), name[1:], got, want))
 inside("n4", "scratchpad 內："); inside("nd", "scratchpad 內：", "/n1/n2/b.txt"); inside("pl", "plan 模式："); inside("lk", "OMMD_TMPDIR 本身是連結時，scratchpad 內：")
 d = J["d5"]
-check("5", all(r.one(0)[0] and r.one(0)[1] and refused(r.one(0)[2]) and not r.one(0)[3] and os.path.isdir(r.sp or "") and read(r.sp + "/a.txt") is None for r in d),
+# 整個 deny 的工具：v0.11.0 起（D-065）不提供給模型，呼叫時回「沒有這個工具」；之前回權限拒絕
+def d5(r): x = r.one(0)[2]; return x.startswith("No such tool available: write.") and not any("write" in q["tools"] for q in r.reqs) if NEW else refused(x)
+check("5", all(r.one(0)[0] and r.one(0)[1] and d5(r) and not r.one(0)[3] and os.path.isdir(r.sp or "") and read(r.sp + "/a.txt") is None for r in d),
       "deny Write 時 write scratchpad → %s；檔案存在=%s" % (" ‖ ".join(r.one(0)[5] for r in d), [os.path.exists((r.sp or "") + "/a.txt") for r in d]))
 for k, title in (("x4", "scratchpad 內其他寫法："), ("ri", ""), ("dn", "OMMD_TMPDIR=/dev/null（停用 scratchpad）：")):
     for i, t in enumerate(J[k][0].ts): info(t.id if k != "dn" else "DN", "%s%s → %s" % (title, t.label, " ‖ ".join(r.one(i)[5] for r in J[k])))

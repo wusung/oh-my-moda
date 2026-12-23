@@ -125,8 +125,9 @@ NOCA, NOUSE = "certificate is not a CA", "not valid for this usage"
 SC = {"ctl": ("ok", "ok", None, None), "rootnoca": ("noca", "ok", NOCA, "root"), "intnoca": ("ok", "noca", NOCA, "int"), "rootnoku": ("noku", "ok", NOUSE, "root"), "intnoku": ("ok", "noku", NOUSE, "int"), "rooteku": ("eku", "ok", NOUSE, "root"), "inteku": ("ok", "eku", NOUSE, "int")}
 C = dict(zip(SC, par([lambda n=n, v=v: tls_case(n, v[0], v[1]) for n, v in SC.items()])))
 T = tls_case("tui", "noca", "ok")
-refused = Case("refused", {}); s = socket.socket(); s.bind(("127.0.0.1", 0)); refused.env["OMMD_BASE_URL"] = "http://127.0.0.1:%d" % s.getsockname()[1]   # 已 bind 未 listen＝拒絕連線
-silent = Case("silent", {}, env={"OMMD_MODEL_CONNECT_TIMEOUT_SECS": "2"}); q = socket.socket(); q.bind(("127.0.0.1", 0)); q.listen(16); silent.env["OMMD_BASE_URL"] = "https://127.0.0.1:%d" % q.getsockname()[1]   # 收連線、不回 TLS 握手
+# v0.11.0 起連線錯誤預設重試 10 次（D-106），會超過等待時限；用 docs/usage.md 記載的 CLAUDE_CODE_MAX_RETRIES 降為 1 次，之前的版本會忽略它
+refused = Case("refused", {}, env={"CLAUDE_CODE_MAX_RETRIES": "1"}); s = socket.socket(); s.bind(("127.0.0.1", 0)); refused.env["OMMD_BASE_URL"] = "http://127.0.0.1:%d" % s.getsockname()[1]   # 已 bind 未 listen＝拒絕連線
+silent = Case("silent", {}, env={"OMMD_MODEL_CONNECT_TIMEOUT_SECS": "2", "CLAUDE_CODE_MAX_RETRIES": "1"}); q = socket.socket(); q.bind(("127.0.0.1", 0)); q.listen(16); silent.env["OMMD_BASE_URL"] = "https://127.0.0.1:%d" % q.getsockname()[1]   # 收連線、不回 TLS 握手
 slow = Case("slow", {}, lambda r: {"text": "LATE", "delay": 12}, env={"OMMD_MODEL_READ_TIMEOUT_SECS": "2"})
 def tui(): T.tui(); T.wait(PROMPT); time.sleep(1); T.key("hello"); T.wait("not a CA|failed|rror", 25); time.sleep(1); T.scr = T.hist()
 par([tui] + [lambda c=c: c.run("-p", "say hi", t=50) for c in list(C.values()) + [refused, silent, slow]], 6)
