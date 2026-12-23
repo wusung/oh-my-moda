@@ -13,7 +13,9 @@ const MAX_EARLY: usize = 1 << 20;
 
 /// 進行中的詢問：持有 stdin，存在期間監看器不讀。結束時沒用到的位元組放回 pending。
 pub(crate) struct Prompt {
-    // 欄位依序釋放：先放開 stdin，再宣告提示結束。
+    // 欄位依序釋放：先還原終端設定，再放開 stdin，最後宣告提示結束。
+    #[cfg(unix)]
+    esc_key: Option<esc_key::EscKey>,
     stdin: StdinLock<'static>,
     _guard: PromptGuard,
     cancels: usize,
@@ -25,12 +27,29 @@ pub(crate) struct Prompt {
 impl Prompt {
     /// 移走既有輸入；返回後才可以印出詢問。被中斷（含先按的 Esc）時為錯誤。
     pub(crate) fn open() -> io::Result<Self> {
+        Self::start(false)
+    }
+
+    /// `line`：要讀一行答案；回合進行中時，單獨的 Esc 會中斷回合（D-218）。
+    fn start(line: bool) -> io::Result<Self> {
         let cancels = CANCELS.load(Ordering::SeqCst);
         let guard = PromptGuard::new();
         let mut stdin = io::stdin().lock();
+        #[cfg(unix)]
+        let esc_key = if line && ESC_LISTENING.load(Ordering::SeqCst) { esc_key::EscKey::listen() } else { None };
+        #[cfg(not(unix))]
+        let _ = line;
         let tty = set_aside(&mut stdin)?;
         let unread = if tty { Vec::new() } else { take_pending_bytes() };
-        let prompt = Self { stdin, _guard: guard, cancels, tty, unread };
+        let prompt = Self {
+            #[cfg(unix)]
+            esc_key,
+            stdin,
+            _guard: guard,
+            cancels,
+            tty,
+            unread,
+        };
         prompt.check_cancelled()?;
         Ok(prompt)
     }
@@ -77,8 +96,27 @@ impl Prompt {
             let n = if self.tty { chunk.len() } else { line_end.unwrap_or(chunk.len()) };
             self.unread.extend_from_slice(&chunk[..n]);
             self.stdin.consume(n);
+            #[cfg(unix)]
+            if self.escape_pressed()? {
+                self.unread.clear(); // 打到一半的答案丟棄
+                report_esc();
+                esc_key::erase_echo();
+                return Err(cancelled());
+            }
             return Ok(n > 0);
         }
+    }
+
+    /// 剛讀到的內容以 ESC 結尾時，再等後續位元組，分辨單獨的 Esc 與方向鍵等序列。
+    /// 整行模式下看不到還沒按 Enter 的後續位元組，因此暫時切到逐字模式讀完。
+    #[cfg(unix)]
+    fn escape_pressed(&mut self) -> io::Result<bool> {
+        if self.esc_key.is_none() || self.unread.last() != Some(&ESC) {
+            return Ok(false);
+        }
+        let Some(current) = esc_key::termios() else { return Ok(false) };
+        drain_terminal(&mut self.stdin, &current, false, &mut self.unread)?;
+        Ok(split_esc(&self.unread).0)
     }
 
     fn check_cancelled(&self) -> io::Result<()> {
@@ -98,9 +136,10 @@ fn cancelled() -> io::Error {
 
 /// 以 `show` 印出詢問，再讀一行答案附加到 `buf`；回傳位元組數，0 為 EOF。
 /// `show` 執行前輸入的內容不會成為答案；重新詢問時須再呼叫一次。
-/// 被 [`cancel_prompts`] 或先按的 Esc 中斷時為錯誤，呼叫端一律視為拒絕。
+/// 被 [`cancel_prompts`] 或 Esc 中斷時為錯誤，呼叫端一律視為拒絕。回合中的呼叫端還要在 [`esc_seen`]
+/// 期間等待回合被中斷，不得先回報結果：監看端每 50 ms 才檢查一次，期間會跳出下一個詢問（D-218）。
 pub fn ask_line(show: impl FnOnce() -> io::Result<()>, buf: &mut String) -> io::Result<usize> {
-    let mut prompt = Prompt::open()?;
+    let mut prompt = Prompt::start(true)?;
     show()?;
     let line = prompt.read_line()?;
     let text = String::from_utf8_lossy(&line);
@@ -198,7 +237,7 @@ fn paste_open(bytes: &[u8], before: bool) -> bool {
 }
 
 #[cfg(unix)]
-fn set_termios(termios: &libc::termios) -> io::Result<()> {
+pub(super) fn set_termios(termios: &libc::termios) -> io::Result<()> {
     // SAFETY: 傳入有效的 termios。
     if unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, termios) } == 0 {
         Ok(())

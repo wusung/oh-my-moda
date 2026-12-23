@@ -191,6 +191,6 @@ fn test_write_state_then_current_worktree_root() {
     let original = repo.path().join("original");
     fs::create_dir_all(&original).unwrap();
 
-    write_state(&wt, &original).unwrap();
+    write_state(&location::state_file().unwrap(), &wt, &original, None).unwrap();
     assert_eq!(current_worktree_root(), Some(wt.clone()));
 }

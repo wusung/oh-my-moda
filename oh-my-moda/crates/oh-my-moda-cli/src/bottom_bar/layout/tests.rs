@@ -64,3 +64,20 @@ fn name_is_only_on_the_top_divider() {
     let plain = compose(&content("line1\nline2"), (30, 24));
     assert_eq!(l.caret, plain.caret, "名稱不影響游標位置");
 }
+
+/// 暫時區（FR-315-07）在最上方，只留最後幾列；底部區不超過終端高度的一半，也不佔用排隊區的空間。
+#[test]
+fn preview_is_on_top_and_bounded() {
+    let mut c = content("");
+    c.preview = (0..50).map(|i| format!("列{i}")).collect();
+    c.queue = vec!["q".into()];
+    for rows in 10..60 {
+        let l = compose(&c, (40, rows));
+        let shown = l.rows.iter().take_while(|r| r.starts_with('列')).count();
+        assert_eq!(shown, l.rows.iter().filter(|r| r.contains('列')).count(), "{rows}");
+        assert_eq!(l.rows[shown - 1], "列49", "{rows}");
+        assert!(shown <= preview_rows(rows).max(MIN_PREVIEW_ROWS), "{rows}: {shown}");
+        assert!(l.rows.len() < rows as usize, "{rows}");
+        assert!(l.rows[l.caret.0 as usize].starts_with("❯ "), "{rows}");
+    }
+}

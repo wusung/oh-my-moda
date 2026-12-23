@@ -139,6 +139,9 @@ pub fn assistant_block(text: &str) -> io::Result<()> {
         println!("{}", oh_my_moda_agent::terminal_text::for_stdout(text));
         return Ok(());
     }
+    if oh_my_moda_agent::live_reply::take_shown(text) {
+        return Ok(()); // FR-315-07: already on screen
+    }
     end_prompt_line();
     println!("\n{}\n", assistant_reply(text)); // blank line before and after
     io::stdout().flush()

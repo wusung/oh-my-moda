@@ -15,6 +15,8 @@
 #   - 一般模式只推 main 與 v*（候選版 vX.Y.Z-rc.N 與 qa 通過的正式版 vX.Y.Z，2026-12-07）tag；batch／pr／release／hotfix 分支只經 --branch 推；任務分支留在本機（tag 會帶上 release commit）。不 --force；被拒（remote 有本機沒有的 commit）就停手通知 lead，不 fetch／不 rebase。
 #     與 pr-land.sh 的互動（2026-12-09 審查 C7）：.pr-land.lock 被其他程序持有（pr-land.sh 合併／同步中），或 origin/main 不是本機 main 的祖先
 #     （GitHub 上已合併 PR、本機尚未同步）→ PUSH SKIP …（等 pr-land 同步）exit 0，不通知 triage；pr-land.sh 本身呼叫時（繼承持鎖的 fd 9）不受鎖限制。
+#     推送當下才撞到 PR 合併（main 被拒且原因只有 fetch first／non-fast-forward／cannot lock ref，判定見 scripts/py/push_race.py；PUSH-RACE-quiet 2026-12-23）
+#     → PUSH SKIP exit 0、不通知、不重推不 force；同類失敗持續 > 10 分鐘沒有 PUSH OK 才照常 fail() 通知 triage 一次。狀態檔 $COORD/.push-race.json（PUSH OK／main 已相同時刪除）。
 #   - 推 main 前以 scripts/py/push_policy.py 檢查 origin/main..main 的淨改動：命中 pr_policy push 類別清單（user-merge 清單＋流程腳本／skill；2026-12-12）→ PUSH FAIL「敏感路徑須走 PR，由使用者合併」＋檔案（使用者 2026-12-09）；
 #     已在 origin 上的 commit 不在範圍內（使用者在 GitHub 合併後本機同步再推不受影響）；--branch 模式不檢查（PR 分支本來就走 PR）。
 #   - push 前以 gitleaks 掃 origin/main..main 的新 commit；有疑似憑證就不推，log 並請 lead 以【上報使用者】轉 coordinator（不改寫歷史）；gitleaks 執行錯誤也不推，但回報為工具錯誤（2026-12-20）。
@@ -73,7 +75,8 @@ remote=$(git rev-parse -q --verify refs/remotes/origin/main) || fail "本機沒�
 local_main=$(git rev-parse main)
 if [ "$remote" = "$local_main" ]; then   # main 沒變：只補推 tag（如 SEMVER 基準 v0.1.0）；tag 指向但遠端分支沒有的 commit 一樣先 gitleaks
   leaks "--tags --not --remotes=origin" "tag 指向、遠端分支沒有的 commit"
-  out=$(timeout 120 git push origin 'refs/tags/v*:refs/tags/v*' 2>&1) || fail "git push tag：$(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
+  out=$(timeout 120 git push origin 'refs/tags/v*:refs/tags/v*' 2>&1) || fail "git push tag：$(python3 -I "$ROOT/scripts/py/push_race.py" summary <<<"$out")"
+  rm -f "$COORD/.push-race.json"   # main 已與 GitHub 相同：撞 PR 合併的狀態已解除
   echo "PUSH SKIP main 與 origin/main 相同（${local_main:0:7}），已補推 tag"; exit 0
 fi
 # origin/main 不是本機 main 的祖先：GitHub 上已合併 PR、本機尚未同步（pr-land.sh 負責同步）→ SKIP，不通知 triage（2026-12-09 審查 C7）
@@ -82,6 +85,11 @@ git merge-base --is-ancestor "$remote" "$local_main" || { log push "SKIP origin/
 pp=$(python3 -I "$ROOT/scripts/py/push_policy.py" --repo "$ROOT" "$remote" "$local_main" 2>&1) || fail "$(tail -1 <<<"$pp")"   # 敏感路徑須走 PR（使用者 2026-12-09；規格見 push_policy.py）
 n=$(git rev-list --count "$remote..$local_main")
 leaks "$local_main --tags --not $remote --remotes=origin" "${remote:0:7}..${local_main:0:7}（$n 個 commit）"
-out=$(timeout 180 git push origin "$local_main:refs/heads/main" 'refs/tags/v*:refs/tags/v*' 2>&1) || fail "git push：$(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
+out=$(timeout 180 git push origin "$local_main:refs/heads/main" 'refs/tags/v*:refs/tags/v*' 2>&1) || {   # 失敗紀錄保留 `! [rejected]` 行
+  why=$(python3 -I "$ROOT/scripts/py/push_race.py" summary <<<"$out"); race=$(python3 -I "$ROOT/scripts/py/push_race.py" check --state "$COORD/.push-race.json" <<<"$out")
+  [[ $race == SKIP* ]] && { log push "SKIP 與 PR 合併撞時間（${race#SKIP }）：$why"
+    echo "PUSH SKIP 推 main 與 PR 合併撞時間（${race#SKIP }；GitHub main 剛更新，等同步後下一輪推送）"; exit 0; }
+  [[ $race == NOTIFY* ]] && why="${race#NOTIFY }：$why"; fail "git push：$why"; }
+rm -f "$COORD/.push-race.json"
 log push "OK ${remote:0:7}..${local_main:0:7}（$n 個 commit）＋v* tag"
 echo "PUSH OK ${remote:0:7}..${local_main:0:7}（$n 個 commit）"

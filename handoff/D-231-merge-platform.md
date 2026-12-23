@@ -20,3 +20,7 @@
 - agent lib 622 項、d053_mcp_scope 13 項、d224_markdown_details 2 項通過；`cargo check --workspace --tests` 與 module_lint 通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #741 c6f0d19370e52a8d16878215f4c6efe6c3368eed（pr_merge.py）
+
+**已合入：** PR #741 c6f0d19370e52a8d16878215f4c6efe6c3368eed（pr_merge.py）
