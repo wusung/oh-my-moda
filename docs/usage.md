@@ -1986,6 +1986,52 @@ Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not 
 
 （對應 D-201）
 
+### PreToolUse hook 的決策（對應 D-196 / REQ-004 FR-004-07～10）
+
+v0.11.0 起（尚未出版），PreToolUse hook 在權限判定**之前**執行，可以擋下、要求確認、核准或改寫工具呼叫。command 與 HTTP hook 相同，也適用 MCP 工具、技能與 subagent 內的呼叫。v0.10.0 以前（含）只有 `permissionDecision: "deny"` 與 exit 2 有作用。
+
+```json
+{"hookSpecificOutput": {
+  "hookEventName": "PreToolUse",
+  "permissionDecision": "ask",
+  "permissionDecisionReason": "會寫入正式環境",
+  "updatedInput": {"command": "deploy --dry-run"}
+}}
+```
+
+| `permissionDecision` | 頂層 `decision` | 結果 |
+|---|---|---|
+| `"deny"` | `"block"` | 不執行，理由送給模型。exit 2 也是擋下，理由取 stderr |
+| `"ask"` | 無 | 每個模式都詢問使用者，包含 `bypassPermissions`、有 allow 規則與平常免核准的呼叫。畫面顯示理由與來源（`[settings]`），沒有「不再詢問」 |
+| `"allow"` | `"approve"` | 不詢問、不送分類器，但不能略過下列限制 |
+| 不設 | 不設 | 照一般權限流程 |
+
+使用頂層 `decision` 時，理由寫在 `reason`。兩種寫法並存時取較嚴格者。`"defer"` 尚未支援，照沒有決策處理。
+
+**`allow` 不能略過：** deny 與 ask 規則、危險命令的直接拒絕、工作目錄與 worktree 的限制、sandbox、受保護路徑、plan 模式；設定檔解析失敗時也不能放行。
+
+**沒有人能回答 `ask` 時會拒絕**，並把 hook 的理由送給模型：`-p` 沒有設 `--permission-prompt-tool`、`denyInsteadOfPrompting`，或 `--permission-prompts` 不是由使用者回答（`auto` 也不會自動核准）。
+
+`updatedInput` 改寫參數：
+
+- 取代**整個**參數物件，不合併，沒有要改的欄位也要寫。欄位名稱同 hook 收到的 `tool_input`。
+- 可搭配 `allow`、`ask`，或不設決策；只改寫不等於核准。
+- 規則、詢問畫面與執行都使用改寫後的參數。
+- 缺少必要欄位或型別錯誤時，工具不執行，也不會改用原參數。
+
+設定多個 hook 時，每個都以模型的原始參數執行，全部結束後才合併：
+
+- 決策取最嚴格者：`deny`、`ask`、`allow`、沒有決策。同級時理由取設定順序的第一個。
+- `updatedInput` 優先取決策與最後結果相同的 hook；有多個時取設定順序的最後一個。
+
+輸出格式：stdout 必須整個是一個 JSON 物件，大小寫相符，`hookSpecificOutput` 內要有 `"hookEventName": "PreToolUse"`，否則 `allow`、`ask`、`updatedInput` 不採用。`permissionDecision: "deny"` 較寬鬆，大小寫不同、缺少 `hookEventName` 或前後夾雜文字時仍會擋下，並在 stderr 警告；Claude Code 不採用這些寫法，請改成標準格式。結束碼不是 0 或 2 時，合法的決策仍然有效，但 `"onFailure": "block"` 會一律擋下。
+
+升級時注意：
+
+- hook 也會對之後被規則或使用者拒絕的呼叫執行；用 hook 記錄時，收到事件不代表工具已執行。工具不存在或已被停用時不執行 hook。
+- 以前輸出 `ask` 沒有作用，現在會詢問或擋下。
+- `--permission-prompt-tool` 再改寫參數時，不會重新執行 hook，但仍會重驗 deny 規則。
+
 ### Hook 逾時（`timeout` 欄位，對應 D-112 / REQ-004 FR-004-06）
 
 每個 hook 可設選用欄位 `timeout`（秒），優先於預設值：
@@ -2087,12 +2133,12 @@ v0.11.0 起（尚未出版），hook 可以把事件以 HTTP POST 送到指定�
 | 回應 | 結果 |
 |---|---|
 | 2xx，沒有內容 | 成功，沒有決策 |
-| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 用 `hookSpecificOutput.permissionDecision: "deny"` 與 `permissionDecisionReason` 阻擋；Stop 用 `decision: "block"` 與 `reason` 讓模型繼續 |
+| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 見「PreToolUse hook 的決策」；Stop 用 `decision: "block"` 與 `reason` 讓模型繼續 |
 | 2xx，其他內容或不合格式的 JSON | hook 失敗 |
 | 其他狀態碼（含轉址，不會跟隨） | hook 失敗，不採用內容 |
 | 連線失敗、逾時、內容超過 1 MiB | hook 失敗 |
 
-> 決策欄位的支援範圍與 command hook 相同。以下寫法在 Claude Code 有效，ommd 目前不處理：PreToolUse 頂層的 `decision: "block"`（工具會照常執行，請改用 `permissionDecision: "deny"`）、以 `allow` 略過權限詢問、`updatedInput`。
+決策欄位的支援範圍與 command hook 相同。
 
 欄位：
 
@@ -3036,7 +3082,7 @@ v0.11.0 起（尚未出版），規則同時比對要求的路徑，以及連結
 
 #### Bash 指令（SA-323）
 
-v0.11.0 起（尚未出版），`Read(路徑)`、`Edit(路徑)` 的 `deny` 與 `ask` 也適用 Bash 命令，所有權限模式都一樣，包括 `bypassPermissions`；`allow` 的 `Bash(cat *)` 不能蓋過。**v0.10.0 以前的版本，Bash 的 `cat`、`>` 等仍可讀寫被 `deny` 的檔案**；使用那些版本時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
+v0.11.0 起（尚未出版），`Read(路徑)`、`Edit(路徑)` 的 `deny` 與 `ask` 也適用 Bash 命令，所有權限模式都一樣，包括 `bypassPermissions`；`allow` 的 `Bash(cat *)` 與 PreToolUse hook 的 `allow` 都不能蓋過；hook 改寫命令時，以改寫後的命令判定。**v0.10.0 以前的版本，Bash 的 `cat`、`>` 等仍可讀寫被 `deny` 的檔案**；使用那些版本時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
 | 會檢查 | 指令 |
 |---|---|

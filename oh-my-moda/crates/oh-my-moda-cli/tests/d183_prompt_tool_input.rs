@@ -58,14 +58,16 @@ fn conflicting_rewrites_are_refused() {
     }
 }
 
+/// Hooks see the model's input once; the approver's rewrite is not sent to them again
+/// (REQ-004 FR-004-09, like Claude Code). Deny rules still apply, see below.
 #[test]
-fn rewritten_path_is_checked_by_pre_tool_use_hooks() {
+fn hooks_do_not_rerun_for_a_rewritten_path() {
     let p = Project::new();
-    let command = format!("[ \"$(jq -r .tool_input.file_path)\" != '{}' ] || {{ echo D183-BLOCKED >&2; exit 2; }}", p.abs("new.txt"));
+    let command = format!("jq -r .tool_input.file_path >> '{}'", p.abs("hook.log"));
     let settings = json!({"hooks": {"PreToolUse": [{"matcher": "Write", "hooks": [{"type": "command", "command": command}]}]}});
     let (result, _) = write_old(&p, json!({"file_path": p.path("new.txt")}), settings);
-    assert!(result.contains("D183-BLOCKED"), "{result}");
-    assert_eq!(p.get("new.txt"), None);
+    assert_eq!(p.get("hook.log").unwrap(), format!("{}\n", p.abs("old.txt")), "{result}");
+    assert_eq!(p.get("new.txt").as_deref(), Some("NEW"), "{result}");
 }
 
 #[test]
