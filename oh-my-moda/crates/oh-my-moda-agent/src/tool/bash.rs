@@ -1,4 +1,4 @@
-use crate::tool::Tool;
+use crate::tool::{sandbox, Tool};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
@@ -10,6 +10,8 @@ mod exit_meaning;
 mod limits;
 mod output;
 mod proc_group;
+
+pub(crate) use output::Finished;
 
 /// A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.
 pub struct BashTool {
@@ -98,8 +100,9 @@ impl Tool for BashTool {
         // matching Claude Code. See bash/proc_group.rs.
         // Default is 30 seconds per NFL-001.01; OMMD_BASH_TIMEOUT_SECS may
         // override it (e.g. for cold `cargo build --workspace` runs).
-        let mut cmd = tokio::process::Command::new("sh");
-        cmd.arg("-c").arg(command);
+        // REQ-073：沙箱啟用時改在 bwrap 內執行；`sandbox` 須活到命令結束。
+        let (cmd, sandbox) = sandbox::shell_command(command)?;
+        let mut cmd = tokio::process::Command::from(cmd);
         // 移除敏感憑證變數，避免 bash 子行程繼承完整環境並將
         // API 金鑰外洩給模型或任務執行的 SHELL=/bin/bash。
         remove_inherited_credentials(cmd.as_std_mut());
@@ -113,7 +116,12 @@ impl Tool for BashTool {
         }
         let output =
             proc_group::output_with_timeout(cmd, Duration::from_secs(bash_timeout_secs())).await?;
-        Ok(output.into_result(command)?)
+        let note = sandbox.and_then(|s| s.finish(&output));
+        let mut result = output.into_result(command)?;
+        if let Some(note) = note {
+            result["note"] = json!(note);
+        }
+        Ok(result)
     }
 
     fn as_any(&self) -> &dyn Any {

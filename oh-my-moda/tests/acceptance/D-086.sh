@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-086（defect・安全，無 REQ；依據 /home/ubuntu/Workspace/oh-my-moda/handoff/D-086-swe-20262047.md「驗收（AC）」1～6）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。MCP 伺服器為沙盒內假 stdio 程式，一啟動就寫標記檔（＝command 是否被執行的直接證據）；模型＝127.0.0.1 stub。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for c in python3 git tmux; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done

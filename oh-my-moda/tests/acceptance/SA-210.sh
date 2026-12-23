@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-210（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-207-interactive-layout.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -110,6 +111,8 @@ wt()  { local i; for i in $(seq 1 $(( $3 * 5 ))); do hist "$1" | grep -E -- "$2"
 VER=$(timeout 30 "$BIN" --version </dev/null 2>&1 | head -1); echo "  ROOT=$ROOT；stub=$URL；$VER"
 # D-195（FR-207-15）自 v0.11.0 起：會話名稱在上分隔線右端，輸入列只有「❯ 」；v0.10.x 以前是「[名稱] ❯ 」。未出版的建置（0.1.0）視為新版。
 grep -qE '(^|[^0-9.])0\.([2-9]|10)\.[0-9]' <<<"$VER" && NAME_AT=prompt || NAME_AT=divider
+# D-198（FR-308-01／02）自 v0.11.0 起：工作中按 Enter 後清空輸入列並列入排隊區；v0.10.x 以前文字留在輸入列。
+[ $NAME_AT = prompt ] && QUEUE=no || QUEUE=yes
 
 # 2026-12-22 重驗改寫：全部以 tmux 120x40 真 TTY 擷取「目前畫面」判定（REQ AC-207-14／15），模型用 stub（可控制回應速度與工具呼叫），不依賴外部模型。
 # 欄位：L=畫面 40 列；底部區六列（FR-207-14）＝進度列／分隔線／輸入列 ❯／分隔線／狀態列／模式列（閒置時進度列可空白，只驗後五列）。
@@ -166,12 +169,18 @@ SUP=$(sed '/ask-fast/,$d' <<<"$C" | grep -cE 'Suggestions|^ *[0-9]+[.)] |^ *(/he
 # 4 AC-207-04：等待輸入時輸入框下方就要有模式列；送出後的字串另外印出供對照
 M=$(cap auto | grep -m1 'shift+tab'); key auto ask-fast; ent auto; wt auto FAST-REPLY 20; echo "  [auto 模式列] 等待輸入時「$M」；送出後「$(hist auto | grep -m1 'shift+tab')」"; grep -qE '^ *⏵⏵ \(shift\+tab to cycle\) esc to interrupt [0-9]+ agents *$' <<<"$M" && ok 4 "$M" || ng 4 "等待輸入時模式列「$M」；預期「⏵⏵ (shift+tab to cycle) esc to interrupt [數字] agents」"
 # 5／11／14b／12 模型工作中（stub 約 9 秒逐段輸出）
-key slow "ask-slow"; ent slow; key esc "ask-slow"; ent esc; for i in $(seq 1 75); do [ -s "$ROOT/log/slow.jsonl" ] && [ -s "$ROOT/log/esc.jsonl" ] && break; sleep 0.2; done; sleep 2; key slow "typed-while-busy"; key esc "discard-me"; sleep 1; C=$(cap slow); ent slow; tm send-keys -t esc Escape; show "工作中（已輸入 typed-while-busy）末 14 列" "$(sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' <<<"$C")" 14
+key slow "ask-slow"; ent slow; key esc "ask-slow"; ent esc; for i in $(seq 1 75); do [ -s "$ROOT/log/slow.jsonl" ] && [ -s "$ROOT/log/esc.jsonl" ] && break; sleep 0.2; done; sleep 2; key slow "typed-while-busy"; key esc "discard-me"; sleep 1; C=$(cap slow); ent slow; tm send-keys -t esc Escape; sleep 0.6; CQ=$(cap slow); show "工作中（已輸入 typed-while-busy）末 14 列" "$(sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' <<<"$C")" 14
 grep -q 'SLOW-END' <<<"$C" && echo "  注意：擷取時回應已結束"
 PR='^(·|✢|\*|✶|✻|✽) [^ ]+… \(([0-9]+m )?[0-9]+s · ↓ ([0-9]{1,3}|[1-9][0-9]*\.[0-9]k) tokens( · (thinking|still thinking|thinking more|thinking some more|thought for [0-9]+s))?\)$'; P=$(grep -cE "$PR" <<<"$C"); wt slow 'SLOW-END' 20; sleep 2; Q=$(cap slow | grep -cE '^(·|✢|\*|✶|✻|✽) [^ ]+…')
 [ "$P" = 1 ] && [ "$Q" = 0 ] && ok 5 "工作中：$(grep -E "$PR" <<<"$C")；完成後消失" || ng 5 "工作中「<符號> <動詞>… (<時間> · ↓ <n> tokens)」列數=$P（預期 1）、完成後=$Q（預期 0）"
 grep -qE '^❯ .*typed-while-busy' <<<"$C" && [ "$P" -ge 1 ] && ok 11 "工作中輸入列可編輯且進度列同時顯示" || ng 11 "工作中輸入列 ❯ 含所輸入文字=$(grep -qE '^❯ .*typed-while-busy' <<<"$C" && echo 是 || echo "否（實際「$(grep -m1 'typed-while-busy' <<<"$C" | cut -c1-90)」）")、進度列=$P"
 X=$(bottom "$C" working) && ok 14b "工作中：畫面最後六列結構符合" || ng 14b "工作中：$X"
+# 11b 工作中按 Enter：依版本只接受一種畫面
+IQ=$(grep -cE '^❯ .*typed-while-busy' <<<"$CQ"); LQ=$(grep -cE '^> typed-while-busy$' <<<"$CQ"); MQ=$(grep -cE '^  ⎿  Queued$' <<<"$CQ"); show "工作中按 Enter 後末 10 列" "$CQ" 10
+if [ $QUEUE = yes ]; then WANT=0/1/1; else WANT=1/0/0; fi
+if grep -q 'SLOW-END' <<<"$CQ"; then skip 11b "擷取時回應已結束，無法判定"
+elif [ "$IQ/$LQ/$MQ" = $WANT ]; then ok 11b "工作中按 Enter 後的畫面符合版本（有排隊區=$QUEUE）"
+else ng 11b "輸入列含該文字／排隊項目／Queued 列數=$IQ/$LQ/$MQ，預期 $WANT（有排隊區=$QUEUE）"; fi
 # 12 Enter 送出工作中輸入的文字；Esc 取消且不提交；左右鍵移動游標
 wt slow 'OTHER-REPLY' 12; E1=$(req slow 'select(.kind=="main")|.user' | grep -c 'typed-while-busy')
 E2=$(hist esc | grep -c 'SLOW-END'); E3=$(req esc 'select(.kind=="main")|.user' | grep -c 'discard-me'); show "Esc 後末 8 列" "$(cap esc | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" 8

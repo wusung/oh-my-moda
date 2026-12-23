@@ -6,12 +6,13 @@
 #   （即模型依 Read 輸出逐字複製、不含 \r 的典型行為，原缺陷觸發點）→ 若 tool_result 為錯誤，stub 以相同參數重試（最多 3 次，
 #   模擬原症狀「卡在重試」）→ 成功後回 SA209-DONE。
 # 在沙盒內產生 CRLF／BOM+CRLF／LF 三份 .mcp.json；檢查 a 無 "String not found"、b Edit 只呼叫 1 次且 rc=0、c 檔案正確修改且換行／BOM 保留。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 # 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER（例 0.9.0-rc.5）時版本不符即停止
 VER=$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1); echo "受測執行檔：$(command -v "$BIN")；$VER"
-[ -z "${QA_EXPECT_VER:-}" ] || [ "${VER##* }" = "$QA_EXPECT_VER" ] || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
+[ -z "${QA_EXPECT_VER:-}" ] || python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/ommd_version.py check "$QA_EXPECT_VER" <<<"$VER" || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }

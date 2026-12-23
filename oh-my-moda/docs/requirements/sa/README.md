@@ -320,6 +320,7 @@
 |MCP 設定的變數展開|`command`、`args`、`env`、`url`、`headers` 展開 `${VAR}`、`${VAR:-default}`；遠端欄位的憑證類變數為空；列表、錯誤與設定檔保留原文；政策比對與連線使用同一份結果【來源: https://code.claude.com/docs/en/mcp 「Environment variable expansion」；CC 2.1.355 實測】|未實作（只有政策比對會展開）|開放線 v0.11.0（D-151）|REQ-299-mcp-env-expansion.md|
 |唯讀工具呼叫並行執行|同一回覆中連續的唯讀呼叫（Read、Grep、唯讀 Bash、`readOnlyHint` 的 MCP 工具、Agent）同時執行，寫入類依序；`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` 設上限【來源: https://code.claude.com/docs/en/agent-sdk/agent-loop 、env-vars；CC 2.1.356 實測】|未實作（全部逐一執行）|開放線（SA-326～328）|REQ-300-parallel-tool-calls.md|
 |訊息中的 `@路徑` 引用|`@檔案`、`@檔案#L2-3`、`@目錄` 隨訊息附上內容或清單，互動模式有檔案選單；deny 規則與工作目錄限制適用；`respectGitignore` 控制選單【來源: https://code.claude.com/docs/en/common-workflows 、interactive-mode、settings-reference；CC 2.1.356 實測】|未實作（以純文字送出）|開放線（SA-329、SA-330）|REQ-301-at-file-mentions.md|
+|圖片與 PDF 輸入|Read 讀 PNG／JPEG／GIF／WebP 以視覺內容送出、PDF 以 `pages` 分段（`pdftoppm`）；互動模式剪貼簿貼上圖片（`[Image #N]`）、貼上／拖入圖片路徑、`@圖片`／`@檔.pdf`；deny 規則適用於貼上路徑；需模型端點接受圖片【來源: https://code.claude.com/docs/en/tools-reference 、interactive-mode、permissions、keybindings；CC 2.1.357 官方文件】|未實作（crates 無任何圖片／PDF 處理）|開放線（REQ-321；moda 端點圖片能力待查證 OQ-1）|REQ-321-image-pdf-input.md|
 |技能的內嵌 shell 與變數|`` !`命令` `` 與 ` ```! ` 區塊在送出前執行並換成輸出，未獲准或失敗時中止技能；`${CLAUDE_SKILL_DIR}` 等變數、具名參數；`disableSkillShellExecution` 停用【來源: https://code.claude.com/docs/en/skills 、settings-reference；CC 2.1.356 實測】|未實作（送出原文）|開放線（SA-331；前置 D-103、D-114）|REQ-302-skill-inline-shell.md|
 |模型請求的自訂標頭與逾時|`ANTHROPIC_CUSTOM_HEADERS` 替模型請求加標頭，無效內容不送出且訊息不含值；`API_TIMEOUT_MS` 為每次嘗試等待回應標頭的時限【來源: https://code.claude.com/docs/en/env-vars 、errors；CC 2.1.356 實測】|未實作（只有 ommd 自有的逾時變數）|開放線（SA-332；前置 D-115）|REQ-303-model-request-headers-timeout.md|
 |唯讀 Bash 命令免詢問|`ls`、`cat`、`grep`、`find`、唯讀的 `git` 等在工作目錄內不詢問就執行，`-p` 也一樣；以命令、旗標、語法、路徑白名單判定，無法判定時詢問；deny、ask 規則優先【來源: https://code.claude.com/docs/en/permissions 「Read-only commands」；CC 2.1.356 實測】|未實作（逐次詢問，`-p` 拒絕）|開放線 v0.11.0（D-172；git 為 SA-333）|REQ-304-readonly-bash-commands.md|
@@ -333,6 +334,12 @@
 |指示檔的 `@路徑` 匯入|`AGENTS.md` 等指示檔與規則檔以 `@路徑` 帶入其他檔案；相對路徑、最多四層、不重複載入、外部檔案須核准【來源: https://code.claude.com/docs/en/memory ；CC 2.1.357 實測】|未實作（只送出 `@路徑` 原文）|開放線 v0.12.0（SA-349）|REQ-312-instruction-file-imports.md|
 |互動模式的 `!` shell 模式|輸入列開頭打 `!` 直接執行命令，命令與輸出加入對話並觸發回應；停止、背景、排隊、`respondToBashCommands`【來源: https://code.claude.com/docs/en/interactive-mode 、settings-reference；CC 2.1.357 實測】|未實作（當成一般訊息送給模型）|開放線 v0.12.0（SA-350；前置 SA-303、D-198）|REQ-313-shell-mode.md|
 |MCP 使用說明與 prompt 命令|伺服器的 `instructions` 送給模型；`/mcp__伺服器__prompt` 執行伺服器提供的 prompt【來源: https://code.claude.com/docs/en/mcp ；CC 2.1.357 實測】|未實作（只接上工具與資源）|開放線（SA-351 使用說明；SA-352 prompt 命令，v0.12.0，前置 SA-318）|REQ-314-mcp-instructions-and-prompts.md|
+|互動模式的樣式與 markdown 呈現|訊息底色、提示與模式列顏色、回覆的 markdown、即時顯示、工具標頭與結果、API 錯誤【來源: 使用者截圖 2026-12-23；CC 2.1.357 實測】|部分（版面已對齊，樣式未對齊）|v0.11.0（D-200、D-213～D-216）|REQ-315-interactive-style.md|
+|核准詢問畫面|A 階段：詢問時按 Esc 拒絕並中斷回合；B 階段：選單、「不再詢問」規則、附加說明【來源: https://code.claude.com/docs/en/permissions ；CC 2.1.357 實測】|未實作（`[y/n]` 文字）|A：D-218；B：SA-355（v0.12.0）|REQ-316-approval-dialog.md|
+|輸入 `/` 的命令清單|在輸入列上方列出命令並過濾，↑↓、Tab、Enter、Esc【來源: CC 2.1.357 實測】|未實作|SA-356（前置 SA-303、SA-304）|REQ-317-slash-command-menu.md|
+|多行輸入|Ctrl+J、Shift+Enter、Alt+Enter、`\` 後 Enter 換行【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.357 實測】|未實作（Ctrl+J 會送出）|SA-357（前置 SA-303）|REQ-318-multiline-input.md|
+|會話支援遠端 MCP 伺服器|`type` 為 `http`、`sse` 的伺服器：連線、session、標頭與 OAuth token、重新導向、逾時、重試與重連、背景啟動【來源: https://code.claude.com/docs/en/mcp ；MCP 規格 2025-11-25；CC 2.1.357 實測】|未實作（可加入設定，會話不連線）|SA-359（v0.12.0，分四批）|REQ-319-mcp-http-transport.md|
+|Bash 工具使用 bash 執行|選用 bash 的順序與退路、啟動方式與環境、適用位置、權限判定的解讀方式與 `[[ … ]]`、使用者的別名與函式【來源: https://code.claude.com/docs/en/tools-reference ；CC 2.1.357 實測】|未實作（使用 `sh`，Debian／Ubuntu 為 dash）|D-225（第一批，前置 D-219）；第二批 SA-362|REQ-320-bash-tool-shell.md|
 
 ## Changelog 比對紀錄
 
@@ -605,5 +612,5 @@
 - 官方文件巡檢 2026-12-23 `worktree.bgIsolation`：不適用（已涵蓋）：REQ-084 FR-084-08
 - 官方文件巡檢 2026-12-23 第二輪（commands、cli-reference、interactive-mode、memory、mcp、sub-agents、skills、checkpointing、headless、sessions 的命令、旗標、欄位或章節標題比對 REQ 全文；未逐句比對；cc-changelog UPTODATE v2.1.357）：指示檔 `@路徑` 匯入、`!` shell 模式、MCP `instructions` 與 prompt 命令：已建 REQ-312～REQ-314
 - 官方文件巡檢 2026-12-23 子代理 `memory` 等定義欄位：不適用（已涵蓋）：REQ-035
-- 官方文件巡檢 2026-12-23 圖片與 PDF 輸入（貼上、`@` 引用、Read 圖片）：確認為缺口，尚未建 REQ；須先確認 moda 模型端點是否接受圖片，留待下一輪
+- 官方文件巡檢 2026-12-23 圖片與 PDF 輸入（貼上、`@` 引用、Read 圖片）：已建 REQ-321（moda 端點圖片能力列 OQ-1 待 PM 裁決判定方式與預設）
 - 官方文件巡檢 2026-12-23 `keybindings` 動作、`statusline` 輸入欄位：REQ-078、REQ-076 沒有逐項列出，留待下一輪判定

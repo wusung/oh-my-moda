@@ -117,7 +117,7 @@ impl Sandbox {
     /// `about` 是 MCP 工具的說明。
     pub fn with_about(about: &str) -> Self {
         let root = tempfile::Builder::new().prefix("ommd-d184-").tempdir().unwrap();
-        for dir in ["home", "proj", "memory"] {
+        for dir in ["home", "proj", "memory", "tmp"] {
             std::fs::create_dir_all(root.path().join(dir)).unwrap();
         }
         std::fs::write(root.path().join("managed.json"), "{}").unwrap();
@@ -146,6 +146,7 @@ impl Sandbox {
             .env("HOME", self.path("home"))
             .env("OMMD_SESSIONS_DIR", self.path("sessions"))
             .env("OMMD_MEMORY_DIR", self.path("memory"))
+            .env("OMMD_TMPDIR", self.path("tmp"))
             .env("OMMD_MANAGED_SETTINGS_FILE", self.path("managed.json"))
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", self.port()))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")

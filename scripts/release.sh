@@ -52,9 +52,11 @@
 #   等 run 出現與每段等待 RELEASE_CI_APPEAR（600）；RELEASE_CI_TIMEOUT=0＝不等 CI（＝沒有 CI 結果）。hold 在推送前、部署／打 tag 前重查。
 # 部署：最新一條主線的 rc＝主執行檔（qa 驗收在此）；較舊主線與 hotfix 裝到 ~/.local/state/oh-my-moda/lines/v<版號>/（回歸用）。
 # 狀態（repo 外 ~/.local/state/oh-my-moda/release/）：hold（暫停出版與正式版）、hotfix-lines（hotfix 版號帳本）、manifest/、cut/（切點紀錄）、backports（登記）。
-# 用法：release.sh | --dry-check | --lines（唯讀）| --plan-picks [X.Y.Z]（唯讀）| --promote-check（唯讀）| --promote [--now]
+# 用法：release.sh | --dry-check | --lines（唯讀）| --plan-picks [X.Y.Z]（唯讀）| --promote-check（唯讀）| --promote [--now] | --help／-h（其他參數 exit 2，不做任何動作）
 # 最後一行：RELEASE PASS <rc…> | RELEASE FAIL <rc…> | RELEASE SKIP <原因> | RELEASE WOULD-RUN <rc…> main <hash>
 set -uo pipefail
+python3 -I "$(dirname "$0")/py/release_args.py" "$@"; _RA=$?   # 參數檢查在取鎖、讀計畫、任何 git 動作之前：--help／-h 印用法，不認得的參數 exit 2（scripts/py/release_args.py）
+[ "$_RA" -eq 0 ] || exit $(( _RA == 10 ? 0 : _RA ))
 _PLAN_ENV=${PLAN:-}
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"
@@ -166,7 +168,7 @@ true
 }
 load_lines
 
-PICKS=(); REVS=(); SKIPS=(); BPERR=""; IDS=""; PRIOR=""; DEFER=""; REV=""
+PICKS=(); REVS=(); SKIPS=(); BPERR=""; BPSKIPS=(); IDS=""; PRIOR=""; DEFER=""; REV=""
 # line_calc <ver> <pending|open>：IDS（本線任務）PRIOR（較舊線任務與已出版任務的修正）DEFER（切點之後屬於更新的線、本線不挑）REV（開放線切分支時 revert 的任務）
 line_calc() {
   local v=$1 t newer=""
@@ -187,10 +189,11 @@ stamp_for() { # <X.Y.Z-rc.N> → 「<semver> <hash> <執行檔> <紀錄檔>」�
 #   REVS ：依分支順序新→舊，「<分支上的 commit> <標籤> <main 合併> <原因>」（同一個 commit 只 revert 一次）
 #   SKIPS：「<main 合併> <標籤> <原因>」（--plan-picks／報告用；計畫略過的也進指紋）
 #   BPERR：登記過但不合規的 backport 分支（出版時 FAIL 交 triage）
+#   BPSKIPS：封存但不採用的 backport「<分支> 不採用：…」（TaskID 鍵：登記時 main 已有該任務合併且都不在本線待挑；sha 鍵：該合併已在基底）；不擋出版、不進指紋，--plan-picks 與出版輸出列 BPSKIP
 line_state() {
   local v=$1 kind=${2:-pending} c k key lab w x want br bkey bv head tip flags cur mb bad cov rcov
   local -A APP=() CAR=() INCUT=()
-  PICKS=(); REVS=(); SKIPS=(); BPERR=""
+  PICKS=(); REVS=(); SKIPS=(); BPERR=""; BPSKIPS=()
   if [ "$kind" = hotfix ]; then BASETAG=v$3; BASECUT=""; want=$HFIDS; IDS=$HFIDS; PRIOR=""; DEFER=""; REV=""
   else line_calc "$v" pending; line_base "$v"; want=$(uniq_ids <<<"$IDS $PRIOR"); fi
   [ "$kind" = hotfix ] && BASE=$(g rev-parse "$BASETAG^{commit}"); CUT=$(g merge-base "$BASE" main)
@@ -242,9 +245,10 @@ line_state() {
     rcov=$(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" --root "$ROOT" cover "$bkey" "$tip")
     # 沒有可取代的合併：登記當下 main 上沒有該任務的任何合併 → 先修本線的 backport（2026-12-09），照樣採用；否則（任務合併已在本線）不採用
     if [ -z "$cov$rcov" ]; then
-      # sha 鍵：該合併不在本線待挑、也不在基底 → 不靜默略過，列 BPERR（出版 FAIL 交 triage；要進本線先 **納入：** <sha>@<版號>）
-      [[ $bkey =~ ^[0-9a-f]{7,40}$ ]] && { c=$(g rev-parse -q --verify "$bkey^{commit}"); [ -n "${APP[$c]:-}${INCUT[$c]:-}" ] || BPERR+="$br 的鍵 $bkey 不是本線待挑的合併（$(printf '%s\n' "${SKIPS[@]}" | grep -F "$c" | cut -d' ' -f3-)；要進本線：release-plan.sh --include $bkey@$v）；"; continue; }
-      for c in $(task_merges_of "$bkey"); do g merge-base --is-ancestor "$c" "$tip" && continue 2; done
+      # sha 鍵：該合併不在本線待挑、也不在基底 → 不靜默略過，列 BPERR（出版 FAIL 交 triage；要進本線先 **納入：** <sha>@<版號>）；已在基底 → 列 BPSKIP
+      [[ $bkey =~ ^[0-9a-f]{7,40}$ ]] && { c=$(g rev-parse -q --verify "$bkey^{commit}"); [ -n "${APP[$c]:-}${INCUT[$c]:-}" ] && BPSKIPS+=("$br 不採用：合併 ${bkey:0:7} 已在本線基底") || BPERR+="$br 的鍵 $bkey 不是本線待挑的合併（$(printf '%s\n' "${SKIPS[@]}" | grep -F "$c" | cut -d' ' -f3-)；要進本線：release-plan.sh --include $bkey@$v）；"; continue; }
+      # TaskID 鍵：登記時 main 已有該任務合併、但都不在本線待挑（已在基底或被 SKIP）→ 不採用，但不靜默：記 BPSKIPS（2026-12-22 BACKPORT-silent-skip）
+      for c in $(task_merges_of "$bkey"); do g merge-base --is-ancestor "$c" "$tip" && { BPSKIPS+=("$br 不採用：任務合併$([ -n "${APP[$c]:-}${INCUT[$c]:-}" ] && echo 已在本線基底 || echo 不在本線待挑)（${c:0:7}，登記時已在 main；修正要進本線：改由本線待挑任務的 backport 帶入）"); continue 2; }; done
     fi
     # 分支上 cherry-pick -x 帶進的待挑合併（「(cherry picked from commit <sha>」）也由本 backport 取代，不再重挑（例：D-062 載具帶 481b607／b95407b）
     cov=$( { tr ' ' '\n' <<<"$cov"; printf '%s\n' "${PICKS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" --root "$ROOT" picked "$BASE" "$head" | tr ' ' '\n'; } | grep . | sort -u | paste -sd' ')
@@ -305,6 +309,7 @@ show_items() {
   for x in "${PICKS[@]}"; do read -r k a t h cov <<<"$x"
     if [ "$k" = merge ]; then echo "  PICK   ${a:0:7} $t｜$(g log -1 --format=%s "$a")"; else echo "  MERGE  $a@${h:0:7} $t｜backport，取代 $(short7 ${cov//-/})$([[ " $cov" == *" -"* ]] && echo "（含 revert）")"; fi; done
   for x in "${SKIPS[@]}"; do read -r c t why <<<"$x"; echo "  SKIP   ${c:0:7} $t｜$why｜$(g log -1 --format=%s "$c")"; done
+  for x in "${BPSKIPS[@]}"; do echo "  BPSKIP $x"; done
   [ -z "$BPERR" ] || echo "  BACKPORT-REJECT $BPERR"; }
 if [ "$MODE" = --plan-picks ]; then
   only=${2:-}; only=${only#v}
@@ -541,9 +546,9 @@ release_line() {
   local ver=$1 kind=$2 base=${3:-} last lt_ts hot wait_s rc B WT OUT CT R SHA BT="" bt="" CINOTE="" CIWHY="" CIQUOTE="" CIFAIL="" CIRUN="" CIURL="" CIREPO="" CIT0=0 CIRC=0 CILAST="" dl rep x c t slot cur cv bin from pk rv listed ct FIRSTCUT="" cutnote
   local -A NEWM=(); local -a DENV=(); local dstart=0 dw=0
   [ -f "$RFLAGS/hold" ] && { echo "RELEASE SKIP v$ver 出版暫停中（hold 途中設立）"; return 0; }   # 前一條線跑的期間設了 hold
-  if [ "$kind" = hotfix ]; then line_state "$ver" hotfix "$base"
+  if [ "$kind" = hotfix ]; then line_state "$ver" hotfix "$base"; for x in "${BPSKIPS[@]}"; do echo "BPSKIP v$ver $x"; done
     [ ${#PICKS[@]} -gt 0 ] || [ -n "$BPERR" ] || { echo "RELEASE SKIP v$ver hotfix 任務已在 v$base 裡"; return 0; }
-  elif [ "$kind" = pending ]; then line_state "$ver"
+  elif [ "$kind" = pending ]; then line_state "$ver"; for x in "${BPSKIPS[@]}"; do echo "BPSKIP v$ver $x"; done
     # 凍結但 rc.1 尚未成功（基底＝切點）：沒有要套用的也重試 rc.1（同一狀態不重跑由指紋擋）
     [ ${#PICKS[@]} -gt 0 ] || [ ${#REVS[@]} -gt 0 ] || [ -n "$BPERR" ] || [ -n "$BASECUT" ] || { echo "RELEASE SKIP v$ver 沒有新的相關變動"; return 0; }
   else line_calc "$ver" open; BASETAG=main; BASE=$(g rev-parse main); CUT=$BASE; BASECUT=""   # fail() 的訊息用（切分支前失敗）
