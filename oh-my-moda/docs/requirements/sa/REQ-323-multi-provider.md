@@ -165,9 +165,14 @@
 - **FR-323-25 缺少能力時：** 使用者明確要求的功能（effort、圖片、thinking 預算等）不支援時，每個會話說明一次，不無聲略過。只有 moda 提供的功能（`setup-token`、檔案下載等）在自訂供應商下回明確錯誤。
 - **FR-323-40 額外標頭（1b 批，OQ-3 改判）：** `providers.<id>.headers` 為名稱對字串的物件，加到送往該供應商的所有請求，包括查詢模型清單。
   - 只送給該供應商；重新導向到其他來源時不帶（FR-323-05）。
-  - 不得設定 `Authorization`、`Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、`Content-Type`，比對不分大小寫。設定了這些名稱，或名稱、值含換行，視為定義無效（FR-323-06）。
+  - 不得設定 `Authorization`、`Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、`Content-Type`、`User-Agent`，比對不分大小寫。設定了這些名稱，或名稱、值含換行，視為定義無效（FR-323-06）。
   - 值一律視為機密（NFR-323-01）。`doctor`、`/status` 與錯誤訊息只列名稱。
   - 不支援 `body`。1a 單獨合入時，`headers` 屬於不認得的鍵，忽略並警告。
+- **FR-323-41 User-Agent（1b 批）：** 送往自訂供應商的所有請求（對話、輔助請求、模型清單）一律帶 `User-Agent: ommd/<版本>`，版本與 `ommd --version` 相同。
+  - 不含作業系統、使用者、主機或專案資訊。
+  - 任何設定與環境變數都不能改寫；`headers` 設定它時依 FR-323-40 視為定義無效。
+  - 送往 moda 的請求不在本條範圍，維持現行行為。
+  - 理由：部分供應商要求用戶端表明真實身分，例如 Kimi 把竄改視為違規【https://www.kimi.com/code/docs/en/benefits.html 】，OpenCode Go 要求使用自己的名稱【https://opencode.ai/docs/console/go.md 】。
 
 ## 五、管控
 - **FR-323-26 `availableModels`：** 以完整 `provider/model` 比對。`opus` 等家族條目與沒有前綴的條目只允許 moda 的模型。組織已設定允許清單時，自訂供應商的模型須明確列入才能使用。
@@ -297,7 +302,8 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 | AC | 對應 | 步驟與預期 |
 |---|---|---|
 | 42 | 40 | `acme` 設 `headers: {"X-Team": "<假值>"}` → 對話與模型清單請求都帶有；同一會話切到 moda 或另一個供應商後不帶。acme 重新導向到其他來源 → 該來源收不到此標頭。輸出、日誌、會話檔、`doctor` 中搜尋假值 → 0 筆 |
-| 43 | 40 | `headers` 含 `authorization`、`HOST`、`Content-Type`，或值含換行，各測一次 → 該供應商停用並說明原因，訊息不含值 |
+| 43 | 40、41 | `headers` 含 `authorization`、`HOST`、`Content-Type`、`user-agent`，或值含換行，各測一次 → 該供應商停用並說明原因，訊息不含值 |
+| 44 | 41 | 對 acme 執行對話、壓縮、子代理與 `--list-models` → 每個請求的 `User-Agent` 都完全等於 `ommd/<ommd --version 的版本>`。moda 收到的標頭與修改前相同 |
 
 **Responses（第 2 批）：**
 
@@ -332,7 +338,7 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 | 批 | 內容 | 前置 |
 |---|---|---|
 | 1a | 金鑰不跨供應商（FR-323-12 前半）、供應商定義與名稱解析（FR-323-01～18）、`env` 限制與說明文件（FR-323-29～31） | 無；AC-26、27 的驗收等 SA-320 |
-| 1b | Chat Completions 串流與對應（FR-323-19～25）、額外標頭（FR-323-40）、管控（FR-323-26～28） | 1a |
+| 1b | Chat Completions 串流與對應（FR-323-19～25）、額外標頭與 User-Agent（FR-323-40、41）、管控（FR-323-26～28） | 1a |
 | 2 | Responses 協定（FR-323-32～39） | 1b |
 
 1a 單獨合入時，選用自訂供應商須回「尚未支援」，不能送到 moda。
@@ -341,6 +347,7 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 訂閱登入與雲端供應商（第 2、3 期）、Anthropic 相容的自訂端點（現行 `model.endpoint` 已可使用）、自訂 body、語音與影像生成模型、內建型錄（models.dev，另立任務；第一版隨執行檔附帶、不連外）。
 
 # 變更紀錄
+- 2026-12-24：新增 FR-323-41 User-Agent（1b）與 AC-44（SA-368 第二段，PM 裁決）。
 - 2026-12-24：依 SA-368 的 OpenCode 對照與 PM 裁決修訂 1a 設定格式：`models` 改為補充資料、`compatibility`、`capabilities`、id 允許 `.`、保留 `#` 與網址變數、逐一解析與不認得的鍵、「已定義」的定義；新增 `headers`（FR-323-40，1b）與 AC-39～43。
 - 2026-12-24：初版，第 1 期條文（SA-365）。
 - 2026-12-24：OQ-6～OQ-8 寫入裁決；FR-323-24、AC-20 改為與 REQ-034 的預設價一致；FR-323-02 保留 `chatgpt`、`github-copilot`。
