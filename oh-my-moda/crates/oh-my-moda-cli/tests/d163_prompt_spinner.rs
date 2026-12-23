@@ -103,6 +103,7 @@ impl Screen {
         let home = tempfile::Builder::new().prefix("ommd-d163-").tempdir().unwrap();
         let root = home.path().to_path_buf();
         std::fs::create_dir_all(root.join("work")).unwrap();
+        std::fs::create_dir_all(root.join("tmp")).unwrap();
         std::fs::write(root.join("managed.json"), "{}").unwrap();
         std::fs::write(root.join("tmux.conf"), "set -g status off\nset -g escape-time 0\n").unwrap();
         setup(&root);
@@ -112,7 +113,7 @@ impl Screen {
         let command = format!(
             "exec timeout --foreground 120 env -i PATH=\"$PATH\" HOME='{h}' TERM={term} LC_ALL=C.UTF-8 NO_PROXY=127.0.0.1 \
              OMMD_SESSIONS_DIR='{h}/sessions' OMMD_MEMORY_DIR='{h}/memory' OMMD_MANAGED_SETTINGS_FILE='{h}/managed.json' \
-             OMMD_BASE_URL=http://127.0.0.1:{port} OMMD_AUTH_TOKEN=test-fake-token OMMD_MODEL=stub {BIN} --interactive {args}",
+             OMMD_TMPDIR='{h}/tmp' OMMD_TRUST_WORKSPACE=1 OMMD_BASE_URL=http://127.0.0.1:{port} OMMD_AUTH_TOKEN=test-fake-token OMMD_MODEL=stub {BIN} --interactive {args}",
             h = root.display()
         );
         let screen = Self { tmux: tmux.to_path_buf(), socket, home, bodies, view };
