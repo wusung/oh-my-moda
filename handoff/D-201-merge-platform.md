@@ -44,3 +44,5 @@ hook 的執行與決策邏輯沒有改動。
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #712 d6e9871a366e50927b04c7272dcc96e4d2596011（pr_merge.py）
