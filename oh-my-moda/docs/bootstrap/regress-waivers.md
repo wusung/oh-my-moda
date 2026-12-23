@@ -12,3 +12,4 @@
 | v0.8.0-rc.20 | SA-202 | 2026-12-23 10:25:29 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 修正沒有帶入本版，產品現況未通過、不是測試問題；v0.8.0-rc.18 已同樣 FAIL，不是 rc.20 的退步（PM 2026-12-23 同意，只限本 rc） |
 | v0.8.0-rc.20 | SA-221 | 2026-12-23 10:25:32 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 修正沒有帶入本版，產品現況未通過、不是測試問題；v0.8.0-rc.18 已同樣 FAIL，不是 rc.20 的退步（PM 2026-12-23 同意，只限本 rc） |
 | v0.8.0-rc.20 | SA-173 | 2026-12-23 10:25:35 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 驗收未通過，PM 已判不擋版：閘門確實擋下，只缺警告訊息（PM 2026-12-23 同意，只限本 rc） |
+| v0.8.0-rc.20 | D-057 | 2026-12-23 10:25:38 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | e1 狀態列不顯示模式屬 SA-203，不計入本項；v0.8.0-rc.18 已同樣 FAIL（PM 2026-12-23 同意，只限本 rc） |
