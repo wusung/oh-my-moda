@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-055（依據：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md D-055 列＋handoff/RC9-accept-qa.md 項目 1）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 不打模型端點；隔離 HOME（INCIDENT-claude-json-purge）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

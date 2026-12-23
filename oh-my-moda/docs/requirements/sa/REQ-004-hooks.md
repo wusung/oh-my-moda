@@ -141,7 +141,7 @@ FR-004-09（D-196）**`updatedInput`：**
   - 檔案工具的 `file_path` 與 `path` 依 `from_claude_input`（D-183）換回，兩者指向不同檔案時拒絕；其他工具使用原欄位名稱。換回後不得留下未經判定的路徑。
   - 改寫後依工具 schema 驗證；缺少必要欄位或型別錯誤時不執行，並說明是 hook 的 `updatedInput` 驗證失敗，不得改用原參數執行。多餘欄位忽略。不是物件時屬 hook 失敗。
   - 之後的規則、路徑、核准提示（REQ-307 FR-307-05）、核准工具、並行判定（REQ-300）與實際執行都使用同一份生效參數，只命中改寫前參數的規則不適用。
-  - `--permission-prompt-tool` 再改寫參數時不重跑 hook（照 CC），既有的 deny 重驗（D-148）保留。
+  - `--permission-prompt-tool` 再改寫參數時不重跑 hook（照 CC），既有的 deny 重驗（D-148）保留，只限檔案工具；改寫後的 Bash 命令不重驗 deny、ask（照 CC 2.1.357 實測，PM 裁決 2026-12-23，D-222）。
 FR-004-10（D-196）**多個 hook：** 每個 hook 都收到原始參數，全部執行完才合併，不因先出現 `deny` 而略過後面的 hook。
   - 決策取 `deny`＞`defer`＞`ask`＞`allow`＞沒有決策，與 REQ-169 FR-169-11 一致。同為最嚴格時，理由取設定順序的第一個。
   - `updatedInput` 不互相合併：先取決策與合併結果相同的 hook，沒有才取其他 hook；同類有多個時取設定順序的最後一個。CC 取最後完成者，結果隨執行時間改變；固定順序為 **ommd 自訂**。
@@ -172,6 +172,7 @@ FR-004-15（2026-12-23 新增，D-202，OQ-3；照 CC）**`-p` 的輸出內容�
   - `continue: false` 搭配 `block` 或 exit 2（可來自不同 hook）：輸出為空，`result` 為空字串，`is_error` 為 `false`，結束碼 0。另在 stderr 說明回合由 Stop hook 結束、沒有輸出回答，並附 `stopReason`（ommd 自訂）。
   - 被捨棄的回答仍寫入會話紀錄。
 
+FR-004-16（2026-12-23 新增，D-177；照 CC 2.1.357）**內容相同的 hook 去重：** 合併各層 hooks 後，內容完全相同的 hook 只執行一次。比對以 hook 的完整定義為準（`type`、`command` 或 `url`、`args`、`timeout`、`onFailure` 等所有欄位），與來源層級、所在 matcher、是否同一檔案無關：跨層（user／project／local／managed／外掛）宣告相同內容、同一事件的不同 matcher 下重複、同一檔案內重複，都只跑一次。matcher 只決定是否觸發，不影響去重；內容不同的 hook 各自執行（FR-004-10）。managed 的 hooks 不因此被非 managed 的相同內容取代或移除（跨層只去重、不互相覆寫）。
 # 非功能需求
 NFR-004-01: hooks 執行不應該顯著增加回應時間
 NFR-004-02: 系統應該提供清晰的文檔說明可用的 hook 類型和觸發時機
@@ -269,6 +270,8 @@ M2 - 這是一個擴充功能，建議在核心功能穩定後添加
   - 寬鬆解析會把提到這段 JSON 的一般輸出誤認為決策，讓對話多跑幾輪。
   - 代價：依賴寬鬆解析的既有 Stop 檢查會失效，所以需要警告。exit 2 不受影響。
   - 驗收：前面有文字、後面有文字、分兩行各一次 → 1 次請求且各有一次警告；前後只有空白 → 2 次請求。
+AC-004-13（FR-004-16，D-177）: 同一個 PreToolUse command hook（內容完全相同）分別宣告在 (a) user 與 project 兩層、(b) 同一檔案同一事件的兩個都命中的 matcher（如 `Write` 與 `*`）、(c) 同一 matcher 內列兩次 → 每種情況該 hook 只執行一次（以 stub 收到的請求數或標記檔計次）。內容不同（例如 `command` 多一個參數）的兩個 hook → 各執行一次。user 與 managed 宣告相同內容 → 只執行一次，且不影響其他 managed hooks。
+
 - **OQ-3（已裁決，PM 2026-12-23，D-202）：`-p` 的 stdout 照 CC，不採用「只輸出最後一次回答」的自訂做法。** 因 `additionalContext` 繼續時，把各次回答接在一起；`block`＋`continue: false` 時 stdout 為空、JSON 的 `result` 為空字串、`is_error` 為 `false`。理由：這不是 moda 平台的需要，且從 CC 搬來的腳本應得到相同輸出。`block`＋`continue: false` 沒有輸出回答時，在 stderr 說明是 Stop hook 結束的（ommd 自訂），避免使用者誤以為沒有結果；回答仍存在會話紀錄。回答之間的分隔與 `block`、exit 2 的輸出已補為 FR-004-15、AC-004-12。
 - 官方文件中描述的具體 hook 類型和觸發時機是什麼？
 - 應該提供什麼樣的介面來註冊和管理 hooks？
@@ -281,3 +284,4 @@ M2 - 這是一個擴充功能，建議在核心功能穩定後添加
 - 2026-12-23：新增 FR-004-07～10、AC-004-06～08、OQ-1 與 CC 2.1.357 實測：PreToolUse 的決策輸出、判定順序與 `updatedInput`（SA，D-196）。同日 PM 採用：OQ-1 保留 `deny` 的寬鬆解析並加警告；FR-004-10 多個 `updatedInput` 取設定順序的最後一個，核准為 ommd 自訂。
 - 2026-12-23：新增 FR-004-11～14、AC-004-09～11、OQ-2、OQ-3 與 CC 2.1.357 實測：Stop 的輸出與 `additionalContext`（SA，D-202）。同日 PM 採用：OQ-2 照 CC 並加警告；OQ-3 照 CC。
 - 2026-12-23：新增 FR-004-15、AC-004-12 與 `-p` 輸出內容的 CC 實測（SA，D-202 OQ-3）。
+- 2026-12-23：新增 FR-004-16、AC-004-13（內容相同的 hook 去重，D-177，照 CC 2.1.357）。

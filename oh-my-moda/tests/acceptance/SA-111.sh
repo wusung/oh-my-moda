@@ -4,6 +4,7 @@
 #   互動部分以 PTY 驅動，扮演支援焦點回報的終端機：程式開啟 DECSET 1004 後，才送失焦（ESC [ O）與聚焦（ESC [ I）事件。
 #   閒置門檻固定 3 分鐘、不能調整，所以實際等待；六個情境各用自己的 HOME 同時跑，全程約 3.5 分鐘。
 #   模型端是 127.0.0.1 stub（固定回覆），假金鑰，不需真實憑證。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok() { echo "PASS $1 $2"; }
 ng() { echo "FAIL $1 $2"; fail=1; }
@@ -100,7 +101,7 @@ L3=$(HOME="$H/home" timeout 60 "$BIN" --session-id "$SID" recap </dev/null 2>/de
 chars() { python3 -I -c 'import sys; print(len(sys.argv[1]))' "$1"; }
 I3=$(HOME="$H/home" timeout 60 python3 -I "$ROOT/pty.py" '[["turn","互動一句"],["cmd","/recap"]]' "$BIN" | jq -r '.[] | select(.k=="cmd") | .out')
 echo "  recap 子命令（rc=$R3，$(chars "$S3") 字元）：$S3"; echo "  長輸入後：$(chars "$L3") 字元、$(wc -l <<<"$L3") 行"
-echo "  互動 /recap：$(grep -vE '^\s*$|^─|esc to|^/recap|^> ' <<<"$I3" | head -3 | tr '\n' '|')"
+echo "  互動 /recap：$(grep -vE '^\s*$|^─|esc to|^/recap|^[>❯] ' <<<"$I3" | head -3 | tr '\n' '|')"
 if [ "$R3" = 0 ] && [ -n "$S3" ] && [ "$(chars "$S3")" -le 400 ] && [ "$(chars "$L3")" -le 400 ] && [ "$(wc -l <<<"$L3")" = 1 ]; then ok 3 "recap 子命令立即輸出單行摘要；800 字元輸入後摘要 $(chars "$L3") 字元 ≤400"
 else ng 3 "recap 子命令 rc=$R3、$(chars "$S3") 字元；長輸入後 $(chars "$L3") 字元、$(wc -l <<<"$L3") 行"; fi
 if grep -q '本會話共' <<<"$I3"; then ok 3i "互動 /recap 立即輸出摘要"; else ng 3i "互動 /recap 沒有輸出摘要"; fi

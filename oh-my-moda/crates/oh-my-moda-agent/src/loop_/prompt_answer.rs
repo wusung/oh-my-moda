@@ -129,7 +129,7 @@ impl AgenticLoop {
     }
 
     /// 顯示實際會執行的內容並詢問（REQ-307）。
-    async fn ask_in_terminal(
+    pub(super) async fn ask_in_terminal(
         &self,
         label: &str,
         call: &ToolCall,
@@ -151,7 +151,7 @@ impl AgenticLoop {
     }
 
     /// 呼叫 `--permission-prompt-tool`（經本 session 的 MCP 連線，沿用 `--mcp-config` allow-list）。
-    async fn ask_prompt_tool(&self, prompt_tool: &str, tool_name: &str, tool_args: &Value, tool_use_id: &str) -> PromptAnswer {
+    pub(super) async fn ask_prompt_tool(&self, prompt_tool: &str, tool_name: &str, tool_args: &Value, tool_use_id: &str) -> PromptAnswer {
         let fail = |why: String| PromptAnswer::Deny(format!("Permission denied: permission prompt tool {prompt_tool} failed: {why}"));
         let Some(mcp) = &self.mcp else {
             return fail("MCP is not available in this session".to_string());
@@ -198,7 +198,10 @@ async fn terminal_prompt(question: impl Fn() -> String) -> Result<bool, anyhow::
                 }
                 input.trim().to_lowercase()
             }
-            Err(_) => return Ok(false),
+            Err(_) => {
+                crate::loop_helpers::wait_if_escaped().await;
+                return Ok(false);
+            }
         };
         match input.as_str() {
             "y" | "yes" => return Ok(true),

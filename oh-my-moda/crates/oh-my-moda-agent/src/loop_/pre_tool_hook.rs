@@ -1,36 +1,139 @@
-//! 工具分派前執行 PreToolUse hook（BOOT-3），並呈現 hook 失敗提示（D-075）。
-use super::AgenticLoop;
-use oh_my_moda_hooks::PreToolUseDecision;
+//! 權限判定之前執行 PreToolUse hook，得出 hook 決策與生效參數（D-196；REQ-004 FR-004-07～10）。
+//!
+//! 一次工具呼叫只呼叫一次 [`AgenticLoop::prepare_call`]；之後的判定、詢問與執行都用 [`Prepared`]。
+use super::prompt_answer::PromptAnswer;
+use super::{updated_input, AgenticLoop, ToolPermission};
+use crate::tool::worktree_access;
+use oh_my_moda_config::permission::HookVote;
+use oh_my_moda_config::settings::{PermissionPrompts, Settings};
+use oh_my_moda_hooks::{claude_tool_name, PreToolUseDecision};
+use oh_my_moda_model::traits::ToolCall;
 use serde_json::Value;
 
-impl AgenticLoop {
-    /// 執行符合的 PreToolUse hook；被擋下時回傳給模型的完整拒絕訊息。
-    ///
-    /// hook 失敗預設不阻擋（對標 Claude Code，REQ-145 FR-145-02）：互動模式顯示
-    /// `PreToolUse:<工具> hook failed` 與細節，`-p` 不提示；一律不送給模型。
-    /// 設 `"onFailure": "block"` 的 hook 失敗時阻擋，訊息不加前綴（FR-145-05）。
-    pub(super) async fn pre_tool_hook_denial(
-        &self,
-        tool_name: &str,
-        args: &Value,
-        render_tool_events: bool,
-    ) -> Option<String> {
-        let cwd = std::env::current_dir()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let outcome = self
-            .hooks
-            .run_pre_tool_use(tool_name, args, &self.session_id, &cwd, self.scratchpad_dir.as_deref())
-            .await;
-        if render_tool_events {
-            for notice in &outcome.failures {
-                crate::tool_render::render_tool_result(notice, true);
-            }
-        }
-        match outcome.decision {
-            PreToolUseDecision::Allow => None,
-            PreToolUseDecision::Deny(reason) if outcome.denied_by_failure => Some(reason),
-            PreToolUseDecision::Deny(reason) => Some(format!("Hook denied tool {tool_name}: {reason}")),
+/// 影響權限判定的 hook 決策。
+#[derive(Debug, Clone, Default)]
+pub(super) struct HookGate {
+    pub vote: HookVote,
+    ask: HookAsk,
+}
+
+/// hook 要求的詢問。
+#[derive(Debug, Clone, Default)]
+pub(super) struct HookAsk {
+    /// 外部文字；顯示時由 `approval_prompt` 清理（REQ-307）。
+    reason: String,
+    /// `[settings]` 或 `[plugin:<名稱>]`。
+    source: String,
+}
+
+/// hook 執行後的工具呼叫。
+pub(super) struct Prepared {
+    /// `args` 是生效參數；其餘與模型的呼叫相同。
+    pub call: ToolCall,
+    pub hook: HookGate,
+    /// hook 擋下，或 `updatedInput` 無效；內容是給模型的完整訊息。
+    pub denied: Option<String>,
+    /// 不阻擋的 hook 失敗（D-075）。
+    notices: Vec<String>,
+}
+
+impl Prepared {
+    /// 互動模式顯示 hook 失敗；`-p` 不提示，一律不送給模型。
+    pub(super) fn show_notices(&self, render_tool_events: bool) {
+        for notice in self.notices.iter().filter(|_| render_tool_events) {
+            crate::tool_render::render_notice(notice);
         }
     }
 }
+
+impl HookGate {
+    /// hook 的 `allow`、`ask` 不能略過 worktree 隔離（FR-004-07 第 4 步）。
+    /// 沒有決策時由執行前的檢查處理，詢問順序與加入 hook 決策之前相同。
+    pub(super) fn worktree_denial(&self, tool_name: &str, args: &Value, settings: &Settings) -> Option<String> {
+        if self.vote == HookVote::None {
+            return None;
+        }
+        worktree_access::deny_message(tool_name, args, settings)
+    }
+
+    /// `ask` 的處理（FR-004-08）：沒有使用者或核准工具能回答時，以 hook 的理由拒絕。
+    /// `answerable` 是 `prompt_answer::decide_interactive()` 的結果。
+    pub(super) fn ask_permission(&self, settings: &Settings, prompts: PermissionPrompts, answerable: bool) -> ToolPermission {
+        if prompts == PermissionPrompts::User && answerable && !settings.permissions.deny_instead_of_prompting {
+            ToolPermission::HookAsk(self.ask.clone())
+        } else {
+            ToolPermission::Deny(self.ask.reason.clone())
+        }
+    }
+}
+
+impl AgenticLoop {
+    /// 執行符合的 hook。不在工具清單的工具不執行 hook（FR-004-07 第 1 步），由執行端回報找不到工具。
+    pub(super) async fn prepare_call(&self, call: &ToolCall) -> Prepared {
+        let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), denied: None, notices: Vec::new() };
+        let Some(tool) = self.tools.get(&call.name) else { return prepared };
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
+        let outcome = self
+            .hooks
+            .run_pre_tool_use(&call.name, &sent, &self.session_id, &cwd.to_string_lossy(), self.scratchpad_dir.as_deref())
+            .await;
+        for warning in &outcome.warnings {
+            eprintln!("{warning}");
+        }
+        prepared.notices = outcome.failures;
+        match outcome.decision {
+            PreToolUseDecision::Deny(reason) if outcome.denied_by_failure => prepared.denied = Some(reason),
+            PreToolUseDecision::Deny(reason) => {
+                prepared.denied = Some(format!("Hook denied tool {}: {reason}", call.name));
+            }
+            PreToolUseDecision::Allow => prepared.hook.vote = HookVote::Allow,
+            PreToolUseDecision::Ask(reason) => {
+                prepared.hook = HookGate { vote: HookVote::Ask, ask: HookAsk { reason, source: outcome.source.to_string() } };
+            }
+            // `defer` 尚未支援（REQ-169），照沒有決策處理。
+            PreToolUseDecision::Unset | PreToolUseDecision::Defer => {}
+        }
+        if let Some(updated) = outcome.updated_input {
+            match updated_input::apply(tool.as_ref(), &call.name, &sent, updated, &cwd) {
+                Ok(args) => prepared.call.args = args,
+                Err(message) => prepared.denied = Some(message),
+            }
+        }
+        prepared
+    }
+
+    /// 依 hook 的結果與生效參數判定權限。
+    pub(super) async fn prepared_gate(&self, prepared: &Prepared) -> ToolPermission {
+        if let Some(message) = &prepared.denied {
+            return ToolPermission::Deny(message.clone());
+        }
+        let ToolCall { name, args, .. } = &prepared.call;
+        self.registered_target_gate(name, args, self.file_target(name, args).as_ref(), &prepared.hook).await
+    }
+
+    /// 回答 hook 的 `ask`：`--permission-prompt-tool` 或終端詢問，沒有「不再詢問」。
+    pub(super) async fn answer_hook_ask(
+        &self,
+        call: &ToolCall,
+        arguments: Option<&Value>,
+        ask: &HookAsk,
+    ) -> Result<PromptAnswer, anyhow::Error> {
+        let perms = &self.settings.permissions;
+        if perms.headless {
+            return Ok(match perms.prompt_tool.as_deref() {
+                Some(prompt_tool) => self.ask_prompt_tool(prompt_tool, &call.name, &call.args, &call.id).await,
+                None => PromptAnswer::Deny(ask.reason.clone()),
+            });
+        }
+        let label = format!("Hook PreToolUse:{} requires confirmation for this command: ", claude_tool_name(&call.name));
+        let reason = format!("{} {}", ask.source, ask.reason);
+        if self.ask_in_terminal(&label, call, arguments, &reason).await? {
+            return Ok(PromptAnswer::Allow(None));
+        }
+        Ok(PromptAnswer::Deny(format!("Permission denied (deny) for tool {}: {}", call.name, ask.reason)))
+    }
+}
+
+#[cfg(test)]
+mod tests;

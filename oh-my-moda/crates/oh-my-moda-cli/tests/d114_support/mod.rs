@@ -11,7 +11,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 #[allow(unused_imports)] // 每個測試檔只用到其中一部分
-pub use stub::{ENTER_WORKTREE, RUN_MKDIR, SLOW};
+pub use stub::{ENTER_NAME, ENTER_PATH, ENTER_WORKTREE, RUN_MKDIR, SLOW, THEN_WRITE};
 
 pub const DIALOG: &str = "Trust this folder?";
 pub const PARENT_DIALOG: &str = "An earlier Yes doesn't cover it.";
@@ -171,6 +171,21 @@ impl Sandbox {
 
     pub fn requests(&self) -> Vec<String> {
         self.stub.requests()
+    }
+
+    /// 等到含 `SLOW` 的模型請求超過 `baseline` 個；回傳當時的個數。
+    /// 每個行程送出一個後就停著等回應，不會再送；啟動時的 `GET` 不含 `SLOW`，不計入。
+    #[track_caller]
+    pub fn wait_slow_requests(&self, what: &str, baseline: usize) -> usize {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            let count = self.requests().iter().filter(|r| r.contains(SLOW)).count();
+            if count > baseline {
+                return count;
+            }
+            assert!(Instant::now() < deadline, "逾時：{what}（SLOW 請求：基準 {baseline}，目前 {count}）");
+            std::thread::sleep(Duration::from_millis(30));
+        }
     }
 
     /// 放行所有等待中的 `SLOW` 回應。

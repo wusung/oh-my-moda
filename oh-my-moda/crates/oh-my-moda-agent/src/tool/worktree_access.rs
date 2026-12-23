@@ -10,6 +10,8 @@
 //!
 //! `.worktreeinclude` 的用途只有建立 worktree 時複製檔案，不影響此處判斷（FR-189-08 (e)，D-171）。
 
+pub mod location;
+
 use crate::repo_git;
 use oh_my_moda_config::settings::Settings;
 use serde_json::Value;
@@ -18,7 +20,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 const STATE_FILE: &str = ".enter_worktree_state.json";
-const WORKTREES_DIR: &str = ".claude/worktrees";
+pub(crate) const WORKTREES_DIR: &str = ".claude/worktrees";
 
 /// 詞法正規化路徑（不碰檔案系統）。
 fn lexical_normalize(path: &Path) -> PathBuf {
@@ -44,9 +46,12 @@ fn lexical_normalize(path: &Path) -> PathBuf {
 /// 與 ExitWorktreeTool／worktree_access 讀取的位置一致。非 git 目錄則
 /// 退回處理序目前工作目錄（保留舊行為）。
 pub fn state_dir() -> Option<PathBuf> {
-    PathBuf::from(git_rev_parse(Path::new("."), "--git-common-dir")?)
-        .parent()
-        .map(|root| root.join(".claude").join("worktrees"))
+    repo_root().map(|root| root.join(WORKTREES_DIR))
+}
+
+/// git 庫根目錄；可能是相對於目前目錄的路徑（主 working tree 根目錄為空字串）。
+fn repo_root() -> Option<PathBuf> {
+    PathBuf::from(git_rev_parse(Path::new("."), "--git-common-dir")?).parent().map(Path::to_path_buf)
 }
 
 /// 當前是否處於 worktree 內，若是則回傳 worktree 根路徑。
@@ -110,23 +115,20 @@ fn detect_cwd_worktree_root() -> Option<PathBuf> {
     git_rev_parse(&cwd, "--show-toplevel").map(PathBuf::from)
 }
 
-/// 持久化 worktree 狀態（current_worktree 與 original_dir）。
+/// 持久化 worktree 狀態，供 ExitWorktreeTool 與 [`current_worktree_root`] 讀取。
 ///
-/// 狀態檔寫入 `<git 庫根目錄>/.claude/worktrees/.enter_worktree_state.json`，
-/// 與 EnterWorktreeTool／ExitWorktreeTool 的讀寫位置一致。
-pub fn write_state(current_worktree: &Path, original_dir: &Path) -> anyhow::Result<()> {
-    let worktrees_dir = state_dir().unwrap_or_else(|| {
-        env::current_dir()
-            .map(|cwd| cwd.join(WORKTREES_DIR))
-            .unwrap_or_default()
-    });
-    fs::create_dir_all(&worktrees_dir)?;
-    let state_path = worktrees_dir.join(STATE_FILE);
+/// `state_file` 必須來自 [`location::state_file`] 或 [`location::new_worktree`]，
+/// 確保不會經符號連結寫到專案外（D-228）。
+pub fn write_state(state_file: &Path, current_worktree: &Path, original_dir: &Path, name: Option<&str>) -> anyhow::Result<()> {
+    if let Some(dir) = state_file.parent() {
+        fs::create_dir_all(dir)?;
+    }
     let state = serde_json::json!({
         "original_dir": original_dir.to_string_lossy(),
         "current_worktree": current_worktree.to_string_lossy(),
+        "worktree_name": name,
     });
-    fs::write(&state_path, serde_json::to_string_pretty(&state)?)?;
+    fs::write(state_file, serde_json::to_string_pretty(&state)?)?;
     Ok(())
 }
 

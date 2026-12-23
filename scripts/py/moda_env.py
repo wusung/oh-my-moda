@@ -10,6 +10,7 @@
 行為：確保 litellm-moda.service 啟動；清掉 ANTHROPIC_*／OMMD_API_KEY；設 OMMD_BASE_URL=http://127.0.0.1:4000、
   OMMD_MODEL 與 OMMD_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL（CLAUDE_MODA_MODEL 覆寫，預設同 ~/.local/bin/moda），
   執行時才讀 ~/.config/litellm-moda/master_key 放進子行程環境 OMMD_AUTH_TOKEN，然後 exec 指令。
+  子行程固定 SHELL=/bin/bash（REGRESS-shell-fish，2026-12-23：推進器／qa tab 的 SHELL=/usr/bin/fish，`script -qec` 以 $SHELL 執行，互動驗收假失敗）。
 隔離 HOME（INCIDENT-claude-json-purge，2026-12-20）：設 `MODA_ENV_CHILD_HOME=<目錄>` 時，金鑰仍以真 HOME 讀取，子行程的 HOME 換成該目錄
   （須已存在；regress_home_guard.py 在沙盒內建空目錄，不放任何憑證複本），並清掉 XDG_{CONFIG,DATA,STATE,CACHE}_HOME，免得設定與資料寫回真 HOME。
 安全：金鑰只進子行程環境、只送往本機 proxy；本腳本不印出、不寫檔、不放進參數；agent 仍不得自行讀金鑰檔（git-guard 照擋）。
@@ -62,6 +63,7 @@ def build_env(env, token):
     if child_home:
         env["HOME"] = child_home
     m = env.get("CLAUDE_MODA_MODEL") or DEFAULT_MODEL
+    env["SHELL"] = "/bin/bash"   # REGRESS-shell-fish：驗收腳本 `script -qec` 以 $SHELL 執行指令，fish 下互動項目假失敗；qa 與回歸都經本程式
     env.update(OMMD_BASE_URL=BASE_URL, OMMD_MODEL=m, OMMD_DEFAULT_OPUS_MODEL=m, OMMD_DEFAULT_SONNET_MODEL=m, OMMD_DEFAULT_HAIKU_MODEL=m)
     if token:
         env["OMMD_AUTH_TOKEN"] = token

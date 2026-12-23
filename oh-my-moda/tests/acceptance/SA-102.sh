@@ -3,11 +3,11 @@
 # 2026-12-22 改版（v0.8.0-rc.16 重驗）：安裝來源改為 127.0.0.1 假發行端（OMMD_INSTALL_ENDPOINT），不對外下載；
 #   假發行端的路徑與 manifest 版面同官方（/stable、/latest、/<版本>/manifest.json、/<版本>/<平台>/claude），內容是印版本號的小程式。
 #   HOME 與 XDG_* 都在沙盒內；前後比對真實 claude 的路徑與雜湊。AC-102-03 的 1.2.3 是示意版號，改用假發行端有的 2.0.7。
-#   AC-102-04 以 PTY 實測（turn_queue_probe.py）。
+#   AC-102-04、FR-102-03 已由 PM 作廢（2026-12-22，docs/acceptance/SA-102.md）：Claude Code 沒有互動的 install 指令，不驗。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; BIN=$(command -v "$BIN") || exit 2; cd "$SB" || exit 2; fail=0
 ok() { echo "PASS $1 $2"; }
 ng() { echo "FAIL $1 $2"; fail=1; }
-HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 2
 real() { local c; c=$(command -v claude) || { echo 無; return; }; echo "$c $(sha256sum "$(readlink -f "$c")" | cut -c1-64)"; }
 REAL0=$(real)
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\|XDG\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
@@ -58,16 +58,7 @@ inst 9.9.9
 inst 2.0.9
 [ "$RC" != 0 ] && grep -q 'SHA-256' <<<"$OUT" && [ "$INST" = "2.0.7 (Fake Claude Code)" ] && ok 3c "校驗不符：rc=$RC、明確錯誤，現行安裝不變" || ng 3c "校驗不符：rc=$RC、啟動檔 $INST"
 
-# 4 AC-102-04：回合進行中輸入 install → 回合結束後執行。純文字與斜線兩種寫法都試
-G4=0; D4=""
-for line in "install latest" "/install latest"; do
-  n0=$(wc -l < "$ROOT/release.log"); J=$(timeout 90 python3 -I "$HERE/turn_queue_probe.py" "$BIN" "$line" 6); n1=$(wc -l < "$ROOT/release.log")
-  A=$(jq -r .after <<<"$J" | grep -vE '^\s*$|─|esc to|Thinking' | tr '\n' '|' | cut -c1-260)
-  echo "  輸入「$line」：送出時回合進行中=$(jq .during <<<"$J")、被送給模型=$(jq .sent_to_model <<<"$J")、發行端請求 $((n1-n0)) 次；回合後畫面：$A"
-  D4="$D4「$line」送給模型=$(jq .sent_to_model <<<"$J")、發行端請求 $((n1-n0)) 次、畫面「$(cut -c1-120 <<<"$A")」；"
-  [ "$(jq .during <<<"$J")" = true ] && [ $((n1-n0)) -ge 1 ] && G4=1
-done
-[ $G4 = 1 ] && ok 4 "回合結束後開始安裝" || ng 4 "回合結束後沒有開始安裝：$D4"
+echo "SKIP 4 AC-102-04 已由 PM 作廢（2026-12-22）：Claude Code 沒有互動的 install 指令"
 
 REAL1=$(PATH="$PATH" real); echo "  真實 claude（後）：$REAL1"
 [ "$REAL0" = "$REAL1" ] && ok H "真實 claude 的路徑與雜湊前後相同" || ng H "真實 claude 變動"

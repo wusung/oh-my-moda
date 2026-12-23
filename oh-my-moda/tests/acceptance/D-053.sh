@@ -4,6 +4,8 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 黑箱：mcp add/add-json/list/get/reset-project-choices/login；OAuth metadata 由 127.0.0.1 stub 提供（記錄每個 GET）；
 #   xdg-open 以 PATH 上的假命令攔截（記錄被呼叫的 URL）。不需模型請求。HOME＝沙盒假 HOME；不讀不印金鑰。約 20 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
+. "$(dirname "${BASH_SOURCE[0]}")/mcp_ask.bash"    # mcp_ask：啟動時實際回答 .mcp.json 核准詢問
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -12,7 +14,7 @@ command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 # 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER（例 0.9.0-rc.5）時版本不符即停止
 VER=$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1); echo "受測執行檔：$(command -v "$BIN")；$VER"
-[ -z "${QA_EXPECT_VER:-}" ] || [ "${VER##* }" = "$QA_EXPECT_VER" ] || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
+[ -z "${QA_EXPECT_VER:-}" ] || python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/ommd_version.py check "$QA_EXPECT_VER" <<<"$VER" || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
 
 ROOT="$SB/acc-d053-$$"; mkdir -p "$ROOT/out" "$ROOT/bin" || exit 2
 export HOME="$SB/D-053-home-$$"; mkdir -p "$HOME"
@@ -71,15 +73,18 @@ if [ "$E1" = '["echo","echo",1]' ] && [ "$PERM" = 600 ] && [ "$MCPJ" = 不存在
 else ng 1 "ommd.json=$E1 perm=$PERM .mcp.json=$MCPJ ~/.claude.json=$CJ｜add=$(oneline 160 <<<"$A1")｜list=$L1"; fi
 
 # 2 reset-project-choices 只影響 .mcp.json 的 project server，不把 local server 改回 Pending
+#   D-086 起核准不看也不寫 .mcp.json 的 approved；先在啟動詢問時核准 prj1（list 為 ✓），reset 才有東西可清。判定看 mcp list 與 local 條目本身。
 timeout 30 "$BIN" mcp add --scope project prj1 -- echo p </dev/null 2>&1 | head -200 >/dev/null
-BEF=$(jq -c '.mcpServers.prj1.approved' .mcp.json 2>&1)
+export OMMD_TRUST_WORKSPACE=1 OMMD_BASE_URL=http://127.0.0.1:9 OMMD_MODEL=qa-d053
+st() { timeout 30 "$BIN" mcp list </dev/null 2>&1 | head -200 | grep -E "^$1 " | oneline 120; }
+locent() { jq -cS --arg p "$P" '.projects[$p].mcpServers' "$HOME/.ommd.json"; }
+Q=$(mcp_ask "$BIN" prj1); PRJ0=$(st prj1); LE0=$(locent)
 R=$(timeout 30 "$BIN" mcp reset-project-choices </dev/null 2>&1 | head -200)
-L2=$(timeout 30 "$BIN" mcp list </dev/null 2>&1 | head -200)
-LOCST=$(grep -E '^loc1 ' <<<"$L2" | oneline 120); PRJST=$(grep -E '^prj1 ' <<<"$L2" | oneline 120)
-LOCJ=$(jq -c --arg p "$P" '.projects[$p].mcpServers.loc1.approved' "$HOME/.ommd.json")
-if grep -q '✓' <<<"$LOCST" && ! grep -q Pending <<<"$LOCST" && grep -q Pending <<<"$PRJST" && [ "$LOCJ" = true ]; then
-  ok 2 "reset 前 prj1.approved=$BEF；reset「$(oneline 70 <<<"$R")」後 list：$LOCST｜$PRJST；~/.ommd.json loc1.approved=$LOCJ"
-else ng 2 "reset 後 loc1=$LOCST（json approved=$LOCJ）prj1=$PRJST｜reset=$(oneline 150 <<<"$R")"; fi
+LOCST=$(st loc1); LOC2=$(st loc2); PRJST=$(st prj1); LE1=$(locent)
+if [ "$Q" = '["prj1"]' ] && grep -q '✓' <<<"$PRJ0" && grep -q Pending <<<"$PRJST" && grep -q '✓' <<<"$LOCST" && grep -q '✓' <<<"$LOC2" && [ -n "$LE0" ] && [ "$LE0" = "$LE1" ]; then
+  ok 2 "啟動時核准 prj1（$PRJ0）；reset「$(oneline 70 <<<"$R")」後 list：$LOCST｜$LOC2｜$PRJST；local 條目不變"
+else ng 2 "啟動詢問=$Q；reset 前 prj1=$PRJ0；reset 後 loc1=$LOCST loc2=$LOC2 prj1=$PRJST；local 條目相同=$([ "$LE0" = "$LE1" ] && echo 是 || echo 否)｜reset=$(oneline 150 <<<"$R")"; fi
+unset OMMD_TRUST_WORKSPACE OMMD_BASE_URL OMMD_MODEL
 
 # 3 .mcp.json 以 type 為準：寫入用 type（無 transport）；手寫 type 與舊 transport 都能在 list/get 讀出傳輸欄
 newproj field

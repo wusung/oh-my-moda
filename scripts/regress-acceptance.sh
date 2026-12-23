@@ -9,6 +9,7 @@
 # 產出：oh-my-moda/docs/bootstrap/regress-<hash>.md（main，只提交此檔）；相對上一個正式版的回歸報告新出現、且該任務已驗收通過的 FAIL → handoff/REGRESS-<hash>-triage.md。
 # 最後一行：REGRESS PASS <hash> | REGRESS FAIL <hash> <n> | REGRESS SKIP <原因>
 set -uo pipefail
+export SHELL=/bin/bash   # REGRESS-shell-fish（2026-12-23）：推進器環境 SHELL=/usr/bin/fish，驗收腳本的 `script -qec` 以 $SHELL 執行指令 → 互動項目假失敗；固定 bash（moda_env.py 同設）
 . "$(dirname "$0")/lib-roles.sh"
 exec 8>"$COORD/.regress.lock"; flock -n 8 || { echo "REGRESS SKIP 另一個回歸執行中"; exit 0; }
 . "$(dirname "$0")/lib-release.sh"

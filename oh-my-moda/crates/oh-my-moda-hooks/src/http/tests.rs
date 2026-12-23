@@ -185,7 +185,7 @@ async fn every_event_posts_once_per_distinct_handler() {
         {"type": "http", "url": url, "onFailure": "block"}
     ]);
     let outcome = hooks("PreToolUse", handlers.clone()).run_pre_tool_use("bash", &json!({}), "s", "/tmp", None).await;
-    assert_eq!((outcome.decision, server.heads().len()), (PreToolUseDecision::Allow, 4));
+    assert_eq!((outcome.decision, server.heads().len()), (PreToolUseDecision::Unset, 4));
     assert_eq!(hooks("Stop", handlers.clone()).run_stop("s", "/tmp", None).await, StopDecision::Allow);
     assert_eq!(server.heads().len(), 8);
     hooks("Interrupt", handlers).run_interrupt("s", "/tmp", InterruptSource::Person { channel: None }, None).await;
@@ -193,15 +193,6 @@ async fn every_event_posts_once_per_distinct_handler() {
 
     let failing = json!([{"type": "http", "url": "http://169.254.1.1/", "onFailure": "block"}]);
     assert_eq!(hooks("Stop", failing).run_stop("s", "/tmp", None).await, StopDecision::Allow);
-}
-
-/// command hook 的重複執行行為不變。
-#[test]
-fn dedup_only_touches_http() {
-    let command: HookCommand = serde_json::from_value(json!({"command": "x"})).unwrap();
-    let http = handler("http://127.0.0.1/");
-    let list = vec![command.clone(), http.clone(), command.clone(), http.clone()];
-    assert_eq!(dedup(list), [command.clone(), http, command]);
 }
 
 /// `label` 是訊息與日誌唯一的來源，不含帳密、查詢字串與片段。

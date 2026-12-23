@@ -97,6 +97,8 @@ sa_rule5() {
 # 未命名 ommd 的 "❯ " 與它無法區分；swe-ommd 由 start／ensure／reload 一律以 --name 啟動，不會出現（2026-12-22 SA-210 追加）。
 # v0.10.0-rc.3 起固定底部區（模式列在最後一列，工作中也一直顯示 "[名稱] ❯"）：判讀交 scripts/py/ommd_screen.py（用未刪空白列的原始畫面），
 # 印 legacy（不是固定底部區）才走下方舊版判斷（2026-12-23 SA-210-ommd-status-fixedbar）。
+# 窄畫面截斷的模式列（SA-210-ommd-screen-narrow）、名稱在上分隔線而輸入列只剩 "❯"（D-195）、排隊區（D-198）、新模式列文字（D-216）
+# 都由 ommd_screen.py 判讀；下方舊版 re／case 只處理 v0.10.0-rc.3 之前的畫面，不需認這些新樣式（2026-12-23）。
 label_of_pane() { local t; t=$(command herdr pane list --workspace $WS 2>/dev/null | jq -r --arg p "$1" '.result.panes[]|select(.pane_id==$p)|.tab_id'); command herdr tab list --workspace $WS 2>/dev/null | jq -r --arg t "$t" '.result.tabs[]|select(.tab_id==$t)|.label'; }
 is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 tab 的 moda 監控 pane 照常走 agent 介面）
   local l; l=$(label_of_pane "$1"); [ -n "$l" ] && [ -f "$COORD/.ommd-tab-$l" ] || return 1
@@ -231,7 +233,7 @@ acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d
   | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
-  # 實作與階段（start／dev／decide／handoff／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
+  # 實作與階段（start／dev／decide／handoff／seal／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
   python3 -I "$ROOT/scripts/py/swe_facts.py" --root "$ROOT" "$@"   # swe_facts <label> [pane cwd…]：label 推不出任務時以 pane cwd 所在 worktree 退路（2026-12-12）
 }
 

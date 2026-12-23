@@ -16,6 +16,7 @@ safe mode 停用自訂項目，用來判斷問題是否由自訂項目造成。m
 | 鍵 | 使用者、專案、local、`--settings` | managed |
 |---|---|---|
 | `hooks`、`statusLine` | 停用 | 保留 |
+| `disableAllHooks`、`allowManagedHooksOnly`（v0.11.0 起，尚未出版） | `disableAllHooks` 照計，只影響 `/goal`；`allowManagedHooksOnly` 沒有作用 | 保留 |
 | `skills`、`keybindings`、自訂的 `outputStyle` | 停用 | 停用 |
 | `permissions.allow`、`allowedTools` | 專案與 local 停用並警告，其餘保留 | 保留 |
 | 其他 | 保留 | 保留 |

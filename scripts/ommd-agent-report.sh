@@ -3,7 +3,8 @@
 # herdr 認不出 ommd 是 agent，所以 ommd pane 不會產生 pane.agent_status_changed。本腳本把 ommd 的狀態用
 # `herdr pane report-agent` 回報給 herdr，讓 event-watch.sh 既有的 agent 狀態訂閱直接觸發推進器：
 #   working：固定底部區（v0.10.0-rc.3 起，scripts/py/ommd_screen.py fixedbar）每 5 秒重讀畫面——herdr 的比對逐列、不支援跨列，
-#     工作中也一直有「[名稱] ❯」列（2026-12-23 SA-210-ommd-status-fixedbar）；舊版畫面訂閱 herdr 的 pane.output_matched
+#     工作中也一直有輸入列「❯」（2026-12-23 SA-210-ommd-status-fixedbar；窄畫面截斷的模式列、D-195／D-198／D-216 新畫面同樣算固定底部區，
+#     不退回訂閱，SA-210-ommd-screen-narrow）；舊版畫面訂閱 herdr 的 pane.output_matched
 #     （ommd 回到 `>`／`❯` 提示、或出現 `Allow this action? [y/n]`）等事件，返回後至少隔 5 秒才再讀（不連續重開 socat）
 #   idle／blocked：每 5 秒讀一次畫面等它重新開始工作（herdr 沒有「不再符合」事件）；閒置滿 OMMD_TRIAL_IDLE 秒觸發推進器一次
 #   回到 shell：release-agent（交給 swe-ommd-ensure.sh 重啟）

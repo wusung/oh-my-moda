@@ -1,0 +1,17 @@
+**Task ID:** D-214（判讀腳本）
+**From:** lead
+**To:** coordinator
+**Background:** D-214（PR #744）讓互動模式即時顯示模型回覆。swe 實測發現，回覆的最後一列剛好是 `Allow this action? [y/n]:` 時，`scripts/py/ommd_screen.py status` 在串流中會判成 `blocked`。來源：/home/ubuntu/Workspace/oh-my-moda/handoff/D-214-swe-20262355.md 的 Reply「與預期不同或需要決定的事」。
+**影響：** 模型回覆提到這句話時，自動化可能把工作中的 ommd 當成等待核准。合入 #744 後機率變高，因為回覆會停留在底部區上方；在此之前，畫面上的舊回覆是否也會誤判未測。
+
+**Scope：** 只改 `scripts/py/ommd_screen.py` 與它的測試。
+
+**Steps：**
+1. 用 Read 讀 ommd_screen.py 的 `blocked` 判斷；#738 正在改同一個判斷，請接在 #738 之後或併入同一張 PR。
+2. 分辨方式：真正的詢問列在第 0 欄；回覆的後續列縮排兩格，回覆的第一列以 `● ` 開頭。工作中的進度列與 `esc to interrupt` 也可輔助判斷。
+3. 測試至少包含：真正的核准詢問（新、舊格式）為 `blocked`；回覆的第一列、最後一列是該句話，串流中為 `working`、結束後為 `idle`。真正的詢問不得漏判。
+4. 在本單 Reply 寫 commit、PR 編號與測試結果。
+
+**時程：** 部署含 D-214 的執行檔（v0.11.0-rc.1）之前完成即可；不影響 #744 合併。
+
+## Reply

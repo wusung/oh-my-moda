@@ -3,6 +3,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # Keybindings。`ommd keybindings` 建立/開啟 keybindings 檔並驗證為純 CLI，可直接驗證；實際綁定按鍵生效需 pty 送鍵，標 SKIP。
 # 以隔離 HOME（沙盒內）執行，不改 ~/.claude/。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 ok()   { echo "PASS $1 $2"; }

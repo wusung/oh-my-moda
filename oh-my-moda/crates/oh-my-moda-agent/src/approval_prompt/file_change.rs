@@ -5,7 +5,7 @@
 //! - 該欄是數字的列才是內容；其他文字（`(empty)`、`⋯`、`\ No newline…`）是程式寫的；
 //! - 檔案內容、路徑與參數的續行到不了這一欄，無法冒充另一行內容或提示。
 
-mod diff;
+pub(crate) mod diff;
 
 use super::body::{Body, CONTINUATION};
 use crate::prompt_text::{fold_rows, Row, INDENT};
@@ -18,10 +18,10 @@ use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
 /// `write` 的既有檔案超過這個大小時不顯示差異。
-const MAX_EXISTING: u64 = 10 * 1024 * 1024;
+pub(crate) const MAX_EXISTING: u64 = 10 * 1024 * 1024;
 /// 改變前後各顯示幾行相同的內容。
-const CONTEXT: usize = 3;
-const NO_NEWLINE: &str = r"\ No newline at end of file";
+pub(crate) const CONTEXT: usize = 3;
+pub(crate) const NO_NEWLINE: &str = r"\ No newline at end of file";
 
 /// 一次 `write` 或 `edit` 呼叫會做的事。建立時讀檔一次，之後重複顯示不再讀檔。
 pub(crate) struct FileChange {
@@ -132,7 +132,7 @@ fn compare(old: String, new: String) -> Content {
 
 /// 讀取一般檔案。FIFO 與裝置開檔時可能一直等待或有副作用，因此先看類型；檢查之後才被換成
 /// FIFO 時，`O_NONBLOCK` 讓開檔立即返回。
-fn read_regular(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+pub(crate) fn read_regular(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     let check = |meta: std::fs::Metadata| {
         if meta.is_file() && meta.len() <= limit { Ok(()) } else { Err(io::Error::from(ErrorKind::InvalidInput)) }
     };
@@ -159,7 +159,7 @@ fn links_to(path: &Path) -> Option<String> {
 }
 
 /// 依 `\n` 分行，保留換行；結尾有沒有換行因此算不同的行。
-fn lines(text: &str) -> Vec<&str> {
+pub(crate) fn lines(text: &str) -> Vec<&str> {
     text.split_inclusive('\n').collect()
 }
 

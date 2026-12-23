@@ -4,7 +4,7 @@
 //! (REQ-154). No TUI framework; plain text plus optional ANSI SGR.
 //!
 //! Behaviour contract:
-//! - User echo keeps the `> ` prefix (OQ-1 / FR-154-02). Stdin ICANON/ECHO
+//! - Submitted messages are printed by `crate::dialogue` (REQ-315 FR-315-02). Stdin ICANON/ECHO
 //!   are left enabled for the whole session (D-018): the line discipline
 //!   echoes each typed character as it is received and handles erase
 //!   (backspace) itself, so typed input is visible per keystroke and
@@ -68,7 +68,7 @@ pub fn assistant_begin() {
     end_prompt_line();
     println!(); // Separator blank line
     let prefix = format!("{} ", oh_my_moda_agent::bullet_glyph());
-    print!("{}", tint("36", &prefix)); // FR-207-02 assistant prefix
+    print!("{prefix}"); // FR-207-02 assistant prefix, default colour (REQ-315 FR-315-01)
     io::stdout().flush().unwrap();
 }
 
@@ -119,14 +119,12 @@ pub fn fixed_bottom_status(permission_mode: PermissionMode, agent_count: usize) 
     }
 }
 
-/// REQ-207 FR-207-03 / FR-154-02: the input prompt shown inside the input box,
-/// SGR-tinted green on a TTY. `❯ ` only per REQ-207 2026-12-22 修訂版
-/// (FR-207-03/09/14 統一為 `❯ `，對話區使用者訊息前綴「> 」保持不變；
-/// 見 commit 0511075d9「sa: REQ-207 輸入區提示符統一為 ❯（SA-210 CLARIFY)」)。
+/// REQ-207 FR-207-03: the input prompt shown inside the input box, in the
+/// default colour (REQ-315 FR-315-03; the bottom bar mutes it while working).
 /// The session name is not part of the prompt; it sits on the top divider
 /// (FR-207-15, `bottom_bar::show_prompt`).
 pub fn input_prompt() -> String {
-    tint("32", "❯ ")
+    "❯ ".to_string()
 }
 
 /// REQ-207 FR-207-02 / FR-207-07: print the assistant block inside the dialogue
@@ -137,18 +135,24 @@ pub fn input_prompt() -> String {
 /// (FR-154-12), no decoration.
 /// Terminal control sequences in `text` are removed when stdout is a terminal (D-181).
 pub fn assistant_block(text: &str) -> io::Result<()> {
-    let text = oh_my_moda_agent::terminal_text::for_stdout(text);
     if !interactive() {
-        println!("{text}");
+        println!("{}", oh_my_moda_agent::terminal_text::for_stdout(text));
         return Ok(());
     }
     end_prompt_line();
-    println!(); // Separator blank line
-    let prefix = format!("{} ", oh_my_moda_agent::bullet_glyph());
-    print!("{}", tint("36", &prefix)); // FR-207-02 assistant prefix
-    println!("{}", text);
-    println!();
+    println!("\n{}\n", assistant_reply(text)); // blank line before and after
     io::stdout().flush()
+}
+
+/// The `● ` prefix and the answer with its markdown converted (REQ-315
+/// FR-315-06). Also registered as the agent's renderer for text before a tool
+/// call, so both exits look the same.
+pub fn assistant_reply(text: &str) -> String {
+    let mut stream = crate::markdown::MarkdownStream::for_stdout();
+    let mut rows = stream.push(text);
+    rows.extend(stream.finish());
+    let prefix = format!("{} ", oh_my_moda_agent::bullet_glyph());
+    format!("{prefix}{}", rows.join("\n")) // FR-207-02 assistant prefix, default colour (REQ-315 FR-315-01)
 }
 
 /// Print the input prompt and the status line on separate rows (REQ-249

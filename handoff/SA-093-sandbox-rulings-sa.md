@@ -31,3 +31,27 @@
 
 ## Reply
 
+**Done：** 四項條文與 AC 都已提交。（sa，2026-12-23）
+
+| 項 | commit | 位置 |
+|---|---|---|
+| 2 `excludedCommands`（D-212） | e287ab373 | FR-073-04、AC-073-05、實測表 |
+| 1 NFR | 7740d5d07 | NFR-073-01 |
+| 3 git worktree（SA-353） | cc22f1917 | FR-073-19、AC-073-31～35、實測表 |
+| 4 沙箱外重試（SA-354） | 2df94df0b | FR-073-20、AC-073-36～40、實測表 |
+
+**CC 補測重點**
+- NFR：上限 20 ms，只計 ommd 額外增加的時間。以 PR #716 的 debug 建置量得約 10 ms（12 核心，負載約 34，各 60 次）；release 建置未量。
+- git：CC 沒有保護 `.git/commondir`、`modules/*/config`、`modules/*/hooks`、子模組的 `.git` 檔。實測改寫後，在沙箱外執行 git 就會執行指定的程式，前兩者與子模組的 `.git` 檔只要 `git status` 就觸發。
+- 重試：bypassPermissions 不詢問就在沙箱外執行；default、acceptEdits 詢問，`-p` 拒絕。單獨的 `Bash` allow 規則不足以免詢問，須有 `Bash(<命令> *)`。
+- 未實測：plan、auto 模式的分類器判定（測試環境沒有可用的分類器）。
+
+**待 PM 裁決**
+1. FR-073-19 的 ommd 自訂：保護 `commondir`、`modules/**` 的設定與 hooks、子模組的 `.git` 檔。代價是沙箱內首次 `git submodule update --init` 與子模組內的 `git config` 會失敗，CC 不會。建議核准，因為這些都是已證實的逃逸途徑。
+2. FR-073-19 剩下兩條途徑擋不住，只寫進 usage.md：rebase 待辦清單、新建巢狀 repo 加 gitlink。CC 相同。是否接受列為已知限制，建議接受。
+
+**給實作的提醒**
+- 一般 repo 也受 FR-073-19 影響。PR #716 是否已保護 `.git/commondir` 與 `modules/**` 我沒有測，建議 SA-353 一併核對。
+- `commondir` 的佔位檔內容須為 `.`；空檔會讓所有 git 命令失敗。
+
+探針：/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-093/
