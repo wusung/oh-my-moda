@@ -1,0 +1,210 @@
+//! Harness for the SA-351 tests: `ommd` (`-p` or on a PTY) against a scripted
+//! 127.0.0.1 Messages API and `fixtures/sa305_mcp_server.py`.
+
+mod pty;
+
+pub use pty::Pty;
+
+use serde_json::{json, Value};
+use std::fs::File;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const STUB: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sa305_mcp_server.py");
+const DEADLINE: Duration = Duration::from_secs(60);
+pub const TITLE: &str = "# MCP Server Instructions";
+pub const DONE: &str = "SA351-DONE";
+
+/// A stdio stub server whose `initialize` result carries `instructions`.
+pub fn server(instructions: &str) -> Value {
+    server_env(json!({"STUB_INSTRUCTIONS": json!(instructions).to_string()}))
+}
+
+pub fn server_env(mut env: Value) -> Value {
+    env["STUB_LOG"] = json!("/dev/null"); // the stub requires it
+    json!({"command": "python3", "args": ["-I", STUB], "env": env})
+}
+
+pub fn mcp_servers(servers: &[(&str, Value)]) -> Value {
+    let map: serde_json::Map<_, _> = servers.iter().map(|(n, s)| (n.to_string(), s.clone())).collect();
+    json!({"mcpServers": map})
+}
+
+/// The instructions part of `system`, up to the environment block.
+pub fn section(system: &str) -> &str {
+    let start = system.find(TITLE).unwrap_or_else(|| panic!("no instructions in: {system}"));
+    let end = system[start..].find("\n\n## Environment (REQ-238)").expect("the environment block follows");
+    &system[start..start + end]
+}
+
+/// Isolated HOME, project and temporary directory, plus the model stub.
+pub struct Sandbox {
+    root: tempfile::TempDir,
+    port: u16,
+    requests: Arc<Mutex<Vec<Value>>>,
+    env: Vec<(String, String)>,
+}
+
+impl Sandbox {
+    /// `servers` go into the `--mcp-config` file; the model makes `calls`, one
+    /// per request, and answers [`DONE`] afterwards.
+    pub fn new(servers: &[(&str, Value)], calls: &[(&str, Value)]) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        for dir in ["home/.ommd", "proj", "tmp"] {
+            std::fs::create_dir_all(root.path().join(dir)).unwrap();
+        }
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let port = serve(calls, requests.clone());
+        let sb = Self { root, port, requests, env: Vec::new() };
+        sb.write("mcp.json", &mcp_servers(servers));
+        sb.write("managed.json", &json!({}));
+        sb
+    }
+
+    pub fn path(&self, name: &str) -> PathBuf {
+        self.root.path().join(name)
+    }
+
+    pub fn write(&self, name: &str, content: &Value) {
+        std::fs::write(self.path(name), content.to_string()).unwrap();
+    }
+
+    pub fn env(mut self, key: &str, value: &str) -> Self {
+        self.env.push((key.into(), value.into()));
+        self
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
+        for (key, _) in std::env::vars() {
+            if ["ANTHROPIC", "OMMD_", "OMD_", "CLAUDE", "MODA_", "MCP_"].iter().any(|p| key.starts_with(p)) {
+                cmd.env_remove(key);
+            }
+        }
+        cmd.current_dir(self.path("proj"))
+            .env("HOME", self.path("home"))
+            .env("TERM", "xterm")
+            .env("NO_PROXY", "127.0.0.1")
+            .env("OMMD_TMPDIR", self.path("tmp"))
+            .env("OMMD_MEMORY_DIR", self.path("home"))
+            .env("OMMD_MANAGED_SETTINGS_FILE", self.path("managed.json"))
+            .env("OMMD_TRUST_WORKSPACE", "1")
+            .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_MODEL", "moda")
+            .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", self.port))
+            .env("MCP_TIMEOUT", "20000")
+            .envs(self.env.iter().cloned())
+            .args(args);
+        cmd
+    }
+
+    /// `-p` with the `--mcp-config` servers; returns stderr.
+    pub fn print(&self, extra: &[&str]) -> String {
+        let config = self.path("mcp.json");
+        self.print_plain(&[&["--mcp-config", config.to_str().unwrap()], extra].concat())
+    }
+
+    /// `-p` without `--mcp-config`; returns stderr.
+    pub fn print_plain(&self, extra: &[&str]) -> String {
+        let (out, err) = (self.path("stdout"), self.path("stderr"));
+        let mut cmd = self.command(&[&["-p", "go"], extra].concat());
+        cmd.stdin(Stdio::null()).stdout(File::create(&out).unwrap()).stderr(File::create(&err).unwrap());
+        let mut child = Killed(cmd.spawn().unwrap());
+        let started = Instant::now();
+        let status = loop {
+            if let Some(status) = child.0.try_wait().unwrap() {
+                break status;
+            }
+            assert!(started.elapsed() < DEADLINE, "ommd -p did not finish");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let read = |path| String::from_utf8_lossy(&std::fs::read(path).unwrap()).into_owned();
+        let (stdout, stderr) = (read(out), read(err));
+        assert!(status.success() && stdout.contains(DONE), "stdout: {stdout}\nstderr: {stderr}");
+        stderr
+    }
+
+    /// An interactive session with the `--mcp-config` servers.
+    pub fn interactive(&self) -> Pty {
+        let config = self.path("mcp.json");
+        Pty::spawn(self.command(&["--mcp-config", config.to_str().unwrap()]))
+    }
+
+    pub fn requests(&self) -> Vec<Value> {
+        self.requests.lock().unwrap().clone()
+    }
+
+    /// The `system` text of every request so far.
+    pub fn systems(&self) -> Vec<String> {
+        self.requests().iter().map(|r| r["system"].as_str().unwrap_or_default().to_string()).collect()
+    }
+
+    /// The `system` text of the only request.
+    pub fn system(&self) -> String {
+        let mut systems = self.systems();
+        assert_eq!(systems.len(), 1);
+        systems.remove(0)
+    }
+}
+
+/// A child process that does not outlive the test.
+struct Killed(Child);
+
+impl Drop for Killed {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn serve(calls: &[(&str, Value)], seen: Arc<Mutex<Vec<Value>>>) -> u16 {
+    let script: Vec<Value> = calls
+        .iter()
+        .enumerate()
+        .map(|(i, (name, input))| json!({"type": "tool_use", "id": format!("toolu_{i}"), "name": name, "input": input}))
+        .collect();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let request = read_request(&mut stream);
+            let (status, body) = if request["messages"].is_array() {
+                let mut seen = seen.lock().unwrap();
+                let call = script.get(seen.len()).cloned();
+                seen.push(request);
+                let stop = if call.is_some() { "tool_use" } else { "end_turn" };
+                let block = call.unwrap_or_else(|| json!({"type": "text", "text": DONE}));
+                let body = json!({
+                    "id": "msg", "type": "message", "role": "assistant", "model": "mock", "content": [block],
+                    "stop_reason": stop, "usage": {"input_tokens": 1, "output_tokens": 1}
+                });
+                ("200 OK", body.to_string())
+            } else {
+                ("404 Not Found", "{}".to_string())
+            };
+            let head = format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}", body.len());
+            let _ = write!(stream, "{head}\r\nconnection: close\r\n\r\n{body}");
+        }
+    });
+    port
+}
+
+/// JSON body of one HTTP request (`Null` without a JSON body).
+fn read_request(stream: &mut TcpStream) -> Value {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let (mut buf, mut tmp) = (Vec::new(), [0u8; 8192]);
+    while let Ok(n @ 1..) = stream.read(&mut tmp) {
+        buf.extend_from_slice(&tmp[..n]);
+        let Some(head) = buf.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
+        let headers = String::from_utf8_lossy(&buf[..head]).to_lowercase();
+        let length = headers.lines().find_map(|l| l.strip_prefix("content-length:")?.trim().parse().ok());
+        if buf.len() >= head + 4 + length.unwrap_or(0usize) {
+            return serde_json::from_slice(&buf[head + 4..]).unwrap_or(Value::Null);
+        }
+    }
+    Value::Null
+}

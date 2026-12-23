@@ -205,6 +205,25 @@ def task_record(ctx, branch):
     return first
 
 
+# 單一 task PR 暫緩合併（2026-12-23 PR-HOLD；規則正本 reference/lifecycle.md）：PR 紀錄有「**暫緩合併：** <理由與解除條件>」行
+#   → 照常 merge-guard／review／CI，但 pr_merge.py 回 PR WAIT … 暫緩合併（不合併、不推 platform）；寫入者（PM 裁決或 lead）移除該行後下一輪照常合併。
+HOLD_RE = re.compile(r"(?m)^\*\*暫緩合併(?:：|:)\*\*[ \t]*(\S[^\n]*)$")
+
+
+def hold_line(text):
+    """文字中最後一個「**暫緩合併：**」行的內容（理由與解除條件）；沒有 → ""。"""
+    ms = HOLD_RE.findall(text or "")
+    return ms[-1].strip() if ms else ""
+
+
+def merge_hold(ctx, branch):
+    """變更分支的 PR 紀錄（task_record）是否暫緩合併 → 理由；沒有紀錄或沒有該行 → ""。"""
+    try:
+        return hold_line(task_record(ctx, branch).read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return ""
+
+
 def record_rid(ctx, branch):
     """變更分支的紀錄 ID（退回檔、收尾報告用）：task → task_rid；fix → PR 紀錄檔名的 ID（task_record，可比分支短）。"""
     return task_record(ctx, branch).name[:-len("-merge-platform.md")] if is_fix_branch(branch) else task_rid(branch)

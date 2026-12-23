@@ -3,11 +3,12 @@
 # AC 依據：docs/requirements/backlog.md D-082 列＋/home/ubuntu/Workspace/oh-my-moda/handoff/D-082-swe-20262039.md 驗收 1～4。
 # 127.0.0.1 stub：主迴圈回 scen.json 指定的 tool_use；分類器請求依 scen.json 的 verdict 只回單字 allow／deny，請求本文全數記錄。
 # 金鑰隨機；HOME＝沙盒假 HOME；危險指令一律由分類器 deny，不會執行。約 10 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 # 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER（例 0.9.0-rc.5）時版本不符即停止
 VER=$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1); echo "受測執行檔：$(command -v "$BIN")；$VER"
-[ -z "${QA_EXPECT_VER:-}" ] || [ "${VER##* }" = "$QA_EXPECT_VER" ] || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
+[ -z "${QA_EXPECT_VER:-}" ] || python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/ommd_version.py check "$QA_EXPECT_VER" <<<"$VER" || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
 ok() { echo "PASS $1 $2"; }
 ng() { echo "FAIL $1 $2"; fail=1; }
 info() { echo "INFO $1 $2"; }

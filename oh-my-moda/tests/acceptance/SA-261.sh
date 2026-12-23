@@ -6,6 +6,7 @@
 #   OMMD_BASE_URL=https://127.0.0.1:<port>，ommd -p 一次。對照組（root／中繼皆合格 CA）應收到 stub 回覆；
 #   AC-255-01～03 各情境應 TLS 拒絕：stub 無任何 HTTP 請求、輸出含 certificate is not a CA／not valid for this usage。
 # 金鑰隨機；HOME＝沙盒假 HOME；OMMD_MODEL＝stub 清單內的 id。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done

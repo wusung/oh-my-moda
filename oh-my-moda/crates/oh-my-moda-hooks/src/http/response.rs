@@ -34,7 +34,7 @@ pub(super) fn interpret(body: &[u8], secrets: &Secrets) -> Result<String, String
 
 /// 只檢查 ommd 會採用的決策欄位。已經是有效的 deny 時不因其他欄位有誤而變成放行。
 fn schema_problem(value: &Value, output: &str) -> Option<String> {
-    if parse_pre_tool_use_deny(output).is_some() {
+    if parse_pre_tool_use_deny(output).is_some() || value["decision"] == "block" {
         return None;
     }
     let present = |key: &str| value.get(key).filter(|v| !v.is_null());

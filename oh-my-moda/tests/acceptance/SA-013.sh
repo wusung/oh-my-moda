@@ -3,6 +3,7 @@
 # 2026-12-20 重寫（v0.9.0-rc.2 重驗）：舊版把「unexpected argument」判 PASS（PM 已更正為 FAIL），改為黑箱實測行為。
 # 方法：127.0.0.1 stub（隨機假金鑰，記錄每個請求）回指定 tool_use；以「送給模型的 tools 清單」＋「工具是否真的執行（marker 檔）」＋ tool_result 文字判定。
 # HOME＝沙盒假 HOME；模型 id 由 stub /v1/models 提供。約 30～60 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

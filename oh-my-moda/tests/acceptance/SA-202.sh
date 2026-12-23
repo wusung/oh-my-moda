@@ -8,6 +8,7 @@
 #   #2 在 stub 下由 stub 決定呼叫哪個工具，故 2b/2c 驗的是 ommd 端：送出的工具組含專用工具、base prompt 含
 #   「專用工具優先」指引、Read/Edit 由 ommd 實際執行改檔、全程無 bash 呼叫；模型選擇面見驗收檔疑點。
 #   #1c 互動路徑用 python pty（160x40、回 CPR）。#7 cargo 不在本機跑，以 CI run 為證（寫在驗收檔）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; SB=$(pwd -P); fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

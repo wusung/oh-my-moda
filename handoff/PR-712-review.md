@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-712-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0f83602cc240089c2c7bc3896affa563b316b3e7
+**Review：** PASS
+
+摘要：已讀完整份 diff，並對照派工單與 worktree 的 `layer_merge.rs`、`hook_on_failure.rs`、`hook_command.rs`、`plugin/loading.rs`、`plugin/layout.rs`。本審查只讀碼，沒有執行測試；測試結果以 CI 為準。
+
+D-201：不支援或不明的事件在合併前逐檔警告，managed 與檔案層都有呼叫，safe-mode 先移除自訂項目再檢查。事件不支援時不重複警告類型，也不影響同檔的其他 hook 與 permissions。支援清單只剩 `hook_events.rs` 一份，共 3＋32＝35 個事件。外掛 hook 只計數並警告，不執行；讀取範圍限外掛目錄內的一般檔案。`args` 警告是 lead 追加項目，不顯示參數內容。
+
+D-203：只在各檔案層合併前移除兩個白名單鍵的 `null`，`[]`、型別錯誤、managed 與 `deep_merge()` 的行為不變。測試涵蓋專案、local、`--settings` 三層與兩個鍵。
+
+自動檢查列出的項目：`plugin/hooks/tests.rs` 是 crate 內的單元測試，不是流程 hook；`docs/` 三個檔都與任務相關。欄位錯誤與 `timeout` 警告改用安全的事件名稱，屬相關的小幅改動；改名後的失敗路徑指向陣列，`strip_failed()` 不會因此誤刪其他事件。
+
+不影響判定的事項：swe 建議另開單處理「較低層白名單型別錯誤被較高層陣列取代」，本 PR 依派工單 B3 不改，請 lead 評估。

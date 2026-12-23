@@ -6,6 +6,7 @@
 #       互動情境以 PTY 驅動（160x40、回應 \x1b[6n、ommd 以 timeout 包住、輸出上限 1MB）；HOME＝沙盒假 HOME。
 # rc.15 重驗（v0.8.0 並行槽 ce675cd8a；交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/RC15-accept-qa.md）：FR-016-03 由 INFO 改為判定（PM rc.11 裁決併入 Redo）。
 # 注意：`-r` 已屬 `--resume`，REQ 中的 `-r` 記為疑點不判（只 INFO）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
