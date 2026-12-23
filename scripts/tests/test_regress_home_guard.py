@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -I
 """regress_home_guard.py：一律用假 HOME（tempdir），不碰真實 HOME。
 涵蓋：無改動照傳 exit code；Claude Code 設定（~/.claude.json、~/.claude/settings*.json）改動 → exit 86＋patrol.log、不還原不搬移；
-~/.claude.json 並行寫入不判 FAIL；~/.ommd/settings.json 改動 → FAIL＋還原前另存改動後內容（0600）＋歸因標示、新建 → 不搬只判 FAIL；憑證檔不碰；略過清單；
+~/.claude.json 並行寫入不判 FAIL；~/.ommd/settings.json 改動 → 真 HOME：FAIL＋還原前另存改動後內容（0600）；假 HOME：NOTE、不還原、另存執行前內容、新建 → 不搬只判 FAIL；憑證檔不碰；略過清單；
 隔離 HOME（MODA_ENV_CHILD_HOME、.regress-realhome 例外；假 HOME 下的設定改動只記 NOTE、不中止）；~/.claude/projects、~/.moda、~/.ommd 新增路徑的歸因。"""
 import importlib.util
 import json
@@ -104,27 +104,54 @@ class Guard(unittest.TestCase):
         d = self.home / G.KEEP_DIR
         return sorted(d.iterdir()) if d.exists() else []
 
-    def test_ommd_changed_keeps_copy_before_restore(self):
+    def test_ommd_changed_realhome_keeps_copy_before_restore(self):
         o = self.home / ".ommd" / "settings.json"
         o.write_text('{"a":1}')
         secret = '{"a":1,"permissions":{"deny":["fs"]},"apiKeyHelper":"SECRET-VALUE"}'
-        p = self.run_me(f"printf '%s' '{secret}' > {o}", tag="base:D-123.sh")
-        self.assertEqual(p.returncode, 0)   # 假 HOME 下無法歸因：NOTE，不判 FAIL
-        self.assertEqual(o.read_text(), '{"a":1}')   # 照舊還原
+        p = self.run_me(f"printf '%s' '{secret}' > {o}", tag="base:D-123.sh", real=True)
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(o.read_text(), '{"a":1}')   # 真 HOME：照舊還原
         ks = self.kept()
         self.assertEqual(len(ks), 1)
         k = ks[0]
         self.assertRegex(k.name, r"^\d{8}-\d{6}-D-123-ommd_settings\.json$")
-        self.assertEqual(k.read_text(), secret)
+        self.assertEqual(k.read_text(), secret)   # 改動後內容
         self.assertEqual(k.stat().st_mode & 0o777, 0o600)
         self.assertEqual((self.home / G.KEEP_DIR).stat().st_mode & 0o777, 0o700)
-        line = f"改動後內容副本 {k}；無法歸因（假 HOME 下發生，可能是使用者操作），mtime "
-        self.assertIn("HOME-GUARD NOTE 改動使用者 HOME 設定 ~/.ommd/settings.json（內容改變；已還原；" + line, p.stdout)
-        self.assertNotIn("FAIL", p.stdout)
+        line = f"（內容改變；已還原；改動後內容副本 {k}；可能為測試寫入"
+        self.assertIn("FAIL HOME-GUARD 改動使用者 HOME 設定 ~/.ommd/settings.json" + line, p.stdout)
         log = self.log.read_text()
         self.assertIn(line, log)
         self.assertNotIn("SECRET-VALUE", p.stdout + p.stderr + log)   # 只寫路徑不寫內容
         self.assertEqual(self.leftovers(), [])
+
+    def test_isolated_ommd_changed_kept_with_before_copy(self):
+        o = self.home / ".ommd" / "settings.json"
+        before = '{"a":1,"apiKeyHelper":"SECRET-BEFORE"}'
+        o.write_text(before)
+        after = '{"a":1,"permissions":{"deny":["fs"]},"apiKeyHelper":"SECRET-AFTER"}'
+        p = self.run_me(f"printf '%s' '{after}' > {o}; exit 4", tag="D-123")
+        self.assertEqual(p.returncode, 4)   # 假 HOME：不判 FAIL、exit code 照傳
+        self.assertEqual(o.read_text(), after)   # 不還原：保留現值
+        ks = self.kept()
+        self.assertEqual(len(ks), 1)
+        k = ks[0]
+        self.assertRegex(k.name, r"^\d{8}-\d{6}-D-123-ommd_settings\.json\.before$")
+        self.assertEqual(k.read_text(), before)   # 執行前內容
+        self.assertEqual(k.stat().st_mode & 0o777, 0o600)
+        line = (f"HOME-GUARD NOTE 改動使用者 HOME 設定 ~/.ommd/settings.json（內容改變；未還原，保留現值；執行前內容副本 {k}；"
+                "無法歸因（假 HOME 下發生，可能是使用者操作），mtime ")
+        self.assertIn(line, p.stdout)
+        self.assertNotIn("FAIL", p.stdout)
+        log = self.log.read_text()
+        self.assertIn(f"[regress] HOME-GUARD D-123 NOTE 改動使用者 HOME 設定 ~/.ommd/settings.json（內容改變；未還原，保留現值；執行前內容副本 {k}；", log)
+        self.assertNotIn("SECRET", p.stdout + p.stderr + log)
+        self.assertEqual(self.leftovers(), [])
+        p = self.run_me(f"rm {o}", tag="D-123")   # 刪除也不還原
+        self.assertEqual(p.returncode, 0)
+        self.assertFalse(o.exists())
+        self.assertIn("~/.ommd/settings.json（被刪除；未還原，保留現值；執行前內容副本 ", p.stdout)
+        self.assertEqual(len(self.kept()), 2)
 
     def test_ommd_changed_realhome_labelled_test(self):
         o = self.home / ".ommd" / "settings.json"
@@ -141,12 +168,14 @@ class Guard(unittest.TestCase):
         o = self.home / ".ommd" / "settings.json"
         o.write_text('{"a":1}')
         (self.home / ".local").write_text("")   # 讓副本目錄建不起來
-        p = self.run_me(f"echo changed > {o}")
-        self.assertEqual(p.returncode, 1)
-        self.assertIn("另存改動後內容失敗", p.stdout)
-        self.assertIn("未還原，保留改動", p.stdout)
-        self.assertEqual(o.read_text(), "changed\n")
-        self.assertIn("執行前複本保留在", p.stdout)
+        for real, msg in ((True, "另存改動後內容失敗"), (False, "另存執行前內容失敗")):
+            o.write_text('{"a":1}')
+            p = self.run_me(f"echo changed > {o}", real=real)
+            self.assertEqual(p.returncode, 1)   # 守門本身出錯：真／假 HOME 都 FAIL
+            self.assertIn(msg, p.stdout)
+            self.assertIn("未還原，保留", p.stdout)
+            self.assertEqual(o.read_text(), "changed\n")
+            self.assertIn("執行前複本保留在", p.stdout)
         for d in self.leftovers():
             for f in d.iterdir():
                 f.chmod(0o600)
@@ -172,14 +201,6 @@ class Guard(unittest.TestCase):
         self.assertEqual(p.returncode, 0)
         self.assertIn("HOME-GUARD NOTE 改動使用者 HOME 設定 ~/.claude.json（projects 少了 2 筆", p.stdout)
         self.assertEqual(json.loads(self.cj.read_text()), json.loads(purged))   # 不改寫
-
-    def test_isolated_ommd_change_keeps_child_rc(self):
-        o = self.home / ".ommd" / "settings.json"
-        o.write_text('{"a":1}')
-        p = self.run_me(f"echo x > {o}; exit 4")
-        self.assertEqual(p.returncode, 4)
-        self.assertIn("HOME-GUARD NOTE 改動使用者 HOME 設定 ~/.ommd/settings.json（內容改變；已還原；", p.stdout)
-        self.assertEqual(o.read_text(), '{"a":1}')
 
     def test_ommd_created_file_not_moved(self):
         new = self.home / ".ommd" / "settings.json"

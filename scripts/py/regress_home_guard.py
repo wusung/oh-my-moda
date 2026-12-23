@@ -25,13 +25,16 @@
       不還原、不改寫、不搬移 ~/.claude* 底下任何東西；命中 → exit 86（STOP_RC，覆蓋指令的 exit code），呼叫端中止整輪回歸。
       ~/.claude/settings*.json 以 sha256 比對；~/.claude.json 只在「破壞性改動」時命中（真實 Claude Code 工作階段隨時會寫它）——
       檔案消失／不是 JSON 物件、執行前的 projects 條目消失、hasTrustDialogAccepted 由 true 變成非 true；其餘雜湊差異視為並行寫入。
-    ommd 自己的 ~/.ommd/settings.json → 以執行前複本覆寫還原（執行前不存在、執行後出現 → 不刪不搬，只判 FAIL）；
+    ommd 自己的 ~/.ommd/settings.json → 真 HOME 執行時以執行前複本覆寫還原（執行前不存在、執行後出現 → 不刪不搬，只判 FAIL）；
       只有它改動時 exit 1（指令本身非 0 時沿用其 exit code）。
-      還原前先把「改動後的內容」另存到 ~/.local/state/oh-my-moda/home-guard/<YYYYmmdd-HHMMSS>-<TaskID>-<檔名>
-      （目錄 0700、檔案 0600，repo 外；不印內容，只在 FAIL 行與 patrol.log 寫路徑；HOOK-onfailure-migrate，2026-12-23：
-      07:58 回歸期間 coordinator 合法改 ~/.ommd/settings.json 被還原且沒留副本）。另存失敗 → 不還原（保留改動、判 FAIL）。
-      歸因：隔離 HOME 下 → NOTE 行標「無法歸因」、不判 FAIL；真 HOME 執行（.regress-realhome）→ FAIL 行標「可能為測試寫入」。
-      兩者都照舊還原（改這個檔的人應先持有 docs/coordination/.regress.lock）。
+      副本一律放 ~/.local/state/oh-my-moda/home-guard/<YYYYmmdd-HHMMSS>-<TaskID>-<檔名>[.before]（目錄 0700、檔案 0600，
+      repo 外；不印內容，只在輸出與 patrol.log 寫路徑；HOOK-onfailure-migrate，2026-12-23：07:58 回歸期間 coordinator
+      合法改 ~/.ommd/settings.json 被還原且沒留副本）。
+      **假 HOME 執行**（rel-triage 2026-12-23 10:44）：無法歸因 → **不還原、保留現值**，只另存「執行前」內容（.before），
+      NOTE 寫副本路徑；另存失敗 → FAIL（現值仍保留）。
+      **真 HOME 執行**：還原前先另存「改動後」內容；另存失敗 → 不還原（保留改動、判 FAIL）。
+      歸因：隔離 HOME 下 → NOTE 行標「無法歸因」、不判 FAIL、不還原；真 HOME 執行（.regress-realhome）→ FAIL 行標
+      「可能為測試寫入」、還原（改這個檔的人應先持有 docs/coordination/.regress.lock）。
     **新增路徑（只列路徑、不讀內容）**：執行前後列出 ~/.claude/projects 第一層、~/.moda 與 ~/.ommd 整棵（不跟隨符號連結）的路徑，
       取新增者。可歸因於測試的 → 印 `FAIL HOME-GUARD 測試寫入使用者 HOME ~/<路徑>（…中止本輪回歸）`、exit 86：
         ~/.claude/projects 新增第一層項目名稱不以 `-` 開頭（不是編碼後的絕對路徑），或名稱含沙盒目錄名；
@@ -148,14 +151,14 @@ def write_atomic(p, data, mode):
         raise
 
 
-def keep_copy(home, rel, p, tag):
-    """還原前把 p 目前（改動後）的內容另存到 ~/KEEP_DIR（目錄 0700、檔案 0600，不印內容）→ 副本路徑。失敗丟 OSError。"""
+def keep_copy(home, rel, data, tag, suffix=""):
+    """把 data（真 HOME：改動後內容；假 HOME：執行前內容，suffix=".before"）另存到 ~/KEEP_DIR
+    （目錄 0700、檔案 0600，不印內容）→ 副本路徑。失敗丟 OSError。"""
     d = home / KEEP_DIR
     d.mkdir(parents=True, exist_ok=True)
     os.chmod(d, 0o700)
     tid = "".join(c if c.isalnum() or c in "._-" else "_" for c in task_id(tag))[:60] or "-"
-    base = f"{time.strftime('%Y%m%d-%H%M%S')}-{tid}-{rel.replace('/', '_').lstrip('.')}"
-    data = p.read_bytes()
+    base = f"{time.strftime('%Y%m%d-%H%M%S')}-{tid}-{rel.replace('/', '_').lstrip('.')}{suffix}"
     for n in range(100):
         dst = d / (base if n == 0 else f"{base}.{n}")
         try:
@@ -216,12 +219,23 @@ def check(home, snap, tag="-", isolated=True):
         try:
             if h0 is None:
                 emit(f"{shown}（執行中新建；未刪除未搬移，交使用者處理；{why_src}）")
+                continue
+            what = "被刪除" if h1 is None else "內容改變"
+            if isolated:   # 無法歸因：不還原（避免撤銷使用者／其他角色的正常修改），只另存執行前內容
+                try:
+                    kept = keep_copy(home, rel, Path(copy).read_bytes(), tag, ".before")
+                except OSError as e:
+                    ok = False   # 保留暫存目錄（內有執行前複本）
+                    fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（{what}；另存執行前內容失敗："
+                                 f"{type(e).__name__}，未還原，保留現值；{why_src}）")
+                    continue
+                emit(f"{shown}（{what}；未還原，保留現值；執行前內容副本 {kept}；{why_src}）")
             elif h1 is None:
                 write_atomic(p, Path(copy).read_bytes(), mode)
                 emit(f"{shown}（被刪除；已還原；{why_src}）")
             else:
                 try:
-                    kept = keep_copy(home, rel, p, tag)
+                    kept = keep_copy(home, rel, p.read_bytes(), tag)
                 except OSError as e:
                     ok = False
                     fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（內容改變；另存改動後內容失敗："
