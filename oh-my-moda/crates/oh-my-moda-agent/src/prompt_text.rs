@@ -23,7 +23,7 @@ pub fn is_terminal_control(c: char) -> bool {
 
 /// 看不見的字元（Unicode Default_Ignorable_Code_Point，另加行間註解 U+FFF9～U+FFFB）。
 /// emoji 常用的 U+FE00～U+FE0F 除外。零寬連接符等在一般輸出屬正常內容，因此只在提示中轉換。
-fn is_invisible(c: char) -> bool {
+pub(crate) fn is_invisible(c: char) -> bool {
     matches!(c,
         '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
         | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{206f}' | '\u{3164}'
@@ -42,7 +42,15 @@ pub fn prompt_line(label: &str, untrusted: &str) -> String {
     one_line(label, untrusted, width())
 }
 
-fn width() -> usize {
+/// 一個欄位：同 [`prompt_text`]，但換行顯示為 `\x0a`，續行比 [`INDENT`] 多縮一層，
+/// 因此以 `INDENT` 開頭的列一定是新欄位。
+pub fn prompt_field(label: &str, untrusted: &str) -> String {
+    let rows = fold_rows(label, &untrusted.replace('\n', r"\x0a"), &INDENT.repeat(2), width());
+    rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n")
+}
+
+/// 終端寬度；stdout、stderr 都不是終端時不限寬度。
+pub fn width() -> usize {
     let on_terminal = std::io::stdout().is_terminal() || std::io::stderr().is_terminal();
     if on_terminal { crate::tool_render::terminal_width() } else { usize::MAX }
 }
@@ -59,25 +67,54 @@ fn one_line(label: &str, untrusted: &str, width: usize) -> String {
 }
 
 fn fold(label: &str, untrusted: &str, width: usize) -> String {
-    let last_line = label.rsplit('\n').next().unwrap_or_default();
-    let mut col = last_line.chars().fold(0, advance);
-    let mut out = label.to_string();
+    let rows = fold_rows(label, untrusted, INDENT, width);
+    rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n")
+}
+
+/// 折行後的一列。
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Row {
+    pub text: String,
+    /// 這一列用掉的 `untrusted` 字元數，包含結束這一列的換行。
+    pub chars: usize,
+}
+
+/// 把可安全顯示的 `untrusted` 接在 `prefix` 之後並折行；第二列起以 `indent` 開頭。
+/// `prefix` 原樣放在第一列，必須是程式自己的文字或已轉換過的內容。
+pub(crate) fn fold_rows(prefix: &str, untrusted: &str, indent: &str, width: usize) -> Vec<Row> {
+    let mut col = columns(prefix.rsplit('\n').next().unwrap_or_default());
+    let mut rows = Vec::new();
+    let mut row = Row { text: prefix.to_string(), chars: 0 };
     for c in untrusted.chars() {
+        // 一般 ASCII 佔大多數且必定原樣顯示、佔一欄，不逐字配置字串。
+        if matches!(c, ' '..='~') && (col < width || col <= indent.len()) {
+            row.text.push(c);
+            row.chars += 1;
+            col += 1;
+            continue;
+        }
         let shown = visible(c);
         let mut end = shown.chars().fold(col, advance);
-        if c == '\n' || (end > width && col > INDENT.len()) {
-            out.push('\n');
-            out.push_str(INDENT);
-            col = INDENT.len();
+        if c == '\n' || (end > width && col > indent.len()) {
+            row.chars += usize::from(c == '\n');
+            rows.push(std::mem::replace(&mut row, Row { text: indent.to_string(), chars: 0 }));
+            col = indent.len();
             if c == '\n' {
                 continue;
             }
             end = shown.chars().fold(col, advance);
         }
-        out.push_str(&shown);
+        row.text.push_str(&shown);
+        row.chars += 1;
         col = end;
     }
-    out
+    rows.push(row);
+    rows
+}
+
+/// 單行文字在終端佔用的欄數。
+pub(crate) fn columns(line: &str) -> usize {
+    line.chars().fold(0, advance)
 }
 
 /// 工具標頭用：與提示相同的寫法，但不折行；換行顯示為 `\x0a`。
@@ -95,7 +132,7 @@ fn visible(c: char) -> String {
 
 /// 在第 `col` 欄印出 `c` 之後的欄位。非 ASCII 至少算兩格：emoji 變體與 ambiguous 字元的寬度
 /// 因終端而異，低估會讓終端自動換行，高估只是提早折行。
-fn advance(col: usize, c: char) -> usize {
+pub(crate) fn advance(col: usize, c: char) -> usize {
     match c {
         '\t' => (col / 8 + 1) * 8,
         c if c.is_ascii() => col + 1,

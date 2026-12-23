@@ -3,9 +3,11 @@
 # 依據：docs/requirements/backlog.md D-064 列＋/home/ubuntu/Workspace/oh-my-moda/handoff/RC13-accept-qa.md 項目 1（a～e）。
 # 127.0.0.1 stub 記錄每個請求（method、path、model）；/v1/models 依情境回兩個 id／500；另以「關閉的埠」模擬抓不到。
 # 金鑰隨機；HOME＝沙盒假 HOME；不設任何模型（unset OMMD_*／MODA_*／ANTHROPIC_*／CLAUDE_CODE_*，settings 無 model）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 info() { echo "INFO $1 $2"; }
@@ -159,7 +161,7 @@ export OMMD_BASE_URL="$STUB"
 
 echo "== c 互動模式（PTY）不設模型"
 printf '{"models":%s}\n' "$TWO" > "$SCEN"; rm -f "$ROOT/req"/*
-STEPS='[{"wait":"> ","t":25},{"sleep":2},{"mark":"SEND"},{"send":"hi D064"},{"sleep":0.5},{"send":"\r"},{"sleep":8},{"mark":"END"},{"send":"/model '"$M1"'"},{"sleep":0.5},{"send":"\r"},{"sleep":3},{"mark":"SEND2"},{"send":"hi again D064"},{"sleep":0.5},{"send":"\r"},{"wait":"D064-STUB-OK","t":20},{"sleep":2},{"mark":"END2"},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":3}]'
+STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2},{"mark":"SEND"},{"send":"hi D064"},{"sleep":0.5},{"send":"\r"},{"sleep":8},{"mark":"END"},{"send":"/model '"$M1"'"},{"sleep":0.5},{"send":"\r"},{"sleep":3},{"mark":"SEND2"},{"send":"hi again D064"},{"sleep":0.5},{"send":"\r"},{"wait":"D064-STUB-OK","t":20},{"sleep":2},{"mark":"END2"},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":3}]'
 STEPS="$STEPS" timeout 120 python3 -I "$ROOT/tools/pty.py" 90 "$BIN" </dev/null 2>&1 | head -c 1000000 > "$OUT/c.screen"
 save c
 # 第一次送出（SEND～END）期間的請求：以 stub 紀錄的編號切分——/model 之前不得有 POST

@@ -3,6 +3,7 @@
 # D-026：session 與工作樹 task 不符時拒絕復用（fail-closed），且不發模型請求。--session-id／--resume 不符 → exit 2；
 # --continue 不符 → 視為沒有可續接的會話：exit 1＋'no recent session to continue'（PM 2026-12-20 06:26:20 裁決，見 docs/acceptance/D-026.md，與 Claude Code `claude -c` 一致）。
 # #4 以沙盒內 fake Anthropic 端點（127.0.0.1 隨機埠）計算模型請求次數；HOME、OMMD_SESSIONS_DIR 都在沙盒內，不讀寫 ~/.ommd、~/.moda。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

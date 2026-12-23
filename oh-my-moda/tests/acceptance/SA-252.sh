@@ -5,6 +5,7 @@
 #   另以 tools／整份請求本文搜尋偵測結果，排除只放在其他欄位的可能。
 # AC-242-03：stub 驅動模型呼叫 edit 改一行、write 新增檔，比對既有檔案（含非標準格式）逐位元組未被重格式化。
 # HOME＝沙盒假 HOME。約 20 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -13,7 +14,7 @@ command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 # 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER（例 0.9.0-rc.5）時版本不符即停止
 VER=$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1); echo "受測執行檔：$(command -v "$BIN")；$VER"
-[ -z "${QA_EXPECT_VER:-}" ] || [ "${VER##* }" = "$QA_EXPECT_VER" ] || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
+[ -z "${QA_EXPECT_VER:-}" ] || python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/ommd_version.py check "$QA_EXPECT_VER" <<<"$VER" || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
 
 ROOT="$SB/acc-sa252-$(date +%H%M%S)-$$"; mkdir -p "$ROOT" || exit 2
 export HOME="$SB/SA-252-home"; mkdir -p "$HOME/.ommd"

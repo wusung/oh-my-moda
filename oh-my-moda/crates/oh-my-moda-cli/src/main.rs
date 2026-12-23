@@ -34,7 +34,7 @@ mod max_tokens;
 mod commands;
 mod editor;
 mod interactive;
-mod paste;
+use oh_my_moda_cli::paste;
 mod prompt_sigint;
 mod retry_setup;
 mod session_helpers;
@@ -55,8 +55,8 @@ mod ide;
 use ide::handle_ide_mode;
 
 mod instance;
-
 pub(crate) mod remote_control;
+mod workspace_trust;
 use remote_control::{load_authorized_keys, RemoteControlClient, RemoteControlServer};
 
 /// Release version (SEMVER). `scripts/deploy-ommd.sh` computes the next semantic
@@ -148,14 +148,14 @@ fn main() {
     }
     // REQ-055 / FR-055-02..04: create the session worktree before any other
     // work so every subsequent path (background daemon, --print, interactive)
-    // runs with cwd inside the new worktree.
+    // runs with cwd inside the new worktree. 信任判定更早（D-114）。
+    workspace_trust::at_startup(&args);
     if args.worktree.is_some() {
         if let Err(e) = setup_worktree(args.worktree.clone().flatten()) {
             eprintln!("Error: {}", e);
             std::process::exit(1);
         }
     }
-    oh_my_moda_config::trust::bind_run_folder(args.trust_workspace); // D-113：在 --worktree 切換目錄之後
     // REQ-051 / AC-051-04: always indicate when running in safe mode.
     if args.safe_mode {
         crate::setup::safe_mode_notice::print();

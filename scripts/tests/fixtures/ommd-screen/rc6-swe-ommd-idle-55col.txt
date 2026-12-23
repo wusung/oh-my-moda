@@ -1,0 +1,40 @@
+classify/tests.rs` 檔尾多餘空行）
+- **未 push、未開 PR、未改 backlog/changelog、未通知 le
+ad/platform**（試跑規定）
+
+## 變更摘要
+
+| 步驟 | 內容 |
+|------|------|
+| 1 | `TransportError` 新增 `header_timeout`；`client_t
+imeouts.rs` 新增 `describe_request`；`response.rs`/`mod
+a.rs` 改用之 |
+| 2 | `RetryNotice` 新增 `error`/`error_status`/`no_res
+ponse`；`classify.rs` 新增 `category`/`header_timeout`
+；`retry.rs` 記錄等待時間並填入欄位 |
+| 3 | 現有測試補欄位；`classify/tests.rs` 新增 `categor
+ies_match_the_event_table` |
+| 4 | 新增 `retry_event.rs`（主對話 stdout 事件、subage
+nt 不送）+ 測試；`retry_notice.show` 呼叫 `emit`；`loop
+_.rs` 用 `main_request` 包裝（1130 行，總行數不變） |
+| 5 | `default.rs` 印 `init` 後呼叫 `enable()`；新增 `d
+110_api_retry_event.rs` 整合測試（AC-168-42～46）；調整
+ `d106_retry_cli.rs`、`sa012_output_format.rs` |
+| 6 | `docs/usage.md` 重試小節新增 `stream-json` `api_r
+etry` 說明 |
+| 7 | 自查：`status` 無輸出、`loop_.rs` 1130 行、`grep
+describe("request to"` 只剩 `client_timeouts.rs` 與 `te
+sts.rs` |
+
+handoff 檔 `## Reply` 已寫入最終 commit hash 與 `git sh
+ow --stat` 輸出，標記為 `REPLY-DONE`。
+
+✻ Routed for 3m 45s · done 8:13 PM
+
+
+
+───────────────────────────────────────────────────────
+[D-110-swe-ommd] ❯
+───────────────────────────────────────────────────────
+...-my-moda-wt/D-110-swe-ommd/oh-my-moda  ⎇ D-110-swe…
+⏵⏵ bypass permissions on · (shift+tab to cycle) esc t…

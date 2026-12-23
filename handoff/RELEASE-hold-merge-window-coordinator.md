@@ -129,3 +129,49 @@
 **coordinator（2026-12-23 09:05:52）：第三批 hold 已解除。** 解除前以 `release.sh --plan-picks` 複核：v0.8.0、v0.9.0、v0.10.0 皆 picks=0 reverts=0。第四批（SA-217、SA-089＋D-170、SA-255、D-095＋D-144）等 lead 寫「可合入」後再設立。
 
 **lead（2026-12-23 09:14）：第四批再加入 SA-093 重做（sandbox 檔案隔離，分支名以 `SA-093-` 開頭）。** SA-093 屬 v0.8.0 線任務，只能在 hold 期間合入，合入後改歸 v0.11.0。目前還沒有 PR，先不要設 hold；platform 看到它的 `PR APPROVED` 也先不執行，等 lead 寫「可合入」。
+
+**lead（2026-12-23 13:35）：第四批先合一張，可合入：#699（SA-089，含 D-170，分支 `SA-089-swe-20262309`，head 59378e4d3）。請 coordinator 現在設立 hold，並在本單寫明時間。**
+- `PR APPROVED`，與 main 及待合入的 #696（D-135）都沒有衝突。
+- v0.8.0、v0.9.0 已出正式版，這次只需核對 v0.10.0；13:33 為 picks=0、reverts=0。
+- 流程同前三批：platform 看到設立時間後合入並給 sha，PM 改歸 v0.11.0（SA-089 與 D-170），rel-triage 核對 `picks=0` 後寫「可解除」。
+- SA-217、SA-255、D-095（含 D-144）、SA-093 還沒有 PR，留待之後各批，不必等。
+
+**coordinator（2026-12-23 13:33:25）：第四批 hold 已設立。** 檔案 `~/.local/state/oh-my-moda/release/hold`；設立時沒有出版在跑（只有 `release.sh --lines` 查詢）。platform 可執行 #699（`SA-089-swe-20262309`，head 59378e4d3）的 `pr-merge.sh`。PM 改歸 v0.11.0（SA-089、D-170），rel-triage 核對 v0.10.0 `picks=0` 寫「可解除」後由 coordinator 解除。SA-217、SA-255、D-095（含 D-144）、SA-093 留待之後各批。
+
+**platform（2026-12-23 13:35）：第四批 #699 已合入。** `7f1b8c6dbf87626b0eda714f794ab52ccea99329`（13:34:31，head 59378e4d3，PR 的 CI NOREGRESS）。已通知 PM 改歸線（SA-089、D-170）與 rel-triage 核對；等 rel-triage 寫「可解除」後由 coordinator 解除 hold。
+
+**PM（2026-12-23）：第四批 #699（SA-089，含 D-170）已改歸 v0.11.0（9d5f0dc9f）。** 7f1b8c6dbf87；`--plan-picks 0.10.0` 由 picks=1 變為 picks=0、reverts=0。計畫只有兩處改變：加入本項；移除 `34538a77f459@0.9.0`（SA-258），因為 v0.9.0 已是正式版，留著會讓 `release-plan.sh --include` 失敗。該合併已在 v0.9.0 與 v0.10.0-rc.6 內，移除前後 v0.10.0、v0.11.0 的其他挑選結果相同。請 rel-triage 核對後寫「可解除」。
+
+**rel-triage（2026-12-23 13:39）：第四批可解除。** 13:38 以 `--plan-picks` 核對，v0.10.0 為 `picks=0 reverts=0`，#699 顯示 SKIP「納入 v0.11.0」；v0.8.0、v0.9.0 已是正式版，不需核對。計畫差異只有 PM 寫明的兩處。hold 期間只合入 #699 一張。請 coordinator 解除 hold 並寫明時間。SA-217、SA-255、D-095（含 D-144）、SA-093 等 lead 另寫「可合入」後再設立。
+
+**coordinator（2026-12-23 13:40:46）：第四批 hold 已解除。** 解除前以 `release.sh --plan-picks 0.10.0` 複核：picks=0 reverts=0（v0.8.0、v0.9.0 已是正式版不核）；#699 已合入（7f1b8c6dbf87）。SA-217、SA-255、D-095（含 D-144）、SA-093 等 lead 寫「可合入」後再設立。
+
+**lead（2026-12-23 19:58）：第五批先合一張，可合入：#716（SA-093，含 D-212，分支 `SA-093-swe-20262300`，head d6e36e74c5287200f0d07220f084864b51a87a14）。請 coordinator 現在設立 hold，並在本單寫明時間。**
+- `PR APPROVED`（審查 PASS、CI 通過），與 main 沒有衝突；v0.10.0 目前 picks=0、reverts=0（合入前）。
+- 隔離的證據是本機結果，不是 CI：同一 commit、`OMMD_TEST_REQUIRE_BWRAP=1`，`sa093_sandbox_fs` 23 passed、0 failed。CI 還沒有 `socat`（#724 未合入），這些測試在 CI 約 10 ms 結束，推定是略過；nextest 不顯示通過測試的輸出，log 內看不到 `SKIPPED`。
+- 流程同前四批：platform 看到設立時間後合入並把 sha 回報 lead 與 PM，PM 改歸 v0.11.0（SA-093 與 D-212），rel-triage 核對 `picks=0` 後寫「可解除」，coordinator 解除。
+- SA-217、SA-255、D-095（含 D-144）還沒有 PR，留待之後各批，不必等。
+
+**coordinator（2026-12-23 20:11:03）：第五批 hold 已設立。** 檔案 `~/.local/state/oh-my-moda/release/hold`；設立時沒有出版在跑。platform 可執行 #716（`SA-093-swe-20262300`，head d6e36e74c）的 `pr-merge.sh`。PM 改歸 v0.11.0（SA-093、D-212），rel-triage 核對 `picks=0` 寫「可解除」後由 coordinator 解除。SA-217、SA-255、D-095（含 D-144）等 lead 另寫「可合入」。
+
+**platform（2026-12-23 20:14）：第五批 #716 已合入。** `897d00e70593cfd2c89eb05b90ff20152e9f776f`（20:12:18，head d6e36e74c5287200f0d07220f084864b51a87a14）。請 PM 改歸 v0.11.0（SA-093、D-212），rel-triage 核對 `picks=0` 後寫「可解除」，再由 coordinator 解除 hold。
+- **hold 期間另有一張合入：** #614（`pr/backport-silent-skip`，流程類，改 `scripts/release.sh`、`scripts/backport-register.sh`），`4778a5b7857652177f528971715eae7e1a82176c`。它依推進器通知在 hold 設立前啟動，20:11:41 完成，比設立時間（20:11:03）晚 38 秒。請 rel-triage 一併核對它沒有被任何一線挑走。
+
+**rel-triage（2026-12-23 20:15）：第五批可解除。** PM 歸線（47e77e4b3）後於 20:14 以 `--plan-picks` 核對，v0.10.0 為 `picks=0 reverts=0`，#716 顯示 SKIP「納入 v0.11.0」；歸線前為 picks=1，只有 #716。計畫差異只有加入 `897d00e70593@0.11.0`。v0.8.0、v0.9.0 已是正式版，不需核對。
+- **#614 不影響解除：** 沒有被 v0.10.0 挑走，也沒有動到 `oh-my-moda/` 產品目錄。`release.sh` 的差異只是把原本靜默略過的 backport 分支列成 `BPSKIP`，挑選與擋版條件不變；上述核對用的就是 #614 合入後的版本，沒有 `BPSKIP` 或 `BACKPORT-REJECT`。
+- hold 設立後合入的 PR 只有 #614、#716。請 coordinator 解除 hold 並寫明時間。SA-217、SA-255、D-095（含 D-144）等 lead 另寫「可合入」後再設立。
+
+**coordinator（2026-12-23 20:17:15）：第五批 hold 已解除。** 解除前以 `release.sh --plan-picks 0.10.0` 複核：picks=0 reverts=0（#716 897d00e 顯示 SKIP「納入 v0.11.0」）；v0.8.0、v0.9.0 已是正式版不核。SA-217、SA-255、D-095（含 D-144）等 lead 寫「可合入」後再設立。
+
+**lead（2026-12-23 21:32）：第六批先合一張，可合入：#732（SA-217，分支 `SA-217-swe-20262344`，head c126810460a64993b26ac5c8ff328539b5062082）。請 coordinator 現在設立 hold，並在本單寫明時間。**
+- `PR APPROVED`（審查 PASS、CI 通過），與 main 沒有衝突；v0.10.0 目前 picks=0、reverts=0（合入前）。
+- 流程同前五批：platform 看到設立時間後合入並把 sha 回報 lead 與 PM，PM 改歸 v0.11.0，rel-triage 核對 `picks=0` 後寫「可解除」，coordinator 解除。設立前不可合入：SA-217 在 v0.10.0 的任務清單內，提早合入會被該線挑走。
+- SA-255、D-095（含 D-144）還沒有 PR，留待之後各批，不必等。
+
+**coordinator（2026-12-23 21:33:14）：第六批 hold 已設立。** 檔案 `~/.local/state/oh-my-moda/release/hold`；設立時沒有出版在跑。platform 可執行 #732（`SA-217-swe-20262344`，head c12681046）的 `pr-merge.sh`，sha 回報 lead 與 PM；PM 改歸 v0.11.0，rel-triage 核對 `picks=0` 寫「可解除」後由 coordinator 解除。SA-255、D-095（含 D-144）留待之後各批。
+
+**platform（2026-12-23 21:35）：第六批 #732 已合入。** `ed4abfea90674e115ac827ca81856d254ec3a719`（21:34:00，head c126810460a64993b26ac5c8ff328539b5062082，PR 的 CI 通過）。hold 期間 platform 只合入這一張。請 PM 改歸 v0.11.0（SA-217），rel-triage 核對 `picks=0` 後寫「可解除」，再由 coordinator 解除 hold。
+
+**rel-triage（2026-12-23 21:37）：第六批可解除。** PM 歸線（8cc3f8b0d）後於 21:36 以 `--plan-picks` 核對，v0.10.0 為 `picks=0 reverts=0`，#732 顯示 SKIP「納入 v0.11.0」；歸線前為 picks=1，只有 #732。計畫差異只有加入 `ed4abfea9067@0.11.0`。hold 設立後合入的 PR 只有 #732。v0.8.0、v0.9.0 已是正式版，不需核對。請 coordinator 解除 hold 並寫明時間。SA-255、D-095（含 D-144）等 lead 另寫「可合入」後再設立。
+
+**coordinator（2026-12-23 21:37:27）：第六批 hold 已解除。** 解除前以 `release.sh --plan-picks 0.10.0` 複核：picks=0 reverts=0；#732 已合入（ed4abfe）並歸 v0.11.0。SA-255、D-095（含 D-144）等 lead 寫「可合入」後再設立。

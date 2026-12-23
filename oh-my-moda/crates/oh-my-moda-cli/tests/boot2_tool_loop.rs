@@ -143,6 +143,7 @@ fn base_command(tag: &str, base_url: &str) -> Command {
         .env("OMMD_BASE_URL", base_url)
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env("OMMD_MODEL", "moda") // D-064: no implicit default model
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")

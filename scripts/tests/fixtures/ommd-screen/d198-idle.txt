@@ -1,0 +1,40 @@
+0.1.0
+Type /help for available commands.
+warning: scratchpad: refusing to use "/dev/null/ommd-1000" (a symlink, not a directory, or owned by
+another user); scratchpad disabled for this session
+╭────────────────────────────────────────────────────────────╮
+│ Welcome to oh my jet!                                      │
+│                                                            │
+│ Current directory: ~/work                                  │
+│ Model: moda                                                │
+╰────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+─────────────────────────────────────────────────────────────────────────────────── D-198-swe-ommd ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work  moda  ctx 0%
+⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents

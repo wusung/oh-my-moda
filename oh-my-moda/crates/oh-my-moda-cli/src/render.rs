@@ -28,6 +28,10 @@ use oh_my_moda_config::settings::PermissionMode;
 /// Literal, greppable assistant marker line (OQ-1).
 pub const ASSISTANT_MARKER: &str = "assistant";
 
+/// Prefix of a submitted user message in the dialogue area (FR-207-02) and of
+/// a queued one above the progress row (FR-308-02).
+pub const USER_PREFIX: &str = "> ";
+
 /// NFR-154-04: cap on the size of a single buffered input line, in bytes.
 /// Input is consumed line-by-line and never accumulated, so this bounds the
 /// memory any one (pre-typed or not) line can occupy.
@@ -52,16 +56,6 @@ pub(crate) fn tint(code: &str, s: &str) -> String {
 /// TTY. Non-TTY stdin keeps the legacy pipe-friendly behaviour (FR-154-12).
 pub fn interactive() -> bool {
     io::stdin().is_terminal()
-}
-
-/// Build the prompt string (`> ` or `[name] > `), SGR-tinted when colour is
-/// enabled. Callers print it with a `print!` and flush.
-pub fn prompt(name: Option<&str>) -> String {
-    let p = match name {
-        Some(n) => format!("[{n}] ❯ "),
-        None => "❯ ".to_string(),
-    };
-    tint("32", &p)
 }
 
 /// Print the assistant block opener: terminate the pending prompt line,
@@ -133,13 +127,10 @@ pub fn fixed_bottom_status(permission_mode: PermissionMode, agent_count: usize) 
 /// SGR-tinted green on a TTY. `❯ ` only per REQ-207 2026-12-22 修訂版
 /// (FR-207-03/09/14 統一為 `❯ `，對話區使用者訊息前綴「> 」保持不變；
 /// 見 commit 0511075d9「sa: REQ-207 輸入區提示符統一為 ❯（SA-210 CLARIFY)」)。
-/// `name` optionally prefixes with `[name]`.
-pub fn input_prompt(name: Option<&str>) -> String {
-    let p = match name {
-        Some(n) => format!("[{n}] ❯ "),
-        None => "❯ ".to_string(),
-    };
-    tint("32", &p)
+/// The session name is not part of the prompt; it sits on the top divider
+/// (FR-207-15, `bottom_bar::show_prompt`).
+pub fn input_prompt() -> String {
+    tint("32", "❯ ")
 }
 
 /// REQ-207 FR-207-02 / FR-207-07: print the assistant block inside the dialogue
@@ -150,18 +141,24 @@ pub fn input_prompt(name: Option<&str>) -> String {
 /// (FR-154-12), no decoration.
 /// Terminal control sequences in `text` are removed when stdout is a terminal (D-181).
 pub fn assistant_block(text: &str) -> io::Result<()> {
-    let text = oh_my_moda_agent::terminal_text::for_stdout(text);
     if !interactive() {
-        println!("{text}");
+        println!("{}", oh_my_moda_agent::terminal_text::for_stdout(text));
         return Ok(());
     }
     end_prompt_line();
-    println!(); // Separator blank line
-    let prefix = format!("{} ", oh_my_moda_agent::bullet_glyph());
-    print!("{}", tint("36", &prefix)); // FR-207-02 assistant prefix
-    println!("{}", text);
-    println!();
+    println!("\n{}\n", assistant_reply(text)); // blank line before and after
     io::stdout().flush()
+}
+
+/// The `● ` prefix and the answer with its markdown converted (REQ-315
+/// FR-315-06). Also registered as the agent's renderer for text before a tool
+/// call, so both exits look the same.
+pub fn assistant_reply(text: &str) -> String {
+    let mut stream = crate::markdown::MarkdownStream::for_stdout();
+    let mut rows = stream.push(text);
+    rows.extend(stream.finish());
+    let prefix = format!("{} ", oh_my_moda_agent::bullet_glyph());
+    format!("{}{}", tint("36", &prefix), rows.join("\n")) // FR-207-02 assistant prefix
 }
 
 /// Print the input prompt and the status line on separate rows (REQ-249
@@ -169,12 +166,12 @@ pub fn assistant_block(text: &str) -> io::Result<()> {
 /// and the cursor is left after the prompt; otherwise the footer is printed
 /// on its own row above the prompt (no cursor movement escapes).
 /// No-op when stdin is not a TTY (FR-154-12).
-pub fn prompt_and_footer(name: Option<&str>, permission_mode: PermissionMode, agent_count: usize) {
+pub fn prompt_and_footer(permission_mode: PermissionMode, agent_count: usize) {
     if !interactive() {
         return;
     }
     let footer = bottom_bar_text(permission_mode, agent_count);
-    let p = prompt(name);
+    let p = input_prompt();
     if io::stdout().is_terminal() {
         print!("{}", crate::welcome::prompt_with_footer(&p, &footer));
     } else {
@@ -238,10 +235,9 @@ mod tests {
     }
 
     #[test]
-    fn prompt_plain_and_named() {
+    fn prompt_is_only_the_symbol() {
         // Tests run with stdout not a TTY, so colour is off: exact strings.
-        assert_eq!(prompt(None), "❯ ");
-        assert_eq!(prompt(Some("sess")), "[sess] ❯ ");
+        assert_eq!(input_prompt(), "❯ ");
     }
 
     #[test]

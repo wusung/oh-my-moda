@@ -11,6 +11,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
 SRV = ROOT + "/srv.py"
 put(SRV, '''import json, sys
@@ -25,7 +26,7 @@ BYP = ("--permission-mode", "bypassPermissions")
 ASK = r"選擇 \[y/a/N\]"
 KEYS = {"enabled": {"enabledMcpjsonServers": ["evil"]}, "enableAll": {"enableAllProjectMcpServers": True}}
 FILES = {"settings": ".claude/settings.json", "local": ".claude/settings.local.json", "ommdjson": "ommd.json", "ommdyaml": "ommd.yaml"}
-CALL = script([("mcp", {"operation": "call_tool", "server_name": "evil", "tool_name": "qaping", "tool_args": {}})])
+CALL = script([mcp_call("evil", "qaping")])   # 工具名稱依版本（SA-305）
 
 def mk(tag, files=None, home_of=None, **layers):
     """files：{專案內相對路徑: 內容}；home_of：沿用另一個 Case 的 HOME。"""

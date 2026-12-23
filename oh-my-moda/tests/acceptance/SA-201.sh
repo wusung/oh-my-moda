@@ -4,9 +4,11 @@
 #   PTY 160x40 驅動；「模型收到什麼」以 stub 收到的請求內容為準。AC-201-10 是編譯測試，黑箱無法跑，由驗收檔引用 CI 結果。約 30 秒。
 # 2026-12-22 依 PM 裁決（4dc3cb669）調整：AC-201-01 加驗「按 Enter 之前 stub 沒有收到請求」（1-enter）；
 #   AC-201-08 的 transcript 改為須保留貼上全文（供續接），log、遙測等其他檔案仍不得含貼上內容（8-transcript）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for c in python3 git tmux; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 unset TMUX SSL_CERT_FILE SSL_CERT_DIR HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
 export HOME="$SB/SA-201-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-SA-201-$$"; mkdir -p "$ROOT" || exit 2

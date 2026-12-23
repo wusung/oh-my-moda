@@ -8,6 +8,7 @@
 #   (1) #9 等不到 /login 的金鑰提示時不再把 K 打進主輸入列。原本會把 K 當一般訊息送出，K 因此回顯並寫入對話記錄，#7 誤報洩漏。
 #   (2) #6、#7、#8 改看「實際的」憑證檔（REQ 路徑不存在時用舊路徑 ~/.moda/auth.json）；原本比對不存在的檔案，#8「已登入」情境形同沒測。路徑是否符合 REQ 仍由 #3 判定。
 #   (3) #8 加正向對照：同樣的 TTY 流程改為輸入金鑰，必須登入成功且不回顯。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -15,6 +16,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 
 for v in $(compgen -e | grep -E '^(OMMD_|MODA_|ANTHROPIC_|CLAUDE_CODE_)'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ROOT="$SB/acc-sa221"; mkdir -p "$ROOT/proj" "$ROOT/out" "$ROOT/tools" || exit 2
 export HOME="$SB/SA-221-home"; mkdir -p "$HOME"; cd "$ROOT/proj" || exit 2
 K="sa221-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
@@ -214,7 +216,7 @@ if [ $C8A -eq 0 ] && [ $C8B -eq 0 ] && [ $C8C -eq 0 ]; then ok 8 "Ctrl-C 取消�
 # 9 AC-221-09（斜線命令）：PTY 互動 ommd；/login 選 moda（Enter＝預設）、貼 K → 同 session 送出成功；/logout → 送出失敗並提示登入
 echo "# AC-221-09"
 rm -f "$STORE" "$LEGACY"; : > "$ROOT/stub.log"
-STEPS=$(jq -nc --arg k "$K" '[{"wait":"> ","t":25},{"sleep":2},
+STEPS=$(jq -nc --arg k "$K" '[{"wait":"[>❯] ","t":25},{"sleep":2},
  {"mark":"LOGIN"},{"send":"/login"},{"sleep":0.5},{"send":"\r"},{"wait":"選擇提供者|provider","t":10,"need":true},{"sleep":0.5},{"send":"\r"},
  {"wait":"API 金鑰","t":10,"need":true},{"sleep":0.5},{"send":$k,"secret":true},{"sleep":0.3},{"send":"\r"},{"wait":"已登入|登入失敗|登入取消","t":10},{"sleep":1},
  {"mark":"SEND1"},{"send":"reply OK"},{"sleep":0.5},{"send":"\r"},{"wait":"STUB-OK|ommd:|error|Error","t":30},{"sleep":2},

@@ -1,6 +1,8 @@
 use crate::*;
 use crate::args::Args;
+use oh_my_moda_agent::repo_git;
 use oh_my_moda_agent::tool::worktree_access;
+use oh_my_moda_config::settings::layer_merge::project_allow;
 use serde_json::Value;
 use std::path::Path;
 
@@ -9,6 +11,7 @@ pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，�
 pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
 pub(crate) mod safe_mode_notice;
+pub(crate) mod sandbox_notice;
 
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
@@ -40,8 +43,8 @@ pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src
 /// The worktree is placed at `<repo-root>/.ommd-worktrees/<name>` on a new branch
 /// named after `<name>`. On success the process cwd is switched into the worktree.
 pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::PathBuf, String> {
-    let out = std::process::Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
+    let out = repo_git::command(Path::new("."), &["rev-parse", "--show-toplevel"])
+        .map_err(|e| e.to_string())?
         .output()
         .map_err(|e| format!("--worktree requires git, but failed to execute it: {}", e))?;
     if !out.status.success() {
@@ -66,24 +69,23 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     };
 
     let wt_path = repo_root.join(".ommd-worktrees").join(&name);
-    let status = std::process::Command::new("git")
-        .arg("worktree")
-        .arg("add")
-        .arg("-b")
-        .arg(&name)
+    // 擷取輸出：git 接觸不到終端機，就不會啟動 pager（D-114）。
+    let added = repo_git::command(&repo_root, &["worktree", "add", "-b", &name])
+        .map_err(|e| format!("--worktree: {e}"))?
         .arg(&wt_path)
-        .current_dir(&repo_root)
-        .status()
+        .output()
         .map_err(|e| format!("failed to execute 'git worktree add': {}", e))?;
-    if !status.success() {
+    if !added.status.success() {
         return Err(format!(
-            "'git worktree add' failed for '{}' (branch '{}' or path may already exist)",
+            "'git worktree add' failed for '{}' (branch '{}' or path may already exist): {}",
             wt_path.display(),
-            name
+            name,
+            String::from_utf8_lossy(&added.stderr).trim()
         ));
     }
     std::env::set_current_dir(&wt_path)
         .map_err(|e| format!("failed to enter worktree {}: {}", wt_path.display(), e))?;
+    oh_my_moda_config::trust::rebind(); // 同一個 repo，沿用啟動時的信任判定（D-114）
     oh_my_moda_config::path_rules::set_session_root();
     // 寫入 worktree 狀態，使 worktree_access::current_worktree_root() 能綁定
     // 當前 worktree，進而讓 is_path_allowed 的 worktree 隔離正常施加，
@@ -185,7 +187,7 @@ pub(crate) fn auto_permission_prompts_warning() -> Option<String> {
     }
     Some(
         "ommd: warning: auto permission prompts are in effect (--permission-prompts auto): \
-         all tool calls are auto-approved; ommd has NO sandbox. Path isolation only blocks writes \
+         all tool calls are auto-approved; Bash has NO sandbox unless sandbox.enabled is true. Path isolation only blocks writes \
          into other linked worktrees of the same repository, and only when the cwd is a linked git \
          worktree or an EnterWorktree session is active; reads are never isolated — readable paths outside the cwd \
          (including ~/.config/ credential paths) are NOT protected."
@@ -205,6 +207,7 @@ pub(crate) fn collect_startup_warnings(
 ) -> (Settings, Vec<String>) {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
     let mut warnings: Vec<String> = report.warning_lines_once();
+    warnings.extend(project_allow::ignored_lines_once()); // D-114
     warnings.extend(oh_my_moda_config::path_rules::advice::startup_warnings()); // D-148；safe mode 也套用權限規則（D-174）
     let mut settings = report.settings;
     // REQ-176：cleanupPeriodDays 驗證（fail-closed）＋背景保留期 sweep（啟動不等待）。
@@ -273,13 +276,8 @@ pub(crate) fn collect_startup_warnings(
     );
     settings.context.autocompact = window;
     warnings.extend(window_warnings);
-    // REQ-073 FR-073-08：偵測 OS 層沙箱（bubblewrap/socat）。不可用時於啟動輸出降級警告
-    // 並以無沙箱運行；failIfUnavailable=true 時由權限閘門拒絕所有 shell 命令（AC-073-04）。
-    let sandbox_available = oh_my_moda_agent::tool::sandbox::probe_sandbox_availability();
-    if !sandbox_available {
-        warnings.push(oh_my_moda_agent::tool::sandbox::SANDBOX_UNAVAILABLE_NOTICE.to_string());
-    }
-    settings.sandbox.os_sandbox_available = sandbox_available;
+    warnings.extend(sandbox_notice::once(settings.sandbox.enabled)); // REQ-073
+    oh_my_moda_agent::tool::sandbox::fix_paths(&settings.sandbox);
     (settings, warnings)
 }
 
@@ -432,6 +430,21 @@ pub(crate) fn apply_config(args: &mut Args) {
     for warning in oh_my_moda_config::add_dir::register(&args.add_dir) {
         eprintln!("{warning}");
     }
+    register_protected_paths(args);
+}
+
+/// D-135：旗標指定的檔案與目錄也是受保護路徑；同樣須在切換 cwd 之前登記。
+/// `--settings` 直接給 JSON 時，登記的是實際載入的暫存檔（`OMMD_SETTINGS_FILE`）。
+fn register_protected_paths(args: &Args) {
+    let settings = args.settings.as_ref().and_then(|_| std::env::var_os("OMMD_SETTINGS_FILE"));
+    let paths = [
+        args.plugin_dir.as_deref().map(Path::new),
+        settings.as_deref().map(Path::new),
+        args.mcp_config.as_deref().map(Path::new),
+        args.agents.as_deref().map(Path::new),
+    ];
+    let paths: Vec<&Path> = paths.into_iter().flatten().collect();
+    oh_my_moda_config::permission::protected::register_startup(&paths);
 }
 
 /// REQ-016：依 `--debug [filter]`／`--debug-file <path>` 啟用偵錯模式（在 `--config` 覆寫之後）。

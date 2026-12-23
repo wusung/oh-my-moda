@@ -1,0 +1,40 @@
+│ Current directory:
+ ~/work
+
+ │
+│ Model: moda
+
+
+ │
+╰───────────────────
+────────────────────
+────────────────────
+─╯
+> TOOL go
+● Bash(touch made_by
+_tool)
+
+Permission required
+for:
+    Execute bash com
+    mand: touch made
+    _by_tool: Manual
+     mode: per-call
+    approval require
+    d
+Allow this action? [
+y/n]: y
+⎿ (no output)
+
+● STUB-ANSWER
+
+✻ Mapped for 20s · d
+one 9:14 PM
+
+
+
+─── D-198-swe-ommd ─
+❯
+────────────────────
+~/work  moda  ctx …
+⏵⏵ (shift+tab to c…

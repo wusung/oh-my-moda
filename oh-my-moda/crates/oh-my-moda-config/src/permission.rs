@@ -18,12 +18,16 @@ use crate::bash_words::split_words;
 use crate::permission_rules::RuleDecision;
 use crate::settings::{PermissionMode, PermissionPrompts};
 
+pub mod bash_files;
 pub mod fs_command;
+mod hook_vote;
+pub mod protected;
 pub mod resolve;
 pub mod scope;
 mod sed;
 
 pub use fs_command::fs_command_in_cwd;
+pub use hook_vote::HookVote;
 
 /// 工具呼叫的分類（供 acceptEdits 矩陣判斷）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +44,8 @@ pub enum ToolClass {
     ReadOnlyOutsideWorkingDirs(PathBuf),
     /// write/edit/Bash fs 指令的目標無法解析（連結迴圈、無法讀取；D-134）；acceptEdits 直接拒絕
     UnresolvablePath(PathBuf),
+    /// 寫入受保護路徑或刪除關鍵路徑（D-135）；allow 規則不能核准。`unresolvable` 同上一項
+    Guarded { hit: protected::Hit, unresolvable: bool },
     /// 其他（需完整權限流程）
     Other,
 }
@@ -49,6 +55,10 @@ pub enum ToolClass {
 pub enum Decision {
     /// 直接放行。
     Allow,
+    /// PreToolUse hook 的 `allow` 放行：不詢問，auto 模式也不送分類器（D-196）。
+    HookAllow,
+    /// PreToolUse hook 的 `ask`：每個模式都要有人回答，沒有人能回答時由呼叫端拒絕（D-196）。
+    HookAsk,
     /// 需要使用者互動確認；字串為提示內容（含命中原因）。
     Prompt { reason: String },
     /// 拒絕；字串為完整錯誤訊息（含原因，供 tool_result 回饋模型）。
@@ -184,6 +194,35 @@ pub fn classify_tool(
     home: Option<&Path>,
     requires_permission: bool,
 ) -> ToolClass {
+    classify_tool_in(tool_name, args, cwd, home, requires_permission, &protected::Session::default())
+}
+
+/// 同上；`session` 提供受保護路徑的例外與額外保護的路徑（D-135）。
+pub fn classify_tool_in(
+    tool_name: &str,
+    args: &Value,
+    cwd: &Path,
+    home: Option<&Path>,
+    requires_permission: bool,
+    session: &protected::Session,
+) -> ToolClass {
+    let class = classify_by_scope(tool_name, args, cwd, home, requires_permission);
+    if class == ToolClass::ReadOnly {
+        return class;
+    }
+    match protected::check(tool_name, args, cwd, home, session) {
+        Some(hit) => ToolClass::Guarded { hit, unresolvable: matches!(class, ToolClass::UnresolvablePath(_)) },
+        None => class,
+    }
+}
+
+fn classify_by_scope(
+    tool_name: &str,
+    args: &Value,
+    cwd: &Path,
+    home: Option<&Path>,
+    requires_permission: bool,
+) -> ToolClass {
     // D-095：依工具屬性判斷是否需要權限。免權限工具（todowrite、read、subagent 家族…）
     // 在 Manual 模式下不逐次詢問；settings 的 deny／ask 規則由 decide() 優先評估，
     // 與此屬性無關（deny 一律擋）。
@@ -261,7 +300,7 @@ pub fn deny_read_hit(
 
 /// 逐次決策主函式（FR-153-05 矩陣；純函式）。
 ///
-/// 優先序：deny 規則 > ask 規則 > allow 規則 > mode 預設行為；
+/// 優先序：deny 規則 > ask 規則 > 受保護與關鍵路徑（D-135） > allow 規則 > mode 預設行為；
 /// `fail_closed` 會把任何放行／詢問效果鉗制為拒絕（非互動或 `prompts != User`）
 /// 或逐次詢問（互動且 `prompts == User`）。
 #[allow(clippy::too_many_arguments)]
@@ -271,6 +310,24 @@ pub fn decide(
     interactive: bool,
     class: ToolClass,
     rules: &RuleDecision,
+    fail_closed: bool,
+    fail_closed_source: Option<&str>,
+    display: &str,
+) -> Decision {
+    decide_with_hook(mode, prompts, interactive, class, rules, HookVote::None, fail_closed, fail_closed_source, display)
+}
+
+/// 同 [`decide`]，另計入 PreToolUse hook 的決策（D-196；REQ-004 FR-004-07）。
+///
+/// 優先序：deny 規則 > ask 規則 > hook `ask` > 受保護與關鍵路徑 > hook `allow` > allow 規則 > mode 預設行為。
+#[allow(clippy::too_many_arguments)]
+pub fn decide_with_hook(
+    mode: PermissionMode,
+    prompts: PermissionPrompts,
+    interactive: bool,
+    class: ToolClass,
+    rules: &RuleDecision,
+    hook: HookVote,
     fail_closed: bool,
     fail_closed_source: Option<&str>,
     display: &str,
@@ -301,7 +358,7 @@ pub fn decide(
     };
     let clamp = |d: Decision| -> Decision {
         match d {
-            Decision::Allow | Decision::Prompt { .. } => {
+            Decision::Allow | Decision::HookAllow | Decision::HookAsk | Decision::Prompt { .. } => {
                 if fail_closed {
                     if prompts == PermissionPrompts::User && interactive {
                         prompt_fail_closed()
@@ -347,8 +404,17 @@ pub fn decide(
                 ),
             }
         }
-        RuleDecision::Allow(_) => clamp(Decision::Allow),
-        RuleDecision::Unmatched => clamp(decide_unmatched(mode, class)),
+        _ if hook == HookVote::Ask => match clamp(Decision::HookAsk) {
+            // fail-closed 也要詢問：同一次詢問，保留 hook 的理由
+            Decision::Prompt { .. } => Decision::HookAsk,
+            decision => decision,
+        },
+        rule => clamp(match (protected::decision(mode, &class), rule) {
+            (Some(guarded), _) => guarded,
+            _ if hook.approves(mode, &class) => Decision::HookAllow,
+            (None, RuleDecision::Allow(_)) => Decision::Allow,
+            (None, _) => decide_unmatched(mode, class),
+        }),
     }
 }
 

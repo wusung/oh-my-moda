@@ -1,0 +1,171 @@
+//! D-124：互動會話切換的唯一路徑（`/clear`、`/reset`、`/new`、`/resume`、`/teleport`）。
+//!
+//! 所有每會話狀態都在 [`Switch::activate`] 一次換掉；新增每會話狀態時加在那裡，
+//! 不要在各指令內各自更新。語意對齊 Claude Code：`/clear` 以空的上下文開始新會話，
+//! 舊會話保留可續接；`/clear <name>` 為舊會話命名，不帶參數則新會話沿用原名稱。
+
+use super::auto_recap::AutoRecap;
+use super::{goal_command, goal_loop};
+use crate::args::validate_session_name;
+use crate::session_helpers::{attach_history, persist_session_name, pick_session_interactive};
+use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
+use oh_my_moda_agent::slash_commands::{SlashCommandHandler, CLEAR_SCREEN};
+use oh_my_moda_agent::Agent;
+use std::io::Write;
+use std::sync::{Arc, Mutex};
+use uuid::Uuid;
+
+/// 目前會話；`id` 為 `None` 表示不持久化。
+pub(crate) struct Current {
+    pub(crate) id: Option<Uuid>,
+    pub(crate) name: Option<String>,
+    /// 啟動時接續的會話已有的名稱（沒有給 `--name`）；只用於上分隔線（D-195）。
+    resumed_name: Option<String>,
+}
+
+impl Current {
+    pub(crate) fn at_startup(id: Option<Uuid>, name: Option<String>) -> Self {
+        let resumed_name = if name.is_none() { id.as_ref().and_then(stored_name) } else { None };
+        Self { id, name, resumed_name }
+    }
+
+    /// 上分隔線顯示的名稱（FR-207-15）。
+    pub(crate) fn shown_name(&self) -> Option<&str> {
+        self.name.as_deref().or(self.resumed_name.as_deref())
+    }
+}
+
+/// 切換會話時要一併更新的對象。
+pub(crate) struct Switch<'a> {
+    pub(crate) agent: &'a Arc<Mutex<Agent>>,
+    pub(crate) handler: &'a mut SlashCommandHandler,
+    pub(crate) recap: &'a mut AutoRecap,
+    pub(crate) current: &'a mut Current,
+    pub(crate) no_persistence: bool,
+}
+
+/// 處理會切換會話的指令；不是這類指令時回傳 `false`。
+pub(crate) fn command(input: &str, ctx: &mut Switch<'_>) -> bool {
+    let (head, rest) = input.split_once(char::is_whitespace).unwrap_or((input, ""));
+    match (head, rest.trim()) {
+        ("/clear" | "/reset" | "/new", name) => ctx.clear(name),
+        ("/resume", "") => ctx.resume(),
+        // SA-053 / REQ-053-04：`/teleport` 返回原會話或切換至指定會話。
+        ("/teleport", "") => super::handle_teleport_return(ctx),
+        ("/teleport", target) => super::handle_teleport_to(ctx, target),
+        _ => return false,
+    }
+    true
+}
+
+impl Switch<'_> {
+    /// 換到 `id`（`None`＝不持久化的空對話）。呼叫前須確認會話已存在。
+    pub(super) fn activate(&mut self, id: Option<Uuid>) {
+        let name = match &id {
+            Some(id) => stored_name(id),
+            None => self.current.name.clone(),
+        };
+        {
+            let mut agent = self.agent.lock().unwrap_or_else(|e| e.into_inner());
+            agent.unbind_session();
+            if let Some(id) = &id {
+                agent.init_scratchpad(id);
+            }
+            attach_history(&mut agent, id, false);
+        }
+        self.handler.set_session(id);
+        self.handler.background_reviews.detach();
+        *self.recap = AutoRecap::new();
+        goal_loop::set_session(id);
+        goal_loop::forget_deferred();
+        oh_my_moda_cli::statusline::switch_session(id, name.clone());
+        if name != self.current.name && oh_my_moda_cli::render::interactive() {
+            print!("\x1b]0;{}\x1b\\", name.as_deref().unwrap_or("ommd"));
+            let _ = std::io::stdout().flush();
+        }
+        *self.current = Current { id, name, resumed_name: None };
+    }
+
+    fn clear(&mut self, old_name: &str) {
+        if !old_name.is_empty() {
+            if let Err(e) = validate_session_name(old_name) {
+                eprintln!("Error: {}", e.replacen("--name", "session name", 1));
+                return;
+            }
+        }
+        let id = if self.no_persistence {
+            if !old_name.is_empty() {
+                self.current.name = None;
+            }
+            None
+        } else {
+            match self.create_next(old_name) {
+                Ok(id) => {
+                    goal_command::clear_on_new_conversation(self.agent); // FR-091-06
+                    Some(id)
+                }
+                Err(e) => {
+                    eprintln!("Error: could not start a new conversation: {e} (staying in the current one)");
+                    return;
+                }
+            }
+        };
+        self.leave_teleport();
+        self.activate(id);
+        println!("{CLEAR_SCREEN}");
+    }
+
+    /// 建立新會話並處理命名；任一步失敗就移除新記錄，不切換。
+    fn create_next(&self, old_name: &str) -> Result<Uuid, SessionError> {
+        let store = SessionStore::with_default_dir();
+        let id = Uuid::new_v4();
+        let named = store.load_or_create(id).and_then(|_| match (&self.current.id, old_name) {
+            (Some(old), "") => match stored_name(old) {
+                Some(name) => persist_session_name(&store, &id, &name),
+                None => Ok(()),
+            },
+            (Some(old), name) => persist_session_name(&store, old, name),
+            (None, _) => Ok(()),
+        });
+        if named.is_err() {
+            let _ = std::fs::remove_file(store.record_path(&id));
+        }
+        named.map(|_| id)
+    }
+
+    fn resume(&mut self) {
+        let Some(id) = pick_session_interactive() else {
+            println!("resume cancelled");
+            return;
+        };
+        let store = SessionStore::with_default_dir();
+        if let Err(e) = oh_my_moda_agent::history::read_history(&store.messages_path(&id)) {
+            eprintln!("Error: could not read session history {id}: {e}");
+            return;
+        }
+        match store.load_existing(&id) {
+            Ok(Some(_)) => {
+                if self.current.id != Some(id) {
+                    self.leave_teleport();
+                    self.activate(Some(id));
+                }
+                println!("Session: {id} (loaded)");
+            }
+            Ok(None) => eprintln!("Error: session not found: {id}"),
+            Err(e) => eprintln!("Error: could not load session {id}: {e}"),
+        }
+    }
+
+    fn leave_teleport(&self) {
+        let mut agent = self.agent.lock().unwrap_or_else(|e| e.into_inner());
+        agent.teleport_mode = false;
+        agent.teleport_origin = None;
+        agent.teleport_current = None;
+    }
+}
+
+/// 會話記錄上的名稱；只讀，不更新使用時間。
+fn stored_name(id: &Uuid) -> Option<String> {
+    let id = id.to_string();
+    SessionStore::with_default_dir().list_sessions().into_iter().find(|s| s.id == id)?.name
+}

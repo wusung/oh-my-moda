@@ -15,15 +15,15 @@
 //! - D-137：專案內的設定檔只能拒絕、不能核准；被忽略的核准在 stderr 印一行。
 //! - D-086：`.mcp.json` 條目上的 `approved`／`rejected` 一律忽略（進版控的檔不得自帶核准）。
 
-use super::config::{load_scope, local_store, McpServerConfig, Scope};
-use oh_my_moda_agent::prompt_text::prompt_text;
+use super::config::{load_scope, local_store, scope_location, McpServerConfig, Scope, OLD_FILE_LABEL};
 use oh_my_moda_config::denied_mcp::DeniedMcpServers;
-use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
+use oh_my_moda_config::mcp::{McpConfig, McpServer, McpServerEntry};
+use oh_my_moda_config::mcp_expand::server_vars;
 use oh_my_moda_config::mcpjson_choices::{McpjsonChoices, SettingsVerdict};
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::Path;
 
+mod approval_prompt;
 pub(crate) mod local_choices;
 pub(crate) mod user_choices;
 
@@ -79,7 +79,7 @@ pub(crate) fn load_for_session(policy: PendingPolicy, denied: &DeniedMcpServers)
         return McpConfig::empty();
     };
     let choices = user_choices::load(&cwd);
-    load_scoped(&cwd, denied, &choices, policy, &mut ask_stdin)
+    load_scoped(&cwd, denied, &choices, policy, &mut approval_prompt::ask)
 }
 
 /// 依 scope 載入並合併（`ask` 回 None＝沒有回答：本次不載入、不寫回）。
@@ -101,29 +101,34 @@ pub(crate) fn load_scoped(
         }
     };
     let (user, project, local) = (read(Scope::User), read(Scope::Project), read(Scope::Local));
-    let visible = |name: &str, cfg: &McpServerConfig| {
-        let command: Vec<&str> = cfg
-            .command
-            .as_deref()
-            .into_iter()
-            .chain(cfg.args.iter().map(String::as_str))
-            .collect();
-        !denied.hide_and_log(name, cfg.url.as_deref(), Some(command.as_slice()))
-    };
+    // 展開只在記憶體內進行，供政策比對；核准畫面只用原文，核准之後才會啟動。
+    let vars = server_vars();
+    let visible = |name: &str, cfg: &McpServerConfig| !denied.hide_and_log(name, &cfg.raw().expand(&vars));
     let considered = |name: &str, cfg: &McpServerConfig| !local.contains_key(name) && visible(name, cfg);
     if notice {
         user_choices::print_ignored_notice(choices, project.iter().filter(|(n, c)| considered(n, c)).map(|(n, _)| n));
     }
+    if policy == PendingPolicy::Ask {
+        let pending = |n: &str, c: &McpServerConfig| {
+            project_decision(n, choices) == ProjectDecision::Pending && considered(n, c)
+        };
+        approval_prompt::show_all(project.iter().filter(|(n, c)| pending(n, c)));
+    }
     let state = local_store::state_path();
     let project = approve_project(&state, cwd, project, choices, policy, ask, considered);
     let mut servers = BTreeMap::new();
-    for (name, cfg) in user.into_iter().chain(project).chain(local) {
-        if !visible(&name, &cfg) {
+    let scoped = |scope, servers: BTreeMap<_, _>| servers.into_iter().map(move |(name, cfg)| (scope, name, cfg));
+    for (scope, name, cfg) in
+        scoped(Scope::User, user).chain(scoped(Scope::Project, project)).chain(scoped(Scope::Local, local))
+    {
+        let Some(entry) = to_entry(&cfg) else { continue };
+        let origin = if cfg.from_old_file { OLD_FILE_LABEL.to_string() } else { scope_location(scope, cwd) };
+        // 政策比對與連線使用同一份展開結果（REQ-299 FR-299-06）。
+        let server = McpServer::new(entry, &vars, origin);
+        if denied.hide_and_log(&name, server.expanded()) {
             servers.remove(&name);
-            continue;
-        }
-        if let Some(entry) = to_entry(&cfg) {
-            servers.insert(name, entry);
+        } else {
+            servers.insert(name, server);
         }
     }
     McpConfig { servers }
@@ -189,10 +194,13 @@ fn to_entry(cfg: &McpServerConfig) -> Option<McpServerEntry> {
         return None;
     }
     Some(McpServerEntry {
+        kind: Some(cfg.transport.clone()),
+        legacy_kind: None,
         command: cfg.command.clone(),
         args: cfg.args.clone(),
         env: cfg.env.clone(),
         url: cfg.url.clone(),
+        headers: cfg.headers.clone(),
         allowed_commands: Vec::new(),
     })
 }
@@ -201,24 +209,6 @@ fn to_entry(cfg: &McpServerConfig) -> Option<McpServerEntry> {
 pub(crate) fn merge_flag(mut scoped: McpConfig, flag: McpConfig) -> McpConfig {
     scoped.servers.extend(flag.servers);
     scoped
-}
-
-/// 以 stderr 詢問、stdin 讀一行；EOF 或讀取失敗回 None。詢問顯示前輸入的內容不會成為答案（D-149）。
-fn ask_stdin(name: &str, cfg: &McpServerConfig) -> Option<Answer> {
-    let target = cfg.command.as_deref().or(cfg.url.as_deref()).unwrap_or("");
-    let server = format!("'{}'（{} {}）", name, target, cfg.args.join(" "));
-    let show = || {
-        let mut err = std::io::stderr();
-        writeln!(err, "{}", prompt_text("此專案的 .mcp.json 有新的 MCP 伺服器：", &server))?;
-        writeln!(err, "  [y] 使用此伺服器  [a] 使用本專案所有 .mcp.json 伺服器  [N] 不使用")?;
-        write!(err, "選擇 [y/a/N]: ")?;
-        err.flush()
-    };
-    let mut line = String::new();
-    match oh_my_moda_ui::stdin_gate::ask_line(show, &mut line) {
-        Ok(0) | Err(_) => None,
-        Ok(_) => Some(parse_answer(&line)),
-    }
 }
 
 #[cfg(test)]

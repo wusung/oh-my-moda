@@ -4,11 +4,13 @@
 #   假 HOME＝$SB/SA-016-home（settings 內設 hooks），--mcp-config 給一個 MCP server；模型請求送 127.0.0.1 stub（Anthropic SSE，隨機假金鑰，記錄 POST 數）；
 #   以 `[DEBUG] [<類別>]` 行的類別集合判定過濾器是否生效；--debug-file 寫沙盒內檔案（不用 /tmp）。
 # 輸出：每條 AC 印 PASS／FAIL／INFO；exit＝有 FAIL 則 1。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 info() { echo "INFO $1 $2"; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub /v1/models 回 moda
 
 export HOME="$SB/SA-016-home"; ROOT="$SB/acc-sa016-$(date +%Y%m%d-%H%M%S)-$$"
@@ -164,7 +166,7 @@ else ng 5 "隱式啟用：rc=$RC、AC-04 類別={$FC}、/debug 輸出「$(tr '\n
 run 6a --print "/debug"; R6A=$RC; N6A=$NREQ; O6A=$(tr '\n' ' ' < "$OUT/6a.out" | cut -c1-160)
 run 6b --debug=hooks,mcp --print "/debug"; R6B=$RC; N6B=$NREQ; O6B=$(tr '\n' ' ' < "$OUT/6b.out" | cut -c1-160)
 run 6c '--debug=!hooks' --print "/debug"; O6C=$(tr '\n' ' ' < "$OUT/6c.out" | cut -c1-160)
-STEPS='[{"wait":"> ","t":25},{"sleep":2},{"send":"/debug"},{"sleep":0.5},{"send":"\r"},{"wait":"Debug mode","t":15},{"sleep":1},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":2}]'
+STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2},{"send":"/debug"},{"sleep":0.5},{"send":"\r"},{"wait":"Debug mode","t":15},{"sleep":1},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":2}]'
 (STEPS="$STEPS" timeout 90 python3 -I "$ROOT/tools/pty.py" 60 "$BIN" '--debug=hooks,mcp' --debug-file "$ROOT/dbg/pty.log" | head -c 1000000 > "$OUT/6pty.txt")
 PTYL=$(grep -A3 'Debug mode' "$OUT/6pty.txt" | grep -v '<<' | tr -s ' \n' ' ' | cut -c1-200)
 echo "    [6pty] 互動 /debug 畫面：「$PTYL」"

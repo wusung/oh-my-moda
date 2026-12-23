@@ -2,6 +2,7 @@
 # 驗收腳本 SA-101（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-082-insights-command.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 隔離：HOME 指向沙盒內的暫存家目錄，會話庫（~/.moda/sessions）與報告目錄（~/.claude/usage-data）都在沙盒內，
 # 不讀寫真正的 ~/.claude/、~/.moda/。會話由腳本自行產生（格式：<uuid>.json SessionRecord + <uuid>.messages.jsonl HistoryEntry）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 BIN_PATH=$(command -v "$BIN" || echo "$BIN")
 

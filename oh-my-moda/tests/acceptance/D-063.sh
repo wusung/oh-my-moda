@@ -4,6 +4,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 模型請求只打 127.0.0.1 stub（隨機假金鑰，記錄請求與 tool_result）；HOME＝$SB/D-063-home；settings 權限 bypassPermissions（讓 bash／todowrite 實際執行）。
 # 約 60 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -11,6 +12,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 
 ROOT="$SB/acc-d063-$(date +%H%M%S)-$$"; mkdir -p "$ROOT/tools" "$ROOT/proj" "$ROOT/out" || exit 2
@@ -159,7 +161,7 @@ fi
 # ---------- 3：互動模式（PTY）：todowrite create → bash 印 OMMD_SESSION_ID ----------
 scen "[$(todo_create "$MARK_I"),$(bash_turn "$BASH_ENV_CMD"),{\"text\":\"D063-IDONE\"}]"
 before=$(sessids)
-STEPS='[{"wait":"> ","t":25},{"sleep":2},{"send":"D-063 interactive test"},{"sleep":0.5},{"send":"\r"},{"wait":"D063-IDONE","t":40},{"sleep":2},{"mark":"END"},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":3}]'
+STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2},{"send":"D-063 interactive test"},{"sleep":0.5},{"send":"\r"},{"wait":"D063-IDONE","t":40},{"sleep":2},{"mark":"END"},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":3}]'
 STEPS="$STEPS" timeout 120 python3 -I "$ROOT/tools/pty.py" 100 "$BIN" </dev/null 2>&1 | head -c 1000000 > "$ROOT/out/i1.txt"
 NEW=$(newsess "$before"); NNEW=$(printf '%s' "$NEW" | grep -c .); SID_I=$(printf '%s\n' "$NEW" | head -1)
 TR1=$(tr_n 1); TR2=$(tr_n 2); TODOS=$( [ -n "$SID_I" ] && todos_of "$SID_I")

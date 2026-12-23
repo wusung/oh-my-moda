@@ -3,6 +3,7 @@
 # rc.2 重驗版：模型請求只打 127.0.0.1 stub（隨機假金鑰；依「最後一則使用者提示」所含關鍵字選劇本；記錄 system、tools、tool_result）。
 # 黑箱觀察 ommd 端：todowrite 工具是否提供、工具執行結果、會話檔 $HOME/.moda/sessions/<id>.json 的 .todos 狀態、送給模型的 system prompt 與歷史。
 # 互動會話（PTY 160x40，預設權限模式，[y/n] 一律答 y）連續三輪：AC-241-01 → 02 → 03。約 60 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -10,6 +11,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 ROOT="$SB/acc-sa251-$(date +%H%M%S)-$$"; mkdir -p "$ROOT/tools" "$ROOT/proj" "$ROOT/out" || exit 2
 export HOME="$SB/SA-251-home-$(date +%H%M%S)-$$"; mkdir -p "$HOME" || exit 2
@@ -144,7 +146,7 @@ cd "$ROOT/proj" || exit 2
 echo "  stub=$OMMD_BASE_URL；HOME=$HOME；$(timeout 30 "$BIN" --version </dev/null 2>&1 | head -200 | head -1)"
 
 # 互動會話：三輪提示（同一會話）
-STEPS='[{"wait":"> ","t":25},{"sleep":2},
+STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2},
  {"mark":"T1"},{"send":"SA251-K1 我需要先建立一個檔案，之後再寫入內容。"},{"sleep":0.5},{"send":"\r"},{"yn":"y","until":"SA251-T1-DONE","t":40},{"sleep":1.5},{"snap":"after1"},
  {"mark":"T2"},{"send":"SA251-K2 我已完成建立檔案。"},{"sleep":0.5},{"send":"\r"},{"yn":"y","until":"SA251-T2-DONE","t":40},{"sleep":1.5},{"snap":"after2"},
  {"mark":"T3"},{"send":"SA251-K3 我把 hello 寫入 notes.txt 了。"},{"sleep":0.5},{"send":"\r"},{"yn":"y","until":"SA251-T3-DONE","t":40},{"sleep":1.5},
