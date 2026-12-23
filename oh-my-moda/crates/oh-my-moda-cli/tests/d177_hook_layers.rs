@@ -11,6 +11,11 @@ use serde_json::{Value, json};
 use std::process::Command;
 
 const BYPASS: &[&str] = &["--permission-mode", "bypassPermissions"];
+const ASK: &str = "Allow this action? [y/n]: ";
+/// 輸出含工具結果，可核對拒絕的原因。
+const STREAM: &[&str] = &["--output-format", "stream-json", "--verbose"];
+const CLOSED: &str = "permission denied by settings (fail-closed)";
+const DENIED: &str = "命中 deny 規則";
 const BLOCKED: &str = "Matching actions are blocked";
 const BY_DISABLE: &str = "/goal is unavailable: disableAllHooks is set.";
 const BY_MANAGED_DISABLE: &str = "/goal is unavailable: managed settings set disableAllHooks.";
@@ -78,6 +83,12 @@ impl Case {
     fn goal(&self, extra: &[&str], expected: &str) {
         self.env.interactive_with(self.command(), &self.args(extra), &[("/goal finish", expected)]);
     }
+
+    /// 互動模式讓模型呼叫 Bash，先按 Enter（不會放行，會再問一次）再回答 n，回傳所有輸出。
+    fn decline(&self) -> String {
+        let turns = [("go", ASK), ("", ASK), ("n", "reply-2")];
+        self.env.interactive_with(self.command(), &self.args(&[]), &turns)
+    }
 }
 
 fn hook(event: &str, matcher: &str, tag: &str) -> Value {
@@ -138,7 +149,8 @@ fn user_hook_still_blocks_when_managed_has_hooks() {
     assert!(!run.ran, "{}", run.stderr);
 }
 
-/// 完全相同的 hook 只執行一次，即使來自不同層、matcher 不同（同 CC 2.1.357）。
+/// AC-004-13：完全相同的 hook 只執行一次，即使來自不同層、matcher 不同或同一 matcher 內列兩次（同 CC 2.1.357）；
+/// 內容不同的 hook 各執行一次。
 #[test]
 fn identical_hooks_run_once() {
     let layers = Layers {
@@ -148,6 +160,14 @@ fn identical_hooks_run_once() {
         ..Default::default()
     };
     assert_eq!(Case::new(&layers).print(&[]).0, ["same"]);
+
+    let mut twice = pre("same");
+    let listed = twice["hooks"]["PreToolUse"][0]["hooks"].as_array_mut().unwrap();
+    let mut other = listed[0].clone();
+    other["command"] = json!("echo other >> '$ran'");
+    listed.extend([listed[0].clone(), other]);
+    let layers = Layers { user: Some(twice), ..Default::default() };
+    assert_eq!(Case::new(&layers).print(&[]).0, ["other", "same"]);
 }
 
 /// AC-167-13：（使用者、專案、local、`--settings`）的 `disableAllHooks` 與使用者 hook 是否執行。
@@ -240,39 +260,84 @@ fn managed_only_is_read_from_managed_settings_only() {
     assert_eq!(Case::new(&layers).print(&[]).0, ["managed"]);
 }
 
-/// AC-167-07：managed 的 `allowManagedHooksOnly` 不是布林 → 啟動失敗，指出檔案與鍵名，不回顯值。
+/// AC-167-07、14：managed 的兩個鍵不是布林 → 啟動失敗，指出檔案與鍵名，不回顯值。
 #[test]
-fn invalid_managed_only_stops_startup() {
-    for disable in [false, true] {
-        let managed = json!({"allowManagedHooksOnly": "D177-MARK", "disableAllHooks": disable});
+fn invalid_managed_switch_stops_startup() {
+    let table = [
+        ("allowManagedHooksOnly", json!({"allowManagedHooksOnly": "D177-MARK", "disableAllHooks": false})),
+        ("allowManagedHooksOnly", json!({"allowManagedHooksOnly": "D177-MARK", "disableAllHooks": true})),
+        ("disableAllHooks", json!({"disableAllHooks": "D177-MARK"})),
+        ("disableAllHooks", json!({"disableAllHooks": null, "allowManagedHooksOnly": true})),
+    ];
+    for (key, managed) in table {
         let case = Case::new(&Layers { managed: Some(managed), ..Default::default() });
         let path = case.managed.clone().unwrap();
         for mode in [&["-p", "go"][..], &["--interactive"]] {
             let out = case.command().args(case.args(mode)).output().unwrap();
             let stderr = String::from_utf8_lossy(&out.stderr);
-            assert_eq!(out.status.code(), Some(1), "{mode:?}: {stderr}");
-            assert!(stderr.contains(&path) && stderr.contains("allowManagedHooksOnly"), "{mode:?}: {stderr}");
+            assert_eq!(out.status.code(), Some(1), "{key} {mode:?}: {stderr}");
+            assert!(stderr.contains(&path) && stderr.contains(key), "{key} {mode:?}: {stderr}");
             assert!(!stderr.contains("D177-MARK"), "{stderr}");
         }
         assert!(!case.env.path("marker").exists());
+        // 不檢查 hook 政策的指令不中止。
+        let out = case.command().arg("doctor").output().unwrap();
+        assert!(out.status.success(), "{key}: {}", String::from_utf8_lossy(&out.stderr));
     }
 }
 
-/// `disableAllHooks` 不是布林時同 CC：非 managed 檔的 hooks 不載入；managed 只忽略這個鍵。都有警告。
+/// AC-167-14：其他層的 `disableAllHooks` 不是布林 → 同檔 hooks 不載入、`permissions` 照常採用；
+/// 同檔有 PreToolUse 就 fail-closed：`-p` 直接拒絕，互動模式逐次詢問，沒有回答 y 就不執行。
 #[test]
 fn invalid_disable_all_hooks() {
-    let bad = |tag: &str| with(pre(tag), "disableAllHooks", "D177-MARK");
+    let deny = json!({"deny": ["Bash(touch *)"]});
     let table = [
-        (Layers { user: Some(pre("user")), project: Some(bad("project")), ..Default::default() }, "user"),
-        (Layers { managed: Some(bad("managed")), user: Some(pre("user")), ..Default::default() }, "managed user"),
-        (Layers { user: Some(with(pre("user"), "disableAllHooks", true)), local: Some(bad("local")), ..Default::default() }, ""),
+        (pre("bad"), Some(json!({"allow": ["Bash"]})), CLOSED, false),
+        (pre("bad"), Some(deny.clone()), DENIED, false),
+        (pre("bad"), None, CLOSED, false),
+        (hook("Stop", "", "bad"), None, "", true),
+        (hook("Stop", "", "bad"), Some(deny), DENIED, false),
     ];
-    for (layers, want) in table {
-        let (ran, run) = Case::new(&layers).print(&[]);
-        assert_eq!(ran.join(" "), want, "{}", run.stderr);
-        assert!(run.stderr.contains("disableAllHooks"), "{}", run.stderr);
-        assert!(!run.stderr.contains("D177-MARK"), "{}", run.stderr);
-    }
+    std::thread::scope(|scope| {
+        for value in [json!("yes"), json!(null)] {
+            for (base, permissions, reason, runs) in table.clone() {
+                let value = value.clone();
+                scope.spawn(move || {
+                    let mut user = with(base, "disableAllHooks", value);
+                    if let Some(p) = &permissions {
+                        user["permissions"] = p.clone();
+                    }
+                    let context = user.to_string();
+                    let layers = Layers { user: Some(user), local: Some(pre("local")), ..Default::default() };
+                    let (ran, run) = Case::new(&layers).print(STREAM);
+                    assert_eq!(ran, ["local"], "{context}: {}", run.stderr);
+                    assert_eq!(run.ran, runs, "{context}: {}", run.stderr);
+                    assert!(run.stderr.contains("settings.json：disableAllHooks"), "{context}: {}", run.stderr);
+                    assert!(run.stdout.contains(reason), "{context}: {}", run.stdout); // 工具結果
+                    if reason == CLOSED {
+                        assert!(run.stdout.contains("settings.json：disableAllHooks"), "{context}: {}", run.stdout);
+                        let case = Case::new(&layers); // stub 只在第一個請求呼叫工具
+                        let shown = case.decline();
+                        assert!(shown.contains("disableAllHooks"), "{context}: {shown}");
+                        assert!(!case.env.path("marker").exists(), "{context}: {shown}");
+                    }
+                });
+            }
+        }
+    });
+}
+
+/// 不合法的值視為未設定，不會重新開啟較低層停用的 hook；訊息不回顯值。
+#[test]
+fn invalid_disable_all_hooks_does_not_override_lower_layers() {
+    let layers = Layers {
+        user: Some(with(pre("user"), "disableAllHooks", true)),
+        local: Some(with(hook("Stop", "", "local"), "disableAllHooks", "D177-MARK")),
+        ..Default::default()
+    };
+    let (ran, run) = Case::new(&layers).print(&[]);
+    assert!(ran.is_empty() && run.ran, "{ran:?}: {}", run.stderr);
+    assert!(run.stderr.contains("disableAllHooks") && !run.stderr.contains("D177-MARK"), "{}", run.stderr);
 }
 
 /// 沒有載入的層，hooks 與 `disableAllHooks` 都不計；safe mode 仍載入各層，只移除非 managed 的 hooks。

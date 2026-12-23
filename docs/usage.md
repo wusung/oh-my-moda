@@ -2006,9 +2006,8 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 | 鍵 | 結果 |
 |---|---|
-| managed 的 `allowManagedHooksOnly` | 啟動失敗，訊息指出檔案與鍵名 |
-| managed 的 `disableAllHooks` | 警告並忽略這個鍵 |
-| 其他設定檔的 `disableAllHooks` | 警告，同檔的 hooks 不載入。其中有 PreToolUse hook 且同檔有 `permissions` 時，需要權限的呼叫一律拒絕，直到修正為止 |
+| managed 的 `allowManagedHooksOnly` 或 `disableAllHooks` | 啟動失敗，訊息指出檔案與鍵名。`ommd doctor` 等不檢查 hooks 的指令只警告 |
+| 其他設定檔的 `disableAllHooks` | 警告，同檔的 hooks 不載入，其他設定（如 `permissions`）照常採用。其中有 PreToolUse hook 時，修正前工具呼叫不放行：`-p` 直接拒絕，互動模式逐次詢問，回答 `y` 才執行 |
 
 （對應 D-177）
 

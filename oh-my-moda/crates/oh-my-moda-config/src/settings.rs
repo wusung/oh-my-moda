@@ -723,9 +723,8 @@ impl Settings {
         let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
-        let fail_closed = failures
-            .iter()
-            .any(|f| f.starts_with("permissions：") || f.starts_with("sandbox："));
+        let fail_closed_source = hook_policy::fail_closed_source(&failures, path);
+        let fail_closed = fail_closed_source.is_some();
 
         let settings = Settings {
             model,
@@ -745,7 +744,7 @@ impl Settings {
             vim,
             statusline: section!("statusLine", statusline::StatusLineSettings), // REQ-076 / SA-096
             permissions_fail_closed: fail_closed,
-            fail_closed_source: fail_closed.then(|| path.display().to_string()),
+            fail_closed_source,
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
             disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,

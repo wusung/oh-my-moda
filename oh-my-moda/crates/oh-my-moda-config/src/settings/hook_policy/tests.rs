@@ -56,37 +56,70 @@ fn merge_keeps_every_event_with_managed_first() {
     assert_eq!(merged.hooks["PreToolUse"].len(), 1);
 }
 
-/// 不載入的 hooks 含 PreToolUse 時，同檔 `permissions` 比照其他不合法的把關 hook fail-closed。
+/// managed 的 `disableAllHooks` 不合法時視為未設定：managed 的 hook 保留。
 #[test]
-fn invalid_disable_all_drops_the_hooks_of_that_file() {
-    let load = |event: &str| {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("user.json");
-        let v = json!({
-            "disableAllHooks": "MARK",
-            "hooks": {event: [{"hooks": [{"command": "x"}]}]},
-            "permissions": {"allow": ["Bash"]}
-        });
-        std::fs::write(&path, v.to_string()).unwrap();
-        let mut warnings = Vec::new();
-        let (layer, fail) = merge_paths(vec![("user".into(), path)], &mut warnings, &mut Vec::new());
-        assert!(warnings.iter().any(|w| w.contains("user.json") && w.contains(DISABLE_ALL)), "{warnings:?}");
-        assert!(warnings.iter().all(|w| !w.contains("MARK")), "{warnings:?}");
-        let settings = layer.unwrap().2;
-        assert!(settings.hooks.hooks.is_empty());
-        (settings.permissions.allow, fail.is_some())
-    };
-    assert_eq!(load("PreToolUse"), (vec![], true));
-    assert_eq!(load("Stop"), (vec!["Bash".to_string()], false));
+fn invalid_managed_disable_all_keeps_managed_hooks() {
+    for value in [json!("yes"), json!(null), json!(1)] {
+        assert_eq!(evaluate(&switches(json!({"disableAllHooks": value})), &[]), HookScope::All);
+    }
 }
 
-#[test]
-fn invalid_managed_disable_all_is_ignored_alone() {
+/// 以使用者檔 `body` 載入，回傳（設定, fail-closed 來源, 警告）。
+fn load_user(body: &Value) -> (Settings, Option<String>, Vec<String>) {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("managed.json");
-    std::fs::write(&path, r#"{"disableAllHooks": 1, "hooks": {"Stop": [{"hooks": [{"command": "x"}]}]}}"#).unwrap();
+    let path = dir.path().join("user.json");
+    std::fs::write(&path, body.to_string()).unwrap();
     let mut warnings = Vec::new();
-    let parsed = read_managed(&path, false, &mut warnings).unwrap();
-    assert!(parsed.failures.is_empty() && parsed.settings.hooks.hooks.contains_key("Stop"));
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    let (layer, fail) = merge_paths(vec![("user".into(), path)], &mut warnings, &mut Vec::new());
+    (layer.unwrap().2, fail, warnings)
+}
+
+/// AC-167-14：同檔的 hooks 不載入，`permissions` 照常採用；有 PreToolUse 就 fail-closed，不論有沒有 `permissions`。
+#[test]
+fn invalid_disable_all_drops_the_hooks_of_that_file() {
+    let groups = json!([{"hooks": [{"command": "x"}]}]);
+    for value in [json!("MARK"), json!(null), json!(1)] {
+        for permissions in [None, Some(json!({})), Some(json!({"allow": ["Read"], "deny": ["Bash"]}))] {
+            for (event, groups, closed) in
+                [("PreToolUse", &groups, true), ("PreToolUse", &json!([]), false), ("Stop", &groups, false)]
+            {
+                let mut body = json!({"disableAllHooks": value, "hooks": {event: groups}, "vim": {"enabled": true}});
+                if let Some(p) = &permissions {
+                    body["permissions"] = p.clone();
+                }
+                let (settings, fail, warnings) = load_user(&body);
+                assert!(settings.hooks.hooks.is_empty(), "{body}");
+                let has_rules = permissions.as_ref().is_some_and(|p| p.get("deny").is_some());
+                assert_eq!(settings.permissions.deny, if has_rules { vec!["Bash"] } else { vec![] }, "{body}");
+                assert_eq!(settings.permissions.allow, if has_rules { vec!["Read"] } else { vec![] }, "{body}");
+                assert_eq!(fail.is_some(), closed, "{body}");
+                assert!(fail.is_none_or(|f| f.contains("user.json") && f.contains(DISABLE_ALL)), "{body}");
+                assert_eq!(warnings.len(), 1, "{warnings:?}");
+                assert!(warnings[0].contains("user.json") && warnings[0].contains(DISABLE_ALL), "{warnings:?}");
+                assert!(!warnings[0].contains("MARK"), "{warnings:?}");
+            }
+        }
+    }
+}
+
+/// managed 的兩個鍵不是布林都使啟動失敗；其他設定與 hook 照常解析，警告只有一條且不回顯值。
+#[test]
+fn invalid_managed_switch_is_a_startup_error() {
+    for key in [DISABLE_ALL, MANAGED_ONLY] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("managed.json");
+        let body = json!({key: "MARK", "hooks": {"PreToolUse": [{"hooks": [{"command": "x"}]}]}});
+        std::fs::write(&path, body.to_string()).unwrap();
+        let mut warnings = Vec::new();
+        let parsed = read_managed(&path, false, &mut warnings).unwrap();
+        assert!(parsed.failures.is_empty() && !parsed.fail_closed, "{key}: {:?}", parsed.failures);
+        let mut layers = HookLayers::default();
+        layers.add("managed", &path, &parsed.settings);
+        let mut managed = Some(("managed".to_string(), path.clone(), parsed.settings, parsed.fallback));
+        let policy = layers.apply(&mut managed, &mut None, &mut warnings);
+        assert!(managed.unwrap().2.hooks.hooks.contains_key("PreToolUse"), "{key}");
+        let error = policy.startup_error().unwrap();
+        assert!(error.contains("managed.json") && error.contains(key) && !error.contains("MARK"), "{error}");
+        assert_eq!(warnings, [error], "{key}");
+    }
 }

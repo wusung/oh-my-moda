@@ -279,9 +279,8 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
             model.entry(k).or_insert_with(|| Value::String(String::new()));
         }
     }
-    warnings.extend(super::hook_policy::take_invalid_managed(path, &mut obj)); // D-177
     let origin = Origin { layer: "managed".to_string(), path: path.to_path_buf(), project: false };
-    let mut parsed = Settings::from_obj(obj.clone(), path);
+    let mut parsed = super::hook_policy::parse_managed(obj.clone(), path); // D-177
     strip_failed(&mut obj, &parsed.failures);
     parsed.settings.model_origins.record(&obj, &origin);
     Ok(parsed)
@@ -373,7 +372,7 @@ fn merge_candidates(
         }
         hook_layers.add(&layer, &path, &parsed.settings); // D-177
         if parsed.fail_closed {
-            fail_src = Some(path.display().to_string());
+            fail_src = parsed.settings.fail_closed_source.clone();
         }
         let mut obj = obj;
         super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
