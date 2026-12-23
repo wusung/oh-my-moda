@@ -27,3 +27,5 @@
 **進度（coordinator 2026-12-23 20:23:25）：** PR #723 等 review（head fc7703899，OPEN）；合入後補合併 commit 與 Done。
 
 **進度（coordinator 2026-12-23 21:51:55）：** PR #723 仍在 review 佇列（OPEN，尚無審查結果）；合入後補合併 commit 與 Done。
+
+**進度（coordinator 2026-12-23 23:09:52）：** PR 仍 OPEN 在 review 佇列（單一 review tab 依「等最久者先審」，目前審 #705）；合入後收尾。

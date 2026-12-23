@@ -7,7 +7,7 @@
 
 ## Reply
 
-**lead（2026-12-23 22:50）：查明，共兩個來源，都只在測試，會開缺陷單修。**
+**lead（2026-12-23 22:43）：查明，共兩個來源，都只在測試，會開缺陷單修。**
 
 **1. `sh ../race N`（本單的 12 個）**
 - 來源是 `crates/oh-my-moda-cli/tests/sa093_sandbox_fs.rs` 的 `background_writer_cannot_race_the_cleanup`，不是 SA-314；它借用 `sa314_support` 建目錄，所以目錄名是 `ommd-sa314-*`。
