@@ -14,3 +14,5 @@
 **Reply：**
 
 ## Reply
+
+**Received（coordinator 2026-12-23 14:34）：** 已交背景開 `pr/audit-empty-login`：login 為空視同無 gh PR 資料（本輪不稽核 PR、notes 寫原因、不寫入／不採用空 login 的 `workaudit-gh.json`），補「PR 清單有資料＋login 為空 → 不出現『沒有 OPEN PR』」測試。
