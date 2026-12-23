@@ -126,7 +126,8 @@ bad=""; for t in l-default l-plan l-acceptEdits l-bypassPermissions l-dontAsk l-
   echo "  [$t] rc=$(rc "$t") 工具數=${n:-無請求} PlanMode 工具=[${p}]"; [ "${n:-0}" -gt 0 ] && [ -z "$p" ] || bad+="$t "; done
 [ -z "$bad" ] && ok 1a "-p 六種權限模式的工具清單都不含兩工具" || ng 1a "不符：$bad"
 n=$(req sdk '.tools|length' | head -1); p=$(req sdk '.tools[]|select(test("plan_?mode";"i"))' | sort -u | paste -sd,)
-[ "${n:-0}" -gt 0 ] && [ -z "$p" ] && ok 1b "SDK stream-json 輸入的工具清單不含兩工具" || ng 1b "SDK stream-json 輸入：rc=$(rc sdk) 工具數=${n:-無請求} PlanMode=[$p]；$(head -1 "$ROOT/out/sdk.err" | cut -c1-160)"
+if grep -q "unexpected argument '--input-format'" "$ROOT/out/sdk.err"; then echo "SKIP 1b 沒有 --input-format（屬 SA-031，PM 2026-12-22 裁定不計入本項）"
+else [ "${n:-0}" -gt 0 ] && [ -z "$p" ] && ok 1b "SDK stream-json 輸入的工具清單不含兩工具" || ng 1b "SDK stream-json 輸入：rc=$(rc sdk) 工具數=${n:-無請求} PlanMode=[$p]；$(head -1 "$ROOT/out/sdk.err" | cut -c1-160)"; fi
 # 2 硬呼叫 → is_error:true，訊息對齊 CC
 for x in ExitPlanMode EnterPlanMode; do n=$([ $x = ExitPlanMode ] && echo 1 || echo 2)
   R=$(req hard "select(.kind==\"main\" and .n==$n)|.results[0]|\"\\(.is_error)|\\(.text)\"" | head -1); echo "  [hard $x] $R"
