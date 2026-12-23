@@ -1,6 +1,6 @@
 # REQ-326：自訂供應商的 Anthropic Messages 協定
 
-**狀態：** 草案，待 PM 審查（OQ-1～OQ-3）。**任務：** SA-370。**前置：** REQ-323 第 2 批（Responses）合入。
+**狀態：** PM 已採用（2026-12-24），OQ-1～OQ-3 全部裁決。**任務：** SA-370。**前置：** REQ-323 第 2 批（Responses）合入。
 **來源：** 使用者 2026-12-24 指示完整參考 OpenCode；SA-368 對照第 2 批。
 **依據（2026-12-24 查閱，沒有實測）：** Anthropic API 概觀 https://platform.claude.com/docs/en/api/overview.md 、版本 https://platform.claude.com/docs/en/api/versioning.md 、模型清單 https://platform.claude.com/docs/en/api/models/list.md 、自適應思考 https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive.md 、固定預算思考 https://platform.claude.com/docs/en/build-with-claude/extended-thinking.md 、effort https://platform.claude.com/docs/en/build-with-claude/effort.md 、快取 https://platform.claude.com/docs/en/build-with-claude/prompt-caching.md ；MiniMax https://platform.minimax.io/docs/api-reference/text-anthropic-api.md ；DeepSeek https://api-docs.deepseek.com/guides/anthropic_api ；Thinking Machines https://tinker-docs.thinkingmachines.ai/tinker/compatible-apis/anthropic/ 。
 **相關：** REQ-323（自訂供應商）、REQ-325（型錄）、REQ-179（effort）、REQ-184（舊名變數）。
@@ -117,7 +117,9 @@ CC 可用 `ANTHROPIC_BASE_URL` 換掉整個端點，但不能同時使用多個�
 
 **實機驗收：** 需要 Anthropic API 額度，由 PM 上報。沒有額度時標為未實測，不擋合入。
 
-# 待裁決
+# 裁決紀錄
+**PM 2026-12-24：** OQ-1、OQ-2 照建議採用。OQ-3 另立 SA-375 查證。
+
 | OQ | 項目 | 說明與建議 |
 |---|---|---|
 | OQ-1 | 直接使用 Anthropic 時預設啟用快取 | 快取寫入為輸入單價的 1.25 倍，之後讀取遠低於全價，多回合的代理會明顯省錢。**建議：** 採用 FR-326-11，只對 `api.anthropic.com` 預設啟用。 |

@@ -51,3 +51,12 @@
 - **OQ-3：** 另立 SA-375，以已部署的 ommd 查證。
 
 **D-242 條文（REQ-184，請優先寫）：** `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 只在端點也來自 `ANTHROPIC_BASE_URL`，或主機為 `api.anthropic.com` 時使用；其他情況忽略、提示一次且不含值，後面的來源（`MODA_API_KEY`）照常使用。須涵蓋 `settings.rs`、`env.rs`、`anthropic.rs` 三處讀取，以及 `~/.claude/settings.json` 的 `env`。
+
+### PM 裁決：D-242 條文與 OQ-7（2026-12-24）
+採用 fba1ab6f4。
+**OQ-7：同意併入 D-242，但改為報錯，不改用預設端點。**
+- 金鑰來自 moda 專用來源（`MODA_API_KEY`、`providers.moda.apiKey`、憑證庫的 moda 憑證、`setup-token`），而實際採用的端點來自 `ANTHROPIC_BASE_URL` 時：結束碼 1，送出 0 個請求。
+- 訊息說明兩者來源不同，並提示以 `OMMD_BASE_URL` 或設定檔的 `model.endpoint` 明確指定端點；不含金鑰。
+- 理由：內建預設是 `http://127.0.0.1:4000`，自動改送等於把金鑰與對話送往使用者沒有指定的位置。把 `ANTHROPIC_BASE_URL` 設成 moda 的使用者會看到明確的改法。
+- 兩個端點值相同（`OMMD_BASE_URL` 已設）時，以 `OMMD_BASE_URL` 為來源，不報錯。
+- 行為變更，寫入 changelog 與 `docs/usage.md`。
