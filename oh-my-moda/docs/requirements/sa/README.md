@@ -337,6 +337,7 @@
 |核准詢問畫面|A 階段：詢問時按 Esc 拒絕並中斷回合；B 階段：選單、「不再詢問」規則、附加說明【來源: https://code.claude.com/docs/en/permissions ；CC 2.1.357 實測】|未實作（`[y/n]` 文字）|A：D-218；B：SA-355（v0.12.0）|REQ-316-approval-dialog.md|
 |輸入 `/` 的命令清單|在輸入列上方列出命令並過濾，↑↓、Tab、Enter、Esc【來源: CC 2.1.357 實測】|未實作|SA-356（前置 SA-303、SA-304）|REQ-317-slash-command-menu.md|
 |多行輸入|Ctrl+J、Shift+Enter、Alt+Enter、`\` 後 Enter 換行【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.357 實測】|未實作（Ctrl+J 會送出）|SA-357（前置 SA-303）|REQ-318-multiline-input.md|
+|會話支援遠端 MCP 伺服器|`type` 為 `http`、`sse` 的伺服器：連線、session、標頭與 OAuth token、重新導向、逾時、重試與重連、背景啟動【來源: https://code.claude.com/docs/en/mcp ；MCP 規格 2025-11-25；CC 2.1.357 實測】|未實作（可加入設定，會話不連線）|SA-359（v0.12.0，分四批）|REQ-319-mcp-http-transport.md|
 
 ## Changelog 比對紀錄
 

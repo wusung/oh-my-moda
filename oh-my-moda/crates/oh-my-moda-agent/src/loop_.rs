@@ -429,7 +429,7 @@ impl AgenticLoop {
             settings.fail_closed_source.as_deref(),
             &shown,
         ) {
-            oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(rule_decision::explained(reason, &rule, target)),
+            oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(rule_decision::explained_call(reason, settings, &rule, target, file_gate::bash_command(tool_name, tool_args))),
             // 先於 own_file：scratchpad 與存檔的工具輸出也要詢問（FR-004-08）。
             oh_my_moda_config::permission::Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
             _ if own_file => ToolPermission::Allow,
