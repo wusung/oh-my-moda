@@ -53,3 +53,5 @@ Task ID D-131；分支 `D-131-swe-20262284`；worktree `/home/ubuntu/Workspace/o
 - 53c7ef658 D-131: 外掛支援標準技能目錄與 manifest skills 鍵
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #681 427507f4669a18991fe6a57943fea433695d4a30（pr_merge.py）

@@ -159,3 +159,13 @@
 - **時限：** v0.10.0 正式版之前。v0.8.0、v0.9.0 不受影響。
 
 **Received（coordinator 2026-12-23 10:16）：rel-triage 10:17 登錄類別。** 已交背景另開 `pr/regress-waive-kind`，不改 #666。依四點實作：`add` 加「已知產品退步」類別（必填 defect ID 並檢查 backlog 有該項；既有登錄視為非產品回歸）、`verdict` 分列兩類、正式版紀錄與 lead 通知列扣除項與類別、理由必填失敗條號並印在明細。#666 未合入前先以其分支為基底實作，#666 合入後 merge main 再開 PR，diff 只含本次改動。#666 照常合入。
+
+**coordinator（2026-12-23 10:46）：#676 於 10:46:16 開審（wD:p2VY），rc.6 回歸仍在跑。** 已請 platform：推進器推合併 #676／#677 時先查 `fuser docs/coordination/.regress.lock`，仍被持有就不合併、等鎖釋放再執行 pr-merge.sh；其他 PR 照常。#651（逐張暫緩合併）合入後改用該機制。
+
+**Done（coordinator 2026-12-23 11:03）：已知產品退步類別 PR #686（`pr/regress-waive-kind`，head f72af72a0，POLICY auto）。** 等 #666 合入（10:27）後 merge main 再開，diff 只含本次。
+1. `add --kind non-product`（預設）｜`known-regression`；後者必填 `--defect D-<n>` 且 backlog 有整個 ID 相符的列；non-product 帶 `--defect` 拒絕。
+2. `verdict` 分列，例：`REGRESS FAIL 2（已登錄非產品回歸：SA-095（#2）；已知產品退步：D-020（#1a）→D-185；新出現：無）`。
+3. 新子命令 `note`；release.sh `do_promote` 正式版紀錄與 lead 通知改用它，有扣除時列項目與類別，不寫「沒有新失敗」。
+4. 理由必填失敗條號並印在明細。登錄檔改 8 欄（加類別、追蹤），6 欄舊列視為非產品回歸。
+- 測試：test_regress_waive 7 OK、release-e2e 485 PASS（WV 段新增紀錄與通知列扣除項檢查）、doc-refs 334、module_lint、bash_lint OK。
+- 未改 `regress-acceptance.sh`，回歸進行中合入不受影響。合入後 rel-triage 可以 `--kind known-regression --defect D-185` 登錄 D-020（理由含 `#1a`）。
