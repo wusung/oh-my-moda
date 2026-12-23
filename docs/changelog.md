@@ -2,6 +2,8 @@
 這是 v0.8.0 的下一個正式版，程式與 v0.9.0-rc.9 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，尚無修正版（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0-rc.6 起已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。專案另有設定檔時，使用者設定不生效（見已知限制 D-096），請把規則寫在專案設定檔。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
@@ -254,6 +256,8 @@
 這是 v0.6.0 之後的第一個正式版（v0.7.0 沒有推出正式版），程式與 v0.8.0-rc.20 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，尚無修正版（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0-rc.6 起已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。專案另有設定檔時，使用者設定不生效（見已知限制 D-096），請把規則寫在專案設定檔。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
@@ -452,6 +456,8 @@
 與 v0.10.0-rc.5 相比，本版只修正一個安全問題：工具核准提示顯示的命令可能被偽裝（D-180）。這項修正已驗收通過。
 
 ### 安全提醒
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，尚無修正版（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
 - **使用 v0.10.0-rc.5 以前（含）的版本，或 v0.8.0、v0.9.0 時，工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。用這些版本處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。本版已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
@@ -1381,6 +1387,8 @@
 與 v0.8.0-rc.19 相比，本版只修正兩個問題：部分命令與寫檔不經詢問就執行（D-164），以及 `ommd purge` 會刪除使用者資料（D-165）。兩項都已驗收通過。
 
 ### 安全提醒
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，尚無修正版（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0-rc.6 起已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。專案另有設定檔時，使用者設定不生效（見已知限制 D-096），請把規則寫在專案設定檔。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
