@@ -52,4 +52,3 @@
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**暫緩合併：** 等 coordinator 的 D-198-ommd-screen 單（有排隊訊息時的畫面判讀腳本）；解除條件：該單的腳本合入 main 後，由 lead 移除本行
