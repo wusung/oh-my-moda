@@ -196,7 +196,7 @@ impl Sandbox {
                 (out.status.code(), String::from_utf8_lossy(&out.stderr).into_owned(), false)
             }
             Ui::Tui => {
-                cmd.arg("--interactive");
+                cmd.arg("--interactive").env("OMMD_TRUST_WORKSPACE", "1");
                 let mut tui = Tui::spawn(cmd);
                 let (code, asked) = tui.one_turn(&bodies);
                 (code, tui.screen(), asked)
@@ -386,14 +386,18 @@ fn user_allow_applies() {
     assert!(r.outcome.executed, "{}", r.text);
 }
 
-/// 專案層的 allow 在 safe mode 不生效並警告（資料夾信任判定由 D-113 提供前，一律視為未信任）。
+/// 專案層的 allow 依資料夾信任判定，safe mode 與一般模式相同（AC-051-05、D-114）。
 #[test]
-fn project_allow_is_ignored_in_safe_mode() {
+fn project_allow_depends_on_trust() {
     for v in [json!({"permissions": {"allow": ["Bash(touch *)"]}}), json!({"allowedTools": ["Bash(touch *)"]})] {
         for file in ["proj/.claude/settings.json", "proj/.claude/settings.local.json"] {
-            let r = Sandbox::new().put(file, &v).run(Ui::Print, true, &[]);
+            let sb = Sandbox::new().put(file, &v);
+            let r = sb.same(Ui::Print, &[]);
             assert!(!r.outcome.executed, "{file} {v}\n{}", r.text);
-            assert!(r.text.contains("safe mode 不採用專案層的 allow 規則"), "{file} {v}\n{}", r.text);
+            assert!(r.text.contains("Ignoring 1 permissions.allow entry from "), "{file} {v}\n{}", r.text);
+            let r = sb.same(Ui::Print, &["--trust-workspace"]);
+            assert!(r.outcome.executed, "{file} {v}\n{}", r.text);
+            assert!(!r.text.contains("Ignoring "), "{file} {v}\n{}", r.text);
         }
     }
 }

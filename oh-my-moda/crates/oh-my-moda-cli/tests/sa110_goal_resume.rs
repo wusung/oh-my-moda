@@ -76,6 +76,7 @@ fn run(home: &Path, port: u16, args: &[&str], input: &str) -> String {
         .env("OMMD_MEMORY_DIR", home.join("memory"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env("OMMD_MODEL", "stub")
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")

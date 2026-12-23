@@ -60,6 +60,7 @@ fn ommd(dir: &std::path::Path, port: u16) -> Command {
         .env("OMMD_SESSIONS_DIR", dir.join("sessions"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env("OMMD_MODEL", "moda") // D-064: no implicit default model
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
