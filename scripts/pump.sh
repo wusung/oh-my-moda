@@ -293,8 +293,8 @@ if [ $(( $(date +%s) - $(stat -c %Y "$CD/blocker-poll" 2>/dev/null || echo 0) ))
 fi
 
 # 3 lead／Redo：有 Redo 時保留一個 swe 名額給 Redo 專用 dev（使用者 2026-12-06：「有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）
-s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true); reserve=0
-[ -n "$ra$rn" ] && reserve=1
+s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true)
+read -r reserve _ < <(python3 -I "$ROOT/scripts/py/lead_slots.py" "$s" "$CAP" "$ra" "$rn"); reserve=${reserve:-0}   # Redo 保留名額：與 lib-roles.sh lead_msg 同一判定（lead_slots.py）
 for i in $(python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" filter $(redo_clarify_ids)); do   # Redo 分類為需求待釐清：先推 PM 釐清（[no-redo-dispatch] 列略過，redo_hold.py）
   push "pm-clarify-$i" 1800 "$PM" "請執行 $HANDOFF_DIR/CLARIFY-procedure-pm.md，Task ID: $i，退回檔：$(acc_file "$i")（PM 判定分類為需求待釐清；釐清前不會派 Redo dev）。$NS"; break; done
 for i in $(python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending $(python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" filter $(redo_ids))); do   # Redo 但 qa 已追加「## 重驗」段、最新一輪尚無判定行或已判 PASS：推 PM，判定前不派 Redo dev（acc_stale.py pending；2026-12-20 SA-113）

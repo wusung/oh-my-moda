@@ -5,7 +5,7 @@ const LABEL: &str = "Permission required for: ";
 const WIDE: Screen = Screen { width: 120, height: 40 };
 
 fn ask(tool: &str, args: Value, about: &str, screen: Screen) -> Vec<String> {
-    let text = question(LABEL, &Request { tool, args: &args, about, reason: "why" }, screen);
+    let text = question(LABEL, &Request { tool, args: &args, about, reason: "why", change: None }, screen);
     let text = text.strip_prefix('\n').unwrap();
     text.split('\n').map(str::to_string).collect()
 }
@@ -23,18 +23,13 @@ fn omissions(shown: &[String]) -> Vec<&String> {
 }
 
 #[test]
-fn title_only_tools_keep_the_plain_prompt() {
-    for (tool, args) in [
-        ("bash", json!({"command": "ls -la\npwd", "timeout": 5})),
-        ("write", json!({"path": "n.txt", "content": "C"})),
-        ("edit", json!({"path": "n.txt", "old_string": "a", "new_string": "b"})),
-    ] {
-        let screen = Screen { width: 30, height: 40 };
-        let plain = fold_rows(LABEL, &format!("{}: why", tool_description(tool, &args)), INDENT, screen.width);
-        let mut expected: Vec<String> = plain.into_iter().map(|row| row.text).collect();
-        expected.push(QUESTION.to_string());
-        assert_eq!(ask(tool, args, "", screen), expected);
-    }
+fn bash_keeps_the_plain_prompt() {
+    let args = json!({"command": "ls -la\npwd", "timeout": 5});
+    let screen = Screen { width: 30, height: 40 };
+    let plain = fold_rows(LABEL, &format!("{}: why", tool_description("bash", &args)), INDENT, screen.width);
+    let mut expected: Vec<String> = plain.into_iter().map(|row| row.text).collect();
+    expected.push(QUESTION.to_string());
+    assert_eq!(ask("bash", args, "", screen), expected);
 }
 
 /// AC-307-10。

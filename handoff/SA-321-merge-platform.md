@@ -44,3 +44,5 @@ release 版、ext4、102 條規則、固定單一核心、3 輪各 500 次的中
 - 以上都已寫入 `docs/usage.md`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #698 1739d7bcad3c3cabd277bc696399acd058ad7f2f（pr_merge.py）

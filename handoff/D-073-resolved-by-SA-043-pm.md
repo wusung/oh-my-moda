@@ -37,3 +37,6 @@
 
 ## Reply
 
+**PM 裁決（2026-12-23）：** 同意結案，D-073 改為 Done，不派工、不補測試、不回補 v0.8.0。PM 另行實測 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.6：v0.8.0 仍有舊提示，後兩版五種權限設定都沒有，補上本單未實測的 v0.9.0。紀錄：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-073.md`。
+
+**Done：** 2026-12-23 PM 判定結案。
