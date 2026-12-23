@@ -99,9 +99,7 @@ v0.11.0 起（尚未出版），`sandbox.enabled: true` 時，Linux 與 WSL2 上
 { "permissions": { "deny": ["Read(.env)", "Read(secrets/**)", "Read(~/.ssh/**)"] } }
 ```
 
-Bash 命令仍可覆寫或刪除只以 `Read(路徑)` 拒絕的檔案；要防止修改，請同時 `deny` `Edit(路徑)`。
-
-這會擋下讀取、搜尋，以及寫入。只寫工具名的 `Read` 不夠：它停用 Read 工具，但 Grep、Glob 仍會顯示檔案內容或名稱。
+這會擋下讀取、搜尋，以及 Write、Edit 工具的寫入。**Bash 命令仍可覆寫或刪除這些檔案**；要防止修改，請同時 `deny` `Edit(路徑)`。只寫工具名的 `Read` 不夠：它停用 Read 工具，但 Grep、Glob 仍會顯示檔案內容或名稱。
 
 ### 規則適用哪些工具
 
