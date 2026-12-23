@@ -127,7 +127,7 @@
 |讀取/寫取控制| `/access` 管理 Claude Code 存取資源的權限，例如檔案、目錄或服務的存取控制。 | 未實作 | M3 |REQ-100-access-command.md|
 |網關 (gateway)| `gateway` 啟動企業驗證/遙測網關，用於在企業環境中管理 Claude Code 的連線與資料上傳。 | 不採用（PM 2026-12-20，見 backlog SA-302） | — |REQ-101-gateway-command.md|
 | accept-program 子命令 | `claude accept-program [path]`：讓 Claude Code 執行剛移動或新安裝的程式（如 git 或 bwrap）。未提供 path 則列出最近變更的程式。【來源: claude --help】 | 未實作 | M1 | REQ-108-accept-program.md |
-| Interrupt hook event | Claude Code 2.1.335 changelog：turn 被中斷時觸發 `Interrupt` hook，payload 標明由人、另一個 session 或系統停止。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-109-interrupt-hook.md |
+| Interrupt hook event | turn 被中斷時觸發 `Interrupt` hook，payload 以 `source`（`user`／`session`／`system`）、`reason`、`via` 標明誰停止與原因，`matcher` 可篩選 `source`。【來源: https://code.claude.com/docs/en/hooks ；CC 2.1.356 實測】 | 初版已實作（SA-118）；payload 對齊未實作（D-188） | v0.11.0 | REQ-109-interrupt-hook.md |
 | /code-review REVIEW.md | `/code-review` 支援根目錄預設分支 `REVIEW.md` 與已提交變更路徑上層資料夾的 `REVIEW.md`；大檔／括號路徑／大型 repo 不得靜默略過。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-110-code-review-review-md.md |
 | MCP-provided skills | Claude Code 2.1.332 changelog：MCP server 可提供 skills（beta），`/` 選單以 `server:skill` 顯示；本機 skills 維持原名。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-111-mcp-skills.md |
 | `/tasks` 工作總覽 | Claude Code 2.1.329 changelog：`/tasks` 納入本 session 的 scheduled tasks、`/loop` wakeups、goal 與本對話 forks；以 `x` 確認後停止其中一項。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-112-session-tasks.md |
