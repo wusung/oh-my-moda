@@ -1,0 +1,145 @@
+//! 把 [`Policy`] 轉成 `bwrap` 的掛載參數。
+//!
+//! 底層整個唯讀，再由淺到深逐一掛載，較深的蓋過較淺的。唯讀或隱藏的路徑若位於可寫目錄內，
+//! 途中每一層目錄也要各自掛載：掛載點不能改名，命令才無法搬走上層目錄再建一個新的。
+
+use super::placeholder::Placeholder;
+use super::policy::Policy;
+use std::ffi::OsString;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+
+/// 同一路徑時，後面的蓋過前面的。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    /// 可寫目錄內的上層目錄：只為了讓它不能改名。
+    Pin,
+    Writable,
+    /// 沙箱自己的 `/dev`、`/proc`。
+    System,
+    Visible,
+    ReadOnly,
+    Hidden,
+}
+
+#[derive(Default)]
+pub(super) struct Mounts {
+    pub args: Vec<OsString>,
+    /// 命令執行期間擺在主機上的佔位檔，結束後清除。
+    pub placeholders: Vec<Placeholder>,
+    /// 可寫目錄內的符號連結與其目標；連結不能掛載，所以結束後檢查。
+    pub links: Vec<(PathBuf, PathBuf)>,
+    applied: Vec<(PathBuf, Kind)>,
+    hidden_dirs: Vec<PathBuf>,
+}
+
+impl Mounts {
+    pub fn build(policy: &Policy) -> io::Result<Self> {
+        let mut mounts = Self::default();
+        mounts.push(&["--ro-bind", "/", "/"], &[]);
+        let mut entries = vec![(PathBuf::from("/dev"), Kind::System), (PathBuf::from("/proc"), Kind::System)];
+        let mut add = |paths: &[PathBuf], kind| entries.extend(paths.iter().map(|p| (p.clone(), kind)));
+        add(&policy.writable, Kind::Writable);
+        add(&policy.visible, Kind::Visible);
+        add(&policy.read_only, Kind::ReadOnly);
+        add(&policy.hidden, Kind::Hidden);
+        let links: Vec<PathBuf> = policy.read_only_raw.iter().flat_map(|p| p.ancestors()).filter(|p| p.is_symlink()).map(Path::to_path_buf).collect();
+        let fixed = policy.read_only.iter().chain(&policy.hidden).chain(&links);
+        let pins: Vec<PathBuf> = fixed.flat_map(|p| p.ancestors().skip(1)).map(Path::to_path_buf).collect();
+        add(&pins, Kind::Pin);
+        entries.sort_by_cached_key(|(path, kind)| (path.components().count(), path.clone(), *kind));
+        entries.dedup();
+        for (path, kind) in entries {
+            mounts.apply(path, kind)?;
+        }
+        for link in links {
+            if mounts.is_writable(&link) && !mounts.links.iter().any(|(l, _)| *l == link) {
+                let target = std::fs::read_link(&link)?;
+                mounts.links.push((link, target));
+            }
+        }
+        // 內層都掛載後才能把遮蓋用的空目錄改成唯讀。
+        for dir in std::mem::take(&mut mounts.hidden_dirs) {
+            mounts.push(&["--remount-ro"], &[&dir]);
+        }
+        Ok(mounts)
+    }
+
+    fn push(&mut self, options: &[&str], paths: &[&Path]) {
+        self.args.extend(options.iter().map(OsString::from));
+        self.args.extend(paths.iter().map(|p| p.as_os_str().to_os_string()));
+    }
+
+    /// 目前涵蓋 `path` 的最內層掛載。
+    fn covering(&self, path: &Path) -> Option<Kind> {
+        let within = self.applied.iter().filter(|(p, _)| path.starts_with(p));
+        within.max_by_key(|(p, kind)| (p.components().count(), *kind)).map(|(_, kind)| *kind)
+    }
+
+    fn is_writable(&self, path: &Path) -> bool {
+        matches!(self.covering(path), Some(Kind::Pin | Kind::Writable))
+    }
+
+    fn apply(&mut self, path: PathBuf, kind: Kind) -> io::Result<()> {
+        match kind {
+            Kind::System => {
+                let option = if path.ends_with("proc") { "--proc" } else { "--dev" };
+                self.push(&[option], &[&path]);
+            }
+            Kind::Writable => self.push(&["--bind"], &[&path, &path]),
+            Kind::Pin if self.is_writable(&path) && path.is_dir() => self.push(&["--bind"], &[&path, &path]),
+            Kind::Visible => self.push(&["--ro-bind"], &[&path, &path]),
+            Kind::ReadOnly if self.is_writable(&path) => return self.read_only(path),
+            Kind::Hidden if self.covering(&path) != Some(Kind::Hidden) => {
+                let Ok(meta) = path.symlink_metadata() else { return Ok(()) }; // 沒有內容可遮
+                if meta.is_dir() {
+                    self.push(&["--tmpfs"], &[&path]);
+                    self.hidden_dirs.push(path.clone());
+                } else {
+                    self.push(&["--ro-bind", "/dev/null"], &[&path]);
+                }
+            }
+            _ => return Ok(()),
+        }
+        self.applied.push((path, kind));
+        Ok(())
+    }
+
+    /// 不存在的路徑以佔位的檔案或目錄擋住，否則命令可以自行建立。
+    fn read_only(&mut self, path: PathBuf) -> io::Result<()> {
+        let mut first = path.as_path();
+        while let Some(parent) = first.parent().filter(|p| p.symlink_metadata().is_err()) {
+            first = parent;
+        }
+        let first = first.to_path_buf();
+        let placeholder = match first.symlink_metadata() {
+            Ok(meta) if meta.is_file() => Placeholder::join(&first)?,
+            Ok(_) => None,
+            Err(e) if e.kind() == ErrorKind::NotFound => match Placeholder::create(&first, first != path) {
+                Ok(placeholder) => Some(placeholder),
+                // 使用者自己也不能在這裡建立檔案，沙箱內同樣不能。
+                Err(e) if matches!(e.kind(), ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem) => return Ok(()),
+                Err(e) => return Err(e),
+            },
+            Err(e) if e.kind() == ErrorKind::NotADirectory => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        match &placeholder {
+            Some(p) if !p.is_dir() => self.push(&["--ro-bind", "/dev/null"], &[&first]),
+            _ => self.push(&["--ro-bind"], &[&first, &first]),
+        }
+        self.placeholders.extend(placeholder);
+        self.applied.push((first, Kind::ReadOnly));
+        Ok(())
+    }
+}
+
+impl Drop for Mounts {
+    /// 由深到淺刪除，目錄才會是空的。
+    fn drop(&mut self) {
+        self.placeholders.drain(..).rev().for_each(Placeholder::release);
+    }
+}
+
+#[cfg(test)]
+mod tests;

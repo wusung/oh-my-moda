@@ -222,7 +222,7 @@ impl Env {
         assert_eq!(self.temp_files(), Vec::<PathBuf>::new());
     }
 
-    fn command(&self, args: &[&str], port: u16) -> Command {
+    pub fn command(&self, args: &[&str], port: u16) -> Command {
         std::fs::write(self.at("home/.ommd/settings.json"), self.settings.to_string()).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
         cmd.args(args)

@@ -2,10 +2,11 @@
 //!
 //! 顯示 `sandbox.enabled` 與各項限制（寫入／網路／excludedCommands／failIfUnavailable /
 //! 憑證遮罩）的有效設定。本指令是獨立行程，無法切換任何會話；`--enable`／`--disable`
-//! 只回報錯誤（D-142），會話內切換屬 SA-093。執行階段只檢查命令文字，沒有 OS 層隔離。
+//! 只回報錯誤（D-142），會話內切換屬 SA-337。檔案存取由作業系統隔離，網路只檢查命令文字。
 
 use crate::*;
 use clap::Args;
+use oh_my_moda_agent::tool::sandbox::availability;
 use oh_my_moda_config::settings::sandbox::{SandboxFilesystem, SandboxSettings};
 
 #[cfg(test)]
@@ -14,6 +15,12 @@ mod tests;
 /// `--enable`／`--disable` 的錯誤訊息。
 const SWITCH_UNSUPPORTED: &str = "error: ommd sandbox 無法切換工作階段的沙箱，也不會寫入設定檔；\
      請改設 settings（例如 ~/.ommd/settings.json）的 sandbox.enabled，再重新啟動 ommd";
+
+/// 目前的保護範圍（SA-336、SA-340 完成後更新）。
+const LIMITS: &str = "注意：檔案寫入由作業系統隔離；網路尚未隔離，只檢查命令文字，可以繞過。\n\
+     能連到 docker.sock 等 Unix socket 的命令仍可繞過檔案限制。\n\
+     沙箱內仍讀得到 ~/.ssh、~/.aws 與 ommd 的憑證檔，除非加入 sandbox.filesystem.denyRead。\n\
+     /tmp 不能直接寫，請用 $TMPDIR。";
 
 /// 載入 settings 並回傳其 sandbox 區段（與 doctor 子命令同樣唯讀載入，不改動檔案）。
 /// 設定檔的警告寫到 stderr：區段解析失敗時，顯示的狀態不含該層設定，須讓使用者知道。
@@ -178,7 +185,10 @@ pub(crate) fn run(args: SandboxArgs) {
         );
     }
     if !status.enabled {
-        println!("警告：sandbox.enabled 為 false，不檢查 shell 命令的寫入與網路限制（FR-073-08）。");
+        println!("警告：sandbox.enabled 為 false，Bash 命令不在沙箱內執行，沒有寫入與網路限制（FR-073-08）。");
     }
-    println!("注意：sandbox 只檢查命令文字，不是 OS 層隔離。");
+    if let Some(warning) = availability::get().warning().filter(|_| status.enabled) {
+        println!("{warning}");
+    }
+    println!("{LIMITS}");
 }

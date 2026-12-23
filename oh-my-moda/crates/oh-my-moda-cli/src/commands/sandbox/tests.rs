@@ -27,7 +27,6 @@ fn full_settings() -> SandboxSettings {
         },
         excluded_commands: vec!["docker".to_string()],
         fail_if_unavailable: true,
-        os_sandbox_available: true,
         allow_unsandboxed_commands: false,
         certificate_masking: SandboxCertificateMasking {
             paths: vec![std::path::PathBuf::from("~/.aws/credentials")],

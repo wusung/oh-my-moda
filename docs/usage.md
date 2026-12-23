@@ -915,7 +915,15 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 ### ommd sandbox 子命令（SA-093 / REQ-073）
 
-> **安全警告：目前的 sandbox 不是作業系統層的隔離，不要當成安全邊界，也不要用它執行不信任的程式或命令。** ommd 只檢查 Bash 命令的文字，間接執行的寫入與連線不一定會被擋下。需要隔離時，請在容器或虛擬機內執行 ommd。
+> **安全警告：檔案存取由作業系統隔離，網路尚未隔離，不要把 sandbox 當成完整的安全邊界。**
+>
+> - **網路**：只檢查命令文字，間接連線（例如用 python 連線）可以繞過。
+> - **Unix socket**：能連到 `docker.sock` 等 socket 的命令，仍可透過該服務繞過檔案限制。
+> - **憑證**：沙箱內仍讀得到 `~/.ssh`、`~/.aws` 與 ommd 自己的憑證檔，除非自行加入 `denyRead`。
+>
+> 要執行不信任的程式或命令，請在容器或虛擬機內執行 ommd。v0.11.0 之前的版本只檢查命令文字，沒有任何作業系統隔離。
+
+Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）會在 [bubblewrap](https://github.com/containers/bubblewrap) 內執行。請先安裝 `bubblewrap`（0.8.0 以上）與 `socat`，例如 `sudo apt-get install bubblewrap socat`。macOS 與 Windows 尚未支援。
 
 `ommd sandbox` 只顯示目前的沙箱設定；設定檔有問題時，警告會印在 stderr。要啟用沙箱，請在 `settings.json` 設定：
 
@@ -933,12 +941,45 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 > **注意：以上鍵名自 v0.11.0 起適用（尚未出版）。** 更早的版本只認 `excluded_commands`、`fail_if_unavailable`、`allow_unsandboxed_commands`、`certificate_masking`，寫成 `failIfUnavailable` 等新鍵名不會生效，也沒有警告。那些版本的 `ommd sandbox --enable`、`--disable` 會顯示成功，但實際沒有作用；專案設定檔把內層區段寫成陣列時，也可能蓋掉使用者的限制（D-141、D-142）。
 
-以下設定只用來檢查命令文字，無法保證擋下所有寫入與連線：
+**檔案存取**
 
-- `filesystem`：預設只允許寫入工作目錄與暫存目錄；`allowWrite` 增加可寫路徑，`denyWrite` 優先於 `allowWrite`。
-- `network.allowedDomains`：允許連線的網域。命令中直接寫出未列入的網域時會被拒絕。
-- `excludedCommands`：命令的第一個字（或整段命令）與清單相符時，整段命令都不檢查寫入與網路限制，包括後面以 `&&`、`;` 串接的部分；`"*"` 代表全部命令。`filesystem.denyRead` 仍會檢查。
-- `failIfUnavailable`：`enabled` 為 `true` 且本鍵設為 `true` 時，系統缺少 `bwrap` 或 `socat` 就拒絕執行所有 Bash 命令。預設 `false`，照常執行。
+- 可寫入：工作目錄、`$TMPDIR`、`--add-dir` 與 `permissions.additionalDirectories` 的目錄，以及 `filesystem.allowWrite` 列出的路徑。其餘唯讀，寫入會得到 `Read-only file system`。
+- **`/tmp` 不能直接寫**，請改用 `$TMPDIR`。沙箱內的 `$TMPDIR` 是 ommd 的每使用者暫存目錄，`mktemp` 會自動使用它。
+- `filesystem.allowWrite`：路徑必須已存在，否則沒有作用。
+- `filesystem.denyWrite`：優先於所有可寫範圍。路徑還不存在時，命令也不能建立它。
+- `filesystem.denyRead`：命令看到的是空目錄，或無法讀取的檔案；優先於 `allowWrite`。工作目錄與 `$TMPDIR` 本身例外，即使上層列入 `denyRead` 仍可使用。命令文字直接寫出該路徑時，執行前就會拒絕，`enabled` 為 `false` 時也一樣。
+- 路徑可用絕對路徑、`~/` 或相對於工作目錄的寫法，不支援萬用字元。
+- **設定檔一律不可寫**，以免命令自行解除沙箱：各層的 ommd 設定檔與 `.mcp.json`；以及可寫目錄內已存在的 `.git/config`、`.git/hooks`、`.claude/commands`、`.claude/agents`、`.claude/skills`、`.vscode`、`.idea`、`.bashrc` 等。因此沙箱內的 `git config`（寫入 repo 設定）會失敗。
+- 命令執行期間，工作目錄可能短暫出現空的 `ommd.json`、`.mcp.json`、`.claude` 等佔位檔，命令結束後會刪除。
+
+**其他設定**
+
+- `network.allowedDomains`：允許連線的網域。命令中直接寫出未列入的網域時會被拒絕；只檢查命令文字。
+- `excludedCommands`：在沙箱外執行的命令。可寫程式名稱（`docker`，不論參數），或 `Bash(...)` 權限規則的寫法（`docker compose *`）；`"*"` 代表全部命令。以 `&&`、`;`、管線、`$(…)` 組成的命令，每一段都列入才會離開沙箱。含有寫入檔案的重新導向、子 shell 或 `if`、`for` 的命令一律留在沙箱。
+- `failIfUnavailable`：設為 `true` 時，沙箱無法完整啟用就拒絕執行所有 Bash 命令。預設 `false`，警告後照常執行。
+
+**沙箱無法啟用時**
+
+ommd 啟動時會實際試跑一次 `bwrap`：
+
+| 情況 | `failIfUnavailable: false` | `true` |
+|---|---|---|
+| 缺少 `bwrap` 或 `socat`，或系統不允許建立沙箱 | 警告 `NO sandbox and NO path isolation`，在沒有沙箱的情況下執行 | 拒絕執行 |
+| `bwrap` 太舊，不支援 `--disable-userns` | 警告後仍隔離檔案 | 拒絕執行 |
+
+試跑成功、之後個別命令才無法建立沙箱時，該命令會失敗，不會改在沙箱外執行。
+
+**與未啟用沙箱時的差異**
+
+- 命令結束時，留在背景的行程（`nohup … &`、`setsid`）會一併結束。
+- 看不到也不能終止沙箱外的行程。
+- 在 git worktree 中，主 repo 的 `.git` 位於工作目錄外，`git commit` 等寫入會失敗；需要時請把主 repo 的 `.git` 加入 `allowWrite`。
+- 每個命令會多花幾毫秒到十幾毫秒建立沙箱。
+
+以下不在沙箱內執行：hooks、`statusLine`、skill 內嵌的命令、MCP 伺服器、plugin 安裝、互動模式的 `/run`，以及 Read、Write、Edit 等工具。
+
+**指令**
+
 - `ommd sandbox --enable`、`--disable` 無法切換任何工作階段的沙箱，會顯示錯誤並以結束碼 1 結束，不寫入任何檔案。請改設 `settings.json` 的 `sandbox.enabled`。
 
 `filesystem`、`network`、`certificateMasking` 必須是 JSON 物件。任何一層（含 `--settings` 與 managed）寫成陣列等其他型別時，會印出警告、忽略該層的整個 `sandbox`（較低優先層的限制仍保留），權限相關呼叫一律拒絕，直到設定檔修正為止。
@@ -947,12 +988,11 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 **已知限制**
 
-- 系統的 PATH 內必須同時有 `bwrap` 與 `socat`，上述檢查才會執行。缺少任一個時，ommd 只在啟動時顯示警告，所有命令照常執行（除非設了 `failIfUnavailable: true`）。ommd 目前只確認這兩個程式存在，不會用它們隔離命令。
 - 專案設定檔也能設定 `excludedCommands`、`enabled: false` 等鍵來放寬沙箱。開啟不信任的專案前，請先檢查它的設定檔。
 - `allowUnsandboxedCommands` 會載入並顯示在 `ommd sandbox`，但目前不影響命令執行。
 - 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
 
-（對應 SA-093 / REQ-073 / AC-073-01～07、D-141、D-142）
+（對應 SA-093 / REQ-073 / AC-073-01、04～08、14、D-141、D-142）
 
 ### ommd import 子命令（SA-088 / REQ-068）
 

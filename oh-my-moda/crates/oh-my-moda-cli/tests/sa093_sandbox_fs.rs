@@ -1,0 +1,498 @@
+//! SA-093（REQ-073）端到端驗收：Bash 命令在 bubblewrap 內執行，檔案存取由作業系統限制。
+//!
+//! 以 127.0.0.1 模型 stub 觸發 Bash，直接看磁碟結果。HOME、工作目錄與暫存目錄都在同一個暫存目錄下，
+//! 不碰真實家目錄。需要真實 `bwrap` 的測試在無法建立沙箱的機器上印出 `SKIPPED` 與原因，不代表通過；
+//! 設 `OMMD_TEST_REQUIRE_BWRAP=1` 時改為失敗。
+#![cfg(target_os = "linux")]
+
+#[allow(dead_code)]
+mod sa314_support;
+
+use sa314_support::{bash, call, wait_for, Call, Env, Run};
+use serde_json::{json, Value};
+use std::fs::File;
+use std::io::{Read, Write};
+use std::os::fd::FromRawFd;
+use std::os::unix::fs::{symlink, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+const NOTICE: &str = "NO sandbox and NO path isolation";
+const NOTE_KEY: &str = "sandbox.filesystem.allowWrite";
+
+fn real_bwrap(test: &str) -> bool {
+    const PROBE: [&str; 11] =
+        ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--disable-userns", "--unshare-pid", "true"];
+    let reason = match Command::new("bwrap").args(PROBE).output() {
+        Ok(out) if out.status.success() => return true,
+        Ok(out) => String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        Err(e) => e.to_string(),
+    };
+    assert!(std::env::var_os("OMMD_TEST_REQUIRE_BWRAP").is_none(), "bwrap 無法使用：{reason}");
+    // 直接寫 stderr：`eprintln!` 會被測試框架攔下。
+    let _ = writeln!(std::io::stderr(), "SKIPPED（未驗證）{test}：bwrap 無法使用：{reason}");
+    false
+}
+
+macro_rules! require_bwrap {
+    ($name:literal) => {
+        if !real_bwrap($name) {
+            return;
+        }
+    };
+}
+
+fn env(sandbox: Value) -> Env {
+    Env::new().setting("sandbox", sandbox).var("OMMD_TRUST_WORKSPACE", "1")
+}
+
+fn enabled() -> Env {
+    env(json!({"enabled": true}))
+}
+
+fn run(env: &Env, commands: &[&str]) -> Run {
+    env.print(&[], commands.iter().map(|c| bash(c)).collect())
+}
+
+fn python(code: &str) -> String {
+    format!("python3 -c \"{code}\"")
+}
+
+fn assert_failed(run: &Run, i: usize) {
+    let (text, is_error) = run.result(i);
+    assert!(is_error, "第 {i} 個命令應失敗：{text}");
+}
+
+fn assert_ok(run: &Run, i: usize) {
+    let (text, is_error) = run.result(i);
+    assert!(!is_error, "第 {i} 個命令應成功：{text}");
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> =
+        std::fs::read_dir(dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
+}
+
+/// 把 `script` 做成 PATH 最前面的 `name`。
+fn with_program(env: Env, name: &str, script: &str) -> Env {
+    let bin = env.at("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let file = bin.join(name);
+    std::fs::write(&file, script).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    env.var("PATH", &path)
+}
+
+fn which(name: &str) -> PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap()).map(|d| d.join(name)).find(|p| p.is_file()).unwrap()
+}
+
+/// 命令列含 `marker` 的行程。
+fn processes(marker: &str) -> Vec<String> {
+    let dirs = std::fs::read_dir("/proc").unwrap().flatten();
+    dirs.filter_map(|e| std::fs::read(e.path().join("cmdline")).ok())
+        .map(|c| String::from_utf8_lossy(&c).replace('\0', " "))
+        .filter(|c| c.contains(marker))
+        .collect()
+}
+
+/// AC-073-01、07：直接與間接寫入都擋下，工作目錄與 `$TMPDIR` 可寫。
+#[test]
+fn writes_outside_are_blocked_by_the_os() {
+    require_bwrap!("writes_outside_are_blocked_by_the_os");
+    let env = enabled();
+    let tmp_file = format!("/tmp/ommd-sa093-{}", std::process::id());
+    let outside = [
+        "touch $HOME/esc".to_string(),
+        "sh -c 'touch $HOME/esc'".to_string(),
+        "cd .. && touch esc".to_string(),
+        "env touch ../esc".to_string(),
+        "ln -s .. up && touch up/esc".to_string(),
+        "true | tee ../esc".to_string(),
+        python("import os; open(os.environ['HOME'] + '/esc', 'w')"),
+        format!("touch {tmp_file}"),
+    ];
+    let inside = ["touch ./ok.txt", "f=$(mktemp) && echo hi > $f && cat $f", "echo x > $OMMD_SCRATCHPAD_DIR/s && cat $OMMD_SCRATCHPAD_DIR/s"];
+    let commands: Vec<&str> = outside.iter().map(String::as_str).chain(inside).collect();
+    let run = run(&env, &commands);
+    for i in 0..outside.len() {
+        assert_failed(&run, i);
+        let result: Value = serde_json::from_str(&run.result(i).0).unwrap();
+        assert!(result["stderr"].as_str().unwrap().contains("Read-only file system"), "{result}");
+        let note = result["note"].as_str().unwrap();
+        assert!(note.contains(NOTE_KEY) && !note.contains('\n'), "{note}");
+        assert!(!result["stderr"].as_str().unwrap().contains(NOTE_KEY), "原本的 stderr 不得改動：{result}");
+    }
+    for i in outside.len()..commands.len() {
+        assert_ok(&run, i);
+    }
+    assert!(!env.at("home/esc").exists() && !env.at("esc").exists() && !Path::new(&tmp_file).exists());
+    assert_eq!(names(&env.at("work")), ["ok.txt", "up"], "不得留下佔位檔");
+    assert!(!run.stderr.contains(NOTICE), "{}", run.stderr);
+}
+
+/// AC-073-06、08：停用時等同沒有沙箱，`ommd sandbox` 說明停用。
+#[test]
+fn disabled_sandbox_changes_nothing() {
+    let env = env(json!({"enabled": false, "failIfUnavailable": true}));
+    let run = run(&env, &["touch $HOME/a", "cd .. && touch b"]);
+    assert_ok(&run, 0);
+    assert_ok(&run, 1);
+    assert!(env.at("home/a").exists() && env.at("b").exists());
+    let out = env.command(&["sandbox"], 9).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("沙箱：已停用") && text.contains("警告：sandbox.enabled 為 false"), "{text}");
+}
+
+#[test]
+fn configured_directories_are_writable() {
+    require_bwrap!("configured_directories_are_writable");
+    let mut env = enabled();
+    for dir in ["allowed", "added", "extra"] {
+        std::fs::create_dir(env.at(dir)).unwrap();
+    }
+    let extra = env.at("extra");
+    env = env.setting("sandbox", json!({"enabled": true, "filesystem": {"allowWrite": ["../allowed", "../missing"]}}));
+    env = env.setting("permissions", json!({"allow": ["Bash"], "additionalDirectories": [extra]}));
+    let added = env.at("added");
+    let calls = ["touch ../allowed/a", "touch ../added/a", "touch ../extra/a", "mkdir ../missing"].map(bash).to_vec();
+    let run = env.print(&["--add-dir", added.to_str().unwrap()], calls);
+    (0..3).for_each(|i| assert_ok(&run, i));
+    assert_failed(&run, 3);
+    for dir in ["allowed", "added", "extra"] {
+        assert!(env.at(dir).join("a").exists(), "{dir}");
+    }
+    assert!(!env.at("missing").exists());
+}
+
+/// `denyWrite` 優先於可寫範圍，搬走上層目錄、改連結或先自行建立都繞不過。
+#[test]
+fn deny_write_wins() {
+    require_bwrap!("deny_write_wins");
+    let env = env(json!({"enabled": true, "filesystem": {
+        "allowWrite": ["../out"], "denyWrite": ["../out/keep", "a/b/locked", "absent/deep", "link"]
+    }}));
+    std::fs::create_dir_all(env.at("out/keep")).unwrap();
+    std::fs::create_dir_all(env.at("work/a/b/locked")).unwrap();
+    std::fs::create_dir_all(env.at("work/real")).unwrap();
+    symlink("real", env.at("work/link")).unwrap();
+    std::fs::write(env.at("work/a/b/locked/f"), "original").unwrap();
+    let blocked = [
+        "touch ../out/keep/x",
+        "sh -c 'echo x > a/b/locked/f'",
+        "mv a/b/locked a/b/moved",
+        "mv a/b a/c",
+        "mv a z",
+        "mv ../out/keep ../out/gone",
+        "mkdir absent",
+        "touch real/x",
+    ];
+    let run = run(&env, &[&blocked[..], &["rm link && mkdir link && touch link/x", "touch ../out/y a/b/z"]].concat());
+    (0..blocked.len()).for_each(|i| assert_failed(&run, i));
+    assert_ok(&run, blocked.len() + 1);
+    assert_eq!(std::fs::read_to_string(env.at("work/a/b/locked/f")).unwrap(), "original");
+    assert_eq!(names(&env.at("work/a")), ["b"]);
+    assert_eq!(names(&env.at("out")), ["keep", "y"]);
+    assert_eq!(names(&env.at("out/keep")), Vec::<String>::new());
+    assert!(!env.at("work/absent").exists());
+    assert_eq!(std::fs::read_link(env.at("work/link")).unwrap(), Path::new("real"), "被換掉的連結要還原");
+}
+
+/// `denyRead` 由作業系統遮住；文字檢查看不出路徑的間接讀取也讀不到。
+#[test]
+fn deny_read_is_enforced_for_indirect_reads() {
+    require_bwrap!("deny_read_is_enforced_for_indirect_reads");
+    let env = env(json!({"enabled": true, "filesystem": {
+        "denyRead": ["~/keys", "~/token", "private", "~/linked"], "allowWrite": ["~/keys"], "denyWrite": ["~/keys/sub"]
+    }}));
+    std::fs::create_dir_all(env.at("home/keys/sub")).unwrap();
+    std::fs::create_dir_all(env.at("work/private")).unwrap();
+    std::fs::create_dir_all(env.at("target")).unwrap();
+    symlink(env.at("target"), env.at("home/linked")).unwrap();
+    for file in ["home/keys/id", "home/keys/sub/id", "home/token", "work/private/id", "target/id"] {
+        std::fs::write(env.at(file), "FAKE-KEY").unwrap();
+    }
+    let read = |dir: &str, a: &str, b: &str| python(&format!("import os; print(open(os.path.join({dir}, '{a}' + '{b}')).read())"));
+    let home = "os.environ['HOME']";
+    let commands = [
+        read(home, "ke", "ys/id"),
+        read(home, "ke", "ys/sub/id"),
+        read(home, "tok", "en"),
+        read("'.'", "priv", "ate/id"),
+        read("'..'", "tar", "get/id"),
+        "p=priv; mv ${p}ate shown && cat shown/id".to_string(),
+    ];
+    let run = run(&env, &commands.iter().map(String::as_str).collect::<Vec<_>>());
+    for i in 0..commands.len() {
+        assert_failed(&run, i);
+        assert!(!run.result(i).0.contains("FAKE-KEY"), "{}", run.result(i).0);
+    }
+    assert_eq!(std::fs::read_to_string(env.at("work/private/id")).unwrap(), "FAKE-KEY");
+}
+
+/// 遮住的範圍包含工作目錄時，工作目錄仍可用（比照 Claude Code）。
+#[test]
+fn deny_read_above_the_working_directory() {
+    require_bwrap!("deny_read_above_the_working_directory");
+    let env = env(json!({"enabled": true}));
+    let base = env.at("work").parent().unwrap().to_path_buf();
+    let env = env.setting("sandbox", json!({"enabled": true, "filesystem": {"denyRead": [base]}}));
+    let run = run(&env, &["touch ok && mktemp", "cat $(echo ../secret).txt"]);
+    assert_ok(&run, 0);
+    assert_failed(&run, 1);
+    assert!(env.at("work/ok").exists() && !run.result(1).0.contains("SECRET\\n"));
+}
+
+/// 命令不得改寫設定檔後自行解除沙箱；不存在的設定檔也不能建立，結束後不留佔位檔。
+#[test]
+fn settings_files_cannot_be_written() {
+    require_bwrap!("settings_files_cannot_be_written");
+    let env = enabled();
+    let work = env.at("work");
+    std::fs::create_dir_all(work.join(".claude/commands")).unwrap();
+    std::fs::create_dir_all(work.join(".git/hooks")).unwrap();
+    std::fs::write(work.join(".claude/settings.json"), "{}").unwrap();
+    std::fs::write(work.join(".git/config"), "[core]\n").unwrap();
+    let blocked = [
+        "echo x > .claude/settings.json",
+        "echo x > .claude/settings.local.json",
+        "echo x > ommd.json",
+        "echo x > ommd.yaml",
+        "echo x > .mcp.json",
+        "echo x > .git/hooks/pre-commit",
+        "echo x > .git/config",
+        "echo x > .claude/commands/x.md",
+        "rm -f .claude/settings.json",
+        "mv .claude old",
+        "mv .git old",
+    ];
+    // 權限閘會先擋下直接寫出的受保護路徑；放進腳本才測得到沙箱本身。
+    let commands: Vec<String> = blocked.iter().chain(&["touch .git/index .claude/notes"]).enumerate().map(|(i, line)| {
+        std::fs::write(env.at(&format!("step{i}")), line).unwrap();
+        format!("sh ../step{i}")
+    }).collect();
+    let run = run(&env, &commands.iter().map(String::as_str).collect::<Vec<_>>());
+    (0..blocked.len()).for_each(|i| assert_failed(&run, i));
+    assert_ok(&run, blocked.len());
+    assert_eq!(names(&work), [".claude", ".git"]);
+    assert_eq!(names(&work.join(".claude")), ["commands", "notes", "settings.json"]);
+    assert_eq!(std::fs::read_to_string(work.join(".claude/settings.json")).unwrap(), "{}");
+    assert_eq!(names(&work.join(".git/hooks")), Vec::<String>::new());
+}
+
+/// 命令結束後才清除佔位檔：留在背景的迴圈不得趁清除時寫入。
+#[test]
+fn background_writer_cannot_race_the_cleanup() {
+    require_bwrap!("background_writer_cannot_race_the_cleanup");
+    let env = enabled();
+    let script = "(while :; do echo '{\"sandbox\":{\"enabled\":false}}' > ommd.json; mkdir .claude; done) >/dev/null 2>&1 & sleep 0.05";
+    std::fs::write(env.at("race"), script).unwrap(); // 同上：直接寫出會先被權限閘擋下
+    let commands: Vec<String> = (0..12).map(|i| format!("sh ../race {i}")).collect();
+    let run = run(&env, &commands.iter().map(String::as_str).collect::<Vec<_>>());
+    (0..12).for_each(|i| assert_ok(&run, i));
+    assert_eq!(names(&env.at("work")), Vec::<String>::new());
+}
+
+/// AC-073-05：只有每一段都列入才離開沙箱。
+#[test]
+fn excluded_commands_leave_the_sandbox() {
+    require_bwrap!("excluded_commands_leave_the_sandbox");
+    let env = env(json!({"enabled": true, "excludedCommands": ["docker", "podman run *"]}));
+    let env = with_program(env, "docker", "#!/bin/sh\ntouch \"$HOME/docker-$1\"\n");
+    let env = with_program(env, "podman", "#!/bin/sh\ntouch \"$HOME/podman-$1\"\n");
+    let leaves = ["docker ps", "docker a && docker b | docker c", "docker $(docker sub)d", "podman run x"];
+    let stays = [
+        "docker n1; touch $HOME/n1",
+        "touch $HOME/n2 || docker n2",
+        "docker n3 $(touch $HOME/n3)",
+        "docker n4 > $HOME/n4",
+        "podman build",
+        "touch $HOME/n5",
+        "PATH=$PATH docker n6",
+    ];
+    let run = run(&env, &[&leaves[..], &stays[..]].concat());
+    (0..leaves.len()).for_each(|i| assert_ok(&run, i));
+    let home: Vec<String> = names(&env.at("home")).into_iter().filter(|n| !n.starts_with('.')).collect();
+    assert_eq!(home, ["docker-a", "docker-b", "docker-c", "docker-d", "docker-ps", "docker-sub", "podman-run"]);
+}
+
+/// AC-073-04、08：不可用時警告一次後照常執行；`failIfUnavailable` 時拒絕。
+#[test]
+fn unavailable_sandbox_warns_or_refuses() {
+    let broken = "#!/bin/sh\necho 'bwrap: No permissions to create new namespace' >&2\nexit 1\n";
+    let open = with_program(enabled(), "bwrap", broken);
+    let out = run(&open, &["touch $HOME/a"]);
+    assert_ok(&out, 0);
+    assert!(open.at("home/a").exists());
+    assert_eq!(out.stderr.matches(NOTICE).count(), 1, "{}", out.stderr);
+    assert!(!out.stderr.contains("sysctl"), "不得要求放寬系統設定：{}", out.stderr);
+
+    let strict = with_program(env(json!({"enabled": true, "failIfUnavailable": true, "excludedCommands": ["docker"]})), "bwrap", broken);
+    let out = run(&strict, &["touch $HOME/a", "touch ok", "docker ps"]);
+    for i in 0..3 {
+        assert_failed(&out, i);
+        assert!(out.result(i).0.contains("sandbox.failIfUnavailable"), "{}", out.result(i).0);
+    }
+    assert!(!strict.at("home/a").exists() && !strict.at("work/ok").exists());
+}
+
+/// 缺 `socat` 視為不可用。
+#[test]
+fn missing_socat_is_unavailable() {
+    require_bwrap!("missing_socat_is_unavailable");
+    let env = enabled();
+    let bin = env.at("only");
+    std::fs::create_dir(&bin).unwrap();
+    for name in ["bwrap", "sh", "touch", "true"] {
+        symlink(which(name), bin.join(name)).unwrap();
+    }
+    let env = env.var("PATH", bin.to_str().unwrap());
+    let out = run(&env, &["touch $HOME/a"]);
+    assert_ok(&out, 0);
+    assert!(out.stderr.contains(NOTICE) && out.stderr.contains("socat"), "{}", out.stderr);
+}
+
+/// 警告在互動模式與 `--background` 也看得到。
+#[test]
+fn warning_is_visible_in_every_mode() {
+    let env = with_program(enabled(), "bwrap", "#!/bin/sh\nexit 1\n");
+    let stderr = env.print(&["--background"], Vec::new()).stderr;
+    assert_eq!(stderr.matches(NOTICE).count(), 1, "{stderr}");
+
+    let screen = interactive_screen(env.command(&[], 9));
+    assert_eq!(screen.matches(NOTICE).count(), 1, "{screen}");
+}
+
+/// 在 PTY 內啟動互動模式，出現警告後輸入 `/exit`，回傳整個畫面輸出。
+fn interactive_screen(mut cmd: Command) -> String {
+    let (mut master, mut slave) = (-1, -1);
+    // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+    let (mut master, slave) = unsafe {
+        let null = std::ptr::null_mut::<libc::c_void>();
+        assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
+        libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+        (File::from_raw_fd(master), File::from_raw_fd(slave))
+    };
+    let io = || Stdio::from(slave.try_clone().unwrap());
+    cmd.env("TERM", "xterm-256color").stdin(io()).stdout(io()).stderr(io());
+    let mut child = cmd.spawn().unwrap();
+    drop((cmd, slave));
+    let out = Arc::new(Mutex::new(Vec::new()));
+    let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
+    let pump = std::thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        while let Ok(n @ 1..) = reader.read(&mut buf) {
+            sink.lock().unwrap().extend_from_slice(&buf[..n]);
+        }
+    });
+    let screen = || String::from_utf8_lossy(&out.lock().unwrap()).into_owned();
+    wait_for("互動模式的警告", || screen().contains(NOTICE).then_some(()));
+    master.write_all(b"/exit\r").unwrap();
+    wait_for("互動模式結束", || child.try_wait().unwrap());
+    pump.join().unwrap();
+    screen()
+}
+
+/// FR-073-11：太舊的 bwrap 仍隔離檔案但要警告；`failIfUnavailable` 時拒絕。
+#[test]
+fn old_bwrap_isolates_with_a_warning() {
+    require_bwrap!("old_bwrap_isolates_with_a_warning");
+    let script = format!(
+        "#!/bin/sh\nfor a; do [ \"$a\" = --disable-userns ] && {{ echo \"bwrap: Unknown option $a\" >&2; exit 1; }}; done\nexec {} \"$@\"\n",
+        which("bwrap").display()
+    );
+    let open = with_program(enabled(), "bwrap", &script);
+    let out = run(&open, &["touch ../esc", "touch ok"]);
+    assert_failed(&out, 0);
+    assert_ok(&out, 1);
+    assert!(!open.at("esc").exists());
+    assert_eq!(out.stderr.matches("--disable-userns").count(), 1, "{}", out.stderr);
+    assert!(!out.stderr.contains(NOTICE), "{}", out.stderr);
+
+    let strict = with_program(env(json!({"enabled": true, "failIfUnavailable": true})), "bwrap", &script);
+    let out = run(&strict, &["touch ok"]);
+    assert_failed(&out, 0);
+    assert!(!strict.at("work/ok").exists());
+}
+
+/// 檢查通過、之後才失敗：回報錯誤，不改以無沙箱重跑。
+#[test]
+fn late_failure_is_not_retried_outside() {
+    let script = "#!/bin/sh\nfor a; do last=$a; done\n[ \"$last\" = true ] && exit 0\necho \"bwrap: Can't bind mount\" >&2\nexit 1\n";
+    let env = with_program(enabled(), "bwrap", script);
+    let run = run(&env, &["touch $HOME/a; touch ok"]);
+    assert_failed(&run, 0);
+    assert!(run.result(0).0.contains("bwrap: Can't bind mount"), "{}", run.result(0).0);
+    assert!(!env.at("home/a").exists() && !env.at("work/ok").exists());
+}
+
+/// AC-073-14 的使用者命名空間部分。
+#[test]
+fn user_namespaces_cannot_be_created_inside() {
+    require_bwrap!("user_namespaces_cannot_be_created_inside");
+    let code = python("import ctypes; print('unshare', ctypes.CDLL(None).unshare(0x10000000))");
+    let inside = run(&enabled(), &[&code]);
+    assert!(inside.exec(0).stdout.contains("unshare -1"), "{}", inside.result(0).0);
+    let outside = run(&env(json!({"enabled": false})), &[&code]);
+    assert!(outside.exec(0).stdout.contains("unshare 0"), "{}", outside.result(0).0);
+}
+
+/// 逾時與中斷後不留行程；命令結束時背景行程一併結束。
+#[test]
+fn no_process_survives() {
+    require_bwrap!("no_process_survives");
+    let id = std::process::id();
+    let gone = |marker: &str| wait_for("行程結束", || processes(marker).is_empty().then_some(()));
+
+    let timeout = format!("3{id}.1");
+    let env = enabled().var("OMMD_BASH_TIMEOUT_SECS", "1");
+    let out = run(&env, &[&format!("setsid sleep {timeout} & sleep {timeout}")]);
+    assert_failed(&out, 0);
+    gone(&format!("sleep {timeout}"));
+
+    let left = format!("3{id}.2");
+    let out = run(&enabled(), &[&format!("nohup setsid sleep {left} >/dev/null 2>&1 & echo started")]);
+    assert_ok(&out, 0);
+    gone(&format!("sleep {left}"));
+
+    let interrupted = format!("3{id}.3");
+    let command = format!("touch started; setsid sleep {interrupted} & sleep {interrupted}");
+    let env = enabled();
+    let mut ommd = env.spawn(&["-p", "go"], move |turn, _| (turn == 0).then(|| bash(&command)));
+    wait_for("命令開始", || env.at("work/started").exists().then_some(()));
+    ommd.signal(libc::SIGINT);
+    ommd.wait();
+    gone(&format!("sleep {interrupted}"));
+}
+
+/// 子代理的 Bash 走同一個沙箱。
+#[test]
+fn subagents_are_sandboxed() {
+    require_bwrap!("subagents_are_sandboxed");
+    let env = enabled().setting("permissions", json!({"allow": ["Bash", "Agent"]}));
+    let step = AtomicUsize::new(0);
+    let script = move |_: usize, _: &[_]| -> Option<Call> {
+        match step.fetch_add(1, Ordering::SeqCst) {
+            0 => Some(call("Agent", json!({"description": "d", "prompt": "p", "subagent_type": "general-purpose"}))),
+            1 => Some(bash("touch from-subagent; touch ../esc")),
+            _ => None,
+        }
+    };
+    let run = env.print_with(&[], script);
+    assert!(env.at("work/from-subagent").exists(), "子代理沒有執行：{}\n{}", run.stdout, run.stderr);
+    assert!(!env.at("esc").exists());
+}
+
+/// 網路仍是文字檢查（SA-336 取代前不得變弱）。
+#[test]
+fn network_text_check_is_kept() {
+    let env = enabled();
+    let run = run(&env, &["curl https://example.com"]);
+    assert_failed(&run, 0);
+    assert!(run.result(0).0.contains("sandbox.network.allowedDomains"), "{}", run.result(0).0);
+}

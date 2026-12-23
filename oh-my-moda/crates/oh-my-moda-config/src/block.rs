@@ -175,7 +175,7 @@ pub(crate) fn block_extra_dirs() -> Vec<PathBuf> {
 }
 
 /// working directories = canonicalize(cwd) ∪ user/managed/custom `permissions.additionalDirectories` ∪ `--add-dir`。
-pub(crate) fn working_directories(cwd: &Path) -> Vec<PathBuf> {
+pub fn working_directories(cwd: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     let cwd_abs = if cwd.is_absolute() {
         cwd.to_path_buf()
