@@ -17,3 +17,5 @@
 3. commit 失敗時出版仍為 PASS，log 有紀錄。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 09:45）：** 已派背景開 `pr/release-archive-commit`：提交邏輯放 python、release.sh 一行呼叫；以 pathspec 只提交搬移的新舊路徑，不帶入他人改動；index.lock 占用時短暫重試，仍失敗只記 log、出版仍 PASS；補 AC1～3 測試。完成後寫 Done。

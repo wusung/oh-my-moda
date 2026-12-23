@@ -30,3 +30,5 @@
 
 ## Reply
 
+
+**Done（coordinator 2026-12-23 09:45）：** PR #625 已於 07:19 合入 main（head 43b856fec，沒有重推）。合入後 09:08:33 推進器的 keep 迴圈已啟動新版 `ommd-agent-report.sh`（PID 437249）。09:44 查 `herdr agent get wD:pDM` 為 working，畫面顯示 `Soaring… (10m 47s)` 正在做 D-097-swe-ommd，判定正確，swe-ommd 已在換任務後工作中，OMMD-WATCH 不必再通知。另有一支 2026-12-20 22:38 啟動的舊版 reporter（PID 74179）仍在，非 coordinator 啟動，未處理；若再出現閒置誤判為 working，先看它。
