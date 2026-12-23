@@ -247,7 +247,7 @@ fn invalid_managed_only_stops_startup() {
         let managed = json!({"allowManagedHooksOnly": "D177-MARK", "disableAllHooks": disable});
         let case = Case::new(&Layers { managed: Some(managed), ..Default::default() });
         let path = case.managed.clone().unwrap();
-        for mode in [&["-p", "go"][..], &[]] {
+        for mode in [&["-p", "go"][..], &["--interactive"]] {
             let out = case.command().args(case.args(mode)).output().unwrap();
             let stderr = String::from_utf8_lossy(&out.stderr);
             assert_eq!(out.status.code(), Some(1), "{mode:?}: {stderr}");
