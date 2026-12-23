@@ -252,6 +252,7 @@ line_state() {
     [ -z "$rcov" ] || mapfile -t REVS < <(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" keep -- $rcov)
     PICKS+=("branch $br $bkey $head $cov $rcov")
   done < <(awk '!/^#/ && NF>=6 {l[$1]=$0} END {for (b in l) print l[b]}' "$BPREG" 2>/dev/null)
+  BPERR+=$(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/rc_same_tree.py" norevert --ver "$v")   # 內容相同時記入、承載不明（same-tree:）的項目不能 revert → FAIL 交 triage（PR #645 review）
   [ ${#PICKS[@]} -gt 0 ] && mapfile -t PICKS < <(printf '%s\n' "${PICKS[@]}" | order_by)
   [ ${#REVS[@]} -gt 0 ] && mapfile -t REVS < <(printf '%s\n' "${REVS[@]}" | awk '!s[$1]++' \
     | awk 'NR==FNR {o[$1]=NR; next} ($1 in o) {print o[$1] "\t" $0}' <(g rev-list --topo-order "$BASE") - | sort -n | cut -f2-)
@@ -618,7 +619,7 @@ release_line() {
   cutnote=""; [ -n "$BASECUT" ] && cutnote="切點紀錄 $(cut_file "$ver")"
   pk=$(picked_ids); rv=$( [ ${#REVS[@]} -gt 0 ] && printf '%s\n' "${REVS[@]}" | awk '{print $2}' | sort -u | paste -sd' ')
   say "出版 v$rc（$kind：$BASETAG＋cherry-pick ${#PICKS[@]} 項、revert ${#REVS[@]} 項；切點 main ${CUT:0:7}），任務：${IDS:-無}"
-  [ -z "$BPERR" ] || fail "backport 分支不合規：$BPERR"
+  [ -z "$BPERR" ] || fail "backport 分支不合規或需以 backport 取代：$BPERR"
   g worktree remove --force "$WT" >/dev/null 2>&1; g worktree prune >/dev/null 2>&1
   case $kind in
     hotfix)
@@ -636,8 +637,10 @@ release_line() {
   esac
   # 內容相同（RELEASE-empty-rc，2026-12-23）：套用後 tree＝基底 rc → 不推、不打 tag、分支留在基底；套用的合併（含無差異的 backport）記為已含在基底 rc
   #   （合併清單＋same-tree-backports 登記），之後不再挑、不擋；指紋記成功（同一狀態不重試）。凍結線 rc.1 尚未成功（基底＝切點）不適用
-  if [ "$kind" = pending ] && [ -z "$BASECUT" ] && x=$( { for c in "${!NEWM[@]}"; do echo "m $c ${NEWM[$c]}"; done; printf 'p %s\n' "${PICKS[@]}"; } | python3 -I "$ROOT/scripts/py/rc_same_tree.py" absorb --wt "$WT" --base "$BASE" --tag "$BASETAG" --mani "$MANI" --ledger "$RFLAGS/same-tree-backports" 9>&-); then
+  #   承載＝基底歷史中 patch-id 相同的 commit，找不到記 same-tree:<基底>（不拿基底 rc commit 當承載）；本線任務補進基底 rc 報告「- 任務：」
+  if [ "$kind" = pending ] && [ -z "$BASECUT" ] && x=$( { for c in "${!NEWM[@]}"; do echo "m $c ${NEWM[$c]}"; done; printf 'p %s\n' "${PICKS[@]}"; printf 't %s %s\n' $TASKMERGES; } | python3 -I "$ROOT/scripts/py/rc_same_tree.py" absorb --wt "$WT" --base "$BASE" --tag "$BASETAG" --mani "$MANI" --ledger "$RFLAGS/same-tree-backports" --cut "$CUT" --ids "$IDS" --report "$ROOT/docs/releases/$BASETAG.md" 9>&-); then
     g worktree remove --force "$WT" >/dev/null 2>&1; g branch -f "$B" "$BASE" >/dev/null 2>&1; echo "$CT" >> "$COORD/.release-done"
+    g diff --quiet -- "docs/releases/$BASETAG.md" || { g add -- "docs/releases/$BASETAG.md" && g commit -q -m "release: $BASETAG 內容相同記入，報告補任務" -- "docs/releases/$BASETAG.md" || say "（$BASETAG 報告補任務 commit 失敗）"; }   # 本線任務補進「- 任務：」（promote_check 涵蓋）
     say "v$ver $x"; echo "RELEASE SKIP v$ver $x"; return 0; fi
   SHA=$(git -C "$WT" rev-parse HEAD); R=${SHA:0:7}
   ci_build_test; x=$?   # CI（推 $B、等 run）是唯一判定，本機不編譯（使用者 2026-12-10）；gitleaks、GitHub tag 落後在內部走 fail()

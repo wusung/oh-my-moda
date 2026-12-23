@@ -59,8 +59,9 @@ class T(unittest.TestCase):
         self.assertIn("內容相同，不出 rc", p.stdout)
         self.assertIn("m617aaa", p.stdout)
         m = self.manifest()
-        self.assertEqual(m["m617aaaa"], self.base)      # 承載改記基底 rc commit（丟棄的 cherry-pick 不留在清單）
+        self.assertEqual(m["m617aaaa"], "same-tree:" + self.base)   # 找不到帶入它的 commit → 標記，不記基底 rc commit（PR #645 review）
         self.assertEqual(m["m000old"], self.base)
+        self.assertIn("承載不明", p.stdout)
         self.assertFalse(os.path.exists(self.ledger))
 
     def test_different_tree_releases(self):
@@ -97,7 +98,7 @@ class T(unittest.TestCase):
         p = self.absorb(f"m m628aaaaaaaa {m}\np branch m628aaaaaaaa-backport-v0.8.0 m628aaaaaaaa {head} m628aaaaaaaa\n")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("backport m628aaaaaaaa-backport-v0.8.0", p.stdout)
-        self.assertEqual(self.manifest()["m628aaaaaaaa"], self.base)
+        self.assertEqual(self.manifest()["m628aaaaaaaa"], "same-tree:" + self.base)
         q = run(["absorbed", "--root", self.root, "--ledger", self.ledger, "--base", self.base, "--head", head])
         self.assertEqual(q.returncode, 0)
         # 之後的 rc（基底的後代）仍視為已含
@@ -113,6 +114,115 @@ class T(unittest.TestCase):
         other = git(self.root, "rev-parse", "HEAD")
         q = run(["absorbed", "--root", self.root, "--ledger", self.ledger, "--base", other, "--head", head])
         self.assertEqual(q.returncode, 1)
+
+    def _main_merge(self, branch, fname, text):
+        """main 上從 self.base 開分支、加檔、--no-ff 合併 → 合併 sha（main 的 first-parent diff＝該檔）。"""
+        r = self.root
+        git(r, "checkout", "-q", "-b", branch, self.base)
+        with open(os.path.join(r, fname), "w") as f:
+            f.write(text)
+        git(r, "add", "-A")
+        git(r, "commit", "-q", "-m", f"{branch} change")
+        git(r, "checkout", "-q", "main")
+        git(r, "merge", "-q", "--no-ff", "-m", f"Merge branch '{branch}'", branch)
+        return git(r, "rev-parse", "HEAD")
+
+    def _rc_with_backports(self):
+        """rel 上依序合併兩個 backport（ZT-905、ZT-907）→ 新基底 rc；回傳 (基底, ZT-905 backport 合併, 切點)。"""
+        cut = self.base
+        bps = {}
+        for t in ("ZT-905", "ZT-907"):
+            bp = os.path.join(self.d, t)
+            git(self.root, "worktree", "add", "-q", "-b", f"{t}-backport", bp, git(self.wt, "rev-parse", "HEAD"))
+            with open(os.path.join(bp, f"{t}.rs"), "w") as f:
+                f.write(f"fix {t}\n")
+            git(bp, "add", "-A")
+            git(bp, "commit", "-q", "-m", "fix")
+            git(self.wt, "merge", "-q", "--no-ff", "-m", f"Merge backport {t}", f"{t}-backport")
+            bps[t] = git(self.wt, "rev-parse", "HEAD")
+        base = git(self.wt, "rev-parse", "HEAD")
+        with open(os.path.join(self.mani, "v0.8.0-rc.18.txt"), "w") as f:
+            f.write("")
+        return base, bps["ZT-905"], cut
+
+    def test_carrier_is_backport_merge_not_base(self):
+        """ZT-905 的 forward-merge 記入：承載＝真正帶入它的 backport 合併，不是 rc 頂端（ZT-907 的合併）。"""
+        base, b5, cut = self._rc_with_backports()
+        m5 = self._main_merge("RELEASE-v0.8.0-zt905", "ZT-905.rs", "fix ZT-905\n")
+        git(self.wt, "commit", "-q", "--allow-empty", "-m", f"(cherry picked from commit {m5})")
+        pick = git(self.wt, "rev-parse", "HEAD")
+        p = run(["absorb", "--wt", self.wt, "--base", base, "--tag", "v0.8.0-rc.18", "--mani", self.mani,
+                 "--ledger", self.ledger, "--cut", cut], f"m {m5} {pick}\np merge {m5} RELEASE-v0.8.0\n")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        with open(os.path.join(self.mani, "v0.8.0-rc.18.txt")) as f:
+            m = dict(ln.split() for ln in f if ln.strip())
+        self.assertEqual(m[m5], b5)
+        self.assertNotEqual(m[m5], base)
+
+    def test_reverted_candidate_not_used(self):
+        """基底歷史裡被 revert 過的同內容 commit 不當承載：取之後重新帶入的那一個；兩個都在 → 不唯一 → 標記。"""
+        base, b5, cut = self._rc_with_backports()
+        git(self.wt, "revert", "--no-edit", "-m", "1", b5)
+        git(self.wt, "cherry-pick", "-m", "1", b5)
+        again = git(self.wt, "rev-parse", "HEAD")
+        m5 = self._main_merge("RELEASE-v0.8.0-zt905", "ZT-905.rs", "fix ZT-905\n")
+
+        def absorb_at(base):
+            git(self.wt, "checkout", "-q", "--detach", base)
+            git(self.wt, "commit", "-q", "--allow-empty", "-m", "pick")
+            pick = git(self.wt, "rev-parse", "HEAD")
+            p = run(["absorb", "--wt", self.wt, "--base", base, "--tag", "v0.8.0-rc.18", "--mani", self.mani,
+                     "--ledger", self.ledger, "--cut", cut], f"m {m5} {pick}\n")
+            self.assertEqual(p.returncode, 0, p.stderr)
+            with open(os.path.join(self.mani, "v0.8.0-rc.18.txt")) as f:
+                return dict(ln.split() for ln in f if ln.strip())[m5]
+        self.assertEqual(absorb_at(again), again)
+        os.remove(os.path.join(self.mani, "v0.8.0-rc.18.txt"))
+        # 基底＝revert 之前的 rc：b5 唯一
+        self.assertEqual(absorb_at(base), b5)
+
+    def test_task_field_filled(self):
+        base, b5, cut = self._rc_with_backports()
+        m5 = self._main_merge("ZT-905-swe-1", "ZT-905.rs", "fix ZT-905\n")
+        git(self.wt, "commit", "-q", "--allow-empty", "-m", "pick")
+        pick = git(self.wt, "rev-parse", "HEAD")
+        rep = os.path.join(self.d, "v0.8.0-rc.18.md")
+        with open(rep, "w") as f:
+            f.write("# 出版 v0.8.0-rc.18\n\n- 任務：ZT-901\n- 回移任務：ZT-777\n- 排除：無\n")
+        args = ["absorb", "--wt", self.wt, "--base", base, "--tag", "v0.8.0-rc.18", "--mani", self.mani,
+                "--ledger", self.ledger, "--cut", cut, "--ids", "ZT-901 ZT-905", "--report", rep]
+        p = run(args, f"m {m5} {pick}\nt {m5} ZT-905\nt {b5} ZT-999\n")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("報告任務欄補 ZT-905", p.stdout)
+        with open(rep) as f:
+            text = f.read()
+        self.assertIn("\n- 任務：ZT-901 ZT-905\n", text)
+        self.assertIn("\n- 回移任務：ZT-777\n", text)
+        self.assertIn("內容相同記入", text)
+        # 不屬本線（不在 --ids）不補；「無」換掉；括號註記留在尾端
+        with open(rep, "w") as f:
+            f.write("- 任務：無（註）\n")
+        os.remove(os.path.join(self.mani, "v0.8.0-rc.18.txt"))
+        p = run(args[:-4] + ["--ids", "ZT-905", "--report", rep], f"m {m5} {pick}\nt {m5} ZT-905\n")
+        with open(rep) as f:
+            self.assertTrue(f.read().startswith("- 任務：ZT-905（註）\n"))
+        os.remove(os.path.join(self.mani, "v0.8.0-rc.18.txt"))
+        with open(rep, "w") as f:
+            f.write("- 任務：ZT-901\n")
+        p = run(args[:-4] + ["--ids", "ZT-901", "--report", rep], f"m {m5} {pick}\nt {m5} ZT-905\n")
+        self.assertNotIn("報告任務欄補", p.stdout)
+        with open(rep) as f:
+            self.assertEqual(f.read(), "- 任務：ZT-901\n")
+
+    def test_norevert(self):
+        base = "b" * 40
+        p = run(["norevert", "--ver", "0.8.0"],
+                f"same-tree:{base} ZT-905 {'c' * 40} main已revert\n{'d' * 40} ZT-907 {'e' * 40} 計畫排除\n\n")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(f"ZT-905 的合併 {'c' * 12}（main已revert）要 revert", p.stdout)
+        self.assertIn(f"backport-register.sh {'c' * 12} 0.8.0", p.stdout)
+        self.assertNotIn("ZT-907", p.stdout)
+        self.assertEqual(run(["norevert", "--ver", "0.8.0"], "").stdout, "")
 
     def test_absorbed_missing_ledger(self):
         q = run(["absorbed", "--root", self.root, "--ledger", self.ledger, "--base", self.base, "--head", self.base])
