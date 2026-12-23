@@ -13,3 +13,30 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+```
+JOB changes success
+JOB fmt success
+JOB scripts-e2e success
+JOB windows-build success
+JOB build-test success
+JOB lint success
+JOB deps success
+JOB release-bin skipped
+BASE 51201849568 failed=5
+BASEFAIL d052_mcp_session_load::denied_mcp_servers_blocks_scoped_servers
+BASEFAIL d052_mcp_session_load::project_servers_follow_enabled_mcpjson_servers
+BASEFAIL d052_mcp_session_load::self_approved_mcp_json_is_not_loaded_in_print_session
+BASEFAIL d052_mcp_session_load::settings_local_json_can_only_reject
+BASEFAIL d052_mcp_session_load::strict_mcp_config_ignores_all_scopes
+FIXED d052_mcp_session_load::denied_mcp_servers_blocks_scoped_servers
+FIXED d052_mcp_session_load::project_servers_follow_enabled_mcpjson_servers
+FIXED d052_mcp_session_load::self_approved_mcp_json_is_not_loaded_in_print_session
+FIXED d052_mcp_session_load::settings_local_json_can_only_reject
+FIXED d052_mcp_session_load::strict_mcp_config_ignores_all_scopes
+CI NOREGRESS run=51208090884 base=51201849568 known=5
+```
+報告 commit 7c77ad646（docs/test-reports/D-148.md、docs/qa/D-148.md）。worktree 與分支已移除。
+
+**Done：** PR #673 收尾
+**收尾完成：** 2026-12-23 09:07:25
