@@ -47,3 +47,5 @@
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
+
+**已合入：** PR #731 00fabe5025715a913bf84919455e88e7279bc6c6（pr_merge.py）

@@ -64,3 +64,9 @@
 **OQ-6 的依據已由 PM 重跑**，因為 `cc.txt` 只存了 `--continue`，沒有 `--resume <id>` 的結果：CC 2.1.357 以 `--resume <id>` 恢復後可以離開並移除，`name` 與 `--worktree` 兩種進入方式都是。`--continue` 在該測試中沒有載入先前的會話，因此離開被拒。腳本與輸出：`/home/ubuntu/Workspace/ommd-sandbox/pa/wtres/`（`r.py`、`out.txt`）。
 **ommd 的 `--continue`：** 恢復的是同一個會話 id 時，與 `--resume` 相同，可以離開（現行就可以，不得退步）。請在 AC-189-19 補一例，並把 OQ-5～8 標為已裁決。
 **實作：** 等 D-228（PR #742）合入 main 後派，由 lead 排程。
+
+## SA 回覆（2026-12-24）
+**Commit：** 412fea137。OQ-5～8 標為已裁決；AC-189-19 補 `--continue` 恢復同一會話 id 的例子，實測表補一列。
+**輸出存檔：** 已重跑並存成 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-235/p2.txt`（含兩邊的 `--resume`）與 `p3.txt`（含以 `path` 進入後離開），首行記錄建置與時間，結果與條文相同。`om.txt`、`cc.txt` 為 `p1.py` 的輸出。之後引用的輸出一律存檔。
+
+**Done：** PM 要求的兩處已補（412fea137），輸出已存檔；SA 在本單沒有待辦。

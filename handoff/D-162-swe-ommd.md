@@ -184,4 +184,24 @@ fn plans_directory_camel_case_key_and_snake_case_alias() {
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-162-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit dc264eca0c3963e3095c8221996d68aec3429709
+
+`git status --short`：無輸出（乾淨）。
+
+`git show --stat HEAD`:
+```
+commit dc264eca0c3963e3095c8221996d68aec3429709
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 00:18:59 2026 +0800
+
+    D-162: plan 模式不套用 --permission-prompts auto 的自動核准（試跑）
+
+ docs/usage.md                                      |  2 +-
+ oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs    |  4 +--
+ .../oh-my-moda-agent/src/loop_/prompt_answer.rs    | 15 ++++++++---
+ .../oh-my-moda-agent/src/loop_/skill_call.rs       |  2 +-
+ .../tests/sa203_redo_plan_toggle.rs                | 31 +++++++++++++++++++---
+ 5 files changed, 44 insertions(+), 10 deletions(-)
+```
+
+未跑測試。

@@ -36,3 +36,5 @@ repo 的內容可以帶符號連結，但 `EnterWorktree` 只比對路徑文字�
 1b34bbee9 D-228: worktree 以解析符號連結後的位置判斷，不經連結進入或建立到專案外
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #742 6cb2513ad7abaf70fa44f8a047d53ba85d422d41（pr_merge.py）
