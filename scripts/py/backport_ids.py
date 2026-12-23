@@ -25,12 +25,18 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # -I 不含腳本�
 import task_ids  # noqa: E402
 
 RC_RE = re.compile(r"^v(\d+\.\d+\.\d+)-rc\.(\d+)$")
+TASK_RE = re.compile(r"[A-Z]+-[0-9]+[a-z]?")   # 同 lib-roles.sh TASK_RE
 
 
 def field(text, name):
-    """報告欄位「- <name>：…」→ ID 清單（全形括號起的說明去掉，同 release.sh rc_field）。"""
+    """報告欄位「- <name>：…」→ ID 清單（全形括號起的說明去掉、只取 TASK_RE，同 release.sh rc_field 的 uniq_ids；「無」→ []）。"""
     m = re.search(rf"^- {re.escape(name)}：(.*)$", text, re.M)
-    return re.sub(r"（.*$", "", m.group(1)).split() if m else []
+    if not m:
+        return []
+    out = []
+    for tok in re.sub(r"（.*$", "", m.group(1)).split():   # 合格 Task ID（task_ids.RE_ID，含長 ID）照收；其餘只取 TASK_RE（「無」→ 不收）
+        out += [tok] if task_ids.RE_ID.match(tok) else TASK_RE.findall(tok)
+    return list(dict.fromkeys(out))
 
 
 def branch_task(br, ids):

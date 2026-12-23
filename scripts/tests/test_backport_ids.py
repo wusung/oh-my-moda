@@ -58,6 +58,13 @@ class Gate(unittest.TestCase):
                  "- 含前版任務：SA-060-swe-ommd-verify-fail\n")
         self.assertEqual(bi.gate_ids(self.root, "v9.1.0-rc.1", IDS), ["D-100"])
 
+    def test_empty_task_field(self):
+        """「- 任務：無」（release.sh 沒有任務時寫的）不是 Task ID：門檻空清單，不得印「無」。"""
+        self.rep("v9.1.0-rc.1", "- 任務：無\n")
+        self.assertEqual(bi.gate_ids(self.root, "v9.1.0-rc.1", IDS), [])
+        self.assertEqual(bi.field("- 任務：無（沒有新合併）\n", "任務"), [])
+        self.assertEqual(bi.field("- 任務：D-100 SA-1 D-100\n", "任務"), ["D-100", "SA-1"])
+
     def test_cli(self):
         self.rep("v9.1.0-rc.6", RC6)
         p = subprocess.run([sys.executable, "-I", SCRIPT, "--root", self.root, "--backlog", self.bl, "gate", "v9.1.0-rc.6"],

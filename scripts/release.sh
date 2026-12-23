@@ -350,7 +350,8 @@ promote_check() { # <版號> <mainline|hotfix> → 「OK <rc> <hash>」或「WAI
   [ -n "$rt" ] || { echo "WAIT v$SV（$H）的回歸還沒跑完"; return; }
   rt=$(python3 -I "$ROOT/scripts/py/regress_waive.py" --root "$ROOT" verdict "v$SV" "$rt")   # 扣除已登錄「非產品回歸」「已知產品退步」（rc＋項目都相符；REGRESS-verdict-gate 第 1 點）；其餘照擋
   [[ $rt == "REGRESS PASS" || $rt == *"新出現：無）" ]] || { echo "WAIT v$SV 回歸有新失敗（$rt），等 triage 修正後的候選版"; return; }
-  python3 -I "$ROOT/scripts/py/promote_gate.py" --repo "$ROOT" --backlog "$RS/docs/requirements/backlog.md" --line "$v" --rc "v$SV" --hash "$H" --stamp "${s##* }" --kind "$2" --ids "$(python3 -I "$ROOT/scripts/py/backport_ids.py" --root "$ROOT" --backlog "$BACKLOG" gate "v$SV")" --plan "$PLANSRC"; }   # ④判定須晚於 rc 部署；--ids＝任務＋只由回移帶入的任務
+  local gids; gids=$(python3 -I "$ROOT/scripts/py/backport_ids.py" --root "$ROOT" --backlog "$BACKLOG" gate "v$SV") || { echo "WAIT v$SV 無法取得門檻任務清單（backport_ids.py gate 失敗）"; return; }   # 失敗不可當空清單（空 --ids → promote_gate OK）
+  python3 -I "$ROOT/scripts/py/promote_gate.py" --repo "$ROOT" --backlog "$RS/docs/requirements/backlog.md" --line "$v" --rc "v$SV" --hash "$H" --stamp "${s##* }" --kind "$2" --ids "$gids" --plan "$PLANSRC"; }   # ④判定須晚於 rc 部署；--ids＝任務＋只由回移帶入的任務
 promote_window() { # 主線時間窗與每日上限 → 空字串＝可打，否則印 WAIT 原因
   [ "$(date +%-H)" -ge "$PROMOTE_AFTER" ] || { echo "WAIT 每天 $PROMOTE_AFTER:00 後才打正式版"; return; }
   [ "$PROMOTE_MAX" -gt 0 ] || return 0
