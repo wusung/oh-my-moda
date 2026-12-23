@@ -228,4 +228,20 @@ perl -pi -e 'BEGIN{$n=chr(10)} s{^- `AGENTS.md`、MCP 伺服器與 `--agents` �
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-334-2-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+
+SA-334-2 試跑已完成（未跑測試）。
+
+Commit hash：e5415e1ff5108192e6b5df086513e868b0c37e79（分支 SA-334-2-swe-ommd）
+
+第 4 項原始輸出：
+- `git status --short`：無輸出（工作樹乾淨）
+- `git show --stat HEAD`：6 個檔，104 insertions(+), 7 deletions(-)：
+  docs/usage.md | 5 +-
+  oh-my-moda/crates/oh-my-moda-cli/src/args.rs | 3 +-
+  .../args/safe_mode.rs | 28 +++++
+  .../setup.rs | 2 +
+  .../setup/safe_mode_notice.rs | 8 +--
+  .../tests/sa334_safe_mode_env.rs | 65 +++++++
+
+說明：此為試跑，未跑 cargo test，未 push、不寫合併單、不開 PR、不改 backlog/changelog、不通知 lead/platform。
+
