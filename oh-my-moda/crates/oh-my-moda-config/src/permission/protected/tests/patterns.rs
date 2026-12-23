@@ -33,8 +33,24 @@ fn wildcards_below_other_wildcards() {
     ]);
     fx.ordinary(&[
         "rm -rf logs/*", "rm -rf logs/a/*", "rm -rf logs/a*", "rm -rf logs/**", "rm -rf logs/*/x", "rm -rf logs/*/*.log", "rm -rf logs/*/.*",
-        "rm -rf logs/{a,b}/*", "rm -rf 'logs/*/*'", "rm -rf logs/'*'/*", "rm -rf logs/\\*/", "ls logs/*/*",
+        "rm -rf logs/{a,b}/*", "ls logs/*/*",
     ]);
+}
+
+/// f-2 不分有無引號或跳脫；其他判定仍把引號內的 `*` 當一般字元。
+#[test]
+fn quoted_wildcards_count_too() {
+    let fx = fixture();
+    fx.critical(&[
+        "rm -rf \"logs/*/*\"", "rm -rf 'logs/*/*'", "rm -rf \"logs/*/\"", "rm -rf 'logs/a*/*'", "rm -rf \"logs/?/*\"", "rm -rf 'logs/[ab]/*'",
+        "rm -rf logs/'*'/*", "rm -rf \"logs/*\"/*", "rm -rf logs/\\*/", "rm -rf logs/\\*/\\*", "rm \"logs/*/*\"", "rmdir 'logs/*/'",
+        "cd logs && rm -rf '*'", "cd logs && rm -rf \"a/*\"", "(cd logs && rm -rf \"./*\")", "rm -rf \"$DIR/*/\"", "rm -rf \"$DIR/*/*\"",
+    ]);
+    fx.ordinary(&[
+        "rm -rf \"logs/*\"", "rm -rf 'logs/a/*'", "rm -rf 'logs/a*'", "rm -rf \"logs/*/x\"", "rm -rf 'logs/*/*.log'", "rm -rf \"logs/**\"", "rm -rf '*'",
+        "rm -rf \"./*\"", "rm -rf 'logs/{a,b}/*'", "cd logs && rm -rf 'a/*.log'", "cd logs && rm -rf \"a\"", "cd logs && rm -rf '/srv/a/b/*'",
+    ]);
+    unknown(&fx, &["rm -rf \"$DIR/*\"", "rm -rf \"$DIR/*.log\""]);
 }
 
 #[test]
@@ -47,7 +63,7 @@ fn everything_after_a_directory_change() {
         "cd logs && rm -rf **",
     ]);
     fx.ordinary(&[
-        "cd logs && rm -rf a", "cd logs && rm -rf a/b", "cd logs && rm -rf a/*.log", "cd logs && rm -rf '*'", "cd logs && rm -rf a*",
+        "cd logs && rm -rf a", "cd logs && rm -rf a/b", "cd logs && rm -rf a/*.log", "cd logs && rm -rf a*",
         "(cd logs); rm -rf logs/a/*", "rm -rf logs/a/*; cd logs", "cd logs && rm -rf /srv/a/b/*", "cd logs && rm -rf ~/other/*",
     ]);
 }
