@@ -641,6 +641,19 @@ esac''')
         self.assertIn("gh pr edit 41 --title [SA-30] 加 t --body-file -", self.calls())
         self.assertIn("驗收條件：x", (pathlib.Path(self.tmp.name) / "body").read_text())
 
+    def test_repush_keeps_hold_line(self):
+        """2026-12-23 PR-HOLD：PM／lead 在紀錄寫的「**暫緩合併：**」行，swe 重推（換新說明）時保留，只有寫入者能解除。"""
+        self.open_("SA-30", None, "加 t", "b1\n", cwd=self.wt)
+        rec = self.ctx.handoff / "SA-30-merge-platform.md"
+        rec.write_text(rec.read_text() + "\n**暫緩合併：** 等 backport（PM 裁決）\n")
+        self.prs()
+        self.assertTrue(self.open_("SA-30", "SA-30-swe-5", None, "b2\n").startswith("TASKPR OPEN #41 "))
+        self.assertEqual(L.hold_line(rec.read_text()), "等 backport（PM 裁決）")
+        self.assertEqual(rec.read_text().count("**暫緩合併：**"), 1)
+        self.assertNotIn("暫緩合併", (pathlib.Path(self.tmp.name) / "body").read_text(), "不送上 GitHub 說明")
+        self.assertTrue(self.open_("SA-30", "SA-30-swe-5").startswith("TASKPR OPEN #41 "))   # 沿用舊說明（已含該行）不重複
+        self.assertEqual(rec.read_text().count("**暫緩合併：**"), 1)
+
     def test_fix_branch_label(self):
         w, h = self.branch("RELEASE-v0.2.0-x", {"oh-my-moda/crates/x/src/r.rs": "\n"})
         r = self.open_("RELEASE-v0.2.0-x", None, "修 rc", "b", cwd=w)
