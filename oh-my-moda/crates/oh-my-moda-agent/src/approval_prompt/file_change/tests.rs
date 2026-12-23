@@ -2,7 +2,7 @@ use super::*;
 use crate::approval_prompt::{question, Request, Screen};
 use serde_json::json;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const WIDE: Screen = Screen { width: 200, height: 40 };
 
@@ -290,15 +290,45 @@ fn long_differences_are_shortened_as_a_whole() {
     assert_eq!(shown.last().unwrap(), "Not all content is shown — deny unless expected.");
 }
 
-/// C6／NFR-307-01。
-#[test]
-fn replacing_five_thousand_lines_takes_less_than_a_second() {
-    let text = |tag: &str| (0..5000).map(|i| format!("{tag} {i} some ordinary source code text on this line\n")).collect::<String>();
+/// 這個執行緒用掉的 CPU 時間；不受機器負載與同時執行的其他測試影響。
+/// 只在 Linux 量測；其他平台回 `None`，測試只檢查內容。
+fn cpu_time() -> Option<Duration> {
+    #[cfg(target_os = "linux")]
+    {
+        let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        // SAFETY: clock_gettime 只寫入 `now`。
+        assert_eq!(unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut now) }, 0);
+        Some(Duration::new(now.tv_sec as u64, now.tv_nsec as u32))
+    }
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
+/// 把 `count` 行全部換掉的提示，以及產生它的 CPU 時間（多次中的最小值）。
+/// 讀檔、比較與排版都在呼叫端的執行緒內完成，所以量這個執行緒就夠。
+fn replace_all_lines(count: usize) -> (Vec<String>, Option<Duration>) {
+    let text = |tag: &str| (0..count).map(|i| format!("{tag} {i} some ordinary source code text on this line\n")).collect::<String>();
     let dir = Dir::with(text("old"));
     let args = json!({"path": dir.file(), "content": text("new")});
-    let start = Instant::now();
-    let shown = ask("write", &args, WIDE);
-    let took = start.elapsed();
+    let run = || {
+        let start = cpu_time();
+        let shown = ask("write", &args, WIDE);
+        (shown, cpu_time().zip(start).map(|(end, start)| end - start))
+    };
+    (0..5).map(|_| run()).min_by_key(|(_, took)| *took).unwrap()
+}
+
+/// C6／NFR-307-01：5,000 行不超過 1 秒，且時間不隨行數的平方成長。
+#[test]
+fn replacing_five_thousand_lines_takes_less_than_a_second() {
+    // 行數變 5 倍。實測比例 0.9～2.2；把差異計算改成平方級時約 22。
+    const MAX_GROWTH: f64 = 8.0;
+    let (_, small) = replace_all_lines(1000);
+    let (shown, large) = replace_all_lines(5000);
     assert!(shown.iter().any(|l| l.starts_with("  … 9000 lines ")), "{}", shown.len());
-    assert!(took < Duration::from_secs(1), "{took:?}");
+    let (Some(small), Some(large)) = (small, large) else { return };
+    let growth = large.as_secs_f64() / small.as_secs_f64();
+    println!("1000 行 {small:?}，5000 行 {large:?}，比例 {growth:.2}");
+    assert!(growth < MAX_GROWTH, "{small:?} -> {large:?}：{growth:.2} 倍");
+    assert!(large < Duration::from_secs(1), "{large:?}");
 }
