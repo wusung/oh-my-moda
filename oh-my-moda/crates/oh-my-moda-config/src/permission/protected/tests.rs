@@ -11,6 +11,7 @@ use crate::permission_rules::RuleDecision;
 use crate::settings::PermissionPrompts;
 
 mod commands;
+mod groups;
 mod patterns;
 mod removals;
 

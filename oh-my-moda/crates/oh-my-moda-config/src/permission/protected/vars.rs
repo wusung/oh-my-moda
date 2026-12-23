@@ -93,6 +93,15 @@ impl Vars {
         self.known.clear();
     }
 
+    /// 無法得知是目前還是 `other` 的狀態時，只保留兩者都成立的內容。
+    pub fn weaken(&mut self, other: &Vars) {
+        self.known.retain(|name, value| other.known.get(name) == Some(value));
+        self.reset.retain(|name| other.reset.contains(name));
+        self.printed.extend(other.printed.iter().cloned());
+        self.splits |= other.splits;
+        self.args = self.args.min(other.args);
+    }
+
     /// 是否使用了確定設為固定文字的變數。
     pub fn has_known_value(&self, word: &ShellWord) -> bool {
         word.0.iter().any(|c| matches!(&c.source, Some(Source::Variable { name, form }) if *form != Form::Modified && self.known(name).is_some()))

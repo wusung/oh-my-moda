@@ -47,6 +47,8 @@ struct State {
     if_skipped: Vec<Place>,
     /// 目前這一串命令開始時的目錄；整串放到背景時恢復。
     list_start: Vec<Place>,
+    /// 同上，變數的狀態。
+    vars_start: Vars,
     /// 曾經所在的目錄（`cd -`、`popd`）。
     seen: Vec<Place>,
     /// 已執行過 `cd`、`pushd`（f-2）。
@@ -56,6 +58,24 @@ struct State {
     home: Option<PathBuf>,
     cdpath: bool,
     vars: Vars,
+}
+
+impl State {
+    /// 子 shell 的起始狀態；其中的變更不影響外層。
+    fn subshell(&self) -> State {
+        State { list_start: self.dirs.clone(), vars_start: self.vars.clone(), ..self.clone() }
+    }
+
+    /// 開始新的一串命令。在群組或分支內時，外層那一串也可能整個放到背景，因此保留先前的狀態。
+    fn start_list(&mut self) {
+        if self.depth == 0 {
+            self.list_start.clear();
+            self.vars_start = self.vars.clone();
+        } else {
+            self.vars_start.weaken(&self.vars);
+        }
+        add(&mut self.list_start, &self.dirs);
+    }
 }
 
 /// 每種結果各記第一個；關鍵路徑優先回報，因此找到其他結果時不立即停止。
@@ -75,6 +95,7 @@ pub(super) fn check(command: &str, checker: &Checker) -> Option<Hit> {
         if_failed: Vec::new(),
         if_skipped: Vec::new(),
         list_start: here,
+        vars_start: Vars::default(),
         seen: Vec::new(),
         moved: false,
         depth: 0,
@@ -112,7 +133,7 @@ impl Walker<'_> {
                     let after = items[i + 1..].iter().find_map(|i| if let Item::Op(op) = i { Some(*op) } else { None });
                     self.simple(cmd, state, before, after.unwrap_or(Op::Seq));
                 }
-                Item::Group(inner) => self.run(inner, &mut state.clone()),
+                Item::Group(inner) => self.run(inner, &mut state.subshell()),
                 Item::Op(op) => {
                     before = *op;
                     if !matches!(op, Op::And | Op::Pipe) {
@@ -122,15 +143,19 @@ impl Walker<'_> {
                     if *op == Op::Background {
                         let start = state.list_start.clone();
                         add(&mut state.dirs, &start);
+                        state.vars.weaken(&state.vars_start);
                     }
                     if matches!(op, Op::Seq | Op::Background) {
-                        state.list_start = state.dirs.clone();
+                        state.start_list();
                     }
                 }
                 Item::Open => {
                     state.depth += 1;
                     state.vars.forget_values(); // `for D in …`、迴圈內稍後的設定
                 }
+                // 群組內的變更不一定執行，也可能在子 shell 中，與分支同樣處理
+                Item::Brace => state.depth += 1,
+                Item::Coproc => state.vars.forget_values(),
                 Item::Branch | Item::Close => {
                     before = Op::Seq;
                     let skipped = state.if_skipped.clone();
@@ -153,7 +178,7 @@ impl Walker<'_> {
 
     fn simple(&mut self, cmd: &Simple, state: &mut State, before: Op, after: Op) {
         for sub in &cmd.subs {
-            self.run(sub, &mut state.clone());
+            self.run(sub, &mut state.subshell());
         }
         cmd.writes.iter().for_each(|w| self.write(w, state, None));
         for word in cmd.words.iter().map(ShellWord::text) {
