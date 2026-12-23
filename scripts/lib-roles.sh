@@ -97,6 +97,8 @@ sa_rule5() {
 # 未命名 ommd 的 "❯ " 與它無法區分；swe-ommd 由 start／ensure／reload 一律以 --name 啟動，不會出現（2026-12-22 SA-210 追加）。
 # v0.10.0-rc.3 起固定底部區（模式列在最後一列，工作中也一直顯示 "[名稱] ❯"）：判讀交 scripts/py/ommd_screen.py（用未刪空白列的原始畫面），
 # 印 legacy（不是固定底部區）才走下方舊版判斷（2026-12-23 SA-210-ommd-status-fixedbar）。
+# 窄畫面截斷的模式列（SA-210-ommd-screen-narrow）、名稱在上分隔線而輸入列只剩 "❯"（D-195）、排隊區（D-198）、新模式列文字（D-216）
+# 都由 ommd_screen.py 判讀；下方舊版 re／case 只處理 v0.10.0-rc.3 之前的畫面，不需認這些新樣式（2026-12-23）。
 label_of_pane() { local t; t=$(command herdr pane list --workspace $WS 2>/dev/null | jq -r --arg p "$1" '.result.panes[]|select(.pane_id==$p)|.tab_id'); command herdr tab list --workspace $WS 2>/dev/null | jq -r --arg t "$t" '.result.tabs[]|select(.tab_id==$t)|.label'; }
 is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 tab 的 moda 監控 pane 照常走 agent 介面）
   local l; l=$(label_of_pane "$1"); [ -n "$l" ] && [ -f "$COORD/.ommd-tab-$l" ] || return 1

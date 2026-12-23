@@ -33,3 +33,5 @@ allow 規則 `Bash(git status *)` 以前會放行 `git status -s && <任何命�
 不含第二階段（D-220：`bash -c`、`eval`、`find -exec` 的內層命令）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #727 b685de3b26d02e86428f7daf4ea2d3d409d57270（pr_merge.py）

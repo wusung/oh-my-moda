@@ -66,7 +66,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
   |---|---|---|
   | `&&` 等分隔符號 | 每段都要符合 | 任一段符合 |
   | `if`、`for`、`while`、`[[ … ]]`、開頭的 `!` | 每段都要符合 | 任一段符合 |
-  | `$(…)`、反引號、`<(…)`、`>(…)`、會展開的 here-doc | 不放行，內層符合規則也一樣 | 比對內層 |
+  | `$(…)`、反引號、`${ …; }`（bash 5.3 funsub）、`${\| …; }`（valsub）、`<(…)`、`>(…)`、會展開的 here-doc | 不放行，內層符合規則也一樣 | 比對內層 |
   | `( … )`、`{ … }`、`case`、函式定義、`coproc` | 不放行 | 比對內層（`coproc` 為 ommd 自訂，CC 不比對） |
   | `$FOO`、`"$FOO"`、`$1`、`$?`、`${…}`、`$'…'`、沒加引號的 `{a,b}` | 不放行；`$HOME`、`$((數字運算))` 例外 | 以原文比對 |
   | 命令名稱來自變數、加引號或含反斜線 | 不放行（ommd 自訂；CC 接受引號與反斜線） | 去除引號與反斜線後比對；變數不解析 |
@@ -76,6 +76,7 @@ Claude Code 行為依據（2026-12-05 讀取）：
   | 超過 10,000 個字元 | 不放行 | 照常完整解析與比對；長度本身不觸發 FR-153-32 的詢問 |
 
   - 「不放行」表示不因帶範圍的 allow 規則放行。兩種例外：不帶範圍的 `Bash`、`Bash(*)`、`Bash(**)` 仍放行全部寫法（重新導向到受保護路徑除外，FR-153-26）；**沒有 `*` 的規則與整串命令完全相同時放行**，例如 `Bash(make $(cat targets))`，但仍須通過 FR-153-31。
+  - **bash 5.3 funsub／valsub（必修，PM 2026-12-23 本機 bash 5.3.9 實證）：** `${ 命令; }`（`${` 後接空白或換行）與豎線變體 `${| 命令; }` 會執行其中的命令，視為命令替換（與 `$(…)`、反引號同級）。三種位置都要比對內層：單獨（`echo ${ touch f; }`）、賦值（`x=${ touch f; }`）、豎線變體。與 `${名稱}`、`${名稱:-值}`、`${#名稱}` 等參數展開（`${` 後緊接名稱、`#`、`!` 或其他運算子，非空白、非 `|`）區分，後者維持本表「以原文比對」。選用 `sh`（dash）執行時 dash 報 `Bad substitution`、不執行，依 FR-320-08 的兩種解讀中 bash 這一邊仍須比對內層。此內層解析為共用，D-194、D-220、REQ-304、REQ-320 FR-320-09 一併適用。
 - FR-153-30（前綴）：比對前去除前綴，可重複。去除前後的文字都比對。
 
   | 前綴 | allow | deny、ask |
@@ -333,6 +334,7 @@ CC 2.1.357 對 ommd main（v0.10.0-rc.6 抽測結果相同），2026-12-23；`-p
 M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。FR-153-17/18（沙盒文件與軟邊界）M2 併交付；FR-153-19（OS 級 sandbox）M3 或不做，依 OQ-6 PM 裁決。實作前置：PM 核准 FR-153-02/05/07/09/15/24 的現況變更。實際排程由 PM 決定。
 
 # 變更紀錄
+- 2026-12-23：FR-153-29 補 bash 5.3 命令替換 `${ …; }`（funsub）與 `${| …; }`（valsub）的內層比對（必修，PM 本機 bash 5.3.9 實證三種位置都執行；eb17dcbac）。共用內層解析同步涵蓋 D-194、D-220、REQ-304、REQ-320 FR-320-09。
 - 2026-12-05：依 PM 重議裁決（handoff/SA-153-req153-revision-pm-ruling.md；依據 handoff/BOOT-PROBE-safety-pm-ruling.md＝D-006）：`--print` 預設由 auto-approve 改為 **deny**（CC dontAsk 語意），`--permission-prompts auto` 為明示 opt-in。修訂範圍：
   - FR-153-01 重寫（預設 deny；stderr note 文案以 D-006 實作為準：`ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)`；依據改為 BOOT-PROBE-safety-pm-ruling.md／D-006＋本裁決）；
   - AC-153-01 重寫（無 `--permission-prompts` → 需權限工具呼叫被拒；`--permission-prompts auto` 明示 opt-in 後工具實際執行；原 BOOT-2 錨點文字刪除）；

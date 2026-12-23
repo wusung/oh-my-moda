@@ -178,6 +178,7 @@ fn restore_link(link: &Path, target: &Path) -> Option<PathBuf> {
     let moved = std::fs::rename(link, &aside).is_ok();
     if let Err(e) = std::os::unix::fs::symlink(target, link) {
         eprintln!("ommd: warning: sandbox：無法還原符號連結 {}：{e}", link.display());
+        oh_my_moda_config::terminal_output::note();
     }
     moved.then_some(aside)
 }

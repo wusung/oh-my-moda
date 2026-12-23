@@ -31,3 +31,7 @@
 - AC3：開 PR 時 .regress.lock 閒置；合入由 pr-merge.sh 執行，合入後核對合入時刻與鎖紀錄。
 
 **進度（coordinator 2026-12-23 20:23:25）：** PR #725 等 review（head 91d323bd4，OPEN）；合入後寫 Done 並通知 qa。
+
+**進度（coordinator 2026-12-23 21:51:55）：** PR #725 仍在 review 佇列（OPEN，尚無審查結果）；合入後寫 Done 並通知 qa。
+
+**進度（coordinator 2026-12-23 23:09:52）：** PR 仍 OPEN 在 review 佇列（單一 review tab 依「等最久者先審」，目前審 #705）；合入後收尾。

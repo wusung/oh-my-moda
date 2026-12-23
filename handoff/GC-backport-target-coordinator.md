@@ -25,3 +25,7 @@
 - 真 repo 乾跑（不帶 --apply，磁碟 88% pressure）：`WT-TARGET-GC DRY target=6 keep=7 mode=pressure`；TARGET 為 SA-100／SA-102／SA-111／SA-210／SA-258-backport-v0.8.0 與 SA-210-backport-v0.9.0；SA-110-backport-v0.9.0 有行程使用 → KEEP；v0.7.0、v0.10.0 無正式版 tag → 維持保護。
 
 **進度（coordinator 2026-12-23 20:23:25）：** PR #723 等 review（head fc7703899，OPEN）；合入後補合併 commit 與 Done。
+
+**進度（coordinator 2026-12-23 21:51:55）：** PR #723 仍在 review 佇列（OPEN，尚無審查結果）；合入後補合併 commit 與 Done。
+
+**進度（coordinator 2026-12-23 23:09:52）：** PR 仍 OPEN 在 review 佇列（單一 review tab 依「等最久者先審」，目前審 #705）；合入後收尾。

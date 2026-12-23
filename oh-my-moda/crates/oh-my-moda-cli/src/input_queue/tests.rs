@@ -1,0 +1,126 @@
+use super::*;
+
+/// 每次以上一次的草稿接著餵入，模擬跨監看週期。
+#[derive(Default)]
+struct Session {
+    queue: Queue,
+    draft: Vec<u8>,
+}
+
+impl Session {
+    fn feed(&mut self, bytes: &[u8]) -> &mut Self {
+        let all = [self.draft.as_slice(), bytes].concat();
+        self.draft = self.queue.absorb(&all, Source::Turn, |t| !t.contains('\n'));
+        self
+    }
+
+    fn shown(&self) -> Vec<&str> {
+        self.queue.items.iter().map(|i| i.shown.as_str()).collect()
+    }
+
+    fn input(&self) -> String {
+        let mut editor = Editor::default();
+        assert_eq!(editor.feed(&self.draft), Fed::Pending, "草稿不得含 Enter");
+        editor.display()
+    }
+
+    fn batch(&mut self) -> Vec<String> {
+        self.queue.next_batch().into_iter().map(|i| i.text).collect()
+    }
+}
+
+#[test]
+fn enter_moves_the_line_and_keeps_the_draft() {
+    let mut s = Session::default();
+    s.feed(b"one").feed(b"\n").feed(b"  \n").feed(b"\n").feed(b"tw").feed(b"o\ndr");
+    assert_eq!((s.shown(), s.input().as_str()), (vec!["one", "two"], "dr"));
+    assert_eq!(s.batch(), ["one", "two"]);
+    assert!(s.batch().is_empty());
+}
+
+/// 逐位元組到達的 UTF-8、方向鍵與貼上標記都不遺失、不誤判。
+#[test]
+fn sequences_split_across_cycles() {
+    let mut s = Session::default();
+    for b in "字\x1b[C\x1b[200~a\nb\x1b[201~!\n".as_bytes() {
+        // 單獨的 ESC 由監看器與後續位元組一起讀取，這裡以兩個位元組為一組。
+        if *b == ESC {
+            s.draft.push(ESC);
+        } else {
+            s.feed(&[*b]);
+        }
+    }
+    assert_eq!(s.batch(), ["字a\nb!"]);
+}
+
+#[test]
+fn unmarked_burst_follows_the_idle_rule() {
+    let mut s = Session::default();
+    s.feed(b"a\na\nb\n");
+    assert_eq!(s.batch(), ["a\na\nb"]);
+    s.feed(b"a\n/status\nb\n");
+    assert_eq!((s.batch(), s.batch(), s.batch()), (vec!["a".into()], vec!["/status".into()], vec!["b".into()]));
+}
+
+#[test]
+fn commands_split_batches() {
+    let mut s = Session::default();
+    for line in ["m1", "m2", "!ls", "/clear", "m3", "exit", "m4"] {
+        s.feed(line.as_bytes()).feed(b"\n");
+    }
+    let batches: Vec<_> = std::iter::from_fn(|| Some(s.batch()).filter(|b| !b.is_empty())).collect();
+    assert_eq!(batches, [vec!["m1", "m2"], vec!["!ls"], vec!["/clear"], vec!["m3"], vec!["exit"], vec!["m4"]]);
+}
+
+#[test]
+fn recall_puts_items_before_the_draft() {
+    let mut s = Session::default();
+    s.feed(b"m1\n").feed(b"/x\n").feed(b"!ls\n").feed(b"dr").feed(b"\x1b[A");
+    assert_eq!((s.input().as_str(), s.shown()), ("m1\n/x\ndr", vec!["!ls"]));
+    s.feed(b"\x1b[A");
+    assert_eq!(s.shown(), ["!ls"], "輸入列不只一列時 ↑ 沒有作用");
+    s.feed(b"\n");
+    assert_eq!(s.shown(), ["!ls", "m1\n/x\ndr"]);
+    assert_eq!((s.batch(), s.batch()), (vec!["!ls".to_string()], vec!["m1\n/x\ndr".to_string()]));
+
+    s.feed(b"!a\n").feed(b"!b\n").feed(b"x\x1bOA");
+    assert_eq!((s.input().as_str(), s.shown().len()), ("x", 2));
+    s.feed(b"\x7f\x1bOA");
+    assert_eq!((s.input().as_str(), s.shown().len()), ("!a\n!b", 0));
+}
+
+#[test]
+fn over_the_limit_returns_to_the_input_row() {
+    let mut s = Session::default();
+    let big = "x".repeat(PRETYPE_BUFFER_MAX - 3);
+    s.feed(format!("\x1b[200~{big}\x1b[201~\n").as_bytes()).feed(b"four\n").feed(b"!");
+    assert_eq!((s.queue.items.len(), s.queue.full, s.input().as_str()), (1, true, "four!"));
+    s.feed(b"\x15ok\n");
+    assert_eq!(s.queue.items.len(), 2, "剛好 {PRETYPE_BUFFER_MAX} 以內可以排入");
+    // 回合之間已按過 Enter 的行不拒絕。
+    let draft = s.queue.absorb(b"four\nfive\ndr", Source::Between { alone: false }, |_| false);
+    assert_eq!((s.queue.items.len(), draft.as_slice()), (4, &b"dr"[..]));
+}
+
+#[test]
+fn typed_before_startup_runs_one_by_one() {
+    let mut s = Session::default();
+    s.queue.absorb(b"a\na\n/exit\n", Source::Between { alone: true }, |_| false);
+    assert_eq!((s.batch(), s.batch(), s.batch()), (vec!["a".into()], vec!["a".into()], vec!["/exit".into()]));
+}
+
+#[test]
+fn ctrl_d_is_kept_only_at_the_end_of_an_empty_line() {
+    let mut s = Session::default();
+    s.feed(b"q\n\x04");
+    assert_eq!((s.shown(), s.draft.as_slice()), (vec!["q"], &[CTRL_D][..]));
+    s.feed(b"x\n");
+    assert_eq!((s.shown(), s.draft.len()), (vec!["q", "x"], 0));
+}
+
+#[test]
+fn shown_text_has_no_control_sequences() {
+    let mut s = Session::default();
+    s.feed(b"\x1b[200~a\x1b[2J\x07b\x1b]0;t\x07c\x1b[201~\n");
+    assert_eq!(s.shown(), ["abc"]);
+}

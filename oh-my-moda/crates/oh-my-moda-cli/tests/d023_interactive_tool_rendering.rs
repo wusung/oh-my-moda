@@ -450,17 +450,17 @@ fn ac200_02_result_block_three_line_cap_and_overflow() {
     );
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
     assert!(
-        run.text.contains("⎿ 1"),
+        run.text.contains("  ⎿  1"),
         "first line carries the tee marker:\n{}",
         run.text
     );
     assert!(
-        run.text.contains("\n  2\n"),
+        run.text.contains("\n     2\n"),
         "second line indented:\n{}",
         run.text
     );
     assert!(
-        run.text.contains("\n  3\n"),
+        run.text.contains("\n     3\n"),
         "third line indented:\n{}",
         run.text
     );
@@ -470,7 +470,7 @@ fn ac200_02_result_block_three_line_cap_and_overflow() {
         run.text
     );
     assert!(
-        !run.text.contains("\n  4\n"),
+        !run.text.contains("\n     4\n"),
         "line 4 must be hidden behind the overflow marker:\n{}",
         run.text
     );
@@ -499,7 +499,7 @@ fn ac200_02_empty_output_marker() {
     );
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
     assert!(
-        run.text.contains("⎿ (no output)"),
+        run.text.contains("  ⎿  (no output)"),
         "empty marker expected:\n{}",
         run.text
     );
@@ -802,7 +802,7 @@ fn ac200_oq1_ascii_fallback_when_locale_not_utf8() {
         run.text
     );
     assert!(
-        run.text.contains("| 1"),
+        run.text.contains("  |  1"),
         "ASCII tee marker expected:\n{}",
         run.text
     );
