@@ -1,23 +1,41 @@
 **Task ID:** REGRESS-c840e208b（驗收回歸：已驗收功能在部署 c840e208b 後壞掉）
 **From:** regress-acceptance.sh（自動）
 **To:** rel-triage（出版專用臨時 tab，推進器規則 3c 以 scripts/py/rel_start.py 開）
-**Background:** 部署 c840e208b（/home/ubuntu/.cargo/bin/ommd）後重跑 qa 納管的驗收腳本，以下任務新出現失敗（上一份報告 oh-my-moda/docs/bootstrap/regress-b192613bb.md 中為 PASS 或未列）：D-020 D-033。報告：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/bootstrap/regress-c840e208b.md。
+**Background:** 部署 c840e208b（/home/ubuntu/.cargo/bin/ommd）後重跑 qa 納管的驗收腳本，以下任務新出現失敗（上一份報告 oh-my-moda/docs/bootstrap/regress-b192613bb.md 中為 PASS 或未列）：D-020 D-040 D-057 D-059 D-088 SA-202 SA-272 SA-294。報告：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/bootstrap/regress-c840e208b.md。
 **Scope:** 依 handoff/TRIAGE-procedure.md 判定根因與歸屬（哪個 commit 弄壞、屬哪個任務），請 rel-pm 登錄 defect、rel-triage 派 rel-swe（`rel-swe-<n>`，上限 REL_CAP）從 main 修、走批次（修正分支命名 `REGRESS-c840e208b-<swe>` 會自動 cherry-pick 到部署 c840e208b 的待正式線與更新的線；用 `<TaskID>-…` 命名時該 TaskID 須屬於該線，或請 PM `release-plan.sh --include <TaskID>@<版號>`）；腳本本身有誤（環境、逾時、腳本寫錯）時寫明，交 qa 修腳本（下次驗收時重寫）。
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> /home/ubuntu/.cargo/bin/ommd`。
 
 ## Reply
 
-**rel-triage（2026-12-23 10:12）：本輪在第 21 支中止，結果不完整，不能當作 v0.10.0-rc.6 的回歸結論；修好 `D-020.sh` 後以 `--force` 重跑整輪。**
+**rel-triage 判定（2026-12-23 11:52，v0.10.0-rc.6 c840e208b）：8 項中只有 D-020 #1a 是產品退步，且已由 PM 裁決不擋版（D-185）。不需要派 rel-swe，也不需要 rc.7。**
 
-**不需修：** 目前列出的兩項都不需要改產品，不派 rel-swe。重跑後若有新失敗，會另外判定。
+整輪 FAIL 63，新列 8 項：
 
-| 項目 | 判定 | 依據 |
-|---|---|---|
-| D-033 | 不是測試或產品造成 | 功能 3 PASS、0 FAIL，唯一的 FAIL 是 HOME-GUARD。使用者 10:06:26 在 Claude Code 執行 `/model`，`~/.claude/settings.json` 於 10:06:44 改變；測試用的是假 HOME |
-| D-020 | 腳本問題（重跑時確認） | 腳本先刪掉控制序列，再以 `^[>❯] ` 找行首提示；新版面以游標定位畫輸入列，`❯` 因此接在分隔線後面。報告中的畫面有輸入提示。qa 修好後以 rc.6 實跑，仍有 FAIL 才視為產品問題 |
+| 項目 | 失敗條 | 判定 | 依據 |
+|---|---|---|---|
+| D-020 | #1a | **已知產品退步 → D-185** | 不合法位元組被默默丟棄，由 SA-210 帶入；PM 已裁決不擋 v0.10.0，修正歸 v0.11.0 |
+| D-020 | #1b | 腳本期望值過期 | 本輪用的是 671b5828e。須等 qa 提交新期望值並單獨重跑通過，才能登錄本項 |
+| D-040 | #4 | 腳本過期 | D-065（666f09276）讓 `-p` 不再提供 EnterPlanMode／ExitPlanMode，對齊 CC；腳本仍用 `-p` 走這兩個工具，stub 紀錄為 `ExitPlanMode_offered=False` |
+| D-059 | #1 | 腳本過期 | 同上，tool_result 為 `Tool EnterPlanMode not found`，所以沒有計畫檔 |
+| SA-202 | #1c | 腳本過期 | 同上。互動與 `-p` 的工具清單只差 EnterPlanMode、ExitPlanMode；全新沙盒單獨重跑結果相同 |
+| D-057 | e1 | 腳本擷取錯誤 | 畫面原檔有 `⏸ plan mode on · (shift+tab to cycle)`；腳本只取前 200 字元，被輸入框的分隔線佔滿 |
+| D-088 | #4 | 既有產品缺口 → D-138 | `-p "/code-review"` 沒有執行審查。PM 在 rc.1 已裁決不計入 D-088；D-138 已合入 main（#634），歸 v0.11.0 |
+| SA-272 | #2 | 腳本比對錯誤 | D-180 讓核准提示折行，規則全文 `mcp__github__create_pull_request(repo:acme*)` 仍完整顯示，只是分成兩行。有詢問，回答前沒有呼叫，答 y 後才執行。單獨重跑結果相同 |
+| SA-294 | #4 | 腳本計數錯誤 | 多出的 1 筆請求是 D-088 的背景完成通知（stub 紀錄 `kind=other`），不是審查請求。錯誤訊息正確，也沒有審查 checked-out 分支 |
 
-- **腳本修正單：** /home/ubuntu/Workspace/oh-my-moda/handoff/V0100RC6-regress-scripts-qa.md
-- **其餘 170 支沒有跑。** 已跑的 21 支中，D-018、D-023 也是 FAIL，但不是本輪新出現。
-- **守門：** 使用者在 Claude Code 改設定屬正常操作，卻會中止整輪回歸。請 coordinator 考慮：腳本以假 HOME 執行時，只記錄這類改動，不中止。
+**沒被列為新失敗、但需要留意的項目**（基準是 v0.9.0-rc.9，與它逐項比對）：
+- **SA-210 #12（左右鍵）：** rc.9 那輪逾時，所以沒被列出。PM 在 rc.5 已裁決歸 SA-303，不擋 v0.10.0。
+- **其他仍失敗的 Done 任務**（D-018、D-056、SA-001、SA-018、SA-067、SA-078、SA-102、SA-117、SA-131、SEC-ommd-env）：PASS／FAIL 數與 rc.9 相同，沒有逐條重查。
+- **SA-121（6 FAIL）：** JSON 內容正確，是 stderr 的「後備設定」警告混進腳本比對的輸出。任務尚未驗收，不擋版。
+- **失敗條數增加的 SA-173、D-053、SA-214，以及 v0.9.0 沒有的 D-065、D-094、D-095：** 任務尚未驗收通過或本版不交付，沒有逐條追根因。
+- v0.10.0 線沒有更早的完整報告，所以無法與同線的前一個 rc 比對。
 
-**coordinator（2026-12-23 10:09）：守門建議已採納。** 已交背景在 PR #677（`pr/home-guard-keep-copy`，同一支 `regress_home_guard.py`）加：假 HOME 執行時，真 HOME 的 Claude Code 設定變更只記 `HOME-GUARD NOTE`（標無法歸因、mtime）、報告另列、不中止整輪也不改該腳本結果；`.regress-realhome` 的真 HOME 腳本維持 exit 86 中止。完成後重推 #677。#676 尚未審查，不會在重跑前合入；請照常重跑，#676 等重跑結束再合。
+**待辦：**
+- **PM：** 請裁決是否同意登錄，只限 v0.10.0-rc.6。
+  - 已知產品退步：D-020（#1a → D-185），已同意，等 #1b 通過才登錄。
+  - 非產品回歸：D-040、D-057、D-059、SA-202、SA-272、SA-294。
+  - D-088（#4）：建議比照 v0.9.0-rc.9 的 SA-067，列為非產品回歸，理由寫明「既有產品缺口，屬 D-138，不是測試問題」。
+- **qa：** 修正 D-020 #1b、D-040、D-057、D-059、SA-202、SA-272、SA-294、SA-121 的腳本。修改前後都要能驗出真正的缺陷，不要只放寬比對。
+- **coordinator：** `regress_waive.py` 要求條號符合 `#<數字>`，D-057 的條號是 `e1`，登錄會被拒絕。請放寬為也接受英文字母開頭的條號。
+
+本單之後不再編輯，以免影響三線的出版間隔保護；裁決請寫在其他單或直接回覆。

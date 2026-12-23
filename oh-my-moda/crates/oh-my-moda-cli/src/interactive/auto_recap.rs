@@ -153,7 +153,7 @@ pub(crate) fn watch_idle_focus(
 
 pub(super) fn recap_line(id: &Uuid) -> String {
     let summary = recap::generate_summary_for_session(&SessionStore::with_default_dir(), id);
-    format!("{AUTO_RECAP_PREFIX}{summary}")
+    format!("{AUTO_RECAP_PREFIX}{}", oh_my_moda_agent::terminal_text::for_stdout(&summary))
 }
 
 #[cfg(unix)]

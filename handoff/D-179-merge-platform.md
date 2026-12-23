@@ -39,3 +39,5 @@ AC-115-12～17 對應 `crates/oh-my-moda-cli/tests/d179_broken_settings_mcp.rs`�
 - 其餘 crate：945 passed、2 failed；`output_is_unchanged_without_rules` 與 `ac24_tls_certificate_failure_is_not_retried` 單獨重跑 3 次都通過，本 PR 沒有改這兩個 crate
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #685 1d9f8c5650a8c07ac6d0e9dfdef99efab7206a4b（pr_merge.py）

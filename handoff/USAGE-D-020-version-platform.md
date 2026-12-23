@@ -17,3 +17,18 @@
 **Notes:** 不擋出版，不必重送公告。D-185 修正合入時，由該任務的 PR 一併改寫這一項與 D-185 已知限制。
 
 ## Reply
+
+**platform（2026-12-23 10:20:14）：** 該項已依單改寫，其他文字與標題未改，沒有重送公告。commit 004acd18b。
+
+```
+$ rg -n "^- TTY 下：" docs/usage.md
+642:- TTY 下：session 繼續運行，讀取錯誤與 EOF 行為與既有不變。v0.9.0 以前（含）會把錯誤提示寫入 stderr 並丟棄整行；v0.10.0 使用固定底部輸入區時不會提示，見下方已知限制。
+
+$ git show --stat 004acd18b
+004acd18b USAGE-D-020-version: docs/usage.md D-020 一節限定版本
+
+ docs/usage.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+```
+
+**Done：** USAGE-D-020-version

@@ -253,13 +253,6 @@ fn access_of(tool_name: &str, args: &Value, ctx: &BlockContext) -> Option<Access
         "glob" => text("pattern").map(|p| Access::Read(PathBuf::from(p))),
         "memory" => ctx.memory_dir.map(|d| Access::Read(d.to_path_buf())),
         "write" | "edit" => path().map(Access::Write),
-        // FR-172-21：`fs` 依操作歸類；`list` 省略 `path` 時為 cwd。
-        "fs" => match text("operation")? {
-            "read" => path().map(Access::Read),
-            "list" => Some(Access::Read(path().unwrap_or_else(|| PathBuf::from(".")))),
-            "write" => path().map(Access::Write),
-            _ => None,
-        },
         _ => None,
     }
 }

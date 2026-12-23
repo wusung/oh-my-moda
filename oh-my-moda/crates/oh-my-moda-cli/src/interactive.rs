@@ -85,7 +85,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         agent.register_tool(WriteTool::new());
         agent.register_tool(EditTool::new());
         agent.register_tool(BashTool::new());
-        agent.register_tool(FsTool::new());
         agent.register_tool(GlobTool::new());
         agent.register_tool(GrepTool::new());
         agent.register_tool(WebFetchTool::new());
@@ -374,7 +373,8 @@ async fn handle_input_line(
         let store = SessionStore::with_default_dir();
         match active_session {
             Some(id) => {
-                println!("{}", commands::recap::generate_summary_for_session(&store, &id));
+                let summary = commands::recap::generate_summary_for_session(&store, &id);
+                println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&summary));
             }
             None => {
                 println!("尚無可摘要的會話。");
