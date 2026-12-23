@@ -3,6 +3,7 @@
 # lead 裁決：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-142-swe-20261884.md）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # `plugin validate` 不需模型；仍設 127.0.0.1 記錄 stub＋隨機假金鑰，NFR-133-01 以 stub 請求數＝0 及 strace connect 驗無網路。約 10 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
