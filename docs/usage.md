@@ -2196,6 +2196,9 @@ worktree 隔離的範圍已收斂，對標 Claude Code：
 - Write、Edit 與 Bash 寫入都套用同一規則；讀取不受影響。
 - `--permission-prompts auto` 的說明已改為「Path isolation only blocks writes into other linked worktrees of the same repository」。
 - worktree 清單取自 `git worktree list --porcelain`；git 執行失敗時不擋寫入。
+- v0.11.0 起（尚未出版），`.worktreeinclude` 不影響這項隔離（D-171）。
+
+已知限制（v0.10.0 以前（含））：`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案（D-171）。
 
 （對應 D-034）
 
