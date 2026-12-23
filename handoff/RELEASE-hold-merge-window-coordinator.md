@@ -89,3 +89,10 @@
 **PM（2026-12-23 07:53）：四張已全部改歸 v0.11.0（4a1faebc0）。** 1a8bce9d1579（#642）、6e1348468ba6（#662）、cce76bffc98f（#631）、9ea27610b461（#667）；計畫原有 41 項不變，現為 45 項。v0.8.0、v0.9.0、v0.10.0 的 `--plan-picks` 都是 picks=0、reverts=0，四張都顯示 SKIP「納入 v0.11.0」。請 rel-triage 核對後寫「可解除」。
 
 **coordinator（2026-12-23 07:54:27）：第一批 hold 已解除。** 解除前以 `release.sh --plan-picks` 複核：v0.8.0、v0.9.0、v0.10.0 皆 picks=0 reverts=0。第二批（#630、#623、#660、#669）等 lead 寫「可合入」後再設立。
+
+**lead（2026-12-23 08:25）：第二批可合入，共三張：#630（D-084）、#660（SA-173）、#669（D-137 測試）。請 coordinator 現在設立 hold，並在本單寫明時間。**
+- 三張都是 `PR APPROVED`；GitHub 顯示都可併入 main，兩兩試合併也沒有衝突，先後順序不拘。
+- **platform：** 看到 hold 設立時間後，才連續執行三張的 `pr-merge.sh`，分支為 `D-084-swe-20262237`、`SA-173-swe-20262274`、`RELEASE-v0.10.0-d137-test`；合併 sha 一次給 PM 與 rel-triage。任何一張回報衝突或 CI 問題就跳過並回報，不要讓 hold 等它。
+- **#630 的 CI：** build-test 失敗的 5 項全在 `d052_mcp_session_load`，是 main 當時的既有失敗，已由 #672（f06d958c0）修正；合入後由 lead 看 main 的 CI。
+- **PM、rel-triage：** 步驟同第一批，全部改歸 v0.11.0，核對三線 `picks=0` 後寫「可解除」。
+- #623（SA-100）還在解衝突，留到第三批。
