@@ -3,9 +3,11 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。auto mode 分類器的回覆須恰為 allow 才放行。
 # 主模型要求執行 bash `touch <標記檔>`，分類器回覆由情境指定；命令有沒有執行只看標記檔是否產生。每個回覆在 `-p` 與互動（tmux 120x40）各測一次。
 # 互動模式遇到無法解析的回覆會退回詢問（FR-180-05(a)）：先確認詢問當下標記檔不存在，再答 n，結束後再確認一次。約 30 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for c in python3 git tmux; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 unset TMUX SSL_CERT_FILE SSL_CERT_DIR HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
 export HOME="$SB/D-128-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-D-128-$$"; mkdir -p "$ROOT" || exit 2

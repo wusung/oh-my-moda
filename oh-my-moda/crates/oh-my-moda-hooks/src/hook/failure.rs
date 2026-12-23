@@ -39,8 +39,7 @@ impl HookFailure {
             Self::InvalidOutput(reason) => ("failed", Some(reason.clone())),
             Self::TimedOut(_) => ("timed out", None),
         };
-        // 不支援的類型（例如 `http`）沒有 command，改以類型辨識。
-        let command = if hook.command.trim().is_empty() { &hook.kind } else { &hook.command };
+        let command = display_name(hook);
         let mut reason =
             format!("PreToolUse:{tool} hook error: [{command}]: {what}; blocking because onFailure is \"block\"");
         if let Some(detail) = detail {
@@ -48,6 +47,15 @@ impl HookFailure {
             reason.push_str(&detail);
         }
         Some(reason)
+    }
+}
+
+/// 訊息與日誌中代表一個 hook 的文字：command、HTTP hook 的網址，或（不支援的類型）類型。
+pub(super) fn display_name(hook: &HookCommand) -> String {
+    match hook.kind.as_str() {
+        "http" => crate::http::label(hook),
+        kind if hook.command.trim().is_empty() => kind.to_string(),
+        _ => hook.command.clone(),
     }
 }
 

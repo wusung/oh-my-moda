@@ -4,6 +4,8 @@
 # 2026-12-22：local scope 自 D-053 起存 ~/.ommd.json 的專案區（與 CC 一致），改讀實際設定檔；#4 改依 2026-12-20 改寫後的 AC-066-04 (a)～(d)；
 #   #6 補「實際回答過核准／拒絕 → 重啟不再問 → reset → 重啟再問」。模型端點固定為無人監聽的 127.0.0.1:9 與假金鑰，不需 moda_env.py。
 # 本腳本把 HOME 指到沙盒假 HOME，所有寫入設定的指令只動沙盒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
+. "$(dirname "${BASH_SOURCE[0]}")/mcp_ask.bash"    # mcp_ask：啟動時實際回答 .mcp.json 核准詢問
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 # 隔離 HOME（INCIDENT-claude-json-purge 2026-12-20：會寫入使用者設定的指令一律在沙盒假 HOME 下跑）
 ROOT="$SB/acc-sa066"; rm -rf "$ROOT"; mkdir -p "$ROOT" || exit 2
@@ -12,6 +14,7 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export OMMD_MODEL=stub-model OMMD_AUTH_TOKEN=sa066-fake-key OMMD_BASE_URL=http://127.0.0.1:9
 echo "=== SA-066（$(timeout 30 "$BIN" --version </dev/null 2>&1 | head -1)；$ROOT）==="
 # srv <名稱> <jq 路徑>：從目前目錄的設定（./.mcp.json 或 ~/.ommd.json 專案區）取該伺服器的欄位；沒有這個伺服器時印 MISSING
@@ -95,43 +98,30 @@ echo "  [5] logout rc=$RLO: $LO"; echo "  [5] 憑證檔 keys=$(jq -c 'keys' "$CF
 if grep -qE '授權 URL：https?://[^ ]*authorize' <<<"$LI" && [ "$BC" = no ] \
    && [ $RLO -eq 0 ] && ! grep -q 'qa-seed-token-066' "$CF" && grep -q 'other-srv' "$CF"; then ok 5 "login --no-browser 印出授權 URL 且未呼叫瀏覽器；logout 後憑證檔不含該伺服器 token"; else ng 5 "login URL／瀏覽器／logout 行為不符"; fi
 
-# 6 AC-066-06：reset-project-choices 後，本專案 .mcp.json 核准/拒絕狀態全部清除，下次啟動重新詢問
+# 6 AC-066-06：.mcp.json 帶 approved 欄位時的 reset。D-086 起該欄不是核准依據（clone 來的檔案不能自帶核准），reset 也不改專案檔；
+#   之前的版本以該欄為準，reset 要把它清成 false。以 reset 前 proj-yes 是否顯示 ✓ 分辨。實際核准後的 reset 由 6r 驗。
 wd ac6
 cat > .mcp.json <<J
 {"mcpServers":{"proj-yes":{"transport":"stdio","command":"true","approved":true},"proj-no":{"transport":"stdio","command":"true","approved":false}}}
 J
+L0=$(run mcp list); H0=$(sha256sum < .mcp.json)
 R=$(run mcp reset-project-choices); RR=$?
-AP=$(jq -c '[.mcpServers[]|.approved]' .mcp.json 2>&1)
-L=$(run mcp list)
-S=$({ sleep 8; printf '/exit\r'; sleep 3; } | timeout 30 script -qec "timeout 25 $BIN" /dev/null 2>&1 | head -200 | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tr -d '\r')
-echo "  [6] reset rc=$RR: $R"; echo "  [6] reset 後 approved=$AP"; echo "  [6] list:"; echo "$L" | sed 's/^/      /'
-echo "  [6] 下次啟動（互動模式，8 秒後 /exit）輸出："; echo "$S" | grep -v '^\s*$' | head -30 | sed 's/^/      /'
-CLEARED=no; [ $RR -eq 0 ] && [ "$AP" = '[false,false]' ] && [ "$(grep -c 'Pending approval' <<<"$L")" -eq 2 ] && CLEARED=yes
-ASKED=no; grep -qiE 'proj-yes|proj-no|\.mcp\.json|核准|approv' <<<"$S" && ASKED=yes
-echo "  [6] 狀態已清除=$CLEARED；啟動時重新詢問=$ASKED"
-if [ "$CLEARED" = yes ] && [ "$ASKED" = yes ]; then ok 6 "核准狀態清除且下次啟動重新詢問"; else ng 6 "狀態清除=$CLEARED、下次啟動重新詢問=$ASKED"; fi
+AP=$(jq -c '[.mcpServers|.["proj-no"],.["proj-yes"]|.approved]' .mcp.json 2>&1); H1=$(sha256sum < .mcp.json)
+L=$(run mcp list); Q=$(mcp_ask "$BIN" "")
+echo "  [6] reset 前 list：$(grep '^proj-' <<<"$L0" | tr -s ' ' | tr '\n' '|')；reset rc=$RR：$R"
+echo "  [6] reset 後 approved（no,yes）=$AP；list：$(grep '^proj-' <<<"$L" | tr -s ' ' | tr '\n' '|')；下次啟動詢問=$Q"
+if grep '^proj-yes ' <<<"$L0" | grep -q '✓'; then KIND="approved 欄位為核准依據的版本"; [ "$AP" = '[false,false]' ]; FILE=$?
+else KIND="approved 欄位不算核准（D-086）"; [ "$(grep '^proj-' <<<"$L0" | grep -c 'Pending approval')" = 2 ] && [ "$H0" = "$H1" ]; FILE=$?; fi
+if [ $RR -eq 0 ] && [ $FILE -eq 0 ] && [ "$(grep '^proj-' <<<"$L" | grep -c 'Pending approval')" = 2 ] && [ "$Q" = '["proj-no", "proj-yes"]' ]; then ok 6 "$KIND：reset 後兩個伺服器都是 Pending，下次啟動重新詢問"
+else ng 6 "$KIND：rc=$RR、專案檔檢查=$([ $FILE -eq 0 ] && echo 符合 || echo 不符)、approved=$AP、下次啟動詢問=$Q"; fi
 
 # 6r AC-066-06 完整流程：啟動時實際回答（proj-no 答 N、proj-yes 答 y）→ 重啟不再問 → reset → 重啟再問
 wd ac6r
 echo '{"mcpServers":{"proj-yes":{"type":"stdio","command":"true"},"proj-no":{"type":"stdio","command":"true"}}}' > .mcp.json
-cat > "$ROOT/ask.py" <<'PY'
-import json, os, pty, re, select, subprocess, sys, time
-m, s = pty.openpty(); p = subprocess.Popen(["timeout", "25", sys.argv[1]], stdin=s, stdout=s, stderr=s, close_fds=True, start_new_session=True); os.close(s)
-buf = ""; asked = []; pos = 0; end = time.time() + 20
-while time.time() < end and p.poll() is None:
-    if select.select([m], [], [], 0.2)[0]:
-        try: buf += os.read(m, 65536).decode("utf-8", "replace")
-        except OSError: break
-    q = re.compile(r"'(proj-\w+)'.*?\[y/a/N\]: ?", re.S).search(buf, pos)
-    if q: asked.append(q[1]); pos = q.end(); os.write(m, (b"y\r" if q[1] == "proj-yes" else b"N\r"))
-    if "/help" in buf[pos:] and "\n> " in re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\r", "", buf[pos:]): break
-os.write(m, b"/exit\r"); time.sleep(1); p.poll() is None and p.terminate(); print(json.dumps(sorted(asked)))
-PY
-ask() { timeout 40 python3 -I "$ROOT/ask.py" "$BIN" 2>&1 | tail -1; }
-Q1=$(ask); L1=$(run mcp list | grep '^proj-'); Q2=$(ask); R=$(run mcp reset-project-choices); RR=$?; L2=$(run mcp list | grep '^proj-'); Q3=$(ask)
+Q1=$(mcp_ask "$BIN" proj-yes); L1=$(run mcp list | grep '^proj-'); Q2=$(mcp_ask "$BIN" proj-yes); R=$(run mcp reset-project-choices); RR=$?; L2=$(run mcp list | grep '^proj-'); Q3=$(mcp_ask "$BIN" proj-yes)
 echo "  [6r] 首次啟動詢問=$Q1；回答後 list：$(tr -s ' ' <<<"$L1" | tr '\n' '|')"; echo "  [6r] 重啟詢問=$Q2；reset rc=$RR：$R"; echo "  [6r] reset 後 list：$(tr -s ' ' <<<"$L2" | tr '\n' '|')；再啟動詢問=$Q3"
 ALL='["proj-no", "proj-yes"]'
-if [ "$Q1" = "$ALL" ] && [ "$Q2" = '[]' ] && [ $RR -eq 0 ] && [ "$(grep -c 'Pending approval' <<<"$L2")" = 2 ] && [ "$Q3" = "$ALL" ]; then ok 6r "回答過的核准與拒絕都會記住；reset 後全部清除，下次啟動重新詢問兩個伺服器"
+if [ "$Q1" = "$ALL" ] && grep '^proj-yes ' <<<"$L1" | grep -q '✓' && ! grep '^proj-no ' <<<"$L1" | grep -q '✓' && [ "$Q2" = '[]' ] && [ $RR -eq 0 ] && [ "$(grep -c 'Pending approval' <<<"$L2")" = 2 ] && [ "$Q3" = "$ALL" ]; then ok 6r "回答過的核准與拒絕都會記住；reset 後全部清除，下次啟動重新詢問兩個伺服器"
 else ng 6r "首次=$Q1、重啟=$Q2、reset 後=$Q3"; fi
 
 exit $fail

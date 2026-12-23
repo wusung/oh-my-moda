@@ -111,10 +111,36 @@ fn unreadable_layer_fail_closed_others_still_merged() {
 }
 
 #[test]
-fn safe_mode_loads_no_layers() {
-    let r = Settings::load_with_report(true);
-    assert!(r.sources.is_empty(), "safe mode 不得載入 project／local 等任何層");
-    assert!(r.settings.model.name.is_empty());
+fn safe_mode_merges_every_layer_without_customizations() {
+    let (_dir, cands) = layers(&[
+        ("project", "p.json", json!({"permissions": {"allow": ["Read"], "deny": ["WebFetch"]}, "hooks": {"Stop": []}})),
+        ("user", "u.json", json!({"model": "u", "permissions": {"allow": ["Edit"], "deny": ["Bash"]}, "skills": {"paths": ["/s"]}})),
+    ]);
+    let (mut w, mut sources) = (Vec::new(), Vec::new());
+    let (layer, fail) = merge_candidates(cands, true, true, &mut w, &mut sources, &mut HookLayers::default());
+    let s = layer.unwrap().2;
+    assert_eq!((sources.len(), fail), (2, None));
+    assert_eq!(s.model.name, "u");
+    assert_eq!(s.permissions.deny, ["Bash", "WebFetch"]);
+    assert!(s.hooks.hooks.is_empty() && s.skills.paths.is_empty());
+}
+
+/// D-114：專案層的 allow 只在確切受信任時採用，與 safe mode 無關；deny 一律保留。
+#[test]
+fn project_allow_requires_trust() {
+    let (_dir, cands) = layers(&[
+        ("project", "p.json", json!({"permissions": {"allow": ["Read"], "deny": ["WebFetch"]}, "allowedTools": ["Grep"]})),
+        ("user", "u.json", json!({"permissions": {"allow": ["Edit"]}})),
+    ]);
+    for safe_mode in [false, true] {
+        for (trusted, allow) in [(false, vec!["Edit"]), (true, vec!["Edit", "Read"])] {
+            let (layer, _) = merge_candidates(cands.clone(), safe_mode, trusted, &mut Vec::new(), &mut Vec::new(), &mut HookLayers::default());
+            let s = layer.unwrap().2;
+            assert_eq!(s.permissions.allow, allow, "safe={safe_mode} trusted={trusted}");
+            assert_eq!(s.permissions.deny, ["WebFetch"]);
+            assert_eq!(s.allowed_tools.is_some(), trusted);
+        }
+    }
 }
 
 /// 合併使用者層 `low`（低）與專案層（高），斷言專案層觸發 fail-closed 並有對應區段的警告。
@@ -167,7 +193,8 @@ fn non_object_sections_fail_closed_in_every_layer() {
     let path = dir.path().join("s.json");
     for section in ["permissions", "sandbox"] {
         std::fs::write(&path, json!({ section: [] }).to_string()).unwrap();
-        for parsed in [read_managed(&path).unwrap(), Settings::from_file(&path).unwrap()] {
+        let managed = |safe_mode| read_managed(&path, safe_mode, &mut Vec::new()).unwrap();
+        for parsed in [managed(false), managed(true), Settings::from_file(&path).unwrap()] {
             assert!(parsed.fail_closed, "{section}");
             assert!(!parsed.settings.layer_keys.has(section), "{section}");
         }

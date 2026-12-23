@@ -1,6 +1,8 @@
-use super::config::{list_all, set_token};
+use super::broken_settings::ensure_can_connect;
+use super::config::{list_all, set_token, Listing};
 use super::oauth_discovery::{discover, OAuthEndpoints};
 use anyhow::{bail, Context, Result};
+use oh_my_moda_config::mcp_expand::without_defaults;
 use std::io::{IsTerminal, Write};
 
 /// FR-066-09：對 HTTP/SSE/claude.ai connector 啟動 OAuth 流程。
@@ -8,23 +10,28 @@ use std::io::{IsTerminal, Write};
 /// --no-browser 只印授權 URL，未帶時嘗試開瀏覽器（失敗退回印 URL）。
 pub(crate) async fn run(name: String, no_browser: bool) -> Result<()> {
     let cwd = std::env::current_dir()?;
-    let servers = list_all(&cwd)?;
-    let Some((_, _, cfg)) = servers.iter().find(|(_, n, _)| n == &name) else {
+    let Listing { servers, broken_files } = list_all(&cwd)?;
+    ensure_can_connect(&broken_files)?;
+    let Some((_, _, server)) = servers.iter().find(|(_, n, _)| n == &name) else {
         bail!("找不到 MCP 伺服器 '{}'（請先用 'ommd mcp add' 新增）", name);
     };
-    if cfg.transport != "http" && cfg.transport != "sse" {
+    let cfg = &server.cfg;
+    let transport = server.expanded.transport();
+    if !transport.is_remote() {
         bail!(
             "MCP 伺服器 '{}' 的傳輸方式為 '{}'，login 僅支援 http/sse 伺服器（FR-066-09）",
             name,
-            cfg.transport
+            transport
         );
     }
-    let url = cfg.url.as_deref().unwrap_or("");
+    // 連線與授權 URL 用展開後的值；訊息只顯示設定的寫法（REQ-299 FR-299-08）。
+    let url = server.expanded.url().unwrap_or("");
+    let written = without_defaults(cfg.url.as_deref().unwrap_or(""));
     let base = url.trim_end_matches('/');
     let endpoints = match discover(url).await {
         Ok(e) => e,
         Err(e) => {
-            eprintln!("OAuth metadata discovery 失敗（{e}），改用 {base}/oauth/authorize");
+            eprintln!("OAuth metadata discovery 失敗（{e}），改用 {}/oauth/authorize", written.trim_end_matches('/'));
             OAuthEndpoints {
                 authorization_endpoint: format!("{base}/oauth/authorize"),
                 token_endpoint: None,
@@ -56,7 +63,9 @@ pub(crate) async fn run(name: String, no_browser: bool) -> Result<()> {
     let code = extract_authorization_code(&redirect)
         .context("redirect URL 中未找到授權碼（code 參數）")?;
     let token =
-        exchange_token(&token_endpoint, cfg.client_id.as_deref(), cfg.callback_port, &code).await?;
+        exchange_token(&token_endpoint, cfg.client_id.as_deref(), cfg.callback_port, &code)
+            .await
+            .map_err(|e| anyhow::anyhow!(server.expanded.redactor().redact(&e.to_string())))?;
     set_token(&name, &token)
         .with_context(|| format!("failed to save OAuth token for '{}'", name))?;
     println!(

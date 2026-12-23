@@ -1,43 +1,29 @@
 # Safe Mode（`--safe-mode`）
 
-REQ-051：以 `--safe-mode` 啟動，停用所有自定義配置，提供乾淨、已知狀態的實例，用於故障排除與一致性驗證（對應 Claude Code 行為）。
+規格：`docs/requirements/sa/REQ-051-safe-mode.md`。使用說明：repo 根目錄 `docs/usage.md`「safe mode 停用與保留的設定」。
 
-## 使用方式
+safe mode 停用自訂項目，用來判斷問題是否由自訂項目造成。managed 政策、權限規則與一般設定照常生效，不能用它繞過限制。
 
-```bash
-ommd --safe-mode                 # 安全模式啟動（互動或非互動皆可）
-ommd --safe-mode --version       # 正常顯示版本資訊
-ommd --safe-mode --print "hello" # 正常輸出
-```
+## 實作
 
-啟動時 stderr 會印出指示訊息：
+- 與一般模式共用同一條設定載入流程（`Settings::load_with_report`）。各層解析前，由 `crates/oh-my-moda-config/src/settings/safe_mode.rs` 移除停用的鍵。新增自訂類設定時，在該檔加上對應的鍵。
+- 外掛、狀態列重讀、`cleanupPeriodDays` 清理由各自的入口判斷 `safe_mode`。
+- 啟動提示在 `crates/oh-my-moda-cli/src/setup/safe_mode_notice.rs`，改動停用範圍時須同步。
+- managed 檔位置由 `crates/oh-my-moda-config/src/managed_path.rs` 決定，兩種模式相同。
 
-```
-Safe mode: custom configuration (settings, keybindings, hooks, skills, plugins) is disabled; running with factory defaults.
-```
+## 停用的設定鍵
 
-## 安全模式下被禁用的項目
+| 鍵 | 使用者、專案、local、`--settings` | managed |
+|---|---|---|
+| `hooks`、`statusLine` | 停用 | 保留 |
+| `disableAllHooks`、`allowManagedHooksOnly`（v0.11.0 起，尚未出版） | `disableAllHooks` 照計，只影響 `/goal`；`allowManagedHooksOnly` 沒有作用 | 保留 |
+| `skills`、`keybindings`、自訂的 `outputStyle` | 停用 | 停用 |
+| `permissions.allow`、`allowedTools` | 專案與 local 停用並警告，其餘保留 | 保留 |
+| 其他 | 保留 | 保留 |
 
-| 類別 | 被禁用的來源 | 安全模式行為 |
-|------|--------------|--------------|
-| 設置（含 model / permissions / context） | `OMMD_SETTINGS_FILE`、`./ommd.json`、`./ommd.yaml`、`./ommd.yml`、`./.claude/settings.json|yaml|yml`、`~/.claude/settings.json|yaml|yml` | 完全不讀取，回退至 `Settings::default()`（全新安裝預設值） |
-| 快捷鍵（keybindings） | `~/.claude/settings.json` 等 settings 檔內 `keybindings` | 回退至空 keybindings |
-| Hooks | settings 檔內 `hooks`（如 `tool-error` hook） | 不執行任何 hook |
-| Skills 自動載入 | settings 檔內 `skills.paths` / `skills.auto_load` | 回退並停用：paths 為空、不載入任何自定義 skill |
-| 插件（plugins） | `--plugin-dir`、`--plugin-url` | 忽略（附 stderr 提示），不驗證、不下載、不載入 |
-| 模型配置 | settings 檔內 `model.name/endpoint/api_key` | 回退至內建預設（moda）；API key 仍可經 `MODA_API_KEY` 環境變數提供（見下方備註） |
+專案層的 allow 一律停用，是因為設定載入目前沒有資料夾信任判定（D-113）。
 
-> 備註：`Settings::default()` 的 `model_api_key()` 仍會回退讀 `MODA_API_KEY` 環境變數——環境變數屬於部署環境而非「自定義配置檔」，保留此行為以讓基本功能（連線模型服務）可用（AC-051-03）。若需完全斷開外部配置，請同時清除 `MODA_API_KEY`。
+## 測試
 
-## 安全模式保留的行為
-
-- CLI 明確旗標（`--print`、`--session-id`、`--permission-prompts` 等）仍然生效——這些是單次呼叫的明確指示，不是持久化的自定義配置。
-- 內建指令、內建工具、內建 slash commands 正常運作。
-- `--help` / `--version` 正常。
-
-## 驗收條件對應
-
-- AC-051-01：`ommd --safe-mode --version` 正常顯示版本。
-- AC-051-02：settings 檔（含 keybindings、hooks、permissions、skills）與 plugins 在安全模式下不被載入（單元測試 `test_safe_mode_ignores_custom_settings_file` + 整合測試 `tests/safe_mode.rs`）。
-- AC-051-03：`--print` 等基本路徑正常運作。
-- AC-051-04：啟動時 stderr 印出 `Safe mode: ...` 指示訊息。
+- 端到端：`crates/oh-my-moda-cli/tests/d174_safe_mode_policy.rs`、`tests/safe_mode.rs`
+- 單元：`settings/safe_mode/tests.rs`、`settings/managed_file_tests.rs`、`managed_path/tests.rs`

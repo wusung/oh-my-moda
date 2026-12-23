@@ -3,7 +3,7 @@
 
 用法：promote_gate.py --repo <repo> --line <X.Y.Z> --rc <vX.Y.Z-rc.N> --hash <部署 hash> --stamp <deployed.json>
                       --kind mainline|hotfix --ids "<本 rc 任務…>" [--backlog <相對路徑>] [--ref main]
-                      [--plan <計畫檔|ref:路徑>] [--state <~/.local/state/oh-my-moda>] [--explain]
+                      [--plan <計畫檔|ref:路徑>] [--state <~/.local/state/oh-my-moda>] [--acceptance <目錄>] [--explain]
 
 規則（2026-12-09，handoff/PROMOTE-STALE-VERDICT-lead.md：v0.4.0-rc.1 部署 9 分鐘就打正式版，SA-200 的 Redo 是兩天前對舊程式碼的判定）：
   1. 狀態取 <ref>:<backlog>（已 commit 的 backlog；工作樹未 commit 的改動不算）。主線須 Done 或 Redo，hotfix 須 Done。
@@ -17,7 +17,11 @@
   5. 主線「本版不交付」（2026-12-23 PROMOTE-GATE-not-delivered）：出版計畫 `**本版不交付：** <TaskID>@<X.Y.0> <理由>`
      （plan_undeliver.py；release-plan.sh --not-deliver 寫入）指定本線版號的任務視同已判定、不需晚於 rc；目前狀態是 Deployed 時標記不生效。
      計畫來源：--plan <檔案或 <ref>:<路徑>>（release.sh 傳 PLANSRC），預設 main:docs/releases/next.md。hotfix 不套用。
-  6. 只對 promote_carry.CARRY_LINES（目前只有 0.8.0）的主線：沿用原判定（含 tree 與前一個 rc 相同）、只含文件的合併不列入
+  5b. 主線「本線 PM 判定 PASS」（2026-12-23 RELEASE-backport-ids Scope 2）：驗收檔最後一個標題寫到本線 rc 的段落是「## PM 判定」、
+     判定 PASS、該 rc 與受檢 rc 的 tree 相同 → 視同已判定，不看 backlog 狀態（例 D-180：backlog In Progress 等 v0.11.0，
+     v0.10.0-rc.6 已判 PASS）；細節見 line_verdict.py。驗收檔取 <ref>:<backlog 上兩層>/acceptance/<ID>.md，--acceptance <目錄> 改讀檔案（測試用）。hotfix 不套用。
+     --ids 由 release.sh 以 backport_ids.py gate 產生（本 rc「任務」＋本線只由回移帶入的任務）。
+  6. 只對 promote_carry.CARRY_LINES（目前 0.8.0、0.9.0；0.9.0 依據見 promote_carry.py 檔頭，0.10.0 未開放）的主線：沿用原判定（含 tree 與前一個 rc 相同）、只含文件的合併不列入
      （細節見 promote_carry.py）。其他線的輸出與修改前完全相同。
 效能：判定時間以一次 `git log -p -U0`（backlog 每個 commit 改到哪些列）找出可能改狀態的 commit，只讀那些 commit 的 backlog 全文
   （舊做法每個任務逐一讀每個 commit 的全文，69 個任務在負載高時超過 120 秒）。
@@ -34,6 +38,7 @@ import time
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # -I 不含腳本目錄
 import backlog  # noqa: E402
+import line_verdict  # noqa: E402
 import plan_undeliver  # noqa: E402
 import promote_carry  # noqa: E402
 
@@ -185,7 +190,7 @@ def _carry(repo, line, rc, r, stale, v, path, ref, note):
     return left, r_eff, label
 
 
-def check(repo, line, rc, hsh, stamp, kind, ids, path=backlog.PATH, ref="main", plan=None, state=None, explain=None):
+def check(repo, line, rc, hsh, stamp, kind, ids, path=backlog.PATH, ref="main", plan=None, state=None, explain=None, acc=None):
     ids = list(dict.fromkeys(ids))
     if not ids:
         return f"OK {rc[1:]} {hsh}"
@@ -200,6 +205,10 @@ def check(repo, line, rc, hsh, stamp, kind, ids, path=backlog.PATH, ref="main", 
         mk = {t for t in want if t in marked and v[t][0] != "Deployed"}
         for t in sorted(mk):
             note(f"{t} 本版不交付（{marked[t]}）")
+        lp = line_verdict.passed(repo, line, rc, hsh, [t for t in want if t not in mk], path, ref, acc) if kind != "hotfix" else {}
+        for t in sorted(lp):
+            note(f"{t} {lp[t]}（backlog {v[t][0]}）")
+        mk |= set(lp)
         ok = ("Done",) if kind == "hotfix" else ("Done", "Redo")
         # 主線「作廢」＝PM 已判定不交付（2026-12-20 PROMOTE-GATE-voided，coordinator 裁決 A）：視同已判定，且不需晚於 rc 部署再判一次
         void = () if kind == "hotfix" else ("作廢",)
@@ -231,10 +240,11 @@ def main(argv):
     ap.add_argument("--ref", default="main")
     ap.add_argument("--plan", default=None)
     ap.add_argument("--state", default=None)
+    ap.add_argument("--acceptance", default=None)
     ap.add_argument("--explain", action="store_true")
     a = ap.parse_args(argv)
     say = (lambda m: print(f"EXPLAIN {m}", file=sys.stderr)) if a.explain else None
-    print(check(a.repo, a.line, a.rc, a.hash, a.stamp, a.kind, a.ids.split(), a.backlog, a.ref, a.plan, a.state, say))
+    print(check(a.repo, a.line, a.rc, a.hash, a.stamp, a.kind, a.ids.split(), a.backlog, a.ref, a.plan, a.state, say, a.acceptance))
     return 0
 
 

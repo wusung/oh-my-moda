@@ -169,6 +169,7 @@ fn command_for(root: &Path, port: u16) -> Command {
         .env("OMMD_MEMORY_DIR", root.join("memory"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_MODEL", "stub")
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
         // AC-180-20：主對話開啟 thinking，分類器不受影響。
         .env("MAX_THINKING_TOKENS", "4000")
@@ -307,7 +308,8 @@ fn assert_refused(interactive: bool, replies: &[Reply], requests: usize, failure
     assert!(!o.executed, "動作不應執行：{}", o.output);
     assert_eq!(o.classifier.len(), requests, "分類器請求數：{}", o.output);
     if let Some(f) = failure {
-        assert!(o.output.contains(f), "訊息沒有「{f}」：{}", o.output);
+        // 結果區塊的長行折行後縮排五格（REQ-315 FR-315-09），先接回再比對。
+        assert!(o.output.replace("\r\n     ", "").contains(f), "訊息沒有「{f}」：{}", o.output);
     }
     match &o.print {
         Some((code, result)) => {

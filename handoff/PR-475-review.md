@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-475-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 82d864d623c4cd71611edeec62c6657d575c1727
+**Review：** PASS
+
+SA-117 符合 REQ-108 AC-108-01：`oh_my_moda_config::accepted_programs` 是共用資料模型，CLI 只負責寫入；`loop_::permission_gate` 在 denyRead、sandbox 與 safety_gate 三道硬性拒絕之後才經 `accepted_program_gate::apply` 讀清單。判定規則：規則未命中 (Unmatched)，且命令中每個程式都已受理、大小與 SHA-256 都相符，才視為 allow 規則（`decide()` 的 fail-closed 鉗制仍有效）；已命中 deny／ask／allow 規則的維持原判；已受理程式被改動則 Deny，不分模式，訊息含 `ommd accept-program`。前三輪退回點名的繞過都已堵住，各有測試：環境變數前綴與獨立設定段（`PATH=`、`LD_PRELOAD=`、`DYLD_*`、`PATH=x; git`）；程式 token 非純字面（`$PWD`、`~`、glob、brace、引號、反斜線、U+00A0）；第二段起的相對路徑；`$(`、反引號、`<(`、`>(`。另外核對了 `tool/bash.rs`：每次呼叫都是獨立的 `sh -c`，不保留 shell 狀態，繼承 ommd 的 cwd 與 PATH，與閘門用的 `std::env::current_dir()`、`PATH` 一致。`scripts/module-baseline.json` 只把 `process_tool_call` 由 120 下修為 119，是解 merge 衝突的結果，沒有調高。`docs/notes/swe/SA-117.md` 是 swe 筆記。沒有備份檔、巢狀目錄或憑證。不擋合併的觀察：若使用者 PATH 含相對目錄或空項目，再搭配前段 `cd`（且 `cd` 本身也要被受理），PATH 解析可能與 sh 實際執行的不同，屬於極少見的使用者環境；TOCTOU 以及受理 `env`／`sh` 的風險，PR 已列為已知限制。

@@ -4,6 +4,7 @@
 # 2026-12-20 Redo 改版：setup-token 改為由 stdin 提供 moda 簽發憑證、端點驗證後才存（不再有本地亂數與 OMMD_CLAUDE_SUBSCRIPTION_ACTIVE）。
 # #1／#4 用本機假端點回 401／403，#2 用假端點回 200，#3 以 stdin 提供 moda 金鑰並移除 OMMD_AUTH_TOKEN／OMMD_API_KEY／MODA_API_KEY 打真端點。
 # HOME 隔離到沙盒內 .sa090-home；憑證值一律以 <CRED>／<KEY> 遮蔽，只經 stdin 傳入（不進 argv）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 
 ok()   { echo "PASS $1 $2"; }

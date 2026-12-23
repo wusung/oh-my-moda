@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-065（defect，無 REQ；依據 /home/ubuntu/Workspace/oh-my-moda/handoff/D-065-swe-20262092.md Acceptance Criteria＋/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md D-065 列）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -7,6 +8,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 for c in jq git tmux; do command -v $c >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 unset TMUX; export LANG=C.UTF-8 LC_ALL=C.UTF-8 OMMD_MODEL=moda
 ROOT="$SB/acc-D-065-$$"; mkdir -p "$ROOT"/{scen,log,out} || exit 2
 export HOME="$SB/D-065-home"; mkdir -p "$HOME"
@@ -124,7 +126,8 @@ bad=""; for t in l-default l-plan l-acceptEdits l-bypassPermissions l-dontAsk l-
   echo "  [$t] rc=$(rc "$t") 工具數=${n:-無請求} PlanMode 工具=[${p}]"; [ "${n:-0}" -gt 0 ] && [ -z "$p" ] || bad+="$t "; done
 [ -z "$bad" ] && ok 1a "-p 六種權限模式的工具清單都不含兩工具" || ng 1a "不符：$bad"
 n=$(req sdk '.tools|length' | head -1); p=$(req sdk '.tools[]|select(test("plan_?mode";"i"))' | sort -u | paste -sd,)
-[ "${n:-0}" -gt 0 ] && [ -z "$p" ] && ok 1b "SDK stream-json 輸入的工具清單不含兩工具" || ng 1b "SDK stream-json 輸入：rc=$(rc sdk) 工具數=${n:-無請求} PlanMode=[$p]；$(head -1 "$ROOT/out/sdk.err" | cut -c1-160)"
+if grep -q "unexpected argument '--input-format'" "$ROOT/out/sdk.err"; then echo "SKIP 1b 沒有 --input-format（屬 SA-031，PM 2026-12-22 裁定不計入本項）"
+else [ "${n:-0}" -gt 0 ] && [ -z "$p" ] && ok 1b "SDK stream-json 輸入的工具清單不含兩工具" || ng 1b "SDK stream-json 輸入：rc=$(rc sdk) 工具數=${n:-無請求} PlanMode=[$p]；$(head -1 "$ROOT/out/sdk.err" | cut -c1-160)"; fi
 # 2 硬呼叫 → is_error:true，訊息對齊 CC
 for x in ExitPlanMode EnterPlanMode; do n=$([ $x = ExitPlanMode ] && echo 1 || echo 2)
   R=$(req hard "select(.kind==\"main\" and .n==$n)|.results[0]|\"\\(.is_error)|\\(.text)\"" | head -1); echo "  [hard $x] $R"

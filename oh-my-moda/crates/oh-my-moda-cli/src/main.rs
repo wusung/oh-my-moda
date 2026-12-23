@@ -2,11 +2,11 @@ use clap::Parser;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_agent::session::SessionCommands;
-use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings, DEFAULT_MODEL_ENDPOINT};
+use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_model::anthropic::AnthropicModel;
-use oh_my_moda_model::moda::ModaModel;
-use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, EnterPlanMode, ExitPlanMode};
+use oh_my_moda_agent::model_access;
+use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, EnterPlanMode, ExitPlanMode};
 use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
 use oh_my_moda_cli::memory::MemoryCommand;
@@ -25,9 +25,7 @@ use crossterm::{
 };
 use std::io::{self, stdout, Write, Read, IsTerminal};
 use std::path::PathBuf;
-use tracing;
 use tracing_subscriber;
-use dirs;
 use std::env;
 
 mod app;
@@ -36,7 +34,7 @@ mod max_tokens;
 mod commands;
 mod editor;
 mod interactive;
-mod paste;
+use oh_my_moda_cli::paste;
 mod prompt_sigint;
 mod retry_setup;
 mod session_helpers;
@@ -57,8 +55,8 @@ mod ide;
 use ide::handle_ide_mode;
 
 mod instance;
-
 pub(crate) mod remote_control;
+mod workspace_trust;
 use remote_control::{load_authorized_keys, RemoteControlClient, RemoteControlServer};
 
 /// Release version (SEMVER). `scripts/deploy-ommd.sh` computes the next semantic
@@ -109,6 +107,7 @@ fn main() {
     // D-018: the terminal line discipline keeps ECHO for the whole session;
     // typed characters echo per keystroke and erase/backspace works. No
     // session-wide echo guard anymore.
+    unsafe { oh_my_moda_config::trust::take_env_request() }; // SAFETY: 尚未建立其他執行緒（D-113）
     let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
     let mut args = Args::parse_from(argv);
     // REBRAND-oh-my-jet-1: --version 印 `<版號> (oh my jet)`（對標 CC `<版號> (Claude Code)`），crate 名與執行檔名 ommd 不動。
@@ -149,7 +148,8 @@ fn main() {
     }
     // REQ-055 / FR-055-02..04: create the session worktree before any other
     // work so every subsequent path (background daemon, --print, interactive)
-    // runs with cwd inside the new worktree.
+    // runs with cwd inside the new worktree. 信任判定更早（D-114）。
+    workspace_trust::at_startup(&args);
     if args.worktree.is_some() {
         if let Err(e) = setup_worktree(args.worktree.clone().flatten()) {
             eprintln!("Error: {}", e);
@@ -158,7 +158,7 @@ fn main() {
     }
     // REQ-051 / AC-051-04: always indicate when running in safe mode.
     if args.safe_mode {
-        eprintln!("Safe mode: custom configuration (settings, keybindings, hooks, skills, plugins) is disabled; running with factory defaults.");
+        crate::setup::safe_mode_notice::print();
     }
     // Handle instance commands
     if let Some(Commands::Instance(instance_cmd)) = &args.command {

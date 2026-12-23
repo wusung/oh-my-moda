@@ -27,7 +27,6 @@ fn full_settings() -> SandboxSettings {
         },
         excluded_commands: vec!["docker".to_string()],
         fail_if_unavailable: true,
-        os_sandbox_available: true,
         allow_unsandboxed_commands: false,
         certificate_masking: SandboxCertificateMasking {
             paths: vec![std::path::PathBuf::from("~/.aws/credentials")],
@@ -46,15 +45,6 @@ fn sandbox_status_reflects_settings() {
     assert!(st.allowed_domains.contains(&"example.com".to_string()));
     assert_eq!(st.proxy.as_deref(), Some("127.0.0.1:8080"));
     assert_eq!(st.cert_masking_paths.len(), 1);
-}
-
-#[test]
-fn is_command_excluded_matches_listed() {
-    let s = full_settings();
-    assert!(is_command_excluded("docker", &s.excluded_commands));
-    assert!(!is_command_excluded("touch", &s.excluded_commands));
-    // "*" 排除全部。
-    assert!(is_command_excluded("anything", &["*".to_string()]));
 }
 
 #[test]
@@ -122,23 +112,4 @@ fn mask_certificate_is_deterministic_and_session_bound() {
     assert!(v1.ends_with("__"));
     // 真值不洩漏進佔位符。
     assert!(!v1.contains("AKIAIOSFODNN7EXAMPLE"));
-}
-
-#[test]
-fn run_enable_prints_enabled() {
-    let s = full_settings();
-    // 僅斷言不 panic；輸出內容由 run 印出。
-    run(SandboxArgs {
-        enable: true,
-        disable: false,
-    });
-}
-
-#[test]
-fn run_disable_prints_warning() {
-    let _s = full_settings();
-    run(SandboxArgs {
-        enable: false,
-        disable: true,
-    });
 }

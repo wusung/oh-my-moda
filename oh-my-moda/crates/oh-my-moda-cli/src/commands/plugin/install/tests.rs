@@ -15,6 +15,12 @@ fn test_skill(install: Option<String>) -> SkillDefinition {
     }
 }
 
+/// 會啟動 `sh` 的測試須持有此鎖：mcp 測試切換並刪除行程的目前目錄時，
+/// `sh` 會在 stderr 印出 getcwd 錯誤，使 commandPrinted 誤為 true（D-129）。
+fn lock_cwd() -> std::sync::MutexGuard<'static, ()> {
+    crate::commands::mcp::TEST_CWD_MUTEX.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[test]
 fn no_install_command_yields_both_false() {
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
@@ -36,6 +42,7 @@ fn multiple_skills_without_install_command_yields_both_false() {
 
 #[test]
 fn install_command_writing_stderr_sets_command_printed() {
+    let _cwd = lock_cwd();
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let (printed, failed) = rt.block_on(run_install_command(
         "echo install-message >&2",
@@ -47,6 +54,7 @@ fn install_command_writing_stderr_sets_command_printed() {
 
 #[test]
 fn install_command_exit_one_sets_command_failed() {
+    let _cwd = lock_cwd();
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let (printed, failed) = rt.block_on(run_install_command("exit 1", Duration::from_secs(30)));
     assert!(!printed, "無 stderr 寫入時 commandPrinted 應為 false");
@@ -55,6 +63,7 @@ fn install_command_exit_one_sets_command_failed() {
 
 #[test]
 fn install_command_stderr_and_exit_one_sets_both() {
+    let _cwd = lock_cwd();
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let (printed, failed) = rt.block_on(run_install_command(
         "echo install-message >&2; exit 1",
@@ -66,6 +75,7 @@ fn install_command_stderr_and_exit_one_sets_both() {
 
 #[test]
 fn install_command_timed_out_sets_command_failed() {
+    let _cwd = lock_cwd();
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let start = std::time::Instant::now();
     let (printed, failed) = rt.block_on(run_install_command("sleep 10", Duration::from_millis(200)));
@@ -80,6 +90,7 @@ fn install_command_timed_out_sets_command_failed() {
 
 #[test]
 fn install_command_exit_zero_no_stderr_both_false() {
+    let _cwd = lock_cwd();
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let (printed, failed) = rt.block_on(run_install_command("exit 0", Duration::from_secs(30)));
     assert!(!printed);
@@ -88,6 +99,7 @@ fn install_command_exit_zero_no_stderr_both_false() {
 
 #[test]
 fn run_install_commands_aggregates_any_failure() {
+    let _cwd = lock_cwd();
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let (printed, failed) = rt.block_on(run_install_commands(&[
         test_skill(Some("exit 0".to_string())),
@@ -99,6 +111,7 @@ fn run_install_commands_aggregates_any_failure() {
 
 #[test]
 fn run_install_commands_aggregates_any_printed() {
+    let _cwd = lock_cwd();
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let (printed, failed) = rt.block_on(run_install_commands(&[
         test_skill(Some("echo noise >&2".to_string())),

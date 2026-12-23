@@ -9,6 +9,7 @@ pub(crate) static TEST_CWD_MUTEX: Mutex<()> = Mutex::new(());
 mod add;
 mod add_from_claude_desktop;
 mod add_json;
+pub(crate) mod broken_settings;
 mod browser;
 mod config;
 mod get;

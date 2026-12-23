@@ -1,24 +1,37 @@
 //! 底部區各列的內容（純函式，不碰終端）。
 
-use console::{measure_text_width, truncate_str};
+use super::{divider, queue};
+use crate::dialogue;
+use console::{measure_text_width, strip_ansi_codes, truncate_str};
+use oh_my_moda_ui::theme::{Color, ColorDepth};
 
 /// 對話區至少保留的列數。
 const MIN_CONTENT_ROWS: u16 = 4;
 /// 單列輸入、單列狀態時的底部區列數。
 const BASE_ROWS: u16 = 6;
 const MIN_COLS: u16 = 20;
+const QUEUE_WHILE_ASKING: usize = 4;
 
 /// 底部區要顯示的內容。
 #[derive(Debug, Default, Clone)]
 pub(super) struct Content {
     pub progress: String,
-    /// 輸入列提示符（可含 SGR），例如 `❯ `。
+    /// 輸入列提示符，例如 `❯ `；工作中以次要色顯示。
     pub label: String,
+    /// 會話名稱（原文），顯示在上分隔線右端。
+    pub name: Option<String>,
     pub input: String,
+    /// 排隊中的訊息（D-198）。
+    pub queue: Vec<String>,
+    /// 佇列已滿，剛才的 Enter 沒有排入。
+    pub queue_full: bool,
+    /// 核准詢問顯示中：排隊區最多佔 [`QUEUE_WHILE_ASKING`] 列，空間留給詢問。
+    pub asking: bool,
     pub status: Vec<String>,
     pub mode: String,
-    /// 由底部區自己畫游標（turn 期間實際游標在對話區）。
+    /// 工作中：由底部區自己畫游標（實際游標在對話區）。
     pub draw_caret: bool,
+    pub depth: ColorDepth,
 }
 
 /// 排好的底部區：由上到下的列，與輸入游標位置（列索引、欄索引，0 起算）。
@@ -35,20 +48,36 @@ pub(super) fn fits((cols, rows): (u16, u16)) -> bool {
 
 pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
     let width = cols as usize;
+    let label = if c.draw_caret { dialogue::paint(Color::Muted, &c.label, c.depth) } else { c.label.clone() };
+    let divider = |name| dialogue::paint(Color::Divider, &divider::top(name, width), c.depth);
     let spare = rows.saturating_sub(BASE_ROWS + MIN_CONTENT_ROWS) as usize;
     let mut status: Vec<String> = c.status.iter().take(1 + spare / 3).map(|s| fit(s, width)).collect();
     if status.is_empty() {
         status.push(String::new());
     }
-    // 名稱過長時只留提示符，輸入仍要有空間。
-    let label = if measure_text_width(&c.label) * 2 > width { "❯ " } else { c.label.as_str() };
     let max_input = 1 + spare - (status.len() - 1);
-    let (input, caret) = input_rows(label, &c.input, width, max_input, c.draw_caret);
-    let divider = "─".repeat(width);
-    let mut out = vec![fit(&c.progress, width), divider.clone()];
+    let (input, caret) = if c.input.is_empty() && !c.queue.is_empty() {
+        let indent = measure_text_width(&c.label);
+        let hint = queue::hint(width.saturating_sub(indent + 1), c.draw_caret, c.depth);
+        (vec![format!("{label}{hint}")], (0, indent as u16))
+    } else {
+        input_rows(&label, &c.input, width, max_input, c.draw_caret)
+    };
+    // 排隊區用輸入列與狀態列以外的空間；佇列已滿的提示優先，沒有空間時暫代進度列。
+    let mut room = max_input - input.len();
+    let mut out = Vec::new();
+    let mut progress = dialogue::progress(&c.progress, c.depth);
+    if c.queue_full && room > 0 {
+        out.push(fit(queue::FULL, width));
+        room -= 1;
+    } else if c.queue_full {
+        progress = queue::FULL.to_string();
+    }
+    out.extend(queue::rows(&c.queue, width, if c.asking { room.min(QUEUE_WHILE_ASKING) } else { room }, c.depth));
+    out.extend([fit(&progress, width), divider(c.name.as_deref())]);
     let caret = (out.len() as u16 + caret.0, caret.1);
     out.extend(input);
-    out.push(divider);
+    out.push(divider(None));
     out.extend(status);
     out.push(fit(&c.mode, width));
     Layout { rows: out, caret }
@@ -58,10 +87,8 @@ fn fit(s: &str, width: usize) -> String {
     truncate_str(s, width.saturating_sub(1), "…").into_owned()
 }
 
-/// 輸入文字折成多列：第一列接提示符，其餘縮排對齊；超過 `max` 列時只留最後幾列。
-fn input_rows(label: &str, text: &str, width: usize, max: usize, draw_caret: bool) -> (Vec<String>, (u16, u16)) {
-    let indent = measure_text_width(label);
-    let avail = width.saturating_sub(indent + 1).max(2);
+/// 依顯示寬度折成多列（`\n` 換列、略過控制字元），每列不超過 `avail` 欄；另回傳最後一列的寬度。
+pub(super) fn wrap(text: &str, avail: usize) -> (Vec<String>, usize) {
     let mut lines = vec![String::new()];
     let mut used = 0;
     for ch in text.chars() {
@@ -84,6 +111,19 @@ fn input_rows(label: &str, text: &str, width: usize, max: usize, draw_caret: boo
         }
         used += w;
     }
+    (lines, used)
+}
+
+/// 輸入列可用的欄數。
+pub(super) fn input_width(label: &str, cols: u16) -> usize {
+    (cols as usize).saturating_sub(measure_text_width(label) + 1).max(2)
+}
+
+/// 輸入文字折成多列：第一列接提示符，其餘縮排對齊；超過 `max` 列時只留最後幾列。
+fn input_rows(label: &str, text: &str, width: usize, max: usize, draw_caret: bool) -> (Vec<String>, (u16, u16)) {
+    let indent = measure_text_width(label);
+    let avail = width.saturating_sub(indent + 1).max(2);
+    let (mut lines, used) = wrap(text, avail);
     if draw_caret {
         if let Some(line) = lines.last_mut() {
             line.push_str("\x1b[7m \x1b[0m");
@@ -106,9 +146,23 @@ pub(super) fn rows_above_caret(old: &Layout, cols: u16) -> u16 {
     let cols = cols.max(1) as usize;
     let above: usize = old.rows[..old.caret.0 as usize]
         .iter()
-        .map(|r| measure_text_width(r).div_ceil(cols).max(1))
+        .map(|r| wrapped_rows(r, cols))
         .sum();
     (above + old.caret.1 as usize / cols) as u16
+}
+
+/// 一列重排成 `cols` 欄後佔幾列；全形字放不進列尾時整個移到下一列。
+fn wrapped_rows(row: &str, cols: usize) -> usize {
+    let (mut rows, mut used) = (1, 0);
+    for ch in strip_ansi_codes(row).chars() {
+        let w = measure_text_width(ch.encode_utf8(&mut [0; 4]));
+        if used + w > cols {
+            rows += 1;
+            used = 0;
+        }
+        used += w;
+    }
+    rows
 }
 
 #[cfg(test)]

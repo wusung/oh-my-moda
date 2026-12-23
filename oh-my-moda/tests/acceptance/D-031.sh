@@ -2,6 +2,7 @@
 # 驗收腳本 D-031（REQ：/home/ubuntu/Workspace/oh-my-moda/handoff/D-031-swe-20261883.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 黑箱方式：不真的啟動 swe-ommd、不開 herdr tab。從三支腳本抽出「偵測 --task 的 case 行」與「herdr pane run 行」，
 # 在沙盒專屬子目錄以假 herdr（只記錄參數）＋三種 ommd-moda（轉呼叫部署中的 ommd／help 含 --task 的假檔／help 只有 --task-id 的假檔）執行，檢查組出的指令。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

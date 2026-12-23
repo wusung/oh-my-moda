@@ -20,6 +20,11 @@ pub(super) fn release_seq(at_input: bool) -> &'static str {
     if at_input { RELEASE_AT_INPUT } else { RELEASE }
 }
 
+/// 剛從 Ctrl+Z 恢復，還沒重設畫面。
+pub(super) fn resumed() -> bool {
+    RESUMED.load(Ordering::SeqCst)
+}
+
 /// 取出並清除「剛從 Ctrl+Z 恢復」旗標。
 pub(super) fn take_resumed() -> bool {
     RESUMED.swap(false, Ordering::SeqCst)
@@ -59,13 +64,14 @@ mod imp {
         }
     }
 
-    /// turn 期間關閉／恢復 ECHO；恢復時一併開啟 ICANON（提示要整行讀取）。
+    /// turn 期間關閉／恢復 ECHO 與 ICANON。整個 turn 都不用 ICANON，監看週期之間按的
+    /// Backspace、Ctrl+U 才不會被核心的行編輯吃掉；提示要整行讀取，所以恢復時開啟。
     pub(in super::super) fn set_echo(on: bool) {
         update(libc::STDIN_FILENO, |t| {
             if on {
                 t.c_lflag |= libc::ECHO | libc::ICANON;
             } else {
-                t.c_lflag &= !libc::ECHO;
+                t.c_lflag &= !(libc::ECHO | libc::ICANON);
             }
         });
     }

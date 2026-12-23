@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub mod assistant_text;
+pub mod session_record;
 
 /// Prefix used to tag the truncation marker message so
 /// `format_messages_for_openai` can route it to the system channel
@@ -56,7 +57,13 @@ pub enum HistoryEntry {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         thinking: Vec<ThinkingBlock>,
     },
-    ToolResult { tool_call_id: String, content: String },
+    ToolResult {
+        tool_call_id: String,
+        content: String,
+        /// FR-172-23：錯誤標記；舊 transcript 沒有此欄位，視為未標記。
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        is_error: bool,
+    },
     /// 系統代為送出的 user 文字（例：`Skill` 工具載入的內文），不算使用者輸入，也不開新回合。
     Injected { text: String },
 }
@@ -95,9 +102,9 @@ impl HistoryEntry {
                     })
                     .collect(),
             },
-            HistoryEntry::ToolResult { tool_call_id, content } => Generation {
+            HistoryEntry::ToolResult { tool_call_id, content, is_error } => Generation {
                 thinking: Vec::new(), usage: None,
-                text: format!("\u{0}TOOL_CALL_ID:{}\n{}", tool_call_id, content),
+                text: format!("\u{0}{}:{}\n{}", if *is_error { "TOOL_CALL_ERROR" } else { "TOOL_CALL_ID" }, tool_call_id, content),
                 tool_calls: Vec::new(),
             },
         }
@@ -107,12 +114,12 @@ impl HistoryEntry {
 /// Rough token estimate: ~4 chars per token (same order of magnitude as the
 /// rest of the codebase's heuristics). Always at least 1 for non-empty input.
 pub fn estimate_tokens(s: &str) -> u64 {
-    let chars = s.chars().count() as u64;
-    if chars == 0 {
-        0
-    } else {
-        chars.div_ceil(4)
-    }
+    tokens_for_chars(s.chars().count() as u64)
+}
+
+/// `estimate_tokens` 的換算式，供逐行累計字元數的呼叫端使用（SA-313）。
+pub fn tokens_for_chars(chars: u64) -> u64 {
+    chars.div_ceil(4)
 }
 
 /// D-089：thinking 本體的 token 估算（簽章不計）。
@@ -137,11 +144,13 @@ pub fn entry_tokens(e: &HistoryEntry) -> u64 {
         HistoryEntry::ToolResult {
             tool_call_id,
             content,
+            ..
         } => estimate_tokens(tool_call_id) + estimate_tokens(content) + 6,
     }
 }
 
-/// Split entries into turns: a new turn starts at each `User` entry.
+/// Split entries into turns: a new turn starts at each `User` entry that does
+/// not directly follow another one (D-198: one turn may hold several messages).
 /// Returns (start, end) index pairs covering the whole slice.
 fn turn_boundaries(entries: &[HistoryEntry]) -> Vec<(usize, usize)> {
     let mut turns = Vec::new();
@@ -150,7 +159,7 @@ fn turn_boundaries(entries: &[HistoryEntry]) -> Vec<(usize, usize)> {
     }
     let mut start = 0;
     for (i, e) in entries.iter().enumerate().skip(1) {
-        if matches!(e, HistoryEntry::User { .. }) {
+        if matches!(e, HistoryEntry::User { .. }) && !matches!(entries[i - 1], HistoryEntry::User { .. }) {
             turns.push((start, i));
             start = i;
         }
@@ -268,6 +277,7 @@ pub struct HistoryRecorder {
     path: PathBuf,
     entries: Arc<Mutex<Vec<HistoryEntry>>>,
     file_ok: bool,
+    record_keeper: Option<session_record::RecordKeeper>,
 }
 
 impl HistoryRecorder {
@@ -282,6 +292,26 @@ impl HistoryRecorder {
             path,
             entries: Arc::new(Mutex::new(initial)),
             file_ok,
+            record_keeper: None,
+        }
+    }
+
+    /// Recreate the session record if it is gone when a line is appended (FR-069-12 (e)).
+    pub fn with_record_keeper(mut self, keeper: session_record::RecordKeeper) -> Self {
+        self.record_keeper = Some(keeper);
+        self
+    }
+
+    /// Append one line to the file (best effort).
+    fn append_line(&self, line: &str) {
+        if !self.file_ok {
+            return;
+        }
+        if let Some(keeper) = &self.record_keeper {
+            keeper.ensure();
+        }
+        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
+            let _ = writeln!(f, "{line}");
         }
     }
 
@@ -295,25 +325,15 @@ impl HistoryRecorder {
         if let Ok(mut guard) = self.entries.lock() {
             guard.push(entry.clone());
         }
-        if !self.file_ok {
-            return;
-        }
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
-            if let Ok(line) = serde_json::to_string(&entry) {
-                let _ = writeln!(f, "{}", line);
-            }
+        if let Ok(line) = serde_json::to_string(&entry) {
+            self.append_line(&line);
         }
     }
 
     /// 只寫入檔案、不進對話緩衝的附加行（例：REQ-091 goal 事件）。
     /// `read_history` 會略過非 `HistoryEntry` 的行，所以不影響對話注入。
     pub fn record_raw(&self, value: &serde_json::Value) {
-        if !self.file_ok {
-            return;
-        }
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
-            let _ = writeln!(f, "{}", value);
-        }
+        self.append_line(&value.to_string());
     }
 
     /// 記錄一筆助手回應（D-048）：檔案中的 assistant 行另附 `stop_reason` 與
@@ -337,9 +357,6 @@ impl HistoryRecorder {
         if let Ok(mut guard) = self.entries.lock() {
             guard.push(entry.clone());
         }
-        if !self.file_ok {
-            return;
-        }
         let Ok(mut value) = serde_json::to_value(&entry) else {
             return;
         };
@@ -350,9 +367,7 @@ impl HistoryRecorder {
                 "output_tokens": u.output_tokens,
             });
         }
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
-            let _ = writeln!(f, "{}", value);
-        }
+        self.append_line(&value.to_string());
     }
 }
 

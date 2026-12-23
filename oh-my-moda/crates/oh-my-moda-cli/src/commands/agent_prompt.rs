@@ -19,9 +19,7 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     // Set permission mode to DontAsk to avoid prompts for agent-prompt
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
-    let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
-    let api_key = settings.model_api_key();
-    let model = Arc::new(ModaModel::new(endpoint, api_key).with_default_model(settings.resolved_model()));
+    let model = Arc::new(model_access::moda(&settings));
     let mut agent = Agent::new(model, settings.clone());
     // Register tools based on effective tools configuration
     let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
@@ -35,8 +33,6 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
             agent.register_tool(WriteTool::new());
         } else if tool_name == "edit" {
             agent.register_tool(EditTool::new());
-        } else if tool_name == "fs" {
-            agent.register_tool(FsTool::new());
         } else if tool_name == "glob" {
             agent.register_tool(GlobTool::new());
         } else if tool_name == "grep" {
@@ -59,21 +55,14 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     }
 
     if agent_prompt_args.json { run_agent_prompt_json(&agent); return; }
+    let target = required_or_exit(agent_prompt_args.agent.as_deref(), "<AGENT>");
+    let prompt = required_or_exit(agent_prompt_args.prompt.as_deref(), "<PROMPT>");
+    endpoint_trust::exit_if_blocked(&settings);
 
-    let target = agent_prompt_args.agent.as_deref().unwrap_or("");
-    let prompt = agent_prompt_args.prompt.as_deref().unwrap_or("");
-
-    // Resolve the target agent: exact name match first, then fuzzy label match.
-    let agent_types = agent.subagent_manager.list_agent_types();
-    let agent_type = match resolve_agent(&agent_types, target) {
-        Some(name) => name,
-        None => {
-            let names: Vec<&str> = agent_types.iter().map(|a| a.name.as_str()).collect();
-            eprintln!(
-                "Error: agent not found: '{}'. Registered agent types: {}",
-                target,
-                names.join(", ")
-            );
+    let agent_type = match resolve_agent(&agent.subagent_manager.list_agent_types(), target) {
+        Ok(name) => name,
+        Err(e) => {
+            eprintln!("Error: {e}");
             std::process::exit(1);
         }
     };
@@ -96,7 +85,7 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     {
         Ok(result) => {
             if let Some(output) = result.get("output").and_then(|v| v.as_str()) {
-                println!("{}", output);
+                println!("{}", oh_my_moda_agent::terminal_text::for_stdout(output));
             } else {
                 println!("{}", serde_json::to_string_pretty(&result).unwrap());
             }
@@ -113,34 +102,66 @@ fn run_agent_prompt_json(agent: &Agent) {
     println!("{}", serde_json::to_string_pretty(&types).unwrap());
 }
 
-/// Resolve an agent name or label to a registered agent type name.
+/// 空字串或只有空白的位置參數視為缺少參數（FR-217-03）；結束碼與 clap 的缺少參數相同。
+fn required_or_exit<'a>(value: Option<&'a str>, name: &str) -> &'a str {
+    match value {
+        Some(v) if !v.trim().is_empty() => v,
+        _ => {
+            eprintln!("error: the following required argument was not provided or is empty: {name}");
+            std::process::exit(2);
+        }
+    }
+}
+
+/// `resolve_agent` 找不到唯一代理的原因；名稱皆已排序。
+#[derive(Debug, PartialEq)]
+enum ResolveError {
+    NotFound { target: String, registered: Vec<String> },
+    Ambiguous { target: String, candidates: Vec<String> },
+}
+
+impl std::fmt::Display for ResolveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound { target, registered } => {
+                write!(f, "agent not found: '{target}'. Registered agent types: {}", registered.join(", "))
+            }
+            Self::Ambiguous { target, candidates } => {
+                write!(f, "agent name '{target}' is ambiguous. Matching agent types: {}", candidates.join(", "))
+            }
+        }
+    }
+}
+
+/// Resolve an agent name or label to a registered agent type name (FR-217-03).
 ///
-/// Resolution order:
+/// The first rule with any match decides:
 /// 1. Exact case-sensitive name match.
-/// 2. Exact case-insensitive name match.
-/// 3. Case-insensitive substring (label) match — must be unambiguous (exactly one).
+/// 2. Case-insensitive name match.
+/// 3. Case-insensitive substring (label) match.
 ///
-/// Returns `None` when there is no match or the label match is ambiguous.
-fn resolve_agent(agent_types: &[AgentType], target: &str) -> Option<String> {
-    // 1. Exact case-sensitive name match.
-    if let Some(at) = agent_types.iter().find(|a| a.name == target) {
-        return Some(at.name.clone());
+/// Rules 2 and 3 must match exactly one name; otherwise every match is reported.
+fn resolve_agent(agent_types: &[AgentType], target: &str) -> Result<String, ResolveError> {
+    if agent_types.iter().any(|a| a.name == target) {
+        return Ok(target.to_string());
     }
 
-    // 2. Exact case-insensitive name match.
     let lower = target.to_lowercase();
-    let exact_ci: Vec<&AgentType> = agent_types.iter().filter(|a| a.name.to_lowercase() == lower).collect();
-    if exact_ci.len() == 1 {
-        return Some(exact_ci[0].name.clone());
+    let mut matches = sorted_names(agent_types.iter().filter(|a| a.name.to_lowercase() == lower));
+    if matches.is_empty() {
+        matches = sorted_names(&filter_by_label(agent_types.to_vec(), target));
     }
-
-    // 3. Case-insensitive substring (label) match; must be unambiguous.
-    let labeled = filter_by_label(agent_types.to_vec(), target);
-    let matches: Vec<&AgentType> = labeled.iter().collect();
     match matches.len() {
-        1 => Some(matches[0].name.clone()),
-        _ => None,
+        0 => Err(ResolveError::NotFound { target: target.to_string(), registered: sorted_names(agent_types) }),
+        1 => Ok(matches.remove(0)),
+        _ => Err(ResolveError::Ambiguous { target: target.to_string(), candidates: matches }),
     }
+}
+
+fn sorted_names<'a>(agent_types: impl IntoIterator<Item = &'a AgentType>) -> Vec<String> {
+    let mut names: Vec<String> = agent_types.into_iter().map(|a| a.name.clone()).collect();
+    names.sort();
+    names
 }
 
 #[cfg(test)]

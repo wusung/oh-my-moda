@@ -135,6 +135,7 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
         ),
         ("OMMD_AUTH_TOKEN".into(), "test-fake-token".into()),
         ("OMMD_MODEL".into(), "moda".into()),
+        ("OMMD_TRUST_WORKSPACE".into(), "1".into()),
     ];
     if let Ok(path) = std::env::var("PATH") {
         envs.push(("PATH".into(), path));
@@ -449,13 +450,13 @@ fn color_enabled_on_tty_by_default() {
     let run = run_under_pty("color", &["--interactive"], &refs, b"2+3=?\n/exit\n");
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
     assert!(
-        run.text.contains("\x1b[36m"),
-        "marker should be colour-tinted on a TTY:\n{:?}",
+        run.text.contains("\x1b[90m"),
+        "dividers should be colour-tinted on a TTY:\n{:?}",
         run.text
     );
     assert!(
-        run.text.contains("\x1b[32m"),
-        "prompt should be colour-tinted on a TTY:\n{:?}",
+        !run.text.contains("\x1b[32m"),
+        "the prompt uses the default colour (REQ-315 FR-315-03):\n{:?}",
         run.text
     );
 }

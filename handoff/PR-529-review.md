@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-529-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d09831bcecfb846749e93b6b5b2f9828aa13eeef
+**Review：** PASS
+
+判定摘要：D-092（PR #529）全部驗收條件已滿足；CI 中的 7 個失敗皆非本單造成（d060 ×5 為 main 既有，由 PR #514（D-060 Redo）負責；plugin_url_test ×2 為測試間連接埠競態，本機重跑通過，且本單未改動 oh-my-moda-agent），故不阻斷合入。
+
+逐項核對：已安裝且 enabled 的外掛於新會話（互動與 `-p`）自動載入，session_plugins.rs 讀 ~/.ommd/plugins/registry.json，對 enabled 條目呼叫 Agent::load_plugin_dir；互動端已在 --plugin-dir/--plugin-url 載入區塊之後呼叫，技能撞名時 registry 外掛整個略過並警告，明確指定者優先；`-p` 插點位於 commands/default.rs。disabled 不載入，safe mode／--bare 不載入，load_installed_plugins 早期回傳，符合 REQ-051 FR-051-02／AC-051-02，單元與整合測試皆有斷言。registry 壞檔／缺路徑／目錄不見／載入失敗皆只印 stderr Warning，會話照常，registry 不存在視為空。InstalledPlugin 新增 path: Option<String>（serde(default)，舊檔相容），plugin install 於本機/git 安裝記錄 canonicalize 後的絕對路徑，URL 安裝的下載暫存檔不記錄（persistent_path），state/tests.rs 已補 path: None，apply_plugin_redirects 亦補 path: None。load_registry 改用不建立目錄的 registry_file()，避免每次會話在 HOME 建目錄，registry_path() 寫入行為不變。測試方面 session_plugins/tests.rs 有 4 個單元測試，tests/d092_session_plugins.rs 有 7 個整合測試，符合驗收條件（--bin ommd session_plugins 4 passed；--test d092_session_plugins 7 passed），本機 cargo check --workspace --tests Finished，d092 測試通過。範圍純淨，未碰 scripts／hooks／.claude／.github／AGENTS.md，無 crates/ 外的 .rs、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證；docs/notes/swe/D-092.md 僅為 sweep 筆記，記載 CI FAIL 實查與既有缺口。
+
+既知缺點（已於筆記與交接單說明，非本單缺陷，不阻斷合入）：`-p` 不載入 --plugin-dir/--plugin-url；互動 SlashCommandHandler 以新 Agent 執行斜線命令，外掛技能於 /skill list 不可見；既有 registry 條目無 path 時每次會話警告一次。建議 lead 另排 D-096 / 後續任務處理。

@@ -4,6 +4,8 @@
 # 黑箱：沙盒內 127.0.0.1 假 HTTP MCP 伺服器（依 mode 檔決定 initialize 回應：ok／deny／http401／ctl／long；記錄每個請求），
 #   以 `ommd mcp add --transport http` 新增後用 `ommd mcp get <name>`（單一伺服器頁面）觀察「Server message」列；
 #   另以 PTY（160x40、回 CPR）在互動模式送 `/mcp`，檢查畫面是否出現 Server message（條件 P）。HOME＝沙盒假 HOME；不讀不印金鑰。約 40 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
+. "$(dirname "${BASH_SOURCE[0]}")/mcp_ask.bash"    # mcp_ask：啟動時實際回答 .mcp.json 核准詢問
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -11,6 +13,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
 ROOT="$SB/acc-sa131-$$"; mkdir -p "$ROOT/proj" || exit 2
 export HOME="$SB/SA-131-home-$$"; mkdir -p "$HOME"
@@ -112,17 +115,17 @@ if [ "$NESC" = 0 ] && [ "$NCR" = 0 ] && [ "$NBEL" = 0 ] && grep -q 'evil' <<<"$L
 else ng 4 "ESC=$NESC CR=$NCR BEL=$NBEL；$(cat -v "$RAW" | grep 'Server message' | cut -c1-200)"; fi
 if [ "$NC1" = 0 ]; then info 4c "C1 CSI（U+009B）已去除"; else info 4c "C1 CSI（U+009B）仍出現 $NC1 次（sanitize 只濾 U+0000..001F、U+007F）"; fi
 
+# 5 前置：D-086 起 project scope 的伺服器要由使用者核准才會連線，先在啟動詢問時核准 pdeny
+Q5=$(mcp_ask "$BIN" pdeny); echo "  啟動詢問：$Q5；$(timeout 30 "$BIN" mcp list </dev/null 2>&1 | grep '^pdeny ' | tr -s ' ')"
 # 5 AC-122-05：顯示 Server message 前後，連線狀態與核准狀態不變（不重連、不改 .mcp.json／~/.ommd.json 核准記錄）
 S1=$(sha256sum .mcp.json "$HOME/.ommd.json" 2>/dev/null | cut -c1-16 | tr '\n' ' ')
-A1=$(jq -c '.mcpServers.pdeny.approved' .mcp.json 2>/dev/null)
 N0=$(nreq pdeny); mget pdeny a; O1=$OUT; N1=$(nreq pdeny); mget pdeny b; O2=$OUT; N2=$(nreq pdeny)
 S2=$(sha256sum .mcp.json "$HOME/.ommd.json" 2>/dev/null | cut -c1-16 | tr '\n' ' ')
-A2=$(jq -c '.mcpServers.pdeny.approved' .mcp.json 2>/dev/null)
 K1=$(grep '核准' <<<"$O1" | sed 's/^ *//'); K2=$(grep '核准' <<<"$O2" | sed 's/^ *//')
 SM1=$(grep -c 'Server message' <<<"$O1"); SM2=$(grep -c 'Server message' <<<"$O2")
-if [ "$S1" = "$S2" ] && [ "$A1" = "$A2" ] && [ "$A1" = true ] && [ "$K1" = "$K2" ] && [ $((N1-N0)) = 1 ] && [ $((N2-N1)) = 1 ] && [ "$SM1" = 1 ] && [ "$SM2" = 1 ]; then
-  ok 5 "兩次 get 均顯示 Server message；.mcp.json／~/.ommd.json sha 前後相同（$S1）；approved=$A1→$A2；$K1→$K2；每次 get 僅 1 個 initialize 請求（$N0→$N1→$N2，無重試／重連）"
-else ng 5 "sha $S1→$S2；approved $A1→$A2；$K1→$K2；req $N0→$N1→$N2；SM $SM1/$SM2"; fi
+if [ "$S1" = "$S2" ] && grep -q "核准：已核准" <<<"$K1" && [ "$K1" = "$K2" ] && [ $((N1-N0)) = 1 ] && [ $((N2-N1)) = 1 ] && [ "$SM1" = 1 ] && [ "$SM2" = 1 ]; then
+  ok 5 "兩次 get 均顯示 Server message；.mcp.json／~/.ommd.json sha 前後相同（$S1）；$K1→$K2；每次 get 僅 1 個 initialize 請求（$N0→$N1→$N2，無重試／重連）"
+else ng 5 "sha $S1→$S2；$K1→$K2；req $N0→$N1→$N2；SM $SM1/$SM2"; fi
 # 5b list 不觸發額外輪詢：`mcp list` 每個已核准伺服器各 1 次 initialize
 B=$(grep -c '^POST /mcp/' "$ROOT/req.log" || true); LS=$(timeout 60 "$BIN" mcp list </dev/null 2>&1 | head -200); A=$(grep -c '^POST /mcp/' "$ROOT/req.log" || true)
 info 5b "mcp list 送出 initialize $((A-B)) 次（伺服器 7 個）；list 顯示 Server message=$(grep -c 'Server message' <<<"$LS")"
@@ -132,7 +135,8 @@ mget long a; L=$(SMLINE)
 if grep -q '已截斷' <<<"$L" && ! grep -q 'TAILMARK' <<<"$L"; then info N1 "1508 字訊息截斷：…$(echo "$L" | grep -o '….*')"
 else info N1 "未截斷：長度=$(echo -n "$L" | wc -c)"; fi
 
-# P AC-122-01 互動路徑：REQ 原文是 `/mcp` 伺服器頁面（backlog 註明本實作在 `ommd mcp get`、互動 /mcp 選單屬 SA-304；照實測判，歸屬由 PM 拆判）
+# P AC-122-01 互動路徑：REQ 原文是 `/mcp` 伺服器頁面（backlog 註明本實作在 `ommd mcp get`、互動 /mcp 選單屬 SA-304；PM 2026-12-20 裁定本項不計、
+#   歸 SA-304：沒有 /mcp 命令或只印指引時記 SKIP；有 /mcp 頁面卻沒有 Server message 仍是 FAIL）
 cat > "$ROOT/pty.py" <<'PY'
 import fcntl, os, pty, re, select, struct, subprocess, sys, termios, time
 m, s = pty.openpty(); fcntl.ioctl(s, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
@@ -161,6 +165,7 @@ sys.stdout.write(txt)
 PY
 SCR=$(timeout 40 python3 -I "$ROOT/pty.py" 30 "$BIN" </dev/null 2>&1 | head -c 400000)
 if grep -q 'forbidden: bad token' <<<"$SCR"; then ok P "互動 /mcp 畫面含 Server message 內容"
+elif grep -qE 'Unknown command: /mcp|ommd mcp get <' <<<"$SCR"; then skip P "互動模式還沒有 /mcp 伺服器頁面（Unknown command，或只印出改用 ommd mcp get 的指引），屬 SA-304，PM 裁定本項不計"
 else ng P "互動 /mcp 畫面未見 'forbidden: bad token'；與 /mcp 相關行：$(grep -a -i -E 'mcp|unknown|未知' <<<"$SCR" | tr -s ' ' | sort -u | head -6 | tr '\n' '|' | cut -c1-400)"; fi
 
 exit $fail

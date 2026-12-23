@@ -3,19 +3,20 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 範圍：使用者可見商標 oh my moda → oh my jet（產品顯示名稱、歡迎框、--version、--help、changelog／GitHub Release 標題、docs/usage.md）。
 # 不改（出現 oh-my-moda 不算失敗）：crate 名、執行檔名 ommd、設定目錄、repo／worktree 路徑、herdr workspace、skill 名、scripts 內寫死路徑。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
 REPO=/home/ubuntu/Workspace/oh-my-moda
-HASH=$(jq -r .hash "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)
 # 真實設定／認證檔只比 sha256，不讀內容
 real_hash() { sha256sum "$HOME/.ommd/settings.json" "$HOME/.moda/auth.json" 2>/dev/null | awk '{print $1}' | tr '\n' ' '; }
-REAL_HOME=$HOME; PRE=$(real_hash)
+REAL_HOME=$(getent passwd "$(id -u)" | cut -d: -f6); HOME=$REAL_HOME; PRE=$(real_hash)
 
 # 隔離 HOME（INCIDENT-claude-json-purge 2026-12-20），清除會影響行為的環境變數
 for v in $(env | grep -oE '^(OMMD|MODA|ANTHROPIC)_[A-Z0-9_]*'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export HOME="$SB/REBRAND-oh-my-jet-1-home"; mkdir -p "$HOME"
 JET='oh[ -]my[ -]jet'
 
@@ -65,12 +66,16 @@ else
 fi
 
 # 5 changelog 與 GitHub Release 標題含 oh my jet
-TAG=$(git -C "$REPO" describe --tags --exact-match "$HASH" 2>/dev/null | head -1)
+#   受測版本的 tag 由 --version 推得；找不到 tag（非出版的執行檔）、gh 未登入或連不上時缺前置，記 SKIP
+TAG=v$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?' <<<"$ver" | head -1); [ "$TAG" != v0.1.0 ] || TAG="（開發版 0.1.0）"   # 未出版的建置固定印 0.1.0，不能對到舊的 v0.1.0 tag
+HASH=$(git -C "$REPO" rev-parse -q --verify "refs/tags/$TAG^{commit}" 2>/dev/null)
 # gh 憑證在真實 HOME（隔離 HOME 下 gh 未登入）；gh 只讀 Release 標題，不動 ommd 設定
-rel=$(HOME=$REAL_HOME timeout 60 gh release view "$TAG" --repo wusung/oh-my-moda --json name --jq .name 2>&1 | head -5)
+rel=$(HOME=$REAL_HOME timeout 60 gh release view "$TAG" --repo wusung/oh-my-moda --json name --jq .name 2>/dev/null | head -5)
 clog=$(git -C "$REPO" ls-tree -r --name-only "$HASH" | grep -iE '(^|/)CHANGELOG(\.md)?$' | head -1)
 chead=$( [ -n "$clog" ] && git -C "$REPO" show "$HASH:$clog" 2>/dev/null | grep -m1 '^#')
-if grep -qiE "$JET" <<<"$rel" && grep -qiE "$JET" <<<"$chead"; then
+if [ -z "$HASH" ]; then skip 5 "受測版本 $TAG 沒有對應的 tag，無法比對 changelog"
+elif [ -z "$rel" ]; then skip 5 "取不到 $TAG 的 GitHub Release（未建立、gh 未登入或沒有網路）"
+elif grep -qiE "$JET" <<<"$rel" && grep -qiE "$JET" <<<"$chead"; then
   ok 5 "Release 標題「$rel」；changelog 最新條目「$chead」"
 else
   ng 5 "tag=$TAG Release 標題「$rel」；changelog=${clog:-無} 最新條目「${chead:-無}」"
@@ -79,7 +84,8 @@ fi
 # 6 docs/usage.md（oh-my-moda/docs/usage.md，部署版）含 oh my jet
 u=$(git -C "$REPO" show "$HASH:oh-my-moda/docs/usage.md" 2>&1)
 n=$(grep -ciE "$JET" <<<"$u")
-if [ "$n" -gt 0 ]; then ok 6 "oh-my-moda/docs/usage.md 含 oh my jet ×$n"; else ng 6 "oh-my-moda/docs/usage.md（$(wc -l <<<"$u") 行，標題「$(head -1 <<<"$u")」）無 oh my jet"; fi
+if [ -z "$HASH" ]; then skip 6 "受測版本 $TAG 沒有對應的 tag，無法讀取部署版文件"
+elif [ "$n" -gt 0 ]; then ok 6 "oh-my-moda/docs/usage.md 含 oh my jet ×$n"; else ng 6 "oh-my-moda/docs/usage.md（$(wc -l <<<"$u") 行，標題「$(head -1 <<<"$u")」）無 oh my jet"; fi
 
 # 7 不改範圍維持：執行檔名仍為 ommd（Usage 行）
 if grep -q '^Usage: ommd ' <<<"$hlp"; then ok 7 "執行檔名維持 ommd"; else ng 7 "Usage 行：$(head -1 <<<"$hlp")"; fi

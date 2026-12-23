@@ -4,6 +4,7 @@
 # 127.0.0.1 stub（隨機假金鑰）：主迴圈第一輪回 scen 指定的 bash tool_use，收到 tool_result 後回 SA117-DONE；
 #   分類器請求（body 含 "permission classifier"）一律回 deny（不讓分類器成為放行來源）。
 # 判定以檔案副作用為準（git init 產生 .git、qatool 產生標記檔），輔以 stub 收到的 tool_result 文字。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
@@ -106,7 +107,7 @@ grep -q '尚無受理程式' <<<"$out" && ok 2a "空清單：$(tr '\n' ' ' <<<"$
 # ---------- 1 AC-108-01：受理前被擋、受理後放行 ----------
 # 1a 受理前：default 模式 -p 下 git init 被擋（未建 .git）
 run c1a '{}' "git init -q $ROOT/c1a/proj/repo"
-if [ ! -e "$ROOT/c1a/proj/repo/.git" ] && grep -qi 'denied\|deny\|拒' <<<"$TR"; then ok 1a "受理前 git init 被擋、未建 repo；TR=$(cut -c1-160 <<<"$TR")"
+if [ ! -e "$ROOT/c1a/proj/repo/.git" ] && grep -qiE 'denied|deny|拒|this call needs approval' <<<"$TR"; then ok 1a "受理前 git init 被擋、未建 repo；TR=$(cut -c1-160 <<<"$TR")"
 else ng 1a "受理前 git init 未被擋（.git 存在=$([ -e "$ROOT/c1a/proj/repo/.git" ] && echo 是 || echo 否)）；TR=$(cut -c1-200 <<<"$TR")"; fi
 # 1b 受理 /usr/bin/git（git 實際路徑）
 out=$(acc "$GIT")

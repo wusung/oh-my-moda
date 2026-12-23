@@ -5,6 +5,7 @@
 # 有 tool_result → 回純文字 end_turn。stub 把每個請求 body 存檔，用來核對送回模型的 tool_result is_error。
 # 金鑰 K 每次隨機（OMMD_API_KEY），不讀任何真實憑證；HOME＝沙盒假 HOME；settings 寫在 $HOME/.claude/settings.json。
 # 判定以 `-p --output-format stream-json --verbose` 的 user 事件 tool_result.is_error 為準；送回模型的 request body 為輔助證據。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id

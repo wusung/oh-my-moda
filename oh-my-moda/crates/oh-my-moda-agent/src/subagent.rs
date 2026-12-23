@@ -9,6 +9,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 
 pub(crate) mod builtin;
+pub(crate) mod tool_filter;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
 
 /// Represents the isolation mode for a subagent.
@@ -384,7 +385,8 @@ impl SubagentManager {
             if let Some(target) = targets.get(subagent_id) {
                 match target {
                     ForwardTarget::Stdout => {
-                        println!("[Subagent {}]: {}", subagent_id, text);
+                        println!("[Subagent {}]: {}", subagent_id, crate::terminal_text::for_stdout(text));
+                        oh_my_moda_config::terminal_output::note();
                         Ok(())
                     }
                     ForwardTarget::File(path) => {

@@ -32,6 +32,11 @@ fn push_steps(pending: &mut Vec<Step>, path: &Path) {
 /// 解析 `path`（相對路徑接在 `cwd` 後）為不含連結與 `..` 的絕對路徑。
 /// 連結超過上限（含迴圈）或元件無法讀取時回 `None`；呼叫端必須視為不安全。
 pub fn resolve_path(path: &Path, cwd: &Path) -> Option<PathBuf> {
+    follow_links(path, cwd).map(|(path, _)| path)
+}
+
+/// 同 [`resolve_path`]，另依序回傳途中經過的每個符號連結（連結自身的實際位置）。
+pub fn follow_links(path: &Path, cwd: &Path) -> Option<(PathBuf, Vec<PathBuf>)> {
     let mut abs = cwd.join(path);
     if !abs.is_absolute() {
         abs = std::env::current_dir().ok()?.join(abs);
@@ -39,7 +44,7 @@ pub fn resolve_path(path: &Path, cwd: &Path) -> Option<PathBuf> {
     let mut pending = Vec::new();
     push_steps(&mut pending, &abs);
     let mut out = PathBuf::from("/");
-    let mut links = 0;
+    let mut links = Vec::new();
     while let Some(step) = pending.pop() {
         let name = match step {
             Step::Root => {
@@ -56,11 +61,11 @@ pub fn resolve_path(path: &Path, cwd: &Path) -> Option<PathBuf> {
         out.push(name);
         match std::fs::symlink_metadata(&out) {
             Ok(meta) if meta.file_type().is_symlink() => {
-                links += 1;
-                if links > MAX_LINKS {
+                if links.len() == MAX_LINKS {
                     return None;
                 }
                 let target = std::fs::read_link(&out).ok()?;
+                links.push(out.clone());
                 out.pop();
                 push_steps(&mut pending, &target);
             }
@@ -69,7 +74,7 @@ pub fn resolve_path(path: &Path, cwd: &Path) -> Option<PathBuf> {
             Err(_) => return None,
         }
     }
-    Some(out)
+    Some((out, links))
 }
 
 #[cfg(all(test, unix))]

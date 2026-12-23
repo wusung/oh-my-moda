@@ -4,6 +4,7 @@
 # 缺陷：--json-schema 的遠端 $ref 由 jsonschema 自帶 reqwest 抓取（繞過 TLS 政策、未經同意連網）。
 # 修正（PR #455）：jsonschema default-features=false（只開 idna）；遠端 $ref 明確報錯、非零結束、不連網；本地 $ref 照常。
 # 黑箱方法：127.0.0.1 TCP「陷阱」listener 記錄所有連入；schema 的 $ref 指向陷阱（http／https）；模型請求送 127.0.0.1 stub。約 15 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

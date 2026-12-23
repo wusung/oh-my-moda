@@ -4,9 +4,11 @@
 # 127.0.0.1 stub：主迴圈第一輪回 tool_use（bash `echo hello` 或 write <proj>/<檔>；工具名／參數名取自請求的 tools），
 #   收到 tool_result 後回 D057-DONE；分類器請求（提示含 "You are a permission classifier"；D-070 起拒絕訊息也有 "permission classifier"，不能只比對該詞）一律回 "deny" 並計數。
 # 金鑰隨機；HOME＝沙盒假 HOME；OMMD_MODEL＝stub 清單內的 id（D-064 起未設模型不送請求）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 info() { echo "INFO $1 $2"; }
@@ -120,7 +122,8 @@ def pump(dt):
             if b"\x1b[6n" in d: os.write(m, b"\x1b[1;1R")
         if p.poll() is not None: return False
     return True
-def clean(b): return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]|\x1b[=>78]", "", b.decode("utf-8", "replace"))
+def clean(b):   # 游標定位（CSI 列;1H）視為換行：SA-210 版面的輸入列、狀態列各在自己的一列
+    return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]|\x1b[=>78]", "", re.sub(r"\x1b\[\d+;1H", "\n", b.decode("utf-8", "replace")))
 for st in json.loads(os.environ["STEPS"]):
     if "send" in st: os.write(m, st["send"].encode()); out.extend(("\n<<SEND %r>>\n" % st["send"]).encode())
     elif "sleep" in st: pump(st["sleep"])
@@ -201,10 +204,11 @@ run c '{}' "{\"tool\":\"write\",\"path\":\"$F\"}" --permission-mode acceptEdits 
 echo "== e 互動模式（PTY）--permission-mode plan：狀態行"
 F="$ROOT/proj/d057-e.txt"; rm -f "$F"
 pty() { local tag=$1 st=$2; shift 2; printf '%s\n' "$st" > "$SETTINGS"; printf '%s\n' "{\"tool\":\"write\",\"path\":\"$F\"}" > "$SCEN"; rm -f "$ROOT/req"/*
-  STEPS='[{"wait":"> ","t":25},{"sleep":2},{"mark":"START"},{"send":"write d057-e.txt"},{"sleep":0.5},{"send":"\r"},{"wait":"Allow this action|D057-DONE","t":20},{"sleep":1},{"mark":"ASK"},{"send":"n"},{"sleep":0.3},{"send":"\r"},{"wait":"D057-DONE","t":20},{"sleep":2},{"mark":"TURN"},{"send":"/status"},{"sleep":0.5},{"send":"\r"},{"sleep":3},{"mark":"END"},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":3}]' \
+  STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2},{"mark":"START"},{"send":"write d057-e.txt"},{"sleep":0.5},{"send":"\r"},{"wait":"Allow this action|D057-DONE","t":20},{"sleep":1},{"mark":"ASK"},{"send":"n"},{"sleep":0.3},{"send":"\r"},{"wait":"D057-DONE","t":20},{"sleep":2},{"mark":"TURN"},{"send":"/status"},{"sleep":0.5},{"send":"\r"},{"sleep":3},{"mark":"END"},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":3}]' \
     timeout 150 python3 -I "$ROOT/tools/pty.py" 120 "$BIN" "$@" </dev/null 2>&1 | head -c 1000000 > "$OUT/$tag.screen"
   summarize; mkdir -p "$OUT/$tag.req"; cp "$ROOT/req"/* "$OUT/$tag.req/" 2>/dev/null
-  BAR=$(grep -E '⏵|esc to interrupt|Shift\+Tab' "$OUT/$tag.screen" | tr -s ' ' | sort -u | head -3 | paste -sd'|' | cut -c1-200)
+  # 狀態行要取整行：先去掉分隔線再取，不能只截畫面前 200 字元（SA-210 版面的分隔線就佔滿了）
+  BAR=$(sed 's/─\+//g' "$OUT/$tag.screen" | grep -E '⏵|⏸|esc to interrupt|Shift\+Tab' | tr -s ' ' | sort -u | paste -sd'|')
   STS=$(sed -n '/<<MARK TURN>>/,/<<MARK END>>/p' "$OUT/$tag.screen" | grep -iE 'mode|permission' | tr -s ' ' | head -4 | paste -sd'|' | cut -c1-240)
   ASK=$(sed -n '/<<MARK START>>/,/<<MARK ASK>>/p' "$OUT/$tag.screen" | grep -oE '(Plan|Manual|AcceptEdits) mode[^\n]{0,60}' | head -1)
   echo "    [$tag] 審批提示：「${ASK:-無}」（回 n）"
@@ -212,7 +216,7 @@ pty() { local tag=$1 st=$2; shift 2; printf '%s\n' "$st" > "$SETTINGS"; printf '
 pty e '{}' --permission-mode plan
 E_BAR=$BAR; E_STS=$STS; E_ASK=$ASK; E_TR=$TR; E_FILE=$([ -e "$F" ] && echo 是 || echo 否); rm -f "$F"
 pty ec '{}'
-grep -qiw 'plan' <<<"$E_BAR" && ok e1 "互動狀態行顯示 plan：「$E_BAR」" || ng e1 "互動狀態行未顯示 plan：「$E_BAR」（對照不帶旗標：「$BAR」）"
+{ grep -q 'plan mode on' <<<"$E_BAR" && ! grep -q 'plan mode on' <<<"$BAR"; } && ok e1 "互動狀態行顯示 plan：「$E_BAR」（對照不帶旗標：「$BAR」）" || ng e1 "互動狀態行未顯示 plan：「$E_BAR」（對照不帶旗標：「$BAR」）"
 { [ "$E_FILE" = 否 ] && grep -q '^Plan mode' <<<"$E_ASK" && ! grep -q '^Plan mode' <<<"$ASK"; } && ok e2 "互動 --permission-mode plan 實際生效：Write 審批理由「$E_ASK」（不帶旗標為「$ASK」），回 n 後未寫檔；與 -p b1 同為 Plan mode 理由（-p 無法詢問、直接拒絕）｜tool_result=「$(tr '\n' ' ' <<<"$E_TR" | cut -c1-120)」" \
   || ng e2 "互動 plan：審批理由「${E_ASK:-無}」對照「${ASK:-無}」、檔案寫出=$E_FILE"
 info e3 "/status 模式列：plan 旗標「${E_STS:-無}」；不帶旗標「${STS:-無}」"

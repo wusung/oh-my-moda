@@ -2,6 +2,7 @@
 # 驗收腳本 D-056（依據：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md D-056 列＋handoff/RC9-accept-qa.md 項目 3）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 互動模式以 PTY（script -qec "timeout 60 …"）驅動；模型請求只打 127.0.0.1 stub＋隨機假金鑰，stub 記錄請求 body 的 model 欄位。
 # 隔離 HOME（INCIDENT-claude-json-purge）：每個情境各自一個假 HOME。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -9,6 +10,7 @@ skip() { echo "SKIP $1 $2"; }
 
 ROOT="$SB/acc-d056"; rm -rf "$ROOT"; mkdir -p "$ROOT" || exit 2
 unset $(env | grep -oE '^(OMMD|MODA|ANTHROPIC)_[A-Z0-9_]*') 2>/dev/null
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 TK="d056-test-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n')"   # stub 專用假金鑰
 
 cat > "$ROOT/stub.py" <<'PY'
@@ -92,10 +94,12 @@ if allis "$A" d056-env-model && grep -q STUB-OK "$ROOT/a.txt"; then ok a "互動
 B=$(interactive b d056-settings-model); show b "$B"
 if allis "$B" d056-settings-model && grep -q STUB-OK "$ROOT/b.txt"; then ok b "互動模式送 model=settings model.name（d056-settings-model）"; else ng b "互動模式 model=$B（預期 d056-settings-model）"; tail -15 "$ROOT/b.txt"; fi
 
-# c 兩者皆無 → 與 -p 路徑相同的預設
+# c 兩者皆無 → 與 -p 路徑相同。D-064 起沒有寫死的預設模型：兩條路徑都不送模型請求，並印出相同的設定提示
 CP=$(pmode cp ""); echo "    [-p 預設] stub model=${CP:-（無請求）}；輸出：$(head -2 "$ROOT/cp.txt" | tr '\n' ' ')"
 C=$(interactive c ""); show c "$C"
-if [ -n "$CP" ] && allis "$C" "$CP" && grep -q STUB-OK "$ROOT/c.txt"; then ok c "互動模式預設 model=$C，與 -p 預設 $CP 相同"; else ng c "互動預設=$C，-p 預設=$CP"; tail -15 "$ROOT/c.txt"; fi
+hint() { grep -q 'no model configured' "$1" && grep -q 'Set a model with OMMD_MODEL' "$1" && ! grep -q STUB-OK "$1"; }
+if [ -z "$CP$C" ] && hint "$ROOT/cp.txt" && hint "$ROOT/c.txt"; then ok c "未設定模型：互動與 -p 都沒有送出模型請求，都提示 no model configured 與設定方式"
+else ng c "未設定模型：互動送出 model=${C:-無}、-p 送出 model=${CP:-無}（應皆無）；提示 互動=$(hint "$ROOT/c.txt" && echo 有 || echo 無)、-p=$(hint "$ROOT/cp.txt" && echo 有 || echo 無)"; tail -15 "$ROOT/c.txt"; fi
 
 # d --model 仍優先（同時設 OMMD_MODEL 與 settings model.name）
 D=$(OMMD_MODEL=d056-env-model interactive d d056-settings-model --model d056-flag-model); show d "$D"

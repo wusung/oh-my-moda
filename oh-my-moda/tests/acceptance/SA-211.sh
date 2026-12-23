@@ -2,6 +2,7 @@
 # 驗收腳本 SA-211（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-211-project.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 2026-12-20 改版：舊版直接寫真實 ~/.claude/projects/（未隔離 HOME），改為沙盒假 HOME；
 # AC-211-01 的 `--print` 改打 127.0.0.1 stub 端點（假測試金鑰，不需真實憑證），stub 記錄請求 body 是否含 memory 標記。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

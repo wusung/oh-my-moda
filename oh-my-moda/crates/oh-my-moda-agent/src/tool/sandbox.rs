@@ -1,213 +1,97 @@
-//! 沙箱執行階段強制（REQ-073 / FR-073-01～08）。
+//! 沙箱（REQ-073）：Bash 命令的檔案存取由作業系統限制。
 //!
-//! 純函式規則比對，於 agent loop 權限閘門（`loop_::permission_gate`）對 Bash 呼叫套用。
-//! 軟邊界：以詞法路徑前綴與網域前綴比對；OS 層隔離（bubblewrap/socat）於 ommd 啟動
-//! 偵測（`probe_sandbox_availability`），不可用時輸出降級警告並以無沙箱運行，
-//! `sandbox.failIfUnavailable=true` 時拒絕所有 shell 命令（AC-073-04、FR-073-08）。
-//! 違規時回傳含被拒目標與對應設定鍵的清晰錯誤（FR-073-07、NFR-073-04）。
+//! - [`availability`]：實際執行一次 `bwrap`，整個行程共用結果。
+//! - [`bwrap`]：把命令包成 `bwrap … sh -c`，並在結束後收尾；[`mounts`] 決定各路徑可寫、唯讀或隱藏，
+//!   [`session`] 記住會話中已固定的路徑。
+//! - [`shell_command`] 是 `BashTool` 啟動命令的唯一入口。沙箱設定由 agent loop 以 [`scope`] 帶入，
+//!   主會話、子代理與遠端控制都經過同一處；不經 loop 的呼叫（使用者輸入的 `/run`）沒有沙箱。
+//! - 網路在 SA-336 完成前只檢查命令文字（[`bash_deny_reason`]），可以繞過。
 
-use std::path::{Path, PathBuf};
+use std::future::Future;
+use std::sync::Arc;
 
-use oh_my_moda_config::permission::{normalize_path, path_within};
-use oh_my_moda_config::settings::sandbox::{
-    SandboxFilesystem, SandboxNetwork, SandboxSettings,
-};
+use oh_my_moda_config::settings::sandbox::{is_command_excluded, SandboxNetwork, SandboxSettings};
+use oh_my_moda_config::settings::Settings;
 
-/// OS 層沙箱不可用時於啟動輸出的警告（FR-073-08、AC-073-08）。
-/// 測試可斷言輸出（此字串）包含 "NO sandbox and NO path isolation"。
-pub const SANDBOX_UNAVAILABLE_NOTICE: &str =
-    "ommd: warning: sandbox unavailable — ommd has NO sandbox and NO path isolation — \
-     未偵測到 bubblewrap (bwrap) 與 socat，shell 命令將在無沙箱隔離下執行";
+pub mod availability;
+#[cfg(target_os = "linux")]
+mod bwrap;
+#[cfg(target_os = "linux")]
+mod mounts;
+#[cfg(target_os = "linux")]
+mod placeholder;
+#[cfg(target_os = "linux")]
+mod policy;
+#[cfg(target_os = "linux")]
+mod session;
+#[cfg(not(target_os = "linux"))]
+#[path = "sandbox/unsupported.rs"]
+mod bwrap;
 
-/// 偵測 OS 層沙箱是否可用：PATH 中須同時存在可執行的 bubblewrap (bwrap) 與 socat。
-/// 僅檢查可執行檔存在性，不 spawn 子行程，避免在測試／非互動環境下側攝 stdio 與 stdin。
-/// 於 ommd 啟動路徑呼叫一次，結果由呼叫者寫入 `SandboxSettings.os_sandbox_available`。
-pub fn probe_sandbox_availability() -> bool {
-    executable_in_path("bwrap") && executable_in_path("socat")
+use availability::Availability;
+pub use bwrap::SandboxRun;
+
+tokio::task_local! {
+    static SETTINGS: Arc<Settings>;
 }
 
-/// 檢查可執行檔是否存在於 PATH 中（不執行，無子行程副作用）。
-fn executable_in_path(name: &str) -> bool {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let mut p = dir;
-            p.push(name);
-            if let Ok(meta) = std::fs::metadata(&p) {
-                if meta.is_file() && is_executable_file(&p) {
-                    return true;
-                }
+/// 在 `settings` 的沙箱設定下執行工具。
+pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, run: F) -> F::Output {
+    SETTINGS.scope(settings, run).await
+}
+
+/// 載入設定後呼叫：可寫與受限的路徑在這時解析並固定，之後命令換掉符號連結也不會改變。
+pub fn fix_paths(settings: &SandboxSettings) {
+    if settings.enabled {
+        bwrap::fix_paths(&settings.filesystem);
+    }
+}
+
+/// 執行 `command` 的行程；進沙箱時另回傳 [`SandboxRun`]，命令結束後以它收尾。
+///
+/// 沙箱建立失敗一律回錯誤，不會改以無沙箱執行。
+pub fn shell_command(command: &str) -> anyhow::Result<(std::process::Command, Option<SandboxRun>)> {
+    if let Ok(settings) = SETTINGS.try_with(Arc::clone) {
+        let sandbox = &settings.sandbox;
+        if sandbox.enabled {
+            let availability = availability::get();
+            if let Some(reason) = refusal(sandbox, availability) {
+                anyhow::bail!(reason);
+            }
+            if let Some(bwrap) = availability.bwrap().filter(|_| !is_command_excluded(command, &sandbox.excluded_commands)) {
+                let (cmd, run) = bwrap::prepare(bwrap, command, &sandbox.filesystem)?;
+                return Ok((cmd, Some(run)));
             }
         }
     }
-    false
+    let mut cmd = std::process::Command::new("sh");
+    cmd.arg("-c").arg(command);
+    Ok((cmd, None))
 }
 
-/// 路徑指向的檔案是否可執行（Unix 檢查執行位；非 Unix 視為可執行）。
-#[cfg(unix)]
-fn is_executable_file(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path)
-        .map(|m| m.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
-}
-#[cfg(not(unix))]
-fn is_executable_file(_path: &Path) -> bool {
-    true
+/// `failIfUnavailable: true` 而沙箱不完整時，拒絕所有 Bash 命令（FR-073-05、FR-073-11）。
+fn refusal(settings: &SandboxSettings, availability: &Availability) -> Option<String> {
+    let problem = availability.problem().filter(|_| settings.enabled && settings.fail_if_unavailable)?;
+    Some(format!("sandbox.failIfUnavailable 為 true，而沙箱無法完整啟用，拒絕執行 Bash 命令：{problem}"))
 }
 
-/// 對一次 Bash 呼叫套用沙箱限制。
-///
-/// `Ok(())` 表示允許；`Err(理由)` 表示拒絕，理由含被拒目標與對應設定鍵，
-/// 供權限閘門轉成 `ToolPermission::Deny` 回饋給模型。
-pub fn enforce_sandbox(
-    command: &str,
-    settings: &SandboxSettings,
-    cwd: &Path,
-    home: Option<&Path>,
-) -> Result<(), String> {
-    // 沙箱未啟用：行為等同未啟用（FR-073-08）。
+/// 執行前就能判定的拒絕原因；檔案存取不在此判斷，由作業系統限制。
+pub fn bash_deny_reason(command: &str, settings: &SandboxSettings) -> Option<String> {
     if !settings.enabled {
-        return Ok(());
+        return None;
     }
-    // FR-073-04：excludedCommands 列入者不進沙箱，完全繞過沙箱限制。
-    if is_command_excluded(command, &settings.excluded_commands) {
-        return Ok(());
-    }
-    // FR-073-02：寫入限制（denyWrite 優先；預設 cwd 與系統暫存目錄可寫；allowWrite 擴充）。
-    if let Some(reason) = write_denied(command, &settings.filesystem, cwd, home) {
-        return Err(reason);
-    }
-    // FR-073-03：網路限制（僅 sandbox.network.allowedDomains 內的網域放行）。
-    if let Some(reason) = network_denied(command, &settings.network) {
-        return Err(reason);
-    }
-    Ok(())
+    deny_reason(command, settings, availability::get())
 }
 
-/// Bash 呼叫的沙箱拒絕原因（REQ-073）：命中回傳含被拒目標與設定鍵的訊息，否則 None。
-///
-/// OS 層沙箱不可用時：`failIfUnavailable=true` 回傳含設定鍵的明確錯誤並拒絕
-/// 所有 shell 命令（AC-073-04、NFR-073-04）；`false` 則依 FR-073-08 降級，不拒絕
-/// 任何命令（啟動路徑已輸出 `SANDBOX_UNAVAILABLE_NOTICE`）。
-pub fn bash_deny_reason(
-    command: &str,
-    settings: &SandboxSettings,
-    cwd: &Path,
-    home: Option<&Path>,
-) -> Option<String> {
-    if !settings.os_sandbox_available {
-        if settings.fail_if_unavailable {
-            return Some(format!(
-                "sandbox.failIfUnavailable：沙箱初始化失敗（未偵測到 bubblewrap/socat），failIfUnavailable=true 時拒絕執行 shell 命令：{command}（設定鍵 sandbox.failIfUnavailable）"
-            ));
-        }
-        return None; // FR-073-08：降級為無沙箱運行，不攔截任何命令
+fn deny_reason(command: &str, settings: &SandboxSettings, availability: &Availability) -> Option<String> {
+    if let Some(reason) = refusal(settings, availability) {
+        return Some(reason);
     }
-    enforce_sandbox(command, settings, cwd, home).err()
-}
-
-/// 指令是否在 excludedCommands 中（`*` 表示全部；比對首個空白分隔的執行檔）。
-pub fn is_command_excluded(command: &str, excluded: &[String]) -> bool {
-    if excluded.is_empty() {
-        return false;
+    // FR-073-08：不可用時等同沒有沙箱，啟動時已警告。
+    if availability.bwrap().is_none() || is_command_excluded(command, &settings.excluded_commands) {
+        return None;
     }
-    let trimmed = command.trim();
-    let base = trimmed.split_whitespace().next().unwrap_or(trimmed);
-    excluded.iter().any(|e| e == "*" || e == trimmed || e == base)
-}
-
-/// 系統暫存目錄（預設可寫入範圍之一）。
-fn tmp_dir() -> PathBuf {
-    std::env::temp_dir()
-}
-
-/// 預設可寫入的根路徑：工作目錄與每使用者暫存目錄。
-fn default_write_roots(cwd: &Path, home: Option<&Path>) -> Vec<PathBuf> {
-    let mut roots = vec![cwd.to_path_buf(), tmp_dir()];
-    if let Some(h) = home {
-        roots.push(h.join("tmp"));
-    }
-    roots
-}
-
-/// 將 `$HOME` / `${HOME}` 展開為實際家目錄；無 home 時原樣回傳。
-fn expand_home(cand: &str, home: Option<&Path>) -> String {
-    let home = match home {
-        Some(h) => h.to_string_lossy().to_string(),
-        None => return cand.to_string(),
-    };
-    let s = cand.replace("${HOME}", &home);
-    s.replace("$HOME", &home)
-}
-
-/// 檢查命令中的寫入目標是否被拒絕。命中回傳拒絕理由；否則 None。
-fn write_denied(
-    command: &str,
-    fs: &SandboxFilesystem,
-    cwd: &Path,
-    home: Option<&Path>,
-) -> Option<String> {
-    let deny_prefixes: Vec<PathBuf> = fs
-        .deny_write
-        .iter()
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| normalize_path(s.trim(), cwd, home))
-        .collect();
-    let allow_prefixes: Vec<PathBuf> = fs
-        .allow_write
-        .iter()
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| normalize_path(s.trim(), cwd, home))
-        .collect();
-    let default_roots = default_write_roots(cwd, home);
-
-    for cand in write_path_candidates(command) {
-        let expanded = expand_home(&cand, home);
-        let p = normalize_path(&expanded, cwd, home);
-        // denyWrite 優先：命中即拒絕（即使在 allowWrite 內）。
-        if deny_prefixes.iter().any(|d| path_within(&p, d)) {
-            return Some(format!(
-                "sandbox.filesystem.denyWrite：寫入目標被拒絕（{cand} → {}），請從 sandbox.filesystem.denyWrite 移除或改寫至允許的目錄",
-                p.display()
-            ));
-        }
-        // 預設僅 cwd 與暫存目錄可寫；否則須命中 allowWrite。
-        let allowed = default_roots.iter().any(|r| path_within(&p, r))
-            || allow_prefixes.iter().any(|a| path_within(&p, a));
-        if !allowed {
-            return Some(format!(
-                "sandbox.filesystem：寫入目標不在允許範圍內（{cand} → {}）。允許寫入工作目錄、暫存目錄，或以 sandbox.filesystem.allowWrite 擴充",
-                p.display()
-            ));
-        }
-    }
-    None
-}
-
-/// 從命令字串中抽出疑似寫入目標的路徑片段（含 `/`、以 `/`/`~`/`$HOME`/`${HOME}` 開頭，
-// 旗標以 `-` 開頭者不視為路徑）。
-fn write_path_candidates(command: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let mut flush = |cur: &mut String, out: &mut Vec<String>| {
-        let t = cur.trim().trim_matches(|c| c == '\'' || c == '"').to_string();
-        cur.clear();
-        if t.is_empty() || t.starts_with('-') {
-            return;
-        }
-        if t.contains('/') || t.starts_with('~') || t.starts_with("$HOME") || t.starts_with("${HOME}") {
-            out.push(t);
-        }
-    };
-    for c in command.chars() {
-        match c {
-            ' ' | '\t' | '\n' | '|' | '&' | ';' | '<' | '>' | '(' | ')' | '{' | '}' | '`'
-            | '\'' | '"' => flush(&mut cur, &mut out),
-            _ => cur.push(c),
-        }
-    }
-    flush(&mut cur, &mut out);
-    out
+    network_denied(command, &settings.network)
 }
 
 /// 網路限制：僅 allowedDomains 內的網域放行。命中回傳拒絕理由；否則 None。

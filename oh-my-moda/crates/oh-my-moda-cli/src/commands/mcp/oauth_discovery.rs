@@ -22,7 +22,8 @@ pub(crate) struct OAuthEndpoints {
 
 /// 依 RFC 9728 → RFC 8414 探索授權端點。
 pub(crate) async fn discover(server_url: &str) -> Result<OAuthEndpoints> {
-    let server = Url::parse(server_url).with_context(|| format!("無效的伺服器 URL '{server_url}'"))?;
+    // 錯誤訊息不含網址：`server_url` 是展開後的值，可能含金鑰。
+    let server = Url::parse(server_url).map_err(|e| anyhow!("無效的伺服器 URL：{e}"))?;
     let client = oh_my_moda_model::tls::client_builder()
         .timeout(Duration::from_secs(DISCOVERY_TIMEOUT_SECS))
         .build()
@@ -40,7 +41,7 @@ pub(crate) async fn discover(server_url: &str) -> Result<OAuthEndpoints> {
         .unwrap_or_else(|| origin_of(&server));
     let metadata = fetch_first(&client, &well_known_urls(&auth_server, "oauth-authorization-server"))
         .await
-        .ok_or_else(|| anyhow!("授權伺服器 {auth_server} 沒有提供 RFC 8414 metadata"))?;
+        .ok_or_else(|| anyhow!("授權伺服器沒有提供 RFC 8414 metadata"))?;
     let authorization_endpoint = metadata
         .get("authorization_endpoint")
         .and_then(|v| v.as_str())

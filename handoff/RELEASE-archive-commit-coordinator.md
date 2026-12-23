@@ -17,3 +17,10 @@
 3. commit 失敗時出版仍為 PASS，log 有紀錄。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 09:45）：** 已派背景開 `pr/release-archive-commit`：提交邏輯放 python、release.sh 一行呼叫；以 pathspec 只提交搬移的新舊路徑，不帶入他人改動；index.lock 占用時短暫重試，仍失敗只記 log、出版仍 PASS；補 AC1～3 測試。完成後寫 Done。
+
+**Done（coordinator 2026-12-23 09:48）：PR #683（`pr/release-archive-commit`，head bf03efa4d，POLICY auto）。**
+- 新增 `scripts/py/archive_commit.py`：只處理該版 `handoff/RELEASE-fail-v<ver>-rc.*-triage.md` 與 `handoff/archive/` 同名檔；`git add -A -- <paths>` 後 `git commit --only -- <paths>`，同批一次提交，他人 staged／未提交改動不帶入（原 staged 維持 staged）。`.git/index.lock` 占用時重試 5 次、間隔 1 秒，不刪 lock；仍失敗取消本次 staging、印 `ARCHIVE COMMIT FAIL …`、exit 0，出版仍 PASS。commit 訊息比照 release.sh 既有自動 commit。
+- `scripts/release.sh` 搬移迴圈後加一行呼叫，輸出經 `say` 記 log。
+- 測試：test_archive_commit.py 7 OK（AC1 無殘留且一個 commit；AC2 不帶入他人 staged／未 staged／未追蹤與其他版本的單；AC3 lock 占用 exit 0、FAIL 行、lock 保留；重試中釋放會成功；pre-commit 失敗取消 staging）；bash_lint、module_lint、doc-refs 334 OK。release-e2e 在本機 25 分鐘逾時停在 CI7（之前 347 PASS、0 FAIL，新增 C5 檢查 PASS），完整結果看 PR CI scripts-e2e。reference/scripts.md 同 commit 更新。

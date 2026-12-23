@@ -8,7 +8,7 @@ use futures::Stream;
 use std::pin::Pin;
 use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
-struct MockModel {
+pub(super) struct MockModel {
     responses: Vec<Generation>,
     call_count: AtomicUsize,
 }
@@ -237,7 +237,7 @@ async fn test_permission_prompts_auto_approves() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
-    assert!(matches!(loop_.answer_prompt("bash", &json!({}), "t1", "Execute bash command: ls").await.unwrap(), super::prompt_answer::PromptAnswer::Allow(None)));
+    assert!(matches!(loop_.answer_prompt(&ToolCall { id: "t1".into(), name: "bash".into(), args: json!({}) }, None, "ls").await.unwrap(), super::prompt_answer::PromptAnswer::Allow(None)));
 }
 
 #[tokio::test]
@@ -252,7 +252,7 @@ async fn test_permission_prompts_deny_denies() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
-    assert!(matches!(loop_.answer_prompt("bash", &json!({}), "t1", "Execute bash command: ls").await.unwrap(), super::prompt_answer::PromptAnswer::Deny(m) if m.contains("denied automatically")));
+    assert!(matches!(loop_.answer_prompt(&ToolCall { id: "t1".into(), name: "bash".into(), args: json!({}) }, None, "ls").await.unwrap(), super::prompt_answer::PromptAnswer::Deny(m) if m.contains("denied automatically")));
 }
 
 // --- Hook integration tests (BOOT-3) ---
@@ -306,7 +306,7 @@ pub(super) fn counting_tool_setup() -> (HashMap<String, Arc<dyn Tool>>, std::syn
     (tools, calls)
 }
 
-fn tool_call_model(tool_name: &str, args: Value) -> MockModel {
+pub(super) fn tool_call_model(tool_name: &str, args: Value) -> MockModel {
     MockModel {
         responses: vec![
             Generation {

@@ -21,7 +21,7 @@ fn reason(outcome: &PreToolUseOutcome) -> &str {
     assert!(outcome.denied_by_failure);
     match &outcome.decision {
         PreToolUseDecision::Deny(reason) => reason,
-        PreToolUseDecision::Allow => panic!("應阻擋"),
+        _ => panic!("應阻擋"),
     }
 }
 
@@ -64,10 +64,10 @@ async fn invalid_decision_and_unsupported_type_block() {
     let outcome = run(vec![hook(maybe, HookOnFailure::Block)]).await;
     assert!(reason(&outcome).contains("permissionDecision \"maybe\""));
 
-    let mut http = hook("", HookOnFailure::Block);
-    http.kind = "http".to_string();
-    let outcome = run(vec![http]).await;
-    assert!(reason(&outcome).contains("unsupported hook type \"http\""));
+    let mut prompt = hook("", HookOnFailure::Block);
+    prompt.kind = "prompt".to_string();
+    let outcome = run(vec![prompt]).await;
+    assert!(reason(&outcome).contains("unsupported hook type \"prompt\""));
 }
 
 #[tokio::test]
@@ -81,7 +81,7 @@ async fn later_block_reports_its_own_failure() {
 #[tokio::test]
 async fn successful_paths_ignore_on_failure() {
     let outcome = run(vec![hook("exit 0", HookOnFailure::Block), hook("echo '{not json'", HookOnFailure::Block)]).await;
-    assert_eq!(outcome.decision, PreToolUseDecision::Allow);
+    assert_eq!(outcome.decision, PreToolUseDecision::Unset);
     let outcome = run(vec![hook("echo no >&2; exit 2", HookOnFailure::Continue)]).await;
     assert_eq!(outcome.decision, PreToolUseDecision::Deny("no".to_string()));
     assert!(!outcome.denied_by_failure);
