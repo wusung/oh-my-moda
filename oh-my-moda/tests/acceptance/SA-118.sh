@@ -219,7 +219,7 @@ def normal():
     until(lambda: c.hooks("stop"), 8)
     time.sleep(1.5)
     check("4a", ok and len(c.hooks("stop")) >= 1 and not c.hooks(), "正常完成：Stop hook 有執行 %d 次（證明 hook 有載入），Interrupt hook 0 次；%s" % (len(c.hooks("stop")), c.evid()))
-    # ommd 沒有 turn 佇列；最接近的是執行中先打好、還沒按 Enter 的下一句：turn 正常完成後關閉 session 取消它
+    # 執行中先打好、還沒按 Enter 的下一句（不會進入 D-198 的排隊區）：turn 正常完成後關閉 session 取消它
     c.key("QA-SAY3")
     until(lambda: c.got("QA-SAY3"), 15)
     c.raw("-l", "QA-SAY2")
