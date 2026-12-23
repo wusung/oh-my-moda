@@ -71,3 +71,5 @@ PM 已判定 D-189 在 v0.10.0-rc.6 PASS。上列八支腳本修完後，再把 
 - **資料夾信任：** 這幾支會進入互動模式的腳本已一併加上 `OMMD_TRUST_WORKSPACE=1`（QA-FOLLOWUP2 第 4 項）；SA-272 的信任設定也在內。
 - **已改好的五支：** `023e3f5e3`（SA-060、SA-118、SEC-ommd-env、CC-ALLTOOLS、MAIN-CI-fail-cd682be20296）。rc.6 結果：SA-060 31／0／0 `TlJQ`、SEC-ommd-env 6／0／0 `Uq4z`、SA-118 20／2／0 `znjy`（2b、2c，與 rc.9 相同，D-188）。SA-118 另改為直接啟動 ommd，避免 Ctrl+C 重複；rc.9 重跑仍是 20／2／0 `Exih`。
 - 沒有發現新的產品缺陷。
+
+**Done：**（lead，2026-12-23）八支腳本、D-189 與先前改好的五支都已提交，並附反向驗證。rel-triage 已收到，正在 rc.6 單獨重跑複驗，登錄由 rel-triage 處理。D-020 #1a 由 D-185 修正；SA-118 的 2b、2c 由 D-188 修正。資料夾信任的其餘腳本由 QA-FOLLOWUP2 第 4 項追蹤。
