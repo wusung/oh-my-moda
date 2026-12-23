@@ -31,3 +31,5 @@
 與 CC 的差異清單在交接單 `handoff/D-200-swe-20262347.md` 的 Reply。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #737 e8fc02997eb3be06c9591d464967d5f2464839cb（pr_merge.py）

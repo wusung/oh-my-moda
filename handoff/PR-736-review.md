@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-736-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 489e957314c52b9fe3f587b65454b6d7785d8975
+**Review：** FAIL
+- D-225｜實作缺陷｜本次新增的「命令開頭 `名稱[…]` 視為一個字詞」套用到不是命令開頭的位置，會把後面真正執行的命令當成索引吞掉，deny、ask 漏擋。例：deny `Bash(touch *)`、bypassPermissions 下的 `-p a[1;touch PWN;b]`、`-- a[1;touch PWN;b]`、`A=1 ! a[1;touch PWN;b]`。原因：`bash_script.rs` 的 `script()` 以 `leading = leading && (assignment(…) || LEADING.contains(…))` 判斷，不看保留字是否在有效位置；`LEADING` 又含 `-p`、`--`。bash 只在 `time` 之後把 `-p`、`--` 當選項，變數指定之後的 `!`、`if`、`{` 等也只是一般命令名稱，所以後面的 `a[1` 是普通引數，`;` 照常分隔，`touch PWN` 會執行。解析器卻得到單一命令且回傳 `Ok`：`unclear` 為 false、`computes` 也不成立（沒有 `]=`），`Bash(touch *)` 沒有可比對的段。main 沒有 `index` 模式，會在 `;` 切開並擋下，所以是本 PR 新增的漏擋，不符 FR-320-08 與 FR-153-29（任一段符合就生效）。受保護路徑與危險刪除的判定共用同一個解析器，`-p a[1;rm -rf /;b]` 同樣看不到 `rm`。建議：保留字只在前面全是有效保留字時才延續命令開頭（變數指定之後只接受變數指定），`-p`、`--` 只在 `time` 之後有效，可比照 `condition.rs` 的 `expects_command`；並把上述案例加入 `tests/reevaluated.rs`、`bash_script/tests.rs`、受保護路徑測試，差異測試的產生規則也加入「`-p`／`--`／指定＋保留字」接 `a[1;命令;b]`。
+
+查證方式：以上由讀 diff 與分支原始碼逐步推得，bash 的行為依其文法判斷，本 tab 不能執行命令，沒有實跑；修正時請先以 bash 確認 `touch` 會執行。PR 自己的測試已有相同前提：`x a[ 1; b ]` 切成兩個命令，`time -p -p` 的第二個 `-p` 是一般命令。
+
+其他核對結果：上一輪退回的 `a['$(touch PWN)']=1`、`a['b[$(touch PWN)]']=1` 已會比對並有測試。shell 選用順序、環境清理、專案層變數、沙箱、工具說明、doctor、`sh` 維持範圍與 FR-320-01～07、10 相符。`eval`、`sh -c`、`source <(…)`、`hash -p` 屬 D-220（FR-153-33），不列為本 PR 缺陷。沒有發現無關改動、備份檔或憑證。

@@ -8,3 +8,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #736 review agent FAIL（head 489e957314c52b9fe3f587b65454b6d7785d8975）
+**來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 489e957314c52b9fe3f587b65454b6d7785d8975），PR https://github.com/wusung/oh-my-moda/pull/736
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-225｜實作缺陷｜本次新增的「命令開頭 `名稱[…]` 視為一個字詞」套用到不是命令開頭的位置，會把後面真正執行的命令當成索引吞掉，deny、ask 漏擋。例:deny `Bash(touch *)`、bypassPermissions 下的 `-p a[1;touch PWN;b]`、`-- a[1;touch PWN;b]`、`A=1 ! a[1;touch PWN;b]`。原因:`bash_script.rs` 的 `script()` 以 `leading = leading && (assignment(…) || LEADING.contains(…))` 判斷，不看保留字是否在有效位置；`LEADING` 又含 `-p`、`--`。bash 只在 `time` 之後把 `-p`、`--` 當選項，變數指定之後的 `!`、`if`、`{` 等也只是一般命令名稱，所以後面的 `a[1` 是普通引數，`;` 照常分隔，`touch PWN` 會執行。解析器卻得到單一命令且回傳 `Ok`:`unclear` 為 false、`computes` 也不成立（沒有 `]=`），`
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

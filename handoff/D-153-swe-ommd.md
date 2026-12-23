@@ -158,4 +158,24 @@ fn plugin_clone_gets_no_credentials() {
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-153-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit hash：7e8282f288ec6d76b991a2605ad13017e6dff89a
+
+第 4 項原始輸出：
+```
+=== status ===
+
+=== show --stat ===
+commit 7e8282f288ec6d76b991a2605ad13017e6dff89a
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 00:01:35 2026 +0800
+
+    D-153: ommd 執行的 git 不繼承使用者的金鑰（試跑）
+
+ docs/usage.md                                      |  1 +
+ oh-my-moda/crates/oh-my-moda-agent/src/repo_git.rs | 12 ++++-
+ .../src/commands/plugin/install/git_install.rs     |  5 +-
+ .../oh-my-moda-cli/tests/d153_git_credentials.rs   | 59 ++++++++++++++++++++++
+ 4 files changed, 74 insertions(+), 3 deletions(-)
+```
+
+測試：未跑測試（未執行 cargo test）。
