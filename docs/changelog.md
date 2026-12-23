@@ -177,6 +177,7 @@
 - **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。預計 v0.11.0 修正（D-188）
 - 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。v0.11.0 起改為與 Claude Code 一致（D-188）
 - **互動模式執行中預先打好的字，結束後無法取消**：按 Ctrl+U 刪不掉，按 Ctrl+C 可能直接送給模型。執行中請先不要輸入，尤其不要輸入密鑰；尚無修正版（D-189）
+- **`ommd -p "/code-review"`（與 `/review`）不會執行審查**，只把這串文字當成一般提示送給模型，結束碼仍為 0。CI 請改用 `ommd ultrareview --trust-workspace`；預計 v0.11.0 修正（D-138）
 - `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；預計 v0.11.0 修正（CC-ALLTOOLS）
 - `ommd auto-mode defaults --label <文字>` 會列出所有包含該文字的規則，不是只列以它開頭的規則，結果可能比 Claude Code 多；尚無修正版（D-099）
 - `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
