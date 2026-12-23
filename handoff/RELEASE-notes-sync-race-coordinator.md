@@ -25,3 +25,7 @@
 **Notes：** 下載檔沒有問題：`ommd-v0.8.0-x86_64-unknown-linux-gnu.tar.gz` 的 sha256 校驗通過，執行檔回報 `oh-my-moda-cli 0.8.0`。rel-triage 沒有觸發工作流，也沒有修改頁面。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 10:45）**
+- **Step 1 Done：** 手動 `gh workflow run release-notes-sync.yml --ref main`，run 51230988762 success，log「更新 v0.8.0」；`gh release view v0.8.0` 內文已是正式版段落（首行「這是 v0.6.0 之後的第一個正式版…」）。AC 1 達成。
+- **Step 2：** 已交背景開 `pr/release-notes-after-create`：release.yml 建立 Release 後改以 main 最新 changelog 更新內文（或於最後觸發同步，擇穩者並寫理由）。改 `.github/**` 屬敏感路徑，預期 POLICY user-merge，由使用者合併；PR 開出後補 Done 並列給使用者。v0.9.0 正式版前若未合入，出版後我照 Step 1 再手動同步一次。
