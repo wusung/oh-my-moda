@@ -7,6 +7,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 for c in jq git tmux; do command -v $c >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 unset TMUX; export LANG=C.UTF-8 LC_ALL=C.UTF-8 OMMD_MODEL=moda
 ROOT="$SB/acc-D-079-$$"; mkdir -p "$ROOT"/{scen,log,out} || exit 2
 export HOME="$SB/D-079-home"; mkdir -p "$HOME"

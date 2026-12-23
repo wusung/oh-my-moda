@@ -117,19 +117,29 @@ class DocOnlyAndMarkTest(Repo):
         self.build("0.8.0")
         self.assertEqual(self.check("0.8.0", 16), "WAIT v0.8.0 任務尚未驗收判定：SA-060 SA-118 SA-271")
 
-    def test_marks_clear_v080_but_not_v090(self):
+    def test_marks_clear_v080_but_not_other_lines(self):
         self.build("0.8.0")
         marks = [pu.fmt_line(t, "0.8.0", "PM 決定本版不交付") for t in ("SA-271", "SA-060", "SA-118")]
         self.plan(T0 + 20, marks)
         self.assertEqual(self.check("0.8.0", 16), "OK 0.8.0-rc.16 h")
         self.rc("0.9.0", 1, T0 + 30, tree="main")
+        self.rc("0.10.0", 1, T0 + 31, tree="main")
         self.setst(T0 + 40, "SA-1", "Redo")
         self.setst(T0 + 50, "SA-1", "Done")
-        self.assertEqual(self.check("0.9.0", 1), "WAIT v0.9.0 任務尚未驗收判定：SA-060 SA-070 SA-118 SA-271")
+        self.assertEqual(self.check("0.9.0", 1), "WAIT v0.9.0 任務尚未驗收判定：SA-060 SA-118 SA-271")   # 0.9.0 只少文件合併的 SA-070
+        self.assertEqual(self.check("0.10.0", 1), "WAIT v0.10.0 任務尚未驗收判定：SA-060 SA-070 SA-118 SA-271")
 
-    def test_doc_only_not_applied_on_v090(self):
+    def test_doc_only_applied_on_v090(self):
         self.build("0.9.0")
-        self.assertEqual(self.check("0.9.0", 16), "WAIT v0.9.0 任務尚未驗收判定：SA-060 SA-070 SA-118 SA-271")
+        self.assertEqual(self.check("0.9.0", 16), "WAIT v0.9.0 任務尚未驗收判定：SA-060 SA-118 SA-271")
+
+    def test_doc_only_not_applied_on_v0100(self):
+        self.build("0.10.0")
+        self.assertEqual(self.check("0.10.0", 16), "WAIT v0.10.0 任務尚未驗收判定：SA-060 SA-070 SA-118 SA-271")
+
+    def test_doc_only_not_applied_on_v090_hotfix(self):
+        self.build("0.9.0")
+        self.assertEqual(self.check("0.9.0", 16, "SA-070", kind="hotfix"), "WAIT v0.9.0 任務尚未 Done：SA-070")
 
     def test_doc_only_needs_manifest(self):
         self.build("0.8.0")
@@ -212,19 +222,30 @@ class CarryTest(Repo):
         self.setst(T0 + 210, "SA-1", "Deployed")
         self.assertEqual(self.check("0.8.0", 2, "SA-1"), "WAIT v0.8.0 任務尚未驗收判定：SA-1")
 
-    def test_v090_v0100_output_identical_to_before(self):
-        """同樣情境（tree 相同、無關提交）在 v0.9.0／v0.10.0 照舊 WAIT，訊息與修改前同一格式。"""
-        for line in ("0.9.0", "0.10.0"):
-            with self.subTest(line=line):
-                self.setUp()
-                self.base(line)
-                self.rc(line, 2, T0 + 200, parent=self.c1, tree=self.c1)
-                v = pg.verdicts(self.repo, "main", BL, ["SA-1"])["SA-1"]
-                exp = f"WAIT SA-1 判定早於 rc（判定 {pg.fmt(T0 + 100)} {v[1][:8]}，v{line}-rc.2 部署 {pg.fmt(T0 + 200)}）"
-                self.assertEqual(self.check(line, 2, "SA-1"), exp)
+    def test_v090_mainline_carries(self):
+        """v0.9.0 已開放（coordinator 2026-12-23 RELEASE-backport-ids）：tree 相同與無關提交都沿用。"""
+        self.base("0.9.0")
+        c2 = self.rc("0.9.0", 2, T0 + 200, parent=self.c1, tree=self.c1)
+        self.assertEqual(self.check("0.9.0", 2, "SA-1"), "OK 0.9.0-rc.2 h")
+        self.rc("0.9.0", 3, T0 + 300, parent=c2, tree="main", msg="Merge pull request #9 from o/SA-118-swe-9")
+        self.assertEqual(self.check("0.9.0", 3, "SA-1"), "OK 0.9.0-rc.3 h")
 
-    def test_carry_lines_only_v080(self):
-        self.assertEqual(promote_carry.CARRY_LINES, frozenset({"0.8.0"}))
+    def test_v090_hotfix_not_carried(self):
+        self.base("0.9.0")
+        self.rc("0.9.0", 2, T0 + 200, parent=self.c1, tree=self.c1)
+        self.assertTrue(self.check("0.9.0", 2, "SA-1", kind="hotfix").startswith("WAIT SA-1 判定早於 rc（"))
+
+    def test_v0100_output_identical_to_before(self):
+        """同樣情境（tree 相同、無關提交）在 v0.10.0 照舊 WAIT，訊息與修改前同一格式。"""
+        self.base("0.10.0")
+        self.rc("0.10.0", 2, T0 + 200, parent=self.c1, tree=self.c1)
+        v = pg.verdicts(self.repo, "main", BL, ["SA-1"])["SA-1"]
+        exp = f"WAIT SA-1 判定早於 rc（判定 {pg.fmt(T0 + 100)} {v[1][:8]}，v0.10.0-rc.2 部署 {pg.fmt(T0 + 200)}）"
+        self.assertEqual(self.check("0.10.0", 2, "SA-1"), exp)
+
+    def test_carry_lines_v080_v090_only(self):
+        self.assertEqual(promote_carry.CARRY_LINES, frozenset({"0.8.0", "0.9.0"}))
+        self.assertNotIn("0.10.0", promote_carry.CARRY_LINES)
 
 
 class VerdictsTest(Repo):
