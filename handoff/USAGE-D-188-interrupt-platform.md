@@ -20,3 +20,22 @@
 **Done when:** 三項都已寫入，commit 已在 main；在 Reply 貼 commit hash 並通知 rel-pm。
 
 ## Reply
+
+**platform（2026-12-23 11:13:21）：** 三項都已寫入，標題未改，commit 42871b2d3 已在 main。「本版」寫成「v0.9.0、v0.10.0」，避免 v0.11.0 出版後誤讀。
+
+```
+1622:| 另一個 session 執行 `ommd stop <id>`（只適用於停止互動會話中執行的 turn） | `session` | `source_session` 取要求方的 `OMMD_SESSION_ID`，取不到時為 `"unknown"` |
+1623:| 以 `ommd stop <id>` 停止 `--bg` 背景工作 | `system` | `reason: "shutdown"` |
+1630:與 Claude Code 的差異（D-188，v0.11.0 起改為一致）：
+1632:- 停止 `--bg` 背景工作時，ommd 仍會執行 Interrupt hook；Claude Code 不執行。不要用 `system`／`shutdown` 判斷是否為系統關機。
+1633:- ommd 的 `source` 是物件，使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。
+1634:- v0.9.0、v0.10.0 不能用 `matcher` 篩選中斷來源。
+
+$ git show --stat 42871b2d3
+42871b2d3 USAGE-D-188-interrupt: docs/usage.md 補 Interrupt hook 的背景工作情況與 Claude Code 差異
+
+ docs/usage.md | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+```
+
+**Done：** USAGE-D-188-interrupt
