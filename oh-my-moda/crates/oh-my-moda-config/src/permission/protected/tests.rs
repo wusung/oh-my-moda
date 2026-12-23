@@ -12,8 +12,10 @@ use crate::settings::PermissionPrompts;
 
 mod commands;
 mod groups;
+mod inline;
 mod patterns;
 mod removals;
+mod resets;
 
 /// `home`、`home/proj`（cwd）；`proj` 內有 `.git`、`sub`（一般檔案）、`conf`（含受保護的 `ommd.json`）。
 pub(super) struct Fx {

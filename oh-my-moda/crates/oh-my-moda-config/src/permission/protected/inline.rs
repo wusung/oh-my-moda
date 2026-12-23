@@ -1,0 +1,188 @@
+//! `sh -c '腳本'` 等內嵌腳本（REQ-289 f-3，D-194）：找出命令中的腳本，以相同規則走訪。
+//!
+//! 與做什麼判定無關：[`scripts`] 只找出腳本、引數與環境，走訪時呼叫同一個 [`Visitor`]。
+//! 雙引號內的變數由外層先展開；看不出內容的部分以私人使用區的字元帶進腳本，解析後再換回來，
+//! 內層才不會把它當成自己的變數，放在單引號內也看得出來。
+
+use super::command::base_name;
+use super::expand::tilde;
+use super::options::{parse, Spec};
+use super::vars::Environment;
+use super::walk::{State, Visitor};
+use super::wrapper::{unwrap, Unwrapped};
+use crate::bash_script::{invocation, is_shell, Ch, Invocation, Item, ShellWord, Simple, Source, UNKNOWN};
+
+mod read;
+
+/// 最多走訪幾層腳本；與解析器的巢狀上限相同。
+const MAX_NEST: usize = 40;
+
+/// 後面接著另一個命令的指令。只用來找出 shell；`xargs rm` 這類直接執行的刪除不判定（f-3）。
+const CARRIERS: [(&str, Spec); 4] = [
+    ("builtin", Spec { short: "", attached: "", long: &[] }),
+    ("setsid", Spec { short: "", attached: "", long: &[] }),
+    ("stdbuf", Spec { short: "ioe", attached: "", long: &["input", "output", "error"] }),
+    ("xargs", Spec { short: "adEILnPs", attached: "eil", long: &["arg-file", "delimiter", "max-args", "max-chars", "max-procs", "process-slot-var"] }),
+];
+
+/// 一個內嵌腳本；內容尚未展開變數。
+struct Script {
+    text: ShellWord,
+    /// 是否確定以 bash 的語法解讀；由命令名稱決定，不是目前使用的 shell。
+    bash: bool,
+    /// `$0`、`$1`…。
+    args: Vec<ShellWord>,
+    env: Environment,
+    /// 外層執行到這裡時的狀態；目錄已套用 `env -C` 等選項。
+    outer: State,
+}
+
+/// 外層展開變數之後，內層 shell 收到的文字。
+struct Text {
+    text: String,
+    bash: bool,
+    /// 看不出內容的部分；`text` 中以代號表示。
+    marks: Vec<Ch>,
+}
+
+/// 走訪 `cmd` 中的每一個內嵌腳本；`state` 是執行前的狀態，不會改變。
+pub(super) fn run(visitor: &mut dyn Visitor, cmd: &Simple, state: &State) {
+    let possible = |w: &ShellWord| is_shell(&base_name(&w.text())) || w.0.iter().any(|c| c.c == UNKNOWN || c.c == '{');
+    if !cmd.words.iter().any(possible) {
+        return;
+    }
+    let mut found = Vec::new();
+    scripts(&read::words(cmd), Environment::default(), state, &mut found);
+    found.iter().for_each(|script| script.run(visitor));
+}
+
+/// 找出 `words` 執行的內嵌腳本，包含 `find -exec`、`xargs` 等執行的。
+fn scripts(words: &[ShellWord], mut env: Environment, state: &State, found: &mut Vec<Script>) {
+    let Unwrapped::Command { name, args, chdir, env: more, .. } = unwrap(words) else { return };
+    let shell = is_shell(&name);
+    let carrier = CARRIERS.iter().find(|(n, _)| *n == name);
+    if !shell && name != "find" && carrier.is_none() {
+        return;
+    }
+    env.assigned.extend(more.assigned);
+    env.cleared |= more.cleared;
+    let mut state = state.clone();
+    state.dirs = state.places(chdir.as_ref());
+    if let Some((_, spec)) = carrier {
+        return scripts(&parse(args, spec, true).operands, env, &state, found);
+    }
+    let texts: Vec<String> = args.iter().map(ShellWord::text).collect();
+    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+    if !shell {
+        return find(args, &texts, &env, &state, found);
+    }
+    if let Invocation::Script(at) = invocation(&name, &texts) {
+        // `bash --posix`、`bash -o posix` 的語法不同
+        let bash = name == "bash" && !texts[..at].iter().any(|option| option.contains("posix"));
+        found.push(Script { text: args[at].clone(), bash, args: args[at + 1..].to_vec(), env, outer: state });
+    }
+}
+
+/// `find … -exec 命令 ;`；`-execdir` 在找到的項目所在的目錄執行，至少可能是起點。
+fn find(args: &[ShellWord], texts: &[&str], env: &Environment, state: &State, found: &mut Vec<Script>) {
+    let first = texts.iter().take_while(|t| matches!(**t, "-H" | "-L" | "-P")).count();
+    let starts = texts[first..].iter().take_while(|t| !t.starts_with(['-', '(', '!'])).count();
+    let mut at = 0;
+    while at < args.len() {
+        let action = texts[at];
+        at += 1;
+        if !matches!(action, "-exec" | "-execdir" | "-ok" | "-okdir") {
+            continue;
+        }
+        let ends = |i: &usize| texts[*i] == ";" || (texts[*i] == "+" && texts[*i - 1] == "{}");
+        let end = (at..args.len()).find(ends).unwrap_or(args.len());
+        let mut state = state.clone();
+        if action.ends_with("dir") {
+            state.also_from(&args[first..first + starts]);
+        }
+        scripts(&args[at..end], env.clone(), &state, found);
+        at = end;
+    }
+}
+
+impl Script {
+    fn run(&self, visitor: &mut dyn Visitor) {
+        let outer = &self.outer;
+        let words: Vec<_> = std::iter::once(&self.text).chain(&self.args).map(|w| tilde(w, outer.home.as_deref())).collect();
+        for choice in outer.choices(&words) {
+            // 外層展開之後，第一個字詞才是腳本
+            let mut words = words.iter().flat_map(|w| outer.vars.replace(w, &choice)).map(outside);
+            let Some(script) = words.next() else { continue };
+            let args: Vec<ShellWord> = words.collect();
+            let text = Text::new(script, self.bash);
+            let state = outer.inner_shell(outer.vars.inherited(&self.env, &args));
+            if state.nest > MAX_NEST || !state.spend(text.text.len()) {
+                visitor.unread(&text.shown(), false);
+            } else {
+                read::read(visitor, &text, &state);
+            }
+        }
+    }
+}
+
+/// 外層的變數不能當成內層的同名變數。
+fn outside(word: ShellWord) -> ShellWord {
+    let rename = |mut ch: Ch| {
+        if let Some(Source::Variable { name, .. }) = &mut ch.source {
+            name.clear();
+        }
+        ch
+    };
+    ShellWord(word.0.into_iter().map(rename).collect())
+}
+
+/// 私人使用區（第 15 平面）的第一個與最後一個字元。
+const FIRST_MARK: u32 = 0xF_0000;
+const LAST_MARK: u32 = 0xF_FFFD;
+
+impl Text {
+    fn new(script: ShellWord, bash: bool) -> Self {
+        let mut new = Text { text: String::new(), bash, marks: Vec::new() };
+        for ch in script.0 {
+            if ch.c != UNKNOWN {
+                new.text.push(ch.c);
+                continue;
+            }
+            let next = FIRST_MARK + new.marks.len() as u32;
+            // 太多時解析後仍是看不出內容的字元
+            new.text.push(char::from_u32(next).filter(|_| next <= LAST_MARK).unwrap_or(UNKNOWN));
+            new.marks.push(ch);
+        }
+        new
+    }
+
+    /// 供訊息顯示與粗略比對。
+    fn shown(&self) -> String {
+        self.text.chars().map(|c| if self.mark(c).is_some() { '$' } else { c }).collect()
+    }
+
+    fn mark(&self, c: char) -> Option<&Ch> {
+        self.marks.get((c as u32).checked_sub(FIRST_MARK)? as usize)
+    }
+
+    /// 把解析結果中的代號換回看不出內容的展開。
+    fn restore(&self, items: &mut [Item]) {
+        if self.marks.is_empty() {
+            return;
+        }
+        for item in items {
+            match item {
+                Item::Command(cmd) => {
+                    for ch in cmd.words.iter_mut().chain(&mut cmd.reads).chain(&mut cmd.writes).flat_map(|w| &mut w.0) {
+                        if let Some(mark) = self.mark(ch.c) {
+                            (ch.c, ch.source) = (UNKNOWN, mark.source.clone());
+                        }
+                    }
+                    cmd.subs.iter_mut().for_each(|sub| self.restore(sub));
+                }
+                Item::Group(inner) => self.restore(inner),
+                Item::Op(_) | Item::Open | Item::Brace | Item::Branch | Item::Close | Item::Coproc | Item::Function => {}
+            }
+        }
+    }
+}

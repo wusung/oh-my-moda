@@ -2,10 +2,13 @@
 //!
 //! 無法確定某個 `cd` 是否執行時，同時保留變更前後的目錄，由判定端逐一檢查。
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use super::expand::tilde;
-use super::vars::Vars;
+use super::inline;
+use super::vars::{Choice, Vars};
 use super::wrapper::{unwrap, Unwrapped};
 use crate::bash_script::{Ch, Item, Op, ShellWord, Simple};
 use crate::permission::lexical_normalize;
@@ -19,6 +22,8 @@ pub(in crate::permission) trait Visitor {
     fn command(&mut self, name: &str, args: &[ShellWord], state: &State, chdir: Option<&ShellWord>);
     /// 無法得知要執行什麼（`env -S`）。
     fn opaque(&mut self, cmd: &Simple);
+    /// 內嵌腳本 `script` 無法解析或內容太多，沒有全部走訪；`removes` 表示看得出可能執行 `rm`。
+    fn unread(&mut self, _script: &str, _removes: bool) {}
 }
 
 /// 命令執行時的目錄：`logical` 是 shell 記錄的路徑，`real` 是實際位置。
@@ -33,6 +38,9 @@ pub(in crate::permission) type Place = Option<Dir>;
 
 /// 同時追蹤的目錄上限。每個可能失敗的 `cd` 都會讓數量加倍，超過時改為無法得知（從嚴）。
 const MAX_PLACES: usize = 32;
+
+/// 一個命令中所有內嵌腳本的總長度上限；超過時視為看不懂。
+const MAX_INLINE: usize = 50_000;
 
 fn add(list: &mut Vec<Place>, more: &[Place]) {
     for place in more {
@@ -63,8 +71,14 @@ pub(in crate::permission) struct State {
     depth: usize,
     in_function: bool,
     pub home: Option<PathBuf>,
+    /// 命令開始時的家目錄。
+    session_home: Option<PathBuf>,
     cdpath: bool,
     pub vars: Vars,
+    /// 目前在第幾層內嵌腳本。
+    pub nest: usize,
+    /// 還可以走訪多少內嵌腳本；同一個命令共用。
+    left: Rc<Cell<usize>>,
 }
 
 impl State {
@@ -82,8 +96,11 @@ impl State {
             depth: 0,
             in_function: false,
             home: home.map(Path::to_path_buf),
+            session_home: home.map(Path::to_path_buf),
             cdpath: false,
             vars: Vars::default(),
+            nest: 0,
+            left: Rc::new(Cell::new(MAX_INLINE)),
         }
     }
 
@@ -96,6 +113,41 @@ impl State {
     /// 子 shell 的起始狀態；其中的變更不影響外層。
     fn subshell(&self) -> State {
         State { list_start: self.dirs.clone(), vars_start: self.vars.clone(), ..self.clone() }
+    }
+
+    /// 內層 shell 的起始狀態；`vars` 是它看得到的變數。
+    pub fn inner_shell(&self, vars: Vars) -> State {
+        State {
+            if_failed: Vec::new(),
+            if_skipped: Vec::new(),
+            list_start: self.dirs.clone(),
+            vars_start: vars.clone(),
+            vars,
+            depth: 0,
+            in_function: false,
+            nest: self.nest + 1,
+            ..self.clone()
+        }
+    }
+
+    /// 記下要走訪的內嵌腳本長度；超過總量時回傳 `false`。
+    pub fn spend(&self, len: usize) -> bool {
+        // 每個腳本另計固定的成本
+        let left = self.left.get().checked_sub(len + 100);
+        self.left.set(left.unwrap_or(0));
+        left.is_some()
+    }
+
+    /// 變數在這裡可能的內容。
+    pub fn choices(&self, words: &[ShellWord]) -> Vec<Choice<'_>> {
+        let pwd: Vec<_> = self.dirs.iter().map(|d| d.as_ref().map(|d| d.logical.as_path())).collect();
+        self.vars.choices(words, self.session_home.as_deref(), &pwd)
+    }
+
+    /// 也可能在 `starts` 任一個目錄執行。
+    pub fn also_from(&mut self, starts: &[ShellWord]) {
+        let more: Vec<_> = starts.iter().flat_map(|to| self.places(Some(to))).collect();
+        add(&mut self.dirs, &more);
     }
 
     /// 開始新的一串命令。在群組或分支內時，外層那一串也可能整個放到背景，因此保留先前的狀態。
@@ -111,7 +163,7 @@ impl State {
 }
 
 /// 依執行順序走訪每一段命令。
-pub(in crate::permission) fn run<V: Visitor>(visitor: &mut V, items: &[Item], state: &mut State) {
+pub(in crate::permission) fn run(visitor: &mut dyn Visitor, items: &[Item], state: &mut State) {
     let mut before = Op::Seq;
     for (i, item) in items.iter().enumerate() {
         match item {
@@ -162,7 +214,7 @@ pub(in crate::permission) fn run<V: Visitor>(visitor: &mut V, items: &[Item], st
     }
 }
 
-fn simple<V: Visitor>(visitor: &mut V, cmd: &Simple, state: &mut State, before: Op, after: Op) {
+fn simple(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op, after: Op) {
     for sub in &cmd.subs {
         run(visitor, sub, &mut state.subshell());
     }
@@ -176,15 +228,16 @@ fn simple<V: Visitor>(visitor: &mut V, cmd: &Simple, state: &mut State, before: 
         }
     }
     match unwrap(&cmd.words) {
-        Unwrapped::Command { name, args, chdir, in_shell } => match name.as_str() {
+        Unwrapped::Command { name, args, chdir, in_shell, .. } => match name.as_str() {
             "cd" | "pushd" | "popd" if in_shell => change_dir(&name, args, state, before, after),
             _ => visitor.command(&name, args, state, chdir.as_ref()),
         },
         Unwrapped::Opaque => visitor.opaque(cmd),
         Unwrapped::Nothing => {}
     }
+    inline::run(visitor, cmd, state);
     let certain = before == Op::Seq && !matches!(after, Op::Pipe | Op::Background) && state.depth == 0 && !state.in_function;
-    state.vars.observe(&cmd.words, certain);
+    state.vars.observe(cmd, certain);
 }
 
 fn change_dir(name: &str, args: &[ShellWord], state: &mut State, before: Op, after: Op) {

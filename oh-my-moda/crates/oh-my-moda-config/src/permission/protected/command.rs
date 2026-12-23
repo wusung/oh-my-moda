@@ -77,6 +77,12 @@ impl Visitor for Walker<'_> {
             self.critical.get_or_insert(Hit::CriticalRemoval(shown(&cmd.words[cmd.words.len() - 1])));
         }
     }
+
+    fn unread(&mut self, script: &str, removes: bool) {
+        if removes || mentions_removal(script) {
+            self.critical.get_or_insert_with(|| Hit::CriticalRemoval(PathBuf::from(script.trim())));
+        }
+    }
 }
 
 /// 命令可能的實際執行目錄。
@@ -100,7 +106,10 @@ impl Walker<'_> {
             // 換成固定文字後不是危險目標，仍與其他含變數的目標一樣照一般規則判定
             self.unknown.get_or_insert(Hit::UnknownRemoval(shown(word)));
         }
-        for dir in places(state, chdir) {
+        // 絕對路徑與目前目錄無關，只判定一次；否則目錄多時 `$PWD` 的次數會成平方
+        let (absolute, relative): (Vec<_>, Vec<_>) = words.into_iter().partition(|w| w.0.first().is_some_and(|c| c.c == '/'));
+        let dirs = places(state, chdir).into_iter().map(|dir| (dir, &relative));
+        for (dir, words) in dirs.chain([(None, &absolute)]) {
             for hit in words.iter().flat_map(|w| self.checker.removal(w, dir.as_deref(), state.home.as_deref(), recursive, state.moved)) {
                 let slot = match hit {
                     Hit::CriticalRemoval(_) => &mut self.critical,
