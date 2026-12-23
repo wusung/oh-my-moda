@@ -690,6 +690,8 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 }
 ```
 
+> **注意：以上鍵名自 v0.11.0 起適用（尚未出版）。** 更早的版本只認 `excluded_commands`、`fail_if_unavailable`、`allow_unsandboxed_commands`、`certificate_masking`，寫成 `failIfUnavailable` 等新鍵名不會生效，也沒有警告。那些版本的 `ommd sandbox --enable`、`--disable` 會顯示成功，但實際沒有作用；專案設定檔把內層區段寫成陣列時，也可能蓋掉使用者的限制（D-141、D-142）。
+
 以下設定只用來檢查命令文字，無法保證擋下所有寫入與連線：
 
 - `filesystem`：預設只允許寫入工作目錄與暫存目錄；`allowWrite` 增加可寫路徑，`denyWrite` 優先於 `allowWrite`。
