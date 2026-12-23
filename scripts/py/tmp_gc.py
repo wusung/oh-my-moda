@@ -8,7 +8,7 @@
 回收（只看 <TMP> 第一層；TMP 預設 /tmp，TMP_GC_ROOT 可覆寫）——全部成立才 DEL：
   名稱以 `ommd-` 開頭，且不是產品共用根目錄：`ommd-<數字>`（scratchpad 樹 /tmp/ommd-<uid>，scratchpad.rs tree_root；
   所有 session 共用，由產品自己的保留期清理）與 `ommd-<uuid>`（ToolResults::private() 的 tool-results，session 結束才刪）
-  一律 KEEP、不走訪；擁有者＝目前使用者（lstat st_uid）；
+  與 `ommd-settings-override.json`（`ommd --settings '<JSON>'` 寫入、session 中途重讀，args/apply.rs）一律 KEEP、不走訪；擁有者＝目前使用者（lstat st_uid）；
   閒置 ≥ TMP_GC_AGE 秒（預設 21600）：整棵樹（遞迴、不跟隨符號連結）的 lstat mtime 最大值，走訪超過 TMP_GC_WALK 項（預設 200000）→ KEEP；
   樹內沒有 > TMP_BIG_MB 的一般檔案（含大檔的項目不刪，只走下方大檔通知，由擁有角色處理）；
   沒有任何行程以其內路徑為 cwd／exe／開啟檔案（掃 /proc/<pid>/{cwd,exe,fd/*}）。
@@ -37,8 +37,9 @@ COORD_PANE = "wD:p12"   # 同 pr_lib.COORD_PANE
 PUSH_COOLDOWN = 3600
 REFRESH = 500
 MB = 1024 ** 2
-# 產品共用根目錄：/tmp/ommd-<uid>（scratchpad 樹）、/tmp/ommd-<uuid>（不保存 session 的 tool-results）
-SHARED = re.compile(r"ommd-(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", re.I)
+# 產品共用根目錄：/tmp/ommd-<uid>（scratchpad 樹）、/tmp/ommd-<uuid>（不保存 session 的 tool-results）、
+# /tmp/ommd-settings-override.json（ommd --settings '<JSON>'，session 中途重讀）
+SHARED = re.compile(r"ommd-(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|settings-override\.json)", re.I)
 
 
 def env_num(k, d):
@@ -126,7 +127,7 @@ def judge(tmp, name, tops, now, uid):
     if name in tops:
         return "KEEP", "有行程以其內路徑為 cwd／exe／開啟檔案"
     if SHARED.fullmatch(name):
-        return "KEEP", "產品共用根目錄（ommd-<uid> scratchpad 樹／ommd-<uuid> tool-results），不刪"
+        return "KEEP", "產品共用項目（ommd-<uid> scratchpad 樹／ommd-<uuid> tool-results／ommd-settings-override.json），不刪"
     lim, big = env_num("TMP_GC_AGE", 21600), env_num("TMP_BIG_MB", 100) * MB
     newest, has_big, partial = scan(p, st, now - lim, big)
     if partial:

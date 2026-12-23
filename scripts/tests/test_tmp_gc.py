@@ -141,7 +141,20 @@ class TmpGc(unittest.TestCase):
         for p in (sp / "note.txt", old_root, tr / "tool-results"):
             self.assertTrue(p.exists(), lines)
         self.assertEqual((res["removed"], res["keep"]), (0, 3))
-        self.assertIn("產品共用根目錄", "\n".join(lines))
+        self.assertIn("產品共用項目", "\n".join(lines))
+
+    def test_settings_override_kept(self):
+        # ommd --settings '<JSON>' 寫的 <TMP>/ommd-settings-override.json，session 中途重讀（PR-711 review 第 3 輪）
+        p = self.tmp / "ommd-settings-override.json"
+        p.write_text("{}")
+        self.age(p, 30)
+        other = self.tmp / "ommd-settings-override.json.bak"
+        other.write_text("{}")
+        self.age(other, 30)
+        res, lines = self.run_gc()
+        self.assertTrue(p.exists(), lines)
+        self.assertFalse(other.exists(), "只保留完全同名")
+        self.assertEqual((res["removed"], res["keep"]), (1, 1))
 
     def test_deep_recent_write_keeps(self):
         d = self.mkdir("ommd-test-home-deep", 10)
