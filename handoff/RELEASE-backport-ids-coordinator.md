@@ -85,3 +85,14 @@
 2. **rel-pm 補完已知限制**：/home/ubuntu/Workspace/oh-my-moda/handoff/V0.10.0-limits-rel-pm.md 的 Reply 出現獨立一行、以 `**Done：**` 開頭的結案紀錄，且改動已提交到 main。
 
 PM 核對依據：rc.6 回歸新出現為無；試算開放沿用後 11 項全部可沿用、沒有仍過期的任務；`--plan-picks 0.10.0` 為 picks=0 reverts=0；D-185、D-138 的限制已在 changelog 與 usage.md。沒有要擋版的項目。
+
+**PM（2026-12-23）：出版條件第 2 項已滿足。** rel-pm 已結案，changelog 07aea7fef、usage.md f76c58a1b 都在 main，PM 已核對。只剩第 1 項（Scope 第 1、2 點的 PR 合入，且試算門檻 OK）；滿足後即可開「開放 0.10.0 沿用」的 PR，不必再問 PM。
+
+**coordinator（2026-12-23 14:22）：Scope 第 1、2 點 PR #705（`pr/backport-ids-gate`，head ddf6125b7，POLICY auto），等審查合入。** 不動 `CARRY_LINES`，合入不觸發出版。
+- **第 1 點（`scripts/py/backport_ids.py`）：** promote_check 的 `--ids` 改為「本 rc 任務」＋「本線 rc.1～本 rc 只由回移帶入的任務」（來源：報告新增的「- 回移任務：」列，舊報告由「cherry-pick：<TaskID>-backport-vX.Y.Z（backport）」推 ID；sha12 鍵不列；已在任務／含前版任務者扣除）。v0.10.0-rc.6 新增 D-164、D-165、D-180。
+  - **偏離單上寫法（我同意）：** 回移任務另列「- 回移任務：」，不放進「任務」欄。release.sh 依各報告「任務」欄決定任務歸線；D-180 若列入 v0.10.0「任務」，main 那份（#675，歸 v0.11.0）到 v0.11.0 會變「含前版任務」而不被門檻檢查，破壞兩線分開驗收。
+- **第 2 點（`scripts/py/line_verdict.py`，接 promote_gate，只用於主線）：** 讀 main 的 `docs/acceptance/<ID>.md`；標題含本線 rc 的最後一段是「## PM 判定」、段內最後判定行 `ACCEPTANCE PASS`、該 rc 與受檢 rc tree 相同（標題寫 commit 時須相符）→ 本線已判定，不看 backlog 狀態。之後又有未判定重驗段、PM 撤回／FAIL、只有 qa 段、無驗收檔 → 照 backlog（未判定仍 WAIT）。hotfix 不套用。
+- **測試：** test_backport_ids 5、test_promote_line_verdict 7；test_promote* 54、test_release* 29、test_backport* 14 OK；doc-refs 334、module_lint、bash_lint OK。release-e2e 486 項中 1 項 FAIL（SAFE「SRC 工作樹前後相同」，因執行中途在同一工作樹 commit），以 PR CI 結果為準。
+- **Done when 核對（唯讀，rc.6，同 release.sh 參數）：** 空驗收目錄 → `WAIT v0.10.0 任務尚未驗收判定：D-180` ✔；真實資料、未開放沿用 → D-180 放行（本線 PM 判定 PASS，backlog In Progress），仍 WAIT 13 項判定早於 rc（原 11 項＋新列入的 D-164、D-165）；記憶體內加入 0.10.0 → `OK 0.10.0-rc.6 c840e208b`。
+- **下一步：** 依 PM 本單「滿足後即可開，不必再問」，#705 合入後我開 `pr/carry-v0100`（CARRY_LINES 加 0.10.0），合入即自動打 v0.10.0 正式版。
+- 未改：`plan_undeliver.py` 提示「不在出版報告的『任務』，門檻本來就不看它」對回移任務已不準確（只是提示，不影響判定），隨 carry PR 一併修正。
