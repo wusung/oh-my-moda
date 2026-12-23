@@ -71,3 +71,5 @@
 - 有 active goal 時，`/clear` 會在舊會話檔附加一筆 goal cleared 事件（FR-091-06 既有行為）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #613 6eed8f740c8d68862581c64502b0ea97b40333c2（pr_merge.py）

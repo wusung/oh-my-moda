@@ -8,3 +8,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-114` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #693 review agent FAIL（head 1c867273bba2923de029b17bb5d4bfc35b045a15）
+**來源：** 任務分支 `D-114-swe-20262298` 的 PR #693 review agent FAIL（head 1c867273bba2923de029b17bb5d4bfc35b045a15），PR https://github.com/wusung/oh-my-moda/pull/693
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-114｜實作缺陷｜未信任資料夾執行 `ommd -p "/code-review …"` 時，`git diff` 會在 submodule 內再啟動 git，而 submodule 自己的設定沒有檢查，仍可執行其中指定的程式，違反 FR-293-11。`repo_git.rs:55-57` 只對 `status` 加 `--ignore-submodules=all`（註解已寫明 submodule 有自己的設定、上面沒有檢查），`diff` 沒有對應處理；`runs_programs()` 只查外層 repo。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-114` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
