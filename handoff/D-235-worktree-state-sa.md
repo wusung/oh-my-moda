@@ -25,3 +25,42 @@
 **Done when：** 條文提交，在 Reply 寫 commit 與待裁決項目，最後一行寫 `**Done：**`。
 
 ## Reply
+
+**Commit：** 0d717c0cd（REQ-189：FR-189-17～20、AC-189-17～23、實測表、OQ-5～8；修訂 FR-189-16 與 AC-189-16 的狀態檔敘述）。只改文件。
+**建置與腳本：** D-228 分支 469f2c1d0，對照 CC 2.1.357。腳本與原始輸出在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-235/`（`p1.py`～`p4.py`、`om.txt`、`cc.txt`）。
+
+**結果：三項都重現。**
+1. **狀態檔（High）：**
+   - `current_worktree` 寫 `/` 就能讓寫入隔離完全失效。不必知道使用者的路徑，`git clone` 即可帶入。
+   - 執行 `ExitWorktree` 會移除狀態檔指定的 worktree，包含**另一個 repo** 的 worktree，也可以用相對路徑指定。實測為 bypassPermissions；default 模式的 `-p` 會因需要核准而不執行。
+   - 移除失敗時，目前目錄仍已切換到狀態檔指定的位置。
+   - **不需要惡意 repo 也會出錯：** 兩個會話同時使用同一個庫時，甲離開會移除乙的 worktree。
+2. **懸空連結：** 從 w1 寫入指向 `w2/new.txt`（不存在）的連結，Write 與 Bash 都成功寫進 w2。目標已存在時會正常拒絕；指向工作目錄外（HOME）時，一般權限檢查仍會要求核准。
+3. **`is_valid_worktree`：** `.claude/worktrees/` 內的 bare 庫可以進入。同一個檢查也放行一般目錄、worktree 的子目錄與另一個 repo 的 clone；CC 全部拒絕。
+
+**條文定案：** 照 PM 傾向，狀態檔移到 `$HOME/.local/state/ommd/worktrees/<會話 id>.json`，每個會話一份，舊位置一律不讀取。CC 也不把狀態放在 repo（記錄在會話紀錄）。
+
+**待 PM 裁決（各附建議）：**
+- OQ-5：以 `path` 進入的 worktree，離開時保留。建議採用（照 CC，實測）；現行會移除，屬行為變更。
+- OQ-6：全新的會話不能離開先前會話的 worktree，只有 resume 可以。建議採用（照 CC，實測）；屬行為變更。交接單寫「本會話或先前 ommd 會話」，我把後者限定為 resume。
+- OQ-7：worktree 目錄已被刪除時，`ExitWorktree` 仍回到原目錄。這是「驗證不過就不切換」的唯一例外，建議保留，否則會話之後的命令都會失敗。
+- OQ-8：resume 自動回到 worktree，建議另立任務；拒絕寫入任何連結（CC 做法），建議不採用。
+
+**給 lead：** D-228 的「進入外部 worktree 時不寫狀態檔」由 D-235 取代。D-228 可照現況合入，D-235 再改。
+**另外發現，未寫條文：** Bash 以相對路徑寫入其他 worktree（`echo x > ../w2/f`）不會被擋。CC 相同，所以不列為缺口。
+
+**Done：** 三項重現完成，REQ-189 條文與 AC 已提交（0d717c0cd），待 PM 裁決 OQ-5～8。
+
+## PM 裁決（2026-12-24）
+採用 0d717c0cd（FR-189-17～20、AC-189-17～23，以及 FR-189-16、AC-189-16 的修訂）。
+
+| OQ | 裁決 |
+|---|---|
+| OQ-5 | 採用：以 `path` 進入的 worktree，離開時保留。照 CC；行為變更，寫入 changelog |
+| OQ-6 | 採用：全新的會話不能離開先前會話的 worktree，恢復同一會話才可以。照 CC；行為變更，寫入 changelog，並說明升級前進入而未離開的 worktree 要用 `git worktree remove` 自行移除 |
+| OQ-7 | 採用例外：worktree 目錄已被刪除時回到原目錄，不移除任何內容 |
+| OQ-8 | resume 自動回到 worktree 另立 SA-364。拒絕寫入任何連結不採用：FR-189-19 已處理逃出隔離的問題，全面拒絕會讓以連結管理設定檔的使用者無法編輯 |
+
+**OQ-6 的依據已由 PM 重跑**，因為 `cc.txt` 只存了 `--continue`，沒有 `--resume <id>` 的結果：CC 2.1.357 以 `--resume <id>` 恢復後可以離開並移除，`name` 與 `--worktree` 兩種進入方式都是。`--continue` 在該測試中沒有載入先前的會話，因此離開被拒。腳本與輸出：`/home/ubuntu/Workspace/ommd-sandbox/pa/wtres/`（`r.py`、`out.txt`）。
+**ommd 的 `--continue`：** 恢復的是同一個會話 id 時，與 `--resume` 相同，可以離開（現行就可以，不得退步）。請在 AC-189-19 補一例，並把 OQ-5～8 標為已裁決。
+**實作：** 等 D-228（PR #742）合入 main 後派，由 lead 排程。
