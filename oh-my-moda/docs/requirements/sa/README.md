@@ -345,6 +345,7 @@
 |ChatGPT 訂閱登入|內建供應商 `chatgpt`：OpenAI 官方的動態註冊登入、token 更新與撤銷、模型清單、Responses 協定的差異與額度錯誤【來源: https://developers.openai.com/siwc/token-sharing-open-source ；CC 無對應功能】|未實作|SA-366（前置 REQ-323 第 2 批）|REQ-324-chatgpt-subscription.md|
 |內建供應商型錄|選擇供應商、輸入 API key 就能使用；型錄隨執行檔附帶、不連外；輸入金鑰前顯示主機，未查證者標示並排在最後；金鑰綁定登入時的主機【來源: 使用者 2026-12-24 指示；https://models.dev （MIT）；CC 無對應功能】|未實作|SA-369（前置 REQ-323 1b）|REQ-325-provider-catalog.md|
 |自訂供應商的 Anthropic Messages 協定|供應商層或模型層指定協定；認證標頭、thinking 形式、effort、快取與分頁清單【來源: https://platform.claude.com/docs/en/api/overview.md ；CC 無對應功能】|未實作|SA-370（前置 REQ-323 第 2 批）|REQ-326-anthropic-messages-providers.md|
+|企業網路設定（代理、自訂 CA、mTLS）|`NODE_EXTRA_CA_CERTS`、`CLAUDE_CODE_CERT_STORE`、`CLAUDE_CODE_CLIENT_CERT`／`KEY`、代理變數的優先順序與格式錯誤、`/status` 診斷【來源: https://code.claude.com/docs/en/network-config ；CC 2.1.357 實測】|部分（系統憑證庫、`HTTPS_PROXY`）；不讀 `NODE_EXTRA_CA_CERTS`、不支援 mTLS、代理網址錯誤時改為直接連線|待 PM 登錄|REQ-327-network-config.md|
 
 ## Changelog 比對紀錄
 
@@ -618,4 +619,11 @@
 - 官方文件巡檢 2026-12-23 第二輪（commands、cli-reference、interactive-mode、memory、mcp、sub-agents、skills、checkpointing、headless、sessions 的命令、旗標、欄位或章節標題比對 REQ 全文；未逐句比對；cc-changelog UPTODATE v2.1.357）：指示檔 `@路徑` 匯入、`!` shell 模式、MCP `instructions` 與 prompt 命令：已建 REQ-312～REQ-314
 - 官方文件巡檢 2026-12-23 子代理 `memory` 等定義欄位：不適用（已涵蓋）：REQ-035
 - 官方文件巡檢 2026-12-23 圖片與 PDF 輸入（貼上、`@` 引用、Read 圖片）：已建 REQ-321（moda 端點圖片能力列 OQ-1 待 PM 裁決判定方式與預設）
-- 官方文件巡檢 2026-12-23 `keybindings` 動作、`statusline` 輸入欄位：REQ-078、REQ-076 沒有逐項列出，留待下一輪判定
+- 官方文件巡檢 2026-12-23 `keybindings` 動作、`statusline` 輸入欄位：REQ-078、REQ-076 沒有逐項列出，留待下一輪判定（2026-12-24 已判定，見下）
+- 官方文件巡檢 2026-12-24（cc-changelog UPTODATE v2.1.357）`keybindings`：150 個動作逐項比對，並以 PTY 實測；綁定沒有接上輸入，已修訂 REQ-078（FR-078-09～13）
+- 官方文件巡檢 2026-12-24 `statusline`：欄位逐項比對並實測；`context_window` 累加與欄位缺漏，已修訂 REQ-076（FR-076-08～10）
+- 官方文件巡檢 2026-12-24 `network-config`：已建 REQ-327
+- 官方文件巡檢 2026-12-24 `server-managed-settings`：不適用：由 claude.ai 組織後台下發
+- 官方文件巡檢 2026-12-24 `plugins/cli-hints`：不適用：只適用 Anthropic 官方 marketplace 的外掛
+- 官方文件巡檢 2026-12-24 `corporate-launcher`（`CLAUDE_CODE_PROCESS_WRAPPER`）、`plugins/relevance`、`plugin-evals`：只讀了開頭，尚未判定，留待下一輪
+- 官方文件巡檢 2026-12-24 其餘未對到 REQ 的頁面：只以頁名比對，未逐頁閱讀；清單見 `sa-tmp/patrol-1224/pages-unreferenced.txt`
