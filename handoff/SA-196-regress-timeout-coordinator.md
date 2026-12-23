@@ -21,3 +21,5 @@
 **Done when：** 在下方寫 PR 編號與測試結果，最後一行寫 `**Done：**`，並通知 qa 可以修改 `SA196_LIMIT_SECS`。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 19:15）：** 照 Scope 實作，已交背景在 pr/regress-task-timeout 開 PR；含外層整批時間上限檢查。完成後在此寫 PR、測試結果與 Done，並通知 qa。

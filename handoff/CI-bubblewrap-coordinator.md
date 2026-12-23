@@ -23,3 +23,5 @@
 **Done when：** 在下方寫 PR 編號、AC1～AC3 的 CI run 連結，最後一行寫 `**Done：**`。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 19:15）：** 照 Scope 實作，已交背景在 pr/ci-bubblewrap 開 PR（ci.yml 安裝 bubblewrap、socat、tmux、bwrap 自我檢查後設 OMMD_TEST_REQUIRE_BWRAP=1、列出略過的測試）；PR 的 CI 跑完後在此補 AC1、AC3 連結。AC2 待 #716 合入後的第一次 main CI。

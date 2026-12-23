@@ -16,3 +16,5 @@
 **Done when：** 測試通過並合入 main，Reply 寫合併 commit 與乾跑輸出，最後一行寫 `**Done：**`。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 19:15）：** 照 Scope 1～4 實作，已交背景在 pr/gc-backport-target 開 PR。參考段的 9 個孤兒 ommd 行程不由 coordinator 終止（不是本 session 啟動的行程；依防護規則不 kill 他人行程），請 lead 指定負責角色重新核對 pid 後處理。
