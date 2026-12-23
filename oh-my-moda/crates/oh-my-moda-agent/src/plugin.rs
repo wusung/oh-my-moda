@@ -6,10 +6,8 @@
 //!   1. a directory, or
 //!   2. a `.zip` archive (extracted to a temporary directory at load time),
 //!
-//! whose layout is one of:
-//!
-//!   * `<root>/SKILL.md`                — single-plugin root, or
-//!   * `<root>/<plugin-name>/SKILL.md`  — bundle of plugins (direct children only)
+//! whose layout is described in [`layout`] (standard `skills/<name>/SKILL.md`
+//! plus the manifest `skills` key, a single root `SKILL.md`, or `<name>/SKILL.md`).
 //!
 //! Each plugin is a skill directory exactly as understood by
 //! `skills::load_skill_from_dir` (SKILL.md + optional executable script).
@@ -29,6 +27,7 @@ use crate::skill_catalog::PluginSkills;
 use crate::skills::{self, SkillDefinition};
 use std::path::{Component, Path, PathBuf};
 
+mod layout;
 mod loading;
 pub use loading::{check_loadable, discover_loadable};
 
@@ -210,28 +209,13 @@ pub async fn download_plugin_url(url: &str) -> anyhow::Result<tempfile::NamedTem
     Ok(tmp)
 }
 
+/// Skill directories under `root`; any invalid `skills` path is an error.
 fn find_plugin_dirs(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
-    // Layout 1: the root itself is a single plugin.
-    if root.join(SKILL_MD).is_file() {
-        return Ok(vec![root.to_path_buf()]);
+    let found = layout::scan(root)?;
+    if !found.problems.is_empty() {
+        anyhow::bail!("{}", found.problems.join("; "));
     }
-    // Layout 2: direct children of the root, each a plugin.
-    let mut dirs = Vec::new();
-    for entry in std::fs::read_dir(root)
-        .map_err(|e| anyhow::anyhow!("cannot read plugin directory {}: {e}", root.display()))?
-    {
-        let entry = entry.map_err(|e| anyhow::anyhow!("cannot read directory entry: {e}"))?;
-        let ptype = entry
-            .file_type()
-            .map_err(|e| anyhow::anyhow!("cannot stat {}: {e}", entry.path().display()))?;
-        let candidate = entry.path();
-        // Nested .zip files inside a bundle are not supported (documented).
-        if ptype.is_dir() && candidate.join(SKILL_MD).is_file() {
-            dirs.push(candidate);
-        }
-    }
-    dirs.sort();
-    Ok(dirs)
+    Ok(found.dirs)
 }
 
 /// Discover and fully validate the plugins under `path`.
@@ -244,10 +228,7 @@ pub fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tem
     let (scan_root, tempdir) = resolve_root(path)?;
     let plugin_dirs = find_plugin_dirs(&scan_root)?;
     if plugin_dirs.is_empty() {
-        anyhow::bail!(
-            "no plugins found under {} (expected SKILL.md in the root or in its direct subdirectories)",
-            path.display()
-        );
+        return Err(layout::not_found(path));
     }
     let mut skills = Vec::with_capacity(plugin_dirs.len());
     for dir in &plugin_dirs {
