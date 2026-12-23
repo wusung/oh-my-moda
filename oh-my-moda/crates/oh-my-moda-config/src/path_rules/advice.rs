@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use super::normalize;
 use super::parse::{has_parent_dir, is_single_slash, parse, Form, TEXT_ONLY_TOOLS};
-use crate::permission_rules::{parse_rule_parts, RuleDecision, RuleList};
+use crate::permission_rules::{bash::compound_allow_note, parse_rule_parts, RuleDecision, RuleList};
 
 /// CC 不會比對的寫法 → 建議的寫法；CC 有定義的寫法回 `None`。
 pub fn suggestion(rule: &str) -> Option<String> {
@@ -80,9 +80,11 @@ pub fn startup_warnings() -> Vec<String> {
     let locate = |source: &str| cwd.join(Path::new(source)).display().to_string();
     let mut lines: Vec<String> = Vec::new();
     for r in rules.iter().filter(|r| r.error.is_none()) {
-        let Some(note) = text_only_note(&r.rule, r.list) else { continue };
+        let text_only = text_only_note(&r.rule, r.list).map(|note| ("matches text only", note));
+        let compound = || compound_allow_note(&r.rule, r.list).map(|note| ("allows nothing", note));
+        let Some((problem, note)) = text_only.or_else(compound) else { continue };
         let line = format!(
-            "warning: permission rule matches text only: '{}' (permissions.{}, layer: {}, source: {}): {note}",
+            "warning: permission rule {problem}: '{}' (permissions.{}, layer: {}, source: {}): {note}",
             r.rule, r.list, r.layer, locate(&r.source)
         );
         if !lines.contains(&line) {

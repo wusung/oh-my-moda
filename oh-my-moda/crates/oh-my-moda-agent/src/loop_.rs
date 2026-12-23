@@ -406,7 +406,7 @@ impl AgenticLoop {
             tool_name,
             tool_args,
             &cwd,
-            rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), &mapped, arg.as_deref(), target),
+            rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), mode, arg.as_deref(), target),
         );
         let class = self.classify(tool_name, tool_args, &cwd, home.as_deref());
         let interactive = std::io::stdin().is_terminal();
@@ -429,7 +429,7 @@ impl AgenticLoop {
             settings.fail_closed_source.as_deref(),
             &shown,
         ) {
-            oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(rule_decision::explained_call(reason, settings, &rule, target, file_gate::bash_command(tool_name, tool_args))),
+            oh_my_moda_config::permission::Decision::Deny { reason } => rule_decision::noted(ToolPermission::Deny(rule_decision::explained_call(reason, settings, &rule, target, file_gate::bash_command(tool_name, tool_args))), &rule, tool_name, arg.as_deref(), settings, mode),
             // 先於 own_file：scratchpad 與存檔的工具輸出也要詢問（FR-004-08）。
             oh_my_moda_config::permission::Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
             _ if own_file => ToolPermission::Allow,
@@ -442,7 +442,7 @@ impl AgenticLoop {
                 ToolPermission::Allow
             }
             oh_my_moda_config::permission::Decision::Prompt { reason } =>
-                d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &mapped, &reason),
+                rule_decision::noted(d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &mapped, &reason), &rule, tool_name, arg.as_deref(), settings, mode),
         }
     }
     /// 拒絕一次呼叫：記入進度摘要、顯示、回傳 (tool_result, is_error)。
@@ -517,7 +517,7 @@ impl AgenticLoop {
         };
         let merged_args = merge_args::merge_global_args(updated.as_ref().unwrap_or(&call.args), arguments);
 
-        // 核准後、執行前的檢查：重驗 deny（D-148）、worktree 隔離（REQ-189）。
+        // 核准後、執行前的檢查：檔案工具重驗 deny（D-148）、worktree 隔離（REQ-189）。
         let target = match self.check_before_run(&call.name, &call.args, &merged_args, target) {
             Ok(target) => target,
             Err(msg) => return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, render_tool_events)),
