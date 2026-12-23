@@ -210,6 +210,9 @@ for c in swe-ommd-idle:idle idle:idle idle-draft:idle idle-plan:idle idle-multil
 # 2026-12-23 SA-210-ommd-screen-narrow（窄畫面模式列以 … 截斷；rc6＝wD:pDM 55 欄實際畫面）、D-195（名稱在上分隔線）、D-198（排隊區）：實際擷取
 for c in rc6-swe-ommd-idle-55col:idle d198-idle:idle d198-working-queued:working d198-blocked-queued-58:blocked d198-idle-58:idle d198-idle-20:idle d198-working-20:working d198-idle-40-longname:idle d198-working-40-longname:working; do
   cp "$OS/${c%%:*}.txt" "$FH/screen/$(fk wD:p7)"; chk "S6 fixedbar ${c%%:*} → ${c#*:}"  u "[ \"\$(ommd_status wD:p7)\" = ${c#*:} ]"; done
+# SA-355（REQ-316 B 階段）新版核准選單：規格範例畫面（test_ommd_screen_menu.py 產生，非實際擷取）；舊 [y/n] 並存；18x8 沒有底部區、詢問列折行；回覆引用選單文字、逐字重現選單（其下空白進度列）不算
+for c in req316-spec-bash-100:blocked req316-spec-overflow-40x10:blocked req316-spec-draft-queued-58:blocked req316-spec-narrow-18x8:blocked req316-spec-reply-quotes-menu:idle req316-spec-reply-verbatim-menu:idle; do
+  cp "$OS/${c%%:*}.txt" "$FH/screen/$(fk wD:p7)"; chk "S6 SA-355 ${c%%:*} → ${c#*:}"  u "[ \"\$(ommd_status wD:p7)\" = ${c#*:} ]"; done
 # D-216（REQ-315 FR-315-10）新模式列：閒置沒有 esc to interrupt、工作中有；截斷的對話文字不是模式列（走舊版判斷，不判 idle）
 D40=$(printf '─%.0s' $(seq 40))
 scr wD:p7 "out\n\n$D40\n❯\n$D40\n~/w\n  ⏸ manual mode on (shift+tab to cycle)"; chk "S6 D-216 新格式閒置 → idle"  u '[ "$(ommd_status wD:p7)" = idle ]'

@@ -112,11 +112,51 @@ class MainPush(unittest.TestCase):
         self.assertIn("MAIN-PUSH FAIL push-remote.sh exit 4", last)
         self.assertEqual(len(out), 1)
         k, q, p, m = out[0].split("\t")
-        self.assertEqual((k, q, p), (f"coord-mainpush-fail-{c[:12]}", "1800", "wD:p12"))
+        self.assertTrue(k.startswith("coord-mainpush-fail-"), k)
+        self.assertNotIn(c[:12], k)   # key 不帶 sha（PR #708 review）
+        self.assertEqual((q, p), ("1800", "wD:p12"))
         self.assertIn("gitleaks", m)
         rc, last, out = self.run_push(FAKE_PUSH="fail")   # 同一 sha：RETRY 內不再執行 push-remote.sh
         self.assertEqual((rc, out, self.ncalls()), (0, [], 1))
         self.assertIn("上次推送失敗", last)
+
+    def test_push_fail_new_commit_no_retry(self):
+        """PR #708 review：FAIL 後規則 11 再 commit（sha 改變），RETRY 內仍不重跑 push-remote.sh（不再推 triage）、不再通知。"""
+        c1 = self.local_commit(age=300)
+        rc, _, out = self.run_push(FAKE_PUSH="fail")
+        self.assertEqual((rc, len(out), self.ncalls()), (1, 1, 1))
+        for i in range(3):
+            self.write(self.root, f"handoff/X-{i}.md", f"{i}\n")
+            c = self.commit(self.root, f"handoff {i}", age=300)
+            self.assertNotEqual(c, c1)
+            rc, last, out = self.run_push(FAKE_PUSH="fail")
+            self.assertEqual((rc, out, self.ncalls()), (0, [], 1), last)
+            self.assertIn("上次推送失敗", last)
+
+    def test_push_fail_key_stable_after_retry(self):
+        """RETRY 過後同一原因再失敗：sha 與 commit 數都變，通知 key 不變（pump 冷卻沿用）。"""
+        self.local_commit(age=300)
+        k1 = self.run_push(FAKE_PUSH="fail", MAIN_PUSH_RETRY="0")[2][0].split("\t")[0]
+        self.write(self.root, "handoff/Y.md", "y\n")
+        self.commit(self.root, "handoff", age=300)
+        rc, _, out = self.run_push(FAKE_PUSH="fail", MAIN_PUSH_RETRY="0")
+        self.assertEqual((rc, self.ncalls()), (1, 2))
+        self.assertEqual(out[0].split("\t")[0], k1)
+
+    def test_fail_state_cleared_when_synced(self):
+        self.local_commit(age=300)
+        self.run_push(FAKE_PUSH="fail")
+        self.g("push", "-q", "origin", "main")   # 人工推上
+        self.assertEqual(self.run_push()[1], "MAIN-PUSH OK up-to-date")
+        self.assertFalse((self.root / "docs/coordination/.pump/main-push-fail").exists())
+
+    def test_cause_key_ignores_sha_and_counts(self):
+        sys.path.insert(0, str(SCRIPTS / "py"))
+        import main_push
+        a = main_push.cause_key("PUSH FAIL 敏感路徑須走 PR：origin/main..main（3 個 commit）abc1234def5678 的 x.sh")
+        b = main_push.cause_key("PUSH FAIL 敏感路徑須走 PR：origin/main..main（4 個 commit）0123456789abcdef0123 的 x.sh")
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, main_push.cause_key("PUSH FAIL gitleaks 在 x 發現疑似憑證：1"))
 
     def test_non_ff_notifies(self):
         self.local_commit(age=300)

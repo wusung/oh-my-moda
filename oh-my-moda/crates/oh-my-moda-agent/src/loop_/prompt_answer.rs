@@ -198,7 +198,10 @@ async fn terminal_prompt(question: impl Fn() -> String) -> Result<bool, anyhow::
                 }
                 input.trim().to_lowercase()
             }
-            Err(_) => return Ok(false),
+            Err(_) => {
+                crate::loop_helpers::wait_if_escaped().await;
+                return Ok(false);
+            }
         };
         match input.as_str() {
             "y" | "yes" => return Ok(true),

@@ -255,4 +255,7 @@ fn disabled_sandbox_still_starts() {
 7. Bash，貼原始輸出：`git -C W status --short`（必須沒有輸出）與 `git -C W show --stat HEAD`。
 8. 用 Edit 把本檔最後一行換成 commit hash 與步驟 7 的原始輸出。
 
-REPLY-PENDING-ADD1
+commit: b5f2ee4c2bf464ac3907f686d95ab6f00cb84763
+
+追加 1 步驟 7 原始輸出：git status --short 無輸出；git show --stat HEAD 顯示 4 files changed, 47 insertions(+), 10 deletions(-)。
+未完成：未跑 cargo（規則禁止）、未執行 ommd（規則禁止）、未跑測試（規則禁止）。未 push、未開 PR、未改 backlog／changelog。

@@ -12,19 +12,23 @@ GitHub Release 頁面（release-notes-sync workflow 讀 origin/main 的 docs/cha
   1. --every：距上次執行（.pump/main-push-last 的 mtime）不足 → SKIP throttled（不連網）。
   2. 主 tree HEAD 須是 refs/heads/main、沒有進行中的 merge（MERGE_HEAD）→ 否則 SKIP（只推 main，不推其他分支）。
   3. timeout 60 git fetch -q origin main；失敗 → ERROR。
-  4. git rev-list --count origin/main..main ＝ 0 → OK up-to-date。
+  4. git rev-list --count origin/main..main ＝ 0 → OK up-to-date（清除失敗狀態）。
   5. origin/main 不是本機 main 的祖先（遠端領先／分岔）→ 不 pull／merge（同步是規則 0 main_sync.py 的事，通常 180 秒內解掉）；
      同一個 origin/main sha 的分岔持續 ≥ MAIN_PUSH_DIVERGE（600 秒，約規則 0 三輪）仍未解 → 通知 coordinator（key 帶 origin/main sha，冷卻 1800 秒）。
   6. 最舊未推 commit（origin/main..main 最早一筆的 committer 時間）距今 < MAIN_PUSH_GRACE（120 秒）→ SKIP grace（讓 commit 的角色自己推、避免撞車）。
-  7. 上次對同一個本機 main sha 推送失敗、距今 < MAIN_PUSH_RETRY（1800 秒）→ SKIP（push-remote.sh 失敗時會推 triage，不每輪重試轟炸）。
+  7. 上次推送失敗距今 < MAIN_PUSH_RETRY（1800 秒）→ SKIP，**不論本機 main sha 是否已變**（PR #708 review：規則 11 幾乎每輪自動 commit 交接單、
+     sha 每輪換新，以 sha 相等節流等於每輪重跑 push-remote.sh，其 fail() 每次 prompt triage）。push-remote.sh 每 RETRY 秒最多跑一次，triage 也最多被推一次。
   8. bash <root>/scripts/push-remote.sh（一般模式：pr-land 持鎖 → PUSH SKIP；push_policy 敏感路徑閘、gitleaks；不 force）。
-     exit 0＋PUSH OK → OK；exit 0＋PUSH SKIP → SKIP（記原因）；其他 → FAIL：記失敗狀態、通知 coordinator（冷卻 1800 秒）。
+     exit 0＋PUSH OK → OK；exit 0＋PUSH SKIP → SKIP（記原因）；其他 → FAIL：記失敗狀態（.pump/main-push-fail：`fail <epoch> <原因 key>`）、
+     通知 coordinator（key `coord-mainpush-fail-<原因 key>`：失敗行去掉 sha 與數字後的 sha1 前 12 碼，不隨 commit 變動；冷卻 1800 秒）。
 
 stdout（pump 模式契約，同 pr_gc.py／work_audit.py）：每行 `<key>\\t<冷卻秒>\\t<pane>\\t<訊息>`，由 pump.sh 的 push 送出（只推 idle 的 pane）。
 stderr 最後一行（狀態）：MAIN-PUSH OK <範圍>｜MAIN-PUSH SKIP <原因>｜MAIN-PUSH FAIL <原因>｜MAIN-PUSH ERROR <原因>。
 log：patrol.log [main-push]，記 OK、FAIL、通知；SKIP／ERROR 原因改變才記（.pump/main-push-note）。
 """
+import hashlib
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -104,12 +108,18 @@ def diverged(ctx, target, local, now):
              f"請查 {ctx.coord}/patrol.log 的 [main-sync] 與 handoff/MAIN-SYNC-FAIL-coordinator.md，同步後下一輪自動推。")]
 
 
+def cause_key(line):
+    """失敗原因 → 不隨 commit 變動的 key：去掉 sha（7～40 位十六進位）與數字（commit 數、exit 碼）後取 sha1 前 12 碼。"""
+    norm = re.sub(r"\d+", "N", re.sub(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])", "SHA", line))
+    return hashlib.sha1(" ".join(norm.split()).encode("utf-8")).hexdigest()[:12]
+
+
 def push(ctx, local, n, now):
     """執行 push-remote.sh 一般模式。→ (狀態, 訊息, 通知清單)。"""
     fst = ctx.pump_dir / "main-push-fail"
     s = read_state(fst)
-    if len(s) == 2 and s[0] == local and s[1].isdigit() and now - int(s[1]) < RETRY:
-        return "SKIP", f"本機 main {local[:12]} 上次推送失敗，{RETRY} 秒內不重試", []
+    if len(s) == 3 and s[0] == "fail" and s[1].isdigit() and now - int(s[1]) < RETRY:
+        return "SKIP", f"上次推送失敗（原因 {s[2]}，{now - int(s[1])} 秒前），{RETRY} 秒內不重試（不論本機 main 是否有新 commit）", []
     rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "push-remote.sh")], timeout=PUSH_TIMEOUT, input="", cwd=str(ctx.root))
     last = L.last_line(o) or L.last_line(e) or f"（無輸出，exit {rc}）"
     if rc == 0 and last.startswith("PUSH OK"):
@@ -118,12 +128,13 @@ def push(ctx, local, n, now):
         return "OK", last[len("PUSH OK"):].strip(), []
     if rc == 0 and last.startswith("PUSH SKIP"):
         return "SKIP", last, []
-    write_state(fst, local, now)
+    key = cause_key(last)
+    write_state(fst, "fail", now, key)
     msg = f"push-remote.sh exit {rc}：{last[:300]}"
-    ctx.log("main-push", f"FAIL {msg}（本機 main {local[:12]}，{RETRY} 秒內不重試）")
-    return "FAIL", msg, [(f"coord-mainpush-fail-{local[:12]}", COOLDOWN, L.COORD_PANE,
+    ctx.log("main-push", f"FAIL {msg}（本機 main {local[:12]}，原因 {key}，{RETRY} 秒內不重試）")
+    return "FAIL", msg, [(f"coord-mainpush-fail-{key}", COOLDOWN, L.COORD_PANE,
                           f"【回覆 coordinator】推進器（事實核對，規則 11b）：本機 main 領先 origin/main {n} 個 commit（{local[:12]}），"
-                          f"自動執行 push-remote.sh 失敗：{last[:300]}。推進器不 force、不改寫歷史，{RETRY // 60} 分鐘內不重試同一個 sha。"
+                          f"自動執行 push-remote.sh 失敗：{last[:300]}。推進器不 force、不改寫歷史，{RETRY // 60} 分鐘內不重試（之後有新 commit 也一樣）。"
                           f"請查 {ctx.coord}/patrol.log 的 [push]／[main-push]（gitleaks 疑似憑證、敏感路徑須走 PR、遠端拒絕等），處理後下一輪自動推。")]
 
 
@@ -144,6 +155,7 @@ def check(ctx, now):
     n = int(git1(ctx, "rev-list", "--count", f"{target}..{local}") or 0)
     if n == 0:
         drop(ctx.pump_dir / "main-push-diverged")
+        drop(ctx.pump_dir / "main-push-fail")   # 已同步（人工推送或 pr-land）→ 下次失敗重新計時
         return "OK", "up-to-date", []
     if ctx.git("merge-base", "--is-ancestor", target, local)[0] != 0:
         return "SKIP", f"origin/main {target[:12]} 不是本機 main 的祖先（遠端領先，不 pull／merge）", diverged(ctx, target, local, now)

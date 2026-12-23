@@ -3,14 +3,19 @@
 //! Drives a real `ommd --interactive` over a pty and feeds bracketed /
 //! non-bracketed paste through stdin, then asserts the model receives the
 //! pasted content exactly once and in full.
-// pty harness 直接呼叫 POSIX libc（fork／posix_openpt…），僅 unix 編譯（D-040）。
+// pty harness 使用 POSIX libc，僅 unix 編譯（D-040）。
 #![cfg(unix)]
 
+use std::fs::File;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::os::fd::AsRawFd;
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
+#[path = "common/pty.rs"]
+mod pty;
 
 use std::env;
 
@@ -80,12 +85,10 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 /// A live pty session running `ommd <args>`. Stderr is merged into stdout
 /// (both dup2'd to the slave), so the paste-cache-lost notice is observable.
 struct PtySession {
-    master: i32,
-    slave: i32,
-    _slave_name: String,
-    pid: libc::pid_t,
+    master: File,
+    _slave: File,
+    child: pty::PtyChild,
     out: Vec<u8>,
-    killed: bool,
     _home: TempDir,
     _sessions: TempDir,
 }
@@ -116,69 +119,24 @@ impl PtySession {
             envs.push((k.to_string(), v.clone()));
         }
 
-        unsafe {
-            let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
-            assert!(master >= 0, "posix_openpt failed");
-            assert_eq!(libc::grantpt(master), 0, "grantpt failed");
-            assert_eq!(libc::unlockpt(master), 0, "unlockpt failed");
-            let slave_name_ptr = libc::ptsname(master);
-            assert!(!slave_name_ptr.is_null());
-            let slave_name = std::ffi::CStr::from_ptr(slave_name_ptr)
-                .to_string_lossy()
-                .into_owned();
-            let slave = libc::open(slave_name_ptr, libc::O_RDWR | libc::O_NOCTTY);
-            assert!(slave >= 0, "open pty slave failed");
-
-            let pid = libc::fork();
-            assert!(pid >= 0, "fork failed");
-            if pid == 0 {
-                libc::setsid();
-                libc::dup2(slave, 0);
-                libc::dup2(slave, 1);
-                libc::dup2(slave, 2);
-                libc::ioctl(0, libc::TIOCSCTTY, 0);
-                libc::close(slave);
-                libc::close(master);
-
-                let cbin = std::ffi::CString::new(BIN).unwrap();
-                let mut argv: Vec<std::ffi::CString> = vec![cbin];
-                for a in args {
-                    argv.push(std::ffi::CString::new(*a).unwrap());
-                }
-                let mut argv_ptrs: Vec<*const libc::c_char> =
-                    argv.iter().map(|c| c.as_ptr()).collect();
-                argv_ptrs.push(std::ptr::null());
-                let env_c: Vec<std::ffi::CString> = envs
-                    .iter()
-                    .map(|(k, v)| std::ffi::CString::new(format!("{k}={v}")).unwrap())
-                    .collect();
-                let mut env_ptrs: Vec<*const libc::c_char> =
-                    env_c.iter().map(|c| c.as_ptr()).collect();
-                env_ptrs.push(std::ptr::null());
-                libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), env_ptrs.as_ptr());
-                libc::_exit(127);
-            }
-
-            let flags = libc::fcntl(master, libc::F_GETFL);
-            libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
-
-            PtySession {
-                master,
-                slave,
-                _slave_name: slave_name,
-                pid,
-                out: Vec::new(),
-                killed: false,
-                _home: home,
-                _sessions: sessions,
-            }
+        let (master, slave) = pty::open(None);
+        pty::set_nonblocking(&master);
+        let mut cmd = Command::new(BIN);
+        cmd.args(args).env_clear().envs(envs);
+        PtySession {
+            child: pty::spawn(cmd, &slave),
+            master,
+            _slave: slave,
+            out: Vec::new(),
+            _home: home,
+            _sessions: sessions,
         }
     }
 
     fn drain(&mut self) {
         let mut buf = [0u8; 4096];
         loop {
-            let n = unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
+            let n = unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
             if n > 0 {
                 self.out.extend_from_slice(&buf[..n as usize]);
             } else {
@@ -211,7 +169,7 @@ impl PtySession {
         while written < bytes.len() {
             let n = unsafe {
                 libc::write(
-                    self.master,
+                    self.master.as_raw_fd(),
                     bytes[written..].as_ptr() as *const _,
                     bytes.len() - written,
                 )
@@ -229,50 +187,26 @@ impl PtySession {
         let start = Instant::now();
         loop {
             self.drain();
-            let mut status: libc::c_int = 0;
-            let w = unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) };
-            if w == self.pid {
+            if let Some(status) = self.child.try_wait().expect("try_wait") {
                 loop {
                     let mut buf = [0u8; 4096];
                     let n =
-                        unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
+                        unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
                     if n > 0 {
                         self.out.extend_from_slice(&buf[..n as usize]);
                     } else {
                         break;
                     }
                 }
-                let code = if libc::WIFEXITED(status) {
-                    libc::WEXITSTATUS(status)
-                } else {
-                    -1
-                };
-                return (code, self.text());
+                return (status.code().unwrap_or(-1), self.text());
             }
             if start.elapsed() > DEADLINE {
-                unsafe {
-                    libc::kill(self.pid, libc::SIGKILL);
-                    let mut status: libc::c_int = 0;
-                    libc::waitpid(self.pid, &mut status, 0);
-                }
                 panic!(
                     "ommd did not exit within {DEADLINE:?}; output so far: {:?}",
                     self.text()
                 );
             }
             std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-}
-
-impl Drop for PtySession {
-    fn drop(&mut self) {
-        if !self.killed {
-            unsafe {
-                let _ = libc::kill(self.pid, libc::SIGTERM);
-                let _ = libc::close(self.master);
-                let _ = libc::close(self.slave);
-            }
         }
     }
 }

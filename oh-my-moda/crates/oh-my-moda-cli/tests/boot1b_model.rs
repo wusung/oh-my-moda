@@ -130,11 +130,11 @@ fn wait_with_deadline(child: &mut std::process::Child) -> std::process::ExitStat
         match child.try_wait().expect("try_wait failed") {
             Some(status) => return status,
             None => {
-                assert!(
-                    start.elapsed() < DEADLINE,
-                    "ommd did not exit within {:?}",
-                    DEADLINE
-                );
+                if start.elapsed() >= DEADLINE {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    panic!("ommd did not exit within {DEADLINE:?}");
+                }
                 std::thread::sleep(Duration::from_millis(50));
             }
         }

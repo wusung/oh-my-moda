@@ -148,7 +148,9 @@ impl Screen {
                     1 => (0, col + 1),
                     _ => (0, self.cols),
                 };
-                self.cells[row][from..to].fill(Cell::default());
+                // 清除的格子帶目前的底色（BCE）。
+                let blank = Cell { text: None, attr: Attr { bg: self.attr.bg.clone(), ..Attr::default() } };
+                self.cells[row][from..to].fill(blank);
                 if end == "J" {
                     let rows = match nums[0] {
                         0 => row + 1..self.cells.len(),
@@ -197,6 +199,17 @@ impl Screen {
     pub fn rows(&self) -> Vec<String> {
         let text = |c: &Cell| c.text.clone().unwrap_or_else(|| " ".into());
         self.cells.iter().map(|r| r.iter().map(text).collect::<String>().trim_end().to_string()).collect()
+    }
+
+    /// 最後一個以 `start` 開頭的列。
+    pub fn find(&self, start: &str) -> usize {
+        let rows = self.rows();
+        rows.iter().rposition(|r| r.starts_with(start)).unwrap_or_else(|| panic!("沒有 {start:?}：\n{}", rows.join("\n")))
+    }
+
+    /// 一格的樣式。
+    pub fn at(&self, row: usize, col: usize) -> Attr {
+        self.cells[row][col].attr.clone()
     }
 
     /// 以 `● <first>` 開始、到完成列之前的回覆（去掉頭尾空列）。

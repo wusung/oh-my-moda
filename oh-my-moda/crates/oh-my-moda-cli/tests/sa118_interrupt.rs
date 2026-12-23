@@ -152,6 +152,7 @@ fn wait_exit(mut child: Child, limit: Duration) -> std::process::Output {
     while child.try_wait().unwrap().is_none() {
         if start.elapsed() > limit {
             let _ = child.kill();
+            let _ = child.wait();
             panic!("ommd did not finish within {limit:?}");
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -294,24 +295,64 @@ fn sigint_during_pre_tool_hook_kills_hook_tree() {
     assert!(!marker.exists(), "tool must not run after the turn was interrupted");
 }
 
-/// D-112：Interrupt hook 執行中再按 Ctrl+C → ommd 照舊被訊號結束，hook 子程序不殘留。
+/// Interrupt hook 執行中送第二個訊號 `second`：ommd 須被該訊號結束，hook 子程序不殘留。
+/// `ignored`：ommd 啟動時該訊號的處置為忽略，等同在非互動 shell 以 `ommd … &` 啟動。
 #[cfg(unix)]
-#[test]
-fn second_sigint_ends_process_and_kills_interrupt_hook() {
-    use std::os::unix::process::ExitStatusExt;
+fn assert_second_signal_ends_process(second: libc::c_int, ignored: bool) {
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
     let root = tempfile::tempdir().unwrap();
     let pid_file = root.path().join("pid");
     let fx = fixture(&format!("; {}", sleeping_hook(&pid_file)));
     let port = start_stub(None);
-    let child = spawn_print(&fx, port, None);
+    let mut cmd = ommd(&fx, port);
+    cmd.args(["--permission-prompts", "auto", "--print", "run the command"]);
+    if ignored {
+        // SAFETY: fork 後、exec 前只呼叫 async-signal-safe 的 signal。
+        unsafe {
+            cmd.pre_exec(move || match libc::signal(second, libc::SIG_IGN) {
+                libc::SIG_ERR => Err(std::io::Error::last_os_error()),
+                _ => Ok(()),
+            });
+        }
+    }
+    let child = cmd.spawn().expect("spawn ommd");
     wait_running(&fx.interrupt_dir);
     std::thread::sleep(Duration::from_millis(300));
     unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
     let pid = wait_pid(&pid_file);
-    unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
+    unsafe { libc::kill(child.id() as libc::pid_t, second) };
     let out = wait_exit(child, Duration::from_secs(3));
-    assert_eq!(out.status.signal(), Some(libc::SIGINT));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.signal(), Some(second), "{}; stderr: {stderr}", out.status);
     assert_gone(&pid);
+}
+
+/// D-112：Interrupt hook 執行中再按 Ctrl+C → ommd 照舊被訊號結束，hook 子程序不殘留。
+#[cfg(unix)]
+#[test]
+fn second_sigint_ends_process_and_kills_interrupt_hook() {
+    assert_second_signal_ends_process(libc::SIGINT, false);
+}
+
+/// D-156：啟動時 SIGINT 已被忽略（shell 的 `&`），第二次 Ctrl+C 仍以 SIGINT 結束。
+#[cfg(unix)]
+#[test]
+fn second_sigint_ends_process_when_sigint_was_ignored_at_start() {
+    assert_second_signal_ends_process(libc::SIGINT, true);
+}
+
+/// D-156：第二個訊號是 SIGTERM 時比照處理。
+#[cfg(unix)]
+#[test]
+fn second_sigterm_ends_process_and_kills_interrupt_hook() {
+    assert_second_signal_ends_process(libc::SIGTERM, false);
+}
+
+/// D-156：啟動時 SIGTERM 已被忽略，第二個訊號 SIGTERM 仍以 SIGTERM 結束。
+#[cfg(unix)]
+#[test]
+fn second_sigterm_ends_process_when_sigterm_was_ignored_at_start() {
+    assert_second_signal_ends_process(libc::SIGTERM, true);
 }
 
 /// AC-109-04：正常完成的 turn 不觸發 Interrupt，也不留登記檔。

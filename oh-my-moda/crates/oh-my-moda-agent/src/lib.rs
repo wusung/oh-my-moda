@@ -14,6 +14,7 @@ pub mod environment_injection;
 pub mod git_pr_flow;
 pub mod history;
 pub mod loop_;
+pub mod live_reply;
 pub mod model_access;
 pub mod plan_mode;
 pub mod classifier;
@@ -45,4 +46,4 @@ pub use agent::Agent;
 pub use loop_::AgenticLoop;
 pub use plugin::LoadedPluginSet;
 pub use tool::Tool; // Fix for INTEGRATE-a41b55d: ensure crates have changes
-pub use tool_render::{bullet_glyph, set_assistant_renderer, set_model_progress_in_ui};
+pub use tool_render::{bullet_glyph, set_assistant_renderer, set_marker_repaint, set_model_progress_in_ui, user_message_shown};
