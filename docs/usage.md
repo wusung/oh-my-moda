@@ -2598,6 +2598,22 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 
 （對應 SA-305）
 
+### MCP 伺服器的使用說明（SA-351 / REQ-314）
+
+尚未出版。
+
+MCP 伺服器可以在連線時提供一段使用說明（`instructions`），告訴模型何時、如何使用它的工具。ommd 會把已連線伺服器的說明加入系統提示，不需要設定。
+
+- **長度上限**：每個伺服器 4,096 字元，超過的部分截斷並加上 `… [truncated]`。要調整時，設定環境變數 `OMMD_MAX_MCP_DESCRIPTION_LENGTH`（正整數）；也接受 Claude Code 的 `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`，兩者都設時以前者為準。
+- **更新時機**：說明在會話開始時決定，之後不變。伺服器改了說明，要重新啟動 ommd 才會生效。
+- **不送出的情況**：伺服器沒有連上、`.mcp.json` 的伺服器還沒核准、被 `deniedMcpServers` 排除，或使用 `--bare`。
+- **`deny` 不影響說明**：以權限規則 `deny` 伺服器的所有工具時，說明仍會送出。要完全排除，請移除該伺服器或加入 `deniedMcpServers`。
+- 子代理沒有 MCP 工具，也不會收到說明。
+
+**注意：** 說明是伺服器提供的文字，內容不受信任。ommd 會移除控制字元並跳脫標記（`<` 變成 `&lt;`，行首的 `#`、`##` 前加 `\`），避免它冒充系統訊息，但無法判斷內容是否想誤導模型。請只連接你信任的伺服器。
+
+（對應 SA-351）
+
 ### MCP 工具參數級 deny/ask 規則（SA-272）
 
 支援設定檔中對單一 MCP 工具參數的 deny 與 ask 規則（例如 `mcp__github__create_pull_request(repo:acme*)`），允許更細緻的 MCP 工具呼叫權限控管。依賴 REQ-005（MCP）、REQ-153（權限規則）。
