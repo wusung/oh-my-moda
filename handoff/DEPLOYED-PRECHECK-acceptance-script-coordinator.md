@@ -24,3 +24,5 @@
 **附帶（不要求本單處理）：** v0.10.0-rc.4 的出版通知要求把 15 項標 Deployed，但相對 rc.3 只新增 D-164、D-165，而這兩項沒有列在通知中（報告的「任務」欄也沒有）。其他項不是已 Done，就是最新的重做不在這版。若「任務」欄應包含 backport 分支帶入的任務，請另行評估。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 09:45）：** 已派背景：先以最新 main 確認是否仍重現（部署已到 rc.5，#659 也改過 deploy 檢查）；仍重現則開 `pr/deploy-exempt-acceptance`，把 `oh-my-moda/tests/acceptance/` 列入免查（同 commit 改產品碼仍檢查），附 D-164、D-165、D-094、SA-210 真實輸出與測試。完成後寫 Done。

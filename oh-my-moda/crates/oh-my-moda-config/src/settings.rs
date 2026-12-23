@@ -10,6 +10,8 @@ mod context;
 mod hook_command;
 mod hook_on_failure;
 mod layer_merge;
+mod model_access; // D-113：endpoint 與金鑰的單一取得函式
+pub use model_access::{EndpointBlocked, ModelAccess};
 #[cfg(test)] mod managed_file_tests;
 mod safe_mode;
 pub mod keybindings;
@@ -154,6 +156,9 @@ pub struct Settings {
     /// D-100：該層原始 JSON 有設定的鍵（由 `from_obj` 填入；managed 逐鍵優先的判斷依據）。
     #[serde(skip)]
     pub layer_keys: layer_merge::LayerKeys,
+    /// D-113：endpoint 與金鑰各自的來源（內部欄位，不參與序列化）。
+    #[serde(skip)]
+    pub model_origins: layer_merge::ModelOrigins,
     /// REQ-175：合併後的有效 policy（由 `merge_and_validate` 填入）。
     #[serde(skip)]
     pub model_policy: ModelPolicy,
@@ -214,6 +219,7 @@ impl Default for Settings {
                 disable_auto_mode: permission_gate::GateValue::default(),
                 model_policy_raw: PolicyRaw::default(),
                 layer_keys: Default::default(),
+                model_origins: Default::default(),
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
                 tools: None,
@@ -620,7 +626,7 @@ impl Settings {
         // 1. Managed settings (read-only layer, managed precedence for rules).
         let mut managed: Option<(String, PathBuf, Settings, FallbackParse)> = None;
         if let Some((layer, path)) = managed_file.clone() {
-            match layer_merge::read_managed(&path, safe_mode) {
+            match layer_merge::read_managed(&path, safe_mode, &mut warnings) {
                 Ok(parsed) => {
                     for f in &parsed.failures {
                         warnings.push(format!(
@@ -684,7 +690,7 @@ impl Settings {
 
     /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
     fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
-        let mut obj = crate::permission_mode::normalize_default_mode(obj); // D-058：permissions.defaultMode
+        let mut obj = sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj)); // D-058：permissions.defaultMode；D-142：sandbox 鍵名
         let mut failures = hook_on_failure::drop_invalid(&mut obj); // SA-311：須在解析各區段之前
         macro_rules! section {
             ($key:literal, $ty:ty) => {{
@@ -709,7 +715,7 @@ impl Settings {
         let plugin_redirects = section!("pluginRedirects", PluginRedirectsSettings);
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
-        let sandbox: SandboxSettings = layer_merge::object_section(&obj, "sandbox", &mut failures);
+        let sandbox = sandbox::parse(&obj, &mut failures);
         let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = crate::auto_mode::parse_section(obj.get("autoMode"), &mut failures);
         let output_style = section!("outputStyle", Option<String>);
@@ -824,30 +830,6 @@ impl Settings {
             )),
             _ => None,
         }
-    }
-
-    /// Get the effective model endpoint.
-    ///
-    /// Fallback chain: `model.endpoint` in settings → `OMMD_BASE_URL` (env, legacy
-/// `ANTHROPIC_BASE_URL` honored with a warning; then `~/.claude/settings.json` `env`) →
-    /// `None` (callers apply [`DEFAULT_MODEL_ENDPOINT`]).
-    pub fn model_endpoint(&self) -> Option<String> {
-        if !self.model.endpoint.is_empty() {
-            return Some(self.model.endpoint.clone());
-        }
-        env_or_claude("OMMD_BASE_URL")
-    }
-
-    /// The effective endpoint, falling back to [`DEFAULT_MODEL_ENDPOINT`].
-    pub fn model_endpoint_or_default(&self) -> String {
-        self.model_endpoint()
-            .unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string())
-    }
-
-    /// Effective API key, FR-221-08 order (shared with `auth status`, see [`crate::credentials`]):
-    /// `providers.moda.apiKey`／`model.api_key` → credential store → `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`／`MODA_API_KEY`.
-    pub fn model_api_key(&self) -> Option<String> {
-        crate::credentials::resolve_model_key(self).map(|k| k.value)
     }
 }
 
@@ -1235,7 +1217,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
 
     // managed
     if let Some((layer, path)) = resolve_managed_settings() {
-        match layer_merge::read_managed(&path, false) {
+        match layer_merge::read_managed(&path, false, &mut Vec::new()) {
             Ok(parsed) => {
                 for f in &parsed.failures {
                     warnings.push(format!("managed settings 區段無法解析：{}：{}", path.display(), f));

@@ -176,7 +176,8 @@ fn non_object_sections_fail_closed_in_every_layer() {
     let path = dir.path().join("s.json");
     for section in ["permissions", "sandbox"] {
         std::fs::write(&path, json!({ section: [] }).to_string()).unwrap();
-        for parsed in [read_managed(&path, false).unwrap(), read_managed(&path, true).unwrap(), Settings::from_file(&path).unwrap()] {
+        let managed = |safe_mode| read_managed(&path, safe_mode, &mut Vec::new()).unwrap();
+        for parsed in [managed(false), managed(true), Settings::from_file(&path).unwrap()] {
             assert!(parsed.fail_closed, "{section}");
             assert!(!parsed.settings.layer_keys.has(section), "{section}");
         }

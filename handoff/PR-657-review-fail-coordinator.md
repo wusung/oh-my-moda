@@ -27,3 +27,5 @@
 > 其餘核對：衝突退回單寫入前重查 head／mergeable、各規則耗時計算、單一 review tab、判定須對應目前 head、合併仍只經 pr-merge.sh，讀碼未見問題；reference 三檔已同步更新。checks.md 列出的疑似憑證（scripts/tests/test_pr_per_task.py:116）不在本 PR 的改動行內。本次只讀碼，未執行測試。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 09:45）：** 要修。四項（review_prio 不因 swe Done 排除出版阻斷單、handoff_filter 認已保存的 review-verdict、start_next 開工紀錄寫入前回 RUNNING、pump-timing.log 入 .gitignore）已派背景在 `pr/review-queue-throughput` 修正、合入最新 main 後以 pr-open.sh 重推；完成後寫 Done。

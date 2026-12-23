@@ -4,13 +4,14 @@
 //! `oh_my_moda_agent::code_review::ultra`（本機 moda 多代理審查，NFR-060-02）。
 
 use std::io::{IsTerminal, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use oh_my_moda_agent::code_review::git::ReviewEnv;
 use oh_my_moda_agent::code_review::ultra;
 use oh_my_moda_agent::prompt_text::prompt_text;
+use oh_my_moda_config::trust;
 use oh_my_moda_model::Model;
 use oh_my_moda_ui::stdin_gate::ask_line;
 
@@ -39,9 +40,6 @@ pub(crate) struct UltrareviewArgs {
     #[arg(long, value_name = "minutes", default_value_t = ultra::DEFAULT_TIMEOUT_MINUTES,
           value_parser = clap::value_parser!(u64).range(1..))]
     pub timeout: u64,
-    /// Trust the current folder for this run only, without asking (for scripts and CI). Takes no value: put a PR number or base branch before it.
-    #[arg(long)]
-    pub trust_workspace: bool,
 }
 
 fn fail(msg: impl std::fmt::Display) -> ! {
@@ -49,19 +47,9 @@ fn fail(msg: impl std::fmt::Display) -> ! {
     std::process::exit(1);
 }
 
-/// 已信任資料夾清單：`~/.config/ommd/trusted-folders`，一行一個絕對路徑（含子目錄）。
-fn trust_file(home: &Path) -> PathBuf {
-    home.join(".config").join("ommd").join("trusted-folders")
-}
-
-fn is_trusted(home: &Path, dir: &Path) -> bool {
-    let text = std::fs::read_to_string(trust_file(home)).unwrap_or_default();
-    text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).any(|l| dir.starts_with(l))
-}
-
-/// FR-060-09：未信任且非 TTY → 報錯；TTY → 詢問並記住。
-fn ensure_trusted(home: &Path, dir: &Path, trust_flag: bool) {
-    if trust_flag || is_trusted(home, dir) {
+/// FR-060-09：未信任且非 TTY → 報錯；TTY → 詢問並記住。判定與寫入見 `oh_my_moda_config::trust`（D-113）。
+fn ensure_trusted(home: &Path, dir: &Path) {
+    if trust::is_trusted(dir) {
         return;
     }
     if !std::io::stdin().is_terminal() {
@@ -81,10 +69,8 @@ fn ensure_trusted(home: &Path, dir: &Path, trust_flag: bool) {
     if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
         fail("folder not trusted; review not started");
     }
-    let path = trust_file(home);
-    let _ = std::fs::create_dir_all(path.parent().unwrap_or(home));
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-        let _ = writeln!(f, "{}", dir.display());
+    if let Err(e) = trust::remember(home, dir) {
+        fail(format!("cannot save the trusted folder: {e}"));
     }
 }
 
@@ -95,8 +81,9 @@ pub(crate) async fn run(ua: UltrareviewArgs, args: Args) {
     }
     let env = ReviewEnv::from_cwd();
     let home = dirs::home_dir().unwrap_or_else(|| env.repo.clone());
-    ensure_trusted(&home, &env.repo, ua.trust_workspace);
+    ensure_trusted(&home, &env.repo);
     let settings = crate::load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+    crate::setup::endpoint_trust::exit_if_blocked(&settings);
     let model: Arc<dyn Model> = Arc::new(crate::build_model(&settings, args.model.as_deref()));
     let rules = ultra::load_rules(&env, &home);
     let timeout = Duration::from_secs(ua.timeout * 60);

@@ -49,3 +49,5 @@
 - 不讀取、不印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
 
 ## Reply
+
+**Done：** 本單停用，由 rel-triage 於 2026-12-23 改派 rel-swe-20262296，新單 /home/ubuntu/Workspace/oh-my-moda/handoff/D-180-backport-v0.10.0-rel-swe-20262296.md。回移工作沒有在本單完成：分頁於 08:52:17 被推進器關閉，因為我把 Task ID 寫成 `D-180`，被對到 PR #675；應寫分支名。規格內容仍由新單引用。
