@@ -24,3 +24,18 @@
 - 原有的 AC-153-12 測試全部通過。
 
 **Reply：**
+
+**PM 補充（2026-12-23）：同意收窄方向，做法 2 補齊 CC 明列的寫法。** 依據 https://code.claude.com/docs/en/permission-modes 「Other targets that count as critical paths」「Rewrite a flagged command」。與上文不同之處以本段為準。
+
+| 寫法 | 結果 |
+|---|---|
+| 變數後接一個常見的根目錄第一層名稱而結束，例如 `rm -rf "$TMPDIR/mnt"`、`$D/usr`、`$D/tmp` | `CriticalRemoval`（變數為空時會刪除 `/mnt`） |
+| 同一命令以列印目錄的命令替換設定變數，再刪除該變數，例如 `D=$(pwd); rm -rf "$D"`、`D=$(git rev-parse --show-toplevel); rm -rf "$D"` | `CriticalRemoval`；寫成 `"${D:?}"` 也不解除 |
+| 關鍵路徑後面接命令替換，例如 `rm -rf ~/$(cmd)` | `CriticalRemoval`（以替換結果為空來判定） |
+| `$1/*`、`$@/` 等位置參數，命令內沒有給值 | `CriticalRemoval`，同 `$DIR/*` |
+| `rm -rf "${DIR:?}"/*`，每個展開都有 `:?` 保護 | 不是 `CriticalRemoval`，回 `UnknownRemoval` |
+| `$HOME`、`$PWD`（命令內沒有重新設定），例如 `rm -rf "$HOME"` | 先換成實際路徑再判定，因此是 `CriticalRemoval`（REQ-289 FR-289-05 f「目標解析後」） |
+
+- 第一列的名稱清單：CC 只舉例 `mnt`、`tmp`、`usr`、`Users`，沒有公布全部。採用 Linux 與 macOS 根目錄的標準第一層名稱，寫成一份常數。
+- 各列加測試：有 allow `Bash(rm *)` 時，`CriticalRemoval` 仍不放行，`UnknownRemoval` 放行。測試只驗證判定結果，不執行刪除。
+- 不在本 PR：`logs/*/*` 這類萬用字元目標，以及 `sh -c` 內的刪除。已請 sa 對照 CC 後另行處理；現有程式若已從嚴，維持不變。
