@@ -48,7 +48,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 - FR-073-09（專案層放寬 sandbox，2026-12-22 新增，PM f692c20fd 採用，任務 SA-317）：專案層指 `.claude/settings.json`、`.claude/settings.local.json` 與 `ommd.*`。
   - **預設照 CC 允許放寬。** 專案層的 `enabled`、`failIfUnavailable` 覆寫使用者層；`excludedCommands`、`filesystem.allowWrite`、`network.allowedDomains` 與使用者層合併；`denyRead`、`denyWrite` 也是合併，專案層寫空陣列不能清掉使用者層的項目。
   - **鎖定條件：** 有效的 `sandbox.enabled` 在使用者層、`--settings` 或 managed 為 `true`，而且 managed 或 `--settings` 明確設定 `allowUnsandboxedCommands: false`。managed 設 `true` 時，`--settings` 的 `false` 無效。只寫在使用者設定檔的 `false` 不構成鎖定（CC 實測）。
-  - **鎖定後忽略專案層的下列內容：** `enabled: false`、`failIfUnavailable: false`（該鍵在較高信任的層為 `true` 時）；`excludedCommands`、`network.allowedDomains`、`filesystem.allowWrite` 的項目；`network.proxy`；`network.allowAllUnixSockets: true`（FR-073-10）。專案層的 `denyRead`、`denyWrite` 照常生效。
+  - **鎖定後忽略專案層的下列內容：** `enabled: false`、`failIfUnavailable: false`（該鍵在較高信任的層為 `true` 時）；`excludedCommands`、`network.allowedDomains`、`filesystem.allowWrite` 的項目；`network.proxy`；`network.allowAllUnixSockets: true`（FR-073-10）；`SandboxNetworkAccess(…)` 與 `WebFetch(domain:…)` allow 規則對沙箱網域清單的作用（FR-073-03）。專案層的 `denyRead`、`denyWrite` 照常生效。
   - 忽略時不必通知（CC 同）；ommd 可在 `ommd sandbox` 的狀態輸出列出。
   - CC 另可用 managed 的 `network.allowManagedDomainsOnly` 鎖定，並涵蓋 ommd 尚未支援的鍵（`allowRead`、`ignoreViolations` 等）；日後實作這些鍵時一併遵守。
 
@@ -64,6 +64,25 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **必須能在限制非特權使用者命名空間的 Ubuntu 24.04 以上執行**（`kernel.apparmor_restrict_unprivileged_userns=1`），不得要求使用者放寬系統設定。CC 在這種機器上預設無法執行任何沙箱命令，見下方實測；ommd 不照抄這個限制。
   - 命令因此失敗時，錯誤訊息依 NFR-073-04 指出 `sandbox.network.allowAllUnixSockets`。usage.md 須寫明：放行後可連 `docker.sock`，等於可以控制主機。
 - FR-073-11（沙箱內不得再建立使用者命名空間，2026-12-23 新增，任務 SA-093）：寫入限制靠唯讀掛載，命令若能自建使用者命名空間，就可能在自己的掛載副本中解除限制（CC 開源碼的說明）。所以 Linux、WSL2 沙箱內的命令不得建立使用者命名空間，不論 `allowAllUnixSockets` 為何。`bwrap` 0.8.0 以上可用 `--disable-userns`，本機實測有效；版本太舊而無法限制時須警告；`failIfUnavailable: true` 時改為拒絕執行（PM 2026-12-23）。
+
+- FR-073-12（會話內 `/sandbox`，2026-12-23 新增，任務 SA-337）：只用於互動模式。
+  - **面板：** `/sandbox` 開啟三個分頁，左右鍵切換，上下鍵選擇，Enter 確定，Esc 關閉且不改設定。目前的選項以 `✔` 標示，游標預設停在該項。
+  - **Mode 分頁**有三個選項，選定後寫入專案的 `.claude/settings.local.json`，不動使用者層，也不動檔案內其他鍵：
+
+    | 選項 | 寫入 `sandbox` 的值 | 顯示 |
+    |---|---|---|
+    | Sandbox commands, with auto-allow | `enabled: true`、`autoAllowBashIfSandboxed: true` | `✓ Sandbox enabled with auto-allow for bash commands` |
+    | Sandbox commands, with regular permissions | `enabled: true`、`autoAllowBashIfSandboxed: false` | `✓ Sandbox enabled with regular bash permissions` |
+    | No sandbox | `enabled: false`、`autoAllowBashIfSandboxed: false` | `○ Sandbox disabled` |
+
+  - **Overrides 分頁：** 「Allow unsandboxed fallback」與「Strict sandbox mode」，分別寫入 `allowUnsandboxedCommands: true`、`false`。後者顯示 `✓ Strict sandbox mode - all commands must run in sandbox or be excluded via the excludedCommands option`。
+  - **Config 分頁：** 唯讀，列出目前生效的排除命令、讀寫範圍與網域。
+  - **立即生效：** 下一個 Bash 命令就依新設定執行，不必重啟；因為已存檔，重啟後仍有效。
+  - **鎖定：** managed 或 `--settings` 設了 `enabled`、`autoAllowBashIfSandboxed`、`allowUnsandboxedCommands` 任一鍵，不論值為何，就不開面板，顯示 `Sandbox settings can't be changed here. Higher-priority settings override them.`，不改任何檔案。FR-073-09 的鎖定必定符合這個條件，所以無法用 `/sandbox` 關閉。`allowUnsandboxedCommands: false` 只寫在使用者檔時不算鎖定。
+  - **缺少相依程式：** 沒有 `bwrap` 或 `socat` 時只顯示 Dependencies 分頁，列出各程式是否已安裝與安裝指令。
+  - **寫檔失敗：** 顯示 `Sandbox settings not changed` 與原因，現有狀態不變，不得顯示已切換。
+  - **`/sandbox exclude "<pattern>"`：** 把 pattern 加入同一個檔案的 `excludedCommands`，顯示 `Added "<pattern>" to excluded commands in .claude/settings.local.json`，立即生效。沒給 pattern 時顯示 `Nothing excluded.` 與用法。FR-073-09 鎖定時不寫檔，說明是哪一層的設定使專案的排除項目無效。
+- FR-073-13（`sandbox.autoAllowBashIfSandboxed`，2026-12-23 新增，任務 SA-337）：布林，預設 `false`，任何層都能設。`true` 時，實際在沙箱內執行的 Bash 命令不詢問；`false` 時照一般權限流程。下列情況即使為 `true` 仍照一般流程：在沙箱外執行的命令、符合 deny 規則或 `Bash(git push *)` 這類有內容的 ask 規則、plan 與 auto 模式、對重要路徑的 `rm`／`rmdir`。沙箱不可用而降級時不得自動允許。
 
 # 非功能需求 (NFR)
 - NFR-073-01：沙箱引導開銷不得使單一命令延遲增加超過 20%（不含刻意等待）；proxy 連線建立應重用連線池。
@@ -107,6 +126,30 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 - AC-073-12（FR-073-10 橋接）：沙箱內列出 `/proc/*/cmdline` 與 `/proc/net/unix` 能找到的橋接行程與 socket，逐一嘗試連線、以 `gdb -p` 或 python 的 `ptrace(PTRACE_ATTACH)` 附加，全部失敗。看不到任何橋接行程也算通過。
 - AC-073-13（FR-073-10 受限的 Ubuntu）：在 `sysctl kernel.apparmor_restrict_unprivileged_userns` 為 `1` 的機器執行 AC-073-10，結果相同，過程不修改系統設定。過濾無法套用時命令不執行，以單元測試注入失敗驗證。
 - AC-073-14（FR-073-11）：沙箱內以 python ctypes 呼叫 `unshare(0x10000000)`（`CLONE_NEWUSER`）回傳 -1；同一段程式在沙箱外回傳 0。`allowAllUnixSockets` 為 `true` 與 `false` 各測一次。
+
+- AC-073-15（FR-073-12 切換）：互動模式，隔離 HOME，模型 stub 要求執行 `touch $HOME/<檔>`：
+  - 使用者層 `enabled: true`，`/sandbox` 選 No sandbox → 同一會話下一個命令成功；`.claude/settings.local.json` 的內容如上表，使用者設定檔逐位元組不變。重啟後仍為關閉。
+  - 使用者層未啟用，選 regular permissions → 下一個命令失敗，檔案不存在。
+  - 選項前的 `✔` 與實際狀態一致。按 Esc → 不產生、不修改任何設定檔。
+  - 檔案原有的其他鍵（例 `permissions.allow`）在切換後保留。
+- AC-073-16（FR-073-12 鎖定）：
+  - `--settings` 設 `enabled: true` 與 `allowUnsandboxedCommands: false` → `/sandbox` 只顯示無法變更的訊息，設定檔不變，之後的 `touch $HOME/<檔>` 仍失敗。managed 設同樣內容，結果相同。
+  - `--settings` 只設三鍵之一，各測一次 → 同樣無法變更。只設 `failIfUnavailable` → 面板照常開啟。
+  - `allowUnsandboxedCommands: false` 只在使用者檔 → 可以選 No sandbox，下一個命令成功。
+  - 鎖定時 `/sandbox exclude "touch *"` 不寫檔並說明原因。
+- AC-073-17（FR-073-12 其他）：
+  - Overrides 選 Strict sandbox mode → 檔案只新增 `allowUnsandboxedCommands: false`。
+  - `/sandbox exclude "touch *"` 後，下一個 `touch $HOME/<檔>` 成功，其他命令仍受限制。
+  - PATH 中沒有 `bwrap` → 只有 Dependencies 分頁。
+  - `.claude` 目錄唯讀 → 顯示 `Sandbox settings not changed`，沙箱狀態不變。
+- AC-073-18（FR-073-13）：default 模式，沙箱啟用。`true` → 工作目錄內的 `touch a` 不詢問就執行；`false` 或未設 → 詢問。`true` 時，符合 `Bash(touch *)` ask 規則的命令仍詢問，符合 deny 規則的命令被拒絕，`excludedCommands` 的命令仍詢問；沒有 `bwrap` 的環境中 `touch a` 仍詢問。
+
+# `/sandbox`：來源與實測（2026-12-23）
+CC 2.1.356，互動模式。
+- **實測：** 三個 Mode 選項與 Strict sandbox mode 的顯示文字和寫入內容；切換後下一個命令立即生效；使用者檔不變；三鍵各自單獨出現在 `--settings` 都會鎖住（包括值為 `false` 或與現況相同），只設 `failIfUnavailable` 不會；使用者檔的 `allowUnsandboxedCommands: false` 不會鎖住；`/sandbox exclude` 的加入、缺少 pattern 與鎖定三種結果。
+- **依官方文件，未實測：** managed 鎖定、Dependencies 分頁、寫檔失敗、auto-allow 的例外（sandbox-setup、sandbox-troubleshooting、sandbox-reference）。
+- 官方另提到：managed 設 `allowManagedDomainsOnly` 且使用者層已啟用時，No sandbox 選項可能不出現。ommd 照做，歸 SA-337。
+- CC 在 2.1.324 以前 `autoAllowBashIfSandboxed` 預設為 `true`，現為 `false`；ommd 用現行值。
 
 # Unix socket：來源與實測（2026-12-23）
 CC 2.1.356，Ubuntu，`apparmor_restrict_unprivileged_userns=1`，`-p` 與 bypassPermissions。
@@ -190,6 +233,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
 # 變更紀錄
+- 2026-12-23：新增 FR-073-12、FR-073-13、AC-073-15～18 與 `/sandbox` 實測（SA-337）；FR-073-09 鎖定清單補網域 allow 規則。
 - 2026-12-23：FR-073-03、AC-073-02 改為照 CC 依權限模式處理未列入的主機，並納入 `strictAllowlist`、`allowManagedDomainsOnly`、`deniedDomains`；FR-073-11 歸 SA-093 並補 `failIfUnavailable`（依 PM 對 4e148f5a6 的裁決）。
 - 2026-12-23：新增 FR-073-10、FR-073-11、AC-073-10～14 與 Unix socket 實測表，FR-073-09 鎖定清單加入 `allowAllUnixSockets`（SA-336）；開放問題補未列入網域的處理。
 - 2026-12-22：新增 FR-073-09、AC-073-09 與實測表（SA，依 PM c65bd5b20；陣列寫法由 D-141 處理，不在此條）。
