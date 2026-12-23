@@ -242,7 +242,7 @@ impl Model for ModaModel {
     }
 
     async fn context_window(&self) -> Option<u32> {
-        let key = self.get_api_key()?;
+        let key = self.get_api_key().ok()?; // endpoint 未受信任時不送請求（D-113），由主請求回報
         crate::model_limits::limits_for(&self.client, &self.endpoint, Some(&key), self.model.as_deref()?).await.context_window
     }
 }

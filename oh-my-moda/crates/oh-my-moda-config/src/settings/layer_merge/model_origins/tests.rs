@@ -92,7 +92,7 @@ fn managed_overlay_updates_only_the_keys_it_sets() {
     let file = merge_paths(vec![("project".into(), project)], &mut Vec::new(), &mut Vec::new()).0.unwrap().2;
     let overlay = |value: Value| {
         std::fs::write(&managed, value.to_string()).unwrap();
-        overlay_managed(&file, &read_managed(&managed).unwrap().settings).model_origins
+        overlay_managed(&file, &read_managed(&managed, false).unwrap().settings).model_origins
     };
     let o = overlay(json!({"model": {"endpoint": "http://m"}}));
     assert_eq!(summary(&o.endpoint), Some(("managed", "managed.json", false)));
