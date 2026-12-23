@@ -355,10 +355,24 @@ pub(crate) fn render_assistant_text(text: &str) {
     if !interactive_tty() {
         return;
     }
+    if let Some(render) = ASSISTANT_RENDERER.get() {
+        println!("\n{}\n", render(text));
+        return;
+    }
     let text = crate::terminal_text::for_stdout(text); // D-181
     println!();
     println!("{}{text}", tint("36", &format!("{} ", bullet_glyph())));
     println!();
+}
+
+/// How the UI renders model text, prefix included (REQ-315: markdown). It must
+/// remove terminal control sequences itself (D-181).
+static ASSISTANT_RENDERER: OnceLock<fn(&str) -> String> = OnceLock::new();
+
+/// Use the UI's renderer for intermediate model text as well, so both exits
+/// look the same. Only the first call has an effect.
+pub fn set_assistant_renderer(render: fn(&str) -> String) {
+    let _ = ASSISTANT_RENDERER.set(render);
 }
 
 /// Format elapsed seconds: `<60s` → `3s`; `>=60` → `1m05s` (OQ-4).

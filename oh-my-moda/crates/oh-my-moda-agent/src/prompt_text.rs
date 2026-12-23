@@ -49,7 +49,8 @@ pub fn prompt_field(label: &str, untrusted: &str) -> String {
     rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n")
 }
 
-pub(crate) fn width() -> usize {
+/// 終端寬度；stdout、stderr 都不是終端時不限寬度。
+pub fn width() -> usize {
     let on_terminal = std::io::stdout().is_terminal() || std::io::stderr().is_terminal();
     if on_terminal { crate::tool_render::terminal_width() } else { usize::MAX }
 }
