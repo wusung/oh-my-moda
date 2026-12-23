@@ -44,7 +44,7 @@ fn ommd(sessions_dir: &Path) -> AssertCommand {
     cmd
 }
 
-// AC-056-01 (revised): the interactive prompt renders the `--name` name.
+// AC-056-01 (revised): the prompt box renders the `--name` name.
 // Runs under a real pty via util-linux `script -qec`.
 #[test]
 fn ac_056_01_interactive_prompt_shows_name_under_pty() {
@@ -52,9 +52,10 @@ fn ac_056_01_interactive_prompt_shows_name_under_pty() {
     let sessions = isolated_dir("pty-sessions");
     let output = Command::new("script")
         .arg("-qec")
-        .arg(format!("{BIN} --name mysession --interactive"))
+        .arg(format!("stty cols 100 rows 30; {BIN} --name mysession --interactive"))
         .arg("/dev/null")
         .env("HOME", home.path())
+        .env("TERM", "xterm-256color")
         .env("OMMD_SESSIONS_DIR", sessions.path())
         .env("OMMD_BASE_URL", "http://127.0.0.1:1") // never reached: /exit before any model call
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
@@ -70,9 +71,11 @@ fn ac_056_01_interactive_prompt_shows_name_under_pty() {
         })
         .expect("run ommd under a pty via script(1)");
     let out = String::from_utf8_lossy(&output.stdout);
+    // D-195 / FR-207-15: right end of the divider above the input row, not in the prompt.
+    let divider = format!("{} mysession ─", "─".repeat(100 - "mysession".len() - 3));
     assert!(
-        out.contains("[mysession] ❯ "),
-        "interactive prompt must show the session name, got: {out:?}"
+        out.contains(&divider) && !out.contains("[mysession]"),
+        "the top divider must show the session name, got: {out:?}"
     );
 }
 

@@ -1,6 +1,7 @@
 //! 底部區各列的內容（純函式，不碰終端）。
 
-use console::{measure_text_width, truncate_str};
+use super::divider;
+use console::{measure_text_width, strip_ansi_codes, truncate_str};
 
 /// 對話區至少保留的列數。
 const MIN_CONTENT_ROWS: u16 = 4;
@@ -14,6 +15,8 @@ pub(super) struct Content {
     pub progress: String,
     /// 輸入列提示符（可含 SGR），例如 `❯ `。
     pub label: String,
+    /// 會話名稱（原文），顯示在上分隔線右端。
+    pub name: Option<String>,
     pub input: String,
     pub status: Vec<String>,
     pub mode: String,
@@ -40,15 +43,12 @@ pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
     if status.is_empty() {
         status.push(String::new());
     }
-    // 名稱過長時只留提示符，輸入仍要有空間。
-    let label = if measure_text_width(&c.label) * 2 > width { "❯ " } else { c.label.as_str() };
     let max_input = 1 + spare - (status.len() - 1);
-    let (input, caret) = input_rows(label, &c.input, width, max_input, c.draw_caret);
-    let divider = "─".repeat(width);
-    let mut out = vec![fit(&c.progress, width), divider.clone()];
+    let (input, caret) = input_rows(&c.label, &c.input, width, max_input, c.draw_caret);
+    let mut out = vec![fit(&c.progress, width), divider::top(c.name.as_deref(), width)];
     let caret = (out.len() as u16 + caret.0, caret.1);
     out.extend(input);
-    out.push(divider);
+    out.push(divider::top(None, width));
     out.extend(status);
     out.push(fit(&c.mode, width));
     Layout { rows: out, caret }
@@ -106,9 +106,23 @@ pub(super) fn rows_above_caret(old: &Layout, cols: u16) -> u16 {
     let cols = cols.max(1) as usize;
     let above: usize = old.rows[..old.caret.0 as usize]
         .iter()
-        .map(|r| measure_text_width(r).div_ceil(cols).max(1))
+        .map(|r| wrapped_rows(r, cols))
         .sum();
     (above + old.caret.1 as usize / cols) as u16
+}
+
+/// 一列重排成 `cols` 欄後佔幾列；全形字放不進列尾時整個移到下一列。
+fn wrapped_rows(row: &str, cols: usize) -> usize {
+    let (mut rows, mut used) = (1, 0);
+    for ch in strip_ansi_codes(row).chars() {
+        let w = measure_text_width(ch.encode_utf8(&mut [0; 4]));
+        if used + w > cols {
+            rows += 1;
+            used = 0;
+        }
+        used += w;
+    }
+    rows
 }
 
 #[cfg(test)]
