@@ -1,9 +1,9 @@
-# 驗收回歸：已登錄的非產品回歸
+# 驗收回歸：已登錄的扣除項（非產品回歸／已知產品退步）
 
 由 `scripts/py/regress_waive.py add` 追加（triage／PM）；release.sh 正式版檢查只扣除 rc 與項目都相符的新失敗。只追加，不改舊列。
 
-| rc | 項目 | 登錄時間 | 登錄者 | 交接單 | 理由 |
-|---|---|---|---|---|---|
+| rc | 項目 | 登錄時間 | 登錄者 | 交接單 | 理由 | 類別 | 追蹤 |
+|---|---|---|---|---|---|---|---|
 | v0.8.0-rc.20 | SA-013 | 2026-12-23 10:25:11 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 修正沒有帶入本版，產品現況未通過、不是測試問題；v0.8.0-rc.18 已同樣 FAIL，不是 rc.20 的退步（PM 2026-12-23 同意，只限本 rc） |
 | v0.8.0-rc.20 | SA-016 | 2026-12-23 10:25:15 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 修正沒有帶入本版，產品現況未通過、不是測試問題；v0.8.0-rc.18 已同樣 FAIL，不是 rc.20 的退步（PM 2026-12-23 同意，只限本 rc） |
 | v0.8.0-rc.20 | SA-060 | 2026-12-23 10:25:19 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 修正沒有帶入本版，產品現況未通過、不是測試問題；v0.8.0-rc.18 已同樣 FAIL，不是 rc.20 的退步（PM 2026-12-23 同意，只限本 rc） |
@@ -22,3 +22,4 @@
 | v0.9.0-rc.9 | D-036 | 2026-12-23 10:26:12 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 測試期間外部改動使用者設定檔 ~/.ommd/settings.json，唯一 FAIL 是 HOME-GUARD；功能檢查全過（PM 2026-12-23 同意，只限本 rc） |
 | v0.9.0-rc.9 | D-123 | 2026-12-23 10:26:16 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 測試期間外部改動使用者設定檔 ~/.ommd/settings.json，唯一 FAIL 是 HOME-GUARD；功能檢查全過（PM 2026-12-23 同意，只限本 rc） |
 | v0.9.0-rc.9 | SA-196 | 2026-12-23 10:26:20 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 機器負載高而逾時；單獨重跑 21 PASS、0 FAIL（PM 2026-12-23 同意，只限本 rc） |
+| v0.10.0-rc.6 | SA-272 | 2026-12-23 11:53:33 | rel-triage | handoff/REGRESS-c840e208b-triage.md | #2 腳本比對錯誤：D-180 讓核准提示折行，規則全文仍完整顯示；有詢問，答 y 後才執行（PM 2026-12-23 同意，只限本 rc） | 非產品回歸 | - |
