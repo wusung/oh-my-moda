@@ -13,7 +13,8 @@ blocker_ids(ctx, now)：handoff/ 頂層、mtime 在 BLOCKER_WINDOW_S（預設 60
   先刪去否定寫法如「不擋出版」「非出版阻斷」再比對，PR #714 review）、Reply 區沒有作廢／取消／不需修標記（VOID_RE）的單
   的「**Task ID:**」欄。swe 的「**Done」不排除（PR #657 review 2026-12-23）：派工單要求先寫 Reply 再開 PR，Done＝已交 PR、不是已合入；
   本檔只排序佇列中仍 OPEN 等審的 PR，合入／關閉的 PR 本來就不在佇列，所以只排除真正撤銷的單。不讀：PR 紀錄（*-merge-platform.md：內容來自 PR 說明，作者可自寫）、PR-*、BATCH-*。
-  正式插隊方式＝派工單照規則 3e 的寫法標出版阻斷（例「出版阻斷」「擋出版」或引用 RELEASE-fail-*），不另設清單。
+  插隊方式：擋出版＝派工單照規則 3e 的寫法標出版阻斷（例「出版阻斷」「擋出版」或引用 RELEASE-fail-*）；
+  一般 PR 之間＝lead 優先清單（下段）。
 lead 優先清單（REVIEW-PRIO-lead-list，2026-12-24；起因：使用者指定最優先的 D-200 #737 與 v0.11.0 條件 D-225 被當一般 PR，排在流程類 PR 之後）：
   LEAD_LIST＝docs/coordination/review-priority.txt，lead 維護；每行一筆：Task ID（D-200）或 PR 編號（737 或 #737），行內第一個空白後當註解；
   空行、「# 」開頭（# 後不是數字）的註解行、格式不符的行略過。lead_rank(ctx, n, br, entries)：清單中第一個符合的行號（Task ID 比 pr_lib.task_rid(分支)、
