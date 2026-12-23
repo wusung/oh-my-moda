@@ -27,3 +27,5 @@ case "${f##*/}" in RELEASE-fail-*|REGRESS-*) t=$RTRIAGE ;; *) t=$TRIAGE ;; esac
 **Done when:** 測試通過，且新的 `*-rel-triage.md` 不再送到常駐 triage。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 09:45）：** 照建議 1～4 修，已派背景開 `pr/pump-rel-triage-route`（規則 3c 分派加 `*-rel-triage.md`、rel-triage 訊息改為依單上 Steps、lib-roles 巡檢排除、補測試）。完成後寫 Done。
