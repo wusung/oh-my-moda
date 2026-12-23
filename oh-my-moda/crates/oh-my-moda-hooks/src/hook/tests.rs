@@ -341,3 +341,19 @@ fn heartbeat_disabled_by_default() {
         "default/interactive must disable heartbeat"
     );
 }
+
+/// 欄位完全相同的 hook 只留第一個，與類型、matcher 無關（FR-305-12、D-177）；任一欄位不同就都執行。
+#[test]
+fn identical_hooks_are_collected_once() {
+    let groups = json!({"PreToolUse": [
+        {"matcher": "Bash", "hooks": [{"command": "x"}, {"type": "http", "url": "http://127.0.0.1/"}, {"command": "x"}]},
+        {"matcher": "Bash|Read", "hooks": [
+            {"type": "http", "url": "http://127.0.0.1/"}, {"command": "x"}, {"command": "x", "onFailure": "block"}
+        ]}
+    ]});
+    let settings = Settings { hooks: serde_json::from_value(groups).unwrap(), ..Default::default() };
+    let found = Hooks::new(settings).matching_hooks("PreToolUse", "Bash");
+    let kinds: Vec<_> = found.iter().map(|h| (h.kind.as_str(), h.on_failure)).collect();
+    use oh_my_moda_config::settings::HookOnFailure::{Block, Continue};
+    assert_eq!(kinds, [("command", Continue), ("http", Continue), ("command", Block)]);
+}

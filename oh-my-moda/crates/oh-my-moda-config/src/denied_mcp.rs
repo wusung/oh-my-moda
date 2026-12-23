@@ -154,7 +154,7 @@ impl DeniedMcpServers {
         Ok(Self { rules, env, broken: Vec::new() })
     }
 
-    /// 讀取 managed 與使用者／專案設定層（與 `HooksGate::load` 同一組候選路徑）。
+    /// 讀取 managed 與使用者／專案設定層（與 `Settings::load` 同一組候選路徑）。
     /// 設定檔不存在時略過該層；損毀時記入 [`Self::broken_files`]，呼叫端不得啟動或連線任何
     /// server（FR-115-13）。`deniedMcpServers` 形狀錯誤時回錯誤。
     pub fn load() -> Result<Self> {
