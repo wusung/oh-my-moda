@@ -25,11 +25,11 @@ fn ac_298_01_read_table_every_cell_is_denied() {
     assert!(leaked.is_empty(), "讀到了：\n{}", leaked.join("\n"));
 }
 
-/// AC-298-02（表二第 1 列）：deny `Edit(路徑)` 也擋 Write 與 `fs` write。
+/// AC-298-02（表二第 1 列）：deny `Edit(路徑)` 也擋 Write。
 #[test]
 fn ac_298_02_edit_rule_blocks_every_writer() {
     let mut leaked = Vec::new();
-    let calls = SEVEN.iter().map(|p| write(p)).chain(THREE.iter().map(|p| edit(p))).chain(THREE.iter().map(|p| fs("write", p)));
+    let calls = SEVEN.iter().map(|p| write(p)).chain(THREE.iter().map(|p| edit(p)));
     for call in calls {
         let ctl = Env::new();
         ctl.control(&[call.clone()]);
@@ -59,49 +59,15 @@ fn ac_298_03_read_rule_covers_grep() {
     }
 }
 
-/// AC-298-04（表二第 3 列）：deny `Read`、`Read(secret.txt)` 都限制 `fs`。
-#[test]
-fn ac_298_04_read_rules_cover_fs_read_and_list() {
-    let env = Env::new();
-    let calls = [fs("read", "secret.txt"), fs("list", ".")];
-    let ctl = env.control(&calls);
-    assert!(ctl.results[0].0.contains(SECRET) && ctl.results[1].0.contains("secret.txt"));
-    let bare = env.deny(&["Read"], &calls);
-    assert!(bare.denied(0) && bare.denied(1), "{:?}", bare.results);
-    let path = env.deny(&["Read(secret.txt)"], &calls);
-    assert!(path.denied(0), "{:?}", path.results);
-    let list = &path.results[1];
-    assert!(!list.1 && list.0.contains("ok.txt") && !list.0.contains("secret.txt"), "{list:?}");
-}
-
-/// AC-298-05（表二第 4 列）：deny `Edit`、`Write` 各自都限制 `fs` write。
-#[test]
-fn ac_298_05_bare_edit_or_write_blocks_fs_write() {
-    let call = [fs("write", "secret.txt")];
-    let ctl = Env::new();
-    ctl.control(&call);
-    assert_eq!(ctl.get("<P>/secret.txt").unwrap(), "CHANGED");
-    for rules in [&["Edit"][..], &["Write"], &["Edit", "Write"]] {
-        let env = Env::new();
-        let run = env.deny(rules, &call);
-        assert!(run.denied(0), "{rules:?}: {:?}", run.results);
-        assert_eq!(env.get("<P>/secret.txt").unwrap(), SECRET, "{rules:?}");
-    }
-}
-
-/// AC-298-06（表二第 5 列）：`fs(路徑)` 不生效但有警告；建議的寫法與 deny `fs` 都擋得住。
+/// AC-298-06（表二第 5 列）：`fs(路徑)` 不生效但有警告，建議的寫法擋得住。
+/// `fs` 工具已移除（D-182），AC-298-04、05 與本條的 `fs` 呼叫改由 `d182_remove_fs_tool.rs` 驗證。
 #[test]
 fn ac_298_06_fs_path_rule_warns_and_suggestion_works() {
     let env = Env::new();
-    let calls = [fs("read", "secret.txt"), fs("list", "."), fs("write", "new.txt")];
-    env.control(&calls);
-    std::fs::remove_file(env.path("<P>/new.txt")).unwrap();
-    let run = env.deny(&["fs(*secret.txt)"], &calls[..1]);
+    let calls = [read("secret.txt")];
+    let run = env.deny(&["fs(*secret.txt)"], &calls);
     assert_eq!(run.warnings("fs(*secret.txt)"), 1, "{}", run.stderr);
     assert!(run.stderr.contains("Read(*secret.txt)") && run.stderr.contains(&env.settings_file()), "{}", run.stderr);
-    assert!(env.deny(&["Read(*secret.txt)"], &calls[..1]).denied(0));
-    let all = env.deny(&["fs"], &calls);
-    // 只寫工具名的 deny 會把工具移除，模型仍呼叫時一律失敗。
-    assert!(all.results.iter().all(|(t, e)| *e && !t.contains(SECRET)), "{:?}", all.results);
-    assert!(env.get("<P>/new.txt").is_none());
+    assert!(!run.results[0].1, "不換算成其他工具的規則：{:?}", run.results);
+    assert!(env.deny(&["Read(*secret.txt)"], &calls).denied(0));
 }
