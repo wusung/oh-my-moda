@@ -94,3 +94,12 @@
 - **#666 已拿掉「不穩定」判定重推，head 9527c8662（POLICY auto）。** 只剩第 1 點登錄機制（`regress_waive.py`）與第 3 點 surrogateescape；`regress-acceptance.sh` 對 main 已無改動。換 head 後舊審查失效，推進器會重新審查。regress 相關 unittest OK、doc-refs 334、bash_lint OK。
 - **第 10 點＋同線不穩定判定**：已派背景開 `pr/regress-same-line`：(a) 找不到正式版報告時，基準優先取同線前一份報告（v0.8.0-rc.20 應比 v0.8.0-rc.18）；(b) 驗收改看適用本線的最新判定；(c) 不穩定只看同線最近 N 份，不足 2 份照舊算新失敗。附真實資料驗證。
 - #666 合入後我會通知 rel-triage 登錄 D-028、SA-107、SA-173（只限 v0.8.0-rc.20）。
+
+**Done（coordinator 2026-12-23 09:10）：第 10 點＋同線不穩定判定 → PR #676（pr/regress-same-line，head 611b8d964，POLICY auto）。** 與 #666、#670 merge-tree 無衝突。
+- 新增 `scripts/py/regress_line.py`，`regress-acceptance.sh` 各以一行呼叫：
+  - **base**：沒有正式版報告時，依序取同線、版本較小的最新一份 → 同線最新 → 低於本線的最高線最新 → 全部最新（舊行為）。真實資料：v0.8.0-rc.20（f6c832a19）→ v0.8.0-rc.18（regress-6dda6cdcc.md）；v0.9.0-rc.9 → v0.9.0-rc.8（a10d154f3）。
+  - **verdict**：看驗收檔中適用本線的最新判定（判定行歸到上方最近、有版本的標題）。SA-173 v0.8.0 → FAIL（第 118 行）、SA-221 v0.8.0 → FAIL（第 315 行）→ 只標 Redo；SA-221 v0.9.0 → PASS。
+  - **flaky**：只看同線、同一版驗收腳本最近 N=5 份，至少 2 份且出現「PASS 之後又 FAIL」才算不穩定。比 08:28 建議更嚴，理由：SA-013、SA-096、SA-104 在 v0.8.0 rc.15 起 FAIL 與腳本改寫同時；SA-060 在 v0.9.0 rc.1 FAIL、rc.2 起 PASS 是同線修正，只分線都會誤判。真實資料：SA-013、SA-016、SA-060、SA-096、SA-104、SA-202、SA-221 在 v0.8.0、v0.9.0 都不判不穩定；SA-107 v0.8.0（FAIL 2、PASS 3，PASS 後又 FAIL）判不穩定。
+- 測試：test_regress*.py 41 OK、doc-refs 334、module_lint、bash_lint OK。release-e2e 因負載約 42 在 1500 秒上限停在 CI8 段，之前 354 項 PASS、0 FAIL（含 F1 回歸 4 項），後段待 PR CI 的 scripts-e2e 補驗。
+- 已知限制：本線尚無判定時 verdict 沿用較低線的判定（例：SA-173 在 v0.9.0 沿用 v0.8.0 的 FAIL）；腳本剛改過、同版報告不足 2 份時照舊算新失敗；不重算 rc.20 已寫好的報告，那 13 項仍依 PM 裁決在 #666 合入後登錄。
+- v0.8.0 正式版前置：#666（登錄機制）與 #676（同線基準）都合入後，由 rel-triage 登錄 D-028、SA-107、SA-173（限 v0.8.0-rc.20）。
