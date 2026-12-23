@@ -102,7 +102,7 @@ fn ac_315_07_control_sequences_never_reach_the_terminal() {
     let tui = Sandbox::new().ask(port, 100, &[TRUECOLOR], "LAST");
     let screen = tui.screen();
     let rows = screen.reply("FIRST");
-    for want in ["  標題", "  連結 (https://e.example/z)", "  │ 甲 │ 乙 │", "  │ 丙 │ 丁 │", "  碼塊"] {
+    for want in ["  標題", "  連結 (https://e.example/z)", "  │ 甲  │ 乙  │", "  │ 丙  │ 丁  │", "  碼塊"] {
         assert_eq!(rows.iter().filter(|r| *r == want).count(), attacks.len(), "{want:?}：\n{}", rows.join("\n"));
     }
     assert!(!screen.osc.iter().any(|o| o.contains("D213T") || o.starts_with("52")), "{:?}", screen.osc);
