@@ -29,3 +29,9 @@
 **Received（coordinator 2026-12-23 10:45）**
 - **Step 1 Done：** 手動 `gh workflow run release-notes-sync.yml --ref main`，run 51230988762 success，log「更新 v0.8.0」；`gh release view v0.8.0` 內文已是正式版段落（首行「這是 v0.6.0 之後的第一個正式版…」）。AC 1 達成。
 - **Step 2：** 已交背景開 `pr/release-notes-after-create`：release.yml 建立 Release 後改以 main 最新 changelog 更新內文（或於最後觸發同步，擇穩者並寫理由）。改 `.github/**` 屬敏感路徑，預期 POLICY user-merge，由使用者合併；PR 開出後補 Done 並列給使用者。v0.9.0 正式版前若未合入，出版後我照 Step 1 再手動同步一次。
+
+**Done（coordinator 2026-12-23 10:47）：Step 2 PR #688（`pr/release-notes-after-create`，head b5b12d0c6，POLICY auto——pr_policy 2026-12-16 起 `pr/*` 改 `.github/**` 走流程合併）。**
+- release.yml 新增 `notes` job（`needs: release`，頁面建立後才跑）：重新 checkout main 取當下最新 `docs/changelog.md`，以 `release_notes.py notes` 取該版段落，與頁面內文不同才 `gh release edit --notes-file`（只改內文）。權限只 `contents: write`；job 層 `concurrency: release-notes-sync`（不取消），與同步工作流依序執行，避免舊段落蓋新段落。
+- 不採「最後觸發同步」：需 `actions: write`（可取消／重跑任何工作流），且同步掃全部 Release。
+- 時序涵蓋：changelog 推送早於 notes job checkout → notes job 讀到；晚於頁面建立 → 推送觸發的同步讀到。AC 2 由此達成。
+- 檢查：actionlint 無錯、doc-refs 334、test_release_notes 14 OK、bash_lint OK。release.md 同 commit 更新。
