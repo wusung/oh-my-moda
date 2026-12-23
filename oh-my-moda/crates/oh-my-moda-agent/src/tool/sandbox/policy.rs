@@ -117,6 +117,8 @@ fn protected(writable: &[PathBuf], ctx: &Context) -> Vec<PathBuf> {
     for dir in ctx.home.iter().flat_map(|h| [h.join(".ommd"), h.join(".claude")]) {
         out.extend(USER_SETTINGS.iter().map(|f| dir.join(f)));
     }
+    // 資料夾信任清單，以及 MCP 伺服器與其核准紀錄：改寫後，專案的 hooks 或伺服器會在沙箱外執行。
+    out.extend(ctx.home.iter().flat_map(|h| [oh_my_moda_config::trust::list_path(h), h.join(".ommd.json")]));
     out
 }
 
