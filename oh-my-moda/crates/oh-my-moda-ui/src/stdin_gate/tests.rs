@@ -37,8 +37,19 @@ fn pending_and_prompt_flag() {
     assert!(!prompt_waiting());
     let guard = PromptGuard::new();
     assert!(prompt_waiting());
+    // 詢問期間不重畫既有內容（D-215）。
+    crate::progress_line::unless_prompting(|| panic!("詢問期間不得重畫"));
     drop(guard);
     assert!(!prompt_waiting());
+
+    // 重畫期間詢問不會開始。
+    let mut asking = None;
+    crate::progress_line::unless_prompting(|| {
+        asking = Some(std::thread::spawn(|| drop(PromptGuard::new())));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!prompt_waiting());
+    });
+    asking.expect("沒有詢問時要重畫").join().unwrap();
 }
 
 #[cfg(unix)]

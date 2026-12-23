@@ -186,7 +186,10 @@ pub fn log_with(category: &str, message: impl FnOnce() -> String) {
                 let _ = g.write_all(line.as_bytes());
             }
         }
-        None => eprint!("{line}"),
+        None => {
+            eprint!("{line}");
+            crate::terminal_output::note();
+        }
     }
 }
 

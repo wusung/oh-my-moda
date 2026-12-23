@@ -26,6 +26,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub mod assistant_text;
+pub mod live_turn;
+mod repair;
 pub mod session_record;
 
 /// Prefix used to tag the truncation marker message so
@@ -149,7 +151,8 @@ pub fn entry_tokens(e: &HistoryEntry) -> u64 {
     }
 }
 
-/// Split entries into turns: a new turn starts at each `User` entry.
+/// Split entries into turns: a new turn starts at each `User` entry that does
+/// not directly follow another one (D-198: one turn may hold several messages).
 /// Returns (start, end) index pairs covering the whole slice.
 fn turn_boundaries(entries: &[HistoryEntry]) -> Vec<(usize, usize)> {
     let mut turns = Vec::new();
@@ -158,7 +161,7 @@ fn turn_boundaries(entries: &[HistoryEntry]) -> Vec<(usize, usize)> {
     }
     let mut start = 0;
     for (i, e) in entries.iter().enumerate().skip(1) {
-        if matches!(e, HistoryEntry::User { .. }) {
+        if matches!(e, HistoryEntry::User { .. }) && !matches!(entries[i - 1], HistoryEntry::User { .. }) {
             turns.push((start, i));
             start = i;
         }
@@ -275,13 +278,16 @@ pub fn truncation_marker(dropped_messages: usize, dropped_tokens: u64) -> Genera
 pub struct HistoryRecorder {
     path: PathBuf,
     entries: Arc<Mutex<Vec<HistoryEntry>>>,
+    /// 進行中回合尚未寫入的內容（D-217）。
+    live: Arc<Mutex<live_turn::LiveTurn>>,
     file_ok: bool,
     record_keeper: Option<session_record::RecordKeeper>,
 }
 
 impl HistoryRecorder {
     /// Open (or create) the history file at `path`, seeding the in-memory
-    /// buffer with `initial` (the entries read at resume time).
+    /// buffer with `initial` (the entries read at resume time). Tool calls
+    /// without a result get one in memory only; the file is not rewritten (D-217).
     pub fn open(path: PathBuf, initial: Vec<HistoryEntry>) -> Self {
         let file_ok = path
             .parent()
@@ -289,7 +295,8 @@ impl HistoryRecorder {
             .unwrap_or(false);
         Self {
             path,
-            entries: Arc::new(Mutex::new(initial)),
+            entries: Arc::new(Mutex::new(repair::fill_missing_results(initial))),
+            live: Arc::default(),
             file_ok,
             record_keeper: None,
         }
@@ -327,6 +334,7 @@ impl HistoryRecorder {
         if let Ok(line) = serde_json::to_string(&entry) {
             self.append_line(&line);
         }
+        self.live().recorded(&entry);
     }
 
     /// 只寫入檔案、不進對話緩衝的附加行（例：REQ-091 goal 事件）。
@@ -356,6 +364,7 @@ impl HistoryRecorder {
         if let Ok(mut guard) = self.entries.lock() {
             guard.push(entry.clone());
         }
+        self.live().recorded(&entry);
         let Ok(mut value) = serde_json::to_value(&entry) else {
             return;
         };

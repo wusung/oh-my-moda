@@ -18,6 +18,7 @@ use crate::bash_words::split_words;
 use crate::permission_rules::RuleDecision;
 use crate::settings::{PermissionMode, PermissionPrompts};
 
+pub mod bash_files;
 pub mod fs_command;
 mod hook_vote;
 pub mod protected;

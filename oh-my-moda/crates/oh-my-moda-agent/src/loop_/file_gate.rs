@@ -5,11 +5,12 @@ use crate::tool::file_access::FileTarget;
 use crate::tool::{worktree_access, HiddenPaths, Tool};
 use oh_my_moda_config::path_rules::{self, Roots};
 use oh_my_moda_config::permission_rules::RuleDecision;
+use oh_my_moda_config::settings::PermissionMode;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-fn cwd_and_home() -> (PathBuf, Option<PathBuf>) {
+pub(super) fn cwd_and_home() -> (PathBuf, Option<PathBuf>) {
     (std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), std::env::var_os("HOME").map(PathBuf::from))
 }
 
@@ -42,14 +43,16 @@ impl AgenticLoop {
             return Some(reason);
         }
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
-        let rule = rule_decision::evaluate(tool_name, args, &self.settings, None, &mapped, None, Some(target));
+        // deny 不受權限模式影響，`mode` 只影響 Bash
+        let rule = rule_decision::evaluate(tool_name, args, &self.settings, None, PermissionMode::Manual, None, Some(target));
         let RuleDecision::Deny(text) = &rule else { return None };
         let reason = format!("permission denied by settings: {mapped}({}) 命中 deny 規則 \"{text}\"", target.raw());
         Some(rule_decision::explained(reason, &rule, Some(target)))
     }
 
     /// 核准之後、執行之前的檢查。`target` 是判定過的檔案；參數在核准時被改過（prompt tool 的
-    /// `updatedInput`、全域參數）時重新解析。一律重驗 deny：等待核准期間檔案可能被換成連結。
+    /// `updatedInput`、全域參數）時重新解析。檔案工具一律重驗 deny：等待核准期間檔案可能被換成連結。
+    /// 核准工具改寫的 Bash 命令不重驗，照 CC（D-222）。
     /// PreToolUse hook 在判定之前已執行，這裡不重跑（D-196）。
     /// 回傳要執行的檔案，或給模型的拒絕訊息。
     pub(super) fn check_before_run(
@@ -73,8 +76,11 @@ impl AgenticLoop {
 
     /// 執行工具；檔案工具以判定過的路徑開檔，搜尋與列出略過 deny `Read(路徑)` 的檔案與工作目錄圍欄外的檔案。
     pub(super) async fn run_tool(&self, tool: &Arc<dyn Tool>, name: &str, args: Value, target: Option<&FileTarget>) -> anyhow::Result<Value> {
+        self.mark_tool_started();
         let Some(target) = target else {
-            return self.invoke_fenced(name, &args, tool.invoke(args.clone())).await;
+            let result = self.invoke_fenced(name, &args, tool.invoke(args.clone())).await;
+            crate::loop_helpers::wait_if_escaped().await; // 工具自己的詢問（worktree、plan mode）按了 Esc
+            return result;
         };
         let hidden = HiddenPaths::new(&self.settings.permissions, &roots());
         self.invoke_fenced(name, &target.gate_args(&args), target.invoke(tool.as_ref(), &args, &hidden)).await

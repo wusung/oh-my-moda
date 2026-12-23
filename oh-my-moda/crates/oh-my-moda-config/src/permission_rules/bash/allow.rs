@@ -1,0 +1,231 @@
+//! 帶範圍的 allow 規則（FR-153-28～32）：白名單，看不懂的一律不放行。
+
+use std::path::{Component, Path};
+
+use super::prefix::allow_positions;
+use super::segment::{assignment, base_name, is_complete, join, text_from, Reading};
+use super::writes::{approve, edit_rules, Place};
+use super::{short, Pattern};
+use crate::bash_script::{Heading, Item, Simple, Token};
+use crate::permission::scope::within_working_directories;
+
+/// 帶範圍的規則不放行更長的命令。
+const MAX_CHARS: usize = 10_000;
+
+/// 不論有沒有規則都不放行：會執行引數中的命令，或取代目前的 shell。
+const NEVER: [&str; 3] = ["eval", "exec", "setsid"];
+
+/// 命令可以放行時回傳其中一條規則，否則回傳原因。
+pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Pattern<'r>], place: Option<&Place>) -> Result<&'r str, String> {
+    let edits = place.map(|p| edit_rules(p.permissions));
+    let place = place.zip(edits.as_ref()).map(|(p, permissions)| Place { permissions, ..*p });
+    let place = place.as_ref();
+    if readings.iter().any(|r| r.parsed.is_err()) {
+        return Err("無法解析這個命令，allow 規則不放行".to_string());
+    }
+    let same = |text: &str| !text.contains('*') && (text == command || text == command.trim());
+    if let Some(exact) = patterns.iter().find(|p| p.text.as_deref().is_some_and(same)) {
+        for reading in readings {
+            let mut all = Vec::new();
+            commands(&reading.items, &mut all);
+            let moved = all.iter().any(|cmd| changes_directory(cmd));
+            all.iter().flat_map(|cmd| &cmd.writes).try_for_each(|w| approve(w, moved, place))?;
+        }
+        return Ok(exact.rule);
+    }
+    if command.chars().count() > MAX_CHARS {
+        return Err(format!("命令超過 {MAX_CHARS} 個字元，只有不帶範圍的 allow 規則才放行"));
+    }
+    if command.contains("$\\\n") || command.contains('\0') {
+        return Err("命令在 `$` 之後換行，allow 規則不放行".to_string());
+    }
+    let mut walker = Walker { patterns, place, moved: false, rule: None };
+    for reading in readings {
+        if !is_complete(&reading.items) {
+            return Err("命令的語法不完整，allow 規則不放行".to_string());
+        }
+        // 迴圈中後面的 `cd` 也會影響前面的寫入
+        walker.moved = reading.items.contains(&Item::Open) && reading.items.iter().any(|i| matches!(i, Item::Command(c) if changes_directory(c)));
+        walker.run(&reading.items)?;
+    }
+    walker.rule.ok_or_else(|| no_rule(command))
+}
+
+fn no_rule(segment: &str) -> String {
+    format!("沒有 allow 規則符合「{}」", short(segment))
+}
+
+/// 所有簡單命令，含子 shell 與替換內的。
+fn commands<'a>(items: &'a [Item], out: &mut Vec<&'a Simple>) {
+    for item in items {
+        match item {
+            Item::Command(cmd) => {
+                cmd.subs.iter().for_each(|sub| commands(sub, out));
+                out.push(cmd);
+            }
+            Item::Group(inner) => commands(inner, out),
+            Item::Op(_) | Item::Open | Item::Brace | Item::Branch | Item::Close | Item::Coproc | Item::Function => {}
+        }
+    }
+}
+
+fn changes_directory(cmd: &Simple) -> bool {
+    let words = &cmd.written.words;
+    let last = allow_positions(words).pop().unwrap_or_default();
+    let name = words[last.min(words.len())..].iter().find(|w| assignment(&w.raw).is_none());
+    name.is_some_and(|w| matches!(w.plain.as_str(), "cd" | "pushd" | "popd"))
+}
+
+struct Walker<'p, 'r> {
+    patterns: &'p [Pattern<'r>],
+    place: Option<&'p Place<'p>>,
+    moved: bool,
+    /// 第一條用到的規則。
+    rule: Option<&'r str>,
+}
+
+impl Walker<'_, '_> {
+    fn run(&mut self, items: &[Item]) -> Result<(), String> {
+        let refuse = |what: &str| Err(format!("命令含 {what}，帶範圍的 allow 規則不放行"));
+        for item in items {
+            match item {
+                Item::Command(cmd) => self.command(cmd)?,
+                Item::Op(_) | Item::Open | Item::Branch | Item::Close => {}
+                Item::Group(_) => return refuse("`( … )`"),
+                Item::Brace => return refuse("`{ … }`"),
+                Item::Coproc => return refuse("`coproc`"),
+                Item::Function => return refuse("函式定義"),
+            }
+        }
+        Ok(())
+    }
+
+    fn command(&mut self, cmd: &Simple) -> Result<(), String> {
+        let written = &cmd.written;
+        match &written.heading {
+            None => {}
+            Some(Heading::For(words)) => check_loop(words)?,
+            Some(Heading::Select(_)) => return Err("命令含 `select`，帶範圍的 allow 規則不放行".to_string()),
+            Some(Heading::Case(_)) => return Err("命令含 `case`，帶範圍的 allow 規則不放行".to_string()),
+            Some(Heading::Heredoc) => return Err("命令含會展開的 here-doc，帶範圍的 allow 規則不放行；分隔字可加上引號".to_string()),
+        }
+        for redirect in &written.redirects {
+            // dash 會把這些寫法拆成另一個命令或引數
+            if redirect.fd.len() > 1 || (redirect.op.starts_with("&>") && redirect.at < written.words.len()) {
+                return Err(format!("「{}」在不同的 shell 有不同的結果，allow 規則不放行", short(&redirect.raw)));
+            }
+            check_word(&redirect.target)?;
+        }
+        written.words.iter().try_for_each(check_word)?;
+        // 算術式也會當成命令解析一次；其他展開已由 `check_word` 拒絕，這裡再確認一次
+        let math = written.words.iter().any(|w| w.expansions.iter().any(|e| is_arithmetic(e)));
+        if !cmd.subs.is_empty() && !math {
+            return Err("命令含命令替換或行程替換，帶範圍的 allow 規則不放行".to_string());
+        }
+        if !written.words.is_empty() {
+            self.words(cmd)?;
+        }
+        cmd.writes.iter().try_for_each(|w| approve(w, self.moved, self.place))?;
+        self.moved |= changes_directory(cmd);
+        Ok(())
+    }
+
+    fn words(&mut self, cmd: &Simple) -> Result<(), String> {
+        let words = &cmd.written.words;
+        let positions = allow_positions(words);
+        let last = positions.last().copied().unwrap_or_default();
+        let shown = || text_from(cmd, 0);
+        let Some(name) = words[last..].iter().find(|w| assignment(&w.raw).is_none()) else {
+            return Err(format!("「{}」只設定變數，帶範圍的 allow 規則不放行", short(&shown())));
+        };
+        let plain = name.raw == name.plain && name.expansions.is_empty();
+        if !plain || (name.raw.contains(['*', '?', '[']) && !matches!(name.raw.as_str(), "[" | "[[")) {
+            return Err(format!("命令名稱「{}」含引號、反斜線、變數或萬用字元，allow 規則不放行", short(&name.raw)));
+        }
+        if NEVER.contains(&base_name(&name.raw)) {
+            return Err(format!("帶範圍的 allow 規則不放行 `{}`", base_name(&name.raw)));
+        }
+        let mut texts: Vec<String> = positions.iter().map(|at| join(words[*at..].iter().map(|w| w.raw.as_str()))).collect();
+        if !cmd.written.redirects.is_empty() {
+            texts.extend(positions.iter().map(|at| text_from(cmd, *at)));
+        }
+        if let Some(found) = self.patterns.iter().find(|p| texts.iter().any(|t| p.matches(t))) {
+            self.rule.get_or_insert(found.rule);
+            return Ok(());
+        }
+        if self.is_harmless(words) { Ok(()) } else { Err(no_rule(&shown())) }
+    }
+
+    /// 無副作用的內建命令，不需要規則。
+    fn is_harmless(&self, words: &[Token]) -> bool {
+        let (name, args) = (words[0].raw.as_str(), &words[1..]);
+        match name {
+            "pwd" | "true" | "false" | ":" | "echo" => true,
+            // `printf -v` 會設定變數
+            "printf" => args.first().is_none_or(|a| !a.plain.starts_with('-')),
+            // bash 會執行陣列索引中的命令替換，即使寫在單引號內
+            "test" | "[" | "[[" => !args.iter().any(|a| a.plain.contains("$(") || a.plain.contains('`')),
+            "cd" => matches!(args, [to] if self.stays_inside(to)),
+            _ => false,
+        }
+    }
+
+    /// `cd` 到工作目錄內的一般路徑。
+    fn stays_inside(&self, to: &Token) -> bool {
+        let path = Path::new(&to.plain);
+        let plain = to.expansions.is_empty() && !to.plain.is_empty() && !to.plain.starts_with(['-', '~']) && !to.plain.contains(['*', '?', '[']);
+        plain
+            && !path.components().any(|c| c == Component::ParentDir)
+            && (path.is_absolute() || !self.moved)
+            && self.place.is_some_and(|p| within_working_directories(path, p.cwd))
+    }
+}
+
+/// 迴圈變數不得是會影響後面命令的環境變數。
+fn check_loop(words: &[Token]) -> Result<(), String> {
+    let harmless = |name: &str| !name.contains("proxy") && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if !words.first().is_some_and(|w| harmless(&w.raw)) {
+        return Err("迴圈變數可能影響後面的命令，allow 規則不放行；請改用小寫名稱".to_string());
+    }
+    words.iter().try_for_each(check_word)
+}
+
+/// 字詞不得含 `$HOME`、數字運算以外的展開，也不得含大括號展開。
+fn check_word(word: &Token) -> Result<(), String> {
+    let known = |e: &String| e == "$HOME" || is_arithmetic(e);
+    if let Some(odd) = word.expansions.iter().find(|e| !known(e)) {
+        return Err(format!("命令含「{}」，帶範圍的 allow 規則不放行", short(odd)));
+    }
+    if expands_braces(&word.raw) {
+        return Err(format!("命令含大括號展開「{}」，帶範圍的 allow 規則不放行", short(&word.raw)));
+    }
+    Ok(())
+}
+
+/// `$((…))`，內容只有數字與運算符號。
+fn is_arithmetic(expansion: &str) -> bool {
+    let inner = expansion.strip_prefix("$((").and_then(|e| e.strip_suffix("))"));
+    inner.is_some_and(|e| e.chars().all(|c| c.is_ascii_digit() || " +-*/%()".contains(c)))
+}
+
+/// 是否有沒加引號的 `{a,b}` 或 `{1..3}`。
+fn expands_braces(raw: &str) -> bool {
+    let (mut quote, mut open, mut splits) = (None, false, false);
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some('\''), '\'') | (Some('"'), '"') => quote = None,
+            (None | Some('"'), '\\') => {
+                chars.next();
+            }
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(c),
+            (None, '{') => open = true,
+            (None, ',') => splits |= open,
+            (None, '.') => splits |= open && chars.peek() == Some(&'.'),
+            (None, '}') if splits => return true,
+            (None, _) => {}
+        }
+    }
+    false
+}
