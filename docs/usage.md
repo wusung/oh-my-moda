@@ -1600,9 +1600,26 @@ ommd -p "說明這個專案" --output-format stream-json --include-partial-messa
 
 ### agent-prompt 子命令（對應 SA-217）
 
-> 已知限制：指定自訂代理時，會改用預設代理執行（SA-217）。
+> 已知限制（v0.10.x 以前）：指定自訂代理時，會改用預設代理執行。v0.11.0 起修正，尚未出版。
 
-`ommd agent-prompt` 向特定代理發送提示詞，支援 `--json` 旗標列出所有已註冊代理類型及其 system prompt。
+`ommd agent-prompt <代理> <提示詞>` 向特定代理發送提示詞，支援 `--json` 旗標列出所有已註冊代理類型及其 system prompt。
+
+```bash
+ommd --agents '[{"name":"sec-auditor","description":"安全審查","prompt":"You audit security."}]' \
+  agent-prompt audit "檢查這段程式碼是否有漏洞"
+```
+
+代理的比對規則（v0.11.0 起，尚未出版），依序採用第一個有符合的規則：
+
+1. 名稱完全相同（區分大小寫）。
+2. 名稱相同，不分大小寫。
+3. 名稱包含該字串，不分大小寫。
+
+| 情況 | 行為 |
+|---|---|
+| 規則 2 或 3 符合多個 | 不送出請求，結束碼 1，stderr 列出所有符合的名稱 |
+| 沒有符合的代理（含 `--agents` 載入失敗） | 不送出請求，結束碼 1，stderr 為 `agent not found` 並列出已註冊的代理 |
+| 代理或提示詞是空字串或只有空白 | 視為缺少參數，不送出請求，結束碼 2 |
 
 （對應 SA-217）
 
