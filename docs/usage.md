@@ -639,7 +639,7 @@ echo "繼續剛才的工作" | ommd --resume <id>   # 以 stdin 內容續接
 
 `ommd` 互動模式下的非法 UTF-8 輸入不再終止 session：
 
-- TTY 下：非法 UTF-8 輸入以錯誤提示寫入 stderr，session 繼續運行；讀取錯誤與 EOF 行為與既有不變。
+- TTY 下：session 繼續運行，讀取錯誤與 EOF 行為與既有不變。v0.9.0 以前（含）會把錯誤提示寫入 stderr 並丟棄整行；v0.10.0 使用固定底部輸入區時不會提示，見下方已知限制。
 - 非 TTY 與讀取錯誤：維持 exit 1，輸出 `Error reading input`。
 - `read_raw_line` 用 `?` 傳播 `io::Error`，`InvalidUtf8` 用 `from_utf8_lossy` 回報，不會因編碼錯誤 panic。
 
