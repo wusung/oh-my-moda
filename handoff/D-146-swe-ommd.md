@@ -67,4 +67,28 @@
 
 ## Reply
 
-REPLY-PENDING
+REPLY-DONE
+
+commit: cbb06bbe4 ([D-146-swe-ommd cbb06bbe4] D-146: 較高層以字串設定模型時保留較低層的端點與金鑰（試跑）)
+lint 末行: MODULE-LINT OK 710
+--stat 完整輸出:
+ docs/usage.md                                      |  2 +
+ .../oh-my-moda-cli/tests/d113_endpoint_trust.rs    |  2 +
+ .../tests/d113_endpoint_trust/bare_model.rs        | 51 ++++++++++++++++++++++
+ .../oh-my-moda-config/src/settings/layer_merge.rs  |  8 ++++
+ .../src/settings/layer_merge/bare_model.rs         | 30 +++++++++++++
+ .../src/settings/layer_merge/bare_model/tests.rs   | 46 +++++++++++++++++++
+ .../settings/layer_merge/model_origins/tests.rs    |  7 +-- 
+ .../src/settings/layer_merge/tests.rs              | 48 ++++++++++++++++++++
+ 8 files changed, 191 insertions(+), 3 deletions(-)
+
+Step 3 自查結果:
+- imports: bare_model.rs 使用 serde_json::{Map, Value}（皆已實際使用）；layer_merge.rs 已 import Map、Value；tests.rs 使用 super::*、serde_json::json；cli bare_model.rs 使用 support::{assert_blocked, assert_sent, model_json, Sandbox, ENDPOINT, KEY}（皆實際使用）。
+- 未使用變數: 無。
+- 字串與 Value 比較型別: keep_lower_fields 以 let Value::String(name) = ... 匹配；無跨型別比較。
+- assert! 訊息含大括號: tests.rs 中 assert_eq! 的訊息使用 "{layer}" 等位置參數（非 {} 飛行內插），無需跳脫；cli bare_model.rs 使用字串連結，無大括號訊息。
+- 「不得外送」測試自查（bare_model.rs untrusted_project_endpoint_does_not_get_user_key）: proj/ommd.json 寫 model_json(ENDPOINT, "")（endpoint 來自專案檔）、proj/.claude/settings.local.json 寫 {"model":"x"}（使用者 store_key 提供 KEY）。合併後 model.name="x"（取較高層 local 字串），endpoint=ENDPOINT（來源 project/proj/ommd.json，project=true），api_key=""（未設，來源無）。endpoint 來自未信任專案 → model_access 阻止使用者金鑰外送，assert_blocked 斷言 hits()==0 與 exit code 1。
+
+交接單沒要求但有改的地方: 無（僅交接單列出的 6 項）。
+
+未完成的步驟與原因: 無。全部 6 項已完成並 commit。
