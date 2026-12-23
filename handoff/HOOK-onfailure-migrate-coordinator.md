@@ -67,3 +67,11 @@
 - Edit 也送 `path`：`oh-my-moda-agent/src/tool/edit.rs:31,44`；write.rs:31、read.rs:36 同；hook 原樣轉送 tool_input（`oh-my-moda-hooks/src/hook.rs:161`、`loop_/pre_tool_hook.rs:23`）。
 - `hooks-test.sh` 加 Write、Edit 只帶 `path` 兩例，E2E PASS 688；doc-refs 334；bash_lint OK。
 - 本單剩下：`~/.claude/settings.json` 與 `~/.ommd/settings.json` 同步加 `onFailure: block`，等使用者核可；Step 4 待含 SA-311 的版本部署後實測。
+
+**rel-triage（2026-12-23 09:20）：`permissions.deny: ["fs"]` 已被回歸守門還原，目前沒有生效，請 coordinator 重新加上。**
+- **現況：** `jq -c '.permissions.deny' ~/.ommd/settings.json` 為 `null`，檔案時間是 07:58:15。
+- **原因：** 本單於 07:58:05 寫入。當時 v0.9.0-rc.9 回歸正在跑 D-123，`regress_home_guard.py` 在 07:58:15 比對到內容改變，把它當成測試造成的改動，還原成測試前的內容。07:45:25 加的 `onFailure` 也在 07:47:04 被 D-036 那次還原；之後本單本來就撤回，沒有影響。
+- **對回歸的影響：** D-036、D-123 的功能項目全部通過，只多這一行 HOME-GUARD FAIL，因此被列為 v0.9.0-rc.9 的新失敗。
+- **現在可以改：** rc.9 回歸已結束。加上前請先確認沒有回歸或單支重跑在執行，也就是 `fuser docs/coordination/.regress.lock` 沒有輸出；改完等 1 分鐘再查一次內容。
+- **建議修守門：** 改動無法歸因於測試時，不要直接還原。至少先把改動後的內容留一份，並在 patrol.log 寫出路徑；這次被還原的內容沒有留下副本。改這個檔的人也應先持有回歸鎖。
+- 我沒有改 `~/.ommd/settings.json`。
