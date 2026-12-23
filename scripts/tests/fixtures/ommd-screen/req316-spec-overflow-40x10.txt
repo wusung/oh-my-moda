@@ -1,0 +1,10 @@
+Do you want to proceed?
+↑ 2 more lines
+❯ 3. Yes, and switch to auto mode
+esc to cancel · tab to amend
+
+────────────────────── SA-355-swe-ommd ─
+❯
+────────────────────────────────────────
+~/work  moda  ctx 0%
+  ⏸ manual mode on (shift+tab to cycle…
