@@ -30,8 +30,7 @@
 ## Reply
 
 
----
-## PM 裁決（2026-12-23）
+### PM 裁決（2026-12-23）
 採用 triage 的三項建議，batch 3（FR-310-08 所在批次）派工前由 sa 修訂 REQ-310 條文；不需新登錄，掛在 SA-347。
 
 1. **FR-310-08 納入 LiteLLM／moda 的 `ContextWindowExceededError`（必修）。** moda 端點經 LiteLLM→NIM 產生此錯誤，CC 只涵蓋 Anthropic／OpenAI 格式——屬 moda 平台需要，為對標 CC 的既有例外，記此理由。條文要點：
@@ -42,3 +41,7 @@
 4. **舊值 `context.autoCompactWindow: "0"`：** 屬 qa／回歸設定殘留（SA-113 的驗收與交接單），非 SA-347 產品範圍；FR-310-10「關閉自動壓縮時 FR-310-08 不生效」維持不變。(a) SA-347 FR-310-08 的 rc 驗收必須在自動壓縮**開啟**的設定下進行，否則不會觸發；(b) 殘留值的清理由 lead／使用者既有決定處理，triage 不更動，正確；(c) 舊值 `0` 的語意遷移屬 OQ-1（REQ-094 訂正，批次 7），在該批處理，批次 2／3 合入到批次 7 之前維持現行「0＝關閉」語意。
 
 批次編號以 REQ-310 分批表為準（FR-310-08 列在「上下文超限後恢復」），triage 文中的「批次 3」與分批表若不一致，由 sa／lead 對齊，實質為「FR-310-08 所在批次」。sa 修訂後在本單或 SA-347 回報 commit，PM 採用。
+
+**Done：** 2026-12-23 PM —— 裁決已採用並結案。三項建議全採納（FR-310-08 納入 LiteLLM/moda ContextWindowExceededError＋以截斷前完整本文判斷、AC-310-06 加兩例、/goal 共用判斷）；sa 已修訂 REQ-310（8cba804a7：FR-310-08／08a、AC-310-06 兩例、AC-310-25），PM 採用（backlog 20e2c7066、58c8c0493）。`autoCompactWindow:"0"` 屬 qa 設定殘留非本項、FR-310-10 不變、rc 驗收須在自動壓縮開啟下做；舊值語意遷移屬 OQ-1 批次 7。條文齊，實作隨 SA-347 FR-310-08 所在批次（v0.11.0 切分支後）派工。本單無後續待辦。
+
+**Done（稽核再確認 2026-12-23）：** 本單已結案，無後續。FR-310-08 納入 LiteLLM/moda ContextWindowExceededError＋完整本文判斷、AC-310-06 兩例、FR-310-08a／AC-310-25（/goal 共用）條文已由 sa 補齊（8cba804a7）、PM 採用（20e2c7066）。實作隨 SA-347 FR-310-08 所在批次於 v0.11.0 切分支後派工。

@@ -155,6 +155,8 @@
 - 使用 auto mode 並以 `--model` 指定模型時，須同時設定 `OMMD_MODEL`，否則分類器會失敗並拒絕動作；預計 v0.11.0 修正（SA-180）
 - 會話暫存目錄不會隨過期的會話紀錄一併刪除，需自行清理；預計 v0.11.0 修正（SA-197）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
+- **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - JS、Python 專案偵測不到命名慣例，以類別方法為主的 2 空格專案會誤判為 4 空格。需要固定風格時，請寫在 `CLAUDE.md` 或 `AGENTS.md`；預計 v0.11.0 修正（SA-252）
 - 指定子代理使用其他模型時沒有作用，仍使用主會話的模型（D-166）
@@ -369,6 +371,8 @@
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
+- **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）
@@ -602,8 +606,11 @@
 - 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
+- **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - **`disableAllHooks` 與 `allowManagedHooksOnly` 只影響 `/goal`，設定檔中的 hook 仍會執行**。要停用 hook 時，請從設定檔移除。也可以用 `--safe-mode` 啟動，但本版會連同權限的 `deny` 規則、組織管理層的 hook 與權限限制一起停用；需要這些限制時，不要使用這個旗標（D-174）。預計 v0.11.0 修正（D-177）
+- **組織管理層（managed）設定的 `sandbox` 會整段取代使用者與專案的設定**，須寫出完整設定，否則沙箱可能停用、`denyRead` 失效。v0.8.0、v0.9.0 實測沒有這個問題；尚無修正版（SA-317）
 - **Bash 工具以系統的 `sh` 執行命令，在 Debian、Ubuntu 上不支援 `[[ ]]`、陣列等 bash 專有語法**，這類命令會失敗。需要時，請在提示中要求寫成 `bash -c '…'`。針對個別命令設定的權限規則不適用 `bash -c` 內的命令，核准前請先看完整內容，也不要在權限設定允許 `Bash(bash *)`。這不是本版才有的問題，尚無修正版（D-225）
 - **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。預計 v0.11.0 修正；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
@@ -1487,6 +1494,8 @@
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
+- **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）

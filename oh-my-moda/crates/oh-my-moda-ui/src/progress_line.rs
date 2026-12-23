@@ -62,6 +62,15 @@ pub fn erase() {
     lock().erase(&mut io::stdout());
 }
 
+/// 沒有提示在等待輸入時執行 `paint`；執行期間提示不會開始、動畫不會輸出。
+/// 供重畫對話區既有內容使用（工具標記，D-215）。`paint` 不得呼叫本模組或等待輸入。
+pub fn unless_prompting(paint: impl FnOnce()) {
+    let _line = lock();
+    if !prompt_waiting() {
+        paint();
+    }
+}
+
 /// 以 `mark` 宣告提示開始等待，並清掉畫面上的動畫。
 pub(crate) fn prompt_begins<T>(mark: impl FnOnce() -> T) -> T {
     let mut line = lock();

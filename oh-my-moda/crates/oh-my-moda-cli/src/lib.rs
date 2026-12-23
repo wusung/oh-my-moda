@@ -1,10 +1,12 @@
 pub mod bottom_bar;
 pub mod cloud_session;
+pub mod dialogue;
 pub mod filter;
 pub mod input_queue;
 pub mod instance;
 pub mod json_schema;
 pub mod line_input;
+pub mod live_reply;
 pub mod markdown;
 pub mod memory;
 pub mod paste;

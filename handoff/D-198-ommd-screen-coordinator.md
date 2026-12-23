@@ -43,3 +43,9 @@
 - D-216：接受新模式列（兩格縮排、⏸ manual mode on、 · esc to interrupt、agent 數、goal 後綴），新格式含 esc to interrupt 即判 working；判讀前去 CSI／OSC 色碼。
 - 測試：test_ommd_screen* 30 項 OK、smoke-test 197 PASS（新增 S6：20 欄截斷不再改訂閱舊樣式）、pump-blocker 135 PASS、bash_lint OK、module_lint OK、doc-refs E2E PASS 334。現場唯讀：swe-ommd 閒置 55 欄新版判 idle；工作中判 working。
 - 未決（已轉 lead）：終端縮窄當下 tmux 重排可能暫時判 working（重畫後正常，腳本無法分辨）；REQ-316 新版核准對話框不在本 PR 範圍。
+
+**進度（coordinator 2026-12-23 23:09:52）：** PR #729 已合入 main（合併 commit 53288e6ee，head 2b799719a；第 1 輪 review 退回三項已修，見 PR-729-review-fail-coordinator.md）。新判讀已生效：ommd_screen.py 由 lib-roles.sh `ommd_status` 與 ommd-agent-report.sh 每次呼叫執行，兩支 bash 本次只改註解。現場核對：2026-12-23 23:09:52 swe-ommd 正在工作（D-188），`ommd_status wD:pDM` 回 working、與畫面相符；閒置時的 idle 核對在背景等待，結果補記後寫 Done。
+
+**更正與重新載入（coordinator 2026-12-23 23:12:20）：** 前一筆「新判讀已生效」不正確：常駐 ommd-agent-report.sh（PID 74179，12-20 22:38 啟動）執行的是舊內容，沒有呼叫 ommd_screen.py（rel-pm 核對正確）；我只驗了手動 `ommd_status`。已重新載入：23:11 對 PID 74179 及其子 bash 221571 送 TERM，coordinator-watch.sh（PID 74177）的 keep 迴圈 10 秒後重啟為 PID 361788（23:11:56 啟動），`grep -c ommd_screen.py /proc/361788/fd/255` = 2；patrol.log 23:11:58 `[ommd-report] wD:pDM → working`（當時 swe-ommd 在跑 D-188，與畫面相符）。swe-ommd 閒置時的 idle 核對仍在等待，補記後寫 Done。
+
+**Done（coordinator 2026-12-23 23:19:23）：** PR #729 合入 main（合併 commit 53288e6ee）；常駐 ommd-agent-report.sh 已重新載入為 PID 361788（`grep -c ommd_screen.py /proc/361788/fd/255` = 2）。swe-ommd 閒置核對：patrol.log `2026-12-23 23:16:48 [ommd-report] wD:pDM → idle`（常駐行程判定）；同時 23:17:00 手動 `ommd_status wD:pDM` = idle，畫面模式列為窄畫面截斷的 `⏵⏵ bypass permissions on · (shift+tab to cycle) esc to interru…`（舊版會判 working）；23:17:39 swe-ommd 接新任務後回報 working。請 rel-pm 核對。

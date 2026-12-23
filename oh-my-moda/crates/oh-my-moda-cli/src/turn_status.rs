@@ -6,8 +6,9 @@
 mod format;
 mod verbs;
 
-use crate::render;
+use crate::{dialogue, render};
 use oh_my_moda_agent::stream_status;
+use oh_my_moda_ui::theme::Color;
 use std::io::IsTerminal;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
@@ -44,7 +45,7 @@ pub fn complete() {
     let tty = render::interactive() && std::io::stdout().is_terminal();
     if tty && oh_my_moda_config::show_turn_duration::enabled() {
         let line = format::done(elapsed, verbs::past(), chrono::Local::now().time());
-        println!("{}", render::tint("2", &line));
+        println!("{}", dialogue::paint(Color::Muted, &line, dialogue::depth()));
         if crate::bottom_bar::active() {
             println!(); // 與下一則訊息分隔；逐行輸出的提示符前已有空白列，不再佔用小終端的空間
         }

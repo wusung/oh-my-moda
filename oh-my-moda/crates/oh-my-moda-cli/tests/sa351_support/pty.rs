@@ -1,9 +1,11 @@
 //! `ommd` running on a pseudo terminal.
 
+#[path = "../common/pty.rs"]
+mod common;
+
 use super::{Killed, DEADLINE};
 use std::fs::File;
 use std::io::{Read, Write};
-use std::os::fd::FromRawFd;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -17,14 +19,7 @@ pub struct Pty {
 
 impl Pty {
     pub(super) fn spawn(mut cmd: Command) -> Self {
-        let (mut master, mut slave) = (0, 0);
-        // SAFETY: openpty fills in two valid descriptors, each owned by one File.
-        let (master, slave) = unsafe {
-            let null = std::ptr::null_mut::<libc::c_void>();
-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-            (File::from_raw_fd(master), File::from_raw_fd(slave))
-        };
+        let (master, slave) = common::open(None);
         let io = || Stdio::from(slave.try_clone().unwrap());
         cmd.stdin(io()).stdout(io()).stderr(io());
         // SAFETY: setsid and ioctl are async-signal-safe; fd 0 is the slave.

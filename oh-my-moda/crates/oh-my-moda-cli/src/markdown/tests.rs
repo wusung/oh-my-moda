@@ -1,6 +1,7 @@
 use super::*;
 use std::time::Duration;
 
+mod details;
 mod hostile;
 
 const RUNALL: &str = include_str!("../../tests/fixtures/d213_runall.md");
@@ -69,7 +70,7 @@ fn block_elements() {
         ("> 一\n續\n>\n> > 內\n>\n> - 項", &["▎ 一", "  ▎ 續", "  ▎", "  ▎ ▎ 內", "  ▎", "  ▎ - 項"]),
         ("- [ ] 未\n- [x] 完", &["- [ ] 未", "  - [x] 完"]),
         ("* a\n\n* b\n\n+ c", &["- a", "  - b", "", "  - c"]),
-        ("3. 三\n3. 四\n   續\n\n   段\n   - 子\n     - 孫", &["3. 三", "  4. 四", "     續", "", "     段", "    - 子", "      - 孫"]),
+        ("3. 三\n3. 四\n   續\n\n   段\n   - 子\n     - 孫", &["3. 三", "  4. 四", "     續", "", "     段", "     - 子", "       - 孫"]),
         ("- a\n-\n- b", &["- a", "  -", "  - b"]),
         ("- a\n\n  ```\n  碼\n    x\n  ```\n- b", &["- a", "", "  碼", "    x", "  - b"]),
         ("***\n\n* * *\n___", &["---", "", "  ---", "  ---"]),
@@ -79,7 +80,7 @@ fn block_elements() {
         ("<div>\n*x*\n</div>\n\n*y*", &["<div>", "  *x*", "  </div>", "", "  y"]),
         ("一\n\n\n\n二\n\n", &["一", "", "  二"]),
         ("共\n2. 不是清單", &["共", "  2. 不是清單"]),
-        ("```make\na:\n\tb\n```", &["a:", "  \tb"]),
+        ("```make\na:\n\tb\n```", &["a:", "          b"]),
         ("", &[]),
         ("\n\n", &[]),
     ]);
@@ -90,19 +91,19 @@ fn tables() {
     check(&[
         (
             "| 左 | 中間 | 右邊 |\n|:---|:--:|---:|\n| a | b | c |",
-            &["┌────┬──────┬──────┐", "  │ 左 │ 中間 │ 右邊 │", "  ├────┼──────┼──────┤", "  │ a  │  b   │    c │", "  └────┴──────┴──────┘"],
+            &["┌─────┬──────┬──────┐", "  │ 左  │ 中間 │ 右邊 │", "  ├─────┼──────┼──────┤", "  │ a   │  b   │    c │", "  └─────┴──────┴──────┘"],
         ),
         // 格數不足、過多，`\|` 是內容，表頭前後的文字。
         (
             "文\na | b\n--- | ---\n1\n`x\\|y` | 2 | 3",
             &[
-                "文", "", "  ┌─────┬───┬───┐", "  │  a  │ b │   │", "  ├─────┼───┼───┤", "  │ 1   │   │   │", "  ├─────┼───┼───┤",
-                "  │ x|y │ 2 │ 3 │", "  └─────┴───┴───┘",
+                "文", "", "  ┌─────┬─────┬─────┐", "  │  a  │  b  │     │", "  ├─────┼─────┼─────┤", "  │ 1   │     │     │", "  ├─────┼─────┼─────┤",
+                "  │ x|y │ 2   │ 3   │", "  └─────┴─────┴─────┘",
             ],
         ),
         ("| a | b |\n|---|\n", &["| a | b |", "  |---|"]),
-        ("| a\\| | b\\|\n|---|---|", &["┌────┬────┐", "  │ a| │ b| │", "  ├────┼────┤", "  └────┴────┘"]),
-        ("a|b\n-|-", &["┌───┬───┐", "  │ a │ b │", "  ├───┼───┤", "  └───┴───┘"]),
+        ("| a\\| | b\\|\n|---|---|", &["┌─────┬─────┐", "  │ a|  │ b|  │", "  ├─────┼─────┤", "  └─────┴─────┘"]),
+        ("a|b\n-|-", &["┌─────┬─────┐", "  │  a  │  b  │", "  ├─────┼─────┤", "  └─────┴─────┘"]),
     ]);
     let narrow = plain("| 名稱 | 說明 |\n|---|---|\n| 甲 | supercalifragilistic |\n| 乙 | |", 22);
     assert_eq!(narrow, ["名稱: 甲", "  說明:", "  supercalifragilistic", "  ────────────────────", "  名稱: 乙", "  說明:"]);
@@ -147,9 +148,9 @@ fn wrapping_follows_the_display_width() {
     assert_eq!(plain("- 中文內容測試", 12), ["- 中文內容", "    測試"]);
     assert_eq!(plain("> 中文內容測試", 12), ["▎ 中文內容", "  ▎ 測試"]);
     assert_eq!(plain("abcdefghijkl", 10), ["abcdefgh", "  ijkl"]);
-    // 組合 emoji 不切開；程式碼不折行。
-    assert_eq!(plain("abcd 👩\u{200d}👩\u{200d}👧", 10), ["abcd", "  👩\u{200d}👩\u{200d}👧"]);
-    assert_eq!(plain("```\n中文內容測試 x\n```", 10), ["中文內容測試 x"]);
+    // 組合 emoji 佔兩格，不切開；程式碼也折行。
+    assert_eq!(plain("abcdefg 👩\u{200d}👩\u{200d}👧", 10), ["abcdefg", "  👩\u{200d}👩\u{200d}👧"]);
+    assert_eq!(plain("```\n中文內容測試 x\n```", 10), ["中文內容", "  測試 x"]);
     // 折行後樣式延續，每列結尾重設。
     let rows = render("**中文內容測試**", 10, ColorDepth::Ansi16);
     assert_eq!(rows, ["\x1b[1m中文內容\x1b[0m", "  \x1b[1m測試\x1b[0m"]);
@@ -254,6 +255,12 @@ fn large_and_hostile_input_is_fast() {
         ("連結網址", mb("](a")),
         ("連結", mb("[a](b \"c")),
         ("角括號", mb("<a")),
+        ("網址", mb("http://a(www.a(")),
+        ("沒有通訊協定的網址", mb("www.a ")),
+        ("空白實體", mb("&nbsp;")),
+        ("網址後的實體", "http://a".to_string() + &mb("&b;")),
+        ("連結內的空白實體", "![".repeat(1000) + &mb("&nbsp;") + &"](u)".repeat(1000)),
+        ("程式碼長列", format!("```\n{}\n{}", mb("中⭐\u{fe0f}\t"), mb("a "))),
         ("清單", mb("- ") + "x"),
         ("清單項目", mb("- a\n")),
         ("表格列", "|a|b|\n|-|-|\n".to_string() + &"|x\n".repeat(20_000)),
@@ -268,4 +275,25 @@ fn large_and_hostile_input_is_fast() {
         slow.extend((took >= TIME_LIMIT).then_some((name, took)));
     }
     assert!(slow.is_empty(), "{slow:?}");
+}
+
+/// 暫時區：短的內容與實際結果相同；過長時只轉換最後一段，表格等收完才顯示。
+#[test]
+fn preview_is_bounded() {
+    let mut stream = MarkdownStream::new(40, ColorDepth::None);
+    assert!(stream.push("甲 **乙** 丙").is_empty());
+    assert_eq!(stream.preview(1024), ["甲 乙 丙"]);
+    for i in 0..2000 {
+        stream.push(&format!("字{i} "));
+    }
+    let (preview, full) = (stream.preview(1024), stream.clone().finish());
+    assert!(preview.len() < 60 && full.len() > 200, "{} {}", preview.len(), full.len());
+    let text = |rows: &[String]| rows.concat().replace(' ', "");
+    assert!(text(&full).ends_with(&text(&preview)), "{preview:?}");
+
+    let mut table = MarkdownStream::new(40, ColorDepth::None);
+    table.push("| a | b |\n|---|---|\n");
+    table.push(&"| 1 | 2 |\n".repeat(200));
+    assert!(table.preview(1024).is_empty());
+    assert!(table.finish().len() > 200);
 }
