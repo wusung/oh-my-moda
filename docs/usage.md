@@ -699,6 +699,24 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 
 （對應 D-022 / REQ-010）
 
+### /clear [name] 開始新對話（D-124）
+
+適用於 v0.11.0 起（尚未出版）。
+
+> 已知限制：v0.10.0 以前（含），`/clear` 只清除畫面，之後的請求仍會把先前的對話送給模型。這些版本要開始新對話時，請結束 ommd 後重新啟動。
+
+互動模式輸入 `/clear`（別名 `/reset`、`/new`）會以空的上下文開始新會話並清除畫面。前一段對話保留在原會話檔，可用 `/resume` 或 `ommd --resume <id|name>` 續接。
+
+- `/clear <name>`：為**前一段**對話命名，新對話沒有名稱。不帶參數時，新對話沿用以 `--name` 設定的名稱；此時兩段對話同名，`--resume <name>` 會要求改用 ID。
+- 歸零或清除：對話內容、`/usage`、`/context`、狀態列的 `session_id`／`cost`／時長、`/goal`、待辦清單、scratchpad 目錄、自動 recap 的回合數。工具子程序的 `OMMD_SESSION_ID` 與 hook 的 `session_id` 改為新會話。
+- 保留：`/model`、權限模式、已載入的 plugin 與 skill、MCP 連線、執行中的 subagent。
+- 切換前開始的背景 `/code-review` 照常執行，結果只顯示在畫面上，不送進新對話。
+- 新會話建立失敗時顯示 `could not start a new conversation`，並留在原對話。
+- `--no-session-persistence` 時同樣清空，不寫任何會話檔（`<name>` 沒有作用）。
+- `/resume` 與 `/teleport` 使用同一條切換路徑，切換後上述項目都改用目標會話。
+
+（對應 D-124）
+
 ### session list 列出前台／非互動 session（D-008）
 
 `ommd session list` 已修復不列出前台／非互動 session 的缺陷（D-008）：
@@ -1518,7 +1536,7 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
 - Plan usage breakdown：按 skill/subagent/plugin/MCP server 歸因近期用量（各 ≥10% 才列出，含 share）；`d`/`w` 切換 24h/7d 視窗；數字為本機近似，不含其他裝置/claude.ai。
 - 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
 - 用量端點失敗（rate limit）時顯示最近 60 分鐘內的最後已知數據並標註 `Showing last-known usage`，按 `r` 重試；無歷史快照則明確報錯。
-- `/clear` 後 Session 區塊歸零重算；statusline 的 `cost.*` 欄位與本指令一致。
+- `/clear` 後 Session 區塊歸零重算（v0.11.0 起，尚未出版）；statusline 的 `cost.*` 欄位與本指令一致。
 - 花費數字以 list price 本地估算，均明確標註「（估算，非帳單依據）」（NFR-081-02），非帳單依據；managed settings 含 `modelPricing` 時改用其費率並標註 `configured rates`。
 - `/usage` 不發送新的計費 API 請求（僅讀本機統計與 rate-limit 端點），開啟時間 < 300ms（快取命中時）。
 - `/usage-credits` 在非互動模式（`-p`）不送出請求，僅印出提示。
@@ -1535,7 +1553,7 @@ CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
 - `-p "/usage"`、`-p "/cost"`、`-p "/stats"`（文字輸出）在本機處理，不送模型請求。
 
 目前尚未支援（上方部分項目為 REQ-081 目標）：
-- `/clear` 後 Session 區塊歸零、API／牆鐘時長、Prompt cache 細項：會話歷史檔沒有這些資料，目前不顯示。
+- API／牆鐘時長、Prompt cache 細項：會話歷史檔沒有這些資料，目前不顯示。
 - moda／LiteLLM 沒有 plan usage 端點：未設定 `OMMD_USAGE_ENDPOINT` 時不顯示方案用量。
 - `modelPricing` 的單一模型鍵以模型原名精確比對；帶 `anthropic/` 前綴或寫成 `-4-5` 的模型名對不到單一模型鍵，只會套用 `*`。
 

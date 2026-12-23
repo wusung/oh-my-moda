@@ -67,9 +67,8 @@ struct AllItem {
     category: &'static str,
 }
 
-/// Compute context usage report from the most recent session history.
-fn compute_context_report(all: bool) -> ContextReport {
-    let entries = load_recent_history();
+/// Compute context usage report from the given session history.
+fn compute_context_report(entries: Vec<HistoryEntry>, all: bool) -> ContextReport {
     let history_tokens: u64 = entries.iter().map(|e| entry_tokens(e)).sum();
 
     let system_tokens = SYSTEM_PROMPT_TOKENS;
@@ -423,8 +422,12 @@ mod tests;
 /// Handle the /context command (REQ-080): visualize context window usage
 /// as a colored grid (default) or list (narrow terminals). `all` expands
 /// to a per-item breakdown. Local token counting only — no API requests.
+/// Uses the most recent stored session (`ommd context`).
 pub async fn handle_context_command(all: bool) -> anyhow::Result<Option<String>> {
-    let report = compute_context_report(all);
-    let width = term_width();
-    Ok(Some(render_context(&report, all, width)))
+    Ok(Some(context_output(load_recent_history(), all)))
+}
+
+/// D-124：互動 `/context` 以目前對話計算；`/clear` 後不得算到前一段對話。
+pub fn context_output(entries: Vec<HistoryEntry>, all: bool) -> String {
+    render_context(&compute_context_report(entries, all), all, term_width())
 }
