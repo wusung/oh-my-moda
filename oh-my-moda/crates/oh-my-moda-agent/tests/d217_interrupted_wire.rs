@@ -116,13 +116,14 @@ async fn openai_compatible_request_is_complete() {
     let model = ModaModel::new(url, Some("fake".into())).with_default_model(Some("stub".into()));
     let messages = interrupted(Arc::new(model), &bodies).await;
     let roles: Vec<&str> = messages.iter().map(|m| m["role"].as_str().unwrap()).collect();
-    assert_eq!(roles, ["user", "assistant", "tool", "tool", "tool", "user", "user"], "{messages:#?}");
+    assert_eq!(roles, ["user", "assistant", "tool", "tool", "tool", "user"], "{messages:#?}");
     assert_eq!(messages[1]["content"], "Working.");
     for (i, part) in [(1, "finished-one"), (2, "partial"), (3, "not executed")] {
         assert_eq!(messages[i + 1]["tool_call_id"], format!("t{i}"));
         assert!(has(&messages[i + 1]["content"], part), "{messages:#?}");
     }
-    assert_eq!((&messages[5]["content"], &messages[6]["content"]), (&json!(NOTE), &json!("next")));
+    // 相鄰的 user 訊息合成一則，各自是獨立區塊（D-198）。
+    assert_eq!(messages[5]["content"], json!([{"type": "text", "text": NOTE}, {"type": "text", "text": "next"}]));
 }
 
 #[tokio::test]
