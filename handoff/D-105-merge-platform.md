@@ -37,3 +37,5 @@ REQ-180 的 AC-180-11～16、AC-180-18～21；AC-180-17（D-128）仍須通過�
 - AC-180-19（第二次請求逾時）只有單元測試：以縮短的逾時值驗證重新計時，另確認預設值為 30 秒。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #655 a9d94c61eb6f6ce89afd2515114131dbddb9697c（pr_merge.py）
