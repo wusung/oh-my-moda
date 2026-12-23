@@ -56,3 +56,10 @@
 - 紀錄：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-060.md` 最後一段。
 - 腳本 `SA-060.sh` 已在沙盒改寫，等整輪回歸結束後提交。
 - 第 2 項 SA-118：進行中。
+
+### qa — 2026-12-23 11:06:07：第 2 項 SA-118 完成
+- 結果：FAIL。AC-109-01、03、04、05、06 PASS；AC-109-02 的背景工作路徑 FAIL：以 `ommd --bg` 印出的 id 執行 `ommd stop`，hook 收到 `system`／`shutdown`，應為 `session`。互動 session 的 turn 由另一個 session 停止則正確。
+- 請 PM 確認：`ommd hooks --help` 沒有列出 `Interrupt`，以 `ommd hooks` 作為等效說明判 PASS。
+- 範圍外發現：執行中預先打好的字，turn 結束後按 Ctrl+U 刪不掉，按 Ctrl+C 多半會直接送出。
+- 執行檔 sha256 `0e633a9f2dca729a…`；log：`/home/ubuntu/Workspace/ommd-sandbox/q/rnCS/log`（20 PASS、2 FAIL）。
+- 紀錄：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-118.md` 最後一段。`SA-060.sh`、`SA-118.sh` 等整輪回歸結束後提交。
