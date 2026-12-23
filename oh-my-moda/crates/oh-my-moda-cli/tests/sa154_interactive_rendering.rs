@@ -10,15 +10,17 @@
 //!
 //! Model traffic goes to a local mock Anthropic Messages endpoint on
 //! 127.0.0.1. HOME / OMMD_SESSIONS_DIR are isolated per test.
-// pty harness 直接呼叫 POSIX libc（fork／posix_openpt…），僅 unix 編譯（D-040）。
+// pty harness 使用 POSIX libc，僅 unix 編譯（D-040）。
 #![cfg(unix)]
 
-use std::ffi::CString;
 use std::net::TcpListener;
+use std::os::fd::AsRawFd;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
+#[path = "common/pty.rs"]
+mod pty;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(20);
@@ -144,49 +146,15 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
         envs.push(((*k).to_string(), (*v).to_string()));
     }
 
+    // Non-blocking reads with deadline.
+    let (pty_master, slave) = pty::open(None);
+    pty::set_nonblocking(&pty_master);
+    let mut cmd = Command::new(BIN);
+    cmd.args(args).env_clear().envs(envs);
+    let mut child = pty::spawn(cmd, &slave);
+    drop(slave);
+    let master = pty_master.as_raw_fd();
     unsafe {
-        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
-        assert!(master >= 0, "posix_openpt failed");
-        assert_eq!(libc::grantpt(master), 0, "grantpt failed");
-        assert_eq!(libc::unlockpt(master), 0, "unlockpt failed");
-        let slave_name = libc::ptsname(master);
-        assert!(!slave_name.is_null());
-        let slave = libc::open(slave_name, libc::O_RDWR | libc::O_NOCTTY);
-        assert!(slave >= 0, "open pty slave failed");
-
-        let pid = libc::fork();
-        assert!(pid >= 0, "fork failed");
-        if pid == 0 {
-            libc::setsid();
-            libc::dup2(slave, 0);
-            libc::dup2(slave, 1);
-            libc::dup2(slave, 2);
-            libc::ioctl(0, libc::TIOCSCTTY, 0);
-            libc::close(slave);
-            libc::close(master);
-
-            let cbin = CString::new(BIN).unwrap();
-            let mut argv: Vec<CString> = vec![cbin];
-            for a in args {
-                argv.push(CString::new(*a).unwrap());
-            }
-            let mut argv_ptrs: Vec<*const libc::c_char> = argv.iter().map(|c| c.as_ptr()).collect();
-            argv_ptrs.push(std::ptr::null());
-            let env_c: Vec<CString> = envs
-                .iter()
-                .map(|(k, v)| CString::new(format!("{k}={v}")).unwrap())
-                .collect();
-            let mut env_ptrs: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
-            env_ptrs.push(std::ptr::null());
-            libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), env_ptrs.as_ptr());
-            libc::_exit(127);
-        }
-        libc::close(slave);
-
-        // Non-blocking reads with deadline.
-        let flags = libc::fcntl(master, libc::F_GETFL);
-        libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
-
         // Write the (possibly pre-typed) input immediately.
         let mut written = 0usize;
         while written < input.len() {
@@ -212,9 +180,7 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
                 out.extend_from_slice(&buf[..n as usize]);
                 continue;
             }
-            let mut status: libc::c_int = 0;
-            let w = libc::waitpid(pid, &mut status, libc::WNOHANG);
-            if w == pid {
+            if let Some(status) = child.try_wait().expect("try_wait") {
                 // Drain whatever the child wrote before exiting.
                 loop {
                     let n = libc::read(master, buf.as_mut_ptr() as *mut _, buf.len());
@@ -224,17 +190,10 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
                         break;
                     }
                 }
-                exit_code = if libc::WIFEXITED(status) {
-                    libc::WEXITSTATUS(status)
-                } else {
-                    -1
-                };
+                exit_code = status.code().unwrap_or(-1);
                 break;
             }
             if start.elapsed() > DEADLINE {
-                libc::kill(pid, libc::SIGKILL);
-                let mut status: libc::c_int = 0;
-                libc::waitpid(pid, &mut status, 0);
                 panic!(
                     "ommd did not exit within {DEADLINE:?}; output so far: {:?}",
                     String::from_utf8_lossy(&out)
@@ -242,7 +201,6 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        libc::close(master);
         let raw = String::from_utf8_lossy(&out).replace('\r', "");
         PtyRun {
             exit_code,
