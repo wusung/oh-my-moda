@@ -133,6 +133,7 @@ fn command_for(root: &Path, port: u16) -> Command {
         .env("OMMD_MEMORY_DIR", root.join("memory"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_MODEL", "stub")
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
         .env("TERM", "xterm-256color")
         .env("NO_COLOR", "1")

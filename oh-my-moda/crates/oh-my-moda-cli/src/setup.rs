@@ -1,6 +1,8 @@
 use crate::*;
 use crate::args::Args;
+use oh_my_moda_agent::repo_git;
 use oh_my_moda_agent::tool::worktree_access;
+use oh_my_moda_config::settings::layer_merge::project_allow;
 use serde_json::Value;
 use std::path::Path;
 
@@ -40,8 +42,8 @@ pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src
 /// The worktree is placed at `<repo-root>/.ommd-worktrees/<name>` on a new branch
 /// named after `<name>`. On success the process cwd is switched into the worktree.
 pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::PathBuf, String> {
-    let out = std::process::Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
+    let out = repo_git::command(Path::new("."), &["rev-parse", "--show-toplevel"])
+        .map_err(|e| e.to_string())?
         .output()
         .map_err(|e| format!("--worktree requires git, but failed to execute it: {}", e))?;
     if !out.status.success() {
@@ -66,24 +68,23 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     };
 
     let wt_path = repo_root.join(".ommd-worktrees").join(&name);
-    let status = std::process::Command::new("git")
-        .arg("worktree")
-        .arg("add")
-        .arg("-b")
-        .arg(&name)
+    // 擷取輸出：git 接觸不到終端機，就不會啟動 pager（D-114）。
+    let added = repo_git::command(&repo_root, &["worktree", "add", "-b", &name])
+        .map_err(|e| format!("--worktree: {e}"))?
         .arg(&wt_path)
-        .current_dir(&repo_root)
-        .status()
+        .output()
         .map_err(|e| format!("failed to execute 'git worktree add': {}", e))?;
-    if !status.success() {
+    if !added.status.success() {
         return Err(format!(
-            "'git worktree add' failed for '{}' (branch '{}' or path may already exist)",
+            "'git worktree add' failed for '{}' (branch '{}' or path may already exist): {}",
             wt_path.display(),
-            name
+            name,
+            String::from_utf8_lossy(&added.stderr).trim()
         ));
     }
     std::env::set_current_dir(&wt_path)
         .map_err(|e| format!("failed to enter worktree {}: {}", wt_path.display(), e))?;
+    oh_my_moda_config::trust::rebind(); // 同一個 repo，沿用啟動時的信任判定（D-114）
     oh_my_moda_config::path_rules::set_session_root();
     // 寫入 worktree 狀態，使 worktree_access::current_worktree_root() 能綁定
     // 當前 worktree，進而讓 is_path_allowed 的 worktree 隔離正常施加，
@@ -205,6 +206,7 @@ pub(crate) fn collect_startup_warnings(
 ) -> (Settings, Vec<String>) {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
     let mut warnings: Vec<String> = report.warning_lines_once();
+    warnings.extend(project_allow::ignored_lines_once()); // D-114
     warnings.extend(oh_my_moda_config::path_rules::advice::startup_warnings()); // D-148；safe mode 也套用權限規則（D-174）
     let mut settings = report.settings;
     // REQ-176：cleanupPeriodDays 驗證（fail-closed）＋背景保留期 sweep（啟動不等待）。

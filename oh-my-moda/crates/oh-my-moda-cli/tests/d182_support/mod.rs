@@ -203,7 +203,9 @@ impl Env {
     pub fn interactive(&self, args: &[&str], settings: Value, prompt: &str) -> (Vec<Value>, String) {
         self.write_settings(&settings);
         let (port, requests) = start_stub(vec![]);
-        let mut pty = Pty::spawn(args, &self.vars(port), &self.at("work"));
+        let mut vars = self.vars(port);
+        vars.push(("OMMD_TRUST_WORKSPACE", "1".to_string()));
+        let mut pty = Pty::spawn(args, &vars, &self.at("work"));
         pty.wait("❯ ", |screen| screen.contains("❯ "));
         pty.send(&format!("{prompt}\r"));
         let sent = || -> Vec<Value> {

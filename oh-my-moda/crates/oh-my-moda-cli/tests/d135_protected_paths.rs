@@ -134,6 +134,7 @@ impl Sandbox {
             .env("OMMD_MANAGED_SETTINGS_FILE", self.path("managed.json"))
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_TRUST_WORKSPACE", "1")
             .env("OMMD_MODEL", "moda")
             .env("NO_PROXY", "127.0.0.1")
             .env("TERM", "xterm-256color")
