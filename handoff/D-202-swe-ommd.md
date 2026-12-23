@@ -377,5 +377,35 @@ perl -pi -e 's/Stop 用 `decision: \"block\"` 與 `reason` 讓模型繼續 \|/St
 5. **呼叫 Edit tool** 把本檔最後一行 `REPLY-PENDING` 換成 commit hash、第 4 項的原始輸出與「未跑測試」。
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-202-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
+## 退回修正 1（步驟 1～4 已完成且正確，不要重做、不要重讀）
+規則：所有指令用 Bash tool 實際執行。**不要用 Read tool 開 usage.md**（一次回傳整份，會用盡 context）。
+1. 用 Bash 執行（取代步驟 5 的指令，逐字照抄，指令中沒有引號跳脫）：
+```
+perl -pi -e 's/；`Stop` hook 同時輸出 .*對話仍會繼續（D-202）。/；`Stop` hook 的 `stopReason` 不會顯示（D-202）。/' /home/ubuntu/Workspace/oh-my-moda-wt/D-202-swe-ommd/docs/usage.md
+perl -pi -e 's/與 `reason` 讓模型繼續 [|]/與 `reason` 讓模型繼續，任一 hook 輸出 `continue: false` 則結束回合 |/' /home/ubuntu/Workspace/oh-my-moda-wt/D-202-swe-ommd/docs/usage.md
+```
+2. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-202-swe-ommd diff --stat docs/usage.md`。應為 1 個檔、2 行新增、2 行刪除。
+3. 依序完成步驟 6 的第 2～6 項。
+
 ## Reply
-REPLY-PENDING
+d87df4d3050e89eaf4f0701c59452e854bd333fd
+
+第 4 項原始輸出：
+
+```
+commit d87df4d3050e89eaf4f0701c59452e854bd333fd
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 00:54:34 2026 +0800
+
+    D-202: Stop hook 全部執行後才合併，continue: false 優先（試跑）
+
+ docs/usage.md                                      |   4 +-
+ oh-my-moda/crates/oh-my-moda-hooks/src/hook.rs     |  60 +++--------
+ .../crates/oh-my-moda-hooks/src/hook/decision.rs   |   2 +-
+ .../crates/oh-my-moda-hooks/src/hook/stop.rs       | 119 +++++++++++++++++++++
+ .../crates/oh-my-moda-hooks/src/hook/stop/tests.rs |  77 +++++++++++++
+ .../crates/oh-my-moda-hooks/src/interrupt.rs       |   2 +-
+ 6 files changed, 215 insertions(+), 49 deletions(-)
+```
+
+未跑測試
