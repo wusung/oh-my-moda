@@ -13,6 +13,7 @@ pub mod denied_mcp;
 pub mod env;
 pub mod hooks_gate;
 pub mod idp;
+pub mod link_registry;
 pub mod managed_path;
 pub mod mcp;
 pub mod mcp_events;

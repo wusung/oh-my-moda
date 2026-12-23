@@ -16,7 +16,7 @@ impl Dirs {
 
     fn policy(&self, fs: &SandboxFilesystem) -> Policy {
         let (cwd, home, tmp) = (self.at("home/w"), self.at("home"), self.at("tmp"));
-        let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), working_dirs: &[cwd.clone()], other_settings: &[], session: &self.1, loading: false };
+        let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), additional: &[], other_settings: &[], session: &self.1, links: &Expected::default(), registry: None, loading: false };
         Policy::new(fs, &context).unwrap()
     }
 }
@@ -77,7 +77,7 @@ fn denied_targets_stay_denied_after_a_link_changes() {
     let fs = SandboxFilesystem { deny_read: list(&["s"]), deny_write: list(&["mid"]), ..Default::default() };
     let policy = d.policy(&fs);
     assert_eq!(policy.hidden, [d.at("home/one")]);
-    assert!(policy.links.contains(&d.at("home/w/s")) && policy.links.contains(&d.at("home/w/mid")), "{:?}", policy.links);
+    assert!(["home/w/s", "home/w/mid"].iter().all(|p| policy.links.iter().any(|(link, _)| *link == d.at(p))), "{:?}", policy.links);
 
     std::fs::remove_file(d.at("home/w/mid")).unwrap();
     link("../two", "home/w/mid");
@@ -92,7 +92,7 @@ fn symlink_loops_are_errors() {
     let d = Dirs::new(&["home/w", "tmp"]);
     std::os::unix::fs::symlink("loop", d.at("home/w/loop")).unwrap();
     let cwd = d.at("home/w");
-    let context = Context { cwd: &cwd, home: None, tmp: None, working_dirs: &[cwd.clone()], other_settings: &[], session: &d.1, loading: false };
+    let context = Context { cwd: &cwd, home: None, tmp: None, additional: &[], other_settings: &[], session: &d.1, links: &Expected::default(), registry: None, loading: false };
     let deny = |fs| Policy::new(&fs, &context).unwrap_err().to_string();
     assert!(deny(SandboxFilesystem { deny_write: list(&["loop"]), ..Default::default() }).contains("命令未執行"));
     assert!(deny(SandboxFilesystem { deny_read: list(&["loop"]), ..Default::default() }).contains("命令未執行"));

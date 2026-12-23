@@ -2,15 +2,22 @@
 
 use super::availability::{Availability, DISABLE_USERNS, NAMESPACES};
 use super::mounts::Mounts;
+use super::owner;
 use super::policy::{Context, Policy};
+use super::registry::{self, Registry};
+use super::restore::Restored;
 use super::session::Session;
 use crate::tool::bash::Finished;
+use anyhow::Context as _;
+use oh_my_moda_config::link_registry::{self, Expected};
+use oh_my_moda_config::permission::resolve::{resolve_path, walk};
 use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
 use std::io::{ErrorKind, PipeReader, PipeWriter, Read};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 /// 佔位檔被其他沙箱同時建立或刪除時，重新判斷的次數。
 const ATTEMPTS: usize = 50;
@@ -25,19 +32,24 @@ pub struct SandboxRun {
     /// `bwrap --info-fd` 的兩端；讀取端可得知沙箱 1 號行程的 pid。
     info: Option<(PipeReader, PipeWriter)>,
     mounts: Mounts,
+    /// 有登記連結時的命令 id。
+    registered: Option<String>,
 }
 
 /// 載入設定時解析並固定各路徑。無法解析的路徑在執行命令時才回報。
 pub(super) fn fix_paths(fs: &SandboxFilesystem) {
     let Ok(cwd) = std::env::current_dir() else { return };
     let home = std::env::var_os("HOME").map(PathBuf::from);
+    let Ok(links) = Links::open() else { return };
     let context = Context {
         cwd: &cwd,
         home: home.as_deref(),
         tmp: None,
-        working_dirs: &oh_my_moda_config::block::unresolved_working_directories(&cwd),
+        additional: &oh_my_moda_config::block::additional_directories(&cwd),
         other_settings: &[],
         session: &SESSION,
+        links: &links.expected,
+        registry: None,
         loading: true,
     };
     let _ = Policy::new(fs, &context);
@@ -58,23 +70,30 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
         .chain(oh_my_moda_config::managed_path::managed_settings_path())
         .map(|p| cwd.join(p))
         .collect();
+    let mut links = Links::open()?;
     let context = Context {
         cwd: &cwd,
         home: home.as_deref(),
         tmp: tmp.as_ref().map(|(tree, _)| tree.as_path()),
-        working_dirs: &oh_my_moda_config::block::unresolved_working_directories(&cwd),
+        additional: &oh_my_moda_config::block::additional_directories(&cwd),
         other_settings: &other_settings,
         session: &SESSION,
+        links: &links.expected,
+        registry: links.dir.as_deref(),
         loading: false,
     };
     let mounts = build_mounts(fs, &context)?;
     let (reader, writer) = std::io::pipe()?;
     let info_fd = writer.as_raw_fd();
+    let registered = links.register(&mounts)?;
 
     let mut cmd = Command::new(program);
     cmd.args(&mounts.args).args(NAMESPACES);
     if !nested {
         cmd.arg(DISABLE_USERNS);
+    }
+    if let Some(id) = &registered {
+        cmd.args(owner::mark_args(id));
     }
     cmd.arg("--info-fd").arg(info_fd.to_string()).arg("--chdir").arg(&cwd);
     cmd.args(["--", "sh", "-c", command]);
@@ -89,7 +108,54 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
             _ => Ok(()),
         });
     }
-    Ok((cmd, SandboxRun { info: Some((reader, writer)), mounts }))
+    Ok((cmd, SandboxRun { info: Some((reader, writer)), mounts, registered }))
+}
+
+/// 登記檔與其中的連結。
+struct Links {
+    /// 登記目錄的實際位置。
+    dir: Option<PathBuf>,
+    expected: Expected,
+    /// 持有鎖，從解析路徑到寫入登記都不能有別的會話插入。無法寫入時為原因：
+    /// 沒有連結要登記的命令仍可執行。
+    registry: std::io::Result<Registry>,
+}
+
+impl Links {
+    /// 先還原異常結束的 ommd 留下的連結。登記檔損毀時回錯誤。
+    fn open() -> anyhow::Result<Self> {
+        let Ok(dir) = registry::dir() else {
+            let missing = std::io::Error::other("找不到家目錄");
+            return Ok(Self { dir: None, expected: Expected::default(), registry: Err(missing) });
+        };
+        let opened = Registry::open(&dir).and_then(|mut registry| {
+            registry::report(&registry.recover(Duration::ZERO)?);
+            Ok(registry)
+        });
+        let unwritable = |e: &std::io::Error| matches!(e.kind(), ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem);
+        let expected = match &opened {
+            Ok(registry) => registry.expected(),
+            Err(e) if unwritable(e) => Expected::new(&link_registry::load(&dir)?),
+            Err(e) => anyhow::bail!("無法登記符號連結，命令未執行：{e}"),
+        };
+        Ok(Self { dir: resolve_path(&dir, Path::new("/")), expected, registry: opened })
+    }
+
+    /// 登記命令能改寫的連結，回傳命令 id；沒有這種連結時不寫入。
+    fn register(&mut self, mounts: &Mounts) -> anyhow::Result<Option<String>> {
+        // 命令若能改寫通往登記目錄的連結，其他會話就讀不到登記。
+        let dir = registry::dir().ok().and_then(|dir| walk(&dir, Path::new("/"), &Default::default()));
+        if let Some((link, _)) = dir.iter().flat_map(|walk| &walk.links).find(|(link, _)| mounts.is_writable(link)) {
+            anyhow::bail!("無法保護符號連結的登記，命令未執行：沙箱內可以改寫 {}", link.display());
+        }
+        if mounts.links.is_empty() {
+            return Ok(None);
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let registry = self.registry.as_mut().map_err(|e| anyhow::anyhow!("無法登記符號連結，命令未執行：{e}"))?;
+        registry.register(&id, &mounts.links).context("無法登記符號連結，命令未執行")?;
+        Ok(Some(id))
+    }
 }
 
 fn build_mounts(fs: &SandboxFilesystem, context: &Context) -> anyhow::Result<Mounts> {
@@ -120,21 +186,40 @@ impl SandboxRun {
             );
         }
         if !restored.is_empty() {
-            let list: Vec<String> = restored.iter().map(|p| p.display().to_string()).collect();
-            notes.push(format!("沙箱已還原受保護的符號連結，命令換上的內容改名為：{}。", list.join("、")));
+            let list = |paths: Vec<&PathBuf>| paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("、");
+            notes.push(format!("沙箱不允許命令改變這些位置的符號連結，已還原：{}。", list(restored.iter().map(|r| &r.link).collect())));
+            let moved: Vec<&PathBuf> = restored.iter().filter_map(|r| r.moved.as_ref()).collect();
+            if !moved.is_empty() {
+                notes.push(format!("命令換上的內容移到：{}。", list(moved)));
+            }
         }
         (!notes.is_empty()).then(|| notes.join(" "))
     }
 
     /// 先等沙箱內的行程全部結束，否則留在背景的命令可以趁佔位檔刪除時寫入。
-    fn close(&mut self) -> Vec<PathBuf> {
+    fn close(&mut self) -> Vec<Restored> {
         let Some((reader, writer)) = self.info.take() else { return Vec::new() };
         drop(writer);
-        if !wait_for_exit(reader) {
+        let exited = wait_for_exit(reader);
+        if !exited {
             self.mounts.placeholders.clear(); // 留在原處，由下一個沙箱命令清除
-            return Vec::new();
         }
-        self.mounts.links.iter().filter_map(|(link, target)| restore_link(link, target)).collect()
+        let Some(id) = self.registered.take() else { return Vec::new() };
+        let released = registry::dir().and_then(|dir| Registry::open(&dir)).and_then(|mut registry| {
+            // 行程還沒結束就還原，會再被換掉；登記留給之後的命令或 ommd 處理。
+            if exited { registry.release(&id) } else { registry.abandon(&id).map(|()| Vec::new()) }
+        });
+        match released {
+            Ok(restored) => {
+                registry::report(&restored);
+                restored
+            }
+            // 登記仍在：本行程結束後由下一個 ommd 還原。
+            Err(e) => {
+                registry::warn(&format!("sandbox：無法還原符號連結：{e}"));
+                Vec::new()
+            }
+        }
     }
 }
 
@@ -165,22 +250,6 @@ fn wait_for_exit(mut info: PipeReader) -> bool {
     let mut poll = libc::pollfd { fd: pidfd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
     // SAFETY: 只傳入一個有效的 pollfd。
     unsafe { libc::poll(&mut poll, 1, EXIT_WAIT_MS) == 1 }
-}
-
-/// 連結被換掉時還原，並回傳命令換上的內容改名後的位置。
-fn restore_link(link: &Path, target: &Path) -> Option<PathBuf> {
-    if std::fs::read_link(link).is_ok_and(|now| now == target) {
-        return None;
-    }
-    let mut aside = link.as_os_str().to_os_string();
-    aside.push(format!(".sandbox-{}", uuid::Uuid::new_v4()));
-    let aside = PathBuf::from(aside);
-    let moved = std::fs::rename(link, &aside).is_ok();
-    if let Err(e) = std::os::unix::fs::symlink(target, link) {
-        eprintln!("ommd: warning: sandbox：無法還原符號連結 {}：{e}", link.display());
-        oh_my_moda_config::terminal_output::note();
-    }
-    moved.then_some(aside)
 }
 
 #[cfg(test)]

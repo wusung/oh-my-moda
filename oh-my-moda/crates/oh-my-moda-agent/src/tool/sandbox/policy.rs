@@ -2,7 +2,8 @@
 
 use oh_my_moda_config::permission::normalize_path;
 use super::session::Session;
-use oh_my_moda_config::permission::resolve::follow_links;
+use oh_my_moda_config::block::FixedDir;
+use oh_my_moda_config::link_registry::Expected;
 use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
 use std::path::{Path, PathBuf};
 
@@ -49,11 +50,15 @@ pub(super) struct Context<'a> {
     pub home: Option<&'a Path>,
     /// 每使用者暫存目錄。
     pub tmp: Option<&'a Path>,
-    /// 工作目錄與附加目錄；附加目錄未解析符號連結。
-    pub working_dirs: &'a [PathBuf],
+    /// 附加目錄。
+    pub additional: &'a [FixedDir],
     /// 專案與使用者目錄以外的設定檔（`--settings`、managed）。
     pub other_settings: &'a [PathBuf],
     pub session: &'a Session,
+    /// 執行中的沙箱命令登記的連結（FR-073-23）。
+    pub links: &'a Expected,
+    /// 登記目錄；沙箱內看不到。
+    pub registry: Option<&'a Path>,
     /// 正在載入設定，還沒有執行命令。
     pub loading: bool,
 }
@@ -65,8 +70,10 @@ pub(super) struct Policy {
     pub visible: Vec<PathBuf>,
     pub read_only: Vec<PathBuf>,
     pub hidden: Vec<PathBuf>,
-    /// 通往 `read_only` 與 `hidden` 途中的每個符號連結。
-    pub links: Vec<PathBuf>,
+    /// 通往 `read_only`、`hidden` 與可寫範圍途中的每個符號連結，與它的目標。
+    pub links: Vec<(PathBuf, PathBuf)>,
+    /// 可寫範圍解析後的位置，不存在或不開放的也列出：命令不得在途中放上連結（D-227）。
+    pub roots: Vec<PathBuf>,
 }
 
 impl Policy {
@@ -77,15 +84,25 @@ impl Policy {
         };
         // 先固定可寫範圍：下面的錯誤不得讓它延後到命令執行之後才解析。
         let allowed = entries(&fs.allow_write).into_iter().map(|(_, path)| path);
-        let candidates: Vec<PathBuf> = ctx.working_dirs.iter().cloned().chain(allowed).chain(ctx.tmp.map(Path::to_path_buf)).collect();
-        let candidates = ctx.session.writable(&candidates, ctx.cwd, ctx.loading);
+        ctx.additional.iter().for_each(|dir| ctx.session.fix(&dir.path, &dir.real));
+        let additional = ctx.additional.iter().map(|dir| dir.path.clone());
+        let configured: Vec<PathBuf> =
+            std::iter::once(ctx.cwd.to_path_buf()).chain(additional).chain(allowed).chain(ctx.tmp.map(Path::to_path_buf)).collect();
+        let candidates = ctx.session.writable(&configured, ctx.links, ctx.cwd, ctx.loading);
 
         let mut links = Vec::new();
+        let mut roots = Vec::new();
+        for walk in configured.iter().filter_map(|path| ctx.links.walk(path, ctx.cwd)) {
+            links.extend(walk.links);
+            roots.push(walk.path);
+        }
         let mut resolved = |path: &Path| {
-            let (path, passed) = follow_links(path, ctx.cwd)
+            let walk = ctx
+                .links
+                .walk(path, ctx.cwd)
                 .ok_or_else(|| anyhow::anyhow!("沙箱無法解析路徑 {}（符號連結迴圈或無法讀取），命令未執行", path.display()))?;
-            links.extend(passed);
-            anyhow::Ok(path)
+            links.extend(walk.links);
+            anyhow::Ok(walk.path)
         };
         let cwd = resolved(ctx.cwd)?;
         // 連同會話中曾經指向的位置：連結被換掉後，原本的位置仍受限制。
@@ -100,7 +117,11 @@ impl Policy {
             out.dedup();
             Ok(out)
         };
-        let hidden = denied(&fs.deny_read)?;
+        let mut hidden = denied(&fs.deny_read)?;
+        if let Some(registry) = ctx.registry {
+            anyhow::ensure!(!cwd.starts_with(registry), "工作目錄位於沙箱的登記目錄 {} 內，命令未執行", registry.display());
+            hidden.push(registry.to_path_buf());
+        }
         let deny_write = denied(&fs.deny_write)?;
         let covers = |list: &[PathBuf], path: &Path| list.iter().any(|d| path.starts_with(d));
 
@@ -119,7 +140,7 @@ impl Policy {
             read_only.push(resolved(&path)?);
         }
         let hidden = hidden.into_iter().filter(|p| !needed(p)).collect();
-        Ok(Self { writable, visible, read_only, hidden, links })
+        Ok(Self { writable, visible, read_only, hidden, links, roots })
     }
 }
 

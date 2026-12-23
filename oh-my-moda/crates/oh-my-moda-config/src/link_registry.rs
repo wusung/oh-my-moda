@@ -1,0 +1,190 @@
+//! 沙箱命令執行期間，相關符號連結的預期目標（REQ-073 FR-073-23）。
+//!
+//! 沙箱擋不住命令換掉可寫目錄內的連結。執行前先把連結與預期目標寫進登記檔（寫入端在 agent 的
+//! `tool::sandbox::registry`）；載入設定或解析可寫範圍時，途中若有已登記的連結就用登記的目標，
+//! 不看現在的連結。沒有登記檔時等同直接開啟。
+//!
+//! 讀取一律「解析成不含連結的路徑 → 開啟 → 再解析一次」，兩次不同就重來：
+//! 登記一定早於連結被換掉，所以查完登記才被換掉的情況也會發現。
+
+use crate::permission::resolve::{walk, Walk};
+use std::collections::BTreeMap;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+mod record;
+pub use record::{Link, Record, Run};
+
+/// 登記檔的檔名。
+pub const FILE_NAME: &str = "links.json";
+
+/// 兩次解析結果不同時，重讀的次數上限。
+const ATTEMPTS: usize = 100;
+
+/// 已登記的連結不能使用時代替的路徑；不可能存在。
+const BLOCKED: &str = "/dev/null/ommd-blocked-link";
+
+/// 登記目錄。與信任清單相同只看家目錄，不看 `XDG_STATE_HOME`：每個會話都必須讀到同一份。
+pub fn dir(home: &Path) -> PathBuf {
+    home.join(".local").join("state").join("ommd").join("sandbox")
+}
+
+/// 連結的預期目標；`None` 代表該位置不得是連結。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Expected(BTreeMap<PathBuf, Option<PathBuf>>);
+
+impl Expected {
+    pub fn new(record: &Record) -> Self {
+        Self(record.links.iter().map(|(path, link)| (path.clone(), link.target.clone())).collect())
+    }
+
+    /// 解析 `path`，途中已登記的連結用登記的目標。
+    pub fn walk(&self, path: &Path, cwd: &Path) -> Option<Walk> {
+        walk(path, cwd, &self.0)
+    }
+}
+
+/// 讀取 `dir` 的登記檔；不存在時為空。
+pub fn load(dir: &Path) -> io::Result<Record> {
+    let path = dir.join(FILE_NAME);
+    let content = match read_private(&path) {
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return Ok(Record::default()),
+        other => other?,
+    };
+    Record::parse(&content).map_err(|e| damaged(&path, &e))
+}
+
+fn damaged(path: &Path, reason: &str) -> io::Error {
+    let text = format!("沙箱的符號連結登記檔 {} 無法使用：{reason}。請確認專案內的符號連結正確後，刪除此檔再重試", path.display());
+    io::Error::new(ErrorKind::InvalidData, text)
+}
+
+/// 只接受自己擁有、別人不能寫的一般檔案。
+#[cfg(unix)]
+fn read_private(path: &Path) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let mut file = match std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path) {
+        Err(e) if e.raw_os_error() == Some(libc::ELOOP) => return Err(damaged(path, "它是符號連結")),
+        other => other?,
+    };
+    let meta = file.metadata()?;
+    // SAFETY: geteuid 沒有前提條件，也不會失敗。
+    if !meta.is_file() || meta.uid() != unsafe { libc::geteuid() } || meta.mode() & 0o022 != 0 {
+        return Err(damaged(path, "擁有者或權限不正確"));
+    }
+    let mut content = Vec::new();
+    file.read_to_end(&mut content)?;
+    Ok(content)
+}
+
+#[cfg(not(unix))]
+fn read_private(_: &Path) -> io::Result<Vec<u8>> {
+    Err(ErrorKind::NotFound.into()) // 這些平台沒有沙箱，不會有登記
+}
+
+/// 目前的登記。讀不到時警告一次並視為沒有登記；沙箱命令則會拒絕執行。
+fn current() -> Expected {
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    let Some(home) = dirs::home_dir() else { return Expected::default() };
+    match load(&dir(&home)) {
+        Ok(record) => Expected::new(&record),
+        Err(e) => {
+            if !WARNED.swap(true, Ordering::SeqCst) {
+                eprintln!("ommd: warning: {e}");
+                crate::terminal_output::note();
+            }
+            Expected::default()
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum Place {
+    /// 不含連結的實際路徑；`registered` 代表途中有已登記的連結。
+    Real { path: PathBuf, registered: bool },
+    /// 已登記為「不得是連結」的位置現在是連結。
+    Blocked,
+    /// 交給作業系統解析：連結迴圈、無法讀取的目錄，以及 `/dev/fd/N` 這類特殊檔案。
+    Direct,
+}
+
+fn place(path: &Path) -> Place {
+    if !cfg!(unix) {
+        return Place::Direct;
+    }
+    let Ok(cwd) = std::env::current_dir() else { return Place::Direct };
+    if ["/dev", "/proc"].iter().any(|special| cwd.join(path).starts_with(special)) {
+        return Place::Direct;
+    }
+    let expected = current();
+    match expected.walk(path, &cwd) {
+        Some(walk) => Place::Real { path: walk.path, registered: walk.registered },
+        None if expected.0.is_empty() => Place::Direct,
+        None => Place::Blocked,
+    }
+}
+
+/// 以實際路徑執行 `open`；期間連結有變動就重來。
+fn stable<T>(path: &Path, open: impl Fn(&Path) -> io::Result<T>) -> io::Result<T> {
+    let mut now = place(path);
+    for _ in 0..ATTEMPTS {
+        let result = open(match &now {
+            Place::Real { path, .. } => path,
+            Place::Blocked => Path::new(BLOCKED),
+            Place::Direct => return open(path),
+        });
+        let after = place(path);
+        let same = match (&now, &after) {
+            (Place::Real { path: a, .. }, Place::Real { path: b, .. }) => a == b,
+            (a, b) => a == b,
+        };
+        if same {
+            return result;
+        }
+        now = after;
+    }
+    Err(io::Error::new(ErrorKind::ResourceBusy, "途中的符號連結持續變動"))
+}
+
+/// 同 [`std::fs::read`]，但不經過被沙箱命令換掉的連結。
+pub fn read(path: &Path) -> io::Result<Vec<u8>> {
+    stable(path, |p| std::fs::read(p))
+}
+
+/// 同 [`std::fs::read_to_string`]，但不經過被沙箱命令換掉的連結。
+pub fn read_to_string(path: &Path) -> io::Result<String> {
+    stable(path, |p| std::fs::read_to_string(p))
+}
+
+/// 同 [`Path::canonicalize`]，但不經過被沙箱命令換掉的連結。
+pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
+    stable(path, |p| p.canonicalize())
+}
+
+/// `path` 途中有已登記的連結時，換成實際路徑；其他情況原樣傳回。
+pub fn locate(path: &Path) -> PathBuf {
+    match place(path) {
+        Place::Real { path, registered: true } => path,
+        Place::Blocked => PathBuf::from(BLOCKED),
+        _ => path.to_path_buf(),
+    }
+}
+
+/// 同 [`Path::exists`]，但不經過被沙箱命令換掉的連結。
+pub fn exists(path: &Path) -> bool {
+    locate(path).exists()
+}
+
+/// 解析 `path`；不存在的部分照字面接上。無法解析時回 `None`。
+pub fn resolve(path: &Path) -> Option<PathBuf> {
+    let real = |p: &Path| (p != Path::new(BLOCKED)).then(|| p.to_path_buf()).ok_or_else(|| ErrorKind::NotFound.into());
+    match place(path) {
+        Place::Direct => crate::permission::resolve::resolve_path(path, Path::new("")),
+        _ => stable(path, real).ok(),
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests;

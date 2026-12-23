@@ -240,10 +240,10 @@ fn remove_path(obj: &mut Map<String, Value>, parts: &[&str]) {
 
 /// 讀取 JSON／YAML 設定檔為頂層物件；不存在、語法錯誤或頂層非物件 → `Err`。
 pub(super) fn read_obj(path: &Path) -> Result<Map<String, Value>> {
-    if !path.exists() {
+    if !crate::link_registry::exists(path) {
         anyhow::bail!("File does not exist: {}", path.display());
     }
-    let content = std::fs::read_to_string(path)
+    let content = crate::link_registry::read_to_string(path)
         .with_context(|| format!("Failed to read settings file: {}", path.display()))?;
     let is_yaml = matches!(path.extension().and_then(|s| s.to_str()), Some("yaml") | Some("yml"));
     let value: Value = if is_yaml {

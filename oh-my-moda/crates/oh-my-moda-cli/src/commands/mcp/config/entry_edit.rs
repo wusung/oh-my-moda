@@ -119,7 +119,7 @@ fn remove_from(target: &Target, name: &str) -> Result<bool> {
 
 /// 讀取根物件；檔案不存在回傳 None。
 fn read_root(path: &Path) -> Result<Option<Map<String, Value>>> {
-    let content = match fs::read_to_string(path) {
+    let content = match oh_my_moda_config::link_registry::read_to_string(path) {
         Ok(content) => content,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e).with_context(|| format!("failed to read {}", path.display())),

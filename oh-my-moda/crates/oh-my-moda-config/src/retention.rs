@@ -6,7 +6,6 @@
 //! 讀取來源＝`SettingsReport::sources` 已成功載入的各層（managed 在前），
 //! 第一個設了此鍵的層勝出；任一層的值不合法即整體失敗。
 use crate::settings::SettingsSource;
-use std::fs;
 use std::path::Path;
 
 /// settings 鍵名。
@@ -42,7 +41,7 @@ pub fn parse_value(v: &serde_json::Value) -> Result<u64, String> {
 /// 讀取單一 settings 檔中的 `cleanupPeriodDays`。
 /// `Ok(None)`＝未設鍵；`Err(Some(msg))`＝值不合法；`Err(None)`＝檔案不可讀／不可解析。
 pub fn read_layer(path: &Path) -> Result<Option<u64>, Option<String>> {
-    let content = fs::read_to_string(path).map_err(|_| None)?;
+    let content = crate::link_registry::read_to_string(path).map_err(|_| None)?;
     let is_yaml = matches!(
         path.extension().and_then(|s| s.to_str()),
         Some("yaml") | Some("yml")

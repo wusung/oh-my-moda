@@ -3,7 +3,7 @@ use dirs::home_dir;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
-use std::fs;
+#[cfg(test)] use std::fs;
 use std::path::{Path, PathBuf};
 mod bash_output; pub(crate) mod broken_files; pub mod classifier_model;
 mod context;
@@ -61,7 +61,7 @@ fn claude_settings_env() -> HashMap<String, String> {
     let mut map = HashMap::new();
     if let Some(home) = home_dir() {
         let path = home.join(".claude").join("settings.json");
-        if let Ok(content) = fs::read_to_string(&path) {
+        if let Ok(content) = crate::link_registry::read_to_string(&path) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&content) {
                 if let Some(env_obj) = v.get("env").and_then(|e| e.as_object()) {
                     for (k, v) in env_obj {
@@ -1232,7 +1232,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
     }
     // 非 managed 層：逐層列出（D-096：各層深合併，規則跨層串接）
     for (layer, path) in candidate_settings_paths() {
-        if !path.exists() {
+        if !crate::link_registry::exists(&path) {
             continue;
         }
         if is_user_claude_settings(&path) {

@@ -27,8 +27,8 @@ pub(super) struct Mounts {
     pub args: Vec<OsString>,
     /// 命令執行期間擺在主機上的佔位檔，結束後清除。
     pub placeholders: Vec<Placeholder>,
-    /// 可寫目錄內的符號連結與其目標；連結不能掛載，所以結束後檢查。
-    pub links: Vec<(PathBuf, PathBuf)>,
+    /// 命令能改寫、需要登記的位置與預期目標；`None` 代表不得成為連結。連結本身不能掛載。
+    pub links: Vec<(PathBuf, Option<PathBuf>)>,
     applied: Vec<(PathBuf, Kind)>,
     hidden_dirs: Vec<PathBuf>,
 }
@@ -44,18 +44,23 @@ impl Mounts {
         add(&policy.read_only, Kind::ReadOnly);
         add(&policy.hidden, Kind::Hidden);
         // 可寫目錄的上層也不能搬走，否則命令可以在原處換上指向別處的連結。
-        let fixed = policy.writable.iter().chain(&policy.read_only).chain(&policy.hidden).chain(&policy.links);
-        let pins: Vec<PathBuf> = fixed.flat_map(|p| p.ancestors().skip(1)).map(Path::to_path_buf).collect();
+        let fixed = policy.writable.iter().chain(&policy.read_only).chain(&policy.hidden).chain(policy.links.iter().map(|(link, _)| link));
+        let roots = policy.roots.iter().filter(|p| !policy.writable.contains(p));
+        let pins = fixed.flat_map(|p| p.ancestors().skip(1)).chain(roots.flat_map(|p| p.ancestors()));
+        let pins: Vec<PathBuf> = pins.map(Path::to_path_buf).collect();
         add(&pins, Kind::Pin);
         entries.sort_by_cached_key(|(path, kind)| (path.components().count(), path.clone(), *kind));
         entries.dedup();
         for (path, kind) in entries {
             mounts.apply(path, kind)?;
         }
-        for link in &policy.links {
-            if mounts.is_writable(link) && !mounts.links.iter().any(|(l, _)| l == link) {
-                let target = std::fs::read_link(link)?;
-                mounts.links.push((link.clone(), target));
+        for (link, target) in &policy.links {
+            mounts.watch(link, Some(target));
+        }
+        // 沒有掛載的位置（不存在，或是一般檔案）可以換成連結。
+        for path in policy.roots.iter().flat_map(|root| root.ancestors()) {
+            if !mounts.applied.iter().any(|(applied, _)| applied == path) {
+                mounts.watch(path, None);
             }
         }
         // 內層都掛載後才能把遮蓋用的空目錄改成唯讀。
@@ -76,7 +81,13 @@ impl Mounts {
         within.max_by_key(|(p, kind)| (p.components().count(), *kind)).map(|(_, kind)| *kind)
     }
 
-    fn is_writable(&self, path: &Path) -> bool {
+    fn watch(&mut self, path: &Path, target: Option<&PathBuf>) {
+        if self.is_writable(path) && !self.links.iter().any(|(seen, _)| seen == path) {
+            self.links.push((path.to_path_buf(), target.cloned()));
+        }
+    }
+
+    pub fn is_writable(&self, path: &Path) -> bool {
         matches!(self.covering(path), Some(Kind::Pin | Kind::Writable))
     }
 
