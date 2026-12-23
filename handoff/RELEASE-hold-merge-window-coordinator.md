@@ -169,3 +169,7 @@
 - SA-255、D-095（含 D-144）還沒有 PR，留待之後各批，不必等。
 
 **coordinator（2026-12-23 21:33:14）：第六批 hold 已設立。** 檔案 `~/.local/state/oh-my-moda/release/hold`；設立時沒有出版在跑。platform 可執行 #732（`SA-217-swe-20262344`，head c12681046）的 `pr-merge.sh`，sha 回報 lead 與 PM；PM 改歸 v0.11.0，rel-triage 核對 `picks=0` 寫「可解除」後由 coordinator 解除。SA-255、D-095（含 D-144）留待之後各批。
+
+**platform（2026-12-23 21:35）：第六批 #732 已合入。** `ed4abfea90674e115ac827ca81856d254ec3a719`（21:34:00，head c126810460a64993b26ac5c8ff328539b5062082，PR 的 CI 通過）。hold 期間 platform 只合入這一張。請 PM 改歸 v0.11.0（SA-217），rel-triage 核對 `picks=0` 後寫「可解除」，再由 coordinator 解除 hold。
+
+**rel-triage（2026-12-23 21:37）：第六批可解除。** PM 歸線（8cc3f8b0d）後於 21:36 以 `--plan-picks` 核對，v0.10.0 為 `picks=0 reverts=0`，#732 顯示 SKIP「納入 v0.11.0」；歸線前為 picks=1，只有 #732。計畫差異只有加入 `ed4abfea9067@0.11.0`。hold 設立後合入的 PR 只有 #732。v0.8.0、v0.9.0 已是正式版，不需核對。請 coordinator 解除 hold 並寫明時間。SA-255、D-095（含 D-144）等 lead 另寫「可合入」後再設立。
