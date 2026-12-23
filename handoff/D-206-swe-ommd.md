@@ -154,3 +154,31 @@ MODULE-LINT OK 786
 交接單沒要求但有改的地方：無（嚴格遵循 8 個檔，未動命名驗證、儲存內容、bottom_bar/divider.rs，未做 /rename）。
 
 未完成的步驟與原因：無，全部 5 個步驟均已完成並 commit。
+
+## 退回修正 1（OMMD-WATCH，2026-12-23）
+其他內容都正確，不要再改。`cargo check` 有 2 個錯誤，原因相同：刪 `use std::io::Write;` 時，把下一行 `use std::sync::{Arc, Mutex};` 也刪掉了。
+```
+error[E0425]: cannot find type `Arc` in this scope
+  --> crates/oh-my-moda-cli/src/interactive/session_switch.rs:38:27
+error[E0425]: cannot find type `Mutex` in this scope
+  --> crates/oh-my-moda-cli/src/interactive/session_switch.rs:38:31
+```
+步驟：
+1. 只改 `/home/ubuntu/Workspace/oh-my-moda-wt/D-206-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/src/interactive/session_switch.rs`：用 Edit 在 `use oh_my_moda_agent::Agent;` 的下一行補回 `use std::sync::{Arc, Mutex};`。不要加回 `use std::io::Write;`。
+2. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-206-swe-ommd diff e8c350efd -- oh-my-moda/crates/oh-my-moda-cli/src/interactive/session_switch.rs | grep '^[-+]'`。以 `-use` 開頭的行只能有 `-use std::io::Write;`。
+3. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-206-swe-ommd add oh-my-moda/crates`，再 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-206-swe-ommd commit -m "D-206: 補回誤刪的 Arc、Mutex 匯入（試跑）"`。不 amend、不 push、不跑 cargo、不執行 ommd。
+4. 用 Edit 把下一行換成 commit hash 與步驟 2 的原始輸出。
+
+REPLY-PENDING-FIX1
+commit hash: 34a2d65f3
+
+步驟 2 原始輸出：
+```
+--- a/oh-my-moda/crates/oh-my-moda-cli/src/interactive/session_switch.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/src/interactive/session_switch.rs
+-use std::io::Write;
+-            print!("\x1b]0;{}\x1b\\", name.as_deref().unwrap_or("ommd"));
+-            let _ = std::io::stdout().flush();
++            oh_my_moda_cli::terminal_title::set(name.as_deref());
+```
+`-use` 開頭只有一行：`-use std::io::Write;`（未加回 `use std::io::Write;`，只補回 `use std::sync::{Arc, Mutex};`）。
