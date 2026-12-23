@@ -177,6 +177,7 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
             .get("command")
             .and_then(Value::as_str)
             .map(first_command_line),
+        // `fs` 已移除（D-182），舊會話仍可能含它的呼叫。
         "write" | "edit" | "read" | "fs" => str_arg("path"),
         "grep" | "glob" => str_arg("pattern").or_else(|| str_arg("query")),
         "webfetch" => str_arg("url"),

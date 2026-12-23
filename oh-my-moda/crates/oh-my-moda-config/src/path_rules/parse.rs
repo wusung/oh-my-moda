@@ -22,7 +22,7 @@ pub(super) enum Form {
     Inert,
 }
 
-/// CC 不比對路徑的工具寫法（FR-298-05）。
+/// CC 不比對路徑的工具寫法（FR-298-05）。`fs` 工具已移除（D-182），保留名稱以便對舊規則提出改寫建議。
 pub(super) const TEXT_ONLY_TOOLS: [&str; 5] = ["write", "notebookedit", "grep", "glob", "fs"];
 
 /// 路徑中有 `..` 這一層（CC C10：不生效）。

@@ -67,9 +67,9 @@ fn base_effective_tools(cli_tools: Option<&Vec<String>>, settings: &Settings) ->
                 out.push(t.clone());
             }
         }
-        out
+        oh_my_moda_config::removed_tools::replace_fs(&out)
     } else if let Some(tools) = &settings.tools {
-        tools.clone()
+        oh_my_moda_config::removed_tools::replace_fs(tools)
     } else {
         // Default for ommd: bash-only plus non-overlapping built-ins
         // Non-overlapping built-ins: agent (AgentTool), memory (MemoryTool),
@@ -115,11 +115,6 @@ pub(crate) fn register_effective_tools(
             "edit" => {
                 if !restricted {
                     agent.register_tool(EditTool::new());
-                }
-            }
-            "fs" => {
-                if !restricted {
-                    agent.register_tool(FsTool::new());
                 }
             }
             "glob" => {
@@ -211,7 +206,7 @@ pub(crate) fn init_tool_names(effective_tools: &[String], agent: &Agent) -> Vec<
 /// 與 `register_effective_tools` 的 match 分支保持一致。
 pub(crate) fn valid_builtin_tool_names() -> Vec<&'static str> {
     vec![
-        "bash", "read", "write", "edit", "fs", "glob", "grep", "webfetch",
+        "bash", "read", "write", "edit", "glob", "grep", "webfetch",
         "enter_plan_mode", "exit_plan_mode", "agent", "memory", "mcp",
         "create_subagent", "get_subagent", "list_subagents", "terminate_subagent", "skill",
     ]
@@ -232,7 +227,8 @@ pub(crate) fn parse_tools(s: &str) -> Result<Vec<String>, String> {
     }
     let valid = valid_builtin_tool_names();
     for t in &tools {
-        if t.eq_ignore_ascii_case("default") {
+        // `fs` 已移除，由 `base_effective_tools` 換成 read、write、glob（D-182）。
+        if t.eq_ignore_ascii_case("default") || oh_my_moda_config::removed_tools::is_fs(t) {
             continue;
         }
         if !valid.iter().any(|v| t.eq_ignore_ascii_case(v)) {
