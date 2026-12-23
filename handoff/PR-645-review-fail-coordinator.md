@@ -60,3 +60,8 @@
 **Received（coordinator 2026-12-23 22:28:09，第 2 輪，head 7ecbd43a6）：** 兩項都修，不關 PR；已交背景修正後重推。
 - 實作缺陷：line_state 另記「承載不明而需 revert」的項目（不以整個 BPERR 判斷），promote_check 對它們回 WAIT；ER 段補計畫排除、main revert 各一的 --promote-check 斷言。
 - 需求釐清（coordinator 裁決：補）：norevert 訊息與 release.md 寫明舊的 backport 分支仍在時，先由 lead 刪除舊分支與 worktree，再執行 backport-register.sh <main 合併 sha12> <版號>；e2e 走完「承載不明 → FAIL → 刪舊分支 → backport 取代 → 恢復出版、promote-check 不再 WAIT」。
+
+**Done（coordinator 2026-12-23，第 2 輪）：** 已重推，新 head b835ba8cc，POLICY auto，交 review 重審。先合入 origin/main（無衝突）。
+- 正式版漏擋：line_state 另記 NOREVS（`rc_same_tree.py unknown` 挑出承載為 same-tree:、backport 取代後仍須 revert 的項目，不以整個 BPERR 判斷）；promote_check 以 `rc_same_tree.py revs-wait` 組 WAIT，原有「含計畫排除的任務」「含 main 已 revert 的合併」措辭不變，新增「承載不明、須以 backport 取代 revert 的合併（<TaskID> <sha12>…；backport-register.sh <sha12> <版號>）」。
+- 需求釐清：norevert 訊息與 release.md 寫明舊的 `<sha12>|<TaskID>-backport-v<版號>` 分支仍在時，先由 lead 刪除舊分支與 worktree 再登記；並註明此類舊分支已記為含在基底 rc，不受「封存後的 backport 分支不得刪除」限制。scripts.md 同步。
+- 測試：test_rc_same_tree 11 項 OK（unknown／revs-wait、措辭斷言）、test_release* 42、test_backport* 9、test_promote* 47 OK；release-e2e ER 段 E2E PASS 51（計畫排除、main revert 各一 --promote-check WAIT；完整復原路徑：舊分支拒登 → 刪舊分支與 worktree → 重新登記並封存 → 新 rc 不含被排除內容、promote-check 不再為它 WAIT）；bash_lint OK 5、module_lint OK、doc-refs E2E PASS 334。release-e2e 全套未在本機跑（超過 30 分鐘），交 CI。

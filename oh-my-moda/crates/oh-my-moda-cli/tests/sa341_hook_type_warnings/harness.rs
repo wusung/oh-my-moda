@@ -37,7 +37,7 @@ impl Run {
 impl Env {
     pub fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
-        for dir in ["home/.claude", "work/.claude"] {
+        for dir in ["home/.claude", "work/.claude", "tmp"] {
             std::fs::create_dir_all(root.path().join(dir)).unwrap();
         }
         let port = serve(root.path().join("marker"));
@@ -71,6 +71,7 @@ impl Env {
             .env("OMMD_SESSIONS_DIR", home.join("sessions"))
             .env("OMMD_MEMORY_DIR", home.join("memory"))
             .env("OMMD_INTERRUPT_DIR", home.join("interrupts"))
+            .env("OMMD_TMPDIR", self.path("tmp"))
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", self.port))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("OMMD_MODEL", "mock")
@@ -97,8 +98,11 @@ impl Env {
 
     /// 在 pty 執行互動模式，依序送出訊息並等到對應的字串出現，回傳所有輸出。
     pub fn interactive(&self, args: &[&str], turns: &[(&str, &str)]) -> String {
+        self.interactive_with(self.command(), args, turns)
+    }
+
+    pub fn interactive_with(&self, mut cmd: Command, args: &[&str], turns: &[(&str, &str)]) -> String {
         let (mut master, slave) = pty::open(None);
-        let mut cmd = self.command();
         cmd.args(args).env("OMMD_TRUST_WORKSPACE", "1");
         let child = pty::spawn(cmd, &slave);
         let out = Arc::new(Mutex::new(Vec::new()));

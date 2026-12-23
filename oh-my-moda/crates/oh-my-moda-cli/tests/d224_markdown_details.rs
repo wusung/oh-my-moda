@@ -3,7 +3,8 @@
 
 mod d213_support;
 
-use d213_support::{stub, text, Sandbox};
+use d213_support::{stub, text, Sandbox, Tui};
+use std::time::{Duration, Instant};
 
 /// 200 字元、沒有空白的一行程式碼。
 fn long_code() -> String {
@@ -38,22 +39,28 @@ fn ac_315_16_matches_claude_code() {
     }
 }
 
+/// 等到 `needle` 在輸出中累計出現 `count` 次。前一次的文字還留在畫面上，只看畫面會把它當成新的；
+/// 選單出現前送出的答案會被當成一般輸入，不會成為選單的答案。
+fn wait_for_count(tui: &Tui, needle: &str, count: usize) {
+    let start = Instant::now();
+    while tui.raw().matches(needle).count() < count {
+        let screen = || tui.screen().rows().join("\n");
+        assert!(start.elapsed() < Duration::from_secs(30), "等不到第 {count} 次 {needle:?}；畫面：\n{}", screen());
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
 /// 畫面折行後，`/copy` 的回覆與程式碼仍與原文逐位元組相同。
 #[test]
 fn ac_315_16_copy_keeps_the_source() {
     let (_, port) = stub(vec![text(&reply())]);
     let sb = Sandbox::new();
     let mut tui = sb.ask(port, 40, &[], "a b");
-    for (command, file) in [("w 1", "code.txt"), ("w 3", "full.md")] {
+    for (i, (command, file)) in [("w 1", "code.txt"), ("w 3", "full.md")].into_iter().enumerate() {
         tui.send("/copy\r");
-        tui.wait_for("輸入編號後");
+        wait_for_count(&tui, "輸入編號後", i + 1);
         tui.send(&format!("{command} {file}\r"));
-        tui.wait_for(file);
-        let start = std::time::Instant::now();
-        while !sb.path("proj").join(file).exists() && start.elapsed().as_secs() < 30 {
-            std::thread::sleep(std::time::Duration::from_millis(30));
-        }
-        tui.send("\r");
+        wait_for_count(&tui, "寫入檔案：", i + 1);
     }
     let read = |file: &str| std::fs::read_to_string(sb.path("proj").join(file)).unwrap();
     assert_eq!(read("code.txt").trim_end_matches('\n'), long_code());

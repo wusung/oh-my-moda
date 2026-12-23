@@ -2,9 +2,9 @@
 **PR:** #731 https://github.com/wusung/oh-my-moda/pull/731
 **分支：** D-217-swe-20262335
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-217-swe-20262335
-**Head：** 3ba12e82c969fe97903f457d9967a961862c838e
+**Head：** a283512a5092fdd0ed497ff44213ec22f87da32f
 **標題：** D-217: 中斷後保留完整歷史，核准詢問支援 Esc（含 D-218）
-**開立：** task_pr.py 2026-12-23 20:51:19（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-24 00:18:10（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-217（含 D-218）
@@ -47,4 +47,5 @@
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**暫緩合併：** 與 #715（D-198）在 turn_interrupt.rs 衝突，#715 先合；解除條件：#715 合入後本分支併入 main、補測「中斷後立即送出排隊訊息」的順序並重推，由 lead 移除本行
+
+**已合入：** PR #731 00fabe5025715a913bf84919455e88e7279bc6c6（pr_merge.py）

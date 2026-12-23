@@ -1,5 +1,6 @@
 pub mod bottom_bar;
 pub mod cloud_session;
+pub mod dialogue;
 pub mod filter;
 pub mod input_queue;
 pub mod instance;

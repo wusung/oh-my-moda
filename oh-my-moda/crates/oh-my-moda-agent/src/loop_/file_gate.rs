@@ -76,8 +76,11 @@ impl AgenticLoop {
 
     /// 執行工具；檔案工具以判定過的路徑開檔，搜尋與列出略過 deny `Read(路徑)` 的檔案與工作目錄圍欄外的檔案。
     pub(super) async fn run_tool(&self, tool: &Arc<dyn Tool>, name: &str, args: Value, target: Option<&FileTarget>) -> anyhow::Result<Value> {
+        self.mark_tool_started();
         let Some(target) = target else {
-            return self.invoke_fenced(name, &args, tool.invoke(args.clone())).await;
+            let result = self.invoke_fenced(name, &args, tool.invoke(args.clone())).await;
+            crate::loop_helpers::wait_if_escaped().await; // 工具自己的詢問（worktree、plan mode）按了 Esc
+            return result;
         };
         let hidden = HiddenPaths::new(&self.settings.permissions, &roots());
         self.invoke_fenced(name, &target.gate_args(&args), target.invoke(tool.as_ref(), &args, &hidden)).await

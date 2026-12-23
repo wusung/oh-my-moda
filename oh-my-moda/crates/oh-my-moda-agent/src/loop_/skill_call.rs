@@ -104,6 +104,9 @@ impl AgenticLoop {
         }
         if let Some(launch) = skill::launch_from_result(&result) {
             let text = skill::launch_text(&launch.name);
+            if let Some(recorder) = &self.history_recorder {
+                recorder.skill_loaded(launch.clone()); // 送出前被中斷時由收尾寫入（D-217）
+            }
             self.skill_launches.push(launch);
             return text;
         }
@@ -116,6 +119,9 @@ impl AgenticLoop {
             let text = follow_up(&launch, messages);
             self.record_history(HistoryEntry::Injected { text: text.clone() });
             messages.push(Generation { thinking: Vec::new(), usage: None, text, tool_calls: Vec::new() });
+        }
+        if let Some(recorder) = &self.history_recorder {
+            recorder.skills_sent();
         }
         self.format_messages_for_openai(messages)
     }

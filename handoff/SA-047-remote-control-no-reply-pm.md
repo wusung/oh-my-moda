@@ -51,8 +51,7 @@
 ## Reply
 
 
----
-## PM 裁決（2026-12-23）
+### PM 裁決（2026-12-23）
 採用 triage 的判定與建議。
 
 1. **SA-047 判 FAIL → Redo，High，開放線，不擋出版，不另登錄新缺陷。** AC-047-03（授權遠端用戶互動）當初只以原始碼證據判 ✅、未實測，屬「報告不可盡信」事例；triage 以 v0.10.0-rc.6 實測（socket 與官方 `--remote-control-client`）確認用戶端收不到回覆。根因明確（`remote_control.rs` `handle_connection`：`locked_writer` 到函式結束才釋放造成死鎖；斜線指令送出條件寫反為 `!input.starts_with('/')`）。問題自 a7ef862f1（2026-12-05）引入，各版相同，不是新退步。
@@ -66,3 +65,5 @@
 3. **D-229（`failIfUnavailable` 驗收方式調整）：** 因遠端模型無工具，無法以「執行 Bash 被拒」驗收。改為：`failIfUnavailable: true` 且沙箱不可用時，`--remote-control` **在啟動時即拒絕執行**（不進入接受連線），以此驗收；AC-073-08 的啟動警告驗收不受影響、照舊。待第 2 部分接上工具後，再補「執行被拒」一例。D-229 條文（FR-073-08、AC-073-08）不改，只調整驗收做法，已記 backlog。
 
 4. 本判定寫入 backlog（SA-047 Redo、D-229 驗收調整）與驗收檔；第 2 部分條文需求已請 sa 處理。
+
+**Done：** 2026-12-23 PM —— 本單裁決全部完成並結案。SA-047 判 FAIL→Redo（High、開放線、不擋出版），第 1 部分（回覆死鎖修復）走 verify-fail 自動派 dev；第 2 部分條文已由 sa 補齊、PM 採用（REQ-047 FR-047-05～11、AC-047-05～10：c55086a7d／bab16cfb2／ce780ad38），待 lead 另派；D-229 驗收改啟動拒絕；已出版版本已知限制已補 v0.10.0 並通知 rel-pm。backlog 68a6bfbaa／dbe275a60／efe8721d2／5abfe070c。本單無後續待辦。

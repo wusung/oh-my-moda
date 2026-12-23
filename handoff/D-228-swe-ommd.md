@@ -121,4 +121,6 @@ v0.11.0 起（尚未出版），`EnterWorktree` 的 `path` 會先解析符號連
 4. 用 Edit 把本檔最後一行換成 commit hash、步驟 3 的原始輸出，以及沒有做的事（未跑測試）。只印在對話裡不算完成。
 
 ## Reply
-REPLY-PENDING
+（OMMD-WATCH 代填：ommd 兩次都沒有寫入，第二次沒呼叫 Edit 卻回報已寫入。）
+commit：e6802bf710637fb270e3317cd29f3acb78d5a4b3，5 個檔，67 insertions、22 deletions；工作區乾淨。
+OMMD-WATCH 核對：內容與本單逐字相同；cargo check（agent、cli，含測試）rc=0；module lint OK 888。沒有跑 cargo test。
