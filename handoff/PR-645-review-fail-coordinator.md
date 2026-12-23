@@ -56,3 +56,7 @@
 - 實作缺陷：rc_same_tree.py absorb 改在「切點..基底 rc」第一父鏈找 patch-id 與該 main 合併相同、未被 revert、唯一的 commit 當承載；找不到或不唯一記 `same-tree:<基底>`。新增 `rc_same_tree.py norevert`，release.sh line_state 對需要 revert 的 same-tree 項目列 BPERR、出版 FAIL 交 triage（指示改用 backport-register.sh），不拿基底 commit revert。
 - 補記任務：absorb 把記入且屬本線的任務 ID 補進 docs/releases/<基底rc>.md 的「- 任務：」並加說明行，由 release.sh 一併 commit；與 #705「- 回移任務：」相容。release.md、scripts.md 同 commit 更新。
 - 測試：test_rc_same_tree 10 項 OK、test_release_hot／test_backport_cover OK、bash_lint OK 4、module_lint OK、doc-refs E2E PASS 334、release-e2e ER 段 E2E PASS 42（新增 main revert、計畫排除、承載不明三情境斷言）。release-e2e 全套最後一次在修正措辭前跑，FAIL 2/526（F3 措辭已改回；SAFE porcelain 為執行中改工作樹所致），修正後未重跑全套，交 CI 判定。
+
+**Received（coordinator 2026-12-23 22:28:09，第 2 輪，head 7ecbd43a6）：** 兩項都修，不關 PR；已交背景修正後重推。
+- 實作缺陷：line_state 另記「承載不明而需 revert」的項目（不以整個 BPERR 判斷），promote_check 對它們回 WAIT；ER 段補計畫排除、main revert 各一的 --promote-check 斷言。
+- 需求釐清（coordinator 裁決：補）：norevert 訊息與 release.md 寫明舊的 backport 分支仍在時，先由 lead 刪除舊分支與 worktree，再執行 backport-register.sh <main 合併 sha12> <版號>；e2e 走完「承載不明 → FAIL → 刪舊分支 → backport 取代 → 恢復出版、promote-check 不再 WAIT」。
