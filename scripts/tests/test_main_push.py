@@ -151,7 +151,7 @@ class MainPush(unittest.TestCase):
         self.assertFalse((self.root / "docs/coordination/.pump/main-push-fail").exists())
 
     def test_cause_key_ignores_sha_and_counts(self):
-        sys.path.insert(0, str(SCRIPTS / "py"))
+        sys.path.append(str(SCRIPTS / "py"))
         import main_push
         a = main_push.cause_key("PUSH FAIL 敏感路徑須走 PR：origin/main..main（3 個 commit）abc1234def5678 的 x.sh")
         b = main_push.cause_key("PUSH FAIL 敏感路徑須走 PR：origin/main..main（4 個 commit）0123456789abcdef0123 的 x.sh")
