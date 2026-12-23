@@ -19,3 +19,4 @@
 | v0.8.0-rc.20 | SA-095 | 2026-12-23 10:25:59 | rel-triage | handoff/REGRESS-f6c832a19-triage.md | 真實模型 4 秒內沒有輸出；單獨重跑 6 項全過（PM 2026-12-23 同意，只限本 rc） |
 | v0.9.0-rc.9 | D-160 | 2026-12-23 10:26:04 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 腳本 #6、#7 只適用 v0.8.0 的文字選項，v0.9.0 起改用選單；rc.8 已同樣 FAIL（PM 2026-12-23 同意，只限本 rc） |
 | v0.9.0-rc.9 | SA-067 | 2026-12-23 10:26:07 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 既有產品缺口，屬 D-099，不是測試問題；rc.8 已同樣 FAIL，登錄只表示不是 rc.9 的退步（PM 2026-12-23 同意，只限本 rc） |
+| v0.9.0-rc.9 | D-036 | 2026-12-23 10:26:12 | rel-triage | handoff/REGRESS-b192613bb-triage.md | 測試期間外部改動使用者設定檔 ~/.ommd/settings.json，唯一 FAIL 是 HOME-GUARD；功能檢查全過（PM 2026-12-23 同意，只限本 rc） |
