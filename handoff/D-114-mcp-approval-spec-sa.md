@@ -22,3 +22,25 @@
 
 ## Reply
 
+
+**Done：** 條文已提交，commit `17e57e7e9`，只改 REQ-293，沒有改程式。
+
+**改動位置（`docs/requirements/sa/REQ-293-workspace-trust.md`）：**
+- C 節表格「專案設定檔對 `.mcp.json` 的核准」：三欄都改為一律不採用，並註明確切受信任也相同。表格沒有獨立的「確切受信任」欄，所以寫在各欄內。
+- C 節「過渡規則」改寫為永久規則，刪除「D-114 完成後恢復採用」，並列出仍有效的核准來源：互動時的回答（`~/.ommd.json`）、使用者層設定、`--settings`、managed 設定。
+- AC-293-17：補「已受信任」的互動與 `-p` 案例，三種專案檔各一；另補使用者層設定的對照案例。
+- 自訂值第 8 項（理由與代價）、變更紀錄。
+
+**與實作核對：相符。**
+- main 的 `mcpjson_choices.rs`（含 #693）對 `project`、`local` 層只讀拒絕清單，不看信任狀態。
+- 以 `pmbin-main314`（SA-314 分支建置，未確認是否含 #693）實跑，隔離 HOME、本機 stub，資料夾以 `OMMD_TRUST_WORKSPACE=1` 視為受信任：
+
+| 核准寫在 | `-p` | 互動 |
+|---|---|---|
+| `.claude/settings.json`、`.claude/settings.local.json`、`ommd.json` | 伺服器沒有啟動，stderr 印忽略與未載入兩行 | 逐一詢問，回答前沒有啟動 |
+| 使用者層設定 | 啟動 | 不詢問，啟動 |
+| `--settings` | 啟動 | 未測 |
+
+**其他 REQ：** 沒有「信任後採用專案層核准」的敘述，不需修改。查過的關鍵字：`enableAllProjectMcpServers`、`enabledMcpjsonServers`、`disabledMcpjsonServers`、`mcp.json`、`mcpjson`、`D-137`、`D-052`、`專案層核准`、`D-114 完成前／後`。`docs/usage.md` 已與永久規則一致。
+
+**附註（未改）：** REQ-021 AC-021-07 以 `enableAllProjectMcpServers: true` 當前提，但沒有寫明放在哪一層。驗收時須放使用者層；放專案層時，伺服器不加 `--bare` 也不會載入，測不出 `--bare` 的效果。
