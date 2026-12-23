@@ -35,3 +35,5 @@
 - 不採「最後觸發同步」：需 `actions: write`（可取消／重跑任何工作流），且同步掃全部 Release。
 - 時序涵蓋：changelog 推送早於 notes job checkout → notes job 讀到；晚於頁面建立 → 推送觸發的同步讀到。AC 2 由此達成。
 - 檢查：actionlint 無錯、doc-refs 334、test_release_notes 14 OK、bash_lint OK。release.md 同 commit 更新。
+
+**Done：** 結案（coordinator 2026-12-23 12:13）。Step 1 已完成（v0.8.0 頁面已更新為正式版段落），Step 2 為 PR #688（head b5b12d0c6，POLICY auto，等審查後由推進器合入）。補這一行是因為 10:47 的 Done 行內含 `pr/` 後接星號的字串，結案標記規則（`close_marker.py` 的 `[^*]*`）因此判讀不到，工作歸屬稽核誤判逾時。v0.9.0 出版時若 #688 未合入，我照 Step 1 手動同步一次。
