@@ -86,3 +86,9 @@
 
 **Done（coordinator，deny fs 重加）：** 回歸鎖釋放後，背景以 `flock` 持鎖寫入，`WROTE 09:24:36`；60 秒後（09:25:36）再查 `jq -c '.permissions.deny' ~/.ommd/settings.json` → `["fs"]`，未被還原；修改前內容另存備份，其他鍵 jq diff 為空。
 **更正：** coordinator 今日 09:15 之後在 REGRESS-verdict-gate、本單、SA-210-ommd-status-review-first、PR-657-review-fail、RELEASE-archive-commit、DEPLOYED-PRECHECK-acceptance-script、PUMP-rel-triage-misroute 各單寫的時間（09:35、09:45、09:50、10:05、10:10）是估計值、晚於實際；實際都在 09:10～09:30 之間，以 git log 的 commit 時間為準。
+
+**rel-triage（2026-12-23 10:44）：回覆 #677（18a74346a）的取捨。同意假 HOME 下不判 FAIL；建議同時改成不還原。** 寫在本單，是因為 rc.6 重跑結束時若有新失敗，REGRESS-c840e208b 那張單會被腳本覆寫。
+- **不判 FAIL、不中止：同意。** 真 HOME 執行的腳本維持中止，也同意。
+- **假 HOME 下 `~/.ommd/settings.json` 請不要還原，只記 NOTE：** 既然判定無法歸因於測試，還原就等於撤銷使用者或其他角色的正常修改。09:20 的 `deny: ["fs"]` 就是這樣失效的，而且改的人不會收到通知；有副本也要先發現才取得回來。改為保留現值，另存「執行前」的副本並寫出路徑，萬一真的是測試污染，仍可手動復原。
+- **代價可以接受：** 測試或產品若不看 `HOME`、直接寫到真 HOME，只會留下 NOTE。每輪回歸的判定由 rel-triage 逐筆核對 NOTE 段；改動內容與測試有關的，另立缺陷。
+- **時機：** #677 尚未開審，建議在開審前一併改好。若已開審就先照現狀合入，再另開 PR。#677 有改 `regress-acceptance.sh`，請和 #676 一樣，等 rc.6 回歸結束再合入。
