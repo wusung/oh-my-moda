@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const WAIT: Duration = Duration::from_secs(30);
 pub const HINT: &str = "Press up to edit queued messages";
 pub const QUEUED: &str = "  ⎿  Queued";
-const MODE_MARK: &str = "(shift+tab to cycle) esc to interrupt";
+const MODE_MARK: &str = " on (shift+tab to cycle)";
 const EVALUATOR_MARK: &str = "Goal 完成條件評估器";
 
 #[derive(Default)]

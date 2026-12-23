@@ -45,6 +45,33 @@ class Gate(unittest.TestCase):
         self.assertTrue(G.blocked(o, ["build", f"--manifest-path=../oh-my-moda/Cargo.toml"], self.rs))
         self.assertEqual(G.blocked(o, ["build", "--manifest-path", "Cargo.toml"], self.rs), "")
 
+    def test_shared_target_note(self):
+        """2026-12-23 REGRESS-verdict-gate 第 8 點：共用 target 換 worktree → 提醒（不擋）；同 worktree、自己的 target、沒設 target → 不提醒。"""
+        w2 = self.b / "oh-my-moda-wt" / "SA-2-swe-2" / "oh-my-moda"
+        w2.mkdir(parents=True)
+        w1 = str(self.b / "oh-my-moda-wt/SA-1-swe-1/oh-my-moda")
+        td = self.b / "shared-target"
+        env = {"CARGO_TARGET_DIR": str(td)}
+        self.assertEqual(G.shared_target_note(w1, ["test"], env, self.root), "", "第一次只記錄")
+        self.assertEqual((td / G.MARK).read_text().strip(), str(self.b / "oh-my-moda-wt/SA-1-swe-1"))
+        self.assertEqual(G.shared_target_note(w1, ["check"], env, self.root), "", "同 worktree")
+        n = G.shared_target_note(str(w2), ["test"], env, self.root)
+        self.assertIn("SA-1-swe-1", n)
+        self.assertIn("touch", n)
+        self.assertTrue(n.splitlines()[-1].startswith("CARGO-GATE NOTE 共用 target "))
+        self.assertEqual((td / G.MARK).read_text().strip(), str(self.b / "oh-my-moda-wt/SA-2-swe-2"), "記錄改為本次")
+        self.assertIn("SA-2-swe-2", G.shared_target_note(w1, ["test", "--target-dir", str(td)], {}, self.root), "--target-dir 同樣適用")
+        self.assertEqual(G.shared_target_note(str(w2), ["test"], {}, self.root), "", "沒設 target＝各自的 target")
+        self.assertEqual(G.shared_target_note(str(w2), ["test"], {"CARGO_TARGET_DIR": "target"}, self.root), "", "target 在 worktree 內")
+        self.assertEqual(G.shared_target_note(str(self.b / "other"), ["test"], env, self.root), "", "不在 -wt/ 底下")
+        err = io.StringIO()
+        G.ROOT, old = self.root, G.ROOT
+        try:
+            self.assertEqual(G.main(["test"], cwd=str(w2), err=err, env=env), 0, "只提醒不擋")
+        finally:
+            G.ROOT = old
+        self.assertIn("CARGO-GATE NOTE", err.getvalue())
+
     def test_main_message(self):
         err = io.StringIO()
         G.ROOT, old = self.root, G.ROOT

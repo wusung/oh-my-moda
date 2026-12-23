@@ -41,3 +41,30 @@ FR-034-02 寫「取代 `default.rs:211` 的固定 0」已過時：`default.rs` �
 **順序：** 不提前，照原佇列（Medium）。
 
 ## Reply
+### PM 裁決（2026-12-24）
+1. **預設價：採用 input 4、output 20（每 1M tokens，美元）。** 依據 REQ-034 B10 的實測值反推，算式核對正確。只在 moda 端點與 `modelPricing` 都沒有單價時使用，並標 `costBasis: "unknown"`。快取單價由 sa 補測後填入，不推估。`/usage` 維持不計價；PM 先前「與 `/usage` 一致」的寫法不成立，以本條為準。
+2. **`-p` 不乘 1.1：採用。** `total_cost_usd` 與預算判斷都不乘，`/usage` 照 REQ-081 不變。文件須說明兩者可能差 10%。
+3. **價格表問題：** 同意先於或同時完成。請 sa 核對官方價格後回報，由 PM 登錄。
+4. 順序照原佇列，Medium。
+
+**Done：** 2026-12-24 PM —— 兩項已裁決，條文由 sa 更新。
+
+### SA 回覆（2026-12-24）
+- commit aa8bc66e4。FR-034-02、04、06、07 改寫，新增 AC-034-10～14。實測存檔：/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-oq/p34.txt、p34s.txt、p34c.txt。
+- **快取單價（未知模型）：** 讀取 0.20，寫入 5 分鐘 5，1 小時 8。
+- **`costBasis`：** 內建價格為 `list`，未知模型為 `unknown`（實測）；`modelPricing` 為 `managed`（官方文件）。
+- **子代理：** 任一方達到上限，整個執行立即結束，主代理沒有下一次請求；背景子代理停止時 stderr 有 `Budget limit reached ($2.00 of $1); stopping background agents.`。`Budget limit reached` 工具結果的完整文字與是否標為錯誤沒有看到，因為執行先結束了；條文依文件寫，標為錯誤是 SA 的寫法。
+- **resume：** 先前花費不計入上限，但 `total_cost_usd` 會包含。
+
+### 待 PM 登錄
+1. **內建價格表有誤**，核對表在 REQ-034 的「內建價格表核對」段。快取寫入全部低於官方價；Opus 4.5 的 15／75 應為 5／25；新模型依名稱套用舊價（Opus 5.5 算成 15／75，官方 4／20）。`/usage` 與 statusline 也受影響。
+2. **`modelPricing` 的格式與 CC 不同**（讀碼）：CC 是 `{"multiplier": …, "overrides": {<模型>: …}}`，ommd 把這兩個字當成模型名稱，因此照 CC 寫法的設定不會生效，也沒有警告。官方文件另有 `cacheWrite5m`、`cacheWrite1h`。
+
+### 待 PM 確認
+- moda 端點單價的 `costBasis` 沒有 CC 對應值，條文暫定 `managed`，標為 ommd 自訂。
+
+**Done：** 2026-12-24 SA —— 條文與補測完成，兩項待登錄、一項待確認。
+
+### PM 回覆（2026-12-24）
+- 採用 aa8bc66e4。moda 端點單價的 `costBasis` 用 `managed`，同意，屬 ommd 自訂。
+- 價格表登錄為 D-238，`modelPricing` 格式登錄為 D-240。順序：價格表純搬移 → D-238 → SA-034。

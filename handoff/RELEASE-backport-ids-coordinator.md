@@ -101,3 +101,5 @@ PM 核對依據：rc.6 回歸新出現為無；試算開放沿用後 11 項全�
 - **#705 已合入：** 2026-12-23 23:33，f9f46f191。到目前為止沒有 `pr/carry-v0100` 分支或 PR。
 - **以合入後的 main（71ba63986）試算，參數同 `release.sh` 的 `promote_check`，唯讀：** 記憶體內加入 0.10.0 → `OK 0.10.0-rc.6 c840e208b`；不加入 → WAIT，全是「判定早於 rc」。`--ids` 共 18 項，含 D-164、D-165、D-180。
 - `--promote-check` 的 WAIT 只有這 13 項（原 11 項＋D-164、D-165），沒有其他擋版原因；`--plan-picks 0.10.0` 為 `picks=0 reverts=0`；目前沒有 hold。
+
+**coordinator（2026-12-24 04:51:34）：** 已開 PR #747（pr/carry-v0100，head f900a179b，POLICY auto）：CARRY_LINES 加 0.10.0；檔頭、promote_gate 說明、release.md 同步；plan_undeliver 提示改為「若它不是本線回移任務，門檻不看它」；原以 v0.10.0 當未開放線的 3 項測試改用 v0.11.0，新增 v0.10.0 沿用與 doc-only 案例。test_promote* 56、test_release*、test_backport* OK；bash_lint、module_lint、doc-refs 334 OK。交 review，合入後由出版流程打 v0.10.0。

@@ -2,6 +2,7 @@
 # push-remote.sh --branch 的沙盒測試：假 repo（被測腳本複製後改指向它）＋本機 bare repo 當 origin＋假 gh／gitleaks／herdr。
 # 覆蓋：遠端沒有分支 → 推；遠端是祖先 → 直接推（不刪）；遠端不是祖先（批次重建）→ 先刪再推（不 force）；非 batch-*／release/v<X.Y.Z>／hotfix/v<X.Y.Z> → 拒絕（含 release/foo、release/v1.2、前導零 v01.2.3／v1.02.3、main）；沒有 OMMD_RELEASE_PUSH 的出版分支 → 拒絕；gitleaks 發現 → exit 4（含只補推 tag 路徑）；gitleaks 執行錯誤（exit 1、報告空）→ exit 1、訊息「執行錯誤（非憑證）」；release／hotfix 推送與重設／重建後先刪再推；
 #       --quiet 失敗不通知 triage、非 quiet 失敗通知；刪除失敗 → FAIL 且遠端不變。
+#       一般模式推 main 撞 PR 合併（2026-12-23）：fetch first／cannot lock ref → PUSH SKIP 不通知、持續 > 10 分鐘通知一次、同步後 PUSH OK 清狀態；tag 被拒、gitleaks、push_policy DENY 照舊通知。
 #       pr/<slug>（2026-12-08）：OMMD_PR_PUSH=1 才推；拒絕 pr/、pr/A、pr/../x、pr/a/b、pr/a..b、main；重建 → 先刪再推。
 # 用法：bash scripts/tests/push-remote-branch-test.sh     相依：bash、git、jq、coreutils、flock
 # 最後一行：E2E PASS <n> | E2E FAIL <失敗數>/<總數>；exit 0／1；前置中止 exit 2
@@ -14,7 +15,7 @@ export HOME=$T/home GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$T/home/.gitconfig
 mkdir -p "$HOME"; printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
 R=$T/repo; O=$T/origin.git; FB=$T/bin; L=$T/log; mkdir -p "$R/scripts/py" "$FB" "$L"
 REAL=/home/ubuntu/Workspace/oh-my-moda
-for s in push-remote.sh lib-roles.sh lib-batch.sh py/pr_lib.py py/gitleaks_scan.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in push-remote.sh lib-roles.sh lib-batch.sh py/pr_lib.py py/gitleaks_scan.py py/push_policy.py py/pr_policy.py py/push_race.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -q "$REAL" "$R/scripts/push-remote.sh" "$R/scripts/lib-roles.sh" "$R/scripts/lib-batch.sh" "$R/scripts/py/pr_lib.py" && { echo "ABORT 複製的腳本仍指向真 repo"; exit 2; }
 git init -q --bare "$O"
 g() { git -C "$R" "$@"; }
@@ -38,6 +39,8 @@ rep=; while [ \$# -gt 0 ]; do [ "\$1" = -r ] && rep=\$2; shift; done
 echo '[]' > "\$rep"; exit 0
 EOF
 printf '#!/usr/bin/env bash\necho "herdr $*" >> "%s/herdr.log"\n' "$L" > "$FB/herdr"
+# 假 git：$L/push-out 存在時 `git push` 印出該檔、exit 1（模擬 GitHub 的 cannot lock ref）；其餘交給真 git
+printf '#!/usr/bin/env bash\n[ "$1" = push ] && [ -f %q ] && { cat %q; exit 1; }\nexec %q "$@"\n' "$L/push-out" "$L/push-out" "$(command -v git)" > "$FB/git"
 chmod +x "$FB"/*; export PATH=$FB:$PATH
 
 NP=0; NF=0; FAILS=(); OUT=""
@@ -162,6 +165,30 @@ pr; ok "一般模式工具錯誤 → exit 1、不稱憑證" bash -c '[[ $(tail -
 ok "通知 triage 的文字是執行錯誤、不含「疑似憑證」" bash -c 'grep -q "gitleaks 執行錯誤（非憑證）" "$1" && ! grep -q 疑似憑證 "$1"' _ "$L/herdr.log"
 rm -f "$L/gitleaks-err"; touch "$L/gitleaks-fail"; rpr --branch "$RB" --quiet; ok "錯誤排除後的發現不受舊錯誤影響 → exit 4" bash -c '[[ $(tail -1 <<<"$1") == "PUSH FAIL gitleaks 在"*"發現疑似憑證"* ]] && [ "$2" = 4 ]' _ "$OUT" "$RC"
 rm -f "$L/gitleaks-fail"
+
+echo "== 12 一般模式推 main 撞 PR 合併（PUSH-RACE-quiet 2026-12-23）：fetch first／cannot lock ref → SKIP 不通知；持續 > 10 分鐘 → 通知一次；其他失敗不變"
+PL=$R/docs/coordination/patrol.log; RS=$R/docs/coordination/.push-race.json; OC=$T/other; : > "$L/herdr.log"
+git clone -q "$O" "$OC"; echo m1 > "$OC/m.txt"; git -C "$OC" add m.txt; git -C "$OC" commit -qm pr-merge; OMMD_PUSH_OK=1 git -C "$OC" push -q origin main   # GitHub 上 PR 合併
+gh_main=$(rhead main); echo l1 > "$R/l.txt"; g add l.txt; g commit -qm local1   # 本機 origin/main 仍是舊的：推送前的祖先檢查通過
+pr; ok "fetch first → PUSH SKIP、exit 0" bash -c '[[ $(tail -1 <<<"$1") == "PUSH SKIP 推 main 與 PR 合併撞時間（fetch first"* ]] && [ "$2" = 0 ]' _ "$OUT" "$RC"
+ok "fetch first：不通知 triage、遠端 main 不變、記狀態" bash -c '! grep -q . "$1" && [ "$2" = "$3" ] && [ -s "$4" ]' _ "$L/herdr.log" "$(rhead main)" "$gh_main" "$RS"
+ok "log 保留 ! [rejected] 行" bash -c 'tail -1 "$1" | grep -q "\[push\] SKIP 與 PR 合併撞時間.*! \[rejected\] .* -> main (fetch first)"' _ "$PL"
+printf ' ! [remote rejected]     %s -> main (cannot lock ref '"'"'refs/heads/main'"'"': is at 6f33dcb but expected 9d7860c)\nerror: failed to push some refs\n' "$(g rev-parse main)" > "$L/push-out"
+pr; ok "cannot lock ref → PUSH SKIP、exit 0、不通知" bash -c '[[ $(tail -1 <<<"$1") == "PUSH SKIP 推 main 與 PR 合併撞時間（cannot lock ref"* ]] && [ "$2" = 0 ] && ! grep -q . "$3"' _ "$OUT" "$RC" "$L/herdr.log"
+python3 -I -c 'import json,sys,time; json.dump({"since": time.time()-700, "notified": False}, open(sys.argv[1], "w"))' "$RS"   # 第一次失敗在 11 分鐘前
+pr; ok "持續 > 10 分鐘 → PUSH FAIL、exit 1、通知 triage 一次" bash -c '[[ $(tail -1 <<<"$1") == "PUSH FAIL git push：推 main 與 PR 合併撞時間已持續 11 分鐘"*"cannot lock ref"* ]] && [ "$2" = 1 ] && [ "$(grep -c "push main 到 GitHub 失敗" "$3")" = 1 ]' _ "$OUT" "$RC" "$L/herdr.log"
+pr; ok "已通知後仍撞 → PUSH SKIP、不再通知" bash -c '[[ $(tail -1 <<<"$1") == "PUSH SKIP"*"已通知 triage"* ]] && [ "$2" = 0 ] && [ "$(wc -l < "$3")" = 1 ]' _ "$OUT" "$RC" "$L/herdr.log"
+rm -f "$L/push-out"; g fetch -q origin; g merge -q --no-edit origin/main   # pr_merge／main_sync 同步
+pr; ok "同步後 → PUSH OK、清除狀態、遠端＝本機" bash -c '[[ $(tail -1 <<<"$1") == "PUSH OK "* ]] && [ ! -e "$2" ] && [ "$3" = "$4" ]' _ "$OUT" "$RS" "$(rhead main)" "$(g rev-parse main)"
+: > "$L/herdr.log"; git -C "$OC" pull -q origin main; git -C "$OC" tag v7.0.0; OMMD_PUSH_OK=1 git -C "$OC" push -q origin v7.0.0
+echo t1 > "$R/t.txt"; g add t.txt; g commit -qm local-tag; g tag v7.0.0   # 同名 tag 指向不同 commit
+pr; ok "tag 被拒 → PUSH FAIL、exit 1、通知、保留 ! [rejected] 行、不記狀態" bash -c '[[ $(tail -1 <<<"$1") == "PUSH FAIL git push："*"! [rejected] v7.0.0 -> v7.0.0 (already exists)"* ]] && [ "$2" = 1 ] && grep -q "push main 到 GitHub 失敗" "$3" && [ ! -e "$4" ]' _ "$OUT" "$RC" "$L/herdr.log" "$RS"
+g tag -d v7.0.0 >/dev/null; g fetch -q origin
+: > "$L/herdr.log"; touch "$L/gitleaks-fail"; echo k > "$R/k.txt"; g add k.txt; g commit -qm leak-main
+pr; ok "一般模式 gitleaks 發現 → PUSH FAIL、exit 4、通知" bash -c '[[ $(tail -1 <<<"$1") == "PUSH FAIL gitleaks 在"*"發現疑似憑證"* ]] && [ "$2" = 4 ] && grep -q . "$3"' _ "$OUT" "$RC" "$L/herdr.log"
+rm -f "$L/gitleaks-fail"; : > "$L/herdr.log"; echo '{"since": 1, "notified": false}' > "$RS"   # 撞 PR 合併中也不影響 push_policy
+mkdir -p "$R/.github"; echo w > "$R/.github/w.yml"; g add .github/w.yml; g commit -qm sensitive; before=$(rhead main)
+pr; ok "push_policy DENY → PUSH FAIL、exit 1、通知、不推" bash -c '[[ $(tail -1 <<<"$1") == "PUSH FAIL PUSHPOLICY DENY"* ]] && [ "$2" = 1 ] && grep -q . "$3" && [ "$4" = "$5" ]' _ "$OUT" "$RC" "$L/herdr.log" "$(rhead main)" "$before"
 
 echo
 [ "$NF" -eq 0 ] || { echo "失敗摘要："; printf '  - %s\n' "${FAILS[@]}"; }

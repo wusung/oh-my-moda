@@ -13,7 +13,7 @@ sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 U = "11111111-2222-4333-8444-555555555555"
-STATUS = r"esc to interrupt\s+\d+ agents"
+STATUS = r"esc to interrupt\s+\d+ agents|^\s*(⏵⏵|⏸) .+ on \(shift\+tab to cycle\)$"   # 模式列：舊格式｜D-216（FR-315-10）的閒置格式
 def width(s): return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in s)
 def lines(s): return [l.rstrip() for l in s.split("\n")]
 W1 = r"ommd: warning: `--permission-prompts auto` is deprecated and will be removed in a future release; use `--permission-mode bypassPermissions`"
@@ -80,6 +80,7 @@ w2 = "warning: settings 區段無法解析（fail-closed: 是）：/h/.ommd/sett
 w3 = "ommd: warning: auto permission prompts are in effect (--permission-prompts auto): all tool calls are auto-approved; ommd has NO sandbox. Paths are NOT protected."
 S, V, T = "Session: %s (created)" % U, "0.8.0", "Type /help for available commands."
 BOX = ["╭──╮", "│ab│", "│中│", "╰──╯", "> ", "⏵⏵ esc to interrupt 0 agents"]
+NEW = BOX[:-1] + ["  ⏸ manual mode on (shift+tab to cycle)"]   # D-216 之後的模式列
 X = ["╭──╮", "│ab │", "╰──╯", "Suggestions:", "  1. /help", "> esc to interrupt 0 agents"]
 f = lambda L: [judge3(L)[0], judge4("\n".join(L)), judge5(L)[0]]
 j = lambda top, want=list(WARN): judge1(top + BOX, want, V)[0]
@@ -87,6 +88,6 @@ good = {"無警告": j([S, V, T], []), "一則": j([S, w2, V, T], ["無效區段
 bad = {"交換順序": j([w1, V, w2, w3, S, T]), "漏印警告": j([w1, S, w2, V, T]), "多一行未知文字": j([w1, S, w2, w3, "note: hello", V, T]), "多一則未知警告": j([w1, S, w2, w3, "warning: other", V, T]),
        "多空行": j([S, V, T, ""], []), "合併成一行": j([w1, S, w2 + " ; " + w3, V, T]), "警告重複": j([w1, S, w2, w2, w3, V, T]), "警告截斷": j([w1, S, w2, w3[:90], V, T]),
        "缺版本號": j([S, T], []), "不該有的警告": j([S, w2, V, T], []), "警告在歡迎框之後": judge1([w1, S, w2, V, T] + BOX + [w3], list(WARN), V)[0], "沒有歡迎框": judge1([S, V, T], [], V)[0]}
-check("7", all(good.values()) and not any(bad.values()) and f(BOX) == [True] * 3 and f(X) == [False] * 3, "對照：判定式 1 對合格輸出=%s、改壞輸出=%s；判定式 3、4、5 對合格=%s、不合格=%s" % (good, bad, f(BOX), f(X)))
+check("7", all(good.values()) and not any(bad.values()) and f(BOX) == f(NEW) == [True] * 3 and f(X) == [False] * 3, "對照：判定式 1 對合格輸出=%s、改壞輸出=%s；判定式 3、4、5 對合格=%s、不合格=%s" % (good, bad, f(BOX), f(X)))
 finish()
 PY

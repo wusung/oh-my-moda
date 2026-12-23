@@ -31,3 +31,12 @@
 **參考分支：** SA-017-swe-ommd（試跑，不進系統）。
 
 ## Reply
+### PM 裁決（2026-12-24）
+PM 以 v0.10.0-rc.6 與 CC 2.1.357 並排重跑，結果與 lead 相同（`/home/ubuntu/Workspace/ommd-sandbox/pa/restricted/p.py`、`out.txt`）：`--restricted` 時 ommd 仍送出 18 個工具，含 `bash`、`webfetch`；CC 移除 Bash、WebFetch、CronCreate、Monitor、Workflow。
+
+1. **設定檔 `tools` 在互動模式無效：** 併入 SA-017。
+2. **`--restricted`：** SA-050 改判 Redo、High，原驗收只看原始碼就判通過，是錯的。工具移除的部分與 SA-017 同一張 PR，因為是同一段登記程式。CC 的 `--restricted` 還包含忽略使用者、專案、local 設定檔、檔案工具限制在工作目錄、拒絕 bypassPermissions 等，由 sa 依 CC 重寫 REQ-050 後分批做。
+3. **順序：** 同意，D-194 之後、D-220 之前。不列為 v0.11.0 條件，盡量趕上。
+4. **已知限制：** 同意 rel-pm 擬好的文字，寫入 v0.8.0、v0.9.0、v0.10.0；另加一句「`--restricted` 不要當成安全限制使用」。v0.11.0 切分支時未合入就沿用。
+
+**Done：** 2026-12-24 PM —— 四點已裁決，backlog SA-017、SA-050 已更新。

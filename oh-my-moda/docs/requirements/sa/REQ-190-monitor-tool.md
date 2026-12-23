@@ -27,7 +27,7 @@ ommd 現況：`KNOWN_TOOLS` 保留 `monitor` token，但**無 Monitor 工具、�
 # 功能需求 (FR)
 
 - FR-190-01（工具定義）：新增內建 `Monitor` 工具。輸入 schema：`{ command?: string, ws?: { url: string, protocols?: string[] }, timeout_ms?: integer }`；`command` 與 `ws` 互斥且必填其一。`timeout_ms` 上限 1,800,000（30 分）；`-p` 模式上限 600,000（10 分）；缺省 300,000（5 分）。
-- FR-190-02（指令監看）：以 sh -c（Windows 為 Git Bash）執行 `command`；stdout **每行**作為一個事件推入事件佇列；stderr 行數併入同一佇列（前綴 `[stderr]`？見 OQ-3）或僅記錄——見 OQ-3；非零結束 → 終止監看並回報 exit code。
+- FR-190-02（指令監看）：以與 Bash 工具相同的 shell 與啟動方式（REQ-320 FR-320-01～06；Windows 為 Git Bash）執行 `command`；stdout **每行**作為一個事件推入事件佇列；stderr 行數併入同一佇列（前綴 `[stderr]`？見 OQ-3）或僅記錄——見 OQ-3；非零結束 → 終止監看並回報 exit code。
 - FR-190-03（WebSocket 監看）：連 `ws.url`；文字訊息 → 每則一個事件；二進位 → `[binary frame, <n> bytes]` 佔位事件；單一訊息 > 1 MiB → 自動結束並通知模型；socket close → 結束並回報 close code；handshake 逾時 10 秒。
 - FR-190-04（SSRF 防護）：`ws.url` 必須 `ws://`／`wss://`、無 userinfo、純 ASCII、無空白；禁止 private／link-local／loopback／CGNAT／雲端 metadata（169.254.169.254 等）及其 DNS 解析結果；`sandbox.network.deniedDomains`（若 ommd 已有）一併拒絕；managed `allowManagedDomainsOnly` 時僅允許 managed 清單。連線前解析並檢查，解析失敗視為拒絕。
 - FR-190-05（權限）：Monitor 指令監看沿用 Bash permission 規則（`Bash(cmd:*)`、deny 優先、ask 提示；auto mode classifier 審查）；WebSocket 監看：無 `Monitor` allow 規則 → 提示；`Bash` 類 deny 規則存在 → 呼叫即拒（對齊 CC「Monitor runs Bash so Bash deny rules apply」）。`deny` 清單命中 → 拒絕。
@@ -88,4 +88,5 @@ ommd 現況：`KNOWN_TOOLS` 保留 `monitor` token，但**無 Monitor 工具、�
 
 # 變更紀錄
 
+- 2026-12-24：FR-190-02 的 shell 由 `sh -c` 改為與 Bash 工具相同（REQ-320）。
 - 2026-12-05：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（Monitor 工具列（Permission: Yes）、Monitor tool 節：指令監看／WebSocket 監看、期限 5 分預設／30 分上限／`-p` 10 分、TaskStop 取消、Bash 規則涵蓋、Windows 需 Git Bash、Bedrock/Foundry/telemetry-off 需 v2.1.310+、plugin monitors）、WebSocket 細節（ws://wss://、protocols、1 MiB 上限、close code、二進位佔位、無 Monitor allow 規則先提示、auto mode classifier、Bash deny/ask 規則涵蓋、SSRF 拒絕清單、proxy 行為），2026-12-05 讀取。ommd 現況：`KNOWN_TOOLS` 保留 `monitor`／`killbash`／`bashoutput` token；無 Monitor 工具、無背景程序管理、無 WebSocket client；REQ-088／REQ-090 已涵蓋 cron／雲端排程但與 Monitor（事件驅動）不同。

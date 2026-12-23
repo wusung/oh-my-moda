@@ -251,4 +251,29 @@ perl -pi -e 'BEGIN{$n=chr(10)} s{^### --no-chrome 選項}{### --bare 模式（SA
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-021-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+
+commit hash：8e5ff1795f45a84f3dca85d719f84f31851f0466
+
+第 4 項原始輸出：
+
+$ git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-021-swe-ommd status --short
+（無輸出）
+
+$ git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-021-swe-ommd show --stat HEAD
+commit 8e5ff1795f45a84f3dca85d719f84f31851f0466
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 04:33:54 2026 +0800
+
+    SA-021: --bare 停用 hooks 與 AGENTS.md（試跑）
+
+    docs/usage.md                                      | 13 ++++
+    oh-my-moda/crates/oh-my-moda-agent/src/agent.rs    |  3 +
+    oh-my-moda/crates/oh-my-moda-cli/src/args.rs       |  9 +--
+    oh-my-moda/crates/oh-my-moda-cli/src/setup.rs      |  4 ++
+    .../crates/oh-my-moda-cli/tests/sa021_bare.rs      | 83 ++++++++++++++++++++++
+    oh-my-moda/crates/oh-my-moda-config/src/bare.rs    | 25 +++++++
+    oh-my-moda/crates/oh-my-moda-config/src/lib.rs     |  1 +
+    .../oh-my-moda-config/src/settings/hook_policy.rs  | 8 ++-
+    8 files changed, 141 insertions(+), 5 deletions(-)
+
+測試：未跑測試。

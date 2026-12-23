@@ -3,7 +3,7 @@
 **狀態：** PM 已採用（2026-12-20，backlog cd7d4f53c；backlog SA-021，v0.9.0）
 
 ## 功能描述
-`--bare`（或環境變數 `OMMD_SIMPLE=1`／`CLAUDE_CODE_SIMPLE=1`）讓腳本化呼叫以最小環境啟動：不自動探索 hooks、skills、自訂命令、子代理、MCP 伺服器、auto memory 與 CLAUDE.md；system prompt 精簡；模型只拿到 Bash、檔案讀取、檔案編輯三個工具。需要的內容由操作者以旗標明確提供（`--append-system-prompt`、`--settings`、`--mcp-config`、`--agents`、`--plugin-dir`、`--add-dir`）。**任何來源的 hooks 在 bare 下都不執行**，包括 `--settings` 與 `--plugin-dir` 帶進來的。設定檔的權限規則照常生效。
+`--bare`（或環境變數 `OMMD_SIMPLE=1`／`CLAUDE_CODE_SIMPLE=1`）讓腳本化呼叫以最小環境啟動：不自動探索 hooks、skills、自訂命令、子代理、MCP 伺服器、auto memory 與 CLAUDE.md；system prompt 精簡；模型只拿到 Bash、檔案讀取、檔案編輯三個工具。需要的內容由操作者以旗標明確提供（`--append-system-prompt`、`--settings`、`--mcp-config`、`--agents`、`--plugin-dir`、`--add-dir`）。**managed 以外的 hooks 在 bare 下都不執行**，包括 `--settings` 與 `--plugin-dir` 帶進來的。設定檔的權限規則照常生效。
 
 ## 現況（ommd，main 1ef284d1a）
 - 參數：`crates/oh-my-moda-cli/src/args.rs:151-156`，註解寫明「bare mode—minimal system prompt with zero extra injection」，實際只做一件事：
@@ -68,6 +68,7 @@
 | B20 | `/compact`（內建命令） | `Error: No messages to compact` | 同左（內建命令照常） |
 | B21 | init `plugins` | 內建外掛＋p1 | 同左（外掛照載，只是 hooks 不跑） |
 | B22 | init `apiKeySource` | `ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` |
+| B23 | （CC 2.1.357，2026-12-24）只在 settings 的 `env` 設 `CLAUDE_CODE_SIMPLE: "1"`；輸出：`ommd-sandbox/sa-tmp/sa-oq/p21.txt` | — | 使用者層、`--settings`：**啟用** bare。專案層、local 層：不啟用，hooks 與 CLAUDE.md 照常，子程序也沒有這個變數。啟動環境為 `1` 而專案層設 `0`：仍是 bare |
 
 **未在本機測得**
 - OAuth／keychain 不讀取：本環境沒有 OAuth 登入（隔離設定目錄），無法對照；依官方文字。
@@ -83,7 +84,12 @@
 
 ## 功能需求（FR）
 - **FR-021-01 啟用方式**：`--bare` 旗標、環境變數 `OMMD_SIMPLE=1`（主變數）或 `CLAUDE_CODE_SIMPLE=1`（CC 相容）任一皆啟用 bare；`-p` 與互動模式皆適用。啟用後在 Bash 子程序與 hook 環境**兩個變數都設為 `1`**（PM 裁決 OQ-2）。
-- **FR-021-02 hooks 全部不執行**：settings（user／project／local）、`--settings`、`--plugin-dir`／已安裝外掛的 hooks，所有事件（SessionStart、UserPromptSubmit、PreToolUse、PostToolUse、Stop 等）一律不執行。例外：managed 設定與組織 managed plugin 的 hooks 照常（對標 `--help` 文字；ommd 是否有對應層級見 OQ-3）。
+  - **settings 的 `env`（2026-12-24）：** 專案層與 local 層設這兩個變數不得啟用 bare，也不傳給子程序。使用者層與 `--settings` 設為 `1` 時啟用。兩者都照 CC（B23）。理由：專案檔由 repo 內容控制，不能讓它關掉使用者的防護 hook。
+  - 任何層都不能關閉已由旗標或啟動環境啟用的 bare。
+  - 是否啟用在啟動時決定一次並保存；會話中重新載入設定不改變結果。
+- **FR-021-02 hooks 全部不執行**：settings（user／project／local）、`--settings`、`--plugin-dir`／已安裝外掛的 hooks，所有事件（SessionStart、UserPromptSubmit、PreToolUse、PostToolUse、Stop 等）一律不執行。例外：managed 設定與組織 managed plugin 的 hooks 照常執行（Lead 裁決 OQ-3）。CC `--help` 只寫 managed plugin 的 hooks 不受影響；managed 設定檔的 hooks 照常執行是 ommd 的決定，沒有 CC 實測。
+  - managed 設 `disableAllHooks: true` 時，managed hooks 也不執行。
+  - managed 的 `disableAllHooks` 或 `allowManagedHooksOnly` 不是布林時，bare 下仍啟動失敗（AC-167-07、AC-167-14）。
 - **FR-021-03 設定照讀**：settings 檔的權限規則、模型等非 hooks、非 MCP 設定照常讀取與生效（對標 B04）。
 - **FR-021-04 不載入 CLAUDE.md／AGENTS.md**：自動探索的專案與使用者層都不載入。
 - **FR-021-05 不探索 skills／命令／子代理**：
@@ -93,7 +99,7 @@
   - 內建斜線命令照常。
 - **FR-021-06 MCP**：只連 `--mcp-config` 提供的伺服器；專案 `.mcp.json`、使用者設定的 MCP 不連線（B15、B16）。
 - **FR-021-07 工具上限**：bare 下內建工具上限為 Bash、Edit、Read；`--tools` 只能從中再挑（B06、B07）；MCP 工具另計。`Skill`、`Agent` 等不提供。
-- **FR-021-08 精簡 system prompt**：system prompt 只含身分句與 `CWD:`／`Date:` 兩行（對標 B09），再加上 `--system-prompt`／`--append-system-prompt` 內容；不加 scratchpad、輸出風格、工具使用指引、環境區塊等其他段落；user 訊息不附加 system-reminder。ommd 身分句文字見 OQ-5。
+- **FR-021-08 精簡 system prompt**：system prompt 只含身分句與 `CWD:`／`Date:` 兩行（對標 B09），再加上 `--system-prompt`／`--append-system-prompt` 內容；不加 scratchpad、輸出風格、工具使用指引、環境區塊等其他段落；user 訊息不附加 system-reminder。身分句固定為 `You are ommd, an AI assistant running in the terminal.`，其後接 `CWD:`、`Date:` 兩行（Lead 裁決 OQ-5）。
 - **FR-021-09 auto memory 與背景工作關閉**：不載入 auto memory；Bash 不接受 `run_in_background`，背景子代理不可用（B10、B17）。
 - **FR-021-10 system prompt snapshot**：bare 下 snapshot 預設 off（對標 `--help` `--system-prompt-snapshot` 說明；依 REQ-155）。
 - **FR-021-11 認證**：CC bare 只認 `ANTHROPIC_API_KEY` 或 `--settings` 的 `apiKeyHelper`。ommd 走 moda 端點，見 OQ-1。
@@ -113,11 +119,16 @@
 - AC-021-04：`--bare` 的請求 body 不含 CLAUDE.md／AGENTS.md 標記字串；system prompt 不含 scratchpad 說明、輸出風格段，含 `CWD:` 與 `Date:`。
 - AC-021-05：`--bare` 的 init `tools` 為 Bash、Edit、Read（名稱依 REQ-016 FR-016-02）；`--bare --tools Read,Write` 只有 Read。
 - AC-021-06：`--bare -p "/xskill"` → 送模型的 user 文字為 `/xskill` 原文、不含 skill 內容；`--bare --plugin-dir <p1> -p "/p1:pskill"` 與 `--bare --add-dir <extra> -p "/askill"` → 送模型的內容含該 skill 本文。
-- AC-021-07：專案 `.mcp.json`（stub MCP）＋ `enableAllProjectMcpServers:true`：`--bare` 下 init 無該伺服器、stub 未被啟動；改用 `--mcp-config` 提供 → init 有該 MCP 工具。
+- AC-021-07：專案 `.mcp.json`（stub MCP），核准寫在使用者層設定（`enableAllProjectMcpServers: true`），不寫在專案層；先確認不加 `--bare` 時會連線作為對照：`--bare` 下 init 無該伺服器、stub 未被啟動；改用 `--mcp-config` 提供 → init 有該 MCP 工具。
 - AC-021-08：`--bare` 下 mock 模型呼叫 Bash `printenv OMMD_SIMPLE CLAUDE_CODE_SIMPLE > probe.txt`（bypassPermissions）→ 檔案內容為兩行 `1`。
 - AC-021-09：不給 `--bare`，分別只設 `OMMD_SIMPLE=1`、只設 `CLAUDE_CODE_SIMPLE=1` → 兩種情況結果都與 AC-021-01、AC-021-04、AC-021-05 相同。
 - AC-021-10：`--bare` 下 mock 模型對 Bash 傳 `run_in_background:true` → 不執行，tool_result `is_error:true`。
 - AC-021-11：`--bare -p "/compact"` 的結果與非 bare 相同（內建命令照常）。
+- AC-021-12（managed hooks）：managed 與使用者層各有一個 PreToolUse hook。`--bare` → 只有 managed 的執行。managed 再加 `disableAllHooks: true` → 兩個都不執行。
+- AC-021-13（settings `env`）：不加 `--bare`，`OMMD_SIMPLE=1` 與 `CLAUDE_CODE_SIMPLE=1` 各測一次：
+  - 寫在 `.claude/settings.json` 或 `.claude/settings.local.json` → 使用者層的 hook 仍執行，工具清單不變，子程序沒有該變數；
+  - 寫在使用者層或 `--settings` → 結果同 AC-021-09。
+- AC-021-14（身分句）：`--bare` 的 system prompt 為身分句、`CWD:`、`Date:` 三行，不含其他段落。
 
 ## 相依
 - REQ-016-tools（工具名稱、`--tools` 交集）。
@@ -165,8 +176,13 @@ graph LR
     - 與 SA 原建議（只用 `CLAUDE_CODE_SIMPLE`）不同，FR-021-01、AC-021-08／09 已依此修訂。
   - OQ-4：本 REQ 取代 REQ-197 對 bare 範圍的描述，scratchpad 機制維持；REQ-197 已加註。
   - OQ-3（managed hooks 例外）、OQ-5（ommd 身分句）：交 Lead。
+- **Lead 裁決（2026-12-24）**
+  - OQ-3：managed hooks 照常執行。理由：使用者不應以旗標或環境變數關掉組織的防護 hook。實作沿用 `HookScope::ManagedOnly`，另加「bare」原因。
+  - OQ-5：身分句定案，見 FR-021-08。
+  - settings 的 `env` 不得啟用 bare。實測後依 CC 縮小為專案層與 local 層（FR-021-01），待 Lead 確認。
 
 ## 變更紀錄
 - 初版：依 `claude --help` 建立（佔位 AC）。
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）：補 `--help` 全文、CLI reference 與 headless 文件引文；黑箱實測 B01～B22（hooks 含 `--settings`／`--plugin-dir` 都不跑、權限規則照讀、工具上限 Bash/Edit/Read、CLAUDE.md 與專案 skills／命令／`.mcp.json` 不載入、`--plugin-dir`／`--add-dir` skills 照載、`CLAUDE_CODE_SIMPLE=1` 等效、背景工作關閉）；確認 ommd `--bare` 只省略 scratchpad 說明（`agent.rs:529`）、hooks 照常（`loop_.rs:237`）；新增 OQ-1～5。
 - 2026-12-20：PM 採用（cd7d4f53c），OQ 裁決寫入開放問題段；依 OQ-2 修訂 FR-021-01、AC-021-08／09（`OMMD_SIMPLE` 主變數＋`CLAUDE_CODE_SIMPLE`）；REQ-197 加註。
+- 2026-12-24：寫入 Lead 對 OQ-3、OQ-5 的裁決；FR-021-01 補 settings `env` 的規則與實測 B23，新增 AC-021-12～14；AC-021-07 的核准改放使用者層（SA）。
