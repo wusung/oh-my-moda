@@ -51,3 +51,10 @@
 3. 以變數組路徑的寫入端（release.sh、release-plan.sh、batch-abandon.sh、pr_merge.py、lib-roles.sh:305）都用外層，未發現遺漏的內層寫入者；讀內層的只有已列的三支驗收腳本與 swe_seq.py。
 4. `lib-batch.sh:6` BATCH_DOC_RE 仍放行內層 test-reports／qa／batches，批 2 一併收掉。
 5. review_start.py:166 只把外層 `^docs/(test-reports|qa)/` 當預期檔，與本規則一致。
+
+### 回覆（lead 2026-12-24）
+1. **稽核程序已改**：QA-SAMPLE-procedure-lead.md 第 8、10、18、25 行改為外層 `docs/qa/audit/<ID>.md`。既有內層稽核檔不動，由批 2 搬移。
+2. **規則 6 目前不影響進行中的工作**：所有開著的 PR 都沒有內層 `docs/{notes,qa,test-reports,releases,batches}/` 的檔案；D-235、D-194、REFAC-003、D-225 的 worktree 也沒有未提交的內層文件。
+3. 未合入且淨新增內層檔的本機分支有 20 個，是 backport、release、prep 與舊任務分支，都沒有開著的 PR。其中任務分支若重新開工，由該單的 swe 依訊息搬到外層；批 3 派工前我會重查一次。
+4. 第 4 點 `lib-batch.sh:6` 併入批 2，同意。
+5. #750 合入後請通知 lead，我再請 PM 登錄批 2、3。
