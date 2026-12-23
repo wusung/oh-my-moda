@@ -489,4 +489,35 @@ perl -pi -e 'BEGIN{$n=chr(10)} s{^### --no-chrome 選項}{### --max-budget-usd �
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-034-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+873c8882345d101592cf164011a9e74227828b56
+
+第 4 項原始輸出：
+[SA-034-swe-ommd 873c88823] SA-034: 新增 --max-budget-usd（試跑）
+ 11 files changed, 317 insertions(+), 11 deletions(-)
+ create mode 100644 oh-my-moda/crates/oh-my-moda-agent/src/budget.rs
+ create mode 100644 oh-my-moda/crates/oh-my-moda-cli/src/args/max_budget.rs
+ create mode 100644 oh-my-moda/crates/oh-my-moda-cli/src/commands/default/print_budget.rs
+ create mode 100644 oh-my-moda/crates/oh-my-moda-cli/tests/sa034_max_budget.rs
+ commit 873c8882345d101592cf164011a9e74227828b56
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 04:11:32 2026 +0800
+
+    SA-034: 新增 --max-budget-usd（試跑）
+
+ docs/usage.md                                      |  12 ++
+ oh-my-moda/crates/oh-my-moda-agent/src/budget.rs   |  59 ++++++
+ oh-my-moda/crates/oh-my-moda-agent/src/lib.rs      |   1 +
+ oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs    |   2 +
+ oh-my-moda/crates/oh-my-moda-cli/src/args.rs       |   5 +
+ .../crates/oh-my-moda-cli/src/args/max_budget.rs   |  10 ++
+ .../src/commands/default.rs  |  16 +--
+ .../src/commands/default/print_budget.rs           |  45 ++++++
+ oh-my-moda/crates/oh-my-moda-cli/src/pricing.rs    |  16 +++
+ .../oh-my-moda-cli/tests/sa012_output_format.rs    |   3 +-
+ .../oh-my-moda-cli/tests/sa034_max_budget.rs       | 159 +++++++++++++++++++++
+ 11 files changed, 317 insertions(+), 11 deletions(-)
+
+status --short：無輸出（已乾淨）
+show --stat HEAD：11 個檔
+
+未跑測試
