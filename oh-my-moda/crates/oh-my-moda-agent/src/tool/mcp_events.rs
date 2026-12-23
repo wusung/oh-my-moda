@@ -19,6 +19,5 @@ pub fn sink_if(enabled: bool) -> Option<McpEventSink> {
 }
 
 fn print(event: McpEvent) {
-    eprintln!("{}", event.line());
-    oh_my_moda_config::terminal_output::note();
+    oh_my_moda_config::terminal_output::print(|| eprintln!("{}", event.line()));
 }

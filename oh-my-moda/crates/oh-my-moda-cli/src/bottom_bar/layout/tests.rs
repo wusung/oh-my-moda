@@ -65,19 +65,19 @@ fn name_is_only_on_the_top_divider() {
     assert_eq!(l.caret, plain.caret, "名稱不影響游標位置");
 }
 
-/// 暫時區（FR-315-07）在最上方，只留最後幾列；底部區不超過終端高度的一半，也不佔用排隊區的空間。
+/// 暫時區（FR-315-07）：開頭的空白列保留，文字只留最後幾列，對話區放得下全部與下方的空白列。
 #[test]
-fn preview_is_on_top_and_bounded() {
-    let mut c = content("");
-    c.preview = (0..50).map(|i| format!("列{i}")).collect();
-    c.queue = vec!["q".into()];
+fn preview_is_bounded_and_keeps_the_gap() {
+    let all: Vec<String> = std::iter::once(String::new()).chain((0..90).map(|i| format!("列{i}"))).collect();
     for rows in 10..60 {
-        let l = compose(&c, (40, rows));
-        let shown = l.rows.iter().take_while(|r| r.starts_with('列')).count();
-        assert_eq!(shown, l.rows.iter().filter(|r| r.contains('列')).count(), "{rows}");
-        assert_eq!(l.rows[shown - 1], "列49", "{rows}");
-        assert!(shown <= preview_rows(rows).max(MIN_PREVIEW_ROWS), "{rows}: {shown}");
-        assert!(l.rows.len() < rows as usize, "{rows}");
-        assert!(l.rows[l.caret.0 as usize].starts_with("❯ "), "{rows}");
+        for bar in 6..=rows - MIN_CONTENT_ROWS {
+            let shown = preview(&all, (40, rows), bar as usize);
+            assert_eq!((shown[0].as_str(), shown.last().unwrap().as_str()), ("", "列89"), "{rows} {bar}");
+            assert!(shown.len() + 1 < (rows - bar) as usize, "{rows} {bar}: {}", shown.len());
+            assert_eq!(preview(&all[1..], (40, rows), bar as usize), shown[1..], "{rows} {bar}");
+        }
     }
+    assert_eq!(preview(&all, (40, 30), 6).len(), 10, "不超過一半");
+    assert_eq!(preview(&all, (40, 16), 6).len(), 3, "較矮的終端不超過一半");
+    assert!(preview(&[], (40, 30), 6).is_empty());
 }
