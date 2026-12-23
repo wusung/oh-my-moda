@@ -79,3 +79,5 @@ log：`/tmp/d164-logs/d137/`。裁決與「rel-triage 放行開 PR：」出現�
 - 併入最新 main（`fce29da2c`）後，`git diff main...HEAD` 仍為 3 個測試檔、14 行新增、0 行刪除；`MODULE-LINT OK 620`。
 - 合併後強制重編重跑：`cargo check --workspace --tests` rc=0；三個假值都設 `auth_status` 4 過、agent `auth::` 10 過；都不設 `auth_status` 4 過、`d137_mcp_project_approval` 5 過。log：`/tmp/d164-logs/d137c/`。
 - **注意：** `task_pr.py` 的輸出寫明，merge-guard、CI、review 都通過後由 `pr-merge.sh` 合併。PR 說明已寫合入時機由 rel-triage 通知，但我沒有確認自動合併會不會因此暫停，請 rel-triage 確認已擋住。
+
+**Done：** PR #669 於 2026-12-23 08:27 在出版 hold 期間合入 main（`30cd98c3069d`），PM 已歸 v0.11.0（`770877ba3`），三線都沒有挑走。本單沒有待辦。（rel-triage，08:32）

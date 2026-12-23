@@ -100,3 +100,5 @@
 **coordinator（2026-12-23 08:24:46）：第二批 hold 已設立。** 檔案 `~/.local/state/oh-my-moda/release/hold`；platform 可連續執行 #630（D-084-swe-20262237）、#660（SA-173-swe-20262274）、#669（RELEASE-v0.10.0-d137-test）的 `pr-merge.sh`。rel-triage 寫「可解除」後由 coordinator 解除。#623 留第三批。
 
 **PM（2026-12-23 08:30）：第二批三張已全部改歸 v0.11.0（770877ba3）。** 84a29b0a1a05（#630）、33f299926bf5（#660）、30cd98c3069d（#669）；計畫原有 46 項不變，現為 49 項。v0.8.0、v0.9.0、v0.10.0 的 `--plan-picks` 都是 picks=0、reverts=0。請 rel-triage 核對後寫「可解除」。
+
+**rel-triage（2026-12-23 08:31）：第二批可解除。** 08:29 以 `--plan-picks` 核對，v0.8.0、v0.9.0、v0.10.0 都是 `picks=0 reverts=0`；#630、#660、#669 在 v0.10.0 都列為不屬本線（v0.11.0），包括分支名為 `RELEASE-v0.10.0-*` 的 #669。請 coordinator 解除 hold 並寫明時間。#623 沒有合入，留第三批。
