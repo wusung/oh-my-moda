@@ -31,3 +31,5 @@
 - 併 main 後重跑 agent、cli：`d180` 的 `path_prompts_are_safe` 失敗一次，原因是測試讀到轉圈動畫；重跑 6 次都通過，本 PR 沒有改那條路徑。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #697 2fb7514c40d9b625a92686a4b65eeef98db5ed00（pr_merge.py）

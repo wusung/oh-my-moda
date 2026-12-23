@@ -74,3 +74,5 @@ b26a2b0a4 D-116: 測試的預期清單補上 OMMD_TRUST_WORKSPACE（配合 D-113
 - 主行程仍能用環境變數的金鑰送出模型請求。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #636 f0aa6d1b64c05de9fcc78407f87a44246f72eb25（pr_merge.py）

@@ -59,4 +59,17 @@ crate 目錄是 `/home/ubuntu/Workspace/oh-my-moda-wt/D-154-swe-ommd/oh-my-moda/
 
 ## Reply
 
-REPLY-PENDING
+commit: eb42ffeca
+lint 末行: MODULE-LINT OK 703
+--stat 完整輸出:
+ .../crates/oh-my-moda-cli/src/interactive.rs       |  12 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/setup.rs      |   5 +-
+ .../oh-my-moda-cli/tests/d154_auto_mode_notice.rs  | 225 +++++++++++++++++++++
+ 3 files changed, 229 insertions(+), 13 deletions(-)
+
+Step 3 自查結果：
+- interactive.rs 已無 load_settings；確認 `rg -n 'load_settings'` 無匹配，startup::process_file_specs 也已移除，無未使用的 use（startup 之前僅用於 --file 段）。
+- setup.rs load_settings()：`let (settings, mut warnings)` 改為不需要 mut；刪除 `// D-070：…` 註解與 `warnings.extend(auto_mode_notice::auto_mode_classifier_notice(&settings))`；`///` 註解補一行說明不套用 `--permission-mode` 且不印 auto 說明，改用 `load_cli_settings`（D-154）。`load_cli_settings` 不動。
+- 新測試 d154_auto_mode_notice.rs：已 import Read、Write、TcpListener、Arc、Mutex、Duration、TempDir 等；無未使用變數（TcpStream 已刪除）；無 `&String` 與 `String` 直接比較；assert! 訊息內大括號均以 `{{}}` 跳脫或改用位置參數；四個測試已逐行推演（HOME/.ommd/settings.json 先建立目錄、子程序皆會結束：互動寫 `/exit\n`、print 端點不可達但不看結束碼、file 執行緒 take(8) 會結束、agent-prompt 不連線）。
+- 交接單沒要求但改的地方：無額外改動；僅改 3 個指定檔（interactive.rs、setup.rs、新增 d154_auto_mode_notice.rs）。
+- 未完成的步驟與原因：無。全部 6 步已完成（試跑，不 push、不開 PR、不改 backlog/changelog）。
