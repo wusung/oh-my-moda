@@ -20,7 +20,12 @@
       登記檔有該 head、且登記時的基底是目前基底（或其祖先）→ exit 0（release.sh 不再合併該 backport）；否則 exit 1。
   rc_same_tree.py norevert --ver <版號>
       stdin＝release.sh 的 REVS 行「<承載> <標籤> <main 合併> <原因>」。承載是 MARK 的項目印一段 BPERR 說明（release.sh 出版 FAIL 交
-      triage：以 backport 取代該 revert），沒有就不印。
+      triage：以 backport 取代該 revert；舊的同名 backport 分支仍在時先由 lead 刪除分支與 worktree），沒有就不印。
+  rc_same_tree.py unknown
+      stdin＝REVS 行；原樣印承載是 MARK 的行（release.sh line_state 的 NOREVS：不是 commit，REVS 排序時會被濾掉）。
+  rc_same_tree.py revs-wait --ver <版號>
+      stdin＝「R <REVS 行>」與「U <NOREVS 行>」。印 promote_check WAIT 的「含…」內容（沒有要拿掉的＝空）：計畫排除的任務、
+      main 已 revert 的合併、承載不明須以 backport 取代 revert 的合併（PR #645 review 第 2 輪：出版 FAIL 不擋 --promote）。
 """
 import argparse
 import datetime
@@ -193,8 +198,33 @@ def norevert(a, stdin_text):
             why = f[3] if len(f) > 3 else ""
             out.append(f"{f[1]} 的合併 {f[2][:12]}（{why}）要 revert，但它是在 {f[0][len(MARK):][:7]} 內容相同時記為已含、"
                        f"找不到帶入它的 commit（不拿基底 rc commit 代替）；請以 backport 取代："
-                       f"backport-register.sh {f[2][:12]} {a.ver}，swe 在分支上做好 revert（內容不在本線則空 commit）後 --seal；")
+                       f"backport-register.sh {f[2][:12]} {a.ver}（分支 {f[2][:12]}-backport-v{a.ver}——改以 TaskID 登記則 "
+                       f"{f[1]}-backport-v{a.ver}——已存在時，先由 lead 刪除舊分支與 worktree 再登記），"
+                       f"swe 在分支上做好 revert（內容不在本線則空 commit）後 --seal；")
     return "".join(out)
+
+
+def unknown(stdin_text):
+    return "".join(ln + "\n" for ln in stdin_text.splitlines() if ln.split(None, 1)[:1] and ln.split(None, 1)[0].startswith(MARK))
+
+
+def revs_wait(a, stdin_text):
+    ex, mr, un = set(), set(), []
+    for ln in stdin_text.splitlines():
+        tag, f = ln[:1], ln[2:].split(None, 3)
+        if tag == "R" and len(f) >= 4:
+            (ex if f[3] == "計畫排除" else mr).add(f[1])
+        elif tag == "U" and len(f) >= 3:
+            un.append(f"{f[1]} {f[2][:12]}（{f[3] if len(f) > 3 else ''}）")
+    parts = []
+    if ex:
+        parts.append(f"計畫排除的任務（{' '.join(sorted(ex))}）")
+    if mr:
+        parts.append(f"main 已 revert 的合併（{' '.join(sorted(mr))}）")
+    if un:
+        parts.append(f"承載不明、須以 backport 取代 revert 的合併（{'、'.join(un)}；backport-register.sh <main 合併 sha12> {a.ver}）")
+    p = "與".join(parts)
+    return (" " + p if p.startswith("main") else p) + ("\n" if p else "")
 
 
 def main(argv):
@@ -210,12 +240,16 @@ def main(argv):
         q.add_argument(k, required=True)
     r = sub.add_parser("norevert")
     r.add_argument("--ver", required=True)
+    sub.add_parser("unknown")
+    w = sub.add_parser("revs-wait")
+    w.add_argument("--ver", required=True)
     a = ap.parse_args(argv)
     try:
         if a.cmd == "absorbed":
             return absorbed(a)
-        if a.cmd == "norevert":
-            sys.stdout.write(norevert(a, sys.stdin.read()))
+        if a.cmd in ("norevert", "unknown", "revs-wait"):
+            t = sys.stdin.read()
+            sys.stdout.write(norevert(a, t) if a.cmd == "norevert" else unknown(t) if a.cmd == "unknown" else revs_wait(a, t))
             return 0
         text = sys.stdin.read()   # 先讀完 stdin：tree 不同時提早結束也不讓上游 SIGPIPE
         rc, msg = absorb(a, text)

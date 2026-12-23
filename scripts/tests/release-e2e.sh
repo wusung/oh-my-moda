@@ -1299,6 +1299,27 @@ rel --plan-picks 0.2.0
 chk "ER 承載不明：--plan-picks 列 BACKPORT-REJECT（以 backport 取代）"  bash -c 'grep -q "BACKPORT-REJECT .*ZT-901 的合併 $2（計畫排除）要 revert" <<<"$1" && grep -qF "backport-register.sh $2 0.2.0" <<<"$1"' _ "$OUT" "${m3:0:12}"
 rel
 chk "ER 承載不明：出版 FAIL、不出新 rc"                       bash -c 'grep -qP "^RELEASE FAIL v0\.2\.0-rc\.\d+ backport 分支不合規：.*ZT-901 的合併 $2" <<<"$1" && [ "$(git -C "$3" tag -l "v0.2.0-rc.*" | sort -V | tail -1)" = "$4" ]' _ "$OUT" "${m3:0:12}" "$R" "$r9"
+# 承載不明的項目出版 FAIL 不擋 --promote → promote-check 須 WAIT（PR #645 review 第 2 輪；計畫排除、main revert 各一）
+PROMOTE_AFTER=0 rel --promote-check
+chk "ER 承載不明（計畫排除）：promote-check WAIT，列出該合併並要求 backport 取代"  bash -c 'grep -q "^PCHECK 0.2.0 mainline WAIT v0.2.0-rc" <<<"$1" && grep -qF "承載不明、須以 backport 取代 revert 的合併（ZT-901 $2（計畫排除）" <<<"$1"' _ "$OUT" "${m3:0:12}"
+setplan "$plan0" '**排除：** ZT-908'; g revert --no-edit -m 1 "$m3" >/dev/null
+PROMOTE_AFTER=0 rel --promote-check
+chk "ER 承載不明（main revert）：promote-check WAIT，列出該合併並要求 backport 取代"  bash -c 'grep -q "^PCHECK 0.2.0 mainline WAIT v0.2.0-rc" <<<"$1" && grep -qF "承載不明、須以 backport 取代 revert 的合併（ZT-901 $2（main已revert）" <<<"$1"' _ "$OUT" "${m3:0:12}"
+rel --plan-picks 0.2.0
+chk "ER 承載不明：BACKPORT-REJECT 要求舊 backport 分支仍在時先由 lead 刪除"  bash -c 'grep -qF "（分支 $2-backport-v0.2.0——改以 TaskID 登記則 ZT-901-backport-v0.2.0——已存在時，先由 lead 刪除舊分支與 worktree 再登記）" <<<"$1"' _ "$OUT" "$k3"
+# 復原：舊的 sha 鍵無差異 backport 分支仍在 → 登記被拒 → lead 刪除舊分支與 worktree → 重新登記、swe 做 revert（內容不在本線＝空 commit）、--seal → 出新 rc
+OUT=$(cd "$R" && bash scripts/backport-register.sh "$k3" 0.2.0 2>&1)
+chk "ER 復原：舊 backport 分支仍在 → backport-register.sh 拒絕"  bash -c 'grep -qF "分支 $2-backport-v0.2.0 已存在（要重做請先由 lead 刪除該分支與 worktree）" <<<"$1"' _ "$OUT" "$k3"
+g worktree prune; g branch -q -D "$k3-backport-v0.2.0"
+OUT=$(cd "$R" && bash scripts/backport-register.sh "$k3" 0.2.0 2>&1); BW=$R-wt/$k3-backport-v0.2.0
+git -C "$BW" commit -q --allow-empty -m "ZT-901: revert ${m3:0:12}（main 已 revert；內容不在本線）"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal "$k3-backport-v0.2.0" 2>&1); g worktree remove --force "$BW"
+chk "ER 復原：刪除舊分支後重新登記並封存"                     last_re "^BACKPORT OK $k3-backport-v0\\.2\\.0 "
+task ZT-901 swe-6 c6.rs "C v6"; rel; r10=$(lastrc 0.2.0)
+chk "ER 復原：出新 rc（含 C v6、ZT-907 仍在、不含 A v3）"      bash -c 'grep -qP "^RELEASE PASS (.* )?$2( |$)" <<<"$1" && [ "$2" != "$3" ] && git -C "$4" cat-file -e "$2:$5/c6.rs" && git -C "$4" cat-file -e "$2:$5/ZT-907.rs" && ! git -C "$4" show "$2:$5/a.rs" | grep -qx "A v3"' _ "$OUT" "$r10" "$r9" "$R" "$SRCF"
+chk "ER 復原：新 rc 合併清單不再含 ZT-901 的 $k3（backport 取代 revert）"  bash -c '! grep -q "^$2 " "$1"' _ "$(MANIF "$r10")" "$m3"
+PROMOTE_AFTER=0 rel --promote-check
+chk "ER 復原：promote-check 不再因承載不明 WAIT"              bash -c 'grep -q "^PCHECK 0.2.0 mainline " <<<"$1" && ! grep -qF "承載不明" <<<"$1" && ! grep -qF "$2" <<<"$1"' _ "$OUT" "${m3:0:12}"
 echo "== VF ommd --version 新格式「<版號> (oh my jet)」（PR #573 起；REBRAND-version-check）：部署、回歸固定副本都接受，版號仍完全相等"
 fresh vf
 echo new > "$G/deploy-ci-fmt"

@@ -221,8 +221,19 @@ class T(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn(f"ZT-905 的合併 {'c' * 12}（main已revert）要 revert", p.stdout)
         self.assertIn(f"backport-register.sh {'c' * 12} 0.8.0", p.stdout)
+        self.assertIn(f"分支 {'c' * 12}-backport-v0.8.0——改以 TaskID 登記則 ZT-905-backport-v0.8.0——已存在時，先由 lead 刪除舊分支與 worktree", p.stdout)
         self.assertNotIn("ZT-907", p.stdout)
         self.assertEqual(run(["norevert", "--ver", "0.8.0"], "").stdout, "")
+
+    def test_unknown_and_revs_wait(self):
+        base, c, d = "b" * 40, "c" * 40, "d" * 40
+        revs = f"same-tree:{base} ZT-905 {c} main已revert\n{d} ZT-907 {'e' * 40} 計畫排除\n\n"
+        self.assertEqual(run(["unknown"], revs).stdout, f"same-tree:{base} ZT-905 {c} main已revert\n")
+        w = run(["revs-wait", "--ver", "0.8.0"], f"R {d} ZT-907 {'e' * 40} 計畫排除\nU same-tree:{base} ZT-905 {c} main已revert\nU \n").stdout
+        self.assertEqual(w, f"計畫排除的任務（ZT-907）與承載不明、須以 backport 取代 revert 的合併（ZT-905 {'c' * 12}（main已revert）；"
+                            "backport-register.sh <main 合併 sha12> 0.8.0）\n")
+        self.assertEqual(run(["revs-wait", "--ver", "0.8.0"], f"R {d} ZT-902 {c} main已revert\n").stdout, " main 已 revert 的合併（ZT-902）\n")
+        self.assertEqual(run(["revs-wait", "--ver", "0.8.0"], "R \nU \n").stdout, "")
 
     def test_absorbed_missing_ledger(self):
         q = run(["absorbed", "--root", self.root, "--ledger", self.ledger, "--base", self.base, "--head", self.base])

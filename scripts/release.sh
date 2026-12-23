@@ -189,11 +189,12 @@ stamp_for() { # <X.Y.Z-rc.N> → 「<semver> <hash> <執行檔> <紀錄檔>」�
 #   REVS ：依分支順序新→舊，「<分支上的 commit> <標籤> <main 合併> <原因>」（同一個 commit 只 revert 一次）
 #   SKIPS：「<main 合併> <標籤> <原因>」（--plan-picks／報告用；計畫略過的也進指紋）
 #   BPERR：登記過但不合規的 backport 分支（出版時 FAIL 交 triage）
+#   NOREVS：要 revert 但承載不明（same-tree:，內容相同時記入）的 REVS 行；不在 REVS（不是 commit），promote_check 對它 WAIT（PR #645 review）
 #   BPSKIPS：封存但不採用的 backport「<分支> 不採用：…」（TaskID 鍵：登記時 main 已有該任務合併且都不在本線待挑；sha 鍵：該合併已在基底）；不擋出版、不進指紋，--plan-picks 與出版輸出列 BPSKIP
 line_state() {
   local v=$1 kind=${2:-pending} c k key lab w x want br bkey bv head tip flags cur mb bad cov rcov
   local -A APP=() CAR=() INCUT=()
-  PICKS=(); REVS=(); SKIPS=(); BPERR=""; BPSKIPS=()
+  PICKS=(); REVS=(); SKIPS=(); BPERR=""; BPSKIPS=(); NOREVS=()
   if [ "$kind" = hotfix ]; then BASETAG=v$3; BASECUT=""; want=$HFIDS; IDS=$HFIDS; PRIOR=""; DEFER=""; REV=""
   else line_calc "$v" pending; line_base "$v"; want=$(uniq_ids <<<"$IDS $PRIOR"); fi
   [ "$kind" = hotfix ] && BASE=$(g rev-parse "$BASETAG^{commit}"); CUT=$(g merge-base "$BASE" main)
@@ -256,6 +257,7 @@ line_state() {
     [ -z "$rcov" ] || mapfile -t REVS < <(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" keep -- $rcov)
     PICKS+=("branch $br $bkey $head $cov $rcov")
   done < <(awk '!/^#/ && NF>=6 {l[$1]=$0} END {for (b in l) print l[b]}' "$BPREG" 2>/dev/null)
+  mapfile -t NOREVS < <(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/rc_same_tree.py" unknown)   # backport 取代後仍要 revert 的承載不明項目
   BPERR+=$(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/rc_same_tree.py" norevert --ver "$v")   # 內容相同時記入、承載不明（same-tree:）的項目不能 revert → FAIL 交 triage（PR #645 review）
   [ ${#PICKS[@]} -gt 0 ] && mapfile -t PICKS < <(printf '%s\n' "${PICKS[@]}" | order_by)
   [ ${#REVS[@]} -gt 0 ] && mapfile -t REVS < <(printf '%s\n' "${REVS[@]}" | awk '!s[$1]++' \
@@ -348,10 +350,9 @@ promote_check() { # <版號> <mainline|hotfix> → 「OK <rc> <hash>」或「WAI
   s=$(stamp_for "$SV"); [ -n "$s" ] || { echo "SKIP v$SV 尚未部署（主執行檔與並行槽都不是它，或部署紀錄驗證不過）"; return; }
   H=$(awk '{print $2}' <<<"$s")
   if [ "$2" != hotfix ]; then line_state "$v"
-    if [ ${#REVS[@]} -gt 0 ]; then local ex mr
-      ex=$(printf '%s\n' "${REVS[@]}" | awk '$4=="計畫排除" {print $2}' | sort -u | paste -sd' '); mr=$(printf '%s\n' "${REVS[@]}" | awk '$4!="計畫排除" {print $2}' | sort -u | paste -sd' ')
-      if [ -n "$ex" ]; then echo "WAIT v$SV 含計畫排除的任務（$ex）$([ -n "$mr" ] && echo "與 main 已 revert 的合併（$mr）")，等 revert 後的候選版"
-      else echo "WAIT v$SV 含 main 已 revert 的合併（$mr），等 revert 後的候選版"; fi; return; fi; fi
+    # 承載不明（same-tree:）而要 revert 的項目不在 REVS，另由 NOREVS 擋：出版 FAIL 不擋 --promote，不 WAIT 會把應拿掉的內容打成正式版（PR #645 review）
+    local w; w=$( { printf 'R %s\n' "${REVS[@]}"; printf 'U %s\n' "${NOREVS[@]}"; } | python3 -I "$ROOT/scripts/py/rc_same_tree.py" revs-wait --ver "$v")
+    [ -z "$w" ] || { echo "WAIT v$SV 含$w，等 revert 後的候選版"; return; }; fi
   rt=$(g show "main:$RS/docs/bootstrap/regress-$H.md" 2>/dev/null | tail -1)
   [ -n "$rt" ] || { echo "WAIT v$SV（$H）的回歸還沒跑完"; return; }
   rt=$(python3 -I "$ROOT/scripts/py/regress_waive.py" --root "$ROOT" verdict "v$SV" "$rt")   # 扣除已登錄「非產品回歸」「已知產品退步」（rc＋項目都相符；REGRESS-verdict-gate 第 1 點）；其餘照擋
