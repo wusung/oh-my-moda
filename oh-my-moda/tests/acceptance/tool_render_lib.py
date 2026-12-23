@@ -9,6 +9,7 @@ from qa_lib import *
 
 BASH = lambda cmd: ("bash", {"command": cmd, "description": "qa"})
 MARKER = re.search(r"\b0\.[89]\.\d+", VERSION) is not None      # v0.8.0、v0.9.0：說明文字前印獨立的 assistant 標籤行；v0.10.0 起改為 ● 前綴（REQ-207 FR-207-02、07）
+TEE, IND = ("  ⎿  ", " " * 5) if NEW else ("⎿ ", "  ")      # 結果區塊第一列與後續列的開頭：v0.11.0 起依 REQ-315 FR-315-09（D-215）
 BAD = ["Manual 模式", "需逐次核准"]
 ASK = "Allow this action?"
 DECO = ["●", "⎿", "\x1b", "\r"] + list("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
@@ -78,10 +79,10 @@ def heads(L, name="Bash"):
 
 
 def block(L, i):
-    """標頭 i 之下的 ⎿ 區塊：下一行起，⎿ 行加上縮排兩格的行。"""
+    """標頭 i 之下的 ⎿ 區塊：下一行起，⎿ 行加上縮排（IND）的行。"""
     out = []
     for x in L[i + 1:]:
-        if not (x.startswith("⎿") if not out else x.startswith("  ")):
+        if not x.startswith(IND if out else TEE):
             break
         out.append(x)
     return out
@@ -93,7 +94,7 @@ def c1(auto):
     L = c.end(); h = heads(L); s = "\n".join(L)
     want = "● Bash(%s…)" % first[:79]      # FR-200-01：首行、最多 80 字元（含 …）
     got = [L[i] for i in h]
-    c.verdict("1", got == [want] and block(L, h[0]) == ["⎿ QA-OUT"] and "QA-SECOND" not in s and not any(b in s for b in BAD) and c.errors() == [False],
+    c.verdict("1", got == [want] and block(L, h[0]) == [TEE + "QA-OUT"] and "QA-SECOND" not in s and not any(b in s for b in BAD) and c.errors() == [False],
               "標頭 %d 行 %s、下一行起 %s；含指令第二行=%s、含矛盾字串=%s" % (len(h), got, block(L, h[0]) if h else None, "QA-SECOND" in s, [b for b in BAD if b in s]))
 
 
@@ -101,15 +102,15 @@ def c2(auto):
     ns = [12, 3, 4]
     c = T("res", [BASH("seq -f QA-%dL%%g %d" % (n, n)) for n in ns]).go(*auto)
     L = c.end(); h = heads(L); got = [block(L, i) for i in h]
-    want = [["%s QA-%dL%d" % ("⎿" if k == 1 else " ", n, k) for k in (1, 2, 3)] + (["  … +%d lines" % (n - 3)] if n > 3 else []) for n in ns]
+    want = [["%sQA-%dL%d" % (TEE if k == 1 else IND, n, k) for k in (1, 2, 3)] + ([IND + "… +%d lines" % (n - 3)] if n > 3 else []) for n in ns]
     c.verdict("2", got == want, "輸出 12、3、4 行的 ⎿ 區塊：%s" % got)
 
 
 def c3(auto):
     c = T("err", [BASH("for i in 1 2 3 4 5 6 7 8; do echo QA-E$i >&2; done; exit 3"), ("read", {"path": "/nonexistent/qa-missing.txt"})]).go(*auto)
     L = c.end(); h = heads(L); b = block(L, h[0]) if h else []; r = heads(L, "Read"); rb = block(L, r[0]) if r else []
-    ok = len(h) == 1 and len(b) == 6 and re.match(r"^⎿ (stderr: )?QA-E1$", b[0]) and b[1:5] == ["  QA-E%d" % k for k in range(2, 6)] and re.match(r"^  … \+[34] lines$", b[5])   # 其餘 3 行，另可能有 exit code 一行
-    c.verdict("3", ok and len(r) == 1 and rb and rb[0].startswith("⎿ ") and "(no output)" not in rb[0] and c.errors() == [True, True],
+    ok = len(h) == 1 and len(b) == 6 and re.match(TEE + r"(stderr: )?QA-E1$", b[0]) and b[1:5] == [IND + "QA-E%d" % k for k in range(2, 6)] and re.match(IND + r"… \+[34] lines$", b[5])   # 其餘 3 行，另可能有 exit code 一行
+    c.verdict("3", ok and len(r) == 1 and rb and rb[0].startswith(TEE) and "(no output)" not in rb[0] and c.errors() == [True, True],
               "失敗指令（8 行錯誤）的區塊 %s；讀不存在的檔 %s；假端點收到的 is_error=%s" % (b, rb, c.errors()))
 
 
@@ -121,7 +122,7 @@ def c4(auto):
         L = c.lines()
         if any("STUB-DONE" in x for x in L):
             break
-        if any(x.startswith("⎿") for x in L):
+        if any(x.startswith(TEE) for x in L):
             after.append(L)
         elif heads(L):
             run.append(L)
@@ -130,7 +131,7 @@ def c4(auto):
     secs = [int(m[1]) for s in run for x in s for m in [INLINE.match(x)] if m]
     left = [x for s in after[1:] for x in s if INLINE.match(x)]      # 第一張可能正好在重畫途中，從第二張起算
     final = [x for x in L if PROGRESS.match(x)]
-    c.verdict("4", len(run) >= 5 and len(secs) >= len(run) // 2 and secs == sorted(secs) and len(set(secs)) >= 3 and len(after) >= 3 and not left and not final and "⎿ QA-SLOW" in L,
+    c.verdict("4", len(run) >= 5 and len(secs) >= len(run) // 2 and secs == sorted(secs) and len(set(secs)) >= 3 and len(after) >= 3 and not left and not final and TEE + "QA-SLOW" in L,
               "執行中取樣 %d 張，其中 %d 張有 Bash spinner，秒數 %s；結果出現後取樣 %d 張，仍有 Bash spinner：%s；回合結束後的進度列：%s" % (len(run), len(secs), sorted(set(secs)), len(after), left[:2], final))
     if run and after:
         info("4", "執行中的進度指示：%s；結果出現後：%s" % ([x for x in run[-1] if PROGRESS.match(x)], [x for x in after[-1] if PROGRESS.match(x)]))
@@ -141,8 +142,8 @@ def c5(auto):
     c = T("note", [BASH("echo QA-A") + (n1,), BASH("echo QA-B") + (n2,)]).go(*auto)
     L = c.end()
     note = lambda n: ["assistant", n] if MARKER else ["● " + n]
-    want = [*note(n1), "● Bash(echo QA-A)", "⎿ QA-A", *note(n2), "● Bash(echo QA-B)", "⎿ QA-B", "● STUB-DONE"]
-    got = [x for x in L if x.startswith(("●", "⎿")) or "QA-NOTE" in x or x == "assistant"]
+    want = [*note(n1), "● Bash(echo QA-A)", TEE + "QA-A", *note(n2), "● Bash(echo QA-B)", TEE + "QA-B", "● STUB-DONE"]
+    got = [x for x in L if x.startswith(("●", TEE)) or "QA-NOTE" in x or x == "assistant"]
     c.verdict("5", got == want, "說明文字與工具的順序：%s" % got)
 
 
@@ -168,9 +169,9 @@ def c7auto(name, flags, tool="bash", **kw):
         hit = [w for w in BAD + ["auto-approved", ASK, "Permission required"] if w in turn]
         c.verdict("7-" + name, len(heads(L, "Bash" if tool == "bash" else "Write")) == 3 and c.errors() == [False] * 3 and not hit,
                   "%s：標頭 %d 行、工具結果 is_error=%s、送出後的畫面含權限行=%s" % (" ".join(flags), len(heads(L, "Bash" if tool == "bash" else "Write")), c.errors(), hit))
-        if "--permission-prompts" in flags:     # AC-200-07 字面是「輸出中不出現 auto-approved」，不限逐次權限行
-            warn = [x for x in L if "auto-approved" in x]
-            c.verdict("7-字面", not warn, "整個畫面（含啟動警告）不出現 auto-approved；實際 %d 行：%s" % (len(warn), [x[:150] for x in warn]))
+        if "--permission-prompts" in flags:     # AC-200-07「輸出中不出現 auto-approved」：只看送出訊息之後，啟動警告不算（PM 裁決 2026-12-23）
+            sent = any(re.match(r"^[>❯] go$", x) for x in L); bad = [x for x in turn.splitlines() if "auto-approved" in x]
+            c.verdict("7-字面", sent and not bad, "找到送出的訊息=%s；之後的畫面含 auto-approved 的行：%s；啟動警告 %d 行（不計）" % (sent, [x[:150] for x in bad], sum("auto-approved" in x for x in L) - len(bad)))
     return f
 
 

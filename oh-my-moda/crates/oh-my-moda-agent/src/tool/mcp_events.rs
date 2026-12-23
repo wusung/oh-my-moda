@@ -15,5 +15,10 @@ pub fn session_sink() -> Option<McpEventSink> {
 
 /// Stderr sink when `enabled`, otherwise `None`.
 pub fn sink_if(enabled: bool) -> Option<McpEventSink> {
-    enabled.then(|| Arc::new(|ev: McpEvent| eprintln!("{}", ev.line())) as McpEventSink)
+    enabled.then(|| Arc::new(print) as McpEventSink)
+}
+
+fn print(event: McpEvent) {
+    eprintln!("{}", event.line());
+    oh_my_moda_config::terminal_output::note();
 }

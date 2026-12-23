@@ -23,7 +23,7 @@ pub fn is_terminal_control(c: char) -> bool {
 
 /// 看不見的字元（Unicode Default_Ignorable_Code_Point，另加行間註解 U+FFF9～U+FFFB）。
 /// emoji 常用的 U+FE00～U+FE0F 除外。零寬連接符等在一般輸出屬正常內容，因此只在提示中轉換。
-fn is_invisible(c: char) -> bool {
+pub(crate) fn is_invisible(c: char) -> bool {
     matches!(c,
         '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
         | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{206f}' | '\u{3164}'
@@ -49,7 +49,8 @@ pub fn prompt_field(label: &str, untrusted: &str) -> String {
     rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n")
 }
 
-pub(crate) fn width() -> usize {
+/// 終端寬度；stdout、stderr 都不是終端時不限寬度。
+pub fn width() -> usize {
     let on_terminal = std::io::stdout().is_terminal() || std::io::stderr().is_terminal();
     if on_terminal { crate::tool_render::terminal_width() } else { usize::MAX }
 }
@@ -131,7 +132,7 @@ fn visible(c: char) -> String {
 
 /// 在第 `col` 欄印出 `c` 之後的欄位。非 ASCII 至少算兩格：emoji 變體與 ambiguous 字元的寬度
 /// 因終端而異，低估會讓終端自動換行，高估只是提早折行。
-fn advance(col: usize, c: char) -> usize {
+pub(crate) fn advance(col: usize, c: char) -> usize {
     match c {
         '\t' => (col / 8 + 1) * 8,
         c if c.is_ascii() => col + 1,

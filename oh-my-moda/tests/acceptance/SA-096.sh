@@ -2,6 +2,7 @@
 # 驗收腳本 SA-096（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-076-statusline.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd> [條件編號…，預設全部]
 # v0.9.0-rc.2 重驗（b2581e467）：改為黑箱實測——127.0.0.1 stub（隨機假金鑰、記錄請求）＋python PTY（160x40、回 CPR）驅動互動 ommd；
 #   每情境獨立假 HOME（$ROOT/<情境>/home），statusLine 寫在假 HOME 的 ~/.ommd/settings.json；PTY 原始位元組另存 raw 供 AC-05 檢查控制序列。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; shift 2 2>/dev/null; WANT=" ${*:-1 2 3 4 5 6} "; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

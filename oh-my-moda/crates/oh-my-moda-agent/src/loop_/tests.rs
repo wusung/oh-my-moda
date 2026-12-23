@@ -8,7 +8,7 @@ use futures::Stream;
 use std::pin::Pin;
 use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
-struct MockModel {
+pub(super) struct MockModel {
     responses: Vec<Generation>,
     call_count: AtomicUsize,
 }
@@ -306,7 +306,7 @@ pub(super) fn counting_tool_setup() -> (HashMap<String, Arc<dyn Tool>>, std::syn
     (tools, calls)
 }
 
-fn tool_call_model(tool_name: &str, args: Value) -> MockModel {
+pub(super) fn tool_call_model(tool_name: &str, args: Value) -> MockModel {
     MockModel {
         responses: vec![
             Generation {

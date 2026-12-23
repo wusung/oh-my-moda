@@ -3,6 +3,7 @@
 # v0.9.0-rc.1 重驗版：模型請求只打 127.0.0.1 stub（隨機假金鑰），stub 把每個 POST 請求本文記錄成 JSONL；
 # 直接從記錄擷取「送出之 system prompt」比對 cwd／平台／日期／git 狀態（AC 原文要求擷取 system prompt），不再依賴模型轉述。
 # HOME＝沙盒假 HOME。約 15 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

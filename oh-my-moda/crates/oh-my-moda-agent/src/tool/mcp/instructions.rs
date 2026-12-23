@@ -1,0 +1,91 @@
+//! The servers' `instructions` as one system prompt section (REQ-314 FR-314-01..05).
+//!
+//! The text comes from third parties. Control characters are removed first;
+//! then the markers ommd separates prompt content with are escaped: tags and
+//! HTML comments (every `<`) and level 1 and 2 headings at the start of a line.
+
+use super::McpSession;
+use crate::prompt_text::is_invisible;
+use crate::terminal_text::strip_terminal_controls;
+use crate::Agent;
+use oh_my_moda_config::debug;
+use std::collections::BTreeMap;
+
+const HEADER: &str = "# MCP Server Instructions\n\n\
+    The following MCP servers have provided instructions for how to use their tools and resources:";
+const TRUNCATED: &str = "… [truncated]";
+const DEFAULT_LIMIT: usize = 4096;
+/// Most characters sent per server; the ommd name wins (REQ-184).
+const LIMIT_ENV: [&str; 2] = ["OMMD_MAX_MCP_DESCRIPTION_LENGTH", "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH"];
+
+/// The first positive integer among the variables, or the default.
+fn limit(lookup: impl Fn(&str) -> Option<String>) -> usize {
+    let positive = |name: &&str| lookup(name)?.trim().parse().ok().filter(|n| *n > 0);
+    LIMIT_ENV.iter().find_map(positive).unwrap_or(DEFAULT_LIMIT)
+}
+
+/// The section for `servers` (name → instructions), or `None` without any text.
+fn render(servers: &BTreeMap<String, String>, limit: usize) -> Option<String> {
+    let mut section = String::new();
+    for (name, text) in servers {
+        let text = strip_terminal_controls(text);
+        let text = text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        let name = strip_terminal_controls(name).split_whitespace().collect::<Vec<_>>().join(" ");
+        section.push_str(&format!("\n\n## {}\n{}", escape(&name, usize::MAX), escape(text, limit)));
+    }
+    (!section.is_empty()).then(|| format!("{HEADER}{section}"))
+}
+
+/// Escape the markers in `clean` (text without control characters). The result
+/// has at most `max` characters plus the truncation note; an escaped marker is
+/// kept or dropped as a whole.
+fn escape(clean: &str, max: usize) -> String {
+    let mut out = String::new();
+    let mut length = 0;
+    let mut line_start = true;
+    for (i, c) in clean.char_indices() {
+        let shown = match c {
+            '<' => "&lt;",
+            '#' if line_start && starts_section(&clean[i..]) => r"\#",
+            _ => &clean[i..i + c.len_utf8()],
+        };
+        length += shown.chars().count();
+        if length > max {
+            return out + TRUNCATED;
+        }
+        out.push_str(shown);
+        line_start = c == '\n' || (line_start && (c.is_whitespace() || is_invisible(c)));
+    }
+    out
+}
+
+/// Whether `rest` starts with `#` or `##`, the headings ommd uses for sections.
+fn starts_section(rest: &str) -> bool {
+    rest.chars().take_while(|c| *c == '#').count() <= 2
+}
+
+impl McpSession {
+    /// Fix the instructions of the servers connected now for the whole
+    /// session: later changes would invalidate the prompt cache (FR-314-05).
+    pub(super) fn publish_instructions(&self) {
+        let catalog = self.catalog.lock().unwrap();
+        for (name, text) in &catalog.instructions {
+            debug::log("mcp", format!("MCP server {name:?} instructions: {} characters", text.chars().count()));
+        }
+        let section = render(&catalog.instructions, limit(|name| std::env::var(name).ok()));
+        let _ = self.instructions.set(section);
+    }
+}
+
+impl Agent {
+    /// The system prompt section with the MCP servers' instructions.
+    pub(crate) fn mcp_instructions(&self) -> Option<String> {
+        self.mcp.as_ref()?.instructions.get()?.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests;

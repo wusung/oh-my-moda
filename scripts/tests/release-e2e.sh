@@ -40,6 +40,38 @@ direct()    { printf '%s\n' "$2" > "$R/oh-my-moda/crates/oh-my-moda-cli/src/$1";
 
 
 ########################################################################
+echo "== ARG 參數檢查（RELEASE-unknown-arg：--help／未知參數不取鎖、不合併、不推送）"
+fresh arg
+task ZT-901 swe-1 zt901.rs "A v1"   # 有可出版的任務：未檢查參數時會真的出 rc.1
+argrun() { local e="$G/arg.err"; OUT=$(cd "$R" && RELEASE_MIN_INTERVAL=0 bash "$R/scripts/release.sh" "$@" 2>"$e"); ARC=$?; ERR=$(cat "$e"); echo "    \$ release.sh $* → exit $ARC"; }
+nolock()  { [ ! -e "$R/docs/coordination/.release.lock" ]; }
+nopush()  { [ ! -s "$G/push.log" ] && [ ! -s "$G/ci.log" ] && [ ! -s "$G/deploy-ci.log" ]; }
+for a in --help -h; do
+  s0=$(snap); argrun "$a"; s1=$(snap)
+  chk "ARG $a exit 0"                                       eq "$ARC" 0
+  chk "ARG $a 印用法"                                       out_has "用法：release.sh"
+  chk "ARG $a 不取出版鎖"                                   nolock
+  chk "ARG $a 不合併／不打 tag／不寫檔（snap 不變）"        eq "$s0" "$s1"
+  chk "ARG $a 不推送、不跑 CI、不部署"                      nopush
+  chk "ARG $a 沒有 rc tag"                                  no_tag v0.2.0-rc.1
+done
+for a in --xyz "--plan-picks foo" "--promote --xyz" "--lines extra"; do
+  s0=$(snap); argrun $a; s1=$(snap)
+  chk "ARG $a exit 2（非 0）"                               eq "$ARC" 2
+  chk "ARG $a stderr 報錯"                                  grep -qF "RELEASE ERROR 不認得的參數：$a" <<<"$ERR"
+  chk "ARG $a stdout 無輸出"                                eq "$OUT" ""
+  chk "ARG $a 不取出版鎖"                                   nolock
+  chk "ARG $a 不合併／不打 tag／不寫檔（snap 不變）"        eq "$s0" "$s1"
+  chk "ARG $a 不推送、不跑 CI、不部署"                      nopush
+  chk "ARG $a 沒有 rc tag"                                  no_tag v0.2.0-rc.1
+done
+s0=$(snap); argrun --plan-picks 0.2.0; s1=$(snap)
+chk "ARG --plan-picks 0.2.0 照常（exit 0、唯讀、不取鎖）" bash -c '[ "$1" = 0 ] && [ "$2" = "$3" ] && [ ! -e "$4" ]' _ "$ARC" "$s0" "$s1" "$R/docs/coordination/.release.lock"
+chk "ARG --plan-picks 0.2.0 有 PLAN-PICKS 輸出"           out_has "PLAN-PICKS"
+argrun
+chk "ARG 無參數照常出版 rc.1"                             last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+
+########################################################################
 echo "== C1 開放線 rc.1＝切 release 分支（計畫排除 → 切分支時 revert）"
 fresh c1
 task ZT-901 swe-1 zt901.rs "A v1"; task ZT-902 swe-1 zt902.rs "B v1"
@@ -294,9 +326,9 @@ chk "F1 contains：B 不在 rc.2、在 rc.1"                    f1c
 chk "F1 tag_merges rc.2 含 A"                              bash -c 'grep -qx "$1" <<<"$2"' _ "$mA" "$(lib tag_merges v0.2.0-rc.2)"
 chk "F1 B 的合併仍是 rc.2 commit 的祖先（舊判斷會誤判已部署）"  ancestor "$mB" v0.2.0-rc.2
 chk "F1 is_deployed：主執行檔＝rc.2 → B 未部署、A 已部署"  bash -c '[ "$(cd "$1" && . scripts/lib-roles.sh >/dev/null 2>&1; is_deployed ZT-902 && echo y || echo n)$(cd "$1" && . scripts/lib-roles.sh >/dev/null 2>&1; is_deployed ZT-901 && echo y || echo n)" = ny ]' _ "$R"
-mkdir -p "$G/acc"; for t in ZT-901 ZT-902; do printf '#!/usr/bin/env bash\necho "PASS 1 ok"\n' > "$G/acc/$t.sh"; done
-OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1)
-chk "F1 回歸：排除的 B → 不在此版、A 照跑"                 bash -c 'grep -q "^| ZT-902 | 不在此版" "$1" && grep -q "^| ZT-901 | PASS" "$1"' _ "$G/regress.md"
+mkdir -p "$G/acc"; for t in ZT-901 ZT-902; do printf '#!/usr/bin/env bash\n[ "$SHELL" = /bin/bash ] && echo "PASS 1 ok" || { echo "FAIL 1 SHELL=$SHELL"; exit 1; }\n' > "$G/acc/$t.sh"; done
+OUT=$(cd "$R" && SHELL=/usr/bin/fish REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1)   # REGRESS-shell-fish：推進器 SHELL=fish，驗收腳本須看到 bash
+chk "F1 回歸：排除的 B → 不在此版、A 照跑（SHELL=fish 啟動，腳本見 SHELL=/bin/bash）"                 bash -c 'grep -q "^| ZT-902 | 不在此版" "$1" && grep -q "^| ZT-901 | PASS" "$1"' _ "$G/regress.md"
 chk "F1 回歸：報告首行記固定副本的來源與版本（regress_pin.py）"   bash -c 'head -1 "$1" | grep -qF "（$2 oh-my-moda-cli $3（固定副本 sha256 "' _ "$G/regress.md" "$HOME/.cargo/bin/ommd" "$(jq -r .semver "$(ST)/deployed.json")"
 echo "ZT-901 e2e 略過" > "$G/acc/.regress-skip"; OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1); rm "$G/acc/.regress-skip"
 chk "F1 回歸：.regress-skip 列的 A → SKIP、印 SKIP、不算失敗"   bash -c 'grep -q "^| ZT-901 | SKIP（.regress-skip：e2e 略過）" "$1" && grep -q "^SKIP ZT-901 e2e 略過" <<<"$2" && grep -q "^REGRESS PASS" "$1"' _ "$G/regress.md" "$OUT"
@@ -439,6 +471,25 @@ rel
 chk "F4 rc.2 不含 B"                                       not_in_tree v0.2.0-rc.2 b.rs
 rel --promote-check
 chk "F4 rc.2 後不再因 B 等待"                              out_lacks "main 已 revert"
+
+echo "== F4b 任務合併已在切點內＋封存的 backport → 不採用但不靜默（BPSKIP：--seal 預警、--plan-picks、出版輸出）"
+fresh f4b
+task ZT-901 swe-1 a.rs "A v1"; rel
+chk "F4b 前置 rc.1 PASS（ZT-901 在切點內）"                 out_has "RELEASE PASS v0.2.0-rc.1"
+OUT=$(cd "$R" && bash scripts/backport-register.sh ZT-901 0.2.0 2>&1)
+chk "F4b backport-register 建分支"                          last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 v0\.2\.0-rc\.1$'
+BW=$R-wt/ZT-901-backport-v0.2.0
+printf 'A v1 fix\n' > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/a.rs"; git -C "$BW" commit -q -am "ZT-901: 本線修正"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
+chk "F4b --seal 仍 OK（最後一行契約不變）"                  last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 [0-9a-f]{12}$'
+chk "F4b --seal 預警 BPSKIP（任務合併已在本線基底）"        out_has "⚠ BPSKIP ZT-901-backport-v0.2.0 不採用：任務合併已在本線基底"
+s0=$(snap); rel --plan-picks 0.2.0; s1=$(snap)
+chk "F4b --plan-picks 唯讀"                                 eq "$s0" "$s1"
+chk "F4b --plan-picks 列 BPSKIP"                            out_has "  BPSKIP ZT-901-backport-v0.2.0 不採用：任務合併已在本線基底（$(mergeof ZT-901 swe-1 | cut -c1-7)"
+chk "F4b --plan-picks 不列 MERGE"                           out_lacks "MERGE  ZT-901-backport-v0.2.0@"
+rel
+chk "F4b 出版 log（release-last.log）列 BPSKIP（不靜默）"   grepf "$R/docs/coordination/release-last.log" "BPSKIP v0.2.0 ZT-901-backport-v0.2.0 不採用：任務合併已在本線基底"
+chk "F4b 不擋出版：照常 SKIP 沒有新的相關變動"              out_has "RELEASE SKIP v0.2.0 沒有新的相關變動"
 
 echo "== F5 每條線的指紋只看自己：改另一條線的納入不會讓失敗的線重跑"
 fresh f5
@@ -895,6 +946,7 @@ rel --plan-picks 0.2.0
 chk "RF --plan-picks 採用先修本線的 backport"              out_has "MERGE  ZT-905-backport-v0.2.0@"
 rel
 chk "RF rc.2 PASS 且含修正（main 尚無該修正）"             bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.2$" <<<"$1" && git -C "$2" show v0.2.0-rc.2:oh-my-moda/crates/oh-my-moda-cli/src/zt905.rs | grep -qx line=fix && ! git -C "$2" cat-file -e main:oh-my-moda/crates/oh-my-moda-cli/src/zt905.rs' _ "$OUT" "$R"
+chk "RF rc.2 報告：只由回移帶入的 ZT-905 列「回移任務」、不進「任務」（歸線用）"  bash -c 'grep -q -- "^- 回移任務：ZT-905（" "$1" && ! grep -q -- "^- 任務：.*ZT-905" "$1"' _ "$R/docs/releases/v0.2.0-rc.2.md"
 rel
 chk "RF 重跑：backport 已在本線，不重複合併"               out_has "RELEASE SKIP v0.2.0 沒有新的相關變動"
 # forward-merge：從 main 開 RELEASE-v0.2.0-zt905，cherry-pick -x backport commit，一般批次合入 main

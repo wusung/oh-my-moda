@@ -45,6 +45,8 @@ if [ "${1:-}" = --seal ]; then
   [ -n "$tip" ] || tip=$(g rev-parse main)   # 未經本腳本建立的分支：以封存當下的 main 為準
   echo "$br $key $v $head $tip $flags" >> "$BPREG"
   log release "backport 封存 $br @ ${head:0:7}（$bt；main ${tip:0:7}；$flags）"
+  # 封存當下就預警：release.sh 不會採用（任務合併已在本線基底等）→ 印同一行 BPSKIP（release.sh --plan-picks 唯讀；2026-12-22 BACKPORT-silent-skip）
+  bash "$(dirname "$0")/release.sh" --plan-picks "$v" 2>/dev/null | grep -F "BPSKIP $br " | while read -r w; do echo "⚠ $w"; log release "封存預警 $w"; done
   echo "BACKPORT OK $br ${head:0:12}"; exit 0
 fi
 

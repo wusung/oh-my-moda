@@ -3,6 +3,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 不連外網：假 HOME 的 ~/.gitconfig 以 url.<file://fixture>.insteadOf 把 https://github.com/ 與 git@github.com: 改寫到沙盒內 bare repo；
 # PATH 前置 git shim 記錄 ommd 叫用的 git 參數（判定「解析失敗不發網路請求」）；模型請求只送 127.0.0.1 stub（隨機假金鑰）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

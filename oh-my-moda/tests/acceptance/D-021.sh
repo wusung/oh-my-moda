@@ -8,6 +8,7 @@
 #   再切換（FR-168-24），本腳本設 CLAUDE_CODE_MAX_RETRIES=1，所以 primary-x 送 2 次後切換（無 fallback 時送 2 次後失敗）。
 #   斷言只看送過哪些模型，不看次數。其他模型回 SSE 文字 STUB-OK-<model>。settings（OMMD_SETTINGS_FILE）fallbackModel=["ok-b"]；
 #   managed（OMMD_MANAGED_SETTINGS_FILE）deniedModels=["fail-a","fail-b"]。HOME 隔離於沙盒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

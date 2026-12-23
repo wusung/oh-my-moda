@@ -28,6 +28,10 @@ use oh_my_moda_config::settings::PermissionMode;
 /// Literal, greppable assistant marker line (OQ-1).
 pub const ASSISTANT_MARKER: &str = "assistant";
 
+/// Prefix of a submitted user message in the dialogue area (FR-207-02) and of
+/// a queued one above the progress row (FR-308-02).
+pub const USER_PREFIX: &str = "> ";
+
 /// NFR-154-04: cap on the size of a single buffered input line, in bytes.
 /// Input is consumed line-by-line and never accumulated, so this bounds the
 /// memory any one (pre-typed or not) line can occupy.
@@ -137,18 +141,24 @@ pub fn input_prompt() -> String {
 /// (FR-154-12), no decoration.
 /// Terminal control sequences in `text` are removed when stdout is a terminal (D-181).
 pub fn assistant_block(text: &str) -> io::Result<()> {
-    let text = oh_my_moda_agent::terminal_text::for_stdout(text);
     if !interactive() {
-        println!("{text}");
+        println!("{}", oh_my_moda_agent::terminal_text::for_stdout(text));
         return Ok(());
     }
     end_prompt_line();
-    println!(); // Separator blank line
-    let prefix = format!("{} ", oh_my_moda_agent::bullet_glyph());
-    print!("{}", tint("36", &prefix)); // FR-207-02 assistant prefix
-    println!("{}", text);
-    println!();
+    println!("\n{}\n", assistant_reply(text)); // blank line before and after
     io::stdout().flush()
+}
+
+/// The `● ` prefix and the answer with its markdown converted (REQ-315
+/// FR-315-06). Also registered as the agent's renderer for text before a tool
+/// call, so both exits look the same.
+pub fn assistant_reply(text: &str) -> String {
+    let mut stream = crate::markdown::MarkdownStream::for_stdout();
+    let mut rows = stream.push(text);
+    rows.extend(stream.finish());
+    let prefix = format!("{} ", oh_my_moda_agent::bullet_glyph());
+    format!("{}{}", tint("36", &prefix), rows.join("\n")) // FR-207-02 assistant prefix
 }
 
 /// Print the input prompt and the status line on separate rows (REQ-249

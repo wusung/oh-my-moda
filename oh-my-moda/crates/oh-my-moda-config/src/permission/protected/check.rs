@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 use super::expand::{braces, components, globs, matches, matches_everything, tilde};
 use super::names::{self, Worktrees};
+use super::unknown::lists_below_variable;
+use super::wild::is_unpredictable;
 use super::{Hit, Session};
 use crate::bash_script::{ShellWord, UNKNOWN};
 use crate::permission::lexical_normalize;
@@ -69,11 +71,18 @@ impl Checker<'_> {
         (visible || self.protected(&base, worktrees).is_some()).then(|| Hit::ProtectedWrite(shown(word)))
     }
 
-    /// `rm`、`rmdir` 的一個目標；大括號展開後每一項各自判定。`recursive` 表示有 `-r`。
-    pub fn removal(&self, word: &ShellWord, dir: Option<&Path>, home: Option<&Path>, recursive: bool) -> Vec<Hit> {
+    /// `rm`、`rmdir` 的一個目標；大括號展開後每一項各自判定。`recursive` 表示有 `-r`，
+    /// `moved` 表示同一個命令先執行過 `cd`、`pushd`。
+    pub fn removal(&self, word: &ShellWord, dir: Option<&Path>, home: Option<&Path>, recursive: bool, moved: bool) -> Vec<Hit> {
+        if lists_below_variable(word) {
+            return vec![Hit::CriticalRemoval(shown(word))];
+        }
         let words = braces(word).into_iter().filter(|w| !w.0.is_empty()).map(|w| tilde(&w, home));
         words
             .filter_map(|w| {
+                if is_unpredictable(&w, moved) {
+                    return Some(Hit::CriticalRemoval(shown(&w)));
+                }
                 let unknown = || w.is_unknown().then(|| Hit::UnknownRemoval(shown(&w)));
                 self.critical_word(&w, dir, recursive).or_else(|| self.write_one(&w, dir)).or_else(unknown)
             })

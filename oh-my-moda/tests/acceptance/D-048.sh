@@ -8,6 +8,7 @@
 #   empty      ：完整串流但無任何內容區塊（end_turn）
 #   normal     ：正常回 STUB-NORMAL-OK
 # 每個請求 body 存檔（含 stream 欄位），用來算請求次數（驗重試）。金鑰隨機；HOME＝沙盒假 HOME。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 export OMMD_MODEL=moda   # D-064 起未設模型不送請求；值＝stub /v1/models 回的 id

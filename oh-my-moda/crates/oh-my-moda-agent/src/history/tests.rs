@@ -185,3 +185,12 @@ fn tool_result_error_flag_round_trips() {
     assert_eq!(old, entry(false));
     assert_eq!(old.to_generation().text, "\u{0}TOOL_CALL_ID:c1\nx");
 }
+
+/// D-198：一起送出的多則訊息屬於同一個回合，截斷時不拆開。
+#[test]
+fn messages_sent_together_are_dropped_or_kept_together() {
+    let long = "x".repeat(400);
+    let entries = vec![user(&long), assistant("a"), user(&long), user("m2"), assistant("b")];
+    let kept = truncate_to_budget(&entries, 60).kept;
+    assert_eq!(kept, entries[2..]);
+}

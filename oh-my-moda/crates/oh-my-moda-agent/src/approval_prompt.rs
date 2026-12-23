@@ -11,7 +11,7 @@
 //! 只送到終端。拒絕訊息、stderr 與 log 使用 `classifier::tool_description`，不含參數值（FR-307-12）。
 
 mod body;
-mod file_change;
+pub(crate) mod file_change;
 
 use crate::classifier::tool_description;
 use crate::prompt_text::{columns, fold_rows, width, INDENT};

@@ -3,6 +3,7 @@
 # 隔離：所有 ommd 呼叫在 $SB/.qa-sa067/proj 執行，HOME 指向 $SB/.qa-sa067/home（空），
 # 使用者設定檔＝proj/.claude/settings.json（ommd 的 writable_settings_path 第 2 順位，cwd 無 ommd.json 時即此檔）。
 # 不碰真實 ~/.claude/、~/.ommd/；不讀不印金鑰。結束時刪除 .qa-sa067。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
