@@ -47,38 +47,38 @@ fn missing_tail_is_added_and_other_text_is_not_reported_as_shown() {
 fn blank_reply_shows_nothing() {
     let mut live = Live::new();
     live.push(" \n\n ");
-    live.refresh(9, Instant::now());
+    live.refresh(Instant::now());
     assert!(live.preview.is_empty(), "{:?}", live.preview);
     assert!(!live.complete(" \n\n "));
     assert_eq!(live.close(false), "");
 }
 
 #[test]
-fn preview_keeps_the_last_rows_and_a_minimum_interval() {
+fn preview_keeps_a_minimum_interval_and_follows_the_width() {
     let (mut live, start) = (Live::new(), Instant::now());
     live.push("**未關閉");
-    live.refresh(9, start);
+    live.refresh(start);
     assert_eq!(live.preview, ["", "● **未關閉"].map(|r| r.replace('●', oh_my_moda_agent::bullet_glyph())));
     live.push("**");
-    live.refresh(9, start + REFRESH / 2);
+    live.refresh(start + REFRESH / 2);
     assert!(live.preview[1].contains("**"), "間隔內不重新排版");
-    live.refresh(9, start + REFRESH);
+    live.refresh(start + REFRESH);
     assert!(!live.preview[1].contains("**"), "{:?}", live.preview);
 
     live.resize(40);
     live.push(&"長".repeat(500));
-    live.refresh(3, start + REFRESH * 2);
-    assert_eq!(live.preview.len(), 3);
-    assert!(live.preview.iter().all(|r| r.starts_with("  長")), "{:?}", live.preview);
+    live.refresh(start + REFRESH * 2);
+    assert!(live.preview[0].is_empty() && live.preview.len() > 20, "{:?}", live.preview);
+    assert!(live.preview[2..].iter().all(|r| r.starts_with("  長")), "{:?}", live.preview);
 }
 
 #[test]
 fn confirmed_rows_leave_the_preview_at_once() {
     let (mut live, start) = (Live::new(), Instant::now());
     live.push("第一段");
-    live.refresh(9, start);
+    live.refresh(start);
     live.push("\n\n第二段");
-    live.refresh(9, start); // 間隔未到也要更新
+    live.refresh(start); // 間隔未到也要更新
     assert!(!live.preview.concat().contains("第一段"), "{:?}", live.preview);
     assert!(live.take_rows().contains("第一段"));
 }

@@ -19,8 +19,7 @@ pub fn install() {
 
 fn show(notice: &RetryNotice) {
     if PROGRESS_LINES.load(Ordering::SeqCst) == 0 {
-        eprintln!("ommd: {}", notice.line(notice.delay));
-        oh_my_moda_config::terminal_output::note();
+        oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: {}", notice.line(notice.delay)));
         return;
     }
     set_waiting(Some((notice.clone(), Instant::now() + notice.delay)));
