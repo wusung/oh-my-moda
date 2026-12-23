@@ -98,15 +98,27 @@ pub fn describe(source: &InterruptSource) -> String {
 
 /// 執行 `fut`，期間監看中斷來源；中斷時先丟棄 `fut`（資源清理）再跑 `Interrupt` hook。
 pub async fn run<F: Future>(fut: F, hooks: &Hooks, cfg: &TurnInterruptConfig) -> TurnOutcome<F::Output> {
-    run_watched(fut, hooks, cfg, if cfg.watch_keyboard { esc_watch::EscWatch::start } else { || None }).await
+    run_then(fut, hooks, cfg, || {}).await
 }
 
-/// [`run`] 的本體；`watch` 啟動 Esc 監看（測試可換成不檢查 TTY 的版本）。
+/// 同 [`run`]；中斷時在丟棄 `fut` 之後、`Interrupt` hook 之前執行一次 `settle`，不論中斷來源（D-217）。
+async fn run_then<F: Future>(
+    fut: F,
+    hooks: &Hooks,
+    cfg: &TurnInterruptConfig,
+    settle: impl FnOnce(),
+) -> TurnOutcome<F::Output> {
+    let watch = if cfg.watch_keyboard { esc_watch::EscWatch::start } else { || None };
+    run_watched(fut, hooks, cfg, watch, settle).await
+}
+
+/// [`run_then`] 的本體；`watch` 啟動 Esc 監看（測試可換成不檢查 TTY 的版本）。
 async fn run_watched<F: Future>(
     fut: F,
     hooks: &Hooks,
     cfg: &TurnInterruptConfig,
     watch: fn() -> Option<esc_watch::EscWatch>,
+    settle: impl FnOnce(),
 ) -> TurnOutcome<F::Output> {
     // 接管到 hook 結束為止，中間不還原：清理 turn 時到達的第二個訊號才不會遺失（D-156）。
     let signals = signals::SignalTrap::install();
@@ -122,8 +134,11 @@ async fn run_watched<F: Future>(
             }
             // turn future 在此 drop（子程序終止）。
         };
-        if let (Err(_), Some(esc)) = (&first, esc) {
-            esc.stop_interrupted();
+        if first.is_err() {
+            settle(); // 仍接管訊號時寫完會話檔
+            if let Some(esc) = esc {
+                esc.stop_interrupted();
+            }
         }
         first
         // 離開區塊：（正常完成時）停 Esc 監看、移除登記。
@@ -172,7 +187,12 @@ pub async fn run_agent_turn(
     let (hooks, cfg) = agent_interrupt_config(agent, session_id, watch_keyboard);
     // SA-210：turn 期間的固定底部區；`run` 返回（監看執行緒已結束）後才恢復 ECHO。
     let _bar = if watch_keyboard { crate::bottom_bar::begin_turn() } else { None };
-    match run(agent.run_messages(prompts, None), &hooks, &cfg).await {
+    let recorder = agent.history_recorder.as_ref();
+    if let Some(recorder) = recorder {
+        recorder.begin_turn(&prompts);
+    }
+    let settle = || recorder.into_iter().for_each(|r| r.finish_interrupted());
+    match run_then(agent.run_messages(prompts, None), &hooks, &cfg, settle).await {
         TurnOutcome::Completed(result) => result,
         TurnOutcome::Interrupted(source) => Err(TurnInterrupted(source).into()),
     }

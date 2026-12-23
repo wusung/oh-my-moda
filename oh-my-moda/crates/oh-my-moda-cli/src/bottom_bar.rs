@@ -19,11 +19,11 @@ mod term;
 
 pub use term::{emergency_restore, KeyMode};
 
-use crate::input_queue;
+use crate::{dialogue, input_queue};
 use layout::{Content, Layout};
-use crate::render::USER_PREFIX;
+use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use oh_my_moda_config::terminal_output;
-use oh_my_moda_ui::stdin_gate;
+use oh_my_moda_ui::{stdin_gate, theme::ColorDepth};
 use std::io::{self, IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -60,6 +60,7 @@ impl Bar {
             status: Vec::new(),
             mode: String::new(),
             draw_caret: false,
+            depth: ColorDepth::None,
         };
         Self { content, drawn: None, size: (0, 0), paused: false, legacy_status: None }
     }
@@ -81,6 +82,7 @@ impl Bar {
             }
             return;
         };
+        self.content.depth = dialogue::depth();
         let new = layout::compose(&self.content, size);
         let at_input = AT_INPUT.load(Ordering::SeqCst);
         let mut out = String::new();
@@ -358,18 +360,24 @@ pub(crate) fn fits_one_row(text: &str, width: usize) -> bool {
     layout::wrap(text, width).0.len() == 1
 }
 
-/// 在對話區印出送出的使用者訊息（`> `，FR-207-02）；逐行模式已由終端回顯，不重印。
+/// 在對話區印出送出的使用者訊息（REQ-315 FR-315-02）；逐行模式已由終端回顯，不重印。
 pub fn echo_user(text: &str) {
     if active() {
-        echo_queued(text);
+        echo_queued(&[text]);
     }
 }
 
-/// 在對話區印出由佇列送出的訊息；排入時終端沒有回顯，逐行模式也要印。
-pub fn echo_queued(text: &str) {
-    let clean: String = text.trim().chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect();
-    if !clean.is_empty() {
-        println!("{USER_PREFIX}{}", clean.replace('\n', "\n  "));
+/// 在對話區印出由佇列送出的訊息，各則之間空一列；排入時終端沒有回顯，逐行模式也要印。
+pub fn echo_queued<S: AsRef<str>>(texts: &[S]) {
+    let cols = term::size().map_or(80, |(cols, _)| cols as usize);
+    let shown = |text: &S| {
+        let text = strip_terminal_controls(text.as_ref());
+        (!text.trim().is_empty()).then(|| dialogue::user_message(text.trim(), cols, dialogue::depth()))
+    };
+    let shown: Vec<String> = texts.iter().filter_map(shown).collect();
+    if !shown.is_empty() {
+        println!("{}", shown.join("\n\n"));
+        oh_my_moda_agent::user_message_shown();
     }
 }
 

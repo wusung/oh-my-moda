@@ -198,11 +198,11 @@ fn results_sent_to_the_model_are_unchanged() {
 /// 使用者訊息 `sent` 與其後第一個標頭之間的空白列數。
 fn blanks_before_header(screen: &Screen, sent: &str) -> usize {
     let rows = screen.rows();
-    let row = rows.iter().position(|r| r == &format!("> {sent}")).unwrap_or_else(|| panic!("{sent}：{}", rows.join("\n")));
+    let row = rows.iter().position(|r| r == &format!("❯ {sent}")).unwrap_or_else(|| panic!("{sent}：{}", rows.join("\n")));
     rows[row + 1..].iter().position(|r| r.starts_with("● Bash(")).unwrap_or_else(|| panic!("{sent}：{}", rows.join("\n")))
 }
 
-/// 每個回合的第一個標頭之前空白列數相同：前一回合用過工具、正常結束或被中斷都不影響。
+/// 每個回合的第一個標頭與使用者訊息之間都空一列（REQ-315 FR-315-02）：前一回合用過工具、正常結束或被中斷都不影響。
 #[test]
 fn first_header_of_each_turn_has_no_extra_blank() {
     let sandbox = Sandbox::new();
@@ -222,7 +222,7 @@ fn first_header_of_each_turn_has_no_extra_blank() {
     tui.wait_for("● DONE-4");
     let screen = tui.screen();
     let blanks = ["go", "two", "three", "four"].map(|sent| blanks_before_header(&screen, sent));
-    assert_eq!(blanks, [0; 4], "{}", screen.rows().join("\n"));
+    assert_eq!(blanks, [1; 4], "{}", screen.rows().join("\n"));
 }
 
 /// 工具在執行中詢問：詢問期間與結束後標記都不重畫，畫面沒有殘留的動畫（D-163）。
