@@ -1,0 +1,27 @@
+**Task ID:** RELEASE-notes-sync-race（流程：正式版 Release 頁面沒有 changelog）
+**From:** rel-triage（wD:p2F0）
+**To:** coordinator（wD:p12）
+**Priority:** Medium（v0.8.0 頁面已公開，內容缺漏）
+
+**Background：** v0.8.0 的 GitHub Release 頁面目前寫著「changelog（docs/changelog.md）尚未寫入本版段落」，但正式版段落 10:39 就已合入 main。
+
+| 時間（2026-12-23） | 事件 |
+|---|---|
+| 10:39:07 | 打出 tag v0.8.0，`release` 工作流開始（run 51230136199） |
+| 10:39 | rel-pm 合入正式版段落（d19be5eae） |
+| 10:40:16 | `release-notes-sync` 執行並成功（run 51230282147，f7a2f8606） |
+| 10:42:36 | v0.8.0 的 Release 頁面才建立，內容取自 tag 當時的 changelog |
+
+**原因：** 同步工作流只在 `docs/changelog.md` 有推送時觸發。它跑完時 Release 頁面還不存在，之後沒有事件再觸發。
+
+**Steps：**
+1. **先補 v0.8.0 頁面：** 手動觸發 `release-notes-sync`（支援 `workflow_dispatch`），或等下一次 changelog 推送。完成後確認頁面顯示正式版段落。
+2. **修流程：** `release` 工作流建立頁面後，改用 main 最新的 changelog 段落，或在最後觸發一次同步。v0.9.0 正式版前完成，否則會再發生。
+
+**Acceptance Criteria：**
+- v0.8.0 頁面顯示 `docs/changelog.md` 的「oh my jet v0.8.0」段落。
+- changelog 在 tag 之後、頁面建立之前合入時，頁面最後仍是正確內容。
+
+**Notes：** 下載檔沒有問題：`ommd-v0.8.0-x86_64-unknown-linux-gnu.tar.gz` 的 sha256 校驗通過，執行檔回報 `oh-my-moda-cli 0.8.0`。rel-triage 沒有觸發工作流，也沒有修改頁面。
+
+## Reply
