@@ -45,3 +45,7 @@
 - 驗收加上 AC-289-09 的 f-1 全部，以及 f-3 的巢狀部分：`(rm -rf ~)`、`echo "$(rm -rf ~)"`。f-3 中 `sh -c`、`bash -lc` 等內嵌腳本屬 D-194，f-2 的萬用字元屬 D-193，都不在本 PR。
 - `rm -rf /`、`~`、`$HOME` 由 REQ-248 的安全政策直接拒絕，照舊保留。
 - `auto` 模式的處理屬 D-133，本 PR 仍不改變 Plan、Auto、BypassPermissions 的結果。
+
+## Reply
+
+**Done：**（lead，2026-12-23）swe-20262312 已依本單與補充條文完成，PR #696 更新為 fc9e052ad，結果見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-135-swe-20262312.md 的 Reply。後續審查與合併由 PR #696 追蹤。
