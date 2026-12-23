@@ -3,6 +3,7 @@
 //! 定義 `sandbox` 設定區段：`enabled`、檔案系統寫入／讀取限制（allowWrite / denyWrite /
 //! denyRead）、網路限制（proxy、allowedDomains）、excludedCommands、failIfUnavailable、
 //! allowUnsandboxedCommands 與憑證遮罩。所有欄位皆可選、缺省為安全預設（沙箱停用）。
+//! 命令是否列入 excludedCommands 由 [`is_command_excluded`] 判斷。
 //!
 //! 此模組自 `crates/oh-my-moda-config/src/settings.rs` 搬移並擴充自既有的
 //! `SandboxSettings`／`SandboxFilesystem`，使 `settings.sandbox.filesystem.deny_read`
@@ -12,6 +13,9 @@ use super::layer_merge::object_section;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
+
+mod excluded;
+pub use excluded::is_command_excluded;
 
 /// 值必須是 JSON 物件的內層區段（D-141）。
 const OBJECT_SECTIONS: [&str; 3] = ["filesystem", "network", "certificateMasking"];
@@ -42,10 +46,6 @@ pub struct SandboxSettings {
     /// 沙箱初始化失敗時直接失敗，不靜默降級（failIfUnavailable）。
     #[serde(rename = "failIfUnavailable", alias = "fail_if_unavailable", default)]
     pub fail_if_unavailable: bool,
-    /// OS 層沙箱（bubblewrap/socat）於啟動偵測為可用。非設定檔欄位（serde skip），
-    /// 由 ommd 啟動路徑偵測後寫入；不可用時以無沙箱降級（FR-073-08）。
-    #[serde(skip)]
-    pub os_sandbox_available: bool,
     /// 沙箱失敗後是否允許於沙箱外重試（allowUnsandboxedCommands，預設 false）。
     #[serde(rename = "allowUnsandboxedCommands", alias = "allow_unsandboxed_commands", default)]
     pub allow_unsandboxed_commands: bool,
@@ -63,7 +63,7 @@ pub struct SandboxFilesystem {
     /// 拒絕寫入的路徑前綴（優先於 allowWrite；denyWrite）。
     #[serde(rename = "denyWrite", default)]
     pub deny_write: Vec<String>,
-    /// 禁止讀取的路徑前綴（軟邊界，非 OS 強制；denyRead，既有欄位）。
+    /// 禁止讀取的路徑前綴（denyRead）。一律檢查命令文字；沙箱啟用時另由作業系統遮住。
     #[serde(rename = "denyRead", default)]
     pub deny_read: Vec<String>,
 }
@@ -95,7 +95,6 @@ impl Default for SandboxSettings {
             network: Default::default(),
             excluded_commands: vec![],
             fail_if_unavailable: false,
-            os_sandbox_available: true,
             allow_unsandboxed_commands: false,
             certificate_masking: Default::default(),
         }

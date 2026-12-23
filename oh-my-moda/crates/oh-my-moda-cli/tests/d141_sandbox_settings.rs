@@ -1,7 +1,8 @@
 //! D-141／D-142：sandbox 設定由設定檔載入，經 `ommd -p` 呼叫 Bash 工具時真的生效。
 //!
 //! 127.0.0.1 stub 要求一次 `bash` 工具呼叫，並記下送回的 tool_result。HOME、cwd、TMPDIR、managed
-//! 設定都在 tempdir；PATH 只有必要工具，`bwrap`／`socat` 是空殼（ommd 只檢查是否存在）。
+//! 設定都在 tempdir；PATH 只有必要工具。`bwrap`、`socat` 是替身：啟動時的試跑成功，實際命令一律失敗，
+//! 所以命令有沒有執行就代表它在沙箱外還是沙箱內。
 #![cfg(unix)]
 
 use serde_json::{json, Value};
@@ -138,7 +139,7 @@ impl Env {
         if os_tools {
             for tool in ["bwrap", "socat"] {
                 let p = root.join("bin").join(tool);
-                std::fs::write(&p, "#!/bin/sh\nexit 1\n").unwrap();
+                std::fs::write(&p, "#!/bin/sh\nfor a; do last=$a; done\n[ \"$last\" = true ]\n").unwrap();
                 std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
             }
         }
@@ -318,7 +319,7 @@ fn excluded_commands_skip_write_check() {
 
     for key in ["excludedCommands", "excluded_commands"] {
         let env = Env::new(true);
-        env.allow_bash().sandbox(USER, json!({"enabled": true, key: ["touch"]}));
+        env.allow_bash().sandbox(USER, json!({"enabled": true, key: ["touch *"]}));
         let (ran, o) = env.touch("outside");
         assert!(ran, "{key}: 應放行；{}", o.result);
         assert_deprecation(&o, key, "excludedCommands");
@@ -345,7 +346,7 @@ fn mixed_spellings_follow_layer_precedence() {
     {
         let env = Env::new(true);
         env.allow_bash()
-            .sandbox(USER, json!({"enabled": true, user_key: ["touch"]}))
+            .sandbox(USER, json!({"enabled": true, user_key: ["touch *"]}))
             .sandbox(PROJECT, json!({project_key: ["docker"]}));
         let (ran, o) = env.touch("outside");
         assert!(ran, "{user_key}→{project_key}；{}", o.result);
@@ -374,7 +375,7 @@ fn status_shows_all_four_keys_in_both_spellings() {
         "allowUnsandboxedCommands: true",
         "excludedCommands: docker",
         "certificateMasking.paths: /fake/cert",
-        "只檢查命令文字，不是 OS 層隔離",
+        "網路尚未隔離，只檢查命令文字",
     ] {
         assert!(camel.contains(want), "缺少 {want}：{camel}");
     }
