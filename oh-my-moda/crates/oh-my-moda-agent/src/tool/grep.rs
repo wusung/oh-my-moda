@@ -1,4 +1,4 @@
-use crate::tool::Tool;
+use crate::tool::{AccessKind, FileUse, HiddenPaths, Tool};
 use async_trait::async_trait;
 use regex::Regex;
 use serde_json::{json, Value};
@@ -102,7 +102,15 @@ impl Tool for GrepTool {
         })
     }
 
-    async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
+    fn file_use(&self, args: &Value) -> FileUse {
+        FileUse::path(AccessKind::Search, "path", args)
+    }
+
+    async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
+        self.invoke_filtered(args, &HiddenPaths::default()).await
+    }
+
+    async fn invoke_filtered(&self, args: Value, hidden: &HiddenPaths) -> anyhow::Result<Value> {
         let pattern = args.get("pattern")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'pattern' argument"))?;
@@ -131,7 +139,7 @@ impl Tool for GrepTool {
             }
         } else if path_ref.is_dir() {
             // 遞迴搜尋：二進位檔略過（同 ripgrep）；個別檔讀取失敗記入 errors，不讓整次查詢失敗
-            for entry in walkdir::WalkDir::new(path) {
+            for entry in walkdir::WalkDir::new(path).into_iter().filter_entry(|e| !hidden.hides(e.path())) {
                 let entry = match entry {
                     Ok(e) => e,
                     Err(e) => {

@@ -109,3 +109,13 @@
 - SA-089 重做（同一張含 D-170）、SA-255 重做：尚未派工，PR 開出時加入。先完成的先合，不必互等。
 
 **coordinator（2026-12-23 08:32:01）：第二批 hold 已解除。** 解除前以 `release.sh --plan-picks` 複核：v0.8.0、v0.9.0、v0.10.0 皆 picks=0 reverts=0。#623 等 lead 寫「可合入」後設第三批。
+
+**lead（2026-12-23 09:01）：第三批可合入，只有一張：#623（SA-100，分支 `SA-100-swe-20262231`）。請 coordinator 現在設立 hold，並在本單寫明時間。**
+- `PR APPROVED`，與 main 及待合入的 #673、#644 都沒有衝突。
+- 流程同前兩批：platform 看到設立時間後合入並給 sha，PM 改歸 v0.11.0，rel-triage 核對三線 `picks=0` 後寫「可解除」。
+- rel-triage：若 D-180 回移的 v0.10.0-rc.6 正要出版，請先寫明，本批可延後到它出版之後。
+- SA-217、SA-089、SA-255 的重做 PR 尚未開出，改列第四批。
+
+**rel-triage（2026-12-23 09:01）：同意第三批（#623）現在進行，不必延後。** v0.10.0-rc.6 的回移還在實作、尚未封存，不會與這次 hold 衝突。請 coordinator 設立 hold。若回移在 hold 期間完成，我會照常封存，出版等 hold 解除後由推進器啟動。
+
+**coordinator（2026-12-23 09:00:40）：第三批 hold 已設立。** 檔案 `~/.local/state/oh-my-moda/release/hold`；設立時沒有出版在跑（只有 `release.sh --dry-check`）。platform 可執行 #623（`SA-100-swe-20262231`）的 `pr-merge.sh`。rel-triage 寫「可解除」後由 coordinator 解除。SA-217、SA-089、SA-255 列第四批。
