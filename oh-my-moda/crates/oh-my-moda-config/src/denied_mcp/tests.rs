@@ -16,7 +16,7 @@ const URL: &str = "https://connectors.example.invalid/mcp";
 fn server(url: Option<&str>, command: Option<&[&str]>) -> ExpandedServer {
     let mut words = command.unwrap_or_default().iter().map(|s| s.to_string());
     let (command, args, none) = (words.next(), words.collect::<Vec<_>>(), Default::default());
-    crate::mcp_expand::RawServer { command: command.as_deref(), args: &args, env: &none, url, headers: &none }
+    crate::mcp_expand::RawServer { kind: "", command: command.as_deref(), args: &args, env: &none, url, headers: &none }
         .expand(&crate::mcp_expand::server_vars())
 }
 
@@ -163,8 +163,8 @@ fn ac115_08_server_command_exact_match() {
     assert!(!p.is_hidden("any", None, Some(&["python", "/usr/local/bin/unapproved-server.py", "--flag"])));
     assert!(!p.is_hidden("any", None, Some(&["python"])));
     assert!(!p.is_hidden("any", None, Some(&["python2", "/usr/local/bin/unapproved-server.py"])));
-    // 有 url 的伺服器不是 stdio server，不受命令型規則影響
-    assert!(!p.is_hidden("any", Some(URL), Some(&["python", "/usr/local/bin/unapproved-server.py"])));
+    // D-207：另有 url 時 command 仍會啟動，規則照常生效（原斷言相反，即該缺陷）
+    assert!(p.is_hidden("any", Some(URL), Some(&["python", "/usr/local/bin/unapproved-server.py"])));
 }
 
 /// FR-115-11：serverCommand 以展開後的陣列精確比對，env 本身不參與比對。

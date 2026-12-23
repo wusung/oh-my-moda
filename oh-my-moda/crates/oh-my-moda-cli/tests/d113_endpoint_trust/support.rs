@@ -3,7 +3,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -106,16 +106,12 @@ impl Sandbox {
     }
 
     pub fn run_with_stdin(&self, args: &[&str], stdin: &str) -> Output {
-        let mut child = self
-            .command(args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("spawn ommd");
-        // 提前拒絕時子行程不讀 stdin，EPIPE 屬預期。
-        let _ = child.stdin.take().unwrap().write_all(stdin.as_bytes());
-        let out = child.wait_with_output().expect("wait ommd");
+        // 有時限：信任或 endpoint 檢查失效時，伺服器與互動模式不會自行結束。
+        let out = assert_cmd::Command::from_std(self.command(args))
+            .write_stdin(stdin.to_owned())
+            .timeout(Duration::from_secs(60))
+            .output()
+            .expect("run ommd");
         Output {
             code: out.status.code(),
             stdout: String::from_utf8_lossy(&out.stdout).into_owned(),

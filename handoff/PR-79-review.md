@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-79-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4641ffd4407bf1e18c62bee2e33b460fbb5d3741
+**Review：** PASS
+
+SA-248 實作 REQ-237 core system prompt：新增 core_system_prompt.rs 與其測試，在 agent.rs 中將 core system prompt 置為 system_parts 的第一項（基底），移除舊的 inline 工具檢測 system prompt 生成邏輯；lib.rs 註冊新模組；agent/tests.rs 斷言調整為檢查 "ommd"/"concise"/"confirmation"。核對 AC-237-01/02/03 均有對應條款，Tone 條款已改寫為 "Skip salutations and polite filler; never apologize or use emotional padding."，不含 greetings/pleasantries/emotional fluff，與測試斷言一致；破壞性操作前先發出確認並等待使用者回應，且此確認與權限模式正交（Manual／Auto／BypassPermissions 均不略過）。自動檢查無異常：無 crates/ 外的 .rs、無巢狀重複目錄、無備份/暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無憑證；全部 5 個改動檔皆位於 crates/oh-my-moda-agent/，與 SA-248 範圍一致。未發現明顯正確性 bug、無與任務無關的改動；NFR-237-03 方面現有測試僅針對核心 prompt 內容調整斷言，未改變行為範圍外預期。判定為 PASS，可合入 main。

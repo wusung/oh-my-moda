@@ -52,6 +52,16 @@ fn is_string_array(value: &Value) -> bool {
     value.as_array().is_some_and(|list| list.iter().all(Value::is_string))
 }
 
+/// 合併前移除單一設定層中值為 `null` 的白名單（D-203）：等同該層沒有設定。
+/// 留著會蓋掉低層的清單，專案設定的一行 `null` 就能取消使用者自己設的限制。
+pub(super) fn drop_null_limits(obj: &mut Map<String, Value>) {
+    for key in [URLS_KEY, ENV_VARS_KEY] {
+        if obj.get(key).is_some_and(Value::is_null) {
+            obj.remove(key);
+        }
+    }
+}
+
 /// 頂層的兩個白名單；`None`＝未設定，不限制。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct HttpHookLimits {

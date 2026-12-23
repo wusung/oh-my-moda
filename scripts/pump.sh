@@ -29,7 +29,8 @@ set -u
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"   # 2026-12-07 多版號線：plan_all、stamp_ok、RFLAGS
 CD=$COORD/.pump; mkdir -p "$CD"
-trap 'printf "%s %s\n" "$LINENO" "$EPOCHSECONDS" > "$CD/round-step"' DEBUG   # bash-ok: 目前執行行號（只在本檔頂層，函式內不觸發）供 coordinator-watch.sh 逾時／過慢時以 pump_step.py 對應規則（2026-12-19 一輪 88 分無從判定）
+: > "$CD/round-trace"   # 本輪各指令的行號與時間（DEBUG trap 追加），輪末 pump_step.py --trace 算各規則耗時寫 pump-timing.log（2026-12-23 REVIEW-QUEUE-throughput Scope 3）
+trap 'printf "%s %s\n" "$LINENO" "$EPOCHSECONDS" > "$CD/round-step"; printf "%s %s\n" "$LINENO" "$EPOCHSECONDS" >> "$CD/round-trace"' DEBUG   # bash-ok: 目前執行行號（只在本檔頂層，函式內不觸發）供 coordinator-watch.sh 逾時／過慢時以 pump_step.py 對應規則（2026-12-19 一輪 88 分無從判定）
 LEAD=${RESIDENT[lead]}; TRIAGE=${RESIDENT[triage]}; PM=${RESIDENT[pm]}; SA=${RESIDENT[sa]}; PLAT=$PLAT_PANE; RTRIAGE=rel-triage; RPM=rel-pm
 # 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：RTRIAGE／RPM 是 tab label 不是 pane；push 遇 rel-* 改由 rel_start.py 依 label 找 tab（忙碌不送）或開 tab 後推送
 declare -A PUSHED=()
@@ -293,8 +294,8 @@ if [ $(( $(date +%s) - $(stat -c %Y "$CD/blocker-poll" 2>/dev/null || echo 0) ))
 fi
 
 # 3 lead／Redo：有 Redo 時保留一個 swe 名額給 Redo 專用 dev（使用者 2026-12-06：「有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）
-s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true); reserve=0
-[ -n "$ra$rn" ] && reserve=1
+s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true)
+read -r reserve _ < <(python3 -I "$ROOT/scripts/py/lead_slots.py" "$s" "$CAP" "$ra" "$rn"); reserve=${reserve:-0}   # Redo 保留名額：與 lib-roles.sh lead_msg 同一判定（lead_slots.py）
 for i in $(python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" filter $(redo_clarify_ids)); do   # Redo 分類為需求待釐清：先推 PM 釐清（[no-redo-dispatch] 列略過，redo_hold.py）
   push "pm-clarify-$i" 1800 "$PM" "請執行 $HANDOFF_DIR/CLARIFY-procedure-pm.md，Task ID: $i，退回檔：$(acc_file "$i")（PM 判定分類為需求待釐清；釐清前不會派 Redo dev）。$NS"; break; done
 for i in $(python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending $(python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" filter $(redo_ids))); do   # Redo 但 qa 已追加「## 重驗」段、最新一輪尚無判定行或已判 PASS：推 PM，判定前不派 Redo dev（acc_stale.py pending；2026-12-20 SA-113）

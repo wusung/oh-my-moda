@@ -47,6 +47,7 @@ fn run_pty(home: &Path, work: &Path, steps: &[(u64, &[u8])], deadline: Duration)
         "OMMD_AUTH_TOKEN=test-fake-token".to_string(),
         "OMMD_BASE_URL=http://127.0.0.1:9".to_string(),
         "NO_COLOR=1".to_string(),
+        "OMMD_TRUST_WORKSPACE=1".to_string(),
         "LC_ALL=C.UTF-8".to_string(),
         format!("PATH={}", std::env::var("PATH").unwrap_or_default()),
     ];

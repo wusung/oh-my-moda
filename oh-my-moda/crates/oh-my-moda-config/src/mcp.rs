@@ -11,10 +11,16 @@ use std::path::Path;
 /// ```json
 /// { "mcpServers": { "my-server": { "command": "npx", "args": ["-y", "some-mcp-server"], "env": {}, "allowedCommands": ["tool1", "tool2"] } } }
 /// ```
-/// `url` is accepted for remote (HTTP/SSE) servers in place of `command`.
+/// `url` is accepted for remote (HTTP/SSE) servers in place of `command`; with
+/// both, `type` decides which one is used (see [`crate::mcp_transport`]).
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct McpServerEntry {
+    /// `type` as written; `transport` is the key older ommd versions wrote.
+    #[serde(default, rename = "type")]
+    pub kind: Option<String>,
+    #[serde(default, rename = "transport")]
+    pub legacy_kind: Option<String>,
     /// Command to spawn (stdio transport).
     #[serde(default)]
     pub command: Option<String>,
@@ -48,6 +54,7 @@ impl McpServer {
     /// `origin` names the configuration file in warnings.
     pub fn new(entry: McpServerEntry, vars: &dyn VarSource, origin: impl Into<String>) -> Self {
         let raw = RawServer {
+            kind: entry.kind.as_deref().or(entry.legacy_kind.as_deref()).unwrap_or_default(),
             command: entry.command.as_deref(),
             args: &entry.args,
             env: &entry.env,

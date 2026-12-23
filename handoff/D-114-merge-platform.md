@@ -120,3 +120,5 @@ f70e8ec8b D-114: 資料夾信任判定、專案 allow 與 git 加固（-p）
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #693 ecc5a227dba826a6727542b43e0fa522407c9e5d（pr_merge.py）

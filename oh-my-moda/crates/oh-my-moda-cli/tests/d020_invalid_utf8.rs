@@ -17,6 +17,7 @@ fn non_tty_invalid_utf8_exits_with_explicit_error() {
     let mut child = Command::new(BIN)
         .args(["--interactive", "--prompt-suggestions", "false"])
         .env("OMMD_SESSIONS_DIR", sessions_dir.path())
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

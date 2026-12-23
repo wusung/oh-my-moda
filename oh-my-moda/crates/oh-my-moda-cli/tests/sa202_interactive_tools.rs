@@ -28,6 +28,7 @@ fn run_interactive(port: u16) -> String {
         "OMMD_DEBUG=1".to_string(),
         "OMMD_MODEL=moda".to_string(), // D-064: no implicit default model
         "NO_COLOR=1".to_string(),
+        "OMMD_TRUST_WORKSPACE=1".to_string(),
     ];
     if let Ok(p) = std::env::var("PATH") {
         envs.push(format!("PATH={p}"));

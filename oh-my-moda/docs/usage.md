@@ -75,7 +75,19 @@
 
 `ommd mcp reset-project-choices` 清除目前專案的核准與拒絕紀錄。
 
-核准機制只涵蓋 `.mcp.json`。專案的 hooks 與 statusLine 命令不受此限制，請勿在不信任的專案目錄執行 ommd。
+核准機制只涵蓋 `.mcp.json`。專案的 hooks、statusLine 與 `allow` 規則由資料夾信任控管，見下一節。
+
+## 資料夾信任
+
+第一次在某個資料夾啟動互動模式時，ommd 會先詢問是否信任它；選 Yes 之前，不執行 hooks、statusLine、git 或 MCP 伺服器，也不呼叫模型。
+
+- **互動模式**：選 Yes 後記住，之後不再詢問。git repo 以根目錄為準，子目錄與 worktree 都適用。
+- **`-p`／CI**：不詢問，但專案設定檔的 `permissions.allow` 不生效，stderr 印一行提示。要讓它生效，加 `--trust-workspace` 或設 `OMMD_TRUST_WORKSPACE=1`。
+- **以管線餵輸入但沒加 `-p`**：未信任時以結束碼 1 結束，同樣加上述旗標或環境變數。
+
+**注意：** `-p` 不詢問，仍會執行專案的 hooks。在不可信的 repo 執行 `-p` 時，加 `--setting-sources user` 或 `--safe-mode`。
+
+完整說明見 [usage.md 的「資料夾信任」](../../docs/usage.md#資料夾信任d-114)。
 
 ## 檔案路徑的權限規則
 
