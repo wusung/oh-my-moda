@@ -9,6 +9,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-058 <<'PY'
 import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 NAMES = ["google-chrome", "google-chrome-stable", "chrome", "chromium", "chromium-browser", "firefox", "microsoft-edge", "brave-browser", "xdg-open", "open", "sensible-browser", "x-www-browser"]
 BINS, LOG = ROOT + "/fake", ROOT + "/browser.log"
 for n in NAMES:

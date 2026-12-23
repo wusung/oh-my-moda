@@ -10,6 +10,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-197 <<'PY'
 import copy, glob, stat, sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
 UID = "ommd-%d" % os.getuid()
 BYPASS = ("--permission-mode", "bypassPermissions")
@@ -164,8 +165,8 @@ def t7():
 def t8():
     c = S("d1", env={"OMMD_DEBUG": "1"}); up = c.start("--append-system-prompt", "QA-APPEND-TEXT"); s0 = c.screen(); ok = c.say(); c.quit(); p = pads(c.root); y = sysp(c.reqs[-1]) if c.reqs else ""
     i = [y.find(x) for x in (p[0] if p else "?", "do not place deliverables", "QA-APPEND-TEXT")]
-    n = S("d2"); n.start(); q = n.screen(); n.quit()
-    check("8", up and ok and len(p) == 1 and p[0] in s0.replace("\n", "") and min(i) >= 0 and "scratchpad" not in q, "OMMD_DEBUG=1 啟動輸出含絕對路徑=%s（未設時不輸出=%s）；system prompt 含路徑、「do not place deliverables」、--append-system-prompt 文字的位置=%s；段落：%s" % (bool(p) and p[0] in s0.replace("\n", ""), "scratchpad" not in q, i, one(y[y.find("Scratchpad:"):], 330)))
+    n = S("d2"); nup = n.start(); q = n.screen(); nup = nup and "Type /help for available commands." in q; n.quit()   # D-114：須已進入正常畫面，「沒有輸出」才有意義
+    check("8", up and ok and nup and len(p) == 1 and p[0] in s0.replace("\n", "") and min(i) >= 0 and "scratchpad" not in q, "OMMD_DEBUG=1 啟動輸出含絕對路徑=%s（未設時不輸出=%s，且已進入正常畫面=%s）；system prompt 含路徑、「do not place deliverables」、--append-system-prompt 文字的位置=%s；段落：%s" % (bool(p) and p[0] in s0.replace("\n", ""), "scratchpad" not in q, nup, i, one(y[y.find("Scratchpad:"):], 330)))
 
 def t9():
     c = S("e1"); c.run("--help"); h = c.out; sec = h[h.find("SESSION SCRATCHPAD"):][:2200] if "SESSION SCRATCHPAD" in h else ""

@@ -5,17 +5,15 @@
 
 use crate::output_style::BUILTIN_STYLES;
 use serde_json::{Map, Value};
-use std::path::Path;
 
 /// 任何一層都停用（含 managed）。
 const DISABLED_EVERYWHERE: &[&str] = &["keybindings", "skills"];
 /// 只有 managed 層保留。
 const MANAGED_ONLY: &[&str] = &["hooks", "statusLine"];
-/// 頂層的允許清單鍵，效果等同 `permissions.allow`。
-const ALLOW_KEYS: &[&str] = &["allowedTools", "allowed_tools"];
 
-/// 從單一設定層的原始物件移除 safe mode 停用的項目；有需要告知使用者的項目時回傳警告。
-pub(super) fn strip_disabled(layer: &str, path: &Path, obj: &mut Map<String, Value>) -> Option<String> {
+/// 從單一設定層的原始物件移除 safe mode 停用的項目。
+/// 專案層的 allow 規則依資料夾信任判定，與一般模式相同（`layer_merge::project_allow`，AC-051-05）。
+pub(super) fn strip_disabled(layer: &str, obj: &mut Map<String, Value>) {
     for key in DISABLED_EVERYWHERE {
         obj.remove(*key);
     }
@@ -28,20 +26,6 @@ pub(super) fn strip_disabled(layer: &str, path: &Path, obj: &mut Map<String, Val
             obj.remove(*key);
         }
     }
-    if matches!(layer, "project" | "local") { strip_project_allow(path, obj) } else { None }
-}
-
-/// 未信任專案的 allow 規則不得生效。目前設定載入沒有資料夾信任判定（D-113），
-/// 無法分辨是否信任，因此 safe mode 一律不採用專案層的 allow；deny／ask 照常。
-fn strip_project_allow(path: &Path, obj: &mut Map<String, Value>) -> Option<String> {
-    let mut found = false;
-    for key in ALLOW_KEYS {
-        found |= obj.remove(*key).is_some();
-    }
-    if let Some(Value::Object(perms)) = obj.get_mut("permissions") {
-        found |= perms.remove("allow").is_some();
-    }
-    found.then(|| format!("safe mode 不採用專案層的 allow 規則：{}", path.display()))
 }
 
 #[cfg(test)]

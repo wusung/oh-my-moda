@@ -1,6 +1,9 @@
 use crate::*;
-use crate::commands::background::BackgroundSessionStore;
+use crate::commands::background::{trust, BackgroundSessionStore};
+use crate::workspace_trust::Refused;
 use super::store::BackgroundSessionRecord;
+use oh_my_moda_config::trust::TrustLevel;
+use std::path::Path;
 use std::time::Duration;
 
 /// Flags that already pick a conversation; respawn then keeps argv as is.
@@ -8,69 +11,99 @@ const SESSION_FLAGS: &[&str] = &["--resume", "-r", "--continue", "-c", "--sessio
 
 /// `ommd respawn [id]` — restart a background session's process with the
 /// current ommd, continuing the same conversation; no id respawns the newest
-/// session, `--all` respawns every session (REQ-104 FR-104-06 / AC-104-06).
+/// session (REQ-104 FR-104-06 / AC-104-06).
 pub(crate) fn run(id: Option<String>, all: bool, store: &BackgroundSessionStore) {
-    let targets = if all {
-        store.list()
-    } else {
-        let found = match id.as_deref() {
-            Some(id) => store.find_or_err(id).map(|s| vec![s]),
-            None => Ok(store.list().into_iter().take(1).collect()),
-        };
-        found.unwrap_or_else(|e| {
+    if all {
+        return run_all(store);
+    }
+    let session = match id.as_deref() {
+        Some(id) => store.find_or_err(id),
+        None => store.list().into_iter().next().ok_or_else(|| "No background sessions to respawn".to_string()),
+    };
+    match session.map_err(Failure::Error).and_then(|s| respawn_one(store, &s)) {
+        Ok(()) => {}
+        Err(Failure::Refused(refused)) => refused.exit(),
+        Err(Failure::Error(e)) => {
             eprintln!("{e}");
             std::process::exit(1);
-        })
-    };
-    if targets.is_empty() {
-        eprintln!("No background sessions to respawn");
-        std::process::exit(1);
-    }
-    for session in &targets {
-        match respawn_one(store, session) {
-            Ok(pid) => println!(
-                "Respawned session {} (pid {pid}) with ommd {}",
-                session.short_id,
-                ommd_version()
-            ),
-            Err(e) => {
-                eprintln!("{e}");
-                std::process::exit(1);
-            }
         }
     }
 }
 
-/// Stop the session's old process, relaunch its recorded command in the
-/// background (reusing the record), and return the new supervisor pid.
-fn respawn_one(store: &BackgroundSessionStore, session: &BackgroundSessionRecord) -> Result<i32, String> {
+/// `--all`：只重啟執行中的工作階段（FR-062-06）。未取得信任或失敗者略過，其餘照常處理（FR-293-17）。
+fn run_all(store: &BackgroundSessionStore) {
+    let running: Vec<_> = store.list().into_iter().filter(|s| s.live_status() == "running").collect();
+    if running.is_empty() {
+        println!("No running background sessions to respawn");
+        return;
+    }
+    let mut failed = false;
+    for session in &running {
+        let Err(failure) = respawn_one(store, session) else { continue };
+        failed = true;
+        match failure {
+            Failure::Refused(refused) => {
+                if matches!(refused, Refused::NoTerminal(_)) {
+                    refused.print();
+                }
+                eprintln!("Skipped session {}: its folder is not trusted; it keeps running", session.short_id);
+            }
+            Failure::Error(e) => eprintln!("{e}"),
+        }
+    }
+    if failed {
+        std::process::exit(1);
+    }
+}
+
+enum Failure {
+    Refused(Refused),
+    Error(String),
+}
+
+/// Check the session's folder, then restart its process and report the new pid.
+/// 信任判定早於終止舊行程：未取得信任時舊行程繼續執行（FR-293-17）。
+fn respawn_one(store: &BackgroundSessionStore, session: &BackgroundSessionRecord) -> Result<(), Failure> {
     if session.argv.is_empty() {
-        return Err(format!(
+        return Err(Failure::Error(format!(
             "Error: background session \"{}\" has no recorded command to respawn",
             session.short_id
-        ));
+        )));
     }
+    let folder = trust::session_folder(session);
+    let args = trust::recorded_args(&session.argv);
+    let level = if args.as_ref().is_some_and(|a| a.print && !a.run) {
+        trust::resolve_print(session, &folder)
+    } else {
+        trust::resolve(session, &folder).map_err(Failure::Refused)?.0
+    };
+    trust::save(store, &session.id, level, &folder).map_err(Failure::Error)?;
+    if level != TrustLevel::Exact {
+        trust::print_ignored(&folder, args.as_ref());
+    }
+    let pid = restart(store, session, &folder).map_err(Failure::Error)?;
+    println!("Respawned session {} (pid {pid}) with ommd {}", session.short_id, ommd_version());
+    Ok(())
+}
+
+/// Stop the session's old process, relaunch its recorded command in the
+/// background (reusing the record), and return the new supervisor pid.
+fn restart(store: &BackgroundSessionStore, session: &BackgroundSessionRecord, folder: &Path) -> Result<i32, String> {
     super::process::terminate(session);
     let mut argv = session.argv.clone();
+    trust::forget(&mut argv); // 舊版把旗標記在命令裡；信任以紀錄為準
     let picks_session = argv.iter().any(|a| SESSION_FLAGS.contains(&a.as_str()));
     if let (Some(conv), false) = (session.conversation_id.as_ref(), picks_session) {
         argv.splice(0..0, ["--resume".to_string(), conv.clone()]);
     }
-    let session_dir = session.cwd.as_deref().filter(|d| std::path::Path::new(d).is_dir());
-    if session_dir.is_none() {
-        super::trust::forget(&mut argv); // 單次信任只涵蓋原本的資料夾
-    }
     let exe = std::env::current_exe().map_err(|e| format!("Error: cannot locate ommd: {e}"))?;
     let mut cmd = std::process::Command::new(exe);
     cmd.args(&argv)
-        .env(super::daemon::RESPAWN_ENV, &session.id)
-        .env_remove(super::daemon::WORKER_ENV)
+        .current_dir(folder)
+        .env(trust::RESPAWN_ENV, &session.id)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    if let Some(dir) = session_dir {
-        cmd.current_dir(dir);
-    }
     let status = cmd.status().map_err(|e| format!("Error: cannot respawn session: {e}"))?;
     if !status.success() {
         return Err(format!("Error: respawning session \"{}\" failed ({status})", session.short_id));

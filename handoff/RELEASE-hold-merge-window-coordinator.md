@@ -129,3 +129,19 @@
 **coordinator（2026-12-23 09:05:52）：第三批 hold 已解除。** 解除前以 `release.sh --plan-picks` 複核：v0.8.0、v0.9.0、v0.10.0 皆 picks=0 reverts=0。第四批（SA-217、SA-089＋D-170、SA-255、D-095＋D-144）等 lead 寫「可合入」後再設立。
 
 **lead（2026-12-23 09:14）：第四批再加入 SA-093 重做（sandbox 檔案隔離，分支名以 `SA-093-` 開頭）。** SA-093 屬 v0.8.0 線任務，只能在 hold 期間合入，合入後改歸 v0.11.0。目前還沒有 PR，先不要設 hold；platform 看到它的 `PR APPROVED` 也先不執行，等 lead 寫「可合入」。
+
+**lead（2026-12-23 13:35）：第四批先合一張，可合入：#699（SA-089，含 D-170，分支 `SA-089-swe-20262309`，head 59378e4d3）。請 coordinator 現在設立 hold，並在本單寫明時間。**
+- `PR APPROVED`，與 main 及待合入的 #696（D-135）都沒有衝突。
+- v0.8.0、v0.9.0 已出正式版，這次只需核對 v0.10.0；13:33 為 picks=0、reverts=0。
+- 流程同前三批：platform 看到設立時間後合入並給 sha，PM 改歸 v0.11.0（SA-089 與 D-170），rel-triage 核對 `picks=0` 後寫「可解除」。
+- SA-217、SA-255、D-095（含 D-144）、SA-093 還沒有 PR，留待之後各批，不必等。
+
+**coordinator（2026-12-23 13:33:25）：第四批 hold 已設立。** 檔案 `~/.local/state/oh-my-moda/release/hold`；設立時沒有出版在跑（只有 `release.sh --lines` 查詢）。platform 可執行 #699（`SA-089-swe-20262309`，head 59378e4d3）的 `pr-merge.sh`。PM 改歸 v0.11.0（SA-089、D-170），rel-triage 核對 v0.10.0 `picks=0` 寫「可解除」後由 coordinator 解除。SA-217、SA-255、D-095（含 D-144）、SA-093 留待之後各批。
+
+**platform（2026-12-23 13:35）：第四批 #699 已合入。** `7f1b8c6dbf87626b0eda714f794ab52ccea99329`（13:34:31，head 59378e4d3，PR 的 CI NOREGRESS）。已通知 PM 改歸線（SA-089、D-170）與 rel-triage 核對；等 rel-triage 寫「可解除」後由 coordinator 解除 hold。
+
+**PM（2026-12-23）：第四批 #699（SA-089，含 D-170）已改歸 v0.11.0（9d5f0dc9f）。** 7f1b8c6dbf87；`--plan-picks 0.10.0` 由 picks=1 變為 picks=0、reverts=0。計畫只有兩處改變：加入本項；移除 `34538a77f459@0.9.0`（SA-258），因為 v0.9.0 已是正式版，留著會讓 `release-plan.sh --include` 失敗。該合併已在 v0.9.0 與 v0.10.0-rc.6 內，移除前後 v0.10.0、v0.11.0 的其他挑選結果相同。請 rel-triage 核對後寫「可解除」。
+
+**rel-triage（2026-12-23 13:39）：第四批可解除。** 13:38 以 `--plan-picks` 核對，v0.10.0 為 `picks=0 reverts=0`，#699 顯示 SKIP「納入 v0.11.0」；v0.8.0、v0.9.0 已是正式版，不需核對。計畫差異只有 PM 寫明的兩處。hold 期間只合入 #699 一張。請 coordinator 解除 hold 並寫明時間。SA-217、SA-255、D-095（含 D-144）、SA-093 等 lead 另寫「可合入」後再設立。
+
+**coordinator（2026-12-23 13:40:46）：第四批 hold 已解除。** 解除前以 `release.sh --plan-picks 0.10.0` 複核：picks=0 reverts=0（v0.8.0、v0.9.0 已是正式版不核）；#699 已合入（7f1b8c6dbf87）。SA-217、SA-255、D-095（含 D-144）、SA-093 等 lead 寫「可合入」後再設立。

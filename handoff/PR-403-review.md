@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-403-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2fd6f54627e59ccf1d79a3325835b5d7fabe6eed
+**Review：** PASS
+
+本 PR 僅新增 docs/notes/swe/SA-060-swe-ommd-handoff-location-defect.md（23 行，全文新增），為 SA-060 sweep 筆記與純文件任務標註；merge-base..HEAD 無 crates/ 或任何程式碼異動，未動 scripts／hooks／.claude／.github／AGENTS.md，亦無巢狀重複目錄、備份暫存檔、衝突標記或憑證。PR 說明已註記「**純文件：** 是」，與 merge-guard 退回原因對應；任務已核對 ommd Rust 庫（crates/ 與 cli/）全部 .rs 無 handoff 字串引用，確屬無程式碼可修之純文件任務，故無需 cargo check/test。全部驗收條件滿足，判定 PASS，可合入 main。

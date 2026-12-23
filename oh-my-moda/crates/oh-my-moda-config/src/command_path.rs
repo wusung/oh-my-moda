@@ -8,14 +8,17 @@ use std::path::{Path, PathBuf};
 use crate::permission::path_within;
 use crate::permission::resolve::resolve_path;
 
+/// 目前使用者能否執行（以有效 UID／GID 判斷，與 shell 搜尋 PATH 相同），不是任一執行位元。
 #[cfg(unix)]
-fn is_executable(meta: &std::fs::Metadata) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    meta.permissions().mode() & 0o111 != 0
+fn is_executable(file: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(file.as_os_str().as_bytes()) else { return false };
+    // SAFETY: `path` 是以 NUL 結尾的有效字串，呼叫期間不會釋放。
+    unsafe { libc::faccessat(libc::AT_FDCWD, path.as_ptr(), libc::X_OK, libc::AT_EACCESS) == 0 }
 }
 
 #[cfg(not(unix))]
-fn is_executable(_: &std::fs::Metadata) -> bool {
+fn is_executable(_: &Path) -> bool {
     true
 }
 
@@ -23,7 +26,7 @@ fn is_executable(_: &std::fs::Metadata) -> bool {
 pub fn find_command(name: &str, path: &OsStr, cwd: &Path) -> Option<PathBuf> {
     std::env::split_paths(path)
         .map(|dir| cwd.join(dir).join(name))
-        .find(|file| std::fs::metadata(file).is_ok_and(|m| m.is_file() && is_executable(&m)))
+        .find(|file| std::fs::metadata(file).is_ok_and(|m| m.is_file()) && is_executable(file))
 }
 
 /// `name` 執行的檔案是否確定在工作目錄 `dirs` 之外。`name` 含 `/`、找不到、無法解析，

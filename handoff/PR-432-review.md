@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-432-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d94551ebf68dcfc793ebcd52eacf672a7a27b944
+**Review：** PASS
+
+SA-294 審查摘要：改動限於 crates/oh-my-moda-agent（指令本體拆在 code_review/ 子模組，slash_commands.rs 分派各一行加 /help 一行，agent.rs 修 Err 時遺失 skill_manager），自動檢查各項皆無。逐條核對 REQ-276：FR-276-01（/code-review、/review 分派）、02（level 沿用、首次 medium）、03（merge-base..HEAD 只取已提交）、04（PR 用 gh／glab diff，失敗即停、不改審當前分支；分支只讀 git 物件；範圍加 plus uncommitted changes，含未追蹤檔；路徑過濾）、05／06（編號清單、檔案:行號、標籤、Suggested fix、no issues 固定訊息、max 以下隱藏 Nit／Pre-existing）、07（--max-findings 沿用到 default）、08＋NFR-03（inline comment 加 ledger 防重複，無 PR 時明確報錯）、09（--fix 走 git apply）、10（未知旗標點名並列出有效旗標）、11（tokio task 獨立 prompt）、12（ultra 回 Err、不跑本機審查）、13（不註冊為 tool）、NFR-01（merge-base 失敗時提示 unshallow）、NFR-05（沿用 Finding）都已實作，AC-276-01～12 各有對應測試，level 對應表符合 OQ-1。沒有發現 unwrap 處理使用者輸入或錯誤被吞掉；lock().expect 只會在 mutex poison 時觸發。非阻擋觀察（可另開單）：路徑 target 以 cwd 判斷存在、以 cwd 相對路徑過濾 findings，但 findings 路徑相對 repo 根目錄，ommd 從子目錄啟動時可能全部被濾掉；含 `..` 的路徑會先被當成 git 範圍；env.run 在 async 內用同步 std::process 會阻塞 runtime 執行緒；diff 超過 200k 字元被截斷時只在 prompt 註明，沒有告知使用者。

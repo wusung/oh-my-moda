@@ -65,7 +65,7 @@ CC 行為要點：
 # 開放問題
 - **OQ-1【Lead】** 快照存放格式與位置（`~/.moda/sessions/<id>.checkpoints/` 目錄 vs SQLite blob；全量複製 vs copy-on-write reflink）；與 transcript 的一致性保證。
 - **OQ-2【PM】** 100 個上限是否沿用 CC；ommd 是否調整（建議沿用）。
-- **OQ-3【Lead】** Summarize 實作是否直接重用 autocompact 管線（settings 中既有 `autocompact` 設定）；若 ommd compaction 尚未穩定，Summarize 是否列為第二期。
+- **OQ-3【Lead】** Summarize 實作是否直接重用 autocompact 管線（settings 中既有 `autocompact` 設定）；若 ommd compaction 尚未穩定，Summarize 是否列為第二期。（SA 建議，2026-12-23：現行 autocompact 不產生摘要，不可重用；改用 REQ-310 的摘要請求，等 REQ-310 批次 1 合入後實作。）
 - **OQ-4【PM】** 雙 `Esc` 開啟 rewind 與既有「雙 Ctrl+C 退出」／輸入清空快捷鍵的衝突協調（ommd 若無 Esc 綁定則直接採用 CC 語義）。
 - **OQ-5【Lead】** Windows 上 symlink 判定（junction／目錄 symlink）與 size 上限（單檔快照上限？建議超過 N MB 拒絕快照並警告，避免大檔案爆量——CC 未文件化，ommd 自訂）。
 

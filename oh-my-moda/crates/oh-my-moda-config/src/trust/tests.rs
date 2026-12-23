@@ -138,6 +138,36 @@ fn worktree_uses_main_checkout_only_when_it_points_back() {
 }
 
 #[test]
+fn level_is_exact_only_for_the_trust_unit() {
+    let f = Fixture::new();
+    let (w, plain) = (f.mkdir("w"), f.mkdir("w/plain"));
+    f.mkdir("w/repo/.git");
+    let (repo, sub) = (f.root.join("w/repo"), f.mkdir("w/repo/a/b"));
+    let level = |dir: &Path| listed_level(&f.home, dir);
+
+    f.list(&format!("{}\n", w.display()));
+    assert_eq!([level(&w), level(&plain), level(&repo)], [TrustLevel::Exact, TrustLevel::Parent, TrustLevel::Untrusted]);
+    // repo 根目錄、工作目錄本身或兩者之間的項目都算確切受信任；工作目錄之下的不算
+    for entry in [&repo, &f.root.join("w/repo/a"), &sub] {
+        f.list(&format!("{}\n", entry.display()));
+        assert_eq!(level(&sub), TrustLevel::Exact, "{}", entry.display());
+    }
+    assert_eq!(level(&repo), TrustLevel::Untrusted);
+}
+
+#[test]
+fn trust_unit_is_the_repo_root_or_main_checkout() {
+    let f = Fixture::new();
+    let (main, wt) = f.worktree(&f.root.join("wt/.git").display().to_string());
+    assert_eq!(trust_unit(&f.mkdir("wt/sub")), main);
+    assert_eq!(trust_unit(&f.mkdir("main/sub")), main);
+    let plain = f.mkdir("plain/sub");
+    assert_eq!(trust_unit(&plain), plain);
+    f.list(&format!("{}\n", main.display()));
+    assert_eq!(listed_level(&f.home, &wt), TrustLevel::Exact);
+}
+
+#[test]
 fn remember_appends_one_line() {
     let f = Fixture::new();
     let (a, b) = (f.mkdir("a"), f.mkdir("b"));

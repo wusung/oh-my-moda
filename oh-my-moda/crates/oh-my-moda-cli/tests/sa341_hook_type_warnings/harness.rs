@@ -100,7 +100,7 @@ impl Env {
         let (mut master, slave) = open_pty();
         let io = || Stdio::from(slave.try_clone().unwrap());
         let mut cmd = self.command();
-        cmd.args(args).stdin(io()).stdout(io()).stderr(io());
+        cmd.args(args).env("OMMD_TRUST_WORKSPACE", "1").stdin(io()).stdout(io()).stderr(io());
         // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
         unsafe {
             cmd.pre_exec(|| {

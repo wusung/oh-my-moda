@@ -14,9 +14,11 @@ mod background_review;
 mod bar_input;
 mod goal_command;
 mod goal_loop;
+mod session_switch;
 mod usage_view;
 use auto_recap::{AutoRecap, WatchOutcome};
 use background_review::Wake;
+use session_switch::{Current, Switch};
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 
 /// REQ-249: welcome box (FR-249-02/03); no suggestion list (FR-249-04).
@@ -141,7 +143,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 
     // Initialize SlashCommandHandler
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
-    let slash_handler = SlashCommandHandler::new(
+    let mut slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
         load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()),
         subagent_manager.clone(),
@@ -150,6 +152,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     );
 
     let mut recap = AutoRecap::new();
+    let mut current = Current::at_startup(active_session, args.name.clone());
     let mut pending_prompt = initial_prompt;
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
     // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
@@ -177,10 +180,10 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // 的「僅提交一次」觀感被額外的 `> ` 破壞）。僅對貼上輸入生效。
     let mut skip_next_prompt = false;
     'repl: loop {
-        background_review::deliver(&slash_handler, &agent, active_session, &mut recap).await; // D-088
+        background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088
         // 貼上後模型錯誤時省略逐行提示符（AC-201-05）；固定底部區（REQ-207 FR-207-14）一律顯示。
         if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() {
-            goal_command::repl_bottom_prompt(&agent, args.name.as_deref());
+            goal_command::repl_bottom_prompt(&agent, current.shown_name());
         }
 
         // REQ-201：收集本次讀取產生的輸入單元（FR-201-02）。
@@ -190,7 +193,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             stdin_pre_typed,
             &mut paste_session,
             &mut paste_state,
-            (&mut recap, active_session, &slash_handler.background_reviews), // REQ-092：監看終端焦點；D-088：背景審查完成
+            (&mut recap, current.id, &slash_handler.background_reviews), // REQ-092：監看終端焦點；D-088：背景審查完成
         ) {
             None => {
                 restore_bracketed();
@@ -221,29 +224,17 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 handle_model_command(input, &settings, &mut current_model, &agent).await;
                 continue;
             }
-            if input == "/resume" {
-                match pick_session_interactive() {
-                    Some(id) => {
-                        let store = SessionStore::with_default_dir();
-                        match store.load_existing(&id) {
-                            Ok(Some(rec)) => {
-                                attach_history(&mut agent.lock().unwrap(), Some(id), false);
-                                println!("Session: {} (loaded)", rec.id);
-                            }
-                            _ => {
-                                eprintln!("Error: session not found: {}", id);
-                            }
-                        }
-                    }
-                    None => {
-                        println!("resume cancelled");
-                    }
-                }
+            // D-124：/clear、/reset、/new、/resume、/teleport 共用同一條會話切換路徑。
+            let mut switch = Switch {
+                agent: &agent, handler: &mut slash_handler, recap: &mut recap,
+                current: &mut current, no_persistence: args.no_session_persistence,
+            };
+            if session_switch::command(input, &mut switch) {
                 continue;
             }
             let is_paste_input = raw.starts_with("[Pasted text");
             let mut quiet = false;
-            if !handle_input_line(input, &slash_handler, &agent, active_session, &mut recap, &mut quiet).await
+            if !handle_input_line(input, &slash_handler, &agent, current.id, &mut recap, &mut quiet).await
             {
                 restore_bracketed();
                 should_continue = false;
@@ -388,26 +379,10 @@ async fn handle_input_line(
         return true;
     }
 
-    // SA-053 / REQ-053-04：`/teleport` 在傳送模式下提供返回或切換會話的途徑，
-    // 直接操作本 agent（不經 slash handler 的暫存副本）。
-    if input == "/teleport" {
-        return handle_teleport_return(agent);
-    }
-    if let Some(target) = input.strip_prefix("/teleport ") {
-        let target = target.trim();
-        if target.is_empty() {
-            return handle_teleport_return(agent);
-        }
-        return handle_teleport_to(agent, target).await;
-    }
-
     // REQ-091 /goal and REQ-094 /autocompact operate on the live agent, so handle
     // them directly rather than via the slash handler's temporary agent copy.
     if input == "/goal" || input.starts_with("/goal ") {
         return goal_loop::command(input, &agent).await;
-    }
-    if input == "/clear" {
-        goal_command::clear_on_new_conversation(&agent); // FR-091-06
     }
     if input == "/autocompact" || input.starts_with("/autocompact ") {
         return commands::autocompact::handle(input, agent);
@@ -438,13 +413,14 @@ async fn handle_input_line(
 
 /// SA-053 / REQ-053-04：傳送模式下，bare `/teleport` 返回原會話；
 /// 無原會話時說明目前目標並給出用法。
-fn handle_teleport_return(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> bool {
-    let mut agent = agent.lock().expect("agent lock poisoned");
+fn handle_teleport_return(ctx: &mut Switch<'_>) {
+    let mut agent = ctx.agent.lock().expect("agent lock poisoned");
     match agent.teleport_origin.take() {
         Some(id) => {
             agent.teleport_current = Some(id);
             agent.teleport_mode = false;
-            attach_history(&mut *agent, Some(id), false);
+            drop(agent);
+            ctx.activate(Some(id));
             println!("已返回原會話 {}（傳送模式結束）。", id);
         }
         None => {
@@ -459,15 +435,11 @@ fn handle_teleport_return(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> bo
             }
         }
     }
-    true
 }
 
 /// SA-053 / REQ-053-02/04：`/teleport <session-id>` 切換至指定會話（UUID 或精確名稱）。
 /// 目標必須已存在；切換前將目前會話記為可返回的原會話。
-async fn handle_teleport_to(
-    agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
-    target: &str,
-) -> bool {
+fn handle_teleport_to(ctx: &mut Switch<'_>, target: &str) {
     let store = SessionStore::with_default_dir();
     let id = match Uuid::parse_str(target) {
         Ok(id) => id,
@@ -476,18 +448,18 @@ async fn handle_teleport_to(
             match hits.len() {
                 0 => {
                     eprintln!("Error: 找不到會話: {target}");
-                    return true;
+                    return;
                 }
                 1 => match Uuid::parse_str(&hits[0].id) {
                     Ok(id) => id,
                     Err(_) => {
                         eprintln!("Error: 儲存的會話 id '{}' 無效", hits[0].id);
-                        return true;
+                        return;
                     }
                 },
                 _ => {
                     eprintln!("Error: 多個會話名為 '{target}'，請指定 session id");
-                    return true;
+                    return;
                 }
             }
         }
@@ -496,20 +468,21 @@ async fn handle_teleport_to(
         Ok(Some(_)) => {}
         Ok(None) => {
             eprintln!("Error: 找不到會話: {target}");
-            return true;
+            return;
         }
         Err(e) => {
             eprintln!("Error: {e}");
-            return true;
+            return;
         }
     }
-    let mut agent = agent.lock().expect("agent lock poisoned");
-    agent.teleport_origin = agent.teleport_current;
-    agent.teleport_current = Some(id);
-    agent.teleport_mode = true;
-    attach_history(&mut *agent, Some(id), false);
+    {
+        let mut agent = ctx.agent.lock().expect("agent lock poisoned");
+        agent.teleport_origin = agent.teleport_current;
+        agent.teleport_current = Some(id);
+        agent.teleport_mode = true;
+    }
+    ctx.activate(Some(id));
     println!("已傳送至會話 {id}。");
-    true
 }
 
 /// 讀取 stdin 目前核心緩衝區內「已可用」的完整行，併入 `buf`；不阻塞。

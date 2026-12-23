@@ -240,10 +240,16 @@ fn verdict(base: &str, args: &[Piece], ck: &Checker) -> Verdict {
 /// 工作目錄（cwd、`--add-dir`、`additionalDirectories`）內 → `FsCommandInCwd`；有路徑無法
 /// 解析 → `UnresolvablePath`；其餘（含非 fs 指令）→ `Other`。
 pub fn classify_fs_command(words: &[Word], cwd: &Path, home: Option<&Path>) -> ToolClass {
-    classify_with_path(words, cwd, home, std::env::var_os("PATH").as_deref())
+    let posix = std::env::var_os("POSIXLY_CORRECT").is_some();
+    classify_with_env(words, cwd, home, std::env::var_os("PATH").as_deref(), posix)
 }
 
-fn classify_with_path(words: &[Word], cwd: &Path, home: Option<&Path>, path: Option<&OsStr>) -> ToolClass {
+/// `posix`：環境有 `POSIXLY_CORRECT` 時，GNU 工具遇到第一個非選項引數就停止解析選項，這裡的
+/// 解析不再適用（例如 `sed '<腳本>' -e p` 的第一個引數會成為腳本），一律走核准流程（D-135）。
+fn classify_with_env(words: &[Word], cwd: &Path, home: Option<&Path>, path: Option<&OsStr>, posix: bool) -> ToolClass {
+    if posix {
+        return ToolClass::Other;
+    }
     let Some((cmd, args)) = words.split_first() else { return ToolClass::Other };
     let name = cmd.text();
     if !FS_COMMANDS.contains(&name.as_str()) {

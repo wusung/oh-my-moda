@@ -1,4 +1,5 @@
 pub mod agent;
+mod approval_prompt;
 pub mod auth;
 pub mod autocompact;
 pub mod cli_session_store;
@@ -21,6 +22,7 @@ mod loop_forward;
 mod loop_helpers;
 pub mod plugin;
 pub mod prompt_text;
+pub mod repo_git;
 pub mod retry_notice;
 pub mod scratchpad;
 pub mod session_task;

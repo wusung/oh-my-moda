@@ -76,3 +76,5 @@
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 併 main 解衝突：`settings.rs`、`layer_merge.rs` 同時套用 D-142 的 sandbox 與 D-152 的 worktree 鍵名正規化。
+
+**已合入：** PR #640 f1bdcc4ca1e2e6a09b08e0d4a3dfbdfdf7c4a6cf（pr_merge.py）

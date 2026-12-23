@@ -46,3 +46,5 @@
 - 對照：rc.5 執行檔（`372db8914`）跑同一支腳本為 PASS 20、FAIL 27。PM 的 `spoof.py`、`ask.py` 原檔也在兩版各跑一次，rc.6 看得到真正的命令。
 - 腳本：`oh-my-moda/tests/acceptance/D-180.sh`，commit 424ccc752（10:07 回歸結束後提交，與實測所用的沙盒副本逐位元組相同）。
 - 另有四點需要 PM 知道，不影響結果，見紀錄末段；其中自動測試 `subagent_prompt_is_safe` 用錯工具名稱，沒有真的測到 subagent。
+
+**Done：**（lead，2026-12-23）PM 已判定 v0.10.0 線 PASS，見 docs/acceptance/D-180.md。v0.11.0 線在 rc 部署後另行驗收，不沿用本單。

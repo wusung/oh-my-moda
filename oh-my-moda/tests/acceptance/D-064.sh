@@ -6,6 +6,7 @@
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 info() { echo "INFO $1 $2"; }
@@ -159,7 +160,7 @@ export OMMD_BASE_URL="$STUB"
 
 echo "== c 互動模式（PTY）不設模型"
 printf '{"models":%s}\n' "$TWO" > "$SCEN"; rm -f "$ROOT/req"/*
-STEPS='[{"wait":"> ","t":25},{"sleep":2},{"mark":"SEND"},{"send":"hi D064"},{"sleep":0.5},{"send":"\r"},{"sleep":8},{"mark":"END"},{"send":"/model '"$M1"'"},{"sleep":0.5},{"send":"\r"},{"sleep":3},{"mark":"SEND2"},{"send":"hi again D064"},{"sleep":0.5},{"send":"\r"},{"wait":"D064-STUB-OK","t":20},{"sleep":2},{"mark":"END2"},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":3}]'
+STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2},{"mark":"SEND"},{"send":"hi D064"},{"sleep":0.5},{"send":"\r"},{"sleep":8},{"mark":"END"},{"send":"/model '"$M1"'"},{"sleep":0.5},{"send":"\r"},{"sleep":3},{"mark":"SEND2"},{"send":"hi again D064"},{"sleep":0.5},{"send":"\r"},{"wait":"D064-STUB-OK","t":20},{"sleep":2},{"mark":"END2"},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":3}]'
 STEPS="$STEPS" timeout 120 python3 -I "$ROOT/tools/pty.py" 90 "$BIN" </dev/null 2>&1 | head -c 1000000 > "$OUT/c.screen"
 save c
 # 第一次送出（SEND～END）期間的請求：以 stub 紀錄的編號切分——/model 之前不得有 POST

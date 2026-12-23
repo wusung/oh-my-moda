@@ -80,3 +80,17 @@ fn skips_directories_and_non_executables() {
     std::fs::create_dir(fx.base.join("proj/tool")).unwrap();
     assert!(fx.outside("tool", "@/proj/bin::@/sys"));
 }
+
+/// D-135：有執行位元、但目前使用者不能執行的同名檔要略過，與 shell 的搜尋結果一致。
+#[test]
+fn skips_files_the_current_user_cannot_execute() {
+    // SAFETY: geteuid 沒有前置條件。
+    if unsafe { libc::geteuid() } == 0 {
+        eprintln!("略過：root 可執行任何有執行位元的檔案");
+        return;
+    }
+    let fx = Fx::new();
+    fx.file("sys2/tool", 0o011);
+    let path = format!("{0}/sys2:{0}/sys", fx.base.display());
+    assert_eq!(find_command("tool", path.as_ref(), &fx.base), Some(fx.base.join("sys/tool")));
+}

@@ -10,6 +10,7 @@ STUB_CHANGE_FAILS=1 tools/list fails after that notification
 STUB_BARRIER=<n>    answer initialize only once <n> servers logging to the same
                     directory have received theirs (needs parallel start)
 STUB_DELAY=<secs>   delay before answering initialize
+STUB_ABOUT=<text>   description of every tool (default: "desc of <name>")
 """
 import json
 import os
@@ -27,7 +28,7 @@ def send(obj):
 
 
 def tool(name):
-    return {"name": name, "description": "desc of " + name,
+    return {"name": name, "description": ENV.get("STUB_ABOUT", "desc of " + name),
             "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}}
 
 

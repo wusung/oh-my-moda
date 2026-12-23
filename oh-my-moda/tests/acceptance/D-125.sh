@@ -9,6 +9,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" D-125 <<'PY'
 import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ASK = r"Allow this action\?"
 # qa_lib 的 stub 只會回文字或工具；特殊 content 以記號代替，送出前換掉，並計數確認真的換過
 SPECIAL = {"@@THINKING": [{"type": "thinking", "thinking": "I should decide whether to allow this.", "signature": "qa"}], "@@NOCONTENT": []}

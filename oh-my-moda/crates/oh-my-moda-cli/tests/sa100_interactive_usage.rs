@@ -109,6 +109,7 @@ impl Env {
             .env("OMMD_BASE_URL", base)
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("OMMD_MODEL", "claude-sonnet-4")
+            .env("OMMD_TRUST_WORKSPACE", "1")
             .env("LC_ALL", "C.UTF-8")
             .env("NO_COLOR", "1");
         for key in ["OMMD_API_KEY", "MODA_API_KEY", "OMMD_SETTINGS_FILE", "OMMD_SESSION_ID", "OMMD_MANAGED_SETTINGS_FILE"] {
