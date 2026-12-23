@@ -17,6 +17,7 @@ pub use syntax::without_defaults;
 pub(crate) use vars::LaunchEnv;
 pub use vars::{server_vars, VarSource};
 
+use crate::mcp_transport::McpTransport;
 use credential_names::{is_credential, is_endpoint};
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::{parse, Segment};
@@ -87,6 +88,8 @@ fn has_userinfo(url: &str) -> bool {
 /// 一個伺服器的設定原文。
 #[derive(Debug, Clone, Copy)]
 pub struct RawServer<'a> {
+    /// 設定的 `type`；沒有時為空字串。
+    pub kind: &'a str,
     pub command: Option<&'a str>,
     pub args: &'a [String],
     pub env: &'a BTreeMap<String, String>,
@@ -107,11 +110,16 @@ pub struct VarUse {
 }
 
 impl<'a> RawServer<'a> {
+    pub fn transport(&self) -> McpTransport {
+        McpTransport::resolve(self.kind, self.command.is_some())
+    }
+
     /// 展開所有欄位；`env` 的鍵名與標頭名稱保留原文。
     pub fn expand(&self, vars: &dyn VarSource) -> ExpandedServer {
         let mut notes = Notes::default();
         let mut one = |s: &str, field| expand_noting(s, field, vars, &mut notes);
         ExpandedServer {
+            transport: self.transport(),
             command: self.command.map(|s| one(s, Field::Stdio)),
             args: self.args.iter().map(|s| one(s, Field::Stdio)).collect(),
             env: self.env.iter().map(|(k, s)| (k.clone(), one(s, Field::Stdio))).collect(),
@@ -145,6 +153,7 @@ impl<'a> RawServer<'a> {
 /// 一個伺服器展開後的值，可能含金鑰：不得顯示、記錄或寫檔。
 #[derive(Clone, PartialEq, Eq)]
 pub struct ExpandedServer {
+    transport: McpTransport,
     command: Option<String>,
     args: Vec<String>,
     env: BTreeMap<String, String>,
@@ -161,8 +170,13 @@ impl std::fmt::Debug for ExpandedServer {
 }
 
 impl ExpandedServer {
+    pub fn transport(&self) -> &McpTransport {
+        &self.transport
+    }
+
+    /// 要啟動的命令；類型不是 stdio 時為 None，即使設定裡有 `command`（D-207）。
     pub fn command(&self) -> Option<&str> {
-        self.command.as_deref()
+        self.command.as_deref().filter(|_| self.transport == McpTransport::Stdio)
     }
 
     pub fn args(&self) -> &[String] {
@@ -173,7 +187,13 @@ impl ExpandedServer {
         &self.env
     }
 
+    /// 要連線的網址；類型不是遠端時為 None，即使設定裡有 `url`（D-207）。
     pub fn url(&self) -> Option<&str> {
+        self.url.as_deref().filter(|_| self.transport.is_remote())
+    }
+
+    /// 設定裡的 `url`，不論會不會使用；只供 `serverUrl` 規則比對。
+    pub(crate) fn configured_url(&self) -> Option<&str> {
         self.url.as_deref()
     }
 
@@ -181,9 +201,10 @@ impl ExpandedServer {
         &self.headers
     }
 
-    /// `command` 加上 `args`。
+    /// 會執行的 `command` 加上 `args`；不啟動命令的伺服器為空。
     pub fn command_line(&self) -> Vec<&str> {
-        self.command().into_iter().chain(self.args.iter().map(String::as_str)).collect()
+        let Some(command) = self.command() else { return Vec::new() };
+        std::iter::once(command).chain(self.args.iter().map(String::as_str)).collect()
     }
 
     /// 把文字中的代入值換回 `${VAR}`。
