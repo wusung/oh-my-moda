@@ -72,7 +72,8 @@ Claude Code 行為依據（2026-12-05 讀取）：
   | 命令名稱來自變數、加引號或含反斜線 | 不放行（ommd 自訂；CC 接受引號與反斜線） | 去除引號與反斜線後比對；變數不解析 |
   | 單獨的變數指定（`FOO=1; …`） | 不放行（ommd 自訂；CC 在另一段符合規則時放行） | 比對值內的 `$(…)` |
   | `eval`、`exec`、`setsid` | 不放行 | `exec`、`setsid` 比對後面的命令；`eval` 見 FR-153-33 |
-  | 無法解析，或超過 10,000 個字元 | 不放行 | 見 FR-153-32 |
+  | 無法解析 | 不放行 | 見 FR-153-32 |
+  | 超過 10,000 個字元 | 不放行 | 照常完整解析與比對；長度本身不觸發 FR-153-32 的詢問 |
 
   - 「不放行」表示不因帶範圍的 allow 規則放行。兩種例外：不帶範圍的 `Bash`、`Bash(*)`、`Bash(**)` 仍放行全部寫法（重新導向到受保護路徑除外，FR-153-26）；**沒有 `*` 的規則與整串命令完全相同時放行**，例如 `Bash(make $(cat targets))`，但仍須通過 FR-153-31。
 - FR-153-30（前綴）：比對前去除前綴，可重複。去除前後的文字都比對。
@@ -254,6 +255,10 @@ Claude Code 行為依據（2026-12-05 讀取）：
 - AC-153-16（前綴，FR-153-30）：FR-153-30 表的每一格各測一次，另測兩層（`timeout 5 nice …`）、`timeout -k 1 5`、`nice -n 5`、`xargs -n1`、`env FOO=1`、`sudo -n`。allow 用不存在的程式名稱，以是否詢問判斷；`sudo` 只以單元測試驗證，不執行。`PATH=/x`、`LD_PRELOAD=x`、`LANG=$X` 開頭的命令不因 allow 放行。
 - AC-153-17（重新導向，FR-153-31）：allow 為 `Bash(echo x *)` 與 `Edit(out.txt)`：`echo x a > out.txt` 執行，`> other.txt`、`> <工作目錄外>`、`> $F`、`cd sub; echo x a > out.txt` 未執行。acceptEdits 時 `> other.txt` 執行，工作目錄外未執行。deny `Edit(out.txt)` 時，bypassPermissions 下 `echo x a > out.txt` 未執行。
 - AC-153-18（既有規則）：allow `Bash(echo a && touch pwn *)`：`echo a && touch pwn b` 未執行，啟動時有一次警告。allow `Bash(echo a && touch pwn)`：完全相同的命令執行。deny `Bash(echo a && touch *)`：`echo a && touch pwn` 未執行。
+- AC-153-24（長命令，FR-153-29）：deny 為 `Bash(touch *)`、bypassPermissions，以不展開的 here-doc 寫入 20,000 字元到 `big.txt`。
+  - 內容不含命令，或內容本身有一行 `touch pwn`：照常執行，檔案內容完整。
+  - here-doc 結束後另起一行 `touch pwn`，或改用會展開的 here-doc 並含 `$(touch pwn)`：未執行。
+  - 同樣長度、default 模式、只有 allow `Bash(cat *)` 與 `Edit(big.txt)`：不放行。
 - AC-153-19（回歸）：單一命令的規則結果與修改前相同（AC-153-07 等既有測試全過）；10,000 字元的命令判定不超過 5 ms。
 
 - AC-153-20（FR-153-33，待裁決）：deny `Bash(touch *)`，bypassPermissions：`bash -c 'touch pwn'`、`sh -c "true; touch pwn"`、`timeout 5 bash -lc 'touch pwn'`、`eval 'touch pwn'`、`find . -name f.txt -exec touch pwn ';'` 都未執行；`bash -c 'echo touch pwn'` 執行。
@@ -349,4 +354,4 @@ M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。
 - 2026-12-23：FR-153-26 的變數刪除目標改為指向 REQ-289 FR-289-05 f，AC-153-12 補對應的正反例，與 D-135 的 PM 補充一致（SA）。
 - 2026-12-23：FR-153-26 註明 REQ-248 直接拒絕的刪除寫法為 moda 平台例外（PM 裁決）。
 - 2026-12-23：FR-153-26 註明 PreToolUse hook 決策的位置（SA，D-196）。
-- 2026-12-23：D-219 改寫 FR-153-06，新增 FR-153-27～32、AC-153-14～19 與實測表，OQ-5 關閉（第一階段）；新增 FR-153-33～36、AC-153-20～23（第二階段）（SA）。
+- 2026-12-23：D-219 改寫 FR-153-06，新增 FR-153-27～32、AC-153-14～19 與實測表，OQ-5 關閉（第一階段）；新增 FR-153-33～36、AC-153-20～23（第二階段）（SA）。PM 採用第一階段並核准三項自訂（117264332）；依 PM 要求，10,000 字元上限只適用 allow，新增 AC-153-24。
