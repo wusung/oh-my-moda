@@ -2,9 +2,14 @@ use super::*;
 use tempfile::TempDir;
 
 fn git(env: &ReviewEnv, args: &[&str]) -> String {
-    let mut full = vec!["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
-    full.extend_from_slice(args);
-    env.git(&full).expect("git").trim().to_string()
+    let out = std::process::Command::new("git")
+        .current_dir(&env.repo)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"])
+        .args(args)
+        .output()
+        .expect("git");
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
 fn repo(branch: &str) -> (TempDir, ReviewEnv) {
@@ -44,6 +49,17 @@ fn other_values_are_passed_through() {
     let (_dir, env) = repo("main");
     commit(&env, "a");
     assert_eq!(resolve(&env, "v1.0").unwrap(), "v1.0");
+}
+
+/// 設定檔的值不得成為 git 的選項。
+#[test]
+fn options_are_refused() {
+    let (_dir, env) = repo("main");
+    commit(&env, "a");
+    for value in ["--lock", " --force", "-f", "-"] {
+        let err = resolve(&env, value).unwrap_err().to_string();
+        assert!(err.contains("must be a git revision"), "{value}: {err}");
+    }
 }
 
 #[test]

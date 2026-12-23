@@ -6,14 +6,19 @@
 //! - 4 格：`鍵: 值`、`About:`；
 //! - 6 格：值、說明的續行（含折行）。
 //!
+//! `write`、`edit` 的內容從 4 格的行號開始，見 `file_change`。
+//!
 //! 只送到終端。拒絕訊息、stderr 與 log 使用 `classifier::tool_description`，不含參數值（FR-307-12）。
 
 mod body;
+mod file_change;
 
 use crate::classifier::tool_description;
 use crate::prompt_text::{columns, fold_rows, width, INDENT};
 use body::{Body, CONTINUATION};
 use serde_json::Value;
+
+pub(crate) use file_change::FileChange;
 
 /// 提示超過這個行數時，開頭可能已離開終端的捲動紀錄（FR-307-15）。
 const SCROLLBACK_LINES: usize = 1500;
@@ -29,6 +34,8 @@ pub(crate) struct Request<'a> {
     /// 工具說明；只有 MCP 工具會顯示。
     pub about: &'a str,
     pub reason: &'a str,
+    /// `write`、`edit` 會做的改變；參數不完整時為 `None`，改為列出全部參數。
+    pub change: Option<&'a FileChange>,
 }
 
 /// 終端大小。
@@ -53,13 +60,15 @@ impl Screen {
 
 /// 完整的詢問文字，以問題行結尾。`label` 是標題開頭的固定文字。
 pub(crate) fn question(label: &str, request: &Request, screen: Screen) -> String {
-    let summary = summary(request.tool, request.args);
+    let summary = request.change.map_or_else(|| summary(request.tool, request.args), FileChange::summary);
     let mut body = Body::new(screen.width);
-    // 這三個工具的提示只有標題，折行沿用一般提示的縮排。
-    let title_only = matches!(request.tool, "bash" | "write" | "edit");
+    // `bash` 的提示只有標題，折行沿用一般提示的縮排。
+    let title_only = request.tool == "bash";
     let indent = if title_only { INDENT } else { CONTINUATION };
     body.push(fold_rows(label, &format!("{summary}: {}", request.reason), indent, screen.width));
-    if !title_only {
+    if let Some(change) = request.change {
+        change.show(&mut body);
+    } else if !title_only {
         body.parameters(request.tool, request.args);
         if request.tool.starts_with("mcp__") && !request.about.is_empty() {
             body.about(request.about);

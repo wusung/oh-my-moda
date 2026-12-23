@@ -173,6 +173,7 @@ fn command(root: &TempDir, port: u16, settings: &Value) -> Command {
         .env("OMMD_MEMORY_DIR", root.path().join("memory"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_MODEL", "stub")
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env("LC_ALL", "C.UTF-8")
         .env("TERM", "xterm-256color")

@@ -16,6 +16,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 mod model_origins;
+pub mod project_allow;
 mod project_mode_guard;
 pub use model_origins::ModelOrigins;
 pub(super) use model_origins::Origin;
@@ -267,7 +268,7 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
     const FIELDS: [&str; 3] = ["name", "endpoint", "api_key"];
     let mut obj = read_obj(path)?;
     if safe_mode {
-        super::safe_mode::strip_disabled("managed", path, &mut obj);
+        super::safe_mode::strip_disabled("managed", &mut obj);
     }
     warnings.extend(super::sandbox::legacy_key_warnings(path, &obj));
     if let Some(Value::Object(model)) = obj.get_mut("model")
@@ -297,24 +298,26 @@ pub(super) fn load_file_layers(
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
 ) -> (Option<FileLayer>, Option<String>) {
-    merge_candidates(super::candidate_settings_paths(), safe_mode, warnings, sources)
+    let project_allow = crate::trust::project_allow_applies();
+    merge_candidates(super::candidate_settings_paths(), safe_mode, project_allow, warnings, sources)
 }
 
-/// 一般模式的 [`merge_candidates`]。
+/// 一般模式、資料夾確切受信任時的 [`merge_candidates`]。
 #[cfg(test)]
 pub(super) fn merge_paths(
     candidates: Vec<(String, PathBuf)>,
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
 ) -> (Option<FileLayer>, Option<String>) {
-    merge_candidates(candidates, false, warnings, sources)
+    merge_candidates(candidates, false, true, warnings, sources)
 }
 
 /// 依候選清單（高→低，同 `candidate_settings_paths`）載入並深合併；不存在的路徑略過。
-/// `safe_mode` 時先移除各層的自訂項目，其餘流程相同。
+/// `safe_mode` 時先移除各層的自訂項目，其餘流程相同；`project_allow` 為 false 時不採用專案層的 allow。
 fn merge_candidates(
     candidates: Vec<(String, PathBuf)>,
     safe_mode: bool,
+    project_allow: bool,
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
 ) -> (Option<FileLayer>, Option<String>) {
@@ -337,7 +340,10 @@ fn merge_candidates(
             LayerFile::Object(mut obj) => {
                 warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
                 if safe_mode {
-                    warnings.extend(super::safe_mode::strip_disabled(&layer, &path, &mut obj)); // D-174
+                    super::safe_mode::strip_disabled(&layer, &mut obj); // D-174
+                }
+                if !project_allow && guard.is_project_file(&layer, &path) {
+                    project_allow::strip(&mut obj); // D-114；說明由 CLI 啟動時印一次
                 }
                 warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
                 let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));

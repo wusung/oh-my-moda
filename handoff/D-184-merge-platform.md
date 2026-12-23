@@ -24,3 +24,5 @@ D-184（REQ-307）兩張 PR 中的第 2 張；第 1 張是 #697（MCP、webfetch
 **已知限制**：提示顯示後、核准前，檔案若被其他程式修改，`edit` 會套用在修改後的內容上（已寫入 `docs/usage.md`）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #709 04afbde7d2f64fa930c039e00db513d9724bcc2d（pr_merge.py）
