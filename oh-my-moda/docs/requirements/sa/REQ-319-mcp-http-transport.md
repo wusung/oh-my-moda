@@ -89,7 +89,7 @@
 | C38 | `tools/call` 回 JSON-RPC 錯誤 | 工具錯誤，內容為伺服器的 `message` |
 | C39 | HTTP 200 但內容為 HTML | `Unexpected content type: text/html` |
 | C40 | `MCP_TOOL_TIMEOUT=3000`，或伺服器設定 `timeout: 2000` | 到時中止，送出 `notifications/cancelled`：`MCP server "s" tool "echo" timed out after 3s` |
-| C41 | `tools/call` 沒有回應 | 60 秒內沒有收到回應標頭：`The operation timed out.`。已開啟串流但沒有內容：閒置逾時，預設 5 分鐘〔文〕；`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=4000` 實測為 30 秒，訊息寫 `sent no response or progress for 30s` |
+| C41 | `tools/call` 沒有回應 | 60 秒內沒有收到回應標頭：`The operation timed out.`。已開啟串流但沒有內容：閒置逾時，預設 5 分鐘〔文〕；`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=4000` 實測約 30 秒才中止，訊息寫 `sent no response or progress for 30s`（文件的下限是 1 秒，推測每 30 秒檢查一次） |
 | C42 | 會話中斷線 | 最多重連 5 次，間隔從 1 秒起加倍〔文〕 |
 | C43 | 互動模式，伺服器 10 秒後才回應 | 1 秒內可輸入，訊息立即送出，不等伺服器 |
 | C44 | `-p`，伺服器 12 秒後才回應 | `--mcp-config` 的伺服器會等到連上；`.mcp.json` 的約 2 秒後開始第一輪，狀態為 `pending` |
@@ -118,7 +118,7 @@
 - **FR-319-09 逾時：**
   - 初始化：`MCP_TIMEOUT`，預設 30 秒，涵蓋整個連線程序。
   - 工具呼叫總時間：伺服器設定的 `timeout`（毫秒，至少 1000，較小的值忽略並警告）優先，其次 `MCP_TOOL_TIMEOUT`，再其次為現行預設 10 分鐘。
-  - 閒置：遠端伺服器 5 分鐘沒有任何回應或進度時中止，可由 `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` 調整，低於 30 秒以 30 秒計，`0` 為停用；伺服器的 `timeout` 較長時以它為準。等待回應標頭的時間也算閒置，不另設 60 秒上限（OQ-10）。
+  - 閒置：遠端伺服器 5 分鐘沒有任何回應或進度時中止，可由 `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` 調整，低於 1 秒以 1 秒計，`0` 為停用；到時即中止，不必比照 CC 的延遲；伺服器的 `timeout` 較長時以它為準。等待回應標頭的時間也算閒置，不另設 60 秒上限（OQ-10）。
   - 逾時或使用者中斷時，送出 `notifications/cancelled` 並關閉串流；這個通知失敗不影響會話。
 - **FR-319-10 不得重複執行：** `tools/call` 除了 FR-319-05（404）與 FR-319-15（401）的一次重送，不得自動重送。送出後斷線時，錯誤要說明「可能已執行，重做前先確認」。
 - **FR-319-11 回應大小：** 單一訊息上限 16 MB，邊讀邊計算；超過時停止讀取，該呼叫失敗，連線保留。錯誤回應的本體最多讀 64 KB，顯示時截斷為 500 字元。
@@ -177,7 +177,7 @@
 - AC-319-06（FR-06）：`headers` 含 `Bearer ${T}`、`${UNSET}`、`<${MODA_API_KEY}>` → 收到展開值、`${UNSET}`、`<>`。設定 `Accept: x` → 仍為 C2 的值。值含換行 → 失敗，訊息只有標頭名稱。
 - AC-319-07（FR-07）：伺服器設定 `Authorization` 與 `X-Api-Key`，網址路徑含假金鑰。A 對 `initialize`、`tools/call` 各回 307、308、302 到 B → B 沒有收到任何請求，訊息含 B 的主機與埠，不含假金鑰。同來源 307 → 成功，沒有 `Referer`。
 - AC-319-08（FR-08）：未核准的 `.mcp.json`（互動與 `-p`）、`serverUrl` 被禁止、不在允許清單、managed 設定檔損毀 → stub 的連線數為 0。核准後 → 正常。
-- AC-319-09（FR-09）：`MCP_TOOL_TIMEOUT=3000`、`timeout: 2000` 各一次 → 在設定時間加 1 秒內中止，stub 收到 `notifications/cancelled`。閒置上限以可注入的時間做單元測試，另以設定值 30000 實跑一次：沒有內容 → 約 30 秒中止；每 5 秒有進度通知、共 40 秒 → 成功。不送回應標頭 70 秒後才回 JSON → 成功。
+- AC-319-09（FR-09）：`MCP_TOOL_TIMEOUT=3000`、`timeout: 2000` 各一次 → 在設定時間加 1 秒內中止，stub 收到 `notifications/cancelled`。閒置上限 3000：沒有內容 → 4 秒內中止；每秒有進度通知、共 6 秒 → 成功。不送回應標頭 70 秒後才回 JSON → 成功。
 - AC-319-10（FR-10）：`tools/call` 收到後斷線、回 500、回 503 → stub 都只收到一次；斷線的錯誤含「可能已執行」的說明。
 - AC-319-11（FR-11）：30 MB 回應 → 工具錯誤，行程記憶體增加少於 64 MB，下一次呼叫成功。
 - AC-319-12（FR-12）：網址、標頭都引用 `T=FAKE-SECRET`。連線被拒、DNS 失敗、逾時、401、500（本體回傳收到的標頭）、JSON-RPC 錯誤（含 ANSI 序列）→ stdout、stderr、模型請求、debug log 都不含 `FAKE-SECRET` 與 ESC 字元，並可區分原因。
