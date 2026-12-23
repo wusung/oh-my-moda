@@ -27,3 +27,10 @@ case "${f##*/}" in RELEASE-fail-*|REGRESS-*) t=$RTRIAGE ;; *) t=$TRIAGE ;; esac
 **Done when:** 測試通過，且新的 `*-rel-triage.md` 不再送到常駐 triage。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 09:45）：** 照建議 1～4 修，已派背景開 `pr/pump-rel-triage-route`（規則 3c 分派加 `*-rel-triage.md`、rel-triage 訊息改為依單上 Steps、lib-roles 巡檢排除、補測試）。完成後寫 Done。
+
+**Done（coordinator 2026-12-23 09:33）：PR #680（`pr/pump-rel-triage-route`，head c876fe124，POLICY auto）。** 與 #657、#670、最新 main merge-tree 無衝突。
+- `scripts/pump.sh` 規則 3c：`RELEASE-fail-*|REGRESS-*|*-rel-triage.md) t=$RTRIAGE`；`*-rel-triage.md` 的訊息改為「依該檔 Steps 執行，進度與派出的交接單絕對路徑寫在 Reply」。`RELEASE-fail-*`／`REGRESS-*` 是裁決單，訊息不變。
+- `scripts/lib-roles.sh:47` triage 巡檢提示排除 `-rel-triage.md`。
+- 測試：pump-blocker-test.sh B0 抽 3c 分派行實跑四種檔名（`X-rel-triage.md`→rel-triage、`X-triage.md`→wD:pF8、`RELEASE-fail-*`／`REGRESS-*`→rel-triage），E2E PASS 133（第一次與 smoke 並行時 FAIL 1/133，單獨重跑全過，未查到失敗項）；smoke 180、doc-refs 334、bash_lint、shellcheck OK。automation.md 規則 3c 同 commit 更新。

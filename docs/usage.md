@@ -23,6 +23,12 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 > **安全提醒：工具核准提示顯示的命令可能被偽裝，與實際執行的不同。** 處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。預計 v0.10.0 正式版前修正；v0.8.0、v0.9.0 沒有修正版（D-180）。
 >
 > **安全提醒：模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。預計 v0.11.0 修正（D-181）。
+>
+> **安全提醒：只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具。** 請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。v0.8.0、v0.9.0 的專案另有設定檔時，使用者設定不生效（D-096），請把規則寫在專案設定檔。預計 v0.11.0 移除這個工具（D-182）。
+
+```json
+{"permissions": {"deny": ["fs"]}}
+```
 
 **核准詢問只採用詢問顯示之後輸入的內容（D-149）。** 回合進行中先輸入的文字（含還沒按 Enter 的）不會回答詢問，會留到回合結束後：
 
@@ -525,7 +531,24 @@ ommd --agents ./agents.json --agents-file -p "用 doc-reader 代理摘要 docs/ 
 - `name`、`description`、`prompt` 必填。
 - 互動模式與 `-p` 都適用。
 
-已知限制：定義中的 `tools` 欄位可以填寫，但 v0.10.0-rc.1 不會依它限制工具，子代理仍可使用全部工具。需要禁止某些工具時，請用 `permissions.deny` 規則。禁止寫入時，除了 `Edit`、`Write`，還要 deny `fs` 與 `Bash`（D-148）。
+#### 用 `tools` 限制子代理可用的工具
+
+v0.11.0 起，子代理只能使用其類型 `tools` 清單內的工具，自訂類型與內建類型（例如唯讀的 `explorer`）都適用。更早的版本可以填寫，但不會生效。
+
+```bash
+ommd --agents '[{"name":"doc-reader","description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。","tools":["Read","Grep"]}]' \
+  -p "用 doc-reader 代理摘要 docs/ 的內容"
+```
+
+- 未設定 `tools` 或填空清單 `[]`，代表可用全部工具。
+- 名稱不分大小寫，ommd 名稱與 Claude Code 名稱都可以，例如 `read` 與 `Read`、`EnterWorktreeTool` 與 `EnterWorktree`。
+- 清單只能縮小範圍：主會話以 settings 的 `tools` 或 `permissions.deny`（含 `--disallowed-tools`）排除的工具，列在清單裡也不會提供。
+- 不認得的名稱會略過，並在 stderr 印一次警告。清單裡沒有任何可用的名稱時，子代理沒有工具可用，不會退回全部工具。
+- 模型呼叫清單外的工具時不會執行，子代理會收到錯誤結果並繼續回合。
+- 主會話的工具不受影響。
+- `fs` 與 `Bash` 也能寫檔。唯讀的類型除了不列 `Edit`、`Write`，也不要列這兩個工具。
+
+v0.10.0 與更早的版本不會依 `tools` 限制工具，子代理仍可使用全部工具。需要禁止某些工具時，請用 `permissions.deny` 規則。禁止寫入時，除了 `Edit`、`Write`，還要 deny `fs` 與 `Bash`（D-148）。
 
 （對應 D-084）
 
@@ -548,7 +571,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 已知限制：
 
 - v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
-- 以 deny 限制讀取時，只 deny `Read` 不夠，還要 deny `fs`、`Grep`；Bash 命令也能讀檔。指定路徑的規則目前不可靠，機密檔請移出 ommd 讀得到的位置（D-148）。
+- 以 deny 限制讀取時，只 deny `Read` 不夠，還要 deny `fs`、`Grep`；Bash 命令也能讀檔。v0.11.0 以前，指定路徑的規則不可靠，機密檔請移出 ommd 讀得到的位置；v0.11.0 起（尚未出版）改以實際檔案比對，見「檔案路徑的權限規則」（D-148）。
 - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
 - deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
 - deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
@@ -653,31 +676,42 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 > **安全警告：目前的 sandbox 不是作業系統層的隔離，不要當成安全邊界，也不要用它執行不信任的程式或命令。** ommd 只檢查 Bash 命令的文字，間接執行的寫入與連線不一定會被擋下。需要隔離時，請在容器或虛擬機內執行 ommd。
 
-`ommd sandbox` 顯示目前的沙箱設定。要啟用沙箱，請在 `settings.json` 設定：
+`ommd sandbox` 只顯示目前的沙箱設定；設定檔有問題時，警告會印在 stderr。要啟用沙箱，請在 `settings.json` 設定：
 
 ```json
 {
   "sandbox": {
     "enabled": true,
     "filesystem": { "allowWrite": ["/data/out"], "denyWrite": ["/data/out/keep"] },
-    "network": { "allowedDomains": ["example.com"] }
+    "network": { "allowedDomains": ["example.com"] },
+    "excludedCommands": ["docker"],
+    "failIfUnavailable": true
   }
 }
 ```
+
+> **注意：以上鍵名自 v0.11.0 起適用（尚未出版）。** 更早的版本只認 `excluded_commands`、`fail_if_unavailable`、`allow_unsandboxed_commands`、`certificate_masking`，寫成 `failIfUnavailable` 等新鍵名不會生效，也沒有警告。那些版本的 `ommd sandbox --enable`、`--disable` 會顯示成功，但實際沒有作用；專案設定檔把內層區段寫成陣列時，也可能蓋掉使用者的限制（D-141、D-142）。
 
 以下設定只用來檢查命令文字，無法保證擋下所有寫入與連線：
 
 - `filesystem`：預設只允許寫入工作目錄與暫存目錄；`allowWrite` 增加可寫路徑，`denyWrite` 優先於 `allowWrite`。
 - `network.allowedDomains`：允許連線的網域。命令中直接寫出未列入的網域時會被拒絕。
-- `ommd sandbox --enable`、`--disable` 目前只會顯示訊息，不會啟用或停用任何工作階段的沙箱，也不會寫入設定檔。請改用 `settings.json`。
+- `excludedCommands`：命令的第一個字（或整段命令）與清單相符時，整段命令都不檢查寫入與網路限制，包括後面以 `&&`、`;` 串接的部分；`"*"` 代表全部命令。`filesystem.denyRead` 仍會檢查。
+- `failIfUnavailable`：`enabled` 為 `true` 且本鍵設為 `true` 時，系統缺少 `bwrap` 或 `socat` 就拒絕執行所有 Bash 命令。預設 `false`，照常執行。
+- `ommd sandbox --enable`、`--disable` 無法切換任何工作階段的沙箱，會顯示錯誤並以結束碼 1 結束，不寫入任何檔案。請改設 `settings.json` 的 `sandbox.enabled`。
+
+`filesystem`、`network`、`certificateMasking` 必須是 JSON 物件。任何一層（含 `--settings` 與 managed）寫成陣列等其他型別時，會印出警告、忽略該層的整個 `sandbox`（較低優先層的限制仍保留），權限相關呼叫一律拒絕，直到設定檔修正為止。
+
+**舊鍵名**：`excluded_commands`、`fail_if_unavailable`、`allow_unsandboxed_commands`、`certificate_masking` 已棄用，仍可使用，但會在 stderr 顯示警告。請改為 `excludedCommands`、`failIfUnavailable`、`allowUnsandboxedCommands`、`certificateMasking`。同一個設定檔兩種都寫時，以新鍵名為準。
 
 **已知限制**
 
-- 系統的 PATH 內必須同時有 `bwrap` 與 `socat`，上述檢查才會執行。缺少任一個時，ommd 只在啟動時顯示警告，所有命令照常執行。ommd 目前只確認這兩個程式存在，不會用它們隔離命令。
-- `excludedCommands` 與 `failIfUnavailable` 目前沒有作用，也不會顯示警告（D-142）。設了 `failIfUnavailable: true`，沙箱不可用時命令仍會執行。
+- 系統的 PATH 內必須同時有 `bwrap` 與 `socat`，上述檢查才會執行。缺少任一個時，ommd 只在啟動時顯示警告，所有命令照常執行（除非設了 `failIfUnavailable: true`）。ommd 目前只確認這兩個程式存在，不會用它們隔離命令。
+- 專案設定檔也能設定 `excludedCommands`、`enabled: false` 等鍵來放寬沙箱。開啟不信任的專案前，請先檢查它的設定檔。
+- `allowUnsandboxedCommands` 會載入並顯示在 `ommd sandbox`，但目前不影響命令執行。
 - 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
 
-（對應 SA-093 / REQ-073 / AC-073-01～07）
+（對應 SA-093 / REQ-073 / AC-073-01～07、D-141、D-142）
 
 ### ommd import 子命令（SA-088 / REQ-068）
 
@@ -770,7 +804,7 @@ CLAUDE_CODE_AUTO_MODE_MODEL=<模型> ommd --permission-mode auto
 ```
 
 - 優先順序：shell 環境變數、managed 設定、`--settings`／`OMMD_SETTINGS_FILE` 指定的檔案、使用者設定、會話主模型。
-- 專案內的設定檔（含 `.claude/settings.local.json`）不能指定分類器模型。`--safe-mode` 不讀取設定檔中的分類器模型。
+- 專案內的設定檔（含 `.claude/settings.local.json`）不能指定分類器模型。`--safe-mode` 與一般模式相同。
 - 分類器失敗時不會放行：互動模式改為詢問，`-p` 拒絕執行。訊息會列出模型名稱、失敗類別與處理方式。
 - 除錯紀錄含分類器模型、判定結果與耗時，不含機密參數。
 
@@ -831,9 +865,10 @@ auto mode 的適用版本與安全限制，見「auto mode 分類器必須明確
 | `--post` | 把結果以一則一般留言發到 PR／MR（`gh pr comment`／`glab mr note`）；target 不是 PR 時先報錯 |
 | `--no-post` | 不發留言 |
 | `--timeout <minutes>` | 整體逾時，預設 45，最小 1；逾時以非零結束、不印結果 |
-| `--trust-workspace` | 略過工作區信任確認 |
+| `--trust-workspace` | 只對本次執行信任目前資料夾，不詢問（全域旗標，見「未信任的專案不得取得 API 金鑰」） |
 
-- 工作區信任：未加 `--trust-workspace`、且目前資料夾不在 `~/.config/ommd/trusted-folders` 時，在終端機上會詢問並記住；非終端機（如 CI）直接報錯。
+- 工作區信任：未加 `--trust-workspace`（或 `OMMD_TRUST_WORKSPACE=1`）、且目前資料夾不受 `~/.config/ommd/trusted-folders` 涵蓋時，在終端機上會詢問並記住；非終端機（如 CI）直接報錯。
+- 信任上層目錄**不再涵蓋**其中的 git repo（D-113）：清單有 `~/work` 時，`~/work/repo` 會再詢問一次。資料夾路徑含換行時無法寫入清單，會報錯結束。
 - 部分代理失敗：成功的審查代理 ≥ 2 時照常完成，並在輸出與 `--json` 的 `failed_agents` 註明；少於 2 時以非零結束、不印結果。
 - 不接雲端審查服務，全部在本機以目前設定的模型執行。
 
@@ -1084,9 +1119,21 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 
 ### blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄（對應 SA-172）
 
-> **安全提醒：這兩個設定不能完全阻擋工作目錄外的存取。** 經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機。v0.8.0-rc.18 實測，v0.9.0、v0.10.0 尚未實測；預計 v0.11.0 修正（SA-172）。
+> **安全提醒：v0.11.0 之前的版本，這兩個設定不能完全阻擋工作目錄外的存取。** 經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機。v0.8.0-rc.18 實測，v0.9.0、v0.10.0 尚未實測；v0.11.0 起修正，尚未出版（SA-172）。
 
 `blockReads` 與 `blockWritesOutsideWorkingDirectories` 設定工作目錄圍欄，限制沙箱內的檔案讀寫範圍，降低存取工作目錄外資源的風險。
+
+v0.11.0 起（尚未出版）：
+
+```json
+{ "permissions": { "blockReadsOutsideWorkingDirectories": true, "blockWritesOutsideWorkingDirectories": true } }
+```
+
+- 限制 `Read`、`Grep`、`Glob`、`Write`、`Edit` 與 `fs`，所有權限模式都適用，依符號連結的實際指向判斷。`Glob` 與 `Grep` 的結果也不會列出範圍外的檔案。
+- 任一設定檔設為 `true` 就生效，包含 `.claude/settings.local.json`，其他設定檔無法關閉。
+- 要開放特定目錄，使用 `--add-dir`，或寫在使用者設定檔的 `permissions.additionalDirectories`；寫在專案設定檔不會放寬範圍。
+- `~/.claude` 與 `~/.ommd` 下的 `skills`、`plugins`、`rules`、`agents`、`commands`、`CLAUDE.md`、`AGENTS.md` 可讀不可寫。本會話的 scratchpad 可讀寫，deny 規則仍優先。
+- 這兩個設定只限制檔案工具，不能當成 `Bash` 指令的隔離；需要隔離時請用容器或虛擬機。
 
 （對應 SA-172）
 
@@ -1095,6 +1142,12 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 `disableBypassPermissionsMode` 與 `disableAutoMode` 作為 managed 政策閘門，控制是否允許繞過權限提示與自動模式行為。
 
 > 已知限制：優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響。預計 v0.11.0 修正（D-175）。
+
+v0.11.0 起（尚未出版），要求的模式被擋下時，會在 stderr 印一行警告，每個閘門每次啟動最多一行。`--permission-mode` 旗標與 `prompts: auto` 被擋下時也會警告，`source` 是設定檔的絕對路徑：
+
+```text
+warning: permission-mode-gate key=permissions.disableBypassPermissionsMode source=/etc/oh-my-moda/managed-settings.json requested=prompts:auto fallback=Manual
+```
 
 （對應 SA-173）
 
@@ -1109,6 +1162,13 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 > **安全提醒：使用 v0.8.0-rc.19、v0.9.0-rc.8、v0.10.0-rc.3 以前（含）的候選版時，啟動前請設定環境變數 `OMMD_TMPDIR=/dev/null`。** 這些版本在預設權限下，部分命令與寫檔可能不經詢問就執行，包括寫到工作目錄以外。設定後會停用會話暫存目錄，並恢復正常詢問。v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 已修正，不需要再設定（D-164）。
 
 每個 session 都有專屬的 scratchpad 目錄，用於儲存臨時檔案與中間產出，session 結束後可依設定清理。
+
+v0.11.0 起（尚未出版）：
+
+- session 結束後保留，超過 `cleanupPeriodDays`（預設 30 天）時與會話紀錄一起刪除。沒有會話紀錄的目錄，內容超過同樣天數未修改也會刪除。`ommd purge` 不刪 scratchpad。
+- 要保留的成果請讓模型寫回專案，不要留在 scratchpad。
+- 根目錄無法寫入，或路徑中有符號連結、屬於其他使用者的目錄時，ommd 印一次警告並停用 scratchpad，會話照常進行。
+- 以不同 HOME 或 `OMMD_SESSIONS_DIR` 執行、又共用同一個暫存根目錄時，請各自設定 `OMMD_TMPDIR`，避免過期的 scratchpad 被另一邊清除。
 
 （對應 SA-197）
 
@@ -1379,18 +1439,21 @@ CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
 - Plan usage：`OMMD_USAGE_ENDPOINT` 指定用量端點（GET，回應 `{"five_hour": {"utilization": 42, "resets_at": "..."}, "seven_day": {...}}`）；未設定時不發請求。成功時快照寫入 session 目錄 `usage-snapshot.json`；端點失敗（含 429）時顯示 60 分鐘內快照並標註 `Showing last-known usage` 與快照年齡，無快照則顯示明確錯誤。
 - Breakdown：`--detail` 顯示；`--window d|w`（或 `24h|7d`）切換視窗並隱含 `--detail`。資料來源為 session 目錄內修改時間落在視窗內的 `*.messages.jsonl`。
 
+互動模式與 `-p`（v0.11.0 起，尚未出版）：
+- 互動 `/usage`、`/cost`、`/stats` 輸出相同，內容等於 `ommd usage --detail`；可直接指定視窗，例如 `/usage w`。
+- 顯示後不必按 Enter：`d` 切到 24h、`w` 切到 7d、`r` 重試用量端點（保留目前視窗）。按 Esc 或開始輸入其他文字即結束。快捷鍵後 0.25 秒內又有輸入時視為一般打字；打字較慢且第一個字是 `d`、`w`、`r` 時，請先按 Esc。
+- `-p "/usage"`、`-p "/cost"`、`-p "/stats"`（文字輸出）在本機處理，不送模型請求。
+
 目前尚未支援（上方部分項目為 REQ-081 目標）：
-- 互動畫面按鍵 `d`／`w`／`r`：ommd 尚無互動 `/usage` 畫面。請改用 `--window d|w` 切換視窗，重試則再執行一次 `ommd usage`。
 - `/clear` 後 Session 區塊歸零、API／牆鐘時長、Prompt cache 細項：會話歷史檔沒有這些資料，目前不顯示。
 - moda／LiteLLM 沒有 plan usage 端點：未設定 `OMMD_USAGE_ENDPOINT` 時不顯示方案用量。
 - `modelPricing` 的單一模型鍵以模型原名精確比對；帶 `anthropic/` 前綴或寫成 `-4-5` 的模型名對不到單一模型鍵，只會套用 `*`。
 
 使用範例：
 ```bash
-ommd /usage
-ommd /cost
-ommd /stats
-ommd /usage all
+ommd usage --detail
+ommd usage --window w
+ommd -p "/usage"
 ommd /compact "保留與當前任務相關的關鍵資訊"
 ```
 
@@ -1474,6 +1537,10 @@ ommd autocompact auto
 ### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
 
 > 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
+>
+> 已知限制：hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）。
+>
+> 用 hook 檢查讀寫時，另外要在 `permissions.deny` 加入 `"fs"`，見「權限提示與自動允許清單」（D-182）。
 
 `ommd hooks` 列出可用的 hook 事件與其語義，目前支援 Interrupt 事件。
 
@@ -2180,23 +2247,45 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 ```
 
 - 查看目前清單：互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
-- `/permissions` 會逐層列出所有 settings 層（user→project→local→CLI→managed），由 D-096 設定各層逐鍵深合併後呈現；managed 層最高，各層分段解析並剔除壞欄位，整檔語法錯誤 fail-closed 僅略過該層；safe mode 不載入任何層。
+- `/permissions` 會逐層列出所有 settings 層（user→project→local→CLI→managed），由 D-096 設定各層逐鍵深合併後呈現；managed 層最高，各層分段解析並剔除壞欄位，整檔語法錯誤 fail-closed 僅略過該層。
 
 （對應 SA-013）
 
 ### settings 各層逐鍵深合併（D-096）
 
-settings 各層（user→project→local→CLI→managed）以逐鍵深合併，managed 層最高；`OMMD_SETTINGS_FILE`（CLI／自訂設定層）納入 `layer_merge::load_file_layers`，經 `candidate_settings_paths` 併入後壓在檔案層頂端。各層分段解析並以 `strip_failed` 剔除壞欄位；整檔語法錯誤 fail-closed 僅略過該層；`fallbackModel` 整體取代；`settings.local.json` 為 `local` 層，受 `OMMD_SETTING_SOURCES` 的 `local` 控制；safe mode 不載入任何層。
+settings 各層（user→project→local→CLI→managed）以逐鍵深合併，managed 層最高；`OMMD_SETTINGS_FILE`（CLI／自訂設定層）納入 `layer_merge::load_file_layers`，經 `candidate_settings_paths` 併入後壓在檔案層頂端。各層分段解析並以 `strip_failed` 剔除壞欄位；整檔語法錯誤 fail-closed 僅略過該層；`fallbackModel` 整體取代；`settings.local.json` 為 `local` 層，受 `OMMD_SETTING_SOURCES` 的 `local` 控制；safe mode 照常合併各層，只移除自訂項目（見下節）。
 
 互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單，並逐層顯示所有 settings 層；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
 
 （對應 D-096）
 
+### safe mode 停用與保留的設定（D-174）
+
+```bash
+ommd --safe-mode
+ommd -p --safe-mode "<訊息>"
+```
+
+用來判斷問題是否由自訂項目造成。它不會放寬任何限制。
+
+- **停用**：使用者、專案與 `--settings` 的 hooks、狀態列；外掛；技能；設定檔中的 `keybindings`；自訂輸出樣式。
+- **照常生效**：各層的 `permissions` 規則、`defaultMode`、`additionalDirectories` 與模式閘門；`model`、`sandbox`、內建輸出樣式等一般設定；權限相關的命令列旗標。
+- **managed 設定**：權限規則、模式閘門、模型與 MCP 限制、hooks、狀態列照常；技能與 `keybindings` 停用。
+- 專案設定檔（含 `.claude/settings.local.json`）的 `permissions.allow` 與 `allowedTools` 不採用，並印出警告；`deny`、`ask` 照常。
+- 設定檔損毀時與一般模式相同：需要權限的呼叫一律拒絕，並指出損毀的檔案。
+- 不清理過期的工作階段（`cleanupPeriodDays`）。
+- `AGENTS.md`、MCP 伺服器與 `--agents` 目前仍會載入。
+- 啟動時在 stderr 說明停用與保留的項目，stdout 不受影響。
+
+（對應 D-174 / REQ-051 FR-051-03～08）
+
 ### managed settings 優先於使用者與專案設定（D-100）
 
-> **安全提醒：使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效。** 需要這些限制時，不要使用這個旗標。尚無修正版（D-174）。
+> **安全提醒：v0.11.0 之前的版本使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效。** 需要這些限制時，不要在這些版本使用這個旗標。v0.11.0 起修正，尚未出版（D-174）。
 
-管理者可在 `/etc/oh-my-moda/managed-settings.json`（或環境變數 `OMMD_MANAGED_SETTINGS_FILE` 指定的檔案）強制組織設定。managed 有寫的鍵以 managed 為準，沒寫的鍵才取使用者、專案等設定檔的值；明確寫成預設值也算有寫。
+> **安全提醒：v0.11.0 之前的版本，組織管理層（managed）的限制也可能被本機使用者以環境變數繞過。** 不要在這些版本把這些限制當成強制管控。v0.11.0 起修正，尚未出版（D-174）。
+
+管理者可在 `/etc/oh-my-moda/managed-settings.json` 強制組織設定。這個檔案存在時一律以它為準，讀不到或損毀時需要權限的呼叫一律拒絕；v0.11.0 起，以環境變數指定的其他檔案只在它不存在時採用，否則忽略並警告（D-174）。實際採用的檔案可用 `ommd doctor` 查看。managed 有寫的鍵以 managed 為準，沒寫的鍵才取使用者、專案等設定檔的值；明確寫成預設值也算有寫。
 
 ```json
 {
@@ -2337,6 +2426,68 @@ ommd plugin update repo                               # 重新 clone 並換版�
 
 （對應 D-103）
 
+### 檔案路徑的權限規則（D-148 / REQ-298）
+
+適用於 v0.11.0 起（尚未出版）。更早的版本只比對文字，換一種路徑寫法或改用其他工具就可能繞過；使用那些版本時，機密檔請移出 ommd 讀得到的位置。
+
+`permissions.deny`、`ask`、`allow` 的 `Read(路徑)` 與 `Edit(路徑)` 比對的是實際檔案。`secret.txt`、`./secret.txt`、`sub/../secret.txt`、絕對路徑與 `~/…` 只要指向同一個檔，結果就相同。
+
+**要保護檔案，請寫 `Read(路徑)`：**
+
+```json
+{ "permissions": { "deny": ["Read(.env)", "Read(secrets/**)", "Read(~/.ssh/**)"] } }
+```
+
+這會擋下讀取、搜尋、列出，以及寫入。只寫工具名的 `Read` 不夠：它停用 Read 工具，但 Grep、Glob 仍會顯示檔案內容或名稱。
+
+#### 規則適用哪些工具
+
+| 規則 | 適用 |
+|---|---|
+| `Read(路徑)` | Read、Grep、Glob、`fs` 的讀取與列出；在 `deny` 中另外擋 Write、Edit、`fs` 的寫入 |
+| `Edit(路徑)` | Write、Edit、`fs` 的寫入 |
+| `Read`、`Edit`、`Write`（只寫工具名） | 該工具；在 `deny`、`ask` 中另外包含 `fs` 的對應操作。`deny` 的 `Read` 也擋寫入 |
+
+搜尋或列出上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。
+
+#### 路徑寫法
+
+| 寫法 | 涵蓋範圍 |
+|---|---|
+| `Read(secret.txt)`、`Read(*.pem)` | 啟動目錄下任何深度 |
+| `Read(config/prod.json)` | 啟動目錄下的這個路徑 |
+| `Read(secrets/**)` | 整個目錄。`deny`、`ask` 比對任何深度的 `secrets`；`allow` 只比對啟動目錄下的 |
+| `Read(~/.ssh/**)` | 家目錄下 |
+| `Read(//etc/hosts)` | 絕對路徑，以**兩個**斜線開頭 |
+| `Read(//**/secret.txt)` | 任何位置的這個檔名 |
+
+- `*` 不跨越 `/`，`**` 才會；`?`、`[…]` 是萬用字元，`{a,b}` 是一般文字。
+- **相對規則只涵蓋啟動目錄**，在 `deny`、`ask` 中另含附加目錄（`--add-dir`、`additionalDirectories`），不擋其他位置的檔案。要擋所有位置，請用 `Read(//**/檔名)`；要擋所有檔案，請用 `Read(//**)`、`Edit(//**)`。
+- **不分大小寫**，Linux 也是。`allow` 的 `Edit(X.txt)` 也會放行 `x.txt`。
+- `allow` 規則不會讓模型免核准寫入 `.git`、`.claude`、`.bashrc` 等受保護路徑。
+
+#### 會出現啟動警告的寫法
+
+| 寫法 | 行為 | 請改用 |
+|---|---|---|
+| `Write(路徑)`、`NotebookEdit(路徑)` | `allow` 不生效；`deny`、`ask` 只比對文字 | `Edit(路徑)` |
+| `Grep(路徑)`、`Glob(路徑)` | 不生效（`deny`、`ask` 的 `**` 除外） | `Read(路徑)` |
+| `fs(路徑)` | 不生效（`deny`、`ask` 的 `**` 除外） | `Read(路徑)` 或 `Edit(路徑)` |
+| `Read(/絕對路徑)`（單一斜線） | `deny`、`ask` 照舊生效 | `Read(//絕對路徑)` |
+| 含 `..` 的路徑 | `allow` 不生效；`deny`、`ask` 只比對文字 | `//` 開頭的絕對路徑 |
+| `Read(!路徑)` | 尚不支援，不生效 | — |
+
+「只比對文字」表示模型換一種路徑寫法就可能擋不住，請依警告改寫。
+
+#### 目前的限制
+
+`deny` 的檔案仍可能經由下列方式讀到或改到：
+
+- **符號連結**：連結的名稱不符合規則時，不會檢查它指向哪個檔案。
+- **Bash 指令**：`cat`、`grep`、`sed`、`>` 等指令不受 `Read(路徑)`、`Edit(路徑)` 限制。請另外限制 Bash 工具，或使用作業系統的檔案權限。
+
+（對應 D-148 / REQ-298）
+
 ### 權限模式接受 Claude Code 的值與 defaultMode 鍵（D-058）
 
 settings 與 `--permission-mode` 都接受 Claude Code 的權限模式值，不分大小寫。修正前，`"bypassPermissions"` 這類 camelCase 值會被當成未知值，`permissions.defaultMode` 也會被忽略。
@@ -2369,6 +2520,44 @@ ommd --permission-mode bypassPermissions -p "..."
 
 （對應 D-058）
 
+### 未信任的專案不得取得 API 金鑰（D-113）
+
+適用於 v0.11.0 起（尚未出版）。
+
+repo 內的設定檔可以指定 `model.endpoint`。為避免在不可信的 repo 執行 ommd 時把你的金鑰送到對方指定的主機，下列四項同時成立時，ommd 會在送出任何請求前報錯，結束碼 1，互動模式與 `-p` 相同：
+
+1. endpoint 來自專案層：`ommd.json`／`.yaml`／`.yml`、`.claude/settings.json`／`.yaml`／`.yml`、`.claude/settings.local.json`。
+2. 金鑰不是寫在同一個檔裡，例如來自 `ommd auth login`、環境變數、使用者設定，或另一個專案檔。
+3. 資料夾尚未受信任。
+4. endpoint 主機不是本機（`localhost`、`127.0.0.0/8`、`::1`）。
+
+```
+Error: not sending your API key to llm.example.com.
+The model endpoint is set by /home/me/repo/ommd.json, and this folder is not trusted: /home/me/repo
+To trust it for this run, add --trust-workspace (or set OMMD_TRUST_WORKSPACE=1).
+To always trust it, add the folder path as a line in ~/.config/ommd/trusted-folders.
+```
+
+endpoint 寫在使用者設定、managed 設定、`--settings` 指定的檔或 `OMMD_BASE_URL` 時不受影響。`auth status`、`plugin list` 等不需要模型的命令照常執行；`ommd doctor` 會在 endpoint 後標示 `not trusted`。`ommd setup-token` 也會檢查，而且在讀取憑證之前就拒絕；專案檔自帶金鑰也一樣。
+
+信任資料夾的方式：
+
+| 方式 | 範圍 |
+|---|---|
+| `--trust-workspace` | 本次執行，不寫入清單；所有命令都可使用 |
+| `OMMD_TRUST_WORKSPACE=1` | 同上，適合 CI。只認 `1`，而且只讀啟動時的環境變數，寫在設定檔的 `env` 無效；不會傳給 Bash、hook、MCP 等子程序 |
+| `~/.config/ommd/trusted-folders` 加一行絕對路徑 | 長期 |
+
+清單的比對規則：
+
+- 信任一個資料夾會涵蓋其子目錄，但不涵蓋其中的其他 git repo，每個 repo 都要各自列入。
+- git worktree 以主 checkout 的資料夾判定。
+- `/` 與家目錄本身不採用；`#` 開頭與空行略過。
+
+這項檢查只管 ommd 自己送出的金鑰。專案的 hooks 與 `statusLine` 命令仍會執行，請勿在不信任的 repo 執行 ommd。
+
+（對應 D-113／REQ-292）
+
 ### 專案層設定不得放寬權限模式（D-117）
 
 repo 內的設定檔不能自行關閉權限核准。下列值寫在專案層（`ommd.json`／`.yaml`／`.yml`、`.claude/settings.json`／`.yaml`／`.yml`、`.claude/settings.local.json`）時一律忽略，資料夾已受信任也一樣：
@@ -2391,7 +2580,7 @@ ommd --settings ci-settings.json -p "..."           # 明示指定的設定檔�
 { "permissions": { "defaultMode": "bypassPermissions" } }
 ```
 
-`permissions` 與 `sandbox` 必須是 JSON 物件。任何一層寫成陣列、字串、數字或 `null` 時，該區段視為解析失敗：印出警告、忽略該層的這個區段（較低優先層的 `deny` 等設定仍保留），權限相關呼叫一律拒絕，直到設定檔修正為止。
+`permissions` 與 `sandbox` 必須是 JSON 物件。任何一層寫成陣列、字串、數字或 `null` 時，該區段視為解析失敗：印出警告、忽略該層的這個區段（較低優先層的 `deny` 等設定仍保留），權限相關呼叫一律拒絕，直到設定檔修正為止。`sandbox` 內的 `filesystem`、`network`、`certificateMasking` 也適用同一規則（D-141）。
 
 （對應 D-117／REQ-293 FR-293-13、REQ-289 FR-289-03）
 
@@ -2591,8 +2780,8 @@ v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最�
 
 已知限制：
 
-- JS／Python 專案偵測不到函式命名慣例。
-- 以類別方法為主的 2 空格縮排專案，會誤判為 4 空格。
+- v0.11.0 之前的版本，JS／Python 專案偵測不到函式命名慣例；以類別方法為主的 2 空格縮排專案，會誤判為 4 空格。v0.11.0 起（尚未出版）支援 Rust、JavaScript／TypeScript 與 Python，縮排寬度改依每層增加量推算。
+- 專案內寫法分歧或證據不足時，結果顯示為 `unclear`。箭頭函式與其他語言沒有專用的命名規則。
 - 遇到以上情況，或需要固定風格時，請把縮排與命名規則寫在 `CLAUDE.md`／`AGENTS.md`。
 - v0.9.0-rc.4 以前只有偵測模組，尚未接入 system prompt，模型不會自動得知偵測結果。
 
@@ -2600,7 +2789,7 @@ v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最�
 
 ### 預設拒絕系統破壞指令；deny 規則在所有模式生效（SA-254）
 
-> **安全提醒：使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效。** 需要這些限制時，不要使用這個旗標。尚無修正版（D-174）。
+> **安全提醒：v0.11.0 之前的版本使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效。** 需要這些限制時，不要在這些版本使用這個旗標。v0.11.0 起修正，尚未出版（D-174）。
 
 Bash 工具執行前，ommd 會先擋下會破壞系統的指令，不論權限模式（含 `--permission-mode bypassPermissions`）都一律拒絕，不需要自行設定 `permissions.deny`：
 
@@ -2678,6 +2867,8 @@ session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目
 - `allow`：以 `updatedInput` 取代原參數後執行（仍經過 worktree 隔離檢查）。
 - `deny`：`message` 原樣作為 tool_result 回給模型。
 - 伺服器不在 `--mcp-config` 中時以 exit 1 結束；`stdio`（SDK 控制協定）不支援，會明確報錯。
+
+> 已知限制：核准工具收到的 Write、Edit 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）。
 
 ```bash
 ommd -p --mcp-config approver.json --permission-prompt-tool mcp__approver__check "修改 README"

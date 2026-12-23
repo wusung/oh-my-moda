@@ -59,14 +59,7 @@ fn utf8_locale() -> bool {
 /// DEL, C1 controls, and bidirectional/invisible characters with U+FFFD.
 fn sanitize_for_terminal(s: &str) -> String {
     s.chars()
-        .map(|c| match c {
-            '\n' | '\t' => c,
-            c if (c as u32) < 0x20 => '\u{FFFD}', // Control characters except \n, \t
-            c if (0x7f..=0x9f).contains(&(c as u32)) => '\u{FFFD}', // DEL + C1 controls
-            '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
-                | '\u{2028}' | '\u{2029}' | '\u{feff}' => '\u{FFFD}', // Bidi/invisible
-            _ => c,
-        })
+        .map(|c| if crate::prompt_text::is_terminal_control(c) { '\u{FFFD}' } else { c })
         .collect()
 }
 
@@ -78,13 +71,16 @@ fn tint(code: &str, s: &str) -> String {
     }
 }
 
-/// Terminal column count via ioctl(TIOCGWINSZ) on unix; fallbacks: `COLUMNS`, then 80.
-fn terminal_width() -> usize {
+/// Terminal column count via ioctl(TIOCGWINSZ) on unix (stdout, then stderr, where some
+/// prompts are shown); fallbacks: `COLUMNS`, then 80.
+pub(crate) fn terminal_width() -> usize {
     #[cfg(unix)]
-    unsafe {
-        let mut ws: libc::winsize = std::mem::zeroed();
-        if libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut ws) == 0 && ws.ws_col > 0 {
-            return ws.ws_col as usize;
+    for fd in [libc::STDOUT_FILENO, libc::STDERR_FILENO] {
+        unsafe {
+            let mut ws: libc::winsize = std::mem::zeroed();
+            if libc::ioctl(fd, libc::TIOCGWINSZ, &mut ws) == 0 && ws.ws_col > 0 {
+                return ws.ws_col as usize;
+            }
         }
     }
     if let Ok(v) = std::env::var("COLUMNS") {

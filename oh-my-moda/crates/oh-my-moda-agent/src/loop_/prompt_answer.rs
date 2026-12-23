@@ -125,7 +125,8 @@ impl AgenticLoop {
 /// 終端 y/n 詢問；EOF 或讀取錯誤視為拒絕。
 async fn terminal_prompt(description: &str) -> Result<bool, anyhow::Error> {
     loop {
-        let question = format!("\nPermission required for: {description}\nAllow this action? [y/n]: ");
+        let shown = crate::prompt_text::prompt_text("Permission required for: ", description);
+        let question = format!("\n{shown}\nAllow this action? [y/n]: ");
         let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
             let mut input = String::new();
             let n = oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input)?;

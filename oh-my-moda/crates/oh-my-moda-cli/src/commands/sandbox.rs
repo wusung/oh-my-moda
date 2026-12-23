@@ -1,9 +1,8 @@
-//! `ommd sandbox` — 沙箱狀態查詢與會話內切換（REQ-073 / FR-073-01）。
+//! `ommd sandbox` — 沙箱設定查詢（REQ-073 / FR-073-01）。
 //!
 //! 顯示 `sandbox.enabled` 與各項限制（寫入／網路／excludedCommands／failIfUnavailable /
-//! 憑證遮罩）的有效設定，並支援 `--enable`/`--disable` 切換會話內沙箱。
-//! 實際的 OS 層隔離（bubblewrap / proxy 代理）由執行階段在 Bash 工具呼叫時套用；
-//! 本子命令只負責設定讀取、狀態回報與純函式規則比對（可被單元測試驗證）。
+//! 憑證遮罩）的有效設定。本指令是獨立行程，無法切換任何會話；`--enable`／`--disable`
+//! 只回報錯誤（D-142），會話內切換屬 SA-093。執行階段只檢查命令文字，沒有 OS 層隔離。
 
 use crate::*;
 use clap::Args;
@@ -12,20 +11,27 @@ use oh_my_moda_config::settings::sandbox::{SandboxFilesystem, SandboxSettings};
 #[cfg(test)]
 mod tests;
 
+/// `--enable`／`--disable` 的錯誤訊息。
+const SWITCH_UNSUPPORTED: &str = "error: ommd sandbox 無法切換工作階段的沙箱，也不會寫入設定檔；\
+     請改設 settings（例如 ~/.ommd/settings.json）的 sandbox.enabled，再重新啟動 ommd";
+
 /// 載入 settings 並回傳其 sandbox 區段（與 doctor 子命令同樣唯讀載入，不改動檔案）。
+/// 設定檔的警告寫到 stderr：區段解析失敗時，顯示的狀態不含該層設定，須讓使用者知道。
 fn load_sandbox_settings() -> SandboxSettings {
-    oh_my_moda_config::settings::Settings::load_with_report(false)
-        .settings
-        .sandbox
+    let report = oh_my_moda_config::settings::Settings::load_with_report(false);
+    for line in report.warning_lines_once() {
+        eprintln!("{line}");
+    }
+    report.settings.sandbox
 }
 
 /// `ommd sandbox [--enable|--disable]` 參數。
 #[derive(Debug, Args)]
 pub(crate) struct SandboxArgs {
-    /// 啟用沙箱（僅本會話有效；持久化請寫 settings.json 的 sandbox.enabled）。
+    /// 不支援：本指令不能切換會話。請改設 settings 的 sandbox.enabled 為 true。
     #[clap(long, action = clap::ArgAction::SetTrue, conflicts_with = "disable")]
     pub(crate) enable: bool,
-    /// 停用沙箱並輸出停用警告（FR-073-08）。
+    /// 不支援：本指令不能切換會話。請改設 settings 的 sandbox.enabled 為 false。
     #[clap(long, action = clap::ArgAction::SetTrue, conflicts_with = "enable")]
     pub(crate) disable: bool,
 }
@@ -130,53 +136,49 @@ pub(crate) fn mask_certificate(value: &str, session_id: &str) -> String {
 
 /// 執行 `ommd sandbox` 子命令。
 pub(crate) fn run(args: SandboxArgs) {
-    let settings = load_sandbox_settings();
-    let mut status = sandbox_status(&settings);
-    if args.enable {
-        status.enabled = true;
-        println!("沙箱已啟用（本會話）：寫入限制、網路代理、excludedCommands、憑證遮罩生效。");
-    } else if args.disable {
-        status.enabled = false;
-        println!("警告：沙箱已停用（本會話）。shell 命令將以完整使用者權限執行，不受 sandbox.enabled 限制（FR-073-08）。");
-    } else {
-        if status.enabled {
-            println!("沙箱：已啟用");
-        } else {
-            println!("沙箱：已停用");
-        }
-        println!("  failIfUnavailable: {}", status.fail_if_unavailable);
-        println!("  allowUnsandboxedCommands: {}", status.allow_unsandboxed_commands);
-        if !status.excluded_commands.is_empty() {
-            println!("  excludedCommands: {}", status.excluded_commands.join(", "));
-        }
-        if !status.allow_write.is_empty() {
-            println!("  filesystem.allowWrite: {}", status.allow_write.join(", "));
-        }
-        if !status.deny_write.is_empty() {
-            println!("  filesystem.denyWrite: {}", status.deny_write.join(", "));
-        }
-        if !status.deny_read.is_empty() {
-            println!("  filesystem.denyRead: {}", status.deny_read.join(", "));
-        }
-        if let Some(p) = &status.proxy {
-            println!("  network.proxy: {p}");
-        }
-        if !status.allowed_domains.is_empty() {
-            println!("  network.allowedDomains: {}", status.allowed_domains.join(", "));
-        }
-        if !status.cert_masking_paths.is_empty() {
-            println!(
-                "  certificateMasking.paths: {}",
-                status
-                    .cert_masking_paths
-                    .iter()
-                    .map(|p| p.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            );
-        }
-        if !status.enabled {
-            println!("警告：沙箱未啟用，shell 命令不受 OS 層隔離（FR-073-08）。");
-        }
+    if args.enable || args.disable {
+        eprintln!("{SWITCH_UNSUPPORTED}");
+        std::process::exit(1);
     }
+    let status = sandbox_status(&load_sandbox_settings());
+    if status.enabled {
+        println!("沙箱：已啟用");
+    } else {
+        println!("沙箱：已停用");
+    }
+    println!("  failIfUnavailable: {}", status.fail_if_unavailable);
+    println!("  allowUnsandboxedCommands: {}", status.allow_unsandboxed_commands);
+    if !status.excluded_commands.is_empty() {
+        println!("  excludedCommands: {}", status.excluded_commands.join(", "));
+    }
+    if !status.allow_write.is_empty() {
+        println!("  filesystem.allowWrite: {}", status.allow_write.join(", "));
+    }
+    if !status.deny_write.is_empty() {
+        println!("  filesystem.denyWrite: {}", status.deny_write.join(", "));
+    }
+    if !status.deny_read.is_empty() {
+        println!("  filesystem.denyRead: {}", status.deny_read.join(", "));
+    }
+    if let Some(p) = &status.proxy {
+        println!("  network.proxy: {p}");
+    }
+    if !status.allowed_domains.is_empty() {
+        println!("  network.allowedDomains: {}", status.allowed_domains.join(", "));
+    }
+    if !status.cert_masking_paths.is_empty() {
+        println!(
+            "  certificateMasking.paths: {}",
+            status
+                .cert_masking_paths
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    if !status.enabled {
+        println!("警告：sandbox.enabled 為 false，不檢查 shell 命令的寫入與網路限制（FR-073-08）。");
+    }
+    println!("注意：sandbox 只檢查命令文字，不是 OS 層隔離。");
 }

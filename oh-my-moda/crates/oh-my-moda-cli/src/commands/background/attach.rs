@@ -28,6 +28,9 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
     cmd.arg("--resume").arg(&conversation).env_remove(super::daemon::WORKER_ENV);
     if let Some(dir) = latest.cwd.as_deref().filter(|d| std::path::Path::new(d).is_dir()) {
         cmd.current_dir(dir);
+        if super::trust::recorded(&latest.argv) {
+            cmd.arg(super::trust::FLAG);
+        }
     }
     match cmd.status() {
         Ok(status) => std::process::exit(status.code().unwrap_or(1)),

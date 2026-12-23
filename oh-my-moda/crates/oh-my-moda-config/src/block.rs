@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
+use crate::managed_path::{is_absent, managed_settings_path};
 use crate::permission::resolve::resolve_path;
 
 mod fence;
@@ -27,18 +28,6 @@ pub struct BlockConfig {
 
 fn load_env(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|v| !v.is_empty())
-}
-
-/// managed settings 路徑：`$OMMD_MANAGED_SETTINGS_FILE`（舊名 `OMD_MANAGED_SETTINGS_FILE`
-/// 後備），否則 `/etc/oh-my-moda/managed-settings.json`（存在時）。
-fn managed_settings_path() -> Option<PathBuf> {
-    for key in ["OMMD_MANAGED_SETTINGS_FILE", "OMD_MANAGED_SETTINGS_FILE"] {
-        if let Some(p) = load_env(key) {
-            return Some(PathBuf::from(p));
-        }
-    }
-    let p = PathBuf::from("/etc/oh-my-moda/managed-settings.json");
-    p.exists().then_some(p)
 }
 
 /// 使用者／專案層設定檔候選（layer 標籤，與 `settings::candidate_settings_paths` 對齊）。
@@ -107,7 +96,8 @@ fn load_block_config() -> BlockConfig {
     let mut stopped = false;
 
     for (layer, path) in all_setting_layers() {
-        if !path.exists() {
+        // managed 檔存在但讀不到（權限不足、斷掉的連結）不得略過，交給下方 fail-closed。
+        if !path.exists() && (layer != "managed" || is_absent(&path)) {
             continue;
         }
         match permissions_block_bools(&path) {
