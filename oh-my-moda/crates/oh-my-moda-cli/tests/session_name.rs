@@ -58,6 +58,7 @@ fn ac_056_01_interactive_prompt_shows_name_under_pty() {
         .env("TERM", "xterm-256color")
         .env("OMMD_SESSIONS_DIR", sessions.path())
         .env("OMMD_BASE_URL", "http://127.0.0.1:1") // never reached: /exit before any model call
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")
@@ -127,6 +128,16 @@ fn ac_056_02_session_store_name_persisted() {
     );
 }
 
+/// Stops the server on every exit path, including a panic.
+struct KillOnDrop(std::process::Child);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 // AC-056-04: remote-control ("cloud") mode names the session after --name.
 // Mock endpoint only: a local TCP client handshakes with the spawned
 // `ommd --remote-control` server and reads the session name off the wire.
@@ -141,7 +152,7 @@ fn ac_056_04_remote_control_session_named_via_handshake() {
 
     let home = isolated_dir("rc-home");
     let sessions = isolated_dir("rc-sessions");
-    let mut child = Command::new(BIN)
+    let child = Command::new(BIN)
         .arg("--remote-control")
         .arg("--name")
         .arg("mysession")
@@ -150,6 +161,7 @@ fn ac_056_04_remote_control_session_named_via_handshake() {
         .env("OMMD_REMOTE_KEYS", "test-key")
         .env("OMMD_REMOTE_BIND", format!("127.0.0.1:{port}"))
         .env("OMMD_BASE_URL", "http://127.0.0.1:1") // no model call expected
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")
@@ -158,6 +170,7 @@ fn ac_056_04_remote_control_session_named_via_handshake() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn ommd --remote-control");
+    let mut server = KillOnDrop(child);
 
     // Wait for the server to accept connections and answer the handshake (deadline 15s).
     // REL-v0.1.4：高負載下 listener 剛起來時可能先 reset 第一個連線（load 36 時 4 次失敗 1 次），重連到期限內為止。
@@ -165,6 +178,7 @@ fn ac_056_04_remote_control_session_named_via_handshake() {
     let line = loop {
         let attempt = (|| -> std::io::Result<String> {
             let stream = TcpStream::connect(("127.0.0.1", port))?;
+            stream.set_read_timeout(Some(Duration::from_secs(5)))?;
             let mut reader = BufReader::new(stream.try_clone()?);
             let mut writer = stream;
             writer.write_all(b"AUTH test-key\n")?;
@@ -186,7 +200,7 @@ fn ac_056_04_remote_control_session_named_via_handshake() {
                     Instant::now() < deadline,
                     "remote-control handshake did not succeed within 15s: {e}"
                 );
-                if let Some(status) = child.try_wait().expect("try_wait") {
+                if let Some(status) = server.0.try_wait().expect("try_wait") {
                     panic!("ommd --remote-control exited early with {status}");
                 }
                 std::thread::sleep(Duration::from_millis(100));
@@ -194,8 +208,7 @@ fn ac_056_04_remote_control_session_named_via_handshake() {
         }
     };
 
-    let _ = child.kill();
-    let _ = child.wait();
+    drop(server);
 
     assert_eq!(
         line.trim(),

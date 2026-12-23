@@ -89,6 +89,8 @@ fn cli_rejects_invalid_prefix() {
     Command::cargo_bin("ommd")
         .unwrap()
         .env("OMMD_REMOTE_KEYS", "test-key")
+        .env("OMMD_TRUST_WORKSPACE", "1")
+        .timeout(std::time::Duration::from_secs(60))
         .arg("--remote-control")
         .arg("--remote-control-session-name-prefix")
         .arg("bad:prefix")

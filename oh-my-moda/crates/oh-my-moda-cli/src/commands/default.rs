@@ -235,8 +235,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // interactive mode. No prompt and stdin not a TTY → exit 2 (avoids hanging scripts).
         // `--interactive` is a deprecated alias for this default behaviour.
         if args.disable_slash_commands {
-            eprintln!("Error: slash commands are disabled");
-            std::process::exit(2);
+            crate::workspace_trust::arg_errors::slash_commands_disabled();
         }
 
         // Handle VS Code Insiders built-in editor mode
@@ -346,15 +345,14 @@ async fn intercept_print_usage(
     output_format: &str,
     active_session: &Option<Uuid>,
 ) -> bool {
-    if output_format != "text" {
+    let input = prompt_text.trim();
+    if !endpoint_trust::is_local_print(input, output_format) {
         return false;
     }
-    let input = prompt_text.trim();
-    if input == "/usage-credits" {
+    let Some(window) = commands::usage::parse_slash(input) else {
         commands::usage::run_usage_credits(true);
         return true;
-    }
-    let Some(window) = commands::usage::parse_slash(input) else { return false };
+    };
     let args = commands::usage::UsageArgs { detail: true, window: Some(window) };
     commands::usage::run(args, active_session.map(|u| u.to_string())).await;
     true

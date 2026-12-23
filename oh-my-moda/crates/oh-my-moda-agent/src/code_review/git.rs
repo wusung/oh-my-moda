@@ -3,6 +3,7 @@
 //! `path_env` 讓測試以 PATH 假執行檔注入 `gh`／`glab`（AC-276-04、AC-276-08），
 //! 不改動行程環境變數。
 
+use crate::repo_git;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::Command;
@@ -35,8 +36,14 @@ impl ReviewEnv {
 
     /// 執行 `program args...`；無法啟動時回 Err（例如找不到 `gh`）。
     pub fn run(&self, program: &str, args: &[&str]) -> Result<CmdOutput, String> {
-        let mut cmd = Command::new(program);
-        cmd.current_dir(&self.repo).args(args);
+        let mut cmd = if program == "git" {
+            repo_git::command(&self.repo, args).map_err(|e| e.to_string())?
+        } else {
+            let mut cmd = Command::new(program);
+            cmd.current_dir(&self.repo).args(args);
+            repo_git::restrict_tool(&mut cmd);
+            cmd
+        };
         if let Some(path) = &self.path_env {
             cmd.env("PATH", path);
         }
