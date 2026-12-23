@@ -212,4 +212,23 @@ perl -pi -e 'BEGIN{$n=chr(10)} s{^### --no-chrome 選項}{### --tools 旗標（S
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-017-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+fb3fa7335858395ef12a4532247a0615e7397101
+git status --short：無輸出（工作樹乾淨）
+git show --stat HEAD：8 files changed, 120 insertions(+), 3 deletions(-)
+未跑測試
+
+
+## 退回修正 1
+檢查 commit fb3fa7335 發現兩個錯誤。依序用 Bash 逐字執行，每項貼原始輸出。
+
+1. 互動模式漏掉 `with_tool_rules`，會讓 `--disallowed-tools` 失效。執行：
+```
+perl -pi -e 's{Arc::new[(]crate::tools::cli_tools::merge_into[(]settings, args.tools.as_ref[(][)][)][)]; // REQ-013}{Arc::new(crate::tools::with_tool_rules(crate::tools::cli_tools::merge_into(settings, args.tools.as_ref()), &args.allowed_tools, &args.disallowed_tools)); // REQ-013}' /home/ubuntu/Workspace/oh-my-moda-wt/SA-017-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs
+```
+2. 測試檔第 217、218 行的引號前多了反斜線，無法編譯。執行：
+```
+perl -pi -e 'BEGIN{$b=chr(92)} if ($. == 217 || $. == 218) { while (index($_, $b) >= 0) { substr($_, index($_, $b), 1) = q{} } }' /home/ubuntu/Workspace/oh-my-moda-wt/SA-017-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/tests/d084_subagent_tools.rs
+```
+3. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-017-swe-ommd diff --stat`，應為 2 個檔、共 3 行修改。
+4. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-017-swe-ommd commit -am 'SA-017: 修正互動模式權限規則與測試引號（試跑）'`
+5. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-017-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-017-swe-ommd log --oneline -2`，在畫面回報結果後結束。不要跑測試，不要改其他檔案。
