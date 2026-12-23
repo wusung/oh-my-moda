@@ -126,6 +126,7 @@ fn ommd(fx: &Fixture, port: u16) -> Command {
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env("OMMD_MODEL", "moda")
         .env("OMMD_INTERRUPT_DIR", &fx.interrupt_dir)
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")

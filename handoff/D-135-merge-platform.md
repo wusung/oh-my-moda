@@ -75,3 +75,5 @@ fc9e052ad D-135: 併入 main，loop_.rs 基準取較小值並下修為 1130
 AC-153-12；AC-289-09 的 f-1 全部與 f-3 的巢狀部分；清單逐項單測；plan、auto、bypassPermissions 結果不變；D-134、D-140、D-148、D-164 既有測試通過且斷言不刪減。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #696 2f487b7913b0cfb1c4a8f7eb783963b15a9617f9（pr_merge.py）

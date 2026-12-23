@@ -406,12 +406,12 @@ impl AgenticLoop {
         let class = self.classify(tool_name, tool_args, &cwd, home.as_deref());
         let interactive = std::io::stdin().is_terminal();
         // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
-        if let Some(reason) = self.block_denial(tool_name, tool_args) {
+        if let Some(reason) = self.hard_denial(tool_name, tool_args, target) {
             return ToolPermission::Deny(reason);
         }
-        // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）。
-        let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &cwd)
-            && !protected_paths::overrides_scratchpad(mode, &class);
+        // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）；SA-314：本會話存檔的工具輸出可讀。
+        let own_file = (crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &cwd)
+            && !protected_paths::overrides_scratchpad(mode, &class)) || crate::tool::output_limit::exempts_permission(&rule, tool_name, tool_args, &cwd);
         match oh_my_moda_config::permission::decide(
             mode,
             prompts,
@@ -423,7 +423,7 @@ impl AgenticLoop {
             &shown,
         ) {
             oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(rule_decision::explained(reason, &rule, target)),
-            _ if scratchpad_allow => ToolPermission::Allow,
+            _ if own_file => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Allow => {
                 // Auto mode：放行前經權限分類器（REQ-180）；明示 --permission-prompts auto 不走分類器（D-070）。
                 if matches!(mode, PermissionMode::Auto) {

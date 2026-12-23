@@ -19,6 +19,20 @@ use uuid::Uuid;
 pub(crate) struct Current {
     pub(crate) id: Option<Uuid>,
     pub(crate) name: Option<String>,
+    /// 啟動時接續的會話已有的名稱（沒有給 `--name`）；只用於上分隔線（D-195）。
+    resumed_name: Option<String>,
+}
+
+impl Current {
+    pub(crate) fn at_startup(id: Option<Uuid>, name: Option<String>) -> Self {
+        let resumed_name = if name.is_none() { id.as_ref().and_then(stored_name) } else { None };
+        Self { id, name, resumed_name }
+    }
+
+    /// 上分隔線顯示的名稱（FR-207-15）。
+    pub(crate) fn shown_name(&self) -> Option<&str> {
+        self.name.as_deref().or(self.resumed_name.as_deref())
+    }
 }
 
 /// 切換會話時要一併更新的對象。
@@ -68,7 +82,7 @@ impl Switch<'_> {
             print!("\x1b]0;{}\x1b\\", name.as_deref().unwrap_or("ommd"));
             let _ = std::io::stdout().flush();
         }
-        *self.current = Current { id, name };
+        *self.current = Current { id, name, resumed_name: None };
     }
 
     fn clear(&mut self, old_name: &str) {

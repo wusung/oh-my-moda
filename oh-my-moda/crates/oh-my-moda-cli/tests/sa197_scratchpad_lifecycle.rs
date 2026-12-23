@@ -91,6 +91,7 @@ impl Env {
             .current_dir(self.root.join("proj"))
             .env("HOME", self.root.join("home"))
             .env("OMMD_TMPDIR", tmpdir)
+            .env("OMMD_TRUST_WORKSPACE", "1")
             .env("OMMD_BASE_URL", &self.url)
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("OMMD_MODEL", "moda")

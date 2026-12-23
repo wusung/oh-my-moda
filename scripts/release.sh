@@ -399,7 +399,7 @@ fi
 # ── 出版 ─────────────────────────────────────────────────────────────────
 DRY=""; [ "${1:-}" = --dry-check ] && DRY=1
 [ -f "$RFLAGS/hold" ] && { echo "RELEASE SKIP 出版暫停中（$RFLAGS/hold：$(head -1 "$RFLAGS/hold")）"; exit 0; }
-[ -n "$DRY" ] || { exec 9>"$COORD/.release.lock"; flock -n 9 || { echo "RELEASE SKIP 已有出版在跑"; exit 0; }; }
+[ -n "$DRY" ] || { exec 9>"$COORD/.release.lock"; flock -n 9 || { echo "RELEASE SKIP 已有出版在跑"; log release "SKIP 出版鎖被占用，本次出版未執行（已有出版或 --promote 在跑）"; exit 0; }; }   # 記 patrol.log：不再只有 release 啟動而無下文（PUMP-release-lock-race）
 FWD=""   # 同一輪較舊的線出了新 rc → 較新的待正式線不等間隔（讓主執行檔儘快帶上修正，qa 驗收才準）
 
 # 指紋（每條線只看自己的輸入）：待正式線／hotfix＝基底 commit＋本線要套用的 cherry-pick／revert＋本線被計畫略過的合併＋不合規的 backport；

@@ -167,6 +167,12 @@ class Known(Repo):
         self.assertIn("| v0.10.0-rc.6 | SA-095 | t | x | handoff/h.md | 逾時 |\n", text)   # 舊資料列不改
         self.assertTrue(self.run_main(W, "verdict", "v0.10.0-rc.6", self.line)[1].endswith("新出現：無）"))
 
+    def test_letter_prefixed_condition(self):
+        """字母開頭的條號（D-057 的 #e1，rel-triage 2026-12-23）可登錄並印在明細；單獨 # 或 #e 不算。"""
+        self.assertEqual(self.known(reason="#e1 已知產品退步，D-185")[0], 0)
+        self.assertEqual(W.RE_COND.findall("#e1 與 #1a、#2"), ["#e1", "#1a", "#2"])
+        self.assertEqual(W.RE_COND.findall("# 或 #e 或 #ab"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,5 @@
 use crate::*;
-use crate::commands::background::BackgroundSessionStore;
+use crate::commands::background::{trust, BackgroundSessionStore};
 use oh_my_moda_agent::terminal_text::TerminalFilter;
 use std::io::{IsTerminal, Read, Write};
 use std::time::Duration;
@@ -13,6 +13,12 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
         eprintln!("{e}");
         std::process::exit(1);
     });
+    // 信任判定早於顯示輸出（FR-293-16）；只更新紀錄，執行中的背景行程不受影響。
+    let folder = trust::session_folder(&session);
+    let (level, confirmed) = trust::resolve(&session, &folder).unwrap_or_else(|refused| refused.exit());
+    if confirmed && let Err(e) = trust::save(store, &session.id, level, &folder) {
+        eprintln!("Warning: could not update the background session record: {e}");
+    }
     if let Some(path) = session.log_path.as_deref() {
         follow_log(path, || session.is_alive(), &session.short_id);
     }
@@ -26,12 +32,9 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
     };
     let exe = std::env::current_exe().unwrap_or_else(|_| "ommd".into());
     let mut cmd = std::process::Command::new(exe);
-    cmd.arg("--resume").arg(&conversation).env_remove(super::daemon::WORKER_ENV);
-    if let Some(dir) = latest.cwd.as_deref().filter(|d| std::path::Path::new(d).is_dir()) {
-        cmd.current_dir(dir);
-        if super::trust::recorded(&latest.argv) {
-            cmd.arg(super::trust::FLAG);
-        }
+    cmd.arg("--resume").arg(&conversation).current_dir(&folder).env(trust::ATTACH_ENV, &latest.id);
+    if oh_my_moda_config::trust::run_requested() {
+        cmd.arg(trust::FLAG);
     }
     match cmd.status() {
         Ok(status) => std::process::exit(status.code().unwrap_or(1)),

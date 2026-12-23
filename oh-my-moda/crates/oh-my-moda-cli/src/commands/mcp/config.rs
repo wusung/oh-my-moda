@@ -1,4 +1,5 @@
 use anyhow::{bail, Context, Result};
+use oh_my_moda_config::mcp_expand::{server_vars, ExpandedServer, RawServer};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -19,6 +20,7 @@ pub(crate) use entry_edit::{add_entries, remove_entry, remove_old_user_entry};
 pub struct McpServerConfig {
     /// 傳輸方式：stdio|sse|http|websocket。寫入欄位名為 `type`（與 Claude Code 相同）；
     /// 讀取時 `type` 優先，沒有才讀舊版 `transport`（見 `config/compat.rs`，D-053）。
+    /// 這是設定原文，可能為空；實際類型用 `raw().transport()`（D-207）。
     #[serde(default, rename = "type")]
     pub transport: String,
     /// stdio 命令
@@ -55,6 +57,20 @@ pub struct McpServerConfig {
     /// 來自 user scope 舊檔（~/.claude/mcp.json）；只供 `list`／`get` 標示來源，不讀寫設定檔。
     #[serde(skip)]
     pub from_old_file: bool,
+}
+
+impl McpServerConfig {
+    /// 設定原文，供展開與核准畫面使用。
+    pub(crate) fn raw(&self) -> RawServer<'_> {
+        RawServer {
+            kind: &self.transport,
+            command: self.command.as_deref(),
+            args: &self.args,
+            env: &self.env,
+            url: self.url.as_deref(),
+            headers: &self.headers,
+        }
+    }
 }
 
 /// `list`／`get` 標示舊檔條目的來源。
@@ -186,9 +202,23 @@ fn print_user_mcp_deprecation_once(old_path: &Path) {
     });
 }
 
+/// 列出的伺服器：`cfg` 為設定原文（顯示用），`expanded` 為展開後的值（連線用）。
+#[derive(Debug)]
+pub struct ListedServer {
+    pub cfg: McpServerConfig,
+    pub expanded: ExpandedServer,
+}
+
+impl ListedServer {
+    /// 設定檔位置，供輸出顯示。
+    pub fn origin(&self, scope: Scope, cwd: &Path) -> String {
+        if self.cfg.from_old_file { OLD_FILE_LABEL.to_string() } else { scope_location(scope, cwd) }
+    }
+}
+
 /// [`list_all`] 的結果。
 pub struct Listing {
-    pub servers: Vec<(Scope, String, McpServerConfig)>,
+    pub servers: Vec<(Scope, String, ListedServer)>,
     /// 損毀的設定檔；非空時不得啟動或連線任何伺服器（D-179）。
     pub broken_files: Vec<PathBuf>,
 }
@@ -203,20 +233,18 @@ pub fn list_all(cwd: &Path) -> Result<Listing> {
     use oh_my_moda_config::mcpjson_choices::SettingsVerdict;
     let denied = oh_my_moda_config::denied_mcp::DeniedMcpServers::load()?;
     let choices = user_choices::load(cwd);
-    let mut out: Vec<(Scope, String, McpServerConfig)> = Vec::new();
+    let vars = server_vars();
+    let mut out: Vec<(Scope, String, ListedServer)> = Vec::new();
     for scope in [Scope::Local, Scope::Project, Scope::User] {
         for (name, mut cfg) in load_scope(scope, cwd)? {
             cfg.approved =
                 scope != Scope::Project || choices.verdict(&name) == SettingsVerdict::Enabled;
             cfg.rejected = false;
-            let command: Vec<&str> = cfg
-                .command
-                .as_deref()
-                .into_iter()
-                .chain(cfg.args.iter().map(String::as_str))
-                .collect();
-            if !denied.hide_and_log(&name, cfg.url.as_deref(), Some(command.as_slice())) {
-                out.push((scope, name, cfg));
+            let expanded = cfg.raw().expand(&vars);
+            if !denied.hide_and_log(&name, &expanded) {
+                let server = ListedServer { cfg, expanded };
+                server.expanded.log_notes(&name, &server.origin(scope, cwd));
+                out.push((scope, name, server));
             }
         }
     }
