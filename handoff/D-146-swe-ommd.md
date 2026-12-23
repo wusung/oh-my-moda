@@ -92,3 +92,59 @@ Step 3 自查結果:
 交接單沒要求但有改的地方: 無（僅交接單列出的 6 項）。
 
 未完成的步驟與原因: 無。全部 6 項已完成並 commit。
+
+## 退回修正 1（OMMD-WATCH，2026-12-23）
+commit cbb06bbe4：`layer_merge.rs`、`model_origins/tests.rs`、`docs/usage.md`、`d113_endpoint_trust.rs` 正確，不要再改。只改下列 4 個檔（都在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-146-swe-ommd/oh-my-moda/crates/` 之下），另開一個 commit，不 amend：
+
+1. `oh-my-moda-config/src/settings/layer_merge/bare_model.rs`，**編譯錯誤** E0308（第 23 行，`name` 是 `&String`）。函式內容改為：
+   ```rust
+   let Value::String(name) = layer.get("model")? else { return Some(false) };
+   let name = name.clone();
+   if merged.get("model").is_some_and(Value::is_object) {
+       layer.insert("model".to_string(), json!({ "name": name }));
+   }
+   Some(true)
+   ```
+   `use` 加上 `json`。檔頭 `//!` 與函式 `///` 內容重複：檔頭只留一行用途（含 D-146），`///` 保留四種情況的說明。
+2. `oh-my-moda-config/src/settings/layer_merge/bare_model/tests.rs` 的 `no_lower_upper_string_rewrites_name_only`：低層沒有 `model` 時不改寫，預期值應是 `json!("x")`（原需求表第三列）。測試改名為 `no_lower_upper_string_stays_string`。
+3. `oh-my-moda-config/src/settings/layer_merge/tests.rs` 你新增的三個測試：
+   - **順序寫反。** `merge(&[…])` 的清單是高層在前（見同檔 `precedence_user_project_local_cli`），`user` 必須放最後。三個測試都要改；第二個的順序是 local、project、user。
+   - 第二個測試中，使用者層的 name 改為 `user-model`，否則和專案層同為 `opus`，看不出取了哪一層。
+   - 第三個測試改名為 `object_over_string_is_not_bare`（原名把上下層寫反）。
+4. `oh-my-moda-cli/tests/d113_endpoint_trust/bare_model.rs`：
+   - `assert_sent`、`assert_blocked` 是 `Sandbox` 的方法，不是函式：改為 `sb.assert_sent(&o, KEY)`、`sb.assert_blocked(&o, "proj/ommd.json")`。
+   - 匯入改為 `use crate::support::{model_json, Sandbox, ENDPOINT, KEY};`（與同目錄 `folders.rs` 相同）。
+   - 前三個測試只差檔名與參數，合併成一個迴圈測試，每次用新的 `Sandbox`，失敗訊息帶出檔名。
+   - 設定內容用 `r#"{"model":"proj-model"}"#`，不要用沒有參數的 `format!`。
+   - 最後一個測試的註解改為：使用者金鑰在憑證庫，不在設定檔；端點來自未信任的專案檔，因此擋下。
+
+步驟：改檔 → 對第 3 項的三個測試，逐一寫出由低到高每合併一層後 `merged["model"]` 的內容與 `model_is_bare` 的值 → 跑原 Step 4 的 lint，末行 OK 才 commit → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-146-swe-ommd add oh-my-moda/crates && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-146-swe-ommd commit -m "D-146: 修正編譯錯誤與測試的層級順序（試跑）"` → 用 Edit 把下一行換成推演結果、commit hash、lint 末行、`show --stat HEAD` 輸出。一樣不跑 cargo。
+
+步驟：改檔 → 推演三個測試 → lint OK → commit → 填交接單。不跑 cargo。
+
+推演（由低→高，`merged["model"]` 與 `model_is_bare`）：
+- bare_string_model_keeps_lower_endpoint_and_api_key（user 物件 → layer 字串）：user `{"name":"user-model","endpoint":"http://user","api_key":"user-key"}`，model_is_bare=false；layer `"proj-model"` 改寫為 `{"name":"proj-model"}`，深合併保留 endpoint/api_key，model_is_bare=true。結果：name=proj-model，endpoint=http://user，api_key=user-key，from_bare_string=true。
+- bare_string_model_alias_with_no_model_layer（user 物件 → project 字串 → local 無 model）：user 物件（false）→ project `"opus"` 改寫 `{"name":"opus"}` 合併（true）→ local `{}` 無 model，保持不變（true）。結果：name=opus，from_bare_string=true。
+- object_over_string_is_not_bare（user 字串 → project 物件）：user `"user-model"`（true）→ project 物件整體取代（false）。結果：name=proj-model，endpoint=http://proj，api_key=proj-key，from_bare_string=false。
+
+commit: 1f8c7022bbff2a110239a91b28f37ad4e11a54ef ([D-146-swe-ommd 1f8c7022b] D-146: 修正編譯錯誤與測試的層級順序（試跑）)
+lint 末行: MODULE-LINT OK 710
+show --stat HEAD 輸出:
+ .../tests/d113_endpoint_trust/bare_model.rs        | 59 +++++++++-------------
+ .../src/settings/layer_merge/bare_model.rs         | 24 ++++-----
+ .../src/settings/layer_merge/bare_model/tests.rs   |  4 +-
+ .../src/settings/layer_merge/tests.rs              | 18 +++----
+ 4 files changed, 43 insertions(+), 62 deletions(-)
+
+Step 3 自查結果:
+- imports: bare_model.rs 使用 serde_json::{json, Map, Value}（皆已實際使用）；layer_merge.rs 已 import Map、Value；tests.rs 使用 super::*、serde_json::json；cli bare_model.rs 使用 crate::support::{model_json, Sandbox, ENDPOINT, KEY}（皆實際使用）。
+- 未使用變數: 無。
+- 字串與 Value 比較型別: keep_lower_fields 以 let Value::String(name) = ... 匹配，無跨型別比較。
+- assert! 訊息含大括號: cli 測試訊息使用 "{layer_file}" 等位置參數（非 {} 飛行內插）；layer_merge tests.rs 使用 "{layer}" 等位置參數，無需跳脫。
+- 「不得外送」測試自查（bare_model.rs untrusted_project_endpoint_does_not_get_user_key）: proj/ommd.json 寫 model_json(ENDPOINT, "")（endpoint 來自專案檔）、proj/.claude/settings.local.json 寫 {"model":"x"}（使用者 store_key 提供 KEY）。合併後 model.name="x"（取較高層 local 字串）、endpoint=ENDPOINT（來源 project/proj/ommd.json，project=true）、api_key=""（未設，來源無）。endpoint 來自未信任專案 → model_access 阻止使用者金鑰外送，assert_blocked 斷言 hits()==0 與 exit code 1。
+
+交接單沒要求但有改的地方: 無（僅交接單列出的 4 項；docs/usage.md 等已在第一個 commit，此次未動）。
+
+未完成的步驟與原因: 無。4 項全部完成並 commit（新 commit，未 amend）。
+
+REPLY-DONE

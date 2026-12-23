@@ -43,3 +43,5 @@ a7ece04c0 Merge branch 'main' into SA-341-swe-20262308
 - 30 秒心跳與 Ctrl+C 中止在 HTTP hook 沒有專屬測試。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #701 9b3907e6c868c4f82663787a72f5f87ee0b89727（pr_merge.py）
