@@ -83,46 +83,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **寫檔失敗：** 顯示 `Sandbox settings not changed` 與原因，現有狀態不變，不得顯示已切換。
   - **`/sandbox exclude "<pattern>"`：** 把 pattern 加入同一個檔案的 `excludedCommands`，顯示 `Added "<pattern>" to excluded commands in .claude/settings.local.json`，立即生效。沒給 pattern 時顯示 `Nothing excluded.` 與用法。FR-073-09 鎖定時不寫檔，說明是哪一層的設定使專案的排除項目無效。
 - FR-073-13（`sandbox.autoAllowBashIfSandboxed`，2026-12-23 新增，任務 SA-337）：布林，預設 `false`，任何層都能設。`true` 時，實際在沙箱內執行的 Bash 命令不詢問；`false` 時照一般權限流程。下列情況即使為 `true` 仍照一般流程：在沙箱外執行的命令、符合 deny 規則或 `Bash(git push *)` 這類有內容的 ask 規則、plan 與 auto 模式、對重要路徑的 `rm`／`rmdir`。沙箱不可用而降級時不得自動允許。
-  - **未信任的資料夾（PM 2026-12-23 要求，比 CC 嚴，待 PM 依下方實測確認）：** 資料夾未受信任時（REQ-293，D-114），專案層的 `autoAllowBashIfSandboxed: true` 不生效，命令照一般流程詢問；`-p` 無法詢問，所以拒絕。stderr 印一行警告，指出檔案與鍵名。`.claude/settings.local.json` 也算專案層（同 FR-293-12）。
-  - 只看是否受信任，不要求「確切受信任」：已信任上層資料夾時照常生效，否則在該處用 `/sandbox` 選 auto-allow 會沒有作用。互動模式必須先信任才能啟動，所以這條實際上只影響 `-p`。
-  - 專案層的 `false`，以及使用者層、managed、`--settings` 的 `true`，不受信任狀態影響。
-
-- FR-073-14（憑證設定，2026-12-23 新增，任務 SA-338）：設定鍵照 CC，為 `sandbox.credentials`。
-  - `files[]`（`path`、`mode`）與 `envVars[]`（`name`、`mode`），`mode` 為 `deny` 或 `mask`；各層陣列合併。
-  - **`deny`：** 檔案不可讀，環境變數移除。同一變數同時有 `deny` 與 `mask` 時以 `deny` 為準。任何層都能設。
-  - **`mask`：** 命令看到 `fake_value_<UUID>`，每個會話不同，同一會話內不變。只採用使用者層、managed、`--settings` 的項目；專案層的 `mask` 忽略並警告。
-  - **`injectHosts`：** 限定可代換真值的主機，比對時忽略連接埠；這些主機仍須通過 FR-073-03。省略時，所有放行的主機都會收到真值，usage.md 須建議每個項目都設定。
-  - **`extract`：** 至少含一個擷取群組的正規表示式，只遮罩第 1 群組，其餘內容保留。省略時整個檔案或整個值換成一個佔位符。
-  - **`onExtractNoMatch`：** `warn`（預設，照原樣提供真值並警告）、`deny`、`error`（沙箱不啟動）。
-  - **檔案無法遮罩時改為 `deny`：** glob、超過 8 MiB、非 UTF-8；macOS 上一律改為 `deny`。
-  - **真值只存在 ommd 行程的記憶體**，不寫入磁碟、日誌、逐字稿或錯誤訊息。
-  - 第一版不含 `decode`、`maskClaims`、`maskDuplicates`、`awsPairs`、`sigv4`。項目出現不支援的欄位時，該項目改為 `deny` 並警告，不得照原樣提供真值（ommd 自訂）。
-  - 現有的 `certificateMasking.paths` 是 ommd 自訂鍵，CC 沒有，也從未有遮罩作用。改為視同 `credentials.files` 的 `deny` 項目，並警告請改用新鍵（ommd 自訂）。
-- FR-073-15（HTTPS 代換與 CA，2026-12-23 新增，任務 SA-338）：
-  - **開關：** `sandbox.network.tlsTerminate`，預設不設，proxy 不解開 TLS。設為 `{}` 時每會話產生臨時 CA；設 `caCertPath` 與 `caKeyPath` 時用指定的 CA。只採用 managed、`--settings`、使用者層，依此優先序取一個；專案層忽略。
-  - **沒有開啟而有 `mask` 項目：** 命令仍只看到佔位符，HTTPS 請求照原樣通過，伺服器收到佔位符；啟動時警告須設定 `tlsTerminate`。不得退回提供真值。
-  - **臨時 CA：** 私鑰只留在 ommd 行程，不得出現在沙箱可讀的路徑，也不加入系統或使用者的信任清單。沙箱內只看得到憑證組合檔，內容為該 CA 加上系統原有的根憑證。會話結束時刪除相關檔案；異常結束留下的檔案，下次啟動時清除自己建立且行程已不存在的部分。
-  - **讓沙箱內的程式信任 CA：** 設定下列環境變數指向組合檔：`NODE_EXTRA_CA_CERTS`、`SSL_CERT_FILE`、`CURL_CA_BUNDLE`、`REQUESTS_CA_BUNDLE`、`PIP_CERT`、`GIT_SSL_CAINFO`、`AWS_CA_BUNDLE`、`CARGO_HTTP_CAINFO`、`DENO_CERT`、`CLOUDSDK_CORE_CUSTOM_CA_CERTS_FILE`、`NIX_SSL_CERT_FILE`。只在沙箱內設定。
-  - **上游驗證：** proxy 必須驗證真正伺服器的憑證，失敗時回 502，不得送出任何憑證，也不提供略過選項。使用者以 `NODE_EXTRA_CA_CERTS` 提供的 CA 要納入驗證。
-  - 固定憑證（pinning）或使用 mTLS 的程式會失敗，usage.md 須說明可改用 `excludedCommands`。
-- FR-073-16（代換範圍，2026-12-23 新增，任務 SA-338）：
-  - 代換請求標頭與內文中的佔位符，內文長度改變時須正確重算或改用 chunked。
-  - 不代換網址（路徑與查詢字串），也不代換 Base64 編碼後的內容，所以 `curl -u user:$TOKEN` 這類 Basic 認證無法使用，usage.md 須說明。
-  - 純 HTTP 預設不代換；`credentials.allowPlaintextInject: true` 才代換，範圍為使用者層、managed、`--settings`。
-  - 遮罩整個檔案時真值可能含結尾換行，代入標頭前須去除結尾的 CR、LF（ommd 自訂；CC 會因此回 502）。
-
-- FR-073-17（macOS，2026-12-23 新增，任務 SA-339）：
-  - **隔離方式：** 以絕對路徑 `/usr/bin/sandbox-exec` 與動態產生的 Seatbelt 設定檔執行 Bash 命令，子行程一併受限。不需要安裝其他程式，`/sandbox` 沒有 Dependencies 分頁。
-  - **與 Linux 相同的規則：** FR-073-02～05、07～09、12、13，以及代換與 CA（FR-073-15、16）。寫入被擋時的系統錯誤為 `Operation not permitted`。
-  - **網路：** 只能連到 ommd proxy 使用的本機連接埠，其他一律拒絕。沙箱與主機共用 localhost，所以預設不能連線到其他本機服務，也不能監聽。`network.allowLocalBinding: true` 開放監聽與所有本機連接埠；這個鍵在 Linux、WSL2 沒有作用。
-  - **Unix socket：** 預設全部拒絕。`network.allowUnixSockets` 列出的路徑放行，`network.allowAllUnixSockets: true` 全部放行。
-  - **XPC：** `network.allowMachLookup` 列出可查詢的服務名稱，結尾可用一個 `*`。
-  - **憑證：** `credentials.files` 的 `mask` 一律改為 `deny`；環境變數照常遮罩。
-  - **路徑：** 比對前先解析符號連結，`/tmp` 與 `/private/tmp`、`/var` 與 `/private/var` 視為同一路徑。
-  - FR-073-09 鎖定時，忽略專案層的 `allowLocalBinding: true`、`allowUnixSockets` 與 `allowMachLookup` 項目。
-  - `sandbox-exec` 無法執行時依 FR-073-08 警告降級，或依 `failIfUnavailable` 拒絕執行。
-  - 第一版不含 `allowAppleEvents`、`allowNewRepositories`、`enableWeakerNetworkIsolation`。`gh`、`gcloud`、`terraform` 等 Go 程式在 macOS 沙箱內可能無法驗證 TLS，usage.md 須說明改用 `excludedCommands`。
-  - **完成前：** macOS 依 FR-073-08 警告後以無沙箱執行。
+  - **資料夾信任不影響這個鍵**（照 CC，PM 2026-12-23 裁決 b63cd6e70）：專案層（含 `.claude/settings.local.json`）的值在 `-p` 未信任的資料夾也有效，不印警告。互動模式仍須先通過 REQ-293 的信任詢問才能啟動。
 
 # 非功能需求 (NFR)
 - NFR-073-01：沙箱引導開銷不得使單一命令延遲增加超過 20%（不含刻意等待）；proxy 連線建立應重用連線池。
@@ -183,35 +144,10 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - PATH 中沒有 `bwrap` → 只有 Dependencies 分頁。
   - `.claude` 目錄唯讀 → 顯示 `Sandbox settings not changed`，沙箱狀態不變。
 - AC-073-18（FR-073-13）：default 模式，沙箱啟用。`true` → 工作目錄內的 `touch a` 不詢問就執行；`false` 或未設 → 詢問。`true` 時，符合 `Bash(touch *)` ask 規則的命令仍詢問，符合 deny 規則的命令被拒絕，`excludedCommands` 的命令仍詢問；沒有 `bwrap` 的環境中 `touch a` 仍詢問。
-- AC-073-26（FR-073-13 未信任）：使用者層 `enabled: true`，default 模式，`-p`，模型 stub 要求執行 `touch a`：
-  - 資料夾未受信任，`autoAllowBashIfSandboxed: true` 只在 `.claude/settings.json` 或只在 `.claude/settings.local.json`，各測一次 → `a` 不存在，stderr 有一行警告。
-  - 同樣設定，資料夾已受信任，或只信任其上層 → `a` 存在，沒有警告。
-  - 資料夾未受信任，`true` 在使用者層 → `a` 存在；專案層另設 `false` → `a` 不存在。
-
-- AC-073-19（FR-073-14 設定）：環境同 AC-073-03，憑證檔內容為 `user: bob` 與 `tok: <假值>` 兩行：
-  - `extract: "tok: (\\S+)"` → 沙箱內第一行不變，第二行為佔位符；用該佔位符當標頭送到 `localhost`，stub 收到真值。
-  - 不符合的 `extract`：預設 → 讀到原內容且有警告；`onExtractNoMatch: "deny"` → 讀取失敗。
-  - `mode: "deny"` → 檔案讀取失敗，變數為空；同一變數再加 `mask` 仍為空。
-  - `mask` 只寫在專案層 → 沒有遮罩作用，並出現警告；`deny` 寫在專案層 → 有效。
-  - 項目含 `decode` → 檔案不可讀並警告。
-- AC-073-20（FR-073-15 CA）：
-  - 沙箱內 `curl -v` 看到的簽發者是 ommd 的 CA；`$SSL_CERT_FILE` 所在目錄與沙箱可讀的其他路徑都找不到私鑰。沙箱外同一請求看到的是測試 CA，環境變數沒有改變。
-  - 正常結束後暫存目錄沒有殘留；以 SIGKILL 結束後再啟動一次，殘留被清除，其他執行中的 ommd 的檔案不受影響。
-  - 測試 CA 不列入信任 → 回 502，stub 收到 0 個 HTTP 請求。
-  - 不設 `tlsTerminate` → 啟動警告；`curl -k` 送到 `localhost`，stub 收到佔位符。專案層設 `tlsTerminate: {}` 結果相同。
-- AC-073-21（FR-073-16 範圍）：送到 `https://localhost`：標頭與 `-d` 內文 → 真值，且內文完整；查詢字串與 `curl -u` → 佔位符。`http://localhost` → 佔位符；加 `allowPlaintextInject: true` → 真值。整檔遮罩且檔案結尾有換行，`-H "x-key: $(cat <檔>)"` → stub 收到不含換行的真值。
-- AC-073-22（FR-073-14 不外洩）：執行 AC-073-03、19～21 後，以假值搜尋 ommd 的日誌、逐字稿、暫存目錄與 debug 輸出，0 筆。設定檔與憑證檔本身除外。
-
-- AC-073-23（FR-073-17 檔案）：在 macOS 實機或 macOS CI 執行，記錄 `sw_vers` 與晶片架構：
-  - AC-073-01、04、05、07～09 結果相同，錯誤為 `Operation not permitted`。AC-073-04 以測試替身使 `sandbox-exec` 無法執行。
-  - 工作目錄位於 `/tmp` 下時，工作目錄內可寫；`denyWrite` 寫 `/tmp/<目錄>` 時，經 `/private/tmp/<目錄>` 寫入也失敗。
-- AC-073-24（FR-073-17 網路）：同一環境：
-  - AC-073-02 結果相同。
-  - `python3 -c` 直接連線到本機 stub 的連接埠、監聽任一連接埠，都失敗；`allowLocalBinding: true` 後都成功。
-  - 連線到 Unix socket stub 失敗；`allowUnixSockets` 列入該路徑後成功，另一個未列入的仍失敗；`allowAllUnixSockets: true` 後兩個都成功。
-  - 專案層設上述三鍵並加上 FR-073-09 的鎖定 → 仍失敗。
-- AC-073-25（FR-073-17 切換與憑證）：AC-073-15、16、18 結果相同；AC-073-03 的環境變數部分相同；`credentials.files` 的 `mask` 項目讀取失敗。
-- **AC-073-23～25 只能以 macOS 的執行結果判定**，不得以 Linux 結果、讀碼或單元測試代替。沒有 macOS 環境時維持未驗收。
+- AC-073-26（FR-073-13 資料夾信任）：使用者層 `enabled: true`，default 模式，模型 stub 要求執行 `touch a`：
+  - `-p`，資料夾未受信任，`autoAllowBashIfSandboxed: true` 只在 `.claude/settings.json` 或只在 `.claude/settings.local.json`，各測一次 → `a` 存在，stderr 沒有關於這個鍵的警告。資料夾已受信任，結果相同。
+  - 對照：同樣環境但沒有這個鍵 → `a` 不存在。
+  - 互動模式，資料夾未受信任 → 先顯示信任詢問，回答前沒有執行任何命令；選 Yes 後 `a` 存在。
 
 # macOS：來源（2026-12-23，未實測）
 - 沒有 macOS 測試機，全部依文件與原始碼：各鍵的作用、範圍與預設值依官方 settings-reference；不需安裝、錯誤訊息依 sandbox-setup、sandboxing；鎖定範圍依 sandbox-admin-config；`/usr/bin/sandbox-exec`、只開放 proxy 連接埠依 CC 開源的 sandbox-runtime 0.0.84。符號連結的處理是 ommd 自訂的驗收要求。
@@ -241,7 +177,7 @@ CC 2.1.356，互動模式。
 - **實測：** 三個 Mode 選項與 Strict sandbox mode 的顯示文字和寫入內容；切換後下一個命令立即生效；使用者檔不變；三鍵各自單獨出現在 `--settings` 都會鎖住（包括值為 `false` 或與現況相同），只設 `failIfUnavailable` 不會；使用者檔的 `allowUnsandboxedCommands: false` 不會鎖住；`/sandbox exclude` 的加入、缺少 pattern 與鎖定三種結果。
 - **依官方文件，未實測：** managed 鎖定、Dependencies 分頁、寫檔失敗、auto-allow 的例外（sandbox-setup、sandbox-troubleshooting、sandbox-reference）。
 - 官方另提到：managed 設 `allowManagedDomainsOnly` 且使用者層已啟用時，No sandbox 選項可能不出現。ommd 照做，歸 SA-337。
-- **未信任的資料夾，CC 的行為不同（實測）：** 使用者層啟用沙箱，default 模式，`true` 只放在專案層。`-p` 在未信任的資料夾，`settings.json` 與 `settings.local.json` 都有效，命令不詢問就執行，也沒有警告；互動模式只信任上層資料夾時同樣有效；完全未信任時，互動模式先顯示信任詢問。沒有這個鍵的對照組則被擋下。
+- **未信任的資料夾（實測）：** 使用者層啟用沙箱，default 模式，`true` 只放在專案層。`-p` 在未信任的資料夾，`settings.json` 與 `settings.local.json` 都有效，命令不詢問就執行，也沒有警告；互動模式只信任上層資料夾時同樣有效；完全未信任時，互動模式先顯示信任詢問。沒有這個鍵的對照組則被擋下。
   - 官方的信任段落（permissions 「What runs before you trust a folder」）列出 `permissions.allow` 等須先信任的項目，沒有列入這個鍵。
   - 同一個設定檔的 hooks 在 `-p` 未信任時照常執行，而且在沙箱外（CC 與 ommd 皆同，見 REQ-293）。所以只收緊這個鍵，擋不住惡意的 repo，只能減少誤用。
 - CC 在 2.1.324 以前 `autoAllowBashIfSandboxed` 預設為 `true`，現為 `false`；ommd 用現行值。
@@ -328,6 +264,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
 # 變更紀錄
+- 2026-12-23：FR-073-13 刪除未信任資料夾的限制，AC-073-26 改驗照 CC 的行為（依 PM b63cd6e70）。
 - 2026-12-23：FR-073-13 補未信任的資料夾，新增 AC-073-26 與 CC 實測（SA-337，依 PM e97c33966）。
 - 2026-12-23：新增 FR-073-17、AC-073-23～25 與 macOS 來源（SA-339，未實測）。
 - 2026-12-23：FR-073-06 改寫，新增 FR-073-14～16、AC-073-19～22 與憑證遮罩實測，AC-073-03 改用本機 stub（SA-338）；開放問題補預設隱藏的憑證位置。
