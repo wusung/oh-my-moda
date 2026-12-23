@@ -38,7 +38,7 @@ pub(crate) async fn deliver(
             continue;
         }
         let mut model_error = false;
-        super::handle_input_line(&note.to_prompt(), handler, agent, active_session, recap, &mut model_error).await;
+        super::handle_input_line(&note.to_prompt(), Vec::new(), handler, agent, active_session, recap, &mut model_error).await;
     }
 }
 
