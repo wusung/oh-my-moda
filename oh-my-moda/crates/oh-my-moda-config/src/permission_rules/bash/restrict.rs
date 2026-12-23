@@ -1,13 +1,18 @@
 //! deny、ask 的比對（FR-153-29、32）：任一段符合就生效，盡量多比對。
 
 use super::prefix::restrict_positions;
-use super::segment::{base_name, is_complete, join, rough, text_from, unquoted, Reading};
+use super::evaluated::{has_substitution, operands};
+use super::segment::{base_name, is_complete, join, rough, text_from, unquoted};
 use super::Pattern;
-use crate::bash_script::{Item, Simple, Token};
+use crate::bash_script::{substitutions, Item, Reading, ShellKind, ShellWord, Simple, Token, UNKNOWN};
+use crate::permission::protected::expand::braces;
 
 /// 一個命令要比對的所有文字；deny 與 ask 共用同一份。
 #[derive(Default)]
 pub(super) struct Texts {
+    shell: ShellKind,
+    /// 已經另外解析的引數長度。
+    evaluated_chars: usize,
     /// 整串命令。
     whole: Vec<String>,
     /// 每一段的各種寫法。
@@ -17,8 +22,8 @@ pub(super) struct Texts {
 }
 
 /// 整串命令與每一段的文字。整串一定要比對：以前擋得住的命令不得因為改成逐段而放行。
-pub(super) fn texts(command: &str, readings: &[Reading]) -> Texts {
-    let mut texts = Texts::default();
+pub(super) fn texts(command: &str, readings: &[Reading], shell: ShellKind) -> Texts {
+    let mut texts = Texts { shell, ..Texts::default() };
     texts.whole.push(command.to_string());
     if command.trim() != command {
         texts.whole.push(command.trim().to_string());
@@ -65,6 +70,9 @@ impl Texts {
     fn command(&mut self, cmd: &Simple) {
         let words = &cmd.written.words;
         let positions = self.words(words, 0);
+        if let Some(expanded) = brace_expanded(&cmd.words) {
+            self.words(&expanded, 0);
+        }
         if cmd.written.redirects.is_empty() {
             return;
         }
@@ -73,6 +81,9 @@ impl Texts {
             self.parts.push(text_from(cmd, at));
         }
         // dash 沒有 `&>`：`a &>f b` 是在背景執行 `a`，再執行 `>f b`
+        if self.shell == ShellKind::Bash {
+            return;
+        }
         let mut from = 0;
         for redirect in cmd.written.redirects.iter().filter(|r| r.op.starts_with("&>")) {
             self.words(&words[from..redirect.at], 0);
@@ -90,6 +101,9 @@ impl Texts {
         self.unclear |= found.gave_up;
         for at in &found.at {
             self.spellings(&words[*at..]);
+            for operand in operands(&words[*at..]) {
+                self.evaluated(&operand.plain);
+            }
         }
         if let Some(command) = found.split {
             if depth < MAX_SPLITS {
@@ -99,6 +113,23 @@ impl Texts {
             }
         }
         found.at
+    }
+
+    /// bash 會再計算一次的引數，其中的命令替換即使在單引號內也會執行（FR-320-09）。
+    fn evaluated(&mut self, text: &str) {
+        // 巢狀時同樣的內容會解析多次，限制總量
+        const MAX_CHARS: usize = 50_000;
+        if !has_substitution(text) {
+            return;
+        }
+        self.evaluated_chars += text.len();
+        if self.evaluated_chars > MAX_CHARS {
+            self.unclear = true;
+            return;
+        }
+        let (subs, done) = substitutions(text);
+        self.unclear |= done.is_err();
+        subs.iter().for_each(|sub| self.walk(sub));
     }
 
     /// 同一個命令的各種寫法：原文、去引號、去目錄。
@@ -125,4 +156,23 @@ impl Texts {
         found.dedup();
         self.parts.append(&mut found);
     }
+}
+
+/// bash 展開大括號之後的字詞：`{touch,x}` 會執行 `touch x`。沒有大括號時回傳 `None`。
+fn brace_expanded(words: &[ShellWord]) -> Option<Vec<Token>> {
+    const MAX_WORDS: usize = 1_000;
+    let has = |c: char| words.iter().any(|w| w.0.iter().any(|ch| ch.bare && ch.c == c));
+    if !has('{') || !has(',') {
+        return None;
+    }
+    let mut out = Vec::new();
+    for word in words {
+        // 太多時後面的字詞不再展開；命令名稱在最前面
+        let expanded = if out.len() < MAX_WORDS { braces(word) } else { vec![word.clone()] };
+        out.extend(expanded.iter().rev().filter(|w| !w.0.is_empty()).map(|w| {
+            let text = w.text().replace(UNKNOWN, "$");
+            Token { raw: text.clone(), plain: text, expansions: Vec::new() }
+        }));
+    }
+    Some(out)
 }

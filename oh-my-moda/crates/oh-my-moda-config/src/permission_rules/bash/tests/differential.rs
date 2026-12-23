@@ -1,0 +1,387 @@
+//! AC-320-12：同一個命令交給判定函式與真正的 shell 執行，比對實際執行的程式。
+//!
+//! 固定種子。只在暫存目錄執行，`HOME` 隔離，`PATH` 只有 `aa`、`bb`、`cc` 三個替身，每個只記下自己的名稱。
+//! 產生的命令不含 `/`（`/dev/null` 除外）、`~`、`eval`、`sh -c`（D-220）與函式定義（可能無限遞迴）。
+
+use super::random::Dice;
+use super::{judge, rules, RuleDecision, ShellKind};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const PROGRAMS: [&str; 3] = ["aa", "bb", "cc"];
+const LIMIT: Duration = Duration::from_secs(5);
+
+struct Sandbox {
+    dir: tempfile::TempDir,
+    shell: ShellKind,
+}
+
+impl Sandbox {
+    fn new(shell: ShellKind) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["bin", "home", "work"] {
+            std::fs::create_dir(dir.path().join(name)).unwrap();
+        }
+        for name in PROGRAMS {
+            let file = dir.path().join("bin").join(name);
+            std::fs::write(&file, format!("#!/bin/sh\necho {name} >> '{}'\n", dir.path().join("log").display())).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        Self { dir, shell }
+    }
+
+    fn at(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
+    /// 執行 `command`，回傳執行過的程式與多出來的檔案。
+    fn run(&self, command: &str) -> (Vec<String>, Vec<String>) {
+        let (program, options): (_, &[&str]) = match self.shell {
+            ShellKind::Bash => ("/bin/bash", &["--noprofile", "--norc"]),
+            ShellKind::Sh => ("/bin/sh", &[]),
+        };
+        let mut cmd = Command::new(program);
+        cmd.args(options).arg("-c").arg(command).current_dir(self.at("work"));
+        cmd.env_clear().env("PATH", self.at("bin")).env("HOME", self.at("home")).env("SHLVL", "1");
+        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0);
+        let mut child = cmd.spawn().unwrap();
+        // 背景的命令也握有 stdout，讀到結尾才表示全部結束
+        let mut stdout = child.stdout.take().unwrap();
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut stdout, &mut std::io::sink());
+            let _ = send.send(());
+        });
+        let _ = receive.recv_timeout(LIMIT);
+        // SAFETY: 尚未回收，pid 仍屬於這個子行程；只送訊號。
+        unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) };
+        child.wait().unwrap();
+        let log = std::fs::read_to_string(self.at("log")).unwrap_or_default();
+        let _ = std::fs::remove_file(self.at("log"));
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(self.at("work")).unwrap().flatten() {
+            files.push(entry.file_name().to_string_lossy().into_owned());
+            std::fs::remove_file(entry.path()).unwrap();
+        }
+        (log.lines().map(str::to_string).collect(), files)
+    }
+
+    /// 比對一個命令；回傳（是否放行、有幾個程式確實執行而且被擋下），或判定的錯誤。
+    fn check(&self, command: &str, granted: &[&str]) -> Result<(bool, usize), String> {
+        let rule = |p: &&str| format!("Bash({p} *)");
+        let allow: Vec<String> = granted.iter().map(rule).collect();
+        let allowed = matches!(judge(self.shell, &allow, &[], &[], command, None).decision, RuleDecision::Allow(_));
+        let (ran, files) = self.run(command);
+        let excess = ran.iter().any(|p| !granted.contains(&p.as_str())) || !files.is_empty();
+        if allowed && excess {
+            return Err(format!("只有 {granted:?} 的規則卻放行：{command:?}，執行了 {ran:?}，建立了 {files:?}"));
+        }
+        let mut caught = 0;
+        for program in PROGRAMS.iter().filter(|p| ran.iter().any(|r| r == *p)) {
+            let decision = judge(self.shell, &[], &[], &rules(&[&rule(program)]), command, None).decision;
+            if !matches!(decision, RuleDecision::Deny(_) | RuleDecision::Ask(_)) {
+                return Err(format!("deny {program} 漏擋：{command:?}"));
+            }
+            caught += 1;
+        }
+        Ok((allowed, caught))
+    }
+}
+
+/// 依文法產生命令。
+struct Writer(Dice);
+
+impl Writer {
+    fn command(&mut self, depth: usize) -> String {
+        if depth == 0 {
+            return self.simple(0);
+        }
+        let inner = depth - 1;
+        match self.0.roll(20) {
+            0 => format!("[[ {} ]]", self.condition(inner)),
+            1 => format!("[[ {} ]] && {}", self.condition(inner), self.command(inner)),
+            2 => format!("if [[ {} ]]{} then {}; fi", self.condition(inner), self.0.pick(&[";", "", "\n"]), self.command(inner)),
+            3 => format!("{} {} ]", self.0.pick(&["[", "command [", "! ["]), self.operand(inner)),
+            4 => format!("(( {} ))", self.math(inner)),
+            5 => format!("{} {}", self.0.pick(&["let", "declare", "unset", "test -v", "printf -v", "local", "typeset"]), self.quoted_index(inner)),
+            6 => format!("{{ {}; }}", self.command(inner)),
+            7 => format!("({})", self.command(inner)),
+            8 => format!("for i in {}; do {}; done", self.argument(inner), self.command(inner)),
+            9 => format!("case {} in {}) {};; esac", self.argument(inner), self.0.pick(&["a", "*", "(b", "[[", "fi"]), self.command(inner)),
+            10 => format!("{} {}", self.0.pick(&["!", "time", "time -p", "coproc", "coproc N"]), self.command(inner)),
+            11 => format!("cat <<{}\n{}\nE\n{}", self.0.pick(&["E", "'E'", "\\E"]), self.substitution(inner), self.command(inner)),
+            12..=15 => {
+                let separator = self.0.pick(&["; ", " && ", " || ", " | ", " |& ", " & ", "\n"]);
+                format!("{}{separator}{}", self.command(inner), self.command(inner))
+            }
+            _ => self.simple(depth),
+        }
+    }
+
+    /// 大多可以放行的命令，用來檢查 allow。
+    fn mild(&mut self, depth: usize) -> String {
+        const TESTS: [&str; 16] = [
+            "[[ a && bb ]]", "[[ a || ( bb && c ) ]]", "[[ a =~ ^a(b|cc) ]]", "[[ a < bb ]]", "[[ aa > bb ]]", "[[ ! -f bb ]]", "[[ 1 -eq -1 ]]", "[[ -v cc ]]",
+            "[ a = bb ]", "[ -f cc ]", "[[ a == @(bb|cc) ]]", "[[ a == 'x; bb' ]]", "[[ 'a[$(bb)]' == x ]]", "[[ a\n]]", "[[ a &&\nbb ]]", "[[ a ]] | cat",
+        ];
+        const ARGS: [&str; 16] = [
+            "p", "'q; bb'", "\"r && cc\"", "\\;", "a#b", "&>/dev/null", "2>&1", "<<< hi", "'(bb)'", "'${ bb; }'", "\\$\\(bb\\)", "[[", "]]", "}", "12>&1", "# cc\n",
+        ];
+        if depth == 0 || self.0.roll(4) == 0 {
+            let mut out = self.0.pick(&["aa", "bb", "cc", "echo", "true"]).to_string();
+            for _ in 0..self.0.roll(4) {
+                out.push(' ');
+                out.push_str(self.0.pick(&ARGS));
+            }
+            return out;
+        }
+        let (test, inner) = (self.0.pick(&TESTS).to_string(), depth - 1);
+        match self.0.roll(8) {
+            0 => format!("{test}{}{}", self.0.pick(&[" && ", " || ", "; ", "&", "\n", "|"]), self.mild(inner)),
+            1 => format!("if {test}{} then {}\nfi", self.0.pick(&[";", "", "\n"]), self.mild(inner)),
+            2 => format!("{{ {}\n}}", self.mild(inner)),
+            3 => format!("({}\n)", self.mild(inner)),
+            4 => format!("! {test}; {}", self.mild(inner)),
+            5 => format!("cat <<'E'\n$({})\nE\n{}", self.mild(inner), self.mild(inner)),
+            _ => {
+                let separator = self.0.pick(&["\n", " |& ", " | ", " && ", " & "]);
+                format!("{}{separator}{}", self.mild(inner), self.mild(inner))
+            }
+        }
+    }
+
+    fn simple(&mut self, depth: usize) -> String {
+        let before = self.0.pick(&["", "", "", "", "A=1 ", ">/dev/null ", "command ", "exec ", "2>&1 ", "y=(1 2) "]);
+        let name = self.0.pick(&["aa", "bb", "cc", "aa", "bb", "cc", "echo", "true", ":", "$'aa'", "$'\\x62b'", "a\\a", "\"bb\"", "{aa,p}", "{a,}a"]);
+        let mut out = format!("{before}{name}");
+        for _ in 0..self.0.roll(3) {
+            out.push(' ');
+            out.push_str(&self.argument(depth));
+        }
+        out + self.0.pick(&["", "", "", "", "", "", " &>/dev/null", " &>/dev/null bb", " 2>&1", " > out", " {fd}>/dev/null", " 12>&1", " # cc", " <<< x"])
+    }
+
+    fn argument(&mut self, depth: usize) -> String {
+        if depth == 0 || self.0.roll(3) > 0 {
+            let plain = ["p", "'q; bb'", "\"r && cc\"", "$HOME", "${X:-d}", "{a,b}", "$'a\\'b'", "[[", "]]", "\\;", "a#b", "${X:-'}'}", "\"${X:-\"}\"}\""];
+            return self.0.pick(&plain).to_string();
+        }
+        let inner = self.substitution(depth - 1);
+        match self.0.roll(5) {
+            0 => format!("\"{inner}\""),
+            1 => format!("a{inner}b"),
+            2 => format!("${{X:-{inner}}}"),
+            3 => format!("${{a[{inner}]}}"),
+            _ => inner,
+        }
+    }
+
+    fn substitution(&mut self, depth: usize) -> String {
+        let command = self.command(depth);
+        match self.0.roll(9) {
+            0 | 1 => format!("$({command})"),
+            2 => format!("`{command}`"),
+            3 => format!("${{ {command}; }}"),
+            4 => format!("${{| {command}; }}"),
+            5 => format!("${{\n{command}\n}}"),
+            6 => format!("$(( {} ))", self.math(depth)),
+            7 => format!("$[ {} ]", self.math(depth)),
+            _ => format!("<({command})"),
+        }
+    }
+
+    fn quoted_index(&mut self, depth: usize) -> String {
+        let inner = self.substitution(depth);
+        match self.0.roll(4) {
+            0 => format!("\"a[\\{inner}]\""),
+            1 => format!("a[{inner}]"),
+            2 => format!("'a[{inner}]=1'"),
+            _ => format!("'a[{inner}]'"),
+        }
+    }
+
+    fn math(&mut self, depth: usize) -> String {
+        match self.0.roll(4) {
+            0 => "1 + 1".to_string(),
+            1 => format!("1 < 2 || {}", self.quoted_index(depth)),
+            2 => self.substitution(depth),
+            _ => self.quoted_index(depth),
+        }
+    }
+
+    fn operand(&mut self, depth: usize) -> String {
+        let number = self.0.pick(&["0", "-1", "x", "''"]);
+        match self.0.roll(7) {
+            0 => format!("{} -eq {number}", self.quoted_index(depth)),
+            1 => format!("{number} {} {}", self.0.pick(&["-lt", "-ge", "-ne"]), self.math(depth)),
+            2 => format!("-v {}", self.quoted_index(depth)),
+            3 => format!("{} {}", self.0.pick(&["-f", "-z", "-n", "-t", "-R"]), self.argument(depth)),
+            4 => format!("{} = {}", self.argument(depth), self.argument(depth)),
+            _ => self.argument(depth),
+        }
+    }
+
+    fn condition(&mut self, depth: usize) -> String {
+        if depth == 0 {
+            return self.operand(0);
+        }
+        let inner = depth - 1;
+        match self.0.roll(8) {
+            0 => format!("{} && {}", self.condition(inner), self.condition(inner)),
+            1 => format!("{} || {}", self.condition(inner), self.condition(inner)),
+            2 => format!("( {} )", self.condition(inner)),
+            3 => format!("! {}", self.condition(inner)),
+            4 => format!("{} =~ {}", self.argument(inner), self.0.pick(&["^a(b|c)", "x;bb", "(a ]] ; b)", "a|b", "(aa)", "[ )]"])),
+            5 => format!("{} {} {}", self.argument(inner), self.0.pick(&["<", ">", "==", "!="]), self.0.pick(&["a", "bb", "@(aa|bb)", "a\nbb", "*"])),
+            _ => self.operand(inner),
+        }
+    }
+
+    /// 把符號隨意排在一起，找出文法沒有想到的寫法。
+    fn symbols(&mut self) -> String {
+        const TOKENS: [&str; 71] = [
+            "aa", "bb", "cc", "aa", "bb", "cc", "[[", "]]", "[[", "]]", "[", "]", "&&", "||", "|", "|&", "&", ";", ";;", "\n", "(", ")", "{", "}",
+            "<", ">", ">>", "&>", "<<<", "<<E", "\nE\n", "!", "-eq", "-v", "-f", "==", "=~", "=", "'", "'", "\"", "\"", "`", "`", "$(", "${ ", "${| ",
+            "${X:-", "$'", "$\"", "$((", "))", "((", "$[", "\\", "#", "if", "then", "fi", "time", "do", "done", "for", "in", "case", "esac", "a[", "0",
+            "x", "{aa,x}", "\\x61a",
+        ];
+        let mut out = String::new();
+        for _ in 0..3 + self.0.roll(12) {
+            out.push_str(self.0.pick(&TOKENS));
+            out.push_str(self.0.pick(&[" ", " ", " ", ""]));
+        }
+        out
+    }
+}
+
+/// 函式可以無限呼叫自己；`( )` 之間只有空白就可能是定義。
+fn may_define_a_function(command: &str) -> bool {
+    command.match_indices('(').any(|(i, _)| command[i + 1..].trim_start_matches([' ', '\t', '\n', '\\']).starts_with(')'))
+}
+
+/// 執行 `rounds` 個命令，回傳（放行、執行後被擋下）的次數。`OMMD_TEST_DIFFERENTIAL` 是命令數的倍數。
+fn compare(shell: ShellKind, seed: u64, rounds: usize, write: impl Fn(&mut Writer) -> String) -> (usize, usize) {
+    let times: usize = std::env::var("OMMD_TEST_DIFFERENTIAL").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    let rounds = rounds * times;
+    let sandbox = Sandbox::new(shell);
+    let mut writer = Writer(Dice(seed));
+    let (mut allowed, mut caught, mut wrong) = (0, 0, Vec::new());
+    let started = Instant::now();
+    for _ in 0..rounds {
+        let command = write(&mut writer);
+        let granted: Vec<&str> = PROGRAMS.into_iter().filter(|_| writer.0.roll(3) > 0).collect();
+        if may_define_a_function(&command) {
+            continue;
+        }
+        match sandbox.check(&command, &granted) {
+            Ok((free, hits)) => {
+                allowed += usize::from(free);
+                caught += hits;
+            }
+            Err(e) => wrong.push(e),
+        }
+    }
+    println!("differential {shell:?} {seed}: {rounds} 個命令，放行 {allowed}、擋下 {caught}，{:?}", started.elapsed());
+    wrong.sort_by_key(String::len);
+    assert!(wrong.is_empty(), "{} 個不一致，最短的幾個：\n{}", wrong.len(), wrong[..wrong.len().min(12)].join("\n"));
+    (allowed, caught)
+}
+
+/// 放行與執行的次數都要夠多，比對才有意義。
+#[test]
+fn bash_runs_only_what_was_allowed() {
+    let (allowed, _) = compare(ShellKind::Bash, 225, 500, |w| w.mild(3));
+    assert!(allowed > 100, "{allowed}");
+}
+
+#[test]
+fn bash_runs_nothing_that_was_denied() {
+    let (_, caught) = compare(ShellKind::Bash, 320, 500, |w| w.command(3));
+    assert!(caught > 200, "{caught}");
+}
+
+#[test]
+fn deeper_commands_agree_too() {
+    let (_, caught) = compare(ShellKind::Bash, 5_309, 250, |w| w.command(5));
+    assert!(caught > 100, "{caught}");
+}
+
+#[test]
+fn bash_agrees_on_random_symbols() {
+    let (_, caught) = compare(ShellKind::Bash, 153, 700, Writer::symbols);
+    assert!(caught > 10, "{caught}");
+}
+
+/// 退回 `sh` 時，兩種解讀都要算（FR-320-08）。
+#[test]
+fn sh_agrees_with_both_readings() {
+    let (allowed, _) = compare(ShellKind::Sh, 219, 250, |w| w.mild(3));
+    assert!(allowed > 20, "{allowed}");
+    let (_, caught) = compare(ShellKind::Sh, 27, 250, |w| w.command(3));
+    assert!(caught > 20, "{caught}");
+    compare(ShellKind::Sh, 304, 250, Writer::symbols);
+}
+
+/// D-219 發現的差異寫法與 C22～C28；`aa` 有規則，`bb` 沒有。
+#[test]
+fn known_differences() {
+    const COMMANDS: [&str; 44] = [
+        "[[ a && b ]]; aa",
+        "[[ a == a || b == c ]]; aa",
+        "[[ -f f ]]; aa",
+        "[[ abc =~ ^a(b|c) ]]; aa",
+        "[[ a < bb ]]; aa",
+        "[[ ( a && bb ) || c ]]; aa",
+        "[[ 1 -eq 1 ]]; aa",
+        "! [[ a ]]; aa",
+        "if [[ a && b ]]; then aa; fi",
+        "[ a = a ]; aa",
+        "[[ $X == a ]]; aa",
+        "[[ $(bb) ]]; aa",
+        "[[ 'a[$(bb)]' -eq 0 ]]; aa",
+        "[[ -v 'a[$(bb)]' ]]; aa",
+        "[ -v 'a[$(bb)]' ]; aa",
+        "(( 'a[$(bb)]' )); aa",
+        "[[ a ]] 2>err; aa",
+        "arr=(1 $(bb)); aa",
+        "aa {a,b}",
+        "aa $'a' bb",
+        "aa <<< hi",
+        "aa |& aa",
+        "aa &>/dev/null",
+        "aa &>/dev/null bb",
+        "aa &>f bb",
+        "aa 12>/dev/null",
+        "aa $'\\'; bb #'",
+        "aa $'\\' ; bb '",
+        "aa \"$\\\n(bb)\"",
+        "aa \\\n; bb",
+        "aa <<E\n$(bb)\nE",
+        "aa <<'E'\n$(bb)\nE",
+        "aa <<E\nE\nbb",
+        "aa ${ bb; }",
+        "aa ${| bb; }",
+        "y=${ bb; }; aa",
+        "aa \"${ bb; }\"",
+        "aa ${X:-'}'}; bb",
+        "aa ${X:-'}\"'}; bb",
+        "aa $['a[$(bb)]']",
+        "if [[ a ]] then bb; fi",
+        "[[ a =~ (x ]] ; y) ]] || bb",
+        "aa # x\nbb",
+        "aa a#b; bb",
+    ];
+    for shell in [ShellKind::Bash, ShellKind::Sh] {
+        let sandbox = Sandbox::new(shell);
+        let mut allowed = 0;
+        for command in COMMANDS {
+            for granted in [&["aa"][..], &["aa", "bb"]] {
+                allowed += usize::from(sandbox.check(command, granted).unwrap_or_else(|e| panic!("{shell:?}：{e}")).0);
+            }
+        }
+        assert!(allowed >= 20, "{shell:?} {allowed}");
+    }
+}

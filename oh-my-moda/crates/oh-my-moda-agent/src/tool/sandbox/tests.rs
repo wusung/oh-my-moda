@@ -76,6 +76,6 @@ fn wildcard_domains_do_not_match_the_apex() {
 #[test]
 fn without_settings_the_command_runs_directly() {
     let (cmd, run) = shell_command("echo hi").unwrap();
-    assert_eq!(cmd.get_program(), "sh");
+    assert_eq!(cmd.get_program(), oh_my_moda_config::shell::current().path());
     assert!(run.is_none());
 }

@@ -3,9 +3,11 @@
 use super::AgenticLoop;
 use crate::tool::exit_plan_mode::ExitPlanMode;
 use crate::tool::memory::MemoryTool;
+use oh_my_moda_config::bash_script::ShellKind;
 use oh_my_moda_config::permission::protected::{self, Session};
 use oh_my_moda_config::permission::{classify_tool_in, ToolClass};
 use oh_my_moda_config::settings::PermissionMode;
+use oh_my_moda_config::shell;
 use serde_json::Value;
 use std::path::Path;
 
@@ -14,15 +16,18 @@ impl AgenticLoop {
     /// D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
     pub(super) fn classify(&self, tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>) -> ToolClass {
         let requires_permission = self.tools.get(tool_name).map(|t| t.requires_permission()).unwrap_or(true);
-        classify_tool_in(tool_name, args, cwd, home, requires_permission, &self.protected_session(cwd, home))
+        // 只有 Bash 需要知道 shell；其他工具不必因此去選
+        let shell = if tool_name == "bash" { shell::current().kind() } else { Default::default() };
+        classify_tool_in(tool_name, args, cwd, home, requires_permission, &self.protected_session(cwd, home, shell))
     }
 
-    fn protected_session(&self, cwd: &Path, home: Option<&Path>) -> Session {
+    fn protected_session(&self, cwd: &Path, home: Option<&Path>, shell: ShellKind) -> Session {
         let plan_tool = self.tools.get("ExitPlanMode").and_then(|t| t.as_any().downcast_ref::<ExitPlanMode>());
         Session {
             plan: plan_tool.and_then(ExitPlanMode::plan_files).map(|(dir, id)| (cwd.join(dir), id)),
             scratchpad: self.scratchpad_dir.clone(),
             memory: MemoryTool::dir_from_env(cwd, home),
+            shell,
             extra: protected::startup().to_vec(),
         }
     }

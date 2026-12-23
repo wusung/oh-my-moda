@@ -1,6 +1,6 @@
 //! 命令中的寫法（D-219）：權限規則依文字比對，需要引號、展開與重新導向的原文。
 
-use super::{ShellWord, Simple, UNKNOWN};
+use super::{ansi, ShellWord, Simple, UNKNOWN};
 
 /// 一個簡單命令的寫法；開頭的保留字已去掉，與 [`Simple::words`] 同步。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -19,6 +19,8 @@ pub enum Heading {
     For(Vec<Token>),
     Select(Vec<Token>),
     Case(Vec<Token>),
+    /// `[[ … ]]`；字詞包含其中的運算子。
+    Condition,
     /// 會展開的 heredoc 內文；其中的命令在 [`Simple::subs`]。
     Heredoc,
 }
@@ -39,7 +41,7 @@ impl Heading {
 pub struct Token {
     /// 原文，含引號與反斜線。
     pub raw: String,
-    /// 去掉引號與反斜線；展開的部分保留原文。
+    /// 去掉引號與反斜線；展開的部分保留原文，`$'…'` 則是換成實際字元後的內容。
     pub plain: String,
     /// 各段展開的原文，例如 `$HOME`、`$(pwd)`。
     pub expansions: Vec<String>,
@@ -51,7 +53,10 @@ impl Token {
         let mut parts = expansions.iter();
         for ch in &word.0 {
             match ch.c {
-                UNKNOWN => plain.push_str(parts.next().map_or("", String::as_str)),
+                UNKNOWN => {
+                    let part = parts.next().map_or("", String::as_str);
+                    plain.push_str(ansi::decode(part).as_deref().unwrap_or(part));
+                }
                 c => plain.push(c),
             }
         }

@@ -4,7 +4,7 @@
 use oh_my_moda_agent::tool::{GrepTool, Tool};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Instant;
 
 /// Env var that disables non-essential traffic (FR-065-06).
@@ -110,29 +110,32 @@ pub(super) fn auto_update_channel(settings: &[(PathBuf, Value)]) -> String {
         .to_string()
 }
 
-/// Fastest of 3 runs of `<shell> --version` (no startup files read).
-pub(super) fn shell_start_line() -> String {
-    let shell = std::env::var("SHELL")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "/bin/sh".to_string());
+/// Shell chosen for the Bash tool (REQ-320 FR-320-01), and the fastest of 3 runs of an
+/// empty command in it (no startup files read).
+pub(super) fn shell_lines() -> String {
+    let shell = oh_my_moda_config::shell::current();
+    format!("- Bash tool shell: {}\n{}", shell.describe(), shell_start_line(shell))
+}
+
+fn shell_start_line(shell: &oh_my_moda_config::shell::Shell) -> String {
+    let path = shell.path().display();
     let mut best: Option<u128> = None;
     for _ in 0..3 {
         let start = Instant::now();
-        let status = Command::new(&shell)
-            .arg("--version")
+        let status = shell
+            .command("true")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
         if let Err(e) = status {
-            return format!("- Shell start: failed ({shell}: {e})");
+            return format!("- Shell start: failed ({path}: {e})");
         }
         let ms = start.elapsed().as_millis();
         best = Some(best.map_or(ms, |b| b.min(ms)));
     }
     format!(
-        "- Shell start, without startup files: {} ms (fastest of 3 runs of {shell} --version)",
+        "- Shell start, without startup files: {} ms (fastest of 3 runs of {path} -c true)",
         best.unwrap_or(0)
     )
 }

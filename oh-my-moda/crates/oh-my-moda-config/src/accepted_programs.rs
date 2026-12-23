@@ -7,13 +7,13 @@
 //!   任一已受理程式自受理後變更 → [`Verdict::Changed`]（閘門拒絕，請使用者重新受理）；
 //!   其餘 → [`Verdict::NotAccepted`]（照一般權限流程）。
 //!
-//! 命令切段為保守詞法切分（不理會引號），只以 `sh` 的詞分隔字元（空白、tab）分詞。
-//! 閘門以字面路徑核對程式，但 `sh -c` 執行前會做變數、`~`、glob、引號、反斜線等展開，
+//! 命令切段為保守詞法切分（不理會引號），只以 shell 的詞分隔字元（空白、tab）分詞。
+//! 閘門以字面路徑核對程式，但 shell 執行前會做變數、`~`、glob、引號、反斜線等展開，
 //! 核對的檔案與實際執行的檔案可能不同；所以程式 token 必須是純字面（[`is_literal_program`]：
 //! 只含英數與 `/._+,:@%-`），否則不自動放行（例：`$PWD/git`、`~/bin/git`、`'evil'/git`、`g*t`）。
 //! 相對路徑程式（`./x`、`dir/x`）只在第一段放行：前面的段（如 `cd`）可能改變目錄。
-//! 含命令替換（`$(`、反引號、`<(`、`>(`）的命令不自動放行。
-//! 任一段以環境變數設定（`VAR=value`）開頭的命令也不自動放行：`sh -c` 執行時會套用
+//! 含命令替換（`$(`、反引號、`${ …; }`、`<(`、`>(`）的命令不自動放行。
+//! 任一段以環境變數設定（`VAR=value`）開頭的命令也不自動放行：shell 執行時會套用
 //! `PATH=`、`LD_PRELOAD=`、`DYLD_*` 等設定，實際執行的程式／載入的程式碼可能不是核對過的檔案。
 
 use serde::{Deserialize, Serialize};
@@ -164,6 +164,9 @@ pub fn check_command(
     let mut accepted = Vec::new();
     let mut all_accepted = !programs.is_empty()
         && !["$(", "`", "<(", ">("].iter().any(|s| command.contains(s))
+        && !command.match_indices("${").any(|(i, _)| crate::bash_script::is_brace_substitution(&command[i..]))
+        // `{PATH}>f` 會改寫變數
+        && !["}<", "}>"].iter().any(|s| command.contains(s))
         && !has_env_assignment_prefix(command);
     for (i, name) in programs.iter().enumerate() {
         // 非字面 token 以字面核對沒有意義（`sh` 實際執行的是展開後的檔案），也不解析。

@@ -34,7 +34,8 @@ impl<'a> Segment<'a> {
 pub(super) fn segments(command: &str) -> Option<Vec<Segment<'_>>> {
     // 命令替換在單引號內也算（比照 Claude Code）。
     let odd = |c: char| c == '`' || (c.is_control() && !matches!(c, '\t' | '\n'));
-    if command.contains("$(") || command.contains(odd) {
+    let brace = command.match_indices("${").any(|(i, _)| crate::bash_script::is_brace_substitution(&command[i..]));
+    if command.contains("$(") || brace || command.contains(odd) {
         return None;
     }
     let mut scanner = Scanner { text: command, pos: 0 };

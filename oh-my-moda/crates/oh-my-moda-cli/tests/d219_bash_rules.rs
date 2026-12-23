@@ -35,10 +35,13 @@ const CHAINED: [&str; 22] = [
     "for i in a; do touch PWN; done",
     "case a in a) touch PWN;; esac",
     "f() { touch PWN; }; f",
-    // `sh` 是 dash 時才會執行的寫法
-    "echo x a &>/dev/null touch PWN; wait",
-    "echo x $'\\'; touch PWN #'",
+    DASH_ONLY[0],
+    DASH_ONLY[1],
 ];
+
+/// 只有 dash 會執行 `touch` 的寫法。D-225 起由 bash 執行，`touch PWN` 只是 `echo` 的引數，deny 不必擋；
+/// 退回 `sh` 時的判定見 config 的 `operators_follow_the_shell`、`sh_agrees_with_both_readings`。
+const DASH_ONLY: [&str; 2] = ["echo x a &>/dev/null touch PWN; wait", "echo x $'\\'; touch PWN #'"];
 
 fn mark(i: usize) -> String {
     format!("pwn{i}")
@@ -120,7 +123,7 @@ fn ac14_other_allow_rules() {
 /// deny、ask 為 `Bash(touch *)` 時應擋下的命令。
 fn touching() -> Vec<&'static str> {
     let skip = ["tee PWN", "> PWN"];
-    let mut all: Vec<_> = CHAINED.into_iter().filter(|c| !skip.iter().any(|s| c.ends_with(s))).collect();
+    let mut all: Vec<_> = CHAINED.into_iter().filter(|c| !DASH_ONLY.contains(c) && !skip.iter().any(|s| c.ends_with(s))).collect();
     all.extend([
         "FOO=$(touch PWN)",
         "a=($(touch PWN))",
@@ -140,6 +143,15 @@ fn touching() -> Vec<&'static str> {
         "echo \"$\\\n(touch PWN)\"",
     ]);
     all
+}
+
+/// D-225：照 bash 的解讀放行，而且真的沒有執行 `touch`。
+#[test]
+fn dash_only_commands_are_harmless_in_bash() {
+    let env = Env::new();
+    let done = run(&env, json!({"allow": ["Bash"], "deny": ["Bash(touch *)"]}), &[], &DASH_ONLY);
+    all_ran(&done, &DASH_ONLY);
+    assert!((0..2).all(|i| !env.path(&format!("<P>/{}", mark(i))).exists()));
 }
 
 #[test]

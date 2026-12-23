@@ -1,27 +1,14 @@
 //! 切段：各種 shell 解讀、每一段的文字、語法是否完整，以及無法解析時的粗略切段。
 
-use crate::bash_script::{parse_as, Broken, Dialect, Heading, Item, Op, Simple, Token};
-
-/// 命令的一種解讀。
-pub(super) struct Reading {
-    pub items: Vec<Item>,
-    pub parsed: Result<(), Broken>,
-}
+use crate::bash_script::{self, Heading, Item, Op, Reading, ShellKind, Simple, Token};
 
 /// 命令可能的解讀；第一個是 bash 對原文的解讀。
 ///
-/// - dash 把 `$'…'` 當成 `$` 加單引號字串，結尾的位置可能不同。
-/// - 反斜線加換行會先被去掉，`"$\⏎(cmd)"` 因此是命令替換，解析器沒有處理。
-pub(super) fn readings(command: &str) -> Vec<Reading> {
+/// 反斜線加換行會先被去掉，`"$\⏎(cmd)"` 因此是命令替換；解析器沒有處理，所以另外解讀一次。
+pub(super) fn readings(command: &str, shell: ShellKind) -> Vec<Reading> {
     let joined = command.contains("\\\n").then(|| command.replace("\\\n", ""));
-    let mut out = Vec::new();
-    for text in std::iter::once(command).chain(joined.as_deref()) {
-        let dialects = [Dialect::Bash, Dialect::Dash];
-        for dialect in dialects.into_iter().filter(|d| *d == Dialect::Bash || text.contains("$'")) {
-            let (items, parsed) = parse_as(text, dialect);
-            out.push(Reading { items, parsed });
-        }
-    }
+    let mut out = bash_script::readings(command, shell);
+    out.extend(joined.into_iter().flat_map(|text| bash_script::readings(&text, shell)));
     out
 }
 

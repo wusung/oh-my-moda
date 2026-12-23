@@ -673,7 +673,8 @@ pub enum RuleDecision {
 
 /// 依 deny > ask > allow 的優先序評估三層規則（FR-153-04/07）。
 /// 回傳命中的第一個（依優先序）決策；無命中回傳 `Unmatched`。
-/// Bash 命令逐段比對（D-219）；要由 allow 放行寫入時，以 [`bash::judge`] 傳入環境。
+/// Bash 命令逐段比對（D-219），並以最嚴的 `ShellKind::Sh` 解讀；實際執行前的判定以 [`bash::judge`]
+/// 傳入選用的 shell 與環境。
 pub fn evaluate_rules(
     allow: &[String],
     ask: &[String],
@@ -682,7 +683,7 @@ pub fn evaluate_rules(
     main_arg: Option<&str>,
 ) -> RuleDecision {
     if let Some(command) = main_arg.filter(|_| tool_name.eq_ignore_ascii_case("bash")) {
-        return bash::judge(allow, ask, deny, command, None).decision;
+        return bash::judge(Default::default(), allow, ask, deny, command, None).decision;
     }
     if let Some(r) = first_matching_rule(deny, tool_name, main_arg) {
         return RuleDecision::Deny(r);

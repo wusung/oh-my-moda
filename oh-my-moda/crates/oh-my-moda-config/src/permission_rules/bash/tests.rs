@@ -4,10 +4,13 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::{compound_allow_note, judge, Judgement, Place};
+use crate::bash_script::ShellKind;
 use crate::path_rules::Roots;
 use crate::permission_rules::{rule_matches, RuleDecision, RuleList};
 use crate::settings::PermissionsSettings;
 
+#[cfg(target_os = "linux")]
+mod differential;
 mod random;
 
 fn rules(list: &[&str]) -> Vec<String> {
@@ -18,7 +21,7 @@ fn judge_at(cwd: &Path, accept_edits: bool, allow: &[&str], deny: &[&str], comma
     let permissions = PermissionsSettings { allow: rules(allow), deny: rules(deny), ..Default::default() };
     let roots = Roots::current(cwd, None);
     let place = Place { permissions: &permissions, cwd, roots: &roots, accept_edits };
-    judge(&permissions.allow, &permissions.ask, &permissions.deny, command, Some(&place))
+    judge(ShellKind::Sh, &permissions.allow, &permissions.ask, &permissions.deny, command, Some(&place))
 }
 
 fn allows(cwd: &Path, accept_edits: bool, allow: &[&str], command: &str) -> bool {
@@ -157,7 +160,7 @@ fn judging_time() {
             judge_at(dir.path(), false, &["Bash(x *)", "Bash(git * --all)"], &["Bash(touch *)", "Bash(* zz *)"], &command);
         });
         let parsing = least(&|| {
-            super::segment::readings(&command);
+            super::segment::readings(&command, ShellKind::Sh);
         });
         println!("judging_time {name}: {} chars {spent:?}（解析 {parsing:?}）", command.len());
         assert!(spent < Duration::from_secs(2), "{name}: {spent:?}");
@@ -191,6 +194,44 @@ fn a_thousand_levels() {
         "`".repeat(n + 1),
         "<<a ".repeat(n),
     ]);
+}
+
+/// D-225（FR-320-08、AC-320-11）：`sh -c` 的內層可能由 dash 執行，兩種解讀都算；最外層選用 bash 時只用 bash。
+/// 內層的命令由 D-220 接上這裡的 `ShellKind::Sh`。
+#[test]
+fn operators_follow_the_shell() {
+    let deny = |shell, command: &str| {
+        let decision = judge(shell, &[], &[], &rules(&["Bash(touch *)"]), command, None).decision;
+        matches!(decision, RuleDecision::Deny(_))
+    };
+    let allow = |shell, command: &str| {
+        let decision = judge(shell, &rules(&["Bash(echo *)", "Bash(cat *)"]), &[], &[], command, None).decision;
+        matches!(decision, RuleDecision::Allow(_))
+    };
+    assert!(deny(ShellKind::Sh, "echo a &>f touch x") && !deny(ShellKind::Bash, "echo a &>f touch x"));
+    for command in ["echo a &>/dev/null b", "echo a 12>/dev/null"] {
+        assert!(allow(ShellKind::Bash, command) && !allow(ShellKind::Sh, command), "{command}");
+    }
+    for shell in [ShellKind::Bash, ShellKind::Sh] {
+        assert!(allow(shell, "echo a |& cat -") && !allow(shell, "echo a {PATH}>/dev/null") && !allow(shell, "echo a >/dev/tcp/h/1"));
+        assert!(!allow(shell, "let 'a[$(echo b)]'") && !allow(shell, "echo ${ echo a; }"));
+        assert!(deny(shell, "echo ${ touch x; }") && deny(shell, "echo ${X:-<(touch x)}"));
+    }
+}
+
+/// D-225：會再計算一次的內容要解析多次，巢狀時總量不能成倍增加。
+#[test]
+fn nested_evaluation() {
+    for n in [12, 39, 300] {
+        judge_huge(&[
+            format!("{}touch b{}", "[[ -v \"a[$(".repeat(n), ")]\" ]]".repeat(n)),
+            format!("{}touch b{}", "[[ -v 'a[$(".repeat(n), ")]' ]]".repeat(n)),
+            format!("{}touch b{}", "(( 'a[$(".repeat(n), ")]' ))".repeat(n)),
+            format!("{}touch b{}", "echo $(( \"a[\\$(".repeat(n), ")]\" ))".repeat(n)),
+            format!("{}touch b{}", "echo $['a[$(".repeat(n), ")]']".repeat(n)),
+            format!("{}touch b{}", "echo ${a['${ ".repeat(n), "; }']}".repeat(n)),
+        ]);
+    }
 }
 
 /// 不當掉，也不因為太長或太深而放行。

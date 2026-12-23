@@ -3,8 +3,9 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::time::Duration;
-use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
+use oh_my_moda_config::shell;
 
+mod about;
 mod capture;
 mod exit_meaning;
 mod limits;
@@ -13,7 +14,7 @@ mod proc_group;
 
 pub(crate) use output::Finished;
 
-/// A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.
+/// 執行 Bash 命令的工具；給模型的說明見 `about`。
 pub struct BashTool {
     /// D-063：目前會話 id；設定時以 `Command::env` 匯出 `OMMD_SESSION_ID` 給子程序。
     session_id: Option<String>,
@@ -64,7 +65,7 @@ impl Tool for BashTool {
     }
 
     fn description(&self) -> String {
-        "A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.".to_string()
+        about::description(shell::current().kind()).to_string()
     }
 
     fn input_schema(&self) -> Value {
@@ -73,7 +74,7 @@ impl Tool for BashTool {
             "properties": {
                 "command": {
                     "type": "string",
-                    "description": "The bash command to execute"
+                    "description": about::command(shell::current().kind())
                 }
             },
             "required": ["command"]
@@ -89,23 +90,22 @@ impl Tool for BashTool {
             return Err(anyhow::anyhow!("Empty command"));
         }
 
-        // Execute the command line through the system shell (`sh -c`), matching
-        // Claude Code's Bash tool semantics: pipes, redirects, `&&`/`||`/`;`,
+        // Execute the command line through bash (REQ-320; `sh` when there is no
+        // bash), matching Claude Code: pipes, redirects, `&&`/`||`/`;`,
         // quoting, variable expansion and command substitution are all handled
         // by the shell. The permission gate (deny/ask/allow) runs upstream in
         // the agent loop on the raw command string *before* this tool is
-        // invoked, so shell interpretation here does not widen permissions.
+        // invoked and reads it with the grammar of the same shell
+        // (`shell::current().kind()`), so this does not widen permissions.
         // D-051: the command runs in its own process group; on timeout the
-        // whole tree (sh and grandchildren such as `cargo test`) is killed,
+        // whole tree (shell and grandchildren such as `cargo test`) is killed,
         // matching Claude Code. See bash/proc_group.rs.
         // Default is 30 seconds per NFL-001.01; OMMD_BASH_TIMEOUT_SECS may
         // override it (e.g. for cold `cargo build --workspace` runs).
         // REQ-073：沙箱啟用時改在 bwrap 內執行；`sandbox` 須活到命令結束。
         let (cmd, sandbox) = sandbox::shell_command(command)?;
+        // 金鑰與會改變 shell 行為的變數已由 `config::shell` 移除（D-116、FR-320-04）。
         let mut cmd = tokio::process::Command::from(cmd);
-        // 移除敏感憑證變數，避免 bash 子行程繼承完整環境並將
-        // API 金鑰外洩給模型或任務執行的 SHELL=/bin/bash。
-        remove_inherited_credentials(cmd.as_std_mut());
         // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
         if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {
             cmd.env("OMMD_SCRATCHPAD_DIR", dir);

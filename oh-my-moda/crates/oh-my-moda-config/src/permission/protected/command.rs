@@ -20,10 +20,12 @@ struct Walker<'a> {
 
 /// 判定整個 Bash 命令。
 pub(super) fn check(command: &str, checker: &Checker) -> Option<Hit> {
-    let (items, parsed) = bash_script::parse(command);
-    let mut state = State::new(checker.cwd, checker.home);
     let mut walker = Walker { checker, write: None, critical: None, unknown: None };
-    walk::run(&mut walker, &items, &mut state);
+    let mut parsed = Ok(());
+    for reading in bash_script::readings(command, checker.session.shell) {
+        walk::run(&mut walker, &reading.items, &mut State::new(checker.cwd, checker.home));
+        parsed = parsed.and(reading.parsed);
+    }
     if parsed.is_err() && walker.critical.is_none() && mentions_removal(command) {
         walker.critical = Some(Hit::CriticalRemoval(PathBuf::from(command.trim())));
     }

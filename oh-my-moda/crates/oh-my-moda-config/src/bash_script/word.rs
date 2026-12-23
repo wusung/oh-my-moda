@@ -1,6 +1,6 @@
 //! 單一字詞：引號、跳脫與展開。
 
-use super::{Broken, Dialect, Item, Parser, Source, Token, MAX_NEST};
+use super::{is_brace_substitution, Broken, Dialect, End, Item, Parser, Source, Token, MAX_NEST};
 
 /// 代表一段展開（變數、命令替換…）的字元；命令列引數不可能含 NUL。
 pub const UNKNOWN: char = '\0';
@@ -44,6 +44,11 @@ impl ShellWord {
         Self(self.0[i.min(self.0.len())..].to_vec())
     }
 
+    /// 沒有特殊意義的文字。
+    pub(super) fn literal(text: &str) -> Self {
+        Self(text.chars().map(|c| Ch::new(c, false)).collect())
+    }
+
     /// 單一個 `/`。
     pub fn slash() -> Self {
         Self(vec![Ch::new('/', false)])
@@ -64,14 +69,45 @@ impl ShellWord {
     }
 }
 
-type Subs = Vec<Vec<Item>>;
+pub(super) type Subs = Vec<Vec<Item>>;
+
+/// 找出 bash 計算 `text` 時會執行的命令，不理會引號；另外去掉反斜線再找一次。
+pub(super) fn evaluated(text: &str, nest: usize, dialect: Dialect, subs: &mut Subs) -> Result<(), Broken> {
+    let mut done = Parser::new(text, nest, dialect).expansions(subs);
+    if text.contains("\\$") || text.contains("\\`") {
+        let mut chars = text.chars().peekable();
+        let mut plain = String::with_capacity(text.len());
+        while let Some(c) = chars.next() {
+            // 巢狀時有多層反斜線，一次去掉
+            if c != '\\' || !chars.peek().is_some_and(|next| "$`\"\\".contains(*next)) {
+                plain.push(c);
+            }
+        }
+        done = done.and(Parser::new(&plain, nest, dialect).expansions(subs));
+    }
+    done
+}
+
+/// 字詞的種類；`[[ … ]]` 右側的括號與 `|` 可以是字詞的一部分。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Plain,
+    /// `==` 右側：`@(a|b)`。
+    Pattern,
+    /// `=~` 右側。
+    Regex,
+}
 
 impl Parser {
     /// 讀一個字詞與它的寫法，停在空白或運算子。
     pub(super) fn word(&mut self, subs: &mut Subs) -> Result<(ShellWord, Token), Broken> {
+        self.word_as(subs, Mode::Plain)
+    }
+
+    pub(super) fn word_as(&mut self, subs: &mut Subs, mode: Mode) -> Result<(ShellWord, Token), Broken> {
         let start = self.pos;
         let outer = std::mem::take(&mut self.marks);
-        let word = self.word_parts(subs);
+        let word = self.word_parts(subs, mode);
         let marks = std::mem::replace(&mut self.marks, outer);
         let word = word?;
         let expansions = marks.iter().map(|(from, to)| self.chars[*from..(*to).min(self.chars.len())].iter().collect()).collect();
@@ -85,16 +121,23 @@ impl Parser {
         self.marks.push((from, self.pos));
     }
 
-    fn word_parts(&mut self, subs: &mut Subs) -> Result<ShellWord, Broken> {
+    fn word_parts(&mut self, subs: &mut Subs, mode: Mode) -> Result<ShellWord, Broken> {
         let mut word = ShellWord::default();
         while let Some(c) = self.at(0) {
             match c {
+                '(' if mode == Mode::Regex || (mode == Mode::Pattern && word.0.last().is_some_and(|l| l.bare && "?*+@!".contains(l.c))) => {
+                    self.pattern_group(&mut word, subs)?;
+                }
+                '|' if mode == Mode::Regex => {
+                    self.pos += 1;
+                    word.push(c, false);
+                }
                 ' ' | '\t' | '\n' | ';' | '&' | '|' | '(' | ')' => break,
                 '<' | '>' if self.at(1) != Some('(') => break,
                 '<' | '>' => {
                     let (known, from) = (self.marks.len(), self.pos);
                     self.pos += 2;
-                    self.substitution(subs)?;
+                    self.substitution(subs, End::Paren)?;
                     self.mark(known, from);
                     word.push_unknown(false, Some(Source::Command { prints_dir: false }));
                 }
@@ -106,17 +149,7 @@ impl Parser {
                     }
                     self.pos += 2;
                 }
-                '\'' => {
-                    self.pos += 1;
-                    loop {
-                        let c = self.at(0).ok_or(Broken)?;
-                        self.pos += 1;
-                        if c == '\'' {
-                            break;
-                        }
-                        word.push(c, false);
-                    }
-                }
+                '\'' => self.single_quoted(&mut word)?,
                 '"' => {
                     self.pos += 1;
                     self.double_quoted(&mut word, subs)?;
@@ -130,6 +163,49 @@ impl Parser {
             }
         }
         Ok(word)
+    }
+
+    fn single_quoted(&mut self, word: &mut ShellWord) -> Result<(), Broken> {
+        self.pos += 1;
+        loop {
+            let c = self.at(0).ok_or(Broken)?;
+            self.pos += 1;
+            if c == '\'' {
+                return Ok(());
+            }
+            word.push(c, false);
+        }
+    }
+
+    /// 樣式中成對的括號；其中的空白、`;`、`|` 都是樣式的一部分。
+    fn pattern_group(&mut self, word: &mut ShellWord, subs: &mut Subs) -> Result<(), Broken> {
+        let mut depth = 0;
+        loop {
+            let c = self.at(0).ok_or(Broken)?;
+            match c {
+                '\'' => self.single_quoted(word)?,
+                '"' => {
+                    self.pos += 1;
+                    self.double_quoted(word, subs)?;
+                }
+                '$' => self.dollar(word, subs, true)?,
+                '`' => self.backquote(word, subs)?,
+                '\\' => {
+                    word.push(self.at(1).ok_or(Broken)?, false);
+                    self.pos += 2;
+                }
+                _ => {
+                    self.pos += 1;
+                    word.push(c, false);
+                    match c {
+                        '(' => depth += 1,
+                        ')' if depth == 1 => return Ok(()),
+                        ')' => depth -= 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
     }
 
     fn double_quoted(&mut self, word: &mut ShellWord, subs: &mut Subs) -> Result<(), Broken> {
@@ -175,9 +251,9 @@ impl Parser {
     }
 
     /// 開頭的括號已讀過；解析其中的命令。
-    fn substitution(&mut self, subs: &mut Subs) -> Result<(), Broken> {
+    fn substitution(&mut self, subs: &mut Subs, end: End) -> Result<(), Broken> {
         let mut inner = Vec::new();
-        let done = self.nested(&mut inner);
+        let done = self.nested(&mut inner, end);
         subs.push(inner);
         done
     }
@@ -188,18 +264,29 @@ impl Parser {
         let next = self.at(1);
         let source = match next {
             Some('(') if self.at(2) == Some('(') => {
-                self.double_paren(subs)?;
+                self.double_paren(1, subs)?;
                 Some(Source::Command { prints_dir: false })
             }
             Some('(') => {
                 self.pos += 2;
-                self.substitution(subs)?;
+                self.substitution(subs, End::Paren)?;
                 subs.last().map(|items| Source::command(items))
+            }
+            // bash 5.3 的 `${ 命令; }`、`${| 命令; }`；`|` 不是命令的一部分
+            Some('{') if self.at_brace_substitution() => {
+                self.pos += if self.at(2) == Some('|') { 3 } else { 2 };
+                self.substitution(subs, End::Brace)?;
+                subs.last().map(|items| Source::command(items))
+            }
+            Some('[') if self.dialect == Dialect::Bash => {
+                self.pos += 2;
+                self.enclosed(']', true, subs)?;
+                Some(Source::Command { prints_dir: false })
             }
             Some('{') => {
                 self.pos += 2;
                 let start = self.pos;
-                self.braced(subs)?;
+                self.enclosed('}', bare, subs)?;
                 let inner: String = self.chars[start..self.pos - 1].iter().collect();
                 Some(Source::braced(&inner))
             }
@@ -241,19 +328,24 @@ impl Parser {
         Ok(())
     }
 
-    /// `$((…))` 是算術式或以子 shell 開頭的命令替換。先當成命令解析（只會多找出命令），
-    /// 解析不了或把 `<<` 當成 heredoc 時才當算術式。
-    fn double_paren(&mut self, subs: &mut Subs) -> Result<(), Broken> {
+    fn at_brace_substitution(&self) -> bool {
+        let next: String = self.chars[self.pos..].iter().take(3).collect();
+        is_brace_substitution(&next)
+    }
+
+    /// `$((…))`、`((…))` 是算術式或以子 shell 開頭的命令替換。先當成命令解析（只會多找出命令），
+    /// 解析不了或把 `<<` 當成 heredoc 時才當算術式。`before` 是括號前的字元數。
+    pub(super) fn double_paren(&mut self, before: usize, subs: &mut Subs) -> Result<(), Broken> {
         let (start, nest, known, docs) = (self.pos, self.nest, subs.len(), self.heredocs.len());
-        self.pos += 2;
-        if self.substitution(subs).is_ok() && self.heredocs.len() == docs {
-            return Ok(());
+        self.pos += before + 1;
+        if self.substitution(subs, End::Paren).is_ok() && self.heredocs.len() == docs {
+            return self.math(&self.text_since(start + before + 1), subs);
         }
         // 限制回溯的層數，避免巢狀時重複解析的次數成倍增加
         if nest > 3 {
             return Err(Broken);
         }
-        (self.pos, self.nest) = (start + 3, nest);
+        (self.pos, self.nest) = (start + before + 2, nest);
         self.heredocs.truncate(docs);
         subs.truncate(known);
         let mut depth = 2;
@@ -265,30 +357,56 @@ impl Parser {
             }
             self.pos += 1;
         }
-        let inner: String = self.chars[start + 3..self.pos - 1].iter().collect();
-        Parser::new(&inner, nest + 1, self.dialect).expansions(subs)
+        let inner: String = self.chars[start + before + 2..self.pos - 1].iter().collect();
+        Parser::new(&inner, nest + 1, self.dialect).expansions(subs)?;
+        self.math(&inner, subs)
     }
 
-    /// `${…}`，開頭已讀過。
-    fn braced(&mut self, subs: &mut Subs) -> Result<(), Broken> {
+    /// 算術式與陣列索引中的引號不是引號：`'a[$(cmd ')')]'` 的 `$(` 可以跨過單引號，當成命令解析時看不到。
+    /// 內容會再計算一次，所以 `\$(` 也可能執行。
+    fn math(&self, text: &str, subs: &mut Subs) -> Result<(), Broken> {
+        if !text.contains(['\'', '\\', '#']) || !text.contains(['$', '`']) {
+            return Ok(());
+        }
+        // 同樣的內容會解析多次，限制層數
+        if self.nest > 3 {
+            return Err(Broken);
+        }
+        evaluated(text, self.nest + 1, self.dialect, subs)
+    }
+
+    /// `${…}` 或 `$[…]`，開頭已讀過。`bare`：不在雙引號內，單引號有作用。
+    fn enclosed(&mut self, close: char, bare: bool, subs: &mut Subs) -> Result<(), Broken> {
         self.nest += 1;
         if self.nest > MAX_NEST {
             return Err(Broken);
         }
+        let start = self.pos;
         let mut ignored = ShellWord::default();
+        let mut depth = 0;
         loop {
             match self.at(0).ok_or(Broken)? {
-                '}' => {
-                    self.pos += 1;
+                c if c == close && depth == 0 => {
                     self.nest -= 1;
-                    return Ok(());
+                    let done = self.math(&self.text_since(start), subs);
+                    self.pos += 1;
+                    return done;
+                }
+                '<' | '>' if bare && close == '}' && self.at(1) == Some('(') => {
+                    self.pos += 2;
+                    self.substitution(subs, End::Paren)?;
+                }
+                c @ ('[' | ']') if close == ']' => {
+                    depth = if c == '[' { depth + 1 } else { depth - 1 };
+                    self.pos += 1;
                 }
                 '\\' => self.pos += 2,
+                '\'' if bare => self.single_quoted(&mut ignored)?,
                 '"' => {
                     self.pos += 1;
                     self.double_quoted(&mut ignored, subs)?;
                 }
-                '$' => self.dollar(&mut ignored, subs, false)?,
+                '$' => self.dollar(&mut ignored, subs, bare)?,
                 '`' => self.backquote(&mut ignored, subs)?,
                 _ => self.pos += 1,
             }
@@ -319,7 +437,7 @@ impl Parser {
             return Err(Broken);
         }
         let mut items = Vec::new();
-        let done = Parser::new(&inner, self.nest + 1, self.dialect).script(&mut items, false);
+        let done = Parser::new(&inner, self.nest + 1, self.dialect).script(&mut items, End::Text);
         self.mark(known, from);
         word.push_unknown(false, Some(Source::command(&items)));
         subs.push(items);

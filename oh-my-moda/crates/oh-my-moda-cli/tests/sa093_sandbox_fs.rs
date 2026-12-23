@@ -384,6 +384,31 @@ fn deny_read_above_the_working_directory() {
     assert!(env.at("work/ok").exists() && !run.result(1).0.contains("SECRET\\n"));
 }
 
+/// AC-320-08（D-225）：沙箱內外是同一個 bash；它所在的目錄被遮住時仍可執行，可寫時也不能改寫它。
+#[test]
+fn the_same_bash_runs_inside() {
+    require_bwrap!("the_same_bash_runs_inside");
+    const COMMAND: &str = "[[ a == a ]] && echo $SHELL && readlink /proc/$$/exe; :";
+    let inside = run(&enabled().var("SHLVL", "1"), &[COMMAND]);
+    let real = std::fs::canonicalize("/bin/bash").unwrap();
+    assert_eq!(inside.exec(0).stdout, format!("/bin/bash\n{}\n", real.display()));
+
+    // 副本放在建置目錄（磁碟），不放記憶體檔案系統
+    let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let copy = dir.path().canonicalize().unwrap().join("bash");
+    std::fs::copy("/bin/bash", &copy).unwrap();
+    let size = copy.metadata().unwrap().len();
+    for list in ["denyRead", "allowWrite"] {
+        let env = env(json!({"enabled": true, "filesystem": {list: [dir.path()]}})).var("SHLVL", "1");
+        let env = env.var("CLAUDE_CODE_SHELL", copy.to_str().unwrap());
+        let run = run(&env, &[COMMAND, "p=$SHELL; echo x >> $p", "p=$SHELL; mv $p $p.old"]);
+        assert_eq!(run.exec(0).stdout, format!("{0}\n{0}\n", copy.display()), "{list}");
+        assert_failed(&run, 1);
+        assert_failed(&run, 2);
+        assert_eq!(copy.metadata().unwrap().len(), size, "{list}");
+    }
+}
+
 /// 命令不得改寫設定檔後自行解除沙箱；不存在的設定檔也不能建立，結束後不留佔位檔。
 #[test]
 fn settings_files_cannot_be_written() {
@@ -474,11 +499,14 @@ fn excluded_commands_leave_the_sandbox() {
         "docker $(echo b)",
         "docker `echo c`",
         "docker '$(x)'",
-        "docker <(echo a)", // `sh` 不支援，不會執行
+        "docker <(echo a)", // D-225：由 bash 執行，參數是 `/dev/fd/N`
+        "docker ${ echo d; }",
     ];
     let (_, _, out, inside) = docker_runs(&["docker *", "echo *"], &commands);
     assert_eq!(out, ["docker 1", "docker 2"]);
-    assert_eq!(inside, ["docker a", "docker b", "docker c", "docker $(x)"]);
+    assert_eq!(inside[..4], ["docker a", "docker b", "docker c", "docker $(x)"]);
+    // bash 5.3 才支援最後一個寫法，舊版是語法錯誤、不執行
+    assert!(inside[4].starts_with("docker /dev/fd/") && inside[5..].iter().all(|l| l == "docker d"), "{inside:?}");
 }
 
 /// AC-073-05：模式為 `*` 時，「一律留在沙箱」的各類仍在沙箱內；git 不得在外部建立 repo。

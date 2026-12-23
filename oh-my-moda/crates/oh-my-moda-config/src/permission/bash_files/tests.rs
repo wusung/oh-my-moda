@@ -35,7 +35,7 @@ impl Fx {
             let path = f.path.strip_prefix(&cwd).map_or_else(|_| f.path.display().to_string(), |p| p.display().to_string());
             format!("{kind}:{}", path.replace(self.base.to_str().unwrap(), "@"))
         };
-        files(&command.replace('@', self.base.to_str().unwrap()), &cwd, Some(&home)).into_iter().map(show).collect()
+        files(Default::default(), &command.replace('@', self.base.to_str().unwrap()), &cwd, Some(&home)).into_iter().map(show).collect()
     }
 
     fn expect(&self, cases: &[(&str, &[&str])]) {
@@ -49,7 +49,7 @@ impl Fx {
         let permissions = PermissionsSettings { deny: list(deny), ask: list(ask), allow: vec!["Read(**)".into()], ..Default::default() };
         let (cwd, home) = (self.base.join("home/p"), self.base.join("home"));
         let roots = Roots { start: cwd.clone(), home: Some(home.clone()), ..Default::default() };
-        restriction(&permissions, command, &cwd, Some(&home), || roots)
+        restriction(&permissions, Default::default(), command, &cwd, Some(&home), || roots)
     }
 }
 

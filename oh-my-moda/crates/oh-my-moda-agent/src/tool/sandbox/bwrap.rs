@@ -6,6 +6,7 @@ use super::policy::{Context, Policy};
 use super::session::Session;
 use crate::tool::bash::Finished;
 use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
+use oh_my_moda_config::shell;
 use std::io::{ErrorKind, PipeReader, PipeWriter, Read};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
@@ -37,6 +38,7 @@ pub(super) fn fix_paths(fs: &SandboxFilesystem) {
         tmp: None,
         working_dirs: &oh_my_moda_config::block::unresolved_working_directories(&cwd),
         other_settings: &[],
+        shell: None, // 還不需要選用 shell
         session: &SESSION,
         loading: true,
     };
@@ -58,9 +60,14 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
         .chain(oh_my_moda_config::managed_path::managed_settings_path())
         .map(|p| cwd.join(p))
         .collect();
+    // 沙箱內以實際的檔案執行：途中的符號連結可能在隱藏的目錄內
+    let shell = shell::current();
+    let bash = Some(shell.path()).filter(|p| p.is_absolute()); // `sh` 依 PATH 尋找，不能解析成工作目錄內的檔案
+    let program_inside = bash.and_then(|p| p.canonicalize().ok()).unwrap_or_else(|| shell.path().to_path_buf());
     let context = Context {
         cwd: &cwd,
         home: home.as_deref(),
+        shell: bash,
         tmp: tmp.as_ref().map(|(tree, _)| tree.as_path()),
         working_dirs: &oh_my_moda_config::block::unresolved_working_directories(&cwd),
         other_settings: &other_settings,
@@ -77,7 +84,8 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
         cmd.arg(DISABLE_USERNS);
     }
     cmd.arg("--info-fd").arg(info_fd.to_string()).arg("--chdir").arg(&cwd);
-    cmd.args(["--", "sh", "-c", command]);
+    cmd.arg("--");
+    shell.append_to(&mut cmd, &program_inside, command);
     match &tmp {
         Some((_, dir)) => cmd.env("TMPDIR", dir),
         None => cmd.env_remove("TMPDIR"),

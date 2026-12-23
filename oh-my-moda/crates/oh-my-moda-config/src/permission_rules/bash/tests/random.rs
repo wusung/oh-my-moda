@@ -1,17 +1,17 @@
 //! L4：固定種子的隨機組合，與修正前的整串比對對照。只判定、不執行。
 
-use super::{judge, matched_before, rules, RuleDecision};
+use super::{judge, matched_before, rules, RuleDecision, ShellKind};
 
 /// 線性同餘亂數；固定種子，結果可重現。
-struct Dice(u64);
+pub(super) struct Dice(pub u64);
 
 impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
+    pub(super) fn roll(&mut self, sides: usize) -> usize {
         self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         ((self.0 >> 33) as usize) % sides
     }
 
-    fn pick<'a>(&mut self, items: &[&'a str]) -> &'a str {
+    pub(super) fn pick<'a>(&mut self, items: &[&'a str]) -> &'a str {
         items[self.roll(items.len())]
     }
 }
@@ -45,25 +45,31 @@ fn compose(dice: &mut Dice, depth: usize, programs: &mut Vec<&'static str>) -> S
 /// 分成四個測試平行執行，共 8,000 個命令。
 #[test]
 fn seed_1() {
-    old_hits_stay_and_every_allowed_program_has_a_rule(20_262_336);
+    both_shells(20_262_336);
 }
 
 #[test]
 fn seed_2() {
-    old_hits_stay_and_every_allowed_program_has_a_rule(219);
+    both_shells(219);
 }
 
 #[test]
 fn seed_3() {
-    old_hits_stay_and_every_allowed_program_has_a_rule(153);
+    both_shells(153);
 }
 
 #[test]
 fn seed_4() {
-    old_hits_stay_and_every_allowed_program_has_a_rule(27);
+    both_shells(27);
 }
 
-fn old_hits_stay_and_every_allowed_program_has_a_rule(seed: u64) {
+fn both_shells(seed: u64) {
+    for shell in [ShellKind::Bash, ShellKind::Sh] {
+        old_hits_stay_and_every_allowed_program_has_a_rule(shell, seed);
+    }
+}
+
+fn old_hits_stay_and_every_allowed_program_has_a_rule(shell: ShellKind, seed: u64) {
     const PATTERNS: [&str; 12] =
         ["aa *", "bb *", "cc *", "aa p", "bb", "* p", "aa * bb *", "aa * && *", "timeout *", "echo *", "sudo *", "*; bb *"];
     const FREE: [&str; 2] = ["echo", "true"];
@@ -77,8 +83,8 @@ fn old_hits_stay_and_every_allowed_program_has_a_rule(seed: u64) {
             let rule = format!("Bash({pattern})");
             let before = matched_before(&rule, &command);
             let list = rules(&[&rule]);
-            let deny = matches!(judge(&[], &[], &list, &command, None).decision, RuleDecision::Deny(_));
-            let ask = matches!(judge(&[], &list, &[], &command, None).decision, RuleDecision::Ask(_));
+            let deny = matches!(judge(shell, &[], &[], &list, &command, None).decision, RuleDecision::Deny(_));
+            let ask = matches!(judge(shell, &[], &list, &[], &command, None).decision, RuleDecision::Ask(_));
             assert!(deny || !before, "round {round}: deny {rule} 變鬆：{command:?}");
             assert!(ask || !before, "round {round}: ask {rule} 變鬆：{command:?}");
             old_hits += usize::from(before);
@@ -87,13 +93,13 @@ fn old_hits_stay_and_every_allowed_program_has_a_rule(seed: u64) {
         // 每一個會執行的程式都擋得到
         for program in &programs {
             let list = rules(&[&format!("Bash({program} *)")]);
-            let decision = judge(&[], &[], &list, &command, None).decision;
+            let decision = judge(shell, &[], &[], &list, &command, None).decision;
             assert!(matches!(decision, RuleDecision::Deny(_)), "round {round}: 漏擋 {program}：{command:?}");
         }
         let granted: Vec<&str> = ["aa", "bb", "cc"].into_iter().filter(|_| dice.roll(3) > 0).collect();
         let allow = rules(&granted.iter().map(|p| format!("Bash({p} *)")).collect::<Vec<_>>().iter().map(String::as_str).collect::<Vec<_>>());
         let before = allow.iter().any(|r| matched_before(r, &command));
-        if matches!(judge(&allow, &[], &[], &command, None).decision, RuleDecision::Allow(_)) {
+        if matches!(judge(shell, &allow, &[], &[], &command, None).decision, RuleDecision::Allow(_)) {
             allowed += 1;
             for program in &programs {
                 assert!(granted.contains(program) || FREE.contains(program), "round {round}: {program} 沒有規則：{command:?}");

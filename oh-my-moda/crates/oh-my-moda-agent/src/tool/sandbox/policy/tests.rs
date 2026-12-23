@@ -15,9 +15,34 @@ impl Dirs {
     }
 
     fn policy(&self, fs: &SandboxFilesystem) -> Policy {
+        self.policy_with(fs, None)
+    }
+
+    fn policy_with(&self, fs: &SandboxFilesystem, shell: Option<&Path>) -> Policy {
         let (cwd, home, tmp) = (self.at("home/w"), self.at("home"), self.at("tmp"));
-        let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), working_dirs: &[cwd.clone()], other_settings: &[], session: &self.1, loading: false };
+        let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), working_dirs: &[cwd.clone()], other_settings: &[], shell, session: &self.1, loading: false };
         Policy::new(fs, &context).unwrap()
+    }
+}
+
+/// D-225：bash 在可寫或隱藏的目錄內時，單獨以唯讀加入；其他位置不必處理。
+#[test]
+fn the_shell_is_visible_and_read_only() {
+    let d = Dirs::new(&["home/w/bin", "home/tools", "tmp"]);
+    for file in ["home/w/bin/bash", "home/tools/bash"] {
+        std::fs::write(d.at(file), "").unwrap();
+    }
+    std::os::unix::fs::symlink("bin/bash", d.at("home/w/link")).unwrap();
+    let nothing = SandboxFilesystem::default();
+    let inside = d.policy_with(&nothing, Some(&d.at("home/w/link")));
+    assert_eq!(inside.visible, [d.at("home/w/bin/bash")]);
+    assert!(inside.read_only.contains(&d.at("home/w/bin/bash")) && inside.links.contains(&d.at("home/w/link")));
+    let outside = d.policy_with(&nothing, Some(&d.at("home/tools/bash")));
+    assert!(outside.visible.is_empty() && !outside.read_only.contains(&d.at("home/tools/bash")));
+    for (denied, hidden) in [("~/tools", vec![d.at("home/tools")]), ("~/tools/bash", vec![])] {
+        let fs = SandboxFilesystem { deny_read: list(&[denied]), ..Default::default() };
+        let policy = d.policy_with(&fs, Some(&d.at("home/tools/bash")));
+        assert_eq!((policy.visible, policy.hidden), (vec![d.at("home/tools/bash")], hidden), "{denied}");
     }
 }
 
@@ -92,7 +117,7 @@ fn symlink_loops_are_errors() {
     let d = Dirs::new(&["home/w", "tmp"]);
     std::os::unix::fs::symlink("loop", d.at("home/w/loop")).unwrap();
     let cwd = d.at("home/w");
-    let context = Context { cwd: &cwd, home: None, tmp: None, working_dirs: &[cwd.clone()], other_settings: &[], session: &d.1, loading: false };
+    let context = Context { cwd: &cwd, home: None, tmp: None, working_dirs: &[cwd.clone()], other_settings: &[], shell: None, session: &d.1, loading: false };
     let deny = |fs| Policy::new(&fs, &context).unwrap_err().to_string();
     assert!(deny(SandboxFilesystem { deny_write: list(&["loop"]), ..Default::default() }).contains("命令未執行"));
     assert!(deny(SandboxFilesystem { deny_read: list(&["loop"]), ..Default::default() }).contains("命令未執行"));

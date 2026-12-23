@@ -261,7 +261,7 @@ fn classify_with_env(words: &[Word], cwd: &Path, home: Option<&Path>, path: Opti
         return ToolClass::Other;
     }
     let dirs = crate::block::working_directories(cwd);
-    // 命令由 `sh -c` 執行，`sh` 本身也依 PATH 尋找
+    // 沒有 bash 時命令由 `sh -c` 執行，`sh` 本身也依 PATH 尋找（D-225）；選用 bash 時照樣檢查，較嚴
     if ["sh", name.as_str()].iter().any(|n| !runs_outside_dirs(n, path, cwd, &dirs)) {
         return ToolClass::Other;
     }

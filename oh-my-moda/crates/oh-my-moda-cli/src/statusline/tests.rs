@@ -95,6 +95,16 @@ fn exec_passes_stdin_and_terminal_size() {
     assert_eq!(out, ExecOutcome::Output("{\"a\":1} 91 33\n".into()));
 }
 
+/// D-225（AC-320-07）：`statusLine` 維持 `sh`，不用 Bash 工具選用的 bash。
+#[cfg(target_os = "linux")]
+#[test]
+fn exec_keeps_using_sh() {
+    const EXE: &str = "readlink /proc/$$/exe; :";
+    let sh = std::process::Command::new("sh").args(["-c", EXE]).output().unwrap();
+    let out = run_command(EXE, "", (80, 24), ExecLimits::default(), &mut never());
+    assert_eq!(out, ExecOutcome::Output(String::from_utf8(sh.stdout).unwrap()));
+}
+
 #[test]
 fn exec_times_out_and_kills_process_group() {
     // AC-076-04：腳本 sleep 不阻塞，逾時後連同子行程一起終止。

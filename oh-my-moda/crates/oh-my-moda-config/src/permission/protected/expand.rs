@@ -9,7 +9,7 @@ const MAX_PATHS: usize = 20_000;
 const MAX_WORDS: usize = 256;
 
 /// 大括號展開（`sh` 為 bash 時有效）。`{a..z}` 或數量過多時整個字詞視為未知。
-pub(in crate::permission) fn braces(word: &ShellWord) -> Vec<ShellWord> {
+pub(crate) fn braces(word: &ShellWord) -> Vec<ShellWord> {
     let unknown = || vec![ShellWord(vec![Ch::new(UNKNOWN, true)])];
     let (mut todo, mut out) = (vec![word.clone()], Vec::new());
     while let Some(word) = todo.pop() {

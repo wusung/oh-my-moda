@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use super::names;
+use crate::bash_script::ShellKind;
 use crate::permission::resolve::resolve_path;
 
 /// 由 agent 端提供；[`Default`] 沒有任何例外。例外只適用 Write、Edit。
@@ -14,6 +15,8 @@ pub struct Session {
     pub scratchpad: Option<PathBuf>,
     /// 記憶目錄；只有其中的 Markdown 檔是例外。
     pub memory: Option<PathBuf>,
+    /// 執行 Bash 命令的 shell。
+    pub shell: ShellKind,
     /// 額外保護的路徑：檔案本身，或整個目錄。
     pub extra: Vec<PathBuf>,
 }

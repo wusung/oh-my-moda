@@ -9,6 +9,7 @@ use oh_my_moda_config::permission::bash_files::{self, Restriction};
 use oh_my_moda_config::permission_rules::bash::{judge, Judgement, Place};
 use oh_my_moda_config::permission_rules::RuleDecision;
 use oh_my_moda_config::settings::{PermissionMode, Settings};
+use oh_my_moda_config::shell;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -41,7 +42,7 @@ fn judge_bash(command: &str, settings: &Settings, mode: PermissionMode) -> Judge
     let ((cwd, _), roots) = (file_gate::cwd_and_home(), file_gate::roots());
     let accept_edits = matches!(mode, PermissionMode::Accept | PermissionMode::AcceptEdits);
     let place = Place { permissions, cwd: &cwd, roots: &roots, accept_edits };
-    judge(&permissions.allow, &permissions.ask, &permissions.deny, command, Some(&place))
+    judge(shell::current().kind(), &permissions.allow,&permissions.ask, &permissions.deny, command, Some(&place))
 }
 
 /// Bash 的拒絕與詢問訊息附上命中的那一段，或不能放行的原因（D-219）。
@@ -65,7 +66,7 @@ pub(super) fn noted(
 /// Bash 命令中命中 `Read(路徑)`、`Edit(路徑)` 的檔案（SA-323）。
 fn restricted_file(settings: &Settings, command: &str) -> Option<Restriction> {
     let (cwd, home) = file_gate::cwd_and_home();
-    bash_files::restriction(&settings.permissions, command, &cwd, home.as_deref(), file_gate::roots)
+    bash_files::restriction(&settings.permissions, shell::current().kind(), command, &cwd, home.as_deref(), file_gate::roots)
 }
 
 /// 合併 Bash 規則與檔案規則：deny ＞ ask ＞ allow；檔案規則只會加嚴。

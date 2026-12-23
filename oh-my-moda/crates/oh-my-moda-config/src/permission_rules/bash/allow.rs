@@ -2,11 +2,12 @@
 
 use std::path::{Component, Path};
 
+use super::evaluated::{has_substitution, is_plain_test, is_test, operands};
 use super::prefix::allow_positions;
-use super::segment::{assignment, base_name, is_complete, join, text_from, Reading};
+use super::segment::{assignment, base_name, is_complete, join, text_from};
 use super::writes::{approve, edit_rules, Place};
 use super::{short, Pattern};
-use crate::bash_script::{Heading, Item, Simple, Token};
+use crate::bash_script::{Heading, Item, Reading, Redirect, ShellKind, Simple, Token};
 use crate::permission::scope::within_working_directories;
 
 /// 帶範圍的規則不放行更長的命令。
@@ -16,7 +17,13 @@ const MAX_CHARS: usize = 10_000;
 const NEVER: [&str; 3] = ["eval", "exec", "setsid"];
 
 /// 命令可以放行時回傳其中一條規則，否則回傳原因。
-pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Pattern<'r>], place: Option<&Place>) -> Result<&'r str, String> {
+pub(super) fn permits<'r>(
+    command: &str,
+    shell: ShellKind,
+    readings: &[Reading],
+    patterns: &[Pattern<'r>],
+    place: Option<&Place>,
+) -> Result<&'r str, String> {
     let edits = place.map(|p| edit_rules(p.permissions));
     let place = place.zip(edits.as_ref()).map(|(p, permissions)| Place { permissions, ..*p });
     let place = place.as_ref();
@@ -39,7 +46,7 @@ pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Patte
     if command.contains("$\\\n") || command.contains('\0') {
         return Err("命令在 `$` 之後換行，allow 規則不放行".to_string());
     }
-    let mut walker = Walker { patterns, place, moved: false, rule: None };
+    let mut walker = Walker { shell, patterns, place, moved: false, rule: None };
     for reading in readings {
         if !is_complete(&reading.items) {
             return Err("命令的語法不完整，allow 規則不放行".to_string());
@@ -77,6 +84,7 @@ fn changes_directory(cmd: &Simple) -> bool {
 }
 
 struct Walker<'p, 'r> {
+    shell: ShellKind,
     patterns: &'p [Pattern<'r>],
     place: Option<&'p Place<'p>>,
     moved: bool,
@@ -103,17 +111,14 @@ impl Walker<'_, '_> {
     fn command(&mut self, cmd: &Simple) -> Result<(), String> {
         let written = &cmd.written;
         match &written.heading {
-            None => {}
+            None | Some(Heading::Condition) => {}
             Some(Heading::For(words)) => check_loop(words)?,
             Some(Heading::Select(_)) => return Err("命令含 `select`，帶範圍的 allow 規則不放行".to_string()),
             Some(Heading::Case(_)) => return Err("命令含 `case`，帶範圍的 allow 規則不放行".to_string()),
             Some(Heading::Heredoc) => return Err("命令含會展開的 here-doc，帶範圍的 allow 規則不放行；分隔字可加上引號".to_string()),
         }
         for redirect in &written.redirects {
-            // dash 會把這些寫法拆成另一個命令或引數
-            if redirect.fd.len() > 1 || (redirect.op.starts_with("&>") && redirect.at < written.words.len()) {
-                return Err(format!("「{}」在不同的 shell 有不同的結果，allow 規則不放行", short(&redirect.raw)));
-            }
+            self.check_redirect(redirect, written.words.len())?;
             check_word(&redirect.target)?;
         }
         written.words.iter().try_for_each(check_word)?;
@@ -127,6 +132,22 @@ impl Walker<'_, '_> {
         }
         cmd.writes.iter().try_for_each(|w| approve(w, self.moved, self.place))?;
         self.moved |= changes_directory(cmd);
+        Ok(())
+    }
+
+    fn check_redirect(&self, redirect: &Redirect, words: usize) -> Result<(), String> {
+        let refuse = |why: &str| Err(format!("「{}」{why}，allow 規則不放行", short(&redirect.raw)));
+        // `{PATH}>f` 會把變數設為檔案描述子的編號，影響後面的命令
+        if redirect.fd.starts_with('{') {
+            return refuse("會設定變數");
+        }
+        // dash 會把這些寫法拆成另一個命令或引數
+        if self.shell == ShellKind::Sh && (redirect.fd.len() > 1 || (redirect.op.starts_with("&>") && redirect.at < words)) {
+            return refuse("在不同的 shell 有不同的結果");
+        }
+        if ["/dev/tcp/", "/dev/udp/"].iter().any(|p| redirect.target.plain.starts_with(p)) {
+            return refuse("在 bash 中會建立網路連線");
+        }
         Ok(())
     }
 
@@ -144,6 +165,15 @@ impl Walker<'_, '_> {
         }
         if NEVER.contains(&base_name(&name.raw)) {
             return Err(format!("帶範圍的 allow 規則不放行 `{}`", base_name(&name.raw)));
+        }
+        if is_test(&name.raw) {
+            if is_plain_test(&words[last..]) && cmd.written.redirects.is_empty() {
+                return Ok(());
+            }
+            return Err(format!("測試式「{}」含展開、重新導向，或會計算的運算元，allow 規則不放行", short(&shown())));
+        }
+        if operands(&words[last..]).iter().any(|w| has_substitution(&w.plain)) {
+            return Err(format!("「{}」的引數含命令替換，bash 會執行，allow 規則不放行", short(&shown())));
         }
         let mut texts: Vec<String> = positions.iter().map(|at| join(words[*at..].iter().map(|w| w.raw.as_str()))).collect();
         if !cmd.written.redirects.is_empty() {
@@ -163,8 +193,6 @@ impl Walker<'_, '_> {
             "pwd" | "true" | "false" | ":" | "echo" => true,
             // `printf -v` 會設定變數
             "printf" => args.first().is_none_or(|a| !a.plain.starts_with('-')),
-            // bash 會執行陣列索引中的命令替換，即使寫在單引號內
-            "test" | "[" | "[[" => !args.iter().any(|a| a.plain.contains("$(") || a.plain.contains('`')),
             "cd" => matches!(args, [to] if self.stays_inside(to)),
             _ => false,
         }

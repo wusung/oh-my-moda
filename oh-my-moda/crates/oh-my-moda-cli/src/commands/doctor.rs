@@ -73,7 +73,7 @@ pub(crate) async fn run() {
     writeln!(out, "- Feature flags: none — ommd has no feature-flag service").unwrap();
 
     writeln!(out, "\nThis machine").unwrap();
-    writeln!(out, "{}", checks::shell_start_line()).unwrap();
+    writeln!(out, "{}", checks::shell_lines()).unwrap();
 
     writeln!(out, "\n{}", summary_line(issues)).unwrap();
     writeln!(out, "\nTo re-check after changing settings or environment, run ommd doctor again.").unwrap();

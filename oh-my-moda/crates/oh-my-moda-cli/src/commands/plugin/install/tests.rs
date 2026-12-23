@@ -52,6 +52,21 @@ fn install_command_writing_stderr_sets_command_printed() {
     assert!(!failed, "正常退出時 commandFailed 應為 false");
 }
 
+/// D-225（FR-320-06）：安裝命令維持 `sh`，不用 Bash 工具選用的 bash。
+#[cfg(target_os = "linux")]
+#[test]
+fn install_command_keeps_using_sh() {
+    const EXE: &str = "readlink /proc/$$/exe; :";
+    let _cwd = lock_cwd();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("shell");
+    let command = format!("{{ {EXE}; }} > '{}'", file.display());
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    assert_eq!(rt.block_on(run_install_command(&command, Duration::from_secs(30))), (false, false));
+    let sh = std::process::Command::new("sh").args(["-c", EXE]).output().unwrap();
+    assert_eq!(std::fs::read(file).unwrap(), sh.stdout);
+}
+
 #[test]
 fn install_command_exit_one_sets_command_failed() {
     let _cwd = lock_cwd();

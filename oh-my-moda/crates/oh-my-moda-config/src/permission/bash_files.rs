@@ -12,7 +12,7 @@ use super::protected::expand::{braces, tilde};
 use super::protected::options::parse;
 use super::protected::walk::{self, Dir, State, Visitor};
 use super::{lexical_normalize, resolve::resolve_path};
-use crate::bash_script::{self, Ch, ShellWord, Simple};
+use crate::bash_script::{self, Ch, ShellKind, ShellWord, Simple};
 use crate::path_rules::{AccessKind, FileAccess, Restrictions, Roots};
 use crate::permission_rules::RuleDecision;
 use crate::settings::PermissionsSettings;
@@ -40,6 +40,7 @@ pub struct Restriction {
 /// 沒有檔案規則時不解析命令，也不呼叫 `roots`。
 pub fn restriction(
     permissions: &PermissionsSettings,
+    shell: ShellKind,
     command: &str,
     cwd: &Path,
     home: Option<&Path>,
@@ -47,7 +48,7 @@ pub fn restriction(
 ) -> Option<Restriction> {
     let rules = Restrictions::new(permissions, roots)?;
     let mut ask = None;
-    for file in files(command, cwd, home) {
+    for file in files(shell, command, cwd, home) {
         let tool = if file.kind == AccessKind::Write { "Edit" } else { "Read" };
         let access = FileAccess { kind: file.kind, raw: &file.raw, path: &file.path };
         let decision = rules.evaluate(tool, &access);
@@ -61,11 +62,12 @@ pub fn restriction(
 }
 
 /// 命令會讀寫、且路徑可以確定的檔案，依命令中的順序。
-pub fn files(command: &str, cwd: &Path, home: Option<&Path>) -> Vec<CommandFile> {
+pub fn files(shell: ShellKind, command: &str, cwd: &Path, home: Option<&Path>) -> Vec<CommandFile> {
     // 語法看不懂時仍判定已解析的部分
-    let (items, _) = bash_script::parse(command);
     let mut found = Collector { home, files: Vec::new() };
-    walk::run(&mut found, &items, &mut State::new(cwd, home));
+    for reading in bash_script::readings(command, shell) {
+        walk::run(&mut found, &reading.items, &mut State::new(cwd, home));
+    }
     found.files
 }
 

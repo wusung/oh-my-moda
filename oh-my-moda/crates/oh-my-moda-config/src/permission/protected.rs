@@ -18,7 +18,7 @@ use crate::settings::PermissionMode;
 
 mod check;
 pub(super) mod command;
-pub(super) mod expand;
+pub(crate) mod expand;
 pub(crate) mod names;
 pub(super) mod options;
 mod session;

@@ -1,0 +1,49 @@
+//! 執行命令的 shell，以及同一個命令的各種解讀（D-225，REQ-320 FR-320-08）。
+
+use super::{parse_as, Broken, Item};
+
+/// 執行命令的 shell。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ShellKind {
+    /// 確定由 bash 執行（不是 POSIX 模式）。
+    Bash,
+    /// 系統的 `sh`：可能是 dash，也可能是 bash，兩種解讀都要算。不確定時用這個，較嚴。
+    #[default]
+    Sh,
+}
+
+/// 解析時採用的語法。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialect {
+    Bash,
+    /// `$'…'` 是 `$` 後面接單引號字串；`[[` 是一般命令；沒有 `$[ … ]`。
+    Dash,
+}
+
+impl ShellKind {
+    fn dialects(self) -> &'static [Dialect] {
+        match self {
+            ShellKind::Bash => &[Dialect::Bash],
+            ShellKind::Sh => &[Dialect::Bash, Dialect::Dash],
+        }
+    }
+}
+
+/// 命令的一種解讀。
+#[derive(Debug, Clone)]
+pub struct Reading {
+    pub items: Vec<Item>,
+    pub parsed: Result<(), Broken>,
+}
+
+/// `shell` 對 `command` 可能的解讀；第一個是 bash 的。
+pub fn readings(command: &str, shell: ShellKind) -> Vec<Reading> {
+    let differs = ["$'", "$[", "[[", "(("].iter().any(|s| command.contains(s));
+    let dialects = shell.dialects().iter().filter(|d| **d == Dialect::Bash || differs);
+    dialects
+        .map(|dialect| {
+            let (items, parsed) = parse_as(command, *dialect);
+            Reading { items, parsed }
+        })
+        .collect()
+}
