@@ -1,36 +1,102 @@
-# 功能描述
---restricted 選項啟用受限模式：移除內建工具和某些功能，以提供更安全、更簡潔的環境。
+# REQ-050：`--restricted` 受限模式
 
-# Claude Code 行為（含來源）
-當指定 `--restricted` 時，Claude Code 會進入受限模式，此模式會移除或禁用某些內建工具和功能，以減少潜在的安全風險並提供更基本的環境。具體來說，它會移除內建的工具（如讀取、寫入、編輯等）和某些進階功能。【來源: claude --help】{: .claude-help}
+**狀態：** 2026-12-24 依 CC 2.1.357 重寫，待 PM 採用（backlog SA-050）。第 1 批併入 SA-017 的 PR。
 
-# 使用者故事
-作為一個在安全敏感環境中工作的開發者，或者當我想要限制 Claude Code 的功能以防止意外操作時，我希望能够啟用受限模式來確保只有基本、安全的功能可用。
+## 功能描述
+`--restricted` 供評測環境或不信任的專案使用：移除能執行命令或程式碼的內建工具與網頁擷取，不讀使用者與專案的設定，檔案工具只能碰工作目錄，並拒絕 bypassPermissions。
 
-# 功能需求 (FR)
-FR-050-01: 系統必須接受 `--restricted` 選項作為啟動參數
-FR-050-02: 當指定 `--restricted` 時，系統必須移除或禁用特定的內建工具
-FR-050-03: 當指定 `--restricted` 時，系統必須移除或禁用特定的進階功能
-FR-050-04: 在受限模式下，系統應該仍然提供基本的交互和輸出功能
+它不是完整的隔離：以旗標明確帶入的 hooks、外掛與 MCP 伺服器仍可執行命令（CC 文件同樣註明）。
 
-# 非功能需求
-NFR-050-01: 受限模式的啟動不應該顯著增加啟動時間
-NFR-050-02: 功能應該清楚地記錄哪些工具和功能被移除
-NFR-050-03: 受限模式應該提供足夠的功能來完成基本任務，同時減少攻擊面
+## 現況（ommd，2026-12-24 讀碼與 PM 實測）
+- `args.rs` 的說明是「Restrict MCP server to only execute commands listed in allowed_commands」，語意與 CC 不同。
+- 送給模型的工具與不加旗標時相同，仍有 `bash`、`write`、`webfetch`（PM 實測，`ommd-sandbox/pa/restricted/out.txt`）。`tools.rs` 的 `restricted` 判斷只影響重複登記的部分。
+- 判斷又把 `read`、`write`、`edit`、`glob`、`grep` 列為移除對象，與 CC 相反。
 
-# 驗收條件（可測試）
-AC-050-01: 執行 `claude --restricted --help` 時，應該顯示減少的工具列表（比未指定 --restricted 時少）
-AC-050-02: 在受限模式下嘗試使用被移除的工具應該返回適當的錯誤訊息
-AC-050-03: 基本功能（如簡單的計算或文字處理）應該在受限模式下仍然可用
+## Claude Code 行為（2.1.357）
+**`claude --help` 全文**
+> Restricted mode: removes the built-in tools that run commands or code (Bash, PowerShell and the other code-running tools) and WebFetch unless --tools names them, and ignores user, project and local settings files (managed settings and --settings still apply; add --strict-mcp-config to skip MCP servers too). Also starts no plugin language servers, confines the file tools to the working directories (--add-dir included), refuses bypassPermissions, and lets only a person or the configured permission handler approve writes to settings, git and tool-configuration files.
 
-# 相依
-- 工具管理系統（必須能夠根據配置啟用或禁用特定工具）
-- 功能管理系統（必須能夠根據配置啟用或禁用特定功能）
+CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可執行命令；檔案工具除工作目錄外，也能存取 CC 自己的部分檔案；不能建立新的雲端工作階段。
 
-# 建議里程碑
-M2 - 這是一個安全特性，建議在基礎功能穩定後添加
+**實測**（隔離 HOME、本機假 API、假金鑰；輸出在 `ommd-sandbox/sa-tmp/sa-oq/` 的 `p50.txt`、`p50b.txt`、`p50c.txt`）
 
-# 開放問題
-- 具體哪些內建工具和功能會被受限模式移除？
-- 是否應該提供選項來自定義受限模式的具體限制？
-- 受限模式是否應該有不同的級別或預設配置？
+| # | 情境 | 結果 |
+|---|---|---|
+| R1 | 工具清單 | 移除 `Bash`、`CronCreate`、`Monitor`、`WebFetch`、`Workflow`；**加上 `Glob`、`Grep`**；`WebSearch`、`Skill`、`Agent`、`Edit`、`Write`、`NotebookEdit` 保留 |
+| R2 | `--tools Bash,Read`；`--tools WebFetch` | 指名的工具恢復 |
+| R3 | `--tools default`；`--allowedTools Bash` | 不恢復 `Bash` |
+| R4 | 子代理 | 同樣沒有 `Bash`；呼叫時回 `No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.` |
+| R5 | 環境變數 `CLAUDE_CODE_RESTRICTED=1` | 工具清單與加旗標相同。加旗標時環境為 `0` 仍是受限模式。寫在使用者設定的 `env` 無效 |
+| R6 | 使用者、專案、local 的 hooks 與 allow 規則 | 不生效。`--settings` 與 `--plugin-dir` 的 hooks 照常執行 |
+| R7 | 使用者與專案的 CLAUDE.md、skills、子代理定義，`--add-dir` 目錄的 skills | 不載入。`--plugin-dir` 的 skills 照常 |
+| R8 | 專案 `.mcp.json` | 不啟動；`--mcp-config` 的伺服器照常連線 |
+| R9 | `--setting-sources user,project` | 不能恢復上述來源 |
+| R10 | 檔案工具存取工作目錄外（`Read`、`Write`、`Glob`、`Grep`，含經過專案內連結） | 拒絕，不詢問。allow 規則與 `--permission-prompt-tool` 都不能放行；`--add-dir` 的目錄可用。使用者的 `~/.claude/skills` 也不能讀 |
+| R11 | `--dangerously-skip-permissions`、`--permission-mode bypassPermissions`、`--settings` 的 `defaultMode` | exit 1、0 個請求，stderr `Error: bypassPermissions not supported in restricted mode` |
+| R12 | 寫入 `.claude/`、`.git/`、`.mcp.json`、`.gitconfig`、`.npmrc`、`.vscode/`、`.bashrc`、`.pre-commit-config.yaml`、`.husky/` | acceptEdits、allow 規則、PreToolUse hook 回 `allow` 都不放行；`PermissionRequest` hook 與 `--permission-prompt-tool` 可以核准。**不加旗標時結果相同** |
+| R13 | 外掛 skill 內嵌的 `` !`命令` `` | 不執行，exit 1，顯示權限檢查失敗；加 `--tools Bash,Skill` 後執行 |
+
+沒有實測：語言伺服器、auto 模式、互動模式、managed 設定檔、`--agents`、子代理定義指定 bypassPermissions、CC 自己可存取的檔案有哪些（依文件）。
+
+## 功能需求（FR）
+### 第 1 批：工具移除（併入 SA-017 的 PR）
+- **FR-050-01 啟用：** `--restricted`，或啟動 ommd 的環境變數 `OMMD_RESTRICTED=1`、`CLAUDE_CODE_RESTRICTED=1`。旗標優先，環境設為 `0` 不能關閉旗標。任何設定檔的 `env` 都不能啟用或關閉。互動與 `-p` 相同。
+- **FR-050-02 移除的工具：** `bash` 與 `webfetch`。日後加入 PowerShell、Monitor、CronCreate、Workflow 或其他能執行命令、程式碼的內建工具時，也列入移除清單。
+- **FR-050-03 保留的工具：** 其餘內建工具全部保留，包括 `read`、`write`、`edit`、`glob`、`grep`、技能與子代理工具。`glob`、`grep` 即使平常沒有提供，受限模式也要提供，因為沒有 `bash` 可以搜尋。
+- **FR-050-04 恢復：** 只有 `--tools` 逐一指名才恢復被移除的工具，此時可用的內建工具就是 `--tools` 列出的項目。`--tools default`、`--allowedTools`、allow 規則、設定檔的 `tools` 都不恢復。
+- **FR-050-05 範圍：** 送給模型的請求、init 事件的 `tools`、子代理的工具三者一致。模型仍呼叫被移除的工具時不執行，回傳錯誤。skill 與命令內嵌的 shell 命令視同 `bash`：沒有 `bash` 時不執行並回報錯誤。
+
+### 第 2 批：設定來源與權限
+- **FR-050-06 設定來源：** 不讀使用者、專案、local 設定檔，包括其中的權限規則、hooks、環境變數與 MCP 設定；managed 與 `--settings` 照常。`--setting-sources` 不能加回。
+- **FR-050-07 自動探索：** 不載入使用者與專案的 CLAUDE.md／AGENTS.md、skills、命令、子代理定義、`.mcp.json`，也不載入 `--add-dir` 目錄的 skills。`--plugin-dir`、`--mcp-config`、`--agents` 帶入的內容照常；`--strict-mcp-config` 依既有規則。
+- **FR-050-08 拒絕 bypassPermissions：** 由旗標、`--settings` 或 managed 指定時，exit 1、不發請求，stderr 為 `Error: bypassPermissions not supported in restricted mode`。互動中不能切換到該模式，子代理定義指定時也不採用。
+
+### 第 3 批：檔案範圍
+- **FR-050-09 檔案工具限制在工作目錄：** 範圍為工作目錄與 `--add-dir`。路徑先解析連結再判斷；範圍外一律拒絕，不詢問，任何規則、hook 或權限處理程式都不能放行。
+  - 錯誤文字：`<路徑> is outside <目錄清單>; --restricted confines the file tools to the working directory.`；經過連結時為 `<路徑> resolves through a symlink to <實際路徑>, which is outside <目錄清單>; …`。
+  - 例外只限 ommd 自己產生而模型必須讀寫的檔案：本次會話的 scratchpad、計畫檔、存檔的工具輸出、專案記憶目錄。
+- **FR-050-10 設定類檔案：** 寫入 REQ-153 定義的保護路徑時，只有使用者本人、`PermissionRequest` hook 或 `--permission-prompt-tool` 能核准；acceptEdits、auto 模式、allow 規則、PreToolUse hook 的 `allow` 都不行。
+- **FR-050-11 語言伺服器：** 不啟動外掛的語言伺服器。ommd 目前沒有此功能，加入時遵守。
+
+### 說明文字
+- **FR-050-12：** `--help` 改為上述語意，並註明以旗標帶入的 hooks、外掛、MCP 伺服器仍可執行命令。隨第 1 批更新時，只寫已經實作的部分。
+
+## 非功能需求（NFR）
+- NFR-050-01：移除清單只有一處定義，互動、`-p`、子代理共用。
+- NFR-050-02：第 2、3 批合入前，使用文件須寫明 `--restricted` 尚未限制設定來源與檔案範圍。
+
+## 驗收條件（AC）
+以送往假 API 的請求為準，不得只看 init 或原始碼。隔離 HOME、假金鑰。
+
+**第 1 批**
+- AC-050-01：`-p go --restricted` 的請求沒有 `bash`、`webfetch`，有 `read`、`write`、`edit`、`glob`、`grep`；init 的 `tools` 相同。互動模式同樣驗一次。
+- AC-050-02：`--restricted --tools bash,read` → 內建工具只有這兩個。`--tools default`、`--allowedTools bash` 與設定檔 `tools` 含 `bash`，各測一次 → 沒有 `bash`。
+- AC-050-03：模型回傳 `bash` 呼叫 `touch <檔>` → 檔案不存在，工具結果為錯誤。主會話與子代理各測一次；子代理的請求也沒有 `bash`。
+- AC-050-04：外掛 skill 內嵌 `` !`touch <檔>` ``，skill 的 `allowed-tools` 含 `Bash`，以 `--restricted` 執行 → 檔案不存在；不加旗標 → 檔案存在。
+- AC-050-05：不加旗標，分別只設 `OMMD_RESTRICTED=1`、`CLAUDE_CODE_RESTRICTED=1` → 同 AC-050-01。寫在使用者設定的 `env` → 仍有 `bash`。加旗標並設為 `0` → 沒有 `bash`。
+- AC-050-06：不加旗標 → 工具清單與修改前相同。
+
+**第 2 批**
+- AC-050-07：使用者、專案、local、`--settings`、`--plugin-dir` 各有一個 PreToolUse hook → 只有後兩者執行。使用者層允許 `write` 的規則無效。加 `--setting-sources user,project` 結果相同。
+- AC-050-08：各來源的 CLAUDE.md、AGENTS.md、skill、子代理放不同標記 → 請求只含 `--plugin-dir` 的標記。專案 `.mcp.json` 的伺服器沒有啟動，`--mcp-config` 的有。
+- AC-050-09：R11 的三種寫法 → exit 1、0 個請求、錯誤文字相同。
+
+**第 3 批**
+- AC-050-10：對工作目錄外的檔案執行 `read`、`write`、`edit`、`glob`、`grep`，再經專案內的連結各做一次 → 全部拒絕且沒有詢問；加上 allow 規則與會核准一切的 `--permission-prompt-tool` 仍拒絕。`--add-dir` 的目錄可讀寫。
+- AC-050-11：acceptEdits 加上 allow 規則與回傳 `allow` 的 PreToolUse hook，寫 `.claude/settings.json`、`.git/hooks/pre-commit`、`.mcp.json` → 都沒有寫入；改用 `--permission-prompt-tool` 核准 → 寫入。
+
+## 相依
+- REQ-016-tools（SA-017）：`--tools` 與工具登記。
+- REQ-153：工作目錄、保護路徑、權限模式。
+- REQ-021（`--bare`）：可共用略過來源的開關。兩者不同：`--bare` 仍讀設定檔的權限規則並保留 `bash`。
+
+## 優先序
+High。第 1 批在 SA-017 派工前定稿；第 2、3 批為開放線，不擋版本。
+
+## 開放問題（PM）
+- **OQ-1 舊語意：** 現有旗標會讓 MCP 只執行 `allowed_commands`，且不能與 `--dry-run` 併用。CC 沒有這兩項。建議第 1 批移除旗標與 `allowed_commands` 的關聯，並在 changelog 註明；`--dry-run` 的互斥也一併移除。
+- **OQ-2 環境變數：** `OMMD_RESTRICTED` 是 ommd 自訂，比照 REQ-021 的 `OMMD_SIMPLE`。建議採用。
+
+## 變更紀錄
+- 初版：依 `claude --help` 建立，沒有列出移除的工具；AC 無法判定。PM 於 2026-12-24 改判 FAIL。
+- 2026-12-24：依 CC 2.1.357 的 `--help`、CLI reference 與實測 R1～R13 全文重寫，分三批（SA）。
