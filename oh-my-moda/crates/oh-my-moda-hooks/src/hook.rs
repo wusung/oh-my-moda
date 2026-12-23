@@ -51,7 +51,7 @@ pub mod tool_input;
 use failure::HookFailure;
 pub(crate) use failure::timeout_detail;
 pub(crate) use timeout::effective_timeout;
-use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
+use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 use oh_my_moda_config::settings::{HookCommand, Settings};
 use serde_json::{Value, json};
 use std::process::Stdio;
@@ -416,9 +416,7 @@ pub(crate) async fn run_hook_command(
     process_tree::isolate(&mut cmd);
     // 移除敏感憑證變數，避免 hook 子行程繼承完整環境並將
     // API 金鑰外洩給模型或任務程式碼。
-    for var in SENSITIVE_ENV_VARS {
-        cmd.env_remove(var);
-    }
+    remove_inherited_credentials(cmd.as_std_mut());
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
