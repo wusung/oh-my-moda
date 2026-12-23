@@ -599,6 +599,12 @@ impl Agent {
 
     /// Run the agentic loop until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
+        self.run_messages(vec![prompt], arguments).await
+    }
+
+    /// 同 [`Self::run`]，一個回合可含多則使用者訊息（D-198）：各自存進會話紀錄，
+    /// 請求中為同一則 user 訊息的獨立文字區塊。
+    pub async fn run_messages(&self, prompts: Vec<String>, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // REQ-197-01：session scratchpad 目錄。
         // 若 session 啟動時已由呼叫方建立（self.scratchpad_dir 已設，session-id 與
         // ~/.moda/sessions/<id> 一致），直接沿用；否則（直接呼叫 Agent::run 的情境）
@@ -627,50 +633,7 @@ impl Agent {
         }
         // REQ-200: hand the interactive-rendering flag down to the loop.
         loop_.render_tool_events = self.render_tool_events;
-        // REQ-010: inject resumed session history between the system prompt and
-        // the current user input. History comes from the recorder snapshot,
-        // truncated to the configured budget (drops oldest whole turns first,
-        // keeping tool_use/tool_result pairs intact).
-        if let Some(recorder) = &self.history_recorder {
-            let history = recorder.snapshot();
-            let budget = crate::history::resolve_history_budget();
-            let outcome = crate::history::truncate_to_budget(&history, budget);
-            let mut injected: Vec<oh_my_moda_model::traits::Generation> = Vec::with_capacity(outcome.kept.len() + 1);
-            if outcome.truncated {
-                injected.push(crate::history::truncation_marker(
-                    outcome.dropped_messages,
-                    outcome.dropped_tokens,
-                ));
-            }
-            injected.extend(outcome.kept.iter().map(|e| e.to_generation()));
-            if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
-                let kept_tokens: u64 = outcome.kept.iter().map(crate::history::entry_tokens).sum();
-                let budget_label = if budget == u64::MAX {
-                    "unlimited".to_string()
-                } else {
-                    budget.to_string()
-                };
-                if outcome.truncated {
-                    eprintln!(
-                        "ommd: history: injected {} message(s) (~{} tokens); truncated {} earlier message(s) (~{} tokens) [budget: {}]",
-                        outcome.kept.len(),
-                        kept_tokens,
-                        outcome.dropped_messages,
-                        outcome.dropped_tokens,
-                        budget_label
-                    );
-                } else {
-                    eprintln!(
-                        "ommd: history: injected {} message(s) (~{} tokens) [budget: {}]",
-                        outcome.kept.len(),
-                        kept_tokens,
-                        budget_label
-                    );
-                }
-            }
-            loop_.history = injected;
-            loop_.history_recorder = Some(recorder.clone());
-        }
+        self.inject_history(&mut loop_);
         // SA-012: hand the event sink (installed by the CLI for --output-format
         // json|stream-json) to the loop, along with the partial-messages flag,
         // the reported model name, and an explicit session id.
@@ -682,13 +645,17 @@ impl Agent {
                 loop_.set_session_id(session_id.clone());
             }
         }
-        let result = self.with_output_context(crate::tool_render::turn(self.render_tool_events, loop_.run(prompt.clone(), arguments))).await;
+        let said = prompts.join("\n\n");
+        let mut prompts = prompts;
+        let last = prompts.pop().unwrap_or_default();
+        loop_.earlier_prompts = prompts;
+        let result = self.with_output_context(crate::tool_render::turn(self.render_tool_events, loop_.run(last, arguments))).await;
         // SA-046: auto-capture key decisions from this run into the project memory.
         // Failures here must never fail the run itself.
         {
             let conversation = format!(
                 "{}\n\n---\nFinal result:\n{}",
-                prompt,
+                said,
                 result.as_deref().unwrap_or("<run error>")
             );
             let memory_tool = crate::tool::memory::MemoryTool::from_env();
@@ -775,5 +742,6 @@ impl Agent {
         self.tool_arguments = arguments;
     }
 }
+mod history_injection;
 #[cfg(test)]
 mod tests;

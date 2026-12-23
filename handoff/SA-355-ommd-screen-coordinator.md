@@ -23,3 +23,5 @@
 **驗收：** 上述畫面各有測試；既有 `test_ommd_screen*` 全部通過。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 21:51:55）：** 依單上排序在 PR #729 合入後才做（避免同時改 ommd_screen.py）；#729 目前 review 修正已重推（head 2b799719a）等重審。lead 對 #729 兩個未決項的裁決已知悉。

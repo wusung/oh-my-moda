@@ -246,3 +246,31 @@ fn marker_is_left_alone_while_a_prompt_waits() {
     assert_eq!(header(&screen), fg(MUTED));
     assert!(screen.rows().iter().any(|r| r.contains("PLAN-BODY")));
 }
+
+/// 執行中排入訊息，底部區多出排隊區（D-198）：標記仍改在標頭那一列。畫面未滿與已捲動各一次。
+#[test]
+fn marker_is_updated_after_the_queue_grows_the_bar() {
+    for reply in ["short".to_string(), (0..100).map(|n| format!("- row {n}\n")).collect()] {
+        let sandbox = Sandbox::new();
+        let (_, port) = stub(vec![text(&format!("{reply}\n\nFIRST")), call("bash", json!({"command": "sleep 3; echo slow"}))]);
+        let mut tui = sandbox.ask(port, 100, &[TRUECOLOR], "FIRST");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        tui.send("again\r");
+        tui.wait_for("● Bash(sleep");
+        for message in ["queued-one", "queued-two"] {
+            tui.send(&format!("{message}\r"));
+            tui.wait_for(message);
+        }
+        tui.wait_for("Queued");
+        let screen = tui.screen();
+        assert_eq!(screen.at(screen.find("● Bash("), 0).fg, fg(MUTED));
+        tui.wait_for("● END");
+        let screen = tui.screen();
+        let rows = screen.rows();
+        let row = screen.find("● Bash(");
+        assert_eq!(rows[row..row + 2], ["● Bash(sleep 3; echo slow)", "  ⎿  slow"], "{}", rows.join("\n"));
+        assert_eq!(screen.at(row, 0).fg, fg(SUCCESS));
+        let markers = rows[row - 3..].iter().filter(|r| r.starts_with('●')).count();
+        assert_eq!(markers, 2, "多出標記：{}", rows.join("\n"));
+    }
+}
