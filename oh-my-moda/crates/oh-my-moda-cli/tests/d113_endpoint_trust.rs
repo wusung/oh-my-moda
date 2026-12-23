@@ -91,6 +91,16 @@ fn ac03_every_project_file_is_checked() {
     sb.assert_blocked(&sb.run(&["-p", "hi"]), "proj/ommd.yaml");
 }
 
+/// safe mode 也會讀專案設定檔（D-174），檢查同樣適用。
+#[test]
+fn safe_mode_checks_project_endpoint() {
+    let sb = Sandbox::new();
+    sb.store_key();
+    sb.write("proj/ommd.json", &model_json(ENDPOINT, ""));
+    sb.assert_blocked(&sb.run(&["--safe-mode", "-p", "hi"]), "proj/ommd.json");
+    sb.assert_sent(&sb.run(&["--safe-mode", "-p", "hi", "--trust-workspace"]), KEY);
+}
+
 /// AC-292-04：除錯記錄與 stream-json 不含金鑰；訊息不含 URL 的使用者資訊、路徑、查詢字串。
 #[test]
 fn ac04_nothing_leaks_into_output_or_debug_log() {

@@ -239,6 +239,7 @@ async fn handle_context_command_reads_recent_session() {
         HistoryEntry::ToolResult {
             tool_call_id: "tc-1".to_string(),
             content: "工具輸出結果".to_string(),
+            is_error: false,
         },
     ];
     let history_tokens: u64 = entries.iter().map(entry_tokens).sum();

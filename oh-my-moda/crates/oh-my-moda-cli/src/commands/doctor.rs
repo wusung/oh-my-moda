@@ -11,6 +11,7 @@ mod checks;
 use crate::*;
 
 use checks::TRAFFIC_ENV;
+use oh_my_moda_config::managed_path::{managed_settings_path, SYSTEM_MANAGED_SETTINGS};
 use oh_my_moda_config::settings::{Settings, SettingsReport};
 use std::env;
 use std::fmt::Write;
@@ -24,8 +25,6 @@ const API_PROBE_TIMEOUT_SECS: u64 = 2;
 const REMOTE_CONTROL_PROBE_TIMEOUT_SECS: u64 = 1;
 /// Default remote-control bind address (see `app.rs`).
 const REMOTE_CONTROL_DEFAULT_ADDR: &str = "127.0.0.1:15001";
-/// Organisation-policy (managed settings) default file (REQ-008 / REQ-173).
-const MANAGED_SETTINGS_DEFAULT: &str = "/etc/oh-my-moda/managed-settings.json";
 /// Embedded by `build.rs`: commit of the source tree this binary was built from.
 const BUILD_COMMIT: &str = env!("OMMD_BUILD_COMMIT");
 
@@ -201,14 +200,9 @@ fn organization_policy(report: &SettingsReport) -> String {
     if let Some(src) = report.sources.iter().find(|s| s.layer == "managed") {
         return format!("OK (managed settings: {})", src.path.display());
     }
-    let configured = oh_my_moda_config::env::lookup_env("OMMD_MANAGED_SETTINGS_FILE");
-    let default = PathBuf::from(MANAGED_SETTINGS_DEFAULT);
-    match configured {
-        Some(f) => format!("failed (managed settings could not be loaded: {f})"),
-        None if default.exists() => {
-            format!("failed (managed settings could not be loaded: {})", default.display())
-        }
-        None => format!("not configured — no managed settings file at {MANAGED_SETTINGS_DEFAULT}"),
+    match managed_settings_path() {
+        Some(f) => format!("failed (managed settings could not be loaded: {})", f.display()),
+        None => format!("not configured — no managed settings file at {SYSTEM_MANAGED_SETTINGS}"),
     }
 }
 

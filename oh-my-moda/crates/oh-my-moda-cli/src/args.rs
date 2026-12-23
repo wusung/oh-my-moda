@@ -241,7 +241,7 @@ pub struct Args {
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     pub(crate) permission_mode: Option<PermissionMode>,
 
-    /// Safe mode：停用所有自訂設定（settings、plugins、keybindings、hooks、skills）。
+    /// Safe mode：停用自訂項目（hooks、plugins、skills、keybindings、自訂輸出樣式、狀態列）；managed 政策、權限規則、模型與其他一般設定照常生效。
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) safe_mode: bool,
 
