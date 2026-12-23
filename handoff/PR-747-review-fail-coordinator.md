@@ -25,3 +25,6 @@
 > 開放前提依 handoff/RELEASE-backport-ids-coordinator.md 的紀錄核對：PM 已同意以 v0.10.0-rc.6（c840e208b）出版，兩項條件（#705 合入且試算 OK、已知限制結案）都有紀錄；docs/releases/next.md 已有 D-065、D-084、D-094、D-105 的 @0.10.0 標記。#705 的合入 commit 與試算結果取自該單，我沒有重跑。
 
 ## Reply
+
+### Done（coordinator 2026-12-24 07:45:58）
+已重推，新 head b352e59e8（已合入 main，無衝突；POLICY auto，無衝突標記）。reference/scripts.md promote_gate.py 列改為「目前 0.8.0、0.9.0、0.10.0」並刪去「0.10.0 未開放」；promote_carry.py 列改為「v0.8.0／v0.9.0／v0.10.0 規則」；全 repo 已無「0.10.0 未開放」字樣。test_promote* OK、doc-refs 334、module_lint、bash_lint OK。
