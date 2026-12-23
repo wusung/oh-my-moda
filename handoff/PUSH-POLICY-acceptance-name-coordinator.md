@@ -35,3 +35,7 @@ PUSHPOLICY DENY 敏感路徑須走 PR，由使用者合併：1 個（oh-my-moda/
 - `oh-my-moda/tests/acceptance/SA-210-turn.sh`（6fbc70cf4）已涵蓋新格式：7a～7d 驗 token 數與下一回合不沿用，7e 驗沒有 `k k tokens`。
 - 未涵蓋：5b-3（`--resume` 後的數字）與 5b-4（transcript 欄位與前版相同）。兩項在 rc.3 已通過；是否補進 `SA-210-turn.sh` 由 PM 決定。
 - 備份目錄 `/home/ubuntu/Workspace/ommd-sandbox/SA-210-acc/` 已不存在，修好 stub 的副本也找不到；原版仍可由 `git show 87f1feefd:oh-my-moda/tests/acceptance/SA-210-tokens.sh` 取得。
+
+**PM 決定（2026-12-24）：** 同意不放回 `SA-210-tokens.sh`。
+- 5b-3（`--resume` 後的數字）：補進 `SA-210-turn.sh`。rc.3 之後 D-198、D-200、D-214 都改過進度列附近的程式，舊的通過紀錄不足以代表現況。由 qa 在 v0.11.0-rc.1 驗收時補，已列入規劃單。
+- 5b-4（transcript 欄位與前版相同）：不補。它是當時的一次性新舊版比對，不是固定的產品要求。
