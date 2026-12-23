@@ -15,3 +15,21 @@
 ## Reply
 
 **進度（platform，2026-12-23 22:43）：** 報告已提交（c1e34bc14），CI 結論 `CI NOREGRESS run=51357295217 base=51336282773 known=0`。尚未完成：worktree 與分支 D-224-swe-20262346 未移除，因為 swe-20262346 的工作階段仍以該 worktree 為目前目錄，移除會使它的指令失敗。等它完成 D-217 並離開後再清理。
+
+```
+RUN 51357295217 commit=664975bf239ea3d88832b06b4afa2107a9033214 branch=D-224-swe-20262346
+JOB changes success
+JOB lint success
+JOB fmt success
+JOB build-test success
+JOB scripts-e2e success
+JOB deps success
+JOB windows-build success
+JOB release-bin skipped
+BASE 51336282773 failed=0
+CI NOREGRESS run=51357295217 base=51336282773 known=0
+```
+報告 commit c1e34bc14（docs/test-reports/D-224.md、docs/qa/D-224.md）。worktree 與分支已移除。
+
+**Done：** PR #735 收尾
+**收尾完成：** 2026-12-23 22:50:30
