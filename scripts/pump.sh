@@ -56,10 +56,9 @@ while IFS=$'\t' read -r tab label; do
   # swe-ommd 只是試跑（使用者 2026-12-06：「ommd 做的事不算在進度，他有可能做不完這個事。所以單純就是拿工作來試跑。但成果不進系統」）：不算進度、不交合併單、不影響批次時機
   if [ "$label" = swe-ommd ]; then
     f=$CD/swe-ommd-idle; st=$(status_of "$pane")
-    if [ "$st" != idle ]; then rm -f "$f"; continue; fi
-    [ -f "$f" ] || touch "$f"
-    idle_s=$(( $(date +%s) - $(stat -c %Y "$f") ))
-    [ "$idle_s" -ge "${OMMD_TRIAL_IDLE:-600}" ] || continue
+    # 非 idle 刪計時檔；閒置起點＝計時檔與 .swe-ommd-session 較晚者（換任務／重啟即重新計時，PUMP-ommd-idle-timer 2026-12-23）
+    read -r _ act idle_s <<<"$(python3 -I "$ROOT/scripts/py/ommd_idle.py" --timer "$f" --session "$COORD/.swe-ommd-session" --status "$st" --min "${OMMD_TRIAL_IDLE:-600}")"
+    [ "$act" = PUSH ] || continue
     task=$(sed -n 's/^task=//p' "$COORD/.swe-ommd-session" 2>/dev/null)
     mon=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][1].pane_id // empty' <<<"$panes")
     if [ -n "$mon" ]; then
