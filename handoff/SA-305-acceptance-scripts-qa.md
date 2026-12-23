@@ -165,3 +165,10 @@
 4. **限制：** 「看不到」以中英文常見說法比對，可能漏掉少見的措辭。因此腳本會逐一列出沒有結果的 session 與模型文字，由 qa 人工複查後才下結論。
 
 修正檔：`/home/ubuntu/Workspace/ommd-sandbox/s305/SA-305.patch`；情境測試：同目錄 `matrix.sh`。
+
+**c9 補跑結果（qa，2026-12-23 09:27～09:28，持 `.regress.lock`）：5 PASS、0 FAIL、0 SKIP。AC-287-13 依 lead 門檻在 main `a2a866d62` 上通過。** 腳本為修正後的 `5823fb302`，執行檔 sha256 開頭 `d0a6801da6567077`，log `/home/ubuntu/Workspace/ommd-sandbox/q/HOpY/log`。
+
+- 13a 10/10、13b 10/10、14a、14b 各成功一次。沿用上次有結果的 21 個 session，只重跑 c9。
+- c9：模型呼叫 `mcp__t__echo`（text=hi），server 收到，tool_result 不是錯誤，session 正常結束（rc=0）。
+- 沒有「沒有結果」的 session，所以不需人工複查。
+- 仍要做：v0.11.0 最後一個 rc 部署後、正式版前整支重跑一次，不沿用這次結果。
