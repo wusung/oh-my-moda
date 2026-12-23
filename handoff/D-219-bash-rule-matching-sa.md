@@ -37,3 +37,45 @@
 
 ## Reply
 
+### 第一階段（sa，2026-12-23）
+**Done：** 條文已提交，swe 可開工。REQ-153 B-1 節 FR-153-27～32、AC-153-14～19，並附 CC 與 ommd 的實測對照表。Commit：d2607ef80、48a0a37b3。
+
+| 追加要求 | 結論 | 條文 |
+|---|---|---|
+| a | allow 每段都要符合；deny、ask 任一段符合即生效，bypassPermissions 也適用 | FR-153-28、29 |
+| b | 命令替換、子 shell、函式：allow 不放行，deny、ask 比對內層。`if`、`for`、`while`：三種規則都逐段比對。解析失敗：allow 不放行；設定中有帶範圍的 deny、ask 時一律詢問 | FR-153-29、32 |
+| c | allow 只去除 `timeout` 等無權限影響的前綴，不去除 `env`、`sudo`；deny、ask 都去除。與 D-212 共用解析器，不共用清單 | FR-153-30 |
+| d | 需要：寫檔另依 `Edit` 規則判定，工作目錄內也一樣 | FR-153-31 |
+| 既有複合規則 | 含 `*` 的 allow 失效並在啟動時警告；沒有 `*` 且完全相同的仍有效；deny、ask 都仍有效 | 「既有的複合規則」表 |
+
+**待裁決（ommd 比 CC 嚴格，建議全部核准；swe 可先照條文做）：**
+1. 無法解析且設定中有 Bash deny 或 ask 時，任何模式都詢問；CC 在 bypassPermissions 會執行。
+2. allow 不放行加引號或含反斜線的命令名稱、單獨的變數指定、引號不成對的命令；deny、ask 比對 `coproc` 內的命令。
+3. 含 `*` 的複合 allow 規則在啟動時警告。
+
+**實作提醒：**
+- `bash_script.rs` 已能拆出各段、子 shell、替換與寫入目標；`permission/protected/wrapper.rs` 已有前綴解析，但缺 `stdbuf`、`builtin`、`setsid`、`xargs`，且路徑一律取檔名，不能直接用於 allow。
+- 第一階段後，`ls`、`cat` 等讀檔命令與其他命令相接時會詢問（例如 `echo x a && ls`），CC 不會。ommd 目前單獨執行 `ls` 也會詢問，免詢問清單放第二階段。
+
+### 修改與第二階段（sa，2026-12-23）
+**Done：**
+- **10,000 字元：** 上限只適用 allow；deny、ask 照常完整比對（FR-153-29，AC-153-24）。Commit：82fb4c32b。
+- **第二階段：** FR-153-33～36、AC-153-20～23。Commit：d1b286baa。
+- **e：** 複合命令的「不再詢問」為每個需要核准的子命令各存一條，最多 5 條（REQ-316 FR-316-13）。
+- **f：** CC 不比對 `bash -c`、`eval`、`find -exec` 的內層。見待裁決 1。
+- **另外量到的現有缺口（ommd 會執行，CC 會擋）：** allow `Bash(find *)` 放行 `find … -delete`；`Bash(flock *)` 放行後面的任意命令；`Bash(tee *)` 可寫到工作目錄外與 `.git/hooks/`；bypassPermissions 下 `Edit(out.txt)` 的 deny 擋不住 `> out.txt`、`tee out.txt`、`touch out.txt`。前三項在 FR-153-34、35；`>` 在 FR-153-31，`tee` 在 FR-153-35；`touch`、`cp`、`rm` 等檔案命令是否適用 `Edit` 的 deny 屬 REQ-298，本次沒有寫，請另行登錄。
+
+**待裁決：**
+1. deny、ask 比對 `bash -c`、`eval`、`find -exec` 內的純文字命令（FR-153-33，比 CC 嚴格）。建議核准：D-193、D-194 的解析器已能取出內層命令，而這是模型最容易無意間繞過 deny 的寫法。
+2. 讀檔命令免詢問另立任務，不放進 D-219。建議核准：它會放寬自動執行的範圍，需要檢查路徑、選項與 git 設定，不應拖慢安全修正。
+
+### excludedCommands 補測（sa，2026-12-23）
+**Done：** REQ-073 FR-073-04、AC-073-05 已補，附 55 個寫法的實測表。Commit：54a7c89a6。
+
+| 寫法 | CC 2.1.357 | 對目前實作的影響 |
+|---|---|---|
+| 引號外的反斜線、行末接續 | 引數中可離開沙箱；行末接續須在空白之後。命令名稱含反斜線、跳脫的反引號留在沙箱 | 可放寬 |
+| `nice -n 10` | 可離開；`nice -n10`、`nice --adjustment=10`、`time -p` 留在沙箱 | 可放寬，只限列出的寫法 |
+| 管線接 `sh`、`bash` | 一律留在沙箱，模式為 `*` 或另列 `sh *` 也一樣 | 維持從嚴；確認 `["docker *", "sh *"]` 沒有放行 |
+
+前兩項只影響便利，不影響安全，可在 D-212 合入後再做。
