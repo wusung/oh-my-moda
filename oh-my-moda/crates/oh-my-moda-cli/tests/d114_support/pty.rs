@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
-use std::process::Child;
+use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(60);
@@ -27,10 +27,14 @@ impl Pty {
 
     /// 指定列數與欄數；`early` 在行程啟動之前就已送進終端機。
     pub fn sized(sb: &Sandbox, args: &[&str], rows: u16, cols: u16, early: &[u8]) -> Self {
+        Self::spawn(sb.command(args), rows, cols, early)
+    }
+
+    /// 在 PTY 內執行任意命令。
+    pub fn spawn(mut cmd: Command, rows: u16, cols: u16, early: &[u8]) -> Self {
         let (mut master, slave) = open_pty();
         resize(&master, rows, cols);
         master.write_all(early).unwrap();
-        let mut cmd = sb.command(args);
         cmd.env("TERM", "xterm")
             .stdin(slave.try_clone().unwrap())
             .stdout(slave.try_clone().unwrap())
@@ -44,7 +48,7 @@ impl Pty {
                 Ok(())
             });
         }
-        let child = cmd.spawn().expect("spawn ommd");
+        let child = cmd.spawn().expect("spawn");
         Self { master, child, out: Vec::new() }
     }
 

@@ -1,8 +1,8 @@
 //! ommd 自行執行的 git（D-114／REQ-293 FR-293-11）。
 //!
 //! repo 的設定可以讓一般的 git 命令執行程式。資料夾未受信任時（`-p` 與子命令）：
-//! - 停用 `core.fsmonitor`、hooks、submodule 遞迴與所有傳輸協定；
-//! - 會讀寫工作區內容的命令，在 repo 設定含 filter、textconv 等程式時不執行。
+//! - 停用 pager、`core.fsmonitor`、hooks、submodule 遞迴與所有傳輸協定；
+//! - 會讀寫工作區內容的命令，在 repo 設定含 filter、textconv 等程式或條件式 include 時不執行。
 //!
 //! 模型透過 Bash 執行的 git 不經過這裡，由權限規則管制。
 
@@ -15,7 +15,8 @@ const METADATA_ONLY: &[&str] =
     &["branch", "config", "for-each-ref", "ls-files", "merge-base", "remote", "rev-list", "rev-parse", "symbolic-ref"];
 
 /// 值是「要執行的程式」、又無法以 `-c` 逐一停用的設定鍵。
-const PROGRAM_KEYS: &str = r"^(filter\.|hook\.|merge\..*\.driver$|diff\.external$|diff\..*\.(command|textconv)$)";
+/// `includeIf` 的條件可能到新 worktree 內才成立，檢查當下看不到引入的內容，因此一律視為不安全。
+const PROGRAM_KEYS: &str = r"^(includeif\.|filter\.|hook\.|merge\..*\.driver$|diff\.external$|diff\..*\.(command|textconv)$)";
 
 const OVERRIDES: [(&str, &str); 3] =
     [("core.fsmonitor", "false"), ("core.hooksPath", "/dev/null"), ("submodule.recurse", "false")];
@@ -59,7 +60,7 @@ fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, R
 
 fn restricted(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
-    cmd.current_dir(dir).arg("--no-optional-locks");
+    cmd.current_dir(dir).args(["--no-pager", "--no-optional-locks"]);
     for (key, value) in OVERRIDES {
         cmd.arg("-c").arg(format!("{key}={value}"));
     }
@@ -74,9 +75,14 @@ fn forbid_transports(cmd: &mut Command) {
 
 /// 會自行呼叫 git 的外部工具（`gh`、`glab`）：未受信任時以環境變數傳入同樣的覆寫。
 pub fn restrict_tool(cmd: &mut Command) {
-    if session_level() != TrustLevel::Untrusted {
+    restrict_tool_at(session_level(), cmd);
+}
+
+fn restrict_tool_at(level: TrustLevel, cmd: &mut Command) {
+    if level != TrustLevel::Untrusted {
         return;
     }
+    cmd.env("GIT_PAGER", "cat"); // 優先於 `core.pager` 與 `pager.*`
     cmd.env("GIT_CONFIG_COUNT", OVERRIDES.len().to_string());
     for (i, (key, value)) in OVERRIDES.iter().enumerate() {
         cmd.env(format!("GIT_CONFIG_KEY_{i}"), key).env(format!("GIT_CONFIG_VALUE_{i}"), value);

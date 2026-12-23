@@ -9,6 +9,8 @@ use std::time::Duration;
 
 /// 提示含此字串時，stub 要求執行一次 `mkdir`。
 pub const RUN_MKDIR: &str = "D114-RUN-MKDIR";
+/// 提示含此字串時，stub 要求以 `EnterWorktreeTool` 建立名為 `x` 的 worktree。
+pub const ENTER_WORKTREE: &str = "D114-ENTER-WORKTREE";
 /// 提示含此字串時，stub 等到 `release` 才回應。
 pub const SLOW: &str = "D114-SLOW";
 
@@ -61,9 +63,17 @@ fn serve(mut stream: TcpStream, hits: &AtomicUsize, released: &AtomicBool, made:
         }
     }
     // 對話中已有這個呼叫的識別碼，表示工具結果已送回。
-    let call = request.contains(RUN_MKDIR) && !request.contains("toolu_d114");
+    let call = if request.contains("toolu_d114") {
+        None
+    } else if request.contains(RUN_MKDIR) {
+        Some(("bash", serde_json::json!({"command": format!("mkdir {made}")})))
+    } else if request.contains(ENTER_WORKTREE) {
+        Some(("EnterWorktreeTool", serde_json::json!({"name": "x"})))
+    } else {
+        None
+    };
     let openai = request.lines().next().is_some_and(|l| l.contains("/chat/completions"));
-    let body = if openai { openai_body(call, made) } else { anthropic_body(call, made) }.to_string();
+    let body = if openai { openai_body(call) } else { anthropic_body(call) }.to_string();
     let _ = write!(
         stream,
         "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
@@ -71,10 +81,9 @@ fn serve(mut stream: TcpStream, hits: &AtomicUsize, released: &AtomicBool, made:
     );
 }
 
-fn anthropic_body(call: bool, made: &str) -> serde_json::Value {
-    let (block, stop) = if call {
-        let input = serde_json::json!({"command": format!("mkdir {made}")});
-        (serde_json::json!({"type": "tool_use", "id": "toolu_d114", "name": "bash", "input": input}), "tool_use")
+fn anthropic_body(call: Option<(&str, serde_json::Value)>) -> serde_json::Value {
+    let (block, stop) = if let Some((name, input)) = call {
+        (serde_json::json!({"type": "tool_use", "id": "toolu_d114", "name": name, "input": input}), "tool_use")
     } else {
         (serde_json::json!({"type": "text", "text": "pong"}), "end_turn")
     };
@@ -85,9 +94,9 @@ fn anthropic_body(call: bool, made: &str) -> serde_json::Value {
 }
 
 /// `agent-prompt` 使用的 `/chat/completions` 格式。
-fn openai_body(call: bool, made: &str) -> serde_json::Value {
-    let message = if call {
-        let function = serde_json::json!({"name": "bash", "arguments": {"command": format!("mkdir {made}")}});
+fn openai_body(call: Option<(&str, serde_json::Value)>) -> serde_json::Value {
+    let message = if let Some((name, arguments)) = call {
+        let function = serde_json::json!({"name": name, "arguments": arguments});
         serde_json::json!({"role": "assistant", "tool_calls": [{"id": "toolu_d114", "type": "function", "function": function}]})
     } else {
         serde_json::json!({"role": "assistant", "content": "pong"})

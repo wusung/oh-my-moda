@@ -25,7 +25,7 @@ fn untrusted_folder_overrides_programs() {
     let dir = repo();
     let cmd = command_at(TrustLevel::Untrusted, dir.path(), &["status", "--porcelain"]).unwrap();
     let args: Vec<_> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
-    for needle in ["core.fsmonitor=false", "core.hooksPath=/dev/null", "--ignore-submodules=all"] {
+    for needle in ["--no-pager", "core.fsmonitor=false", "core.hooksPath=/dev/null", "--ignore-submodules=all"] {
         assert!(args.iter().any(|a| a == needle), "{needle}: {args:?}");
     }
 }
@@ -38,6 +38,8 @@ fn repo_programs_block_content_commands_only() {
         ("diff.external", "cat"),
         ("diff.x.textconv", "cat"),
         ("merge.x.driver", "cat"),
+        ("includeIf.gitdir:**/worktrees/**.path", "extra.cfg"),
+        ("includeIf.onbranch:x.path", "extra.cfg"),
     ] {
         let dir = repo();
         git(dir.path(), &["config", key, value]);
@@ -51,6 +53,20 @@ fn repo_programs_block_content_commands_only() {
     let dir = repo();
     git(dir.path(), &["config", "diff.x.xfuncname", "x"]);
     assert!(command_at(TrustLevel::Untrusted, dir.path(), &["diff"]).is_ok());
+}
+
+#[test]
+fn external_tools_get_the_same_overrides() {
+    let envs = |level| {
+        let mut cmd = Command::new("gh");
+        restrict_tool_at(level, &mut cmd);
+        cmd.get_envs().map(|(k, _)| k.to_string_lossy().into_owned()).collect::<Vec<_>>()
+    };
+    let untrusted = envs(TrustLevel::Untrusted);
+    for key in ["GIT_PAGER", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0"] {
+        assert!(untrusted.iter().any(|k| k == key), "{key}: {untrusted:?}");
+    }
+    assert!(envs(TrustLevel::Exact).is_empty());
 }
 
 /// 不在 repo 內：由 git 自己回報，不當成危險設定。

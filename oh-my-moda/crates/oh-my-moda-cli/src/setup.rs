@@ -68,16 +68,18 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     };
 
     let wt_path = repo_root.join(".ommd-worktrees").join(&name);
-    let status = repo_git::command(&repo_root, &["worktree", "add", "-b", &name])
+    // 擷取輸出：git 接觸不到終端機，就不會啟動 pager（D-114）。
+    let added = repo_git::command(&repo_root, &["worktree", "add", "-b", &name])
         .map_err(|e| format!("--worktree: {e}"))?
         .arg(&wt_path)
-        .status()
+        .output()
         .map_err(|e| format!("failed to execute 'git worktree add': {}", e))?;
-    if !status.success() {
+    if !added.status.success() {
         return Err(format!(
-            "'git worktree add' failed for '{}' (branch '{}' or path may already exist)",
+            "'git worktree add' failed for '{}' (branch '{}' or path may already exist): {}",
             wt_path.display(),
-            name
+            name,
+            String::from_utf8_lossy(&added.stderr).trim()
         ));
     }
     std::env::set_current_dir(&wt_path)
