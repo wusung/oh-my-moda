@@ -1139,3 +1139,12 @@ rc.1 changelog 與驗收補充：
   - 盡量趕上的項目：PR #740、D-235、D-236。
 - **待使用者處理（lead 已於 02:57 前後提出）：** 核可兩個設定檔的 4 個 PreToolUse 防護加上 `onFailure: "block"`；是否增加用量或等到重置。
 - [ ] **待 PM 裁決（lead 讀碼提出，尚未實跑，pm 分頁停擺而未回覆）：** 組織管理層的設定只要寫了 `sandbox` 的任何一個鍵，就會整段取代下層的 `sandbox` 設定，可能使沙箱停用或 `denyRead` 失效。lead 建議併入 SA-317 修正，修正前在 v0.11.0 已知限制寫明「組織管理層的 sandbox 須寫出完整設定」。rc.1 changelog 定稿前查裁決，並以 rc.1 實測後再寫。
+
+**更新（rel-pm，2026-12-24 03:41 核對，main@ef6ef4579）：範圍與條件都沒有變，停擺未解除；維持暫停，不補標記。**
+
+- **預覽：** v0.11.0 為 91 項、picks=0、reverts=0，計畫排除 SA-303；v0.10.0 picks=0。`plan_done.py` rc=1。03:07 之後 main 只多了交接單。
+- **切分支還缺兩項：** hook 設定遷移（兩檔 0／4，等使用者核可）；D-214 判讀腳本（尚未合入）。coordinator、pm、platform 與四個 swe 分頁仍停在用量上限，2026-12-26 10:00 重置。
+- [ ] **SA-017 新發現，待 PM 裁決（/home/ubuntu/Workspace/oh-my-moda/handoff/SA-017-tools-limit-pm.md ，ee2bf7f00）：** lead 以 v0.10.0-rc.6 實測，`--tools` 與 `--restricted` 都沒有減少送給模型的工具；設定檔的 `tools` 在 `-p` 有效，在互動模式仍留下 `bash`、`write`、`edit` 等工具。lead 建議不列為 v0.11.0 條件，盡量趕上。
+  - **v0.11.0-rc.1：** 切分支時 SA-017 仍未合入，就列已知限制：這些選項目前不能用來限制工具。替代做法 `permissions.deny` 須先實測有效才寫。
+  - **v0.10.0 正式版：** rc.6 就有這個問題，現有 changelog 與 usage.md 都沒有寫。寫正式版段落時一併列入，v0.9.0、v0.8.0 先實測再決定是否補註。
+  - 現有「`--tools` 為空值或含有未知名稱」的限制（CC-ALLTOOLS）保留。
