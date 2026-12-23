@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use oh_my_moda_agent::code_review::git::ReviewEnv;
 use oh_my_moda_agent::code_review::ultra;
+use oh_my_moda_agent::prompt_text::prompt_text;
 use oh_my_moda_model::Model;
 
 use crate::Args;
@@ -68,7 +69,8 @@ fn ensure_trusted(home: &Path, dir: &Path, trust_flag: bool) {
             dir.display()
         ));
     }
-    eprint!("Do you trust the files in {}? ultrareview sends its changes to the moda model. [y/N] ", dir.display());
+    let shown = prompt_text("Do you trust the files in ", &dir.display().to_string());
+    eprint!("{shown}? ultrareview sends its changes to the moda model. [y/N] ");
     let _ = std::io::stderr().flush();
     let mut answer = String::new();
     let _ = std::io::stdin().read_line(&mut answer);
