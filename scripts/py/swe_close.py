@@ -42,7 +42,14 @@ TAIL_BYTES = 4 << 20
 PROJECTS = Path.home() / ".claude" / "projects"
 PROC = Path("/proc")
 SNAPSHOT_MARK = "/shell-snapshots/snapshot-"
-BUSY_RE = re.compile(r"(?<![\w.])([1-9][0-9]*)\s+(?:background\s+)?(?:shells?|bash(?:es)?|background\s+tasks?)\b(?:\s+still\s+running)?", re.I)
+# 背景工作只認兩種畫面：完成列／訊息列的「N shells still running」「N bashes running」「N background tasks」，
+# 與底部狀態列整段的「· N shells」。CC 合併工具呼叫的摘要列（REQ-315「Ran 2 shell commands」）、
+# 「1 bash scripts/x.sh」這類命令敘述都不算。
+_UNIT = r"(?:background\s+)?(?:shells?|bash(?:es)?)"
+RUN_RE = re.compile(
+    rf"(?<![\w.])([1-9][0-9]*)\s+(?:{_UNIT}\s+(?:still\s+)?running\b"
+    r"|background\s+tasks?\b(?!\s+(?:completed|finished|done|stopped|failed|killed)\b))", re.I)
+BAR_RE = re.compile(rf"·\s*([1-9][0-9]*)\s+(?:{_UNIT}|background\s+tasks?)\s*(?=·|$)", re.I)
 HANDOFF_REF_RE = re.compile(r"handoff/([A-Za-z0-9][A-Za-z0-9._-]*\.md)")
 SWE_TICKET_RE = re.compile(r"^(.+)-((?:rel-)?swe-[A-Za-z0-9]+)\.md$")
 TASK_REC_RE = re.compile(rf"^({L.TASK_RE})-(?:verify-fail|merge-platform)\.md$")
@@ -181,8 +188,23 @@ def screen(pane):
 
 
 def screen_busy(text):
-    m = BUSY_RE.search("\n".join(text.splitlines()[-SCREEN_LINES:]))
-    return m.group(0).strip() if m else ""
+    """畫面最後 SCREEN_LINES 行 → 背景工作的那段字；沒有 → ""。
+
+    底部狀態列（最後 PROMPT_SCAN 個非空行）有「· N shells」→ 忙。捲動紀錄只看最新一則
+    完成列（✻ 開頭）或背景工作列：較新的完成列沒有背景工作 → 舊列已過期、不算。
+    """
+    lines = [ln.strip() for ln in text.splitlines()[-SCREEN_LINES:] if ln.strip()]
+    for ln in reversed(lines):
+        m = RUN_RE.search(ln)
+        if m:
+            return m.group(0).strip()
+        if ln.startswith("✻"):
+            break
+    for ln in lines[-PROMPT_SCAN:]:
+        m = BAR_RE.search(ln)
+        if m:
+            return m.group(0).lstrip("·").strip()
+    return ""
 
 
 def proc_busy(pane):

@@ -234,8 +234,23 @@ class SweClose(unittest.TestCase):
     def test_screen_busy_patterns(self):
         for t in ("done … 2 shells still running", "auto mode on · 1 shell", "3 bashes running", "1 background task"):
             self.assertTrue(S.screen_busy(t), t)
-        for t in ("0 shells", "沒有背景工作", "shellscript 2shells", "D-224 已完成"):
+        for t in ("0 shells", "沒有背景工作", "shellscript 2shells", "D-224 已完成",
+                  "● Ran 2 shell commands", "Ran 3 bash commands", "1 bash scripts/x.sh", "  ⎿  2 shells: cargo test, rg",
+                  "1 background task completed"):
             self.assertFalse(S.screen_busy(t), t)
+
+    def test_screen_busy_stale_scrollback(self):
+        """舊完成列「2 shells still running」之後有較新的完成列、狀態列沒有 shells → 不算忙。"""
+        stale = "✻ done … 2 shells still running\n\n● 測試完成。\n\n✻ Worked for 1m\n\n> \n  ⏵⏵ auto mode on"
+        self.assertFalse(S.screen_busy(stale))
+        self.assertTrue(S.screen_busy(stale + " · 1 shell"))
+
+    def test_command_summary_screen_closes(self):
+        """畫面只有 CC 合併工具呼叫摘要列（Ran 2 shell commands）→ 照常關 tab。"""
+        self.h.text = "● Ran 2 shell commands\n  ⎿  1 bash scripts/x.sh\n\n✻ Worked for 3m\n\n> \n  ⏵⏵ auto mode on"
+        self.assertEqual(self.run_main("done"), 0)
+        self.assertEqual(self.h.closed(), [TAB])
+        self.assertFalse(S.defer_file(self.ctx, LBL).exists())
 
     def test_close_failure_keeps_tab_state(self):
         """herdr tab close 失敗 → 回 1、不寫關閉 log。"""
