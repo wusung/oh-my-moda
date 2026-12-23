@@ -37,6 +37,8 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 - 一次多打的答案（例如連按兩次 `y`、Enter）：第一行回答目前的詢問，其餘不會回答下一個詢問，同樣留給下一則訊息。
 - 詢問出現前按的 Esc：中斷回合，不顯示詢問。
 
+**詢問中按 Esc 會中斷回合（D-218，v0.11.0 起，尚未出版）。** 目前的呼叫不執行，同一則回覆中其餘的呼叫不再詢問也不執行，打到一半的答案捨棄。方向鍵等以 ESC 開頭的按鍵不算 Esc。更早的版本在詢問中按 Esc 沒有作用，請按 Ctrl+C。限制：詢問中按 Ctrl+Z 暫停再恢復後，該次詢問的 Esc 不會立即生效，請改按 Ctrl+C。
+
 適用於工具權限、auto mode 分類器、進入或移除 worktree、plan mode 選單，以及啟動時的專案 MCP 伺服器核准。
 
 **核准提示會顯示實際要執行的內容（D-184，v0.11.0 起，尚未出版）。** 主代理、子代理與分類器失敗後的詢問都相同：
@@ -508,12 +510,20 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 - **工作中輸入**：模型工作時可以直接打字，沒按 Enter 的字留在輸入列。按 Enter 的訊息在這一輪結束後送出：v0.10.x 每一行各成一個回合；v0.11.0 起見「工作中排隊訊息」。
 - **貼上多行**：內容留在輸入列，按 Enter 才一次送出，輸入列會往上長高。終端須支援 bracketed paste。
-- **權限詢問**：出現 y/n 詢問時，打到一半的字會先收起，詢問結束後放回。詢問中按 Ctrl+C 會直接中斷這一輪，不必再按 Enter。
+- **權限詢問**：出現 y/n 詢問時，打到一半的字會先收起，詢問結束後放回。詢問中按 Ctrl+C 會直接中斷這一輪，不必再按 Enter；v0.11.0 起（尚未出版）按 Esc 也可以（D-218）。
 - **進度列**：顯示這一輪經過的時間與輸出 token 數，結束後清空。格式見「進度列與完成列」。
 
 Windows 一律逐行輸出。Linux 與 macOS 在終端小於 20 欄 x 10 列、無法取得大小，或 `TERM` 未設定或為 `dumb` 時，也改用逐行輸出。放大終端後會恢復固定底部區；若在模型工作中縮小又放大，要到下一次出現輸入提示時才恢復。
 
-（對應 SA-210）
+v0.11.0 起（尚未出版），畫面樣式另有下列改變（D-200）；v0.10.0 以前（含）送出的訊息以 `> ` 開頭，沒有底色：
+
+- 你送出的訊息以 `❯ ` 開頭，整列灰底，與回覆之間空一列。排隊中的訊息樣式相同，文字為灰色。
+- 模式列的模式名稱依權限模式上色：bypass permissions 與 don't ask 為紅色，accept edits 為紫色，plan 為青綠色，auto 為黃色。
+- 以畫面文字判斷狀態的腳本，請同時接受 `> ` 與 `❯ ` 兩種前綴。
+
+完整說明見 [oh-my-moda/docs/usage.md 的「互動模式的訊息與底部區」](../oh-my-moda/docs/usage.md#互動模式的訊息與底部區)。
+
+（對應 SA-210、D-200）
 
 ### 工作中排隊訊息（D-198 / REQ-308）
 
@@ -522,8 +532,8 @@ Windows 一律逐行輸出。Linux 與 macOS 在終端小於 20 欄 x 10 列、�
 模型工作中按 Enter，訊息會列在進度列上方，輸入列立即清空，可以繼續打下一則：
 
 ```
-> 順便更新 README
-> 測試也要補
+❯ 順便更新 README
+❯ 測試也要補
   ⎿  Queued
 ✻ Cruising… (12s · ↓ 635 tokens)
 ────────────────────────────────
@@ -1588,7 +1598,13 @@ v0.11.0 起（尚未出版）：
 
 ### worktree 存取隔離工具（對應 SA-213）
 
-`EnterWorktree`/`ExitWorktree` 提供 worktree 存取隔離，在 git worktree 之間切換時保持環境隔離與狀態分離。
+`EnterWorktree` 建立或進入 git worktree，`ExitWorktree` 離開並回到原目錄。在 worktree 中工作時，ommd 會拒絕寫入同一 repo 的其他 linked worktree。這項隔離用來避免誤寫，不是安全邊界。
+
+已知限制（v0.10.0 以前（含））：進出狀態存在 repo 內，使用前不驗證（D-235，預計 v0.11.0 修正）。
+
+- 兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree。有未提交變更的 worktree 不會直接移除：互動模式先詢問，`-p` 拒絕。
+- repo 可能自帶這份狀態，使 worktree 寫入隔離失效。
+- 同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用。處理不信任的 repo 時，請改用容器。
 
 v0.11.0 起（尚未出版），新 worktree 的分支基礎由設定檔的 `worktree.baseRef` 決定（D-152）：
 
@@ -1610,7 +1626,21 @@ v0.11.0 起（尚未出版），新 worktree 的分支基礎由設定檔的 `wor
 
 已知限制（v0.10.0 以前（含））：設定檔沒有 `worktree` 區段時，`EnterWorktree` 無法建立 worktree，錯誤為 `fatal: invalid reference: `。請在設定檔加上 `"worktree": {}`。這些版本不認得 `baseRef`，只認 `base_ref`；`fresh` 也以目前分支為基礎，而不是預設分支。
 
-（對應 SA-213）
+v0.11.0 起（尚未出版），worktree 的位置以解析符號連結後的實際路徑判斷（D-228）：
+
+| 情況 | 行為 |
+|---|---|
+| `EnterWorktree` 的 `path` 實際位於 `.claude/worktrees/` 之外，或 `.claude/worktrees` 本身連到專案外 | 互動模式先詢問；`-p` 拒絕 |
+| `EnterWorktree` 的 `name` 或 `ommd --worktree` 會把 worktree 或狀態檔放到專案外 | 直接拒絕，不建立目錄、檔案或分支；`--worktree` 以結束碼 1 結束 |
+| 連結指向專案內的其他目錄，或專案本身經由連結開啟 | 照常使用 |
+
+- 指向不存在位置的連結無法確認位置，視為在專案外。
+- 錯誤訊息會列出解析後的實際位置。
+- 狀態檔不會寫到專案外。若您同意進入外部 worktree，而 `.claude/worktrees` 連到專案外，ommd 會照常進入，但 `ExitWorktree` 無法自動回到原目錄；結果訊息會說明。
+
+已知限制（v0.10.0 以前（含））：repo 內含符號連結時，`EnterWorktree` 與 `--worktree` 可能進入專案外的目錄，或把 worktree 建在專案外。在不信任的 repo 使用 worktree 前，請先確認 `.claude`、`.claude/worktrees`、`.ommd-worktrees` 及其下的項目不是符號連結。
+
+（對應 SA-213、D-228）
 
 ### 會話暫存目錄（對應 SA-214）
 
@@ -1992,9 +2022,9 @@ ommd autocompact auto
 
 > 已知限制：v0.10.0 與更早的版本會忽略 hook 設定的 `args`，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。使用這些版本時，請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`。v0.11.0 起修正，尚未出版，見「Hook 參數」（D-209）。
 
-> 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
+> 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。v0.11.0 起修正，尚未出版，見「各層 hook 的合併與停用」（D-177）。
 
-> 已知限制（v0.10.0）：`disableAllHooks` 與 `allowManagedHooksOnly` 只影響 `/goal`，設定檔中的 hook 仍會執行。要停用 hook 時，請從設定檔移除。也可以用 `--safe-mode` 啟動，但 v0.10.0 會連同權限的 `deny` 規則、組織管理層的 hook 與權限限制一起停用。預計 v0.11.0 修正（D-177）。
+> 已知限制（v0.10.0）：`disableAllHooks` 與 `allowManagedHooksOnly` 只影響 `/goal`，設定檔中的 hook 仍會執行。要停用 hook 時，請從設定檔移除。也可以用 `--safe-mode` 啟動，但 v0.10.0 會連同權限的 `deny` 規則、組織管理層的 hook 與權限限制一起停用。v0.11.0 起修正，尚未出版，見「各層 hook 的合併與停用」（D-177）。
 
 > 已知限制：v0.10.0 以前（含），hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`。在這些版本沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。v0.11.0 起修正，尚未出版（D-183）。
 
@@ -2021,8 +2051,18 @@ v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `too
 | 超過 `OMMD_TURN_TIMEOUT_SECS` 秒 | `system` | `reason: "timeout"` |
 | SIGTERM | `system` | `reason: "shutdown"` |
 
+**中斷後的對話歷史（D-217，v0.11.0 起，尚未出版）。** 中斷後可以直接繼續對話，模型會看到中斷前的內容：
+
+- 已收到的回覆文字與已完成的工具結果會保留。
+- 還沒執行的工具呼叫註明沒有執行；執行到一半的註明已中斷，可能已有部分作用，請自行確認檔案或行程的狀態。
+- 每次中斷加一則說明：`[Request interrupted by user]`，或中斷時有未完成的工具呼叫則為 `[Request interrupted by user for tool use]`。
+- 以 `--resume` 恢復舊版留下、缺少工具結果的會話時，會在送出的內容補上結果，不改寫原有的會話紀錄。
+
+更早的版本中斷後可能缺少工具結果，模型端點可能因此拒絕後續請求。
+
 - 執行中 turn 的 id 可在 `~/.moda/interrupts/*.running` 查到（`OMMD_INTERRUPT_DIR` 可改目錄）。對不存在、也沒有在執行的 id 執行 `ommd stop`，仍回 not found。
 - hook 以非 0 結束時，stderr 顯示 `Interrupt hook failed`，turn 仍保持中斷。
+- `-p` 執行 Interrupt hook 時再按一次 Ctrl+C，會終止 hook 並立即結束 ommd，結束狀態為被 SIGINT 終止（shell 顯示 130）。v0.9.0、v0.10.0 有時會以結束碼 1 結束；以結束碼判斷是否被中斷的腳本，在這些版本請同時處理 1 與 130。v0.11.0 起（尚未出版）修正（D-156）。
 
 與 Claude Code 的差異（D-188，v0.11.0 起改為一致）：
 
@@ -2038,6 +2078,38 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 ```
 
 （對應 SA-118 / REQ-109）
+
+### 各層 hook 的合併與停用（對應 D-177 / REQ-167）
+
+適用於 v0.11.0 起（尚未出版）。
+
+組織管理層（managed）、使用者、專案、local 與 `--settings` 的 hooks 會合併，全部執行，不互相取代。內容完全相同的 hook 只執行一次。
+
+| 鍵 | 寫在哪裡 | 效果 |
+|---|---|---|
+| `disableAllHooks: true` | managed | 所有 hook 都不執行 |
+| `allowManagedHooksOnly: true` | managed；寫在其他檔沒有作用 | 只執行 managed 的 hook |
+| `disableAllHooks: true` | 其他設定檔 | 只執行 managed 的 hook |
+
+- 三種情況依表格由上而下判斷，先符合的生效。`--settings` 與命令列旗標不能解除 managed 的限制。
+- 其他設定檔的 `disableAllHooks` 依 `--settings`、local、專案、使用者的順序，取第一個有設定的值。專案設定檔的 `false` 視為未設定，不能重新開啟使用者關掉的 hook。
+- 表中任一種情況生效時，`/goal` 都不能使用，畫面會說明是哪一個鍵造成的。
+- 被停用的 hook 不會執行，也不會有警告。
+- 變更設定後要重新啟動 ommd 才生效，`/goal` 也是。
+
+**升級注意：**
+
+- **先前設了 `disableAllHooks: true` 的使用者，升級後 hook 會真的停止執行，包括用來把關的 PreToolUse hook。** 仍需要把關時，請先移除這個鍵。
+- **專案設定檔也能用 `disableAllHooks: true` 停用你自己的 hook**，與 Claude Code 相同。在不可信的 repo 執行 `-p` 時，請加 `--setting-sources user`。
+
+值不是 `true` 或 `false` 時：
+
+| 鍵 | 結果 |
+|---|---|
+| managed 的 `allowManagedHooksOnly` 或 `disableAllHooks` | 啟動失敗，訊息指出檔案與鍵名。`ommd doctor` 等不檢查 hooks 的指令只警告 |
+| 其他設定檔的 `disableAllHooks` | 警告，同檔的 hooks 不載入，其他設定（如 `permissions`）照常採用。其中有 PreToolUse hook 時，修正前工具呼叫不放行：`-p` 直接拒絕，互動模式逐次詢問，回答 `y` 才執行 |
+
+（對應 D-177）
 
 ### Hook 參數（`args` 欄位，對應 D-209 / REQ-311 FR-311-08）
 
@@ -2088,7 +2160,7 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 
 - 第一種是 Claude Code 有、ommd 尚未支援的事件；第二種是兩者都沒有的名稱，通常是拼錯。
 - `-p` 印在 stderr，不影響 stdout 與結束碼；互動模式顯示在啟動畫面。
-- 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔不警告。
+- 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
 **外掛附的 hook 一律不執行**，包含 `PreToolUse`。載入這類外掛時會警告一次，外掛的技能仍可使用：
@@ -2217,7 +2289,7 @@ warning: /home/me/.claude/settings.json: hooks.PreToolUse: "prompt" hooks are no
 
 - PreToolUse hook 設了 `"onFailure": "block"` 時，行尾會加上 `Matching actions are blocked because onFailure is "block".`。
 - `-p` 印在 stderr，不影響 stdout 與 stream-json；互動模式顯示在啟動畫面，多則警告併成一行。
-- 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔不警告。
+- 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
 **不明的類型**（例如拼錯）的警告含設定檔、欄位路徑（例：`hooks.PreToolUse.0.hooks.0.type`）與 `Unknown hook type`，不顯示填寫的值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用，處理方式與 `onFailure` 填錯時相同（見上節）。同檔的其他 hook 仍會載入。
@@ -2477,6 +2549,8 @@ worktree 隔離的範圍已收斂，對標 Claude Code：
 已知限制（v0.10.0 以前（含））：`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案（D-171）。
 
 已知限制（v0.10.0 以前（含））：repo 內的 `.worktreeinclude` 可能讓 ommd 寫入同一 repo 的其他 linked worktree。處理不可信任的 repo 時，請不要只依賴 worktree 隔離，改用容器或獨立的 clone。v0.11.0 起（尚未出版），這個檔案不再影響寫入權限（D-171）。
+
+已知限制（v0.10.0 以前（含））：使用 `EnterWorktree` 時，repo 內的狀態可能使這項隔離失效。請不要把 worktree 隔離當成安全邊界，做法見「worktree 存取隔離工具」一節（D-235，預計 v0.11.0 修正）。
 
 （對應 D-034）
 
@@ -3055,7 +3129,8 @@ ommd -p --safe-mode "<訊息>"
 - `model`：寫成字串時只覆蓋模型名稱。寫成物件時可只寫部分欄位，省略或空字串的欄位取其他設定檔的值。
 - managed 給了金鑰（`model.api_key` 或 `providers.moda.apiKey`）時，端點只看 managed，不沿用其他設定檔的 `endpoint`，避免專案設定把組織金鑰送往別處。managed 沒寫端點就用內建預設，所以使用自訂端點時，請把金鑰與 `endpoint` 一起寫在 managed。
 - `disableBypassPermissionsMode`、`disableAutoMode`：managed 設為啟用就生效，其他層無法解除；managed 寫 `false` 不會解除其他層的限制。使用者與專案各層之間的已知限制見 SA-173 一節（D-175）。
-- `hooks`、`sandbox`、`providers` 等其他區段不逐鍵合併：managed 有寫就整段取代。
+- `hooks`：v0.11.0 起（尚未出版）合併各層並全部執行，見「各層 hook 的合併與停用」（D-177）；v0.10.0 是 managed 有寫就整段取代。
+- `sandbox`、`providers` 等其他區段不逐鍵合併：managed 有寫就整段取代。
 - `null`、空物件與無法解析的值不算有寫。
 
 已知限制：managed 只寫 `model.api_key`，而其他設定檔有 `providers.moda.apiKey` 時，實際使用的是後者；要強制組織金鑰，請寫在 managed 的 `providers.moda.apiKey`。

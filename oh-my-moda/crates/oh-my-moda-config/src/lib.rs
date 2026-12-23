@@ -11,7 +11,6 @@ pub mod credentials;
 pub mod debug;
 pub mod denied_mcp;
 pub mod env;
-pub mod hooks_gate;
 pub mod idp;
 pub mod managed_path;
 pub mod mcp;

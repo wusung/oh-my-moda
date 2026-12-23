@@ -11,7 +11,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 #[allow(unused_imports)] // 每個測試檔只用到其中一部分
-pub use stub::{ENTER_WORKTREE, RUN_MKDIR, SLOW};
+pub use stub::{ENTER_NAME, ENTER_PATH, ENTER_WORKTREE, RUN_MKDIR, SLOW, THEN_WRITE};
 
 pub const DIALOG: &str = "Trust this folder?";
 pub const PARENT_DIALOG: &str = "An earlier Yes doesn't cover it.";

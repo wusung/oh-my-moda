@@ -107,7 +107,7 @@ grep -q '尚無受理程式' <<<"$out" && ok 2a "空清單：$(tr '\n' ' ' <<<"$
 # ---------- 1 AC-108-01：受理前被擋、受理後放行 ----------
 # 1a 受理前：default 模式 -p 下 git init 被擋（未建 .git）
 run c1a '{}' "git init -q $ROOT/c1a/proj/repo"
-if [ ! -e "$ROOT/c1a/proj/repo/.git" ] && grep -qi 'denied\|deny\|拒' <<<"$TR"; then ok 1a "受理前 git init 被擋、未建 repo；TR=$(cut -c1-160 <<<"$TR")"
+if [ ! -e "$ROOT/c1a/proj/repo/.git" ] && grep -qiE 'denied|deny|拒|this call needs approval' <<<"$TR"; then ok 1a "受理前 git init 被擋、未建 repo；TR=$(cut -c1-160 <<<"$TR")"
 else ng 1a "受理前 git init 未被擋（.git 存在=$([ -e "$ROOT/c1a/proj/repo/.git" ] && echo 是 || echo 否)）；TR=$(cut -c1-200 <<<"$TR")"; fi
 # 1b 受理 /usr/bin/git（git 實際路徑）
 out=$(acc "$GIT")
