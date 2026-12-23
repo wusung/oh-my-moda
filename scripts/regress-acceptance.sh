@@ -23,6 +23,8 @@ else echo "REGRESS SKIP $DJ 驗證不過（semver／hash 與 rc tag 不符）"; 
 TD=${REGRESS_DIR:-$RSDIR/tests/acceptance}; REL=$RS/docs/bootstrap/regress-$H.md; REP=$ROOT/$REL
 # HOME 防護（INCIDENT-claude-json-purge）：每支腳本經 regress_home_guard.py run 執行，以隔離 HOME 執行（$TD/.regress-realhome 例外），前後比對真 HOME 設定檔與新增路徑；命中 → exit 86、不還原、中止本輪（HGSTOP）；$TD/.regress-skip 列的腳本 SKIP
 HG=(python3 -I "$ROOT/scripts/py/regress_home_guard.py" run --log "$LOG" --accdir "$TD" --tag)
+# 時間上限（SA-196-regress-timeout，2026-12-23）：每支腳本由 scripts/py/regress_timeout.py 清單決定（一行一筆附理由；SA-196 600 秒，其餘 300 秒）。
+#   優先順序：明確設定的 REGRESS_TIMEOUT（正整數）＞ 清單 ＞ 300；REGRESS_TIMEOUT 無效 → 警告並照清單。受測與基準執行檔（base_fails）以同一支腳本路徑查，同一值。
 mkdir -p "$(dirname "$REP")"   # 2026-12-07：目錄不存在時報告寫不出、同一 hash 每輪重跑
 [ -n "${REGRESS_DRY:-}" ] && REP=$REGRESS_DRY   # 測試用：報告寫到指定檔，不 commit、不寫 triage 單
 [ "${1:-}" = --force ] || ! git -C $ROOT cat-file -e "main:$REL" 2>/dev/null || { echo "REGRESS SKIP $H 已有回歸報告"; exit 0; }
@@ -66,7 +68,7 @@ base_fails() { # <腳本> → 0＝基準執行檔也 FAIL（既有缺口）
   [ "${rc:-}" = 86 ] && return 1   # HOME-GUARD 已命中（rc=86）：不以基準執行檔重跑同一支腳本（避免二次破壞真 HOME；review PR-452）
   local bsb out; bsb=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
   [ -d "$bsb" ] || return 1
-  out=$(cd "$bsb" && PATH="$BPD:$PATH" "${HG[@]}" "base:$(basename "$1")" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
+  out=$(cd "$bsb" && PATH="$BPD:$PATH" "${HG[@]}" "base:$(basename "$1")" -- timeout "$(python3 -I "$ROOT/scripts/py/regress_timeout.py" get "$1" || echo 300)" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
   [ $? = 86 ] && { HGSTOP="$HGSTOP 基準:$(basename "$1")"; return 1; }   # 基準重跑也改了 Claude Code 設定：算新失敗、中止本輪
   grep -q '^FAIL' <<<"$out"; }
 rows=""; detail=""; nfail=0; newfail=""; HGSTOP=""; flaky=""
@@ -85,9 +87,9 @@ for s in "${S[@]}"; do
   sk=$(python3 -I "$ROOT/scripts/py/regress_home_guard.py" skip "$TD" "$id") && { rows+="| $id | SKIP（.regress-skip：$sk） | - | - | - | - | - |"$'\n'; echo "SKIP $id $sk"; log regress "SKIP $id：$sk"; continue; }
   contained "$id" || { rows+="| $id | 不在此版 | - | - | - | - | - |"$'\n'; continue; }
   if [[ "$s" == *.py ]]; then
-    out=$(cd "$SB" && "${HG[@]}" "$id" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" python3 -I "$s" "$SB" "$PBIN" </dev/null 2>&1)
+    out=$(cd "$SB" && "${HG[@]}" "$id" -- timeout "$(python3 -I "$ROOT/scripts/py/regress_timeout.py" get "$s" || echo 300)" python3 -I "$ROOT/scripts/py/moda_env.py" python3 -I "$s" "$SB" "$PBIN" </dev/null 2>&1)
   else
-    out=$(cd "$SB" && "${HG[@]}" "$id" -- timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$s" "$SB" "$PBIN" </dev/null 2>&1)
+    out=$(cd "$SB" && "${HG[@]}" "$id" -- timeout "$(python3 -I "$ROOT/scripts/py/regress_timeout.py" get "$s" || echo 300)" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$s" "$SB" "$PBIN" </dev/null 2>&1)
   fi
   rc=$?
   p=$(grep -c '^PASS' <<<"$out"); f=$(grep -c '^FAIL' <<<"$out"); k=$(grep -c '^SKIP' <<<"$out")
