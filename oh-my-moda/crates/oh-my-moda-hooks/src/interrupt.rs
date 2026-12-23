@@ -85,7 +85,7 @@ impl super::Hooks {
                     let detail = non_empty(stderr).unwrap_or_else(|| "no stderr".to_string());
                     eprintln!("warning: Interrupt hook exited 2: {detail}");
                 }
-                HookOutcome::Failed { code, stderr } => {
+                HookOutcome::Failed { code, stderr } | HookOutcome::Exited { code, stderr, .. } => {
                     let detail = non_empty(stderr).unwrap_or_else(|| "no stderr".to_string());
                     eprintln!("warning: Interrupt hook failed: {}", format_hook_failure(code, &detail));
                 }
