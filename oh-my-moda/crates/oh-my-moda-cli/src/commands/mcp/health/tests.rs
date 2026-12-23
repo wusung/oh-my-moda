@@ -1,4 +1,6 @@
+use super::super::config::McpServerConfig;
 use super::*;
+use oh_my_moda_config::mcp_expand::server_vars;
 use std::collections::BTreeMap;
 use tokio::io::AsyncWriteExt;
 
@@ -18,6 +20,10 @@ fn http_cfg(url: String) -> McpServerConfig {
         rejected: false,
         from_old_file: false,
     }
+}
+
+async fn check(cfg: &McpServerConfig) -> HealthStatus {
+    super::check(&cfg.transport, &cfg.raw().expand(&server_vars())).await
 }
 
 /// 啟動一次性 TCP HTTP 伺服器：讀取請求標頭後回傳 canned 回應並關閉連線，回傳監聽連接埠。

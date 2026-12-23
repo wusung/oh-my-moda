@@ -573,6 +573,60 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
 
 （對應 D-137）
 
+### MCP 設定引用環境變數：`${VAR}`、`${VAR:-default}`（D-151 / REQ-299）
+
+> v0.11.0 起適用，尚未出版。v0.10.0 與更早的版本不展開，伺服器會收到 `${VAR}` 這串文字。
+
+`command`、`args`、`env` 的值、`url`、`headers` 的值都可以引用 ommd 啟動環境中的變數。user、local、project scope 與 `--mcp-config` 的規則相同。
+
+```json
+{
+  "mcpServers": {
+    "local-tool": {
+      "command": "${PYTHON:-python3}",
+      "args": ["server.py"],
+      "env": { "ANTHROPIC_API_KEY": "${ANTHROPIC_API_KEY}" }
+    },
+    "remote": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${MY_MCP_TOKEN}" }
+    }
+  }
+}
+```
+
+| 寫法 | 變數已設定（含空字串） | 變數未設定 |
+|---|---|---|
+| `${VAR}` | 變數的值 | 保留 `${VAR}` 原文，並警告缺少變數 |
+| `${VAR:-default}` | 變數的值 | `default` |
+
+- 變數名稱只能用英數字與 `_`，不能以數字開頭。其他寫法（`$VAR`、`${VAR-x}`、`${VAR:=x}`）保留原文。
+- 只展開一次，值或預設值裡的 `${…}` 不再展開。沒有跳脫寫法：要傳遞 `${VAR}` 這串文字，該變數就不能設定。
+- `env` 的鍵名與標頭名稱不展開。伺服器自己的 `env`，以及專案內設定檔（`.claude/settings.json`、`.claude/settings.local.json`）的 `env`，都不影響展開。
+
+**遠端伺服器拿不到憑證類變數。** `url`、`headers` 引用下列變數時一律得到空值，預設值也不採用，不顯示警告（`--debug` 會寫出名稱）：
+
+- ommd、Claude 的金鑰，例如 `MODA_API_KEY`、`OMMD_API_KEY`、`OMMD_AUTH_TOKEN`、`ANTHROPIC_API_KEY`、`MCP_CLIENT_SECRET`
+- 雲端、套件庫與 CI 的憑證，例如 `AWS_SECRET_ACCESS_KEY`、`NPM_TOKEN`、`VAULT_TOKEN`
+- `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 與 `OTEL_*`
+- 值內含帳號密碼的 `OMMD_BASE_URL`、`MODA_ENDPOINT`、`ANTHROPIC_BASE_URL`
+
+要交給遠端伺服器的憑證，請存成自訂名稱的變數，例如上例的 `MY_MCP_TOKEN`。完整清單見 `crates/oh-my-moda-config/src/mcp_expand/credential_names.rs`。
+
+**顯示：**
+
+- `ommd mcp list`、`ommd mcp get`、錯誤訊息與 debug log 只顯示 `${VAR}`，不顯示展開後的值，也不顯示預設值。
+- 伺服器的 stderr 與錯誤回應若含有代入的值，會換回 `${VAR}`。少於 8 個字元的值不替換，以免破壞一般文字，因此請勿使用過短的金鑰。伺服器成功回傳的內容不處理。
+- `ommd mcp login` 會印出授權 URL 供你開啟；`url` 引用的值可能出現在其中。
+- 缺少變數時，`ommd mcp list` 與 `/mcp` 會列出設定檔、伺服器與變數名稱；會話啟動時只寫進 debug log。
+
+**核准專案的 `.mcp.json`：** 核准畫面顯示設定的原文（含預設值）與引用的變數，並標示哪些是金鑰。核准後，stdio 伺服器就能取得它引用的金鑰，請先看清楚。核准之後 `.mcp.json` 若被修改，**不會重新詢問**，請自行留意版本變動，例如 `git pull` 之後檢查這個檔案。
+
+**重新導向：** 健康檢查帶有 `headers` 時，只跟隨同一來源的重新導向；導向另一台主機會顯示不可達。
+
+（對應 D-151）
+
 ### deniedMcpServers：以政策隱藏 MCP 伺服器（SA-124 / REQ-115）
 
 在 settings（managed／custom／user／project 任一層）加 `deniedMcpServers` 陣列，被列入的 MCP 伺服器不會出現在 `ommd mcp list`／`get`／`login`，也不會被 `--mcp-config` 載入。
@@ -597,7 +651,8 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
   - host 含 `*` 且沒寫 port 時比對所有 port；有寫 port 時只比對該 port。
   - 更早的版本中，同一伺服器換一種網址寫法可能不會被隱藏。需要確實阻擋時，請另加 `serverName` 或 `serverCommand` 規則。
 - `{"serverCommand": [...]}`（v0.10.0-rc.1 起，D-094）：隱藏以該命令啟動的 stdio 伺服器。陣列是完整的命令加參數，每個元素與順序都要完全相同才算符合；不比對環境變數。
-- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。v0.11.0 起依序採用 managed 設定的 `env`、啟動時的環境變數、預設值、使用者設定的 `env`；專案設定的 `env` 不參與。
+- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。v0.11.0 起依序採用 managed 設定的 `env`、啟動時的環境變數、預設值、使用者設定的 `env`；專案設定的 `env` 不參與。變數都沒有值時保留 `${VAR}` 原文，不當成空字串；空字串算已設定。
+- 伺服器端的值與實際連線相同，所以遠端 `url` 中的憑證類變數以空值比對。`serverUrl` 規則引用憑證類變數時，實際值與空值都比對。
 - 三種寫法可並存，都生效；每個元素只能寫其中一種。
 - 各層取聯集：下層（例如 project 的 `.claude/settings.json`）只能再加禁止項，無法解除 managed 層的禁止。
 - 元素不是上述三種形狀，或 `serverCommand` 是空陣列、含空字串或非字串時，啟動即報錯並結束（exit 1），訊息指出層級與索引，例如 `managed settings: deniedMcpServers[0]`。v0.11.0 起另含設定檔的完整路徑。
@@ -3283,7 +3338,7 @@ ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會�
 
 不會繼承的變數：
 
-`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS`
+`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS`、`MCP_CLIENT_SECRET`
 
 其他變數（`PATH`、`HOME`、`HTTPS_PROXY`、自訂變數等）照常傳入。
 
@@ -3293,22 +3348,22 @@ ommd -p "執行 env | grep OMMD_AUTH_TOKEN"   # 子程序的環境中沒有這�
 
 Hook、`statusLine` 與外掛安裝命令若需要金鑰，請自行從憑證檔或其他來源取得，不要依賴繼承的環境變數。
 
-stdio MCP 伺服器需要金鑰時，在該伺服器的 `env` 明寫，實際連線與健康檢查都會傳入：
+stdio MCP 伺服器需要金鑰時，在該伺服器的 `env` 引用環境變數，實際連線與健康檢查都會傳入展開後的值（v0.11.0 起適用，尚未出版）：
 
 ```json
 {
   "mcpServers": {
     "my-server": {
       "command": "my-mcp-server",
-      "env": { "ANTHROPIC_API_KEY": "<金鑰>" }
+      "env": { "ANTHROPIC_API_KEY": "${ANTHROPIC_API_KEY}" }
     }
   }
 }
 ```
 
-`env` 的值會原樣傳入，目前不展開 `${VAR}`，因此寫 `"${ANTHROPIC_API_KEY}"` 拿不到金鑰。含金鑰的設定請放在 user 或 local scope，不要寫進會提交到版本控制的 `.mcp.json`。
+這樣不必把金鑰明文寫進設定檔。完整規則見「MCP 設定引用環境變數」一節。v0.10.0 與更早的版本不展開 `${VAR}`，伺服器會收到 `${ANTHROPIC_API_KEY}` 這串文字；這些版本只能寫明文，請放在 user 或 local scope，不要寫進會提交到版本控制的 `.mcp.json`。
 
-（子程序範圍、`MODA_API_KEY` 與 MCP `env`：對應 D-116）
+（子程序範圍、`MODA_API_KEY` 與 MCP `env`：對應 D-116、D-151）
 
 已知限制（v0.10.0 以前（含））：只有 Bash 工具與 hook 會移除金鑰變數；stdio MCP 伺服器（含健康檢查）、`statusLine` 命令與外掛安裝命令仍會收到環境變數中的 API 金鑰，請只使用你信任的伺服器、命令與外掛。`MODA_API_KEY` 不在移除範圍，請改用 `OMMD_API_KEY`。v0.11.0 起修正，該版尚未出版（D-116）。
 

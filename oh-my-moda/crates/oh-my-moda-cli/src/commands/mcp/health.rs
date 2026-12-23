@@ -1,5 +1,6 @@
-use super::config::McpServerConfig;
 use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
+use oh_my_moda_config::mcp_expand::ExpandedServer;
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT};
 use serde_json::Value;
 use std::time::Duration;
 use tokio::process::Command;
@@ -31,20 +32,46 @@ pub(crate) enum HealthStatus {
 /// 未核准的伺服器不應由本函式檢查（NFR-066-02 fail-closed，由呼叫者跳過）。
 ///
 /// 每次檢查都有上限，逾時回傳 `Unreachable` 而不阻塞整個命令。
-pub(crate) async fn check(cfg: &McpServerConfig) -> HealthStatus {
-    match cfg.transport.as_str() {
-        "http" | "sse" => check_http(cfg).await,
-        "stdio" => check_stdio(cfg).await,
+/// 結果的文字不含展開後的值（REQ-299 FR-299-08）。
+pub(crate) async fn check(transport: &str, server: &ExpandedServer) -> HealthStatus {
+    match transport {
+        "http" | "sse" => check_http(server).await,
+        "stdio" => check_stdio(server).await,
         t => HealthStatus::Unreachable(format!("不支援的傳輸方式 '{t}'")),
     }
 }
 
-async fn check_http(cfg: &McpServerConfig) -> HealthStatus {
-    let url = match cfg.url.as_deref() {
+/// 設定的標頭，優先於預設的 `Accept`；無效時回傳原因，不含標頭的值。
+fn request_headers(server: &ExpandedServer) -> Result<HeaderMap, String> {
+    let mut headers = HeaderMap::from_iter([(ACCEPT, HeaderValue::from_static("application/json"))]);
+    for (name, value) in server.headers() {
+        let invalid = |what: &str| format!("標頭 '{}' 的{what}無效", name.escape_debug());
+        let key = HeaderName::from_bytes(name.as_bytes()).map_err(|_| invalid("名稱"))?;
+        headers.insert(key, HeaderValue::from_bytes(value.as_bytes()).map_err(|_| invalid("值"))?);
+    }
+    Ok(headers)
+}
+
+/// 重新導向不得把代入的值送到另一台主機：有設定標頭時只跟隨同一來源，且一律不送 `Referer`（含完整網址）。
+fn http_client(server: &ExpandedServer) -> reqwest::ClientBuilder {
+    let builder = if server.headers().is_empty() {
+        oh_my_moda_model::tls::client_builder()
+    } else {
+        oh_my_moda_model::tls::model_client_builder()
+    };
+    builder.referer(false)
+}
+
+async fn check_http(server: &ExpandedServer) -> HealthStatus {
+    let url = match server.url() {
         Some(u) if !u.is_empty() => u,
         _ => return HealthStatus::Unreachable("缺少伺服器 URL".to_string()),
     };
-    let client = match oh_my_moda_model::tls::client_builder()
+    let headers = match request_headers(server) {
+        Ok(headers) => headers,
+        Err(reason) => return HealthStatus::Unreachable(reason),
+    };
+    let client = match http_client(server)
         .timeout(Duration::from_secs(HEALTH_TIMEOUT_SECS))
         .build()
     {
@@ -63,17 +90,17 @@ async fn check_http(cfg: &McpServerConfig) -> HealthStatus {
     });
     let send = client
         .post(url)
-        .header("Accept", "application/json")
+        .headers(headers)
         .json(&payload)
         .send();
     match tokio::time::timeout(Duration::from_secs(HEALTH_TIMEOUT_SECS), send).await {
         Err(_) => HealthStatus::Unreachable(format!("逾時（{HEALTH_TIMEOUT_SECS} 秒）")),
-        Ok(Err(e)) => HealthStatus::Unreachable(format!("連線錯誤：{e}")),
+        Ok(Err(e)) => HealthStatus::Unreachable(format!("連線錯誤：{}", e.without_url())),
         Ok(Ok(resp)) => {
             let status = resp.status();
             let body = match resp.bytes().await {
                 Ok(b) => b,
-                Err(e) => return HealthStatus::Unreachable(format!("讀取回應失敗：{e}")),
+                Err(e) => return HealthStatus::Unreachable(format!("讀取回應失敗：{}", e.without_url())),
             };
             let text = String::from_utf8_lossy(&body[..body.len().min(MAX_BODY_BYTES)]);
             // SSE 傳輸以 `data: <json>` 逐行傳回，逐行嘗試解析 JSON-RPC 錯誤。
@@ -89,7 +116,7 @@ async fn check_http(cfg: &McpServerConfig) -> HealthStatus {
                 if let Some(err) = json_rpc_error(&value) {
                     return HealthStatus::JsonRpcError {
                         code: err.code,
-                        message: err.message,
+                        message: server.redactor().redact(&err.message),
                     };
                 }
             }
@@ -119,16 +146,16 @@ struct JsonRpcErrorBody {
     message: String,
 }
 
-async fn check_stdio(cfg: &McpServerConfig) -> HealthStatus {
-    let Some(cmd) = &cfg.command else {
+async fn check_stdio(server: &ExpandedServer) -> HealthStatus {
+    let Some(cmd) = server.command() else {
         return HealthStatus::Unreachable("stdio 伺服器缺少 command".to_string());
     };
     let mut command = Command::new(cmd);
-    // D-116：與實際連線（oh-my-moda-mcp `StdioConnection::spawn`）相同，先移除繼承的金鑰再原樣套用 `env`。
+    // D-116：與實際連線（oh-my-moda-mcp `StdioConnection::spawn`）相同，先移除繼承的金鑰再套用展開後的 `env`。
     remove_inherited_credentials(command.as_std_mut());
     command
-        .args(&cfg.args)
-        .envs(&cfg.env)
+        .args(server.args())
+        .envs(server.env())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     let mut child = match command.spawn() {

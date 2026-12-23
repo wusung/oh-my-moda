@@ -2,7 +2,8 @@ use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
 use crate::timeouts::McpTimeouts;
 use anyhow::{bail, Result};
-use oh_my_moda_config::mcp::McpServerEntry;
+use oh_my_moda_config::mcp::McpServer;
+use oh_my_moda_config::mcp_expand::without_defaults;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -31,21 +32,21 @@ impl McpClient {
     /// are dropped.
     pub async fn connect(
         name: &str,
-        entry: &McpServerEntry,
+        server: &McpServer,
         timeouts: McpTimeouts,
         sink: Option<McpEventSink>,
     ) -> Result<Self> {
-        if entry.command.is_none() {
-            if let Some(url) = &entry.url {
+        if server.entry().command.is_none() {
+            if let Some(url) = &server.entry().url {
                 bail!(
                     "MCP server '{}' is configured with url '{}': HTTP MCP transport not yet supported (only stdio 'command' servers work in this build)",
                     name,
-                    url
+                    without_defaults(url)
                 );
             }
         }
         let events = sink.is_some();
-        let conn = StdioConnection::spawn(name, entry, sink)?;
+        let conn = StdioConnection::spawn(name, server, sink)?;
         let params = json!({
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {},
@@ -83,10 +84,15 @@ impl McpClient {
         self.timeouts
     }
 
-    /// `tools/call` result (`{"content": [...], "isError": bool}`).
+    /// `tools/call` result (`{"content": [...], "isError": bool}`). In an error
+    /// result, expanded configuration values are replaced by their `${VAR}`.
     pub async fn call_tool(&self, tool: &str, arguments: Value) -> Result<Value> {
         let arguments = if arguments.is_null() { json!({}) } else { arguments };
-        self.request("tools/call", json!({"name": tool, "arguments": arguments})).await
+        let mut result = self.request("tools/call", json!({"name": tool, "arguments": arguments})).await?;
+        if result["isError"].as_bool() == Some(true) {
+            self.conn.redact_value(&mut result);
+        }
+        Ok(result)
     }
 
     /// `resources/read` result (`{"contents": [...]}`). With event
