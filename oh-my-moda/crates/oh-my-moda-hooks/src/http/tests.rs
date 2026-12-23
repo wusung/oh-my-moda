@@ -185,7 +185,7 @@ async fn every_event_posts_once_per_distinct_handler() {
         {"type": "http", "url": url, "onFailure": "block"}
     ]);
     let outcome = hooks("PreToolUse", handlers.clone()).run_pre_tool_use("bash", &json!({}), "s", "/tmp", None).await;
-    assert_eq!((outcome.decision, server.heads().len()), (PreToolUseDecision::Allow, 4));
+    assert_eq!((outcome.decision, server.heads().len()), (PreToolUseDecision::Unset, 4));
     assert_eq!(hooks("Stop", handlers.clone()).run_stop("s", "/tmp", None).await, StopDecision::Allow);
     assert_eq!(server.heads().len(), 8);
     hooks("Interrupt", handlers).run_interrupt("s", "/tmp", InterruptSource::Person { channel: None }, None).await;

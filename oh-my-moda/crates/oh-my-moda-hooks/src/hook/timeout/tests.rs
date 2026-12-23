@@ -87,7 +87,7 @@ async fn pre_tool_use_timeout_field_kills_hook_tree_without_blocking() {
     let start = Instant::now();
     let outcome = hooks.run_pre_tool_use("bash", &json!({}), "s", "/tmp", None).await;
     assert_about_one_second(start);
-    assert_eq!(outcome.decision, PreToolUseDecision::Allow);
+    assert_eq!(outcome.decision, PreToolUseDecision::Unset);
     assert_eq!(outcome.failures.len(), 1);
     assert!(outcome.failures[0].ends_with("hook timed out after 1s"), "{:?}", outcome.failures);
     assert_child_gone(&pid_file);

@@ -102,7 +102,7 @@ fn start_stub(first: Option<String>) -> u16 {
 fn bash_tool_use(command: &str) -> String {
     serde_json::json!({
         "id": "msg_stub", "type": "message", "role": "assistant", "model": "stub",
-        "content": [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": command}}],
+        "content": [{"type": "tool_use", "id": "toolu_1", "name": "bash", "input": {"command": command}}],
         "stop_reason": "tool_use", "usage": {"input_tokens": 1, "output_tokens": 1}
     })
     .to_string()
