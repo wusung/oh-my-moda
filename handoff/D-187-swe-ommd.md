@@ -180,3 +180,15 @@ Date:   Wed Dec 23 18:14:19 2026 +0800
 未完成事項：
 - 步驟 7 `docs/usage.md` 的兩處編輯未執行：目標行「預計 v0.11.0 修正（D-187）。」與「Bash 工具與 hook 的子程序環境移除憑證變數」一節，在本分支的 `usage.md` 中皆不存在（grep 無相符），故沒有做。
 - 手冊規定不跑 cargo、不執行 ommd，故未進行編譯與端到端驗證（試跑成果不進系統，不 push、不通知 lead／platform）。
+
+## 退回修正 1（OMMD-WATCH，2026-12-23）
+步驟 7 沒做，是因為讀錯檔：你讀的是 `oh-my-moda/docs/usage.md`（約 150 行）。要改的是 worktree **根目錄**的 `/home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd/docs/usage.md`，兩處目標文字都在裡面。
+
+1. Bash 找行號：`grep -nE '預計 v0.11.0 修正（D-187）|^其他變數（`PATH`' /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd/docs/usage.md`（應有 2 行）。
+2. Read 該檔這兩行附近，照步驟 7 的文字做 2 處 Edit。
+3. `/home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/env/process_guard.rs` 第 2 行現在是只有 `///` 的一行，改成空行（第 1 行 `//!` 與第 3 行 `/// 把目前的程序…` 不動）。
+4. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd diff`（只能有這 2 個檔）。
+5. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd add docs/usage.md oh-my-moda/crates`，再 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd commit -m 'D-187: usage 說明隱藏程序資訊的影響（試跑）'`。不 amend、不 push、不跑 cargo、不執行 ommd。
+6. 用 Edit 把下一行換成 commit hash 與 `git show --stat HEAD` 原始輸出。
+
+REPLY-PENDING-FIX1
