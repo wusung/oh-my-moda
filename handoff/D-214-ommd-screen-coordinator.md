@@ -20,3 +20,5 @@
 **Received（coordinator 2026-12-24 01:28:50）：** 不併入 #738（已 review PASS，併入會重審延後合入）；另開 pr/ommd-screen-reply-ask，以 #738 head 8a9052110 為基底，#738 合入後再合 main。區分：真詢問列在第 0 欄；回覆第一列以 `● ` 開頭、後續列縮排 2 格；進度列／esc to interrupt 輔助。合入後重新載入常駐 ommd-agent-report.sh 並核對 /proc 行程版本，再寫 Done。
 
 **進度（coordinator 2026-12-24 01:32:22）：** #738 已合入（195bfbdf6），已通知實作中的 pr/ommd-screen-reply-ask 先合 main 再送出（不再疊在 #738）。常駐 ommd-agent-report.sh 已為 #738 重新載入（PID 827856，01:32:07）；D-214 合入後再重新載入一次並在此回報。
+
+**進度（coordinator 2026-12-24 04:51:34）：** PR #745（pr/ommd-screen-reply-ask，head e468a7ea8，POLICY auto）交 review。舊格式詢問列改為必須從第 0 欄起、整列為 `Allow this action? [y/n]:`（固定底部區、20～24 欄折行、<20 欄退回格式皆同）；回覆列（`● ` 開頭、續列縮排 2 格）不再判 blocked。實擷的舊格式詢問（rc3-blocked、d198-blocked-queued-58、d198-blocked-20）與 approval_prompt.rs 均在第 0 欄。未以進度列排除（真詢問時進度列也停在 `✻ Thinking…`）。測試：test_ommd_screen* 67 OK（新增 test_ommd_screen_reply 9 項，舊程式 40 個 subTest FAIL）、smoke-test 203 PASS、bash_lint、module_lint、doc-refs 334 OK。合入後重新載入常駐程式並回報。
