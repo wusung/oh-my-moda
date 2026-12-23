@@ -103,7 +103,7 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
         return Next::Done;
     }
     errors::reset_retries(&mut guard.goal);
-    if let Some(reason) = oh_my_moda_config::hooks_gate::HooksGate::load().session_hooks_blocked() {
+    if let Some(reason) = guard.settings.hook_policy.session_hooks_blocked() {
         // AC-091-07：閘關閉時不送任何評估請求。
         println!("/goal is unavailable ({reason}); evaluation skipped.");
         return Next::Done;

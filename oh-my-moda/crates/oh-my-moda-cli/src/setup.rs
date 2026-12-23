@@ -219,6 +219,7 @@ pub(crate) fn collect_startup_warnings(
         eprintln!("ommd: {msg}");
         std::process::exit(1);
     }
+    endpoint_trust::exit_if_hook_policy_invalid(&settings); // D-177
     // REQ-175 FR-175-05(d)／FR-175-07／FR-175-08(a)：啟動守門（fail-closed）。
     if let Some(msg) = settings.startup_model_error() {
         eprintln!("ommd: {msg}");

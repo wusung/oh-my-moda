@@ -2,7 +2,7 @@
 //!
 //! 非法值要在逐檔解析時、各層合併之前處理：只有這時才知道 hook 來自哪個檔，
 //! 也才能只略過同一個檔的 `permissions`。matcher 群組層的同名欄位不看也不驗證。
-use super::{hook_events, hook_types, http_hook};
+use super::{hook_events, hook_policy, hook_types, http_hook};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -27,7 +27,7 @@ const GUARD_EVENT: &str = "PreToolUse";
 /// 對已清理過的物件呼叫不會再有失敗。
 pub(super) fn drop_invalid(obj: &mut Map<String, Value>) -> Vec<String> {
     let mut failures = Vec::new();
-    let mut guard = None;
+    let mut guard = hook_policy::drop_unusable(obj, GUARD_EVENT, &mut failures); // D-177
     if let Some(Value::Object(events)) = obj.get_mut("hooks") {
         for (event, groups) in events {
             for (g, group) in groups.as_array_mut().into_iter().flatten().enumerate() {
