@@ -160,6 +160,27 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **範圍：** 只涵蓋沙箱內的命令。`excludedCommands`、沙箱外重試、Read 等工具、hooks 與 MCP 伺服器仍讀得到，usage.md 須說明。沙箱停用或不可用而降級時沒有這項保護。
   - **行為變更：** changelog 須寫明，沙箱內經 SSH 的 `git push`、`aws`、GPG 簽章等命令可能失敗，並附重新開放的方法。沙箱內執行的 ommd 也讀不到已儲存的登入。
 
+- FR-073-19（git repo 與 worktree，2026-12-23 新增，任務 SA-353）：沙箱內可以提交與操作分支，但不能改動會讓 git 執行其他程式的設定。
+  - **worktree 的寫入範圍：** 工作目錄是 git worktree 的根目錄時，主 `.git` 可寫，下列唯讀位置除外。主工作樹的其他檔案維持唯讀。主 repo 為 bare 時相同。
+  - **辨識條件：** `.git` 檔指向 `<主 .git>/worktrees/<名稱>`，而且該處的 `gitdir` 指回這個工作目錄。不符時不開放任何額外位置，防止偽造的 `.git` 檔打開別的 repo。
+  - **工作目錄在 repo 或 worktree 的子目錄時：** `.git` 維持唯讀，`git commit` 會失敗（照 CC）。usage.md 說明可從根目錄啟動，或自行加入 `allowWrite`。
+  - **唯讀位置，已存在者不能修改，不存在者不能建立：**
+
+    | 範圍 | 位置 | 來源 |
+    |---|---|---|
+    | 工作目錄的 `.git`；worktree 的主 `.git`；工作目錄內啟動前已存在的巢狀 repo | `config`、`hooks`、`config.worktree`、`objects/info/alternates`、`worktrees/` 的項目增刪 | CC |
+    | 同上 | `commondir` | ommd 自訂 |
+    | worktree | 工作目錄的 `.git` 檔；`worktrees/<名稱>/` 的 `commondir`、`gitdir`、`config.worktree` | CC |
+    | 子模組，含巢狀與 `worktrees/<名稱>/modules/` 內的 | `modules/**` 每個 repo 的 `config`、`hooks`、`config.worktree`、`commondir`；子模組工作目錄的 `.git` 檔 | ommd 自訂 |
+    | 工作目錄 | `.gitmodules` | CC |
+
+  - **不得繞過：** 把上述位置或其任一層上層改名、刪除、換成符號連結，都要失敗。
+  - **`commondir` 的佔位：** 原本不存在時，須以內容為 `.` 的佔位檔擋住。空的佔位檔會讓所有 git 命令失敗（實測）。命令結束後清除。
+  - **不必保護：** `info/attributes`。它只能選用 `config` 已定義的程式，單獨改寫不會執行任何東西（實測）。
+  - **`denyWrite` 優先：** 列入 `.git` 時整個唯讀，`git commit` 隨之失敗。
+  - **因此會失敗的操作：** `git config`、`git remote add`、`git branch -m`、`git worktree add`（以上照 CC）；在子模組內 `git config`、首次 `git submodule update --init`（ommd 自訂）。錯誤訊息依 NFR-073-04 指出原因。
+  - **仍可能逃出沙箱，usage.md 須說明：** 沙箱內的命令可以改寫 `rebase-merge/git-rebase-todo`，之後在沙箱外執行 `git rebase --continue` 會執行其中的命令；也可以建立新的巢狀 repo 並加入索引，之後在沙箱外執行 `git status` 會執行該 repo 設定的程式（兩者皆已實測）。前者擋下會使 rebase 無法使用，後者無法以唯讀位置防止。不信任內容時應以 `denyWrite` 列入 `.git`。
+
 # 非功能需求 (NFR)
 - NFR-073-01（2026-12-23 改為固定上限）：啟用沙箱時，每個命令由 ommd 自己額外增加的時間，中位數不得超過 **20 ms**。`bwrap` 本身的時間不計入，但須一併記錄。proxy 連線建立應重用連線池。
   - **計算：** 額外時間＝（啟用時的命令總時間 − 其中 `bwrap` 的時間）−（未啟用時的命令總時間 − 單獨執行 `sh -c true` 的時間）。
@@ -274,6 +295,18 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 - AC-073-30（FR-073-18 範圍與 `allowRead`）：
   - `excludedCommands: ["cat *"]` 時 `cat ~/.aws/credentials` 成功；`enabled: false` 時成功。
   - 使用者層 `denyRead: ["<目錄>"]`，專案層 `allowRead: ["<目錄>/a"]` → `a` 可讀，`b` 不可讀；加上 FR-073-09 鎖定 → `a` 不可讀。`denyRead` 另列 `<目錄>/a`、`allowRead: ["<目錄>"]` → `a` 不可讀。
+
+- AC-073-31（FR-073-19 可用）：主 repo 與 worktree 各一，啟用沙箱，在 worktree 根目錄：
+  - `git add`、`git commit`、`git branch b2`、`git checkout -b b3`、`git tag t1`、`git stash`、`git gc` 都成功。一般 repo 與 bare 主 repo 的 worktree 結果相同。
+  - 主工作樹的檔案寫入失敗。
+  - `denyWrite: ["<主 repo>/.git"]` → `git commit` 失敗。
+- AC-073-32（FR-073-19 唯讀）：一般 repo、worktree、含子模組的 repo 各一，對表中每個位置：
+  - 已存在者附加內容、刪除、改名、以符號連結取代 → 都失敗，內容不變。不存在者建立 → 失敗。
+  - 改名 `.git`、`.git/modules`、`.git/modules/<名稱>` → 失敗。
+  - 命令結束後，工作目錄與 `.git` 沒有留下佔位檔。
+- AC-073-33（FR-073-19 逃逸）：在沙箱內嘗試讓 git 改用工作目錄內的假 `config`，其中 `core.fsmonitor` 會建立標記檔。途徑為 `.git/commondir`、`worktrees/<名稱>/commondir`、`modules/<名稱>/config`、子模組的 `.git` 檔、已啟用 `extensions.worktreeConfig` 時的 `config.worktree`，另以 `modules/<名稱>/hooks/post-checkout` 測一次。之後在沙箱外執行 `git status`，hook 一例執行 `git -C <子模組> checkout -b x` → 都沒有標記檔。對照：關閉沙箱做同樣的事 → 標記檔出現。
+- AC-073-34（FR-073-19 辨識）：`worktrees/<名稱>/gitdir` 指向別處；`.git` 檔直接指向另一個 repo 的 `.git` → 兩者的主 `.git` 都不可寫。
+- AC-073-35（FR-073-19 子目錄）：從 repo 的子目錄啟動 → `git commit` 失敗，錯誤訊息指出 `.git` 唯讀與 `allowWrite`。
 
 # 預設隱藏的憑證位置：來源與實測（2026-12-23）
 CC 2.1.356，Linux，`-p` 與 bypassPermissions，隔離 HOME 與假檔案；為避開本機限制另設 `allowAllUnixSockets: true`。
@@ -422,7 +455,30 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 - **未逐一量測：** CC 會去除的安全環境變數完整清單；其他直譯器的行內程式碼選項。ommd 遇到清單外的變數一律留在沙箱。
 - 文件另說明：Linux 與 WSL2 設定 `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` 時忽略整個清單。ommd 沒有這個變數。
 
+# git repo 與 worktree：實測（CC 2.1.357，2026-12-23，SA-353）
+`-p`、bypassPermissions、隔離 HOME、本機 stub。「逃逸」為在自己的暫存 repo 改寫該位置後，於沙箱外執行 git，看是否執行指定的程式。
+
+| 位置 | CC 沙箱內 | 改寫後逃逸 |
+|---|---|---|
+| `config`、`hooks`、`config.worktree`、`objects/info/alternates`、`worktrees/` 新增項目 | 擋下 | 未測 |
+| worktree 的 `.git` 檔、`worktrees/<名稱>/gitdir` | 擋下 | 未測 |
+| `worktrees/<名稱>/commondir` | 擋下 | 是 |
+| `worktrees/<名稱>/config.worktree` | 擋下 | 啟用 `extensions.worktreeConfig` 時是，未啟用時否 |
+| `.git/commondir`（含巢狀 repo） | **可建立** | **是**，`git status` 即觸發 |
+| `modules/<名稱>/config` | **可寫** | **是**，在主 repo 執行 `git status` 即觸發 |
+| `modules/<名稱>/hooks` | **可寫** | **是**，在子模組內 `checkout` 時 |
+| 子模組的 `.git` 檔 | **可寫** | **是**，`git status` 即觸發 |
+| `rebase-merge/git-rebase-todo` | 可寫 | 是，`git rebase --continue` 時 |
+| 新的巢狀 repo 加上 gitlink | 可寫 | 是，`git status` 即觸發 |
+| `info/attributes` | 可寫 | 否 |
+| `HEAD`、`index`、`refs`、`objects`、`packed-refs`、`info/exclude` | 可寫 | 未測 |
+
+- `.git`、`.git/hooks`、`.git/config` 改名都失敗；`.git/modules` 改名成功。
+- worktree 的 `gitdir` 沒有指回工作目錄，或 `.git` 檔直接指向別的 `.git` 時，CC 不開放主 `.git`。
+- 官方文件承認這項風險，建議以 `denyWrite` 保護 `.git`（sandbox-reference「Git data written inside the sandbox」）。
+
 # 變更紀錄
+- 2026-12-23：新增 FR-073-19、AC-073-31～35 與 git 實測表（SA-353）。
 - 2026-12-23：NFR-073-01 由 20% 改為固定 20 ms，只計 ommd 額外增加的時間（依 PM 對 PR #716 的裁決）。
 - 2026-12-23：改寫 FR-073-04 的比對規則與 AC-073-05，新增實測表（D-212，依 PM 對 PR #716 的裁決）。
 - 2026-12-23：FR-073-09 註明資料夾信任不影響放寬，AC-073-09 補未信任一例，附 CC 2.1.357 實測（D-191）；行為不變。
