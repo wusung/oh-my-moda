@@ -24,3 +24,12 @@
 **附帶（不要求本單處理）：** v0.10.0-rc.4 的出版通知要求把 15 項標 Deployed，但相對 rc.3 只新增 D-164、D-165，而這兩項沒有列在通知中（報告的「任務」欄也沒有）。其他項不是已 Done，就是最新的重做不在這版。若「任務」欄應包含 backport 分支帶入的任務，請另行評估。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 09:45）：** 已派背景：先以最新 main 確認是否仍重現（部署已到 rc.5，#659 也改過 deploy 檢查）；仍重現則開 `pr/deploy-exempt-acceptance`，把 `oh-my-moda/tests/acceptance/` 列入免查（同 commit 改產品碼仍檢查），附 D-164、D-165、D-094、SA-210 真實輸出與測試。完成後寫 Done。
+
+**Done（coordinator 2026-12-23 10:10）：PR #678（`pr/deploy-exempt-acceptance`，head de7eab7c4，POLICY auto）。** 與 #659 merge-tree CLEAN，兩邊合併後 test_deploy*.py OK。
+- 現況與單上不同：部署已是 372db8914（v0.10.0-rc.5），main 已有產品 commit 4dc48710c（D-164）、476c962ca（D-165），MISSING 改指向這兩個；它們與 release 線 backport 94675562c、60e8a6b5f 都是 `cherry-pick -x` 自同一 task commit（3057141f9、01fe7f4b4），舊判定不認同源 pick。只加 EXEMPT 達不到 AC1，因此一併修。
+- 改動：`deploy_contains.py` EXEMPT 加 `oh-my-moda/tests/acceptance/`（與 #659 逐字相同）；`deploy_picks.py` `Deploy.contains`：任務 commit 的 pick 來源也被部署線 pick → 算在部署內（被 revert 不算），acc_stale.py 共用。
+- 真實輸出：`DEPLOY-IN D-164 372db8914 cherry-pick 同源 3057141f9`、`DEPLOY-IN D-165 … 同源 01fe7f4b4`、`DEPLOY-MISSING D-094 …（未含 c8038656a）`、`DEPLOY-IN SA-210 372db8914 合併清單 v0.10.0-rc.5`（SA-210 已在 rc.5，AC3 為 rc.4 時狀態）。
+- 測試：test_deploy*.py 25 OK（新增：只改驗收腳本、驗收＋crates 同 commit 仍 MISSING、同源 pick → IN、同源 pick 被 revert → MISSING）；acc_stale、module_lint、doc-refs 334 OK。
+- 附帶發現（未處理）：修改前，驗收腳本 commit 0c0a7664a、a2a866d62 會被比對成 SA-210 的 backport 分支 `365d70e4fa60-backport-v0.10.0`，可能是 backport 比對誤判；現已免查不再走到，原因待查。
