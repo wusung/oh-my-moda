@@ -11,7 +11,7 @@ import time
 import unittest
 
 PY = pathlib.Path(__file__).resolve().parents[1] / "py"
-sys.path.insert(0, str(PY))
+sys.path.append(str(PY))
 import tmp_gc as T  # noqa: E402
 
 H = 3600
