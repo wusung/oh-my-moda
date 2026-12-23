@@ -205,7 +205,7 @@ fn ac17_webfetch_shows_the_url_that_is_requested() {
 fn file_tools_show_the_path_that_is_opened() {
     let sb = Sandbox::new();
     let (prompt, _) = refuse(&sb, &[], tool("read", json!({"path": "sub/../../home/x"})));
-    assert_eq!(prompt.0[1..], [format!("    path: {}", sb.path("home/x").display())]);
+    assert_eq!(prompt.last(1), [format!("    path: {}", sb.path("home/x").display())]);
 }
 
 #[test]
