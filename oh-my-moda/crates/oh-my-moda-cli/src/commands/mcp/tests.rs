@@ -121,7 +121,7 @@ fn unapproved_server_shows_pending_approval() {
             .iter()
             .find(|(_, name, _)| name == "pending-test")
             .expect("pending-test 應被列出");
-        assert!(!entry.2.approved, "未核准伺服器 approved 應為 false");
+        assert!(!entry.2.cfg.approved, "未核准伺服器 approved 應為 false");
         let rt = tokio::runtime::Runtime::new().expect("建立 tokio 執行緒池失敗");
         rt.block_on(async { super::list::run().await.expect("mcp list 不得崩潰") });
     });

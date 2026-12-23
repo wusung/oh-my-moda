@@ -46,7 +46,8 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 | Bash | 完整指令 |
 | WebFetch | 主機名稱、完整網址與 `prompt`。主機取自實際連線的網址，`https://trusted.example@evil.example/` 顯示 `evil.example` |
 | MCP 工具 | 完整工具名稱、全部參數，以及伺服器提供的工具說明（`About:`） |
-| Write、Edit | 目前只顯示路徑，不顯示要寫入的內容 |
+| Write | 新檔（`Create file`）顯示全部內容；既有檔案（`Overwrite file`）顯示與原內容的差異 |
+| Edit | 實際會寫入的差異，前後各 3 行 |
 | 其他工具 | 工具名稱與全部參數 |
 
 ```
@@ -60,11 +61,28 @@ Allow this action? [y/n]:
 
 參數值的第二行起縮排較深，因此 `鍵: 值` 那一欄的文字一定是真正的參數。`About:` 是伺服器自己寫的，不代表 ommd 驗證過。
 
+Write 與 Edit 的內容附行號，`-` 是刪除的行，`+` 是新增的行：
+
+```
+Permission required for: Edit file: /home/me/proj/app.toml: Manual mode: per-call approval required
+    1   [server]
+    2 - port = 8080
+    2 + port = 9090
+    3   host = "127.0.0.1"
+Allow this action? [y/n]:
+```
+
+- 路徑是實際開啟的絕對路徑。經過符號連結時，另以 `links to:` 顯示實際寫入的檔案。
+- 檔案混用 CRLF 與 LF 時，Edit 會把全部換行統一為 CRLF，差異會列出每一個因此改變的行；行尾的 CR 顯示為 `\x0d`。
+- 既有檔案不是 UTF-8、讀不到、不是一般檔案或超過 10 MB 時，Write 顯示 `existing file cannot be shown` 與全部新內容。
+- Edit 無法套用時（例如找不到 `old_string`），顯示 `change cannot be shown as a diff` 與 `old_string`、`new_string` 全文。
+- 差異以提示出現當時的檔案計算。核准之前檔案若被其他程式修改，Edit 會套用在修改後的內容上。
+
 提示過長時，問題前會多出以下說明，可能同時出現：
 
 - `↑ N lines above — scroll up to review …`：提示比終端畫面長，請往上捲再決定。
 - `The start of this prompt may have scrolled out of reach — deny if you cannot see it.`：提示超過 1,500 行，開頭可能已超出終端的捲動紀錄。捲不到開頭就拒絕。
-- `Not all content is shown — deny unless expected.`：有單一值超過 1,000 行，只顯示前後各 500 行，省略處標示 `… N lines (M characters) not shown …`。網址、參數名稱與 Bash 指令不會省略。
+- `Not all content is shown — deny unless expected.`：有單一值、檔案內容或差異超過 1,000 行，只顯示前後各 500 行，省略處標示 `… N lines (M characters) not shown …`。網址、路徑、參數名稱與 Bash 指令不會省略。
 
 > **注意：提示不遮蔽金鑰、token 與密碼**，讓你看得出哪些憑證會被送出。分享畫面或錄影時請留意。拒絕後回給模型的訊息不含參數值，但 Bash 的指令除外。
 
@@ -573,6 +591,60 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
 
 （對應 D-137）
 
+### MCP 設定引用環境變數：`${VAR}`、`${VAR:-default}`（D-151 / REQ-299）
+
+> v0.11.0 起適用，尚未出版。v0.10.0 與更早的版本不展開，伺服器會收到 `${VAR}` 這串文字。
+
+`command`、`args`、`env` 的值、`url`、`headers` 的值都可以引用 ommd 啟動環境中的變數。user、local、project scope 與 `--mcp-config` 的規則相同。
+
+```json
+{
+  "mcpServers": {
+    "local-tool": {
+      "command": "${PYTHON:-python3}",
+      "args": ["server.py"],
+      "env": { "ANTHROPIC_API_KEY": "${ANTHROPIC_API_KEY}" }
+    },
+    "remote": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${MY_MCP_TOKEN}" }
+    }
+  }
+}
+```
+
+| 寫法 | 變數已設定（含空字串） | 變數未設定 |
+|---|---|---|
+| `${VAR}` | 變數的值 | 保留 `${VAR}` 原文，並警告缺少變數 |
+| `${VAR:-default}` | 變數的值 | `default` |
+
+- 變數名稱只能用英數字與 `_`，不能以數字開頭。其他寫法（`$VAR`、`${VAR-x}`、`${VAR:=x}`）保留原文。
+- 只展開一次，值或預設值裡的 `${…}` 不再展開。沒有跳脫寫法：要傳遞 `${VAR}` 這串文字，該變數就不能設定。
+- `env` 的鍵名與標頭名稱不展開。伺服器自己的 `env`，以及專案內設定檔（`.claude/settings.json`、`.claude/settings.local.json`）的 `env`，都不影響展開。
+
+**遠端伺服器拿不到憑證類變數。** `url`、`headers` 引用下列變數時一律得到空值，預設值也不採用，不顯示警告（`--debug` 會寫出名稱）：
+
+- ommd、Claude 的金鑰，例如 `MODA_API_KEY`、`OMMD_API_KEY`、`OMMD_AUTH_TOKEN`、`ANTHROPIC_API_KEY`、`MCP_CLIENT_SECRET`
+- 雲端、套件庫與 CI 的憑證，例如 `AWS_SECRET_ACCESS_KEY`、`NPM_TOKEN`、`VAULT_TOKEN`
+- `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 與 `OTEL_*`
+- 值內含帳號密碼的 `OMMD_BASE_URL`、`MODA_ENDPOINT`、`ANTHROPIC_BASE_URL`
+
+要交給遠端伺服器的憑證，請存成自訂名稱的變數，例如上例的 `MY_MCP_TOKEN`。完整清單見 `crates/oh-my-moda-config/src/mcp_expand/credential_names.rs`。
+
+**顯示：**
+
+- `ommd mcp list`、`ommd mcp get`、錯誤訊息與 debug log 只顯示 `${VAR}`，不顯示展開後的值，也不顯示預設值。
+- 伺服器的 stderr 與錯誤回應若含有代入的值，會換回 `${VAR}`。少於 8 個字元的值不替換，以免破壞一般文字，因此請勿使用過短的金鑰。伺服器成功回傳的內容不處理。
+- `ommd mcp login` 會印出授權 URL 供你開啟；`url` 引用的值可能出現在其中。
+- 缺少變數時，`ommd mcp list` 與 `/mcp` 會列出設定檔、伺服器與變數名稱；會話啟動時只寫進 debug log。
+
+**核准專案的 `.mcp.json`：** 核准畫面顯示設定的原文（含預設值）與引用的變數，並標示哪些是金鑰。核准後，stdio 伺服器就能取得它引用的金鑰，請先看清楚。核准之後 `.mcp.json` 若被修改，**不會重新詢問**，請自行留意版本變動，例如 `git pull` 之後檢查這個檔案。
+
+**重新導向：** 健康檢查帶有 `headers` 時，只跟隨同一來源的重新導向；導向另一台主機會顯示不可達。
+
+（對應 D-151）
+
 ### deniedMcpServers：以政策隱藏 MCP 伺服器（SA-124 / REQ-115）
 
 在 settings（managed／custom／user／project 任一層）加 `deniedMcpServers` 陣列，被列入的 MCP 伺服器不會出現在 `ommd mcp list`／`get`／`login`，也不會被 `--mcp-config` 載入。
@@ -597,7 +669,8 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
   - host 含 `*` 且沒寫 port 時比對所有 port；有寫 port 時只比對該 port。
   - 更早的版本中，同一伺服器換一種網址寫法可能不會被隱藏。需要確實阻擋時，請另加 `serverName` 或 `serverCommand` 規則。
 - `{"serverCommand": [...]}`（v0.10.0-rc.1 起，D-094）：隱藏以該命令啟動的 stdio 伺服器。陣列是完整的命令加參數，每個元素與順序都要完全相同才算符合；不比對環境變數。
-- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。v0.11.0 起依序採用 managed 設定的 `env`、啟動時的環境變數、預設值、使用者設定的 `env`；專案設定的 `env` 不參與。
+- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。v0.11.0 起依序採用 managed 設定的 `env`、啟動時的環境變數、預設值、使用者設定的 `env`；專案設定的 `env` 不參與。變數都沒有值時保留 `${VAR}` 原文，不當成空字串；空字串算已設定。
+- 伺服器端的值與實際連線相同，所以遠端 `url` 中的憑證類變數以空值比對。`serverUrl` 規則引用憑證類變數時，實際值與空值都比對。
 - 三種寫法可並存，都生效；每個元素只能寫其中一種。
 - 各層取聯集：下層（例如 project 的 `.claude/settings.json`）只能再加禁止項，無法解除 managed 層的禁止。
 - 元素不是上述三種形狀，或 `serverCommand` 是空陣列、含空字串或非字串時，啟動即報錯並結束（exit 1），訊息指出層級與索引，例如 `managed settings: deniedMcpServers[0]`。v0.11.0 起另含設定檔的完整路徑。
@@ -733,7 +806,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
 - deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
 - deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
-- 部分工具的核准提示不會顯示完整內容，v0.8.0、v0.9.0 也有這個問題。WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，v0.11.0 起已修正（尚未出版）。Write、Edit 只顯示路徑、不顯示要寫入的內容，尚未修正。核准前若看不到完整內容，請拒絕該請求（D-184）。
+- v0.10.0 與更早的版本，部分工具的核准提示不會顯示完整內容：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。v0.11.0 起已修正（尚未出版，D-184）。
 
 （對應 D-095、D-144）
 
@@ -2141,6 +2214,11 @@ worktree 隔離的範圍已收斂，對標 Claude Code：
 - Write、Edit 與 Bash 寫入都套用同一規則；讀取不受影響。
 - `--permission-prompts auto` 的說明已改為「Path isolation only blocks writes into other linked worktrees of the same repository」。
 - worktree 清單取自 `git worktree list --porcelain`；git 執行失敗時不擋寫入。
+- v0.11.0 起（尚未出版），`.worktreeinclude` 不影響這項隔離（D-171）。
+
+已知限制（v0.10.0 以前（含））：`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案（D-171）。
+
+已知限制（v0.10.0 以前（含））：repo 內的 `.worktreeinclude` 可能讓 ommd 寫入同一 repo 的其他 linked worktree。處理不可信任的 repo 時，請不要只依賴 worktree 隔離，改用容器或獨立的 clone。v0.11.0 起（尚未出版），這個檔案不再影響寫入權限（D-171）。
 
 （對應 D-034）
 
@@ -2845,7 +2923,21 @@ v0.11.0 起（尚未出版），ommd 專有的 `fs` 工具已移除，主會話�
 - `*` 不跨越 `/`，`**` 才會；`?`、`[…]` 是萬用字元，`{a,b}` 是一般文字。
 - **相對規則只涵蓋啟動目錄**，在 `deny`、`ask` 中另含附加目錄（`--add-dir`、`additionalDirectories`），不擋其他位置的檔案。要擋所有位置，請用 `Read(//**/檔名)`；要擋所有檔案，請用 `Read(//**)`、`Edit(//**)`。
 - **不分大小寫**，Linux 也是。`allow` 的 `Edit(X.txt)` 也會放行 `x.txt`。
-- `allow` 規則不會讓模型免核准寫入 `.git`、`.claude`、`.bashrc` 等受保護路徑。v0.10.0 以前仍可能放行，見「受保護路徑與關鍵路徑必須核准（D-135）」一節。
+- `allow` 規則不會讓模型免核准寫入 `.git`、`.claude`、`.bashrc` 等受保護路徑，經由符號連結也不行。v0.10.0 以前仍可能放行，見「受保護路徑與關鍵路徑必須核准（D-135）」一節。
+
+#### 符號連結（SA-321）
+
+v0.11.0 起（尚未出版），規則同時比對要求的路徑，以及連結指向的實際檔案。**v0.10.0 以前的版本仍可經由既有的符號連結繞過 `deny`。**
+
+| 情況 | 結果 |
+|---|---|
+| `deny`、`ask` | 任一路徑符合就生效。`lnk.txt` 指向 `secret.txt` 時，`Read(secret.txt)` 也擋 `lnk.txt` |
+| `allow` | 兩個路徑都要符合，可以由不同規則涵蓋。`src/out` 指向 `/data` 時，寫入 `src/out/x` 需要 `Edit(src/**)` 與 `Edit(//data/**)` |
+| `deny`、`ask` 規則本身經過連結 | `//`、`~/`、單一斜線開頭的規則也擋實際位置。相對規則（例 `Read(dlnk/**)`）只擋連結路徑 |
+| Grep、Glob | 結果略過經連結到達的被擋檔案 |
+| 連結形成迴圈，或路徑無法解析 | 一律拒絕讀寫，與規則、權限模式無關。搜尋上層目錄時，有 `deny` `Read(路徑)` 規則才會略過這類項目 |
+
+啟動目錄、附加目錄或家目錄本身經過連結時，用連結路徑或實際路徑存取，結果相同。
 
 #### 會出現啟動警告的寫法
 
@@ -2864,7 +2956,9 @@ v0.11.0 起（尚未出版），ommd 專有的 `fs` 工具已移除，主會話�
 
 `deny` 的檔案仍可能經由下列方式讀到或改到：
 
-- **符號連結**：連結的名稱不符合規則時，不會檢查它指向哪個檔案。
+- **硬連結**：無法得知檔案的其他名稱，因此不處理。
+- **判定後才改動的連結**：ommd 判定之後、開啟檔案之前，其他程式若改動連結，不在保護範圍。
+- **連結目錄的大小寫不同**：`//`、`~/` 規則寫的連結目錄，大小寫與實際不同時（例如目錄是 `dlnk`，規則寫 `Read(//p/DLNK/**)`），仍擋連結路徑，但不擋直接以實際位置存取。請依實際的大小寫撰寫。
 - **Bash 指令**：`cat`、`grep`、`sed`、`>` 等指令不受 `Read(路徑)`、`Edit(路徑)` 限制。請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
 （對應 D-148 / REQ-298）
@@ -3283,7 +3377,7 @@ ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會�
 
 不會繼承的變數：
 
-`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS`
+`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS`、`MCP_CLIENT_SECRET`
 
 其他變數（`PATH`、`HOME`、`HTTPS_PROXY`、自訂變數等）照常傳入。
 
@@ -3293,22 +3387,22 @@ ommd -p "執行 env | grep OMMD_AUTH_TOKEN"   # 子程序的環境中沒有這�
 
 Hook、`statusLine` 與外掛安裝命令若需要金鑰，請自行從憑證檔或其他來源取得，不要依賴繼承的環境變數。
 
-stdio MCP 伺服器需要金鑰時，在該伺服器的 `env` 明寫，實際連線與健康檢查都會傳入：
+stdio MCP 伺服器需要金鑰時，在該伺服器的 `env` 引用環境變數，實際連線與健康檢查都會傳入展開後的值（v0.11.0 起適用，尚未出版）：
 
 ```json
 {
   "mcpServers": {
     "my-server": {
       "command": "my-mcp-server",
-      "env": { "ANTHROPIC_API_KEY": "<金鑰>" }
+      "env": { "ANTHROPIC_API_KEY": "${ANTHROPIC_API_KEY}" }
     }
   }
 }
 ```
 
-`env` 的值會原樣傳入，目前不展開 `${VAR}`，因此寫 `"${ANTHROPIC_API_KEY}"` 拿不到金鑰。含金鑰的設定請放在 user 或 local scope，不要寫進會提交到版本控制的 `.mcp.json`。
+這樣不必把金鑰明文寫進設定檔。完整規則見「MCP 設定引用環境變數」一節。v0.10.0 與更早的版本不展開 `${VAR}`，伺服器會收到 `${ANTHROPIC_API_KEY}` 這串文字；這些版本只能寫明文，請放在 user 或 local scope，不要寫進會提交到版本控制的 `.mcp.json`。
 
-（子程序範圍、`MODA_API_KEY` 與 MCP `env`：對應 D-116）
+（子程序範圍、`MODA_API_KEY` 與 MCP `env`：對應 D-116、D-151）
 
 已知限制（v0.10.0 以前（含））：只有 Bash 工具與 hook 會移除金鑰變數；stdio MCP 伺服器（含健康檢查）、`statusLine` 命令與外掛安裝命令仍會收到環境變數中的 API 金鑰，請只使用你信任的伺服器、命令與外掛。`MODA_API_KEY` 不在移除範圍，請改用 `OMMD_API_KEY`。v0.11.0 起修正，該版尚未出版（D-116）。
 

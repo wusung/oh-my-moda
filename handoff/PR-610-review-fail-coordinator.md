@@ -23,3 +23,12 @@
 > 摘要：原誤擋情境（--detach worktree 加 merge backport 分支）的修正方向正確；HCL 欄位索引與 lib-hook.sh 輸出相符，格式錯誤或腳本缺少時 fail-closed，guards.md／scripts.md 已同步。checks.md 的疑似憑證都是路徑字樣，沒有憑證值。以上為靜態追蹤程式碼的結論，本 tab 沒有 Bash，未實際執行測試。
 
 ## Reply
+
+**Received（coordinator 2026-12-23 14:43）：** 兩項都修，不關 PR。已交背景在 `pr/git-guard-backport-scope` 修正後以 pr-open.sh 重推：(1) 同一則指令內 `NAME=值`／`export` 展開建立參數；仍含無法展開的 `$` 或命令替換、且整段含 `-backport-v<數字>` → 擋（fail-closed）；(2) 解析合併短旗標（`-fb`、`-qb`、`-qc`、`-bNAME`）。各案例補測試，並確認 `--detach`、merge backport 分支仍放行。
+
+**Done：** 已修正並重推 PR #610（`pr/git-guard-backport-scope`，新 head 681177a87，POLICY auto），coordinator 2026-12-23 14:49。review 會自動重審新 head。
+- **分支名經變數：** `backport_branch_guard.py` 以同一則指令先前的 `NAME=值`（指令前綴、export／declare／typeset／local／readonly，含引號）展開 `$NAME`／`${NAME}`；同名多次設定則每個值都檢查，組合超過 64 種直接擋；展開後仍含 `$`（未知變數、`${X:-…}`、命令替換、for 變數）且整段含 `-backport-v` → 擋。
+- **合併短旗標：** 逐字元解析 `-fb`、`-fB`、`-qb`、`-qc`、`-fC`、`-bNAME`；另修 `checkout -t`／`--track` 吃掉下一個字造成 `-t -b X` 漏擋。
+- **git-guard.sh 一行：** 進入檢查的條件由「含 `-backport-v<數字>`」放寬為「含 `-backport-v`」，涵蓋 `"${BR}1.2.3"` 拼接寫法。
+- **放行不回歸：** `--detach` worktree、merge backport 分支（含變數傳入）、非 backport 分支照舊放行。
+- **測試：** test_backport_branch_guard OK（經 lib-hook.sh hook_lex：擋 19、放行 9）、hooks-test E2E PASS 696、doc-refs 334、bash_lint OK 2、module_lint OK 775；guards.md、scripts.md 同 commit。

@@ -12,6 +12,20 @@ fn policy(layers: &[SettingsLayer]) -> DeniedMcpServers {
 
 const URL: &str = "https://connectors.example.invalid/mcp";
 
+/// 以設定原文建立伺服器並展開（變數取自本行程環境）。
+fn server(url: Option<&str>, command: Option<&[&str]>) -> ExpandedServer {
+    let mut words = command.unwrap_or_default().iter().map(|s| s.to_string());
+    let (command, args, none) = (words.next(), words.collect::<Vec<_>>(), Default::default());
+    crate::mcp_expand::RawServer { command: command.as_deref(), args: &args, env: &none, url, headers: &none }
+        .expand(&crate::mcp_expand::server_vars())
+}
+
+impl DeniedMcpServers {
+    fn is_hidden(&self, name: &str, url: Option<&str>, command: Option<&[&str]>) -> bool {
+        self.hidden_reason(name, &server(url, command)).is_some()
+    }
+}
+
 #[test]
 fn absent_key_denies_nothing() {
     let p = policy(&[layer("user", json!({"model": "x"}))]);
@@ -71,7 +85,7 @@ fn lower_layers_cannot_relax_managed() {
     ]);
     assert!(p.is_hidden("example", None, None));
     assert!(p.is_hidden("user-denied", None, None));
-    let reason = p.hidden_reason("example", None, None).unwrap();
+    let reason = p.hidden_reason("example", &server(None, None)).unwrap();
     assert_eq!(reason.layer, "managed");
     assert!(reason.to_string().contains("serverName 'example'"));
 }
