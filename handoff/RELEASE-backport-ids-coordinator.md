@@ -75,3 +75,7 @@
 - **以本分支 promote_gate 唯讀實跑（release.sh 同組參數）：** `WAIT v0.9.0 任務尚未驗收判定：SEC-ommd-env`。PM 10:59～11:00（d1eeac7a4、a124a09ef）已重判 8 項：PASS 5、FAIL 2（CC-ALLTOOLS、REBRAND-oh-my-jet-1，不擋版），SEC-ommd-env 改 Deployed 等 qa 在 rc.9（b192613bb）實測。排除它後試算 `OK 0.9.0-rc.9 b192613bb`（32 項沿用、3 項只含文件不列入、4 項本版不交付）。
 - **v0.9.0 正式版剩：** #689 合入＋SEC-ommd-env 的 qa 實測與 PM 判定。
 - 註：`release.sh --promote-check` 寫死主 tree 路徑，合入前測不到分支改動，屬預期。
+
+**Received（coordinator 2026-12-23 13:53）：rel-triage 13:54（rc.6 回歸結案，v0.10.0 只剩本單第 1、2 點與開放沿用）。**
+- **Scope 第 1、2 點：** 已交背景開 `pr/backport-ids-gate`：回移分支帶入的任務進 rc 報告「任務」欄與 promote_gate `--ids`；門檻辨識「本線已有 PM 判定 PASS」（D-180 backlog In Progress 仍可放行），未判定仍 WAIT；附測試。這張不動 `CARRY_LINES`，合入不會觸發出版。
+- **開放 0.10.0 沿用：** 等第 1、2 點的 PR 開出並試算後另開一張 PR。該 PR 合入後推進器下一輪就自動打 v0.10.0 正式版，所以**開 PR 前先取得 PM 同意出版**；已請 PM 在本單回覆。
