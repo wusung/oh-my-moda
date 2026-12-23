@@ -26,7 +26,7 @@ use links::Places;
 use matcher::PathPattern;
 pub use normalize::{set_session_root, Roots};
 use parse::{Form, Subject};
-pub use restrictions::Restrictions;
+pub use restrictions::{CommandUse, Restrictions};
 
 /// 工具對路徑做的事。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,17 +73,18 @@ pub fn evaluate_without_path(permissions: &PermissionsSettings, tool: &str, arg:
 fn restricts(rule: &str, list: RuleList, tool: &str, access: &FileAccess, places: &Places) -> bool {
     match &*parse::parsed(rule, list) {
         Form::Bare(name) => bare_applies(name, list, tool, access.kind),
-        form @ Form::Path { .. } => path_rule_hits(form, list, tool, access, |p| places.any_hit(p, list, access.kind)),
+        form @ Form::Path { subject, .. } => {
+            subject_applies(*subject, list, tool, access.kind) && path_hits(form, access, |p| places.any_hit(p, list, access.kind))
+        }
         Form::OwnText => legacy::rule_matches_as_before(rule, tool, access),
         Form::Inert => false,
     }
 }
 
-/// 帶路徑的 deny、ask 規則是否生效；`hit` 判斷路徑是否符合。
-fn path_rule_hits(form: &Form, list: RuleList, tool: &str, access: &FileAccess, hit: impl Fn(&PathPattern) -> bool) -> bool {
-    let Form::Path { subject, pattern, text } = form else { return false };
-    subject_applies(*subject, list, tool, access.kind)
-        && (pattern.as_ref().is_some_and(hit) || text.as_ref().is_some_and(|t| legacy::text_matches(t, access)))
+/// 帶路徑的 deny、ask 規則是否符合這個檔案，不看規則適用哪些存取；`hit` 判斷路徑是否符合。
+fn path_hits(form: &Form, access: &FileAccess, hit: impl Fn(&PathPattern) -> bool) -> bool {
+    let Form::Path { pattern, text, .. } = form else { return false };
+    pattern.as_ref().is_some_and(hit) || text.as_ref().is_some_and(|t| legacy::text_matches(t, access))
 }
 
 /// 每個位置都有 allow 規則涵蓋時放行，不必是同一條（CC C31）；回傳涵蓋要求路徑的那一條。
@@ -109,7 +110,7 @@ fn covers(rule: &str, tool: &str, access: &FileAccess, path: &Path, places: &Pla
     applies && !newly_allows_protected(rule, tool, access, path)
 }
 
-/// 帶路徑的規則適用哪些存取（FR-298-03）。
+/// 帶路徑的規則適用檔案工具的哪些存取（FR-298-03）。Bash 命令另依 `CommandUse`。
 fn subject_applies(subject: Subject, list: RuleList, tool: &str, kind: AccessKind) -> bool {
     match (subject, kind) {
         (Subject::Edit, AccessKind::Write) => true,
