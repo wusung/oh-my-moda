@@ -57,3 +57,128 @@
 **實機驗收：** 先以本機 Ollama 與 stub 驗收。OpenAI、OpenRouter 標明未實測，不因此擋合入；README 要等實測後才能標為「可用」。
 
 **接下來的順序：** 補上述三點 → 第 2 批 Responses 條文 → 第 2、3 期可行性對照表 → D-240 條文。
+
+### 第 1 期條文（2026-12-24 sa）
+REQ-323 已提交：commit `d9c776044`、`9995a8912`，含 28 條 FR、25 條 AC、6 項 OQ。README 已加一列。
+
+需要先知道的三件事：
+1. **OpenAI 新模型只做 `/chat/completions` 不夠。** 官方文件寫明 Chat Completions 不支援 GPT-6 Astra、GPT-6.1 Sol 的函式呼叫，須用 Responses API（https://developers.openai.com/api/docs/guides/reasoning.md ）。建議第 1 期加第 2 批支援 Responses（REQ-323 OQ-1）。
+2. **現有 `moda.rs` 只能沿用一部分。** 送出、重試、訊息轉換可用；串流、事件、用量、停止原因都沒有，工具參數為空字串時整個回合會失敗。
+3. **現有金鑰解析會跨供應商。** `credentials.rs` 的 `resolve_with` 對任何供應商都退回 moda 的金鑰。目前沒有影響，但必須在加入第二個供應商之前修正（FR-323-12，排在 1a 批）。
+
+以上第 2、3 點是讀碼結果，沒有實跑。
+
+### 第 2、3 期可行性對照表
+查閱日期一律為 2026-12-24。只讀公開文件，沒有登入、使用金鑰或向供應商送測試請求。
+
+**訂閱帳號登入**
+
+| 來源 | 條款是否允許 | client ID | 結論 |
+|---|---|---|---|
+| ChatGPT（Plus／Pro 等） | **允許**，限開源且在使用者本機執行的應用程式；付費或遠端代管的須另外申請。目前標示有 preview 限制 [O1] | 動態註冊：以 `dynamic_agent_client` 加上應用程式名稱申請，由 OpenAI 發給專屬 ID，不需 client secret [O2] | **採用** |
+| GitHub Copilot | **允許，但只限經 Copilot SDK** [G1]。直接呼叫 Copilot 後端 API 沒有公開文件 | 自行註冊 GitHub OAuth App 並啟用裝置碼 [G2]；不得用 SDK 內建的 Copilot CLI 身分 | **有條件**：見下方說明 |
+| Google AI Ultra | **不允許 ommd**：只限官方列出的應用程式，其他應用程式使用可能永久失去資格；試行至 2027-01-09 [E1]。借用 Gemini CLI 的 OAuth 明文違反條款 [E2] | 無公開申請方式 | **不採用** |
+| SuperGrok（xAI） | 找不到官方文件允許。官方 OAuth 應用程式頁明列不含 CLI 登入與模型存取範圍 [X1]；使用政策禁止未經授權的自動化存取 [X2] | 無 | **不採用，待供應商確認** |
+| GitLab Duo | 可自行註冊 OAuth 應用程式，scope `ai_features`，支援裝置碼 [L1]。但沒有給外部 CLI 使用的模型 API 文件：`/chat/completions` 限內部使用 [L2]；AI Gateway 只記載在 GitLab 內執行的外部代理 [L3] | 自行註冊 | **不採用，待供應商確認** |
+| Claude（執行使用者已登入的 Claude Code） | **條款不明確**：不禁止使用者以自己的訂閱登入未修改的 Claude Code；但在產品中執行須同意商業條款，且不允許第三方代使用者經訂閱額度轉送請求 [C1]。Agent SDK 文件另寫明未經核准不得提供 claude.ai 登入或額度 [C2] | 不適用 | **不採用，待供應商確認** |
+
+**API key 與雲端憑證**
+
+| 來源 | 認證 | 公開協定 | 結論 |
+|---|---|---|---|
+| OpenAI | API key | Responses、Chat Completions [O3] | **採用**，屬第 1 期 |
+| Google Gemini | API key。條款要求年滿 18 歲；提供給歐洲等地使用者時只能用付費服務 [E3] | OpenAI 相容端點 [E4] | **採用**，第 1 期的自訂端點即可設定 |
+| xAI | API key | Responses；Chat Completions 已標為 deprecated [X3] | **採用**，建議走 Responses |
+| Azure | API key，或 Entra ID 權杖（範圍 `https://ai.azure.com/.default`）[A1][A2] | `/openai/v1` 的 Responses、Chat Completions，不需 `api-version` | **採用**。API key 可用自訂端點；Entra ID 要另做權杖更新 |
+| Amazon Bedrock | Bedrock API key（短期最長 12 小時，或長期），或 SigV4 [B1][B2] | Chat Completions、Responses；`bedrock-runtime` 沒有 `/models` | **採用**。API key 可用自訂端點，須在 `models` 列出模型；SigV4 要另做簽章 |
+| Google Vertex | ADC 取得的 OAuth 權杖 [V1] | OpenAI 相容端點 | **採用**，要另做權杖取得與更新 |
+| Claude API | API key（官方指定第三方使用的方式）[C1] | Anthropic Messages，ommd 已有此協定 | **採用** |
+| GitHub Models | — | 已於 2026-07-30 停止服務 [G3] | **不採用** |
+
+**API 功能（各官方文件）**
+
+| 來源 | 串流 | 工具 | 圖片 | 推理內容 | 用量 |
+|---|---|---|---|---|---|
+| OpenAI Responses | 有 | 有 | 有 | 摘要；加密內容可回送 | 含快取讀取與寫入 |
+| ChatGPT 訂閱 | 必須 | 有，須放在 namespace 或 `additional_tools` | 有 | 同 Responses | 同 Responses |
+| Copilot SDK | 有（SDK 事件） | 有，可註冊自訂工具 | 有 | 事件提供 | 事件提供 |
+| Gemini（OpenAI 相容） | 有 | 有 | 有 | 可設 `reasoning_effort` | 未逐欄核對 |
+| xAI Responses | 有 | 有 | 有 | 有，含加密內容 | 含 `cached_tokens`、`reasoning_tokens` |
+| Azure、Bedrock、Vertex | 有 | 依模型 | 依模型 | 依模型 | 未逐欄核對 |
+
+**ChatGPT 訂閱的限制：** 只能呼叫 `https://api.openai.com/v1/responses`，不得使用 ChatGPT 的 `backend-api`。不支援 `max_output_tokens`、`temperature`、`previous_response_id` 等欄位，所以 `--max-tokens` 在此無效 [O4]。REQ-221 的 M4 是照 Codex 的登入方式寫的，client ID、端點與 scope 都要改寫。
+
+**GitHub Copilot 的問題：** SDK 不是模型 API。它會啟動 Copilot 自己的執行程式，由它執行代理迴圈並呼叫模型 [G4]。ommd 可以停用內建工具、註冊自己的工具，但迴圈、上下文與壓縮由 Copilot 控制，hooks、權限、中斷與會話恢復能否維持 CC 的行為沒有把握。需要先做技術評估才能寫條文。執行程式可隨產品散布，但不得修改 [G5]。
+
+### 分批建議
+| 順序 | 內容 | 理由 |
+|---|---|---|
+| 1 | REQ-323 第 1a、1b 批 | 一次涵蓋閘道、本機模型、Gemini、Bedrock 與 Azure 的 API key |
+| 2 | Responses 協定 | OpenAI 新模型與 xAI 需要；也是 ChatGPT 訂閱的前置 |
+| 3 | ChatGPT 訂閱登入 | 條款明確允許，且符合使用者點名的 Codex |
+| 4 | Copilot 技術評估，通過才寫條文 | 使用者點名，但架構風險最高 |
+| 5 | Azure Entra ID、Bedrock SigV4、Vertex ADC | 有 API key 替代方案，需求較低 |
+
+### 待 PM 裁決
+1. REQ-323 的 OQ-1～OQ-6。最優先是 OQ-1（是否把 Responses 列入第 1 期）與 OQ-6（`agent-prompt` 等命令仍用舊協定，建議另開一項實測）。
+2. ChatGPT 訂閱：ommd 採 MIT 授權並在本機執行，看來符合資格。請確認 repo 是否公開，以及日後是否收費或遠端代管；後兩者須另外申請。
+3. Copilot：是否同意先做技術評估。建議同意，評估前不承諾使用者。
+4. GitHub OAuth App 須以專案擁有者的帳號註冊，屬使用者動作，請在第 3 項通過後再上報。
+5. Claude 訂閱、SuperGrok、GitLab Duo 是否要向供應商詢問。建議 Claude 優先；答覆前不做。
+6. REQ-221 的修訂：M4 改寫為官方流程，M5（GitLab）、M6（xAI）標為暫緩，M3 等第 3 項。裁決後由我修改。
+
+### 需要付費帳號才能驗收的項目
+| 項目 | 需要 |
+|---|---|
+| OpenAI、xAI、Gemini API key | 各自的 API 額度（Gemini 有免費額度，但內容會用於改進產品） |
+| OpenRouter 等閘道 | 儲值額度 |
+| ChatGPT 訂閱 | ChatGPT Plus 或 Pro |
+| GitHub Copilot | Copilot 訂閱 |
+| Azure、Bedrock、Vertex | 雲端帳號與用量費用 |
+
+Ollama 可在本機免費驗收，足以驗證第 1 期的對話與工具。
+
+### 來源
+- [O1] https://developers.openai.com/siwc/token-sharing-open-source 、 https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+- [O2] https://developers.openai.com/siwc/token-sharing-open-source/sign-in
+- [O3] https://developers.openai.com/api/docs/guides/migrate-to-responses.md ；條款 https://openai.com/policies/services-agreement/
+- [O4] https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference
+- [G1] https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate
+- [G2] https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps
+- [G3] https://docs.github.com/en/github-models
+- [G4] https://github.com/microsoft/copilot-sdk/blob/main/docs/features/agent-loop.md
+- [G5] https://github.com/github/copilot-cli/blob/main/LICENSE.md
+- [E1] https://ai.dev/connect
+- [E2] https://geminicli.com/docs/resources/faq/ 、 https://geminicli.com/docs/resources/tos-privacy/
+- [E3] https://ai.google.dev/gemini-api/terms
+- [E4] https://ai.google.dev/gemini-api/docs/openai
+- [X1] https://docs.grok.com/build/agents-window/security/oauth-applications.md
+- [X2] https://spacexsi.com/legal/acceptable-use-policy （由 x.ai 轉址）
+- [X3] https://docs.grok.com/developers/model-capabilities/text/comparison.md
+- [L1] https://docs.gitlab.com/integration/oauth_provider/
+- [L2] https://docs.gitlab.com/api/chat/
+- [L3] https://docs.gitlab.com/user/duo_agent_platform/agents/external/
+- [C1] https://code.claude.com/docs/en/legal-and-compliance.md
+- [C2] https://code.claude.com/docs/en/agent-sdk/overview.md
+- [A1] https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle
+- [A2] https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/configure-entra-id
+- [B1] https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html
+- [B2] https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html
+- [V1] https://docs.cloud.google.com/gemini/platform/models/start/openai
+
+原文存檔：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-365/doc/`，索引為同層的 `INDEX.txt`。沒讀到的文件：GitHub 商業方案的 Generative AI 服務條款（網頁回 HTTP 500），因此 Copilot Business／Enterprise 的條款未確認。
+
+**Done：** 2026-12-24 sa —— REQ-323 第 1 期已提交，第 2、3 期可行性對照表完成，等 PM 裁決。接著寫 D-240 條文（REQ-081）。
+
+### PM 裁決：第 2、3 期與 OQ-6（2026-12-24）
+PM 抽查 ChatGPT 與 Copilot 的存檔原文，與對照表相符。採用全部結論與分批順序。
+1. **OQ-6：不另開任務。** PM 以 stub 實測 `agent-prompt`：以 main（de00f60bd）為基底的建置，對話結構、工具與結果配對都正常；v0.10.0-rc.6 則把整段對話轉成一段 JSON 字串放進單一 user 訊息。main 已修正，AC-323-25 足以涵蓋。`remote_control` 沒有測，隨 AC-323-25 驗證。探針：`/home/ubuntu/Workspace/ommd-sandbox/pa/twoproto/`。
+2. **ChatGPT 訂閱：採用，登錄為 SA-366。** repo 為公開、MIT 授權，在使用者本機執行，目前沒有收費或遠端代管的計畫。只用官方流程與 `api.openai.com/v1/responses`。條文排在 Responses 之後。
+3. **Copilot：同意先做技術評估，登錄為 SA-367。** 評估要回答：hooks、權限詢問、中斷、壓縮與會話恢復能否由 ommd 控制。任何一項做不到，就回報 PM 再決定，不寫條文。
+4. **GitHub OAuth App：** 評估通過後才上報使用者。
+5. **Claude 訂閱、SuperGrok、GitLab Duo、Google AI Ultra：** 不採用，也不主動詢問供應商。供應商公布允許的方式後再議。使用者可改用各家的 API key。
+6. **REQ-221：** 同意修訂。M4 改寫為官方流程；M5、M6 暫緩；M3 等 SA-367。
+
+**順序：** 1a 的三點補充 → D-240 條文 → Responses 條文 → REQ-221 修訂與 SA-366 條文 → SA-367 評估。
+
+**Done：** 2026-12-24 PM —— 第 1 期與第 2、3 期都已裁決。
