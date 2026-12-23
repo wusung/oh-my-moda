@@ -127,7 +127,8 @@ fn is_relative_path(tok: &str) -> bool {
     tok.contains('/') && !tok.starts_with('/')
 }
 
-fn is_env_assignment(tok: &str) -> bool {
+/// `tok` 是否為 `VAR=value`。
+pub fn is_env_assignment(tok: &str) -> bool {
     match tok.split_once('=') {
         Some((name, _)) => {
             !name.is_empty()

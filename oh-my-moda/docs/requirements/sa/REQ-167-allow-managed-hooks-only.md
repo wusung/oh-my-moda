@@ -75,7 +75,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 
 ## B. 執行允許集合（`true` 時）
 - FR-167-04：允許集合＝下列之聯集：
-  1. **managed settings 宣告的 hooks**（`$OMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json` 內 `hooks` 所列）；
+  1. **managed settings 宣告的 hooks**（managed 檔內 `hooks` 所列；檔案位置依 REQ-051 FR-051-06，系統檔優先於環境變數）；
   2. **host 內嵌 hooks**：ommd 進程內由 host 直接註冊的 hooks（ommd 現無此形態；若 ommd 未來提供 SDK／嵌入式 host API，依 FR-167-06 處理）；
   3. **managed `enabledPlugins` 強制啟用之外掛的 hooks**——以完整 `plugin@marketplace` 識別符匹配（同名不同市集**不放行**），比對 managed settings 之 `enabledPlugins` 值為 `true` 者之集合；外掛來源含 managed `extraKnownMarketplaces` 宣告之市集。
 - FR-167-05：其餘 hooks 全數停止執行：user／project／local settings hooks、未 force-enable 之已安裝外掛之 hooks（含其 mods）、skills／commands／agents frontmatter hooks、未 force-enable 外掛之 monitors（ommd 落地 monitors 時）。
@@ -87,6 +87,10 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
   - managed `disableAllHooks: true` → **所有** settings 來源 hooks 均停（含 managed 與 force-enabled 外掛）；host 內嵌 hooks（FR-167-06）不受影響。
   - 非 managed `disableAllHooks: true` → user／project／local／外掛 hooks 停；managed 與 force-enabled 外掛 hooks **持續執行**。
   -`allowManagedHooksOnly: true` 與非 managed `disableAllHooks: true` 同時存在：後者對前者已排除之集合無額外效果（結果相同），不矛盾。
+  - **非 managed 的生效值（PM 補，2026-12-23，D-177；CC 2.1.357 `-p` 實測）：** 不是「任一層為 `true` 就停用」。
+    - 依 `--settings`、local、專案、使用者的順序取第一個有設定的值。`--settings` 設 `true` 已實測；設 `false` 時依同一順序，未實測。
+    - 專案層只有 `true` 有效；專案層的 `false` 視為未設定，不能重新開啟使用者關掉的 hook。
+    - `/goal` 的可用判定（FR-167-10）使用同一個結果。
   - 互動求值順序固定：先判 managed `disableAllHooks`（全停），次判 `allowManagedHooksOnly`（收窄至允許集合），最後套用一般 matcher 配對。
 - FR-167-09（`disableCommandPluginSources` 繼承，依賴 REQ-164）：本 REQ **不實作** `disableCommandPluginSources` unset→跟隨 `allowManagedHooksOnly` 之繼承語意；該繼承關係屬 REQ-164 之語意範圍，實作於 REQ-164 之同一改動點（2026-12-05 PM 裁決 OQ-4：避免雙源真理）。若 REQ-164 已出貨且未實作繼承，列為 **REQ-164 之 defect**（由 Lead 評估後請 PM 登錄），不於本 REQ 範圍內重做。本 REQ 僅明示規格意圖：`allowManagedHooksOnly: true` 且 `disableCommandPluginSources` 未設時，command 來源外掛停用（含 managed force-enable 者），其 `headersHelper` 亦封鎖（managed 自身宣告之市集除外）——實作與驗收歸 REQ-164。
 - FR-167-10（`/goal`）：ommd 實作 REQ-091 `/goal` 時，須於 `allowManagedHooksOnly: true` 時拒絕啟動並說明原因（依賴 hooks）；本 REQ 對 REQ-091 加此前提，不重複定義 `/goal` 行為。
@@ -118,6 +122,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 - AC-167-10：互斥求值真值檢查（單元測試）：`disableAllHooks(managed|non-managed|unset)` × `allowManagedHooksOnly(true|false|unset)` 共 9 組合之執行集合與 FR-167-08 一致。
 - AC-167-11：無任何旗標可重新開啟被本鍵關閉之 hooks（`--settings '{"allowManagedHooksOnly": false}'` 不具效力——`--settings` 屬非 managed 層）。
 - AC-167-12：若 REQ-091 已落地，`/goal` 於 `allowManagedHooksOnly: true` 時拒絕啟動並顯示原因；否則本 AC 延後至 REQ-091 驗收時一併執行（於 REQ-091 驗收清單登記）。
+- AC-167-13（FR-167-08，D-177）：使用者層有一個 PreToolUse hook。`disableAllHooks` 為 `true` 設在使用者、專案、local、`--settings` 各一次 → 都不執行。使用者 `true`＋專案 `false` → 不執行；使用者 `true`＋local `false` → 執行；使用者 `false`＋專案 `true` → 不執行；專案 `true`＋local `false` → 執行；專案 `false`＋local `true` → 不執行。每種情況下 `/goal` 的可用狀態與 hook 一致，managed hook 都執行。
 
 # 依賴
 - REQ-164-managed-marketplace-policy（managed settings fail-closed 解析 FR-164-10；`enabledPlugins` 受管鎖定；`disableCommandPluginSources`；政策檢查順序）
@@ -135,7 +140,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 - plugin monitors 之 force-enable 限制：隨 plugins 落地（REQ-063）一併設計；本 REQ 僅於 FR-167-05 聲明語意。
 - Agent SDK in-process hooks：ommd 無此宿主形態（FR-167-06）；若 ommd 未來成為 SDK 宿主，另立 REQ。
 - `disableCommandPluginSources` 完整語意與 `headersHelper` 封鎖：屬 REQ-164 範圍；本 REQ 不實作 unset→跟隨 `allowManagedHooksOnly` 之繼承（FR-167-09 依賴 REQ-164 修訂併入；缺則為 REQ-164 defect）。
-- `--safe-mode`：ommd 未實作；不在本 REQ。
+- `--safe-mode`：不在本 REQ。safe mode 下保留 managed hooks、停用其他 hooks，見 REQ-051 FR-051-02、FR-051-03。
 - claude.ai 託管面、Desktop、embedding host 政策注入：ommd 無 claude.ai／Desktop 整合；embedding host 之 host 內嵌 hooks 一律豁免本鍵（FR-167-06，OQ-6 已裁決）；若 ommd 日後成為 SDK 宿主，另立 REQ 定義 host 側政策介面。
 
 # 里程碑
@@ -159,3 +164,4 @@ M3（2026-12-05 PM 裁決定案，OQ-5）。與 REQ-164／REQ-165 同批或其�
 
 # 變更紀錄
 - 2026-12-05：依 PM 裁決（handoff/SA-167-pm-ruling.md）——OQ-1～OQ-6 結案改列「裁決紀錄」；FR-167-09 改寫為「依賴 REQ-164 修訂併入（缺則為 REQ-164 defect）」，本 REQ 不實作繼承語意；AC-167-04 與里程碑章節納入 OQ-2 分階段驗收（單元測試先行、完整端到端待 plugins 落地）；OQ-3 明示不另立 REQ 之理由與觸發條件（statusLine／fileSuggestion 立案時一併納入）；里程碑定案 M3；OQ-6 定案 host 內嵌 hooks 一律豁免。不刪除 git 歷史；正文以最新語意為準。
+- 2026-12-23：managed 檔位置與 `--safe-mode` 的說明改為引用 REQ-051（D-174）。

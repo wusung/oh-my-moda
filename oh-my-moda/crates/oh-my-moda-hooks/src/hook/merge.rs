@@ -1,0 +1,30 @@
+//! 多個 PreToolUse hook 的合併（D-196；REQ-004 FR-004-10）。輸入依設定順序。
+use super::decision::{HookSource, HookVerdict, PreToolUseDecision};
+use serde_json::Value;
+
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Merged {
+    pub decision: PreToolUseDecision,
+    pub updated_input: Option<Value>,
+    pub source: HookSource,
+    pub by_failure: bool,
+}
+
+/// 決策取最嚴格的，同級取第一個。`updatedInput` 先取決策與結果同級的 hook，沒有才取其他 hook；
+/// 同類有多個時取最後一個。
+pub(super) fn merge(mut verdicts: Vec<HookVerdict>) -> Merged {
+    let Some(top) = verdicts.iter().map(|v| v.decision.rank()).max() else { return Merged::default() };
+    let winner = verdicts.iter().position(|v| v.decision.rank() == top).unwrap_or_default();
+    let rewrite = |same: bool| {
+        verdicts.iter().rposition(|v| v.updated_input.is_some() && (v.decision.rank() == top) == same)
+    };
+    let rewrite = rewrite(true).or_else(|| rewrite(false));
+    let updated_input = rewrite.and_then(|i| verdicts[i].updated_input.take());
+    let HookVerdict { decision, source, by_failure, .. } = verdicts.swap_remove(winner);
+    // 擋下時沒有東西可執行。
+    let updated_input = updated_input.filter(|_| !matches!(decision, PreToolUseDecision::Deny(_)));
+    Merged { decision, updated_input, source, by_failure }
+}
+
+#[cfg(test)]
+mod tests;

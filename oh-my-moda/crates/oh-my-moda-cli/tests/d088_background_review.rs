@@ -130,6 +130,7 @@ fn ommd(root: &Path, port: u16) -> Command {
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env("OMMD_MODEL", "moda")
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env("LC_ALL", "C.UTF-8")
         .env("NO_COLOR", "1")
         .env_remove("OMMD_API_KEY")

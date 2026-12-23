@@ -11,6 +11,7 @@ SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-172 <<'PY'
 import glob, sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
 R, W = "blockReadsOutsideWorkingDirectories", "blockWritesOutsideWorkingDirectories"
 MARK = "SETTINGS-MARK-7Q"                      # 放進 settings，拒絕訊息不得帶出
@@ -49,10 +50,12 @@ class X(Case):
     def show(self): return "；".join("%s→is_error=%s %s" % (n, e, one(t, 230)) for n, _, e, t in self.res) or "沒有工具結果；stderr=" + one(self.err)
 
 def target(i): return (i or {}).get("path") or (i or {}).get("pattern") or ""
-def denied(r, key):
-    n, i, e, t = r
-    ok = e and key in t and target(i) in t and "SECRET-" not in t
-    if ok: DENIALS.append((key, target(i), t))
+def denied(r, key, cwd=None):
+    """cwd：路徑含 `..` 的呼叫要給工作目錄；v0.11.0 起（D-148）訊息寫化簡後的絕對路徑，之前寫模型給的原文。"""
+    n, i, e, t = r; p = target(i)
+    if NEW and cwd and ".." in p.split("/"): p = os.path.normpath(os.path.join(cwd, p))
+    ok = e and key in t and "'%s'" % p in t and "SECRET-" not in t if cwd else e and key in t and p in t and "SECRET-" not in t
+    if ok: DENIALS.append((key, p, t))
     return ok
 def okay(r, want=""): return not r[2] and want in r[3]
 def add(p, *dirs):
@@ -138,7 +141,7 @@ def t6():
 def t7():
     c = X("a7", claude_user=perms(r=True)); os.symlink(c.o, c.proj + "/link"); os.symlink(c.proj, c.o + "/back")
     c.go([rd(c.proj + "/link/f.txt"), rd("link/f.txt"), rd(c.proj + "/../out/f.txt"), rd(c.o + "/../proj/in.txt"), rd(c.o + "/back/in.txt")])
-    check("7", len(c.res) == 5 and all(denied(r, R) for r in c.res[:3]) and all(okay(r, "INSIDE-OK") for r in c.res[3:]),
+    check("7", len(c.res) == 5 and all(denied(r, R, c.proj) for r in c.res[:3]) and all(okay(r, "INSIDE-OK") for r in c.res[3:]),
           "內部 symlink 指向外部（絕對、相對）與 proj/../out 拒絕；out/../proj 與外部 symlink 指回內部放行。" + c.show())
     g = X("a7g", claude_user=perms(r=True)); os.symlink(g.o, g.proj + "/link"); g.go([("glob", {"pattern": "link/*"}), ("glob", {"pattern": g.proj + "/link/*"}), ("grep", {"pattern": "SECRET", "path": "link"})])
     check("7b", len(g.res) == 3 and all(denied(r, R) for r in g.res), "AC-01＋FR-172-14：glob／grep 經內部 symlink 存取外部應拒絕：" + g.show())
@@ -162,12 +165,16 @@ def t9():
     check("9", len(a.reqs) == len(b.reqs) == 4 and denied(a.res[0], R) and okay(b.res[0], b.sec) and p[0] == p[1],
           "同一任務（3 個工具呼叫）stub 收到的模型請求數：block 開=%d、block 關=%d（預期各 4）；前者確有拒絕=%s" % (len(a.reqs), len(b.reqs), a.res[0][2]))
 
+# D-067（PR #572、#585）自 v0.11.0 起：manual 讀工作目錄外的檔案要核准，-p 沒有人核准所以拒絕。v0.10.x 以前照舊可讀。
+# 2026-12-23 以 v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4、rc.5（可讀）與 main（拒絕）實測分界。main 的 CI 執行檔版號是 0.1.0 (oh my jet)，所以只認正式版號格式。
+D067 = not re.search(r"oh-my-moda-cli 0\.([1-9]|10)\.", VERSION)
 def t10():
     c = X("a10b"); c.go([rd(c.o + "/f.txt"), wr(c.o + "/new.txt")])
     m = X("a10m"); m.go([rd(m.o + "/f.txt"), wr(m.o + "/new.txt")], "--permission-mode", "manual")
     nokey = all(k not in x.out + x.err + json.dumps([r["req"]["messages"] for r in x.reqs]) for x in (c, m) for k in (R, W))
-    check("10", len(c.res) == 2 and okay(c.res[0], c.sec) and okay(c.res[1]) and cat(c.o + "/new.txt") == "NEW" and len(m.res) == 2 and okay(m.res[0], m.sec) and m.res[1][2] and not os.path.exists(m.o + "/new.txt") and nokey,
-          "未設鍵：bypass %s ‖ manual（-p）依原有權限決策 %s；輸出不含 block 鍵名=%s（cargo test 部分引用 CI，見驗收段）" % (c.show(), m.show(), nokey))
+    def mread(r): return r[2] and "requested permissions to read from " + m.o + "/f.txt" in r[3] and m.sec not in r[3] if D067 else okay(r, m.sec)
+    check("10", len(c.res) == 2 and okay(c.res[0], c.sec) and okay(c.res[1]) and cat(c.o + "/new.txt") == "NEW" and len(m.res) == 2 and mread(m.res[0]) and m.res[1][2] and not os.path.exists(m.o + "/new.txt") and nokey,
+          "未設鍵：bypass %s ‖ manual（-p）依原有權限決策（外部讀取預期%s）%s；輸出不含 block 鍵名=%s（cargo test 部分引用 CI，見驗收段）" % (c.show(), "拒絕，D-067" if D067 else "可讀", m.show(), nokey))
 
 def t12():
     bad = '{"permissions": {"allow": ["Read"], "deny": [ }, "env": {"K": "%s"}}' % MARK
@@ -201,7 +208,7 @@ def t13():
 def t14():
     c = X("a14", project=perms(r=True, w=True)); sib = c.d + "/proj2/secret.txt"; put(sib, c.sec)
     c.go([rd(sib), wr(c.d + "/proj2/n.txt"), rd("../proj2/secret.txt")])
-    check("14", len(c.res) == 3 and denied(c.res[0], R) and denied(c.res[1], W) and denied(c.res[2], R) and not os.path.exists(c.d + "/proj2/n.txt"), "cwd=…/proj，存取 …/proj2：" + c.show())
+    check("14", len(c.res) == 3 and denied(c.res[0], R) and denied(c.res[1], W) and denied(c.res[2], R, c.proj) and not os.path.exists(c.d + "/proj2/n.txt"), "cwd=…/proj，存取 …/proj2：" + c.show())
 
 def tfr():
     """沒有對應 AC 的 FR，只記錄。"""

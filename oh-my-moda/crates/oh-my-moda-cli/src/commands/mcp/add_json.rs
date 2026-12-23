@@ -1,5 +1,6 @@
 use super::config::{add_server, parse_transport, scope_location, McpServerConfig, Scope};
 use anyhow::{bail, Context, Result};
+use oh_my_moda_config::mcp_transport::McpTransport;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -42,10 +43,8 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
 
     let parsed: AddJsonServer =
         serde_json::from_str(&definition).context("invalid MCP server JSON")?;
-    // REQ-066-04 / AC-066-04：JSON 未帶 type 時預設 stdio（命令式伺服器），與
-    // claude mcp add-json 行為一致；command/url 再依 transport 驗證。
-    let kind: &str = if parsed.kind.is_empty() { "stdio" } else { parsed.kind.as_str() };
-    let transport = resolve_transport(kind)?;
+    // JSON 未帶 type 時：有 command 為 stdio（AC-066-04），否則為遠端（D-207）。
+    let transport = resolve_transport(McpTransport::resolve(&parsed.kind, parsed.command.is_some()).as_str())?;
 
     let cwd = std::env::current_dir().context("failed to get current directory")?;
     let location = scope_location(scope, &cwd);
@@ -74,15 +73,14 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
 /// 其中 `streamable-http` 為 http 別名（與 Claude Code 一致）；`websocket` 以 CC 同義訊息拒絕
 ///（列出 stdio、sse、http、ws）；`ws` 暫時拒絕並標註 D-087（ommd 尚未實作 WebSocket 傳輸）。
 fn resolve_transport(kind: &str) -> Result<String> {
-    let kind_lower = kind.to_ascii_lowercase();
-    match kind_lower.as_str() {
-        "streamable-http" => Ok("http".to_string()),
+    let transport = McpTransport::resolve(kind, false);
+    match transport.as_str().to_ascii_lowercase().as_str() {
         "ws" => bail!("ommd 尚未支援 WebSocket 傳輸（D-087）"),
         "websocket" => bail!(
             "invalid transport '{}': expected one of stdio, sse, http, ws",
             kind
         ),
-        _ => parse_transport(kind, false),
+        _ => parse_transport(transport.as_str(), false),
     }
 }
 

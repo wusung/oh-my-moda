@@ -166,7 +166,7 @@ ommd 目前都沒有這些情況。
 - **FR-145-04 失敗的定義：**
   - 無法啟動：exec form 找不到程式；shell form 的 `sh` 以 127 或 126 結束也算，因為 sh 啟動成功但腳本不存在時以 127 結束（CC T06）。
   - 逾時。
-  - exit code 不是 0 或 2：即使 stdout 有 allow 的 JSON 也算。
+  - exit code 不是 0 或 2：即使 stdout 有 allow 的 JSON 也算。未設 `"block"` 時，stdout 若是合法的決策 JSON，PreToolUse 仍採用該決策（CC 2.1.357 實測，REQ-004 FR-004-08）。
   - stdout 可解析成 JSON 但不合該事件 schema：例如 `permissionDecision` 不是 `allow`、`deny`、`ask`、`defer`（CC T12）。
   - 不算失敗：exit 0 而 stdout 是純文字或無法解析的文字（CC T10）。
   - exit 2 是阻擋決策，不是失敗，不受 `onFailure` 影響：`"continue"` 也照樣擋（CC T09）。

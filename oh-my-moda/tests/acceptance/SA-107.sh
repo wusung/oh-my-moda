@@ -1,36 +1,20 @@
 #!/usr/bin/env bash
-# 驗收腳本 SA-107（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-107-autocompact.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-# HOME 隔離：不讀寫真實 ~/.ommd、~/.claude（模型金鑰由外層 moda_env.py 以環境變數注入，不依賴 HOME）
-export HOME="$SB/.qa-sa107-home"; rm -rf "$HOME"; mkdir -p "$HOME"
-
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
-
-# AC-107-01：`ommd --autocompact 500` 發送足夠大的訊息時，系統應自動觸發上下文壓縮（需大量上下文才能觸發）
-skip 1 "需發送足以觸發壓縮的大量訊息才能驗證自動壓縮，沙盒非互動短會話無法產生；旗標本身見 #3"
-
-# AC-107-02：`--autocompact 1000` 與未指定時，前者在較低訊息量下觸發壓縮（需大量上下文比較）
-skip 2 "需以大量上下文比較兩個閾值的觸發時機，沙盒無法驗證；旗標本身見 #3"
-
-# AC-107-03：自動壓縮過程不應導致會話狀態丟失或功能異常
-out=$(timeout 20 "$BIN" -p "hi" --autocompact 500 </dev/null 2>&1); code=$?
-echo "$out" | head -20
-# 判定：exit 0＋輸出非空＋不含 error／panic（REGRESS-ad6ab4dfb triage：不比對模型回答的語言或措辭）
-if [ "$code" -eq 0 ] && [ -n "$(echo "$out" | tr -d '[:space:]')" ] && ! echo "$out" | grep -qiE "error|panic"; then
-  ok 3 "--autocompact 500 會話正常回應，未導致狀態丟失或異常（exit $code）"
-else
-  ng 3 "--autocompact 500 會話異常（exit $code）：$out"
-fi
-
-# 旗標識別與非法值處理（輔助驗證）：--autocompact 被識別，非法值不中斷會話
-out2=$(timeout 20 "$BIN" -p "hello" --autocompact abc </dev/null 2>&1); code2=$?
-echo "$out2" | head -20
-if [ "$code2" -eq 0 ] && echo "$out2" | grep -qi "自動壓縮\|autocompact"; then
-  ok 3b "--autocompact 旗標被識別，非法值僅警告並略過（exit $code2）"
-else
-  ng 3b "--autocompact 旗標未被正確識別（exit $code2）：$out2"
-fi
-
-exit $fail
+# 驗收腳本 SA-107（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-107-autocompact.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。約 3 秒。
+# 2026-12-23 改用 127.0.0.1 假模型：原本連真實模型、上限 20 秒，端點慢就誤報 FAIL（REGRESS-f6c832a19 triage）。驗的是旗標處理，不需要真實模型。
+set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
+SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-107 <<'PY'
+import sys
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+def run(tag, text, val):
+    c = Case(tag); c.run("-p", text, "--autocompact", val); return c
+def show(c): return "exit %s、模型請求 %d 次、stdout「%s」、stderr「%s」" % (c.rc, len(c.reqs), one(c.out, 120), one(c.err, 300))
+print("SKIP 1 AC-107-01：需發送足以觸發壓縮的大量訊息，短會話無法產生；旗標本身見 #3")
+print("SKIP 2 AC-107-02：需以大量上下文比較兩個閾值的觸發時機，本腳本不驗；旗標本身見 #3")
+a, b = par([lambda: run("valid", "hi", "500"), lambda: run("invalid", "hello", "abc")], 2)
+normal = lambda c: c.rc == 0 and len(c.reqs) >= 1 and "STUB-DONE" in c.out
+check("3", normal(a) and not re.search("error|panic", a.out + re.sub(r"(?m)^warning: scratchpad:.*$", "", a.err), re.I), "--autocompact 500 會話正常回應：" + show(a))
+check("3b", normal(b) and re.search("自動壓縮|autocompact", b.out + b.err, re.I), "--autocompact abc 只警告並略過，會話照常：" + show(b))
+finish()
+PY

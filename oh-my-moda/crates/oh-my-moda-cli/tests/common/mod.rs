@@ -109,6 +109,7 @@ pub fn with_mock_env(cmd: &mut assert_cmd::Command) -> u16 {
     let port = start_echo_mock();
     cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_TRUST_WORKSPACE", "1") // D-114：測試目錄都未受信任
         .env_remove("OMMD_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")
         // 清掉可能由開發者 shell 匯出的舊名，避免後備路徑污染測試

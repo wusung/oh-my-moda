@@ -18,6 +18,7 @@ fn tool_result(id: &str, content: &str) -> HistoryEntry {
     HistoryEntry::ToolResult {
         tool_call_id: id.to_string(),
         content: content.to_string(),
+        is_error: false,
     }
 }
 
@@ -170,4 +171,17 @@ fn format_unix_utc_known_date() {
     assert_eq!(format_unix_utc(86_400), "1970-01-02 00:00:00 UTC");
     // 2026-12-05 00:00:00 UTC
     assert_eq!(format_unix_utc(1_796_428_800), "2026-12-05 00:00:00 UTC");
+}
+
+/// FR-172-23：錯誤標記隨紀錄保存；舊紀錄沒有欄位時視為未標記。
+#[test]
+fn tool_result_error_flag_round_trips() {
+    let entry = |is_error| HistoryEntry::ToolResult { tool_call_id: "c1".into(), content: "x".into(), is_error };
+    let failed = serde_json::to_string(&entry(true)).unwrap();
+    assert!(failed.contains(r#""is_error":true"#), "{failed}");
+    let back: HistoryEntry = serde_json::from_str(&failed).unwrap();
+    assert_eq!(back.to_generation().text, "\u{0}TOOL_CALL_ERROR:c1\nx");
+    let old: HistoryEntry = serde_json::from_str(r#"{"type":"tool_result","tool_call_id":"c1","content":"x"}"#).unwrap();
+    assert_eq!(old, entry(false));
+    assert_eq!(old.to_generation().text, "\u{0}TOOL_CALL_ID:c1\nx");
 }

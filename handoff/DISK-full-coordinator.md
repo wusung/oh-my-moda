@@ -26,3 +26,5 @@
 **Notes:** 本單由推進器自動覆寫；推送由規則 15（work_audit.py）處理。
 
 ## Reply
+
+**Done（coordinator 2026-12-23）：** 單上 04:49 為 95.8%（avail 75G）；現況 `df -h /home/ubuntu/Workspace/oh-my-moda-wt`：1.6T used, 149G avail, 92%，已低於 95%，AC 達成。期間由推進器規則 16（wt_target_gc／wt-cleanup）與各 worktree 收尾釋放，coordinator 未手動刪除任何 worktree 原始碼、分支或未提交改動。前 10 大 target/ 多為仍 ACTIVE 的 swe／backport worktree，依 Scope 交其任務收尾後由 wt-cleanup 判 MERGED／STALE 清理。

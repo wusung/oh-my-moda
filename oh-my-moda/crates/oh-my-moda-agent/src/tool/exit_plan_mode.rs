@@ -8,8 +8,9 @@ use std::sync::Arc;
 use std::fs;
 use std::io::{self, Write};
 use std::io::IsTerminal;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use crate::plan_mode::{PlanModeState, PlanSeq};
+use crate::prompt_text::{prompt_text, INDENT};
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 
@@ -33,6 +34,12 @@ pub struct ExitPlanMode {
 impl ExitPlanMode {
     pub fn new(settings: Arc<Settings>, plan_mode: PlanModeState, session_id: String, seq: PlanSeq) -> Self {
         Self { settings, plan_mode, session_id, seq }
+    }
+
+    /// 本 session 計畫檔的目錄與檔名開頭（D-135：不算受保護路徑）。
+    pub(crate) fn plan_files(&self) -> Option<(PathBuf, String)> {
+        let dir = resolve_plans_dir(&self.settings.permissions.plans_directory).ok()?;
+        Some((dir, self.session_id.clone()))
     }
 
     /// Create the plans directory (0700) only when it does not exist yet.
@@ -83,8 +90,9 @@ impl ExitPlanMode {
         if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
             return Ok((None, String::new()));
         }
+        let shown = prompt_text(INDENT, plan); // 第一行也縮排，不能冒充分隔線或提示（D-180）
         let intro = format!(
-            "\nPlan submitted for approval:\n============================\n{plan}\n============================\n\n\
+            "\nPlan submitted for approval:\n============================\n{shown}\n============================\n\n\
              Would you like to proceed? (↑/↓ to move, Enter to select)\n"
         );
         let options = self.approval_options();

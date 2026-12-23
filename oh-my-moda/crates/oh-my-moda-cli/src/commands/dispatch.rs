@@ -54,8 +54,8 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
         Some(Commands::Rm { id }) => {
             commands::rm::run(id);
         },
-        Some(Commands::Respawn { id }) => {
-            commands::respawn::run(id);
+        Some(Commands::Respawn { all, id }) => {
+            commands::respawn::run(id, all);
         },
         Some(Commands::Checkpoint(checkpoint_args)) => {
             commands::checkpoint::run(checkpoint_args);

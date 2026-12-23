@@ -102,6 +102,12 @@ pub trait Model: Send + Sync {
     fn endpoint(&self) -> Option<&str> {
         None
     }
+
+    /// 模型清單回報的 context window（token）；未知回 `None`。清單每程序只抓一次，
+    /// 與 `max_tokens` 共用快取（見 `model_limits::limits_for`）。
+    async fn context_window(&self) -> Option<u32> {
+        None
+    }
 }
 
 /// Token usage of a single model call. `None` when the endpoint does not

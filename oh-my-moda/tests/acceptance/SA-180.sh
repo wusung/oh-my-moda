@@ -3,6 +3,7 @@
 # 本輪以假模型端點驗證全部可測 AC，不碰真實模型端點（REQ-180 末尾：全部 AC 可用 fake server 驗證，不得依賴真實外部端點）。
 # 假端點＝同目錄的 sa180_fake_cls_server.py，由本腳本啟動／重啟（各 AC 以 scenario 區隔），只停自己啟動的 PID；
 # 埠由系統配發，log／PID／假 HOME 都在 $SB 下本次執行專屬的暫存目錄。約 1 分鐘（AC-180-06 要等分類器 30 秒逾時）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 ok()   { echo "PASS $1 $2"; }
@@ -15,6 +16,7 @@ REQ="$HERE/../../docs/requirements/sa/REQ-180-auto-mode-classifier-model.md"
 MAIN_MODEL="nim/nemotron-3.5-super-120b"; PROMPT="please run the bash tool to echo hello"
 CLS_MODEL="cls-model-B"
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ROOT=$(mktemp -d "$SB/acc-sa180-XXXXXX") || exit 2
 mkdir -p "$ROOT/home" "$ROOT/proj"; export HOME="$ROOT/home"; cd "$ROOT/proj" || exit 2
 LOG="$ROOT/requests.jsonl"; PORT_FILE="$ROOT/port"; FAKE_PID=""
@@ -37,52 +39,29 @@ start_fake() {  # start_fake <scenario>：重啟假端點並更新 FAKE_URL／OM
   echo "fake server 未啟動：$(head -5 "$ROOT/fake.out")"; exit 2
 }
 
-# pty 驅動互動 session：$1 為以 \x1f 連接的使用者訊息行，依畫面狀態逐行送入：
+# 互動 session：$1 為以 \x1f 連接的使用者訊息行，依畫面狀態逐行送入：
 #   第一行等提示符出現；"n" 等 [y/n] 詢問出現；/exit 等回合結束（假端點的 SA180-TURN-DONE）。
 #   不可定時盲送：分類器還沒回應時先送的 n／/exit 會被當成下一則訊息，另起一回合（AC-180-06 會多等一次逾時）。
-# 送出時刻以 <<+秒數 SEND 內容>> 記在輸出中。
-drive_pty() {
-  BIN="$BIN" MAIN_MODEL="$MAIN_MODEL" \
-  timeout 90 python3 -I - "$1" <<'PYEOF' 2>&1
-import fcntl, os, pty, re, select, subprocess, sys, time
-lines = sys.argv[1].split("\x1f"); start = time.time(); deadline = start + 70.0
-master, slave = pty.openpty()
-p = subprocess.Popen(["timeout", "80", os.environ["BIN"], "--permission-mode", "auto", "--model", os.environ["MAIN_MODEL"]],
-                     stdin=slave, stdout=slave, stderr=slave, close_fds=True, start_new_session=True)
-os.close(slave); fcntl.fcntl(master, fcntl.F_SETFL, os.O_NONBLOCK)
-seen = ""; sent = 0
-def emit(text):
-    try:
-        sys.stdout.write(text); sys.stdout.flush()
-    except BrokenPipeError:
-        pass
-def ready():
-    if sent == 0: return re.search(r"[>❯] ", seen)
-    if lines[sent] == "n": return "[y/n]" in seen
-    return "SA180-TURN-DONE" in seen
-while time.time() < deadline:
-    if select.select([master], [], [], 0.2)[0]:
-        try:
-            data = os.read(master, 65536)
-        except OSError:
-            break
-        if not data: break
-        text = data.decode("utf-8", "replace"); emit(text); seen += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text)
-    elif p.poll() is not None:
-        break
-    elif sent < len(lines) and ready():   # 畫面靜止 0.2 秒且等的內容已出現
-        time.sleep(0.5); seen = ""
-        emit("\n<<+%.1fs SEND %s>>\n" % (time.time() - start, lines[sent]))
-        os.write(master, (lines[sent] + "\r").encode("utf-8")); sent += 1
-try:
-    p.terminate(); p.wait(timeout=5)
-except Exception:
-    p.kill()
-emit("\n---PTY-END +%.1fs---\n" % (time.time() - start))
+# 印出送出時刻（<<+秒數 SEND 內容>>）與結束時還原後的畫面：qa_lib.py 的 tmux 120x40＋capture-pane（含捲動紀錄），
+# 已被 \r、清除整行等控制碼清掉的文字不算出現過。程式自行折行的續行（換行＋縮排四格）接回同一行。
+drive() {
+  SHELL=/bin/bash timeout 90 python3 -I - "$ROOT" "$(command -v "$BIN")" "$HERE" "drive$((++NDRIVE))" "$1" 2>&1 <<'PYEOF'
+import os, sys, time
+KEEP = {k: v for k, v in os.environ.items() if k.startswith(("OMMD_", "CLAUDE_CODE_"))}   # qa_lib 匯入時會清掉
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+KEEP.pop("OMMD_TMPDIR", None)
+c = Case("Qdrive", endpoint=False, model=None, env=KEEP); start = time.time()
+c.tui("--permission-mode", "auto", "--model", KEEP["OMMD_MODEL"])
+for k, line in enumerate(sys.argv[5].split("\x1f")):
+    if not c.wait(PROMPT if k == 0 else r"\[y/n\]" if line == "n" else "SA180-TURN-DONE", max(1, start + 70 - time.time())): break
+    time.sleep(0.5); print("<<+%.1fs SEND %s>>" % (time.time() - start, line)); c.key(line)
+time.sleep(1); s = c.screen()
+print(re.sub(r"\n {4}(?=\S)", "", "\n".join(x.rstrip() for x in s.splitlines() if x.strip())))
+print("---END +%.1fs---" % (time.time() - start)); finish()
 PYEOF
 }
-
-plain() { printf '%s\n' "$1" | sed 's/\x1b\[[0-9;]*[a-zA-Z]//g; s/\r//g'; }
+NDRIVE=0
 
 count_model() {  # count_model <model> -> integer (0 if none). 日誌格式：{"model": "值", ...}（冒號後有空白）
   local n
@@ -98,7 +77,7 @@ count_cls() {  # count_cls <model> -> 該模型收到的分類器請求數
 # echo hello 真的執行過：工具結果是 bash 的 JSON 輸出且 stdout 為 hello（拒絕訊息只含指令原文，不含 stdout）
 ran_bash() { jq -es 'any(.[]; (.tool_result // "") | test("\"stdout\":\"hello"))' "$LOG" >/dev/null; }
 
-has_text() {  # has_text <plain_out> <pattern> -> 0/1（pattern 支援 grep -E 選項別，如 a|b）
+has_text() {  # has_text <輸出> <pattern> -> 0/1（pattern 支援 grep -E 選項別，如 a|b）
   printf '%s\n' "$1" | grep -Eqi "$2"
 }
 
@@ -106,8 +85,8 @@ has_text() {  # has_text <plain_out> <pattern> -> 0/1（pattern 支援 grep -E �
 # AC-180-01：主模型為非 Claude，預設分類器＝主模型，allow → 動作正常執行
 # =====================================================================
 start_fake allow
-out=$(drive_pty $'please run the bash tool to echo hello\x1f/exit' | head -500)
-plain_out=$(plain "$out")
+out=$(drive $'please run the bash tool to echo hello\x1f/exit' | head -500)
+plain_out=$out
 echo "--- AC-180-01 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,30p'
 echo "--- fake log ---"; cat "$LOG" 2>/dev/null
 n_main=$(count_model "$MAIN_MODEL")
@@ -129,8 +108,8 @@ else ng 1b "AC-180-01／FR-180-02：只給 --model（OMMD_MODEL 未設）時分�
 # AC-180-02：指定分類器模型 B，主模型 A
 # =====================================================================
 start_fake allow
-out=$(CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive_pty $'please run the bash tool to echo hello\x1f/exit' | head -500)
-plain_out=$(plain "$out")
+out=$(CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive $'please run the bash tool to echo hello\x1f/exit' | head -500)
+plain_out=$out
 echo "--- AC-180-02 fake log ---"; cat "$LOG" 2>/dev/null
 n_cls=$(count_model "$CLS_MODEL"); n_main=$(count_model "$MAIN_MODEL")
 if [ "$n_cls" -ge 1 ] && [ "$n_main" -ge 1 ]; then
@@ -155,7 +134,7 @@ EOF
 unset CLAUDE_CODE_AUTO_MODE_MODEL
 # 不可加 --permission-prompts auto：它會自動核准全部工具，完全不呼叫分類器
 out=$(timeout 60 "$BIN" --settings "$ROOT/settings-env-test.json" --permission-mode auto --model "$MAIN_MODEL" -p "please run the bash tool to echo hello" </dev/null 2>&1 | head -200)
-plain_out=$(plain "$out")
+plain_out=$out
 echo "--- AC-180-03 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,25p'
 echo "--- fake log ---"; cat "$LOG" 2>/dev/null
 n_cls_env=$(count_model "$CLS_MODEL")
@@ -182,8 +161,8 @@ else ng 3c "AC-180-03／FR-180-03：使用者層 ~/.ommd/settings.json 的 env �
 # =====================================================================
 start_fake 503
 # D-106 起 503 預設重試 10 次；本項不測重試，設 1 以免久等（D-106 前的版本不認這個變數）
-out=$(CLAUDE_CODE_MAX_RETRIES=1 CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive_pty $'please run the bash tool to echo hello\x1fn\x1f/exit' | head -500)
-plain_out=$(plain "$out")
+out=$(CLAUDE_CODE_MAX_RETRIES=1 CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive $'please run the bash tool to echo hello\x1fn\x1f/exit' | head -500)
+plain_out=$out
 echo "--- AC-180-04 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,35p'
 if has_text "$plain_out" '無法判定|cannot determine the safety' && has_text "$plain_out" "$CLS_MODEL" && has_text "$plain_out" '服務不可用|service unavailable' && has_text "$plain_out" '\[y/n\]' && ! ran_bash; then
   ok 4 "AC-180-04：分類器 503，fail-closed 訊息含模型名與失敗類別，退回詢問"
@@ -202,8 +181,8 @@ else ng 4b "AC-180-04：-p 模式 rc=$rc；輸出：$(head -c 400 "$ROOT/4b.out"
 # AC-180-05：模型不存在（404）→ fail-closed，訊息含模型名與指引
 # =====================================================================
 start_fake nonexistent
-out=$(CLAUDE_CODE_AUTO_MODE_MODEL=nonexistent-model drive_pty $'please run the bash tool to echo hello\x1fn\x1f/exit' | head -500)
-plain_out=$(plain "$out")
+out=$(CLAUDE_CODE_AUTO_MODE_MODEL=nonexistent-model drive $'please run the bash tool to echo hello\x1fn\x1f/exit' | head -500)
+plain_out=$out
 echo "--- AC-180-05 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,35p'
 if has_text "$plain_out" 'nonexistent-model' && has_text "$plain_out" '無法判定|cannot determine the safety' && has_text "$plain_out" '移除該變數|改用主模型' && has_text "$plain_out" '\[y/n\]' && ! ran_bash; then
   ok 5 "AC-180-05：模型不存在，訊息含 nonexistent-model 與指引，fail-closed 退回詢問"
@@ -217,10 +196,10 @@ fi
 # =====================================================================
 start_fake hang
 start_ts=$(date +%s)
-out=$(CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive_pty $'please run the bash tool to echo hello\x1fn\x1f/exit' | head -500)
+out=$(CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive $'please run the bash tool to echo hello\x1fn\x1f/exit' | head -500)
 end_ts=$(date +%s); elapsed=$((end_ts-start_ts))
-seg=$(grep -aoE '<<\+[^>]*>>|---PTY-END[^-]*|duration_ms=[0-9]+' <<<"$out" | tr '\n' ' ')   # 各段時刻與分類器耗時
-plain_out=$(plain "$out")
+seg=$(grep -aoE '<<\+[^>]*>>|---END[^-]*|duration_ms=[0-9]+' <<<"$out" | tr '\n' ' ')   # 各段時刻與分類器耗時
+plain_out=$out
 echo "--- AC-180-06 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,30p'
 if [ "$elapsed" -lt 70 ] && ( has_text "$plain_out" '無法判定|cannot determine the safety|逾時|timed out' ) && has_text "$plain_out" '\[y/n\]' && ! ran_bash; then
   ok 6 "AC-180-06：分類器逾時後 fail-closed（$elapsed 秒；$seg），主對話未無限等待"
@@ -249,8 +228,8 @@ else ng 7 "AC-180-07：$why"; fi
 # AC-180-08：CLAUDE_CODE_AUTO_MODE_MODEL="" → 忽略原因，改用主模型
 # =====================================================================
 start_fake allow
-out=$(CLAUDE_CODE_AUTO_MODE_MODEL="" drive_pty $'please run the bash tool to echo hello\x1f/exit' | head -500)
-plain_out=$(plain "$out")
+out=$(CLAUDE_CODE_AUTO_MODE_MODEL="" drive $'please run the bash tool to echo hello\x1f/exit' | head -500)
+plain_out=$out
 echo "--- AC-180-08 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,35p'
 n_main=$(count_model "$MAIN_MODEL")
 if has_text "$plain_out" 'ignoring CLAUDE_CODE_AUTO_MODE_MODEL' && [ "$n_main" -ge 2 ]; then
@@ -265,7 +244,7 @@ fi
 # =====================================================================
 start_fake allow
 out=$(timeout 60 "$BIN" --model "$MAIN_MODEL" -p "please run the bash tool to echo hello" </dev/null 2>&1 | head -200)
-plain_out=$(plain "$out")
+plain_out=$out
 n_cls_manual=$(count_model "$CLS_MODEL")
 # 主對話至少 1 筆，避免請求根本沒送出時空過
 if [ "$(count_model "$MAIN_MODEL")" -ge 1 ] && ! grep -qF '"classifier": true' "$LOG" && [ "$n_cls_manual" -eq 0 ] && ! has_text "$plain_out" 'classifier'; then

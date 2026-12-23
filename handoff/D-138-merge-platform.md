@@ -32,3 +32,5 @@
 - 全工作區測試（分 lib/bins、整合、doc 三組執行）：2118 passed、0 failed。前一次在高負載下有 3 項失敗（`d018_input_echo` 2 項、plugin install 1 項），單獨重跑與這次全套都通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #634 8841a2231b306291f15bf42da4abfd29ccbc413c（pr_merge.py）
