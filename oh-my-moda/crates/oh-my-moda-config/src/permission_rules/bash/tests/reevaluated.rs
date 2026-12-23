@@ -200,8 +200,101 @@ const HIDDEN_BY_SPLITTING: [&str; 7] = [
     "true; a[1;2;3]=1 bb",
 ];
 
-fn all() -> impl Iterator<Item = &'static str> {
-    DIRECT.into_iter().chain(STORED).chain(DEFERRED).chain(SPLIT).chain(JOINED).chain(HIDDEN_BY_SPLITTING)
+/// 文字經由 here-doc、管線或檔案送到計算點（修正輪 4）；`@` 是原文，`#` 是跳脫後的原文。
+const RELAYED: [&str; 22] = [
+    "x=$(cat <<'E'\n@\nE\n); ((x))",
+    "x=${ cat <<'E'\n@\nE\n}; ((x))",
+    "x=`cat <<'E'\n#\nE\n`; ((x))",
+    "x=$(cat <<E\n#\nE\n); ((x))",
+    "x=$(cat <<-'E'\n\t@\n\tE\n); ((x))",
+    "x=$(cat <<'E'\n@\nE\n); let x",
+    "x=$(cat <<'E'\n@\nE\n); echo ${b[x]}",
+    "x=$(cat <<'E'\n@\nE\n); echo \"${x@P}\"",
+    "x=$(cat <<'E'\n@\nE\n); eval \"$x\"",
+    "x=$(y=$(cat <<'E'\n@\nE\n); echo \"$y\"); ((x))",
+    "x=$(cat <<< '@'); ((x))",
+    "x=$(echo '@'); ((x))",
+    "x=`echo '#'`; ((x))",
+    "x='@'; ((x))",
+    "x=\"#\"; ((x))",
+    "x=$'@'; ((x))",
+    "read x <<'E'\n@\nE\n((x))",
+    "read -r x <<< '@'; ((x))",
+    "read -r x < <(echo '@'); ((x))",
+    "mapfile -t x <<'E'\n@\nE\n((x))",
+    "cat >f <<'E'\n@\nE\nread x <f; ((x))",
+    "# it's\nx=$(cat <<'E'\n@\nE\n); ((x))",
+];
+
+/// 文字會當成整段命令執行。
+const EXECUTED: [&str; 20] = [
+    "x=$(cat <<'E'\n@\nE\n); eval \"$x\"",
+    "x=`cat <<'E'\n#\nE\n`; eval \"$x\"",
+    "x=$(cat <<'E'\n@\nE\n); bash -c \"$x\"",
+    "x='@'; eval \"$x\"",
+    "x='true; @'; eval \"$x\"",
+    "x='@'; eval $x",
+    "eval '@'",
+    "eval -- '@'",
+    "eval \"true; #\"",
+    "bash -c '@'",
+    "bash -ec '@'",
+    "bash <<'E'\n@\nE",
+    "bash -s <<'E'\ntrue\n@\nE",
+    "bash -o pipefail <<< '@'",
+    "cat <<'E' | bash\n@\nE",
+    "echo '@' | bash",
+    "source <(echo '@')",
+    ". /dev/stdin <<'E'\n@\nE",
+    "command eval '@'",
+    "x=$(eval '@')",
+];
+
+/// 大括號展開成 `bb …`；結果未知時無法指出是哪一條規則。
+const BRACES: [&str; 6] = ["{bb,p}", "{bb,{1..2}}", "{bb,p{1..2}}", "{b..b}b", "A=1 {bb,{1..2}}", "command {bb,{1..300}}"];
+
+fn all<'a>() -> impl Iterator<Item = &'a str> {
+    DIRECT.into_iter().map(|c| -> &'a str { c }).chain(STORED).chain(DEFERRED).chain(SPLIT).chain(JOINED).chain(HIDDEN_BY_SPLITTING)
+}
+
+/// `RELAYED`、`EXECUTED` 填入各種命令替換之後的命令。
+fn relayed() -> Vec<String> {
+    let fill = |template: &str, text: &str| {
+        let escaped = text.replace('`', "\\`").replace('$', "\\$");
+        template.replacen('@', text, 1).replacen('#', &escaped, usize::from(!template.starts_with("# ")))
+    };
+    let math = RELAYED.iter().flat_map(|t| ["a[$(bb)]", "a[`bb`]"].map(|text| fill(t, text)));
+    let code = EXECUTED.iter().flat_map(|t| ["bb", "$(bb)", "`bb`"].map(|text| fill(t, text)));
+    math.chain(code).collect()
+}
+
+/// 每一個都確實會執行 `bb`。
+#[test]
+fn bash_runs_relayed_text() {
+    let sandbox = Sandbox::new(ShellKind::Bash);
+    let commands = relayed();
+    let wrong: Vec<String> = commands.iter().map(String::as_str).chain(["{bb,p}", "{bb,{1..2}}", "{bb,p{1..2}}", "A=1 {bb,{1..2}}", "command {bb,{1..300}}"])
+        .filter_map(|c| match sandbox.check(c, &["aa"]) {
+            Ok((false, 1)) => None,
+            other => Some(format!("{c:?} {other:?}")),
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{} 個：\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// 看不懂的大括號只在命令名稱的位置才影響判定。
+#[test]
+fn unknown_braces_matter_only_as_the_command() {
+    let bb = rules(&["Bash(bb *)"]);
+    for shell in [ShellKind::Bash, ShellKind::Sh] {
+        for command in BRACES {
+            assert!(!matches!(judge(shell, &[], &[], &bb, command, None).decision, RuleDecision::Unmatched), "{shell:?} {command:?}");
+            assert!(!matches!(judge(shell, &rules(&["Bash(aa *)", "Bash({bb *)"]), &[], &[], command, None).decision, RuleDecision::Allow(_)), "{command:?}");
+        }
+        for command in ["echo {1..300}", "for i in {1..300}; do echo $i; done", "x={1..3} aa", "x={1..3}; aa", "touch f{1..9}.txt", "timeout 5 aa {a..z}", "{ aa {1..3}; }"] {
+            assert_eq!(judge(shell, &[], &[], &bb, command, None).decision, RuleDecision::Unmatched, "{shell:?} {command:?}");
+        }
+    }
 }
 
 /// 兩種讀法的依據：`SPLIT` 每一個都會執行 `bb`，`JOINED` 都不會。
@@ -222,7 +315,8 @@ fn deny_and_ask_see_text_evaluated_later() {
     for shell in [ShellKind::Bash, ShellKind::Sh] {
         let sandbox = Sandbox::new(shell);
         let mut caught = 0;
-        for command in all() {
+        let relayed = relayed();
+        for command in all().chain(relayed.iter().map(String::as_str)) {
             match sandbox.check(command, &["aa"]) {
                 Ok((_, hits)) => caught += hits,
                 Err(e) => wrong.push(format!("{shell:?} {e}")),
@@ -254,7 +348,8 @@ fn allow_refuses_text_evaluated_later() {
         "read RANDOM", "trap x EXIT", "mapfile -C x y", "mapfile -t -C x y",
     ];
     for shell in [ShellKind::Bash, ShellKind::Sh] {
-        for command in all().chain(alone) {
+        let relayed = relayed();
+        for command in all().chain(alone).chain(relayed.iter().map(String::as_str)) {
             let decision = judge(shell, &allow, &[], &[], command, None).decision;
             assert!(!matches!(decision, RuleDecision::Allow(_)), "{shell:?} {command:?}");
         }
@@ -279,6 +374,13 @@ fn mentions_are_not_commands() {
         "trap - EXIT; echo 'bb'",
         "x='bb'; ((x))",
         "i=1; ((i++)); echo 'bb x'",
+        // 沒有計算點，或只是執行檔案
+        "cat <<'E'\n`bb`\nbb x\nE",
+        "x=$(cat <<'E'\n`bb`\nE\n); echo \"$x\"",
+        "echo 'bb x' '`bb`' '<(bb)'",
+        "bash f 'bb x'",
+        "source f; echo 'bb x'",
+        "i=1; ((i++)); cat <<'E'\nbb x\nE",
     ];
     let sandbox = Sandbox::new(ShellKind::Bash);
     for command in commands {

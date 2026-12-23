@@ -1,34 +1,55 @@
 //! deny、ask 的比對（FR-153-29、32）：任一段符合就生效，盡量多比對。
 
-use std::collections::HashSet;
+mod later;
 
-use super::evaluated::{computes, deferred, has_substitution, names_special, octal_decoded, operands, reevaluates};
+use later::Later;
+
+use super::evaluated::{code, computes, deferred, names_special, operands, reevaluates};
 use super::prefix::restrict_positions;
-use super::segment::{base_name, is_complete, join, readings, rough, text_from, unquoted};
+use super::segment::{base_name, is_complete, join, rough, text_from, unquoted};
 use super::Pattern;
-use crate::bash_script::{every_substitution, index_readings, substitutions, Heading, Item, Reading, ShellKind, ShellWord, Simple, Token, UNKNOWN};
-use crate::permission::protected::expand::braces;
+use crate::bash_script::{Heading, Item, Reading, ShellKind, Simple, Token, UNKNOWN};
+use crate::permission::protected::expand;
 
 /// 一個命令要比對的所有文字；deny 與 ask 共用同一份。
 #[derive(Default)]
 pub(super) struct Texts {
     shell: ShellKind,
-    /// 已經另外解析的引數長度。
-    evaluated_chars: usize,
-    /// 已經另外解析的引數；同一個引數會出現在每一種讀法中，只需要解析一次。
-    evaluated: HashSet<String>,
-    deferred: HashSet<String>,
-    /// 有會計算變數內容的寫法或內建命令。
-    reevaluates: bool,
-    /// 含命令替換寫法的字面文字；`seen` 用來避免重複。
-    literals: Vec<String>,
-    seen: HashSet<String>,
+    /// 之後才計算或執行的文字。
+    later: Later,
     /// 整串命令。
     whole: Vec<String>,
     /// 每一段的各種寫法。
     parts: Vec<String>,
     /// 無法完整解析：沒有命中時不能確定命令不受限制。
     pub unclear: bool,
+}
+
+/// 之後才計算或執行的文字中找到的命令；不在 [`Reading`] 內，受保護路徑等判定需要另外檢查。
+#[derive(Debug, Default)]
+pub(crate) struct Hidden {
+    pub items: Vec<Vec<Item>>,
+    /// 解析不了、但看得出可能執行 `rm`、`rmdir` 的文字。
+    pub removal: Option<String>,
+    /// 內容太多，沒有檢查完。
+    pub gave_up: bool,
+}
+
+/// `command` 之後才計算或執行的命令。
+pub(crate) fn hidden(command: &str, readings: &[Reading], shell: ShellKind) -> Hidden {
+    texts(command, readings, shell).later.into_hidden()
+}
+
+/// 這一個命令本身是否會計算或執行其他地方的文字；不含其中的命令替換。
+pub(crate) fn runs_text(cmd: &Simple) -> bool {
+    let words = &cmd.written.words;
+    // `((…))` 沒有字詞
+    (words.is_empty() && cmd.written.redirects.is_empty())
+        || words.iter().any(|w| computes(&w.raw))
+        || restrict_positions(words).at.iter().any(|at| {
+            let (words, code) = (&words[*at..], code(&words[*at..]));
+            code.anything || code.text.is_some() || reevaluates(words) || !deferred(words).is_empty()
+        })
 }
 
 /// 整串命令與每一段的文字。整串一定要比對：以前擋得住的命令不得因為改成逐段而放行。
@@ -50,7 +71,7 @@ pub(super) fn texts(command: &str, readings: &[Reading], shell: ShellKind) -> Te
     // 反斜線加換行會先被去掉（同 `readings`）
     let joined = command.contains("\\\n").then(|| command.replace("\\\n", ""));
     let whole: Vec<String> = [Some(command.to_string()), joined].into_iter().flatten().collect();
-    texts.computed_later(&whole);
+    texts.search_later(&whole);
     texts
 }
 
@@ -88,12 +109,15 @@ impl Texts {
             None | Some(Heading::Condition | Heading::Heredoc) => &[],
         };
         for token in words.iter().chain(heading).chain(cmd.written.redirects.iter().map(|r| &r.target)) {
-            self.reevaluates |= names_special(&token.plain);
-            self.remember(&token.plain);
+            self.later.computes |= names_special(&token.plain);
+            self.later.remember(token);
         }
         let positions = self.words(words, 0);
-        if let Some(expanded) = brace_expanded(&cmd.words) {
-            self.words(&expanded, 0);
+        if let Some(expanded) = expand::expanded(&cmd.words) {
+            let token = |text: String| Token { raw: text.clone(), plain: text, expansions: Vec::new() };
+            let tokens: Vec<Token> = expanded.words.iter().map(|w| token(w.text().replace(UNKNOWN, "$"))).collect();
+            // 不知道會執行哪個命令；只是引數時不影響
+            self.unclear |= self.words(&tokens, 0).iter().any(|at| expanded.unknown.contains(at));
         }
         if cmd.written.redirects.is_empty() {
             return;
@@ -126,10 +150,14 @@ impl Texts {
             for operand in operands(&words[*at..]) {
                 self.evaluated(&operand.plain);
             }
-            self.reevaluates |= reevaluates(&words[*at..]);
+            self.later.computes |= reevaluates(&words[*at..]);
             for code in deferred(&words[*at..]) {
                 self.deferred(code);
             }
+            let code = code(&words[*at..]);
+            self.later.executes |= code.anything;
+            code.text.into_iter().for_each(|text| self.later.add_code(text));
+            self.later.printed(&words[*at..]);
         }
         if let Some(command) = found.split {
             if depth < MAX_SPLITS {
@@ -139,78 +167,6 @@ impl Texts {
             }
         }
         found.at
-    }
-
-    /// 巢狀時同樣的內容會解析多次，限制總量；超過時視為看不懂。
-    fn within_limit(&mut self, text: &str) -> bool {
-        const MAX_CHARS: usize = 50_000;
-        self.evaluated_chars += text.len() * index_readings(text);
-        let within = self.evaluated_chars <= MAX_CHARS;
-        self.unclear |= !within;
-        within
-    }
-
-    /// bash 會再計算一次的引數，其中的命令替換即使在單引號內也會執行（FR-320-09）。
-    fn evaluated(&mut self, text: &str) {
-        if !has_substitution(text) || !self.evaluated.insert(text.to_string()) || !self.within_limit(text) {
-            return;
-        }
-        let (subs, done) = substitutions(text);
-        self.unclear |= done.is_err();
-        subs.iter().for_each(|sub| self.walk(sub));
-    }
-
-    /// 之後才執行的命令（`trap`、`mapfile -C`）；內容整個來自變數時無法得知。
-    fn deferred(&mut self, code: &str) {
-        self.unclear |= code.trim_start().starts_with('$');
-        if !self.deferred.insert(code.to_string()) || !self.within_limit(code) {
-            return;
-        }
-        for reading in readings(code, self.shell) {
-            self.unclear |= reading.parsed.is_err();
-            self.walk(&reading.items);
-        }
-    }
-
-    /// 記下字面文字；有計算點時才比對其中的命令替換。
-    fn remember(&mut self, text: &str) {
-        for text in [Some(text.to_string()), octal_decoded(text)].into_iter().flatten() {
-            if has_substitution(&text) && !self.seen.contains(&text) {
-                self.seen.insert(text.clone());
-                self.literals.push(text);
-            }
-        }
-    }
-
-    /// 命令中有計算點時，任何字面文字都可能經由變數、`read`、`printf -v` 等送到那裡。
-    /// `whole` 是整串命令，包含沒有另外記下的 here-doc 內文。
-    fn computed_later(&mut self, whole: &[String]) {
-        self.reevaluates |= whole.iter().any(|text| computes(text));
-        if !self.reevaluates {
-            return;
-        }
-        whole.iter().filter(|text| has_substitution(text)).for_each(|text| self.literal(text));
-        while let Some(text) = self.literals.pop() {
-            if self.within_limit(&text) {
-                self.literal(&text);
-            }
-        }
-    }
-
-    /// 字面文字中的命令替換。文字不一定是 shell 語法，解析不了時改用粗略切段，不視為看不懂。
-    fn literal(&mut self, text: &str) {
-        const MAX_WORK: usize = 200_000;
-        // 另一個命令替換內的引號與 here-doc 也是字面文字，因此每個開頭都要解析
-        let (nested, all) = every_substitution(text, MAX_WORK);
-        self.unclear |= all.is_err();
-        let (subs, done) = substitutions(text);
-        nested.iter().chain(&subs).for_each(|sub| self.walk(sub));
-        let from = ["$(", "`", "${"].iter().filter_map(|start| text.find(start)).min();
-        if let Some(from) = from.filter(|_| done.is_err()) {
-            for words in rough(&text[from..]) {
-                self.words(&words, 0);
-            }
-        }
     }
 
     /// 同一個命令的各種寫法：原文、去引號、去目錄。
@@ -237,23 +193,4 @@ impl Texts {
         found.dedup();
         self.parts.append(&mut found);
     }
-}
-
-/// bash 展開大括號之後的字詞：`{touch,x}` 會執行 `touch x`。沒有大括號時回傳 `None`。
-fn brace_expanded(words: &[ShellWord]) -> Option<Vec<Token>> {
-    const MAX_WORDS: usize = 1_000;
-    let has = |c: char| words.iter().any(|w| w.0.iter().any(|ch| ch.bare && ch.c == c));
-    if !has('{') || !has(',') {
-        return None;
-    }
-    let mut out = Vec::new();
-    for word in words {
-        // 太多時後面的字詞不再展開；命令名稱在最前面
-        let expanded = if out.len() < MAX_WORDS { braces(word) } else { vec![word.clone()] };
-        out.extend(expanded.iter().rev().filter(|w| !w.0.is_empty()).map(|w| {
-            let text = w.text().replace(UNKNOWN, "$");
-            Token { raw: text.clone(), plain: text, expansions: Vec::new() }
-        }));
-    }
-    Some(out)
 }

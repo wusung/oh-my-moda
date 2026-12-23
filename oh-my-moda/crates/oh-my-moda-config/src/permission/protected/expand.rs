@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::wrapper::is_assignment;
 use crate::bash_script::{Ch, ShellWord, UNKNOWN};
 
 /// 一個字詞最多展開成幾個路徑；超過時由呼叫端從嚴處理。
@@ -10,18 +11,22 @@ const MAX_WORDS: usize = 256;
 
 /// 大括號展開（`sh` 為 bash 時有效）。`{a..z}` 或數量過多時整個字詞視為未知。
 pub(crate) fn braces(word: &ShellWord) -> Vec<ShellWord> {
-    let unknown = || vec![ShellWord(vec![Ch::new(UNKNOWN, true)])];
+    known_braces(word).unwrap_or_else(|| vec![ShellWord(vec![Ch::new(UNKNOWN, true)])])
+}
+
+/// 同 [`braces`]；結果未知時回傳 `None`。順序與 shell 相反。
+fn known_braces(word: &ShellWord) -> Option<Vec<ShellWord>> {
     let (mut todo, mut out) = (vec![word.clone()], Vec::new());
     while let Some(word) = todo.pop() {
         if todo.len() + out.len() > MAX_WORDS {
-            return unknown();
+            return None;
         }
         match first_brace(&word.0) {
             None => out.push(word),
             Some((open, close, commas)) if commas.is_empty() => {
                 let inner: String = word.0[open + 1..close].iter().map(|c| c.c).collect();
                 if inner.contains("..") {
-                    return unknown();
+                    return None;
                 }
                 out.push(word); // `{x}` 是一般文字
             }
@@ -34,7 +39,38 @@ pub(crate) fn braces(word: &ShellWord) -> Vec<ShellWord> {
             }
         }
     }
-    out
+    Some(out)
+}
+
+/// 展開整個命令的大括號；shell 會去掉變成空白的字詞。
+#[derive(Debug, Default)]
+pub(crate) struct Expanded {
+    pub words: Vec<ShellWord>,
+    /// `words` 中結果未知的位置。
+    pub unknown: Vec<usize>,
+}
+
+/// bash 展開大括號之後的字詞：`{touch,x}` 會執行 `touch x`。沒有大括號展開時回傳 `None`。
+pub(crate) fn expanded(words: &[ShellWord]) -> Option<Expanded> {
+    const MAX_WORDS: usize = 1_000;
+    if !words.iter().any(|w| first_brace(&w.0).is_some()) {
+        return None;
+    }
+    let mut out = Expanded::default();
+    let mut leading = true;
+    for word in words {
+        leading &= is_assignment(word);
+        // 變數指定不展開；太多時後面的字詞也不再展開，命令名稱在最前面
+        let known = if leading || out.words.len() >= MAX_WORDS { Some(vec![word.clone()]) } else { known_braces(word) };
+        match known {
+            Some(all) => out.words.extend(all.into_iter().rev().filter(|w| !w.0.is_empty())),
+            None => {
+                out.unknown.push(out.words.len());
+                out.words.push(ShellWord(vec![Ch::new(UNKNOWN, true)]));
+            }
+        }
+    }
+    Some(out)
 }
 
 /// 第一組會展開的大括號：（`{` 位置, `}` 位置, 最外層逗號位置）；都不展開時回第一組序列寫法。

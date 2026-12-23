@@ -85,29 +85,6 @@ fn is_balanced(text: &str) -> bool {
     })
 }
 
-/// 從 `text` 中每一個 `$(`、`${ ` 開始各解析一次，不理會它在哪一種引號、here-doc 或註解內。
-/// 解析的字元總數超過 `limit` 時回傳 `Err`，只包含已找到的部分。
-pub(super) fn every_start(text: &str, limit: usize, syntax: Syntax, subs: &mut Subs) -> Result<(), Broken> {
-    let mut parser = Parser::new(text, 0, syntax);
-    let mut work = 0;
-    for start in 0..parser.chars.len() {
-        parser.pos = start;
-        if parser.chars[start] != '$' || !(parser.at(1) == Some('(') || parser.at_brace_substitution()) {
-            continue;
-        }
-        (parser.nest, parser.heredoc_work) = (0, 0);
-        parser.heredocs.clear();
-        parser.marks.clear();
-        // 解析不了時仍保留已找到的命令
-        let _ = parser.dollar(&mut ShellWord::default(), subs, true);
-        work += parser.pos.saturating_sub(start);
-        if work > limit {
-            return Err(Broken);
-        }
-    }
-    Ok(())
-}
-
 /// 找出 bash 計算 `text` 時會執行的命令，不理會引號；另外去掉反斜線再找一次。
 pub(super) fn evaluated(text: &str, nest: usize, syntax: Syntax, subs: &mut Subs) -> Result<(), Broken> {
     let mut done = Parser::new(text, nest, syntax).expansions(subs);
@@ -324,7 +301,7 @@ impl Parser {
     }
 
     /// 開頭的括號已讀過；解析其中的命令。
-    fn substitution(&mut self, subs: &mut Subs, end: End) -> Result<(), Broken> {
+    pub(super) fn substitution(&mut self, subs: &mut Subs, end: End) -> Result<(), Broken> {
         let mut inner = Vec::new();
         let done = self.nested(&mut inner, end);
         subs.push(inner);
@@ -332,7 +309,7 @@ impl Parser {
     }
 
     /// `$` 開頭的展開；`bare` 表示不在雙引號內。
-    fn dollar(&mut self, word: &mut ShellWord, subs: &mut Subs, bare: bool) -> Result<(), Broken> {
+    pub(super) fn dollar(&mut self, word: &mut ShellWord, subs: &mut Subs, bare: bool) -> Result<(), Broken> {
         let (known, from) = (self.marks.len(), self.pos);
         let next = self.at(1);
         let source = match next {
@@ -401,7 +378,7 @@ impl Parser {
         Ok(())
     }
 
-    fn at_brace_substitution(&self) -> bool {
+    pub(super) fn at_brace_substitution(&self) -> bool {
         let next: String = self.chars[self.pos..].iter().take(3).collect();
         is_brace_substitution(&next)
     }
@@ -486,7 +463,7 @@ impl Parser {
         }
     }
 
-    fn backquote(&mut self, word: &mut ShellWord, subs: &mut Subs) -> Result<(), Broken> {
+    pub(super) fn backquote(&mut self, word: &mut ShellWord, subs: &mut Subs) -> Result<(), Broken> {
         let (known, from) = (self.marks.len(), self.pos);
         self.pos += 1;
         let mut inner = String::new();

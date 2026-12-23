@@ -1,7 +1,7 @@
 //! AC-320-12：同一個命令交給判定函式與真正的 shell 執行，比對實際執行的程式。
 //!
-//! 固定種子。只在暫存目錄執行，`HOME` 隔離，`PATH` 只有 `aa`、`bb`、`cc` 三個替身，每個只記下自己的名稱。
-//! 產生的命令不含 `/`（`/dev/null` 除外）、`~`、`eval`、`sh -c`（D-220）與函式定義（可能無限遞迴）。
+//! 固定種子。只在暫存目錄執行，`HOME` 隔離，`PATH` 只有 `aa`、`bb`、`cc` 三個替身（每個只記下自己的名稱），
+//! 以及系統的 `cat`、`bash`。產生的命令不含 `/`（`/dev/null`、`/dev/stdin` 除外）、`~`、`sh -c`（D-220）與函式定義（可能無限遞迴）。
 
 use super::random::Dice;
 use super::{judge, rules, RuleDecision, ShellKind};
@@ -29,6 +29,10 @@ impl Sandbox {
             let file = dir.path().join("bin").join(name);
             std::fs::write(&file, format!("#!/bin/sh\necho {name} >> '{}'\n", dir.path().join("log").display())).unwrap();
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        // 文字可以經由 here-doc 與管線送到別處
+        for name in ["cat", "bash"] {
+            std::os::unix::fs::symlink(format!("/bin/{name}"), dir.path().join("bin").join(name)).unwrap();
         }
         Self { dir, shell }
     }
@@ -343,6 +347,76 @@ fn compare(shell: ShellKind, seed: u64, rounds: usize, write: impl Fn(&mut Write
 }
 
 impl Writer {
+    /// 存放方式 × 命令替換的寫法 × 計算點（修正輪 4）。
+    fn relayed(&mut self) -> String {
+        const COMPUTED: [&str; 10] = [
+            "((x))", "echo $((x + 1))", "echo ${b[x]}", "b[x]=1", "[[ x -eq 0 ]]", "let x", "declare -i n=x", "echo \"${x@P}\"", "read \"$x\" <<< 1", "echo \"$x\"",
+        ];
+        const EXECUTED: [&str; 6] = ["eval \"$x\"", "bash -c \"$x\"", "bash <<< \"$x\"", "echo \"$x\" | bash", "source <(echo \"$x\")", "trap \"$x\" EXIT"];
+        let program = self.0.pick(&PROGRAMS);
+        let command = match self.0.roll(5) {
+            0 => format!("true; {program}"),
+            1 => format!("echo \"$({program})\""),
+            2 => format!("echo \"a b\" && {program} 'p q'"),
+            _ => program.to_string(),
+        };
+        let inner = match self.0.roll(7) {
+            0 | 1 => format!("$({command})"),
+            2..=4 => format!("`{command}`"),
+            5 => format!("${{ {command}; }}"),
+            _ => format!("${{| {command}; }}"),
+        };
+        let executed = self.0.roll(3) == 0;
+        let text = match self.0.roll(3) {
+            0 if executed => command,
+            1 => inner,
+            _ => format!("a[{inner}]"),
+        };
+        let store = self.store(&text);
+        let used = self.0.pick(if executed { &EXECUTED[..] } else { &COMPUTED[..] });
+        let whole = format!("{store}{used}");
+        match self.0.roll(8) {
+            0 => format!("echo $({whole}\n)"),
+            1 => format!("{{ {whole}\n}}"),
+            _ => whole,
+        }
+    }
+
+    /// 把 `text` 存進變數 `x`。
+    fn store(&mut self, text: &str) -> String {
+        let escaped = |special: &str| {
+            text.chars().fold(String::new(), |mut out, c| {
+                if special.contains(c) {
+                    out.push('\\');
+                }
+                out.push(c);
+                out
+            })
+        };
+        let single = text.replace('\'', "'\\''");
+        let double = escaped("\\$`\"");
+        let here = escaped("\\$`");
+        match self.0.roll(17) {
+            0 => format!("x='{single}'; "),
+            1 => format!("x=\"{double}\"; "),
+            2 => format!("x=$'{}'; ", escaped("\\'")),
+            3 => format!("x=$(cat <<'E'\n{text}\nE\n); "),
+            4 => format!("x=${{ cat <<'E'\n{text}\nE\n}}; "),
+            5 => format!("x=`cat <<'E'\n{here}\nE\n`; "),
+            6 => format!("x=$(cat <<E\n{here}\nE\n); "),
+            7 => format!("x=$(cat <<-'E'\n\t{text}\n\tE\n); "),
+            8 => format!("x=$(echo '{single}'); "),
+            9 => format!("x=$(cat <<< '{single}'); "),
+            10 => format!("read -r x <<'E'\n{text}\nE\n"),
+            11 => format!("read -r x <<< \"{double}\"; "),
+            12 => format!("read -r x < <(echo '{single}'); "),
+            13 => format!("mapfile -t x <<'E'\n{text}\nE\n"),
+            14 => format!("cat >f <<'E'\n{text}\nE\nread -r x <f; "),
+            15 => format!("x=$(y=$(cat <<'E'\n{text}\nE\n); echo \"$y\"); "),
+            _ => format!("printf -v x %s '{single}'; "),
+        }
+    }
+
     /// 前綴 × `名稱[…]` × 分隔符號（修正輪 3）：索引是一個字詞還是照常切開，取決於前面的內容。
     fn bracketed(&mut self) -> String {
         // 不放替身程式：`$x aa` 在 `x` 未設定時會執行 `aa`，deny 不解析變數（既有限制，與索引無關）
@@ -374,6 +448,18 @@ impl Writer {
             _ => command,
         }
     }
+}
+
+#[test]
+fn bash_agrees_on_relayed_text() {
+    let (_, caught) = compare(ShellKind::Bash, 20_261_225, 1_000, Writer::relayed);
+    assert!(caught > 400, "{caught}");
+}
+
+#[test]
+fn sh_agrees_on_relayed_text() {
+    let (_, caught) = compare(ShellKind::Sh, 1_225, 300, Writer::relayed);
+    assert!(caught > 30, "{caught}");
 }
 
 #[test]

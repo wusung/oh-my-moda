@@ -19,6 +19,7 @@ mod segment;
 mod writes;
 
 pub use advice::compound_allow_note;
+pub(crate) use restrict::{hidden, runs_text};
 pub use writes::Place;
 
 use std::cell::OnceCell;

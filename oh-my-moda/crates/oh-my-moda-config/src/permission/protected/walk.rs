@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::expand::tilde;
+use super::expand::{expanded, tilde};
 use super::vars::Vars;
 use super::wrapper::{unwrap, Unwrapped};
 use crate::bash_script::{Ch, Item, Op, ShellWord, Simple};
@@ -93,6 +93,13 @@ impl State {
         self.dirs.iter().flat_map(|from| go(from, to, self)).collect()
     }
 
+    /// 不知道何時執行的命令所用的狀態：可能在 `places` 任一個目錄，變數的內容無法得知。
+    pub fn at_any_time(mut self, places: &[Place]) -> State {
+        add(&mut self.dirs, places);
+        self.vars.forget_values();
+        self
+    }
+
     /// 子 shell 的起始狀態；其中的變更不影響外層。
     fn subshell(&self) -> State {
         State { list_start: self.dirs.clone(), vars_start: self.vars.clone(), ..self.clone() }
@@ -162,6 +169,14 @@ pub(in crate::permission) fn run<V: Visitor>(visitor: &mut V, items: &[Item], st
     }
 }
 
+/// 去掉包裝後，指令名稱是第幾個字詞。
+fn command_word(words: &[ShellWord]) -> Option<usize> {
+    match unwrap(words) {
+        Unwrapped::Command { args, .. } => Some(words.len() - args.len() - 1),
+        Unwrapped::Opaque | Unwrapped::Nothing => None,
+    }
+}
+
 fn simple<V: Visitor>(visitor: &mut V, cmd: &Simple, state: &mut State, before: Op, after: Op) {
     for sub in &cmd.subs {
         run(visitor, sub, &mut state.subshell());
@@ -175,7 +190,12 @@ fn simple<V: Visitor>(visitor: &mut V, cmd: &Simple, state: &mut State, before: 
             _ => {}
         }
     }
-    match unwrap(&cmd.words) {
+    // `{rm,-rf,/}` 展開後才看得出命令；引數中的大括號由判定端展開
+    let braced = command_word(&cmd.words).filter(|at| cmd.words[*at].0.iter().any(|c| c.bare && c.c == '{')).and_then(|_| expanded(&cmd.words));
+    if braced.as_ref().is_some_and(|b| command_word(&b.words).is_some_and(|at| b.unknown.contains(&at))) {
+        visitor.opaque(cmd);
+    }
+    match unwrap(braced.as_ref().map_or(&cmd.words, |b| &b.words)) {
         Unwrapped::Command { name, args, chdir, in_shell } => match name.as_str() {
             "cd" | "pushd" | "popd" if in_shell => change_dir(&name, args, state, before, after),
             _ => visitor.command(&name, args, state, chdir.as_ref()),

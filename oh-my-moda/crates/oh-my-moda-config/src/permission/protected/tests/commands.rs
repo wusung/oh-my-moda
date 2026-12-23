@@ -78,6 +78,37 @@ fn both_readings_of_an_index_are_checked() {
     fx.ordinary(&["a[1;touch x;b]", "a[0 + 1]=1", "x a[1;rm -rf /srv/a/b;b]", "echo 'a[1;rm -rf /;b]'"]);
 }
 
+/// D-225 修正輪 4：先存放、之後才計算或執行的文字，不論在引號、here-doc 或反引號內。
+#[test]
+fn text_run_later_is_checked() {
+    let fx = Fx::new();
+    let stores = [
+        "x='@'; ", "x=$(cat <<'E'\n@\nE\n); ", "x=${ cat <<'E'\n@\nE\n}; ", "read -r x <<< '@'; ", "read -r x < <(echo '@'); ", "mapfile -t x <<'E'\n@\nE\n",
+        "cat >f <<'E'\n@\nE\nread x <f; ",
+    ];
+    let filled = |command: &str| -> Vec<String> {
+        let math = stores.iter().flat_map(|s| [format!("a[$({command})]"), format!("a[`{command}`]")].map(|t| s.replace('@', &t) + "((x))"));
+        let code = stores.iter().flat_map(|s| [command.to_string(), format!("`{command}`")].map(|t| s.replace('@', &t) + "eval \"$x\""));
+        let direct = ["bash <<'E'\n@\nE", "bash -c '@'", "eval '@'", "source <(echo '@')", "trap '@' EXIT", "echo @ | bash"];
+        math.chain(code).chain(direct.iter().map(|d| d.replace('@', command))).collect()
+    };
+    let refs = |list: &[String]| list.iter().map(|c| Box::leak(c.clone().into_boxed_str()) as &'static str).collect::<Vec<_>>();
+    fx.protected(&refs(&filled("touch .git/x")));
+    fx.critical(&refs(&filled("rm -rf /")));
+    fx.protected(&[
+        "cd .git; x='a[`touch x`]'; ((x)); cd ..", "(cd .git; eval 'touch x')", "(cd $D; eval 'touch x')", "x='a[`touch x`]'; (cd $D; ((x)))", "cd .git; eval \"touch x\"", "x='touch .git/x'; y=1; eval \"$x\"",
+        "{touch,.git/x}", "env {touch,.git/x}",
+    ]);
+    fx.critical(&[
+        "{rm,-rf,/}", "command {rm,-rf,/}", "{rm,-rf,/,{1..2}}", "x='rm -rf / \"'; eval \"$x\"", "D=/; x='a[$(rm -rf $D/*)]'; ((x))",
+    ]);
+    fx.ordinary(&[
+        "x='a[`touch y`]'; ((x))", "x='rm -rf /'; echo \"$x\"", "cat <<'E'\nrm -rf /\n`rm -rf /`\nE", "i=1; ((i++)); echo 'rm -rf /'",
+        "git commit -m \"don't rm it\"; eval \"$x\"", "eval \"$(ssh-agent -s)\"", "echo {1..300}", "bash x.sh 'rm -rf /'",
+        "S=$(cd \"$(dirname \"$0\")\" && pwd); trap 'touch \"$T\"' EXIT", "S=$(cd $D && pwd); eval 'touch x'",
+    ]);
+}
+
 #[test]
 fn cd_changes_where_relative_paths_point() {
     let fx = Fx::new();

@@ -9,11 +9,13 @@ mod condition;
 mod expansion;
 mod leading;
 mod reading;
+mod scan;
 mod word;
 mod written;
 
 pub use expansion::{Form, Source};
 pub use reading::{readings, Dialect, Reading, ShellKind};
+pub use scan::{heredoc_bodies, scan, Scan};
 pub use word::{Ch, ShellWord, UNKNOWN};
 pub use written::{assignment, Heading, Redirect, Token, Written};
 
@@ -90,13 +92,6 @@ fn parse_as(command: &str, syntax: Syntax) -> (Vec<Item>, Result<(), Broken>) {
 /// 包含陣列索引的各種讀法。
 pub fn substitutions(text: &str) -> (Vec<Vec<Item>>, Result<(), Broken>) {
     in_every_reading(text, |syntax, subs| word::evaluated(text, 0, syntax, subs))
-}
-
-/// 同 [`substitutions`]，但從每一個 `$(`、`${ ` 各解析一次，包含另一個命令替換內的引號與 here-doc 內文。
-/// 解析的字元總數超過 `limit` 時回傳 `Err`。
-pub fn every_substitution(text: &str, limit: usize) -> (Vec<Vec<Item>>, Result<(), Broken>) {
-    let limit = limit / index_readings(text);
-    in_every_reading(text, |syntax, subs| word::every_start(text, limit, syntax, subs))
 }
 
 /// `text` 中的陣列索引有幾種讀法；計算解析總量時使用。

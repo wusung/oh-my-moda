@@ -7,7 +7,7 @@
 //!
 //! 逐項實測見 `tests/reevaluated.rs`。
 
-use super::segment::base_name;
+use super::segment::{base_name, join};
 use crate::bash_script::{is_brace_substitution, Token};
 
 const COMPARISONS: [&str; 6] = ["-eq", "-ne", "-lt", "-le", "-gt", "-ge"];
@@ -89,6 +89,56 @@ pub(super) fn deferred(words: &[Token]) -> Vec<&str> {
         }
         "alias" => plain.filter_map(|a| a.split_once('=')).map(|(_, code)| code).collect(),
         _ => Vec::new(),
+    }
+}
+
+/// 會當成整段命令執行的文字。
+#[derive(Default)]
+pub(super) struct Code {
+    /// 直接寫在引數中的命令。
+    pub text: Option<String>,
+    /// 內容來自變數、標準輸入或行程替換：同一個命令中的任何文字都可能送到這裡。
+    pub anything: bool,
+}
+
+/// `eval`、`bash -c`、`bash <<E`、`source <(…)`。`sh -c` 等由 D-220 處理。
+pub(super) fn code(words: &[Token]) -> Code {
+    let Some((name, args)) = words.split_first() else { return Code::default() };
+    let given = |args: &[Token]| Code {
+        text: (!args.is_empty()).then(|| join(args.iter().map(|a| a.plain.as_str()))),
+        anything: args.iter().any(|a| !a.expansions.is_empty()),
+    };
+    // `<(…)`、`/dev/stdin`、`/dev/fd/N`
+    let streamed = |a: &Token| a.raw.starts_with("<(") || a.plain.starts_with("/dev/");
+    let stream = |anything: bool| Code { text: None, anything };
+    match base_name(&name.plain) {
+        "eval" => given(&args[usize::from(args.first().is_some_and(|a| a.plain == "--"))..]),
+        "source" | "." => stream(args.iter().find(|a| a.plain != "--").is_some_and(streamed)),
+        "bash" => {
+            let (mut rest, mut inline) = (args, false);
+            while let Some((option, after)) = rest.split_first().filter(|(a, _)| a.plain.starts_with(['-', '+'])) {
+                rest = after;
+                match option.plain.as_str() {
+                    "-" | "--" => break,
+                    "--help" | "--version" => return Code::default(),
+                    "--rcfile" | "--init-file" => rest = after.get(1..).unwrap_or_default(),
+                    long if long.starts_with("--") => {}
+                    short if short.contains('s') && !short.contains('c') => return stream(true),
+                    short => {
+                        inline |= short.starts_with('-') && short.contains('c');
+                        // `-o 選項`、`-O 選項`
+                        let valued = short.chars().filter(|c| matches!(c, 'o' | 'O')).count();
+                        rest = after.get(valued..).unwrap_or_default();
+                    }
+                }
+            }
+            match rest.first() {
+                Some(_) if inline => given(&rest[..1]),
+                Some(script) => stream(streamed(script)),
+                None => stream(true),
+            }
+        }
+        _ => Code::default(),
     }
 }
 

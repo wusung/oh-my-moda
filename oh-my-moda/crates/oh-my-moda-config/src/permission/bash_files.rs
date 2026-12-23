@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 
 use super::protected::command::{copy_operands, sed_files, Copy};
 use super::protected::expand::{braces, tilde};
+use super::protected::later;
 use super::protected::options::parse;
-use super::protected::walk::{self, Dir, State, Visitor};
+use super::protected::walk::{Dir, State, Visitor};
 use super::{lexical_normalize, resolve::resolve_path};
-use crate::bash_script::{self, Ch, ShellKind, ShellWord, Simple};
+use crate::bash_script::{Ch, ShellKind, ShellWord, Simple};
 use crate::path_rules::{CommandUse, Restrictions, Roots};
 use crate::permission_rules::RuleDecision;
 use crate::settings::PermissionsSettings;
@@ -63,9 +64,7 @@ pub fn restriction(
 pub fn files(shell: ShellKind, command: &str, cwd: &Path, home: Option<&Path>) -> Vec<CommandFile> {
     // 語法看不懂時仍判定已解析的部分
     let mut found = Collector { home, files: Vec::new() };
-    for reading in bash_script::readings(command, shell) {
-        walk::run(&mut found, &reading.items, &mut State::new(cwd, home));
-    }
+    later::visit(&mut found, command, shell, cwd, home);
     found.files
 }
 

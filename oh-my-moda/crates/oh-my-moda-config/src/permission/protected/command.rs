@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 use super::check::{shown, Checker};
 use super::expand::{components, globs, tilde};
 use super::options::{parse, Parsed, Spec};
-use super::walk::{self, State, Visitor};
+use super::later;
+use super::walk::{State, Visitor};
 use super::wrapper::is_assignment;
 use super::Hit;
-use crate::bash_script::{self, Ch, ShellWord, Simple};
+use crate::bash_script::{Ch, ShellWord, Simple};
 
 /// 每種結果各記第一個；關鍵路徑優先回報，因此找到其他結果時不立即停止。
 struct Walker<'a> {
@@ -21,12 +22,8 @@ struct Walker<'a> {
 /// 判定整個 Bash 命令。
 pub(super) fn check(command: &str, checker: &Checker) -> Option<Hit> {
     let mut walker = Walker { checker, write: None, critical: None, unknown: None };
-    let mut parsed = Ok(());
-    for reading in bash_script::readings(command, checker.session.shell) {
-        walk::run(&mut walker, &reading.items, &mut State::new(checker.cwd, checker.home));
-        parsed = parsed.and(reading.parsed);
-    }
-    if parsed.is_err() && walker.critical.is_none() && mentions_removal(command) {
+    let unread = later::visit(&mut walker, command, checker.session.shell, checker.cwd, checker.home);
+    if walker.critical.is_none() && (unread.removal.is_some() || (unread.command && mentions_removal(command))) {
         walker.critical = Some(Hit::CriticalRemoval(PathBuf::from(command.trim())));
     }
     walker.critical.or(walker.write).or(walker.unknown)
@@ -75,7 +72,7 @@ impl Visitor for Walker<'_> {
     }
 
     fn opaque(&mut self, cmd: &Simple) {
-        if cmd.words.iter().any(|w| mentions_removal(&w.text())) {
+        if cmd.words.iter().any(|w| mentions_removal(&w.text().replace(',', " "))) {
             self.critical.get_or_insert(Hit::CriticalRemoval(shown(&cmd.words[cmd.words.len() - 1])));
         }
     }

@@ -6,6 +6,7 @@
 //! - `names`：清單與名稱比對；`session`：例外與額外保護的路徑。
 //! - `check`：單一路徑；`expand`：大括號、`~`、萬用字元。
 //! - `unknown`：刪除目標含變數或命令替換；`vars`：命令內的變數設定；`wild`：無法預知結果的萬用字元。
+//! - `later`：之後才計算或執行的命令。
 //! - `walk`：走訪 Bash 各段命令並追蹤目前目錄（與 `bash_files` 共用）；`command`：各段命令的判定；
 //!   `wrapper`、`options`：包裝指令與選項。
 
@@ -17,6 +18,7 @@ use super::{Decision, ToolClass};
 use crate::settings::PermissionMode;
 
 mod check;
+pub(super) mod later;
 pub(super) mod command;
 pub(crate) mod expand;
 pub(crate) mod names;
