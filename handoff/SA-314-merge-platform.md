@@ -39,3 +39,5 @@ Bash 輸出過長時，不再把全部內容送給模型：有效結果存檔並
 不含 MCP 輸出（SA-315）與 `ommd purge`（SA-344）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #704 ac74e1620c5aae583dc54470f7d408d8d43b0e52（pr_merge.py）

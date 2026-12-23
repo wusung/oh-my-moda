@@ -39,3 +39,5 @@
 main 沒有 `/rename`（SA-115 未實作），AC-207-16 的該項未驗。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #703 4456d9e4d5a052a8b7ad23351a52a21e0d9dd003（pr_merge.py）
