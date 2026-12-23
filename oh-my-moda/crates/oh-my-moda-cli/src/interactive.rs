@@ -152,7 +152,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     );
 
     let mut recap = AutoRecap::new();
-    let mut current = Current { id: active_session, name: args.name.clone() };
+    let mut current = Current::at_startup(active_session, args.name.clone());
     let mut pending_prompt = initial_prompt;
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
     // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
@@ -183,7 +183,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088
         // 貼上後模型錯誤時省略逐行提示符（AC-201-05）；固定底部區（REQ-207 FR-207-14）一律顯示。
         if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() {
-            goal_command::repl_bottom_prompt(&agent, current.name.as_deref());
+            goal_command::repl_bottom_prompt(&agent, current.shown_name());
         }
 
         // REQ-201：收集本次讀取產生的輸入單元（FR-201-02）。
