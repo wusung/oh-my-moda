@@ -23,14 +23,14 @@ fn one_line_per_event_and_type_with_count() {
     let got = warn(json!({
         "Stop": [{"hooks": [{"type": "mcp_tool"}]}],
         "PreToolUse": [
-            {"hooks": [{"type": "prompt"}, {"type": "command", "command": "x"}, {"type": "http"}]},
+            {"hooks": [{"type": "prompt"}, {"type": "command", "command": "x"}, {"type": "agent"}]},
             {"hooks": [{"type": "prompt"}, {"command": "y"}]}
         ]
     }));
     let line = |event: &str, kind: &str, n: usize| {
         format!("/x/settings.json: hooks.{event}: \"{kind}\" hooks are not supported by ommd and will not run ({n} hook(s)).")
     };
-    assert_eq!(got, [line("PreToolUse", "http", 1), line("PreToolUse", "prompt", 2), line("Stop", "mcp_tool", 1)]);
+    assert_eq!(got, [line("PreToolUse", "agent", 1), line("PreToolUse", "prompt", 2), line("Stop", "mcp_tool", 1)]);
 }
 
 /// `onFailure` 只對 PreToolUse 有作用，其他事件不得宣稱會擋下。
@@ -49,7 +49,7 @@ fn field_paths_use_original_indexes() {
         {"type": "foo"},
         {"command": "kept"},
         {"type": 1, "onFailure": 1},
-        {"type": "http"}
+        {"type": "agent"}
     ]}]}});
     let failures = drop_invalid(v.as_object_mut().unwrap());
     let paths: Vec<&str> = failures.iter().map(|f| f.split('：').next().unwrap()).collect();
@@ -60,7 +60,7 @@ fn field_paths_use_original_indexes() {
         "hooks.PreToolUse.0.hooks.3.onFailure",
     ]);
     assert!(failures[1].contains("Unknown hook type") && !failures[1].contains("foo"), "{failures:?}");
-    assert_eq!(v["hooks"]["PreToolUse"][0]["hooks"], json!([{"command": "kept"}, {"type": "http"}]));
+    assert_eq!(v["hooks"]["PreToolUse"][0]["hooks"], json!([{"command": "kept"}, {"type": "agent"}]));
     assert!(drop_invalid(v.as_object_mut().unwrap()).is_empty(), "重複呼叫不得再有失敗");
 }
 
@@ -79,7 +79,7 @@ fn unknown_type_fails_closed_for_its_file_only() {
     }));
     let user = write("user.json", json!({
         "permissions": {"deny": ["Read"]},
-        "hooks": {"PreToolUse": [{"hooks": [{"type": "http"}]}]}
+        "hooks": {"PreToolUse": [{"hooks": [{"type": "agent"}]}]}
     }));
     let mut warnings = Vec::new();
     let (layer, fail_closed) = merge_paths(vec![project, user], &mut warnings, &mut Vec::new());
@@ -89,8 +89,8 @@ fn unknown_type_fails_closed_for_its_file_only() {
     assert_eq!(settings.permissions.deny, ["Read"]);
     let kinds: Vec<&str> =
         settings.hooks.hooks["PreToolUse"].iter().flat_map(|g| &g.hooks).map(|h| h.kind.as_str()).collect();
-    assert_eq!(kinds, ["http", "command"]);
-    assert_eq!(warnings.iter().filter(|w| w.contains("user.json: hooks.PreToolUse: \"http\"")).count(), 1, "{warnings:?}");
+    assert_eq!(kinds, ["agent", "command"]);
+    assert_eq!(warnings.iter().filter(|w| w.contains("user.json: hooks.PreToolUse: \"agent\"")).count(), 1, "{warnings:?}");
     assert!(warnings.iter().any(|w| w.contains("project.json") && w.contains("Unknown hook type")), "{warnings:?}");
     assert!(warnings.iter().all(|w| !w.contains("SECRET")), "{warnings:?}");
 }
@@ -100,11 +100,11 @@ fn unknown_type_fails_closed_for_its_file_only() {
 fn managed_file_counts_only_loaded_hooks() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("managed.json");
-    let hooks = json!([{"type": "http"}, {"type": "http", "onFailure": "bad"}]);
+    let hooks = json!([{"type": "agent"}, {"type": "agent", "onFailure": "bad"}]);
     std::fs::write(&path, json!({"hooks": {"Stop": [{"hooks": hooks}]}}).to_string()).unwrap();
     let mut warnings = Vec::new();
     let parsed = read_managed(&path, false, &mut warnings).unwrap();
     assert_eq!(parsed.failures.len(), 1, "{:?}", parsed.failures);
     assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].contains("managed.json: hooks.Stop: \"http\"") && warnings[0].contains("(1 hook(s))"), "{warnings:?}");
+    assert!(warnings[0].contains("managed.json: hooks.Stop: \"agent\"") && warnings[0].contains("(1 hook(s))"), "{warnings:?}");
 }

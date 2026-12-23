@@ -109,14 +109,14 @@ fn command_hooks_do_not_warn() {
 #[test]
 fn every_loaded_source_warns_and_excluded_layers_do_not() {
     let env = Env::new();
-    let http = |event: &str| hooks(event, json!([{"type": "http", "url": "http://127.0.0.1:9/SA341-MARK"}]));
-    let want = |path: &str| unsupported(path, "Stop", "http", 1);
-    let user = want(&env.user(&http("Stop")));
-    let project = want(&env.project(&http("Stop")));
-    let local = want(&env.put("work/.claude/settings.local.json", &http("Stop")));
-    let custom_path = env.put("custom.json", &http("Stop"));
+    let agent = |event: &str| hooks(event, json!([{"type": "agent", "prompt": "SA341-MARK"}]));
+    let want = |path: &str| unsupported(path, "Stop", "agent", 1);
+    let user = want(&env.user(&agent("Stop")));
+    let project = want(&env.project(&agent("Stop")));
+    let local = want(&env.put("work/.claude/settings.local.json", &agent("Stop")));
+    let custom_path = env.put("custom.json", &agent("Stop"));
     let custom = want(&custom_path);
-    let managed_path = env.put("managed.json", &http("Stop"));
+    let managed_path = env.put("managed.json", &agent("Stop"));
     let managed = want(&managed_path);
     let check = |args: &[&str], mut want: Vec<&String>| {
         let mut cmd = env.command();

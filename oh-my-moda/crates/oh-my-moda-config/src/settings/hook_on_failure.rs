@@ -2,7 +2,7 @@
 //!
 //! 非法值要在逐檔解析時、各層合併之前處理：只有這時才知道 hook 來自哪個檔，
 //! 也才能只略過同一個檔的 `permissions`。matcher 群組層的同名欄位不看也不驗證。
-use super::hook_types;
+use super::{hook_types, http_hook};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -20,7 +20,7 @@ pub enum HookOnFailure {
 /// 失敗時可能放行工具呼叫的事件：這類 hook 無法載入時，同檔 `permissions` 一併不套用。
 const GUARD_EVENT: &str = "PreToolUse";
 
-/// 從單一設定檔的頂層物件移除 `onFailure` 或 `type`（SA-341）不合法的 hook，回傳解析失敗清單（`"欄位路徑：原因"`）。
+/// 從單一設定檔的頂層物件移除 `onFailure`、`type` 或 HTTP 欄位（SA-341）不合法的 hook，回傳解析失敗清單（`"欄位路徑：原因"`）。
 ///
 /// 移除的 hook 屬於 PreToolUse 且該檔有 `permissions` 時，連同 `permissions` 移除並回報
 /// `permissions：…`，由既有流程標記 fail-closed：同檔的 deny／ask 也讀不到，不可視為放行。
@@ -50,7 +50,11 @@ pub(super) fn drop_invalid(obj: &mut Map<String, Value>) -> Vec<String> {
                     if let Some(got) = on_failure {
                         reject("onFailure", format!("必須是 \"continue\"|\"block\"（得到 {got}）"));
                     }
-                    kind.is_none() && on_failure.is_none()
+                    let http = http_hook::invalid_fields(hook);
+                    for (field, reason) in &http {
+                        reject(field, reason.to_string());
+                    }
+                    kind.is_none() && on_failure.is_none() && http.is_empty()
                 });
             }
         }
