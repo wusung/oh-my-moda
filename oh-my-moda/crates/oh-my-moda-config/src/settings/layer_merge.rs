@@ -102,6 +102,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     }
     overlay! {
         auto_mode: "autoMode",
+        bash_output_max_chars: "bashOutputMaxChars",
         checkpoint: "checkpoint",
         context: "context",
         hooks: "hooks",
@@ -337,7 +338,8 @@ fn merge_candidates(
                     warnings.extend(super::safe_mode::strip_disabled(&layer, &path, &mut obj)); // D-174
                 }
                 warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
-                super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))
+                let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
+                super::worktree::normalize_keys(obj) // D-152
             }
             LayerFile::Broken(e) => {
                 fail_src = Some(path.display().to_string());

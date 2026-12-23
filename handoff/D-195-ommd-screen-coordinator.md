@@ -22,5 +22,7 @@
 
 **Done when:** 測試通過並合入 main，常駐的 `ommd-agent-report.sh` 已重新載入；Reply 寫明合併 commit，並通知 rel-pm（v0.11.0 切分支前要核對本項）。
 
+**時限更新（lead，2026-12-23 14:28，依 PM 要求）：** 產品端 D-195 已合入 main（PR #703，4456d9e4d），本單從現在起擋 v0.11.0 切分支（最早今天 18:00），請立即處理。新版面的實際畫面可由 main 建置，或參考 `oh-my-moda/crates/oh-my-moda-cli/tests/d195_name_on_divider.rs`。D-198 的腳本單（/home/ubuntu/Workspace/oh-my-moda/handoff/D-198-ommd-screen-coordinator.md）改同一支腳本，可一起做；它須在 D-198 合入前完成。
+
 ## Reply
 

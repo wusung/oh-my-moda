@@ -90,6 +90,8 @@ pub struct Agent {
     /// SA-053：目前傳送的目標會話。
     pub teleport_current: Option<Uuid>,
     pub goal: Option<crate::goal::GoalState>,
+    /// SA-314：過長工具輸出的存檔位置；`bind_session` 前為私有暫存目錄。
+    pub(crate) tool_results: Arc<crate::tool::output_limit::store::ToolResults>,
 }
 
 /// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供
@@ -280,6 +282,7 @@ impl Agent {
             teleport_origin: None,
             teleport_current: None,
             goal: None,
+            tool_results: Arc::new(crate::tool::output_limit::store::ToolResults::private()),
         };
         // REQ-075 FR-075-05 / AC-075-02：從 settings.outputStyle 種子目前選中風格，
         // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
@@ -678,7 +681,7 @@ impl Agent {
                 loop_.set_session_id(session_id.clone());
             }
         }
-        let result = loop_.run(prompt.clone(), arguments).await;
+        let result = self.with_output_context(loop_.run(prompt.clone(), arguments)).await;
         // SA-046: auto-capture key decisions from this run into the project memory.
         // Failures here must never fail the run itself.
         {
@@ -740,7 +743,7 @@ impl Agent {
                 let mut temp_agent = Agent::new(agent_model, agent_settings);
                 temp_agent.subagent_manager = agent_subagent_manager;
                 temp_agent.loaded_plugins = agent_loaded_plugins;
-                temp_agent.history_recorder = self.history_recorder.clone();
+                temp_agent.history_recorder = self.history_recorder.clone(); temp_agent.tool_results = self.tool_results.clone();
                 temp_agent.plan_mode = self.plan_mode.clone(); // FR-203-05：/plan 切換須寫回本 session 的模式
 
                 // Now call the skill manager's handle_slash_command with our temporary agent

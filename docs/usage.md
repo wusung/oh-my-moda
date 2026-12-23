@@ -91,6 +91,8 @@ ommd 的互動模式現在提供了更友好的版面配置，以提升使用體
 
 這些改進使得 ommd 的互動介面更符合現代終端應用的預期，提升了可讀性和使用便利性。
 
+> 已知限制：v0.10.0 以前（含），模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）。
+
 ## 新增功能（v0.2.0）
 
 ### --verbose 旗標
@@ -170,6 +172,46 @@ token 上限預設 25,000，可用環境變數調整；不是正整數的值會�
 CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 ```
 （對應 REQ-250、REQ-294）
+
+### Bash 輸出上限與存檔（SA-314）
+
+適用於 v0.11.0 起（尚未出版）。更早的版本把 Bash 的全部輸出送給模型。
+
+字元數為 stdout 與 stderr 合計。沒有超過上限時，結果與先前相同。
+
+| 命令結果 | 上限（預設） | 超過時模型收到的內容 |
+|---|---|---|
+| 有效 | 30,000 字元 | 輸出大小、存檔路徑、開頭 2,000 字元 |
+| 失敗 | 11,000 字元 | 輸出開頭 30,000 字元這個範圍的頭尾各 5,000 字元，中間標示移除字數；不存檔 |
+
+- 結束碼 0 為有效。結束碼 1 只有在最後一個命令是 `grep`、`rg`、`egrep`、`fgrep`、`find`、`diff`、`test`、`[`、`git diff`、`git grep` 時算有效。其他情況都算失敗，包含命令中有 `$變數`、重導向或括號而無法判斷時。
+- **命令失敗且輸出超過 30,000 字元時，模型看不到最後面的內容**，錯誤訊息常在那裡。可調高 `BASH_MAX_OUTPUT_LENGTH`（上限 150,000），或把輸出導向檔案後再讀取，例如 `cargo test > /tmp/test.log 2>&1`。
+- 輸出超過 5 GB 時終止命令並報錯。
+
+調整上限：
+
+| 設定 | 範圍 | 作用 |
+|---|---|---|
+| 設定檔 `bashOutputMaxChars` | 4,000～128,000，超出時取最近的值 | 同時決定有效結果的上限與失敗結果的取材範圍 |
+| 環境變數 `BASH_MAX_OUTPUT_LENGTH` | 最多 150,000 | 失敗結果的取材範圍；低於 30,000 時，有效結果的上限也跟著降低，調高則不影響 |
+
+有 `bashOutputMaxChars` 時忽略 `BASH_MAX_OUTPUT_LENGTH`。`bashOutputMaxChars` 不是正整數時會警告並忽略。
+
+```json
+{ "bashOutputMaxChars": 60000 }
+```
+
+**存檔**
+
+- 位置是 `~/.moda/sessions/<session-id>/tool-results/`；有設定 `OMMD_SESSIONS_DIR` 時改在該目錄下。目錄權限 0700，檔案 0600。
+- **存檔可能含有命令印出的機密**，例如金鑰或環境變數。不需要時請自行刪除。
+- 每份存檔保留前 64 MiB，超過時訊息會註明。stderr 不是空的時候，接在 stdout 之後，以 `--- stderr ---` 分隔。
+- 模型以 `read`、`grep` 讀取自己工作階段的存檔不需核准，也不受工作目錄限制；deny 與 ask 規則仍優先。讀取其他工作階段的存檔、搜尋整個目錄、寫入與 Bash 都依一般規則處理。
+- 超過 `cleanupPeriodDays`（預設 30 天）時與會話紀錄一起刪除。你自己放在該目錄的檔案會保留。
+- 使用 `--no-session-persistence` 時，以及子代理的輸出，改存在暫存目錄，結束時刪除。
+- 無法存檔時（例如磁碟已滿），模型收到輸出的頭尾摘錄與原因，命令的結束碼不變。
+
+（對應 REQ-294）
 
 ### --device-code-flow 啟用 device code flow 認證模式
 啟用 device code flow 認證模式，適用於需要瀏覽器輔助驗證的環境。
@@ -725,6 +767,13 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - 新具名 session 建檔時即寫入當前 cwd，`-c`（`most_recent_for_cwd`）可精確比對定位至該目錄下的具名 session；舊佔位記錄不刪不改，仍可 `--resume <name>`／picker 讀取。
 - `--resume <非 UUID>`：名稱零命中時 exit 2，訊息 `invalid session id format (expected UUID or an existing session name)`；未知 UUID exit 1 `session not found`；名稱唯一命中照常載入；多重命中 exit 2。
 - 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。
+- 顯示位置（v0.11.0 起，尚未出版；D-195）：互動模式的會話名稱顯示在輸入列上方分隔線的右端，輸入列只有 `❯ `。名稱過長時截斷並以 `…` 結尾，只影響顯示；沒有名稱，或終端太小而不使用固定底部區時不顯示。v0.10.x 以前顯示為 `[名稱] ❯ `。
+
+  ```
+  ─────────────────────────────────── my-session ─
+  ❯ 
+  ────────────────────────────────────────────────
+  ```
 
 （對應 D-022 / REQ-010）
 
@@ -1346,6 +1395,25 @@ v0.11.0 起（尚未出版）：
 
 `EnterWorktree`/`ExitWorktree` 提供 worktree 存取隔離，在 git worktree 之間切換時保持環境隔離與狀態分離。
 
+v0.11.0 起（尚未出版），新 worktree 的分支基礎由設定檔的 `worktree.baseRef` 決定（D-152）：
+
+```json
+{ "worktree": { "baseRef": "fresh" } }
+```
+
+| 值 | 分支基礎 |
+|---|---|
+| `fresh`（預設；未設定、空字串或只有空白也相同） | 預設分支的 commit，依序取 `origin/HEAD` 所指、`origin/main`、`origin/master`、`main`、`master`；都沒有時用目前 HEAD |
+| `head` | 目前 HEAD |
+| 其他字串 | 原樣當作 git 修訂版本（分支、tag、commit） |
+
+- 不會執行 `git fetch`；需要遠端最新內容時，請先自行 fetch。
+- 舊鍵名 `base_ref` 仍可使用；同一個檔案同時有兩者時，以 `baseRef` 為準。
+- repo 沒有任何 commit 時無法建立 worktree，錯誤訊息會說明原因。
+- `ommd --worktree` 不使用這個設定。
+
+已知限制（v0.10.0 以前（含））：設定檔沒有 `worktree` 區段時，`EnterWorktree` 無法建立 worktree，錯誤為 `fatal: invalid reference: `。請在設定檔加上 `"worktree": {}`。這些版本不認得 `baseRef`，只認 `base_ref`；`fresh` 也以目前分支為基礎，而不是預設分支。
+
 （對應 SA-213）
 
 ### 會話暫存目錄（對應 SA-214）
@@ -1472,7 +1540,7 @@ OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
 - `/context all`：展開逐項明細，列出每個工具／檔案／訊息類別的 token 佔用。
 - 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
 - 輸出包含目前模型的 context window 大小與剩餘 token 數。
-- 互補指令：`/compact [instructions]` 以摘要釋放 context，可帶 focus 指示。
+- 互補指令：`/compact [instructions]` 以摘要釋放 context，可帶 focus 指示。**目前沒有這個指令**，輸入後會顯示 `Unknown command: /compact`；本文件與畫面提到 `/compact` 的地方都還不能使用。可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要，見「較長對話的內容保留」（D-204）。
 - token 計數僅以本地 tokenizer 估算，不發起 API 請求，執行時間 < 200ms；與 API 回報的 usage 誤差 < 5%（同一 tokenizer）。
 - 輸出渲染不破壞既有對話渲染（grid 以 ANSI/字元繪製）。
 
@@ -1655,6 +1723,19 @@ ommd --autocompact tokens:200000
 ommd --autocompact disabled
 ```
 
+**較長對話的內容保留（已知限制，D-205）。** 下列情況會移除先前的對話，而且沒有提示：
+
+- 以 `-c` 繼續對話時，超過約 32,000 token 的部分不會送給模型，從最舊的開始捨棄。
+- 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要。
+
+要完整保留歷史，兩個設定都要加；只設環境變數時仍會自動壓縮：
+
+```bash
+OMMD_HISTORY_BUDGET=200000 ommd -c --autocompact 0
+```
+
+對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。
+
 （對應 SA-107 / REQ-107）
 
 ### /recap Session recap（對應 SA-111 / REQ-092）
@@ -1693,6 +1774,8 @@ ommd autocompact auto
 （對應 SA-113 / REQ-094）
 
 ### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
+
+> 已知限制：`PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續（D-202）。
 
 > 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
 
