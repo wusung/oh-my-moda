@@ -290,6 +290,7 @@ flowchart LR
    - 重驗時 qa 在原驗收檔末尾追加 `## 重驗` 段，PM 只判定最後一輪。
    - 派 qa 前核對部署內容（`scripts/py/deploy_contains.py`，2026-12-20）：任務在 main 的合併（含之後的修正合併）須全在 `deployed.json` hash 內（rc tag 的合併清單、祖先〔無清單時〕，或 release 線 cherry-pick〔短 sha、附註亦可〕，或 backport 登記檔已封存且在部署內的載具分支，例 D-062 帶 OMMD-UTF8-ERROR）；只改 scripts/、.claude/、docs/、handoff/、tasks/ 的合併免查。不在 → 不派 qa，推 lead 一次（6 小時冷卻）「<ID> 標 Deployed 但不在部署 <hash>」，由 lead 改回 In Progress 或排進下一個 rc。
    - 有驗收檔但沒有判定行 → 推 rel-pm（出版專用臨時 tab，2026-12-10）判定；已判定但 backlog 仍 Deployed → 推 rel-pm 標 Done／Redo（規則同 PM）。
+   - 部署內容核對補充（2026-12-23 DEPLOYED-PRECHECK-acceptance-script：D-164、D-165 在 v0.10.0-rc.4／rc.5 被誤報不在部署）：只改 `oh-my-moda/tests/acceptance/`（qa 驗收腳本，不進執行檔）的合併或 commit 同樣免查，同一 commit 也改到產品程式（例 `crates/`）仍要查；main 上的 commit 與 release 線的 pick 同源（都 pick 同一個 task 分支 commit）也算在部署內，該 pick 被 revert 則不算。
 
 **D. QA 獨立抽審（PPQA）**——swe 自審不具客觀性，以獨立抽審補足。
 1. 每日 Done 稽核（`scripts/done-audit.sh`，核對 Done 任務的事實：main commit、報告、部署、驗收判定等）隨機抽 1 個 Done 任務（不重複），記在 `docs/coordination/qa-sample.log`（只由 done-audit.sh 寫入，其他角色不得追加；稽核結果只寫在 audit 檔），推進器規則 7 推 lead 執行 `handoff/QA-SAMPLE-procedure-lead.md`。
