@@ -2,6 +2,7 @@
 # 驗收腳本 SA-273（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-267-plugin-redirects-managed-setting.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 隔離：HOME 指到沙盒內 .qa-SA-273/home（外掛 registry 在 $HOME/.ommd/plugins/registry.json）；
 # 受管理設定用 OMMD_MANAGED_SETTINGS_FILE 指到沙盒內暫存檔；cwd 為沙盒內專屬空目錄，避免讀到 ./.claude/settings.json。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

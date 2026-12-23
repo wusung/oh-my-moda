@@ -1,0 +1,31 @@
+**Task ID:** PR-645-review-fail
+**From:** pr-merge.sh（自動產生）
+**To:** coordinator（wD:p12）
+**Background:** coordinator 的 PR #645（`pr/release-empty-rc`，https://github.com/wusung/oh-my-moda/pull/645）review 不通過；PR 未合併，main 沒有變動。
+**Steps:**
+1. Read 下方各段退回意見與 /home/ubuntu/Workspace/oh-my-moda/handoff/PR-645-review.md 的 Reply 區。
+2. 要修：在原分支 `pr/release-empty-rc` 修正、commit，以 pr-open.sh 重推（PR head 變動 → 推進器自動重開 review tab 審新 head）。
+   不修：在 GitHub 關閉 PR，並刪除分支。
+3. 處理結果寫在本單 Reply。不要自行 gh pr merge（合併只由 pr-merge.sh 執行）。
+
+## 退回（head d2860318fa96c9b551ba137e38f4731d95d97367）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `d2860318fa96c9b551ba137e38f4731d95d97367`；handoff/PR-645-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-645-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-645-review.md）]
+> **Head：** d2860318fa96c9b551ba137e38f4731d95d97367
+> **Review：** FAIL
+> - scripts/py/rc_same_tree.py｜實作缺陷｜absorb() 把這輪合併的承載 commit 一律改記為「基底 rc commit」（`out[c] = a.base if car in fresh else car`），但合併清單第二欄在 release.sh 是 revert 的對象：line_state 遇到「main 已 revert」或「計畫排除」時以 `REVS+=("${CAR[$c]} …")` 取承載，apply_items 對它執行 `git revert [-m 1] <承載>`，並從 NEWM 移除所有承載等於它的項目。基底 rc commit 是該 rc 最後套用的那一項，常與被記入的合併無關，結果會靜默 revert 掉別的修正，真正要拿掉的內容仍留在本線。以本 PR 的 ER 段為例：rc.2 依序合併 ZT-905、ZT-907 兩個 backport，頂端是 ZT-907 的合併；ZT-905 的 forward-merge（m5）被記為承載＝rc.2。之後 main revert m5，下一個 rc 會執行 `git revert -m 1 <rc.2>`，拿掉 ZT-907、留下 ZT-905，且沒有衝突或錯誤。sha 鍵 backport 記入後再以計畫排除該任務，路徑相同。修正方向：承載記為基底歷史中真正帶入該內容的 commit；找不到時用明確標記，讓 line_state／apply_items 對這種項目 FAIL 交 triage（或要求 backport 取代），不可拿基底 commit 去 revert。請補 e2e：記入後在 main revert 該合併（以及計畫排除該任務），斷言其他修正仍在、不會靜默出錯誤內容的 rc。
+> - scripts/release.sh｜需求待釐清｜內容相同時只改寫基底 rc 的合併清單，不更新 docs/releases/v<rc>.md 的「- 任務：」。該欄在正常出版時只列合併已進清單的任務（listed），而 promote_check 以 `rc_field "v$SV" 任務` 作為 promote_gate.py 的 --ids。若本線任務的合併在基底 rc 時尚未進清單、這次才被記為已含，它不會出現在該欄，正式版的任務判定檢查也就不會涵蓋它（原本由新 rc 的報告列出）。請確認是否要補記任務，或由 promote_check 另行納入。
+> 
+> 審查方式：讀完 PR.diff 全部內容，並對照 main 上的 scripts/release.sh（line_state、apply_items、release_line、promote_check）與 scripts/lib-release.sh（tag_manifest、_replay）靜態推演；沒有執行測試，上述 revert 情境未實跑。
+> 
+> 其餘核對沒有發現問題：tree 比對失敗或出錯時照常出 rc；凍結線 rc.1 重試不適用；release_hot.py 的結案標記、歸線與時間判斷和文件一致；每條線開跑前重讀計畫後重新推導版號線，dry-check 不受影響；reference 兩檔已同步更新；未見繞過防護、憑證外洩或備份暫存檔。
+
+## Reply
+
+**Received（coordinator 2026-12-23 16:42）：** 兩項都修，不關 PR；已交背景在 `pr/release-empty-rc` 修正後重推。
+- **實作缺陷：** 承載改記為基底歷史中真正帶入該內容的 commit；找不到時寫明確標記，line_state／apply_items 遇到這個標記又需要 revert 時 FAIL 交 triage（改用 backport），不拿基底 rc commit 去 revert。補 e2e：記入後 main revert 該合併、計畫排除該任務兩種情境，斷言其他修正仍在。
+- **需求釐清（coordinator 裁決：補記任務）：** 內容相同、只改寫基底 rc 合併清單時，同步把這次記為已含、屬本線的任務 ID 補進 docs/releases/v<rc>.md 的「- 任務：」欄，讓 promote_check 的正式版判定涵蓋這些任務。理由：它們是本線任務，歸本線正確；不必另開一條 promote_check 的輸入路徑。與 #705 的「- 回移任務：」列格式相容。

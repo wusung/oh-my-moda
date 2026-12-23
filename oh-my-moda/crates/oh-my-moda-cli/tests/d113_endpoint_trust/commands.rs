@@ -11,12 +11,10 @@ fn untrusted() -> Sandbox {
 
 #[test]
 fn ac10_every_model_entry_point_is_blocked() {
-    let cases: [&[&str]; 9] = [
+    let cases: [&[&str]; 7] = [
         &["--list-models"],
         &["--model", "x", "-p", "hi"],
         &["--file", "file_abc:out.txt", "-p", "hi"],
-        &["--interactive"],
-        &["--interactive", "hi"],
         &["-p", "hi", "--output-format", "stream-json"],
         &["-p", "--replay-user-messages", "hi"],
         &["forward-subagent", "--subagent-type", "general-purpose", "--prompt", "hi"],
@@ -28,6 +26,20 @@ fn ac10_every_model_entry_point_is_blocked() {
         eprintln!("case {args:?}");
         sb.assert_blocked(&o, "proj/ommd.json");
         assert!(!sb.path("proj/out.txt").exists());
+    }
+}
+
+/// 互動入口先判定資料夾信任（D-114）：沒有終端機時直接報錯，一樣不送請求。
+#[test]
+fn interactive_entry_points_stop_at_folder_trust() {
+    for args in [&["--interactive"][..], &["--interactive", "hi"], &["--remote-control"]] {
+        let mut sb = untrusted();
+        sb.env("OMMD_REMOTE_KEYS", "remote-fake");
+        sb.env("OMMD_REMOTE_BIND", "127.0.0.1:0");
+        let o = sb.run_with_stdin(args, "hi\n");
+        assert_eq!((o.code, sb.hits()), (Some(1), 0), "{args:?} stderr: {}", o.stderr);
+        assert!(o.stderr.contains("Error: this folder is not trusted: "), "{args:?} stderr: {}", o.stderr);
+        assert_eq!(o.stdout, "", "{args:?}");
     }
 }
 
@@ -50,15 +62,10 @@ fn trusted_entry_points_do_send() {
 }
 
 #[test]
-fn auto_mode_critique_and_remote_control_are_blocked() {
+fn auto_mode_critique_is_blocked() {
     let sb = untrusted();
     sb.write("home/.ommd/settings.json", r#"{"autoMode":{"allow":["run tests"]}}"#);
     sb.assert_blocked(&sb.run(&["auto-mode", "critique"]), "proj/ommd.json");
-
-    let mut sb = untrusted();
-    sb.env("OMMD_REMOTE_KEYS", "remote-fake");
-    sb.env("OMMD_REMOTE_BIND", "127.0.0.1:0");
-    sb.assert_blocked(&sb.run(&["--remote-control"]), "proj/ommd.json");
 }
 
 /// `ultrareview` 的資料夾確認與 endpoint 檢查共用同一份信任判定。

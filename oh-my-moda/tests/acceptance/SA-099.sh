@@ -2,6 +2,7 @@
 # 驗收腳本 SA-099（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-080-context-command.md）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # /context context window 視覺化。純 CLI 子命令，不依賴模型端點；經 moda_env.py 執行以符合程序。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 # HOME 隔離：所有 ommd 呼叫不讀寫真實 ~/.ommd、~/.claude（moda_env.py 找不到金鑰時照跑、不帶金鑰；/context 不需模型端點）。
 export HOME="$SB/.home"; rm -rf "$HOME"; mkdir -p "$HOME"

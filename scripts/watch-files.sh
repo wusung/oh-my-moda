@@ -39,7 +39,8 @@ route() { # path
   fi
   case "$f" in
     "$BACKLOG")
-      herdr agent prompt "${RESIDENT[lead]}" "推送：pm 已更新 $BACKLOG。$(lead_msg)" >/dev/null 2>&1
+      m=$(lead_msg); [[ "$m" == *"swe 有空位"* ]] || { log files "backlog 更新，Pending 可派 0（${m%%，backlog*}），不推 lead"; return; }   # 可派數 0（滿或只剩 Redo 保留名額，lead_slots.py）不送（2026-12-22 LEAD-MSG-redo-reserve）
+      herdr agent prompt "${RESIDENT[lead]}" "推送：pm 已更新 $BACKLOG。$m" >/dev/null 2>&1
       log files "backlog 更新 → lead" ;;
     "$SA_DIR"/REQ-*.md)
       herdr agent prompt "${RESIDENT[pm]}" "推送：sa 新增／更新 $f。請 Read 後決定是否採用並更新 backlog 排序，再推送受影響的 lead。$NS" >/dev/null 2>&1

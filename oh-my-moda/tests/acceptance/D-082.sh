@@ -3,6 +3,7 @@
 # AC 依據：docs/requirements/backlog.md D-082 列＋/home/ubuntu/Workspace/oh-my-moda/handoff/D-082-swe-20262039.md 驗收 1～4。
 # 127.0.0.1 stub：主迴圈回 scen.json 指定的 tool_use；分類器請求依 scen.json 的 verdict 只回單字 allow／deny，請求本文全數記錄。
 # 金鑰隨機；HOME＝沙盒假 HOME；危險指令一律由分類器 deny，不會執行。約 10 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 # 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER（例 0.9.0-rc.5）時版本不符即停止

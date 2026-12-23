@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-539-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f8b2972dfc7919751e82bb2c5fc1bbb256edaff8
+**Review：** PASS
+
+判定：D-105 PASS。三項檢查均通過：（1）auto_gate.rs 將 ClassifierDecision::Failed 由 Deny 改為 ClassifierFailed，下游 classifier_failed_denied 在非互動/非 TTY 時拒絕並不執行工具，互動時才回詢問使用者，符合 REQ-180 FR-180-05 fail-closed，不會靜默放行；（2）auto_gate/tests.rs 與 loop_/tests.rs 斷言已同步改為 ClassifierFailed(_)，並以封閉本機埠端點覆蓋分類器失敗情境；（3）module-baseline.json 僅下修 loop_/tests.rs 基準 971→970，未調高，符合 lint 棘輪規則；docs/notes/swe/D-105.md 為任務相關 sweep 筆記，非問題。無憑證、無巢狀重複目錄、無備份暫存檔、無與任務無關的改動；CI build/test/lint 之 pass/fail 由腳本另行判定，本審查不越權。

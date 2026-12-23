@@ -31,7 +31,7 @@ pub use payload::SessionInfo;
 struct Runtime {
     tx: Sender<worker::Msg>,
     display: Arc<display::Display>,
-    info: SessionInfo,
+    info: Mutex<SessionInfo>,
     cfg: Mutex<StatusLineSettings>,
     reload: bool,
     started: AtomicBool,
@@ -53,7 +53,16 @@ pub fn init(info: SessionInfo, cfg: StatusLineSettings, reload: bool) {
         Arc::new(display::term_size),
         Arc::new(move |out: String| sink_display.on_output(&out)),
     );
-    let _ = RUNTIME.set(Runtime { tx, display, info, cfg: Mutex::new(cfg), reload, started: AtomicBool::new(false) });
+    let _ = RUNTIME.set(Runtime { tx, display, info: Mutex::new(info), cfg: Mutex::new(cfg), reload, started: AtomicBool::new(false) });
+}
+
+/// D-124：切換會話後呼叫；會話 id、名稱、transcript 與時長改為新會話，下次提示框立即更新。
+pub fn switch_session(session: Option<uuid::Uuid>, name: Option<String>) {
+    let Some(rt) = RUNTIME.get() else { return };
+    let mut info = rt.info.lock().unwrap_or_else(|e| e.into_inner());
+    let project_dir = info.project_dir.clone();
+    *info = SessionInfo { project_dir, ..SessionInfo::new(session, &info.version, name) };
+    rt.started.store(false, Ordering::SeqCst);
 }
 
 /// 取樣會話狀態並組出 stdin JSON。
@@ -99,11 +108,12 @@ pub fn before_prompt(agent: &Agent) {
     let configured = !cfg.command.trim().is_empty();
     if configured {
         let immediate = !rt.started.swap(true, Ordering::SeqCst);
-        let payload = snapshot_payload(agent, &rt.info);
+        let payload = snapshot_payload(agent, &rt.info.lock().unwrap_or_else(|e| e.into_inner()));
         let _ = rt.tx.send(worker::Msg::Trigger { payload, immediate });
     }
     if crate::bottom_bar::active() && !configured {
-        crate::bottom_bar::set_status(vec![default_line::default_line(&snapshot_payload(agent, &rt.info))]);
+        let payload = snapshot_payload(agent, &rt.info.lock().unwrap_or_else(|e| e.into_inner()));
+        crate::bottom_bar::set_status(vec![default_line::default_line(&payload)]);
     } else {
         rt.display.print_block(configured);
     }

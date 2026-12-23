@@ -106,6 +106,7 @@ fn run_interactive(extra_args: &[&str], env_model: Option<&str>, settings_json: 
         .env("OMMD_MEMORY_DIR", sessions.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_MODEL")

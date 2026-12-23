@@ -4,12 +4,14 @@
 # -p／SDK 在 auto mode 無法核實動作（分類器回覆無法解析／HTTP 500）時 is_error=true＋exit 1；
 # CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR 退回舊行為；互動不受影響；auto mode 未啟用不觸發。
 # 模型請求只打 127.0.0.1 stub（隨機假金鑰、記錄請求）；HOME＝沙盒假 HOME。約 1 分鐘。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 # 版本閘：印出受測執行檔完整路徑與版本；設 QA_EXPECT_VER（例 0.9.0-rc.5）時版本不符即停止
 VER=$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1); echo "受測執行檔：$(command -v "$BIN")；$VER"
 [ -z "${QA_EXPECT_VER:-}" ] || [ "${VER##* }" = "$QA_EXPECT_VER" ] || { echo "版本不符：預期 $QA_EXPECT_VER，停止"; exit 2; }
@@ -164,7 +166,7 @@ def wait(rx, t, start, yn=None):
         if not alive: return False
     return False
 def send(x): os.write(m, x.encode()); pump(0.4); os.write(m, b"\r")
-wait(r"> ", 20, 0); pump(1.5)
+wait(r"[>❯] ", 20, 0); pump(1.5)
 a = len(out); send("write the file"); h1 = wait(r"SA133-DONE", 30, a, yn="n")
 out.extend(("\n<<STEP1 %s alive=%s>>\n" % ("HIT" if h1 else "MISS", p.poll() is None)).encode())
 b = len(out); send("PING again"); h2 = wait(r"PONG-OK", 20, b)

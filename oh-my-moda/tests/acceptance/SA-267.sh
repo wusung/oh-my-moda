@@ -5,6 +5,7 @@
 #   沙盒內 stdio MCP stub server（宣告 resources.subscribe；initialized 後推 notifications/message＋resources/updated；
 #   收到 resources/subscribe 後再推 resources/updated，2 秒後再推一則 notifications/message＝EVT267-LATE；記錄收到的 JSON-RPC）。
 #   每情境獨立假 HOME（$SB/SA-267-home/<情境>）；ommd 一律 timeout 包住、輸出上限；互動用 PTY（160x40、回 CPR）。約 1～2 分鐘。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -12,6 +13,7 @@ skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub /v1/models 回 moda
 export HOME="$SB/SA-267-home"; mkdir -p "$HOME" || exit 2
 ROOT="$SB/acc-sa267-$(date +%H%M%S)-$$"; mkdir -p "$ROOT/tools" || exit 2
@@ -200,7 +202,7 @@ if [ "$E1" -ge 1 ] && [ "$E2" -ge 1 ] && [ "$E3" -ge 1 ] && [ "$(OUTEV)" = 0 ] &
 else ng 2a "-p：message=$E1 updated=$E2 subscribed=$E3 stdout 事件=$(OUTEV) stdout=$(head -2 "$C/stdout" | paste -sd'|') tool_result=$(TR)"; fi
 grep -q 'EVT267-LATE' "$C/stderr" && info 2a "-p 也收到訂閱後 2 秒的延遲事件" || info 2a "-p 未見 EVT267-LATE（-p 回覆後即結束，延遲事件可能在結束後才送，不計）"
 
-START='{"wait":"> ","t":20},{"sleep":1.5}'
+START='{"wait":"[>❯] ","t":20},{"sleep":1.5}'
 MSG='{"send":"read the ev267 resource"},{"sleep":0.4},{"send":"\r"}'
 QUIT='{"sleep":0.5},{"mark":"END"},{"send":"/exit"},{"sleep":0.4},{"send":"\r"},{"sleep":1.5}'
 STEPS="[$START,$MSG,{\"yn\":\"y\",\"until\":\"STUB-DONE\",\"t\":25},{\"mark\":\"IDLE\"},{\"wait\":\"EVT267-LATE\",\"t\":8},$QUIT]"

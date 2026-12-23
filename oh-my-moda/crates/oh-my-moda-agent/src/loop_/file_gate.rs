@@ -3,7 +3,7 @@
 use super::{rule_decision, AgenticLoop};
 use crate::tool::file_access::FileTarget;
 use crate::tool::{worktree_access, HiddenPaths, Tool};
-use oh_my_moda_config::path_rules::Roots;
+use oh_my_moda_config::path_rules::{self, Roots};
 use oh_my_moda_config::permission_rules::RuleDecision;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -31,8 +31,25 @@ impl AgenticLoop {
         FileTarget::resolve(self.tools.get(tool_name)?.as_ref(), args, &cwd, home.as_deref())
     }
 
+    /// 不受規則與權限模式影響的拒絕：工作目錄圍欄（REQ-172），以及無法解析的檔案路徑（SA-321）。
+    pub(super) fn hard_denial(&self, tool_name: &str, args: &Value, target: Option<&FileTarget>) -> Option<String> {
+        self.block_denial(tool_name, args).or_else(|| path_rules::unresolvable(target?.access().path))
+    }
+
+    /// 以目前的檔案系統重驗：路徑無法解析或命中 deny 規則時回傳拒絕訊息。
+    fn denied_now(&self, tool_name: &str, args: &Value, target: &FileTarget) -> Option<String> {
+        if let Some(reason) = path_rules::unresolvable(target.access().path) {
+            return Some(reason);
+        }
+        let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
+        let rule = rule_decision::evaluate(tool_name, args, &self.settings, None, &mapped, None, Some(target));
+        let RuleDecision::Deny(text) = &rule else { return None };
+        let reason = format!("permission denied by settings: {mapped}({}) 命中 deny 規則 \"{text}\"", target.raw());
+        Some(rule_decision::explained(reason, &rule, Some(target)))
+    }
+
     /// 核准之後、執行之前的檢查。`target` 是判定過的檔案；參數在核准時被改過（prompt tool 的
-    /// `updatedInput`、全域參數）時重新解析並重驗 deny。
+    /// `updatedInput`、全域參數）時重新解析並重驗 deny。hook 執行後再驗一次，因為它可能把檔案換成連結。
     /// 回傳要執行的檔案，或（loop guard 紀錄, 給模型的拒絕訊息）。
     pub(super) async fn check_before_run(
         &self,
@@ -45,23 +62,21 @@ impl AgenticLoop {
         let denied = |msg: String| (format!("denied: {msg}"), msg);
         let target = if args == judged_args { target } else { self.file_target(tool_name, args) };
         if args != judged_args {
-            if let Some(changed) = &target {
-                let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
-                let rule = rule_decision::evaluate(tool_name, args, &self.settings, None, &mapped, None, Some(changed));
-                if let RuleDecision::Deny(text) = &rule {
-                    let reason = format!("permission denied by settings: {mapped}({}) 命中 deny 規則 \"{text}\"", changed.raw());
-                    return Err(denied(rule_decision::explained(reason, &rule, target.as_ref())));
-                }
+            if let Some(msg) = target.as_ref().and_then(|t| self.denied_now(tool_name, args, t)) {
+                return Err(denied(msg));
             }
         }
         let args = target.as_ref().map_or_else(|| args.clone(), |t| t.gate_args(args));
-        // REQ-189 FR-189-04/09：worktree 內部存取隔離（僅允許 worktree 內或 .worktreeinclude 路徑）。
+        // REQ-189 FR-189-04/09：worktree 內部存取隔離（不得寫入同一 repo 的其他 linked worktree）。
         if let Some(msg) = worktree_access::deny_message(tool_name, &args, &self.settings) {
             return Err(denied(msg));
         }
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-        match self.pre_tool_hook_denial(tool_name, &args, render_tool_events).await {
-            Some(msg) => Err((format!("denied by hook: {msg}"), msg)),
+        if let Some(msg) = self.pre_tool_hook_denial(tool_name, &args, render_tool_events).await {
+            return Err((format!("denied by hook: {msg}"), msg));
+        }
+        match target.as_ref().and_then(|t| self.denied_now(tool_name, &args, t)) {
+            Some(msg) => Err(denied(msg)),
             None => Ok(target),
         }
     }

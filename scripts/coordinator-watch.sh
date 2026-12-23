@@ -25,7 +25,7 @@ pump_once() {
   if ! flock -n 8; then exec 8>&-; log watch "pump 略過（上一輪執行中）"; return 0; fi
   timeout -k 30 "${PUMP_MAX:-1200}" "$D/pump.sh" 8>&-; rc=$?
   exec 8>&-
-  m=$(python3 -I "$ROOT/scripts/py/pump_step.py" --rc "$rc" --secs $((SECONDS - t0)) --max "${PUMP_MAX:-1200}" --slow "${PUMP_SLOW:-300}" --step-file "$COORD/.pump/round-step" --pump "$D/pump.sh"); [ -z "$m" ] || log watch "$m"
+  m=$(python3 -I "$ROOT/scripts/py/pump_step.py" --rc "$rc" --secs $((SECONDS - t0)) --max "${PUMP_MAX:-1200}" --slow "${PUMP_SLOW:-300}" --step-file "$COORD/.pump/round-step" --pump "$D/pump.sh" --trace "$COORD/.pump/round-trace" --timing-log "$COORD/pump-timing.log"); [ -z "$m" ] || log watch "$m"
   return 0
 }
 # 測試用：COORD_WATCH_LIB=1 source 本檔只載入函式（scripts/tests/coordinator-watch-test.sh）
@@ -40,6 +40,8 @@ if command -v inotifywait >/dev/null; then
   keep "$D/event-watch.sh" files &
 else log watch "inotifywait 未安裝，檔案事件停用（只剩 herdr 事件與定時備援）"; fi
 keep "$D/event-watch.sh" herdr &
+# 審查收尾快速路徑（2026-12-23 REVIEW-QUEUE-throughput）：同一觸發檔、不經 pump 去抖動與 .pump.lock，判定寫入／review agent 閒置即「記錄判定→關 review tab→開下一張」；備援 REVIEW_NEXT_FALLBACK 秒（review_next.py 檔頭）
+command -v inotifywait >/dev/null && { while :; do inotifywait -qq -e attrib,close_write "$TRIG" -t "${REVIEW_NEXT_FALLBACK:-300}"; python3 -I "$ROOT/scripts/py/review_next.py" --root "$ROOT" run >/dev/null 2>&1; done & }   # bash-ok: 單行 runner，邏輯在 review_next.py
 keep "$D/quota-watch.sh" &
 keep "$D/ommd-agent-report.sh" &
 

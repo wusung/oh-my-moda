@@ -7,11 +7,13 @@
 //! - plans 目錄：`<session-id>-<seq>.md`，mtime 超期即刪（FR-176-12）。預設 `~/.moda/plans`
 //!   為 ommd 專屬，session-id 不限形式；自訂 plansDirectory 只認 UUID（ommd 建立的檔名），
 //!   避免誤刪使用者自己的 `notes-1.md`。
+//! - 存檔的工具輸出 `<id>/tool-results`（REQ-294 FR-294-07）：隨 session 一起刪除，見 [`tool_results`]。
 //! - scratchpad（REQ-197 FR-197-04）：隨 session 一起刪除，見 [`scratchpad`]。
 //! - 短命子命令（如 `session list`）結束前以 [`finish_startup_sweep`] 限時等待 sweep 完成。
 //!
 //! 全程 best-effort：單檔失敗只計數、不中止；不寫 stdout；僅 debug 時 stderr 一行統計（FR-176-06）。
 mod scratchpad;
+mod tool_results;
 
 use serde::Deserialize;
 use std::fs;
@@ -29,7 +31,7 @@ const SECS_PER_DAY: u64 = 86_400;
 pub struct SweepStats {
     /// 檔名符合 session／plan 格式而被檢查的檔案數。
     pub candidates: u64,
-    /// 實際刪除的檔案數（scratchpad 以目錄計，一個 session 算 1）。
+    /// 實際刪除的檔案數（scratchpad 與 tool-results 以目錄計，一個 session 各算 1）。
     pub deleted: u64,
     /// 無法判定年齡而保守保留的檔案數。
     pub skipped: u64,
@@ -142,6 +144,7 @@ pub fn sweep_sessions(dir: &Path, period_secs: u64, now: u64, stats: &mut SweepS
             }
         }
     }
+    tool_results::sweep(dir, &expired, period_secs, now, stats);
     expired
 }
 

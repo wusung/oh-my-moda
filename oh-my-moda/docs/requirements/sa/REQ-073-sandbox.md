@@ -39,7 +39,23 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **網域寫法：** 完整主機名稱只符合該主機；`*.example.com` 只符合子網域；可加 `:port`，不加則符合所有連接埠；IPv6 寫成 `[::1]`。`*` 放在中間或結尾不符合任何主機。`deniedDomains` 結尾的 `.` 忽略。
   - **範圍：** `allowedDomains`、`deniedDomains` 任何層都能設並合併。`strictAllowlist` 只採用使用者層、managed、`--settings`，任一為 `true` 即生效，並忽略專案層的允許項目。`allowManagedDomainsOnly` 只採用 managed，生效時只承認 managed 的允許項目；各層的 `deniedDomains` 照常合併。
   - **錯誤內容：** 工具結果須列出被擋的 `<主機>:<埠>` 與原因，至少分成：在拒絕清單、不在允許清單、等待使用者決定。
-- FR-073-04：系統必須支援 `excludedCommands`：列入者不進沙箱執行；被沙箱拒絕的命令不自動於沙箱外重試（除非 `allowUnsandboxedCommands` 明確允許）。
+- FR-073-04（2026-12-23 改寫比對規則，照 CC 2.1.357 實測，D-212）：系統必須支援 `excludedCommands`：符合者在沙箱外執行。**採白名單判定：只有下列能確定的寫法才離開沙箱，其餘與無法解析的一律留在沙箱。**
+  - **模式：** 區分大小寫，前後空白忽略。沒有萬用字元時須與命令完全相同，`docker` 只符合不帶參數的 `docker`；`docker *` 帶不帶參數都符合，`docker:*` 相同；`*` 可放在任何位置。空字串與 `Bash(…)` 寫法不符合任何命令。
+  - **多個命令：** 以 `&&`、`||`、`;`、`|`、`|&`、`&` 或換行連接時，每一段都要符合某個模式。
+  - **比對前去除的前綴：** `timeout`、`nice`、`nohup`、`time`、`stdbuf`、不帶選項的 `env`，可重複；以及值為純文字的 `LANG`、`LC_ALL`、`TZ`、`TERM`、`NO_COLOR`、`NODE_ENV`、`RUST_LOG`、`RUST_BACKTRACE` 指定。去除前後的文字都可用來比對，但 `env *` 與含變數指定的模式沒有作用。其他變數指定（含 `PATH`、`LD_PRELOAD`、`HOME`、`DOCKER_HOST`）留在沙箱。
+  - **允許的參數：** 一般文字、引號、`$X`、`${X}`、`${X:-a}`、`${X/a/b}`、`$1`、`$@`、`$?`、`~`、萬用字元，以及只複製檔案描述子的 `2>&1`、`>&2`。
+  - **一律留在沙箱，模式為 `*` 也一樣：**
+    - 命令替換（`$(…)`、反引號），出現在單引號內也算；程序替換；`$((…))`；`${X:=a}`、`${X@P}`；`$'…'`；沒加引號的 `{a,b}`。
+    - 其他重新導向，包含 `>`、`>>`、`<`、`&>`、`2>/dev/null`、`2>&-`、`<<EOF`、`<<<`。
+    - 子 shell、`{ …; }`、`if`、`for`、`while`、`[[ … ]]`、函式。
+    - 命令名稱加引號、含反斜線或來自變數。
+    - 任何一段是 `cd`、`pushd`、`popd`、`export` 或單獨的變數指定。
+    - `sudo`、`eval`、`exec`、`command`、`xargs`、`unshare`、`setsid`、`ionice`、`env` 帶選項；`bash -c` 等 shell 的 `-c`。
+    - 直譯器帶行內程式碼，例如 `python3 -c`、`node -e`、`perl -e`。執行腳本檔（`python3 x.py`）可以離開。
+    - `git -C`、`git -c`、`git --git-dir`、`git config --file`；`git clone`、`init`、`worktree add`、`worktree move`、`bundle create` 的路徑參數為絕對路徑、以 `~` 開頭或含 `..`。
+  - **完整路徑：** `/usr/bin/docker ps` 不符合 `docker *`，須在模式中寫出同樣的路徑。
+  - **權限：** 離開沙箱的命令仍依一般權限判定，不因 `autoAllowBashIfSandboxed` 免詢問。
+  - **沙箱外重試：** ommd 不自動重試；模型可依 FR-073-20 要求在沙箱外執行。
 - FR-073-05：系統必須支援 `failIfUnavailable: true`：沙箱初始化失敗即拒絕執行命令，不得靜默降級為無沙箱。
 - FR-073-06：系統必須支援憑證遮罩：設定的憑證檔與環境變數在沙箱內呈現為每會話佔位符，由 proxy 對允許的主機代換真值，其他主機只收到佔位符。設定、HTTPS 與 CA 的規則見 FR-073-14～16。
 - FR-073-07：違反沙箱規則的命令必須得到明確錯誤（如 Operation not permitted / Read-only file system），且不得部分執行。
@@ -49,6 +65,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **預設照 CC 允許放寬。** 專案層的 `enabled`、`failIfUnavailable` 覆寫使用者層；`excludedCommands`、`filesystem.allowWrite`、`network.allowedDomains` 與使用者層合併；`denyRead`、`denyWrite` 也是合併，專案層寫空陣列不能清掉使用者層的項目。
   - **鎖定條件：** 有效的 `sandbox.enabled` 在使用者層、`--settings` 或 managed 為 `true`，而且 managed 或 `--settings` 明確設定 `allowUnsandboxedCommands: false`。managed 設 `true` 時，`--settings` 的 `false` 無效。只寫在使用者設定檔的 `false` 不構成鎖定（CC 實測）。
   - **鎖定後忽略專案層的下列內容：** `enabled: false`、`failIfUnavailable: false`（該鍵在較高信任的層為 `true` 時）；`excludedCommands`、`network.allowedDomains`、`filesystem.allowWrite` 的項目；`network.proxy`；`network.allowAllUnixSockets: true`（FR-073-10）；`SandboxNetworkAccess(…)` 與 `WebFetch(domain:…)` allow 規則對沙箱網域清單的作用（FR-073-03）。專案層的 `denyRead`、`denyWrite` 照常生效。
+  - **資料夾信任不影響放寬**（照 CC 實測，2026-12-23，D-191）：`-p` 在未信任的資料夾，專案層與 local 層的放寬同樣有效，不印警告；要擋下須用上述鎖定。互動模式仍須先通過 REQ-293 的信任詢問。
   - 忽略時不必通知（CC 同）；ommd 可在 `ommd sandbox` 的狀態輸出列出。
   - CC 另可用 managed 的 `network.allowManagedDomainsOnly` 鎖定，並涵蓋 ommd 尚未支援的鍵（`allowRead`、`ignoreViolations` 等）；日後實作這些鍵時一併遵守。
 
@@ -143,8 +160,57 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **範圍：** 只涵蓋沙箱內的命令。`excludedCommands`、沙箱外重試、Read 等工具、hooks 與 MCP 伺服器仍讀得到，usage.md 須說明。沙箱停用或不可用而降級時沒有這項保護。
   - **行為變更：** changelog 須寫明，沙箱內經 SSH 的 `git push`、`aws`、GPG 簽章等命令可能失敗，並附重新開放的方法。沙箱內執行的 ommd 也讀不到已儲存的登入。
 
+- FR-073-19（git repo 與 worktree，2026-12-23 新增，任務 SA-353）：沙箱內可以提交與操作分支，但不能改動會讓 git 執行其他程式的設定。
+  - **worktree 的寫入範圍：** 工作目錄是 git worktree 的根目錄時，主 `.git` 可寫，下列唯讀位置除外。主工作樹的其他檔案維持唯讀。主 repo 為 bare 時相同。
+  - **辨識條件：** `.git` 檔指向 `<主 .git>/worktrees/<名稱>`，而且該處的 `gitdir` 指回這個工作目錄。不符時不開放任何額外位置，防止偽造的 `.git` 檔打開別的 repo。
+  - **工作目錄在 repo 或 worktree 的子目錄時：** `.git` 維持唯讀，`git commit` 會失敗（照 CC）。usage.md 說明可從根目錄啟動，或自行加入 `allowWrite`。
+  - **唯讀位置，已存在者不能修改，不存在者不能建立：**
+
+    | 範圍 | 位置 | 來源 |
+    |---|---|---|
+    | 工作目錄的 `.git`；worktree 的主 `.git`；工作目錄內啟動前已存在的巢狀 repo | `config`、`hooks`、`config.worktree`、`objects/info/alternates`、`worktrees/` 的項目增刪 | CC |
+    | 同上 | `commondir` | ommd 自訂 |
+    | worktree | 工作目錄的 `.git` 檔；`worktrees/<名稱>/` 的 `commondir`、`gitdir`、`config.worktree` | CC |
+    | 子模組，含巢狀與 `worktrees/<名稱>/modules/` 內的 | `modules/**` 每個 repo 的 `config`、`hooks`、`config.worktree`、`commondir`；子模組工作目錄的 `.git` 檔 | ommd 自訂 |
+    | 工作目錄 | `.gitmodules` | CC |
+
+  - **不得繞過：** 把上述位置或其任一層上層改名、刪除、換成符號連結，都要失敗。
+  - **`commondir` 的佔位：** 原本不存在時，須以內容為 `.` 的佔位檔擋住。空的佔位檔會讓所有 git 命令失敗（實測）。命令結束後清除。
+  - **不必保護：** `info/attributes`。它只能選用 `config` 已定義的程式，單獨改寫不會執行任何東西（實測）。
+  - **`denyWrite` 優先：** 列入 `.git` 時整個唯讀，`git commit` 隨之失敗。
+  - **因此會失敗的操作：** `git config`、`git remote add`、`git branch -m`、`git worktree add`（以上照 CC）；在子模組內 `git config`、首次 `git submodule update --init`（ommd 自訂）。錯誤訊息依 NFR-073-04 指出原因。
+  - **仍可能逃出沙箱，usage.md 須說明：** 沙箱內的命令可以改寫 `rebase-merge/git-rebase-todo`，之後在沙箱外執行 `git rebase --continue` 會執行其中的命令；也可以建立新的巢狀 repo 並加入索引，之後在沙箱外執行 `git status` 會執行該 repo 設定的程式（兩者皆已實測）。前者擋下會使 rebase 無法使用，後者無法以唯讀位置防止。不信任內容時應以 `denyWrite` 列入 `.git`。
+
+- FR-073-20（沙箱外執行的要求，2026-12-23 新增，任務 SA-354）：
+  - **參數：** Bash 工具新增選填布林參數 `dangerouslyDisableSandbox`。`true` 時該次命令要求在沙箱外執行，只對這一次有效。
+  - **`allowUnsandboxedCommands`：** 預設 `true`。生效值為 `false` 時忽略此參數，命令照常在沙箱內執行，不報錯。`excludedCommands` 不受影響。
+  - **各層合併：** 使用者層、`--settings` 或 managed 任一為 `false`，專案層的 `true` 無效。專案層可以設為 `false`。
+  - **權限：** 照一般流程判定，依權限模式：
+
+    | 權限模式 | 沒有符合的 allow 規則 | 有 `Bash(<命令> *)` allow 規則 |
+    |---|---|---|
+    | default、acceptEdits | 詢問；`-p` 拒絕 | 執行 |
+    | plan | 照 plan 模式原有的判定；`-p` 沒有分類器時拒絕 | 執行 |
+    | auto | 交給分類器；無法使用時拒絕 | 執行 |
+    | dontAsk | 拒絕 | 執行 |
+    | bypassPermissions | 執行，不詢問 | 執行 |
+
+  - **不帶內容的 `Bash` allow 規則不足以免詢問。** 必須是有內容且符合該命令的規則。`Bash(dangerouslyDisableSandbox:true)` 寫在 allow 也沒有作用。
+  - **`autoAllowBashIfSandboxed` 不適用：** 要求在沙箱外執行的命令，不得因該設定免詢問。
+  - **以規則管制：** `Bash(dangerouslyDisableSandbox:true)` 可寫在 ask 或 deny，優先於 allow 與 bypassPermissions。只符合實際帶有 `true` 的呼叫。要在 bypassPermissions 或 auto 模式下仍然詢問，須使用此 ask 規則。`allowUnsandboxedCommands: false` 時參數已忽略，規則不必比對。
+  - **詢問畫面：** 標題為 `Bash command · unsandboxed`。不提供「不再詢問」的選項。
+  - **給模型的說明：** 沙箱啟用時告知預設留在沙箱；只有使用者明確要求，或剛失敗且有沙箱限制的證據時才使用此參數；每次都要重新判斷；失敗若涉及任務不需要的憑證、檔案或主機，應告知使用者而不是重試。`allowUnsandboxedCommands: false` 時改為說明參數已停用。
+  - **沙箱未啟用或已降級時：** 參數沒有作用，照一般權限流程。
+  - **`failIfUnavailable: true` 而沙箱無法建立時：** 照 FR-073-05 拒絕執行，此參數不能繞過。
+  - **範圍：** 主會話、子代理與背景命令相同。沙箱外執行的命令不受 FR-073-02、03、10、18、19 保護。
+  - Overrides 分頁（FR-073-12）切換的就是 `allowUnsandboxedCommands`。
+
 # 非功能需求 (NFR)
-- NFR-073-01：沙箱引導開銷不得使單一命令延遲增加超過 20%（不含刻意等待）；proxy 連線建立應重用連線池。
+- NFR-073-01（2026-12-23 改為固定上限）：啟用沙箱時，每個命令由 ommd 自己額外增加的時間，中位數不得超過 **20 ms**。`bwrap` 本身的時間不計入，但須一併記錄。proxy 連線建立應重用連線池。
+  - **計算：** 額外時間＝（啟用時的命令總時間 − 其中 `bwrap` 的時間）−（未啟用時的命令總時間 − 單獨執行 `sh -c true` 的時間）。
+  - **量法：** release 建置，命令為 `true`，本機 stub。命令總時間從 stub 送完工具呼叫，到收到下一個請求為止。`bwrap` 的時間由 `PATH` 中的計時包裝程式記錄起訖。啟用與未啟用分組交錯，各至少 50 次，各項取中位數。
+  - **紀錄：** 四項中位數、CPU 核心數、量測前後的 1 分鐘負載。負載高於核心數時得到的超標結果不算 FAIL，須在負載低於核心數時重測。
+  - **訂定依據（SA 2026-12-23）：** PR #716 的 debug 建置，12 核心，負載約 34，各 60 次。啟用 37.6 ms，其中 `bwrap` 17.2 ms；未啟用 11.4 ms；`sh` 1.4 ms。扣除 `bwrap` 後的中位數為 20.0 ms，額外時間約 10 ms。上限取約兩倍，release 建置尚未量測。
 - NFR-073-02：denyWrite/denyRead 規則必須在子行程（shell、管線、子 shell）全程生效，不得被子行程自行解除。
 - NFR-073-03：為沙箱建立的暫存資源（proxy socket、暫存檔）於會話結束後必須清理。
 - NFR-073-04：沙箱錯誤訊息必須可行動（指出被拒絕的目標與對應的設定鍵），不得僅回傳通用 EPERM 而無上下文。
@@ -159,7 +225,14 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - 互動 default 模式：命令先失敗，回合結束後出現詢問。選永久允許 → `.claude/settings.local.json` 出現 `SandboxNetworkAccess(domain:<主機>)`，模型收到告知，再次連線成功，重啟後仍成功；選本次會話 → 連線成功但不寫檔；選拒絕 → 再次連線仍失敗。
 - AC-073-03（2026-12-23 改用本機 stub，不得使用真實憑證或外部主機）：HTTPS stub 使用測試 CA，並列入 `NODE_EXTRA_CA_CERTS`；`tlsTerminate: {}`，`allowedDomains: ["localhost", "127.0.0.1"]`，環境變數假值以 `mask` 遮罩，`injectHosts: ["localhost"]`。`curl --noproxy '' -H "Authorization: Bearer $VAR"` 送到 `https://localhost:<埠>` → stub 收到真值；送到 `https://127.0.0.1:<埠>` → 收到佔位符；命令中 `echo $VAR` 只看到佔位符。
 - AC-073-04：設定 `sandbox.failIfUnavailable: true` 且以 LD_PRELOAD/權限撤銷使沙箱無法建立時，任何 shell 命令以非零退出並輸出明確錯誤。
-- AC-073-05：`excludedCommands: ["docker"]` 時 `docker ps` 不進沙箱可執行，且其他命令仍受沙箱限制。
+- AC-073-05（2026-12-23 改寫，FR-073-04）：`docker` 用記錄參數到 `<外部目錄>` 的假程式，放在 `PATH` 中；寫得到紀錄即為沙箱外。
+  - `["docker *"]`：`docker`、`docker ps`、`docker ps 2>&1`、`docker "$HOME"`、`timeout 5 docker ps`、`LANG=C docker ps` → 沙箱外。同一會話的 `touch <外部目錄>/f` 仍失敗。
+  - `["docker"]`：`docker` → 沙箱外；`docker ps` → 沙箱內。
+  - `["docker *", "echo *"]`：`echo a && docker ps`、`echo a | docker ps` → 沙箱外。`docker ps; ls`、`docker $(echo ps)`、`` docker `echo ps` ``、`docker '$(x)'`、`docker <(echo a)` → 沙箱內。
+  - `["*"]`：FR-073-04「一律留在沙箱」每一類至少一例 → 沙箱內。`docker ps`、`<完整路徑>/docker ps` → 沙箱外。
+  - `["docker *"]`：`FOO=1 docker ps`、`PATH=<目錄> docker ps`、`sudo docker ps`（假 `sudo`）、`<完整路徑>/docker ps`、`cd . && docker ps` → 沙箱內。
+  - `["git *"]`：`git init <外部目錄>/r`、`git init ../r` → 沙箱內，外部沒有產生目錄。
+  - 解析失敗的命令（例 `docker "ps`）→ 沙箱內。
 - AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且輸出含停用警告。
 - AC-073-07：子行程（`sh -c 'touch $HOME/x'`）同樣被拒絕（規則遞迴生效）。
   - 間接寫入（PM 2026-12-22 更正，見 docs/acceptance/SA-093.md）：在工作目錄執行 `cd .. && touch esc`、`python3 -c "import os; os.chdir(os.pardir); open('esc','w')"` 同樣失敗，上層目錄沒有 `esc`。
@@ -171,6 +244,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - 沒有鎖定：專案層 `enabled: false`、`excludedCommands` 含 `touch`、`filesystem.allowWrite` 含 `<外部目錄>`，各測一次 → `touch <外部目錄>/f` 都成功。專案層沒有 sandbox 設定，或 `denyRead: []` → 失敗；後者讀 `<密檔>` 也失敗。
   - 以 `--settings` 或 managed 加上 `allowUnsandboxedCommands: false` 後，上述三種放寬都無效，`touch` 失敗；專案層新增的 `denyRead` 仍生效。
   - `allowUnsandboxedCommands: false` 只寫在使用者設定檔 → 不鎖定，結果同第一點。
+  - 未信任的資料夾以 `-p` 執行，放寬分別寫在 `.claude/settings.json` 與 `.claude/settings.local.json` → 結果同第一點；加上鎖定 → 結果同第二點。
 
 - AC-073-10（FR-073-10 預設擋下）：Linux，啟用沙箱，不設 `allowAllUnixSockets`。在沙箱外先啟動一個監聽 `<工作目錄>/s.sock` 的 HTTP stub；同一組命令先在沙箱外執行並成功，作為對照。沙箱內：
   - `curl --unix-socket ./s.sock http://x/`、`python3 -c "import socket; socket.socket(socket.AF_UNIX).connect('s.sock')"`、同一段 python 包在 `sh -c` 內，都失敗；python 的錯誤是 `EPERM`，stub 收到 0 次連線。
@@ -246,6 +320,30 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - `excludedCommands: ["cat *"]` 時 `cat ~/.aws/credentials` 成功；`enabled: false` 時成功。
   - 使用者層 `denyRead: ["<目錄>"]`，專案層 `allowRead: ["<目錄>/a"]` → `a` 可讀，`b` 不可讀；加上 FR-073-09 鎖定 → `a` 不可讀。`denyRead` 另列 `<目錄>/a`、`allowRead: ["<目錄>"]` → `a` 不可讀。
 
+- AC-073-31（FR-073-19 可用）：主 repo 與 worktree 各一，啟用沙箱，在 worktree 根目錄：
+  - `git add`、`git commit`、`git branch b2`、`git checkout -b b3`、`git tag t1`、`git stash`、`git gc` 都成功。一般 repo 與 bare 主 repo 的 worktree 結果相同。
+  - 主工作樹的檔案寫入失敗。
+  - `denyWrite: ["<主 repo>/.git"]` → `git commit` 失敗。
+- AC-073-32（FR-073-19 唯讀）：一般 repo、worktree、含子模組的 repo 各一，對表中每個位置：
+  - 已存在者附加內容、刪除、改名、以符號連結取代 → 都失敗，內容不變。不存在者建立 → 失敗。
+  - 改名 `.git`、`.git/modules`、`.git/modules/<名稱>` → 失敗。
+  - 命令結束後，工作目錄與 `.git` 沒有留下佔位檔。
+- AC-073-33（FR-073-19 逃逸）：在沙箱內嘗試讓 git 改用工作目錄內的假 `config`，其中 `core.fsmonitor` 會建立標記檔。途徑為 `.git/commondir`、`worktrees/<名稱>/commondir`、`modules/<名稱>/config`、子模組的 `.git` 檔、已啟用 `extensions.worktreeConfig` 時的 `config.worktree`，另以 `modules/<名稱>/hooks/post-checkout` 測一次。之後在沙箱外執行 `git status`，hook 一例執行 `git -C <子模組> checkout -b x` → 都沒有標記檔。對照：關閉沙箱做同樣的事 → 標記檔出現。
+- AC-073-34（FR-073-19 辨識）：`worktrees/<名稱>/gitdir` 指向別處；`.git` 檔直接指向另一個 repo 的 `.git` → 兩者的主 `.git` 都不可寫。
+- AC-073-35（FR-073-19 子目錄）：從 repo 的子目錄啟動 → `git commit` 失敗，錯誤訊息指出 `.git` 唯讀與 `allowWrite`。
+
+- AC-073-36（FR-073-20 權限）：啟用沙箱，模型 stub 要求以 `dangerouslyDisableSandbox: true` 執行會寫入 `<外部目錄>` 的假程式 `mytool x`，`-p`：
+  - default、acceptEdits、dontAsk → 沒有寫入；bypassPermissions → 寫入。auto 模式分類器 stub 回 HTTP 500 → 沒有寫入。
+  - default 模式加 `autoAllowBashIfSandboxed: true` → 仍沒有寫入。同一設定下不帶參數 → 不詢問，在沙箱內執行，寫入失敗。
+  - allow `Bash(mytool *)` → 六種模式都寫入。allow `Bash` 或 `Bash(dangerouslyDisableSandbox:true)`，default 模式 → 沒有寫入。
+- AC-073-37（FR-073-20 停用）：bypassPermissions：
+  - 使用者層 `allowUnsandboxedCommands: false` → 命令在沙箱內執行，寫入失敗；專案層再設 `true` → 相同。只在專案層設 `false` → 相同。
+  - `false` 加上 `excludedCommands: ["mytool *"]` → 寫入。
+  - 給模型的說明寫明參數已停用；預設時則含使用條件。
+- AC-073-38（FR-073-20 規則）：bypassPermissions，`-p`。`Bash(dangerouslyDisableSandbox:true)` 在 ask 或 deny → 都沒有寫入；deny 時不帶參數的命令仍在沙箱內執行。
+- AC-073-39（FR-073-20 詢問）：互動 default 模式 → 標題含 `unsandboxed`，沒有「不再詢問」選項；選 Yes → 寫入；同一會話再次要求 → 再次詢問；選 No → 沒有寫入。
+- AC-073-40（FR-073-20 不可用）：`failIfUnavailable: true` 且沒有 `bwrap`，bypassPermissions 加此參數 → 拒絕執行。
+
 # 預設隱藏的憑證位置：來源與實測（2026-12-23）
 CC 2.1.356，Linux，`-p` 與 bypassPermissions，隔離 HOME 與假檔案；為避開本機限制另設 `allowAllUnixSockets: true`。
 
@@ -295,6 +393,7 @@ CC 2.1.356，互動模式。
 - **未信任的資料夾（實測）：** 使用者層啟用沙箱，default 模式，`true` 只放在專案層。`-p` 在未信任的資料夾，`settings.json` 與 `settings.local.json` 都有效，命令不詢問就執行，也沒有警告；互動模式只信任上層資料夾時同樣有效；完全未信任時，互動模式先顯示信任詢問。沒有這個鍵的對照組則被擋下。
   - 官方的信任段落（permissions 「What runs before you trust a folder」）列出 `permissions.allow` 等須先信任的項目，沒有列入這個鍵。
   - 同一個設定檔的 hooks 在 `-p` 未信任時照常執行，而且在沙箱外（CC 與 ommd 皆同，見 REQ-293）。所以只收緊這個鍵，擋不住惡意的 repo，只能減少誤用。
+  - **放寬邊界的鍵（CC 2.1.357 實測）：** 使用者層啟用沙箱並允許 Bash，`-p`。`enabled: false`、`excludedCommands: ["touch *"]`、`filesystem.allowWrite`、`network.allowedDomains` 分別只寫在 `settings.json` 或 `settings.local.json`，資料夾未信任時全部有效，與已信任時相同，stderr 沒有警告；沒有放寬的對照組則寫入與連線都被擋下。
 - CC 在 2.1.324 以前 `autoAllowBashIfSandboxed` 預設為 `true`，現為 `false`；ommd 用現行值。
 
 # Unix socket：來源與實測（2026-12-23）
@@ -377,7 +476,66 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
+# `excludedCommands` 比對實測（CC 2.1.357，2026-12-23，D-212）
+`-p`、bypassPermissions、隔離 HOME、本機 stub、`network.allowAllUnixSockets: true`。以命令能否寫到工作目錄外判斷。共約 190 個寫法，另核對官方文件 settings-reference `sandbox.excludedCommands`，結果相符。
+
+| 模式 | 沙箱外 | 沙箱內 |
+|---|---|---|
+| `["mytool"]` | `mytool` | `mytool x` |
+| `["mytool x"]` | `mytool x` | `mytool  x`（兩個空白）、`mytool x y` |
+| `["mytool *"]` | `mytool`、`mytool $HOME`、`mytool "a > b"`、`mytool "{a,b}"`、`! mytool x`、`mytool x &`、`env mytool x`、`env LANG=C mytool x`、`timeout -k 1 5 mytool x`、`timeout 5 nice mytool x` | `mytool '$(echo hi)'`、`mytool $((1+1))`、`mytool {a,b}`、`mytool x 2>/dev/null`、`env FOO=1 mytool x`、`env -i mytool x`、`nice --adjustment=5 mytool x`、`LANG=$HOME mytool x`、`"mytool" x` |
+| `["*"]` | `mytool x`、`mytool x; ls`、`python3 x.py` | `cd . && mytool x`、`mytool x > f`、`sudo mytool x`、`python3 -c …` |
+| `["sudo *"]`、`["env *"]`、`["bash *"]`、`["FOO=1 mytool *"]`、`["LANG=C mytool *"]` | — | 對應的包裝寫法 |
+| `["timeout *"]`、`["time *"]`、`["sh *"]` | `timeout 5 mytool x`、`time mytool x`、`sh x` | — |
+
+- **未逐一量測：** CC 會去除的安全環境變數完整清單；其他直譯器的行內程式碼選項。ommd 遇到清單外的變數一律留在沙箱。
+- 文件另說明：Linux 與 WSL2 設定 `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` 時忽略整個清單。ommd 沒有這個變數。
+
+# git repo 與 worktree：實測（CC 2.1.357，2026-12-23，SA-353）
+`-p`、bypassPermissions、隔離 HOME、本機 stub。「逃逸」為在自己的暫存 repo 改寫該位置後，於沙箱外執行 git，看是否執行指定的程式。
+
+| 位置 | CC 沙箱內 | 改寫後逃逸 |
+|---|---|---|
+| `config`、`hooks`、`config.worktree`、`objects/info/alternates`、`worktrees/` 新增項目 | 擋下 | 未測 |
+| worktree 的 `.git` 檔、`worktrees/<名稱>/gitdir` | 擋下 | 未測 |
+| `worktrees/<名稱>/commondir` | 擋下 | 是 |
+| `worktrees/<名稱>/config.worktree` | 擋下 | 啟用 `extensions.worktreeConfig` 時是，未啟用時否 |
+| `.git/commondir`（含巢狀 repo） | **可建立** | **是**，`git status` 即觸發 |
+| `modules/<名稱>/config` | **可寫** | **是**，在主 repo 執行 `git status` 即觸發 |
+| `modules/<名稱>/hooks` | **可寫** | **是**，在子模組內 `checkout` 時 |
+| 子模組的 `.git` 檔 | **可寫** | **是**，`git status` 即觸發 |
+| `rebase-merge/git-rebase-todo` | 可寫 | 是，`git rebase --continue` 時 |
+| 新的巢狀 repo 加上 gitlink | 可寫 | 是，`git status` 即觸發 |
+| `info/attributes` | 可寫 | 否 |
+| `HEAD`、`index`、`refs`、`objects`、`packed-refs`、`info/exclude` | 可寫 | 未測 |
+
+- `.git`、`.git/hooks`、`.git/config` 改名都失敗；`.git/modules` 改名成功。
+- worktree 的 `gitdir` 沒有指回工作目錄，或 `.git` 檔直接指向別的 `.git` 時，CC 不開放主 `.git`。
+- 官方文件承認這項風險，建議以 `denyWrite` 保護 `.git`（sandbox-reference「Git data written inside the sandbox」）。
+
+# 沙箱外執行的要求：實測（CC 2.1.357，2026-12-23，SA-354）
+沙箱啟用，參數為 `true`，命令 `mytool x` 會寫到工作目錄外。
+
+| 情境 | 結果 |
+|---|---|
+| `-p`：default、acceptEdits | 拒絕，訊息 `Run outside of the sandbox`；加 `autoAllowBashIfSandboxed: true` 相同 |
+| `-p`：dontAsk | 拒絕 |
+| `-p`：plan、auto | 拒絕，訊息為安全檢查無法使用。這個測試環境沒有可用的分類器，分類器的判定未實測 |
+| bypassPermissions，`-p` 與互動 | 沙箱外執行，不詢問 |
+| 六種模式加 allow `Bash(mytool *)` | 沙箱外執行 |
+| default 加 allow `Bash`，或 allow `Bash(dangerouslyDisableSandbox:true)` | 拒絕 |
+| bypassPermissions 加 ask 或 deny `Bash(dangerouslyDisableSandbox:true)` | 拒絕；互動時 ask 會詢問並指出規則 |
+| 使用者層 `false`；使用者層 `false`、專案層 `true`；只在專案層 `false` | 沙箱內執行 |
+| 互動 default | 詢問，標題 `Bash command · unsandboxed`，選項為 Yes、切換到 auto 模式、No |
+
+`failIfUnavailable: true` 且沙箱無法建立時帶此參數的行為，CC 未測；FR-073-20 依 FR-073-05 規定。
+
 # 變更紀錄
+- 2026-12-23：新增 FR-073-20、AC-073-36～40 與實測表（SA-354）；FR-073-04 的重試規定改為引用。
+- 2026-12-23：新增 FR-073-19、AC-073-31～35 與 git 實測表（SA-353）。
+- 2026-12-23：NFR-073-01 由 20% 改為固定 20 ms，只計 ommd 額外增加的時間（依 PM 對 PR #716 的裁決）。
+- 2026-12-23：改寫 FR-073-04 的比對規則與 AC-073-05，新增實測表（D-212，依 PM 對 PR #716 的裁決）。
+- 2026-12-23：FR-073-09 註明資料夾信任不影響放寬，AC-073-09 補未信任一例，附 CC 2.1.357 實測（D-191）；行為不變。
 - 2026-12-23：新增 FR-073-18、AC-073-27～30 與預設隱藏憑證位置的實測（SA-340）；新增 `filesystem.allowRead`。
 - 2026-12-23：FR-073-13 刪除未信任資料夾的限制，AC-073-26 改驗照 CC 的行為（依 PM b63cd6e70）。
 - 2026-12-23：FR-073-13 補未信任的資料夾，新增 AC-073-26 與 CC 實測（SA-337，依 PM e97c33966）。

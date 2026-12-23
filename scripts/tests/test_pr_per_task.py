@@ -313,14 +313,56 @@ class Sync(Repo):
 
 
 class ScanPush(Repo):
+    live = None   # {PR 編號: (GitHub head, mergeable)}；None → 重查結果同結果檔（head 不變、CONFLICTING）
+
     def scan(self, rows):
         self.ctx.pump_dir.mkdir(parents=True, exist_ok=True)
         (self.ctx.pump_dir / "prq-scan.started").touch()
         pr_pump.results_path(self.ctx).write_text("".join("\t".join(r) + "\n" for r in rows))
+        live = self.live if self.live is not None else {r[0]: (r[3].split()[4], "CONFLICTING") for r in rows if r[3].startswith("PR WAIT")}
+        self.live_calls = []
         buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
+        with contextlib.redirect_stdout(buf), mock.patch.object(pr_pump, "pr_live", side_effect=lambda n: (self.live_calls.append(n), live.get(n, ("", "")))[1]):
             pr_pump.scan(self.ctx, "")
         return [x.split("\t") for x in buf.getvalue().splitlines()]
+
+    def conflict_setup(self):
+        os.environ["GIT_COMMITTER_DATE"] = f"@{int(time.time()) - 1000} +0000"
+        try:
+            w, h = self.branch("SA-12-swe-9", {"oh-my-moda/crates/x/src/c.rs": "\n"})
+        finally:
+            os.environ.pop("GIT_COMMITTER_DATE", None)
+        rec = self.ctx.handoff / "SA-12-merge-platform.md"
+        rec.write_text(f"**Task ID:** SA-12\n**分支：** SA-12-swe-9\n**Worktree:** {w}\n{L.BODY_MARK}\nb\n")
+        self.age(rec, 100)
+        self.herdr('[{"tab_id":"t3","label":"swe-ommd"}]', '[{"pane_id":"wD:pC","tab_id":"t3"}]')
+        return [("14", "SA-12-swe-9", h, f"PR WAIT #14 u {h} conflict（x）", "")], h
+
+    def test_conflict_recheck_head_changed_or_mergeable(self):
+        """lead 2026-12-22 23:44（#603）：寫衝突退回單前重查 GitHub；head 已變、已可合併或查不到 → 不寫（同一情況只記一次 log）；head 相同且 CONFLICTING／UNKNOWN → 寫。"""
+        row, h = self.conflict_setup()
+        vf = self.ctx.handoff / "SA-12-verify-fail.md"
+        for live, why in (({"14": (H2, "MERGEABLE")}, "head 已變"), ({"14": (h, "MERGEABLE")}, "已可合併"), ({}, "查不到")):
+            with self.subTest(why=why):
+                self.live = live
+                self.assertEqual(self.scan(row), [])
+                self.assertFalse(vf.exists(), why)
+        self.live = {"14": (H2, "MERGEABLE")}
+        self.scan(row)
+        self.assertEqual(self.ctx.log_file.read_text().count("衝突退回單不寫"), 3, "同一情況只記一次 log")
+        self.live = {"14": (h, "UNKNOWN")}
+        self.scan(row)
+        self.assertIn(pr_pump.CONFLICT_MARK, vf.read_text())
+        self.live = {}
+        self.scan(row)
+        self.assertEqual(self.live_calls, [], "已寫過同一 head → 不再查 gh")
+
+    def test_pr_live_parses_gh(self):
+        self.fakebin("gh", f"""echo "$*" >> {self.tmp.name}/gh.log; echo '{{"headRefOid":"{H1}","mergeable":"CONFLICTING"}}'""")
+        self.assertEqual(pr_pump.pr_live("7"), (H1, "CONFLICTING"))
+        self.assertIn("pr view 7 --json headRefOid,mergeable", (pathlib.Path(self.tmp.name) / "gh.log").read_text())
+        self.fakebin("gh", "exit 1")
+        self.assertEqual(pr_pump.pr_live("7"), ("", ""))
 
     def herdr(self, tabs, panes):
         self.fakebin("herdr", f"""echo "herdr $*" >> {self.tmp.name}/herdr.log
@@ -598,6 +640,19 @@ esac''')
         self.assertTrue(r.startswith("TASKPR OPEN #41 "), r)
         self.assertIn("gh pr edit 41 --title [SA-30] 加 t --body-file -", self.calls())
         self.assertIn("驗收條件：x", (pathlib.Path(self.tmp.name) / "body").read_text())
+
+    def test_repush_keeps_hold_line(self):
+        """2026-12-23 PR-HOLD：PM／lead 在紀錄寫的「**暫緩合併：**」行，swe 重推（換新說明）時保留，只有寫入者能解除。"""
+        self.open_("SA-30", None, "加 t", "b1\n", cwd=self.wt)
+        rec = self.ctx.handoff / "SA-30-merge-platform.md"
+        rec.write_text(rec.read_text() + "\n**暫緩合併：** 等 backport（PM 裁決）\n")
+        self.prs()
+        self.assertTrue(self.open_("SA-30", "SA-30-swe-5", None, "b2\n").startswith("TASKPR OPEN #41 "))
+        self.assertEqual(L.hold_line(rec.read_text()), "等 backport（PM 裁決）")
+        self.assertEqual(rec.read_text().count("**暫緩合併：**"), 1)
+        self.assertNotIn("暫緩合併", (pathlib.Path(self.tmp.name) / "body").read_text(), "不送上 GitHub 說明")
+        self.assertTrue(self.open_("SA-30", "SA-30-swe-5").startswith("TASKPR OPEN #41 "))   # 沿用舊說明（已含該行）不重複
+        self.assertEqual(rec.read_text().count("**暫緩合併：**"), 1)
 
     def test_fix_branch_label(self):
         w, h = self.branch("RELEASE-v0.2.0-x", {"oh-my-moda/crates/x/src/r.rs": "\n"})

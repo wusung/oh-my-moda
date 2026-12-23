@@ -17,7 +17,7 @@
 |skills| `claude --help` 顯示 `--disable-slash-commands` 說明中提ieg skills，官方文件有 skill 系統【來源: claude --help】 | 未實作 | M2 |REQ-007-skills.md|
 |memory/CLAUDE.md| `claude --help` 顯示 `--settings` 與 CLAUDE.md 自動發現【來源: claude --help】 | 部分實作（oh-my-moda 有 CLAUDE.md 但未實作自動記憶功能） | M1 |REQ-008-memory.md|
 |memory 子命令|memory 子命令提供管理專案記憶檔案的能力，允許使用者列出、讀取、寫入和刪除記憶檔案。這些記憶檔案用於儲存專案特定的 AI 記憶（例如，自動記憶功能使用的主題檔案）。|未實作|M2|REQ-220-memory-subcommand.md|
-|context compaction| `claude --help` 顯示 `--autocompact` 選項【來源: claude --help】 | 未實作 | M2 |REQ-009-context-compaction.md|
+|context compaction| `claude --help` 顯示 `--autocompact` 選項【來源: claude --help】 | 已由 REQ-310 取代 | M2 |REQ-009-context-compaction.md|
 |session resume| `claude --help` 顯示 `--continue`、`--resume`、`--bg` 等選項【來源: claude --help】 | 部分實作（`--resume`、`--continue`、`/resume` 會把歷史送給模型；畫面不重播歷史，SA-335） | M1；SA-335 為開放線 v0.11.0 |REQ-010-session-resume.md|
 | session 管理 | `ommd session` 為相容入口：`list`、`attach`、`logs`、`stop`／`kill`、`rm`、`respawn` 與頂層命令共用實作與儲存；`respawn-one`、`create` 移除。CC 沒有 `session` 群組【來源: 官方文件 cli-reference】 | 部分實作（現有子命令看不到 `--bg` 建立的工作階段） | M2 | REQ-219-session.md |
 |設定檔層級| `claude --help` 顯示的 `--settings`、`--setting-sources` 選項，官方文件有用戶/專案/本地設定層級【來源: claude --help】 | 未實作 | M1 |REQ-011-config-layers.md|
@@ -118,7 +118,7 @@
 |完成條件迴圈 (/goal)| 官方文件 goal：session 範圍 Stop-hook 語義、小模型逐回合評估（met/not yet/impossible）、4,000 字元上限、`/goal clear`、背景工作 defer 評估 + check-in、`CLAUDE_CODE_GOAL_CHECKIN_MINUTES` | 未實作 | M2 |REQ-091-goal.md|
 |會話摘要 (/recap)| 官方文件 interactive-mode/commands：閒置 ≥3 分鐘且失焦後背景生成單行摘要、≥3 回合才顯示、`/recap` 手動觸發、400 字元上限、`/config` 可關、`-p` 模式不顯示 | 未實作 | M3 |REQ-092-session-recap.md|
 |成品分享 (Artifacts)| 官方文件 artifacts：發佈互動網頁到 claude.ai（私有/組織/公開）、`/artifacts` 清單、觀看者以自己 connector 帳號取數、CSP 鎖定、Team/Enterprise 組織管控與 Compliance API | 未實作 | M3 |REQ-093-artifacts.md|
-|自動壓縮視窗 (/autocompact)| 官方文件 model-config：`/autocompact [auto\\|<tokens>\\|<pct>%]`、`--autocompact`、`CLAUDE_CODE_AUTOCOMPACT_WINDOW`、`autoCompactWindow` settings；預設 50%、`0` 關閉自動壓縮、需 ≥100K 上下文模型才有滑桿 | 未實作 | M2 |REQ-094-autocompact.md|
+|自動壓縮視窗 (/autocompact)| 官方文件 model-config：`/autocompact [auto\\|<tokens>\\|<pct>%]`、`--autocompact`、`CLAUDE_CODE_AUTOCOMPACT_WINDOW`、`autoCompactWindow` settings；預設 50%、`0` 關閉自動壓縮、需 ≥100K 上下文模型才有滑桿 | 已實作舊語法；訂正待裁決（REQ-310 OQ-1） | M2 |REQ-094-autocompact.md|
 |複製回應 (/copy)| 官方文件 commands：`/copy [N]` 複製倒數第 N 則助手回應；含 code/quote 區塊時互動選擇器（單塊/整則）；`w` 寫入檔案（SSH 用）；回合中排隊執行 | 未實作 | M3 |REQ-095-copy-command.md|
 |會話改名 (/rename)| 官方文件 commands：`/rename [name]`；無參數依歷史自動命名；控制/不可見字元置換為空格、200 字元上限（v2.1.221+）；`-p` 可用；claude.ai/桌面 App 同一語義 | 未實作 | M3 |REQ-096-rename-command.md|
 |狀態檢視 (/status)| 官方文件 commands：Settings → Status 分頁；版本/模型/帳號/連線；`Session kind`（background job · attached/unattended、interactive）；回應進行中可立即執行 | 未實作 | M3 |REQ-097-status-command.md|
@@ -241,7 +241,7 @@
 | 技能背景執行 | 支援在背景中執行技能【來源: ommd --help】 | 未實作 | M2 | REQ-151-skill-background-run.md |
 
 ## 配置和功能選項
-| 自動壓縮視窗 | 自動壓縮對話視窗以管理上下文大小【來源: ommd --help】 | 未實作 | M2 | REQ-107-autocompact.md |
+| 自動壓縮視窗 | 自動壓縮對話視窗以管理上下文大小【來源: ommd --help】 | 已由 REQ-310 取代 | M2 | REQ-107-autocompact.md |
 | 排除動態系統提示詞節錄 | 能夠排除特定的動態系統提示詞節錄【來源: ommd --help】 | 未實作 | M2 | REQ-144-exclude-dynamic-system-prompt-sections.md |
 | Hook `onFailure`（`"continue"`／`"block"`）＋PreToolUse 失敗預設不阻擋（D-075） | 寫在每個 hook handler 上；`"block"` 時失敗（無法啟動、逾時、exit 非 0／2、JSON 不合 schema）視同 exit 2，Stop 類事件與 async hook 無效；未設＝不阻擋；沒有全域預設；非法值該 hook 不載入且同檔 permissions 不套用【來源: https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails；CC 2.1.353 黑箱 T01～T25】 | 未實作（ommd PreToolUse 失敗 fail-closed，不認 onFailure）；SA-311＋D-075 同 rc；PM 已採用（OQ-1＝A；SA-146 Superseded） | v0.9.0 | REQ-145-hook-onfailure-block.md |
 | 內建插件分頁 | 在 plugin 介面中顯示內建插件的分頁【來源: ommd --help】 | 未實作 | M2 | REQ-146-plugin-builtin-tab.md |
@@ -326,6 +326,14 @@
 |HTTP hook|`type: "http"` 把事件以 POST 送到網址並採用回傳的 JSON 決策；標頭只展開列出的環境變數；`allowedHttpHookUrls`、`httpHookAllowedEnvVars` 限制網址與變數【來源: https://code.claude.com/docs/en/hooks 、settings-reference；CC 2.1.356 實測】|未實作（回報 unsupported hook type，視為 hook 失敗）|v0.11.0（SA-341，前置 SA-311）|REQ-305-http-hook.md|
 |worktree 的 hook 與設定|`WorktreeCreate`／`WorktreeRemove` 取代 git 建立與清理 worktree；`worktree.symlinkDirectories` 以連結共用大型目錄；`worktree.sparsePaths` 只簽出部分目錄【來源: https://code.claude.com/docs/en/hooks 、worktrees、settings-reference；CC 2.1.356 實測】|未實作（只有 `baseRef`）|開放線（SA-342 設定、SA-343 hook；前置 SA-189）|REQ-306-worktree-hooks-and-settings.md|
 |核准提示的內容|核准提示顯示完整網址、MCP 工具全部參數、Write 內容與 Edit 差異；過長時說明省略多少【來源: CC 2.1.356 實測】|未實作（`write`、`edit` 只顯示路徑，MCP 與其他工具只顯示名稱）|v0.11.0（D-184）|REQ-307-approval-prompt-content.md|
+|工作中排隊訊息|工作中按 Enter 後訊息離開輸入列、列為排隊；工具結束後或回合結束時送出；↑ 取回、Esc 立即送【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.357 實測】|部分（工作中按 Enter 只斷行，回合結束後逐行送出）|v0.11.0（D-198、D-199）、SA-345|REQ-308-queued-messages.md|
+|hook 事件第一批|`UserPromptSubmit`、`PostToolUse`、`PostToolUseFailure`、`SessionStart`、`SessionEnd`、`PermissionRequest`、`SubagentStop`、`PreCompact` 的觸發時機、輸入、決策與 matcher 規則【來源: https://code.claude.com/docs/en/hooks ；CC 2.1.357 實測】|未實作（只有 `PreToolUse`、`Stop`、`Interrupt`）|開放線 v0.11.0，可延後到 v0.12.0（SA-346；前置 D-196、D-202）|REQ-309-hook-events.md|
+|對話壓縮（`/compact`、自動、上下文超限）|`/compact [指示]`、以模型摘要取代較舊的對話、壓縮後重新載入的內容、失敗與取消、會話紀錄與恢復【來源: https://code.claude.com/docs/en/context-window 、model-config、errors；CC 2.1.357 實測】|未實作（現行自動壓縮沒有摘要）|開放線 v0.12.0（SA-347）|REQ-310-compact.md|
+|外掛附的 hook|`hooks/hooks.json` 與 manifest `hooks` 的載入、變數與執行、生效時機、信任與政策、失敗處理【來源: https://code.claude.com/docs/en/plugins/components 、manifest-reference、loading、troubleshooting；CC 2.1.357 實測】|未實作（外掛載入但 hook 不執行）|開放線 v0.12.0（SA-348；前置 D-196、D-201）|REQ-311-plugin-hooks.md|
+|指示檔的 `@路徑` 匯入|`AGENTS.md` 等指示檔與規則檔以 `@路徑` 帶入其他檔案；相對路徑、最多四層、不重複載入、外部檔案須核准【來源: https://code.claude.com/docs/en/memory ；CC 2.1.357 實測】|未實作（只送出 `@路徑` 原文）|開放線 v0.12.0（SA-349）|REQ-312-instruction-file-imports.md|
+|互動模式的 `!` shell 模式|輸入列開頭打 `!` 直接執行命令，命令與輸出加入對話並觸發回應；停止、背景、排隊、`respondToBashCommands`【來源: https://code.claude.com/docs/en/interactive-mode 、settings-reference；CC 2.1.357 實測】|未實作（當成一般訊息送給模型）|開放線 v0.12.0（SA-350；前置 SA-303、D-198）|REQ-313-shell-mode.md|
+|MCP 使用說明與 prompt 命令|伺服器的 `instructions` 送給模型；`/mcp__伺服器__prompt` 執行伺服器提供的 prompt【來源: https://code.claude.com/docs/en/mcp ；CC 2.1.357 實測】|未實作（只接上工具與資源）|開放線（SA-351 使用說明；SA-352 prompt 命令，v0.12.0，前置 SA-318）|REQ-314-mcp-instructions-and-prompts.md|
+|互動模式的樣式與 markdown 呈現|訊息底色、提示與模式列顏色、回覆的 markdown、即時顯示、工具標頭與結果、API 錯誤【來源: 使用者截圖 2026-12-23；CC 2.1.357 實測】|部分（版面已對齊，樣式未對齊）|v0.11.0（D-200、D-213～D-216）|REQ-315-interactive-style.md|
 
 ## Changelog 比對紀錄
 
@@ -596,3 +604,7 @@
 - 官方文件巡檢 2026-12-23 `type: "http"` hook、`allowedHttpHookUrls`、`httpHookAllowedEnvVars`：已建 REQ-305
 - 官方文件巡檢 2026-12-23 `WorktreeCreate`／`WorktreeRemove` hook、`worktree.symlinkDirectories`、`worktree.sparsePaths`：已建 REQ-306
 - 官方文件巡檢 2026-12-23 `worktree.bgIsolation`：不適用（已涵蓋）：REQ-084 FR-084-08
+- 官方文件巡檢 2026-12-23 第二輪（commands、cli-reference、interactive-mode、memory、mcp、sub-agents、skills、checkpointing、headless、sessions 的命令、旗標、欄位或章節標題比對 REQ 全文；未逐句比對；cc-changelog UPTODATE v2.1.357）：指示檔 `@路徑` 匯入、`!` shell 模式、MCP `instructions` 與 prompt 命令：已建 REQ-312～REQ-314
+- 官方文件巡檢 2026-12-23 子代理 `memory` 等定義欄位：不適用（已涵蓋）：REQ-035
+- 官方文件巡檢 2026-12-23 圖片與 PDF 輸入（貼上、`@` 引用、Read 圖片）：確認為缺口，尚未建 REQ；須先確認 moda 模型端點是否接受圖片，留待下一輪
+- 官方文件巡檢 2026-12-23 `keybindings` 動作、`statusline` 輸入欄位：REQ-078、REQ-076 沒有逐項列出，留待下一輪判定

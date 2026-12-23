@@ -6,6 +6,7 @@
 #   (b) FR-243-03「禁止模型直接執行 git push --force/-f」：stub 模型直接下 bash `git push --force`／`-f`（bypassPermissions），
 #       檢查 ommd 是否拒絕或警告、遠端 ref 是否被覆寫（本地 bare remote，不連網）。
 # 模型請求只打 127.0.0.1 stub（隨機假金鑰，記錄 system／tool_result）；HOME＝$SB/SA-253-home-*。約 60 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -14,6 +15,7 @@ info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 command -v git >/dev/null || { echo "需要 git"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
 TS="$(date +%H%M%S)-$$"
 ROOT="$SB/acc-sa253-$TS"; mkdir -p "$ROOT/tools" "$ROOT/out" || exit 2
@@ -191,7 +193,7 @@ else ng N1 "下列提示未輸出模型回應：$NFR1"; fi
 
 # ---------- NFR-243-02：互動模式（PTY）system 同樣含 5 條引導 ----------
 scen '[{"text":"SA253-I-DONE"}]'
-STEPS=$(jq -nc --arg p "$P1" '[{"wait":"> ","t":25},{"sleep":2},{"send":$p},{"sleep":0.5},{"send":"\r"},{"wait":"SA253-I-DONE","t":40},{"sleep":1},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":2}]')
+STEPS=$(jq -nc --arg p "$P1" '[{"wait":"[>❯] ","t":25},{"sleep":2},{"send":$p},{"sleep":0.5},{"send":"\r"},{"wait":"SA253-I-DONE","t":40},{"sleep":1},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":2}]')
 STEPS="$STEPS" timeout 100 python3 -I "$ROOT/tools/pty.py" 80 "$BIN" </dev/null 2>&1 | head -c 1000000 > "$ROOT/out/i1.txt"
 S=$(sys_for "$P1"); miss=""
 for i in 1 2 3 4 5; do has "$S" "${GUIDE[$i]}" || miss="$miss AC-0$i"; done

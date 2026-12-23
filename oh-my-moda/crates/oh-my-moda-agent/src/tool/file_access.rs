@@ -84,6 +84,11 @@ impl FileTarget {
         self.path.to_str()
     }
 
+    /// 路徑一律換成 [`Self::opened`] 的參數。
+    pub fn opened_args(&self, args: &Value) -> Value {
+        self.opened().map_or_else(|| args.clone(), |path| self.with_path(args, path.to_string()))
+    }
+
     /// 給其他閘門（工作目錄圍欄、worktree、hook）的參數：字面與實際開啟的檔案可能不同時
     /// （`~/`、`..`），換成工具會開啟的絕對路徑；其餘保持模型寫的樣子。
     pub fn gate_args(&self, args: &Value) -> Value {

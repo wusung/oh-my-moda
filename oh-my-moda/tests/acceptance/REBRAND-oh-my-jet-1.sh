@@ -3,6 +3,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 範圍：使用者可見商標 oh my moda → oh my jet（產品顯示名稱、歡迎框、--version、--help、changelog／GitHub Release 標題、docs/usage.md）。
 # 不改（出現 oh-my-moda 不算失敗）：crate 名、執行檔名 ommd、設定目錄、repo／worktree 路徑、herdr workspace、skill 名、scripts 內寫死路徑。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -16,6 +17,7 @@ REAL_HOME=$HOME; PRE=$(real_hash)
 
 # 隔離 HOME（INCIDENT-claude-json-purge 2026-12-20），清除會影響行為的環境變數
 for v in $(env | grep -oE '^(OMMD|MODA|ANTHROPIC)_[A-Z0-9_]*'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export HOME="$SB/REBRAND-oh-my-jet-1-home"; mkdir -p "$HOME"
 JET='oh[ -]my[ -]jet'
 

@@ -3,12 +3,14 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 不連外網：假 HOME 的 ~/.gitconfig 以 url.<file://fixture>.insteadOf 把 https://github.com/ 與 git@github.com: 改寫到沙盒內 bare repo；
 # PATH 前置 git shim 記錄 ommd 叫用的 git 參數（判定「解析失敗不發網路請求」）；模型請求只送 127.0.0.1 stub（隨機假金鑰）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 info() { echo "INFO $1 $2"; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 unset GIT_CONFIG_COUNT GIT_CONFIG_GLOBAL GIT_DIR GIT_WORK_TREE https_proxy HTTPS_PROXY http_proxy HTTP_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY
 export HOME="$SB/SA-134-home"; mkdir -p "$HOME"
 export GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
@@ -133,7 +135,7 @@ PY
 timeout 300 python3 -I "$ROOT/tools/stub.py" "$ROOT/port" "$ROOT/stub.log" & SP=$!; trap 'kill $SP 2>/dev/null' EXIT
 for _ in $(seq 1 25); do [ -s "$ROOT/port" ] && break; sleep 0.2; done
 export OMMD_MODEL=moda OMMD_BASE_URL="http://127.0.0.1:$(cat "$ROOT/port")" OMMD_API_KEY="$KEY"
-STEPS='[{"wait":"> ","t":20},{"sleep":1.5},{"mark":"INSTALL"},{"send":"/plugin install qaowner/qafix"},{"sleep":0.5},{"send":"\r"},{"sleep":8},
+STEPS='[{"wait":"[>❯] ","t":20},{"sleep":1.5},{"mark":"INSTALL"},{"send":"/plugin install qaowner/qafix"},{"sleep":0.5},{"send":"\r"},{"sleep":8},
  {"mark":"INVOKE"},{"send":"/qafix"},{"sleep":0.5},{"send":"\r"},{"sleep":6},{"mark":"END"},{"send":"/exit"},{"sleep":0.4},{"send":"\r"},{"sleep":1.5}]'
 (cd "$P" && HOME="$H" GITLOG="$GITLOG" STEPS="$STEPS" timeout 60 python3 -I "$ROOT/tools/pty.py" 45 "$BIN" | head -c 1000000 > "$ROOT/c1p.screen")
 SEG_I=$(sed -n '/<<MARK INSTALL>>/,/<<MARK INVOKE>>/p' "$ROOT/c1p.screen" | grep -v '^\s*$' | tail -8 | cut -c1-160)

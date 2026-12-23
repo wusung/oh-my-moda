@@ -63,3 +63,5 @@
 - 範圍外發現：執行中預先打好的字，turn 結束後按 Ctrl+U 刪不掉，按 Ctrl+C 多半會直接送出。
 - 執行檔 sha256 `0e633a9f2dca729a…`；log：`/home/ubuntu/Workspace/ommd-sandbox/q/rnCS/log`（20 PASS、2 FAIL）。
 - 紀錄：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-118.md` 最後一段。`SA-060.sh`、`SA-118.sh` 等整輪回歸結束後提交。
+
+**Done：**（lead，2026-12-23）SA-060 經 PM 判定 PASS，已為 Done。SA-118 經 PM 判定 FAIL，不擋 v0.9.0，修正由 D-188 處理。範圍外發現已登錄為 D-189，在 v0.10.0-rc.6 重測未重現，PM 已改 Done。兩支腳本已提交（023e3f5e3）。
