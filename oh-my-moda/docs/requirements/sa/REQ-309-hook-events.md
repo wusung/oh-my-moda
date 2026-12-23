@@ -1,6 +1,6 @@
 # REQ-309：hook 事件第一批（輸入、工具結果、會話、核准、子代理、壓縮）
 
-**狀態：** 待 PM 採用（SA，2026-12-23）。**任務：** SA-346。
+**狀態：** PM 已採用（2026-12-23；OQ-1、OQ-2 已裁決，「ommd 自訂」項目全部核准）。**任務：** SA-346。
 **相關：** REQ-004（決策輸出、`additionalContext`、逾時）、REQ-145（`onFailure`）、REQ-305（HTTP hook）、REQ-288（prompt hook）、REQ-167（managed 限制）、REQ-293（資料夾信任）、REQ-051（safe mode）、REQ-021（`--bare`）、REQ-308（排隊訊息）、REQ-300（並行工具）、REQ-129（心跳）。
 
 # 功能描述
@@ -82,6 +82,7 @@
 - **FR-309-01 事件登記：** 每個事件一個檔案，登記在顯式清單，清單記錄事件名稱、matcher 對象、可用的輸出欄位、預設逾時與 `onFailure` 的效果。支援後同步從 D-201 的警告清單移除，並更新 `docs/usage.md`。
 - **FR-309-02 matcher：** 依上節的 CC 規則，所有事件共用，包含既有的 `PreToolUse`。不支援 matcher 的事件忽略該欄位。
   - 改變 `PreToolUse` 會讓原本靠部分比對而觸發的 hook 不再觸發。這類 matcher 在啟動時若不符合任何已知工具名稱，警告一次並說明須寫完整名稱或正規表示式（ommd 自訂）。須寫入 changelog。
+  - 完整名稱正確、但不再涵蓋相似名稱的 matcher（`Edit` 不再符合 `NotebookEdit`）不警告，因為這是 CC 的正常寫法；changelog 與 `docs/usage.md` 須以這個例子說明，把關 hook 應寫 `Write|Edit|NotebookEdit`（PM 裁決）。
 - **FR-309-03 執行：** 同一事件符合的 hook 並行執行，全部完成才合併；`PermissionRequest` 見 FR-309-13。結果依設定順序合併，不受完成順序影響（ommd 自訂，與 FR-004-10 一致）。每個事件的 hook 彼此獨立，一個失敗不影響其他。
 - **FR-309-04 輸入：** 欄位名稱與型別照 CC。工具名稱與 `tool_input` 沿用 PreToolUse 的轉換（D-183）。尚無法提供的選用欄位省略，不填假值。實作時至少提供上表的事件欄位與 `session_id`、`transcript_path`、`cwd`、`permission_mode`、`prompt_id`；子代理內的事件加 `agent_id`、`agent_type`。輸入不得含金鑰與請求標頭。
 - **FR-309-05 輸出：** JSON 的判定依 REQ-004 FR-004-11、13：整個 stdout 為一個 JSON 物件，前後只能有空白。`additionalContext` 與純文字的轉義、10,000 字元上限、保存與重放依 FR-004-13。`PreToolUse` 的 `deny` 寬鬆解析（REQ-004 OQ-1）不擴及新事件。`block`（`PermissionRequest` 為 `decision`）因前後有文字而未採用時，每個 hook 每個會話警告一次（ommd 自訂，同 REQ-004 OQ-2）。
@@ -101,7 +102,7 @@
 - **FR-309-11 觸發與結果：** 照上節的時機與輸出。所有工具都適用，含 MCP、技能與子代理內的呼叫。並行呼叫各自觸發，內容對應自己的工具結果。`tool_response` 使用 CC 的結構；ommd 自有、CC 沒有的工具，以實際結果物件提供。
   - 使用者中斷工具時不觸發。
 - **FR-309-12 `updatedToolOutput`：** 結構符合時取代模型看到的結果，並套用 REQ-294 的長度上限。內建工具依 CC 的結構驗證；MCP 工具接受字串或內容區塊陣列，`updatedMCPToolOutput` 只適用 MCP 工具。
-  - 結構不符時的處理見 OQ-1。
+  - 結構不符時照 CC 交出原始結果，並且每次都警告使用者，指出 hook 與不符的欄位，不印出內容（OQ-1 裁決）。`docs/usage.md` 須註明：遮蔽敏感內容時，結構不符會讓模型看到原始結果。
   - 多個 hook 都改寫時，採用設定順序的最後一個。
   - 改寫只影響模型看到的內容，不改變已發生的動作。文件須註明不能用它阻止工具執行。
 
@@ -173,7 +174,7 @@
   被擋下後以 `-c` 繼續 → 請求不含被擋下的原文。技能含內嵌命令而被擋下 → 內嵌命令沒有執行。
 - **AC-309-05（`UserPromptSubmit`，互動）：** 擋下 → 顯示理由，之後可繼續輸入。hook 執行 4 秒，期間按 Esc → 沒有請求，文字回到輸入列。工作中排入兩則 → 各觸發一次，且在排入時。
 - **AC-309-06（`PostToolUse`）：** `echo ORIG`：`additionalContext`、`block`、exit 2、`onFailure: "block"` 加 exit 1 → 下一次請求在工具結果後有對應內容，且保留 `ORIG`；`continue: false`、同上加 exit 2 → 沒有下一次請求；純文字 → 沒有送出。命令被權限拒絕、工具不存在 → 不觸發。
-- **AC-309-07（`updatedToolOutput`）：** Bash 完整結構、Read 完整結構、MCP 字串 → 模型只看到新內容。字串、缺少欄位、`null` 用於 Bash → 依 OQ-1 的裁決。兩個 hook 改寫，先設定者延遲 1 秒 → 採用後設定者。
+- **AC-309-07（`updatedToolOutput`）：** Bash 完整結構、Read 完整結構、MCP 字串 → 模型只看到新內容。字串、缺少欄位、`null` 用於 Bash → 模型看到原始結果，每次都有警告，警告不含工具結果。兩個 hook 改寫，先設定者延遲 1 秒 → 採用後設定者。
 - **AC-309-08（`PostToolUseFailure`）：** `exit 3` → `error` 第一行為 `Exit code 3`；`additionalContext`、`block`、exit 2 都送達；`continue: false` → 回合繼續。Read 不存在的檔案 → 觸發。
 - **AC-309-09（`PermissionRequest`，default 模式，`python3 s.py m1`）：**
 
@@ -227,7 +228,8 @@
 - 技能與子代理 frontmatter 的 hook：另行處理。
 - `watchPaths`、`reloadSkills`：等 `FileChanged` 與技能重新載入。
 
-# 開放問題（待 PM 裁決）
+# 開放問題（PM 已裁決，2026-12-23）
+- **裁決：** OQ-1 照 CC 交出原始結果，每次警告。OQ-2 `deny` 優先；與 CC 不同的理由是安全：同一組設定不應隨執行時間改變核准結果。
 - **OQ-1：`updatedToolOutput` 結構不符時怎麼辦？** CC 不提示，直接把原始結果交給模型。這個欄位常用於遮蔽敏感內容，靜默改用原始結果會洩漏。建議：仍照 CC 交出原始結果，但每次都警告使用者，指出 hook 與不符的欄位（警告為 ommd 自訂）。另一個做法是改以錯誤訊息取代結果，較安全但與 CC 不同，會讓 CC 上可用的 hook 在 ommd 失去工具結果。
 - **OQ-2：多個 `PermissionRequest` hook 的結果衝突時怎麼辦？** CC 由先完成者決定，同一組設定有時執行、有時拒絕。建議 `deny` 優先（FR-309-13），結果固定，且不比 CC 寬。代價是須等所有 hook 完成才能核准；詢問畫面同時存在，使用者仍可先回答。
 
@@ -236,3 +238,4 @@
 
 # 變更紀錄
 - 2026-12-23：初版（SA，SA-346）。
+- 2026-12-23：PM 採用；裁決 OQ-1、OQ-2，補 FR-309-02 的 matcher 說明、FR-309-12 與 AC-309-07 的預期結果。
