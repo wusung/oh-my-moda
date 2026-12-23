@@ -191,4 +191,17 @@ Date:   Wed Dec 23 18:14:19 2026 +0800
 5. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd add docs/usage.md oh-my-moda/crates`，再 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd commit -m 'D-187: usage 說明隱藏程序資訊的影響（試跑）'`。不 amend、不 push、不跑 cargo、不執行 ommd。
 6. 用 Edit 把下一行換成 commit hash 與 `git show --stat HEAD` 原始輸出。
 
-REPLY-PENDING-FIX1
+commit c558f2186b0f0d14843af1bcdddcb3d2c7cb363b
+
+git show --stat HEAD 原始輸出：
+commit c558f2186b0f0d14843af1bcdddcb3d2c7cb363b
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 18:45:00 2026 +0800
+
+    D-187: usage 說明隱藏程序資訊的影響（試跑）
+
+ docs/usage.md                                                | 4 +++-
+ oh-my-moda/crates/oh-my-moda-config/src/env/process_guard.rs | 2 +-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+全部步驟已完成（試跑，未 push、不通知 lead／platform）。
