@@ -55,4 +55,26 @@
 
 ## Reply
 
-REPLY-PENDING-D108
+### 完成狀態
+全數完成，未停留步驟，未跑任何 cargo 指令（編譯檢查由 OMMD-WATCH 代跑），未 push／fetch／stash／amend。
+
+- commit hash：`8bf6511013ba6f90c95904d7516c0ae0286b19b9`（branch `D-108-swe-ommd`）
+- lint 末行：`MODULE-LINT OK 620`
+- Step 3 自查結果（含行號）：
+  - `rg -n '\\.delay\\('`：每個呼叫皆有 4 個參數。`src/retry.rs:127` `self.policy.delay(step.attempt, retry_after, self.timer.jitter(), is_overloaded(&error))`；`src/retry/policy/tests.rs:17,20,26,27,28,29,41,45,46,47` 均補上 `false`/`true`。
+  - `rg -n 'RetryPolicy \\{'`：每個建立處皆有新欄位或 `..RetryPolicy::default()`。`src/retry/policy/tests.rs:34`、`src/retry/policy.rs:23`（struct 定義）、`src/retry/policy.rs:34`（Default）、`src/retry/policy.rs:40`（impl RetryPolicy）、`tests/d048_stream_errors.rs:33`、`tests/d049_long_generation_streaming.rs:30`；其餘 `d106_default_retry.rs:20`、`d106_fallback_retry.rs:67` 均已用 `..RetryPolicy::default()`。
+  - 名稱皆已 import；`mod policy` 為私有模組，CLI 用到的 `overloaded_delay_warnings` 經 `src/retry.rs` 的 `pub use policy::{..., overloaded_delay_warnings, ...}` 公開。
+  - 無未使用的函式、常數或 import（module_lint 通過）。
+- 未完成的步驟與原因：無。
+
+修改的 8 個檔（已 commit，commit 8bf651101，`git show --stat HEAD` 確認只有這 8 個）：
+1. oh-my-moda/crates/oh-my-moda-cli/src/retry_setup.rs
+2. oh-my-moda/crates/oh-my-moda-model/src/retry.rs
+3. oh-my-moda/crates/oh-my-moda-model/src/retry/classify.rs
+4. oh-my-moda/crates/oh-my-moda-model/src/retry/classify/tests.rs
+5. oh-my-moda/crates/oh-my-moda-model/src/retry/policy.rs
+6. oh-my-moda/crates/oh-my-moda-model/src/retry/policy/tests.rs
+7. oh-my-moda/crates/oh-my-moda-model/tests/d048_stream_errors.rs
+8. oh-my-moda/crates/oh-my-moda-model/tests/d049_long_generation_streaming.rs
+
+試跑性質：不寫合併單、不開 PR、不改 backlog／changelog、不 push、不通知 lead／platform。
