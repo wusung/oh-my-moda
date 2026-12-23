@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-725-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6d48145714f724fc3640394f97c76009c3b0ae34
+**Review：** PASS
+
+摘要：已讀完整份 diff，並對照 main 的 regress-acceptance.sh、pump.sh 規則 6b、regress_home_guard.py 與來源單 SA-196-regress-timeout-coordinator.md。三處 timeout（基準、受測 .py／.sh）都改用同一查詢，SA-196 為 600 秒、其餘 300 秒；查詢失敗退回 300，命令替換不影響後續 `$?` 對 124／86 的判斷。明確設定的 REGRESS_TIMEOUT 仍優先，repo 內沒有使用非整數值的呼叫端。規則 6b 為背景啟動，home guard 的子行程呼叫沒有另設時限，600 秒不會被外層中斷。scripts.md 與 ACCEPT-procedure-qa.md 已同步，未見繞過防護、憑證外洩或無關改動。
+
+限制：本審查只讀，未執行測試；測試只做靜態核對。來源單 AC3 要求 `.regress.lock` 閒置時才合入，由合併端確認。
