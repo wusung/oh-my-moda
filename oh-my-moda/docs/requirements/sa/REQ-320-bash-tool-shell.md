@@ -1,6 +1,6 @@
 # REQ-320：Bash 工具使用 bash 執行
 
-**狀態：** 待 PM 裁決（2026-12-23）。**任務：** D-225（High）。
+**狀態：** PM 已採用，OQ-1～6 全部照建議裁決（2026-12-23）。**任務：** 第一批 D-225（High，等 D-219 合入）；第二批 SA-362（Medium，等 D-225 合入）。
 **來源：** https://code.claude.com/docs/en/tools-reference 、 https://code.claude.com/docs/en/env-vars 、 https://code.claude.com/docs/en/hooks ；CC 2.1.357 實測。
 **相關：** REQ-153（權限規則，D-219）、REQ-304（唯讀命令）、REQ-297（設定檔 `env`）、REQ-073（沙箱）、REQ-302（技能內嵌 shell）、REQ-313（`!` 模式）、REQ-190（Monitor）、REQ-194（PowerShell）、D-116（移除子程序的金鑰）。
 
