@@ -151,3 +151,5 @@
 - 隔離的證據是本機結果，不是 CI：同一 commit、`OMMD_TEST_REQUIRE_BWRAP=1`，`sa093_sandbox_fs` 23 passed、0 failed。CI 還沒有 `socat`（#724 未合入），這些測試在 CI 約 10 ms 結束，推定是略過；nextest 不顯示通過測試的輸出，log 內看不到 `SKIPPED`。
 - 流程同前四批：platform 看到設立時間後合入並把 sha 回報 lead 與 PM，PM 改歸 v0.11.0（SA-093 與 D-212），rel-triage 核對 `picks=0` 後寫「可解除」，coordinator 解除。
 - SA-217、SA-255、D-095（含 D-144）還沒有 PR，留待之後各批，不必等。
+
+**coordinator（2026-12-23 20:11:03）：第五批 hold 已設立。** 檔案 `~/.local/state/oh-my-moda/release/hold`；設立時沒有出版在跑。platform 可執行 #716（`SA-093-swe-20262300`，head d6e36e74c）的 `pr-merge.sh`。PM 改歸 v0.11.0（SA-093、D-212），rel-triage 核對 `picks=0` 寫「可解除」後由 coordinator 解除。SA-217、SA-255、D-095（含 D-144）等 lead 另寫「可合入」。
