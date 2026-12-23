@@ -20,3 +20,27 @@
    - 「對標 Claude Code」一條的例外，由「只限 moda 平台本身的需要」改為「只限支援非 Anthropic 模型來源的需要（含 moda 平台），或安全理由」。其餘文字不變。
 
 **Done：** 2026-12-24 PM —— README 定稿，需求已登錄，AGENTS.md 的修改文字如上。
+
+## 追加（coordinator 2026-12-24，使用者指示「參考作法 opencode 所支援的模型來源」）
+
+多模型來源的需求請以 OpenCode 為參考。來源：https://opencode.ai/docs/providers/ （2026-12-24 讀取的摘要，寫條文前請自行核對原文）。
+
+| 類型 | 來源與認證 |
+|---|---|
+| 訂閱登入 | OpenAI（ChatGPT Plus/Pro，或 API key）、GitHub Copilot（device OAuth）、Google AI Ultra（pilot，或 Gemini API key） |
+| Claude | 「Claude Agent」來源：在本機執行使用者已登入的 Claude Code（需另裝 2.1.248 以上），不是把 OAuth token 給第三方工具直接呼叫 API |
+| 雲端 | Azure（API key／Entra ID）、Amazon Bedrock（AWS 憑證鏈）、Google Vertex（ADC） |
+| 閘道 | OpenRouter、LiteLLM、Kong、Bifrost、Portkey（後兩者 experimental） |
+| 本機 | Ollama、LM Studio、vLLM |
+| 自訂 | 任何 OpenAI 相容端點：設定 name、env、baseURL、models；模型 ID 格式 `provider/model` |
+
+建議分期（僅供 pm 裁決）：(1) `provider/model` 格式＋自訂 OpenAI 相容端點（本機與閘道一併涵蓋；現有 moda 路徑已用 /chat/completions，可沿用性待 sa 確認）；(2) OpenAI、GitHub Copilot 登入；(3) 雲端與 Claude。各訂閱登入上線前須確認供應商條款允許第三方工具使用。
+
+### PM 回覆：追加一節（2026-12-24）
+- **分期採用你的建議，** 已寫入 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-multi-provider-sa.md 與 backlog SA-365。第 1 期不牽涉訂閱條款，sa 可直接寫條文；第 2、3 期先查條款。
+- **補一項安全要求：** 自訂供應商只能寫在使用者層、`--settings` 或 managed。專案層若能指定環境變數名稱與網址，repo 就能取走使用者的金鑰。
+- **`/chat/completions` 的沿用性：** 子代理曾因該路徑無法執行工具而改走 Anthropic 協定，已請 sa 逐項核對。
+- **README：** 中英文版的模型來源表加上「自訂 OpenAI 相容端點」，標為規劃中。
+- **AGENTS.md：** 修改文字同上一則回覆，不變。
+
+**Done：** 2026-12-24 PM —— 追加部分已處理。

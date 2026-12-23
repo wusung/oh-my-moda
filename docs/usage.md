@@ -3089,6 +3089,16 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 { "disallowedTools": ["Bash"], "allowedTools": ["Bash(git *)", "Edit"] }
 ```
 
+> **已知限制（尚無修正版，D-239）：有組織管理層（managed）設定時，使用者與專案的 `disallowedTools` 可能整組失效，已禁用的工具會恢復。**
+>
+> | 版本 | 失效的情況 |
+> |---|---|
+> | v0.10.0 | managed 設定了 `disallowedTools` |
+> | v0.9.0 | 只要有 managed 設定檔，不論有沒有寫這個鍵 |
+> | v0.8.0 | 設定檔的 `disallowedTools` 一律沒有作用，與 managed 無關 |
+>
+> v0.9.0、v0.10.0 請把要禁用的工具全部寫進 managed 的 `disallowedTools`。三個版本都可以改用 `permissions.deny`，它會合併 managed 與其他層的規則。
+
 - 查看目前清單：互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
 - `/permissions` 會逐層列出所有 settings 層（user→project→local→CLI→managed），由 D-096 設定各層逐鍵深合併後呈現；managed 層最高，各層分段解析並剔除壞欄位，整檔語法錯誤 fail-closed 僅略過該層。
 
