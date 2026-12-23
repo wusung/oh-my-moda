@@ -96,6 +96,61 @@ fn typed_ahead() -> String {
     String::from_utf8(take_pending_bytes()).unwrap()
 }
 
+fn veol() -> libc::cc_t {
+    esc_key::termios().unwrap().c_cc[libc::VEOL]
+}
+
+/// D-218：詢問期間的 Esc、以 ESC 開頭的序列，以及各種結束方式之後的終端設定。
+fn escape_while_asking() {
+    let mut kb = Keyboard::attach();
+    let before = veol();
+    listen_esc(true);
+    for keys in ["\x1b", "y\x1b", "\x1b\x1b[A"] {
+        let show = || {
+            assert_eq!(veol(), ESC);
+            Ok(kb.send(keys))
+        };
+        ask_line(show, &mut String::new()).unwrap_err();
+        assert!(esc_seen(), "{keys:?}");
+        assert_eq!((typed_ahead().as_str(), veol()), ("", before), "{keys:?}：半個答案不得留下");
+        listen_esc(true);
+    }
+    // 序列不是 Esc：原樣留在答案裡，由呼叫端判為無效。
+    for keys in ["\x1b[A\n", "\x1bx\n", "n\x1b[B\n", "\x1b[200~a\x1bb\x1b[201~\n"] {
+        let mut answer = String::new();
+        ask_line(|| Ok(kb.send(keys)), &mut answer).unwrap();
+        assert_eq!((answer.as_str(), esc_seen()), (keys, false));
+    }
+    // 後半段晚 10 ms 才到，仍是同一個序列。
+    let mut late = kb.0.try_clone().unwrap();
+    let show = || {
+        kb.send("\x1b");
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(10));
+            late.write_all(b"[A").unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            late.write_all(b"\n").unwrap();
+        });
+        Ok(())
+    };
+    let mut answer = String::new();
+    ask_line(show, &mut answer).unwrap();
+    assert_eq!((answer.as_str(), esc_seen(), veol()), ("\x1b[A\n", false, before));
+    // 取消與 panic 也要還原。
+    ask_line(|| Ok(request_cancel()), &mut String::new()).unwrap_err();
+    assert_eq!(veol(), before);
+    let panicked = std::panic::catch_unwind(|| ask_line(|| panic!("測試用"), &mut String::new()));
+    assert!(panicked.is_err());
+    assert_eq!((veol(), esc_key::active(), prompt_waiting()), (before, false, false));
+    // 沒有回合在監看時不改設定。
+    listen_esc(false);
+    let show = || {
+        assert_eq!(veol(), before);
+        Ok(kb.send("y\n"))
+    };
+    ask_line(show, &mut String::new()).unwrap();
+}
+
 #[test]
 #[ignore = "由本檔其他測試以子行程執行"]
 fn child() {
@@ -157,6 +212,7 @@ fn child() {
             assert!(!esc_seen());
             assert_eq!(typed_ahead(), "\x1b[Acd");
         }
+        Ok("esc-answer") => escape_while_asking(),
         Ok("cancel") => {
             let mut kb = Keyboard::attach();
             ask_line(|| Ok(request_cancel()), &mut String::new()).unwrap_err();
@@ -217,6 +273,11 @@ fn immediate_answers_are_always_used() {
 #[test]
 fn escape_typed_before_the_prompt_interrupts() {
     run_child("esc", Stdio::null());
+}
+
+#[test]
+fn escape_during_the_prompt_interrupts_and_sequences_do_not() {
+    run_child("esc-answer", Stdio::null());
 }
 
 #[test]

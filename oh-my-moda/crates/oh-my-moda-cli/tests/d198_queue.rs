@@ -184,8 +184,8 @@ fn ac05_interrupt_sends_the_queue() {
         screen.typed("draft");
         screen.wait_input("draft");
         screen.key(key);
-        // 被中斷的 `go` 沒有回覆，與後面兩則同屬一則 user 訊息。
-        assert_eq!(last_user(&stub.request(2, &screen)), ["go", "m1", "m2"], "{key}");
+        // 被中斷的 `go` 沒有回覆，與中斷說明（D-217）、後面兩則同屬一則 user 訊息。
+        assert_eq!(last_user(&stub.request(2, &screen)), ["go", "[Request interrupted by user]", "m1", "m2"], "{key}");
         let rows = screen.wait_input("draft");
         assert!(Bar::parse(&rows).unwrap().queue.is_empty(), "{key}");
         assert!(rows.iter().any(|l| l.contains("Interrupted")), "{key}：\n{}", rows.join("\n"));
