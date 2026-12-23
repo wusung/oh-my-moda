@@ -29,3 +29,11 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 00:39:17）：** 要修：herdr-prompt-guard.sh 比照 seal 把 prep 納入備份放行並給專用訊息；提供 prep 完工出口（無未提交改動且派工單 Reply 晚於最後 commit → 可關 tab，swe_facts／pump 同步不佔名額）；release_line_commits 等 git 呼叫失敗即 Fail；補 hook 測試、同步 reference。交背景修正後重推。
+
+**Done（coordinator 2026-12-24）：** 已重推，新 head 62a5fc109，POLICY auto，交 review 重審（先合入 origin/main，無衝突）。
+- 完工出口：swe_facts.py 新增 prep_stage()（比照 seal → wait）：prep/* 分支無未提交改動、派工單 ## Reply 有內容且修改時間不早於最後 commit → wait（hook 放行、規則 2 關 tab、釋放 REL_CAP 名額）；否則 prep 並寫明下一步；git status／log 失敗或逾時判 prep。
+- herdr-prompt-guard.sh：備份放行改為 dev|handoff|fix|seal|prep；新增 prep 專用拒絕訊息（完工條件或先備份），不再落到要求合併單的 `*)`。
+- pump.sh：prep 比照 seal 每 600 秒推本人一次，不催 task_pr.py。
+- task_pr.py release_line_commits：for-each-ref、rev-list、rev-list --stdin 任一結束碼非 0（含逾時）即 Fail「無法核對出版線 commit；為安全起見不開 task PR」。
+- reference：automation.md 規則 2、scripts.md、guards.md、roles.md 同步。
+- 測試：swe_facts*／test_pr_per_task 130 項 OK（新增 test_prep_branch_done_exit、test_release_line_git_failure_fails_closed；舊程式 3 項 FAIL）；hooks-test E2E PASS 710（新增 prep 6 項，舊 hook 下 prep 專屬 3 項 FAIL；另 2 項為無關效能不穩，新版重跑未出現）；pump-blocker 135 PASS；bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
