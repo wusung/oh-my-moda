@@ -85,6 +85,7 @@ pub(crate) fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
 /// teleport_mode=true，teleport_origin/teleport_current 皆設為載入的會話，
 /// 使裸 `/teleport` 能返回啟動時載入的會話（REQ-053 AC-053-01／AC-053-04）。
 pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>, is_teleport: bool) {
+    oh_my_moda_agent::tool::output_limit::cleanup::install(); // SA-314：啟動時安裝一次
     let Some(id) = session else { return };
     let store = SessionStore::with_default_dir();
     let path = store.messages_path(&id);
