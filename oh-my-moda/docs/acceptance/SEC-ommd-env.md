@@ -47,3 +47,14 @@ ACCEPTANCE PASS
 | 會話檔本身的權限 | `644`；所在目錄為 `700`，其他使用者進不去 |
 
 QA 實測：PASS（#1、#2 的 PreToolUse、#3、#4；#2 的 SessionStart 此版無法觸發，待 PM 判定）
+
+## PM 判定（2026-12-23，v0.9.0-rc.9，b192613bb）
+
+- 核對：qa 紀錄（70c1faf27）與原始 log（`/home/ubuntu/Workspace/ommd-sandbox/q/Hyf5/log`，6 PASS、0 FAIL）相符，執行檔 sha256 與部署版相同。各項都看得到對照變數 `SEC_CONTROL`，主程序的請求也帶假金鑰，證明 `env` 有執行、金鑰有載入。
+- Bash 工具（`-p` 與互動）、PreToolUse 與 Stop hook、session 目錄 700、CI `build-test`：PASS。這次是實際執行的證據，取代先前只搜尋原始碼的判定。
+- **裁決 1：** 本版沒有 `SessionStart` 事件，不適用，不算 FAIL；Stop hook 的補測可以採計。
+- **裁決 2：** Bash 命令可由 `/proc/<ommd 的 PID>/environ` 讀到主程序的金鑰，屬實，另立 D-187。本項的條件是「子程序的環境不含憑證」，已符合，因此不改判；changelog 不得宣稱模型執行的命令讀不到憑證。
+- `MODA_API_KEY`、stdio MCP、`statusLine` 屬 D-116（v0.11.0），列已知限制。
+- CI 的 `scripts-e2e` 失敗只有 `test_bash_swe_wt`，屬已豁免的單一項目，與本項無關。
+
+ACCEPTANCE PASS
