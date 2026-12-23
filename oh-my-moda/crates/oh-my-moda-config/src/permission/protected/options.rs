@@ -3,7 +3,7 @@
 use crate::bash_script::ShellWord;
 
 /// 一個指令中需要另外取值的選項。
-pub(super) struct Spec {
+pub(in crate::permission) struct Spec {
     /// 取值的短選項。
     pub short: &'static str,
     /// 值只能緊接在後的短選項（`sed -iSUFFIX`）。
@@ -13,7 +13,7 @@ pub(super) struct Spec {
 }
 
 #[derive(Default)]
-pub(super) struct Parsed {
+pub(in crate::permission) struct Parsed {
     pub operands: Vec<ShellWord>,
     /// 取值的選項：短選項以單一字元、長選項以完整名稱表示。
     pub values: Vec<(String, ShellWord)>,
@@ -32,7 +32,7 @@ impl Parsed {
 }
 
 /// 解析 `words`（不含指令名稱）。`leading` 時遇到第一個引數就停止，其餘原樣放進 `operands`。
-pub(super) fn parse(words: &[ShellWord], spec: &Spec, leading: bool) -> Parsed {
+pub(in crate::permission) fn parse(words: &[ShellWord], spec: &Spec, leading: bool) -> Parsed {
     let mut p = Parsed::default();
     let mut it = words.iter();
     while let Some(word) = it.next() {
