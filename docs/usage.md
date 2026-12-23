@@ -1638,9 +1638,9 @@ v0.11.0 起（尚未出版），worktree 的位置以解析符號連結後的實
 - 錯誤訊息會列出解析後的實際位置。
 - 狀態檔不會寫到專案外。若您同意進入外部 worktree，而 `.claude/worktrees` 連到專案外，ommd 會照常進入，但 `ExitWorktree` 無法自動回到原目錄；結果訊息會說明。
 
-已知限制（v0.10.0 以前（含））：只比對路徑文字，不解析符號連結。repo 內的連結可以讓 `EnterWorktree`（包括 `-p`）進入專案外的目錄，也可以讓 `EnterWorktree` 與 `--worktree` 把 worktree 建在專案外。在不信任的 repo 使用 worktree 前，請先確認 `.claude`、`.claude/worktrees`、`.ommd-worktrees` 及其下的項目不是符號連結。
+已知限制（v0.10.0 以前（含））：repo 內含符號連結時，`EnterWorktree` 與 `--worktree` 可能進入專案外的目錄，或把 worktree 建在專案外。在不信任的 repo 使用 worktree 前，請先確認 `.claude`、`.claude/worktrees`、`.ommd-worktrees` 及其下的項目不是符號連結。
 
-（對應 SA-213）
+（對應 SA-213、D-228）
 
 ### 會話暫存目錄（對應 SA-214）
 
