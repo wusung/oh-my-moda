@@ -108,6 +108,19 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - 純 HTTP 預設不代換；`credentials.allowPlaintextInject: true` 才代換，範圍為使用者層、managed、`--settings`。
   - 遮罩整個檔案時真值可能含結尾換行，代入標頭前須去除結尾的 CR、LF（ommd 自訂；CC 會因此回 502）。
 
+- FR-073-17（macOS，2026-12-23 新增，任務 SA-339）：
+  - **隔離方式：** 以絕對路徑 `/usr/bin/sandbox-exec` 與動態產生的 Seatbelt 設定檔執行 Bash 命令，子行程一併受限。不需要安裝其他程式，`/sandbox` 沒有 Dependencies 分頁。
+  - **與 Linux 相同的規則：** FR-073-02～05、07～09、12、13，以及代換與 CA（FR-073-15、16）。寫入被擋時的系統錯誤為 `Operation not permitted`。
+  - **網路：** 只能連到 ommd proxy 使用的本機連接埠，其他一律拒絕。沙箱與主機共用 localhost，所以預設不能連線到其他本機服務，也不能監聽。`network.allowLocalBinding: true` 開放監聽與所有本機連接埠；這個鍵在 Linux、WSL2 沒有作用。
+  - **Unix socket：** 預設全部拒絕。`network.allowUnixSockets` 列出的路徑放行，`network.allowAllUnixSockets: true` 全部放行。
+  - **XPC：** `network.allowMachLookup` 列出可查詢的服務名稱，結尾可用一個 `*`。
+  - **憑證：** `credentials.files` 的 `mask` 一律改為 `deny`；環境變數照常遮罩。
+  - **路徑：** 比對前先解析符號連結，`/tmp` 與 `/private/tmp`、`/var` 與 `/private/var` 視為同一路徑。
+  - FR-073-09 鎖定時，忽略專案層的 `allowLocalBinding: true`、`allowUnixSockets` 與 `allowMachLookup` 項目。
+  - `sandbox-exec` 無法執行時依 FR-073-08 警告降級，或依 `failIfUnavailable` 拒絕執行。
+  - 第一版不含 `allowAppleEvents`、`allowNewRepositories`、`enableWeakerNetworkIsolation`。`gh`、`gcloud`、`terraform` 等 Go 程式在 macOS 沙箱內可能無法驗證 TLS，usage.md 須說明改用 `excludedCommands`。
+  - **完成前：** macOS 依 FR-073-08 警告後以無沙箱執行。
+
 # 非功能需求 (NFR)
 - NFR-073-01：沙箱引導開銷不得使單一命令延遲增加超過 20%（不含刻意等待）；proxy 連線建立應重用連線池。
 - NFR-073-02：denyWrite/denyRead 規則必須在子行程（shell、管線、子 shell）全程生效，不得被子行程自行解除。
@@ -181,6 +194,21 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - 不設 `tlsTerminate` → 啟動警告；`curl -k` 送到 `localhost`，stub 收到佔位符。專案層設 `tlsTerminate: {}` 結果相同。
 - AC-073-21（FR-073-16 範圍）：送到 `https://localhost`：標頭與 `-d` 內文 → 真值，且內文完整；查詢字串與 `curl -u` → 佔位符。`http://localhost` → 佔位符；加 `allowPlaintextInject: true` → 真值。整檔遮罩且檔案結尾有換行，`-H "x-key: $(cat <檔>)"` → stub 收到不含換行的真值。
 - AC-073-22（FR-073-14 不外洩）：執行 AC-073-03、19～21 後，以假值搜尋 ommd 的日誌、逐字稿、暫存目錄與 debug 輸出，0 筆。設定檔與憑證檔本身除外。
+
+- AC-073-23（FR-073-17 檔案）：在 macOS 實機或 macOS CI 執行，記錄 `sw_vers` 與晶片架構：
+  - AC-073-01、04、05、07～09 結果相同，錯誤為 `Operation not permitted`。AC-073-04 以測試替身使 `sandbox-exec` 無法執行。
+  - 工作目錄位於 `/tmp` 下時，工作目錄內可寫；`denyWrite` 寫 `/tmp/<目錄>` 時，經 `/private/tmp/<目錄>` 寫入也失敗。
+- AC-073-24（FR-073-17 網路）：同一環境：
+  - AC-073-02 結果相同。
+  - `python3 -c` 直接連線到本機 stub 的連接埠、監聽任一連接埠，都失敗；`allowLocalBinding: true` 後都成功。
+  - 連線到 Unix socket stub 失敗；`allowUnixSockets` 列入該路徑後成功，另一個未列入的仍失敗；`allowAllUnixSockets: true` 後兩個都成功。
+  - 專案層設上述三鍵並加上 FR-073-09 的鎖定 → 仍失敗。
+- AC-073-25（FR-073-17 切換與憑證）：AC-073-15、16、18 結果相同；AC-073-03 的環境變數部分相同；`credentials.files` 的 `mask` 項目讀取失敗。
+- **AC-073-23～25 只能以 macOS 的執行結果判定**，不得以 Linux 結果、讀碼或單元測試代替。沒有 macOS 環境時維持未驗收。
+
+# macOS：來源（2026-12-23，未實測）
+- 沒有 macOS 測試機，全部依文件與原始碼：各鍵的作用、範圍與預設值依官方 settings-reference；不需安裝、錯誤訊息依 sandbox-setup、sandboxing；鎖定範圍依 sandbox-admin-config；`/usr/bin/sandbox-exec`、只開放 proxy 連接埠依 CC 開源的 sandbox-runtime 0.0.84。符號連結的處理是 ommd 自訂的驗收要求。
+- CC 開源碼的設定檔以 `(deny default)` 為底，逐項放行，並以 `(with message …)` 標記違規，再從系統記錄讀出被擋的項目。可作為實作參考。
 
 # 憑證遮罩：來源與實測（2026-12-23）
 CC 2.1.356，Linux，本機 stub、測試 CA 與假憑證；為避開本機限制另設 `allowAllUnixSockets: true`。
@@ -290,6 +318,7 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
 
 # 變更紀錄
+- 2026-12-23：新增 FR-073-17、AC-073-23～25 與 macOS 來源（SA-339，未實測）。
 - 2026-12-23：FR-073-06 改寫，新增 FR-073-14～16、AC-073-19～22 與憑證遮罩實測，AC-073-03 改用本機 stub（SA-338）；開放問題補預設隱藏的憑證位置。
 - 2026-12-23：新增 FR-073-12、FR-073-13、AC-073-15～18 與 `/sandbox` 實測（SA-337）；FR-073-09 鎖定清單補網域 allow 規則。
 - 2026-12-23：FR-073-03、AC-073-02 改為照 CC 依權限模式處理未列入的主機，並納入 `strictAllowlist`、`allowManagedDomainsOnly`、`deniedDomains`；FR-073-11 歸 SA-093 並補 `failIfUnavailable`（依 PM 對 4e148f5a6 的裁決）。
