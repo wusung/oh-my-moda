@@ -187,8 +187,7 @@ pub fn log_with(category: &str, message: impl FnOnce() -> String) {
             }
         }
         None => {
-            eprint!("{line}");
-            crate::terminal_output::note();
+            crate::terminal_output::print(|| eprint!("{line}"));
         }
     }
 }

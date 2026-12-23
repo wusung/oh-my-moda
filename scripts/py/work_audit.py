@@ -24,6 +24,7 @@
            存在且不是 main 祖先 → 未結；分支已合入或不存在 → 過期（只列可清理清單，不刪）；swe-ommd 試跑分支 → 過期（成果不進系統）。
            有對應 task PR（PR-PER-TASK：task_pr.py 寫的 PR 紀錄沿用本檔名；本 repo 帳號、非 fork、base main 的 OPEN PR，head＝該分支）
            → 不論分支是否還在本機，一律歸該 PR 的負責方（同 pr 項：review／推進器／使用者／swe 解衝突…），狀態 QUEUED（由 pr 項追蹤與推送，不重複推）。
+           task_pr.py 的 PR 紀錄（含 BODY_MARK）但本輪沒有 gh PR 資料（帳號查不到／gh pr list 失敗且無快取）→ QUEUED、本輪不稽核（不進 hold／platform 分支，PR-706）。
            沒有 task PR：verify-fail 比合併單新 → triage（推進器規則 10 以 swe-fix-start.sh 開 swe）；
            docs/coordination/.pump/hold-batch 存在（批次停用、task PR 流程上線）→ ORPHAN（應以 migrate_merge_tickets.py 轉 task PR 或交 lead）；
            否則平常 platform（規則 10 批次，回退用）。
@@ -358,8 +359,13 @@ class Facts:
         if mode == "live" or (mode == "cache-refresh" and not fresh):
             prs = L.run_json(["gh", "pr", "list", "--state", "open", "--limit", "100", "--json",
                               "number,title,headRefName,headRefOid,author,isCrossRepository,baseRefName,updatedAt,statusCheckRollup"], timeout=60, cwd=str(self.root))
-            if isinstance(prs, list):
-                data = {"login": L.gh_login(), "prs": prs}
+            login = L.gh_login() if isinstance(prs, list) else ""
+            if isinstance(prs, list) and not login:
+                # AUDIT-empty-login：帳號查不到 → own_pr 全 False、task PR 全空，會把開著的 PR 誤判已關閉；不寫快取
+                self.notes.append("gh 帳號（gh api user）查不到：本輪不稽核 PR")
+                data = None
+            elif isinstance(prs, list):
+                data = {"login": login, "prs": prs}
                 if mode == "cache-refresh":
                     try:
                         cache.parent.mkdir(parents=True, exist_ok=True)
@@ -370,7 +376,7 @@ class Facts:
                         pass
             elif data is not None:
                 self.notes.append("gh pr list 失敗：沿用上一輪快取")
-        if not isinstance(data, dict) or not isinstance(data.get("prs"), list):
+        if not isinstance(data, dict) or not isinstance(data.get("prs"), list) or not data.get("login"):
             self.prs, self.login = None, ""
             self.notes.append("沒有 gh PR 資料：本輪不稽核 PR")
         else:
@@ -473,7 +479,13 @@ def audit_merges(f, items, expired):
             it.status, it.note = "QUEUED", f"由 task PR #{n} 負責（見 PR #{n} 項）"
             items.append(it)
             continue
-        if L.BODY_MARK in read(path) and f.prs is not None:   # task PR 紀錄、沒有 OPEN PR：已合併未同步／已關閉（不叫人跑 migrate）
+        if L.BODY_MARK in read(path) and f.prs is None:   # task PR 紀錄、本輪沒有 gh PR 資料：不得落入 hold／platform 分支誤判 ORPHAN（PR-706 review）
+            it = Item("merge", id_, "task PR（gh 資料不可用）", None, mtime(path), mtime(path),
+                      f"task PR 紀錄（head {b or '?'}）", STALE_MIN["merge"], NEXT["merge-pr"], path=str(path))
+            it.status, it.note = "QUEUED", "沒有 gh PR 資料：本輪不稽核此 task PR 紀錄"
+            items.append(it)
+            continue
+        if L.BODY_MARK in read(path):   # task PR 紀錄、沒有 OPEN PR：已合併未同步／已關閉（不叫人跑 migrate）
             it = task_record_item(f, path, id_, prq)
             if it is None:
                 expired.append((path, f"task PR 已合入並收尾（{b or '分支已刪'}）"))

@@ -140,6 +140,11 @@ impl Screen {
             b'A' => self.at.0 = self.at.0.saturating_sub(n(0)),
             b'B' => self.at.0 = (self.at.0 + n(0)).min(self.height - 1),
             b'J' => {
+                if self.at == (0, 0) {
+                    // tmux 的 scroll-on-clear：從左上角清除時，先把畫面存進捲動紀錄。
+                    let used = self.rows.iter().rposition(|r| !r.cells.is_empty()).map_or(0, |i| i + 1);
+                    self.history.extend_from_slice(&self.rows[..used]);
+                }
                 self.erase_from(self.at.1);
                 self.rows[self.at.0 + 1..].fill(Row::default());
             }
@@ -213,6 +218,11 @@ impl Screen {
         self.history = rows;
         self.at = (at.0.saturating_sub(top), at.1);
         self.cols = cols;
+    }
+
+    /// 游標（列, 欄），0 起算。
+    pub fn cursor(&self) -> (usize, usize) {
+        self.at
     }
 
     /// 目前畫面的各列文字。

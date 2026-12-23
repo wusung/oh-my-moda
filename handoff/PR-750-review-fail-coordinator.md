@@ -1,0 +1,28 @@
+**Task ID:** PR-750-review-fail
+**From:** pr-merge.sh（自動產生）
+**To:** coordinator（wD:p12）
+**Background:** coordinator 的 PR #750（`pr/docs-inner-guard`，https://github.com/wusung/oh-my-moda/pull/750）review 不通過；PR 未合併，main 沒有變動。
+**Steps:**
+1. Read 下方各段退回意見與 /home/ubuntu/Workspace/oh-my-moda/handoff/PR-750-review.md 的 Reply 區。
+2. 要修：在原分支 `pr/docs-inner-guard` 修正、commit，以 pr-open.sh 重推（PR head 變動 → 推進器自動重開 review tab 審新 head）。
+   不修：在 GitHub 關閉 PR，並刪除分支。
+3. 處理結果寫在本單 Reply。不要自行 gh pr merge（合併只由 pr-merge.sh 執行）。
+
+## 退回（head 5d00540087a23399d0bdfe4343f19a817c03f24a）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `5d00540087a23399d0bdfe4343f19a817c03f24a`；handoff/PR-750-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-750-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-750-review.md）]
+> 
+> **Head：** 5d00540087a23399d0bdfe4343f19a817c03f24a
+> **Review：** FAIL
+> - scripts/py/inner_docs_guard.py｜實作缺陷｜`_segments` 先把換行換成 ` ; ` 再交給 `shlex.shlex`，但沒有關掉預設的 `commenters='#'`：遇到引號外的 `#` 會 `readline()` 讀掉剩餘全部輸入（換行已不存在），其後所有指令都不檢查且不報錯。例：`# 寫筆記⏎echo x > <R>/oh-my-moda/docs/notes/swe/A.md` 放行；`${x#y}`、`PR#750` 之後的指令同樣漏掉。註解須在換行還在時逐行處理，字中的 `#` 不算註解；請補「首行註解＋次行寫入」與「字中 #」的測試。
+> - scripts/py/inner_docs_guard.py｜實作缺陷｜`_args` 沒有正確去掉帶檔案描述子的重導向，cp／mv／install／ln／rsync／git mv 的目的地（取最後一個參數）因此判錯：`cp /tmp/a.md <內層>/B.md 2>/dev/null` 切成 `2`、`>`、`/dev/null`，留下 `2` 當目的地；`… 2>&1` 切成 `2`、`>&`、`1`，`>&` 不符合 `set(t) <= set("<>")`，目的地變成 `1`。兩者都放行，與 guards.md 宣稱擋 cp／mv 目標不符。同一判斷也使 `&> <內層>/A.md`、`>| <內層>/A.md` 漏擋。請補這幾種寫法的測試。
+> 
+> 判定依據：讀 PR.diff 全文，並對照 /usr/lib/python3.14/shlex.py 的 `read_token` 靜態推導；review tab 沒有 Bash，以上例子未實際執行。這兩種寫法（首行註解、結尾 `2>&1`）在 agent 的 Bash 指令中常見，不屬檔頭列出的已知限制（變數組路徑、腳本內寫檔）。git pre-commit 與 task_guard 規則 6 仍會在 commit／合併前擋下，所以影響是寫入前這一層失效，不會直接合入 main。
+> 
+> 其餘核對沒有發現問題：Write／Edit 路徑判斷、pre-commit 的 staged 檢查與合併中例外、task_guard 規則 6、swe-fix／swe-redo 的絕對路徑 pathspec、pr_pump 訊息、reference 檔同步；qa/audit 的讀取端（lib-roles.sh、work_audit.py、swe-redo-start.sh）確實兩層都找。checks.md 的疑似憑證為 guards.md 既有的路徑說明，以及 hooks-test.sh 中本 PR 未改動的行，不是本 PR 新增的憑證。
+
+## Reply

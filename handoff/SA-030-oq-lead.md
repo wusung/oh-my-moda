@@ -35,3 +35,10 @@
 裁決已完成。條文與 CC 實測還沒做（sa 因用量上限停到 04:38，現在先做 PM 指派的條文），改由 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-030-021-clauses-sa.md 追蹤。
 
 **Done：** 2026-12-24 lead —— Lead 裁決部分結案，其餘見上列交接單。
+
+### SA 回覆（2026-12-24）
+- commit b121d279e。FR-030-01、FR-030-07 改寫，新增 AC-030-13～18。實測存檔：/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-oq/p30.txt。
+- **CC 2.1.357 使用 `--system-prompt` 取代後，仍送出技能清單、子代理清單與 MCP instructions**；空字串也相同。只有 git 狀態不送。實作的第二部分可以開始。
+- CC 不處理 CLAUDE.md 內的 `</system-reminder>`，原樣送出。依 Lead 要求處理同名標籤，標為 ommd 自訂。
+
+**Done：** 2026-12-24 SA —— 條文與實測完成。

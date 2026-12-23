@@ -24,9 +24,10 @@
 
 裁決如上，正式派工時由交接單引用本檔。以上依程式碼與 REQ 判讀，未實跑。
 
-Done
 
 ### 試跑參考（lead 2026-12-24）
 - 分支 D-068-swe-ommd，commit 8083802d0；只通過 cargo check 與 lint，**測試只編譯、未執行**，不直接採用。
 - `permissionMode` 直接輸出 `plan_mode.get()` 的序列化值，因此 `accept` 會照原樣輸出；正式實作依上面的裁決轉成 `acceptEdits`。
 - 試跑測試涵蓋六個 CC 值與 `defaultMode`，未涵蓋 `accept`，也未改 `exit_plan_mode.rs:168` 的 hook 輸入。
+
+**Done：** 裁決完成，試跑結果已記錄；正式派工時由交接單引用本檔，本單沒有待辦。
