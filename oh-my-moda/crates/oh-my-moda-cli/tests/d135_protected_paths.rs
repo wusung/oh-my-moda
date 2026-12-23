@@ -117,7 +117,7 @@ impl Sandbox {
             std::fs::write(sb.path(file), "keep").unwrap();
         }
         std::fs::write(sb.path("managed.json"), "{}").unwrap();
-        let allow = json!({"permissions": {"allow": ["Write", "Edit", "Bash(touch *)", "Bash(rm *)"]}});
+        let allow = json!({"permissions": {"allow": ["Write", "Edit", "Bash(touch *)", "Bash(rm *)", "Bash(sh *)", "Bash(bash *)"]}});
         std::fs::write(sb.path("allow.json"), allow.to_string()).unwrap();
         sb
     }
@@ -361,10 +361,28 @@ impl FakeRm {
     }
 }
 
-/// 目標無法預知的寫法；`$DIR` 由 [`Sandbox::command`] 的 `TEST_DIR` 提供，一定有值。
-const UNPREDICTABLE: [&str; 2] = ["rm -rf logs/*/*", "rm -rf \"$TEST_DIR\"/*/"];
+/// 目標無法預知的寫法，`$DIR` 由 [`Sandbox::command`] 的 `TEST_DIR` 提供，一定有值；以及 `-c` 腳本（D-194）。
+const UNPREDICTABLE: [&str; 4] = ["rm -rf logs/*/*", "rm -rf \"$TEST_DIR\"/*/", "sh -c 'rm -rf .'", "bash -c 'rm -rf .'"];
 
-/// 有 allow `Bash(rm *)` 時，三種模式的 `-p` 都拒絕；一般目標仍執行（假 `rm`）。
+/// D-194：`-c` 腳本沒有碰到關鍵路徑時，allow `Bash(sh *)`、`Bash(bash *)` 照常放行。
+#[test]
+fn ordinary_inline_scripts_still_run() {
+    std::thread::scope(|scope| {
+        for mode in MODES {
+            scope.spawn(move || {
+                let sb = FakeRm::new();
+                std::fs::write(sb.0.path("proj/script.sh"), "echo SCRIPT-RAN\n").unwrap();
+                for (command, output) in [("sh -c 'rm -rf logs/a'", ""), ("bash -c 'echo INLINE-RAN'", "INLINE-RAN"), ("bash script.sh", "SCRIPT-RAN")] {
+                    let (text, is_error) = sb.print(mode, command);
+                    assert!(!is_error && text.contains(output), "{mode} {command}：{text}");
+                }
+                assert_eq!(sb.log().as_deref(), Some("rm -rf logs/a\n"), "{mode}：必須使用假 rm");
+            });
+        }
+    });
+}
+
+/// 有 allow 規則時，三種模式的 `-p` 都拒絕；一般目標仍執行（假 `rm`）。
 #[test]
 fn unpredictable_removals_are_refused_in_print_mode() {
     std::thread::scope(|scope| {
