@@ -22,6 +22,11 @@
       檔案消失／不是 JSON 物件、執行前的 projects 條目消失、hasTrustDialogAccepted 由 true 變成非 true；其餘雜湊差異視為並行寫入。
     ommd 自己的 ~/.ommd/settings.json → 以執行前複本覆寫還原（執行前不存在、執行後出現 → 不刪不搬，只判 FAIL）；
       只有它改動時 exit 1（指令本身非 0 時沿用其 exit code）。
+      還原前先把「改動後的內容」另存到 ~/.local/state/oh-my-moda/home-guard/<YYYYmmdd-HHMMSS>-<TaskID>-<檔名>
+      （目錄 0700、檔案 0600，repo 外；不印內容，只在 FAIL 行與 patrol.log 寫路徑；HOOK-onfailure-migrate，2026-12-23：
+      07:58 回歸期間 coordinator 合法改 ~/.ommd/settings.json 被還原且沒留副本）。另存失敗 → 不還原（保留改動、判 FAIL）。
+      歸因：隔離 HOME 下測試子行程的 HOME 是假 HOME，真 HOME 的改動多半是並行的人工修改 → FAIL 行標「無法歸因」；
+      真 HOME 執行（.regress-realhome）標「可能為測試寫入」。兩者都照舊還原（改這個檔的人應先持有 docs/coordination/.regress.lock）。
     **新增路徑（只列路徑、不讀內容）**：執行前後列出 ~/.claude/projects 第一層、~/.moda 與 ~/.ommd 整棵（不跟隨符號連結）的路徑，
       取新增者。可歸因於測試的 → 印 `FAIL HOME-GUARD 測試寫入使用者 HOME ~/<路徑>（…中止本輪回歸）`、exit 86：
         ~/.claude/projects 新增第一層項目名稱不以 `-` 開頭（不是編碼後的絕對路徑），或名稱含沙盒目錄名；
@@ -58,6 +63,7 @@ REALHOME_FILE = ".regress-realhome"
 WATCH_TOP = ".claude/projects"          # 只看第一層
 WATCH_TREES = (".moda", ".ommd")        # 整棵
 MAX_SHOWN = 5
+KEEP_DIR = ".local/state/oh-my-moda/home-guard"   # 還原前另存改動後內容（HOME 相對）
 
 
 def is_forbidden(rel):
@@ -137,8 +143,38 @@ def write_atomic(p, data, mode):
         raise
 
 
-def check(home, snap):
-    """比對；只還原 ~/.ommd 底下的檔。→ (FAIL 說明行清單, 還原是否全部成功, 是否命中 Claude Code 設定)。"""
+def keep_copy(home, rel, p, tag):
+    """還原前把 p 目前（改動後）的內容另存到 ~/KEEP_DIR（目錄 0700、檔案 0600，不印內容）→ 副本路徑。失敗丟 OSError。"""
+    d = home / KEEP_DIR
+    d.mkdir(parents=True, exist_ok=True)
+    os.chmod(d, 0o700)
+    tid = "".join(c if c.isalnum() or c in "._-" else "_" for c in task_id(tag))[:60] or "-"
+    base = f"{time.strftime('%Y%m%d-%H%M%S')}-{tid}-{rel.replace('/', '_').lstrip('.')}"
+    data = p.read_bytes()
+    for n in range(100):
+        dst = d / (base if n == 0 else f"{base}.{n}")
+        try:
+            fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        return dst
+    raise FileExistsError(str(d / base))
+
+
+def attribution(p, isolated):
+    """~/.ommd 設定改動的歸因說明（隔離 HOME：測試子行程 HOME 是假 HOME，無法歸因於測試）。"""
+    try:
+        at = time.strftime("%H:%M:%S", time.localtime(p.stat().st_mtime))
+    except OSError:
+        at = "?"
+    return (f"無法歸因：隔離 HOME 下發生，可能是並行的人工修改（mtime {at}）" if isolated
+            else f"可能為測試寫入：真 HOME 執行（mtime {at}）")
+
+
+def check(home, snap, tag="-", isolated=True):
+    """比對；只還原 ~/.ommd 底下的檔（還原前另存改動後內容）。→ (FAIL 說明行清單, 還原是否全部成功, 是否命中 Claude Code 設定)。"""
     fails, ok, stop = [], True, False
     for rel, p in guarded_files(home):
         h0, copy, mode = snap[rel]
@@ -162,9 +198,20 @@ def check(home, snap):
         try:
             if h0 is None:
                 fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（執行中新建；未刪除未搬移，交使用者處理）")
-            else:
+            elif h1 is None:
                 write_atomic(p, Path(copy).read_bytes(), mode)
-                fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（{'被刪除' if h1 is None else '內容改變'}；已還原）")
+                fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（被刪除；已還原）")
+            else:
+                why = attribution(p, isolated)
+                try:
+                    kept = keep_copy(home, rel, p, tag)
+                except OSError as e:
+                    ok = False
+                    fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（內容改變；另存改動後內容失敗："
+                                 f"{type(e).__name__}，未還原，保留改動；{why}）")
+                    continue
+                write_atomic(p, Path(copy).read_bytes(), mode)
+                fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（內容改變；已還原；改動後內容副本 {kept}；{why}）")
         except OSError as e:
             ok = False
             fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（還原失敗：{type(e).__name__}）")
@@ -267,7 +314,7 @@ def cmd_run(a):
             shutil.rmtree(fake, ignore_errors=True)
     sys.stdout.flush()
     hit, other = new_paths(before, list_paths(home), sandbox)
-    fails, ok, stop = check(home, snap)
+    fails, ok, stop = check(home, snap, a.tag, isolated=fake is not None)
     if not ok:
         fails.append(f"FAIL HOME-GUARD 執行前複本保留在 {tmp}")
     else:

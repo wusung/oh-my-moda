@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -I
 """regress_home_guard.py：一律用假 HOME（tempdir），不碰真實 HOME。
 涵蓋：無改動照傳 exit code；Claude Code 設定（~/.claude.json、~/.claude/settings*.json）改動 → exit 86＋patrol.log、不還原不搬移；
-~/.claude.json 並行寫入不判 FAIL；~/.ommd/settings.json 改動 → FAIL＋還原、新建 → 不搬只判 FAIL；憑證檔不碰；略過清單；
+~/.claude.json 並行寫入不判 FAIL；~/.ommd/settings.json 改動 → FAIL＋還原前另存改動後內容（0600）＋歸因標示、新建 → 不搬只判 FAIL；憑證檔不碰；略過清單；
 隔離 HOME（MODA_ENV_CHILD_HOME、.regress-realhome 例外）；~/.claude/projects、~/.moda、~/.ommd 新增路徑的歸因。"""
 import importlib.util
 import json
@@ -88,12 +88,62 @@ class Guard(unittest.TestCase):
         o.chmod(0o640)
         p = self.run_me(f"echo hacked > {o}; exit 3")
         self.assertEqual(p.returncode, 3)   # 只有 ommd 設定改動：沿用指令的 exit code
-        self.assertIn("~/.ommd/settings.json（內容改變；已還原）", p.stdout)
+        self.assertIn("~/.ommd/settings.json（內容改變；已還原；改動後內容副本 ", p.stdout)
         self.assertEqual(o.read_text(), '{"a":1}')
         self.assertEqual(o.stat().st_mode & 0o777, 0o640)
         p = self.run_me(f"rm {o}")
         self.assertEqual(p.returncode, 1)
+        self.assertIn("~/.ommd/settings.json（被刪除；已還原）", p.stdout)
         self.assertEqual(o.read_text(), '{"a":1}')
+
+    def kept(self):
+        d = self.home / G.KEEP_DIR
+        return sorted(d.iterdir()) if d.exists() else []
+
+    def test_ommd_changed_keeps_copy_before_restore(self):
+        o = self.home / ".ommd" / "settings.json"
+        o.write_text('{"a":1}')
+        secret = '{"a":1,"permissions":{"deny":["fs"]},"apiKeyHelper":"SECRET-VALUE"}'
+        p = self.run_me(f"printf '%s' '{secret}' > {o}", tag="base:D-123.sh")
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(o.read_text(), '{"a":1}')   # 照舊還原
+        ks = self.kept()
+        self.assertEqual(len(ks), 1)
+        k = ks[0]
+        self.assertRegex(k.name, r"^\d{8}-\d{6}-D-123-ommd_settings\.json$")
+        self.assertEqual(k.read_text(), secret)
+        self.assertEqual(k.stat().st_mode & 0o777, 0o600)
+        self.assertEqual((self.home / G.KEEP_DIR).stat().st_mode & 0o777, 0o700)
+        line = f"改動後內容副本 {k}；無法歸因：隔離 HOME 下發生"
+        self.assertIn(line, p.stdout)
+        log = self.log.read_text()
+        self.assertIn(line, log)
+        self.assertNotIn("SECRET-VALUE", p.stdout + p.stderr + log)   # 只寫路徑不寫內容
+        self.assertEqual(self.leftovers(), [])
+
+    def test_ommd_changed_realhome_labelled_test(self):
+        o = self.home / ".ommd" / "settings.json"
+        o.write_text('{"a":1}')
+        (Path(self.td.name) / ".regress-realhome").write_text("SA-9 需要真 HOME\n")
+        p = self.run_me(f"echo x > {o}", tag="SA-9", accdir=self.td.name)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("可能為測試寫入：真 HOME 執行", p.stdout)
+        self.assertEqual(o.read_text(), '{"a":1}')
+        self.assertEqual(len(self.kept()), 1)
+
+    def test_ommd_copy_failure_keeps_change(self):
+        o = self.home / ".ommd" / "settings.json"
+        o.write_text('{"a":1}')
+        (self.home / ".local").write_text("")   # 讓副本目錄建不起來
+        p = self.run_me(f"echo changed > {o}")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("另存改動後內容失敗", p.stdout)
+        self.assertIn("未還原，保留改動", p.stdout)
+        self.assertEqual(o.read_text(), "changed\n")
+        self.assertIn("執行前複本保留在", p.stdout)
+        for d in self.leftovers():
+            for f in d.iterdir():
+                f.chmod(0o600)
 
     def test_ommd_created_file_not_moved(self):
         new = self.home / ".ommd" / "settings.json"
