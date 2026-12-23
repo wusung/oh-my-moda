@@ -1247,7 +1247,7 @@ setplan "$plan0" '**排除：** ZT-908 ZT-901'
 rel --plan-picks 0.2.0
 chk "ER 承載不明：--plan-picks 列 BACKPORT-REJECT（以 backport 取代）"  bash -c 'grep -q "BACKPORT-REJECT .*ZT-901 的合併 $2（計畫排除）要 revert" <<<"$1" && grep -qF "backport-register.sh $2 0.2.0" <<<"$1"' _ "$OUT" "${m3:0:12}"
 rel
-chk "ER 承載不明：出版 FAIL、不出新 rc"                       bash -c 'grep -qP "^RELEASE FAIL v0\.2\.0-rc\.\d+ backport 分支不合規或需以 backport 取代：.*ZT-901 的合併 $2" <<<"$1" && [ "$(git -C "$3" tag -l "v0.2.0-rc.*" | sort -V | tail -1)" = "$4" ]' _ "$OUT" "${m3:0:12}" "$R" "$r9"
+chk "ER 承載不明：出版 FAIL、不出新 rc"                       bash -c 'grep -qP "^RELEASE FAIL v0\.2\.0-rc\.\d+ backport 分支不合規：.*ZT-901 的合併 $2" <<<"$1" && [ "$(git -C "$3" tag -l "v0.2.0-rc.*" | sort -V | tail -1)" = "$4" ]' _ "$OUT" "${m3:0:12}" "$R" "$r9"
 echo "== VF ommd --version 新格式「<版號> (oh my jet)」（PR #573 起；REBRAND-version-check）：部署、回歸固定副本都接受，版號仍完全相等"
 fresh vf
 echo new > "$G/deploy-ci-fmt"

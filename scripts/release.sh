@@ -619,7 +619,7 @@ release_line() {
   cutnote=""; [ -n "$BASECUT" ] && cutnote="切點紀錄 $(cut_file "$ver")"
   pk=$(picked_ids); rv=$( [ ${#REVS[@]} -gt 0 ] && printf '%s\n' "${REVS[@]}" | awk '{print $2}' | sort -u | paste -sd' ')
   say "出版 v$rc（$kind：$BASETAG＋cherry-pick ${#PICKS[@]} 項、revert ${#REVS[@]} 項；切點 main ${CUT:0:7}），任務：${IDS:-無}"
-  [ -z "$BPERR" ] || fail "backport 分支不合規或需以 backport 取代：$BPERR"
+  [ -z "$BPERR" ] || fail "backport 分支不合規：$BPERR"
   g worktree remove --force "$WT" >/dev/null 2>&1; g worktree prune >/dev/null 2>&1
   case $kind in
     hotfix)
