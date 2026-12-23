@@ -355,10 +355,10 @@
 - [ ] 防護 hook 設定遷移：`~/.ommd/settings.json`、`~/.claude/settings.json` 的 PreToolUse 防護 hook 都是 4／4 設 `onFailure: "block"`，隔 1 分鐘以上複查仍在。（2026-12-23 依 PM 更正：範圍是各 4 筆 PreToolUse，不是各 8 筆；其餘 Notification、SessionStart、Stop 共 4 筆不需設定。上面與下面舊紀錄的「8／8」「8 筆」以本條為準。）
 - [x] SA-341 第 1 張 PR（載入警告，FR-305-16、17）合入 main。→ 2026-12-23 PR #692 已合入（741dc1c1d），已讀 PR 內容確認是第 1 張。
 - [ ] 補標記前重跑兩線預覽（v0.10.0、v0.11.0；v0.9.0 已於 2026-12-23 打正式版），都是 reverts=0，v0.10.0 picks=0。
-- [ ] **（2026-12-23 14:24 起生效，目前擋切分支）** D-195 已在 main（#703，4456d9e4d），畫面判讀腳本必須先合入 main（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-195-ommd-screen-coordinator.md 的 Done（測試通過並合入、常駐的 `ommd-agent-report.sh` 已重新載入、Reply 有合併 commit）。否則部署後，閒置的具名 swe-ommd 會被判為工作中。
+- [x] （2026-12-23 23:20 成立：#729 合入 53288e6ee，常駐腳本已重新載入為 PID 361788，Done 見 be5d91c30；rel-pm 已核對）D-195 已在 main（#703，4456d9e4d），畫面判讀腳本必須先合入 main（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-195-ommd-screen-coordinator.md 的 Done（測試通過並合入、常駐的 `ommd-agent-report.sh` 已重新載入、Reply 有合併 commit）。否則部署後，閒置的具名 swe-ommd 會被判為工作中。
   - 補標記前最後一步才查這一項。標記補上後、切分支前若 D-195 才合入，rc.1 仍會包含它，須重新核對。
   - 切分支後才納入 D-195 時，含 D-195 的 rc 部署前同樣要先符合本項。
-- [ ] 若 D-198 已在 main，排隊畫面的判讀腳本必須先完成（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-198-ommd-screen-coordinator.md 的 Done（測試通過並合入、Reply 有合併 commit），並確認 Reply 有以 D-198 PR 的真實擷取畫面核對過。否則部署後，有排隊訊息時，等待核准的 swe-ommd 會被判為工作中。核對時機與切分支後才納入的處理，同 D-195。
+- [x] （2026-12-23 23:10 成立：PR #729 已合入 53288e6ee，Reply 有合併 commit 與 D-198 建置的實際畫面核對；lead 轉知確認）若 D-198 已在 main，排隊畫面的判讀腳本必須先完成（PM，2026-12-23）。判定依據：/home/ubuntu/Workspace/oh-my-moda/handoff/D-198-ommd-screen-coordinator.md 的 Done（測試通過並合入、Reply 有合併 commit），並確認 Reply 有以 D-198 PR 的真實擷取畫面核對過。否則部署後，有排隊訊息時，等待核准的 swe-ommd 會被判為工作中。核對時機與切分支後才納入的處理，同 D-195。
 - [x] PR #700（swe-ommd 啟動腳本加 `OMMD_TRUST_WORKSPACE=1`）合入 main（PM，2026-12-23）。→ 2026-12-23 已合入（f8edbc278），PM 核對過 swe-ommd-start、ensure、reload 與 ui_capture 都已帶入。D-114（#693，ecc5a227d）已在 main，互動模式在未信任的資料夾會先詢問；少了這項，部署後 swe-ommd 啟動時會停在信任詢問。
 
 正式版條件，rc.1 之後由 rel-pm 人工核對：
@@ -957,3 +957,37 @@
   - **SA-217（修正與行為變更）：** `agent-prompt` 會以指定的自訂代理執行；找不到代理或符合多個名稱時報錯，結束碼 1，不再改用預設代理。
   - **D-163（修正）：** ExitPlanMode 等待輸入時，提示行與輸入的文字不再被動畫蓋掉。
 - **v0.10.0** 的 tag 還沒打，仍是同樣 11 項。
+
+**更新（rel-pm，2026-12-23 22:29 核對，main@1a7a0fb0b）：維持暫停，不補標記。**
+
+- **範圍沒有變：** 75 項，計畫排除 SA-303；兩線都是 picks=0、reverts=0。21:59 之後沒有新的產品程式碼合入。
+- **D-195、D-198 判讀腳本：** PM 已解除部署限制（159cdf7b4，依據是 #729 合入與 35 項測試通過），兩者的執行檔可以部署。**切分支條件還差重新載入：** 常駐的 `ommd-agent-report.sh`（PID 74179，2026-12-20 啟動）使用中的內容是舊版，沒有呼叫 `ommd_screen.py`，#729 的修正對它沒有作用。請 coordinator 重新載入，並在兩張單寫 Done 與合併 commit 53288e6ee。
+- **hook 設定遷移：** 仍是 4 個 hook、0 個 block，等使用者核可。
+- **正式版條件：** D-200 已派 swe-20262347，以 D-215（PR #733）的分支為基底，所以要等 #733 先合入。D-194 仍等 D-225。D-226、D-227 是否列為條件待 PM 裁決。
+- **v0.10.0** 的 tag 還沒打，仍是同樣 11 項。
+
+**更新（rel-pm，2026-12-23 23:05 核對，main@d635d40ee）：D-215（PR #733，04809cefd）、D-224（PR #735，724d8740d）已合入；切分支仍差兩項，維持暫停，不補標記。**
+
+- **範圍：** 預覽列 77 項，新增 D-215、D-224，計畫排除 SA-303。兩線都是 picks=0、reverts=0。
+- **切分支條件，仍差兩項：** hook 設定遷移（兩檔 4 個 hook、0 個 block，等使用者核可）；重新載入常駐的 `ommd-agent-report.sh`（PID 74179 仍是舊版內容），並在 D-195、D-198 判讀腳本單寫 Done。
+- **正式版條件：** D-200 的基底 #733 已合入，實作完成後可以開 PR。D-225 修正輪中，D-194 仍等它。D-226、D-227 已派 swe-20262345，是否列為條件待 PM 裁決。
+- **rc.1 changelog 必寫：**
+  - **D-215（畫面變更）：** 工具呼叫的標頭、結果與檔案差異改照 Claude Code 呈現，Write、Edit 會顯示行數與差異，不再印出 `{"success": true}`。連續的 Bash、Read 仍逐一列出。送給模型的內容不變。
+  - **D-213、D-224：** 合寫一則，互動模式的回覆會顯示 markdown 樣式與表格。usage.md 已有「互動模式的 markdown 顯示（D-213 / REQ-315）」一節，取代 21:27 紀錄的「由 rel-pm 補上」。剩餘的細節差異歸 D-232（Low），不列限制。
+- **不擋版本、只改測試：** D-233（測試孤兒行程），changelog 不列。
+- **v0.10.0** 的 tag 還沒打，仍是同樣 11 項。
+
+**更新（rel-pm，2026-12-23 23:10，依 lead 轉知）：判讀腳本已合入，D-198 的條件成立；D-195 的條件只差重新載入常駐行程。維持暫停，不補標記。**
+
+- **已核對：** PR #729（53288e6ee）是 main 的祖先；`test_ommd_screen*` 在 main 重跑 35 項通過；PM 已解除 D-195、D-198 的部署限制（159cdf7b4）。
+- **D-195 還差一步：** 條件明列「常駐的 `ommd-agent-report.sh` 已重新載入」。行程 74179 仍執行 2026-12-20 的版本，沒有呼叫 `ommd_screen.py`。證據與確認方法已寫入 D-195 判讀腳本單，等 coordinator 處理。
+- **切分支條件，還差：** hook 設定遷移（兩檔 4 個 hook、0 個 block，等使用者核可）；上述重新載入。
+- **正式版條件（lead 清單）：** D-225 → D-194、D-200，以及使用者核准防護 hook 設定。其他已合入的項目仍要在 rc 部署後驗收，見上面清單。
+- **D-216：** 腳本已支援，產品改動還沒做；合入時由 lead 再以實際畫面核對，目前不擋。
+
+**更新（rel-pm，2026-12-23 23:20，依 lead 轉知）：D-195 判讀腳本條件成立。切分支只剩 hook 設定遷移，等使用者核可；維持暫停，不補標記。**
+
+- **已核對 D-195：** 舊行程 74179 已結束；新行程 361788（23:11:56 啟動）使用的內容與目前版本相同，`ommd_screen.py` 有 2 行；patrol.log 有 23:16:48 `wD:pDM → idle`、23:17:39 `→ working`，閒置與工作中都判對。D-195、D-198、D-216、SA-210 窄畫面四張單都有 Done。
+- **唯一剩下的切分支條件：** `~/.ommd/settings.json`、`~/.claude/settings.json` 的 PreToolUse 防護 hook 設 `onFailure: "block"`，目前兩檔都是 0／4。使用者核可後由 coordinator 修改，rel-pm 隔 1 分鐘以上複查，再重跑兩線預覽並補標記。
+- **預覽（23:20）：** v0.11.0 共 77 項、picks=0、reverts=0；v0.10.0 picks=0。
+- **正式版仍缺：** D-225 → D-194、D-200；其餘條件見上面清單。

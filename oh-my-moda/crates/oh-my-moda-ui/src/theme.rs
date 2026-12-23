@@ -24,10 +24,18 @@ pub enum Color {
     Success,
     /// 失敗的工具標記、錯誤訊息、bypass 模式。
     Error,
+    /// 差異中新增列的行號與 `+`。
+    DiffAdded,
+    /// 差異中刪除列的行號與 `-`。
+    DiffRemoved,
+    /// 新增列的底色。
+    DiffAddedBackground,
+    /// 刪除列的底色。
+    DiffRemovedBackground,
 }
 
 impl Color {
-    pub const ALL: [Color; 8] = [
+    pub const ALL: [Color; 12] = [
         Color::Muted,
         Color::Divider,
         Color::MessageBackground,
@@ -36,6 +44,10 @@ impl Color {
         Color::Code,
         Color::Success,
         Color::Error,
+        Color::DiffAdded,
+        Color::DiffRemoved,
+        Color::DiffAddedBackground,
+        Color::DiffRemovedBackground,
     ];
 
     /// （24 位元, 256 色, 16 色的前景 SGR）。16 色沒有底色，訊息文字因此也用預設前景色。
@@ -45,10 +57,15 @@ impl Color {
             Color::Divider => ((136, 136, 136), 244, Some(90)),
             Color::MessageBackground => ((50, 50, 50), 236, None),
             Color::MessageText => ((255, 255, 255), 231, None),
-            Color::Accent => ((215, 119, 87), 173, Some(33)),
+            Color::Accent => ((215, 119, 87), 174, Some(33)),
             Color::Code => ((177, 185, 249), 147, Some(94)),
             Color::Success => ((78, 186, 101), 71, Some(32)),
             Color::Error => ((255, 107, 128), 211, Some(91)),
+            // 差異的 256 色照 Claude Code 2.1.357 實測，不是最接近的顏色。
+            Color::DiffAdded => ((120, 225, 120), 114, Some(32)),
+            Color::DiffRemoved => ((225, 115, 115), 174, Some(31)),
+            Color::DiffAddedBackground => ((2, 40, 0), 22, None),
+            Color::DiffRemovedBackground => ((61, 1, 0), 52, None),
         }
     }
 }

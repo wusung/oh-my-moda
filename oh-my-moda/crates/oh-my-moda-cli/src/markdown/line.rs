@@ -37,6 +37,28 @@ pub(super) fn strip_indent(line: &str, cols: usize) -> Cow<'_, str> {
     Cow::Borrowed("")
 }
 
+/// 把開頭的空白與 Tab 換成同寬的空白；`line` 從第 `start` 欄開始。
+pub(super) fn expand_indent(line: &str, start: usize) -> Cow<'_, str> {
+    let text = trim_start(line);
+    let blanks = &line.as_bytes()[..line.len() - text.len()];
+    if !blanks.contains(&b'\t') {
+        return Cow::Borrowed(line);
+    }
+    let col = blanks.iter().fold(start, |col, b| if *b == b'\t' { (col / 4 + 1) * 4 } else { col + 1 });
+    Cow::Owned(" ".repeat(col - start) + text)
+}
+
+/// 去掉開頭的空白與 Tab。全形空白等其他空白是內容。
+pub(super) fn trim_start(line: &str) -> &str {
+    &line[line.bytes().position(|b| b != b' ' && b != b'\t').unwrap_or(line.len())..]
+}
+
+/// 去掉前後的空白與 Tab。
+pub(super) fn trim(line: &str) -> &str {
+    let line = trim_start(line);
+    &line[..line.bytes().rposition(|b| b != b' ' && b != b'\t').map_or(0, |i| i + 1)]
+}
+
 pub(super) fn is_blank(line: &str) -> bool {
     line.bytes().all(|b| b == b' ' || b == b'\t')
 }

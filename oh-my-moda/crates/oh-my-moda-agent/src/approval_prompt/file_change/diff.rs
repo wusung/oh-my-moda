@@ -9,13 +9,13 @@ const MAX_STEPS: usize = 2_000_000;
 
 /// 一段改變：刪除舊內容的 `old` 行，換成新內容的 `new` 行（從 0 起算）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Change {
+pub(crate) struct Change {
     pub old: Range<usize>,
     pub new: Range<usize>,
 }
 
 /// `old` 與 `new` 之間的所有改變，依序排列；相鄰的改變合為一段。
-pub(super) fn changes(old: &[&str], new: &[&str]) -> Vec<Change> {
+pub(crate) fn changes(old: &[&str], new: &[&str]) -> Vec<Change> {
     changes_within(old, new, MAX_STEPS)
 }
 
