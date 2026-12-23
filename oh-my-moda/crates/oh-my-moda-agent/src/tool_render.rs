@@ -101,6 +101,10 @@ pub(crate) fn render_assistant_text(text: &str) {
     if !interactive_tty() {
         return;
     }
+    if crate::live_reply::take_shown(text) {
+        marker::other_block();
+        return;
+    }
     if let Some(render) = ASSISTANT_RENDERER.get() {
         println!("\n{}\n", render(text));
         marker::other_block();
