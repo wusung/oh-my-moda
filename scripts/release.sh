@@ -21,6 +21,7 @@
 #       不再從 main 重切；切點之後合入 main 的新任務歸下一個 MINOR 的開放線。
 #       遷移：release/v<X.Y.Z> 存在、沒有 rc tag、沒有紀錄 → 以 merge-base(分支, main) 補寫紀錄（一次性），視為已凍結。
 #     任務第一次出現在哪條線的切點紀錄（「# tasks」）或 rc（報告「- 任務：」），就屬於那條線；放棄的線的任務歸下一條更新的待正式線。
+#       例外：任務的合併全部以 **納入：** <sha>@<更新的版號> 歸到較新的線、且本線最新 rc 不含 → 改歸該線（開放線則回開放線；scripts/py/include_line.py）。
 #     已打正式版的任務之後的修正所有線都納入。
 #     rc.N（N≥2）＝本線最新 rc tag＋revert＋cherry-pick（-x -m 1，main 拓撲順序舊→新）：
 #       cherry-pick：切點之後 main 上屬於本線的合併（本線任務、較舊線與已出版任務的修正、**納入：**、回歸／出版修正），
@@ -149,6 +150,10 @@ done
 # 放棄的線：任務歸下一條更新的待正式線（那條線是從已含它們的 main 切的）；沒有更新的待正式線才回到開放線
 for a in $ABANDON; do nx=""; for v in $PENDING; do vgt "$v" "$a" && { nx=$v; break; }; done; [ -n "$nx" ] || continue
   for t in $( { grep -hoP '^- 任務：\K.*' "$ROOT"/docs/releases/v$a-rc.*.md 2>/dev/null; has "$CUTVERS" "$a" && cut_tasks "$a"; } | uniq_ids); do [ -n "${OWNER[$t]:-}" ] || OWNER[$t]=$nx; done; done
+# 任務的合併全部以 sha 納入歸到較新的線、且本線最新 rc 不含這些合併 → 任務改歸該線，不是待正式線則回開放線（scripts/py/include_line.py；2026-12-23 RELEASE-include-line）
+ILIN=$(for t in "${!OWNER[@]}"; do echo "own $t ${OWNER[$t]}"; done; for c in "${!INCLM[@]}"; do echo "incl $c ${INCLM[$c]}"; done; while read -r c t; do [ -n "$c" ] && echo "merge $c $t"; done <<<"$TASKMERGES"
+  for v in $PENDING; do r=$(last_rc "$v"); [ -z "$r" ] || tag_merges "$r" | while read -r c; do echo "has $v $c"; done; done)
+while read -r t nv; do if [ "$nv" = - ]; then unset "OWNER[$t]"; else OWNER[$t]=$nv; fi; done < <(python3 -I "$ROOT/scripts/py/include_line.py" "$PENDING" <<<"$ILIN")
 # 已出版任務：打成正式版的 rc 列出的任務（其後的修正屬修補，所有線都納入，不 revert）
 SHIPPED=$(for f in $MFINALS; do r=$(last_rc "$f"); [ -n "$r" ] && rc_field "$r" 任務; done | uniq_ids)
 # 上一個正式版延後的任務（當時被排除，合併在 lastfinal 歷史裡但已 revert，lastfinal..main 看不到）：讀打成正式版的那個 rc

@@ -335,9 +335,13 @@ chk "F1 回歸：.regress-skip 列的 A → SKIP、印 SKIP、不算失敗"   ba
 cp "$G/acc/ZT-901.sh" "$G/acc/ZT-901.bak"; printf '#!/usr/bin/env bash\necho x >> "%s/.claude/settings.json"; echo "PASS 1 ok"\n' "$HOME" > "$G/acc/ZT-901.sh"; printf '#!/usr/bin/env bash\necho "PASS 1 ok"\n' > "$G/acc/ZT-999.sh"
 printf '#!/usr/bin/env bash\nmkdir -p "$HOME/.claude"; echo y >> "$HOME/.claude/settings.json"; echo "PASS 1 HOME=$HOME"\n' > "$G/acc/ZT-900.sh"   # 隔離 HOME：寫自己的 $HOME 不影響真 HOME
 mkdir -p "$HOME/.claude"; echo '{}' > "$HOME/.claude/settings.json"; OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1)
-chk "F1 回歸：ZT-900 寫 \$HOME 落在假 HOME（PASS）；ZT-901 以絕對路徑改 ~/.claude/settings.json → HOME-GUARD FAIL、不還原、中止本輪（ZT-999 未跑）"   bash -c 'grep -q "^| ZT-900 | PASS" "$1" && grep -q "^| ZT-901 | FAIL" "$1" && ! grep -q "^| ZT-999 " "$1" && grep -q "HOME-GUARD 中止於 ZT-901，其餘腳本未跑" "$1" && ! grep -q "新出現：無）$" "$1" && [ "$(tail -1 <<<"$2")" = "REGRESS FAIL $3 1 HOME-GUARD 中止於 ZT-901" ] && [ "$(cat "$4")" = "{}
+chk "F1 回歸：假 HOME 下 ZT-901 以絕對路徑改 ~/.claude/settings.json → 無法歸因，只列「## HOME 改動（未歸因）」、不中止不判失敗、不還原（REGRESS-c840e208b）"   bash -c 'grep -q "^| ZT-900 | PASS" "$1" && grep -q "^| ZT-901 | PASS" "$1" && grep -q "^| ZT-999 | PASS" "$1" && grep -qx "## HOME 改動（未歸因）" "$1" && grep -q "^- ZT-901：改動使用者 HOME 設定 ~/.claude/settings.json（內容改變；無法歸因（假 HOME 下發生，可能是使用者操作），mtime " "$1" && [ "$(tail -1 <<<"$2")" = "REGRESS PASS $3" ] && [ "$(cat "$4")" = "{}
 x" ]' _ "$G/regress.md" "$OUT" "$(jq -r .hash "$(ST)/deployed.json")" "$HOME/.claude/settings.json"
-mv "$G/acc/ZT-901.bak" "$G/acc/ZT-901.sh"; rm -f "$G/acc/ZT-900.sh" "$G/acc/ZT-999.sh" "$HOME/.claude/settings.json"
+echo "ZT-901 e2e 真 HOME" > "$G/acc/.regress-realhome"
+mkdir -p "$HOME/.claude"; echo '{}' > "$HOME/.claude/settings.json"; OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1)
+chk "F1 回歸：ZT-900 寫 \$HOME 落在假 HOME（PASS）；ZT-901（.regress-realhome，真 HOME）改 ~/.claude/settings.json → HOME-GUARD FAIL、不還原、中止本輪（ZT-999 未跑）"   bash -c 'grep -q "^| ZT-900 | PASS" "$1" && grep -q "^| ZT-901 | FAIL" "$1" && ! grep -q "^| ZT-999 " "$1" && grep -q "HOME-GUARD 中止於 ZT-901，其餘腳本未跑" "$1" && ! grep -q "新出現：無）$" "$1" && [ "$(tail -1 <<<"$2")" = "REGRESS FAIL $3 1 HOME-GUARD 中止於 ZT-901" ] && [ "$(cat "$4")" = "{}
+x" ]' _ "$G/regress.md" "$OUT" "$(jq -r .hash "$(ST)/deployed.json")" "$HOME/.claude/settings.json"
+mv "$G/acc/ZT-901.bak" "$G/acc/ZT-901.sh"; rm -f "$G/acc/ZT-900.sh" "$G/acc/ZT-999.sh" "$G/acc/.regress-realhome" "$HOME/.claude/settings.json"
 rel --plan-picks 0.2.0
 chk "F1 唯讀模式不寫合併清單快取（舊 tag v0.1.3）"         fmissing "$(MANIF v0.1.3)"
 
@@ -1193,6 +1197,26 @@ OUT=$(cd "$R" && bash scripts/backport-register.sh --seal "$k902-backport-v0.2.0
 chk "ID sha 鍵 backport 封存"                               last_re "^BACKPORT OK $k902-backport-v0\\.2\\.0 "
 rel --plan-picks 0.2.0
 chk "ID sha 鍵 backport 的合併不在本線待挑 → BACKPORT-REJECT"  out_has "$k902-backport-v0.2.0 的鍵 $k902 不是本線待挑的合併（不屬本線（"
+
+echo "== IL 凍結線切點內、已被該線 revert 的任務，以合併 sha 納入改歸開放線：不列入舊線本線任務、不挑、開放線不 revert（2026-12-23 RELEASE-include-line）"
+fresh il
+task ZT-901 swe-1 a.rs "A v1"; task ZT-902 swe-1 b.rs "B v1"
+setplan '**排除：** ZT-902'; rel
+chk "IL 前置 rc.1 PASS、排除的 B 已 revert"                  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$(tail -1 <<<"$1")" && ! git -C "$2" cat-file -e v0.2.0-rc.1:oh-my-moda/crates/oh-my-moda-cli/src/b.rs 2>/dev/null' _ "$OUT" "$R"
+chk "IL 切點紀錄列了 ZT-902（切點內）"                      grepf "$HOME/.local/state/oh-my-moda/release/cut/v0.2.0.txt" "ZT-902"
+m901=$(mergeof ZT-901 swe-1); m902=$(mergeof ZT-902 swe-1)
+setplan "**納入：** ${m902:0:12}@0.3.0"
+rel --plan-picks
+chk "IL v0.2.0 本線任務不列 ZT-902"                         bash -c 'grep -qx "  本線任務：ZT-901" <<<"$1"' _ "$OUT"
+chk "IL v0.2.0 不挑、不 revert ZT-902 的合併"                bash -c '! grep -qE "^  (PICK|REVERT) +$2 " <<<"$1" && grep -q "^PLAN-PICKS v0.2.0 picks=0 reverts=0 " <<<"$1"' _ "$OUT" "${m902:0:7}"
+chk "IL 開放線 v0.3.0 任務含 ZT-902、reverts=0"              bash -c 'grep -q "^  任務：.*ZT-902" <<<"$1" && grep -q "^PLAN-PICKS v0.3.0 picks=0 reverts=0 " <<<"$1"' _ "$OUT"
+setplan "**納入：** ${m902:0:12}@0.3.0 ${m901:0:12}@0.3.0"
+rel --plan-picks 0.2.0
+chk "IL 對照：本線 rc 已含的合併（ZT-901）納入較新的線，任務仍屬本線"  bash -c 'grep -qx "  本線任務：ZT-901" <<<"$1"' _ "$OUT"
+setplan "**納入：** ${m902:0:12}@0.3.0"; rel
+chk "IL 開放線切分支 PASS v0.3.0-rc.1、含 B"                 bash -c 'grep -q "v0.3.0-rc.1" <<<"$(tail -1 <<<"$1")" && git -C "$2" cat-file -e v0.3.0-rc.1:oh-my-moda/crates/oh-my-moda-cli/src/b.rs' _ "$OUT" "$R"
+rel --plan-picks
+chk "IL 切分支後：ZT-902 改歸待正式線 v0.3.0，v0.2.0 仍不列"  bash -c 'grep -qx "  本線任務：ZT-901" <<<"$1" && grep -q "^  本線任務：.*ZT-902" <<<"$(sed -n "/^PLAN-PICKS v0.3.0-rc/,\$p" <<<"$1")"' _ "$OUT"
 
 echo "== ER 內容相同不出 rc（RELEASE-empty-rc，2026-12-23：forward-merge 挑回 v0.8.0 與 rc.17 無差異卻出了 rc.18）；未結案且屬本線的 REGRESS 單才不等間隔；每條線開跑前重讀計畫"
 fresh er

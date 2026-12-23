@@ -1,16 +1,19 @@
 #!/usr/bin/env -S python3 -I
-"""ommd 畫面判讀：固定底部區（v0.10.0-rc.3 起，SA-210／REQ-207 FR-207-11、14、15；REQ-308；REQ-315 FR-315-10）。
+"""ommd 畫面判讀：固定底部區（v0.10.0-rc.3 起，SA-210／REQ-207 FR-207-11、14、15；REQ-308；REQ-315 FR-315-10）
+與核准詢問（舊 `[y/n]`＋REQ-316 B 階段新選單並存，SA-355）。
 
 用法（stdin＝`herdr pane read <pane> --source recent --lines 40` 的原始輸出，不要先刪空白列）：
-  ommd_screen.py status    印 idle｜working｜blocked｜legacy（legacy＝不是固定底部區，呼叫端走舊版判斷）
-  ommd_screen.py fixedbar  固定底部區 exit 0，否則 exit 1（不印）
+  ommd_screen.py status    印 idle｜working｜blocked｜legacy（legacy＝不是固定底部區且不是核准詢問，呼叫端走舊版判斷）
+  ommd_screen.py fixedbar  固定底部區 exit 0，否則 exit 1（不印；沒有底部區的核准詢問也是 1）
 
 固定底部區由上到下（oh-my-moda-cli/src/bottom_bar/layout.rs compose）：
   [排隊區（D-198）]、進度列、上分隔線、輸入列（可多列）、下分隔線、狀態列（可多列）、模式列。
   layout.rs `fit()` 把進度列、狀態列、模式列截到「欄寬－1」，超出時以 `…` 結尾；分隔線＝整個欄寬（最窄 20 欄）。
 判斷（呼叫端 lib-roles.sh ommd_status、ommd-agent-report.sh）：
   0. 先去除顏色碼（CSI／OSC）。
-  1. 最後一個非空白列是模式列 → 固定底部區；否則 legacy。模式列（新舊格式並存，各版本執行檔同時在用）：
+  1. 最後一個非空白列是模式列 → 固定底部區；否則 legacy，但最後的非空白列是詢問列 `Allow this action? [y/n]:`
+     → blocked（REQ-316 FR-316-27：小於 20 欄或 10 列沒有底部區、退回文字詢問；欄寬未知，18 欄時終端折成
+     `Allow this action?`＋` [y/n]:`，各列寬度相近且小於 25 欄時接回比對，`_legacy_ask`）。模式列（新舊格式並存，各版本執行檔同時在用）：
      舊（render.rs fixed_bottom_status，D-216 之前）：`⏵⏵ (shift+tab to cycle) esc to interrupt <N> agents`，
        有模式時 `<標籤> · (shift+tab to cycle) esc to interrupt <N> agents`（標籤 `⏵⏵ … on`／`⏸ plan mode on`）；
      新（D-216，REQ-315 FR-315-10）：開頭兩格縮排，`⏵⏵ <模式> on (shift+tab to cycle)`（plan／manual 用 `⏸`），
@@ -29,6 +32,12 @@
      （權限詢問印在對話區，進度列仍停在 `✻ Thinking…`；已回答 `[y/n]: y` 不算）。詢問列 25 欄，
      approval_prompt.rs 不替它折行；欄寬（＝上分隔線寬度）小於 25 時終端折成兩列（20 欄：`Allow this action? [`＋
      `y/n]:`），上一列滿欄時接回再比對。
+  3b. REQ-316 B 階段新選單（ommd_screen_menu.py 的文法；SA-355 lead 裁決「五點規格」）：選單畫在底部區、取代進度列
+     （FR-316-08），最後一列按鍵提示緊貼上分隔線 → 上分隔線上一列本身須是按鍵提示（`esc to cancel`／
+     `tab to amend · esc to cancel`，有草稿時 `Send or clear your message to answer`），往上是編號選項
+     （` ❯ 1. 文字`／`   2. 文字`）、`↑ N more lines`、續列，再往上是 `Do you want to …?` → blocked。
+     提示與上分隔線之間有空白列（＝空白進度列，閒置時一定有）就不算：模型逐字重現選單、回合已結束時不會誤判。
+     排隊區畫在選單上方，不會在選單與分隔線之間。新舊詢問並存（新版 ommd 退回文字詢問時仍是舊樣式）。
   4. 進度列有字，或新格式模式列含 `esc to interrupt` → working；否則 idle。
 輸入列的內容（草稿、D-198 灰色提示 `Press up to edit queued messages`、D-195 起只有 `❯ `）不影響判斷。
 herdr 的 pane.output_matched／wait-output 逐列比對（herdr 0.9.0 實測跨列 regex 不符合），所以工作中
@@ -38,6 +47,10 @@ import functools
 import re
 import sys
 import unicodedata
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))
+import ommd_screen_menu as menu  # noqa: E402  REQ-316 B 階段核准選單（SA-355）
 
 ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
 _PRE = r"^ {0,2}(?:⏵⏵|⏸)(?: [^()]*)? \(shift\+tab to cycle\)"
@@ -45,6 +58,7 @@ OLD_MODE_RE = re.compile(_PRE + r" esc to interrupt \d+ agents(?:\s|$)")
 NEW_MODE_RE = re.compile(_PRE + r"(?P<esc> · esc to interrupt)?(?: · \d+ agents?)?(?:\s\s.*)?$")
 ASK_RE = re.compile(r"Allow this action\? \[y/n\]:$")
 ASK_W = len("Allow this action? [y/n]:")   # 25 欄；欄寬更窄時終端把詢問列折成兩列
+ASK_SQUASHED = "Allowthisaction?[y/n]:"
 ESC_CUT = "(shift+tab to cycle) · e"      # 新格式 `cycle) · ` 之後是 `e` 只可能是 `esc to interrupt`
 QUEUED_RE = re.compile(r"^\s*⎿\s+Queued(?:\s.*|…)?$")
 QUEUE_ROW_RE = re.compile(r"^(?:$|(?:>|❯) |  |Message queue is full)")
@@ -118,33 +132,65 @@ def _skip_queue(lines, i):
     return i
 
 
-def status(text):
+def _legacy_ask(lines):
+    """沒有固定底部區（FR-316-27：小於 20 欄或 10 列等）時，最後的非空白列是（可能被終端折行的）詢問列。
+    欄寬未知：接回的各列（不含最後一列）寬度相差不超過 1 欄（去尾端空白）且小於 25，第一列以 `Allow` 開頭。"""
+    end = _last_nonblank(lines)
+    if end < 0:
+        return False
+    if ASK_RE.search(lines[end]):
+        return True
+    for k in range(2, 6):
+        rows = lines[end - k + 1:end + 1]
+        if end - k + 1 < 0 or not all(rows):
+            return False
+        ws = [width(r) for r in rows[:-1]]
+        if (rows[0].startswith("Allow") and max(ws) < ASK_W and max(ws) - min(ws) <= 1 and width(rows[-1]) <= max(ws)
+                and "".join(rows).replace(" ", "") == ASK_SQUASHED):
+            return True
+    return False
+
+
+def _menu_blocked(lines, top, cols):
+    """REQ-316 新版核准選單（ommd_screen_menu.py）：選單取代進度列、按鍵提示緊貼上分隔線（SA-355 裁決 1、5）。
+    中間有空白列（空白進度列）就不是詢問中；排隊區（D-198）畫在選單上方，由選單文法自然止於問題列。"""
+    return top > 0 and menu.ends_at(lines, top - 1, cols, width)
+
+
+def classify(text):
+    """→ (是否為固定底部區, 狀態)。狀態：idle｜working｜blocked｜legacy。"""
     lines = [ANSI_RE.sub("", ln).rstrip() for ln in text.split("\n")]
     end = _last_nonblank(lines)
     is_mode, esc = mode_line(lines[end]) if end >= 0 else (False, False)
     if not is_mode:
-        return "legacy"
+        return False, "blocked" if _legacy_ask(lines) else "legacy"
     bottom = next((i for i in range(end - 1, -1, -1) if _is_full_divider(lines[i])), -1)
     if bottom < 0:
-        return "working"
+        return True, "working"
     cols = width(lines[bottom])
     top = next((i for i in range(bottom - 1, -1, -1) if _is_top_divider(lines[i], cols)), -1)
     if top < 0:
-        return "working"
+        return True, "working"
     progress = lines[top - 1] if top > 0 else ""
     ask = _last_nonblank(lines, _skip_queue(lines, top - 2) + 1)
     if ask >= 0 and _is_ask(lines, ask, cols):
-        return "blocked"
-    return "working" if progress.strip() or esc else "idle"
+        return True, "blocked"
+    if _menu_blocked(lines, top, cols):
+        return True, "blocked"
+    return True, "working" if progress.strip() or esc else "idle"
+
+
+def status(text):
+    return classify(text)[1]
 
 
 def main(argv):
     if len(argv) != 2 or argv[1] not in ("status", "fixedbar"):
         print("用法：ommd_screen.py status|fixedbar < 畫面", file=sys.stderr)
         return 2
-    st = status(sys.stdin.read())
+    fixed, st = classify(sys.stdin.read())
     if argv[1] == "fixedbar":
-        return 0 if st != "legacy" else 1
+        return 0 if fixed else 1
     print(st)
     return 0
 

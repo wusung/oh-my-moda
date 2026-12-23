@@ -3,10 +3,13 @@
 //! 模型與用量端點都是 127.0.0.1 的 stub；會話目錄先放一份高用量 MCP 會話歷史。
 #![cfg(unix)]
 
+#[path = "common/pty.rs"]
+mod pty;
+
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::fd::AsRawFd;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -134,14 +137,7 @@ impl Pty {
     /// `rows` 夠高時使用固定底部區（SA-210），否則逐行輸出。
     fn spawn_sized(mut cmd: Command, rows: u16) -> Self {
         cmd.env("TERM", "xterm-256color");
-        let (mut master, mut slave) = (0, 0);
-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
-        let (master, slave) = unsafe {
-            let null = std::ptr::null_mut::<libc::c_void>();
-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-            (File::from_raw_fd(master), File::from_raw_fd(slave))
-        };
+        let (master, slave) = pty::open(None);
         if rows > 0 {
             resize(&master, rows);
         }

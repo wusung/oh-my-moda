@@ -5,7 +5,9 @@
 #   working：固定底部區（v0.10.0-rc.3 起，scripts/py/ommd_screen.py fixedbar）每 5 秒重讀畫面——herdr 的比對逐列、不支援跨列，
 #     工作中也一直有輸入列「❯」（2026-12-23 SA-210-ommd-status-fixedbar；窄畫面截斷的模式列、D-195／D-198／D-216 新畫面同樣算固定底部區，
 #     不退回訂閱，SA-210-ommd-screen-narrow）；舊版畫面訂閱 herdr 的 pane.output_matched
-#     （ommd 回到 `>`／`❯` 提示、或出現 `Allow this action? [y/n]`）等事件，返回後至少隔 5 秒才再讀（不連續重開 socat）
+#     （ommd 回到 `>`／`❯` 提示、或出現 `Allow this action? [y/n]`）等事件，返回後至少隔 5 秒才再讀（不連續重開 socat）。
+#     REQ-316 新版核准選單只出現在固定底部區，由每 5 秒重讀＋ommd_screen.py 判 blocked（SA-355）；小於 20 欄沒有底部區時退回
+#     `[y/n]` 且被終端折行，herdr 逐列比對認不出，最長等到訂閱逾時（900 秒）重讀才判 blocked（swe-ommd pane 不會這麼窄）
 #   idle／blocked：每 5 秒讀一次畫面等它重新開始工作（herdr 沒有「不再符合」事件）；閒置滿 OMMD_TRIAL_IDLE 秒觸發推進器一次
 #   回到 shell：release-agent（交給 swe-ommd-ensure.sh 重啟）
 # 對象：有 docs/coordination/.ommd-tab-<label> 標記的 tab 的第一個 pane（目前只有 swe-ommd）。由 coordinator-watch.sh 以 keep 常駐。

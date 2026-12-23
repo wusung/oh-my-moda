@@ -107,6 +107,22 @@ impl Blocks {
         &self.held
     }
 
+    pub fn set_width(&mut self, width: usize) {
+        self.width = width;
+    }
+
+    /// 把 `text` 當作段落的後半段排版；目前的區塊是表格時回傳空的。
+    pub fn paragraph_tail(&self, text: String) -> Vec<String> {
+        if matches!(self.leaf, Leaf::Table { .. }) {
+            return Vec::new();
+        }
+        let mut tail = Self::new(self.width, self.colors);
+        tail.started = true;
+        tail.leaf = Leaf::Paragraph(vec![text]);
+        tail.finish();
+        tail.take()
+    }
+
     pub fn take(&mut self) -> Vec<String> {
         std::mem::take(&mut self.out)
     }
