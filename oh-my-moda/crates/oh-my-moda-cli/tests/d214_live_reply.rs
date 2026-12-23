@@ -222,6 +222,23 @@ fn a_new_request_starts_a_new_reply() {
     assert_eq!(stub.requests().len(), 2);
 }
 
+/// 達到回合上限時，收尾文字只出現在錯誤訊息中，不會先即時顯示一次。
+#[test]
+fn wrap_up_text_is_printed_once() {
+    let sb = Sandbox::new();
+    sb.settings(serde_json::json!({"permissions": {"allow": ["Bash(echo hi)"]}}));
+    let (_stub, port) = Stub::start(vec![
+        Reply::Stream(vec![text("開始"), Step::Tool(bash("t1", "echo hi"))]),
+        Reply::Stream(vec![text("收尾摘要"), Step::Pause(400)]),
+    ]);
+    let mut command = sb.command(port, &["--interactive"]);
+    command.env("OMMD_MAX_ITERATIONS", "2");
+    let mut term = Term::spawn(command, SIZE);
+    term.send("go\r");
+    term.wait("錯誤訊息", |s| flat(&s.all()).contains("Wrap-up:收尾摘要"));
+    assert_eq!((count(&term, "●開始"), count(&term, "收尾摘要")), (1, 1), "{}", term.screen().all().join("\n"));
+}
+
 /// L8：CPU 時間與回覆長度接近線性（10 倍長度，平方成長會是 100 倍）。
 #[test]
 fn cpu_time_grows_linearly() {
