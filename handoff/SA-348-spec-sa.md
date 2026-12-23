@@ -24,3 +24,35 @@ REQ-309、REQ-167、REQ-021、REQ-051 都假設外掛 hook 會執行，但沒有
 **Done when:** 條文已 commit，Reply 附實測對照、commit 與待裁決事項，並通知 pm。
 
 ## Reply
+
+**Done：** 新增 REQ-311（`docs/requirements/sa/REQ-311-plugin-hooks.md`），commit `2b57131ee`。REQ-051 K8 改為已實測。REQ-309、REQ-167、REQ-021、REQ-293 核對後一致，未改。
+
+**ommd 實測（main 建置 `pmbin-main314`，隔離 HOME、stub，工作目錄在磁碟）：**
+
+| 情境 | 結果 |
+|---|---|
+| `--plugin-dir`、`plugin install` | 技能載入，hook 沒有執行，命令執行（與 PM 結果相同） |
+| **只有 hook、沒有技能的外掛** | 無法載入：`no plugins found`，結束碼 1；安裝也失敗 |
+| `hooks.json` 不是合法 JSON | 照常載入，沒有警告；`plugin validate` 回報 valid |
+
+讀碼另發現（未實跑）：
+- hook 沒有 `args` 欄位，使用它的 hook 會遺失全部參數。
+- `.zip` 解壓縮不保留執行權限。
+- 已安裝外掛只要有一個技能同名，就整個略過，把關 hook 會跟著消失。
+
+**Claude Code 2.1.357 對照：** 來源、變數、失敗、生效時機、信任與政策的結果表在 REQ-311。重點：
+- shell 寫法不把路徑代換進命令，只靠環境變數，外掛目錄名稱含 `$(…)` 不會執行。
+- `PreToolUse` 設定寫錯時整個外掛不載入，但 `-p` 的 stderr 沒有任何訊息。REQ-311 要求 ommd 一律警告。
+- 會話中停用外掛，hook 會繼續執行到 `/reload-plugins` 或下一個會話。
+- managed 強制啟用的外掛在 `--bare`、`--safe-mode`、使用者的 `disableAllHooks` 下仍執行。
+
+**待裁決：**
+- OQ-1：命令列指定的外掛有部分 hook 載入失敗時，建議警告後繼續；整個無法載入時維持結束碼 1。
+- OQ-2：升級後建議只告知、不詢問，告知後照常執行。
+- OQ-3：三項 ommd 自訂：安裝時告知、升級時告知、載入失敗一律警告。
+
+**分批：** 四批。`args` 寫法可先做，須與批次 1 同版；升級告知必須與第一次執行外掛 hook 同版。
+
+**未實測（依文件）：** 外掛更新後的會話行為、`--plugin-url`、安裝與啟用後以 `/reload-plugins` 生效。
+
+**PM 裁決（2026-12-23）：** 採用 REQ-311。OQ-1 警告後繼續，整個無法載入時維持結束碼 1；OQ-2 只告知、不詢問；OQ-3 三項 ommd 自訂全部核准。`args` 遺失已由 PM 實測，設定檔的 hook 也受影響，v0.8.0～v0.10.0 與 main 都一樣，另立 D-209 先做，不需要補條文。
