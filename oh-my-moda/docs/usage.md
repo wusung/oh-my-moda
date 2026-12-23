@@ -46,6 +46,17 @@
 
 - [REQ-203-plan-mode](../docs/requirements/sa/REQ-203-plan-mode.md)：計畫模式完整功能需求與驗收條件。
 
+## Bash 沙箱
+
+v0.11.0 起（尚未出版），`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在 bubblewrap 內執行，只能寫入工作目錄、附加目錄、`$TMPDIR` 與 `sandbox.filesystem.allowWrite` 的路徑。需要 `bubblewrap` 與 `socat`。
+
+- **不要當成安全邊界**，仍有已知限制。需要隔離時，請在容器或虛擬機內執行 ommd。
+- **網路與 Unix socket 尚未隔離**：網路只檢查命令文字。
+- **沙箱內預設仍讀得到家目錄下的憑證檔**，請自行加入 `denyRead`。
+- **`/tmp` 不能直接寫**，請改用 `$TMPDIR`。
+
+完整說明見 [主文件的 `ommd sandbox` 一節](../../docs/usage.md)。
+
 ## 專案 `.mcp.json` 伺服器的核准
 
 專案的 `.mcp.json` 會指定要執行的命令，因此每個伺服器都要由使用者核准才會載入。

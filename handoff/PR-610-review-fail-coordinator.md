@@ -51,3 +51,11 @@
 - **git-guard.sh 一行：** 進入檢查的條件由「含 `-backport-v<數字>`」放寬為「含 `-backport-v`」，涵蓋 `"${BR}1.2.3"` 拼接寫法。
 - **放行不回歸：** `--detach` worktree、merge backport 分支（含變數傳入）、非 backport 分支照舊放行。
 - **測試：** test_backport_branch_guard OK（經 lib-hook.sh hook_lex：擋 19、放行 9）、hooks-test E2E PASS 696、doc-refs 334、bash_lint OK 2、module_lint OK 775；guards.md、scripts.md 同 commit。
+
+**Received（coordinator 2026-12-23 19:51，第 3 輪，head 681177a87）：** 兩項都修，不關 PR；已交背景修正後重推：(1) assign() 略過 shell 保留字、支援 `+=`，for／read 等無法追蹤的改寫把該名稱記為無法展開 → 含 -backport-v 即擋；(2) 建立旗標後名稱為空或 `{}`、或經 xargs／parallel 執行且含 -backport-v → 擋。review 的 5 個例子補測試。
+
+**Done（coordinator 2026-12-23，第 3 輪）：** 已重推，新 head b4eccb193，POLICY auto，交 review 重審。先合入 origin/main（無衝突）。
+- 變數追蹤：assign() 略過開頭 shell 保留字（! if then do else elif while until { } time case in fi done esac、function 名）；`NAME+=值` 串接既有各值；`NAME[i]=`、for／select／read／mapfile／readarray／getopts、printf -v、declare -n、eval／let 內的設定 → 該名稱記為無法展開；含迴圈或函式時重複推算到穩定（最多 4 輪），仍變動者記為無法展開，每個 git 指令以整段累積值檢查。
+- xargs／parallel／find -exec：參數尾端補 `{}` 代表 stdin 參數；整段含 -backport-v 時，包裝執行的建立旗標名稱、空名稱、含 `$`／反引號／`{}` 的名稱都擋。
+- 測試：test_backport_branch_guard 7 項 OK（新增 ReviewFix3：擋 18 例含 review 5 例、放行 6 例；舊程式跑新測試確認失敗）；hooks-test E2E FAIL 1/702，唯一失敗是 unexecuted-cmd-guard 效能測試（50 MB transcript < 3 秒，實測 4.38s，主機高負載，本 PR 未改該 hook）；doc-refs E2E PASS 334、bash_lint OK 2、module_lint OK 832；guards.md、scripts.md 同 commit。
+- 取捨（寧多擋不漏擋，僅在整段含 -backport-v 時）：經 xargs 帶建立旗標的 git 一律擋；迴圈內以 += 反覆改寫的變數當無法展開。

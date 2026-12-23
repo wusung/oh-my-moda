@@ -257,6 +257,7 @@ pub(crate) fn display_text(raw: &str) -> String {
                         parts.push(format!("exit code: {code}"));
                     }
                 }
+                parts.extend(map.get("note").and_then(Value::as_str).map(str::to_string)); // SA-093
                 return parts.join("\n");
             }
             // Not exec shape: fall back to generic fields.

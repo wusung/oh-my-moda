@@ -55,9 +55,13 @@ fn sandbox_and_deny_read_apply() {
     let deny_read = || with_settings(json!({"sandbox": {"filesystem": {"denyRead": ["/etc"]}}}));
     let target = json!({"command": "cat /etc/hostname > made"});
     refused(deny_read, "bash", json!({"command": "true"}), target, "denyRead");
-    // 沒有 bubblewrap 的機器由 failIfUnavailable 拒絕，有的由寫入範圍拒絕。
+    // 沒有 bubblewrap 或 socat 的機器由 `sandbox.failIfUnavailable` 拒絕；有的由作業系統擋下寫入，
+    // 說明指出 `sandbox.filesystem.allowWrite`。兩種情況都不得產生檔案。
     let sandbox = || with_settings(json!({"sandbox": {"enabled": true, "failIfUnavailable": true}}));
-    refused(sandbox, "bash", json!({"command": "true"}), json!({"command": "touch /opt/d196-made"}), "denied by settings: sandbox");
+    refused(sandbox, "bash", json!({"command": "true"}), json!({"command": "touch ../made"}), "sandbox.f");
+    // 網路限制在執行前拒絕。
+    let target = json!({"command": "curl https://d196.invalid"});
+    refused(sandbox, "bash", json!({"command": "true"}), target, "denied by settings: sandbox");
 }
 
 #[test]
@@ -197,7 +201,7 @@ fn skill_input_can_be_rewritten() {
     });
 }
 
-/// 核准工具再改寫參數後，不重跑 hook，但 deny 規則仍重驗（D-148）。
+/// 經核准工具核准後不重跑 hook。改寫後只有檔案工具重驗 deny（D-148），Bash 命令不重驗（D-222）。
 #[test]
 fn prompt_tool_rewrite_does_not_rerun_hooks() {
     let case = Case::new("default").hook(&json!({})).approver();
