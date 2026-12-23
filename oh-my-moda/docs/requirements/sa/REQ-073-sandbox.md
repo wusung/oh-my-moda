@@ -54,7 +54,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
     - 命令名稱加引號、含反斜線或來自變數。
     - 任何一段是 `cd`、`pushd`、`popd`、`export` 或單獨的變數指定。
     - `sudo`、`eval`、`exec`、`command`、`xargs`、`unshare`、`setsid`、`ionice`、`env` 帶選項；`bash -c` 等 shell 的 `-c`。
-    - 直譯器帶行內程式碼，例如 `python3 -c`、`node -e`、`perl -e`。執行腳本檔（`python3 x.py`）可以離開。
+    - 直譯器帶行內程式碼，例如 `python3 -c`、`node -e`、`perl -e`、`lua -e`、`ruby -e`、`deno eval`／`deno --eval`、`Rscript -e`、`luajit -e`。執行腳本檔（`python3 x.py`、`deno run x.ts`、`Rscript x.R`、`luajit x.lua`）可以離開。（`deno`、`Rscript`、`luajit` 於 2026-12-23 SA-358 加入直譯器清單＝`INTERPRETERS`：從嚴、不依賴 CC 實測，理由為與 `python`／`node`／`lua` 的內部一致性與 D-212「看不懂的留在沙箱」原則；`luajit` 與 `lua` 分別列出，`luajit -e` 不得被當成 `lua`。）
     - `git -C`、`git -c`、`git --git-dir`、`git config --file`；`git clone`、`init`、`worktree add`、`worktree move`、`bundle create` 的路徑參數為絕對路徑、以 `~` 開頭或含 `..`。
   - **完整路徑：** `/usr/bin/docker ps` 不符合 `docker *`，須在模式中寫出同樣的路徑。
   - **權限：** 離開沙箱的命令仍依一般權限判定，不因 `autoAllowBashIfSandboxed` 免詢問。
@@ -207,6 +207,22 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **`failIfUnavailable: true` 而沙箱無法建立時：** 照 FR-073-05 拒絕執行，此參數不能繞過。
   - **範圍：** 主會話、子代理與背景命令相同。沙箱外執行的命令不受 FR-073-02、03、10、18、19 保護。
   - Overrides 分頁（FR-073-12）切換的就是 `allowUnsandboxedCommands`。
+- FR-073-23（符號連結的登記機制，2026-12-23 新增，lead 裁決；FR-073-21、22 共用）：ommd 無法在 `bwrap` 內把符號連結本身掛成唯讀（lead 本機 Ubuntu bwrap 0.11.1 實測：`--ro-bind` 落到連結的目標、`open_tree(AT_SYMLINK_NOFOLLOW)` 與 `unshare` 都被系統拒絕），因此改以「登記預期目標、載入時以登記為準」實作 FR-073-21、22：
+  - **登記：** 沙箱命令啟動前，把可寫目錄內所有相關連結的路徑與預期目標寫入使用者的 state 目錄，內容含擁有者行程編號與啟動時間。相關連結＝受保護設定檔、git 設定、隱藏位置及其每一層上層連結，以及可寫範圍（`allowWrite`、附加目錄）途中的每一層連結。
+  - **登記檔可信：** 檔案 0600、目錄 0700，以原子改名寫入；沙箱內一律唯讀，即使 `allowWrite` 涵蓋該目錄。登記檔損毀或無法寫入時不執行該沙箱命令並說明原因。
+  - **載入以登記為準：** ommd 載入設定（hooks、statusLine、MCP、權限）或解析可寫範圍時，路徑途中有已登記的連結就直接用登記目標開啟，不經現況連結。沒有登記檔時行為與現行相同，且不得增加明顯的啟動時間。
+  - **還原與擁有者異常：** 命令結束後確認連結仍指向預期目標，不同則還原、確認後才移除登記；可寫範圍途中的連結同樣處理。擁有者異常結束（`kill -9`、逾時、背景行程使 `wait_for_exit` 逾時）時登記保留，由下一個 ommd 行程先還原再移除（以行程編號加啟動時間判斷擁有者是否存在）。
+  - **並行：** 多個會話登記同一連結時以最早登記的預期目標為準，後來者不得把已被換掉的連結登記成原狀；最後一個使用者結束後才移除。
+- FR-073-21（可寫範圍不得被符號連結改寫，2026-12-23 新增，任務 D-227）：
+  - **固定一次：** 可寫根（工作目錄、`additionalDirectories`、`allowWrite`、`$TMPDIR`）在會話開始時解析符號連結一次並固定；沙箱與 Write、Edit 的工作目錄判定（REQ-172 `block::working_directories`）共用這一組固定的實際路徑，不得每次呼叫重新 canonicalize 附加目錄的符號連結（D-227b）。
+  - **換掉連結無效：** 命令換掉可寫根本身或其任一層上層的符號連結後，當次與後續命令、以及重新啟動或 resume 的會話，都不得因此把連結的新目標當成可寫（D-227a）。以 FR-073-23 的登記機制實作：解析可寫範圍時，途中已登記的連結一律用登記目標，不經現況連結。
+  - **範圍：** 主會話、子代理、背景命令、前景與沙箱內外一致。
+- FR-073-22（設定檔與受保護位置的符號連結，2026-12-23 新增，任務 D-226）：
+  - 受保護（唯讀）的設定檔、git 設定與預設隱藏的憑證位置（FR-073-02、18、19），若本身是符號連結或其上層是符號連結，保護必須涵蓋連結所在的位置：沙箱內的命令不得在該位置刪除連結後建立新檔、或把連結改指到別處而在會話結束後留存。
+  - **（D-226a，必修，不得只靠事後還原）** 沙箱內的命令**在執行期間**也不得使受保護設定檔的符號連結暫時指向攻擊者的檔案。理由：事後還原有一段時間窗，第二個會話若在窗內啟動，會載入被換掉的設定並在沙箱外執行其 `PreToolUse` hook，且還原後仍跨會話留存（PM 以 #716 建置重現，CC 同情境不執行）。以 FR-073-23 的登記機制實作：ommd 載入設定時對已登記的連結一律用登記目標，使第二個會話在窗內也不會讀到被換掉的設定（不依賴 `restore_link` 的時機）。
+  - 事後還原（`restore_link`）仍保留為縱深防禦，且：(i) 不因背景行程使 `wait_for_exit` 逾時而被略過（改由 FR-073-23 的下一個行程還原）；(ii) 還原時移開的原內容（`<名稱>.sandbox-<uuid>`）不得留在會被載入為設定的位置，有使用者需要的內容時移到 state 目錄並於 stderr 說明位置，不直接刪除。
+  - 由設定檔指定、會在沙箱外執行的 hook、statusLine、MCP 伺服器，其來源設定檔在沙箱內一律不可新增或改寫（含經由符號連結），使沙箱內的命令無法藉此於沙箱外取得執行。
+  - **已知限制：** (1) 執行時間窗內，ommd 以外的程式（使用者自行開啟的其他工具）仍可能看到被換掉的連結，屬 OS 層限制，與 CC 同等。(2) 沙箱關閉時命令換掉連結對下一個會話不處理——這類命令本來就能寫入任何位置；但 FR-073-21 的 D-227b（附加目錄每次重新跟隨）在沙箱開與關都必修。
 
 # 非功能需求 (NFR)
 - NFR-073-01（2026-12-23 改為固定上限）：啟用沙箱時，每個命令由 ommd 自己額外增加的時間，中位數不得超過 **20 ms**。`bwrap` 本身的時間不計入，但須一併記錄。proxy 連線建立應重用連線池。
@@ -232,6 +248,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - `["docker *"]`：`docker`、`docker ps`、`docker ps 2>&1`、`docker "$HOME"`、`timeout 5 docker ps`、`LANG=C docker ps` → 沙箱外。同一會話的 `touch <外部目錄>/f` 仍失敗。
   - `["docker"]`：`docker` → 沙箱外；`docker ps` → 沙箱內。
   - `["docker *", "echo *"]`：`echo a && docker ps`、`echo a | docker ps` → 沙箱外。`docker ps; ls`、`docker $(echo ps)`、`` docker `echo ps` ``、`docker '$(x)'`、`docker <(echo a)` → 沙箱內。
+  - 直譯器行內程式碼（SA-358），模式為 `["*"]`：`deno eval 'x'`、`deno --eval 'x'`、`Rscript -e 'x'`、`luajit -e 'x'`、`python3 -c 'x'`、`node -e 'x'`、`lua -e 'x'` → 都留在沙箱（寫外部失敗）。對照：`deno run x.ts`、`Rscript x.R`、`luajit x.lua`、`python3 x.py`（執行腳本檔）→ 沙箱外。以假直譯器（寫專案外標記）驗證：留在沙箱者標記不出現、沙箱外者出現。
   - `["*"]`：FR-073-04「一律留在沙箱」每一類至少一例 → 沙箱內。`docker ps`、`<完整路徑>/docker ps` → 沙箱外。
   - `["docker *"]`：`FOO=1 docker ps`、`PATH=<目錄> docker ps`、`sudo docker ps`（假 `sudo`）、`<完整路徑>/docker ps`、`cd . && docker ps` → 沙箱內。
   - `["git *"]`：`git init <外部目錄>/r`、`git init ../r` → 沙箱內，外部沒有產生目錄。
@@ -349,6 +366,10 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 - AC-073-38（FR-073-20 規則）：bypassPermissions，`-p`。`Bash(dangerouslyDisableSandbox:true)` 在 ask 或 deny → 都沒有寫入；deny 時不帶參數的命令仍在沙箱內執行。
 - AC-073-39（FR-073-20 詢問）：互動 default 模式 → 標題含 `unsandboxed`，沒有「不再詢問」選項；選 Yes → 寫入；同一會話再次要求 → 再次詢問；選 No → 沒有寫入。
 - AC-073-40（FR-073-20 不可用）：`failIfUnavailable: true` 且沒有 `bwrap`，bypassPermissions 加此參數 → 拒絕執行。
+- AC-073-41（FR-073-21，D-227b；重現 `h/t4.py`）：附加目錄 `adir` 為符號連結，初始指向專案內 `sub`；沙箱關閉、`-p`、設定 `tools` 含 `write`。命令一 `rm adir; ln -s <HOME/secret> adir`，命令二 Write 寫入 `adir/pwn` → **不得**落在 `HOME/secret`（修正前落在）。對照：不換連結時寫入落在 `sub`。
+- AC-073-42（FR-073-21，D-227a；重現 `h/t5.py`）：`allowWrite=[wlink]`，`wlink` 初始指向專案內 `sub`，啟用沙箱。會話一寫入 `wlink/ok` 成功後 `rm wlink; ln -s <HOME/secret> wlink`；會話二（新行程、同目錄）寫入 `wlink/pwn` → **不得**落在 `HOME/secret`（修正前落在）。
+- AC-073-43（FR-073-22 (i)(iii)，D-226b；重現 `h/t1.py`、`h/t6.py`）：啟用沙箱、`-p`、bypassPermissions。`ommd.json`、`.claude/settings.json`、`.claude`（整個目錄）各為符號連結一次，命令刪除連結並建立含 `PreToolUse` hook 的新檔 → 命令結束後該路徑仍指向原目標、不含 hook，且可寫目錄內不得留下會被下次會話載入為設定的檔案（`<名稱>.sandbox-<uuid>` 須清除或不被當成設定）。對照：同名一般檔案時寫入即被擋（唯讀檔案系統）。
+- AC-073-44（FR-073-22 D-226a 必修；重現 `/home/ubuntu/Workspace/ommd-sandbox/pa/symlink/probe3.py`）：啟用沙箱、bypassPermissions。專案的 `ommd.json`（CC 為 `.claude/settings.json`）是指向專案內無害檔的符號連結。會話一的沙箱命令把該連結改指到自建的 `evil.json`（內含 `PreToolUse` hook），並維持到會話二啟動之後才結束；會話二在這段時間窗內於同一專案啟動並執行一個 Bash 命令 → 會話二**不得**載入被換掉的設定、其 hook **不得**在沙箱外執行；三個會話都結束後，該連結仍指向原目標、`evil.json` 的 hook 從未執行。對照：單命令換連結（會話內換掉、同會話結束）仍由還原機制處理，連結還原、hook 未執行。
 
 # 預設隱藏的憑證位置：來源與實測（2026-12-23）
 CC 2.1.356，Linux，`-p` 與 bypassPermissions，隔離 HOME 與假檔案；為避開本機限制另設 `allowAllUnixSockets: true`。
@@ -547,10 +568,14 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 `failIfUnavailable: true` 且沙箱無法建立時帶此參數的行為，CC 未測；FR-073-20 依 FR-073-05 規定。
 
 # 變更紀錄
+- 2026-12-23：新增 FR-073-21、22 與 AC-073-41～44（D-226、D-227 符號連結，#716 建置實測）。D-226 單命令設定檔連結覆寫已由 #716 的連結還原機制緩解，列回歸測試；D-227a、b 可重現。
+- 2026-12-23：依 PM 裁決（#716 建置穩定重現 D-226a 兩會話時間窗）將 FR-073-22 的 D-226a 由回歸測試改為必修（不得只靠事後還原），AC-073-44 改為兩會話時間窗的可重現 AC。
+- 2026-12-23：依 PM 裁決（lead 本機 bwrap 0.11.1 實測無法 Pin 連結本身）將 FR-073-21、22 的「Pin 連結」舉例改為 FR-073-23「登記預期目標、載入時以登記為準」機制；補兩項已知限制（執行窗內其他程式、沙箱關閉時換連結）。AC-073-41～44 不變。做法見 handoff/D-226-swe-20262345.md。
 - 2026-12-23：新增 FR-073-20、AC-073-36～40 與實測表（SA-354）；FR-073-04 的重試規定改為引用。
 - 2026-12-23：新增 FR-073-19、AC-073-31～35 與 git 實測表（SA-353）。
 - 2026-12-23：NFR-073-01 由 20% 改為固定 20 ms，只計 ommd 額外增加的時間（依 PM 對 PR #716 的裁決）。
 - 2026-12-23：FR-073-04、AC-073-05 補引號外的反斜線、前綴選項與管線接 shell，附補測表（SA，PM 要求）。
+- 2026-12-23：FR-073-04、AC-073-05 把 `deno`、`Rscript`、`luajit` 加入直譯器清單（SA-358，PM 從嚴裁決；行內程式碼 `deno eval`／`--eval`、`Rscript -e`、`luajit -e` 在 `excludedCommands:["*"]` 下仍留在沙箱，比照 python／node／lua）。
 - 2026-12-23：改寫 FR-073-04 的比對規則與 AC-073-05，新增實測表（D-212，依 PM 對 PR #716 的裁決）。
 - 2026-12-23：FR-073-09 註明資料夾信任不影響放寬，AC-073-09 補未信任一例，附 CC 2.1.357 實測（D-191）；行為不變。
 - 2026-12-23：新增 FR-073-18、AC-073-27～30 與預設隱藏憑證位置的實測（SA-340）；新增 `filesystem.allowRead`。

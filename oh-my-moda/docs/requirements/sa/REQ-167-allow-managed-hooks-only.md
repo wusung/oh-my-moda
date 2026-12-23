@@ -91,9 +91,11 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
     - 依 `--settings`、local、專案、使用者的順序取第一個有設定的值。`--settings` 設 `true` 已實測；設 `false` 時依同一順序，未實測。
     - 專案層只有 `true` 有效；專案層的 `false` 視為未設定，不能重新開啟使用者關掉的 hook。
     - `/goal` 的可用判定（FR-167-10）使用同一個結果。
+  - **非 managed 的 `disableAllHooks` 不是布林（含 `null`）時（PM 補，2026-12-23，D-177；比 CC 嚴格，PM 核准，理由安全）：** CC 2.1.357 不採用整個設定檔；ommd 改為只不載入**該檔**宣告的 hooks，該檔的其他設定（如 `permissions`、`env`）照常採用。若該檔同時宣告 PreToolUse hook，則比照 `onFailure` 不合法 **fail-closed**（該事件的工具呼叫擋下並說明設定不合法），不得讓不合法的值使 PreToolUse 靜默不生效而放行。managed 的同鍵非布林仍依 FR-167-01、AC-167-07 由 managed 解析失敗處理。
   - 互動求值順序固定：先判 managed `disableAllHooks`（全停），次判 `allowManagedHooksOnly`（收窄至允許集合），最後套用一般 matcher 配對。
 - FR-167-09（`disableCommandPluginSources` 繼承，依賴 REQ-164）：本 REQ **不實作** `disableCommandPluginSources` unset→跟隨 `allowManagedHooksOnly` 之繼承語意；該繼承關係屬 REQ-164 之語意範圍，實作於 REQ-164 之同一改動點（2026-12-05 PM 裁決 OQ-4：避免雙源真理）。若 REQ-164 已出貨且未實作繼承，列為 **REQ-164 之 defect**（由 Lead 評估後請 PM 登錄），不於本 REQ 範圍內重做。本 REQ 僅明示規格意圖：`allowManagedHooksOnly: true` 且 `disableCommandPluginSources` 未設時，command 來源外掛停用（含 managed force-enable 者），其 `headersHelper` 亦封鎖（managed 自身宣告之市集除外）——實作與驗收歸 REQ-164。
 - FR-167-10（`/goal`）：ommd 實作 REQ-091 `/goal` 時，須於 `allowManagedHooksOnly: true` 時拒絕啟動並說明原因（依賴 hooks）；本 REQ 對 REQ-091 加此前提，不重複定義 `/goal` 行為。
+  - **啟動時固定（PM 補，2026-12-23，D-177）：** `/goal` 的可用判定使用會話**啟動時**固定的 hook 政策（與 hooks 的生效集合同一份，FR-167-08 的互動求值結果），兩者一致；會話中途修改設定檔不即時生效，須重啟 ommd。
 
 ## D. 可觀測性與警告
 - FR-167-11：`--debug` 輸出須包含：本鍵之生效值與來源檔案；被政策擋下之每一個 hook 的來源層級（user／project／local／plugin／frontmatter）、事件名與 matcher（**不含命令內容**，對齊 REQ-118 FR-118-05 之不洩漏原則）；被允許之 managed hooks 清單。
@@ -116,13 +118,14 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 - AC-167-04：managed `allowManagedHooksOnly: true` ＋ managed `enabledPlugins: {"hello@acme": true}` ＋（測試替身）force-enabled 集合含 `hello@acme` → `hello@acme` 之 hooks 執行；同名不同市集 `hello@evil` 之 hooks 不執行（full `plugin@marketplace` 比對）。（OQ-2 分階段驗收，2026-12-05 PM 裁決）本 AC 以單元測試直接驗證過濾函式；驗收報告須明載分階段事實：哪些 AC 以單元測試驗證、哪些延至 plugins 落地；不得將單元測試通過表述為完整外掛鏈驗收。完整端到端（實際 plugins 載入、monitors、mods）待 REQ-063／REQ-164 plugins 落地後另行驗收。
 - AC-167-05：managed `disableAllHooks: true` ＋ `allowManagedHooksOnly: true` → managed hooks 亦不執行。非 managed `disableAllHooks: true` ＋ `allowManagedHooksOnly: true` → managed hooks 仍執行。
 - AC-167-06：managed hooks 宣告但腳本不存在 → 啟動不中止；依 REQ-118 產生警告（不被 allowManagedHooksOnly 抑制）；user hooks 不執行且無警告（僅 `--debug` 列舉）。
-- AC-167-07：`allowManagedHooksOnly: "yes"`（非布林）→ 啟動失敗、錯誤指名 managed settings 路徑與鍵名（fail-closed，沿用 REQ-164 FR-164-10 路徑）。
+- AC-167-07：`allowManagedHooksOnly: "yes"`（非布林）→ 啟動失敗、錯誤指名 managed settings 路徑與鍵名（fail-closed，沿用 REQ-164 FR-164-10 路徑）。另：`ommd doctor` 等啟動時不檢查 hooks 的指令，遇 managed `allowManagedHooksOnly` 非布林只**警告並視為 `true`**（收緊方向，不中止該指令）。
 - AC-167-08：skills frontmatter 含 `hooks:`（待 ommd frontmatter hooks 落地後驗收；若落地前即驗收，以單元測試 mock frontmatter hooks 驗證過濾）→ 不執行；未設本鍵時照常執行。
 - AC-167-09：`--debug` 輸出中被擋 hooks 列舉不含命令全文（抽查）；列舉超過 100 筆時僅計數。
 - AC-167-10：互斥求值真值檢查（單元測試）：`disableAllHooks(managed|non-managed|unset)` × `allowManagedHooksOnly(true|false|unset)` 共 9 組合之執行集合與 FR-167-08 一致。
 - AC-167-11：無任何旗標可重新開啟被本鍵關閉之 hooks（`--settings '{"allowManagedHooksOnly": false}'` 不具效力——`--settings` 屬非 managed 層）。
 - AC-167-12：若 REQ-091 已落地，`/goal` 於 `allowManagedHooksOnly: true` 時拒絕啟動並顯示原因；否則本 AC 延後至 REQ-091 驗收時一併執行（於 REQ-091 驗收清單登記）。
 - AC-167-13（FR-167-08，D-177）：使用者層有一個 PreToolUse hook。`disableAllHooks` 為 `true` 設在使用者、專案、local、`--settings` 各一次 → 都不執行。使用者 `true`＋專案 `false` → 不執行；使用者 `true`＋local `false` → 執行；使用者 `false`＋專案 `true` → 不執行；專案 `true`＋local `false` → 執行；專案 `false`＋local `true` → 不執行。每種情況下 `/goal` 的可用狀態與 hook 一致，managed hook 都執行。
+- AC-167-14（FR-167-08 非 managed 非布林，D-177）：使用者層 `settings.json` 同時有一個 PreToolUse hook 與一個其他設定（如 `permissions`），`disableAllHooks` 設為 `"yes"`／`null`（非布林）→ 該檔的 hooks 不載入、該檔的 `permissions` 照常採用；因該檔有 PreToolUse，該事件 **fail-closed**（工具呼叫被擋、說明設定不合法）。對照：同檔沒有 PreToolUse hook → 不 fail-closed，只是該檔 hooks 不載入；managed 同鍵非布林 → 依 AC-167-07 啟動失敗。
 
 # 依賴
 - REQ-164-managed-marketplace-policy（managed settings fail-closed 解析 FR-164-10；`enabledPlugins` 受管鎖定；`disableCommandPluginSources`；政策檢查順序）
@@ -163,5 +166,6 @@ M3（2026-12-05 PM 裁決定案，OQ-5）。與 REQ-164／REQ-165 同批或其�
 前置背景：PM 裁決 SA-165 OQ-4「`allowManagedHooksOnly` 不併入 REQ-165、本批不立案，列入下一批巡檢候選（與 REQ-166 SEED_DIR 同批）」——本 REQ 即該候選之落地，2026-12-05 提出，SA 巡檢批次產出；2026-12-05 經 PM 裁決登錄 backlog 並結案全部 OQ。
 
 # 變更紀錄
+- 2026-12-23：依 PM D-177 裁決補：FR-167-08 非 managed `disableAllHooks` 非布林（含 null）的精確語意（只丟該檔 hooks、保留該檔其他設定、該檔有 PreToolUse 則 fail-closed，比 CC 嚴格、PM 核准）；FR-167-10 註記 `/goal` 用啟動時 hook 政策、中途改設定須重啟；AC-167-07 併入 doctor 等非檢查指令對 managed 非布林只警告視為 true；新增 AC-167-14。
 - 2026-12-05：依 PM 裁決（handoff/SA-167-pm-ruling.md）——OQ-1～OQ-6 結案改列「裁決紀錄」；FR-167-09 改寫為「依賴 REQ-164 修訂併入（缺則為 REQ-164 defect）」，本 REQ 不實作繼承語意；AC-167-04 與里程碑章節納入 OQ-2 分階段驗收（單元測試先行、完整端到端待 plugins 落地）；OQ-3 明示不另立 REQ 之理由與觸發條件（statusLine／fileSuggestion 立案時一併納入）；里程碑定案 M3；OQ-6 定案 host 內嵌 hooks 一律豁免。不刪除 git 歷史；正文以最新語意為準。
 - 2026-12-23：managed 檔位置與 `--safe-mode` 的說明改為引用 REQ-051（D-174）。

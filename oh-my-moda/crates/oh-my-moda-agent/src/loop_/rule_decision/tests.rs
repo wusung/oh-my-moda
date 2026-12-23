@@ -11,7 +11,7 @@ fn judge(allow: &[&str], ask: &[&str], deny: &[&str], command: &str) -> RuleDeci
     settings.permissions.allow = list(allow);
     settings.permissions.ask = list(ask);
     settings.permissions.deny = list(deny);
-    evaluate("bash", &json!({ "command": command }), &settings, None, "Bash", Some(command), None)
+    evaluate("bash", &json!({ "command": command }), &settings, None, PermissionMode::Manual, Some(command), None)
 }
 
 #[test]

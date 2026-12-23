@@ -32,6 +32,7 @@ impl Catalog {
 fn report(message: &str) {
     debug::log("mcp", message);
     eprintln!("ommd: {message}");
+    oh_my_moda_config::terminal_output::note();
 }
 
 impl McpSession {

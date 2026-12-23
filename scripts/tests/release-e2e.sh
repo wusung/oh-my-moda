@@ -326,9 +326,9 @@ chk "F1 contains：B 不在 rc.2、在 rc.1"                    f1c
 chk "F1 tag_merges rc.2 含 A"                              bash -c 'grep -qx "$1" <<<"$2"' _ "$mA" "$(lib tag_merges v0.2.0-rc.2)"
 chk "F1 B 的合併仍是 rc.2 commit 的祖先（舊判斷會誤判已部署）"  ancestor "$mB" v0.2.0-rc.2
 chk "F1 is_deployed：主執行檔＝rc.2 → B 未部署、A 已部署"  bash -c '[ "$(cd "$1" && . scripts/lib-roles.sh >/dev/null 2>&1; is_deployed ZT-902 && echo y || echo n)$(cd "$1" && . scripts/lib-roles.sh >/dev/null 2>&1; is_deployed ZT-901 && echo y || echo n)" = ny ]' _ "$R"
-mkdir -p "$G/acc"; for t in ZT-901 ZT-902; do printf '#!/usr/bin/env bash\necho "PASS 1 ok"\n' > "$G/acc/$t.sh"; done
-OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1)
-chk "F1 回歸：排除的 B → 不在此版、A 照跑"                 bash -c 'grep -q "^| ZT-902 | 不在此版" "$1" && grep -q "^| ZT-901 | PASS" "$1"' _ "$G/regress.md"
+mkdir -p "$G/acc"; for t in ZT-901 ZT-902; do printf '#!/usr/bin/env bash\n[ "$SHELL" = /bin/bash ] && echo "PASS 1 ok" || { echo "FAIL 1 SHELL=$SHELL"; exit 1; }\n' > "$G/acc/$t.sh"; done
+OUT=$(cd "$R" && SHELL=/usr/bin/fish REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1)   # REGRESS-shell-fish：推進器 SHELL=fish，驗收腳本須看到 bash
+chk "F1 回歸：排除的 B → 不在此版、A 照跑（SHELL=fish 啟動，腳本見 SHELL=/bin/bash）"                 bash -c 'grep -q "^| ZT-902 | 不在此版" "$1" && grep -q "^| ZT-901 | PASS" "$1"' _ "$G/regress.md"
 chk "F1 回歸：報告首行記固定副本的來源與版本（regress_pin.py）"   bash -c 'head -1 "$1" | grep -qF "（$2 oh-my-moda-cli $3（固定副本 sha256 "' _ "$G/regress.md" "$HOME/.cargo/bin/ommd" "$(jq -r .semver "$(ST)/deployed.json")"
 echo "ZT-901 e2e 略過" > "$G/acc/.regress-skip"; OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1); rm "$G/acc/.regress-skip"
 chk "F1 回歸：.regress-skip 列的 A → SKIP、印 SKIP、不算失敗"   bash -c 'grep -q "^| ZT-901 | SKIP（.regress-skip：e2e 略過）" "$1" && grep -q "^SKIP ZT-901 e2e 略過" <<<"$2" && grep -q "^REGRESS PASS" "$1"' _ "$G/regress.md" "$OUT"
@@ -471,6 +471,25 @@ rel
 chk "F4 rc.2 不含 B"                                       not_in_tree v0.2.0-rc.2 b.rs
 rel --promote-check
 chk "F4 rc.2 後不再因 B 等待"                              out_lacks "main 已 revert"
+
+echo "== F4b 任務合併已在切點內＋封存的 backport → 不採用但不靜默（BPSKIP：--seal 預警、--plan-picks、出版輸出）"
+fresh f4b
+task ZT-901 swe-1 a.rs "A v1"; rel
+chk "F4b 前置 rc.1 PASS（ZT-901 在切點內）"                 out_has "RELEASE PASS v0.2.0-rc.1"
+OUT=$(cd "$R" && bash scripts/backport-register.sh ZT-901 0.2.0 2>&1)
+chk "F4b backport-register 建分支"                          last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 v0\.2\.0-rc\.1$'
+BW=$R-wt/ZT-901-backport-v0.2.0
+printf 'A v1 fix\n' > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/a.rs"; git -C "$BW" commit -q -am "ZT-901: 本線修正"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
+chk "F4b --seal 仍 OK（最後一行契約不變）"                  last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 [0-9a-f]{12}$'
+chk "F4b --seal 預警 BPSKIP（任務合併已在本線基底）"        out_has "⚠ BPSKIP ZT-901-backport-v0.2.0 不採用：任務合併已在本線基底"
+s0=$(snap); rel --plan-picks 0.2.0; s1=$(snap)
+chk "F4b --plan-picks 唯讀"                                 eq "$s0" "$s1"
+chk "F4b --plan-picks 列 BPSKIP"                            out_has "  BPSKIP ZT-901-backport-v0.2.0 不採用：任務合併已在本線基底（$(mergeof ZT-901 swe-1 | cut -c1-7)"
+chk "F4b --plan-picks 不列 MERGE"                           out_lacks "MERGE  ZT-901-backport-v0.2.0@"
+rel
+chk "F4b 出版 log（release-last.log）列 BPSKIP（不靜默）"   grepf "$R/docs/coordination/release-last.log" "BPSKIP v0.2.0 ZT-901-backport-v0.2.0 不採用：任務合併已在本線基底"
+chk "F4b 不擋出版：照常 SKIP 沒有新的相關變動"              out_has "RELEASE SKIP v0.2.0 沒有新的相關變動"
 
 echo "== F5 每條線的指紋只看自己：改另一條線的納入不會讓失敗的線重跑"
 fresh f5

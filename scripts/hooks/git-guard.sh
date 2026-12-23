@@ -12,7 +12,7 @@
 #   3 develop（2026-12-07 起退役凍結）：develop worktree 只允許唯讀指令；任何位置禁止從 develop 開分支／worktree
 #   4 release worktree（$ROOT-wt/release-v*）：只允許唯讀指令（release 分支只由 release.sh 管理）
 #   5 review tab（OMMD_AGENT_ROLE=review）：只允許唯讀 git 子指令、不得執行 gh
-#   6 backport 分支（*-backport-v<X.Y.Z>）只由 scripts/backport-register.sh 建立
+#   6 backport 分支（*-backport-v<X.Y.Z>）只由 scripts/backport-register.sh 建立（只看 worktree add／checkout／switch／branch／update-ref 建立的分支名）
 #   7 gh 只放行唯讀子指令（白名單）；出版旗標不得設定或匯出；停用 git hooks（hooksPath、--no-verify、commit -n）一律擋
 # 判斷方式：lib-hook.sh 的 hook_lex 依 shell 詞法正規化（"git"、g\it、gi""t、$'git'、續行、註解、heredoc 本文），
 #   逐個簡單指令（; && || | & 換行 ( ) $( )）判斷；略過變數設定與包裝指令（env／sudo／xargs／timeout…）找到真正的指令；
@@ -198,8 +198,8 @@ done
 grep -qP '(\.cargo/bin/cargo\b|(?<![A-Za-z0-9_$])CARGO_LIMIT[A-Z_]*\+?=)' <<<"$F" \
   && deny_json cargo "git-guard：Rust 編譯同時最多 2 個，一律用 PATH 上的 cargo（cargo-limit.sh 排隊取名額），不得直接呼叫 ~/.cargo/bin/cargo 或改 CARGO_LIMIT*；排隊時等待即可（skill reference/roles.md 原 Notes）"
 # backport 分支（<TaskID|sha>-backport-v<X.Y.Z>）只由 scripts/backport-register.sh 建立與登記：release.sh 只合併登記過、head 相符的分支
-if ! grep -qP '^\s*bash\s+\S*scripts/backport-register\.sh(\s[^;&|`$()<>]*)?$' <<<"$S" && grep -qP -- '-backport-v\d' <<<"$S" \
-   && grep -qP '\bgit\b.*\b(worktree\s+add|update-ref|(checkout|switch)\b.*\s-[bBcC]\b)|\bgit\b(?!.*\s(-[dDlavr]|-vv|--delete|--list|--contains|--show-current)\b).*\bbranch\b' <<<"$S"; then
+#   只看建立分支的 git 子指令與其參數（逐個簡單指令；scripts/py/backport_branch_guard.py），2026-12-22 起不再比對整段指令（--detach worktree＋merge backport 分支被誤擋）
+if [[ $F == *-backport-v* ]] && ! printf '%s\n' "${HCL[@]:1:HCN}" | python3 -I "$ROOT/scripts/py/backport_branch_guard.py" >/dev/null 2>&1; then   # exit 1 建立、2 解析失敗 → 擋（fail-closed）
   deny_json backport "git-guard：backport 分支只由 scripts/backport-register.sh 建立（bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh <TaskID|main 合併 sha> <X.Y.Z>），swe commit 後由 lead／triage 以 --seal 登記；release.sh 只合併登記過的 backport 分支（skill reference/release.md 原 Git Worktree §6）"
 fi
 grep -qE '\bgit\b' <<<"$S" || exit 0

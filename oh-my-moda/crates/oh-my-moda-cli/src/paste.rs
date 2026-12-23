@@ -24,8 +24,8 @@ pub const PASTE_FOLD_CHARS: usize = 800;
 pub const PASTE_FOLD_LINES: usize = 3;
 
 /// Bracketed paste 起始／結束標記（DECSET 2004）。
-pub(crate) const BRACKETED_PASTE_START: &str = "\x1b[200~";
-pub(crate) const BRACKETED_PASTE_END: &str = "\x1b[201~";
+pub const BRACKETED_PASTE_START: &str = "\x1b[200~";
+pub const BRACKETED_PASTE_END: &str = "\x1b[201~";
 
 /// 佔位符前綴：`[Pasted text #`。
 const PLACEHOLDER_PREFIX: &str = "[Pasted text #";
