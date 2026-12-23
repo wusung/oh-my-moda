@@ -1,4 +1,4 @@
-> **訂正（2026-12-23，SA-347，待 PM 裁決 REQ-310 OQ-1；裁決前以下原條文仍有效）。** 依 Claude Code 現行文件（model-config、env-vars、settings-reference）：
+> **訂正（2026-12-23，SA-347，PM 已採用，REQ-310 OQ-1；REQ-310 批次 7 合入前，以下原條文仍是現行行為）。** 依 Claude Code 現行文件（model-config、env-vars、settings-reference）：
 > - 視窗是「上下文多滿時壓縮」，不是「壓縮後保留多少」。
 > - 值為 100K 以上的 token 數（`200000`、`500k`、`1M`；指令與旗標的 100～1000 視為千）或 `auto`。沒有百分比，也不以 `0` 關閉；關閉用 `autoCompactEnabled: false` 或 `DISABLE_AUTO_COMPACT=1`。
 > - 沒有設定時，一般在模型的上下文上限附近壓縮，不是 50%。

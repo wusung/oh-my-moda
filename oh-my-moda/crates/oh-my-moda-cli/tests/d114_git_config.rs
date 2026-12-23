@@ -115,3 +115,40 @@ fn worktree_failure_shows_git_error() {
     assert_eq!(r.code, Some(1));
     assert!(r.stderr.contains("a branch named 'one' already exists"), "{}", r.stderr);
 }
+
+const ENTER: [&str; 6] = ["-p", ENTER_WORKTREE, "--permission-mode", "bypassPermissions", "--output-format", "stream-json"];
+
+/// 未信任時，各種 `worktree.baseRef`（D-152）都能建立 worktree，且不執行 repo 的 hook。
+#[test]
+fn enter_worktree_resolves_base_ref_without_running_hooks() {
+    for (settings, trusted) in [
+        ("{}", false),
+        (r#"{"worktree":{"baseRef":"head"}}"#, false),
+        (r#"{"worktree":{"base_ref":"main"}}"#, false),
+        ("{}", true),
+    ] {
+        let sb = Sandbox::new();
+        sb.repo("proj");
+        sb.script("post-checkout", "exit 0");
+        sb.git("proj", &["config", "core.hooksPath", sb.path("bin").to_str().unwrap()]);
+        sb.write("proj/.claude/settings.json", settings);
+        let trust: &[&str] = if trusted { &["--trust-workspace"] } else { &[] };
+        let r = sb.run(&[&ENTER[..], trust].concat());
+        assert_eq!(r.code, Some(0), "{settings}：{}", r.stderr);
+        assert!(sb.path("proj/.claude/worktrees/worktree-x/a.txt").exists(), "{settings}：{}", r.stdout);
+        assert_eq!(!sb.marks().is_empty(), trusted, "{settings}（已信任的為對照組）：{:?}", sb.marks());
+    }
+}
+
+/// `worktree.baseRef` 來自設定檔，不得成為 git 的選項。
+#[test]
+fn base_ref_is_never_a_git_option() {
+    for trust in [&[][..], &["--trust-workspace"]] {
+        let sb = Sandbox::new();
+        sb.repo("proj");
+        sb.write("proj/.claude/settings.json", r#"{"worktree":{"baseRef":" --lock"}}"#);
+        let r = sb.run(&[&ENTER[..], trust].concat());
+        assert!(r.stdout.contains("worktree.baseRef must be a git revision"), "{trust:?}：{}{}", r.stdout, r.stderr);
+        assert!(!sb.path("proj/.claude/worktrees/worktree-x").exists());
+    }
+}

@@ -690,7 +690,7 @@ impl Settings {
 
     /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
     fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
-        let mut obj = sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj)); // D-058：permissions.defaultMode；D-142：sandbox 鍵名
+        let mut obj = worktree::normalize_keys(sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))); // D-058：permissions.defaultMode；D-142：sandbox 鍵名；D-152：worktree.baseRef
         let mut failures = hook_on_failure::drop_invalid(&mut obj); // SA-311：須在解析各區段之前
         macro_rules! section {
             ($key:literal, $ty:ty) => {{

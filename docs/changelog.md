@@ -179,6 +179,14 @@
 - **互動模式回應進行中預先打好的字，結束後無法取消**：按 Ctrl+U 再按 Enter，那段字仍會送出；按 Ctrl+C 不會立即送出，但那段字會留著，接在下一句前面一起送出。回應進行中請先不要輸入，尤其不要輸入密鑰；升級到 v0.10.0 可解決（D-189）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
 - **hook 只支援 `PreToolUse`、`Stop`、`Interrupt` 事件**。其他事件（例如 `UserPromptSubmit`、`PostToolUse`、`PermissionRequest`）設定後不會執行，也沒有警告，請不要用來把關。這不是本版才有的問題，尚無修正版（D-201）
+- **較長的對話會遺失先前的內容，沒有提示**：
+  - 以 `-c` 繼續對話時，超過約 32,000 token 的部分不會送給模型，從最舊的開始捨棄
+  - 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要
+  - 要完整保留歷史，請在啟動時設定環境變數 `OMMD_HISTORY_BUDGET=200000`，並加上 `--autocompact 0`；只設環境變數仍會自動壓縮。對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。這不是本版才有的問題，尚無修正版（D-205）
+- 沒有 `/compact` 指令，輸入後會顯示 `Unknown command: /compact`。畫面提示執行 `/compact` 時，可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要（D-204）
+- 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
+- **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
+- `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **`ommd -p "/code-review"`（與 `/review`）不會執行審查**，只把這串文字當成一般提示送給模型，結束碼仍為 0。CI 請改用 `ommd ultrareview --trust-workspace`；預計 v0.11.0 修正（D-138）
 - `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；預計 v0.11.0 修正（CC-ALLTOOLS）
 - `ommd auto-mode defaults --label <文字>` 會列出所有包含該文字的規則，不是只列以它開頭的規則，結果可能比 Claude Code 多；尚無修正版（D-099）
@@ -346,6 +354,14 @@
 - **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
 - **hook 只支援 `PreToolUse` 與 `Stop` 事件**。其他事件（例如 `UserPromptSubmit`、`PostToolUse`、`PermissionRequest`）設定後不會執行，也沒有警告，請不要用來把關；`Interrupt` 從 v0.9.0 起支援。尚無修正版（D-201）
+- **較長的對話會遺失先前的內容，沒有提示**：
+  - 以 `-c` 繼續對話時，超過約 32,000 token 的部分不會送給模型，從最舊的開始捨棄
+  - 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要
+  - 要完整保留歷史，請在啟動時設定環境變數 `OMMD_HISTORY_BUDGET=200000`，並加上 `--autocompact 0`；只設環境變數仍會自動壓縮。對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。這不是本版才有的問題，尚無修正版（D-205）
+- 沒有 `/compact` 指令，輸入後會顯示 `Unknown command: /compact`。畫面提示執行 `/compact` 時，可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要（D-204）
+- 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
+- **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
+- `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）
 - `-p` 會接受 `--append-system-prompt`，但內容不會送給模型，也沒有提示；v0.9.0 起可用（SA-202）
@@ -580,6 +596,14 @@
 - **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。預計 v0.11.0 修正；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
 - **hook 只支援 `PreToolUse`、`Stop`、`Interrupt` 事件**。其他事件（例如 `UserPromptSubmit`、`PostToolUse`、`PermissionRequest`）設定後不會執行，也沒有警告，請不要用來把關。這不是本版才有的問題，尚無修正版（D-201）
+- **較長的對話會遺失先前的內容，沒有提示**：
+  - 以 `-c` 繼續對話時，超過約 32,000 token 的部分不會送給模型，從最舊的開始捨棄
+  - 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要
+  - 要完整保留歷史，請在啟動時設定環境變數 `OMMD_HISTORY_BUDGET=200000`，並加上 `--autocompact 0`；只設環境變數仍會自動壓縮。對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。這不是本版才有的問題，尚無修正版（D-205）
+- 沒有 `/compact` 指令，輸入後會顯示 `Unknown command: /compact`。畫面提示執行 `/compact` 時，可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要（D-204）
+- 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
+- **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
+- `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。預計 v0.11.0 修正（D-188）
@@ -1438,6 +1462,14 @@
 - **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
 - **hook 只支援 `PreToolUse` 與 `Stop` 事件**。其他事件（例如 `UserPromptSubmit`、`PostToolUse`、`PermissionRequest`）設定後不會執行，也沒有警告，請不要用來把關；`Interrupt` 從 v0.9.0 起支援。尚無修正版（D-201）
+- **較長的對話會遺失先前的內容，沒有提示**：
+  - 以 `-c` 繼續對話時，超過約 32,000 token 的部分不會送給模型，從最舊的開始捨棄
+  - 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要
+  - 要完整保留歷史，請在啟動時設定環境變數 `OMMD_HISTORY_BUDGET=200000`，並加上 `--autocompact 0`；只設環境變數仍會自動壓縮。對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。這不是本版才有的問題，尚無修正版（D-205）
+- 沒有 `/compact` 指令，輸入後會顯示 `Unknown command: /compact`。畫面提示執行 `/compact` 時，可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要（D-204）
+- 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
+- **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
+- `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
 - 自訂狀態列沒有作用：設定可以寫入，但 `statusLine` 的命令不會執行，畫面也不會顯示；v0.9.0 起可用（SA-096）
 - `-p` 會接受 `--append-system-prompt`，但內容不會送給模型，也沒有提示；v0.9.0 起可用（SA-202）

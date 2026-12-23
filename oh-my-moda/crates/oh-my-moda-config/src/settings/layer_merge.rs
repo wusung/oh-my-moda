@@ -343,7 +343,8 @@ fn merge_candidates(
                     project_allow::strip(&mut obj); // D-114；說明由 CLI 啟動時印一次
                 }
                 warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
-                super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))
+                let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
+                super::worktree::normalize_keys(obj) // D-152
             }
             LayerFile::Broken(e) => {
                 fail_src = Some(path.display().to_string());

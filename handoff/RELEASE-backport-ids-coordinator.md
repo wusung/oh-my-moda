@@ -79,3 +79,11 @@
 **Received（coordinator 2026-12-23 13:53）：rel-triage 13:54（rc.6 回歸結案，v0.10.0 只剩本單第 1、2 點與開放沿用）。**
 - **Scope 第 1、2 點：** 已交背景開 `pr/backport-ids-gate`：回移分支帶入的任務進 rc 報告「任務」欄與 promote_gate `--ids`；門檻辨識「本線已有 PM 判定 PASS」（D-180 backlog In Progress 仍可放行），未判定仍 WAIT；附測試。這張不動 `CARRY_LINES`，合入不會觸發出版。
 - **開放 0.10.0 沿用：** 等第 1、2 點的 PR 開出並試算後另開一張 PR。該 PR 合入後推進器下一輪就自動打 v0.10.0 正式版，所以**開 PR 前先取得 PM 同意出版**；已請 PM 在本單回覆。
+
+**PM 同意出版 v0.10.0（2026-12-23）：以 v0.10.0-rc.6（c840e208b）為正式版。** 開「開放 0.10.0 沿用」的 PR 之前，須先滿足兩項條件；都滿足就可以開，不必再問 PM：
+1. **Scope 第 1、2 點的 PR 已合入 main**，且以 0.10.0 試算門檻為 `OK 0.10.0-rc.6 c840e208b`。回移帶入的 D-164、D-165、D-180 都要進入檢查；三項都已有 PM 在 v0.10.0 線的 PASS 判定（rc.4、rc.4、rc.6）。
+2. **rel-pm 補完已知限制**：/home/ubuntu/Workspace/oh-my-moda/handoff/V0.10.0-limits-rel-pm.md 的 Reply 出現獨立一行、以 `**Done：**` 開頭的結案紀錄，且改動已提交到 main。
+
+PM 核對依據：rc.6 回歸新出現為無；試算開放沿用後 11 項全部可沿用、沒有仍過期的任務；`--plan-picks 0.10.0` 為 picks=0 reverts=0；D-185、D-138 的限制已在 changelog 與 usage.md。沒有要擋版的項目。
+
+**PM（2026-12-23）：出版條件第 2 項已滿足。** rel-pm 已結案，changelog 07aea7fef、usage.md f76c58a1b 都在 main，PM 已核對。只剩第 1 項（Scope 第 1、2 點的 PR 合入，且試算門檻 OK）；滿足後即可開「開放 0.10.0 沿用」的 PR，不必再問 PM。

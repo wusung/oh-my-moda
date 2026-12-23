@@ -24,8 +24,13 @@ const COMMANDS: &[(&str, &str, &[&str])] = &[
     ("apply", "proj", &["apply", "--recount", "--whitespace=nowarn", "../fix.patch"]),
     ("status", "proj", &["status", "--porcelain"]),
     ("worktree add", "proj", &["worktree", "add", "-b", "{n}", "../{n}"]),
+    ("worktree add <base>", "proj", &["worktree", "add", "-b", "{n}", "../{n}", "HEAD~1"]),
     ("worktree remove", "proj", &["worktree", "remove", "../linked"]),
     ("worktree remove (submodule)", "proj", &["worktree", "remove", "../linked-sub"]),
+    // `worktree.baseRef` 與 `/code-review` 共用的預設分支解析（D-152 `base_ref.rs`、`target::default_base`）
+    ("symbolic-ref", "proj", &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]),
+    ("rev-parse <rev>^{commit}", "proj", &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]),
+    ("rev-parse --absolute-git-dir", "proj", &["rev-parse", "--absolute-git-dir"]),
 ];
 
 const FIX: &str = "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-six\n+ten\n";
