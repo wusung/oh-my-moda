@@ -13,7 +13,11 @@ type Access = fn(&Settings) -> Result<ModelAccess, EndpointBlocked>;
 
 fn resolver(settings: &Settings, access: Access) -> KeyResolver {
     let settings = settings.clone();
-    Arc::new(move || Ok(access(&settings)?.api_key))
+    Arc::new(move || {
+        let key = access(&settings)?.api_key;
+        crate::api_error::remember(key.as_deref()); // 端點送回金鑰時遮蔽（REQ-315 FR-315-11）
+        Ok(key)
+    })
 }
 
 /// Anthropic Messages 協定。

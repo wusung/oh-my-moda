@@ -6,7 +6,8 @@ swe（moda agent）不得直接執行 gh 或設定 OMMD_PR_PUSH（git-guard）�
     <ID>      Task ID（SA-200）、swe-fix 沿用的分支名 ID（SA-062-swe-1131），或出版線修正分支名（RELEASE-v0.2.0-x、REGRESS-…、INTEGRATE-…、
               FIX-…、DEVELOP-…；類別 fix，2026-12-10 C1）；PR 紀錄寫在 handoff/<ID>-merge-platform.md
     分支      ＝目前目錄所在分支（2026-12-10 A5：不收 --branch）；須為 <ID> 或 <ID>-…，且為變更分支（pr_lib.is_change_branch：
-              <TaskID>-… 或出版線修正分支；*-swe-ommd 試跑、*-backport-v… 不收）
+              <TaskID>-… 或出版線修正分支；*-swe-ommd 試跑、*-backport-v… 不收）；prep/*（出版準備分支）一律拒絕；
+              task 分支的 main..HEAD 含出版線 commit（release/* 或 v*-rc* tag 可達、不在 main）也拒絕（2026-12-23 REGRESS-verdict-gate 第 9 點）
     --title   PR 標題摘要（單行、≤200 字）；PR 標題＝「[<TaskID 或分支>] <摘要>」。重推時省略＝沿用 PR 紀錄的標題
     --body-file  PR 說明：`-`（stdin，可用 heredoc），或 realpath 落在目前 worktree、或 /tmp/claude-<uid>/（scratchpad）內的檔案
               （2026-12-10 A3：~/.config 等其他位置一律拒絕，避免把憑證檔當說明送上 GitHub）。重推時省略＝沿用 PR 紀錄的說明。
@@ -51,8 +52,31 @@ MAX_BODY = 65536
 HOME = "/home/ubuntu"   # 寫死（同 lib-hook.sh HOOK_HOME），不從 $HOME 推
 
 
+PREP_PREFIX = "prep/"   # 出版準備分支（基底為出版線；REGRESS-verdict-gate 第 9 點，2026-12-23）
+RELEASE_REFS = ("refs/heads/release/", "refs/remotes/origin/release/", "refs/tags/v*-rc*")
+
+
 class Fail(Exception):
     pass
+
+
+def release_line_commits(ctx, head):
+    """head 上不在 main、但出版線（release/* 分支、v*-rc* tag）可達的 commit → list（新到舊）；沒有出版線 ref → []。
+    task 分支從 main 開，main..HEAD 只該有本任務的 commit；含出版線 commit＝基底是出版線或併過出版線（REGRESS-verdict-gate 第 9 點）。
+    git 失敗或逾時 → Fail（不當成空集合放行；PR-664 review 觀察）。"""
+    def out(*args, **kw):
+        rc, o, e = ctx.git(*args, **kw)
+        if rc != 0:
+            raise Fail(f"git {args[0]} 失敗（rc={rc}：{L.safe_text((e or '').strip(), 200) or '無訊息'}），無法核對出版線 commit；為安全起見不開 task PR，稍後重跑")
+        return o.split()
+    refs = out("for-each-ref", "--format=%(refname)", *RELEASE_REFS)
+    if not refs:
+        return []
+    mine = out("rev-list", head, "^main")
+    if not mine:
+        return []
+    line = set(out("rev-list", "--stdin", input="\n".join([*refs, "^main"]) + "\n"))
+    return [c for c in mine if c in line]
 
 
 def record_path(ctx, rid):
@@ -137,6 +161,9 @@ def open_pr(ctx, rid, branch=None, title=None, body=None, cwd=None):
     if not branch:
         rc, o, _ = L.run(["git", "-C", str(cwd or os.getcwd()), "branch", "--show-current"], timeout=30)
         branch = o.strip() if rc == 0 else ""
+    if branch.startswith(PREP_PREFIX):
+        raise Fail(f"分支 {L.safe_text(branch, 100)} 是出版準備分支（prep/*，基底為出版線）：不開 task PR，開了會把出版線內容帶進 main；"
+                   "依派工單走出版線流程（backport-register.sh／release 修正分支），要進 main 的改動另從 main 開 <TaskID>-… 分支")
     if not (branch == rid or branch.startswith(rid + "-")):
         raise Fail(f"目前分支 {L.safe_text(branch, 100) or '（空）'} 不是 {rid} 或 {rid}-…（請在該任務的 worktree 內執行）")
     if not L.is_change_branch(branch):
@@ -148,6 +175,10 @@ def open_pr(ctx, rid, branch=None, title=None, body=None, cwd=None):
         raise Fail(f"沒有本機分支 {branch}")
     if int(ctx.git("rev-list", "--count", f"main..{head}")[1].strip() or 0) == 0:
         raise Fail(f"{branch} 沒有 main 以外的 commit")
+    rel = release_line_commits(ctx, head) if L.is_task_branch(branch) else []
+    if rel:
+        raise Fail(f"{branch} 的 main..HEAD 含 {len(rel)} 個出版線 commit（release/* 或 v*-rc* tag 可達、不在 main，例 {rel[0][:12]}）："
+                   "task PR 會把出版線內容帶進 main；請從 main 重開分支、只 cherry-pick 本任務的 commit 後重跑（出版線修正走 RELEASE-v… 修正分支）")
     wt = L.worktree_of(ctx, branch)
     if wt:
         rc, o, _ = L.run(["git", "-C", wt, "status", "--porcelain", "-uno"], timeout=60)

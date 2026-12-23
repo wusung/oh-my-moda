@@ -8,7 +8,8 @@
 判定（任一成立即「在部署內」）：
   a) 是部署 commit 的祖先（呼叫端決定是否採用：有合併清單時 deploy_contains 以清單取代本條）；
   b) `git log main..<部署>` 有 commit 訊息含 `cherry picked from commit <sha>`（7～40 位，後面可接附註），
-     且 sha 與任務 commit 前綴相符；該 pick commit 在同範圍內被標準 revert（`This reverts commit <pick>`）者不算。
+     且 sha 與任務 commit 前綴相符，或與任務 commit 自己訊息中的 pick 來源相符（同源 pick：main 與 release 線各自 pick
+     同一個 task 分支 commit，例 D-164 4dc48710c／94675562c 都 pick 3057141f9，DEPLOYED-PRECHECK-acceptance-script 2026-12-23）；該 pick commit 在同範圍內被標準 revert（`This reverts commit <pick>`）者不算。
      每個部署 hash 只跑一次 git log（Deploy 物件內快取）。
   c) backport 登記檔（backport-register.sh 寫入，<狀態目錄>/release/backports，每行「分支 鍵 版號 head 登記時main 旗標」）
      中某分支最後一筆已封存（head 不是「-」）、head 是部署的祖先，且符合其一：
@@ -174,5 +175,9 @@ class Deploy:
         for x in [c, *carried]:
             if self.picked(x):
                 return f"cherry-pick {x[:9]}"
+        for x in [c, *carried]:   # 同源 pick：x 自己也是 pick（D-164 4dc48710c／94675562c 同 pick 3057141f9）
+            src = next((p for p in PICK_RE.findall(self.msg(x)) if self.picked(p)), None)
+            if src:
+                return f"cherry-pick 同源 {src[:9]}"
         br = self.backport(i, [c, *carried])
         return f"backport {br}" if br else None

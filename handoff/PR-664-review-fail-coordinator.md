@@ -60,3 +60,6 @@
 - 測試：swe_facts*／test_pr_per_task 130 項 OK（新增 test_prep_branch_done_exit、test_release_line_git_failure_fails_closed；舊程式 3 項 FAIL）；hooks-test E2E PASS 710（新增 prep 6 項，舊 hook 下 prep 專屬 3 項 FAIL；另 2 項為無關效能不穩，新版重跑未出現）；pump-blocker 135 PASS；bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
 
 **Received（coordinator 2026-12-24 04:41:30）：** 週額度中斷後接續：最新一輪退回意見交背景修正（先合 main），重推後在此寫 Done。
+
+### Done（coordinator 2026-12-24 05:26:03）
+第 2 輪修正已重推 PR #664，新 head 48f44f202（已合入 main，解 scripts.md 兩列衝突；POLICY auto，無衝突標記）。swe_facts.py 新增 prep_own()：以 `git rev-list --count HEAD --not main --glob=refs/{heads,remotes/origin}/{release,hotfix}/* --tags=v*` 計自有 commit（不用 main..HEAD，避免出版線 cherry-pick 誤算），git 失敗回 None；prep_stage 判 wait 須自有 commit ≥1、工作樹（含未追蹤檔）乾淨、Reply 寫在最後一個 commit 之後，訊息依實況說明。herdr-prompt-guard.sh 拒絕訊息、lib-roles.sh 註解與 reference scripts.md、automation.md、guards.md、roles.md 同步。測試：舊程式跑新測試 FAILED (failures=4, errors=2)；test_swe_facts 79、test_pr_per_task 55 OK；hooks-test prep 8 項全 PASS，整體 E2E FAIL 1/712，唯一失敗為「50 MB transcript 完成時間 < 3 秒（實測 5.12s）」效能上限，本 PR 未改該 hook，當時 load average 約 53；bash_lint、module_lint、doc-refs 334 OK。剩餘風險：自有 commit 之後被打成 v* tag 或併入 release/hotfix 時會回到 prep。

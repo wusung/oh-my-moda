@@ -104,6 +104,60 @@ class DeployContains(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(out, [f"DEPLOY-IN SA-113 {tip[:9]} cherry-pick {c[:9]}"])
 
+    def test_acceptance_only_commit_not_missing(self):
+        """只改 oh-my-moda/tests/acceptance/ 的 commit（D-164 0c0a7664a「test(acceptance): 新建 D-164.sh」）不在部署
+        → 不算產品改動：單獨存在 → EXEMPT；與已部署的產品修正並存 → IN（DEPLOYED-PRECHECK-acceptance-script）。"""
+        self.write("oh-my-moda/crates/a.rs", "fix\n")
+        self.commit("D-164: 修 scratchpad 豁免")
+        d = self.git("rev-parse", "HEAD")
+        self.deploy(d)
+        self.write("oh-my-moda/tests/acceptance/D-164.sh", "x\n")
+        self.commit("test(acceptance): 新建 D-164.sh")
+        self.assertEqual(self.cli("D-164"), (0, [f"DEPLOY-IN D-164 {d[:9]} 祖先"]))
+        self.write("oh-my-moda/tests/acceptance/D-166.sh", "x\n")
+        self.commit("test(acceptance): 新建 D-166.sh")
+        self.assertEqual(self.cli("D-166"), (0, ["DEPLOY-EXEMPT D-166 scripts-only"]))
+
+    def test_acceptance_with_crates_still_missing(self):
+        """同一 commit 改驗收腳本與 crates/ 且不在部署 → 仍 MISSING（產品程式照查）。"""
+        d = self.git("rev-parse", "HEAD")
+        self.deploy(d)
+        self.write("oh-my-moda/tests/acceptance/D-165.sh", "x\n")
+        self.write("oh-my-moda/crates/purge.rs", "fix\n")
+        c = self.commit("D-165: purge 修正＋驗收腳本")
+        self.assertEqual(self.cli("D-165"), (1, [f"DEPLOY-MISSING D-165 標 Deployed 但不在部署 {d[:9]}（未含 {c[:9]}）"]))
+
+    def sibling_picks(self, revert=False):
+        """task 分支 commit x 分別 cherry-pick -x 到 main 與 release 線（D-164 4dc48710c／94675562c 同 pick 3057141f9）。"""
+        base = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "-b", "D-164-swe-1")
+        self.write("oh-my-moda/crates/s.rs", "fix\n")
+        x = self.commit("D-164: scratchpad 豁免改以實際路徑判斷")
+        self.git("checkout", "-q", "main")
+        self.write("README", "main\n")
+        self.commit("main 前進（main 的 pick 與 release 線的 pick 父不同）")
+        self.git("cherry-pick", "-x", x)
+        m = self.git("rev-parse", "HEAD")
+        self.release_branch_from(base)
+        self.git("cherry-pick", "-x", x)
+        if revert:
+            self.git("revert", "--no-edit", "HEAD")
+        tip = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        self.git("branch", "-q", "-D", "D-164-swe-1")
+        self.deploy(tip)
+        return x, m, tip
+
+    def test_sibling_pick_is_in(self):
+        """main 上的 commit 與 release 線的 pick 同源（都 pick 同一個 task commit）→ IN。"""
+        x, _m, tip = self.sibling_picks()
+        self.assertEqual(self.cli("D-164"), (0, [f"DEPLOY-IN D-164 {tip[:9]} cherry-pick 同源 {x[:9]}"]))
+
+    def test_sibling_pick_reverted_is_missing(self):
+        """release 線的同源 pick 被 revert → 不算，仍 MISSING。"""
+        _x, m, tip = self.sibling_picks(revert=True)
+        self.assertEqual(self.cli("D-164"), (1, [f"DEPLOY-MISSING D-164 標 Deployed 但不在部署 {tip[:9]}（未含 {m[:9]}）"]))
+
     def test_cherry_pick_on_main_does_not_count(self):
         """cherry-pick 來源只認 merge-base(部署, main)..部署 的提交（部署是 main 上的舊點 → 不算）。"""
         d = self.git("rev-parse", "HEAD")

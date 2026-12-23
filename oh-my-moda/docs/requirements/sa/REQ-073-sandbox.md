@@ -70,6 +70,12 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **鎖定後忽略專案層的下列內容：** `enabled: false`、`failIfUnavailable: false`（該鍵在較高信任的層為 `true` 時）；`excludedCommands`、`network.allowedDomains`、`filesystem.allowWrite` 的項目；`network.proxy`；`network.allowAllUnixSockets: true`（FR-073-10）；`SandboxNetworkAccess(…)` 與 `WebFetch(domain:…)` allow 規則對沙箱網域清單的作用（FR-073-03）。專案層的 `denyRead`、`denyWrite` 照常生效。
   - **資料夾信任不影響放寬**（照 CC 實測，2026-12-23，D-191）：`-p` 在未信任的資料夾，專案層與 local 層的放寬同樣有效，不印警告；要擋下須用上述鎖定。互動模式仍須先通過 REQ-293 的信任詢問。
   - 忽略時不必通知（CC 同）；ommd 可在 `ommd sandbox` 的狀態輸出列出。
+  - **managed 的 `sandbox` 逐鍵合併（2026-12-24，SA-317）：** managed 只覆寫它寫出的鍵，其他鍵沿用下層合併後的值；不得因為 managed 有 `sandbox` 就取代整段。內層的 `filesystem`、`network`、`credentials`、`certificateMasking` 也是逐鍵合併。
+    - **單一值：** managed 有寫就用 managed 的值，沒寫則沿用下層。適用 `enabled`、`failIfUnavailable`、`allowUnsandboxedCommands`、`network.proxy`；以及日後加入的 `autoAllowBashIfSandboxed`、`network.allowAllUnixSockets`、`network.allowLocalBinding`、`credentials.preset`。
+    - **清單：** 各層項目合併、去除重複，managed 的空陣列不清除下層。適用 `excludedCommands`、`filesystem.allowWrite`、`filesystem.denyWrite`、`filesystem.denyRead`、`network.allowedDomains`、`certificateMasking.paths`；以及日後加入的 `filesystem.allowRead`、`network.deniedDomains`、`network.allowUnixSockets`、`network.allowMachLookup`、`credentials.files`、`credentials.envVars`。
+    - **例外：** 只採用 managed 項目的鎖定鍵（如 `network.allowManagedDomainsOnly`）與本條的專案層鎖定，在合併時照常排除該忽略的項目。
+    - 相對路徑依該項目所在的設定層解析，再合併。
+    - managed 明確寫 `enabled: false` 會關閉沙箱，這是單一值以 managed 為準的結果；下層的 `denyRead` 等清單仍保留，照沙箱關閉時的規則檢查。
   - CC 另可用 managed 的 `network.allowManagedDomainsOnly` 鎖定，並涵蓋 ommd 尚未支援的鍵（`allowRead`、`ignoreViolations` 等）；日後實作這些鍵時一併遵守。
 
 - FR-073-10（Unix socket，2026-12-23 新增，任務 SA-336）：適用 Linux 與 WSL2。
@@ -279,6 +285,13 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - 以 `--settings` 或 managed 加上 `allowUnsandboxedCommands: false` 後，上述三種放寬都無效，`touch` 失敗；專案層新增的 `denyRead` 仍生效。
   - `allowUnsandboxedCommands: false` 只寫在使用者設定檔 → 不鎖定，結果同第一點。
   - 未信任的資料夾以 `-p` 執行，放寬分別寫在 `.claude/settings.json` 與 `.claude/settings.local.json` → 結果同第一點；加上鎖定 → 結果同第二點。
+- AC-073-48（FR-073-09 managed 逐鍵合併）：使用者層 `enabled: true`、`denyRead: ["<密檔 A>"]`、`allowWrite: ["<外部目錄 1>"]`、`excludedCommands: ["touch *"]`、`allowedDomains: ["a.test"]`。managed 檔以測試用的路徑提供，不寫主機的 `/etc`。每項都確認沙箱仍啟用，且讀 `<密檔 A>` 失敗：
+  - managed 只寫 `allowUnsandboxedCommands: false`；只寫 `filesystem.denyWrite: ["<工作目錄>/p"]`（另驗 `p` 內不能寫）；只寫 `enabled: true`；只寫 `filesystem.denyRead: []`。各測一次。
+  - managed 寫 `filesystem.denyRead: ["<密檔 B>"]` → A、B 都讀不到。
+  - managed 寫 `filesystem.allowWrite: ["<外部目錄 2>"]` → 兩個外部目錄都能寫，第三個不能。
+  - managed 寫 `excludedCommands: ["mkdir *"]`、`network.allowedDomains: ["b.test"]` → 合併後的設定各有兩項（可用單元測試）。
+  - 使用者層 `enabled: false`、managed `enabled: true` → 沙箱啟用。使用者層 `failIfUnavailable: true`、managed `false` → 生效值為 `false`。
+  - `denyRead` 改寫在專案層，managed 寫 `allowUnsandboxedCommands: false` → 仍讀不到。
 
 - AC-073-10（FR-073-10 預設擋下）：Linux，啟用沙箱，不設 `allowAllUnixSockets`。在沙箱外先啟動一個監聽 `<工作目錄>/s.sock` 的 HTTP stub；同一組命令先在沙箱外執行並成功，作為對照。沙箱內：
   - `curl --unix-socket ./s.sock http://x/`、`python3 -c "import socket; socket.socket(socket.AF_UNIX).connect('s.sock')"`、同一段 python 包在 `sh -c` 內，都失敗；python 的錯誤是 `EPERM`，stub 收到 0 次連線。
@@ -617,7 +630,25 @@ PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟�
 
 `failIfUnavailable: true` 且沙箱無法建立時帶此參數的行為，CC 未測；FR-073-20 依 FR-073-05 規定。
 
+
+### managed 的 `sandbox` 合併（SA-317，2026-12-24）
+CC 2.1.357，真實沙箱。managed 層以 CC 的 `--managed-settings` 旗標提供，沒有寫主機的 `/etc`。使用者層一律 `enabled: true`。輸出存檔：`ommd-sandbox/sa-tmp/sa-oq/p317.txt`。
+
+| managed 內容 | 結果 | 依據 |
+|---|---|---|
+| 只寫 `allowUnsandboxedCommands: false`，或只寫 `enabled: true` | 沙箱仍啟用，使用者的 `denyRead` 仍有效 | 實測 |
+| `denyRead: ["B"]`，使用者 `denyRead: ["A"]` | A、B 都讀不到 | 實測 |
+| `denyRead: []` | 使用者的 A 仍讀不到 | 實測 |
+| `denyWrite` 兩層各一項 | 兩項都不能寫 | 實測 |
+| `enabled: true`，使用者 `false` | 沙箱啟用 | 實測 |
+| `allowUnsandboxedCommands: false`，使用者 `true` | 不能在沙箱外執行 | 實測 |
+| `denyRead` 在專案層，managed 只寫 `allowUnsandboxedCommands: false` | 專案層的 `denyRead` 仍有效，專案層的 `allowWrite` 被忽略 | 實測 |
+| `allowWrite`、`excludedCommands`、`allowedDomains` 的合併；managed `enabled: false` | 清單合併；單一值以 managed 為準 | 文件（settings-reference 的 `sandbox` 段、sandbox-admin-config） |
+
+最後一列沒有實測到：以這個旗標提供時，managed 的 `enabled: false`、`allowWrite`、`excludedCommands` 沒有作用，因此不能代表 managed 檔的行為；網域一項則因 bypassPermissions 模式不擋未列入的網域而無法分辨。
+
 # 變更紀錄
+- 2026-12-24：FR-073-09 補 managed 的 `sandbox` 逐鍵合併，新增 AC-073-48 與實測表（SA-317，依 PM a013fe6e1）。
 - 2026-12-24：依 PM 改判重寫 FR-073-21 的 D-237 部分與 AC-073-45～47、實測表：`allowWrite` 與附加目錄經過連結或無法解析就不開放（照 CC）；補測連結位置、系統連結、附加目錄與跨會話。
 - 2026-12-24：FR-073-21 補可寫路徑無法解析時的處理，新增 AC-073-45～47 與實測表（D-237，PM 2c32974b0 裁決；已由上一列取代）。
 - 2026-12-23：新增 FR-073-21、22 與 AC-073-41～44（D-226、D-227 符號連結，#716 建置實測）。D-226 單命令設定檔連結覆寫已由 #716 的連結還原機制緩解，列回歸測試；D-227a、b 可重現。

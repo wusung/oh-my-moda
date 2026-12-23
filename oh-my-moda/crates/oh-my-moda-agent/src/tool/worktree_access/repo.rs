@@ -1,0 +1,113 @@
+//! 以 git 查詢目前的庫與它登記的 worktree（REQ-189 FR-189-18、20，D-235）。
+
+use crate::repo_git;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// `git worktree list` 不認得 `-z`（git 2.36 之前）時的結束碼。
+const USAGE_ERROR: i32 = 129;
+
+/// 目錄所屬的庫。
+pub struct Repo {
+    dir: PathBuf,
+    /// 所有 worktree 共用的 git 目錄，已解析符號連結。
+    pub common_dir: PathBuf,
+    /// 目錄位於 linked worktree 內時的 worktree 根目錄；主工作樹、submodule 為 `None`（D-032）。
+    pub linked_root: Option<PathBuf>,
+}
+
+impl Repo {
+    /// `dir` 不在 git 庫內時回傳 `None`。通常只執行一次 git。
+    pub fn at(dir: &Path) -> Option<Self> {
+        const QUERIES: [&str; 3] = ["--git-dir", "--git-common-dir", "--show-toplevel"];
+        let all = rev_parse(dir, &QUERIES).unwrap_or_default();
+        let lines: Vec<&[u8]> = all.split(|b| *b == b'\n').collect();
+        let [git_dir, common_dir, toplevel] = if let [a, b, c] = lines[..] {
+            [a, b, c].map(|line| Some(path_from(line)))
+        } else {
+            QUERIES.map(|query| rev_parse_path(dir, query)) // 路徑含換行，或不在工作樹內
+        };
+        let resolve = |path: PathBuf| fs::canonicalize(dir.join(path)).ok();
+        let (git_dir, common_dir) = (git_dir.and_then(resolve)?, common_dir.and_then(resolve)?);
+        let linked_root = if git_dir == common_dir { None } else { toplevel.and_then(resolve) };
+        Some(Self { dir: dir.to_path_buf(), common_dir, linked_root })
+    }
+
+    pub fn worktrees(&self) -> Result<Worktrees, String> {
+        Worktrees::list(&self.dir)
+    }
+}
+
+/// 庫登記的 worktree，路徑都已解析符號連結（目錄已不存在時為登記的路徑）。
+pub struct Worktrees {
+    /// 主工作樹；bare 庫則為庫本身。
+    pub main: PathBuf,
+    pub linked: Vec<PathBuf>,
+}
+
+impl Worktrees {
+    pub fn list(dir: &Path) -> Result<Self, String> {
+        let run = |args: &[&str]| {
+            let command = repo_git::command(dir, args).map_err(|e| e.to_string());
+            command.and_then(|mut c| c.output().map_err(|e| format!("cannot run git: {e}")))
+        };
+        let mut separator = 0;
+        let mut output = run(&["worktree", "list", "--porcelain", "-z"])?;
+        if output.status.code() == Some(USAGE_ERROR) {
+            separator = b'\n';
+            output = run(&["worktree", "list", "--porcelain"])?;
+        }
+        if !output.status.success() {
+            return Err(format!("git worktree list failed: {}", String::from_utf8_lossy(&output.stderr).trim()));
+        }
+        let mut paths = parse(&output.stdout, separator).into_iter().map(|p| fs::canonicalize(&p).unwrap_or(p));
+        let main = paths.next().ok_or("git worktree list returned nothing")?;
+        Ok(Self { main, linked: paths.collect() })
+    }
+
+    /// 包含 `path` 的最內層 worktree 是 `current` 以外的 linked worktree（D-034）。
+    pub fn in_other_linked(&self, path: &Path, current: &Path) -> bool {
+        let all = self.linked.iter().chain([&self.main]);
+        let owner = all.filter(|root| path.starts_with(root)).max_by_key(|root| root.components().count());
+        owner.is_some_and(|root| *root != self.main && root != current)
+    }
+}
+
+/// 每筆紀錄的第一個欄位是 `worktree <路徑>`，紀錄之間以空欄位隔開。
+fn parse(output: &[u8], separator: u8) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    let mut first = true;
+    for field in output.split(|b| *b == separator) {
+        if let Some(path) = field.strip_prefix(b"worktree ").filter(|_| first) {
+            paths.push(path_from(path));
+        }
+        first = field.is_empty();
+    }
+    paths
+}
+
+/// `git rev-parse <query>` 輸出的路徑，可能相對於 `dir`。
+pub(super) fn rev_parse_path(dir: &Path, query: &str) -> Option<PathBuf> {
+    rev_parse(dir, &[query]).map(|out| path_from(&out))
+}
+
+/// 只去掉 git 加上的最後一個換行；路徑本身可以含空白或換行。
+fn rev_parse(dir: &Path, queries: &[&str]) -> Option<Vec<u8>> {
+    let output = repo_git::command(dir, &[&["rev-parse"], queries].concat()).ok()?.output().ok()?;
+    let out = output.stdout.strip_suffix(b"\n")?;
+    (output.status.success() && !out.is_empty()).then(|| out.to_vec())
+}
+
+#[cfg(unix)]
+fn path_from(bytes: &[u8]) -> PathBuf {
+    use std::os::unix::ffi::OsStrExt;
+    PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
+}
+
+#[cfg(not(unix))]
+fn path_from(bytes: &[u8]) -> PathBuf {
+    PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
+}
+
+#[cfg(all(test, unix))]
+mod tests;

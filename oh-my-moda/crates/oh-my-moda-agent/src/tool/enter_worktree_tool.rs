@@ -2,7 +2,9 @@ mod base_ref;
 
 use crate::code_review::git::ReviewEnv;
 use crate::repo_git;
-use crate::tool::worktree_access::{self, location::{self, NewWorktree}};
+use crate::tool::worktree_access::repo::{Repo, Worktrees};
+use crate::tool::worktree_access::state::{self, Entry};
+use crate::tool::worktree_access::{self, location};
 use crate::tool::Tool;
 use async_trait::async_trait;
 use oh_my_moda_config::settings::Settings;
@@ -22,8 +24,7 @@ use tokio::process::Command;
 /// - 提供 `path`：切換至既有的 git worktree 路徑（path 優先於 name）。
 /// - 兩者皆未提供則回傳錯誤。
 ///
-/// 狀態（原始目錄、目前 worktree）持久化於 `.claude/worktrees/.enter_worktree_state.json`，
-/// 供 `ExitWorktreeTool` 讀取以回到原目錄並移除 worktree。
+/// 進入後由 [`state`] 記錄，供 `ExitWorktreeTool` 回到原目錄；`name` 建立的離開時移除，`path` 進入的保留。
 pub struct EnterWorktreeTool {
     settings: Arc<Settings>,
 }
@@ -60,10 +61,26 @@ impl EnterWorktreeTool {
         }
     }
 
-    /// 驗證路徑是否為有效的 git worktree。
-    fn is_valid_worktree(&self, path: &Path) -> bool {
-        let Ok(mut command) = repo_git::command(path, &["rev-parse", "--is-inside-work-tree"]) else { return false };
-        command.output().is_ok_and(|out| out.status.success())
+    /// 解析 `path`；必須與目前的庫登記的一筆 linked worktree 完全相同（FR-189-20）。
+    /// 一般目錄、子目錄、主工作樹、bare 庫與別的庫都不接受。
+    fn registered_worktree(&self, path: &str) -> anyhow::Result<PathBuf> {
+        let shown = location::quoted(Path::new(path));
+        let real = fs::canonicalize(self.resolve_path(path)?).map_err(|e| anyhow::anyhow!("Cannot open {shown}: {e}"))?;
+        let worktrees = Worktrees::list(Path::new(".")).map_err(|e| anyhow::anyhow!("Cannot enter {shown}: {e}"))?;
+        // 登記的目錄可能已換成別的內容，再由該目錄本身確認。
+        let is_root = || Repo::at(&real).is_some_and(|repo| repo.linked_root.as_ref() == Some(&real));
+        if !worktrees.linked.contains(&real) || !is_root() {
+            return Err(anyhow::anyhow!(
+                "Path {shown} is not a linked worktree of this repository. `path` must be a worktree listed by `git worktree list`, other than the main working tree."
+            ));
+        }
+        Ok(real)
+    }
+
+    /// 切換到 `worktree`（FR-189-03）並記錄；後續工具在此目錄執行。回傳附在結果訊息後的警告。
+    fn switch_to(worktree: &Path, original_dir: &Path, entry: Entry) -> anyhow::Result<String> {
+        env::set_current_dir(worktree)?;
+        Ok(state::enter(worktree, original_dir, entry).map(|w| format!("\nWarning: {w}")).unwrap_or_default())
     }
 }
 
@@ -113,12 +130,8 @@ impl Tool for EnterWorktreeTool {
         let original_dir = env::current_dir()?;
 
         if let Some(p) = path {
-            // FR-189-03：切換既有 worktree，驗證是有效的 git worktree
             // FR-189-16：之後的檢查、紀錄、顯示與進入都用解析符號連結後的同一個路徑
-            let real_path = fs::canonicalize(self.resolve_path(&p)?).ok().filter(|real| self.is_valid_worktree(real));
-            let Some(real_path) = real_path else {
-                return Err(anyhow::anyhow!("Path {} is not a valid git worktree", location::quoted(Path::new(&p))));
-            };
+            let real_path = self.registered_worktree(&p)?;
             // FR-189-04：path 指向 .claude/worktrees/ 外部時，需顯式允許
             if let Err(reason) = location::check_inside_worktrees_dir(&real_path) {
                 if !self.confirm_external_worktree(&real_path)? {
@@ -128,23 +141,13 @@ impl Tool for EnterWorktreeTool {
                     ));
                 }
             }
-            let mut message = format!("Switched to existing worktree: {}", real_path.display());
-            match location::state_file() {
-                Ok(state_file) => worktree_access::write_state(&state_file, &real_path, &original_dir, None)?,
-                // 狀態檔不得寫到專案外；沒有狀態檔時，寫入隔離由目前目錄判斷
-                Err(reason) => message.push_str(&format!(
-                    "\nThe worktree state was not saved ({reason:#}), so ExitWorktree can't return to {} automatically.",
-                    location::quoted(&original_dir)
-                )),
-            }
-            // FR-189-03：切換處理序工作目錄至目標 worktree，後續工具在此目錄執行
-            std::env::set_current_dir(&real_path)?;
+            let warning = Self::switch_to(&real_path, &original_dir, Entry::Existing)?;
             Ok(json!({
                 "operation": "enter",
                 "success": true,
                 "path": real_path.to_string_lossy(),
                 "branch": "existing",
-                "message": message
+                "message": format!("Switched to existing worktree: {}{warning}", real_path.display())
             }))
         } else {
             let n = name.unwrap();
@@ -153,7 +156,7 @@ impl Tool for EnterWorktreeTool {
                 .map_err(|e| anyhow::anyhow!("Failed to create worktree '{}': {}", n, e))?;
 
             // FR-189-16：建立任何內容之前確認實際位置在專案內；之後只用解析後的路徑
-            let NewWorktree { path: worktree_path, state_file } =
+            let worktree_path =
                 location::new_worktree(&original_dir, worktree_access::WORKTREES_DIR, &worktree_name)?;
 
             // 執行 git worktree add -b worktree-<name> <base>；缺少的上層目錄由 git 建立（FR-189-02）
@@ -173,17 +176,14 @@ impl Tool for EnterWorktreeTool {
                 ));
             }
 
-            worktree_access::write_state(&state_file, &worktree_path, &original_dir, Some(&n))?;
-            // FR-189-03：切換處理序工作目錄至新 worktree，後續工具在此目錄執行
-            std::env::set_current_dir(&worktree_path)?;
-
+            let warning = Self::switch_to(&worktree_path, &original_dir, Entry::Created)?;
             Ok(json!({
                 "operation": "enter",
                 "success": true,
                 "path": worktree_path.to_string_lossy(),
                 "branch": worktree_name,
                 "message": format!(
-                    "Created worktree: {} on branch {}",
+                    "Created worktree: {} on branch {}{warning}",
                     worktree_path.display(),
                     worktree_name
                 )

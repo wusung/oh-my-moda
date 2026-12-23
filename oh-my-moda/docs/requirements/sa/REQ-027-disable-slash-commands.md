@@ -74,7 +74,7 @@
 - **FR-027-03 移除 `Skill` 工具**：模型的工具清單不含 `Skill`（ommd 對應工具），其他工具不變；送模型的請求不含 skill 清單說明。
 - **FR-027-04 `-p` 的 `/` 開頭 prompt**：
   - 一般情況：原文當一般使用者訊息送模型，不展開 skill／命令內容（D06、D07、D09）。
-  - 內建命令名（如 `/compact`、`/debug`、`/output-style`、`/permissions`）：不執行、不送模型，結果文字為 `/<名稱> isn't available in this environment.`，`is_error:false`，exit 0（對標 D08；內建命令名清單的判定見 OQ-1）。
+  - 內建命令名（如 `/compact`、`/debug`、`/output-style`、`/permissions`）：不執行、不送模型，結果文字為 `/<名稱> isn't available in this environment.`，`is_error:false`，exit 0（對標 D08；內建命令名清單的判定見 OQ-1）。**清單不含 `code-review` 與 `review`**：CC 把這兩個歸為 skill，因此加旗標時 `-p "/code-review"`、`"/review"` 以原文送模型，不執行審查，也不顯示上述訊息（PM 2026-12-24 以 CC 2.1.357 實測）。
 - **FR-027-05 互動模式的 `/` 開頭輸入**：
   - 輸入 `/` 不顯示命令選單或補全；輸入中顯示 `No commands match "/<輸入>"`。
   - Enter 後顯示 `Unknown command: /<名稱>`；有參數時再顯示 `Args from unknown skill: <參數>`；不送模型（I04、I05）。
@@ -98,6 +98,7 @@
 - AC-027-05：互動模式（pty／tmux）以 `ommd --disable-slash-commands` 啟動 → 出現輸入提示，process 未退出；輸入 `/xskill` Enter → 畫面含 `Unknown command: /xskill`，mock API 請求數 0；輸入 `/ycmd hi` Enter → 畫面含 `Unknown command: /ycmd` 與 `Args from unknown skill: hi`；輸入 `hello` Enter → mock API 收到 1 個請求。
 - AC-027-06：互動模式加旗標，輸入 `/` 後 1 秒內畫面不出現命令選單列（不含任何 `/compact`、`/xskill` 字樣）。
 - AC-027-07：不加旗標時，互動與 `-p` 的斜線命令行為與現行相同（回歸）。
+- AC-027-08：加旗標，`-p "/code-review"`、`-p "/review"` 各一次 → 送模型的 user 文字為原文，結果不含 `isn't available in this environment.`。現有測試 `d138_print_code_review.rs` 不改。
 
 ## 相依
 - REQ-126（slash 參數補全）FR-126-05。
@@ -142,3 +143,4 @@ graph LR
 - 初版：依 `claude --help` 建立（AC-027-01 為「Desktop mode requested…」佔位）。
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）：CC 旗標語意為「停用所有 skills 與命令」而非「`/` 輸入轉一般文字」；補 `--help` 與 CLI reference 引文；`-p` 黑箱實測 D01～D13（清單為空、移除 Skill 工具、`/skill` 原文送模型、內建命令回 `isn't available in this environment.`、hooks 照常）與互動 tmux 實測 I01～I07（照常啟動、無選單、`Unknown command:` 不送模型）；確認 ommd 互動模式 exit 2 缺陷（`commands/default.rs:248-251`）與 `-p` 未處理；新增 OQ-1～4。
 - 2026-12-20：PM 採用（d5db65cdf），OQ-3／OQ-4 裁決寫入，FR-027-04、FR-027-08 同步。
+- 2026-12-24：FR-027-04 註明內建命令名清單不含 `code-review`、`review`，新增 AC-027-08（PM 裁決 a013fe6e1）。

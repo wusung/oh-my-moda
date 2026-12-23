@@ -1,0 +1,109 @@
+//! managed 與 user/project 層的合併與規則驗證。
+
+use std::path::PathBuf;
+use super::fallback::{effective_chain, expand_fallback_defaults};
+use super::policy_layers::{
+    filter_reserved_denied, layer_ref, resolve_available, resolve_enforce, resolve_managed_only_string_array,
+    resolve_match_mode,
+};
+use super::{layer_merge, FallbackParse, Settings};
+use crate::model_policy::ModelPolicy;
+use crate::permission_rules::{partition_rules, PermissionRuleIssue, RuleList};
+
+/// 合併 managed 與 user/project 層並驗證規則（純函式，供測試）。
+/// managed 規則排在前面（managed 優先）；無效規則從有效清單中剔除並回報。
+/// 回傳 `(settings, 權限規則疑義, policy 警告)`。
+pub(super) fn merge_and_validate(
+    managed: Option<(String, PathBuf, Settings, FallbackParse)>,
+    file_layer: Option<(String, PathBuf, Settings, FallbackParse)>,
+) -> (Settings, Vec<PermissionRuleIssue>, Vec<String>) {
+    let mut settings = match (&file_layer, &managed) {
+        (Some((_, _, f, _)), Some((_, _, m, _))) => layer_merge::overlay_managed(f, m),
+        (Some((_, _, f, _)), None) => f.clone(),
+        (None, Some((_, _, m, _))) => m.clone(),
+        (None, None) => Settings::default(),
+    };
+    let mut fallback_warnings = Vec::new();
+    for layer in managed.iter().chain(file_layer.iter()) {
+        fallback_warnings.extend(layer.3.warnings.iter().cloned());
+    }
+    let effective = managed
+        .as_ref()
+        .and_then(|m| effective_chain(&m.3))
+        .or_else(|| file_layer.as_ref().and_then(|f| effective_chain(&f.3)))
+        .map(|chain| expand_fallback_defaults(chain, &settings.model_name()));
+    settings.fallback_model = effective;
+    let mut issues = Vec::new();
+    let mut valid_allow = Vec::new();
+    let mut valid_deny = Vec::new();
+    let mut valid_ask = Vec::new();
+    for (layer, path, s, _) in managed.iter().chain(file_layer.iter()) {
+        let src = path.display().to_string();
+        let (ok, mut bad) = partition_rules(&s.permissions.allow, RuleList::Allow, layer, &src);
+        valid_allow.extend(ok);
+        issues.append(&mut bad);
+        let (ok, mut bad) = partition_rules(&s.permissions.deny, RuleList::Deny, layer, &src);
+        valid_deny.extend(ok);
+        issues.append(&mut bad);
+        let (ok, mut bad) = partition_rules(&s.permissions.ask, RuleList::Ask, layer, &src);
+        valid_ask.extend(ok);
+        issues.append(&mut bad);
+    }
+    settings.permissions.allow = valid_allow;
+    settings.permissions.deny = valid_deny;
+    settings.permissions.ask = valid_ask;
+    // ===== REQ-175：policy 四鍵裁決（OQ-1 層序） =====
+    let mut policy_warnings: Vec<String> = Vec::new();
+    let m_denied = layer_ref(managed.as_ref(), |r| &r.denied_models);
+    let f_denied = layer_ref(file_layer.as_ref(), |r| &r.denied_models);
+    let denied = filter_reserved_denied(
+        resolve_managed_only_string_array("deniedModels", m_denied, f_denied, &mut policy_warnings),
+        &mut policy_warnings,
+    );
+    let match_mode = resolve_match_mode(
+        layer_ref(managed.as_ref(), |r| &r.available_models_match),
+        layer_ref(file_layer.as_ref(), |r| &r.available_models_match),
+        &mut policy_warnings,
+    );
+    let enforce = resolve_enforce(
+        layer_ref(managed.as_ref(), |r| &r.enforce_available_models),
+        layer_ref(file_layer.as_ref(), |r| &r.enforce_available_models),
+        &mut policy_warnings,
+    );
+    let available = resolve_available(
+        layer_ref(managed.as_ref(), |r| &r.available_models),
+        layer_ref(file_layer.as_ref(), |r| &r.available_models),
+        &mut policy_warnings,
+    );
+    settings.model_policy = ModelPolicy {
+        available,
+        denied,
+        match_mode,
+        enforce,
+    };
+    settings.tools = layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.tools.clone());
+    settings.allowed_tools =
+        layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.allowed_tools.clone());
+    settings.disallowed_tools =
+        layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.disallowed_tools.clone());
+    // REQ-267 FR-267-01：pluginRedirects 僅讀受管理層；使用者／專案層設定一律忽略（SA-273 Redo）。
+    settings.plugin_redirects = managed.as_ref().map(|(_, _, m, _)| m.plugin_redirects.clone()).unwrap_or_default();
+    settings.inference_idp_oidc = crate::idp::resolve_inference_idp_oidc(
+        managed.as_ref().map(|(_, _, m, _)| m),
+        file_layer.as_ref().map(|(_, _, f, _)| f),
+        &mut policy_warnings,
+    );
+    // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
+    if let Some(chain) = settings.fallback_model.take() {
+        let (kept, removed) =
+            crate::model_policy::filter_fallback_chain(&chain, &settings.model_policy);
+        if removed > 0 {
+            policy_warnings.push(format!("fallbackModel：{removed} 個條目被模型政策移除"));
+        }
+        settings.fallback_model = if kept.is_empty() { None } else { Some(kept) };
+    }
+    // 聚合兩類警告：fallback 解析警告在前，policy 裁決警告在後。
+    let mut merged_warnings = fallback_warnings;
+    merged_warnings.extend(policy_warnings);
+    (settings, issues, merged_warnings)
+}
