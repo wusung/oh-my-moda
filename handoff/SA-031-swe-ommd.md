@@ -188,5 +188,17 @@ perl -pi -e 'BEGIN{$n=chr(10)} s{^### --no-chrome 選項}{### --output-format �
 5. **呼叫 Edit tool** 把本檔最後一行 `REPLY-PENDING` 換成 commit hash、第 4 項的原始輸出與「未跑測試」。
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-031-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
-## Reply
-REPLY-PENDING
+commit 8c7a6f0e539272918226d8362cd5de70f68becf2，step 4 status：無輸出；show --stat：7 個檔。未跑測試。
+
+
+
+## 退回修正 1
+檢查 commit 8c7a6f0e5 發現一個錯誤：main.rs 刪除區塊時多刪了下一行，無法編譯。依序用 Bash 逐字執行，每項貼原始輸出。
+
+1. 補回第 133 行。執行：
+```
+perl -pi -e 's#^$#    if args.forward_subagent_text && !(args.print && args.output_format == "stream-json") {# if $. == 133' /home/ubuntu/Workspace/oh-my-moda-wt/SA-031-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+```
+2. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-031-swe-ommd diff`，應只有 1 個檔、1 行修改（空白行換成 `if args.forward_subagent_text ...`）。
+3. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-031-swe-ommd commit -am 'SA-031: 補回誤刪的 forward-subagent-text 判斷（試跑）'`
+4. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-031-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-031-swe-ommd log --oneline -2`，在畫面回報結果後結束。不要跑測試，不要改其他檔案。
