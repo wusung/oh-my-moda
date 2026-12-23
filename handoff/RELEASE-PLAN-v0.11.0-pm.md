@@ -738,6 +738,8 @@
   - **已知限制：** 網路與 Unix socket 尚未隔離，仍不要把 sandbox 當成完整的安全邊界；需要隔離時請用容器或虛擬機（SA-336）。
   - **已知限制：** sandbox 啟用時，在 git worktree 內無法提交。可把主 `.git` 加入 `sandbox.filesystem.allowWrite`，但這也會開放其中的內部檔案寫入（SA-353）。
   - **已知限制：** 命令被 sandbox 擋下時，不能改在沙箱外重試；`allowUnsandboxedCommands` 沒有作用（SA-354）。
+  - **已知限制（PM 追加，2026-12-23）：** 沙箱內的命令仍可能改寫 `.git` 內的部分檔案，之後在沙箱外執行 git 時，可能執行其中指定的程式。處理不信任的內容時，請把 `.git` 加入 `sandbox.filesystem.denyWrite`；加入後，沙箱內無法提交。
+    - 寫法：對外只寫影響與建議，不列途徑。內部紀錄：SA-353 完成後範圍會縮小，但 rebase 待辦清單與新建巢狀 repo 兩條途徑仍在，與 Claude Code 相同，所以 SA-353 合入後這則仍要保留，不得改寫成已修正。
 - **SA-093 延後時：** v0.11.0 沿用舊版的安全提醒「sandbox 不是作業系統層的隔離」，上述各則都不寫；`failIfUnavailable`、`ommd sandbox --enable` 等文字依 D-142 已合入的行為核對後改寫。
-- **usage.md：** 三項限制須由 PR #716 一併寫入；合入後由 rel-pm 核對，缺漏就補上。
+- **usage.md：** 上述四項限制須由 PR #716 一併寫入；合入後由 rel-pm 核對，缺漏就補上。
 - **切分支前再查：** SA-093（含 D-212）、SA-336、SA-353、SA-354 是否合入。
