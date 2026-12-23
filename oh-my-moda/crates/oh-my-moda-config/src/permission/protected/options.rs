@@ -3,7 +3,7 @@
 use crate::bash_script::ShellWord;
 
 /// 一個指令中需要另外取值的選項。
-pub(super) struct Spec {
+pub(in crate::permission) struct Spec {
     /// 取值的短選項。
     pub short: &'static str,
     /// 值只能緊接在後的短選項（`sed -iSUFFIX`）。
@@ -13,7 +13,7 @@ pub(super) struct Spec {
 }
 
 #[derive(Default)]
-pub(super) struct Parsed {
+pub(in crate::permission) struct Parsed {
     pub operands: Vec<ShellWord>,
     /// 取值的選項：短選項以單一字元、長選項以完整名稱表示。
     pub values: Vec<(String, ShellWord)>,
@@ -26,13 +26,18 @@ impl Parsed {
         self.values.iter().find(|(n, _)| names.contains(&n.as_str())).map(|(_, v)| v)
     }
 
+    /// 這些選項的每一個值（選項可重複）。
+    pub fn values_of<'a>(&'a self, names: &'a [&str]) -> impl Iterator<Item = &'a ShellWord> {
+        self.values.iter().filter(|(n, _)| names.contains(&n.as_str())).map(|(_, v)| v)
+    }
+
     pub fn has(&self, name: &str) -> bool {
         self.flags.iter().any(|f| f == name)
     }
 }
 
 /// 解析 `words`（不含指令名稱）。`leading` 時遇到第一個引數就停止，其餘原樣放進 `operands`。
-pub(super) fn parse(words: &[ShellWord], spec: &Spec, leading: bool) -> Parsed {
+pub(in crate::permission) fn parse(words: &[ShellWord], spec: &Spec, leading: bool) -> Parsed {
     let mut p = Parsed::default();
     let mut it = words.iter();
     while let Some(word) = it.next() {

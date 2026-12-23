@@ -8,7 +8,7 @@ use super::wrapper::is_assignment;
 use crate::bash_script::{Ch, Form, ShellWord, Source};
 
 #[derive(Clone, Default)]
-pub(super) struct Vars {
+pub(in crate::permission) struct Vars {
     /// 可能是由列印目錄的命令替換或 `$PWD` 設定的變數。
     printed: HashSet<String>,
     /// 確定重新設定過的變數；`HOME`、`PWD` 不再是原本的值。

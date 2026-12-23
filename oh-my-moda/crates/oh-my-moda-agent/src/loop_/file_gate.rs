@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-fn cwd_and_home() -> (PathBuf, Option<PathBuf>) {
+pub(super) fn cwd_and_home() -> (PathBuf, Option<PathBuf>) {
     (std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), std::env::var_os("HOME").map(PathBuf::from))
 }
 
@@ -51,7 +51,7 @@ impl AgenticLoop {
         let rule = rule_decision::evaluate(tool_name, args, &self.settings, None, PermissionMode::Manual, Some(arg), target);
         let RuleDecision::Deny(text) = &rule else { return None };
         let reason = format!("permission denied by settings: {mapped}({arg}) 命中 deny 規則 \"{text}\"");
-        Some(rule_decision::explained(reason, &rule, target))
+        Some(rule_decision::explained_call(reason, &self.settings, &rule, target, bash_command(tool_name, args)))
     }
 
     /// 核准之後、執行之前的檢查。`target` 是判定過的檔案；參數在核准時被改過（prompt tool 的

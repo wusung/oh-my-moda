@@ -429,7 +429,7 @@ impl AgenticLoop {
             settings.fail_closed_source.as_deref(),
             &shown,
         ) {
-            oh_my_moda_config::permission::Decision::Deny { reason } => rule_decision::noted(ToolPermission::Deny(rule_decision::explained(reason, &rule, target)), tool_name, arg.as_deref(), settings, mode),
+            oh_my_moda_config::permission::Decision::Deny { reason } => rule_decision::noted(ToolPermission::Deny(rule_decision::explained_call(reason, settings, &rule, target, file_gate::bash_command(tool_name, tool_args))), &rule, tool_name, arg.as_deref(), settings, mode),
             // 先於 own_file：scratchpad 與存檔的工具輸出也要詢問（FR-004-08）。
             oh_my_moda_config::permission::Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
             _ if own_file => ToolPermission::Allow,
@@ -442,7 +442,7 @@ impl AgenticLoop {
                 ToolPermission::Allow
             }
             oh_my_moda_config::permission::Decision::Prompt { reason } =>
-                rule_decision::noted(d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &mapped, &reason), tool_name, arg.as_deref(), settings, mode),
+                rule_decision::noted(d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &mapped, &reason), &rule, tool_name, arg.as_deref(), settings, mode),
         }
     }
     /// 拒絕一次呼叫：記入進度摘要、顯示、回傳 (tool_result, is_error)。

@@ -160,4 +160,48 @@ v0.11.0 起，Linux 上的 ommd 程序會隱藏自己的環境與記憶體（D-1
 
 ## Reply
 
-REPLY-PENDING
+commit f79269e1393710df66bd59151b76ed0a267e6ef0
+
+git show --stat HEAD 原始輸出：
+commit f79269e1393710df66bd59151b76ed0a267e6ef0
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 18:14:19 2026 +0800
+
+    D-187: Linux 上隱藏 ommd 程序的環境與記憶體（試跑）
+
+ .../src/commands/background/identity.rs            | 15 ++++++-
+ .../src/commands/background/identity/tests.rs      |  9 +++++
+ oh-my-moda/crates/oh-my-moda-cli/src/main.rs       |  2 +-
+ oh-my-moda/crates/oh-my-moda-cli/tests/d187_proc_environ.rs      | 47 ++++++++++++++++++++++
+ oh-my-moda/crates/oh-my-moda-config/src/env.rs     |  1 +
+ .../oh-my-moda-config/src/env/process_guard.rs     | 15 +++++++
+ 6 files changed, 87 insertions(+), 2 deletions(-)
+
+未完成事項：
+- 步驟 7 `docs/usage.md` 的兩處編輯未執行：目標行「預計 v0.11.0 修正（D-187）。」與「Bash 工具與 hook 的子程序環境移除憑證變數」一節，在本分支的 `usage.md` 中皆不存在（grep 無相符），故沒有做。
+- 手冊規定不跑 cargo、不執行 ommd，故未進行編譯與端到端驗證（試跑成果不進系統，不 push、不通知 lead／platform）。
+
+## 退回修正 1（OMMD-WATCH，2026-12-23）
+步驟 7 沒做，是因為讀錯檔：你讀的是 `oh-my-moda/docs/usage.md`（約 150 行）。要改的是 worktree **根目錄**的 `/home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd/docs/usage.md`，兩處目標文字都在裡面。
+
+1. Bash 找行號：`grep -nE '預計 v0.11.0 修正（D-187）|^其他變數（`PATH`' /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd/docs/usage.md`（應有 2 行）。
+2. Read 該檔這兩行附近，照步驟 7 的文字做 2 處 Edit。
+3. `/home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/env/process_guard.rs` 第 2 行現在是只有 `///` 的一行，改成空行（第 1 行 `//!` 與第 3 行 `/// 把目前的程序…` 不動）。
+4. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd diff`（只能有這 2 個檔）。
+5. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd add docs/usage.md oh-my-moda/crates`，再 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-ommd commit -m 'D-187: usage 說明隱藏程序資訊的影響（試跑）'`。不 amend、不 push、不跑 cargo、不執行 ommd。
+6. 用 Edit 把下一行換成 commit hash 與 `git show --stat HEAD` 原始輸出。
+
+commit c558f2186b0f0d14843af1bcdddcb3d2c7cb363b
+
+git show --stat HEAD 原始輸出：
+commit c558f2186b0f0d14843af1bcdddcb3d2c7cb363b
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 23 18:45:00 2026 +0800
+
+    D-187: usage 說明隱藏程序資訊的影響（試跑）
+
+ docs/usage.md                                                | 4 +++-
+ oh-my-moda/crates/oh-my-moda-config/src/env/process_guard.rs | 2 +-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+全部步驟已完成（試跑，未 push、不通知 lead／platform）。

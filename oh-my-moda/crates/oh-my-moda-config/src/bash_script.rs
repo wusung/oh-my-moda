@@ -26,6 +26,8 @@ pub enum Op {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Simple {
     pub words: Vec<ShellWord>,
+    /// 會讀取的重新導向目標（`<`、`<>`）。
+    pub reads: Vec<ShellWord>,
     /// 會寫入的重新導向目標。
     pub writes: Vec<ShellWord>,
     /// 命令替換、行程替換與 heredoc 內的命令；在本命令之前執行。
@@ -246,7 +248,12 @@ impl Parser {
             }
             // `2>&1`、`>&-` 只複製或關閉檔案描述子
             ">&" if target.text().trim_end_matches('-').chars().all(|c| c.is_ascii_digit()) => {}
-            "&>>" | "&>" | "<>" | ">>" | ">|" | ">&" | ">" => cmd.writes.push(target),
+            "<" => cmd.reads.push(target),
+            "<>" => {
+                cmd.reads.push(target.clone());
+                cmd.writes.push(target);
+            }
+            "&>>" | "&>" | ">>" | ">|" | ">&" | ">" => cmd.writes.push(target),
             _ => {}
         }
         Ok(())

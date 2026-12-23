@@ -87,6 +87,10 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
   - managed `disableAllHooks: true` → **所有** settings 來源 hooks 均停（含 managed 與 force-enabled 外掛）；host 內嵌 hooks（FR-167-06）不受影響。
   - 非 managed `disableAllHooks: true` → user／project／local／外掛 hooks 停；managed 與 force-enabled 外掛 hooks **持續執行**。
   -`allowManagedHooksOnly: true` 與非 managed `disableAllHooks: true` 同時存在：後者對前者已排除之集合無額外效果（結果相同），不矛盾。
+  - **非 managed 的生效值（PM 補，2026-12-23，D-177；CC 2.1.357 `-p` 實測）：** 不是「任一層為 `true` 就停用」。
+    - 依 `--settings`、local、專案、使用者的順序取第一個有設定的值。`--settings` 設 `true` 已實測；設 `false` 時依同一順序，未實測。
+    - 專案層只有 `true` 有效；專案層的 `false` 視為未設定，不能重新開啟使用者關掉的 hook。
+    - `/goal` 的可用判定（FR-167-10）使用同一個結果。
   - 互動求值順序固定：先判 managed `disableAllHooks`（全停），次判 `allowManagedHooksOnly`（收窄至允許集合），最後套用一般 matcher 配對。
 - FR-167-09（`disableCommandPluginSources` 繼承，依賴 REQ-164）：本 REQ **不實作** `disableCommandPluginSources` unset→跟隨 `allowManagedHooksOnly` 之繼承語意；該繼承關係屬 REQ-164 之語意範圍，實作於 REQ-164 之同一改動點（2026-12-05 PM 裁決 OQ-4：避免雙源真理）。若 REQ-164 已出貨且未實作繼承，列為 **REQ-164 之 defect**（由 Lead 評估後請 PM 登錄），不於本 REQ 範圍內重做。本 REQ 僅明示規格意圖：`allowManagedHooksOnly: true` 且 `disableCommandPluginSources` 未設時，command 來源外掛停用（含 managed force-enable 者），其 `headersHelper` 亦封鎖（managed 自身宣告之市集除外）——實作與驗收歸 REQ-164。
 - FR-167-10（`/goal`）：ommd 實作 REQ-091 `/goal` 時，須於 `allowManagedHooksOnly: true` 時拒絕啟動並說明原因（依賴 hooks）；本 REQ 對 REQ-091 加此前提，不重複定義 `/goal` 行為。
@@ -118,6 +122,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 - AC-167-10：互斥求值真值檢查（單元測試）：`disableAllHooks(managed|non-managed|unset)` × `allowManagedHooksOnly(true|false|unset)` 共 9 組合之執行集合與 FR-167-08 一致。
 - AC-167-11：無任何旗標可重新開啟被本鍵關閉之 hooks（`--settings '{"allowManagedHooksOnly": false}'` 不具效力——`--settings` 屬非 managed 層）。
 - AC-167-12：若 REQ-091 已落地，`/goal` 於 `allowManagedHooksOnly: true` 時拒絕啟動並顯示原因；否則本 AC 延後至 REQ-091 驗收時一併執行（於 REQ-091 驗收清單登記）。
+- AC-167-13（FR-167-08，D-177）：使用者層有一個 PreToolUse hook。`disableAllHooks` 為 `true` 設在使用者、專案、local、`--settings` 各一次 → 都不執行。使用者 `true`＋專案 `false` → 不執行；使用者 `true`＋local `false` → 執行；使用者 `false`＋專案 `true` → 不執行；專案 `true`＋local `false` → 執行；專案 `false`＋local `true` → 不執行。每種情況下 `/goal` 的可用狀態與 hook 一致，managed hook 都執行。
 
 # 依賴
 - REQ-164-managed-marketplace-policy（managed settings fail-closed 解析 FR-164-10；`enabledPlugins` 受管鎖定；`disableCommandPluginSources`；政策檢查順序）

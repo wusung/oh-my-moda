@@ -226,6 +226,17 @@ fn ac17_redirections_need_an_edit_rule() {
     let done = run(&env, edits, &[], &["echo x a > other.txt", "echo x a > <O>/new.txt"]);
     assert!(!done.results[0].1 && env.path("<P>/other.txt").exists(), "{:?}", done.results[0]);
     assert!(refused(&done, 1) && !env.path("<O>/new.txt").exists());
+    // deny 的 `Edit` 在 bypassPermissions 也擋重新導向（SA-323）；訊息不附不相干的原因
+    let env = Env::new();
+    for permissions in [
+        json!({"defaultMode": "bypassPermissions", "deny": ["Edit(out.txt)"]}),
+        json!({"allow": ["Bash(echo x *)", "Edit(out.txt)"], "deny": ["Edit(out.txt)"]}),
+    ] {
+        let done = run(&env, permissions, &[], &["echo x a > out.txt"]);
+        let text = &done.results[0].0;
+        assert!(refused(&done, 0) && text.contains("Edit(out.txt)") && !text.contains("另需核准"), "{text}");
+        assert!(!env.path("<P>/out.txt").exists());
+    }
 }
 
 #[test]
