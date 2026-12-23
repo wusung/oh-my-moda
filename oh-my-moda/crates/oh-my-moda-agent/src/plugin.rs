@@ -13,7 +13,7 @@
 //! `skills::load_skill_from_dir` (SKILL.md + optional executable script).
 //! Loading a plugin = discovering its skill(s), making them findable through
 //! the normal skill search path, and registering them as loaded in this
-//! session (`SkillManager::register_loaded_skill`).
+//! session (`SkillManager::register_plugin_skill`).
 //!
 //! Deliberately out of scope (minimal viable design, see QA report):
 //!   * dynamic-library/native plugins (no `libloading`, no ABI concerns)

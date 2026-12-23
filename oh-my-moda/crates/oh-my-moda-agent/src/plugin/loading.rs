@@ -70,22 +70,9 @@ impl Agent {
         for reason in skipped {
             eprintln!("Warning: skipped plugin skill: {reason}");
         }
-        // Make the skills resolvable through the normal search path so that
-        // `execute_skill_by_name` finds them.
-        let mut new_paths: Vec<String> = Vec::new();
+        // 只登記通過檢查的技能；不把上層目錄加入搜尋路徑，否則被略過的技能仍可用 `/skill` 執行。
         for skill in &skills {
-            if let Some(parent) = skill.dir.parent() {
-                let p = parent.to_string_lossy().into_owned();
-                if !self.skill_manager.config.paths.iter().any(|existing| existing == &p)
-                    && !new_paths.contains(&p)
-                {
-                    new_paths.push(p);
-                }
-            }
-        }
-        self.skill_manager.config.paths.extend(new_paths);
-        for skill in &skills {
-            self.skill_manager.register_loaded_skill(skill.clone())?;
+            self.skill_manager.register_plugin_skill(skill.clone())?;
         }
         let count = skills.len();
         let name = plugin_name(&root, source);
