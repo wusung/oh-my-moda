@@ -27,7 +27,7 @@
     印 `RUNNING <semver> <hash> pid=<pid> since=<時間>`（或 `RUNNING -`）與每個 `HOLD <線> <內容>`。
 停止的過程（PR-670 review）：SIGTERM 只送到 regress-acceptance.sh 的行程群組（主腳本與 regress_home_guard.py）；驗收腳本在
   `timeout` 自成的行程群組裡，群組訊號送不到。由 guard 攔 SIGTERM 轉送給 timeout 群組、等它結束（逾時 SIGKILL），照常比對／還原
-  HOME 設定並清掉暫存目錄；主腳本攔 SIGTERM，等 guard 回來後不開下一支、不寫報告，印 `REGRESS SKIP <hash> 已停止（SIGTERM）`，
+  HOME 設定並清掉暫存目錄；主腳本攔 SIGTERM，等 guard 回來後不做失敗歸因（不以基準執行檔重跑）、不開下一支、不寫報告（HOME-GUARD 命中照常寫），印 `REGRESS SKIP <hash> 已停止（SIGTERM）`，
   經 EXIT 清理（固定執行檔副本）結束，鎖隨行程釋放。本工具送完訊號即返回，不等待。
 輸出（stop／hold／resume）：`REGRESS-CTL OK <動作> <線> …`（exit 0）｜`REGRESS-CTL NONE <線> 沒有正在跑的回歸`（exit 0）｜
   `REGRESS-CTL FAIL <原因>`（exit 1）。
