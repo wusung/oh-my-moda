@@ -11,6 +11,8 @@ use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
+mod esc_key;
 mod prompt;
 
 pub use prompt::ask_line;
@@ -83,11 +85,15 @@ pub fn request_cancel() {
 
 /// turn 被中斷時呼叫：讓仍在等答案的詢問放棄讀取，並等它歸還 stdin 與提示狀態。
 /// 讀取在 `spawn_blocking` 執行緒，丟棄 turn future 不會停止它；不取消會吃掉使用者的下一行。
-/// 只在已登記提示回呼（固定底部區）時有作用。
+/// 只在已登記提示回呼（固定底部區），或詢問改了終端設定時等待。
 pub fn cancel_prompts() {
     request_cancel();
+    #[cfg(unix)]
+    let must_wait = || prompt_hook_installed() || esc_key::active();
+    #[cfg(not(unix))]
+    let must_wait = prompt_hook_installed;
     let deadline = Instant::now() + Duration::from_millis(500);
-    while prompt_hook_installed() && prompt_waiting() && Instant::now() < deadline {
+    while must_wait() && prompt_waiting() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -98,12 +104,12 @@ pub fn listen_esc(on: bool) {
     ESC_LISTENING.store(on, Ordering::SeqCst);
 }
 
-/// 詢問移走既有輸入時是否發現使用者先按了 Esc：監看器來不及讀到，由此得知要中斷 turn。
+/// 詢問是否讀到 Esc（詢問期間，或移走既有輸入時發現的）：監看器讀不到，由此得知要中斷 turn。
 pub fn esc_seen() -> bool {
     ESC_SEEN.load(Ordering::SeqCst)
 }
 
-/// 記下先按的 Esc；沒有 turn 在監看時回傳 `false`。
+/// 記下詢問讀到的 Esc；沒有 turn 在監看時回傳 `false`。
 #[cfg(unix)]
 fn report_esc() -> bool {
     let listening = ESC_LISTENING.load(Ordering::SeqCst);
