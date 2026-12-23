@@ -1,6 +1,6 @@
 # REQ-314：MCP 伺服器的使用說明與 prompt 命令
 
-**狀態：** 待 PM 採用（2026-12-23）。**來源：** 官方文件巡檢，https://code.claude.com/docs/en/mcp 「Use MCP prompts as commands」、「Tool search for MCP server authors」；CC 2.1.357 實測。
+**狀態：** PM 已採用（2026-12-23；OQ 照建議裁決）。**任務：** SA-351（使用說明）、SA-352（prompt 命令）。**來源：** 官方文件巡檢，https://code.claude.com/docs/en/mcp 「Use MCP prompts as commands」、「Tool search for MCP server authors」；CC 2.1.357 實測。
 **相關：** REQ-287（MCP 工具接線）、REQ-183（tool search，FR-183-05 說明上限）、REQ-295（允許的伺服器）、REQ-293（`.mcp.json` 核准）、REQ-296（`-p` 的 `/` 命令）、REQ-027（停用 `/` 命令）、REQ-021（`--bare`）、REQ-111（MCP 技能）。
 
 # 功能描述
@@ -95,7 +95,7 @@ The following MCP servers have provided instructions for how to use their tools 
 - **AC-314-01（說明）：** 伺服器 `b`、`a` 各有說明，`c` 沒有 → 請求依序含 `## a`、`## b`，沒有 `## c`。三者都沒有 → 沒有該標題。
 - **AC-314-02（上限）：** 5,000 個中文字 → 保留前 4,096 個字並有 `… [truncated]`；環境變數設 100 → 保留 100 個字。
 - **AC-314-03（不受信任）：** 說明含 `</system-reminder>` 與 ANSI 序列 → 請求中標記已跳脫，沒有控制字元。
-- **AC-314-04（不送）：** `--bare`、連線失敗、未核准的 `.mcp.json` 伺服器 → 請求不含該說明。
+- **AC-314-04（不送）：** `--bare`、連線失敗、未核准的 `.mcp.json` 伺服器 → 請求不含該說明。deny `mcp__s` 使工具全部不可用 → 說明照樣送出。
 - **AC-314-05（穩定）：** 同一會話連續三個請求 → 該段文字逐位元組相同。
 - **AC-314-06（執行）：** `-p "/mcp__s__plain"` → stub 收到一次 `prompts/get`，請求含回傳文字。伺服器 `a srv` 以 `/mcp__a_srv__plain` 執行。
 - **AC-314-07（參數）：** 上節參數三例與缺少必填參數 → 與表相同；最後一例沒有模型請求，結束碼 1。
@@ -113,7 +113,7 @@ The following MCP servers have provided instructions for how to use their tools 
 | 批次 | 內容 | 前置 |
 |---|---|---|
 | 1 | 使用說明：FR-314-01～05 | 無（SA-305 已接上工具） |
-| 2 | prompt 命令：FR-314-06～14 | 無；`-p` 的命令判斷沿用 REQ-296 |
+| 2 | prompt 命令：FR-314-06～14 | SA-318（REQ-296，`-p` 的 `/` 命令判定表） |
 
 兩批互不依賴，可同時進行。
 
@@ -122,7 +122,8 @@ The following MCP servers have provided instructions for how to use their tools 
 - prompt 參數的伺服器端補完（`completion/complete`）。
 - `@伺服器:資源` 引用（REQ-301 已列為另行評估）。
 
-# 開放問題
+# 開放問題（PM 已裁決，2026-12-23）
+- **裁決：** OQ-1 照 CC，仍送出使用說明。
 - **OQ-1：伺服器的工具全部被 deny 時，是否仍送出使用說明？** 建議照 CC 送出。要完全排除伺服器，使用 REQ-295 的設定。
 
 # 建議里程碑
