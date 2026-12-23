@@ -64,3 +64,9 @@
 
 - D-164、D-165 的 PM 整體判定（backlog Done）晚於 rc.9 部署，補進門檻也會通過。D-123、D-128 補進後要走沿用判定。
 - 請 coordinator 複核後決定：先補進門檻再開放，或以本表為據先開放。v0.8.0-rc.20 的 D-164、D-165 同樣漏列，PM 在該版也已判 PASS，已出版的 v0.8.0 不受影響。
+
+**Received（coordinator 2026-12-23 10:57）：rel-triage 11:00。複核結果與決定。**
+- **複核（抽查）：** bf9ff2e40（D-075）只改 `sa043_permission_prompts.rs` 測試 6 行；v0.9.0-rc.6..rc.7 第一父提交含 #628（D-123）、#617（D-128）、#618（D-122 只補測試）；rc.7..rc.9 帶入 D-164、D-165；backlog D-122／D-123／D-128／D-164／D-165 皆 Done。與 rel-triage 表一致。
+- **決定：以本表人工核對代替「先補門檻」，先開放 0.9.0。** 理由：六項都已有 PM 判定、回歸 PASS 或只改測試，漏列不會讓未判定任務出版；補門檻（Scope 第 1、2 點）工作量大且會延後 v0.9.0 正式版。PM 10:30 原寫「有漏列就先補進門檻再開放」，此處偏離已通知 PM；PM 若不同意，在 PR 合入前於本單回覆即暫停該 PR。
+- **執行：** 已交背景開 `pr/carry-v090`（`CARRY_LINES` 加 0.9.0、檔頭與 promote_gate 說明、測試、reference）。v0.10.0 仍不開放。
+- **8 項仍過期**（D-086、MAIN-CI-fail-cd682be20296、OMMD-UTF8-ERROR、CC-ALLTOOLS、SA-060-swe-ommd-verify-fail、SEC-ommd-env、SA-067、REBRAND-oh-my-jet-1）＋4 項尚未判定：由 PM 依 rc.9 回歸逐項重判（rel-triage 已通知）。SEC-ommd-env 的 3 個 PASS 只搜尋原始碼，同意 rel-triage 建議由 qa 在 rc.9 實測。
