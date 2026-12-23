@@ -18,14 +18,17 @@
      兩者其後都可接 goal 狀態（兩格空白後接，可被截斷）。
      窄畫面（SA-210-ommd-screen-narrow）：模式列以 `…` 結尾時，去掉 `…`、數字視為 N，剩下的文字是任一完整模式列
      （MODE_LINES）的開頭、且至少 MIN_TRUNC 欄（底部區最窄 20 欄時剩 18 欄）也算模式列；截斷位置隨欄寬與模式改變，
-     不只認某一種截法。
+     不只認某一種截法。截斷的新格式模式列含 `(shift+tab to cycle) · e`（其後只可能是 `esc to interrupt`）時
+     視為含 `esc to interrupt`。
   2. 由下往上找下分隔線（整列 `─`，至少 20 欄），再往上找上分隔線：整列 `─`，或 D-195（FR-207-15）的
      `─…─ <名稱> ─`（名稱過長時左側沒有 `─`：` <截斷的名稱>… ─`）；兩者都須與下分隔線顯示寬度相同（中文字 2 欄），
      避免把多列輸入的內容誤認為分隔線。輸入列可多列，不用固定列數；找不到 → working（截斷的模式列也一樣）。
   3. 上分隔線上一列＝進度列。進度列正上方若是排隊區（D-198，REQ-308：最後一列 `  ⎿  Queued`，可接 ` · …`；
      其上為 `> `／`❯ ` 開頭的排隊訊息、兩格縮排的續列、`  … +N more queued`、佇列已滿提示）先整段略過；
      再往上最後一個非空白列以 `Allow this action? [y/n]:` 結尾 → blocked
-     （權限詢問印在對話區，進度列仍停在 `✻ Thinking…`；已回答 `[y/n]: y` 不算）。
+     （權限詢問印在對話區，進度列仍停在 `✻ Thinking…`；已回答 `[y/n]: y` 不算）。詢問列 25 欄，
+     approval_prompt.rs 不替它折行；欄寬（＝上分隔線寬度）小於 25 時終端折成兩列（20 欄：`Allow this action? [`＋
+     `y/n]:`），上一列滿欄時接回再比對。
   4. 進度列有字，或新格式模式列含 `esc to interrupt` → working；否則 idle。
 輸入列的內容（草稿、D-198 灰色提示 `Press up to edit queued messages`、D-195 起只有 `❯ `）不影響判斷。
 herdr 的 pane.output_matched／wait-output 逐列比對（herdr 0.9.0 實測跨列 regex 不符合），所以工作中
@@ -41,6 +44,8 @@ _PRE = r"^ {0,2}(?:⏵⏵|⏸)(?: [^()]*)? \(shift\+tab to cycle\)"
 OLD_MODE_RE = re.compile(_PRE + r" esc to interrupt \d+ agents(?:\s|$)")
 NEW_MODE_RE = re.compile(_PRE + r"(?P<esc> · esc to interrupt)?(?: · \d+ agents?)?(?:\s\s.*)?$")
 ASK_RE = re.compile(r"Allow this action\? \[y/n\]:$")
+ASK_W = len("Allow this action? [y/n]:")   # 25 欄；欄寬更窄時終端把詢問列折成兩列
+ESC_CUT = "(shift+tab to cycle) · e"      # 新格式 `cycle) · ` 之後是 `e` 只可能是 `esc to interrupt`
 QUEUED_RE = re.compile(r"^\s*⎿\s+Queued(?:\s.*|…)?$")
 QUEUE_ROW_RE = re.compile(r"^(?:$|(?:>|❯) |  |Message queue is full)")
 NAMED_DIV_RE = re.compile(r"^(?:─+ | )\S.* ─$")
@@ -78,7 +83,7 @@ def mode_line(line):
     if line.endswith("…"):
         head = re.sub(r"\d+", "N", line[:-1]).rstrip()   # 截在空白處時 `…` 前面是空白
         if width(head.strip()) >= MIN_TRUNC and any(full.startswith(head) for full in MODE_LINES):
-            return True, False
+            return True, ESC_CUT in head
     return False, False
 
 
@@ -93,6 +98,14 @@ def _is_top_divider(line, cols):
 def _last_nonblank(lines, end=None):
     end = len(lines) if end is None else end
     return next((i for i in range(end - 1, -1, -1) if lines[i]), -1)
+
+
+def _is_ask(lines, i, cols):
+    """`i` 列（含上一列折行接回）以詢問結尾；已回答（`[y/n]: y`）不算。"""
+    row = lines[i]
+    if cols < ASK_W and i > 0 and width(lines[i - 1]) == cols:
+        row = lines[i - 1] + row
+    return bool(ASK_RE.search(row))
 
 
 def _skip_queue(lines, i):
@@ -120,7 +133,7 @@ def status(text):
         return "working"
     progress = lines[top - 1] if top > 0 else ""
     ask = _last_nonblank(lines, _skip_queue(lines, top - 2) + 1)
-    if ask >= 0 and ASK_RE.search(lines[ask]):
+    if ask >= 0 and _is_ask(lines, ask, cols):
         return "blocked"
     return "working" if progress.strip() or esc else "idle"
 

@@ -9,6 +9,8 @@ REQ-315 FR-315-10（新模式列）、D-198 分支 bottom_bar/queue.rs（排隊�
     ommd 0.10.0-rc.6，55 欄，模式列 `… esc t…`）；
   d198-*.txt＝D-198 分支建置（ommd-sandbox/d198-final，含 D-195）沙盒 tmux（暫存 HOME、OMMD_TMPDIR=/dev/null、
     127.0.0.1 模型 stub、`--name`）`tmux capture-pane -p`；寬度見檔名（無標示＝100 欄）。
+    d198-blocked-20.txt／d198-answered-20.txt＝2026-12-23 21:14 同一建置、同一沙盒作法（ommd-sandbox/coord-screen/run3，
+    `--model moda`、manual 模式、stub 回 bash tool_use）20 欄：詢問列折成 `Allow this action? [`＋`y/n]:`；回答 y 後。
 """
 import importlib.util
 import unittest
@@ -41,6 +43,19 @@ def fit(s, cols):
     return out + "…"
 
 
+def wrap(row, cols):
+    """終端自動折行：依顯示寬度（中文 2 欄）每 cols 欄折一列；全形字放不下時移到下一列。"""
+    out, cur, used = [], "", 0
+    for c in row:
+        w = S.width(c)
+        if used + w > cols:
+            out.append(cur)
+            cur, used = "", 0
+        cur += c
+        used += w
+    return out + [cur]
+
+
 def top_divider(name, cols):
     """divider.rs top。"""
     if not name:
@@ -64,10 +79,13 @@ def new_mode(mode, working, agents=0):
     return line + (f" · {agents} agent{'' if agents == 1 else 's'}" if agents else "")
 
 
-def screen(cols, state, mode_line, name=None, name_on_divider=True, queue=(), status_rows=("~/work  moda  ctx 0%",)):
-    """state：idle｜working｜blocked。name_on_divider=False＝D-195 之前（名稱在輸入列 `[名稱] ❯`）。"""
-    talk = ["● earlier answer", "", "● Bash(touch x)", ASK] if state == "blocked" else ["● earlier answer", ""]
-    rows = talk + [""] * 3
+def screen(cols, state, mode_line, name=None, name_on_divider=True, queue=(), status_rows=("~/work  moda  ctx 0%",),
+           ask=ASK):
+    """state：idle｜working｜blocked。name_on_divider=False＝D-195 之前（名稱在輸入列 `[名稱] ❯`）。
+    對話區（含 25 欄的詢問列）由終端依欄寬折行；底部區各列由產品截斷（fit），不折行。"""
+    talk = ["● earlier answer", "", "● Bash(touch x)", "Permission required for: bash 中文 touch x", ask] \
+        if state == "blocked" else ["● earlier answer", ""]
+    rows = [part for row in talk for part in wrap(row, cols)] + [""] * 3
     if queue:
         rows += [f"> {q}" for q in queue] + ["  ⎿  Queued"]
     rows.append(fit(PROGRESS, cols) if state != "idle" else "")
@@ -121,6 +139,27 @@ class WidthSweep(unittest.TestCase):
                         bad.append((cols, state, line))
         self.assertEqual(bad, [])
 
+    def test_narrow_ask_is_really_wrapped(self):
+        """掃描確實涵蓋折行：20～24 欄時詢問列折成兩列，最後一列不是完整詢問。"""
+        for cols in range(20, 25):
+            rows = screen(cols, "blocked", new_mode("manual", True)).split("\n")
+            self.assertNotIn(ASK, rows)
+            self.assertIn(ASK[:cols], rows)
+            self.assertIn(ASK[cols:], rows)
+        self.assertIn(ASK, screen(25, "blocked", new_mode("manual", True)).split("\n"))
+
+    def test_narrow_answered_ask_not_blocked(self):
+        bad = [(cols, ans) for cols in range(20, 41) for ans in (" y", " n")
+               if S.status(screen(cols, "blocked", new_mode("manual", True), ask=ASK + ans)) != "working"]
+        self.assertEqual(bad, [])
+
+    def test_narrow_ask_needs_full_previous_row(self):
+        """上一列沒滿欄（不是折行）就不接回。"""
+        for prev in ("Allow this action? ", "Allow this [", "x" * 19):
+            scr = "\n".join(["out", prev, ASK[20:], "", "─" * 20, "❯", "─" * 20, "~/w", fit(old_mode("manual"), 20)])
+            with self.subTest(prev=prev):
+                self.assertEqual(S.status(scr), "idle")
+
     def test_narrow_mode_line_is_really_truncated(self):
         """掃描確實涵蓋截斷：20 欄時每種模式列都以 … 結尾，現行（截斷前）的 MODE 比對無法辨識。"""
         for mode in LABELS:
@@ -150,6 +189,34 @@ class NewModeLine(unittest.TestCase):
                 self.assertEqual(S.status(screen(100, "idle", line, "x")), want)
                 self.assertEqual(S.status(screen(100, "working", line, "x")), "working")
                 self.assertEqual(S.status(screen(100, "blocked", line, "x")), "blocked")
+
+    def test_truncated_esc_blank_progress(self):
+        """截斷的新格式模式列看得到 `· e…` 起的 esc to interrupt 時，進度列空白也判 working（與寬畫面一致）。"""
+        for line in ("  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · 2 ag…",
+                     "  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc t…",
+                     "  ⏸ manual mode on (shift+tab to cycle) · e…"):
+            with self.subTest(line=line):
+                self.assertEqual(S.mode_line(line), (True, True))
+                self.assertEqual(S.status(screen(100, "idle", line, "x")), "working")
+        for line in ("  ⏵⏵ bypass permissions on (shift+tab to cycle) · 2 ag…", "  ⏵⏵ bypass permissions on (shift+tab to cy…",
+                     "⏵⏵ bypass permissions on · (shift+tab to cycle) esc t…"):   # 沒有 esc、看不到 esc、舊格式
+            with self.subTest(line=line):
+                self.assertEqual(S.mode_line(line), (True, False))
+                self.assertEqual(S.status(screen(100, "idle", line, "x")), "idle")
+
+    def test_truncated_esc_sweep(self):
+        """20～140 欄：工作中（esc）而進度列空白，截斷後看得到 `cycle) · e` → working，否則 idle；舊格式一律 idle。"""
+        bad = []
+        for cols in range(20, 141):
+            for mode in LABELS:
+                for agents in (0, 1, 2):
+                    for line, esc in ((new_mode(mode, True, agents), True), (old_mode(mode, agents), False)):
+                        cut = fit(line, cols)
+                        want = "working" if esc and ("(shift+tab to cycle) · e" in cut) else "idle"
+                        got = S.status(screen(cols, "idle", line, NAMES[1]))
+                        if got != want:
+                            bad.append((cols, mode, agents, cut, got))
+        self.assertEqual(bad[:5], [], f"判錯 {len(bad)} 筆")
 
     def test_old_table_unchanged(self):
         for line in ("⏵⏵ bypass permissions on · (shift+tab to cycle) esc to interrupt 0 agents",
@@ -213,6 +280,8 @@ class Captured(unittest.TestCase):
         "d198-working-40-longname.txt": "working",
         "d198-working-queued.txt": "working",            # D-198：排隊區＋輸入列灰色提示
         "d198-blocked-queued-58.txt": "blocked",         # D-198：權限詢問在排隊區上方
+        "d198-blocked-20.txt": "blocked",                # 20 欄：詢問列由終端折成兩列
+        "d198-answered-20.txt": "idle",                  # 20 欄：已回答 `y/n]: y` 不算
     }
 
     def test_captured(self):
@@ -225,6 +294,8 @@ class Captured(unittest.TestCase):
         self.assertIn("─ D-198-swe-ommd ─", fx("d198-idle.txt"))
         self.assertIn("narr… ─", fx("d198-idle-40-longname.txt"))
         self.assertIn("  ⎿  Queued", fx("d198-blocked-queued-58.txt"))
+        self.assertIn("Allow this action? [\ny/n]:\n", fx("d198-blocked-20.txt"))
+        self.assertIn("Allow this action? [\ny/n]: y\n", fx("d198-answered-20.txt"))
         self.assertIn("❯ Press up to edit queued messages", fx("d198-working-queued.txt"))
 
 
