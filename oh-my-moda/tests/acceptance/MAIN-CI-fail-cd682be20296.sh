@@ -2,6 +2,7 @@
 # 驗收腳本 MAIN-CI-fail-cd682be20296（Source=defect，CI 設定）：受測版本對應 commit 的 CI run，deps job 須 success。
 # 由執行檔版本找 tag 與 commit，再查該 commit 的 ci run；找不到就標明原因並 FAIL，不退回其他 run。
 # 用法：bash <本檔> <沙盒路徑> <執行檔>（需 gh 已登入、可讀 wusung/oh-my-moda）
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

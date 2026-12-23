@@ -53,7 +53,9 @@ def judge(i, c, tool, sh, good, show):
     except (AttributeError, KeyError, TypeError, OSError): right = False
     check("240-%d" % i, ln and has and right and c.ask in c.reqs[0]["last"], "AC-240-0%d 指示=%s；tools 提供 %s=%s；呼叫後執行成功=%s、內容正確=%s：%s" % (i, ln, tool, has, ok, right, show(v) if right else one(v, 150)))
 passwd = open("/etc/passwd").read()
-judge(1, T1, "read", "bash cat", lambda v: v["content"].split("\n")[:5] == passwd.split("\n")[:5], lambda v: "前 5 行與實際檔案相同，全檔相同=%s" % (v["content"] == passwd))
+# v0.11.0 起 read 每行是「行號＋Tab＋內容」（SA-313，REQ-250 FR-250-01-03；docs/usage.md「Read 分頁、行號與輸出上限」）；之前的版本沒有行號
+want1 = [("%d\t%s" % (i, l) if NEW else l) for i, l in enumerate(passwd.split("\n")[:5], 1)]
+judge(1, T1, "read", "bash cat", lambda v: v["content"].split("\n")[:5] == want1, lambda v: "前 5 行與實際檔案相同（%s行號）" % ("含" if NEW else "沒有"))
 def lines(v): return json.dumps(v["matches"], ensure_ascii=False)
 judge(2, T2, "grep", "bash grep", lambda v: "say hello A1" in lines(v) and "hello B1" in lines(v) and "C1" not in lines(v) and "bye" not in lines(v), lambda v: one(lines(v), 260))
 judge(3, T3, "glob", "bash find", lambda v: sorted(os.path.basename(x) for x in v["files"]) == ["a.txt", "c.txt"], lambda v: str(v["files"]).replace(ROOT, "<ROOT>"))

@@ -8,7 +8,11 @@
 用法：
   merge_record.py --root <repo> merged <紀錄>
       已合入 → exit 0，印一行理由；否則 exit 1。已合入＝有「**已合入：**」行，或「**Head：**」40 位 sha 已是 main 的祖先
-      （PR 以 merge commit 合入時 head 必為 main 祖先；同 ID 的 verify-fail 比紀錄新時不用 Head 規則，交 merge_facts 判 fail）。
+      （PR 以 merge commit 合入時 head 必為 main 祖先；同 ID 的 verify-fail 比紀錄新、或 refail 成立時不用 Head 規則，交 merge_facts 判 fail）。
+  merge_record.py --root <repo> refail <紀錄>
+      verify-fail 最後退回的 head（最後一個「（head <40 碼>）」）＝紀錄「**Head：**」且非「只改說明已修好」（swe_facts.label_fixed）→ exit 0；否則 exit 1。
+      lib-roles.sh merge_facts 在 verify-fail 不比紀錄新時以此補判 fail（2026-12-23 PR-HOLD 審查：退回後 PM／lead 才寫入或移除
+      「**暫緩合併：**」行，紀錄 mtime 變新 → 原本改判 pending、推進器規則 10 不再派修；同一 head 已有退回標記時 pr_merge.py／pr_pump.py 不再寫 verify-fail）。
   merge_record.py --root <repo> [--backlog <相對路徑>] [--ref main] handles-redo <TaskID> <紀錄>
       紀錄算在處理這個 Redo → exit 0；否則 exit 1（印理由）。
       不算：已合入（見上）；或紀錄時間（檔案 mtime）早於 backlog 該列「變成 Redo」的時間。
@@ -25,6 +29,7 @@ from pathlib import Path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # -I 不含腳本目錄
 import backlog  # noqa: E402
 import promote_gate  # noqa: E402
+import swe_facts as SF  # noqa: E402
 
 MERGED_RE = re.compile(r"^\s*\*\*已合入[：:]\*\*\s*(.*\S)", re.M)
 HEAD_RE = re.compile(r"^\s*\*\*Head[：:]\*\*\s*`?([0-9a-f]{40})\b", re.M)
@@ -45,15 +50,27 @@ def is_ancestor(root, sha, ref="main"):
         return False
 
 
+def verify_fail_of(record):
+    return Path(record).with_name(Path(record).name.replace("-merge-platform.md", "-verify-fail.md"))
+
+
+def refail(record):
+    """verify-fail 最後退回的 head＝紀錄 Head 且非「只改說明已修好」→ True（紀錄 mtime 因暫緩行等編輯變新，仍待修）。"""
+    vf, h = verify_fail_of(record), HEAD_RE.search(read(record))
+    return bool(h) and vf != Path(record) and vf.exists() and SF.rejected_head(vf) == h.group(1) and not SF.label_fixed(vf, Path(record))
+
+
 def merged(root, record, ref="main"):
     """(True, 理由) 或 (False, "")。"""
     text = read(record)
     m = MERGED_RE.search(text)
     if m:
         return True, f"PR 紀錄已寫「已合入：{m.group(1)}」"
-    vf = Path(record).with_name(Path(record).name.replace("-merge-platform.md", "-verify-fail.md"))
+    vf = verify_fail_of(record)
     if vf != Path(record) and vf.exists() and Path(record).exists() and vf.stat().st_mtime > Path(record).stat().st_mtime:
         return False, ""   # 舊批次流程：合入 main 後才驗證，驗證失敗待修 → 交 merge_facts 判 fail
+    if refail(record):
+        return False, ""   # 退回的 head＝紀錄 Head（紀錄較新只因暫緩行等編輯）→ 交 merge_facts 判 fail
     h = HEAD_RE.search(text)
     if h and is_ancestor(root, h.group(1), ref):
         return True, f"PR 紀錄 Head {h.group(1)[:12]} 已在 {ref}"
@@ -103,7 +120,11 @@ def main(argv):
     s = sub.add_parser("handles-redo")
     s.add_argument("task_id")
     s.add_argument("record")
+    s = sub.add_parser("refail")
+    s.add_argument("record")
     a = ap.parse_args(argv)
+    if a.cmd == "refail":
+        return 0 if refail(a.record) else 1
     if a.cmd == "merged":
         ok, why = merged(a.root, a.record, a.ref)
     else:

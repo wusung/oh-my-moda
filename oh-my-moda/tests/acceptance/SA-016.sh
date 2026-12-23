@@ -4,6 +4,7 @@
 #   假 HOME＝$SB/SA-016-home（settings 內設 hooks），--mcp-config 給一個 MCP server；模型請求送 127.0.0.1 stub（Anthropic SSE，隨機假金鑰，記錄 POST 數）；
 #   以 `[DEBUG] [<類別>]` 行的類別集合判定過濾器是否生效；--debug-file 寫沙盒內檔案（不用 /tmp）。
 # 輸出：每條 AC 印 PASS／FAIL／INFO；exit＝有 FAIL 則 1。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

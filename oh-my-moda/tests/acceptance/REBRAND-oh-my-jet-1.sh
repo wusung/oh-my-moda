@@ -3,6 +3,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 範圍：使用者可見商標 oh my moda → oh my jet（產品顯示名稱、歡迎框、--version、--help、changelog／GitHub Release 標題、docs/usage.md）。
 # 不改（出現 oh-my-moda 不算失敗）：crate 名、執行檔名 ommd、設定目錄、repo／worktree 路徑、herdr workspace、skill 名、scripts 內寫死路徑。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

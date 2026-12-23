@@ -4,6 +4,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 黑箱：mcp add/add-json/list/get/reset-project-choices/login；OAuth metadata 由 127.0.0.1 stub 提供（記錄每個 GET）；
 #   xdg-open 以 PATH 上的假命令攔截（記錄被呼叫的 URL）。不需模型請求。HOME＝沙盒假 HOME；不讀不印金鑰。約 20 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

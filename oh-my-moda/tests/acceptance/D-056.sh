@@ -2,6 +2,7 @@
 # 驗收腳本 D-056（依據：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md D-056 列＋handoff/RC9-accept-qa.md 項目 3）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 互動模式以 PTY（script -qec "timeout 60 …"）驅動；模型請求只打 127.0.0.1 stub＋隨機假金鑰，stub 記錄請求 body 的 model 欄位。
 # 隔離 HOME（INCIDENT-claude-json-purge）：每個情境各自一個假 HOME。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

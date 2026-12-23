@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-092（defect，無 REQ；依據 /home/ubuntu/Workspace/oh-my-moda/handoff/D-092-swe-20262051.md 修法 1～4 與「lead 裁決」、backlog D-092 列 PM 調整驗收）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。依 PM 裁決以 OMMD_DEBUG=1 的載入訊息驗收（技能本來就不寫進請求）。不連外網；模型＝127.0.0.1 stub；HOME＝沙盒假 HOME。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for c in python3 git tmux; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done

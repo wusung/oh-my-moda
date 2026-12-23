@@ -5,7 +5,7 @@
 //!
 //! - `names`：清單與名稱比對；`session`：例外與額外保護的路徑。
 //! - `check`：單一路徑；`expand`：大括號、`~`、萬用字元。
-//! - `unknown`：刪除目標含變數或命令替換；`vars`：命令內的變數設定。
+//! - `unknown`：刪除目標含變數或命令替換；`vars`：命令內的變數設定；`wild`：無法預知結果的萬用字元。
 //! - `command`：Bash 各段命令與目前目錄；`wrapper`、`options`：包裝指令與選項。
 
 use std::path::{Path, PathBuf};
@@ -23,6 +23,7 @@ mod options;
 mod session;
 mod unknown;
 mod vars;
+mod wild;
 mod wrapper;
 
 pub use session::{register_startup, startup, startup_paths, Session};

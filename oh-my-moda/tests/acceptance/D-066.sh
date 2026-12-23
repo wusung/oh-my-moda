@@ -4,6 +4,7 @@
 #   ＋CC 黑箱 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-307-sa-cc-acceptedits-outside-cwd.md。
 # 127.0.0.1 stub：依 scen.json 的 steps 逐輪回 tool_use（工具名取自請求 tools，小寫比對），步驟用完回 D066-DONE；
 #   分類器請求（含 "permission classifier"）回 deny 並計數。金鑰隨機；HOME＝沙盒假 HOME；OMMD_MODEL＝stub 清單內 id。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
