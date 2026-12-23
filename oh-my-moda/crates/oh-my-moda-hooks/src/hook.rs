@@ -39,27 +39,28 @@
 //! # HTTP hooks
 //! `"type": "http"` hooks POST the same JSON and answer with the same JSON decisions, see `http.rs`.
 //!
+//! # `args`
+//! With `args` the `command` is executed directly, without a shell, see `hook/spawn.rs`.
+//!
 //! # Timeout
 //! Each hook's `timeout` (seconds) overrides the event/type default, see `hook/timeout.rs`.
 //! A timed-out hook is killed with its child processes and its output is discarded.
 
 mod failure;
 mod process_tree;
+mod spawn;
 mod timeout;
 pub mod tool_input;
 
 use failure::HookFailure;
 pub(crate) use failure::timeout_detail;
 pub(crate) use timeout::effective_timeout;
-use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 use oh_my_moda_config::settings::{HookCommand, Settings};
 use serde_json::{Value, json};
-use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
-use tokio::process::Command;
 
 /// Progress heartbeat interval for long-running hooks in `-p`/SDK sessions (REQ-129).
 pub(crate) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
@@ -400,23 +401,14 @@ pub(crate) async fn run_hook_command(
         };
     }
     let command = hook.command.trim();
-    if command.is_empty() {
-        eprintln!("warning: skipping empty hook command");
-        return HookOutcome::Success {
-            stdout: String::new(),
-        };
-    }
-
-    let mut cmd = Command::new("sh");
-    cmd.arg("-c")
-        .arg(command)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    process_tree::isolate(&mut cmd);
-    // 移除敏感憑證變數，避免 hook 子行程繼承完整環境並將
-    // API 金鑰外洩給模型或任務程式碼。
-    remove_inherited_credentials(cmd.as_std_mut());
+    let mut cmd = match spawn::command(hook, context) {
+        Ok(Some(cmd)) => cmd,
+        Ok(None) => {
+            eprintln!("warning: skipping empty hook command");
+            return HookOutcome::Success { stdout: String::new() };
+        }
+        Err(stderr) => return HookOutcome::Failed { code: None, stderr },
+    };
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {

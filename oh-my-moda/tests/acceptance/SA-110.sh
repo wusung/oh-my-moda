@@ -6,6 +6,7 @@
 #   驗證迴圈行為，各情境用自己的 HOME 與 stub 平行跑。真實模型的判斷品質不在本腳本範圍，前次證據在 docs/acceptance/SA-110.md。
 #   #5 依賴 SA-191（背景工作），本腳本 SKIP。
 # 所有寫入設定的動作在沙盒假 HOME 下。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ok()   { echo "PASS $1 $2"; }

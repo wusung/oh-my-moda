@@ -3,6 +3,7 @@
 # 本輪以假模型端點驗證全部可測 AC，不碰真實模型端點（REQ-180 末尾：全部 AC 可用 fake server 驗證，不得依賴真實外部端點）。
 # 假端點＝同目錄的 sa180_fake_cls_server.py，由本腳本啟動／重啟（各 AC 以 scenario 區隔），只停自己啟動的 PID；
 # 埠由系統配發，log／PID／假 HOME 都在 $SB 下本次執行專屬的暫存目錄。約 1 分鐘（AC-180-06 要等分類器 30 秒逾時）。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 ok()   { echo "PASS $1 $2"; }

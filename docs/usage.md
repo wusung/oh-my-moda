@@ -1875,7 +1875,7 @@ ommd autocompact auto
 
 > 已知限制：`PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續（D-202）。
 
-> 已知限制：hook 設定的 `args` 會被忽略，只執行 `command`，參數全部遺失，v0.10.0 以前（含）也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`，不要用 `args`。v0.8.0～v0.10.0 都有這個問題，預計 v0.11.0 修正（D-209）。
+> 已知限制：v0.10.0 與更早的版本會忽略 hook 設定的 `args`，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。使用這些版本時，請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`。v0.11.0 起修正，尚未出版，見「Hook 參數」（D-209）。
 
 > 已知限制：組織管理層與使用者都設定 hooks 時，只有一邊會執行。v0.8.0、v0.9.0 只執行使用者的 hooks；v0.10.0 只執行組織的 hooks，使用者與專案的 hooks 不執行。預計 v0.11.0 修正（D-177）。
 
@@ -1922,6 +1922,34 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 （對應 SA-118 / REQ-109）
 
+### Hook 參數（`args` 欄位，對應 D-209 / REQ-311 FR-311-08）
+
+適用於 v0.11.0 起（尚未出版）。**v0.10.0 與更早的版本會忽略 `args`**，參數請直接寫在 `command`。
+
+command hook 有兩種寫法，差別在是否經過 shell：
+
+```json
+{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+  {"type": "command", "command": "./guard.sh --deny \"$HOME/a b\""},
+  {"type": "command", "command": "${CLAUDE_PROJECT_DIR}/guard.sh", "args": ["--deny", "a b"]}
+]}]}}
+```
+
+| | 只有 `command` | 有 `args`（包括 `[]`） |
+|---|---|---|
+| 執行方式 | `sh -c` 執行整個字串 | 直接執行 `command`，不經 shell |
+| 參數 | 由 shell 拆分，含空白時要加引號 | 每個元素是一個參數，空白、`;`、`$HOME`、空字串都原樣傳入 |
+| 管線、重新導向、環境變數 | 可用 | 不可用 |
+| `${CLAUDE_PROJECT_DIR}` | ommd 不提供這個變數 | 在 `command` 與每個元素中換成會話的起始目錄；沒有大括號的 `$CLAUDE_PROJECT_DIR` 不會代換 |
+
+- 有 `args` 時，`command` 只能是執行檔的名稱（從 `PATH` 尋找）或路徑。`"command": "./guard.sh --deny", "args": []` 會因找不到檔案而失敗。
+- `args` 必須是字串陣列。字串、物件、`null` 或含數字的陣列都不合法：該 hook 不執行，啟動時印一行 `warning`（不含填寫的內容），依 hook 失敗處理。同檔的其他 hook 與 `permissions` 照常生效。
+- 執行檔不存在或沒有執行權限也是 hook 失敗。**PreToolUse hook 失敗時預設放行**，用來把關的 hook 請設 `"onFailure": "block"`（見「Hook 失敗時阻擋」）。
+- stdin、`timeout` 與移除金鑰變數的行為，兩種寫法相同。
+- 訊息與除錯紀錄只顯示 `command`，不顯示 `args` 的內容。
+
+（對應 D-209）
+
 ### 支援的 hook 事件（對應 D-201）
 
 ommd 只執行下列事件的 hook，名稱區分大小寫：
@@ -1945,8 +1973,6 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 - `-p` 印在 stderr，不影響 stdout 與結束碼；互動模式顯示在啟動畫面。
 - 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
-
-**command hook 的 `args` 尚未支援：** ommd 只執行 `command`，`args` 的參數不會傳入，用來把關的 hook 可能因此放行。請把參數寫進 `command`（以 `sh -c` 執行，含空白或特殊字元時要加引號）。v0.11.0 起（尚未出版），啟動時每個設定檔的每個事件會警告一次，不顯示 `args` 內容；v0.10.0 以前（含）沒有警告。
 
 **外掛附的 hook 一律不執行**，包含 `PreToolUse`。載入這類外掛時會警告一次，外掛的技能仍可使用：
 
@@ -2740,6 +2766,8 @@ ommd --model other-model          # --model 優先
 
 > v0.8.0 候選版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束。v0.9.0 起提供（SA-013）。
 
+> **已知限制（v0.10.0 以前（含），也適用於 `settings.json` 的 `permissions`）：Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界。** `allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。預計 v0.11.0 修正（D-219）。
+
 用工具規則放行或拒絕工具呼叫，對齊 Claude Code。別名為 `--allowedTools`／`--disallowedTools`；可重複指定；清單項目可用逗號或空白分隔，括號內的空白不會被切開。
 
 ```bash
@@ -2748,7 +2776,7 @@ ommd -p "..." --disallowed-tools Bash          # 模型完全看不到 Bash 工�
 ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Write
 ```
 
-- 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 只放行以 `git` 開頭的命令。
+- 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 用來放行以 `git` 開頭的命令，但目前可能放行其他命令，見上方已知限制。
 - 同時指定 `--allowed-tools "Bash(git *)"` 與 `--disallowed-tools Bash` 時，deny 優先，整個 Bash 都會被拒絕。只想放行 git，請單獨使用 `--allowed-tools "Bash(git *)"`。
 - 只寫工具名稱的 deny（例：`Bash`）會把該工具從送給模型的工具清單中移除；`-p` 與互動模式都一樣。
 - 沒有用 `--tools` 或 settings `tools` 明確指定工具時，allow 清單點名的內建工具會一併開放（例：`--allowed-tools Edit` 會開放 Edit）。

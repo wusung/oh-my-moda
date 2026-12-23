@@ -4,6 +4,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # settings autoMode 各分類接受 Claude Code 格式字串陣列；舊 struct 相容讀入；壞元素只略過；輸出一律字串陣列；下游使用字串規則。
 # 模型請求只打 127.0.0.1 stub（隨機假金鑰、記錄請求）；HOME＝沙盒假 HOME。約 30 秒。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

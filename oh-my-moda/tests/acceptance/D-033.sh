@@ -4,6 +4,7 @@
 #   要驗的是用戶端不會在 30 秒切斷，與模型無關，改由 127.0.0.1 stub 精確製造：#1 沉默 35 秒後才回應；#3 串流持續 35 秒以上。
 #   判定不變：須超過 30 秒且成功。三項並行，全部約 45 秒；不連真實模型，不需金鑰。
 # 隔離：ommd 在 $SB/.qa-d033/proj 執行，HOME 指向 $SB/.qa-d033/home（空）；不碰 ~/.claude、~/.ommd；不讀不印金鑰。結束時刪除 .qa-d033。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

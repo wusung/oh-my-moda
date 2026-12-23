@@ -2,6 +2,7 @@
 # 驗收腳本 SA-137（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-128-deny-instead-of-prompting.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 以沙盒內自建 fake Anthropic Messages 端點（127.0.0.1 隨機埠）腳本化工具呼叫，不碰真實模型端點；HOME 指到沙盒內工作目錄（transcript 落在 $W/home/.moda/sessions）。
 # 設定以 --settings <fixture> 載入（優先於專案／使用者層），不改 ~/.claude、~/.ommd。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 ok()   { echo "PASS $1 $2"; }

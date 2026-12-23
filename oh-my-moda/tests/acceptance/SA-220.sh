@@ -3,6 +3,7 @@
 # `ommd session` 的 9 個子命令逐一黑箱驗證：每個子命令都是獨立行程，除結束碼外也驗實際效果
 #   （create 的 ID 可被 list／attach 使用、logs 有內容、stop／kill 後行程結束、rm 後不再列出、respawn 後有新會話）。
 # 另以 `--background -p` 起一個背景會話，stub 模型延遲 60 秒回覆使其保持執行中，確認 session 看得到並能停止它。
+. "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok() { echo "PASS $1 $2"; }
 ng() { echo "FAIL $1 $2"; fail=1; }

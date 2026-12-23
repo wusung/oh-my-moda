@@ -29,3 +29,5 @@
 
 ## Reply
 
+
+**Received（coordinator 2026-12-23）：** 照修正範圍第 1 項實作（閒置起點取計時檔與 .swe-ommd-session 較晚者）；第 2 項先實測 herdr state_change_seq，成立才採用。已交背景在 pr/pump-ommd-idle-timer 實作，開 PR 後在此寫 Done。
