@@ -99,6 +99,9 @@ sa_rule5() {
 # 印 legacy（不是固定底部區）才走下方舊版判斷（2026-12-23 SA-210-ommd-status-fixedbar）。
 # 窄畫面截斷的模式列（SA-210-ommd-screen-narrow）、名稱在上分隔線而輸入列只剩 "❯"（D-195）、排隊區（D-198）、新模式列文字（D-216）
 # 都由 ommd_screen.py 判讀；下方舊版 re／case 只處理 v0.10.0-rc.3 之前的畫面，不需認這些新樣式（2026-12-23）。
+# 核准詢問（SA-355，REQ-316 B 階段）：新版選單（`Do you want to …?`＋編號選項＋`esc to cancel`）與舊 `[y/n]` 並存，都由 ommd_screen.py
+# 判 blocked；小於 20 欄沒有底部區時退回 `[y/n]` 且被終端折行（18 欄：`Allow this action?`＋` [y/n]:`），ommd_screen.py 也判 blocked，
+# 下方 case 只認未折行的舊樣式。
 label_of_pane() { local t; t=$(command herdr pane list --workspace $WS 2>/dev/null | jq -r --arg p "$1" '.result.panes[]|select(.pane_id==$p)|.tab_id'); command herdr tab list --workspace $WS 2>/dev/null | jq -r --arg t "$t" '.result.tabs[]|select(.tab_id==$t)|.label'; }
 is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 tab 的 moda 監控 pane 照常走 agent 介面）
   local l; l=$(label_of_pane "$1"); [ -n "$l" ] && [ -f "$COORD/.ommd-tab-$l" ] || return 1
@@ -107,7 +110,7 @@ is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 t
   case "$a" in ""|null|ommd) return 0 ;; *) return 1 ;; esac; }
 ommd_status() {
   local scr last re='^(\[[^]]*\] )?(>|❯) ?(⏵⏵ [^(]*\(shift\+tab to cycle\) esc to interrupt [0-9]+ agents)?$'; scr=$(command herdr pane read "$1" --source recent --lines 40 2>/dev/null) || { echo none; return; }   # 讀 recent（底部）不讀 visible：visible 隨 pane 捲動位置而變，捲上去就看不到提示列（2026-12-14 wD:pDM）
-  local st; st=$(python3 -I "$ROOT/scripts/py/ommd_screen.py" status <<<"$scr"); case $st in idle|working|blocked) echo "$st"; return ;; esac   # 固定底部區；legacy 或 python 失敗 → 舊版判斷
+  local st; st=$(python3 -I "$ROOT/scripts/py/ommd_screen.py" status <<<"$scr"); case $st in idle|working|blocked) echo "$st"; return ;; esac   # 固定底部區或核准詢問；legacy 或 python 失敗 → 舊版判斷
   last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)
   case "$last" in
     *"Allow this action? [y/n]"*) echo blocked ;;
