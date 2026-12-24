@@ -145,7 +145,7 @@ ommd --cloud https://claude.ai/code/3f2b...-uuid -p "繼續"   # 以 URL 附加
 ### --remote-control-client <ADDR>
 連接至遠端控制伺服器。身分驗證金鑰讀自環境變數 `OMMD_REMOTE_KEY`。
 
-> **已知限制（v0.6.0～v0.10.0）：遠端互動不能使用。** 可以連線並通過授權，但用戶端收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。預計 v0.11.0 修正（SA-047）。
+> **已知限制（v0.6.0～v0.10.0）：遠端互動不能使用。** 可以連線並通過授權，但用戶端收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。目標 v0.12.0 修正收不到回覆的問題（SA-047）。
 
 - `ADDR` 格式為 `host[:port]`，省略 port 時預設 `15001`；IPv6 寫成 `[::1]` 或 `[::1]:15001`。host 空白或 port 非法時直接報錯並以 exit 2 結束。
 - 連線逾時 10 秒。連不上時顯示 `Failed to connect to <addr>`；金鑰被拒時顯示 `authentication failed: server rejected the key (...)`，未設 `OMMD_REMOTE_KEY` 會另附設定提示。
@@ -292,7 +292,7 @@ v0.11.0 起（尚未出版），`--settings` 無法使用時直接結束，不�
 - `ommd respawn` 需要的檔案（`--settings`、`--config`、`--mcp-config`、`--plugin-dir`）已不存在時會報錯，原本的行程繼續執行。
 - 行內 JSON 存成這個行程專用的檔案，位於 `~/.local/state/ommd/settings/`，只有您能讀寫，正常結束時移除。行程被強制結束而留下的檔案，下次以行內 JSON 啟動時清掉。無法寫入（例如家目錄唯讀）時結束碼為 1，請改用設定檔。
 
-> **警告：`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效（D-273，預計 v0.12.0 修正）。** 權限規則請用 `--settings` 指定。
+> **警告：`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效（D-273，目標 v0.12.0 修正）。** 權限規則請用 `--settings` 指定。
 >
 > - `OMMD_SETTINGS_FILE` 指向不存在的檔案時，ommd 照常執行，其中的規則不生效。v0.10.0 起沒有提示；v0.8.0、v0.9.0 只在 stderr 顯示警告。
 > - `--config` 只採用 `model` 與 `max_tokens`，其他設定（包括 `permissions`）會忽略，各版都沒有提示。
@@ -1169,7 +1169,7 @@ echo "繼續剛才的工作" | ommd --resume <id>   # 以 stdin 內容續接
 ommd 新增 `--config <path>` 選項，載入設定檔並套用至執行參數。
 
 - `--config <path>`：指定設定檔路徑，系統先嘗試以 JSON 解析，失敗再以 YAML 解析；讀檔失敗或兩種格式皆無法解析時回傳錯誤並以非零結束代碼退出。
-- 只採用 `model` 與 `max_tokens`。其他設定（包括 `permissions` 的 `deny` 規則）會忽略，沒有提示；權限規則請用 `--settings` 指定（D-273，預計 v0.12.0 加上警告）。
+- 只採用 `model` 與 `max_tokens`。其他設定（包括 `permissions` 的 `deny` 規則）會忽略，沒有提示；權限規則請用 `--settings` 指定（D-273，目標 v0.12.0 加上警告）。
 - `max_tokens` 要寫成字串，例如 `"max_tokens": "8192"`；寫成數字時不會採用，也沒有提示。
 - CLI 旗標優先於設定檔：設定檔中的 `model`、`max_tokens` 只在沒有指定對應的 CLI 旗標時套用。
 - 設定檔套用發生於 `apply_settings_arg` 之後、`apply_max_tokens` 等後續處理之前，使設定檔中的參數進入正常參數流程。
@@ -1454,12 +1454,12 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
 
 **連線到模型端點的已知限制：**
 
-- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線，沒有提示（D-145，v0.8.0 起，預計 v0.12.0 修正）。** 寫在使用者、專案設定檔、`~/.claude/settings.json` 或 `--settings` 指定的檔案都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定，例如 `export HTTPS_PROXY=http://proxy.example.com:8080`，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。
+- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線，沒有提示（D-145，v0.8.0 起，目標 v0.12.0 修正）。** 寫在使用者、專案設定檔、`~/.claude/settings.json` 或 `--settings` 指定的檔案都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定，例如 `export HTTPS_PROXY=http://proxy.example.com:8080`，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。
 - **v0.10.0 以前：代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線（D-245）。** `HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`，例如 `HTTPS_PROXY=http://proxy.example.com:8080`。設定後先確認代理端有收到請求，再開始使用。v0.11.0 起（尚未出版），網址無法解析時不會直接連線：
   - `HTTP_PROXY`、`HTTPS_PROXY`（含小寫）：會連線的命令在送出任何請求前以結束碼 1 結束，並指出是哪個變數；`NO_PROXY` 包含端點時也一樣。`ommd --version` 等不連線的命令不受影響。使用者設定檔與 `--settings` 的 `env` 也會檢查這些變數，但只檢查格式：格式正確的代理目前仍不會使用（見上一項，D-145）。
   - `ALL_PROXY`（含小寫）：照常啟動，要經過它的請求才會失敗。`NO_PROXY` 包含的主機仍直接連線；另外設了可用的 `HTTP_PROXY` 或 `HTTPS_PROXY` 時改用該代理。
   - 省略 `http://` 的 `主機:連接埠` 視為 `http://`；空白的值視為沒有設定。錯誤訊息不會顯示變數的值。
-- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線，沒有提示（SA-376，v0.8.0 起，預計 v0.12.0 修正）。** `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 都一樣。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。
+- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線，沒有提示（SA-376，v0.8.0 起，目標 v0.12.0 修正）。** `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 都一樣。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。
 - **v0.9.0、v0.10.0：端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗（D-244）。** `-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題，沒有設定可以避開。v0.11.0 起（尚未出版），收到完整回覆就會顯示，不等連線關閉；回覆中途斷線仍會回報錯誤。
 
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
@@ -1869,7 +1869,7 @@ v0.11.0 起（尚未出版）：
 
 `disableBypassPermissionsMode` 與 `disableAutoMode` 作為 managed 政策閘門，控制是否允許繞過權限提示與自動模式行為。
 
-> 已知限制：優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響。預計 v0.11.0 修正（D-175）。
+> 已知限制：優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受影響。目標 v0.12.0 修正（D-175）。
 
 v0.11.0 起（尚未出版），要求的模式被擋下時，會在 stderr 印一行警告，每個閘門每次啟動最多一行。`--permission-mode` 旗標與 `prompts: auto` 被擋下時也會警告，`source` 是設定檔的絕對路徑：
 
@@ -1931,7 +1931,7 @@ v0.11.0 起（尚未出版），範圍依進入 worktree 的方式而定（D-250
 - 直接拒絕，不顯示核准畫面。訊息會寫出目前的 worktree，以及其中對應的檔案。
 - `/clear` 之後、子代理，以及 `--background --worktree` 的背景工作都適用。
 - 恢復會話時，如果目前目錄在主工作樹，只禁止寫入其他 linked worktree。
-- Bash 命令仍可寫入主工作樹，與 Claude Code 相同；寫入其他 linked worktree 也不一定會被擋（D-275，預計 v0.12.0 修正）。核准命令前，請自行確認目標路徑。
+- Bash 命令仍可寫入主工作樹，與 Claude Code 相同；寫入其他 linked worktree 也不一定會被擋（D-275，目標 v0.12.0 修正）。核准命令前，請自行確認目標路徑。
 - 已知限制：以 `git clone --separate-git-dir` 建立的 repo，如果是從另一個 linked worktree 進入，ommd 無法得知主工作樹的位置，只保護 git 目錄。
 
 已知限制（v0.10.0 以前（含））：以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋（D-250）。
@@ -2941,7 +2941,7 @@ worktree 隔離的範圍已收斂，對標 Claude Code：
 - `--permission-prompts auto` 的說明已改為「Path isolation only blocks writes into other linked worktrees of the same repository」。
 - v0.11.0 起（尚未出版），寫入目標是連結或途中有連結時，以最終指向的位置判斷，該位置尚不存在也一樣；連結循環或沒有權限而無法解析時拒絕寫入（D-235）。
 - worktree 清單取自 `git worktree list --porcelain`。v0.11.0 起（尚未出版），取不到清單時，拒絕寫入目前 worktree 以外的位置（D-235）；v0.10.0 以前（含）不擋寫入。
-- Bash 命令的路徑檢查不完整，寫入其他 worktree 不一定會被擋（D-275，預計 v0.12.0 修正）。請不要把這項隔離當成安全邊界；需要隔離時，請改用容器或獨立的 clone。
+- Bash 命令的路徑檢查不完整，寫入其他 worktree 不一定會被擋（D-275，目標 v0.12.0 修正）。請不要把這項隔離當成安全邊界；需要隔離時，請改用容器或獨立的 clone。
 - v0.11.0 起（尚未出版），`.worktreeinclude` 不影響這項隔離（D-171）。
 
 已知限制（v0.10.0 以前（含））：`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案（D-171）。
@@ -3279,7 +3279,7 @@ Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序�
 
 ### Bash 工具以 sh 執行（D-225，已知限制）
 
-Bash 工具以系統的 `sh` 執行命令。Debian、Ubuntu 的 `sh` 是 dash，不支援 `[[ ]]`、陣列等 bash 專有語法，命令會失敗。預計 v0.12.0 改以 bash 執行；在那之前需要這些語法時，請在提示中要求寫成 `bash -c '…'`，例如：
+Bash 工具以系統的 `sh` 執行命令。Debian、Ubuntu 的 `sh` 是 dash，不支援 `[[ ]]`、陣列等 bash 專有語法，命令會失敗。目標 v0.12.0 改以 bash 執行；在那之前需要這些語法時，請在提示中要求寫成 `bash -c '…'`，例如：
 
 ```bash
 bash -c 'files=(a.txt b.txt); [[ ${#files[@]} -eq 2 ]] && echo "${files[1]}"'
@@ -3586,6 +3586,7 @@ ommd plugin update repo                               # 重新 clone 並換版�
 - clone 失敗或 repo 內沒有外掛定義時，不會留下半安裝的目錄或註冊；更新換版失敗時保留舊版。
 - 不支援 `#ref` 指定分支或 tag。
 - 原有的來源行為不變：本機路徑、`.zip`、不是 `<owner>/<repo>` 形式的 http(s) URL，以及不含 `/` 的 marketplace 名稱。
+- **已知限制（D-276，v0.8.0 起，目標 v0.12.0 修正）：** 以網址安裝 `.zip` 外掛會顯示已安裝，但實際沒有載入。請先下載，再以本機路徑安裝；安裝後不要刪除或移動 zip 檔，否則外掛不會再載入。
 
 已知限制：`plugin update` 只更新 git 來源的外掛；v0.10.0 以前，指定其他來源或沒有安裝的外掛時結束碼仍為 0，更新全部外掛時遇到第一個失敗就會結束（v0.11.0 起已修正，尚未出版，D-263）；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
@@ -4240,7 +4241,7 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 需要確實擋下時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
-**間接執行的刪除家目錄命令也不會被攔下（D-256，預計 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`、`Bash(sh *)` 或 `Bash(bash *)`，v0.11.0 起檢查 `-c` 腳本後仍是如此；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
+**間接執行的刪除家目錄命令也不會被攔下（D-256，目標 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`、`Bash(sh *)` 或 `Bash(bash *)`，v0.11.0 起檢查 `-c` 腳本後仍是如此；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
 
 （對應 D-135、D-193、D-194、D-256）
 
@@ -4327,7 +4328,7 @@ ommd -p --fallback-model fail-a,fail-b "hi"   # 本次沒有 fallback，不會�
 
 ### Bash 工具與 hook 的子程序環境移除憑證變數；session 目錄權限 700（SEC-ommd-env）
 
-> **安全提醒：移除環境變數不代表命令無法取得金鑰。** Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內執行，並使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）。
+> **安全提醒：移除環境變數不代表命令無法取得金鑰。** Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內執行，並使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）。
 
 ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會繼承金鑰變數（適用於 v0.11.0 起，該版尚未出版；較早的版本見本節的已知限制）：
 
