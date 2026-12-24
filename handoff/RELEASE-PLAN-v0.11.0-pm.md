@@ -1315,7 +1315,7 @@ rc.1 changelog 與驗收補充：
 - [x] **PR #780（D-250）已在 17:32 合入（ae9de3e7a），隨 v0.11.0（PM 已通知）。** 切點須包含 ae9de3e7a；17:33 預覽為 115 項（含 D-250）、picks=0、reverts=0，人工補列仍為 19 項。舊版五段改為「預計 v0.11.0 修正（D-250）」。
 - [ ] **rc.1 changelog 行為變更（D-250）：** 「以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 不能再寫入主工作樹與 git 目錄，與 Claude Code 相同。`--add-dir`、允許規則與 `bypassPermissions` 都不能放行；訊息會寫出 worktree 內對應的檔案。需要修改主工作樹時，請先用 `ExitWorktree` 離開。自行在 worktree 目錄內啟動 ommd 時不受影響，Bash 命令也仍可寫入主工作樹。這是避免誤寫的保護，不是安全邊界。（D-250）」
 - [ ] **rc.1 changelog 已知限制（D-250）：** 「以 `git clone --separate-git-dir` 建立的 repo，如果是從另一個 linked worktree 進入，只保護 git 目錄，Write、Edit 仍可寫入主工作樹。」rc.1 部署後重跑 `w.py`。
-- [ ] **#780 合入後的核對（PM，2026-12-24）：** #780 會動到 `crates`，須重新核對 v0.11.0 預覽項數與切點，並確認 main 上該次 CI 的 `cargo test` 步驟真的有跑且通過。該 CI 失敗，或 18:00 前沒有結果時，以 release 分支的完整 CI 把關，沒有全過不出 rc.1。
+- [x] **#780 合入後的核對（PM，2026-12-24）：** 預覽 115 項已核對。main 的 CI run 51556331491（ae9de3e7a）在 17:42 前結束，結果為 success；`build-test` 的 `cargo build`、`cargo test` 步驟都實際執行並通過，「略過：只改文件」步驟沒有執行。切點仍待切分支後以切點紀錄核對。
 - [ ] **D-275：** 不論 #780 是否合入，rc.1 都列已知限制：「worktree 隔離不是安全邊界，Bash 與 git 的部分還沒有隔離：Bash 命令寫入同一 repo 的其他 worktree，不一定會被擋。需要隔離時，請改用容器或獨立的 clone。目標 v0.12.0 修正（D-275）。」修正合入的版本須寫明 git 導向一項會連唯讀的 `status`、`log` 一起拒絕。「Bash 可以寫入主工作樹」一句保留，不算限制的修正。
 
 **更新（rel-pm，2026-12-24 07:18 核對，main@002a0717d；含 PM 的 D-236 通知）：範圍增為 94 項，條件沒有變，維持暫停，不補標記。**
