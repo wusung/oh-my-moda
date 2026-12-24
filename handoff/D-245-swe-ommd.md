@@ -174,4 +174,23 @@ perl -pi -e 'BEGIN{$n=chr(10)} s{^- [*][*]代理網址格式錯誤時，ommd 不
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-245-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit 49297ee41475c6b7735c3552dd7cd81ffdcc91a8
+
+第 4 項原始輸出：
+```
+---\ncommit 49297ee41475c6b7735c3552dd7cd81ffdcc91a8
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 08:07:51 2026 +0800
+
+    D-245: 代理網址無法解析時結束，不改為直接連線（試跑）
+
+ docs/usage.md                                      |  3 +-
+ .../oh-my-moda-cli/src/setup/endpoint_trust.rs     | 6 ++-
+ .../oh-my-moda-cli/tests/d245_invalid_proxy.rs     | 45 ++++++++++++++++++++++
+ oh-my-moda/crates/oh-my-moda-config/src/lib.rs     | 1 +
+ .../crates/oh-my-moda-config/src/proxy_env.rs      | 31 +++++++++++++++
+ .../oh-my-moda-config/src/proxy_env/tests.rs       | 23 +++++++++++
+ 6 files changed, 107 insertions(+), 2 deletions(-)
+```
+
+測試：未跑測試
