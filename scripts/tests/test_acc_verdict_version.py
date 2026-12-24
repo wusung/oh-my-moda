@@ -4,6 +4,8 @@ PASS 只有在判定段對應目前部署時有效：新格式「判定版本：
 舊格式（沒有該行）須段標題列的部署 hash 與 deployed.json hash 相符；其餘 → 未判定（None）。FAIL 與 WITHDRAWN 行為不變。
 執行：python3 -I -m unittest discover -s scripts/tests -p 'test_acc_verdict_version.py'
 """
+import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -117,6 +119,105 @@ class PumpVerdictCli(unittest.TestCase):
 
     def test_cli_missing_stamp_not_printed(self):
         self.assertEqual(self.run_cli(new("v0.11.0-rc.2"), "{}"), (0, ""))
+
+
+class PumpVerdictSlots(unittest.TestCase):
+    """並行槽（lines/v*/deployed.json）與主執行檔並列判定（D-125 槽規則 2026-12-25）。槽驗證同 deploy_slots.slots。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = pathlib.Path(self.tmp.name)
+        self.root, self.state = t / "repo", t / "state"
+        self.lines = self.state / "lines"
+        self.root.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.a = self.commit("a")
+        self.git("tag", "v0.11.0-rc.1")
+        self.b = self.commit("b")
+        self.git("tag", "v0.11.0-rc.2")
+        self.state.mkdir()
+        self.main_stamp = self.state / "deployed.json"
+        self.main_stamp.write_text(json.dumps({"hash": self.b[:9], "semver": "0.11.0-rc.2"}), encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def git(self, *a):
+        e = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+             "GIT_COMMITTER_EMAIL": "t@t"}
+        return subprocess.run(["git", "-C", str(self.root), *a], check=True, capture_output=True, text=True,
+                              env=e).stdout.strip()
+
+    def commit(self, msg):
+        (self.root / "f.txt").write_text(msg, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", msg)
+        return self.git("rev-parse", "HEAD")
+
+    def slot(self, sv, h, raw=None):
+        d = self.lines / f"v{sv.split('-')[0]}"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "deployed.json").write_text(raw if raw is not None else
+                                         json.dumps({"hash": h, "semver": sv, "bin": "ommd"}), encoding="utf-8")
+
+    def judged(self, text):
+        deps = [acc_stale.read_stamp(str(self.main_stamp))] + acc_stale.slot_deps(str(self.root), self.lines)
+        return acc_stale.pump_verdict(text, deps)
+
+    def cli(self, text):
+        p = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "acc_stale.py"), "verdict",
+                            "--stamp", str(self.main_stamp), "--root", str(self.root)],
+                           input=text, capture_output=True, text=True, check=False)
+        return p.returncode, p.stdout.strip()
+
+    def test_a_slot_semver_match_judged(self):
+        self.slot("0.11.0-rc.1", self.a)
+        self.assertEqual(self.judged(new("v0.11.0-rc.1")), "PASS")
+        self.assertEqual(self.judged(new("0.11.0-rc.1")), "PASS")
+        self.assertEqual(self.cli(new("v0.11.0-rc.1")), (0, "PASS"))
+
+    def test_a2_slot_version_line_match_judged(self):
+        self.slot("0.11.0-rc.1", self.a)
+        self.assertEqual(self.judged(new("v0.11.0")), "PASS", "版本線 0.11.0 含槽 0.11.0-rc.1")
+
+    def test_b_slot_no_match_not_judged(self):
+        self.slot("0.11.0-rc.1", self.a)
+        self.assertIsNone(self.judged(new("v0.11.0-rc.9")))
+        self.assertIsNone(self.judged(new("v0.10.0-rc.1")))
+        self.assertEqual(self.cli(new("v0.11.0-rc.9")), (0, ""))
+
+    def test_c_unreadable_slot_stamp_never_matches(self):
+        for raw in ("{not json", ""):
+            with self.subTest(raw=raw):
+                self.slot("0.11.0-rc.1", self.a, raw=raw)
+                self.assertIsNone(self.judged(new("v0.11.0-rc.1")))
+                self.assertEqual(acc_stale.slot_deps(str(self.root), self.lines), [])
+        # 紀錄可讀但 tag 與 hash 不符（tag v0.11.0-rc.1 指向 a、紀錄 hash 指向 b）→ 驗證不過，不算相符
+        self.slot("0.11.0-rc.1", self.b)
+        self.assertIsNone(self.judged(new("v0.11.0-rc.1")))
+
+    def test_c2_slot_hash_match_without_stamp_fail_closed(self):
+        """紀錄缺 semver、或 bin 不合法 → 略過。"""
+        d = self.lines / "v0.11.0"
+        d.mkdir(parents=True)
+        (d / "deployed.json").write_text(json.dumps({"hash": self.a, "semver": "0.11.0-rc.1", "bin": "../x"}), encoding="utf-8")
+        self.assertIsNone(self.judged(new("v0.11.0-rc.1")))
+
+    def test_e_slot_old_format_heading_hash(self):
+        self.slot("0.11.0-rc.1", self.a)
+        old = f"# 驗收\n## PM 判定（2026-12-25，v0.11.0-rc.1 {self.a[:9]}，rel-pm）\nACCEPTANCE PASS\n"
+        self.assertEqual(self.judged(old), "PASS")
+        self.assertIsNone(self.judged(old.replace(self.a[:9], "ffffff1")), "標題 hash 與主與槽都不符 → 未判定")
+
+    def test_main_only_unchanged_without_slot(self):
+        self.assertEqual(self.judged(new("v0.11.0-rc.2")), "PASS")
+        self.assertIsNone(self.judged(new("v0.11.0-rc.1")))
+
+    def test_d_template_has_verdict_version_line_in_step4(self):
+        text = (SCRIPTS.parent / "handoff" / "ACCEPT-procedure-pm.md").read_text(encoding="utf-8")
+        step4 = text[text.index("4. 用 Bash heredoc"):text.index("5. Read backlog")]
+        self.assertIn("**判定版本：**", step4)
+        self.assertLess(step4.index("**判定版本：**"), step4.index("ACCEPTANCE PASS|FAIL"))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -I
 """驗收檔是否過期（lib-roles.sh acc_stale／accepted、qa_gate.py accepted 共用；推進器規則 6）。
 
-判定對應版本（D-125-pump-verdict 2026-12-25；verdict_applies）：推進器只把 PASS 當成有效判定，前提是判定段說明它對應的部署：
+判定對應版本（D-125-pump-verdict 2026-12-25；verdict_applies）：推進器只把 PASS 當成有效判定，前提是判定段說明它對應的部署（主執行檔 deployed.json，或並行槽 lines/v*/deployed.json 經 deploy_slots.slots 驗證者，任一對應即有效）：
   新格式：判定段（含最後判定行的 `##` 段）有一行 `**判定版本：** <X.Y.Z-rc.N 或 vX.Y.Z>`，值須等於部署 semver（rc）或與部署 semver 同一版本線（vX.Y.Z）。
   舊格式（沒有該行，既有驗收檔不改）：段標題列的部署 hash 須與 deployed.json hash 前綴相符。
   值無法解析、部署紀錄缺、判斷不出 → 未判定（不推 PM 標 Done）。只改推進器的 PASS；FAIL、done_verdict.py（done-audit）不受影響。
@@ -49,9 +49,10 @@
   acc_stale.py --root R [--deployed H] plan <ID…>  乾跑：每個 ID 印一行（同上），最後一行 `ACC-PLAN <過期數>/<總數>`；exit 0
                                                    （推進器規則 6 以此一次查全部 ID；同一程序內相同的 git 查詢只跑一次，MemoCtx）
   acc_stale.py --root R pending <ID…>              每個待 PM 判定的 ID 印一行（只印 ID）；有任一 exit 0，沒有 exit 1
-  acc_stale.py verdict [--stamp <deployed.json>] < 驗收檔
+  acc_stale.py verdict [--stamp <deployed.json>] [--root R] < 驗收檔
                                                    推進器規則 6 的 acc_verdict：最新一輪最後一個判定行：印 PASS／FAIL；沒有判定、WITHDRAWN，
-                                                   或 PASS 不對應目前部署（verdict_applies）→ 不印；exit 0
+                                                   或 PASS 不對應目前部署（主 deployed.json，或 --root 時另加 <stamp 目錄>/lines/v*/deployed.json
+                                                   經 deploy_slots.slots 驗證者；任一對應即採用）→ 不印；exit 0
 """
 import json
 import re
@@ -63,6 +64,7 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import backlog  # noqa: E402
 import deploy_contains  # noqa: E402
 import deploy_picks  # noqa: E402
+import deploy_slots  # noqa: E402
 import path_log_cache  # noqa: E402
 import pr_lib as L  # noqa: E402
 
@@ -206,10 +208,25 @@ def verdict_applies(text, dep):
     return bool(h and len(cur) >= 7 and (cur.startswith(h.group(0)) or h.group(0).startswith(cur)))
 
 
-def pump_verdict(text, dep):
-    """推進器規則 6 的 acc_verdict：verdict() 加上 PASS 須對應目前部署（verdict_applies）；不對應 → None（未判定，不推 PM 標 Done）。"""
+def pump_verdict(text, deps):
+    """推進器規則 6 的 acc_verdict：verdict() 加上 PASS 須對應目前部署（verdict_applies）；不對應 → None（未判定，不推 PM 標 Done）。
+    deps：目前部署 {"hash", "semver"}，或其清單（主執行檔＋並行槽，D-125 2026-12-25 槽規則）；任一對應即有效。"""
     v = verdict(text)
-    return v if v != "PASS" or verdict_applies(text, dep) else None
+    if v != "PASS":
+        return v
+    ds = [deps] if isinstance(deps, dict) else deps
+    return v if any(verdict_applies(text, d) for d in ds) else None
+
+
+def slot_deps(root, lines_dir):
+    """並行槽 <lines_dir>/v*/deployed.json → [{"hash", "semver"}]，驗證同 deploy_contains（deploy_slots.slots）：
+    不通過（讀不到、格式錯、tag／hash 不符）的槽略過，不計為相符。沒有 root → []（不判槽，主執行檔規則不變）。"""
+    if not root:
+        return []
+    try:
+        return [{"hash": c, "semver": sv} for sv, c, _exe, _d in deploy_slots.slots(L.Ctx(root), lines_dir)]
+    except OSError:
+        return []
 
 
 def read_stamp(path):
@@ -406,9 +423,11 @@ def line(i, st, why):
 
 
 def main(argv):
-    if argv[:1] == ["verdict"] and (len(argv) == 1 or (len(argv) == 3 and argv[1] == "--stamp")):
-        stamp = argv[2] if len(argv) == 3 else str(STAMP)   # 推進器：lib-roles.sh acc_verdict 傳 $STAMP
-        v = pump_verdict(sys.stdin.read(), read_stamp(stamp))
+    if argv[:1] == ["verdict"] and len(argv) % 2 == 1 and set(argv[1::2]) <= {"--stamp", "--root"}:
+        opt = dict(zip(argv[1::2], argv[2::2]))
+        stamp = opt.get("--stamp", str(STAMP))   # 推進器：lib-roles.sh acc_verdict 傳 $STAMP、$ROOT
+        deps = [read_stamp(stamp)] + slot_deps(opt.get("--root"), Path(stamp).parent / "lines")
+        v = pump_verdict(sys.stdin.read(), deps)
         if v:
             print(v)
         return 0
