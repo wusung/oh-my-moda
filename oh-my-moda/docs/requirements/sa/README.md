@@ -350,9 +350,9 @@
 |以企業啟動器執行背景行程|`CLAUDE_CODE_PROCESS_WRAPPER`、`processWrapper`：ommd 自行啟動的背景行程經由指定的啟動器執行；設定無效時拒絕啟動；專案層不得設定【來源: https://code.claude.com/docs/en/corporate-launcher ；CC 2.1.357 實測】|未實作（設定沒有作用也沒有提示）|SA-378|REQ-329-process-wrapper.md|
 |依工作內容建議外掛|marketplace 條目的 `relevance`：依目錄、命令、主機、檔案與套件相依顯示安裝建議，須由 managed 設定允許；`plugin validate` 檢查欄位【來源: https://code.claude.com/docs/en/plugins/relevance ；CC 2.1.357 實測】|未實作|SA-379（前置 SA-083、SA-164、SA-304）|REQ-330-plugin-relevance.md|
 |以測試案例評估外掛|`plugin eval`：案例與評分條件、沒有外掛的對照組、隔離執行、JSON 結果與 CI 結束碼【來源: https://code.claude.com/docs/en/plugin-evals ；CC 2.1.357 實測】|未實作；`plugin eval`、`plugin test` 只印出說明卻 exit 0|D-263（第 0 批）、SA-380|REQ-331-plugin-eval.md|
-|代理定義檔|`.claude/agents/*.md`、`~/.claude/agents/*.md`：位置與優先序、欄位、委派清單、`Agent(<名稱>)` 規則、`permissionMode` 與未受信任資料夾的限制【來源: https://code.claude.com/docs/en/sub-agents ；CC 2.1.358 實測】|未實作（代理檔不載入，也沒有提示）|待 PM 登錄（前置 SA-035）|REQ-332-agent-definition-files.md|
-|外掛附的 MCP 伺服器、代理與命令|`.mcp.json`、`agents/`、`commands/` 與 manifest 對應欄位的載入、命名、變數、去重、政策與驗證；未支援的元件要提示【來源: https://code.claude.com/docs/en/plugins/components ；CC 2.1.358 實測】|未實作（只載入技能，其他元件無聲忽略；沒有技能的外掛無法載入）|待 PM 登錄|REQ-333-plugin-components.md|
-|外掛的設定值|`userConfig` 宣告、`plugin install --config`、`plugin configure`、`pluginConfigs` 與憑證庫、`${user_config.*}`、`CLAUDE_PLUGIN_OPTION_*`【來源: https://code.claude.com/docs/en/plugins/manifest-reference ；CC 2.1.358 實測】|未實作|待 PM 登錄（前置 REQ-333 第 1 批、REQ-221）|REQ-334-plugin-user-config.md|
+|代理定義檔|`.claude/agents/*.md`、`~/.claude/agents/*.md`：位置與優先序、欄位、委派清單、`Agent(<名稱>)` 規則、`permissionMode` 與未受信任資料夾的限制【來源: https://code.claude.com/docs/en/sub-agents ；CC 2.1.358 實測】|未實作（代理檔不載入，也沒有提示）|SA-381、SA-382（前置 SA-035）；第 3、4 批待 PM 登錄|REQ-332-agent-definition-files.md|
+|外掛附的 MCP 伺服器、代理與命令|`.mcp.json`、`agents/`、`commands/` 與 manifest 對應欄位的載入、命名、變數、去重、政策與驗證；未支援的元件要提示【來源: https://code.claude.com/docs/en/plugins/components ；CC 2.1.358 實測】|未實作（只載入技能，其他元件無聲忽略；沒有技能的外掛無法載入）|SA-383～386|REQ-333-plugin-components.md|
+|外掛的設定值|`userConfig` 宣告、`plugin install --config`、`plugin configure`、`pluginConfigs` 與憑證庫、`${user_config.*}`、`CLAUDE_PLUGIN_OPTION_*`【來源: https://code.claude.com/docs/en/plugins/manifest-reference ；CC 2.1.358 實測】|未實作|SA-387～389（前置 REQ-333 第 1 批、REQ-221）|REQ-334-plugin-user-config.md|
 
 ## Changelog 比對紀錄
 

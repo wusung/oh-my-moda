@@ -1,6 +1,6 @@
 # REQ-334：外掛的設定值（`userConfig`、`pluginConfigs`）
 
-**狀態：** 待 PM 裁決（OQ-1～4）。
+**狀態：** 已採用（PM 2026-12-24，37f7cf48f）。**任務：** SA-387（第 1 批）、SA-388（第 2 批）、SA-389（第 3 批）。
 **來源：** https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration 、components、cli-reference（`plugin configure`）、settings-reference 的 `pluginConfigs` （2026-12-24 擷取）。實測：CC 2.1.358、ommd main（2026-12-24 14:34 建置），隔離 HOME、本機 marketplace 與 stub、假值。
 **相關：** REQ-063、REQ-311（FR-311-10 由本 REQ 取代）、REQ-333（MCP）、REQ-221（憑證庫）、REQ-299、REQ-286（選單）。
 
@@ -69,7 +69,7 @@
 ## 使用
 - **FR-334-11 MCP：** 依 U1～U3，適用 `command`、`args`、`env`、`url`、`headers`。代換後的值不再展開 `${VAR}`。`headersHelper` 引用時該伺服器不啟動，並說明原因。
 - **FR-334-12 hook：** 依 U4、U6、U7，取代 REQ-311 FR-311-10。hook 引用的選項沒有值時依 REQ-311 的「失敗」處理並說明，不得無聲略過。
-- **FR-334-13 預設值（ommd 自訂，OQ-1）：** 所有位置一致：沒有保存的值時使用 `default`，包含 hook 的 `args` 與 `CLAUDE_PLUGIN_OPTION_*`。
+- **FR-334-13 預設值（ommd 自訂，安全例外，OQ-1）：** 所有位置一致：沒有保存的值時使用 `default`，包含 hook 的 `args` 與 `CLAUDE_PLUGIN_OPTION_*`。
 - **FR-334-14 內文：** 技能、命令、代理依 U8，敏感值一律不代換。
 - **FR-334-15 不外洩：** 敏感值不得出現在模型請求、transcript、`--debug`、錯誤訊息、`mcp list`、`mcp get`、`plugin details`。`mcp list` 顯示設定原文（REQ-299 FR-299-08，與 U11 不同）。Bash 與其他外掛的行程都收不到（U10）。
 - **FR-334-16 生效：** 保存後的新會話生效，並印出這項說明。
@@ -96,8 +96,8 @@
 - AC-334-12（FR-07）：憑證庫不可寫入 → exit 1，設定檔不含 `TKSECRET`。
 - AC-334-13（FR-10）：新版把 `endpoint` 改為敏感 → 啟動後值在憑證庫，不在設定檔。
 
-# 開放問題（待 PM 裁決）
-| 編號 | 問題 | 建議 |
+# 已裁決（PM 2026-12-24，照建議）
+| 編號 | 問題 | 裁決 |
 |---|---|---|
 | OQ-1 | 只有預設值的選項，CC 在 MCP 與技能會使用，在 hook 卻視為未設定（U5、U7）。是否照做？ | 不照做，採 FR-334-13。文件對 `default` 的定義是「使用者沒有提供時使用」，而 CC 的結果會讓 hook 無聲失效 |
 | OQ-2 | `--config` 無效時 exit 0（S2）是否照 CC | 是。外掛確實已安裝，`--json` 增加 `configError` 欄位供腳本判斷 |
