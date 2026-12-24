@@ -22,3 +22,5 @@
 **進度（coordinator 2026-12-25 00:21:14）：** #803（pr/review-parallel3）與 main 衝突已解；另原分支把 main 的 handoff 與 pump_bench 等檔誤刪，已由 merge 還原（只剩實作檔差異），重推 head ac19f2ccc，POLICY auto、無衝突標記。
 
 **進度（coordinator 2026-12-25 01:25:08）：** #803 CI scripts-e2e 兩次失敗：(1) hooks／push-remote fixture 白名單缺 review_state.py（pr_lib 新匯入）、test_swe_facts_multi_wt 同上，已修；(2) pr-flow-test 的 I／J 段仍是單一實例舊期待（REVIEW SKIP review tab 已存在、review-tab 單數 CLI），已派背景 agent 依多分頁語意改期待、不削弱 cap／去重／fail closed，修後重推。
+
+**進度（coordinator 2026-12-25 01:51:54）：** #803 pr-flow 段 I／J 已改為多分頁期待（a619a25d6，agent 核實為測試期待錯誤、非產品 bug），全套 pr-flow E2E PASS 294；merge 最新 main 後重推 head 282ca5352（只剩 scripts／.claude 差異，POLICY auto、無衝突標記）；lint、module_lint 1025、doc-refs 334、review 單元測試 OK。**未完成：** 本 ticket 驗收要求的變異證明（cap／去重／逾時／覆寫各一項拿掉測試要失敗）尚未做，合入後補。

@@ -172,3 +172,7 @@
 2. **裁決改變：** wt_target_gc 的孤兒 ommd 例外改為磁碟壓力（pressure）模式下生效：孤兒 ommd（ppid=1、無 pane）不再擋 target 回收，因為 GC-backport-target 的問題是永久擋住回收；刪除只移除建置產物，行程仍可由已開啟的 inode 執行。normal 模式與非孤兒 ommd 照舊 fail closed。Unknown 新增 ppid（/proc/<pid>/stat）。測試 test_orphan_unreadable_ommd_released_only_under_pressure；原 test_unreadable_ommd_keeps_only_its_worktree 改為非孤兒（ppid≠1）。
 
 **驗證：** test_sandbox_gc（7）、test_wt_target_gc、test_proc_guard、test_wt_sweommd、test_tmp_gc、test_park_wait OK；bash_lint、module_lint 1021、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
+
+### Reply 4（coordinator 2026-12-25 01:56:49）
+
+此次 FAIL 針對舊 head 4e08aa5a9，唯一項目是 scripts.md wt-cleanup 列寫了不存在的 CLI 子指令 `proc_guard.py evidence`。已改為實際子指令 `covers`，重推 head 82f960a2a。請以新 head 的 review 為準，不需要再改程式碼。

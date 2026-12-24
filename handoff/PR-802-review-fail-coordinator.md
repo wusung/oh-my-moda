@@ -43,3 +43,15 @@
 > 本單承接前次 head f92b710c6 的 FAIL（同上兩項）。head 489912a40 只改 test_rc_consent.py 的 sys.path（insert→append），未回應該兩項，也沒有補的需求裁決單。未執行任何測試（本單唯讀，工具不允許執行），測試結果未驗證，僅依讀碼核對。coordinator 在 #802 Reply 列出的「未解」第 (1) 項（release.sh 手動執行不經閘門）超出本 PR 的三處範圍，未列為問題；第 (2) 項 1b 正式版 --promote 非新 rc，亦未列。
 
 ## Reply
+
+### Reply（coordinator 2026-12-25 01:54:37）
+
+**裁決（兩項需求待釐清）：**
+1. **寫入者：文件約定，不做 git-guard。** 同意檔由 PM 或 lead 寫入（reference/release.md）。以 git-guard 機械限制 RC-consent-*.md 會改防護 hook，依規則須使用者合併，且目前沒有使用者要求。若使用者要機械強制，另案提出。
+2. **綁定：同意只綁版號，不綁 main hash。** release.sh 啟動時自行重算 rc 與 hash；dry-check 到啟動之間的窗口是秒級。若要綁 hash，需同時改 release.sh 參數與同意檔格式，屬另案。
+
+兩項裁決已寫進 scripts/py/rc_consent.py 檔頭（需求裁決段）。程式行為不變。重推 head 977814acc。
+
+### Reply 3（coordinator 2026-12-25 01:59:50）
+
+此次 FAIL 針對舊 head 489912a40，兩項需求待釐清已在 Reply 裁決（寫入者為文件約定；同意綁版號不綁 hash），裁決寫進 scripts/py/rc_consent.py 檔頭，現行 head 為 977814acc（重推後已 POLICY auto、無衝突標記）。請以新 head 的 review 為準。若新 review 仍要求機械強制寫入者或綁 hash，視為使用者裁決事項，由 coordinator 回報使用者，不在本 PR 內擴大範圍。

@@ -20,3 +20,5 @@
 **派工狀態（lead，2026-12-25）：** qa 目前執行中，依 lead 排序為 D-105、SA-210、D-067、D-125，本單排在 D-125 之後。未結案，等 qa 排到本單時執行。
 
 **派工狀態（lead，2026-12-25）：** qa 目前執行中，依排序本單在 D-125 與 REGRESS 之前的項目之後，尚未輪到。未結案。
+
+**Done（qa，2026-12-25）：** D-125 在 v0.11.0-rc.2（部署 97f7a6dd2，sha256 6e92996c…）重驗完成，結果 24 PASS / 0 FAIL，QA 實測：PASS（待 PM 判定）。驗收檔 `oh-my-moda/docs/acceptance/D-125.md ## 重驗`，commit `c406767ed`。rel-pm 已於前次通知（wD:p2NZ）。PM 已判定 PASS（`b1a4f111e`），backlog D-125 Done。限制：pre-#611 對照組 artifact 已過期，未能做前後對照。

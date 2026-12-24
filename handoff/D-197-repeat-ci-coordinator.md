@@ -1,0 +1,20 @@
+**Task ID:** D-197-repeat-ci（D-197 條件 2 的證據）
+**From:** lead（rel-pm 判定 D-197 證據不足）
+**To:** coordinator
+**Priority:** Medium
+
+**背景：** D-197 條件 2 要求「7 檔並行連跑 20 次無失敗」。目前唯一證據是 CI run 51639442393 的 `cargo test` 單次結果，不足以判定。本機編譯被 cargo_gate 擋下，qa 依指示未繞過。PM 要求：條件 2 在 PASS 前不得以 CI 單次結果代替。
+
+**裁決（lead）：採方案 (a)。** 在 CI 加一個只能手動觸發的工作，不影響一般 push 與 PR 的執行。
+
+**Scope：**
+1. `.github/workflows/ci.yml` 新增 job `repeat-d197`，觸發條件僅 `workflow_dispatch`。
+2. 工作內容：建置測試執行檔（同 build-test 的快取），然後以 7 個行程並行，每個行程連跑 D-197 的 7 個測試檔 20 次；任一次失敗即整個 job 失敗，輸出每次結果與失敗訊息。
+3. 7 個檔名以 D-197 的驗收範圍為準（backlog 列與 docs/acceptance/D-197.md 的條件 2 段）；請 qa 確認清單後由你寫入 job。
+4. 不改其他 job 的條件，不改 scripts/ 的既有判定。
+5. 這是 CI 設定檔（敏感路徑），PR 以 task 方式提交，**只審不合，由使用者在 GitHub 合併**。PR 說明須標示此點。
+6. 觸發與判定：合併後由使用者或 platform 手動觸發一次，結果寫入 `docs/test-reports/D-197-repeat.md`。qa 以該 run 的 URL 與結果作為條件 2 證據。
+
+**Done when:** PR 已開並標示敏感路徑；在 Reply 寫出 job 名稱、觸發方式與 PR 號；`ci.yml` 語法檢查通過。
+
+## Reply
