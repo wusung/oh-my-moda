@@ -2,15 +2,24 @@
 **PR:** #759 https://github.com/wusung/oh-my-moda/pull/759
 **分支：** D-194-main-swe-20262332
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-194-swe-20262332
-**Head：** e9b00bb77735410b518c57a97461fd324a96a723
+**Head：** a9a5919f278e0ea2bdb72f6735110ec3ef13a882
 **標題：** D-194: 檢查 -c 內嵌腳本中的刪除，HOME、PWD 可能重設時從嚴
-**開立：** task_pr.py 2026-12-24 12:31:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-24 13:57:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID：** D-194
 **分支：** D-194-main-swe-20262332（以 main 為基底，不依賴 #736／D-225）
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-194-swe-20262332
 **交接單：** handoff/D-194-swe-20262332.md（「接續 2 Reply」）
+
+## 修正輪 3（審查 FAIL：清除環境之前的設定）
+
+- `sudo`、`env -i`、`env -u`、`exec -c`、`xargs --process-slot-var` 之前的變數設定（含 `export` 與 `HOME`）同時以原值與空值判定；之後的 `NAME=value` 才算確定。
+- 一併修正：`env -C`、`sudo -D`、`find -execdir` 之後雙引號內的 `$PWD`；連續的 `env -C`；`time` 之後的設定。
+- 新增 `tests/real_shell.rs`：700 個隨機命令與真正的 shell 比對，不符 0 個；修正前的實作不符 101 個。`sudo` 是測試目錄中的替身，命令不含 `rm`。
+- 12,688 個命令新舊版比對：41 筆有差異，判定種類都沒有改變。
+- 整個 workspace 4116 通過、1 失敗；失敗的是受新測試搶 CPU 影響的計時測試，改為不同時執行後，該執行檔重跑 4 次全部通過。
+- 各指令對環境的影響與已知限制見 `handoff/D-194-swe-20262375.md` 的「修正輪 3 Reply」。
 
 ## 修正輪 2（堆疊溢位）
 

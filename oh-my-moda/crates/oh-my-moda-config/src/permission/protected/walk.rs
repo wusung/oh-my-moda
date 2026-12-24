@@ -3,9 +3,12 @@
 //! 無法確定某個 `cd` 是否執行時，同時保留變更前後的目錄，由判定端逐一檢查。
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
+use super::budget::Budgets;
 use super::expand::tilde;
-use super::vars::Vars;
+use super::{bash_only, inline};
+use super::vars::{Choice, Vars};
 use super::wrapper::{unwrap, Unwrapped};
 use crate::bash_script::{Ch, Item, Op, ShellWord, Simple};
 use crate::permission::lexical_normalize;
@@ -19,6 +22,13 @@ pub(in crate::permission) trait Visitor {
     fn command(&mut self, name: &str, args: &[ShellWord], state: &State, chdir: Option<&ShellWord>);
     /// 無法得知要執行什麼（`env -S`）。
     fn opaque(&mut self, cmd: &Simple);
+    /// 內嵌腳本 `script` 無法解析或展開後太長，沒有全部走訪。`contents` 是腳本與引數的內容；
+    /// `None` 表示太長，無法得知。
+    fn unread(&mut self, _script: &str, _contents: Option<&str>) {}
+    /// 結果已經確定，不必再走訪其他腳本。
+    fn finished(&self) -> bool {
+        false
+    }
 }
 
 /// 命令執行時的目錄：`logical` 是 shell 記錄的路徑，`real` 是實際位置。
@@ -33,6 +43,10 @@ pub(in crate::permission) type Place = Option<Dir>;
 
 /// 同時追蹤的目錄上限。每個可能失敗的 `cd` 都會讓數量加倍，超過時改為無法得知（從嚴）。
 const MAX_PLACES: usize = 32;
+
+/// 群組與命令替換、相接的指令（`xargs find -exec …`）、內嵌腳本合計最多走訪幾層。共用一個總數，
+/// 各自計算時會相乘而用完堆疊；1 MB 的堆疊必須夠用（`tests/d194_nesting_stack.rs`）。
+pub(super) const MAX_DEPTH: usize = 40;
 
 fn add(list: &mut Vec<Place>, more: &[Place]) {
     for place in more {
@@ -55,7 +69,7 @@ pub(in crate::permission) struct State {
     /// 目前這一串命令開始時的目錄；整串放到背景時恢復。
     list_start: Vec<Place>,
     /// 同上，變數的狀態。
-    vars_start: Vars,
+    vars_start: Rc<Vars>,
     /// 曾經所在的目錄（`cd -`、`popd`）。
     seen: Vec<Place>,
     /// 已執行過 `cd`、`pushd`（f-2）。
@@ -63,8 +77,15 @@ pub(in crate::permission) struct State {
     depth: usize,
     in_function: bool,
     pub home: Option<PathBuf>,
+    /// 命令開始時的家目錄。
+    session_home: Option<PathBuf>,
     cdpath: bool,
-    pub vars: Vars,
+    /// 每個群組與腳本各有一份狀態；改變時才複製。
+    pub vars: Rc<Vars>,
+    /// 目前的總深度，見 [`MAX_DEPTH`]。
+    pub nest: usize,
+    /// 展開後內容的總量；同一個命令共用。
+    pub budgets: Budgets,
 }
 
 impl State {
@@ -76,14 +97,17 @@ impl State {
             if_failed: Vec::new(),
             if_skipped: Vec::new(),
             list_start: here,
-            vars_start: Vars::default(),
+            vars_start: Rc::default(),
             seen: Vec::new(),
             moved: false,
             depth: 0,
             in_function: false,
             home: home.map(Path::to_path_buf),
+            session_home: home.map(Path::to_path_buf),
             cdpath: false,
-            vars: Vars::default(),
+            vars: Rc::default(),
+            nest: 0,
+            budgets: Budgets::new(),
         }
     }
 
@@ -98,20 +122,72 @@ impl State {
         State { list_start: self.dirs.clone(), vars_start: self.vars.clone(), ..self.clone() }
     }
 
+    /// 內層 shell 的起始狀態；`vars` 是它看得到的變數，`nest` 是它的總深度。
+    pub fn inner_shell(&self, vars: Vars, nest: usize) -> State {
+        let vars = Rc::new(vars);
+        State {
+            if_failed: Vec::new(),
+            if_skipped: Vec::new(),
+            list_start: self.dirs.clone(),
+            vars_start: vars.clone(),
+            vars,
+            depth: 0,
+            in_function: false,
+            nest,
+            ..self.clone()
+        }
+    }
+
+    /// `${ 命令; }` 在目前的 shell 執行：併入其中對目錄與變數的變更（可能沒有執行）。
+    fn absorb(&mut self, inner: &State) {
+        add(&mut self.dirs, &inner.dirs);
+        add(&mut self.seen, &inner.seen);
+        Rc::make_mut(&mut self.vars).weaken(&inner.vars);
+        self.moved |= inner.moved;
+        self.cdpath |= inner.cdpath;
+        self.home = self.home.take().filter(|home| inner.home.as_ref() == Some(home));
+    }
+
+    /// 沒有走訪的 `${ 命令; }` 可能改變目錄與變數；之後一律視為無法得知。
+    fn forget(&mut self) {
+        self.dirs = vec![None];
+        add(&mut self.seen, &[None]);
+        (self.moved, self.cdpath, self.home) = (true, true, None);
+        Rc::make_mut(&mut self.vars).forget();
+    }
+
+    /// 變數在這裡可能的內容。
+    pub fn choices(&self, words: &[ShellWord]) -> Vec<Choice<'_>> {
+        let pwd: Vec<_> = self.dirs.iter().map(|d| d.as_ref().map(|d| d.logical.as_path())).collect();
+        self.vars.choices(words, self.session_home.as_deref(), &pwd)
+    }
+
+    /// 也可能在 `starts` 任一個目錄執行。
+    pub fn also_from(&mut self, starts: &[ShellWord]) {
+        let more: Vec<_> = starts.iter().flat_map(|to| self.places(Some(to))).collect();
+        add(&mut self.dirs, &more);
+    }
+
     /// 開始新的一串命令。在群組或分支內時，外層那一串也可能整個放到背景，因此保留先前的狀態。
-    fn start_list(&mut self) {
+    /// `background` 表示這一層有命令放到背景；沒有時不保留變數，否則每次設定都要複製全部變數。
+    fn start_list(&mut self, background: bool) {
         if self.depth == 0 {
             self.list_start.clear();
+        }
+        if !background {
+            self.vars_start = Rc::default();
+        } else if self.depth == 0 {
             self.vars_start = self.vars.clone();
-        } else {
-            self.vars_start.weaken(&self.vars);
+        } else if !Rc::ptr_eq(&self.vars_start, &self.vars) {
+            Rc::make_mut(&mut self.vars_start).weaken(&self.vars);
         }
         add(&mut self.list_start, &self.dirs);
     }
 }
 
 /// 依執行順序走訪每一段命令。
-pub(in crate::permission) fn run<V: Visitor>(visitor: &mut V, items: &[Item], state: &mut State) {
+pub(in crate::permission) fn run(visitor: &mut dyn Visitor, items: &[Item], state: &mut State) {
+    let background = items.iter().any(|item| matches!(item, Item::Op(Op::Background)));
     let mut before = Op::Seq;
     for (i, item) in items.iter().enumerate() {
         match item {
@@ -119,7 +195,9 @@ pub(in crate::permission) fn run<V: Visitor>(visitor: &mut V, items: &[Item], st
                 let after = items[i + 1..].iter().find_map(|i| if let Item::Op(op) = i { Some(*op) } else { None });
                 simple(visitor, cmd, state, before, after.unwrap_or(Op::Seq));
             }
-            Item::Group(inner) => run(visitor, inner, &mut state.subshell()),
+            Item::Group(inner) => {
+                nested(visitor, inner, state);
+            }
             Item::Op(op) => {
                 before = *op;
                 if !matches!(op, Op::And | Op::Pipe) {
@@ -129,19 +207,21 @@ pub(in crate::permission) fn run<V: Visitor>(visitor: &mut V, items: &[Item], st
                 if *op == Op::Background {
                     let start = state.list_start.clone();
                     add(&mut state.dirs, &start);
-                    state.vars.weaken(&state.vars_start);
+                    if !Rc::ptr_eq(&state.vars, &state.vars_start) {
+                        Rc::make_mut(&mut state.vars).weaken(&state.vars_start);
+                    }
                 }
                 if matches!(op, Op::Seq | Op::Background) {
-                    state.start_list();
+                    state.start_list(background);
                 }
             }
             Item::Open => {
                 state.depth += 1;
-                state.vars.forget_values(); // `for D in …`、迴圈內稍後的設定
+                Rc::make_mut(&mut state.vars).forget_values(); // `for D in …`、迴圈內稍後的設定
             }
             // 群組內的變更不一定執行，也可能在子 shell 中，與分支同樣處理
             Item::Brace => state.depth += 1,
-            Item::Coproc => state.vars.forget_values(),
+            Item::Coproc => Rc::make_mut(&mut state.vars).forget_values(),
             Item::Branch | Item::Close => {
                 before = Op::Seq;
                 let skipped = state.if_skipped.clone();
@@ -155,16 +235,33 @@ pub(in crate::permission) fn run<V: Visitor>(visitor: &mut V, items: &[Item], st
             }
             Item::Function => {
                 state.in_function = true;
-                state.vars.clear_args(); // 函式有自己的位置參數
-                state.vars.forget_values();
+                Rc::make_mut(&mut state.vars).clear_args(); // 函式有自己的位置參數
+                Rc::make_mut(&mut state.vars).forget_values();
             }
         }
     }
 }
 
-fn simple<V: Visitor>(visitor: &mut V, cmd: &Simple, state: &mut State, before: Op, after: Op) {
+/// 走訪子 shell，回傳結束時的狀態；太深時不走訪，回傳 `None`。
+fn nested(visitor: &mut dyn Visitor, items: &[Item], state: &State) -> Option<Box<State>> {
+    if state.nest >= MAX_DEPTH {
+        inline::skip(visitor, items, state);
+        return None;
+    }
+    let mut inner = Box::new(state.subshell());
+    inner.nest += 1;
+    run(visitor, items, &mut inner);
+    Some(inner)
+}
+
+fn simple(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op, after: Op) {
+    let in_place = !cmd.subs.is_empty() && bash_only::substitutes_in_place(cmd);
     for sub in &cmd.subs {
-        run(visitor, sub, &mut state.subshell());
+        match nested(visitor, sub, state) {
+            Some(inner) if in_place => state.absorb(&inner),
+            None if in_place => state.forget(),
+            _ => {}
+        }
     }
     visitor.redirects(cmd, state);
     for word in cmd.words.iter().map(ShellWord::text) {
@@ -175,16 +272,20 @@ fn simple<V: Visitor>(visitor: &mut V, cmd: &Simple, state: &mut State, before: 
             _ => {}
         }
     }
-    match unwrap(&cmd.words) {
-        Unwrapped::Command { name, args, chdir, in_shell } => match name.as_str() {
+    let words = bash_only::command_words(cmd);
+    match words.as_deref().map_or(Unwrapped::Opaque, unwrap) {
+        Unwrapped::Command { name, args, chdir, in_shell, .. } => match name.as_str() {
             "cd" | "pushd" | "popd" if in_shell => change_dir(&name, args, state, before, after),
             _ => visitor.command(&name, args, state, chdir.as_ref()),
         },
         Unwrapped::Opaque => visitor.opaque(cmd),
         Unwrapped::Nothing => {}
     }
+    inline::run(visitor, cmd, state);
     let certain = before == Op::Seq && !matches!(after, Op::Pipe | Op::Background) && state.depth == 0 && !state.in_function;
-    state.vars.observe(&cmd.words, certain);
+    if !Vars::unaffected_by(cmd) {
+        Rc::make_mut(&mut state.vars).observe(cmd, certain);
+    }
 }
 
 fn change_dir(name: &str, args: &[ShellWord], state: &mut State, before: Op, after: Op) {
