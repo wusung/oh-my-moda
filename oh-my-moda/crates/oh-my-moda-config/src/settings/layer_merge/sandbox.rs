@@ -1,0 +1,98 @@
+//! FR-073-09（SA-317）：managed 的 `sandbox` 逐鍵合併，以及專案層放寬的鎖定。
+//!
+//! - [`overlay`]：managed 只覆寫它「寫出」的單一值鍵（依原始鍵存在與否，見 `LayerKeys`）；
+//!   清單鍵各層聯集去重，managed 的空陣列不清除下層。
+//! - [`lock_active`] 與 [`strip_locked_project`]：鎖定成立時，合併前就移除專案層的放寬項目。
+//!   必須在仍知道每個項目來自哪一層時進行，故在 `merge_candidates` 逐層處理。
+//!
+//! `pub(super)` 的 `union_into` 亦供 D-241 沿用（見 `disallowed.rs`）。
+use super::super::broken_files::{read_layer_file, LayerFile};
+use super::super::sandbox::normalize_keys;
+use super::super::{Settings, SandboxSettings};
+use super::{disallowed::union_into, LayerKeys};
+use serde_json::{Map, Value};
+use std::path::PathBuf;
+
+/// managed 逐鍵覆寫 file 層的 `sandbox`。`keys` 為 managed 原始設定的鍵集合。
+pub(super) fn overlay(base: &mut SandboxSettings, managed: &SandboxSettings, keys: &LayerKeys) {
+    if keys.has("sandbox.enabled") {
+        base.enabled = managed.enabled;
+    }
+    if keys.has("sandbox.failIfUnavailable") {
+        base.fail_if_unavailable = managed.fail_if_unavailable;
+    }
+    if keys.has("sandbox.allowUnsandboxedCommands") {
+        base.allow_unsandboxed_commands = managed.allow_unsandboxed_commands;
+    }
+    if keys.has("sandbox.network.proxy") {
+        base.network.proxy = managed.network.proxy.clone();
+    }
+    union_into(&mut base.excluded_commands, &managed.excluded_commands);
+    union_into(&mut base.filesystem.allow_write, &managed.filesystem.allow_write);
+    union_into(&mut base.filesystem.deny_write, &managed.filesystem.deny_write);
+    union_into(&mut base.filesystem.deny_read, &managed.filesystem.deny_read);
+    union_into(&mut base.network.allowed_domains, &managed.network.allowed_domains);
+    union_into(&mut base.certificate_masking.paths, &managed.certificate_masking.paths);
+}
+
+/// 鎖定條件（FR-073-09）：有效的 `sandbox.enabled` 為 true，且 managed 或 `--settings`（custom）
+/// 明確寫出 `allowUnsandboxedCommands: false`。優先序 managed > custom > user；
+/// 只寫在使用者設定檔的 `false` 不構成鎖定。`candidates` 為高→低（同 `candidate_settings_paths`）。
+pub(super) fn lock_active(managed: Option<&Settings>, candidates: &[(String, PathBuf)]) -> bool {
+    // (是否為使用者層, 設定)，依優先序高→低。
+    let mut tiers: Vec<(bool, Settings)> = managed.map(|m| (false, m.clone())).into_iter().collect();
+    for (layer, path) in candidates {
+        let user = layer == "user";
+        if !user && layer != "custom" {
+            continue;
+        }
+        if let LayerFile::Object(obj) = read_layer_file(layer, path) {
+            tiers.push((user, Settings::from_obj(normalize_keys(obj), path).settings));
+        }
+    }
+    let enabled = tiers
+        .iter()
+        .find(|(_, s)| s.layer_keys.has("sandbox.enabled"))
+        .is_some_and(|(_, s)| s.sandbox.enabled);
+    let admin_disallows_unsandboxed = matches!(
+        tiers.iter().find(|(_, s)| s.layer_keys.has("sandbox.allowUnsandboxedCommands")),
+        Some((false, s)) if !s.sandbox.allow_unsandboxed_commands
+    );
+    enabled && admin_disallows_unsandboxed
+}
+
+/// 鎖定時移除專案層的放寬項目（FR-073-09）。`obj` 須已 [`normalize_keys`]。
+/// 專案層的 `denyRead`、`denyWrite` 不移除；`failIfUnavailable` 只移除 `false`。
+pub(super) fn strip_locked_project(obj: &mut Map<String, Value>) {
+    if let Some(Value::Object(sb)) = obj.get_mut("sandbox") {
+        sb.remove("enabled");
+        if sb.get("failIfUnavailable") == Some(&Value::Bool(false)) {
+            sb.remove("failIfUnavailable");
+        }
+        sb.remove("excludedCommands");
+        if let Some(Value::Object(fs)) = sb.get_mut("filesystem") {
+            fs.remove("allowWrite");
+        }
+        if let Some(Value::Object(net)) = sb.get_mut("network") {
+            for key in ["allowedDomains", "proxy"] {
+                net.remove(key);
+            }
+            if net.get("allowAllUnixSockets") == Some(&Value::Bool(true)) {
+                net.remove("allowAllUnixSockets");
+            }
+        }
+    }
+    if let Some(Value::Object(perms)) = obj.get_mut("permissions") {
+        if let Some(Value::Array(allow)) = perms.get_mut("allow") {
+            allow.retain(|rule| !rule.as_str().is_some_and(is_sandbox_network_rule));
+        }
+    }
+}
+
+/// `SandboxNetworkAccess(…)` 與 `WebFetch(domain:…)` allow 規則會改變沙箱網域清單（FR-073-03）。
+fn is_sandbox_network_rule(rule: &str) -> bool {
+    rule.starts_with("SandboxNetworkAccess(") || rule.starts_with("WebFetch(domain:")
+}
+
+#[cfg(test)]
+mod tests;

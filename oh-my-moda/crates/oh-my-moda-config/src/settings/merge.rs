@@ -86,8 +86,11 @@ pub(super) fn merge_and_validate(
     settings.tools = layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.tools.clone());
     settings.allowed_tools =
         layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.allowed_tools.clone());
-    settings.disallowed_tools =
-        layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.disallowed_tools.clone());
+    // D-239：任一層禁用就禁用（聯集），不再由 managed 整組取代。
+    settings.disallowed_tools = layer_merge::merge_disallowed(
+        managed.as_ref().and_then(|(_, _, m, _)| m.disallowed_tools.as_ref()),
+        file_layer.as_ref().and_then(|(_, _, f, _)| f.disallowed_tools.as_ref()),
+    );
     // REQ-267 FR-267-01：pluginRedirects 僅讀受管理層；使用者／專案層設定一律忽略（SA-273 Redo）。
     settings.plugin_redirects = managed.as_ref().map(|(_, _, m, _)| m.plugin_redirects.clone()).unwrap_or_default();
     settings.inference_idp_oidc = crate::idp::resolve_inference_idp_oidc(

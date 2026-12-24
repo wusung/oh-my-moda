@@ -32,3 +32,14 @@
 - **狀態：排隊中。** 原 `swe-20262361` pane 已不在 herdr 列表，swe 4/4 已滿。名額一空，依 `next_n swe` 開 tab 在上述 worktree 內執行。
 - **範圍：** 只做釐清列出的項目：(1) AC-050-04；(2) AC-016-04 引用 PM 裁決段並核對 ac016_04；(3) AC-016-11 的 Stop 替代測試改名並註明非 AC-016-11；AC-016-09 依修訂後 FR-016-05 修正（移除 e491639aa 的「mcp__* 涵蓋資源工具」行為，資源工具只受裸名與 `--tools` 過濾，測試 stub 宣告 resources 能力）。不做 AC-016-11 SessionStart 實測（等 SA-346）。
 - **驗收：** 本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過（貼真實輸出摘要）；AC-016-09 四案依修訂後判定；完成後 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-017` 重推。
+
+## 重驗：PR #797 review agent FAIL（head ba6dd8b89990033828d8ad203f31d9d370922232）
+**來源：** 任務分支 `SA-017-swe-20262361` 的 PR #797 review agent FAIL（head ba6dd8b89990033828d8ad203f31d9d370922232），PR https://github.com/wusung/oh-my-moda/pull/797
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-017｜實作缺陷｜刪掉既有行為:舊 `get_effective_tools_tools`（tools.rs 原第 533 行）以 `builtin_fully_denied(settings, …)` 移除設定檔 `permissions.deny` 的裸名內建工具；新程式的 `apply`（tools/selection.rs）與 `Agent::new` 不做此過濾。`remove_denied_tools`／`drop_denied_tools` 只在 `-p`（commands/default.rs:146）與互動（interactive.rs:135）呼叫，`agent-prompt`、`forward-subagent`、`session`、`plugin` 四個入口建立的 agent 仍會把被 deny 的內建工具（如 Bash）送往模型，違反 REQ-013 裸名 deny 自模型移除與 REQ-016 FR-016-06。四個入口的測試也未覆蓋。修正:四入口建立 agent 後呼叫 `remove_denied_tools`，並補對應測試後重推原分支 swe-
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-017` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

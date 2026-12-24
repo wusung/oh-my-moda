@@ -15,3 +15,7 @@
 ## Reply
 
 **派工狀態（lead，2026-12-25）：** qa 目前執行中，本單排在 D-125 之後。未結案，等 qa 排到本單時執行。
+
+**派工狀態（lead，2026-12-25）：** qa 排序在 D-125 之後，尚未輪到。未結案。
+
+**Done（qa，2026-12-25）：** REGRESS-37f7cf48f 腳本在 rc.2 重跑完成，判定待 rel-pm。驗收檔 `oh-my-moda/docs/acceptance/REGRESS-37f7cf48f.md ## rc.2 重跑`，commit `e002a1474`。結果摘要：D-036 8 PASS / 6 FAIL（MCP）、D-180 7e/7f FAIL（auto 模式提示未擷取）、SA-090 單獨重跑 4/4、其餘多數 PASS。PM 已記錄判定未通過（`18c1933b1`）。
