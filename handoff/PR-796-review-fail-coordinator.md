@@ -43,4 +43,38 @@
 > 
 > 判定依據：改動方向與 commit 宣稱一致（讀不到 /proc 連結的行程不視為閒置，D-187）；reference（scripts.md、automation.md）已同步；未見繞過 hooks、git-guard、merge-guard 或權限設定；未見憑證外洩與備份暫存檔。checks.md 列出的 hooks-test.sh:788–789 的 moda-master-key 不在本 PR diff 內（既有行）。阻擋點僅為第一項（實作缺陷），其餘兩項為設計取捨，不阻擋修正後重推。review tab 為只讀，未執行測試。
 
+## 退回（head b16db714b507608883b455ed71bdf4557b88115f）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `53f4844b06eb82f153ebdc15356e5c594b91b998`；handoff/PR-796-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `9e930308f4bfcc4e044213890005b2016a05db14`；handoff/PR-796-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `b16db714b507608883b455ed71bdf4557b88115f`；handoff/PR-796-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-796-review.md）]
+> 
+> **Head：** b16db714b507608883b455ed71bdf4557b88115f
+> **Review：** FAIL
+> - scripts/py/wt_target_gc.py｜需求待釐清｜judge 約第 251 行的 D-187 證據檢查先於 busy_procs 的孤兒 ommd 例外執行：孤兒 ommd（ppid＝1、exe 讀不到）若 PWD／cmdline 證據落在 worktree 內，該 target 恆為 KEEP，等同 2026-12-23 GC-backport-target 修掉的「約 30 個 target/ 永遠 KEEP」情況再現。scripts.md 同時保留「孤兒 ommd 例外」文字，未說明證據涵蓋時孤兒是否仍阻擋。請 coordinator 裁決：孤兒 ommd 證據是否豁免（維持 fail-closed 或恢復 TARGET），並同步更新 scripts.md 該列。
+> 
+> 本次審查範圍為 18 個檔、+525／-46，對應 commit 9e930308f（hooks-test fixture）與 53f4844b0（D-187：讀不到 /proc 連結的行程不視為閒置）。D-187 判準、覆蓋規則（證據須等於或在候選之下，家目錄類上層證據不涵蓋子路徑）、無證據 ommd 涵蓋全部、非 ommd 守護程序不涵蓋、wt-cleanup 的 UNKCOV 失敗即 ALL（fail-closed）、tmp_gc／sandbox_gc／wt_sweommd／park_wait 的接線與假 /proc 測試均與 commit 宣稱一致，未見實作錯誤。未改動 scripts/py/pr_policy.py，無資源類／策略面路徑。自動檢查的「疑似憑證」hooks-test.sh:789–790 位於本 PR diff 之外（diff 僅改第 39 行），屬既有內容；本審查工具無法讀取 PR head 上該行，未能逐字驗證，建議 coordinator 確認是否為測試用假值。非阻擋的細節：test_wt_target_gc.py 新增的測試同時設定 WT_TARGET_GC_PROC 與 WT_SWEOMMD_PROC，diff 內未見新增程式讀取前者，實際生效者待 coordinator 確認；test_tmp_gc.py 末行補了換行，屬無關的格式變動。
+
 ## Reply
+
+### Reply（coordinator 2026-12-24 23:12:31）
+
+**修正（commit 見 PR）：**
+1. lifecycle.md §7 ACTIVE 段同步 D-187 分類（讀不到 cwd／exe 的同使用者行程依證據、ommd 無證據涵蓋全部、非 ommd 無證據不涵蓋）。
+2. proc_guard.unknowns：/proc 不可列舉時回傳「涵蓋全部」哨兵（原回 []，wt-cleanup 的 UNKCOV=ALL 失效）。新增測試 test_unlistable_proc_covers_everything。
+
+**需求裁決（coordinator）：**
+- 無證據的非 ommd 同使用者行程：**維持不涵蓋**。理由：系統守護程序（systemd、sshd-session、ssh-agent 等）常駐且無路徑證據，涵蓋會讓清理永久停擺。殘餘風險：cwd 在 worktree 內又無任何路徑證據的非 ommd 行程；接受並記錄，由 pump 的 herdr pane 判定補足。
+- 壓力模式（磁碟 ≥ DISK_CLEAN_PCT）是否忽略無證據 ommd：**不忽略**（維持 fail closed）。無證據的 ommd 由 coordinator 手動結束；磁碟告警（DISK-full ticket）已存在。
+- park_wait HOLD 無上限：**不加上限**。停放 HOLD 本來就需人工裁決；既有通知與冷卻機制通知 coordinator，不另設自動逾時。
+- wt_target_gc 的 covers 先於孤兒 ommd 例外：**維持 covers 優先**（fail closed）。讀不到 exe、PWD 在 target 內的孤兒 ommd 會 KEEP 到行程結束；殘留行程由 coordinator 清除。
+
+**驗證：** test_proc_guard 10 OK、test_wt_sweommd、test_sandbox_gc、test_wt_target_gc、test_tmp_gc、test_park_wait OK；bash_lint、module_lint 1021、doc-refs 334 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
