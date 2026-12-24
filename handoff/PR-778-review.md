@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-778-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 1f0975f2420b26a0ce961ac9ac3d914cb7733334
+**Review：** FAIL
+- scripts/py/park_wait.py｜需求待釐清｜scan 第 399 行新增條件：前置 PR CLOSED 時，原 swe tab 仍開著就不通知 lead。但 evaluate 對非 OPEN 的前置 PR 仍回 NO（「照現行規則」），推進器規則 2 的 handoff 催促會持續要該 swe 開 task PR，而 PR 開出後 pr_opened 又抑制通知。結果是前置 PR 已關閉未合入時，lead 收不到裁決通知，swe 反而被催去對 main 開不含前置變更的 PR。現行 PR 未定義此狀態下應否停止催開 PR；test_scan_closed_skips_when_tab_open 只驗證「不通知」，未驗證後續行為。需 coordinator 裁決：CLOSED 且 tab 開著時停止催開 PR（evaluate 納入 CLOSED），或仍通知 lead。
+
+其餘部分已核對：pr_opened 的 Head 覆蓋判斷、archive 已合入判斷、tip 取值與 fallback、open_labels 無法解析時的不發、MERGED 路徑與舊測試（TABS 參數）相容；reference 三檔（automation.md、roles.md、scripts.md）與程式行為一致；未見憑證、備份檔、防護繞過或無關改動。本輪只讀、未執行測試（工具權限不含 Bash），以上為逐行讀碼結果。
