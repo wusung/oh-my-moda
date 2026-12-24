@@ -248,6 +248,11 @@ class Format(Base):
         self.assertTrue(V.release(self.ctx, 7, H[0]))
         self.assertEqual(self.recs(), [])
 
+    def test_bind_after_stale_reservation_appends(self):
+        """預留已逾時被移除 → bind 補寫一筆（不留孤兒分頁）。"""
+        self.assertTrue(V.bind(self.ctx, 7, H[0], "wD:pNEW", "pr/a"))
+        self.assertEqual([(r.n, r.pane, r.who) for r in self.recs()], [("7", "wD:pNEW", "pr/a")])
+
     def test_dead_pane_pruned_and_verdict_saved(self):
         """分頁已不在 → 下次預留時剔除；已成立的判定先保存（record_verdict），之後仍可讀。"""
         self.ctx.review_rec.write_text(f"7 {H[0]} wD:pGONE {int(time.time()) - 900} pr/a\n")

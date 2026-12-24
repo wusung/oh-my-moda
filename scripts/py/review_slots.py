@@ -58,16 +58,17 @@ def reserve(ctx, n, head, who, now=None, panes=_FETCH):
         return "state", f"審查分頁狀態不可用（{e}），不開新分頁"
 
 
-def _rewrite(ctx, n, head, fn):
-    with S.locked(_lock(ctx)):
-        recs = L.read_recs(ctx)
-        S.write(ctx.review_rec, [fn(r) if (r.n == str(n) and r.head == head) else r for r in recs])
-
-
-def bind(ctx, n, head, pane):
-    """建 tab 後把預留紀錄的 pane 換成實際 pane（同一筆，epoch 不變：判定須寫在開工之後）。失敗 → False。"""
+def bind(ctx, n, head, pane, who=""):
+    """建 tab 後把預留紀錄的 pane 換成實際 pane（同一筆，epoch 不變：判定須寫在開工之後）。
+    預留紀錄已被失效判定移除（預留逾時）→ 補寫一筆，避免分頁沒有紀錄（孤兒 tab）。失敗（狀態不可讀）→ False。"""
     try:
-        _rewrite(ctx, n, head, lambda r: r._replace(pane=pane))
+        with S.locked(_lock(ctx)):
+            recs = L.read_recs(ctx)
+            if any(r.n == str(n) and r.head == head for r in recs):
+                recs = [r._replace(pane=pane) if (r.n == str(n) and r.head == head) else r for r in recs]
+            else:
+                recs.append(S.Rec(str(n), head, pane, int(time.time()), who))
+            S.write(ctx.review_rec, recs)
         return True
     except S.StateError:
         return False

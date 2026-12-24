@@ -253,7 +253,7 @@ def start(ctx, who, n, H, reserved=False):
         pane = ((((j or {}).get("result") or {}).get("root_pane") or {}).get("pane_id")) or ""
         if not pane:
             raise Skip("建立 tab 失敗", 1)
-        bound = review_slots.bind(ctx, n, H, pane)
+        bound = review_slots.bind(ctx, n, H, pane, who)
         if not bound:
             raise Skip(f"無法寫入分頁紀錄（pane {pane}）", 1)
         L.run(["herdr", "pane", "run", pane, launch_cmd(SF)], timeout=60)
