@@ -10,10 +10,12 @@ use oh_my_moda_model::traits::Generation;
 impl AgenticLoop {
     /// 回合開始：先放 `earlier_prompts`，最後是 `prompt`。
     pub(super) fn start_user_turn(&mut self, messages: &mut Vec<Generation>, prompt: String) {
-        for text in std::mem::take(&mut self.earlier_prompts) {
-            self.push_user_message(messages, text);
+        let mut texts = std::mem::take(&mut self.earlier_prompts);
+        texts.push(prompt);
+        for text in &texts {
+            self.push_user_message(messages, text.clone());
         }
-        self.push_user_message(messages, prompt);
+        self.attach_mentions(messages, &texts);
     }
 
     /// 在對話結尾加入一則使用者訊息，並寫進會話紀錄。

@@ -22,6 +22,11 @@ impl AgenticLoop {
         })
     }
 
+    /// 讀取的圍欄；沒有限制時為 `None`。
+    pub(super) fn read_fence(&self) -> Option<block::Fence> {
+        self.with_block_context("read", block::read_fence)
+    }
+
     /// 圍欄拒絕時回傳訊息；與權限模式、allow 規則無關。
     pub(super) fn block_denial(&self, tool_name: &str, args: &Value) -> Option<String> {
         self.with_block_context(tool_name, |ctx| block::block_decision(tool_name, args, ctx))

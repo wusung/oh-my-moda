@@ -17,6 +17,7 @@ mod loop_guard;
 mod max_turns;
 mod mcp_alias;
 mod mcp_refresh;
+mod mention_files;
 mod merge_args;
 mod pre_tool_hook;
 mod prompt_answer;
@@ -70,6 +71,8 @@ pub struct AgenticLoop {
     pub history_recorder: Option<crate::history::HistoryRecorder>,
     /// 同一回合中排在 `prompt` 之前的使用者訊息（D-198）；回合開始時取走。
     pub earlier_prompts: Vec<String>,
+    /// 附上訊息以 `@路徑` 引用的檔案。只用於使用者的訊息；子代理的提示由模型產生，不展開。
+    pub expand_mentions: bool,
     /// SA-012: optional sink for stream-json events. When set, the loop emits
     /// `assistant` / `user` events (and `stream_event` wrappers when
     /// `include_partial_messages` is set) as it progresses.
@@ -123,6 +126,7 @@ impl AgenticLoop {
             history: Vec::new(),
             history_recorder: None,
             earlier_prompts: Vec::new(),
+            expand_mentions: false,
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
