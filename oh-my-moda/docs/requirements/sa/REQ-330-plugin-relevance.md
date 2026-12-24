@@ -1,6 +1,6 @@
 # REQ-330：依工作內容建議外掛（marketplace 的 `relevance`）
 
-**狀態：** 待 PM 審閱。
+**狀態：** 已採用（PM 2026-12-24，668f8432b）；同日補充只有 `cwd` 訊號與多個訊號的實測。**任務：** SA-379。
 **來源：** https://code.claude.com/docs/en/plugins/relevance 、settings-reference 的 `pluginSuggestionMarketplaces`、`spinnerTipsEnabled`（2026-12-24 擷取）。實測：CC 2.1.357、ommd 0.10.0-rc.6，隔離 HOME、隔離的 `/etc`、斷網、本機 marketplace 與 stub。
 **相關：** REQ-063（marketplace 與 `plugin validate`）、REQ-164 FR-164-18（`pluginSuggestionMarketplaces` 的生效條件，正本）、REQ-146（`/plugin` 分頁）、SA-304（`/plugin` 選單）、REQ-207（互動版面）。
 
@@ -12,7 +12,7 @@ marketplace 的維護者可在外掛條目寫明「什麼情況下用得到這�
 - 身為 marketplace 維護者，我用 `plugin validate` 在發布前找出 `relevance` 的錯誤。
 
 # 現況與 Claude Code 行為
-輸出在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/patrol-1224b/out/`：`t-*.txt`（互動）、`r-validate.txt`（驗證）；測試程式為 `h/t.py`、`h/r.py`。
+輸出在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/patrol-1224b/out/`：`t-*.txt`（互動）、`r-validate.txt`（驗證）；測試程式為 `h/t.py`、`h/r.py`。R7～R11 與多個訊號的結果在同一層的 `out2/*.txt`，每檔開頭有工作目錄、訊號、managed 與使用者設定；測試程式為 `h/t2.py`，marketplace 保留在 `mk2/<案例>/`。
 
 **互動：** 外掛 `tf` 的訊號為 `cli: ["terraform"]`、`cwd: ["**/proj"]`，工作目錄是 `…/proj`，模型執行一次 `terraform version`。
 
@@ -24,6 +24,27 @@ marketplace 的維護者可在外掛條目寫明「什麼情況下用得到這�
 | R4 | 同 R1，外掛已安裝 | 無 | 不列出 `tf` |
 | R5 | 同 R1，`spinnerTipsEnabled: false` | 無 | 仍排在最前面並標示 |
 | R6 | 只有 `cli` 訊號 | 無 | 同 R1 |
+| R7 | 只有 `cwd: ["**/proj"]` | 有 | 排在最前面，`suggested for this directory` |
+| R8 | 只有 `cwd: ["infra"]`，在 `…/proj/infra` 啟動 | 有 | 同 R7 |
+| R9 | 只有 `cwd: ["infra"]`，在 `…/proj` 啟動 | 無 | 一般順序，無標示 |
+| R10 | 只有 `cwd: ["proj"]`，在 `…/proj`（repo 根目錄）啟動 | 無 | 一般順序，無標示 |
+| R11 | 同 R7，`spinnerTipsEnabled: false` | 無 | 同 R7 |
+
+R10 不符合的原因：樣式比對的是絕對路徑，以及相對於 repo 根目錄的路徑；在根目錄啟動時後者是空的，`proj` 兩者都不符合。要比對 repo 目錄本身的名稱，須寫成 `**/proj`。
+
+第一次測試的 `t-cwd.txt`、`t-cwd-tipsoff.txt` 就是 R10 的設定，所以沒有通知與標示，與 FR-330-06、08 沒有衝突。另外 `t-cwd-tipsoff.txt` 沒有套用關閉提示的設定（測試程式的錯誤），**該檔作廢**，由 R11 取代。
+
+**顯示的原因：** 本輪模型執行 `terraform version`、`curl http://a.test/x`，並讀取 `a.tf`、`package.json`。
+
+| 單一訊號 | 文字 |
+|---|---|
+| `cli` | `suggested for terraform commands` |
+| `hosts` | `suggested for a.test` |
+| `cwd` | `suggested for this directory` |
+| `filesRead` | `suggested for a.tf` |
+| `manifestDeps` | `suggested from package.json` |
+
+多個訊號同時符合時只顯示一個，依上表由上到下的順序。五種訊號兩兩組合共 10 組都測過；`cwd` 加 `cli` 對調書寫順序，結果相同。有 `cwd` 時，不論 Discover 顯示哪個原因，啟動通知都會出現。
 
 等待模型時的建議（`Working with Terraform? Install the terraform-helpers plugin:`）為文件內容。R6 的第二輪顯示的是另一則內建提示，**沒有觀察到這則建議**。
 
@@ -76,7 +97,7 @@ marketplace 的維護者可在外掛條目寫明「什麼情況下用得到這�
   /plugin install <外掛>@<marketplace>
   ```
   ommd 目前沒有等待時的提示列，本項只加入這一種，不含 CC 的其他內建提示。
-- **FR-330-08 Discover：** 符合的外掛排在最前面，說明前加上原因：`suggested for this directory`、`suggested for <命令> commands`；其他訊號使用 `suggested for this session`（文件沒有列出文字，ommd 自訂）。同一外掛只置頂一次，紀錄保存在使用者層。
+- **FR-330-08 Discover：** 符合的外掛排在最前面，說明前加上一個原因。多個訊號符合時，依 `cli`、`hosts`、`cwd`、`filesRead`、`manifestDeps` 的順序取第一個，與條目的書寫順序無關。文字依序為 `suggested for <命令> commands`、`suggested for <主機>`、`suggested for this directory`、`suggested for <檔名>`、`suggested from <檔名>`。檔名不含目錄，顯示前依 NFR-330-01 處理。同一外掛只置頂一次，紀錄保存在使用者層。
 - **FR-330-09 次數：** 同一外掛在 FR-330-06、07 合計每三個會話最多出現一次；合計出現兩次後，不再出現啟動通知。
 - **FR-330-10 關閉：** 任一設定層的 `spinnerTipsEnabled` 為 `false` 時，不顯示 FR-330-06、07；FR-330-08 不受影響（R5）。
 - **FR-330-11 限制：** `-p`、背景工作階段、`--output-format json`／`stream-json` 都不顯示。不得自動安裝，也不得把建議送進模型的內容。
@@ -91,7 +112,8 @@ marketplace 的維護者可在外掛條目寫明「什麼情況下用得到這�
 
 - AC-330-01（FR-01～03）：上方驗證表每一列各一次，結束碼相同，訊息含欄位路徑。`(?=x)` → 錯誤。
 - AC-330-02（FR-02）：`topic` 65 字元 → `marketplace add` exit 0，`plugin install` 該外掛 exit 1，同一 marketplace 的其他外掛可安裝。未知欄位 → 可安裝。
-- AC-330-03（FR-05、06、08、10）：R1～R6 → 結果與表格相同。
+- AC-330-03（FR-05、06、08、10）：R1～R11 → 結果與表格相同。
+- AC-330-11（FR-08）：五種單一訊號、10 組兩兩組合，以及五種同時符合 → Discover 的文字依「顯示的原因」的表格與順序；含 `cwd` 的各組都有啟動通知。
 - AC-330-04（FR-04 `cwd`）：repo 根目錄為 `/w/proj`。`infra`、`infra/`、`infra/**` 在 `/w/proj/infra/a` 都符合，在 `/w/proj` 都不符合；`proj` 在 `/w/proj` 不符合，`**/proj` 符合。
 - AC-330-05（FR-04 `cli`）：`A=1 sudo terraform plan` 符合 `terraform`；`cd x && terraform plan`、`terraform-docs .` 不符合。
 - AC-330-06（FR-04 其他）：`curl https://Registry.Terraform.io/x` 符合 `registry.terraform.io`；讀取 `a/B.TF` 符合 `**/*.tf`；讀取含 `"sdk":` 的 `package.json` 符合對應的 `manifestDeps`，600 KB 的同名檔案不符合。
@@ -100,13 +122,13 @@ marketplace 的維護者可在外掛條目寫明「什麼情況下用得到這�
 - AC-330-09（FR-11）：R1 的條件以 `-p` 與 `stream-json` 執行 → stdout、stderr 沒有建議；stub 收到的請求不含 `plugin suggestion`、`topic` 的文字。
 - AC-330-10（NFR-01）：`topic` 含 `\u001b[2J` 與換行 → 畫面沒有被清除，建議文字中沒有控制字元。
 
-# 開放問題
-| 編號 | 問題 | 建議 |
+# 已裁決（PM 2026-12-24，全部照建議）
+| 編號 | 問題 | 裁決 |
 |---|---|---|
 | OQ-1 | 正規表示式的語法差異（FR-330-02） | 採用 Rust `regex`。執行時間有上限，適合不可信的內容；差異由 `plugin validate` 指出 |
 | OQ-2 | 是否同時加入 CC 的內建提示與 `spinnerTipsOverride` | 不在本項。與外掛無關，另立 REQ |
 
 # 相依與建議
 - 前置：SA-083（marketplace 與 `plugin validate`）、SA-164（managed 政策）。FR-330-08 另需 SA-304。
-- 可分兩批：① FR-330-01～03（驗證與載入）；② 其餘。
+- 分兩批：① FR-330-01～03（驗證與載入）；② 其餘。
 - 建議 P3、M，不綁版本。只有自建 marketplace 的單位會用到。

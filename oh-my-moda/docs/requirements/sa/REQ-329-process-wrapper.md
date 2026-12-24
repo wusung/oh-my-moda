@@ -1,6 +1,6 @@
 # REQ-329：以企業啟動器執行 ommd 的背景行程
 
-**狀態：** 待 PM 審閱。
+**狀態：** 已採用（PM 2026-12-24，668f8432b）。**任務：** SA-378。
 **來源：** https://code.claude.com/docs/en/corporate-launcher 、settings-reference 的 `processWrapper`、errors 的 launcher errors（2026-12-24 擷取）。實測：CC 2.1.357、ommd 0.10.0-rc.6，隔離 HOME、斷網、獨立 PID 命名空間、本機 stub。
 **相關：** REQ-036（背景工作階段）、REQ-062（背景命令）、REQ-097／127（`/status`）、REQ-297 FR-297-10（專案層的危險變數）、REQ-320（執行 shell 命令，與本功能無關）。
 
@@ -75,8 +75,8 @@
 - AC-329-07（FR-08）：啟動器先 `sleep 3` 再 `exec` → 這段期間 `ommd agents` 不顯示已結束，之後正常完成。
 - AC-329-08（FR-09、NFR-02）：啟動器引數為 `--token FAKE-SECRET` → `/status`、`doctor`、W12 類的錯誤訊息與日誌都沒有 `FAKE-SECRET`；前兩者顯示路徑與來源層級。
 
-# 開放問題
-| 編號 | 問題 | 建議 |
+# 已裁決（PM 2026-12-24，全部照建議）
+| 編號 | 問題 | 裁決 |
 |---|---|---|
 | OQ-1 | managed 只設 `processWrapper` 時，是否照 CC 讓使用者的變數生效（W8） | 不照。managed 的任一形式都優先。此設定用於強制管制，被使用者變數取代不合用途 |
 | OQ-2 | FR-329-09 是否隱藏引數 | 隱藏。引數可能含權杖 |

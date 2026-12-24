@@ -1,6 +1,6 @@
 # REQ-331：以測試案例評估外掛（`ommd plugin eval`）
 
-**狀態：** 待 PM 審閱。
+**狀態：** 已採用（PM 2026-12-24，668f8432b）。**任務：** 第 0 批 D-263；第 1 批起 SA-380。
 **來源：** https://code.claude.com/docs/en/plugin-evals （2026-12-24 擷取，全文）、CC 2.1.357 `plugin eval --help`。實測：CC 2.1.357、ommd 0.10.0-rc.6，隔離 HOME、假金鑰、斷網、本機 stub。
 **相關：** REQ-063（`plugin` 命令，NFR-063-03）、REQ-044（`--plugin-dir`）、REQ-073（沙箱）、REQ-293（資料夾信任）、REQ-291（Skill 工具）、D-131（標準技能目錄）。
 
@@ -51,6 +51,10 @@
 ## 第 0 批：不得假裝成功
 - **FR-331-01：** 功能完成前，`plugin eval` 與 `plugin test` 一律 exit 1，stderr 說明尚未支援並建議 `ommd plugin validate`；不得印出 `In a full implementation`。`--help` 的說明同步加註。
 - **FR-331-02：** `plugin test` 在 CC 是執行 mod 的測試。ommd 沒有 mod，維持 FR-331-01 的結果，直到另有需求。
+- **FR-331-20 其他沒有實際功能的外掛命令（PM 擴大，D-263）：**
+  - `plugin configure`、`plugin restore-set-aside`、`plugin tag`：尚未實作的部分 exit 1，stderr 說明尚未支援；找不到外掛也 exit 1。已有實際作用的部分維持。
+  - `plugin prune`：說明沒有可移除的項目，exit 0，不得宣稱已清理。ommd 不會自動安裝相依外掛。
+  - `marketplace` 的假實作由 SA-083 處理。
 
 ## 第 1 批：執行、評分與 CI
 - **FR-331-03 命令：** `ommd plugin eval [目標] [選項]`，移除現有的 `--target`、`--options`。目標可為外掛目錄、單一 `prompt.md`、已安裝外掛的 `名稱` 或 `名稱@marketplace`；省略時為目前目錄。
@@ -118,6 +122,7 @@
 
 **第 0 批**
 - AC-331-01（FR-01、02）：`plugin eval`、`plugin test` 對正確的外掛、不存在的路徑、網址 → 都是 exit 1，stderr 說明尚未支援；輸出沒有 `full implementation`。第 1 批合入後，`plugin eval` 的部分由 AC-331-02 起取代。
+- AC-331-14（FR-20）：`configure nope`、`restore-set-aside nope`、`tag` → exit 1，stderr 說明原因；`prune`（有載入外掛與沒有外掛各一次）→ exit 0，輸出沒有 `completed`。各命令的輸出都沒有 `full implementation`。
 
 **第 1 批**
 - AC-331-02（FR-03～07、12、13）：E1～E4、E7～E9、E11、E17 → 結束碼、分數、執行次數與表格相同。
@@ -133,15 +138,15 @@
 - AC-331-12（FR-14）：E18、E19；既有檔案逐位元組不變。
 - AC-331-13（NFR-01、02）：stub 回覆含 ANSI 清除畫面的序列 → 終端輸出沒有該序列；以假金鑰搜尋結果檔、stdout、stderr → 沒有。
 
-# 開放問題
-| 編號 | 問題 | 建議 |
+# 已裁決（PM 2026-12-24，全部照建議）
+| 編號 | 問題 | 裁決 |
 |---|---|---|
 | OQ-1 | 費用欄位 | 有價格資料時照算；沒有時 JSON 為 `null`、表格顯示 `—`。此時使用 `--max-cost-usd` 要 exit 1 並說明，不得當成沒有上限 |
 | OQ-2 | `report.html` 發布到 claude.ai | 不做。ommd 沒有對應服務，`--publish-report` 為不認得的選項 |
 | OQ-3 | JSON 的版本欄位（FR-331-12） | `ommdVersion` 加上 `claudeVersion: null`，既有腳本不會因缺欄位而失敗 |
 
 # 相依與建議
-- 第 0 批：沒有前置，建議以缺陷登錄，P2、S。
+- 第 0 批：D-263，沒有前置。
 - 第 1 批：D-131、D-101（已合入 main，待 v0.11.0 部署）、D-103（Skill 工具）、REQ-293 的信任紀錄。建議 P3、L。
 - 第 2 批等第 1 批；第 3 批另需 MCP 伺服器的會話支援。都為 P3，不綁版本。
 
