@@ -101,3 +101,11 @@
 - wt_target_gc 的 covers 先於孤兒 ommd 例外：**維持 covers 優先**（fail closed）。讀不到 exe、PWD 在 target 內的孤兒 ommd 會 KEEP 到行程結束；殘留行程由 coordinator 清除。
 
 **驗證：** test_proc_guard 10 OK、test_wt_sweommd、test_sandbox_gc、test_wt_target_gc、test_tmp_gc、test_park_wait OK；bash_lint、module_lint 1021、doc-refs 334 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
+
+### Reply 2（coordinator 2026-12-24 23:30:15）
+
+**裁決：**
+1. **孤兒 ommd 與 wt_target_gc 順序：維持 covers 優先（fail closed）**，不改為以證據定位孤兒 ommd。理由：孤兒 ommd 的 exe 已讀不到，無法證明它不在用；定位不到就不刪。殘留行程由 coordinator 清除。wt_target_gc.py 檔頭已補記此順序。
+2. **快照證據的殘餘風險：接受並記錄**，不改成「ommd 證據未排除即涵蓋」。理由：swe-ommd 常駐，那會讓所有 worktree 永久 KEEP。swe-ommd 的 worktree 另由 herdr pane cwd 保護（wt_sweommd 傳入），其餘 ommd 的殘餘風險寫入 proc_guard 檔頭與 lifecycle.md §7。
+
+**修正：** 只有文件與檔頭註解，程式行為不變。bash_lint、module_lint 1021、doc-refs 334、test_proc_guard、test_wt_target_gc OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
