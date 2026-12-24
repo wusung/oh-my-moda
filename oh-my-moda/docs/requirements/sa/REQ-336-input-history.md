@@ -1,6 +1,6 @@
 # REQ-336：輸入歷史
 
-**狀態：** 待 PM 審核（2026-12-24）。**任務：** SA-397。
+**狀態：** 已採用（PM 2026-12-24）。**任務：** SA-397（第 1 批）、SA-399（第 2 批，`Ctrl+R`）。OQ-1～OQ-3 都依建議核准，見 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-396-SA-397-input-editing-sa.md`。
 **相關：** REQ-335（游標，SA-396）、REQ-308 FR-308-05（取回排隊訊息）、REQ-201（貼上）、REQ-313 FR-313-03（shell 模式）、REQ-069（purge）、REQ-057（不保存會話）、REQ-199（兩次 Esc）、REQ-077（Vim）。
 
 # 功能描述
