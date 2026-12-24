@@ -9,3 +9,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 12:15:07）：** 交背景量測（各規則子行程次數與耗時）後改批次／快取，開 pr/pump-perf；開 PR 後寫進度，合入並實測單輪耗時後 Done。
+
+**進度（coordinator 2026-12-24）：** PR #768（pr/pump-perf，head ddfb4fed1，POLICY auto，無衝突標記）已開，等 review。規則 6 改 accept_facts.py 批次＋acc-log 增量快取（strace 子行程 7775→30，迴圈 251.9s→10.2s，首輪建快取約 92s）；規則 10 改 merge_facts.py 批次（3579→52，97.9s→2.0s，278 行輸出逐字相同）；新增 commit_graph.py 背景寫 Bloom filter commit-graph（3e blk_created 134.4s→14.4s、規則 16 主要 git 查詢 86.9s→27.9s，於 clone 量測）。測試：unittest 1267 OK、pump-blocker 145、smoke 203、doc-refs 334、hooks-test 724/725（僅已知負載效能案例 50 MB transcript）、bash_lint／module_lint OK。整輪 <120s 尚未實證（一般負載推估 80～100s；規則 1 約 23s 與每小時 pr_gc 未處理）；合入後以 pump-timing.log 實測再寫 Done。

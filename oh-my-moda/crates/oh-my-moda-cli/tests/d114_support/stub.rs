@@ -17,7 +17,7 @@ pub const ENTER_NAME: &str = "D228-ENTER-NAME=";
 pub const ENTER_PATH: &str = "D228-ENTER-PATH=";
 /// 提示另含「此字串＋路徑＋`;`」時，第一個工具結果送回後，stub 再要求寫入該檔案。
 pub const THEN_WRITE: &str = "D228-THEN-WRITE=";
-/// 提示另含此字串時，第二個工具結果送回後，stub 再要求 `ExitWorktreeTool`。
+/// 提示另含此字串時，第二個工具結果送回後，stub 再要求 `ExitWorktreeTool`（`keep`）。
 pub const THEN_EXIT: &str = "D235-THEN-EXIT";
 /// 提示含此字串時，stub 等到 `release` 才回應。
 pub const SLOW: &str = "D114-SLOW";
@@ -86,7 +86,7 @@ fn serve(mut stream: TcpStream, hits: &AtomicUsize, released: &AtomicBool, reque
     let call = if request.contains(THIRD_ID) {
         None
     } else if request.contains(SECOND_ID) {
-        request.contains(THEN_EXIT).then(|| ("ExitWorktreeTool", serde_json::json!({})))
+        request.contains(THEN_EXIT).then(|| ("ExitWorktreeTool", serde_json::json!({"action": "keep"})))
     } else if request.contains(FIRST_ID) {
         field(&request, THEN_WRITE).map(|path| ("write", serde_json::json!({"path": path, "content": "x"})))
     } else if request.contains(RUN_MKDIR) {

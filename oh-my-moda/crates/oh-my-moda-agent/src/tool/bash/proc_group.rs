@@ -38,14 +38,15 @@ pub(super) async fn run_limited(mut cmd: Command, limit: Duration, limits: Limit
     #[cfg(unix)]
     cmd.process_group(0);
     let mut child = cmd.spawn()?;
-    let guard = TreeGuard { pid: child.id() };
+    let group = child.id();
+    let guard = TreeGuard { pid: group };
     let mut stdout = child.stdout.take();
     let mut stderr = child.stderr.take();
     let total = AtomicU64::new(0);
     let run = async {
         let (out, err, status) =
             tokio::try_join!(read_all(&mut stdout, &total, &limits), read_all(&mut stderr, &total, &limits), child.wait())?;
-        Ok::<_, io::Error>(Finished { status: status.code(), stdout: out, stderr: err, stored: limits.stored })
+        Ok::<_, io::Error>(Finished { status: status.code(), stdout: out, stderr: err, stored: limits.stored, group })
     };
     let res = tokio::time::timeout(limit, run).await;
     // 逾時後不再等待讀取管線：脫離群組的程序可能仍持有管線。
@@ -99,6 +100,18 @@ impl Drop for TreeGuard {
 fn signal_group(pgid: u32, sig: libc::c_int) -> bool {
     // SAFETY: killpg 只送訊號，不涉及記憶體；pgid 來自本程序剛 spawn 的子程序。
     unsafe { libc::killpg(pgid as libc::pid_t, sig) == 0 }
+}
+
+/// 行程群組是否還有行程；只查詢。
+#[cfg(unix)]
+pub(super) fn is_running(pgid: u32) -> bool {
+    signal_group(pgid, 0)
+}
+
+/// Windows 沒有行程群組，無從得知。
+#[cfg(not(unix))]
+pub(super) fn is_running(_pgid: u32) -> bool {
+    false
 }
 
 #[cfg(unix)]

@@ -932,7 +932,8 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
 - 以 deny 限制讀取時，只 deny `Read` 不夠，還要 deny `Grep`，v0.10.0 與更早的版本另外要 deny `fs`；Bash 命令也能讀檔。v0.11.0 以前，指定路徑的規則不可靠，機密檔請移出 ommd 讀得到的位置；v0.11.0 起（尚未出版）改以實際檔案比對，見「檔案路徑的權限規則」（D-148）。
 - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
-- deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
+- deny `EnterWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這個工具會先詢問。
+- deny `ExitWorktree` 在 v0.10.0 以前（含）無效。v0.11.0 起已修正（尚未出版，D-249），但 `default` 模式只在會捨棄變更時詢問；需要限制時請加上 deny 或 ask 規則。
 - deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
 - v0.10.0 與更早的版本，部分工具的核准提示不會顯示完整內容：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。v0.11.0 起已修正（尚未出版，D-184）。
 
@@ -1779,12 +1780,33 @@ v0.11.0 起（尚未出版），進出狀態存在 `~/.local/state/ommd/worktree
 
 | 情況 | `ExitWorktree` 的行為 |
 |---|---|
-| 以 `name` 或 `ommd --worktree` 建立的 worktree | 回到原目錄並移除 worktree；分支保留。有未提交變更時，互動模式先詢問，`-p` 拒絕 |
-| 以 `path` 進入的 worktree | 回到原目錄，保留 worktree |
+| 以 `name` 或 `ommd --worktree` 建立的 worktree | 回到原目錄，依 `action` 保留或移除（見下方） |
+| 以 `path` 進入的 worktree | 只能用 `keep` 離開；`remove` 回報錯誤，留在原地 |
 | 這個會話沒有進入 worktree | 回報錯誤，不切換目錄，也不移除任何內容 |
 | worktree 目錄已被刪除 | 回到原目錄，不移除任何內容 |
 | 原目錄已不存在 | 回到主工作樹，結果訊息會說明 |
 | 無法取得 worktree 清單，或 worktree 已不屬於目前的 repo | 回報錯誤，不切換目錄，也不移除任何內容 |
+
+v0.11.0 起（尚未出版），`ExitWorktree` 必須提供 `action`，與 Claude Code 相同（D-249）。**不相容變更：** 以前沒有參數，一律移除 ommd 建立的 worktree，並保留分支。
+
+| 參數 | 行為 |
+|---|---|
+| `action: "keep"` | 回到原目錄，保留 worktree、分支與所有變更，不詢問 |
+| `action: "remove"`，沒有變更 | 移除 worktree 與 ommd 為它建立的分支，不詢問。之後可以用同一個名稱再建立 |
+| `action: "remove"`，有變更 | 拒絕並列出數量，任何權限模式都一樣 |
+| `action: "remove"` 加 `discard_changes: true`，有變更 | `default`、`acceptEdits`、`plan` 模式先顯示核准畫面，寫明會遺失的數量；`-p` 與 `dontAsk` 模式拒絕。`auto` 模式由安全審查決定，審查無法使用時改為詢問，`-p` 則拒絕。`bypassPermissions` 或有 `ExitWorktree` 允許規則時直接移除。**遺失的內容無法復原** |
+
+- 沒有 `action`、值不正確或有多餘的參數時，回報錯誤，不做任何事。
+- 「變更」包括：未提交與未追蹤的檔案、原分支沒有的 commit、在 worktree 內啟動且仍在執行的背景命令。被 git 忽略的檔案不算，會隨 worktree 刪除。
+- 無法判斷時視為有變更，例如 worktree 含 submodule，或 repo 未受信任而略過 `git status`。
+- 核准之後、移除之前會再檢查一次。檔案清單、commit 或背景命令與核准時不同就不移除，需要重新呼叫。只比對清單，不比對內容：詢問期間再次修改已在清單上的檔案，仍會移除。
+- 只刪除 ommd 為該 worktree 建立的分支。worktree 已切換到其他分支時，兩個分支都保留。
+- 刪除分支前會確認它仍指向檢查時的 commit。分支已移到其他 commit、在另一個 worktree 使用中（包括正在 rebase 或 bisect），或 git 失敗時，會保留分支並說明原因，結果的 `deleted_branch` 為 `null`。本機分支落後 `origin/main` 不影響刪除。
+- 以 `git worktree lock` 鎖住的 worktree 不會移除，加上 `discard_changes: true` 也一樣。
+- 移除 worktree 不會結束其中的背景命令。以 `setsid` 等方式脫離的命令偵測不到。
+- 允許、詢問與拒絕規則可以寫 `ExitWorktree` 或 `ExitWorktreeTool`。
+
+其他規則：
 
 - `EnterWorktree` 的 `path` 必須是 `git worktree list` 列出的 linked worktree。一般目錄、worktree 的子目錄、主工作樹與其他 repo 都會拒絕。
 - 以 `--resume`、`--continue` 或 `/resume` 恢復會話後，仍可離開該會話先前進入的 worktree。恢復時不會自動回到 worktree。
@@ -3602,12 +3624,13 @@ v0.11.0 起（尚未出版），`Read(路徑)`、`Edit(路徑)` 的 `deny` 與 `
 | `ln -s` | 不檢查 |
 
 - 用 `&&`、`;`、`|`、子 shell、命令替換組成的命令會逐段檢查；`cd` 之後的相對路徑以新目錄計算；`timeout`、`env`、`sudo` 等包裝後的指令也會檢查。
+- `sh`、`bash`、`zsh`、`dash`、`ksh` 以 `-c` 執行的腳本，其中的檔案也會檢查（D-194）：`deny` `Read(.env)` 時，`sh -c 'cat .env'` 也會擋下。腳本展開後過長或巢狀超過 40 層時，不檢查超過部分的檔案；上限見「受保護路徑與關鍵路徑必須核准」。
 - **只 `deny` `Read(路徑)` 時，命令仍可覆寫或刪除該檔**，例如 `cp .env.example .env`、`rm .env`；這與 Write、Edit 工具不同。要防止修改，請同時 `deny` `Edit(路徑)`：`"deny": ["Read(.env)", "Edit(.env)"]`。
 - 只寫工具名的 `Read`、`Edit` 不影響 Bash。`allow` 的 `Read(路徑)`、`Edit(路徑)` 本身不會放行 Bash 命令；命令已由 Bash 規則放行時，`Edit(路徑)` 可核准其中 `>`、`>>` 寫入的檔案（D-219）。
 
 **不在檢查範圍內的情況。** 規則只檢查命令中寫明的路徑，不是隔離機制。需要確實隔離時，請在容器或虛擬機內執行 ommd，或使用作業系統的檔案權限；`sandbox` 不是安全邊界，不能取代這些做法：
 
-- 由程式、腳本或另一個 shell 自行開啟的檔案。
+- 由程式、腳本檔或另一個 shell 自行開啟的檔案；`sh -c` 等內嵌腳本除外（見上）。
 - 含萬用字元的路徑，以及執行前無法得知內容的變數或命令替換。
 - 對上層目錄的遞迴操作：不會逐一檢查其中被 `deny` 的檔案。
 - 上表以外的指令。
@@ -4004,22 +4027,49 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 - 只有反斜線的目標，例如 `rm -rf "\\"`（D-193）。
 
+**`-c` 內嵌腳本**（D-194，v0.11.0 起，尚未出版）：`sh`、`bash`、`zsh`、`dash`、`ksh`（含完整路徑）以 `-c` 執行的腳本，以上述規則檢查其中的刪除與寫入。v0.10.0 以前（含）不檢查腳本內容。
+
+| 項目 | 判定 |
+|---|---|
+| 選項與包裝 | `-lc`、`-ec`、`-o pipefail -c` 等都認得；前面可以有 `env`、`sudo`、`timeout`、`nohup`、`xargs`，也可以在 `find -exec` 內；多層 `sh -c` 逐層檢查 |
+| 單引號腳本 | `$0`、`$1`… 依序是腳本後面的引數。`sh -c 'rm -rf "$1"/*' _ {}` 不算關鍵路徑；沒有給 `$1` 時算 |
+| 雙引號腳本 | 變數先由外層 shell 展開。`sh -c "rm -rf \"$1\"/*" _ x` 是關鍵路徑，因為 `$1` 是外層的參數 |
+| 變數 | 腳本只看得到以 `export` 匯出，或寫在命令前面的變數，例如 `D=sub sh -c '…'`。`D=sub; sh -c 'rm -rf "$D"/*'` 沒有匯出，是關鍵路徑。`sudo`、`env -i`、`env -u`、`exec -c` 可能清除環境：寫在它們**前面**的設定同時以原值與空值判定，`D=sub sudo sh -c 'rm -rf "$D"/*'` 是關鍵路徑；寫在後面的才算確定，例如 `sudo D=sub sh -c '…'`。`HOME` 也一樣 |
+| 目錄 | 腳本內的 `cd` 與變數不影響外層 |
+| 腳本或引數含 `rm`、`rmdir`，但無法解析、巢狀超過 40 層，或展開後過長 | 視為關鍵路徑。層數由 `-c` 腳本、相接的指令（`xargs`、`find -exec` 等）與群組（`( … )`、`$( … )` 等）合計。長度上限是同一個命令中所有腳本、引數與帶進腳本的環境變數合計 50,000 字元。不含 `rm`、`rmdir` 時，超過的部分不檢查，包括對受保護路徑的寫入 |
+| 刪除目標的變數展開後過長 | 視為關鍵路徑。單一路徑上限 4,096 字元，同一個命令合計 50,000 字元 |
+
+`sh`、`zsh`、`dash`、`ksh` 的腳本以 bash 與 dash 兩種語法解讀，任一種會碰到就算。`sh -c "$CMD"` 看不到內容，依一般規則處理。這項檢查用來避免誤刪，不是安全邊界；看不出來的寫法見下方「已知限制」。
+
+`plan`、`auto`、`bypassPermissions` 尚未套用這項檢查（見上表）。**`bypassPermissions` 模式下，`sh -c` 內的刪除仍會執行，包括 `sh -c 'rm -rf ~'`**；系統破壞指令的預設拒絕（SA-254）只看最外層的命令，也不會擋下。
+
+`Read(路徑)`、`Edit(路徑)` 的 `deny`、`ask` 規則也套用到 `-c` 腳本內的檔案，見「Bash 指令（SA-323、D-223）」。
+
+變數的設定不一定執行時（D-194，v0.11.0 起，尚未出版）：
+
+- `HOME`、`PWD` 可能重新設定過時，原本的路徑與未知的值都要判定，例如 `{ HOME=/; rm -rf "$HOME/usr"; }` 是關鍵路徑。
+- 帶重新導向的設定不採用其固定文字，因為重新導向可能失敗，例如 `export D=sub > 記錄檔; rm -rf "$D"/*` 是關鍵路徑。
+
 同一個命令連續多次 `cd` 到可能不存在的目錄時，可能的目前目錄超過 32 個就視為無法得知，之後的相對目標一律視為關鍵路徑或受保護路徑（D-193）。
 
 其他含變數或命令替換的刪除目標無法事先判斷，依一般規則處理：沒有 `allow` 規則時照樣詢問或拒絕，有 `allow` 規則就執行。**設定 `Bash`、`Bash(*)` 這類放行全部命令的規則時，`rm -rf "$DIR"` 會直接執行，不論 `$DIR` 指向哪裡；建議不要這樣設定**，或讓模型改用明確的路徑。`Bash(rm *)` 在 v0.10.0 以前（含）也一樣；v0.11.0 起（尚未出版）不放行含變數的命令（D-219）。
 
 已知限制，下列寫法不會被認出來，仍可由 `allow` 規則或 `bypassPermissions` 放行：
 
-- `sh -c '…'`、`bash -c '…'` 等內嵌腳本、`eval`、`xargs rm`、`find -delete`、`find -exec`，以及程式自行寫入或刪除的檔案（例如 `git commit`、`python3 x.py`、`tee`、`dd`）。
+- `sh -c '…'`、`bash -c '…'` 等內嵌腳本：只適用 v0.10.0 以前（含）；v0.11.0 起會檢查（尚未出版，見上）。
+- shell 與 `-c` 之間有未加引號的變數，例如 `sh $X -c 'rm -rf ~'`：`$X` 是空的時會執行腳本，但檢查時把 `$X` 當成腳本檔。
+- 內容看不到的腳本，例如 `sh -c "$CMD"`、從其他檔案或環境變數讀入再執行的內容；以及 `eval`、`trap '…'`、`sh <<EOF`、`source <(…)`、`echo … | sh`、`python3 -c`、`fish -c`。
+- bash 才有的 here-doc 內 `${ 命令; }`，以及計算變數內容時才執行的命令替換，例如 `x='a[$(…)]'; ((x))`。
+- `xargs rm`、`find -delete`、`find -exec rm`，以及程式自行寫入或刪除的檔案（例如 `git commit`、`python3 x.py`、`tee`、`dd`）。
 - `mkdir`、`touch`、`cp` 等指令與重新導向的目標含變數時，只比對看得到的文字：`echo x > "$HOME/.bashrc"` 會詢問，`echo x > "$FILE"` 不會。
 - 同一個命令先用 `ln -s` 建立指向受保護路徑的連結，再經由該連結寫入。
 - `cp -r`、`mv` 搬移整個目錄時，不檢查目錄裡面的檔案。
 
 需要確實擋下時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
-**間接執行的刪除家目錄命令也不會被攔下（D-256，預計 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
+**間接執行的刪除家目錄命令也不會被攔下（D-256，預計 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`、`Bash(sh *)` 或 `Bash(bash *)`，v0.11.0 起檢查 `-c` 腳本後仍是如此；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
 
-（對應 D-135、D-193、D-256）
+（對應 D-135、D-193、D-194、D-256）
 
 ### system prompt 注入執行環境（SA-249）
 

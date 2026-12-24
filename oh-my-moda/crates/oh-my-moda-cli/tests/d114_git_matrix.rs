@@ -31,6 +31,9 @@ const COMMANDS: &[(&str, &str, &[&str])] = &[
     ("symbolic-ref", "proj", &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]),
     ("rev-parse <rev>^{commit}", "proj", &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]),
     ("rev-parse --absolute-git-dir", "proj", &["rev-parse", "--absolute-git-dir"]),
+    // `ExitWorktree` 刪除分支（D-249）；以建立代替刪除，兩者都會觸發 reference-transaction hook
+    ("for-each-ref", "proj", &["for-each-ref", "--format=%(worktreepath)", "refs/heads/main"]),
+    ("update-ref", "proj", &["update-ref", "--no-deref", "refs/heads/{n}", "HEAD"]),
 ];
 
 const FIX: &str = "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-six\n+ten\n";
