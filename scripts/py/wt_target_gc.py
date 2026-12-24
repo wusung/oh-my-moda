@@ -2,6 +2,9 @@
 """推進器規則 16 (c) 的 target-only 回收：閒置、沒人在用的任務 worktree 只刪 `<WT>/<名稱>/oh-my-moda/target`（建置產物）。
 由 scripts/py/disk_gc.py 在 wt-cleanup.sh --apply 之前呼叫（釋出量遠大於 wt-cleanup）；coordinator 也可手動乾跑。
 
+順序（PR-796 裁決，2026-12-24）：D-187 的 covers（讀不到 cwd／exe 的同使用者行程有證據落在 worktree 內，或無證據的 ommd）先於
+孤兒 ommd 例外執行，fail closed：孤兒 ommd 的 exe 恆讀不到，無法再以 exe 判定例外；殘留行程由 coordinator 手動清除。
+
 起因（2026-12-20 ~09:10）：根檔案系統 100%，221 個 worktree 中 94 個有 target/（每個 1.6～6.4G）。wt-cleanup.sh 只對
 MERGED（乾淨、能證明分支自己的 commit 已進 main → 整個 worktree 移除）與 STALE（未合入、乾淨 → 刪 target/）動手；
 分支已合入／PR 已關閉但仍有未提交改動、未結交接單等被判 ACTIVE／KEEP 的 worktree，target/ 永遠留著（coordinator 手動刪 45 個、釋出 155G）。

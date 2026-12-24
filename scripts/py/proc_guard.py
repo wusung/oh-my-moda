@@ -10,6 +10,10 @@
     · environ 的 PWD、OLDPWD、TMPDIR（絕對路徑值）
     · herdr pane_cwds（呼叫端給的 {pane_id: [cwd…]}，依 environ 的 HERDR_PANE_ID 對應；沒有就不加）
   不採用祖先行程的 cwd：父行程可能是 herdr 伺服器或已 cd 過的殼層，證據不可靠。
+  殘餘風險（PR-796 review 裁決，2026-12-24）：environ 與 argv 是行程啟動時的快照，行程之後 chdir 不會更新。
+    若快照的 PWD 不指向它實際所在的 worktree，covers() 可能漏掉該 worktree。不改成「ommd 證據未排除即涵蓋全部」：
+    swe-ommd 常駐，那會讓所有 worktree 永久 KEEP。接受此風險並由 lifecycle.md §7 記錄；swe-ommd 的 worktree 另由
+    herdr pane cwd 保護（wt_sweommd 傳入）。
 覆蓋（covers）：候選路徑 P 被 Unknown 涵蓋 ⇔ 有證據 e 使 e＝P 或 e 在 P 之下（與既有 in_use 規則一致；
   證據在 P 之上（例如 $HOME）不涵蓋 P，否則整個家目錄下的 worktree 會永遠被鎖）。
   沒有任何證據 → 無法定位：comm／argv0 為 ommd 者涵蓋所有路徑（不確定就不刪）；其他行程（systemd、sshd-session、
