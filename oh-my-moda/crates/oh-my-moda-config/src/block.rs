@@ -11,11 +11,14 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
+use crate::link_registry;
 use crate::managed_path::{is_absent, managed_settings_path};
 use crate::permission::resolve::resolve_path;
 
 mod fence;
+mod fixed_dirs;
 pub use fence::{glob_root, BlockContext, Fence};
+pub use fixed_dirs::{additional_directories, FixedDir};
 
 /// 兩個 block 鍵的有效狀態（any-true-wins：任一層 true 即生效，FR-172-02）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -66,7 +69,7 @@ fn all_setting_layers() -> Vec<(String, PathBuf)> {
 /// 傳回 `Err(())` 代表檔案無法讀取/解析（呼叫端自行判斷 fail-closed）；
 /// 鍵缺失或非布林回傳 `false`（非布林忽略並警告，不 fail-open，FR-172-01）。
 fn permissions_block_bools(path: &Path) -> Result<(bool, bool), ()> {
-    let content = std::fs::read_to_string(path).map_err(|_| ())?;
+    let content = link_registry::read_to_string(path).map_err(|_| ())?;
     let value: Value = serde_json::from_str(&content).map_err(|_| ())?;
     let Value::Object(obj) = value else { return Ok((false, false)) };
     let permissions = match obj.get("permissions") {
@@ -97,7 +100,8 @@ fn load_block_config() -> BlockConfig {
 
     for (layer, path) in all_setting_layers() {
         // managed 檔存在但讀不到（權限不足、斷掉的連結）不得略過，交給下方 fail-closed。
-        if !path.exists() && (layer != "managed" || is_absent(&path)) {
+        let actual = link_registry::locate(&path);
+        if !actual.exists() && (layer != "managed" || is_absent(&actual)) {
             continue;
         }
         match permissions_block_bools(&path) {
@@ -139,10 +143,10 @@ fn block_config() -> BlockConfig {
 pub(crate) fn collect_extra_dirs(layers: &[(String, PathBuf)]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     for (layer, path) in layers {
-        if !path.exists() || layer == "project" {
+        if layer == "project" || !link_registry::exists(path) {
             continue;
         }
-        let Ok(content) = std::fs::read_to_string(path) else { continue };
+        let Ok(content) = link_registry::read_to_string(path) else { continue };
         let Ok(value) = serde_json::from_str::<Value>(&content) else { continue };
         let Value::Object(obj) = value else { continue };
         let permissions = match obj.get("permissions") {
@@ -174,12 +178,6 @@ pub(crate) fn block_extra_dirs() -> Vec<PathBuf> {
     BLOCK_EXTRA_DIRS.get_or_init(extra_working_dirs).clone()
 }
 
-/// 同 [`working_directories`]，但不解析 `additionalDirectories` 的符號連結：沙箱只在會話開始時解析一次（REQ-073）。
-pub fn unresolved_working_directories(cwd: &Path) -> Vec<PathBuf> {
-    let extra = block_extra_dirs().into_iter().map(|d| cwd.join(d));
-    std::iter::once(cwd.to_path_buf()).chain(extra).chain(crate::add_dir::cli_dirs().iter().cloned()).collect()
-}
-
 /// working directories = canonicalize(cwd) ∪ user/managed/custom `permissions.additionalDirectories` ∪ `--add-dir`。
 pub fn working_directories(cwd: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
@@ -193,21 +191,10 @@ pub fn working_directories(cwd: &Path) -> Vec<PathBuf> {
     } else {
         dirs.push(cwd_abs.clone());
     }
-    for extra in block_extra_dirs() {
-        let abs = if extra.is_absolute() {
-            extra.clone()
-        } else {
-            cwd_abs.join(&extra)
-        };
-        let canon = abs.canonicalize().unwrap_or(abs);
-        if !dirs.iter().any(|d| d == &canon) {
-            dirs.push(canon);
-        }
-    }
-    // SA-015：`--add-dir`（註冊時已 canonicalize 並排除無效目錄）。
-    for dir in crate::add_dir::cli_dirs() {
-        if !dirs.contains(dir) {
-            dirs.push(dir.clone());
+    // 附加目錄已在啟動時固定（D-227）；cwd 會隨 `EnterWorktree` 改變，每次重新解析。
+    for dir in additional_directories(&cwd_abs) {
+        if !dirs.contains(&dir.real) {
+            dirs.push(dir.real);
         }
     }
     dirs
@@ -243,6 +230,11 @@ fn settings_files(cwd: &Path, home: Option<&Path>) -> Vec<PathBuf> {
         out.push(p);
     }
     out
+}
+
+/// `resolved` 是設定檔 `file`；沙箱命令正在換掉連結時，新舊兩個目標都算。
+fn is_settings_file(file: &Path, resolved: &Path, cwd: &Path) -> bool {
+    resolve_path(file, cwd).as_deref() == Some(resolved) || link_registry::resolve(&cwd.join(file)).as_deref() == Some(resolved)
 }
 
 /// 呼叫要存取的目標；`None` 表示不受兩個鍵限制（或缺少參數，由工具自行回報）。
@@ -312,7 +304,7 @@ fn block_decision_with_config(
             let key = "permissions.blockWritesOutsideWorkingDirectories";
             let Some(resolved) = resolve_path(&target, ctx.cwd) else { return Some(fail_closed_deny(key, &target)) };
             // settings 檔自我保護優先（FR-172-06）。
-            if settings_files(ctx.cwd, ctx.home).iter().any(|f| resolve_path(f, ctx.cwd).as_ref() == Some(&resolved)) {
+            if settings_files(ctx.cwd, ctx.home).iter().any(|f| is_settings_file(f, &resolved, ctx.cwd)) {
                 return Some(format!(
                     "permission denied by settings: {key} blocks write to settings file '{}'; settings files always protected when blockWrites is on",
                     target.display()

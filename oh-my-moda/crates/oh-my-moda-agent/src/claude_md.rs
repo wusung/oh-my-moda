@@ -122,10 +122,10 @@ fn load_layers(layers: Vec<ClaudeMdLayer>) -> ClaudeMdInjection {
     let mut blocks = Vec::new();
     let mut warnings = Vec::new();
     for layer in layers {
-        if !layer.path.exists() {
+        if !oh_my_moda_config::link_registry::exists(&layer.path) {
             continue;
         }
-        match std::fs::read_to_string(&layer.path) {
+        match oh_my_moda_config::link_registry::read_to_string(&layer.path) {
             Ok(content) => blocks.push(render_layer(layer.tag, &layer.path, &content)),
             Err(e) => warnings.push(format!(
                 "ommd: warning: cannot read AGENTS.md layer '{}' at {}: {}",

@@ -3,6 +3,7 @@
 //! `project`／`local` 層的 `permissions.defaultMode`（舊鍵 `mode`）為 `bypassPermissions`／`auto`，
 //! 或 `permissions.prompts` 為 `auto` 時，在合併前移除，較低優先層的值因此保留。
 //! 與資料夾是否受信任無關。使用者層、`custom`（`--settings`）、managed 與命令列旗標不受影響。
+use crate::link_registry::canonicalize;
 use crate::permission_mode::PermissionMode;
 use crate::permission_prompts::PermissionPrompts;
 use serde_json::{Map, Value};
@@ -19,7 +20,7 @@ impl ProjectModeGuard {
         let user_files = candidates
             .iter()
             .filter(|(layer, _)| !is_project_layer(layer))
-            .filter_map(|(_, path)| path.canonicalize().ok())
+            .filter_map(|(_, path)| canonicalize(path).ok())
             .collect();
         Self { user_files }
     }
@@ -46,7 +47,7 @@ impl ProjectModeGuard {
     }
 
     fn is_user_file(&self, path: &Path) -> bool {
-        path.canonicalize().is_ok_and(|real| self.user_files.contains(&real))
+        canonicalize(path).is_ok_and(|real| self.user_files.contains(&real))
     }
 }
 

@@ -1,6 +1,7 @@
 //! 各技能來源的掃描。
 
 use super::{frontmatter, SkillEntry, SkillSource};
+use oh_my_moda_config::link_registry::locate;
 use std::path::{Path, PathBuf};
 
 /// 命令子目錄的最大深度（避免符號連結迴圈）。
@@ -33,13 +34,13 @@ pub(super) fn collect(roots: &SkillRoots, warnings: &mut Vec<String>) -> Vec<Ski
         project_dirs(&roots.cwd).into_iter().map(|d| d.join(".claude")).filter(|d| Some(d) != user.as_ref()).collect();
     let mut out = Vec::new();
     if let Some(user) = &user {
-        scan_skills(&user.join("skills"), SkillSource::User, &mut out, warnings);
+        scan_skills(&locate(&user.join("skills")), SkillSource::User, &mut out, warnings);
     }
     for base in projects.iter().map(|p| p.join("skills")).chain(roots.configured.iter().cloned()) {
-        scan_skills(&base, SkillSource::Project, &mut out, warnings);
+        scan_skills(&locate(&base), SkillSource::Project, &mut out, warnings);
     }
     for base in user.iter().chain(&projects) {
-        scan_commands(&base.join("commands"), "", 0, &mut out, warnings);
+        scan_commands(&locate(&base.join("commands")), "", 0, &mut out, warnings);
     }
     for plugin in &roots.plugins {
         scan_plugin(plugin, &mut out, warnings);
@@ -110,7 +111,7 @@ fn file_name(path: &Path) -> String {
 
 /// 解析一個技能檔；`name` 由 frontmatter `name` 決定呼叫名稱。
 fn load(file: &Path, source: SkillSource, name: impl FnOnce(Option<&str>) -> String) -> anyhow::Result<SkillEntry> {
-    let parsed = frontmatter::parse(&std::fs::read_to_string(file)?)?;
+    let parsed = frontmatter::parse(&oh_my_moda_config::link_registry::read_to_string(file)?)?;
     let name = name(parsed.name.as_deref());
     if name.is_empty() || name.chars().any(|c| c.is_control() || c.is_whitespace()) {
         anyhow::bail!("invalid skill name {name:?}");

@@ -77,7 +77,7 @@ pub fn is_listed(home: &Path, dir: &Path) -> bool {
 /// 信任清單對 `dir` 的判定。
 fn listed_level(home: &Path, dir: &Path) -> TrustLevel {
     let Ok(dir) = dir.canonicalize() else { return TrustLevel::Untrusted };
-    let Ok(text) = std::fs::read(list_path(home)) else { return TrustLevel::Untrusted };
+    let Ok(text) = crate::link_registry::read(&list_path(home)) else { return TrustLevel::Untrusted };
     let entries = parse_entries(home, &text);
     if covered(&entries, &dir) {
         // repo 內：`covered` 不會越過 repo 根目錄，該項目必在信任單位之內。
@@ -98,7 +98,7 @@ fn parse_entries(home: &Path, text: &[u8]) -> Vec<PathBuf> {
         .filter(|line| !line.is_empty() && !line.starts_with(b"#"))
         .filter_map(line_path)
         .filter(|path| path.is_absolute())
-        .filter_map(|path| path.canonicalize().ok())
+        .filter_map(|path| crate::link_registry::canonicalize(&path).ok())
         .filter(|path| path.parent().is_some() && Some(path) != home.as_ref())
         .collect()
 }
