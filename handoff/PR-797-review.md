@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-797-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ba6dd8b89990033828d8ad203f31d9d370922232
+**Review：** FAIL
+- SA-017｜實作缺陷｜刪掉既有行為：舊 `get_effective_tools_tools`（tools.rs 原第 533 行）以 `builtin_fully_denied(settings, …)` 移除設定檔 `permissions.deny` 的裸名內建工具；新程式的 `apply`（tools/selection.rs）與 `Agent::new` 不做此過濾。`remove_denied_tools`／`drop_denied_tools` 只在 `-p`（commands/default.rs:146）與互動（interactive.rs:135）呼叫，`agent-prompt`、`forward-subagent`、`session`、`plugin` 四個入口建立的 agent 仍會把被 deny 的內建工具（如 Bash）送往模型，違反 REQ-013 裸名 deny 自模型移除與 REQ-016 FR-016-06。四個入口的測試也未覆蓋。修正：四入口建立 agent 後呼叫 `remove_denied_tools`，並補對應測試後重推原分支 swe-20262361。
+
+判定依據（僅讀碼，未執行測試）：checks.md 列出的兩個 crates/ 外檔案（docs/notes/swe/SA-017.md、oh-my-moda/docs/usage.md）與任務相關；無憑證、無備份檔、無 scripts／hooks／.claude 改動、無巢狀目錄。REQ-016 的 AC-016-01～10 與 REQ-050 的 AC-050-01～03、05、12 在讀碼層面與斷言相符。AC-016-11（SessionStart 實測）與 AC-050-04（skill 內嵌 shell）依 PM 釐清延後，不計為缺陷。非阻擋觀察：`--tools` 改為變長引數後，`--tools Read "提示詞"` 會把提示詞當成工具名吞掉，CC 同行為且符合 FR-016-01，不列為缺陷。
