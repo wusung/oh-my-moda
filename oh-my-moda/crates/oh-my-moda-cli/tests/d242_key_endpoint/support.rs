@@ -23,6 +23,9 @@ pub const LEGACY_WARNING: &str = "偵測到舊版環境變數";
 
 /// 提示內含這些字串時，stub 改變回覆。
 pub const CALL_BASH: &str = "D242-CALL-BASH";
+/// 提示含「此字串＋命令＋`;`」時，stub 要求以 Bash 執行該命令；命令不可含引號。
+#[allow(dead_code)] // D-145 使用
+pub const RUN: &str = "D145-RUN=";
 pub const CALL_AGENT: &str = "D242-CALL-AGENT";
 pub const FAIL_MAIN: &str = "D242-FAIL-MAIN";
 pub const SUB_PROMPT: &str = "D242-SUB-PROMPT";
@@ -330,6 +333,9 @@ fn respond(request: &str, bash_env: &Path) -> (&'static str, String) {
     if !request.contains("tool_result") {
         if request.contains(CALL_BASH) {
             return tool("bash", json!({"command": format!("env -0 > '{}'", bash_env.display())}));
+        }
+        if let Some((command, _)) = request.split_once(RUN).and_then(|(_, rest)| rest.split_once(';')) {
+            return tool("bash", json!({"command": command}));
         }
         if request.contains(CALL_AGENT) {
             let input = json!({"description": "d", "prompt": SUB_PROMPT, "subagent_type": "general-purpose"});

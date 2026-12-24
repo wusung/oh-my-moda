@@ -97,9 +97,10 @@ mod unix {
         let _ = store.save(&record);
         let log = Arc::new(Mutex::new(log));
         let exe = std::env::current_exe().unwrap_or_else(|_| "ommd".into());
-        let spawned = Command::new(exe)
+        let mut cmd = Command::new(exe);
+        super::super::trust::link_child(&mut cmd, super::super::trust::WORKER_ENV, &record.id, store);
+        let spawned = cmd
             .args(std::env::args().skip(1))
-            .env(super::super::trust::WORKER_ENV, &record.id)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

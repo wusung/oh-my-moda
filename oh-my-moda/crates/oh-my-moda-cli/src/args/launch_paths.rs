@@ -67,7 +67,7 @@ fn check(args: &Args, base: &Path) -> Result<(), String> {
 }
 
 /// 行內 JSON：以 `{` 開頭，語法錯誤時也不當成檔名。
-fn inline(value: &Path) -> Option<&str> {
+pub(crate) fn inline(value: &Path) -> Option<&str> {
     value.to_str().map(str::trim).filter(|text| text.starts_with('{'))
 }
 

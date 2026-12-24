@@ -313,6 +313,56 @@ ommd --settings '{"theme":"dark"}' --print "測試"
 ommd --settings "$PWD/settings.json" --setting-sources user --print "測試"
 ```
 
+### 設定檔的 `env`（D-145）
+
+適用於 v0.12.0 起（尚未出版）。設定檔的 `env` 在啟動時寫入 ommd 的環境，ommd 自己與它執行的命令都會使用：
+
+```json
+{
+  "env": {
+    "HTTPS_PROXY": "http://proxy.example.com:8080",
+    "MY_PROJECT_MODE": "test"
+  }
+}
+```
+
+| 優先序 | 來源 |
+|---|---|
+| 1 | 命令列旗標，例如 `--max-tokens` |
+| 2 | managed 設定 |
+| 3 | `--settings`／`OMMD_SETTINGS_FILE` 指定的檔案 |
+| 4 | `~/.ommd/settings.json` |
+| 5 | `~/.claude/settings.json` |
+| 6 | 啟動 ommd 的 shell |
+
+- **行為變更：** 同名變數改為設定檔優先於 shell。shell 的值沒有作用時，請檢查上列設定檔。各變數分別合併。
+- **不要在 `env` 放機密。** 除了「Bash 工具與 hook 的子程序環境移除憑證變數」一節列出的金鑰變數，其他變數會傳給所有子程序：Bash 命令、hook、`statusLine`、stdio MCP 伺服器、外掛安裝命令。
+- **專案設定檔（`.claude/settings.json`、`.claude/settings.local.json`）的 `env` 尚不生效**，資料夾已受信任時也一樣，沒有提示。
+- **執行中修改 `env` 不會生效**，請重新啟動 ommd。背景工作階段用 `ommd respawn` 重新啟動後採用新的值。
+- `--setting-sources` 沒有包含 `user` 時，不使用使用者設定的 `env`。`--safe-mode` 不影響 `env`。
+- 舊名與新名同時存在時，`OMMD_*` 仍優先於 `ANTHROPIC_*`，不論寫在哪裡。
+
+值的規則：
+
+- 字串原樣使用，不展開 `$VAR`、`${VAR}`。數字與布林值轉為文字。
+- 空字串會把變數設成空值，可以用來取消 shell 的設定，例如 `"HTTPS_PROXY": ""`。
+- `null`、陣列、物件，以及含 `=` 的名稱會略過，並在 stderr 警告檔案與名稱。警告不顯示值。
+
+代理變數的大小寫視為不同名稱。`https_proxy` 與 `HTTPS_PROXY` 都有值時使用小寫，不論寫在 shell 或設定檔；`http_proxy`、`all_proxy`、`no_proxy` 相同。shell 已設小寫時，設定檔也請寫小寫。
+
+`HOME` 只影響 ommd 執行的命令；ommd 仍以啟動時的家目錄尋找設定檔、信任清單與憑證。
+
+下列變數寫在 `env` 無效，只寫入除錯紀錄：
+
+- 決定讀哪些設定或是否信任：`OMMD_SETTINGS_FILE`、`OMMD_SETTING_SOURCES`、`OMMD_MANAGED_SETTINGS_FILE`、`OMMD_TRUST_WORKSPACE`
+- ommd 自己設定的：`OMMD_SESSION_ID`、`OMMD_NONINTERACTIVE`、`OMMD_SCRATCHPAD_DIR`、`OMMD_INTERRUPT_DIR`、`OMMD_SKILL_DIR`、`OMMD_SKILL_NAME`、`OMMD_BG_*`
+- 以上變數的 `OMD_*` 舊名
+- Claude Code 在設定檔也忽略的變數，例如 `CLAUDE_CODE_REMOTE`。完整清單見 `crates/oh-my-moda-config/src/settings_env/blocked.rs`
+
+要確認哪些變數生效，加上 `--debug-file <檔案>` 執行；除錯紀錄列出變數名稱與提供它的檔案，不含值。
+
+（對應 D-145 / REQ-297 FR-297-01～06、11）
+
 ### --fork-session 旗標
 
 ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
@@ -1410,9 +1460,9 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
 
 **連線到模型端點的已知限制：**
 
-- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線，沒有提示（D-145，v0.8.0 起，預計 v0.12.0 修正）。** 寫在使用者、專案設定檔、`~/.claude/settings.json` 或 `--settings` 指定的檔案都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定，例如 `export HTTPS_PROXY=http://proxy.example.com:8080`，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。
+- **v0.8.0～v0.11.0：寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線，沒有提示（D-145）。** 這些版本請在啟動 ommd 的 shell 設定，例如 `export HTTPS_PROXY=http://proxy.example.com:8080`，並確認代理端有收到請求。v0.12.0 起（尚未出版），使用者設定、managed 設定與 `--settings` 的 `env` 都會生效，見「設定檔的 `env`」；專案設定檔的 `env` 仍不生效，也沒有提示。
 - **v0.10.0 以前：代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線（D-245）。** `HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`，例如 `HTTPS_PROXY=http://proxy.example.com:8080`。設定後先確認代理端有收到請求，再開始使用。v0.11.0 起（尚未出版），網址無法解析時不會直接連線：
-  - `HTTP_PROXY`、`HTTPS_PROXY`（含小寫）：會連線的命令在送出任何請求前以結束碼 1 結束，並指出是哪個變數；`NO_PROXY` 包含端點時也一樣。`ommd --version` 等不連線的命令不受影響。使用者設定檔與 `--settings` 的 `env` 也會檢查這些變數，但只檢查格式：格式正確的代理目前仍不會使用（見上一項，D-145）。
+  - `HTTP_PROXY`、`HTTPS_PROXY`（含小寫）：會連線的命令在送出任何請求前以結束碼 1 結束，並指出是哪個變數；`NO_PROXY` 包含端點時也一樣。`ommd --version` 等不連線的命令不受影響。使用者設定檔與 `--settings` 的 `env` 也會檢查這些變數，訊息會寫出是哪個檔案。v0.11.0 只檢查格式，不使用設定檔的代理（見上一項）。v0.12.0 起（尚未出版），`ommd respawn` 停止舊行程之前，也會檢查該工作階段 `--settings` 的代理。
   - `ALL_PROXY`（含小寫）：照常啟動，要經過它的請求才會失敗。`NO_PROXY` 包含的主機仍直接連線；另外設了可用的 `HTTP_PROXY` 或 `HTTPS_PROXY` 時改用該代理。
   - 省略 `http://` 的 `主機:連接埠` 視為 `http://`；空白的值視為沒有設定。錯誤訊息不會顯示變數的值。
 - **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線，沒有提示（SA-376，v0.8.0 起，預計 v0.12.0 修正）。** `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 都一樣。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。
@@ -1441,7 +1491,7 @@ CLAUDE_CODE_AUTO_MODE_MODEL=<模型> ommd --permission-mode auto
 { "env": { "CLAUDE_CODE_AUTO_MODE_MODEL": "<模型>" } }
 ```
 
-- 優先順序：shell 環境變數、managed 設定、`--settings`／`OMMD_SETTINGS_FILE` 指定的檔案、使用者設定、會話主模型。
+- 優先順序：managed 設定、`--settings`／`OMMD_SETTINGS_FILE` 指定的檔案、使用者設定、shell 環境變數、會話主模型。v0.11.0 以前 shell 環境變數最優先；v0.12.0 起（尚未出版）改為設定檔優先，見「設定檔的 `env`」。
 - 專案內的設定檔（含 `.claude/settings.local.json`）不能指定分類器模型。`--safe-mode` 與一般模式相同。
 - 分類器失敗時不會放行：互動模式改為詢問，`-p` 拒絕執行。訊息會列出模型名稱、失敗類別與處理方式。
 - 除錯紀錄含分類器模型、判定結果與耗時，不含機密參數。
@@ -3429,6 +3479,7 @@ ommd -p --safe-mode "<訊息>"
 - 不清理過期的工作階段（`cleanupPeriodDays`）。
 - `AGENTS.md`、MCP 伺服器與 `--agents` 目前仍會載入。
 - 啟動時在 stderr 說明停用與保留的項目，stdout 不受影響。
+- 設定檔的 `env` 照常生效。v0.12.0 起（尚未出版），在 `env` 設 `CLAUDE_CODE_SAFE_MODE` 為 `1`、`true`、`yes` 或 `on` 等同 `--safe-mode`；設為其他值不能關閉 `--safe-mode`。
 
 （對應 D-174 / REQ-051 FR-051-03～08）
 
@@ -4267,7 +4318,7 @@ ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會�
 
 `OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS`、`MCP_CLIENT_SECRET`
 
-其他變數（`PATH`、`HOME`、`HTTPS_PROXY`、自訂變數等）照常傳入。
+其他變數（`PATH`、`HOME`、`HTTPS_PROXY`、自訂變數等）照常傳入。v0.12.0 起（尚未出版），設定檔 `env` 的自訂變數也會傳入，所以不要在 `env` 放機密。
 
 ```bash
 ommd -p "執行 env | grep OMMD_AUTH_TOKEN"   # 子程序的環境中沒有這個變數

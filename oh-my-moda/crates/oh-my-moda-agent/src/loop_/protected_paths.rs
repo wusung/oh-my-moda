@@ -6,6 +6,7 @@ use crate::tool::memory::MemoryTool;
 use oh_my_moda_config::permission::protected::{self, Session};
 use oh_my_moda_config::permission::{classify_tool_in, readonly, ToolClass};
 use oh_my_moda_config::settings::PermissionMode;
+use oh_my_moda_config::settings_env::command_home;
 use serde_json::Value;
 use std::path::Path;
 
@@ -21,7 +22,14 @@ impl AgenticLoop {
         }
         // D-249：免權限的工具，這次呼叫會造成損失時仍需要權限。
         let requires_permission = self.tools.get(tool_name).is_none_or(|t| t.requires_permission() || t.loss(args).is_some());
-        classify_tool_in(tool_name, args, cwd, home, requires_permission, &self.protected_session(cwd, home))
+        let session = self.protected_session(cwd, home);
+        let class_at = |home| classify_tool_in(tool_name, args, cwd, home, requires_permission, &session);
+        let class = class_at(home);
+        // 設定檔可以另外指定命令的 `HOME`（D-145）；檔案工具由 ommd 執行，不受影響。
+        match command_home() {
+            Some(other) if tool_name == "bash" && Some(other.as_path()) != home => stricter(class, class_at(Some(&other))),
+            _ => class,
+        }
     }
 
     fn protected_session(&self, cwd: &Path, home: Option<&Path>) -> Session {
@@ -32,6 +40,17 @@ impl AgenticLoop {
             memory: MemoryTool::dir_from_env(cwd, home),
             extra: protected::startup().to_vec(),
         }
+    }
+}
+
+/// 同一個命令以兩個 `HOME` 分類的結果不同時，取較嚴格的。
+fn stricter(a: ToolClass, b: ToolClass) -> ToolClass {
+    let guarded = |class: &ToolClass| matches!(class, ToolClass::Guarded { .. } | ToolClass::UnresolvablePath(_));
+    match (a, b) {
+        (a, _) if guarded(&a) => a,
+        (_, b) if guarded(&b) => b,
+        (a, b) if a == b => a,
+        _ => ToolClass::Other,
     }
 }
 

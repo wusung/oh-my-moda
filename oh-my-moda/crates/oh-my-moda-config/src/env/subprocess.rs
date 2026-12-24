@@ -10,9 +10,14 @@ use std::process::Command;
 ///
 /// 必須在套用設定明確給的環境變數**之前**呼叫，否則會連明確給的值一起移除。
 /// tokio 的 `Command` 以 `as_std_mut()` 傳入。
+///
+/// 設定檔 `env` 的 `HOME` 不寫入 ommd 自己的環境，也在這裡交給子程序（D-145）。
 pub fn remove_inherited_credentials(cmd: &mut Command) {
     for var in SENSITIVE_ENV_VARS {
         cmd.env_remove(var);
+    }
+    if let Some(home) = crate::settings_env::settings_home() {
+        cmd.env("HOME", home);
     }
 }
 

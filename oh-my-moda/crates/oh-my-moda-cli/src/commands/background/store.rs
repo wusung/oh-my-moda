@@ -78,7 +78,11 @@ impl BackgroundSessionStore {
     /// Directory used for background session files.
     /// Override with the `OMMD_BACKGROUND_SESSIONS_DIR` environment variable;
     /// defaults to `~/.moda/background-sessions`.
+    /// 由另一個 ommd 為某份紀錄啟動時，使用它的目錄。
     pub fn default_dir() -> PathBuf {
+        if let Some(dir) = super::trust::linked_store() {
+            return dir.to_path_buf();
+        }
         if let Some(dir) = oh_my_moda_config::env::lookup_env("OMMD_BACKGROUND_SESSIONS_DIR") {
             if !dir.is_empty() {
                 return PathBuf::from(dir);
@@ -96,6 +100,10 @@ impl BackgroundSessionStore {
 
     pub fn with_default_dir() -> Self {
         Self::new(Self::default_dir())
+    }
+
+    pub(super) fn dir(&self) -> &std::path::Path {
+        &self.dir
     }
 
     fn record_path(&self, id: &Uuid) -> PathBuf {
