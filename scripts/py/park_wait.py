@@ -29,6 +29,8 @@
                                                             **分支：** 指向本任務，不比 mtime）；CLOSED 另外：標記之後出現「停放當時沒有」的結案行
                                                             （close_marker CLOSE_RE）或另一張 swe 派工單絕對路徑（快照 .pump/park-snap-<ID>-pr<N>，
                                                             前置 PR OPEN 時每輪更新）
+  park_wait.py --root R parked <TaskID>                     停放中（該任務最新〔swe 編號最大〕的 swe 派工單有標記、前置 PR OPEN 或狀態查不到，用快取）：印 `N` 或 `N 狀態查不到`，exit 0；否則 exit 1
+                                                            → 印前置 PR 編號、exit 0；否則 exit 1（swe-fix-start.sh 用：停放中不重派，TLA+ 缺陷 1）
 """
 import glob
 import hashlib
@@ -48,6 +50,7 @@ from close_marker import CLOSE_RE  # noqa: E402
 MARK_RE = re.compile(r"^\s*\*\*等前置\s*PR\s*[：:]\s*\*\*\s*#?(\d+)\b")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 LABEL_RE = re.compile(r"-((?:rel-)?swe-[0-9]+)\.md$")
+TASK_LBL_RE = re.compile(r"(?:rel-)?swe-[0-9]+")
 TID_RE = re.compile(rf"Task ID:\**\s*({L.TASK_RE}(?:-[A-Za-z0-9._]+)*)")
 STATES = ("OPEN", "MERGED", "CLOSED")
 AGENT_COMMS = frozenset({"claude", "moda", "codex"})   # agent 本身；node 不算（背景 node 程序同樣會被中斷，PR #757 review）
@@ -138,6 +141,29 @@ def pr_opened(ctx, tid, lbl, text, wts):
     br = dict(wts).get(wt) or f"{tid}-{lbl}"
     recs = [ctx.handoff / f"{tid}-merge-platform.md", *sorted((ctx.handoff / "archive").glob(f"{glob.escape(tid)}-merge-platform*.md"))]
     return next((str(r) for r in recs if r.is_file() and SF.record_points_to(r, wt, br)), "")
+
+
+def latest_task_ticket(hdir, tid):
+    """任務最新的 swe 派工單 handoff/<TaskID>-(rel-)swe-<n>.md（swe 編號最大；不比 mtime）；沒有 → None。"""
+    best = None
+    for p in hdir.glob(f"{glob.escape(tid)}-*swe-*.md"):
+        lbl = p.name[len(tid) + 1:-3]
+        if TASK_LBL_RE.fullmatch(lbl) and (best is None or label_no(lbl) > best[0]):
+            best = (label_no(lbl), p)
+    return best[1] if best else None
+
+
+def parked(ctx, tid, ttl=0):
+    """停放中 → (前置 PR 編號, 狀態)；否則 None。swe-fix-start.sh 據此不重派（TLA+ 缺陷 1）。
+    最新 swe 派工單有標記且前置 PR 為 OPEN，或狀態查不到（gh 暫時失敗；不寫快取，下一輪重查）都算停放——
+    只有明確 MERGED／CLOSED 才照常重派（PR #776 review：查不到就重派會寫出無標記的新派工單，停放永久失效）。"""
+    h = latest_task_ticket(ctx.handoff, tid)
+    text = SF.read(h) if h else ""
+    n = marker(text) if "等前置" in text else None
+    if n is None:
+        return None
+    st = pr_state(ctx, n, ttl)
+    return (n, st) if st in ("OPEN", "") else None
 
 
 def pr_state(ctx, n, ttl=0, write=True):
@@ -347,10 +373,16 @@ def scan(ctx, ttl, tabs_json=""):
 
 def main(argv):
     if len(argv) < 3 or argv[0] != "--root":
-        print("用法：park_wait.py --root R check|pump <label> <tab_id> <worktree>｜--root R scan", file=sys.stderr)
+        print("用法：park_wait.py --root R check|pump <label> <tab_id> <worktree>｜--root R scan｜--root R parked <TaskID>", file=sys.stderr)
         return 2
     ctx, cmd = L.Ctx(argv[1]), argv[2]
     ttl = int(os.environ.get("PARK_PR_TTL") or 300)
+    if cmd == "parked" and len(argv) >= 4:
+        r = parked(ctx, argv[3], ttl)
+        if r is None:
+            return 1
+        print(r[0] if r[1] == "OPEN" else f"{r[0]} 狀態查不到")
+        return 0
     if cmd == "scan":
         for k, msg in scan(ctx, ttl, sys.stdin.read() if not sys.stdin.isatty() else ""):
             print(f"{k}\t{msg}")

@@ -10,10 +10,12 @@
 輸出一行（exit 一律 0）：
   skip        `SWE-FIX STARTED`* 或含「排隊」「已在修」，或暫停中且與上次記錄不同（首次／理由改了）→ 記 log、不推
   quiet       暫停中且與上次記錄相同 → 不記 log、不推
+              停放中（`SWE-FIX SKIP <TaskID> 等前置 PR #N（停放中）`，TLA+ 缺陷 1）與暫停同等處理：首次／PR 編號改了 skip，之後 quiet
   triage      其他（含其他 SKIP 原因）→ 記 log、推 triage
   rel-triage  同上，Task ID 為 `RELEASE-v*`／`REGRESS-*`／`*-backport-*` → 推 rel-triage
-暫停的判定只認開頭 `SWE-FIX SKIP <TaskID> 暫停中`（swe-fix-start.sh 暫停那一行的格式）；其他訊息含「暫停中」字樣不算。
-狀態檔：<state-dir>/vfpause-<TaskID>（內容＝上次記錄的暫停行）；結果不是暫停 → 刪除，下次暫停再記一行。
+暫停的判定只認開頭 `SWE-FIX SKIP <TaskID> 暫停中`／`SWE-FIX SKIP <TaskID> 等前置 PR #`（swe-fix-start.sh 暫停／停放那一行的格式）；
+其他訊息含「暫停中」「停放中」字樣不算。
+狀態檔：<state-dir>/vfpause-<TaskID>（內容＝上次記錄的暫停／停放行）；結果不是暫停／停放 → 刪除，下次再記一行。
 """
 import argparse
 import fnmatch
@@ -30,7 +32,7 @@ def state_file(state_dir: str, task_id: str) -> Path:
 
 def route(state_dir: str, task_id: str, result: str) -> str:
     sf = state_file(state_dir, task_id)
-    if result.startswith(f"SWE-FIX SKIP {task_id} 暫停中"):
+    if result.startswith((f"SWE-FIX SKIP {task_id} 暫停中", f"SWE-FIX SKIP {task_id} 等前置 PR #")):
         try:
             if sf.read_text(encoding="utf-8") == result:
                 return "quiet"
