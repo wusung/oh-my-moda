@@ -362,5 +362,24 @@ perl -pi -e 's#(檔案不附，訊息照常送出。)#$1附上後超過模型的
 5. **呼叫 Edit tool** 把本檔最後一行 `REPLY-PENDING` 換成 commit hash、第 4 項的原始輸出與「未跑測試」。
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-329-5-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
-## Reply
-REPLY-PENDING
+8e7e6ba1bf0d7e4ddc2bd3ff3204ede8b64f7d70
+第4項原始輸出：
+===STATUS===
+===SHOW STAT===
+commit 8e7e6ba1bf0d7e4ddc2bd3ff3204ede8b64f7d70
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 18:22:42 2026 +0800
+
+    SA-329: 限制 @路徑 附上內容的總量（試跑）
+
+ docs/usage.md                                      |  2 +-
+ oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs    |  2 +-
+ .../oh-my-moda-agent/src/loop_/mention_files.rs    | 26 +++++----
+ .../crates/oh-my-moda-agent/src/loop_/streaming.rs |  2 +-
+ .../oh-my-moda-agent/src/loop_/user_messages.rs    | 16 ++++--
+ .../oh-my-moda-agent/src/mentions/collect.rs       | 29 ++++++++--
+ .../oh-my-moda-agent/src/mentions/collect/tests.rs | 14 ++++-
+ .../crates/oh-my-moda-agent/tests/sa329_total_limit.rs | 62 ++++++++++++++++++++++
+ 8 files changed, 127 insertions(+), 26 deletions(-)
+
+未跑測試

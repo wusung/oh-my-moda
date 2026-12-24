@@ -5,7 +5,7 @@
 # 出版線修正（Task ID 為 RELEASE-v*／REGRESS-*／*-backport-*，或帶 --rel；使用者 2026-12-10 出版資源獨立）：tab label rel-swe-<next_n swe>、名額 REL_CAP（不佔 swe CAP，swe 也不佔它）
 # MAIN-CI-fail-<sha>（main CI 壞了，2026-12-16）：沒有 worktree → scripts/py/main_broken.py fix-worktree 從 origin/main 開 <ROOT>-wt/<ID>-<label>；名額 CAP+1（main 擋住所有 PR，優先）；帶 --no-overflow（main_broken.py fix-dispatch：單有「**偶發：**」且 main 不是紅的）→ 一般 CAP，不超額。
 # 做法：沿用原分支與 worktree（不另開分支）；開 swe-<下一個編號> tab（cwd＝原 worktree），寫修正交接單 handoff/<TaskID>-swe-N.md，派工。
-# 最後一行：SWE-FIX STARTED <label> <pane> | SWE-FIX SKIP <原因>
+# 最後一行：SWE-FIX STARTED <label> <pane> | SWE-FIX SKIP <原因>（暫停：SWE-FIX SKIP <ID> 暫停中（…）；停放：SWE-FIX SKIP <ID> 等前置 PR #N（停放中））
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
 id=${1:?用法：swe-fix-start.sh <TaskID> [--rel]}
@@ -15,6 +15,8 @@ mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
 [ -f "$vf" ] || { echo "SWE-FIX SKIP 沒有 $vf"; exit 0; }
 # 暫停（2026-12-07 SA-203：根因在主幹本身，再開 dev-N 只會重複無效修正）：verify-fail 有「**暫停：**」行就不開，由 triage 移除該行後恢復
 grep -q '^\*\*暫停：\*\*' "$vf" && { echo "SWE-FIX SKIP $id 暫停中（$(grep -m1 '^\*\*暫停：\*\*' "$vf")）"; exit 0; }
+# 停放（TLA+ 缺陷 1，2026-12-24）：該任務最新的 swe 派工單有「**等前置 PR：** #N」且 #N 仍 OPEN → 不開（原 tab 是停放邏輯關的；#N 合入／關閉後由規則 2b 通知 lead）
+pk=$(python3 -I "$(dirname "$0")/py/park_wait.py" --root "$ROOT" parked "$id") && { echo "SWE-FIX SKIP $id 等前置 PR #$pk（停放中）"; exit 0; }   # pk＝N 或「N 狀態查不到」（gh 失敗也不重派，PR #776 review）
 wt=$(mr_wt "$mr" "$id"); mf=""; [[ $id == MAIN-CI-fail-* ]] && mf=1   # main CI 壞了：沒有 worktree 就從 origin/main 新開、名額可超過 CAP 1 個
 [ -n "$wt$mf" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
 c=$CAP; [ -n "$rel" ] && c=$REL_CAP; [ -n "$mf" ] && [ "${2:-}" != --no-overflow ] && c=$((CAP+1)); s=$(role_count "${rel}swe"); [ "$s" -lt "$c" ] || { echo "SWE-FIX SKIP ${rel}swe 已達上限 $s/$c，排隊"; exit 0; }
