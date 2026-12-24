@@ -265,3 +265,17 @@
 - **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。rc.4 由 rc 同意閘門阻擋，rel-pm 不啟動。
 - **版號**：維持 v0.12.0（開放線），不變更。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
+
+### 複查（rel-pm，2026-12-25 05:29，main@71cc4cb36）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽**（`scripts/release.sh --plan-picks 0.12.0`，唯讀）：`基底=main@71cc4cb36`，任務清單與 04:58 相同，計畫排除無，picks=0、reverts=0、skipped=0。
+- **切分支條件**（與 04:58 相同，無變化）：
+  - D-187：PR #804 `gh pr view` 唯讀為 OPEN，未合入。
+  - SA-017：PR #797 已合入（`624e422bc`），backlog 仍為 In Progress，待 lead 核對。
+  - SA-303：backlog In Progress，無合入紀錄。
+  - 切點紀錄漏列修正：`handoff/RELEASE-cut-tasks-multi-id-coordinator.md` 無 coordinator 完成紀錄，未達成。
+  - 分批任務核對：SA-050 為 Redo，第 1 批已合入（#797），須 PM 拆出新代號後才可標記，未達成。
+- **D-197 與 PR #810**：D-197 條件 2 依賴 `repeat-d197` CI，PR #810 仍為 OPEN，需使用者合併後手動觸發；不影響 v0.12.0 切分支條件，但 D-197 若要列入正式版，須等該證據。
+- **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
+- **版號**：維持 v0.12.0（開放線），不變更。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
