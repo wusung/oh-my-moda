@@ -296,3 +296,27 @@ Date:   Thu Dec 24 17:09:58 2026 +0800
 ```
 
 測試：未跑測試（交接單為試跑，未執行 cargo test）。
+
+## 退回修正 1
+`tests.rs` 的無效範圍清單少了 `a.txt#2`，寫成重複的 `a.txt#L`。依序完成 M1 到 M4，指令逐字照抄。
+
+M1 修正，用 Bash 執行：
+```
+perl -pi -e 's/a[.]txt#L(?=", "#L2")/a.txt#2/' /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/mentions/tests.rs
+```
+M2 核對，用 Bash 執行 `sha256sum /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/mentions/tests.rs`，必須是：
+```
+b00c8b441da063c5523a79bb875c11a9808bf0386034cc2ed7340cf39600181b
+```
+不同就停下來回報，不要自行改檔，不要提交。
+
+M3 提交，用 Bash 執行：
+```
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-swe-ommd commit -m 'SA-329: 補回漏掉的測試案例（試跑）' -- oh-my-moda/crates/oh-my-moda-agent/src/mentions/tests.rs
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-swe-ommd status --short
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-swe-ommd log -1 --format=%H
+```
+SA-329 退回修正 1 已完成（試跑）。
+M3 commit: d2e68b621ed8b332946f5b89603c3e3fccea6d7f
+git status --short：無輸出（乾淨）。
+測試：未跑測試。
