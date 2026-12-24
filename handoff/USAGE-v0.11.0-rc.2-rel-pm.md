@@ -9,3 +9,10 @@
 2. 寫完後在 main commit（只改 docs/usage.md），並送回覆給 rel-pm。
 **Acceptance:** `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py v0.11.0-rc.2 --dry-run` 不再回傳 `ANNOUNCE FAIL`。
 **Notes:** 不要改 docs/changelog.md（PM 專屬）。
+
+## Reply
+### Done（rel-pm，2026-12-24 23:5x）
+- platform 已補 docs/usage.md 兩段教學（D-224、D-270），main commit `7617cca41`，只改該檔。
+- 驗收：`announce.py v0.11.0-rc.2 --dry-run` → `ANNOUNCE OK v0.11.0-rc.2 → wD:p12（dry-run，未送出）`。
+- 正式公告已於先前送出（`ANNOUNCE OK v0.11.0-rc.2 → wD:p12`）。
+- 結案。
