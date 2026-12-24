@@ -4,10 +4,13 @@
 //! （如 `--worktree`）不影響結果。不存在、非目錄或無法讀取者略過並各回一行警告
 //! （NFR-015-03）。`block::working_directories` 併入這份清單，權限範圍判斷共用。
 
+use crate::block::FixedDir;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 static CLI_DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
+/// 同一份清單，保留使用者寫的位置：沙箱要登記途中的連結（D-227）。
+static FIXED_DIRS: OnceLock<Vec<FixedDir>> = OnceLock::new();
 
 /// 解析旗標值：回傳（可用目錄〔canonicalize、去重〕, 警告）。
 pub fn resolve_dirs(raw: &[PathBuf], cwd: &Path) -> (Vec<PathBuf>, Vec<String>) {
@@ -15,7 +18,7 @@ pub fn resolve_dirs(raw: &[PathBuf], cwd: &Path) -> (Vec<PathBuf>, Vec<String>) 
     let mut warnings = Vec::new();
     for entry in raw {
         // `join` 對絕對路徑直接取代，相對路徑接在 cwd 後。
-        let checked = cwd.join(entry).canonicalize().and_then(|dir| std::fs::read_dir(&dir).map(|_| dir));
+        let checked = crate::link_registry::canonicalize(&cwd.join(entry)).and_then(|dir| std::fs::read_dir(&dir).map(|_| dir));
         match checked {
             Ok(dir) if dirs.contains(&dir) => {}
             Ok(dir) => dirs.push(dir),
@@ -29,6 +32,8 @@ pub fn resolve_dirs(raw: &[PathBuf], cwd: &Path) -> (Vec<PathBuf>, Vec<String>) 
 pub fn register(raw: &[PathBuf]) -> Vec<String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let (dirs, warnings) = resolve_dirs(raw, &cwd);
+    let given = raw.iter().map(|entry| FixedDir::new(cwd.join(entry))).filter(|dir| dirs.contains(&dir.real));
+    let _ = FIXED_DIRS.set(given.collect());
     let _ = CLI_DIRS.set(dirs);
     warnings
 }
@@ -36,6 +41,11 @@ pub fn register(raw: &[PathBuf]) -> Vec<String> {
 /// 已註冊的 `--add-dir` 目錄；未註冊時為空。
 pub fn cli_dirs() -> &'static [PathBuf] {
     CLI_DIRS.get().map(Vec::as_slice).unwrap_or(&[])
+}
+
+/// 同 [`cli_dirs`]，附使用者寫的位置。
+pub(crate) fn fixed_dirs() -> &'static [FixedDir] {
+    FIXED_DIRS.get().map(Vec::as_slice).unwrap_or(&[])
 }
 
 /// `/permissions` 顯示用：目前的額外工作目錄，分列旗標與 settings 來源（FR-015-05）。

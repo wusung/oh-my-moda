@@ -84,10 +84,10 @@ pub(crate) fn registry_path() -> anyhow::Result<PathBuf> {
 /// 讀取註冊檔；不存在則回傳空註冊。
 pub(crate) fn load_registry() -> anyhow::Result<PluginRegistry> {
     let path = registry_file()?;
-    if !path.exists() {
+    if !oh_my_moda_config::link_registry::exists(&path) {
         return Ok(PluginRegistry::default());
     }
-    let content = std::fs::read_to_string(&path)
+    let content = oh_my_moda_config::link_registry::read_to_string(&path)
         .map_err(|e| anyhow::anyhow!("無法讀取外掛註冊 {}: {e}", path.display()))?;
     serde_json::from_str(&content)
         .map_err(|e| anyhow::anyhow!("外掛註冊格式錯誤 {}: {e}", path.display()))

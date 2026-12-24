@@ -19,7 +19,8 @@ pub(crate) enum LayerFile {
 /// managed 檔只有確定不存在才算不存在（見 `managed_path::is_absent`）；
 /// 其他層沿用權限載入的 `Path::exists`。
 pub(crate) fn read_layer_file(layer: &str, path: &Path) -> LayerFile {
-    let absent = if layer == "managed" { crate::managed_path::is_absent(path) } else { !path.exists() };
+    let actual = crate::link_registry::locate(path);
+    let absent = if layer == "managed" { crate::managed_path::is_absent(&actual) } else { !actual.exists() };
     if absent {
         return LayerFile::Absent;
     }

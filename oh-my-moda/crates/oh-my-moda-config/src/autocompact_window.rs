@@ -173,7 +173,7 @@ pub fn read_settings_value(candidates: &[PathBuf]) -> Option<(String, PathBuf)> 
         }
     }
     candidates.iter().find_map(|path| {
-        let text = std::fs::read_to_string(path).ok()?;
+        let text = crate::link_registry::read_to_string(path).ok()?;
         let json: serde_json::Value = serde_json::from_str(&text).ok()?;
         let value = match json.get(SETTINGS_KEY) {
             Some(v) => str_or_number(v),
@@ -192,7 +192,7 @@ pub fn persist_window(path: &Path, window: AutocompactWindow) -> anyhow::Result<
     if is_yaml {
         anyhow::bail!("不支援寫回 YAML 設定檔：{}", path.display());
     }
-    let mut json = match std::fs::read_to_string(path) {
+    let mut json = match crate::link_registry::read_to_string(path) {
         Ok(text) if !text.trim().is_empty() => serde_json::from_str::<serde_json::Value>(&text)
             .map_err(|e| anyhow::anyhow!("設定檔不是合法 JSON，未寫入：{}：{e}", path.display()))?,
         _ => serde_json::json!({}),

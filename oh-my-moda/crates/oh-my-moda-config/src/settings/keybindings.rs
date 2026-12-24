@@ -19,7 +19,6 @@
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 mod actions;
@@ -214,7 +213,7 @@ pub(crate) fn parse_action(raw: &str) -> Result<Action, String> {
 
 /// 讀取並驗證 keybindings 檔。讀取或 JSON 錯誤回傳 `Err`。
 pub fn load_keybindings(path: &Path) -> Result<(KeybindingsFile, ValidationReport), String> {
-    let content = fs::read_to_string(path).map_err(|e| format!("read keybindings file: {e}"))?;
+    let content = crate::link_registry::read_to_string(path).map_err(|e| format!("read keybindings file: {e}"))?;
     let file: KeybindingsFile =
         serde_json::from_str(&content).map_err(|e| format!("invalid JSON in keybindings file: {e}"))?;
     let report = validate(&file);
