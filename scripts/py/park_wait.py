@@ -29,7 +29,7 @@
                                                             **分支：** 指向本任務，不比 mtime）；CLOSED 另外：標記之後出現「停放當時沒有」的結案行
                                                             （close_marker CLOSE_RE）或另一張 swe 派工單絕對路徑（快照 .pump/park-snap-<ID>-pr<N>，
                                                             前置 PR OPEN 時每輪更新）
-  park_wait.py --root R parked <TaskID>                     停放中（該任務最新〔swe 編號最大〕的 swe 派工單有標記、前置 PR OPEN，用快取）
+  park_wait.py --root R parked <TaskID>                     停放中（該任務最新〔swe 編號最大〕的 swe 派工單有標記、前置 PR OPEN 或狀態查不到，用快取）：印 `N` 或 `N 狀態查不到`，exit 0；否則 exit 1
                                                             → 印前置 PR 編號、exit 0；否則 exit 1（swe-fix-start.sh 用：停放中不重派，TLA+ 缺陷 1）
 """
 import glob
@@ -154,11 +154,16 @@ def latest_task_ticket(hdir, tid):
 
 
 def parked(ctx, tid, ttl=0):
-    """停放中（最新 swe 派工單有標記且前置 PR OPEN）→ 前置 PR 編號；否則 None。swe-fix-start.sh 據此不重派（TLA+ 缺陷 1）。"""
+    """停放中 → (前置 PR 編號, 狀態)；否則 None。swe-fix-start.sh 據此不重派（TLA+ 缺陷 1）。
+    最新 swe 派工單有標記且前置 PR 為 OPEN，或狀態查不到（gh 暫時失敗；不寫快取，下一輪重查）都算停放——
+    只有明確 MERGED／CLOSED 才照常重派（PR #776 review：查不到就重派會寫出無標記的新派工單，停放永久失效）。"""
     h = latest_task_ticket(ctx.handoff, tid)
     text = SF.read(h) if h else ""
     n = marker(text) if "等前置" in text else None
-    return n if n is not None and pr_state(ctx, n, ttl) == "OPEN" else None
+    if n is None:
+        return None
+    st = pr_state(ctx, n, ttl)
+    return (n, st) if st in ("OPEN", "") else None
 
 
 def pr_state(ctx, n, ttl=0, write=True):
@@ -373,10 +378,10 @@ def main(argv):
     ctx, cmd = L.Ctx(argv[1]), argv[2]
     ttl = int(os.environ.get("PARK_PR_TTL") or 300)
     if cmd == "parked" and len(argv) >= 4:
-        n = parked(ctx, argv[3], ttl)
-        if n is None:
+        r = parked(ctx, argv[3], ttl)
+        if r is None:
             return 1
-        print(n)
+        print(r[0] if r[1] == "OPEN" else f"{r[0]} 狀態查不到")
         return 0
     if cmd == "scan":
         for k, msg in scan(ctx, ttl, sys.stdin.read() if not sys.stdin.isatty() else ""):

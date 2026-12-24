@@ -92,6 +92,19 @@ class FixStart(Sandbox):
         self.assertFalse(self.created(), "停放中不得建 swe tab")
         self.assertEqual(list(self.hd.glob(f"{TID}-swe-*.md")), [self.ticket], "不得寫新的修正交接單")
 
+    def test_gh_failure_still_parked(self):
+        """PR #776 review：前置 PR 狀態查不到（gh 失敗）→ 不建 tab、不寫新派工單；不寫快取，下一輪重查。"""
+        (self.fake / "gh").write_text('#!/bin/sh\necho "$*" >> "$FAKE/gh-calls"\nexit 1\n')
+        out = self.fix_start()
+        self.assertEqual(out, f"SWE-FIX SKIP {TID} 等前置 PR #736 狀態查不到（停放中）")
+        self.assertFalse(self.created(), "狀態查不到不得建 swe tab")
+        self.assertEqual(list(self.hd.glob(f"{TID}-swe-*.md")), [self.ticket], "不得寫新的修正交接單")
+        self.assertFalse((L.Ctx(self.root).pump_dir / "park-pr-736").exists(), "查不到不寫快取")
+        self.fix_start()
+        self.assertEqual(len((self.fake / "gh-calls").read_text().splitlines()), 2, "下一輪重查 gh")
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(V.route(d, TID, out), "skip", "停放（查不到）行：記 log、不推 triage")
+
     def test_parked_uses_cache(self):
         self.assertEqual(self.fix_start(), PARK_LINE)
         self.assertEqual(self.fix_start(), PARK_LINE)
@@ -135,7 +148,7 @@ class Parked(Repo):
 
     def test_latest_by_number(self):
         self.write(f"{TID}-swe-83.md", "**等前置 PR：** #736\n")
-        self.assertEqual(PW.parked(self.ctx, TID), 736)
+        self.assertEqual(PW.parked(self.ctx, TID), (736, "OPEN"))
         self.write(f"{TID}-rel-swe-100.md", "")
         self.assertIsNone(PW.parked(self.ctx, TID), "rel-swe-100 比 swe-83 新且沒有標記")
         self.write(f"{TID}-swe-101.md", "**等前置 PR：** #740\n")
@@ -145,7 +158,7 @@ class Parked(Repo):
         self.write(f"{TID}-swe-83.md", "**等前置 PR：** #736\n")
         (self.hd / f"{TID}0-swe-99.md").write_text("**Task ID:** D-310\n")
         (self.hd / f"{TID}-x-swe-99.md").write_text("**Task ID:** D-31-x\n")
-        self.assertEqual(PW.parked(self.ctx, TID), 736)
+        self.assertEqual(PW.parked(self.ctx, TID), (736, "OPEN"))
         self.assertIsNone(PW.parked(self.ctx, "D-3"))
 
     def test_quoted_marker_and_no_ticket(self):
