@@ -20,3 +20,12 @@
 **不改 backlog，不改產品程式，不判定。**
 
 ## Reply
+
+**qa 回覆（僅補測、未判定；部署 ommd @ 00c66170a）**
+- 腳本：`oh-my-moda/tests/acceptance/D-089-moda-ui.sh`，commit `bdae1069d`。驗收檔：`oh-my-moda/docs/acceptance/D-089.md` 末尾 `## 重驗`，commit `447b29b83`。已通知 rel-pm（wD:p2NZ）。
+- 結論：無顯示出口，依實測證據記為 ❌，最後行 `QA 實測：FAIL（待 PM 判定）`。
+  - 互動 TUI（PTY）、`-p`、`-p --output-format stream-json` 皆走 Anthropic 協定（`/v1/messages`），stub 未收到任何 `/chat/completions` 請求。畫面與輸出只有 `ok-d089-anthropic`，無 `moda-reason-d089`。源碼：`interactive.rs:697`、`setup.rs:338` 使用 `model_access::anthropic`。
+  - moda 協定（`agent-prompt`，非互動）有送 `/chat/completions` 且 stub 的 reasoning_content 已解析（`thinking.rs` `from_openai_message`），但 stdout、stderr、PTY 皆不顯示，只印 `ok-d089`。
+  - subagent 路徑（moda 協定）跨 CLI 行程無法送達（`Subagent not found`），不可作為觀測路徑。
+- 疑點交 PM：REQ-323 要求「讀取 reasoning_content 並照常顯示」。目前是 REQ 待釐清（互動模式是否應走 moda 協定）或實作缺陷，由 PM 判定。
+- 注意：排查時曾於 moda_env 外執行一次 `ommd subagent create`（未隔離 HOME），僅讀取 `~/.claude/settings.json` 的警告，未寫入任何檔案，記錄於此。
