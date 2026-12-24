@@ -177,6 +177,9 @@ else ng 1 "CLI ommd usage（-p 兩輪後）：花費 \$${C1:-無}、模型/分�
 if [ $INT1 = 1 ] && [ $CLR = 1 ] && grep -q 'claude-sonnet-4.5:' <<<"$IU1" && grep -Eq 'input: [1-9]' <<<"$IU1"; then ok 1i "互動 /usage：非零花費、模型、token 分解；/clear 後歸零"
 else ng 1i "互動 /usage：花費 \$$(cost_of "$IU1")、模型/分解 $(grep -c 'claude-sonnet-4.5:' <<<"$IU1") 處；/clear 後 /usage 花費 \$$(cost_of "$IU2")（應歸零）"; fi
 
+# 疑點（不計分，AC 只要求非零）：端點回報的用量是每次 1500 input、300 output，兩輪應為 3000／600；多出的是本機另外估算的部分
+info 1 "stub 回報 input 3000、output 600；ommd usage 顯示 input $(sed -n 's/.*總輸入 tokens：\([0-9]*\).*/\1/p' <<<"$U1OUT")、output $(sed -n 's/.*總輸出 tokens：\([0-9]*\).*/\1/p' <<<"$U1OUT")"
+
 # ===== 2 AC-081-02：managed settings modelPricing 0.5 → 同一會話 Estimated cost 為 list price 50% 且標註 configured rates =====
 echo '{"modelPricing":0.5}' > "$ROOT/managed.json"
 M2=$(OMMD_SESSION_ID=$U1 OMMD_MANAGED_SETTINGS_FILE="$ROOT/managed.json" usage usage); C2=$(cost_of "$M2")
@@ -268,11 +271,13 @@ STEPS=$(mk_steps "SA100 use bigdata" A=/usage B=/cost C=/stats D=/usage-credits 
   timeout 100 python3 -I "$ROOT/pty.py" "$ROOT/out/i2" 80 "$BIN" --permission-mode bypassPermissions --mcp-config "$ROOT/mcp.json" --session-id "$U6"
 echo '{"calls":[]}' > "$SCEN"; echo 429 > "$MODEF"
 unset OMMD_MANAGED_SETTINGS_FILE   # 同一會話不打折的花費，作為 list price 基準
-STEPS=$(mk_steps "" A=/usage E=/exit) timeout 60 python3 -I "$ROOT/pty.py" "$ROOT/out/i3" 40 "$BIN" --resume "$U6"
+# 顯示後直接按 w、d、r（不按 Enter）：切換視窗、重試用量端點；最後 Esc 結束
+STEPS=$(mk_steps "" A=/usage | jq -c '.[:-1] + [{"mark":"W"},{"send":"w"},{"sleep":1.5},{"mark":"D"},{"send":"d"},{"sleep":1.5},{"mark":"R"},{"send":"r"},{"sleep":1.5},{"mark":"E"},{"send":"\u001b"},{"sleep":0.5},{"send":"/exit"},{"sleep":0.3},{"send":"\r"},{"sleep":1}]') \
+  timeout 60 python3 -I "$ROOT/pty.py" "$ROOT/out/i3" 40 "$BIN" --resume "$U6"
 unset OMMD_USAGE_ENDPOINT
 # seg <檔> <起> <迄>：兩標記間的指令輸出（去掉送出回顯、狀態列、提示列）；送出回顯的前綴 v0.11.0 起為「❯ 」（D-200），之前為「> 」
 seg() { sed -n "/<<MARK $2 /,/<<MARK $3 /p" "$ROOT/out/$1.txt" | tr -d '\r' | grep -vE '^<<|^\s*$|^─|esc to interrupt|shift\+tab to cycle|^> |^/|^❯ ([>❯] )?/' ; }
-IA=$(seg i2 A B); IB=$(seg i2 B C); IC=$(seg i2 C D); ID=$(seg i2 D E); I429=$(seg i3 A E); G1=$(grep -c 'GET /usage' "$LOG")
+IA=$(seg i2 A B); IB=$(seg i2 B C); IC=$(seg i2 C D); ID=$(seg i2 D E); I429=$(seg i3 A W); KW=$(seg i3 W D); KD=$(seg i3 D R); KR=$(seg i3 R E); G1=$(grep -c 'GET /usage' "$LOG")
 echo "  互動 /usage（managed 0.5、端點 200）："; sed 's/^/    i| /' <<<"$IA" | head -24
 echo "  互動 /usage（端點 429）：$(grep -E 'Plan usage|last-known|錯誤|視窗' <<<"$I429" | head -3 | tr '\n' '|')；GET /usage 請求數 $((G1-G0))"
 echo "  互動 /stats：$(head -2 <<<"$IC" | tr '\n' '|')；/usage-credits：$(head -1 <<<"$ID")"
@@ -286,6 +291,9 @@ if grep -q 'bigdata' <<<"$IA" && grep -Eq '24 小時|24h' <<<"$IA"; then ok 4i "
 else ng 4i "互動 /usage：breakdown 列出 bigdata $(grep -c bigdata <<<"$IA") 處、視窗標示 $(grep -Ec '24 小時|24h|7 天|7d' <<<"$IA") 處"; fi
 if [ -n "$IA" ] && [ "$IA" = "$IB" ] && grep -q 'Usage credits' <<<"$ID"; then ok 5i "互動 /cost 與 /usage 輸出相同；/usage-credits 印出說明"
 else ng 5i "互動 /cost 與 /usage 輸出$([ "$IA" = "$IB" ] && echo 相同 || echo 不同)；/usage-credits：$(head -1 <<<"$ID")"; fi
-[ "$IA" = "$IC" ] && info 5i "/stats 與 /usage 相同" || info 5i "/stats 與 /usage 不同（FR-081-06 要求為別名）：$(head -1 <<<"$IC")"
+echo "  互動按鍵：w →$(grep -m1 -oE '近 7 天|近 24 小時' <<<"$KW" || echo 無)；d →$(grep -m1 -oE '近 7 天|近 24 小時' <<<"$KD" || echo 無)；r →$(grep -m1 'Plan usage' <<<"$KR" | cut -c1-100)"
+if grep -q '近 24 小時' <<<"$I429" && grep -q '近 7 天' <<<"$KW" && grep -q bigdata <<<"$KW" && grep -q '近 24 小時' <<<"$KD" && ! grep -q '近 7 天' <<<"$KD"; then ok 4k "互動按 w 切到 7 天、按 d 切回 24 小時，都列出 bigdata"
+else ng 4k "互動按鍵切換視窗：w「$(head -c 200 <<<"$KW" | tr '\n' '|')」；d「$(head -c 200 <<<"$KD" | tr '\n' '|')」"; fi
+[ "$IA" = "$IC" ] && info 5i "/stats 與 /usage 相同；含一次 MCP 呼叫的會話：stub 回報 input 3000，顯示 $(sed -n 's/.*總輸入 tokens：\([0-9]*\).*/\1/p' <<<"$IA")" || info 5i "/stats 與 /usage 不同（FR-081-06 要求為別名）：$(head -1 <<<"$IC")"
 
 exit $fail
