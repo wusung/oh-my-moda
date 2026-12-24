@@ -17,14 +17,29 @@ pub(super) fn check_dir(root: &Path, report: &mut Report) -> bool {
     let mut found = false;
     for name in [PLUGIN, MARKETPLACE] {
         let file = root.join(MANIFEST_DIR).join(name);
-        // 不跟隨連結：懸空連結也算存在，由讀取回報錯誤，不當成沒有清單。
-        if matches!(std::fs::symlink_metadata(&file), Err(e) if e.kind() == ErrorKind::NotFound) {
-            continue;
+        if exists(&file) {
+            found = true;
+            check_file(&file, report);
+        } else if name == PLUGIN && exists(&root.join(PLUGIN)) {
+            found = true;
+            check_root_manifest(&root.join(PLUGIN), report);
         }
-        found = true;
-        check_file(&file, report);
     }
     found
+}
+
+/// ommd 載入時會讀根目錄的 `plugin.json`，Claude Code 不會（D-267）。
+fn check_root_manifest(file: &Path, report: &mut Report) {
+    check_file(file, report);
+    report.warnings.push(format!(
+        "warning: '{}' Claude Code 不讀這個位置，請移到 {MANIFEST_DIR}/{PLUGIN}",
+        file.display()
+    ));
+}
+
+/// 不跟隨連結：懸空連結也算存在，由讀取回報錯誤，不當成沒有清單。
+fn exists(file: &Path) -> bool {
+    !matches!(std::fs::symlink_metadata(file), Err(e) if e.kind() == ErrorKind::NotFound)
 }
 
 /// 檢查單一清單檔，不看同目錄的其他清單。

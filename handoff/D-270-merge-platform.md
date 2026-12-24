@@ -31,3 +31,5 @@
 - 併入之後本機只跑 `d180_prompt_spoof`；`d268_*` 與完整測試以 CI 為準。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #779 c8565b50da026b33291be0ddb710dfcfc898b326（pr_merge.py）

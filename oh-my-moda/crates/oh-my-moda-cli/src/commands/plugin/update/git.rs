@@ -4,6 +4,7 @@ use super::super::install::git_install::place_from_git;
 use super::super::install::git_source::{classify, GitSource};
 use super::super::state::{load_registry, save_registry, InstalledPlugin};
 use oh_my_moda_agent::plugin::version;
+use oh_my_moda_config::printable::printable;
 
 /// 受管理導向副本的來源前綴（`state::apply_plugin_redirects`）。
 pub(super) const MANAGED_REDIRECT: &str = "managed-redirect:";
@@ -32,9 +33,12 @@ pub(super) async fn reinstall(name: &str, src: &GitSource) -> Result<(), String>
             });
         }
     };
-    // 安裝時不記錄清單的版本，所以先看舊版清單，沒有才用安裝紀錄。
+    // v0.10.0 以前的安裝紀錄沒有清單的版本，所以先看舊版清單，沒有才用安裝紀錄。
     let old = version(&placed.previous()).unwrap_or(recorded);
-    placed.run_install_commands().await;
+    // 更新已完成；命令失敗只說明，不還原，結束碼與 `plugin install` 相同（D-266）。
+    for command in placed.failed_install_commands().await {
+        eprintln!("Warning: 外掛 '{name}' 的 install 命令執行失敗或逾時：{}", printable(&command));
+    }
     println!("外掛 '{name}' 已更新{}", describe(&old, &new));
     Ok(())
 }
@@ -59,10 +63,10 @@ fn record(name: &str, version: &str) -> anyhow::Result<String> {
 
 /// 更新訊息中的版本說明。
 fn describe(old: &str, new: &str) -> String {
-    let shown = |v: &str| if v.is_empty() { "未標示版本".to_string() } else { v.to_string() };
+    let shown = |v: &str| if v.is_empty() { "未標示版本".to_string() } else { printable(v) };
     match (old, new) {
         ("", "") => "（清單沒有標示版本）".to_string(),
-        _ if old == new => format!("，已是同一版本 {new}"),
+        _ if old == new => format!("，已是同一版本 {}", shown(new)),
         _ => format!("：{} → {}", shown(old), shown(new)),
     }
 }
