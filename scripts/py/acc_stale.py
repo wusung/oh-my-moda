@@ -203,7 +203,7 @@ def verdict_applies(text, dep):
         if not m or not SEMVER_RE.match(sem):
             return False
         base, rc = m.groups()
-        return sem == base + rc if rc else sem.split("-")[0] == base
+        return sem == base + rc if rc else sem == base   # 版本線 vX.Y.Z 只對應正式版 X.Y.Z（PR-805 review：rc 不得套用正式版線）
     h = HEX_RE.search(sec.split("\n", 1)[0])
     return bool(h and len(cur) >= 7 and (cur.startswith(h.group(0)) or h.group(0).startswith(cur)))
 
@@ -225,13 +225,16 @@ def slot_deps(root, lines_dir):
         return []
     try:
         return [{"hash": c, "semver": sv} for sv, c, _exe, _d in deploy_slots.slots(L.Ctx(root), lines_dir)]
-    except OSError:
+    except Exception:   # 非物件 JSON（[]、null）等 AttributeError／TypeError 也一律不計（fail closed；PR-805 review）
         return []
 
 
 def read_stamp(path):
     """部署紀錄 deployed.json → {"hash", "semver"}（讀法同 deploy_contains.load_stamp）；讀不到 → 空值。"""
-    h, sem = deploy_contains.load_stamp(path)
+    try:
+        h, sem = deploy_contains.load_stamp(path)
+    except Exception:   # 非物件 JSON 等：讀不到 → 空值（不判定，不崩潰）
+        h, sem = "", ""
     return {"hash": h, "semver": sem}
 
 

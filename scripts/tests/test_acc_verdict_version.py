@@ -67,8 +67,9 @@ class PumpVerdictVersion(unittest.TestCase):
             with self.subTest(v=v):
                 self.assertIsNone(acc_stale.pump_verdict(new(v), CUR))
 
-    def test_version_line_contains_deploy(self):
-        self.assertEqual(acc_stale.pump_verdict(new("v0.11.0"), CUR), "PASS", "版本線 0.11.0 含 0.11.0-rc.2")
+    def test_version_line_only_matches_exact_final(self):
+        """PR-805 review：vX.Y.Z 只對應正式版（部署 semver 恰為 X.Y.Z），不得套用到 rc。"""
+        self.assertIsNone(acc_stale.pump_verdict(new("v0.11.0"), CUR), "部署為 0.11.0-rc.2，版本線 0.11.0 不採用")
         self.assertEqual(acc_stale.pump_verdict(new("0.11.0"), {"hash": "abc1234", "semver": "0.11.0"}), "PASS")
         self.assertIsNone(acc_stale.pump_verdict(new("v0.10.0"), CUR))
         self.assertIsNone(acc_stale.pump_verdict(new("v0.12.0"), CUR))
@@ -177,8 +178,9 @@ class PumpVerdictSlots(unittest.TestCase):
         self.assertEqual(self.cli(new("v0.11.0-rc.1")), (0, "PASS"))
 
     def test_a2_slot_version_line_match_judged(self):
-        self.slot("0.11.0-rc.1", self.a)
-        self.assertEqual(self.judged(new("v0.11.0")), "PASS", "版本線 0.11.0 含槽 0.11.0-rc.1")
+        self.slot("0.11.0-rc.1", self.a)   # 並行槽只允許 rc 形式（deploy_slots 驗證）→ 版本線 v0.11.0 不相符
+        self.assertIsNone(self.judged(new("v0.11.0")), "槽為 rc.1 不採用版本線 v0.11.0")
+        self.assertEqual(self.judged(new("v0.11.0-rc.1")), "PASS", "槽 rc.1 以 rc 形式相符")
 
     def test_b_slot_no_match_not_judged(self):
         self.slot("0.11.0-rc.1", self.a)
@@ -187,7 +189,7 @@ class PumpVerdictSlots(unittest.TestCase):
         self.assertEqual(self.cli(new("v0.11.0-rc.9")), (0, ""))
 
     def test_c_unreadable_slot_stamp_never_matches(self):
-        for raw in ("{not json", ""):
+        for raw in ("{not json", "", "[]", "null", "42"):   # 非物件 JSON（PR-805 review：原本 AttributeError 使 verdict 無輸出）
             with self.subTest(raw=raw):
                 self.slot("0.11.0-rc.1", self.a, raw=raw)
                 self.assertIsNone(self.judged(new("v0.11.0-rc.1")))
