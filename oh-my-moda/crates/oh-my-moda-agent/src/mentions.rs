@@ -1,6 +1,8 @@
 //! SA-329（REQ-301 FR-301-01、02、08、13）：找出訊息中的 `@路徑` 引用。
 //! 這裡只解析文字；讀檔、權限與附上內容由呼叫端負責。
 
+pub mod access;
+pub mod collect;
 pub mod content;
 mod range;
 
