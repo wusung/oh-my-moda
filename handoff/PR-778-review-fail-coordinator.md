@@ -53,3 +53,9 @@
 **修正（head 4192d877d）：** `scripts/py/park_wait.py` evaluate：CLOSED 不再回 NO，共用 OPEN 的 HOLD／CLOSE 判斷；CLOSE 訊息改為「未合入、不催開 PR」。測試：`test_prereq_merged_or_unknown`（MERGED／WEIRD → NO）、`test_prereq_closed_parks_like_open`（乾淨 → CLOSE，dirty → HOLD）。reference automation.md 停放段同步。
 
 **驗證：** test_park_wait 34 OK、test_park_no_redispatch／test_work_audit／test_swe_close OK、lint、module_lint 1014、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推同分支。
+
+### Reply 2（coordinator 2026-12-24 20:04:35）
+
+**修正（head 86a65fe0a）：** (1) `park_wait.py` 檔頭 check 說明：NO／HOLD／CLOSE 三條改為含 CLOSED；(2) `scripts.md` park_wait 列同步（HOLD／NO 的 CLOSED 描述）；(3) 需求裁決：**CLOSED 停放期間 verify-fail 不擋重派**，維持規則 10 既有寫法（#776 review 已裁決「只有明確 MERGED／CLOSED 才照常重派」，verify-fail 是實作缺陷，修正不需等前置 PR）。`scan` 的 CLOSED 訊息由「不自動開工」改為「不由停放流程自動開工（verify-fail 修正仍由規則 10 派）」，與 automation.md 規則 10 一致。`parked()` 行為不變。
+
+**驗證：** test_park_wait OK、test_park_no_redispatch OK、bash_lint、module_lint 1018、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推 pr/park-scan-fix。
