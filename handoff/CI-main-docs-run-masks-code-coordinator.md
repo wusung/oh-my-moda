@@ -38,3 +38,5 @@
 未解：lint 的 bash-lint 步驟 push main 仍用 event.before（PR 階段已檢查）；pr_pump.main_ci 遇被取代的 merge run 回 ERROR 會重試到 7 天上限（不誤判通過）。合入後由 platform 核對第一個 push run 的 changes job log 出現 `ci_tested_base：基準 …`，再寫 Done。
 
 **進度（coordinator 2026-12-24 21:33:16）：** #788 已 APPROVED（head f5212d178，PASS）、POLICY auto、MERGEABLE，已請 platform 以 pr-merge.sh 合併；合併後寫 Done。
+
+**進度（coordinator 2026-12-24 22:37:04）：** 本單 #778 已 review 四輪（最後修正 c6bdade15，文件與 docstring 對齊 CLOSED 條件）；等新 review／CI 與 pr-merge。
