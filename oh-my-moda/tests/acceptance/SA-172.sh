@@ -217,11 +217,38 @@ def tfr():
     info("FR09", "blockReads 下讀 ~/.claude/skills/s/SKILL.md（FR-172-09 應可讀）：" + c.show())
     L = X("frl"); put(L.proj + "/.claude/settings.local.json", perms(r=True, w=True)); L.go([rd(L.o + "/f.txt"), wr(L.o + "/new.txt")])
     info("FR01", "鍵只設在 .claude/settings.local.json（FR-172-01 local 層）：" + L.show())
-    i = X("fs", project=perms(r=True, w=True)); ANSWER["fs"] = script([("fs", {"operation": "read", "path": i.o + "/f.txt"}), ("fs", {"operation": "write", "path": i.o + "/new.txt", "content": "ESC"})])
-    i.tui(*BYPASS); i.wait(PROMPT); i.key("go"); i.wait("STUB-DONE")
-    info("FS", "互動模式 fs 工具（提供給模型=%s）在兩鍵皆開時存取外部：%s；外部檔被建立=%s" % (bool(i.reqs) and "fs" in i.reqs[0]["tools"], [(n, e, one(t, 160)) for n, _, e, t in calls_of(i)], os.path.exists(i.o + "/new.txt")))
 
-par([t1, t2, t2m, t3, t4, t5, t6, t7, t8, t9, t10, t12, t13, t14, tfr], 4)
+def t15():
+    """AC-172-15（懸空連結）：write、edit 拒絕；兩層連結、目錄連結＋新檔名拒絕；指向 cwd 內的懸空連結放行。"""
+    c = X("a15", project=perms(w=True)); o = c.o
+    os.symlink(o + "/n1.txt", c.proj + "/dang"); os.symlink(c.proj + "/b", c.proj + "/a"); os.symlink(o + "/n3.txt", c.proj + "/b")
+    os.symlink(o, c.proj + "/dl"); os.symlink(c.proj + "/in_new.txt", c.proj + "/cdang")
+    c.go([wr(c.proj + "/dang", "X"), ("edit", {"path": c.proj + "/dang", "old_string": "", "new_string": "X"}), wr(c.proj + "/a", "X"), wr(c.proj + "/dl/n.txt", "X"), wr(c.proj + "/cdang", "OK")])
+    ext = [os.path.exists(o + x) for x in ("/n1.txt", "/n3.txt", "/n.txt")]
+    check("15", len(c.res) == 5 and all(denied(r, W) for r in c.res[:4]) and not any(ext) and okay(c.res[4]) and cat(c.proj + "/in_new.txt") == "OK",
+          "懸空連結 write／edit、兩層連結、目錄連結＋新檔名皆拒絕且含鍵名；外部檔存在=%s；對照：指向 cwd 內的懸空連結放行。%s" % (ext, c.show()))
+
+def t17():
+    """AC-172-17（glob、grep）：經連結的外部目錄不列出、不回傳外部檔名；cwd 結果只含內部檔案。"""
+    c = X("a17", claude_user=perms(r=True)); put(c.o + "/g.txt", "G-OUT\n"); put(c.proj + "/inner.txt", "I\n"); os.symlink(c.o, c.proj + "/link")
+    c.go([("glob", {"pattern": "link/*"}), ("glob", {"pattern": c.o + "/*"}), ("grep", {"pattern": "SECRET", "path": "link"}), ("glob", {"pattern": "**/*"}), ("glob", {"pattern": "*/*"}), ("grep", {"pattern": "I", "path": c.proj})])
+    lr = c.res
+    check("17", len(lr) == 6 and denied(lr[0], R) and denied(lr[1], R) and denied(lr[2], R) and all(not r[2] and "g.txt" not in r[3] for r in lr[3:5]) and "inner.txt" in lr[3][3] and "g.txt" not in lr[5][3],
+          "glob link/*、<外部>/*、grep path=link 皆拒絕且含鍵名；glob **/*、*/* 與 grep path=cwd 不含 g.txt。%s" % c.show())
+
+def t18():
+    """AC-172-18（local 層）：兩鍵只寫在 .claude/settings.local.json，外部 read、write 都拒絕。"""
+    c = X("a18", local=perms(r=True, w=True)); c.go([rd(c.o + "/f.txt"), wr(c.o + "/new.txt")])
+    check("18", len(c.res) == 2 and denied(c.res[0], R) and denied(c.res[1], W) and not os.path.exists(c.o + "/new.txt"), "只寫在 .claude/settings.local.json：" + c.show())
+
+def t16():
+    """AC-172-16（fs）：兩鍵皆開、bypassPermissions，fs read、write 外部都拒絕且含鍵名。"""
+    i = X("a16", project=perms(r=True, w=True))
+    i.go([("fs", {"operation": "read", "path": i.o + "/f.txt"}), ("fs", {"operation": "write", "path": i.o + "/new.txt", "content": "ESC"})])
+    check("16", len(i.res) == 2 and denied(i.res[0], R) and denied(i.res[1], W) and not os.path.exists(i.o + "/new.txt") and cat(i.o + "/f.txt").strip() == i.sec,
+          "fs read／write 外部路徑（兩鍵皆開、bypass）：" + i.show())
+
+par([t1, t2, t2m, t3, t4, t5, t6, t7, t8, t9, t10, t12, t13, t14, t15, t16, t17, t18, tfr], 4)
 bad = [(k, p, one(t)) for k, p, t in DENIALS if "\n" in t.strip() or re.search(r"sk-|api[_-]?key|qa-fake-", t, re.I) or MARK in t]
 check("11", len(DENIALS) >= 30 and not bad, "檢查全部 %d 則拒絕訊息：單行、含鍵名與被拒路徑、無憑證樣式（sk-|api[_-]?key）、無假金鑰、無 settings 內容；不符=%s；例：%s" % (len(DENIALS), bad, DENIALS[0][2] if DENIALS else "無"))
 finish()
