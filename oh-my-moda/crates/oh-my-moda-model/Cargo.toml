@@ -17,6 +17,8 @@ rustls = { version = "0.23", default-features = false, features = ["std", "tls12
 rustls-native-certs = "0.8"
 rustls-webpki = { version = "0.103", default-features = false, features = ["std"] }
 x509-parser = "0.18"
+# D-245（REQ-327）：以 reqwest 的解析規則檢查代理網址（tls::proxy_guard）
+http = "1"
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }

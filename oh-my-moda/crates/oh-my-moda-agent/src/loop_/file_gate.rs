@@ -2,7 +2,7 @@
 
 use super::{rule_decision, AgenticLoop};
 use crate::tool::file_access::FileTarget;
-use crate::tool::{worktree_access, HiddenPaths, Tool};
+use crate::tool::{worktree_access, HiddenPaths, Loss, Tool};
 use oh_my_moda_config::path_rules::{self, AccessKind, Roots};
 use oh_my_moda_config::permission_rules::RuleDecision;
 use oh_my_moda_config::rm_guard;
@@ -82,10 +82,18 @@ impl AgenticLoop {
     }
 
     /// 執行工具；檔案工具以判定過的路徑開檔，搜尋與列出略過 deny `Read(路徑)` 的檔案與工作目錄圍欄外的檔案。
-    pub(super) async fn run_tool(&self, tool: &Arc<dyn Tool>, name: &str, args: Value, target: Option<&FileTarget>) -> anyhow::Result<Value> {
+    /// `approved` 是核准時的損失（D-249）。
+    pub(super) async fn run_tool(
+        &self,
+        tool: &Arc<dyn Tool>,
+        name: &str,
+        args: Value,
+        target: Option<&FileTarget>,
+        approved: Option<&Loss>,
+    ) -> anyhow::Result<Value> {
         self.mark_tool_started();
         let Some(target) = target else {
-            let result = self.invoke_fenced(name, &args, tool.invoke(args.clone())).await;
+            let result = self.invoke_fenced(name, &args, tool.invoke_approved(args.clone(), approved)).await;
             crate::loop_helpers::wait_if_escaped().await; // 工具自己的詢問（worktree、plan mode）按了 Esc
             return result;
         };

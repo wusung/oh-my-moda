@@ -10,6 +10,7 @@ pub(crate) mod auto_mode_notice;
 pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，在送出任何請求前結束
 pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
+pub(crate) mod proxy_check; // D-245：代理網址無法解析時，在送出任何請求前結束
 pub(crate) mod safe_mode_notice;
 pub(crate) mod sandbox_notice;
 
@@ -416,7 +417,6 @@ pub(crate) fn apply_config_overrides(args: &mut Args, config: &Value) {
 /// REQ-022: 載入 `--config` 設定檔並套用覆寫；設定檔缺失或格式錯誤時
 /// 印出 `Error: invalid config file` 並以非零退出碼結束。
 pub(crate) fn apply_config(args: &mut Args) {
-    oh_my_moda_agent::tool::sandbox::recover_links(); // D-226：載入任何設定之前
     oh_my_moda_config::rm_guard::clean_up(); // D-256
     if let Some(path) = args.config.as_deref() {
         match load_config_file(path) {
@@ -437,7 +437,7 @@ pub(crate) fn apply_config(args: &mut Args) {
 }
 
 /// D-135：旗標指定的檔案與目錄也是受保護路徑；同樣須在切換 cwd 之前登記。
-/// `--settings` 直接給 JSON 時，登記的是實際載入的暫存檔（`OMMD_SETTINGS_FILE`）。
+/// `--settings` 直接給 JSON 時，登記的是實際載入的檔案（`OMMD_SETTINGS_FILE`）。
 fn register_protected_paths(args: &Args) {
     let settings = args.settings.as_ref().and_then(|_| std::env::var_os("OMMD_SETTINGS_FILE"));
     let paths = [

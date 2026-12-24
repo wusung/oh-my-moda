@@ -6,6 +6,7 @@ use super::{
     safety_gate, AgenticLoop,
 };
 use crate::tool::file_access::FileTarget;
+use oh_my_moda_config::permission::ToolClass;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts};
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::Value;
@@ -47,7 +48,15 @@ impl AgenticLoop {
     /// 沒有 hook 決策時的 [`Self::gate_target`]。
     #[cfg(test)]
     pub(super) async fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
-        self.gate_target(tool_name, tool_args, self.file_target(tool_name, tool_args).as_ref(), &Default::default()).await
+        let mut hook = pre_tool_hook::HookGate::default();
+        hook.loss = self.tools.get(tool_name).and_then(|t| t.loss(tool_args));
+        self.gate_target(tool_name, tool_args, self.file_target(tool_name, tool_args).as_ref(), &hook).await
+    }
+    /// plan 模式不執行的工具：不是唯讀，而且需要權限。免權限工具會造成損失的呼叫由權限閘門詢問（D-095）。
+    pub(super) fn skipped_in_plan_mode(&self, tool_name: &str) -> bool {
+        self.plan_mode.get() == PermissionMode::Plan
+            && !is_readonly_tool(tool_name)
+            && self.tools.get(tool_name).is_some_and(|t| t.requires_permission())
     }
     /// 權限閘門（SA-153）：評估規則＋模式矩陣；deny 於所有模式生效；fail_closed 鉗制放行。
     /// `target` 是本次呼叫已正規化的檔案（D-148），放行後工具以同一個路徑執行；`hook` 是 PreToolUse hook 的決策。
@@ -70,7 +79,10 @@ impl AgenticLoop {
             &cwd,
             rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), mode, arg.as_deref(), target),
         );
-        let class = self.classify(tool_name, tool_args, &cwd, home.as_deref());
+        let class = self.classify(tool_name, tool_args, &cwd, home.as_deref(), hook.loss.as_ref());
+        // `--permission-prompts auto` 不能代替使用者核准，auto 模式也不能因此略過分類器。
+        let always_ask = matches!(class, ToolClass::AlwaysAsk(_));
+        let prompts = if always_ask && prompts == PermissionPrompts::Auto { PermissionPrompts::User } else { prompts };
         let interactive = std::io::stdin().is_terminal();
         let answerable = prompt_answer::decide_interactive(settings, interactive);
         // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
@@ -95,7 +107,7 @@ impl AgenticLoop {
             // 先於 own_file：scratchpad 與存檔的工具輸出也要詢問（FR-004-08）。
             oh_my_moda_config::permission::Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
             _ if own_file => ToolPermission::Allow,
-            oh_my_moda_config::permission::Decision::HookAllow => ToolPermission::Allow,
+            oh_my_moda_config::permission::Decision::HookAllow | oh_my_moda_config::permission::Decision::ReadOnlyAllow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Allow => {
                 // Auto mode：放行前經權限分類器（REQ-180）；明示 --permission-prompts auto 不走分類器（D-070）。
                 if matches!(mode, PermissionMode::Auto) {

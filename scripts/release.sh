@@ -105,6 +105,7 @@ MFINALS=$(for f in $FINALS; do is_hotfix "$f" || echo "$f"; done)
 lastfinal=$(tail -1 <<<"$MFINALS"); lastfinal=v${lastfinal:-0.1.0}
 RCVERS=$(g tag -l 'v*-rc.*' | grep -oP '^v\K\d+\.\d+\.\d+(?=-rc\.\d+$)' | sort -uV)
 # 凍結線：有切點紀錄（開放線第一次切 release 分支時寫入；或遷移）的版號，不論 rc.1 成不成功都是待正式線（lib-release.sh cut_record）
+while IFS= read -r -d '' _cv && IFS= read -r -d '' _ct; do _CUTC[$_cv]=$_ct; done < <(python3 -I "$(dirname "$0")/py/release_facts.py" --root "$ROOT" cuts "$CUTD"/v*.txt)   # 有效的切點紀錄檔一次判定、預先填入 cut_record 快取（值同 cut_record 讀檔判定後所存；其餘照舊由 cut_record 判定；PUMP-perf 第二階段）
 CUTVERS=$(cut_versions | paste -sd' '); for v in $CUTVERS; do cut_record "$v" >/dev/null; done   # 預先載入（遷移在此一次性寫檔；唯讀模式只在記憶體）
 ABANDON=$(plan_field 放棄 | grep -oP '\d+\.\d+\.\d+' | paste -sd' ')
 PENDING=$(for x in $(printf '%s\n' $RCVERS $CUTVERS | sort -uV); do is_final "$x" || is_hotfix "$x" || has "$ABANDON" "$x" || ! vgt "$x" "${lastfinal#v}" || echo "$x"; done | paste -sd' ')
@@ -114,11 +115,12 @@ excl=$(plan_field 排除 | uniq_ids)
 # 計畫欄位裡的 sha 一律重新驗證（須為 main 上的合併）；不合格的列在 --plan-picks、不生效
 INCLRAW=$(plan_field 納入)
 INCL=$(grep -oP "$TASK_RE(@[0-9]+\.[0-9]+\.[0-9]+)?" <<<"$INCLRAW" | paste -sd' ')
-BADSHA=""
-for tok in $(grep -oP '\b[0-9a-f]{7,40}@[0-9]+\.[0-9]+\.[0-9]+\b' <<<"$INCLRAW"); do
-  if c=$(main_merge "${tok%@*}"); then INCLM[$c]=${tok#*@}; else BADSHA+="納入 $tok "; fi; done
-for s in $(plan_field 略過 | grep -oP '\b[0-9a-f]{7,40}\b'); do
-  if c=$(main_merge "$s"); then SKIPM[$c]=1; else BADSHA+="略過 $s "; fi; done
+BADSHA=""; INCLTOK=$(grep -oP '\b[0-9a-f]{7,40}@[0-9]+\.[0-9]+\.[0-9]+\b' <<<"$INCLRAW"); SKIPTOK=$(plan_field 略過 | grep -oP '\b[0-9a-f]{7,40}\b')   # bash-ok: 既有兩個 for 的 token 式子原樣移出，供下一行一次查 main_merge
+declare -A MMB=(); while IFS=$'\t' read -r _mk _mc; do MMB[$_mk]=$_mc; done < <(python3 -I "$(dirname "$0")/py/release_facts.py" --root "$ROOT" merges $INCLTOK $SKIPTOK)   # main_merge 批次版（PUMP-perf 第二階段）；查不到的 sha 照舊呼叫 main_merge
+for tok in $INCLTOK; do   # bash-ok: 既有行改用上面取出的 token
+  if c=${MMB[${tok%@*}]-$(main_merge "${tok%@*}")}; [ -n "$c" ]; then INCLM[$c]=${tok#*@}; else BADSHA+="納入 $tok "; fi; done   # bash-ok: 既有行改先查 MMB，沒有才呼叫 main_merge
+for s in $SKIPTOK; do   # bash-ok: 既有行改用上面取出的 token
+  if c=${MMB[$s]-$(main_merge "$s")}; [ -n "$c" ]; then SKIPM[$c]=1; else BADSHA+="略過 $s "; fi; done   # bash-ok: 既有行改先查 MMB，沒有才呼叫 main_merge
 SKIPLIST=$(printf '%s\n' "${!SKIPM[@]}" | grep . | sort | paste -sd' ')
 SKIPSHORT=$(short7 $SKIPLIST)
 

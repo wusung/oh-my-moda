@@ -1,5 +1,6 @@
 use crate::*;
-use crate::commands::background::{trust, BackgroundSessionStore};
+use crate::args::launch_paths;
+use crate::commands::background::{trust, worktree, BackgroundSessionStore};
 use crate::workspace_trust::Refused;
 use super::store::BackgroundSessionRecord;
 use oh_my_moda_config::trust::TrustLevel;
@@ -63,6 +64,7 @@ enum Failure {
 
 /// Check the session's folder, then restart its process and report the new pid.
 /// 信任判定早於終止舊行程：未取得信任時舊行程繼續執行（FR-293-17）。
+/// worktree 或命令指定的檔案已不能使用時，同樣在這之前報錯（D-248、D-268）。
 fn respawn_one(store: &BackgroundSessionStore, session: &BackgroundSessionRecord) -> Result<(), Failure> {
     if session.argv.is_empty() {
         return Err(Failure::Error(format!(
@@ -70,6 +72,8 @@ fn respawn_one(store: &BackgroundSessionStore, session: &BackgroundSessionRecord
             session.short_id
         )));
     }
+    let unusable = |e| Failure::Error(format!("Error: {e}"));
+    worktree::check_folder(session).map_err(unusable)?;
     let folder = trust::session_folder(session);
     let args = trust::recorded_args(&session.argv);
     let level = if args.as_ref().is_some_and(|a| a.print && !a.run) {
@@ -77,6 +81,11 @@ fn respawn_one(store: &BackgroundSessionStore, session: &BackgroundSessionRecord
     } else {
         trust::resolve(session, &folder).map_err(Failure::Refused)?.0
     };
+    worktree::verify(session).map_err(unusable)?;
+    if let Some(args) = &args {
+        let base = worktree::recorded_launch_dir(session).unwrap_or_else(|| folder.clone());
+        launch_paths::check_recorded(args, &base).map_err(unusable)?;
+    }
     trust::save(store, &session.id, level, &folder).map_err(Failure::Error)?;
     if level != TrustLevel::Exact {
         trust::print_ignored(&folder, args.as_ref());

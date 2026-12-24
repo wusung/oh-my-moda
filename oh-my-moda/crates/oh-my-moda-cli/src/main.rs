@@ -24,7 +24,6 @@ use crossterm::{
     ExecutableCommand,
 };
 use std::io::{self, stdout, Write, Read, IsTerminal};
-use std::path::PathBuf;
 use std::env;
 
 mod app;
@@ -116,7 +115,7 @@ fn main() {
         std::process::exit(0);
     }
     // Set environment variables from command line arguments
-    args::apply_settings_arg(&args.settings); setup::apply_config(&mut args);
+    args::launch_paths::apply(&mut args); setup::apply_config(&mut args);
     if let Some(sources) = &args.setting_sources {
         unsafe {
             std::env::set_var("OMMD_SETTING_SOURCES", sources);
@@ -149,10 +148,10 @@ fn main() {
     // REQ-055 / FR-055-02..04: create the session worktree before any other
     // work so every subsequent path (background daemon, --print, interactive)
     // runs with cwd inside the new worktree. 信任判定更早（D-114）。
-    workspace_trust::at_startup(&args);
-    if args.worktree.is_some() {
-        if let Err(e) = setup_worktree(args.worktree.clone().flatten()) {
-            eprintln!("Error: {}", e);
+    setup::proxy_check::exit_if_invalid(&args); workspace_trust::at_startup(&args);
+    if let Some(requested) = args.worktree.clone() {
+        if let Err(e) = commands::background::worktree::enter(requested) {
+            eprintln!("Error: {e}");
             std::process::exit(1);
         }
     }

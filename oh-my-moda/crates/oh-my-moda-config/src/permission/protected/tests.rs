@@ -22,7 +22,7 @@ mod removals;
 mod resets;
 
 /// 大量產生行程的測試與計時的測試不同時執行。
-fn alone() -> std::sync::MutexGuard<'static, ()> {
+pub(in crate::permission) fn alone() -> std::sync::MutexGuard<'static, ()> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }

@@ -45,6 +45,9 @@ pub struct BackgroundSessionRecord {
     /// 啟動或上次詢問時的資料夾信任結果；升級前建立的紀錄沒有此欄位，視為未信任（D-114）。
     #[serde(default)]
     pub trust: Option<super::trust::TrustRecord>,
+    /// 以 `--worktree` 啟動時建立的 worktree；背景行程與 `respawn` 沿用它（D-248）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<oh_my_moda_agent::tool::worktree_access::state::WorktreeState>,
 }
 
 impl BackgroundSessionRecord {

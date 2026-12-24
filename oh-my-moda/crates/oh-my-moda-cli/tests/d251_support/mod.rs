@@ -1,4 +1,6 @@
-//! D-251 測試共用：在 PTY 執行互動模式的 `ommd`，每個回合以腳本指定模型要求的工具呼叫。
+//! D-251、D-249 測試共用：在 PTY 執行互動模式的 `ommd`，每個回合以腳本指定模型要求的工具呼叫。
+
+#![allow(dead_code)]
 
 #[path = "../common/pty.rs"]
 mod pty;
@@ -12,6 +14,8 @@ use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(60);
 const PROMPT: &str = "❯ ";
+/// 核准畫面的問題行。
+pub const QUESTION: &str = "Allow this action? [y/n]: ";
 /// 清除畫面的控制碼。
 pub const CLEAR: &str = "\x1b[2J";
 
@@ -38,9 +42,15 @@ impl Chat {
     /// 在 `cwd` 啟動（bypassPermissions），等到可以輸入。
     #[track_caller]
     pub fn start(repos: &Repos, cwd: &str, args: &[&str]) -> Self {
+        Self::start_in("bypassPermissions", repos, cwd, args)
+    }
+
+    /// 同 [`Self::start`]，權限模式為 `mode`。
+    #[track_caller]
+    pub fn start_in(mode: &str, repos: &Repos, cwd: &str, args: &[&str]) -> Self {
         let turn = Arc::new(Mutex::new(Turn::default()));
         let port = serve(Arc::clone(&turn));
-        let mut cmd = repos.command(&[&["--permission-mode", "bypassPermissions"], args].concat());
+        let mut cmd = repos.command(&[&["--permission-mode", mode], args].concat());
         cmd.current_dir(repos.path(cwd))
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
             .env("OMMD_SESSIONS_DIR", repos.path("sessions"))
@@ -65,6 +75,25 @@ impl Chat {
     /// 完成一個回合：模型依序要求 `calls`，回傳各次結果。
     #[track_caller]
     pub fn turn(&mut self, calls: Vec<Call>) -> Out {
+        self.run_turn(calls, |chat, line, end| chat.command(line, end)).0
+    }
+
+    /// 同 [`Self::turn`]，但其中一次呼叫會詢問：`answer` 收到目前的畫面，回傳要輸入的回答。
+    /// 另回傳這個回合的全部輸出。
+    #[track_caller]
+    pub fn turn_asked(&mut self, calls: Vec<Call>, answer: impl FnOnce(&str) -> &'static str) -> (Out, String) {
+        self.run_turn(calls, |chat, line, end| {
+            let from = chat.out.lock().unwrap().len();
+            chat.master.write_all(format!("{line}\n").as_bytes()).unwrap();
+            let asked = chat.wait(from, "核准畫面", |new| new.contains(QUESTION));
+            let reply = answer(&asked);
+            chat.master.write_all(format!("{reply}\n").as_bytes()).unwrap();
+            chat.wait(from, end, |new| new.split_once(end).is_some_and(|(_, rest)| rest.contains(PROMPT)))
+        })
+    }
+
+    #[track_caller]
+    fn run_turn(&mut self, calls: Vec<Call>, send: impl FnOnce(&mut Self, &str, &str) -> String) -> (Out, String) {
         self.turns += 1;
         let (expected, end) = (calls.len(), format!("END-{}-{}.", self.port, self.turns));
         *self.turn.lock().unwrap() = Turn {
@@ -73,10 +102,11 @@ impl Chat {
             calls: calls.into_iter().enumerate(),
             results: Vec::new(),
         };
-        let screen = self.command(&format!("go-{}", self.turns), &end);
+        let line = format!("go-{}", self.turns);
+        let screen = send(self, &line, &end);
         let results = self.turn.lock().unwrap().results.clone();
         assert_eq!(results.len(), expected, "{results:#?}\n{screen}");
-        Out { code: None, results, stderr: String::new() }
+        (Out { code: None, results, offered: Vec::new(), stderr: String::new() }, screen)
     }
 
     /// 送出一行，等 `needle` 與其後的提示列；只看送出之後的輸出，並回傳這段輸出。

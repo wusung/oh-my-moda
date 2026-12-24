@@ -3,7 +3,7 @@
 //! 除路徑分類（`classify_tool`：`scope`、`fs_command` 會讀檔案系統解析連結，後者另讀 PATH）外皆為純函式（NFR-153-05）：輸入 mode × rules × tool call（+ cwd 等參數），
 //! 輸出決策，不做 I/O、不讀環境變數、不碰 stdin。測試可直接單元測試完整矩陣。
 //!
-//! 規則優先序（FR-153-04/07）：deny > ask > allow；未命中任何規則時依 mode 決定
+//! 規則優先序（FR-153-04/07）：deny > ask > 唯讀的 Bash 命令（FR-304-15） > allow；未命中任何規則時依 mode 決定
 //! （`decide` 的 `RuleDecision::Unmatched` 分支）。
 //!
 //! `fail_closed`（FR-153-12/15）：settings 解析失敗時設為 true。此時任何
@@ -22,6 +22,7 @@ pub mod bash_files;
 pub mod fs_command;
 mod hook_vote;
 pub mod protected;
+pub mod readonly;
 pub mod resolve;
 pub mod scope;
 mod sed;
@@ -34,6 +35,8 @@ pub use hook_vote::HookVote;
 pub enum ToolClass {
     /// Read/Glob/Grep 等唯讀工具（Manual 模式免提示；FR-153-05/OQ-3）
     ReadOnly,
+    /// 確定只讀取工作目錄的 Bash 命令（D-172，見 `readonly`）；各模式都不詢問，也不送分類器
+    ReadOnlyCommand,
     /// write/edit（檔案編輯），目標在工作目錄內或未帶路徑
     FileEdit,
     /// write/edit 目標在工作目錄外（D-066）；內含正規化後的絕對路徑
@@ -46,6 +49,8 @@ pub enum ToolClass {
     UnresolvablePath(PathBuf),
     /// 寫入受保護路徑或刪除關鍵路徑（D-135）；allow 規則不能核准。`unresolvable` 同上一項
     Guarded { hit: protected::Hit, unresolvable: bool },
+    /// 每次都要由使用者核准（D-095）；allow 規則、hook 與 bypassPermissions 都不能核准。內容是給人看的說明
+    AlwaysAsk(String),
     /// 其他（需完整權限流程）
     Other,
 }
@@ -55,6 +60,8 @@ pub enum ToolClass {
 pub enum Decision {
     /// 直接放行。
     Allow,
+    /// 唯讀的 Bash 命令：不詢問，auto 模式也不送分類器（D-172）。
+    ReadOnlyAllow,
     /// PreToolUse hook 的 `allow` 放行：不詢問，auto 模式也不送分類器（D-196）。
     HookAllow,
     /// PreToolUse hook 的 `ask`：每個模式都要有人回答，沒有人能回答時由呼叫端拒絕（D-196）。
@@ -319,7 +326,7 @@ pub fn decide(
 
 /// 同 [`decide`]，另計入 PreToolUse hook 的決策（D-196；REQ-004 FR-004-07）。
 ///
-/// 優先序：deny 規則 > ask 規則 > hook `ask` > 受保護與關鍵路徑 > hook `allow` > allow 規則 > mode 預設行為。
+/// 優先序：deny 規則 > ask 規則 > hook `ask` > 唯讀的 Bash 命令 > 受保護與關鍵路徑 > hook `allow` > allow 規則 > mode 預設行為。
 #[allow(clippy::too_many_arguments)]
 pub fn decide_with_hook(
     mode: PermissionMode,
@@ -358,7 +365,7 @@ pub fn decide_with_hook(
     };
     let clamp = |d: Decision| -> Decision {
         match d {
-            Decision::Allow | Decision::HookAllow | Decision::HookAsk | Decision::Prompt { .. } => {
+            Decision::Allow | Decision::ReadOnlyAllow | Decision::HookAllow | Decision::HookAsk | Decision::Prompt { .. } => {
                 if fail_closed {
                     if prompts == PermissionPrompts::User && interactive {
                         prompt_fail_closed()
@@ -409,6 +416,7 @@ pub fn decide_with_hook(
             Decision::Prompt { .. } => Decision::HookAsk,
             decision => decision,
         },
+        _ if class == ToolClass::ReadOnlyCommand => clamp(Decision::ReadOnlyAllow),
         rule => clamp(match (protected::decision(mode, &class), rule) {
             (Some(guarded), _) => guarded,
             _ if hook.approves(mode, &class) => Decision::HookAllow,
@@ -448,6 +456,8 @@ fn decide_unmatched(mode: PermissionMode, class: ToolClass) -> Decision {
             },
         },
         PermissionMode::Auto => Decision::Allow,
+        // 只拒絕其他模式會詢問的呼叫；免權限的照常執行（D-095，對標 Claude Code）
+        PermissionMode::DontAsk if class == ToolClass::ReadOnly => Decision::Allow,
         PermissionMode::DontAsk => Decision::Deny {
             reason: "permission denied: DontAsk 模式未命中 allow 規則，預設拒絕".to_string(),
         },

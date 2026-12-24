@@ -4,12 +4,14 @@ use serde_json::{json, Value};
 use std::any::Any;
 use std::time::Duration;
 
+mod background;
 mod capture;
 mod exit_meaning;
 mod limits;
 mod output;
 mod proc_group;
 
+pub(crate) use background::{running_in, Task};
 pub(crate) use output::Finished;
 
 /// A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.
@@ -101,6 +103,7 @@ impl Tool for BashTool {
         // Default is 30 seconds per NFL-001.01; OMMD_BASH_TIMEOUT_SECS may
         // override it (e.g. for cold `cargo build --workspace` runs).
         // REQ-073：沙箱啟用時改在 bwrap 內執行；`sandbox` 須活到命令結束。
+        let cwd = std::env::current_dir().ok();
         let (cmd, sandbox) = sandbox::shell_command(command)?;
         // 金鑰已由 `config::shell` 移除（D-116）。
         let mut cmd = tokio::process::Command::from(cmd);
@@ -114,6 +117,7 @@ impl Tool for BashTool {
         }
         let output =
             proc_group::output_with_timeout(cmd, Duration::from_secs(bash_timeout_secs())).await?;
+        background::note(output.group, cwd, command);
         let note = sandbox.and_then(|s| s.finish(&output));
         let mut result = output.into_result(command)?;
         if let Some(note) = note {

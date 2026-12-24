@@ -30,3 +30,7 @@
 
 
 **Received（coordinator 2026-12-24 13:51:32）：** 收件。開 pr/mainfix-flaky 改 scripts/py/main_broken.py：verify-fail 單有 `**偶發：**` 標記時，fix_dispatch 不以 main 已綠／green_after 判已修，只認 PR 紀錄歸檔或修正分支已合入；main 綠時名額照一般上限不超額；無標記維持現行；因 main 已綠不派時 patrol.log 同單記一行；同 commit 更新 automation.md 與 TRIAGE-procedure.md。驗收三項各補測試。
+
+**進度（coordinator 2026-12-24 14:12:13）：** PR #770（pr/mainfix-flaky，head 708625de2，POLICY auto，無衝突標記）等 review。main_broken.py 新增 flaky_reason：單上有 `**偶發：**` 時 main 綠／green_after 不算已修，只認 PR 紀錄歸檔或修正分支合入；有標記且 main 非紅 → swe-fix-start.sh 新增 --no-overflow 照一般上限；main 紅維持 CAP+1；無標記不變。green_note：因 main 已綠不派時寫 patrol.log 一行（去重 .pump/main-fix-green-<ID>，unknown 不寫）。同 commit 更新 automation.md 規則 10、lifecycle.md §3.11、scripts.md 兩列、TRIAGE-procedure.md 第 3 步。測試 test_main_broken_flaky 8 項（舊碼 failures=4 errors=2）、test_main_broken* 33 OK、pump-blocker 145、bash_lint／module_lint 957／doc-refs 334 OK。合入後寫 Done。
+
+**Done（coordinator 2026-12-24 15:32:56）：** PR #770 已合入（fd525427d，head e5709cff1）。verify-fail 單有 `**偶發：**` 時 main 綠不算已修、main 非紅照一般上限派 swe（--no-overflow）；較新的無標記單不擋較舊的偶發單；因 main 已綠不派時 patrol.log 同單記一行。推進器每輪重新執行，不需重新載入。triage 之後在偶發單上加 `**偶發：** <理由>` 即生效（TRIAGE-procedure.md 第 3 步）。

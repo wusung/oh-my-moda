@@ -4,12 +4,14 @@
 //! - `restrict`（deny、ask）：任一段符合就生效，盡量多比對。
 //! - `allow`：白名單，每一段都要有規則，寫入的檔案另需核准。
 //! - `segment`：切段、粗略切段與語法是否完整；`prefix`：`timeout`、`env` 等前綴，兩種判定各一份清單。
+//! - `external`：段落是否確定由外部程式執行；之後的唯讀段落才能免規則（D-172）。
 //! - `writes`：重新導向的寫入目標；`advice`：啟動警告。
 //!
 //! Bash 工具以 `sh -c` 執行，`sh` 可能是 dash 或 bash；兩者解讀不同的寫法兩種都算。
 
 mod advice;
 mod allow;
+mod external;
 mod prefix;
 mod restrict;
 mod segment;
@@ -20,7 +22,8 @@ pub use writes::Place;
 
 use std::cell::OnceCell;
 
-use super::{check_rule, parse_rule_parts, pattern_matches, RuleDecision};
+use super::{check_rule, is_open_allow, parse_rule_parts, pattern_matches, RuleDecision, RuleList};
+use crate::tool_names;
 
 /// 一條 Bash 規則。
 struct Pattern<'r> {
@@ -36,9 +39,9 @@ impl Pattern<'_> {
 }
 
 /// 清單中的 Bash 規則；無法解析的規則不生效。
-fn patterns(rules: &[String]) -> Vec<Pattern<'_>> {
-    let parsed = rules.iter().filter_map(|rule| {
-        let (_, text) = parse_rule_parts(rule).filter(|(tool, _)| tool.eq_ignore_ascii_case("bash"))?;
+fn patterns(rules: &[String], list: RuleList) -> Vec<Pattern<'_>> {
+    let parsed = rules.iter().filter(|rule| !is_open_allow(rule, list)).filter_map(|rule| {
+        let (_, text) = parse_rule_parts(rule).filter(|(tool, _)| tool_names::matches(tool, "bash"))?;
         check_rule(rule).ok()?;
         let text = text.filter(|p| p != "*" && p != "**");
         // 先換成 ` *`，逐段比對時不必每次轉換
@@ -58,7 +61,7 @@ pub struct Judgement {
 
 /// 依 deny > ask > allow 判定整個命令。沒有 `place` 時無法判定寫入目標與目錄，allow 一律不放行這類命令。
 pub fn judge(allow: &[String], ask: &[String], deny: &[String], command: &str, place: Option<&Place>) -> Judgement {
-    let (deny, ask) = (patterns(deny), patterns(ask));
+    let (deny, ask) = (patterns(deny, RuleList::Deny), patterns(ask, RuleList::Ask));
     let scoped = deny.iter().chain(&ask).find(|p| p.text.is_some());
     // 只解析一次；沒有帶範圍的規則時不需要解析
     let parsed = OnceCell::new();
@@ -75,7 +78,7 @@ pub fn judge(allow: &[String], ask: &[String], deny: &[String], command: &str, p
         let note = "無法解析這個命令，不能確認是否命中這條規則；請檢查引號、括號是否成對";
         return done(RuleDecision::Ask(rule.rule.to_string()), Some(note.to_string()));
     }
-    let allow = patterns(allow);
+    let allow = patterns(allow, RuleList::Allow);
     if let Some(all) = allow.iter().find(|p| p.text.is_none()) {
         return done(RuleDecision::Allow(all.rule.to_string()), None);
     }

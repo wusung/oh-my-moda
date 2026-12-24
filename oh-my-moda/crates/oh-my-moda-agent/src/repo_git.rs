@@ -11,9 +11,9 @@ use oh_my_moda_config::trust::{session_level, TrustLevel};
 use std::path::Path;
 use std::process::Command;
 
-/// 只讀 refs、設定或 index，不會套用 filter 的子命令。其他一律先檢查 repo 設定。
+/// 只讀寫 refs、設定或 index，不會套用 filter 的子命令。其他一律先檢查 repo 設定。
 const METADATA_ONLY: &[&str] =
-    &["branch", "config", "for-each-ref", "ls-files", "merge-base", "remote", "rev-list", "rev-parse", "symbolic-ref"];
+    &["branch", "config", "for-each-ref", "ls-files", "merge-base", "remote", "rev-list", "rev-parse", "symbolic-ref", "update-ref"];
 
 /// 值是「要執行的程式」、又無法以 `-c` 逐一停用的設定鍵。
 /// `includeIf` 的條件可能到新 worktree 內才成立，檢查當下看不到引入的內容，因此一律視為不安全。

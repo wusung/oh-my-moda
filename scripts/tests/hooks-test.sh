@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/backport_branch_guard.py py/blocker_backport.py py/inner_docs_guard.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/backport_branch_guard.py py/blocker_backport.py py/inner_docs_guard.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/park_wait.py py/backlog.py py/close_marker.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -61,6 +61,12 @@ if [ "\$#" -eq 7 ] && [ "\$1" = -l ] && [ "\$2" = --max-depth ] && [ "\$3" = 1 ]
   exec grep -lP -e "\$6" -- "\${fs[@]}"
 fi
 exec "$T/bin/rg-sim" "\$@"
+EOF
+# 假 gh（park_wait.py 以 OMMD_PARK_GH 指定；hook 的 PATH 固定 /usr/bin 在前，不能靠 PATH 覆蓋）：gh pr view <N> … → $T/gh-state 中 <N> 的狀態
+cat > "$T/bin/gh-park" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "gh \$*" >> "$E_LOG/gh.log"
+awk -v n="\$3" '\$1==n{print \$2}' "$T/gh-state" 2>/dev/null
 EOF
 chmod +x "$T/bin"/*
 export PATH=$T/bin:$PATH
@@ -482,6 +488,19 @@ expect allow "prep 完工出口：無未提交改動、Reply 晚於最後 commit
 # PR-664 review 第 2 輪：prep/* 0 個自有 commit、工作樹乾淨、Reply 已寫（收單／請裁決）→ 仍 prep 擋（不得當完工關 tab）
 W12=$R-wt/ZT-907-v0.9.0-prep; g worktree add -q -b prep/ZT-907-v0.9.0 "$W12" main; printf '# 派工\n**Task ID:** ZT-907\n**分支：** prep/ZT-907-v0.9.0\n\n## Reply\n收單；請派工者裁決\n' > "$R/handoff/ZT-907-swe-12.md"; touch -d '+1 minute' "$R/handoff/ZT-907-swe-12.md"; set_tabs "${DEFTABS[@]}" wD:t12=swe-12
 expect deny "prep 0 個自有 commit、Reply 已寫 → 仍擋（不判完工）" $HP "$(bj 'herdr tab close wD:t12')" $ME; why "prep 0 commit 理由寫尚無自有 commit" "尚無自有 commit"; rm -f "$R/handoff/ZT-907-"*.md; g worktree remove --force "$W12"; g branch -D -q prep/ZT-907-v0.9.0; set_tabs "${DEFTABS[@]}"
+# PROC-park-waiting-swe（2026-12-24 D-194／swe-20262332 等 #736）：handoff 階段＋派工單「**等前置 PR：** #N」＋前置 PR OPEN＋worktree 乾淨＋沒有執行中程序 → 放行關 tab
+W13=$R-wt/ZT-908-swe-13; g worktree add -q -b ZT-908-swe-13 "$W13" main; echo k > "$W13/k.txt"; git -C "$W13" add k.txt; git -C "$W13" commit -qm "ZT-908: k"; set_tabs "${DEFTABS[@]}" wD:t13=swe-13
+PG=OMMD_PARK_GH=$T/bin/gh-park; echo '736 OPEN' > "$T/gh-state"
+pt() { printf '# 派工\n**Task ID:** ZT-908\n%b\n## Reply\n' "$1" > "$R/handoff/ZT-908-swe-13.md"; touch -d '-2 hours' "$R/handoff/ZT-908-swe-13.md"; }
+pt ''; expect deny "停放：handoff 階段、沒有「等前置 PR」標記 → 擋（現行規則）" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG; why "理由附停放核對結果" "沒有「**等前置 PR：** #N」標記"
+pt '**等前置 PR：** #736\n'; expect allow "停放：標記＋前置 PR OPEN＋worktree 乾淨 → 放行關 tab" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
+chk "停放：hook 以假 gh 查前置 PR 狀態" grep -q 'gh pr view 736' "$E_LOG/gh.log"
+pt '```\n**等前置 PR：** #736\n```\n'; expect deny "停放：標記寫在圍欄程式碼區塊內不算 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
+pt '> **等前置 PR：** #736\n'; expect deny "停放：標記寫在引用內不算 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
+pt '**等前置 PR：** #736\n'; echo '736 MERGED' > "$T/gh-state"; expect deny "停放：前置 PR 已合入 → 擋（交 lead 派工接續）" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG; why "理由寫前置 PR 狀態" "前置 PR #736 狀態 MERGED"
+echo '736 CLOSED' > "$T/gh-state"; expect deny "停放：前置 PR 已關閉未合入 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
+echo '736 OPEN' > "$T/gh-state"; echo u > "$W13/untracked.txt"; expect deny "停放：worktree 有未提交（未追蹤）檔 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG; why "理由寫未提交改動" "未提交"
+rm -f "$W13/untracked.txt" "$R/handoff/ZT-908-"*.md; g worktree remove --force "$W13"; set_tabs "${DEFTABS[@]}"
 expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
 set_tabs "${DEFTABS[@]}" wD:t8=swe-8
 expect allow "關閉 swe tab：unknown（swe-8 無交接單）" $HP "$(bj 'herdr tab close "wD:t8"')" $ME

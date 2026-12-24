@@ -45,11 +45,13 @@ impl AgenticLoop {
         let show_denial = render_tool_events && self.settings.permissions.prompts != PermissionPrompts::Auto;
         // hook 可能改變檔案系統，所以在 hook 之後才解析。
         let target = self.file_target(&call.name, &call.args);
+        let loss = prepared.hook.loss.as_ref();
         // SA-153：settings deny 優先序已併入 gate_target（deny > ask > allow）。
-        let answer = match self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await {
+        let answer = match self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(loss) {
             ToolPermission::Deny(msg) => {
                 return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
             }
+            ToolPermission::NeedsPrompt(reason) if loss.is_some_and(|l| l.always_ask) => self.answer_always_ask(call, arguments, &reason).await?,
             ToolPermission::NeedsPrompt(reason) => self.answer_prompt(call, arguments, &reason).await?,
             ToolPermission::HookAsk(ask) => self.answer_hook_ask(call, arguments, &ask).await?,
             ToolPermission::Allow => prompt_answer::PromptAnswer::Allow(None),
@@ -84,7 +86,7 @@ impl AgenticLoop {
                 render_tool_events,
                 &crate::tool_render::display_name(&tool_call.name),
             );
-            let (result, is_error) = match self.run_tool(tool, &tool_call.name, merged_args, target.as_ref()).await {
+            let (result, is_error) = match self.run_tool(tool, &tool_call.name, merged_args, target.as_ref(), loss).await {
                 Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
                 Err(e) => (json!({"error": format!("{:#}", e)}), true),
             };
