@@ -206,6 +206,11 @@ class PumpVerdictSlots(unittest.TestCase):
         self.assertIsNone(self.judged(new("v0.11.0-rc.1")))
 
     def test_e_slot_old_format_heading_hash(self):
+        import re   # PR-805 review：標題 hash 須含 a-f（HEX_RE），隨機雜湊前 9 碼可能全為數字 → 換一個 commit 直到合格
+        i = 0
+        while not re.search(r"[a-f]", self.a[:9]):
+            i += 1
+            self.a = self.commit(f"a-retry-{i}")
         self.slot("0.11.0-rc.1", self.a)
         old = f"# 驗收\n## PM 判定（2026-12-25，v0.11.0-rc.1 {self.a[:9]}，rel-pm）\nACCEPTANCE PASS\n"
         self.assertEqual(self.judged(old), "PASS")
