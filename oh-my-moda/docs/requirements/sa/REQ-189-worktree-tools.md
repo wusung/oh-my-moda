@@ -61,22 +61,22 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - FR-189-12（非互動模式）：`-p` 模式下，工具仍可執行並回傳結構化結果（JSON），不依賴 TUI。
 - FR-189-13（權限，2026-12-24 改寫，D-095，照 CC）：是否需要核准依動作決定，不以整個工具決定。
 
-  | 動作 | default、acceptEdits、plan | dontAsk | bypassPermissions |
-  |---|---|---|---|
-  | 以 `name` 建立並進入 | 直接執行 | 直接執行 | 直接執行 |
-  | 以 `path` 進入 `.claude/worktrees/` 內登記的 worktree | 直接執行 | 直接執行 | 直接執行 |
-  | 以 `path` 進入 `.claude/worktrees/` 外 | 核准 | 拒絕 | 核准（ommd 自訂，CC 直接執行） |
-  | `keep`，不論有沒有變更 | 直接執行 | 直接執行 | 直接執行 |
-  | `remove`，沒有變更 | 直接執行 | 直接執行 | 直接執行 |
-  | `remove`，有變更，沒有 `discard_changes: true` | 拒絕（FR-189-26） | 拒絕 | 拒絕 |
-  | `remove`，有變更，加上 `discard_changes: true` | 核准 | 拒絕 | 直接執行 |
+  | 動作 | default、acceptEdits、plan | dontAsk | bypassPermissions | auto |
+  |---|---|---|---|---|
+  | 以 `name` 建立並進入 | 直接執行 | 直接執行 | 直接執行 | 直接執行 |
+  | 以 `path` 進入 `.claude/worktrees/` 內登記的 worktree | 直接執行 | 直接執行 | 直接執行 | 直接執行 |
+  | 以 `path` 進入 `.claude/worktrees/` 外（7e） | 核准 | 拒絕 | 核准（ommd 自訂，CC 直接執行） | 詢問本機使用者（FR-189-13 末段） |
+  | `keep`，不論有沒有變更 | 直接執行 | 直接執行 | 直接執行 | 直接執行 |
+  | `remove`，沒有變更 | 直接執行 | 直接執行 | 直接執行 | 直接執行 |
+  | `remove`，有變更，沒有 `discard_changes: true`（7f） | 拒絕（FR-189-26） | 拒絕 | 拒絕 | 詢問本機使用者（FR-189-13 末段） |
+  | `remove`，有變更，加上 `discard_changes: true`（7f） | 核准 | 拒絕 | 直接執行 | 詢問本機使用者（FR-189-13 末段） |
 
   - `-p` 需要核准時一律視為拒絕。內外的判斷依 FR-189-16，登記的檢查依 FR-189-20，兩者都在核准之前。
   - **規則優先：** `deny` 規則使工具不可用；`ask` 規則命中時，表中「直接執行」的動作也要核准，包含 plan 與 bypassPermissions。
   - **允許規則：** `ExitWorktreeTool` 的允許規則可免除有變更的 `remove` 的核准，plan、dontAsk 也適用。`EnterWorktreeTool` 的允許規則、`additionalDirectories` 不能免除進入外部 `path` 的核准。
   - 每次呼叫最多詢問一次。外部 `path` 的詢問須說明會改變工作目錄與可寫入的範圍，並會載入該處的專案設定；不得先出現一般的工具核准，再出現一次 `[y/N]`。
   - **plan 模式：** CC 預設把有變更的 `remove` 交給 `auto` 的安全檢查；檢查無法使用時，互動模式改為詢問，`-p` 拒絕。設定 `useAutoModeDuringPlan: false` 時與 default 相同。ommd 的 plan 模式沒有這項檢查（REQ-203），因此與 default 相同。
-  - `auto` 模式依 REQ-289 FR-289-05，表中「核准」的動作屬於需要審查的動作（CC 未實測）。
+  - **`auto` 模式（2026-12-24，PM 裁決 REGRESS-37f7cf48f Q3）：** 表中 7e（以 `path` 進入 `.claude/worktrees/` 外）與 7f（移除有變更的 worktree，不論是否有 `discard_changes`）一律詢問本機使用者，不交給分類器，也不以分類器結果放行或拒絕。互動模式顯示詢問；`-p` 與 FR-189-13 其他需要核准的情形相同，視為拒絕。其餘直接執行的動作不受影響。依 REQ-289 FR-289-05，分類器只審查其他需要核准的動作；7e、7f 不在其內（CC 未實測）。
 - FR-189-14（subagent）：subagent 內觸發 EnterWorktree／ExitWorktree 工具時，結果冒泡至主 session TUI 上呈現（與 permission prompt 同通道）。
 - FR-189-15（hooks）：`PreToolUse` matcher 可匹配 `EnterWorktreeTool`、`ExitWorktreeTool`（沿用現有 hook 機制）。
 - FR-189-16（worktree 路徑的符號連結，2026-12-23 新增，任務 D-228）：`is_inside_worktrees_dir` 判定 `path` 是否位於 `.claude/worktrees/` 內時，必須以解析符號連結後的實際路徑比對（`path` 與 `.claude/worktrees/` 都 canonicalize 後再判斷前綴），不得只做文字正規化。`.claude/worktrees/` 內指向該目錄外部的符號連結，視為位於外部，須依 FR-189-04 取得顯式允許（非互動 `-p` 一律拒絕）。與沙箱是否啟用無關。
@@ -228,6 +228,10 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - 互動模式 PTY、default：出現核准畫面，內容含數量。同意 → 移除並回到原目錄。拒絕 → `pwd` 不變，檔案還在。只詢問一次。
   - 互動模式 PTY、default，沒有變更 → `remove` 不詢問，直接移除。
   - `-p`，default 與 acceptEdits → 拒絕，檔案還在。加上 `--allowedTools ExitWorktreeTool` → 移除。
+- AC-189-33（FR-189-13 `auto` 欄）：庫外有登記的 worktree out1，`auto` 模式。
+  - 互動模式 PTY：以 `path` 進入 out1 → 只詢問本機使用者一次，且分類器的請求次數為 0；同意後 `pwd` 為 out1，拒絕後不變。有未追蹤檔案的 `remove` 不論有無 `discard_changes` → 同樣只詢問一次，不呼叫分類器。
+  - `-p` 同樣的兩個動作 → 都拒絕，`pwd` 不變，檔案與 commit 都在。
+  - 沒有變更的 `remove`、以 `name` 建立、庫內 `path` 進入、`keep` → 直接執行，不詢問。
 - AC-189-32（FR-189-13，權限；由 D-095 Redo 實作與驗收，有變更的 `remove` 需要 D-249）：庫內有 `.claude/worktrees/in1`，庫外有登記的 worktree out1；沒有任何規則。
   - `-p`，default、acceptEdits、plan、dontAsk、bypassPermissions 各一次：以 `name` 進入、以 `path` 進入 in1、沒有變更的 `remove`、`keep`、有未追蹤檔案的 `keep` → 都成功。進入 out1 → 都拒絕，`pwd` 不變。
   - 同上五種模式，有未追蹤檔案、有一個 commit 各一次：`remove` → 都拒絕，訊息含數量。加上 `discard_changes: true` → 只有 bypassPermissions 移除，其他拒絕，檔案與 commit 都在；加上 `ExitWorktreeTool` 允許規則 → default、plan、dontAsk 都移除。
@@ -362,6 +366,7 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 
 # 變更紀錄
 
+- 2026-12-24：FR-189-13 表新增 `auto` 欄；auto 下 7e、7f 一律詢問本機使用者（PM 裁決 REGRESS-37f7cf48f Q3），新增 AC-189-33。
 - 2026-12-24：改寫 FR-189-13，新增 AC-189-32 與各權限模式的實測（D-095，PM 指示）；FR-189-26 寫明 plan 模式；FR-189-03、AC-189-04、10 改為引用 FR-189-13。
 - 2026-12-24：D-249、D-250。新增 FR-189-22～26、AC-189-26～31、實測表與 OQ-9。改寫 FR-189-04、05、06、09 與 CC 行為要點：隔離只適用進入的會話，`--add-dir` 與允許規則不能放行，Bash 只擋 git 導向與寫入其他 worktree；`ExitWorktree` 增加 `action`、`discard_changes`。AC-189-03、05 改由新條目取代。
 - 2026-12-24：新增 FR-189-21、AC-189-24、25 與 `/clear`、`/resume` 實測表。CC 的 `/clear` 會沿用 worktree，與原 FR-189-17 不同。
