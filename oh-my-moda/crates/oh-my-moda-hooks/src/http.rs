@@ -51,7 +51,7 @@ pub(crate) async fn run(
     context: &Value,
     heartbeat: bool,
 ) -> HookOutcome {
-    let vars = |name: &str| std::env::var(name).ok();
+    let vars = oh_my_moda_config::settings_env::effective_var;
     let net = Net { resolver: client::SystemResolver, proxies: proxy::ProxyEnv::from_vars(vars), vars, tls: None };
     run_with(&net, Call { event, hook, limits, context, heartbeat }).await
 }

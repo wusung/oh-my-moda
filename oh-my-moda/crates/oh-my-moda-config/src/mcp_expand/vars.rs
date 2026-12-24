@@ -10,20 +10,27 @@ pub trait VarSource {
     }
 }
 
-/// ommd 的啟動環境。ommd 不會把設定檔的 `env` 寫進自己的行程環境。
+/// ommd 的啟動環境，不含設定檔的 `env`（FR-297-11）；政策的規則端使用。
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct LaunchEnv;
 
 impl VarSource for LaunchEnv {
     fn get(&self, name: &str) -> Option<String> {
-        std::env::var(name).ok()
+        crate::settings_env::launch_var(name)
+    }
+}
+
+/// 啟動環境加上使用者層、`--settings`、managed 層的 `env`。
+struct AppliedEnv;
+
+impl VarSource for AppliedEnv {
+    fn get(&self, name: &str) -> Option<String> {
+        crate::settings_env::effective_var(name)
     }
 }
 
 /// 伺服器設定值的變數來源，所有展開都由此取得。
-///
-/// 目前只有啟動環境。D-145 在這裡加入使用者層、`--settings`、managed 層的 `env`；
 /// 專案層與 local 層的 `env` 永遠不得加入（FR-299-03）。
 pub fn server_vars() -> impl VarSource {
-    LaunchEnv
+    AppliedEnv
 }

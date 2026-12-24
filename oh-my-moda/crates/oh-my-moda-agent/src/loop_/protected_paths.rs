@@ -4,9 +4,10 @@ use super::{file_gate, AgenticLoop};
 use crate::tool::exit_plan_mode::ExitPlanMode;
 use crate::tool::memory::MemoryTool;
 use crate::tool::Loss;
-use oh_my_moda_config::permission::protected::{self, Session};
+use oh_my_moda_config::permission::protected::{self, Hit, Session};
 use oh_my_moda_config::permission::{classify_tool_in, readonly, ToolClass};
 use oh_my_moda_config::settings::PermissionMode;
+use oh_my_moda_config::settings_env::command_home;
 use serde_json::Value;
 use std::path::Path;
 
@@ -25,7 +26,14 @@ impl AgenticLoop {
             }
         }
         let requires_permission = loss.is_some() || self.tools.get(tool_name).is_none_or(|t| t.requires_permission());
-        classify_tool_in(tool_name, args, cwd, home, requires_permission, &self.protected_session(cwd, home))
+        let session = self.protected_session(cwd, home);
+        let class_at = |home| classify_tool_in(tool_name, args, cwd, home, requires_permission, &session);
+        let class = class_at(home);
+        // 設定檔可以另外指定命令的 `HOME`（D-145）；檔案工具由 ommd 執行，不受影響。
+        match command_home() {
+            Some(other) if tool_name == "bash" && Some(other.as_path()) != home => stricter(class, class_at(Some(&other))),
+            _ => class,
+        }
     }
 
     fn protected_session(&self, cwd: &Path, home: Option<&Path>) -> Session {
@@ -36,6 +44,30 @@ impl AgenticLoop {
             memory: MemoryTool::dir_from_env(cwd, home),
             extra: protected::startup().to_vec(),
         }
+    }
+}
+
+/// 同一個命令以兩個 `HOME` 分類的結果不同時，取較嚴格的；任一邊無法解析路徑時保留這個結果。
+fn stricter(a: ToolClass, b: ToolClass) -> ToolClass {
+    let rank = |class: &ToolClass| match class {
+        ToolClass::AlwaysAsk(_) => 5,
+        ToolClass::Guarded { hit: Hit::CriticalRemoval(_), .. } => 4,
+        ToolClass::Guarded { hit: Hit::ProtectedWrite(_), .. } => 3,
+        ToolClass::Guarded { hit: Hit::UnknownRemoval(_), .. } => 2, // allow 規則可以核准
+        ToolClass::UnresolvablePath(_) => 1,
+        _ => 0,
+    };
+    if a == b {
+        return a;
+    }
+    let (high, low) = if rank(&b) > rank(&a) { (b, a) } else { (a, b) };
+    match high {
+        ToolClass::Guarded { hit, unresolvable } => {
+            let low = matches!(low, ToolClass::UnresolvablePath(_) | ToolClass::Guarded { unresolvable: true, .. });
+            ToolClass::Guarded { hit, unresolvable: unresolvable || low }
+        }
+        high if rank(&high) > 0 => high,
+        _ => ToolClass::Other,
     }
 }
 

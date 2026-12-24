@@ -7,7 +7,7 @@ use super::{layer_merge, resolve_managed_settings, Settings};
 use crate::permission_rules::{writable_settings_path, InspectedRule, PermissionInspection, RuleList};
 
 /// `~/.claude/settings.json|yaml|yml` 是否為「使用者層後備」（相對於專案層 `./.claude/...`）。
-pub(super) fn is_user_claude_settings(path: &Path) -> bool {
+pub(crate) fn is_user_claude_settings(path: &Path) -> bool {
     home_dir()
         .map(|home| {
             let base = home.join(".claude");
@@ -21,13 +21,19 @@ pub(super) fn is_user_claude_settings(path: &Path) -> bool {
 /// 非 managed 設定檔候選（高→低優先序：custom → local → project → user），附 layer 標籤。
 /// user 層新增 `~/.ommd/settings.json`（優先）；`~/.claude/settings.json` 降為後備。
 pub(crate) fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
+    let custom = crate::env::lookup_env("OMMD_SETTINGS_FILE").map(PathBuf::from);
+    candidate_paths(custom, crate::env::lookup_env("OMMD_SETTING_SOURCES").as_deref())
+}
+
+/// 同 [`candidate_settings_paths`]，但由參數指定 `--settings` 檔與 `--setting-sources`。
+pub(crate) fn candidate_paths(custom: Option<PathBuf>, sources: Option<&str>) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
-    // Custom settings file (from OMMD_SETTINGS_FILE) always has highest priority
-    if let Some(file) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
-        out.push(("custom".to_string(), PathBuf::from(file)));
+    // Custom settings file always has highest priority
+    if let Some(file) = custom {
+        out.push(("custom".to_string(), file));
     }
     // Parse setting sources filter
-    let allowed_sources = if let Some(sources) = crate::env::lookup_env("OMMD_SETTING_SOURCES") {
+    let allowed_sources = if let Some(sources) = sources {
         sources
             .split(',')
             .map(|s| s.trim().to_string())

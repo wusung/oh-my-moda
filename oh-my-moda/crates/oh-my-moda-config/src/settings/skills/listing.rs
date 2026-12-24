@@ -63,7 +63,7 @@ impl SkillListingSettings {
 
 /// 環境變數指定的預算；無效值忽略，並在 stderr 警告一次。
 pub fn listing_budget_from_env() -> Option<usize> {
-    let raw = crate::settings::env_or_claude(BUDGET_ENV)?;
+    let raw = crate::settings_env::lookup(BUDGET_ENV)?;
     let budget = parse_budget(&raw);
     if budget.is_none() {
         static WARNED: Once = Once::new();
