@@ -282,6 +282,23 @@ class TaskChoice(ReloadBusy):
         self.assertEqual(r.stdout.split("\t")[1], "SA-329-4", r.stdout + r.stderr)
 
 
+class QuiesceBlocked(ReloadBusy):
+    def test_blocked_at_entry_sends_nothing(self):
+        """進入時已為 blocked（核准詢問／選單）→ 不送 Ctrl+C、不送 /exit、不按 Enter；結束碼 1；印未送按鍵原因。"""
+        self.session(None)
+        cfg = {"state": "blocked", "input": "", "log": [], "fixtures": str(FIX), "on_ctrl_c": {"blocked": "idle"}}
+        self.state.write_text(json.dumps(cfg), encoding="utf-8")
+        env = {"PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "HOME": str(self.home), "FAKE_HERDR_STATE": str(self.state),
+               "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C.UTF-8"}
+        r = subprocess.run([sys.executable, "-I", str(self.root / "scripts" / "py" / "swe_ommd_quiesce.py"),
+                            "--root", str(self.root), "--pane", "wD:p1"], env=env, capture_output=True, text=True, timeout=120)
+        log = json.loads(self.state.read_text(encoding="utf-8"))["log"]
+        self.assertEqual(self.keys(log), [], log)
+        self.assertNotIn("/exit", self.texts(log), log)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("進入時為核准詢問或選單（blocked），未送按鍵", r.stdout)
+
+
 class DraftCheck(unittest.TestCase):
     """ommd_screen.py draft：輸入列（上下分隔線之間）有未送出文字才算草稿（reload 送 /exit 前的檢查）。"""
 
