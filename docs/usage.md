@@ -2312,7 +2312,7 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
 
 CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
 - Token 數採用模型端點回報的數字（v0.11.0 起）；v0.10.0 以前（含）只以文字長度估算（D-081）。
-- **已知限制（v0.11.0 起，目標 v0.12.0 修正，D-279）：輸入 token 與花費偏高，不要用來核對費用。** 除了端點回報的數字，還重複加上你的輸入與工具結果的估算，工具結果愈多，差距愈大。`/usage`、`/cost`、`/stats`、同名子命令與狀態列的花費都受影響。費用請以模型服務的帳單為準。
+- **已知限制（v0.11.0 起，目標 v0.12.0 修正，D-279）：輸入 token 與花費偏高，不要用來核對費用。** 除了端點回報的數字，還重複加上你的輸入與工具結果的估算，工具結果愈多，差距愈大。`/usage`、`/cost`、`/stats`、同名子命令與狀態列的花費都受影響。例如端點回報 3,000、含一次 MCP 呼叫時顯示 5,269，花費 0.0273 美元，應為 0.0198。費用請以模型服務的帳單為準。
 - Session：取 `OMMD_SESSION_ID`（其次為全域 `--session-id`）的歷史；模型名稱取目前生效模型（`OMMD_MODEL`／settings `model.name`）。無 list price 的模型標示「未計入」，可由 `modelPricing` 指定費率。
 - `modelPricing`（只讀 managed settings：`$OMMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）：數字＝所有模型 list price 倍率（例 `0.5`）；物件＝各模型倍率或每 1M tokens 費率（`{"<model>": {"input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75}, "*": 0.8}`）。
 - Plan usage：`OMMD_USAGE_ENDPOINT` 指定用量端點（GET，回應 `{"five_hour": {"utilization": 42, "resets_at": "..."}, "seven_day": {...}}`）；未設定時不發請求。成功時快照寫入 session 目錄 `usage-snapshot.json`；端點失敗（含 429）時顯示 60 分鐘內快照並標註 `Showing last-known usage` 與快照年齡，無快照則顯示明確錯誤。
