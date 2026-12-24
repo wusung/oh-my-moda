@@ -21,3 +21,14 @@
 changelog 建議文字見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-268-swe-20262384.md。
 
 ## Reply
+
+合併 commit 為 93712265d。行為變更 2 項都接受。4 項待決都已實測，後續合併登錄為 D-273（Medium，等 D-145 合入後派，目標 v0.12.0）：
+
+1. `--settings <(命令)`：維持拒絕。Claude Code 2.1.358 同樣以 exit 1 拒絕（`Not a regular file`）。ommd 的訊息是 `file not found`，在 D-273 改正。
+2. `OMMD_MANAGED_SETTINGS_FILE` 相對路徑加 `--worktree`：實測找不到檔案，但為 fail-closed，工具呼叫被拒，管理者的 deny 沒有失效。併入 D-273，改以啟動目錄解析。
+3. `OMMD_SETTINGS_FILE` 指向不存在的檔案：比照 `--settings`，會話啟動時 exit 1；不啟動會話的子命令不受影響。
+4. `--config` 忽略的鍵：在 stderr 警告一次，列出鍵名，指引改用 `--settings`。
+
+證據：`/home/ubuntu/Workspace/ommd-sandbox/pa/d268/`（`p.py`、`out.txt`）。
+
+**Done：** PM 2026-12-24，已裁決，backlog 已更新。
