@@ -43,3 +43,5 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-017` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+**裁決（lead，2026-12-25）：AC-050-04 延後到 SA-331。** 內嵌 shell（`!`touch``）的執行路徑屬 SA-331（REQ-302，Pending）範圍，SA-017 不實作。SA-331 驗收加入 AC-050-04；SA-017 的驗收不含此項。PR #797 判定時以此為準。**Done：** 裁決完成。
