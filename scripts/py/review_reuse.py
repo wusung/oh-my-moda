@@ -48,8 +48,10 @@ def _merge_ok(ctx, c, main):
     return ""
 
 
-def check(ctx, n, new):
-    """→ (沿用的舊 head, "")；不沿用 → ("", 原因)。"""
+def check(ctx, n, new, kind=None):
+    """→ (沿用的舊 head, "")；不沿用 → ("", 原因)。kind == "batch"：一律不沿用（批次 PASS 覆蓋多任務逐任務 diff，沿用等效未定義；PR-793 review）。"""
+    if kind == "batch":
+        return "", "批次不沿用"
     h, v = L.ticket_head_verdict(ctx, n)
     if v != "PASS" or not HEX40.fullmatch(h or ""):   # ①
         return "", "原判定不是 PASS，或 Head 讀不出"

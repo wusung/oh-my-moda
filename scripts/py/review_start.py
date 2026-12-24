@@ -234,7 +234,7 @@ def start(ctx, who, n, H):
         raise Skip(f"本機沒有 PR head {H}", 1)
     if L.review_verdict(ctx, n, H):
         raise Skip(f"PR #{n} head {H[:7]} 已有判定", 0)
-    old, _why = review_reuse.check(ctx, n, H)   # 併 main 後沿用原 PASS（review_reuse.py；不成立 → 照常重審）
+    old, _why = review_reuse.check(ctx, n, H, kind)   # 併 main 後沿用原 PASS（review_reuse.py；不成立 → 照常重審；批次不沿用）
     if old:
         review_reuse.apply(ctx, n, H, old)
         return f"REVIEW REUSED PR #{n} 沿用 {old[:7]} → {H[:7]}（未開 review tab）"

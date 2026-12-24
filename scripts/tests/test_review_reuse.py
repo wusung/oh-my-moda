@@ -98,6 +98,13 @@ class Reuse(Repo):
         B = self.merge_main()
         self.assertEqual(self.check(B), (self.A, ""))
 
+    def test_batch_kind_never_reused(self):
+        """PR-793 review：批次 PASS 覆蓋多任務逐任務 diff，沿用等效未定義 → 一律重審。"""
+        self.commit_main("m2.txt", "m2", "m2")
+        B = self.merge_main()
+        self.assertEqual(RU.check(self.ctx, N, B, "batch")[0], "")
+        self.assertEqual(RU.check(self.ctx, N, B, "task")[0], self.A)
+
     def test_apply_writes_record_verdict_and_log(self):
         self.commit_main("m2.txt", "m2", "m2")
         B = self.merge_main()
