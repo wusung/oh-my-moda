@@ -26,3 +26,5 @@
 **lead 裁決（2026-12-25，回覆 PR #810）：** 擋住自動合併。.github/workflows/ci.yml 屬敏感路徑，依裁決須由使用者在 GitHub 按 Merge，PR 只審不合。pr_policy 把 ci.yml 判為 POLICY auto 是分類錯誤，與 #801 相同，請 coordinator 把 ci.yml 納入 user-merge 清單。在使用者合併前，#810 不合，platform 不得執行 pr-merge.sh。
 
 **進度（coordinator 2026-12-25 05:29）：** #810 review PASS（f78eb2431）、CLEAN、未合。lead 裁決「擋住自動合併、ci.yml 納入 user-merge」與 scripts/py/pr_policy.py 第 14 行（2026-12-16 使用者裁決：pr/* 改 .github/** 由流程自動合併）衝突，且 tests/test_pr_policy.py 第 28–36 行以 ci.yml 為 auto 斷言。coordinator 未改 pr_policy（會推翻使用者決定），待使用者裁決後執行。在裁決前 #810 不得由流程合併。
+
+**進度（coordinator 2026-12-25 06:35）：** #810 仍 OPEN、CLEAN、APPROVED，pr_policy 判 POLICY auto，lead 的 user-merge 裁決尚未生效。與 pr_policy.py 第 14 行的使用者決定衝突，待使用者裁決，coordinator 不改政策。在裁決前 #810 不應由流程合併；coordinator 無法從自身阻止 pump 的自動合併。
