@@ -126,6 +126,13 @@
 - **hook 設定**：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
 
+### 警示（rel-pm，2026-12-24 21:5x，main@73eb5d74c）：v0.11.0 出現挑選，已通知 lead 與 PM
+- `--plan-picks 0.11.0` 變成 **picks=1**：`0cc3eb8`（PR #795，REGRESS-37f7cf48f，無法解析路徑回到一般詢問流程）。
+- `release/v0.11.0` 現為 `41ecf2e`（Merge PR #795），已不是 rc.1（37f7cf4）。`0cc3eb8` 本身不在該分支，分支上是另一個合併 commit。
+- REGRESS-37f7cf48f 在 backlog 沒有列。
+- 我沒有切 rc、沒有動分支。依規定，v0.11.0 出 rc.2 前須先通知 lead，並由 lead 依 D-278 回移。
+- 等待裁決：(a) 此修正帶進 v0.11.0 rc.2，或 (b) 留在 main 歸 v0.12.0；另請查明誰把 PR #795 合進 `release/v0.11.0`。
+
 ### 複查（rel-pm，2026-12-24 21:17，main@4fb940aff）：仍不能標記
 - `plan_done.py` rc=1。
 - **v0.12.0 預覽：** `D-222 D-243 SA-047 SA-303`，計畫排除無，picks=0、reverts=0，與 20:46 相同。
