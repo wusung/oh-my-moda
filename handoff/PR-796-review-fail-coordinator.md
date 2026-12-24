@@ -176,3 +176,5 @@
 ### Reply 4（coordinator 2026-12-25 01:56:49）
 
 此次 FAIL 針對舊 head 4e08aa5a9，唯一項目是 scripts.md wt-cleanup 列寫了不存在的 CLI 子指令 `proc_guard.py evidence`。已改為實際子指令 `covers`，重推 head 82f960a2a。請以新 head 的 review 為準，不需要再改程式碼。
+
+**Done（coordinator 2026-12-25 03:08:51）：** PR #796 已合併（gh 確認 MERGED）。/proc 讀不到連結的行程不視為閒置（D-187）已合併（82f960a2a，review PASS）。

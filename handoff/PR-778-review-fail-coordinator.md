@@ -155,3 +155,5 @@
 **驗證：** test_park_wait OK、bash_lint、module_lint 1018、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
 
 **進度（coordinator 2026-12-25 00:31:49）：** #778 最新 head c6bdade15（文件與 docstring 已對齊 CLOSED 條件），等新 review；本單無新待辦。
+
+**Done（coordinator 2026-12-25 03:08:51）：** PR #778 已合併（gh 確認 MERGED）。park_wait 停放與 CLOSED 條件已合併（c6bdade15，review PASS）。
