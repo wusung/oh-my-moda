@@ -5,7 +5,9 @@
 //! 既有安裝與註冊不受影響（不留半安裝）。
 
 use super::git_source::GitSource;
+use super::Fetched;
 use oh_my_moda_agent::skills::SkillDefinition;
+use oh_my_moda_config::printable::printable;
 use std::path::{Path, PathBuf};
 
 /// 安裝根目錄下放 git 來源外掛的子目錄。
@@ -36,9 +38,9 @@ impl Placed {
         Ok(())
     }
 
-    /// 執行外掛宣告的 install 命令；回傳（有輸出, 有失敗）。
-    pub async fn run_install_commands(&self) -> (bool, bool) {
-        super::run_install_commands(&self.skills).await
+    /// 執行外掛宣告的 install 命令；回傳失敗的命令。
+    pub async fn failed_install_commands(&self) -> Vec<String> {
+        super::run_each_install_command(&self.skills).await.1
     }
 }
 
@@ -55,8 +57,9 @@ fn fetch_and_place(src: &GitSource) -> Result<Placed, String> {
         Ok((skills, _)) => skills,
         Err(e) => {
             return Err(format!(
-                "Error: PLG_INSTALL_GIT_MANIFEST '{}' 不是有效外掛（缺少 SKILL.md manifest）：{e}",
-                src.address
+                "Error: PLG_INSTALL_GIT_MANIFEST '{}' 不是有效外掛（缺少 SKILL.md manifest）：{}",
+                src.address,
+                printable(&e.to_string())
             ))
         }
     };
@@ -91,9 +94,10 @@ fn clone(url: &str, dest: &Path) -> Result<(), String> {
         return Ok(());
     }
     let stderr = String::from_utf8_lossy(&out.stderr);
+    let shown: Vec<String> = stderr.trim().lines().map(printable).collect();
     Err(format!(
         "Error: PLG_INSTALL_GIT_CLONE 無法取得 {url}（位址不存在、無權限或網路不可達）：{}",
-        stderr.trim()
+        shown.join("\n")
     ))
 }
 
@@ -119,13 +123,12 @@ fn swap_into_place(new: &Path, dest: &Path, staging: &Path) -> Result<(), String
 
 /// 從 git 位址安裝並執行外掛宣告的 install 命令（語意與本機路徑／URL 安裝相同）；
 /// 失敗時印錯誤並以退出碼 1 結束。
-pub(in crate::commands::plugin) async fn install_from_git(src: &GitSource, json: bool) -> (String, bool, bool) {
+pub(super) async fn install_from_git(src: &GitSource, json: bool) -> Fetched {
     let placed = place_from_git(src, json).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(1);
     });
-    let (printed, failed) = placed.run_install_commands().await;
-    (placed.dest.to_string_lossy().into_owned(), printed, failed)
+    Fetched::install(placed.dest.to_string_lossy().into_owned(), &placed.skills).await
 }
 
 /// 顯示來源（FR-125-04）後取得、驗證並換版，不執行 install 命令。

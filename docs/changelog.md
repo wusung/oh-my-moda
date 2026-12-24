@@ -2,6 +2,7 @@
 這是 v0.9.0 的下一個正式版，程式與 v0.10.0-rc.6 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
+- **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
 - **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **使用 v0.10.0-rc.5 以前（含）的版本，或 v0.8.0、v0.9.0 時，工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。用這些版本處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。本版已修正（D-180）
@@ -157,18 +158,18 @@
 - **`ommd purge --all -i` 即使每一項都答 `n`，仍會清空 `~/.claude.json` 的全部專案條目**。要逐項選擇時，請對個別專案執行 `ommd purge <路徑> -i`（D-170）
 - `ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）
 - **組織管理層與使用者都設定 hooks 時，只有組織的 hooks 會執行**，使用者與專案的 hooks 不執行；預計 v0.11.0 修正（D-177）
-- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
+- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；目標 v0.12.0 修正（D-175）
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
-- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**，預計 v0.11.0 修正（D-250）；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋，目標 v0.12.0 修正（D-275）。需要隔離時，請改用容器或獨立的 clone
 - Bash 命令可以寫入主工作樹，與 Claude Code 相同。在 worktree 中核准命令前，請自行確認目標路徑
-- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
-- `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；預計 v0.11.0 修正（CC-ALLTOOLS）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。目標 v0.12.0 修正（SA-017、SA-050）
+- `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；目標 v0.12.0 修正（CC-ALLTOOLS）
 - **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
-- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線到模型端點，沒有提示**，寫在哪個設定檔都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定這些環境變數，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。這不是本版才有的問題，預計 v0.12.0 修正（D-145）
+- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線到模型端點，沒有提示**，寫在哪個設定檔都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定這些環境變數，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。這不是本版才有的問題，目標 v0.12.0 修正（D-145）
 - **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。預計 v0.11.0 修正（D-245）
-- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線到模型端點，沒有提示**。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。這不是本版才有的問題，預計 v0.12.0 修正（SA-376）
+- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線到模型端點，沒有提示**。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。這不是本版才有的問題，目標 v0.12.0 修正（SA-376）
 - **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - **端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗**；`-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題。沒有設定可以避開，預計 v0.11.0 修正（D-244）
@@ -177,7 +178,7 @@
 - **`disableAllHooks` 與 `allowManagedHooksOnly` 只影響 `/goal`，設定檔中的 hook 仍會執行**。要停用 hook 時，請從設定檔移除。也可以用 `--safe-mode` 啟動，但本版會連同權限的 `deny` 規則、組織管理層的 hook 與權限限制一起停用；需要這些限制時，不要使用這個旗標（D-174）。預計 v0.11.0 修正（D-177）
 - **組織管理層（managed）設定的 `sandbox` 會整段取代使用者與專案的設定**，須寫出完整設定，否則沙箱可能停用、`denyRead` 失效。v0.8.0、v0.9.0 實測沒有這個問題；尚無修正版（SA-317）
 - **組織管理層（managed）設定了 `disallowedTools` 時，使用者與專案的 `disallowedTools` 整組失效**，已禁用的工具會恢復。請把要禁用的工具全部寫進 managed 的 `disallowedTools`，或改用 `permissions.deny`，後者會合併各層。尚無修正版（D-239）
-- **Bash 工具以系統的 `sh` 執行命令，在 Debian、Ubuntu 上不支援 `[[ ]]`、陣列等 bash 專有語法**，這類命令會失敗。需要時，請在提示中要求寫成 `bash -c '…'`。針對個別命令設定的權限規則不適用 `bash -c` 內的命令，核准前請先看完整內容，也不要在權限設定允許 `Bash(bash *)`。這不是本版才有的問題，預計 v0.12.0 改以 bash 執行（D-225）
+- **Bash 工具以系統的 `sh` 執行命令，在 Debian、Ubuntu 上不支援 `[[ ]]`、陣列等 bash 專有語法**，這類命令會失敗。需要時，請在提示中要求寫成 `bash -c '…'`。針對個別命令設定的權限規則不適用 `bash -c` 內的命令，核准前請先看完整內容，也不要在權限設定允許 `Bash(bash *)`。這不是本版才有的問題，目標 v0.12.0 改以 bash 執行（D-225）
 - **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。預計 v0.11.0 修正；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
 - **hook 只支援 `PreToolUse`、`Stop`、`Interrupt` 事件**。其他事件（例如 `UserPromptSubmit`、`PostToolUse`、`PermissionRequest`）設定後不會執行，也沒有警告，請不要用來把關。這不是本版才有的問題，尚無修正版（D-201）
@@ -186,18 +187,17 @@
   - 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要
   - 要完整保留歷史，請在啟動時設定環境變數 `OMMD_HISTORY_BUDGET=200000`，並加上 `--autocompact 0`；只設環境變數仍會自動壓縮。對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。這不是本版才有的問題，尚無修正版（D-205）
 - 沒有 `/compact` 指令，輸入後會顯示 `Unknown command: /compact`。畫面提示執行 `/compact` 時，可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要（D-204）
-- **`--remote-control` 的遠端互動不能使用**：用戶端可以連線並通過授權，但收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束，請不要據此判斷成功。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。這個問題從 v0.6.0 就有，預計 v0.11.0 修正（SA-047）
+- **`--remote-control` 的遠端互動不能使用**：用戶端可以連線並通過授權，但收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束，請不要據此判斷成功。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。這個問題從 v0.6.0 就有，目標 v0.12.0 修正收不到回覆的問題（SA-047）
 - 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
 - **Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界**。`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。這不是本版才有的問題，預計 v0.11.0 修正（D-219）
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
-- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
+- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，目標 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
-- **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，預計 v0.11.0 修正（D-268）。做法：
   - `--settings` 一律使用絕對路徑，並先確認檔案存在
   - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用
   - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰
-- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效，也沒有提示**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，ommd 照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。這不是本版才有的問題，預計 v0.12.0 修正（D-273）
+- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效，也沒有提示**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，ommd 照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。這不是本版才有的問題，目標 v0.12.0 修正（D-273）
 - **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，預計 v0.11.0 修正（D-258）。做法：
   - Linux、macOS：改用 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。請加上 `--provider moda`，略過選擇提供者
   - 長效憑證：以 stdin 傳給 `ommd setup-token`
@@ -207,8 +207,8 @@
 - **以 `/login` 貼上的金鑰可能無效**：終端機支援 bracketed paste 時（多數終端機都支援），貼上的控制碼會混進金鑰，畫面仍顯示登入成功，之後的請求卻無法通過驗證。曾以 `/login` 貼上金鑰的人，請執行 `ommd auth login --provider moda` 重新登入，會覆寫原本的金鑰。預計 v0.11.0 修正（D-258）
 - **`/login` 時按 Ctrl+C 會結束整個會話**，不是只取消登入。在輸入金鑰時按下，結束後終端機還會不顯示輸入的文字，請執行 `stty echo` 恢復。登入請改用 `ommd auth login --provider moda`。預計 v0.11.0 修正（D-258）
 - **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
-- **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。預計 v0.11.0 修正（D-188）
-- 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。v0.11.0 起改為與 Claude Code 一致（D-188）
+- **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。目標 v0.12.0 修正（D-188）
+- 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。目標 v0.12.0 改為與 Claude Code 一致（D-188）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
 - **`--permission-prompt-tool` 指定的核准工具，收到的 Write、Edit 路徑欄位也是 `path`**。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）
@@ -249,6 +249,10 @@
   - `ommd plugin update` 只會更新從 git 位址安裝的外掛。指定的外掛是從本機安裝或沒有安裝時，不會更新，都顯示需要先安裝，結束碼仍為 0；請勿以結束碼判斷是否已更新
   - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
 - **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，預計 v0.11.0 修正（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+- **對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md`**，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。另外，建立的外掛在 Claude Code 驗證會失敗。預計 v0.11.0 修正（D-267）
+- **以網址安裝 zip 外掛會顯示已安裝，但實際沒有載入**。請先下載，再以本機路徑安裝；安裝後不要刪除或移動 zip 檔，否則外掛不會再載入。目標 v0.12.0 修正（D-276）
+- **外掛附帶的 MCP 伺服器、代理與命令不會載入，也沒有提示**，外掛只支援技能。只含這些元件的外掛，以本機路徑或網址安裝，或以 `--plugin-dir` 載入時，會顯示 `no plugins found` 並以結束碼 1 結束。需要其中的 MCP 伺服器時，請以 `ommd mcp add` 另外設定。目標 v0.12.0 加上提示，並讓這類外掛可以安裝與載入（SA-383）；這些元件何時能使用，尚未定版本（SA-384、SA-385、SA-386）
+- **`.claude/agents/` 的代理定義檔不會載入，也沒有提示**，使用者與專案的都一樣。v0.10.0 起可以改用 `--agents` 指定代理。目標 v0.12.0 支援（SA-381）
 - `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
 
 ### 未通過驗收，待重做
@@ -308,6 +312,7 @@
 這是 v0.8.0 的下一個正式版，程式與 v0.9.0-rc.9 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
+- **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
 - **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0 起已修正（D-180）
@@ -450,7 +455,7 @@
 - **`ommd purge --all -i` 即使每一項都答 `n`，仍會清空 `~/.claude.json` 的全部專案條目**。要逐項選擇時，請對個別專案執行 `ommd purge <路徑> -i`（D-170）
 - `ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）
 - **組織管理層與使用者都設定 hooks 時，只有使用者的 hooks 會執行**，組織的 hooks 不執行；預計 v0.11.0 修正（D-177）
-- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
+- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；目標 v0.12.0 修正（D-175）
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
@@ -464,13 +469,13 @@
 - 會話暫存目錄不會隨過期的會話紀錄一併刪除，需自行清理；預計 v0.11.0 修正（SA-197）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
-- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**，預計 v0.11.0 修正（D-250）；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋，目標 v0.12.0 修正（D-275）。需要隔離時，請改用容器或獨立的 clone
 - Bash 命令可以寫入主工作樹，與 Claude Code 相同。在 worktree 中核准命令前，請自行確認目標路徑
-- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。目標 v0.12.0 修正（SA-017、SA-050）
 - **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
-- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線到模型端點，沒有提示**，寫在哪個設定檔都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定這些環境變數，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。這不是本版才有的問題，預計 v0.12.0 修正（D-145）
+- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線到模型端點，沒有提示**，寫在哪個設定檔都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定這些環境變數，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。這不是本版才有的問題，目標 v0.12.0 修正（D-145）
 - **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。預計 v0.11.0 修正（D-245）
-- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線到模型端點，沒有提示**。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。這不是本版才有的問題，預計 v0.12.0 修正（SA-376）
+- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線到模型端點，沒有提示**。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。這不是本版才有的問題，目標 v0.12.0 修正（SA-376）
 - **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - **端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗**；`-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題。沒有設定可以避開，預計 v0.11.0 修正（D-244）
@@ -494,12 +499,11 @@
 - 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
-- **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，預計 v0.11.0 修正（D-268）。做法：
   - `--settings` 一律使用絕對路徑，並先確認檔案存在
   - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用
   - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰
-- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，只在 stderr 顯示警告，仍照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略，沒有提示。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。預計 v0.12.0 修正（D-273）
+- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，只在 stderr 顯示警告，仍照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略，沒有提示。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。目標 v0.12.0 修正（D-273）
 - **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，預計 v0.11.0 修正（D-258）。做法：
   - Linux、macOS：改用 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。請加上 `--provider moda`，略過選擇提供者
   - 長效憑證：以 stdin 傳給 `ommd setup-token`
@@ -509,8 +513,8 @@
 - **以 `/login` 貼上的金鑰可能無效**：終端機支援 bracketed paste 時（多數終端機都支援），貼上的控制碼會混進金鑰，畫面仍顯示登入成功，之後的請求卻無法通過驗證。曾以 `/login` 貼上金鑰的人，請執行 `ommd auth login --provider moda` 重新登入，會覆寫原本的金鑰。預計 v0.11.0 修正（D-258）
 - **`/login` 時按 Ctrl+C 會結束整個會話**，不是只取消登入。在輸入金鑰時按下，結束後終端機還會不顯示輸入的文字，請執行 `stty echo` 恢復。登入請改用 `ommd auth login --provider moda`。預計 v0.11.0 修正（D-258）
 - **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
-- **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。預計 v0.11.0 修正（D-188）
-- 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。v0.11.0 起改為與 Claude Code 一致（D-188）
+- **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。目標 v0.12.0 修正（D-188）
+- 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。目標 v0.12.0 改為與 Claude Code 一致（D-188）
 - **互動模式回應進行中預先打好的字，結束後無法取消**：按 Ctrl+U 再按 Enter，那段字仍會送出；按 Ctrl+C 不會立即送出，但那段字會留著，接在下一句前面一起送出。回應進行中請先不要輸入，尤其不要輸入密鑰；升級到 v0.10.0 可解決（D-189）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
 - **hook 只支援 `PreToolUse`、`Stop`、`Interrupt` 事件**。其他事件（例如 `UserPromptSubmit`、`PostToolUse`、`PermissionRequest`）設定後不會執行，也沒有警告，請不要用來把關。這不是本版才有的問題，尚無修正版（D-201）
@@ -519,15 +523,15 @@
   - 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要
   - 要完整保留歷史，請在啟動時設定環境變數 `OMMD_HISTORY_BUDGET=200000`，並加上 `--autocompact 0`；只設環境變數仍會自動壓縮。對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。這不是本版才有的問題，尚無修正版（D-205）
 - 沒有 `/compact` 指令，輸入後會顯示 `Unknown command: /compact`。畫面提示執行 `/compact` 時，可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要（D-204）
-- **`--remote-control` 的遠端互動不能使用**：用戶端可以連線並通過授權，但收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束，請不要據此判斷成功。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。這個問題從 v0.6.0 就有，預計 v0.11.0 修正（SA-047）
+- **`--remote-control` 的遠端互動不能使用**：用戶端可以連線並通過授權，但收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束，請不要據此判斷成功。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。這個問題從 v0.6.0 就有，目標 v0.12.0 修正收不到回覆的問題（SA-047）
 - 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
 - **Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界**。`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。這不是本版才有的問題，預計 v0.11.0 修正（D-219）
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
-- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
+- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，目標 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **只要有組織管理層（managed）設定檔，使用者與專案的 `disallowedTools` 就整組失效**，已禁用的工具會恢復；managed 沒有寫這個鍵時也一樣。請把要禁用的工具全部寫進 managed 的 `disallowedTools`，或改用 `permissions.deny`，後者會合併各層。尚無修正版（D-239）
 - **`ommd -p "/code-review"`（與 `/review`）不會執行審查**，只把這串文字當成一般提示送給模型，結束碼仍為 0。CI 請改用 `ommd ultrareview --trust-workspace`；預計 v0.11.0 修正（D-138）
-- `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；預計 v0.11.0 修正（CC-ALLTOOLS）
+- `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；目標 v0.12.0 修正（CC-ALLTOOLS）
 - `ommd auto-mode defaults --label <文字>` 會列出所有包含該文字的規則，不是只列以它開頭的規則，結果可能比 Claude Code 多；尚無修正版（D-099）
 - **部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束**，預計 v0.11.0 修正（D-263）：
   - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI
@@ -535,6 +539,10 @@
   - `ommd plugin update` 只會更新從 git 位址安裝的外掛。指定的外掛是從本機安裝或沒有安裝時，不會更新，都顯示需要先安裝，結束碼仍為 0；請勿以結束碼判斷是否已更新
   - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
 - **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，預計 v0.11.0 修正（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+- **對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md`**，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。另外，建立的外掛在 Claude Code 驗證會失敗。預計 v0.11.0 修正（D-267）
+- **以網址安裝 zip 外掛會顯示已安裝，但實際沒有載入**。請先下載，再以本機路徑安裝；安裝後不要刪除或移動 zip 檔，否則外掛不會再載入。目標 v0.12.0 修正（D-276）
+- **外掛附帶的 MCP 伺服器、代理與命令不會載入，也沒有提示**，外掛只支援技能。只含這些元件的外掛，以本機路徑或網址安裝，或以 `--plugin-dir` 載入時，會顯示 `no plugins found` 並以結束碼 1 結束。需要其中的 MCP 伺服器時，請以 `ommd mcp add` 另外設定。目標 v0.12.0 加上提示，並讓這類外掛可以安裝與載入（SA-383）；這些元件何時能使用，尚未定版本（SA-384、SA-385、SA-386）
+- **`.claude/agents/` 的代理定義檔不會載入，也沒有提示**，使用者與專案的都一樣。v0.10.0 起可以改用 `--agents` 指定代理。目標 v0.12.0 支援（SA-381）
 - `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
 
 ### 未通過驗收，待重做
@@ -591,6 +599,7 @@
 這是 v0.6.0 之後的第一個正式版（v0.7.0 沒有推出正式版），程式與 v0.8.0-rc.20 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
+- **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
 - **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0 起已修正（D-180）
@@ -694,7 +703,7 @@
 - **`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories` 不能完全阻擋工作目錄外的存取**，經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機；預計 v0.11.0 修正（SA-172）
 - **settings 的 `autoMode` 自訂規則（包括 `soft_deny`、`hard_deny`）不影響 auto mode 的判定**，不要用來阻擋動作；需要阻擋時請用 `permissions.deny`。另外，本版會忽略字串格式的規則且不警告；v0.9.0 起可讀入並由 `ommd auto-mode config` 列出，但仍不影響判定（SA-087、D-044）
 - **組織管理層與使用者都設定 hooks 時，只有使用者的 hooks 會執行**，組織的 hooks 不執行；預計 v0.11.0 修正（D-177）
-- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
+- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；目標 v0.12.0 修正（D-175）
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
@@ -702,9 +711,8 @@
   - `--settings` 一律使用絕對路徑，並先確認檔案存在
   - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用
   - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰
-- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，只在 stderr 顯示警告，仍照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略，沒有提示。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。預計 v0.12.0 修正（D-273）
+- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，只在 stderr 顯示警告，仍照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略，沒有提示。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。目標 v0.12.0 修正（D-273）
 - **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，預計 v0.11.0 修正（D-258）
-- **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
 - **hook 只支援 `PreToolUse` 與 `Stop` 事件**。其他事件（例如 `UserPromptSubmit`、`PostToolUse`、`PermissionRequest`）設定後不會執行，也沒有警告，請不要用來把關；`Interrupt` 從 v0.9.0 起支援。尚無修正版（D-201）
@@ -713,21 +721,21 @@
   - 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要
   - 要完整保留歷史，請在啟動時設定環境變數 `OMMD_HISTORY_BUDGET=200000`，並加上 `--autocompact 0`；只設環境變數仍會自動壓縮。對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。這不是本版才有的問題，尚無修正版（D-205）
 - 沒有 `/compact` 指令，輸入後會顯示 `Unknown command: /compact`。畫面提示執行 `/compact` 時，可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要（D-204）
-- **`--remote-control` 的遠端互動不能使用**：用戶端可以連線並通過授權，但收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束，請不要據此判斷成功。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。這個問題從 v0.6.0 就有，預計 v0.11.0 修正（SA-047）
+- **`--remote-control` 的遠端互動不能使用**：用戶端可以連線並通過授權，但收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束，請不要據此判斷成功。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。這個問題從 v0.6.0 就有，目標 v0.12.0 修正收不到回覆的問題（SA-047）
 - 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
 - **Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界**。`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。這不是本版才有的問題，預計 v0.11.0 修正（D-219）
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
-- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
+- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，目標 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
-- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**，預計 v0.11.0 修正（D-250）；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋，目標 v0.12.0 修正（D-275）。需要隔離時，請改用容器或獨立的 clone
 - Bash 命令可以寫入主工作樹，與 Claude Code 相同。在 worktree 中核准命令前，請自行確認目標路徑
-- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。目標 v0.12.0 修正（SA-017、SA-050）
 - **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
-- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線到模型端點，沒有提示**，寫在哪個設定檔都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定這些環境變數，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。這不是本版才有的問題，預計 v0.12.0 修正（D-145）
+- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線到模型端點，沒有提示**，寫在哪個設定檔都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定這些環境變數，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。這不是本版才有的問題，目標 v0.12.0 修正（D-145）
 - **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。預計 v0.11.0 修正（D-245）
-- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線到模型端點，沒有提示**。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。這不是本版才有的問題，預計 v0.12.0 修正（SA-376）
+- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線到模型端點，沒有提示**。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。這不是本版才有的問題，目標 v0.12.0 修正（SA-376）
 - **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
@@ -759,6 +767,10 @@
   - `ommd plugin update` 不會更新任何外掛，結束碼仍為 0；這一版也不能從 git 位址安裝外掛
   - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
 - **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，預計 v0.11.0 修正（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+- **對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md`**，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。另外，建立的外掛在 Claude Code 驗證會失敗。預計 v0.11.0 修正（D-267）
+- **以網址安裝 zip 外掛會顯示已安裝，但實際沒有載入**。請先下載，再以本機路徑安裝；安裝後不要刪除或移動 zip 檔，否則外掛不會再載入。目標 v0.12.0 修正（D-276）
+- **外掛附帶的 MCP 伺服器、代理與命令不會載入，也沒有提示**，外掛只支援技能。只含這些元件的外掛，以本機路徑或網址安裝，或以 `--plugin-dir` 載入時，會顯示 `no plugins found` 並以結束碼 1 結束。需要其中的 MCP 伺服器時，請以 `ommd mcp add` 另外設定。目標 v0.12.0 加上提示，並讓這類外掛可以安裝與載入（SA-383）；這些元件何時能使用，尚未定版本（SA-384、SA-385、SA-386）
+- **`.claude/agents/` 的代理定義檔不會載入，也沒有提示**，使用者與專案的都一樣。v0.10.0 起可以改用 `--agents` 指定代理。目標 v0.12.0 支援（SA-381）
 
 ### 未通過驗收，待重做
 - SA-016: --debug／--debug-file 除錯輸出：本版沒有這兩個選項，v0.9.0 起提供
@@ -811,6 +823,7 @@
 與 v0.10.0-rc.5 相比，本版只修正一個安全問題：工具核准提示顯示的命令可能被偽裝（D-180）。這項修正已驗收通過。
 
 ### 安全提醒
+- **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
 - **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **使用 v0.10.0-rc.5 以前（含）的版本，或 v0.8.0、v0.9.0 時，工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。用這些版本處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。本版已修正（D-180）
@@ -968,17 +981,17 @@
 - **`ommd purge --all -i` 即使每一項都答 `n`，仍會清空 `~/.claude.json` 的全部專案條目**。要逐項選擇時，請對個別專案執行 `ommd purge <路徑> -i`（D-170）
 - `ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）
 - **組織管理層與使用者都設定 hooks 時，只有組織的 hooks 會執行**，使用者與專案的 hooks 不執行；預計 v0.11.0 修正（D-177）
-- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
+- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；目標 v0.12.0 修正（D-175）
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
-- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**，預計 v0.11.0 修正（D-250）；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋，目標 v0.12.0 修正（D-275）。需要隔離時，請改用容器或獨立的 clone
 - Bash 命令可以寫入主工作樹，與 Claude Code 相同。在 worktree 中核准命令前，請自行確認目標路徑
-- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。目標 v0.12.0 修正（SA-017、SA-050）
 - **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
-- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線到模型端點，沒有提示**，寫在哪個設定檔都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定這些環境變數，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。這不是本版才有的問題，預計 v0.12.0 修正（D-145）
+- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線到模型端點，沒有提示**，寫在哪個設定檔都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定這些環境變數，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。這不是本版才有的問題，目標 v0.12.0 修正（D-145）
 - **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。預計 v0.11.0 修正（D-245）
-- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線到模型端點，沒有提示**。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。這不是本版才有的問題，預計 v0.12.0 修正（SA-376）
+- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線到模型端點，沒有提示**。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。這不是本版才有的問題，目標 v0.12.0 修正（SA-376）
 - **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - **端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗**；`-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題。沒有設定可以避開，預計 v0.11.0 修正（D-244）
@@ -987,7 +1000,7 @@
 - **`disableAllHooks` 與 `allowManagedHooksOnly` 只影響 `/goal`，設定檔中的 hook 仍會執行**。要停用 hook 時，請從設定檔移除。也可以用 `--safe-mode` 啟動，但本版會連同權限的 `deny` 規則、組織管理層的 hook 與權限限制一起停用；需要這些限制時，不要使用這個旗標（D-174）。預計 v0.11.0 修正（D-177）
 - **組織管理層（managed）設定的 `sandbox` 會整段取代使用者與專案的設定**，須寫出完整設定，否則沙箱可能停用、`denyRead` 失效。v0.8.0、v0.9.0 實測沒有這個問題；尚無修正版（SA-317）
 - **組織管理層（managed）設定了 `disallowedTools` 時，使用者與專案的 `disallowedTools` 整組失效**，已禁用的工具會恢復。請把要禁用的工具全部寫進 managed 的 `disallowedTools`，或改用 `permissions.deny`，後者會合併各層。尚無修正版（D-239）
-- **Bash 工具以系統的 `sh` 執行命令，在 Debian、Ubuntu 上不支援 `[[ ]]`、陣列等 bash 專有語法**，這類命令會失敗。需要時，請在提示中要求寫成 `bash -c '…'`。針對個別命令設定的權限規則不適用 `bash -c` 內的命令，核准前請先看完整內容，也不要在權限設定允許 `Bash(bash *)`。這不是本版才有的問題，預計 v0.12.0 改以 bash 執行（D-225）
+- **Bash 工具以系統的 `sh` 執行命令，在 Debian、Ubuntu 上不支援 `[[ ]]`、陣列等 bash 專有語法**，這類命令會失敗。需要時，請在提示中要求寫成 `bash -c '…'`。針對個別命令設定的權限規則不適用 `bash -c` 內的命令，核准前請先看完整內容，也不要在權限設定允許 `Bash(bash *)`。這不是本版才有的問題，目標 v0.12.0 改以 bash 執行（D-225）
 - **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。預計 v0.11.0 修正；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
 - **hook 只支援 `PreToolUse`、`Stop`、`Interrupt` 事件**。其他事件（例如 `UserPromptSubmit`、`PostToolUse`、`PermissionRequest`）設定後不會執行，也沒有警告，請不要用來把關。這不是本版才有的問題，尚無修正版（D-201）
@@ -996,18 +1009,17 @@
   - 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要
   - 要完整保留歷史，請在啟動時設定環境變數 `OMMD_HISTORY_BUDGET=200000`，並加上 `--autocompact 0`；只設環境變數仍會自動壓縮。對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。這不是本版才有的問題，尚無修正版（D-205）
 - 沒有 `/compact` 指令，輸入後會顯示 `Unknown command: /compact`。畫面提示執行 `/compact` 時，可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要（D-204）
-- **`--remote-control` 的遠端互動不能使用**：用戶端可以連線並通過授權，但收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束，請不要據此判斷成功。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。這個問題從 v0.6.0 就有，預計 v0.11.0 修正（SA-047）
+- **`--remote-control` 的遠端互動不能使用**：用戶端可以連線並通過授權，但收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束，請不要據此判斷成功。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。這個問題從 v0.6.0 就有，目標 v0.12.0 修正收不到回覆的問題（SA-047）
 - 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
 - **Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界**。`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。這不是本版才有的問題，預計 v0.11.0 修正（D-219）
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
-- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
+- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，目標 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
-- **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，預計 v0.11.0 修正（D-268）。做法：
   - `--settings` 一律使用絕對路徑，並先確認檔案存在
   - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用
   - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰
-- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效，也沒有提示**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，ommd 照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。這不是本版才有的問題，預計 v0.12.0 修正（D-273）
+- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效，也沒有提示**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，ommd 照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。這不是本版才有的問題，目標 v0.12.0 修正（D-273）
 - **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，預計 v0.11.0 修正（D-258）。做法：
   - Linux、macOS：改用 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。請加上 `--provider moda`，略過選擇提供者
   - 長效憑證：以 stdin 傳給 `ommd setup-token`
@@ -1017,8 +1029,8 @@
 - **以 `/login` 貼上的金鑰可能無效**：終端機支援 bracketed paste 時（多數終端機都支援），貼上的控制碼會混進金鑰，畫面仍顯示登入成功，之後的請求卻無法通過驗證。曾以 `/login` 貼上金鑰的人，請執行 `ommd auth login --provider moda` 重新登入，會覆寫原本的金鑰。預計 v0.11.0 修正（D-258）
 - **`/login` 時按 Ctrl+C 會結束整個會話**，不是只取消登入。在輸入金鑰時按下，結束後終端機還會不顯示輸入的文字，請執行 `stty echo` 恢復。登入請改用 `ommd auth login --provider moda`。預計 v0.11.0 修正（D-258）
 - **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
-- **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。預計 v0.11.0 修正（D-188）
-- 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。v0.11.0 起改為與 Claude Code 一致（D-188）
+- **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。目標 v0.12.0 修正（D-188）
+- 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。目標 v0.12.0 改為與 Claude Code 一致（D-188）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
 - **`--permission-prompt-tool` 指定的核准工具，收到的 Write、Edit 路徑欄位也是 `path`**。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）
@@ -1259,7 +1271,7 @@
 - **`ommd purge --all -i` 即使每一項都答 `n`，仍會清空 `~/.claude.json` 的全部專案條目**。要逐項選擇時，請對個別專案執行 `ommd purge <路徑> -i`（D-170）
 - `ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）
 - **組織管理層與使用者都設定 hooks 時，只有組織的 hooks 會執行**，使用者與專案的 hooks 不執行；預計 v0.11.0 修正（D-177）
-- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
+- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；目標 v0.12.0 修正（D-175）
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
@@ -1697,7 +1709,7 @@
 - **`ommd purge --all -i` 即使每一項都答 `n`，仍會清空 `~/.claude.json` 的全部專案條目**。要逐項選擇時，請對個別專案執行 `ommd purge <路徑> -i`（D-170）
 - `ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）
 - **組織管理層與使用者都設定 hooks 時，只有使用者的 hooks 會執行**，組織的 hooks 不執行；預計 v0.11.0 修正（D-177）
-- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
+- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；目標 v0.12.0 修正（D-175）
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
@@ -1765,6 +1777,7 @@
 與 v0.8.0-rc.19 相比，本版只修正兩個問題：部分命令與寫檔不經詢問就執行（D-164），以及 `ommd purge` 會刪除使用者資料（D-165）。兩項都已驗收通過。
 
 ### 安全提醒
+- **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
 - **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0 起已修正（D-180）
@@ -1868,7 +1881,7 @@
 - **`blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories` 不能完全阻擋工作目錄外的存取**，經符號連結或 `fs` 工具仍可能讀寫外部檔案。需要隔離時請用容器或虛擬機；預計 v0.11.0 修正（SA-172）
 - **settings 的 `autoMode` 自訂規則（包括 `soft_deny`、`hard_deny`）不影響 auto mode 的判定**，不要用來阻擋動作；需要阻擋時請用 `permissions.deny`。另外，本版會忽略字串格式的規則且不警告；v0.9.0 起可讀入並由 `ommd auto-mode config` 列出，但仍不影響判定（SA-087、D-044）
 - **組織管理層與使用者都設定 hooks 時，只有使用者的 hooks 會執行**，組織的 hooks 不執行；預計 v0.11.0 修正（D-177）
-- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；預計 v0.11.0 修正（D-175）
+- 優先序較高的設定檔把 `disableBypassPermissionsMode` 設為 `false` 時，使用者在較低層設的 `disable` 會失效，專案設定檔也能做到。組織管理層設的限制不受這個問題影響，但有其他例外（見安全提醒）；目標 v0.12.0 修正（D-175）
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
@@ -1876,9 +1889,8 @@
   - `--settings` 一律使用絕對路徑，並先確認檔案存在
   - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用
   - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰
-- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，只在 stderr 顯示警告，仍照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略，沒有提示。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。預計 v0.12.0 修正（D-273）
+- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，只在 stderr 顯示警告，仍照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略，沒有提示。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。目標 v0.12.0 修正（D-273）
 - **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，預計 v0.11.0 修正（D-258）
-- **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
 - **hook 只支援 `PreToolUse` 與 `Stop` 事件**。其他事件（例如 `UserPromptSubmit`、`PostToolUse`、`PermissionRequest`）設定後不會執行，也沒有警告，請不要用來把關；`Interrupt` 從 v0.9.0 起支援。尚無修正版（D-201）
@@ -1887,21 +1899,21 @@
   - 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要
   - 要完整保留歷史，請在啟動時設定環境變數 `OMMD_HISTORY_BUDGET=200000`，並加上 `--autocompact 0`；只設環境變數仍會自動壓縮。對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。這不是本版才有的問題，尚無修正版（D-205）
 - 沒有 `/compact` 指令，輸入後會顯示 `Unknown command: /compact`。畫面提示執行 `/compact` 時，可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要（D-204）
-- **`--remote-control` 的遠端互動不能使用**：用戶端可以連線並通過授權，但收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束，請不要據此判斷成功。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。這個問題從 v0.6.0 就有，預計 v0.11.0 修正（SA-047）
+- **`--remote-control` 的遠端互動不能使用**：用戶端可以連線並通過授權，但收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束，請不要據此判斷成功。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。這個問題從 v0.6.0 就有，目標 v0.12.0 修正收不到回覆的問題（SA-047）
 - 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
 - **Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界**。`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。這不是本版才有的問題，預計 v0.11.0 修正（D-219）
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
-- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
+- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，目標 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
-- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋。需要隔離時，請改用容器或獨立的 clone。尚無修正版（D-250）
+- **以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋**，預計 v0.11.0 修正（D-250）；Bash 命令寫入同一 repo 的其他 worktree，也不一定會被擋，目標 v0.12.0 修正（D-275）。需要隔離時，請改用容器或獨立的 clone
 - Bash 命令可以寫入主工作樹，與 Claude Code 相同。在 worktree 中核准命令前，請自行確認目標路徑
-- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。尚無修正版（SA-017、SA-050）
+- **`--tools` 與 `--restricted` 目前不能限制工具**；設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。`--restricted` 不要當成安全限制使用。需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱；要禁止寫入檔案時，`Write`、`Edit`、`fs`、`Bash` 都要列出。目標 v0.12.0 修正（SA-017、SA-050）
 - **Vim mode 與自訂快捷鍵沒有作用**。`ommd vim`、`ommd keybindings` 會顯示設定有效或不需重啟即生效，但輸入列仍使用預設按鍵。先前版本的說明把這兩項列為功能，並不正確。尚無修正版（SA-097、SA-098）
-- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線到模型端點，沒有提示**，寫在哪個設定檔都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定這些環境變數，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。這不是本版才有的問題，預計 v0.12.0 修正（D-145）
+- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線到模型端點，沒有提示**，寫在哪個設定檔都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定這些環境變數，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。這不是本版才有的問題，目標 v0.12.0 修正（D-145）
 - **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線到模型端點**。`HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`；設定後先確認代理端有收到請求，再開始使用。預計 v0.11.0 修正（D-245）
-- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線到模型端點，沒有提示**。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。這不是本版才有的問題，預計 v0.12.0 修正（SA-376）
+- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線到模型端點，沒有提示**。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。這不是本版才有的問題，目標 v0.12.0 修正（SA-376）
 - **`ommd agent-prompt` 需要使用工具時，可能重複執行同一個工具，最後沒有回答並以結束碼 1 結束**。原因是對話內容沒有以正確格式送給模型。不需要工具的提問不受影響；其他情況請改用 `ommd -p`。預計 v0.11.0 修正（SA-217）
 - **hook 設定的 `args` 會被忽略**，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。請把參數直接寫在 `command` 內，不要用 `args`。預計 v0.11.0 修正（D-209）
 - 本版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束；v0.9.0 起提供（SA-013）
@@ -1933,6 +1945,10 @@
   - `ommd plugin update` 不會更新任何外掛，結束碼仍為 0；這一版也不能從 git 位址安裝外掛
   - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
 - **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，預計 v0.11.0 修正（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+- **對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md`**，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。另外，建立的外掛在 Claude Code 驗證會失敗。預計 v0.11.0 修正（D-267）
+- **以網址安裝 zip 外掛會顯示已安裝，但實際沒有載入**。請先下載，再以本機路徑安裝；安裝後不要刪除或移動 zip 檔，否則外掛不會再載入。目標 v0.12.0 修正（D-276）
+- **外掛附帶的 MCP 伺服器、代理與命令不會載入，也沒有提示**，外掛只支援技能。只含這些元件的外掛，以本機路徑或網址安裝，或以 `--plugin-dir` 載入時，會顯示 `no plugins found` 並以結束碼 1 結束。需要其中的 MCP 伺服器時，請以 `ommd mcp add` 另外設定。目標 v0.12.0 加上提示，並讓這類外掛可以安裝與載入（SA-383）；這些元件何時能使用，尚未定版本（SA-384、SA-385、SA-386）
+- **`.claude/agents/` 的代理定義檔不會載入，也沒有提示**，使用者與專案的都一樣。v0.10.0 起可以改用 `--agents` 指定代理。目標 v0.12.0 支援（SA-381）
 
 ### 未通過驗收，待重做
 - SA-016: --debug／--debug-file 除錯輸出：本版沒有這兩個選項，v0.9.0 起提供
