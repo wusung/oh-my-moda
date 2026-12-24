@@ -21,6 +21,7 @@ mod model_origins;
 pub mod project_allow;
 mod project_mode_guard;
 mod sandbox;
+pub(crate) use disallowed::merge_disallowed;
 pub use model_origins::ModelOrigins;
 pub(super) use model_origins::Origin;
 
