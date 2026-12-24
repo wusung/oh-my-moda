@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 /// 無法解析時啟動就結束的變數，依 FR-327-07 的優先序。
 pub const STARTUP_PROXY_VARS: [&str; 4] = ["https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY"];
-/// 只影響要經過它的請求；兩者都設時使用大寫（與 `reqwest` 相同）。
+/// 只影響要經過它的請求；兩者都設時使用小寫（照 Claude Code），小寫無法使用才看大寫。
 const ALL_VARS: [&str; 2] = ["ALL_PROXY", "all_proxy"];
 /// `reqwest` 會嘗試連線的協定；`socks*` 由它回報不支援。其他協定會被略過而直接連線。
 const SCHEMES: [&str; 6] = ["http", "https", "socks4", "socks4a", "socks5", "socks5h"];
@@ -30,15 +30,14 @@ impl std::fmt::Display for InvalidProxy {
 
 impl Error for InvalidProxy {}
 
-/// 四個代理變數中第一個無法解析的；有的話不得送出任何請求。
-pub fn invalid_startup_proxy() -> Option<InvalidProxy> {
-    let invalid = |name: &&str| matches!(parse(std::env::var_os(name).as_deref()), Value::Invalid);
-    STARTUP_PROXY_VARS.into_iter().find(invalid).map(InvalidProxy)
+/// 四個代理變數中第一個無法解析的；有的話不得送出任何請求。`env` 查詢變數的值。
+pub fn invalid_startup_proxy(env: impl Fn(&str) -> Option<OsString>) -> Option<&'static str> {
+    STARTUP_PROXY_VARS.into_iter().find(|name| env(name).is_some_and(is_invalid_proxy_url))
 }
 
 /// `value` 是否為無法解析的代理網址；空值與只有空白視為沒有設定。
-pub fn is_invalid_proxy_url(value: &str) -> bool {
-    matches!(parse(Some(OsStr::new(value))), Value::Invalid)
+fn is_invalid_proxy_url(value: impl AsRef<OsStr>) -> bool {
+    matches!(parse(Some(value.as_ref())), Value::Invalid)
 }
 
 /// 請求失敗是因為代理網址無效時，回傳原因。這類失敗不應重試。
@@ -102,28 +101,38 @@ enum Choice {
     Blocked(InvalidProxy),
 }
 
-/// 變數都讀得懂時原樣返回，由 `reqwest` 自己讀取。
+/// 變數都讀得懂，而且大小寫沒有不同的值時原樣返回，由 `reqwest` 自己讀取。
 pub(super) fn apply(builder: ClientBuilder) -> ClientBuilder {
     let env = |name: &str| std::env::var_os(name);
     // `reqwest` 在 CGI 環境完全不使用代理變數，因為 `HTTP_PROXY` 可能來自請求標頭。
     if env("REQUEST_METHOD").is_some() || reqwest_reads_all(&env) {
         return builder;
     }
-    let http = choose(["HTTP_PROXY", "http_proxy"], &env);
-    let https = choose(["HTTPS_PROXY", "https_proxy"], &env);
+    let http = choose(["http_proxy", "HTTP_PROXY"], &env);
+    let https = choose(["https_proxy", "HTTPS_PROXY"], &env);
     let blocked = [&http, &https].iter().any(|c| matches!(c, Choice::Blocked(_)));
     let builder = if blocked { builder.dns_resolver(Arc::new(Resolver)) } else { builder };
     let proxies = [http.proxy(Proxy::http), https.proxy(Proxy::https)];
-    proxies.into_iter().flatten().fold(builder, |b, proxy| b.proxy(proxy.no_proxy(NoProxy::from_env())))
+    let no_proxy = no_proxy(&env).unwrap_or_default();
+    proxies.into_iter().flatten().fold(builder, |b, proxy| b.proxy(proxy.no_proxy(NoProxy::from_string(&no_proxy))))
 }
 
-/// `reqwest` 讀到的結果是否與這裡的解析一致。大寫為空值時，它不會改看小寫。
+/// 不經過代理的主機：小寫優先，空白視為未設定。
+fn no_proxy(env: &impl Fn(&str) -> Option<OsString>) -> Option<String> {
+    let set = |name| env(name).map(|v| v.to_string_lossy().into_owned()).filter(|v| !v.trim().is_empty());
+    set("no_proxy").or_else(|| set("NO_PROXY"))
+}
+
+/// `reqwest` 讀到的結果是否與這裡的選擇一致。只要設了大寫，它就不看小寫，即使大寫是空值。
 fn reqwest_reads_all(env: &impl Fn(&str) -> Option<OsString>) -> bool {
-    [["HTTP_PROXY", "http_proxy"], ["HTTPS_PROXY", "https_proxy"], ALL_VARS].iter().all(|[upper, lower]| {
+    let pairs = [["HTTP_PROXY", "http_proxy"], ["HTTPS_PROXY", "https_proxy"], ALL_VARS];
+    let proxies = pairs.iter().all(|[upper, lower]| {
         let (upper, lower) = (env(upper), env(lower));
-        let hidden = upper.is_some() && parse(upper.as_deref()) == Value::Unset && parse(lower.as_deref()) != Value::Unset;
+        let hidden = upper.is_some() && upper != lower && parse(lower.as_deref()) != Value::Unset;
         !hidden && [upper, lower].iter().flatten().all(|value| reqwest_reads(value))
-    })
+    });
+    let upper = env("NO_PROXY");
+    proxies && (upper.is_none() || no_proxy(env).is_none_or(|used| upper.is_some_and(|v| v.to_string_lossy() == used)))
 }
 
 fn reqwest_reads(value: &OsStr) -> bool {
@@ -139,7 +148,8 @@ fn reqwest_reads(value: &OsStr) -> bool {
 /// 該協定的變數優先，其次是 `ALL_PROXY`，與 `reqwest` 相同。`ALL_PROXY` 無法解析時，
 /// 改依 FR-327-07 的順序使用其他變數，不分端點的協定；都沒有設定才失敗。
 fn choose(own: [&'static str; 2], env: &impl Fn(&str) -> Option<OsString>) -> Choice {
-    let all = first_set(ALL_VARS, env);
+    let lower = ("all_proxy", parse(env("all_proxy").as_deref()));
+    let all = if matches!(lower.1, Value::Usable(_)) { Some(lower) } else { first_set(ALL_VARS, env) };
     let chosen = match all {
         Some((_, Value::Invalid)) => first_set(STARTUP_PROXY_VARS, env).or(all),
         _ => first_set(own, env).or(all),
