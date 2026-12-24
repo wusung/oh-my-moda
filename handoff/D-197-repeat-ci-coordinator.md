@@ -28,3 +28,5 @@
 **進度（coordinator 2026-12-25 05:29）：** #810 review PASS（f78eb2431）、CLEAN、未合。lead 裁決「擋住自動合併、ci.yml 納入 user-merge」與 scripts/py/pr_policy.py 第 14 行（2026-12-16 使用者裁決：pr/* 改 .github/** 由流程自動合併）衝突，且 tests/test_pr_policy.py 第 28–36 行以 ci.yml 為 auto 斷言。coordinator 未改 pr_policy（會推翻使用者決定），待使用者裁決後執行。在裁決前 #810 不得由流程合併。
 
 **進度（coordinator 2026-12-25 06:35）：** #810 仍 OPEN、CLEAN、APPROVED，pr_policy 判 POLICY auto，lead 的 user-merge 裁決尚未生效。與 pr_policy.py 第 14 行的使用者決定衝突，待使用者裁決，coordinator 不改政策。在裁決前 #810 不應由流程合併；coordinator 無法從自身阻止 pump 的自動合併。
+
+**Done（coordinator time）：** 2026-12-25 06:51 #810 已由使用者授權、chat coordinator 合併（gh 狀態見上）。ci.yml 新增 repeat-d197 job（僅 workflow_dispatch，7 檔各 20 輪並行）。合併後的觸發與結果：待使用者或 platform 手動觸發一次，結果寫入 docs/test-reports/D-197-repeat.md，qa 以該 run URL 作條件 2 證據。pr_policy 不改：ci.yml 是否改列 user-merge 待使用者裁決，本單不處理。
