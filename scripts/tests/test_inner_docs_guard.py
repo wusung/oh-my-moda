@@ -71,6 +71,21 @@ class Hook(Base):
                   f"python3 -c \"open('{n}/A.md', 'w').write('x')\"", f"git mv docs/qa/A.md {self.R}/oh-my-moda/docs/qa/A.md"):
             self.assertIsNotNone(self.hook("Bash", command=c), c)
 
+    def test_bash_comment_and_fd_redirect_denied(self):
+        """PR-750 review：首行註解、字中 #、帶 fd 的重導向不得讓後面的寫入漏擋。"""
+        n = f"{self.R}/oh-my-moda/docs/notes/swe"
+        for c in (f"# 寫筆記\necho x > {n}/A.md", f"echo PR#750; echo x > {n}/A.md", f"x=a; echo ${{x#a}}; touch {n}/A.md",
+                  f"echo a # 註解 > {self.R}/docs/x.md\ncp /tmp/a.md {n}/B.md", f"cp /tmp/a.md {n}/B.md 2>/dev/null",
+                  f"cp /tmp/a.md {n}/B.md 2>&1", f"mv /tmp/a.md {n}/B.md 2> /dev/null", f"echo x &> {n}/A.md",
+                  f"echo x >| {n}/A.md", f"echo x &>> {n}/A.md", f"echo x 1>{n}/A.md", f"echo x >&{n}/A.md"):
+            self.assertIsNotNone(self.hook("Bash", command=c), c)
+
+    def test_bash_comment_only_allowed(self):
+        n = f"{self.R}/oh-my-moda/docs/notes/swe"
+        for c in (f"# echo x > {n}/A.md", f"ls # touch {n}/A.md", f"echo '#' > {self.R}/docs/x.md", f"cp /tmp/a.md {self.R}/docs/qa/B.md 2>&1",
+                  f"echo x 2>&1 >{self.R}/docs/qa/B.md", f"echo '{n}/A.md # x' 2>/dev/null"):
+            self.assertIsNone(self.hook("Bash", command=c), c)
+
     def test_bash_allowed(self):
         n = f"{self.R}/oh-my-moda/docs/notes/swe"
         for c in (f"cat {n}/OLD.md", f"echo y >> {n}/OLD.md", f"sed -i s/x/y/ {n}/OLD.md", f"rm {n}/OLD.md", f"git rm -q {n}/OLD.md",

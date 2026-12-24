@@ -83,10 +83,52 @@ def _strip_heredocs(cmd):
     return "\n".join(out), "\n".join(bodies)
 
 
+OPS = set(";&|()<>")
+
+
+def _clean(cmd):
+    """引號外：去掉註解（字首的 #，到行尾）、重導向前的 fd 編號（2>、1>>），換行 → ;。字中 #（PR#7、${x#y}）不算註解。"""
+    out, q, i, n = [], None, 0, len(cmd)
+    while i < n:
+        c = cmd[i]
+        if q == "'":
+            q = None if c == "'" else q
+        elif q == '"':
+            if c == "\\" and i + 1 < n:
+                out.append(c)
+                i += 1
+                c = cmd[i]
+            elif c == '"':
+                q = None
+        elif c == "\\" and i + 1 < n:
+            out.append(c)
+            i += 1
+            c = cmd[i]
+        elif c in "'\"":
+            q = c
+        elif c == "#" and (not out or out[-1].isspace() or out[-1] in OPS):
+            while i < n and cmd[i] != "\n":
+                i += 1
+            continue
+        elif c == "\n":
+            c = " ; "
+        elif c.isdigit() and (not out or out[-1].isspace() or out[-1] in OPS):
+            j = i
+            while j < n and cmd[j].isdigit():
+                j += 1
+            if j < n and cmd[j] in "<>":
+                i = j
+                continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def _segments(cmd):
-    """shell 指令 → [[token…]…]（以 ; && || | 換行 & 分段）；無法解析 → None。"""
-    lx = shlex.shlex(cmd.replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
+    """shell 指令 → [[token…]…]（以 ; && || | 換行 & 分段）；無法解析 → None。註解與 fd 編號先由 _clean 去掉（PR-750 review）。"""
+    lx = shlex.shlex(_clean(cmd), posix=True, punctuation_chars=";&|()<>")
     lx.whitespace_split = True
+    lx.commenters = ""
     try:
         toks = list(lx)
     except ValueError:
@@ -101,13 +143,27 @@ def _segments(cmd):
     return segs + [cur]
 
 
+def _is_redir(t):
+    """重導向運算子（>、>>、<、>&、&>、&>>、>|、<<…）。"""
+    return bool(t) and set(t) <= set("<>&|") and ("<" in t or ">" in t)
+
+
+def _redir_target(t, nxt):
+    """寫入型重導向的目標；>& 後接 fd 編號或 - 是複製 fd，不是檔案。"""
+    if ">" not in t or nxt.startswith("&"):
+        return None
+    if t.endswith("&") and (nxt.isdigit() or nxt == "-"):
+        return None
+    return nxt
+
+
 def _args(seg):
     """去掉重導向（及其目標）與包裝指令、NAME=值 → (指令, 參數)。"""
     words, skip = [], False
     for t in seg:
         if skip:
             skip = False
-        elif set(t) <= set("<>"):
+        elif _is_redir(t):
             skip = True
         else:
             words.append(t)
@@ -147,7 +203,7 @@ def bash_targets(cmd, cwd):
         return out + [(m[1], cwd) for m in RE_REDIR.finditer(main) if not m[1].startswith("&")]
     for seg in segs:
         for i, t in enumerate(seg):
-            if set(t) <= set("<>") and ">" in t and i + 1 < len(seg) and not seg[i + 1].startswith("&"):
+            if _is_redir(t) and i + 1 < len(seg) and _redir_target(t, seg[i + 1]) is not None:
                 out.append((seg[i + 1], cwd))
         name, args = _args(seg)
         if name == "cd" and args:
