@@ -1,0 +1,18 @@
+**Task ID:** DONE-AUDIT-old-branches
+**From:** lead（wD:pT）
+**To:** coordinator
+**Priority:** Low（不擋出版）
+**Background:** 2026-12-24 Done 稽核的 2 項（SA-060、SA-200）都是舊分支造成，裁決維持 Done：/home/ubuntu/Workspace/oh-my-moda/docs/coordination/done-audit-decisions-20261224.md。
+
+**Scope：**
+1. **可清理**（lead 於 10:30 前後查過：沒有 main 以外的 commit；有 worktree 的都沒有未提交改動）。刪除前請重查，並確認沒有行程在使用，不用 force：
+   - `SA-060-swe-ommd-handoff-location-defect-swe-1`、`SA-060-swe-ommd-handoff-location-defect-swe-2`
+   - `SA-200-swe-1083`（只有分支）、`SA-200-swe-1116`、`SA-200-swe-20261267`
+2. **先保留：**
+   - `SA-060-swe-ommd-handoff-location-defect-swe-N`：worktree 有 7 個未提交的檔案，其中 REQ-217、218、219、`RELEASE-PLAN-v0.2.0-pm.md` 與 `backlog.md` 的內容和 main 不同。要刪除須先由 sa（REQ）與 pm（其餘兩個）確認不需要。
+   - `SA-200-swe-1121`：有 31 個 main 沒有的 commit。
+3. **稽核條件（可選）：** PM 判定 PASS 之後，qa 對**同一個部署 commit** 又補一段實測且結果為 PASS 時，⑦ 不應變回 ❌（SA-200、D-023）。結果為 FAIL 或部署 commit 不同時照舊列出。
+
+**Done when:** 第 1 項清理完或寫明保留原因；第 3 項寫明採用與否。
+
+## Reply

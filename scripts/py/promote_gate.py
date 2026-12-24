@@ -21,7 +21,7 @@
      判定 PASS、該 rc 與受檢 rc 的 tree 相同 → 視同已判定，不看 backlog 狀態（例 D-180：backlog In Progress 等 v0.11.0，
      v0.10.0-rc.6 已判 PASS）；細節見 line_verdict.py。驗收檔取 <ref>:<backlog 上兩層>/acceptance/<ID>.md，--acceptance <目錄> 改讀檔案（測試用）。hotfix 不套用。
      --ids 由 release.sh 以 backport_ids.py gate 產生（本 rc「任務」＋本線只由回移帶入的任務）。
-  6. 只對 promote_carry.CARRY_LINES（目前 0.8.0、0.9.0；0.9.0 依據見 promote_carry.py 檔頭，0.10.0 未開放）的主線：沿用原判定（含 tree 與前一個 rc 相同）、只含文件的合併不列入
+  6. 只對 promote_carry.CARRY_LINES（目前 0.8.0、0.9.0、0.10.0；後兩者的開放依據見 promote_carry.py 檔頭）的主線：沿用原判定（含 tree 與前一個 rc 相同）、只含文件的合併不列入
      （細節見 promote_carry.py）。其他線的輸出與修改前完全相同。
 效能：判定時間以一次 `git log -p -U0`（backlog 每個 commit 改到哪些列）找出可能改狀態的 commit，只讀那些 commit 的 backlog 全文
   （舊做法每個任務逐一讀每個 commit 的全文，69 個任務在負載高時超過 120 秒）。

@@ -113,14 +113,14 @@ fn merged_provider_key(api_key: &str, model: Option<Value>) -> Settings {
 fn managed_provider_key_without_model_never_uses_file_endpoint() {
     let s = merged_provider_key("fake-managed", None);
     assert_eq!((s.model.name.as_str(), s.model.endpoint.as_str()), ("f", ""));
-    assert_eq!(config_key(&s, DEFAULT_PROVIDER).as_deref(), Some("fake-managed"));
+    assert_eq!(config_key(&s, DEFAULT_PROVIDER).unwrap().value, "fake-managed");
 }
 
 #[test]
 fn managed_provider_key_with_bare_model_never_uses_file_endpoint() {
     let s = merged_provider_key("fake-managed", Some(json!("x")));
     assert_eq!((s.model.name.as_str(), s.model.endpoint.as_str()), ("x", ""));
-    assert_eq!(config_key(&s, DEFAULT_PROVIDER).as_deref(), Some("fake-managed"));
+    assert_eq!(config_key(&s, DEFAULT_PROVIDER).unwrap().value, "fake-managed");
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn managed_provider_key_with_model_object_uses_managed_endpoint() {
         let model = json!({"name": "x", "endpoint": endpoint, "api_key": ""});
         let s = merged_provider_key("fake-managed", Some(model));
         assert_eq!((s.model.name.as_str(), s.model.endpoint.as_str()), ("x", endpoint));
-        assert_eq!(config_key(&s, DEFAULT_PROVIDER).as_deref(), Some("fake-managed"));
+        assert_eq!(config_key(&s, DEFAULT_PROVIDER).unwrap().value, "fake-managed");
     }
 }
 
