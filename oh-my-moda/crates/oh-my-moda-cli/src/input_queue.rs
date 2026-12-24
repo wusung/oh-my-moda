@@ -41,6 +41,8 @@ pub struct Item {
     text: String,
     /// 排隊區顯示的文字：長貼上已折疊、控制字元已移除。
     shown: String,
+    /// 含不合法的 UTF-8（D-185）：取出時警告並丟棄，不送出。
+    invalid: bool,
 }
 
 impl Item {
@@ -55,7 +57,18 @@ impl Item {
             _ => Kind::Message,
         };
         let shown = strip_terminal_controls(&shown_text(&keys)).trim().to_string();
-        Some(Self { kind, alone, keys, text, shown })
+        let invalid = keys.iter().any(|k| matches!(k, Key::Invalid(_)));
+        Some(Self { kind, alone, keys, text, shown, invalid })
+    }
+
+    /// 排隊區顯示的文字（不合法位元組顯示為 `�`）。
+    pub fn shown(&self) -> &str {
+        &self.shown
+    }
+
+    /// 含不合法 UTF-8，取出時應警告並丟棄（D-185）。
+    pub fn is_invalid(&self) -> bool {
+        self.invalid
     }
 }
 
@@ -85,7 +98,13 @@ impl Queue {
         let mut editor = Editor::reporting_up();
         loop {
             match editor.feed(&rest) {
-                Fed::Line(line) if source == Source::Turn && line.rest.contains(&b'\n') && !line.rest.contains(&ESC) => {
+                Fed::Line(line)
+                    if source == Source::Turn
+                        && !line.invalid
+                        && line.rest.contains(&b'\n')
+                        && !line.rest.contains(&ESC)
+                        && std::str::from_utf8(&line.rest).is_ok() =>
+                {
                     let whole = format!("{}\n{}", plain_text(&line.items), String::from_utf8_lossy(&line.rest));
                     rest.clear();
                     editor.prepend(self.push_burst(whole.trim_end()));

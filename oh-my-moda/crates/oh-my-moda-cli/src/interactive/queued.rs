@@ -37,7 +37,17 @@ pub(super) fn resolve(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> 
 
 /// 取出佇列的下一批並印到對話區；佇列為空時回傳 `None`。
 pub(super) fn take(paste: &mut PasteState, gate: &mut PretypeGate) -> Option<Vec<Unit>> {
-    let mut raws: Vec<String> = input_queue::next_batch().into_iter().map(|item| fold(item, paste)).collect();
+    // D-185：輪到含不合法 UTF-8 的項目時警告並丟棄，其後的項目照常送出。
+    let mut raws: Vec<String> = input_queue::next_batch()
+        .into_iter()
+        .filter_map(|item| {
+            if item.is_invalid() {
+                bottom_bar::note(&oh_my_moda_cli::line_input::invalid_utf8_warning(item.shown()));
+                return None;
+            }
+            Some(fold(item, paste))
+        })
+        .collect();
     if raws.is_empty() {
         return None;
     }
@@ -54,6 +64,8 @@ fn fold(item: Item, paste: &mut PasteState) -> String {
         match key {
             Key::Char(c) => raw.push(c),
             Key::Paste(text) => raw.push_str(&fold_paste(paste, &text)),
+            // 不合法項目已在 `take` 過濾；這裡只為窮盡比對，不會送出。
+            Key::Invalid(_) => raw.push('\u{FFFD}'),
         }
     }
     raw

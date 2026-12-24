@@ -185,7 +185,19 @@ impl Waiter<'_> {
         match self.editor.feed(bytes) {
             Fed::Pending | Fed::Up(_) => None, // 閒置時佇列是空的，這個 editor 不回報 ↑
             Fed::Eof => Some(Read::Eof),
-            Fed::Line(line) if burst && line.rest.contains(&b'\n') && !line.rest.contains(&0x1b) => {
+            // D-185：含不合法 UTF-8 的行不送出；警告、丟棄，其後的位元組回到預先輸入逐行處理。
+            Fed::Line(line) if line.invalid => {
+                bottom_bar::note(&oh_my_moda_cli::line_input::invalid_utf8_warning(&line.shown));
+                stdin_gate::push_pending(&line.rest);
+                Some(Read::Wake)
+            }
+            // 剩餘位元組不是合法 UTF-8 時不整批送出（不得用 lossy 轉換），改逐行處理。
+            Fed::Line(line)
+                if burst
+                    && line.rest.contains(&b'\n')
+                    && !line.rest.contains(&0x1b)
+                    && std::str::from_utf8(&line.rest).is_ok() =>
+            {
                 Some(Read::Raw(line.text + &String::from_utf8_lossy(&line.rest)))
             }
             Fed::Line(line) => {
