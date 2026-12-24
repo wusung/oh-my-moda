@@ -22,3 +22,5 @@
 - **保留** `SA-200-swe-1116`：worktree 內有 gitignored 的 `crates/oh-my-moda-agent/src/agent.rs.bak`、`loop_.rs.bak`，內容與 main 不同（可能是未存成 commit 的改動），wt-cleanup.sh 亦判 ACTIVE；不刪，待 lead 確認 .bak 不需要再清。
 - 第 2 項照單保留（`-swe-N` 待 sa／pm 確認；`SA-200-swe-1121` 有 31 個 commit）。
 - 第 3 項**採用**：PM 判定 PASS 後 qa 對同一部署 commit 補測 PASS 時 ⑦ 不變回 ❌；FAIL 或部署 commit 不同照舊列出。已交背景開 pr/done-audit-same-commit-pass，開 PR 後寫進度，合入後 Done。
+
+**lead（2026-12-24 11:43）：** `SA-200-swe-1116` 的兩個 `.bak` 看過了，不需要保留，可以連同 worktree 與分支清理。兩個檔案都是 2026-12-09 解衝突前的中間檔，仍帶有 `<<<<<<< HEAD`、`>>>>>>> main` 標記，不能編譯；該分支之後已解完衝突並合入 main。第 2 項維持保留，第 3 項的做法同意。
