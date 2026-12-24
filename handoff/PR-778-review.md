@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-778-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** e3e6d54020adedd907fd4fbc54da421592bdb7f0
+**Review：** PASS
+
+摘要：已讀完整份 diff，並對照主 tree 的 park_wait.py、swe_facts.py、pump.sh 規則 2／2b、測試共用的 Repo 類別與 PROC-tla-swe-lifecycle-coordinator.md。本 review 只有讀取工具，沒有執行測試；以下是讀碼結論。
+
+缺陷 2：pr_opened 改為紀錄指向本任務且 Head 含分支目前 commit 才算已開 PR。修正輪的舊紀錄、作廢歸檔的紀錄不再擋通知。merge-base 失敗（例如 Head 不存在於本機）時視為未涵蓋，結果是照常通知，不會靜默漏掉。取不到分支 commit 時只看「已合入」行，與收尾清掉 worktree 的情況相符。PR #757 要求的「開 PR 後再寫 Reply 不重新通知」仍成立，因為判斷沒有用 mtime。
+
+缺陷 3：CLOSED 分支的 tab 檢查與 MERGED 相同；停放快照仍在檢查 tab 之前更新，原有的裁決判斷不受影響。
+
+新增 4 項測試涵蓋上述情況，既有測試的前提讀碼核對後仍成立。automation.md、roles.md、scripts.md 與檔頭說明已同步。沒有發現無關改動、繞過防護或憑證外洩。
+
+備註（不影響判定）：前置 PR 已關閉而原 swe 的 tab 仍開著時，lead 不會收到 2b 通知，規則 2 會照 handoff 階段催原 swe 開 task PR。這是缺陷 3 指定的行為，且與 MERGED 一致；若希望這種情況先由 lead 裁決，可與該單 16:57:30 所列的「CLOSED 是否自動重派」一併定案。

@@ -293,3 +293,26 @@ Date:   Thu Dec 24 18:01:32 2026 +0800
  7 files changed, 147 insertions(+), 5 deletions(-)
 
 未跑測試
+
+## 退回修正 1
+測試檔 `sa329_mentions.rs` 的 deny 規則少了一個雙引號：`sec.txt)` 後面、`]` 前面。依序完成 M1 到 M4，指令逐字照抄。
+
+M1 修正，用 Bash 執行：
+```
+perl -pi -e 's/(?<=sec[.]txt[)])(?=[]][}])/"/' /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-4-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/tests/sa329_mentions.rs
+```
+M2 核對，用 Bash 執行 `sha256sum /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-4-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/tests/sa329_mentions.rs`，必須是：
+```
+c27486408e3b68798ac2e030c22d3387b6b8683f505e6323ca20247657c3bb0e
+```
+不同就停下來回報，不要自行改檔，不要提交。
+
+M3 提交，用 Bash 執行：
+```
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-4-swe-ommd commit -m 'SA-329: 補回測試設定漏掉的引號（試跑）' -- oh-my-moda/crates/oh-my-moda-cli/tests/sa329_mentions.rs
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-4-swe-ommd status --short
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-4-swe-ommd log -1 --format=%H
+```
+M4 用 Edit tool 把本檔最後一行 `FIX1-PENDING` 換成 M3 的 commit hash 與「未跑測試」。
+e09a91b613c9ca0478c2911f637f6fb16768739c
+未跑測試
