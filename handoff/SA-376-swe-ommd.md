@@ -232,4 +232,44 @@ perl -pi -e 's/(或以 `SSL_CERT_FILE` 指向含新根的 PEM。)$/$1不想修�
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-376-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+604da3975
+
+第 4 項原始輸出：
+(status --short：無輸出)
+commit 9f0b278d56a16d9107e5f48b0dc98cb4d9f646c8
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 14:36:44 2026 +0800
+
+    SA-376: 支援 NODE_EXTRA_CA_CERTS（試跑）
+
+ docs/usage.md                                      |  2 +-
+ oh-my-moda/crates/oh-my-moda-model/src/tls.rs      |  8 +++-
+ .../crates/oh-my-moda-model/src/tls/extra_ca.rs    | 53 ++++++++++++++++++++++++
+ .../oh-my-moda-model/src/tls/extra_ca/tests.rs     | 41 +++++++++++++++++
+ .../oh-my-moda-model/tests/sa376_extra_ca.rs       |  1 +
+ 5 files changed, 102 insertions(+), 3 deletions(-)
+
+退回修正 1 已完成：
+commit 604da3975 SA-376: 還原測試檔的換行（試跑）
+ 1 file changed, 62 insertions(+), 1 deletion(-)
+（sha256sum 與預期值 ea31f05d62518f2f02714d0c809c4138094b2aeba519eb49712ee28656163c5b 相符）
+
+未跑測試
+
+## 退回修正 1
+
+`sa376_extra_ca.rs` 寫入時多跳脫了一層：整個檔案只有一行，換行變成兩個字元。其他 4 個檔案都正確，不要動。不要用 Write 重寫，直接執行下列指令。
+
+1. 還原換行與引號：
+```
+perl -pi -e '$b=quotemeta(chr(92)); $n=chr(10); s/${b}n/$n/g; s/$b//g; chomp' /home/ubuntu/Workspace/oh-my-moda-wt/SA-376-swe-ommd/oh-my-moda/crates/oh-my-moda-model/tests/sa376_extra_ca.rs
+```
+2. 核對校驗碼：
+```
+sha256sum /home/ubuntu/Workspace/oh-my-moda-wt/SA-376-swe-ommd/oh-my-moda/crates/oh-my-moda-model/tests/sa376_extra_ca.rs
+```
+預期值：`ea31f05d62518f2f02714d0c809c4138094b2aeba519eb49712ee28656163c5b`。**不同就停下來回報，不要自行改檔，不要提交。**
+3. 相同才提交：
+```
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-376-swe-ommd commit -am "SA-376: 還原測試檔的換行（試跑）" && git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-376-swe-ommd log --oneline -1
+```
