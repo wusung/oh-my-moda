@@ -57,6 +57,21 @@
 - FR-063-04：`ommd plugin update <plugin>` 必須將外掛更新至最新版本，並提示需重新啟動後生效；`ommd plugin prune` 必須移除不再需要的自動安裝依賴。
 - FR-063-05：`ommd plugin uninstall <plugin>`（別名 `remove`）必須完整移除外掛及其註冊資訊。
 - FR-063-06：`ommd plugin validate <path>` 必須驗證外掛或 marketplace 清單（以及目錄內的 skills、agents、commands），失敗時列出具體錯誤位置，退出碼非零。
+  - 指定目錄時（D-264），先檢查 `.claude-plugin/` 下的 `plugin.json` 與 `marketplace.json`（兩者都有時都檢查），再檢查技能等元件。直接指定檔案時，對該檔套用相同的清單檢查。
+  - 結果如下，錯誤與警告都指出檔案與欄位；語法錯誤另指出行與欄。
+
+    | 內容 | CC 2.1.357 與 ommd 的結果 |
+    |---|---|
+    | `plugin.json` 正確 | exit 0 |
+    | JSON 語法錯誤 | 錯誤，exit 1 |
+    | 欄位型別錯誤（例如 `"hooks": 5`）、缺 `name` | 錯誤，exit 1 |
+    | 只有未知欄位 | 警告，exit 0；`--strict` 時 exit 1 |
+    | 沒有 `plugin.json`，但有技能等元件 | 只檢查元件；元件沒有錯誤時 exit 0 |
+    | 沒有清單，也沒有元件 | 錯誤，exit 1 |
+    | `marketplace.json` 正確、`plugin.json` 語法錯誤 | 錯誤，exit 1 |
+
+  - 不做 CC 的外掛目錄投稿檢查（README、LICENSE、圖示）；CC 的這些檢查也不影響預設的結束碼。
+  - 實測輸出：`/home/ubuntu/Workspace/ommd-sandbox/pa/pleval/val-cc.out`（PM）、`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d264/out.txt`（只有未知欄位、缺 `name`、兩種清單並存、空目錄、`--strict`）。
 - FR-063-07：`ommd plugin details <name>` 必須顯示外掛的元件清單與預估 token 成本。
 - FR-063-08：`ommd plugin init <name>` 必須在 `~/.claude/skills/<name>/` scaffold 新外掛，且下次會話可自動以 `<name>@skills-dir` 載入。
 
@@ -111,6 +126,7 @@
 - AC-063-01：執行 `ommd plugin list`，退出碼 0，輸出包含已安裝外掛清單（空清單亦須正常輸出而非報錯）。
 - AC-063-02：執行 `ommd plugin install <測試用 marketplace 外掛>` 成功後，`ommd plugin list` 顯示該外掛為 enabled；執行 `ommd plugin disable <name>` 後狀態變為 disabled；`enable` 後復原。
 - AC-063-03：對一個含語法錯誤的 marketplace.json 執行 `ommd plugin validate <path>`，輸出錯誤位置並以非零退出碼結束。
+- AC-063-15（FR-063-06，D-264）：FR-063-06 表格的每一列以目錄執行一次；有 `plugin.json` 的各列另直接指定該檔執行一次 → 結束碼相同，訊息含檔案與欄位（語法錯誤含行與欄）。直接指定檔案時不檢查同目錄的 `marketplace.json`。
 - AC-063-04：執行 `ommd plugin init my-test-plugin` 後，目錄 `~/.claude/skills/my-test-plugin/` 存在且含合法 manifest，下次啟動可被識別。
 - AC-063-05：`ommd plugin uninstall <name>` 完成後，`ommd plugin list` 不再列出該外掛，且其 skills 不再被載入。
 - AC-063-06（加入本機 marketplace）：對含 `good`（`plugin.json` 1.2.3，附一個技能）的目錄 `mk` 執行 `marketplace add` → exit 0；`~/.ommd/settings.json` 出現該項且原有其他鍵不變；`~/.claude/settings.json` 不變；`marketplace list` 顯示 `mk`。改用 `marketplace.json` 路徑結果相同；重複執行 exit 0。
@@ -139,4 +155,5 @@ M2 — 外掛管理為生態系擴充能力，建議於技能/外掛基礎完成
 - `tag` 在 plugin.json 與 marketplace 條目不一致時的錯誤訊息格式？
 
 # 變更紀錄
+- 2026-12-24：FR-063-06 補上指定目錄時的清單檢查，新增 AC-063-15（D-264，PM 指示）。
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 9 項）定出 marketplace 用戶端最小範圍：新增 FR-063-09～18、NFR-063-05～06、AC-063-06～14、分階段與分工表、CC 2.1.356 實測。PM 同日採用（bbe03d1bb），A／B／C 拆法與自訂項目全部核准。
