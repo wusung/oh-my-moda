@@ -225,6 +225,14 @@ impl Vars {
         self.add_extra(args.into_iter().flatten());
     }
 
+    /// 執行了看不到內容的命令：`HOME`、`PWD`、位置參數與所有的值都可能改變。
+    pub fn forget(&mut self) {
+        self.forget_values();
+        self.maybe_reset.extend(["HOME", "PWD"].map(str::to_string));
+        self.shift_args();
+        self.splits = true;
+    }
+
     pub fn clear_args(&mut self) {
         self.args.clear();
         self.extra.clear();

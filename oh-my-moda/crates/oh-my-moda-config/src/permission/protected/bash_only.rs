@@ -6,6 +6,7 @@ use std::borrow::Cow;
 
 use super::expand::{listed, MAX_ADDED};
 use super::inline::is_mark;
+use super::walk::MAX_DEPTH;
 use super::wrapper::{unwrap, Unwrapped};
 use crate::bash_script::{parse, Ch, Heading, Item, ShellWord, Simple, Token, UNKNOWN};
 
@@ -15,27 +16,32 @@ const MAX_CHARS: usize = 50_000;
 /// 把 `${ 命令; }`、`${| 命令; }`（bash 5.3）的內容列入命令替換；回傳是否全部看得懂。
 pub(super) fn substitute(items: &mut [Item]) -> bool {
     let mut left = MAX_CHARS;
-    substitute_within(items, &mut left)
+    substitute_within(items, &mut left, 0)
 }
 
-fn substitute_within(items: &mut [Item], left: &mut usize) -> bool {
+/// `depth` 是 `items` 在整個解析結果中的層數。解析器不計 `${ … }` 內的群組，因此另外限制，
+/// 走訪、複製與釋放解析結果時才不會用完堆疊。
+fn substitute_within(items: &mut [Item], left: &mut usize, depth: usize) -> bool {
     let mut complete = true;
     for item in items {
         match item {
             Item::Command(cmd) => {
                 for sub in &mut cmd.subs {
-                    complete &= substitute_within(sub, left);
+                    complete &= substitute_within(sub, left, depth + 1);
                 }
                 let found: Vec<String> = bodies(cmd).map(str::to_string).collect();
+                if depth >= MAX_DEPTH && !found.is_empty() {
+                    return false;
+                }
                 for body in found {
                     let Some(rest) = left.checked_sub(body.len()) else { return false };
                     *left = rest;
                     let (mut sub, parsed) = parse(&body);
-                    complete &= parsed.is_ok() & substitute_within(&mut sub, left);
+                    complete &= parsed.is_ok() & substitute_within(&mut sub, left, depth + 1);
                     cmd.subs.push(sub);
                 }
             }
-            Item::Group(inner) => complete &= substitute_within(inner, left),
+            Item::Group(inner) => complete &= substitute_within(inner, left, depth + 1),
             Item::Op(_) | Item::Open | Item::Brace | Item::Branch | Item::Close | Item::Coproc | Item::Function => {}
         }
     }
@@ -84,8 +90,12 @@ pub(super) fn command_words(cmd: &Simple) -> Option<Cow<'_, [ShellWord]>> {
 /// 找腳本用的字詞：每個 `$'…'` 與大括號都展開（`sh -c $'…'`、`{sh,-c,'…'}`）。
 /// 展開後太長時回 `None`。
 pub(super) fn script_words(cmd: &Simple) -> Option<Vec<ShellWord>> {
-    let words: Vec<_> = cmd.words.iter().enumerate().map(|(i, word)| cmd.written.words.get(i).map_or_else(|| word.clone(), |token| decoded(word, token))).collect();
-    in_order(&words)
+    in_order(&decoded_words(cmd))
+}
+
+/// 每個 `$'…'` 都換成實際字元；不展開大括號。
+pub(super) fn decoded_words(cmd: &Simple) -> Vec<ShellWord> {
+    cmd.words.iter().enumerate().map(|(i, word)| cmd.written.words.get(i).map_or_else(|| word.clone(), |token| decoded(word, token))).collect()
 }
 
 /// 大括號展開後的字詞，依 shell 的順序；整個命令增加的長度超過 [`MAX_ADDED`] 時回 `None`。

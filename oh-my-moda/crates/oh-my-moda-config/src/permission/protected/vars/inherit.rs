@@ -17,7 +17,7 @@ pub(in crate::permission) struct Environment {
 impl Vars {
     /// [`Self::inherited`] 會帶進內層的名稱與值的總長度，不含引數。
     pub fn inherited_len(&self, env: &Environment) -> usize {
-        let known = self.known.iter().filter(|(name, _)| self.exported.contains(*name)).map(|(name, value)| name.len() + value.len());
+        let known = self.exported_values().map(|(name, value)| name.len() + value.len());
         known.sum::<usize>() + env.assigned.iter().map(|w| w.0.len()).sum::<usize>()
     }
 
@@ -27,7 +27,7 @@ impl Vars {
             printed: self.printed.intersection(&self.maybe_exported).cloned().collect(),
             reset: self.reset.iter().filter(|n| *n == "HOME").cloned().collect(),
             maybe_reset: self.maybe_reset.iter().filter(|n| *n == "HOME").cloned().collect(),
-            known: self.known.iter().filter(|(n, _)| !self.splits && self.exported.contains(*n)).map(|(n, v)| (n.clone(), v.clone())).collect(),
+            known: self.exported_values().filter(|_| !self.splits).map(|(n, v)| (n.clone(), v.clone())).collect(),
             ..Vars::default()
         };
         if env.cleared {
@@ -53,6 +53,11 @@ impl Vars {
         inner.splits = false;
         inner.set_arguments(args);
         inner
+    }
+
+    /// 確定匯出、而且知道內容的變數。通常只有少數，不必看過全部變數。
+    fn exported_values(&self) -> impl Iterator<Item = (&String, &Rc<str>)> {
+        self.exported.iter().filter_map(|name| self.known.get_key_value(name))
     }
 
     /// `args` 依序是 `$0`、`$1`…。未加引號的展開與萬用字元可能變成零個或多個，之後的位置就不確定。

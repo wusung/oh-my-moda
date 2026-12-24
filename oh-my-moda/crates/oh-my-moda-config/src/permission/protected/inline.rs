@@ -9,13 +9,10 @@ use super::command::base_name;
 use super::expand::tilde;
 use super::options::{parse, Spec};
 use super::vars::{Choice, Environment};
-use super::walk::{State, Visitor};
+use super::walk::{State, Visitor, MAX_DEPTH};
 use super::wrapper::{unwrap, Unwrapped};
 use super::{bash_only, reading};
 use crate::bash_script::{invocation, is_shell, Ch, Invocation, Item, ShellWord, Simple, Source, UNKNOWN};
-
-/// 最多走訪幾層腳本；與解析器的巢狀上限相同。
-const MAX_NEST: usize = 40;
 
 /// 後面接著另一個命令的指令。只用來找出 shell；`xargs rm` 這類直接執行的刪除不判定（f-3）。
 const CARRIERS: [(&str, Spec); 4] = [
@@ -34,6 +31,8 @@ struct Script<'a> {
     env: &'a Environment,
     /// 外層執行到這裡時的狀態；目錄已套用 `env -C` 等選項。
     outer: &'a State,
+    /// 執行腳本的指令所在的總深度。
+    depth: usize,
 }
 
 /// 外層展開變數之後，內層 shell 收到的文字。
@@ -60,18 +59,41 @@ pub(super) fn run(visitor: &mut dyn Visitor, cmd: &Simple, state: &State) {
         return;
     }
     match bash_only::script_words(cmd) {
-        Some(words) => scripts(visitor, &words, &Environment::default(), state, 0),
-        None => unread(visitor, &cmd.words),
+        Some(words) => scripts(visitor, &words, &Environment::default(), state, state.nest),
+        None => unread(visitor, &bash_only::decoded_words(cmd), state),
     }
 }
 
-/// 沒有走訪的命令。
-fn unread(visitor: &mut dyn Visitor, words: &[ShellWord]) {
-    let text = plain(words);
-    visitor.unread(&text, Some(&text));
+/// 太深而沒有走訪的命令。
+pub(super) fn skip(visitor: &mut dyn Visitor, items: &[Item], state: &State) {
+    fn collect(items: &[Item], out: &mut Vec<ShellWord>) {
+        for item in items {
+            match item {
+                Item::Command(cmd) => {
+                    out.extend(bash_only::decoded_words(cmd));
+                    cmd.subs.iter().for_each(|sub| collect(sub, out));
+                }
+                Item::Group(inner) => collect(inner, out),
+                Item::Op(_) | Item::Open | Item::Brace | Item::Branch | Item::Close | Item::Coproc | Item::Function => {}
+            }
+        }
+    }
+    let mut words = Vec::new();
+    collect(items, &mut words);
+    unread(visitor, &words, state);
 }
 
-/// 找出並走訪 `words` 執行的內嵌腳本，包含 `find -exec`、`xargs` 等執行的；`depth` 是它們相接的層數。
+/// 沒有走訪的字詞；其中的變數先展開，刪除命令可能在外層的引數裡。
+fn unread(visitor: &mut dyn Visitor, words: &[ShellWord], state: &State) {
+    if visitor.finished() {
+        return;
+    }
+    let choices = state.choices(words);
+    let contents = choices.first().and_then(|choice| replace_all(state, words, choice, &state.budgets.skimmed));
+    visitor.unread(&plain(words), contents.map(|words| plain(&words)).as_deref());
+}
+
+/// 找出並走訪 `words` 執行的內嵌腳本，包含 `find -exec`、`xargs` 等執行的；`depth` 是總深度。
 fn scripts(visitor: &mut dyn Visitor, words: &[ShellWord], env: &Environment, state: &State, depth: usize) {
     let Unwrapped::Command { name, args, chdir, env: more, .. } = unwrap(words) else { return };
     let shell = is_shell(&name);
@@ -79,8 +101,8 @@ fn scripts(visitor: &mut dyn Visitor, words: &[ShellWord], env: &Environment, st
     if visitor.finished() || (!shell && name != "find" && carrier.is_none()) {
         return;
     }
-    if depth > MAX_NEST {
-        return unread(visitor, words);
+    if depth > MAX_DEPTH {
+        return unread(visitor, words, state);
     }
     let merged = (!more.assigned.is_empty() || more.cleared).then(|| Environment {
         assigned: env.assigned.iter().cloned().chain(more.assigned).collect(),
@@ -104,7 +126,7 @@ fn scripts(visitor: &mut dyn Visitor, words: &[ShellWord], env: &Environment, st
     if let Invocation::Script(at) = invocation(&name, &texts) {
         // `bash --posix`、`bash -o posix` 的語法不同
         let bash = name == "bash" && !texts[..at].iter().any(|option| option.contains("posix"));
-        Script { words: &args[at..], bash, env, outer: state }.run(visitor);
+        Script { words: &args[at..], bash, env, outer: state, depth }.run(visitor);
     }
 }
 
@@ -156,20 +178,20 @@ impl Script<'_> {
             let args: Vec<ShellWord> = expanded.collect();
             let contents = || plain(std::iter::once(&script).chain(&args));
             let text = Text::new(&script);
-            let state = outer.inner_shell(outer.vars.inherited(self.env, args.clone()));
+            let state = outer.inner_shell(outer.vars.inherited(self.env, args.clone()), self.depth + 1);
             if !reading::visit(visitor, &text.text, self.bash, &state, &|items| text.restore(items)) {
                 visitor.unread(&plain([&script]), Some(&contents()));
             }
         }
     }
 
-    /// 外層展開後的腳本與引數；層數或總長度（含環境變數）超過上限時回 `None`。
+    /// 外層展開後的腳本與引數；總深度或總長度（含環境變數）超過上限時回 `None`。
     fn expand(&self, words: &[ShellWord], choice: &Choice) -> Option<Vec<ShellWord>> {
         let outer = self.outer;
         let budget = &outer.budgets.scripts;
         // 每個腳本另計固定的成本；展開時只計多出來的長度
         let len = 100 + words.iter().map(|w| w.0.len()).sum::<usize>();
-        let fits = outer.nest < MAX_NEST && budget.take(len) && budget.take(outer.vars.inherited_len(self.env));
+        let fits = self.depth < MAX_DEPTH && budget.take(len) && budget.take(outer.vars.inherited_len(self.env));
         fits.then(|| replace_all(outer, words, choice, budget)).flatten()
     }
 }

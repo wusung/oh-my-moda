@@ -44,6 +44,10 @@ pub(in crate::permission) type Place = Option<Dir>;
 /// 同時追蹤的目錄上限。每個可能失敗的 `cd` 都會讓數量加倍，超過時改為無法得知（從嚴）。
 const MAX_PLACES: usize = 32;
 
+/// 群組與命令替換、相接的指令（`xargs find -exec …`）、內嵌腳本合計最多走訪幾層。共用一個總數，
+/// 各自計算時會相乘而用完堆疊；1 MB 的堆疊必須夠用（`tests/d194_nesting_stack.rs`）。
+pub(super) const MAX_DEPTH: usize = 40;
+
 fn add(list: &mut Vec<Place>, more: &[Place]) {
     for place in more {
         if !list.contains(place) {
@@ -78,7 +82,7 @@ pub(in crate::permission) struct State {
     cdpath: bool,
     /// 每個群組與腳本各有一份狀態；改變時才複製。
     pub vars: Rc<Vars>,
-    /// 目前在第幾層內嵌腳本。
+    /// 目前的總深度，見 [`MAX_DEPTH`]。
     pub nest: usize,
     /// 展開後內容的總量；同一個命令共用。
     pub budgets: Budgets,
@@ -118,8 +122,8 @@ impl State {
         State { list_start: self.dirs.clone(), vars_start: self.vars.clone(), ..self.clone() }
     }
 
-    /// 內層 shell 的起始狀態；`vars` 是它看得到的變數。
-    pub fn inner_shell(&self, vars: Vars) -> State {
+    /// 內層 shell 的起始狀態；`vars` 是它看得到的變數，`nest` 是它的總深度。
+    pub fn inner_shell(&self, vars: Vars, nest: usize) -> State {
         let vars = Rc::new(vars);
         State {
             if_failed: Vec::new(),
@@ -129,7 +133,7 @@ impl State {
             vars,
             depth: 0,
             in_function: false,
-            nest: self.nest + 1,
+            nest,
             ..self.clone()
         }
     }
@@ -142,6 +146,14 @@ impl State {
         self.moved |= inner.moved;
         self.cdpath |= inner.cdpath;
         self.home = self.home.take().filter(|home| inner.home.as_ref() == Some(home));
+    }
+
+    /// 沒有走訪的 `${ 命令; }` 可能改變目錄與變數；之後一律視為無法得知。
+    fn forget(&mut self) {
+        self.dirs = vec![None];
+        add(&mut self.seen, &[None]);
+        (self.moved, self.cdpath, self.home) = (true, true, None);
+        Rc::make_mut(&mut self.vars).forget();
     }
 
     /// 變數在這裡可能的內容。
@@ -183,7 +195,9 @@ pub(in crate::permission) fn run(visitor: &mut dyn Visitor, items: &[Item], stat
                 let after = items[i + 1..].iter().find_map(|i| if let Item::Op(op) = i { Some(*op) } else { None });
                 simple(visitor, cmd, state, before, after.unwrap_or(Op::Seq));
             }
-            Item::Group(inner) => run(visitor, inner, &mut state.subshell()),
+            Item::Group(inner) => {
+                nested(visitor, inner, state);
+            }
             Item::Op(op) => {
                 before = *op;
                 if !matches!(op, Op::And | Op::Pipe) {
@@ -228,13 +242,25 @@ pub(in crate::permission) fn run(visitor: &mut dyn Visitor, items: &[Item], stat
     }
 }
 
+/// 走訪子 shell，回傳結束時的狀態；太深時不走訪，回傳 `None`。
+fn nested(visitor: &mut dyn Visitor, items: &[Item], state: &State) -> Option<Box<State>> {
+    if state.nest >= MAX_DEPTH {
+        inline::skip(visitor, items, state);
+        return None;
+    }
+    let mut inner = Box::new(state.subshell());
+    inner.nest += 1;
+    run(visitor, items, &mut inner);
+    Some(inner)
+}
+
 fn simple(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op, after: Op) {
     let in_place = !cmd.subs.is_empty() && bash_only::substitutes_in_place(cmd);
     for sub in &cmd.subs {
-        let mut inner = state.subshell();
-        run(visitor, sub, &mut inner);
-        if in_place {
-            state.absorb(&inner);
+        match nested(visitor, sub, state) {
+            Some(inner) if in_place => state.absorb(&inner),
+            None if in_place => state.forget(),
+            _ => {}
         }
     }
     visitor.redirects(cmd, state);

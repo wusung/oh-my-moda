@@ -219,6 +219,32 @@ fn critical_removals_are_refused_in_print_mode() {
     }
 }
 
+/// D-194：內嵌腳本、`find -ok` 與 `$(…)` 都接近巢狀上限時，8 MB 的主執行緒堆疊仍夠用。
+/// 沒有 allow 規則，命令只判定並拒絕；內容也不含刪除命令。
+#[test]
+fn deeply_nested_scripts_do_not_overflow_the_stack() {
+    for (groups, carriers) in [(40, 40), (39, 40), (38, 40), (12, 12)] {
+        let script = format!("{}{}sh -c \"$1\" _ \"$1\"{}", "$(".repeat(groups), "find -ok ".repeat(carriers), ")".repeat(groups));
+        let sb = Sandbox::new();
+        let (port, requests) = start_stub(vec![bash(&format!("sh -c '{script}' _ '{script}'"))]);
+        let mut cmd = sb.command(port, "default", false);
+        cmd.args(["--print", "test"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        // SAFETY: setrlimit 是 async-signal-safe，等同 `ulimit -s 8192`。
+        unsafe {
+            cmd.pre_exec(|| {
+                let limit = libc::rlimit { rlim_cur: 8 << 20, rlim_max: 8 << 20 };
+                if libc::setrlimit(libc::RLIMIT_STACK, &limit) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        assert!(Running(cmd.spawn().unwrap()).wait(), "$( {groups} + find -ok {carriers}：ommd 中止");
+        let results = tool_results(&requests);
+        assert!(results.len() == 1 && results[0].1, "{results:?}");
+    }
+}
+
 /// 正例：相似名稱與一般子目錄照常執行。
 #[test]
 fn ordinary_paths_still_run() {
