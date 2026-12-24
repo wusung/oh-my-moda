@@ -26,7 +26,7 @@ fn a_file_is_sent_with_the_message() {
 #[test]
 fn denied_and_missing_files_are_left_out_silently() {
     let sb = Sandbox::new();
-    sb.write("proj/.claude/settings.json", r#"{"permissions":{"deny":["Read(./sec.txt)]}}"#);
+    sb.write("proj/.claude/settings.json", r#"{"permissions":{"deny":["Read(./sec.txt)"]}}"#);
     sb.write("proj/sec.txt", "hidden body");
     let (sent, stderr) = ask(&sb, &["-p", "@sec.txt @./sec.txt @nofile.txt"]);
     assert!(sent.contains("@nofile.txt") && !sent.contains("hidden body"), "{sent}");
