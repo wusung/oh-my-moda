@@ -127,7 +127,7 @@ fn l2_worktree_flag_is_removed_on_exit() {
 fn l2_worktree_entered_by_path_is_kept_on_exit() {
     let r = Repos::new();
     let w1 = format!("{WT}/w1");
-    let out = r.session("proj", &[], vec![enter_path(".claude/worktrees/w1"), pwd(), exit(), pwd(), exit()]);
+    let out = r.session("proj", &[], vec![enter_path(".claude/worktrees/w1"), pwd(), keep(), pwd(), keep()]);
     out.ok(0);
     out.at(1, &r, &w1);
     assert!(out.ok(2).contains(&r.str(&w1)), "{:?}", out.results);

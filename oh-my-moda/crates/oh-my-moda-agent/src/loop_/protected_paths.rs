@@ -13,7 +13,8 @@ impl AgenticLoop {
     /// 分類一次工具呼叫。
     /// D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
     pub(super) fn classify(&self, tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>) -> ToolClass {
-        let requires_permission = self.tools.get(tool_name).map(|t| t.requires_permission()).unwrap_or(true);
+        // D-249：免權限的工具，這次呼叫會造成損失時仍需要權限。
+        let requires_permission = self.tools.get(tool_name).is_none_or(|t| t.requires_permission() || t.loss(args).is_some());
         classify_tool_in(tool_name, args, cwd, home, requires_permission, &self.protected_session(cwd, home))
     }
 

@@ -211,7 +211,8 @@ release_received() {
 # §4.2 C/D：驗收與抽審的事實
 STAMP=$HOME/.local/state/oh-my-moda/deployed.json
 swe_task_ids() { # 新流程（2026-12-03 起）有 swe 交接單的 Task ID
-  fdfind -t f --newer 2026-12-03 -e md . "$HANDOFF_DIR" --max-depth 1 -x basename {} .md \
+  # fdfind --format '{/.}' 取檔名主幹（同 basename {} .md），不再逐檔 fork basename（handoff/ 約 4000 檔一次 10～20 秒，PUMP-perf 2026-12-24）
+  fdfind -t f --newer 2026-12-03 -e md . "$HANDOFF_DIR" --max-depth 1 --format '{/.}' \
     | grep -oP '^[A-Z]+-[0-9]+[a-z]?(?=-.*swe-(?:[0-9]+|ommd)$)' | sort -u; }
 backlog_status() { rg -oP "^\|\s*$1\s*\|(?:[^|]*\|){1,2}?\s*\K(Pending-Impact|Pending|In Progress|Deployed|Done|Redo|Verified)(?=\s*\|)" "$BACKLOG" | head -1; }
 last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-moda/crates oh-my-moda/crates; }

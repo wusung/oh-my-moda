@@ -158,6 +158,8 @@ fn header_fits_in_one_row() {
         }
     }
     assert_eq!(header_text("ExitWorktreeTool", &json!({}), 80), ("ExitWorktreeTool".into(), String::new()));
+    let remove = json!({"action": "remove", "discard_changes": true});
+    assert_eq!(header_text("ExitWorktreeTool", &remove, 80), ("ExitWorktreeTool".into(), "(remove)".into()));
 }
 
 #[cfg(unix)]

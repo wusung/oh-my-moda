@@ -1,6 +1,6 @@
 //! D-251（REQ-189 FR-189-21，AC-189-24、25）：`/clear` 後的新會話沿用目前的 worktree 狀態。
 //!
-//! 互動模式 PTY。`ExitWorktree` 的 `keep`／`remove` 屬 D-249，這裡只用沒有參數的形式。
+//! 互動模式 PTY。離開一律指 `action: "remove"`（AC-189-18）；`keep` 另見 `d249_exit_approval.rs`。
 #![cfg(unix)]
 
 mod d114_support;
@@ -78,7 +78,7 @@ fn l2_worktree_entered_by_path_is_kept() {
     chat.turn(vec![enter_path(".claude/worktrees/w1")]).ok(0);
     chat.clear("/clear");
     assert_inside(&r, &mut chat, &format!("{WT}/w1"));
-    let out = chat.turn(vec![exit(), pwd()]);
+    let out = chat.turn(vec![keep(), pwd()]);
     out.ok(0);
     out.at(1, &r, "proj");
     r.assert_worktrees_intact("path");

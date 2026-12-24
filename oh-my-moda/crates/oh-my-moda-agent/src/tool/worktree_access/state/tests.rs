@@ -2,7 +2,8 @@ use super::*;
 
 fn state(name: &str) -> WorktreeState {
     let at = |rel: &str| PathBuf::from("/r").join(rel);
-    WorktreeState { common_dir: at(".git"), worktree: at(name), original_dir: at(""), entry: Entry::Created }
+    let branch = Some(name.to_string());
+    WorktreeState { common_dir: at(".git"), worktree: at(name), original_dir: at(""), entry: Entry::Created, branch, base: None }
 }
 
 fn with_state(name: &str) -> Session {
@@ -97,6 +98,16 @@ fn missing_home_only_warns() {
     let mut session = with_state("w");
     assert!(session.bind(Some(Uuid::new_v4()), None).unwrap().contains("HOME is not set"));
     assert_eq!(session.state, Some(state("w")));
+}
+
+/// D-249 之前的狀態檔沒有 `branch`、`base`，仍要能離開。
+#[test]
+fn files_without_the_newer_fields_are_read() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("s.json");
+    let text = r#"{"common_dir":"/r/.git","worktree":"/r/w","original_dir":"/r/","entry":"created"}"#;
+    fs::write(&path, text).unwrap();
+    assert_eq!(load(&path), Some(WorktreeState { branch: None, ..state("w") }));
 }
 
 #[test]
