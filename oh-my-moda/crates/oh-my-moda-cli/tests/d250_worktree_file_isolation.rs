@@ -183,17 +183,6 @@ fn l7_subagents_are_isolated_too() {
     }
 }
 
-/// 計畫檔由 ExitPlanMode 自己寫入，不經過 Write，位於主工作樹時也照常寫入。
-#[test]
-fn plan_file_in_the_main_tree_is_still_written() {
-    let r = repos();
-    let settings = json!({"permissions": {"plansDirectory": r.str("proj/plans")}}).to_string();
-    let args = ["--worktree", "side", "--settings", &settings];
-    let out = r.session_in("plan", "proj", &args, vec![("ExitPlanMode", json!({"plan": "1. do it"}))]);
-    assert!(out.ok(0).contains("plan_file"), "{:?}", out.results);
-    assert_eq!(std::fs::read_dir(r.path("proj/plans")).unwrap().count(), 1);
-}
-
 // ---- 主工作樹的位置（範圍 8）----
 
 /// 在 `cwd` 以 `--worktree side` 進入，`blocked` 都被拒絕，`allowed` 都寫入。

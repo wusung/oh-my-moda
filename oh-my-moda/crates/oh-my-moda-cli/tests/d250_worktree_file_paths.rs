@@ -4,9 +4,12 @@
 
 mod d114_support;
 mod d235_support;
+#[allow(dead_code)]
+mod d248_support;
 mod d251_support;
 
 use d235_support::*;
+use d248_support::Bg;
 use d251_support::*;
 use serde_json::json;
 
@@ -24,20 +27,18 @@ fn edit_as(path: &str) -> Call {
 
 #[test]
 fn l6_every_spelling_of_a_main_tree_path_is_denied() {
-    let r = Repos::new();
-    r.git("proj", &["worktree", "add", "-q", "-b", "in1", &r.str("proj/.ommd-worktrees/in1")]);
-    let mut r = r;
+    let mut r = Repos::new();
     let home = r.str("");
     r.0.env("HOME", home.trim_end_matches('/'));
-    let own = "proj/.ommd-worktrees/in1";
+    let own = &format!("{WT}/w1");
     r.link(&r.str("proj/a.txt"), &format!("{own}/file"));
     r.link(&r.str("proj"), &format!("{own}/dir"));
-    r.link("../../missing.txt", &format!("{own}/dangling"));
+    r.link("../../../missing.txt", &format!("{own}/dangling"));
     r.link("dangling", &format!("{own}/two"));
-    let new = ["../../f", "~/proj/f", "dir/f", "dir/no/such/f", "dangling", "two", "./x/../../../f"];
+    let new = ["../../../f", "~/proj/f", "dir/f", "dir/no/such/f", "dangling", "two", "./x/../../../../f"];
     let mut calls = vec![enter_path(&r.str(own))];
     calls.extend(new.map(write_as));
-    calls.extend(["../../a.txt", "~/proj/a.txt", "file", "dir/a.txt"].map(edit_as));
+    calls.extend(["../../../a.txt", "~/proj/a.txt", "file", "dir/a.txt"].map(edit_as));
     calls.push(write_as("file"));
     let last = calls.len();
     calls.push(write_as("own.txt"));
@@ -83,4 +84,34 @@ fn l4_denied_without_asking() {
     let (out, screen) = chat.turn_asked(vec![r.write_call(&format!("{SIDE}/new"))], |_| "y");
     out.ok(0);
     assert_eq!(screen.matches(QUESTION).count(), 1, "{screen}");
+}
+
+/// 計畫檔由 ExitPlanMode 自己寫入，不經過 Write，位於主工作樹時也照常寫入。
+#[test]
+fn plan_file_in_the_main_tree_is_still_written() {
+    let r = Repos::new();
+    let settings = json!({"permissions": {"plansDirectory": r.str("proj/plans")}}).to_string();
+    let mut chat = Chat::start_in("plan", &r, "proj", &["--worktree", "side", "--settings", &settings]);
+    let plan = vec![("ExitPlanMode", json!({"plan": "1. do it"}))];
+    let (out, _) = chat.turn_asked_with("keep-planning", plan, |_| "1");
+    assert!(out.ok(0).contains("plan_approved"), "{:?}", out.results);
+    assert_eq!(std::fs::read_dir(r.path("proj/plans")).unwrap().count(), 1);
+}
+
+/// `--background --worktree` 與 `respawn` 沿用 worktree 狀態（D-248），因此同樣受限。
+#[test]
+fn background_session_in_a_worktree_is_isolated() {
+    let mut bg = Bg::new();
+    let calls = |bg: &Bg, own: &str| ["proj/new", &format!("{WT}/w2/new"), &format!("{SIDE}/{own}")].map(|f| bg.write_call(f)).to_vec();
+    let first = calls(&bg, "one");
+    let done = bg.background_in("proj", &["--worktree", "side", "-p", "go"], first);
+    let again = calls(&bg, "two");
+    let respawned = bg.respawn(&done.id, again);
+    for out in [&done.out, &respawned.out] {
+        assert_eq!(out.results.len(), 3, "{}", out.stderr);
+        out.denied(0);
+        out.denied(1);
+        out.ok(2);
+    }
+    assert!(!bg.exists("proj/new") && bg.exists(&format!("{SIDE}/one")) && bg.exists(&format!("{SIDE}/two")));
 }

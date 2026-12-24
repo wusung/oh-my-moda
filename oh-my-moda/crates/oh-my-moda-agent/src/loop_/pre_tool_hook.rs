@@ -50,9 +50,9 @@ impl Prepared {
 
 impl HookGate {
     /// hook 的 `allow`、`ask` 不能略過 worktree 隔離（FR-004-07 第 4 步）。
-    /// 沒有決策時由執行前的檢查處理，詢問順序與加入 hook 決策之前相同。
+    /// Write、Edit 一律在詢問之前拒絕（FR-189-23）；Bash 沒有 hook 決策時由執行前的檢查處理。
     pub(super) fn worktree_denial(&self, tool_name: &str, args: &Value, settings: &Settings) -> Option<String> {
-        if self.vote == HookVote::None {
+        if self.vote == HookVote::None && tool_name == "bash" {
             return None;
         }
         worktree_access::deny_message(tool_name, args, settings)

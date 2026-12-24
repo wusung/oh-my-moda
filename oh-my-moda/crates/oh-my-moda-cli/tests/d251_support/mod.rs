@@ -82,10 +82,16 @@ impl Chat {
     /// 另回傳這個回合的全部輸出。
     #[track_caller]
     pub fn turn_asked(&mut self, calls: Vec<Call>, answer: impl FnOnce(&str) -> &'static str) -> (Out, String) {
+        self.turn_asked_with(QUESTION, calls, answer)
+    }
+
+    /// 同 [`Self::turn_asked`]，等到畫面出現 `question` 才回答。
+    #[track_caller]
+    pub fn turn_asked_with(&mut self, question: &str, calls: Vec<Call>, answer: impl FnOnce(&str) -> &'static str) -> (Out, String) {
         self.run_turn(calls, |chat, line, end| {
             let from = chat.out.lock().unwrap().len();
             chat.master.write_all(format!("{line}\n").as_bytes()).unwrap();
-            let asked = chat.wait(from, "核准畫面", |new| new.contains(QUESTION));
+            let asked = chat.wait(from, "核准畫面", |new| new.contains(question));
             let reply = answer(&asked);
             chat.master.write_all(format!("{reply}\n").as_bytes()).unwrap();
             chat.wait(from, end, |new| new.split_once(end).is_some_and(|(_, rest)| rest.contains(PROMPT)))
