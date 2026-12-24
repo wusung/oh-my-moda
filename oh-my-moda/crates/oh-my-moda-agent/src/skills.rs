@@ -105,7 +105,7 @@ fn split_frontmatter(content: &str) -> anyhow::Result<(&str, &str)> {
 }
 
 /// A skill name must be a single safe path segment.
-fn validate_name(name: &str) -> anyhow::Result<()> {
+pub fn validate_name(name: &str) -> anyhow::Result<()> {
     if name.is_empty() {
         anyhow::bail!("skill name must not be empty");
     }

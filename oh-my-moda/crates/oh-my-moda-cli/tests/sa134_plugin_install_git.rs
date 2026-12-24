@@ -100,7 +100,7 @@ fn shorthand_install_registers_and_lists_source() {
     sb.assert_no_staging();
     sb.ommd(&["plugin", "list"])
         .success()
-        .stdout(predicate::str::contains("demo (v) [enabled] source=owner/demo"));
+        .stdout(predicate::str::contains("demo [enabled] source=owner/demo"));
 }
 
 /// AC-125-02：HTTPS 與 SSH 形式結果相同；--json 含來源與安裝結果（REQ-121 欄位）。

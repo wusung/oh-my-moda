@@ -24,7 +24,8 @@ fn outdated(manifest: &str, install_args: &[&str]) -> Sandbox {
 
 fn assert_listed(s: &Sandbox, version: &str) {
     let list = s.ommd(&["plugin", "list"]).code(0).stdout;
-    assert!(list.contains(&format!("- demo (v{version}) ")), "應為 {version:?}：{list}");
+    let shown = if version.is_empty() { "- demo [".to_string() } else { format!("- demo (v{version}) ") };
+    assert!(list.contains(&shown), "應為 {version:?}：{list}");
 }
 
 #[test]

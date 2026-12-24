@@ -32,6 +32,23 @@ fn ac_304_07_outside_paths() {
     fx.read_only(&["cat ../../out/o.txt", "cat link", "cd ../../out", "cat ../../out/*.txt"]);
 }
 
+/// 必須帶值的長選項會取用下一個引數，之後的才是檔案（D-270）。
+#[test]
+fn paths_after_a_long_option_with_a_value() {
+    let fx = Fx::new();
+    fx.asks(&[
+        "ls -R --time-style -I ../../out", "ls --sort -w ../../out", "ls --format -I ~", "ls --indicator-style -I ../../out",
+        "ls --quoting-style -T ../../out", "ls --time -w ../../out", "stat --printf -c ../../out/o.txt", "stat --cached -c ../../out/o.txt",
+        "wc --total -L ../../out/o.txt",
+    ]);
+    fx.asks(&["ls --time-style", "ls -l --sort", "stat a.txt --printf", "wc a.txt --total"]);
+    fx.read_only(&[
+        "ls --time-style=iso", "ls --time-style iso", "ls --sort time", "ls --sort=time", "stat --printf '%s' a.txt", "wc --total=never a.txt",
+        "ls --color -l", "ls --color sub", "du --time .",
+    ]);
+    fx.deny("Read(./a.txt)").asks(&["wc --total -L a.txt", "wc --total never a.txt"]);
+}
+
 #[test]
 fn fr_304_12_cd() {
     let fx = Fx::new();
