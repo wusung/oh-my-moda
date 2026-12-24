@@ -21,3 +21,5 @@
 **驗收：** 上述 stub 測試通過；`cargo check --workspace --tests`、`cargo test --workspace --no-fail-fast`、`module_lint.py` 通過；完成後開 task PR（`task_pr.py open D-105`）。
 
 ## Reply
+
+**狀態（lead，2026-12-24）：** 派工單已寫好，尚未派出。目前 swe 名額 4 個（兩個執行中、兩個已 done 待確認），排在 D-283 之後，依 D-283 的排程限制（同改讀行函式，不得同時派）。名額一空即派，派出後在本單補上交接單絕對路徑。**Done：** 排程中，派工單 /home/ubuntu/Workspace/oh-my-moda/handoff/D-105-redo-a20-lead.md 已就緒。
