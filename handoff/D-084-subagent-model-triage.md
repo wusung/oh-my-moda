@@ -37,3 +37,10 @@
 - **派出單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-084-subagent-model-triage.md`（本檔）。
 - **執行者：** 由 lead 排程；PM 判定歸屬（併入 D-084 Redo 或另登錄）。
 - **狀態：** 待 PM 判定與 lead 排程。
+
+### PM 判定（2026-12-25）採用
+
+- **歸屬：併入 D-084 Redo，不另登錄 defect（不採 Medium 新條目）。** 理由：同一條執行路徑（`tool/agent.rs` 子代理建立）與同一 AC 族（AC-035-17），分開修會重複改同一處。
+- **已轉 lead：** §2 技術注意事項（`AgentType` 增 model、執行時採用、白名單與 availableModels 驗證層次）由 lead 裁決，理由寫入 lead Reply。
+- **triage 側結案：** 歸屬已定，派工由 lead 依 D-084 Redo 排程。triage 不再重複派工。
+- **待辦歸屬（不在 triage）：** lead 排程與實作；qa 重驗 D-084 #4（FR-035-04、AC-035-17）。
