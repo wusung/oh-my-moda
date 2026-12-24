@@ -2,8 +2,8 @@
 這是 v0.8.0 的下一個正式版，程式與 v0.9.0-rc.9 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
-- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，尚無修正版（D-242）
-- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0-rc.6 起已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。專案另有設定檔時，使用者設定不生效（見已知限制 D-096），請把規則寫在專案設定檔。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
@@ -202,6 +202,7 @@
 - 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
 - **Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界**。`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。這不是本版才有的問題，預計 v0.11.0 修正（D-219）
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
+- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **只要有組織管理層（managed）設定檔，使用者與專案的 `disallowedTools` 就整組失效**，已禁用的工具會恢復；managed 沒有寫這個鍵時也一樣。請把要禁用的工具全部寫進 managed 的 `disallowedTools`，或改用 `permissions.deny`，後者會合併各層。尚無修正版（D-239）
 - **`ommd -p "/code-review"`（與 `/review`）不會執行審查**，只把這串文字當成一般提示送給模型，結束碼仍為 0。CI 請改用 `ommd ultrareview --trust-workspace`；預計 v0.11.0 修正（D-138）
@@ -263,8 +264,8 @@
 這是 v0.6.0 之後的第一個正式版（v0.7.0 沒有推出正式版），程式與 v0.8.0-rc.20 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
-- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，尚無修正版（D-242）
-- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0-rc.6 起已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。專案另有設定檔時，使用者設定不生效（見已知限制 D-096），請把規則寫在專案設定檔。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
@@ -278,6 +279,7 @@
 - **使用上述更新主機一項所列的舊版時，不要用 auto mode 處理重要檔案**，分類器可能把不應允許的動作放行。請換到本版，或改用 default 模式逐次核准，不要改用 acceptEdits。本版已修正（D-128）
 - **使用 v0.8.0-rc.18 以前（含）的 v0.8.0 候選版時，會話中切換權限模式沒有作用**。`/plan`、`/permission-mode` 會顯示切換成功，但命令仍依啟動時的模式處理。請換到本版，或改用啟動旗標 `--permission-mode` 指定模式。v0.8.0-rc.19 起已修正（D-160）
 - **不要使用 acceptEdits 模式，任何專案都一樣**，請改用 default 模式逐次核准。該模式可能未經核准就執行任意命令、寫入任何位置的檔案（包括工作目錄以外、git hook 與設定檔），或刪除整個工作目錄。v0.9.0 起，直接寫入工作目錄以外的檔案會先要求核准（D-066），其餘尚無修正版（D-134、D-135、D-140）
+- **本版不會攔下刪除家目錄的命令**，例如 `rm -rf ~`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；v0.9.0 起會拒絕直接下達的這類命令，間接執行的仍不會，見已知限制（SA-254、D-256）
 - **不要在不信任的專案目錄執行 ommd**。專案設定檔的 hooks 會直接執行，不會先詢問你是否信任該資料夾。這不是本版才有的問題，尚無修正版（D-114）
 - **sandbox 不是作業系統層的隔離，不要當成安全邊界**。啟用後只檢查命令文字，間接執行的寫入與連線不一定會被擋下；設定鍵 `excludedCommands`、`failIfUnavailable` 目前沒有作用。`ommd sandbox --enable` 與 `--disable` 會顯示已啟用或已停用，實際沒有任何效果。需要隔離時請用容器或虛擬機。這不是本版才有的問題，尚無修正版（SA-093、D-142）
 - **不要只靠檔案路徑的 deny 規則保護機密檔**。`Read(./檔名)`、`Edit(./檔名)` 這類規則可能擋不住讀取或寫入。請把機密檔移到 ommd 讀不到的位置。暫時無法移動時，可用 `Read(*檔名)`，並另外 deny `fs` 與 `Grep` 來降低風險；這些規則管不到 Bash 命令。這不是本版才有的問題，尚無修正版（D-148）
@@ -382,6 +384,7 @@
 - 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
 - **Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界**。`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。這不是本版才有的問題，預計 v0.11.0 修正（D-219）
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
+- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）
@@ -467,8 +470,8 @@
 與 v0.10.0-rc.5 相比，本版只修正一個安全問題：工具核准提示顯示的命令可能被偽裝（D-180）。這項修正已驗收通過。
 
 ### 安全提醒
-- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，尚無修正版（D-242）
-- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **使用 v0.10.0-rc.5 以前（含）的版本，或 v0.8.0、v0.9.0 時，工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。用這些版本處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。本版已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
@@ -654,6 +657,7 @@
 - 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
 - **Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界**。`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。這不是本版才有的問題，預計 v0.11.0 修正（D-219）
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
+- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
@@ -1405,8 +1409,8 @@
 與 v0.8.0-rc.19 相比，本版只修正兩個問題：部分命令與寫檔不經詢問就執行（D-164），以及 `ommd purge` 會刪除使用者資料（D-165）。兩項都已驗收通過。
 
 ### 安全提醒
-- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，尚無修正版（D-242）
-- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，尚無修正版（D-242）
+- **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
+- **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0-rc.6 起已修正（D-180）
 - **模型回覆中的終端控制字元沒有過濾**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。這不是本版才有的問題，預計 v0.11.0 修正（D-181）
 - **只針對 `Write`、`Edit`、`Read` 設定的 hook 或 deny 規則，擋不住 ommd 專有的 `fs` 工具**。請在 `permissions.deny` 加入 `"fs"` 停用它，一般讀寫不受影響。專案另有設定檔時，使用者設定不生效（見已知限制 D-096），請把規則寫在專案設定檔。這不是本版才有的問題，預計 v0.11.0 移除這個工具（D-182）
@@ -1420,6 +1424,7 @@
 - **使用上述更新主機一項所列的舊版時，不要用 auto mode 處理重要檔案**，分類器可能把不應允許的動作放行。請換到本版，或改用 default 模式逐次核准，不要改用 acceptEdits。本版已修正（D-128）
 - **使用 v0.8.0-rc.18 以前（含）的 v0.8.0 候選版時，會話中切換權限模式沒有作用**。`/plan`、`/permission-mode` 會顯示切換成功，但命令仍依啟動時的模式處理。請換到本版，或改用啟動旗標 `--permission-mode` 指定模式。v0.8.0-rc.19 起已修正（D-160）
 - **不要使用 acceptEdits 模式，任何專案都一樣**，請改用 default 模式逐次核准。該模式可能未經核准就執行任意命令、寫入任何位置的檔案（包括工作目錄以外、git hook 與設定檔），或刪除整個工作目錄。v0.9.0 起，直接寫入工作目錄以外的檔案會先要求核准（D-066），其餘尚無修正版（D-134、D-135、D-140）
+- **本版不會攔下刪除家目錄的命令**，例如 `rm -rf ~`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；v0.9.0 起會拒絕直接下達的這類命令，間接執行的仍不會，見已知限制（SA-254、D-256）
 - **不要在不信任的專案目錄執行 ommd**。專案設定檔的 hooks 會直接執行，不會先詢問你是否信任該資料夾。這不是本版才有的問題，尚無修正版（D-114）
 - **sandbox 不是作業系統層的隔離，不要當成安全邊界**。啟用後只檢查命令文字，間接執行的寫入與連線不一定會被擋下；設定鍵 `excludedCommands`、`failIfUnavailable` 目前沒有作用。`ommd sandbox --enable` 與 `--disable` 會顯示已啟用或已停用，實際沒有任何效果。需要隔離時請用容器或虛擬機。這不是本版才有的問題，尚無修正版（SA-093、D-142）
 - **不要只靠檔案路徑的 deny 規則保護機密檔**。`Read(./檔名)`、`Edit(./檔名)` 這類規則可能擋不住讀取或寫入。請把機密檔移到 ommd 讀不到的位置。暫時無法移動時，可用 `Read(*檔名)`，並另外 deny `fs` 與 `Grep` 來降低風險；這些規則管不到 Bash 命令。這不是本版才有的問題，尚無修正版（D-148）
@@ -1524,6 +1529,7 @@
 - 模型工作中按 Enter 送出的訊息，畫面不會顯示已排隊；要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-198、D-199）
 - **Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界**。`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。這不是本版才有的問題，預計 v0.11.0 修正（D-219）
 - **不要在權限設定允許 `Bash(rm *)`**。允許後，刪除命令會直接執行，不會另外詢問，包括刪除整個工作目錄。v0.11.0 起刪除重要目錄會先詢問，但部分寫法仍不會（D-193）
+- **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離**，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案。v0.11.0 起修正（D-171）
 - **`EnterWorktree` 的進出狀態存在 repo 內，使用前不驗證**。兩個會話同時對同一個 repo 使用 `EnterWorktree` 時，一方離開可能移除另一方的 worktree；有未提交變更的 worktree 不會直接移除。repo 也可能自帶這份狀態，使寫入隔離失效。同一個 repo 一次只讓一個會話使用 `EnterWorktree`，不要在不信任的 repo 使用，也不要把 worktree 隔離當成安全邊界。預計 v0.11.0 修正（D-235）

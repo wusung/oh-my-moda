@@ -142,7 +142,7 @@ def set_markers(root, path, plan, argv):
         if rc is None:
             print(f"（注意：v{v} 還沒有候選版；標記在該線出 rc 後才影響正式版門檻）", file=sys.stderr)
         elif t not in rc_ids:
-            print(f"（注意：{t} 不在 {rc} 出版報告的「任務」，門檻本來就不看它）", file=sys.stderr)
+            print(f"（注意：{t} 不在 {rc} 出版報告的「任務」，若它不是本線回移任務，門檻不看它）", file=sys.stderr)
         cur[(t, v)] = reason
     return "\n".join(fmt_line(t, v, cur[(t, v)]) for t, v in sorted(cur, key=lambda k: (vkey(k[1]), k[0])))
 

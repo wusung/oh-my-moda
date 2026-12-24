@@ -1,6 +1,7 @@
 //! `~/.claude/settings.json` 的 `env` 區塊後備查找。
 
 use dirs::home_dir;
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::fs;
 
@@ -43,4 +44,37 @@ pub(crate) fn env_or_claude(key: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// 一次查找用的快照：行程環境變數與 `~/.claude/settings.json` 的 `env`（用到時才讀，只讀一次）。
+/// 只查指定的名稱，不自動改用舊名，也不印警告；需要知道值來自哪個變數時使用（D-242）。
+#[derive(Default)]
+pub(crate) struct EnvLookup {
+    claude: OnceCell<HashMap<String, String>>,
+}
+
+pub(crate) struct EnvValue {
+    pub value: String,
+    from_claude: bool,
+}
+
+impl EnvLookup {
+    /// 行程環境優先，其次是 `~/.claude/settings.json`；空字串視同未設。
+    pub fn get(&self, var: &str) -> Option<EnvValue> {
+        if let Some(value) = std::env::var(var).ok().filter(|v| !v.is_empty()) {
+            return Some(EnvValue { value, from_claude: false });
+        }
+        let value = self.claude.get_or_init(claude_settings_env).get(var)?.clone();
+        Some(EnvValue { value, from_claude: true })
+    }
+
+    /// 實際採用 `var` 之後呼叫：值來自舊名或 `~/.claude/settings.json` 時各警告一次。
+    pub fn warn_if_fallback(&self, var: &str) {
+        if var.starts_with("ANTHROPIC_") {
+            crate::env::warn_legacy_env_once();
+        }
+        if self.get(var).is_some_and(|v| v.from_claude) {
+            crate::env::warn_claude_settings_once();
+        }
+    }
 }

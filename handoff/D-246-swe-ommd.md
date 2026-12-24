@@ -169,4 +169,10 @@ perl -pi -e 's{`ommd keybindings` 只能檢查設定檔；即使顯示綁定有�
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-246-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit 80f8400bc64979c434f7bf1c2c329f9b87614cad
+
+第 4 項原始輸出：
+- `git status --short`：無輸出（工作樹乾淨）
+- `git show --stat HEAD`：5 個檔（docs/usage.md、args.rs、vim.rs、d246_inactive_input_settings.rs、file.rs），62 insertions, 20 deletions
+
+測試：未跑測試

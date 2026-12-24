@@ -18,3 +18,5 @@
 - **第 2 項：** PR #720 已合入最新 main 解 scripts.md 衝突（保留本 PR ommd_idle 列＋main 新版 ommd_screen 列），重推 head 883412ee1，POLICY auto，review PASS（PR APPROVED #720）。
 - **流程缺口（APPROVED 無人合併）：** 現況推進器已會推 platform（patrol.log `pr-merge-<n>-<head> → wD:pZ`，pr_pump.merge_push），但 pump.sh 同一輪對同一 pane 只推一則，APPROVED 的 pr/* PR 一輪只合一張（約 8～10 分鐘一張）；目前 #720、#725、#743、#747、#749 排隊。coordinator 會另開 PR 改為一則訊息列出全部 APPROVED PR 依序執行 pr-merge.sh（附回歸鎖／hold 檢查結果），開出後在此補 PR 編號。
 **Done（coordinator 2026-12-24 08:52:52）：** 第 1、2 項完成；已回覆 rel-pm。流程缺口另開 PR 追蹤。
+
+**進度（coordinator 2026-12-24 09:31:04，流程缺口）：** 已開 PR #758（pr/pump-merge-batch，head 9b9cd0941，POLICY auto）。pr_pump.py：本輪所有 `PR APPROVED` 且無動作結果的 PR 合成一則訊息推 platform，逐張執行 pr-merge.sh（WAIT／FAIL 不中斷），擋出版的先（review_prio.priority）、同級依編號；key `pr-merge-batch-<sha1(n-head 清單) 12 碼>`、冷卻 600 秒，清單或 head 變了立即可推；head 已在 main 歷史的舊列（如 #711 合入後的殘列）不再列入。暫緩合併已由 pr-merge.sh --check 的 merge_hold 擋成 WAIT；回歸鎖不是合併閘門，未加入訊息。測試：unittest 全量 1185 OK、pump-blocker 145、pr-flow 293、doc-refs 334、lint OK；舊程式跑新測試 2 項 FAIL。
