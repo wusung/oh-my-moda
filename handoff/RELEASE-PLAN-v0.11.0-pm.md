@@ -1652,11 +1652,11 @@ rc.1 changelog 與驗收補充：
   - 「`remove` 會一併刪除 ommd 為該 worktree 建立的分支，之後可以用同一個名稱再建立。分支已移到其他 commit、在其他 worktree 使用中或 git 失敗時保留，並說明原因。」
   - 「沒有變更的 `remove` 與 `keep` 不再詢問。需要限制時，請為 `ExitWorktree` 設定 deny 或 ask 規則。」
 - [ ] **rc.1 changelog 修正：** 「同意捨棄變更後仍移除失敗；`ExitWorktree` 的允許與拒絕規則無效（D-249）。」
-- [ ] **rc.1 changelog 已知限制：**
-  - 「`remove` 會刪除 worktree 內被 git 忽略的檔案，這些檔案不算變更，不會詢問，也無法復原。需要保留時請用 `keep`，或先移出檔案（D-249）。」
-  - 「詢問期間再次修改已列在清單上的檔案，同意後仍會移除（D-249）。」
-  - 「脫離 ommd 的背景命令偵測不到，移除 worktree 前請自行確認（D-249）。」
-  - 「設定 `ExitWorktree` 的 `allow` 規則，或使用 `bypassPermissions` 模式時，`discard_changes: true` 會直接捨棄變更，不詢問（D-249）。」
+  - 使用說明（依 usage.md，不是已知限制，接在上一點之後）：「被 git 忽略的檔案不算變更，`remove` 會直接刪除，無法復原；需要保留時請用 `keep`。設定 `ExitWorktree` 的 `allow` 規則，或使用 `bypassPermissions` 模式時，捨棄變更不會詢問。」
+- [ ] **rc.1 changelog 已知限制**（依 PM 補充，以 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-249-merged-pm.md` 的 3 項為準）：
+  - 「移除前的重新檢查只比對檔案清單，不比對內容。詢問期間再次修改已在清單上的檔案，同意後仍會移除（D-249）。」
+  - 「以 `setsid` 脫離的背景命令偵測不到，移除 worktree 時可能仍在使用該目錄。移除前請自行確認（D-249）。」
+  - 「`--permission-prompts auto` 表示全部核准，會略過 `auto` 模式的安全審查，捨棄 worktree 的變更時也一樣。需要審查時請不要加上這個選項（D-070、D-249）。」這是既有行為，D-249 沒有改，也沒有測。
 - [ ] **rc.1 changelog 更正沿用的限制：** v0.10.0 的「deny `EnterWorktree`、`ExitWorktree` 無效」只保留 `EnterWorktree`（D-095）；「這兩個工具會先詢問」也要改寫，因為 `ExitWorktree` 只在會捨棄變更時詢問。
 - [ ] **rc.1 驗收：** AC-189-30、31，與 D-235、D-251 一起驗。加測 plan 模式：`-p` 不得捨棄變更，互動模式會詢問一次（PM 未另行實測）。
 - [x] **usage.md：** 已由 #766 更新，與上列文字相符。
