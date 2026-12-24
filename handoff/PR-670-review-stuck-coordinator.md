@@ -56,3 +56,5 @@
 
 ### Done（coordinator 2026-12-24 04:59:37）
 卡住原因：review tab 的 Claude Code 週額度用完，停在「Stop and wait for limit to reset」對話框，與 review_start.py 參數無關，不改流程。額度已恢復；PR #670 已合入最新 main 並以 pr-open.sh 重推，新 head a2ee30d87（POLICY auto、無衝突標記），推進器依新 head 自動重新計數並開 review，不需刪 review-abort 檔。
+
+**Done（coordinator 2026-12-24 08:51:39）：** PR #670 已合入 main（卡住原因為週額度中斷，修正輪已重推並通過）；結案。

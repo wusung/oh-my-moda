@@ -972,7 +972,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 
 - `/clear <name>`：為**前一段**對話命名，新對話沒有名稱。不帶參數時，新對話沿用以 `--name` 設定的名稱；此時兩段對話同名，`--resume <name>` 會要求改用 ID。
 - 歸零或清除：對話內容、`/usage`、`/context`、狀態列的 `session_id`／`cost`／時長、`/goal`、待辦清單、scratchpad 目錄、自動 recap 的回合數。工具子程序的 `OMMD_SESSION_ID` 與 hook 的 `session_id` 改為新會話。
-- 保留：`/model`、權限模式、已載入的 plugin 與 skill、MCP 連線、執行中的 subagent。
+- 保留：`/model`、權限模式、已載入的 plugin 與 skill、MCP 連線、執行中的 subagent，以及目前所在的 worktree（v0.11.0 起可在新對話中用 `ExitWorktree` 離開，尚未出版；D-251，見「worktree 存取隔離工具」）。
 - 切換前開始的背景 `/code-review` 照常執行，結果只顯示在畫面上，不送進新對話。
 - 新會話建立失敗時顯示 `could not start a new conversation`，並留在原對話。
 - `--no-session-persistence` 時同樣清空，不寫任何會話檔（`<name>` 沒有作用）。
@@ -1688,7 +1688,8 @@ v0.11.0 起（尚未出版），進出狀態存在 `~/.local/state/ommd/worktree
 
 - `EnterWorktree` 的 `path` 必須是 `git worktree list` 列出的 linked worktree。一般目錄、worktree 的子目錄、主工作樹與其他 repo 都會拒絕。
 - 以 `--resume`、`--continue` 或 `/resume` 恢復會話後，仍可離開該會話先前進入的 worktree。恢復時不會自動回到 worktree。
-- 新會話（包括 `/clear` 之後與 `--fork-session`）不能離開其他會話的 worktree。不再需要時，請執行 `git worktree remove <路徑>`。升級前進入、尚未離開的 worktree 也一樣。
+- 在 worktree 中執行 `/clear`（別名 `/reset`、`/new`）後，新會話仍在同一個 worktree，寫入隔離不變，也可以用 `ExitWorktree` 離開；之後以 `--resume` 恢復新會話或原會話，也都可以離開（D-251）。其中一個會話已移除 worktree 時，另一個會話離開會回報錯誤。
+- 另外啟動的新會話與 `--fork-session` 不能離開其他會話的 worktree。不再需要時，請執行 `git worktree remove <路徑>`。升級前進入、尚未離開的 worktree 也一樣。
 - repo 內舊的 `.claude/worktrees/.enter_worktree_state.json` 不再使用，可以刪除。
 - 狀態無法寫入時，仍會進入 worktree 並顯示警告；同一個會話內可以離開，恢復會話後不行。
 

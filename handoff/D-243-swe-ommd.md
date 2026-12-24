@@ -297,4 +297,4 @@ perl -pi -e 'BEGIN{$n=chr(10)} s{^- [*][*]上下文用量不準確，不要依�
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-243-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit 2b8d05c4708b2ebfe10f2b6e92afbce6c4bb7f61；第 4 項原始輸出：`git status --short` 無輸出（已乾淨），`show --stat HEAD` 為 6 個檔。未跑測試。

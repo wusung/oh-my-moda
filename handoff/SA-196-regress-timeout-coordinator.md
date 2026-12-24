@@ -35,3 +35,5 @@
 **進度（coordinator 2026-12-23 21:51:55）：** PR #725 仍在 review 佇列（OPEN，尚無審查結果）；合入後寫 Done 並通知 qa。
 
 **進度（coordinator 2026-12-23 23:09:52）：** PR 仍 OPEN 在 review 佇列（單一 review tab 依「等最久者先審」，目前審 #705）；合入後收尾。
+
+**進度（coordinator 2026-12-24 08:51:39）：** PR #725 解衝突重推 head ebcd90c16，review PASS（PR APPROVED #725），排在 platform 合併佇列（推進器每輪推一張，#720 之後）。合入後通知 qa 端（SA196_LIMIT_SECS）並寫 Done。

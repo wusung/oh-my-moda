@@ -59,3 +59,5 @@
 - 待辦：合入後重新載入常駐 ommd-agent-report.sh；B1 合入後以該建置沙盒實擷核對（要求 4），之後寫 Done。
 
 **進度（coordinator 2026-12-24 01:32:22）：** PR #738 已合入 main（195bfbdf6，head 8a9052110）。常駐 ommd-agent-report.sh 重新載入：舊 PID 882926（12-23 23:28:59 啟動，內容與 main 不同）送 TERM，coordinator-watch.sh（PID 882919）keep 迴圈重啟為 PID 827856（2026-12-24 01:32:07），/proc/827856/fd/255 與 main 版逐位元相同、`grep -c ommd_screen.py` = 3；patrol.log 01:32:07 `[ommd-report] wD:pDM → idle`。剩要求 4：B1 建置實擷核對後寫 Done。
+
+**進度（coordinator 2026-12-24 08:51:39）：** 剩要求 4（B1 合入後以該建置沙盒實擷核對）。B1 尚未合入／部署，合入後由 coordinator 實擷核對再寫 Done。
