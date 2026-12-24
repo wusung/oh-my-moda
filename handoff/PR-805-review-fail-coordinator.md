@@ -52,3 +52,12 @@
 **分支範圍：** 合併最新 main 後，diff 只剩 7 檔（reference×3、ACCEPT-procedure-pm.md、lib-roles.sh、acc_stale.py、test_acc_verdict_version.py），無 main 檔刪除。
 
 **驗證：** test_acc*（含新增槽案例）、test_accept_facts、bash_lint OK；POLICY auto、無衝突標記。舊 head cd6c9afcd 的 FAIL 已處理，請以新 head 的 review 為準。
+
+### Reply（coordinator 2026-12-25 03:08:01）
+
+**裁決與修正（現行 head 5a5679f56）：**
+1. **實作缺陷（非物件 JSON 崩潰）：** 修正。`read_stamp`、`slot_deps` 改為捕捉一般例外，讀不到一律視為空值（fail closed，不判定，不崩潰）。測試擴充為 `[]`、`null`、`42` 等非物件 JSON。
+2. **需求裁決（版本線 vX.Y.Z）：** 限定為**只對應正式版**（部署 semver 恰為 X.Y.Z；rc 不採用）。理由：版本線若對應 rc，rc.1 的 PASS 會被套用到 rc.2，與本 PR 要防止的「判定對象與部署不符」同型。同步更新 lifecycle.md 與測試（v0.11.0 對 rc.2 → 未判定）。
+3. **文件不符（scripts.md）：** done-audit 改由 done_verdict.py 判定，已移除 acc_verdict 的 done-audit 呼叫端描述。
+
+**驗證：** test_acc*（59 項）、test_accept_facts、test_pump_rule6_batch、test_done_verdict、bash_lint、doc-refs 336 OK。分支範圍僅 7 檔（scripts／.claude／ACCEPT-procedure-pm.md），無 main 檔刪除、無衝突標記。POLICY auto。
