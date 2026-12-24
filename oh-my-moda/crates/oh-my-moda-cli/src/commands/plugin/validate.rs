@@ -1,3 +1,4 @@
+use oh_my_moda_config::printable::printable;
 use std::path::Path;
 
 mod bin_warning;
@@ -12,27 +13,28 @@ struct Report {
 
 pub(crate) fn run(path: String, strict: bool) {
     let p = Path::new(&path);
+    let shown = printable(&path);
     let mut report = Report::default();
     let success = if p.is_file() {
         // 檔案路徑：只驗證該清單（FR-063-06 / AC-063-03、AC-063-15）。
         manifests::check_file(p, &mut report);
-        format!("✓ '{path}' is a valid manifest")
+        format!("✓ '{shown}' is a valid manifest")
     } else if p.is_dir() {
         let count = check_dir(p, &path, &mut report);
-        format!("✓ Plugin '{path}' is valid\n  Found {count} skill(s)")
+        format!("✓ Plugin '{shown}' is valid\n  Found {count} skill(s)")
     } else {
-        eprintln!("Error: PLG_VALIDATE_NOT_FOUND 路徑不存在：{}", path);
+        eprintln!("Error: PLG_VALIDATE_NOT_FOUND 路徑不存在：{shown}");
         std::process::exit(1);
     };
 
-    report.warnings.iter().chain(&report.errors).for_each(|line| eprintln!("{line}"));
+    report.warnings.iter().chain(&report.errors).for_each(|line| eprintln!("{}", printable(line)));
     if !report.errors.is_empty() {
         std::process::exit(1);
     }
     println!("{success}");
     // --strict 時任何 warning 使退出碼非零（REQ-133）。
     if strict && !report.warnings.is_empty() {
-        eprintln!("Error: PLG_VALIDATE_STRICT {} 有 {} 項 warning（--strict）", path, report.warnings.len());
+        eprintln!("Error: PLG_VALIDATE_STRICT {shown} 有 {} 項 warning（--strict）", report.warnings.len());
         std::process::exit(1);
     }
 }

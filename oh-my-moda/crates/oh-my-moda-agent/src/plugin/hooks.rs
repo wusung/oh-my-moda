@@ -3,6 +3,7 @@
 //! Claude Code 的來源有兩處：`hooks/hooks.json`，以及 manifest 的 `hooks`（路徑、行內物件，或兩者的陣列）。
 
 use super::layout;
+use oh_my_moda_config::printable::is_unprintable;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -11,7 +12,7 @@ const DEFAULT_FILE: &str = "hooks/hooks.json";
 /// 外掛附有 hook 時的警告；不含 hook 內容。
 pub(super) fn warning(root: &Path, name: &str) -> Option<String> {
     let count = count(root);
-    let name: String = name.chars().filter(|c| !crate::prompt_text::is_terminal_control(*c) && !c.is_control()).collect();
+    let name: String = name.chars().filter(|c| !is_unprintable(*c)).collect();
     (count > 0).then(|| {
         format!("plugin \"{name}\": ommd does not run plugin hooks; its hooks will not run ({count} hook(s)).")
     })

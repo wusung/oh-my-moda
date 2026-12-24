@@ -1,5 +1,25 @@
 use super::marketplace::MarketplaceSubcommands;
 
+/// `plugin init` 與別名 `plugin new` 的參數。
+#[derive(Debug, clap::Args)]
+pub(crate) struct InitArgs {
+    /// Name of the plugin
+    #[arg(value_name = "NAME")]
+    pub(crate) name: String,
+    /// Directory to create the plugin in (defaults to ~/.claude/skills/)
+    #[clap(long, value_name = "DIRECTORY")]
+    pub(crate) directory: Option<String>,
+    /// Description of the plugin
+    #[clap(long)]
+    pub(crate) description: Option<String>,
+    /// Author name (defaults to git's user.name; the email always comes from git)
+    #[clap(long)]
+    pub(crate) author: Option<String>,
+    /// Overwrite the manifest and SKILL.md of an existing plugin
+    #[clap(long, short, action = clap::ArgAction::SetTrue)]
+    pub(crate) force: bool,
+}
+
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum PluginCommands {
     /// Install a plugin
@@ -71,35 +91,9 @@ pub(crate) enum PluginCommands {
         plugin: String,
     },
     /// Initialize a new plugin project
-    Init {
-        /// Name of the plugin
-        #[arg(value_name = "NAME")]
-        name: String,
-        /// Directory to create the plugin in (defaults to ~/.claude/skills/)
-        #[clap(long, value_name = "DIRECTORY")]
-        directory: Option<String>,
-        /// Description of the plugin
-        #[clap(long)]
-        description: Option<String>,
-        /// Author of the plugin
-        #[clap(long)]
-        author: Option<String>,
-    },
+    Init(InitArgs),
     /// Create a new plugin project (alias for init)
-    New {
-        /// Name of the plugin
-        #[arg(value_name = "NAME")]
-        name: String,
-        /// Directory to create the plugin in (defaults to ~/.claude/skills/)
-        #[clap(long, value_name = "DIRECTORY")]
-        directory: Option<String>,
-        /// Description of the plugin
-        #[clap(long)]
-        description: Option<String>,
-        /// Author of the plugin
-        #[clap(long)]
-        author: Option<String>,
-    },
+    New(InitArgs),
     /// Run tests for a plugin (not supported yet)
     #[allow(dead_code)] // 參數只為相容保留（D-263）
     Test {
