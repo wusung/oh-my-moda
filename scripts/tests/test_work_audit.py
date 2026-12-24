@@ -669,16 +669,18 @@ class Pr(Base):
         self.assertIn("由 swe-4 修正中", out)
 
     def test_pr_waiting_review_queue(self):
-        """唯一的 review tab 正在審別的 PR → 等 review 的 PR 判 QUEUED（2026-12-14 #112）；審的就是它或 tab 不在 → 照常。"""
+        """審查分頁已滿（REVIEW_CAP=1，正在審別的 PR）→ 等 review 的 PR 判 QUEUED（2026-12-14 #112）；有空位（上限 3）→ 不排隊、照常逾時（應已開）；tab 不在 → 照常。"""
         self.set_prs([pr(12, "pr/x", upd_min=90, now=self.now)])
         self.set_tabs({**RESIDENT, "review": "wD:rv"})
         self.assertEqual(self.status("PR #12", self.run_wa())[0], "STALE", "沒有開工紀錄 → 照常逾時")
         (self.root / "docs" / "coordination" / ".review-started").write_text(f"9 {'b' * 40} wD:rv 0 pr/y\n")
-        out = self.run_wa()
+        out = self.run_wa(REVIEW_CAP="1")
         self.assertEqual(self.status("PR #12", out)[0], "QUEUED")
         self.assertIn("正在審 PR #9", out)
         self.set_tabs(dict(RESIDENT))
-        self.assertEqual(self.status("PR #12", self.run_wa())[0], "STALE", "review tab 不在 → 照常逾時")
+        self.assertEqual(self.status("PR #12", self.run_wa(REVIEW_CAP="1"))[0], "STALE", "review tab 不在 → 照常逾時")
+        self.set_tabs({**RESIDENT, "review": "wD:rv"})
+        self.assertEqual(self.status("PR #12", self.run_wa())[0], "STALE", "上限 3 仍有空位 → 不排隊（應已開）")
 
     def review_queue_setup(self, rollup=True):
         done = [{"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"},
