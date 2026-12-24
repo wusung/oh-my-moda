@@ -150,9 +150,9 @@ fn main() {
     // work so every subsequent path (background daemon, --print, interactive)
     // runs with cwd inside the new worktree. 信任判定更早（D-114）。
     workspace_trust::at_startup(&args);
-    if args.worktree.is_some() {
-        if let Err(e) = setup_worktree(args.worktree.clone().flatten()) {
-            eprintln!("Error: {}", e);
+    if let Some(requested) = args.worktree.clone() {
+        if let Err(e) = commands::background::worktree::enter(requested) {
+            eprintln!("Error: {e}");
             std::process::exit(1);
         }
     }

@@ -90,6 +90,23 @@ pub fn enter(worktree: &Path, original_dir: &Path, entry: Entry) -> Option<Strin
     session.save(dir().as_deref())
 }
 
+/// 沿用同一個工作階段的行程已經進入的 worktree（`--background`、`respawn`，D-248）。
+/// 目前目錄必須就是它，並通過 [`verify`]；綁定會話時才寫入狀態檔。
+pub fn adopt(state: WorktreeState) -> Result<(), String> {
+    if !std::env::current_dir().and_then(fs::canonicalize).is_ok_and(|dir| dir == state.worktree) {
+        return Err("it is not the current directory".into());
+    }
+    verify_at(&state)?;
+    session().state = Some(state);
+    Ok(())
+}
+
+/// 從 worktree 本身的目錄執行 [`verify`]，不看目前目錄。
+pub fn verify_at(state: &WorktreeState) -> Result<(), String> {
+    let repo = Repo::at(&state.worktree).ok_or("it is not in a git repository")?;
+    verify(state, &repo).map(drop)
+}
+
 /// 已離開 worktree。
 pub fn clear() {
     session().clear(dir().as_deref());
