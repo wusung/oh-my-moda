@@ -219,3 +219,11 @@
 - **rc.3 處置**：不回退，維持現況；changelog 已加註「未經書面同意啟動，不是 v0.11.0 候選，不得用於正式版出版判定」（main `8da22618e`）。
 - **切分支條件未變**：D-187（#804 OPEN）、SA-017、SA-303 仍未完成。
 - **hook 設定**：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。
+
+### 複查（rel-pm，2026-12-25 03:16，main@0a9e1e4c9）：v0.12.0 仍不能標記；v0.11.0 出現待同意的 rc.4 候選
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽**：`D-158 D-222 D-239 D-243 REGRESS-37f7cf48f SA-047 SA-303 SA-317`，計畫排除無，picks=0、reverts=0。D-158 的台帳不一致仍未處理。
+- **v0.11.0 出現挑選**：`PICK 6bcef2b`（PR #808，D-093 修正，03:05 合入 main），`picks=1`。backlog 的 D-093 已改為 In Progress，等 rc 部署後重驗。
+- **dry-check**：`RELEASE SKIP v0.11.0 距 v0.11.0-rc.3 未滿 120 分鐘（還要 80 分鐘）`。120 分鐘後若自動執行會以 `v0.11.0-rc.4` 啟動，但 `rc_consent.py check` 對 `RC-consent-0.11.0-rc.4.md` 回傳 `RC CONSENT NONE`（exit 3），會被阻擋。
+- **處置**：rel-pm 不啟動 rc.4，也不寫同意檔。rc.4 是否啟動、是否由 PM 或 lead 寫入 `handoff/RC-consent-0.11.0-rc.4.md`，由 PM 或 lead 決定。D-093 的修正要等 rc.4 部署後才能重驗。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
