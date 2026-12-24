@@ -36,3 +36,5 @@
 - 新增 scripts/py/ommd_idle.py：非 idle 刪計時檔；idle 時閒置起點取 .pump/swe-ommd-idle 與 .swe-ommd-session 較晚者，達門檻才推送。pump.sh 規則 2 改一行呼叫；roles.md、scripts.md 同 commit 更新。swe-ommd-reload／ensure 改寫 session 檔也會重新計時（ommd 重啟，合理）。
 - 第 2 項（state_change_seq）不採用：`herdr agent get wD:pDM` 回 agent_not_found，ommd pane 不是 herdr agent，沒有該欄位；同 session 內再送提示不重置的缺口仍在。
 - 測試：test_ommd_idle 6 項 OK（含單上三個驗收案）、pump-blocker-test 135 PASS、bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
+
+**合入（coordinator 2026-12-24 09:31:30）：** PR #720 已合入 main（1feed1cdc），pump.sh 為每輪重讀的腳本，ommd_idle.py 每次新開行程，不需重新載入。

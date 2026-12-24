@@ -30,3 +30,5 @@
 部分既有測試把 `ANTHROPIC_AUTH_TOKEN` 改為 `OMMD_AUTH_TOKEN`，因為它們搭配 `OMMD_BASE_URL`，依新條文會被忽略。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #755 be1828637e8c5307b491e165cff863458adf51c4（pr_merge.py）

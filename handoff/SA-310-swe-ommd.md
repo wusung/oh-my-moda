@@ -264,4 +264,25 @@ perl -pi -e 's{^`--json-schema` 啟用 JSON Schema 驗證，對輸入或輸出�
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-310-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+
+Commit: c09ebeda02ec4ae5ba0d3f8c8c89f9305ccb4ed8
+
+`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-310-swe-ommd status --short`
+（無輸出，工作目錄乾淨）
+
+`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-310-swe-ommd show --stat HEAD`
+commit c09ebeda02ec4ae5ba0d3f8c8c89f9305ccb4ed8
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 09:30:52 2026 +0800
+
+    SA-310: --json-schema 改收 JSON 字串並移除輸入驗證（試跑）
+
+ docs/usage.md                                      |  6 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/args.rs       |  6 +-
+ .../crates/oh-my-moda-cli/src/commands/default.rs  |  3 +-
+ .../crates/oh-my-moda-cli/src/json_schema.rs       | 57 +++++++++---------
+ .../oh-my-moda-cli/tests/json_schema_remote_ref.rs | 22 +------
+ .../tests/sa310_json_schema_argument.rs            | 67 ++++++++++++++++++++++
+ 6 files changed, 105 insertions(+), 56 deletions(-)
+
+測試：未跑測試
