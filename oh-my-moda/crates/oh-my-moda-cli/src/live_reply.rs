@@ -8,6 +8,7 @@
 use crate::bottom_bar;
 use crate::markdown::MarkdownStream;
 use oh_my_moda_agent::live_reply::ReplyEvent;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -17,6 +18,8 @@ const REFRESH: Duration = Duration::from_millis(100);
 const PREVIEW_BYTES: usize = 16 * 1024;
 
 static LIVE: Mutex<Option<Live>> = Mutex::new(None);
+/// 這一則的開頭收到時不能即時顯示：之後終端放大也不從中間開始，整則在收完後印出。
+static SKIPPED: AtomicBool = AtomicBool::new(false);
 
 struct Live {
     stream: MarkdownStream,
@@ -63,7 +66,8 @@ pub(crate) fn settle() {
 
 fn push(text: &str) {
     let mut state = live();
-    if state.is_none() && !bottom_bar::can_show_live() {
+    if state.is_none() && (SKIPPED.load(Ordering::SeqCst) || !bottom_bar::can_show_live()) {
+        SKIPPED.store(true, Ordering::SeqCst);
         return;
     }
     state.get_or_insert_with(Live::new).push(text);
@@ -71,6 +75,7 @@ fn push(text: &str) {
 
 /// 結束目前的回覆；回傳整份 `reply` 是否已顯示。
 fn finish(reply: Option<&str>) -> bool {
+    SKIPPED.store(false, Ordering::SeqCst);
     if live().is_none() {
         return false;
     }
