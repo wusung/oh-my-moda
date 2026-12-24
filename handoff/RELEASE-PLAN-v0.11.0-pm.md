@@ -1279,7 +1279,7 @@ rc.1 changelog 與驗收補充：
 | 先 `git worktree add`，再到該目錄執行 `--background`（有無 `-p` 都測） | 可行 | 可行，請求內的工作目錄正確 |
 
 - **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/bgwt/`（`b.py` 由 PM 的 `p.py` 改寫；`v8.out`、`v9.out`、`v10.out`）。
-- [ ] **v0.11.0-rc.1：** D-248 未合入就沿用；已合入就列為修正，重跑 `b.py`，並更新 changelog 與 usage.md 的「尚無修正版」。
+- [x] **v0.11.0-rc.1：** D-248 已合入（PR #771），改列修正，見本單最後的「D-248 已合入」一節。
 - [x] **v0.10.0 正式版段落：** 保留這項限制。
 
 **D-235 已合入；D-250、D-251（rel-pm，2026-12-24，依 PM 通知）：一般更正，不重送公告，v0.11.0 條件不變。**
@@ -1439,7 +1439,7 @@ rc.1 changelog 與驗收補充：
 | D-172 | 歸 v0.12.0 |
 
 - **D-194 分支再查：** 目前 5 個 commit，與 D-225 分支共有的 commit 為 0。
-- [ ] **切分支時仍未合入的盡量趕上項目，在 rc.1 changelog 列為已知限制：** 目前未合入的有 D-237、D-257、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-244、D-245、D-248、D-250，以及 D-225。各項寫法照本單先前的核對項；切分支後再查一次合入狀態。
+- [ ] **切分支時仍未合入的盡量趕上項目，在 rc.1 changelog 列為已知限制：** 目前未合入的有 D-237、D-257、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-244、D-245、D-250、D-268，以及 D-225。各項寫法照本單先前的核對項；切分支後再查一次合入狀態。
 - [ ] **rc.1 部署後的驗收加上 hook 失敗測試：** 依 /home/ubuntu/Workspace/oh-my-moda/handoff/HOOK-onfailure-migrate-coordinator.md 的 Step 4，在沙盒以必定失敗的測試 hook 確認：設 `onFailure: "block"` 時命令被擋下。不在真實 HOME 執行。
 
 **規劃完成：** 2026-12-24
@@ -1463,7 +1463,7 @@ rc.1 changelog 與驗收補充：
 **切分支前的最後核對（PM，2026-12-24）：今天 18:00 後才切分支，不提前；規劃完成標記維持。**
 
 - [ ] **約 17:30 由 rel-pm 執行：**
-  1. 重跑兩線預覽，查 D-237、D-257、D-267、D-172、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243～D-248、D-250、D-225 是否已合入 main。
+  1. 重跑兩線預覽，查 D-237、D-257、D-267、D-268、D-172、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243～D-247、D-250、D-225 是否已合入 main。
   2. 已合入的從「未合入清單」移除，改列為 rc.1 changelog 的修正或行為變更，並加入驗收；未合入的保留為已知限制。
   3. 複查兩個設定檔的 hook 仍是 4 個 `block`，且 `plan_done.py` rc=0。
 - 17:30 到切分支之間仍可能有 PR 合入，所以切分支後再以切點紀錄核對一次，以切點紀錄為準。
@@ -1681,3 +1681,42 @@ rc.1 changelog 與驗收補充：
 - [ ] **rc.1 驗收：** AC-331-01、AC-331-14、AC-063-15；以 rc.1 重跑 `p2.py`、`u2.py`、`u3.py`、`fix.py`。
 - [x] **usage.md：** #767 已改寫行為與舊版限制，v0.8.0～v0.10.0 仍保留兩步驗證；rel-pm 補上 D-267 與 D-266 編號。
 - [x] **舊版 changelog：** v0.8.0（含 rc.20）、v0.9.0、v0.10.0 的 D-263、D-264 由「尚無修正版」改為「預計 v0.11.0 修正」，做法不變。
+
+**D-248 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #771，58da76684，早於切分支，隨 rc.1 出貨；切分支條件與規劃完成標記不變。**
+
+- **預覽：** v0.11.0 為 105 項（104 項加 D-248）、picks=0、reverts=0。切點紀錄的比對基準改為 105 項，另加人工補列的 18 項，並確認含 58da76684。
+- [ ] **rc.1 changelog 修正：** 「`ommd --background` 與 `--worktree` 併用時，背景工作沒有執行卻顯示已啟動，或在多建立的 worktree 內執行。現在只建立一個 worktree，`respawn` 也沿用它；worktree 已刪除時，`respawn` 會報錯（D-248）。」同時移除 v0.10.0 的「`ommd --background` 不要與 `--worktree` 併用」。
+- [ ] **rc.1 changelog 行為變更與已知限制**（以 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-248-merged-pm.md` 的 3 項為準）：
+  - 行為變更：「升級前以 `--worktree` 啟動的背景工作階段不能 `respawn`，請重新啟動（D-248）。」
+  - 行為變更：「自行設定環境變數 `OMMD_BG_RESPAWN` 並使用 `--background` 時，現在會另開新的工作階段（D-248）。」
+  - 已知限制：「背景工作在開始前就失敗時（例如沒有設定模型），畫面仍顯示已啟動，原因只寫在紀錄檔。請以 `ommd logs <id>` 確認（D-248）。」
+- [ ] **rc.1 驗收：** 以 rc.1 重跑 `bgwt/b.py`，並依 backlog D-248 的驗收條件。
+- [x] v0.9.0、v0.10.0（含 rc.6）的 changelog 由「尚無修正版」改為「預計 v0.11.0 修正」；usage.md 已由 #771 改寫，rel-pm 補上開始前失敗的限制。
+
+**D-268 `--settings` 的設定可能沒有載入（安全，High，rel-pm，2026-12-24，依 PM 通知）：盡量趕上 v0.11.0，不擋版本；規劃完成標記不變。**
+
+- **三版實測**（設定檔只有 deny `Bash`，檢查命令是否執行；隔離 HOME、假金鑰、私有 `/tmp`；都沒有任何提示）：
+
+| 情況 | v0.8.0、v0.9.0、v0.10.0（結果相同） |
+|---|---|
+| 相對路徑加 `--worktree` | deny 失效 |
+| 檔案不存在 | deny 失效 |
+| 行內 JSON 寫錯 | deny 失效 |
+| 絕對路徑加 `--worktree`；正確的行內 JSON（有無 `--worktree`）；相對路徑、沒有 `--worktree` | deny 生效 |
+
+- 行內 JSON 的暫存檔權限為 664（umask 0002）。`jq` 檢查得出少一個括號的錯誤（結束碼 5）。
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/settings268/`（`s.py`、`v8.out`、`v9.out`、`v10.out`）。
+- [x] 已知限制寫入 v0.8.0（含 rc.20）、v0.9.0、v0.10.0（含 rc.6）的 changelog 與 usage.md；usage.md 的 `--settings` 範例改用絕對路徑。
+- [ ] **v0.11.0-rc.1 changelog：** 切分支前後各查一次。
+  - 未合入：沿用同一則已知限制，先以 rc.1 重跑 `s.py`。
+  - 已合入：改列安全修正與行為變更（找不到檔案或 JSON 寫錯時報錯，結束碼 1），以 rc.1 重跑 `s.py`，並更新「尚無修正版」。
+
+**D-145 設定檔 `env` 的代理不生效（安全，High，rel-pm，2026-12-24，依 PM 通知）：目標 v0.12.0，不擋 v0.11.0；規劃完成標記不變。**
+
+- **實測：** v0.8.0、v0.9.0、v0.10.0 結果相同（斷網、假金鑰；端點為本機 stub、`http`、`https` 各一）。
+  - 代理設在 shell：請求都經過代理。
+  - 代理寫在 `~/.ommd/settings.json`、`~/.claude/settings.json` 或 `--settings` 的 `env`：都不經過代理；本機端點直接收到請求。自訂變數在 Bash 內是空值。
+  - 專案設定檔由 PM 以 v0.10.0 與 main 實測，結果相同（`/home/ubuntu/Workspace/ommd-sandbox/pa/envproxy/out.txt`）。
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/envproxy145/`（`e.py`、`v8.out`、`v9.out`、`v10.out`）。
+- [x] 已知限制寫入 v0.8.0（含 rc.20）、v0.9.0、v0.10.0（含 rc.6）的 changelog 與 usage.md。
+- [ ] **v0.11.0-rc.1 changelog 已知限制：** 沿用 v0.10.0 同一則，先以 rc.1 重跑 `e.py`。
