@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "py"))
+sys.path.append(str(REPO / "scripts" / "py"))   # 不放在 sys.path 最前（test_pr_policy 禁止）
 import rc_consent  # noqa: E402
 
 RC = "0.11.0-rc.3"
