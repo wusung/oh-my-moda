@@ -85,10 +85,10 @@ def sandbox(work, tree):
             (doc / ent.name).symlink_to(ent)
     coord = doc / "coordination"
     coord.mkdir(exist_ok=True)
+    # docs/coordination 複製（不用符號連結）：規則區段會寫 patrol.log、.qa-accept-ids 等狀態檔（PR-794 review），寫到副本
     real_coord = REAL_ROOT / "docs" / "coordination"
-    for ent in (real_coord.iterdir() if real_coord.is_dir() else []):
-        if ent.name != ".pump" and not (coord / ent.name).exists():
-            (coord / ent.name).symlink_to(ent)
+    if real_coord.is_dir():
+        shutil.copytree(real_coord, coord, ignore=shutil.ignore_patterns(".pump"), dirs_exist_ok=True)
     (coord / ".pump").mkdir(exist_ok=True)
     scripts = root / "scripts"
     shutil.rmtree(scripts, ignore_errors=True)
@@ -125,7 +125,15 @@ def run_once(tree, work, start, end):
     driver.write_text(DRIVER.replace("@@HEADER@@", hdr).replace("@@BLOCK@@", block), encoding="utf-8")
     env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "BENCH_BIN": str(b), "BENCH_ROOT": str(root),
            "BENCH_OUT": str(out), "BENCH_CALLS": str(calls)}
+    marker = Path(work) / "guard.marker"
+    marker.touch()
     subprocess.run(["bash", str(driver)], env=env, capture_output=True, text=True, timeout=900, check=False)
+    # 寫入守門：handoff 仍以符號連結共用（3.3G，無法複製），規則區段若寫到真 handoff 會在此回報
+    wrote = subprocess.run(["find", str(REAL_ROOT / "handoff"), str(REAL_ROOT / "docs" / "coordination"),
+                            "-newer", str(marker), "-not", "-path", "*/.pump/*"],
+                           capture_output=True, text=True, timeout=600).stdout.split()
+    if wrote:
+        print(f"WARN 真系統被寫入 {len(wrote)} 個檔（首例 {wrote[0]}）", file=sys.stderr)
     rows = out.read_text(encoding="utf-8").splitlines() if out.exists() else []
     sec = next((float(r.split("|", 1)[1]) for r in rows if r.startswith("SECONDS|")), None)
     # 決策行去掉沙盒路徑（work 目錄不同不影響比對）

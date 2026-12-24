@@ -130,7 +130,7 @@ class BatchParityTest(Fixture):
         self.assertEqual(self.cli("SA-4")[0], 0)
 
     def test_memo_does_not_change_check_results(self):
-        """MemoCtx 版 main() 的結果與舊版（逐次 L.Ctx）相同：以 SA-3 的 MISSING 行為準。"""
+        """MemoCtx 版 main() 的輸出格式不變（SA-3 的 DEPLOY-MISSING 行，regex 檢查）。與舊版逐次 L.Ctx 的結果一致性由 test_batch_equals_per_id 等案例覆蓋；本案只檢查格式。"""
         _, out = self.cli("SA-3")
         self.assertRegex(out[0], r"^DEPLOY-MISSING SA-3 標 Deployed 但不在部署 [0-9a-f]{9}（未含 [0-9a-f]{9}）$")
 
