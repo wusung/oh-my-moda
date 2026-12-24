@@ -141,3 +141,10 @@
 - **切分支條件未變：** D-187（PR #786 OPEN，未合入）、SA-017（In Progress，無 PR）、SA-303（In Progress，無 PR）；切點紀錄漏列修正仍待 coordinator。
 - **hook 設定**：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
+
+### 裁決執行（rel-pm，2026-12-24 22:0x，依 lead 裁決 PR #795 (a)）
+- **已納入：** `release-plan.sh --include <原納入欄 76 項> 0cc3eb8b5e6d@0.11.0`，commit `37b3d41c3`。原有項目全部保留，只新增這一項。
+- **結果：** `--plan-picks 0.11.0` 為 PICK `0cc3eb8`（REGRESS-37f7cf48f），SKIP `7bbf348`（SA-047）與 `09a3cc0`（D-243），picks=1、reverts=0。`release.sh --dry-check`：`RELEASE WOULD-RUN v0.11.0-rc.2 main 37b3d41c3`。rc.2 的發佈照 lead 指示不中止，部署前照常過 CI、regress 與 rel-pm 判定。
+- **D-278 的處理：** SA-047（7bbf348，D-278 的修正）沒有納入 rc.2，因為 lead 未裁定範圍。依規定，rc.2 只有在納入 D-278 修正時才需要把 D-278 改回 Pending 並回移允許清單；本次不納入，D-278 維持 Blocked，v0.11.0 rc.2 的 changelog 繼續寫 D-278 為已知限制。
+- **待 PM 裁決：** 是否要把 SA-047（7bbf348）與 D-243（09a3cc0）也納入 rc.2。若要，須由 lead 先把 D-278 改 Pending，並一併回移指令允許清單，rel-pm 才能再執行 `--include`。
+- 本版（v0.12.0）的預覽與切分支條件沒有變動：`D-222 D-243 SA-047 SA-303`，picks=0、reverts=0，仍不寫完成標記。
