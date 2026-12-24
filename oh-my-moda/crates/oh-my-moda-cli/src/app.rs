@@ -506,7 +506,15 @@ pub(crate) async fn async_main(mut args: Args) {
                     },
                     Err(_) => {
                         let hits = store.find_by_name(&raw);
-                        let hits = filter_task_compatible_sessions(hits);
+                        let mut hits = filter_task_compatible_sessions(hits);
+                        // AC-062-04：接受 `ommd rm` 顯示的背景會話短 ID（紀錄刪除後仍可恢復對話）
+                        if hits.is_empty() {
+                            let conversation = commands::background::BackgroundSessionStore::with_default_dir()
+                                .conversation_for_short_id(&raw);
+                            if let Some(rec) = conversation.and_then(|c| store.load_existing(&c).ok().flatten()) {
+                                hits = filter_task_compatible_sessions(vec![rec]);
+                            }
+                        }
                         match hits.len() {
                             0 => {
                                 eprintln!("Error: invalid session id format (expected UUID or an existing session name): {}", raw);

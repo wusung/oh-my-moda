@@ -234,12 +234,50 @@ impl BackgroundSessionStore {
             ));
         }
         let id = Uuid::parse_str(&session.id).map_err(|e| format!("invalid id: {e}"))?;
+        // 先留下短 ID → 對話對照，避免刪除紀錄後 `--resume <短 ID>` 找不到對話（AC-062-04）。
+        self.note_removed(&session)?;
         fs::remove_file(self.record_path(&id))
             .map_err(|e| format!("cannot remove background session: {e}"))?;
         if let Some(log) = session.log_path.as_deref() {
             let _ = fs::remove_file(log);
         }
         Ok(session)
+    }
+
+    /// Keep `short_id` → conversation mapping for a removed session under `removed/`.
+    fn note_removed(&self, session: &BackgroundSessionRecord) -> Result<(), String> {
+        let Some(conversation) = session.conversation_id.as_deref() else {
+            return Ok(());
+        };
+        let dir = self.dir.join("removed");
+        oh_my_moda_config::env::ensure_dir_700(&dir)
+            .map_err(|e| format!("cannot create removed session dir: {e}"))?;
+        let body = serde_json::json!({ "short_id": session.short_id, "conversation_id": conversation }).to_string();
+        oh_my_moda_agent::cli_session_store::atomic_write(&dir.join(format!("{}.json", session.short_id)), &body)
+            .map_err(|e| format!("cannot write removed session: {e}"))
+    }
+
+    /// Conversation UUID behind a short id (prefix of a live record, else exact id of a removed one).
+    pub fn conversation_for_short_id(&self, short: &str) -> Option<Uuid> {
+        let short = short.trim();
+        if short.is_empty() {
+            return None;
+        }
+        let live = self
+            .list()
+            .into_iter()
+            .filter(|r| r.short_id.starts_with(short))
+            .find_map(|r| r.conversation_id);
+        let conversation = live.or_else(|| {
+            // 檔名由使用者輸入組成：只接受 8 位十六進位短 ID，避免路徑跳脫。
+            if short.len() != 8 || !short.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return None;
+            }
+            let raw = fs::read_to_string(self.dir.join("removed").join(format!("{short}.json"))).ok()?;
+            let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
+            value.get("conversation_id")?.as_str().map(str::to_string)
+        })?;
+        Uuid::parse_str(&conversation).ok()
     }
 }
 
