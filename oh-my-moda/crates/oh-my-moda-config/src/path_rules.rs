@@ -27,7 +27,7 @@ use links::Places;
 use matcher::PathPattern;
 pub use normalize::{set_session_root, Roots};
 use parse::{Form, Subject};
-pub use restrictions::{CommandUse, Restrictions};
+pub use restrictions::{has_unclear_read_rule, is_read_rule, CommandUse, Restrictions};
 
 /// 工具對路徑做的事。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

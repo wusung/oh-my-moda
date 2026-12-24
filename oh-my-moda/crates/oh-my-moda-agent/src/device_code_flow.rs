@@ -18,6 +18,7 @@
 use crate::auth::{AuthManager, Credential, CredentialMethod};
 use oh_my_moda_config::credentials::DEFAULT_PROVIDER;
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_model::tls::describe_error;
 use reqwest::Client;
 use serde::Deserialize;
 use std::sync::Arc;
@@ -88,7 +89,7 @@ pub struct DeviceCodeFlowHandler {
 
 impl DeviceCodeFlowHandler {
     pub fn new(settings: Arc<Settings>) -> Self {
-        Self { settings, http: Client::new() }
+        Self { settings, http: oh_my_moda_model::tls::client() }
     }
 
     /// 供測試注入 `http` client。
@@ -166,7 +167,8 @@ impl DeviceCodeFlowHandler {
             .post(device_auth_url)
             .json(&serde_json::json!({"clientId": CLIENT_ID}))
             .send()
-            .await?
+            .await
+            .map_err(|e| describe_error(&e))?
             .error_for_status()?;
         resp.json::<DeviceAuthorization>()
             .await
@@ -189,7 +191,7 @@ impl DeviceCodeFlowHandler {
             }))
             .send()
             .await
-            .map_err(|e| DeviceFlowError::Other(format!("權杖端點請求失敗：{e}")))?;
+            .map_err(|e| DeviceFlowError::Other(format!("權杖端點請求失敗：{}", describe_error(&e))))?;
         let status = resp.status();
         if status.is_success() {
             return resp

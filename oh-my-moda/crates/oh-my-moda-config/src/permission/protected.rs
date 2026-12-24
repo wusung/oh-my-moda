@@ -91,4 +91,4 @@ pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
 }
 
 #[cfg(all(test, unix))]
-mod tests;
+pub(super) mod tests;

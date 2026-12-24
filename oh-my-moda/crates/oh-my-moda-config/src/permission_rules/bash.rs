@@ -4,12 +4,14 @@
 //! - `restrict`（deny、ask）：任一段符合就生效，盡量多比對。
 //! - `allow`：白名單，每一段都要有規則，寫入的檔案另需核准。
 //! - `segment`：切段、粗略切段與語法是否完整；`prefix`：`timeout`、`env` 等前綴，兩種判定各一份清單。
+//! - `external`：段落是否確定由外部程式執行；之後的唯讀段落才能免規則（D-172）。
 //! - `writes`：重新導向的寫入目標；`advice`：啟動警告。
 //!
 //! Bash 工具以 `sh -c` 執行，`sh` 可能是 dash 或 bash；兩者解讀不同的寫法兩種都算。
 
 mod advice;
 mod allow;
+mod external;
 mod prefix;
 mod restrict;
 mod segment;
