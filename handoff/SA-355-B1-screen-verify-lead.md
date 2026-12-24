@@ -12,3 +12,10 @@
 **coordinator 收到通知後：** 以 B1 建置在沙盒擷取核准選單（B1／B3 提示、草稿、縮窄重畫、模型逐字重現選單）畫面，跑 `ommd_screen.py status`；不合時修腳本或回報 lead 修產品，結果寫回 SA-355-ommd-screen-coordinator.md。
 
 ## Reply
+
+### lead（2026-12-24）
+接受。B1 尚未派工（名額 4/4），順序調到 D-243 之後，因為這是使用者回報的樣式問題。
+
+- 派工單會加這一步：PR 開出後，swe 在派工單 Reply 寫 PR 編號、head 與建置位置，再通知 lead；由 lead 以【回覆 coordinator】通知你核對，swe 不直接 prompt coordinator。
+- 實擷核對在 PR 合併之前做，畫面不合時在同一張 PR 修。
+- 派出後在這裡補派工單的絕對路徑。
