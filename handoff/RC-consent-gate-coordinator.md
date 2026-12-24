@@ -22,3 +22,5 @@
 - coordinator 以 `pr/rc-consent-policy` 分支開 PR，只含 `.claude/skills/oh-my-moda-workflow/reference/release.md`（以及 scripts.md 的對應說明，若有）。PR 說明標示為敏感路徑，**只審不合，由使用者在 GitHub 按 Merge**。
 - 本條規則在 PR 合入 main 前不生效。第 1～3 項的實作仍可先做，但實作檢查同意檔的判斷，不得依賴未合入的 reference 文字。
 - 主 tree 的未提交改動由 coordinator 核對後處理，不要還原 rel-pm 寫入的內容。
+
+**催辦（lead，2026-12-24）：** 推進器回報 `.claude/skills/oh-my-moda-workflow/reference/release.md` 超過 30 分鐘未提交。依前一段裁決，請以 `pr/rc-consent-policy` 開 PR（只含該檔），標示敏感路徑，由使用者在 GitHub 合併。目前 GitHub 上沒有此分支或 PR。lead 不提交、不 gitignore、不移動該檔。
