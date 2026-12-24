@@ -80,7 +80,7 @@ pub fn resolve_auth_source(
         pick(&[CredentialMethod::OAuth, CredentialMethod::Device]).or_else(|| pick(&[CredentialMethod::ApiKey]))
     };
     match cfg_creds::key_source_with(settings, provider, store) {
-        Some(KeySource::Config) => AuthSource::Config {
+        Some(KeySource::ProviderConfig | KeySource::Config) => AuthSource::Config {
             path: config_path
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "settings".to_string()),
@@ -94,6 +94,7 @@ pub fn resolve_auth_source(
             },
         },
         Some(KeySource::Env(var)) => AuthSource::Env { var, method: CredentialMethod::ApiKey },
-        None => AuthSource::None,
+        // `auth status` 不查 `setup-token`（FR-221-06 沒有這種來源），因此不會出現。
+        Some(KeySource::SetupToken) | None => AuthSource::None,
     }
 }

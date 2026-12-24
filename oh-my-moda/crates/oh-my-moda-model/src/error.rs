@@ -111,6 +111,14 @@ pub(crate) fn endpoint_host(endpoint: &str) -> String {
         .unwrap_or_else(|| base.to_string())
 }
 
+/// 沒有金鑰（AC-221-02：提示 `ommd auth login`；只含 host，不含憑證）。
+pub fn missing_key(endpoint: &str) -> anyhow::Error {
+    anyhow::anyhow!(
+        "no API key configured for model endpoint host {}: run `ommd auth login` (or /login in interactive mode), or set OMMD_AUTH_TOKEN or OMMD_API_KEY",
+        endpoint_host(endpoint)
+    )
+}
+
 /// Extract the HTTP status from an error returned by a model call, if any.
 ///
 /// Returns `Some(status)` only for HTTP responses (any status code);

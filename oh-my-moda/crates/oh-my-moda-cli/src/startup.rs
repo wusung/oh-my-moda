@@ -43,16 +43,16 @@ pub async fn download_file(
     settings: &Settings,
 ) -> Result<(), String> {
     let access = settings.model_access().map_err(|e| e.to_string())?;
+    let key = access // D-242：沒有可用的金鑰時不送出請求
+        .api_key
+        .ok_or_else(|| oh_my_moda_model::error::missing_key(&access.endpoint).to_string())?;
     let base = access.endpoint.trim_end_matches('/');
     let url = format!("{}/files/{}/content", base, file_id);
 
     let client = oh_my_moda_model::tls::model_client(); // D-115：帶金鑰，不跟隨跨主機重新導向
     let response = client
         .get(&url)
-        .header(
-            "Authorization",
-            format!("Bearer {}", access.api_key.unwrap_or_default()),
-        )
+        .header("Authorization", format!("Bearer {key}"))
         .send()
         .await
         .map_err(|e| match oh_my_moda_model::tls::redirect_refused(&e) {
