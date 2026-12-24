@@ -166,7 +166,7 @@ pr_state_cleanup() { # <PR 編號> <批次分支>：PR 合入或撤下後清除�
 reply_section() { awk '/^## Reply/{buf=""; next} {buf=buf $0 "\n"} END{printf "%s", buf}' "$1" 2>/dev/null; }   # 最後一個「## Reply」標題之後的原文
 # review 單 handoff/PR-<n>-review.md：review agent（review tab）寫判定；review-start.sh 產生並預留分頁紀錄 REVIEW_REC（多分頁，一行一個：<n> <head> <pane|-> <epoch> <batch id|pr/<slug>>；2026-12-24）
 REVIEW_REC=$COORD/.review-started
-REVIEW_FMT='「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）'
+REVIEW_FMT='「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。'
 pr_review_lines() { # 比對用：Reply 區去掉 ``` 區塊與 > 引用行，全形「｜：」正規化為半形
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" lines "$1"; }
 pr_review_verdict() { # <PR 編號> <PR head 40 位> → PASS|FAIL；不成立（無開工紀錄、早於開工、Head 不符、重複或矛盾）→ 空

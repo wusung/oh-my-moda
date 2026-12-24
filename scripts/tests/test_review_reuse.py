@@ -98,6 +98,21 @@ class Reuse(Repo):
         B = self.merge_main()
         self.assertEqual(self.check(B), (self.A, ""))
 
+    def test_condition_words_in_note_do_not_block_reuse(self):
+        """備註內的「須處理」「合併前」不算附帶條件（④ 只看判定區）。"""
+        self.set_review(self.A, "PASS", extra="\n**備註：**\n- 文件小錯，合併前須處理\n")
+        self.commit_main("m2.txt", "m2", "m2")
+        B = self.merge_main()
+        self.assertEqual(self.check(B), (self.A, ""))
+
+    def test_condition_words_outside_note_still_block_reuse(self):
+        self.set_review(self.A, "PASS", extra="\n附帶條件：合併前須處理 x\n\n**備註：**\n- 無\n")
+        self.commit_main("m2.txt", "m2", "m2")
+        B = self.merge_main()
+        old, why = self.check(B)
+        self.assertEqual(old, "")
+        self.assertIn("附帶條件", why)
+
     def test_batch_kind_never_reused(self):
         """PR-793 review：批次 PASS 覆蓋多任務逐任務 diff，沿用等效未定義 → 一律重審。"""
         self.commit_main("m2.txt", "m2", "m2")

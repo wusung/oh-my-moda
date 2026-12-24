@@ -63,11 +63,16 @@ _FMT_FAIL = {
     "pr": ("FAIL 時每個問題一行「- <檔案>｜實作缺陷｜<理由>」或「- <檔案>｜需求待釐清｜<理由>」"
            "（沒問題的不列，摘要寫成一般段落、不用清單符號）"),
 }
+# 判定標準（2026-12-25 PROC-review-bar-model）：只有下列才 FAIL；其餘寫進「**備註：**」區並判 PASS。
+_FMT_NOTE = ("判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、"
+             "違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、"
+             "推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證"
+             "（含交接單與同號的多個 REQ 檔）。")
 
 
 def review_fmt(kind="batch"):
     """review 單的判定格式說明（batch／task：清單以 Task ID 開頭；pr：以檔案開頭）。"""
-    return _FMT_HEAD + _FMT_FAIL["batch" if kind == "task" else kind]
+    return _FMT_HEAD + _FMT_FAIL["batch" if kind == "task" else kind] + "；" + _FMT_NOTE
 
 
 def is_task_branch(b):
@@ -601,9 +606,28 @@ def review_raw(ctx, n):
     return reply_section(ctx.review_file(n))
 
 
-def review_lines(ctx, n):
-    """比對用：Reply 區去掉 ``` / ~~~ 區塊與 > 引用行，全形「｜：」正規化為半形。"""
+NOTE_LINE_RE = re.compile(r"^\s*\*\*備註")
+
+
+def review_body(ctx, n):
+    """Reply 區去掉「**備註**」起（至 Reply 結尾）的原文；備註不判定、不算附帶條件（review_lines、review_reuse 共用）。
+    備註須寫在 Head／Review 行之後（寫在前面 → 其後的判定行一併不計，fail closed）。fence 內的「**備註」不算。無 Reply → None。"""
     raw = review_raw(ctx, n)
+    if raw is None:
+        return None
+    out, fence = [], False
+    for line in raw.split("\n"):
+        if re.match(r"^\s*(```|~~~)", line):
+            fence = not fence
+        elif not fence and NOTE_LINE_RE.match(line):
+            break
+        out.append(line)
+    return "\n".join(out)
+
+
+def review_lines(ctx, n):
+    """比對用：Reply 區（不含備註）去掉 ``` / ~~~ 區塊與 > 引用行，全形「｜：」正規化為半形。"""
+    raw = review_body(ctx, n)
     if raw is None:
         return []
     out, fence = [], False

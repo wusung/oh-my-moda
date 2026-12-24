@@ -59,9 +59,22 @@ def review_settings(review_file):
                             "deny": ["Write", "NotebookEdit", *CRED_DENY]}}
 
 
-def launch_cmd(settings_file):
+REVIEW_MODEL_DEFAULT = "claude-sonnet-5-6"   # 只影響 review 分頁（2026-12-25 PROC-review-bar-model）；覆寫：環境變數 OMMD_REVIEW_MODEL
+MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")   # 會進 shell 指令（pane run），只允許安全字元
+
+
+def review_model():
+    """review 分頁的模型：OMMD_REVIEW_MODEL（非空）優先，否則 REVIEW_MODEL_DEFAULT。格式不合 → ValueError（不開分頁）。"""
+    m = (os.environ.get("OMMD_REVIEW_MODEL") or "").strip() or REVIEW_MODEL_DEFAULT
+    if not MODEL_RE.fullmatch(m):
+        raise ValueError(f"OMMD_REVIEW_MODEL 格式不合：{m[:40]!r}")
+    return m
+
+
+def launch_cmd(settings_file, model=None):
+    # --model 在 moda 包裝的 "$@" 內，排在包裝自己的 --model 之後；重複旗標以最後一個為準，所以 agent-model（包裝的預設）蓋不掉本參數
     return (f"env OMMD_AGENT_ROLE=review moda --setting-sources user --permission-mode dontAsk "
-            f"--settings '{settings_file}' --disallowedTools '{DISALLOWED}'")
+            f"--settings '{settings_file}' --model {model or review_model()} --disallowedTools '{DISALLOWED}'")
 
 
 class Skip(Exception):
@@ -187,7 +200,7 @@ def ticket(ctx, kind, B, n, H, RD, rows):
                  "files_with_matches）找到檔案後 Read 其功能描述與驗收條件。")
         step4 = ("4. 逐任務核對：自動檢查的項目是否屬於該任務；改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、"
                  "錯誤被吞掉）、刪掉既有行為、與任務無關的改動、任務分支改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。"
-                 "有疑義但不確定是缺陷 → 分類寫「需求待釐清」。")
+                 "不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。")
         fmt = L.review_fmt("batch")
     elif kind == "task":
         bg = (f"任務 {L.task_id(B)} 的 PR #{n}（swe 分支 `{B}`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。"
@@ -196,7 +209,7 @@ def ticket(ctx, kind, B, n, H, RD, rows):
         step2 = (f"2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path {ctx.sa_dir}，"
                  "files_with_matches）找到檔案後 Read 其功能描述與驗收條件。")
         step4 = ("4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、"
-                 "與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。有疑義但不確定是缺陷 → 分類寫「需求待釐清」。")
+                 "與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。")
         fmt = L.review_fmt("task")
     else:
         bg = (f"coordinator 的基礎設施 PR #{n}（分支 `{B}`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。"
@@ -204,7 +217,7 @@ def ticket(ctx, kind, B, n, H, RD, rows):
         step2 = f"2. Read {RD}/files.txt 的 commit 清單，記下本 PR 宣稱要做的事；需要時 Read repo 內相關的 reference 檔（{ctx.root}/.claude/skills/oh-my-moda-workflow/reference/）。"
         step4 = ("4. 核對：改動是否達成 commit 宣稱的目的；有無明顯正確性 bug（邏輯錯、錯誤被吞掉、引號／跳脫錯誤）、刪掉既有行為、無關改動、"
                  "繞過防護（hooks、git-guard、merge-guard、權限設定）、憑證或憑證路徑外洩、流程改動未同步更新 reference 檔、備份暫存檔。"
-                 "有疑義但不確定是缺陷 → 分類寫「需求待釐清」。")
+                 "不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。")
         fmt = L.review_fmt("pr")
     text = [f"**Task ID:** PR-{n}-review", "**From:** 推進器（review-start.sh，自動）", "**To:** review（非常駐 tab）",
             f"**Background:** {bg}", f"**PR head：** {H}",
@@ -246,6 +259,10 @@ def start(ctx, who, n, H, reserved=False, tok=""):
             stop_beat = review_slots.keep_alive(ctx, n, H, tok)
         if not L.ensure_commit(ctx, H, B if kind != "batch" else None):
             raise Skip(f"本機沒有 PR head {H}", 1)
+        try:
+            model = review_model()
+        except ValueError as e:
+            raise Skip(str(e), 1)
         if L.review_verdict(ctx, n, H):
             raise Skip(f"PR #{n} head {H[:7]} 已有判定", 0)
         old, _why = review_reuse.check(ctx, n, H, kind)   # 併 main 後沿用原 PASS（review_reuse.py；不成立 → 照常重審；批次不沿用）
@@ -276,7 +293,7 @@ def start(ctx, who, n, H, reserved=False, tok=""):
             close_tab(pane)   # 預留已失效（token 紀錄不在）→ 關掉剛建的 tab，不補寫、不改他人紀錄
             held = False
             raise Skip(f"預留已失效（token {tok}），已關閉分頁 {pane}；未開審查", 1)
-        L.run(["herdr", "pane", "run", pane, launch_cmd(SF)], timeout=60)
+        L.run(["herdr", "pane", "run", pane, launch_cmd(SF, model)], timeout=60)
         for _ in range(40):
             j = herdr_json("agent", "get", pane)
             if ((((j or {}).get("result") or {}).get("agent") or {}).get("agent_status")) == "idle":
@@ -287,7 +304,7 @@ def start(ctx, who, n, H, reserved=False, tok=""):
                           f"請執行 {F}（{what}；只讀，判定寫在該單 Reply 區）。不要載入任何 skill；交接單用絕對路徑；Edit 前先 Read，old_string 從 Read 輸出逐字複製。"], timeout=60)
         if rc:
             raise Skip(f"派工失敗（pane {pane}）", 1)
-        ctx.log("review", f"start {pane} PR #{n}（{B}，head {H[:7]}）")
+        ctx.log("review", f"start {pane} PR #{n}（{B}，head {H[:7]}，model {model}）")
         return f"REVIEW STARTED {pane} PR #{n}"
     finally:
         if stop_beat:
