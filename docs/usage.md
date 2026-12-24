@@ -1781,7 +1781,7 @@ v0.11.0 起（尚未出版），`ExitWorktree` 必須提供 `action`，與 Claud
 | `action: "keep"` | 回到原目錄，保留 worktree、分支與所有變更，不詢問 |
 | `action: "remove"`，沒有變更 | 移除 worktree 與 ommd 為它建立的分支，不詢問。之後可以用同一個名稱再建立 |
 | `action: "remove"`，有變更 | 拒絕並列出數量，任何權限模式都一樣 |
-| `action: "remove"` 加 `discard_changes: true`，有變更 | `default`、`acceptEdits` 模式先顯示核准畫面，寫明會遺失的數量；`-p` 拒絕。`bypassPermissions` 或有 `ExitWorktree` 允許規則時直接移除。**遺失的內容無法復原** |
+| `action: "remove"` 加 `discard_changes: true`，有變更 | `default`、`acceptEdits`、`plan` 模式先顯示核准畫面，寫明會遺失的數量；`-p` 與 `dontAsk` 模式拒絕。`auto` 模式由安全審查決定，審查無法使用時改為詢問，`-p` 則拒絕。`bypassPermissions` 或有 `ExitWorktree` 允許規則時直接移除。**遺失的內容無法復原** |
 
 - 沒有 `action`、值不正確或有多餘的參數時，回報錯誤，不做任何事。
 - 「變更」包括：未提交與未追蹤的檔案、原分支沒有的 commit、在 worktree 內啟動且仍在執行的背景命令。被 git 忽略的檔案不算，會隨 worktree 刪除。

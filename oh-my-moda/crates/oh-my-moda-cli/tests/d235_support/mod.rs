@@ -162,7 +162,13 @@ impl Repos {
     /// 同 [`Self::try_session`]，權限模式為 `mode`。
     #[track_caller]
     pub fn session_in(&self, mode: &str, cwd: &str, args: &[&str], calls: Vec<Call>) -> Out {
-        let stub = Stub::start(calls);
+        self.session_judged("done", mode, cwd, args, calls)
+    }
+
+    /// 同 [`Self::session_in`]，`auto` 模式的分類器回覆 `verdict`；`done` 無法解析，等同沒有審查結果。
+    #[track_caller]
+    pub fn session_judged(&self, verdict: &'static str, mode: &str, cwd: &str, args: &[&str], calls: Vec<Call>) -> Out {
+        let stub = Stub::start(calls, verdict);
         let mut cmd = self.command(&[&["-p", "go", "--permission-mode", mode], args].concat());
         cmd.current_dir(self.path(cwd)).env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", stub.port));
         let log = tempfile::NamedTempFile::new_in(self.path("tmp")).unwrap();
@@ -238,7 +244,8 @@ struct Stub {
 }
 
 impl Stub {
-    fn start(calls: Vec<Call>) -> Self {
+    /// 不帶工具的請求（分類器）與最後的回答都是 `end`。
+    fn start(calls: Vec<Call>, end: &'static str) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let results = Arc::new(Mutex::new(Vec::new()));
@@ -257,7 +264,7 @@ impl Stub {
                     *seen.lock().unwrap() = tool_results(&request, &prefix);
                 }
                 let call = if with_tools { calls.next() } else { None };
-                let _ = stream.write_all(&response(call, &prefix, "done"));
+                let _ = stream.write_all(&response(call, &prefix, end));
             }
         });
         Self { port, results }

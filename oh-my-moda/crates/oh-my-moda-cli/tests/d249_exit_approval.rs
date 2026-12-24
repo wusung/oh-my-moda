@@ -54,6 +54,32 @@ fn l1_discarding_changes_asks_once() {
     }
 }
 
+/// plan 模式，以及 `auto` 模式沒有審查結果時，都先詢問：拒絕則保留，同意才移除。
+#[test]
+fn l1_plan_and_auto_ask_before_discarding() {
+    for mode in ["plan", "auto"] {
+        for (commit, count) in [(false, "1 uncommitted file"), (true, "1 commit")] {
+            let r = Repos::new();
+            let mut chat = start(mode, &r);
+            if commit {
+                r.git(SIDE, &["commit", "-q", "--allow-empty", "-m", "work"]);
+            } else {
+                r.write(&format!("{SIDE}/new.txt"), "x");
+            }
+            let (out, screen) = chat.turn_asked(vec![discard()], |_| "n");
+            assert!(out.err(0).contains("denied"), "{mode}：{:?}", out.results);
+            assert!(screen.contains(count) && screen.matches(QUESTION).count() == 1, "{mode}：{screen}");
+            assert_kept(&r, if commit { &[] } else { &["new.txt"] });
+            assert_eq!(r.subject("side") == "work", commit, "{mode}");
+
+            let (out, screen) = chat.turn_asked(vec![discard()], |_| "y");
+            out.ok(0);
+            assert_eq!(screen.matches(QUESTION).count(), 1, "{mode}：{screen}");
+            assert!(!r.exists(SIDE) && !r.has_branch("side"), "{mode}");
+        }
+    }
+}
+
 /// 沒有變更、`keep`，或沒有 `discard_changes`：都不詢問。`turn` 遇到詢問會逾時。
 #[test]
 fn l1_other_calls_do_not_ask() {
