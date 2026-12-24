@@ -291,3 +291,13 @@
 - **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
 - **版號**：維持 v0.12.0（開放線），不變更。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
+
+### 複查（rel-pm，2026-12-25 07:15，main@341563876）：仍不能標記；預覽有變動
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽**（`scripts/release.sh --plan-picks 0.12.0`，唯讀）：`基底=main@341563876`，任務由 `D-158 D-222 D-239 D-243 REGRESS-37f7cf48f SA-017 SA-047 SA-050 SA-303 SA-317` 新增 `D-145`，計畫排除無，picks=0、reverts=0、skipped=0。
+  - **D-145**：PR #783（`cb9a864fe`）已合入 main，backlog 仍為 In Progress（High，swe-20262386）。與 SA-017 相同，屬程式與台帳不一致，請 lead 核對台帳；D-145 不是切分支條件。
+- **切分支條件**：D-187（PR #804 仍為 OPEN，In Progress）、SA-303（In Progress）、SA-050（Redo，第 1 批已合入，待 PM 拆代號）、切點紀錄漏列修正（未完成）。SA-017 台帳待核對，無其他變化。
+- **PR #810**：已於 2026-12-24T22:51:37Z 合入 main（`791cf033a`），`repeat-d197` job 已上 main，但 workflow_dispatch 尚無執行紀錄。D-197 條件 2 仍待觸發（不影響 v0.12.0 切分支條件）。
+- **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
+- **版號**：維持 v0.12.0（開放線），不變更。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
