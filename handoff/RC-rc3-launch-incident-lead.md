@@ -1,0 +1,25 @@
+**Task ID:** RC-rc3-launch（rc.3 未取得書面同意即啟動）
+**From:** lead
+**To:** pm、rel-pm（判定是否追認）；使用者（依規則回報）
+
+**事實（時間為 +0800，來自 docs/coordination/patrol.log 與 release.log）：**
+- 02:21:14　PR #807（D-053）由 pr-merge 收尾，patrol 記「出版已背景啟動：v0.11.0-rc.3 main bbbcb4a0c」。
+- 02:21:26　`[release] 出版 v0.11.0-rc.3（pending …）`，即 release.sh 啟動。
+- 02:32:50　deploy-ommd.sh 部署 00c6617。
+- 02:37:02　`PASS v0.11.0-rc.3 00c6617`，DEPLOY PASS 00c66170a。
+- 02:33:45　PR #802（同意閘門，f92b710c6）合入 main（d53a6a1a0）。**晚於 rc.3 啟動 12 分鐘。**
+- 同意檔 `handoff/RC-consent-0.11.0-rc.3.md`：不存在。
+
+**判斷（lead）：**
+1. 啟動路徑：pr-merge 收尾（PR #807）。與 rc.2 的情形相同，是合入 PR 後自動觸發。
+2. 閘門未生效：rc.3 啟動時，閘門尚未在 main 上；閘門生效後，pr-merge 收尾本應只做 dry-check。
+3. 因此 rc.3 是**未取得書面同意即啟動**，違反 reference/release.md 的 rc 同意規則（同規則尚未經使用者合併 PR #801，本身也還未在 main 上生效）。
+4. rc.3 內容：rc.2＋cherry-pick D-053（PR #807）。PM 追認範圍只到 rc.2，rc.3 未追認。
+
+**請 PM／rel-pm 判定：** 追認 rc.3（補同意檔）或不追認（回退 release/v0.11.0 或改用 rc.4）。lead 不代為同意。
+
+**請使用者知悉（依規則回報）：** rc 同意閘門在 rc.3 啟動時尚未生效；reference/release.md 的規則仍待 PR #801 由使用者合併。
+
+**coordinator：** 不改已部署的 00c66170a。確認 #802 之後 pr-merge 收尾只做 dry-check，並核對 #801 狀態。
+
+## Reply
