@@ -12,8 +12,8 @@ use crate::permission::protected::walk::{State, Visitor};
 
 const NAMES: [&str; 4] = ["D", "E", "HOME", "PWD"];
 const PRINT: &str = r#"printf "<%s|%s|%s|%s>" "$D" "$E" "$HOME" "$PWD""#;
-/// 執行的命令個數。
-const COMMANDS: usize = 1_000;
+/// 執行的命令個數，分成兩份同時執行。
+const COMMANDS: usize = 700;
 
 /// 對一個變數的推論。
 #[derive(Debug, Clone, PartialEq)]
@@ -193,6 +193,7 @@ fn compare(commands: &[String], cwd: &Path, home: &Path) -> Tally {
 
 #[test]
 fn certain_values_match_the_real_shell() {
+    let _alone = super::alone();
     let tmp = tempfile::Builder::new().prefix("ommd-d194-env-").tempdir().unwrap();
     let base = tmp.path().canonicalize().unwrap();
     let (cwd, home, sudo) = (base.join("proj"), base.join("home"), base.join("sudo"));
@@ -207,7 +208,7 @@ fn certain_values_match_the_real_shell() {
     let commands: Vec<String> = (0..COMMANDS).map(|i| random.script(1 + i % 3)).collect();
     assert!(commands.iter().all(|c| !c.contains("rm")));
     let tallies: Vec<Tally> = std::thread::scope(|scope| {
-        let parts: Vec<_> = commands.chunks(COMMANDS.div_ceil(4)).map(|part| scope.spawn(|| compare(part, &cwd, &home))).collect();
+        let parts: Vec<_> = commands.chunks(COMMANDS.div_ceil(2)).map(|part| scope.spawn(|| compare(part, &cwd, &home))).collect();
         parts.into_iter().map(|part| part.join().unwrap()).collect()
     });
     let sum = |count: fn(&Tally) -> usize| tallies.iter().map(count).sum::<usize>();

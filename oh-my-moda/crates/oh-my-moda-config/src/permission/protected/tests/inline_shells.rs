@@ -30,6 +30,7 @@ fn the_script_is_read_by_its_own_shell() {
     }
     none_critical(&["bash -c 'echo a &>f rm -rf ~'", "sh -c 'echo \"a &>f rm -rf ~\"'", "sh -c 'cargo test &> log; rm -rf sub'", "cargo test &> log; rm -rf sub"]);
     all_critical(&["sh -c 'echo $(a &>f rm -rf ~)'", "sh -c '(a &>>f b &>f rm -rf ~)'", "echo a &>f rm -rf ~"]);
+    let _alone = super::alone();
     let start = Instant::now();
     assert!(!is_critical(&fx, &"y &>f a ".repeat(20_000)));
     assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
