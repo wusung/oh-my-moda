@@ -237,7 +237,9 @@
 - **部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束**，尚無修正版（D-263）：
   - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI
   - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到；`ommd plugin prune` 不會清理任何外掛
-  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1。它不檢查 `plugin.json`，請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+  - `ommd plugin update` 只會更新從 git 位址安裝的外掛。指定的外掛是從本機安裝或沒有安裝時，不會更新，都顯示需要先安裝，結束碼仍為 0；請勿以結束碼判斷是否已更新
+  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
+- **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，尚無修正版（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
 - `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
 
 ### 未通過驗收，待重做
@@ -512,7 +514,9 @@
 - **部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束**，尚無修正版（D-263）：
   - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI
   - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到；`ommd plugin prune` 不會清理任何外掛
-  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1。它不檢查 `plugin.json`，請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+  - `ommd plugin update` 只會更新從 git 位址安裝的外掛。指定的外掛是從本機安裝或沒有安裝時，不會更新，都顯示需要先安裝，結束碼仍為 0；請勿以結束碼判斷是否已更新
+  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
+- **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，尚無修正版（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
 - `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
 
 ### 未通過驗收，待重做
@@ -727,7 +731,9 @@
 - **部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束**，尚無修正版（D-263）：
   - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI
   - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到；`ommd plugin prune` 不會清理任何外掛
-  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1。它不檢查 `plugin.json`，請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+  - `ommd plugin update` 不會更新任何外掛，結束碼仍為 0；這一版也不能從 git 位址安裝外掛
+  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
+- **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，尚無修正版（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
 
 ### 未通過驗收，待重做
 - SA-016: --debug／--debug-file 除錯輸出：本版沒有這兩個選項，v0.9.0 起提供
@@ -1883,7 +1889,9 @@
 - **部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束**，尚無修正版（D-263）：
   - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI
   - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到；`ommd plugin prune` 不會清理任何外掛
-  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1。它不檢查 `plugin.json`，請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+  - `ommd plugin update` 不會更新任何外掛，結束碼仍為 0；這一版也不能從 git 位址安裝外掛
+  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
+- **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，尚無修正版（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
 
 ### 未通過驗收，待重做
 - SA-016: --debug／--debug-file 除錯輸出：本版沒有這兩個選項，v0.9.0 起提供
