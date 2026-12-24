@@ -54,7 +54,7 @@ fn line_ranges() {
     assert_eq!(lines("@a.txt#L2-3"), Some((2, 3)));
     assert_eq!(lines("@a.txt#L2,"), Some((2, 2)));
     assert_eq!(paths("@a.txt#L2-3."), ["/work/a.txt"]);
-    for name in ["a.txt#L0", "a.txt#L3-2", "a.txt#L", "a.txt#L+1", "a.txt#L1-", "a.txt#L", "#L2"] {
+    for name in ["a.txt#L0", "a.txt#L3-2", "a.txt#L", "a.txt#L+1", "a.txt#L1-", "a.txt#2", "#L2"] {
         let text = format!("@{name}");
         assert_eq!((paths(&text), lines(&text)), (vec![format!("/work/{name}")], None));
     }
