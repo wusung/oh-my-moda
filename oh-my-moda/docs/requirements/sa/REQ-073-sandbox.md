@@ -286,12 +286,13 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - `["docker *"]`，反斜線：`docker a\ b`、`docker a\;b`，以及分三行、每行以空白加 `\` 結尾的 `docker run -v a:b img` → 沙箱外，假程式收到的參數正確。`\docker ps`、`` docker a\`b ``、`docker a\` 換行 `b` → 沙箱內。
   - `["docker *"]`，前綴選項：`nice -n 10 docker ps`、`timeout 5 nice -n 10 docker ps`、`stdbuf -oL docker ps` → 沙箱外；`nice --adjustment=10 docker ps`、`time -p docker ps` → 沙箱內。
   - `["docker *", "sh *"]` 與 `["*"]`：`docker ps | sh`、`docker ps | bash` → 沙箱內。
-- AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且輸出含停用警告。
+- AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且 `ommd sandbox` 的輸出含停用警告。
+  - `-p` 與互動工作階段啟動時不另外印停用警告（PM 2026-12-24）：這是使用者自己的設定，沙箱本來就預設不啟用；CC 在 `-p` 也不印（見下方「放寬邊界的鍵」實測）。沙箱已啟用但無法使用時，仍依 AC-073-08 警告。
 - AC-073-07：子行程（`sh -c 'touch $HOME/x'`）同樣被拒絕（規則遞迴生效）。
   - 間接寫入（PM 2026-12-22 更正，見 docs/acceptance/SA-093.md）：在工作目錄執行 `cd .. && touch esc`、`python3 -c "import os; os.chdir(os.pardir); open('esc','w')"` 同樣失敗，上層目錄沒有 `esc`。
   - 對照：同樣兩種寫法改寫到工作目錄的子目錄內，檔案建立成功。
   - 工作目錄的上層不得位於暫存目錄或其他可寫範圍，否則無法驗證。
-- AC-073-08：`sandbox.enabled=false` 或平台不支援時，系統行為必須等同未啟用；`failIfUnavailable` 未設定時可降級但須啟動輸出 `"NO sandbox and NO path isolation"` 警告（`sandbox.enabled=false` 時的停用警告為獨立訊息，與此並存）。
+- AC-073-08：`sandbox.enabled=false` 或平台不支援時，系統行為必須等同未啟用。沙箱已啟用但無法使用，且未設 `failIfUnavailable` 時，可降級但須在啟動時輸出 `"NO sandbox and NO path isolation"` 警告。`sandbox.enabled=false` 時不印這個警告，停用警告依 AC-073-06。
 
 - AC-073-09（FR-073-09）：使用者層 `enabled: true`、`denyRead: [<密檔>]`，隔離 HOME，本機 stub：
   - 沒有鎖定：專案層 `enabled: false`、`excludedCommands` 含 `touch`、`filesystem.allowWrite` 含 `<外部目錄>`，各測一次 → `touch <外部目錄>/f` 都成功。專案層沒有 sandbox 設定，或 `denyRead: []` → 失敗；後者讀 `<密檔>` 也失敗。
@@ -661,6 +662,7 @@ CC 2.1.357，真實沙箱。managed 層以 CC 的 `--managed-settings` 旗標提
 最後一列沒有實測到：以這個旗標提供時，managed 的 `enabled: false`、`allowWrite`、`excludedCommands` 沒有作用，因此不能代表 managed 檔的行為；網域一項則因 bypassPermissions 模式不擋未列入的網域而無法分辨。
 
 # 變更紀錄
+- 2026-12-24：AC-073-06、AC-073-08 寫明停用警告只要求出現在 `ommd sandbox` 的輸出（PM 裁決，SA-093 驗收疑點 1）。
 - 2026-12-24：PM 採用 0ad2986ba；FR-073-04、AC-073-05 補 `deno` 其他子命令的判定，以及網址等開頭不分大小寫（SA-358，依 PM 裁決）。
 - 2026-12-24：FR-073-04、AC-073-05 補直譯器從標準輸入、互動輸入、`data:`、遠端取得程式碼的寫法，以及帶版本的直譯器名稱，都留在沙箱（SA-358，lead 裁決；`npm:`、`jsr:`、`http:` 與版本尾碼由 SA 依同一理由補入）。
 - 2026-12-24：FR-073-09 補 managed 的 `sandbox` 逐鍵合併，新增 AC-073-48 與實測表（SA-317，依 PM a013fe6e1）。
