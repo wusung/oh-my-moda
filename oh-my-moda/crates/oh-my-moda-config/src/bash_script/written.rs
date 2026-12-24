@@ -48,6 +48,12 @@ pub struct Token {
 }
 
 impl Token {
+    /// 展開的部分全部是 `$'…'` 時，換成實際字元的內容。
+    pub fn decoded(&self) -> Option<ShellWord> {
+        let known = !self.expansions.is_empty() && self.expansions.iter().all(|e| e.starts_with("$'"));
+        known.then(|| ShellWord::literal(&self.plain))
+    }
+
     pub(super) fn new(raw: String, word: &ShellWord, expansions: Vec<String>) -> Self {
         let mut plain = String::with_capacity(raw.len());
         let mut parts = expansions.iter();

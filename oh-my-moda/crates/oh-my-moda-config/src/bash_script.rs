@@ -15,7 +15,7 @@ mod written;
 
 pub use expansion::{Form, Source};
 pub use reading::{readings, Dialect, Reading, ShellKind};
-pub use scan::{heredoc_bodies, scan, Scan};
+pub use scan::{first_commands, heredoc_bodies, scan, Scan};
 pub use word::{Ch, ShellWord, UNKNOWN};
 pub use written::{assignment, Heading, Redirect, Token, Written};
 
@@ -129,6 +129,8 @@ enum End {
     Paren,
     /// `${ … }` 的 `}`；必須在命令開頭的位置。
     Brace,
+    /// 第一個命令。
+    First,
 }
 
 struct Heredoc {
@@ -148,11 +150,13 @@ struct Parser {
     marks: Vec<(usize, usize)>,
     /// 已讀過的 heredoc 內文長度；回溯時會重複讀取，以此限制總量。
     heredoc_work: usize,
+    /// 為了找結尾的括號而另外讀過的字元數。
+    counted: usize,
 }
 
 impl Parser {
     fn new(text: &str, nest: usize, Syntax { dialect, indexes }: Syntax) -> Self {
-        Self { chars: text.chars().collect(), pos: 0, nest, heredocs: Vec::new(), dialect, indexes, marks: Vec::new(), heredoc_work: 0 }
+        Self { chars: text.chars().collect(), pos: 0, nest, heredocs: Vec::new(), dialect, indexes, marks: Vec::new(), heredoc_work: 0, counted: 0 }
     }
 
     /// 內層文字用相同的語法解析。
@@ -176,7 +180,8 @@ impl Parser {
 
     /// `from` 到目前位置的原文。
     fn text_since(&self, from: usize) -> String {
-        self.chars[from.min(self.pos)..self.pos.min(self.chars.len())].iter().collect()
+        let to = self.pos.min(self.chars.len()); // 結尾是單獨的反斜線時，位置會超過長度
+        self.chars[from.min(to)..to].iter().collect()
     }
 
     fn at(&self, offset: usize) -> Option<char> {
@@ -203,6 +208,9 @@ impl Parser {
         let mut fd = String::new(); // 緊接在前的檔案描述子
         let mut lead = Lead::Start;
         loop {
+            if end == End::First && !out.is_empty() {
+                return Ok(());
+            }
             self.skip_blanks();
             if cmd == Simple::default() {
                 lead = Lead::Start;

@@ -62,3 +62,6 @@ impl<V: Visitor> Visitor for Recorder<'_, V> {
         self.visitor.opaque(cmd);
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) mod tests;

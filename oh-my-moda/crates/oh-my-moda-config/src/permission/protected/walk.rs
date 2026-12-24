@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use super::expand::{expanded, tilde};
 use super::vars::Vars;
 use super::wrapper::{unwrap, Unwrapped};
-use crate::bash_script::{Ch, Item, Op, ShellWord, Simple};
+use super::command::base_name;
+use crate::bash_script::{Ch, Item, Op, ShellWord, Simple, Token};
 use crate::permission::lexical_normalize;
 use crate::permission::resolve::resolve_path;
 
@@ -177,10 +178,43 @@ fn command_word(words: &[ShellWord]) -> Option<usize> {
     }
 }
 
+/// 以 `$'…'` 寫成的部分換成實際的字元：`$'rm' -rf /` 就是 `rm -rf /`，`> $'.git/x'` 會寫入 `.git/x`。
+/// `rm` 的引數不換，仍當成看不出內容的刪除目標。
+fn decoded(cmd: &Simple) -> Option<Simple> {
+    let written = &cmd.written;
+    if !written.words.iter().chain(written.redirects.iter().map(|r| &r.target)).any(|t| t.decoded().is_some()) {
+        return None;
+    }
+    let mut out = cmd.clone();
+    for redirect in &written.redirects {
+        let Some(target) = redirect.target.decoded() else { continue };
+        if matches!(redirect.op, "<" | "<>") {
+            out.reads.push(target.clone());
+        }
+        if redirect.op.contains('>') {
+            out.writes.push(target);
+        }
+    }
+    let word = |at: usize| written.words.get(at).and_then(Token::decoded);
+    while let Some(at) = command_word(&out.words).filter(|at| out.words[*at].is_unknown()) {
+        let Some(name) = word(at) else { break };
+        out.words[at] = name;
+    }
+    // 指令之前的變數指定不換：整個換掉就不再是指定
+    if let Some(name) = command_word(&out.words).filter(|at| !matches!(base_name(&out.words[*at].text()).as_str(), "rm" | "rmdir")) {
+        for at in name + 1..out.words.len() {
+            out.words[at] = word(at).unwrap_or_else(|| out.words[at].clone());
+        }
+    }
+    Some(out)
+}
+
 fn simple<V: Visitor>(visitor: &mut V, cmd: &Simple, state: &mut State, before: Op, after: Op) {
     for sub in &cmd.subs {
         run(visitor, sub, &mut state.subshell());
     }
+    let decoded = decoded(cmd);
+    let cmd = decoded.as_ref().unwrap_or(cmd);
     visitor.redirects(cmd, state);
     for word in cmd.words.iter().map(ShellWord::text) {
         // `HOME=…`、`export HOME=…`、`unset HOME`、`read HOME` 之後 `~` 無法得知

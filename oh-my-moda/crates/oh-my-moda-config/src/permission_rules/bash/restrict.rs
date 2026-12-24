@@ -63,7 +63,9 @@ pub(super) fn texts(command: &str, readings: &[Reading], shell: ShellKind) -> Te
         texts.walk(&reading.items);
         texts.unclear |= reading.parsed.is_err() || !is_complete(&reading.items);
     }
-    if texts.unclear {
+    if readings.iter().any(|r| r.parsed.is_err()) {
+        texts.fragment(command);
+    } else if texts.unclear {
         for words in rough(command) {
             texts.words(&words, 0);
         }

@@ -1,7 +1,8 @@
 //! 執行命令的 shell，以及同一個命令的各種解讀（D-225，REQ-320 FR-320-08）。
 
 use super::leading::{indexes, Indexes};
-use super::{parse_as, Broken, Item};
+use super::word::operator_is_swallowed;
+use super::{is_brace_substitution, parse_as, Broken, Item};
 
 /// 執行命令的 shell。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -55,9 +56,14 @@ pub struct Reading {
 /// 所有解讀都要判定：任一種符合就限制，全部符合才放行。
 pub fn readings(command: &str, shell: ShellKind) -> Vec<Reading> {
     let indexes = indexes(command);
-    let differs = indexes.len() > 1 || ["$'", "$[", "[[", "(("].iter().any(|s| command.contains(s));
+    // bash 5.2 以前與 dash 都沒有 `${ 命令; }`，讀成一般的 `${…}`
+    let old = command.match_indices("${").any(|(at, _)| is_brace_substitution(&command[at..]));
+    let dialects = if old { ShellKind::Sh.dialects() } else { shell.dialects() };
+    let differs = old
+        || indexes.len() > 1 || ["$'", "$[", "[[", "(("].iter().any(|s| command.contains(s))
+        || command.match_indices("${").any(|(at, _)| operator_is_swallowed(command[at + 2..].chars()));
     let mut out: Vec<Reading> = Vec::new();
-    for dialect in shell.dialects() {
+    for dialect in dialects {
         let syntaxes = match dialect {
             Dialect::Bash => indexes,
             Dialect::Dash if differs => &[Indexes::Grammar],

@@ -10,6 +10,12 @@ use crate::permission_rules::{rule_matches, RuleDecision, RuleList};
 use crate::settings::PermissionsSettings;
 
 #[cfg(target_os = "linux")]
+mod batch;
+#[cfg(target_os = "linux")]
+mod braces;
+#[cfg(target_os = "linux")]
+mod characters;
+#[cfg(target_os = "linux")]
 mod differential;
 mod random;
 #[cfg(target_os = "linux")]

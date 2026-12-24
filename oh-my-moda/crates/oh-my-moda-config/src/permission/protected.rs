@@ -75,5 +75,7 @@ pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
     }
 }
 
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) use later::tests::visited;
 #[cfg(all(test, unix))]
 mod tests;

@@ -76,6 +76,20 @@ impl ShellWord {
 
 pub(super) type Subs = Vec<Vec<Item>>;
 
+/// dash 把 `${X'…`、`${X:'…`、`${X:}` 中的這個字元當成運算子，不是引號的開頭或結尾。`after` 是 `${` 之後的文字。
+pub(super) fn operator_is_swallowed(after: impl Iterator<Item = char>) -> bool {
+    let mut rest = after.peekable();
+    // 名稱：識別字，或一個特殊字元
+    let named = |c: &char| c.is_ascii_alphanumeric() || *c == '_';
+    if rest.next().is_some_and(|c| named(&c)) {
+        while rest.next_if(named).is_some() {}
+    }
+    match rest.next() {
+        Some(':') => matches!(rest.next(), Some('\'' | '"' | '\\' | '`' | '$' | '{' | '}')),
+        next => matches!(next, Some('\'' | '"' | '\\' | '`' | '$' | '{')),
+    }
+}
+
 /// 每個 `)` 之前都有對應的 `(`。
 fn is_balanced(text: &str) -> bool {
     let mut depth = 0i64;
@@ -330,12 +344,20 @@ impl Parser {
             }
             Some('[') if self.dialect == Dialect::Bash => {
                 self.pos += 2;
+                let start = self.pos;
                 self.enclosed(']', true, subs)?;
+                // bash 找 `]` 時不略過 `${…}`；結尾的位置有兩種可能時視為看不懂
+                if self.counted_end(start, ('[', ']'), 1) != Some(self.pos) {
+                    return Err(Broken);
+                }
                 Some(Source::Command { prints_dir: false })
             }
             Some('{') => {
                 self.pos += 2;
                 let start = self.pos;
+                if self.dialect == Dialect::Dash && operator_is_swallowed(self.chars[start..].iter().copied()) {
+                    return Err(Broken);
+                }
                 self.enclosed('}', bare, subs)?;
                 let inner: String = self.chars[start..self.pos - 1].iter().collect();
                 Some(Source::braced(&inner))
@@ -380,7 +402,7 @@ impl Parser {
 
     pub(super) fn at_brace_substitution(&self) -> bool {
         let next: String = self.chars[self.pos..].iter().take(3).collect();
-        is_brace_substitution(&next)
+        self.dialect == Dialect::Bash && is_brace_substitution(&next)
     }
 
     /// `$((…))`、`((…))` 是算術式或以子 shell 開頭的命令替換。先當成命令解析（只會多找出命令），
@@ -389,6 +411,10 @@ impl Parser {
         let (start, nest, known, docs) = (self.pos, self.nest, subs.len(), self.heredocs.len());
         self.pos += before + 1;
         if self.substitution(subs, End::Paren).is_ok() && self.heredocs.len() == docs {
+            // 當成算式時 shell 只計算括號，不理會其中的 `${` 是否有結尾
+            if self.counted_end(start + before + 2, ('(', ')'), 2) != Some(self.pos) {
+                return Err(Broken);
+            }
             return self.math(&self.text_since(start + before + 1), subs);
         }
         // 限制回溯的層數，避免巢狀時重複解析的次數成倍增加
@@ -398,14 +424,10 @@ impl Parser {
         (self.pos, self.nest) = (start + before + 2, nest);
         self.heredocs.truncate(docs);
         subs.truncate(known);
-        let mut depth = 2;
-        while depth > 0 {
-            match self.at(0).ok_or(Broken)? {
-                '(' => depth += 1,
-                ')' => depth -= 1,
-                _ => {}
-            }
-            self.pos += 1;
+        self.pos = self.counted_end(start + before + 2, ('(', ')'), 2).ok_or(Broken)?;
+        // 兩個 `)` 不相鄰：`$((a) <<'E')` 是命令替換，不是算式
+        if self.counted_end(start + before + 2, ('(', ')'), 1) != Some(self.pos - 1) {
+            return Err(Broken);
         }
         let inner: String = self.chars[start + before + 2..self.pos - 1].iter().collect();
         Parser::new(&inner, nest + 1, self.syntax()).expansions(subs)?;
@@ -444,7 +466,12 @@ impl Parser {
                 }
                 '<' | '>' if bare && close == '}' && self.at(1) == Some('(') => {
                     self.pos += 2;
+                    let from = self.pos;
                     self.substitution(subs, End::Paren)?;
+                    // bash 找結尾時不看 `<(`，其中的 `}` 就是結尾
+                    if self.chars[from..self.pos].contains(&'}') {
+                        return Err(Broken);
+                    }
                 }
                 c @ ('[' | ']') if close == ']' => {
                     depth = if c == '[' { depth + 1 } else { depth - 1 };
@@ -452,6 +479,7 @@ impl Parser {
                 }
                 '\\' => self.pos += 2,
                 '\'' if bare => self.single_quoted(&mut ignored)?,
+                '\'' => self.quote_in_quoted_braces()?,
                 '"' => {
                     self.pos += 1;
                     self.double_quoted(&mut ignored, subs)?;
@@ -461,6 +489,52 @@ impl Parser {
                 _ => self.pos += 1,
             }
         }
+    }
+
+    /// 從 `start` 開始只計算 `open`、`close` 的數量（已有 `depth` 層），最後一個結尾的下一個位置。
+    /// 引號內的算不算取決於寫法，兩種結果不同時回傳 `None`。
+    fn counted_end(&mut self, start: usize, (open, close): (char, char), depth: usize) -> Option<usize> {
+        let mut counted = 0;
+        let mut count = |quotes: bool| {
+            let (mut depth, mut at, mut quote) = (depth, start, None);
+            while let Some(c) = self.chars.get(at) {
+                at += 1;
+                counted += 1;
+                match c {
+                    '\\' if quotes && quote != Some('\'') => at += 1,
+                    c if quote.is_some() => quote = quote.filter(|q| q != c),
+                    '\'' | '"' if quotes => quote = Some(*c),
+                    c if *c == open => depth += 1,
+                    c if *c == close => depth -= 1,
+                    _ => {}
+                }
+                if depth == 0 {
+                    return Some(at);
+                }
+            }
+            None
+        };
+        let end = count(false).filter(|end| count(true) == Some(*end));
+        self.counted += counted;
+        end
+    }
+
+    /// 雙引號或 here-doc 內的 `${…'…}`：單引號成對還是一般文字，取決於運算子與 bash 的模式（POSIX 模式可由
+    /// 環境或 `set` 改變）。兩種讀法結果相同才繼續，否則視為看不懂。
+    fn quote_in_quoted_braces(&mut self) -> Result<(), Broken> {
+        let ansi = self.pos > 0 && self.chars[self.pos - 1] == '$';
+        self.pos += 1;
+        let rest = &self.chars[self.pos..];
+        let Some(end) = rest.iter().position(|c| *c == '\'') else {
+            // `"${X:-it's}"`：成對的讀法找不到結尾，後面都不會執行
+            return if ansi { Err(Broken) } else { Ok(()) };
+        };
+        let inner = &rest[..end];
+        // `\n` 等在兩種讀法中都只是文字
+        let escapes = |i: usize| inner.get(i + 1).is_some_and(char::is_ascii_alphanumeric);
+        let same = inner.iter().enumerate().all(|(i, c)| if *c == '\\' { escapes(i) } else { !matches!(c, '"' | '`' | '$' | '{' | '}') });
+        self.pos += end + 1;
+        if same { Ok(()) } else { Err(Broken) }
     }
 
     pub(super) fn backquote(&mut self, word: &mut ShellWord, subs: &mut Subs) -> Result<(), Broken> {

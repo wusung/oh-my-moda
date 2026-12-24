@@ -9,7 +9,7 @@ use super::super::evaluated::{computes, has_substitution, octal_decoded};
 use super::super::prefix::restrict_positions;
 use super::super::segment::{assignment, base_name, join, readings, rough};
 use super::{Hidden, Texts};
-use crate::bash_script::{heredoc_bodies, index_readings, scan, substitutions, Item, Token};
+use crate::bash_script::{first_commands, heredoc_bodies, index_readings, scan, substitutions, Item, Token};
 
 #[derive(Default)]
 pub(super) struct Later {
@@ -23,6 +23,9 @@ pub(super) struct Later {
     evaluated: HashSet<String>,
     ran: HashSet<String>,
     seen: HashSet<String>,
+    broken: HashSet<String>,
+    /// 解析 `broken` 用掉的字元數。
+    broken_work: usize,
     /// 含命令替換寫法的字面文字。
     literals: Vec<String>,
     /// 有執行點時當成命令的文字。
@@ -31,6 +34,9 @@ pub(super) struct Later {
     code: Vec<String>,
     hidden: Hidden,
 }
+
+/// 看不懂的文字最多解析多少字元。
+const MAX_BROKEN: usize = 100_000;
 
 impl Later {
     pub fn into_hidden(self) -> Hidden {
@@ -89,8 +95,17 @@ impl Texts {
         self.later.hidden.items.push(items);
     }
 
-    /// 解析不了的文字：粗略切段。
-    fn fragment(&mut self, text: &str) {
+    /// 解析不了的文字：粗略切段，並從每一個可能的開頭各解析一個命令。
+    pub(super) fn fragment(&mut self, text: &str) {
+        if !self.later.broken.insert(text.to_string()) {
+            return;
+        }
+        let mut left = MAX_BROKEN.saturating_sub(self.later.broken_work);
+        first_commands(text, &mut left).into_iter().for_each(|items| self.found(items));
+        self.later.broken_work = MAX_BROKEN - left;
+        if left == 0 {
+            self.give_up();
+        }
         for words in rough(text) {
             self.words(&words, 0);
             let removes = |at: &usize| words.get(*at).is_some_and(|w| matches!(base_name(&w.plain), "rm" | "rmdir"));

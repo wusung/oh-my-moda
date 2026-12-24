@@ -314,7 +314,7 @@ impl Writer {
 }
 
 /// 函式可以無限呼叫自己；`( )` 之間只有空白就可能是定義。
-fn may_define_a_function(command: &str) -> bool {
+pub(super) fn may_define_a_function(command: &str) -> bool {
     command.match_indices('(').any(|(i, _)| command[i + 1..].trim_start_matches([' ', '\t', '\n', '\\']).starts_with(')'))
 }
 

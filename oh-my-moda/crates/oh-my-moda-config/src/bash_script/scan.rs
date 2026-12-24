@@ -4,7 +4,7 @@
 use super::leading::indexes;
 use super::reading::{Dialect, Syntax};
 use super::word::Subs;
-use super::{Broken, End, Parser, ShellWord};
+use super::{Broken, End, Item, Parser, ShellWord};
 
 /// [`scan`] 的結果。
 #[derive(Debug, Default)]
@@ -31,6 +31,39 @@ pub fn scan(text: &str, work: &mut usize) -> Scan {
             } else if found.subs[from..] == found.subs[first.clone()] {
                 found.subs.truncate(from); // 與第一種讀法相同
             }
+        }
+    }
+    found
+}
+
+/// 看不懂的文字中可能的命令：從開頭與每一個分隔符號之後各解析一個命令，不理會引號。
+/// shell 不論怎麼切開，命令都從其中一處開始。`work` 用完時不完整。
+pub fn first_commands(text: &str, work: &mut usize) -> Vec<Vec<Item>> {
+    const SEPARATORS: &str = ";&|\n(){`";
+    let mut parser = Parser::new(text, 0, Dialect::Bash.into());
+    let mut found = Vec::new();
+    for start in 0..parser.chars.len() {
+        if start > 0 && !SEPARATORS.contains(parser.chars[start - 1]) {
+            continue;
+        }
+        if *work == 0 {
+            break;
+        }
+        parser.restart(start);
+        let mut items = Vec::new();
+        if parser.script(&mut items, End::First).is_err() {
+            // `mm`'}`：後半看不懂時，只看到下一個分隔符號為止
+            let rest = &parser.chars[start..];
+            let part: String = rest.iter().take_while(|c| !SEPARATORS.contains(**c)).collect();
+            let mut short = Vec::new();
+            let _ = Parser::new(&part, 0, Dialect::Bash.into()).script(&mut short, End::First);
+            if !short.is_empty() && !found.contains(&short) {
+                found.push(short);
+            }
+        }
+        *work = work.saturating_sub(parser.pos.saturating_sub(start) + parser.counted + 1);
+        if !items.is_empty() && !found.contains(&items) {
+            found.push(items);
         }
     }
     found
@@ -113,11 +146,9 @@ fn every_start(text: &str, syntax: Syntax, work: &mut usize, found: &mut Scan) {
             found.gave_up = true;
             return;
         }
-        (parser.nest, parser.heredoc_work) = (0, 0);
-        parser.heredocs.clear();
-        parser.marks.clear();
+        parser.restart(start);
         let done = parser.start(c, &mut found.subs);
-        *work = work.saturating_sub(parser.pos.min(parser.chars.len()).saturating_sub(start) + 1);
+        *work = work.saturating_sub(parser.pos.min(parser.chars.len()).saturating_sub(start) + parser.counted + 1);
         if done.is_ok() || (c == '`' && parser.pos >= parser.chars.len()) {
             continue;
         }
@@ -131,6 +162,12 @@ fn every_start(text: &str, syntax: Syntax, work: &mut usize, found: &mut Scan) {
 }
 
 impl Parser {
+    fn restart(&mut self, at: usize) {
+        (self.pos, self.nest, self.heredoc_work, self.counted) = (at, 0, 0, 0);
+        self.heredocs.clear();
+        self.marks.clear();
+    }
+
     fn start(&mut self, c: char, subs: &mut Subs) -> Result<(), Broken> {
         let mut ignored = ShellWord::default();
         match c {

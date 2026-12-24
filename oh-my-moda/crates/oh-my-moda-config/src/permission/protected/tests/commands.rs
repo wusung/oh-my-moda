@@ -174,3 +174,29 @@ fn unusual_environment() {
     assert!(matches!(hit("cd && rm -rf x", "/srv/a/b"), Some(Hit::CriticalRemoval(_))));
     assert_eq!(hit("rm -rf x", "/srv/a/b"), None);
 }
+
+/// D-225 修正輪 5：分不清楚 `${…}` 的結尾時，後面的命令仍要判定；`$'…'` 寫成的名稱與路徑也是。
+#[test]
+fn commands_after_ambiguous_quotes_are_checked() {
+    let fx = Fx::new();
+    let wrap = |command: &str| {
+        [
+            format!("echo \"${{HOME:-'\"'}}\"; {command}; echo \"'\"'}}\" # '"),
+            format!("echo \"${{NOPE:='\"'}}\"; {command}; echo \"'\"'}}\" # '"),
+            format!("echo \"${{HOME#'\"'}}\"; {command}; echo \"'\"'}}\" # '"),
+            format!("echo \"${{HOME/'\"'/x}}\"; {command}; echo \"'\"'/x}}\" # '"),
+            format!("echo \"${{NOPE:-'}}'}}\"; {command}; echo \"'}}\" # '"),
+            format!("cat <<E\n${{NOPE:-'\"'}}\nE\n{command}\ncat <<E\n'\"'}}\nE"),
+            format!("echo \"${{NOPE:-'$({command})'}}\""),
+        ]
+    };
+    for command in ["touch .git/x", "echo x > .git/x", "touch $'.git/x'", "echo x > $'.git/x'", "$'touch' .git/x"] {
+        fx.protected(&wrap(command).each_ref().map(String::as_str));
+        fx.protected(&[command]);
+    }
+    for command in ["rm -rf /", "$'rm' -rf /", "$'sudo' $'r\\x6d' -rf /"] {
+        fx.critical(&wrap(command).each_ref().map(String::as_str));
+        fx.critical(&[command]);
+    }
+    fx.ordinary(&["echo \"${X:-it's}\"; touch a", "echo \"${X%.*}\" > out", "touch $'a'", "D=$'a' touch b", "echo \"${X:-'\"'}\"; touch a"]);
+}
