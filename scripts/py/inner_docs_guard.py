@@ -31,7 +31,7 @@ WRAPPERS = {"command", "env", "exec", "nice", "nohup", "sudo", "time"}
 RE_REDIR = re.compile(r"(?:^|[^<>&0-9])(?:[0-9]?>>?|&>>?)\|?\s*([^\s;&|<>()]+)")
 RE_PYOPEN = re.compile(r"\bopen\(\s*[rbuf]*[\"']([^\"']+)[\"']\s*,\s*(?:mode\s*=\s*)?[rbuf]*[\"'][rbt+]*[wax]")
 RE_PYPATH = re.compile(r"\bPath\(\s*[rbuf]*[\"']([^\"']+)[\"']\s*\)\s*\.\s*(?:write_text|write_bytes|touch|mkdir)\b")
-RE_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*([\"']?)([A-Za-z_][\w]*)\1")
+RE_HEREDOC = re.compile(r"(?<![<\d)])<<(?!<)-?\s*([\"']?)([A-Za-z_][\w]*)\1")
 
 
 def outer_of(rel):
@@ -113,8 +113,10 @@ def _clean(cmd):
             while i < n and cmd[i] != "\n":
                 i += 1
             continue
-        elif c == "\n":
-            c = " ; "
+        elif c == "\n":   # 換行 → " ; "，逐字放入，讓下一行行首的 # 也認得是註解（PR-750 review 第 4 輪）
+            out.extend(" ; ")
+            i += 1
+            continue
         elif c.isdigit() and (not out or out[-1].isspace() or out[-1] in OPS):
             j = i
             while j < n and cmd[j].isdigit():

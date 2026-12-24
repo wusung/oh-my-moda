@@ -77,7 +77,7 @@ class Hook(Base):
         for c in (f"# 寫筆記\necho x > {n}/A.md", f"echo PR#750; echo x > {n}/A.md", f"x=a; echo ${{x#a}}; touch {n}/A.md",
                   f"echo a # 註解 > {self.R}/docs/x.md\ncp /tmp/a.md {n}/B.md", f"cp /tmp/a.md {n}/B.md 2>/dev/null",
                   f"cp /tmp/a.md {n}/B.md 2>&1", f"mv /tmp/a.md {n}/B.md 2> /dev/null", f"echo x &> {n}/A.md",
-                  f"echo x >| {n}/A.md", f"echo x &>> {n}/A.md", f"echo x 1>{n}/A.md", f"echo x >&{n}/A.md"):
+                  f"echo x >| {n}/A.md", f"echo x &>> {n}/A.md", f"echo x 1>{n}/A.md", f"echo x >&{n}/A.md", f"ls\n# don't\ncp /tmp/a.md {n}/B.md", f"echo $((1<<n))\ntouch {n}/A.md"):
             self.assertIsNotNone(self.hook("Bash", command=c), c)
 
     def test_bash_line_continuation_denied(self):
@@ -97,7 +97,7 @@ class Hook(Base):
     def test_bash_comment_only_allowed(self):
         n = f"{self.R}/oh-my-moda/docs/notes/swe"
         for c in (f"# echo x > {n}/A.md", f"ls # touch {n}/A.md", f"echo '#' > {self.R}/docs/x.md", f"cp /tmp/a.md {self.R}/docs/qa/B.md 2>&1",
-                  f"echo x 2>&1 >{self.R}/docs/qa/B.md", f"echo '{n}/A.md # x' 2>/dev/null"):
+                  f"echo x 2>&1 >{self.R}/docs/qa/B.md", f"echo '{n}/A.md # x' 2>/dev/null", f"ls\n# echo x > {n}/A.md", f"ls\n  # touch {n}/A.md\necho ok"):
             self.assertIsNone(self.hook("Bash", command=c), c)
 
     def test_bash_allowed(self):
