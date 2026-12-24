@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-796-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 7c2f27fb57289dcff5d43fead2a37f79fb578595
+**Review：** FAIL
+- scripts/py/wt_target_gc.py｜需求待釐清｜judge() 先以 PG.covering(facts.unk) KEEP，早於 busy_procs 的孤兒 ommd 例外；D-187 後 ommd 的 exe 恆讀不到，原依 exe 判定的孤兒例外對它失效。無證據的 ommd（例：只有 cmdline `ommd --interactive`、無 PWD）會讓 target、sandbox_gc、tmp_gc、wt-cleanup 全部 KEEP，與 2026-12-23 孤兒例外要解的「target/ 永遠 KEEP」相反；wt_target_gc.py 文件頭未同步此順序。需裁決：無證據 ommd 是否維持全域涵蓋，或孤兒 ommd（ppid=1、無 pane）改以證據定位。
+- scripts/py/proc_guard.py｜需求待釐清｜probe() 的證據取自 /proc/<pid>/environ（PWD、OLDPWD、TMPDIR）與 argv，為行程啟動時快照，行程自行 chdir 後不更新。有非空證據但不指向實際所在 worktree 時（例：PWD＝repo 根），covers() 不涵蓋該 worktree，清理仍可刪其下目錄，與 lifecycle §7「不確定就不刪」不一致。需裁決：是否接受此殘餘風險並寫入文件，或改為只要 ommd 證據未排除該 worktree 即涵蓋。
+
+已完整讀完 PR.diff（1097 行）與 checks.md、files.txt。未發現明確實作缺陷（測試期望與程式碼一致；reference 文件 scripts.md、lifecycle.md、automation.md 已同步 D-187 分類）。checks.md 列的 scripts/tests/hooks-test.sh:789-790 為既有的負面測試樣本，未在本 PR diff 內，非本 PR 引入。兩項需求待釐清需 coordinator 裁決後重推。

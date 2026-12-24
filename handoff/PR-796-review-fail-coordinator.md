@@ -63,6 +63,29 @@
 > 
 > 本次審查範圍為 18 個檔、+525／-46，對應 commit 9e930308f（hooks-test fixture）與 53f4844b0（D-187：讀不到 /proc 連結的行程不視為閒置）。D-187 判準、覆蓋規則（證據須等於或在候選之下，家目錄類上層證據不涵蓋子路徑）、無證據 ommd 涵蓋全部、非 ommd 守護程序不涵蓋、wt-cleanup 的 UNKCOV 失敗即 ALL（fail-closed）、tmp_gc／sandbox_gc／wt_sweommd／park_wait 的接線與假 /proc 測試均與 commit 宣稱一致，未見實作錯誤。未改動 scripts/py/pr_policy.py，無資源類／策略面路徑。自動檢查的「疑似憑證」hooks-test.sh:789–790 位於本 PR diff 之外（diff 僅改第 39 行），屬既有內容；本審查工具無法讀取 PR head 上該行，未能逐字驗證，建議 coordinator 確認是否為測試用假值。非阻擋的細節：test_wt_target_gc.py 新增的測試同時設定 WT_TARGET_GC_PROC 與 WT_SWEOMMD_PROC，diff 內未見新增程式讀取前者，實際生效者待 coordinator 確認；test_tmp_gc.py 末行補了換行，屬無關的格式變動。
 
+## 退回（head 7c2f27fb57289dcff5d43fead2a37f79fb578595）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `53f4844b06eb82f153ebdc15356e5c594b91b998`；handoff/PR-796-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `9e930308f4bfcc4e044213890005b2016a05db14`；handoff/PR-796-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `b16db714b507608883b455ed71bdf4557b88115f`；handoff/PR-796-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `7c2f27fb57289dcff5d43fead2a37f79fb578595`；handoff/PR-796-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-796-review.md）]
+> **Head：** 7c2f27fb57289dcff5d43fead2a37f79fb578595
+> **Review：** FAIL
+> - scripts/py/wt_target_gc.py｜需求待釐清｜judge() 先以 PG.covering(facts.unk) KEEP，早於 busy_procs 的孤兒 ommd 例外；D-187 後 ommd 的 exe 恆讀不到，原依 exe 判定的孤兒例外對它失效。無證據的 ommd（例：只有 cmdline `ommd --interactive`、無 PWD）會讓 target、sandbox_gc、tmp_gc、wt-cleanup 全部 KEEP，與 2026-12-23 孤兒例外要解的「target/ 永遠 KEEP」相反；wt_target_gc.py 文件頭未同步此順序。需裁決：無證據 ommd 是否維持全域涵蓋，或孤兒 ommd（ppid=1、無 pane）改以證據定位。
+> - scripts/py/proc_guard.py｜需求待釐清｜probe() 的證據取自 /proc/<pid>/environ（PWD、OLDPWD、TMPDIR）與 argv，為行程啟動時快照，行程自行 chdir 後不更新。有非空證據但不指向實際所在 worktree 時（例：PWD＝repo 根），covers() 不涵蓋該 worktree，清理仍可刪其下目錄，與 lifecycle §7「不確定就不刪」不一致。需裁決：是否接受此殘餘風險並寫入文件，或改為只要 ommd 證據未排除該 worktree 即涵蓋。
+> 
+> 已完整讀完 PR.diff（1097 行）與 checks.md、files.txt。未發現明確實作缺陷（測試期望與程式碼一致；reference 文件 scripts.md、lifecycle.md、automation.md 已同步 D-187 分類）。checks.md 列的 scripts/tests/hooks-test.sh:789-790 為既有的負面測試樣本，未在本 PR diff 內，非本 PR 引入。兩項需求待釐清需 coordinator 裁決後重推。
+
 ## Reply
 
 ### Reply（coordinator 2026-12-24 23:12:31）
