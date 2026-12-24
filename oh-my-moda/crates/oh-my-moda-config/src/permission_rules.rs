@@ -16,6 +16,8 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use crate::tool_names;
+
 pub mod bash;
 mod mcp;
 pub use mcp::*;
@@ -75,51 +77,8 @@ pub struct PermissionInspection {
     pub writable_target: PathBuf,
 }
 
-/// 已知工具名稱（小寫比較；D-007 對齊 Claude Code 工具集）。
-/// 保留 ommd 內建工具（memory 等）；另接受 `mcp__<server>__<tool>`
-/// 形式的 MCP 工具規則；tool-name 位置支援 `*`
-/// （如 `mcp__server__*`、`mcp__*__tool`），見 FR-153-25 / OQ-9；比對語意見 [`mcp`]。
-pub const KNOWN_TOOLS: &[&str] = &[
-    // ommd 內建
-    "bash",
-    "read",
-    "write",
-    "edit",
-    "fs", // 已移除的工具（D-182）；舊規則仍可寫，不警告也不換算成其他工具
-    "glob",
-    "grep",
-    "webfetch",
-    "memory",
-    "agent",
-    "task",
-    // Claude Code 對齊（D-007）
-    "multiedit",
-    "notebookedit",
-    "notebookread",
-    "ls",
-    "websearch",
-    "skill",
-    "slashcommand",
-    "todowrite",
-    "killbash",
-    "bashoutput",
-    "enterplanmode",
-    "enterworktree",
-    "exitplanmode",
-    "exitworktree",
-    "exitworktreetool",
-    "askuserquestion",
-    "toolsearch",
-    "monitor",
-    "croncreate",
-    "cronlist",
-    "crondelete",
-    "remotetrigger",
-    "listmcpresourcestool",
-    "readmcpresourcetool",
-    "mcp", // 已移除的通用工具；deny／ask 仍涵蓋全部 MCP 工具
-];
-
+/// 工具名稱的寫法。`mcp__<server>__<tool>` 可含 `*`（如 `mcp__server__*`、`mcp__*__tool`），
+/// 見 FR-153-25 / OQ-9；比對語意見 [`mcp`]。
 fn is_tool_name(s: &str) -> bool {
     if s.starts_with("mcp__") {
         return mcp::is_rule_name(s);
@@ -138,11 +97,7 @@ pub fn is_known_tool(name: &str) -> bool {
     if lower.starts_with("mcp__") {
         return is_tool_name(&lower);
     }
-    KNOWN_TOOLS.contains(&lower.as_str())
-}
-
-fn known_tools_hint() -> String {
-    KNOWN_TOOLS.join(", ")
+    tool_names::is_known(name)
 }
 
 /// 檢查 glob-ish pattern 的語法（僅語法層，不做語意可滿足性分析）。
@@ -306,7 +261,7 @@ pub fn check_rule(rule: &str) -> Result<(), String> {
     if !is_known_tool(&tool) {
         return Err(format!(
             "未知工具 '{tool}'；已知工具：{}；MCP 工具請用 mcp__<server>__<tool>",
-            known_tools_hint()
+            tool_names::hint()
         ));
     }
     match parsed.pattern {
@@ -607,53 +562,31 @@ pub(crate) fn glob_match(pattern: &str, value: &str) -> bool {
     pi == p.len()
 }
 
-/// 規則的工具名是否指 `tool`（都是小寫）。`ExitWorktree` 在 ommd 的名稱是 `ExitWorktreeTool`，兩種寫法都有效（D-249）。
-pub(crate) fn same_tool(rule: &str, tool: &str) -> bool {
-    let is_exit = |name: &str| matches!(name, "exitworktree" | "exitworktreetool");
-    rule == tool || (is_exit(rule) && is_exit(tool))
-}
-
-/// 判斷單一規則是否匹配（tool_name 為 Claude Code 工具名，比對不分大小寫）。
+/// 判斷單一規則是否匹配；名稱對照見 [`tool_names`]。
 /// 無法解析的規則一律不命中（由 [`invalid_deny_rules`] 回報）。
 pub fn rule_matches(rule: &str, tool_name: &str, main_arg: Option<&str>) -> bool {
+    applies(rule, RuleList::Ask, tool_name, main_arg)
+}
+
+/// 同 [`rule_matches`]，依規則所屬的清單判斷：不帶內容的 deny `Agent` 也涵蓋 subagent 工具（D-095）。
+fn applies(rule: &str, list: RuleList, tool_name: &str, main_arg: Option<&str>) -> bool {
     if check_rule(rule).is_err() {
         return false;
     }
     let Some((tool, pattern)) = parse_rule_parts(rule) else {
         return false;
     };
-    let tool_l = tool.to_ascii_lowercase();
-    let name_l = tool_name.to_ascii_lowercase();
-    // 工具名位置支援 `*`（僅 mcp__<server>__<tool> 的末段），以 glob 比對
-    let name_match = if tool_l.contains('*') {
-        glob_match(&tool_l, &name_l)
-    } else {
-        same_tool(&tool_l, &name_l)
+    // 裸工具名 == Tool(**)
+    let Some(p) = pattern.filter(|p| p != "**" && p != "*") else {
+        return tool_names::matches(&tool, tool_name) || (list == RuleList::Deny && tool_names::bare_deny_covers(&tool, tool_name));
     };
-    if !name_match {
-        return false;
-    }
-    match pattern.as_deref() {
-        None => true, // 裸工具名 == Tool(**)
-        Some("**") | Some("*") => true,
-        Some(p) => match main_arg {
-            Some(arg) => pattern_matches(p, arg),
-            // 此工具沒有可比對的主參數：只有全匹配規則能命中
-            None => false,
-        },
-    }
+    // 此工具沒有可比對的主參數時，只有全匹配規則能命中
+    tool_names::matches(&tool, tool_name) && main_arg.is_some_and(|arg| pattern_matches(&p, arg))
 }
 
 /// 回傳第一條命中的規則（原文）；無命中回傳 `None`。
-pub fn first_matching_rule(
-    rules: &[String],
-    tool_name: &str,
-    main_arg: Option<&str>,
-) -> Option<String> {
-    rules
-        .iter()
-        .find(|r| rule_matches(r, tool_name, main_arg))
-        .cloned()
+fn first_matching_rule(rules: &[String], list: RuleList, tool_name: &str, main_arg: Option<&str>) -> Option<String> {
+    rules.iter().find(|r| applies(r, list, tool_name, main_arg)).cloned()
 }
 
 /// 回傳第一條命中的 deny 規則（原文）；無命中回傳 `None`。
@@ -662,7 +595,7 @@ pub fn deny_rule_violation(
     tool_name: &str,
     main_arg: Option<&str>,
 ) -> Option<String> {
-    first_matching_rule(rules, tool_name, main_arg)
+    first_matching_rule(rules, RuleList::Deny, tool_name, main_arg)
 }
 
 /// 規則評估結果（deny > ask > allow 的優先序見 [`evaluate_rules`]）。
@@ -691,13 +624,13 @@ pub fn evaluate_rules(
     if let Some(command) = main_arg.filter(|_| tool_name.eq_ignore_ascii_case("bash")) {
         return bash::judge(allow, ask, deny, command, None).decision;
     }
-    if let Some(r) = first_matching_rule(deny, tool_name, main_arg) {
+    if let Some(r) = first_matching_rule(deny, RuleList::Deny, tool_name, main_arg) {
         return RuleDecision::Deny(r);
     }
-    if let Some(r) = first_matching_rule(ask, tool_name, main_arg) {
+    if let Some(r) = first_matching_rule(ask, RuleList::Ask, tool_name, main_arg) {
         return RuleDecision::Ask(r);
     }
-    if let Some(r) = first_matching_rule(allow, tool_name, main_arg) {
+    if let Some(r) = first_matching_rule(allow, RuleList::Allow, tool_name, main_arg) {
         return RuleDecision::Allow(r);
     }
     RuleDecision::Unmatched

@@ -5,6 +5,7 @@ use std::sync::{Arc, LazyLock, RwLock};
 
 use super::matcher::{Anchor, PathPattern};
 use crate::permission_rules::{check_rule, parse_rule_parts, RuleList};
+use crate::tool_names::canonical;
 
 /// 帶路徑的規則所屬的類別。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,7 +68,7 @@ pub(super) fn parse(rule: &str, list: RuleList) -> Form {
         return Form::Inert;
     }
     let Some((tool, pattern)) = parse_rule_parts(rule) else { return Form::Inert };
-    let tool = tool.to_ascii_lowercase();
+    let tool = canonical(&tool);
     let Some(pattern) = pattern.filter(|p| p != "*") else { return Form::Bare(tool) };
     let strict = list != RuleList::Allow;
     let subject = match tool.as_str() {

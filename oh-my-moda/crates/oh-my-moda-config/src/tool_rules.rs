@@ -6,8 +6,9 @@
 //! （deny > ask > allow）。裸工具名的 deny（如 `Bash`）另將該工具自模型可用工具移除。
 //! 無效項目（未知工具、語法錯誤）不套用，回傳警告字串，程式繼續執行（FR-013-06）。
 
-use crate::permission_rules::{bash::compound_allow_note, check_rule_in, mcp_fully_denied, same_tool, RuleList};
+use crate::permission_rules::{bash::compound_allow_note, check_rule_in, mcp_fully_denied, RuleList};
 use crate::settings::Settings;
+use crate::tool_names;
 
 /// 依逗號或空白切分工具清單；括號內的空白與逗號不切（`"Bash(git *) Edit"` → 兩項）。
 pub fn split_tool_list(s: &str) -> Vec<String> {
@@ -98,20 +99,20 @@ pub fn apply_tool_rules(settings: &mut Settings, cli_allowed: &[String], cli_dis
     warnings
 }
 
-/// 工具（內建工具為 ommd 內部小寫名）是否被裸名 deny（`Bash` 而非 `Bash(git *)`）整個移除。
+/// 工具是否被裸名 deny（`Bash` 而非 `Bash(git *)`）整個移除；`internal` 是登記的名稱。
 /// MCP 工具另支援 server 與 glob 規則（FR-287-09）。
 pub fn builtin_fully_denied(settings: &Settings, internal: &str) -> bool {
     settings.permissions.deny.iter().any(|r| {
         let (tool, has_pattern) = rule_tool(r);
-        (!has_pattern && same_tool(&tool.to_ascii_lowercase(), &internal.to_ascii_lowercase())) || mcp_fully_denied(r, internal)
+        (!has_pattern && tool_names::bare_deny_covers(tool, internal)) || mcp_fully_denied(r, internal)
     })
 }
 
-/// 允許清單中出現的工具名（小寫，去重；含帶 pattern 的規則）。
+/// 允許清單中出現的工具名（[`tool_names::canonical`] 的形式，去重；含帶 pattern 的規則）。
 pub fn allowed_tool_names(settings: &Settings) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for r in settings.allowed_tools.iter().flatten() {
-        let name = rule_tool(r).0.to_ascii_lowercase();
+        let name = tool_names::canonical(rule_tool(r).0);
         if !out.contains(&name) {
             out.push(name);
         }

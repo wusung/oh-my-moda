@@ -21,6 +21,7 @@ pub use writes::Place;
 use std::cell::OnceCell;
 
 use super::{check_rule, parse_rule_parts, pattern_matches, RuleDecision};
+use crate::tool_names;
 
 /// 一條 Bash 規則。
 struct Pattern<'r> {
@@ -38,7 +39,7 @@ impl Pattern<'_> {
 /// 清單中的 Bash 規則；無法解析的規則不生效。
 fn patterns(rules: &[String]) -> Vec<Pattern<'_>> {
     let parsed = rules.iter().filter_map(|rule| {
-        let (_, text) = parse_rule_parts(rule).filter(|(tool, _)| tool.eq_ignore_ascii_case("bash"))?;
+        let (_, text) = parse_rule_parts(rule).filter(|(tool, _)| tool_names::matches(tool, "bash"))?;
         check_rule(rule).ok()?;
         let text = text.filter(|p| p != "*" && p != "**");
         // 先換成 ` *`，逐段比對時不必每次轉換

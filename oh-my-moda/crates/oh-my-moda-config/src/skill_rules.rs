@@ -5,6 +5,7 @@
 
 use crate::permission_rules::{check_rule, glob_match, pattern_matches, RuleDecision};
 use crate::settings::PermissionsSettings;
+use crate::tool_names;
 use crate::tool_rules::rule_tool;
 
 /// 一次 `Skill` 呼叫中供規則比對的資訊。
@@ -37,7 +38,7 @@ pub fn evaluate(permissions: &PermissionsSettings, target: &SkillRuleTarget) -> 
 fn rule_matches(rule: &str, name: &str, args: &str) -> bool {
     let rule = rule.trim();
     let (tool, has_pattern) = rule_tool(rule);
-    if !tool.eq_ignore_ascii_case("skill") || check_rule(rule).is_err() {
+    if !tool_names::matches(tool, "skill") || check_rule(rule).is_err() {
         return false;
     }
     if !has_pattern {

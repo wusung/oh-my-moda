@@ -118,8 +118,8 @@ pub trait Tool: Send + Sync {
     ///
     /// The result of the tool execution, as a JSON value.
     async fn invoke(&self, args: Value) -> anyhow::Result<Value>;
-    /// 這次呼叫會讓使用者失去什麼（D-249）；沒有損失時為 `None`。只讀取，不改變任何內容。
-    /// 有損失的呼叫需要權限，核准畫面會附上說明。
+    /// 這次呼叫會讓使用者失去什麼（D-249），或會放寬什麼（D-095）；都沒有時為 `None`。只讀取，不改變任何內容。
+    /// 有損失的呼叫需要權限，核准畫面會附上說明。參數無效時回 `None`，由 `invoke` 拒絕。
     fn loss(&self, _args: &Value) -> Option<Loss> {
         None
     }

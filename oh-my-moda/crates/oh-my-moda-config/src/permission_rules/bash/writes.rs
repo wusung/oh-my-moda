@@ -10,6 +10,7 @@ use crate::permission::resolve::resolve_path;
 use crate::permission::scope::within_working_directories;
 use crate::permission_rules::{parse_rule_parts, RuleDecision};
 use crate::settings::PermissionsSettings;
+use crate::tool_names;
 
 /// 判定寫入目標與 `cd` 需要的環境。
 #[derive(Debug, Clone, Copy)]
@@ -25,7 +26,7 @@ pub struct Place<'a> {
 /// 檔案工具的 deny `Read(路徑)` 會擋寫入，所以要先去掉。
 pub(super) fn edit_rules(permissions: &PermissionsSettings) -> PermissionsSettings {
     let list = |rules: &[String]| {
-        let is_read = |rule: &str| parse_rule_parts(rule).is_some_and(|(tool, _)| tool.eq_ignore_ascii_case("read"));
+        let is_read = |rule: &str| parse_rule_parts(rule).is_some_and(|(tool, _)| tool_names::matches(&tool, "read"));
         rules.iter().filter(|r| !is_read(r)).cloned().collect()
     };
     let (allow, ask, deny) = (list(&permissions.allow), list(&permissions.ask), list(&permissions.deny));
