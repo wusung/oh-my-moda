@@ -43,6 +43,29 @@ fn capture_reports_cwd_platform_date() {
     assert_eq!(info.date.as_deref(), Some(today.as_str()));
 }
 
+/// D-284：子代理單元進入另一個 worktree 後，環境區塊的 cwd／branch／dirty 指向該 worktree，而非行程目錄。
+#[tokio::test]
+async fn capture_follows_execution_unit_directory() {
+    let process = std::env::current_dir().unwrap();
+    let other = git_repo_with_commit();
+    Command::new("git")
+        .current_dir(other.path())
+        .args(["checkout", "-q", "-b", "ommd-unit-branch"])
+        .output()
+        .expect("git checkout must run");
+    fs::write(other.path().join("dirty.txt"), "x\n").unwrap();
+    let unit_dir = other.path().to_path_buf();
+    crate::exec_cwd::scope(async {
+        crate::exec_cwd::set(&unit_dir);
+        let info = capture_environment();
+        assert_eq!(info.cwd.as_deref(), unit_dir.to_str());
+        assert_eq!(info.git_branch.as_deref(), Some("ommd-unit-branch"));
+        assert_eq!(info.git_dirty, Some(true));
+    })
+    .await;
+    assert_eq!(std::env::current_dir().unwrap(), process, "行程目錄不變");
+}
+
 #[test]
 fn git_branch_in_temp_repo() {
     let dir = git_repo_with_commit();
