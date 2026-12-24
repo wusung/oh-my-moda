@@ -292,4 +292,24 @@ perl -pi -e 's/並保留環境變數與工作目錄。設定無效時不啟動/�
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-378-3-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+
+8e1c551bf3f7b5a24e3c2427d1d7bafa1c057509
+
+```
+---STATUS DONE---
+commit 8e1c551bf3f7b5a24e3c2427d1d7bafa1c057509
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 13:42:56 2026 +0800
+
+    SA-378: 啟動器沒有以 exec 執行 ommd 時標示失敗（試跑）
+
+ docs/usage.md                                      |  2 +-
+ .../src/commands/background/daemon.rs              | 14 ++++-
+ .../oh-my-moda-cli/src/commands/background/mod.rs  | 2 +
+ .../src/commands/background/startup.rs             | 60 ++++++++++++++++++++++
+ .../src/commands/background/store.rs               | 25 ++++++---
+ .../oh-my-moda-cli/tests/sa378_process_wrapper.rs  | 49 ++++++++++++++++++
+ 6 files changed, 143 insertions(+), 9 deletions(-)
+```
+
+未跑測試
