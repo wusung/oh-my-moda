@@ -49,3 +49,12 @@
 **修正：** (1) pump_bench.py 沙盒的 docs/coordination 改為複製（不再逐項符號連結），規則區段寫入的 patrol.log、.qa-accept-ids 等狀態檔只寫到副本。(2) handoff/ 3.3G 無法複製，仍以符號連結共用；新增寫入守門：執行後以 find -newer 檢查真 handoff 與真 coordination，有寫入即 stderr WARN 列首例。(3) test_memo_does_not_change_check_results 的文件字串改為只宣稱格式檢查（與逐次比對的覆蓋在其他案例）。
 
 **驗證：** test_pump_bench 6 OK、test_deploy_contains* OK、test_pump_rule6* OK、bash_lint、module_lint 1021、doc-refs 334、pump-blocker 145 OK。未重跑完整 bench（耗時，且不得碰真系統）。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
+
+### Reply 2（coordinator 2026-12-24 23:23:36）
+
+**修正：**
+1. pump_bench.run_once 記錄驅動 rc 與 SECONDS；失敗（rc≠0 或無 SECONDS）標 ok=False，main 印 ERROR 並以 exit 2 結束，compare 對任一份含無效量測回 DIFF。新增 test_invalid_run_never_passes。
+2. compare 的 docstring 改為「只比決策；秒數與子程序次數不比」（次數本來就是要改善的對象，兩側必然不同）；scripts.md 的 PARITY 輸出列改為實際輸出 `PARITY SAME|DIFF`。
+3. test_memo_does_not_change_check_results 改為實證：同一組 ID 以 MemoCtx 與一般 L.Ctx（monkeypatch DC.MemoCtx）各跑 DC.main，輸出逐行相同。
+
+**驗證：** test_pump_bench 7 OK、test_deploy_contains* OK、test_pump_rule6* OK、bash_lint、module_lint 1021、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
