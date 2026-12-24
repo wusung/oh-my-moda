@@ -1765,7 +1765,7 @@ v0.11.0 起（尚未出版），`ExitWorktree` 必須提供 `action`，與 Claud
 - 無法判斷時視為有變更，例如 worktree 含 submodule，或 repo 未受信任而略過 `git status`。
 - 核准之後、移除之前會再檢查一次。變更與核准時不同就不移除，需要重新呼叫。
 - 只刪除 ommd 為該 worktree 建立的分支。worktree 已切換到其他分支時，兩個分支都保留。
-- 沒有變更時，git 仍可能拒絕刪除分支，例如新分支以 `origin/main` 為基礎，而本機分支還沒更新。此時分支會保留，結果訊息會說明；要用同一個名稱再建立 worktree，請先執行 `git branch -D <分支>`。
+- 沒有變更時，git 仍可能拒絕刪除分支，例如新分支以 `origin/main` 為基礎，而本機分支還沒更新。此時分支會保留，結果訊息會附上 git 的錯誤，`deleted_branch` 為 `null`；要用同一個名稱再建立 worktree，請先執行 `git branch -D <分支>`。
 - 以 `git worktree lock` 鎖住的 worktree 不會移除，加上 `discard_changes: true` 也一樣。
 - 移除 worktree 不會結束其中的背景命令。以 `setsid` 等方式脫離的命令偵測不到。
 - 允許、詢問與拒絕規則可以寫 `ExitWorktree` 或 `ExitWorktreeTool`。

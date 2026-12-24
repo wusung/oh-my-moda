@@ -19,22 +19,19 @@ pub(super) fn created(state: &WorktreeState) -> Option<String> {
     Some(state.worktree.strip_prefix(parent).ok()?.to_str()?.to_string())
 }
 
-/// 刪除 `created`；移除前 worktree 不在這個分支上（`current`）時保留。回傳給使用者的說明。
+/// 刪除 `created`；移除前 worktree 不在這個分支上（`current`）時保留。`Err` 說明分支沒有刪除的原因。
 /// `force` 只在使用者核准捨棄變更後使用。
-pub(super) fn delete(main: &Path, created: Option<&str>, current: Option<&str>, force: bool) -> String {
+pub(super) fn delete(main: &Path, created: Option<&str>, current: Option<&str>, force: bool) -> Result<String, String> {
     let Some(name) = created else {
-        return "no branch was deleted: the branch created for this worktree is unknown".into();
+        return Err("no branch was deleted: the branch created for this worktree is unknown".into());
     };
     if current != Some(name) {
-        let on = current.map_or_else(|| "had no branch checked out".to_string(), |b| format!("was on branch {b}"));
-        return format!("no branch was deleted: the worktree {on}, not on {name}, the branch created for it");
+        let on = current.map_or_else(|| "was not on a branch, or git could not tell".to_string(), |b| format!("was on branch {b}"));
+        return Err(format!("no branch was deleted: the worktree {on}; the branch created for it is {name}"));
     }
-    match run(main, if force { "-D" } else { "-d" }, name) {
-        Ok(()) => format!("deleted branch {name}"),
-        Err(reason) => {
-            format!("kept branch {name} because git did not delete it ({reason}). To delete it anyway, run `git branch -D {name}`")
-        }
-    }
+    run(main, if force { "-D" } else { "-d" }, name).map(|()| name.to_string()).map_err(|reason| {
+        format!("kept branch {name} because git did not delete it ({reason}). To delete it anyway, run `git branch -D {name}`")
+    })
 }
 
 fn run(main: &Path, flag: &str, name: &str) -> Result<(), String> {
@@ -43,9 +40,9 @@ fn run(main: &Path, flag: &str, name: &str) -> Result<(), String> {
     if output.status.success() {
         return Ok(());
     }
-    // 其後各行是 git 的提示。
     let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(stderr.lines().next().unwrap_or("no reason given").trim().to_string())
+    let lines: Vec<&str> = stderr.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("hint:")).collect();
+    Err(if lines.is_empty() { format!("git branch failed: {}", output.status) } else { lines.join("; ") })
 }
 
 #[cfg(test)]

@@ -71,7 +71,7 @@ impl Current {
 
     fn keep(&self) -> anyhow::Result<Value> {
         let worktree = &self.state.worktree;
-        let branch = head_branch(worktree).map_or_else(|| "no branch checked out".to_string(), |b| format!("on branch {b}"));
+        let branch = head_branch(worktree).map_or_else(|| "not on a branch, or git could not tell".to_string(), |b| format!("on branch {b}"));
         let returned = self.go_back()?;
         state::clear();
         Ok(result(&self.state, None, format!("{returned}; kept worktree: {} ({branch})", worktree.display())))
@@ -101,13 +101,16 @@ impl Current {
         let force = approved.is_some();
         let (created, current) = (branch::created(&self.state), head_branch(worktree));
         if let Err(reason) = remove_worktree(&self.main, worktree, force) {
-            return Err(self.removal_failed(&reason, current.as_deref()));
+            return Err(self.removal_failed(&reason, current.or(created).as_deref()));
         }
         state::clear();
         let branch = branch::delete(&self.main, created.as_deref(), current.as_deref(), force);
-        let removed = format!("removed worktree: {}; {branch}", worktree.display());
+        let note = branch.as_ref().map_or_else(String::clone, |name| format!("deleted branch {name}"));
+        let removed = format!("removed worktree: {}; {note}", worktree.display());
         let returned = self.go_back().map_err(|e| anyhow!("{e:#}; {removed}"))?;
-        Ok(result(&self.state, Some(worktree), format!("{returned}; {removed}")))
+        let mut result = result(&self.state, Some(worktree), format!("{returned}; {removed}"));
+        result["deleted_branch"] = json!(branch.ok());
+        Ok(result)
     }
 
     /// 說明目前在哪個目錄、哪些東西還在。git 通常在刪除之前就拒絕，此時留在 worktree 並保留狀態。

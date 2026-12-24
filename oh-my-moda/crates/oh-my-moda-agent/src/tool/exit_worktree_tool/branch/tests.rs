@@ -31,7 +31,7 @@ fn branch_comes_from_the_state_or_the_naming_rule() {
 fn other_branches_are_never_deleted() {
     let nowhere = Path::new("/nonexistent");
     for current in [Some("mine"), None] {
-        assert!(delete(nowhere, Some("w"), current, true).starts_with("no branch was deleted"));
+        assert!(delete(nowhere, Some("w"), current, true).unwrap_err().starts_with("no branch was deleted"));
     }
-    assert!(delete(nowhere, None, Some("mine"), true).starts_with("no branch was deleted"));
+    assert!(delete(nowhere, None, Some("mine"), true).unwrap_err().starts_with("no branch was deleted"));
 }

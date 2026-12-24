@@ -290,7 +290,7 @@ fn l6_other_branches_are_kept() {
         let r = Repos::new();
         let out = in_n1(&r, &[], vec![bash(&format!("git switch -q -c mine && {extra}")), call, pwd()]);
         let text = out.ok(1);
-        assert!(text.contains("mine") && text.contains("no branch was deleted"), "{text}");
+        assert!(text.contains("mine") && text.contains(B1) && text.contains("no branch was deleted"), "{text}");
         out.at(2, &r, "proj");
         assert!(!r.exists(N1) && r.has_branch("mine") && r.has_branch(B1), "{extra}");
     }
@@ -331,6 +331,53 @@ fn l6_branch_git_refuses_to_delete_is_kept() {
     assert!(text.contains(&format!("kept branch {B1}")) && text.contains("git branch -D"), "{text}");
     out.at(1, &r, "proj");
     assert!(!r.exists(N1) && r.has_branch(B1));
+}
+
+// ---- git 失敗（別的會話同時建立 worktree 時可能發生，D-261）----
+
+/// 以 `body` 包裝 git：`$GIT` 是真正的 git。
+fn with_git(body: &str) -> Repos {
+    let mut r = Repos::new();
+    let git = std::process::Command::new("sh").args(["-c", "command -v git"]).output().unwrap();
+    let git = String::from_utf8(git.stdout).unwrap();
+    let fake = r.script("git", &format!("GIT='{}'\n{body}\nexec \"$GIT\" \"$@\"", git.trim()));
+    let path = format!("{}:{}", fake.parent().unwrap().display(), std::env::var("PATH").unwrap());
+    r.0.env("PATH", &path);
+    r
+}
+
+/// worktree 已移除，刪除分支時另一個 worktree 的 `commondir` 是空檔：回報分支還在與 git 的錯誤。
+#[test]
+fn l5_failed_branch_deletion_is_reported() {
+    for (make, call) in [("true", exit()), (COMMIT, discard())] {
+        let r = with_git(
+            "if [ \"$1 $2\" = 'worktree remove' ]; then \"$GIT\" \"$@\" || exit; : > .git/worktrees/w2/commondir; exit 0; fi",
+        );
+        let commondir = r.path("proj/.git/worktrees/w2/commondir");
+        let saved = std::fs::read(&commondir).unwrap();
+        let out = in_n1(&r, &[], vec![bash(make), call, pwd()]);
+        assert_eq!(std::fs::read(&commondir).unwrap(), b"", "移除後應已清空");
+        std::fs::write(&commondir, saved).unwrap();
+        let result: Value = serde_json::from_str(out.ok(1)).unwrap();
+        let text = result["message"].as_str().unwrap();
+        assert!(text.contains(&format!("kept branch {B1}")) && text.contains("commondir"), "{text}");
+        assert!(result["deleted_branch"].is_null() && !text.contains("deleted branch"), "{result}");
+        out.at(2, &r, "proj");
+        assert!(!r.exists(N1) && r.has_branch(B1), "{make}");
+    }
+}
+
+/// 檢查變更的任何一個 git 命令失敗：視為無法判斷，不移除。
+#[test]
+fn l5_failed_checks_count_as_changes() {
+    for command in ["status", "rev-list", "ls-files"] {
+        let r = with_git(&format!("[ \"$1\" = {command} ] && {{ echo 'fatal: made to fail' >&2; exit 128; }}"));
+        let out = in_n1(&r, &[], vec![exit(), pwd()]);
+        let error = out.err(0);
+        assert!(error.contains("could not be checked") && error.contains("made to fail") && error.contains(UNCHANGED), "{error}");
+        out.at(1, &r, N1);
+        assert!(r.exists(N1) && r.has_branch(B1), "{command}");
+    }
 }
 
 // ---- 移除失敗（FR-189-26 `--force`；AC-189-21）----
