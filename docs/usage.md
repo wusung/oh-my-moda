@@ -360,6 +360,16 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - 已知限制：`ommd plugin install <名稱>@<marketplace>` 會顯示已安裝，實際沒有取得外掛；請改由本機路徑安裝（SA-083）。
+- 已知限制（v0.8.0～v0.10.0 實測，尚無修正版）：部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束（D-263）。
+  - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI。
+  - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到。
+  - `ommd plugin prune` 不會清理任何外掛。
+  - 要在 CI 檢查外掛，請用 `ommd plugin validate`，有錯時結束碼為 1。驗證目錄時不檢查 `plugin.json`，請兩個都執行：
+
+    ```bash
+    ommd plugin validate ./my-plugin
+    ommd plugin validate ./my-plugin/.claude-plugin/plugin.json   # 只檢查 JSON 語法
+    ```
 
 （對應 SA-083 / REQ-063）
 

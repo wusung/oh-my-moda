@@ -347,6 +347,9 @@
 |自訂供應商的 Anthropic Messages 協定|供應商層或模型層指定協定；認證標頭、thinking 形式、effort、快取與分頁清單【來源: https://platform.claude.com/docs/en/api/overview.md ；CC 無對應功能】|未實作|SA-370（前置 REQ-323 第 2 批）|REQ-326-anthropic-messages-providers.md|
 |企業網路設定（代理、自訂 CA、mTLS）|`NODE_EXTRA_CA_CERTS`、`CLAUDE_CODE_CERT_STORE`、`CLAUDE_CODE_CLIENT_CERT`／`KEY`、代理變數的優先順序與格式錯誤、`/status` 診斷【來源: https://code.claude.com/docs/en/network-config ；CC 2.1.357 實測】|部分（系統憑證庫、`HTTPS_PROXY`）；不讀 `NODE_EXTRA_CA_CERTS`、不支援 mTLS、代理網址錯誤時改為直接連線|待 PM 登錄|REQ-327-network-config.md|
 |執行 `rm` 時攔截家目錄與系統目錄|`eval`、管線接 `sh`、變數、`find -exec`、`xargs`、腳本檔等間接執行的 `rm`，在執行當下檢查展開後的路徑；家目錄、其上層、家目錄全部內容、根目錄與系統目錄一律拒絕，所有權限模式有效【來源: Claude Code changelog；CC 2.1.357 實測】|未實作（只有執行前判定）|D-256，目標 v0.12.0|REQ-328-rm-runtime-guard.md|
+|以企業啟動器執行背景行程|`CLAUDE_CODE_PROCESS_WRAPPER`、`processWrapper`：ommd 自行啟動的背景行程經由指定的啟動器執行；設定無效時拒絕啟動；專案層不得設定【來源: https://code.claude.com/docs/en/corporate-launcher ；CC 2.1.357 實測】|未實作（設定沒有作用也沒有提示）|SA-378|REQ-329-process-wrapper.md|
+|依工作內容建議外掛|marketplace 條目的 `relevance`：依目錄、命令、主機、檔案與套件相依顯示安裝建議，須由 managed 設定允許；`plugin validate` 檢查欄位【來源: https://code.claude.com/docs/en/plugins/relevance ；CC 2.1.357 實測】|未實作|SA-379（前置 SA-083、SA-164、SA-304）|REQ-330-plugin-relevance.md|
+|以測試案例評估外掛|`plugin eval`：案例與評分條件、沒有外掛的對照組、隔離執行、JSON 結果與 CI 結束碼【來源: https://code.claude.com/docs/en/plugin-evals ；CC 2.1.357 實測】|未實作；`plugin eval`、`plugin test` 只印出說明卻 exit 0|D-263（第 0 批）、SA-380|REQ-331-plugin-eval.md|
 
 ## Changelog 比對紀錄
 
@@ -626,5 +629,6 @@
 - 官方文件巡檢 2026-12-24 `network-config`：已建 REQ-327
 - 官方文件巡檢 2026-12-24 `server-managed-settings`：不適用：由 claude.ai 組織後台下發
 - 官方文件巡檢 2026-12-24 `plugins/cli-hints`：不適用：只適用 Anthropic 官方 marketplace 的外掛
-- 官方文件巡檢 2026-12-24 `corporate-launcher`（`CLAUDE_CODE_PROCESS_WRAPPER`）、`plugins/relevance`、`plugin-evals`：只讀了開頭，尚未判定，留待下一輪
+- 官方文件巡檢 2026-12-24 第二輪（cc-changelog UPTODATE v2.1.357）`corporate-launcher`、`plugins/relevance`、`plugin-evals`：全文讀完並實測，已建 REQ-329～REQ-331
+- 官方文件巡檢 2026-12-24 第二輪 等待時的內建提示、`spinnerTipsEnabled`、`spinnerTipsOverride`：ommd 沒有提示列；REQ-330 只涵蓋外掛建議與 `spinnerTipsEnabled` 對它的影響，其餘留待下一輪判定
 - 官方文件巡檢 2026-12-24 其餘未對到 REQ 的頁面：只以頁名比對，未逐頁閱讀；清單見 `sa-tmp/patrol-1224/pages-unreferenced.txt`

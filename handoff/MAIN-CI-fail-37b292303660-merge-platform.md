@@ -36,3 +36,5 @@ cee2d3d87 MAIN-CI-fail-37b292303660: 「連線被拒」測試改用固定的埠 
 - `oh-my-moda-cli/tests/d216_mode_row_api_error.rs:261`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #762 7cb56a617189276136cc98d8377414c95960206a（pr_merge.py）
