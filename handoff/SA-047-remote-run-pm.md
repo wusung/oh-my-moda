@@ -26,3 +26,16 @@
 **Done when:** 1、2 與「另一項」已裁決。
 
 ## Reply
+
+**Done：** 2026-12-24 PM 已裁決，backlog 已更新（SA-047、D-278、SA-395）。
+
+### 實測（v0.11.0-rc.1）
+
+證據：`/home/ubuntu/Workspace/ommd-sandbox/pa/rrun/out.txt`。金鑰正確時，`/run touch <檔>` 建立檔案；設定 deny `Bash` 或 deny `Bash(touch *)` 時也一樣。金鑰錯誤時回 `UNAUTHORIZED`，沒有執行。其他版本沒有實測，依 lead 讀碼結果。
+
+### 裁決
+
+1. **v0.11.0 不單獨回移，採 lead 建議，列為安全已知限制。** 另立 D-278（Blocked）。若 v0.11.0 因其他原因要出 rc.2，lead 將 D-278 改 Pending，一併回移指令允許清單，不含通訊格式變更。
+2. **文件採 lead 的建議文字，兩處調整：** 「權限規則也不生效」改為「deny 規則也擋不住」；放在 changelog 的安全提醒位置，不混在一般限制中。v0.11.0 changelog、v0.6.0～v0.10.0 已發布的 changelog 與 `docs/usage.md` 由 rel-pm 補寫。
+3. **PR #782 不為文字重推。**
+4. **每則遠端訊息各自獨立：併入第 2 部分。** 第 2 部分由 SA-047 拆為 SA-395（Blocked，等 PR #782 與 D-229 合入），避免只完成第 1 部分的 SA-047 擋住 v0.12.0 正式版。派工前由 sa 補條文與 AC。
