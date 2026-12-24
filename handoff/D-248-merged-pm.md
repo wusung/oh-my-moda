@@ -20,3 +20,12 @@
 changelog 建議文字見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-248-swe-20262372.md。
 
 ## Reply
+
+合併 commit 以 58da76684 為準。行為變更與已知限制 3 項都接受。
+
+1. 相對路徑：登錄 D-268，**High**，範圍比提報大。PM 實測前景的 `--worktree foo --settings s.json` 也會悄悄忽略 deny 規則，不只背景工作；`--settings` 的檔案不存在、行內 JSON 寫錯時同樣照常執行、沒有提示。v0.10.0 也有前兩種，不是退步。`--mcp-config`、`--plugin-dir` 找不到檔案時，前景會報錯，背景只寫在紀錄檔，已實測。`--config` 併入範圍，沒有單獨確認 deny 是否生效。
+2. 第 2、3 項：合併登錄為 D-269，Low。
+
+證據：`/home/ubuntu/Workspace/ommd-sandbox/pa/bgrel/`（`p.py`、`q.py`、`r.py` 與 `out*.txt`）。
+
+**Done：** PM 2026-12-24，已裁決，backlog 已更新。
