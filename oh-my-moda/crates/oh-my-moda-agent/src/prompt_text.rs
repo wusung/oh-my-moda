@@ -9,27 +9,12 @@
 
 use std::io::IsTerminal;
 
+use oh_my_moda_config::terminal_chars::is_hidden;
+pub(crate) use oh_my_moda_config::terminal_chars::is_invisible;
+pub use oh_my_moda_config::terminal_chars::is_terminal_control;
+
 /// 續行的縮排。
 pub const INDENT: &str = "    ";
-
-/// 不得原樣輸出到終端的字元：換行與 Tab 以外的 C0、DEL、C1、雙向控制、行／段分隔與 BOM。
-pub fn is_terminal_control(c: char) -> bool {
-    match c {
-        '\n' | '\t' => false,
-        '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}' => true,
-        _ => c.is_control(),
-    }
-}
-
-/// 看不見的字元（Unicode Default_Ignorable_Code_Point，另加行間註解 U+FFF9～U+FFFB）。
-/// emoji 常用的 U+FE00～U+FE0F 除外。零寬連接符等在一般輸出屬正常內容，因此只在提示中轉換。
-pub(crate) fn is_invisible(c: char) -> bool {
-    matches!(c,
-        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
-        | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{206f}' | '\u{3164}'
-        | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}' | '\u{1bca0}'..='\u{1bca3}'
-        | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
-}
 
 /// 回傳 `label` 接上可安全顯示的 `untrusted`。`label` 是程式自己的文字，原樣輸出。
 /// stdout、stderr 都不是終端時不折行（例如 `purge` 的輸出導向檔案）。
@@ -124,7 +109,7 @@ pub(crate) fn visible_inline(untrusted: &str) -> String {
 
 fn visible(c: char) -> String {
     match c {
-        c if !is_terminal_control(c) && !is_invisible(c) => c.to_string(),
+        c if !is_hidden(c) => c.to_string(),
         c if (c as u32) < 0xa0 => format!("\\x{:02x}", c as u32),
         c => format!("\\u{{{:x}}}", c as u32),
     }

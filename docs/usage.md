@@ -279,12 +279,24 @@ ommd 新增 `--settings` 與 `--setting-sources` 選項來載入自訂設定檔�
 - `--setting-sources <sources>`：指定要載入的設定來源，以逗號分隔的列表（user,project,local）。例如 `--setting-sources user,project` 將只載入用戶和專案設定來源。
 - 同時指定 --settings 和 --setting-sources 時，系統會適當合併設定，其中 --settings 有最高優先級。
 
+> **警告：`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效（D-268，尚無修正版）。** v0.8.0、v0.9.0、v0.10.0 實測，下列情況都會發生：
+>
+> - 與 `--worktree` 併用，並使用相對路徑。
+> - 檔案不存在。
+> - 行內 JSON 寫錯。
+>
+> 做法：
+>
+> - 一律使用絕對路徑，並先確認檔案存在，例如 `test -r /home/me/ci-settings.json && ommd --settings /home/me/ci-settings.json -p "..."`。
+> - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用。
+> - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰。
+
 使用範例：
 ```bash
-ommd --settings ./custom-settings.json --print "測試"
+ommd --settings "$PWD/custom-settings.json" --print "測試"
 ommd --setting-sources user,project --print "測試"
 ommd --settings '{"theme":"dark"}' --print "測試"
-ommd --settings ./settings.json --setting-sources user --print "測試"
+ommd --settings "$PWD/settings.json" --setting-sources user --print "測試"
 ```
 
 ### --fork-session 旗標
@@ -935,10 +947,10 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - 計畫模式：`EnterPlanMode`、`ExitPlanMode`
 - 代理：`Agent`、`create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`、`sendmessage`
 
-其他工具（例如 Bash 與寫入檔案）仍依權限模式與規則判定。
+其他工具（例如 Bash 與寫入檔案）仍依權限模式與規則判定。v0.11.0 起（尚未出版），唯讀的 Bash 命令也免詢問，見下一節。
 
 - `permissions.deny` 與 `permissions.ask` 規則仍優先：命中 deny 一律拒絕，例外見下方「已知限制」；命中 ask 會詢問，沒有人可回答時拒絕。
-- `dontAsk` 模式不變：沒有命中 allow 規則的工具仍會被拒絕。
+- `dontAsk` 模式不變：沒有命中 allow 規則的工具仍會被拒絕；唯讀的 Bash 命令除外（v0.11.0 起，尚未出版）。
 
 已知限制：
 
@@ -951,6 +963,60 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - v0.10.0 與更早的版本，部分工具的核准提示不會顯示完整內容：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。v0.11.0 起已修正（尚未出版，D-184）。
 
 （對應 D-095、D-144）
+
+### 唯讀的 Bash 命令免詢問（D-172 / REQ-304）
+
+v0.11.0 起（尚未出版），確定只讀取工作目錄內檔案的 Bash 命令直接執行，不詢問；`-p` 也不再拒絕。適用所有權限模式，包括 `plan` 與 `dontAsk`；`auto` 模式不送分類器。更早的版本每次都會詢問。
+
+**這項判定只用來減少詢問，不是安全邊界。** 需要隔離時，請在容器或虛擬機內執行 ommd。Bash 沙箱（見「ommd sandbox 子命令」）可以另外限制檔案存取，但也有已知限制。
+
+免詢問的命令：
+
+| 用途 | 命令 |
+|---|---|
+| 列出與搜尋 | `ls`、`find`、`grep`、`rg`、`du`、`df`、`stat`、`file`、`which`、`type` |
+| 讀取與比較 | `cat`、`head`、`tail`、`tac`、`rev`、`nl`、`wc`、`diff`、`cmp`、`comm`、`strings`、`od`、`hexdump`、`base64`、`md5sum`、`sha1sum`、`sha256sum` |
+| 處理文字 | `sort`、`uniq`、`cut`、`paste`、`fold`、`tr`、`sed`、`jq` |
+| 路徑與輸出 | `cd`、`pwd`、`basename`、`dirname`、`realpath`、`readlink`、`echo`、`printf`、`seq` |
+| 系統資訊 | `date`、`free`、`hostname`、`id`、`nproc`、`ps`、`uname`、`uptime`、`whoami`、`node --version`、`python3 --version` |
+| 其他 | `test`、`[`、`true`、`false`、`sleep` |
+
+這些命令可以用 `|`、`&&`、`||`、`;` 組合，也可以搭配 `< 檔案` 與 `2>/dev/null`。每一段都是唯讀時才免詢問，例如 `ls | wc -l` 不詢問，`ls && touch z` 會詢問。
+
+**下列情況仍會詢問**（`-p` 與 `dontAsk` 直接拒絕）：
+
+- 會寫檔或執行其他程式的選項，例如 `find -delete`、`find -exec`、`sort -o`、`sed -i`；ommd 不認得的選項也會詢問。
+- `ps` 只有 `ps`、`ps aux`、`ps -ef`、`ps -p 1` 這幾類寫法免詢問；`ps -aux`、`ps -eo pid,args`、`ps aux --sort=-%cpu` 等其他寫法會詢問，因為部分寫法會列出其他行程的環境變數，其中可能有金鑰。環境設有 `PS_FORMAT`、`PS_PERSONALITY`、`CMD_ENV`、`UNIX95` 或 `I_WANT_A_BROKEN_PS` 時一律詢問。
+- 寫入檔案的重新導向，以及命令替換 `$(…)`、`[[ … ]]`、背景執行 `&`、迴圈，和 `$HOME` 以外的變數。
+- 讀取工作目錄與附加目錄（`--add-dir`）以外的檔案，包括經由符號連結。
+- 命令的執行檔位於工作目錄內，或環境變數會改變命令的行為，例如設了 `GREP_OPTIONS`、`RIPGREP_CONFIG_PATH`、`CDPATH`。
+- 未加引號的萬用字元不是檔案引數，例如 `grep -r --include=*.rs TODO .`、`diff -x *.o a b`。請加上引號：`--include='*.rs'`。`cat *.txt`、`grep -r TODO src/*` 不受影響。
+- 與 `allow` 規則放行的命令寫在一起，而且下列任一項成立（見「Bash 的權限規則」）：
+  - 前面放行的是 shell 內建命令，例如 `export A=1 && ls`、`printf -v X 1; ls`。`cargo build && ls` 這類外部程式不受影響。
+  - PATH 含有工作目錄或附加目錄內的目錄，例如 `.venv/bin`、`node_modules/.bin`，即使目錄還不存在。
+  - 唯讀的那一段要讀取指定的檔案，例如 `cp a b && cat b` 只有 `Bash(cp *)` 規則時。
+- `printf` 的格式不是固定文字，或含有 `%n`、`*`、`\x25` 等未列入的寫法。`printf '%s\n' x`、`printf '%5.2f' 3.14` 不受影響。
+- 命令含有控制字元、雙向或零寬字元，因為畫面會與實際執行的內容不同。以零寬連接符組成的表情符號（例如 👨‍👩‍👧）也算；中文與一般表情符號檔名不受影響。
+- 設有 ommd 看不懂的 `Read(…)` 規則（例如 `Read(!x)` 或漏了右括號）時，以萬用字元讀取內容的命令，例如 `cat *.txt`。
+- 所有 `git` 命令。
+- 超過 10,000 字元的命令，或超過 40 層的路徑。
+
+**權限規則與 hook 優先。** 命中 `deny` 會拒絕；命中 `ask`，或 hook 要求詢問時，照樣詢問。要恢復每次詢問，請在 `permissions` 加上 `"ask": ["Bash"]`；只針對某個命令時，例如 `"ask": ["Bash(ls *)"]`。`-p` 沒有人可回答時，命中 `ask` 的命令會被拒絕。
+
+**設有 `Read(路徑)` 的 `deny` 或 `ask` 規則時，讀取大範圍內容的命令可能改為詢問**，例如 `grep -r`、`rg`、`diff 目錄 目錄`、`cat *.txt`。只要規則可能涵蓋其中的檔案，或無法確定，就會詢問。這比 Claude Code 嚴格：Claude Code 會直接執行，可能讀出規則要保護的檔案。
+
+| 規則 | `grep -r x sub` | `ls`、`find . -name '*.rs'` |
+|---|---|---|
+| `Read(./secret.txt)`、`Read(**/*.env)`、`Read(./sub/**)`：比對任何深度 | 詢問 | 不詢問 |
+| `Read(~/.ssh/**)`：在工作目錄之外 | 不詢問 | 不詢問 |
+
+已知限制：
+
+- `ls` 的部分長選項寫法會免詢問列出工作目錄以外的檔名，不含檔案內容；設有 `Read` 的 `deny` 規則時也一樣（D-270）。在意檔名外洩時，請設定 `"ask": ["Bash"]`，或只設 `"ask": ["Bash(ls *)"]`。
+- 免詢問的選項只在 Linux 核對過。macOS 內建的 `ls`、`grep`、`stat` 等程式選項不同，可能有不該免詢問的寫法直接執行（D-272）。在 macOS 上請設定 `"ask": ["Bash"]`。
+- 下列寫法在 Claude Code 不詢問，ommd 會詢問：未加引號的 `grep --include=*.rs`（D-271，請加引號）、`[[ 1 -eq 1 ]]` 這類 `[[ … ]]`、`printf "$HOME"`。
+
+（對應 D-172 / REQ-304）
 
 ### --no-chrome 選項（SA-058 / REQ-058）
 
@@ -1330,8 +1396,13 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
 
 **連線到模型端點的已知限制：**
 
-- **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線（D-245，尚無修正版）。** `HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`，例如 `HTTPS_PROXY=http://proxy.example.com:8080`。設定後先確認代理端有收到請求，再開始使用。
-- **v0.9.0、v0.10.0：端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗（D-244，尚無修正版）。** `-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題，沒有設定可以避開。
+- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線，沒有提示（D-145，v0.8.0 起，預計 v0.12.0 修正）。** 寫在使用者、專案設定檔、`~/.claude/settings.json` 或 `--settings` 指定的檔案都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定，例如 `export HTTPS_PROXY=http://proxy.example.com:8080`，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。
+- **v0.10.0 以前：代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線（D-245）。** `HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`，例如 `HTTPS_PROXY=http://proxy.example.com:8080`。設定後先確認代理端有收到請求，再開始使用。v0.11.0 起（尚未出版），網址無法解析時不會直接連線：
+  - `HTTP_PROXY`、`HTTPS_PROXY`（含小寫）：會連線的命令在送出任何請求前以結束碼 1 結束，並指出是哪個變數；`NO_PROXY` 包含端點時也一樣。`ommd --version` 等不連線的命令不受影響。使用者設定檔與 `--settings` 的 `env` 也會檢查這些變數，但只檢查格式：格式正確的代理目前仍不會使用（見上一項，D-145）。
+  - `ALL_PROXY`（含小寫）：照常啟動，要經過它的請求才會失敗。`NO_PROXY` 包含的主機仍直接連線；另外設了可用的 `HTTP_PROXY` 或 `HTTPS_PROXY` 時改用該代理。
+  - 省略 `http://` 的 `主機:連接埠` 視為 `http://`；空白的值視為沒有設定。錯誤訊息不會顯示變數的值。
+- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線，沒有提示（SA-376，v0.8.0 起，預計 v0.12.0 修正）。** `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 都一樣。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。
+- **v0.9.0、v0.10.0：端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗（D-244）。** `-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題，沒有設定可以避開。v0.11.0 起（尚未出版），收到完整回覆就會顯示，不等連線關閉；回覆中途斷線仍會回報錯誤。
 
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
 
@@ -1570,7 +1641,21 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 - 每個會話有自己的日誌檔，存在背景會話目錄中。
 - 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
 
-**已知限制：`--background`（`--bg`）不要與 `--worktree` 併用（D-248，v0.9.0 起，尚無修正版）。** 指定 worktree 名稱時，畫面顯示已啟動、結束碼 0，但背景工作會立即失敗，沒有執行；`ommd logs <id>` 會顯示 `a branch named '…' already exists`。沒有指定名稱時，工作會在多建立的另一個 worktree 內執行，位置與 `ommd agents` 顯示的不同。請先自行建立 worktree，再到該目錄啟動：
+v0.11.0 起（尚未出版），`--background`（`--bg`）可以與 `--worktree` 併用（D-248）：
+
+```bash
+ommd --background --worktree my-task -p "整理 CHANGELOG"
+```
+
+- 只建立一個 worktree，背景工作在其中執行，位置就是 `ommd agents` 顯示的目錄。沒有指定名稱時自動產生。
+- 同名的 worktree 或分支已存在時，直接報錯，結束碼 1，不會啟動背景工作。
+- `ommd respawn` 沿用同一個 worktree。該 worktree 已被刪除時報錯，結束碼 1，不會另外建立。
+- 背景工作結束後 worktree 會保留。以 `ommd attach <id>` 接續對話後，可用 `ExitWorktree` 離開並回到執行命令時的目錄。
+- 升級前以 `--worktree` 啟動的背景工作階段不能 `respawn`，請重新啟動一個。
+- `--add-dir`、`--settings` 請用絕對路徑：相對路徑會以 worktree 解析。`--settings` 找不到檔案時沒有提示，其中的 `deny` 規則不會生效，見「設定載入選項」的警告（D-268）。
+- 背景工作在開始前就失敗時（例如沒有設定模型），畫面仍顯示已啟動。請以 `ommd logs <id>` 確認。
+
+**已知限制（v0.9.0 到 v0.10.0）：`--background` 不要與 `--worktree` 併用（D-248）。** 指定 worktree 名稱時，畫面顯示已啟動、結束碼 0，但背景工作會立即失敗，沒有執行；`ommd logs <id>` 會顯示 `a branch named '…' already exists`。沒有指定名稱時，工作會在多建立的另一個 worktree 內執行，位置與 `ommd agents` 顯示的不同。請先自行建立 worktree，再到該目錄啟動：
 
 ```bash
 git worktree add -b my-task ../my-task
@@ -3519,7 +3604,7 @@ ommd 會把命令拆成一段一段，分別比對規則。設定檔、`--allowe
 | 引號或括號不成對等無法解析的命令 | 不放行 | 比對看得出來的部分；都不符合時仍會詢問，`-p` 拒絕 |
 | 超過 10,000 個字元 | 不放行 | 照常比對 |
 
-- 不需要規則的命令：`cd <工作目錄內的路徑>`、`pwd`、`true`、`false`、`:`、`echo`、`printf`（不含 `-v`）、`test`、`[ … ]`、`[[ … ]]`。它們可以和符合規則的命令相接；單獨執行時依權限模式處理。
+- 不需要規則的命令：`cd <工作目錄內的路徑>`、`pwd`、`true`、`false`、`:`、`echo`、`printf`、`test`、`[ … ]`、`[[ … ]]`、`type`。它們可以和符合規則的命令相接。單獨執行時，v0.10.0 與更早的版本依權限模式處理；v0.11.0 起（尚未出版），其中屬於唯讀的寫法免詢問，見「唯讀的 Bash 命令免詢問」。v0.11.0 起，可能改變 shell 變數的寫法要有規則才放行：`printf` 的 `-v`、`%n` 與非固定的格式，`pwd -P`，`test`、`[ … ]` 的 `-v`、`-R` 與未加引號的萬用字元，以及 `[[ … ]]` 的 `-eq` 等數字比較、`=~`、`-v`、`-t`。數字比較請改用 `[ 1 -eq 1 ]`。
 - here-doc 的分隔字加上引號（`<<'EOF'`）就不會展開，可以放行。
 - `for` 的變數名稱請用小寫；`PATH` 這類名稱會影響後面的命令，不放行。
 - 拒絕與詢問的訊息會寫出是哪一段沒有規則，或命中哪一條規則。
@@ -3791,7 +3876,7 @@ repo 內的設定檔不能自行關閉權限核准。下列值寫在專案層（
 
 ```bash
 ommd --permission-mode bypassPermissions -p "..."   # 命令列旗標
-ommd --settings ci-settings.json -p "..."           # 明示指定的設定檔，可放在 repo 內
+ommd --settings "$PWD/ci-settings.json" -p "..."    # 明示指定的設定檔，可放在 repo 內；檔案不存在時沒有提示（D-268）
 ```
 
 或寫在使用者設定 `~/.ommd/settings.json`：
@@ -4269,6 +4354,9 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 - 搭配 `--bare` 時，另外載入這些目錄的 `CLAUDE.md`、`AGENTS.md`（含 `.claude/` 下的同名檔）；沒有 `--bare` 時不載入。
 - `/permissions` 會分別列出來自 `--add-dir` 與 `additionalDirectories` 的目錄。
 
-已知限制：v0.11.0 以前，`acceptEdits` 對 Bash 檔案指令的自動放行只看目前目錄；`--background` 與 `--worktree` 併用時，相對路徑可能改以 worktree 解析，請用絕對路徑。
+已知限制：
+
+- v0.11.0 以前，`acceptEdits` 對 Bash 檔案指令的自動放行只看目前目錄。
+- `--background` 與 `--worktree` 併用時，相對路徑會改以 worktree 解析，請用絕對路徑（尚無修正版）。解析後的目錄不存在時會略過，警告只出現在 `ommd logs <id>`。
 
 （對應 SA-015）

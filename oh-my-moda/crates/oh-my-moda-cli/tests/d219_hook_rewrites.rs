@@ -57,7 +57,7 @@ fn approver_rewrite_runs_as_approved() {
         case
     };
     for deny in [json!([]), json!(["Bash(touch *)"])] {
-        let case = run_with(deny.clone(), "echo x");
+        let case = run_with(deny.clone(), "mkdir x");
         case.expect(&format!("改寫 {deny}"), &["m1"]);
         assert_eq!(case.approvals().len(), 1, "{deny}");
     }

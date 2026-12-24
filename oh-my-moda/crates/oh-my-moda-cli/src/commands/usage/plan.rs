@@ -62,7 +62,7 @@ pub(crate) fn configured_endpoint() -> Option<String> {
 
 /// GET 用量端點。
 pub(crate) async fn fetch(url: &str) -> FetchOutcome {
-    let client = match reqwest::Client::builder().timeout(FETCH_TIMEOUT).build() {
+    let client = match oh_my_moda_model::tls::client_builder().timeout(FETCH_TIMEOUT).build() {
         Ok(c) => c,
         Err(e) => {
             return FetchOutcome::Failed {
@@ -74,7 +74,7 @@ pub(crate) async fn fetch(url: &str) -> FetchOutcome {
         Ok(r) => r,
         Err(e) => {
             return FetchOutcome::Failed {
-                reason: format!("連線失敗：{e}"),
+                reason: format!("連線失敗：{}", oh_my_moda_model::tls::describe_error(&e)),
             }
         }
     };
