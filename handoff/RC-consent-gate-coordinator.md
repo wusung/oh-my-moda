@@ -40,3 +40,5 @@
 **進度（coordinator 2026-12-25 00:21:14）：** #802 CI scripts-e2e 失敗原因：test_rc_consent.py:18 用 sys.path.insert（test_pr_policy 禁止）。已改 append，test_rc_consent／test_pr_policy OK，重推 pr/rc-consent-gate（head 489912a40），POLICY auto、無衝突標記。
 
 **進度（coordinator 2026-12-25 02:41:24）：** 注意：v0.11.0-rc.3 已 PASS 部署（release.log，18:36Z 左右），#802 同意閘門 18:33Z 合併，但 handoff/ 無 RC-consent-0.11.0-rc.3.md；已通知 lead 查啟動路徑。
+
+**進度（coordinator 2026-12-25 04:13:02）：** #802 已合併（977814acc）；同意閘門 rc.3 查核已通知 lead（見上）。本單 Done 待 #802 合併後補記（已完成）。
