@@ -59,6 +59,7 @@ collect_facts() {
   PCWDS=$(find /proc -maxdepth 2 -path '/proc/[0-9]*/cwd' ! -path "/proc/$BASHPID/cwd" -printf '%l\n' 2>/dev/null | sed 's/ (deleted)$//' | sort -u)
   # ommd 登記的工作目錄與執行檔（D-187：ommd 的 /proc 連結不可讀，只能靠登記）；讀不到或格式錯誤 → FACT_ERR，--apply 拒絕（失敗關閉）
   if REGC=$(python3 -I "$SELF_DIR/../scripts/py/ommd_active.py" paths 2>&1); then PCWDS="$PCWDS"$'\n'"$REGC"; else FACT_ERR+="${REGC:-ommd 登記讀取失敗}；"; fi
+  python3 -I "$(dirname "$0")/py/proc_guard.py" list >&2 2>/dev/null || true   # D-187：讀不到 cwd／exe 的同使用者行程（列 UNKNOWN）
   if ! OPENPR=$(cd "$ROOT" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName' 2>/dev/null); then OPENPR=""; FACT_ERR+="gh pr list 失敗；"; fi
   OPENB=()
   for f in "$HANDOFF"/BATCH-*-platform.md; do
@@ -67,6 +68,7 @@ collect_facts() {
     if ! g cat-file -e "main:docs/batches/$id.md" 2>/dev/null || grep -qxF "batch-$id" <<<"$OPENPR"; then OPENB+=("$f"); fi
   done
   WTS=$(g worktree list --porcelain | sed -n 's#^worktree ##p')
+  UNKCOV=$(printf '%s\n' "$WTS" | python3 -I "$(dirname "$0")/py/proc_guard.py" covers 2>/dev/null) || UNKCOV=ALL   # D-187：證據失敗＝全部涵蓋
 }
 in_use() { # $1=worktree 路徑：任何 cwd 等於它或在它底下
   local c; while IFS= read -r c; do { [ "$c" = "$1" ] || [[ "$c" == "$1"/* ]]; } && return 0; done <<<"$CWDS
@@ -145,6 +147,7 @@ classify() {
   id=$(task_id "$BR")
   hc=$(git -C "$W" log -1 --format=%ct HEAD 2>/dev/null || echo 0)
   if in_use "$W"; then C_REASON="有 agent／行程的 cwd 在其中"
+  elif U=$(grep -F -- "$W"$'\t' <<<"$UNKCOV" | cut -f2) && [ -n "$U" ] || [ "$UNKCOV" = ALL ]; then C_REASON="讀不到 cwd／exe 的同使用者行程 pid ${U:-?}（D-187，不確定就不刪）"
   else
     d=$(dirty "$W")
     [ "$d" = ERR ] && C_REASON="git status 失敗（無法確認是否乾淨）"

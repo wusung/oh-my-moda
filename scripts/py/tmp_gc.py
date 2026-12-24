@@ -15,8 +15,11 @@
   登記的 pid 仍存活且 pid_start 相符，其登記的 cwd 或 exe 在其內）。D-187 後 ommd 的 /proc 連結不可讀，只靠登記才看得到它的 cwd 與 exe。
   已知限制：ommd 以開啟檔案（fd）占用、且 cwd 與 exe 都不在其內的目錄，不在保護範圍內，閒置達 TMP_GC_AGE 後可被 --apply 刪除（PM 2026-12-25 裁定）。
   登記目錄存在但讀不到或格式錯誤 → 整輪 FAIL、不刪（失敗關閉）；登記目錄不存在 → 沒有登記。
+  且沒有「讀不到 cwd／exe 的同使用者行程」依 proc_guard 的證據（cmdline 路徑、environ PWD／OLDPWD／TMPDIR）涵蓋該路徑
+  （D-187：ommd 行程的 cwd／exe 對同使用者也拒讀，不確定就不刪；無證據者涵蓋全部）。
   符號連結：只 unlink 連結本身，不跟隨、不刪目標；目錄：shutil.rmtree（不跟隨內部符號連結）；其他：unlink。
   每輪最多 TMP_GC_MAX 項（預設 2000），每 REFRESH 項重掃 /proc 並對當前項重新判定；/proc 掃描失敗（讀不到任何其他行程，含中途重掃）→ 停止刪除、FAIL。
+  讀不到 cwd／exe 的行程（proc_guard）每輪印一行 `UNKNOWN pid=… …`；pump 記入 patrol.log 的 unknown=<pid,…>。
 大檔（<TMP> 之下深度 ≤ 4 的一般檔案，不跟隨符號連結，走訪 TMP_BIG_BUDGET 秒內為限，預設 20）——一律不刪（含 ommd-* 內的大檔）：
   大小 > TMP_BIG_MB（預設 100）MB、擁有者＝目前使用者、mtime 閒置 ≥ TMP_BIG_AGE 秒（預設 7200）、沒有行程使用 → 列入通知；
   pump 印 TSV「tmp-big<TAB>3600<TAB>wD:p12<TAB>訊息」給 pump.sh push（冷卻 3600 秒），請 coordinator 通知擁有角色移到
@@ -35,8 +38,9 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parent))   # -I 不含腳本目錄
+sys.path.append(str(Path(__file__).resolve().parent))
 import ommd_active as OA  # noqa: E402
+import proc_guard as PG  # noqa: E402
 
 PREFIX = "ommd-"
 COORD_PANE = "wD:p12"   # 同 pr_lib.COORD_PANE
@@ -60,14 +64,19 @@ def tmp_root(arg=None):
 
 
 def proc_refs(tmp, proc="/proc"):
-    """→ 行程以 <tmp> 之下路徑為 cwd／exe／開啟檔案的集合；讀不到任何其他行程 → None。"""
-    pre, skip, out, seen = str(tmp) + "/", {str(os.getpid())}, set(), 0
+    """→ (行程以 <tmp> 之下路徑為 cwd／exe／開啟檔案的集合, 讀不到 cwd／exe 的同使用者行程 [proc_guard.Unknown])；
+    讀不到任何其他行程 → None。"""
+    pre, skip, out, seen, unk = str(tmp) + "/", {str(os.getpid())}, set(), 0, []
     try:
         pids = [p for p in os.listdir(proc) if p.isdigit() and p not in skip]
     except OSError:
         return None
     for pid in pids:
         base = f"{proc}/{pid}"
+        u = PG.probe(base)
+        if u is not None:
+            unk.append(u)
+            seen += 1
         links = [f"{base}/cwd", f"{base}/exe"]
         try:
             links += [f"{base}/fd/{fd}" for fd in os.listdir(f"{base}/fd")]
@@ -81,7 +90,7 @@ def proc_refs(tmp, proc="/proc"):
             seen += 1
             if t.startswith(pre):
                 out.add(t)
-    return out if seen else None
+    return (out, unk) if seen else None
 
 
 def used_tops(tmp, refs):
@@ -119,7 +128,7 @@ def scan(p, st, recent, big):
     return best, False, False
 
 
-def judge(tmp, name, tops, now, uid):
+def judge(tmp, name, tops, now, uid, unk=()):
     """→ (DEL|KEEP, 理由) 或 None（不是 ommd-* 測試產物，不列）。"""
     if not name.startswith(PREFIX):
         return None
@@ -132,6 +141,9 @@ def judge(tmp, name, tops, now, uid):
         return "KEEP", "擁有者不是目前使用者"
     if name in tops:
         return "KEEP", "有行程以其內路徑為 cwd／exe／開啟檔案"
+    hit = PG.covering(unk, p)
+    if hit:
+        return "KEEP", f"行程 pid {','.join(str(u.pid) for u in hit)} 讀不到 cwd／exe（D-187），無法排除使用中"
     if SHARED.fullmatch(name):
         return "KEEP", "產品共用項目（ommd-<uid> scratchpad 樹／ommd-<uuid> tool-results／ommd-settings-override.json），不刪"
     lim, big = env_num("TMP_GC_AGE", 21600), env_num("TMP_BIG_MB", 100) * MB
@@ -189,27 +201,31 @@ def pct_of(tmp):
 
 
 def in_use_refs(tmp, refs_fn, reg_fn):
-    """→ (使用中路徑集合, 原因)。/proc 掃描或 ommd 登記讀不到 → (None, 原因)；登記的 cwd 與 exe 併入集合。"""
-    refs = refs_fn(tmp)
-    if refs is None:
-        return None, "行程掃描失敗（/proc 讀不到其他行程），不刪"
+    """→ (refs, unk, 原因)。/proc 掃描或 ommd 登記讀不到 → (None, None, 原因)；登記的 cwd 與 exe 併入 refs（聯集，失敗關閉）。"""
+    got = refs_fn(tmp)
+    if got is None:
+        return None, None, "行程掃描失敗（/proc 讀不到其他行程），不刪"
     try:
         reg = reg_fn()
     except OA.RegistryError as e:
-        return None, f"ommd 登記讀取失敗（{e}），不刪"
+        return None, None, f"ommd 登記讀取失敗（{e}），不刪"
+    refs, unk = got
     pre = str(tmp) + "/"
-    refs |= {os.fsdecode(c) for c in reg if os.fsdecode(c).startswith(pre)}
-    return refs, ""
+    refs = set(refs) | {os.fsdecode(c) for c in reg if os.fsdecode(c).startswith(pre)}
+    return refs, unk, ""
 
 
 def run(tmp, now, apply, refs_fn=proc_refs, uid=None, emit=print, reg_fn=OA.live_paths):
-    """→ dict(removed, keep, skipped, big, pct, fail)。refs_fn(tmp)、reg_fn() 可注入（測試）。"""
+    """→ dict(removed, keep, skipped, big, pct, unknown, fail)。refs_fn(tmp) → (refs, unk) 或 None；reg_fn() → 登記路徑；皆可注入（測試）。"""
     uid = os.getuid() if uid is None else uid
-    res = {"removed": 0, "keep": 0, "skipped": 0, "big": [], "pct": pct_of(tmp), "fail": ""}
-    refs, why = in_use_refs(tmp, refs_fn, reg_fn)
+    res = {"removed": 0, "keep": 0, "skipped": 0, "big": [], "pct": pct_of(tmp), "unknown": [], "fail": ""}
+    refs, unk, why = in_use_refs(tmp, refs_fn, reg_fn)
     if refs is None:
         res["fail"] = why
         return res
+    res["unknown"] = [u.pid for u in unk]
+    for u in unk:
+        emit(u.line())
     try:
         names = sorted(n for n in os.listdir(tmp) if n.startswith(PREFIX))
     except OSError as e:
@@ -217,7 +233,7 @@ def run(tmp, now, apply, refs_fn=proc_refs, uid=None, emit=print, reg_fn=OA.live
         return res
     tops, cap, n = used_tops(tmp, refs), int(env_num("TMP_GC_MAX", 2000)), 0
     for name in names:
-        j = judge(tmp, name, tops, now, uid)
+        j = judge(tmp, name, tops, now, uid, unk)
         if not j:
             continue
         if j[0] == "KEEP" or res["removed"] + res["skipped"] >= cap:
@@ -230,12 +246,12 @@ def run(tmp, now, apply, refs_fn=proc_refs, uid=None, emit=print, reg_fn=OA.live
             continue
         n += 1
         if n % REFRESH == 0:   # 長清單中途重掃（可能有人剛進去），重掃後對當前項重新判定
-            refs, why = in_use_refs(tmp, refs_fn, reg_fn)
+            refs, unk, why = in_use_refs(tmp, refs_fn, reg_fn)
             if refs is None:
                 res["fail"] = f"中途重掃失敗（{why}），已刪 {res['removed']} 項後停止"
                 return res
             tops = used_tops(tmp, refs)
-            j = judge(tmp, name, tops, now, uid)
+            j = judge(tmp, name, tops, now, uid, unk)
             if not j:
                 continue
             if j[0] == "KEEP":
@@ -268,11 +284,11 @@ def big_message(tmp, res):
             f"推進器不刪；請通知擁有角色刪除或移到 /home/ubuntu/Workspace/ommd-sandbox/<角色>/（驗證用執行檔放磁碟，不放 /tmp）。")
 
 
-def pump(ctx, now, tmp=None, refs_fn=proc_refs):
+def pump(ctx, now, tmp=None, refs_fn=proc_refs, reg_fn=OA.live_paths):
     """pr_gc.py 每小時區塊呼叫（--apply）。→ [(key, 冷卻秒, pane, 訊息)] 給 pump.sh push。"""
     tmp = tmp_root(tmp)
-    res = run(tmp, now, True, refs_fn, emit=lambda _m: None)
-    ctx.log("gc", f"TMP {res['fail'] or summary(res)}")
+    res = run(tmp, now, True, refs_fn, emit=lambda _m: None, reg_fn=reg_fn)
+    ctx.log("gc", f"TMP {res['fail'] or summary(res)}" + (f" unknown={','.join(map(str, res['unknown']))}" if res["unknown"] else ""))
     return [("tmp-big", PUSH_COOLDOWN, COORD_PANE, big_message(tmp, res))] if res["big"] else []
 
 

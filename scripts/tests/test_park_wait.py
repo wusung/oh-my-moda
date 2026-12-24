@@ -16,6 +16,8 @@ from test_swe_facts_stage_order import Repo, age
 SCRIPTS = pathlib.Path(__file__).resolve().parents[1]
 sys.path.append(str(SCRIPTS / "py"))
 import park_wait as PW  # noqa: E402
+sys.path.append(str(SCRIPTS / "tests"))
+import fake_proc as FP  # noqa: E402
 import swe_close as SC  # noqa: E402
 
 LBL, TID, TAB = "swe-83", "D-31", "wD:t9"
@@ -136,6 +138,15 @@ class Park(Repo):
             for f in (self.proc / str(pid)).iterdir():
                 f.unlink()
             (self.proc / str(pid)).rmdir()
+
+    def test_unreadable_ommd_in_worktree_holds(self):
+        """D-187：讀不到 cwd／exe 的 ommd，PWD 在 worktree 內 → HOLD（列 pid）；無證據的其他守護程序不擋。"""
+        FP.add(self.proc, 301, environ={"PWD": str(self.wt / "oh-my-moda")})
+        FP.add(self.proc, 302, comm="sshd-session", cmdline=("sshd-session",))
+        v, why = self.ev()
+        self.assertEqual(v, "HOLD", why)
+        self.assertIn("301", why)
+        self.assertNotIn("302", why)
 
     def test_missing_worktree_holds(self):
         v, _ = PW.evaluate(self.ctx, LBL, TAB, "", PANES, 0, str(self.proc))

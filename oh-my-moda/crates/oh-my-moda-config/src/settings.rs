@@ -274,7 +274,7 @@ impl Settings {
         }
 
         // 2-5. 非 managed 層逐鍵深合併（D-096）。
-        let (mut file_layer, file_fail) = layer_merge::load_file_layers(safe_mode, &mut warnings, &mut sources, &mut hook_layers);
+        let (mut file_layer, file_fail) = layer_merge::load_file_layers(safe_mode, managed.as_ref().map(|m| &m.2), &mut warnings, &mut sources, &mut hook_layers);
         if let Some(src) = file_fail {
             fail_closed = true;
             fail_closed_source.get_or_insert(src);

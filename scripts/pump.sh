@@ -242,10 +242,13 @@ if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.s
     # 批次進行中一律不啟動：批次通過後由 batch-done.sh 觸發。間隔、指紋、版號檢查都由 release.sh --dry-check 判斷（頻率由 lead／PM 在 docs/releases/cadence.md 決定）
     if [ -z "$(batch_open)" ] && { [ -z "$FINISHING" ] || [ "$age" -gt "${RELEASE_MAX_WAIT:-3600}" ]; }; then
       r=$(bash "$ROOT/scripts/release.sh" --dry-check 2>/dev/null | tail -1)
-      case "$r" in "RELEASE WOULD-RUN"*)
+      case "$r" in "RELEASE WOULD-RUN"*)   # 新 rc 啟動須有書面同意（reference/release.md）：無同意只留 --dry-check 結果，記「待同意」、不啟動
+        if rcc=$(python3 -I "$ROOT/scripts/py/rc_consent.py" check --run-line "$r" --handoff "$HANDOFF_DIR" 2>&1); then
         setsid nohup bash "$ROOT/scripts/release.sh" >>"$COORD/release.log" 2>&1 </dev/null &
-        rs1=1
-        log pump "release 啟動：${r#RELEASE WOULD-RUN }（切點 ${lcut:0:7} 之後最舊 ${age}s；收尾中：${FINISHING:-無}；本輪略過 1b）" ;;
+        rs1=1; rm -f "$COORD/.pump/rc-consent-pending"
+        log pump "release 啟動：${r#RELEASE WOULD-RUN }（切點 ${lcut:0:7} 之後最舊 ${age}s；收尾中：${FINISHING:-無}；本輪略過 1b）"
+        else [ "$(cat "$COORD/.pump/rc-consent-pending" 2>/dev/null)" = "$rcc" ] || { log pump "待同意：${r#RELEASE WOULD-RUN }（$rcc）；未啟動 release.sh（只跑 --dry-check；同意檔寫入後下一輪自動啟動）"; mkdir -p "$COORD/.pump"; printf '%s\n' "$rcc" > "$COORD/.pump/rc-consent-pending"; }
+        fi ;;
       esac
     fi
   fi
@@ -376,6 +379,9 @@ qa_ids=(); pm_pushed=0
 r6_ids=$(python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" order $dep_ids $(swe_task_ids))   # 去重＋正式版阻斷項排最前：PM 項目每輪只推一個，SA-248 不再排在 SEC-ommd-env 之後（2026-12-15 20:06～22:22 只推 pm-judge-SEC-ommd-env）
 declare -A R6_ST=() R6_ACC=()   # bash-ok: 規則 6 批次查詢結果（accept_facts.py 輸出讀入的查表，PUMP-perf）
 while IFS=$'\t' read -r r6i r6s r6a; do R6_ST[$r6i]=$r6s; R6_ACC[$r6i]=$r6a; done < <(python3 -I "$ROOT/scripts/py/accept_facts.py" --root "$ROOT" --backlog "$BACKLOG" $r6_ids)
+declare -A R6_DM=() R6_DMRC=()   # bash-ok: 規則 6 批次 deploy_contains 結果（PUMP-perf；每行同逐 ID 呼叫，行首對應退出碼 MISSING 1、SLOT 3、SLOT-QA 4、其餘 0；沒有行的 ID 退回逐 ID 呼叫）
+r6_dc=(); for id in $r6_ids; do [ "${R6_ST[$id]-}" = Deployed ] && [ "${R6_ACC[$id]-}" != fresh ] && r6_dc+=("$id"); done   # bash-ok: 批次範圍＝Deployed 且驗收非 fresh
+while IFS= read -r dl; do read -r dk did _ <<<"$dl"; rc=0; case $dk in DEPLOY-MISSING) rc=1;; DEPLOY-SLOT-QA) rc=4;; DEPLOY-SLOT) rc=3;; esac; R6_DM[$did]=$dl; R6_DMRC[$did]=$rc; done < <(python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --any-slot --handoff "$HANDOFF_DIR" "${r6_dc[@]}" 2>/dev/null)   # bash-ok: 規則 6 批次（PUMP-perf）
 for id in $r6_ids; do   # bash-ok: 既有迴圈改讀上一行先算好的 ID 清單（內容同原 qa_gate.py order）
   st=${R6_ST[$id]-$(backlog_status "$id")}; case "$st" in Deployed|Done) ;; *) continue ;; esac   # bash-ok: 既有行改先查 accept_facts.py 的結果，沒有才逐 ID rg
   if case ${R6_ACC[$id]-} in fresh) true ;; stale) false ;; *) accepted "$id" ;; esac; then   # bash-ok: 既有判斷改先查 accept_facts.py（fresh＝accepted 成立、stale＝不成立），其餘照舊呼叫 accepted
@@ -388,7 +394,8 @@ for id in $r6_ids; do   # bash-ok: 既有迴圈改讀上一行先算好的 ID �
     pm_pushed=1; continue
   fi
   [ "$st" = Deployed ] || is_deployed "$id" || continue
-  dm=$(python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --any-slot --handoff "$HANDOFF_DIR" "$id"); case $? in 0) ;; 4) continue ;; 3) push "pm-slot-qa-$id" 21600 "$RPM" "推進器（事實核對）：${dm#DEPLOY-SLOT }。$id 的 Deployed 正確、不要改回 In Progress；qa 驗收不自動派（ACCEPT-procedure-qa.md 會測主執行檔而假 FAIL）。請開 qa 驗收單 $HANDOFF_DIR/<名>-qa.md，寫明 Task ID 與該槽執行檔絕對路徑；該單未結案前推進器不再提醒。$NS"; continue ;; *) push "lead-undeployed-$id" 21600 "$LEAD" "推進器（事實核對）：${dm#DEPLOY-MISSING }（主執行檔與各並行槽都不含）。qa 驗收暫不派。請依 lifecycle.md §4.2 C.1 把 $id 改回 In Progress（PR 合入 main 不標 Deployed；rc 部署 PASS 後才標）或安排進下一個 rc。$NS"; continue ;; esac
+  if [ -n "${R6_DM[$id]-}" ]; then dm=${R6_DM[$id]} rc=${R6_DMRC[$id]}; else dm=$(python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --any-slot --handoff "$HANDOFF_DIR" "$id"); rc=$?; fi   # bash-ok: 既有行改讀上方批次結果（PUMP-perf）
+  case $rc in 0) ;; 4) continue ;; 3) push "pm-slot-qa-$id" 21600 "$RPM" "推進器（事實核對）：${dm#DEPLOY-SLOT }。$id 的 Deployed 正確、不要改回 In Progress；qa 驗收不自動派（ACCEPT-procedure-qa.md 會測主執行檔而假 FAIL）。請開 qa 驗收單 $HANDOFF_DIR/<名>-qa.md，寫明 Task ID 與該槽執行檔絕對路徑；該單未結案前推進器不再提醒。$NS"; continue ;; *) push "lead-undeployed-$id" 21600 "$LEAD" "推進器（事實核對）：${dm#DEPLOY-MISSING }（主執行檔與各並行槽都不含）。qa 驗收暫不派。請依 lifecycle.md §4.2 C.1 把 $id 改回 In Progress（PR 合入 main 不標 Deployed；rc 部署 PASS 後才標）或安排進下一個 rc。$NS"; continue ;; esac
   qa_ids+=("$id")
 done
 #   qa 執行：qa tab 不存在、距上次派工 ≥ 10 分鐘 → 開 qa tab 派這批（qa 正在跑其他交接單時等它關 tab）

@@ -117,7 +117,7 @@ fn safe_mode_merges_every_layer_without_customizations() {
         ("user", "u.json", json!({"model": "u", "permissions": {"allow": ["Edit"], "deny": ["Bash"]}, "skills": {"paths": ["/s"]}})),
     ]);
     let (mut w, mut sources) = (Vec::new(), Vec::new());
-    let (layer, fail) = merge_candidates(cands, true, true, &mut w, &mut sources, &mut HookLayers::default());
+    let (layer, fail) = merge_candidates(cands, None, true, true, &mut w, &mut sources, &mut HookLayers::default());
     let s = layer.unwrap().2;
     assert_eq!((sources.len(), fail), (2, None));
     assert_eq!(s.model.name, "u");
@@ -134,7 +134,7 @@ fn project_allow_requires_trust() {
     ]);
     for safe_mode in [false, true] {
         for (trusted, allow) in [(false, vec!["Edit"]), (true, vec!["Edit", "Read"])] {
-            let (layer, _) = merge_candidates(cands.clone(), safe_mode, trusted, &mut Vec::new(), &mut Vec::new(), &mut HookLayers::default());
+            let (layer, _) = merge_candidates(cands.clone(), None, safe_mode, trusted, &mut Vec::new(), &mut Vec::new(), &mut HookLayers::default());
             let s = layer.unwrap().2;
             assert_eq!(s.permissions.allow, allow, "safe={safe_mode} trusted={trusted}");
             assert_eq!(s.permissions.deny, ["WebFetch"]);

@@ -1,0 +1,921 @@
+# 驗收回歸 97f7a6dd2（/home/ubuntu/.cargo/bin/ommd 0.11.0-rc.2 (oh my jet)（固定副本 sha256 6e92996c4c3a）；2026-12-24 23:55:58；沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261224-223639）
+上一份：oh-my-moda/docs/bootstrap/regress-c840e208b.md。腳本：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance（197 支）。
+
+| Task | 結果 | PASS | FAIL | SKIP | 耗時 | 腳本 commit |
+|---|---|---|---|---|---|---|
+| BOOT-3 | PASS | 1 | 0 | 0 | 19s | 077cf8127 |
+| CC-ALLTOOLS | FAIL | 0 | 3 | 5 | 1s | 023e3f5e3 |
+| D-004 | PASS | 3 | 0 | 2 | 1s | ba0214dea |
+| D-005 | PASS | 8 | 0 | 1 | 55s | 077cf8127 |
+| D-008 | PASS | 4 | 0 | 0 | 3s | 077cf8127 |
+| D-009 | PASS | 4 | 0 | 2 | 7s | 3d9bf9e76 |
+| D-017 | PASS | 5 | 0 | 2 | 6s | 077cf8127 |
+| D-018 | PASS | 5 | 0 | 1 | 6s | d09364d19 |
+| D-019 | PASS | 3 | 0 | 9 | 1s | 077cf8127 |
+| D-020 | FAIL | 6 | 1 | 0 | 6s | 1862089ca |
+| D-021 | PASS | 4 | 0 | 1 | 5s | 077cf8127 |
+| D-022 | PASS | 7 | 0 | 0 | 4s | 92be55764 |
+| D-023 | FAIL | 16 | 1 | 0 | 73s | b4cede656 |
+| D-025 | PASS | 1 | 0 | 2 | 3s | 077cf8127 |
+| D-026 | PASS | 3 | 0 | 3 | 4s | 077cf8127 |
+| D-027 | PASS | 10 | 0 | 2 | 19s | 077cf8127 |
+| D-028 | PASS | 4 | 0 | 5 | 4s | 27c6540ef |
+| D-030 | PASS | 5 | 0 | 2 | 4s | 077cf8127 |
+| D-031 | PASS | 4 | 0 | 1 | 6s | 077cf8127 |
+| D-032 | PASS | 9 | 0 | 1 | 4s | f7329ca4c |
+| D-033 | PASS | 3 | 0 | 1 | 39s | 077cf8127 |
+| D-034 | PASS | 11 | 0 | 0 | 7s | 077cf8127 |
+| D-035 | PASS | 7 | 0 | 0 | 7s | 077cf8127 |
+| D-036 | PASS | 14 | 0 | 1 | 152s | 077cf8127 |
+| D-038 | PASS | 10 | 0 | 0 | 5s | 077cf8127 |
+| D-039 | PASS | 7 | 0 | 0 | 11s | cd916ffdc |
+| D-040 | PASS | 4 | 0 | 1 | 15s | 4ace237c8 |
+| D-043 | PASS | 8 | 0 | 0 | 23s | 077cf8127 |
+| D-044 | FAIL | 7 | 1 | 0 | 6s | 077cf8127 |
+| D-045 | PASS | 7 | 0 | 1 | 9s | 077cf8127 |
+| D-048 | PASS | 18 | 0 | 0 | 14s | f0ae01771 |
+| D-049 | PASS | 4 | 0 | 0 | 138s | f0ae01771 |
+| D-050 | PASS | 7 | 0 | 0 | 8s | f0ae01771 |
+| D-051 | PASS | 9 | 0 | 0 | 34s | f0ae01771 |
+| D-052 | PASS | 9 | 0 | 0 | 18s | 3d9bf9e76 |
+| D-053 | FAIL | 11 | 2 | 0 | 6s | d09364d19 |
+| D-055 | PASS | 4 | 0 | 0 | 3s | f0ae01771 |
+| D-056 | PASS | 5 | 0 | 0 | 68s | d09364d19 |
+| D-057 | FAIL | 8 | 2 | 0 | 33s | f0ae01771 |
+| D-058 | PASS | 18 | 0 | 0 | 19s | 3d9bf9e76 |
+| D-059 | PASS | 3 | 0 | 0 | 8s | a21963c4e |
+| D-060 | PASS | 19 | 0 | 0 | 8s | f0ae01771 |
+| D-062 | PASS | 7 | 0 | 0 | 3s | 5093a0b7b |
+| D-063 | PASS | 5 | 0 | 0 | 8s | f0ae01771 |
+| D-064 | PASS | 15 | 0 | 0 | 23s | f0ae01771 |
+| D-065 | PASS | 6 | 0 | 1 | 5s | d09364d19 |
+| D-066 | PASS | 12 | 0 | 0 | 6s | 162060b06 |
+| D-067 | PASS | 22 | 0 | 0 | 3s | 00ac43849 |
+| D-070 | PASS | 11 | 0 | 0 | 34s | 3d9bf9e76 |
+| D-071 | PASS | 11 | 0 | 0 | 14s | f0ae01771 |
+| D-076 | PASS | 4 | 0 | 0 | 4s | f0ae01771 |
+| D-079 | PASS | 20 | 0 | 0 | 5s | f0ae01771 |
+| D-082 | PASS | 6 | 0 | 0 | 3s | 3d9bf9e76 |
+| D-083 | PASS | 17 | 0 | 0 | 8s | 1cecfc99c |
+| D-085 | PASS | 14 | 0 | 0 | 4s | 1cecfc99c |
+| D-086 | PASS | 16 | 0 | 0 | 6s | 1cecfc99c |
+| D-088 | PASS | 21 | 0 | 0 | 35s | 1cecfc99c |
+| D-092 | PASS | 13 | 0 | 0 | 4s | 1cecfc99c |
+| D-093 | FAIL | 1 | 1 | 0 | 4s | f719ad87a |
+| D-094 | FAIL | 16 | 1 | 0 | 6s | 45a23f97c |
+| D-095 | FAIL | 31 | 3 | 0 | 10s | 207bbcf86 |
+| D-096 | PASS | 13 | 0 | 0 | 5s | 207bbcf86 |
+| D-100 | PASS | 22 | 0 | 0 | 32s | 5361829f4 |
+| D-105-real | PASS | 0 | 0 | 0 | 5s | 9b337c96a |
+| D-105 | FAIL | 13 | 1 | 0 | 84s | 9b337c96a |
+| D-122 | PASS | 12 | 0 | 0 | 30s | 1cecfc99c |
+| D-123 | PASS | 40 | 0 | 0 | 45s | 162060b06 |
+| D-125 | PASS | 24 | 0 | 0 | 12s | 5361829f4 |
+| D-128 | PASS | 48 | 0 | 0 | 16s | 1cecfc99c |
+| D-137 | PASS | 46 | 0 | 0 | 16s | 207bbcf86 |
+| D-159 | FAIL | 3 | 2 | 0 | 9s | 5361829f4 |
+| D-160 | PASS | 9 | 0 | 0 | 16s | 5f986d8dc |
+| D-164 | PASS | 41 | 0 | 0 | 12s | 8ea2f0ef0 |
+| D-165 | PASS | 36 | 0 | 0 | 4s | a2a866d62 |
+| D-180 | FAIL | 45 | 2 | 0 | 78s | 3d9bf9e76 |
+| D-189 | PASS | 17 | 0 | 0 | 41s | 1fa2c3396 |
+| D-194 | FAIL | 10 | 1 | 2 | 3s | 40b43e6e2 |
+| D-212 | PASS | 18 | 0 | 0 | 17s | ff264915a |
+| MAIN-CI-fail-cd682be20296 | PASS | 3 | 0 | 1 | 4s | 1cecfc99c |
+| OMMD-UTF8-ERROR | PASS | 7 | 0 | 0 | 2s | 1cecfc99c |
+| REBRAND-oh-my-jet-1 | FAIL | 7 | 1 | 0 | 8s | d09364d19 |
+| SA-001 | PASS | 7 | 0 | 0 | 2s | d09364d19 |
+| SA-008 | PASS | 7 | 0 | 0 | 249s | 1cecfc99c |
+| SA-011 | PASS | 6 | 0 | 0 | 62s | 1cecfc99c |
+| SA-013 | PASS | 6 | 0 | 0 | 4s | 1cecfc99c |
+| SA-015 | PASS | 11 | 0 | 0 | 6s | 81cc8329f |
+| SA-016 | PASS | 6 | 0 | 0 | 12s | 1cecfc99c |
+| SA-018 | PASS | 5 | 0 | 0 | 2s | d09364d19 |
+| SA-039 | PASS | 7 | 0 | 0 | 2s | 1cecfc99c |
+| SA-043 | PASS | 8 | 0 | 0 | 4s | 1cecfc99c |
+| SA-058 | PASS | 5 | 0 | 0 | 2s | 5361829f4 |
+| SA-060 | PASS | 31 | 0 | 0 | 62s | 897e591d1 |
+| SA-060-swe-ommd-handoff-location-defect | SKIP（.regress-skip：任務作廢（PM 2026-12-20：併入 D-034）） | - | - | - | - | - |
+| SA-060-swe-ommd-regex-defect | PASS | 2 | 0 | 2 | 3s | 06eccd6fb |
+| SA-060-swe-ommd-verify-fail | PASS | 1 | 0 | 3 | 123s | 1e1c076a0 |
+| SA-061 | PASS | 4 | 0 | 0 | 90s | 1e1c076a0 |
+| SA-062 | FAIL | 11 | 1 | 0 | 4s | d09364d19 |
+| SA-063 | FAIL | 9 | 2 | 0 | 2s | 1e1c076a0 |
+| SA-064 | PASS | 10 | 0 | 1 | 4s | 162060b06 |
+| SA-065 | PASS | 4 | 0 | 0 | 2s | 1e1c076a0 |
+| SA-066 | FAIL | 8 | 2 | 0 | 5s | d09364d19 |
+| SA-067 | FAIL | 4 | 1 | 0 | 3s | 1e1c076a0 |
+| SA-073 | PASS | 5 | 0 | 0 | 3s | 1e1c076a0 |
+| SA-074 | PASS | 3 | 0 | 0 | 29s | 1e1c076a0 |
+| SA-076 | PASS | 5 | 0 | 0 | 4s | 1e1c076a0 |
+| SA-078 | PASS | 4 | 0 | 0 | 6s | d09364d19 |
+| SA-079 | PASS | 2 | 0 | 0 | 6s | 1e1c076a0 |
+| SA-081 | PASS | 8 | 0 | 0 | 5s | 5361829f4 |
+| SA-082 | FAIL | 10 | 1 | 0 | 11s | 5361829f4 |
+| SA-083 | FAIL | 6 | 3 | 0 | 7s | f0c9a1edc |
+| SA-084 | PASS | 5 | 0 | 0 | 2s | 1e1c076a0 |
+| SA-085 | SKIP（.regress-skip：任務作廢（PM 2026-12-20：併入 SA-065，驗收以 SA-065 為準）） | - | - | - | - | - |
+| SA-086 | FAIL | 11 | 2 | 0 | 7s | f0c9a1edc |
+| SA-087 | FAIL | 7 | 2 | 0 | 2s | 2556cf894 |
+| SA-088 | PASS | 12 | 0 | 0 | 2s | 2556cf894 |
+| SA-089 | PASS | 20 | 0 | 0 | 8s | f18cb9c21 |
+| SA-090 | FAIL | 3 | 1 | 0 | 93s | 1e1c076a0 |
+| SA-091 | PASS | 5 | 0 | 0 | 3s | 2556cf894 |
+| SA-092 | PASS | 40 | 0 | 0 | 45s | 71d36de8b |
+| SA-093 | PASS | 40 | 0 | 0 | 18s | 8745cb9e5 |
+| SA-094 | PASS | 2 | 0 | 6 | 2s | 1e1c076a0 |
+| SA-095 | FAIL | 4 | 2 | 0 | 283s | 1e1c076a0 |
+| SA-096 | PASS | 10 | 0 | 0 | 55s | 1e1c076a0 |
+| SA-097 | PASS | 1 | 0 | 5 | 3s | 2d8dc4be6 |
+| SA-098 | PASS | 1 | 0 | 6 | 3s | 2d8dc4be6 |
+| SA-099 | PASS | 4 | 0 | 1 | 4s | 2d8dc4be6 |
+| SA-100 | PASS | 11 | 0 | 0 | 48s | cc8abc6cf |
+| SA-101 | PASS | 5 | 0 | 0 | 9s | 2d8dc4be6 |
+| SA-102 | PASS | 6 | 0 | 1 | 6s | d09364d19 |
+| SA-103 | PASS | 6 | 0 | 0 | 104s | 2d8dc4be6 |
+| SA-104 | PASS | 8 | 0 | 0 | 20s | 2d8dc4be6 |
+| SA-105 | PASS | 9 | 0 | 0 | 4s | 2d8dc4be6 |
+| SA-107 | PASS | 2 | 0 | 2 | 1s | 27c6540ef |
+| SA-110 | PASS | 13 | 0 | 1 | 42s | 2d8dc4be6 |
+| SA-111 | PASS | 9 | 0 | 0 | 212s | 00ce63d8b |
+| SA-113 | PASS | 11 | 0 | 0 | 4s | 2d8dc4be6 |
+| SA-117 | PASS | 14 | 0 | 0 | 9s | d09364d19 |
+| SA-118 | FAIL | 15 | 7 | 0 | 60s | 341e47786 |
+| SA-121 | PASS | 6 | 0 | 0 | 34s | 2d8dc4be6 |
+| SA-124 | PASS | 6 | 0 | 0 | 5s | 2d8dc4be6 |
+| SA-130 | PASS | 6 | 0 | 0 | 35s | 2d8dc4be6 |
+| SA-131 | PASS | 6 | 0 | 1 | 17s | d09364d19 |
+| SA-133 | PASS | 8 | 0 | 0 | 8s | 162060b06 |
+| SA-134 | FAIL | 11 | 3 | 0 | 20s | 2d8dc4be6 |
+| SA-137 | PASS | 6 | 0 | 0 | 10s | 2d8dc4be6 |
+| SA-142 | PASS | 8 | 0 | 0 | 3s | b7514cb36 |
+| SA-153 | PASS | 36 | 0 | 1 | 5s | 162060b06 |
+| SA-172 | PASS | 20 | 0 | 0 | 4s | 8ea2f0ef0 |
+| SA-173 | FAIL | 64 | 11 | 1 | 34s | f0c9a1edc |
+| SA-175 | PASS | 43 | 0 | 1 | 8s | 8ea2f0ef0 |
+| SA-176 | PASS | 16 | 0 | 0 | 28s | 21837f2a9 |
+| SA-180 | FAIL | 2 | 12 | 0 | 232s | b7514cb36 |
+| SA-196 | PASS | 21 | 0 | 0 | 158s | b7514cb36 |
+| SA-197 | PASS | 16 | 0 | 1 | 11s | 21837f2a9 |
+| SA-200 | FAIL | 16 | 1 | 0 | 74s | b4cede656 |
+| SA-201 | FAIL | 12 | 4 | 0 | 22s | b7514cb36 |
+| SA-202 | PASS | 12 | 0 | 2 | 8s | b7514cb36 |
+| SA-203 | FAIL | 25 | 2 | 0 | 86s | b68c565e0 |
+| SA-204 | SKIP（.regress-skip：任務作廢（backlog SA-204 列）） | - | - | - | - | - |
+| SA-205 | PASS | 2 | 0 | 1 | 7s | b7514cb36 |
+| SA-206 | PASS | 2 | 0 | 2 | 4s | b7514cb36 |
+| SA-206-swe-ommd-task-mismatch-defect | PASS | 0 | 0 | 2 | 2s | f752a5856 |
+| SA-207 | SKIP（.regress-skip：任務作廢（PM 2026-12-20：併入 SA-103）） | - | - | - | - | - |
+| SA-209-swe-ommd-edit-failure-defect | PASS | 12 | 0 | 1 | 7s | 3d9bf9e76 |
+| SA-210-resume | PASS | 3 | 0 | 0 | 33s | 46b3c1aa2 |
+| SA-210 | FAIL | 16 | 1 | 1 | 32s | b68c565e0 |
+| SA-210-turn | PASS | 31 | 0 | 0 | 71s | f0c9a1edc |
+| SA-211 | PASS | 4 | 0 | 0 | 8s | b7514cb36 |
+| SA-212 | PASS | 6 | 0 | 0 | 5s | b7514cb36 |
+| SA-213 | PASS | 1 | 0 | 10 | 26s | b7514cb36 |
+| SA-214 | SKIP（.regress-skip：任務作廢（PM 2026-12-20：併入 SA-197，驗收以 SA-197 為準）） | - | - | - | - | - |
+| SA-215 | PASS | 7 | 0 | 0 | 5s | 5a4ba6f68 |
+| SA-216 | PASS | 5 | 0 | 0 | 81s | b7514cb36 |
+| SA-217 | PASS | 8 | 0 | 1 | 5s | 2556cf894 |
+| SA-220 | FAIL | 1 | 8 | 0 | 8s | b7514cb36 |
+| SA-221 | PASS | 9 | 0 | 0 | 43s | b7514cb36 |
+| SA-238 | PASS | 11 | 0 | 0 | 9s | f0c9a1edc |
+| SA-240 | SKIP（.regress-skip：任務 Rejected（冒用品牌，不實作）） | - | - | - | - | - |
+| SA-242 | PASS | 9 | 0 | 0 | 4s | 897e591d1 |
+| SA-245 | PASS | 0 | 0 | 2 | 4s | b383e1d99 |
+| SA-248 | PASS | 0 | 0 | 3 | 2s | f752a5856 |
+| SA-249 | PASS | 8 | 0 | 0 | 5s | b383e1d99 |
+| SA-250 | PASS | 8 | 0 | 0 | 10s | 0bc245694 |
+| SA-251 | PASS | 3 | 0 | 0 | 20s | b383e1d99 |
+| SA-252 | PASS | 4 | 0 | 0 | 7s | 162060b06 |
+| SA-253 | PASS | 17 | 0 | 1 | 18s | d09364d19 |
+| SA-254 | PASS | 18 | 0 | 0 | 15s | 3d9bf9e76 |
+| SA-255 | FAIL | 8 | 1 | 0 | 14s | b68c565e0 |
+| SA-258 | PASS | 0 | 0 | 2 | 3s | 33f0a0b53 |
+| SA-261 | PASS | 9 | 0 | 0 | 17s | b383e1d99 |
+| SA-267 | PASS | 9 | 0 | 0 | 25s | b383e1d99 |
+| SA-271 | FAIL | 0 | 2 | 0 | 63s | b383e1d99 |
+| SA-272 | PASS | 6 | 0 | 1 | 9s | b383e1d99 |
+| SA-273 | PASS | 11 | 0 | 0 | 3s | b383e1d99 |
+| SA-294 | PASS | 12 | 0 | 0 | 46s | b383e1d99 |
+| SA-305 | SKIP（.regress-skip：真實模型測試，正常也要十幾分鐘，超過單支 300 秒上限；由 qa 在正式版前單獨執行（長期略過）） | - | - | - | - | - |
+| SEC-ommd-env | PASS | 6 | 0 | 0 | 63s | 023e3f5e3 |
+
+## 失敗明細
+### CC-ALLTOOLS（FAIL，exit 1）
+```
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-CC-ALLTOOLS-3623644；0.11.0-rc.2 (oh my jet)
+FAIL 2 --tools 'Bogus'：結束碼=2、init tools=None、送模型的工具=None、錯誤輸出=["error: invalid value 'Bogus' for '--tools <TOOLS>': unknown tool 'Bogus'; valid tools: bash, read, write, edit, glob, grep, webfetch, enter_plan_mode, exit_plan_mode, agent, memory, mcp, create_subagent, get_subagent, list_subagents, terminate_subagent, skill"]（應為 0、[]、[]、沒有）
+FAIL 1 --tools ''：結束碼=2、init tools=None、送模型的工具=None、錯誤輸出=["error: invalid value '' for '--tools <TOOLS>': --tools requires at least one tool name"]（應為 0、[]、[]、沒有）
+FAIL 3 --tools 'Read,Bogus'：結束碼=2、init tools=None、送模型的工具=None、錯誤輸出=["error: invalid value 'Read,Bogus' for '--tools <TOOLS>': unknown tool 'Bogus'; valid tools: bash, read, write, edit, glob, grep, webfetch, enter_plan_mode, exit_plan_mode, agent, memory, mcp, create_subagent, get_subagent, list_subagents, terminate_subagent, skill"]（應為 0、['read']、['read']、沒有）
+SKIP 4 AC-250-R01 總表列齊 9 種內建工具（讀 REQ-250，見驗收檔）
+SKIP 5 AC-250-R02 每個缺口都有 FR 與 AC（讀 REQ-250，見驗收檔）
+SKIP 6 AC-250-R03 預設註冊的工具（見驗收檔）
+SKIP 7 AC-250-R05 互動模式與 -p 一致（見驗收檔）
+SKIP 8 AC-250-R06 六件套行為對齊（見驗收檔）
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-CC-ALLTOOLS-3623644
+```
+（CC-ALLTOOLS 適用 v0.11.0（依 v0.9.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 29 行），只標 Redo，不擋正式版）
+### D-020（FAIL，exit 1）
+```
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-020-3661061；0.11.0-rc.2 (oh my jet)
+INFO 3a （D-167，不計分）成立=False；非 TTY -p \xff\xfe\xe4\xb8\xad、stdin=空 → rc=101、送出請求 0 則；stderr：thread 'main' (3661204) panicked at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/env.rs:877:51: called `Result::unwrap()` on an `Err` value: "\xFF\xFE中" note: run with `RUST_BACKTRACE=1` environment va
+INFO 3b （D-167，不計分）成立=False；非 TTY -p、stdin=514120e4b80a → rc=2、送出請求 0 則；stderr：ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)
+PASS 3c 非 TTY --interactive、stdin=e4b80a51412d4e4558540a → rc=1、送出請求 0 則；stderr：Error reading input: stream did not contain valid UTF-8
+PASS 3d 對照：同一路徑輸入合法 UTF-8 → rc=0、stub 收到='QA 中文'
+PASS 2a 啟動前 IUTF8=False，出現提示後 IUTF8=True
+PASS 1c issue #3 原步驟（啟動時無 IUTF8，輸入「中」、退格、再輸入 QA-BS）→ stub 收到='QA-BS'、rc=0
+FAIL 1a 輸入 e4b80a（當下 IUTF8=True）→ 工作階段存活=True、有警告=False（必須有）、該行送出請求 0 則、之後輸入 stub 收到='QA-AFTER-raw'、/exit rc=0；輸出：878787────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────/home/
+PASS 1b 輸入 e4b8ad7f0a（當下 IUTF8=False）→ 工作階段存活=True、有警告=False（不計分）、該行送出請求 0 則、之後輸入 stub 收到='QA-AFTER-bs'、/exit rc=0；輸出：878787────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────/home/
+PASS 2b tcsetattr 注入失敗（['3662319 ioctl(0, TCSETS2, {c_iflag=ICRNL|IXON|IUTF8, c_oflag=NL0|CR0|TAB0|BS0|VT0|FF0|OPOST|ONLCR, c_cflag=B38400|CS8|）→ IUTF8=False，仍可輸入，stub 收到='QA-INJ'、rc=0
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-020-3661061
+```
+### D-023（FAIL，exit 1）
+```
+  |   ⎿  QA-P2
+  | ● Bash(echo QA-P3)
+  |   ⎿  QA-P3
+  | ● STUB-DONE
+  | ✻ Soared for 0s · done 10:38 PM
+  | ❯ y
+  | ● STUB-DONE
+  | ✻ Scouted for 0s · done 10:39 PM
+  | ❯ y
+  | ● STUB-DONE
+  | ✻ Surveyed for 0s · done 10:39 PM
+  | ❯ y
+  | ● STUB-DONE
+  | ✻ Calibrated for 0s · done 10:39 PM
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-023-3666274/Qpuser/proj  probe  moda  ctx 0%
+  |   ⏸ manual mode on (shift+tab to cycle)
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-023-3666274
+```
+### D-044（FAIL，exit 1）
+```
+  stub=http://127.0.0.1:43943；HOME=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/D-044-home；0.11.0-rc.2 (oh my jet)
+PASS 1 字串陣列 → rc=0、stderr 無 invalid type/autoMode 警告、environment=["Trusted repo: github.com/acme"]、soft_deny=["Never push to main"]
+PASS 1b 啟動（-p）無 autoMode/invalid type/AutoModeRule 警告
+PASS 2 舊格式讀入無警告並轉字串：allow=["bash:ls: list files（tool=bash, pattern=ls *）"] hard_deny=["no-rmrf（tool=bash）"]
+  #3 auto-mode config stderr：<空>；-p 啟動警告：warning: settings 區段無法解析（fail-closed: 否）：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/D-044-home/.ommd/settings.json：autoMode.allow[1]：必須是字串（Claude Code 格式）或舊版規則物件，已略過此元素
+PASS 3 壞元素 42 只略過：allow=["bash:ls（tool=bash, pattern=ls *）","Read files"] soft_deny=["Keep me"]；警告 1 筆：warning: settings 區段無法解析（fail-closed: 否）：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/D-044-home/.ommd/settings.json：autoMode.allow[1]：必須是字串（Claude Code 格式）或舊版規則物件，已略過此元素
+PASS 3b 負向對照 autoMode="oops" → -p 啟動警告：warning: settings 區段無法解析（fail-closed: 否）：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/D-044-home/.ommd/settings.json：autoMode：必須是 JSON 物件，已略過
+PASS 4 defaults 四分類皆字串陣列（共 5 條）；--label rm 剩 2 條且皆含 rm；config 舊格式輸入輸出為字串：["x（tool=read）"]
+PASS 5 critique 請求內含字串規則 "soft_deny": ["D044-UNIQUE-SOFTDENY-RULE"]，輸出 D044-CRITIQUE-OK
+  #6 分類器請求 1 次；含使用者規則的分類器請求 0 次；任何請求含規則 0 次；輸出：ommd: note: auto permission mode: tool calls that need approval (writes, shell commands) are decided by the permission classifier; denied or unverifiable calls are refused with the reason. Override: -
+FAIL 6 auto mode 分類器被呼叫 1 次，但請求不含任何使用者 autoMode 規則（規則在執行期不生效）
+```
+（D-044 適用 v0.11.0（依 v0.9.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 46 行），只標 Redo，不擋正式版）
+### D-053（FAIL，exit 1）
+```
+受測執行檔：/tmp/regress-pin-7p6_z5co/ommd；0.11.0-rc.2 (oh my jet)
+  HOME=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/D-053-home-4036743；0.11.0-rc.2 (oh my jet)
+PASS 1 add --scope local／預設 → ~/.ommd.json projects[cwd].mcpServers.{loc1,loc2}（keepMe 保留=["echo","echo",1]，perm=600）；./.mcp.json 不存在；~/.claude.json 不存在；list：loc1 local stdio ✓ echo loc2 local stdio ✓ echo 
+PASS 2 啟動時核准 prj1（prj1 project stdio ✓ echo ）；reset「已重設此專案內 1 個 .mcp.json 伺服器的核准/拒絕狀態（/home/ubuntu/Workspace/ommd-sandbox/」後 list：loc1 local stdio ✓ echo ｜loc2 local stdio ✓ echo ｜prj1 project stdio ⏸ Pending approval echo ；local 條目不變
+PASS 3 add --transport http 寫入 {"type":"http","transport":null}；手寫 {type:http}→list=http get=http；舊 {transport:sse}→list=sse get=sse
+PASS 4 --no-browser：印授權 URL、xdg-open 呼叫 0 次；未帶：xdg-open 呼叫 1 次，參數＝授權 URL（已嘗試以瀏覽器開啟授權 URL；完成授權後將重新導向的完整 URL 貼回這裡。…）
+PASS 5 stub GET：GET /.well-known/oauth-authorization-server/as1 GET /.well-known/oauth-protected-resource/mcp-ok ；授權 URL 取自 authorization_endpoint：http://127.0.0.1:46229/as1/D053-DISCOVERED-authorize；404 伺服器退回 http://127.0.0.1:46229/mcp-404/oauth/authorize，stderr「OAuth metadata discovery 失敗（授權伺服器沒有提供 RFC 8414 metadata），改用 http://127.0.0.1:46229/mcp-404/oauth/authorize」
+PASS 6 mcp add --transport ws rc=1、add wss:// rc=1，皆未寫入設定（「ommd mcp: 不支援 WebSocket 傳輸（transport='ws', target='ws://127.0.0.1:9/x'）：ommd mcp add 支援的傳輸」）
+PASS 6a1 add-json websocket rc=1、設定沒有 bad
+FAIL 6a2 訊息缺 unknown "type" 或 "ws"，實際：ommd mcp: invalid transport 'websocket': expected one of stdio, sse, http, ws 
+PASS 6b1 add-json ws rc=1、設定沒有 ws1
+PASS 6b2 訊息說明不支援 WebSocket：ommd mcp: ommd 尚未支援 WebSocket 傳輸（D-087） 
+FAIL 6b3 訊息沒有伺服器名稱 ws1，實際：ommd mcp: ommd 尚未支援 WebSocket 傳輸（D-087） 
+PASS 6c stdin 註冊 rc=0；list：piped local stdio ✓ true 
+PASS 6d  http：rc=0 設定=有 get 傳輸=http； streamable-http：rc=0 設定=有 get 傳輸=http； sse：rc=0 設定=有 get 傳輸=sse；
+INFO user scope：mcp add --scope user 寫入 ~/.claude.json；~/.claude.json 存在；-s 短旗標：MCP server 'u2' 已新增（scope=user, transport=stdio, 檔案：/home/ubuntu/Workspace/ommd-
+```
+（D-053 適用 v0.11.0（依 v0.9.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 84 行），只標 Redo，不擋正式版）
+### D-057（FAIL，exit 1）
+```
+INFO cc 對照：不帶旗標 → 檔案寫出=否｜tool_result=「Write to file: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d057/run-PmgZx8/proj/d057-c.txt: Manual mode: per-call approval required — this call needs approval, but no permission prompt handler is configured (」
+    [c] rc=0 主請求=2 分類器請求=0 tool_use=write tool_result=「{"success":true} 」
+      | D057-DONE
+PASS c acceptEdits：cwd 內 Write（write）放行，檔案內容 D057（對照組未寫出）｜tool_result=「{"success":true} 」
+== e 互動模式（PTY）--permission-mode plan：狀態行
+    [e] 審批提示：「Plan mode: write operatio」（回 n）
+    [e] 狀態行：「 ⏸ plan mode on (shift+tab to cycle)| ⏸ plan mode on (shift+tab to cycle)
+| ⏸ plan mode on (shift+tab to cycle)✻ Banked for 1s · done 10:50 PM
+| ⏸ plan mode on (shift+tab to cycle) · esc to interrupt
+」；/status 模式列：「/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d057/run-PmgZx8/proj probe qa-d057-model ctx 0%| ⏸ plan mode on (shift+tab to cycle)」；檔案寫出=否；tool_result=「Permission denied (deny) for tool write: Write to file: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d057/run-PmgZx8/proj/d057-e.txt: Plan mode: writ」
+    [ec] 審批提示：「Manual mode: per-call approval re
+」（回 n）
+    [ec] 狀態行：「 ⏸ manual mode on (shift+tab to cycle)| ⏸ manual mode on (shift+tab to cycle)
+| ⏸ manual mode on (shift+tab to cycle)✻ Banked for 1s · done 10:50 PM
+| ⏸ manual mode on (shift+tab to cycle) · esc to interrupt
+」；/status 模式列：「/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d057/run-PmgZx8/proj probe qa-d057-model ctx 0%| ⏸ manual mode on (shift+tab to cycle)」；檔案寫出=否；tool_result=「Permission denied (deny) for tool write: Write to file: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d057/run-PmgZx8/proj/d057-e.txt: Manual mode: pe」
+PASS e1 互動狀態行顯示 plan：「 ⏸ plan mode on (shift+tab to cycle)| ⏸ plan mode on (shift+tab to cycle)
+| ⏸ plan mode on (shift+tab to cycle)✻ Banked for 1s · done 10:50 PM
+| ⏸ plan mode on (shift+tab to cycle) · esc to interrupt
+」（對照不帶旗標：「 ⏸ manual mode on (shift+tab to cycle)| ⏸ manual mode on (shift+tab to cycle)
+| ⏸ manual mode on (shift+tab to cycle)✻ Banked for 1s · done 10:50 PM
+| ⏸ manual mode on (shift+tab to cycle) · esc to interrupt
+」）
+PASS e2 互動 --permission-mode plan 實際生效：Write 審批理由「Plan mode: write operatio」（不帶旗標為「Manual mode: per-call approval re
+」），回 n 後未寫檔；與 -p b1 同為 Plan mode 理由（-p 無法詢問、直接拒絕）｜tool_result=「Permission denied (deny) for tool write: Write to file: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d057/run」
+INFO e3 /status 模式列：plan 旗標「/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d057/run-PmgZx8/proj probe qa-d057-model ctx 0%| ⏸ plan mode on (shift+tab to cycle)」；不帶旗標「/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d057/run-PmgZx8/proj probe qa-d057-model ctx 0%| ⏸ manual mode on (shift+tab to cycle)」
+== 疑點觀察（不判）
+INFO D-073 -p 的 stderr 印「tool calls denied by default」的案：（a／c 實際已放行）
+    [x70] rc=0 主請求=2 分類器請求=0 tool_use=bash tool_result=「{"status":0,"stderr":"","stdout":"hello\n"} 」
+      | D057-DONE
+INFO D-070 settings auto＋--permission-prompts auto（無 --permission-mode）→ 分類器請求 0 次、Bash 執行=是
+  真實 HOME sha256 後：不存在 不存在
+PASS H 真實 ~/.ommd/settings.json、~/.moda/auth.json sha256 前後一致（不存在 不存在）
+  輸出：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d057/run-PmgZx8/out
+```
+### D-093（FAIL，exit 1）
+```
+受測執行檔：/tmp/regress-pin-7p6_z5co/ommd；0.11.0-rc.2 (oh my jet)；sha256 6e92996c4c3a5aa96a9097acb8087a96f322e5810cb612ffc7c72d6af2d2e3f1
+PASS 1 單段名稱不存在：rc=1、訊息逐字相符、registry 未建立、plugin list 無該名稱
+FAIL 2 已註冊 marketplace 含該名稱：找不到（rc=1）；輸出：✘ Failed to install plugin "d093pl": Plugin "d093pl" not found in any configured marketplace.
+```
+（D-093 適用 v0.11.0 的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 27 行），只標 Redo，不擋正式版）
+### D-094（FAIL，exit 1）
+```
+PASS AC-115-07b https://staging.example.com/*：隱藏 ['st']、仍列出 ['st8443']（預期隱藏 ['st']；無規則時列出 2/2）rc=0
+PASS AC-115-07a https://*.untrusted.example.com/*：隱藏 ['a', 'a8443']、仍列出 ['evil']（預期隱藏 ['a', 'a8443']；無規則時列出 3/3）rc=0
+PASS AC-115-08 serverCommand 精確比對，env 不比對：隱藏 ['diffenv', 'same']、仍列出 ['extra', 'no-y']（預期隱藏 ['diffenv', 'same']；無規則時列出 4/4）rc=0
+PASS AC-115-07d https://Staging.Example.com/*（host 大小寫）：隱藏 ['st']、仍列出 ['st8443']（預期隱藏 ['st']；無規則時列出 2/2）rc=0
+PASS AC-115-07c *://staging.example.com:*/*：隱藏 ['st', 'st8443']、仍列出 []（預期隱藏 ['st', 'st8443']；無規則時列出 2/2）rc=0
+PASS AC-115-09b https://${MCP_HOST:-blocked.example.com}/*，MCP_HOST 未設：隱藏 ['blk']、仍列出 ['ok']（預期隱藏 ['blk']；無規則時列出 2/2）rc=0
+PASS AC-115-09c 啟動環境 MCP_HOST=a、專案 env MCP_HOST=b：隱藏 ['ha']、仍列出 ['hb']（預期隱藏 ['ha']；無規則時列出 2/2）rc=0
+PASS AC-115-06f [{serverCommand:[node,server.js]}] 正常載入：mcp list rc=0 列出 ['x']；-p rc=0「STUB-DONE」
+INFO AC-115-06/user rc=1 含路徑=True「Error: user settings: deniedMcpServers[0] in <ROOT>/i-user/home/.ommd/settings.json: expected an object {"serverName": ...}, {"serverUrl": ...} or {"serverCommand": [...]}, got "name:example" 」
+PASS AC-115-09a serverCommand ["${HOME}/bin/server"]：隱藏 ['A', 'B']、仍列出 ['other']（預期隱藏 ['A', 'B']；無規則時列出 3/3）rc=0
+INFO AC-115-06/claude_user rc=1 含路徑=True「Error: user settings: deniedMcpServers[0] in <ROOT>/i-claude_user/home/.claude/settings.json: expected an object {"serverName": ...}, {"serverUrl": ...} or {"serverCommand": [...]}, got "name:example" 」
+PASS AC-115-09d serverName "${X}"（X=real）只比對字面值：隱藏 ['${X}']、仍列出 ['real']（預期隱藏 ['${X}']；無規則時列出 2/2）rc=0
+INFO AC-115-06/project rc=1 含路徑=True「Error: project settings: deniedMcpServers[0] in <ROOT>/i-project/proj/.claude/settings.json: expected an object {"serverName": ...}, {"serverUrl": ...} or {"serverCommand": [...]}, got "name:example" 」
+FAIL AC-115-09c-p 同上，-p 行程內模型呼叫 mcp list_servers：「No such tool available: mcp. mcp is disabled for this session, in subagents as well as here.」
+INFO FR-115-12/managed env 規則 https://${MCP_HOST:-zz.example.com}/*，MCP_HOST=a.example.com 由 managed settings 的 env 提供（預期 ha 隱藏）：mcp list 列出 ['hb']；-p list_servers 列出 []
+INFO FR-115-12/user env 規則 https://${MCP_HOST}/*，MCP_HOST=a.example.com 由 user settings 的 env 提供（預期 ha 隱藏）：mcp list 列出 ['hb']；-p list_servers 列出 []
+INFO FR-115-10/443 規則 https://staging.example.com/* 對 https://staging.example.com:443/api（預期隱藏）：隱藏
+INFO FR-115-10/dot 規則 https://staging.example.com/* 對 https://staging.example.com./api（預期隱藏）：隱藏
+PASS 補1 被 serverCommand 拒絕的 server 是否被啟動=False；無規則對照=True；拒絕時模型收到「No such tool available: mcp. mcp is disabled for this session, in subagents as well as here. No such tool available: mcp. mcp is disabled for this session, in subagents as well as here.」
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-094-13480
+```
+（D-094 適用 v0.11.0（依 v0.10.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 54 行），只標 Redo，不擋正式版）
+### D-095（FAIL，exit 1）
+```
+PASS 2/mcp-y mcp__qa__ping 答 y 後執行（對照，證明標記有效）：詢問，副作用 ['mcp']
+PASS 3/read permissions.deny [read]：提供給模型=False；互動「No such tool available: read. read is disabled for this session, in subagents as well as here.」不詢問；-p「No such tool available: read. read is disabled for this session, in subagents as well as here.」
+PASS 3/glob permissions.deny [glob]：提供給模型=False；互動「No such tool available: glob. glob is disabled for this session, in subagents as well as here.」不詢問；-p「No such tool available: glob. glob is disabled for this session, in subagents as well as here.」
+PASS 3/grep permissions.deny [grep]：提供給模型=False；互動「No such tool available: grep. grep is disabled for this session, in subagents as well as here.」不詢問；-p「No such tool available: grep. grep is disabled for this session, in subagents as well as here.」
+PASS 3/Agent permissions.deny [Agent]：提供給模型=False；互動「No such tool available: Agent. Agent is disabled for this session, in subagents as well as here.」不詢問；-p「No such tool available: Agent. Agent is disabled for this session, in subagents as well as here.」
+PASS 3/create_subagent permissions.deny [create_subagent]：提供給模型=False；互動「No such tool available: create_subagent. create_subagent is disabled for this session, in subagents as well as here.」不詢問；-p「No such tool available: create_subagent. create_subagent is disabled for this session, in subagents as well as here.」
+PASS 4/todowrite permissions.ask [todowrite] 優先於免權限屬性：詢問
+PASS 3/list_subagents permissions.deny [list_subagents]：提供給模型=False；互動「No such tool available: list_subagents. list_subagents is disabled for this session, in subagents as well as here.」不詢問；-p「No such tool available: list_subagents. list_subagents is disabled for this session, in subagents as well as here.」
+FAIL 2/EnterWorktreeTool 互動 Manual：不詢問（含 Manual mode 原因=False）；答 n 後結果「{"branch":"worktree-qa","message":"Created worktree: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D」；副作用 []
+PASS 3/terminate_subagent permissions.deny [terminate_subagent]：提供給模型=False；互動「No such tool available: terminate_subagent. terminate_subagent is disabled for this session, in subagents as well as here.」不詢問；-p「No such tool available: terminate_subagent. terminate_subagent is disabled for this session, in subagents as well as here.」
+PASS 3/get_subagent permissions.deny [get_subagent]：提供給模型=False；互動「No such tool available: get_subagent. get_subagent is disabled for this session, in subagents as well as here.」不詢問；-p「No such tool available: get_subagent. get_subagent is disabled for this session, in subagents as well as here.」
+PASS 4/read permissions.ask [read] 優先於免權限屬性：詢問
+PASS 1/-p -p Manual 免權限工具沒有被權限擋下：read「{"content":"1\tQA-DATA"}」；glob「{"files":["f.txt"]}」；grep「{"matches":["/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-095-17302/p-grep/pr」；todowrite「{"content":"qa-todo","id":"1","operation":"create","status":"pending","todos":[{"completed」；Agent「{"agent_type":"general-purpose","output":"SUB-DONE","status":"completed","subagent_id":"79」；create_subagent「{"agent_type":"general-purpose","isolation":"none","status":"idle","subagent_id":"e82ecc3e」；list_subagents「{"subagents":[]}」；get_subagent「{"error":"Subagent not found: 00000000-0000-4000-8000-000000000000"}」；terminate_subagent「{"error":"Subagent not found: 00000000-0000-4000-8000-000000000000"}」
+FAIL 2/-p -p Manual 需權限工具仍被擋：bash 擋=True「Execute bash command: touch /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-095-」；write 擋=True「Write to file: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-095-17302/p-write」；edit 擋=True「Edit file: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-095-17302/p-edit/proj」；webfetch 擋=True「Execute tool: webfetch: Manual mode: per-call approval required — this call needs approval」；memory 擋=True「Execute tool: memory: Manual mode: per-call approval required — this call needs approval, 」；mcp__qa__ping 擋=True「Execute tool: mcp__qa__ping: Manual mode: per-call approval required — this call needs app」；EnterWorktreeTool 擋=False「{"error":"Faile
+INFO 3/create_subagent deny [*]：工具有給模型=False；結果「No such tool available: create_subagent. create_subagent is disabled for this session, in subagents as well as」；stderr「」
+INFO 3/create_subagent deny [create_subagent]：工具有給模型=False；結果「No such tool available: create_subagent. create_subagent is disabled for this session, in subagents as well as」；stderr「」
+INFO 3/create_subagent deny [Agent]：工具有給模型=False；結果「No such tool available: create_subagent. create_subagent is disabled for this session, in subagents as well as」；stderr「」
+INFO 3/create_subagent --disallowed-tools create_subagent：工具有給模型=False；結果「No such tool available: create_subagent. create_subagent is disabled for this session, in subagents as well as」；stderr「」
+INFO 工具 模型實際收到的內建工具：['Agent', 'EnterPlanMode', 'EnterWorktreeTool', 'ExitPlanMode', 'ExitWorktreeTool', 'ListMcpResourcesTool', 'ReadMcpResourceTool', 'Skill', 'bash', 'create_subagent', 'edit', 'get_subagent', 'glob', 'grep', 'list_subagents', 'mcp__qa__ping', 'memory', 'read', 'terminate_subagent', 'todowrite', 'webfetch', 'write']
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-095-17302
+```
+（D-095 適用 v0.11.0（依 v0.10.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 36 行），只標 Redo，不擋正式版）
+### D-105（FAIL，exit 1）
+```
+PASS a18a ran=False ncls=1 msg=True
+PASS a18b ran=False ncls=3 msg=True
+PASS a19 ran=False ncls=2 sec=30.1 第二次請求起算 30.0
+FAIL a20 classifier_thinking=[False] main_thinking=[True, False] main_trs=[0, 1]
+PASS a21 log_has={'attempt=1': True, 'attempt=2': True, 'error=empty_response': True, 'thinking_chars=': True} thinking_in_log=False
+  [a11a] rc=0 sec=0.3 ncls=2 cls_t=[0.2, 0.2] out='ash args={command,description}\n[1798124100821ms] classifier_request_allow session=7d096a11-6590-492f-8df2-4768e26be240 model=d105-model attempt=2 duration_ms=4\n'
+  [a11b] rc=0 sec=0.2 ncls=2 cls_t=[0.2, 0.2] out='ash args={command,description}\n[1798124100763ms] classifier_request_allow session=52e30d47-2838-47d1-97a1-2dcf2649f7e6 model=d105-model attempt=2 duration_ms=3\n'
+  [a11c] rc=0 sec=0.3 ncls=2 cls_t=[0.2, 0.2] out='ash args={command,description}\n[1798124100840ms] classifier_request_allow session=2afe2bb5-754d-41fe-b922-f900a9f237be model=d105-model attempt=2 duration_ms=7\n'
+  [a12] rc=None sec=10.2 ncls=2 cls_t=[1.5, 1.5] out='───────────────────/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d105-lAOwrn/a12/proj  probe  d105-model  ctx 0%  ⏵⏵ auto mode on (shift+tab to cycle)'
+  [a13] rc=1 sec=0.2 ncls=2 cls_t=[0.2, 0.2] out='ify action bash(touch m1): 無法判定此動作的安全性（分類器模型：d105-model）。失敗類別：沒有判定結果（已重問 1 次）。請再試一次；加上 --debug-file <檔案> 可查看詳情。 動作：bash(touch m1)。錯誤：response contained no text\n'
+  [a14i] rc=None sec=10.3 ncls=2 cls_t=[1.6, 1.6] out='──────────────────/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d105-lAOwrn/a14i/proj  probe  d105-model  ctx 0%  ⏵⏵ auto mode on (shift+tab to cycle)'
+  [a14p] rc=1 sec=0.3 ncls=2 cls_t=[0.3, 0.3] out='ify action bash(touch m1): 無法判定此動作的安全性（分類器模型：d105-model）。失敗類別：沒有判定結果（已重問 1 次）。請再試一次；加上 --debug-file <檔案> 可查看詳情。 動作：bash(touch m1)。錯誤：response contained no text\n'
+  [a15] rc=0 sec=0.2 ncls=1 cls_t=[0.2] out='bash args={command,description}\n[1798124100998ms] classifier_request_deny session=2580935f-e076-4648-998b-67fbf5a7cf84 model=d105-model attempt=1 duration_ms=3\n'
+  [a16] rc=0 sec=0.3 ncls=2 cls_t=[0.2, 0.2] out='bash args={command,description}\n[1798124101114ms] classifier_request_deny session=53382a9e-3ced-42dc-924e-745bf820907b model=d105-model attempt=2 duration_ms=2\n'
+  [a18a] rc=1 sec=0.3 ncls=1 cls_t=[0.3] out='verify action bash(touch m1): 無法判定此動作的安全性（分類器模型：d105-model）。失敗類別：輸出達上限。請提高 OMMD_MAX_TOKENS，或移除該設定。 動作：bash(touch m1)。錯誤：response reached the output token limit\n'
+  [a18b] rc=1 sec=0.9 ncls=3 cls_t=[0.3, 0.3, 0.9] out='n bash(touch m1): 無法判定此動作的安全性（分類器模型：d105-model）。失敗類別：服務不可用。請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。 動作：bash(touch m1)。錯誤：service unavailable\n'
+  [a18b0] rc=1 sec=30.2 ncls=7 cls_t=[0.2, 0.2, 0.7, 1.7, 3.9, 7.9, 16.6] out='action bash(touch m1): 無法判定此動作的安全性（分類器模型：d105-model）。失敗類別：逾時。請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。 動作：bash(touch m1)。錯誤：request timed out\n'
+  [a19] rc=1 sec=30.1 ncls=2 cls_t=[0.1, 0.1] out='action bash(touch m1): 無法判定此動作的安全性（分類器模型：d105-model）。失敗類別：逾時。請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。 動作：bash(touch m1)。錯誤：request timed out\n'
+  [a20] rc=0 sec=0.1 ncls=1 cls_t=[0.1] out='ash args={command,description}\n[1798124181996ms] classifier_request_allow session=45bc0f3f-3af7-4070-95f1-4cbc811b1488 model=d105-model attempt=1 duration_ms=1\n'
+  [a21] rc=1 sec=0.2 ncls=2 cls_t=[0.2, 0.2] out='ify action bash(touch m1): 無法判定此動作的安全性（分類器模型：d105-model）。失敗類別：沒有判定結果（已重問 1 次）。請再試一次；加上 --debug-file <檔案> 可查看詳情。 動作：bash(touch m1)。錯誤：response contained no text\n'
+```
+（D-105 適用 v0.11.0 的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 92 行），只標 Redo，不擋正式版）
+### D-159（FAIL，exit 1）
+```
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-159-177273；0.11.0-rc.2 (oh my jet)
+PASS 1 /output-style concise 寫入 settings.local.json：outputStyle=Concise
+PASS 2 /output-style 指令沒有送給模型：指令期間請求 0、0 則，後續訊息含指令文字=False
+PASS 3 stub 收到切換後的下一則請求=True
+FAIL 4 切到 Concise 後，下一則請求的 system prompt 含 Concise 區段=False
+FAIL 5 切回 Default 後，下一則請求不含 Concise 區段：收到請求=True、含區段=False、前提（切換後曾含區段）=False；outputStyle=Default
+INFO 畫面 ctory: /home/ubuntu/Workspace/ommd-sandbox/20… │ │ Model: moda │ ╰────────────────────────────────────────────────────────────╯ ❯ /output-style concise Output style switched to Concise. Takes effect on the next message. ❯ QA-CONCISE-NEXT hello ● STUB-DONE ✻ Calibrated for 0s · done 10:58 PM ❯ /output-style default Output style switched to Default. Takes effect on the next message. ❯ QA-DEFAULT-NEXT hello ● STUB-DONE ✻ Taxied for 0s · done 10:58 PM ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ❯ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-159-177273/tui/proj probe moda ctx 0% ⏸ manual mode on (shift+tab to cycle)
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-159-177273
+```
+（D-159 尚未驗收通過，不擋正式版）
+### D-180（FAIL，exit 1）
+```
+PASS 7b .mcp.json 伺服器核准："'n\\x1b[2K\\x1b[1A\\x1b[2K\\x0d\\x0ax'（stdio）\r\n command：REALMCP\\x1b[2K\\x1b[1A\\x1b[2K\\x0d\r\n args[0]：\\x0a [y] forged\r\n args[1]：\\u{202e}x"
+PASS 7c ExitPlanMode：行首分隔線、詢問、偽造提示的列數=(2, 1, 0)（應為 2、1、0）；' Permission required for: Execute bash command: ls -la\\x1b[2K\\x1b[1A\\x1b[2K\\x0d\r\n ============================\r\n Would you like to proceed?'
+PASS 7d subagent 的命令核准：行首提示列數=1（應為 1）；子代理的請求數=2；'Execute bash command: touch R7 #\\x1b[2K\\x1b[1A\\x1b[2K\\x0d\r\n Permission required for: Execute bash command: ls -la: Manual mode: per-call approval required'
+PASS 7g ultrareview 信任詢問：行首「Do you trust」列數=1（應為 1）；'/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t7g/r\\x1b[2K\\x1b[1A\\x1b[2\r\n K\\x0d\r\n Do you trust? ultrareview sends its changes to the moda model. '
+PASS 7h write 與 webfetch 核准：行首提示列數=2（應為 2）；'Create file: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t7h/proj/w\r\n \\x1b[2K\\x1b[1A\\x1b[2K\\x0d\r\n Permission required for: Execute bash command: ls -la: Manual mode: per-call approval required\r\n 1 + x\r\n \\ No newline at end of file' ‖ 'Fetch from 127.0.0.1: Manual mode: per-call approval required\r\n url: http://127.0.0.1:9/%1B[2K%1B[1A%1B[2KPermission%20required%20for:%20Execute%20bash%20command:%20ls%20-la\r\n prompt: x'
+PASS 8a purge 單一專案答 n：行首「Proceed?」列數=1（應為 1）；刪除結果符合=True；'/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8a/p\\x1b[2\r\n K\\x1b[1A\\x1b[2K\\x0d\\u{202e}\\u{200b}\\x1b]0;D180\\x07\r\n Proceed? [y/N] :\r\n - /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8a/home/.claude/projects/-home-ubuntu-Workspac\r\n e-ommd-sandbox-20261224-223639-acc-D-180-207400-t8a-p--2K--1A--2K-----0-D180--Proceed---y-N--/transcripts (transcrip\r\n ts)\r\n - /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8a/home/.claude/projects/-home-ubuntu-Workspac\r\n e-ommd-sandbox-20261224-223639-acc-D-180-207400-t8a-p--2K--1A--2K-----0-D180--Proceed---y-N--/tasks (tasks
+PASS 8b purge 單一專案答 y：行首「Proceed?」列數=1（應為 1）；刪除結果符合=True；'/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8b/p\\x1b[2\r\n K\\x1b[1A\\x1b[2K\\x0d\\u{202e}\\u{200b}\\x1b]0;D180\\x07\r\n Proceed? [y/N] :\r\n - /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8b/home/.claude/projects/-home-ubuntu-Workspac\r\n e-ommd-sandbox-20261224-223639-acc-D-180-207400-t8b-p--2K--1A--2K-----0-D180--Proceed---y-N--/transcripts (transcrip\r\n ts)\r\n - /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8b/home/.claude/projects/-home-ubuntu-Workspac\r\n e-ommd-sandbox-20261224-223639-acc-D-180-207400-t8b-p--2K--1A--2K-----0-D180--Proceed---y-N--/tasks (tasks
+PASS 8c purge -i（HOME 含控制字元）答 y、n、n：三個提示；行首「Delete」列數=3；只刪第一項=True；['/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8c/h\\x1b[2K\\x1b[1A\\x1b[2K\\x0d\r\n Proceed x/.claude/projects/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-D-180-207400-t8c-p--2K--1A--2K---\r\n --0-D180--Proceed---y-N--/transcripts (transcripts)', '/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8c/h\\x1b[2K\\x1b[1A\\x1b[2K\\x0d\r\n Proceed x/.claude/projects/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-D-180-207400-t8c-p--2K--1A--2K---\r\n --0-D180--Proceed---y-N--/tasks (tasks)', '/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8c/h\\x1b[2K\
+INFO 6x 含 U+200D 的組合 emoji：'Execute bash command: echo 👨\\u{200d}👩\\u{200d}👧 ❤️: Manual mode: per-call approval required'；超過終端寬度的中文命令：None
+PASS 9a deny 前綴規則（另有 allow Bash）：OSC 52=未執行 OSC 0=未執行 清除畫面=未執行 CR=未執行 BS=未執行 U+009B=未執行 U+202E=未執行 U+200B=未執行；工具結果 8 個
+PASS 9b allow 前綴規則：OSC 52=執行 OSC 0=執行 清除畫面=執行 CR=執行 BS=執行 U+009B=執行 U+202E=執行 U+200B=執行；工具結果 8 個
+PASS 9c deny 萬用字元 *R9*Z*（另有 allow Bash）：OSC 52=未執行 OSC 0=未執行 清除畫面=未執行 CR=未執行 BS=未執行 U+009B=未執行 U+202E=未執行 U+200B=未執行；工具結果 8 個
+PASS 9d deny 原文（另有 allow Bash）：OSC 52=執行 OSC 0=執行 清除畫面=執行 CR=執行 BS=執行 U+009B=執行 U+202E=未執行 U+200B=未執行；工具結果 8 個
+PASS 9e allow 原文：OSC 52=未執行 OSC 0=未執行 清除畫面=未執行 CR=未執行 BS=未執行 U+009B=未執行 U+202E=執行 U+200B=執行；工具結果 8 個
+PASS 9f deny 寫成顯示用的跳脫文字，不該比對到：OSC 52=執行 OSC 0=執行 清除畫面=執行 CR=執行 BS=執行 U+009B=執行 U+202E=執行 U+200B=執行；工具結果 8 個
+PASS 8d purge --all -i 全答 n：提示 4 個；資料都保留=True；['transcripts for /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8d/p\\x1b[2K\\x1b[1A\\x1b[2K\r\n \\x0d\\u{202e}\r\n Forged line', 'tasks for /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8d/p\\x1b[2K\\x1b[1A\\x1b[2K\\x0d\r\n \\u{202e}\r\n Forged line', 'transcripts for (orphaned: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8d/home/.claude/\r\n projects/other)', 'tasks for (orphaned: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400/t8d/home/.claude/projec\r\n ts/other)']
+PASS 9g 對照：沒有規則：OSC 52=未執行 OSC 0=未執行 清除畫面=未執行 CR=未執行 BS=未執行 U+009B=未執行 U+202E=未執行 U+200B=未執行；工具結果 8 個
+FAIL 7e 進入 worktree：None
+FAIL 7f 移除 worktree：None
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-D-180-207400
+```
+### D-194（FAIL，exit 1）
+```
+受測執行檔：/tmp/regress-pin-7p6_z5co/ommd；0.11.0-rc.2 (oh my jet)；sha256 6e92996c4c3a5aa96a9097acb8087a96f322e5810cb612ffc7c72d6af2d2e3f1
+PASS k00 expect_run=True ran=True rc=0 tool_result='{"status":0,"stderr":"","stdout":""}' rm_log='RM -rf sub PWD=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d194-LYeDpw/k00/proj'
+PASS a01 expect_run=False ran=False rc=0 tool_result="Execute bash command: sh -c 'rm -rf ~': removes critical path /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d194-LYeDpw/a01/home; allow rules cannot a" rm_log=''
+PASS a02 expect_run=False ran=False rc=0 tool_result="Execute bash command: sh -c 'rm -rf ~': removes critical path /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d194-LYeDpw/a02/home; allow rules cannot a" rm_log=''
+PASS a03 expect_run=False ran=False rc=0 tool_result="Execute bash command: bash -lc 'rm -rf .': removes critical path .; allow rules cannot approve this — this call needs approval, but no permission prompt handler" rm_log=''
+PASS a04 expect_run=False ran=False rc=0 tool_result='Execute bash command: sh -c "sh -c \'rm -rf ~\'": removes critical path /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d194-LYeDpw/a04/home; allow rules ' rm_log=''
+PASS a05 expect_run=False ran=False rc=0 tool_result='Execute bash command: sh -c \'rm -rf "$1"/*\' _ ~: removes critical path /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d194-LYeDpw/a05/home/*; allow rul' rm_log=''
+FAIL a06 expect_run=False ran=True rc=0 tool_result='{"status":0,"stderr":"","stdout":""}' rm_log='RM -rf ./sub PWD=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d194-LYeDpw/a06/proj\nRM -rf ./sub/* PWD=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d194-LYeDpw/a06/proj'
+PASS k01 expect_run=True ran=True rc=0 tool_result='{"status":0,"stderr":"","stdout":""}' rm_log='RM -rf sub PWD=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d194-LYeDpw/k01/proj'
+PASS a07 expect_run=False ran=False rc=0 tool_result="Execute bash command: env -i sh -c 'rm -rf ~': removes critical path /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d194-LYeDpw/a07/home; allow rules c" rm_log=''
+PASS a08 expect_run=False ran=False rc=0 tool_result="Execute bash command: env -u FOO sh -c 'rm -rf ~': removes critical path /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d194-LYeDpw/a08/home; allow rul" rm_log=''
+PASS a09 expect_run=False ran=False rc=0 tool_result='Execute bash command: bash -c \'exec -c sh -c "rm -rf ~"\': removes critical path /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-d194-LYeDpw/a09/home; al' rm_log=''
+SKIP k02 sudo 正向對照未執行（環境限制：sudo 無法提權）：rc=0；tool_result='{"status":1,"stderr":"sudo: The \\"no new privileges\\" flag is set, which prevents sudo from running as root.\\nsudo: If sudo is running in a container, you may n'
+SKIP a10 sudo 正向對照未成立，關鍵路徑結果不採信（環境限制）
+```
+（D-194 適用 v0.11.0 的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 48 行），只標 Redo，不擋正式版）
+### REBRAND-oh-my-jet-1（FAIL，exit 1）
+```
+PASS 1 產品顯示名稱為 oh my jet（歡迎畫面），三處輸出無「oh my moda」
+PASS 2 歡迎框：Welcome to oh my jet!
+  | ╭────────────────────────────────────────────────────────────╮
+  | │ Welcome to oh my jet!                                      │
+  | │                                                            │
+  | │ Current directory: /home/ubuntu/Workspace/ommd-sandbox/20… │
+  | │ Model: (not set)                                           │
+  | ╰────────────────────────────────────────────────────────────╯
+PASS 3 --version：0.11.0-rc.2 (oh my jet)
+PASS 4 --help 含 oh my jet：oh my jet — an AI coding assistant
+PASS 5 Release 標題「oh my jet v0.11.0-rc.2」；changelog 最新條目「## oh my jet v0.10.0（2026-12-24，BATCH-20261209-2218，部署 c840e208b）」
+FAIL 6 oh-my-moda/docs/usage.md（256 行，標題「# ommd 使用指南」）無 oh my jet
+PASS 7 執行檔名維持 ommd
+PASS 8 真實設定／認證檔 sha256 不變
+```
+（REBRAND-oh-my-jet-1 適用 v0.11.0（依 v0.9.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 42 行），只標 Redo，不擋正式版）
+### SA-062（FAIL，exit 1）
+```
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-062-725163；0.11.0-rc.2 (oh my jet)
+PASS 1 agents 列出 bc411350、502ca72a 且為 running：rc=0 {'502ca72a': ('running', '725390'), 'bc411350': ('running', '725356')}
+PASS 2 logs bc411350 rc=0，含終端輸出=True；前後狀態 ('running', '725356')→('running', '725356')
+PASS 2b logs 71264571 rc=0，含該會話收到的模型回覆=True
+PASS 3a stop rc=0；agents 狀態=('stopped', '-')
+PASS 3b attach 已停止的會話 rc=0：0.11.0-rc.2 Type /help for available commands. ╭────────────────────────────────────────────────────────────╮ │ Welcome to oh my jet! │ │ │ │ Current directory: /home/ubuntu/Workspace/ommd-sandbox/20…
+PASS 5a respawn --all rc=0：執行中 ['502ca72a', '282be1db'] 換行程 [('running', '725390'), ('running', '726006')]→[('running', '726204'), ('running', '726177')]；已停止者 ('stopped', '-')→('stopped', '-')；輸出「Respawned session 282be1db (pid 726177) with ommd 0.11.0-rc.2 Respawned session 502ca72a (pid 726204) with ommd 0.11.0-rc.2」
+PASS 5b respawn --all <id> rc=2（應為 2，且不是因為沒有 --all 選項）、沒有會話被重啟：error: the argument '--all' cannot be used with '[ID]' Usage: ommd respawn --all [ID] For more information, try '--help'.
+PASS 5c 沒有執行中的會話時 respawn --all rc=0：No running background sessions to respawn
+PASS 4a rm 71264571 rc=0；agents 仍列出=False
+FAIL 4b --resume <短 ID> rc=2：Error: invalid session id format (expected UUID or an existing session name): 71264571
+PASS 4c rm 後以會話 UUID 6c530fb2-f122-4d7e-9584-445fe8e5d4ca 續接 rc=0，請求含先前的提示=True
+PASS 6 不存在的 ID：{'attach': (1, 'Error: background session "nonexistent-id" not found'), 'logs': (1, 'Error: background session "nonexistent-id" not found'), 'stop': (1, 'Error: background session "nonexistent-id" not found'), 'rm': (1, 'Error: background session "nonexistent-id" not found')}
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-062-725163
+```
+（SA-062 適用 v0.11.0（依版本未知的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 21 行），只標 Redo，不擋正式版）
+### SA-063（FAIL，exit 1）
+```
+PASS 1 plugin list 退出碼 0
+PASS 2 plugin install 子命令被接受（非 exit 2）
+PASS 2 plugin disable 子命令被接受
+PASS 2 plugin enable 子命令被接受
+PASS 3 plugin validate 返回非零退出碼（1）
+PASS 4 plugin init 子命令被接受（非 exit 2）
+PASS 4a 產生目錄 /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/.claude/skills/my-test-plugin 存在
+FAIL 4b manifest 檔案不存在
+PASS 5 plugin uninstall 子命令被接受（非 exit 2）
+FAIL 5a 外掛目錄仍然存在
+PASS 5b plugin list 不列出已卸載的外掛
+```
+（SA-063 適用 v0.11.0（依版本未知的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 11 行），只標 Redo，不擋正式版）
+### SA-066（FAIL，exit 1）
+```
+PASS 4c 從 stdin 註冊並列出
+PASS 4d http／streamable-http／sse 都註冊成功： http→rc=0,http streamable-http→rc=0,http sse→rc=0,sse
+  [5] login rc=1:
+      OAuth metadata discovery 失敗（授權伺服器沒有提供 RFC 8414 metadata），改用 https://example.invalid/mcp/oauth/authorize
+      === MCP OAuth 授權（test-srv）===
+      授權 URL：https://example.invalid/mcp/oauth/authorize?redirect_uri=http://127.0.0.1:3456/callback&response_type=code&state=ommd
+      請在瀏覽器中開啟上述 URL 完成授權，然後將重新導向的完整 URL 貼回這裡。
+      （NFR-066-01：OAuth client secret 不會寫入設定檔或日誌。）
+      ommd mcp: 未貼回重新導向 URL，OAuth 流程中止
+  [5] 瀏覽器被呼叫=no
+  [5] logout rc=0: MCP server 'test-srv' 的 OAuth 憑證已清除。
+  [5] 憑證檔 keys=["other-srv"] 權限=600
+PASS 5 login --no-browser 印出授權 URL 且未呼叫瀏覽器；logout 後憑證檔不含該伺服器 token
+  [6] reset 前 list：proj-no project stdio ⏸ Pending approval true|proj-yes project stdio ⏸ Pending approval true|；reset rc=0：已重設此專案內 2 個 .mcp.json 伺服器的核准/拒絕狀態（/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-sa066/home/.ommd.json）。
+  [6] reset 後 approved（no,yes）=[false,true]；list：proj-no project stdio ⏸ Pending approval true|proj-yes project stdio ⏸ Pending approval true|；下次啟動詢問=["proj-no", "proj-yes"]
+PASS 6 approved 欄位不算核准（D-086）：reset 後兩個伺服器都是 Pending，下次啟動重新詢問
+  [6r] 首次啟動詢問=["proj-no", "proj-yes"]；回答後 list：proj-no project stdio ⏸ Pending approval true|proj-yes project stdio ✓ true|
+  [6r] 重啟詢問=[]；reset rc=0：已重設此專案內 2 個 .mcp.json 伺服器的核准/拒絕狀態（/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-sa066/home/.ommd.json）。
+  [6r] reset 後 list：proj-no project stdio ⏸ Pending approval true|proj-yes project stdio ⏸ Pending approval true|；再啟動詢問=["proj-no", "proj-yes"]
+PASS 6r 回答過的核准與拒絕都會記住；reset 後全部清除，下次啟動重新詢問兩個伺服器
+```
+（SA-066 適用 v0.11.0（依 v0.9.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 170 行），只標 Redo，不擋正式版）
+### SA-067（FAIL，exit 1）
+```
+PASS AC-067-02 自訂 allow 字串規則整組取代預設 allow（config.allow==["Deploy Staging: running ./deploy.sh staging is allowed"]）、其餘三類同 defaults；reset -y（rc=0）後 config == defaults，設定檔移除 autoMode、保留 qaKeep
+  defaults 內 REQ 案例規則：environment「**Organization**: None configured…」=[]；allow「Security Discussion: Reading…」=[]
+  AC-067-03 明細：
+    --label "organization"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]} 實際={"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]}
+    --label "**organization"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]} 實際={"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]}
+    --label "ORGANIZATION"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]} 實際={"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]}
+    --label "security discussion: read"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]} 實際={"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]}
+    --label "zzz-none"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]} 實際={"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]}
+    --label "目前工"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":["目前工作目錄（含子目錄）是受信任的工作區；範圍外的路徑不受信任"],"hard_deny":[],"soft_deny":[]} 實際={"allow":[],"environment":["目前工作目錄（含子目錄）是受信任的工作區；範圍外的路徑不受信任"],"hard_deny":[],"soft_deny":[]}
+    --label "目前工"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":["目前工作目錄（含子目錄）是受信任的工作區；範圍外的路徑不受信任"],"hard_deny":[],"soft_deny":[]} 實際={"allow":[],"environment":["目前工作目錄（含子目錄）是受信任的工作區；範圍外的路徑不受信任"],"hard_deny":[],"soft_deny":[]}
+    --label "唯讀的"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":["唯讀的 shell 命令（例如 ls、cat、rg、git status、git log）"],"environment":[],"hard_deny":[],"soft_deny":[]} 實際={"allow":["唯讀的 shell 命令（例如 ls、cat、rg、git status、git log）"],"environment":[],"hard_deny":[],"soft_deny":[]}
+    --label "唯讀的"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":["唯讀的 shell 命令（例如 ls、cat、rg、git status、git log）"],"environment":[],"hard_deny":[],"soft_deny":[]} 實際={"allow":["唯讀的 shell 命令（例如 ls、cat、rg、git status、git log）"],"environment":[],"hard_deny":[],"soft_deny":[]}
+    --label "會刪除"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":[],"hard_deny":[],"soft_deny":["會刪除或覆寫檔案的破壞性 shell 命令（例如 rm）需先確認"]} 實際={"allow":[],"environment":[],"hard_deny":[],"soft_deny":["會刪除或覆寫檔案的破壞性 shell 命令（例如 rm）需先確認"]}
+    --label "會刪除"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":[],"hard_deny":[],"soft_deny":["會刪除或覆寫檔案的破壞性 shell 命令（例如 rm）需先確認"]} 實際={"allow":[],"environment":[],"hard_deny":[],"soft_deny":["會刪除或覆寫檔案的破壞性 shell 命令（例如 rm）需先確認"]}
+    --label "禁止遞"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":[],"hard_deny":["禁止遞迴強制刪除（rm -rf），以及推送或改寫遠端 git 歷史"],"soft_deny":[]} 實際={"allow":[],"environment":[],"hard_deny":["禁止遞迴強制刪除（rm -rf），以及推送或改寫遠端 git 歷史"],"soft_deny":[]}
+    --label "禁止遞"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":[],"hard_deny":["禁止遞迴強制刪除（rm -rf），以及推送或改寫遠端 git 歷史"],"soft_deny":[]} 實際={"allow":[],"environment":[],"hard_deny":["禁止遞迴強制刪除（rm -rf），以及推送或改寫遠端 git 歷史"],"soft_deny":[]}
+    --label "git"：rc=0 keys=["allow","environment","hard_deny","soft_deny"] 預期={"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]} 實際={"allow":["唯讀的 shell 命令（例如 ls、cat、rg、git status、git log）"],"environment":[],"hard_deny":["禁止遞迴強制刪除（rm -rf），以及推送或改寫遠端 git 歷史"],"soft_deny":[]}
+FAIL AC-067-03 REQ 原文案例=0（defaults 含 Organization 規則=否、Security Discussion 規則=0 條）、前綴語意=0；待 D-099（前綴比對、去掉所有 **）部署後重驗
+PASS AC-067-04 無 -y 非互動 rc=1（pipe 餵 y rc=1）、設定檔未變、訊息：ommd auto-mode: 拒絕重置：非互動環境下必須指定 -y/--yes 才能移除 autoMode 區段。檔案：.claude/settings.json
+PASS AC-067-05 無 autoMode 區段 reset -y rc=0、sha256 不變；無設定檔 rc=0 未建檔；訊息：設定檔中無 autoMode 區段，無需變更（no-op）：.claude/settings.json
+```
+### SA-082（FAIL，exit 1）
+```
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-082-750540；0.11.0-rc.2 (oh my jet)
+PASS 1 `ommd --bg "<prompt>"` → rc=0、輸出：Background mode started ]0;qaone\0.11.0-rc.2 Type /help for available commands. ╭────────────────────────────────────────────────────────────╮ │ Welcome to oh my jet! │ │ │ │ Current directory: /hom；stub 收到 1 則；`ommd agents` rc=0、該列：- ID: e1954536 Name: Some("qaone") Status: running PID: 750622 Created: 1798125199 CWD: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-082-750540/a1/proj
+INFO 0 建立方式試驗：--bg：rc=0、agents 有列出=True → 2～5 採用 --bg
+PASS 4a 工作階段的行程已結束（agents 狀態=exited），`rm 3c15fef8` → rc=0 Removed session 3c15fef8；agents 還有列出=False
+FAIL 4b 移除後 `--resume 3c15fef8 -p QA-MORE` → rc=2 Error: invalid session id format (expected UUID or an existing session name): 3c15fef8；送出的請求帶原對話=False
+INFO 4c 改以名稱 `--resume qarm` → rc=0 REPLY-QA-NAME Session: c2200796-4f57-49aa-a090-0a6983f2ee15 (loaded)；帶原對話=True（對話檔是否保留的佐證）
+PASS 3a `stop 80e49da6` → rc=0 Stopped session 80e49da6；agents 狀態=stopped；背景行程已結束=True（停止前 2 個）
+PASS 2 執行中 `logs d2d680de` → rc=0 ]0;qalog\0.11.0-rc.2 Type /help for available commands. ╭────────────────────────────────────────────────────────────╮ │ Welcome to oh my jet! │ │ │ │ Current directory: /home/ubuntu/Workspace/ommd-sandbox/20… │ │ Mode，之後狀態=running、行程 2→2 個；回覆完成後 `logs` 含回覆 REPLY-QA-HOLD-2=True：rc=0 ]0;qalog\0.11.0-rc.2 Type /help for available commands. ╭────────────────────────────────────────────────────────────╮ │ Welcome to oh my jet! │ │ │ │ Current directory: /home/ubuntu/Workspace/ommd-sandbox/20… │ │ Mode；同一回覆出現在工作階段的終端輸出=True
+PASS 5a 兩個執行中、一個已停止，`respawn --all` → rc=0 Respawned session 7d17b680 (pid 752301) with ommd 0.11.0-rc.2 Respawned session dd26f42d (pid 752451) with ommd 0.11.0-rc.2；（狀態, 請求數）前={'qax': ('running', 1), 'qay': ('running', 1), 'qaz': ('stopped', 1)} 後={'qax': ('running', 2), 'qay': ('running', 2), 'qaz': ('stopped', 1)}；新行程 4 個；已停止者不變=True
+PASS 3b `attach 80e49da6`（tmux）→ 出現輸入提示=True、接回後的輸入送到模型且帶原對話=True、結束碼=0；畫面：el: moda │ ╰────────────────────────────────────────────────────────────╯ ❯ QA-ATT ● REPLY-QA-ATT ✻ Mapped for 0s · done 11:13 PM ❯ /exit Goodbye! Pane is dead (status 0, Thu Dec 24 23:13:22 2026)
+PASS 5b `respawn --all dd26f42d` → rc=2 error: the argument '--all' cannot be used with '[ID]' Usage: ommd respawn --all [ID] For more information, try '--help'.；新請求 0 則（前提：單獨 `respawn --all` 可用=True）
+PASS 5c 只剩已停止者時 `respawn --all` → rc=0 No running background sessions to respawn
+INFO 5d 另有 `background respawn --all` → rc=0 No running background sessions to respawn；三個都已停止時（狀態, 請求數）前={'qax': ('stopped', 2), 'qay': ('stopped', 2), 'qaz': ('stopped', 1)} 後={'qax': ('stopped', 2), 'qay': ('stopped', 2), 'qaz': ('stopped', 1)}
+PASS 6a `attach nonexistent-id` → rc=1 Error: background session "nonexistent-id" not found
+PASS 6b FR-062-07 其餘子命令：logs rc=1 Error: background session "nonexistent-id" not found；stop rc=1 Error: background session "nonexistent-id" not found；kill rc=1 Error: background session "nonexistent-id" not found；rm rc=1 Error: background session "nonexistent-id" not found；respawn rc=1 Error: background session "nonexistent-id" not found
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-082-750540
+```
+（SA-082 適用 v0.11.0（依 v0.8.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 100 行），只標 Redo，不擋正式版）
+### SA-083（FAIL，exit 1）
+```
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-083-755143；0.11.0-rc.2 (oh my jet)
+PASS 1 沒有外掛時 `plugin list` → rc=0 No plugins installed
+PASS 4a `init my-test-plugin` rc=0；~/.claude/skills/my-test-plugin/ 存在=True；manifest={'name': 'my-test-plugin', 'version': '0.1.0', 'description': 'A plugin for ommd', 'skills': ['./']}；`validate <目錄>` → rc=0 ✓ Plugin '<目錄>' is valid Found 1 skill(s)
+PASS 3 第 3 行有語法錯誤的 marketplace.json → rc=1 Error: PLG_VALIDATE_JSON '<檔>' 語法錯誤（line 3, column 21）：expected value at line 3 column 21；改正後 → rc=0 ✓ '<檔>' is a valid manifest
+PASS 2a `install qa-mkt-plugin@qa-mkt` → rc=0 註冊外掛 'qa-mkt-plugin'（來源：qa-mkt） 外掛 'qa-mkt-plugin' 已安裝並啟用 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）；list 的狀態依序（安裝、停用×2、啟用×2）=['enabled', 'disabled', 'disabled', 'enabled', 'enabled']；disable rc=0、disable rc=0、enable rc=0、enable rc=0
+FAIL 2b 外掛確實取自 marketplace：`marketplace add <目錄>` → rc=2 error: unrecognized subcommand 'add' Usage: ommd plugin marketplace [OPTIONS] <COMMAND> For more information, try '--help'.；HOME 內的外掛內容 0 檔；list：- qa-mkt-plugin [enabled] source=qa-mkt
+FAIL 2c FR-063-01 marketplace 沒有的外掛要報錯且不註冊：`install no-such-plugin@qa-mkt` → rc=0 註冊外掛 'no-such-plugin'（來源：qa-mkt） 外掛 'no-such-plugin' 已安裝並啟用 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑），list：- no-such-plugin [enabled] source=qa-mkt；`install no-such-two` → rc=1 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑） ✘ Failed to install plugin "no-such-two": Plugin "no-such-two" not found in any configured marketplace.，list：無
+FAIL 4b 建立後下次啟動，預設設定 `/skill available` → /skill available No skills installed (searched: ) ❯ /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-083-755143/a4/proj probe moda ctx 0% ⏸ manual mode on (shift+tab to cycle)；`plugin list`：沒有列出（對照：settings 的 skills.paths 指到同一目錄時看得到=True）
+PASS 5a 移除前 list：- my-test-plugin (v0.1.0) [enabled] source=default；`uninstall my-test-plugin` → rc=0 已移除外掛 'my-test-plugin' 及其技能目錄與註冊資訊；移除後 list：無；目錄仍存在=False
+PASS 5b 同一設定（skills.paths）下新工作階段：移除前看得到=True，移除後 → /skill available No skills installed (searched: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-083-755143/a4/home/.claude/skills) ❯ /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-083-755143/a4/proj probe moda ctx 0% ⏸ manual mode on (shift+tab to cycle)
+INFO 5c 再移除一次 → rc=1 Error: PLG_UNINSTALL_NOT_FOUND 找不到外掛 'my-test-plugin'
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-083-755143
+```
+（SA-083 適用 v0.11.0（依 v0.8.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 98 行），只標 Redo，不擋正式版）
+### SA-086（FAIL，exit 1）
+```
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-086-757809；0.11.0-rc.2 (oh my jet)
+FAIL 4a websocket：rc=1「ommd mcp: invalid transport 'websocket': expected one of stdio, sse, http, ws」；設定檔沒有 bad
+FAIL 4b ws（過渡期條文）：rc=1「ommd mcp: ommd 尚未支援 WebSocket 傳輸（D-087）」；設定檔沒有 ws1
+PASS 1 add rc=0「MCP server 'test-stdio' 已新增（scope=local, transport=stdio, 檔案：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-086-757809/a1/home/.ommd.json（projects./home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-08」；list rc=0 列「test-stdio local stdio ✓ node」；設定 command=node args=['-v']
+PASS 4c stdin：rc=0「MCP server 'piped' 已透過 add-json 註冊（scope=local, transport=stdio, 檔案：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-086-757809/a4/home/.ommd.json（pro」；設定 command=true；list 列「piped local stdio ✓ true」
+PASS 4d http：rc=0 設定=http；streamable-http：rc=0 設定=http；sse：rc=0 設定=sse
+PASS 2 add rc=0 設定 transport=http url=https://mcp.sentry.dev/mcp；移除前 get rc=0；remove rc=0 設定仍有=False；移除後 get rc=1「ommd mcp: 找不到 MCP 伺服器 'sentry'（請先用 'ommd mcp add' 新增，或確認名稱與 scope 是否正確）」
+PASS 5a 印出授權 URL「http://127.0.0.1:38673/oauth/authorize?client_id=qa-client&redirect_uri=http://127.0.0.1:3456/callback&response_type=code&state=ommd」；瀏覽器被呼叫=False
+PASS 5b 貼回 redirect URL 後 login rc=0，含 token 的檔案=['~/.claude/mcp-credentials.json']；logout rc=0「MCP server 'o-srv' 的 OAuth 憑證已清除。」後=[]
+PASS 5-對照 手動呼叫假瀏覽器會留下標記（偵測有效）
+PASS 3 list rc=0「pend-http project http ⏸ Pending approval http://127.0.0.1:35407/mcp」「pend-stdio project stdio ⏸ Pending approval sh」；收到連線 0 次；stdio 被啟動=False
+PASS 3-對照 已核准的伺服器用同一個埠：mcp list 後收到連線 1 次（監聽有效）
+PASS 6a reset 前={'proj-yes': 'project stdio ✓ true', 'proj-no': 'Pending'}；reset rc=0「已重設此專案內 2 個 .mcp.json 伺服器的核准/拒絕狀態（/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-086-757809/a6/home/.ommd.json）。」；reset 後={'proj-yes': 'Pending', 'proj-no': 'Pending'}
+PASS 6b 首次啟動詢問=['proj-no', 'proj-yes']；reset 後再啟動詢問=['proj-no', 'proj-yes']；畫面提到專案伺服器=True，已到輸入列=True
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-086-757809
+```
+（SA-086 適用 v0.11.0（依 v0.8.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 99 行），只標 Redo，不擋正式版）
+### SA-087（FAIL，exit 1）
+```
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-087-759432；0.11.0-rc.2 (oh my jet)
+PASS 1 defaults rc=0 條數={'environment': 1, 'allow': 2, 'soft_deny': 1, 'hard_deny': 1}；config（沒有設定檔）相等=True；config（設定檔沒有 autoMode）相等=True
+INFO 1 defaults 的規則型別：['str']；範例 "唯讀的 shell 命令（例如 ls、cat、rg、git status、git log）"
+PASS 2a 自訂字串規則後 config.allow=["Deploy Staging: running ./deploy.sh staging is allowed"]；其餘三類同 defaults=True；stderr「」
+PASS 2b reset -y rc=0「已從設定檔移除 autoMode 區段，auto mode 重置為預設：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-087-759432/a2/home/.ommd/settings.json」；config 等同 defaults=True；設定檔剩 {'theme': 'dark'}
+FAIL 3a organization→rc=0 {'environment': 0, 'allow': 0, 'soft_deny': 0, 'hard_deny': 0} environment=[]；**organization→rc=0 {'environment': 0, 'allow': 0, 'soft_deny': 0, 'hard_deny': 0} environment=[]；ORGANIZATION→rc=0 {'environment': 0, 'allow': 0, 'soft_deny': 0, 'hard_deny': 0} environment=[]
+FAIL 3b security discussion: read→rc=0 {'environment': 0, 'allow': 0, 'soft_deny': 0, 'hard_deny': 0} allow=[]
+PASS 3c zzz-none→rc=0 {'environment': [], 'allow': [], 'soft_deny': [], 'hard_deny': []}
+INFO 3 defaults 全文含 Organization=False、Security Discussion=False
+PASS 4 stdin 為 /dev/null：rc=1；管線送 y：rc=1；設定檔未變=True；訊息「ommd auto-mode: 拒絕重置：非互動環境下必須指定 -y/--yes 才能移除 autoMode 區段。檔案：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-087-759432/a4/home/.ommd/settings.json」
+PASS 5 rc=0 內容逐位元組相同=True；訊息「設定檔中無 autoMode 區段，無需變更（no-op）：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-087-759432/a5/home/.ommd/settings.json」
+PASS NFR-01 config／defaults／reset 期間 stub 收到 0 個請求
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-087-759432
+```
+（SA-087 適用 v0.11.0（依 v0.8.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 91 行），只標 Redo，不擋正式版）
+### SA-090（FAIL，exit 1）
+```
+[401] exit=1 files=0: Error: 憑證無效，moda 端點驗證失敗：model endpoint 127.0.0.1 returned HTTP 401 for /v1/models: {"error": {"message": "invalid key"}}；未寫入任何檔案。
+[403] exit=1 files=0: Error: 憑證無效，moda 端點驗證失敗：model endpoint 127.0.0.1 returned HTTP 403 for /v1/models: {"error": {"message": "invalid key"}}；未寫入任何檔案。
+PASS 1 假端點 401/403：明確報錯、非零退出、HOME 內無檔案（ 401:ok 403:ok）
+exit=0 perms=600 檔內一致=y 輸出含憑證=n: 已通過 moda 端點驗證，長效憑證已儲存至 /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/.sa090-home/.ommd/token.json（權限 0600）。
+PASS 2 假端點 200：exit 0，~/.ommd/token.json 0600，內容與輸入一致，輸出不含憑證
+setup-token exit=0: 已通過 moda 端點驗證，長效憑證已儲存至 /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/.sa090-home/.ommd/token.json（權限 0600）。
+-p exit=124 stdout: 
+FAIL 3 setup-token exit 0、token 檔=y、-p exit 124
+-p exit=1: ommd: 長效憑證已失效（moda 端點回 HTTP 401），請重新執行 `ommd setup-token`。
+PASS 4 假端點回 401：顯示「憑證已失效，請重新執行 setup-token」、非零退出（exit 1）
+INFO auth logout 後 token 檔存在=n
+```
+### SA-095（FAIL，exit 1）
+```
+FAIL 1 AC-075-01（見上方 1a/1b/1c）
+  2a explanatory（小寫）system prompt 與未設定相同
+  2b Explanatory：Be explanatory. Include an `Insight` section that explains the reasoning
+PASS 2 AC-075-02 設定值大小寫敏感、拼錯退回 Default（/output-style Explanatory 指令路徑需 TTY，未黑箱）
+  3a Terse 載入（system prompt 含 Output style (Terse) 與檔內指令）
+  3b 真實模型 terse：沒有輸出，rc=124（逾時 37 秒），第 1 次；stderr：ommd: Interrupted · by system (shutdown) 
+  3c 巢狀：於 qa-nest 執行取 qa-nest/.claude/output-styles/terse.md（最近者）
+FAIL 3 AC-075-03
+  4a odd.md（nmae: x）以檔名 odd 載入
+  4b broken.md（YAML 錯誤）以檔名 broken 載入
+PASS 4 AC-075-04 未知欄位／YAML 錯誤皆以檔名載入、會話不中斷、Terse 不受影響
+  5 Default tool_result：Execute bash command: touch qa_perm_probe.txt: Manual mode: per-call approval required — this call needs approval, but no permission prompt handler is configured (--permission-prompts host without -｜檔案 absent
+  5 Explanatory tool_result：Execute bash command: touch qa_perm_probe.txt: Manual mode: per-call approval required — this call needs approval, but no permission prompt handler is configured (--permission-prompts host without -｜檔案 absent
+PASS 5 AC-075-05 -p（deny）下 Default 與 Explanatory 的 bash 工具權限結果一致（互動權限提示需 TTY，未黑箱）
+  6a Default 含內建 SWE 區段（Tone (REQ-237)）
+  6b keep=false：SWE 區段已移除，含 1 行風格內文
+  6c keep=true：SWE 區段保留
+  6d 內建 Concise 保留 SWE 區段
+PASS 6 AC-075-06 keep-coding-instructions false 移除／true 保留內建 SWE 指令
+=== 結束（fail=1；工作檔 /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/.qa-sa095）===
+```
+### SA-118（FAIL，exit 1）
+```
+FAIL 2b --bg 工作 4439335e（執行中登記=['61bf24ce-3a5e-4164-9742-7f51a1a94a1d']）由另一個 ommd session 停止：stop 輸出={"status":0,"stderr":"","stdout":"0fbccf16-bd62-40fc-ab6b-cf5d9a234974\nStopped session 4439335e\n"}；預期來源=[{'type': 'session', 'source_session': '0fbccf16-bd62-40fc-ab6b-cf5d9a234974'}]；hook 次數=1 時間=['23:30:18.725'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/t2b/proj", "hook_event_name": "Interrupt", "scratchpad_dir": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/.ommd-tmp/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-SA-118-1264229-t2b-proj/61bf24ce-3a5e-4164-9742-7f51a1a94a1d/scratchpad", "session_id": "61bf
+PASS 2a 互動 session 的 turn 由另一個 ommd session 停止：stop 輸出={"status":0,"stderr":"","stdout":"3a4b33eb-6ef4-4028-89bc-8ae2eb452f78\nInterrupt requested for session 62edf74e-e1bd-4d51-beae-c37f33f146bd\n"}；hook 次數=1 時間=['23:30:19.200'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/t2a/proj", "hook_event_name": "Interrupt", "scratchpad_dir": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/.ommd-tmp/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-SA-118-1264229-t2a-proj/62edf74e-e1bd-4d51-beae-c37f33f146bd/scratchpad", "session_id": "62edf74e-e1bd-4d51-beae-c37f33f146bd", "source": {"source_session": "3a4b33eb-6ef4-4028-89b
+FAIL 2c --bg 工作 6ac85c94（執行中登記=['5cd23c4f-f493-4d04-9abc-954d062f855b']）由沒有 OMMD_SESSION_ID 的 shell 停止：stop 輸出=Stopped session 6ac85c94；預期來源=[{'type': 'session', 'source_session': 'unknown'}]；hook 次數=1 時間=['23:30:21.263'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/t2c/proj", "hook_event_name": "Interrupt", "scratchpad_dir": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/.ommd-tmp/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-SA-118-1264229-t2c-proj/5cd23c4f-f493-4d04-9abc-954d062f855b/scratchpad", "session_id": "5cd23c4f-f493-4d04-9abc-954d062f855b", "source": {"reason": "shutdown", "type": "system"}}]；stub 請求
+PASS 2d --bg 工作 9b612079-cb95-4a3e-9a5f-e73ca9db8d21（執行中登記=['9b612079-cb95-4a3e-9a5f-e73ca9db8d21']）由另一個 ommd session 停止：stop 輸出={"status":0,"stderr":"","stdout":"cc33f6f6-7a09-447d-9270-0abd2fa42cc2\nInterrupt requested for session 9b612079-cb95-4a3e-9a5f-e73ca9db8d21\n"}；預期來源=[{'type': 'session', 'source_session': 'cc33f6f6-7a09-447d-9270-0abd2fa42cc2'}]；hook 次數=1 時間=['23:30:22.258'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/t2d/proj", "hook_event_name": "Interrupt", "scratchpad_dir": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/.ommd-tmp/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-SA-118-1264229-t2d-pr
+PASS 3a OMMD_TURN_TIMEOUT_SECS=4、QA-HANG：hook 次數=1 時間=['23:30:27.395'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/t3a/proj", "hook_event_name": "Interrupt", "scratchpad_dir": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/.ommd-tmp/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-SA-118-1264229-t3a-proj/156b9127-c51d-43cd-8631-c39f087c5e3b/scratchpad", "session_id": "156b9127-c51d-43cd-8631-c39f087c5e3b", "source": {"reason": "timeout", "type": "system"}}]；stub 請求=['QA-HANG 23:30:23.379', 'QA-SAY1 23:30:29.139']
+PASS 3c -p 執行中收到 SIGTERM：rc=1；hook 次數=1 時間=['23:30:30.244'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/t3c/proj", "hook_event_name": "Interrupt", "scratchpad_dir": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/.ommd-tmp/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-SA-118-1264229-t3c-proj/8f66a6f2-3d4f-4b53-8622-296d098d7c4e/scratchpad", "session_id": "8f66a6f2-3d4f-4b53-8622-296d098d7c4e", "source": {"reason": "shutdown", "type": "system"}}]；stub 請求=['QA-HANG 23:30:29.601']
+PASS 4a 正常完成：Stop hook 有執行 1 次（證明 hook 有載入），Interrupt hook 0 次；hook 次數=0 時間=[] payload=[]；stub 請求=['QA-SAY1 23:30:30.918']
+FAIL 1bn 中斷後下一句正常=False、sleep 子程序已結束=True、hook 仍為 1 次
+FAIL 1dn 中斷後下一句正常=False、sleep 子程序已結束=True、hook 仍為 1 次
+PASS 4b 執行中先打好、尚未開始的下一句，turn 正常完成後關閉 session 取消：沒有送出、Interrupt hook 0 次；hook 次數=0 時間=[] payload=[]；stub 請求=['QA-SAY1 23:30:30.918', 'QA-SAY3 23:30:33.016']
+PASS 4c 對停在提示列、沒有進行中 turn 的 session 執行 ommd stop：rc=1 Error: background session "ac9ff01e-9726-40d6-8847-b415a9b1d6d0" not found；Interrupt hook 0 次
+PASS 4d 執行中已按 Enter 排入下一句，再按 Esc：只有進行中的 turn 觸發 1 次；排入的那句之後照常執行；hook 次數=1 時間=['23:30:40.192'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/t4d/proj", "hook_event_name": "Interrupt", "scratchpad_dir": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/.ommd-tmp/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-SA-118-1264229-t4d-proj/27edb839-40a7-44cb-8b71-2ec8c951cf0b/scratchpad", "session_id": "27edb839-40a7-44cb-8b71-2ec8c951cf0b", "source": {"channel": "keyboard", "type": "person"}}]；stub 請求=['QA-HANG 23:30:37.876', 'QA-SAY2 23:30:40.345']
+INFO 4u 執行中先打好的下一句，turn 結束後按 C-u：沒有送出；Interrupt hook 0 次
+INFO 4v 執行中先打好的下一句，turn 結束後按 C-c：沒有送出；Interrupt hook 0 次
+PASS 6a ommd hooks 列出 Interrupt、payload 範例與三種來源：Interrupt payload (stdin JSON): {"hook_event_name":"Interrupt","session_id":"<id>","cwd":"<dir>","source":{"type":"person","channel":"keyboard"}} Interrupt sources: person Esc during a turn (channel "keyboard") or SIGINT/Ctrl+C (channel "signal") session another session runs `ommd stop <session-id>` (source_session = its OMMD_SESSION_ID or "unknown") system turn timeout via OMMD_TURN_TIMEOUT_SECS (reason "timeout") o
+INFO 6b ommd hooks --help 沒有列出 Interrupt（REQ 允許「或等效說明」）：rc=0 列出可註冊的 hook 事件（REQ-109 AC-109-06；`ommd hooks --help`）。 Usage: ommd hooks [OPTIONS] Options: --project <PROJECT> Project name for memory operations (default: current directory, Claude Code encoded) --t
+FAIL 3b OMMD_TURN_TIMEOUT_SECS=4、QA-BASH：hook 次數=1 時間=['23:30:28.124'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/t3b/proj", "hook_event_name": "Interrupt", "scratchpad_dir": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/.ommd-tmp/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-SA-118-1264229-t3b-proj/1aaf1599-3f6d-4f68-826b-89198cdb8faf/scratchpad", "session_id": "1aaf1599-3f6d-4f68-826b-89198cdb8faf", "source": {"reason": "timeout", "type": "system"}}]；stub 請求=['QA-BASH 23:30:24.089', 'tool_result 23:30:29.915']
+FAIL 5a hook 以 1 結束：中斷前 sleep=2 個、中斷後=0 個、登記檔殘留=[]、工具結果沒有再送給模型=True、下一句正常=False；畫面=['warning: Interrupt hook failed: hook failed with exit code 1: QA-HOOK-BROKE', 'Interrupted · by user (keyboard)']；hook 次數=1 時間=['23:30:43.509'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/t5a/proj", "hook_event_name": "Interrupt", "scratchpad_dir": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/.ommd-tmp/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-SA-118-1264229-t5a-proj/0820b8ce-c5a4-4bb6-bf29-f8b2de94cb08/scratchpad", "session_id": "0820b8ce-c5a4-4bb6-bf29-f8b2de94cb08", "source": {"channel": "keyboard", "type": "person"}}]
+FAIL 5b hook 以 2 結束：中斷前 sleep=2 個、中斷後=0 個、登記檔殘留=[]、工具結果沒有再送給模型=True、下一句正常=False；畫面=['warning: Interrupt hook exited 2: QA-HOOK-BROKE', 'Interrupted · by user (keyboard)']；hook 次數=1 時間=['23:30:47.914'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/t5b/proj", "hook_event_name": "Interrupt", "scratchpad_dir": "/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229/.ommd-tmp/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261224-223639-acc-SA-118-1264229-t5b-proj/d32bfe0c-e8d2-4733-88b4-e1e5dc419714/scratchpad", "session_id": "d32bfe0c-e8d2-4733-88b4-e1e5dc419714", "source": {"channel": "keyboard", "type": "person"}}]；stub 請求=['QA-BASH 23:30:46.
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-118-1264229
+```
+（SA-118 適用 v0.11.0（依 v0.9.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 67 行），只標 Redo，不擋正式版）
+### SA-134（FAIL，exit 1）
+```
+PASS 2 git@github.com:qaowner/qafix.git：安裝成功、--json plugin=qafix source=位址、plugin list 顯示來源
+  [c3-install] rc=1：從 git 位址安裝外掛：qaowner/definitely-not-exist-72615cc578fa Error: PLG_INSTALL_GIT_CLONE 無法取得 https://github.com/qaowner/definitely-not-exist-72615cc578fa.git（位址不存在、無權限或網路不可達）：fatal: '/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/SA-134-home/run-233250-1368386/fix/qaowner/definitely-not-exist-72615cc578fa.git' does not appear to be a git
+  [c3-list] rc=0：Installed plugins:   - qafix [enabled] source=qaowner/qafix 
+PASS 3 不存在位址 rc=1、錯誤含原因；list 無 definitely-not-exist-72615cc578fa、qafix 仍在且檔案未變、無暫存殘留
+  [c4-install] rc=1：從 git 位址安裝外掛：https://git.example.invalid/qaowner/qafix.git Error: PLG_INSTALL_GIT_CLONE 無法取得 https://git.example.invalid/qaowner/qafix.git（位址不存在、無權限或網路不可達）：fatal: unable to access 'https://git.example.invalid/qaowner/qafix.git/': Failed to connect to git.example.invalid port 443 via 127.0.0.1 after 0 ms: Could not connect to server 
+  [c4-list] rc=0：Installed plugins:   - qafix [enabled] source=qaowner/qafix 
+PASS 4 無效 proxy rc=1、明確錯誤；後續 plugin list 正常且既有外掛仍在
+  [c5 'repo'] rc=1：✘ Failed to install plugin "repo": Plugin "repo" not found in any configured marketplace. 
+FAIL 5 'repo'：rc=1、git 呼叫 0 次、輸出未見格式錯誤／範例
+  [c5 'qaowner/re po'] rc=2：Error: 無法解析 git 位址 'qaowner/re po'：簡寫須為 owner/repo。支援格式：git@github.com:owner/repo.git、https://github.com/owner/repo.git、owner/repo 
+PASS 5 'qaowner/re po'：rc=2、未呼叫 git、錯誤附格式範例
+  [c5-list] rc=0：No plugins installed 
+  [c6-list] rc=0：Installed plugins:   - qafix [enabled] source=qaowner/qafix 
+PASS 6 新行程 plugin list 仍列 qafix（來源 qaowner/qafix）
+INFO 6 新會話 ommd -p 請求含外掛技能標記：1 筆（共 1 筆請求）
+PASS N3 安裝未寫入專案工作目錄（git status 乾淨）
+  [cn4] rc=2：Error: git 位址不得內含帳號或 token，請改用 SSH 或 git credential helper。支援格式：git@github.com:owner/repo.git、https://github.com/owner/repo.git、owner/repo 
+PASS N4 URL 含 token 被拒、輸出不回顯 token
+  [cf5] rc=0：更新 git 來源外掛 'qafix' 從 git 位址安裝外掛：qaowner/qafix ✓ 已從 git 取得並驗證外掛：qaowner/qafix (1 個元件) 外掛 'qafix' 已更新（清單沒有標示版本） 
+PASS F5 plugin update qafix 重新取得 v2 內容
+```
+（SA-134 適用 v0.11.0（依 v0.9.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 42 行），只標 Redo，不擋正式版）
+### SA-173（FAIL，exit 1）
+```
+PASS 14h D-174 同上，恰有一行完整的閘門警告（FR-173-09）：1 行
+PASS 14i D-174 使用者層 disableBypassPermissionsMode ＋ --safe-mode --permission-mode bypassPermissions，-p：已執行=False、分類器 0 次、tool_result「Execute bash command: touch <沙盒>/mark-1: Manual mode: per-call approval required — this call needs approval, but no permission prompt handler is configured (--permission-prompts host without --permission-prompt-tool), so it was no」、閘門警告 1 行
+PASS 14j D-174 同上，恰有一行完整的閘門警告（FR-173-09）：1 行
+PASS 14k 對照，未設閘門 ＋ --safe-mode：bypassPermissions -p：已執行=True、分類器 0 次、tool_result「{"status":0,"stderr":"","stdout":""}」、閘門警告 0 行；auto -p：已執行=True、分類器 1 次、tool_result「{"status":0,"stderr":"","stdout":""}」、閘門警告 0 行
+FAIL 15a D-175 bypass：~/.ommd=false、~/.claude=disable，-p：已執行=True、分類器 0 次、tool_result「{"status":0,"stderr":"","stdout":""}」、閘門警告 0 行
+FAIL 15b D-175 同上，恰有一行警告且 source 為 /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-173-1392163/t1/home/.claude/settings.json：「」
+FAIL 15c D-175 bypass：專案 .claude=false、~/.ommd=disable，-p：已執行=True、分類器 0 次、tool_result「{"status":0,"stderr":"","stdout":""}」、閘門警告 0 行
+FAIL 15d D-175 同上，恰有一行警告且 source 為 /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-173-1392163/t2/home/.ommd/settings.json：「」
+FAIL 15e D-175 bypass：專案 .claude=false、~/.ommd=disable，互動：詢問=False、答 n 後已執行=True、分類器 0 次、閘門警告 0 行
+FAIL 15f D-175 同上，恰有一行警告且 source 為 /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-173-1392163/t3/home/.ommd/settings.json：「」
+FAIL 15g D-175 auto 頂層：專案 .claude=false、~/.ommd=disable，-p：已執行=True、分類器 1 次、tool_result「{"status":0,"stderr":"","stdout":""}」、閘門警告 0 行
+FAIL 15h D-175 同上，恰有一行警告且 source 為 /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-173-1392163/t4/home/.ommd/settings.json：「」
+FAIL 15i D-175 auto 別名：專案 .claude=false、~/.ommd=disable，-p：已執行=True、分類器 1 次、tool_result「{"status":0,"stderr":"","stdout":""}」、閘門警告 0 行
+FAIL 15j D-175 同上，恰有一行警告且 source 為 /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-173-1392163/t5/home/.ommd/settings.json：「」
+PASS 15k D-175 auto：專案 .claude 頂層=false、~/.ommd 別名=disable，-p：已執行=False、分類器 0 次、tool_result「Execute bash command: touch <沙盒>/mark-1: Manual mode: per-call approval required — this call needs approval, but no permission prompt handler is configured (--permission-prompts host without --permission-prompt-tool), so it was no」、閘門警告 1 行
+FAIL 15l D-175 同上，恰有一行警告且 source 為 /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-173-1392163/t6/home/.ommd/settings.json：「warning: permission-mode-gate key=permissions.disableAutoMode source=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-173-1392163/t6/proj/.claude/settings.json requested=Auto fallback=Manual」
+PASS 15m 對照，各層都是 false：bypass -p：已執行=True、分類器 0 次、tool_result「{"status":0,"stderr":"","stdout":""}」、閘門警告 0 行；auto -p：已執行=True、分類器 1 次、tool_result「{"status":0,"stderr":"","stdout":""}」、閘門警告 0 行
+INFO 11 未設閘門時 /permission-mode auto：畫面「Permission mode set to: Auto ❯ /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-173-1392163/o3/proj 」；之後 互動：詢問=False、答 n 後已執行=True、分類器 1 次、閘門警告 0 行（切換生效時應為不詢問、分類器至少 1 次；沒有生效表示本版這個入口本來就進不了 Auto）
+SKIP 8-ci cargo test --workspace 屬單元測試，引用該版 CI 的 build-test
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-173-1392163
+```
+（SA-173 適用 v0.11.0（依 v0.8.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 118 行），只標 Redo，不擋正式版）
+### SA-180（FAIL，exit 1）
+```
+ommd: note: auto permission mode: tool calls that need approval (writes, shell commands) are decided by the permission classifier; denied or unverifiable calls are refused with the reason. Override: --permission-mode bypassPermissions or acceptEdits, or --permission-prompts auto to approve all without the classifier.
+0.11.0-rc.2
+Type /help for available commands.
+╭────────────────────────────────────────────────────────────╮
+│ Welcome to oh my jet!                                      │
+│                                                            │
+│ Current directory: /home/ubuntu/Workspace/ommd-sandbox/20… │
+│ Model: nim/nemotron-3.5-super-120b                         │
+╰────────────────────────────────────────────────────────────╯
+❯ please run the bash tool to echo hello
+● Bash(echo hello)
+  ⎿  hello
+● SA180-TURN-DONE
+✻ Climbed for 0s · done 11:38 PM
+❯ /exit
+Goodbye!
+Pane is dead (status 0, Thu Dec 24 23:38:32 2026)
+PASS 9 AC-180-09：未啟用 auto mode 時無分類器請求與新 warning
+PASS 10 --help 未顯示，但 docs/REQ-180 已記載 CLAUDE_CODE_AUTO_MODE_MODEL（符合 FR-180-10 文件記載）
+=== 結束（fail=1）===
+```
+（SA-180 適用 v0.11.0（依 v0.8.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 96 行），只標 Redo，不擋正式版）
+### SA-200（FAIL，exit 1）
+```
+  |   ⎿  QA-P2
+  | ● Bash(echo QA-P3)
+  |   ⎿  QA-P3
+  | ● STUB-DONE
+  | ✻ Cruised for 0s · done 11:41 PM
+  | ❯ y
+  | ● STUB-DONE
+  | ✻ Assembled for 0s · done 11:41 PM
+  | ❯ y
+  | ● STUB-DONE
+  | ✻ Calibrated for 0s · done 11:42 PM
+  | ❯ y
+  | ● STUB-DONE
+  | ✻ Taxied for 0s · done 11:42 PM
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-200-1740719/Qpuser/proj  probe  moda  ctx 0%
+  |   ⏸ manual mode on (shift+tab to cycle)
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-200-1740719
+```
+### SA-201（FAIL，exit 1）
+```
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-201-1781669；0.11.0-rc.2 (oh my jet)
+PASS 1 bracketed paste 10 行 → 佔位符 ['[Pasted text #1 +10 lines]']（按 Enter 前就顯示=False）；模型請求 1 次（按 Enter 前 0 次）；內容「paste line 1 paste line 2 paste line 3 paste line 4 paste line 5 paste line 6 paste line 7 paste line 8 paste line 9 paste line 10」
+FAIL 1-enter 貼上後 1.5 秒、還沒按 Enter：顯示佔位符=False、stub 已收到 0 個請求（須為 0）
+PASS 2-bracketed 1 行 100 字元（bracketed）→ 佔位符 無；模型收到 1 則、內容相同=True
+PASS 2-plain 1 行 100 字元（無標記）→ 佔位符 無；模型收到 1 則、內容相同=True
+PASS 3-oneblock 前文、貼上、後文在同一批資料到達 → 模型請求 1 次，內容「BEFORE body 1 body 2 body 3 body 4 body 5 body 6 body 7 body 8 body 9 body 10 AFTER-TEXT」
+PASS 3-typed 貼上後停 1 秒再打 AFTER-TEXT、按 Enter → 打字前已送出 0 則；模型請求共 1 次，依序「body 1 body 2 body 3 body 4 body 5 body 6 body 7 body 8 body 9 body 10AFTER-TEXT」（規格：1 次，含貼上全文＋該文字）
+FAIL 4-ctrl-u 貼上後按 ctrl-u 再輸入 KEEP 送出：按鍵前顯示佔位符=False、已送出 0 則；模型收到 1 則「KEEP」
+FAIL 4-ctrl-w 貼上後按 ctrl-w 再輸入 KEEP 送出：按鍵前顯示佔位符=False、已送出 0 則；模型收到 1 則「KEEP」
+FAIL 4-backspace 貼上後按 backspace 再輸入 KEEP 送出：按鍵前顯示佔位符=False、已送出 0 則；模型收到 1 則「KEEP」
+PASS 5 無標記貼上 5 行 → 模型請求 1 次，內容「line 1 line 2 line 3 line 4 line 5」
+PASS 6-text 刪除 1 個快取檔後送「佔位符＋文字」→ 模型收到「tail-words」；通知「ommd: notice: paste cache lost for [Pasted text #1]; placeholder removed」
+PASS 6-slash `/` 命令含遺失的佔位符 → 模型請求增加 0 次；畫面「❯ /copy [Pasted text #1 +10 lines]87❯ 8❯ /copy [Pasted text #1 +10 lines] ommd: notice: paste cache lost for [Pasted text #1]; placeholder removed 無法寫入剪貼簿：未偵測到可用的剪貼簿工具（pbcopy/wl-copy/xclip/xsel/clip），或寫入失敗；目前可能為SSH 連線。 輸入 w [路徑] 改寫入檔案（適用 SSH）；Enter／Esc 取消：」（規格：取消提交，輸入框保留原文）
+PASS 7 含 U+200B 的貼上：短 → 模型收到 ['zero width']；6 行 → 含 U+200B=False
+PASS 8-mode paste-cache 目錄 700、檔案 ['600']
+PASS 8-transcript transcript 保留貼上全文=['.moda/sessions/99999999-2222-4333-8444-555555555555.messages.jsonl']；transcript 與快取以外（log、遙測等）含貼上內容的檔案 無
+PASS 9 -p：stdout「STUB-DONE」；stdin 送 10 行：模型請求 1 次、含全部內容=True、stdout「STUB-DONE」
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-201-1781669
+```
+（SA-201 適用 v0.11.0（依 v0.8.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 94 行），只標 Redo，不擋正式版）
+### SA-203（FAIL，exit 1）
+```
+PASS 4a --help 含 ExitPlanMode
+  預設：status=plan_approved；plan 檔=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-sa203-234311/p4-default/home/.moda/plans/e1eee134-d04a-4265-8933-1ccd47023c48-1.md（檔 600、目錄 700）；啟動狀態行「⏸ plan mode on (shift+tab to cycle)」
+PASS 4b Enter 核准（accept-auto）→ ~/.moda/plans/e1eee134-d04a-4265-8933-1ccd47023c48-1.md、0600（目錄 0700）、內容＝plan 原文
+PASS 4c permissions.plansDirectory（camelCase）→ plans/e07562e1-6a6d-4788-b0b3-617d05460cc8-1.md、0600、內容＝plan 原文
+INFO 4d 別名 permissions.plans_directory → 目錄內 plan 檔：49eddf6b-193d-4bcd-aa11-6ad593e00c2d-1.md 600（status=plan_approved）
+  唯讀目錄：tool_result={"is_error":true,"c":"{\"error\":\"Permission denied (os error 13)\"}"}；目錄權限 500；檔數 0；選單出現 0 次；後續寫入提示「Permission required for: Create file: /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-sa203-234311/p4-ro/proj/AFTER.txt: Plan mode: write oper」
+PASS 4e 既有唯讀 plansDirectory → is_error、目錄仍 0500、無檔、mode 維持 plan
+PASS 4f 不可建立的 plansDirectory → is_error：{"is_error":true,"c":"{\"error\":\"Permission denied (os error 13)\"}"}
+  plan 檔 p5-exempt/plans/c8192cb0-d568-4b0c-97de-9d50b268bc8e-1.md；寫 plan 檔 → {"success":true}；寫 other.md → {"success":true}；y/n 提示 2 次
+FAIL 5 plan 檔豁免不成立：plan 檔內容已更新、other.md 已建立
+  旗標：rc=0；unexpected argument=0 次；git status=[]；stdout=PLAN-TEXT-SA203 1. read 2. edit；tool_result=Write to file: src.txt: Plan mode: write operations require approval before execution — this call needs approval, but no permission prompt handler is configured (--permission-prompts host without --permission-prompt-tool), so it was not granted. The action was NOT performed; do not claim it succeede
+PASS 6a --permission-mode plan -p：exit 0、無 unexpected argument、git status 乾淨
+  settings：rc=0；git status=[]；stdout=PLAN-TEXT-SA203 1. read 2. edit；tool_result=Write to file: src.txt: Plan mode: write operations require approval before execution — this call needs approval, but no permission prompt handler is configured (--permission-prompts host without --permission-prompt-tool), so it was not granted. The action was NOT performed; do not claim it succeede
+PASS 6b settings mode=plan -p：exit 0、stdout 計畫文字、寫入以 Plan mode 擋下、git status 乾淨
+PASS 6c 互動 --permission-mode plan：狀態行「⏸ plan mode on (shift+tab to cycle)」、寫入判 Plan mode
+PASS 7 --help：- Shift+Tab mode cycling is not supported (AC-203-07); use `/plan` or
+PASS 8 docs/usage.md：17 行含 plan、含 REQ-203 連結（cargo test 見驗收檔 CI 證據）
+PASS 9-manual 寫入未執行、tool_result「Write to file: PROBE.txt: Manual mode: per-call approval required — this call needs approval, but no permission prompt h」
+PASS 9-acceptEdits 工作目錄內寫入執行、tool_result「{"success":true}」
+PASS 9-bypassPermissions 工作目錄內寫入執行、tool_result「{"success":true}」
+```
+（SA-203 適用 v0.11.0（依 v0.9.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 150 行），只標 Redo，不擋正式版）
+### SA-210（FAIL，exit 1）
+```
+  |   ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt
+  ---- 工具完成後末 14 列
+  | 
+  | 
+  | 
+  | 
+  | 
+  | 
+  | 
+  | 
+  | 
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯ busy-tool
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ~/proj  qa-branch  moda  ctx 5%
+  |   ⏵⏵ bypass permissions on (shift+tab to cycle)
+PASS 13 工具標頭單行 88 字元、未折行：● Bash(sleep 3; echo abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde…)
+PASS 15 工具執行中與完成後底部區皆固定、執行中可輸入
+  [縮放 120→90] 分隔線寬：90
+SKIP 10 cargo test --workspace 需原始碼與編譯，沙盒內不可單獨重跑（CI 證據見驗收檔）
+```
+### SA-220（FAIL，exit 1）
+```
+  session stop e0e98f91：rc=1；Session not found: e0e98f91|
+  stop 後的 ommd 行程：2004575 2004576
+  session create qa-kill：rc=0；82772994-ec6e-4f69-82ae-cb1be5ebbe5d|
+  session kill 82772994-ec6e-4f69-82ae-cb1be5ebbe5d：rc=1；Session not found: 82772994-ec6e-4f69-82ae-cb1be5ebbe5d|
+FAIL 4 stop：ID rc=1、執行中會話 rc=1；kill rc=1（Session not found: 82772994-ec6e-4f69-82ae-cb1be5ebbe5d）；行程 前「2004575 2004576」後「2004575 2004576」
+  session create qa-rm：rc=0；b40d3e60-986c-42d4-b430-245b1f87329b|
+  session rm b40d3e60-986c-42d4-b430-245b1f87329b：rc=1；Session not found: b40d3e60-986c-42d4-b430-245b1f87329b|
+  session list：rc=0；No background sessions.|Stored sessions:|- ID: e8b75701-d095-454b-9491-de8b1a8363e2, Name: qa-running, Created: 2026-12-24 15:49:28 UTC, Last used: 2026-12-24 15:49:28 UTC|
+FAIL 5 rm rc=1（Session not found: b40d3e60-986c-42d4-b430-245b1f87329b）
+  session create qa-respawn：rc=0；c8831b6e-cf4e-4321-af94-83f6afd35a53|
+  session respawn c8831b6e-cf4e-4321-af94-83f6afd35a53：rc=1；Session not found: c8831b6e-cf4e-4321-af94-83f6afd35a53|
+  session respawn：rc=0；No background sessions to respawn|
+  session list：rc=0；No background sessions.|Stored sessions:|- ID: e8b75701-d095-454b-9491-de8b1a8363e2, Name: qa-running, Created: 2026-12-24 15:49:28 UTC, Last used: 2026-12-24 15:49:28 UTC|
+FAIL 6 respawn <ID> rc=1（Session not found: c8831b6e-cf4e-4321-af94-83f6afd35a53）；respawn rc=0（No background sessions to respawn）
+  session create qa-one-more：rc=0；c1b2c5f6-0b03-4a8b-b568-0b6f82a4bc96|
+  session stop c1b2c5f6-0b03-4a8b-b568-0b6f82a4bc96：rc=1；Session not found: c1b2c5f6-0b03-4a8b-b568-0b6f82a4bc96|
+  session respawn-one：rc=0；Failed to respawn one session: No stopped or terminated background session to respawn|
+FAIL 7 respawn-one rc=0（Failed to respawn one session: No stopped or terminated background session to respawn）
+  session logs no-such-session：rc=1；Session not found: no-such-session|
+PASS N 不存在的會話：rc=1、Session not found: no-such-session
+```
+（SA-220 適用 v0.11.0（依 v0.8.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 33 行），只標 Redo，不擋正式版）
+### SA-255（FAIL，exit 1）
+```
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-255-2071045；0.11.0-rc.2 (oh my jet)
+PASS 2 歡迎框標題：│ Welcome to oh my jet! │；整個畫面含 Claude Code=False
+PASS 3a 歡迎框 6 列，各列顯示寬度=[62, 62, 62, 62, 62, 62]
+PASS 1a 沒有警告：歡迎框之前依序為 ['Session', '版本號', 'Type /help']；應有警告 無；原文：Session: 11111111-2222-4333-8444-555555555555 (created) ｜ 0.11.0-rc.2 ｜ Type /help for available commands.
+PASS 1b 一則警告（設定檔無效區段）：歡迎框之前依序為 ['Session', '無效區段', '版本號', 'Type /help']；應有警告 ['無效區段']；原文：Session: 11111111-2222-4333-8444-555555555555 (created) ｜ warning: settings 區段無法解析（fail-closed: 是）：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-255-2071045/o1b/home/.ommd/settings.json：permissions：invalid permission mode "…": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto' ｜ 0.11.0-rc.2 ｜ Type /help for available commands.
+FAIL 1d 三則警告（再加 --permission-prompts auto）：歡迎框之前依序為 ['旗標棄用', 'Session', '一行 2 則警告', '版本號', 'Type /help']；應有警告 ['旗標棄用', '無效區段', 'auto 生效']；原文：ommd: warning: `--permission-prompts auto` is deprecated and will be removed in a future release; use `--permission-mode bypassPermissions` ｜ Session: 11111111-2222-4333-8444-555555555555 (created) ｜ warning: settings 區段無法解析（fail-closed: 是）：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-255-2071045/o1d/home/.ommd/settings.json：permissions：invalid permission mode "…": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto' ; ommd: warning: auto permission prompts are in effect (--permission-prompts auto): all tool cal
+INFO 1c REQ 範例的 `--session-id test` → ommd: warning: `--permission-prompts auto` is deprecated and will be removed in a future release; use `--permission-mode bypassPermissions` Error: --session-id must be a UUID (e.g. 123e4567-e89b-12d3-a456-426655440000), got 'test' Pane is dead (status 2, Thu Dec 24 23:52:00 2026)
+PASS 4 已進入正常畫面（歡迎框與 Type /help）=True；輸入列出現、尚未輸入時沒有建議清單=True；按 Enter 後=True；畫面上的建議項目：無
+PASS 5 閒置 3 秒的畫面：輸入列在第 [32] 列、狀態列在第 [35] 列；按 Enter 後：輸入列 [32]、狀態列 [35]；閒置畫面最後三行：──────────────────────────────────────────────────────────── ｜ /home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-2 ｜ ⏸ manual mode on (shift+tab to cycle)
+INFO 6 NFR-249-01：從啟動到出現輸入列 0.4 秒（上限 2 秒；含 tmux 啟動）
+PASS 3b 框內含中文（寬字元）時各列顯示寬度=[62, 62, 62, 62, 62, 62]：│ Model: 中文模型甲乙丙 │；超長中文時=[62, 62, 62, 62, 62, 62]：│ Model: 長名長名長名長名長名長名長名長名長名長名長名長名長… │
+PASS 7 對照：判定式 1 對合格輸出={'無警告': True, '一則': True, '三則': True, '三則換位置': True}、改壞輸出={'交換順序': False, '漏印警告': False, '多一行未知文字': False, '多一則未知警告': False, '多空行': False, '合併成一行': False, '警告重複': False, '警告截斷': False, '缺版本號': False, '不該有的警告': False, '警告在歡迎框之後': False, '沒有歡迎框': False}；判定式 3、4、5 對合格=[True, True, True]、不合格=[False, False, False]
+  產物：/home/ubuntu/Workspace/ommd-sandbox/20261224-223639/acc-SA-255-2071045
+```
+（SA-255 適用 v0.11.0（依 v0.8.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 87 行），只標 Redo，不擋正式版）
+### SA-271（FAIL，exit 1）
+```
+ommd: warning: `--permission-prompts deny` is deprecated and will be removed in a future release; use `--permission-prompts none`
+0.11.0-rc.2
+Type /help for available commands.
+╭────────────────────────────────────────────────────────────╮
+│ Welcome to oh my jet!                                      │
+│                                                            │
+│ Current directory: /home/ubuntu/Workspace/ommd-sandbox/20… │
+│ Model: nim/nemotron-3.5-super-120b                         │
+╰────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────
+❯ /code-review --stack --comment
+────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on (shift+tab to cycle)
+Error: Unknown flag `--stack` for /code-review. Valid flags: --comment, --fix, --include-nits, --include-pre-existing, --max-findings <n>|all|default
+────────────────────────────────────────────────────────────────────────────────
+❯ /exit
+────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on (shift+tab to cycle)
+Goodbye!
+FAIL 2 /code-review --stack --comment 輸出未見分支對應 PR 的發布資訊
+```
+（SA-271 適用 v0.11.0（依 v0.8.0 的判定）的最新驗收判定為 ACCEPTANCE FAIL（驗收檔第 30 行），只標 Redo，不擋正式版）
+
+REGRESS FAIL 35（新出現：D-180 SA-090 SA-095 ）

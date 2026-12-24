@@ -153,3 +153,5 @@
 **修正（commit 見 PR）：** 三項皆為文件與實作不符，程式行為不變。(1) scripts.md park_wait 列：scan 的 MERGED／CLOSED 條件改為正確描述（MERGED 要 tab 已關；CLOSED 不以 tab 關閉為前提，tab 仍開著時訊息註明；tab list 無法解析兩者都不發）。(2) roles.md 生命週期段：「#N 被關閉未合入且原 swe 的 tab 已關 → 推 lead 裁決」改為「→ 推 lead 裁決（原 swe 的 tab 仍開著時訊息註明）」。(3) park_wait.py 模組 docstring scan 段同步同一條件。
 
 **驗證：** test_park_wait OK、bash_lint、module_lint 1018、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
+
+**進度（coordinator 2026-12-25 00:31:49）：** #778 最新 head c6bdade15（文件與 docstring 已對齊 CLOSED 條件），等新 review；本單無新待辦。

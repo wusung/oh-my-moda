@@ -64,6 +64,7 @@ m=$(git -C $ROOT rev-parse --short main)
 log batch "$B 經 PR $prn 已合入 main $m → release.sh"
 # 出版改背景執行（審查 C14：build＋test 最長約 70 分鐘，超過 platform Bash tool 上限會被整組殺掉）；出版間隔由 lead／PM 在 docs/releases/cadence.md 決定
 r=$(bash "$ROOT/scripts/release.sh" --dry-check 2>&1 | tail -1)
-[ -n "${BATCH_DONE_SYNC:-}" ] && [[ $r == "RELEASE WOULD-RUN"* ]] && r=$(bash "$ROOT/scripts/release.sh" 2>&1 | tail -1)   # 測試／手動用：同步出版
-case "$r" in "RELEASE WOULD-RUN"*) setsid nohup bash "$ROOT/scripts/release.sh" >>"$COORD/release.log" 2>&1 </dev/null & r="出版已背景啟動：${r#RELEASE WOULD-RUN }，結果見 $COORD/release-last.log 最後一行" ;; esac
+case "$r" in "RELEASE WOULD-RUN"*) if rcc=$(python3 -I "$ROOT/scripts/py/rc_consent.py" check --run-line "$r" --handoff "$HANDOFF_DIR" 2>&1); then   # 書面同意閘門（reference/release.md）：無同意不啟動
+  [ -n "${BATCH_DONE_SYNC:-}" ] && r=$(bash "$ROOT/scripts/release.sh" 2>&1 | tail -1) || { setsid nohup bash "$ROOT/scripts/release.sh" >>"$COORD/release.log" 2>&1 </dev/null & r="出版已背景啟動：${r#RELEASE WOULD-RUN }，結果見 $COORD/release-last.log 最後一行"; }   # BATCH_DONE_SYNC＝測試／手動用：同步出版
+  else r="出版待同意（$rcc）：未啟動 release.sh（只跑 --dry-check；同意檔齊備後推進器規則 1 啟動）"; fi ;; esac
 echo "BATCH-DONE PASS $m（PR $prn；$r）"

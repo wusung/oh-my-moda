@@ -44,7 +44,7 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
     let parsed: AddJsonServer =
         serde_json::from_str(&definition).context("invalid MCP server JSON")?;
     // JSON 未帶 type 時：有 command 為 stdio（AC-066-04），否則為遠端（D-207）。
-    let transport = resolve_transport(McpTransport::resolve(&parsed.kind, parsed.command.is_some()).as_str())?;
+    let transport = resolve_transport(&name, McpTransport::resolve(&parsed.kind, parsed.command.is_some()).as_str())?;
 
     let cwd = std::env::current_dir().context("failed to get current directory")?;
     let location = scope_location(scope, &cwd);
@@ -72,15 +72,18 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
 /// 解析 add-json 的 `type` 欄位（2026-12-20 REQ-066 重裁）：僅收 stdio／sse／http，
 /// 其中 `streamable-http` 為 http 別名（與 Claude Code 一致）；`websocket` 以 CC 同義訊息拒絕
 ///（列出 stdio、sse、http、ws）；`ws` 暫時拒絕並標註 D-087（ommd 尚未實作 WebSocket 傳輸）。
-fn resolve_transport(kind: &str) -> Result<String> {
+/// 錯誤訊息一律含伺服器名稱（NFR-066-04）。
+fn resolve_transport(name: &str, kind: &str) -> Result<String> {
     let transport = McpTransport::resolve(kind, false);
     match transport.as_str().to_ascii_lowercase().as_str() {
-        "ws" => bail!("ommd 尚未支援 WebSocket 傳輸（D-087）"),
-        "websocket" => bail!(
-            "invalid transport '{}': expected one of stdio, sse, http, ws",
-            kind
+        "ws" => bail!(
+            "MCP server '{name}': ommd 尚未支援 WebSocket（ws）傳輸（D-087），拒絕註冊"
         ),
-        _ => parse_transport(transport.as_str(), false),
+        "websocket" => bail!(
+            "MCP server '{name}': Invalid configuration: unknown \"type\" ('{kind}'). Use \"stdio\", \"sse\", \"http\" (or \"streamable-http\") or \"ws\"."
+        ),
+        _ => parse_transport(transport.as_str(), false)
+            .map_err(|e| anyhow::anyhow!("MCP server '{name}': {e}")),
     }
 }
 
