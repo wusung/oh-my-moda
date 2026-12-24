@@ -153,13 +153,13 @@ fn get_tools_by_names(
 ) -> Vec<Arc<dyn Tool>> {
     let mut tools = Vec::new();
     for name in tool_names {
-        let tool: Option<Arc<dyn Tool>> = match name.to_lowercase().as_str() {
+        let tool: Option<Arc<dyn Tool>> = match oh_my_moda_config::tool_names::canonical(name).as_str() {
             "bash" => Some(Arc::new(BashTool::new())),
             "read" => Some(Arc::new(ReadTool::new())),
             "write" => Some(Arc::new(WriteTool::new())),
             "edit" => Some(Arc::new(EditTool::new())),
             "enterworktree" => Some(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings)))),
-            "exitworktree" | "exitworktreetool" => Some(Arc::new(ExitWorktreeTool::new())),
+            "exitworktree" => Some(Arc::new(ExitWorktreeTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),
             "grep" => Some(Arc::new(GrepTool::new())),
             "webfetch" => Some(Arc::new(WebFetchTool::new())),
@@ -168,10 +168,10 @@ fn get_tools_by_names(
                 Arc::clone(&subagent_manager),
                 Arc::clone(&settings),
             ))),
-            "create_subagent" => Some(Arc::new(CreateSubagentTool::new(subagent_manager.clone()))),
-            "get_subagent" => Some(Arc::new(GetSubagentTool::new(subagent_manager.clone()))),
-            "list_subagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
-            "terminate_subagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
+            "createsubagent" => Some(Arc::new(CreateSubagentTool::new(subagent_manager.clone()))),
+            "getsubagent" => Some(Arc::new(GetSubagentTool::new(subagent_manager.clone()))),
+            "listsubagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
+            "terminatesubagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
             "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
             "skill" => Some(Arc::new(SkillTool::new())),
             "todowrite" => Some(Arc::new(TodoWrite::new())),

@@ -193,10 +193,11 @@
 - **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
-- **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，尚無修正版（D-268）。做法：
+- **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，預計 v0.11.0 修正（D-268）。做法：
   - `--settings` 一律使用絕對路徑，並先確認檔案存在
   - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用
   - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰
+- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效，也沒有提示**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，ommd 照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。這不是本版才有的問題，預計 v0.12.0 修正（D-273）
 - **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，預計 v0.11.0 修正（D-258）。做法：
   - Linux、macOS：改用 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。請加上 `--provider moda`，略過選擇提供者
   - 長效憑證：以 stdin 傳給 `ommd setup-token`
@@ -238,7 +239,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -490,14 +491,15 @@
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。本版不支援 `*`，規則須與設定的網址完全相同（D-094）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
-- **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，尚無修正版（D-268）。做法：
+- **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，預計 v0.11.0 修正（D-268）。做法：
   - `--settings` 一律使用絕對路徑，並先確認檔案存在
   - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用
   - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰
+- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，只在 stderr 顯示警告，仍照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略，沒有提示。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。預計 v0.12.0 修正（D-273）
 - **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，預計 v0.11.0 修正（D-258）。做法：
   - Linux、macOS：改用 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。請加上 `--provider moda`，略過選擇提供者
   - 長效憑證：以 stdin 傳給 `ommd setup-token`
@@ -696,10 +698,11 @@
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
-- **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，尚無修正版（D-268）。做法：
+- **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，預計 v0.11.0 修正（D-268）。做法：
   - `--settings` 一律使用絕對路徑，並先確認檔案存在
   - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用
   - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰
+- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，只在 stderr 顯示警告，仍照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略，沒有提示。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。預計 v0.12.0 修正（D-273）
 - **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，預計 v0.11.0 修正（D-258）
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
@@ -1000,10 +1003,11 @@
 - **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
-- **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，尚無修正版（D-268）。做法：
+- **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，預計 v0.11.0 修正（D-268）。做法：
   - `--settings` 一律使用絕對路徑，並先確認檔案存在
   - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用
   - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰
+- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效，也沒有提示**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，ommd 照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。這不是本版才有的問題，預計 v0.12.0 修正（D-273）
 - **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，預計 v0.11.0 修正（D-258）。做法：
   - Linux、macOS：改用 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。請加上 `--provider moda`，略過選擇提供者
   - 長效憑證：以 stdin 傳給 `ommd setup-token`
@@ -1042,7 +1046,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -1284,7 +1288,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -1501,7 +1505,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -1717,7 +1721,7 @@
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。本版不支援 `*`，規則須與設定的網址完全相同（D-094）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 
@@ -1868,10 +1872,11 @@
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
-- **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，尚無修正版（D-268）。做法：
+- **`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效**。下列情況都會發生：與 `--worktree` 併用並使用相對路徑、檔案不存在、行內 JSON 寫錯。這不是本版才有的問題，預計 v0.11.0 修正（D-268）。做法：
   - `--settings` 一律使用絕對路徑，並先確認檔案存在
   - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用
   - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰
+- **`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效**：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，只在 stderr 顯示警告，仍照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略，沒有提示。權限規則請用 `--settings` 指定，使用絕對路徑並先確認檔案存在。預計 v0.12.0 修正（D-273）
 - **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，預計 v0.11.0 修正（D-258）
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
@@ -2288,7 +2293,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -2488,7 +2493,7 @@
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。本版不支援 `*`，規則須與設定的網址完全相同（D-094）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 
@@ -2666,7 +2671,7 @@
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。本版不支援 `*`，規則須與設定的網址完全相同（D-094）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 
@@ -2993,7 +2998,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -3177,7 +3182,7 @@
 - 專案有 `.claude/settings.json` 時，使用者層 `~/.ommd/settings.json` 整份被忽略，不是逐鍵合併；v0.10.0 起修正（D-096）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。本版不支援 `*`，規則須與設定的網址完全相同（D-094）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 
@@ -3668,7 +3673,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`

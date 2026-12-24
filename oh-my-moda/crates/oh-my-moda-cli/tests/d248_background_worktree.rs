@@ -6,6 +6,7 @@ mod d114_support;
 mod d235_support;
 #[allow(dead_code)]
 mod d251_support;
+#[allow(dead_code)]
 mod d248_support;
 
 use d114_support::{alive, SLOW};

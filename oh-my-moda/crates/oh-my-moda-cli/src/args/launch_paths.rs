@@ -1,0 +1,123 @@
+//! 取路徑的旗標與 `OMMD_SETTINGS_FILE`（D-268）：以啟動目錄轉為絕對路徑，之後切換到 worktree 不受影響。
+//!
+//! 背景工作階段的 worker 與 `respawn` 帶著原本的參數在 worktree 內啟動，因此改用紀錄的啟動目錄。
+//! 只接上目錄，不展開 `~`，也不解析連結。`--file` 是下載的目的地，仍存到會話的工作目錄。
+
+use crate::commands::background::{trust, worktree};
+use crate::setup::load_config_file;
+use crate::Args;
+use oh_my_moda_config::{inline_settings, link_registry};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+const SETTINGS_VARS: [&str; 2] = ["OMMD_SETTINGS_FILE", "OMD_SETTINGS_FILE"];
+
+/// `main` 在讀取任何設定、建立 worktree 與其他執行緒之前呼叫。指定的檔案無法使用時結束。
+pub(crate) fn apply(args: &mut Args) {
+    // SAFETY: 由呼叫端保證此時只有單一執行緒。
+    unsafe { trust::take_link() };
+    oh_my_moda_agent::tool::sandbox::recover_links(); // D-226：載入任何設定之前
+    let here = std::env::current_dir().unwrap_or_default();
+    let base = worktree::launch_dir().unwrap_or_else(|| here.clone());
+    let settings = check(args, &base).and_then(|()| settings_file(args, &base)).unwrap_or_else(|e| {
+        eprintln!("Error: {e}");
+        std::process::exit(1);
+    });
+    for name in SETTINGS_VARS {
+        let relative = std::env::var_os(name).filter(|v| !v.is_empty() && Path::new(v).is_relative());
+        if let Some(value) = relative {
+            // SAFETY: 同上。
+            unsafe { std::env::set_var(name, base.join(value)) };
+        }
+    }
+    match settings {
+        // SAFETY: 同上。
+        Some(file) => unsafe { std::env::set_var(SETTINGS_VARS[0], file) },
+        None => inline_settings::hold_inherited(),
+    }
+    let moves = args.worktree.is_some() || base != here;
+    resolve(args, &base, moves);
+}
+
+/// `respawn` 在終止舊行程之前呼叫：紀錄的命令所需的檔案都還能使用。
+pub(crate) fn check_recorded(args: &Args, base: &Path) -> Result<(), String> {
+    if let Some(config) = &args.config {
+        load_config_file(&base.join(config)).map_err(|()| "invalid config file".to_string())?;
+    }
+    check(args, base)
+}
+
+/// 訊息使用使用者的寫法，文字與稍後實際載入時相同。
+fn check(args: &Args, base: &Path) -> Result<(), String> {
+    if let Some(value) = &args.settings {
+        check_settings(value, base)?;
+    }
+    // 其他情況由載入的程式回報；背景模式與 worktree 要在啟動行程、建立 worktree 之前知道。
+    if !args.background && args.worktree.is_none() {
+        return Ok(());
+    }
+    let missing = |path: &&str| path.is_empty() || !link_registry::exists(&base.join(path));
+    if let Some(path) = args.mcp_config.as_deref().filter(missing) {
+        return Err(format!("--mcp-config: --mcp-config file does not exist: {path}"));
+    }
+    if let Some(path) = args.plugin_dir.as_deref().filter(|path| !args.safe_mode && missing(path)) {
+        return Err(format!("--plugin-dir: plugin path does not exist: {path}"));
+    }
+    Ok(())
+}
+
+/// 行內 JSON：以 `{` 開頭，語法錯誤時也不當成檔名。
+fn inline(value: &Path) -> Option<&str> {
+    value.to_str().map(str::trim).filter(|text| text.starts_with('{'))
+}
+
+/// 內容損壞的檔案由載入端 fail-closed，這裡只確認讀得到。
+fn check_settings(value: &Path, base: &Path) -> Result<(), String> {
+    if let Some(json) = inline(value) {
+        let parsed = serde_json::from_str::<serde_json::Value>(json);
+        // 只寫位置，不寫內容：可能含金鑰。
+        return parsed.map(drop).map_err(|e| format!("--settings: invalid JSON at line {} column {}", e.line(), e.column()));
+    }
+    let shown = value.display();
+    let opened = link_registry::canonicalize(&base.join(value)).and_then(|file| {
+        // 先看類型：開啟 FIFO 會一直等待。
+        if file.metadata()?.is_file() { std::fs::File::open(file).map(|_| true) } else { Ok(false) }
+    });
+    match opened {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(format!("--settings: not a regular file: '{shown}'")),
+        Err(_) if value.to_string_lossy().contains(['{', '}', '"', '\n']) => {
+            Err("--settings: the value is neither a readable file nor a JSON object starting with '{'".into())
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => Err(format!("--settings: file not found: '{shown}'")),
+        Err(e) => Err(format!("--settings: cannot read '{shown}': {e}")),
+    }
+}
+
+/// `--settings` 實際載入的檔案；行內 JSON 存成這個會話專用的檔案。
+fn settings_file(args: &Args, base: &Path) -> Result<Option<PathBuf>, String> {
+    let Some(value) = &args.settings else { return Ok(None) };
+    let Some(json) = inline(value) else { return Ok(Some(base.join(value))) };
+    inline_settings::store(json).map(Some).map_err(|e| format!("--settings: cannot store the inline JSON: {e}"))
+}
+
+/// 沒有要換目錄（`moves`）而且檔案不存在時保留原樣，載入時的訊息才是使用者的寫法。
+fn resolve(args: &mut Args, base: &Path, moves: bool) {
+    let absolute = |path: &Path| {
+        let full = base.join(path);
+        let keep = path.as_os_str().is_empty() || !(moves || link_registry::exists(&full));
+        if keep { path.to_path_buf() } else { full }
+    };
+    let settings = args.settings.as_mut().filter(|value| inline(value).is_none());
+    let paths = [settings, args.config.as_mut(), args.debug_file.as_mut(), args.json_schema.as_mut()];
+    for path in paths.into_iter().flatten().chain(&mut args.add_dir) {
+        *path = absolute(path);
+    }
+    let agents = args.agents.as_mut().filter(|_| args.agents_file); // 否則是行內 JSON
+    for path in [args.mcp_config.as_mut(), args.plugin_dir.as_mut(), agents].into_iter().flatten() {
+        *path = absolute(Path::new(path.as_str())).to_string_lossy().into_owned();
+    }
+    if let Some(dir) = &mut args.paste_cache_dir {
+        *dir = base.join(&*dir); // 用到時才建立
+    }
+}

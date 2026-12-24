@@ -228,7 +228,7 @@ fn escape_never_races_into_the_next_prompt() {
     assert_eq!(std::fs::read_dir(sb.path("proj")).unwrap().count(), 0, "沒有命令執行");
 }
 
-/// 進入外部 worktree 的詢問在工具內部讀答案，同樣適用（FR-316-07）。
+/// 進入外部 worktree 的詢問在 `--permission-prompts auto` 仍會出現（REQ-189 FR-189-13），同樣適用（FR-316-07）。
 #[test]
 fn escape_in_a_tool_prompt_interrupts() {
     let sb = Sandbox::new();
@@ -251,7 +251,7 @@ fn escape_in_a_tool_prompt_interrupts() {
     let (stub, port) = Stub::start(vec![Reply::Json(vec![enter, touch("ran")])]);
     let mut tui = Tui::start(&sb, port, BAR, &["--permission-prompts", "auto"]);
     tui.send("go\r");
-    tui.wait_count("是否允許進入？[y/N]: ", 1);
+    tui.wait_count("Allow this action? [y/n]: ", 1);
     tui.send(ESC);
     tui.wait_interrupted(1);
     std::thread::sleep(Duration::from_millis(500));
