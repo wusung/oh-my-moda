@@ -96,7 +96,7 @@ while IFS=$'\t' read -r tab label; do
   esac
 done < <(jq -r '.result.tabs[]|select(.label|test("^(rel-)?swe-.+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")   # bash-ok: 既有行只放寬 label regex（rel-swe 同 swe：TASKPR OPEN 後關 tab）
 # 2b 等前置 PR 停放的任務（tab 多已關）：前置 PR 已合入 → 通知 lead 派工接續；被關閉未合入 → 通知 lead 裁決（不自動開工）；冷卻 PARK_NOTIFY_EVERY（預設 6 小時），lead 派新單或開 PR 後停止
-while IFS=$'\t' read -r k m; do [ -n "$k" ] && push "$k" "${PARK_NOTIFY_EVERY:-21600}" "$LEAD" "$m $NS"; done < <(python3 -I "$ROOT/scripts/py/park_wait.py" --root "$ROOT" scan 2>/dev/null)
+while IFS=$'\t' read -r k m; do [ -n "$k" ] && push "$k" "${PARK_NOTIFY_EVERY:-21600}" "$LEAD" "$m $NS"; done < <(python3 -I "$ROOT/scripts/py/park_wait.py" --root "$ROOT" scan <<<"$tabs" 2>/dev/null)
 
 # 10 platform 批次驗證（使用者 2026-12-05：收集一段時間的版本後一次測試，有問題 feedback，沒問題再接下一輪）
 #    進行中的批次（BATCH-<id>-platform.md 尚無 docs/batches/<id>.md）→ 推 platform 繼續；
