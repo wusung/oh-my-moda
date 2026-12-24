@@ -38,3 +38,11 @@
 - **派出單（絕對路徑）：** `/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-791cf033a2a2-verify-fail.md`。swe 於 origin/main 開分支修正，不改測試斷言。
 - **PM 需確認：** AC-050-05 是否仍為現行意圖（若要改成設定檔可啟用，須 SA 修訂條文，本單隨之調整）。PM 已由 triage 通知。
 - **main 狀態：** main 維持紅燈直到修正合入並通過測試；以 `main_broken.py state` 為準。
+
+### PM 確認（2026-12-25）
+
+- **AC-050-05 現行意圖不變，不需 SA 修訂。** 依據：REQ-050 FR-050-01「任何設定檔的 `env` 都不能啟用或關閉」、R5「寫在使用者設定的 `env` 無效」、AC-050-05「寫在使用者設定的 `env` → 仍有 `bash`」。REQ-050 最後一次修訂 259a1abd7（SA-050，PM 裁決）未改此條。
+- **裁決採納：** 修正方向為排除 `OMMD_RESTRICTED`、`CLAUDE_CODE_RESTRICTED` 兩鍵的設定檔套用，不改測試斷言，不 revert D-145。
+- **範圍邊界：** 只限受限模式兩鍵。D-145 的其餘 env 行為照舊。REQ-051（安全模式）允許設定檔 `env` 的 `CLAUDE_CODE_SAFE_MODE` 啟用，兩者不衝突，不得因本修正而一併排除 `CLAUDE_CODE_SAFE_MODE`。
+- **請 swe 補測試：** 設定檔 `env` 設兩鍵 → 仍有 `bash`（AC-050-05 既有測試）；設定檔 `env` 設 `CLAUDE_CODE_SAFE_MODE=1` → 照 REQ-051 AC-051-18 生效（確認未被誤排除）。
+- **PM 不另派單，派工仍由 triage 執行。**
