@@ -273,4 +273,23 @@ perl -pi -e '$_ = q{### 在訊息中引用檔案：`@路徑`（SA-329 / REQ-301�
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-329-4-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+c554fa6e818121a2564ae44cc238d0bcdae8ade0
+第4項原始輸出：
+===STATUS===
+===SHOW STAT===
+commit c554fa6e818121a2564ae44cc238d0bcdae8ade0
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 18:01:32 2026 +0800
+
+    SA-329: 使用者訊息中的 @路徑 附上檔案內容（試跑）
+
+ docs/usage.md                                      |  6 ++
+ oh-my-moda/crates/oh-my-moda-agent/src/agent.rs    | 14 ++++-
+ oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs    |  4 ++
+ .../oh-my-moda-agent/src/loop_/block_gate.rs       |  5 ++
+ .../oh-my-moda-agent/src/loop_/mention_files.rs    | 48 ++++++++++++++++
+ .../oh-my-moda-agent/src/loop_/user_messages.rs    |  8 ++-
+ .../crates/oh-my-moda-cli/tests/sa329_mentions.rs  | 67 ++++++++++++++++++++++
+ 7 files changed, 147 insertions(+), 5 deletions(-)
+
+未跑測試
