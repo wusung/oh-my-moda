@@ -1439,7 +1439,7 @@ rc.1 changelog 與驗收補充：
 | D-172（PR #761） | 已於切分支前合入（fdaff460c），隨 rc.1 出貨，本列不再適用 |
 
 - **D-194 分支再查：** 目前 5 個 commit，與 D-225 分支共有的 commit 為 0。
-- [ ] **切分支時仍未合入的盡量趕上項目，在 rc.1 changelog 列為已知限制：** 目前未合入的有 D-237、D-257、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-250、D-270，以及 D-225。各項寫法照本單先前的核對項；切分支後再查一次合入狀態。
+- [ ] **切分支時仍未合入的盡量趕上項目，在 rc.1 changelog 列為已知限制：** 目前未合入的有 D-237、D-257、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-250，以及 D-225。各項寫法照本單先前的核對項；切分支後再查一次合入狀態。
 - [ ] **rc.1 部署後的驗收加上 hook 失敗測試：** 依 /home/ubuntu/Workspace/oh-my-moda/handoff/HOOK-onfailure-migrate-coordinator.md 的 Step 4，在沙盒以必定失敗的測試 hook 確認：設 `onFailure: "block"` 時命令被擋下。不在真實 HOME 執行。
 
 **規劃完成：** 2026-12-24
@@ -1463,7 +1463,7 @@ rc.1 changelog 與驗收補充：
 **切分支前的最後核對（PM，2026-12-24）：今天 18:00 後才切分支，不提前；規劃完成標記維持。**
 
 - [ ] **約 17:30 由 rel-pm 執行：**
-  1. 重跑兩線預覽，查 D-237、D-257、D-267、D-270、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-246、D-247、D-250、D-225 是否已合入 main。
+  1. 重跑兩線預覽，查 D-237、D-257、D-267、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-246、D-247、D-250、D-225 是否已合入 main。
   2. 已合入的從「未合入清單」移除，改列為 rc.1 changelog 的修正或行為變更，並加入驗收；未合入的保留為已知限制。
   3. 複查兩個設定檔的 hook 仍是 4 個 `block`，且 `plan_done.py` rc=0。
 - 17:30 到切分支之間仍可能有 PR 合入，所以切分支後再以切點紀錄核對一次，以切點紀錄為準。
@@ -1755,11 +1755,10 @@ rc.1 changelog 與驗收補充：
   - 「設有 `Read(路徑)` 的 deny 或 ask 規則時，`grep -r`、`rg`、`cat *.txt` 等可能讀到這些檔案的命令仍會詢問，比 Claude Code 嚴格（D-172）。」
   - 「與 allow 規則放行的命令寫在一起時，`[[ … ]]` 的數字比較與 `=~`、`printf` 的 `%n` 與非固定格式、`test -v`、`pwd -P` 現在要有規則才放行，因為它們可能改變 shell 變數。數字比較可改用 `[ 1 -eq 1 ]`（D-172）。」
 - [ ] **rc.1 changelog 已知限制**（以 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-172-merged-pm.md` 與 PM 更正為準）：
-  - 「`ls` 的部分長選項寫法會免詢問列出工作目錄以外的檔名，不含檔案內容；設有 `Read` 的 deny 規則時也一樣。在意檔名外洩時，請設定 `permissions.ask` 為 `["Bash"]`（D-270）。」切分支前已合入 D-270 時刪去本則，並同步 usage.md。
   - 「唯讀命令的選項只在 Linux 核對過。macOS 內建程式的選項不同，可能有不該免詢問的寫法直接執行；在 macOS 上請設定 `permissions.ask` 為 `["Bash"]`（D-272，預計 v0.12.0 處理）。」
   - 「比 Claude Code 多詢問的寫法：未加引號的 `grep --include=*.rs`（請加引號，D-271）、`[[ 1 -eq 1 ]]` 這類 `[[ … ]]`、`printf "$HOME"`。檔名含以零寬連接符組成的表情符號時也會詢問（D-172）。」
 - **不要寫成比 Claude Code 嚴：** `[ -f *.txt ]`、`pwd -P` 在 Claude Code 2.1.357 也會詢問。
-- **D-270 對外不寫具體選項**，只寫影響與做法。
+- **D-270 已合入（c8565b50d），不列已知限制**，見本單最後「D-270、D-274 已合入」一節。
 - **實測**（PM 的 7384d29ff 建置，Manual 模式 `-p`）：`permissions.ask` 為 `Bash` 或 `Bash(ls *)` 時，D-270 的寫法不執行；`Read` deny 擋不住。證據：`/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/ro172.dlnV/`（`a.py`、`out.txt`），PM 的比較在 `/home/ubuntu/Workspace/ommd-sandbox/pa/d172m/`。
 - [ ] **rc.1 驗收：** REQ-304 A 階段的 AC（AC-304-19 選用 bash 的部分歸 D-225），`ps` 須在有終端機的環境測；以 rc.1 重跑 `a.py`。
 - [x] **usage.md：** #761 已寫入行為；rel-pm 補上 D-270、D-271、D-272 限制，並更正「Bash 的權限規則」中單獨執行的說明。
@@ -1813,3 +1812,10 @@ rc.1 changelog 與驗收補充：
 - [ ] **rc.1 驗收：** D-095、D-144 由 PM 派 qa；以 rc.1 重跑 `d.py`。
 - [x] **usage.md：** #775 已改寫行為；rel-pm 在「唯讀的 Bash 命令免詢問」開頭加上升級說明，並在工具名稱規則一節指向它。
 - [x] **舊版 changelog：** 「部分 `permissions.deny` 規則不生效」加上「預計 v0.11.0 修正」。
+
+**D-270、D-274 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #779，c8565b50d，早於切分支，隨 rc.1 出貨；切分支條件與規劃完成標記不變。**
+
+- **預覽：** v0.11.0 為 112 項（110 項加 D-270、D-274）、picks=0、reverts=0。切點紀錄的比對基準改為 112 項，另加人工補列的 19 項，並確認含 c8565b50d。
+- **changelog 不列這兩項：** D-270 修的是尚未出版的 D-172；D-274 是純測試。
+- [x] **已知限制：** rc.1 定稿與 usage.md 的 D-270 說明都已刪除；D-271、D-272 保留。
+- [ ] **rc.1 驗收：** 重跑 `/home/ubuntu/Workspace/ommd-sandbox/pa/d172m/s.py`，18 例都要是 `OK`。腳本把執行檔寫死為 `bin/ommd270`，重跑時須改指 rc.1 執行檔，並在該目錄內執行。PM 以合入版重跑，18 例都通過（`out-s.txt`）。
