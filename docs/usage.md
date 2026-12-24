@@ -2243,6 +2243,13 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
   - `session_id`、`session_name`、`transcript_path`、`version`、`output_style.name`
   - `context_window.{total_input_tokens,total_output_tokens,context_window_size,used_percentage,remaining_percentage,current_usage}`
   - `cost.*`、`exceeds_200k_tokens`
+- 上下文用量（v0.12.0 起，尚未出版；D-243）：`context_window` 只看主對話**最近一次**模型回應，不累加，也不含子代理。
+  - `total_input_tokens` 是該次的輸入，含寫入與讀取快取的 token；`total_output_tokens` 是該次的輸出；`current_usage` 是端點回報的四個原始欄位。
+  - `used_percentage` 的分母是自動壓縮視窗（預設為上下文的 50%，見 `/autocompact`）；自動壓縮關閉時是 `context_window_size`。`remaining_percentage` 為 100 減去它。
+  - 第一次回應前，以及自動壓縮後到下一次回應前，`used_percentage`、`remaining_percentage` 與 `current_usage` 是 `null`，兩個 total 是 0。腳本請自行處理 `null`；內建狀態列顯示 `ctx --`。
+  - `exceeds_200k_tokens` 以同一次回應的輸入、快取與輸出總和判斷。
+  - 端點沒有回報用量，或回覆被中斷時，以對話文字估算。
+  - `cost.*` 仍是整個會話的累計。
 - 觸發時機：會話開始時，以及 `command` 變更時立即執行；其他事件以 300ms 合併後執行。新事件會取消仍在執行的腳本。`refreshInterval` 大於 0 時，從上次開始執行起每 N 秒重跑。
 - 逾時：5 秒後終止整個行程群組，保留上一次的輸出。stdout 最多讀 64KB；stderr 只寫入 debug log。
 - 安全過濾：只保留顏色（SGR）與超連結（OSC 8）。其他控制序列（例：清畫面 `ESC[2J`、剪貼簿 OSC 52）與控制字元一律移除。
@@ -2252,7 +2259,7 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 
 ```bash
 #!/bin/sh
-jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
+jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 ```
 
 限制：

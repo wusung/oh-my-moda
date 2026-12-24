@@ -23,10 +23,12 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 
 pub mod assistant_text;
 pub mod live_turn;
+mod compaction;
 mod repair;
 pub mod session_record;
 
@@ -280,6 +282,8 @@ pub struct HistoryRecorder {
     entries: Arc<Mutex<Vec<HistoryEntry>>>,
     /// 進行中回合尚未寫入的內容（D-217）。
     live: Arc<Mutex<live_turn::LiveTurn>>,
+    /// 最近一次壓縮時的紀錄筆數（D-243）。
+    compacted_at: Arc<AtomicUsize>,
     file_ok: bool,
     record_keeper: Option<session_record::RecordKeeper>,
 }
@@ -297,6 +301,7 @@ impl HistoryRecorder {
             path,
             entries: Arc::new(Mutex::new(repair::fill_missing_results(initial))),
             live: Arc::default(),
+            compacted_at: Arc::default(),
             file_ok,
             record_keeper: None,
         }
@@ -344,7 +349,7 @@ impl HistoryRecorder {
     }
 
     /// 記錄一筆助手回應（D-048）：檔案中的 assistant 行另附 `stop_reason` 與
-    /// `usage`（input／output tokens），對齊 Claude Code transcript 的
+    /// `usage`（輸入、快取與輸出 token），對齊 Claude Code transcript 的
     /// `message.stop_reason`／`message.usage`；讀回時 serde 忽略這些欄位。
     pub fn record_assistant(&self, generation: &Generation) {
         let entry = HistoryEntry::Assistant {
@@ -370,10 +375,7 @@ impl HistoryRecorder {
         };
         if let Some(u) = generation.usage {
             value["stop_reason"] = u.stop_reason.map(|r| r.as_str()).into();
-            value["usage"] = serde_json::json!({
-                "input_tokens": u.input_tokens,
-                "output_tokens": u.output_tokens,
-            });
+            value["usage"] = u.to_api_json();
         }
         self.append_line(&value.to_string());
     }

@@ -95,7 +95,7 @@ async fn e_tool_call_without_text_is_not_empty() {
 
 fn with_usage(text: &str, stop: StopReason, input: u64, output: u64) -> Generation {
     Generation {
-        thinking: Vec::new(), usage: Some(Usage { input_tokens: input, output_tokens: output, stop_reason: Some(stop) }),
+        thinking: Vec::new(), usage: Some(Usage { input_tokens: input, output_tokens: output, stop_reason: Some(stop), ..Usage::default() }),
         text: text.to_string(),
         tool_calls: Vec::new(),
     }

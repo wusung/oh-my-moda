@@ -116,6 +116,17 @@ pub(crate) fn apply_autocompact(settings: &Settings, history: &mut Vec<Generatio
     apply_with_window(&config, history, ASSUMED_CONTEXT_WINDOW)
 }
 
+impl crate::loop_::AgenticLoop {
+    /// 回合開始時視需要壓縮歷史，並在會話紀錄標記位置（D-243）。
+    pub(crate) fn autocompact_history(&mut self) {
+        if apply_autocompact(&self.settings, &mut self.history) {
+            if let Some(recorder) = &self.history_recorder {
+                recorder.mark_compacted();
+            }
+        }
+    }
+}
+
 /// NFR-094-03：自動壓縮關閉（`0`）且用量已達窗口時需提示使用者。
 pub fn off_notice_due(config: &AutocompactConfig, used: u64, context_window: u64) -> bool {
     *config == AutocompactConfig::Off && used >= context_window

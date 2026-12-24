@@ -29,8 +29,16 @@ pub(crate) struct SseAccumulator {
     saw_stop: bool,
 }
 
-fn usage_field(u: &Value, name: &str, prev: u64) -> u64 {
-    u.get(name).and_then(Value::as_u64).unwrap_or(prev)
+/// 以事件的 `usage` 更新 `prev`；事件沒有的欄位維持原值。
+fn merge_usage(prev: Usage, u: &Value) -> Usage {
+    let field = |name: &str, prev: u64| u.get(name).and_then(Value::as_u64).unwrap_or(prev);
+    Usage {
+        input_tokens: field("input_tokens", prev.input_tokens),
+        cache_creation_input_tokens: field("cache_creation_input_tokens", prev.cache_creation_input_tokens),
+        cache_read_input_tokens: field("cache_read_input_tokens", prev.cache_read_input_tokens),
+        output_tokens: field("output_tokens", prev.output_tokens),
+        stop_reason: prev.stop_reason,
+    }
 }
 
 impl SseAccumulator {
@@ -70,11 +78,7 @@ impl SseAccumulator {
         match event.get("type").and_then(Value::as_str) {
             Some("message_start") => {
                 if let Some(u) = event.pointer("/message/usage") {
-                    self.usage = Some(Usage {
-                        input_tokens: usage_field(u, "input_tokens", 0),
-                        output_tokens: usage_field(u, "output_tokens", 0),
-                        stop_reason: None,
-                    });
+                    self.usage = Some(merge_usage(Usage::default(), u));
                 }
             }
             Some("content_block_start") => {
@@ -93,12 +97,7 @@ impl SseAccumulator {
                     self.stop_reason = Some(r.to_string());
                 }
                 if let Some(u) = event.get("usage") {
-                    let prev = self.usage.unwrap_or_default();
-                    self.usage = Some(Usage {
-                        input_tokens: usage_field(u, "input_tokens", prev.input_tokens),
-                        output_tokens: usage_field(u, "output_tokens", prev.output_tokens),
-                        stop_reason: prev.stop_reason,
-                    });
+                    self.usage = Some(merge_usage(self.usage.unwrap_or_default(), u));
                 }
             }
             Some("message_stop") => self.saw_stop = true,
