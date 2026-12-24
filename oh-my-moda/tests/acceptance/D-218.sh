@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-218（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-316-approval-dialog.md，AC-316-01～08）。
-# 用法：bash <本檔> <沙盒路徑> <執行檔名，預設 ommd>。比對基準：執行檔同目錄的 <執行檔名>.prev（存在才比對 AC-316-06 的修改前結果）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，預設 ommd> [修改前基準執行檔]。基準預設為執行檔同目錄的 <執行檔名>.prev；存在才比對 AC-316-06 的修改前結果。
 # 以 127.0.0.1 stub 模型＋tmux PTY 實際操作；判定看標記檔、畫面文字、hook 檔案與 stub 收到的請求，不看模型說了什麼。
 # 隔離 HOME：$SB/D-218-home（INCIDENT-claude-json-purge）；假金鑰；不讀 ~/.claude*、~/.moda、~/.ommd。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
@@ -9,7 +9,7 @@ export HOME="$SB/D-218-home"; mkdir -p "$HOME"
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 BINP=$(command -v "$BIN") || { echo "FAIL 0 找不到執行檔 $BIN"; exit 1; }
 echo "受測執行檔：$BINP；$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1)"
-PREV="$(dirname "$BINP")/$BIN.prev"; [ -x "$PREV" ] || PREV=""
+PREV="${3:-$(dirname "$BINP")/$BIN.prev}"; [ -x "$PREV" ] || PREV=""   # 第三引數＝修改前基準執行檔（預設同目錄 <BIN>.prev）
 python3 -I - "$SB" "$BINP" "$PREV" <<'PY'
 import http.server, json, os, re, secrets, shlex, shutil, subprocess, sys, threading, time, glob
 from concurrent.futures import ThreadPoolExecutor
