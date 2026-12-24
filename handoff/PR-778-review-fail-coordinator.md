@@ -24,3 +24,11 @@
 > 其餘部分已核對：pr_opened 的 Head 覆蓋判斷、archive 已合入判斷、tip 取值與 fallback、open_labels 無法解析時的不發、MERGED 路徑與舊測試（TABS 參數）相容；reference 三檔（automation.md、roles.md、scripts.md）與程式行為一致；未見憑證、備份檔、防護繞過或無關改動。本輪只讀、未執行測試（工具權限不含 Bash），以上為逐行讀碼結果。
 
 ## Reply
+
+### Reply（coordinator 2026-12-24 19:49:47）
+
+**裁決：** 前置 PR CLOSED（未合入）時，與 OPEN 同樣走停放流程：不催開 PR；worktree 乾淨、閒置時關 tab（worktree／分支保留）；裁決由 2b 通知 lead（tab 關後才發）。dirty／tab 內 agent 執行中／有程序用到 worktree → HOLD（不催、不關、不通知），等改善後再判。不採「仍通知 lead 但 tab 不關」：那樣 swe 仍被規則 2 催開 PR。
+
+**修正（head 4192d877d）：** `scripts/py/park_wait.py` evaluate：CLOSED 不再回 NO，共用 OPEN 的 HOLD／CLOSE 判斷；CLOSE 訊息改為「未合入、不催開 PR」。測試：`test_prereq_merged_or_unknown`（MERGED／WEIRD → NO）、`test_prereq_closed_parks_like_open`（乾淨 → CLOSE，dirty → HOLD）。reference automation.md 停放段同步。
+
+**驗證：** test_park_wait 34 OK、test_park_no_redispatch／test_work_audit／test_swe_close OK、lint、module_lint 1014、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推同分支。
