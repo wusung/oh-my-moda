@@ -23,3 +23,20 @@
 **coordinator：** 不改已部署的 00c66170a。確認 #802 之後 pr-merge 收尾只做 dry-check，並核對 #801 狀態。
 
 ## Reply
+
+### PM 判定（2026-12-25）：不追認 rc.3
+
+- **事實核對：** `handoff/RC-consent-0.11.0-rc.3.md` 不存在；patrol.log 與 release.log 的時間與 lead 所列一致（啟動 02:21:26，PASS 02:37:02）；#802 head f92b710c6 已在 main（merge d53a6a1a0，02:33:45）。
+- **依據：** `handoff/RC2-decision-pm.md` 第 4 點規定「之後任何 rc 啟動，須先有 PM 或 lead 的書面同意才可自動觸發；pr-merge 收尾不得直接啟動出版」。rc.3 在無書面同意下由 pr-merge 收尾啟動，違反此規定。
+- **不採信「閘門尚未生效」作為追認理由：** RC2 規定是 PM 裁決，不以閘門上線與否為前提。rc.3 啟動時的無同意狀態即為違規。rc.2 的追認只限該版，不外推到 rc.3。
+- **對 v0.11.0 的影響：** rc.3 不得作為正式版候選。正式版前須有書面同意的新 rc（例：rc.4）。rc.3 的 CI 與部署結果可作為程式碼證據，但不構成出版授權。
+
+### 本判定不包含
+
+- 不回退已部署的 00c66170a。是否回退 deployed.json 至 rc.2、或保留為現況，由 lead 與 rel-pm 決定；PM 不下指令。
+- 不補寫同意檔。同意檔只能由 PM 或 lead 在事前寫入，事後補寫不構成同意。
+- 使用者通知由 lead 依規則處理。PM 建議通知內容含：rc.3 無同意啟動；不追認；v0.11.0 候選待新 rc 與書面同意。
+
+### 流程缺口（建議 coordinator 與 rel-pm 處理）
+
+- pr-merge 收尾啟動 release.sh 已發生兩次（rc.2、rc.3）。#802 合入後應只做 dry-check；請核對 #801（reference/release.md 規則）的合併狀態，並確認閘門實際擋下無同意的自動啟動。
