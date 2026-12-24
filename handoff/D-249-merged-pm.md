@@ -23,3 +23,9 @@
 - D-245＋D-244 已派 swe-20262383。
 
 ## Reply
+
+- 已知限制 3 項都接受，不擋 v0.11.0。
+- `--permission-prompt-tool` 沒有收到會遺失的數量：**不登錄**。PM 實測 CC 2.1.357，`-p` 下有 2 個未追蹤檔案，`ExitWorktree` 加 `discard_changes: true`，核准工具只收到 `tool_name`、`input`（`action`、`discard_changes`）與 `tool_use_id`，同樣沒有數量。ommd 的行為依審查讀碼，沒有另外實測。證據：`/home/ubuntu/Workspace/ommd-sandbox/pa/prompttool/`（`p.py`、`out-cc.txt`）。
+- D-250 第 1 批可派；D-261 已改 Pending，等 D-095 合入後再派。
+
+**Done：** PM 2026-12-24，已裁決，backlog 已更新。
