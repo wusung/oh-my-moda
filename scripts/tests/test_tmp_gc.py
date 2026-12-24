@@ -61,15 +61,15 @@ class TmpGc(unittest.TestCase):
         (d / "stat").write_text(f"{pid} (ommd) " + " ".join(["S"] + ["0"] * 18 + [str(start)]) + "\n")
         return self.t / "proc"
 
-    def register(self, pid, start, cwd):
+    def register(self, pid, start, *paths):   # 列：cwd，再 exe（與 Rust active_registry 相同）
         d = self.home / ".local/state/oh-my-moda/active"
         d.mkdir(parents=True, exist_ok=True)
-        (d / str(pid)).write_bytes(f"{start}\t{cwd}\n".encode())
+        (d / str(pid)).write_bytes("".join(f"{start}\t{p}\n" for p in paths).encode())
 
     def run_reg(self, proc):
         lines = []
         res = T.run(self.tmp, self.now, True, refs_fn=lambda _t: set(),
-                    reg_fn=lambda: OA.live_cwds(proc=str(proc)), emit=lines.append)
+                    reg_fn=lambda: OA.live_paths(proc=str(proc)), emit=lines.append)
         return res, lines
 
     def age(self, p, hours):
@@ -303,6 +303,14 @@ class TmpGc(unittest.TestCase):
     def test_registry_live_ommd_cwd_kept(self):
         old = self.mkdir("ommd-test-home-r1", 7)
         self.register(4242, 777, old)
+        res, lines = self.run_reg(self.fake_proc(4242, 777))
+        self.assertTrue(old.exists(), lines)
+        self.assertEqual((res["removed"], res["keep"], res["fail"]), (0, 1, ""))
+
+    # R6：登記的 exe 在 TMP 內、pid 存活、pid_start 相符（cwd 在別處）→ 該 TMP 目錄不刪
+    def test_registry_live_ommd_exe_kept(self):
+        old = self.mkdir("ommd-test-home-r6", 7)
+        self.register(4242, 777, self.t / "elsewhere", old / "bin" / "ommd")
         res, lines = self.run_reg(self.fake_proc(4242, 777))
         self.assertTrue(old.exists(), lines)
         self.assertEqual((res["removed"], res["keep"], res["fail"]), (0, 1, ""))

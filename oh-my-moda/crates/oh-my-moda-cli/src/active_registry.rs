@@ -1,7 +1,7 @@
 //! ommd 行程登記工作目錄（D-187）。
 //!
 //! D-187 讓 ommd 不可被其他行程讀取 `/proc/<pid>/{cwd,exe,fd}`，清理腳本（`tmp_gc.py`、`wt-cleanup.sh`）因此改讀本登記判斷目錄使用中。
-//! 登記檔：`~/.local/state/oh-my-moda/active/<pid>`，內容一行 `<pid_start>\t<cwd>\n`。
+//! 登記檔：`~/.local/state/oh-my-moda/active/<pid>`，內容兩行：`<pid_start>\t<cwd>\n` 與 `<pid_start>\t<exe>\n`（exe 為 `current_exe()`，即 `/proc/self/exe` 的真實路徑）。
 //! `pid_start` 為 `/proc/self/stat` 第 22 欄（起始時間），腳本以它排除 pid 被重用的情形。
 //! 寫入失敗只印一行警告；正常返回與 SIGTERM 時刪除；無法攔截的結束（SIGKILL、`process::exit`）留下殘檔，腳本以 pid 存活與 `pid_start` 判定為不使用。
 
@@ -26,20 +26,23 @@ pub fn parse_stat_start(stat: &str) -> Option<u64> {
     stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()
 }
 
-/// 登記檔內容（含結尾換行）。
-pub fn format_entry(pid_start: u64, cwd: &Path) -> Vec<u8> {
+/// 登記檔內容：先 cwd 列、後 exe 列，每列 `<pid_start>\t<路徑>\n`。
+pub fn format_entry(pid_start: u64, cwd: &Path, exe: &Path) -> Vec<u8> {
     use std::os::unix::ffi::OsStrExt;
-    let mut line = format!("{pid_start}\t").into_bytes();
-    line.extend_from_slice(cwd.as_os_str().as_bytes());
-    line.push(b'\n');
-    line
+    let mut out = Vec::new();
+    for path in [cwd, exe] {
+        out.extend_from_slice(format!("{pid_start}\t").as_bytes());
+        out.extend_from_slice(path.as_os_str().as_bytes());
+        out.push(b'\n');
+    }
+    out
 }
 
 /// 寫入 `<dir>/<pid>`；目錄不存在時建立。回傳登記檔路徑。
-pub fn register_in(dir: &Path, pid: u32, pid_start: u64, cwd: &Path) -> io::Result<PathBuf> {
+pub fn register_in(dir: &Path, pid: u32, pid_start: u64, cwd: &Path, exe: &Path) -> io::Result<PathBuf> {
     fs::create_dir_all(dir)?;
     let path = dir.join(pid.to_string());
-    fs::write(&path, format_entry(pid_start, cwd))?;
+    fs::write(&path, format_entry(pid_start, cwd, exe))?;
     Ok(path)
 }
 
@@ -115,8 +118,9 @@ pub fn enroll() -> Option<Entry> {
             .and_then(|s| parse_stat_start(&s))
             .ok_or_else(|| io::Error::other("讀不到 /proc/self/stat"))?;
         let cwd = std::env::current_dir()?;
+        let exe = std::env::current_exe()?;
         prune_stale(&root);
-        register_in(&root, std::process::id(), start, &cwd)
+        register_in(&root, std::process::id(), start, &cwd, &exe)
     })();
     match result {
         Ok(path) => {

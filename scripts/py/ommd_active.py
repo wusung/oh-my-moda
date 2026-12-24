@@ -1,14 +1,15 @@
 #!/usr/bin/env -S python3 -I
-"""ommd 行程登記讀取（D-187）：回報仍存活、且 pid_start 相符的 ommd 工作目錄。
+"""ommd 行程登記讀取（D-187）：回報仍存活、且 pid_start 相符的 ommd 工作目錄與執行檔路徑。
 
 起因：D-187 讓 ommd 不可被其他行程讀 `/proc/<pid>/{cwd,exe,fd}`，清理腳本不再能靠它判斷目錄使用中。
-登記由 Rust 端 `crates/oh-my-moda-cli/src/active_registry.rs` 寫入：`$HOME/.local/state/oh-my-moda/active/<pid>`，內容一行 `<pid_start>\\t<cwd>\\n`。
+登記由 Rust 端 `crates/oh-my-moda-cli/src/active_registry.rs` 寫入：`$HOME/.local/state/oh-my-moda/active/<pid>`，
+內容兩列（同一 pid_start）：`<pid_start>\\t<cwd>\\n`、`<pid_start>\\t<exe>\\n`。fd（開啟檔案）不登記，不在保護範圍內（已知限制）。
 
-判定：登記的 pid 在 `<proc>/<pid>/stat` 可讀，且第 22 欄（starttime）與 `pid_start` 相符 → 視為使用中（回報其 cwd）；
+判定：登記的 pid 在 `<proc>/<pid>/stat` 可讀，且第 22 欄（starttime）與 `pid_start` 相符 → 該登記的 cwd 與 exe 視為使用中；
   pid 已不存在或 starttime 不符（pid 被重用）→ 不回報（呼叫端照舊判斷）。
-失敗關閉：登記目錄存在但讀不到、登記檔名不是 pid、內容格式錯誤 → 退出碼 1，呼叫端必須不刪除。登記目錄不存在 → 沒有登記（不是錯誤）。
+失敗關閉：登記目錄存在但讀不到、登記檔名不是 pid、內容格式錯誤（列數為 0、列內容不符、同檔 pid_start 不一致）→ 退出碼 1，呼叫端必須不刪除。登記目錄不存在 → 沒有登記（不是錯誤）。
 
-用法：python3 -I scripts/py/ommd_active.py cwds   → stdout 每行一個 cwd（bytes 原樣輸出），exit 0；失敗 → stderr 一行原因，exit 1
+用法：python3 -I scripts/py/ommd_active.py paths   → stdout 每行一個路徑（bytes 原樣輸出，cwd 與 exe），exit 0；失敗 → stderr 一行原因，exit 1
 環境（測試用）：HOME（登記位於 $HOME/.local/state/oh-my-moda/active）、OMMD_ACTIVE_PROC（行程根目錄，預設 /proc）。
 """
 import os
@@ -21,7 +22,7 @@ class RegistryError(Exception):
     pass
 
 
-ENTRY = re.compile(rb"(\d+)\t(/.*?)\n?\Z", re.S)
+ROW = re.compile(rb"(\d+)\t(/[^\n]+)\Z")
 
 
 def registry_dir(home=None):
@@ -51,7 +52,7 @@ def start_time(pid, proc):
 
 
 def entries(home=None):
-    """→ [(pid, pid_start, cwd_bytes)]。目錄不存在 → []；讀不到或格式錯誤 → RegistryError。"""
+    """→ [(pid, pid_start, [路徑 bytes…])]。目錄不存在 → []；讀不到或格式錯誤 → RegistryError。"""
     d = registry_dir(home)
     try:
         names = os.listdir(d)
@@ -67,28 +68,41 @@ def entries(home=None):
             data = (d / name).read_bytes()
         except OSError as e:
             raise RegistryError(f"登記檔 {name} 讀不到（{e.__class__.__name__}）")
-        m = ENTRY.match(data)
-        if not m:
+        rows = data.split(b"\n")
+        if rows[-1] != b"" or len(rows) < 2:
             raise RegistryError(f"登記檔 {name} 格式錯誤")
-        out.append((int(name), int(m.group(1)), m.group(2)))
+        starts, paths = set(), []
+        for row in rows[:-1]:
+            m = ROW.match(row)
+            if not m:
+                raise RegistryError(f"登記檔 {name} 格式錯誤")
+            starts.add(int(m.group(1)))
+            paths.append(m.group(2))
+        if len(starts) != 1:
+            raise RegistryError(f"登記檔 {name} 的 pid_start 不一致")
+        out.append((int(name), starts.pop(), paths))
     return out
 
 
-def live_cwds(home=None, proc="/proc"):
-    """→ 仍存活且 pid_start 相符的登記工作目錄（bytes 集合）。讀不到或格式錯誤 → RegistryError。"""
-    return {cwd for pid, start, cwd in entries(home) if start_time(pid, proc) == start}
+def live_paths(home=None, proc="/proc"):
+    """→ 仍存活且 pid_start 相符的登記路徑（cwd 與 exe，bytes 集合）。讀不到或格式錯誤 → RegistryError。"""
+    out = set()
+    for pid, start, paths in entries(home):
+        if start_time(pid, proc) == start:
+            out.update(paths)
+    return out
 
 
 def main(argv):
-    if argv[1:] != ["cwds"]:
-        print("用法：ommd_active.py cwds", file=sys.stderr)
+    if argv[1:] != ["paths"]:
+        print("用法：ommd_active.py paths", file=sys.stderr)
         return 2
     try:
-        cwds = live_cwds(proc=os.environ.get("OMMD_ACTIVE_PROC", "/proc"))
+        paths = live_paths(proc=os.environ.get("OMMD_ACTIVE_PROC", "/proc"))
     except RegistryError as e:
         print(f"ommd 登記：{e}", file=sys.stderr)
         return 1
-    for c in sorted(cwds):
+    for c in sorted(paths):
         sys.stdout.buffer.write(c + b"\n")
     return 0
 

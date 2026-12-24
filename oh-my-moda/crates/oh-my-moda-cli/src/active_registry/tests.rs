@@ -14,9 +14,9 @@ fn parse_stat_start_rejects_short_or_bad_input() {
 }
 
 #[test]
-fn format_entry_is_start_tab_cwd_newline() {
-    let got = format_entry(777, Path::new("/home/u/wt/x"));
-    assert_eq!(got, b"777\t/home/u/wt/x\n");
+fn format_entry_is_two_rows_cwd_then_exe() {
+    let got = format_entry(777, Path::new("/home/u/wt/x"), Path::new("/tmp/ommd-sb/ommd"));
+    assert_eq!(got, b"777\t/home/u/wt/x\n777\t/tmp/ommd-sb/ommd\n");
 }
 
 #[test]
@@ -24,9 +24,9 @@ fn register_in_writes_pid_file_and_creates_dir() {
     let base = std::env::temp_dir().join(format!("ommd-active-test-{}", std::process::id()));
     let _ = fs::remove_dir_all(&base);
     let dir = base.join("nested/active");
-    let path = register_in(&dir, 4242, 9, Path::new("/tmp/wt")).unwrap();
+    let path = register_in(&dir, 4242, 9, Path::new("/tmp/wt"), Path::new("/tmp/ommd")).unwrap();
     assert_eq!(path, dir.join("4242"));
-    assert_eq!(fs::read(&path).unwrap(), b"9\t/tmp/wt\n");
+    assert_eq!(fs::read(&path).unwrap(), b"9\t/tmp/wt\n9\t/tmp/ommd\n");
     let _ = fs::remove_dir_all(&base);
 }
 
@@ -36,8 +36,8 @@ fn prune_stale_removes_dead_pid_and_keeps_live_self() {
     let _ = fs::remove_dir_all(&base);
     let me = std::process::id();
     let start = parse_stat_start(&fs::read_to_string("/proc/self/stat").unwrap()).unwrap();
-    register_in(&base, me, start, Path::new("/tmp/live")).unwrap();
-    register_in(&base, 2_000_000_000, 5, Path::new("/tmp/dead")).unwrap();
+    register_in(&base, me, start, Path::new("/tmp/live"), Path::new("/tmp/live/ommd")).unwrap();
+    register_in(&base, 2_000_000_000, 5, Path::new("/tmp/dead"), Path::new("/tmp/dead/ommd")).unwrap();
     prune_stale(&base);
     assert!(base.join(me.to_string()).exists());
     assert!(!base.join("2000000000").exists());
