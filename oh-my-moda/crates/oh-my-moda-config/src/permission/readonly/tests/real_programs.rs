@@ -27,6 +27,7 @@ fn opens_missing(dir: &Path, name: &str, args: &[&str]) -> Option<bool> {
 
 #[test]
 fn options_with_values_take_the_next_word() {
+    let _alone = crate::permission::protected::tests::alone();
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("a"), "1\n").unwrap();
     let (mut checked, mut skipped, mut wrong) = (0, Vec::new(), Vec::new());
