@@ -24,8 +24,8 @@
                                                             HOLD 印 HOLD；兩者 exit 0（推進器略過催促）；NO exit 1（照常推）
   park_wait.py --root R scan                                stdin：herdr tab list JSON。每行 `<冷卻鍵>\\t<訊息>`：有標記的派工單，
                                                             前置 PR 已 MERGED → 通知 lead 派工接續；CLOSED（未合入）→ 通知 lead 裁決，不自動開工。
-                                                            兩者都要原 swe label 的 tab 已關（tab 還開著交規則 2 催原 swe；tab list 無法解析 → 本輪不發；
-                                                            CLOSED 自 TLA+ 缺陷 3 起比照 MERGED）。
+                                                            MERGED 要原 swe label 的 tab 已關（tab 還開著交規則 2 催原 swe）；CLOSED 不以 tab 關閉為前提（tab 仍開著時訊息註明）；tab list 無法解析 → 兩者本輪都不發；
+                                                            CLOSED 的 tab 條件已由 PR-778 review 第三輪覆寫）。
                                                             略過（停止通知）：同 Task ID 有編號更大的 swe 派工單（不比 mtime）；backlog 該列為 Pending／
                                                             Pending-Impact／Deployed／Done（Redo 照常通知）；本輪已開 task PR（pr_opened：PR 紀錄的 **Worktree:**／
                                                             **分支：** 指向本任務且 **Head：** 已含分支目前的 commit；archive/ 的紀錄只有帶 **已合入：** 才算；
