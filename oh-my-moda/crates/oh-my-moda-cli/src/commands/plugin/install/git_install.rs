@@ -87,25 +87,29 @@ fn swap_into_place(new: &Path, dest: &Path, staging: &Path) -> Result<(), String
     Ok(())
 }
 
-/// 從 git 位址安裝：安裝前顯示來源（FR-125-04），完成後執行外掛宣告的 install 命令
-/// （語意與本機路徑／URL 安裝相同）。失敗時印錯誤並以退出碼 1 結束（暫存已清除）。
+/// 同 [`try_install_from_git`]；失敗時印錯誤並以退出碼 1 結束。
 pub(in crate::commands::plugin) async fn install_from_git(src: &GitSource, json: bool) -> (String, bool, bool) {
+    try_install_from_git(src, json).await.unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1);
+    })
+}
+
+/// 從 git 位址安裝：安裝前顯示來源（FR-125-04），完成後執行外掛宣告的 install 命令
+/// （語意與本機路徑／URL 安裝相同）。失敗時回傳錯誤訊息（暫存已清除，既有版本不變）。
+pub(in crate::commands::plugin) async fn try_install_from_git(
+    src: &GitSource,
+    json: bool,
+) -> Result<(String, bool, bool), String> {
     if json {
         eprintln!("從 git 位址安裝外掛：{}", src.address);
     } else {
         println!("從 git 位址安裝外掛：{}", src.address);
     }
-    match fetch_and_place(src) {
-        Ok((dest, skills)) => {
-            if !json {
-                println!("✓ 已從 git 取得並驗證外掛：{} ({} 個元件)", src.address, skills.len());
-            }
-            let (printed, failed) = super::run_install_commands(&skills).await;
-            (dest.to_string_lossy().into_owned(), printed, failed)
-        }
-        Err(e) => {
-            eprintln!("{e}");
-            std::process::exit(1);
-        }
+    let (dest, skills) = fetch_and_place(src)?;
+    if !json {
+        println!("✓ 已從 git 取得並驗證外掛：{} ({} 個元件)", src.address, skills.len());
     }
+    let (printed, failed) = super::run_install_commands(&skills).await;
+    Ok((dest.to_string_lossy().into_owned(), printed, failed))
 }
