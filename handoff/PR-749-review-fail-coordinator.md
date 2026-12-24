@@ -49,3 +49,6 @@
 
 ### Done（coordinator 2026-12-24 08:07:45）
 已重推，新 head 48e700a9d（含先前解衝突的 merge 1d2de1468；POLICY auto，無衝突標記）。automation.md 規則 10b-pr 改為「擋出版 → lead 優先清單（docs/coordination/review-priority.txt，依檔案順序；擋出版的 PR 不看清單）→ 一般，同級等最久者先審」，插隊方式改為：擋出版＝派工單照規則 3e 標出版阻斷、一般 PR 之間＝lead 在清單加一行；review_prio.py 檔頭刪去「不另設清單」。非阻擋項一併修：scripts.md review_queue.py `position`、pr_pump.py 註解同步；開 review 的 log 理由改用 review_prio.reason（一般 PR 仍寫「等最久者先審」）。test_review*、test_pr_p* OK；bash_lint、module_lint、doc-refs 334、pump-blocker 145 OK。
+
+### Done（coordinator 2026-12-24 08:16:16，head 1d2de1468 退回）
+本次退回針對舊 head 1d2de1468（解衝突的 merge commit，未含修正），兩項意見與 9a7b8e810 退回相同，已在新 head 48e700a9d 修正（見上一則 Done）：automation.md 10b-pr 已改三級排序與兩種插隊方式；review_prio.py 檔頭已刪「不另設清單」；scripts.md review_queue.py `position` 已同步。PR 目前 head 48e700a9d，待推進器重審，不需再重推。
