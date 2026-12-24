@@ -46,7 +46,7 @@ impl AgenticLoop {
         // hook 可能改變檔案系統，所以在 hook 之後才解析。
         let target = self.file_target(&call.name, &call.args);
         // SA-153：settings deny 優先序已併入 gate_target（deny > ask > allow）。
-        let answer = match self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await {
+        let answer = match self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(prepared.loss.as_ref()) {
             ToolPermission::Deny(msg) => {
                 return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
             }
@@ -84,7 +84,7 @@ impl AgenticLoop {
                 render_tool_events,
                 &crate::tool_render::display_name(&tool_call.name),
             );
-            let (result, is_error) = match self.run_tool(tool, &tool_call.name, merged_args, target.as_ref()).await {
+            let (result, is_error) = match self.run_tool(tool, &tool_call.name, merged_args, target.as_ref(), prepared.loss.as_ref()).await {
                 Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
                 Err(e) => (json!({"error": format!("{:#}", e)}), true),
             };

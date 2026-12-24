@@ -31,8 +31,23 @@ pub fn enter_path(path: &str) -> Call {
     ("EnterWorktreeTool", json!({"path": path}))
 }
 
+pub fn exit_with(args: Value) -> Call {
+    ("ExitWorktreeTool", args)
+}
+
+/// 離開並移除（AC-189-18：沒有寫參數的「離開」一律指 `remove`）。
 pub fn exit() -> Call {
-    ("ExitWorktreeTool", json!({}))
+    exit_with(json!({"action": "remove"}))
+}
+
+/// 離開並移除，捨棄變更。
+pub fn discard() -> Call {
+    exit_with(json!({"action": "remove", "discard_changes": true}))
+}
+
+/// 離開並保留。
+pub fn keep() -> Call {
+    exit_with(json!({"action": "keep"}))
 }
 
 pub fn bash(command: &str) -> Call {
@@ -94,6 +109,13 @@ impl Repos {
         }
     }
 
+    /// 庫 `proj` 有本機分支 `name`。
+    pub fn has_branch(&self, name: &str) -> bool {
+        let spec = format!("refs/heads/{name}");
+        let out = Command::new("git").current_dir(self.path("proj")).args(["rev-parse", "--verify", "-q", &spec]).output();
+        out.unwrap().status.success()
+    }
+
     pub fn exists(&self, rel: &str) -> bool {
         self.path(rel).symlink_metadata().is_ok()
     }
@@ -128,8 +150,14 @@ impl Repos {
 
     #[track_caller]
     pub fn try_session(&self, cwd: &str, args: &[&str], calls: Vec<Call>) -> Out {
+        self.session_in("bypassPermissions", cwd, args, calls)
+    }
+
+    /// 同 [`Self::try_session`]，權限模式為 `mode`。
+    #[track_caller]
+    pub fn session_in(&self, mode: &str, cwd: &str, args: &[&str], calls: Vec<Call>) -> Out {
         let stub = Stub::start(calls);
-        let mut cmd = self.command(&[&["-p", "go", "--permission-mode", "bypassPermissions"], args].concat());
+        let mut cmd = self.command(&[&["-p", "go", "--permission-mode", mode], args].concat());
         cmd.current_dir(self.path(cwd)).env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", stub.port));
         let log = tempfile::NamedTempFile::new_in(self.path("tmp")).unwrap();
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(log.reopen().unwrap());

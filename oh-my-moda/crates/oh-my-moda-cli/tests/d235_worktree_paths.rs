@@ -112,7 +112,7 @@ fn l7_newline_in_the_path_is_handled() {
     let r = Repos::new();
     let odd = format!("{WT}/a\nworktree b");
     r.git("proj", &["worktree", "add", "-q", "-b", "odd", &r.str(&odd)]);
-    let calls = vec![enter_path(".claude/worktrees/a\nworktree b"), r.write_call(&format!("{WT}/w2/new")), exit(), pwd()];
+    let calls = vec![enter_path(".claude/worktrees/a\nworktree b"), r.write_call(&format!("{WT}/w2/new")), keep(), pwd()];
     let out = r.session("proj", &[], calls);
     out.ok(0);
     out.denied(1);

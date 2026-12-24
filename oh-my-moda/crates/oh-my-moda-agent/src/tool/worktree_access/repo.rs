@@ -86,6 +86,22 @@ fn parse(output: &[u8], separator: u8) -> Vec<PathBuf> {
     paths
 }
 
+/// `dir` 目前所在的分支；HEAD 不在分支上時為 `None`。
+pub fn head_branch(dir: &Path) -> Option<String> {
+    git_line(dir, &["symbolic-ref", "--short", "-q", "HEAD"])
+}
+
+/// `dir` 的 HEAD 指向的 commit。
+pub(super) fn head_commit(dir: &Path) -> Option<String> {
+    git_line(dir, &["rev-parse", "--verify", "-q", "HEAD^{commit}"])
+}
+
+fn git_line(dir: &Path, args: &[&str]) -> Option<String> {
+    let output = repo_git::command(dir, args).ok()?.output().ok().filter(|output| output.status.success())?;
+    let line = String::from_utf8(output.stdout).ok()?;
+    Some(line.trim_end_matches('\n').to_string()).filter(|line| !line.is_empty())
+}
+
 /// `git rev-parse <query>` 輸出的路徑，可能相對於 `dir`。
 pub(super) fn rev_parse_path(dir: &Path, query: &str) -> Option<PathBuf> {
     rev_parse(dir, &[query]).map(|out| path_from(&out))

@@ -77,7 +77,7 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
         "webfetch" => str_arg("url"),
         "Skill" => str_arg("skill"),
         "EnterWorktreeTool" => str_arg("name").or_else(|| str_arg("path")),
-        "ExitWorktreeTool" => None,
+        "ExitWorktreeTool" => str_arg("action"),
         _ => ["path", "query", "pattern", "url", "command", "id"].into_iter().find_map(str_arg),
     };
     // 只取第一行（SA-200）。
