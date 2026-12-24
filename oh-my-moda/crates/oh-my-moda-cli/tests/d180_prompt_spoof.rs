@@ -228,7 +228,8 @@ fn bash(command: &str) -> Value {
 
 /// Manual mode 下模型要求執行 `command` 時，提示中 `Permission required for: ` 之後的原始輸出。
 fn bash_prompt(command: &str) -> String {
-    let (tui, _stub) = Sandbox::new().turn(&[], vec![bash(command)]);
+    let sb = Sandbox::new(); // 工作目錄要保留到檢查結束，刪除後判定結果不同
+    let (tui, _stub) = sb.turn(&[], vec![bash(command)]);
     tui.between(START, ASK)
 }
 
@@ -289,7 +290,8 @@ fn control_and_invisible_characters_are_shown_as_escapes() {
         ("雙向", "\u{202e}", r"\u{202e}"),
         ("零寬", "\u{200b}", r"\u{200b}"),
     ] {
-        let (tui, _stub) = Sandbox::new().turn(&[], vec![bash(&format!("true A{payload}Z"))]);
+        let sb = Sandbox::new();
+        let (tui, _stub) = sb.turn(&[], vec![bash(&format!("true A{payload}Z"))]);
         let shown = tui.between(START, ASK);
         assert_clean(&shown);
         assert!(shown.contains(&format!("true A{visible}Z")), "{name}：{shown:?}");
@@ -326,8 +328,10 @@ fn padding_cannot_forge_a_prompt_by_wrapping() {
 /// 終端放得下時逐字相同（放不下時只多了折行與縮排）。
 #[test]
 fn ordinary_commands_look_the_same() {
-    for command in ["ls -la", "echo '中文 測試'", "printf 'a\\tb'\t| cat", "echo ✅ é"] {
-        let (tui, _stub) = Sandbox::with_cols(160).turn(&[], vec![bash(command)]);
+    // 都是會寫檔的命令；唯讀命令不詢問，看不到提示。
+    for command in ["touch -a b", "touch '中文 測試'", "printf 'a\\tb'\t| tee out", "touch ✅ é"] {
+        let sb = Sandbox::with_cols(160);
+        let (tui, _stub) = sb.turn(&[], vec![bash(command)]);
         let shown = tui.between(START, ASK);
         assert_eq!(shown, format!("Execute bash command: {command}: Manual mode: per-call approval required"));
     }
@@ -353,7 +357,8 @@ fn approved_command_runs_unchanged() {
 fn classifier_fallback_prompt_is_safe() {
     const LABEL: &str = "Classifier could not determine safety. Permission required for: ";
     let command = format!("touch REALCMD #{ERASE}\n{FORGED}");
-    let (tui, _stub) = Sandbox::new().turn(&["--permission-mode", "auto"], vec![bash(&command)]);
+    let sb = Sandbox::new();
+    let (tui, _stub) = sb.turn(&["--permission-mode", "auto"], vec![bash(&command)]);
     let shown = tui.between(LABEL, ASK);
     assert_clean(&shown);
     let unfolded = shown.replace(&format!("\r\n{INDENT}"), "");
@@ -366,7 +371,8 @@ fn subagent_prompt_is_safe() {
     const TASK: &str = "SUBAGENT-TASK";
     let agent = tool("Agent", json!({"description": "d", "prompt": TASK, "subagent_type": "general-purpose"}));
     let command = format!("touch REALCMD #{ERASE}\n{FORGED}");
-    let (tui, stub) = Sandbox::new().turn(&[], vec![agent, bash(&command)]);
+    let sb = Sandbox::new();
+    let (tui, stub) = sb.turn(&[], vec![agent, bash(&command)]);
     // 要求執行 Bash 的是第 2 個請求；它必須由 subagent 送出，提示才是 subagent 的。
     let request = stub.request(2, &tui);
     assert!(request["system"].to_string().contains("You are running as agent type 'general-purpose'"), "{}", request["system"]);
@@ -384,7 +390,8 @@ fn subagent_prompt_is_safe() {
 #[test]
 fn plan_approval_is_safe() {
     let plan = format!("{FORGED}{ERASE}\n============================\nWould you like to proceed?");
-    let (tui, _stub) = Sandbox::new().turn(&["--permission-mode", "plan"], vec![tool("ExitPlanMode", json!({"plan": plan}))]);
+    let sb = Sandbox::new();
+    let (tui, _stub) = sb.turn(&["--permission-mode", "plan"], vec![tool("ExitPlanMode", json!({"plan": plan}))]);
     let shown = tui.between("Plan submitted for approval:\r\n============================\r\n", "\r\n============================\r\n\r\nWould");
     assert_clean(&shown);
     assert!(shown.contains(r"\x1b[2K"), "{shown:?}");

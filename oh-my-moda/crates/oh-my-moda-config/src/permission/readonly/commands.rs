@@ -94,13 +94,14 @@ const LS: Spec = values(
         "aAbBcCdfFgGhHiklLmnNopqQrRsStuUvxXZ1",
         &[
             "all", "almost-all", "author", "classify", "color", "context", "dereference", "dereference-command-line", "directory", "escape",
-            "file-type", "format", "full-time", "group-directories-first", "human-readable", "indicator-style", "inode", "kibibytes",
-            "literal", "no-group", "numeric-uid-gid", "quote-name", "quoting-style", "recursive", "reverse", "si", "size", "sort", "time",
-            "time-style", "zero",
+            "file-type", "full-time", "group-directories-first", "human-readable", "inode", "kibibytes", "literal", "no-group",
+            "numeric-uid-gid", "quote-name", "recursive", "reverse", "si", "size", "zero",
         ],
     ),
     "ITw",
-    &["block-size", "hide", "ignore", "tabsize", "width"],
+    &[
+        "block-size", "format", "hide", "ignore", "indicator-style", "quoting-style", "sort", "tabsize", "time", "time-style", "width",
+    ],
 );
 
 const GREP: Spec = files(
@@ -207,7 +208,7 @@ pub(super) const COMMANDS: &[Row] = &[
     reads("sha256sum", HASH),
     free("sleep"),
     no_glob(reads("sort", flags("bfhnruV", &[]))),
-    lists("stat", values(flags("fLt", &["cached", "dereference", "file-system", "printf", "terse"]), "c", &["format"])),
+    lists("stat", values(flags("fLt", &["dereference", "file-system", "terse"]), "c", &["cached", "format", "printf"])),
     reads("strings", digits(values(flags("adfow", &["all", "data", "include-all-whitespace", "print-file-name"]), "enstTU", &["bytes", "encoding", "output-separator", "radix", "target", "unicode"]))),
     reads("tac", values(flags("br", &["before", "regex"]), "s", &["separator"])),
     reads("tail", TAIL),
@@ -218,7 +219,7 @@ pub(super) const COMMANDS: &[Row] = &[
     free("uname"),
     also(no_glob(reads("uniq", flags("cdiu", &[]))), special::no_operands),
     no_glob(lists("uptime", flags("prsV", &["pretty", "raw", "since"]))),
-    reads("wc", flags("clLmw", &["bytes", "chars", "lines", "max-line-length", "total", "words"])),
+    reads("wc", values(flags("clLmw", &["bytes", "chars", "lines", "max-line-length", "words"]), "", &["total"])),
     no_glob(lists("which", flags("a", &[]))),
     free("whoami"),
 ];

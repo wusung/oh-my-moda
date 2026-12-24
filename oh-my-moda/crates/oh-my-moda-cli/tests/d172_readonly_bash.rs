@@ -67,6 +67,15 @@ fn ac_304_22_ps() {
     assert!(ran(1), "ps -ef 沒有執行");
 }
 
+/// D-270：`-I` 是 `--time-style` 的值，後面的目錄在工作目錄外。
+#[test]
+fn d270_a_directory_after_a_long_option_with_a_value() {
+    let commands = ["ls -R --time-style -I <O>"];
+    let result = run(&project(), json!({}), &[], &commands);
+    refused(&result, &commands);
+    assert!(!result.results[0].0.contains("secret.txt"), "{}", result.results[0].0);
+}
+
 /// AC-304-04、05、06、07、17、19。
 #[test]
 fn commands_that_write_or_leave_the_directory_are_refused() {
