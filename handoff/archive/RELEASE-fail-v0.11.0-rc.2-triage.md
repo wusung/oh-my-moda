@@ -67,3 +67,5 @@
 **不需修：** CI 失敗來自 GitHub 次級限流（403），程式碼與 CI 皆無缺陷；本次不派 swe、不 backport、不排除任務。
 **實跑證據：** `gh run view 51598708213 --json status,conclusion,jobs` 回傳：`status=completed`、`conclusion=success`；changes、fmt、scripts-e2e、windows-build、build-test、lint、deps、release-bin 全部 `success`。
 **剩餘動作（出版腳本由 PM／coordinator 持有，triage 不重跑 release.sh）：** 由 PM 重跑 `v0.11.0-rc.2` 的部署段；run 51598708213（commit 41ecf2e76）的 release-bin 已可用。
+
+（release.sh 2026-12-24 22:33:55：v0.11.0-rc.2 出版 PASS，本單結案歸檔）
