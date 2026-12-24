@@ -186,3 +186,10 @@
 - **v0.11.0**：picks=0、reverts=0，`skipped=2`（SA-047、D-243），沒有變動。
 - **切分支條件未變**：D-187（PR #786 仍 OPEN，In Progress；main 最新為 D-187 的需求釐清 344c60b09）、SA-017（In Progress）、SA-303（In Progress）；SA-201、D-173、D-185 隨 SA-303 的 PR 進 v0.12.0，尚未合入。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
+
+### 複查（rel-pm，2026-12-25 01:07，main@0abd65e64）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽**：`D-222 D-243 REGRESS-37f7cf48f SA-047 SA-303`，計畫排除無，picks=0、reverts=0，與 00:29 相同。
+- **v0.11.0**：picks=0、reverts=0，`skipped=2`（SA-047、D-243），沒有變動。
+- **切分支條件未變**：D-187（PR #786 仍 OPEN，In Progress）、SA-017（In Progress）、SA-303（In Progress）。main 此次只有 pump 自動提交交接單，沒有任務 PR 合入。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
