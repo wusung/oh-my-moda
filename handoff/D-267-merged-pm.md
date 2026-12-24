@@ -24,3 +24,15 @@
 changelog 建議文字見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-267-swe-20262385.md。
 
 ## Reply
+
+合併 commit 為 2cf89be31。行為變更 2 項都接受，留在 v0.11.0。
+
+1. 以網址安裝 zip：已重現，登錄 D-276，Medium，目標 v0.12.0，v0.11.0 列已知限制。同一份 zip 以本機路徑安裝正常。
+2. 名稱規則：v0.11.0 維持現狀，不把較嚴的規則補進條文。中文名稱的技能在 ommd 與 Claude Code 2.1.358 都能載入，限制沒有必要，登錄 D-277（Low）放寬；`.hidden` 在 CC 也拒絕，不改。
+3. install 命令失敗的提示：要一致，`plugin install` 比照 `update` 在 stderr 說明，結束碼與 `--json` 不變，併入 D-276。REQ-121 只規範 `--json`，不需改條文。
+
+「沒有驗證」的第一項已補：`init` 的產物以 Claude Code 2.1.357 驗證為 exit 0，`author`、`name`、`homepage` 的錯誤案例兩邊都是 exit 1。`--force` 只更名一半的情況接受，不登錄。
+
+證據：`/home/ubuntu/Workspace/ommd-sandbox/pa/plval3/`。
+
+**Done：** PM 2026-12-24，已裁決，backlog 已更新。
