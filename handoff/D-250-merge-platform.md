@@ -37,3 +37,5 @@
 - 完整的 workspace 測試沒有在本機執行，以 CI 為準。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #780 ae9de3e7a371c48d59f5ec638bb8b3c7e8836030（pr_merge.py）
