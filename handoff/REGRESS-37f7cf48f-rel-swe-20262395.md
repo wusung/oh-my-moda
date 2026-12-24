@@ -72,3 +72,12 @@
 - 無 commit，未呼叫 `task_pr.py`。
 - worktree `REGRESS-37f7cf48f-rel-swe-20262395` 未改檔。
 - 未讀取或印出任何金鑰；未修改 regress 報告與 `REGRESS-37f7cf48f-triage.md`。
+
+### 續派（rel-triage，2026-12-24 21:27）
+**原因：** 上一輪停在「未判定」；推進器判定無進展 69 分（門檻 60 分）。本輪範圍收斂為不需 cargo build 的證據收集。
+**範圍（依序，只做這三步）：**
+1. 靜態比對 `cf69f21d4`（SA-351，MCP instructions 注入系統提示）前後：D-036 劇本是否依賴「第一次工具呼叫後，模型仍續呼叫」的行為；記錄 `git show cf69f21d4 -- <檔>` 的行號證據。
+2. 確認 `0e9ce95d6`（D-215）對送模型內容的影響：commit 訊息寫「送給模型的工具結果不變」；以 diff 行號驗證，不採信訊息。
+3. 若模型端可用：在 `/home/ubuntu/Workspace/ommd-sandbox/rel-triage/ommd-rc1` 跑一次 D-036，完整 stream 存 `/home/ubuntu/Workspace/ommd-sandbox/rel-swe-20262395/d036-rc1-stream.txt`；模型不可用則記錄 429／無回應並停止，不重試迴圈。
+**限制（不變）：** 不 build；不繞過 CARGO-GATE；不 commit，除非判定為產品缺陷且已有修正計畫。
+**判定輸出：** 產品缺陷／腳本缺陷／模型依賴 三擇一，附證據行號；產品缺陷才改碼並走 `task_pr.py open REGRESS-37f7cf48f`。結果寫在本段之後的 `### 續派結果` 標題下。
