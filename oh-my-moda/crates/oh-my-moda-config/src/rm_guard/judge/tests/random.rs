@@ -82,12 +82,18 @@ fn real(tree: &Tree, path: &str) -> Option<String> {
     Some(format!("/{}", real.strip_prefix(base).unwrap().display()))
 }
 
-fn is_system(path: &str) -> bool {
-    path == "/System/Volumes" || path.strip_prefix('/').is_some_and(|name| SYSTEM_DIRS.contains(&name))
+/// `/System` 可能是連結，所以 `/System/Volumes` 也要先解析。
+fn is_system(tree: &Tree, path: &str) -> bool {
+    path.strip_prefix('/').is_some_and(|name| SYSTEM_DIRS.contains(&name)) || entry(tree, "/System/Volumes").as_deref() == Some(path)
 }
 
-fn protects(path: &str) -> bool {
-    path == "/" || is_system(path) || Path::new("/home/u").starts_with(path)
+fn protects(tree: &Tree, path: &str) -> bool {
+    path == "/" || is_system(tree, path) || Path::new("/home/u").starts_with(path)
+}
+
+/// 目標本身的絕對路徑：解析所在的目錄，不跟隨最後一段。
+fn entry(tree: &Tree, target: &str) -> Option<String> {
+    place(tree, target).map(|(parent, name)| format!("{}/{name}", parent.trim_end_matches('/')))
 }
 
 /// 目標所在的目錄與名稱，都已解析；名稱是 `.`、`..` 或空的時回 `None`。
@@ -106,12 +112,13 @@ fn expected(tree: &Tree, targets: &[String]) -> bool {
         if target.is_empty() {
             return false;
         }
-        let entry = place(tree, target).map(|(parent, name)| format!("{}/{name}", parent.trim_end_matches('/')));
-        let kind = entry.as_ref().and_then(|path| tree.at(path).symlink_metadata().ok());
         // 刪除的是這個名稱本身
-        let itself = kind.is_some_and(|k| (k.is_dir() && protects(entry.as_ref().unwrap())) || (k.is_symlink() && is_system(entry.as_ref().unwrap())));
+        let itself = entry(tree, target).is_some_and(|path| {
+            let kind = tree.at(&path).symlink_metadata().ok();
+            kind.is_some_and(|k| (k.is_dir() && protects(tree, &path)) || (k.is_symlink() && is_system(tree, &path)))
+        });
         // 結尾的斜線會跟隨連結
-        let followed = target.ends_with('/') && real(tree, target).is_some_and(|path| tree.at(&path).is_dir() && protects(&path));
+        let followed = target.ends_with('/') && real(tree, target).is_some_and(|path| tree.at(&path).is_dir() && protects(tree, &path));
         itself || followed
     };
     let named: Vec<String> = targets.iter().filter_map(|t| place(tree, t)).filter(|(parent, _)| parent == "/home/u").map(|(_, name)| name).collect();
