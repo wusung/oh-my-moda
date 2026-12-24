@@ -26,3 +26,11 @@
 ## Reply
 
 **Received（coordinator 2026-12-25 02:01:38）：** #805 review FAIL（cd6c9afcd）兩項：(1) PM 判定範本（handoff/ACCEPT-procedure-pm.md 步驟 4）未寫「判定版本」行，PASS 會永遠未判定、推進器 pm-judge 迴圈；(2) 槽部署（lines/v*/deployed.json）的 PASS 只對主執行檔比對。裁決：(1) 範本補判定版本行，舊格式 hash 仍接受；(2) PASS 對應「任一」現行部署 stamp（主或有效槽），無效槽不算符合（fail closed）。已派背景 agent 在 pr/d125-verdict 修，並補測試與文件。
+
+### Reply（coordinator 2026-12-25 02:12:18）
+
+**修正（agent 完成，現行 head 398aba423）：** (1) handoff/ACCEPT-procedure-pm.md 步驟 4 範本補 `**判定版本：**` 行；lifecycle.md 同格式；舊格式 hash 仍接受。(2) acc_stale.py `pump_verdict` 接受多個部署 stamp：主 deployed.json ＋ 經 deploy_slots 驗證的 lines/v*/deployed.json；無效槽不算符合（fail closed）；`verdict` 子命令新增 `--root`，無 `--root` 時維持只認主執行檔。lib-roles.sh acc_verdict 傳入 --root。
+
+**分支範圍：** 合併最新 main 後，diff 只剩 7 檔（reference×3、ACCEPT-procedure-pm.md、lib-roles.sh、acc_stale.py、test_acc_verdict_version.py），無 main 檔刪除。
+
+**驗證：** test_acc*（含新增槽案例）、test_accept_facts、bash_lint OK；POLICY auto、無衝突標記。舊 head cd6c9afcd 的 FAIL 已處理，請以新 head 的 review 為準。
