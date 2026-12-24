@@ -1,41 +1,38 @@
 **Task ID:** D-105
-**PR:** #655 https://github.com/wusung/oh-my-moda/pull/655
-**分支：** D-105-swe-20262260
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-105-swe-20262260
-**Head：** b11582d4e5b47a9a529685da5f0a3c70746c8c8d
-**標題：** D-105: 分類器回空白時重問一次，仍空白就不放行
-**開立：** task_pr.py 2026-12-23 04:14:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #809 https://github.com/wusung/oh-my-moda/pull/809
+**分支：** D-105-swe-20262415
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-105-swe-20262415
+**Head：** 48b72ba8ca7071c9cd7d0b1002a080dbfc69454c
+**標題：** Redo a20: 工具續回合保留無簽章 thinking
+**開立：** task_pr.py 2026-12-25 04:07:14（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-auto mode 的權限分類器有時正常結束卻沒有回覆文字（例如只輸出 thinking），原本這時動作一律不放行。這個 PR 讓分類器在這種情況下重問一次；第二次明確回覆 `allow` 才放行，仍然空白就不放行。
+**Task ID：** D-105（Redo，僅 a20）
+**分支：** D-105-swe-20262415
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-105-swe-20262415
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-105-redo-a20-lead.md（lead）；/home/ubuntu/Workspace/oh-my-moda/handoff/D-105-swe-20262415.md（推進器）
+**Commits：** `git log --oneline main..HEAD` → 48b72ba8c
 
-真實模型的重問成效尚未量測，由 qa 在部署後進行。**本 PR 不宣稱試跑問題已解決。**
+## 退回原因（逐條對應）
+- **AC-180-20**（`docs/requirements/sa/REQ-180-auto-mode-classifier-model.md` 第 151 行）：「主對話請求有 `thinking`」。驗收檔 `docs/acceptance/D-105.md` 的 a20：第二次請求（帶 tool_result）`main_thinking=[True, False]`。
+- **根因**：第一次回應的 thinking 無 signature，`thinking::attach` 只回送有簽章的 block，續回合 assistant 訊息不以 thinking 開頭，`tool_turn_lacks_thinking` 因此停用 thinking。
+- **修正**：`attach` 改為回送非空白的 thinking（空白 block 仍不回送）。續回合主對話請求帶 `thinking`。分類器請求仍 `without_thinking`，未改。
 
 ## 行為變更
-
-- **多等最多 30 秒：** 每個動作最多 2 次分類器請求，各自 30 秒逾時，合計最多 60 秒。只有空白回應才重問；明確拒絕、無法解析、輸出達上限、HTTP 錯誤與逾時都不重問。
-- **新的失敗訊息「沒有判定結果（已重問 1 次）」：** 兩次都空白時顯示，原本顯示「回應無法解析」。
-- **新的失敗訊息「輸出達上限」：** 回應被 `max_tokens` 截斷時顯示，原本顯示「其他失敗」。
-- **分類器請求不再帶 `thinking`：** `MAX_THINKING_TOKENS` 只影響主對話。
-- **debug log：** 每次請求與結果都有 `attempt=`；空白時另記 `error=empty_response`、`stop_reason`、`thinking_chars`、`output_tokens`，不記 thinking 內容。
-
-失敗後的處理不變：互動模式詢問使用者，`-p` 拒絕該動作並以結束碼 1 結束。
-
-## 驗收條件
-
-REQ-180 的 AC-180-11～16、AC-180-18～21；AC-180-17（D-128）仍須通過。
-
-## 審查重點
-
-- 重問在 `classifier/attempt.rs`，失敗類別與指引移到 `classifier/failure.rs`。
-- D-125 的測試仍斷言不放行，只更新預期的失敗類別。
+- 端點自行產生的無簽章 thinking 現在會在工具續回合原樣回送（先前被丟棄）。
+- 真實 Anthropic 端點不回傳無簽章 thinking，此路徑只影響會回傳無簽章 thinking 的端點。
+- 本 PR 未在真實端點驗證無簽章 replay 的相容性；需 qa 於 rc 上做真實模型量測確認。
 
 ## 測試
+- 先寫測試並確認失敗：`unsigned_thinking_is_replayed_so_tool_continuation_keeps_thinking`、`non_blank_thinking_and_redacted_blocks_are_replayed` 皆 FAILED。
+- 修正後：`cargo test -p oh-my-moda-model thinking` 全數 ok（含新測試）。
+- `cargo check --workspace --tests`：Finished。
+- `cargo test --workspace --no-fail-fast`：唯一失敗 `d242_key_endpoint::request_paths::remote_control`（remote control 握手讀到 HTTP 200，疑為埠衝突，與本變更無關）；單獨重跑 `cargo test -p oh-my-moda-cli --test d242_key_endpoint remote_control` 為 ok。其餘套件全數通過。
+- `scripts/py/module_lint.py`：MODULE-LINT OK 1027。
 
-- `cargo check --workspace --tests` 通過；workspace 測試 0 failed（2312 passed）；`module_lint` 通過。
-- 新增的 9 項端到端測試在修正前全部失敗，修正後全部通過；互動模式與 `-p` 分開測，並計算分類器請求數。
-- AC-180-19（第二次請求逾時）只有單元測試：以縮短的逾時值驗證重新計時，另確認預設值為 30 秒。
+## 未做（範圍外）
+- stub 端到端測試（記錄兩次主對話請求）未加；改以 `translate_prompt` → `apply_budget` 的單元測試覆蓋同一條路徑。
+- `live_turn.rs` 的 session 歷史持久化仍只保存有簽章的 thinking（D-089），本單未改。
+- AC-180-11～16、18～21 的斷言未改。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #655 a9d94c61eb6f6ce89afd2515114131dbddb9697c（pr_merge.py）
