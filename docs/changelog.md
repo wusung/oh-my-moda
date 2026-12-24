@@ -239,7 +239,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -491,7 +491,7 @@
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。本版不支援 `*`，規則須與設定的網址完全相同（D-094）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
@@ -1046,7 +1046,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -1288,7 +1288,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -1505,7 +1505,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -1721,7 +1721,7 @@
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。本版不支援 `*`，規則須與設定的網址完全相同（D-094）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 
@@ -2293,7 +2293,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -2493,7 +2493,7 @@
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。本版不支援 `*`，規則須與設定的網址完全相同（D-094）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 
@@ -2671,7 +2671,7 @@
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。本版不支援 `*`，規則須與設定的網址完全相同（D-094）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 
@@ -2998,7 +2998,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
@@ -3182,7 +3182,7 @@
 - 專案有 `.claude/settings.json` 時，使用者層 `~/.ommd/settings.json` 整份被忽略，不是逐鍵合併；v0.10.0 起修正（D-096）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
 - `deniedMcpServers` 的 `serverUrl` 規則可能擋不住同一主機的其他網址寫法，不要當成唯一的管制手段。本版不支援 `*`，規則須與設定的網址完全相同（D-094）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 
@@ -3673,7 +3673,7 @@
 - settings 的 `env` 只讀取 `~/.claude/settings.json` 中 ommd 認得的鍵，寫在其他設定檔的 `env` 不生效；自訂變數不會傳給 Bash（D-145）
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`，或改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
-- 部分 `permissions.deny` 規則不生效（D-095、D-144）：
+- 部分 `permissions.deny` 規則不生效，預計 v0.11.0 修正（D-095、D-144）：
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
