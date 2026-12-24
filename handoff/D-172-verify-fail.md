@@ -19,3 +19,15 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-172` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #761 review agent FAIL（head f92f97b7663c2bb937359fb0c780d0541dcd47fd）
+**來源：** 任務分支 `D-172-swe-20262374` 的 PR #761 review agent FAIL（head f92f97b7663c2bb937359fb0c780d0541dcd47fd），PR https://github.com/wusung/oh-my-moda/pull/761
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-172｜實作缺陷｜`printf` 的 `%n` 會改寫 shell 變數，但仍判為唯讀（違反 FR-304-06）。`readonly/special.rs` 的 `printf()` 只擋開頭為 `-` 的第一個引數，沒有檢查格式字串。bash 內建 `printf` 的 `%n` 會把已輸出的字元數存入引數指定的變數，所以 `sh` 是 bash 時，`printf 'abc%n' PATH && ls` 會把 PATH 設成 `3`，接著執行工作目錄內的 `3/ls`。兩段都判為唯讀，不需要任何 allow 規則就免詢問執行，條件比上一輪的 `printf -v` 更寬。同一寫法也能改 `HOME`，使 `~/…` 的路徑檢查與實際讀取的檔案不同。`permission_rules/bash/allow.rs` 的 `is_harmless` 也只擋 `-` 開頭，之後的唯讀段落同樣受影響。建議:格式字串含 `%n`（含旗標、寬度、精度與長度修飾）時不算唯讀，最好只接受列出的轉換字元；兩處共用同一判定，並把 `%n` 加入固定測試、端到端測試與隨機測試片段。
+> D-172｜實作缺陷｜有無法解析的 `Read(…)` deny 或 ask 規則時，萬用字元讀取仍免詢問（違反 FR-304-19「規則無法解析時視為無法確定」，該條同時適用遞迴與萬用字元）。`unclear_rules` 只在 `readonly/files.rs` 的 `tree()` 檢查；`readonly.rs` 的 `check_wild` 對會讀取內容的命令只呼叫 `content()`，沒有看這個旗標，而 `Restrictions` 又會略過 `Form::Inert` 的規則。例如 deny 為 `Read(!x)` 或漏了右括號的 `Read(secret.txt` 時，`grep -r L1 .` 會詢問，`cat *.txt`、`head *` 卻直接執行。`tests/rules.rs` 對 `Read(!x)` 只測了 `grep -r`、`rg`、`diff`。建議:`row.reads` 的命令帶未加引號的萬用字元且 `unclear_rules` 為真時不算唯讀，並補 `cat *.txt`、`head *`、`grep L1 *` 的測試。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-172` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

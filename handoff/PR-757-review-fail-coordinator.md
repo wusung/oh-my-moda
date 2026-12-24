@@ -69,6 +69,34 @@
 > 
 > 不擋合併的邊界情況：lead 派出新單後若再編輯舊派工單，舊單的 mtime 會較新，MERGED 通知會持續到開出 PR 為止；修正時可一併處理。
 
+## 退回（head 718a24ad0be9c0ee4ff786ef3255e29c9203c8d7）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `abe52ec551ed46f0f81000d273ae53926bb158c9`；handoff/PR-757-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-757-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `2d8f86170e0370e6007d0447f33de607a407c622`；handoff/PR-757-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-757-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `bf5f8d161d8944e280e3de58a3bdb30efad0c8cd`；handoff/PR-757-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-757-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `718a24ad0be9c0ee4ff786ef3255e29c9203c8d7`；handoff/PR-757-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-757-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-757-review.md）]
+> 
+> **Head：** 718a24ad0be9c0ee4ff786ef3255e29c9203c8d7
+> **Review：** FAIL
+> 
+> - scripts/py/park_wait.py｜實作缺陷｜`scan` 以 `st is not None and st != "In Progress"` 略過任務，會漏掉所有 Redo 任務。Redo 任務在開發期間 backlog 仍是 `Redo`：swe-redo-start.sh 開 tab 時不改 backlog、派工單也寫明 swe 不改 backlog，lib-roles.sh `redo_active` 更以「最新交接單的 Task ID 在 backlog 為 Redo」辨識進行中的 Redo swe。情境：Redo 的 swe 已全部提交，lead 在派工單寫 `**等前置 PR：** #N` → `evaluate` 不看 backlog，判 CLOSE，推進器關 tab → #N 合入或關閉後，`scan` 因狀態是 Redo 而略過，不通知 lead。其他機制也補不到：work_audit.py 同樣略過非 In Progress 的 swe 單，`redo_handled` 因 `.redo-<ID>` 開工紀錄仍在而不重派（除非出現新的驗收／稽核結果或 PR 紀錄歸檔）。結果是已完成的實作留在 worktree、沒有人接續，不符 PROC-park-waiting-swe 建議 3、4。修法：停止條件不要包含 Redo（只在 Pending／Pending-Impact／Deployed／Done 時略過；重派由較大的 swe 編號判斷，已開 PR 由 `pr_opened` 判斷），同步訊息與 automation.md、roles.md、scripts.md 的停止條件文字，並在 `test_scan_backlog_not_in_progress_stops` 補 Redo 在 MERGED 與 CLOSED 時仍通知的案例
+> 
+> 已讀完整份 diff（11 檔），並對照 repo 內的 pump.sh、swe_facts.py、swe_close.py、work_audit.py、backlog.py、close_marker.py、lib-roles.sh、swe-redo-start.sh、herdr-prompt-guard.sh 與前三次退回意見。本角色沒有 Bash，以上為讀碼結論，未執行測試。這一項在前幾輪就存在而沒有被指出；前次退回曾舉「backlog 該列不是 In Progress 即略過」為例，該例沒有考慮 Redo。
+> 
+> 第 3 輪退回的三項都已修正：pump 關 tab 前套用 `swe_close.py` 的 `reassigned`／`busy`，成立即 HOLD；原 label 的 tab 仍開著或 tab list 無法解析時不發 MERGED 通知；裁決行只認結案行或既有的 swe 派工單路徑，並以快照排除停放時已有的內容。舊單再編輯的邊界情況也已改用 swe 編號判斷。hook 仍只在 handoff 階段且 park_wait.py 回 exit 0 時放行，查詢失敗照擋。checks.md 列的疑似憑證是受保護路徑說明與既有測試行，本 PR 沒有新增憑證內容。
+> 
+> 不擋合併的邊界情況，修正時可一併處理。其一：前置 PR 狀態有 300 秒快取，PR 剛關閉時 `scan` 仍可能讀到 OPEN 並更新快照；lead 若在這段時間就寫下裁決行，該行會被當成停放時已有的內容，之後仍會收到裁決通知，須再寫一行新的才停。其二：worktree 只有未追蹤檔時判 HOLD，推進器不催也不關 tab，沒有人會被告知要清理，名額會佔到前置 PR 有結果為止。
+
 ## Reply
 
 **Received（coordinator 2026-12-24 10:26:44）：** 兩項：① scan 改以 PR 紀錄內容（分支／Head／已合入，含 handoff/archive/）判斷已開 PR，不比 mtime，補「開 PR 後再寫 Reply」測試；② 前置 PR CLOSED 後加停止條件（backlog 該列非 In Progress 或派工單已結案即略過，同 work_audit），補測試。交背景修正後重推。
