@@ -232,4 +232,20 @@ pub mod content;
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-329-3-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit 95d9c2197412868d6c1a55b6a1ebf7b64e78747e
+未跑測試
+
+第 4 項原始輸出：
+=== STATUS ===
+=== SHOW --STAT ===
+commit 95d9c2197412868d6c1a55b6a1ebf7b64e78747e
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 17:46:55 2026 +0800
+
+    SA-329: 判斷 @路徑 引用的讀取權限並彙整附件（試跑）
+
+ oh-my-moda/crates/oh-my-moda-agent/src/mentions.rs |  2 +
+ .../crates/oh-my-moda-agent/src/mentions/access.rs | 55 ++++++++++++++++
+ .../oh-my-moda-agent/src/mentions/collect.rs       | 46 ++++++++++++++++
+ .../oh-my-moda-agent/src/mentions/collect/tests.rs | 73 ++++++++++++++++++++++
+ 4 files changed, 176 insertions(+)
