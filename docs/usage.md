@@ -364,7 +364,8 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI。
   - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到。
   - `ommd plugin prune` 不會清理任何外掛。
-  - 要在 CI 檢查外掛，請用 `ommd plugin validate`，有錯時結束碼為 1。驗證目錄時不檢查 `plugin.json`，請兩個都執行：
+  - `ommd plugin update` 只會更新從 git 位址安裝的外掛（v0.9.0 起）。指定的外掛是從本機安裝或沒有安裝時，不會更新，結束碼仍為 0；請勿以結束碼判斷是否已更新。v0.8.0 不能從 git 位址安裝，這個命令沒有作用。
+  - 要在 CI 檢查外掛，請用 `ommd plugin validate`，有錯時結束碼為 1。驗證目錄時不檢查 `plugin.json`，檔案損壞仍顯示通過（D-264），請兩個都執行：
 
     ```bash
     ommd plugin validate ./my-plugin
@@ -3356,7 +3357,7 @@ ommd plugin install https://github.com/owner/repo.git # HTTPS（.git 可省略�
 ommd plugin install owner/repo                        # 簡寫，固定指向 github.com
 ommd plugin install owner/repo --json                 # 輸出 JSON 報告
 ommd plugin list                                      # 來源欄顯示 git 位址
-ommd plugin update repo                               # 重新 clone 並換版；不帶名稱時更新全部
+ommd plugin update repo                               # 重新 clone 並換版；不帶名稱時更新全部 git 來源外掛
 ```
 
 - 安裝前會印出來源位址；使用 `--json` 時印到 stderr，不會混進 JSON 輸出。外掛自帶的安裝命令照原本規則執行。
@@ -3366,7 +3367,7 @@ ommd plugin update repo                               # 重新 clone 並換版�
 - 不支援 `#ref` 指定分支或 tag。
 - 原有的來源行為不變：本機路徑、`.zip`、不是 `<owner>/<repo>` 形式的 http(s) URL，以及不含 `/` 的 marketplace 名稱。
 
-已知限制：`plugin update` 更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
+已知限制：`plugin update` 只更新 git 來源的外掛，指定其他來源或沒有安裝的外掛時不會更新，結束碼仍為 0（D-263）；更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
 （對應 SA-134 / REQ-125）
 
