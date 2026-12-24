@@ -39,3 +39,5 @@
 - 新增 scripts/py/push_race.py：完整 push 輸出中每一行 `! [rejected]`／`! [remote rejected]` 都是 main 且原因含 fetch first／non-fast-forward／cannot lock ref → 撞 PR 合併；其餘（tag 被拒、hook 拒絕、無被拒行、main 與 tag 同時被拒）照舊。狀態檔 docs/coordination/.push-race.json：首次 SKIP、超過 10 分鐘未通知過則通知一次、已通知則 SKIP；壞檔或未來時間重新起算；PUSH OK 時清除。
 - push-remote.sh（+10／−2，只改一般模式推 main 與只補推 tag）：撞合併 → `PUSH SKIP 推 main 與 PR 合併撞時間（…）` exit 0；持續 >10 分鐘 → 現行 fail()（加「已持續 N 分鐘」）；失敗紀錄保留 `! [rejected]` 行。不 force、不重推，push_policy／gitleaks 順序不變。scripts.md、release.md 同 commit。
 - 測試：test_push* 23 項 OK、push-remote-branch-test E2E PASS 100（新第 12 段：真實 fetch first、cannot lock ref → SKIP；11 分鐘 → 通知一次；tag 被拒、gitleaks、push_policy DENY 不變；換回舊版第 12 段 8 項失敗）、bash_lint OK、module_lint OK、doc-refs E2E PASS 334。pr-flow-test E2E FAIL 1/293：第 20 段 SAFE（真 repo 的 pr/ 分支、.pr-land-*、pr-approved 前後相同），推測為 25 分鐘測試期間其他流程改動；未逐項證實，以 PR 的 CI scripts-e2e 為準。
+
+**Done（coordinator 2026-12-24 08:51:39）：** PR #734（pr/push-race-quiet）已於 2026-12-23 20:44Z 合入 main，修正範圍 1～5 全部生效；結案。
