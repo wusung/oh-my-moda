@@ -52,7 +52,11 @@
 - **FR-331-01：** 功能完成前，`plugin eval` 與 `plugin test` 一律 exit 1，stderr 說明尚未支援並建議 `ommd plugin validate`；不得印出 `In a full implementation`。`--help` 的說明同步加註。
 - **FR-331-02：** `plugin test` 在 CC 是執行 mod 的測試。ommd 沒有 mod，維持 FR-331-01 的結果，直到另有需求。
 - **FR-331-20 其他沒有實際功能的外掛命令（PM 擴大，D-263）：**
-  - `plugin configure`、`plugin restore-set-aside`、`plugin tag`：尚未實作的部分 exit 1，stderr 說明尚未支援；找不到外掛也 exit 1。已有實際作用的部分維持。
+  - `plugin configure`、`plugin restore-set-aside`、`plugin tag`：目前完全沒有實際作用，已安裝的外掛也顯示找不到。因此不查詢外掛，一律 exit 1，stderr 說明尚未支援，不得說找不到外掛。
+  - `plugin update`：是否已安裝以安裝紀錄為準，不看載入清單。
+    - 指定名稱：git 來源照現行方式更新。已安裝但不是 git 來源 → exit 1，說明這種來源尚未支援更新、版本沒有改變。沒有安裝 → exit 1，說明沒有安裝。
+    - 不帶名稱：更新 git 來源，並列出沒有更新的外掛與原因。沒有更新失敗時 exit 0，否則 exit 1；來源不支援更新不算失敗。
+    - marketplace 來源的更新屬 SA-324。
   - `plugin prune`：說明沒有可移除的項目，exit 0，不得宣稱已清理。ommd 不會自動安裝相依外掛。
   - `marketplace` 的假實作由 SA-083 處理。
 
@@ -122,7 +126,11 @@
 
 **第 0 批**
 - AC-331-01（FR-01、02）：`plugin eval`、`plugin test` 對正確的外掛、不存在的路徑、網址 → 都是 exit 1，stderr 說明尚未支援；輸出沒有 `full implementation`。第 1 批合入後，`plugin eval` 的部分由 AC-331-02 起取代。
-- AC-331-14（FR-20）：`configure nope`、`restore-set-aside nope`、`tag` → exit 1，stderr 說明原因；`prune`（有載入外掛與沒有外掛各一次）→ exit 0，輸出沒有 `completed`。各命令的輸出都沒有 `full implementation`。
+- AC-331-14（FR-20）：各命令的輸出都沒有 `full implementation`。
+  - `configure`、`restore-set-aside`、`tag`，對已安裝與未安裝的外掛各一次 → exit 1，stderr 說明尚未支援，沒有「找不到外掛」的文字。
+  - `prune`，有安裝外掛與沒有外掛各一次 → exit 0，說明沒有可移除的項目，沒有宣稱已清理。
+  - `update`：git 來源（本機 git 伺服器有新版本）→ exit 0，`plugin list` 顯示新版本；本機路徑來源 → exit 1，說明尚未支援，版本與檔案不變；`nope` → exit 1，說明沒有安裝。
+  - 不帶名稱，同時安裝 git 來源與本機路徑來源 → 前者更新，後者列出原因，exit 0；git 伺服器關閉 → exit 1，原版本仍可使用。
 
 **第 1 批**
 - AC-331-02（FR-03～07、12、13）：E1～E4、E7～E9、E11、E17 → 結束碼、分數、執行次數與表格相同。
