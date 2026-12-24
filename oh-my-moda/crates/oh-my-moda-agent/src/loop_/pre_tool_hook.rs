@@ -3,7 +3,7 @@
 //! 一次工具呼叫只呼叫一次 [`AgenticLoop::prepare_call`]；之後的判定、詢問與執行都用 [`Prepared`]。
 use super::prompt_answer::PromptAnswer;
 use super::{updated_input, AgenticLoop, ToolPermission};
-use crate::tool::worktree_access;
+use crate::tool::{worktree_access, Loss};
 use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
 use oh_my_moda_hooks::{claude_tool_name, PreToolUseDecision};
@@ -31,6 +31,8 @@ pub(super) struct Prepared {
     /// `args` 是生效參數；其餘與模型的呼叫相同。
     pub call: ToolCall,
     pub hook: HookGate,
+    /// 以生效參數執行會造成的損失（D-249）；詢問與執行都用這一份。
+    pub loss: Option<Loss>,
     /// hook 擋下，或 `updatedInput` 無效；內容是給模型的完整訊息。
     pub denied: Option<String>,
     /// 不阻擋的 hook 失敗（D-075）。
@@ -67,10 +69,24 @@ impl HookGate {
     }
 }
 
+impl ToolPermission {
+    /// 詢問的原因附上這次呼叫會造成的損失。
+    pub(super) fn with_loss(self, loss: Option<&Loss>) -> Self {
+        let Some(loss) = loss else { return self };
+        let add = |reason: String| format!("{reason}. {}", loss.text);
+        match self {
+            Self::NeedsPrompt(reason) => Self::NeedsPrompt(add(reason)),
+            Self::ClassifierFailed(reason) => Self::ClassifierFailed(add(reason)),
+            Self::HookAsk(ask) => Self::HookAsk(HookAsk { reason: add(ask.reason), ..ask }),
+            decided @ (Self::Allow | Self::Deny(_)) => decided,
+        }
+    }
+}
+
 impl AgenticLoop {
     /// 執行符合的 hook。不在工具清單的工具不執行 hook（FR-004-07 第 1 步），由執行端回報找不到工具。
     pub(super) async fn prepare_call(&self, call: &ToolCall) -> Prepared {
-        let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), denied: None, notices: Vec::new() };
+        let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), loss: None, denied: None, notices: Vec::new() };
         let Some(tool) = self.tools.get(&call.name) else { return prepared };
         let cwd = std::env::current_dir().unwrap_or_default();
         let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
@@ -100,6 +116,7 @@ impl AgenticLoop {
                 Err(message) => prepared.denied = Some(message),
             }
         }
+        prepared.loss = tool.loss(&prepared.call.args);
         prepared
     }
 
@@ -109,7 +126,7 @@ impl AgenticLoop {
             return ToolPermission::Deny(message.clone());
         }
         let ToolCall { name, args, .. } = &prepared.call;
-        self.registered_target_gate(name, args, self.file_target(name, args).as_ref(), &prepared.hook).await
+        self.registered_target_gate(name, args, self.file_target(name, args).as_ref(), &prepared.hook).await.with_loss(prepared.loss.as_ref())
     }
 
     /// 回答 hook 的 `ask`：`--permission-prompt-tool` 或終端詢問，沒有「不再詢問」。

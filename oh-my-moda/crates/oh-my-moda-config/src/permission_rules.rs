@@ -106,7 +106,8 @@ pub const KNOWN_TOOLS: &[&str] = &[
     "enterplanmode",
     "enterworktree",
     "exitplanmode",
-    "exitreeworktree",
+    "exitworktree",
+    "exitworktreetool",
     "askuserquestion",
     "toolsearch",
     "monitor",
@@ -606,6 +607,12 @@ pub(crate) fn glob_match(pattern: &str, value: &str) -> bool {
     pi == p.len()
 }
 
+/// 規則的工具名是否指 `tool`（都是小寫）。`ExitWorktree` 在 ommd 的名稱是 `ExitWorktreeTool`，兩種寫法都有效（D-249）。
+pub(crate) fn same_tool(rule: &str, tool: &str) -> bool {
+    let is_exit = |name: &str| matches!(name, "exitworktree" | "exitworktreetool");
+    rule == tool || (is_exit(rule) && is_exit(tool))
+}
+
 /// 判斷單一規則是否匹配（tool_name 為 Claude Code 工具名，比對不分大小寫）。
 /// 無法解析的規則一律不命中（由 [`invalid_deny_rules`] 回報）。
 pub fn rule_matches(rule: &str, tool_name: &str, main_arg: Option<&str>) -> bool {
@@ -621,7 +628,7 @@ pub fn rule_matches(rule: &str, tool_name: &str, main_arg: Option<&str>) -> bool
     let name_match = if tool_l.contains('*') {
         glob_match(&tool_l, &name_l)
     } else {
-        tool_l == name_l
+        same_tool(&tool_l, &name_l)
     };
     if !name_match {
         return false;

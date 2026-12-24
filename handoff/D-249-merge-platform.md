@@ -37,3 +37,5 @@
 - 修正前的失敗紀錄與驗收對應表在交接單 `handoff/D-249-swe-20262371.md`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #766 262893ba4724065deddecab9ad6a9b3b7b77f097（pr_merge.py）

@@ -50,3 +50,5 @@ f339e844e D-263: 沒有實際功能的 plugin 子命令不再回報成功，upda
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #767 4c12c491c2b6ed00e1ed2da025a63df761ed9283（pr_merge.py）

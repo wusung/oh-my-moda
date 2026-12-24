@@ -42,17 +42,20 @@
 用法：
   acc_stale.py --root R [--deployed H] <ID>        exit 0＝過期、1＝未過期或沒有驗收檔；印一行 `ACC-STALE <ID> <原因>`／`ACC-FRESH <ID>`／`ACC-NONE <ID>`
   acc_stale.py --root R [--deployed H] plan <ID…>  乾跑：每個 ID 印一行（同上），最後一行 `ACC-PLAN <過期數>/<總數>`；exit 0
+                                                   （推進器規則 6 以此一次查全部 ID；同一程序內相同的 git 查詢只跑一次，MemoCtx）
   acc_stale.py --root R pending <ID…>              每個待 PM 判定的 ID 印一行（只印 ID）；有任一 exit 0，沒有 exit 1
   acc_stale.py verdict < 驗收檔                     最新一輪最後一個判定行：印 PASS／FAIL；沒有判定或是 WITHDRAWN → 不印；exit 0
 """
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import backlog  # noqa: E402
 import deploy_picks  # noqa: E402
+import path_log_cache  # noqa: E402
 import pr_lib as L  # noqa: E402
 
 ID_RE = re.compile(r"^[A-Za-z]+-[0-9A-Za-z-]+$")
@@ -61,6 +64,74 @@ VERDICT_RE = re.compile(r"(?m)^\s*ACCEPTANCE (PASS|FAIL|WITHDRAWN)")
 QA_RESULT_RE = re.compile(r"(?m)^\s*\**QA (?:實測|重驗)\**\s*[:：]\s*\**(?:PASS|FAIL)")
 DEPLOY_RE = re.compile(r"部署\s*`?ommd`?\s*@\s*`?([0-9a-f]{7,40})\b")
 STAMP = Path.home() / ".local" / "state" / "oh-my-moda" / "deployed.json"
+
+
+class MemoCtx(L.Ctx):
+    """plan（推進器規則 6 一次查全部 ID）：同一程序內相同的 git 唯讀查詢只跑一次；`show <rev>:<路徑>`／`cat-file -e <rev>:<路徑>`
+    改由一支常駐 `git cat-file --batch` 回答（blob 內容與 git show 相同，換行同 text 模式正規化；非 blob 退回原指令）。
+    PUMP-perf 2026-12-24：check 每個 ID 都跑兩次 main 全歷史 git log（code_commit_after／task_merge_after／task_commits）
+    與逐 commit 的 git show，逐 ID 呼叫一輪 153 項 180～250 秒；結果與逐 ID 呼叫相同（tests/test_acc_stale_plan.py）。"""
+
+    SPEC = re.compile(r"^[^\s:]+:[^\s]+$")
+
+    def __init__(self, root, cache=None):
+        super().__init__(root)
+        self.memo, self.cat, self.statuses = {}, None, None
+        self.paths = path_log_cache.PathLogCache(super().git, cache) if cache else None   # accept_facts.py：驗收檔 git log 增量快取
+
+    def __del__(self):
+        """結束常駐的 cat-file（stdin 關閉即自行結束）。"""
+        cat, self.cat = getattr(self, "cat", None), False
+        if cat:
+            try:
+                cat.stdin.close()
+                cat.wait(timeout=10)
+                cat.stdout.close()
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                cat.kill()
+
+    def lookup(self, spec):
+        """→ (物件型別, 內容)：不存在 → ("missing", None)；常駐程序失敗 → (None, None)（呼叫端退回原指令）。"""
+        try:
+            if self.cat is None:
+                self.cat = subprocess.Popen(["git", "-C", str(self.root), "cat-file", "--batch"], stdin=subprocess.PIPE,
+                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            self.cat.stdin.write(spec.encode() + b"\n")
+            self.cat.stdin.flush()
+            head = self.cat.stdout.readline().decode("utf-8", "replace").split()
+            if len(head) == 2 and head[1] == "missing":
+                return "missing", None
+            if len(head) != 3 or not head[2].isdigit():
+                raise ValueError(head)
+            data = self.cat.stdout.read(int(head[2]) + 1)[:-1]
+        except (OSError, ValueError):
+            self.cat = False
+            return None, None
+        return head[1], data.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+
+    def fast(self, args):
+        """show <rev>:<路徑>（blob）／cat-file -e <rev>:<路徑> → (rc, stdout, stderr)；其他或無法判定 → None。"""
+        if self.cat is False or not self.SPEC.match(args[-1]) or args[:-1] not in (("show",), ("cat-file", "-e")):
+            return None
+        kind, data = self.lookup(args[-1])
+        if kind is None:
+            return None
+        if args[0] == "cat-file":
+            return (1, "", "") if kind == "missing" else (0, "", "")
+        if kind == "missing":
+            return 128, "", ""
+        return (0, data, "") if kind == "blob" else None
+
+    def git(self, *args, timeout=120, input=None):
+        if input is not None:
+            return super().git(*args, timeout=timeout, input=input)
+        if args not in self.memo:
+            if self.paths and len(args) >= 5 and args[0] == "log" and not args[1].startswith("-") \
+                    and args[2].startswith("--format=") and args[3] == "--":
+                self.memo[args] = self.paths.log(args[1], args[2][len("--format="):], args[4:])
+            else:
+                self.memo[args] = self.fast(args) or super().git(*args, timeout=timeout)
+        return self.memo[args]
 
 
 def latest_round(text):
@@ -214,6 +285,13 @@ def touches_code(ctx, c):
 
 
 def task_status(ctx, i):
+    if isinstance(ctx, MemoCtx):   # plan：backlog 只讀、只解析一次（backlog.statuses 與逐 ID status 取同一列）
+        if ctx.statuses is None:
+            try:
+                ctx.statuses = backlog.statuses((ctx.root / backlog.PATH).read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                ctx.statuses = {}
+        return ctx.statuses.get(i)
     try:
         return backlog.status((ctx.root / backlog.PATH).read_text(encoding="utf-8", errors="replace"), i)
     except OSError:
@@ -275,7 +353,7 @@ def main(argv):
     if len(argv) < 3 or argv[0] != "--root":
         print("ACC-ERROR 用法：acc_stale.py --root R [--deployed H] <ID> | plan <ID…> | pending <ID…>；acc_stale.py verdict < 驗收檔")
         return 2
-    ctx = L.Ctx(argv[1])
+    ctx = (MemoCtx if "plan" in argv[2:5] else L.Ctx)(argv[1])   # plan：git 查詢記憶化（PUMP-perf）
     dep = None
     if argv[2] == "--deployed" and len(argv) >= 5:
         dep, argv = argv[3], argv[:2] + argv[4:]

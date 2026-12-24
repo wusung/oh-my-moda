@@ -6,7 +6,7 @@
 //! （deny > ask > allow）。裸工具名的 deny（如 `Bash`）另將該工具自模型可用工具移除。
 //! 無效項目（未知工具、語法錯誤）不套用，回傳警告字串，程式繼續執行（FR-013-06）。
 
-use crate::permission_rules::{bash::compound_allow_note, check_rule_in, mcp_fully_denied, RuleList};
+use crate::permission_rules::{bash::compound_allow_note, check_rule_in, mcp_fully_denied, same_tool, RuleList};
 use crate::settings::Settings;
 
 /// 依逗號或空白切分工具清單；括號內的空白與逗號不切（`"Bash(git *) Edit"` → 兩項）。
@@ -103,7 +103,7 @@ pub fn apply_tool_rules(settings: &mut Settings, cli_allowed: &[String], cli_dis
 pub fn builtin_fully_denied(settings: &Settings, internal: &str) -> bool {
     settings.permissions.deny.iter().any(|r| {
         let (tool, has_pattern) = rule_tool(r);
-        (!has_pattern && tool.eq_ignore_ascii_case(internal)) || mcp_fully_denied(r, internal)
+        (!has_pattern && same_tool(&tool.to_ascii_lowercase(), &internal.to_ascii_lowercase())) || mcp_fully_denied(r, internal)
     })
 }
 
