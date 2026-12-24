@@ -129,10 +129,10 @@ fn old_user_config_path() -> PathBuf {
 
 /// 讀取配置檔（不存在則回傳空映射）。
 pub fn load_config(path: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
-    if !path.exists() {
+    if !oh_my_moda_config::link_registry::exists(path) {
         return Ok(BTreeMap::new());
     }
-    let content = fs::read_to_string(path)
+    let content = oh_my_moda_config::link_registry::read_to_string(path)
         .with_context(|| format!("failed to read MCP config {}", path.display()))?;
     let value: serde_json::Value = serde_json::from_str(&content)
         .with_context(|| format!("invalid MCP config JSON: {}", path.display()))?;

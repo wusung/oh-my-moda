@@ -411,7 +411,7 @@ pub fn writable_settings_path() -> PathBuf {
     }
     for f in ["ommd.json", ".claude/settings.json"] {
         let p = PathBuf::from(f);
-        if p.exists() {
+        if crate::link_registry::exists(&p) {
             return p;
         }
     }
@@ -422,7 +422,7 @@ pub fn writable_settings_path() -> PathBuf {
         ".claude/settings.yml",
     ] {
         let p = PathBuf::from(f);
-        if p.exists() {
+        if crate::link_registry::exists(&p) {
             return p;
         }
     }
@@ -448,7 +448,7 @@ fn is_yaml_path(path: &Path) -> bool {
 
 fn read_json_object(path: &Path) -> Result<serde_json::Map<String, serde_json::Value>, String> {
     let content =
-        std::fs::read_to_string(path).map_err(|e| format!("無法讀取 {}：{e}", path.display()))?;
+        crate::link_registry::read_to_string(path).map_err(|e| format!("無法讀取 {}：{e}", path.display()))?;
     let value: serde_json::Value = serde_json::from_str(&content).map_err(|e| {
         format!(
             "{} 不是合法的 JSON（{}）；為避免破壞手寫設定，未自動修改",
@@ -474,7 +474,7 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
             list.as_str()
         ));
     }
-    let mut root = if path.exists() {
+    let mut root = if crate::link_registry::exists(path) {
         read_json_object(path)?
     } else {
         serde_json::Map::new()
@@ -509,7 +509,7 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
 
 /// 自 settings 檔移除完全符合的規則（允許移除無效規則）。回傳是否有移除。
 pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<bool, String> {
-    if !path.exists() {
+    if !crate::link_registry::exists(path) {
         return Ok(false);
     }
     if is_yaml_path(path) {

@@ -2,7 +2,7 @@
 //!
 //! - [`availability`]：實際執行一次 `bwrap`，整個行程共用結果。
 //! - [`bwrap`]：把命令包成 `bwrap … sh -c`，並在結束後收尾；[`mounts`] 決定各路徑可寫、唯讀或隱藏，
-//!   [`session`] 記住會話中已固定的路徑。
+//!   [`mount_check`] 在命令執行前核對掛載結果，[`session`] 記住會話中已固定的路徑，[`registry`] 登記命令能換掉的符號連結。
 //! - [`shell_command`] 是 `BashTool` 啟動命令的唯一入口。沙箱設定由 agent loop 以 [`scope`] 帶入，
 //!   主會話、子代理與遠端控制都經過同一處；不經 loop 的呼叫（使用者輸入的 `/run`）沒有沙箱。
 //! - 網路在 SA-336 完成前只檢查命令文字（[`bash_deny_reason`]），可以繞過。
@@ -17,11 +17,19 @@ pub mod availability;
 #[cfg(target_os = "linux")]
 mod bwrap;
 #[cfg(target_os = "linux")]
+mod mount_check;
+#[cfg(target_os = "linux")]
 mod mounts;
+#[cfg(target_os = "linux")]
+mod owner;
 #[cfg(target_os = "linux")]
 mod placeholder;
 #[cfg(target_os = "linux")]
 mod policy;
+#[cfg(target_os = "linux")]
+mod registry;
+#[cfg(target_os = "linux")]
+mod restore;
 #[cfg(target_os = "linux")]
 mod session;
 #[cfg(not(target_os = "linux"))]
@@ -42,9 +50,19 @@ pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, run: F) -> F::Outp
 
 /// 載入設定後呼叫：可寫與受限的路徑在這時解析並固定，之後命令換掉符號連結也不會改變。
 pub fn fix_paths(settings: &SandboxSettings) {
+    // 附加目錄不論沙箱是否啟用都要固定（D-227）。
+    if let Ok(cwd) = std::env::current_dir() {
+        oh_my_moda_config::block::additional_directories(&cwd);
+    }
     if settings.enabled {
         bwrap::fix_paths(&settings.filesystem);
     }
+}
+
+/// ommd 啟動、載入設定之前呼叫：先前的 ommd 異常結束時，還原沙箱命令換掉的符號連結（D-226）。
+pub fn recover_links() {
+    #[cfg(target_os = "linux")]
+    registry::recover_at_startup();
 }
 
 /// 執行 `command` 的行程；進沙箱時另回傳 [`SandboxRun`]，命令結束後以它收尾。

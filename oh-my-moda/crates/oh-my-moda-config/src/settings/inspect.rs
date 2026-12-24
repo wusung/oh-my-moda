@@ -86,7 +86,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
     }
     // 非 managed 層：逐層列出（D-096：各層深合併，規則跨層串接）
     for (layer, path) in candidate_settings_paths() {
-        if !path.exists() {
+        if !crate::link_registry::exists(&path) {
             continue;
         }
         if is_user_claude_settings(&path) {
