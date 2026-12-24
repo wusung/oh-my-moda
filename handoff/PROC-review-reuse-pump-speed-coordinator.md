@@ -23,3 +23,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 20:38:48）：** 接手，分兩張 PR 派背景 agent 實作：PR-A（併 main 沿用 PASS 判定，fail closed，四條件＋反例測試）、PR-B（推進器單輪 < 120 秒，依 pump-timing.log 找最慢規則，行為不變，附前後耗時）。完成後審 POLICY、衝突標記並寫 Done。
+
+**Done（coordinator ）：** PR #793（pr/review-reuse，head 8383487475）已開，POLICY auto、無衝突標記。併 main 沿用 PASS：review_reuse.py 四條件（PASS 且成立、舊 head 為祖先、合併 commit 限定 origin/main 一側且 tree 等於 merge-tree 重算、無附帶條件）＋fetch 失敗即重審；沿用寫「沿用判定」行並保存 PASS、patrol.log 一行。12 項測試；每條檢查拿掉都有對應反例失敗（冗餘的 rc 行與 PASS 讀出單獨拿掉不失敗，已說明）。PR-B（推進器 120 秒）另派，進行中。待 review／CI 與合併後寫最終結案。
