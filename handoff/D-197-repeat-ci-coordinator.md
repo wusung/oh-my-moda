@@ -20,3 +20,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-25 04:13:02）：** 接手。派背景 agent 在 pr/repeat-d197 新增 ci.yml 的 repeat-d197 job（僅 workflow_dispatch，7 檔各 20 輪、並行 7 行程；build 快取與 build-test 相同）。敏感路徑，PR 標示只審不合，由使用者在 GitHub 合併。
+
+**Reply（coordinator 2026-12-25 04:15:45）：** repeat-d197 job 已開 PR #810（pr/repeat-d197，head f78eb2431）。job 名稱 repeat-d197；觸發：僅 workflow_dispatch（其他事件 skipped，其他 job 條件未改）；內容：build 同 build-test 快取（save-if false），7 行程並行 × 20 輪，任一次失敗 job FAIL。PR 說明標示敏感路徑、只審不合。**需 lead 決定：** pr_policy 判 POLICY auto，推進器會自動合併（與只審不合的裁決不符），已請 lead 擋住或同意。合併後由使用者或 platform 手動觸發一次，結果寫 docs/test-reports/D-197-repeat.md。
