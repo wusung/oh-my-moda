@@ -22,7 +22,7 @@ mod term;
 
 pub(crate) use live::{can_show_live, finish_live};
 pub use resize::{can_return, leave_lines};
-pub use term::{emergency_restore, KeyMode};
+pub use term::{emergency_restore, set_bracketed_paste, KeyMode};
 
 use crate::{dialogue, input_queue};
 use layout::{Content, Layout};

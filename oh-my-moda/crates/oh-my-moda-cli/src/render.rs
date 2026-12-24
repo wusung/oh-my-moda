@@ -4,15 +4,14 @@
 //! (REQ-154). No TUI framework; plain text plus optional ANSI SGR.
 //!
 //! Behaviour contract:
-//! - Submitted messages are printed by `crate::dialogue` (REQ-315 FR-315-02). Stdin ICANON/ECHO
-//!   are left enabled for the whole session (D-018): the line discipline
-//!   echoes each typed character as it is received and handles erase
-//!   (backspace) itself, so typed input is visible per keystroke and
-//!   editable before Enter. Lines typed ahead of the prompt are kernel-echoed
-//!   at type time and are never re-printed by the application
-//!   (FR-154-04/05, as ruled in D-018: the whole-session ECHO-off design of
-//!   SA-154 is void). Non-TTY stdin: no prompt, no echo, assistant text
-//!   only (FR-154-12).
+//! - Submitted messages are printed by `crate::dialogue` (REQ-315 FR-315-02).
+//!   On a TTY the input is read key by key (REQ-285 FR-285-01, replacing the D-018 cooked mode):
+//!   the bottom bar echoes and edits the line itself (`bottom_bar::edit`), so typed characters
+//!   appear per keystroke before Enter and Backspace removes one character. Typed-ahead bytes stay
+//!   in `stdin_gate` pending and are replayed into the input row; they are never printed twice
+//!   (FR-154-04/05). Where the terminal is too small for the bottom bar, input stays line-based
+//!   (REQ-285 FR-285-01 exception). Non-TTY stdin: no prompt, no echo, assistant text only
+//!   (FR-154-12).
 //! - Assistant answers are wrapped in a blank line, a literal `assistant`
 //!   marker line, the answer, and a trailing blank line (FR-154-01/02).
 //!   The marker is a fixed, greppable ASCII string.

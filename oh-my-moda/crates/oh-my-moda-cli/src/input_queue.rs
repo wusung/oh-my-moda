@@ -120,7 +120,7 @@ impl Queue {
                         editor.prepend(recalled);
                     }
                 }
-                Fed::Pending | Fed::Eof => break,
+                Fed::Pending | Fed::Eof(_) => break,
             }
         }
         let draft = editor.to_bytes();

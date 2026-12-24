@@ -46,8 +46,8 @@ pub enum Fed {
     Line(Line),
     /// 按下 ↑，附其後尚未處理的位元組；只有 [`Editor::reporting_up`] 會回報。
     Up(Vec<u8>),
-    /// 空行按 Ctrl+D。
-    Eof,
+    /// 空行按 Ctrl+D，附其後尚未處理的位元組（同一批的第二次 Ctrl+D 不得遺失）。
+    Eof(Vec<u8>),
 }
 
 #[derive(Debug, Default)]
@@ -114,6 +114,10 @@ impl Editor {
                 self.feed_paste(b);
                 continue;
             }
+            // 單獨的 ESC 鍵後接一般按鍵：ESC 丟棄，該位元組照常處理（AC-285-09）。
+            if self.esc == [ESC] && !matches!(b, b'[' | b'O') {
+                self.esc.clear();
+            }
             if !self.esc.is_empty() {
                 if self.feed_escape(b) && self.report_up {
                     return Fed::Up(bytes[i + 1..].to_vec());
@@ -139,7 +143,7 @@ impl Editor {
                     self.clear();
                     return Fed::Line(line);
                 }
-                0x04 if self.is_empty() => return Fed::Eof,
+                0x04 if self.is_empty() => return Fed::Eof(bytes[i + 1..].to_vec()),
                 // Backspace 先丟掉未完成的序列（不算不合法），沒有才刪前一個項目。
                 0x7f | 0x08 => {
                     if self.partial.is_empty() {
@@ -156,7 +160,9 @@ impl Editor {
                     self.flush_partial();
                     self.erase_word();
                 }
-                b'\t' | 0x20..=0x7e => {
+                // 自己打的 Tab 不成為文字（AC-285-09）；貼上內容中的 Tab 保留（paste 路徑）。
+                b'\t' => self.flush_partial(),
+                0x20..=0x7e => {
                     self.flush_partial();
                     self.items.push(Item::Char(b as char));
                 }
@@ -164,10 +170,7 @@ impl Editor {
                 _ => self.flush_partial(),
             }
         }
-        // 單獨的 ESC 鍵不等後續位元組，避免吃掉下一個字。
-        if self.esc == [ESC] {
-            self.esc.clear();
-        }
+        // 結尾的單獨 ESC 保留到下一批位元組再判定（序列可能分次到達）。
         Fed::Pending
     }
 

@@ -161,7 +161,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let bracketed_enabled = render::interactive();
     if bracketed_enabled {
         print!("\x1b[?2004h");
-        let _ = io::stdout().flush();
+        let _ = io::stdout().flush(); oh_my_moda_cli::bottom_bar::set_bracketed_paste(true);
     }
     let mut paste_state = PasteState::new(
         args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir),
@@ -174,7 +174,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let restore_bracketed = || {
         if bracketed_enabled {
             print!("\x1b[?2004l");
-            let _ = io::stdout().flush();
+            let _ = io::stdout().flush(); oh_my_moda_cli::bottom_bar::set_bracketed_paste(false);
         }
     };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
