@@ -113,7 +113,7 @@ fn ac_304_18_grep_options() {
     let fx = Fx::new();
     fx.read_only(&[
         "grep -rn x .", "grep -rn L1", "grep -c L1 a.txt", "grep -e L1 -A2 a.txt", "grep --ignore-case --file=a.txt b.txt", "grep -f a.txt b.txt",
-        "grep -rn --include='*.txt' L1 .", "grep -rn L1 --include=*.txt .", "grep -m 1 --color=auto L1 a.txt", "grep /etc/passwd a.txt",
+        "grep -rn --include='*.txt' L1 .", "grep -rn L1 '--include=*.txt' .", "grep -m 1 --color=auto L1 a.txt", "grep /etc/passwd a.txt",
     ]);
     fx.asks(&[
         "grep --filter='*:touch z' L1 a.txt", "grep --pager=cat L1 a.txt", "grep --view=cat L1 a.txt", "grep --config=a.txt L1 a.txt",

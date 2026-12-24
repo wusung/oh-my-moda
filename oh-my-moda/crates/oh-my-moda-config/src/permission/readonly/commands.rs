@@ -82,6 +82,11 @@ const fn digits(spec: Spec) -> Spec {
     Spec { digits: true, ..spec }
 }
 
+/// 第一個引數是樣式，除非以選項指定。
+const fn pattern(spec: Spec) -> Spec {
+    Spec { pattern: &["e", "regexp", "f", "file"], ..spec }
+}
+
 const HASH: Spec = flags("btz", &["binary", "tag", "text", "zero"]);
 
 const LS: Spec = values(
@@ -175,7 +180,7 @@ const COMMANDS: &[Row] = &[
     own("find", special::find),
     reads("fold", digits(values(flags("bcs", &["bytes", "characters", "spaces"]), "w", &["width"]))),
     free("free"),
-    Row { args: Args::Search(GREP), env: &["GREP_OPTIONS"], ..reads("grep", GREP) },
+    Row { args: Args::Search(pattern(GREP)), env: &["GREP_OPTIONS"], ..reads("grep", GREP) },
     reads("head", digits(values(flags("qvz", &["quiet", "silent", "verbose", "zero-terminated"]), "cn", &["bytes", "lines"]))),
     reads("hexdump", files(values(flags("bcCdovx", &["canonical", "no-squeezing", "one-byte-char", "one-byte-octal", "two-bytes-decimal", "two-bytes-hex", "two-bytes-octal"]), "ens", &["format", "length", "skip"]), "f", &["format-file"])),
     own("hostname", special::no_args),
@@ -195,7 +200,7 @@ const COMMANDS: &[Row] = &[
     lists("readlink", flags("efmnqsvz", &["canonicalize", "canonicalize-existing", "canonicalize-missing", "no-newline", "quiet", "silent", "verbose", "zero"])),
     lists("realpath", files(flags("eELmPqsz", &["canonicalize", "canonicalize-existing", "canonicalize-missing", "logical", "no-symlinks", "physical", "quiet", "strip", "zero"]), "", &["relative-base", "relative-to"])),
     reads("rev", flags("0", &["zero"])),
-    Row { args: Args::Search(values(flags("cFilnoSvw", &["hidden"]), "ABCgt", &[])), env: &["RIPGREP_CONFIG_PATH"], ..no_glob(reads("rg", Spec::NONE)) },
+    Row { args: Args::Search(pattern(values(flags("cFilnoSvw", &["hidden"]), "ABCgt", &[]))), env: &["RIPGREP_CONFIG_PATH"], ..no_glob(reads("rg", Spec::NONE)) },
     own("sed", special::sed),
     free("seq"),
     reads("sha1sum", HASH),

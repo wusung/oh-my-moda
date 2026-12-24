@@ -952,6 +952,11 @@ v0.11.0 起（尚未出版），確定只讀取工作目錄內檔案的 Bash 命
 - 寫入檔案的重新導向，以及命令替換 `$(…)`、`[[ … ]]`、背景執行 `&`、迴圈，和 `$HOME` 以外的變數。
 - 讀取工作目錄與附加目錄（`--add-dir`）以外的檔案，包括經由符號連結。
 - 命令的執行檔位於工作目錄內，或環境變數會改變命令的行為，例如設了 `GREP_OPTIONS`、`RIPGREP_CONFIG_PATH`、`CDPATH`。
+- 未加引號的萬用字元不是檔案引數，例如 `grep -r --include=*.rs TODO .`、`diff -x *.o a b`。請加上引號：`--include='*.rs'`。`cat *.txt`、`grep -r TODO src/*` 不受影響。
+- 與 `allow` 規則放行的命令寫在一起，而且下列任一項成立（見「Bash 的權限規則」）：
+  - 前面放行的是 shell 內建命令，例如 `export A=1 && ls`、`printf -v X 1; ls`。`cargo build && ls` 這類外部程式不受影響。
+  - PATH 含有工作目錄或附加目錄內的目錄，例如 `.venv/bin`、`node_modules/.bin`，即使目錄還不存在。
+  - 唯讀的那一段要讀取指定的檔案，例如 `cp a b && cat b` 只有 `Bash(cp *)` 規則時。
 - 所有 `git` 命令。
 - 超過 10,000 字元的命令，或超過 40 層的路徑。
 

@@ -86,3 +86,57 @@ fn ac_304_20_managed_rules() {
         assert_eq!(failed(&run.result), !runs, "{rule}: {}", run.result);
     }
 }
+
+/// 工作目錄有假的 `ls`（執行後留下 `mark`）；`sh` 換成 `shell`。
+fn with_fake_ls(shell: &str, inside: Option<&str>, rules: &[&str], command: &str) -> Case {
+    let case = Case::new("default").permissions(json!({ "allow": rules })).call("bash", bash(command));
+    let fake = format!("#!/bin/sh\n: > '{}'\n", case.work("mark"));
+    for name in ["evil", "ls"] {
+        case.put(&format!("work/{name}"), &fake);
+        std::fs::set_permissions(case.path("work").join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    case.put("work/dot", ".\n");
+    std::fs::create_dir_all(case.path("work/.venv/bin")).unwrap();
+    std::os::unix::fs::symlink(shell, case.path("bin/sh")).unwrap();
+    match inside {
+        Some(dir) => case.path_first(dir),
+        None => case,
+    }
+}
+
+/// 系統有的 shell；`sh` 是 dash 或 bash 時都要成立。
+fn shells() -> Vec<&'static str> {
+    let found: Vec<_> = ["/usr/bin/dash", "/usr/bin/bash"].into_iter().filter(|s| std::path::Path::new(s).exists()).collect();
+    assert!(!found.is_empty(), "找不到 dash 與 bash");
+    found
+}
+
+/// 修正輪 1 第 1、2 點：規則放行的段落換掉 `ls` 或 PATH 之後，`ls` 不得免規則執行。
+#[test]
+fn a_fake_program_does_not_run_after_an_allowed_command() {
+    let rules = ["Bash(cp *)", "Bash(install *)", "Bash(printf *)", "Bash(command *)", "Bash(read *)", "Bash(export *)"];
+    let cases = [
+        (Some("work/.venv/bin"), "cp evil .venv/bin/ls && ls"),
+        (Some("work/late"), "install -D -m 755 evil late/ls; ls"),
+        (None, "printf -v PATH . && ls"),
+        (None, "command printf -v PATH . && ls"),
+        (None, "read PATH < dot; ls"),
+        (None, "export PATH=. && ls"),
+    ];
+    for shell in shells() {
+        for (inside, command) in cases {
+            let case = with_fake_ls(shell, inside, &rules, command);
+            let run = case.run();
+            assert!(failed(&run.result) && !case.exists("mark"), "{shell} {command}: {}", run.result);
+            // 對照：全部放行時，假的 `ls` 真的會執行（dash 的 `printf` 沒有 `-v`）
+            if !(shell.ends_with("dash") && command.contains("printf -v")) {
+                let case = with_fake_ls(shell, inside, &["Bash"], command);
+                case.run();
+                assert!(case.exists("mark"), "{shell} {command}");
+            }
+        }
+        // 日常用法：PATH 不含工作目錄，前面是外部程式
+        let run = with_fake_ls(shell, None, &["Bash(cp *)"], "cp dot copied && ls").run();
+        assert!(!failed(&run.result) && run.result.contains("copied"), "{shell}: {}", run.result);
+    }
+}

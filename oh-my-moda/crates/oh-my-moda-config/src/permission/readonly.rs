@@ -103,6 +103,11 @@ pub fn check(command: &str, permissions: &PermissionsSettings, cwd: &Path, chang
     judge(command, &place)
 }
 
+/// 環境中有匯出的同名函式；`sh` 是 bash 時會在目前的 shell 執行它。
+pub fn is_exported_function(name: &str) -> bool {
+    locate::is_function(name, &std::env::vars_os().map(|(k, v)| (k.to_string_lossy().into_owned(), v)).collect())
+}
+
 /// 判定一個簡單命令；`cd` 時回傳新的目錄。`piped` 表示標準輸入來自前一個命令。
 fn check_stage(stage: &Stage, piped: bool, scope: &Scope) -> Checked<Option<files::Dir>> {
     stage.inputs.iter().try_for_each(|path| scope.content(&path.text()))?;
@@ -139,6 +144,7 @@ fn check_stage(stage: &Stage, piped: bool, scope: &Scope) -> Checked<Option<file
 }
 
 /// 未加引號的萬用字元：只有清單標示的命令接受，而且每個展開結果都要在範圍內，也不能被當成選項。
+/// 只能是檔案引數，由 `options::parse` 檢查。
 fn check_wild(row: &Row, args: &[ShellWord], scope: &Scope) -> Checked {
     for word in args.iter().filter(|w| w.is_wild()) {
         if !row.glob {
@@ -154,11 +160,10 @@ fn check_wild(row: &Row, args: &[ShellWord], scope: &Scope) -> Checked {
     Ok(())
 }
 
-/// `grep`、`rg`：第一個引數是樣式；遞迴時讀取目錄下的所有檔案。
+/// `grep`、`rg`：樣式已由 `options` 分開；遞迴時讀取目錄下的所有檔案。
 fn search(row: &Row, parsed: &options::Parsed, piped: bool, scope: &Scope) -> Checked {
     parsed.paths.iter().try_for_each(|w| scope.content(&w.text()))?;
-    let given = parsed.has(&["e", "regexp", "f", "file"]);
-    let files = parsed.operands.get(usize::from(!given)..).unwrap_or_default();
+    let files = &parsed.operands;
     files.iter().try_for_each(|w| scope.content(&w.text()))?;
     let always = row.name == "rg";
     if !always && !parsed.has(&["r", "recursive"]) {

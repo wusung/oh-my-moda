@@ -71,3 +71,24 @@ fn variables_that_change_the_shell() {
     fx.vars.remove("PATH");
     fx.asks(&["ls", "pwd"]);
 }
+
+/// 規則放行的命令可能剛寫入 PATH 中的目錄：目前找到的檔案不代表之後執行的檔案（修正輪 1 第 1 點）。
+#[test]
+fn path_directories_an_earlier_command_could_fill() {
+    let inside = ["<W>/bin:<R>/bin", "<W>/.venv/bin:<R>/bin", "<R>/bin:<W>/.venv/bin", "<R>/way:<R>/bin", "<R>/bin:<W>/sub/../../../bin", "<R>/bin:"];
+    for path in inside {
+        let mut fx = with_path(path);
+        std::fs::remove_file(fx.at("home/work/bin/ls")).unwrap();
+        symlink(fx.at("home/work/bin"), fx.at("way")).unwrap();
+        fx.read_only(&LS);
+        fx.changed = true;
+        fx.asks(&LS);
+        // `sh` 本身也依 PATH 尋找
+        fx.asks(&["echo hi", "timeout 5 pwd"]);
+    }
+    let mut fx = with_path("<R>/bin:<R>/nosuchdir");
+    fx.changed = true;
+    fx.read_only(&LS);
+    fx.extra = vec![fx.at("nosuchdir")];
+    fx.asks(&LS);
+}

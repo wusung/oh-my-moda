@@ -1,15 +1,15 @@
 //! 環境變數與命令的實際位置（FR-304-06）。每次重新尋找，不快取：前一個工具呼叫可能剛寫入同名檔。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Component, Path};
 
 use super::files::Scope;
 use super::{Checked, Place};
 use crate::bash_script::ShellWord;
 use crate::command_path::find_command;
 use crate::permission::path_within;
-use crate::permission::resolve::follow_links;
+use crate::permission::resolve::walk;
 
 /// 會改變 shell 展開或各命令選項讀法的環境變數。
 const SHELL_VARS: [&str; 4] = ["BASHOPTS", "GLOBIGNORE", "POSIXLY_CORRECT", "SHELLOPTS"];
@@ -61,7 +61,7 @@ fn name(words: &[ShellWord], place: &Place) -> Checked<String> {
 }
 
 /// 環境中是否有匯出的同名函式。`sh` 是 bash 時會執行它，內建命令也會被取代；舊版直接以名稱匯出。
-fn is_function(name: &str, vars: &HashMap<String, OsString>) -> bool {
+pub(super) fn is_function(name: &str, vars: &HashMap<String, OsString>) -> bool {
     let exported = ["%%", "()"].iter().any(|end| vars.contains_key(&format!("BASH_FUNC_{name}{end}")));
     exported || vars.get(name).is_some_and(|v| v.to_string_lossy().starts_with("()"))
 }
@@ -73,16 +73,24 @@ pub(super) fn outside(name: &str, place: &Place) -> Checked {
         return Err("command name with a path".to_string());
     }
     let path = place.vars.get("PATH").ok_or("PATH is not set")?;
+    // 前面的命令可能剛把同名檔寫進 PATH 中的目錄（目錄也可能剛建立），現在找到的檔案不算數
+    let writable = |dir: &Path| !dir.is_absolute() || dir.components().any(|c| c == Component::ParentDir) || touches(dir, place);
+    if place.changed && std::env::split_paths(path).any(|dir| writable(&dir)) {
+        return Err(format!("an earlier command may have replaced {name}"));
+    }
     for dir in std::env::split_paths(path) {
         if !dir.is_absolute() {
             return Err(inside());
         }
         let Some(file) = find_command(name, dir.as_os_str(), place.cwd) else { continue };
-        let (actual, links) = follow_links(&file, place.cwd).ok_or_else(inside)?;
-        let within = |p: &Path| place.dirs.iter().any(|d| path_within(p, d));
-        let mut all = links.iter().map(|l| l.as_path()).chain([file.as_path(), actual.as_path()]);
-        return if all.any(within) { Err(inside()) } else { Ok(()) };
+        return if touches(&file, place) { Err(inside()) } else { Ok(()) };
     }
     Err(format!("{name} was not found"))
 }
 
+/// `path` 本身、途中的每個連結或實際位置在工作目錄內；無法解析時也算。
+fn touches(path: &Path, place: &Place) -> bool {
+    let Ok(walk) = walk(path, place.cwd, &BTreeMap::new()) else { return true };
+    let within = |p: &Path| place.dirs.iter().any(|d| path_within(p, d));
+    within(path) || within(&walk.path) || walk.links.iter().any(|(link, _)| within(link))
+}

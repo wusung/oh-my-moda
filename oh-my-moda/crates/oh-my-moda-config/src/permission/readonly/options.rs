@@ -1,4 +1,7 @@
 //! 選項解析。只認列出的選項；看不懂的（含長選項縮寫）一律拒絕。
+//!
+//! 未加引號的萬用字元只能是檔案引數。它可能展開成好幾個字詞：在選項、選項的值或樣式的位置時，
+//! 第二個之後的字詞會變成別的引數，與這裡解析的結果不同。
 
 use super::Checked;
 use crate::bash_script::ShellWord;
@@ -22,15 +25,18 @@ pub(super) struct Spec {
     pub long_values: &'static [&'static str],
     /// 值是要讀取的檔案的長選項。
     pub long_files: &'static [&'static str],
+    /// 不是空的：第一個引數是樣式，除非出現其中一個選項。
+    pub pattern: &'static [&'static str],
 }
 
 impl Spec {
     pub const NONE: Spec =
-        Spec { flags: "", values: "", attached: "", files: "", digits: false, long: &[], long_values: &[], long_files: &[] };
+        Spec { flags: "", values: "", attached: "", files: "", digits: false, long: &[], long_values: &[], long_files: &[], pattern: &[] };
 }
 
 #[derive(Debug, Default)]
 pub(super) struct Parsed {
+    /// 檔案引數；不含 [`Spec::pattern`] 的樣式。
     pub operands: Vec<ShellWord>,
     /// 選項的值中要讀取的檔案。
     pub paths: Vec<ShellWord>,
@@ -57,6 +63,7 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
             continue;
         }
         let unknown = || format!("option {text}");
+        fixed(word)?;
         if let Some(long) = text.strip_prefix("--") {
             let (name, value) = match long.split_once('=') {
                 Some((name, _)) => (name, Some(word.from(name.chars().count() + 3))),
@@ -64,6 +71,7 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
             };
             if spec.long_values.contains(&name) || spec.long_files.contains(&name) {
                 let value = value.or_else(|| rest.next().cloned()).ok_or_else(unknown)?;
+                fixed(&value)?;
                 p.paths.extend(spec.long_files.contains(&name).then_some(value));
             } else if !spec.long.contains(&name) {
                 return Err(unknown());
@@ -86,9 +94,18 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
                 return Err(unknown());
             }
             let value = Some(word.from(i + 1)).filter(|v| !v.0.is_empty()).or_else(|| rest.next().cloned()).ok_or_else(unknown)?;
+            fixed(&value)?;
             p.paths.extend(spec.files.contains(c).then_some(value));
             break;
         }
     }
+    if !spec.pattern.is_empty() && !p.has(spec.pattern) && !p.operands.is_empty() {
+        fixed(&p.operands.remove(0))?;
+    }
     Ok(p)
+}
+
+/// 展開後一定是同一個字詞。
+fn fixed(word: &ShellWord) -> Checked {
+    if word.is_wild() { Err(format!("unquoted wildcard in {}, which is not a file argument", word.text())) } else { Ok(()) }
 }

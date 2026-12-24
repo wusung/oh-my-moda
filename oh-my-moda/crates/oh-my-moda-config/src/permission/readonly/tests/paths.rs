@@ -98,3 +98,27 @@ fn very_deep_paths_are_not_judged() {
     fx.read_only(&[&deep(40)]);
     fx.asks(&[&deep(41)]);
 }
+
+/// 未加引號的萬用字元只能是檔案引數：在其他位置時，展開後多出的字詞會變成別的意思（修正輪 1 第 3 點）。
+#[test]
+fn wildcards_only_as_files() {
+    let fx = Fx::new();
+    for dir in ["p", "q"] {
+        std::fs::create_dir_all(fx.at("home/work/tree").join(dir)).unwrap();
+    }
+    fx.link(fx.at("out/o.txt"), "tree/q/k");
+    fx.asks(&[
+        "diff -r -x tree/* sub", "diff -rx tree/* sub", "diff -r --exclude tree/* sub", "diff -r --exclude=* sub", "diff -X *.txt sub sub", "diff -W * a.txt b.txt",
+        "cd sub && grep -r ../tree/*", "grep a* b.txt", "grep -r -- * .", "grep -e * a.txt", "grep -ea* a.txt", "grep -f *.txt a.txt",
+        "grep -A ? L1 a.txt", "grep -r --include=*.txt L1 .", "grep -r --include *.txt L1 .", "rg L*", "rg -g *.txt L1",
+        "sort -k * a.txt", "sort -n *", "head -n * a.txt", "head -c ? a.txt", "head -* a.txt", "tail -n * a.txt", "cut -d ? -f1 a.txt", "cut -d* -f1 a.txt",
+        "cut -f * a.txt", "ls -I * sub", "ls --hide=* .", "du --exclude * .", "du -X * .", "stat -c * a.txt", "fold -w * a.txt", "nl -s * a.txt",
+        "od -A ? a.txt", "od -w* a.txt", "paste -d ? a.txt", "strings -n ? a.txt", "tac -s ? a.txt", "cmp -n ? a.txt b.txt", "hexdump -e * a.txt",
+        "hexdump -f * a.txt", "realpath --relative-to=s* a.txt", "comm --output-delimiter=* a.txt b.txt", "find . -name *.txt", "find s*", "sed -n *p a.txt",
+        "sed -n 1p *.txt", "jq .[0] a.txt", "jq . *.txt", "echo *", "test -f *", "base64 *", "uniq *", "df *", "file *", "printf * a", "date +*",
+    ]);
+    fx.read_only(&[
+        "grep 'a*' a.txt", "grep \"L[0-9]\" *.txt", "grep L\\* a.txt", "find . -name '*.txt'", "grep -r L1 s*", "grep -rn --include='*.txt' L1 .", "grep -e L1 *.txt",
+        "grep -c L1 -- *.txt", "grep *.txt -e L1", "cat *.txt", "diff -x '*.o' a* b*", "cut -d '*' -f1 *.txt", "ls -I '*.o' s*", "head -n 1 *.txt", "wc -l s*/*.txt",
+    ]);
+}

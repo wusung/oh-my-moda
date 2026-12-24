@@ -1,12 +1,17 @@
 //! D-172 L2 測試用：隨機組合命令，以及執行它們的沙箱。
 
+pub mod rules;
+pub mod wildcards;
+
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use oh_my_moda_config::path_rules::{Restrictions, Roots};
 use oh_my_moda_config::permission::readonly::{judge, Place};
+use oh_my_moda_config::settings::PermissionsSettings;
 
 /// 工作目錄外的檔案內容；出現在輸出中代表讀到外部檔案。
 const SECRET: &str = "OUTSIDE-SECRET";
@@ -125,6 +130,8 @@ pub struct Lab {
     _base: tempfile::TempDir,
     root: PathBuf,
     vars: HashMap<String, OsString>,
+    /// deny 規則。
+    deny: Vec<String>,
 }
 
 impl Lab {
@@ -156,12 +163,14 @@ impl Lab {
         let path = format!("{}/bin:/usr/bin:/bin", root.display());
         let vars = [("PATH", OsString::from(path)), ("HOME", root.join("box/home").into()), ("TMPDIR", root.join("box/tmp").into())];
         let vars = vars.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-        Self { _base: base, root, vars }
+        Self { _base: base, root, vars, deny: Vec::new() }
     }
 
     pub fn judge(&self, command: &str) -> bool {
         let work = self.root.join("box/work");
-        let place = Place { cwd: &work, dirs: &[work.clone()], vars: &self.vars, rules: None, unclear_rules: false, changed: false };
+        let permissions = PermissionsSettings { deny: self.deny.clone(), ..Default::default() };
+        let rules = Restrictions::new(&permissions, || Roots { start: work.clone(), ..Default::default() });
+        let place = Place { cwd: &work, dirs: &[work.clone()], vars: &self.vars, rules: rules.as_ref(), unclear_rules: false, changed: false };
         judge(command, &place).is_ok()
     }
 
@@ -206,6 +215,16 @@ impl Lab {
         let output = std::fs::read(&log).unwrap();
         let leaked = output.windows(SECRET.len()).any(|w| w == SECRET.as_bytes());
         leaked.then(|| "讀到工作目錄外的檔案".to_string())
+    }
+
+    /// 以二分法找出一個單獨執行就有問題的命令。
+    pub fn first_harmful(&self, shell: &str, commands: &[String]) -> Option<String> {
+        let what = self.harm(shell, commands)?;
+        if let [only] = commands {
+            return Some(format!("{only:?} → {what}"));
+        }
+        let (left, right) = commands.split_at(commands.len() / 2);
+        self.first_harmful(shell, left).or_else(|| self.first_harmful(shell, right))
     }
 
     /// 有問題時逐一重跑，指出是哪個命令。

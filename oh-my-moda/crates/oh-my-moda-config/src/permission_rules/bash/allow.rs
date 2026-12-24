@@ -2,6 +2,7 @@
 
 use std::path::{Component, Path};
 
+use super::external::is_external;
 use super::prefix::allow_positions;
 use super::segment::{assignment, base_name, is_complete, join, text_from, Reading};
 use super::writes::{approve, edit_rules, Place};
@@ -15,13 +16,6 @@ const MAX_CHARS: usize = 10_000;
 
 /// 不論有沒有規則都不放行：會執行引數中的命令，或取代目前的 shell。
 const NEVER: [&str; 3] = ["eval", "exec", "setsid"];
-
-/// 會改變目前 shell 的內建命令；放行之後，後面的段落不再以唯讀放行。
-#[rustfmt::skip]
-const SHELL_STATE: [&str; 21] = [
-    ".", "alias", "bind", "builtin", "declare", "enable", "export", "getopts", "hash", "local", "mapfile", "read", "readarray", "readonly",
-    "set", "shopt", "source", "trap", "typeset", "unalias", "unset",
-];
 
 /// 命令可以放行時回傳其中一條規則，否則回傳原因。
 pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Pattern<'r>], place: Option<&Place>) -> Result<&'r str, String> {
@@ -93,9 +87,9 @@ struct Walker<'p, 'r> {
     /// 同 `place`，但保留 `Read(路徑)` 規則，供唯讀判定使用。
     asked: Option<&'p Place<'p>>,
     moved: bool,
-    /// 沒有迴圈、群組與背景執行；唯讀的段落才能不靠規則放行（FR-304-04）。
+    /// 沒有迴圈、群組與背景執行，前面靠規則放行的也都是外部程式；唯讀的段落才能不靠規則放行（FR-304-04）。
     simple: bool,
-    /// 前面有靠規則放行的段落，可能已改動檔案。
+    /// 前面有靠規則放行或寫入檔案的段落，可能已改動檔案。
     changed: bool,
     /// 第一條用到的規則。
     rule: Option<&'r str>,
@@ -143,6 +137,7 @@ impl Walker<'_, '_> {
             self.words(cmd)?;
         }
         cmd.writes.iter().try_for_each(|w| approve(w, self.moved, self.place))?;
+        self.changed |= cmd.writes.iter().any(|w| w.text() != "/dev/null");
         self.moved |= changes_directory(cmd);
         Ok(())
     }
@@ -169,8 +164,8 @@ impl Walker<'_, '_> {
         if let Some(found) = self.patterns.iter().find(|p| texts.iter().any(|t| p.matches(t))) {
             self.rule.get_or_insert(found.rule);
             self.changed = true;
-            // 會改變 shell 狀態（PATH、別名…），之後的命令名稱不一定是原本的程式
-            self.simple &= !SHELL_STATE.contains(&base_name(&name.raw));
+            // 其他命令可能改變 shell 狀態（PATH、別名…），之後的命令名稱不一定是原本的程式
+            self.simple &= is_external(words);
             return Ok(());
         }
         if self.is_harmless(words) || self.is_read_only(&shown()) { Ok(()) } else { Err(no_rule(&shown())) }
