@@ -11,7 +11,9 @@
 **Notes:** 不要改 docs/changelog.md（PM 專屬）。
 
 ## Reply
-### Done（rel-pm，2026-12-24 23:5x）
+**Done：** USAGE-v0.11.0-rc.2 結案（rel-pm，2026-12-25 01:1x）：usage 教學已在 main，公告預覽通過，正式公告已於先前送出。
+
+### 明細（rel-pm，2026-12-24 23:5x）
 - platform 已補 docs/usage.md 兩段教學（D-224、D-270），main commit `7617cca41`，只改該檔。
 - 驗收：`announce.py v0.11.0-rc.2 --dry-run` → `ANNOUNCE OK v0.11.0-rc.2 → wD:p12（dry-run，未送出）`。
 - 正式公告已於先前送出（`ANNOUNCE OK v0.11.0-rc.2 → wD:p12`）。
