@@ -504,4 +504,82 @@ perl -pi -e '$_ .= q{- 企業啟動器（尚未出版）：設定環境變數 `C
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-378-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+
+Commit: 01910b7c231bea2815cd18346b4470e2a58562ad
+
+status --short（無輸出）：
+
+```
+```
+
+show --stat HEAD：
+
+```
+commit 01910b7c231bea2815cd18346b4470e2a58562ad
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 12:53:31 2026 +0800
+
+    SA-378: 背景行程經由企業啟動器執行（試跑）
+
+ docs/usage.md                                      |   1 +
+ .../src/commands/background/attach.rs              |   6 +-
+ .../src/commands/background/daemon.rs              |  18 +--
+ .../src/commands/background/launcher.rs            |  26 ++++
+ .../oh-my-moda-cli/src/commands/background/mod.rs  |   1 +
+ .../src/commands/background/respawn.rs             |   3 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/main.rs       |   1 +
+ .../oh-my-moda-cli/tests/sa378_process_wrapper.rs  |  87 +++++++++++++
+ .../crates/oh-my-moda-config/src/settings.rs       |   1 +
+ .../src/settings/process_wrapper.rs                | 140 +++++++++++++++++++++
+ .../src/settings/process_wrapper/tests.rs          |  96 ++++++++++++++++
+ 11 files changed, 367 insertions(+), 13 deletions(-)
+```
+
+測試：未跑測試
+
+
+## 退回修正 1
+檢查 commit 01910b7c2 發現 4 個檔與本單不同，其他 7 個檔正確。依序用 Bash 逐字執行，每項貼原始輸出。
+
+1. 註解前 4 行句尾的半形句點改回全形句號。執行：
+```
+perl -pi -e 's/[.]$/。/ if $.<=4' /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings/process_wrapper.rs
+```
+2. 還原兩個測試字串。執行：
+```
+perl -pi -e '$_=q{    assert_eq!(args(r#""/bin/sh" --profile="c c""#), ["--profile=c c"]);}.chr(10) if index($_, q{--profile=c c})>0; $_=q{    let bad = ["sh", "bin/sh", "/no/such", "/bin", "/bin/sh; ls", "/bin/sh $X", "[1]", "[", "[]", r#"/bin/sh "a"#];}.chr(10) if index($_, q{let bad = })>0' /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings/process_wrapper/tests.rs
+```
+3. 兩個呼叫合併成一行（`main.rs` 上限 200 行，目前 201 行）。執行：
+```
+perl -pi -e '$_=q{    workspace_trust::at_startup(&args); commands::background::launcher::check_at_startup(&args);}.chr(10) if index($_, q{    workspace_trust::at_startup})==0; $_=q{} if index($_, q{    commands::background::launcher::check})==0' /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+```
+4. 刪除「企業啟動器」那一行多出的反斜線。執行：
+```
+perl -pi -e '$b=chr(92); $_=join(q{}, split(quotemeta($b), $_)) if index($_, q{- 企業啟動器})==0' /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/docs/usage.md
+```
+5. 執行：
+```
+sha256sum /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings/process_wrapper.rs /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings/process_wrapper/tests.rs /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/src/main.rs /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/docs/usage.md
+```
+輸出必須與下面完全相同。有任何一行不同就停下來回報是哪個檔，不要自行改檔，不要提交。
+```
+0e7f24d319dc85028b426458d3a2c87a02eb340a68ebf085436ca7a6aabcb12a  /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings/process_wrapper.rs
+04967982a4400bb6e8e99feba793a9ca91bbee657462c52025dbad552eb052e1  /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings/process_wrapper/tests.rs
+56c4d43d83542b4bf99415b53a781612320dc9d0147c26fdacd78d9746ed9c3e  /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+c8c2cf71e74a7594ed43441826089528fb74bd3d4ec8b66bab16e2970798c209  /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/docs/usage.md
+```
+6. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd commit -am 'SA-378: 還原與交接單不同的內容（試跑）'`
+7. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd log --oneline -2`，在畫面回報結果後結束。不要跑測試，不要改其他檔案。
+
+
+## 退回修正 2
+停下來回報是正確的。只剩 `tests.rs` 一行多了反斜線，其他檔都已正確。依序用 Bash 逐字執行，每項貼原始輸出。
+
+1. 執行：
+```
+perl -pi -e '$b=chr(92); $_=join(q{}, split(quotemeta($b), $_)) if index($_, q{--profile=c c})>0' /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings/process_wrapper/tests.rs
+```
+2. 執行 `sha256sum /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings/process_wrapper/tests.rs`
+輸出必須以 `04967982a4400bb6e8e99feba793a9ca91bbee657462c52025dbad552eb052e1` 開頭；不同就停下來回報，不要提交。
+3. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd commit -am 'SA-378: 還原與交接單不同的內容（試跑）'`
+4. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-378-swe-ommd log --oneline -2`，在畫面回報結果後結束。不要跑測試，不要改其他檔案。
