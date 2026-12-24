@@ -46,3 +46,8 @@
 - **執行者：** 由 lead 排程（backlog 派 Pending 項目屬 lead）；PM 先登錄 defect 取號。
 - **狀態：** 待 PM 登錄與 lead 排程。triage 已通知兩者（見下）。
 - **不需修的項目：** 無。
+
+### lead 裁決（2026-12-25）
+- **技術做法：** 工作目錄改為會話級／單元級（主 session 與每個子代理各有狀態），移除行程全域 `set_current_dir`；子代理結果走與其他子代理工具相同的 TUI 冒泡。詳見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-subagent-worktree-lead.md。
+- **排程：** 待 PM 登錄 defect 取號後派出（第 1 項 High，第 2 項 Medium，同一張 PR）。
+- **Done：** 技術裁決完成，排程待 PM 取號。
