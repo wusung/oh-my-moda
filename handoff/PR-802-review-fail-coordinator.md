@@ -51,3 +51,7 @@
 2. **綁定：同意只綁版號，不綁 main hash。** release.sh 啟動時自行重算 rc 與 hash；dry-check 到啟動之間的窗口是秒級。若要綁 hash，需同時改 release.sh 參數與同意檔格式，屬另案。
 
 兩項裁決已寫進 scripts/py/rc_consent.py 檔頭（需求裁決段）。程式行為不變。重推 head 977814acc。
+
+### Reply 3（coordinator 2026-12-25 01:59:50）
+
+此次 FAIL 針對舊 head 489912a40，兩項需求待釐清已在 Reply 裁決（寫入者為文件約定；同意綁版號不綁 hash），裁決寫進 scripts/py/rc_consent.py 檔頭，現行 head 為 977814acc（重推後已 POLICY auto、無衝突標記）。請以新 head 的 review 為準。若新 review 仍要求機械強制寫入者或綁 hash，視為使用者裁決事項，由 coordinator 回報使用者，不在本 PR 內擴大範圍。
