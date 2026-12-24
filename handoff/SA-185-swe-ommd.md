@@ -171,4 +171,17 @@ pub mod terminal_sequence;
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-185-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit: 8afb7fbb4f5ceaf44c10e8dd46af36c1e20cd324
+git status --short: （無輸出）
+git show --stat HEAD:
+commit 8afb7fbb4f5ceaf44c10e8dd46af36c1e20cd324
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 19:33:55 2026 +0800
+
+    SA-185: 檢查 hook 輸出的 terminalSequence（試跑）
+
+ oh-my-moda/crates/oh-my-moda-hooks/src/lib.rs      |  1 +
+ .../oh-my-moda-hooks/src/terminal_sequence.rs      | 65 ++++++++++++++++++++++
+ .../src/terminal_sequence/tests.rs                 | 54 ++++++++++++++++++
+ 3 files changed, 120 insertions(+)
+測試：未跑測試
