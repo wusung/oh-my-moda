@@ -32,6 +32,7 @@ pub mod permission_rules;
 pub mod plans_dir;
 pub mod removed_tools;
 pub mod retention;
+pub mod rm_guard;
 pub mod safety_refusal;
 pub mod session_recap;
 pub mod settings;
