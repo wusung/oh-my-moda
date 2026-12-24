@@ -569,7 +569,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 - 終端太小而沒有固定底部區時，完成列仍會印；`-p` 與管線輸入的輸出不受影響。
 
-已知限制：輸入列不能用左右鍵、Home、End 移動游標（SA-303）。v0.10.0 在 `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；v0.11.0 起可以用 Ctrl+C 或 Esc 中斷（SA-210、D-106）。
+已知限制：輸入列不能用左右鍵、Home、End 移動游標，尚未定支援的版本（SA-396）。v0.10.0 在 `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；v0.11.0 起可以用 Ctrl+C 或 Esc 中斷（SA-210、D-106）。
 
 ### 固定底部輸入區（SA-210）
 
@@ -1171,7 +1171,7 @@ echo "繼續剛才的工作" | ommd --resume <id>   # 以 stdin 內容續接
 - 非 TTY 與讀取錯誤：維持 exit 1，輸出 `Error reading input`。
 - `read_raw_line` 用 `?` 傳播 `io::Error`，`InvalidUtf8` 用 `from_utf8_lossy` 回報，不會因編碼錯誤 panic。
 
-> 已知限制：v0.10.0 起，終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。尚無修正版；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）。
+> 已知限制：v0.10.0 起，終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。目標 v0.12.0 修正；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）。
 
 （對應 D-020）
 
@@ -2260,8 +2260,9 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 ```
 
 限制：
-- **上下文用量在 v0.11.0 以前（含）不準確，不要依百分比判斷是否該壓縮（D-243）。** v0.11.0 把每一回合回報的用量累加，對話愈長愈高估：三個回合的輸入用量為 1,000、2,000、3,000 時，依序顯示約 1,000、3,000、6,000。v0.9.0、v0.10.0 只依對話文字估算（與 `/context` 同源），不含系統提示與工具定義，也不採用端點回報的用量，通常低估。v0.12.0 起修正，見上方「上下文用量」。
-- `cost.*` 目前固定為 0；`rate_limits.*`、`prompt_cache.*`、`vim`、`pr`、`worktree` 欄位尚未提供。
+- **上下文用量不準確，不要依百分比判斷是否該壓縮（D-243，目標 v0.12.0 修正）。** v0.11.0 起把每一回合回報的用量累加，對話愈長愈高估：三個回合的輸入用量為 1,000、2,000、3,000 時，依序顯示約 1,000、3,000、6,000。v0.9.0、v0.10.0 只依對話文字估算（與 `/context` 同源），不含系統提示與工具定義，也不採用端點回報的用量，通常低估。
+- `cost.total_cost_usd` 從 v0.11.0 起才會計算，目前偏高（D-279），無法取得模型單價時為 0；v0.10.0 以前固定為 0。`cost.total_lines_added`、`cost.total_lines_removed` 各版都固定為 0。
+- `rate_limits.*`、`prompt_cache.*`、`vim`、`pr`、`worktree` 欄位尚未提供。
 - 腳本若把背景子行程留著（例：`sleep 30 & echo x`），會等到逾時，輸出為空。
 - 輸入超過一行時，就地更新可能偏移一行，下一個提示框會恢復正常。
 
@@ -2317,7 +2318,8 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 - `/usage-credits` 在非互動模式（`-p`）不送出請求，僅印出提示。
 
 CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
-- Token 數採用模型端點回報的數字（v0.11.0 起）；v0.10.0 以前（含）只以文字長度估算，不要用來核對費用（D-081）。
+- Token 數採用模型端點回報的數字（v0.11.0 起）；v0.10.0 以前（含）只以文字長度估算（D-081）。
+- **已知限制（v0.11.0 起，目標 v0.12.0 修正，D-279）：輸入 token 與花費偏高，不要用來核對費用。** 除了端點回報的數字，還重複加上你的輸入與工具結果的估算，工具結果愈多，差距愈大。`/usage`、`/cost`、`/stats`、同名子命令與狀態列的花費都受影響。例如端點回報 3,000、含一次 MCP 呼叫時顯示 5,269，花費 0.0273 美元，應為 0.0198。費用請以模型服務的帳單為準。
 - Session：取 `OMMD_SESSION_ID`（其次為全域 `--session-id`）的歷史；模型名稱取目前生效模型（`OMMD_MODEL`／settings `model.name`）。無 list price 的模型標示「未計入」，可由 `modelPricing` 指定費率。
 - `modelPricing`（只讀 managed settings：`$OMMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）：數字＝所有模型 list price 倍率（例 `0.5`）；物件＝各模型倍率或每 1M tokens 費率（`{"<model>": {"input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75}, "*": 0.8}`）。
 - Plan usage：`OMMD_USAGE_ENDPOINT` 指定用量端點（GET，回應 `{"five_hour": {"utilization": 42, "resets_at": "..."}, "seven_day": {...}}`）；未設定時不發請求。成功時快照寫入 session 目錄 `usage-snapshot.json`；端點失敗（含 429）時顯示 60 分鐘內快照並標註 `Showing last-known usage` 與快照年齡，無快照則顯示明確錯誤。
@@ -3931,7 +3933,7 @@ endpoint 寫在使用者設定、managed 設定、`--settings` 指定的檔或 `
 - git worktree 以主 checkout 的資料夾判定。
 - `/` 與家目錄本身不採用；`#` 開頭與空行略過。
 
-這項檢查只管 ommd 自己送出的金鑰。專案的 hooks、`statusLine` 與 `allow` 規則見下一節。
+這項檢查只管 ommd 自己送出的金鑰。專案的 hooks、`statusLine` 與 `allow` 規則見下一節。信任資料夾之後，repo 的 git 設定所指定的程式仍可能收到環境變數中的金鑰，信任前請先檢查 `.git/config`，見「Bash 工具與 hook 的子程序環境移除憑證變數」一節（D-280）。
 
 （對應 D-113／REQ-292）
 
@@ -3950,6 +3952,7 @@ Files here can run code without asking. Learn more: ...
 enter to confirm · esc to cancel
 ```
 
+- 選 Yes 之前，請先檢查設定檔與 `.git/config`：信任後，git 設定指定的程式會執行，並可能收到環境變數中的 API 金鑰（D-280，目標 v0.12.0 修正）。
 - 選 Yes：資料夾寫入 `~/.config/ommd/trusted-folders`，之後不再詢問。git repo 以根目錄為準，子目錄與 worktree 都適用。
 - 選 No 或按 Esc、Ctrl+C：不啟動、不記錄。結束碼依序為 1、0、0。
 - 在家目錄選 Yes 只在本次有效，下次會再問。
@@ -4358,7 +4361,14 @@ ommd -p --fallback-model fail-a,fail-b "hi"   # 本次沒有 fallback，不會�
 
 > **安全提醒：移除環境變數不代表命令無法取得金鑰。** Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內執行，並使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）。
 
-ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會繼承金鑰變數（適用於 v0.11.0 起；較早的版本見本節的已知限制）：
+> **安全提醒：不要在來源不明的 repo 執行 ommd，信任前先檢查 `.git/config`（D-280）。** ommd 自己執行 `git` 等外部程式時，沒有移除金鑰環境變數，包括 `ommd plugin install <git 位址>` 執行的 `git`。repo 可以用 git 設定指定要執行的程式，啟動一般會話時，該程式就會收到 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`。
+>
+> - v0.11.0：只發生在已信任的 repo。以 `--trust-workspace` 或 `OMMD_TRUST_WORKSPACE=1` 執行也算已信任。
+> - v0.8.0～v0.10.0：不會先詢問是否信任，任何 repo 都受影響，請在執行前就檢查。
+>
+> 目標 v0.12.0 修正。
+
+ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會繼承金鑰變數（適用於 v0.11.0 起；較早的版本見本節的已知限制）。ommd 自己執行的 `git` 等外部程式不在其中，見上面的提醒：
 
 - Bash 工具執行的命令
 - hook 命令
