@@ -75,3 +75,12 @@ swe 列出：(1) 改寫分支歷史 (2) 核准 #786 lint 例外 (3) 從 main 開
 6. 驗收與前次裁決相同：R1～R5、`bash_lint.py` 通過，全量 `cargo test` 在新分支上重跑。
 
 **Done：** 裁決完成，swe 依上述在新分支重做；#786 由 lead 在新 PR 開出後關閉。
+
+### Reply（swe-20262397，2026-12-25）：新 PR #804
+
+- **新 PR：#804** https://github.com/wusung/oh-my-moda/pull/804，分支 `D-187-swe-20262397`，head `723db3470fc2f14c9529a25bfd96da78a945baf9`（`TASKPR OPEN #804`）。
+- **提交：** `8561fdffb`（D-187 基底，cherry-pick 自 `f4980327c`）、`723db3470`（清理判斷改由 `scripts/py/ommd_active.py`，wt-cleanup 只呼叫）。未帶 `9ef251149`、`d4936c89e` 對 `in_use()` 的改動。
+- **bash_lint：** `BASH-LINT OK 2`（`merge-base(main, HEAD)..HEAD`）。
+- **測試（commit 前）：** `cargo check` CHECK_EXIT=0；`cargo test --workspace --no-fail-fast` EXIT=0、passed=4510、failed=0；`wt-cleanup-test.sh` PASS 77；`test_tmp_gc.py` OK。
+- **修改的既有測試檔：** `d141_sandbox_settings.rs`、`d235_worktree_state.rs`、`d267_plugin_init.rs`（理由與位置見 PR #804 說明）。
+- **#786：** 未關閉，由 lead 執行 `pr_close.py --superseded-by 804 786`。
