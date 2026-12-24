@@ -417,6 +417,7 @@ pub(crate) fn apply_config_overrides(args: &mut Args, config: &Value) {
 /// 印出 `Error: invalid config file` 並以非零退出碼結束。
 pub(crate) fn apply_config(args: &mut Args) {
     oh_my_moda_agent::tool::sandbox::recover_links(); // D-226：載入任何設定之前
+    oh_my_moda_config::rm_guard::clean_up(); // D-256
     if let Some(path) = args.config.as_deref() {
         match load_config_file(path) {
             Ok(config) => apply_config_overrides(args, &config),

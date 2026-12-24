@@ -5,6 +5,8 @@
 //! 目前只使用 `sh`；選用 bash 屬 D-225，在同一份程式上擴充。
 
 use crate::env::subprocess::remove_inherited_credentials;
+use crate::rm_guard;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::LazyLock;
@@ -58,10 +60,19 @@ impl Shell {
         cmd
     }
 
-    /// 命令不得繼承使用者的金鑰（D-116）。
+    /// 命令不得繼承使用者的金鑰（D-116）；`PATH` 最前面加上 `rm` 的攔截程式（D-256）。
     fn clean_env(&self, cmd: &mut Command) {
         remove_inherited_credentials(cmd);
+        if let Some(path) = rm_guard::path(std::env::var_os("PATH")) {
+            cmd.env("PATH", path);
+        }
     }
+}
+
+/// 給自行清空環境的呼叫端（技能腳本）：命令使用的 `PATH`，沒有設定時以 `default` 代替。
+pub fn path_or(default: &str) -> OsString {
+    let path = std::env::var_os("PATH").unwrap_or_else(|| default.into());
+    rm_guard::path(Some(path.clone())).unwrap_or(path)
 }
 
 #[cfg(test)]
