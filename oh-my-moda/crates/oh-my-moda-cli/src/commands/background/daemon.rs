@@ -26,14 +26,15 @@ pub(crate) fn start(args: &Args) {
 
 /// Record for this launch: the respawned one or a new one.
 fn prepare_record(store: &BackgroundSessionStore, args: &Args) -> Result<BackgroundSessionRecord, String> {
-    if let Some(id) = link(LinkKind::Respawn) {
-        return store.find_or_err(id);
+    if let Some(record) = super::worktree::own_record() {
+        return Ok(record);
     }
     let cwd = std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned());
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
     super::trust::forget(&mut argv); // 信任記在紀錄的 trust 欄位（D-114）
     let mut record = store.create_record(args.name.clone(), cwd, args.agent.as_deref().unwrap_or("default"), argv)?;
     record.trust = super::trust::for_new_record();
+    record.worktree = oh_my_moda_agent::tool::worktree_access::state::current(); // 此時只可能來自 `--worktree`
     store.save(&record)?; // worker 啟動時讀這份紀錄
     Ok(record)
 }

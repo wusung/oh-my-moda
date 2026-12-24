@@ -77,6 +77,7 @@ import redo_hold  # noqa: E402  backlog 列含 [no-redo-dispatch] → Redo 不�
 import redo_stale  # noqa: E402
 import swe_cap as SC  # noqa: E402
 import pr_pump as P  # noqa: E402
+import park_wait as PW  # noqa: E402  等前置 PR 停放的 swe 單（2026-12-24 PROC-park-waiting-swe）
 import review_queue as RQ  # noqa: E402  等 review 的 PR：佇列在動 → QUEUED（2026-12-20 #426～#428）
 
 STALE_MIN = {"handoff": 60, "swe": 60, "merge": 60, "pr": 60, "backlog": 60, "batch": 60, "blocker": 30, "pr-user": 1440}
@@ -686,6 +687,13 @@ def orphan_or_worked(f, it, role, path):
     """swe／rel-swe 單的 tab 已關：另有活著的 swe 在做（blocker_worked：分支／worktree 欄、Task ID、pane cwd）→ 歸該 swe（督導同其角色），
     否則 ORPHAN（2026-12-21 D-060-backport-v0.8.0-swe-20262062：swe-20262091 依 D-060-swe-20262091.md 在同一分支做，仍被報 ORPHAN）。"""
     w = f.worked_by(path)
+    n = PW.marker(read(path)) if not w and f.prs is not None else None   # 等前置 PR 停放（PROC-park-waiting-swe）：tab 已關、worktree 保留
+    if n is not None and any(p.get("number") == n for p in f.prs):
+        it.status, it.note = "QUEUED", f"等前置 PR #{n}（OPEN）：{role} tab 已關、worktree 保留；合入後推進器通知 lead 派工接續"
+        return
+    if n is not None:
+        it.pane, it.owner, it.note = ROLE_PANES["lead"], f"lead（{role} 等的前置 PR #{n} 已不是 OPEN）", f"{role} tab 已關；前置 PR #{n} 已合入或關閉，推進器 2b 已通知 lead 派工接續或裁決"
+        return
     if not w:
         it.status, it.note = "ORPHAN", f"{role} tab 不存在"
         return
