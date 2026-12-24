@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-210-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f8169b01e7052f2fb4d7109f606cf19694ccf7eb
+**Review：** PASS
+
+SA-082：15 個檔（crates/ 14 個 + docs/notes/swe/SA-082.md 1 個），+482/-12，全部在任務範圍內。未改 scripts／hooks／.claude／.github／AGENTS.md；無備份／暫存檔、巢狀重複目錄、衝突標記、crates/ 外之 .rs、憑證。diff 引用的既有符號皆已在 main 上：args.rs `pub(crate) background: bool`（--bg/-b）、main.rs `ommd_version()`、oh_my_moda_agent::cli_session_store::atomic_write 與 oh_my_moda_config::env::ensure_dir_700。
+REQ-062 對齊：commands/background 子命令組（agents/attach/logs/stop/kill/rm/respawn，respawn 支援 --all）、JSON 持久化 store（~/.moda/background-sessions，原子寫入、0700 目錄）、短 ID（前 8 碼）/全 UUID/名稱前綴解析、`Error: background session "<id>" not found` 並以非零結束（NFR-062-03）、rm 僅允許 stopped 會話（NFR-062-02）、--bg 在 --print 路徑呼叫 register_bg_session 並將 short id 寫入 stderr（保留 stdout 供機器解析），default.rs 中 json_schema 輸入驗證（REQ-019）與 --file 處理行為與重構前一致。AC-062-01/03/04/05/06 在紀錄層級滿足。AC-062-02／FR-062-02/03/05/06 的終端輸出串流、終端接回、worktree 刪除與行程重啟需額外的行程監督／pty 基礎設施，本 diff 不含，且為 REQ-062 已列開放問題（與 REQ-084 supervisor 工作分離），不列為本 PR 阻斷缺陷。可合入 main。

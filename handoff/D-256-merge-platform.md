@@ -37,3 +37,5 @@
 - 尚未驗證：macOS（AC-328-16）、`noexec` 檔案系統。技能內嵌命令與 Monitor 尚未實作，由其任務沿用共用函式。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**暫緩合併：** lead 技術排序（2026-12-24）：與 #786（D-187）在 `main.rs`、與 #783（D-145）在 `skills.rs`、`config/src/lib.rs` 衝突。先合那兩張，本張一次解完衝突再合，避免另外兩張各重審一次。解除條件：#786、#783 都合入 main，由 lead 移除本行。

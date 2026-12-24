@@ -149,14 +149,17 @@ ommd --cloud https://claude.ai/code/3f2b...-uuid -p "繼續"   # 以 URL 附加
 ### --remote-control-client <ADDR>
 連接至遠端控制伺服器。身分驗證金鑰讀自環境變數 `OMMD_REMOTE_KEY`。
 
-> **安全提醒（v0.6.0～v0.11.0）：持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令。** 不會詢問，`deny` 規則也擋不住。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）。
+> **安全提醒（v0.6.0～v0.11.0）：持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令。** 不會詢問，`deny` 規則也擋不住。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。v0.12.0 起（尚未出版），遠端只接受固定清單內的斜線指令（清單見下方），`/run` 等其他指令會被拒絕；連線仍然沒有加密，仍請不要對外開放（D-278）。
 
-> **已知限制（v0.6.0～v0.11.0）：遠端互動不能使用。** 可以連線並通過授權，但用戶端收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。目標 v0.12.0 修正收不到回覆的問題（SA-047）。
+> **已知限制（v0.6.0～v0.11.0）：遠端互動不能使用。** 可以連線並通過授權，但用戶端收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。v0.12.0 起修正（SA-047）。
 
 - `ADDR` 格式為 `host[:port]`，省略 port 時預設 `15001`；IPv6 寫成 `[::1]` 或 `[::1]:15001`。host 空白或 port 非法時直接報錯並以 exit 2 結束。
 - 連線逾時 10 秒。連不上時顯示 `Failed to connect to <addr>`；金鑰被拒時顯示 `authentication failed: server rejected the key (...)`，未設 `OMMD_REMOTE_KEY` 會另附設定提示。
-- 帶 positional prompt 時，prompt 經協議送給伺服器；加 `-p`／`--print` 則送出一次後轉印伺服器輸出，直到伺服器關閉連線。
+- 帶 positional prompt 時，prompt 經協議送給伺服器；加 `-p`／`--print` 則印出完整回覆後結束。多行 prompt 會逐行送出，每行各得到一則回覆。
 - 不加 `-p` 進入互動模式，每輸入一行就送給伺服器；伺服器斷線時在 stderr 提示後正常結束。
+- v0.12.0 起（尚未出版）：`-p` 收到錯誤回覆，或回覆完成前斷線時，以結束碼 1 結束。
+- v0.12.0 起（尚未出版）：遠端會話沒有任何工具。斜線指令只能使用 `/help`、`/context`、`/mcp`、`/debug`、`/skill-doctor`、`/clear`（`/new`、`/reset`）與 `/exit`（`/quit`）；`/run`、`/skill`、`/config` 等其他指令會被拒絕，請在本機的 `ommd` 執行。
+- 伺服器與用戶端請使用相同版本：v0.12.0 起，每則回覆的最後一行是結束標示（單獨一個 `0x04` 字元，錯誤時為 `0x04` 加 `error`）。自行以 socket 連線的程式要讀到這一行才算回覆結束；內容行若以 `0x04` 開頭，會多加一個 `0x04`。
 
 ```bash
 export OMMD_REMOTE_KEY=your_secret_key
@@ -1538,7 +1541,7 @@ auto mode 的適用版本與安全限制，見「auto mode 分類器必須明確
 
 支援透過前置字元連接遠端控制伺服器，讓 ommd 能與遠端端點進行協作與控制。設定環境變數並指定伺服器位址後即可建立連線。
 
-> **目前建議不要啟用。** 遠端互動還不能使用，而且持有金鑰的人可以在主機上直接執行命令，見「--remote-control-client」一節的安全提醒（D-278）。
+> **v0.11.0 以前（含）建議不要啟用。** 遠端互動不能使用，而且持有金鑰的人可以在主機上直接執行命令，見「--remote-control-client」一節的安全提醒（D-278）。
 
 （對應 SA-048）
 
@@ -2240,6 +2243,13 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
   - `session_id`、`session_name`、`transcript_path`、`version`、`output_style.name`
   - `context_window.{total_input_tokens,total_output_tokens,context_window_size,used_percentage,remaining_percentage,current_usage}`
   - `cost.*`、`exceeds_200k_tokens`
+- 上下文用量（v0.12.0 起，尚未出版；D-243）：`context_window` 只看主對話**最近一次**模型回應，不累加，也不含子代理。
+  - `total_input_tokens` 是該次的輸入，含寫入與讀取快取的 token；`total_output_tokens` 是該次的輸出；`current_usage` 是端點回報的四個原始欄位。
+  - `used_percentage` 的分母是自動壓縮視窗（預設為上下文的 50%，見 `/autocompact`）；自動壓縮關閉時是 `context_window_size`。`remaining_percentage` 為 100 減去它。
+  - 第一次回應前，以及自動壓縮後到下一次回應前，`used_percentage`、`remaining_percentage` 與 `current_usage` 是 `null`，兩個 total 是 0。腳本請自行處理 `null`；內建狀態列顯示 `ctx --`。
+  - `exceeds_200k_tokens` 以同一次回應的輸入、快取與輸出總和判斷。
+  - 端點沒有回報用量，或回覆被中斷時，以對話文字估算。
+  - `cost.*` 仍是整個會話的累計。
 - 觸發時機：會話開始時，以及 `command` 變更時立即執行；其他事件以 300ms 合併後執行。新事件會取消仍在執行的腳本。`refreshInterval` 大於 0 時，從上次開始執行起每 N 秒重跑。
 - 逾時：5 秒後終止整個行程群組，保留上一次的輸出。stdout 最多讀 64KB；stderr 只寫入 debug log。
 - 安全過濾：只保留顏色（SGR）與超連結（OSC 8）。其他控制序列（例：清畫面 `ESC[2J`、剪貼簿 OSC 52）與控制字元一律移除。
@@ -2249,12 +2259,13 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 
 ```bash
 #!/bin/sh
-jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
+jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 ```
 
 限制：
 - **上下文用量不準確，不要依百分比判斷是否該壓縮（D-243，目標 v0.12.0 修正）。** v0.11.0 起把每一回合回報的用量累加，對話愈長愈高估：三個回合的輸入用量為 1,000、2,000、3,000 時，依序顯示約 1,000、3,000、6,000。v0.9.0、v0.10.0 只依對話文字估算（與 `/context` 同源），不含系統提示與工具定義，也不採用端點回報的用量，通常低估。
-- `cost.*` 目前固定為 0；`rate_limits.*`、`prompt_cache.*`、`vim`、`pr`、`worktree` 欄位尚未提供。
+- `cost.total_cost_usd` 從 v0.11.0 起才會計算，目前偏高（D-279），無法取得模型單價時為 0；v0.10.0 以前固定為 0。`cost.total_lines_added`、`cost.total_lines_removed` 各版都固定為 0。
+- `rate_limits.*`、`prompt_cache.*`、`vim`、`pr`、`worktree` 欄位尚未提供。
 - 腳本若把背景子行程留著（例：`sleep 30 & echo x`），會等到逾時，輸出為空。
 - 輸入超過一行時，就地更新可能偏移一行，下一個提示框會恢復正常。
 
@@ -2310,7 +2321,8 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage)%"'
 - `/usage-credits` 在非互動模式（`-p`）不送出請求，僅印出提示。
 
 CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
-- Token 數採用模型端點回報的數字（v0.11.0 起）；v0.10.0 以前（含）只以文字長度估算，不要用來核對費用（D-081）。
+- Token 數採用模型端點回報的數字（v0.11.0 起）；v0.10.0 以前（含）只以文字長度估算（D-081）。
+- **已知限制（v0.11.0 起，目標 v0.12.0 修正，D-279）：輸入 token 與花費偏高，不要用來核對費用。** 除了端點回報的數字，還重複加上你的輸入與工具結果的估算，工具結果愈多，差距愈大。`/usage`、`/cost`、`/stats`、同名子命令與狀態列的花費都受影響。例如端點回報 3,000、含一次 MCP 呼叫時顯示 5,269，花費 0.0273 美元，應為 0.0198。費用請以模型服務的帳單為準。
 - Session：取 `OMMD_SESSION_ID`（其次為全域 `--session-id`）的歷史；模型名稱取目前生效模型（`OMMD_MODEL`／settings `model.name`）。無 list price 的模型標示「未計入」，可由 `modelPricing` 指定費率。
 - `modelPricing`（只讀 managed settings：`$OMMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）：數字＝所有模型 list price 倍率（例 `0.5`）；物件＝各模型倍率或每 1M tokens 費率（`{"<model>": {"input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75}, "*": 0.8}`）。
 - Plan usage：`OMMD_USAGE_ENDPOINT` 指定用量端點（GET，回應 `{"five_hour": {"utilization": 42, "resets_at": "..."}, "seven_day": {...}}`）；未設定時不發請求。成功時快照寫入 session 目錄 `usage-snapshot.json`；端點失敗（含 429）時顯示 60 分鐘內快照並標註 `Showing last-known usage` 與快照年齡，無快照則顯示明確錯誤。
@@ -3924,7 +3936,7 @@ endpoint 寫在使用者設定、managed 設定、`--settings` 指定的檔或 `
 - git worktree 以主 checkout 的資料夾判定。
 - `/` 與家目錄本身不採用；`#` 開頭與空行略過。
 
-這項檢查只管 ommd 自己送出的金鑰。專案的 hooks、`statusLine` 與 `allow` 規則見下一節。
+這項檢查只管 ommd 自己送出的金鑰。專案的 hooks、`statusLine` 與 `allow` 規則見下一節。信任資料夾之後，repo 的 git 設定所指定的程式仍可能收到環境變數中的金鑰，信任前請先檢查 `.git/config`，見「Bash 工具與 hook 的子程序環境移除憑證變數」一節（D-280）。
 
 （對應 D-113／REQ-292）
 
@@ -3943,6 +3955,7 @@ Files here can run code without asking. Learn more: ...
 enter to confirm · esc to cancel
 ```
 
+- 選 Yes 之前，請先檢查設定檔與 `.git/config`：信任後，git 設定指定的程式會執行，並可能收到環境變數中的 API 金鑰（D-280，目標 v0.12.0 修正）。
 - 選 Yes：資料夾寫入 `~/.config/ommd/trusted-folders`，之後不再詢問。git repo 以根目錄為準，子目錄與 worktree 都適用。
 - 選 No 或按 Esc、Ctrl+C：不啟動、不記錄。結束碼依序為 1、0、0。
 - 在家目錄選 Yes 只在本次有效，下次會再問。
@@ -4351,7 +4364,14 @@ ommd -p --fallback-model fail-a,fail-b "hi"   # 本次沒有 fallback，不會�
 
 > **安全提醒：移除環境變數不代表命令無法取得金鑰。** Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內執行，並使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）。
 
-ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會繼承金鑰變數（適用於 v0.11.0 起；較早的版本見本節的已知限制）：
+> **安全提醒：不要在來源不明的 repo 執行 ommd，信任前先檢查 `.git/config`（D-280）。** ommd 自己執行 `git` 等外部程式時，沒有移除金鑰環境變數，包括 `ommd plugin install <git 位址>` 執行的 `git`。repo 可以用 git 設定指定要執行的程式，啟動一般會話時，該程式就會收到 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`。
+>
+> - v0.11.0：只發生在已信任的 repo。以 `--trust-workspace` 或 `OMMD_TRUST_WORKSPACE=1` 執行也算已信任。
+> - v0.8.0～v0.10.0：不會先詢問是否信任，任何 repo 都受影響，請在執行前就檢查。
+>
+> 目標 v0.12.0 修正。
+
+ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會繼承金鑰變數（適用於 v0.11.0 起；較早的版本見本節的已知限制）。ommd 自己執行的 `git` 等外部程式不在其中，見上面的提醒：
 
 - Bash 工具執行的命令
 - hook 命令

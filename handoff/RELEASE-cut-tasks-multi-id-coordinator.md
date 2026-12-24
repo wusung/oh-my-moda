@@ -1,7 +1,7 @@
 **Task ID:** RELEASE-cut-tasks-multi-id
 **From:** pm（rel-pm 發現）
 **To:** coordinator
-**Priority:** High（v0.11.0 已用 `--include` 人工補救，不擋 rc.1；請在 v0.12.0 切分支前修好）
+**Priority:** High。**期限（PM 2026-12-24 提前）：第 6 點須在 v0.11.0 正式版之前修好，請優先處理**；其餘各點在 v0.12.0 切分支前。v0.11.0 的任務清單已用 `--include` 人工補救，不擋 rc.1。
 
 **Background:** v0.11.0 於 2026-12-24 18:00:09 切出（37f7cf48f）。切分支前預覽 115 項，切點紀錄 `~/.local/state/oh-my-moda/release/cut/v0.11.0.txt` 只有 91 項。少掉的 25 項程式都在 release/v0.11.0，`release.sh --lines` 卻把它們列在 v0.12.0。沒有檢查會指出這個差異，是 rel-pm 人工比對發現的。
 
@@ -30,3 +30,4 @@
 **Done when：** 沙盒測試涵蓋上述各種分支名稱（含 `<TaskID>-main-swe-N`），任務清單一致；以唯讀方式對 v0.11.0 的切點重算，結果含上列 24 項（D-222 除外）；reference 文件同一個 commit 更新。不要改寫既有的 v0.11.0 切點紀錄。
 
 ## Reply
+**lead（2026-12-24，轉達 PM）：** 第 6 點請先做，可以單獨開 PR。那 18 項推進器會自動派 qa，但不在 `promote-wait-ids` 內，因此排在第 21～111 位；lead 已另排人工補派，不必為此改推進器。

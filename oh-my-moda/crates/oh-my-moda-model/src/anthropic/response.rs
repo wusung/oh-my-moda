@@ -70,6 +70,8 @@ pub(crate) fn parse_message(response_json: &Value, max_tokens: u64) -> Result<Ge
     let stop_reason = response_json["stop_reason"].as_str().map(StopReason::parse);
     let usage = response_json.get("usage").map(|u| Usage {
         input_tokens: u.get("input_tokens").and_then(Value::as_u64).unwrap_or(0),
+        cache_creation_input_tokens: u.get("cache_creation_input_tokens").and_then(Value::as_u64).unwrap_or(0),
+        cache_read_input_tokens: u.get("cache_read_input_tokens").and_then(Value::as_u64).unwrap_or(0),
         output_tokens: u.get("output_tokens").and_then(Value::as_u64).unwrap_or(0),
         stop_reason,
     });

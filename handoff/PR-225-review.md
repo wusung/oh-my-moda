@@ -2,25 +2,25 @@
 **From:** 推進器（review-start.sh，自動）
 **To:** review（非常駐 tab）
 **Background:** 任務 SA-250 的 PR #225（swe 分支 `SA-250-swe-20261520`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
-**PR head：** a87248927ccdaa189452939fbb0e56555049ae41
+**PR head：** 885db43adbd54555092f32adcaa967b10c3da613
 **Scope:** 只審查、只讀。你只有 Read／Grep／Glob／Edit／Write；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-225/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
 
 ## 本批任務
 | Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
 |---|---|---|---|
-| SA-250 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-250-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-225/PR.diff | 11／5 |
+| SA-250 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-250-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-225/PR.diff | 21／7 |
 
 **Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
 1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-225/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-225/files.txt：記下自動檢查列出的項目與改了哪些檔。
 2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
 3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
 4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。有疑義但不確定是缺陷 → 分類寫「需求待釐清」。
-5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `a87248927ccdaa189452939fbb0e56555049ae41`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `885db43adbd54555092f32adcaa967b10c3da613`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-225-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
 
-**Head：** a87248927ccdaa189452939fbb0e56555049ae41
+**Head：** 885db43adbd54555092f32adcaa967b10c3da613
 **Review：** PASS
 
-SA-250：全部驗收條件已滿足。diff 僅動兩個檔（docs/notes/swe/SA-250.md 新增 6 行；crates/oh-my-moda-agent/src/agent.rs 5 種內建代理類型的 prompt 字串各追加「子代理（subagent）」身份標示），對應 REQ-239 FR-239-02 / AC-239-02：claude-code-guide、code-review、explorer、plan、default 五種代理類型的 prompt 欄位皆含「子代理」，可重現的黑箱缺陷已修正。未複製主代理 system prompt 原文（符合 NFR-239-01），未動 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、巢狀重複目錄、衝突標記或憑證。cargo check --workspace --tests 通過；cargo test 唯一失敗 build_plan_codex_extracts_model_from_toml 為 pre-existing 與本 REQ 無關（未碰 agent.rs 的 import/toml 路徑斷言）。AC-239-01／AC-239-03 維持 ⏭（端點 127.0.0.1:4000 回 402，非實作缺陷，不在本次修正範圍）。
+SA-250：diff 僅動三檔。agent.rs 將 default／explorer／claude-code-guide／code-review／plan 五種內建代理類型的 prompt 欄位皆補上「子代理（subagent）…預設不自動繼承使用者記憶體上下文」，滿足 REQ-239 FR-239-02／AC-239-02（ommd agent-prompt --json 可抓取到「子代理」字樣），亦涵蓋 FR-239-01 行為一致性與 FR-239-03 記憶體隔離說明，未複製主代理 system prompt 原文（NFR-239-01）。args.rs 刪除兩空行（802→800 行），消除 module_lint 新違規，無行為改變。docs/notes/swe/SA-250.md 為新增筆記，屬文件。cargo check EXIT=0；cargo test 唯一失敗為 commands::import 既有 import/TOML 路徑斷言，與本任務無關且未動其程式碼。無憑證、無 scripts／hooks／AGENTS.md 變更、無巢狀重複目錄或備份檔。判定：合入 main 無阻礙。

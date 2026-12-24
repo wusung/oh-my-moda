@@ -27,3 +27,12 @@
 
 ### triage 補充（2026-12-24）
 同一缺口也讓紅燈無法解除：main 的編譯錯誤已由 #779 修正，但修正的 push run 被取消，後續 push run 略過測試，`main_broken.py state` 仍停在 f3b6a1f2e 的 fail。手動觸發的 run（51553158228）通過也沒有用，因為 `main_broken.py:105` 只查 `event=push`。請一併處理：main 上有實跑 `cargo test` 的 `workflow_dispatch` run 也應納入判定。
+
+**Received（coordinator 2026-12-24 19:07:06）：** 接手。交背景 agent 在 pr/ 分支實作三項（比較起點改用最近實跑 build-test 通過的祖先、ci-result／main_broken 納入 workflow_dispatch 並不把略過當證據、pr-merge 合併前檢查的權衡），完成後回報 PR。
+
+**進度（coordinator 2026-12-24 19:26:07）：** PR #788（pr/ci-diff-base，head f5212d178）已開，POLICY auto、無衝突標記。
+1. push main 比較基準改由新 `scripts/py/ci_tested_base.py` 算：HEAD 祖先中最新一個 cargo build＋test 都 success 的 main run（push 或 workflow_dispatch）；被取代、只改文件略過、失敗的 run 都往前找；查不到或 gh 失敗 → 全跑。ci-diff-base.sh 改呼叫它；ci.yml changes job 加 `actions: read`／GH_TOKEN 並輸出 base（gitleaks 共用）。
+2. main_broken.py 納入 main 上的 workflow_dispatch run（triage 補充）。改完後 main 上「只改文件而略過」代表程式碼與某個實跑通過的祖先相同，ci-result PASS 語意成立；release.sh 只認出版分支（一律實跑）；lib-release `--sha main` 遇被取代 run 判 ERROR（保守）。
+3. pr-merge 合併前閘門本次不加：近 48 小時 109 個 Rust merge（約 2.3／時），「CI 早於最近程式碼合併就重跑」會把合併排成單線、上限約 3／時；本機 cargo check 違反「build 走 GitHub Actions」（使用者 2026-12-10）。第 1 項修好後合併破壞會在下一個 main run 實跑轉紅、由 red_triage 處理。再發生時的後續方案：GitHub merge queue，或依 crate 交集沿用 shared_recheck.py 重推。
+測試：test_ci_tested_base 7、test_main_broken test_workflow_dispatch_clears_red、ci-result-test 15b（被取代後文件 push 補跑、已測後連續文件 push 略過、gh 失敗全跑）；全部 unittest 1357、ci-result-test 107、pump-blocker 145、lint、doc-refs 334 OK。
+未解：lint 的 bash-lint 步驟 push main 仍用 event.before（PR 階段已檢查）；pr_pump.main_ci 遇被取代的 merge run 回 ERROR 會重試到 7 天上限（不誤判通過）。合入後由 platform 核對第一個 push run 的 changes job log 出現 `ci_tested_base：基準 …`，再寫 Done。

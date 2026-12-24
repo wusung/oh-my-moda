@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-785-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 01388a87f951801c5ddc91963e35de8dd77d9d43
+**Review：** PASS
+
+D-256 實作 REQ-328，在 ommd 執行的命令中以 PATH 最前面的 rm-guard 複本攔截 rm：執行當下以裝置/inode 比對實際路徑，命中家目錄、家目錄上層、根目錄、系統目錄或家目錄全部內容時拒絕整個 rm，結束碼 1 並輸出說明；其他情況交給真正的 rm，引數、標準輸入輸出與結束碼不變。判定函式位於 config/src/rm_guard，命令建立集中於 config/src/shell，bash 工具、沙箱、技能腳本皆經過該共用函式；hook、statusLine、stdio MCP 不變 PATH。文件（usage.md、docs/notes/swe/D-256.md）已補上行為變更、攔截表與已知限制，對應 REQ-328 的 T1～T8、P1～P8、E1～E9 與 AC-328-01～16。
+
+核對結果：所有 FR-328-01～16 的判定、拒絕結果、PATH 位置、真正 rm 查找、攔截程式保護（0700 權限、任何層不得為連結、每次命令前核對內容與擁有者、檔案工具寫入拒絕、無法使用時每會話警告一次並由 ommd doctor 顯示、不提供停用）皆已實作。測試全部在 d256_support::isolated 的 bwrap 隔離內執行，rm/rmdir 為只記錄引數的替身，執行前 verify 檢查檔案系統唯讀與替身有效，任一不成立即中止；d256_isolation 驗證少一項保護即中止；判定函式另有單元測試與 24,000 組隨機測試。沒有與任務無關的改動、沒有 scripts/hooks/.claude/.github/AGENTS.md 變動、沒有備份暫存檔、沒有巢狀重複目錄、沒有憑證。
+
+已知非缺陷事項：NFR-328-01 時間上限須在低負載 rc 再度量測；macOS/WSL 尚未實機驗證（AC-328-16）；完整測試套件修正後未重跑全部，以 CI 為準。以上均已在 PR 說明披露，不影響本判定。

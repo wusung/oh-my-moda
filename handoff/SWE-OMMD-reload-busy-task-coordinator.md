@@ -34,3 +34,9 @@
 - 合入後的下一次部署，從 patrol.log 確認工作中換版成功且任務正確，把該段貼在 Reply。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 20:10:42）：** 接手。交背景 agent 在 pr/swe-ommd-reload 實作：Ctrl+C 中斷後等 idle 再 /exit（核准詢問中不送）、輸入列先清、reload 與 swe_facts 以 session 的 task 為準，補驗收測試。
+
+**進度（coordinator 2026-12-24 20:29:47）：** 實作 PR #791（pr/swe-ommd-reload，head 416614fea）已開。換版：工作中一次 Ctrl+C 中斷 → 等 idle（上限約 60 秒）→ 草稿先 ctrl+u → /exit → 等 none；blocked 或等不到 idle 不送 /exit。提示任務以 session task 為準；swe_facts 新增 session_task、swe-ommd 優先取 session 任務。測試 test_swe_ommd_reload_busy 12 案（舊碼 7 FAIL）。未驗證：ctrl+u 是否被 ommd 接受、Press Ctrl-C again 畫面是否判 idle；需下一次部署 patrol.log 實測（ticket 驗收）。
+
+**進度（coordinator 2026-12-24 20:56:09）：** #791 CI lint 失敗（run 51584933330）：bash_lint 逐 commit 檢查，原 commit 416614f 的 scripts/swe-ommd-reload.sh 淨增 13 行（上限 5）。換版閒置流程已移到 scripts/py/swe_ommd_quiesce.py，bash 淨增降到 ≤5；但修正 commit 無法在 #791 歷史上解除（需改寫已推送分支歷史），故開新分支 pr/swe-ommd-reload-v2（單一 commit）→ PR #792（head 667a9ef64，POLICY auto、無衝突標記；bash_lint OK、module_lint 1021、doc-refs 334、相關測試與 pump-blocker 145 OK）。#791 保留待關閉（會因歷史 lint 失敗）。

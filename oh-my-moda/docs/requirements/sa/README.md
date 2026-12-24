@@ -353,6 +353,8 @@
 |代理定義檔|`.claude/agents/*.md`、`~/.claude/agents/*.md`：位置與優先序、欄位、委派清單、`Agent(<名稱>)` 規則、`permissionMode` 與未受信任資料夾的限制【來源: https://code.claude.com/docs/en/sub-agents ；CC 2.1.358 實測】|未實作（代理檔不載入，也沒有提示）|SA-381、SA-382（前置 SA-035）；第 3、4 批待 PM 登錄|REQ-332-agent-definition-files.md|
 |外掛附的 MCP 伺服器、代理與命令|`.mcp.json`、`agents/`、`commands/` 與 manifest 對應欄位的載入、命名、變數、去重、政策與驗證；未支援的元件要提示【來源: https://code.claude.com/docs/en/plugins/components ；CC 2.1.358 實測】|未實作（只載入技能，其他元件無聲忽略；沒有技能的外掛無法載入）|SA-383～386|REQ-333-plugin-components.md|
 |外掛的設定值|`userConfig` 宣告、`plugin install --config`、`plugin configure`、`pluginConfigs` 與憑證庫、`${user_config.*}`、`CLAUDE_PLUGIN_OPTION_*`【來源: https://code.claude.com/docs/en/plugins/manifest-reference ；CC 2.1.358 實測】|未實作|SA-387～389（前置 REQ-333 第 1 批、REQ-221）|REQ-334-plugin-user-config.md|
+|輸入列游標移動與行內編輯|左右鍵、Home、End、Delete、`Ctrl+A/E/K/U/W/Y`、`Alt+B/F/D/Y`、`Ctrl+_`；字元與單字邊界、折行、捲動、貼上佔位符【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.358 實測】|未實作（只能在行尾輸入與刪除）|SA-396（前置 SA-303）|REQ-335-input-cursor-editing.md|
+|輸入歷史|↑↓、`Ctrl+P/N`、`Ctrl+R`；`~/.moda/history.jsonl` 的範圍、權限、停用與 purge【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.358 實測】|未實作|SA-397（前置 SA-396）|REQ-336-input-history.md|
 
 ## Changelog 比對紀錄
 

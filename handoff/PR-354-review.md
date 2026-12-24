@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-354-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d6023a433a48a1080a155de7f03dc410321cd717
+**Review：** PASS
+
+改動僅針對 oh-my-moda/crates/oh-my-moda-cli/tests/instance.rs（+29/−19），與 PR 說明及驗收條件一致：移除以 std::sync::Once 共用同一 temp 目錄的做法，改為每次 install_fake_herdr() 以 process id + 系統時間（納秒）命名獨立目錄，並將 herdr / herdr.tmp 寫入該目錄，徹底消除 cargo nextest 跨 process 與同 process 併行測試間對同一可執行檔的 rename／覆寫，即 ETXTBSY/NotFound 競態根因；順帶修正 doc comment 拼寫（Command::new("herdr)") → "herdr"）。未碰到 scripts／hooks／.claude／.github／AGENTS.md、無 crates/ 外 .rs、無備份暫存檔、無巢狀重複目錄、無憑證、無衝突標記；亦無 REQ 編號，故無需對照需求驗收條件。安裝程式碼與既有行為相容（各 process 目錄獨立、腳本內容相同，PATH 競爭不影響測試語意），建議合入 main。

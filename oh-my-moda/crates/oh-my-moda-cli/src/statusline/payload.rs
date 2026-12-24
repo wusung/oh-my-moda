@@ -4,6 +4,7 @@
 use crate::pricing::{model_cost, ModelUsage};
 use oh_my_moda_agent::history::{entry_tokens, HistoryEntry};
 use oh_my_moda_config::model_pricing::ModelPricing;
+use oh_my_moda_model::traits::Usage;
 use serde_json::{json, Value};
 use std::time::Instant;
 
@@ -38,10 +39,16 @@ impl SessionInfo {
 pub struct Snapshot {
     pub model_id: String,
     pub output_style: String,
+    /// 整個會話的累計，只用來計算 `cost`。
     pub input_tokens: u64,
     pub output_tokens: u64,
     pub context_window_size: u64,
-    pub has_messages: bool,
+    /// 自動壓縮視窗（token）；關閉時為 `None`。
+    pub compact_window: Option<u64>,
+    /// 最近一次壓縮時的紀錄筆數；在 [`Self::count_history`] 之前設定。
+    pub compacted_at: usize,
+    /// 最近一次回應的用量；第一次回應前、壓縮後到下一次回應前為 `None`（D-243）。
+    pub last_reply: Option<Usage>,
     /// 任何紀錄缺少 API usage 而退回本地估算時為 true。
     pub estimated: bool,
     /// 以 transcript API usage × modelPricing 計算的預估總花費（USD）。
@@ -53,6 +60,7 @@ pub struct Snapshot {
 impl Snapshot {
     /// 以對話紀錄統計 token：助手訊息有 API usage 則以 API 值為準，否則退回本地估算。
     pub fn count_history(&mut self, entries: &[HistoryEntry]) {
+        self.last_reply = last_reply(entries, self.compacted_at);
         for e in entries {
             match e {
                 HistoryEntry::Assistant { usage, .. } => match usage {
@@ -68,8 +76,26 @@ impl Snapshot {
                 _ => self.input_tokens += entry_tokens(e),
             }
         }
-        self.has_messages = !entries.is_empty();
     }
+}
+
+/// `compacted_at` 之後最近一次回應的用量。端點沒有回報時（含被中斷的回覆）以估算代替：
+/// 前一次回報的用量，加上之後的內容；沒有前一次時為整段對話。
+fn last_reply(entries: &[HistoryEntry], compacted_at: usize) -> Option<Usage> {
+    let mut last = None;
+    let mut context = 0; // 到目前為止的上下文大小
+    for e in entries.get(compacted_at..).unwrap_or_default() {
+        let tokens = entry_tokens(e);
+        if let HistoryEntry::Assistant { usage, .. } = e {
+            let reported = usage.filter(Usage::has_tokens);
+            let usage = reported.unwrap_or(Usage { input_tokens: context, output_tokens: tokens, ..Usage::default() });
+            context = usage.total_input_tokens() + usage.output_tokens;
+            last = Some(usage);
+        } else {
+            context += tokens;
+        }
+    }
+    last
 }
 
 /// 目前工作目錄（失敗時為 `.`）。
@@ -82,25 +108,16 @@ pub fn current_dir() -> String {
 /// 組出傳給 statusLine 命令的 JSON。
 pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing) -> Value {
     let cwd = current_dir();
-    let used = snap.input_tokens + snap.output_tokens;
-    let size = snap.context_window_size.max(1);
-    let used_pct = ((used as f64 / size as f64) * 100.0).round().min(100.0) as u64;
+    let reply = snap.last_reply.unwrap_or_default();
+    let total_input = reply.total_input_tokens();
+    let window = snap.compact_window.unwrap_or(snap.context_window_size).max(1);
+    let used_pct = snap.last_reply.map(|_| ((total_input as f64 / window as f64) * 100.0).round().min(100.0) as u64);
     let usage = ModelUsage {
         input_tokens: snap.input_tokens,
         output_tokens: snap.output_tokens,
         ..Default::default()
     };
     let total_cost_usd = model_cost(&snap.model_id, &usage, pricing).map(|(c, _)| c).unwrap_or(0.0);
-    let current_usage = if snap.has_messages {
-        json!({
-            "input_tokens": snap.input_tokens,
-            "output_tokens": snap.output_tokens,
-            "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 0,
-        })
-    } else {
-        Value::Null
-    };
     json!({
         "hook_event_name": "Status",
         "session_id": info.session_id,
@@ -123,13 +140,16 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
             "total_lines_removed": 0,
         },
         "context_window": {
-            "total_input_tokens": snap.input_tokens,
-            "total_output_tokens": snap.output_tokens,
+            "total_input_tokens": total_input,
+            "total_output_tokens": reply.output_tokens,
             "context_window_size": snap.context_window_size,
             "used_percentage": used_pct,
-            "remaining_percentage": 100 - used_pct,
-            "current_usage": current_usage,
+            "remaining_percentage": used_pct.map(|used| 100 - used),
+            "current_usage": snap.last_reply.map(|usage| usage.to_api_json()),
         },
-        "exceeds_200k_tokens": used > 200_000,
+        "exceeds_200k_tokens": total_input + reply.output_tokens > 200_000,
     })
 }
+
+#[cfg(test)]
+mod tests;

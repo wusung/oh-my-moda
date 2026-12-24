@@ -48,10 +48,7 @@ impl AgenticLoop {
             "stop_reason": stop_reason,
         });
         if let Some(u) = &generation.usage {
-            message["usage"] = json!({
-                "input_tokens": u.input_tokens,
-                "output_tokens": u.output_tokens,
-            });
+            message["usage"] = u.to_api_json();
         }
         if let Some(ref pid) = self.parent_tool_use_id {
             message["parent_tool_use_id"] = json!(pid);

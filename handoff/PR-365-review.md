@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-365-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d857025aa709e9e69418c4225556a55422f90080
+**Review：** PASS
+
+審查摘要：PR #365（SA-110，head d857025aa）實作 REQ-091 `/goal` 自動回合迴圈：以 interactive/goal_loop.rs 驅動，每回合結束以「條件＋完整對話」（history_recorder snapshot）送小模型評估器（evaluator::evaluator_model，OMMD_DEFAULT_HAIKU_MODEL 可覆寫，輸入＋輸出 token 別計量），Not yet met 自動續行並帶回評估理由、Met/Impossible 結束並保存 outcome 紀錄；背景子作業執行中跳過評估，依 CLAUDE_CODE_GOAL_CHECKIN_MINUTES 發 check-in（30m→1h→2h→2h，主動上限 3 次，0 同時停用 check-in 與自動重試）；連續 3 回合無 tool use 印卡死警告並停止迴圈，goal 保留；錯誤分類為不可恢復（清除目標並印「Goal cleared after an unrecoverable error」固定訊息、不誤判為 Impossible）、暫停（rate limit/hook 終結）與自動重試上限 3 次後暫停；disableAllHooks（任一層）與 managed settings 的 allowManagedHooksOnly 時 `/goal` 不可用且不送評估請求；`/goal clear` 別名與 `/clear` 連帶清除；底部狀態列僅於 active 時顯示；set_goal 區分 Empty 與 TooLong（4,000 字元），新設定取代舊設定並提示。新增 goal/{checkin,errors,evaluator,stall} 純函式子模組及各自單元測試，interactive.rs 評估區塊已拆出，單檔行數回落至 800 行上限以下；僅增 docs/notes/swe/SA-110.md 修正筆記，無 scripts／hooks、憑證、巢狀重複目錄、備份暫存檔，與 main 合併乾淨。前輪三項回退缺陷（FR-091-01 set_goal 長度誤判為 Empty、FR-091-02 評估僅傳本輪輸入、interactive.rs 單檔超 800 行 lint）均已對應修正，符合 AC-091-01…AC-091-09，判定 PASS，可合入 main。
