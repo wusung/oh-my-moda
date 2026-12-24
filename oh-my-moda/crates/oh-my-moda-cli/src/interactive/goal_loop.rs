@@ -71,6 +71,7 @@ pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, active: O
     turn(agent, prompts, true).await
 }
 
+/// `typed` 為否表示提示由評估模型產生，不展開其中的 `@路徑`（FR-301-09）。
 async fn turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, typed: bool) -> anyhow::Result<String> {
     let guard = agent.lock().unwrap();
     turn_interrupt::run_agent_turn(&guard, prompts, typed, session_key(), render::interactive()).await
@@ -96,7 +97,7 @@ pub async fn command(input: &str, agent: &Arc<Mutex<Agent>>) -> bool {
 pub async fn drive(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, result: anyhow::Result<String>) {
     forget_deferred();
     let next = settle(agent, &prompts, result).await;
-    advance(agent, prompts, next).await;
+    advance(agent, prompts, true, next).await;
 }
 
 /// 排隊訊息都處理完後，接續先前延後的 goal（D-198）；沒有延後的工作時不做任何事。
