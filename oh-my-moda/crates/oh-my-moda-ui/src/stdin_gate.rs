@@ -11,6 +11,7 @@ use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+mod answer;
 #[cfg(unix)]
 mod esc_key;
 mod prompt;
