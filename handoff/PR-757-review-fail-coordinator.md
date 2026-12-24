@@ -110,3 +110,5 @@
 **Received（coordinator 2026-12-24 14:25:25）：** 第 4 輪退回一項：scan 停止條件「backlog 非 In Progress 即略過」漏掉 Redo（開發期間 backlog 維持 Redo）。改為只在 Pending／Pending-Impact／Deployed／Done 略過，補 Redo 在 MERGED／CLOSED 仍通知的測試。
 
 **Done（coordinator 2026-12-24 14:25:25）：** 已重推 head 00848b506（先合入 origin/main，無衝突；POLICY auto，無衝突標記）。park_wait.py 新增 STOP_STATES＝{Pending, Pending-Impact, Deployed, Done}，In Progress、Redo 與其他狀態照常通知；兩則通知文字與 automation.md 2b、roles.md、scripts.md 停止條件同步。test_scan_backlog_not_in_progress_stops 擴為六種狀態（含 Redo），新增 test_scan_redo_still_notifies（MERGED、CLOSED 皆通知）；舊程式 FAILED failures=2，新程式 test_park_wait OK。test_swe_close、test_work_audit、test_pr_policy、test_inner_docs_guard OK；BASH-LINT OK 4、MODULE-LINT OK 970、doc-refs E2E PASS 334、pump-blocker E2E PASS 145；hooks-test 背景執行中。不擋合併的兩項邊界（300 秒快取時窗的裁決行、只有未追蹤檔時 HOLD 無人通知）本輪未處理。
+
+**進度（coordinator 2026-12-24 14:54:51）：** pr-land 回報衝突（head 00848b506），已合入 main 解 automation.md 衝突（雙方內容皆保留）重推 head 7c13ade98，POLICY auto、無衝突標記；test_park_wait／test_swe_close／test_work_audit OK、BASH-LINT OK、MODULE-LINT OK 977、doc-refs 334、pump-blocker 145。前一 head 00848b506 的 hooks-test E2E PASS 736。
