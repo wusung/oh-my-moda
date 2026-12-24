@@ -78,6 +78,23 @@ def load_stamp(path):
     return (d.get("hash") or None), (d.get("semver") or "")
 
 
+class MemoCtx(L.Ctx):
+    """同一程序內相同的 git 唯讀查詢只跑一次（PUMP-perf 2026-12-24：pump.sh 規則 6 以一個程序判定全部 ID；
+    每個 ID 都重跑 main 全歷史的 git log（task_units 退回帶 ID 的 commit）與 merge 的 diff，逐 ID 約 1 秒）。
+    repo 在一次執行中不變，結果與逐次呼叫相同（tests/test_deploy_contains_batch.py）。"""
+
+    def __init__(self, root):
+        super().__init__(root)
+        self.memo = {}
+
+    def git(self, *args, timeout=120, input=None):
+        if input is not None:
+            return super().git(*args, timeout=timeout, input=input)
+        if args not in self.memo:
+            self.memo[args] = super().git(*args, timeout=timeout)
+        return self.memo[args]
+
+
 def rev(ctx, x):
     rc, o, _ = ctx.git("rev-parse", "-q", "--verify", f"{x}^{{commit}}")
     return o.strip() if rc == 0 else None
@@ -207,7 +224,7 @@ def main(argv):
     args, ids, flags = p
     strict = "--strict" in flags
     state = args["--state"] or os.path.join(os.path.expanduser("~"), ".local", "state", "oh-my-moda")
-    ctx = L.Ctx(args["--root"])
+    ctx = MemoCtx(args["--root"])
     reg = args["--reg"] or os.path.join(state, "release", "backports")
     dep, unk = deploy_of(ctx, args["--stamp"] or os.path.join(state, "deployed.json"), state, reg)
     if not dep and "--any-slot" not in flags:
