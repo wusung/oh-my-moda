@@ -88,15 +88,20 @@
 - FR-063-07：`ommd plugin details <name>` 必須顯示外掛的元件清單與預估 token 成本。
 - FR-063-08：`ommd plugin init <name>` 必須在 `~/.claude/skills/<name>/` scaffold 新外掛，且下次會話可自動以 `<name>@skills-dir` 載入。`new` 是同一命令的別名，規則相同。
   - 檔案（D-267）：建立 `.claude-plugin/plugin.json` 與根目錄的 `SKILL.md`，不再建立根目錄的 `plugin.json`。指定 `--directory` 時，結構相同。
-  - 清單內容：`name`、`version`（`0.1.0`）、`description`、`"skills": ["./"]`；有指定作者時加上 `"author": {"name": "<作者>"}`。
-  - 沒有指定 `--author`，或值為空字串時，省略 `author`，`SKILL.md` 也不寫作者；不得填入 `Unknown`。這是 PM 對 D-267 的裁決；CC 會先取 git 的 `user.name` 與 `user.email`，兩者都沒有時才省略。
+  - 清單內容：`name`、`version`（`0.1.0`）、`description`、`"skills": ["./"]`，以及依下列規則取得的 `author`。
+  - 作者（同 CC，PM 裁決）：
+    - 名稱取 `--author`；沒有指定時取 git 設定的 `user.name`。`email` 一律取 git 設定的 `user.email`，沒有時省略該欄。
+    - git 設定以執行命令時的目錄為準，專案層優先於全域。
+    - 有名稱時寫成 `"author": {"name": …, "email": …}`。沒有名稱時（只有 `user.email`、沒有 git 設定、找不到 git，或 `--author ""`）省略整個 `author`，不視為錯誤；不得填入 `Unknown`。
+    - 輸出顯示實際寫入的名稱與 `email`；省略時說明沒有寫入作者（**ommd 自訂**：CC 不顯示寫入的值，只在省略時警告）。
+    - `SKILL.md` 不寫作者。
   - 產物必須通過 `ommd plugin validate`（不加 `--strict`），`--description` 含冒號、引號、`#` 或換行時也一樣。現況以 `--description 'a: b'` 建立後，驗證會因 `SKILL.md` 的 frontmatter 語法錯誤而失敗。
   - 名稱為空，或含半形空白、控制字元時，exit 1，不建立任何檔案（同 CC）。否則產物通不過自己的驗證。
-  - 以下兩項超出 D-267 登錄的範圍，**待 PM 確認**，行為同 CC：
+  - 名稱與覆寫（同 CC，PM 裁決納入 D-267）：
     - (a) 名稱含 `/`、`\`、`..`，或等於 `.` 時，exit 1，不建立任何檔案。現況 `init ../up` 會寫到技能目錄之外。
     - (b) 目標已有 `.claude-plugin/` 時，exit 1，不改動任何檔案，並提示改用 `--force`（`-f`）。沒有 `.claude-plugin/` 但已有 `SKILL.md` 時，保留原檔並說明。`--force` 時兩個檔案都覆寫。現況會直接覆寫使用者的 `SKILL.md`，沒有提示。
   - 不做：CC 的 `--author-email` 與 `--with`。
-  - 實測輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d267/init.txt`（作者、重複執行、名稱）、`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d267/misc.txt`（特殊字元的說明文字、現行安裝基準）、`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d267/force.txt`（`--force` 覆寫已修改的 `SKILL.md`）。
+  - 實測輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d267/init.txt`（作者、重複執行、名稱）、`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d267/git.txt`（作者與 git 設定的組合）、`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d267/misc.txt`（特殊字元的說明文字、現行安裝基準）、`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d267/force.txt`（`--force` 覆寫已修改的 `SKILL.md`）。
 
 ## marketplace 用戶端最小範圍（A 階段，SA-083 重做）
 
@@ -159,12 +164,25 @@
   - 根目錄 `plugin.json` 語法錯誤，或 `author` 為字串 → exit 1，訊息指出該檔，也有位置警告。
   - 兩處都有清單，只有根目錄的損壞 → exit 0，沒有位置警告。
   - `.claude-plugin/plugin.json` 是失效的符號連結 → exit 1；根目錄另有正確的 `plugin.json` 時結果相同。
-- AC-063-18（FR-063-08，D-267 `init`）：在隔離 HOME 執行，HOME 內設定 git `user.name`：
-  - `init demo` → 只產生 `.claude-plugin/plugin.json` 與 `SKILL.md`；清單含 `"skills": ["./"]`，沒有 `author`；兩個檔案都不含 `Unknown`。`--author ""` 結果相同；`--author Me` → `author` 為 `{"name": "Me"}`。
+- AC-063-18（FR-063-08，D-267 `init`）：在隔離 HOME 執行，git 設定只來自測試建立的檔案：
+  - `init demo` → 只產生 `.claude-plugin/plugin.json` 與 `SKILL.md`；清單含 `"skills": ["./"]`；`SKILL.md` 沒有作者；兩個檔案都不含 `Unknown`。
+  - `author` 的結果如下；輸出顯示的作者與清單一致，省略時有說明：
+
+    | git 設定 | 參數 | 清單的 `author` |
+    |---|---|---|
+    | `user.name`＝`G`、`user.email`＝`g@example.invalid` | 無 | `{"name": "G", "email": "g@example.invalid"}` |
+    | 同上 | `--author Me` | `{"name": "Me", "email": "g@example.invalid"}` |
+    | 同上 | `--author ""` | 省略 |
+    | 只有 `user.name`＝`G` | 無 | `{"name": "G"}` |
+    | 只有 `user.email` | 無 | 省略 |
+    | 沒有設定；另測 `PATH` 中沒有 git | 無 | 省略，exit 0 |
+    | 沒有設定 | `--author Me` | `{"name": "Me"}` |
+    | 全域與目前目錄的專案層都有設定 | 無 | 專案層的值 |
+
   - 上述產物，以及 `--description` 為 `a: b`、`say "hi" #x`、含換行的產物，以 `ommd plugin validate` 與 `claude plugin validate` 執行都是 exit 0（CC 部分由驗收人員並排執行，不列入自動測試）。
   - 下一個會話可使用技能 `demo`，且只出現一次；`plugin install <產物目錄>` 也成功。
   - `init "my demo"`、`init ""` → exit 1，沒有新檔案。`new` 與 `--directory` 各測一例，產物結構相同。
-  - 待 PM 確認的 (a)、(b)：`init ../up`、`init a/b` → exit 1，沒有新檔案。重複執行 `init demo` → exit 1，兩個檔案逐位元組不變；加 `--force` → exit 0，以新內容覆寫。目錄只有內容為 `MINE` 的 `SKILL.md` 時 → exit 0，該檔不變，並產生清單。
+  - 名稱與覆寫：`init ../up`、`init a/b` → exit 1，沒有新檔案。重複執行 `init demo` → exit 1，兩個檔案逐位元組不變；加 `--force` → exit 0，以新內容覆寫。目錄只有內容為 `MINE` 的 `SKILL.md` 時 → exit 0，該檔不變，並產生清單。
 - AC-063-19（既有外掛不受影響，D-267）：以下外掛的 `plugin install`、`plugin list`、停用後再啟用、新會話載入技能，結果與修改前相同：根目錄清單加字串 `author`（舊版 `init` 的產物）；`.claude-plugin/plugin.json` 加字串 `author`；`name` 為 `my demo`；`homepage` 為 `x`。修改前就已安裝的同樣外掛，升級後不必重裝即可載入。
 - AC-063-04：執行 `ommd plugin init my-test-plugin` 後，目錄 `~/.claude/skills/my-test-plugin/` 存在且含合法 manifest，下次啟動可被識別。
 - AC-063-05：`ommd plugin uninstall <name>` 完成後，`ommd plugin list` 不再列出該外掛，且其 skills 不再被載入。
@@ -194,6 +212,6 @@ M2 — 外掛管理為生態系擴充能力，建議於技能/外掛基礎完成
 - `tag` 在 plugin.json 與 marketplace 條目不一致時的錯誤訊息格式？
 
 # 變更紀錄
-- 2026-12-24：FR-063-06 補 `author`、`name`、`homepage`、失效連結與根目錄清單的規則，FR-063-08 改寫 `init` 的產物，新增 AC-063-16～19（D-267，PM 指示）。FR-063-08 的 (a)、(b) 待 PM 確認。
+- 2026-12-24：FR-063-06 補 `author`、`name`、`homepage`、失效連結與根目錄清單的規則，FR-063-08 改寫 `init` 的產物，新增 AC-063-16～19（D-267，PM 指示）。PM 同日採用（0c9f306ea），並裁決：`author` 改為照 CC 取 git 設定；FR-063-08 的 (a)、(b) 納入 D-267；`author.name` 缺少或為空時 exit 1。
 - 2026-12-24：FR-063-06 補上指定目錄時的清單檢查，新增 AC-063-15（D-264，PM 指示）。
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 9 項）定出 marketplace 用戶端最小範圍：新增 FR-063-09～18、NFR-063-05～06、AC-063-06～14、分階段與分工表、CC 2.1.356 實測。PM 同日採用（bbe03d1bb），A／B／C 拆法與自訂項目全部核准。
