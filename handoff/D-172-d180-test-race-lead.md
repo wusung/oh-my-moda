@@ -40,3 +40,32 @@
 ### PM（2026-12-24）
 
 代號 **D-274**，High，lead，不擋 v0.11.0。範圍與驗收照本單，可併入 D-270 的 PR。純測試修正，合入後 PM 核對即可 Done。
+
+### 結果（swe-20262376，2026-12-24）
+
+**Commit：** `1431a771b`（在 D-270 分支，併入含 #775 的 main 之後才改；只改 `d180_prompt_spoof.rs`，14 行新增、7 行刪除）。
+
+**修正：** 6 處暫時值都先存成 `let sb = …`；命令換成 `touch -a b`、`touch '中文 測試'`、`printf 'a\tb'<Tab>| tee out`、`touch ✅ é`。斷言、逾時都沒有改，沒有加重試或 `#[ignore]`，沒有改產品碼。
+
+| 驗收 | 結果 |
+|---|---|
+| 12 項全過 | `12 passed; 0 failed`，2.34 秒 |
+| 連續 20 次 | 依序執行 20 次，20 次都是 `ok. 12 passed; 0 failed` |
+| 暫時值寫法 | `rg` 沒有結果（rc=1） |
+| 對照 | 保留目錄、命令只留 `echo ✅ é`：執行 6 次（1 次單獨、5 次並行），6 次都失敗 |
+| `module_lint.py` | `MODULE-LINT OK 1010` |
+| `cargo check --workspace --tests` | 通過，rc=0（加上同一 PR 的 `5842291c3` 之後；在 `1431a771b` 上是 rc=101，原因在 main，見下方） |
+| PR 的 `cargo test` | 尚無結果，等 PR 的 CI |
+
+對照的輸出（命令沒有詢問就執行；已還原，沒有進 commit）：
+```
+● Bash(echo ✅ é)
+ ⎿  ✅ é
+panicked at crates/oh-my-moda-cli/tests/d180_prompt_spoof.rs:195:13:
+等不到 "\r\nAllow this action? [y/n]: "
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 30.19s
+```
+
+**`cargo check` 先前失敗的原因：** main 的 `tests/d248_support/mod.rs:70` 缺 `offered` 欄位（#774 與 #775 合在一起才編譯不過）。依 lead 裁決在同一個 PR 另立 commit `5842291c3` 修正，見 /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-d248-support-compile-lead.md。
+
+**Done：** D-274 完成，d180 測試 12 項連續 20 次全過；併入 D-270 的 PR，CI 結果待出。

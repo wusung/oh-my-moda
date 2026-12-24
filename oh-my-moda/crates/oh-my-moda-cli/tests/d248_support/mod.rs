@@ -67,7 +67,7 @@ impl Bg {
 
     /// 目前腳本中各次工具呼叫的結果。
     pub fn results(&self, stderr: String) -> Out {
-        Out { code: Some(0), results: self.script.lock().unwrap().results.clone(), stderr }
+        Out { code: Some(0), results: self.script.lock().unwrap().results.clone(), offered: Vec::new(), stderr }
     }
 
     /// 在 `cwd` 執行 `ommd <args>` 到前景行程結束。
