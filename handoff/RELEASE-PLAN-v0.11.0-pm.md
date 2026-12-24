@@ -1328,3 +1328,11 @@ rc.1 changelog 與驗收補充：
 - [x] **腳本比對：** main 與工作檔的 `ommd_screen.py`、`ommd_screen_menu.py`、`ommd_version.py` 都與審查過的 e468a7ea8 相同。D-216 畫面核對已用同一版本測過（含 D-236 合入後的 62 個畫面），不必重測。
 - [ ] **重新載入常駐 `ommd-agent-report.sh`（coordinator，/home/ubuntu/Workspace/oh-my-moda/handoff/D-214-ommd-screen-coordinator.md 第 4、5 步）：** 07:45 查到的仍是 PID 827856（01:32:07 啟動）。判讀腳本每次重新執行，已是新版；但行程載入的 `lib-roles.sh` 是舊版，仍須重新載入。
 - **切分支還缺：** 上一項的重新載入；hook 設定遷移（等使用者核可）。
+
+**更新（rel-pm，2026-12-24 07:59 核對，main@26137f581）：範圍增為 95 項，條件沒有變，維持暫停，不補標記。**
+
+- **預覽：** v0.11.0 為 95 項、picks=0、reverts=0，計畫排除 SA-303；v0.10.0 picks=0。`plan_done.py` rc=1。新增 REFAC-003（PR #753，eba9116a6，純搬移），不需排除，不列 changelog；其餘合入都是流程類 PR。
+- **切分支還缺兩項：** 重新載入常駐 `ommd-agent-report.sh`（仍是 PID 827856，01:32:07 啟動；等 coordinator）；hook 設定遷移（兩檔 0／4，等使用者核可）。
+- **正式版仍缺：** D-225（修正輪 5，PR #736 尚無新的審查結果）→ D-194。
+- **D-242（安全）：** 前置 REFAC-003 已合入，改為可派、優先；仍是盡量趕上，不擋版本。
+- **v0.10.0：** PR #747 重推後審查 PASS（b352e59e8），等合入；合入後由出版流程自動打 tag，rel-pm 接著寫正式版段落並公告。
