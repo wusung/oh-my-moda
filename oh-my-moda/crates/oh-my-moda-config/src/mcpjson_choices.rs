@@ -130,7 +130,7 @@ fn string_list(v: Option<&Value>) -> impl Iterator<Item = String> + '_ {
 
 /// 讀取 JSON／YAML 設定檔；不存在或無法解析時回 None。
 fn read_value(path: &Path) -> Option<Value> {
-    let content = std::fs::read_to_string(path).ok()?;
+    let content = crate::link_registry::read_to_string(path).ok()?;
     serde_yaml::from_str::<Value>(&content).ok()
 }
 

@@ -21,3 +21,5 @@
 - 註：D-217 事件中 lead 只以 prompt 改派、D-217 派工單較舊，靠 prompt 判定；當時畫面的 `2 shells still running` 也會擋下。
 
 **進度（coordinator 2026-12-24 08:51:39）：** PR #743 head f6b767f71 review PASS（PR APPROVED #743），排在 platform 合併佇列。合入後重新載入常駐推進器、核對 /proc fd 與 patrol.log，寫 Done。
+
+**Done（coordinator 2026-12-24 10:32:52）：** PR #743 已合入 main（16c232597）。不需重新載入：推進器每輪以 `timeout -k 30 1200 scripts/pump.sh` 新開（目前 PID 1365563 啟動於合入之後），swe_close.py 每次新開行程，已是 main 版。結案。
