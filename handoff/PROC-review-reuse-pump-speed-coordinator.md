@@ -23,3 +23,9 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 20:38:48）：** 接手，分兩張 PR 派背景 agent 實作：PR-A（併 main 沿用 PASS 判定，fail closed，四條件＋反例測試）、PR-B（推進器單輪 < 120 秒，依 pump-timing.log 找最慢規則，行為不變，附前後耗時）。完成後審 POLICY、衝突標記並寫 Done。
+
+**Done（coordinator ）：** PR #793（pr/review-reuse，head 8383487475）已開，POLICY auto、無衝突標記。併 main 沿用 PASS：review_reuse.py 四條件（PASS 且成立、舊 head 為祖先、合併 commit 限定 origin/main 一側且 tree 等於 merge-tree 重算、無附帶條件）＋fetch 失敗即重審；沿用寫「沿用判定」行並保存 PASS、patrol.log 一行。12 項測試；每條檢查拿掉都有對應反例失敗（冗餘的 rc 行與 PASS 讀出單獨拿掉不失敗，已說明）。PR-B（推進器 120 秒）另派，進行中。待 review／CI 與合併後寫最終結案。
+
+**進度（coordinator 2026-12-24 21:21:48）：** #793 CI NEWFAIL：失敗的是 ommd 的 Rust 測試 d226_sandbox_links::repeated_swaps_never_reach_another_session（斷言 !registry.exists()，背景迴圈換連結與收尾競態），不是本 PR 的改動（本 PR 只動 review_reuse.py／review_start.py 與文件，無 Rust）。同 head 的 CI 重跑只重跑失敗的 job（run 51589535698）。main 上 b0580b5ed 的 CI 綠燈；此測試為既有競態，應另開單給 triage 處理（未修改 Rust 測試）。重跑結果出來後再判。
+
+**進度（coordinator 2026-12-24 21:24:31）：** PR #794（pr/pump-120s，head dd31a1112）已開：規則 6 批次呼叫 deploy_contains（逐行結果與逐 ID 相同），量測規則 6 區段 192／132／181 s → 71／53／40 s，決策逐行相同（pump_bench --compare）。**整輪 < 120 秒未達成**：非規則 6 約 110 秒，估計整輪 150～180 秒（load 22～28）；剩 10、1、16、3e、1e 依賴即時 gh／herdr／release，沙盒無法安全量測，未動。需另開下一張單處理這些規則。

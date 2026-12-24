@@ -116,3 +116,21 @@
 - **SA-047：** 目前 In Progress，PR #782 已合入 main，仍待驗收。
 - **新登錄（PM a40817d54）：** D-281（Pending，Medium）、D-282（Pending，Low），都由 lead 處理。目前不在 v0.12.0 預覽內；若 lead 派工並合入，下一次複查重跑預覽時會列入，不擋切分支。
 - **計畫：** 版號、排除、略過都不變，沒有執行 release-plan.sh。
+
+### 複查（rel-pm，2026-12-24 20:46，main@00cc9f931）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽：** `D-222 D-243 SA-047 SA-303`，計畫排除無，picks=0、reverts=0，與 20:10 相同。
+- **D-243 後續 PR #789**（分支 `D-243-swe-20262387`，OPEN，mergeable）：是 PR #784 合入後的追加修改，尚未合入。合入前 v0.12.0 的 D-243 內容以 #784 為準，不擋切分支；合入後重跑預覽，確認仍是 picks=0。
+- **v0.11.0：** picks=0、reverts=0，`skipped=2`（SA-047、D-243），SKIP 屬預期。
+- **切分支條件未變：** D-187（PR #786 開啟，未合入）、SA-017（In Progress，無 PR）、SA-303（In Progress，無 PR）；切點紀錄漏列修正仍待 coordinator。
+- **hook 設定**：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
+
+### 複查（rel-pm，2026-12-24 21:17，main@4fb940aff）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽：** `D-222 D-243 SA-047 SA-303`，計畫排除無，picks=0、reverts=0，與 20:46 相同。
+- **v0.11.0：** picks=0、reverts=0，`skipped=2`（SA-047、D-243），SKIP 屬預期。
+- **D-243：** backlog 為 In Progress。PR #784 已合入（09a3cc0，列在 v0.11.0 略過）；後續追加 PR #789 仍 OPEN，未合入。
+- **切分支條件未變：** D-187（PR #786 OPEN，未合入）、SA-017（In Progress，無 PR）、SA-303（In Progress，無 PR）；切點紀錄漏列修正仍待 coordinator。
+- **hook 設定**：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
