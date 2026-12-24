@@ -3,7 +3,7 @@
 **To:** rel-swe-20262396
 **Assignee:** rel-swe-20262396
 **Background:** 部署 37f7cf48f（0.11.0-rc.1）重跑 D-164 驗收，第 3m 項（循環連結）互動模式直接拒絕、不詢問，腳本期待詢問。PM 裁決 Q2（REGRESS-37f7cf48f-pm-rulings.md 的 Reply，6df87d853）：(b) 應詢問，產品需修。依據：REQ-153 FR-153-32「無法解析 → 不放行」，REQ-304 FR-304-02「結果只是回到原本的詢問流程，不是拒絕」。3m 條文寫「不豁免」，指不走 scratchpad 的免詢問，應回到一般詢問流程。rc.1 直接回 `permission denied: cannot resolve path`，是跳過詢問的靜默拒絕，與條文不符。
-**分支／worktree：** REGRESS-37f7cf48f-rel-swe-20262396 ／ /home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-37f7cf48f-rel-swe-20262396（已從 main 6df87d853 建立，未改任何檔）
+**分支／worktree：** REGRESS-37f7cf48f-rel-swe-20262396 ／ /home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-37f7cf48f-rel-swe-20262396（已從 main 1abcc530c 建立，未改任何檔）
 **Scope:**
 1. 無法解析的寫入與讀取（循環連結、無法解析的路徑）改回一般詢問流程：互動模式出現核准詢問；`-p` 仍拒絕（與 ask 被拒相同）。
 2. 不改 deny 規則、不改 allow 規則的比對；不改 REQ 條文。
