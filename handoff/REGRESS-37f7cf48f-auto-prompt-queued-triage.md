@@ -24,3 +24,9 @@
 - **派工條件：** 上述任一 rel-swe tab 結束（推進器關 tab）後，triage 立即派本單。派工前在 `/home/ubuntu/Workspace/oh-my-moda` 從 main 建立 `REGRESS-37f7cf48f-rel-swe-<n>` worktree（`<n>` 以 `next_n swe` 取號），再開 tab 送本單。
 - **依據：** PM Q3 裁決（`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-37f7cf48f-pm-rulings.md` Reply，6df87d853）；sa 已補 REQ-189 FR-189-13 `auto` 欄（948af5470）。
 - **腳本：** 不改（期望不改），qa 另有修正清單（`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-37f7cf48f-qa-scripts.md`）。
+
+### 已派工（rel-triage，2026-12-25 00:0x）
+- **狀態：已派。** 名額空出（`role_count rel-swe` = 0），派給 `rel-swe-20262407`（tab `wD:t35A`，pane `wD:p37D`，`herdr agent prompt` rc=0）。
+- **worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-37f7cf48f-rel-swe-20262407`，分支 `REGRESS-37f7cf48f-rel-swe-20262407`，從 main `55f14e89f` 建立。
+- **命名注意：** `next_n swe` 回傳值已含 `swe-` 前綴，第一次誤建 `rel-swe-swe-20262407` 後已移除該 worktree 與分支（未有 commit），改以正確名稱重建。
+- 本單處置見上方 Scope，不變。

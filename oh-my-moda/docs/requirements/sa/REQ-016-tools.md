@@ -90,7 +90,8 @@
   - ommd 小寫內部名（`bash`、`read`、`create_subagent`、`mcp` 等）的處置見 OQ-1。
 - **FR-016-03 未知名稱**：未知名稱、ommd 尚未實作的 CC 工具名、權限規則語法（如 `Bash(git *)`）一律靜默忽略：不報錯、exit 不變、stdout 不混入訊息。是否另印 stderr 提示見 OQ-2。
 - **FR-016-04 預設集合**：`default` 與未給 `--tools` 相同，為 ommd 的預設內建工具集合，對標 CC 預設（不含 Glob／Grep，見 OQ-3）。`-p` 與互動模式一致；移除 `tools.rs:63-75` 的 bash-only 遺留預設。
-- **FR-016-05 MCP 不受影響**：`--tools` 只過濾內建工具；`--mcp-config`／設定載入的 MCP 工具不論 `--tools` 為何都保留。只有 `--disallowedTools`（例：`mcp__*`、`mcp__t__ping`）能移除 MCP 工具。
+- **FR-016-05 MCP 不受影響**：`--tools` 只過濾內建工具；`--mcp-config`／設定載入的 MCP 工具（`mcp__<伺服器>__<工具>`）不論 `--tools` 為何都保留。只有 `--disallowedTools`（例：`mcp__*`、`mcp__stub__ping`）能移除 MCP 工具。
+  - **資源工具歸類（2026-12-25 CC 2.1.358 實測，`ommd-sandbox/sa-tmp/sa-017/out/run-2.json`）：** `ListMcpResourcesTool`、`ReadMcpResourceTool`、`ReadMcpResourceDirTool` 不是 MCP 工具，是內建工具。它們只在有伺服器宣告 resources 能力時出現；`--tools ""` 與 `--tools Read` 會過濾掉它們；`--disallowedTools mcp__*` 不會移除它們，只有裸名（`--disallowedTools ListMcpResourcesTool ReadMcpResourceTool`）才能移除。
 - **FR-016-06 與權限旗標的順序**：最終工具清單＝（`--tools` 過濾後的內建工具 ∪ MCP 工具）− 裸名 deny（`--disallowedTools`、`permissions.deny`）。`--allowedTools`／`permissions.allow` 只影響是否提示，**從不新增工具**（移除 `tools.rs:13-20` 的加工具行為）。帶規則的 deny（`Bash(rm *)`）不移除工具。
 - **FR-016-07 不在清單的工具呼叫**：模型呼叫不在清單的工具時不執行，回 `is_error:true` 的 tool_result，文字對標 T19：`No such tool available: <Name>. <Name> is disabled for this session, in subagents as well as here.`
 - **FR-016-08 子代理繼承**：被 `--tools` 移除的工具，子代理同樣拿不到（對標 T19 文字「in subagents as well as here」）。
@@ -114,9 +115,11 @@
 - AC-016-06：`--tools "Read,Read,default"` → init 只有 Read。
 - AC-016-07：`--tools Read --allowedTools Bash` → init 只有 Read。
 - AC-016-08：`--tools Bash,Read --disallowedTools Bash` → init 只有 Read；`--disallowedTools "Bash(rm *)"` → Bash、Read 都在。
-- AC-016-09：以一個 stub MCP 伺服器（stdio，提供 `ping`）加 `--mcp-config`：
-  - `--tools ""` → init `tools` 只有該 MCP 工具；
-  - `--tools Read --disallowedTools "mcp__*"`（或該工具全名）→ init 只有 Read。
+- AC-016-09：以一個 stub MCP 伺服器（stdio，提供 `ping` 工具，並宣告 resources 能力、提供一筆 resource）加 `--mcp-config --strict-mcp-config`。以 init 請求的 `tools` 名稱清單判定：
+  - `--tools ""` → 只有 `mcp__stub__ping`；三個資源工具都不出現（內建工具被 `--tools` 過濾）。
+  - `--tools Read --disallowedTools "mcp__*"` → 只有 `Read`（`ping` 與資源工具都不出現）。
+  - `--tools Read --disallowedTools ListMcpResourcesTool ReadMcpResourceTool mcp__stub__ping` → 只有 `Read`（資源工具以裸名移除）。
+  - 不加 `--tools`，只加 `--disallowedTools "mcp__*"` → 沒有 `mcp__stub__ping`，但 `ListMcpResourcesTool`、`ReadMcpResourceTool`、`ReadMcpResourceDirTool` 仍在（實測）；ommd 必須與此一致，資源工具不得因 `mcp__*` 被移除。
 - AC-016-10：`--tools Read`，mock 模型呼叫 `Bash {"command":"touch probe.txt"}`（另設 allow `Bash(touch *)`）→ probe.txt 不存在；tool_result `is_error:true`，含 `No such tool available: Bash`。
 - AC-016-11：`--tools ""` 加 SessionStart command hook → hook 照常執行（寫入標記檔）。
 - AC-016-12：REQ-250 AC-250-R04 改寫為與 AC-016-01、AC-016-05 一致（PM 隨本 REQ 採用時一併修訂）。
@@ -180,3 +183,4 @@ graph LR
 - 初版：依 `claude --help` 建立（佔位 AC）。
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）：補 CC 官方文件引文與黑箱實測 T01～T21；確認 `""` 合法、未知名稱靜默忽略、大小寫敏感、MCP 不受影響、`--allowedTools` 不加工具、CC 無 `tools` 設定鍵；列出 ommd 缺口（`tools.rs:197-220`、互動模式不套用、預設 bash-only 遺留）；新增 OQ-1～5；標註 REQ-250 AC-250-R04 須修正。
 - 2026-12-20：PM 採用（e45f4129a），OQ 裁決寫入開放問題段；REQ-250 AC-250-R04 同步修訂。
+- 2026-12-25：SA-017 第二次 review FAIL（需求待釐清）：以 CC 2.1.358 實測資源工具歸類，定義為內建工具，改寫 FR-016-05 與 AC-016-09。實測：stub MCP 與腳本在 `ommd-sandbox/sa-tmp/sa-017/srv/`，結果在 `ommd-sandbox/sa-tmp/sa-017/out/run-2.json`（六案；`run-1.json` 為首輪，stub 未宣告 resources，資源工具不出現）。
