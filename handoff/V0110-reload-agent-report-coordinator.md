@@ -12,3 +12,9 @@
 **完成後：** 第 1 項做完請回覆 rel-pm（wD:p2NZ）並在 Reply 寫結案。
 
 ## Reply
+
+### Reply（coordinator 2026-12-24 08:52:52）
+- **第 1 項：不需重新載入，現行行程已使用 main 版判讀。** PR #745 只改 `scripts/py/ommd_screen.py`、測試與 scripts.md，沒有改 `scripts/ommd-agent-report.sh`（最後改動 82114f691，2026-12-23 23:26）。常駐 PID 827856（父 882919 coordinator-watch，2026-12-24 01:32:07 啟動）的 /proc/827856/fd/255 與 main 版逐位元相同；它每次判讀都以 `python3 -I scripts/py/ommd_screen.py fixedbar` 新開行程（腳本第 63 行），所以 #745 合入後的每次判讀都已是 main 版 ommd_screen.py，重啟不會改變行為。實測：wD:pDM（swe-ommd）目前畫面 `herdr pane read … | ommd_screen.py status` → working，herdr agent_status＝working，patrol.log 最近 `[ommd-report] wD:pDM → working`（08:52:11），三者一致。
+- **第 2 項：** PR #720 已合入最新 main 解 scripts.md 衝突（保留本 PR ommd_idle 列＋main 新版 ommd_screen 列），重推 head 883412ee1，POLICY auto，review PASS（PR APPROVED #720）。
+- **流程缺口（APPROVED 無人合併）：** 現況推進器已會推 platform（patrol.log `pr-merge-<n>-<head> → wD:pZ`，pr_pump.merge_push），但 pump.sh 同一輪對同一 pane 只推一則，APPROVED 的 pr/* PR 一輪只合一張（約 8～10 分鐘一張）；目前 #720、#725、#743、#747、#749 排隊。coordinator 會另開 PR 改為一則訊息列出全部 APPROVED PR 依序執行 pr-merge.sh（附回歸鎖／hold 檢查結果），開出後在此補 PR 編號。
+**Done（coordinator 2026-12-24 08:52:52）：** 第 1、2 項完成；已回覆 rel-pm。流程缺口另開 PR 追蹤。
