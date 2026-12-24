@@ -100,7 +100,8 @@ pub(crate) enum PluginCommands {
         #[clap(long)]
         author: Option<String>,
     },
-    /// Run tests for a plugin
+    /// Run tests for a plugin (not supported yet)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     Test {
         /// Name of the plugin to test
         #[arg(value_name = "PLUGIN")]
@@ -109,7 +110,8 @@ pub(crate) enum PluginCommands {
         #[clap(long, action = clap::ArgAction::SetTrue)]
         verbose: bool,
     },
-    /// Evaluate a plugin's performance or functionality
+    /// Evaluate a plugin's performance or functionality (not supported yet)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     Eval {
         /// Name of the plugin to evaluate
         #[arg(value_name = "PLUGIN")]
@@ -126,13 +128,15 @@ pub(crate) enum PluginCommands {
         #[command(subcommand)]
         subcommand: MarketplaceSubcommands,
     },
-    /// Remove unused plugins and associated data
+    /// Remove automatically installed plugin dependencies (ommd never installs any)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     Prune {
         /// Skip confirmation prompt
         #[clap(long, action = clap::ArgAction::SetTrue)]
         yes: bool,
     },
-    /// Restore a plugin from set-aside files
+    /// Restore a plugin from set-aside files (not supported yet)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     RestoreSetAside {
         /// Name of the plugin to restore
         #[arg(value_name = "PLUGIN")]
@@ -141,7 +145,8 @@ pub(crate) enum PluginCommands {
         #[clap(long)]
         options: Option<String>,
     },
-    /// Tag a plugin version
+    /// Tag a plugin version (not supported yet)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     Tag {
         /// Name of the plugin to tag
         #[arg(value_name = "PLUGIN")]
@@ -153,7 +158,8 @@ pub(crate) enum PluginCommands {
         #[clap(long)]
         options: Option<String>,
     },
-    /// Configure a plugin's settings
+    /// Configure a plugin's settings (not supported yet)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     Configure {
         /// Name of the plugin to configure
         #[arg(value_name = "PLUGIN")]
