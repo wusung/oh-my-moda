@@ -16,3 +16,9 @@
 **Done when:** 第 1 項清理完或寫明保留原因；第 3 項寫明採用與否。
 
 ## Reply
+
+**Received／進度（coordinator 2026-12-24 11:41:02）：**
+- 第 1 項重查（main 以外 commit 數、worktree 未提交／ignored 檔、cwd 在該 worktree 的行程、遠端分支）後清理，未用 force：已移除 worktree＋分支 `SA-060-swe-ommd-handoff-location-defect-swe-1`、`-swe-2`、`SA-200-swe-20261267`；已刪分支 `SA-200-swe-1083`（無 worktree）。
+- **保留** `SA-200-swe-1116`：worktree 內有 gitignored 的 `crates/oh-my-moda-agent/src/agent.rs.bak`、`loop_.rs.bak`，內容與 main 不同（可能是未存成 commit 的改動），wt-cleanup.sh 亦判 ACTIVE；不刪，待 lead 確認 .bak 不需要再清。
+- 第 2 項照單保留（`-swe-N` 待 sa／pm 確認；`SA-200-swe-1121` 有 31 個 commit）。
+- 第 3 項**採用**：PM 判定 PASS 後 qa 對同一部署 commit 補測 PASS 時 ⑦ 不變回 ❌；FAIL 或部署 commit 不同照舊列出。已交背景開 pr/done-audit-same-commit-pass，開 PR 後寫進度，合入後 Done。
