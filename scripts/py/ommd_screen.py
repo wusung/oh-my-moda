@@ -5,6 +5,8 @@
 用法（stdin＝`herdr pane read <pane> --source recent --lines 40` 的原始輸出，不要先刪空白列）：
   ommd_screen.py status    印 idle｜working｜blocked｜legacy（legacy＝不是固定底部區且不是核准詢問，呼叫端走舊版判斷）
   ommd_screen.py fixedbar  固定底部區 exit 0，否則 exit 1（不印；沒有底部區的核准詢問也是 1）
+  ommd_screen.py draft     輸入列（上下分隔線之間）有未送出文字 exit 0，否則 exit 1（2026-12-24 SWE-OMMD-busy-task：
+                           reload 送 /exit 前確認輸入列是空的；沒有固定底部區時回 1，legacy 版本不判草稿）
 
 固定底部區由上到下（oh-my-moda-cli/src/bottom_bar/layout.rs compose）：
   [排隊區（D-198）]、進度列、上分隔線、輸入列（可多列）、下分隔線、狀態列（可多列）、模式列。
@@ -187,11 +189,34 @@ def status(text):
     return classify(text)[1]
 
 
+PROMPT_RE = re.compile(r"^(?:\[[^\]]*\] )?(?:>|❯) ?")
+
+
+def draft(text):
+    """固定底部區的輸入列（上下分隔線之間，可多列）有未送出文字 → True。空的輸入列（`[名稱] ❯`／`❯`）→ False。"""
+    lines = [ANSI_RE.sub("", ln).rstrip() for ln in text.split("\n")]
+    end = _last_nonblank(lines)
+    if end < 0 or not mode_line(lines[end])[0]:
+        return False
+    bottom = next((i for i in range(end - 1, -1, -1) if _is_full_divider(lines[i])), -1)
+    if bottom < 0:
+        return False
+    cols = width(lines[bottom])
+    top = next((i for i in range(bottom - 1, -1, -1) if _is_top_divider(lines[i], cols)), -1)
+    rows = lines[top + 1:bottom] if top >= 0 else []
+    if not rows:
+        return False
+    return bool(PROMPT_RE.sub("", rows[0], count=1).strip()) or any(r.strip() for r in rows[1:])
+
+
 def main(argv):
-    if len(argv) != 2 or argv[1] not in ("status", "fixedbar"):
-        print("用法：ommd_screen.py status|fixedbar < 畫面", file=sys.stderr)
+    if len(argv) != 2 or argv[1] not in ("status", "fixedbar", "draft"):
+        print("用法：ommd_screen.py status|fixedbar|draft < 畫面", file=sys.stderr)
         return 2
-    fixed, st = classify(sys.stdin.read())
+    text = sys.stdin.read()
+    if argv[1] == "draft":
+        return 0 if draft(text) else 1
+    fixed, st = classify(text)
     if argv[1] == "fixedbar":
         return 0 if fixed else 1
     print(st)
