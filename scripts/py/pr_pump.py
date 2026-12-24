@@ -48,6 +48,10 @@
       ③ 批次回退流程的合併（標題含 batch-<id>）與舊 develop 合併（標題 Merge branch 'develop'）——這兩類不是 PR，沿用標題判定。
       ④ 第二親代是 refs/remotes/origin/main 的祖先——本機 main 同步 commit（main_sync.py 規則 0、pr-land.sh），內容來自 GitHub main
          （GitHub main 只經 PR 或 push-remote.sh 推本機 main 更新；agent 不能 fetch／update-ref 改 origin/main，git-guard）。2026-12-10
+      ⑤ 第一親代不是第二親代的祖先（第一親代那側有自己的 commit），且合併 commit 與第二親代在程式碼路徑上沒有差異
+         （第一親代那側沒帶進程式碼，例：changelog 分支併入 main 後於主 tree 快轉、
+         第二親代是尚未推送的本機同步 commit）——不報這個合併，改沿第二親代的第一親代歷史（扣除第一親代已含者）以同一組規則續查，
+         那側直接提交的程式碼照報。不看分支名或標題。2026-12-24 PUMP-main-direct-changelog-merge（d0654a3、9ff875d 誤報）
     task PR 不再比對標題（「Merge pull request #<n> from …」可被任何人寫進 commit 訊息）。
   metrics（dashboard-data.sh 一行呼叫，2026-12-10 C7）：印一行 JSON {"open_task_prs": <上一輪 worker 看到的 OPEN 變更分支 PR 數>,
     "merged_24h": <24 小時內寫下的 .pump/task-landed-* 數>}。
@@ -463,28 +467,39 @@ def landed_merges(ctx):
 
 def main_direct(ctx, since):
     """規則 7b：最近 24 小時 main 第一親代上非經 PR／批次合入的程式碼變動（見檔頭 main-direct）。→ 串接的摘要（空＝沒有）。"""
-    rs = ctx.rs
-    rc, o, _ = ctx.git("log", "--first-parent", "--since=24.hours", "--format=%ct%x09%H%x09%s", "main", "--", f"{rs}/crates", f"{rs}/Cargo.toml", f"{rs}/Cargo.lock")
+    st = {"heads": None, "landed": None, "seen": set()}
+    out = []
+    _md_walk(ctx, since, ["main"], st, out)
+    return "".join(out)
+
+
+def _md_walk(ctx, since, revs, st, out):
+    """沿 revs 的第一親代歷史找動到程式碼的 commit，未經 PR 者追加到 out；⑤ 合併 commit 的程式碼與第二親代相同 → 改沿第二親代那側遞迴。"""
+    paths = (f"{ctx.rs}/crates", f"{ctx.rs}/Cargo.toml", f"{ctx.rs}/Cargo.lock")
+    rc, o, _ = ctx.git("log", "--first-parent", "--since=24.hours", "--format=%ct%x09%H%x09%s", *revs, "--", *paths)
     if rc:
-        return ""
-    heads, landed, out = None, None, []
+        return
     for line in o.splitlines():
         f = line.split("\t", 2)
-        if len(f) < 3 or not f[0].isdigit() or int(f[0]) < since:
+        if len(f) < 3 or not f[0].isdigit() or int(f[0]) < since or f[1] in st["seen"]:
             continue
         ct, c, subj = int(f[0]), f[1], f[2]
+        st["seen"].add(c)
         if re.search(r"batch-[0-9]{8}-[0-9]{4}", subj) or re.match(r"^Merge branch .develop.", subj):
             continue
-        if heads is None:
-            heads, landed = record_heads(ctx), landed_merges(ctx)
+        if st["heads"] is None:
+            st["heads"], st["landed"] = record_heads(ctx), landed_merges(ctx)
         ps = ctx.git("rev-list", "--parents", "-n1", c)[1].split()[1:]
         p2 = ps[1] if len(ps) > 1 else ""
-        if c in landed or p2 in heads or p2 in landed:
+        if c in st["landed"] or p2 in st["heads"] or p2 in st["landed"]:
             continue
         if p2 and ctx.git("merge-base", "--is-ancestor", p2, "refs/remotes/origin/main")[0] == 0:
             continue   # ④ 本機 main 同步 commit（main_sync.py、pr-land.sh）：第二親代來自 GitHub main，程式碼已在 GitHub 端經 PR 合入
+        if p2 and ctx.git("merge-base", "--is-ancestor", ps[0], p2)[0] and ctx.git("diff", "--quiet", p2, c, "--", *paths)[0] == 0:
+            # ⑤ 第一親代那側有自己的 commit（如 changelog 分支併 main 後快轉）但沒帶進程式碼：不報這個合併，改查第二親代那側獨有的第一親代歷史
+            _md_walk(ctx, since, [p2, f"^{ps[0]}"], st, out)
+            continue
         out.append(f"{time.strftime('%H:%M', time.localtime(ct))} {c[:7]}「{subj[:60]}」；")
-    return "".join(out)
 
 
 def metrics(ctx, now=None):

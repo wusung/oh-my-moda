@@ -13,7 +13,6 @@
   "oh-my-moda/crates/oh-my-moda-cli/src/editor/keys.rs::handle_ai_command": 109,
   "oh-my-moda/crates/oh-my-moda-cli/src/editor/keys.rs::handle_insert_mode": 108,
   "oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs::interactive_loop": 213,
-  "oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs::handle_connection": 125,
   "oh-my-moda/crates/oh-my-moda-model/src/anthropic.rs::translate_prompt": 148
  },
  "inline": {
