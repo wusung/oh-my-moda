@@ -38,18 +38,24 @@ env:
 jobs:
   # 變動判定（scripts/ci-changes.sh）：code＝不是只改文件；scripts＝scripts／workflow／skill 有變動（pr/ PR 一律 true）；deps＝Cargo.toml／Cargo.lock 有變動。
   #   出版分支、workflow_dispatch、schedule、沒有比較基準 → 全 true。
+  #   push main 的比較基準＝最近一個 cargo build／test 實跑且通過的祖先（scripts/py/ci_tested_base.py 以 gh api 查 run，需要 actions: read）；
+  #   不用 event.before（被 concurrency 取代的程式碼 push 會漏測，2026-12-24 #775／#779）。base 輸出給 lint 的 gitleaks 共用（不重查）。
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       code: ${{ steps.chg.outputs.code }}
       scripts: ${{ steps.chg.outputs.scripts }}
       deps: ${{ steps.chg.outputs.deps }}
+      base: ${{ steps.chg.outputs.base }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with:
           persist-credentials: false
-          fetch-depth: 0   # ci-diff-base.sh 需要 origin/main 與 event.before
+          fetch-depth: 0   # ci-diff-base.sh 需要 origin/main 與 main 的祖先 commit
       - name: changed paths
         id: chg
         env:
@@ -57,6 +63,7 @@ jobs:
           REF: ${{ github.ref }}
           BEFORE: ${{ github.event.before }}
           HEAD_REF: ${{ github.head_ref }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-changes.sh
 
   # job 名 build-test 與步驟名「cargo build」「cargo test」「略過：只改文件」是 scripts/ci-result.sh 的判讀依據，改名要一起改。
@@ -349,7 +356,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with:
           persist-credentials: false
-          fetch-depth: 0   # gitleaks 增量／全歷史、ci-diff-base.sh 需要
+          fetch-depth: 0   # gitleaks 增量／全歷史
       - name: tools
         run: |
           for t in jq shellcheck; do command -v "$t" >/dev/null || bash scripts/ci-install-tools.sh "$t"; done   # 代管機內建就不裝
@@ -416,15 +423,14 @@ jobs:
       - name: 文件交叉引用（阻擋）
         if: ${{ !cancelled() }}
         run: bash scripts/tests/doc-refs-test.sh 2>&1 | tail -40; exit "${PIPESTATUS[0]}"
+      # 範圍起點＝changes job 的 base（scripts/ci-diff-base.sh；空＝全歷史）
       - name: gitleaks（阻擋；push／PR 掃增量，排程與手動掃全歷史）
         if: ${{ !cancelled() }}
         env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          BEFORE: ${{ github.event.before }}
+          BASE: ${{ needs.changes.outputs.base }}
         run: |
           gitleaks version
-          base=$(bash scripts/ci-diff-base.sh)
+          base=$BASE
           opts=(); scope=全歷史
           if [ -n "$base" ]; then opts=(--log-opts="$base..HEAD"); scope="${base:0:7}..HEAD"; fi
           rc=0
