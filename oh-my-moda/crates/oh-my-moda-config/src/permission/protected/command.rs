@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::check::{shown, Checker};
+use super::check::{brief, shown, Checker};
 use super::expand::{components, globs, tilde};
 use super::options::{parse, Parsed, Spec};
 use super::walk::{State, Visitor};
@@ -31,7 +31,7 @@ pub(super) fn check(command: &str, checker: &Checker) -> Option<Hit> {
 /// 命令文字中是否有單獨的 `rm`、`rmdir`（含完整路徑）；只用於無法解析的命令。
 fn mentions_removal(command: &str) -> bool {
     let plain: String = command.chars().filter(|c| !matches!(c, '\'' | '"' | '\\')).collect();
-    let words = plain.split(|c: char| c.is_whitespace() || ";&|()<>{}`$=".contains(c));
+    let words = plain.split(|c: char| c.is_whitespace() || ";&|()<>{}`$=,".contains(c));
     words.map(base_name).any(|w| matches!(w.as_str(), "rm" | "rmdir"))
 }
 
@@ -72,13 +72,13 @@ impl Visitor for Walker<'_> {
 
     fn opaque(&mut self, cmd: &Simple) {
         if cmd.words.iter().any(|w| mentions_removal(&w.text())) {
-            self.critical.get_or_insert(Hit::CriticalRemoval(shown(&cmd.words[cmd.words.len() - 1])));
+            self.critical.get_or_insert(Hit::CriticalRemoval(brief(&cmd.words[cmd.words.len() - 1].text())));
         }
     }
 
-    fn unread(&mut self, script: &str, removes: bool) {
-        if removes || mentions_removal(script) {
-            self.critical.get_or_insert_with(|| Hit::CriticalRemoval(PathBuf::from(script.trim())));
+    fn unread(&mut self, script: &str, contents: Option<&str>) {
+        if contents.is_none_or(mentions_removal) {
+            self.critical.get_or_insert_with(|| Hit::CriticalRemoval(brief(script)));
         }
     }
 
@@ -106,7 +106,11 @@ impl Walker<'_> {
             return;
         }
         let pwd: Vec<_> = state.dirs.iter().map(|d| d.as_ref().map(|d| d.logical.as_path())).collect();
-        let words = state.vars.values(word, self.checker.home, &pwd);
+        let (words, complete) = state.vars.values(word, self.checker.home, &pwd, &state.budgets.targets);
+        if !complete {
+            self.critical = Some(Hit::CriticalRemoval(brief(&word.text())));
+            return;
+        }
         if state.vars.has_known_value(word) {
             // 換成固定文字後不是危險目標，仍與其他含變數的目標一樣照一般規則判定
             self.unknown.get_or_insert(Hit::UnknownRemoval(shown(word)));

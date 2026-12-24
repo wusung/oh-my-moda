@@ -1,5 +1,7 @@
 //! 內嵌腳本看得到的變數（D-194）：確定匯出的、寫在命令前面的，以及後面的引數。
 
+use std::rc::Rc;
+
 use super::{is_assignment, Vars};
 use crate::bash_script::{ShellWord, UNKNOWN};
 
@@ -13,8 +15,14 @@ pub(in crate::permission) struct Environment {
 }
 
 impl Vars {
+    /// [`Self::inherited`] 會帶進內層的名稱與值的總長度，不含引數。
+    pub fn inherited_len(&self, env: &Environment) -> usize {
+        let known = self.known.iter().filter(|(name, _)| self.exported.contains(*name)).map(|(name, value)| name.len() + value.len());
+        known.sum::<usize>() + env.assigned.iter().map(|w| w.0.len()).sum::<usize>()
+    }
+
     /// 內層 shell 開始時的變數。不確定是否匯出的視為未知。
-    pub fn inherited(&self, env: &Environment, args: &[ShellWord]) -> Vars {
+    pub fn inherited(&self, env: &Environment, args: Vec<ShellWord>) -> Vars {
         let mut inner = Vars {
             printed: self.printed.intersection(&self.maybe_exported).cloned().collect(),
             reset: self.reset.iter().filter(|n| *n == "HOME").cloned().collect(),
@@ -48,13 +56,15 @@ impl Vars {
     }
 
     /// `args` 依序是 `$0`、`$1`…。未加引號的展開與萬用字元可能變成零個或多個，之後的位置就不確定。
-    fn set_arguments(&mut self, args: &[ShellWord]) {
+    fn set_arguments(&mut self, args: Vec<ShellWord>) {
         let certain = |w: &&ShellWord| !w.is_wild() && !w.0.iter().any(|c| c.bare && c.c == UNKNOWN);
         let fixed = args.iter().take_while(certain).count();
-        let (fixed, rest) = args.split_at(fixed);
-        self.zero = fixed.first().cloned();
-        self.args = fixed.iter().skip(1).cloned().map(Some).collect();
-        self.extra = rest.to_vec();
+        let mut args = args.into_iter().map(Rc::new);
+        let mut fixed = args.by_ref().take(fixed);
+        self.zero = fixed.next();
+        self.args = fixed.map(Some).collect();
+        self.extra.clear();
+        self.add_extra(args);
     }
 
     /// `export`、`declare -x`；`certain` 時確定匯出。

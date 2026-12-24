@@ -33,6 +33,14 @@ pub(super) fn shown(word: &ShellWord) -> PathBuf {
     PathBuf::from(word.text().replace(UNKNOWN, "$…"))
 }
 
+/// 訊息中顯示的命令內容；太長時只留開頭。
+pub(super) fn brief(text: &str) -> PathBuf {
+    const SHOWN: usize = 200;
+    let text = text.trim();
+    let start: String = text.chars().take(SHOWN).collect();
+    PathBuf::from(if start.len() < text.len() { format!("{start}…") } else { start }.replace(UNKNOWN, "$…"))
+}
+
 /// 要求的路徑，以及解析符號連結後的路徑。
 fn both(path: &Path) -> Vec<PathBuf> {
     let mut out = vec![lexical_normalize(path)];

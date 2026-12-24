@@ -2,10 +2,11 @@
 //! 換成值的部分在 `replace`，傳給內嵌腳本的部分在 `inherit`。
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use super::command::skip_assignments;
 use super::wrapper::{element_name, is_assignment};
-use crate::bash_script::{Ch, Form, Heading, ShellWord, Simple, Source};
+use crate::bash_script::{Ch, Form, Heading, ShellWord, Simple, Source, UNKNOWN};
 
 mod inherit;
 mod replace;
@@ -22,7 +23,7 @@ pub(in crate::permission) struct Vars {
     /// 不確定是否重新設定過的變數；`HOME`、`PWD` 的原值與未知值都要判定（D-194）。
     maybe_reset: HashSet<String>,
     /// 確定設為固定文字的變數，不會是空的；看不懂的命令之後就清除。
-    known: HashMap<String, String>,
+    known: HashMap<String, Rc<str>>,
     /// 確定以 `export` 匯出的變數；內嵌腳本看得到。
     exported: HashSet<String>,
     /// 可能匯出的變數。
@@ -30,12 +31,15 @@ pub(in crate::permission) struct Vars {
     /// 改過 `IFS`：未加引號的變數可能被切開，不再採用 `known`。
     splits: bool,
     /// `$0` 的內容；`None` 表示有值但看不出內容。
-    zero: Option<ShellWord>,
+    zero: Option<Rc<ShellWord>>,
     /// `$1`…：確定有給的位置參數；`None` 表示有值但看不出內容。
-    args: Vec<Option<ShellWord>>,
-    /// 其餘可能的位置參數，不知道是第幾個，也可能不存在。
-    extra: Vec<ShellWord>,
+    args: Vec<Option<Rc<ShellWord>>>,
+    /// 其餘可能的位置參數，不知道是第幾個，也可能不存在。內容不重複，最多 [`MAX_EXTRA`] 個。
+    extra: Vec<Rc<ShellWord>>,
 }
+
+/// 超過時改為一個看不出內容的引數（從嚴）。
+const MAX_EXTRA: usize = 256;
 
 /// 可能改變變數、但看不出改了什麼的內建指令。
 const OPAQUE: [&str; 19] = [
@@ -55,6 +59,13 @@ fn plain_text(value: &[Ch]) -> Option<String> {
 }
 
 impl Vars {
+    /// `cmd` 是否確定不會改變變數；多數命令都是，不必為此複製一份狀態。
+    pub fn unaffected_by(cmd: &Simple) -> bool {
+        let sets = |name: &str| OPAQUE.contains(&name) || matches!(name, "export" | "set" | "shift");
+        !matches!(cmd.written.heading, Some(Heading::For(_) | Heading::Select(_)))
+            && skip_assignments(&cmd.words).first().and_then(|name| plain_text(&name.0)).is_some_and(|name| !sets(&name))
+    }
+
     /// 記錄一個簡單命令的設定。`certain` 表示一定會執行，而且影響後面的命令。
     pub fn observe(&mut self, cmd: &Simple, certain: bool) {
         if let Some(Heading::For(words) | Heading::Select(words)) = &cmd.written.heading {
@@ -116,7 +127,7 @@ impl Vars {
         let printed = first.is_some_and(|s| self.is_directory(s)) && value.next().is_none();
         self.assign(name.clone(), printed, certain);
         if let Some(text) = plain_text(&word.0[eq + 1..]).filter(|_| certain && !options && !is_special(&name)) {
-            self.known.insert(name, text);
+            self.known.insert(name, text.into());
         }
     }
 
@@ -129,7 +140,7 @@ impl Vars {
     }
 
     fn known(&self, name: &str) -> Option<&str> {
-        self.known.get(name).filter(|_| !self.splits).map(String::as_str)
+        self.known.get(name).filter(|_| !self.splits).map(|text| &**text)
     }
 
     pub fn forget_values(&mut self) {
@@ -147,7 +158,7 @@ impl Vars {
         self.maybe_exported.extend(other.maybe_exported.iter().cloned());
         self.splits |= other.splits;
         self.merge_args(&other.args);
-        self.extra.extend(other.extra.iter().filter(|w| !self.extra.contains(w)).cloned().collect::<Vec<_>>());
+        self.add_extra(other.extra.iter().cloned());
     }
 
     fn assign(&mut self, name: String, printed: bool, certain: bool) {
@@ -172,7 +183,7 @@ impl Vars {
             return; // `set -o pipefail`
         }
         let values = &args[at + usize::from(explicit)..];
-        let given: Vec<_> = values.iter().take_while(|w| !w.0.is_empty() && !w.is_unknown()).cloned().map(Some).collect();
+        let given: Vec<_> = values.iter().take_while(|w| !w.0.is_empty() && !w.is_unknown()).cloned().map(|w| Some(Rc::new(w))).collect();
         if certain {
             self.args = given;
             self.extra.clear();
@@ -182,7 +193,7 @@ impl Vars {
     }
 
     /// 不知道目前還是 `other` 的位置參數：個數取較少的，內容不同時視為看不出內容。
-    fn merge_args(&mut self, other: &[Option<ShellWord>]) {
+    fn merge_args(&mut self, other: &[Option<Rc<ShellWord>>]) {
         let all: Vec<_> = self.args.iter().chain(other).flatten().cloned().collect();
         let differs = self.args != other;
         self.args.truncate(other.len());
@@ -192,13 +203,26 @@ impl Vars {
             }
         }
         if differs {
-            self.extra.extend(all);
+            self.add_extra(all);
+        }
+    }
+
+    fn add_extra(&mut self, words: impl IntoIterator<Item = Rc<ShellWord>>) {
+        for word in words {
+            if !self.extra.contains(&word) {
+                self.extra.push(word);
+            }
+            if self.extra.len() > MAX_EXTRA {
+                self.extra = vec![Rc::new(ShellWord(vec![Ch::new(UNKNOWN, true)]))];
+                return;
+            }
         }
     }
 
     /// `shift` 之後不知道哪一個是 `$1`，也可能都沒有了。
     fn shift_args(&mut self) {
-        self.extra.extend(std::mem::take(&mut self.args).into_iter().flatten());
+        let args = std::mem::take(&mut self.args);
+        self.add_extra(args.into_iter().flatten());
     }
 
     pub fn clear_args(&mut self) {

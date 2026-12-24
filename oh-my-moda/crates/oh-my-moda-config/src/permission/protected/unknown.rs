@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use super::check::Checker;
-use super::expand::braces;
+use super::expand::{braces, MAX_ADDED};
 use crate::bash_script::{Ch, Form, ShellWord, Source, UNKNOWN};
 
 /// `/` 下第一層的常見名稱（f-1 所列，CC 實測會判為關鍵路徑者）；不分 ASCII 大小寫。
@@ -34,7 +34,7 @@ impl Checker<'_> {
         if recursive && word.0.iter().all(is_command) {
             return true;
         }
-        let word = self.with_printed_dirs(word);
+        let Some(word) = self.with_printed_dirs(word) else { return true };
         // 結尾的命令替換以結果為空來判定：`~/$(cmd)`
         let rest = ShellWord(trim_end(&word.0, is_command).to_vec());
         if rest.0.is_empty() {
@@ -43,11 +43,15 @@ impl Checker<'_> {
         if rest.is_unknown() { reaches_root_when_empty(&rest.0) } else { self.critical_word(&rest, Some(dir), recursive).is_some() }
     }
 
-    /// 列印目錄的命令替換以 cwd 代入；cwd 及其上層都是關鍵路徑。
-    fn with_printed_dirs(&self, word: &ShellWord) -> ShellWord {
+    /// 列印目錄的命令替換以 cwd 代入；cwd 及其上層都是關鍵路徑。太長時回 `None`。
+    fn with_printed_dirs(&self, word: &ShellWord) -> Option<ShellWord> {
         let cwd: Vec<Ch> = self.cwd.to_string_lossy().chars().map(|c| Ch::new(c, false)).collect();
         let printed = Some(Source::Command { prints_dir: true });
-        ShellWord(word.0.iter().flat_map(|c| if c.source == printed { cwd.clone() } else { vec![c.clone()] }).collect())
+        let count = word.0.iter().filter(|c| c.source == printed).count();
+        if count.saturating_mul(cwd.len()) > MAX_ADDED {
+            return None;
+        }
+        Some(ShellWord(word.0.iter().flat_map(|c| if c.source == printed { cwd.clone() } else { vec![c.clone()] }).collect()))
     }
 }
 

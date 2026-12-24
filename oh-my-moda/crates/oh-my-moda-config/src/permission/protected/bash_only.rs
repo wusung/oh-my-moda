@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 
-use super::expand::braces;
+use super::expand::{listed, MAX_ADDED};
 use super::inline::is_mark;
 use super::wrapper::{unwrap, Unwrapped};
 use crate::bash_script::{parse, Ch, Heading, Item, ShellWord, Simple, Token, UNKNOWN};
@@ -67,29 +67,37 @@ fn body(expansion: &str) -> Option<&str> {
 }
 
 /// 找指令名稱用的字詞：名稱是 `$'rm'` 或 `{rm,-rf,/}` 時展開。引數維持原樣，由判定端處理。
-pub(super) fn command_words(cmd: &Simple) -> Cow<'_, [ShellWord]> {
-    let Unwrapped::Command { name, args, .. } = unwrap(&cmd.words) else { return Cow::Borrowed(&cmd.words) };
+/// 展開後太長時回 `None`。
+pub(super) fn command_words(cmd: &Simple) -> Option<Cow<'_, [ShellWord]>> {
+    let Unwrapped::Command { name, args, .. } = unwrap(&cmd.words) else { return Some(Cow::Borrowed(&cmd.words)) };
     if !name.contains(['}', UNKNOWN]) {
-        return Cow::Borrowed(&cmd.words);
+        return Some(Cow::Borrowed(&cmd.words));
     }
     let at = cmd.words.len() - args.len() - 1;
     let mut words = cmd.words.clone();
     if let Some(token) = cmd.written.words.get(at) {
         words[at] = decoded(&words[at], token);
     }
-    Cow::Owned(in_order(&words))
+    in_order(&words).map(Cow::Owned)
 }
 
 /// 找腳本用的字詞：每個 `$'…'` 與大括號都展開（`sh -c $'…'`、`{sh,-c,'…'}`）。
-pub(super) fn script_words(cmd: &Simple) -> Vec<ShellWord> {
+/// 展開後太長時回 `None`。
+pub(super) fn script_words(cmd: &Simple) -> Option<Vec<ShellWord>> {
     let words: Vec<_> = cmd.words.iter().enumerate().map(|(i, word)| cmd.written.words.get(i).map_or_else(|| word.clone(), |token| decoded(word, token))).collect();
     in_order(&words)
 }
 
-/// 大括號展開後的字詞，依 shell 的順序。
-fn in_order(words: &[ShellWord]) -> Vec<ShellWord> {
-    // `braces` 從最後一個開始列出
-    words.iter().flat_map(|word| braces(word).into_iter().rev()).collect()
+/// 大括號展開後的字詞，依 shell 的順序；整個命令增加的長度超過 [`MAX_ADDED`] 時回 `None`。
+fn in_order(words: &[ShellWord]) -> Option<Vec<ShellWord>> {
+    let (mut out, mut left) = (Vec::with_capacity(words.len()), MAX_ADDED);
+    for word in words {
+        let items = listed(word)?;
+        let len: usize = items.iter().map(|item| item.0.len() + 1).sum();
+        left = left.checked_sub(len.saturating_sub(word.0.len() + 1))?;
+        out.extend(items.into_iter().rev()); // `listed` 從最後一個開始列出
+    }
+    Some(out)
 }
 
 /// 把 `$'…'` 換成實際字元。

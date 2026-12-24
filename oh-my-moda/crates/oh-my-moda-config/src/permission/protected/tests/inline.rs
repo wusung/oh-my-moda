@@ -198,3 +198,36 @@ fn many_scripts_are_judged_quickly() {
         within_a_second(&fx, &vec![segment; 200].join("; "), critical);
     }
 }
+
+/// 刪除命令只在引數裡時，內容過長仍要看得出來；訊息只顯示命令中的寫法。
+#[test]
+fn overlong_scripts_are_judged_with_their_arguments() {
+    let fx = fixture();
+    let many = "$2".repeat(300);
+    let command = |removal: &str| format!("sh -c 'sh -c \"$1\" _ \"$1\" \"{many}\"' _ '{removal}' {}", "x".repeat(200));
+    let Some(Hit::CriticalRemoval(shown)) = fx.bash(&command("rm -rf ~")) else { panic!("應為關鍵路徑") };
+    let shown = shown.display().to_string();
+    assert!(shown.chars().count() <= 220 && !shown.contains("xxxx"), "{shown}");
+    assert!(!is_critical(&fx, &command("cat a")));
+}
+
+/// `bypassPermissions` 不套用受保護與關鍵路徑（見 `decision`），`-c` 腳本中的刪除仍會執行。
+#[test]
+fn bypass_mode_still_runs_removals_in_scripts() {
+    use crate::permission::{classify_tool, decide, Decision, ToolClass};
+    use crate::permission_rules::RuleDecision;
+    use crate::settings::{PermissionMode, PermissionPrompts};
+    let fx = fixture();
+    let decision = |mode, command: &str| {
+        let class = classify_tool("bash", &serde_json::json!({ "command": command }), &fx.at("home/proj"), Some(&fx.at("home")), true);
+        assert!(matches!(class, ToolClass::Guarded { hit: Hit::CriticalRemoval(_), .. }), "{command}");
+        decide(mode, PermissionPrompts::User, true, class, &RuleDecision::Unmatched, false, None, "bash")
+    };
+    for command in ["sh -c 'rm -rf ~'", "bash -c 'rm -rf /'", "sh -c 'rm -rf .'"] {
+        assert_eq!(decision(PermissionMode::BypassPermissions, command), Decision::Allow, "{command}");
+        assert!(matches!(decision(PermissionMode::Manual, command), Decision::Prompt { .. }), "{command}");
+        // 不分模式的系統破壞指令檢查只看最外層
+        assert_eq!(crate::safety_refusal::safety_refusal_reason(command), None, "{command}");
+    }
+    assert!(crate::safety_refusal::safety_refusal_reason("rm -rf ~").is_some());
+}
