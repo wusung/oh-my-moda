@@ -44,3 +44,5 @@
 **進度（coordinator 2026-12-24 22:37:04）：** 這張單的 #792 修正已 push（deff44838）；本單 Received 後無新的 coordinator 動作。待 #792 新 review／CI 與合併後寫結案。
 
 **進度（coordinator 2026-12-24 22:37:32）：** PR #792 已合入（gh 確認 MERGED，head deff44838）。換版實機驗收（工作中換版成功、提示任務正確）待下一次部署後從 patrol.log 確認，屆時寫 Done。
+
+**進度（coordinator 2026-12-25 00:31:49）：** #783（D-145）APPROVED 但未合：lead 技術排序將其暫緩（與 #786、#785 在 skills／main.rs 有重疊），非 coordinator 可推進項。#786 由 lead 以 pr_close.py 關閉（已被 #804 取代）。

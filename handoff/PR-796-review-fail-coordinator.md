@@ -112,6 +112,35 @@
 > 
 > 驗證範圍：PR.diff 1111 行全部讀完；以讀碼核對 proc_guard 的 covers 語義與 test_proc_guard、test_tmp_gc、test_park_wait、test_wt_sweommd、wt-cleanup-test 的斷言一致。未執行測試（唯讀環境）。checks.md 的 scripts/tests/hooks-test.sh:789–790（moda-master-key）不在本 PR diff 內（diff 僅改第 39 行），非本 PR 引入。依 reference 檔同步性：lifecycle §7、scripts.md、automation.md 規則 2 已同步 D-187 行為。
 
+## 退回（head 4e08aa5a9363ef80c09d56fcc3948373304f48f0）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `53f4844b06eb82f153ebdc15356e5c594b91b998`；handoff/PR-796-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `9e930308f4bfcc4e044213890005b2016a05db14`；handoff/PR-796-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `b16db714b507608883b455ed71bdf4557b88115f`；handoff/PR-796-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `7c2f27fb57289dcff5d43fead2a37f79fb578595`；handoff/PR-796-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `9bd2e607b01e992f85364bb16cb9e90f251232b4`；handoff/PR-796-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `4e08aa5a9363ef80c09d56fcc3948373304f48f0`；handoff/PR-796-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-796-review.md）]
+> 
+> **Head：** 4e08aa5a9363ef80c09d56fcc3948373304f48f0
+> **Review：** FAIL
+> - .claude/skills/oh-my-moda-workflow/reference/scripts.md｜實作缺陷｜wt-cleanup.sh 列的 ACTIVE 說明寫「`proc_guard.py evidence`」，但 scripts/py/proc_guard.py 的 CLI 只接受 `list`、`covers`（argparse choices=("list","covers")），照文件執行會失敗；證據判定是模組內部邏輯，不是 CLI 子指令，應改掉該子指令名稱後重推。
+> 
+> 審查範圍：PR.diff 19 檔（591／47）全部讀完，與 files.txt 一致。commit 宣稱的四項（/proc 不可列舉時 fail closed、D-187 讀不到 cwd／exe 的同使用者行程涵蓋、sandbox_gc 刪前以 pane cwd 重查、wt_target_gc 磁碟壓力下孤兒 ommd 放行）與程式碼一致。test_wt_target_gc 的 pct 語意（DISK_CLEAN_PCT=0 為壓力、101 為 normal）已核對，測試期望與程式一致。checks.md 列的 hooks-test.sh:789-790 為既有的憑證路徑防護測例字串（非外洩），本 PR 未改該段。未執行測試（只讀審查），結論以讀碼為準。修正範圍只有 scripts.md 一行，不需改程式碼。
+
 ## Reply
 
 ### Reply（coordinator 2026-12-24 23:12:31）
@@ -135,3 +164,11 @@
 2. **快照證據的殘餘風險：接受並記錄**，不改成「ommd 證據未排除即涵蓋」。理由：swe-ommd 常駐，那會讓所有 worktree 永久 KEEP。swe-ommd 的 worktree 另由 herdr pane cwd 保護（wt_sweommd 傳入），其餘 ommd 的殘餘風險寫入 proc_guard 檔頭與 lifecycle.md §7。
 
 **修正：** 只有文件與檔頭註解，程式行為不變。bash_lint、module_lint 1021、doc-refs 334、test_proc_guard、test_wt_target_gc OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
+
+### Reply 3（coordinator 2026-12-25 00:29:04）
+
+**修正：**
+1. sandbox_gc.apply：刪除前重查改為 herdr pane list 重取（wt_sweommd.pane_cwd_map），傳入 unknown_procs(pane_cwds=…)，與規劃時的證據一致；herdr 失敗 → SKIP（fail closed）。測試 test_pane_evidence_kept_at_apply_recheck。
+2. **裁決改變：** wt_target_gc 的孤兒 ommd 例外改為磁碟壓力（pressure）模式下生效：孤兒 ommd（ppid=1、無 pane）不再擋 target 回收，因為 GC-backport-target 的問題是永久擋住回收；刪除只移除建置產物，行程仍可由已開啟的 inode 執行。normal 模式與非孤兒 ommd 照舊 fail closed。Unknown 新增 ppid（/proc/<pid>/stat）。測試 test_orphan_unreadable_ommd_released_only_under_pressure；原 test_unreadable_ommd_keeps_only_its_worktree 改為非孤兒（ppid≠1）。
+
+**驗證：** test_sandbox_gc（7）、test_wt_target_gc、test_proc_guard、test_wt_sweommd、test_tmp_gc、test_park_wait OK；bash_lint、module_lint 1021、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。

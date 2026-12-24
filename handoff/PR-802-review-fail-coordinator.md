@@ -23,4 +23,23 @@
 > 
 > 判定依據：三處啟動點（pump 規則 1、batch-done.sh、pr_merge.py `task_post_merge`）的閘門都在 release.sh 啟動之前，無同意分支只記錄、不啟動；rc_consent.py 的 fail-closed 行為（缺檔、首行不符、版號不符、不可讀、WOULD-RUN 解析失敗）與 release.sh 的輸出格式 `RELEASE WOULD-RUN v<rc> … main <M>` 一致；BATCH_DONE_SYNC 分支與 pump 的 else／rc-consent-pending 流程讀碼無誤；未發現實作缺陷。未執行 scripts/tests（本單唯讀、工具不允許執行），測試結果未驗證，僅依讀碼核對。上述兩項需求待釐清須由 coordinator 釐清後重推。
 
+## 退回（head 489912a408ac516bf6333f91f150a3185cbccb88）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `f92b710c6eae13f0aee5e28cf4281e275672aed1`；handoff/PR-802-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-802-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `489912a408ac516bf6333f91f150a3185cbccb88`；handoff/PR-802-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-802-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-802-review.md）]
+> **Head：** 489912a408ac516bf6333f91f150a3185cbccb88
+> **Review：** FAIL
+> - scripts/py/rc_consent.py｜需求待釐清｜同意檔只驗首行與版號，不驗寫入者。任何可寫 handoff/ 的角色（含 swe、triage）都能自建 RC-consent-<rc>.md 通過三處閘門，與 reference/release.md 第 79 行「同意人為 PM 或 lead」的規定之間沒有機制對應。需確認：是否以 git-guard 限制 RC-consent-*.md 只能由 PM／lead 寫入（或改由使用者 commit），或僅以文件約定即可。
+> - scripts/py/rc_consent.py｜需求待釐清｜同意只綁版號，不綁 main hash。pump 規則 1、batch-done.sh、task_post_merge 都在 dry-check 判定後才啟動 release.sh，release.sh 會重算 rc 與 hash；兩者之間 main 可前進（同一輪內間隔短但不為零）。reference 只寫「同意檔只對該一個 rc 有效」，未要求綁定。需確認：同意是否綁 `main <hash>`，或把 dry-check 的版號與 hash 作為參數傳入 release.sh。
+> 
+> 三處啟動點的閘門位置讀碼核對無誤：scripts/pump.sh:246 啟動前經 rc_consent.py check，無同意只記「待同意」；scripts/batch-done.sh 新 case 區塊內 rc_consent 閘門在 setsid 啟動之前；scripts/py/pr_merge.py task_post_merge 的 gate_run_line 在 Popen 之前。全 scripts/ 背景啟動 release.sh 的只有這三處。rc_consent.py 的 fail-closed 分支（無檔、首行不符、版號不符、不可讀、WOULD-RUN 解析失敗）與 release.sh 輸出格式 `RELEASE WOULD-RUN v<rc>… main <hash>` 相符；HANDOFF_DIR 由 lib-roles.sh 提供，pump.sh 與 batch-done.sh 皆有 source。reference/release.md 第 79～82 行已在 main（#801 合併）。
+> 
+> 本單承接前次 head f92b710c6 的 FAIL（同上兩項）。head 489912a40 只改 test_rc_consent.py 的 sys.path（insert→append），未回應該兩項，也沒有補的需求裁決單。未執行任何測試（本單唯讀，工具不允許執行），測試結果未驗證，僅依讀碼核對。coordinator 在 #802 Reply 列出的「未解」第 (1) 項（release.sh 手動執行不經閘門）超出本 PR 的三處範圍，未列為問題；第 (2) 項 1b 正式版 --promote 非新 rc，亦未列。
+
 ## Reply

@@ -18,3 +18,7 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 23:31:05）：** 接手。排在手上 PR 修正之後：手上 PR（#778、#783、#793、#794、#796）皆已完成本輪修正、等 review，無待修項。派背景 agent 在 pr/review-parallel3 實作：上限 3 依排隊數開、每 PR 每 head 一分頁、.review-started 可多筆＋鎖、fail closed、逐分頁逾時、review_next 快速路徑不重派同一張、reference 同 commit 更新，附變異證明與耗時前後值（需與 #794 不衝突）。
+
+**進度（coordinator 2026-12-25 00:21:14）：** #803（pr/review-parallel3）與 main 衝突已解；另原分支把 main 的 handoff 與 pump_bench 等檔誤刪，已由 merge 還原（只剩實作檔差異），重推 head ac19f2ccc，POLICY auto、無衝突標記。
+
+**進度（coordinator 2026-12-25 01:25:08）：** #803 CI scripts-e2e 兩次失敗：(1) hooks／push-remote fixture 白名單缺 review_state.py（pr_lib 新匯入）、test_swe_facts_multi_wt 同上，已修；(2) pr-flow-test 的 I／J 段仍是單一實例舊期待（REVIEW SKIP review tab 已存在、review-tab 單數 CLI），已派背景 agent 依多分頁語意改期待、不削弱 cap／去重／fail closed，修後重推。
