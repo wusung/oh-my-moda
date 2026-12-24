@@ -340,5 +340,60 @@ class Park(Repo):
             f.write(f"改派：{self.hd}/D-50-swe-120.md\n")   # 明確改派到另一張 swe 派工單 → 裁決
         self.assertEqual(PW.scan(self.ctx, 0, TABS), [])
 
+    def commit_more(self):
+        (self.wt / "s.sh").write_text("echo 2\n")
+        self.git("commit", "-qam", f"{TID}: fix", cwd=self.wt)
+
+    def test_scan_previous_round_record_does_not_suppress(self):
+        """TLA+ 缺陷 2：同分支有上一輪的 PR 紀錄（Head＝舊 commit），本輪修正已提交後停放 → 前置 PR 合入仍通知 lead；
+        紀錄 Head 已含分支目前 commit（本輪已開／重推 PR）→ 不通知。"""
+        self.set_state("MERGED")
+        self.record(ago=900)            # 上一輪 PR 紀錄，Head＝self.head
+        self.commit_more()              # 本輪修正
+        self.assertEqual([k for k, _ in PW.scan(self.ctx, 0, TABS)], [f"park-{TID}-pr736-merged"])
+        self.record(head=self.git("rev-parse", "HEAD", cwd=self.wt))   # task_pr.py 重推：Head＝分支 HEAD
+        self.assertEqual(PW.scan(self.ctx, 0, TABS), [])
+        self.record(head="0" * 40)      # Head 不是分支 commit 的後代 → 不算
+        self.assertEqual(len(PW.scan(self.ctx, 0, TABS)), 1)
+        self.record(head=None, body="")
+        self.mr.write_text(self.mr.read_text().replace("**Head：**", "**Old：**"))   # 沒有 Head 欄（舊格式）→ 不算
+        self.assertEqual(len(PW.scan(self.ctx, 0, TABS)), 1)
+
+    def test_scan_record_head_descendant_counts(self):
+        """PR 紀錄 Head 是分支目前 commit 的後代（例：worktree 落後遠端 PR head）→ 算已開 PR。"""
+        self.set_state("MERGED")
+        self.commit_more()
+        newer = self.git("rev-parse", "HEAD", cwd=self.wt)
+        self.git("reset", "-q", "--hard", self.head, cwd=self.wt)
+        self.record(head=newer)
+        self.assertEqual(PW.scan(self.ctx, 0, TABS), [])
+
+    def test_scan_archived_abandoned_record_does_not_suppress(self):
+        """TLA+ 缺陷 2：task PR 作廢、紀錄移入 archive/（沒有 **已合入：**）後同 worktree 重做並停放 → 仍通知；
+        歸檔紀錄有 **已合入：** 且 Head 含分支 commit → 不通知；worktree 與分支已清掉 → 只看 **已合入：**。"""
+        self.set_state("MERGED")
+        arc = self.hd / "archive"
+        self.record(path=arc / f"{TID}-merge-platform.md", ago=900)
+        self.assertEqual(len(PW.scan(self.ctx, 0, TABS)), 1, "Head 相同但已作廢歸檔 → 不算")
+        self.commit_more()
+        self.assertEqual(len(PW.scan(self.ctx, 0, TABS)), 1)
+        self.record(path=arc / f"{TID}-merge-platform.md", merged=True, head=self.git("rev-parse", "HEAD", cwd=self.wt))
+        self.assertEqual(PW.scan(self.ctx, 0, TABS), [])
+        self.git("worktree", "remove", "--force", str(self.wt))
+        self.git("branch", "-D", f"{TID}-{LBL}")
+        self.assertEqual(PW.scan(self.ctx, 0, TABS), [], "worktree／分支已清掉：歸檔紀錄有 **已合入：** → 不通知")
+        self.record(path=arc / f"{TID}-merge-platform.md", ago=900)
+        self.assertEqual(len(PW.scan(self.ctx, 0, TABS)), 1, "worktree／分支已清掉、紀錄未合入 → 通知")
+
+    def test_scan_closed_skips_when_tab_open(self):
+        """TLA+ 缺陷 3：前置 PR 關閉但原 swe 的 tab 還開著 → 不推 lead 裁決（比照 MERGED）；tab list 無法解析 → 本輪不發。"""
+        self.assertEqual(PW.scan(self.ctx, 0, TABS_OPEN), [])   # OPEN：記快照
+        self.set_state("CLOSED")
+        self.assertEqual(PW.scan(self.ctx, 0, TABS_OPEN), [])
+        self.assertEqual(PW.scan(self.ctx, 0, "not json"), [])
+        self.assertEqual(PW.scan(self.ctx, 0, ""), [])
+        self.assertEqual([k for k, _ in PW.scan(self.ctx, 0, TABS)], [f"park-{TID}-pr736-closed"])
+
+
 if __name__ == "__main__":
     unittest.main()
