@@ -52,5 +52,8 @@ assert_cmd = { workspace = true }
 async-trait = { workspace = true }
 futures = { workspace = true }
 predicates = { workspace = true }
+# D-244：測試用 TLS stub（執行時產生 CA）；版本與 features 同 oh-my-moda-model
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
 tempfile = { workspace = true }
 zip = { workspace = true }
