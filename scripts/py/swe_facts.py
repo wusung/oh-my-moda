@@ -250,7 +250,24 @@ def ticket_worktree(root, text, wts):
     return next((w for w in map(pick, toks) if w), "")
 
 
-def latest_ticket(hd, lbl):
+def session_task(ctx):
+    """swe-ommd 的 session 檔（docs/coordination/.swe-ommd-session）task= 欄；沒有 → ""。
+    2026-12-24 SWE-OMMD-reload-busy-task：swe-ommd 只做一個任務，以 session 任務為準（不看交接單修改時間）。"""
+    try:
+        text = (ctx.coord / ".swe-ommd-session").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    m = re.search(r"(?m)^task=(\S+)", text)
+    return m.group(1) if m else ""
+
+
+def latest_ticket(hd, lbl, prefer=""):
+    """派工單：prefer（任務名，可含 -<lbl> 後綴）的檔存在 → 它；否則修改時間最新者。"""
+    if prefer:
+        base = prefer[:-len(f"-{lbl}")] if prefer.endswith(f"-{lbl}") else prefer
+        cand = hd / f"{base}-{lbl}.md"   # 只認 <任務>-<lbl>.md，不認裸的 <任務>.md（可能是別的角色的單）
+        if cand.is_file():
+            return cand
     tickets = sorted((p for p in hd.glob(f"*-{lbl}.md") if p.is_file() and not p.name.endswith(f"-rel-{lbl}.md")), key=lambda p: p.stat().st_mtime, reverse=True)
     return tickets[0] if tickets else None
 
@@ -278,7 +295,7 @@ def facts(ctx, lbl, cwds=()):
     TASKPR = root / "scripts" / "py" / "task_pr.py"
     wts = L.worktree_list(ctx)
     paths = [w for w, _ in wts]
-    h = latest_ticket(hd, lbl)
+    h = latest_ticket(hd, lbl, session_task(ctx) if lbl == "swe-ommd" else "")
     cwt = tw = ""
     if h:
         text = h.read_text(encoding="utf-8", errors="replace")
@@ -429,7 +446,7 @@ def main(argv):
         return 2
     if argv[2] == "--wt":   # lib-roles.sh swe_wt：最新派工單指定的既有 worktree
         ctx = L.Ctx(argv[1])
-        h = latest_ticket(ctx.handoff, argv[3]) if len(argv) > 3 else None
+        h = latest_ticket(ctx.handoff, argv[3], session_task(ctx) if argv[3] == "swe-ommd" else "") if len(argv) > 3 else None
         print(ticket_worktree(ctx.root, h.read_text(encoding="utf-8", errors="replace"), L.worktree_list(ctx)) if h else "")
         return 0
     print("\t".join(facts(L.Ctx(argv[1]), argv[2], tuple(c for c in argv[3:] if c))))
