@@ -24,3 +24,17 @@
 changelog 建議文字見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-263-swe-20262380.md 與 /home/ubuntu/Workspace/oh-my-moda/handoff/D-263-swe-20262382.md。
 
 ## Reply
+
+PM 以 #767 建置與 CC 2.1.357 並排實測（`/home/ubuntu/Workspace/ommd-sandbox/pa/plval2/`）。
+
+### 與 Claude Code 的差異
+1. `author` 字串：改為報錯，與 `plugin init` 的輸出一起修，登錄 D-267。
+2. 失效的 symlink：維持 exit 1，列為 ommd 自訂；清單讀不到就不應通過驗證。
+3. `name` 含空白、`homepage` 不是網址：CC 都 exit 1，併入 D-267。更正：`skills` 路徑沒有 `./` 時，ommd 已經 exit 1，不必改。
+4. `marketplace.json`：同意屬 SA-083。
+
+### 建議登錄
+- 第 1 項：D-267（Low），等 sa 補 REQ-063 條文後派。
+- 第 2、3、4 項：合併為 D-266（Low），可派。第 2、3 項 PM 已重現；第 4 項未重現。
+
+**Done：** PM 2026-12-24，已裁決，backlog 已更新。

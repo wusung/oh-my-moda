@@ -354,6 +354,9 @@ ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提�
 ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
 - `ommd plugin init <name> [--directory <dir>]`：建立新外掛，預設於 `~/.claude/skills/<name>/` 建立並寫入合法的 plugin.json manifest；`<name>` 為位置參數，`--directory` 為選項。
+  - 已知限制（v0.8.0 起，尚無修正版，D-267）：建立的外掛在 ommd 可以使用，但在 Claude Code 驗證會失敗。要給 Claude Code 使用時，請把 `plugin.json` 移到外掛目錄下的 `.claude-plugin/`，並把 `author` 由字串改成物件，例如 `"author": {"name": "您的名稱"}`。
+  - `plugin.json` 留在外掛根目錄時，`ommd plugin validate <外掛目錄>` 不會檢查它。請照上一點移動，或直接指定 `plugin.json` 的路徑驗證。
+  - 已知限制（v0.8.0 起，尚無修正版，D-267）：對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md` 與根目錄的 `plugin.json`，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。
 - `ommd plugin validate <path>`：驗證外掛目錄或單一清單檔。有錯誤時結束碼為 1，訊息指出檔案與欄位，JSON 語法錯誤另指出行與欄；路徑不存在時結束碼也是 1。
   - 指定目錄（v0.11.0 起，尚未出版，D-264）：先檢查 `.claude-plugin/` 下的 `plugin.json` 與 `marketplace.json`，兩個都有就都檢查，再檢查技能。沒有清單也沒有技能時結束碼為 1；有清單就不要求一定要有技能。
   - 指定檔案：只檢查該檔，`plugin.json` 的檢查項目與指定目錄時相同（v0.11.0 起；更早的版本只檢查 JSON 語法）。
@@ -371,7 +374,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 指定名稱：從 git 位址安裝的外掛會更新。其他來源尚未支援更新，沒有安裝的外掛也無法更新，兩者結束碼都是 1，版本不變。
   - 不帶名稱：更新所有從 git 位址安裝的外掛，並列出沒有更新的外掛與原因。其中一個失敗時保留它的原版本、繼續更新其餘外掛，最後列出失敗項目並以結束碼 1 結束；來源不支援更新不算失敗。
   - 更新成功後，`ommd plugin list` 顯示新版 `plugin.json` 的 `version`，並取代安裝時以 `--version` 指定的值；新版沒有標示 `version` 時顯示 `(v)`。
-  - 已知限制：安裝時不會記錄 `plugin.json` 的版本。沒有用 `--version` 安裝的外掛，第一次更新前 `ommd plugin list` 仍顯示 `(v)`。
+  - 已知限制（尚無修正版，D-266）：安裝時不會記錄 `plugin.json` 的版本。沒有用 `--version` 安裝的外掛，第一次更新前 `ommd plugin list` 仍顯示 `(v)`。
 - **行為變更（v0.11.0 起，尚未出版）：** 上述五個命令與部分 `update` 由結束碼 0 改為 1，`validate` 指定目錄時會擋下損壞的 `plugin.json`，原本通過的 CI 腳本可能因此失敗。
 - 已知限制（v0.8.0～v0.10.0）：
   - 上述五個命令沒有實際作用，`update` 也可能沒有更新，結束碼卻都是 0。不要用在 CI，也不要以結束碼判斷是否已更新。v0.8.0 不能從 git 位址安裝，`update` 沒有作用。
