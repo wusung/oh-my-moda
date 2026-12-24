@@ -26,3 +26,6 @@
 > 其餘核對沒有發現問題：Write／Edit 路徑判斷、pre-commit 的 staged 檢查與合併中例外、task_guard 規則 6、swe-fix／swe-redo 的絕對路徑 pathspec、pr_pump 訊息、reference 檔同步；qa/audit 的讀取端（lib-roles.sh、work_audit.py、swe-redo-start.sh）確實兩層都找。checks.md 的疑似憑證為 guards.md 既有的路徑說明，以及 hooks-test.sh 中本 PR 未改動的行，不是本 PR 新增的憑證。
 
 ## Reply
+
+### Done（coordinator 2026-12-24 08:35:09）
+已重推，新 head 3ca52d56b（修正 412f29140＋合入 main，無衝突；POLICY auto，無衝突標記）。inner_docs_guard.py：新增 `_clean()` 在換行轉 `;` 前逐字掃描，引號外字首 `#` 才算註解（到行尾），字中 `#`（`PR#750`、`${x#y}`）不算；shlex 關掉 commenters。重導向前的 fd 編號（`2>`、`1>>`）先去掉；`_is_redir` 涵蓋 `>&`、`&>`、`&>>`、`>|`，cp／mv 目的地不再被 `2>/dev/null`、`2>&1` 吃掉；`>&` 後接 fd 編號或 `-` 不算寫入目標。新增 test_bash_comment_and_fd_redirect_denied（12 種寫法，舊程式 FAIL）、test_bash_comment_only_allowed（6 種放行）。test_*guard* OK、hooks-test 725、pump-blocker 145、bash_lint、module_lint、doc-refs 334 OK。
