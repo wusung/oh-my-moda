@@ -24,4 +24,23 @@
 > 
 > 已讀完 PR.diff（524／45，17 檔）與 checks.md、files.txt。proc_guard 判準（同 uid、cwd／exe 其一讀不到、證據路徑推導）、covers 的上下層語義、wt-cleanup 的 UNKCOV／ALL 失敗降級、各呼叫端的 probe 路徑與假 /proc 測試 fixture 逐項核對，未發現邏輯錯、吞錯或引號跳脫錯誤；未發現繞過 hooks、git-guard、merge-guard、權限設定，亦無憑證或備份檔。判 FAIL 的依據是 lifecycle.md §7 未同步；兩項需求待釐清需 lead 或使用者裁決語義，不影響實作錯誤判定。本次為唯讀審查，未執行測試。
 
+## 退回（head 9e930308f4bfcc4e044213890005b2016a05db14）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `53f4844b06eb82f153ebdc15356e5c594b91b998`；handoff/PR-796-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `9e930308f4bfcc4e044213890005b2016a05db14`；handoff/PR-796-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-796-review.md）]
+> 
+> **Head：** 9e930308f4bfcc4e044213890005b2016a05db14
+> **Review：** FAIL
+> - scripts/py/proc_guard.py｜實作缺陷｜unknowns() 在 proc 列舉失敗時回傳 []，covers 子命令因此 exit 0 且無輸出；檔頭與 scripts.md 規定 covers 失敗須視為全部涵蓋（exit 2）。wt-cleanup.sh 的 `|| UNKCOV=ALL` 只在非零退出時生效，/proc 不可列舉時 D-187 保護整段失效、worktree 可能被刪。sandbox_gc.py、tmp_gc.py 另有 /proc 失敗的 fail-closed 檢查，wt-cleanup.sh 沒有。修正：列舉失敗時 raise 或回 exit 2，並補測試。
+> - scripts/py/proc_guard.py｜需求待釐清｜無證據的非 ommd 同使用者行程不涵蓋任何路徑（理由：避免系統守護程序造成清理永久停擺），與「不確定就不刪」原則衝突。若此類行程的 cwd 實際在 worktree 內且 PWD／argv 無證據，worktree 仍會被刪。需確認採用哪一種取捨。
+> - scripts/py/wt_target_gc.py｜需求待釐清｜D-187 覆蓋判定位於 judge 內孤兒 ommd 例外之前。讀不到 exe 的孤兒 ommd 只要 PWD／argv 在 worktree 內即 KEEP，2026-12-23 為解除約 30 個 target/ 常駐所加的例外對這批行程失效。需確認此結果是否為預期（target/ 會保留到行程結束）。
+> 
+> 判定依據：改動方向與 commit 宣稱一致（讀不到 /proc 連結的行程不視為閒置，D-187）；reference（scripts.md、automation.md）已同步；未見繞過 hooks、git-guard、merge-guard 或權限設定；未見憑證外洩與備份暫存檔。checks.md 列出的 hooks-test.sh:788–789 的 moda-master-key 不在本 PR diff 內（既有行）。阻擋點僅為第一項（實作缺陷），其餘兩項為設計取捨，不阻擋修正後重推。review tab 為只讀，未執行測試。
+
 ## Reply
