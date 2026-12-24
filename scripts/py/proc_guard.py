@@ -60,8 +60,9 @@ def _norm(p):
 
 
 class Unknown:
-    def __init__(self, pid, comm, pane, evidence, ommd=False):
+    def __init__(self, pid, comm, pane, evidence, ommd=False, ppid=None):
         self.pid, self.comm, self.pane, self.evidence, self.ommd = pid, comm, pane, tuple(evidence), ommd
+        self.ppid = ppid   # /proc/<pid>/stat 第 4 欄；孤兒判定（ppid＝1）用
 
     def covers(self, path):
         if not self.evidence:
@@ -110,7 +111,10 @@ def probe(d, uid=None, pane_cwds=None):
         ev += list(pane_cwds.get(pane, ()))
     ev = sorted({x for x in ev if x and x.startswith("/")})
     argv0 = os.path.basename(cmd.split(b"\0", 1)[0].decode("utf-8", "replace"))
-    return Unknown(pid, comm, pane, ev, ommd=comm == "ommd" or argv0 == "ommd")
+    st = (_read(f"{d}/stat") or b"").decode("utf-8", "replace")
+    tail = st.rsplit(")", 1)[-1].split()
+    ppid = int(tail[1]) if len(tail) > 1 and tail[1].isdigit() else None
+    return Unknown(pid, comm, pane, ev, ommd=comm == "ommd" or argv0 == "ommd", ppid=ppid)
 
 
 def unknowns(proc="/proc", uid=None, skip=(), pane_cwds=None):

@@ -171,7 +171,12 @@ def apply(base, rows, cwds, keep_h, fixed_now):
         if cls != "DEL":
             continue
         now_cwds = cwds | S.proc_cwds()   # 刪除前重查（可能有人剛進去）
-        now_unk = S.unknown_procs()
+        pmap = S.pane_cwd_map()   # 與規劃時同樣以 herdr pane cwd 作為證據（PR-796 review）
+        if pmap is None:
+            skipped += 1
+            print(f"SKIP {p} 執行前重查：herdr pane list 失敗，不刪（fail closed）")
+            continue
+        now_unk = S.unknown_procs(pane_cwds=pmap)
         j = judge(base, p, now_cwds, time.time() if fixed_now is None else fixed_now, keep_h, now_unk)
         if not j or j[0] != "DEL":
             skipped += 1

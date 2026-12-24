@@ -68,6 +68,19 @@ def proc_root():
     return os.environ.get("WT_SWEOMMD_PROC") or "/proc"
 
 
+def pane_cwd_map():
+    """刪除前重查用：herdr pane list → {pane_id: [cwd…]}；herdr 失敗 → None（呼叫端 fail closed）。"""
+    pl = run(["herdr", "pane", "list"])
+    try:
+        panes = json.loads(pl.stdout)["result"]["panes"] if pl.returncode == 0 else None
+    except (ValueError, KeyError, TypeError):
+        panes = None
+    if panes is None:
+        return None
+    return {p["pane_id"]: sorted({c for c in (p.get("cwd"), p.get("foreground_cwd")) if c})
+            for p in panes if p.get("pane_id")}
+
+
 def unknown_procs(pane_cwds=None):
     """讀不到 cwd／exe 的同使用者行程（D-187）→ [proc_guard.Unknown]；pane_cwds＝{pane_id: [cwd…]}（herdr，可選）。"""
     return PG.unknowns(proc_root(), skip={str(os.getpid()), str(os.getppid())}, pane_cwds=pane_cwds)

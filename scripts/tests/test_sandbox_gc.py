@@ -116,6 +116,20 @@ class SandboxGc(unittest.TestCase):
         self.assertTrue(any("pid 301" in x for x in out), out)
         self.assertTrue(held.exists() and free.exists())
 
+    def test_pane_evidence_kept_at_apply_recheck(self):
+        """PR-796 review：刪除前重查也以 herdr pane cwd 作為證據（HERDR_PANE_ID→pane cwd）；規劃與重查結果一致。"""
+        held = self.sandbox("qa-pane", 40)
+        proc = self.t / "proc"
+        proc.mkdir()
+        FP.add(proc, 302, environ={"HERDR_PANE_ID": "wp1"})
+        (self.t / "panes.json").write_text(json.dumps({"result": {"panes": [
+            {"pane_id": "wp1", "tab_id": "t1", "cwd": str(held)}]}}), encoding="utf-8")
+        rc, out = self.run_gc(WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(self.classes(out), {"qa-pane": "KEEP"}, out)
+        rc, out = self.run_gc("--apply", WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(self.classes(out), {"qa-pane": "KEEP"}, out)
+        self.assertTrue(held.exists())
+
     def test_newest_mtime_one_level_down(self):
         d = self.sandbox("20261219-000000", 30)
         os.utime(d / ".git", (self.now - H, self.now - H))   # 例：沙盒內剛 commit
