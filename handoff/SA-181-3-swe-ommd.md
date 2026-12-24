@@ -130,4 +130,20 @@ pub mod ttl;
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-181-3-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit 3312d5cb942be234e8d60ad077e79b19b989d896
+
+第 4 項輸出：
+git status --short：無輸出（乾淨）
+git show --stat HEAD：
+commit 3312d5cb942be234e8d60ad077e79b19b989d896
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 22:03:54 2026 +0800
+
+    SA-181: 判斷快取的 JWT 是否已過期（試跑）
+
+ .../crates/oh-my-moda-agent/src/api_key_helper.rs  |  1 +
+ .../oh-my-moda-agent/src/api_key_helper/jwt.rs     | 46 ++++++++++++++++++++++
+ .../src/api_key_helper/jwt/tests.rs                | 33 ++++++++++++++++
+ 3 files changed, 80 insertions(+)
+
+測試：未跑測試
