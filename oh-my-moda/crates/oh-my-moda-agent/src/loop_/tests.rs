@@ -180,15 +180,15 @@ async fn test_permission_checking() {
     assert!(!msg.contains("rm -rf /"), "拒絕訊息回顯完整命令：{msg}");
     assert!(!msg.contains("secret-token-123"), "拒絕訊息洩漏憑證：{msg}");
     let loop_ = loop_with_mode(PermissionMode::DontAsk);
-    assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
+    assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "touch x"})).await));
     assert!(gate_is_deny(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
     let loop_ = loop_with_mode(PermissionMode::Plan);
-    assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "touch x"})).await));
     assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
     assert!(gate_requires_prompt(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await)); // D-067：cwd 外唯讀回 Prompt（/tmp/x 不在 cwd 內）
     let loop_ = loop_with_mode(PermissionMode::Auto);
     // 分類器端點不可用：Auto mode 分類器失敗回傳 ClassifierFailed（fail-closed，FR-180-05 / SA-133）。
-    assert!(matches!(loop_.permission_gate("bash", &json!({"command": "ls"})).await, ToolPermission::ClassifierFailed(_)));
+    assert!(matches!(loop_.permission_gate("bash", &json!({"command": "touch x"})).await, ToolPermission::ClassifierFailed(_)));
     assert!(matches!(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await, ToolPermission::ClassifierFailed(_)));
 }
 

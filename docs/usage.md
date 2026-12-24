@@ -947,10 +947,10 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - 計畫模式：`EnterPlanMode`、`ExitPlanMode`
 - 代理：`Agent`、`create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`、`sendmessage`
 
-其他工具（例如 Bash 與寫入檔案）仍依權限模式與規則判定。
+其他工具（例如 Bash 與寫入檔案）仍依權限模式與規則判定。v0.11.0 起（尚未出版），唯讀的 Bash 命令也免詢問，見下一節。
 
 - `permissions.deny` 與 `permissions.ask` 規則仍優先：命中 deny 一律拒絕，例外見下方「已知限制」；命中 ask 會詢問，沒有人可回答時拒絕。
-- `dontAsk` 模式不變：沒有命中 allow 規則的工具仍會被拒絕。
+- `dontAsk` 模式不變：沒有命中 allow 規則的工具仍會被拒絕；唯讀的 Bash 命令除外（v0.11.0 起，尚未出版）。
 
 已知限制：
 
@@ -963,6 +963,54 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - v0.10.0 與更早的版本，部分工具的核准提示不會顯示完整內容：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。v0.11.0 起已修正（尚未出版，D-184）。
 
 （對應 D-095、D-144）
+
+### 唯讀的 Bash 命令免詢問（D-172 / REQ-304）
+
+v0.11.0 起（尚未出版），確定只讀取工作目錄內檔案的 Bash 命令直接執行，不詢問；`-p` 也不再拒絕。適用所有權限模式，包括 `plan` 與 `dontAsk`；`auto` 模式不送分類器。更早的版本每次都會詢問。
+
+**這項判定只用來減少詢問，不是安全邊界。** 需要隔離時，請在容器或虛擬機內執行 ommd。Bash 沙箱（見「ommd sandbox 子命令」）可以另外限制檔案存取，但也有已知限制。
+
+免詢問的命令：
+
+| 用途 | 命令 |
+|---|---|
+| 列出與搜尋 | `ls`、`find`、`grep`、`rg`、`du`、`df`、`stat`、`file`、`which`、`type` |
+| 讀取與比較 | `cat`、`head`、`tail`、`tac`、`rev`、`nl`、`wc`、`diff`、`cmp`、`comm`、`strings`、`od`、`hexdump`、`base64`、`md5sum`、`sha1sum`、`sha256sum` |
+| 處理文字 | `sort`、`uniq`、`cut`、`paste`、`fold`、`tr`、`sed`、`jq` |
+| 路徑與輸出 | `cd`、`pwd`、`basename`、`dirname`、`realpath`、`readlink`、`echo`、`printf`、`seq` |
+| 系統資訊 | `date`、`free`、`hostname`、`id`、`nproc`、`ps`、`uname`、`uptime`、`whoami`、`node --version`、`python3 --version` |
+| 其他 | `test`、`[`、`true`、`false`、`sleep` |
+
+這些命令可以用 `|`、`&&`、`||`、`;` 組合，也可以搭配 `< 檔案` 與 `2>/dev/null`。每一段都是唯讀時才免詢問，例如 `ls | wc -l` 不詢問，`ls && touch z` 會詢問。
+
+**下列情況仍會詢問**（`-p` 與 `dontAsk` 直接拒絕）：
+
+- 會寫檔或執行其他程式的選項，例如 `find -delete`、`find -exec`、`sort -o`、`sed -i`；ommd 不認得的選項也會詢問。
+- `ps` 只有 `ps`、`ps aux`、`ps -ef`、`ps -p 1` 這幾類寫法免詢問；`ps -aux`、`ps -eo pid,args`、`ps aux --sort=-%cpu` 等其他寫法會詢問，因為部分寫法會列出其他行程的環境變數，其中可能有金鑰。環境設有 `PS_FORMAT`、`PS_PERSONALITY`、`CMD_ENV`、`UNIX95` 或 `I_WANT_A_BROKEN_PS` 時一律詢問。
+- 寫入檔案的重新導向，以及命令替換 `$(…)`、`[[ … ]]`、背景執行 `&`、迴圈，和 `$HOME` 以外的變數。
+- 讀取工作目錄與附加目錄（`--add-dir`）以外的檔案，包括經由符號連結。
+- 命令的執行檔位於工作目錄內，或環境變數會改變命令的行為，例如設了 `GREP_OPTIONS`、`RIPGREP_CONFIG_PATH`、`CDPATH`。
+- 未加引號的萬用字元不是檔案引數，例如 `grep -r --include=*.rs TODO .`、`diff -x *.o a b`。請加上引號：`--include='*.rs'`。`cat *.txt`、`grep -r TODO src/*` 不受影響。
+- 與 `allow` 規則放行的命令寫在一起，而且下列任一項成立（見「Bash 的權限規則」）：
+  - 前面放行的是 shell 內建命令，例如 `export A=1 && ls`、`printf -v X 1; ls`。`cargo build && ls` 這類外部程式不受影響。
+  - PATH 含有工作目錄或附加目錄內的目錄，例如 `.venv/bin`、`node_modules/.bin`，即使目錄還不存在。
+  - 唯讀的那一段要讀取指定的檔案，例如 `cp a b && cat b` 只有 `Bash(cp *)` 規則時。
+- `printf` 的格式不是固定文字，或含有 `%n`、`*`、`\x25` 等未列入的寫法。`printf '%s\n' x`、`printf '%5.2f' 3.14` 不受影響。
+- 命令含有控制字元、雙向或零寬字元，因為畫面會與實際執行的內容不同。以零寬連接符組成的表情符號（例如 👨‍👩‍👧）也算；中文與一般表情符號檔名不受影響。
+- 設有 ommd 看不懂的 `Read(…)` 規則（例如 `Read(!x)` 或漏了右括號）時，以萬用字元讀取內容的命令，例如 `cat *.txt`。
+- 所有 `git` 命令。
+- 超過 10,000 字元的命令，或超過 40 層的路徑。
+
+**權限規則與 hook 優先。** 命中 `deny` 會拒絕；命中 `ask`，或 hook 要求詢問時，照樣詢問。要恢復每次詢問，請加上 `"ask": ["Bash"]`；只針對某個命令時，例如 `"ask": ["Bash(ls *)"]`。
+
+**設有 `Read(路徑)` 的 `deny` 或 `ask` 規則時，讀取大範圍內容的命令可能改為詢問**，例如 `grep -r`、`rg`、`diff 目錄 目錄`、`cat *.txt`。只要規則可能涵蓋其中的檔案，或無法確定，就會詢問。這比 Claude Code 嚴格：Claude Code 會直接執行，可能讀出規則要保護的檔案。
+
+| 規則 | `grep -r x sub` | `ls`、`find . -name '*.rs'` |
+|---|---|---|
+| `Read(./secret.txt)`、`Read(**/*.env)`、`Read(./sub/**)`：比對任何深度 | 詢問 | 不詢問 |
+| `Read(~/.ssh/**)`：在工作目錄之外 | 不詢問 | 不詢問 |
+
+（對應 D-172 / REQ-304）
 
 ### --no-chrome 選項（SA-058 / REQ-058）
 
@@ -3549,7 +3597,7 @@ ommd 會把命令拆成一段一段，分別比對規則。設定檔、`--allowe
 | 引號或括號不成對等無法解析的命令 | 不放行 | 比對看得出來的部分；都不符合時仍會詢問，`-p` 拒絕 |
 | 超過 10,000 個字元 | 不放行 | 照常比對 |
 
-- 不需要規則的命令：`cd <工作目錄內的路徑>`、`pwd`、`true`、`false`、`:`、`echo`、`printf`（不含 `-v`）、`test`、`[ … ]`、`[[ … ]]`。它們可以和符合規則的命令相接；單獨執行時依權限模式處理。
+- 不需要規則的命令：`cd <工作目錄內的路徑>`、`pwd`、`true`、`false`、`:`、`echo`、`printf`、`test`、`[ … ]`、`[[ … ]]`、`type`。它們可以和符合規則的命令相接；單獨執行時依權限模式處理。v0.11.0 起（尚未出版），可能改變 shell 變數的寫法要有規則才放行：`printf` 的 `-v`、`%n` 與非固定的格式，`pwd -P`，`test`、`[ … ]` 的 `-v`、`-R` 與未加引號的萬用字元，以及 `[[ … ]]` 的 `-eq` 等數字比較、`=~`、`-v`、`-t`。數字比較請改用 `[ 1 -eq 1 ]`。
 - here-doc 的分隔字加上引號（`<<'EOF'`）就不會展開，可以放行。
 - `for` 的變數名稱請用小寫；`PATH` 這類名稱會影響後面的命令，不放行。
 - 拒絕與詢問的訊息會寫出是哪一段沒有規則，或命中哪一條規則。
