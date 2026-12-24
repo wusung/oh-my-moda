@@ -39,6 +39,11 @@
 - FR-081-05：plan usage breakdown：按資源（skill/subagent/plugin/MCP server）歸因近期用量，列出 share ≥10% 者，並給出對應建議；`d`/`w` 切換 24h/7d；數字標明為本機近似。
 - FR-081-06：`/cost`、`/stats` 必須為 `/usage` 別名；`/usage-credits` 於非互動模式（`-p`）不可用，印 `/usage-credits isn't available in this environment.`，不送出請求（照 CC，依 REQ-296 FR-296-03；PM 2026-12-22 裁決 OQ-1）。
 - FR-081-07：`/clear` 後 Session 區塊歸零；statusline 的 `cost.*` 欄位與本指令一致。
+- FR-081-11（D-279，PM 2026-12-24）：輸入 token 以端點回報為準。
+  - 助手回覆有端點用量時，該次請求的輸入 token 只採端點數字，不再加上使用者輸入、注入內容或工具結果的估算。
+  - 沒有端點用量時才用估算，並標示「部分為本地估算」。逐次請求判斷，不以整個會話判斷。會話結尾沒有後續回覆的內容（例如請求中斷）也用估算並標示。
+  - Session 區塊累加每次請求的數字；breakdown 的總量採同一規則。各資源的 token 可以估算，但 share 不得超過 100%。
+  - 狀態列的 `cost.total_cost_usd` 採同一規則；`context_window` 依 REQ-076 FR-076-08 取最近一次請求，不適用本條。
 
 # 非功能需求 (NFR)
 - NFR-081-01：`/usage` 不得送出新的計費 API 請求（僅讀本機統計與 rate-limit 端點）；開啟時間 < 300ms（快取命中時）。
@@ -58,6 +63,11 @@
 - AC-081-03：模擬 usage 端點 429 且本機有 30 分鐘內快照 → 顯示 Last-known 區塊與快照年齡；無快照 → 顯示明確錯誤而非空白。
 - AC-081-04：設定一個已知高用量 MCP server 後，breakdown 列含該 server 且 share ≥10% 的行被列出；按 `d`/`w` 可切換視窗。
 - AC-081-05：`/cost` 輸出與 `/usage` 相同內容；非互動 `ommd -p "/usage-credits"` 不送出任何網路請求（以 mock 驗證），輸出為 FR-081-06 的不可用訊息，結束碼 0（輸出文字於 SA-318 驗收）。
+- AC-081-13（FR-11）：模型 `claude-sonnet-4.5`，未設 `modelPricing`，端點每次請求回報 input 1,500、output 300。純文字兩輪 → 顯示 input 3,000、output 600、花費 $0.0198。含一次 MCP 呼叫、工具結果約 9,000 字元，共兩次請求 → 結果相同。
+- AC-081-14（FR-11）：端點都不回報用量 → 顯示估算值並標示。同一會話先有回報、後沒有回報 → 前段採端點數字，後段採估算，並標示。
+- AC-081-15（FR-11）：請求中斷，最後一則使用者輸入沒有回覆 → 該則計入估算並標示，之前的數字不變。
+- AC-081-16（FR-11）：以 AC-081-13 的 MCP 會話查看 breakdown → share 以端點回報的總量為分母；工具結果的估算大於總量時顯示 100%，不超過。`/usage`、`/cost`、`/stats` 與同名子命令結果一致。
+- AC-081-17（FR-11）：AC-081-13 的 MCP 會話，以及同時有、無端點用量的會話，各取一次狀態列 JSON → `cost.total_cost_usd` 與 `/usage` 的花費採用相同的 token 數；比對時以同一套費率換算（含是否乘 1.1）。AC-076-07～09 仍通過。
 
 # 相依
 - REQ-070-setup-token-command / REQ-064-auth-command（方案與認證狀態來源）。

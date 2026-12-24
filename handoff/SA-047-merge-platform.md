@@ -2,9 +2,9 @@
 **PR:** #782 https://github.com/wusung/oh-my-moda/pull/782
 **分支：** SA-047-swe-20262388
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-047-swe-20262388
-**Head：** da79fffa6532fa67ffb922c9441f8c7d0dc10861
+**Head：** 97a1c554a4e4bd5ea90c24310ec6a559316ce40f
 **標題：** Redo 修正 --remote-control 用戶端收不到回覆
-**開立：** task_pr.py 2026-12-24 18:24:35（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-24 18:41:34（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-047（Redo 第 1 部分，歸 v0.12.0）
@@ -43,3 +43,5 @@
 ## 驗收條件
 - AC-047-03：`--remote-control-client <ADDR> -p "hi"` 印出完整回覆，結束碼 0；互動模式連續輸入，每次都顯示完整回覆。
 - AC-047-05：遠端會話工具數為 0，`/run` 不執行。
+
+**已合入：** PR #782 7bbf3481055579a9373caedc442bcef0fda74765（pr_merge.py）

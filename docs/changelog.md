@@ -15,6 +15,7 @@
 - `ommd --version` 的輸出改為 `0.11.0-rc.1 (oh my jet)` 這種格式，解析版本的腳本請一併修改（REBRAND-oh-my-jet-1）
 
 ### 安全提醒
+- **不要在來源不明的 repo 執行 ommd，信任前先檢查 `.git/config`。** ommd 自己執行 `git` 等外部程式時，沒有移除金鑰環境變數；已信任的 repo 可以用 git 設定指定要執行的程式，啟動一般會話時，該程式就會收到 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`。以 `--trust-workspace` 或 `OMMD_TRUST_WORKSPACE=1` 執行也算已信任。這不是本版才有的問題，目標 v0.12.0 修正（D-280）
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
 - **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **不要使用 acceptEdits 模式，任何專案都一樣**，請改用 default 模式逐次核准。v0.10.0 以前（含）的版本在該模式下可能未經核准就執行任意命令，或寫入、刪除不該更動的檔案。本版已修正，但還沒有完成驗收，驗收通過前請維持這項做法（D-134、D-135、D-140）
@@ -35,7 +36,7 @@
 - D-113: 端點由專案設定檔指定、金鑰卻不是寫在同一個檔，而且資料夾尚未信任時，ommd 會報錯並以結束碼 1 結束，不把你的金鑰送往該主機。端點在本機時不受影響
 - D-115: 模型端點把請求導向其他主機、其他連接埠，或由 https 降為 http 時，ommd 會停止並報錯，不送出金鑰與對話內容。端點請直接設成最終的 `https://` 網址
 - D-117: 專案設定檔不能再自行關閉權限核准：其中的 `bypassPermissions`、`auto` 模式與 `prompts` 的 `auto` 一律忽略並警告，已信任的資料夾也一樣。需要時請用命令列旗標、`--settings` 或使用者設定
-- D-116: stdio MCP 伺服器、`statusLine` 命令與外掛安裝命令也不再繼承金鑰變數，`MODA_API_KEY` 也列入移除範圍。**行為變更：** stdio 伺服器需要金鑰時，請在該伺服器的 `env` 寫 `"${ANTHROPIC_API_KEY}"` 這類引用；hook、`statusLine` 與安裝命令沒有 `env` 可設，須自行取得。命令仍可能以其他方式取得金鑰，見安全提醒（D-187）
+- D-116: stdio MCP 伺服器、`statusLine` 命令與外掛安裝命令也不再繼承金鑰變數，`MODA_API_KEY` 也列入移除範圍。**行為變更：** stdio 伺服器需要金鑰時，請在該伺服器的 `env` 寫 `"${ANTHROPIC_API_KEY}"` 這類引用；hook、`statusLine` 與安裝命令沒有 `env` 可設，須自行取得。命令仍可能以其他方式取得金鑰，ommd 自己執行的 `git` 等外部程式也仍會收到，見安全提醒（D-187、D-280）
 - D-151: MCP 設定的 `command`、`args`、`env` 的值、`url`、`headers` 的值會展開 `${VAR}` 與 `${VAR:-default}`。變數未設定且沒有預設值時保留原文並警告。**行為變更：**
   - 遠端伺服器的 `url`、`headers` 引用憑證類變數（例如 `ANTHROPIC_API_KEY`、`AWS_SECRET_ACCESS_KEY`）時一律為空，畫面沒有警告。要交給遠端伺服器的憑證，請改存成自訂名稱的變數
   - `--mcp-config` 檔案中的 `headers` 值不是字串時，整個檔案會報錯，升級前請先檢查
@@ -181,7 +182,7 @@
 - D-084: `--agents` 自訂代理與內建代理的 `tools` 限制開始生效，子代理只能使用清單內的工具
 - D-065: `-p` 模式下模型呼叫 EnterPlanMode、ExitPlanMode 時，錯誤訊息與 Claude Code 相同
 - SA-217: `ommd agent-prompt` 會以指定的自訂代理執行，找不到代理或符合多個名稱時報錯，結束碼 1，不再改用預設代理。需要使用工具時，也不再重複執行同一個工具而沒有回答
-- D-081: `ommd usage`、`cost`、`stats` 採用端點回報的 token 數，不再只以文字長度估算
+- D-081: `ommd usage`、`cost`、`stats` 採用端點回報的 token 數，不再只以文字長度估算；輸入 token 目前仍偏高，見已知限制（D-279）
 - SA-100: 互動模式的 `/usage`、`/cost`、`/stats` 顯示完整明細，可按 `d`、`w` 切換期間；`-p "/stats"` 也在本機處理，不送給模型
 - SA-089: `ommd purge` 會一併刪除該專案的 ommd 會話紀錄與計畫檔，並列出不會刪除的資料位置
 - D-170: `ommd purge --all -i` 對每個專案條目各問一次，只移除答 `y` 的
@@ -245,11 +246,12 @@
   - 要完整保留歷史，請在啟動時設定環境變數 `OMMD_HISTORY_BUDGET=200000`，並加上 `--autocompact 0`；只設環境變數仍會自動壓縮。對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。目標 v0.12.0 加上提示
 - 沒有 `/compact` 指令。可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要（D-204、SA-347）
 - **狀態列的上下文用量不準確，對話愈長愈高估**。數字把每一回合回報的用量累加，不是目前的上下文大小。實測三個回合的輸入用量為 1,000、2,000、3,000 時，狀態列依序為約 1,000、3,000、6,000。不要依百分比判斷是否該壓縮。目標 v0.12.0 修正（D-243）
+- **`/usage`、`/cost`、`/stats`、同名子命令與狀態列的花費偏高，不要用來核對費用**。輸入 token 除了端點回報的數字，還重複加上你的輸入與工具結果的估算，工具結果愈多，差距愈大。實測端點共回報 3,000 時，純文字兩輪顯示 3,009；含一次 MCP 呼叫顯示 5,269，花費 0.0273 美元，應為 0.0198。狀態列實測也相同：純文字兩輪以 3,014 計算，讀取一個大檔後以 5,555 計算。費用請以模型服務的帳單為準。v0.10.0 以前沒有這個問題。目標 v0.12.0 修正（D-279）
 - 模型工作中送出的訊息，要等整個回合結束才會送給模型，不能在同一回合內改變模型的做法（D-199）
 - 模型工作中縮放終端時，偶爾仍可能留下殘影；連續縮放期間，底部區可能暫時不顯示，停止縮放後恢復（D-252）
 - 模型輸出沒有換行的長段落時縮窄終端，捲動紀錄可能重複幾列，文字不會遺失（D-214）
-- 互動模式的輸入列不能用左右鍵、Home、End 移動游標；要修改前面的內容，請用 Backspace 刪到該處再重打。目標 v0.12.0 支援（SA-303）
-- **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容（D-185）
+- 互動模式的輸入列不能用左右鍵、Home、End 移動游標；要修改前面的內容，請用 Backspace 刪到該處再重打。尚未定支援的版本（SA-396）
+- **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。目標 v0.12.0 修正（D-185）
 - Vim mode 與自訂快捷鍵沒有作用，輸入列仍使用預設按鍵（SA-097、SA-098）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
 - 互動模式 `/code-review` 審查期間，畫面不會顯示審查進行中與已耗時間；完成時仍會通知（D-139）
@@ -274,11 +276,13 @@
 - CC-ALLTOOLS: Claude Code 全部內建工具對齊：`--tools` 的空值與未知名稱處理不同（見已知限制），其餘範圍尚未驗證
 - SA-118: `Interrupt` hook：部分可用，停止背景工作時的行為與輸入格式和 Claude Code 不同（見已知限制）
 - SA-083: plugin 子命令群組：無法由 marketplace 取得外掛（見已知限制）
+- SA-201: 大段貼上折疊：貼上後會停在輸入列，按 Enter 才送出；折疊文字的編號與貼上內容遺失時的處理還沒完成，目標 v0.12.0
 
 ## oh my jet v0.10.0（2026-12-24，BATCH-20261209-2218，部署 c840e208b）
 這是 v0.9.0 的下一個正式版，程式與 v0.10.0-rc.6 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
+- **不要在來源不明的 repo 執行 ommd，執行前先檢查 `.git/config`。** ommd 自己執行 `git` 等外部程式時，沒有移除金鑰環境變數；repo 可以用 git 設定指定要執行的程式，啟動一般會話時，該程式就會收到 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`。本版不會先詢問是否信任，任何 repo 都受影響。v0.11.0 起只發生在已信任的 repo；完整修正目標 v0.12.0（D-280）
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
 - **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
@@ -341,7 +345,7 @@
 - SA-043: `-p` 需要核准的工具呼叫改由 `--permission-prompts host`（預設，交給 `--permission-prompt-tool` 指定的 MCP 工具回答）或 `none`（一律拒絕）處理；舊值 user／deny／auto 仍可用但會印棄用警告（v0.9.0-rc.4 驗收通過）
 - SA-074: `--run --print "<prompt>"` 進入互動模式並先送出初始 prompt；互動中按一次 Ctrl+C 回到提示列，再按一次才結束（v0.9.0-rc.4 驗收通過）
 - SA-060: `ommd ultrareview [PR 編號或基礎分支]`：由多個審查代理在本機以你設定的模型並行審查程式碼，列出問題與修正建議。預設審查目前分支與預設分支的差異，不含未提交的變更；`--json` 輸出 JSON，`--post` 把結果留言到 PR。在腳本或 CI 中使用時須加 `--trust-workspace`（v0.9.0-rc.9 驗收通過；真實模型的審查品質與 GitLab 未實測）
-- SEC-ommd-env: Bash 工具與 hook 的子程序環境會移除 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN` 等憑證變數；這不代表命令無法取得金鑰，例外見已知限制（D-116、D-153、D-187）。session 目錄權限改為 700（v0.9.0-rc.9 驗收通過）
+- SEC-ommd-env: Bash 工具與 hook 的子程序環境會移除 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN` 等憑證變數；這不代表命令無法取得金鑰，ommd 自己執行的 `git` 等外部程式也仍會收到，例外見安全提醒與已知限制（D-116、D-153、D-187、D-280）。session 目錄權限改為 700（v0.9.0-rc.9 驗收通過）
 - D-071: 背景會話 stop／respawn 先核對程序身分，pid 被系統重用時不再誤殺無關程序
 - SA-131: `ommd mcp get <name>` 顯示遠端 MCP 伺服器回傳的 JSON-RPC 錯誤訊息（Server message 列）
 - SA-249: system prompt 注入目前工作目錄、平台、日期與 git 狀態
@@ -457,7 +461,7 @@
 - **組織管理層（managed）設定的 `sandbox` 會整段取代使用者與專案的設定**，須寫出完整設定，否則沙箱可能停用、`denyRead` 失效。v0.8.0、v0.9.0 實測沒有這個問題；尚無修正版（SA-317）
 - **組織管理層（managed）設定了 `disallowedTools` 時，使用者與專案的 `disallowedTools` 整組失效**，已禁用的工具會恢復。請把要禁用的工具全部寫進 managed 的 `disallowedTools`，或改用 `permissions.deny`，後者會合併各層。尚無修正版（D-239）
 - **Bash 工具以系統的 `sh` 執行命令，在 Debian、Ubuntu 上不支援 `[[ ]]`、陣列等 bash 專有語法**，這類命令會失敗。需要時，請在提示中要求寫成 `bash -c '…'`。針對個別命令設定的權限規則不適用 `bash -c` 內的命令，核准前請先看完整內容，也不要在權限設定允許 `Bash(bash *)`。這不是本版才有的問題，目標 v0.12.0 改以 bash 執行（D-225）
-- **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。尚無修正版；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）
+- **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。目標 v0.12.0 修正；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，預計 v0.11.0 修正（D-196）
 - **hook 只支援 `PreToolUse`、`Stop`、`Interrupt` 事件**。其他事件（例如 `UserPromptSubmit`、`PostToolUse`、`PermissionRequest`）設定後不會執行，也沒有警告，請不要用來把關。這不是本版才有的問題，尚無修正版（D-201）
 - **較長的對話會遺失先前的內容，沒有提示**：
@@ -493,7 +497,7 @@
 - 部分模型在 auto mode 判定時只輸出思考內容、沒有文字，這時動作不會自動放行：`-p` 會全部拒絕，互動模式會逐次詢問（D-105）
 - 使用 auto mode 並以 `--model` 指定模型時，須同時設定 `OMMD_MODEL`，否則分類器會失敗並拒絕動作；預計 v0.11.0 修正（SA-180）
 - 會話暫存目錄不會隨過期的會話紀錄一併刪除，需自行清理；預計 v0.11.0 修正（SA-197）
-- 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-303）
+- 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-396）
 - `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；預計 v0.11.0 改善（SA-210、D-106）
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
@@ -590,6 +594,7 @@
 這是 v0.8.0 的下一個正式版，程式與 v0.9.0-rc.9 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
+- **不要在來源不明的 repo 執行 ommd，執行前先檢查 `.git/config`。** ommd 自己執行 `git` 等外部程式時，沒有移除金鑰環境變數；repo 可以用 git 設定指定要執行的程式，啟動一般會話時，該程式就會收到 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`。本版不會先詢問是否信任，任何 repo 都受影響。v0.11.0 起只發生在已信任的 repo；完整修正目標 v0.12.0（D-280）
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
 - **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
@@ -657,7 +662,7 @@
 - D-050: Agent 工具只宣告實際可用的 subagent_type
 - D-052: session 啟動時載入 `.mcp.json` 與 `ommd mcp add` 加入的 MCP 伺服器
 - D-063: TodoWrite 與 `ommd usage`／`cost`／`stats` 能取得目前 session id，不再因缺少 `OMMD_SESSION_ID` 失敗
-- SEC-ommd-env: Bash 工具與 hook 的子程序環境會移除 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN` 等憑證變數；這不代表命令無法取得金鑰，例外見已知限制（D-116、D-153、D-187）。session 目錄權限改為 700（v0.9.0-rc.9 驗收通過）
+- SEC-ommd-env: Bash 工具與 hook 的子程序環境會移除 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN` 等憑證變數；這不代表命令無法取得金鑰，ommd 自己執行的 `git` 等外部程式也仍會收到，例外見安全提醒與已知限制（D-116、D-153、D-187、D-280）。session 目錄權限改為 700（v0.9.0-rc.9 驗收通過）
 - OMMD-UTF8-ERROR: Grep 工具遇到非 UTF-8 檔案不再整次搜尋失敗（同 D-062）
 - D-030: swe-ommd 啟動時 session 檔記錄的任務與工作目錄一致（無使用者可見變化）
 - D-031: swe-ommd 啟動腳本與 ommd 的 `--task` 參數相容（無使用者可見變化）
@@ -878,6 +883,7 @@
 這是 v0.6.0 之後的第一個正式版（v0.7.0 沒有推出正式版），程式與 v0.8.0-rc.20 相同。使用前請先看安全提醒；本版不交付的項目列在最後。
 
 ### 安全提醒
+- **不要在來源不明的 repo 執行 ommd，執行前先檢查 `.git/config`。** ommd 自己執行 `git` 等外部程式時，沒有移除金鑰環境變數；repo 可以用 git 設定指定要執行的程式，啟動一般會話時，該程式就會收到 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`。本版不會先詢問是否信任，任何 repo 都受影響。v0.11.0 起只發生在已信任的 repo；完整修正目標 v0.12.0（D-280）
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
 - **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
@@ -1103,6 +1109,7 @@
 與 v0.10.0-rc.5 相比，本版只修正一個安全問題：工具核准提示顯示的命令可能被偽裝（D-180）。這項修正已驗收通過。
 
 ### 安全提醒
+- **不要在來源不明的 repo 執行 ommd，執行前先檢查 `.git/config`。** ommd 自己執行 `git` 等外部程式時，沒有移除金鑰環境變數；repo 可以用 git 設定指定要執行的程式，啟動一般會話時，該程式就會收到 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`。本版不會先詢問是否信任，任何 repo 都受影響。v0.11.0 起只發生在已信任的 repo；完整修正目標 v0.12.0（D-280）
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
 - **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
@@ -1282,7 +1289,7 @@
 - **組織管理層（managed）設定的 `sandbox` 會整段取代使用者與專案的設定**，須寫出完整設定，否則沙箱可能停用、`denyRead` 失效。v0.8.0、v0.9.0 實測沒有這個問題；尚無修正版（SA-317）
 - **組織管理層（managed）設定了 `disallowedTools` 時，使用者與專案的 `disallowedTools` 整組失效**，已禁用的工具會恢復。請把要禁用的工具全部寫進 managed 的 `disallowedTools`，或改用 `permissions.deny`，後者會合併各層。尚無修正版（D-239）
 - **Bash 工具以系統的 `sh` 執行命令，在 Debian、Ubuntu 上不支援 `[[ ]]`、陣列等 bash 專有語法**，這類命令會失敗。需要時，請在提示中要求寫成 `bash -c '…'`。針對個別命令設定的權限規則不適用 `bash -c` 內的命令，核准前請先看完整內容，也不要在權限設定允許 `Bash(bash *)`。這不是本版才有的問題，目標 v0.12.0 改以 bash 執行（D-225）
-- **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。尚無修正版；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）
+- **終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出**。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。目標 v0.12.0 修正；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，預計 v0.11.0 修正（D-196）
 - **hook 只支援 `PreToolUse`、`Stop`、`Interrupt` 事件**。其他事件（例如 `UserPromptSubmit`、`PostToolUse`、`PermissionRequest`）設定後不會執行，也沒有警告，請不要用來把關。這不是本版才有的問題，尚無修正版（D-201）
 - **較長的對話會遺失先前的內容，沒有提示**：
@@ -1316,7 +1323,7 @@
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
 - **`--permission-prompt-tool` 指定的核准工具，收到的 Write、Edit 路徑欄位也是 `path`**。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）
 - 部分模型在 auto mode 判定時只輸出思考內容、沒有文字，這時動作不會自動放行：`-p` 會全部拒絕，互動模式會逐次詢問（D-105）
-- 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-303）
+- 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-396）
 - `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；預計 v0.11.0 改善（SA-210、D-106）
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
@@ -1558,7 +1565,7 @@
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
 - **`--permission-prompt-tool` 指定的核准工具，收到的 Write、Edit 路徑欄位也是 `path`**。要用 `updatedInput` 改寫路徑時，必須改 `path`；只改 `file_path` 會被忽略，檔案仍寫到原路徑。預計 v0.11.0 修正（D-183）
 - 部分模型在 auto mode 判定時只輸出思考內容、沒有文字，這時動作不會自動放行：`-p` 會全部拒絕，互動模式會逐次詢問（D-105）
-- 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-303）
+- 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-396）
 - `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；預計 v0.11.0 改善（SA-210、D-106）
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
@@ -1775,7 +1782,7 @@
 - **`ommd purge --all -i` 即使每一項都答 `n`，仍會清空 `~/.claude.json` 的全部專案條目**。要逐項選擇時，請對個別專案執行 `ommd purge <路徑> -i`（D-170）
 - `ommd purge` 不會刪除 `~/.moda/sessions/` 內的對話紀錄，提示內容仍會留在本機（SA-089）
 - 部分模型在 auto mode 判定時只輸出思考內容、沒有文字，這時動作不會自動放行：`-p` 會全部拒絕，互動模式會逐次詢問（D-105）
-- 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-303）
+- 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-396）
 - `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；預計 v0.11.0 改善（SA-210、D-106）
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
@@ -2058,6 +2065,7 @@
 與 v0.8.0-rc.19 相比，本版只修正兩個問題：部分命令與寫檔不經詢問就執行（D-164），以及 `ommd purge` 會刪除使用者資料（D-165）。兩項都已驗收通過。
 
 ### 安全提醒
+- **不要在來源不明的 repo 執行 ommd，執行前先檢查 `.git/config`。** ommd 自己執行 `git` 等外部程式時，沒有移除金鑰環境變數；repo 可以用 git 設定指定要執行的程式，啟動一般會話時，該程式就會收到 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`。本版不會先詢問是否信任，任何 repo 都受影響。v0.11.0 起只發生在已信任的 repo；完整修正目標 v0.12.0（D-280）
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
 - **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
@@ -2567,7 +2575,7 @@
 
 ### 已知限制
 - 部分模型在 auto mode 判定時只輸出思考內容、沒有文字，這時動作不會自動放行：`-p` 會全部拒絕，互動模式會逐次詢問（D-105）
-- 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-303）
+- 互動模式的輸入列不能用左右鍵、Home、End 移動游標，文字一律接在最後；要修改前面的內容，請用 Backspace 刪到該處再重打（SA-396）
 - `/goal` 評估目標是否達成的期間不顯示進度列，也不能中斷，須等評估結束；預計 v0.11.0 改善（SA-210、D-106）
 - `/clear` 只清畫面，之後的請求仍包含先前對話；需要全新對話時請重新啟動 ommd（D-124）
 - 互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）
